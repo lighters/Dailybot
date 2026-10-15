@@ -187,8 +187,16 @@ export class WorkspaceService {
     this.bots.get(botId); const title = text(input.title, '资料名称', 120); const content = text(input.content, '资料内容', 12000);
     text(input.requestId, '请求标识', 160);
     return this.store.once(`library:${input.requestId}`, JSON.stringify({ botId, title, content }), () => {
-      const note: LibraryNote = { id: randomUUID(), botId, title, content, createdAt: new Date().toISOString() };
-      this.store.put('bot-library', note.id, note); return note;
+      const note: LibraryNote = {
+        id: randomUUID(),
+        botId,
+        title,
+        content,
+        revision: 1,
+        createdAt: new Date().toISOString(),
+      };
+      this.store.put('bot-library', note.id, note);
+      return note;
     });
   }
   deleteLibrary(botId: string, id: string) {

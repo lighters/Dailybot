@@ -18,11 +18,23 @@ export class TaskService {
       if (bot.status !== 'active') throw new AppError('Bot 已归档或正在归档', 409);
       const taskId = randomUUID(); const now = new Date().toISOString();
       const history = this.chat(botId).filter(m => m.role !== 'system').slice(-20).map(m => ({ role: m.role, content: m.content.slice(0, 4000) }));
-      const libraryContext = this.store
-        .listWhere<{ id: string; botId: string; title: string; content: string; revision?: number; fileName?: string }>(
-          'bot-library',
-          { botId }
-        )
+      const allLibrary = this.store
+        .listWhere<{
+          id: string;
+          botId: string;
+          title: string;
+          content: string;
+          revision?: number;
+          fileName?: string;
+        }>('bot-library', { botId })
+        .slice(0, 100);
+      const librarySnapshot = allLibrary.map(n => ({
+        noteId: n.id,
+        revision: n.revision ?? 1,
+        title: n.title,
+        length: n.content.length,
+      }));
+      const libraryContext = allLibrary
         .slice(-6)
         .map(n => ({
           id: n.id,
@@ -66,6 +78,7 @@ export class TaskService {
         updatedAt: now,
         model: this.selectModel?.(),
         libraryContext,
+        librarySnapshot,
         routineContext,
         delegationContext,
         origin,

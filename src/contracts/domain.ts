@@ -33,6 +33,16 @@ export interface TaskRecord {
   routineContext?: { id: string; name: string; prompt: string; revision: number; schedule: RoutineSchedule; paused: boolean }[];
   routineResult?: { action: string; routineId?: string; summary: string };
   proposalIds?: string[];
+  librarySnapshot?: { noteId: string; revision: number; title: string; length: number }[];
+}
+export interface LibraryRevisionRecord {
+  noteId: string;
+  botId: string;
+  revision: number;
+  title: string;
+  content: string;
+  fileName?: string;
+  createdAt: string;
 }
 export interface ActionProposal {
   proposalId: string;

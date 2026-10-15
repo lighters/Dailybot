@@ -261,6 +261,21 @@ export class ProductStore {
         data: { routineId: id, name: val.name, paused: val.paused, deleted: val.deleted },
       });
     } else if (kind === 'bot-library') {
+      const noteId = typeof val.id === 'string' ? val.id : id;
+      const revision = typeof val.revision === 'number' ? val.revision : 1;
+      const rev = {
+        noteId,
+        botId: botId ?? '',
+        revision,
+        title: typeof val.title === 'string' ? val.title : '',
+        content: typeof val.content === 'string' ? val.content : '',
+        fileName: typeof val.fileName === 'string' ? val.fileName : undefined,
+        createdAt:
+          typeof val.createdAt === 'string'
+            ? val.createdAt
+            : new Date().toISOString(),
+      };
+      this.put('bot-library-rev', `${noteId}:${revision}`, rev);
       this.appendEvent({
         type: 'library.updated',
         botId,

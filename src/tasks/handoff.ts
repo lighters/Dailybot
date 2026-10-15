@@ -41,6 +41,7 @@ export class HandoffService {
         status: 'queued', phase: '等待专业 Bot 执行', origin: 'delegation', parentTaskId,
         history: [], routineContext: [], delegationContext: [],
         libraryContext: structuredClone(parent.libraryContext ?? []),
+        librarySnapshot: structuredClone(parent.librarySnapshot ?? []),
         maxRequests: parent.maxRequests, delayMs: parent.delayMs, createdAt: now, updatedAt: now,
         ...(parent.model ? { model: structuredClone(parent.model) } : {}),
       };

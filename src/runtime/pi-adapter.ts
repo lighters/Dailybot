@@ -33,6 +33,7 @@ import { fauxDelegationArgs } from '../bots/delegation-intent.js';
 import { decideAction, type GuardedAction } from '../bots/action-guard.js';
 import { ProposalService, proposalSummary } from '../tasks/proposals.js';
 import { buildConversationInstructions } from './instructions.js';
+import { createLibraryTools } from '../tools/library-tools.js';
 
 export interface TestHooks {
   afterModelResponseHeaders?: (runId: string) => void | Promise<void>;
@@ -421,12 +422,30 @@ export class PiAdapter implements RuntimePort {
         };
       },
     });
-    const toolSet = [simulate, create, routine, delegate];
-    const registry = createRegistry(); registry.install(defineExtension({ name: 'dailybot.simulation', tools: toolSet }));
-    const harness = await Harness.open(await openNodeSqliteStorage(path), { models, registry,
-      settings: { compaction: { enabled: false }, retry: { maxRetries: 0 }, stream: { timeoutMs: 90000 } },
-      onReport: error => console.error('[Pi Durable]', error instanceof Error ? error.message : 'runtime error'),
-    }, context);
+    const libraryTools = createLibraryTools({ tasks, store });
+    const toolSet = [simulate, create, routine, delegate, ...libraryTools];
+    const registry = createRegistry();
+    registry.install(
+      defineExtension({ name: 'dailybot.simulation', tools: toolSet })
+    );
+    const harness = await Harness.open(
+      await openNodeSqliteStorage(path),
+      {
+        models,
+        registry,
+        settings: {
+          compaction: { enabled: false },
+          retry: { maxRetries: 0 },
+          stream: { timeoutMs: 90000 },
+        },
+        onReport: error =>
+          console.error(
+            '[Pi Durable]',
+            error instanceof Error ? error.message : 'runtime error'
+          ),
+      },
+      context
+    );
     const root = await harness.root(context);
     return new PiAdapter(harness, root, budget, tasks, hooks, toolSet, store);
   }
@@ -441,12 +460,15 @@ export class PiAdapter implements RuntimePort {
       const allowedRoutine = userOrigin;
       const allowedDelegate = userOrigin && task.botSnapshot.isMain;
       const tools =
-        task.origin === 'reply' || task.origin === 'delegation'
+        task.origin === 'reply'
           ? []
           : this.toolSet.filter(t => {
               if (t.name === 'create_bot') return allowedCreate;
               if (t.name === 'manage_routine') return allowedRoutine;
               if (t.name === 'delegate_to_bot') return allowedDelegate;
+              if (t.name === 'library_search' || t.name === 'library_read') {
+                return true;
+              }
               return !live;
             });
       const instructions = buildConversationInstructions({

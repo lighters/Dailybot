@@ -41,6 +41,44 @@ export const productMigrations: readonly MigrationStep[] = [
       `);
     },
   },
+  {
+    to: 4,
+    up(db: DatabaseSync) {
+      const rows = db
+        .prepare("SELECT id, data FROM records WHERE kind = 'bot-library'")
+        .all() as { id: string; data: string }[];
+      const insertRev = db.prepare(
+        "INSERT OR IGNORE INTO records(kind, id, data) VALUES('bot-library-rev', ?, ?)"
+      );
+      for (const row of rows) {
+        try {
+          const note = JSON.parse(row.data) as Record<string, unknown>;
+          const noteId = String(note.id ?? row.id);
+          const botId = String(note.botId ?? '');
+          const revision = Number(note.revision ?? 1);
+          const title = String(note.title ?? '');
+          const content = String(note.content ?? '');
+          const fileName =
+            typeof note.fileName === 'string' ? note.fileName : undefined;
+          const createdAt =
+            String(note.createdAt ?? new Date().toISOString());
+          const revId = `${noteId}:${revision}`;
+          const revData = JSON.stringify({
+            noteId,
+            botId,
+            revision,
+            title,
+            content,
+            ...(fileName ? { fileName } : {}),
+            createdAt,
+          });
+          insertRev.run(revId, revData);
+        } catch {
+          // ignore corrupted JSON
+        }
+      }
+    },
+  },
 ];
 
 function formatTimestamp(date: Date): string {
