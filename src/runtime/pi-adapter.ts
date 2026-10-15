@@ -85,6 +85,11 @@ export class PiAdapter implements RuntimePort {
           fauxText(`${t.routineResult?.summary ?? '计划操作已保存'}\n\n已补充回复，计划不会重复执行。`)
         );
       }
+      if (t.origin === 'summary') {
+        return fauxAssistantMessage(
+          fauxText('模拟对话摘要：已归纳前序对话要点，包括任务规划与执行过程。')
+        );
+      }
       if (t.origin === 'delegation') {
         return fauxAssistantMessage(
           fauxText(
@@ -491,7 +496,7 @@ export class PiAdapter implements RuntimePort {
       const allowedRoutine = userOrigin;
       const allowedDelegate = userOrigin && task.botSnapshot.isMain;
       const tools =
-        task.origin === 'reply'
+        task.origin === 'reply' || task.origin === 'summary'
           ? []
           : this.toolSet.filter(t => {
               if (t.name === 'create_bot') return allowedCreate;

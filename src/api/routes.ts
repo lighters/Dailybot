@@ -66,6 +66,24 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
     },
     async request => app.models.updateBudget(request.body)
   );
+  server.post<{
+    Body: { autoSummary: boolean };
+  }>(
+    '/api/models/context',
+    {
+      schema: {
+        body: {
+          type: 'object',
+          required: ['autoSummary'],
+          additionalProperties: false,
+          properties: {
+            autoSummary: { type: 'boolean' },
+          },
+        },
+      },
+    },
+    async request => app.models.updateContext(request.body)
+  );
   server.post('/api/models/login', async () => app.models.beginLogin());
   server.post('/api/models/login/cancel', async () => app.models.cancelLogin());
   server.post<{ Body: { callbackUrl: string } }>('/api/models/login/callback', { schema: { body: { type: 'object', required: ['callbackUrl'], additionalProperties: false, properties: { callbackUrl: { type: 'string', maxLength: 8000 } } } } }, async request => {

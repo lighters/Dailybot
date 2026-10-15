@@ -533,9 +533,9 @@ test('evidence is deduplicated on replay', ...)
 - `TaskRecord.summarySnapshot?: { version: number; content: string; throughSeq: number }`；有摘要时 `history` 只带 `throughSeq` 之后最近 10 条。
 - 摘要不是事实：系统指令说明“摘要仅为对话回顾，事实以原文和资料为准”。
 
-- [ ] **Step 1: 写失败测试**：默认关闭不产生任务；超过阈值只提交一次；成功后新任务冻结摘要版本并缩短 history；摘要任务计入预算；失败不影响聊天。
-- [ ] **Step 2–4:** 确认失败 → 实现 → `pnpm test` PASS。
-- [ ] **Step 5:** 在验收记录中写明 Pi compaction 的评估结论（是否与 RunResult/重放兼容），本任务不开启 compaction。
+- [x] **Step 1: 写失败测试**：默认关闭不产生任务；超过阈值只提交一次；成功后新任务冻结摘要版本并缩短 history；摘要任务计入预算；失败不影响聊天。
+- [x] **Step 2–4:** 确认失败 → 实现 → `pnpm test` PASS。
+- [x] **Step 5:** 在验收记录中写明 Pi compaction 的评估结论（是否与 RunResult/重放兼容），本任务不开启 compaction。
 - [ ] **Step 6: Commit** — `git commit -m "feat(context): optional rolling bot summaries"`
 
 ### Task 17（P1）: 流式回复文本（R1-02）

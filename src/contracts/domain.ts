@@ -35,6 +35,19 @@ export interface TaskRecord {
   proposalIds?: string[];
   librarySnapshot?: { noteId: string; revision: number; title: string; length: number }[];
   capabilities?: { web: boolean };
+  summarySnapshot?: {
+    version: number;
+    content: string;
+    throughSeq: number;
+  };
+}
+export interface BotSummary {
+  botId: string;
+  version: number;
+  throughSeq: number;
+  content: string;
+  sourceTaskId: string;
+  createdAt: string;
 }
 export interface BotCapabilities {
   botId: string;

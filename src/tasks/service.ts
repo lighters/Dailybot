@@ -1,14 +1,24 @@
 import { randomUUID } from 'node:crypto';
 import { ProductStore } from '../storage/product-store.js';
 import { BotService } from '../bots/service.js';
-import { AppError, text, type TaskRecord, type TaskStatus, type ModelSelection } from '../contracts/domain.js';
+import {
+  AppError,
+  text,
+  type TaskRecord,
+  type TaskStatus,
+  type ModelSelection,
+  type BotSummary,
+} from '../contracts/domain.js';
 import { readBudgetSettings } from '../models/budget-settings.js';
 import type { BotRoutine } from '../bots/workspace.js';
 import type { TaskStep } from '../contracts/events.js';
 import { listTaskSteps } from './steps.js';
 import type { BotCapabilityService } from '../bots/capabilities.js';
+import type { SummaryService } from '../bots/summary.js';
 
 export class TaskService {
+  private summaryService?: SummaryService;
+
   constructor(
     private store: ProductStore,
     private bots: BotService,
@@ -17,15 +27,50 @@ export class TaskService {
     private selectModel?: () => ModelSelection,
     private capabilities?: BotCapabilityService
   ) {}
-  send(botId: string, prompt: string, requestId: string, guard?: () => void, origin: 'chat' | 'routine' = 'chat',
-    routineExecution?: TaskRecord['routineExecution'], onAdmitted?: (task: TaskRecord) => void) {
-    prompt = text(prompt, '消息', 8000); text(requestId, '请求标识', 160);
+
+  setSummaryService(summaries: SummaryService): void {
+    this.summaryService = summaries;
+  }
+
+  send(
+    botId: string,
+    prompt: string,
+    requestId: string,
+    guard?: () => void,
+    origin: 'chat' | 'routine' | 'summary' = 'chat',
+    routineExecution?: TaskRecord['routineExecution'],
+    onAdmitted?: (task: TaskRecord) => void
+  ) {
+    const maxPromptLength = origin === 'summary' ? 24000 : 8000;
+    prompt = text(prompt, '消息', maxPromptLength);
+    text(requestId, '请求标识', 160);
     const bot = this.bots.get(botId);
     return this.store.once(`message:${requestId}`, JSON.stringify({ botId, prompt }), () => {
       guard?.();
       if (bot.status !== 'active') throw new AppError('Bot 已归档或正在归档', 409);
-      const taskId = randomUUID(); const now = new Date().toISOString();
-      const history = this.chat(botId).filter(m => m.role !== 'system').slice(-20).map(m => ({ role: m.role, content: m.content.slice(0, 4000) }));
+      const taskId = randomUUID();
+      const now = new Date().toISOString();
+      const latestSummary =
+        this.summaryService?.getLatest(botId) ??
+        this.store.get<BotSummary>('bot-summary-latest', botId);
+      const summarySnapshot =
+        origin !== 'summary' && latestSummary
+          ? {
+              version: latestSummary.version,
+              content: latestSummary.content,
+              throughSeq: latestSummary.throughSeq,
+            }
+          : undefined;
+      const allMessages = this.chat(botId).filter(m => m.role !== 'system');
+      const filteredMessages = summarySnapshot
+        ? allMessages
+            .filter(m => (m.seq ?? 0) > summarySnapshot.throughSeq)
+            .slice(-10)
+        : allMessages.slice(-20);
+      const history = filteredMessages.map(m => ({
+        role: m.role,
+        content: m.content.slice(0, 4000),
+      }));
       const allLibrary = this.store
         .listWhere<{
           id: string;
@@ -87,7 +132,10 @@ export class TaskService {
         status: 'queued',
         phase: '等待执行',
         maxRequests:
-          this.maxRequests ?? readBudgetSettings(this.store).perTaskRequests,
+          origin === 'summary'
+            ? 1
+            : (this.maxRequests ??
+              readBudgetSettings(this.store).perTaskRequests),
         delayMs: this.delayMs,
         createdAt: now,
         updatedAt: now,
@@ -98,10 +146,13 @@ export class TaskService {
         routineContext,
         delegationContext,
         origin,
+        ...(summarySnapshot ? { summarySnapshot } : {}),
         ...(routineExecution ? { routineExecution } : {}),
       };
       this.store.put('task', taskId, task);
-      this.store.message(botId, 'user', prompt, taskId);
+      if (origin !== 'summary') {
+        this.store.message(botId, 'user', prompt, taskId);
+      }
       this.store.db.prepare('INSERT INTO outbox VALUES(?,?,?)').run(taskId, taskId, 'pending');
       onAdmitted?.(task);
       return task;
@@ -193,7 +244,35 @@ export class TaskService {
           : '执行失败',
       });
       this.settleReply(current, status === 'succeeded' ? 'succeeded' : 'failed', error, modelFailure ?? current.modelFailure);
-      if (response) this.store.message(current.botId, 'assistant', response, id);
+      if (response && current.origin !== 'summary') {
+        this.store.message(current.botId, 'assistant', response, id);
+      }
+      if (current.origin === 'summary' && status === 'succeeded' && response) {
+        const latest =
+          this.summaryService?.getLatest(current.botId) ??
+          this.store.get<BotSummary>('bot-summary-latest', current.botId);
+        const version = (latest?.version ?? 0) + 1;
+        const inFlight = this.store
+          .listWhere<{ botId: string; throughSeq: number; maxSeq: number }>(
+            'summary-in-flight',
+            { botId: current.botId }
+          )
+          .at(-1);
+        const throughSeq = inFlight?.maxSeq ?? (latest?.throughSeq ?? 0) + 40;
+        const newSummary: BotSummary = {
+          botId: current.botId,
+          version,
+          throughSeq,
+          content: response,
+          sourceTaskId: current.taskId,
+          createdAt: new Date().toISOString(),
+        };
+        this.store.put('bot-summary', `${current.botId}:${version}`, newSummary);
+        this.store.put('bot-summary-latest', current.botId, newSummary);
+      }
+      if (current.origin === 'chat' && status === 'succeeded') {
+        this.summaryService?.maybeAdmit(current.botId);
+      }
       this.store.db.prepare('UPDATE outbox SET state=? WHERE run_id=?').run('settled', id);
     });
   }

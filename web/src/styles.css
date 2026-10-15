@@ -68,4 +68,8 @@
 }
 .proposal-dismissed-note{font-size:11px;color:#8b9990;margin-top:2px}
 .proposal-error{font-size:11px;color:#c24632;margin:4px 0 0}
+.model-context-section{margin-top:20px;padding-top:16px;border-top:1px solid var(--line)}
+.model-context-section h3{font-size:13px;font-weight:600;margin:0 0 10px}
+.model-context-toggle{display:flex;align-items:center;gap:8px;font-size:12px;color:#333;cursor:pointer;margin:0!important}
+.model-context-toggle input{width:14px;height:14px;margin:0;accent-color:#168a83}
 

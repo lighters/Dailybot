@@ -12,6 +12,7 @@ import {
   todayLiveCalls,
   updateBudgetSettings,
 } from './budget-settings.js';
+import { readContextSettings, updateContextSettings } from '../bots/summary.js';
 export class ModelService {
   readonly credentials: FileCredentials;
   readonly models: ReturnType<typeof createModels>;
@@ -38,6 +39,7 @@ export class ModelService {
     const selected = this.selection();
     const budget = readBudgetSettings(this.store);
     const runtime = readRuntimeSettings(this.store);
+    const context = readContextSettings(this.store);
     return {
       ...selected,
       defaultModelId: 'gpt-6.1-sol',
@@ -45,6 +47,7 @@ export class ModelService {
       login: { ...this.login },
       budget,
       maxConcurrentRequests: runtime.maxConcurrentRequests,
+      autoSummary: context.autoSummary,
       liveLimit: budget.dailyLiveRequests,
       liveUsed: todayLiveCalls(this.store),
       lifetimeLiveUsed: this.store.liveCalls(),
@@ -52,6 +55,7 @@ export class ModelService {
     };
   }
   async updateBudget(input: unknown) { updateBudgetSettings(this.store, input); return this.status(); }
+  async updateContext(input: unknown) { updateContextSettings(this.store, input); return this.status(); }
   async activate(modelId: string) {
     if (!(await this.credentials.read('openai'))) throw new AppError('请先完成 ChatGPT 授权', 409);
     if (!this.models.getModel('openai', modelId)) throw new AppError('所选模型不在 Pi 目录中');

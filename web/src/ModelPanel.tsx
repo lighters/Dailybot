@@ -9,6 +9,7 @@ type Connection = {
   liveUsed: number;
   lifetimeLiveUsed?: number;
   maxConcurrentRequests?: number;
+  autoSummary?: boolean;
   budget: {
     dailyLiveRequests: number;
     perTaskRequests: number;
@@ -25,8 +26,10 @@ export function ModelPanel({ onClose, onChanged }: { onClose: () => void; onChan
   const [dailyLimit, setDailyLimit] = useState(100);
   const [taskLimit, setTaskLimit] = useState(12);
   const [maxConcurrent, setMaxConcurrent] = useState(2);
+  const [autoSummary, setAutoSummary] = useState(false);
   const budgetDirty = useRef(false);
   const modelDirty = useRef(false);
+  const contextDirty = useRef(false);
   useEffect(() => {
     let active = true;
     let timer: number | undefined;
@@ -40,6 +43,9 @@ export function ModelPanel({ onClose, onChanged }: { onClose: () => void; onChan
             setDailyLimit(s.budget.dailyLiveRequests);
             setTaskLimit(s.budget.perTaskRequests);
             setMaxConcurrent(s.maxConcurrentRequests ?? 2);
+          }
+          if (!contextDirty.current) {
+            setAutoSummary(Boolean(s.autoSummary));
           }
           if (!modelDirty.current) {
             setModelId(s.modelId || 'gpt-6.1-sol');
@@ -161,6 +167,28 @@ export function ModelPanel({ onClose, onChanged }: { onClose: () => void; onChan
         保存预算
       </button>
     </form>
+    <div className="model-context-section">
+      <h3>上下文管理</h3>
+      <label className="model-context-toggle">
+        <input
+          type="checkbox"
+          checked={autoSummary}
+          disabled={busy || !state}
+          onChange={e => {
+            contextDirty.current = true;
+            const next = e.target.checked;
+            setAutoSummary(next);
+            void action('/api/models/context', { autoSummary: next }).then(saved => {
+              if (saved) contextDirty.current = false;
+            });
+          }}
+        />
+        Bot 滚动摘要
+      </label>
+      <p className="small muted">
+        开启后，当历史消息超过 40 条时自动生成摘要并缩短历史记录，会消耗模型请求预算。
+      </p>
+    </div>
     {!state?.connected && state?.login.status !== 'pending' && <button className="primary wide" disabled={busy} onClick={() => void action('/api/models/login')}>使用 ChatGPT 登录</button>}
     {state?.login.status === 'pending' && <><p>{state.login.message}</p>{state.login.url && <a className="auth-link" href={state.login.url} target="_blank" rel="noreferrer">打开 ChatGPT 授权页面</a>}
       <details className="manual-auth"><summary>授权后没有自动返回？</summary><label>粘贴浏览器最后的回调地址<input type="password" autoComplete="off" value={callbackUrl} onChange={e => setCallbackUrl(e.target.value)}/></label><button disabled={!callbackUrl || busy} onClick={() => void action('/api/models/login/callback', { callbackUrl }).then(() => setCallbackUrl(''))}>完成回调</button></details>

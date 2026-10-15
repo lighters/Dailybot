@@ -14,6 +14,7 @@ import { ProposalService } from '../tasks/proposals.js';
 import { BotCapabilityService } from '../bots/capabilities.js';
 import { WebCapability } from '../capabilities/web.js';
 import { searchProviderFromEnv, type SearchProvider } from '../connectors/search.js';
+import { SummaryService } from '../bots/summary.js';
 
 export interface AppOptions {
   dataDir: string;
@@ -52,6 +53,8 @@ export async function openApplication(options: AppOptions) {
     const library = new LibraryService(store, bots);
     const handoffs = new HandoffService(store, tasks, bots, capabilities);
     const proposals = new ProposalService(store, bots, workspace, tasks);
+    const summaries = new SummaryService(store, tasks, bots);
+    tasks.setSummaryService(summaries);
     const searchProvider =
       options.searchProvider ?? searchProviderFromEnv(process.env);
     const web = new WebCapability(
@@ -99,6 +102,7 @@ export async function openApplication(options: AppOptions) {
       capabilities,
       web,
       searchProvider,
+      summaries,
       runtime: pi,
       dispatcher,
       cancelTask: (id: string) => dispatcher.cancel(id),
