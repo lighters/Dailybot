@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { BotDefinition, TaskRecord } from '../../src/contracts/domain';
 import { api } from './api';
 import './details.css';
+import { eventsTouch, subscribeProductEvents } from './events';
 import { Icon } from './icons';
 import { LibraryPanel, type LibraryEntry } from './LibraryPanel';
 import { TaskArtifacts } from './TaskArtifacts';
@@ -28,9 +29,61 @@ export function BotDetails({ bot, tasks, onClose, onUpdated, onRetry, retryingTa
   const currentBot = useRef(bot.botId); currentBot.current = bot.botId;
   useEffect(() => { setName(bot.name); setPurpose(bot.purpose); }, [bot.botId, bot.name, bot.purpose]);
   useEffect(() => {
-    let active = true; setData(undefined); setError(''); setEditing(false); setAddingRoutine(false);
-    const refresh = () => api<Details>(`/api/bots/${bot.botId}/details`).then(value => { if (active) { setData(value); setError(previous => previous === 'Failed to fetch' ? '' : previous); } }).catch(e => { if (active) setError(e.message); });
-    void refresh(); const timer = window.setInterval(() => { if (!document.hidden) void refresh(); }, 1000); return () => { active = false; window.clearInterval(timer); };
+    let active = true;
+    let timer: number | undefined;
+    setData(undefined);
+    setError('');
+    setEditing(false);
+    setAddingRoutine(false);
+
+    const refreshDetails = () =>
+      api<Details>(`/api/bots/${bot.botId}/details`)
+        .then(value => {
+          if (active) {
+            setData(value);
+            setError(previous => (previous === 'Failed to fetch' ? '' : previous));
+          }
+        })
+        .catch(e => {
+          if (active) setError(e.message);
+        });
+
+    const resetTimer = (connected: boolean) => {
+      if (timer) window.clearInterval(timer);
+      const intervalMs = connected ? 30000 : 1000;
+      timer = window.setInterval(() => {
+        if (!document.hidden) void refreshDetails();
+      }, intervalMs);
+    };
+
+    void refreshDetails();
+    resetTimer(false);
+
+    const unsubscribe = subscribeProductEvents({
+      onEvents(events) {
+        if (!active) return;
+        const touched =
+          eventsTouch(events, { botId: bot.botId }) ||
+          eventsTouch(events, { types: ['settings.updated'] });
+        if (touched) {
+          void refreshDetails();
+        }
+      },
+      onReset() {
+        if (!active) return;
+        void refreshDetails();
+      },
+      onConnection(connected) {
+        if (!active) return;
+        resetTimer(connected);
+      },
+    });
+
+    return () => {
+      active = false;
+      if (timer) window.clearInterval(timer);
+      unsubscribe();
+    };
   }, [bot.botId]);
   useEffect(() => { void refresh().catch(e => setError(e.message)); }, [tasks.length, tasks.map(task => `${task.taskId}:${task.status}`).join(',')]);
   useEffect(() => { if (tab === 'Computer') void api<DeviceStatus>('/api/devices/status').then(setDeviceStatus).catch(e => setInviteMessage(`设备邀请仅可在运行主机的本地浏览器中管理：${e.message}`)); }, [tab]);

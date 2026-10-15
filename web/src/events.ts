@@ -1,0 +1,120 @@
+import type { ProductEvent, ProductEventType } from '../../src/contracts/events.js';
+
+export interface EventHandlers {
+  onEvents(events: ProductEvent[]): void;
+  onReset(): void;
+  onConnection(connected: boolean): void;
+}
+
+export function eventsTouch(
+  events: ProductEvent[],
+  scope: {
+    botId?: string;
+    taskId?: string;
+    types?: ProductEventType[];
+  }
+): boolean {
+  if (events.length === 0) return false;
+  return events.some(e => {
+    if (scope.types && !scope.types.includes(e.type)) {
+      return false;
+    }
+    if (scope.botId !== undefined && e.botId !== undefined && e.botId !== scope.botId) {
+      return false;
+    }
+    if (scope.taskId !== undefined && e.taskId !== undefined && e.taskId !== scope.taskId) {
+      return false;
+    }
+    return true;
+  });
+}
+
+let sharedSource: EventSource | null = null;
+let lastSeq = 0;
+const subscribers = new Set<EventHandlers>();
+
+function notifyEvents(events: ProductEvent[]) {
+  for (const handler of subscribers) {
+    try {
+      handler.onEvents(events);
+    } catch {
+      // Suppress handler errors
+    }
+  }
+}
+
+function notifyReset() {
+  for (const handler of subscribers) {
+    try {
+      handler.onReset();
+    } catch {
+      // Suppress handler errors
+    }
+  }
+}
+
+function notifyConnection(connected: boolean) {
+  for (const handler of subscribers) {
+    try {
+      handler.onConnection(connected);
+    } catch {
+      // Suppress handler errors
+    }
+  }
+}
+
+export function subscribeProductEvents(handlers: EventHandlers): () => void {
+  subscribers.add(handlers);
+
+  if (typeof EventSource === 'undefined') {
+    return () => {
+      subscribers.delete(handlers);
+    };
+  }
+
+  if (!sharedSource) {
+    const url = lastSeq > 0 ? `/api/events?after=${lastSeq}` : '/api/events';
+    sharedSource = new EventSource(url);
+
+    sharedSource.onopen = () => {
+      notifyConnection(true);
+    };
+
+    sharedSource.onerror = () => {
+      notifyConnection(false);
+    };
+
+    sharedSource.addEventListener('events', (e: MessageEvent<string>) => {
+      try {
+        const events = JSON.parse(e.data) as ProductEvent[];
+        if (Array.isArray(events) && events.length > 0) {
+          lastSeq = events[events.length - 1].seq;
+          notifyEvents(events);
+        }
+      } catch {
+        // Suppress parse errors
+      }
+    });
+
+    sharedSource.addEventListener('reset', (e: MessageEvent<string>) => {
+      try {
+        const data = JSON.parse(e.data) as { latest: number };
+        if (typeof data.latest === 'number') {
+          lastSeq = data.latest;
+          notifyReset();
+        }
+      } catch {
+        // Suppress parse errors
+      }
+    });
+  }
+
+  return () => {
+    subscribers.delete(handlers);
+    if (subscribers.size === 0 && sharedSource) {
+      sharedSource.close();
+      sharedSource = null;
+      notifyConnection(false);
+    }
+  };
+}

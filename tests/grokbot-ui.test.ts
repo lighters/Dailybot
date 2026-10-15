@@ -7,6 +7,9 @@ import { decodeLibraryFile, readLibraryFile, validateLibraryFile } from '../web/
 import { LibraryNoteCard } from '../web/src/LibraryPanel';
 import { TaskArtifacts, TaskArtifactLink, TaskLibrarySnapshot } from '../web/src/TaskArtifacts';
 import { DelegationCard, DelegationPicker, delegationMessage, delegationProgress, eligibleDelegationBots } from '../web/src/Delegation';
+import type { ProductEvent, TaskStep } from '../src/contracts/events';
+import { eventsTouch } from '../web/src/events';
+import { TaskSteps } from '../web/src/TaskSteps';
 
 const main: BotDefinition = { botId: 'main', ownerId: 'owner', name: '主助手', purpose: '工作伙伴', profileVersion: 1, status: 'active', pinned: false, hidden: false, isMain: true, color: '#168a83', createdAt: '2026-10-15T00:00:00Z', updatedAt: '2026-10-15T00:00:00Z' };
 const specialist = { ...main, botId: 'specialist', name: '资料助手', isMain: false };
@@ -93,3 +96,89 @@ describe('main assistant delegation presentation', () => {
     expect(delegationMessage(specialist.name, '总结资料')).toBe('让「资料助手」负责：总结资料');
   });
 });
+
+describe('Product events and task step timeline', () => {
+  it('eventsTouch filters by bot, task and type', () => {
+    const ev1: ProductEvent = {
+      seq: 1,
+      type: 'task.updated',
+      botId: 'bot-1',
+      taskId: 'task-1',
+      data: {},
+      createdAt: '2026-10-15T00:00:00Z',
+    };
+    const ev2: ProductEvent = {
+      seq: 2,
+      type: 'message.created',
+      botId: 'bot-2',
+      taskId: 'task-2',
+      data: {},
+      createdAt: '2026-10-15T00:00:00Z',
+    };
+    const ev3: ProductEvent = {
+      seq: 3,
+      type: 'settings.updated',
+      data: {},
+      createdAt: '2026-10-15T00:00:00Z',
+    };
+
+    expect(eventsTouch([ev1], { botId: 'bot-1' })).toBe(true);
+    expect(eventsTouch([ev1], { botId: 'bot-2' })).toBe(false);
+    expect(eventsTouch([ev1], { taskId: 'task-1' })).toBe(true);
+    expect(eventsTouch([ev1], { taskId: 'task-2' })).toBe(false);
+    expect(eventsTouch([ev1], { types: ['task.updated'] })).toBe(true);
+    expect(eventsTouch([ev1], { types: ['message.created'] })).toBe(false);
+
+    expect(eventsTouch([ev1, ev2], { botId: 'bot-2' })).toBe(true);
+    expect(eventsTouch([ev3], { types: ['settings.updated'] })).toBe(true);
+    expect(eventsTouch([], { botId: 'bot-1' })).toBe(false);
+  });
+
+  it('TaskSteps renders labels and statuses in order', () => {
+    const steps: TaskStep[] = [
+      {
+        taskId: 't1',
+        toolCallId: 'c1',
+        toolName: 'library_search',
+        label: '检索资料',
+        status: 'running',
+        startedAt: '2026-10-15T09:00:00Z',
+      },
+      {
+        taskId: 't1',
+        toolCallId: 'c2',
+        toolName: 'web_fetch',
+        label: '读取网页',
+        status: 'succeeded',
+        startedAt: '2026-10-15T09:00:01Z',
+        finishedAt: '2026-10-15T09:00:02Z',
+      },
+      {
+        taskId: 't1',
+        toolCallId: 'c3',
+        toolName: 'manage_routine',
+        label: '管理计划',
+        status: 'failed',
+        startedAt: '2026-10-15T09:00:03Z',
+        finishedAt: '2026-10-15T09:00:04Z',
+      },
+    ];
+
+    const html = renderToStaticMarkup(createElement(TaskSteps, { steps }));
+    expect(html).toContain('检索资料');
+    expect(html).toContain('读取网页');
+    expect(html).toContain('管理计划');
+    expect(html).toContain('失败');
+
+    const idx1 = html.indexOf('检索资料');
+    const idx2 = html.indexOf('读取网页');
+    const idx3 = html.indexOf('管理计划');
+    expect(idx1).toBeLessThan(idx2);
+    expect(idx2).toBeLessThan(idx3);
+  });
+
+  it('TaskSteps renders nothing for an empty list', () => {
+    expect(renderToStaticMarkup(createElement(TaskSteps, { steps: [] }))).toBe('');
+  });
+});
+

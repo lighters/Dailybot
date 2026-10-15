@@ -1,6 +1,7 @@
 import { newRequestId } from './request-id';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { BotDefinition, ChatMessage, TaskRecord } from '../../src/contracts/domain';
+import type { TaskStep } from '../../src/contracts/events.js';
 import { api } from './api';
 import { BotCreate } from './BotCreate';
 import { BotProfile } from './BotProfile';
@@ -9,9 +10,11 @@ import { ModelPanel } from './ModelPanel';
 import { Onboarding } from './Onboarding';
 import { BotDetails } from './BotDetails';
 import { MessageContent } from './MessageContent';
+import { eventsTouch, subscribeProductEvents } from './events';
 import { Icon } from './icons';
 import { DelegationCard, DelegationPicker, eligibleDelegationBots } from './Delegation';
 import { TaskArtifactLink, TaskLibrarySnapshot } from './TaskArtifacts';
+import { TaskSteps } from './TaskSteps';
 import {
   TaskOutcome,
   RoutineExecution,
@@ -42,8 +45,19 @@ export function App() {
   const [modelPanel, setModelPanel] = useState(false); const [mode, setMode] = useState('simulation');
   const [retryingTaskId, setRetryingTaskId] = useState<string>(); const retryIntents = useRef(new Map<string,string>());
   const [draft, setDraft] = useState(''); const [sending, setSending] = useState(false); const [error, setError] = useState(''); const [calls, setCalls] = useState(0);
+  const [taskSteps, setTaskSteps] = useState<Record<string, TaskStep[]>>({});
+  const loadedStepsRef = useRef<Set<string>>(new Set());
   const composerInput = useRef<HTMLTextAreaElement>(null);
   const messageRequest = useRef({ fingerprint: '', id: newRequestId() }); const bottom = useRef<HTMLDivElement>(null);
+
+  const loadTaskSteps = useCallback(async (taskId: string) => {
+    try {
+      const res = await api<{ steps: TaskStep[] }>(`/api/tasks/${taskId}/steps`);
+      setTaskSteps(prev => ({ ...prev, [taskId]: res.steps }));
+    } catch {
+      // Ignore step loading errors
+    }
+  }, []);
   const refresh = useCallback(async (initial = false) => {
     try {
       const [{ bots: next }, status] = await Promise.all([api<{ bots: BotDefinition[] }>('/api/bots'), api<{ modelRequests: number; mode: string }>('/api/status')]);
@@ -68,7 +82,67 @@ export function App() {
       }
     } catch (e) { setError((e as Error).message); }
   }, []);
-  useEffect(() => { void refresh(true); const interval = setInterval(() => { if (!document.hidden) void refresh(); }, 800); return () => clearInterval(interval); }, [refresh]);
+  useEffect(() => {
+    let active = true;
+    let timer: number | undefined;
+
+    const resetTimer = (connected: boolean) => {
+      if (timer) window.clearInterval(timer);
+      const intervalMs = connected ? 30000 : 800;
+      timer = window.setInterval(() => {
+        if (!document.hidden) void refresh();
+      }, intervalMs);
+    };
+
+    void refresh(true);
+    resetTimer(false);
+
+    const unsubscribe = subscribeProductEvents({
+      onEvents(events) {
+        if (!active) return;
+        let shouldRefresh = false;
+        for (const e of events) {
+          if (e.taskId && (e.type === 'step.updated' || e.type === 'task.updated')) {
+            void loadTaskSteps(e.taskId);
+          }
+          if (
+            eventsTouch([e], { botId: selectedRef.current }) ||
+            e.type === 'bot.updated' ||
+            e.type === 'settings.updated'
+          ) {
+            shouldRefresh = true;
+          }
+        }
+        if (shouldRefresh) {
+          void refresh();
+        }
+      },
+      onReset() {
+        if (!active) return;
+        void refresh();
+      },
+      onConnection(connected) {
+        if (!active) return;
+        resetTimer(connected);
+      },
+    });
+
+    return () => {
+      active = false;
+      if (timer) window.clearInterval(timer);
+      unsubscribe();
+    };
+  }, [loadTaskSteps, refresh]);
+
+  useEffect(() => {
+    if (!chat?.tasks) return;
+    for (const t of chat.tasks.slice(-10)) {
+      if (!loadedStepsRef.current.has(t.taskId) || ['queued', 'running'].includes(t.status)) {
+        loadedStepsRef.current.add(t.taskId);
+        void loadTaskSteps(t.taskId);
+      }
+    }
+  }, [chat?.tasks, loadTaskSteps]);
   useEffect(() => {
     localStorage.setItem('dailybot.selected', selected); setChat(undefined); setDelegationOpen(false); setDraft(localStorage.getItem(`dailybot.draft.${selected}`) ?? '');
     if (selected) { const id = selected; void api<Chat>(`/api/bots/${id}/chat`).then(value => { if (selectedRef.current === id) setChat(value); }).catch(e => setError(e.message)); }
@@ -126,8 +200,137 @@ export function App() {
       <div className="messages" aria-live="polite">{current && chat?.bot.botId === selected && <>
         {chat.hasMore && <div className="history-notice">仅显示最近 200 条消息</div>}
         {chat.messages.filter(m => m.role === 'user').length === 0 && <div className="welcome"><Avatar bot={current} big/><span className="eyebrow">你的日常，从这里开始</span><h1>一件事，一个好帮手。</h1><p>{current.purpose}</p><div className="starter-actions"><button onClick={() => updateDraft('帮我梳理今天的工作重点')}><Icon name="check"/>梳理工作重点</button><button onClick={() => updateDraft('帮我准备下一场会议')}><Icon name="calendar"/>准备一场会议</button><button onClick={() => setCreating(true)}><Icon name="plus"/>创建专属 Bot</button></div></div>}
-        {chat.messages.filter(message => message.role !== 'system').map(message => { const record = chat.tasks.find(t => t.taskId === message.taskId) as PresentedTask | undefined; const creation = record?.createdBotId; return <article className={`message ${message.role} ${record?.origin === 'routine' ? 'scheduled-message' : record?.origin === 'delegation' ? 'delegated-message' : ''}`} id={record ? `task-message-${record.taskId}-${message.role}` : undefined} tabIndex={-1} key={message.id}><div className="message-label">{message.role === 'user' ? record?.origin === 'delegation' ? '来自主助手的任务' : record && scheduledExecutionLabel(record) || '你' : current.name}<time dateTime={message.createdAt}>{new Date(message.createdAt).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Shanghai' })}</time></div>{message.role === 'user' && record && scheduledExecutionLabel(record) && <div className="scheduled-chat-context"><RoutineExecution task={record} showLabel={false}/><TaskOutcome task={record}/></div>}<div className="message-body"><MessageContent content={record && taskOutcome(record).reply === 'failed' && /model_error/i.test(message.content) ? friendlyTaskError(record) ?? '聊天回复未完成。' : message.content}/></div>{message.role === 'user' && record && <><TaskLibrarySnapshot task={record}/><DelegationCard task={record} child={chat.delegatedTasks?.find(child => child.taskId === record.delegationResult?.childTaskId)} onOpenBot={switchBot}/></>}{message.role === 'assistant' && record && <TaskArtifactLink task={record}/>}{message.role === 'assistant' && creation && <button className="created-bot-link" onClick={() => switchBot(creation)}>打开 {bots.find(b => b.botId === creation)?.name ?? '新 Bot'} 的聊天 <Icon name="arrow"/></button>}{message.role === 'assistant' && record?.routineResult && !record.replyRetryOf && <div className="routine-receipt-group"><button className="routine-receipt" onClick={() => { setDetailsOpen(true); setShowTasks(false); }}><Icon name="calendar"/><span><strong>{record.routineResult.summary}</strong><TaskOutcome task={record}/><small>查看例行任务</small></span><Icon name="chevron"/></button>{taskOutcome(record).canRetry && <button className="retry-reply-button" disabled={Boolean(retryingTaskId)} onClick={() => void retryReply(record.taskId)}>重试聊天回复</button>}</div>}</article>; })}
-        {(chat.tasks as PresentedTask[]).filter(t => t.routineResult && !t.replyRetryOf && !chat.messages.some(m => m.taskId === t.taskId && m.role === 'assistant')).map(t => <div key={t.taskId} className="routine-receipt-group"><button className="routine-receipt" onClick={() => { setDetailsOpen(true); setShowTasks(false); }}><Icon name="calendar"/><span><strong>{t.routineResult!.summary}</strong><TaskOutcome task={t}/><small>查看例行任务</small></span></button>{friendlyTaskError(t) && <p className="receipt-reply-error">{friendlyTaskError(t)}</p>}{taskOutcome(t).canRetry && <button className="retry-reply-button" disabled={Boolean(retryingTaskId)} onClick={() => void retryReply(t.taskId)}>{retryingTaskId === t.taskId ? '正在请求重试…' : '重试聊天回复'}</button>}</div>)}{chat.tasks.some(t => ['queued', 'running'].includes(t.status)) && <div className="working"><span className="working-dots"><i/><i/><i/></span>{current.name} 正在处理 <span>任务会持续保存</span></div>}
+        {chat.messages.filter(message => message.role !== 'system').map(message => {
+          const record = chat.tasks.find(t => t.taskId === message.taskId) as PresentedTask | undefined;
+          const creation = record?.createdBotId;
+          const scheduledLabel = record && scheduledExecutionLabel(record);
+          const userLabel = record?.origin === 'delegation' ? '来自主助手的任务' : scheduledLabel || '你';
+          const author = message.role === 'user' ? userLabel : current.name;
+          const messageTime = new Date(message.createdAt).toLocaleTimeString('zh-CN', {
+            hour: '2-digit',
+            minute: '2-digit',
+            timeZone: 'Asia/Shanghai',
+          });
+          const isFailedReply = record && taskOutcome(record).reply === 'failed' && /model_error/i.test(message.content);
+          const displayContent = isFailedReply ? friendlyTaskError(record) ?? '聊天回复未完成。' : message.content;
+
+          return (
+            <article
+              className={`message ${message.role} ${
+                record?.origin === 'routine'
+                  ? 'scheduled-message'
+                  : record?.origin === 'delegation'
+                    ? 'delegated-message'
+                    : ''
+              }`}
+              id={record ? `task-message-${record.taskId}-${message.role}` : undefined}
+              tabIndex={-1}
+              key={message.id}
+            >
+              <div className="message-label">
+                {author}
+                <time dateTime={message.createdAt}>{messageTime}</time>
+              </div>
+              {message.role === 'user' && record && scheduledLabel && (
+                <div className="scheduled-chat-context">
+                  <RoutineExecution task={record} showLabel={false} />
+                  <TaskOutcome task={record} />
+                </div>
+              )}
+              {message.role === 'assistant' && record && (
+                <TaskSteps steps={taskSteps[record.taskId]} />
+              )}
+              <div className="message-body">
+                <MessageContent content={displayContent} />
+              </div>
+              {message.role === 'user' && record && (
+                <>
+                  <TaskLibrarySnapshot task={record} />
+                  <DelegationCard
+                    task={record}
+                    child={chat.delegatedTasks?.find(child => child.taskId === record.delegationResult?.childTaskId)}
+                    onOpenBot={switchBot}
+                  />
+                </>
+              )}
+              {message.role === 'assistant' && record && <TaskArtifactLink task={record} />}
+              {message.role === 'assistant' && creation && (
+                <button className="created-bot-link" onClick={() => switchBot(creation)}>
+                  打开 {bots.find(b => b.botId === creation)?.name ?? '新 Bot'} 的聊天 <Icon name="arrow" />
+                </button>
+              )}
+              {message.role === 'assistant' && record?.routineResult && !record.replyRetryOf && (
+                <div className="routine-receipt-group">
+                  <button
+                    className="routine-receipt"
+                    onClick={() => {
+                      setDetailsOpen(true);
+                      setShowTasks(false);
+                    }}
+                  >
+                    <Icon name="calendar" />
+                    <span>
+                      <strong>{record.routineResult.summary}</strong>
+                      <TaskOutcome task={record} />
+                      <small>查看例行任务</small>
+                    </span>
+                    <Icon name="chevron" />
+                  </button>
+                  {taskOutcome(record).canRetry && (
+                    <button
+                      className="retry-reply-button"
+                      disabled={Boolean(retryingTaskId)}
+                      onClick={() => void retryReply(record.taskId)}
+                    >
+                      重试聊天回复
+                    </button>
+                  )}
+                </div>
+              )}
+            </article>
+          );
+        })}
+        {(chat.tasks as PresentedTask[])
+          .filter(t => t.routineResult && !t.replyRetryOf && !chat.messages.some(m => m.taskId === t.taskId && m.role === 'assistant'))
+          .map(t => (
+            <div key={t.taskId} className="routine-receipt-group">
+              <button
+                className="routine-receipt"
+                onClick={() => {
+                  setDetailsOpen(true);
+                  setShowTasks(false);
+                }}
+              >
+                <Icon name="calendar" />
+                <span>
+                  <strong>{t.routineResult!.summary}</strong>
+                  <TaskOutcome task={t} />
+                  <small>查看例行任务</small>
+                </span>
+              </button>
+              {friendlyTaskError(t) && <p className="receipt-reply-error">{friendlyTaskError(t)}</p>}
+              {taskOutcome(t).canRetry && (
+                <button
+                  className="retry-reply-button"
+                  disabled={Boolean(retryingTaskId)}
+                  onClick={() => void retryReply(t.taskId)}
+                >
+                  {retryingTaskId === t.taskId ? '正在请求重试…' : '重试聊天回复'}
+                </button>
+              )}
+            </div>
+          ))}
+        {chat.tasks
+          .filter(t => ['queued', 'running'].includes(t.status))
+          .map(t => (
+            <div key={t.taskId} className="running-task-card">
+              <TaskSteps steps={taskSteps[t.taskId]} />
+              <div className="working">
+                <span className="working-dots"><i /><i /><i /></span>
+                {current.name} 正在处理 <span>任务会持续保存</span>
+              </div>
+            </div>
+          ))}
       </>}{!chat && <p className="muted loading">正在加载聊天…</p>}<div ref={bottom}/></div>
       <div className="composer-area">{current?.isMain && current.status === 'active' && <div className="composer-tools"><button className={delegationOpen ? 'selected' : ''} aria-expanded={delegationOpen} disabled={sending} onClick={() => setDelegationOpen(!delegationOpen)}><Icon name="bot"/>交给 Bot</button></div>}{delegationOpen && current?.isMain && current.status === 'active' && <DelegationPicker bots={delegationBots} draft={draft} busy={sending} onSend={content => sendContent(content, true)} onClose={() => setDelegationOpen(false)}/>} {error && <div className="error-banner" role="alert">{error}<button onClick={() => { setError(''); void refresh(); }}>重新连接</button></div>}
         {current?.status !== 'active' && current ? <div className="archived-notice">此 Bot 已归档，聊天记录仍保留。<button onClick={() => setEditing(true)}>恢复 Bot</button></div> : <form className="composer" onSubmit={send}>

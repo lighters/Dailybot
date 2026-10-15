@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from './api';
+import { eventsTouch, subscribeProductEvents } from './events';
 type Connection = {
   mode: 'simulation' | 'chatgpt'; modelId: string; connected: boolean; liveLimit: number; liveUsed: number;
   lifetimeLiveUsed?: number; budget: { dailyLiveRequests: number; perTaskRequests: number };
@@ -13,8 +14,58 @@ export function ModelPanel({ onClose, onChanged }: { onClose: () => void; onChan
   const budgetDirty = useRef(false); const modelDirty = useRef(false);
   useEffect(() => {
     let active = true;
-    const poll = () => api<Connection>('/api/models').then(s => { if (active) { setState(s); if (!budgetDirty.current) { setDailyLimit(s.budget.dailyLiveRequests); setTaskLimit(s.budget.perTaskRequests); } if (!modelDirty.current) setModelId(s.modelId || 'gpt-6.1-sol'); } }).catch(e => { if (active) setError(e.message); });
-    void poll(); const interval = setInterval(poll, 1000); return () => { active = false; clearInterval(interval); };
+    let timer: number | undefined;
+
+    const poll = () =>
+      api<Connection>('/api/models')
+        .then(s => {
+          if (!active) return;
+          setState(s);
+          if (!budgetDirty.current) {
+            setDailyLimit(s.budget.dailyLiveRequests);
+            setTaskLimit(s.budget.perTaskRequests);
+          }
+          if (!modelDirty.current) {
+            setModelId(s.modelId || 'gpt-6.1-sol');
+          }
+        })
+        .catch(e => {
+          if (active) setError(e.message);
+        });
+
+    const resetTimer = (connected: boolean) => {
+      if (timer) window.clearInterval(timer);
+      const intervalMs = connected ? 30000 : 1000;
+      timer = window.setInterval(() => {
+        if (!document.hidden) void poll();
+      }, intervalMs);
+    };
+
+    void poll();
+    resetTimer(false);
+
+    const unsubscribe = subscribeProductEvents({
+      onEvents(events) {
+        if (!active) return;
+        if (eventsTouch(events, { types: ['settings.updated'] })) {
+          void poll();
+        }
+      },
+      onReset() {
+        if (!active) return;
+        void poll();
+      },
+      onConnection(connected) {
+        if (!active) return;
+        resetTimer(connected);
+      },
+    });
+
+    return () => {
+      active = false;
+      if (timer) window.clearInterval(timer);
+      unsubscribe();
+    };
   }, []);
   async function action(url: string, body: unknown = {}) {
     setBusy(true); setError('');
