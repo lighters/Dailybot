@@ -23,6 +23,7 @@ export async function openApplication(options: AppOptions) {
   let workspaceService: WorkspaceService | undefined;
   try {
     store = new ProductStore(join(dir, 'product.sqlite'));
+    store.pruneEvents(new Date());
     store.db.prepare("UPDATE calls SET status='interrupted' WHERE status='reserved'").run();
     const bots = new BotService(store);
     modelService = new ModelService(dir, store); const models = modelService;

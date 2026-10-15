@@ -144,9 +144,11 @@ export class WorkspaceService {
     });
   }
   deleteLibrary(botId: string, id: string) {
-    this.bots.get(botId); const note = this.store.get<LibraryNote>('bot-library', id);
+    this.bots.get(botId);
+    const note = this.store.get<LibraryNote>('bot-library', id);
     if (!note || note.botId !== botId) throw new AppError('资料不存在', 404);
-    this.store.db.prepare('DELETE FROM records WHERE kind=? AND id=?').run('bot-library', id); return { deleted: true };
+    this.store.remove('bot-library', id);
+    return { deleted: true };
   }
   tick(now = Date.now()) {
     for (const stored of this.store.list<BotRoutine>('bot-routine')) {

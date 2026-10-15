@@ -24,6 +24,23 @@ export const productMigrations: readonly MigrationStep[] = [
       `);
     },
   },
+  {
+    to: 3,
+    up(db: DatabaseSync) {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS events(
+          seq INTEGER PRIMARY KEY AUTOINCREMENT,
+          key TEXT UNIQUE,
+          type TEXT NOT NULL,
+          bot_id TEXT,
+          task_id TEXT,
+          data TEXT NOT NULL,
+          created_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS events_task ON events(task_id);
+      `);
+    },
+  },
 ];
 
 function formatTimestamp(date: Date): string {

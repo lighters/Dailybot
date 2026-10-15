@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { dirname, join } from 'node:path';
 import type { ChatMessage } from '../contracts/domain.js';
 import { AppError } from '../contracts/domain.js';
+import type { ProductEvent, ProductEventType } from '../contracts/events.js';
 import { migrateProductStore, type MigrationStep } from './migrations.js';
 
 export interface ProductStoreOptions {
@@ -12,6 +13,9 @@ export interface ProductStoreOptions {
 
 export class ProductStore {
   readonly db: DatabaseSync;
+  private inTransaction = false;
+  private pendingNotify = false;
+  private listeners = new Set<() => void>();
 
   constructor(path: string, options?: ProductStoreOptions) {
     this.db = new DatabaseSync(path);
@@ -40,16 +44,126 @@ export class ProductStore {
     return Number(row?.user_version ?? 0);
   }
 
+  onEvent(listener: () => void): () => void {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  }
+
+  private notify() {
+    if (this.inTransaction) {
+      this.pendingNotify = true;
+    } else {
+      this.emitListeners();
+    }
+  }
+
+  private emitListeners() {
+    for (const listener of this.listeners) {
+      try {
+        listener();
+      } catch {
+        // Suppress listener errors
+      }
+    }
+  }
+
   transaction<T>(fn: () => T): T {
     this.db.exec('BEGIN IMMEDIATE');
+    this.inTransaction = true;
     try {
       const value = fn();
       this.db.exec('COMMIT');
+      this.inTransaction = false;
+      if (this.pendingNotify) {
+        this.pendingNotify = false;
+        this.emitListeners();
+      }
       return value;
     } catch (e) {
       this.db.exec('ROLLBACK');
+      this.inTransaction = false;
+      this.pendingNotify = false;
       throw e;
     }
+  }
+
+  appendEvent(input: Omit<ProductEvent, 'seq' | 'createdAt'> & { key?: string }): number | undefined {
+    const now = new Date().toISOString();
+    const res = this.db
+      .prepare(
+        'INSERT OR IGNORE INTO events(key, type, bot_id, task_id, data, created_at) VALUES(?,?,?,?,?,?)'
+      )
+      .run(
+        input.key ?? null,
+        input.type,
+        input.botId ?? null,
+        input.taskId ?? null,
+        JSON.stringify(input.data),
+        now
+      );
+    if (res.changes === 0) {
+      return undefined;
+    }
+    const seq = Number(res.lastInsertRowid);
+    this.notify();
+    return seq;
+  }
+
+  eventsAfter(after: number, limit = 500): ProductEvent[] {
+    const rows = this.db
+      .prepare(
+        'SELECT seq, type, bot_id, task_id, data, created_at FROM events WHERE seq > ? ORDER BY seq ASC LIMIT ?'
+      )
+      .all(after, limit) as {
+      seq: number;
+      type: ProductEventType;
+      bot_id: string | null;
+      task_id: string | null;
+      data: string;
+      created_at: string;
+    }[];
+    return rows.map(r => ({
+      seq: r.seq,
+      type: r.type,
+      ...(r.bot_id ? { botId: r.bot_id } : {}),
+      ...(r.task_id ? { taskId: r.task_id } : {}),
+      data: JSON.parse(r.data) as Record<string, unknown>,
+      createdAt: r.created_at,
+    }));
+  }
+
+  minEventSeq(): number {
+    const row = this.db.prepare('SELECT MIN(seq) AS min_seq FROM events').get() as
+      | { min_seq: number | null }
+      | undefined;
+    return row?.min_seq ? Number(row.min_seq) : 0;
+  }
+
+  remove(kind: string, id: string): void {
+    const existing = this.get<Record<string, unknown>>(kind, id);
+    this.db.prepare('DELETE FROM records WHERE kind=? AND id=?').run(kind, id);
+    if (kind === 'bot-library' && existing) {
+      const botId = typeof existing.botId === 'string' ? existing.botId : undefined;
+      this.appendEvent({
+        type: 'library.updated',
+        botId,
+        data: { id, deleted: true },
+      });
+    }
+  }
+
+  pruneEvents(now: Date): number {
+    const cutoff = new Date(now.getTime() - 7 * 86400 * 1000).toISOString();
+    const res = this.db
+      .prepare(
+        `DELETE FROM events WHERE created_at < ? AND seq < (
+          SELECT COALESCE(MIN(seq), 0) FROM (SELECT seq FROM events ORDER BY seq DESC LIMIT 50000)
+        )`
+      )
+      .run(cutoff);
+    return Number(res.changes);
   }
 
   get<T>(kind: string, id: string): T | undefined {
@@ -115,6 +229,56 @@ export class ProductStore {
     this.db
       .prepare('INSERT INTO records(kind,id,data) VALUES(?,?,?) ON CONFLICT(kind,id) DO UPDATE SET data=excluded.data')
       .run(kind, id, JSON.stringify(value));
+
+    const val = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>;
+    const botId = typeof val.botId === 'string' ? val.botId : undefined;
+    const taskId = typeof val.taskId === 'string' ? val.taskId : undefined;
+
+    if (kind === 'task') {
+      this.appendEvent({
+        type: 'task.updated',
+        taskId: taskId ?? id,
+        botId,
+        data: { status: val.status, phase: val.phase },
+      });
+    } else if (kind === 'bot') {
+      this.appendEvent({
+        type: 'bot.updated',
+        botId: botId ?? id,
+        data: { name: val.name, status: val.status },
+      });
+    } else if (kind === 'bot-routine') {
+      this.appendEvent({
+        type: 'routine.updated',
+        botId,
+        data: { routineId: id, name: val.name, paused: val.paused, deleted: val.deleted },
+      });
+    } else if (kind === 'bot-library') {
+      this.appendEvent({
+        type: 'library.updated',
+        botId,
+        data: { id, title: val.title, revision: val.revision },
+      });
+    } else if (kind === 'action-proposal') {
+      this.appendEvent({
+        type: 'proposal.updated',
+        botId,
+        taskId,
+        data: { status: val.status },
+      });
+    } else if (kind === 'task-step') {
+      this.appendEvent({
+        type: 'step.updated',
+        taskId,
+        data: { toolCallId: val.toolCallId, status: val.status },
+      });
+    } else if (kind === 'settings' || kind === 'bot-capability') {
+      this.appendEvent({
+        type: 'settings.updated',
+        botId,
+        data: { kind, id },
+      });
+    }
   }
 
   once<T>(key: string, fingerprint: string, fn: () => T): T {
@@ -133,9 +297,16 @@ export class ProductStore {
   }
 
   message(botId: string, role: ChatMessage['role'], content: string, taskId?: string) {
+    const messageId = randomUUID();
     this.db
       .prepare('INSERT OR IGNORE INTO messages(id,bot_id,task_id,role,content,created_at) VALUES(?,?,?,?,?,?)')
-      .run(randomUUID(), botId, taskId ?? null, role, content, new Date().toISOString());
+      .run(messageId, botId, taskId ?? null, role, content, new Date().toISOString());
+    this.appendEvent({
+      type: 'message.created',
+      botId,
+      taskId: taskId ?? undefined,
+      data: { messageId, role },
+    });
   }
 
   chat(botId: string): ChatMessage[] {
