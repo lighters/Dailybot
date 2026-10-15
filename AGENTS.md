@@ -63,6 +63,7 @@ pnpm dev          # 后端；另一个终端用 pnpm dev:web 启动前端
 pnpm typecheck
 pnpm test
 pnpm build
+pnpm check        # 代码规则 + typecheck + test + build；--style-only 只查规则，--base <ref> 指定对比基准
 pnpm start        # 正式构建，默认 http://127.0.0.1:4317
 ```
 
@@ -70,7 +71,42 @@ pnpm start        # 正式构建，默认 http://127.0.0.1:4317
 - 测试不使用用户的 `.dailybot/`，不绕过宿主锁，不为低风险格式修改新增重复测试。基础阶段可用 `pnpm test:foundation`，完整集成检查用 `pnpm test`；`pnpm recovery:drill` 为隔离目录演练。
 - 真实模型验证只在已授权的连接和成本范围内进行，读取当前可配置预算；有明确的小型验收场景和停止条件，不无界重试。记录实际调用与失败，不能把 Faux 或 mock 结果改称真实模型成功。
 - 电脑/手机界面共享数据、手机尺寸渲染、实体手机操作和跨网络访问是不同证据；宿主运行中调度不等于合上电脑后 24/7 运行。
-- 2026-10-15 最近基线为 33 文件 / 307 项通过，见验收记录；这是历史证据，后续以实际命令结果为准。
+- 当前测试基线记录在 [ROADMAP.md](ROADMAP.md) 能力表下方；它是历史证据，以实际命令结果为准。
+
+## 代码标准
+
+现有部分文件写法较压缩（单行数百到上千字符）。新代码以本节为准，不模仿这种写法；未改动的旧代码不在功能提交中整体重排。
+
+- **可读格式**：一行一个语句，新增或修改的行不超过 140 字符；JSX 属性、长条件、长参数列表分行。格式整理单独使用 `style:` 提交，且不改变行为。
+- **长文本独立**：系统指令、模型提示与较长的用户文案放在命名常量或独立模块中，不内联在逻辑表达式里。
+- **类型**：`src/` 与 `web/src/` 不使用 `any`、`as unknown as`、`@ts-ignore` / `@ts-expect-error`。HTTP body、模型工具参数、文件与网页内容在边界处用 schema 或显式校验收窄。
+- **错误处理**：只在边界捕获异常。吞掉异常时必须转成明确的产品状态（例如 `unavailable()`、`AppError`），并有测试覆盖。用户可见的错误是可读中文，不暴露栈、本机路径或令牌。
+- **不写投机代码**：不保留未使用的参数、导出、配置开关、占位 TODO、注释掉的代码或为“将来”预留的抽象；只用一次的逻辑不单独建文件或类。新增前先复用已有工具，例如 `text()`、`AppError`、`store.once()`、`store.transaction()`、`RequestBudget`、`BotService`。
+- **注释**：只写代码表达不了的原因，例如不变量、恢复与幂等的理由、协议约束；不复述代码。删除或改动代码时同步删除失效的注释与文档。
+- **数值与配置**：超时、上限、并发、重试次数用命名常量或持久设置表示，数值与文档一致。用户可调的值进入设置并有校验范围。
+- **依赖**：新增 npm 依赖时，在提交正文写明必要性、考虑过的替代方案和影响；锁定精确版本，并更新 `pnpm-lock.yaml`。
+- **范围**：一个提交只做一件事。不顺手重构、改名、改格式，不修改模型或预算设置；发现的无关问题记入 ROADMAP 或另起任务。
+
+## 测试标准
+
+- 行为变化先写失败测试；缺陷修复先用测试复现。断言用户可观察的行为或持久状态，不断言私有实现细节。
+- 不 mock 被测对象本身。模型使用 Faux provider；时间通过注入的 `now` 控制；等待状态用 `waitForTask` 等现有等待，不用固定 sleep 猜时序。
+- 每个测试使用独立的 `mkdtemp` 目录，并在 `afterEach` 关闭应用、清理目录。不提交 `.only` / `.skip`。测试名写清场景与预期结果。
+- 恢复相关改动在关键边界用 worker 进程 + SIGKILL 演练（参考 `scripts/recovery-worker.ts`）；只做进程内 close/reopen 不算强杀证据。
+
+## 提交前检查
+
+每次提交前逐项确认，任何一项不满足就不提交：
+
+1. `pnpm check` 通过（代码规则、typecheck、test、build）；分支上的多次提交用 `pnpm check --base <起点>` 检查全部改动。仅改文档的提交可只检查内容、链接与 diff。规则实现见 `scripts/check-rules.ts`，新增或放宽规则需同步本节与其测试。
+2. 逐行阅读 `git diff --staged`：没有调试输出、注释掉的代码、无关文件、凭据或私有数据，也没有超出任务范围的改动。
+3. 行为变化同步更新 ROADMAP 状态、Design、runbook 和 `docs/operations/` 验收记录。实施计划放在 `docs/plans/`；新的 `outputs/` 证据必须同时加入 `.gitignore` 白名单。
+4. 提交信息使用 Conventional Commits：`<type>(<scope>): <summary>`。
+   - type 取 `feat`、`fix`、`perf`、`refactor`、`test`、`docs`、`style`、`chore` 之一。
+   - scope 取目录或领域名：`storage`、`runtime`、`tasks`、`bots`、`routines`、`models`、`api`、`web`、`capabilities`、`connectors`、`devices`；只改文档的提交可省略 scope（如 `docs: ...`）。
+   - summary 用英文祈使句，不超过 72 字符。
+   - 正文说明为什么改、兼容性影响和已运行的验证命令。修改数据结构的提交，正文必须写明迁移、备份与回滚方式。
+5. 修改运行时、存储、预算、权限或 HTTP 接口的提交，合入前另做一次独立的只读审阅（另一个代理或人工），审阅结论写入交付说明。
 
 ## 并行协作与交付
 

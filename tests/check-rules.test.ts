@@ -1,0 +1,74 @@
+import { expect, test } from 'vitest';
+import { findViolations, MAX_LINE_LENGTH, parseAddedLines, type SourceFile } from '../scripts/check-rules.js';
+
+const file = (path: string, lines: string[], changed: number[] = []): SourceFile =>
+  ({ path, content: lines.join('\n'), changedLines: new Set(changed) });
+const rules = (files: SourceFile[]) => findViolations(files).map(v => `${v.rule}@${v.path}:${v.line}`);
+
+test('long lines fail only when they were changed', () => {
+  const long = 'x'.repeat(MAX_LINE_LENGTH + 1);
+  expect(rules([file('src/a.ts', [long, long], [2])])).toEqual(['line-length@src/a.ts:2']);
+  expect(rules([file('web/src/styles.css', [long], [1])])).toEqual(['line-length@web/src/styles.css:1']);
+  expect(rules([file('docs/a.md', [long], [1])])).toEqual([]);
+  expect(rules([file('src/a.ts', ['x'.repeat(MAX_LINE_LENGTH)], [1])])).toEqual([]);
+});
+
+test('any and type suppressions are rejected anywhere in product sources', () => {
+  const violations = rules([file('src/a.ts', [
+    'let a: any = 1;',
+    'const b = value as any;',
+    'const c: Array<any> = [];',
+    'const d = x as unknown as Bot;',
+    '// @ts-ignore',
+    '// @ts-expect-error',
+    "const text = '用 any 方式都可以';",
+    'const company = 1;',
+  ])]);
+  expect(violations).toEqual([
+    'no-any@src/a.ts:1', 'no-any@src/a.ts:2', 'no-any@src/a.ts:3', 'no-any@src/a.ts:4',
+    'no-ts-suppression@src/a.ts:5', 'no-ts-suppression@src/a.ts:6',
+  ]);
+  expect(rules([file('tests/a.test.ts', ['const r: any = 1;'])])).toEqual([]);
+});
+
+test('console.log is rejected in src except the server entry banner', () => {
+  expect(rules([file('src/tasks/a.ts', ['console.log(1);', 'console.error(2);'])])).toEqual(['no-console-log@src/tasks/a.ts:1']);
+  expect(rules([file('src/app/server.ts', ['console.log("Dailybot");'])])).toEqual([]);
+  expect(rules([file('web/src/App.tsx', ['console.log(1);'])])).toEqual(['no-console-log@web/src/App.tsx:1']);
+});
+
+test('focused and skipped tests are rejected in tests', () => {
+  // Built from parts so this file does not trip the rule it tests.
+  const call = (target: string, modifier: string) => `${target}.${modifier}("x", () => {});`;
+  const lines = [call('test', 'only'), call('it', 'skip'), call('describe', 'only'), 'test("ok", () => {});'];
+  expect(rules([file('tests/a.test.ts', lines)])).toEqual([
+    'no-focused-test@tests/a.test.ts:1', 'no-focused-test@tests/a.test.ts:2', 'no-focused-test@tests/a.test.ts:3',
+  ]);
+});
+
+test('parseAddedLines maps unified=0 hunks to new-file line numbers', () => {
+  const diff = [
+    'diff --git a/src/a.ts b/src/a.ts',
+    '--- a/src/a.ts',
+    '+++ b/src/a.ts',
+    '@@ -3,0 +4,2 @@ export',
+    '+one',
+    '+two',
+    '@@ -10 +12 @@',
+    '-old',
+    '+new',
+    'diff --git a/src/gone.ts b/src/gone.ts',
+    '--- a/src/gone.ts',
+    '+++ /dev/null',
+    '@@ -1 +0,0 @@',
+    '-bye',
+    'diff --git a/web/src/资料 面板.tsx b/web/src/资料 面板.tsx',
+    '+++ b/web/src/资料 面板.tsx',
+    '@@ -0,0 +1 @@',
+    '+x',
+  ].join('\n');
+  const added = parseAddedLines(diff);
+  expect([...added.get('src/a.ts')!]).toEqual([4, 5, 12]);
+  expect(added.has('src/gone.ts')).toBe(false);
+  expect([...added.get('web/src/资料 面板.tsx')!]).toEqual([1]);
+});
