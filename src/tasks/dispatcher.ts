@@ -36,14 +36,19 @@ export class Dispatcher {
       this.tasks.patch(id, { phase: '等待恢复重试', error: error instanceof Error ? error.message : '恢复异常' });
     }
   }
-  async wait(id: string) {
-    const deadline = Date.now() + 12000;
-    while (Date.now() < deadline) {
-      const task = this.tasks.get(id);
-      if (!['queued', 'running'].includes(task.status)) return task;
-      this.tick(); await delay(10);
+  async wait(id: string, timeoutMs = 12000) {
+    this.tick();
+    const task = this.tasks.get(id);
+    if (!['queued', 'running'].includes(task.status)) return task;
+    const signal = AbortSignal.timeout(timeoutMs);
+    try {
+      return await this.tasks.waitForSettled(id, signal);
+    } catch (err) {
+      if (signal.aborted) {
+        throw new Error('任务等待超时');
+      }
+      throw err;
     }
-    throw new Error('任务等待超时');
   }
   async cancel(id: string) {
     const t = this.tasks.get(id); if (!['queued', 'running'].includes(t.status) && !t.cancellationPending) return;

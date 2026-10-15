@@ -515,9 +515,9 @@ test('evidence is deduplicated on replay', ...)
 - `TaskService.waitForSettled(taskId: string, signal: AbortSignal): Promise<TaskRecord>`（基于 `store.onEvent`，替换 `delegate_to_bot` 中的 50ms 轮询）
 - `Dispatcher.wait(id: string, timeoutMs?: number /* 默认 12000 */)`
 
-- [ ] **Step 1: 写失败测试**：并发上限 1 时第二个请求排队；同时排队的 routine 与 chat，chat 先获得名额；`waitForSettled` 在子任务结束后 100ms 内返回且取消信号可中断；设置越界返回 400。
-- [ ] **Step 2–4:** 确认失败 → 实现 → `pnpm test` PASS。
-- [ ] **Step 5: Commit** — `git commit -m "feat(runtime): configurable concurrency with chat priority"`
+- [x] **Step 1: 写失败测试**：并发上限 1 时第二个请求排队；同时排队的 routine 与 chat，chat 先获得名额；`waitForSettled` 在子任务结束后 100ms 内返回且取消信号可中断；设置越界返回 400。
+- [x] **Step 2–4:** 确认失败 → 实现 → `pnpm test` PASS。
+- [x] **Step 5: Commit** — `git commit -m "feat(runtime): configurable concurrency with chat priority"`
 
 ### Task 16（P1）: Bot 滚动摘要（R1-05）
 

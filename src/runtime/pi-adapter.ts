@@ -412,11 +412,12 @@ export class PiAdapter implements RuntimePort {
         }
         const child = handoffs.admit(runId, args);
         await hooks.afterHandoffAdmitted?.(runId);
-        let current = tasks.get(child.taskId);
-        while (['queued', 'running'].includes(current.status)) {
-          if (tasks.get(runId).status === 'cancelled') throw new Error('主任务已取消');
-          await delay(50, undefined, { signal: ctx.abortSignal });
-          current = tasks.get(child.taskId);
+        const current = await tasks.waitForSettled(
+          child.taskId,
+          ctx.abortSignal
+        );
+        if (tasks.get(runId).status === 'cancelled') {
+          throw new Error('主任务已取消');
         }
         return {
           content: [

@@ -30,11 +30,42 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
     ...app.metrics(),
   }));
   server.get('/api/models', async () => app.models.status());
-  server.post<{ Body: { dailyLiveRequests: number; perTaskRequests: number } }>('/api/models/budget', { schema: { body: {
-    type:'object',required:['dailyLiveRequests','perTaskRequests'],additionalProperties:false,properties:{
-      dailyLiveRequests:{type:'integer',minimum:0,maximum:100000},perTaskRequests:{type:'integer',minimum:1,maximum:1000},
+  server.post<{
+    Body: {
+      dailyLiveRequests: number;
+      perTaskRequests: number;
+      maxConcurrentRequests?: number;
+    };
+  }>(
+    '/api/models/budget',
+    {
+      schema: {
+        body: {
+          type: 'object',
+          required: ['dailyLiveRequests', 'perTaskRequests'],
+          additionalProperties: false,
+          properties: {
+            dailyLiveRequests: {
+              type: 'integer',
+              minimum: 0,
+              maximum: 100000,
+            },
+            perTaskRequests: {
+              type: 'integer',
+              minimum: 1,
+              maximum: 1000,
+            },
+            maxConcurrentRequests: {
+              type: 'integer',
+              minimum: 1,
+              maximum: 8,
+            },
+          },
+        },
+      },
     },
-  } } }, async request => app.models.updateBudget(request.body));
+    async request => app.models.updateBudget(request.body)
+  );
   server.post('/api/models/login', async () => app.models.beginLogin());
   server.post('/api/models/login/cancel', async () => app.models.cancelLogin());
   server.post<{ Body: { callbackUrl: string } }>('/api/models/login/callback', { schema: { body: { type: 'object', required: ['callbackUrl'], additionalProperties: false, properties: { callbackUrl: { type: 'string', maxLength: 8000 } } } } }, async request => {

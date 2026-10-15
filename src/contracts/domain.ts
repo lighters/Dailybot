@@ -20,7 +20,7 @@ export interface TaskRecord {
   createdBotId?: string;
   model?: ModelSelection;
   libraryContext?: { id: string; title: string; content: string; revision?: number; fileName?: string; truncated?: boolean }[];
-  origin?: 'chat' | 'routine' | 'reply' | 'delegation';
+  origin?: 'chat' | 'routine' | 'reply' | 'delegation' | 'summary';
   parentTaskId?: string;
   delegationContext?: { botId: string; name: string; purpose: string; profileVersion: number }[];
   delegationResult?: { childTaskId: string; botId: string; botName: string };

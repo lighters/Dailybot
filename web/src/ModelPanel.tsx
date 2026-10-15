@@ -2,16 +2,31 @@ import { useEffect, useRef, useState } from 'react';
 import { api } from './api';
 import { eventsTouch, subscribeProductEvents } from './events';
 type Connection = {
-  mode: 'simulation' | 'chatgpt'; modelId: string; connected: boolean; liveLimit: number; liveUsed: number;
-  lifetimeLiveUsed?: number; budget: { dailyLiveRequests: number; perTaskRequests: number };
+  mode: 'simulation' | 'chatgpt';
+  modelId: string;
+  connected: boolean;
+  liveLimit: number;
+  liveUsed: number;
+  lifetimeLiveUsed?: number;
+  budget: {
+    dailyLiveRequests: number;
+    perTaskRequests: number;
+    maxConcurrentRequests?: number;
+  };
   catalog: { id: string; name: string }[];
   login: { status: string; url?: string; message?: string };
 };
 export function ModelPanel({ onClose, onChanged }: { onClose: () => void; onChanged: () => void }) {
-  const [state, setState] = useState<Connection>(); const [error, setError] = useState(''); const [busy, setBusy] = useState(false);
-  const [modelId, setModelId] = useState('gpt-6.1-sol'); const [callbackUrl, setCallbackUrl] = useState('');
-  const [dailyLimit, setDailyLimit] = useState(100); const [taskLimit, setTaskLimit] = useState(12);
-  const budgetDirty = useRef(false); const modelDirty = useRef(false);
+  const [state, setState] = useState<Connection>();
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [modelId, setModelId] = useState('gpt-6.1-sol');
+  const [callbackUrl, setCallbackUrl] = useState('');
+  const [dailyLimit, setDailyLimit] = useState(100);
+  const [taskLimit, setTaskLimit] = useState(12);
+  const [maxConcurrent, setMaxConcurrent] = useState(2);
+  const budgetDirty = useRef(false);
+  const modelDirty = useRef(false);
   useEffect(() => {
     let active = true;
     let timer: number | undefined;
@@ -24,6 +39,7 @@ export function ModelPanel({ onClose, onChanged }: { onClose: () => void; onChan
           if (!budgetDirty.current) {
             setDailyLimit(s.budget.dailyLiveRequests);
             setTaskLimit(s.budget.perTaskRequests);
+            setMaxConcurrent(s.budget.maxConcurrentRequests ?? 2);
           }
           if (!modelDirty.current) {
             setModelId(s.modelId || 'gpt-6.1-sol');
@@ -76,7 +92,75 @@ export function ModelPanel({ onClose, onChanged }: { onClose: () => void; onChan
     <button className="close" aria-label="关闭模型设置" onClick={onClose}>×</button><h2 id="model-title">连接你的模型</h2>
     <p className="muted">使用 ChatGPT 订阅为 Dailybot 提供真实回复。浏览器授权由 Pi 处理。</p>
     <div className="connection-summary"><strong>{state?.mode === 'chatgpt' ? `当前模型 · ${state.modelId}` : '当前使用模拟 Provider'}</strong><p>今日真实请求：{state?.liveUsed ?? 0} / {state?.liveLimit ?? 100} 次</p><p className="small muted">累计真实请求 {state?.lifetimeLiveUsed ?? 0} 次</p></div>
-    <form className="model-budget-form" onSubmit={e => { e.preventDefault(); void action('/api/models/budget', { dailyLiveRequests: dailyLimit, perTaskRequests: taskLimit }).then(saved => { if (saved) budgetDirty.current = false; }); }}><h3>请求预算</h3><div className="model-budget-fields"><label>每日真实请求上限<input type="number" min={0} max={100000} step={1} required value={dailyLimit} onChange={e => { budgetDirty.current = true; setDailyLimit(Number(e.target.value)); }}/></label><label>每个任务请求上限<input type="number" min={1} max={1000} step={1} required value={taskLimit} onChange={e => { budgetDirty.current = true; setTaskLimit(Number(e.target.value)); }}/></label></div><p className="small muted">每天按上海时间 00:00 重置今日计数，累计计数保留。失败的真实请求也计入预算。每日上限设为 0 会停止真实请求；预算持久保存，新任务使用当前的每任务上限。</p><button className="primary wide" disabled={busy || !state}>保存预算</button></form>
+    <form
+      className="model-budget-form"
+      onSubmit={e => {
+        e.preventDefault();
+        void action('/api/models/budget', {
+          dailyLiveRequests: dailyLimit,
+          perTaskRequests: taskLimit,
+          maxConcurrentRequests: maxConcurrent,
+        }).then(saved => {
+          if (saved) budgetDirty.current = false;
+        });
+      }}
+    >
+      <h3>请求预算</h3>
+      <div className="model-budget-fields">
+        <label>
+          每日真实请求上限
+          <input
+            type="number"
+            min={0}
+            max={100000}
+            step={1}
+            required
+            value={dailyLimit}
+            onChange={e => {
+              budgetDirty.current = true;
+              setDailyLimit(Number(e.target.value));
+            }}
+          />
+        </label>
+        <label>
+          每个任务请求上限
+          <input
+            type="number"
+            min={1}
+            max={1000}
+            step={1}
+            required
+            value={taskLimit}
+            onChange={e => {
+              budgetDirty.current = true;
+              setTaskLimit(Number(e.target.value));
+            }}
+          />
+        </label>
+        <label>
+          最大并发请求数
+          <input
+            type="number"
+            min={1}
+            max={8}
+            step={1}
+            required
+            value={maxConcurrent}
+            onChange={e => {
+              budgetDirty.current = true;
+              setMaxConcurrent(Number(e.target.value));
+            }}
+          />
+        </label>
+      </div>
+      <p className="small muted">
+        每天按上海时间 00:00 重置今日计数，累计计数保留。失败的真实请求也计入预算。每日上限设为 0
+        会停止真实请求；预算持久保存，新任务使用当前的每任务上限；并发控制同时发起的模型请求数（1–8，默认 2），聊天优先出队。
+      </p>
+      <button className="primary wide" disabled={busy || !state}>
+        保存预算
+      </button>
+    </form>
     {!state?.connected && state?.login.status !== 'pending' && <button className="primary wide" disabled={busy} onClick={() => void action('/api/models/login')}>使用 ChatGPT 登录</button>}
     {state?.login.status === 'pending' && <><p>{state.login.message}</p>{state.login.url && <a className="auth-link" href={state.login.url} target="_blank" rel="noreferrer">打开 ChatGPT 授权页面</a>}
       <details className="manual-auth"><summary>授权后没有自动返回？</summary><label>粘贴浏览器最后的回调地址<input type="password" autoComplete="off" value={callbackUrl} onChange={e => setCallbackUrl(e.target.value)}/></label><button disabled={!callbackUrl || busy} onClick={() => void action('/api/models/login/callback', { callbackUrl }).then(() => setCallbackUrl(''))}>完成回调</button></details>

@@ -101,8 +101,10 @@ export async function openApplication(options: AppOptions) {
       searchProvider,
       runtime: pi,
       dispatcher,
-      cancelTask: (id: string) => dispatcher.cancel(id), archiveBot,
-      waitForTask: (id: string) => dispatcher.wait(id),
+      cancelTask: (id: string) => dispatcher.cancel(id),
+      archiveBot,
+      waitForTask: (id: string, timeoutMs?: number) =>
+        dispatcher.wait(id, timeoutMs),
       metrics: () => ({
         modelRequests: product.calls(),
         liveRequests: product.liveCalls(),

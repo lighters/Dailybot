@@ -220,4 +220,44 @@ export class TaskService {
   steps(taskId: string): TaskStep[] {
     return listTaskSteps(this.store, taskId);
   }
+  async waitForSettled(
+    taskId: string,
+    signal?: AbortSignal
+  ): Promise<TaskRecord> {
+    const current = this.get(taskId);
+    if (!['queued', 'running'].includes(current.status)) {
+      return current;
+    }
+    if (signal?.aborted) {
+      throw new Error('任务等待已取消');
+    }
+    return new Promise<TaskRecord>((resolve, reject) => {
+      let unsubscribe: (() => void) | undefined;
+      const cleanup = () => {
+        unsubscribe?.();
+        signal?.removeEventListener('abort', onAbort);
+      };
+      const onAbort = () => {
+        cleanup();
+        reject(new Error('任务等待已取消'));
+      };
+      if (signal) {
+        signal.addEventListener('abort', onAbort, { once: true });
+      }
+      const check = () => {
+        try {
+          const task = this.get(taskId);
+          if (!['queued', 'running'].includes(task.status)) {
+            cleanup();
+            resolve(task);
+          }
+        } catch (err) {
+          cleanup();
+          reject(err);
+        }
+      };
+      unsubscribe = this.store.onEvent(check);
+      check();
+    });
+  }
 }

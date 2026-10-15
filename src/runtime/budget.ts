@@ -3,16 +3,64 @@ import { randomUUID } from 'node:crypto';
 import { createAssistantMessageEventStream, type Provider, type TranscriptContext } from '@earendil-works/pi-ai';
 import { ProductStore } from '../storage/product-store.js';
 import type { TaskRecord } from '../contracts/domain.js';
-import { readBudgetSettings, todayLiveCalls } from '../models/budget-settings.js';
+import { readBudgetSettings, readRuntimeSettings, todayLiveCalls } from '../models/budget-settings.js';
 
 export class RequestBudget {
-  private active = 0; private queue: (() => void)[] = []; maxConcurrent = 0;
-  constructor(private store: ProductStore, private hooks: { afterModelResponseHeaders?: (runId: string) => void | Promise<void> } = {}) {}
-  private async acquire() {
-    if (this.active >= 2) await new Promise<void>(resolve => this.queue.push(resolve));
-    else this.active++;
-    this.maxConcurrent = Math.max(this.maxConcurrent, this.active);
-    return () => { const next = this.queue.shift(); if (next) next(); else this.active--; };
+  private active = 0;
+  private chatQueue: (() => void)[] = [];
+  private backgroundQueue: (() => void)[] = [];
+  maxConcurrent = 0;
+
+  constructor(
+    private store: ProductStore,
+    private hooks: {
+      afterModelResponseHeaders?: (runId: string) => void | Promise<void>;
+    } = {}
+  ) {}
+
+  private drain() {
+    const limit = readRuntimeSettings(this.store).maxConcurrentRequests;
+    while (
+      this.active < limit &&
+      (this.chatQueue.length > 0 || this.backgroundQueue.length > 0)
+    ) {
+      const next = this.chatQueue.shift() ?? this.backgroundQueue.shift();
+      if (next) {
+        this.active++;
+        this.maxConcurrent = Math.max(this.maxConcurrent, this.active);
+        next();
+      }
+    }
+  }
+
+  async acquire(priority: 'chat' | 'background' = 'chat'): Promise<() => void> {
+    const limit = readRuntimeSettings(this.store).maxConcurrentRequests;
+    if (
+      this.active < limit &&
+      this.chatQueue.length === 0 &&
+      this.backgroundQueue.length === 0
+    ) {
+      this.active++;
+      this.maxConcurrent = Math.max(this.maxConcurrent, this.active);
+      return () => {
+        this.active--;
+        this.drain();
+      };
+    }
+
+    await new Promise<void>(resolve => {
+      if (priority === 'chat') {
+        this.chatQueue.push(resolve);
+      } else {
+        this.backgroundQueue.push(resolve);
+      }
+      this.drain();
+    });
+
+    return () => {
+      this.active--;
+      this.drain();
+    };
   }
   reserve(runId: string, provider = 'faux') {
     return this.store.transaction(() => {
@@ -41,9 +89,13 @@ export class RequestBudget {
       void (async () => {
         let release: (() => void) | undefined; let callId: string | undefined;
         try {
-          release = await this.acquire();
-          if (options?.signal?.aborted) throw new Error('模型调用已取消');
           const input = payload(transcript);
+          const priority =
+            input.origin === 'routine' || input.origin === 'summary'
+              ? 'background'
+              : 'chat';
+          release = await this.acquire(priority);
+          if (options?.signal?.aborted) throw new Error('模型调用已取消');
           const signal = options?.signal ? AbortSignal.any([options.signal, AbortSignal.timeout(90000)]) : AbortSignal.timeout(90000);
           for (let attempt = 0; attempt < 2; attempt++) {
             if (signal.aborted) throw new Error('模型调用已取消');
