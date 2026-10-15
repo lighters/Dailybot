@@ -45,6 +45,8 @@ Pi Durable 的持久执行、工具重放、取消与父子交办已经可靠；
 
 ## 阶段顺序
 
+可执行任务：M1 已拆为逐步计划 [docs/plans/2026-10-15-m1-real-work-foundation.md](docs/plans/2026-10-15-m1-real-work-foundation.md)；M2–M6 的任务卡见 [docs/plans/roadmap-backlog.md](docs/plans/roadmap-backlog.md)。
+
 阶段由验收结果推进，不填写未经确认的发布日期。P0 表示该阶段交付所必需，P1 为增强，P2 为后续可选，不代表不同阶段同时开工。Connector 平台、真实业务范围、部署目标和通知渠道在进入对应阶段时确定；没有这些输入仍可完成合同、界面、离线回归和待授权的具体方案。
 
 ```mermaid
@@ -71,7 +73,7 @@ flowchart LR
 - **R1-01，P0**：产品存储索引化。任务、消息、资料、Routine 改为带索引列（`bot_id`、`status`、`parent_task_id`、`updated_at`）的表或在 `records` 上增加生成列与索引；调度器只读取活动任务，预算按父任务索引统计。`user_version` 1→2 迁移：启动前备份、迁移事务化、失败回滚到原文件，旧数据目录可读。用 1 万任务 / 10 万消息的合成目录记录空闲 CPU 与接口 p95。
 - **R1-02，P0**：事件流。产品层记录单调递增的事件（任务状态、阶段、工具开始/结束、回复完成），提供 SSE `/api/events?after=` 与 `Last-Event-ID` 重连补齐；前端以事件驱动刷新，轮询仅作降级。任务卡片显示工具步骤时间线。事件只是投影，不改变 Task/Outbox 的事实来源。流式回复文本为 P1。
 - **R1-03，P0**：意图准入从“正则开放工具”改为“模型提议 + 产品校验”。有副作用的产品工具（`create_bot`、`manage_routine`、`delegate_to_bot`）对模型常驻可见，但每次调用必须携带引用当前用户消息的原文片段；产品校验该片段确属本轮 `prompt`、目标实体唯一、版本匹配，否则返回澄清而非执行。现有正则保留为 Faux 夹具与回归基准。建立中英文、同义改写、否定/引用/讨论等反例的评测集，分别记录 Faux 与小样本真实模型结果。
-- **R1-04，P0**：只读工作工具。先在主宿主接入现有 `CapabilityGateway`，并把离线扩展的预算收敛到 `calls` 账本、身份收敛到主宿主 Task（冻结转换合同，不保留第二套账本）。随后提供：`library_search` / `library_read`（按版本返回片段与引用，替代固定“最近 6 条 × 2000 字”注入）；`web_search` / `web_fetch`（域名与大小限制、超时、结果作为带 URL 与读取时间的 Evidence 保存）。网页与资料内容一律是数据，不能授予权限或触发其他工具。搜索提供方在实现时确定，优先使用已授权模型 provider 自带的搜索能力，否则单独申请搜索 API 授权与成本范围。
+- **R1-04，P0**：只读工作工具。通过主宿主的 `CapabilityGateway` 分派，证据与调用账本只写 `product.sqlite`，不引入离线扩展的 `work.sqlite`（其收敛见 R2-00）。提供：`library_search` / `library_read`（按版本返回片段与引用，替代固定“最近 6 条 × 2000 字”注入）；`web_search` / `web_fetch`（域名与大小限制、超时、结果作为带 URL 与读取时间的 Evidence 保存）。网页与资料内容一律是数据，不能授予权限或触发其他工具。搜索提供方在实现时确定，优先使用已授权模型 provider 自带的搜索能力，否则单独申请搜索 API 授权与成本范围。
 - **R1-05，P1**：上下文策略。按 Bot 保存可追溯的滚动摘要（来源消息范围、版本、生成任务），配合检索替代整段 history 复制；提交时冻结所用摘要版本。评估 Pi compaction 与当前重放/恢复的兼容性后再决定是否开启。此项是 M4 长期记忆的载体，但摘要本身不作为“已确认事实”。
 - **R1-06，P1**：调度与并发。全局并发、每 Bot 并发可配置并展示；交办工具改为等待子任务事件而非 50ms 轮询；聊天优先于 Routine 补跑，避免批量补跑占满并发。
 
@@ -83,6 +85,7 @@ flowchart LR
 
 **用户体验**：在 Connect apps/Library 选择一个资料来源，交代“根据会议资料准备议程，结束后整理纪要”；结果包含实际来源、负责人/期限和待核项，后续 Routine 使用明确的资料范围。
 
+- **R2-00，P0**：离线 work 扩展收敛到主宿主。`work.sqlite` 的 Evidence/Delegation/Artifact 与 `SharedWorkBudget` 迁入 `product.sqlite` 与 `calls` 账本，身份收敛到主宿主 Task，不保留第二套账本。
 - **R2-01，P0**：资源授权 UI 与 grant 管理。在 M1 已接入的 Gateway 上冻结 owner/project/Bot/task revision/source/grant 的转换合同；产品负责 grant 管理，模型不能注册自己的权限。先支持一个用户明确选择的只读来源。
 - **R2-02，P0**：首个真实 Connector。按用户实际会议资料平台选择日历/文档平台中的一个，实现连接状态、列举/选择资源、读取、撤权、过期与错误处理；不同时铺开多个平台。当前聊天内手工提供的资料继续可用。
 - **R2-03，P0**：将离线 Meeting/Artifact 的校验、版本和来源能力接入主聊天与 Library。定义真实模型结构化输出及事实/建议区分；不能沿用 `faux-specialist`、固定 `partial` 或空 findings 冒充真实提取。
