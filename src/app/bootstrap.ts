@@ -46,6 +46,7 @@ export async function openApplication(options: AppOptions) {
     };
     for (const bot of bots.list().filter(b => b.status === 'archiving')) await archiveBot(bot.botId);
     return {
+      store: product,
       bots, tasks, models, workspace, library, handoffs, runtime: pi, dispatcher,
       cancelTask: (id: string) => dispatcher.cancel(id), archiveBot,
       waitForTask: (id: string) => dispatcher.wait(id),

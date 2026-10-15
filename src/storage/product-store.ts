@@ -141,6 +141,13 @@ export class ProductStore {
     return row?.min_seq ? Number(row.min_seq) : 0;
   }
 
+  latestEventSeq(): number {
+    const row = this.db.prepare('SELECT MAX(seq) AS max_seq FROM events').get() as
+      | { max_seq: number | null }
+      | undefined;
+    return row?.max_seq ? Number(row.max_seq) : 0;
+  }
+
   remove(kind: string, id: string): void {
     const existing = this.get<Record<string, unknown>>(kind, id);
     this.db.prepare('DELETE FROM records WHERE kind=? AND id=?').run(kind, id);

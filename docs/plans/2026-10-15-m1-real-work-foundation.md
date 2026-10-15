@@ -186,10 +186,10 @@ test('listeners fire after commit only', ...)
 test('pruneEvents keeps the newest 50000 and anything younger than 7 days', ...)
 ```
 
-- [ ] **Step 2: 运行确认失败** — `pnpm vitest run tests/product-events.test.ts`。
-- [ ] **Step 3: 实现** — `transaction()` 内记录待通知标志，`COMMIT` 后统一调用 listeners；非事务内的 `put` 立即通知。`bootstrap` 打开后调用一次 `pruneEvents(new Date())`。
-- [ ] **Step 4: 运行通过** — 本测试与 `pnpm test` 全部 PASS。
-- [ ] **Step 5: Commit** — `git commit -m "feat(storage): append product events with every state write"`
+- [x] **Step 2: 运行确认失败** — `pnpm vitest run tests/product-events.test.ts`。
+- [x] **Step 3: 实现** — `transaction()` 内记录待通知标志，`COMMIT` 后统一调用 listeners；非事务内的 `put` 立即通知。`bootstrap` 打开后调用一次 `pruneEvents(new Date())`。
+- [x] **Step 4: 运行通过** — 本测试与 `pnpm test` 全部 PASS。
+- [x] **Step 5: Commit** — `git commit -m "feat(storage): append product events with every state write"`
 
 ### Task 5: SSE 事件端点（R1-02）
 
@@ -205,7 +205,7 @@ test('pruneEvents keeps the newest 50000 and anything younger than 7 days', ...)
   - 每 15 秒 `: ping\n\n`
   - 仍受 `DeviceAccess` 的 `onRequest` 校验；关闭时由现有 `preClose` 清理
 
-- [ ] **Step 1: 写失败测试** `tests/events-http.test.ts`（用 `server.listen({port:0})` + `fetch` 读取流）
+- [x] **Step 1: 写失败测试** `tests/events-http.test.ts`（用 `server.listen({port:0})` + `fetch` 读取流）
 
 ```ts
 test('events stream delivers writes after the cursor', ...)
@@ -215,10 +215,10 @@ test('stale cursor receives reset', ...)  // pruneEvents 后用 after=1 连接�
 test('unpaired LAN request is rejected', ...)  // 复用 device-access 测试的 lan 选项，期望 403
 ```
 
-- [ ] **Step 2: 运行确认失败**。
-- [ ] **Step 3: 实现** — 订阅 `onEvent`，每次通知读取 `eventsAfter(cursor)` 并推送；同时保留 1 秒兜底读取，防止漏通知。
-- [ ] **Step 4: 运行通过** — 本测试与 `pnpm test` PASS。
-- [ ] **Step 5: Commit** — `git commit -m "feat(api): stream product events over SSE with cursor resume"`
+- [x] **Step 2: 运行确认失败**。
+- [x] **Step 3: 实现** — 订阅 `onEvent`，每次通知读取 `eventsAfter(cursor)` 并推送；同时保留 1 秒兜底读取，防止漏通知。
+- [x] **Step 4: 运行通过** — 本测试与 `pnpm test` PASS。
+- [x] **Step 5: Commit** — `git commit -m "feat(api): stream product events over SSE with cursor resume"`
 
 ### Task 6: 工具步骤投影（R1-02）
 

@@ -141,6 +141,77 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
     const close = () => { clearInterval(timer); streams.delete(close); reply.raw.end(); };
     streams.add(close); reply.raw.on('close', close); emit();
   });
+  server.get<{
+    Querystring: { after?: string };
+  }>('/api/events', async (request, reply) => {
+    reply.hijack();
+    reply.raw.writeHead(200, {
+      'content-type': 'text/event-stream',
+      'cache-control': 'no-cache',
+      connection: 'keep-alive',
+    });
+    reply.raw.flushHeaders();
+
+    let cursor = 0;
+    const lastId = request.headers['last-event-id'];
+    if (typeof lastId === 'string' && lastId.trim() !== '') {
+      const parsed = Number(lastId);
+      if (Number.isInteger(parsed) && parsed >= 0) {
+        cursor = parsed;
+      }
+    } else if (request.query.after !== undefined) {
+      const parsed = Number(request.query.after);
+      if (Number.isInteger(parsed) && parsed >= 0) {
+        cursor = parsed;
+      }
+    }
+
+    const minSeq = app.store.minEventSeq();
+    if (minSeq > 0 && cursor < minSeq - 1) {
+      const latest = app.store.latestEventSeq();
+      reply.raw.write(`event: reset\ndata: ${JSON.stringify({ latest })}\n\n`);
+      cursor = latest;
+    }
+
+    let closed = false;
+    const pushEvents = () => {
+      if (closed || reply.raw.writableEnded) return;
+      const events = app.store.eventsAfter(cursor);
+      if (events.length > 0) {
+        const lastSeq = events[events.length - 1].seq;
+        cursor = lastSeq;
+        reply.raw.write(`id: ${lastSeq}\nevent: events\ndata: ${JSON.stringify(events)}\n\n`);
+      }
+    };
+
+    pushEvents();
+
+    const unsubscribe = app.store.onEvent(() => {
+      pushEvents();
+    });
+
+    const fallbackTimer = setInterval(pushEvents, 1000);
+    const pingTimer = setInterval(() => {
+      if (!closed && !reply.raw.writableEnded) {
+        reply.raw.write(': ping\n\n');
+      }
+    }, 15000);
+
+    const cleanup = () => {
+      if (closed) return;
+      closed = true;
+      unsubscribe();
+      clearInterval(fallbackTimer);
+      clearInterval(pingTimer);
+      streams.delete(cleanup);
+      if (!reply.raw.writableEnded) {
+        reply.raw.end();
+      }
+    };
+
+    streams.add(cleanup);
+    reply.raw.on('close', cleanup);
+  });
   server.addHook('preClose', async () => { for (const close of streams) close(); });
   const webRoot = resolve('dist/web');
   if (existsSync(webRoot)) {
