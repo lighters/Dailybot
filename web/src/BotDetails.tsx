@@ -1,6 +1,10 @@
 import { newRequestId } from './request-id';
 import { useEffect, useRef, useState } from 'react';
-import type { BotDefinition, TaskRecord } from '../../src/contracts/domain';
+import type {
+  BotCapabilities,
+  BotDefinition,
+  TaskRecord,
+} from '../../src/contracts/domain';
 import { api } from './api';
 import './details.css';
 import { eventsTouch, subscribeProductEvents } from './events';
@@ -21,6 +25,9 @@ function scheduleLabel(routine: Routine) { if (routine.scheduleLabel) return rou
 export function BotDetails({ bot, tasks, onClose, onUpdated, onRetry, retryingTaskId, onOpenTask }: { bot: BotDefinition; tasks: TaskRecord[]; onClose: () => void; onUpdated: (bot: BotDefinition) => void; onRetry?: (id: string) => void; retryingTaskId?: string; onOpenTask?: (id: string) => void }) {
   const [deviceStatus, setDeviceStatus] = useState<DeviceStatus>(); const [invite, setInvite] = useState<Invite>(); const [inviteMessage, setInviteMessage] = useState(''); const advancedRef = useRef<HTMLElement>(null);
   const [tab, setTab] = useState<'Details' | 'Library' | 'Computer'>('Details');
+  const [capabilities, setCapabilities] = useState<BotCapabilities>();
+  const [webSearchStatus, setWebSearchStatus] =
+    useState<'configured' | 'unconfigured'>('unconfigured');
   const [data, setData] = useState<Details>(); const [error, setError] = useState(''); const [busy, setBusy] = useState(false);
   const [name, setName] = useState(bot.name); const [purpose, setPurpose] = useState(bot.purpose); const [editing, setEditing] = useState(false);
   const [addingRoutine, setAddingRoutine] = useState(false); const [routineName, setRoutineName] = useState(''); const [prompt, setPrompt] = useState(''); const [interval, setIntervalMinutes] = useState(1440);
@@ -36,7 +43,7 @@ export function BotDetails({ bot, tasks, onClose, onUpdated, onRetry, retryingTa
     setEditing(false);
     setAddingRoutine(false);
 
-    const refreshDetails = () =>
+    const refreshDetails = () => {
       api<Details>(`/api/bots/${bot.botId}/details`)
         .then(value => {
           if (active) {
@@ -47,6 +54,17 @@ export function BotDetails({ bot, tasks, onClose, onUpdated, onRetry, retryingTa
         .catch(e => {
           if (active) setError(e.message);
         });
+      api<BotCapabilities>(`/api/bots/${bot.botId}/capabilities`)
+        .then(value => {
+          if (active) setCapabilities(value);
+        })
+        .catch(() => {});
+      api<{ webSearch?: 'configured' | 'unconfigured' }>('/api/status')
+        .then(value => {
+          if (active && value.webSearch) setWebSearchStatus(value.webSearch);
+        })
+        .catch(() => {});
+    };
 
     const resetTimer = (connected: boolean) => {
       if (timer) window.clearInterval(timer);
@@ -91,7 +109,27 @@ export function BotDetails({ bot, tasks, onClose, onUpdated, onRetry, retryingTa
   async function copyInvite(value: string, label: string) { if (!navigator.clipboard?.writeText) { setInviteMessage(`当前浏览器无法自动复制，请长按或选中${label}手动复制。`); return; } try { await navigator.clipboard.writeText(value); setInviteMessage(`${label}已复制`); } catch { setInviteMessage(`复制未完成，请长按或选中${label}手动复制。`); } }
   async function createInvite() { setInviteMessage(''); const response = await fetch('/api/devices/invite', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' }); const value = await response.json(); if (!response.ok) throw new Error(response.status === 401 || response.status === 403 ? '只能在运行主机上通过 localhost 或 127.0.0.1 生成设备邀请。请回到本机浏览器。' : value.error ?? '无法生成设备邀请'); setInvite(value); }
   async function mutate(action: () => Promise<void>) { setBusy(true); setError(''); try { await action(); } catch (e) { setError((e as Error).message); } finally { setBusy(false); } }
-  async function refresh() { const id = bot.botId; const value = await api<Details>(`/api/bots/${id}/details`); if (currentBot.current === id) setData(value); }
+  async function refresh() {
+    const id = bot.botId;
+    const value = await api<Details>(`/api/bots/${id}/details`);
+    if (currentBot.current === id) setData(value);
+    const caps = await api<BotCapabilities>(`/api/bots/${id}/capabilities`);
+    if (currentBot.current === id) setCapabilities(caps);
+  }
+  async function toggleWebCapability() {
+    if (!capabilities) return;
+    await mutate(async () => {
+      const updated = await api<BotCapabilities>(
+        `/api/bots/${bot.botId}/capabilities`,
+        {
+          expectedRevision: capabilities.revision,
+          patch: { web: !capabilities.web },
+        },
+        'PATCH'
+      );
+      setCapabilities(updated);
+    });
+  }
   async function patch(patchValue: Partial<BotDefinition>) { onUpdated(await api<BotDefinition>(`/api/bots/${bot.botId}`, { expectedProfileVersion: bot.profileVersion, patch: patchValue }, 'PATCH')); }
   function requestId(ref: typeof routineIntent, signature: string) { if (ref.current?.signature !== signature) ref.current = { signature, id: newRequestId() }; return ref.current.id; }
   function openRoutine(r?: Routine) { setError(''); setEditingRoutine(r); setAddingRoutine(true); setRoutineName(r?.name ?? ''); setPrompt(r?.prompt ?? ''); const schedule = r?.schedule; setScheduleMode(schedule?.kind === 'calendar' ? schedule.weekdays.length === 7 ? 'daily' : schedule.weekdays.join(',') === '1,2,3,4,5' ? 'workdays' : 'weekly' : schedule?.kind === 'once' ? 'once' : r ? 'interval' : 'daily'); setIntervalMinutes(schedule?.kind === 'interval' ? schedule.intervalMinutes : r?.intervalMinutes ?? 1440); setScheduleTime(schedule?.kind === 'calendar' ? schedule.times.join(', ') : '09:00'); setWeekdays(schedule?.kind === 'calendar' ? schedule.weekdays : [1]); setOnceAt(schedule?.kind === 'once' ? new Date(new Date(schedule.at).getTime() + 8 * 3600000).toISOString().slice(0,16) : ''); }
@@ -108,6 +146,27 @@ export function BotDetails({ bot, tasks, onClose, onUpdated, onRetry, retryingTa
           {addingRoutine && <form className="details-form" onSubmit={e => { e.preventDefault(); void mutate(async () => { const body = { name: routineName, prompt, schedule: routineSchedule() }; if (editingRoutine) await api(`/api/bots/${bot.botId}/routines/${editingRoutine.id}`, { expectedRevision: editingRoutine.revision ?? 1, patch: body }, 'PATCH'); else await api(`/api/bots/${bot.botId}/routines`, { ...body, requestId: requestId(routineIntent, JSON.stringify(body)) }); routineIntent.current = undefined; setAddingRoutine(false); setEditingRoutine(undefined); setRoutineName(''); setPrompt(''); await refresh(); }); }}><label>名称<input value={routineName} maxLength={60} required onChange={e => setRoutineName(e.target.value)}/></label><label>任务内容<textarea value={prompt} maxLength={8000} required onChange={e => setPrompt(e.target.value)}/></label><label>执行计划<select value={scheduleMode} onChange={e => setScheduleMode(e.target.value as typeof scheduleMode)}><option value="daily">每天</option><option value="workdays">工作日（周一至周五）</option><option value="weekly">每周指定日期</option><option value="interval">固定间隔</option><option value="once">仅执行一次</option></select></label>{scheduleMode === 'interval' ? <label>执行间隔（分钟）<input type="number" min={5} max={43200} value={interval} required onChange={e => setIntervalMinutes(Number(e.target.value))}/></label> : scheduleMode === 'once' ? <label>执行日期与时间（上海）<input type="datetime-local" value={onceAt} required onChange={e => setOnceAt(e.target.value)}/></label> : <><label>执行时间（上海，可用逗号分隔）<input value={scheduleTime} placeholder="09:00, 18:00" required onChange={e => setScheduleTime(e.target.value)}/></label>{scheduleMode === 'weekly' && <fieldset className="routine-weekdays"><legend>执行日期</legend>{['日','一','二','三','四','五','六'].map((day,index) => <label key={day}><input type="checkbox" checked={weekdays.includes(index)} onChange={e => setWeekdays(value => e.target.checked ? [...value,index].sort() : value.filter(d => d !== index))}/>周{day}</label>)}</fieldset>}</>}<div className="routine-form-actions"><button className="details-primary" disabled={busy}>{editingRoutine ? '保存例行任务' : '添加例行任务'}</button><button type="button" disabled={busy} onClick={() => { setAddingRoutine(false); setEditingRoutine(undefined); setError(''); }}>取消</button></div></form>}
 
           {!data ? <p className="details-empty">正在加载…</p> : data.routines.length === 0 ? <p className="details-empty">还没有例行任务</p> : data.routines.map(r => { const lastTask = tasks.find(task => task.taskId === r.lastTaskId); const runLabel = routineRunLabel(r, lastTask); const onceStarted = r.schedule?.kind === 'once' && Boolean(lastTask); return <article className="details-entry" key={r.id}><div className="details-entry-heading"><strong>{r.name}</strong>{!onceStarted && <button disabled={busy || !active} onClick={() => void mutate(async () => { await api(`/api/bots/${bot.botId}/routines/${r.id}/state`, { paused: !r.paused }); await refresh(); })}>{r.paused ? '恢复' : '暂停'}</button>}</div><p>{r.prompt}</p><small>{scheduleLabel(r)} · {runLabel || `下次 ${date(r.nextRunAt)}`}</small>{r.lastTaskId && <div className="routine-last-run"><span>最近运行</span>{lastTask && <TaskOutcome task={lastTask}/>}<button disabled={!onOpenTask} onClick={() => onOpenTask?.(r.lastTaskId!)}>查看运行结果</button></div>}{r.lastError && <p className="details-error">{runLabel === '等待可用预算' ? '预算暂不可用，调整预算后恢复此计划。' : '上次运行未完成，可在工作记录中查看回复状态。'}</p>}<div className="routine-entry-actions"><button disabled={busy || !active} onClick={() => openRoutine(r)}>编辑</button><button disabled={busy || !active} onClick={() => void mutate(async () => { await api(`/api/bots/${bot.botId}/routines/${r.id}`, { expectedRevision: r.revision ?? 1 }, 'DELETE'); if (editingRoutine?.id === r.id) { setAddingRoutine(false); setEditingRoutine(undefined); } await refresh(); })}>删除</button></div></article>; })}
+        </section>
+        <section className="details-section">
+          <div className="details-section-heading">
+            <h3>能力</h3>
+          </div>
+          <div className="capability-item">
+            <label className="capability-toggle">
+              <input
+                type="checkbox"
+                checked={capabilities?.web ?? false}
+                disabled={!active || busy || !capabilities}
+                onChange={() => void toggleWebCapability()}
+              />
+              <span>允许读取公开网页</span>
+            </label>
+            <p className="details-caption">
+              {webSearchStatus === 'unconfigured'
+                ? '未配置搜索服务，仅能读取你给出的网址。'
+                : '已配置搜索服务，可检索并读取公开网页。'}
+            </p>
+          </div>
         </section>
         <section className="details-section"><div className="details-section-heading"><h3>Tasks <span>{tasks.length}</span></h3></div>{tasks.length === 0 ? <p className="details-empty">交代一件事，这里会记录进展。</p> : [...tasks].reverse().map(t => <article className="details-entry" key={t.taskId}><div className="details-entry-heading"><TaskOutcome task={t}/><small>{date(t.createdAt)}</small></div><RoutineExecution task={t}/>{t.origin === 'delegation' && <small className="delegated-task-label">来自主助手的任务</small>}<p>{taskDisplayPrompt(t)}</p><TaskArtifacts task={t}/><small>{taskOutcome(t).reply !== 'failed' ? t.phase : ''}</small>{friendlyTaskError(t) && <p className="reply-error">{friendlyTaskError(t)}</p>}{taskOutcome(t).canRetry && onRetry && <button className="retry-reply-button" disabled={Boolean(retryingTaskId)} onClick={() => onRetry(t.taskId)}>{retryingTaskId === t.taskId ? '正在请求重试…' : '重试聊天回复'}</button>}{['queued', 'running'].includes(t.status) && <button disabled={busy || t.cancellationPending} onClick={() => void mutate(async () => { await api(`/api/tasks/${t.taskId}/cancel`, {}); onUpdated(bot); })}>{t.cancellationPending ? '正在取消…' : '取消任务'}</button>}</article>)}</section>
 <section className="details-section details-advanced" ref={advancedRef}><div className="details-section-heading"><h3>助手设置</h3><button className="details-advanced-toggle" onClick={() => setEditing(!editing)} disabled={!active || busy}>{editing ? '收起' : '编辑'}</button></div>

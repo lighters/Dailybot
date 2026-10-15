@@ -11,6 +11,7 @@ import { WorkspaceService } from '../bots/workspace.js';
 import { LibraryService } from '../bots/library.js';
 import { HandoffService } from '../tasks/handoff.js';
 import { ProposalService } from '../tasks/proposals.js';
+import { BotCapabilityService } from '../bots/capabilities.js';
 
 export interface AppOptions { dataDir: string; delayMs?: number; maxRequests?: number; testHooks?: TestHooks }
 export async function openApplication(options: AppOptions) {
@@ -27,12 +28,21 @@ export async function openApplication(options: AppOptions) {
     store.pruneEvents(new Date());
     store.db.prepare("UPDATE calls SET status='interrupted' WHERE status='reserved'").run();
     const bots = new BotService(store);
-    modelService = new ModelService(dir, store); const models = modelService;
-    const tasks = new TaskService(store, bots, options.maxRequests, options.delayMs ?? 1000, () => models.selection());
+    const capabilities = new BotCapabilityService(store, bots);
+    modelService = new ModelService(dir, store);
+    const models = modelService;
+    const tasks = new TaskService(
+      store,
+      bots,
+      options.maxRequests,
+      options.delayMs ?? 1000,
+      () => models.selection(),
+      capabilities
+    );
     for (const task of tasks.list().filter(t => ['queued', 'running'].includes(t.status))) tasks.patch(task.taskId, { recoveredAt: new Date().toISOString(), phase: '宿主恢复 · 等待继续执行' });
     const workspace = workspaceService = new WorkspaceService(store, tasks, bots, options.testHooks);
     const library = new LibraryService(store, bots);
-    const handoffs = new HandoffService(store, tasks, bots);
+    const handoffs = new HandoffService(store, tasks, bots, capabilities);
     const proposals = new ProposalService(store, bots, workspace, tasks);
     runtime = await PiAdapter.open(
       join(dir, 'runtime.sqlite'),
@@ -59,7 +69,16 @@ export async function openApplication(options: AppOptions) {
     for (const bot of bots.list().filter(b => b.status === 'archiving')) await archiveBot(bot.botId);
     return {
       store: product,
-      bots, tasks, models, workspace, library, handoffs, proposals, runtime: pi, dispatcher,
+      bots,
+      tasks,
+      models,
+      workspace,
+      library,
+      handoffs,
+      proposals,
+      capabilities,
+      runtime: pi,
+      dispatcher,
       cancelTask: (id: string) => dispatcher.cancel(id), archiveBot,
       waitForTask: (id: string) => dispatcher.wait(id),
       metrics: () => ({

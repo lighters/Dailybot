@@ -34,6 +34,13 @@ export interface TaskRecord {
   routineResult?: { action: string; routineId?: string; summary: string };
   proposalIds?: string[];
   librarySnapshot?: { noteId: string; revision: number; title: string; length: number }[];
+  capabilities?: { web: boolean };
+}
+export interface BotCapabilities {
+  botId: string;
+  web: boolean;
+  revision: number;
+  updatedAt: string;
 }
 export interface LibraryRevisionRecord {
   noteId: string;

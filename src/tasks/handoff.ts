@@ -4,9 +4,15 @@ import { ProductStore } from '../storage/product-store.js';
 import { BotService } from '../bots/service.js';
 import { namedDelegation } from '../bots/delegation-intent.js';
 import { TaskService } from './service.js';
+import type { BotCapabilityService } from '../bots/capabilities.js';
 
 export class HandoffService {
-  constructor(private store: ProductStore, private tasks: TaskService, private bots: BotService) {}
+  constructor(
+    private store: ProductStore,
+    private tasks: TaskService,
+    private bots: BotService,
+    private capabilities?: BotCapabilityService
+  ) {}
 
   private parent(taskId: string): TaskRecord {
     const parent = this.tasks.get(taskId);
@@ -36,12 +42,19 @@ export class HandoffService {
       if (target.profileVersion !== selected.candidate.profileVersion || target.name !== selected.candidate.name) throw new AppError('目标 Bot 版本已更新，请重新发起任务', 409);
       if (parent.delegationResult || this.children(parentTaskId).length) throw new AppError('主任务已经交给一个 Bot', 409);
       const now = new Date().toISOString(), taskId = randomUUID();
+      const caps = this.capabilities
+        ? this.capabilities.get(botId)
+        : (this.store.get<{ web?: boolean }>('bot-capability', botId) ?? {
+            web: false,
+          });
+      const capabilities = { web: Boolean(caps.web) };
       const child: TaskRecord = {
         taskId, runId: taskId, botId, revision: 1, prompt: selected.objective, botSnapshot: structuredClone(target),
         status: 'queued', phase: '等待专业 Bot 执行', origin: 'delegation', parentTaskId,
         history: [], routineContext: [], delegationContext: [],
         libraryContext: structuredClone(parent.libraryContext ?? []),
         librarySnapshot: structuredClone(parent.librarySnapshot ?? []),
+        capabilities,
         maxRequests: parent.maxRequests, delayMs: parent.delayMs, createdAt: now, updatedAt: now,
         ...(parent.model ? { model: structuredClone(parent.model) } : {}),
       };

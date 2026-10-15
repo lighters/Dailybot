@@ -23,7 +23,12 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
   });
   server.post('/api/devices/invite', async (request, reply) => devices.invite(request, reply));
   server.post<{ Body: { secret: string } }>('/api/devices/pair', { schema: { body: { type: 'object', required: ['secret'], additionalProperties: false, properties: { secret: { type: 'string', minLength: 1, maxLength: 100 } } } } }, async (request, reply) => devices.pair(request, reply, request.body.secret));
-  server.get('/api/status', async () => ({ mode: app.models.selection().mode, runtime: 'Pi Durable 1.1.0', ...app.metrics() }));
+  server.get('/api/status', async () => ({
+    mode: app.models.selection().mode,
+    runtime: 'Pi Durable 1.1.0',
+    webSearch: 'unconfigured',
+    ...app.metrics(),
+  }));
   server.get('/api/models', async () => app.models.status());
   server.post<{ Body: { dailyLiveRequests: number; perTaskRequests: number } }>('/api/models/budget', { schema: { body: {
     type:'object',required:['dailyLiveRequests','perTaskRequests'],additionalProperties:false,properties:{
@@ -134,6 +139,40 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
   } } }, async request => app.bots.duplicate(request.params.id, request.body.requestId));
   server.post<{ Params: { id: string } }>('/api/bots/:id/archive', async request => app.archiveBot(request.params.id));
   server.post<{ Params: { id: string } }>('/api/bots/:id/restore', async request => app.bots.restore(request.params.id));
+  server.get<{ Params: { id: string } }>(
+    '/api/bots/:id/capabilities',
+    async request => app.capabilities.get(request.params.id)
+  );
+  server.patch<{
+    Params: { id: string };
+    Body: { expectedRevision: number; patch: { web: boolean } };
+  }>(
+    '/api/bots/:id/capabilities',
+    {
+      schema: {
+        body: {
+          type: 'object',
+          required: ['expectedRevision', 'patch'],
+          additionalProperties: false,
+          properties: {
+            expectedRevision: { type: 'integer', minimum: 0 },
+            patch: {
+              type: 'object',
+              required: ['web'],
+              additionalProperties: false,
+              properties: { web: { type: 'boolean' } },
+            },
+          },
+        },
+      },
+    },
+    async request =>
+      app.capabilities.update(
+        request.params.id,
+        request.body.expectedRevision,
+        request.body.patch
+      )
+  );
   server.post<{ Params: { id: string }; Body: { content: string; requestId: string } }>('/api/bots/:id/messages', { schema: { body: {
     type: 'object', additionalProperties: false, required: ['content', 'requestId'], properties: { content: { type: 'string', minLength: 1, maxLength: 8000 }, requestId },
   } } }, async (request, reply) => reply.code(202).send(app.tasks.send(request.params.id, request.body.content, request.body.requestId)));

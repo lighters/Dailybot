@@ -6,9 +6,17 @@ import { readBudgetSettings } from '../models/budget-settings.js';
 import type { BotRoutine } from '../bots/workspace.js';
 import type { TaskStep } from '../contracts/events.js';
 import { listTaskSteps } from './steps.js';
+import type { BotCapabilityService } from '../bots/capabilities.js';
 
 export class TaskService {
-  constructor(private store: ProductStore, private bots: BotService, private maxRequests: number | undefined, private delayMs: number, private selectModel?: () => ModelSelection) {}
+  constructor(
+    private store: ProductStore,
+    private bots: BotService,
+    private maxRequests: number | undefined,
+    private delayMs: number,
+    private selectModel?: () => ModelSelection,
+    private capabilities?: BotCapabilityService
+  ) {}
   send(botId: string, prompt: string, requestId: string, guard?: () => void, origin: 'chat' | 'routine' = 'chat',
     routineExecution?: TaskRecord['routineExecution'], onAdmitted?: (task: TaskRecord) => void) {
     prompt = text(prompt, '消息', 8000); text(requestId, '请求标识', 160);
@@ -62,6 +70,12 @@ export class TaskService {
           schedule: routine.schedule ?? { kind: 'interval', intervalMinutes: routine.intervalMinutes! },
           paused: routine.paused,
         }));
+      const caps = this.capabilities
+        ? this.capabilities.get(botId)
+        : (this.store.get<{ web?: boolean }>('bot-capability', botId) ?? {
+            web: false,
+          });
+      const capabilities = { web: Boolean(caps.web) };
       const task: TaskRecord = {
         taskId,
         runId: taskId,
@@ -72,13 +86,15 @@ export class TaskService {
         history,
         status: 'queued',
         phase: '等待执行',
-        maxRequests: this.maxRequests ?? readBudgetSettings(this.store).perTaskRequests,
+        maxRequests:
+          this.maxRequests ?? readBudgetSettings(this.store).perTaskRequests,
         delayMs: this.delayMs,
         createdAt: now,
         updatedAt: now,
         model: this.selectModel?.(),
         libraryContext,
         librarySnapshot,
+        capabilities,
         routineContext,
         delegationContext,
         origin,
