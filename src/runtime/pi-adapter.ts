@@ -2,12 +2,25 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context';
 import { Type, createModels } from '@earendil-works/pi-ai';
 import { fauxProvider, fauxAssistantMessage, fauxToolCall, fauxText, type FauxResponseFactory } from '@earendil-works/pi-ai/providers/faux';
-import { AssistantEntry, Harness, configure, createRegistry, defineExtension, defineTool, type Conversation, type ConversationId, type ToolRegistration } from '@earendil-works/pi-durable';
+import {
+  AssistantEntry,
+  Harness,
+  configure,
+  createRegistry,
+  defineExtension,
+  defineTool,
+  watchEvents,
+  type Conversation,
+  type ConversationId,
+  type ToolRegistration,
+} from '@earendil-works/pi-durable';
 import { openNodeSqliteStorage } from '@earendil-works/pi-durable/storage/sqlite/node';
 import { ProductStore } from '../storage/product-store.js';
 import { TaskService } from '../tasks/service.js';
 import type { TaskRecord } from '../contracts/domain.js';
 import { RunIndex, RunResult } from './pi-docs.js';
+import { runIdFor } from './run-scope.js';
+import { projectSteps } from './step-projection.js';
 import { RequestBudget, payload } from './budget.js';
 import type { RuntimePort } from './port.js';
 import { BotService } from '../bots/service.js';
@@ -35,7 +48,7 @@ const context = BACKGROUND_CONTEXT;
 
 export class PiAdapter implements RuntimePort {
   private constructor(readonly harness: Harness, private root: Conversation, readonly budget: RequestBudget,
-    private tasks: TaskService, private hooks: TestHooks, private toolSet: ToolRegistration[]) {}
+    private tasks: TaskService, private hooks: TestHooks, private toolSet: ToolRegistration[], private store: ProductStore) {}
   static async open(path: string, store: ProductStore, tasks: TaskService, hooks: TestHooks = {}, bots = new BotService(store), connectedModels?: ModelService, workspace?: WorkspaceService, handoffs = new HandoffService(store,tasks,bots)) {
     const faux = fauxProvider();
     const respond: FauxResponseFactory = async (transcript, options) => {
@@ -85,9 +98,7 @@ export class PiAdapter implements RuntimePort {
     const create = defineTool({ name: 'create_bot', description: '仅当用户当前消息明确要求创建一个 Bot 时使用。根据用户要求提取名称和职责；只创建一个本地 Bot，不连接工具或创建计划。', replay: 'safe',
       parameters: Type.Object({ name: Type.String({ minLength: 1, maxLength: 60 }), purpose: Type.String({ minLength: 1, maxLength: 2000 }) }),
       execute: async (args, api, ctx) => {
-        const index = await api.snapshot(RunIndex, ctx);
-        const runId = Object.entries(index?.runs ?? {}).find(([, id]) => id === api.conversationId)?.[0];
-        if (!runId) throw new Error('Creation scope unavailable');
+        const runId = await runIdFor(api, ctx);
         const result = bots.createForTask(runId, args);
         await hooks.afterBotCreated?.(runId);
         return { content: [{ type: 'text', text: JSON.stringify({ botId: result.bot.botId, name: result.bot.name, purpose: result.bot.purpose }) }] };
@@ -102,9 +113,7 @@ export class PiAdapter implements RuntimePort {
         ])),
       }), execute: async (args,api,ctx) => {
         if (!workspace) throw new Error('Routine service unavailable');
-        const index = await api.snapshot(RunIndex,ctx);
-        const runId = Object.entries(index?.runs ?? {}).find(([,id]) => id === api.conversationId)?.[0];
-        if (!runId) throw new Error('Routine scope unavailable');
+        const runId = await runIdFor(api, ctx);
         const result = workspace.executeForTask(runId,args);
         await hooks.afterRoutineChanged?.(runId);
         return {content:[{type:'text',text:JSON.stringify(result)}]};
@@ -112,9 +121,7 @@ export class PiAdapter implements RuntimePort {
     const delegate = defineTool({ name:'delegate_to_bot',description:'仅当主助手本轮用户明确交给一位已有专业Bot时使用。根据delegationContext选择明确点名的Bot，传入具体工作目标；一个任务最多一位，不递归、不创建新Bot。工具等待子Bot结果，失败须如实报告。',replay:'safe',
       parameters:Type.Object({botId:Type.String(),objective:Type.String({minLength:1,maxLength:8000})}),
       execute:async(args,api,ctx)=>{
-        const index=await api.snapshot(RunIndex,ctx);
-        const runId=Object.entries(index?.runs??{}).find(([,id])=>id===api.conversationId)?.[0];
-        if(!runId)throw new Error('Handoff scope unavailable');
+        const runId = await runIdFor(api, ctx);
         const child=handoffs.admit(runId,args);
         await hooks.afterHandoffAdmitted?.(runId);
         let current=tasks.get(child.taskId);
@@ -131,7 +138,7 @@ export class PiAdapter implements RuntimePort {
       onReport: error => console.error('[Pi Durable]', error instanceof Error ? error.message : 'runtime error'),
     }, context);
     const root = await harness.root(context);
-    return new PiAdapter(harness, root, budget, tasks, hooks, toolSet);
+    return new PiAdapter(harness, root, budget, tasks, hooks, toolSet, store);
   }
   async run(task: TaskRecord) {
     const id = await this.root.commit(async tx => {
@@ -154,9 +161,21 @@ export class PiAdapter implements RuntimePort {
     const saved = await conversation.commit(tx => tx.doc(RunResult, id).then(doc => ({ status: doc.status, response: doc.response, error: doc.error })), context);
     if (saved.status !== 'pending') return { conversationId: String(id), ...saved, status: saved.status as 'succeeded' | 'failed' };
     this.tasks.patch(task.taskId, { conversationId: String(id) });
-    const submission = await conversation.submit({ type: 'input', content: JSON.stringify(task), requestId: `run:${task.runId}:revision:${task.revision}` }, context);
-    await this.hooks.afterAdmission?.(task.runId);
-    const settled = await submission.wait(context);
+    const watcher = await watchEvents(this.harness, id, context);
+    projectSteps(task.taskId, watcher, step => {
+      this.store.put('task-step', `${task.taskId}:${step.toolCallId}`, step);
+    });
+    let settled;
+    try {
+      const submission = await conversation.submit(
+        { type: 'input', content: JSON.stringify(task), requestId: `run:${task.runId}:revision:${task.revision}` },
+        context
+      );
+      await this.hooks.afterAdmission?.(task.runId);
+      settled = await submission.wait(context);
+    } finally {
+      await watcher.stop();
+    }
     let response = ''; let error = '';
     if (settled.status === 'done' && settled.type === 'input') {
       const entry = await conversation.commit(tx => tx.entry(AssistantEntry, settled.answer), context);

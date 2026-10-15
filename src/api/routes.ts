@@ -119,6 +119,10 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
     type: 'object', additionalProperties: false, required: ['content', 'requestId'], properties: { content: { type: 'string', minLength: 1, maxLength: 8000 }, requestId },
   } } }, async (request, reply) => reply.code(202).send(app.tasks.send(request.params.id, request.body.content, request.body.requestId)));
   server.get<{ Params: { id: string } }>('/api/tasks/:id', async request => app.tasks.get(request.params.id));
+  server.get<{ Params: { id: string } }>('/api/tasks/:id/steps', async request => {
+    app.tasks.get(request.params.id);
+    return { steps: app.tasks.steps(request.params.id) };
+  });
   server.get<{ Params: { id:string } }>('/api/tasks/:id/artifact', async (request,reply)=>{
     const task=app.tasks.get(request.params.id); const owner=app.bots.list().find(bot=>bot.isMain)?.ownerId;
     if(task.botSnapshot.ownerId!==owner)throw new AppError('成果不属于当前工作区',403);

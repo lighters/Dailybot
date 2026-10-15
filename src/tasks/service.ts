@@ -4,6 +4,8 @@ import { BotService } from '../bots/service.js';
 import { AppError, text, type TaskRecord, type TaskStatus, type ModelSelection } from '../contracts/domain.js';
 import { readBudgetSettings } from '../models/budget-settings.js';
 import type { BotRoutine } from '../bots/workspace.js';
+import type { TaskStep } from '../contracts/events.js';
+import { listTaskSteps } from './steps.js';
 
 export class TaskService {
   constructor(private store: ProductStore, private bots: BotService, private maxRequests: number | undefined, private delayMs: number, private selectModel?: () => ModelSelection) {}
@@ -185,5 +187,8 @@ export class TaskService {
       this.settleReply(this.get(id), 'failed', '聊天回复已取消');
       this.store.db.prepare('UPDATE outbox SET state=? WHERE run_id=?').run('settled', id);
     });
+  }
+  steps(taskId: string): TaskStep[] {
+    return listTaskSteps(this.store, taskId);
   }
 }

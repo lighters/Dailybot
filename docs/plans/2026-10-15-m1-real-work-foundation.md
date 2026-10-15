@@ -235,7 +235,7 @@ test('unpaired LAN request is rejected', ...)  // 复用 device-access 测试的
   - `GET /api/tasks/:id/steps → { steps: TaskStep[] }`
 - `PiAdapter.run` 在拿到 conversation 后 `watchEvents(this.harness, id, context)`，`projectSteps` 写 `task-step`（`put` 自动发 `step.updated`），在 `submission.wait` 结束后 `stop()`。重放时同 id 覆盖写，不重复。
 
-- [ ] **Step 1: 写失败测试** `tests/task-steps.test.ts`
+- [x] **Step 1: 写失败测试** `tests/task-steps.test.ts`
 
 ```ts
 test('faux tool calls are projected as ordered steps', ...)
@@ -244,10 +244,10 @@ test('a failing tool is recorded as failed', ...)  // 已归档 Bot 下触发 cr
 test('restart replay does not duplicate steps', ...)  // 用 onToolStart 钩子在工具中关闭 app，重开后同 toolCallId 只有一条
 ```
 
-- [ ] **Step 2: 运行确认失败**。
-- [ ] **Step 3: 实现**（`watchEvents` 为 Pi 1.1.0 实验 API；若批量溢出导致只收到 snapshot，忽略该批，不伪造步骤）。
-- [ ] **Step 4: 运行通过** — 本测试与 `pnpm test` PASS。
-- [ ] **Step 5: Commit** — `git commit -m "feat(runtime): project Pi tool executions into persistent task steps"`
+- [x] **Step 2: 运行确认失败**。
+- [x] **Step 3: 实现**（`watchEvents` 为 Pi 1.1.0 实验 API；若批量溢出导致只收到 snapshot，忽略该批，不伪造步骤）。
+- [x] **Step 4: 运行通过** — 本测试与 `pnpm test` PASS。
+- [x] **Step 5: Commit** — `git commit -m "feat(runtime): project Pi tool executions into persistent task steps"`
 
 ### Task 7: 前端事件驱动刷新与步骤时间线（R1-02）
 
