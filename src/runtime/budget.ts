@@ -23,7 +23,8 @@ export class RequestBudget {
       const parent = task.parentTaskId ? this.store.get<TaskRecord>('task', task.parentTaskId) : task;
       if (!parent || parent.parentTaskId || parent.status === 'cancelled' || (task.parentTaskId && !['queued','running'].includes(parent.status))) throw new Error('主任务已结束，不再发起专业 Bot 请求');
       const parentId = parent.taskId ?? runId;
-      const family = [...new Set([parent.runId ?? runId, ...this.store.list<TaskRecord>('task').filter(t => t.parentTaskId === parentId).map(t => t.runId)])];
+      const children = this.store.listWhere<TaskRecord>('task', { parentTaskId: parentId });
+      const family = [...new Set([parent.runId ?? runId, ...children.map(t => t.runId)])];
       if (family.reduce((count, id) => count + this.store.calls(id), 0) >= parent.maxRequests) throw new Error('主助手与专业 Bot 的共享模型调用预算已用完');
       const budget = readBudgetSettings(this.store);
       const now = new Date();

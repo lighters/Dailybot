@@ -141,6 +141,7 @@ export class ProductStore {
   chat(botId: string): ChatMessage[] {
     return (
       this.db.prepare('SELECT * FROM messages WHERE bot_id=? ORDER BY seq').all(botId) as {
+        seq: number;
         id: string;
         bot_id: string;
         role: ChatMessage['role'];
@@ -149,6 +150,30 @@ export class ProductStore {
         created_at: string;
       }[]
     ).map(r => ({
+      seq: r.seq,
+      id: r.id,
+      botId: r.bot_id,
+      role: r.role,
+      content: r.content,
+      ...(r.task_id ? { taskId: r.task_id } : {}),
+      createdAt: r.created_at,
+    }));
+  }
+
+  chatPage(botId: string, limit: number): ChatMessage[] {
+    const rows = this.db
+      .prepare('SELECT * FROM messages WHERE bot_id=? ORDER BY seq DESC LIMIT ?')
+      .all(botId, limit) as {
+      seq: number;
+      id: string;
+      bot_id: string;
+      role: ChatMessage['role'];
+      content: string;
+      task_id: string | null;
+      created_at: string;
+    }[];
+    return rows.reverse().map(r => ({
+      seq: r.seq,
       id: r.id,
       botId: r.bot_id,
       role: r.role,

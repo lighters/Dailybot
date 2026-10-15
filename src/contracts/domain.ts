@@ -8,7 +8,7 @@ export interface BotDefinition {
   color: string; createdAt: string; updatedAt: string;
 }
 export interface ChatMessage {
-  id: string; botId: string; role: 'user' | 'assistant' | 'system'; content: string;
+  id: string; seq?: number; botId: string; role: 'user' | 'assistant' | 'system'; content: string;
   taskId?: string; createdAt: string;
 }
 export interface TaskRecord {

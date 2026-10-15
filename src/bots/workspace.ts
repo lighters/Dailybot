@@ -23,7 +23,12 @@ export class WorkspaceService {
   private normalized(record: BotRoutine): BotRoutine {
     return { ...record, revision: record.revision ?? 1, schedule: record.schedule ?? validateSchedule({ kind: 'interval', intervalMinutes: record.intervalMinutes }) };
   }
-  private list(botId: string) { return this.store.list<BotRoutine>('bot-routine').filter(x => x.botId === botId && !x.deleted).map(x => this.normalized(x)); }
+  private list(botId: string) {
+    return this.store
+      .listWhere<BotRoutine>('bot-routine', { botId })
+      .filter(x => !x.deleted)
+      .map(x => this.normalized(x));
+  }
   private routine(botId: string, id: string): BotRoutine {
     this.bots.get(botId); const record = this.store.get<BotRoutine>('bot-routine', id);
     if (!record || record.botId !== botId || record.deleted) throw new AppError('计划不存在', 404);
@@ -37,9 +42,18 @@ export class WorkspaceService {
   }
   details(botId: string, computer?: Record<string, unknown>) {
     this.bots.get(botId);
-    return { routines: this.list(botId), library: this.store.list<LibraryNote>('bot-library').filter(x => x.botId === botId),
-      computer: computer ?? { connected: true, hostLabel: hostname(), deviceLabel: '当前浏览器', persistent: true,
-        capabilities: ['共享 Bot 与聊天记录', '后台任务恢复', '站内定时任务'], automation: false } };
+    return {
+      routines: this.list(botId),
+      library: this.store.listWhere<LibraryNote>('bot-library', { botId }),
+      computer: computer ?? {
+        connected: true,
+        hostLabel: hostname(),
+        deviceLabel: '当前浏览器',
+        persistent: true,
+        capabilities: ['共享 Bot 与聊天记录', '后台任务恢复', '站内定时任务'],
+        automation: false,
+      },
+    };
   }
   private createInternal(botId: string, input: { name: string; prompt: string; schedule?: RoutineSchedule; intervalMinutes?: number }) {
     this.requireActive(botId); if (this.list(botId).length >= 100) throw new AppError('每位助手最多保留 100 项计划，请先删除不再需要的计划'); const name = text(input.name, '计划名称', 60); const prompt = text(input.prompt, '任务内容', 8000);

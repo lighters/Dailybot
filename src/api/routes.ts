@@ -44,10 +44,41 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
       requestId, name: { type: 'string', maxLength: 60 }, purpose: { type: 'string', maxLength: 2000 }, templateId: { type: 'string' },
     },
   } } }, async (request, reply) => reply.code(201).send(app.bots.create(request.body, request.body.requestId)));
-  server.get<{ Params: { id: string } }>('/api/bots/:id/chat', async request => ({
-    bot: app.bots.get(request.params.id), messages: app.tasks.chat(request.params.id), tasks: app.tasks.list(request.params.id),
-    delegatedTasks: app.tasks.list().filter(t => t.parentTaskId && app.tasks.get(t.parentTaskId).botId === request.params.id),
-  }));
+  server.get<{
+    Params: { id: string };
+    Querystring: { limit?: string };
+  }>('/api/bots/:id/chat', async request => {
+    const botId = request.params.id;
+    let limit = 200;
+    if (request.query.limit !== undefined) {
+      const parsed = Number(request.query.limit);
+      if (!Number.isInteger(parsed) || parsed < 1 || parsed > 1000) {
+        throw new AppError('limit 必须是 1 到 1000 之间的整数', 400);
+      }
+      limit = parsed;
+    }
+    const bot = app.bots.get(botId);
+    const paged = app.tasks.chatPage(botId, limit + 1);
+    const hasMore = paged.length > limit;
+    const messages = hasMore ? paged.slice(paged.length - limit) : paged;
+
+    const messageTaskIds = new Set(messages.flatMap(m => (m.taskId ? [m.taskId] : [])));
+    const activeTasks = app.tasks.active().filter(t => t.botId === botId);
+    const activeTaskIds = new Set(activeTasks.map(t => t.taskId));
+    const tasks = [...activeTasks];
+    for (const taskId of messageTaskIds) {
+      if (!activeTaskIds.has(taskId)) {
+        try {
+          const task = app.tasks.get(taskId);
+          tasks.push(task);
+        } catch {
+          // Ignore missing task record
+        }
+      }
+    }
+    const delegatedTasks = tasks.flatMap(t => app.tasks.children(t.taskId));
+    return { bot, messages, tasks, delegatedTasks, hasMore };
+  });
   server.get<{ Params: { id: string } }>('/api/bots/:id/details', async request => app.workspace.details(request.params.id, devices.computer()));
   server.post<{ Params: { id: string }; Body: Parameters<Application['workspace']['createRoutine']>[1] }>('/api/bots/:id/routines', { schema: { body: {
     type: 'object', additionalProperties: false, required: ['name', 'prompt', 'requestId'], properties: {

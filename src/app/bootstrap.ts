@@ -44,10 +44,26 @@ export async function openApplication(options: AppOptions) {
       return bots.finishArchive(id);
     };
     for (const bot of bots.list().filter(b => b.status === 'archiving')) await archiveBot(bot.botId);
-    return { bots, tasks, models, workspace, library, handoffs, runtime: pi, cancelTask: (id: string) => dispatcher.cancel(id), archiveBot,
+    return {
+      bots, tasks, models, workspace, library, handoffs, runtime: pi, dispatcher,
+      cancelTask: (id: string) => dispatcher.cancel(id), archiveBot,
       waitForTask: (id: string) => dispatcher.wait(id),
-      metrics: () => ({ modelRequests: product.calls(), liveRequests: product.liveCalls(), maxConcurrentRequests: pi.budget.maxConcurrent, provider: models.selection().providerId }),
-      async close() { if (closed) return; closed = true; workspace.close(); await models.close(); await dispatcher.close(); product.close(); lock.exec('ROLLBACK'); lock.close(); },
+      metrics: () => ({
+        modelRequests: product.calls(),
+        liveRequests: product.liveCalls(),
+        maxConcurrentRequests: pi.budget.maxConcurrent,
+        provider: models.selection().providerId,
+      }),
+      async close() {
+        if (closed) return;
+        closed = true;
+        workspace.close();
+        await models.close();
+        await dispatcher.close();
+        product.close();
+        lock.exec('ROLLBACK');
+        lock.close();
+      },
     };
   } catch (error) { workspaceService?.close(); await modelService?.close(); await runtime?.close(); store?.close(); lock.exec('ROLLBACK'); lock.close(); throw error; }
 }

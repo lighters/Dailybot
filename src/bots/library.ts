@@ -69,7 +69,9 @@ export class LibraryService {
     const content = this.content(input.content);
     return this.store.once(`library-import:${JSON.stringify([botId, requestId])}`, JSON.stringify({ botId, fileName, content }), () => {
       this.requireActive(botId);
-      if (this.store.list<LibraryNote>('bot-library').filter(note => note.botId === botId).length >= 100) throw new AppError('每位助手最多保留 100 项资料，请先删除不再需要的资料');
+      if (this.store.listWhere<LibraryNote>('bot-library', { botId }).length >= 100) {
+        throw new AppError('每位助手最多保留 100 项资料，请先删除不再需要的资料');
+      }
       const now = new Date().toISOString();
       const note: NormalizedLibraryNote = { id: randomUUID(), botId, title, content, fileName, revision: 1, createdAt: now, updatedAt: now };
       this.store.put('bot-library', note.id, note);

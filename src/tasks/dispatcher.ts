@@ -12,9 +12,10 @@ export class Dispatcher {
   }
   tick() {
     if (this.closing) return;
-    for (const task of this.tasks.list().filter(t => t.status === 'queued' || t.status === 'running')) {
+    for (const task of this.tasks.active()) {
       if (this.pending.has(task.taskId)) continue;
-      const work = this.process(task.taskId).finally(() => this.pending.delete(task.taskId)); this.pending.set(task.taskId, work);
+      const work = this.process(task.taskId).finally(() => this.pending.delete(task.taskId));
+      this.pending.set(task.taskId, work);
     }
   }
   private async process(id: string) {
@@ -48,7 +49,7 @@ export class Dispatcher {
     const t = this.tasks.get(id); if (!['queued', 'running'].includes(t.status) && !t.cancellationPending) return;
     this.tasks.requestCancel(id);
     await this.hooks.afterCancelIntent?.(id);
-    await Promise.all(this.tasks.list().filter(child => child.parentTaskId === id).map(child => this.cancel(child.taskId)));
+    await Promise.all(this.tasks.children(id).map(child => this.cancel(child.taskId)));
     await this.runtime.cancel(id);
     await this.pending.get(id);
     // If cancellation raced with conversation creation, cancel the new mapping as well.

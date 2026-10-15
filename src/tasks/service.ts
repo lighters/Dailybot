@@ -16,20 +16,64 @@ export class TaskService {
       if (bot.status !== 'active') throw new AppError('Bot 已归档或正在归档', 409);
       const taskId = randomUUID(); const now = new Date().toISOString();
       const history = this.chat(botId).filter(m => m.role !== 'system').slice(-20).map(m => ({ role: m.role, content: m.content.slice(0, 4000) }));
-      const libraryContext = this.store.list<{ id: string; botId: string; title: string; content: string; revision?: number; fileName?: string }>('bot-library')
-        .filter(n => n.botId === botId).slice(-6).map(n => ({ id: n.id, title: n.title, content: n.content.slice(0, 2000), revision: n.revision ?? 1,
-          ...(n.fileName ? { fileName: n.fileName } : {}), truncated: n.content.length > 2000 }));
-      const delegationContext = bot.isMain && origin === 'chat' ? this.bots.list().filter(b => b.ownerId === bot.ownerId && b.status === 'active' && b.botId !== botId)
-        .map(b => ({ botId: b.botId, name: b.name, purpose: b.purpose, profileVersion: b.profileVersion })) : [];
-      const routineContext: NonNullable<TaskRecord['routineContext']> = this.store.list<BotRoutine>('bot-routine')
-        .filter(routine => routine.botId === botId && !routine.deleted).map(routine => ({ id: routine.id, name: routine.name,
-          prompt: routine.prompt, revision: routine.revision ?? 1,
-          schedule: routine.schedule ?? { kind: 'interval', intervalMinutes: routine.intervalMinutes! }, paused: routine.paused }));
-      const task: TaskRecord = { taskId, runId: taskId, botId, prompt, revision: 1, botSnapshot: bot, history,
-        status: 'queued', phase: '等待执行', maxRequests: this.maxRequests ?? readBudgetSettings(this.store).perTaskRequests, delayMs: this.delayMs, createdAt: now, updatedAt: now, model: this.selectModel?.(), libraryContext, routineContext, delegationContext, origin, ...(routineExecution ? { routineExecution } : {}) };
-      this.store.put('task', taskId, task); this.store.message(botId, 'user', prompt, taskId);
+      const libraryContext = this.store
+        .listWhere<{ id: string; botId: string; title: string; content: string; revision?: number; fileName?: string }>(
+          'bot-library',
+          { botId }
+        )
+        .slice(-6)
+        .map(n => ({
+          id: n.id,
+          title: n.title,
+          content: n.content.slice(0, 2000),
+          revision: n.revision ?? 1,
+          ...(n.fileName ? { fileName: n.fileName } : {}),
+          truncated: n.content.length > 2000,
+        }));
+      const delegationContext =
+        bot.isMain && origin === 'chat'
+          ? this.bots
+              .list()
+              .filter(b => b.ownerId === bot.ownerId && b.status === 'active' && b.botId !== botId)
+              .map(b => ({ botId: b.botId, name: b.name, purpose: b.purpose, profileVersion: b.profileVersion }))
+          : [];
+      const routineContext: NonNullable<TaskRecord['routineContext']> = this.store
+        .listWhere<BotRoutine>('bot-routine', { botId })
+        .filter(routine => !routine.deleted)
+        .map(routine => ({
+          id: routine.id,
+          name: routine.name,
+          prompt: routine.prompt,
+          revision: routine.revision ?? 1,
+          schedule: routine.schedule ?? { kind: 'interval', intervalMinutes: routine.intervalMinutes! },
+          paused: routine.paused,
+        }));
+      const task: TaskRecord = {
+        taskId,
+        runId: taskId,
+        botId,
+        prompt,
+        revision: 1,
+        botSnapshot: bot,
+        history,
+        status: 'queued',
+        phase: '等待执行',
+        maxRequests: this.maxRequests ?? readBudgetSettings(this.store).perTaskRequests,
+        delayMs: this.delayMs,
+        createdAt: now,
+        updatedAt: now,
+        model: this.selectModel?.(),
+        libraryContext,
+        routineContext,
+        delegationContext,
+        origin,
+        ...(routineExecution ? { routineExecution } : {}),
+      };
+      this.store.put('task', taskId, task);
+      this.store.message(botId, 'user', prompt, taskId);
       this.store.db.prepare('INSERT INTO outbox VALUES(?,?,?)').run(taskId, taskId, 'pending');
-      onAdmitted?.(task); return task;
+      onAdmitted?.(task);
+      return task;
     });
   }
   retryReply(sourceTaskId: string, requestId: string) {
@@ -61,27 +105,62 @@ export class TaskService {
     });
     return this.get(admitted.taskId);
   }
-  get(id: string): TaskRecord { const task = this.store.get<TaskRecord>('task', id); if (!task) throw new AppError('任务不存在', 404); return task; }
-  list(botId?: string) { return this.store.list<TaskRecord>('task').filter(t => !botId || t.botId === botId); }
-  chat(botId: string) { this.bots.get(botId); return this.store.chat(botId); }
+  get(id: string): TaskRecord {
+    const task = this.store.get<TaskRecord>('task', id);
+    if (!task) throw new AppError('任务不存在', 404);
+    return task;
+  }
+  active(): TaskRecord[] {
+    return this.store.listWhere<TaskRecord>('task', { status: ['queued', 'running'] });
+  }
+  children(parentTaskId: string): TaskRecord[] {
+    return this.store.listWhere<TaskRecord>('task', { parentTaskId });
+  }
+  list(botId?: string): TaskRecord[] {
+    return botId ? this.store.listWhere<TaskRecord>('task', { botId }) : this.store.list<TaskRecord>('task');
+  }
+  chat(botId: string) {
+    this.bots.get(botId);
+    return this.store.chat(botId);
+  }
+  chatPage(botId: string, limit: number) {
+    this.bots.get(botId);
+    return this.store.chatPage(botId, limit);
+  }
   patch(id: string, patch: Partial<TaskRecord>) {
     const current = this.get(id);
     const next = { ...current, ...patch, updatedAt: new Date().toISOString() };
-    this.store.put('task', id, next); return next;
+    this.store.put('task', id, next);
+    return next;
   }
   private settleReply(task: TaskRecord, status: 'succeeded' | 'failed', error?: string, modelFailure?: TaskRecord['modelFailure']) {
     if (!task.replyRetryOf) return;
     const source = this.get(task.replyRetryOf);
     if (source.replyRetryTaskId !== task.taskId) return;
-    this.patch(source.taskId, { replyStatus: status, phase: status === 'succeeded' ? '计划操作已保存 · 聊天回复已完成' : '计划操作已保存 · 回复未完成',
-      ...(status === 'failed' ? { ...(error ? { error } : {}), ...(modelFailure ? { modelFailure } : {}) } : {}) });
+    this.patch(source.taskId, {
+      replyStatus: status,
+      phase: status === 'succeeded' ? '计划操作已保存 · 聊天回复已完成' : '计划操作已保存 · 回复未完成',
+      ...(status === 'failed' ? { ...(error ? { error } : {}), ...(modelFailure ? { modelFailure } : {}) } : {}),
+    });
   }
   finish(id: string, status: TaskStatus, response?: string, error?: string, modelFailure?: TaskRecord['modelFailure']) {
     this.store.transaction(() => {
-      const current = this.get(id); if (['succeeded', 'failed', 'cancelled'].includes(current.status)) return;
-      this.patch(id, { status, response, error, ...(modelFailure ? { modelFailure } : {}),
+      const current = this.get(id);
+      if (['succeeded', 'failed', 'cancelled'].includes(current.status)) return;
+      this.patch(id, {
+        status,
+        response,
+        error,
+        ...(modelFailure ? { modelFailure } : {}),
         ...(current.routineResult && !current.replyRetryOf ? { replyStatus: status === 'succeeded' ? 'succeeded' : 'failed' } : {}),
-        phase: status === 'succeeded' ? (current.model?.mode === 'chatgpt' ? '模型回复已保存' : '模拟回复已保存') : status === 'cancelled' ? '已取消' : current.routineResult ? '计划操作已保存 · 回复未完成' : '执行失败' });
+        phase: status === 'succeeded'
+          ? (current.model?.mode === 'chatgpt' ? '模型回复已保存' : '模拟回复已保存')
+          : status === 'cancelled'
+          ? '已取消'
+          : current.routineResult
+          ? '计划操作已保存 · 回复未完成'
+          : '执行失败',
+      });
       this.settleReply(current, status === 'succeeded' ? 'succeeded' : 'failed', error, modelFailure ?? current.modelFailure);
       if (response) this.store.message(current.botId, 'assistant', response, id);
       this.store.db.prepare('UPDATE outbox SET state=? WHERE run_id=?').run('settled', id);
@@ -89,7 +168,10 @@ export class TaskService {
   }
   requestCancel(id: string) {
     this.store.transaction(() => {
-      const family = [this.get(id), ...this.list().filter(task => task.parentTaskId === id && (['queued','running'].includes(task.status) || task.cancellationPending))];
+      const family = [
+        this.get(id),
+        ...this.children(id).filter(task => ['queued', 'running'].includes(task.status) || task.cancellationPending),
+      ];
       for (const task of family) {
         this.patch(task.taskId, { status: 'cancelled', cancellationPending: true, phase: '正在停止执行' });
         this.settleReply(this.get(task.taskId), 'failed', '聊天回复已取消');
