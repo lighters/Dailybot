@@ -33,7 +33,7 @@ export async function openApplication(options: AppOptions) {
     const workspace = workspaceService = new WorkspaceService(store, tasks, bots, options.testHooks);
     const library = new LibraryService(store, bots);
     const handoffs = new HandoffService(store, tasks, bots);
-    const proposals = new ProposalService(store);
+    const proposals = new ProposalService(store, bots, workspace, tasks);
     runtime = await PiAdapter.open(
       join(dir, 'runtime.sqlite'),
       store,

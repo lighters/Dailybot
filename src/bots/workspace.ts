@@ -96,6 +96,54 @@ export class WorkspaceService {
     this.store.put('bot-routine', id, next); return next;
   }
   deleteRoutine(botId: string, id: string, expectedRevision?: number) { return this.store.transaction(() => this.deleteInternal(botId, id, expectedRevision)); }
+  applyRoutineAction(
+    botId: string,
+    args: RoutineArguments,
+    requestId: string
+  ): { routineId?: string; summary: string } {
+    if (args.action === 'create') {
+      const routine = this.createRoutine(botId, {
+        name: args.name!,
+        prompt: args.prompt!,
+        schedule: args.schedule,
+        requestId,
+      });
+      return {
+        routineId: routine.id,
+        summary: `已创建「${routine.name}」：${describeSchedule(routine.schedule!)}`,
+      };
+    }
+    if (args.action === 'update') {
+      const routineId = text(args.routineId, '计划标识', 160);
+      const patch = {
+        ...(args.name !== undefined ? { name: args.name } : {}),
+        ...(args.prompt !== undefined ? { prompt: args.prompt } : {}),
+        ...(args.schedule !== undefined ? { schedule: args.schedule } : {}),
+      };
+      const routine = this.updateRoutine(botId, routineId, patch, args.expectedRevision!);
+      return {
+        routineId,
+        summary: `已修改「${routine.name}」：${describeSchedule(routine.schedule!)}`,
+      };
+    }
+    if (args.action === 'pause' || args.action === 'resume') {
+      const routineId = text(args.routineId, '计划标识', 160);
+      const routine = this.setRoutine(botId, routineId, args.action === 'pause');
+      return {
+        routineId,
+        summary: `已${args.action === 'pause' ? '暂停' : '恢复'}「${routine.name}」`,
+      };
+    }
+    if (args.action === 'delete') {
+      const routineId = text(args.routineId, '计划标识', 160);
+      const routine = this.deleteRoutine(botId, routineId, args.expectedRevision);
+      return {
+        routineId,
+        summary: `已删除「${routine.name}」`,
+      };
+    }
+    throw new AppError('不支持的计划操作');
+  }
   executeForTask(taskId: string, args: RoutineArguments): RoutineReceipt {
     const original = this.tasks.get(taskId);
     return this.store.once(`routine-for-task:${taskId}`, JSON.stringify({ taskId, botId: original.botId, prompt: original.prompt }), () => {

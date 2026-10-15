@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import {
   AppError,
+  text,
   type ActionProposal,
   type BotDefinition,
   type TaskRecord,
@@ -8,6 +9,9 @@ import {
 import { ProductStore } from '../storage/product-store.js';
 import type { RoutineSchedule } from '../routines/schedule.js';
 import { describeSchedule } from '../routines/schedule.js';
+import type { BotService } from '../bots/service.js';
+import type { WorkspaceService, RoutineArguments } from '../bots/workspace.js';
+import type { TaskService } from './service.js';
 
 export function proposalSummary(
   tool: ActionProposal['tool'],
@@ -62,7 +66,12 @@ export function proposalSummary(
 }
 
 export class ProposalService {
-  constructor(private store: ProductStore) {}
+  constructor(
+    private store: ProductStore,
+    private bots?: BotService,
+    private workspace?: WorkspaceService,
+    private tasks?: TaskService
+  ) {}
 
   get(proposalId: string): ActionProposal {
     const proposal = this.store.get<ActionProposal>(
@@ -71,6 +80,128 @@ export class ProposalService {
     );
     if (!proposal) throw new AppError('提议不存在', 404);
     return proposal;
+  }
+
+  listForBot(botId: string): ActionProposal[] {
+    return this.store
+      .listWhere<ActionProposal>('action-proposal', { botId })
+      .filter(p => !['expired'].includes(p.status));
+  }
+
+  listForTask(taskId: string): ActionProposal[] {
+    const task = this.store.get<TaskRecord>('task', taskId);
+    if (!task?.proposalIds?.length) return [];
+    return task.proposalIds
+      .map(id => this.store.get<ActionProposal>('action-proposal', id))
+      .filter((p): p is ActionProposal => p !== undefined);
+  }
+
+  confirm(proposalId: string, requestId: string): ActionProposal {
+    text(requestId, '请求标识', 160);
+    const proposal = this.get(proposalId);
+    if (proposal.status !== 'pending') {
+      if (proposal.status === 'confirmed') return proposal;
+      throw new AppError(`提议已处于 ${proposal.status} 状态，无法确认`, 409);
+    }
+
+    let result: ActionProposal['result'];
+    if (proposal.tool === 'create_bot') {
+      if (!this.bots) throw new AppError('Bot 服务不可用', 500);
+      const name =
+        typeof proposal.args.name === 'string'
+          ? proposal.args.name
+          : '新 Bot';
+      const purpose =
+        typeof proposal.args.purpose === 'string'
+          ? proposal.args.purpose
+          : '协助处理工作';
+      const created = this.bots.create(
+        { name, purpose },
+        `proposal-create:${proposal.proposalId}`
+      );
+      result = {
+        summary: `已创建 Bot「${created.bot.name}」`,
+        botId: created.bot.botId,
+      };
+    } else if (proposal.tool === 'manage_routine') {
+      if (!this.workspace) throw new AppError('例行计划服务不可用', 500);
+      const action =
+        typeof proposal.args.action === 'string'
+          ? (proposal.args.action as RoutineArguments['action'])
+          : 'create';
+      const applied = this.workspace.applyRoutineAction(
+        proposal.botId,
+        {
+          action,
+          name:
+            typeof proposal.args.name === 'string'
+              ? proposal.args.name
+              : undefined,
+          prompt:
+            typeof proposal.args.prompt === 'string'
+              ? proposal.args.prompt
+              : undefined,
+          routineId:
+            typeof proposal.args.routineId === 'string'
+              ? proposal.args.routineId
+              : undefined,
+          expectedRevision:
+            typeof proposal.args.expectedRevision === 'number'
+              ? proposal.args.expectedRevision
+              : undefined,
+          schedule: proposal.args.schedule as RoutineArguments['schedule'],
+        },
+        `proposal-routine:${proposal.proposalId}`
+      );
+      result = {
+        summary: applied.summary,
+        routineId: applied.routineId,
+      };
+    } else if (proposal.tool === 'delegate_to_bot') {
+      if (!this.tasks || !this.bots) throw new AppError('交接服务不可用', 500);
+      const botId = proposal.args.botId as string;
+      const objective =
+        typeof proposal.args.objective === 'string'
+          ? proposal.args.objective
+          : '';
+      const targetBot = this.bots.get(botId);
+      const child = this.tasks.send(
+        botId,
+        objective,
+        `proposal-delegate:${proposal.proposalId}`
+      );
+      result = {
+        summary: `已交给「${targetBot.name}」`,
+        taskId: child.taskId,
+        botId: targetBot.botId,
+      };
+    }
+
+    const now = new Date().toISOString();
+    const updated: ActionProposal = {
+      ...proposal,
+      status: 'confirmed',
+      result,
+      updatedAt: now,
+    };
+    this.store.put('action-proposal', proposal.proposalId, updated);
+    return updated;
+  }
+
+  dismiss(proposalId: string): ActionProposal {
+    const proposal = this.get(proposalId);
+    if (proposal.status !== 'pending') {
+      if (proposal.status === 'dismissed') return proposal;
+      throw new AppError(`提议已处于 ${proposal.status} 状态，无法取消`, 409);
+    }
+    const now = new Date().toISOString();
+    const updated: ActionProposal = {
+      ...proposal,
+      status: 'dismissed',
+      updatedAt: now,
+    };
+    this.store.put('action-proposal', proposal.proposalId, updated);
+    return updated;
   }
 
   create(input: {

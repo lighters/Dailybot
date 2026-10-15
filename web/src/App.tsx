@@ -1,6 +1,6 @@
 import { newRequestId } from './request-id';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { BotDefinition, ChatMessage, TaskRecord } from '../../src/contracts/domain';
+import type { ActionProposal, BotDefinition, ChatMessage, TaskRecord } from '../../src/contracts/domain';
 import type { TaskStep } from '../../src/contracts/events.js';
 import { api } from './api';
 import { BotCreate } from './BotCreate';
@@ -15,6 +15,7 @@ import { Icon } from './icons';
 import { DelegationCard, DelegationPicker, eligibleDelegationBots } from './Delegation';
 import { TaskArtifactLink, TaskLibrarySnapshot } from './TaskArtifacts';
 import { TaskSteps } from './TaskSteps';
+import { ProposalCard } from './ProposalCard';
 import {
   TaskOutcome,
   RoutineExecution,
@@ -28,6 +29,7 @@ type Chat = {
   messages: ChatMessage[];
   tasks: TaskRecord[];
   delegatedTasks?: TaskRecord[];
+  proposals?: ActionProposal[];
   hasMore?: boolean;
 };
 function Avatar({ bot, big = false }: { bot: BotDefinition; big?: boolean }) {
@@ -171,6 +173,24 @@ export function App() {
   }
   function openTask(id: string) { const message = document.getElementById(`task-message-${id}-assistant`) ?? document.getElementById(`task-message-${id}-user`); if (message) { if (window.innerWidth <= 800) setDetailsOpen(false); message.scrollIntoView({ behavior: 'smooth', block: 'center' }); message.focus({ preventScroll: true }); } else { setDetailsOpen(false); setShowTasks(true); } }
   async function retryReply(id: string) { if (retryingTaskId) return; const record = chat?.tasks.find(t => t.taskId === id) as PresentedTask | undefined; if (!record || !taskOutcome(record).canRetry) return; const requestId = retryIntents.current.get(id) ?? newRequestId(); retryIntents.current.set(id, requestId); setRetryingTaskId(id); setError(''); try { await api<TaskRecord>(`/api/tasks/${id}/retry-reply`, { requestId }); retryIntents.current.delete(id); await refresh(); } catch (e) { setError((e as Error).message); } finally { setRetryingTaskId(undefined); } }
+  async function handleConfirmProposal(proposalId: string) {
+    try {
+      await api(`/api/proposals/${encodeURIComponent(proposalId)}/confirm`, {
+        requestId: newRequestId(),
+      });
+      await refresh();
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }
+  async function handleDismissProposal(proposalId: string) {
+    try {
+      await api(`/api/proposals/${encodeURIComponent(proposalId)}/dismiss`, {});
+      await refresh();
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }
   function onUpdated(bot: BotDefinition) { setEditing(false); switchBot(bot.botId); void refresh(); }
   function dismissOnboarding() { localStorage.setItem('dailybot.onboarding.completed', 'true'); setOnboarding(false); }
   useEffect(() => { const escape = (event: KeyboardEvent) => { if (event.key === 'Escape') { setMobileNav(false); setShowTasks(false); setDetailsOpen(false); setDelegationOpen(false); } }; window.addEventListener('keydown', escape); return () => window.removeEventListener('keydown', escape); }, []);
@@ -238,7 +258,20 @@ export function App() {
                 </div>
               )}
               {message.role === 'assistant' && record && (
-                <TaskSteps steps={taskSteps[record.taskId]} />
+                <>
+                  <TaskSteps steps={taskSteps[record.taskId]} />
+                  {chat.proposals
+                    ?.filter(p => p.taskId === record.taskId)
+                    .map(p => (
+                      <ProposalCard
+                        key={p.proposalId}
+                        proposal={p}
+                        onConfirm={handleConfirmProposal}
+                        onDismiss={handleDismissProposal}
+                        onOpenBot={switchBot}
+                      />
+                    ))}
+                </>
               )}
               <div className="message-body">
                 <MessageContent content={displayContent} />

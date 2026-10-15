@@ -77,8 +77,27 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
       }
     }
     const delegatedTasks = tasks.flatMap(t => app.tasks.children(t.taskId));
-    return { bot, messages, tasks, delegatedTasks, hasMore };
+    const proposals = app.proposals.listForBot(botId);
+    return { bot, messages, tasks, delegatedTasks, proposals, hasMore };
   });
+  server.post<{ Params: { id: string }; Body: { requestId: string } }>(
+    '/api/proposals/:id/confirm',
+    {
+      schema: {
+        body: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['requestId'],
+          properties: { requestId },
+        },
+      },
+    },
+    async request => app.proposals.confirm(request.params.id, request.body.requestId)
+  );
+  server.post<{ Params: { id: string } }>(
+    '/api/proposals/:id/dismiss',
+    async request => app.proposals.dismiss(request.params.id)
+  );
   server.get<{ Params: { id: string } }>('/api/bots/:id/details', async request => app.workspace.details(request.params.id, devices.computer()));
   server.post<{ Params: { id: string }; Body: Parameters<Application['workspace']['createRoutine']>[1] }>('/api/bots/:id/routines', { schema: { body: {
     type: 'object', additionalProperties: false, required: ['name', 'prompt', 'requestId'], properties: {

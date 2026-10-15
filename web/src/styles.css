@@ -31,3 +31,41 @@
 .step-label{font-size:12px;color:#444;overflow:hidden;text-overflow:ellipsis}
 .running-task-card{margin-bottom:15px}
 @media(max-width:800px){.task-steps-timeline{padding:8px 10px;font-size:11px}.step-label{font-size:11px}}
+.proposal-card{
+  margin-top:12px;border:1px solid #d5e5dc;border-radius:12px;
+  background:#f7faf8;padding:12px 14px;display:grid;gap:8px;
+}
+.proposal-card.status-confirmed{border-color:#cce3d7;background:#f4f9f6}
+.proposal-card.status-dismissed{border-color:#e5ece8;background:#f9fbf9;opacity:0.85}
+.proposal-card-header{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.proposal-tool-badge{display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:600;color:#2e6856}
+.proposal-tool-badge svg{width:14px;height:14px}
+.proposal-status-badge{font-size:10px;padding:2px 7px;border-radius:10px;font-weight:500}
+.proposal-status-badge.status-pending{background:#e8f4ed;color:#246d54}
+.proposal-status-badge.status-confirmed{background:#dff0e6;color:#1b6348}
+.proposal-status-badge.status-dismissed{background:#edf2ee;color:#7b8881}
+.proposal-card-body{display:grid;gap:4px}
+.proposal-summary{font-size:13px;color:#27342d;font-weight:600}
+.proposal-instruction{font-size:11px;color:#728277;margin:0}
+.proposal-actions{display:flex;align-items:center;gap:8px;margin-top:4px}
+.proposal-btn-confirm{
+  padding:6px 14px;background:#1c7c63;color:#fff;border-radius:7px;
+  font-size:12px;font-weight:500;border:none;cursor:pointer;
+}
+.proposal-btn-confirm:hover:not(:disabled){background:#156550}
+.proposal-btn-dismiss{
+  padding:6px 12px;background:transparent;color:#63756a;
+  border:1px solid #d0dcd4;border-radius:7px;font-size:12px;cursor:pointer;
+}
+.proposal-btn-dismiss:hover:not(:disabled){background:#eef4f0}
+.proposal-result{display:grid;gap:6px;margin-top:4px;font-size:12px;color:#2d5e49}
+.proposal-result-heading{display:flex;align-items:center;gap:6px}
+.proposal-result-heading svg{width:14px;height:14px;color:#1b7a58}
+.proposal-open-bot{
+  display:inline-flex;align-items:center;gap:4px;padding:5px 9px;
+  border:1px solid #c7ddcf;border-radius:6px;background:#fff;
+  color:#2b6d51;font-size:11px;cursor:pointer;width:fit-content;
+}
+.proposal-dismissed-note{font-size:11px;color:#8b9990;margin-top:2px}
+.proposal-error{font-size:11px;color:#c24632;margin:4px 0 0}
+
