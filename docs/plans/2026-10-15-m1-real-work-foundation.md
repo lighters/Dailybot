@@ -548,7 +548,7 @@ test('evidence is deduplicated on replay', ...)
 - `message_update` 不落库，只在内存广播：SSE 帧 `event: delta\ndata: {"taskId","text"}`（`text` 为该任务当前完整部分文本，不是增量，断线重连后由下一帧覆盖）。
 - 前端在运行中任务气泡显示部分文本，最终以持久化消息替换。
 
-- [ ] **Step 1–4:** 测试“Faux 两段消息产生至少一个 delta 帧，最终消息与持久化一致” → 实现 → `pnpm test` PASS。
+- [x] **Step 1–4:** 测试“Faux 两段消息产生至少一个 delta 帧，最终消息与持久化一致” → 实现 → `pnpm test` PASS。
 - [ ] **Step 5: Commit** — `git commit -m "feat(web): stream partial assistant text to the chat"`
 
 ### Task 18: M1 集成验收与文档

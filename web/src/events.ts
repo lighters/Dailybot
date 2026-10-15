@@ -4,6 +4,7 @@ export interface EventHandlers {
   onEvents(events: ProductEvent[]): void;
   onReset(): void;
   onConnection(connected: boolean): void;
+  onDelta?(delta: { taskId: string; text: string }): void;
 }
 
 export function eventsTouch(
@@ -63,6 +64,16 @@ function notifyConnection(connected: boolean) {
   }
 }
 
+function notifyDelta(delta: { taskId: string; text: string }) {
+  for (const handler of subscribers) {
+    try {
+      handler.onDelta?.(delta);
+    } catch {
+      // Suppress handler errors
+    }
+  }
+}
+
 export function subscribeProductEvents(handlers: EventHandlers): () => void {
   subscribers.add(handlers);
 
@@ -90,6 +101,21 @@ export function subscribeProductEvents(handlers: EventHandlers): () => void {
         if (Array.isArray(events) && events.length > 0) {
           lastSeq = events[events.length - 1].seq;
           notifyEvents(events);
+        }
+      } catch {
+        // Suppress parse errors
+      }
+    });
+
+    sharedSource.addEventListener('delta', (e: MessageEvent<string>) => {
+      try {
+        const delta = JSON.parse(e.data) as { taskId: string; text: string };
+        if (
+          delta &&
+          typeof delta.taskId === 'string' &&
+          typeof delta.text === 'string'
+        ) {
+          notifyDelta(delta);
         }
       } catch {
         // Suppress parse errors

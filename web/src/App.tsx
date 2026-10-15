@@ -48,6 +48,7 @@ export function App() {
   const [retryingTaskId, setRetryingTaskId] = useState<string>(); const retryIntents = useRef(new Map<string,string>());
   const [draft, setDraft] = useState(''); const [sending, setSending] = useState(false); const [error, setError] = useState(''); const [calls, setCalls] = useState(0);
   const [taskSteps, setTaskSteps] = useState<Record<string, TaskStep[]>>({});
+  const [deltas, setDeltas] = useState<Record<string, string>>({});
   const loadedStepsRef = useRef<Set<string>>(new Set());
   const composerInput = useRef<HTMLTextAreaElement>(null);
   const messageRequest = useRef({ fingerprint: '', id: newRequestId() }); const bottom = useRef<HTMLDivElement>(null);
@@ -100,12 +101,27 @@ export function App() {
     resetTimer(false);
 
     const unsubscribe = subscribeProductEvents({
+      onDelta(delta) {
+        if (!active) return;
+        setDeltas(prev => ({ ...prev, [delta.taskId]: delta.text }));
+      },
       onEvents(events) {
         if (!active) return;
         let shouldRefresh = false;
         for (const e of events) {
           if (e.taskId && (e.type === 'step.updated' || e.type === 'task.updated')) {
             void loadTaskSteps(e.taskId);
+          }
+          if (e.taskId && e.type === 'task.updated') {
+            const data = e.data as { status?: string } | undefined;
+            if (data?.status === 'succeeded' || data?.status === 'failed' || data?.status === 'cancelled') {
+              setDeltas(prev => {
+                if (!prev[e.taskId!]) return prev;
+                const next = { ...prev };
+                delete next[e.taskId!];
+                return next;
+              });
+            }
           }
           if (
             eventsTouch([e], { botId: selectedRef.current }) ||
@@ -121,6 +137,7 @@ export function App() {
       },
       onReset() {
         if (!active) return;
+        setDeltas({});
         void refresh();
       },
       onConnection(connected) {
@@ -355,15 +372,29 @@ export function App() {
           ))}
         {chat.tasks
           .filter(t => ['queued', 'running'].includes(t.status))
-          .map(t => (
-            <div key={t.taskId} className="running-task-card">
-              <TaskSteps steps={taskSteps[t.taskId]} />
-              <div className="working">
-                <span className="working-dots"><i /><i /><i /></span>
-                {current.name} 正在处理 <span>任务会持续保存</span>
+          .map(t => {
+            const partialText = deltas[t.taskId];
+            return (
+              <div key={t.taskId} className="running-task-card">
+                <TaskSteps steps={taskSteps[t.taskId]} />
+                {partialText && (
+                  <article className="message assistant streaming-message">
+                    <div className="message-label">
+                      {current.name}
+                      <span className="streaming-indicator">回复中…</span>
+                    </div>
+                    <div className="message-body">
+                      <MessageContent content={partialText} />
+                    </div>
+                  </article>
+                )}
+                <div className="working">
+                  <span className="working-dots"><i /><i /><i /></span>
+                  {current.name} 正在处理 <span>任务会持续保存</span>
+                </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
       </>}{!chat && <p className="muted loading">正在加载聊天…</p>}<div ref={bottom}/></div>
       <div className="composer-area">{current?.isMain && current.status === 'active' && <div className="composer-tools"><button className={delegationOpen ? 'selected' : ''} aria-expanded={delegationOpen} disabled={sending} onClick={() => setDelegationOpen(!delegationOpen)}><Icon name="bot"/>交给 Bot</button></div>}{delegationOpen && current?.isMain && current.status === 'active' && <DelegationPicker bots={delegationBots} draft={draft} busy={sending} onSend={content => sendContent(content, true)} onClose={() => setDelegationOpen(false)}/>} {error && <div className="error-banner" role="alert">{error}<button onClick={() => { setError(''); void refresh(); }}>重新连接</button></div>}
         {current?.status !== 'active' && current ? <div className="archived-notice">此 Bot 已归档，聊天记录仍保留。<button onClick={() => setEditing(true)}>恢复 Bot</button></div> : <form className="composer" onSubmit={send}>

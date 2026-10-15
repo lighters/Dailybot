@@ -243,14 +243,35 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
   const streams = new Set<() => void>();
   server.get<{ Params: { id: string } }>('/api/tasks/:id/events', async (request, reply) => {
     app.tasks.get(request.params.id);
-    reply.hijack(); reply.raw.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', connection: 'keep-alive' });
-    let last = ''; const emit = () => {
+    reply.hijack();
+    reply.raw.writeHead(200, {
+      'content-type': 'text/event-stream',
+      'cache-control': 'no-cache',
+      connection: 'keep-alive',
+    });
+    let last = '';
+    const emit = () => {
       const snapshot = JSON.stringify(app.tasks.get(request.params.id));
-      if (last !== snapshot) { reply.raw.write(`event: snapshot\ndata: ${snapshot}\n\n`); last = snapshot; }
+      if (last !== snapshot) {
+        reply.raw.write(`event: snapshot\ndata: ${snapshot}\n\n`);
+        last = snapshot;
+      }
     };
+    const unsubscribeDelta = app.onDelta(delta => {
+      if (delta.taskId === request.params.id && !reply.raw.writableEnded) {
+        reply.raw.write(`event: delta\ndata: ${JSON.stringify(delta)}\n\n`);
+      }
+    });
     const timer = setInterval(emit, 500);
-    const close = () => { clearInterval(timer); streams.delete(close); reply.raw.end(); };
-    streams.add(close); reply.raw.on('close', close); emit();
+    const close = () => {
+      clearInterval(timer);
+      unsubscribeDelta();
+      streams.delete(close);
+      reply.raw.end();
+    };
+    streams.add(close);
+    reply.raw.on('close', close);
+    emit();
   });
   server.get<{
     Querystring: { after?: string };
@@ -284,6 +305,10 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
       cursor = latest;
     }
 
+    for (const delta of app.activeDeltas()) {
+      reply.raw.write(`event: delta\ndata: ${JSON.stringify(delta)}\n\n`);
+    }
+
     let closed = false;
     const pushEvents = () => {
       if (closed || reply.raw.writableEnded) return;
@@ -301,6 +326,12 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
       pushEvents();
     });
 
+    const unsubscribeDelta = app.onDelta(delta => {
+      if (!closed && !reply.raw.writableEnded) {
+        reply.raw.write(`event: delta\ndata: ${JSON.stringify(delta)}\n\n`);
+      }
+    });
+
     const fallbackTimer = setInterval(pushEvents, 1000);
     const pingTimer = setInterval(() => {
       if (!closed && !reply.raw.writableEnded) {
@@ -312,6 +343,7 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
       if (closed) return;
       closed = true;
       unsubscribe();
+      unsubscribeDelta();
       clearInterval(fallbackTimer);
       clearInterval(pingTimer);
       streams.delete(cleanup);

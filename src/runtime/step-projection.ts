@@ -27,32 +27,100 @@ function hasToolResultError(entry: EntryRecord | undefined): boolean {
   return false;
 }
 
+export type DeltaSink = (delta: { taskId: string; text: string }) => void;
+
 export function projectSteps(
   stream: AgentEventStream,
-  sink: (step: TaskStep) => void
+  sink: (step: TaskStep) => void,
+  onDelta?: DeltaSink
 ): void;
 export function projectSteps(
   taskId: string,
   stream: AgentEventStream,
-  sink: (step: TaskStep) => void
+  sink: (step: TaskStep) => void,
+  onDelta?: DeltaSink
 ): void;
 export function projectSteps(
   first: AgentEventStream | string,
   second: AgentEventStream | ((step: TaskStep) => void),
-  third?: (step: TaskStep) => void
+  third?: ((step: TaskStep) => void) | DeltaSink,
+  fourth?: DeltaSink
 ): void {
   const taskId = typeof first === 'string' ? first : '';
   const stream = typeof first === 'string' ? (second as AgentEventStream) : first;
-  const sink = typeof first === 'string' ? third! : (second as (step: TaskStep) => void);
+  const sink = typeof first === 'string'
+    ? (third as (step: TaskStep) => void)
+    : (second as (step: TaskStep) => void);
+  const onDelta = typeof first === 'string'
+    ? fourth
+    : (third as DeltaSink | undefined);
 
   const steps = new Map<string, TaskStep>();
+  const contentBlocks = new Map<number, string>();
+
+  const computeText = () =>
+    Array.from(contentBlocks.entries())
+      .sort((a, b) => a[0] - b[0])
+      .map(e => e[1])
+      .join('');
 
   stream.start(async events => {
     for (const event of events) {
       if (event.type === 'snapshot') {
+        if (event.generation?.message?.role === 'assistant') {
+          contentBlocks.clear();
+          event.generation.message.content.forEach((block, idx) => {
+            if (block.type === 'text') {
+              contentBlocks.set(idx, block.text);
+            }
+          });
+          const text = computeText();
+          if (text) onDelta?.({ taskId, text });
+        }
         continue;
       }
-      if (event.type === 'tool_execution_start') {
+      if (event.type === 'message_start') {
+        if (event.message.role === 'assistant') {
+          contentBlocks.clear();
+          event.message.content.forEach((block, idx) => {
+            if (block.type === 'text') {
+              contentBlocks.set(idx, block.text);
+            }
+          });
+          const text = computeText();
+          if (text) onDelta?.({ taskId, text });
+        }
+      } else if (event.type === 'message_update') {
+        for (const change of event.changes) {
+          if (change.type === 'text_start') {
+            const blockText =
+              'text' in change.block && typeof change.block.text === 'string'
+                ? change.block.text
+                : '';
+            contentBlocks.set(change.contentIndex, blockText);
+          } else if (change.type === 'text_delta') {
+            const prev = contentBlocks.get(change.contentIndex) ?? '';
+            contentBlocks.set(change.contentIndex, prev + change.delta);
+          } else if (change.type === 'block') {
+            if (change.block.type === 'text') {
+              contentBlocks.set(change.contentIndex, change.block.text);
+            } else {
+              contentBlocks.delete(change.contentIndex);
+            }
+          } else if (change.type === 'message') {
+            contentBlocks.clear();
+            change.message.content.forEach((block, idx) => {
+              if (block.type === 'text') {
+                contentBlocks.set(idx, block.text);
+              }
+            });
+          }
+        }
+        const text = computeText();
+        if (text) onDelta?.({ taskId, text });
+      } else if (event.type === 'message_end' || event.type === 'turn_end') {
+        contentBlocks.clear();
+      } else if (event.type === 'tool_execution_start') {
         const step: TaskStep = {
           taskId,
           toolCallId: event.toolCallId,

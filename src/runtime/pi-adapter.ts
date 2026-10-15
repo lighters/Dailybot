@@ -49,10 +49,39 @@ export interface TestHooks {
   afterCancelIntent?: (runId: string) => void | Promise<void>;
   afterBotCreated?: (runId: string) => void | Promise<void>;
   afterRoutineChanged?: (runId: string) => void | Promise<void>;
+  tokensPerSecond?: number;
 }
 const context = BACKGROUND_CONTEXT;
 
 export class PiAdapter implements RuntimePort {
+  private deltaListeners = new Set<(delta: { taskId: string; text: string }) => void>();
+  private inFlightDeltas = new Map<string, string>();
+
+  onDelta(listener: (delta: { taskId: string; text: string }) => void): () => void {
+    this.deltaListeners.add(listener);
+    return () => {
+      this.deltaListeners.delete(listener);
+    };
+  }
+
+  broadcastDelta(delta: { taskId: string; text: string }): void {
+    this.inFlightDeltas.set(delta.taskId, delta.text);
+    for (const listener of this.deltaListeners) {
+      try {
+        listener(delta);
+      } catch {
+        // Suppress listener errors
+      }
+    }
+  }
+
+  activeDeltas(): { taskId: string; text: string }[] {
+    return Array.from(this.inFlightDeltas.entries()).map(([taskId, text]) => ({
+      taskId,
+      text,
+    }));
+  }
+
   private constructor(
     readonly harness: Harness,
     private root: Conversation,
@@ -76,7 +105,9 @@ export class PiAdapter implements RuntimePort {
     web?: WebCapability,
     searchProvider?: SearchProvider
   ) {
-    const faux = fauxProvider();
+    const faux = fauxProvider(
+      hooks.tokensPerSecond ? { tokensPerSecond: hooks.tokensPerSecond } : undefined
+    );
     const respond: FauxResponseFactory = async (transcript, options) => {
       await delay(10, undefined, { signal: options?.signal });
       const t = payload(transcript);
@@ -535,9 +566,16 @@ export class PiAdapter implements RuntimePort {
     if (saved.status !== 'pending') return { conversationId: String(id), ...saved, status: saved.status as 'succeeded' | 'failed' };
     this.tasks.patch(task.taskId, { conversationId: String(id) });
     const watcher = await watchEvents(this.harness, id, context);
-    projectSteps(task.taskId, watcher, step => {
-      this.store.put('task-step', `${task.taskId}:${step.toolCallId}`, step);
-    });
+    projectSteps(
+      task.taskId,
+      watcher,
+      step => {
+        this.store.put('task-step', `${task.taskId}:${step.toolCallId}`, step);
+      },
+      delta => {
+        this.broadcastDelta(delta);
+      }
+    );
     let settled;
     try {
       const submission = await conversation.submit(
@@ -547,6 +585,7 @@ export class PiAdapter implements RuntimePort {
       await this.hooks.afterAdmission?.(task.runId);
       settled = await submission.wait(context);
     } finally {
+      this.inFlightDeltas.delete(task.taskId);
       await watcher.stop();
     }
     let response = ''; let error = '';

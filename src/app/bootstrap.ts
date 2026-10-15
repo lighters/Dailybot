@@ -105,6 +105,9 @@ export async function openApplication(options: AppOptions) {
       summaries,
       runtime: pi,
       dispatcher,
+      onDelta: (listener: (delta: { taskId: string; text: string }) => void) =>
+        pi.onDelta(listener),
+      activeDeltas: () => pi.activeDeltas(),
       cancelTask: (id: string) => dispatcher.cancel(id),
       archiveBot,
       waitForTask: (id: string, timeoutMs?: number) =>
