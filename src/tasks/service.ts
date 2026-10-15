@@ -1,0 +1,107 @@
+import { randomUUID } from 'node:crypto';
+import { ProductStore } from '../storage/product-store.js';
+import { BotService } from '../bots/service.js';
+import { AppError, text, type TaskRecord, type TaskStatus, type ModelSelection } from '../contracts/domain.js';
+import { readBudgetSettings } from '../models/budget-settings.js';
+import type { BotRoutine } from '../bots/workspace.js';
+
+export class TaskService {
+  constructor(private store: ProductStore, private bots: BotService, private maxRequests: number | undefined, private delayMs: number, private selectModel?: () => ModelSelection) {}
+  send(botId: string, prompt: string, requestId: string, guard?: () => void, origin: 'chat' | 'routine' = 'chat',
+    routineExecution?: TaskRecord['routineExecution'], onAdmitted?: (task: TaskRecord) => void) {
+    prompt = text(prompt, '消息', 8000); text(requestId, '请求标识', 160);
+    const bot = this.bots.get(botId);
+    return this.store.once(`message:${requestId}`, JSON.stringify({ botId, prompt }), () => {
+      guard?.();
+      if (bot.status !== 'active') throw new AppError('Bot 已归档或正在归档', 409);
+      const taskId = randomUUID(); const now = new Date().toISOString();
+      const history = this.chat(botId).filter(m => m.role !== 'system').slice(-20).map(m => ({ role: m.role, content: m.content.slice(0, 4000) }));
+      const libraryContext = this.store.list<{ id: string; botId: string; title: string; content: string; revision?: number; fileName?: string }>('bot-library')
+        .filter(n => n.botId === botId).slice(-6).map(n => ({ id: n.id, title: n.title, content: n.content.slice(0, 2000), revision: n.revision ?? 1,
+          ...(n.fileName ? { fileName: n.fileName } : {}), truncated: n.content.length > 2000 }));
+      const delegationContext = bot.isMain && origin === 'chat' ? this.bots.list().filter(b => b.ownerId === bot.ownerId && b.status === 'active' && b.botId !== botId)
+        .map(b => ({ botId: b.botId, name: b.name, purpose: b.purpose, profileVersion: b.profileVersion })) : [];
+      const routineContext: NonNullable<TaskRecord['routineContext']> = this.store.list<BotRoutine>('bot-routine')
+        .filter(routine => routine.botId === botId && !routine.deleted).map(routine => ({ id: routine.id, name: routine.name,
+          prompt: routine.prompt, revision: routine.revision ?? 1,
+          schedule: routine.schedule ?? { kind: 'interval', intervalMinutes: routine.intervalMinutes! }, paused: routine.paused }));
+      const task: TaskRecord = { taskId, runId: taskId, botId, prompt, revision: 1, botSnapshot: bot, history,
+        status: 'queued', phase: '等待执行', maxRequests: this.maxRequests ?? readBudgetSettings(this.store).perTaskRequests, delayMs: this.delayMs, createdAt: now, updatedAt: now, model: this.selectModel?.(), libraryContext, routineContext, delegationContext, origin, ...(routineExecution ? { routineExecution } : {}) };
+      this.store.put('task', taskId, task); this.store.message(botId, 'user', prompt, taskId);
+      this.store.db.prepare('INSERT INTO outbox VALUES(?,?,?)').run(taskId, taskId, 'pending');
+      onAdmitted?.(task); return task;
+    });
+  }
+  retryReply(sourceTaskId: string, requestId: string) {
+    requestId = text(requestId, '请求标识', 160);
+    const admitted = this.store.once(`reply:${requestId}`, JSON.stringify({ sourceTaskId }), () => {
+      const source = this.get(sourceTaskId);
+      if (!source.routineResult || source.origin === 'reply' || !['failed', 'cancelled'].includes(source.status)) throw new AppError('仅能重新生成已保存计划操作的未完成回复', 409);
+      const bot = this.bots.get(source.botId);
+      if (bot.status !== 'active') throw new AppError('请先恢复归档 Bot', 409);
+      if (source.replyStatus === 'succeeded') throw new AppError('聊天回复已完成，无需再次生成', 409);
+      if (source.replyRetryTaskId) {
+        const pending = this.get(source.replyRetryTaskId);
+        if (pending.replyRetryOf !== sourceTaskId || pending.botId !== source.botId) throw new AppError('聊天回复重试关系无效', 409);
+        if (['queued', 'running'].includes(pending.status)) return pending;
+      }
+      const taskId = randomUUID(), now = new Date().toISOString();
+      const receipt = { ...source.routineResult };
+      const task: TaskRecord = { taskId, runId: taskId, botId: source.botId, revision: 1,
+        prompt: `请只根据以下已保存的计划操作回执，用一句简短中文确认实际结果。不要重新执行操作、调用工具或猜测当前计划状态。已保存回执：${JSON.stringify(receipt)}`,
+        botSnapshot: bot, history: [], libraryContext: [], routineContext: [],
+        status: 'queued', phase: '正在重新生成聊天回复', maxRequests: this.maxRequests ?? readBudgetSettings(this.store).perTaskRequests,
+        delayMs: this.delayMs, createdAt: now, updatedAt: now, model: this.selectModel?.(),
+        origin: 'reply', replyRetryOf: sourceTaskId, routineResult: receipt };
+      this.store.put('task', taskId, task);
+      this.store.message(source.botId, 'system', '正在重新生成聊天回复，计划操作不会重复执行。', taskId);
+      this.store.db.prepare('INSERT INTO outbox VALUES(?,?,?)').run(taskId, taskId, 'pending');
+      this.patch(sourceTaskId, { replyRetryTaskId: taskId, replyStatus: 'retrying', phase: '计划操作已保存 · 正在重新生成回复' });
+      return task;
+    });
+    return this.get(admitted.taskId);
+  }
+  get(id: string): TaskRecord { const task = this.store.get<TaskRecord>('task', id); if (!task) throw new AppError('任务不存在', 404); return task; }
+  list(botId?: string) { return this.store.list<TaskRecord>('task').filter(t => !botId || t.botId === botId); }
+  chat(botId: string) { this.bots.get(botId); return this.store.chat(botId); }
+  patch(id: string, patch: Partial<TaskRecord>) {
+    const current = this.get(id);
+    const next = { ...current, ...patch, updatedAt: new Date().toISOString() };
+    this.store.put('task', id, next); return next;
+  }
+  private settleReply(task: TaskRecord, status: 'succeeded' | 'failed', error?: string, modelFailure?: TaskRecord['modelFailure']) {
+    if (!task.replyRetryOf) return;
+    const source = this.get(task.replyRetryOf);
+    if (source.replyRetryTaskId !== task.taskId) return;
+    this.patch(source.taskId, { replyStatus: status, phase: status === 'succeeded' ? '计划操作已保存 · 聊天回复已完成' : '计划操作已保存 · 回复未完成',
+      ...(status === 'failed' ? { ...(error ? { error } : {}), ...(modelFailure ? { modelFailure } : {}) } : {}) });
+  }
+  finish(id: string, status: TaskStatus, response?: string, error?: string, modelFailure?: TaskRecord['modelFailure']) {
+    this.store.transaction(() => {
+      const current = this.get(id); if (['succeeded', 'failed', 'cancelled'].includes(current.status)) return;
+      this.patch(id, { status, response, error, ...(modelFailure ? { modelFailure } : {}),
+        ...(current.routineResult && !current.replyRetryOf ? { replyStatus: status === 'succeeded' ? 'succeeded' : 'failed' } : {}),
+        phase: status === 'succeeded' ? (current.model?.mode === 'chatgpt' ? '模型回复已保存' : '模拟回复已保存') : status === 'cancelled' ? '已取消' : current.routineResult ? '计划操作已保存 · 回复未完成' : '执行失败' });
+      this.settleReply(current, status === 'succeeded' ? 'succeeded' : 'failed', error, modelFailure ?? current.modelFailure);
+      if (response) this.store.message(current.botId, 'assistant', response, id);
+      this.store.db.prepare('UPDATE outbox SET state=? WHERE run_id=?').run('settled', id);
+    });
+  }
+  requestCancel(id: string) {
+    this.store.transaction(() => {
+      const family = [this.get(id), ...this.list().filter(task => task.parentTaskId === id && (['queued','running'].includes(task.status) || task.cancellationPending))];
+      for (const task of family) {
+        this.patch(task.taskId, { status: 'cancelled', cancellationPending: true, phase: '正在停止执行' });
+        this.settleReply(this.get(task.taskId), 'failed', '聊天回复已取消');
+        this.store.db.prepare('UPDATE outbox SET state=? WHERE run_id=?').run('cancel_pending', task.runId);
+      }
+    });
+  }
+  settleCancel(id: string) {
+    this.store.transaction(() => {
+      this.patch(id, { cancellationPending: false, phase: '已取消' });
+      this.settleReply(this.get(id), 'failed', '聊天回复已取消');
+      this.store.db.prepare('UPDATE outbox SET state=? WHERE run_id=?').run('settled', id);
+    });
+  }
+}

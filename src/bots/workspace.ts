@@ -1,0 +1,175 @@
+import { randomUUID } from 'node:crypto';
+import { hostname } from 'node:os';
+import { AppError, text, type TaskRecord, type ModelSelection } from '../contracts/domain.js';
+import { ProductStore } from '../storage/product-store.js';
+import { TaskService } from '../tasks/service.js';
+import { describeSchedule, nextOccurrence, validateSchedule, type RoutineSchedule } from '../routines/schedule.js';
+import { routineIntent, singleRoutineReference } from '../routines/intent.js';
+import { readBudgetSettings, todayLiveCalls } from '../models/budget-settings.js';
+import { BotService } from './service.js';
+import type { TestHooks } from '../runtime/pi-adapter.js';
+export interface BotRoutine { id: string; botId: string; name: string; prompt: string; intervalMinutes?: number; schedule?: RoutineSchedule; revision: number; paused: boolean; deleted?: boolean; nextRunAt?: string; lastTaskId?: string; lastError?: string; createdAt?: string; updatedAt?: string }
+export interface LibraryNote { id: string; botId: string; title: string; content: string; createdAt: string; revision?: number; updatedAt?: string; fileName?: string }
+export type RoutineAction = 'create' | 'list' | 'pause' | 'resume' | 'update' | 'delete';
+export interface RoutineArguments { action: RoutineAction; routineId?: string; name?: string; prompt?: string; schedule?: RoutineSchedule; expectedRevision?: number }
+export interface RoutineReceipt { action: RoutineAction; routineId?: string; summary: string; routine?: BotRoutine; list?: BotRoutine[] }
+type RoutinePatch = { name?: string; prompt?: string; schedule?: RoutineSchedule };
+/** Product schedule/knowledge ownership stays outside Pi; admitted runs recover through Pi. */
+export class WorkspaceService {
+  private timer: ReturnType<typeof setInterval>;
+  constructor(private store: ProductStore, private tasks: TaskService, private bots: BotService, private hooks: TestHooks = {}) {
+    this.timer = setInterval(() => this.tick(), 1000); this.timer.unref();
+  }
+  private normalized(record: BotRoutine): BotRoutine {
+    return { ...record, revision: record.revision ?? 1, schedule: record.schedule ?? validateSchedule({ kind: 'interval', intervalMinutes: record.intervalMinutes }) };
+  }
+  private list(botId: string) { return this.store.list<BotRoutine>('bot-routine').filter(x => x.botId === botId && !x.deleted).map(x => this.normalized(x)); }
+  private routine(botId: string, id: string): BotRoutine {
+    this.bots.get(botId); const record = this.store.get<BotRoutine>('bot-routine', id);
+    if (!record || record.botId !== botId || record.deleted) throw new AppError('计划不存在', 404);
+    return this.normalized(record);
+  }
+  private requireActive(botId: string) { if (this.bots.get(botId).status !== 'active') throw new AppError('请先恢复归档 Bot', 409); }
+  private preparedSchedule(input: unknown) {
+    const schedule = validateSchedule(input);
+    if (schedule.kind === 'once' && Date.parse(schedule.at) <= Date.now()) throw new AppError('一次性任务时间必须在未来');
+    return schedule;
+  }
+  details(botId: string, computer?: Record<string, unknown>) {
+    this.bots.get(botId);
+    return { routines: this.list(botId), library: this.store.list<LibraryNote>('bot-library').filter(x => x.botId === botId),
+      computer: computer ?? { connected: true, hostLabel: hostname(), deviceLabel: '当前浏览器', persistent: true,
+        capabilities: ['共享 Bot 与聊天记录', '后台任务恢复', '站内定时任务'], automation: false } };
+  }
+  private createInternal(botId: string, input: { name: string; prompt: string; schedule?: RoutineSchedule; intervalMinutes?: number }) {
+    this.requireActive(botId); if (this.list(botId).length >= 100) throw new AppError('每位助手最多保留 100 项计划，请先删除不再需要的计划'); const name = text(input.name, '计划名称', 60); const prompt = text(input.prompt, '任务内容', 8000);
+    const schedule = this.preparedSchedule(input.schedule ?? { kind: 'interval', intervalMinutes: input.intervalMinutes });
+    const now = new Date().toISOString();
+    const record: BotRoutine = { id: randomUUID(), botId, name, prompt, schedule, revision: 1,
+      ...(schedule.kind === 'interval' ? { intervalMinutes: schedule.intervalMinutes } : {}), paused: false,
+      nextRunAt: nextOccurrence(schedule, Date.now()), createdAt: now, updatedAt: now };
+    this.store.put('bot-routine', record.id, record); return record;
+  }
+  createRoutine(botId: string, input: { name: string; prompt: string; intervalMinutes?: number; schedule?: RoutineSchedule; requestId: string }) {
+    text(input.requestId, '请求标识', 160);
+    // Validation and wall-clock checks happen only for the original operation, never its replay.
+    return this.store.once(`routine:${input.requestId}`, JSON.stringify({ botId, name: input.name, prompt: input.prompt, schedule: input.schedule, minutes: input.intervalMinutes }), () => this.createInternal(botId, input));
+  }
+  private updateInternal(botId: string, id: string, patch: RoutinePatch, expectedRevision: number) {
+    this.requireActive(botId); const record = this.routine(botId, id);
+    if (!Number.isInteger(expectedRevision) || record.revision !== expectedRevision) throw new AppError('计划版本已更新，请重新读取后再修改', 409);
+    if (!patch || !Object.keys(patch).length || Object.keys(patch).some(key => !['name', 'prompt', 'schedule'].includes(key))) throw new AppError('计划修改内容无效');
+    const schedule = 'schedule' in patch ? this.preparedSchedule(patch.schedule) : record.schedule!;
+    const next: BotRoutine = { ...record, ...(patch.name !== undefined ? { name: text(patch.name, '计划名称', 60) } : {}),
+      ...(patch.prompt !== undefined ? { prompt: text(patch.prompt, '任务内容', 8000) } : {}), schedule,
+      intervalMinutes: schedule.kind === 'interval' ? schedule.intervalMinutes : undefined,
+      ...(patch.schedule ? { nextRunAt: nextOccurrence(schedule, Date.now()) } : {}), revision: record.revision + 1, updatedAt: new Date().toISOString() };
+    this.store.put('bot-routine', id, next); return next;
+  }
+  updateRoutine(botId: string, id: string, patch: RoutinePatch, expectedRevision: number) { return this.store.transaction(() => this.updateInternal(botId, id, patch, expectedRevision)); }
+  private stateInternal(botId: string, id: string, paused: boolean) {
+    const record = this.routine(botId, id); if (typeof paused !== 'boolean') throw new AppError('计划状态无效');
+    if (!paused) this.requireActive(botId);
+    if (record.paused === paused) return record;
+    const nextRunAt = paused ? record.nextRunAt : nextOccurrence(record.schedule!, Date.now());
+    if (!paused && !nextRunAt) throw new AppError('一次性任务时间已过，请修改时间后再恢复');
+    const next = { ...record, paused, nextRunAt, revision: record.revision + 1, updatedAt: new Date().toISOString() };
+    this.store.put('bot-routine', id, next); return next;
+  }
+  setRoutine(botId: string, id: string, paused: boolean) { return this.store.transaction(() => this.stateInternal(botId, id, paused)); }
+  private deleteInternal(botId: string, id: string, expectedRevision?: number) {
+    const record = this.routine(botId, id); if (expectedRevision !== undefined && (!Number.isInteger(expectedRevision) || record.revision !== expectedRevision)) throw new AppError('计划版本已更新，请重新读取后再删除', 409); const next = { ...record, paused: true, deleted: true, revision: record.revision + 1, updatedAt: new Date().toISOString() };
+    this.store.put('bot-routine', id, next); return next;
+  }
+  deleteRoutine(botId: string, id: string, expectedRevision?: number) { return this.store.transaction(() => this.deleteInternal(botId, id, expectedRevision)); }
+  executeForTask(taskId: string, args: RoutineArguments): RoutineReceipt {
+    const original = this.tasks.get(taskId);
+    return this.store.once(`routine-for-task:${taskId}`, JSON.stringify({ taskId, botId: original.botId, prompt: original.prompt }), () => {
+      const task = this.tasks.get(taskId); const bot = this.bots.get(task.botId);
+      if (!['queued', 'running'].includes(task.status) || task.cancellationPending || bot.status !== 'active' || task.botSnapshot.ownerId !== bot.ownerId) throw new AppError('任务已停止或助手不可用', 409);
+      if ((task.origin && task.origin !== 'chat') || routineIntent(task.prompt) !== args.action) throw new AppError('用户未授权这项计划操作', 403);
+      let receipt: RoutineReceipt;
+      if (args.action === 'list') { const list = this.list(bot.botId); receipt = { action: 'list', list, summary: list.length ? list.map(r => `「${r.name}」：${describeSchedule(r.schedule!)} · ${r.paused ? '已暂停' : '运行中'}`).join('\n') : '当前没有计划' }; }
+      else if (args.action === 'create') {
+        const routine = this.createInternal(bot.botId, { name: args.name!, prompt: args.prompt!, schedule: args.schedule });
+        receipt = { action: 'create', routineId: routine.id, routine, summary: `已创建「${routine.name}」：${describeSchedule(routine.schedule!)}` };
+      } else {
+        const routineId = text(args.routineId, '计划标识', 160); const record = this.routine(bot.botId, routineId);
+        const context = task.routineContext;
+        const candidate = context?.find(x => x.id === routineId);
+        if (!candidate) throw new AppError('只能操作本次任务已读取的计划，请重新查询', 409);
+        const explicitIds = context!.filter(x => task.prompt.includes(x.id));
+        if (explicitIds.length) {
+          if (explicitIds.length !== 1 || explicitIds[0].id !== routineId) throw new AppError('计划标识与用户指定的目标不一致，请明确一个计划', 403);
+        } else {
+          const named = context!.filter(x => x.name.trim() && task.prompt.includes(x.name.trim()));
+          // Longer full names subsume shorter names inside them, while duplicate names remain ambiguous.
+          const targets = named.filter(x => !named.some(y => y.name.trim().length > x.name.trim().length && y.name.includes(x.name.trim())));
+          if (!targets.length && !singleRoutineReference(task.prompt)) throw new AppError('指定的计划名称不存在，请明确已有计划',409);
+          if (targets.length > 1 || (!targets.length && context!.length > 1)) throw new AppError('有多个可能的计划，请明确唯一名称或计划标识', 409);
+          if (targets.length === 1 && targets[0].id !== routineId) throw new AppError('计划标识与用户指定的名称不一致', 403);
+        }
+        if ((candidate.revision ?? 1) !== record.revision) throw new AppError('计划版本已更新，请重新读取后再操作', 409);
+        let routine: BotRoutine;
+        if (args.action === 'update') { const patch = { ...(args.name !== undefined ? { name: args.name } : {}), ...(args.prompt !== undefined ? { prompt: args.prompt } : {}), ...(args.schedule !== undefined ? { schedule: args.schedule } : {}) }; routine = this.updateInternal(bot.botId, routineId, patch, args.expectedRevision!); }
+        else if (args.action === 'pause' || args.action === 'resume') routine = this.stateInternal(bot.botId, routineId, args.action === 'pause');
+        else if (args.action === 'delete') routine = this.deleteInternal(bot.botId, routineId);
+        else throw new AppError('计划操作无效');
+        receipt = { action: args.action, routineId, routine, summary: `已${{ update: '修改', pause: '暂停', resume: '恢复', delete: '删除' }[args.action]}「${routine.name}」${args.action === 'update' ? `：${describeSchedule(routine.schedule!)} · ${routine.paused ? '已暂停' : '运行中'}` : ''}` };
+      }
+      this.tasks.patch(taskId, { routineResult: { action: receipt.action, routineId: receipt.routineId, summary: receipt.summary } } as Partial<TaskRecord>);
+      return receipt;
+    });
+  }
+  addLibrary(botId: string, input: { title: string; content: string; requestId: string }) {
+    this.bots.get(botId); const title = text(input.title, '资料名称', 120); const content = text(input.content, '资料内容', 12000);
+    text(input.requestId, '请求标识', 160);
+    return this.store.once(`library:${input.requestId}`, JSON.stringify({ botId, title, content }), () => {
+      const note: LibraryNote = { id: randomUUID(), botId, title, content, createdAt: new Date().toISOString() };
+      this.store.put('bot-library', note.id, note); return note;
+    });
+  }
+  deleteLibrary(botId: string, id: string) {
+    this.bots.get(botId); const note = this.store.get<LibraryNote>('bot-library', id);
+    if (!note || note.botId !== botId) throw new AppError('资料不存在', 404);
+    this.store.db.prepare('DELETE FROM records WHERE kind=? AND id=?').run('bot-library', id); return { deleted: true };
+  }
+  tick(now = Date.now()) {
+    for (const stored of this.store.list<BotRoutine>('bot-routine')) {
+      if (stored.deleted || stored.paused || !stored.nextRunAt || !Number.isFinite(Date.parse(stored.nextRunAt)) || Date.parse(stored.nextRunAt) > now || this.bots.get(stored.botId).status !== 'active') continue;
+      const routine = this.normalized(stored);
+      if (this.store.get<ModelSelection>('settings', 'model')?.mode === 'chatgpt' && todayLiveCalls(this.store, now) >= readBudgetSettings(this.store).dailyLiveRequests) {
+        // Keep the original occurrence due: restored budget admits one coalesced run.
+        if (stored.lastError !== '等待每日模型预算恢复') this.store.put('bot-routine', stored.id, { ...stored, lastError: '等待每日模型预算恢复' });
+        continue;
+      }
+      try {
+        const nextRunAt = nextOccurrence(routine.schedule!, now);
+        const advance = (task: TaskRecord) => {
+          const current = this.routine(routine.botId, routine.id);
+          if (current.revision !== routine.revision || current.paused || current.nextRunAt !== routine.nextRunAt) return;
+          this.store.put('bot-routine', routine.id, { ...current, lastTaskId: task.taskId, lastError: undefined,
+            paused: nextRunAt === undefined, nextRunAt, updatedAt: new Date().toISOString() });
+        };
+        // Revision scopes the occurrence so updates/pause-resume cannot reuse a stale admission.
+        const task = this.tasks.send(routine.botId, routine.prompt, `routine:${routine.id}:v${routine.revision}:${routine.nextRunAt}`, () => {
+          const latest = this.routine(routine.botId, routine.id);
+          if (latest.revision !== routine.revision || latest.paused || latest.nextRunAt !== routine.nextRunAt || this.bots.get(routine.botId).status !== 'active') throw new AppError('计划已变更，忽略过期执行', 409);
+        }, 'routine', { routineId: routine.id, routineName: routine.name, scheduledAt: routine.nextRunAt!, revision: routine.revision }, advance);
+        // Older hosts could crash between admission and cursor advancement. Repair the
+        // cursor using the original once result; never admit a second task for that due time.
+        const current = this.routine(routine.botId, routine.id);
+        if (current.revision === routine.revision && !current.paused && current.nextRunAt === routine.nextRunAt) this.store.transaction(() => {
+          if (!this.tasks.get(task.taskId).routineExecution) this.tasks.patch(task.taskId, { routineExecution: { routineId: routine.id, routineName: routine.name, scheduledAt: routine.nextRunAt!, revision: routine.revision } });
+          advance(task);
+        });
+        this.hooks.afterRoutineAdmission?.(task.taskId);
+      } catch (error) {
+        const current = this.store.get<BotRoutine>('bot-routine', routine.id);
+        if (!current || current.deleted || this.bots.get(routine.botId).status !== 'active' || (current.revision ?? 1) !== routine.revision || current.nextRunAt !== routine.nextRunAt) continue;
+        this.store.put('bot-routine', routine.id, { ...current, paused: true, revision: routine.revision + 1, lastError: error instanceof AppError ? error.message : '计划无法提交，请检查后恢复' });
+      }
+    }
+  }
+  close() { clearInterval(this.timer); }
+}

@@ -1,0 +1,24 @@
+import type { Credential, CredentialStore, CredentialInfo } from '@earendil-works/pi-ai';
+import { readFile, writeFile, rename, mkdir } from 'node:fs/promises';
+import { dirname } from 'node:path';
+import { randomUUID } from 'node:crypto';
+export class FileCredentials implements CredentialStore {
+  private chain: Promise<unknown> = Promise.resolve();
+  constructor(private path: string) {}
+  private async load(): Promise<Record<string, Credential>> {
+    try { return JSON.parse(await readFile(this.path, 'utf8')); }
+    catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') return {}; throw new Error('模型授权存储无法读取'); }
+  }
+  private serial<T>(fn: () => Promise<T>): Promise<T> { const next = this.chain.then(fn); this.chain = next.catch(() => {}); return next; }
+  private async save(data: Record<string, Credential>) {
+    await mkdir(dirname(this.path), { recursive: true, mode: 0o700 });
+    const temp = `${this.path}.${randomUUID()}.tmp`;
+    await writeFile(temp, JSON.stringify(data), { mode: 0o600 }); await rename(temp, this.path);
+  }
+  async read(provider: string): Promise<Credential | undefined> { await this.chain; return (await this.load())[provider]; }
+  async list(): Promise<CredentialInfo[]> { await this.chain; return Object.entries(await this.load()).map(([providerId, value]) => ({ providerId, type: value.type })); }
+  async modify(provider: string, fn: (current: Credential | undefined) => Promise<Credential | undefined>): Promise<Credential | undefined> {
+    return this.serial(async () => { const data = await this.load(); const value = await fn(data[provider]); if (value !== undefined) { data[provider] = value; await this.save(data); } return data[provider]; });
+  }
+  async delete(provider: string): Promise<void> { await this.serial(async () => { const data = await this.load(); delete data[provider]; await this.save(data); }); }
+}

@@ -1,0 +1,120 @@
+import Fastify from 'fastify';
+import staticFiles from '@fastify/static';
+import { existsSync } from 'node:fs';
+import { resolve } from 'node:path';
+import type { Application } from '../app/bootstrap.js';
+import { AppError, type CreateBotInput, type BotDefinition } from '../contracts/domain.js';
+import { templates } from '../bots/templates.js';
+import { DeviceAccess, type DeviceOptions } from '../devices/access.js';
+import { chatArtifact, attachment } from '../artifacts/chat-artifact.js';
+
+const requestId = { type: 'string', minLength: 1, maxLength: 160 };
+export async function createHttpServer(app: Application, deviceOptions?: DeviceOptions) {
+  const server = Fastify({ logger: false, bodyLimit: 100000, ajv: { customOptions: { coerceTypes: false } } });
+  const devices = new DeviceAccess(deviceOptions);
+  server.addHook('onRequest', async request => devices.check(request));
+  server.setErrorHandler((error, _request, reply) => {
+    const status = error instanceof AppError ? error.statusCode : error.validation ? 400 : 500;
+    reply.code(status).send({ error: status < 500 ? error.message : '服务暂时无法处理请求，请重试' });
+  });
+  server.get('/api/devices/status', async (request, reply) => {
+    reply.header('cache-control', 'no-store');
+    return { requiresPairing: devices.lan, paired: devices.paired(request), localAuthorization: devices.local(request), computer: devices.computer() };
+  });
+  server.post('/api/devices/invite', async (request, reply) => devices.invite(request, reply));
+  server.post<{ Body: { secret: string } }>('/api/devices/pair', { schema: { body: { type: 'object', required: ['secret'], additionalProperties: false, properties: { secret: { type: 'string', minLength: 1, maxLength: 100 } } } } }, async (request, reply) => devices.pair(request, reply, request.body.secret));
+  server.get('/api/status', async () => ({ mode: app.models.selection().mode, runtime: 'Pi Durable 1.1.0', ...app.metrics() }));
+  server.get('/api/models', async () => app.models.status());
+  server.post<{ Body: { dailyLiveRequests: number; perTaskRequests: number } }>('/api/models/budget', { schema: { body: {
+    type:'object',required:['dailyLiveRequests','perTaskRequests'],additionalProperties:false,properties:{
+      dailyLiveRequests:{type:'integer',minimum:0,maximum:100000},perTaskRequests:{type:'integer',minimum:1,maximum:1000},
+    },
+  } } }, async request => app.models.updateBudget(request.body));
+  server.post('/api/models/login', async () => app.models.beginLogin());
+  server.post('/api/models/login/cancel', async () => app.models.cancelLogin());
+  server.post<{ Body: { callbackUrl: string } }>('/api/models/login/callback', { schema: { body: { type: 'object', required: ['callbackUrl'], additionalProperties: false, properties: { callbackUrl: { type: 'string', maxLength: 8000 } } } } }, async request => {
+    app.models.manualCallback(request.body.callbackUrl); return { accepted: true };
+  });
+  server.post<{ Body: { modelId: string } }>('/api/models/activate', { schema: { body: { type: 'object', required: ['modelId'], additionalProperties: false, properties: { modelId: { type: 'string', maxLength: 100 } } } } }, async request => app.models.activate(request.body.modelId));
+  server.post('/api/models/simulation', async () => app.models.simulation());
+  server.get('/api/templates', async () => templates);
+  server.get('/api/bots', async () => ({ bots: app.bots.list() }));
+  server.post<{ Body: CreateBotInput & { requestId: string } }>('/api/bots', { schema: { body: {
+    type: 'object', additionalProperties: false, required: ['requestId'], properties: {
+      requestId, name: { type: 'string', maxLength: 60 }, purpose: { type: 'string', maxLength: 2000 }, templateId: { type: 'string' },
+    },
+  } } }, async (request, reply) => reply.code(201).send(app.bots.create(request.body, request.body.requestId)));
+  server.get<{ Params: { id: string } }>('/api/bots/:id/chat', async request => ({
+    bot: app.bots.get(request.params.id), messages: app.tasks.chat(request.params.id), tasks: app.tasks.list(request.params.id),
+    delegatedTasks: app.tasks.list().filter(t => t.parentTaskId && app.tasks.get(t.parentTaskId).botId === request.params.id),
+  }));
+  server.get<{ Params: { id: string } }>('/api/bots/:id/details', async request => app.workspace.details(request.params.id, devices.computer()));
+  server.post<{ Params: { id: string }; Body: Parameters<Application['workspace']['createRoutine']>[1] }>('/api/bots/:id/routines', { schema: { body: {
+    type: 'object', additionalProperties: false, required: ['name', 'prompt', 'requestId'], properties: {
+      name: { type: 'string', minLength: 1, maxLength: 60 }, prompt: { type: 'string', minLength: 1, maxLength: 8000 }, intervalMinutes: { type: 'integer', minimum: 5, maximum: 43200 }, schedule:{type:'object'}, requestId,
+    },
+  } } }, async (request, reply) => reply.code(201).send(app.workspace.createRoutine(request.params.id, request.body)));
+  server.post<{ Params: { id: string; routineId: string }; Body: { paused: boolean } }>('/api/bots/:id/routines/:routineId/state', { schema: { body: {
+    type: 'object', additionalProperties: false, required: ['paused'], properties: { paused: { type: 'boolean' } },
+  } } }, async request => app.workspace.setRoutine(request.params.id, request.params.routineId, request.body.paused));
+  server.patch<{ Params:{id:string;routineId:string};Body:{expectedRevision:number;patch:Parameters<Application['workspace']['updateRoutine']>[2]} }>('/api/bots/:id/routines/:routineId',{schema:{body:{type:'object',required:['expectedRevision','patch'],additionalProperties:false,properties:{expectedRevision:{type:'integer',minimum:1},patch:{type:'object',additionalProperties:false,properties:{name:{type:'string',minLength:1,maxLength:60},prompt:{type:'string',minLength:1,maxLength:8000},schedule:{type:'object'}}}}}}},async request=>app.workspace.updateRoutine(request.params.id,request.params.routineId,request.body.patch,request.body.expectedRevision));
+  server.delete<{Params:{id:string;routineId:string};Body:{expectedRevision?:number}|undefined}>('/api/bots/:id/routines/:routineId',{schema:{body:{type:'object',additionalProperties:false,properties:{expectedRevision:{type:'integer',minimum:1}}}}},async request=>app.workspace.deleteRoutine(request.params.id,request.params.routineId,request.body?.expectedRevision));
+  server.post<{ Params: { id: string }; Body: { title: string; content: string; requestId: string } }>('/api/bots/:id/library', { schema: { body: {
+    type: 'object', additionalProperties: false, required: ['title', 'content', 'requestId'], properties: {
+      title: { type: 'string', minLength: 1, maxLength: 120 }, content: { type: 'string', minLength: 1, maxLength: 12000 }, requestId,
+    },
+  } } }, async (request, reply) => reply.code(201).send(app.workspace.addLibrary(request.params.id, request.body)));
+  server.delete<{ Params: { id: string; entryId: string } }>('/api/bots/:id/library/:entryId', async request => app.workspace.deleteLibrary(request.params.id, request.params.entryId));
+  server.post<{ Params: { id: string }; Body: { requestId: string; fileName: string; content: string } }>('/api/bots/:id/library/import', { schema: { body: {
+    type: 'object', required: ['requestId','fileName','content'], additionalProperties: false, properties: { requestId, fileName: { type:'string', maxLength:120 }, content:{type:'string',maxLength:12000} },
+  } } }, async (request,reply) => reply.code(201).send(app.library.import(request.params.id,request.body)));
+  server.patch<{ Params: { id:string; entryId:string }; Body: { expectedRevision:number; patch:{title:string;content:string} } }>('/api/bots/:id/library/:entryId',{schema:{body:{type:'object',required:['expectedRevision','patch'],additionalProperties:false,properties:{expectedRevision:{type:'integer',minimum:1},patch:{type:'object',required:['title','content'],additionalProperties:false,properties:{title:{type:'string',maxLength:120},content:{type:'string',maxLength:12000}}}}}}},async request=>app.library.update(request.params.id,request.params.entryId,request.body.expectedRevision,request.body.patch));
+  server.get<{ Params: { id:string; entryId:string } }>('/api/bots/:id/library/:entryId/download', async (request,reply) => {
+    const file=app.library.download(request.params.id,request.params.entryId);
+    return reply.header('content-disposition',attachment(file.fileName)).header('cache-control','no-store').type('text/plain; charset=utf-8').send(file.content);
+  });
+  server.patch<{ Params: { id: string }; Body: { expectedProfileVersion: number; patch: Partial<Pick<BotDefinition, 'name' | 'purpose' | 'hidden' | 'pinned'>> } }>(
+    '/api/bots/:id', { schema: { body: { type: 'object', additionalProperties: false, required: ['expectedProfileVersion', 'patch'], properties: {
+      expectedProfileVersion: { type: 'integer', minimum: 1 }, patch: { type: 'object', additionalProperties: false, properties: {
+        name: { type: 'string' }, purpose: { type: 'string' }, hidden: { type: 'boolean' }, pinned: { type: 'boolean' },
+      } },
+    } } } }, async request => app.bots.update(request.params.id, request.body.expectedProfileVersion, request.body.patch));
+  server.post<{ Params: { id: string }; Body: { requestId: string } }>('/api/bots/:id/duplicate', { schema: { body: {
+    type: 'object', additionalProperties: false, required: ['requestId'], properties: { requestId },
+  } } }, async request => app.bots.duplicate(request.params.id, request.body.requestId));
+  server.post<{ Params: { id: string } }>('/api/bots/:id/archive', async request => app.archiveBot(request.params.id));
+  server.post<{ Params: { id: string } }>('/api/bots/:id/restore', async request => app.bots.restore(request.params.id));
+  server.post<{ Params: { id: string }; Body: { content: string; requestId: string } }>('/api/bots/:id/messages', { schema: { body: {
+    type: 'object', additionalProperties: false, required: ['content', 'requestId'], properties: { content: { type: 'string', minLength: 1, maxLength: 8000 }, requestId },
+  } } }, async (request, reply) => reply.code(202).send(app.tasks.send(request.params.id, request.body.content, request.body.requestId)));
+  server.get<{ Params: { id: string } }>('/api/tasks/:id', async request => app.tasks.get(request.params.id));
+  server.get<{ Params: { id:string } }>('/api/tasks/:id/artifact', async (request,reply)=>{
+    const task=app.tasks.get(request.params.id); const owner=app.bots.list().find(bot=>bot.isMain)?.ownerId;
+    if(task.botSnapshot.ownerId!==owner)throw new AppError('成果不属于当前工作区',403);
+    const file=chatArtifact(task);
+    return reply.header('content-disposition',attachment(file.fileName)).header('cache-control','no-store').type('text/markdown; charset=utf-8').send(file.content);
+  });
+  server.post<{ Params: { id: string }; Body: { requestId: string } }>('/api/tasks/:id/retry-reply', { schema: { body: {
+    type: 'object', additionalProperties: false, required: ['requestId'], properties: { requestId },
+  } } }, async (request, reply) => reply.code(202).send(app.tasks.retryReply(request.params.id, request.body.requestId)));
+  server.post<{ Params: { id: string } }>('/api/tasks/:id/cancel', async request => { await app.cancelTask(request.params.id); return app.tasks.get(request.params.id); });
+  const streams = new Set<() => void>();
+  server.get<{ Params: { id: string } }>('/api/tasks/:id/events', async (request, reply) => {
+    app.tasks.get(request.params.id);
+    reply.hijack(); reply.raw.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', connection: 'keep-alive' });
+    let last = ''; const emit = () => {
+      const snapshot = JSON.stringify(app.tasks.get(request.params.id));
+      if (last !== snapshot) { reply.raw.write(`event: snapshot\ndata: ${snapshot}\n\n`); last = snapshot; }
+    };
+    const timer = setInterval(emit, 500);
+    const close = () => { clearInterval(timer); streams.delete(close); reply.raw.end(); };
+    streams.add(close); reply.raw.on('close', close); emit();
+  });
+  server.addHook('preClose', async () => { for (const close of streams) close(); });
+  const webRoot = resolve('dist/web');
+  if (existsSync(webRoot)) {
+    await server.register(staticFiles, { root: webRoot });
+    server.setNotFoundHandler((request, reply) => request.url.startsWith('/api/') ? reply.code(404).send({ error: '接口不存在' }) : reply.sendFile('index.html'));
+  } else server.get('/', async () => ({ message: '运行 pnpm build 后打开应用；开发界面使用 pnpm dev:web', mode: 'simulation' }));
+  return server;
+}

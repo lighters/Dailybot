@@ -1,0 +1,92 @@
+import { afterEach, expect, test } from 'vitest';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { ProductStore } from '../src/storage/product-store.js';
+import { BotService } from '../src/bots/service.js';
+import { TaskService } from '../src/tasks/service.js';
+import { RequestBudget } from '../src/runtime/budget.js';
+import { updateBudgetSettings } from '../src/models/budget-settings.js';
+import { openApplication, type Application } from '../src/app/bootstrap.js';
+import { createHttpServer } from '../src/api/routes.js';
+const fixtures: { dir: string; store?: ProductStore; app?: Application; server?: Awaited<ReturnType<typeof createHttpServer>> }[] = [];
+afterEach(async () => { for (const f of fixtures.splice(0)) { await f.server?.close(); await f.app?.close(); f.store?.close(); rmSync(f.dir, { recursive: true, force: true }); } });
+function setup() {
+  const dir = mkdtempSync(join(tmpdir(), 'dailybot-reply-')), store = new ProductStore(join(dir, 'product.sqlite')); fixtures.push({ dir, store });
+  const bots = new BotService(store), bot = bots.create({ name: 'Receipt' }, 'receipt-bot').bot;
+  const tasks = new TaskService(store, bots, undefined, 1, () => ({ mode: 'simulation', providerId: 'faux', modelId: 'faux-1' }));
+  const source = tasks.send(bot.botId, '每天9点提醒', 'source');
+  const receipt = { action: 'create', routineId: 'persisted-routine', summary: '已创建每天 09:00 的会议准备计划' };
+  tasks.patch(source.taskId, { routineResult: receipt });
+  new RequestBudget(store).reserve(source.taskId);
+  tasks.finish(source.taskId, 'failed', undefined, '模型调用预算已用完', { kind: 'budget', stage: 'confirmation' });
+  store.put('bot-routine', receipt.routineId, { id: receipt.routineId, botId: bot.botId, revision: 3, paused: true, deleted: false });
+  return { store, bots, bot, tasks, source, receipt };
+}
+test('reply-only admission uses frozen receipt and fresh budget without changing saved operation or old reservations', () => {
+  const { store, tasks, source, bot, receipt } = setup();
+  const routineBefore = store.get('bot-routine', receipt.routineId); updateBudgetSettings(store, { dailyLiveRequests: 100, perTaskRequests: 1 });
+  const retry = tasks.retryReply(source.taskId, 'reply');
+  expect(retry.taskId).not.toBe(source.taskId); expect(retry.origin).toBe('reply'); expect(retry.replyRetryOf).toBe(source.taskId);
+  expect(retry.routineResult).toEqual(receipt); expect(retry.maxRequests).toBe(1); expect(retry.history).toEqual([]); expect(retry.routineContext).toEqual([]); expect(retry.libraryContext).toEqual([]);
+  expect(tasks.get(source.taskId).status).toBe('failed'); expect(tasks.get(source.taskId).replyStatus).toBe('retrying');
+  const notice = tasks.chat(bot.botId).find(m => m.taskId === retry.taskId)!; expect(notice.role).toBe('system'); expect(notice.content).not.toContain('已保存回执：');
+  new RequestBudget(store).reserve(retry.taskId); tasks.finish(retry.taskId, 'succeeded', receipt.summary);
+  expect(tasks.get(source.taskId).status).toBe('failed'); expect(tasks.get(source.taskId).replyStatus).toBe('succeeded'); expect(tasks.get(source.taskId).routineResult).toEqual(receipt);
+  expect(store.get('bot-routine', receipt.routineId)).toEqual(routineBefore); expect(store.calls(source.taskId)).toBe(1); expect(store.calls(retry.taskId)).toBe(1);
+  expect(tasks.chat(bot.botId).filter(m => m.taskId === retry.taskId && m.role === 'assistant')).toHaveLength(1);
+});
+test('same request is idempotent; new intents coalesce while pending and fresh attempts follow cancellation', () => {
+  const { tasks, source, store } = setup(); const first = tasks.retryReply(source.taskId, 'first');
+  expect(tasks.retryReply(source.taskId, 'first').taskId).toBe(first.taskId); expect(tasks.retryReply(source.taskId, 'another-intent').taskId).toBe(first.taskId);
+  expect(tasks.list()).toHaveLength(2); expect((store.db.prepare('SELECT count(*) AS n FROM outbox').get() as { n: number }).n).toBe(2);
+  tasks.requestCancel(first.taskId); tasks.settleCancel(first.taskId); expect(tasks.get(source.taskId).replyStatus).toBe('failed');
+  const second = tasks.retryReply(source.taskId, 'second'); expect(second.taskId).not.toBe(first.taskId);
+  expect(tasks.get(source.taskId).replyRetryTaskId).toBe(second.taskId); expect(tasks.get(source.taskId).replyStatus).toBe('retrying');
+  tasks.settleCancel(first.taskId); expect(tasks.get(source.taskId).replyStatus).toBe('retrying');
+  tasks.finish(second.taskId, 'failed', undefined, 'Connection error.', { kind: 'network', code: 'ECONNRESET', stage: 'confirmation' });
+  expect(tasks.get(source.taskId).replyStatus).toBe('failed'); expect(tasks.get(source.taskId).modelFailure?.kind).toBe('network');
+});
+test('latest retry guards source status from stale completions', () => {
+  const { tasks, source } = setup(); const first = tasks.retryReply(source.taskId, 'first');
+  tasks.patch(first.taskId, { status: 'failed' }); const second = tasks.retryReply(source.taskId, 'second');
+  tasks.patch(first.taskId, { status: 'running' }); tasks.finish(first.taskId, 'succeeded', 'stale response');
+  expect(tasks.get(source.taskId).replyRetryTaskId).toBe(second.taskId); expect(tasks.get(source.taskId).replyStatus).toBe('retrying');
+  tasks.finish(second.taskId, 'succeeded', 'current response'); expect(tasks.get(source.taskId).replyStatus).toBe('succeeded');
+});
+test('retry rejects missing/unfinished/nonreceipt/archived/reply sources, completed replies and request scope conflicts', () => {
+  const { tasks, source, bots, bot } = setup();
+  expect(() => tasks.retryReply('missing', 'missing')).toThrow('不存在');
+  const plain = tasks.send(bot.botId, 'plain', 'plain'); expect(() => tasks.retryReply(plain.taskId, 'plain-reply')).toThrow();
+  tasks.patch(plain.taskId, { status: 'failed' }); expect(() => tasks.retryReply(plain.taskId, 'plain-failed')).toThrow();
+  const reply = tasks.retryReply(source.taskId, 'reused-key');
+  expect(() => tasks.retryReply(plain.taskId, 'reused-key')).toThrow('冲突');
+  tasks.finish(reply.taskId, 'failed'); expect(() => tasks.retryReply(reply.taskId, 'chain')).toThrow();
+  bots.beginArchive(bot.botId); bots.finishArchive(bot.botId); expect(() => tasks.retryReply(source.taskId, 'archived')).toThrow('恢复');
+  bots.restore(bot.botId); const success = tasks.retryReply(source.taskId, 'success'); tasks.finish(success.taskId, 'succeeded', 'saved');
+  expect(() => tasks.retryReply(source.taskId, 'unnecessary')).toThrow('已完成');
+  expect(tasks.retryReply(source.taskId, 'success').status).toBe('succeeded');
+});
+test('reply relationship and outbox survive store reopening without another operation', () => {
+  const f = setup(); const retry = f.tasks.retryReply(f.source.taskId, 'reopen'); const fixture = fixtures.at(-1)!;
+  f.store.close(); fixture.store = new ProductStore(join(fixture.dir, 'product.sqlite'));
+  const reopened = new TaskService(fixture.store, new BotService(fixture.store), undefined, 1);
+  expect(reopened.get(f.source.taskId).replyRetryTaskId).toBe(retry.taskId); expect(reopened.retryReply(f.source.taskId, 'new-intent').taskId).toBe(retry.taskId);
+  expect(reopened.get(retry.taskId).routineResult).toEqual(f.receipt); expect(fixture.store.calls(f.source.taskId)).toBe(1);
+});
+test('HTTP retry route validates body and runtime produces one reply without reapplying a saved routine', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'dailybot-reply-runtime-')); const fixture: typeof fixtures[number] = { dir }; fixtures.push(fixture);
+  const app = fixture.app = await openApplication({ dataDir: dir, delayMs: 1 });
+  await app.models.updateBudget({ dailyLiveRequests: 100, perTaskRequests: 1 }); const bot = app.bots.list()[0];
+  const source = app.tasks.send(bot.botId, '每天上午9点帮我准备会议', 'natural-source'); await app.waitForTask(source.taskId);
+  const original = app.tasks.get(source.taskId); expect(original.status).toBe('failed'); expect(original.routineResult?.routineId).toBeTruthy();
+  const routinesBefore = app.workspace.details(bot.botId).routines; const oldCalls = app.metrics().modelRequests;
+  const server = fixture.server = await createHttpServer(app);
+  expect((await server.inject({ method: 'POST', url: `/api/tasks/${source.taskId}/retry-reply`, payload: {} })).statusCode).toBe(400);
+  const response = await server.inject({ method: 'POST', url: `/api/tasks/${source.taskId}/retry-reply`, payload: { requestId: 'reply-runtime' } }); expect(response.statusCode).toBe(202);
+  const retry = response.json(); await app.waitForTask(retry.taskId); const final = app.tasks.get(retry.taskId);
+  expect(final.status).toBe('succeeded'); expect(final.response).toContain(original.routineResult!.summary);
+  expect(app.metrics().modelRequests).toBe(oldCalls + 1); expect(app.workspace.details(bot.botId).routines).toEqual(routinesBefore);
+  expect(app.tasks.get(source.taskId).status).toBe('failed'); expect(app.tasks.get(source.taskId).replyStatus).toBe('succeeded');
+  expect(app.metrics().liveRequests).toBe(0);
+});

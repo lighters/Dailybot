@@ -1,0 +1,79 @@
+import { randomUUID } from 'node:crypto';
+import { AppError, text, type BotDefinition, type CreateBotInput, type TaskRecord } from '../contracts/domain.js';
+import { ProductStore } from '../storage/product-store.js';
+import { templates } from './templates.js';
+import { explicitBotCreation } from './creation-intent.js';
+
+export class BotService {
+  constructor(private store: ProductStore) {
+    if (!this.list().some(b => b.isMain)) {
+      const { bot } = this.create({ name: 'Daily', purpose: '你的主助手，接收目标、整理工作并协调专业 Bot' }, 'bootstrap-main');
+      this.store.put('bot', bot.botId, { ...bot, isMain: true, pinned: true });
+    }
+  }
+  list() { return this.store.list<BotDefinition>('bot'); }
+  get(id: string): BotDefinition {
+    const bot = this.store.get<BotDefinition>('bot', id); if (!bot) throw new AppError('Bot 不存在', 404); return bot;
+  }
+  create(input: CreateBotInput, requestId: string) {
+    text(requestId, '请求标识', 160);
+    const template = input.templateId ? templates.find(t => t.id === input.templateId) : undefined;
+    if (input.templateId && !template) throw new AppError('模板不存在');
+    const name = text(input.name, '名字', 60, false);
+    const purpose = text(input.purpose, '职责', 2000, false);
+    if (!name && !purpose && !template) throw new AppError('请填写名字或职责');
+    const profile = { name: name || template?.name || '新 Bot', purpose: purpose || template?.purpose || '根据用户任务提供工作协助', templateId: template?.id };
+    return this.store.once(`bot:${requestId}`, JSON.stringify(profile), () => {
+      return this.insert(profile, template?.color);
+    });
+  }
+  private insert(profile: { name: string; purpose: string; templateId?: string }, color?: string) {
+    const now = new Date().toISOString(); const id = randomUUID();
+    const bot: BotDefinition = { botId: id, ownerId: 'local-owner', ...profile, profileVersion: 1,
+      status: 'active', pinned: false, hidden: false, isMain: false,
+      color: color ?? ['#b07860', '#6a9c87', '#8874bf', '#688caa'][this.list().length % 4], createdAt: now, updatedAt: now };
+    this.store.put('bot', id, bot);
+    this.store.message(id, 'assistant', `我是${bot.name}。告诉我你想完成什么，我们从这里开始。`);
+    return { bot, chatId: id };
+  }
+  createForTask(taskId: string, input: CreateBotInput) {
+    const task = this.store.get<TaskRecord>('task', taskId);
+    if (!task || task.status === 'cancelled' || (task.origin && task.origin !== 'chat')) throw new AppError('创建任务不存在、已取消或未由用户发起', 409);
+    const source = this.get(task.botId);
+    if (!source.isMain || source.status !== 'active' || !explicitBotCreation(task.prompt)) throw new AppError('本次消息未明确授权主助手创建 Bot', 403);
+    // Replay returns the original identity even if a repeated model response changes wording.
+    return this.store.once(`create-for-task:${taskId}`, task.prompt, () => {
+      const name = text(input.name, '名字', 60); const purpose = text(input.purpose, '职责', 2000);
+      const result = this.insert({ name, purpose });
+      this.store.put('task', taskId, { ...task, createdBotId: result.bot.botId, updatedAt: new Date().toISOString() });
+      return result;
+    });
+  }
+  update(id: string, version: number, patch: Partial<Pick<BotDefinition, 'name' | 'purpose' | 'hidden' | 'pinned'>>) {
+    return this.store.transaction(() => {
+      const current = this.get(id);
+      if (current.profileVersion !== version) throw new AppError('Bot 版本已更新，请重新加载', 409);
+      if (current.status !== 'active') throw new AppError('请先恢复归档 Bot', 409);
+      const allowed = new Set(['name', 'purpose', 'hidden', 'pinned']);
+      for (const key of Object.keys(patch)) if (!allowed.has(key)) throw new AppError('不支持的配置字段');
+      if (patch.name !== undefined) patch.name = text(patch.name, '名字', 60);
+      if (patch.purpose !== undefined) patch.purpose = text(patch.purpose, '职责', 2000);
+      for (const key of ['hidden', 'pinned'] as const) if (patch[key] !== undefined && typeof patch[key] !== 'boolean') throw new AppError('展示设置必须是布尔值');
+      const next = { ...current, ...patch, profileVersion: version + 1, updatedAt: new Date().toISOString() };
+      this.store.put('bot', id, next); return next;
+    });
+  }
+  duplicate(id: string, requestId: string) {
+    const b = this.get(id); return this.create({ name: `${b.name.slice(0, 56)} 副本`, purpose: b.purpose, templateId: b.templateId }, `copy:${id}:${requestId}`);
+  }
+  beginArchive(id: string) {
+    const bot = this.get(id); if (bot.isMain) throw new AppError('主助手需保留为 active，暂不能归档', 409);
+    const next = { ...bot, status: 'archiving' as const, updatedAt: new Date().toISOString() };
+    this.store.put('bot', id, next); return next;
+  }
+  finishArchive(id: string) { const next = { ...this.get(id), status: 'archived' as const }; this.store.put('bot', id, next); return next; }
+  restore(id: string) {
+    const bot = this.get(id); if (bot.status === 'archiving') throw new AppError('归档尚未结算', 409);
+    const next = { ...bot, status: 'active' as const, hidden: false, updatedAt: new Date().toISOString() }; this.store.put('bot', id, next); return next;
+  }
+}

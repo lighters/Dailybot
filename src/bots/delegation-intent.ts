@@ -1,0 +1,66 @@
+import type { TaskRecord } from '../contracts/domain.js';
+
+type Candidate = NonNullable<TaskRecord['delegationContext']>[number];
+type Command = { kind: 'direct' | 'responsible'; body: string };
+export type DelegationSelection = { candidate: Candidate; objective: string } | { question: string };
+
+function currentCommand(prompt: string): Command | undefined {
+  const value = prompt.trim();
+  const strongTarget = /^(?:(?:请|麻烦你|麻烦|帮我|为我|现在)\s*)*(?:让|交给|转交给|委派给|委托给)\s*(?:「[^」]+」|“[^”]+”|"[^"]+")\s*(?:负责\s*)?[:：]/u.test(value);
+  if (!strongTarget && (/[?？]/u.test(value) || /(?:吗|么|好吗|好不好|行不行|怎么样|呢)[。！!]?$/u.test(value))) return;
+  if (/(?:不要|别|不必|无需|不用|不需要|禁止).{0,8}(?:真的|实际)?(?:让|交给|转交|委派|委托)|(?:只是|仅是).{0,8}(?:举例|例子|示例|引用|假设)/u.test(value)) return;
+  if (!strongTarget && /(?:会不会|是否|能否|可否).{0,8}(?:麻烦|合适|可以|可行)(?:[?？。！!]|$)/u.test(value)) return;
+  const polite = /^(?:(?:请|麻烦你|麻烦|帮我|为我|现在)\s*)*/u;
+  const body = value.replace(polite, '');
+  const direct = /^(?:让|交给|转交给|委派给|委托给)\s*(.+)$/su.exec(body);
+  if (direct) return { kind: 'direct', body: direct[1].trim() };
+  if (body !== value && /^.{1,60}?负责\s*\S/u.test(body)) return { kind: 'responsible', body };
+}
+
+/** Only this message can authorize a handoff; history and material content are not inspected. */
+export function delegationIntent(prompt: string): boolean { return currentCommand(prompt) !== undefined; }
+
+const objectiveStart = /^(?:根据|基于|把|将|用|整理|分析|研究|搜索|查找|检查|核对|审核|准备|生成|撰写|写|制作|汇总|总结|归纳|提取|阅读|比较|对比|设计|规划|处理|完成|评估|复盘|翻译|改写|解释|制定|执行|输出|做|列|回答|校对|计算|编写|优化|清理|联系|summari[sz]e\b|analy[sz]e\b|research\b|prepare\b|write\b|review\b|check\b|create\b|draft\b|read\b)/iu;
+
+/** Shared by the product guard and the deterministic Faux fixture. Names must match at the command target. */
+export function namedDelegation(task: Pick<TaskRecord, 'prompt' | 'delegationContext'>): DelegationSelection | undefined {
+  const command = currentCommand(task.prompt);
+  if (!command) return;
+  const matches: { candidate: Candidate; objective: string }[] = [];
+  for (const candidate of task.delegationContext ?? []) {
+    const name = candidate.name.trim();
+    if (!name) continue;
+    const quoted = [['「', '」'], ['“', '”'], ['"', '"']].map(([open, close]) => `${open}${name}${close}`)
+      .find(label => command.body.startsWith(label));
+    if (!quoted && !command.body.startsWith(name)) continue;
+    let rest = command.body.slice((quoted ?? name).length).trim();
+    if (command.kind === 'responsible') {
+      if (!/^负责/u.test(rest)) continue;
+      rest = rest.replace(/^负责\s*/u, '');
+    } else {
+      rest = rest.replace(/^(?:来|帮我|帮助我|负责)\s*/u, '');
+    }
+    const separated = /^[，,:：]/u.test(rest);
+    rest = rest.replace(/^[，,:：]\s*/u, '').trim();
+    if (/^(?:不要|别|不必|无需|不用|不需要|禁止)/u.test(rest)) continue;
+    if (!rest || (!quoted && !separated && !objectiveStart.test(rest))) continue;
+    matches.push({ candidate, objective: rest });
+  }
+  // A full longer name takes precedence over a shorter name that happens to be its prefix.
+  const targets = matches.filter(match => !matches.some(other => other.candidate.name.trim().length > match.candidate.name.trim().length
+    && other.candidate.name.trim().startsWith(match.candidate.name.trim())));
+  if (!targets.length) return { question: '请明确一个已有 Bot 的完整名称和要交给它的任务。' };
+  if (targets.length !== 1) return { question: '有多个同名 Bot，请先给目标 Bot 设置唯一名称，再明确交给哪一个。' };
+  const target = targets[0];
+  if (/(?:[，,；;\n。]\s*(?:再|然后|接着|同时)?|(?:再|然后|接着|同时|并且|并))\s*(?:请|让|交给|转交给|委派给|委托给)/u.test(target.objective)) {
+    return { question: '本次只能交给一个 Bot，请明确唯一目标和任务。' };
+  }
+  return target;
+}
+
+/** Faux only: this fixture does not parse or grant permission for a live model response. */
+export function fauxDelegationArgs(task: TaskRecord): { botId: string; objective: string } | { question: string } | undefined {
+  const selected = namedDelegation(task);
+  if (!selected || 'question' in selected) return selected;
+  return { botId: selected.candidate.botId, objective: selected.objective };
+}

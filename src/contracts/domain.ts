@@ -1,0 +1,46 @@
+import type { RoutineSchedule } from '../routines/schedule.js';
+export type BotStatus = 'active' | 'archiving' | 'archived';
+export type TaskStatus = 'queued' | 'running' | 'succeeded' | 'failed' | 'cancelled';
+export interface ModelSelection { mode: 'simulation' | 'chatgpt'; providerId: string; modelId: string }
+export interface BotDefinition {
+  botId: string; ownerId: string; name: string; purpose: string; profileVersion: number;
+  status: BotStatus; pinned: boolean; hidden: boolean; isMain: boolean; templateId?: string;
+  color: string; createdAt: string; updatedAt: string;
+}
+export interface ChatMessage {
+  id: string; botId: string; role: 'user' | 'assistant' | 'system'; content: string;
+  taskId?: string; createdAt: string;
+}
+export interface TaskRecord {
+  taskId: string; runId: string; botId: string; revision: number; prompt: string;
+  botSnapshot: BotDefinition; history: { role: string; content: string }[];
+  status: TaskStatus; response?: string; error?: string; conversationId?: string;
+  phase: string; maxRequests: number; delayMs: number; createdAt: string; updatedAt: string;
+  cancellationPending?: boolean;
+  createdBotId?: string;
+  model?: ModelSelection;
+  libraryContext?: { id: string; title: string; content: string; revision?: number; fileName?: string; truncated?: boolean }[];
+  origin?: 'chat' | 'routine' | 'reply' | 'delegation';
+  parentTaskId?: string;
+  delegationContext?: { botId: string; name: string; purpose: string; profileVersion: number }[];
+  delegationResult?: { childTaskId: string; botId: string; botName: string };
+  routineExecution?: { routineId: string; routineName: string; scheduledAt: string; revision: number };
+  recoveredAt?: string;
+  replyRetryOf?: string;
+  replyRetryTaskId?: string;
+  replyStatus?: 'retrying' | 'succeeded' | 'failed';
+  modelFailure?: { kind: 'network' | 'budget' | 'timeout' | 'provider' | 'interrupted'; code?: string; stage?: string };
+  routineContext?: { id: string; name: string; prompt: string; revision: number; schedule: RoutineSchedule; paused: boolean }[];
+  routineResult?: { action: string; routineId?: string; summary: string };
+}
+export interface CreateBotInput { name?: string; purpose?: string; templateId?: string }
+export class AppError extends Error {
+  constructor(message: string, public statusCode = 400) { super(message); }
+}
+export function text(value: unknown, field: string, max: number, required = true): string {
+  if (value === undefined && !required) return '';
+  if (typeof value !== 'string') throw new AppError(`${field}必须是文本`);
+  const result = value.trim();
+  if ((required && !result) || result.length > max) throw new AppError(`${field}为空或超过 ${max} 字`);
+  return result;
+}

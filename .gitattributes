@@ -1,0 +1,2 @@
+# Keep downloaded evidence and its UTF-8 BOM / CRLF byte identity unchanged.
+outputs/*.md -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol

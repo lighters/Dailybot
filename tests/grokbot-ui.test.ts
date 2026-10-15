@@ -1,0 +1,95 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import type { BotDefinition, TaskRecord } from '../src/contracts/domain';
+import { api, ApiError } from '../web/src/api';
+import { decodeLibraryFile, readLibraryFile, validateLibraryFile } from '../web/src/library-import';
+import { LibraryNoteCard } from '../web/src/LibraryPanel';
+import { TaskArtifacts, TaskArtifactLink, TaskLibrarySnapshot } from '../web/src/TaskArtifacts';
+import { DelegationCard, DelegationPicker, delegationMessage, delegationProgress, eligibleDelegationBots } from '../web/src/Delegation';
+
+const main: BotDefinition = { botId: 'main', ownerId: 'owner', name: '主助手', purpose: '工作伙伴', profileVersion: 1, status: 'active', pinned: false, hidden: false, isMain: true, color: '#168a83', createdAt: '2026-10-15T00:00:00Z', updatedAt: '2026-10-15T00:00:00Z' };
+const specialist = { ...main, botId: 'specialist', name: '资料助手', isMain: false };
+function task(patch: Partial<TaskRecord> = {}): TaskRecord { return { taskId: 'parent', runId: 'run', botId: main.botId, revision: 1, prompt: '总结材料', botSnapshot: main, history: [], status: 'running', phase: '执行中', maxRequests: 12, delayMs: 0, createdAt: main.createdAt, updatedAt: main.updatedAt, ...patch }; }
+function bytes(value: string): ArrayBuffer { return new TextEncoder().encode(value).buffer as ArrayBuffer; }
+afterEach(() => vi.unstubAllGlobals());
+
+describe('Library file selection boundaries', () => {
+  it('reads UTF-8 locally and preserves text, line endings, and filename', async () => {
+    const content = ' 材料标题\r\n列一,列二\n\t中文 😀\n';
+    await expect(readLibraryFile(new File([content], '材料.CSV'))).resolves.toEqual({ fileName: '材料.CSV', content });
+    expect(decodeLibraryFile('note.md', bytes('\ufeff# 输入\r\n'))).toEqual({ fileName: 'note.md', content: '\ufeff# 输入\r\n' });
+  });
+  it('rejects unsupported files and oversize files before reading bytes', async () => {
+    const arrayBuffer = vi.fn();
+    await expect(readLibraryFile({ name: 'report.pdf', size: 1, arrayBuffer } as unknown as File)).rejects.toThrow('.txt');
+    await expect(readLibraryFile({ name: 'report.txt', size: 65537, arrayBuffer } as unknown as File)).rejects.toThrow('64 KiB');
+    expect(arrayBuffer).not.toHaveBeenCalled();
+    expect(() => validateLibraryFile('report.txt', 65536)).not.toThrow();
+  });
+  it('checks actual byte size, character limit, malformed UTF-8, and binary content', () => {
+    expect(() => decodeLibraryFile('report.txt', new Uint8Array(65537).buffer)).toThrow('64 KiB');
+    expect(() => decodeLibraryFile('report.md', bytes('中'.repeat(12000)))).not.toThrow();
+    expect(() => decodeLibraryFile('report.md', bytes('中'.repeat(12001)))).toThrow('12,000');
+    expect(() => decodeLibraryFile('report.txt', new Uint8Array([0xc3, 0x28]).buffer)).toThrow('UTF-8');
+    for (const content of ['a\u0000b', 'a\u0085b', 'a\u007fb']) expect(() => decodeLibraryFile('report.txt', bytes(content))).toThrow('控制字符');
+    expect(() => decodeLibraryFile('empty.txt', bytes(' \n\t'))).toThrow('没有');
+  });
+  it('preserves HTTP conflict status so edits can retain drafts and request merge', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ error: '资料版本冲突' }), { status: 409 })));
+    const error = await api('/api/bots/main/library/note', { expectedRevision: 2, patch: { title: '改稿', content: '修改' } }, 'PATCH').catch(value => value);
+    expect(error).toBeInstanceOf(ApiError); expect((error as ApiError).status).toBe(409);
+  });
+});
+
+describe('Library and stored task inputs', () => {
+  it('shows persisted versions and source download with encoded scoped IDs', () => {
+    const html = renderToStaticMarkup(createElement(LibraryNoteCard, { botId: 'bot/a', active: true, busy: false, onEdit() {}, onDelete() {}, note: { id: 'note/a', title: '简报', content: '材料', fileName: 'source.md', revision: 3, createdAt: main.createdAt } }));
+    expect(html).toContain('v3'); expect(html).toContain('source.md'); expect(html).toContain('/api/bots/bot%2Fa/library/note%2Fa/download');
+    expect(html).toContain('aria-label="编辑 简报"');
+    const legacy = renderToStaticMarkup(createElement(LibraryNoteCard, { botId: 'main', active: false, busy: false, onEdit() {}, onDelete() {}, note: { id: 'legacy', title: '旧笔记', content: '材料', createdAt: main.createdAt } }));
+    expect(legacy).toContain('v1'); expect(legacy).toContain('disabled=""');
+  });
+  it('downloads only saved successful responses and never derives a snapshot from current Library', () => {
+    for (const status of ['queued', 'running', 'failed', 'cancelled'] as const) expect(renderToStaticMarkup(createElement(TaskArtifactLink, { task: task({ status, response: '部分结果' }) }))).toBe('');
+    expect(renderToStaticMarkup(createElement(TaskArtifactLink, { task: task({ status: 'succeeded', response: '   ' }) }))).toBe('');
+    const html = renderToStaticMarkup(createElement(TaskArtifacts, { task: task({ taskId: 'task/a', status: 'succeeded', response: '结论', libraryContext: [{ id: 'source', title: '提交时标题', content: '提交时材料', revision: 2, fileName: 'source.csv', truncated: true }] }) }));
+    expect(html).toContain('/api/tasks/task%2Fa/artifact'); expect(html).toContain('提交时标题'); expect(html).toContain('提交时材料'); expect(html).toContain('v2'); expect(html).toContain('已截断'); expect(html).toContain('source.csv');
+    const legacy = renderToStaticMarkup(createElement(TaskLibrarySnapshot, { task: task({ libraryContext: [{ id: 'old', title: '旧输入', content: '保留材料' }] }) }));
+    expect(legacy).toContain('v1'); expect(legacy).toContain('保存的片段');
+  });
+});
+
+describe('main assistant delegation presentation', () => {
+  it('offers only active specialist Bots in the same owner workspace and only from main', () => {
+    const bots = [main, specialist, { ...specialist, botId: 'archived', status: 'archived' as const }, { ...specialist, botId: 'foreign', ownerId: 'other' }, { ...specialist, botId: 'hidden', hidden: true }];
+    expect(eligibleDelegationBots(main, bots).map(bot => bot.botId)).toEqual(['specialist', 'hidden']);
+    expect(eligibleDelegationBots(specialist, bots)).toEqual([]);
+    expect(delegationMessage('资料助手', '  总结这次材料  ')).toBe('让「资料助手」负责：总结这次材料');
+  });
+  it('shows persisted child progress and opens independent chat without exposing internal task state', () => {
+    const parent = task({ delegationResult: { childTaskId: 'child', botId: specialist.botId, botName: specialist.name }, delegationContext: [{ botId: 'secret-bot-id', name: '内部候选', purpose: 'PRIVATE_PURPOSE', profileVersion: 8 }] });
+    const child = task({ taskId: 'child', botId: specialist.botId, parentTaskId: 'parent', origin: 'delegation', phase: 'INTERNAL_STATE_JSON', history: [{ role: 'system', content: 'PRIVATE_HISTORY' }] });
+    const html = renderToStaticMarkup(createElement(DelegationCard, { task: parent, child, onOpenBot() {} }));
+    expect(html).toContain('资料助手'); expect(html).toContain('专业 Bot 正在处理'); expect(html).toContain('打开独立聊天');
+    for (const secret of ['INTERNAL_STATE_JSON', 'PRIVATE_HISTORY', 'PRIVATE_PURPOSE', 'secret-bot-id']) expect(html).not.toContain(secret);
+    expect(delegationProgress(parent, task({ status: 'queued' }))).toBe('专业 Bot 等待执行');
+    expect(delegationProgress(parent, task({ status: 'running', phase: '等待恢复执行' }))).toBe('等待恢复协作');
+    expect(delegationProgress(parent, task({ status: 'failed', error: 'model_error: secret' }))).toContain('未完成');
+    expect(delegationProgress(parent, task({ status: 'cancelled' }))).toContain('已取消');
+  });
+  it('keeps saved specialist results visible if parent summary fails and renders picker from draft', () => {
+    const parent = task({ status: 'failed', delegationResult: { childTaskId: 'child', botId: specialist.botId, botName: specialist.name } });
+    const child = task({ taskId: 'child', status: 'succeeded', response: '# 已整理\n材料摘要' });
+    const html = renderToStaticMarkup(createElement(DelegationCard, { task: parent, child, onOpenBot() {} }));
+    expect(html).toContain('成果已保存'); expect(html).toContain('材料摘要'); expect(html).toContain('/api/tasks/child/artifact'); expect(html).not.toContain('主助手已汇总');
+    const picker = renderToStaticMarkup(createElement(DelegationPicker, { bots: [specialist], draft: '整理材料目标', busy: false, async onSend() { return true; }, onClose() {} }));
+    expect(picker).toContain('整理材料目标'); expect(picker).toContain('资料助手'); expect(picker).toContain('aria-label="交给专业 Bot"'); expect(picker).toContain('只分享本轮资料快照，不发送整段聊天');
+  });
+  it('explains name ambiguity while keeping the natural language handoff contract', () => {
+    const duplicate = { ...specialist, botId: 'second-specialist', name: ` ${specialist.name} ` };
+    const picker = renderToStaticMarkup(createElement(DelegationPicker, { bots: [specialist, duplicate], draft: '总结资料', busy: false, async onSend() { return true; }, onClose() {} }));
+    expect(picker).toContain('存在同名 Bot'); expect(picker).toContain('改成唯一名称');
+    expect(delegationMessage(specialist.name, '总结资料')).toBe('让「资料助手」负责：总结资料');
+  });
+});

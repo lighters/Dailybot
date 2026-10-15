@@ -1,0 +1,28 @@
+import { AppError } from '../contracts/domain.js';
+import { ProductStore } from '../storage/product-store.js';
+
+export interface BudgetSettings { dailyLiveRequests: number; perTaskRequests: number }
+export const DEFAULT_BUDGET: Readonly<BudgetSettings> = { dailyLiveRequests: 100, perTaskRequests: 12 };
+export function readBudgetSettings(store: ProductStore): BudgetSettings {
+  return store.get<BudgetSettings>('settings', 'model-budget') ?? { ...DEFAULT_BUDGET };
+}
+export function updateBudgetSettings(store: ProductStore, input: unknown): BudgetSettings {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) throw new AppError('模型预算设置无效');
+  const value = input as Record<string, unknown>;
+  if (Object.keys(value).some(key => !['dailyLiveRequests', 'perTaskRequests'].includes(key)) ||
+      !Number.isInteger(value.dailyLiveRequests) || typeof value.dailyLiveRequests !== 'number' || value.dailyLiveRequests < 0 || value.dailyLiveRequests > 100000 ||
+      !Number.isInteger(value.perTaskRequests) || typeof value.perTaskRequests !== 'number' || value.perTaskRequests < 1 || value.perTaskRequests > 1000) {
+    throw new AppError('每日真实模型请求应为 0–100000 的整数，单任务请求应为 1–1000 的整数');
+  }
+  const budget = { dailyLiveRequests: value.dailyLiveRequests, perTaskRequests: value.perTaskRequests };
+  store.put('settings', 'model-budget', budget); return budget;
+}
+/** China Standard Time day boundaries expressed as UTC instants, with no locale dependency. */
+export function shanghaiDayWindow(now = Date.now()) {
+  const start = Math.floor((now + 8 * 3600_000) / 86400_000) * 86400_000 - 8 * 3600_000;
+  return { start: new Date(start).toISOString(), end: new Date(start + 86400_000).toISOString() };
+}
+export function todayLiveCalls(store: ProductStore, now = Date.now()): number {
+  const { start, end } = shanghaiDayWindow(now);
+  return Number((store.db.prepare("SELECT count(*) AS n FROM calls WHERE provider <> 'faux' AND created_at >= ? AND created_at < ?").get(start, end) as { n: number }).n);
+}
