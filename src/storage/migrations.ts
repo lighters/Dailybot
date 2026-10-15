@@ -1,0 +1,108 @@
+import { existsSync, mkdirSync } from 'node:fs';
+import { join } from 'node:path';
+import type { DatabaseSync } from 'node:sqlite';
+
+export interface MigrationStep {
+  to: number;
+  up(db: DatabaseSync): void;
+}
+
+export const productMigrations: readonly MigrationStep[] = [
+  {
+    to: 2,
+    up(db: DatabaseSync) {
+      db.exec(`
+        ALTER TABLE records ADD COLUMN bot_id TEXT
+          GENERATED ALWAYS AS (json_extract(data,'$.botId')) VIRTUAL;
+        ALTER TABLE records ADD COLUMN status TEXT
+          GENERATED ALWAYS AS (json_extract(data,'$.status')) VIRTUAL;
+        ALTER TABLE records ADD COLUMN parent_task_id TEXT
+          GENERATED ALWAYS AS (json_extract(data,'$.parentTaskId')) VIRTUAL;
+        CREATE INDEX IF NOT EXISTS records_kind_bot ON records(kind, bot_id);
+        CREATE INDEX IF NOT EXISTS records_kind_status ON records(kind, status);
+        CREATE INDEX IF NOT EXISTS records_kind_parent ON records(kind, parent_task_id);
+      `);
+    },
+  },
+];
+
+function formatTimestamp(date: Date): string {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const y = date.getFullYear();
+  const m = pad(date.getMonth() + 1);
+  const d = pad(date.getDate());
+  const h = pad(date.getHours());
+  const min = pad(date.getMinutes());
+  const s = pad(date.getSeconds());
+  return `${y}${m}${d}${h}${min}${s}`;
+}
+
+export interface MigrateOptions {
+  path: string;
+  backupDir: string;
+  steps?: readonly MigrationStep[];
+  now?: () => Date;
+}
+
+export interface MigrationResult {
+  from: number;
+  to: number;
+  backupPath?: string;
+}
+
+export function migrateProductStore(
+  db: DatabaseSync,
+  options: MigrateOptions
+): MigrationResult {
+  const versionRow = db.prepare('PRAGMA user_version').get() as { user_version: number } | undefined;
+  const from = Number(versionRow?.user_version ?? 0);
+  const steps = options.steps ?? productMigrations;
+  const target = steps.length > 0 ? steps[steps.length - 1].to : from;
+
+  if (from >= target) {
+    return { from, to: from };
+  }
+
+  const stepsToApply = steps.filter(s => s.to > from).sort((a, b) => a.to - b.to);
+  if (stepsToApply.length === 0) {
+    return { from, to: from };
+  }
+
+  let hasRecords = false;
+  try {
+    const row = db.prepare('SELECT count(*) AS n FROM records').get() as { n: number } | undefined;
+    hasRecords = Boolean(row && Number(row.n) > 0);
+  } catch {
+    hasRecords = false;
+  }
+
+  let backupPath: string | undefined;
+  if (hasRecords) {
+    mkdirSync(options.backupDir, { recursive: true, mode: 0o700 });
+    const nowFn = options.now ?? (() => new Date());
+    const ts = formatTimestamp(nowFn());
+    backupPath = join(options.backupDir, `product-v${from}-${ts}.sqlite`);
+    if (existsSync(backupPath)) {
+      let seq = 1;
+      while (existsSync(join(options.backupDir, `product-v${from}-${ts}-${seq}.sqlite`))) {
+        seq++;
+      }
+      backupPath = join(options.backupDir, `product-v${from}-${ts}-${seq}.sqlite`);
+    }
+    db.prepare('VACUUM INTO ?').run(backupPath);
+  }
+
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    for (const step of stepsToApply) {
+      step.up(db);
+      db.exec(`PRAGMA user_version = ${step.to}`);
+    }
+    db.exec('COMMIT');
+  } catch (error) {
+    db.exec('ROLLBACK');
+    throw error;
+  }
+
+  return { from, to: target, ...(backupPath ? { backupPath } : {}) };
+}
