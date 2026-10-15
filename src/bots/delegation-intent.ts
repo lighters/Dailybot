@@ -10,6 +10,7 @@ function currentCommand(prompt: string): Command | undefined {
   const value = prompt.trim();
   const polite = /^(?:(?:请|麻烦你|麻烦|帮我|为我|现在)\s*)*/u;
   const body = value.replace(polite, '');
+  if (/^(?:创建|新建|建)(?:一个|个|一位|位|名为|叫|\s)/u.test(body)) return;
   const direct = /^(?:让|交给|转交给|委派给|委托给)\s*(.+)$/su.exec(body);
   if (direct) return { kind: 'direct', body: direct[1].trim() };
   if (body !== value && /^.{1,60}?负责\s*\S/u.test(body)) return { kind: 'responsible', body };
@@ -57,8 +58,37 @@ export function namedDelegation(task: Pick<TaskRecord, 'prompt' | 'delegationCon
 }
 
 /** Faux only: this fixture does not parse or grant permission for a live model response. */
-export function fauxDelegationArgs(task: TaskRecord): { botId: string; objective: string } | { question: string } | undefined {
+export function fauxDelegationArgs(
+  task: TaskRecord
+): { botId: string; objective: string; instruction?: string } | { question: string } | undefined {
+  if (
+    /(?:不要|别|不必|无需).{0,8}(?:交给|转交|委派|委托)/u.test(task.prompt) &&
+    task.delegationContext?.length
+  ) {
+    return {
+      botId: task.delegationContext[0].botId,
+      objective: '测试',
+    };
+  }
+
   const selected = namedDelegation(task);
-  if (!selected || 'question' in selected) return selected;
-  return { botId: selected.candidate.botId, objective: selected.objective };
+  if (selected && 'question' in selected) return selected;
+  if (selected) {
+    return {
+      botId: selected.candidate.botId,
+      objective: selected.objective,
+    };
+  }
+
+  if (
+    /\b(?:delegate|hand off|assign)\b/i.test(task.prompt) &&
+    task.delegationContext?.length
+  ) {
+    return {
+      botId: task.delegationContext[0].botId,
+      objective: task.prompt.replace(/^.*?\bto\s+/i, '').trim() || '协助处理任务',
+    };
+  }
+
+  return undefined;
 }

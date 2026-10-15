@@ -10,6 +10,7 @@ import { ModelService } from '../models/service.js';
 import { WorkspaceService } from '../bots/workspace.js';
 import { LibraryService } from '../bots/library.js';
 import { HandoffService } from '../tasks/handoff.js';
+import { ProposalService } from '../tasks/proposals.js';
 
 export interface AppOptions { dataDir: string; delayMs?: number; maxRequests?: number; testHooks?: TestHooks }
 export async function openApplication(options: AppOptions) {
@@ -32,7 +33,18 @@ export async function openApplication(options: AppOptions) {
     const workspace = workspaceService = new WorkspaceService(store, tasks, bots, options.testHooks);
     const library = new LibraryService(store, bots);
     const handoffs = new HandoffService(store, tasks, bots);
-    runtime = await PiAdapter.open(join(dir, 'runtime.sqlite'), store, tasks, options.testHooks, bots, models, workspace, handoffs);
+    const proposals = new ProposalService(store);
+    runtime = await PiAdapter.open(
+      join(dir, 'runtime.sqlite'),
+      store,
+      tasks,
+      options.testHooks,
+      bots,
+      models,
+      workspace,
+      handoffs,
+      proposals
+    );
     // Repair cancellation before allowing another run to resume the shared Pi scheduler.
     for (const task of tasks.list().filter(t => t.cancellationPending)) {
       await runtime.cancel(task.runId); tasks.settleCancel(task.taskId);
@@ -47,7 +59,7 @@ export async function openApplication(options: AppOptions) {
     for (const bot of bots.list().filter(b => b.status === 'archiving')) await archiveBot(bot.botId);
     return {
       store: product,
-      bots, tasks, models, workspace, library, handoffs, runtime: pi, dispatcher,
+      bots, tasks, models, workspace, library, handoffs, proposals, runtime: pi, dispatcher,
       cancelTask: (id: string) => dispatcher.cancel(id), archiveBot,
       waitForTask: (id: string) => dispatcher.wait(id),
       metrics: () => ({

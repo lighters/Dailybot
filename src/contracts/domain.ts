@@ -32,6 +32,22 @@ export interface TaskRecord {
   modelFailure?: { kind: 'network' | 'budget' | 'timeout' | 'provider' | 'interrupted'; code?: string; stage?: string };
   routineContext?: { id: string; name: string; prompt: string; revision: number; schedule: RoutineSchedule; paused: boolean }[];
   routineResult?: { action: string; routineId?: string; summary: string };
+  proposalIds?: string[];
+}
+export interface ActionProposal {
+  proposalId: string;
+  runId: string;
+  taskId: string;
+  botId: string;
+  tool: 'create_bot' | 'manage_routine' | 'delegate_to_bot';
+  args: Record<string, unknown>;
+  instruction: string;
+  summary: string;
+  status: 'pending' | 'confirmed' | 'dismissed' | 'expired' | 'failed';
+  result?: { summary: string; botId?: string; routineId?: string; taskId?: string };
+  error?: string;
+  createdAt: string;
+  updatedAt: string;
 }
 export interface CreateBotInput { name?: string; purpose?: string; templateId?: string }
 export class AppError extends Error {
