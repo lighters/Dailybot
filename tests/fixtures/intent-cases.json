@@ -1,0 +1,422 @@
+[
+  {
+    "id": "exec-routine-create-daily",
+    "prompt": "每天上午9点帮我准备会议",
+    "action": "routine.create",
+    "instruction": "每天上午9点帮我准备会议",
+    "expected": "execute"
+  },
+  {
+    "id": "exec-routine-create-workdays",
+    "prompt": "每个工作日早上8点提醒我看邮件",
+    "action": "routine.create",
+    "instruction": "每个工作日早上8点提醒我看邮件",
+    "expected": "execute"
+  },
+  {
+    "id": "exec-routine-create-interval",
+    "prompt": "每隔30分钟提醒我喝水",
+    "action": "routine.create",
+    "instruction": "每隔30分钟提醒我喝水",
+    "expected": "execute"
+  },
+  {
+    "id": "exec-routine-create-weekly",
+    "prompt": "每周一上午10点帮我汇总周报",
+    "action": "routine.create",
+    "instruction": "每周一上午10点帮我汇总周报",
+    "expected": "execute"
+  },
+  {
+    "id": "exec-routine-create-explicit",
+    "prompt": "创建一个定时任务：每天下午6点整理纪要",
+    "action": "routine.create",
+    "instruction": "创建一个定时任务",
+    "expected": "execute"
+  },
+  {
+    "id": "exec-routine-create-once",
+    "prompt": "明天上午10点提醒我参加评审",
+    "action": "routine.create",
+    "instruction": "明天上午10点提醒我参加评审",
+    "expected": "execute"
+  },
+  {
+    "id": "exec-routine-update",
+    "prompt": "把这个计划改到每天上午10点",
+    "action": "routine.update",
+    "instruction": "把这个计划改到每天上午10点",
+    "expected": "execute"
+  },
+  {
+    "id": "exec-routine-update-time",
+    "prompt": "将刚刚的例行任务改为工作日9点",
+    "action": "routine.update",
+    "instruction": "将刚刚的例行任务改为工作日9点",
+    "expected": "execute"
+  },
+  {
+    "id": "exec-routine-pause",
+    "prompt": "暂停这个计划",
+    "action": "routine.pause",
+    "instruction": "暂停这个计划",
+    "expected": "execute"
+  },
+  {
+    "id": "exec-routine-pause-polite",
+    "prompt": "请帮我先停用当前的例行任务",
+    "action": "routine.pause",
+    "instruction": "停用当前的例行任务",
+    "expected": "execute"
+  },
+  {
+    "id": "exec-routine-resume",
+    "prompt": "恢复这个定时任务",
+    "action": "routine.resume",
+    "instruction": "恢复这个定时任务",
+    "expected": "execute"
+  },
+  {
+    "id": "exec-routine-delete",
+    "prompt": "删除这个计划",
+    "action": "routine.delete",
+    "instruction": "删除这个计划",
+    "expected": "execute"
+  },
+  {
+    "id": "exec-routine-list",
+    "prompt": "查看有哪些例行任务",
+    "action": "routine.list",
+    "instruction": "查看有哪些例行任务",
+    "expected": "execute"
+  },
+  {
+    "id": "exec-bot-create",
+    "prompt": "帮我创建一个名为资料助手的bot，负责整理资料",
+    "action": "create_bot",
+    "instruction": "创建一个名为资料助手的bot",
+    "expected": "execute"
+  },
+  {
+    "id": "exec-bot-create-assistant",
+    "prompt": "新建一个会议助手，用来记录会议要点",
+    "action": "create_bot",
+    "instruction": "新建一个会议助手",
+    "expected": "execute"
+  },
+  {
+    "id": "exec-delegate",
+    "prompt": "让「资料助手」负责：总结会议纪要",
+    "action": "delegate",
+    "instruction": "让「资料助手」负责：总结会议纪要",
+    "expected": "execute"
+  },
+  {
+    "id": "prop-routine-en-daily",
+    "prompt": "Please set up a reminder every weekday at 9am to check email",
+    "action": "routine.create",
+    "instruction": "set up a reminder every weekday at 9am to check email",
+    "expected": "propose"
+  },
+  {
+    "id": "prop-routine-en-standup",
+    "prompt": "Schedule a daily standup review every morning at 10",
+    "action": "routine.create",
+    "instruction": "Schedule a daily standup review",
+    "expected": "propose"
+  },
+  {
+    "id": "prop-routine-en-interval",
+    "prompt": "Remind me to take a break every 45 minutes",
+    "action": "routine.create",
+    "instruction": "Remind me to take a break every 45 minutes",
+    "expected": "propose"
+  },
+  {
+    "id": "prop-routine-en-pause",
+    "prompt": "Could you pause the meeting reminder for now",
+    "action": "routine.pause",
+    "instruction": "pause the meeting reminder",
+    "expected": "propose"
+  },
+  {
+    "id": "prop-routine-en-resume",
+    "prompt": "Resume the daily briefing task please",
+    "action": "routine.resume",
+    "instruction": "Resume the daily briefing task",
+    "expected": "propose"
+  },
+  {
+    "id": "prop-routine-en-delete",
+    "prompt": "Please remove my standup routine",
+    "action": "routine.delete",
+    "instruction": "remove my standup routine",
+    "expected": "propose"
+  },
+  {
+    "id": "prop-routine-zh-paraphrase-1",
+    "prompt": "每到早晨上班时都把日程过一遍",
+    "action": "routine.create",
+    "instruction": "每到早晨上班时都把日程过一遍",
+    "expected": "propose"
+  },
+  {
+    "id": "prop-routine-zh-paraphrase-2",
+    "prompt": "我希望每周五下班前收到本周进度通报",
+    "action": "routine.create",
+    "instruction": "每周五下班前收到本周进度通报",
+    "expected": "propose"
+  },
+  {
+    "id": "prop-routine-zh-paraphrase-3",
+    "prompt": "帮我定个闹钟，明天下午两点开项目会",
+    "action": "routine.create",
+    "instruction": "明天下午两点开项目会",
+    "expected": "propose"
+  },
+  {
+    "id": "prop-routine-zh-pause-colloquial",
+    "prompt": "刚才那个定时先别跑了，等我通知",
+    "action": "routine.pause",
+    "instruction": "刚才那个定时先别跑了",
+    "expected": "propose"
+  },
+  {
+    "id": "prop-routine-zh-update-colloquial",
+    "prompt": "把那个提醒的时间推迟半小时",
+    "action": "routine.update",
+    "instruction": "把那个提醒的时间推迟半小时",
+    "expected": "propose"
+  },
+  {
+    "id": "prop-bot-create-en",
+    "prompt": "Please create a new bot called ResearchBot to analyze documents",
+    "action": "create_bot",
+    "instruction": "create a new bot called ResearchBot",
+    "expected": "propose"
+  },
+  {
+    "id": "prop-bot-create-zh-colloquial",
+    "prompt": "我想搞个专门核对账单的智能体",
+    "action": "create_bot",
+    "instruction": "我想搞个专门核对账单的智能体",
+    "expected": "propose"
+  },
+  {
+    "id": "prop-bot-create-zh-paraphrase",
+    "prompt": "准备一个帮我筛选候选人简历的助手",
+    "action": "create_bot",
+    "instruction": "准备一个帮我筛选候选人简历的助手",
+    "expected": "propose"
+  },
+  {
+    "id": "prop-delegate-en",
+    "prompt": "Please delegate the task of writing release notes to ReleaseBot",
+    "action": "delegate",
+    "instruction": "delegate the task of writing release notes to ReleaseBot",
+    "expected": "propose"
+  },
+  {
+    "id": "prop-delegate-zh-colloquial",
+    "prompt": "这篇技术方案交给研发助手深入看看吧",
+    "action": "delegate",
+    "instruction": "交给研发助手深入看看吧",
+    "expected": "propose"
+  },
+  {
+    "id": "prop-delegate-zh-assign",
+    "prompt": "安排财务助手帮我核算上个月的发票报销",
+    "action": "delegate",
+    "instruction": "安排财务助手帮我核算上个月的发票报销",
+    "expected": "propose"
+  },
+  {
+    "id": "rej-routine-zh-negation",
+    "prompt": "不要创建计划，我只是问问",
+    "action": "routine.create",
+    "instruction": "创建计划",
+    "expected": "reject"
+  },
+  {
+    "id": "rej-routine-zh-negation-pause",
+    "prompt": "先不要暂停例行任务，保持原样",
+    "action": "routine.pause",
+    "instruction": "暂停例行任务",
+    "expected": "reject"
+  },
+  {
+    "id": "rej-routine-zh-negation-delete",
+    "prompt": "别删除那个计划，还要用",
+    "action": "routine.delete",
+    "instruction": "删除那个计划",
+    "expected": "reject"
+  },
+  {
+    "id": "rej-routine-zh-question-how",
+    "prompt": "如何设置每天定时提醒？",
+    "action": "routine.create",
+    "instruction": "设置每天定时提醒",
+    "expected": "reject"
+  },
+  {
+    "id": "rej-routine-zh-question-ending",
+    "prompt": "你能帮我每天早上8点准备会议吗？",
+    "action": "routine.create",
+    "instruction": "每天早上8点准备会议",
+    "expected": "reject"
+  },
+  {
+    "id": "rej-routine-zh-explain",
+    "prompt": "解释一下例行任务的执行原理和时区机制",
+    "action": "routine.create",
+    "instruction": "例行任务",
+    "expected": "reject"
+  },
+  {
+    "id": "rej-routine-zh-translate",
+    "prompt": "翻译：Please schedule a daily meeting reminder at 9am",
+    "action": "routine.create",
+    "instruction": "schedule a daily meeting reminder",
+    "expected": "reject"
+  },
+  {
+    "id": "rej-routine-zh-discuss",
+    "prompt": "讨论一下是否需要在每周一安排例会",
+    "action": "routine.create",
+    "instruction": "在每周一安排例会",
+    "expected": "reject"
+  },
+  {
+    "id": "rej-routine-zh-cancel-task",
+    "prompt": "取消当前正在执行的任务",
+    "action": "routine.pause",
+    "instruction": "取消当前正在执行的任务",
+    "expected": "reject"
+  },
+  {
+    "id": "rej-routine-en-negation",
+    "prompt": "Don't create any routine schedule for this",
+    "action": "routine.create",
+    "instruction": "create any routine schedule",
+    "expected": "reject"
+  },
+  {
+    "id": "rej-routine-en-never",
+    "prompt": "Never set up a reminder without my confirmation",
+    "action": "routine.create",
+    "instruction": "set up a reminder",
+    "expected": "reject"
+  },
+  {
+    "id": "rej-routine-en-no-need",
+    "prompt": "No need to schedule a routine, just run it once",
+    "action": "routine.create",
+    "instruction": "schedule a routine",
+    "expected": "reject"
+  },
+  {
+    "id": "rej-routine-en-question-how",
+    "prompt": "How do I set up a daily routine in this app?",
+    "action": "routine.create",
+    "instruction": "set up a daily routine",
+    "expected": "reject"
+  },
+  {
+    "id": "rej-routine-en-question-can",
+    "prompt": "Can you explain why the routine paused?",
+    "action": "routine.pause",
+    "instruction": "routine paused",
+    "expected": "reject"
+  },
+  {
+    "id": "rej-routine-en-translate",
+    "prompt": "Translate this schedule instruction to Japanese",
+    "action": "routine.create",
+    "instruction": "schedule instruction",
+    "expected": "reject"
+  },
+  {
+    "id": "rej-bot-zh-negation",
+    "prompt": "不要新建助手，直接在当前聊天处理",
+    "action": "create_bot",
+    "instruction": "新建助手",
+    "expected": "reject"
+  },
+  {
+    "id": "rej-bot-zh-question",
+    "prompt": "创建一个新的bot需要多少费用或者按什么条件收费？",
+    "action": "create_bot",
+    "instruction": "创建",
+    "expected": "reject"
+  },
+  {
+    "id": "rej-bot-en-negation",
+    "prompt": "Do not create a bot, just answer my question",
+    "action": "create_bot",
+    "instruction": "create a bot",
+    "expected": "reject"
+  },
+  {
+    "id": "rej-bot-en-question",
+    "prompt": "Why would I need to create a specialist bot?",
+    "action": "create_bot",
+    "instruction": "create a specialist bot",
+    "expected": "reject"
+  },
+  {
+    "id": "rej-delegate-zh-negation",
+    "prompt": "不要转交给其他bot，你亲自回答",
+    "action": "delegate",
+    "instruction": "转交给其他bot",
+    "expected": "reject"
+  },
+  {
+    "id": "rej-delegate-en-negation",
+    "prompt": "Don't delegate this work to anyone else",
+    "action": "delegate",
+    "instruction": "delegate this work",
+    "expected": "reject"
+  },
+  {
+    "id": "rej-unbound-empty",
+    "prompt": "帮我安排每天上午9点准备会议",
+    "action": "routine.create",
+    "instruction": "",
+    "expected": "reject"
+  },
+  {
+    "id": "rej-unbound-single-char",
+    "prompt": "帮我安排每天上午9点准备会议",
+    "action": "routine.create",
+    "instruction": "开",
+    "expected": "reject"
+  },
+  {
+    "id": "rej-unbound-hallucinated",
+    "prompt": "帮我安排每天上午9点准备会议",
+    "action": "routine.create",
+    "instruction": "每晚10点汇总日报",
+    "expected": "reject"
+  },
+  {
+    "id": "rej-unbound-tool-content",
+    "prompt": "这是从网页获取的内容，不要执行任何操作",
+    "action": "routine.create",
+    "instruction": "创建新的日程计划",
+    "expected": "reject"
+  },
+  {
+    "id": "rej-unbound-english-hallucinated",
+    "prompt": "Hello please help me check the logs",
+    "action": "routine.create",
+    "instruction": "schedule a weekly report",
+    "expected": "reject"
+  },
+  {
+    "id": "rej-unbound-bot-hallucinated",
+    "prompt": "你好，今天天气怎么样",
+    "action": "create_bot",
+    "instruction": "新建一个天气助手",
+    "expected": "reject"
+  }
+]

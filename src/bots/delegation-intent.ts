@@ -1,15 +1,13 @@
 import type { TaskRecord } from '../contracts/domain.js';
+import { blockedByGuard } from './action-guard.js';
 
 type Candidate = NonNullable<TaskRecord['delegationContext']>[number];
 type Command = { kind: 'direct' | 'responsible'; body: string };
 export type DelegationSelection = { candidate: Candidate; objective: string } | { question: string };
 
 function currentCommand(prompt: string): Command | undefined {
+  if (blockedByGuard('delegate', prompt)) return;
   const value = prompt.trim();
-  const strongTarget = /^(?:(?:请|麻烦你|麻烦|帮我|为我|现在)\s*)*(?:让|交给|转交给|委派给|委托给)\s*(?:「[^」]+」|“[^”]+”|"[^"]+")\s*(?:负责\s*)?[:：]/u.test(value);
-  if (!strongTarget && (/[?？]/u.test(value) || /(?:吗|么|好吗|好不好|行不行|怎么样|呢)[。！!]?$/u.test(value))) return;
-  if (/(?:不要|别|不必|无需|不用|不需要|禁止).{0,8}(?:真的|实际)?(?:让|交给|转交|委派|委托)|(?:只是|仅是).{0,8}(?:举例|例子|示例|引用|假设)/u.test(value)) return;
-  if (!strongTarget && /(?:会不会|是否|能否|可否).{0,8}(?:麻烦|合适|可以|可行)(?:[?？。！!]|$)/u.test(value)) return;
   const polite = /^(?:(?:请|麻烦你|麻烦|帮我|为我|现在)\s*)*/u;
   const body = value.replace(polite, '');
   const direct = /^(?:让|交给|转交给|委派给|委托给)\s*(.+)$/su.exec(body);

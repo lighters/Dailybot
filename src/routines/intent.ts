@@ -1,3 +1,5 @@
+import { blockedByGuard } from '../bots/action-guard.js';
+
 export type RoutineAction = 'create' | 'list' | 'pause' | 'resume' | 'update' | 'delete';
 export function singleRoutineReference(prompt:string):boolean {
   const value=prompt.trim().replace(/^(?:(?:请|帮我|麻烦你|给我)\s*)+/u,'');
@@ -6,11 +8,8 @@ export function singleRoutineReference(prompt:string):boolean {
 }
 /** Capability admission only; the real provider extracts structured schedule/tool arguments. */
 export function routineIntent(prompt: string): RoutineAction | undefined {
+  if (blockedByGuard('routine.create', prompt)) return;
   const value = prompt.trim();
-  if (/(?:暂停|取消|停止).{0,8}(?:当前任务|正在执行的任务|这次任务)/u.test(value) && !/计划|定时|例行/u.test(value)) return;
-  const directive=value.replace(/^(?:(?:请|帮我|麻烦你|给我)\s*)+/u,'');
-  if (/^(?:翻译|润色|解释|总结|概括|转述|分析|举例|如何|怎么设置|讨论|为什么|为何)/u.test(directive)) return;
-  if (/(?:不要|别|不必|无需|先不).{0,8}(?:创建|新建|设置|安排|启动|暂停|恢复|修改|删除|停止|停用|取消|移除)|(?:仅|只).{0,5}(?:方案|建议|解释|示例)/u.test(value)) return;
   const target = /(?:计划|定时|例行|routine|提醒)/iu.test(value);
   const command = /^(?:(?:请|帮我|麻烦你)\s*)*(?:暂停|恢复|删除|修改|调整)/u.test(value);
   if (target && /(?:有哪些|列出|查看|看看|显示|列一下|有什么)/u.test(value)) return 'list';
