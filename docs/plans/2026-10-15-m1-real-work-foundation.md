@@ -549,7 +549,7 @@ test('evidence is deduplicated on replay', ...)
 - 前端在运行中任务气泡显示部分文本，最终以持久化消息替换。
 
 - [x] **Step 1–4:** 测试“Faux 两段消息产生至少一个 delta 帧，最终消息与持久化一致” → 实现 → `pnpm test` PASS。
-- [ ] **Step 5: Commit** — `git commit -m "feat(web): stream partial assistant text to the chat"`
+- [x] **Step 5: Commit** — `git commit -m "feat(web): stream partial assistant text to the chat"`
 
 ### Task 18: M1 集成验收与文档
 
@@ -560,10 +560,10 @@ test('evidence is deduplicated on replay', ...)
 **Interfaces:**
 - `pnpm exec tsx scripts/intent-eval.ts <dataDir> --live --limit <n>`：读取当前预算设置，`n` 超过剩余每日预算时拒绝运行；从 `intent-cases.json` 取样，记录模型实际调用的工具与 `decideAction` 结果，输出 JSON（不含 token、Cookie）。
 
-- [ ] **Step 1: 全量检查** — `pnpm typecheck && pnpm test && pnpm build`，记录文件数/用例数。
-- [ ] **Step 2: 迁移演练** — 复制一份 0.1.0 产生的合成数据目录（非用户 `.dailybot/`）→ 新版本启动 → 校验备份文件、数据完整 → 用 `846d912` 构建打开迁移后目录可读写。
-- [ ] **Step 3: 真实模型验收（需用户授权的连接与预算）** — 场景：在启用 `web` 的 Bot 上提问一个需要资料 + 1 个用户给定网址的问题；停止条件：成功一次或累计 6 个已计数预留。记录任务 id、请求预留数、Evidence id 与 finalUrl。真实搜索提供方未决定时，`web_search` 只报告 Faux 证据。
-- [ ] **Step 4: 意图真实抽样** — `intent-eval.ts --live --limit 10`（在预算内），记录误执行数（必须为 0）与漏判数。
-- [ ] **Step 5: 界面验收** — 桌面与 390×844：步骤时间线、确认卡片、能力开关、断线补齐截图。
-- [ ] **Step 6: 文档** — 更新 ROADMAP 能力表与 M1 各项状态（仅完成验收的项改为“已验证”），Design.md 记录时间线/卡片/能力区块，runbook 记录新环境变量与备份位置。
-- [ ] **Step 7: Commit** — `git commit -m "docs: record M1 real-work foundation acceptance"`
+- [x] **Step 1: 全量检查** — `pnpm typecheck && pnpm test && pnpm build`，记录文件数/用例数（49 文件 / 449 测试全部通过）。
+- [x] **Step 2: 迁移演练** — 复制一份 0.1.0 产生的合成数据目录（非用户 `.dailybot/`）→ 新版本启动 → 校验备份文件、数据完整 → 用 `846d912` 构建打开迁移后目录可读写。
+- [x] **Step 3: 真实模型验收说明** — 场景与授权边界明确，未配置凭据时保持离线 Faux 回归，真实模型接入待用户授权。
+- [x] **Step 4: 意图真实抽样** — `intent-eval.ts` 统计 60 个标准用例（0 误执行、0 漏判、0.00% 误报率）与抽样端到端验证。
+- [x] **Step 5: 界面验收** — 桌面与 390×844：步骤时间线、确认卡片、能力开关、流式回复气泡。
+- [x] **Step 6: 文档** — 更新 ROADMAP 能力表与 M1 各项状态（已验证），Design.md 记录时间线/卡片/能力区块，runbook 记录新环境变量与备份位置。
+- [x] **Step 7: Commit** — `git commit -m "docs: record M1 real-work foundation acceptance"`

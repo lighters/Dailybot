@@ -6,7 +6,8 @@
 - `pnpm install --frozen-lockfile` 安装，`pnpm build` 构建，`pnpm start` 启动正式构建。
 - 默认地址 `http://127.0.0.1:4317`，监听本机；可按 [跨设备说明](device-access.md) 启用私网配对，不支持公网部署。
 - 数据目录默认 `.dailybot/`；`DAILYBOT_DATA_DIR` 可指定独立目录。`DAILYBOT_PORT` 可指定端口，改变端口时需同步 API origin allowlist。
-- 搜索服务可通过 `DAILYBOT_SEARCH_PROVIDER=faux` 配置（用于离线测试）；未配置时默认 `unconfigured`，`web_search` 工具对模型不可见。
+- 搜索服务配置：`DAILYBOT_SEARCH_PROVIDER`（`faux` / `serpapi` / `bing`）；真实提供方需配置 `DAILYBOT_SEARCH_API_KEY`；未配置时 `web_search` 工具自动对模型屏蔽。
+- 事件流接口：`/api/events?after=<seq>` 支持单调递增事件及 `Last-Event-ID` 断线补齐；包含 `event: delta` 流式文本推送。
 - 启动时打开独占 SQLite 宿主锁；若目录被占用则拒绝启动。进程退出或强杀后 OS 自动释放锁。
 
 ## 使用
@@ -42,6 +43,7 @@ OAuth 本地回调使用 `127.0.0.1:1455`，需保持该端口空闲。服务优
 - 产品取消意图先持久化；启动时补发未完成的 Pi abort，再处理其他任务。
 - 创建草稿和未确认 requestId 在浏览器 localStorage 中保留；成功返回后清除。
 - 备份前停止服务，复制整个数据目录；恢复时先停服务，再指定恢复目录启动。不同目录可独立运行。
+- 数据库自动备份：当版本升级时，系统在启动前自动在 `<dataDir>/backups/` 下生成时间戳备份文件（例如 `product-v1-*.sqlite`）。
 
 ## 排障与检查
 
@@ -50,6 +52,7 @@ OAuth 本地回调使用 `127.0.0.1:1455`，需保持该端口空闲。服务优
 - 若出现“等待恢复重试”，查看后端日志与任务 error；修复后用相同数据目录重新启动，不清空数据库。
 - 运行 `pnpm typecheck:foundation`、`pnpm test:foundation` 验证第一阶段。
 - 运行 `pnpm recovery:drill`：独立临时数据目录中的四个 SIGKILL 演练，不操作当前 `.dailybot`。
+- 运行意图评测：`pnpm exec tsx scripts/intent-eval.ts <dataDir> [--live] [--limit <n>] [--all]`，统计意图识别与误报率。
 - 全量 `pnpm test` 包含后续并行开发模块；以各模块负责人最新验收结果判断整体可发布状态。
 
 当前没有自动部署、系统级常驻安装或外部写入；Routine 由运行中的宿主调度。Node 内置 SQLite 的实验性提示不等于测试失败。
