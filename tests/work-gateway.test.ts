@@ -129,4 +129,27 @@ describe('restricted capability gateway',()=>{
     await expect(gateway.invoke('local-files.read',input,'invocation')).rejects.toThrow('Capability unavailable');
     await expect(f.gateway.invoke('local-files.read',{...input,relativePath:'missing'},'invocation')).rejects.toThrow(/^Capability unavailable$/);
   });
+  it('delegates web capabilities to web dependency when configured', async () => {
+    const f = await fixture();
+    await expect(
+      f.gateway.invoke('web.fetch', { url: 'http://example.com' }, 'inv')
+    ).rejects.toThrow('Capability unavailable');
+    const mockWeb = {
+      invoke: vi.fn().mockResolvedValue({
+        value: { title: 'Web' },
+        evidenceRefs: ['web_1'],
+      }),
+    };
+    const gateway = new CapabilityGateway({
+      ...f,
+      resolveContext: () => f.context,
+      source: f.sources,
+      grant: f.grants,
+      web: mockWeb,
+    });
+    const res = await gateway.invoke('web.fetch', { url: 'http://example.com' }, 'inv');
+    expect(res.evidenceRefs).toEqual(['web_1']);
+    expect(mockWeb.invoke).toHaveBeenCalledWith('web.fetch', { url: 'http://example.com' }, 'inv');
+  });
 });
+

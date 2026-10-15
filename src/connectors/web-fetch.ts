@@ -1,0 +1,324 @@
+import http from 'node:http';
+import https from 'node:https';
+import dns from 'node:dns';
+
+function parseIPv4(ip: string): [number, number, number, number] | null {
+  const parts = ip.split('.');
+  if (parts.length !== 4) return null;
+  const nums: number[] = [];
+  for (const p of parts) {
+    if (!/^\d+$/.test(p)) return null;
+    const n = Number(p);
+    if (n < 0 || n > 255 || (p.length > 1 && p.startsWith('0'))) return null;
+    nums.push(n);
+  }
+  return [nums[0], nums[1], nums[2], nums[3]];
+}
+
+function parseIPv6Words(addr: string): number[] | null {
+  let clean = addr.split('%')[0];
+  if (clean.includes('.')) {
+    const lastColon = clean.lastIndexOf(':');
+    if (lastColon === -1) return null;
+    const v4Str = clean.slice(lastColon + 1);
+    const v4 = parseIPv4(v4Str);
+    if (!v4) return null;
+    const w6 = ((v4[0] << 8) | v4[1]).toString(16);
+    const w7 = ((v4[2] << 8) | v4[3]).toString(16);
+    clean = clean.slice(0, lastColon + 1) + w6 + ':' + w7;
+  }
+  let allHex: string[];
+  if (clean.includes('::')) {
+    const halves = clean.split('::');
+    if (halves.length !== 2) return null;
+    const left = halves[0] ? halves[0].split(':') : [];
+    const right = halves[1] ? halves[1].split(':') : [];
+    const missing = 8 - (left.length + right.length);
+    if (missing < 1) return null;
+    allHex = [...left, ...new Array<string>(missing).fill('0'), ...right];
+  } else {
+    allHex = clean.split(':');
+  }
+  if (allHex.length !== 8) return null;
+  const words: number[] = [];
+  for (const part of allHex) {
+    if (!/^[0-9a-fA-F]{1,4}$/.test(part)) return null;
+    words.push(parseInt(part, 16));
+  }
+  return words;
+}
+
+export function isPublicAddress(address: string, family: 4 | 6): boolean {
+  if (family === 4) {
+    const v4 = parseIPv4(address);
+    if (!v4) return false;
+    const [a, b] = v4;
+    if (a === 0) return false;
+    if (a === 10) return false;
+    if (a === 100 && b >= 64 && b <= 127) return false;
+    if (a === 127) return false;
+    if (a === 169 && b === 254) return false;
+    if (a === 172 && b >= 16 && b <= 31) return false;
+    if (a === 192 && b === 168) return false;
+    if (a === 198 && (b === 18 || b === 19)) return false;
+    if (a >= 224) return false;
+    return true;
+  }
+
+  const words = parseIPv6Words(address);
+  if (!words) return false;
+  const [w0, w1, w2, w3, w4, w5, w6, w7] = words;
+
+  const isV4Mapped =
+    (w0 === 0 && w1 === 0 && w2 === 0 && w3 === 0 && w4 === 0 && (w5 === 0xffff || w5 === 0)) ||
+    (w0 === 0x0064 && w1 === 0xff9b && w2 === 0 && w3 === 0 && w4 === 0 && w5 === 0);
+
+  if (isV4Mapped) {
+    const b0 = (w6 >> 8) & 0xff;
+    const b1 = w6 & 0xff;
+    const b2 = (w7 >> 8) & 0xff;
+    const b3 = w7 & 0xff;
+    return isPublicAddress(`${b0}.${b1}.${b2}.${b3}`, 4);
+  }
+
+  if (words.every(w => w === 0)) return false;
+  if (w0 === 0 && w1 === 0 && w2 === 0 && w3 === 0 && w4 === 0 && w5 === 0 && w6 === 0 && w7 === 1) {
+    return false;
+  }
+  if ((w0 & 0xfe00) === 0xfc00) return false;
+  if ((w0 & 0xffc0) === 0xfe80) return false;
+  if ((w0 & 0xff00) === 0xff00) return false;
+
+  return true;
+}
+
+function decodeEntities(str: string): string {
+  return str
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;|&apos;/g, "'")
+    .replace(/&nbsp;/g, ' ')
+    .replace(/&#(\d+);/g, (_, dec: string) => {
+      try {
+        return String.fromCodePoint(parseInt(dec, 10));
+      } catch {
+        return '';
+      }
+    })
+    .replace(/&#x([0-9a-fA-F]+);/g, (_, hex: string) => {
+      try {
+        return String.fromCodePoint(parseInt(hex, 16));
+      } catch {
+        return '';
+      }
+    });
+}
+
+export function htmlToText(html: string): { title: string; text: string } {
+  const titleMatch = /<title[^>]*>([\s\S]*?)<\/title>/i.exec(html);
+  const rawTitle = titleMatch ? titleMatch[1] : '';
+  const title = decodeEntities(rawTitle).replace(/\s+/g, ' ').trim();
+
+  let body = html
+    .replace(/<!--[\s\S]*?-->/g, '')
+    .replace(/<script[^>]*>[\s\S]*?<\/script>/gi, '')
+    .replace(/<style[^>]*>[\s\S]*?<\/style>/gi, '')
+    .replace(/<noscript[^>]*>[\s\S]*?<\/noscript>/gi, '');
+
+  body = body.replace(/<\/(p|div|h[1-6]|li|blockquote|pre|article|section|header|footer|nav|tr|table)>/gi, '\n');
+  body = body.replace(/<(p|div|h[1-6]|li|blockquote|pre|article|section|header|footer|nav|tr|table|hr|br)[^>]*>/gi, '\n');
+  body = body.replace(/<[^>]+>/g, '');
+  body = decodeEntities(body);
+
+  const lines = body.split('\n').map(l => l.replace(/[ \t]+/g, ' ').trim());
+  const cleanLines: string[] = [];
+  let blankCount = 0;
+  for (const line of lines) {
+    if (!line) {
+      blankCount++;
+      if (blankCount <= 1) cleanLines.push('');
+    } else {
+      blankCount = 0;
+      cleanLines.push(line);
+    }
+  }
+  const text = cleanLines.join('\n').trim();
+  return { title, text };
+}
+
+export interface FetchPageOptions {
+  signal?: AbortSignal;
+  maxBytes?: number;
+  maxRedirects?: number;
+  lookup?: typeof dns.lookup;
+  allowedPorts?: number[];
+  allowedAddresses?: string[];
+}
+
+export async function fetchPublicPage(
+  url: string,
+  options: FetchPageOptions = {}
+): Promise<{
+  finalUrl: string;
+  status: number;
+  contentType: string;
+  title: string;
+  text: string;
+  truncated: boolean;
+}> {
+  const maxBytes = options.maxBytes ?? 2_000_000;
+  const maxRedirects = options.maxRedirects ?? 3;
+  const lookupFn = options.lookup ?? dns.lookup;
+  const signal = options.signal;
+  const allowedPorts = options.allowedPorts ?? [];
+  const allowedAddresses = options.allowedAddresses ?? [];
+
+  let currentUrl = url;
+  let redirectCount = 0;
+
+  while (true) {
+    if (signal?.aborted) throw new Error('请求已取消');
+    const parsed = new URL(currentUrl);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      throw new Error(`不支持的协议: ${parsed.protocol}`);
+    }
+    const defaultPort = parsed.protocol === 'http:' ? 80 : 443;
+    const port = parsed.port ? Number(parsed.port) : defaultPort;
+    if (port !== 80 && port !== 443 && !allowedPorts.includes(port)) {
+      throw new Error(`不允许访问端口: ${port}`);
+    }
+
+    const safeLookup = (
+      hostname: string,
+      lookupOptions: dns.LookupOptions,
+      callback: (err: NodeJS.ErrnoException | null, address: string | dns.LookupAddress[], family?: number) => void
+    ) => {
+      lookupFn(hostname, { ...lookupOptions, all: true }, (err, addresses) => {
+        if (err) {
+          callback(err, '');
+          return;
+        }
+        const list = Array.isArray(addresses)
+          ? addresses
+          : [{ address: String(addresses), family: 4 }];
+        for (const entry of list) {
+          const fam: 4 | 6 = entry.family === 6 ? 6 : 4;
+          if (
+            !isPublicAddress(entry.address, fam) &&
+            !allowedAddresses.includes(entry.address)
+          ) {
+            callback(new Error(`禁止访问私有或保留网络地址: ${entry.address}`), '');
+            return;
+          }
+        }
+        if (Array.isArray(addresses)) {
+          callback(null, addresses);
+        } else {
+          callback(null, list[0].address, list[0].family);
+        }
+      });
+    };
+
+    const transport = parsed.protocol === 'http:' ? http : https;
+    const res = await new Promise<{
+      statusCode: number;
+      headers: http.IncomingHttpHeaders;
+      body: string;
+    }>((resolve, reject) => {
+      const req = transport.request(
+        parsed,
+        {
+          method: 'GET',
+          lookup: safeLookup,
+          agent: false,
+          signal,
+          headers: {
+            'User-Agent': 'Dailybot/1.0 (+https://github.com/lighters/Dailybot)',
+            Accept: 'text/html, text/plain, application/json;q=0.9, */*;q=0.1',
+          },
+        },
+        response => {
+          const statusCode = response.statusCode ?? 200;
+          const headers = response.headers;
+
+          if ([301, 302, 303, 307, 308].includes(statusCode) && headers.location) {
+            response.resume();
+            resolve({ statusCode, headers, body: '' });
+            return;
+          }
+
+          const contentType = headers['content-type'] || '';
+          const lowerCt = contentType.toLowerCase();
+          const isAllowedType =
+            lowerCt.includes('text/html') ||
+            lowerCt.includes('text/plain') ||
+            lowerCt.includes('application/json');
+
+          if (!isAllowedType) {
+            response.destroy();
+            reject(new Error(`不支持的内容类型: ${contentType}`));
+            return;
+          }
+
+          let bytesRead = 0;
+          const chunks: Buffer[] = [];
+          response.on('data', (chunk: Buffer) => {
+            bytesRead += chunk.length;
+            if (bytesRead > maxBytes) {
+              response.destroy();
+              reject(new Error(`网页内容超出大小限制: ${maxBytes} 字节`));
+              return;
+            }
+            chunks.push(chunk);
+          });
+          response.on('end', () => {
+            const body = Buffer.concat(chunks).toString('utf8');
+            resolve({ statusCode, headers, body });
+          });
+          response.on('error', reject);
+        }
+      );
+      req.on('error', reject);
+      req.end();
+    });
+
+    if ([301, 302, 303, 307, 308].includes(res.statusCode) && res.headers.location) {
+      redirectCount++;
+      if (redirectCount > maxRedirects) {
+        throw new Error(`重定向次数过多，已超过 ${maxRedirects} 次限制`);
+      }
+      currentUrl = new URL(res.headers.location, currentUrl).toString();
+      continue;
+    }
+
+    const contentType = res.headers['content-type'] || '';
+    let title = '';
+    let rawText = '';
+    if (contentType.toLowerCase().includes('text/html')) {
+      const parsedHtml = htmlToText(res.body);
+      title = parsedHtml.title;
+      rawText = parsedHtml.text;
+    } else {
+      title = '';
+      rawText = res.body;
+    }
+
+    let text = rawText;
+    let truncated = false;
+    if (rawText.length > 8000) {
+      text = rawText.slice(0, 8000);
+      truncated = true;
+    }
+
+    return {
+      finalUrl: currentUrl,
+      status: res.statusCode,
+      contentType,
+      title,
+      text,
+      truncated,
+    };
+  }
+}

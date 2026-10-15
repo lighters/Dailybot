@@ -79,6 +79,22 @@ export const productMigrations: readonly MigrationStep[] = [
       }
     },
   },
+  {
+    to: 5,
+    up(db: DatabaseSync) {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS capability_calls(
+          id TEXT PRIMARY KEY,
+          run_id TEXT NOT NULL,
+          name TEXT NOT NULL,
+          status TEXT NOT NULL,
+          created_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_capability_calls_run
+          ON capability_calls(run_id, name);
+      `);
+    },
+  },
 ];
 
 function formatTimestamp(date: Date): string {

@@ -1,18 +1,28 @@
 import type { CapabilityResult, EvidencePort, GatewayPort, WorkContext } from '../contracts/work.js';
 import type { FilesPort, LocalFileValue } from '../connectors/port.js';
 import { authorizeSource, contentHash, unavailable, validateInput, type GrantResolver, type SourceResolver } from '../evidence/service.js';
+import type { WebCapabilityPort } from './web.js';
 export interface GatewayDependencies {
   resolveContext(invocationId: string): WorkContext | undefined;
   source: SourceResolver;
   grant: GrantResolver;
   evidence: EvidencePort;
   files: FilesPort;
+  web?: WebCapabilityPort;
   now?: () => Date;
 }
 export class CapabilityGateway implements GatewayPort {
   constructor(private readonly deps: GatewayDependencies) {}
   async invoke(name: string, args: unknown, invocationId: string): Promise<CapabilityResult> {
     try {
+      if (name.startsWith('web.')) {
+        if (!this.deps.web) return unavailable();
+        return await this.deps.web.invoke(
+          name as 'web.fetch' | 'web.search',
+          args,
+          invocationId
+        );
+      }
       if (name !== 'local-files.read' || typeof invocationId !== 'string' || !invocationId) return unavailable();
       const input = validateInput(args);
       const resolved = this.deps.resolveContext(invocationId);

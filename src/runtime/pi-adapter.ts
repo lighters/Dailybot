@@ -34,6 +34,8 @@ import { decideAction, type GuardedAction } from '../bots/action-guard.js';
 import { ProposalService, proposalSummary } from '../tasks/proposals.js';
 import { buildConversationInstructions } from './instructions.js';
 import { createLibraryTools } from '../tools/library-tools.js';
+import { createWebTools } from '../tools/web-tools.js';
+import type { WebCapability } from '../capabilities/web.js';
 
 export interface TestHooks {
   afterModelResponseHeaders?: (runId: string) => void | Promise<void>;
@@ -61,7 +63,8 @@ export class PiAdapter implements RuntimePort {
     connectedModels?: ModelService,
     workspace?: WorkspaceService,
     handoffs = new HandoffService(store, tasks, bots),
-    proposals = new ProposalService(store)
+    proposals = new ProposalService(store),
+    web?: WebCapability
   ) {
     const faux = fauxProvider();
     const respond: FauxResponseFactory = async (transcript, options) => {
@@ -423,7 +426,15 @@ export class PiAdapter implements RuntimePort {
       },
     });
     const libraryTools = createLibraryTools({ tasks, store });
-    const toolSet = [simulate, create, routine, delegate, ...libraryTools];
+    const webTools = web ? createWebTools({ web }) : [];
+    const toolSet = [
+      simulate,
+      create,
+      routine,
+      delegate,
+      ...libraryTools,
+      ...webTools,
+    ];
     const registry = createRegistry();
     registry.install(
       defineExtension({ name: 'dailybot.simulation', tools: toolSet })
@@ -468,6 +479,9 @@ export class PiAdapter implements RuntimePort {
               if (t.name === 'delegate_to_bot') return allowedDelegate;
               if (t.name === 'library_search' || t.name === 'library_read') {
                 return true;
+              }
+              if (t.name === 'web_fetch') {
+                return Boolean(task.capabilities?.web);
               }
               return !live;
             });
