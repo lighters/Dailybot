@@ -24,7 +24,7 @@ export function configureNetwork() {
     } catch { /* No system proxy: retain ordinary networking. */ }
   }
   // Node 24.19+ exposes the native proxy dispatcher; no global environment/profile changes.
-  const native = (http as unknown as { setGlobalProxyFromEnv?: (env: Record<string, string | undefined>) => () => void }).setGlobalProxyFromEnv;
+  const native = typeof http.setGlobalProxyFromEnv === 'function' ? http.setGlobalProxyFromEnv : undefined;
   if (source !== 'direct') {
     selectedProxy = environment.HTTPS_PROXY ?? environment.https_proxy ?? environment.HTTP_PROXY ?? environment.http_proxy;
     if (!native) throw new Error('代理连接需要 Node 24.19 或更新版本');
