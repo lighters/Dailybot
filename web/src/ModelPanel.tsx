@@ -8,10 +8,10 @@ type Connection = {
   liveLimit: number;
   liveUsed: number;
   lifetimeLiveUsed?: number;
+  maxConcurrentRequests?: number;
   budget: {
     dailyLiveRequests: number;
     perTaskRequests: number;
-    maxConcurrentRequests?: number;
   };
   catalog: { id: string; name: string }[];
   login: { status: string; url?: string; message?: string };
@@ -39,7 +39,7 @@ export function ModelPanel({ onClose, onChanged }: { onClose: () => void; onChan
           if (!budgetDirty.current) {
             setDailyLimit(s.budget.dailyLiveRequests);
             setTaskLimit(s.budget.perTaskRequests);
-            setMaxConcurrent(s.budget.maxConcurrentRequests ?? 2);
+            setMaxConcurrent(s.maxConcurrentRequests ?? 2);
           }
           if (!modelDirty.current) {
             setModelId(s.modelId || 'gpt-6.1-sol');

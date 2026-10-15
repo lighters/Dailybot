@@ -14,16 +14,13 @@ export function readRuntimeSettings(store: ProductStore): RuntimeSettings {
 export interface BudgetSettings {
   dailyLiveRequests: number;
   perTaskRequests: number;
-  maxConcurrentRequests?: number;
 }
 export const DEFAULT_BUDGET: Readonly<BudgetSettings> = {
   dailyLiveRequests: 100,
   perTaskRequests: 12,
 };
 export function readBudgetSettings(store: ProductStore): BudgetSettings {
-  const budget = store.get<BudgetSettings>('settings', 'model-budget') ?? { ...DEFAULT_BUDGET };
-  const runtime = readRuntimeSettings(store);
-  return { ...budget, maxConcurrentRequests: runtime.maxConcurrentRequests };
+  return store.get<BudgetSettings>('settings', 'model-budget') ?? { ...DEFAULT_BUDGET };
 }
 export function updateBudgetSettings(store: ProductStore, input: unknown): BudgetSettings {
   if (!input || typeof input !== 'object' || Array.isArray(input)) throw new AppError('模型预算设置无效');
@@ -60,7 +57,7 @@ export function updateBudgetSettings(store: ProductStore, input: unknown): Budge
     perTaskRequests: value.perTaskRequests,
   };
   store.put('settings', 'model-budget', budget);
-  return readBudgetSettings(store);
+  return budget;
 }
 /** China Standard Time day boundaries expressed as UTC instants, with no locale dependency. */
 export function shanghaiDayWindow(now = Date.now()) {

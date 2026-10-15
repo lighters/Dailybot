@@ -6,7 +6,12 @@ import { openaiProvider } from '@earendil-works/pi-ai/providers/openai';
 import { FileCredentials } from './credentials.js';
 import { ProductStore } from '../storage/product-store.js';
 import { AppError, type ModelSelection } from '../contracts/domain.js';
-import { readBudgetSettings, todayLiveCalls, updateBudgetSettings } from './budget-settings.js';
+import {
+  readBudgetSettings,
+  readRuntimeSettings,
+  todayLiveCalls,
+  updateBudgetSettings,
+} from './budget-settings.js';
 export class ModelService {
   readonly credentials: FileCredentials;
   readonly models: ReturnType<typeof createModels>;
@@ -32,8 +37,17 @@ export class ModelService {
     const credential = await this.credentials.read('openai');
     const selected = this.selection();
     const budget = readBudgetSettings(this.store);
-    return { ...selected, defaultModelId: 'gpt-6.1-sol', connected: credential?.type === 'oauth', login: { ...this.login }, budget,
-      liveLimit: budget.dailyLiveRequests, liveUsed: todayLiveCalls(this.store), lifetimeLiveUsed: this.store.liveCalls(),
+    const runtime = readRuntimeSettings(this.store);
+    return {
+      ...selected,
+      defaultModelId: 'gpt-6.1-sol',
+      connected: credential?.type === 'oauth',
+      login: { ...this.login },
+      budget,
+      maxConcurrentRequests: runtime.maxConcurrentRequests,
+      liveLimit: budget.dailyLiveRequests,
+      liveUsed: todayLiveCalls(this.store),
+      lifetimeLiveUsed: this.store.liveCalls(),
       catalog: this.provider.getModels().filter(m => /^gpt-(?:5|6)/u.test(m.id)).map(m => ({ id: m.id, name: m.name })),
     };
   }
