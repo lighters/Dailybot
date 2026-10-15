@@ -6,6 +6,7 @@ import type { TaskService } from '../tasks/service.js';
 import type { BotService } from '../bots/service.js';
 import type { BotCapabilityService } from '../bots/capabilities.js';
 import { fetchPublicPage } from '../connectors/web-fetch.js';
+import type { SearchProvider } from '../connectors/search.js';
 
 export interface WebEvidence {
   evidenceId: string;
@@ -34,7 +35,8 @@ export class WebCapability implements WebCapabilityPort {
     private tasks: TaskService,
     private bots: BotService,
     private capabilities: BotCapabilityService,
-    private fetcher: typeof fetchPublicPage = fetchPublicPage
+    private fetcher: typeof fetchPublicPage = fetchPublicPage,
+    private searchProvider?: SearchProvider
   ) {}
 
   async invoke(
@@ -135,6 +137,47 @@ export class WebCapability implements WebCapabilityPort {
           truncated: page.truncated,
         },
         evidenceRefs: [evidenceId],
+      };
+    }
+
+    if (name === 'web.search') {
+      if (!this.searchProvider) {
+        this.store.db
+          .prepare('UPDATE capability_calls SET status = ? WHERE id = ?')
+          .run('failed', callId);
+        return unavailable();
+      }
+      if (!args || typeof args !== 'object' || Array.isArray(args)) {
+        this.store.db
+          .prepare('UPDATE capability_calls SET status = ? WHERE id = ?')
+          .run('failed', callId);
+        return unavailable();
+      }
+      const query = (args as { query?: unknown }).query;
+      if (typeof query !== 'string' || !query.trim() || query.length > 200) {
+        this.store.db
+          .prepare('UPDATE capability_calls SET status = ? WHERE id = ?')
+          .run('failed', callId);
+        return unavailable();
+      }
+
+      let hits;
+      try {
+        hits = await this.searchProvider.search(query.trim(), { limit: 5, signal });
+      } catch {
+        this.store.db
+          .prepare('UPDATE capability_calls SET status = ? WHERE id = ?')
+          .run('failed', callId);
+        return unavailable();
+      }
+
+      this.store.db
+        .prepare('UPDATE capability_calls SET status = ? WHERE id = ?')
+        .run('succeeded', callId);
+
+      return {
+        value: { hits },
+        evidenceRefs: [],
       };
     }
 

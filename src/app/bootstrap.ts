@@ -13,8 +13,15 @@ import { HandoffService } from '../tasks/handoff.js';
 import { ProposalService } from '../tasks/proposals.js';
 import { BotCapabilityService } from '../bots/capabilities.js';
 import { WebCapability } from '../capabilities/web.js';
+import { searchProviderFromEnv, type SearchProvider } from '../connectors/search.js';
 
-export interface AppOptions { dataDir: string; delayMs?: number; maxRequests?: number; testHooks?: TestHooks }
+export interface AppOptions {
+  dataDir: string;
+  delayMs?: number;
+  maxRequests?: number;
+  testHooks?: TestHooks;
+  searchProvider?: SearchProvider;
+}
 export async function openApplication(options: AppOptions) {
   const dir = resolve(options.dataDir); await mkdir(dir, { recursive: true, mode: 0o700 });
   // An OS-backed SQLite exclusive lock survives no process: SIGKILL releases it automatically.
@@ -45,7 +52,16 @@ export async function openApplication(options: AppOptions) {
     const library = new LibraryService(store, bots);
     const handoffs = new HandoffService(store, tasks, bots, capabilities);
     const proposals = new ProposalService(store, bots, workspace, tasks);
-    const web = new WebCapability(store, tasks, bots, capabilities);
+    const searchProvider =
+      options.searchProvider ?? searchProviderFromEnv(process.env);
+    const web = new WebCapability(
+      store,
+      tasks,
+      bots,
+      capabilities,
+      undefined,
+      searchProvider
+    );
     runtime = await PiAdapter.open(
       join(dir, 'runtime.sqlite'),
       store,
@@ -56,7 +72,8 @@ export async function openApplication(options: AppOptions) {
       workspace,
       handoffs,
       proposals,
-      web
+      web,
+      searchProvider
     );
     // Repair cancellation before allowing another run to resume the shared Pi scheduler.
     for (const task of tasks.list().filter(t => t.cancellationPending)) {
@@ -81,6 +98,7 @@ export async function openApplication(options: AppOptions) {
       proposals,
       capabilities,
       web,
+      searchProvider,
       runtime: pi,
       dispatcher,
       cancelTask: (id: string) => dispatcher.cancel(id), archiveBot,

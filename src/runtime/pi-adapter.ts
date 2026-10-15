@@ -36,6 +36,7 @@ import { buildConversationInstructions } from './instructions.js';
 import { createLibraryTools } from '../tools/library-tools.js';
 import { createWebTools } from '../tools/web-tools.js';
 import type { WebCapability } from '../capabilities/web.js';
+import type { SearchProvider } from '../connectors/search.js';
 
 export interface TestHooks {
   afterModelResponseHeaders?: (runId: string) => void | Promise<void>;
@@ -52,8 +53,16 @@ export interface TestHooks {
 const context = BACKGROUND_CONTEXT;
 
 export class PiAdapter implements RuntimePort {
-  private constructor(readonly harness: Harness, private root: Conversation, readonly budget: RequestBudget,
-    private tasks: TaskService, private hooks: TestHooks, private toolSet: ToolRegistration[], private store: ProductStore) {}
+  private constructor(
+    readonly harness: Harness,
+    private root: Conversation,
+    readonly budget: RequestBudget,
+    private tasks: TaskService,
+    private hooks: TestHooks,
+    private toolSet: ToolRegistration[],
+    private store: ProductStore,
+    private hasSearchProvider = false
+  ) {}
   static async open(
     path: string,
     store: ProductStore,
@@ -64,7 +73,8 @@ export class PiAdapter implements RuntimePort {
     workspace?: WorkspaceService,
     handoffs = new HandoffService(store, tasks, bots),
     proposals = new ProposalService(store),
-    web?: WebCapability
+    web?: WebCapability,
+    searchProvider?: SearchProvider
   ) {
     const faux = fauxProvider();
     const respond: FauxResponseFactory = async (transcript, options) => {
@@ -458,7 +468,16 @@ export class PiAdapter implements RuntimePort {
       context
     );
     const root = await harness.root(context);
-    return new PiAdapter(harness, root, budget, tasks, hooks, toolSet, store);
+    return new PiAdapter(
+      harness,
+      root,
+      budget,
+      tasks,
+      hooks,
+      toolSet,
+      store,
+      Boolean(searchProvider)
+    );
   }
   async run(task: TaskRecord) {
     const id = await this.root.commit(async tx => {
@@ -483,6 +502,9 @@ export class PiAdapter implements RuntimePort {
               if (t.name === 'web_fetch') {
                 return Boolean(task.capabilities?.web);
               }
+              if (t.name === 'web_search') {
+                return Boolean(this.hasSearchProvider && task.capabilities?.web);
+              }
               return !live;
             });
       const instructions = buildConversationInstructions({
@@ -491,6 +513,7 @@ export class PiAdapter implements RuntimePort {
         allowedCreate,
         allowedRoutine,
         allowedDelegate,
+        hasSearchProvider: this.hasSearchProvider,
       });
       await configure(tx, child.id, {
         model: { provider: task.model?.providerId ?? 'faux', modelId: task.model?.modelId ?? 'faux-1' },

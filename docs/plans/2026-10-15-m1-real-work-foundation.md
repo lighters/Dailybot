@@ -496,11 +496,11 @@ test('evidence is deduplicated on replay', ...)
 - `export function searchProviderFromEnv(env: NodeJS.ProcessEnv): SearchProvider | undefined`：`DAILYBOT_SEARCH_PROVIDER` 未设置 → `undefined`；`faux` → 空 fixtures 的 Faux；其他值抛 `Error('未知搜索提供方')`。
 - 工具 `web_search({ query: string /* 1..200 */ })`：仅在提供方存在且 `task.capabilities?.web` 时可见；返回 `{ hits: SearchHit[] }`（最多 5 条），每条命中只是候选，正文须再用 `web_fetch` 读取后才能作为来源。
 
-- [ ] **Step 1: 写失败测试**：无提供方时工具不可见；Faux 提供方返回 fixtures；超过每任务 4 次被拒；撤权后被拒。
-- [ ] **Step 2: 运行确认失败**。
-- [ ] **Step 3: 实现**；在 `runbook.md` 记录环境变量。
-- [ ] **Step 4: 运行通过** — `pnpm test` PASS。
-- [ ] **Step 5: Commit** — `git commit -m "feat(capabilities): add search provider port and web_search tool"`
+- [x] **Step 1: 写失败测试**：无提供方时工具不可见；Faux 提供方返回 fixtures；超过每任务 4 次被拒；撤权后被拒。
+- [x] **Step 2: 运行确认失败**。
+- [x] **Step 3: 实现**；在 `runbook.md` 记录环境变量。
+- [x] **Step 4: 运行通过** — `pnpm test` PASS。
+- [x] **Step 5: Commit** — `git commit -m "feat(capabilities): add search provider port and web_search tool"`
 - **阻塞说明**：真实提供方实现依赖“搜索提供方与费用范围”决定（见 ROADMAP M1 依赖）。决定后新增一个实现 `SearchProvider` 的文件与一条 `searchProviderFromEnv` 分支，凭据走 Dailybot 自身授权存储，不读取其他应用令牌。
 
 ### Task 15（P1）: 并发配置、聊天优先与事件驱动等待（R1-06）

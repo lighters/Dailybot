@@ -6,6 +6,7 @@
 - `pnpm install --frozen-lockfile` 安装，`pnpm build` 构建，`pnpm start` 启动正式构建。
 - 默认地址 `http://127.0.0.1:4317`，监听本机；可按 [跨设备说明](device-access.md) 启用私网配对，不支持公网部署。
 - 数据目录默认 `.dailybot/`；`DAILYBOT_DATA_DIR` 可指定独立目录。`DAILYBOT_PORT` 可指定端口，改变端口时需同步 API origin allowlist。
+- 搜索服务可通过 `DAILYBOT_SEARCH_PROVIDER=faux` 配置（用于离线测试）；未配置时默认 `unconfigured`，`web_search` 工具对模型不可见。
 - 启动时打开独占 SQLite 宿主锁；若目录被占用则拒绝启动。进程退出或强杀后 OS 自动释放锁。
 
 ## 使用

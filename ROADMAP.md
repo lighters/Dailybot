@@ -19,7 +19,7 @@
 | 到点执行与恢复 | 已验证 | 运行中的单宿主自动调度、错过周期合并补跑、结果回传与稳定身份；[执行验收](docs/operations/routine-execution-acceptance.md)。不具备关闭宿主后持续运行能力。 |
 | Library 与成果 | 已验证 | UTF-8 文本导入、版本编辑、冻结快照、原文与回复 Markdown 下载；[最近验收](docs/operations/grokbot-iteration-acceptance.md)。任务只注入最近 6 条、每条 2000 字；没有检索、PDF/DOCX 索引或完整来源核验流程。 |
 | 主助手协调专业 Bot | 已验证，范围有限 | 明确交办一个已有 Bot，独立子目标、共享预算/取消、结果汇总；真实 GPT-6.1 Sol 已验证。群聊和多目标汇总待接入。 |
-| 联网研究与只读工具 | 待实现 | 真实模型模式下没有任何工作工具（无搜索、网页读取或资料检索），回答只来自模型自身和注入的资料快照。 |
+| 联网研究与只读工具 | 部分验证 | 已支持每 Bot web 开关、SSRF 安全 web_fetch 与证据落地、搜索端口与 web_search 候选检索（Faux 验证）。真实搜索待接入。 |
 | 实时进度 | 部分 | 任务阶段文字可见；前端以 0.8–1 秒全量轮询，没有事件流、工具步骤时间线或流式回复。 |
 | 多 Bot、证据与结构化成果 | 离线扩展 | `openWorkApplication` 的 Gateway/Evidence、Delegation、Meeting/Artifact；[离线验收](docs/operations/parallel-work.md)。主宿主使用 `openApplication`，不能把两条路径混为已接通。 |
 | 登录并操作应用 | 待实现 | 没有外部工作 Connector。ChatGPT 授权仅解决模型连接，不授予日历、文档、群消息权限。 |

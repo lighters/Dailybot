@@ -52,5 +52,49 @@ export function createWebTools(options: {
     },
   });
 
-  return [webFetch];
+  const webSearch = defineTool({
+    name: 'web_search',
+    description:
+      '通过搜索服务检索公开网页，返回最多 5 条候选网页标题、网址与摘要。要作为证据引用，须再调用 web_fetch 读取正文。',
+    replay: 'safe',
+    parameters: Type.Object({
+      query: Type.String({
+        minLength: 1,
+        maxLength: 200,
+        description: '搜索关键词',
+      }),
+    }),
+    execute: async (args, api, ctx) => {
+      const runId = await runIdFor(api as RunScopeApi, ctx);
+      try {
+        const result = await web.invoke(
+          'web.search',
+          { query: args.query },
+          runId,
+          ctx.abortSignal
+        );
+        return {
+          content: [
+            {
+              type: 'text' as const,
+              text: JSON.stringify(result.value),
+            },
+          ],
+        };
+      } catch (err) {
+        return {
+          content: [
+            {
+              type: 'text' as const,
+              text: JSON.stringify({
+                error: err instanceof Error ? err.message : '搜索失败',
+              }),
+            },
+          ],
+        };
+      }
+    },
+  });
+
+  return [webFetch, webSearch];
 }

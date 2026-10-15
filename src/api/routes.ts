@@ -26,7 +26,7 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
   server.get('/api/status', async () => ({
     mode: app.models.selection().mode,
     runtime: 'Pi Durable 1.1.0',
-    webSearch: 'unconfigured',
+    webSearch: app.searchProvider ? app.searchProvider.id : 'unconfigured',
     ...app.metrics(),
   }));
   server.get('/api/models', async () => app.models.status());
