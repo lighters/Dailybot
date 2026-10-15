@@ -1,5 +1,7 @@
 # Parallel backend implementation — 2026-10-13
 
+Historical record: file ownership and repository state below describe that implementation phase. Current development rules and sequencing are in [AGENTS.md](../../AGENTS.md) and [ROADMAP.md](../../ROADMAP.md).
+
 Scope: P1 restricted local files/evidence, P2 bounded delegation, P3 validated meeting artifacts, integrated offline with Faux. Calendar, real model, external actions, UI and deployment remain outside this implementation.
 
 Ruling: The existing P0/P0b chat owns all existing files, including domain.ts, product-store.ts, runtime/*, tasks/*, bootstrap.ts, API, Web, tests and progress.md. This chat adds separate extension modules and composition; no Git repository exists and no Git initialization is requested.

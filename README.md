@@ -26,12 +26,13 @@ pnpm test:foundation
 pnpm recovery:drill
 ```
 
-完整项目检查仍为 `pnpm typecheck` 和 `pnpm test`；它们也包含另一个聊天正在开发的后续模块，不能与基础阶段检查混为一谈。
+完整项目检查仍为 `pnpm typecheck` 和 `pnpm test`；它们也包含独立的 `work-*` 扩展，不能与基础阶段检查或真实集成验收混为一谈。
 
 默认数据在 `.dailybot/`，可用 `DAILYBOT_DATA_DIR` 指定其他目录。服务仅监听本机地址，一个数据目录只能由一个宿主占用。停止服务再备份整个目录；不要只复制活动 SQLite 主文件。
 
 ## 项目文档
 
+- [开发协作规则](AGENTS.md) · [Roadmap](ROADMAP.md)：当前能力、Grok Bot 对照、阶段排期与验收门槛。
 - [详细设计方案](docs/design/dailybot-design.md)：产品目标、Pi Durable 职责边界、协作协议、状态与存储、首版 MVP。
 - [MVP 实现计划](docs/plans/dailybot-mvp-plan.md)：模块结构、接口、实施顺序、验证与验收要求。
 - [界面设计](Design.md) · [电脑/手机共享访问](docs/operations/device-access.md)。
@@ -39,6 +40,6 @@ pnpm recovery:drill
 - [Grok Bot 对照迭代](docs/plans/grokbot-iteration-20261015.md) · [资料、协作与成果验收](docs/operations/grokbot-iteration-acceptance.md)。
 - [第一阶段验收](docs/operations/foundation-acceptance.md) · [运行说明](docs/operations/runbook.md)。
 
-首版支持一句话创建 Bot、独立聊天与记忆范围、角色编辑、按需协作、持久任务、站内提醒，以及一个受控任务写入能力。会议与研究是可选模板，会议准备与会后跟进是首个验收场景。
+会议与研究是可选模板，会议准备与会后跟进是首个完整工作闭环的验收方向。长期记忆、外部通知和受控外部写入属于后续规划；当前支持各 Bot 的聊天历史与 Library 快照，不能等同于这些完整能力。
 
 以 [xAI Grok Bot](https://x.ai/bot) 的持续工作体验为产品参考；模型、工具连接和部署环境保持可替换。
