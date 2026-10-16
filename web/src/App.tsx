@@ -224,7 +224,12 @@ export function App() {
       <button className="rail-button new-bot" title="新建 Bot" aria-label="新建 Bot" onClick={() => setCreating(true)}><Icon name="plus"/></button>
       <div className="sidebar-footer">
         <button className="rail-button" title={showAll ? '显示活跃 Bot' : '显示隐藏与归档的 Bot'} aria-label={showAll ? '显示活跃 Bot' : '显示隐藏与归档的 Bot'} aria-pressed={showAll} onClick={() => setShowAll(!showAll)}><Icon name="archive"/></button>
-        <button className={`rail-button connection-button ${mode === 'chatgpt' ? 'is-connected' : ''}`} title={`连接模型 · ${calls} 次请求`} aria-label="连接模型" onClick={() => setModelPanel(true)}><Icon name="settings"/><span className="connection-dot"/></button>
+        <button
+          className={`rail-button connection-button ${mode === 'live' ? 'is-connected' : ''}`}
+          title={`连接模型 · ${calls} 次请求`}
+          aria-label="连接模型"
+          onClick={() => setModelPanel(true)}
+        ><Icon name="settings"/><span className="connection-dot"/></button>
         <button className="account-avatar" title="打开使用指南" aria-label="打开使用指南" onClick={() => setOnboarding(true)}>M</button>
       </div>
     </nav>
@@ -400,7 +405,10 @@ export function App() {
         {current?.status !== 'active' && current ? <div className="archived-notice">此 Bot 已归档，聊天记录仍保留。<button onClick={() => setEditing(true)}>恢复 Bot</button></div> : <form className="composer" onSubmit={send}>
           <textarea ref={composerInput} id="chat-composer" aria-label="交代任务" placeholder={current ? `给 ${current.name} 交代一件事…` : '交代一件事…'} value={draft} maxLength={8000} onChange={e => updateDraft(e.target.value)} disabled={sending} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void send(e); } }}/>
           <div className="composer-bottom"><span>Enter 发送 · Shift + Enter 换行</span><button type="submit" aria-label="发送消息" disabled={sending || !draft.trim() || !current}>{sending ? <span className="send-loading">…</span> : <Icon name="arrow"/>}</button></div>
-        </form>}<p className="composer-note"><span className={`mode-dot ${mode === 'chatgpt' ? 'connected' : ''}`}/>{mode === 'chatgpt' ? '已连接 ChatGPT' : '模拟模式'} <span>·</span> 消息与任务本地保存 <button onClick={() => setModelPanel(true)}>模型设置</button></p>
+        </form>}<p className="composer-note">
+          <span className={`mode-dot ${mode === 'live' ? 'connected' : ''}`}/>
+          {mode === 'live' ? '已连接模型' : '模拟模式'} <span>·</span> 消息与任务本地保存 <button onClick={() => setModelPanel(true)}>模型设置</button>
+        </p>
       </div>
     </section>{showTasks && <div className="task-drawer"><button className="drawer-close icon-button" aria-label="关闭工作记录" onClick={() => setShowTasks(false)}><Icon name="close"/></button><TaskPanel tasks={chat?.tasks ?? []} onRetry={id => void retryReply(id)} retryingTaskId={retryingTaskId} onCancel={id => { void api(`/api/tasks/${id}/cancel`, {}).then(() => refresh()).catch(e => setError(e.message)); }}/></div>}{detailsOpen && current && <BotDetails key={current.botId} bot={current} tasks={chat?.tasks ?? []} onClose={() => setDetailsOpen(false)} onUpdated={onUpdated} onRetry={id => void retryReply(id)} retryingTaskId={retryingTaskId} onOpenTask={openTask}/>}</div>
     </main>

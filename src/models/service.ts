@@ -14,13 +14,51 @@ import {
 } from './budget-settings.js';
 import { readContextSettings, updateContextSettings } from '../bots/summary.js';
 import type { RequestBudget } from '../runtime/budget.js';
+import { ModelHealth } from './routing/health.js';
+import { ModelRouter } from './routing/router.js';
+
+const RESERVED_PROVIDERS: ReadonlySet<string> = new Set(['faux', 'dailybot']);
+const LOGIN_TIMEOUT_MS = 5 * 60_000;
+const PROVIDER_MISSING = '模型服务不存在';
+const LOGIN_BUSY = '已有一个授权正在进行';
+const OAUTH_UNSUPPORTED = '该模型服务不支持订阅授权';
+const API_KEY_NOT_SAVED = 'API key 未保存，请检查后重试';
+const NETWORK_CODES = /^(?:ECONNRESET|ECONNREFUSED|ENOTFOUND|ETIMEDOUT|EADDRINUSE|EACCES|UND_ERR_CONNECT_TIMEOUT)$/u;
+
+type AuthKind = 'oauth' | 'api_key';
+type ConnectionStatus = 'disconnected' | 'connected' | 'needs_reauth';
+interface LoginState {
+  status: 'idle' | 'pending' | 'connected' | 'failed';
+  providerId?: string;
+  url?: string;
+  host?: string;
+  message?: string;
+}
+export interface ConnectionInfo {
+  providerId: string;
+  name: string;
+  authTypes: { type: AuthKind; name: string; subscription: boolean }[];
+  status: ConnectionStatus;
+  connectedType?: AuthKind;
+}
+
+function connectionRank(connection: ConnectionInfo): number {
+  if (connection.status !== 'disconnected') return 0;
+  return connection.authTypes.some(auth => auth.subscription) ? 1 : 2;
+}
+function compareConnections(left: ConnectionInfo, right: ConnectionInfo): number {
+  return connectionRank(left) - connectionRank(right) || left.name.localeCompare(right.name);
+}
+
 export class ModelService {
+  readonly health: ModelHealth;
+  readonly router: ModelRouter;
   readonly credentials: FileCredentials;
   readonly models: ReturnType<typeof createModels>;
   readonly provider: Provider;
   /** Unwrapped providers for the router, which reserves budget per candidate attempt itself. */
   readonly rawProviders: ReadonlyMap<string, Provider>;
-  private login: { status: 'idle' | 'pending' | 'connected' | 'failed'; url?: string; message?: string } = { status: 'idle' };
+  private login: LoginState = { status: 'idle' };
   private controller?: AbortController;
   private loginWork?: Promise<void>;
   private manual?: (value: string) => void;
@@ -36,7 +74,8 @@ export class ModelService {
     const openai = raw.get('openai');
     if (!openai) throw new Error('Pi 模型目录缺少 openai');
     this.provider = openai;
-    if (!this.models.getModel('openai', 'gpt-6.1-sol')) throw new Error('Pi 模型目录缺少 gpt-6.1-sol');
+    this.health = new ModelHealth(store);
+    this.router = new ModelRouter({ models: this.models, health: this.health });
     const selected = store.get<ModelSelection>('settings', 'model');
     if (selected?.mode === 'chatgpt' && selected.providerId === 'openai' && selected.modelId === 'gpt-6-astra') {
       store.put('settings', 'model', { ...selected, modelId: 'gpt-6.1-sol' });
@@ -44,48 +83,73 @@ export class ModelService {
     if (!store.get('settings', 'host-id')) store.put('settings', 'host-id', randomUUID());
   }
   selection(): ModelSelection { return this.store.get<ModelSelection>('settings', 'model') ?? { mode: 'simulation', providerId: 'faux', modelId: 'faux-1' }; }
+  async connections(): Promise<ConnectionInfo[]> {
+    const stored = new Map<string, AuthKind>();
+    for (const info of await this.credentials.list()) stored.set(info.providerId, info.type);
+    const items: ConnectionInfo[] = [];
+    for (const provider of this.rawProviders.values()) {
+      if (RESERVED_PROVIDERS.has(provider.id)) continue;
+      const authTypes: ConnectionInfo['authTypes'] = [];
+      const { oauth, apiKey } = provider.auth;
+      if (oauth) authTypes.push({ type: 'oauth', name: oauth.name, subscription: oauth.isSubscription === true });
+      if (apiKey?.login) authTypes.push({ type: 'api_key', name: apiKey.name, subscription: false });
+      const connectedType = stored.get(provider.id);
+      let status: ConnectionStatus = 'disconnected';
+      if (connectedType) status = this.health.needsReauth(provider.id) ? 'needs_reauth' : 'connected';
+      items.push({ providerId: provider.id, name: provider.name, authTypes, status, connectedType });
+    }
+    return items.sort(compareConnections);
+  }
   async status() {
-    const credential = await this.credentials.read('openai');
-    const selected = this.selection();
     const budget = readBudgetSettings(this.store);
     const runtime = readRuntimeSettings(this.store);
     const context = readContextSettings(this.store);
     return {
-      ...selected,
-      defaultModelId: 'gpt-6.1-sol',
-      connected: credential?.type === 'oauth',
-      login: { ...this.login },
+      connections: await this.connections(),
+      routing: this.router.preview(),
       budget,
       maxConcurrentRequests: runtime.maxConcurrentRequests,
       autoSummary: context.autoSummary,
       liveLimit: budget.dailyLiveRequests,
       liveUsed: todayLiveCalls(this.store),
       lifetimeLiveUsed: this.store.liveCalls(),
-      catalog: this.provider.getModels().filter(m => /^gpt-(?:5|6)/u.test(m.id)).map(m => ({ id: m.id, name: m.name })),
+      login: { ...this.login },
     };
   }
   async updateBudget(input: unknown) { updateBudgetSettings(this.store, input); return this.status(); }
   async updateContext(input: unknown) { updateContextSettings(this.store, input); return this.status(); }
-  async activate(modelId: string) {
-    if (!(await this.credentials.read('openai'))) throw new AppError('请先完成 ChatGPT 授权', 409);
-    if (!this.models.getModel('openai', modelId)) throw new AppError('所选模型不在 Pi 目录中');
-    const selection: ModelSelection = { mode: 'chatgpt', providerId: 'openai', modelId };
-    this.store.put('settings', 'model', selection); return this.status();
+  requireProvider(providerId: string): Provider {
+    const provider = this.rawProviders.get(providerId);
+    if (!provider || RESERVED_PROVIDERS.has(providerId)) throw new AppError(PROVIDER_MISSING, 404);
+    return provider;
   }
-  async simulation() { this.store.put('settings', 'model', { mode: 'simulation', providerId: 'faux', modelId: 'faux-1' }); return this.status(); }
-  async beginLogin() {
-    if (this.login.status === 'pending') return this.status();
-    this.controller = new AbortController(); const controller = this.controller;
-    const timeout = setTimeout(() => controller.abort(), 5 * 60_000); timeout.unref();
-    this.login = { status: 'pending', message: '正在准备 ChatGPT 授权页面' };
+  private async connectionChanged(providerId: string) {
+    this.health.clearProvider(providerId);
+    await this.router.refresh();
+  }
+  async beginLogin(providerId: string) {
+    const provider = this.requireProvider(providerId);
+    if (this.login.status === 'pending') throw new AppError(LOGIN_BUSY, 409);
+    if (!provider.auth.oauth) throw new AppError(OAUTH_UNSUPPORTED);
+    const controller = new AbortController();
+    this.controller = controller;
+    const timeout = setTimeout(() => controller.abort(), LOGIN_TIMEOUT_MS);
+    timeout.unref();
+    this.login = { status: 'pending', providerId, message: `正在准备 ${provider.name} 授权页面` };
     const interaction: AuthInteraction = {
       signal: controller.signal,
       notify: event => {
         if (event.type === 'auth_url') {
           const url = new URL(event.url);
-          if (url.protocol !== 'https:' || url.hostname !== 'auth.openai.com') throw new Error('Unexpected authorization destination');
-          this.login = { status: 'pending', url: event.url, message: '请在浏览器完成登录并允许 Dailybot 使用 ChatGPT 订阅' };
-        } else if (event.type === 'progress') this.login.message = '正在完成 ChatGPT 授权';
+          if (url.protocol !== 'https:') throw new Error('Unexpected authorization destination');
+          this.login = {
+            status: 'pending',
+            providerId,
+            url: event.url,
+            host: url.hostname,
+            message: `请在浏览器完成登录并允许 Dailybot 使用 ${provider.name}`,
+          };
+        } else if (event.type === 'progress') this.login.message = `正在完成 ${provider.name} 授权`;
       },
       prompt: prompt => new Promise<string>((resolve, reject) => {
         this.manual = resolve;
@@ -93,16 +157,40 @@ export class ModelService {
         signal?.addEventListener('abort', () => { this.manual = undefined; reject(new Error('Login cancelled')); }, { once: true });
       }),
     };
-    this.loginWork = this.models.login('openai', 'oauth', interaction, { agentName: 'Dailybot', getDeviceId: () => this.store.get<string>('settings', 'host-id')! })
-      .then(() => { this.login = { status: 'connected', message: 'ChatGPT 已授权，请选择模型' }; })
+    const options = { agentName: 'Dailybot', getDeviceId: () => this.store.get<string>('settings', 'host-id')! };
+    this.loginWork = this.models.login(providerId, 'oauth', interaction, options)
+      .then(async () => {
+        await this.connectionChanged(providerId);
+        this.login = { status: 'connected', providerId, message: `${provider.name} 已授权` };
+      })
       .catch(error => {
         // Expose only known transport/status classifications, never OAuth response bodies or tokens.
-        const codes = [error?.code, error?.cause?.code, ...(error?.cause?.errors ?? []).map((e: { code?: string }) => e.code)]
-          .filter((code: unknown): code is string => typeof code === 'string' && /^(?:ECONNRESET|ECONNREFUSED|ENOTFOUND|ETIMEDOUT|EADDRINUSE|EACCES|UND_ERR_CONNECT_TIMEOUT)$/u.test(code));
+        const causes: { code?: string }[] = error?.cause?.errors ?? [];
+        const codes = [error?.code, error?.cause?.code, ...causes.map(cause => cause.code)]
+          .filter((code: unknown): code is string => typeof code === 'string' && NETWORK_CODES.test(code));
         const status = typeof error?.message === 'string' ? error.message.match(/token request failed \((\d{3})\)/u)?.[1] : undefined;
-        this.login = { status: 'failed', message: `ChatGPT 授权未完成${codes.length ? `（${codes.join(', ')}）` : status ? `（HTTP ${status}）` : ''}。请检查网络连接后重试。` };
+        const detail = codes.length ? `（${codes.join(', ')}）` : status ? `（HTTP ${status}）` : '';
+        this.login = { status: 'failed', providerId, message: `${provider.name} 授权未完成${detail}。请检查网络连接后重试。` };
       })
       .finally(() => { clearTimeout(timeout); this.manual = undefined; });
+    return this.status();
+  }
+  async saveApiKey(providerId: string, key: string) {
+    this.requireProvider(providerId);
+    const interaction: AuthInteraction = { notify: () => {}, prompt: async () => key };
+    try {
+      await this.models.login(providerId, 'api_key', interaction);
+    } catch {
+      // The provider error may quote the key, so it is dropped here rather than surfaced.
+      throw new AppError(API_KEY_NOT_SAVED);
+    }
+    await this.connectionChanged(providerId);
+    return this.status();
+  }
+  async disconnect(providerId: string) {
+    this.requireProvider(providerId);
+    await this.models.logout(providerId);
+    await this.connectionChanged(providerId);
     return this.status();
   }
   manualCallback(value: string) { if (!this.manual) throw new AppError('没有等待中的授权', 409); this.manual(value); }

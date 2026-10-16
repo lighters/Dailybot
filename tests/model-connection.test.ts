@@ -36,12 +36,11 @@ test('configured daily real-call quota is non-refundable and survives reopening'
     expect(store.liveCalls()).toBe(3);
   } finally { store.close(); await rm(dir, { recursive: true, force: true }); }
 });
-test('live mode cannot activate without its own authorization and defaults remain simulation', async () => {
+test('without its own authorization the application stays in simulation', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'dailybot-model-')); const app = await openApplication({ dataDir: dir, delayMs: 5 });
   try {
     const status = await app.models.status();
-    expect(status.mode).toBe('simulation'); expect(status.liveLimit).toBe(100);
-    await expect(app.models.activate('gpt-6-astra')).rejects.toThrow('授权');
+    expect(app.models.router.connected()).toBe(false); expect(status.liveLimit).toBe(100);
     expect(app.metrics().modelRequests).toBe(0);
     expect(JSON.stringify(status)).not.toMatch(/refresh|access_token/);
   } finally { await app.close(); await rm(dir, { recursive: true, force: true }); }

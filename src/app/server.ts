@@ -12,7 +12,9 @@ const allowedHosts = process.env.DAILYBOT_ALLOWED_HOSTS?.split(',').map(value =>
 const server = await createHttpServer(app, { dataDir, bindHost: host, allowedHosts }).catch(async error => { await app.close(); throw error; });
 try { await server.listen({ host, port }); }
 catch (error) { await app.close(); throw error; }
-console.log(`Dailybot · ${app.models.selection().mode} · ${network} · http://127.0.0.1:${port}${host === '0.0.0.0' ? ' · 已启用局域网设备配对' : ''}`);
+const mode = app.models.router.connected() ? 'live' : 'simulation';
+const lanNote = host === '0.0.0.0' ? ' · 已启用局域网设备配对' : '';
+console.log(`Dailybot · ${mode} · ${network} · http://127.0.0.1:${port}${lanNote}`);
 let closing = false;
 async function close() { if (closing) return; closing = true; await server.close(); await app.close(); }
 process.on('SIGINT', () => void close()); process.on('SIGTERM', () => void close());

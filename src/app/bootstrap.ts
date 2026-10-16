@@ -16,8 +16,6 @@ import { BotCapabilityService } from '../bots/capabilities.js';
 import { WebCapability } from '../capabilities/web.js';
 import { searchProviderFromEnv, type SearchProvider } from '../connectors/search.js';
 import { SummaryService } from '../bots/summary.js';
-import { ModelHealth } from '../models/routing/health.js';
-import { ModelRouter } from '../models/routing/router.js';
 import type { Provider } from '@earendil-works/pi-ai';
 
 export interface AppOptions {
@@ -46,8 +44,7 @@ export async function openApplication(options: AppOptions) {
     const capabilities = new BotCapabilityService(store, bots);
     modelService = new ModelService(dir, store, new RequestBudget(store, options.testHooks), options.testProviders);
     const models = modelService;
-    const health = new ModelHealth(store);
-    const router = new ModelRouter({ models: models.models, health });
+    const { health, router } = models;
     await router.refresh();
     const tasks = new TaskService(
       store,
@@ -129,7 +126,7 @@ export async function openApplication(options: AppOptions) {
         modelRequests: product.calls(),
         liveRequests: product.liveCalls(),
         maxConcurrentRequests: pi.budget.maxConcurrent,
-        provider: models.selection().providerId,
+        provider: router.connected() ? 'dailybot' : models.selection().providerId,
       }),
       async close() {
         if (closed) return;

@@ -8,6 +8,26 @@ import { templates } from '../bots/templates.js';
 import { DeviceAccess, type DeviceOptions } from '../devices/access.js';
 import { chatArtifact, attachment } from '../artifacts/chat-artifact.js';
 
+const API_KEY_MAX_LENGTH = 4096;
+const CALLBACK_URL_MAX_LENGTH = 8000;
+const LOGIN_BODY_SCHEMA = {
+  type: 'object',
+  required: ['type'],
+  additionalProperties: false,
+  properties: { type: { type: 'string', enum: ['oauth'] } },
+};
+const CALLBACK_BODY_SCHEMA = {
+  type: 'object',
+  required: ['callbackUrl'],
+  additionalProperties: false,
+  properties: { callbackUrl: { type: 'string', maxLength: CALLBACK_URL_MAX_LENGTH } },
+};
+const API_KEY_BODY_SCHEMA = {
+  type: 'object',
+  required: ['key'],
+  additionalProperties: false,
+  properties: { key: { type: 'string', minLength: 1, maxLength: API_KEY_MAX_LENGTH } },
+};
 const requestId = { type: 'string', minLength: 1, maxLength: 160 };
 export async function createHttpServer(app: Application, deviceOptions?: DeviceOptions) {
   const server = Fastify({ logger: false, bodyLimit: 100000, ajv: { customOptions: { coerceTypes: false } } });
@@ -24,7 +44,7 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
   server.post('/api/devices/invite', async (request, reply) => devices.invite(request, reply));
   server.post<{ Body: { secret: string } }>('/api/devices/pair', { schema: { body: { type: 'object', required: ['secret'], additionalProperties: false, properties: { secret: { type: 'string', minLength: 1, maxLength: 100 } } } } }, async (request, reply) => devices.pair(request, reply, request.body.secret));
   server.get('/api/status', async () => ({
-    mode: app.models.selection().mode,
+    mode: app.models.router.connected() ? 'live' : 'simulation',
     runtime: 'Pi Durable 1.1.0',
     webSearch: app.searchProvider ? app.searchProvider.id : 'unconfigured',
     ...app.metrics(),
@@ -84,13 +104,32 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
     },
     async request => app.models.updateContext(request.body)
   );
-  server.post('/api/models/login', async () => app.models.beginLogin());
-  server.post('/api/models/login/cancel', async () => app.models.cancelLogin());
-  server.post<{ Body: { callbackUrl: string } }>('/api/models/login/callback', { schema: { body: { type: 'object', required: ['callbackUrl'], additionalProperties: false, properties: { callbackUrl: { type: 'string', maxLength: 8000 } } } } }, async request => {
-    app.models.manualCallback(request.body.callbackUrl); return { accepted: true };
+  const connection = '/api/models/connections/:providerId';
+  type ProviderParams = { Params: { providerId: string } };
+  server.post<ProviderParams & { Body: { type: 'oauth' } }>(
+    `${connection}/login`,
+    { schema: { body: LOGIN_BODY_SCHEMA } },
+    async request => app.models.beginLogin(request.params.providerId)
+  );
+  server.post<ProviderParams>(`${connection}/login/cancel`, async request => {
+    app.models.requireProvider(request.params.providerId);
+    return app.models.cancelLogin();
   });
-  server.post<{ Body: { modelId: string } }>('/api/models/activate', { schema: { body: { type: 'object', required: ['modelId'], additionalProperties: false, properties: { modelId: { type: 'string', maxLength: 100 } } } } }, async request => app.models.activate(request.body.modelId));
-  server.post('/api/models/simulation', async () => app.models.simulation());
+  server.post<ProviderParams & { Body: { callbackUrl: string } }>(
+    `${connection}/login/callback`,
+    { schema: { body: CALLBACK_BODY_SCHEMA } },
+    async request => {
+      app.models.requireProvider(request.params.providerId);
+      app.models.manualCallback(request.body.callbackUrl);
+      return { accepted: true };
+    }
+  );
+  server.post<ProviderParams & { Body: { key: string } }>(
+    `${connection}/api-key`,
+    { schema: { body: API_KEY_BODY_SCHEMA } },
+    async request => app.models.saveApiKey(request.params.providerId, request.body.key)
+  );
+  server.delete<ProviderParams>(connection, async request => app.models.disconnect(request.params.providerId));
   server.get('/api/templates', async () => templates);
   server.get('/api/bots', async () => ({ bots: app.bots.list() }));
   server.post<{ Body: CreateBotInput & { requestId: string } }>('/api/bots', { schema: { body: {

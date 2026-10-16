@@ -87,17 +87,15 @@ test('invite pairs localhost and exposes code only to actual loopback peer plus 
   expect(response.json().urls).toEqual([origin]);
   expect(response.headers['set-cookie']).toContain('HttpOnly');
 });
-test('old Astra selection migrates to installed Sol; simulation and other user choices are preserved', async () => {
+test('old Astra selection migrates to Sol and other user choices are preserved', async () => {
   dir = await mkdtemp(join(tmpdir(), 'dailybot-model-default-'));
   const store = new ProductStore(join(dir, 'product.sqlite'));
   try {
     store.put('settings', 'model', { mode: 'chatgpt', providerId: 'openai', modelId: 'gpt-6-astra' });
     const models = new ModelService(dir, store, new RequestBudget(store));
     expect(models.selection().modelId).toBe('gpt-6.1-sol');
-    expect((await models.status()).catalog.some(m => m.id === 'gpt-6.1-sol')).toBe(true);
     store.put('settings', 'model', { mode: 'chatgpt', providerId: 'openai', modelId: 'gpt-6-sol' });
     expect(new ModelService(dir, store, new RequestBudget(store)).selection().modelId).toBe('gpt-6-sol');
-    await models.simulation(); expect(models.selection().mode).toBe('simulation');
     expect(store.liveCalls()).toBe(0);
   } finally { store.close(); }
 });
