@@ -8,8 +8,23 @@
 
 ### 自动化检查
 
-- `pnpm check`（代码规则、类型检查、测试、构建）通过：57 个测试文件 / 523 项测试，构建成功。
+- `pnpm check`（代码规则、类型检查、测试、构建）通过：58 个测试文件 / 549 项测试，构建成功（含审阅修复后的策略 v2）。
 - 覆盖任务归类、候选排序、失败分类、健康记录与迁移 v6、`ModelRouter`、提交时冻结 `modelRoute`、虚拟 `dailybot` provider 的流开始前降级（最多 3 个冻结候选，每个一次并计入预算）、连接管理接口与界面渲染。
+
+### 真实 Pi 目录的离线路由（策略 v2）
+
+`tests/model-routing-catalog.test.ts` 使用 Pi 1.1.0 内置 provider 与临时 `credentials.json`（假令牌、假 key），只运行 `refresh()` 与 `route()`，不发出任何模型请求。这是离线目录证据，不是真实调用。
+
+| 配置 | strong | fast | economy |
+| --- | --- | --- | --- |
+| 仅 OpenAI 订阅授权 | gpt-daybreak-red-latest、o1、gpt-6-astra | o3-mini、o4-mini、gpt-5.4-mini | gpt-4.1-nano、gpt-5-nano、gpt-6-luna |
+| 仅 Anthropic API key | claude-fable-5、claude-fable-5-1、claude-opus-4-5 | claude-haiku-4-5、claude-sonnet-5、claude-sonnet-5-5 | claude-haiku-5-5、claude-haiku-4-5（跨档）、claude-sonnet-5（跨档） |
+
+用损坏的 `credentials.json` 启动正式构建（临时目录、端口 4391）：宿主正常启动，`/api/status` 为 simulation，`/api/models` 返回 `catalogError`，模型连接面板以 alert 显示“模型授权存储无法读取，请检查后重试”。
+
+修复前同一配置会选中 o3-pro（strong 首位），Anthropic 的 fast 档包含同一模型的两个别名。
+
+待核：Pi 的 `openai` provider 没有按订阅过滤聊天模型，订阅授权下 `getAvailable()` 返回全部 44 个 OpenAI 聊天模型；上表 OpenAI 候选中只有 gpt-6-astra、gpt-6-luna 在 Pi `openai-codex`（ChatGPT 订阅）模型列表内，fast 档三个候选都不在。订阅拒绝模型时的 HTTP 400 现在会降级到下一个候选，但如果三个候选都被拒绝，任务仍会失败。需要真实验收确认。
 
 ### SIGKILL 恢复演练
 
@@ -36,7 +51,6 @@
 
 ### 已知遗留（不阻塞本次记录）
 
-- 登录回调未校验 `:providerId` 与进行中的授权一致；空白 API key 被接受；损坏的 `credentials.json` 返回通用 500。
 - 路由预览未对跨档候选标记“跨档”。
 
 ## 待你执行的真实验收

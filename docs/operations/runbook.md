@@ -27,7 +27,7 @@
 1. 点击侧栏“连接模型”，在“模型连接”面板的 provider 列表里选择账号。支持订阅授权的 provider 点击“用订阅登录”，打开授权页面并完成授权；仅支持 API key 的点击“填写 API key”。具体授权方式以 Pi 对该 provider 提供的为准。
 2. 以 Dailybot 显示的连接状态为准（已连接 / 需要重新连接）。浏览器回调页成功只说明收到授权码。“断开”会同时清除该 provider 的健康记录。
 3. 连接后不再选择模型：Dailybot 按任务类型归入 `strong` / `fast` / `economy` 三档，并在提交任务时冻结最多 3 个候选；流开始前候选失败会按序降级，每次尝试计入预算。已开始的任务保留冻结的路由。没有任何连接时使用模拟模式。
-4. 档位规则（价格分界、归类规则、策略版本 `ROUTING_POLICY_VERSION`）在 `src/models/routing/policy.ts`，设计见 [model-auto-routing-design](../design/2026-10-16-model-auto-routing-design.md)。调整规则属于代码改动，需要对应测试。
+4. 档位规则（价格分界、归类规则、不适合聊天的模型排除名单、策略版本 `ROUTING_POLICY_VERSION`，当前为 2）在 `src/models/routing/policy.ts`，设计见 [model-auto-routing-design](../design/2026-10-16-model-auto-routing-design.md)。调整规则属于代码改动，需要对应测试。
 
 使用 Pi 1.1.0 各 Provider 的原生授权，不读取 Codex 或其他应用的凭据，也不读取环境 API Key。OAuth 令牌和手动填写的 API key 都保存在应用数据目录的 `credentials.json`，权限 0600，不进入产品库、事件或日志；备份整个目录会包含此文件，请按凭据管理备份，勿提交或分享。
 
@@ -45,11 +45,13 @@ OAuth 本地回调使用 `127.0.0.1:1455`，需保持该端口空闲。服务优
 - 创建草稿和未确认 requestId 在浏览器 localStorage 中保留；成功返回后清除。
 - 备份前停止服务，复制整个数据目录；恢复时先停服务，再指定恢复目录启动。不同目录可独立运行。
 - 数据库自动备份：当版本升级时，系统在启动前自动在 `<dataDir>/backups/` 下生成时间戳备份文件（例如 `product-v1-*.sqlite`）。
+- 回退到自动选型之前的版本时，已按自动选型提交且仍在执行中的任务不会在旧版本上继续（旧版本没有 `dailybot` provider）。
 
 ## 排障与检查
 
 - 如果请求被拒绝，核对访问地址是否为 localhost / 127.0.0.1 和默认端口，不使用任意域名。
 - 如果任务显示失败，工作记录会保存实际错误；预算耗尽不自动退款或重启。
+- 如果模型连接面板提示“模型授权存储无法读取，请检查后重试”，说明 `credentials.json` 无法读取；宿主照常启动但不选用真实模型，修复或重新连接后恢复。
 - 若出现“等待恢复重试”，查看后端日志与任务 error；修复后用相同数据目录重新启动，不清空数据库。
 - 运行 `pnpm typecheck:foundation`、`pnpm test:foundation` 验证第一阶段。
 - 运行 `pnpm recovery:drill`：独立临时数据目录中的四个 SIGKILL 演练，不操作当前 `.dailybot`。
