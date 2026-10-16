@@ -13,6 +13,13 @@ test.each<[string, FailureSignal, string | undefined]>([
   ['503 status as server_error', { status: 503 }, 'server_error'],
   ['599 status as server_error', { status: 599 }, 'server_error'],
   ['404 status as model_unavailable', { status: 404 }, 'model_unavailable'],
+  ['400 naming an unsupported model as model_unavailable',
+    { status: 400, message: 'The \'o3\' model is not supported when using Codex with a ChatGPT account.' }, 'model_unavailable'],
+  ['400 naming an unknown model as model_unavailable', { status: 400, message: 'Unknown model: gpt-x' }, 'model_unavailable'],
+  ['400 naming a missing model as model_unavailable', { status: 400, message: 'The model `x` does not exist' }, 'model_unavailable'],
+  ['400 naming a model not found as model_unavailable', { status: 400, message: 'model not found' }, 'model_unavailable'],
+  ['400 naming an unavailable model as model_unavailable',
+    { status: 400, message: 'This model is not available on your plan' }, 'model_unavailable'],
   ['tool support message as unsupported_feature', { message: 'This model does not support tool use' }, 'unsupported_feature'],
   ['function call support message as unsupported_feature', { message: 'function calling is not supported' }, 'unsupported_feature'],
   ['context length message as context_overflow', { message: 'context length exceeded' }, 'context_overflow'],
@@ -25,6 +32,8 @@ test.each<[string, FailureSignal, string | undefined]>([
 
 test.each<[string, FailureSignal]>([
   ['a generic 400 with unrelated message', { status: 400, message: 'invalid request' }],
+  ['a 400 about an unsupported parameter', { status: 400, message: 'Unsupported parameter: temperature' }],
+  ['a model message without a 400 status', { message: 'model not found' }],
   ['an empty signal', {}],
   ['a tool message without support wording', { message: 'tool call failed' }],
 ])('leaves %s unclassified', (_name, signal) => {

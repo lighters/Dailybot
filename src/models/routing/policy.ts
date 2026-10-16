@@ -37,9 +37,26 @@ export const FAST_MAX_OUTPUT_PRICE = 15;
 export const STRONG_MAX_OUTPUT_PRICE = 80;
 export const HEALTH_WINDOW_MS = 15 * 60_000;
 export const MAX_ROUTE_CANDIDATES = 3;
-export const ROUTING_POLICY_VERSION = 1;
+export const ROUTING_POLICY_VERSION = 2;
 
 const CJK_CHARS_PER_TOKEN = 2;
+const DATED_SUFFIX_PATTERN = /-(?:\d{8}|\d{4}-\d{2}-\d{2})$/u;
+
+// Catalog entries that cannot answer an ordinary chat turn, or that pick a model themselves.
+export const UNSUITABLE_MODEL_PATTERNS: readonly RegExp[] = [
+  /(?:^|\/)o\d+-pro(?:-|$)/iu,
+  /deep-research/iu,
+  /realtime/iu,
+  /audio/iu,
+  /(?:^|[-/])tts(?:-|$)/iu,
+  /transcribe/iu,
+  /image/iu,
+  /embedding/iu,
+  /moderation/iu,
+  /search-preview/iu,
+  /(?:^|\/)auto(?:-|$)/iu,
+  /(?:^|-)router(?:-|$)/iu,
+];
 const OTHER_CHARS_PER_TOKEN = 4;
 
 export const AGGREGATOR_PROVIDERS: ReadonlySet<string> = new Set([
@@ -69,8 +86,11 @@ const FILL_ORDER: Record<Tier, Tier[]> = {
 
 export function tierOf(model: CatalogModel): Tier | undefined {
   const price = model.outputPrice;
+  // Without a price only a subscription bounds the cost, so other unpriced models stay in economy.
+  if (price === undefined && !model.subscription) return 'economy';
   if (price === undefined) return model.reasoning ? 'strong' : 'fast';
-  if (price > STRONG_MAX_OUTPUT_PRICE) return undefined;
+  // Negative prices are catalog sentinels (e.g. router ids), not real costs.
+  if (price < 0 || price > STRONG_MAX_OUTPUT_PRICE) return undefined;
   if (price <= ECONOMY_MAX_OUTPUT_PRICE) return 'economy';
   if (price <= FAST_MAX_OUTPUT_PRICE) return 'fast';
   return model.reasoning ? 'strong' : 'fast';
@@ -101,7 +121,29 @@ export function estimateInputTokens(task: TaskRecord): number {
 
 function sameModelKey(modelId: string): string {
   const withoutPrefix = modelId.slice(modelId.indexOf('/') + 1);
-  return withoutPrefix.replace(/-(?:\d{8}|\d{4}-\d{2}-\d{2})$/u, '').toLowerCase();
+  return withoutPrefix.replace(DATED_SUFFIX_PATTERN, '').toLowerCase();
+}
+
+function suitableForChat(model: CatalogModel): boolean {
+  return !UNSUITABLE_MODEL_PATTERNS.some((pattern) => pattern.test(model.modelId));
+}
+
+// Undated aliases win; among dated snapshots the newest id is kept.
+function preferredAlias(current: CatalogModel, next: CatalogModel): CatalogModel {
+  const currentDated = DATED_SUFFIX_PATTERN.test(current.modelId);
+  const nextDated = DATED_SUFFIX_PATTERN.test(next.modelId);
+  if (currentDated !== nextDated) return currentDated ? next : current;
+  return next.modelId > current.modelId ? next : current;
+}
+
+function dedupeAliases(models: readonly CatalogModel[]): CatalogModel[] {
+  const kept = new Map<string, CatalogModel>();
+  for (const model of models) {
+    const key = `${model.providerId}/${sameModelKey(model.modelId)}`;
+    const current = kept.get(key);
+    kept.set(key, current ? preferredAlias(current, model) : model);
+  }
+  return [...kept.values()];
 }
 
 function dropShadowedAggregators(models: readonly CatalogModel[]): CatalogModel[] {
@@ -139,7 +181,8 @@ export function rankCandidates(
   tier: Tier,
   now: Date,
 ): RouteCandidate[] {
-  const usable = dropShadowedAggregators(models.filter((model) => !health.needsReauth.has(model.providerId)));
+  const connected = models.filter((model) => !health.needsReauth.has(model.providerId) && suitableForChat(model));
+  const usable = dropShadowedAggregators(dedupeAliases(connected));
   const candidates: RouteCandidate[] = [];
   for (const source of [tier, ...FILL_ORDER[tier]]) {
     for (const model of rankTier(usable, health, source, now)) {

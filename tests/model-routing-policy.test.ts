@@ -57,8 +57,15 @@ test('tierOf follows price bands and reasoning', () => {
   expect(tierOf(model('p', 'm', { outputPrice: 16, reasoning: true }))).toBe('strong');
   expect(tierOf(model('p', 'm', { outputPrice: 16, reasoning: false }))).toBe('fast');
   expect(tierOf(model('p', 'm', { outputPrice: 81, reasoning: true }))).toBeUndefined();
-  expect(tierOf(model('p', 'm', { outputPrice: undefined, reasoning: true }))).toBe('strong');
-  expect(tierOf(model('p', 'm', { outputPrice: undefined, reasoning: false }))).toBe('fast');
+  const subscription = { outputPrice: undefined, subscription: true };
+  expect(tierOf(model('p', 'm', { ...subscription, reasoning: true }))).toBe('strong');
+  expect(tierOf(model('p', 'm', { ...subscription, reasoning: false }))).toBe('fast');
+});
+
+test('tierOf puts unpriced non-subscription models in economy and excludes negative prices', () => {
+  expect(tierOf(model('p', 'm', { outputPrice: undefined, reasoning: true }))).toBe('economy');
+  expect(tierOf(model('p', 'm', { outputPrice: undefined, reasoning: false }))).toBe('economy');
+  expect(tierOf(model('p', 'm', { outputPrice: -1 }))).toBeUndefined();
 });
 
 test('classifyTask applies rules in order', () => {
@@ -149,4 +156,36 @@ test('returns at most three candidates and an empty list when nothing is connect
   const many = ['a', 'b', 'c', 'd', 'e'].map((provider) => model(provider, 'm', { outputPrice: 5 }));
   expect(rankCandidates(many, NO_HEALTH, 'fast', NOW)).toHaveLength(3);
   expect(rankCandidates([], NO_HEALTH, 'fast', NOW)).toEqual([]);
+});
+
+test('excludes models that are not suitable for chat routing', () => {
+  const unsuitable = [
+    'o1-pro',
+    'o3-pro',
+    'o3-deep-research',
+    'gpt-realtime-2.1',
+    'gpt-4o-audio-preview',
+    'gpt-4o-mini-tts',
+    'gpt-4o-transcribe',
+    'gpt-image-1',
+    'gemini-2.5-flash-image-preview',
+    'text-embedding-3-large',
+    'omni-moderation-latest',
+    'gpt-4o-search-preview',
+    'auto-beta',
+    'model-router',
+  ];
+  const catalog = [...unsuitable.map((id) => model('p', id)), model('openrouter', 'openrouter/auto'), model('p', 'chat-ok')];
+  expect(ids(catalog, 'fast')).toEqual(['p/chat-ok']);
+  expect(ids([model('google', 'gemini-2.5-pro', { reasoning: true, outputPrice: 10 })], 'fast')).toEqual(['google/gemini-2.5-pro']);
+});
+
+test('keeps one same-provider alias and prefers the undated id', () => {
+  const haiku = { outputPrice: 5 };
+  const catalog = [model('anthropic', 'claude-haiku-4-5-20251001', haiku), model('anthropic', 'claude-haiku-4-5', haiku)];
+  expect(ids(catalog, 'fast')).toEqual(['anthropic/claude-haiku-4-5']);
+  const datedOnly = [model('a', 'm-2026-01-01'), model('a', 'm-2026-03-01')];
+  expect(ids(datedOnly, 'fast')).toEqual(['a/m-2026-03-01']);
+  const otherProvider = [model('a', 'm'), model('b', 'm-20260101')];
+  expect(ids(otherProvider, 'fast')).toEqual(['a/m', 'b/m-20260101']);
 });

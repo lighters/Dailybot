@@ -55,10 +55,10 @@ function fake(provider: string, modelId: string, outputPrice: number): FauxProvi
   });
 }
 
-function httpFailure(status: number): FauxResponseFactory {
+function httpFailure(status: number, message = `upstream status ${status}`): FauxResponseFactory {
   return async (_context, options) => {
     await options?.fetch?.(`${baseUrl}/${status}`);
-    throw new Error(`upstream status ${status}`);
+    throw new Error(message);
   };
 }
 
@@ -104,6 +104,20 @@ test('pre-stream failure falls back to the next candidate and both attempts are 
   });
   expect(application.store.liveCalls()).toBe(2);
   expect(chatArtifact(task).content).toContain('模型：b1');
+});
+
+test('a 400 refusing the model falls back to the next candidate', async () => {
+  const a = fake('fake-a', 'a1', 3);
+  const b = fake('fake-b', 'b1', 5);
+  a.appendResponses([httpFailure(400, "The 'a1' model is not supported when using Codex with a ChatGPT account.")]);
+  b.appendResponses([reply('来自 b 的回复')]);
+  const application = await open([a.provider, b.provider]);
+  const task = await run(application);
+  expect(task.status).toBe('succeeded');
+  expect(calls(application).map((row) => [row.provider, row.status, row.fallback_reason])).toEqual([
+    ['fake-a', 'error', 'model_unavailable'],
+    ['fake-b', 'done', null],
+  ]);
 });
 
 test('a provider that announces start before its request still falls back when rejected', async () => {

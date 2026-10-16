@@ -15,6 +15,10 @@ const RATE_LIMIT_STATUS = 429;
 const SERVER_ERROR_MIN_STATUS = 500;
 const SERVER_ERROR_MAX_STATUS = 599;
 const MODEL_UNAVAILABLE_STATUS = 404;
+const BAD_REQUEST_STATUS = 400;
+// Providers refuse a model they will not serve (e.g. outside a subscription plan) with a plain 400.
+const REFUSED_MODEL_PATTERN =
+  /\bmodel\b.*\b(?:not supported|unsupported|unknown|not found|does not exist|not available)\b|\b(?:unsupported|unknown) model\b/i;
 const TOOL_SUPPORT_PATTERN = /tool|function call/i;
 const SUPPORT_PATTERN = /support/i;
 const CONTEXT_OVERFLOW_PATTERN = /context (length|window)|too many tokens|maximum context/i;
@@ -30,6 +34,9 @@ export function classifyFailure(signal: FailureSignal): FallbackReason | undefin
     return 'server_error';
   }
   if (status === MODEL_UNAVAILABLE_STATUS) return 'model_unavailable';
+  if (status === BAD_REQUEST_STATUS && message !== undefined && REFUSED_MODEL_PATTERN.test(message)) {
+    return 'model_unavailable';
+  }
   if (message !== undefined && TOOL_SUPPORT_PATTERN.test(message) && SUPPORT_PATTERN.test(message)) {
     return 'unsupported_feature';
   }
