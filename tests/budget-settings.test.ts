@@ -63,12 +63,12 @@ test('new tasks snapshot current per-task budget; old tasks and explicit test ov
   expect(new TaskService(store, bots, 1, 5).send(bot.botId, 'override', 'override').maxRequests).toBe(1);
 });
 test('model status reports configured budget, current-day usage and separate lifetime usage', async () => {
-  const { store, dir } = setup(); const models = new ModelService(dir, store);
+  const { store, dir } = setup(); const models = new ModelService(dir, store, new RequestBudget(store));
   call(store, 'historical', '2020-01-01T00:00:00.000Z'); call(store, 'today', new Date().toISOString());
   const status = await models.updateBudget({ dailyLiveRequests: 25, perTaskRequests: 7 });
   expect(status.budget).toEqual({ dailyLiveRequests: 25, perTaskRequests: 7 });
   expect(status.liveLimit).toBe(25); expect(status.liveUsed).toBe(1); expect(status.lifetimeLiveUsed).toBe(2);
-  expect((await new ModelService(dir, store).status()).budget).toEqual(status.budget);
+  expect((await new ModelService(dir, store, new RequestBudget(store)).status()).budget).toEqual(status.budget);
   await expect(models.updateBudget({ dailyLiveRequests: 0, perTaskRequests: -1 })).rejects.toThrow();
   expect(store.liveCalls()).toBe(2);
 });

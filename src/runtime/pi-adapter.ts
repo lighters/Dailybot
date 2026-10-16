@@ -21,11 +21,12 @@ import { isLiveTask, type TaskRecord } from '../contracts/domain.js';
 import { RunIndex, RunResult } from './pi-docs.js';
 import { runIdFor } from './run-scope.js';
 import { projectSteps } from './step-projection.js';
-import { RequestBudget, payload } from './budget.js';
+import { ALL_CANDIDATES_FAILED_MESSAGE, RequestBudget, ROUTER_PROVIDER_ID, payload } from './budget.js';
 import type { RuntimePort } from './port.js';
 import { BotService } from '../bots/service.js';
 import { fauxBotProfile } from '../bots/creation-intent.js';
 import { ModelService } from '../models/service.js';
+import type { ModelHealth } from '../models/routing/health.js';
 import { WorkspaceService } from '../bots/workspace.js';
 import { fauxRoutineArgs } from '../routines/faux.js';
 import { HandoffService } from '../tasks/handoff.js';
@@ -52,9 +53,6 @@ export interface TestHooks {
   tokensPerSecond?: number;
 }
 const context = BACKGROUND_CONTEXT;
-
-// The virtual provider that serves tier models; registered in a later step.
-const ROUTED_PROVIDER_ID = 'dailybot';
 
 export class PiAdapter implements RuntimePort {
   private deltaListeners = new Set<(delta: { taskId: string; text: string }) => void>();
@@ -106,7 +104,8 @@ export class PiAdapter implements RuntimePort {
     handoffs = new HandoffService(store, tasks, bots),
     proposals = new ProposalService(store),
     web?: WebCapability,
-    searchProvider?: SearchProvider
+    searchProvider?: SearchProvider,
+    health?: ModelHealth
   ) {
     const faux = fauxProvider(
       hooks.tokensPerSecond ? { tokensPerSecond: hooks.tokensPerSecond } : undefined
@@ -227,9 +226,13 @@ export class PiAdapter implements RuntimePort {
         )
       );
     };
-    const budget = new RequestBudget(store, hooks);
-    const models = connectedModels?.models ?? createModels(); models.setProvider(budget.wrap(faux.provider, () => faux.appendResponses([respond])));
-    if (connectedModels) models.setProvider(budget.wrap(connectedModels.provider, () => {}));
+    const budget = connectedModels?.budget ?? new RequestBudget(store, hooks);
+    const models = connectedModels?.models ?? createModels();
+    models.setProvider(budget.wrap(faux.provider, () => faux.appendResponses([respond])));
+    // Registered on every start so recovered routed sessions always find their tier models.
+    if (connectedModels && health) {
+      models.setProvider(budget.routerProvider({ raw: connectedModels.rawProviders, models, health }));
+    }
     const simulate = defineTool({ name: 'simulate_work', description: '仅模拟本地任务阶段，无外部副作用', replay: 'safe',
       parameters: Type.Object({ runId: Type.String() }),
       execute: async (args, api, ctx) => {
@@ -520,7 +523,7 @@ export class PiAdapter implements RuntimePort {
     );
   }
   private modelFor(task: TaskRecord) {
-    if (task.modelRoute?.candidates.length) return { provider: ROUTED_PROVIDER_ID, modelId: task.modelRoute.tier };
+    if (task.modelRoute?.candidates.length) return { provider: ROUTER_PROVIDER_ID, modelId: task.modelRoute.tier };
     return { provider: task.model?.providerId ?? 'faux', modelId: task.model?.modelId ?? 'faux-1' };
   }
 
@@ -605,6 +608,7 @@ export class PiAdapter implements RuntimePort {
       const detail = settled.detail;
       error = detail === 'Connection error.' ? '模型连接失败，请检查网络后重新发送'
         : detail === '模型调用预算已用完' || detail === '主助手与专业 Bot 的共享模型调用预算已用完' || detail === '真实模型请求已暂停，请调整每日预算' || (typeof detail === 'string' && /^已达到今日 \d+ 次真实模型请求上限（北京时间）$/u.test(detail)) ? detail
+        : detail === ALL_CANDIDATES_FAILED_MESSAGE ? detail
         : settled.reason ?? '任务未得到回复';
     }
     const status = error ? 'failed' as const : 'succeeded' as const;

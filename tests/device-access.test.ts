@@ -7,6 +7,7 @@ import { createHttpServer } from '../src/api/routes.js';
 import { DeviceAccess } from '../src/devices/access.js';
 import { ProductStore } from '../src/storage/product-store.js';
 import { ModelService } from '../src/models/service.js';
+import { RequestBudget } from '../src/runtime/budget.js';
 let dir: string; let app: Application; let server: Awaited<ReturnType<typeof createHttpServer>>;
 afterEach(async () => { await server?.close(); await app?.close(); if (dir) await rm(dir, { recursive: true, force: true }); });
 const host = '192.168.1.8:4317';
@@ -91,11 +92,11 @@ test('old Astra selection migrates to installed Sol; simulation and other user c
   const store = new ProductStore(join(dir, 'product.sqlite'));
   try {
     store.put('settings', 'model', { mode: 'chatgpt', providerId: 'openai', modelId: 'gpt-6-astra' });
-    const models = new ModelService(dir, store);
+    const models = new ModelService(dir, store, new RequestBudget(store));
     expect(models.selection().modelId).toBe('gpt-6.1-sol');
     expect((await models.status()).catalog.some(m => m.id === 'gpt-6.1-sol')).toBe(true);
     store.put('settings', 'model', { mode: 'chatgpt', providerId: 'openai', modelId: 'gpt-6-sol' });
-    expect(new ModelService(dir, store).selection().modelId).toBe('gpt-6-sol');
+    expect(new ModelService(dir, store, new RequestBudget(store)).selection().modelId).toBe('gpt-6-sol');
     await models.simulation(); expect(models.selection().mode).toBe('simulation');
     expect(store.liveCalls()).toBe(0);
   } finally { store.close(); }

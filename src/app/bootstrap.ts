@@ -5,6 +5,7 @@ import { ProductStore } from '../storage/product-store.js';
 import { BotService } from '../bots/service.js';
 import { TaskService } from '../tasks/service.js';
 import { PiAdapter, type TestHooks } from '../runtime/pi-adapter.js';
+import { RequestBudget } from '../runtime/budget.js';
 import { Dispatcher } from '../tasks/dispatcher.js';
 import { ModelService } from '../models/service.js';
 import { WorkspaceService } from '../bots/workspace.js';
@@ -17,6 +18,7 @@ import { searchProviderFromEnv, type SearchProvider } from '../connectors/search
 import { SummaryService } from '../bots/summary.js';
 import { ModelHealth } from '../models/routing/health.js';
 import { ModelRouter } from '../models/routing/router.js';
+import type { Provider } from '@earendil-works/pi-ai';
 
 export interface AppOptions {
   dataDir: string;
@@ -24,6 +26,8 @@ export interface AppOptions {
   maxRequests?: number;
   testHooks?: TestHooks;
   searchProvider?: SearchProvider;
+  /** Test-only fake model providers, registered and routed like the built-in ones. */
+  testProviders?: Provider[];
 }
 export async function openApplication(options: AppOptions) {
   const dir = resolve(options.dataDir); await mkdir(dir, { recursive: true, mode: 0o700 });
@@ -40,7 +44,7 @@ export async function openApplication(options: AppOptions) {
     store.db.prepare("UPDATE calls SET status='interrupted' WHERE status='reserved'").run();
     const bots = new BotService(store);
     const capabilities = new BotCapabilityService(store, bots);
-    modelService = new ModelService(dir, store);
+    modelService = new ModelService(dir, store, new RequestBudget(store, options.testHooks), options.testProviders);
     const models = modelService;
     const health = new ModelHealth(store);
     const router = new ModelRouter({ models: models.models, health });
@@ -82,7 +86,8 @@ export async function openApplication(options: AppOptions) {
       handoffs,
       proposals,
       web,
-      searchProvider
+      searchProvider,
+      health
     );
     // Repair cancellation before allowing another run to resume the shared Pi scheduler.
     for (const task of tasks.list().filter(t => t.cancellationPending)) {

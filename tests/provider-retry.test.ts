@@ -16,7 +16,8 @@ function message(errorMessage?: string): AssistantMessage {
 }
 const failed = (text = 'Connection error.'): AssistantMessageEvent => ({ type: 'error', reason: 'error', error: message(text) });
 const done = (): AssistantMessageEvent => ({ type: 'done', reason: 'stop', message: message() });
-async function exercise(sequences: AssistantMessageEvent[][], options: { cap?: number; perTask?: number; controller?: AbortController; abortOnError?: boolean } = {}) {
+type ExerciseOptions = { cap?: number; perTask?: number; controller?: AbortController; abortOnError?: boolean; requests?: number };
+async function exercise(sequences: AssistantMessageEvent[][], options: ExerciseOptions = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'dailybot-retry-')), store = new ProductStore(join(dir, 'product.sqlite')); fixtures.push({ dir, store });
   store.put('task', 'run', { status: 'running', maxRequests: options.perTask ?? 12 });
   updateBudgetSettings(store, { dailyLiveRequests: options.cap ?? 100, perTaskRequests: 12 });
@@ -29,19 +30,18 @@ async function exercise(sequences: AssistantMessageEvent[][], options: { cap?: n
   } };
   const wrapped = new RequestBudget(store).wrap(provider, () => {});
   const result: AssistantMessageEvent[] = [];
-  for await (const event of wrapped.streamSimple(model, normalizeContext({ messages: [{ role: 'user', content: JSON.stringify({ runId: 'run' }), timestamp: Date.now() }] }), { signal: options.controller?.signal, maxRetries: 10 })) result.push(event);
+  const context = normalizeContext({ messages: [{ role: 'user', content: JSON.stringify({ runId: 'run' }), timestamp: Date.now() }] });
+  for (let request = 0; request < (options.requests ?? 1); request++) {
+    const events = wrapped.streamSimple(model, context, { signal: options.controller?.signal, maxRetries: 10 });
+    for await (const event of events) result.push(event);
+  }
   return { store, result, invoked, sdkRetries };
 }
-test('retries exactly once before streaming and reserves/counts each SDK attempt separately', async () => {
+test('a single candidate is not retried on network error and its one SDK attempt is reserved', async () => {
   const value = await exercise([[failed()], [{ type: 'start', partial: message() }, done()]]);
-  expect(value.invoked).toBe(2); expect(value.sdkRetries).toEqual([0, 0]); expect(value.result.map(e => e.type)).toEqual(['start', 'done']);
-  expect(value.store.liveCalls()).toBe(2);
-  expect(value.store.db.prepare('SELECT status FROM calls ORDER BY rowid').all()).toEqual([{ status: 'error' }, { status: 'done' }]);
-});
-test('second connection failure is final and does not trigger a third attempt', async () => {
-  const value = await exercise([[failed()], [failed()]]);
-  expect(value.invoked).toBe(2); expect(value.store.liveCalls()).toBe(2); expect(value.result).toHaveLength(1);
-  expect(value.result[0].type).toBe('error');
+  expect(value.invoked).toBe(1); expect(value.sdkRetries).toEqual([0]); expect(value.result.map(e => e.type)).toEqual(['error']);
+  expect(value.store.liveCalls()).toBe(1);
+  expect(value.store.db.prepare('SELECT status FROM calls ORDER BY rowid').all()).toEqual([{ status: 'error' }]);
 });
 test('any start or partial event prevents retry, as do unrelated upstream errors', async () => {
   for (const initial of [{ type: 'start', partial: message() }, { type: 'text_delta', contentIndex: 0, delta: 'partial', partial: message() }] satisfies AssistantMessageEvent[]) {
@@ -51,8 +51,10 @@ test('any start or partial event prevents retry, as do unrelated upstream errors
 });
 test('daily or per-task exhaustion prevents a second upstream call and emits the budget error', async () => {
   for (const limits of [{ cap: 1 }, { perTask: 1 }]) {
-    const value = await exercise([[failed()]], limits); expect(value.invoked).toBe(1); expect(value.store.liveCalls()).toBe(1);
-    const terminal = value.result[0]; expect(terminal.type).toBe('error'); if (terminal.type === 'error') expect(terminal.error.errorMessage).toMatch(/上限|预算/);
+    const value = await exercise([[failed()]], { ...limits, requests: 2 });
+    expect(value.invoked).toBe(1); expect(value.store.liveCalls()).toBe(1);
+    const terminal = value.result.at(-1); expect(terminal?.type).toBe('error');
+    if (terminal?.type === 'error') expect(terminal.error.errorMessage).toMatch(/上限|预算/);
   }
 });
 test('cancellation on failed attempt prevents retry; pre-aborted request reserves nothing', async () => {

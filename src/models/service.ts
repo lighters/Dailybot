@@ -1,8 +1,8 @@
 import { configureAuthTransport } from './transport.js';
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
-import { createModels, type AuthInteraction } from '@earendil-works/pi-ai';
-import { openaiProvider } from '@earendil-works/pi-ai/providers/openai';
+import { createModels, type AuthInteraction, type Provider } from '@earendil-works/pi-ai';
+import { builtinProviders } from '@earendil-works/pi-ai/providers/all';
 import { FileCredentials } from './credentials.js';
 import { ProductStore } from '../storage/product-store.js';
 import { AppError, type ModelSelection } from '../contracts/domain.js';
@@ -13,19 +13,29 @@ import {
   updateBudgetSettings,
 } from './budget-settings.js';
 import { readContextSettings, updateContextSettings } from '../bots/summary.js';
+import type { RequestBudget } from '../runtime/budget.js';
 export class ModelService {
   readonly credentials: FileCredentials;
   readonly models: ReturnType<typeof createModels>;
-  readonly provider = openaiProvider();
+  readonly provider: Provider;
+  /** Unwrapped providers for the router, which reserves budget per candidate attempt itself. */
+  readonly rawProviders: ReadonlyMap<string, Provider>;
   private login: { status: 'idle' | 'pending' | 'connected' | 'failed'; url?: string; message?: string } = { status: 'idle' };
   private controller?: AbortController;
   private loginWork?: Promise<void>;
   private manual?: (value: string) => void;
-  constructor(dir: string, private store: ProductStore) {
+  constructor(dir: string, private store: ProductStore, readonly budget: RequestBudget, testProviders: readonly Provider[] = []) {
     configureAuthTransport();
     this.credentials = new FileCredentials(join(dir, 'credentials.json'));
     this.models = createModels({ credentials: this.credentials, authContext: { env: async () => undefined, fileExists: async () => false } });
-    this.models.setProvider(this.provider);
+    const raw = new Map<string, Provider>();
+    for (const provider of [...builtinProviders(), ...testProviders]) raw.set(provider.id, provider);
+    // Direct registrations serve legacy tasks that name a real provider; they stay metered.
+    for (const provider of raw.values()) this.models.setProvider(budget.wrap(provider, () => {}));
+    this.rawProviders = raw;
+    const openai = raw.get('openai');
+    if (!openai) throw new Error('Pi 模型目录缺少 openai');
+    this.provider = openai;
     if (!this.models.getModel('openai', 'gpt-6.1-sol')) throw new Error('Pi 模型目录缺少 gpt-6.1-sol');
     const selected = store.get<ModelSelection>('settings', 'model');
     if (selected?.mode === 'chatgpt' && selected.providerId === 'openai' && selected.modelId === 'gpt-6-astra') {
