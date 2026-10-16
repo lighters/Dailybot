@@ -247,6 +247,12 @@ describe('model routing badges and connection rows', () => {
     expect(overview({ routing })).not.toContain('还没有连接模型账号');
     expect(overview({ connections: [{ ...base, status: 'connected' }] })).not.toContain('还没有连接模型账号');
   });
+  it('shows a catalog error as an alert', () => {
+    const html = overview({ catalogError: '模型授权存储无法读取，请检查后重试' });
+    expect(html).toContain('role="alert"');
+    expect(html).toContain('模型授权存储无法读取，请检查后重试');
+    expect(overview({})).not.toContain('role="alert"');
+  });
   it('renders the routing badge for a completed reply task', () => {
     const done = task({ status: 'succeeded', modelUsage: usage });
     expect(renderToStaticMarkup(createElement(ModelUsageBadge, { usage: done.modelUsage }))).toContain('gpt-6.1-sol · 强力');

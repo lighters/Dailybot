@@ -27,6 +27,7 @@ type ModelState = {
     perTaskRequests: number;
   };
   login: LoginInfo;
+  catalogError?: string;
 };
 
 const TIERS: Tier[] = ['strong', 'fast', 'economy'];
@@ -157,6 +158,11 @@ export function ConnectionsOverview({ state }: { state: ModelState }) {
   const anyRouted = TIERS.some(tier => state.routing[tier]);
   return (
     <>
+      {state.catalogError && (
+        <p className="error" role="alert">
+          {state.catalogError}
+        </p>
+      )}
       <div className="connection-summary">
         <p>
           今日真实请求：{state.liveUsed} / {state.liveLimit} 次

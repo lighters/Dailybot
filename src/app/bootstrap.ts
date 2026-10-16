@@ -45,7 +45,7 @@ export async function openApplication(options: AppOptions) {
     modelService = new ModelService(dir, store, new RequestBudget(store, options.testHooks), options.testProviders);
     const models = modelService;
     const { health, router } = models;
-    await router.refresh();
+    await models.refreshCatalog();
     const tasks = new TaskService(
       store,
       bots,

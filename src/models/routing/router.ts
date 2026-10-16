@@ -36,6 +36,16 @@ export class ModelRouter {
   }
 
   async refresh(signal?: AbortSignal): Promise<void> {
+    try {
+      this.catalog = await this.load(signal);
+    } catch (error) {
+      // A catalog that cannot be read is not trusted partially; nothing is routed until a refresh succeeds.
+      this.catalog = [];
+      throw error;
+    }
+  }
+
+  private async load(signal?: AbortSignal): Promise<CatalogModel[]> {
     const options = { signal };
     const available = await this.models.getAvailable(undefined, options);
     const subscriptions = new Map<string, boolean>();
@@ -57,7 +67,7 @@ export class ModelRouter {
         subscription: subscriptions.get(model.provider) === true,
       });
     }
-    this.catalog = catalog;
+    return catalog;
   }
 
   route(task: TaskRecord): ModelRoute | undefined {

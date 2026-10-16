@@ -12,6 +12,7 @@ const CONTEXT_WINDOW = 128_000;
 const COST = { input: 1, output: 3, cacheRead: 0, cacheWrite: 0 };
 const AUTH_URL = 'https://login.example.test/authorize?state=abc';
 const OAUTH_EXPIRES_MS = 3_600_000;
+const CATALOG_ERROR = '模型授权存储无法读取，请检查后重试';
 
 interface ConnectionView {
   providerId: string;
@@ -226,6 +227,42 @@ test('status mode returns to simulation when no connected provider can be routed
   expect((await server!.inject('/api/status')).json().mode).toBe('live');
   app!.health.markNeedsReauth('fake-key', new Date());
   expect((await server!.inject('/api/status')).json().mode).toBe('simulation');
+});
+
+test('the host boots with an unreadable credentials file and reports the catalog error', async () => {
+  await writeFile(join(dir, 'credentials.json'), 'not json{', { mode: 0o600 });
+  await open([keyProvider('fake-key')]);
+  const models = await server!.inject('/api/models');
+  expect(models.statusCode).toBe(200);
+  expect(models.json().catalogError).toBe(CATALOG_ERROR);
+  expect(models.json().routing).toEqual({});
+  expect((await server!.inject('/api/status')).json().mode).toBe('simulation');
+});
+
+test('a catalog refresh failure after saving a key keeps the save and reports the error', async () => {
+  let broken = false;
+  const flaky = keyProvider('fake-flaky');
+  const failing: Provider = {
+    ...flaky,
+    auth: {
+      apiKey: {
+        ...flaky.auth.apiKey!,
+        resolve: async () => {
+          if (broken) throw new Error('catalog check failed');
+          return undefined;
+        },
+      },
+    },
+  };
+  await open([failing]);
+  broken = true;
+  const saved = await saveKey('fake-flaky', SECRET);
+  expect(saved.statusCode).toBe(200);
+  expect(saved.json().catalogError).toBe(CATALOG_ERROR);
+  expect(saved.body).not.toContain(SECRET);
+  broken = false;
+  const recovered = await server!.inject({ method: 'DELETE', url: '/api/models/connections/fake-flaky' });
+  expect(recovered.json().catalogError).toBeUndefined();
 });
 
 test('status mode is simulation until a provider is connected', async () => {

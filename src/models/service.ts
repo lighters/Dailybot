@@ -24,6 +24,7 @@ const PROVIDER_MISSING = '模型服务不存在';
 const LOGIN_BUSY = '已有一个授权正在进行';
 const OAUTH_UNSUPPORTED = '该模型服务不支持订阅授权';
 const API_KEY_NOT_SAVED = 'API key 未保存，请检查后重试';
+const CATALOG_UNREADABLE = '模型授权存储无法读取，请检查后重试';
 const NETWORK_CODES = /^(?:ECONNRESET|ECONNREFUSED|ENOTFOUND|ETIMEDOUT|EADDRINUSE|EACCES|UND_ERR_CONNECT_TIMEOUT)$/u;
 
 type AuthKind = 'oauth' | 'api_key';
@@ -60,6 +61,7 @@ export class ModelService {
   /** Unwrapped providers for the router, which reserves budget per candidate attempt itself. */
   readonly rawProviders: ReadonlyMap<string, Provider>;
   private login: LoginState = { status: 'idle' };
+  private catalogError?: string;
   private controller?: AbortController;
   private loginWork?: Promise<void>;
   private manual?: (value: string) => void;
@@ -88,7 +90,7 @@ export class ModelService {
   }
   async connections(): Promise<ConnectionInfo[]> {
     const stored = new Map<string, AuthKind>();
-    for (const info of await this.credentials.list()) stored.set(info.providerId, info.type);
+    for (const info of await this.storedCredentials()) stored.set(info.providerId, info.type);
     const items: ConnectionInfo[] = [];
     for (const provider of this.rawProviders.values()) {
       if (RESERVED_PROVIDERS.has(provider.id)) continue;
@@ -102,6 +104,23 @@ export class ModelService {
       items.push({ providerId: provider.id, name: provider.name, authTypes, status, connectedType });
     }
     return items.sort(compareConnections);
+  }
+  private async storedCredentials() {
+    try {
+      return await this.credentials.list();
+    } catch {
+      this.catalogError = CATALOG_UNREADABLE;
+      return [];
+    }
+  }
+  /** Never throws: an unreadable catalog leaves nothing routable and is reported through status(). */
+  async refreshCatalog(): Promise<void> {
+    try {
+      await this.router.refresh();
+      this.catalogError = undefined;
+    } catch {
+      this.catalogError = CATALOG_UNREADABLE;
+    }
   }
   async status() {
     const budget = readBudgetSettings(this.store);
@@ -117,6 +136,7 @@ export class ModelService {
       liveUsed: todayLiveCalls(this.store),
       lifetimeLiveUsed: this.store.liveCalls(),
       login: { ...this.login },
+      catalogError: this.catalogError,
     };
   }
   async updateBudget(input: unknown) { updateBudgetSettings(this.store, input); return this.status(); }
@@ -128,7 +148,7 @@ export class ModelService {
   }
   private async connectionChanged(providerId: string) {
     this.health.clearProvider(providerId);
-    await this.router.refresh();
+    await this.refreshCatalog();
   }
   async beginLogin(providerId: string) {
     const provider = this.requireProvider(providerId);
