@@ -1,0 +1,151 @@
+import { expect, test } from 'vitest';
+import type { TaskRecord } from '../src/contracts/domain.js';
+import {
+  classifyTask,
+  estimateInputTokens,
+  rankCandidates,
+  tierOf,
+  type CatalogModel,
+  type HealthSnapshot,
+  type Tier,
+} from '../src/models/routing/policy.js';
+
+const NOW = new Date('2026-10-16T12:00:00.000Z');
+const NO_HEALTH: HealthSnapshot = { failures: {}, needsReauth: new Set() };
+
+function model(providerId: string, modelId: string, overrides: Partial<CatalogModel> = {}): CatalogModel {
+  return {
+    providerId,
+    modelId,
+    name: modelId,
+    reasoning: false,
+    contextWindow: 200_000,
+    outputPrice: 5,
+    subscription: false,
+    ...overrides,
+  };
+}
+
+function task(overrides: Partial<TaskRecord> = {}): TaskRecord {
+  return {
+    taskId: 't1',
+    runId: 'r1',
+    botId: 'b1',
+    revision: 1,
+    prompt: '你好',
+    botSnapshot: { isMain: false },
+    history: [],
+    status: 'queued',
+    phase: 'queued',
+    maxRequests: 6,
+    delayMs: 0,
+    createdAt: NOW.toISOString(),
+    updatedAt: NOW.toISOString(),
+    origin: 'chat',
+    ...overrides,
+  } as TaskRecord;
+}
+
+function ids(models: readonly CatalogModel[], tier: Tier, health = NO_HEALTH) {
+  return rankCandidates(models, health, tier, NOW).map((candidate) => `${candidate.providerId}/${candidate.modelId}`);
+}
+
+test('tierOf follows price bands and reasoning', () => {
+  expect(tierOf(model('p', 'm', { outputPrice: 1.5 }))).toBe('economy');
+  expect(tierOf(model('p', 'm', { outputPrice: 2.5 }))).toBe('fast');
+  expect(tierOf(model('p', 'm', { outputPrice: 15 }))).toBe('fast');
+  expect(tierOf(model('p', 'm', { outputPrice: 16, reasoning: true }))).toBe('strong');
+  expect(tierOf(model('p', 'm', { outputPrice: 16, reasoning: false }))).toBe('fast');
+  expect(tierOf(model('p', 'm', { outputPrice: 81, reasoning: true }))).toBeUndefined();
+  expect(tierOf(model('p', 'm', { outputPrice: undefined, reasoning: true }))).toBe('strong');
+  expect(tierOf(model('p', 'm', { outputPrice: undefined, reasoning: false }))).toBe('fast');
+});
+
+test('classifyTask applies rules in order', () => {
+  expect(classifyTask(task({ origin: 'summary' }))).toBe('economy');
+  expect(classifyTask(task({ origin: 'reply' }))).toBe('economy');
+  expect(classifyTask(task({ origin: 'delegation' }))).toBe('strong');
+  const delegationContext = [{ botId: 'b2', name: '会议助手', purpose: '纪要', profileVersion: 1 }];
+  const main = { isMain: true } as TaskRecord['botSnapshot'];
+  const handoff = task({ prompt: '让「会议助手」负责：整理纪要', botSnapshot: main, delegationContext });
+  expect(classifyTask(handoff)).toBe('strong');
+  expect(classifyTask(task({ prompt: '让「会议助手」负责：整理纪要', botSnapshot: main }))).toBe('fast');
+  expect(classifyTask(task({ origin: 'routine', capabilities: { web: true } }))).toBe('strong');
+  expect(classifyTask(task())).toBe('fast');
+});
+
+test('estimateInputTokens counts CJK at two chars per token and others at four', () => {
+  expect(estimateInputTokens(task({ prompt: '你好世界' }))).toBe(2);
+  expect(estimateInputTokens(task({ prompt: 'abcdefgh' }))).toBe(2);
+  const withHistory = task({ prompt: 'abcd', history: [{ role: 'user', content: '你好' }] });
+  expect(estimateInputTokens(withHistory)).toBe(2);
+  const withSummary = task({
+    prompt: 'abcd',
+    summarySnapshot: { version: 1, content: 'abcd', throughSeq: 1 },
+    librarySnapshot: [{ noteId: 'n', revision: 1, title: 'abcd', length: 9 }],
+  });
+  expect(estimateInputTokens(withSummary)).toBe(3);
+});
+
+test('rankCandidates prefers healthy, subscription, then price', () => {
+  const strong = (p: string, m: string, outputPrice: number, subscription = false) =>
+    model(p, m, { reasoning: true, outputPrice, subscription });
+  const catalog = [strong('a', 'cheap', 20), strong('b', 'dear', 70), strong('c', 'sub', 30, true), strong('d', 'mid', 50)];
+  expect(ids(catalog, 'strong')).toEqual(['c/sub', 'b/dear', 'd/mid']);
+  const fast = [model('b', 'x', { outputPrice: 9 }), model('a', 'y', { outputPrice: 3 }), model('a', 'z', { outputPrice: 3 })];
+  expect(ids(fast, 'fast')).toEqual(['a/y', 'a/z', 'b/x']);
+});
+
+test('recent failures sort last and needs_reauth providers are excluded', () => {
+  const catalog = [model('a', 'one', { outputPrice: 3 }), model('b', 'two', { outputPrice: 4 }), model('c', 'three', { outputPrice: 5 })];
+  const tenMinutesAgo = new Date(NOW.getTime() - 10 * 60_000).toISOString();
+  const sixteenMinutesAgo = new Date(NOW.getTime() - 16 * 60_000).toISOString();
+  const recent: HealthSnapshot = { failures: { 'a/one': { lastFailureAt: tenMinutesAgo } }, needsReauth: new Set() };
+  expect(ids(catalog, 'fast', recent)).toEqual(['b/two', 'c/three', 'a/one']);
+  const stale: HealthSnapshot = { failures: { 'a/one': { lastFailureAt: sixteenMinutesAgo } }, needsReauth: new Set() };
+  expect(ids(catalog, 'fast', stale)).toEqual(['a/one', 'b/two', 'c/three']);
+  const reauth: HealthSnapshot = { failures: {}, needsReauth: new Set(['a', 'b']) };
+  expect(ids(catalog, 'fast', reauth)).toEqual(['c/three']);
+});
+
+test('direct providers win over aggregators for the same model', () => {
+  const opus = { reasoning: true, outputPrice: 25 };
+  const catalog = [
+    model('openrouter', 'anthropic/claude-opus-x', opus),
+    model('anthropic', 'claude-opus-x-20261001', opus),
+  ];
+  expect(ids(catalog, 'strong')).toEqual(['anthropic/claude-opus-x-20261001']);
+});
+
+test('aggregator models are kept when no direct provider offers them', () => {
+  const catalog = [model('openrouter', 'anthropic/claude-opus-x', { reasoning: true, outputPrice: 25 })];
+  expect(ids(catalog, 'strong')).toEqual(['openrouter/anthropic/claude-opus-x']);
+});
+
+test('cross-tier fill takes the lower tier first and is marked', () => {
+  const catalog = [
+    model('a', 'big', { reasoning: true, outputPrice: 30 }),
+    model('b', 'f1', { outputPrice: 5 }),
+    model('c', 'f2', { outputPrice: 6 }),
+    model('d', 'e1', { outputPrice: 1 }),
+  ];
+  const route = rankCandidates(catalog, NO_HEALTH, 'strong', NOW);
+  expect(route.map((candidate) => [candidate.modelId, candidate.crossTier])).toEqual([
+    ['big', false],
+    ['f1', true],
+    ['f2', true],
+  ]);
+  const onlyStrong = [
+    model('a', 'big1', { reasoning: true, outputPrice: 30 }),
+    model('b', 'big2', { reasoning: true, outputPrice: 40 }),
+  ];
+  const fastRoute = rankCandidates(onlyStrong, NO_HEALTH, 'fast', NOW);
+  expect(fastRoute).toHaveLength(2);
+  expect(fastRoute.every((candidate) => candidate.crossTier)).toBe(true);
+});
+
+test('returns at most three candidates and an empty list when nothing is connected', () => {
+  const many = ['a', 'b', 'c', 'd', 'e'].map((provider) => model(provider, 'm', { outputPrice: 5 }));
+  expect(rankCandidates(many, NO_HEALTH, 'fast', NOW)).toHaveLength(3);
+  expect(rankCandidates([], NO_HEALTH, 'fast', NOW)).toEqual([]);
+});
