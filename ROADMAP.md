@@ -20,6 +20,7 @@
 | Library 与成果 | 已验证 | UTF-8 文本导入、版本编辑、冻结快照、原文与回复 Markdown 下载；[最近验收](docs/operations/grokbot-iteration-acceptance.md)。任务只注入最近 6 条、每条 2000 字；没有检索、PDF/DOCX 索引或完整来源核验流程。 |
 | 主助手协调专业 Bot | 已验证，范围有限 | 明确交办一个已有 Bot，独立子目标、共享预算/取消、结果汇总；真实 GPT-6.1 Sol 已验证。群聊和多目标汇总待接入。 |
 | 联网研究与只读工具 | 已验证（Faux / 本地宿主） | 每 Bot web 开关、SSRF 防御 web_fetch、搜索端口与 web_search；[M1 验收](docs/operations/m1-foundation-acceptance.md)。 |
+| 模型连接与自动选型 | 已实现，待真实验收 | 连接多个 Pi provider，按任务类型分档自动选模型，流开始前最多尝试 3 个冻结候选并记录降级；仅 Faux/假 provider 与真实浏览器渲染证据，真实模型三场景待执行，见[验收记录](docs/operations/model-routing-acceptance.md)。 |
 | 实时进度 | 已验证 | 单调 SSE `/api/events?after=` 重连补齐、步骤时间线与流式回复文本；[M1 验收](docs/operations/m1-foundation-acceptance.md)。 |
 | 多 Bot、证据与结构化成果 | 离线扩展 | `openWorkApplication` 的 Gateway/Evidence、Delegation、Meeting/Artifact；[离线验收](docs/operations/parallel-work.md)。主宿主使用 `openApplication`，不能把两条路径混为已接通。 |
 | 登录并操作应用 | 待实现 | 没有外部工作 Connector。ChatGPT 授权仅解决模型连接，不授予日历、文档、群消息权限。 |
@@ -27,7 +28,7 @@
 | 持续运行与通知 | 待实现 | 没有常驻安装、云宿主或外部推送；网页关闭可继续，宿主离线不能执行。 |
 | Computer 与手机 | 部分验证 | Computer 展示宿主/配对；同一局域网配对访问和手机尺寸布局已有证据。云电脑、远程控制、原生客户端、公网 TLS 与实体手机本轮验收均不能据此推定。 |
 
-当前证据基线为 49 文件 / 449 项测试、类型检查和构建通过（2026-10-15 复跑 `pnpm check`，Node 26.11.1）；包含 4 项真实 SIGKILL 恢复演练。详见[M1 验收](docs/operations/m1-foundation-acceptance.md)。
+当前证据基线为 57 文件 / 523 项测试、类型检查和构建通过（2026-10-16 在模型自动选型分支复跑 `pnpm check`）；包含真实 SIGKILL 恢复演练，含降级过程中强杀的一项。详见[M1 验收](docs/operations/m1-foundation-acceptance.md)。
 
 ## 代码分析（2026-10-15，`846d912`）
 

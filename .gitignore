@@ -36,6 +36,10 @@ outputs/*
 !outputs/ui-mobile-20261013.png
 !outputs/routine-chat-20261013.png
 !outputs/model-budget-20261013.png
+!outputs/model-routing-chat-desktop-20261016.jpg
+!outputs/model-routing-panel-desktop-20261016.jpg
+!outputs/model-routing-chat-mobile-20261016.jpg
+!outputs/model-routing-panel-mobile-20261016.jpg
 !outputs/work-acceptance-20261013-final/
 outputs/work-acceptance-20261013-final/*
 !outputs/work-acceptance-20261013-final/meeting-result.md
