@@ -36,6 +36,7 @@ const STATUS_LABELS: Record<ConnectionStatus, string> = {
   disconnected: '未连接',
 };
 const EMPTY_CONNECTIONS = '还没有连接模型账号，任务将以模拟模式运行。';
+const LOADING = '正在读取模型连接…';
 const ROUTING_NOTE = '系统按任务自动选用模型，并在失败时依次降级；这里只读，不能手动指定。';
 
 function ApiKeyForm({ name, busy, onSubmit }: { name: string; busy: boolean; onSubmit: (key: string) => Promise<void> }) {
@@ -151,13 +152,30 @@ export function ConnectionRow(props: {
   );
 }
 
-function RoutingSummary({ routing }: { routing?: ModelState['routing'] }) {
+export function ConnectionsOverview({ state }: { state: ModelState }) {
+  const anyConnected = state.connections.some(c => c.status !== 'disconnected');
+  const anyRouted = TIERS.some(tier => state.routing[tier]);
+  return (
+    <>
+      <div className="connection-summary">
+        <p>
+          今日真实请求：{state.liveUsed} / {state.liveLimit} 次
+        </p>
+        <p className="small muted">累计真实请求 {state.lifetimeLiveUsed ?? 0} 次</p>
+      </div>
+      <RoutingSummary routing={state.routing} />
+      {!anyConnected && !anyRouted && <p className="small muted">{EMPTY_CONNECTIONS}</p>}
+    </>
+  );
+}
+
+function RoutingSummary({ routing }: { routing: ModelState['routing'] }) {
   return (
     <div className="routing-summary">
       <h3>当前自动选用</h3>
       <dl>
         {TIERS.map(tier => {
-          const candidate = routing?.[tier];
+          const candidate = routing[tier];
           return (
             <div key={tier}>
               <dt>{TIER_LABELS[tier]}</dt>
@@ -258,7 +276,6 @@ export function ModelPanel({ onClose, onChanged }: { onClose: () => void; onChan
   const visible = (state?.connections ?? []).filter(
     c => !query || c.name.toLowerCase().includes(query) || c.providerId.toLowerCase().includes(query)
   );
-  const anyConnected = (state?.connections ?? []).some(c => c.status !== 'disconnected');
   return (
     <div className="modal-backdrop">
       <section className="modal" role="dialog" aria-modal="true" aria-labelledby="model-title">
@@ -267,19 +284,15 @@ export function ModelPanel({ onClose, onChanged }: { onClose: () => void; onChan
         </button>
         <h2 id="model-title">模型连接</h2>
         <p className="muted">连接模型账号后，Dailybot 会为每个任务自动选用合适的模型。授权由 Pi 处理。</p>
-        <div className="connection-summary">
-          <p>
-            今日真实请求：{state?.liveUsed ?? 0} / {state?.liveLimit ?? 100} 次
-          </p>
-          <p className="small muted">累计真实请求 {state?.lifetimeLiveUsed ?? 0} 次</p>
-        </div>
-        <RoutingSummary routing={state?.routing} />
-        <h3>模型服务</h3>
-        {state && !anyConnected && <p className="small muted">{EMPTY_CONNECTIONS}</p>}
-        <label>
-          搜索模型服务
-          <input type="search" value={search} onChange={e => setSearch(e.target.value)} />
-        </label>
+        {!state && !error && <p className="small muted">{LOADING}</p>}
+        {state && <ConnectionsOverview state={state} />}
+        {state && <h3>模型服务</h3>}
+        {state && (
+          <label>
+            搜索模型服务
+            <input type="search" value={search} onChange={e => setSearch(e.target.value)} />
+          </label>
+        )}
         <ul className="connection-list">
           {visible.map(connection => (
             <ConnectionRow

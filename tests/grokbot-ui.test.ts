@@ -11,7 +11,8 @@ import type { ProductEvent, TaskStep } from '../src/contracts/events';
 import { eventsTouch } from '../web/src/events';
 import { TaskSteps } from '../web/src/TaskSteps';
 import { ModelUsageBadge } from '../web/src/ModelUsage';
-import { ConnectionRow } from '../web/src/ModelPanel';
+import { ConnectionRow, ConnectionsOverview, ModelPanel } from '../web/src/ModelPanel';
+import { Onboarding } from '../web/src/Onboarding';
 
 const main: BotDefinition = { botId: 'main', ownerId: 'owner', name: '主助手', purpose: '工作伙伴', profileVersion: 1, status: 'active', pinned: false, hidden: false, isMain: true, color: '#168a83', createdAt: '2026-10-15T00:00:00Z', updatedAt: '2026-10-15T00:00:00Z' };
 const specialist = { ...main, botId: 'specialist', name: '资料助手', isMain: false };
@@ -224,6 +225,36 @@ describe('model routing badges and connection rows', () => {
     expect(disconnected).toContain('填写 API key');
     expect(disconnected).toContain('type="password"');
     expect(disconnected).toContain('autoComplete="off"');
+  });
+  const state = {
+    connections: [],
+    routing: {},
+    liveLimit: 100,
+    liveUsed: 3,
+    budget: { dailyLiveRequests: 100, perTaskRequests: 12 },
+    login: { status: 'idle' },
+  };
+  const overview = (patch: object) => renderToStaticMarkup(createElement(ConnectionsOverview, { state: { ...state, ...patch } }));
+  it('shows a loading state with no placeholder numbers before data arrives', () => {
+    const html = renderToStaticMarkup(createElement(ModelPanel, { onClose: () => {}, onChanged: () => {} }));
+    expect(html).toContain('正在读取模型连接…');
+    expect(html).not.toContain('今日真实请求');
+    expect(html).not.toContain('未连接');
+  });
+  it('shows the empty state only when nothing is connected and no tier is routed', () => {
+    expect(overview({})).toContain('还没有连接模型账号');
+    const routing = { strong: { providerId: 'openai', modelId: 'gpt-6.1-sol' } };
+    expect(overview({ routing })).not.toContain('还没有连接模型账号');
+    expect(overview({ connections: [{ ...base, status: 'connected' }] })).not.toContain('还没有连接模型账号');
+  });
+  it('renders the routing badge for a completed reply task', () => {
+    const done = task({ status: 'succeeded', modelUsage: usage });
+    expect(renderToStaticMarkup(createElement(ModelUsageBadge, { usage: done.modelUsage }))).toContain('gpt-6.1-sol · 强力');
+  });
+  it('describes multi-provider auto-routing in onboarding step 2', () => {
+    const html = renderToStaticMarkup(createElement(Onboarding, { onCreate: () => {}, onConnect: () => {}, onDismiss: () => {} }));
+    expect(html).toContain('连接任意模型账号后获得真实回复，Dailybot 会自动选用合适的模型；也可以先体验模拟模式。');
+    expect(html).not.toContain('ChatGPT');
   });
 });
 

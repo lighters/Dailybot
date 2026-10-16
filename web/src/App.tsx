@@ -309,6 +309,7 @@ export function App() {
                   />
                 </>
               )}
+              {message.role === 'assistant' && record && <ModelUsageBadge usage={record.modelUsage} />}
               {message.role === 'assistant' && record && <TaskArtifactLink task={record} />}
               {message.role === 'assistant' && creation && (
                 <button className="created-bot-link" onClick={() => switchBot(creation)}>
