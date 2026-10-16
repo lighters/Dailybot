@@ -256,6 +256,31 @@ test('token expiry between turns falls back on the next request', async () => {
   expect(application.health.needsReauth('fake-a')).toBe(true);
 });
 
+test('an oauth refresh that fails on the network falls back without needs_reauth', async () => {
+  const a = fake('fake-a', 'a1', 3);
+  const b = fake('fake-b', 'b1', 5);
+  const reset = Object.assign(new Error('socket hang up'), { code: 'ECONNRESET' });
+  let offlineNow = false;
+  const offline: Provider = {
+    ...a.provider,
+    auth: {
+      apiKey: {
+        name: 'offline',
+        resolve: async () => {
+          if (!offlineNow) return { auth: {} };
+          throw new ModelsError('oauth', 'OAuth refresh failed', { cause: new TypeError('fetch failed', { cause: reset }) });
+        },
+      },
+    },
+  };
+  b.appendResponses([reply('由 b 完成')]);
+  const application = await open([offline, b.provider], { afterConversation: () => { offlineNow = true; } });
+  const task = await run(application);
+  expect(task.status).toBe('succeeded');
+  expect(task.modelUsage?.fallbacks).toEqual([{ providerId: 'fake-a', modelId: 'a1', reason: 'network' }]);
+  expect(application.health.needsReauth('fake-a')).toBe(false);
+});
+
 test('all candidates failing ends with a readable error', async () => {
   const a = fake('fake-a', 'a1', 3);
   const b = fake('fake-b', 'b1', 5);

@@ -220,6 +220,14 @@ test('a connected provider with needs_reauth is reported as needs_reauth', async
   expect((await listConnections()).find(c => c.providerId === 'fake-key')?.status).toBe('needs_reauth');
 });
 
+test('status mode returns to simulation when no connected provider can be routed', async () => {
+  await open([keyProvider('fake-key')]);
+  await saveKey('fake-key', SECRET);
+  expect((await server!.inject('/api/status')).json().mode).toBe('live');
+  app!.health.markNeedsReauth('fake-key', new Date());
+  expect((await server!.inject('/api/status')).json().mode).toBe('simulation');
+});
+
 test('status mode is simulation until a provider is connected', async () => {
   await open();
   expect((await server!.inject('/api/status')).json().mode).toBe('simulation');

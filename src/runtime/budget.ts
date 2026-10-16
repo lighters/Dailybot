@@ -35,6 +35,10 @@ const HTTP_ERROR_MIN_STATUS = 400;
 const CANCELLED_MESSAGE = '模型调用已取消';
 const BUDGET_ERROR_PATTERN = /预算|上限|暂停/u;
 const ZERO_COST = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
+const MAX_CAUSE_DEPTH = 4;
+const TIMEOUT_ERROR_NAMES: ReadonlySet<string> = new Set(['TimeoutError', 'AbortError']);
+const TIMEOUT_CODE = 'TIMEOUT';
+const NETWORK_ERROR_CODE_PATTERN = /^(?:E[A-Z]+|UND_ERR_[A-Z_]+)$/u;
 const ROUTER_MODELS: Model<Api>[] = ROUTER_TIERS.map(tier => ({
   id: tier,
   name: tier,
@@ -243,7 +247,9 @@ export class RequestBudget {
     try {
       resolution = await deps.models.getAuth(model, { apiKey: options?.apiKey, env: options?.env, signal: request.signal });
     } catch (error) {
-      const reason = error instanceof ModelsError ? classifyFailure({ modelsErrorCode: error.code }) : undefined;
+      const reason = error instanceof ModelsError
+        ? classifyFailure({ modelsErrorCode: error.code, transportCode: transportCauseCode(error.cause) })
+        : undefined;
       if (!reason) throw error;
       return this.settleFallback(deps.health, callId, step.candidate, reason);
     }
@@ -332,6 +338,20 @@ export class RequestBudget {
     return outcome;
   }
 }
+// Pi wraps refresh and credential failures, so the transport error can sit a few causes deep.
+function transportCauseCode(cause: unknown): string | undefined {
+  let current = cause;
+  for (let depth = 0; depth < MAX_CAUSE_DEPTH && current instanceof Error; depth++) {
+    if (current instanceof TransportError) return current.code;
+    if (TIMEOUT_ERROR_NAMES.has(current.name)) return TIMEOUT_CODE;
+    if ('code' in current && typeof current.code === 'string' && NETWORK_ERROR_CODE_PATTERN.test(current.code)) {
+      return current.code;
+    }
+    current = current.cause;
+  }
+  return undefined;
+}
+
 export function payload(transcript: TranscriptContext): TaskRecord {
   const user = [...transcript.messages].reverse().find(m => m.role === 'user');
   if (typeof user?.content !== 'string') throw new Error('Missing durable run payload');

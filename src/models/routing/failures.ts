@@ -26,7 +26,8 @@ const CONTEXT_OVERFLOW_PATTERN = /context (length|window)|too many tokens|maximu
 // Order matters: the first matching rule wins.
 export function classifyFailure(signal: FailureSignal): FallbackReason | undefined {
   const { status, modelsErrorCode, transportCode, message } = signal;
-  if (modelsErrorCode !== undefined && AUTH_MODELS_ERROR_CODES.has(modelsErrorCode)) return 'auth';
+  // An auth error caused by the network says nothing about the credential, so it must not force reauth.
+  if (modelsErrorCode !== undefined && AUTH_MODELS_ERROR_CODES.has(modelsErrorCode)) return transportCode ? 'network' : 'auth';
   if (status !== undefined && AUTH_STATUSES.has(status)) return 'auth';
   if (transportCode || message === CONNECTION_ERROR_MESSAGE) return 'network';
   if (status === RATE_LIMIT_STATUS) return 'rate_limit';

@@ -122,3 +122,22 @@ test('a provider marked needs_reauth disappears from new routes', async () => {
   const route = router.route(task());
   expect(route?.candidates.map((candidate) => candidate.providerId)).toEqual(['fake-b']);
 });
+
+test('a catalog whose every provider needs reauth routes nothing and is not connected', async () => {
+  const router = new ModelRouter({ models: catalog(), health, now: () => NOW });
+  await router.refresh();
+  health.markNeedsReauth('fake-a', NOW);
+  health.markNeedsReauth('fake-b', NOW);
+  expect(router.route(task())).toBeUndefined();
+  expect(router.connected()).toBe(false);
+});
+
+test('a catalog of only unsuitable models routes nothing and is not connected', async () => {
+  const models = createModels();
+  const audio = fauxProvider({ provider: 'fake-audio', models: [{ id: 'voice-realtime', cost: cost(5) }] });
+  models.setProvider(audio.provider);
+  const router = new ModelRouter({ models, health, now: () => NOW });
+  await router.refresh();
+  expect(router.route(task())).toBeUndefined();
+  expect(router.connected()).toBe(false);
+});

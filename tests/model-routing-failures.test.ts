@@ -4,6 +4,8 @@ import { classifyFailure, type FailureSignal } from '../src/models/routing/failu
 test.each<[string, FailureSignal, string | undefined]>([
   ['oauth models error code as auth', { modelsErrorCode: 'oauth' }, 'auth'],
   ['auth models error code as auth', { modelsErrorCode: 'auth' }, 'auth'],
+  ['oauth error caused by a transport failure as network', { modelsErrorCode: 'oauth', transportCode: 'ECONNRESET' }, 'network'],
+  ['auth error caused by a timeout as network', { modelsErrorCode: 'auth', transportCode: 'TIMEOUT' }, 'network'],
   ['401 status as auth', { status: 401 }, 'auth'],
   ['403 status as auth', { status: 403 }, 'auth'],
   ['transport code as network', { transportCode: 'ECONNRESET' }, 'network'],

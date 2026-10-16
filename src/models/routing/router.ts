@@ -61,7 +61,6 @@ export class ModelRouter {
   }
 
   route(task: TaskRecord): ModelRoute | undefined {
-    if (this.catalog.length === 0) return undefined;
     const now = this.now();
     const health = this.health.snapshot();
     let tier = classifyTask(task);
@@ -70,9 +69,12 @@ export class ModelRouter {
       const firstModel = this.catalog.find((model) => model.providerId === first?.providerId && model.modelId === first.modelId);
       if (firstModel && estimateInputTokens(task) > firstModel.contextWindow * UPGRADE_CONTEXT_RATIO) tier = 'strong';
     }
+    const candidates = rankCandidates(this.catalog, health, tier, now);
+    // An empty route would freeze a task that can never run; unrouted tasks keep the simulation path.
+    if (candidates.length === 0) return undefined;
     return {
       tier,
-      candidates: rankCandidates(this.catalog, health, tier, now),
+      candidates,
       policyVersion: ROUTING_POLICY_VERSION,
       routedAt: now.toISOString(),
     };
@@ -87,6 +89,6 @@ export class ModelRouter {
   }
 
   connected(): boolean {
-    return this.catalog.length > 0;
+    return Object.values(this.preview()).some((candidate) => candidate !== undefined);
   }
 }
