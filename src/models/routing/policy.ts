@@ -79,7 +79,7 @@ export function tierOf(model: CatalogModel): Tier | undefined {
 export function classifyTask(task: TaskRecord): Tier {
   if (task.origin === 'summary' || task.origin === 'reply') return 'economy';
   if (task.origin === 'delegation') return 'strong';
-  const isMainHandoff = task.origin === 'chat' && task.botSnapshot.isMain && delegationIntent(task.prompt);
+  const isMainHandoff = (task.origin ?? 'chat') === 'chat' && task.botSnapshot.isMain && delegationIntent(task.prompt);
   if (isMainHandoff && (task.delegationContext?.length ?? 0) > 0) return 'strong';
   if (task.capabilities?.web) return 'strong';
   return 'fast';

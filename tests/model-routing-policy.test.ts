@@ -69,6 +69,7 @@ test('classifyTask applies rules in order', () => {
   const main = { isMain: true } as TaskRecord['botSnapshot'];
   const handoff = task({ prompt: '让「会议助手」负责：整理纪要', botSnapshot: main, delegationContext });
   expect(classifyTask(handoff)).toBe('strong');
+  expect(classifyTask({ ...handoff, origin: undefined })).toBe('strong');
   expect(classifyTask(task({ prompt: '让「会议助手」负责：整理纪要', botSnapshot: main }))).toBe('fast');
   expect(classifyTask(task({ origin: 'routine', capabilities: { web: true } }))).toBe('strong');
   expect(classifyTask(task())).toBe('fast');
