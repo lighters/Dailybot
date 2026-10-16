@@ -26,7 +26,7 @@ const API_KEY_BODY_SCHEMA = {
   type: 'object',
   required: ['key'],
   additionalProperties: false,
-  properties: { key: { type: 'string', minLength: 1, maxLength: API_KEY_MAX_LENGTH } },
+  properties: { key: { type: 'string', minLength: 1, maxLength: API_KEY_MAX_LENGTH, pattern: '\\S' } },
 };
 const requestId = { type: 'string', minLength: 1, maxLength: 160 };
 export async function createHttpServer(app: Application, deviceOptions?: DeviceOptions) {
@@ -111,16 +111,12 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
     { schema: { body: LOGIN_BODY_SCHEMA } },
     async request => app.models.beginLogin(request.params.providerId)
   );
-  server.post<ProviderParams>(`${connection}/login/cancel`, async request => {
-    app.models.requireProvider(request.params.providerId);
-    return app.models.cancelLogin();
-  });
+  server.post<ProviderParams>(`${connection}/login/cancel`, async request => app.models.cancelLogin(request.params.providerId));
   server.post<ProviderParams & { Body: { callbackUrl: string } }>(
     `${connection}/login/callback`,
     { schema: { body: CALLBACK_BODY_SCHEMA } },
     async request => {
-      app.models.requireProvider(request.params.providerId);
-      app.models.manualCallback(request.body.callbackUrl);
+      app.models.manualCallback(request.params.providerId, request.body.callbackUrl);
       return { accepted: true };
     }
   );

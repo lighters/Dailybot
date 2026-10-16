@@ -159,6 +159,29 @@ test('a second concurrent oauth login is rejected', async () => {
   expect(retry.statusCode).toBe(200);
 });
 
+test('login callback and cancel for another provider are rejected without touching the pending login', async () => {
+  await open([oauthProvider('fake-oauth-a'), oauthProvider('fake-oauth-b')]);
+  await server!.inject({ method: 'POST', url: '/api/models/connections/fake-oauth-a/login', payload: { type: 'oauth' } });
+  const other = '/api/models/connections/fake-oauth-b/login';
+  const callback = await server!.inject({ method: 'POST', url: `${other}/callback`, payload: { callbackUrl: 'http://x' } });
+  const cancel = await server!.inject({ method: 'POST', url: `${other}/cancel` });
+  for (const response of [callback, cancel]) {
+    expect(response.statusCode).toBe(409);
+    expect(response.json().error).toBe('没有该模型服务的进行中授权');
+  }
+  expect((await server!.inject('/api/models')).json().login).toMatchObject({ status: 'pending', providerId: 'fake-oauth-a' });
+});
+
+test('a blank api key is rejected and a padded key is stored trimmed', async () => {
+  await open([keyProvider('fake-key')]);
+  const blank = await saveKey('fake-key', ' \t ');
+  expect(blank.statusCode).toBe(400);
+  expect((await listConnections()).find(c => c.providerId === 'fake-key')?.status).toBe('disconnected');
+  expect((await saveKey('fake-key', `  ${SECRET}\n`)).statusCode).toBe(200);
+  const stored = JSON.parse(await readFile(join(dir, 'credentials.json'), 'utf8'));
+  expect(stored['fake-key'].key).toBe(SECRET);
+});
+
 test('api key is saved through Pi and never echoed or stored in product data', async () => {
   await open([keyProvider('fake-key')]);
   const saved = await saveKey('fake-key', SECRET);

@@ -25,6 +25,8 @@ const LOGIN_BUSY = '已有一个授权正在进行';
 const OAUTH_UNSUPPORTED = '该模型服务不支持订阅授权';
 const API_KEY_NOT_SAVED = 'API key 未保存，请检查后重试';
 const CATALOG_UNREADABLE = '模型授权存储无法读取，请检查后重试';
+const LOGIN_OTHER_PROVIDER = '没有该模型服务的进行中授权';
+const NO_PENDING_CALLBACK = '没有等待中的授权';
 const NETWORK_CODES = /^(?:ECONNRESET|ECONNREFUSED|ENOTFOUND|ETIMEDOUT|EADDRINUSE|EACCES|UND_ERR_CONNECT_TIMEOUT)$/u;
 
 type AuthKind = 'oauth' | 'api_key';
@@ -200,7 +202,8 @@ export class ModelService {
   }
   async saveApiKey(providerId: string, key: string) {
     this.requireProvider(providerId);
-    const interaction: AuthInteraction = { notify: () => {}, prompt: async () => key };
+    const trimmed = key.trim();
+    const interaction: AuthInteraction = { notify: () => {}, prompt: async () => trimmed };
     try {
       await this.models.login(providerId, 'api_key', interaction);
     } catch {
@@ -216,7 +219,20 @@ export class ModelService {
     await this.connectionChanged(providerId);
     return this.status();
   }
-  manualCallback(value: string) { if (!this.manual) throw new AppError('没有等待中的授权', 409); this.manual(value); }
-  async cancelLogin() { this.controller?.abort(); await this.loginWork; return this.status(); }
+  private requireOwnLogin(providerId: string) {
+    this.requireProvider(providerId);
+    if (this.login.status === 'pending' && this.login.providerId !== providerId) throw new AppError(LOGIN_OTHER_PROVIDER, 409);
+  }
+  manualCallback(providerId: string, value: string) {
+    this.requireOwnLogin(providerId);
+    if (!this.manual) throw new AppError(NO_PENDING_CALLBACK, 409);
+    this.manual(value);
+  }
+  async cancelLogin(providerId: string) {
+    this.requireOwnLogin(providerId);
+    this.controller?.abort();
+    await this.loginWork;
+    return this.status();
+  }
   async close() { this.controller?.abort(); await this.loginWork; }
 }
