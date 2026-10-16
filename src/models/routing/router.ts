@@ -1,0 +1,92 @@
+import type { Api, Model, Models } from '@earendil-works/pi-ai';
+import type { TaskRecord } from '../../contracts/domain.js';
+import type { ModelHealth } from './health.js';
+import {
+  ROUTING_POLICY_VERSION,
+  classifyTask,
+  estimateInputTokens,
+  rankCandidates,
+  type CatalogModel,
+  type ModelRoute,
+  type RouteCandidate,
+  type Tier,
+} from './policy.js';
+
+const EXCLUDED_PROVIDERS: ReadonlySet<string> = new Set(['faux', 'dailybot']);
+const TIERS: readonly Tier[] = ['strong', 'fast', 'economy'];
+const UPGRADE_CONTEXT_RATIO = 0.7;
+
+function outputPriceOf(model: Model<Api>): number | undefined {
+  const cost = model.cost;
+  if (!cost) return undefined;
+  if (cost.input === 0 && cost.output === 0) return undefined;
+  return cost.output;
+}
+
+export class ModelRouter {
+  private catalog: CatalogModel[] = [];
+  private readonly models: Models;
+  private readonly health: ModelHealth;
+  private readonly now: () => Date;
+
+  constructor(deps: { models: Models; health: ModelHealth; now?: () => Date }) {
+    this.models = deps.models;
+    this.health = deps.health;
+    this.now = deps.now ?? (() => new Date());
+  }
+
+  async refresh(signal?: AbortSignal): Promise<void> {
+    const options = { signal };
+    const available = await this.models.getAvailable(undefined, options);
+    const subscriptions = new Map<string, boolean>();
+    const catalog: CatalogModel[] = [];
+    for (const model of available) {
+      if (EXCLUDED_PROVIDERS.has(model.provider)) continue;
+      if (!subscriptions.has(model.provider)) {
+        const check = await this.models.checkAuth(model.provider, options);
+        const isSubscription = this.models.getProvider(model.provider)?.auth.oauth?.isSubscription === true;
+        subscriptions.set(model.provider, check?.type === 'oauth' && isSubscription);
+      }
+      catalog.push({
+        providerId: model.provider,
+        modelId: model.id,
+        name: model.name,
+        reasoning: model.reasoning,
+        contextWindow: model.contextWindow,
+        outputPrice: outputPriceOf(model),
+        subscription: subscriptions.get(model.provider) === true,
+      });
+    }
+    this.catalog = catalog;
+  }
+
+  route(task: TaskRecord): ModelRoute | undefined {
+    if (this.catalog.length === 0) return undefined;
+    const now = this.now();
+    const health = this.health.snapshot();
+    let tier = classifyTask(task);
+    if (tier === 'fast') {
+      const first = rankCandidates(this.catalog, health, 'fast', now)[0];
+      const firstModel = this.catalog.find((model) => model.providerId === first?.providerId && model.modelId === first.modelId);
+      if (firstModel && estimateInputTokens(task) > firstModel.contextWindow * UPGRADE_CONTEXT_RATIO) tier = 'strong';
+    }
+    return {
+      tier,
+      candidates: rankCandidates(this.catalog, health, tier, now),
+      policyVersion: ROUTING_POLICY_VERSION,
+      routedAt: now.toISOString(),
+    };
+  }
+
+  preview(): Record<Tier, RouteCandidate | undefined> {
+    const now = this.now();
+    const health = this.health.snapshot();
+    const result: Record<Tier, RouteCandidate | undefined> = { strong: undefined, fast: undefined, economy: undefined };
+    for (const tier of TIERS) result[tier] = rankCandidates(this.catalog, health, tier, now)[0];
+    return result;
+  }
+
+  connected(): boolean {
+    return this.catalog.length > 0;
+  }
+}
