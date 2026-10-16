@@ -10,6 +10,8 @@ import { DelegationCard, DelegationPicker, delegationMessage, delegationProgress
 import type { ProductEvent, TaskStep } from '../src/contracts/events';
 import { eventsTouch } from '../web/src/events';
 import { TaskSteps } from '../web/src/TaskSteps';
+import { ModelUsageBadge } from '../web/src/ModelUsage';
+import { ConnectionRow } from '../web/src/ModelPanel';
 
 const main: BotDefinition = { botId: 'main', ownerId: 'owner', name: '主助手', purpose: '工作伙伴', profileVersion: 1, status: 'active', pinned: false, hidden: false, isMain: true, color: '#168a83', createdAt: '2026-10-15T00:00:00Z', updatedAt: '2026-10-15T00:00:00Z' };
 const specialist = { ...main, botId: 'specialist', name: '资料助手', isMain: false };
@@ -179,6 +181,49 @@ describe('Product events and task step timeline', () => {
 
   it('TaskSteps renders nothing for an empty list', () => {
     expect(renderToStaticMarkup(createElement(TaskSteps, { steps: [] }))).toBe('');
+  });
+});
+
+describe('model routing badges and connection rows', () => {
+  const usage = { providerId: 'openai', modelId: 'gpt-6.1-sol', tier: 'strong' as const, crossTier: false, fallbacks: [] };
+  it('renders the model and tier, adding cross-tier and fallback notes', () => {
+    expect(renderToStaticMarkup(createElement(ModelUsageBadge, { usage }))).toContain('gpt-6.1-sol · 强力');
+    expect(renderToStaticMarkup(createElement(ModelUsageBadge, { usage: { ...usage, crossTier: true } }))).toContain('强力 · 跨档');
+    const fallbacks = [{ providerId: 'openai', modelId: 'gpt-6.1-sol', reason: 'rate_limit' as const }];
+    expect(renderToStaticMarkup(createElement(ModelUsageBadge, { usage: { ...usage, fallbacks } }))).toContain('已降级 1 次（限流）');
+  });
+  it('renders nothing for tasks without model usage', () => {
+    expect(renderToStaticMarkup(createElement(ModelUsageBadge, {}))).toBe('');
+  });
+  const base = {
+    providerId: 'openai',
+    name: 'OpenAI',
+    authTypes: [
+      { type: 'oauth' as const, name: 'ChatGPT', subscription: true },
+      { type: 'api_key' as const, name: 'API key', subscription: false },
+    ],
+  };
+  const row = (status: 'connected' | 'needs_reauth' | 'disconnected') =>
+    renderToStaticMarkup(
+      createElement(ConnectionRow, {
+        connection: { ...base, status },
+        busy: false,
+        login: { status: 'idle' },
+        onLogin: () => {},
+        onApiKey: async () => {},
+        onDisconnect: () => {},
+        onCallback: () => {},
+        onCancel: () => {},
+      })
+    );
+  it('shows the action that fits each connection status', () => {
+    expect(row('connected')).toContain('断开');
+    expect(row('needs_reauth')).toContain('重新连接');
+    const disconnected = row('disconnected');
+    expect(disconnected).toContain('用订阅登录');
+    expect(disconnected).toContain('填写 API key');
+    expect(disconnected).toContain('type="password"');
+    expect(disconnected).toContain('autoComplete="off"');
   });
 });
 

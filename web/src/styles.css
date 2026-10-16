@@ -75,3 +75,96 @@
 .streaming-message{margin:10px 0 14px;opacity:.95}
 .streaming-indicator{font-size:10px;color:var(--accent);margin-left:8px}
 
+.model-usage-badge {
+  display:inline-block;
+  margin:6px 0;
+  padding:3px 8px;
+  border-radius:999px;
+  background:#f0ede6;
+  color:#6f675c;
+  font-size:11px;
+  line-height:1.5;
+  overflow-wrap:anywhere;
+}
+.routing-summary {
+  margin-top:20px;
+}
+.routing-summary dl {
+  margin:8px 0 0;
+}
+.routing-summary dl div {
+  display:flex;
+  justify-content:space-between;
+  gap:12px;
+  padding:6px 0;
+  border-bottom:1px solid var(--line);
+  font-size:12px;
+}
+.routing-summary dt {
+  color:var(--muted);
+}
+.routing-summary dd {
+  margin:0;
+  text-align:right;
+  overflow-wrap:anywhere;
+}
+.connection-list {
+  list-style:none;
+  margin:12px 0 0;
+  padding:0;
+}
+.connection-row {
+  padding:12px 0;
+  border-bottom:1px solid var(--line);
+  font-size:12px;
+}
+.connection-row-heading {
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  gap:10px;
+}
+.connection-status.connected {
+  color:#698978;
+}
+.connection-status.needs_reauth {
+  color:#af6555;
+}
+.connection-status.disconnected {
+  color:var(--muted);
+}
+.connection-actions {
+  display:flex;
+  flex-wrap:wrap;
+  gap:8px;
+  margin-top:8px;
+}
+.connection-actions button,.api-key-form button,.pending-login button {
+  padding:8px 11px;
+  border:1px solid var(--line);
+  border-radius:7px;
+  font-size:11px;
+}
+.api-key-details {
+  margin-top:8px;
+  font-size:11px;
+}
+.api-key-details summary {
+  cursor:pointer;
+}
+.api-key-form label {
+  margin-top:12px;
+}
+.api-key-form button {
+  margin-top:8px;
+}
+.pending-login {
+  margin-top:8px;
+}
+.pending-login .auth-link {
+  margin-top:8px;
+}
+.connection-row button:focus-visible,.connection-row summary:focus-visible {
+  outline:2px solid #34362f;
+  outline-offset:2px;
+}

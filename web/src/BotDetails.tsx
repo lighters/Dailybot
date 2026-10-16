@@ -11,6 +11,7 @@ import { eventsTouch, subscribeProductEvents } from './events';
 import { Icon } from './icons';
 import { LibraryPanel, type LibraryEntry } from './LibraryPanel';
 import { TaskArtifacts } from './TaskArtifacts';
+import { ModelUsageBadge } from './ModelUsage';
 import { TaskOutcome, RoutineExecution, routineRunLabel, taskOutcome, friendlyTaskError, taskDisplayPrompt } from './task-outcome';
 
 type Schedule = { kind: 'interval'; intervalMinutes: number } | { kind: 'calendar'; timeZone: 'Asia/Shanghai'; weekdays: number[]; times: string[] } | { kind: 'once'; at: string };
@@ -168,7 +169,54 @@ export function BotDetails({ bot, tasks, onClose, onUpdated, onRetry, retryingTa
             </p>
           </div>
         </section>
-        <section className="details-section"><div className="details-section-heading"><h3>Tasks <span>{tasks.length}</span></h3></div>{tasks.length === 0 ? <p className="details-empty">交代一件事，这里会记录进展。</p> : [...tasks].reverse().map(t => <article className="details-entry" key={t.taskId}><div className="details-entry-heading"><TaskOutcome task={t}/><small>{date(t.createdAt)}</small></div><RoutineExecution task={t}/>{t.origin === 'delegation' && <small className="delegated-task-label">来自主助手的任务</small>}<p>{taskDisplayPrompt(t)}</p><TaskArtifacts task={t}/><small>{taskOutcome(t).reply !== 'failed' ? t.phase : ''}</small>{friendlyTaskError(t) && <p className="reply-error">{friendlyTaskError(t)}</p>}{taskOutcome(t).canRetry && onRetry && <button className="retry-reply-button" disabled={Boolean(retryingTaskId)} onClick={() => onRetry(t.taskId)}>{retryingTaskId === t.taskId ? '正在请求重试…' : '重试聊天回复'}</button>}{['queued', 'running'].includes(t.status) && <button disabled={busy || t.cancellationPending} onClick={() => void mutate(async () => { await api(`/api/tasks/${t.taskId}/cancel`, {}); onUpdated(bot); })}>{t.cancellationPending ? '正在取消…' : '取消任务'}</button>}</article>)}</section>
+        <section className="details-section">
+          <div className="details-section-heading">
+            <h3>
+              Tasks <span>{tasks.length}</span>
+            </h3>
+          </div>
+          {tasks.length === 0 ? (
+            <p className="details-empty">交代一件事，这里会记录进展。</p>
+          ) : (
+            [...tasks].reverse().map(t => (
+              <article className="details-entry" key={t.taskId}>
+                <div className="details-entry-heading">
+                  <TaskOutcome task={t} />
+                  <small>{date(t.createdAt)}</small>
+                </div>
+                <RoutineExecution task={t} />
+                {t.origin === 'delegation' && <small className="delegated-task-label">来自主助手的任务</small>}
+                <p>{taskDisplayPrompt(t)}</p>
+                <ModelUsageBadge usage={t.modelUsage} />
+                <TaskArtifacts task={t} />
+                <small>{taskOutcome(t).reply !== 'failed' ? t.phase : ''}</small>
+                {friendlyTaskError(t) && <p className="reply-error">{friendlyTaskError(t)}</p>}
+                {taskOutcome(t).canRetry && onRetry && (
+                  <button
+                    className="retry-reply-button"
+                    disabled={Boolean(retryingTaskId)}
+                    onClick={() => onRetry(t.taskId)}
+                  >
+                    {retryingTaskId === t.taskId ? '正在请求重试…' : '重试聊天回复'}
+                  </button>
+                )}
+                {['queued', 'running'].includes(t.status) && (
+                  <button
+                    disabled={busy || t.cancellationPending}
+                    onClick={() =>
+                      void mutate(async () => {
+                        await api(`/api/tasks/${t.taskId}/cancel`, {});
+                        onUpdated(bot);
+                      })
+                    }
+                  >
+                    {t.cancellationPending ? '正在取消…' : '取消任务'}
+                  </button>
+                )}
+              </article>
+            ))
+          )}
+        </section>
 <section className="details-section details-advanced" ref={advancedRef}><div className="details-section-heading"><h3>助手设置</h3><button className="details-advanced-toggle" onClick={() => setEditing(!editing)} disabled={!active || busy}>{editing ? '收起' : '编辑'}</button></div>
           {editing && <form className="details-form" onSubmit={e => { e.preventDefault(); void mutate(async () => { await patch({ name, purpose }); setEditing(false); }); }}><label>名字<input value={name} maxLength={60} onChange={e => setName(e.target.value)} required disabled={busy}/></label><label>职责<textarea value={purpose} maxLength={2000} onChange={e => setPurpose(e.target.value)} required disabled={busy}/></label><p className="details-caption">新任务使用新的职责，正在执行的任务保留原版本。</p><button className="details-primary" disabled={busy}>保存修改</button></form>}
           <div className="details-actions">{active && <><button disabled={busy} onClick={() => void mutate(() => patch({ pinned: !bot.pinned }))}>{bot.pinned ? '取消置顶' : '置顶'}</button><button disabled={busy} onClick={() => void mutate(() => patch({ hidden: !bot.hidden }))}>{bot.hidden ? '显示' : '隐藏'}</button></>}{!bot.isMain && <button disabled={busy || bot.status === 'archiving'} onClick={() => void mutate(async () => { onUpdated(await api<BotDefinition>(`/api/bots/${bot.botId}/${bot.status === 'archived' ? 'restore' : 'archive'}`, {})); })}>{bot.status === 'archived' ? '恢复' : '归档'}</button>}</div>

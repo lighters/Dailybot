@@ -7,6 +7,7 @@ import { BotCreate } from './BotCreate';
 import { BotProfile } from './BotProfile';
 import { TaskPanel } from './TaskPanel';
 import { ModelPanel } from './ModelPanel';
+import { ModelUsageBadge } from './ModelUsage';
 import { Onboarding } from './Onboarding';
 import { BotDetails } from './BotDetails';
 import { MessageContent } from './MessageContent';
@@ -381,6 +382,7 @@ export function App() {
             const partialText = deltas[t.taskId];
             return (
               <div key={t.taskId} className="running-task-card">
+                <ModelUsageBadge usage={t.modelUsage} />
                 <TaskSteps steps={taskSteps[t.taskId]} />
                 {partialText && (
                   <article className="message assistant streaming-message">
