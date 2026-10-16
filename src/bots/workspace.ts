@@ -1,11 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import { hostname } from 'node:os';
-import { AppError, text, type TaskRecord, type ModelSelection } from '../contracts/domain.js';
+import { AppError, text, type TaskRecord } from '../contracts/domain.js';
 import { ProductStore } from '../storage/product-store.js';
 import { TaskService } from '../tasks/service.js';
 import { describeSchedule, nextOccurrence, validateSchedule, type RoutineSchedule } from '../routines/schedule.js';
 import { routineIntent, singleRoutineReference } from '../routines/intent.js';
-import { readBudgetSettings, todayLiveCalls } from '../models/budget-settings.js';
+import { readBudgetSettings, readLegacySelection, todayLiveCalls } from '../models/budget-settings.js';
 import { BotService } from './service.js';
 import type { TestHooks } from '../runtime/pi-adapter.js';
 export interface BotRoutine { id: string; botId: string; name: string; prompt: string; intervalMinutes?: number; schedule?: RoutineSchedule; revision: number; paused: boolean; deleted?: boolean; nextRunAt?: string; lastTaskId?: string; lastError?: string; createdAt?: string; updatedAt?: string }
@@ -211,7 +211,7 @@ export class WorkspaceService {
     for (const stored of this.store.list<BotRoutine>('bot-routine')) {
       if (stored.deleted || stored.paused || !stored.nextRunAt || !Number.isFinite(Date.parse(stored.nextRunAt)) || Date.parse(stored.nextRunAt) > now || this.bots.get(stored.botId).status !== 'active') continue;
       const routine = this.normalized(stored);
-      const legacyLive = this.store.get<ModelSelection>('settings', 'model')?.mode === 'chatgpt';
+      const legacyLive = readLegacySelection(this.store)?.mode === 'chatgpt';
       const dailyLimit = readBudgetSettings(this.store).dailyLiveRequests;
       if ((this.isLive() || legacyLive) && todayLiveCalls(this.store, now) >= dailyLimit) {
         // Keep the original occurrence due: restored budget admits one coalesced run.

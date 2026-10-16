@@ -168,6 +168,31 @@ test('exhausted live budget defers due routines until a Shanghai new day, then c
   } finally { workspace.close(); store.close(); }
 });
 
+test('a deprecated legacy selection does not hold routines behind the live budget', async () => {
+  const { ProductStore } = await import('../src/storage/product-store.js');
+  const { BotService } = await import('../src/bots/service.js');
+  const { TaskService } = await import('../src/tasks/service.js');
+  const { WorkspaceService } = await import('../src/bots/workspace.js');
+  const store = new ProductStore(join(dir, 'deprecated-fixture.sqlite'));
+  const bots = new BotService(store);
+  const tasks = new TaskService(store, bots, 12, 1);
+  const workspace = new WorkspaceService(store, tasks, bots);
+  workspace.close();
+  try {
+    const bot = bots.create({ name: 'Deprecated' }, 'deprecated-bot').bot;
+    const at = new Date(Date.now() + 3600000).toISOString();
+    workspace.createRoutine(bot.botId, { name: '一次整理', prompt: '整理资料', schedule: { kind: 'once', at }, requestId: 'deprecated-r' });
+    store.put('settings', 'model', { mode: 'chatgpt', providerId: 'openai', modelId: 'gpt-6.1-sol', deprecated: true });
+    store.put('settings', 'model-budget', { dailyLiveRequests: 0, perTaskRequests: 12 });
+    workspace.tick(Date.parse(at));
+    expect(tasks.list(bot.botId)).toHaveLength(1);
+    expect(workspace.details(bot.botId).routines[0].lastError).toBeUndefined();
+  } finally {
+    workspace.close();
+    store.close();
+  }
+});
+
 test('zero live budget keeps one-time occurrence pending; raising cap fires once and clears nextRunAt', async () => {
   const { ProductStore } = await import('../src/storage/product-store.js');
   const { BotService } = await import('../src/bots/service.js');

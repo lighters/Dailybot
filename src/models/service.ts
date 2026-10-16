@@ -8,6 +8,7 @@ import { ProductStore } from '../storage/product-store.js';
 import { AppError, type ModelSelection } from '../contracts/domain.js';
 import {
   readBudgetSettings,
+  readLegacySelection,
   readRuntimeSettings,
   todayLiveCalls,
   updateBudgetSettings,
@@ -82,7 +83,9 @@ export class ModelService {
     }
     if (!store.get('settings', 'host-id')) store.put('settings', 'host-id', randomUUID());
   }
-  selection(): ModelSelection { return this.store.get<ModelSelection>('settings', 'model') ?? { mode: 'simulation', providerId: 'faux', modelId: 'faux-1' }; }
+  selection(): ModelSelection {
+    return readLegacySelection(this.store) ?? { mode: 'simulation', providerId: 'faux', modelId: 'faux-1' };
+  }
   async connections(): Promise<ConnectionInfo[]> {
     const stored = new Map<string, AuthKind>();
     for (const info of await this.credentials.list()) stored.set(info.providerId, info.type);

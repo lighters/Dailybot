@@ -1,5 +1,11 @@
-import { AppError } from '../contracts/domain.js';
+import { AppError, type ModelSelection } from '../contracts/domain.js';
 import { ProductStore } from '../storage/product-store.js';
+
+// Migration 6 marks the pre-routing selection deprecated; it is kept only so an older binary can roll back.
+export function readLegacySelection(store: ProductStore): ModelSelection | undefined {
+  const selected = store.get<ModelSelection & { deprecated?: boolean }>('settings', 'model');
+  return selected?.deprecated === true ? undefined : selected;
+}
 
 export interface RuntimeSettings {
   maxConcurrentRequests: number;
