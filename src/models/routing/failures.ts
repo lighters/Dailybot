@@ -1,0 +1,38 @@
+export type FallbackReason = 'auth' | 'network' | 'rate_limit' | 'server_error'
+  | 'model_unavailable' | 'unsupported_feature' | 'context_overflow';
+
+export interface FailureSignal {
+  status?: number;
+  modelsErrorCode?: string;
+  transportCode?: string;
+  message?: string;
+}
+
+const AUTH_MODELS_ERROR_CODES = new Set(['oauth', 'auth']);
+const AUTH_STATUSES = new Set([401, 403]);
+const CONNECTION_ERROR_MESSAGE = 'Connection error.';
+const RATE_LIMIT_STATUS = 429;
+const SERVER_ERROR_MIN_STATUS = 500;
+const SERVER_ERROR_MAX_STATUS = 599;
+const MODEL_UNAVAILABLE_STATUS = 404;
+const TOOL_SUPPORT_PATTERN = /tool|function call/i;
+const SUPPORT_PATTERN = /support/i;
+const CONTEXT_OVERFLOW_PATTERN = /context (length|window)|too many tokens|maximum context/i;
+
+// Order matters: the first matching rule wins.
+export function classifyFailure(signal: FailureSignal): FallbackReason | undefined {
+  const { status, modelsErrorCode, transportCode, message } = signal;
+  if (modelsErrorCode !== undefined && AUTH_MODELS_ERROR_CODES.has(modelsErrorCode)) return 'auth';
+  if (status !== undefined && AUTH_STATUSES.has(status)) return 'auth';
+  if (transportCode || message === CONNECTION_ERROR_MESSAGE) return 'network';
+  if (status === RATE_LIMIT_STATUS) return 'rate_limit';
+  if (status !== undefined && status >= SERVER_ERROR_MIN_STATUS && status <= SERVER_ERROR_MAX_STATUS) {
+    return 'server_error';
+  }
+  if (status === MODEL_UNAVAILABLE_STATUS) return 'model_unavailable';
+  if (message !== undefined && TOOL_SUPPORT_PATTERN.test(message) && SUPPORT_PATTERN.test(message)) {
+    return 'unsupported_feature';
+  }
+  if (message !== undefined && CONTEXT_OVERFLOW_PATTERN.test(message)) return 'context_overflow';
+  return undefined;
+}
