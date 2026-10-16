@@ -123,6 +123,32 @@ test('migrated store accepts legacy positional inserts', () => {
   store.close();
 });
 
+test('v5 store gains routing columns and keeps settings/model readable', () => {
+  createV1Database(dbPath);
+  const legacy = new DatabaseSync(dbPath);
+  const legacyModel = { mode: 'live', providerId: 'openai', modelId: 'gpt-6.1-sol' };
+  legacy.prepare('INSERT INTO records VALUES(?,?,?)').run('settings', 'model', JSON.stringify(legacyModel));
+  migrateProductStore(legacy, {
+    path: dbPath,
+    backupDir: join(dir, 'pre-backups'),
+    steps: productMigrations.filter(step => step.to <= 5),
+  });
+  expect(Number((legacy.prepare('PRAGMA user_version').get() as { user_version: number }).user_version)).toBe(5);
+  legacy.close();
+
+  const store = new ProductStore(dbPath);
+  const columns = (store.db.prepare('PRAGMA table_info(calls)').all() as { name: string }[]).map(c => c.name);
+  expect(columns).toEqual(expect.arrayContaining(['model_id', 'tier', 'attempt', 'fallback_reason']));
+  expect(store.get('settings', 'model')).toEqual({ ...legacyModel, deprecated: true });
+
+  store.db
+    .prepare('INSERT INTO calls(id,run_id,status,usage,created_at,provider) VALUES(?,?,?,?,?,?)')
+    .run('c1', 'r1', 'succeeded', null, new Date().toISOString(), 'openai');
+  const row = store.db.prepare('SELECT model_id, tier, attempt, fallback_reason FROM calls WHERE id=?').get('c1');
+  expect(row).toEqual({ model_id: null, tier: null, attempt: null, fallback_reason: null });
+  store.close();
+});
+
 test(
   'SIGKILL during migration leaves either v1 or latest, never partial',
   async () => {

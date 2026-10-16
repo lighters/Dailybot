@@ -95,6 +95,21 @@ export const productMigrations: readonly MigrationStep[] = [
       `);
     },
   },
+  {
+    // Routing columns are nullable so older binaries keep reading and writing calls.
+    // settings/model is kept (marked deprecated) so a rollback still finds its old values.
+    to: 6,
+    up(db: DatabaseSync) {
+      db.exec(`
+        ALTER TABLE calls ADD COLUMN model_id TEXT;
+        ALTER TABLE calls ADD COLUMN tier TEXT;
+        ALTER TABLE calls ADD COLUMN attempt INTEGER;
+        ALTER TABLE calls ADD COLUMN fallback_reason TEXT;
+        UPDATE records SET data = json_set(data, '$.deprecated', json('true'))
+          WHERE kind = 'settings' AND id = 'model';
+      `);
+    },
+  },
 ];
 
 function formatTimestamp(date: Date): string {
