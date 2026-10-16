@@ -7,8 +7,10 @@ import {
   type TaskRecord,
   type TaskStatus,
   type ModelSelection,
+  isLiveTask,
   type BotSummary,
 } from '../contracts/domain.js';
+import type { ModelRoute } from '../models/routing/policy.js';
 import { readBudgetSettings } from '../models/budget-settings.js';
 import type { BotRoutine } from '../bots/workspace.js';
 import type { TaskStep } from '../contracts/events.js';
@@ -25,8 +27,20 @@ export class TaskService {
     private maxRequests: number | undefined,
     private delayMs: number,
     private selectModel?: () => ModelSelection,
-    private capabilities?: BotCapabilityService
+    private capabilities?: BotCapabilityService,
+    private routeModel?: (task: TaskRecord) => ModelRoute | undefined
   ) {}
+
+  // A routed task never carries the legacy selection; unrouted tasks keep today's recorded model.
+  freezeModel(task: TaskRecord): void {
+    const route = this.routeModel?.(task);
+    if (route) {
+      task.modelRoute = route;
+      return;
+    }
+    const legacy = this.selectModel?.();
+    if (legacy) task.model = legacy;
+  }
 
   setSummaryService(summaries: SummaryService): void {
     this.summaryService = summaries;
@@ -139,7 +153,6 @@ export class TaskService {
         delayMs: this.delayMs,
         createdAt: now,
         updatedAt: now,
-        model: this.selectModel?.(),
         libraryContext,
         librarySnapshot,
         capabilities,
@@ -149,6 +162,7 @@ export class TaskService {
         ...(summarySnapshot ? { summarySnapshot } : {}),
         ...(routineExecution ? { routineExecution } : {}),
       };
+      this.freezeModel(task);
       this.store.put('task', taskId, task);
       if (origin !== 'summary') {
         this.store.message(botId, 'user', prompt, taskId);
@@ -177,8 +191,9 @@ export class TaskService {
         prompt: `请只根据以下已保存的计划操作回执，用一句简短中文确认实际结果。不要重新执行操作、调用工具或猜测当前计划状态。已保存回执：${JSON.stringify(receipt)}`,
         botSnapshot: bot, history: [], libraryContext: [], routineContext: [],
         status: 'queued', phase: '正在重新生成聊天回复', maxRequests: this.maxRequests ?? readBudgetSettings(this.store).perTaskRequests,
-        delayMs: this.delayMs, createdAt: now, updatedAt: now, model: this.selectModel?.(),
+        delayMs: this.delayMs, createdAt: now, updatedAt: now,
         origin: 'reply', replyRetryOf: sourceTaskId, routineResult: receipt };
+      this.freezeModel(task);
       this.store.put('task', taskId, task);
       this.store.message(source.botId, 'system', '正在重新生成聊天回复，计划操作不会重复执行。', taskId);
       this.store.db.prepare('INSERT INTO outbox VALUES(?,?,?)').run(taskId, taskId, 'pending');
@@ -236,7 +251,7 @@ export class TaskService {
         ...(modelFailure ? { modelFailure } : {}),
         ...(current.routineResult && !current.replyRetryOf ? { replyStatus: status === 'succeeded' ? 'succeeded' : 'failed' } : {}),
         phase: status === 'succeeded'
-          ? (current.model?.mode === 'chatgpt' ? '模型回复已保存' : '模拟回复已保存')
+          ? (isLiveTask(current) ? '模型回复已保存' : '模拟回复已保存')
           : status === 'cancelled'
           ? '已取消'
           : current.routineResult

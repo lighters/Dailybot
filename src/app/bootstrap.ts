@@ -15,6 +15,8 @@ import { BotCapabilityService } from '../bots/capabilities.js';
 import { WebCapability } from '../capabilities/web.js';
 import { searchProviderFromEnv, type SearchProvider } from '../connectors/search.js';
 import { SummaryService } from '../bots/summary.js';
+import { ModelHealth } from '../models/routing/health.js';
+import { ModelRouter } from '../models/routing/router.js';
 
 export interface AppOptions {
   dataDir: string;
@@ -40,18 +42,22 @@ export async function openApplication(options: AppOptions) {
     const capabilities = new BotCapabilityService(store, bots);
     modelService = new ModelService(dir, store);
     const models = modelService;
+    const health = new ModelHealth(store);
+    const router = new ModelRouter({ models: models.models, health });
+    await router.refresh();
     const tasks = new TaskService(
       store,
       bots,
       options.maxRequests,
       options.delayMs ?? 1000,
       () => models.selection(),
-      capabilities
+      capabilities,
+      task => router.route(task)
     );
     for (const task of tasks.list().filter(t => ['queued', 'running'].includes(t.status))) tasks.patch(task.taskId, { recoveredAt: new Date().toISOString(), phase: '宿主恢复 · 等待继续执行' });
-    const workspace = workspaceService = new WorkspaceService(store, tasks, bots, options.testHooks);
+    const workspace = workspaceService = new WorkspaceService(store, tasks, bots, options.testHooks, () => router.connected());
     const library = new LibraryService(store, bots);
-    const handoffs = new HandoffService(store, tasks, bots, capabilities);
+    const handoffs = new HandoffService(store, tasks, bots, capabilities, task => router.route(task));
     const proposals = new ProposalService(store, bots, workspace, tasks);
     const summaries = new SummaryService(store, tasks, bots);
     tasks.setSummaryService(summaries);
@@ -95,6 +101,8 @@ export async function openApplication(options: AppOptions) {
       bots,
       tasks,
       models,
+      router,
+      health,
       workspace,
       library,
       handoffs,

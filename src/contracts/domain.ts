@@ -1,4 +1,6 @@
 import type { RoutineSchedule } from '../routines/schedule.js';
+import type { FallbackReason } from '../models/routing/failures.js';
+import type { ModelRoute, Tier } from '../models/routing/policy.js';
 export type BotStatus = 'active' | 'archiving' | 'archived';
 export type TaskStatus = 'queued' | 'running' | 'succeeded' | 'failed' | 'cancelled';
 export interface ModelSelection { mode: 'simulation' | 'chatgpt'; providerId: string; modelId: string }
@@ -19,6 +21,14 @@ export interface TaskRecord {
   cancellationPending?: boolean;
   createdBotId?: string;
   model?: ModelSelection;
+  modelRoute?: ModelRoute;
+  modelUsage?: {
+    providerId: string;
+    modelId: string;
+    tier: Tier;
+    crossTier: boolean;
+    fallbacks: { providerId: string; modelId: string; reason: FallbackReason }[];
+  };
   libraryContext?: { id: string; title: string; content: string; revision?: number; fileName?: string; truncated?: boolean }[];
   origin?: 'chat' | 'routine' | 'reply' | 'delegation' | 'summary';
   parentTaskId?: string;
@@ -89,4 +99,8 @@ export function text(value: unknown, field: string, max: number, required = true
   const result = value.trim();
   if ((required && !result) || result.length > max) throw new AppError(`${field}为空或超过 ${max} 字`);
   return result;
+}
+
+export function isLiveTask(task: TaskRecord): boolean {
+  return (task.modelRoute?.candidates.length ?? 0) > 0 || task.model?.mode === 'chatgpt';
 }

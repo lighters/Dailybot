@@ -4,6 +4,7 @@ import { ProductStore } from '../storage/product-store.js';
 import { BotService } from '../bots/service.js';
 import { namedDelegation } from '../bots/delegation-intent.js';
 import { TaskService } from './service.js';
+import type { ModelRoute } from '../models/routing/policy.js';
 import type { BotCapabilityService } from '../bots/capabilities.js';
 
 export class HandoffService {
@@ -11,7 +12,8 @@ export class HandoffService {
     private store: ProductStore,
     private tasks: TaskService,
     private bots: BotService,
-    private capabilities?: BotCapabilityService
+    private capabilities?: BotCapabilityService,
+    private routeModel?: (task: TaskRecord) => ModelRoute | undefined
   ) {}
 
   private parent(taskId: string): TaskRecord {
@@ -56,8 +58,10 @@ export class HandoffService {
         librarySnapshot: structuredClone(parent.librarySnapshot ?? []),
         capabilities,
         maxRequests: parent.maxRequests, delayMs: parent.delayMs, createdAt: now, updatedAt: now,
-        ...(parent.model ? { model: structuredClone(parent.model) } : {}),
       };
+      const route = this.routeModel?.(child);
+      if (route) child.modelRoute = route;
+      else if (parent.model) child.model = structuredClone(parent.model);
       this.store.put('task', taskId, child);
       this.store.message(botId, 'user', selected.objective, taskId);
       this.store.db.prepare('INSERT INTO outbox VALUES(?,?,?)').run(taskId, taskId, 'pending');

@@ -17,7 +17,7 @@ import {
 import { openNodeSqliteStorage } from '@earendil-works/pi-durable/storage/sqlite/node';
 import { ProductStore } from '../storage/product-store.js';
 import { TaskService } from '../tasks/service.js';
-import type { TaskRecord } from '../contracts/domain.js';
+import { isLiveTask, type TaskRecord } from '../contracts/domain.js';
 import { RunIndex, RunResult } from './pi-docs.js';
 import { runIdFor } from './run-scope.js';
 import { projectSteps } from './step-projection.js';
@@ -52,6 +52,9 @@ export interface TestHooks {
   tokensPerSecond?: number;
 }
 const context = BACKGROUND_CONTEXT;
+
+// The virtual provider that serves tier models; registered in a later step.
+const ROUTED_PROVIDER_ID = 'dailybot';
 
 export class PiAdapter implements RuntimePort {
   private deltaListeners = new Set<(delta: { taskId: string; text: string }) => void>();
@@ -516,12 +519,17 @@ export class PiAdapter implements RuntimePort {
       Boolean(searchProvider)
     );
   }
+  private modelFor(task: TaskRecord) {
+    if (task.modelRoute?.candidates.length) return { provider: ROUTED_PROVIDER_ID, modelId: task.modelRoute.tier };
+    return { provider: task.model?.providerId ?? 'faux', modelId: task.model?.modelId ?? 'faux-1' };
+  }
+
   async run(task: TaskRecord) {
     const id = await this.root.commit(async tx => {
       const index = await tx.doc(RunIndex);
       if (index.runs[task.runId]) return index.runs[task.runId] as ConversationId;
       const child = await tx.createConversation({ ownership: { kind: 'ownerless' } });
-      const live = task.model?.mode === 'chatgpt';
+      const live = isLiveTask(task);
       const userOrigin = !task.origin || task.origin === 'chat';
       const allowedCreate = userOrigin && task.botSnapshot.isMain;
       const allowedRoutine = userOrigin;
@@ -553,7 +561,7 @@ export class PiAdapter implements RuntimePort {
         hasSearchProvider: this.hasSearchProvider,
       });
       await configure(tx, child.id, {
-        model: { provider: task.model?.providerId ?? 'faux', modelId: task.model?.modelId ?? 'faux-1' },
+        model: this.modelFor(task),
         tools,
         instructions,
       });

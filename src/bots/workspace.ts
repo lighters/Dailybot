@@ -17,7 +17,8 @@ type RoutinePatch = { name?: string; prompt?: string; schedule?: RoutineSchedule
 /** Product schedule/knowledge ownership stays outside Pi; admitted runs recover through Pi. */
 export class WorkspaceService {
   private timer: ReturnType<typeof setInterval>;
-  constructor(private store: ProductStore, private tasks: TaskService, private bots: BotService, private hooks: TestHooks = {}) {
+  constructor(private store: ProductStore, private tasks: TaskService, private bots: BotService, private hooks: TestHooks = {},
+    private isLive: () => boolean = () => false) {
     this.timer = setInterval(() => this.tick(), 1000); this.timer.unref();
   }
   private normalized(record: BotRoutine): BotRoutine {
@@ -210,7 +211,9 @@ export class WorkspaceService {
     for (const stored of this.store.list<BotRoutine>('bot-routine')) {
       if (stored.deleted || stored.paused || !stored.nextRunAt || !Number.isFinite(Date.parse(stored.nextRunAt)) || Date.parse(stored.nextRunAt) > now || this.bots.get(stored.botId).status !== 'active') continue;
       const routine = this.normalized(stored);
-      if (this.store.get<ModelSelection>('settings', 'model')?.mode === 'chatgpt' && todayLiveCalls(this.store, now) >= readBudgetSettings(this.store).dailyLiveRequests) {
+      const legacyLive = this.store.get<ModelSelection>('settings', 'model')?.mode === 'chatgpt';
+      const dailyLimit = readBudgetSettings(this.store).dailyLiveRequests;
+      if ((this.isLive() || legacyLive) && todayLiveCalls(this.store, now) >= dailyLimit) {
         // Keep the original occurrence due: restored budget admits one coalesced run.
         if (stored.lastError !== '等待每日模型预算恢复') this.store.put('bot-routine', stored.id, { ...stored, lastError: '等待每日模型预算恢复' });
         continue;
