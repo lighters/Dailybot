@@ -48,7 +48,7 @@ export function LibraryPanel({ botId, entries, active, onRefresh }: { botId: str
   }
   return <section className="details-section library-panel">
     <div className="details-section-heading">
-      <h3>Library <span>{entries?.length ?? '–'}</span></h3>
+      <h3>资料 <span>{entries?.length ?? '–'}</span></h3>
       <button disabled={busy || !active} aria-label="添加资料笔记" onClick={() => openEditor()}>＋</button>
     </div>
     <p className="details-caption">最近 6 条资料供新任务参考，每条最多取前 2,000 字。提交任务时会保留当时的版本，后续编辑不改变任务输入。</p>

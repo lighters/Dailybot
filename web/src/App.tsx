@@ -288,13 +288,31 @@ export function App() {
           aria-label="连接模型"
           onClick={() => setModelPanel(true)}
         ><Icon name="settings"/><span className="connection-dot"/></button>
-        <button className="account-avatar" title="打开使用指南" aria-label="打开使用指南" onClick={() => setOnboarding(true)}>M</button>
+        <button className="account-avatar" title="使用指南" aria-label="打开使用指南" onClick={() => setOnboarding(true)}>?</button>
       </div>
     </nav>
     <main className="workspace"><header className="chat-header">
       <button className="mobile-menu icon-button" aria-label="打开 Bot 列表" onClick={() => setMobileNav(!mobileNav)}><Icon name="menu"/></button>
       {current && <button className="bot-heading" onClick={() => { setDetailsOpen(!detailsOpen); setShowTasks(false); }} aria-expanded={detailsOpen}><Avatar bot={current}/><strong>{current.name}</strong><Icon name="chevron"/></button>}
-      <div className="header-actions"><button className="icon-button" title="编辑 Bot" aria-label="编辑 Bot" disabled={!current} onClick={() => setEditing(true)}><Icon name="settings"/></button><button className={`icon-button ${showTasks ? 'active' : ''}`} title="工作记录" aria-label="工作记录" onClick={() => { setShowTasks(!showTasks); setDetailsOpen(false); }} aria-pressed={showTasks}><Icon name="history"/></button><button className="icon-button" title="Bot 详情" aria-label="Bot 详情" onClick={() => { setDetailsOpen(!detailsOpen); setShowTasks(false); }} aria-pressed={detailsOpen}><Icon name="panel"/></button></div>
+      <div className="header-actions">
+        <button className="icon-button" title="编辑 Bot" aria-label="编辑 Bot" disabled={!current} onClick={() => setEditing(true)}>
+          <Icon name="pen"/>
+        </button>
+        <button
+          className={`icon-button ${showTasks ? 'active' : ''}`}
+          title="工作记录"
+          aria-label="工作记录"
+          onClick={() => { setShowTasks(!showTasks); setDetailsOpen(false); }}
+          aria-pressed={showTasks}
+        ><Icon name="history"/></button>
+        <button
+          className="icon-button"
+          title="Bot 详情"
+          aria-label="Bot 详情"
+          onClick={() => { setDetailsOpen(!detailsOpen); setShowTasks(false); }}
+          aria-pressed={detailsOpen}
+        ><Icon name="panel"/></button>
+      </div>
     </header>
     <div className="workspace-content"><section className="conversation" aria-label="独立 Bot 聊天">
       <div className="messages" aria-live="polite" ref={messagesBox} onScroll={onMessagesScroll}>

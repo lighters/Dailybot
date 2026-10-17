@@ -6,7 +6,7 @@ export function Onboarding({ onCreate, onConnect, onDismiss }: { onCreate: () =>
   return <div className="modal-backdrop onboarding-backdrop"><section className="onboarding-card" role="dialog" aria-modal="true" aria-labelledby="onboarding-title" onKeyDown={e => { if (e.key === 'Escape') onDismiss(); }}>
     <button className="onboarding-close" onClick={onDismiss} aria-label="关闭入门介绍">×</button>
     <div className="onboarding-mark" aria-hidden="true">✳</div>
-    <p className="onboarding-eyebrow">WELCOME TO DAILYBOT</p>
+    <p className="onboarding-eyebrow">欢迎使用 Dailybot</p>
     <h1 id="onboarding-title">把日常工作交给你的助手</h1>
     <p className="onboarding-intro">从一个小任务开始，让每位助手有明确的职责。</p>
     <ol className="onboarding-steps">

@@ -23,6 +23,8 @@ function date(value?: string) { return value ? new Date(value).toLocaleString('z
 
 function scheduleLabel(routine: Routine) { if (routine.scheduleLabel) return routine.scheduleLabel; const s = routine.schedule; if (!s || s.kind === 'interval') return `每 ${s?.intervalMinutes ?? routine.intervalMinutes ?? 1440} 分钟`; if (s.kind === 'once') return `一次性 · ${date(s.at)}`; const days = ['日','一','二','三','四','五','六']; const cadence = s.weekdays.length === 7 ? '每天' : s.weekdays.join(',') === '1,2,3,4,5' ? '工作日' : `每周${s.weekdays.map(d => days[d]).join('、')}`; return `${cadence} · ${s.times.join('、')} · 上海时间`; }
 
+const TAB_LABELS = { Details: '概览', Library: '资料', Computer: '运行设备' } as const;
+
 export function BotDetails({ bot, tasks, onClose, onUpdated, onRetry, retryingTaskId, onOpenTask }: { bot: BotDefinition; tasks: TaskRecord[]; onClose: () => void; onUpdated: (bot: BotDefinition) => void; onRetry?: (id: string) => void; retryingTaskId?: string; onOpenTask?: (id: string) => void }) {
   const [deviceStatus, setDeviceStatus] = useState<DeviceStatus>(); const [invite, setInvite] = useState<Invite>(); const [inviteMessage, setInviteMessage] = useState(''); const advancedRef = useRef<HTMLElement>(null);
   const [tab, setTab] = useState<'Details' | 'Library' | 'Computer'>('Details');
@@ -137,13 +139,13 @@ export function BotDetails({ bot, tasks, onClose, onUpdated, onRetry, retryingTa
   function routineSchedule(): Schedule { if (scheduleMode === 'interval') return { kind: 'interval', intervalMinutes: interval }; if (scheduleMode === 'once') { if (!onceAt) throw new Error('请选择一次性执行时间'); return { kind: 'once', at: new Date(`${onceAt}:00+08:00`).toISOString() }; } const times = scheduleTime.split(/[,，、\s]+/).filter(Boolean); if (!times.length || times.some(value => !/^([01]\d|2[0-3]):[0-5]\d$/.test(value))) throw new Error('执行时间使用 HH:mm，多次执行用逗号分隔'); const days = scheduleMode === 'daily' ? [0,1,2,3,4,5,6] : scheduleMode === 'workdays' ? [1,2,3,4,5] : weekdays; if (!days.length) throw new Error('至少选择一周中的一天'); return { kind: 'calendar', timeZone: 'Asia/Shanghai', weekdays: days, times }; }
   const active = bot.status === 'active';
   return <aside className="bot-details" aria-label={`${bot.name} 的详情`}>
-    <div className="details-top"><strong>Assistant workspace</strong><button aria-label="关闭详情" onClick={onClose}>×</button></div>
+    <div className="details-top"><strong>助手详情</strong><button aria-label="关闭详情" onClick={onClose}>×</button></div>
     <section className="details-profile-header">
       <div className="details-avatar" style={{ background: bot.color }}><Icon name="spark"/></div>
       <button className="details-name" disabled={!active || busy} onClick={() => { setTab('Details'); setEditing(true); }}>
         {bot.name} <Icon name="pen"/>
       </button>
-      <div className="details-bot-label">{bot.isMain ? 'MAIN ASSISTANT' : 'YOUR ASSISTANT'}</div>
+      <div className="details-bot-label">{bot.isMain ? '主助手' : '专业助手'}</div>
       <p title={bot.purpose}>{bot.purpose}</p>
       <span className="details-state">
         {bot.status === 'archived' ? '已归档' : bot.status === 'archiving' ? '正在归档' : '已启用'}
@@ -152,7 +154,7 @@ export function BotDetails({ bot, tasks, onClose, onUpdated, onRetry, retryingTa
     <nav className="details-tabs" aria-label="助手详情">
       {(['Details', 'Library', 'Computer'] as const).map(value => (
         <button key={value} aria-pressed={tab === value} className={tab === value ? 'selected' : ''} onClick={() => setTab(value)}>
-          {value}
+          {TAB_LABELS[value]}
         </button>
       ))}
     </nav>
@@ -161,7 +163,7 @@ export function BotDetails({ bot, tasks, onClose, onUpdated, onRetry, retryingTa
       {tab === 'Details' && <>
         <section className="details-section">
           <div className="details-section-heading">
-            <h3>Routines <span>{data?.routines.length ?? '–'}</span></h3>
+            <h3>例行任务 <span>{data?.routines.length ?? '–'}</span></h3>
             <button
               aria-label="添加例行任务"
               disabled={!active || busy}
@@ -197,7 +199,7 @@ export function BotDetails({ bot, tasks, onClose, onUpdated, onRetry, retryingTa
         <section className="details-section">
           <div className="details-section-heading">
             <h3>
-              Tasks <span>{tasks.length}</span>
+              工作记录 <span>{tasks.length}</span>
             </h3>
           </div>
           {tasks.length === 0 ? (
@@ -251,7 +253,7 @@ export function BotDetails({ bot, tasks, onClose, onUpdated, onRetry, retryingTa
       {tab === 'Library' && <LibraryPanel botId={bot.botId} entries={data?.library} active={active} onRefresh={refresh}/>}
       {tab === 'Computer' && (
         <section className="details-section">
-          <h3>Computer</h3>
+          <h3>运行设备</h3>
           {!data ? <p className="details-empty">正在加载…</p> : <>
             <div className="details-computer-icon" aria-hidden="true">▱</div>
             <h2>{data.computer.deviceLabel}</h2>
