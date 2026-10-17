@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { runServiceCli } from '../src/service/cli.js';
 import type { ServiceDeps } from '../src/service/manager.js';
+import { parseHealthReport } from '../src/app/health.js';
 import { servicePaths } from '../src/service/paths.js';
 
 let home: string;
@@ -116,4 +117,32 @@ test('non-tty install without import flag fails with the explicit-choice message
 test('install rejects conflicting import flags with usage', async () => {
   const result = await run(['install', '--import-dev-data', '--no-import']);
   expect(result.code).toBe(2);
+});
+
+const validReport = {
+  ok: true,
+  reasons: [],
+  version: { commit: 'abc1234', builtAt: '2026-10-17T09:00:00.000Z', dirty: false },
+  schemaVersion: 7,
+  uptimeSec: 12,
+  scheduler: { routineTickAt: null, dispatcherTickAt: '2026-10-17T10:00:00.000Z' },
+};
+
+test('parseHealthReport accepts a valid report and rejects malformed bodies', () => {
+  expect(parseHealthReport(validReport)).toEqual(validReport);
+  expect(parseHealthReport({ ...validReport, version: null })?.version).toBeNull();
+  expect(parseHealthReport({})).toBeNull();
+  expect(parseHealthReport(null)).toBeNull();
+  expect(parseHealthReport({ ...validReport, version: { commit: 1, builtAt: 'x', dirty: false } })).toBeNull();
+  expect(parseHealthReport({ ...validReport, reasons: [1] })).toBeNull();
+  expect(parseHealthReport({ ...validReport, scheduler: { routineTickAt: 1, dispatcherTickAt: null } })).toBeNull();
+});
+
+test('status shows no health when the health body is invalid', async () => {
+  const deps = makeDeps();
+  deps.runner = { launchctl: async () => ({ code: 0, stdout: 'pid = 42\n', stderr: '' }) };
+  deps.fetchHealth = async () => parseHealthReport({});
+  const result = await run(['status'], deps);
+  expect(result.code).toBe(0);
+  expect(result.text).toContain('健康：无');
 });

@@ -2,7 +2,7 @@ import { createServer } from 'node:net';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { HealthReport } from '../src/app/health.js';
+import { parseHealthReport, type HealthReport } from '../src/app/health.js';
 import { runServiceCli } from '../src/service/cli.js';
 import { systemRunner } from '../src/service/launchctl.js';
 import type { ServiceDeps } from '../src/service/manager.js';
@@ -31,7 +31,7 @@ async function fetchHealth(port: number): Promise<HealthReport | null> {
   try {
     const response = await fetch(`http://${LOOPBACK}:${port}/api/health`, { signal: AbortSignal.timeout(HEALTH_TIMEOUT_MS) });
     if (response.status !== 200) return null;
-    return (await response.json()) as HealthReport;
+    return parseHealthReport(await response.json());
   } catch {
     return null;
   }

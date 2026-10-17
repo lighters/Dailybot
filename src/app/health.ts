@@ -42,3 +42,31 @@ export function computeHealth(input: HealthInput): HealthReport {
     },
   };
 }
+
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
+
+function isBuildInfo(value: unknown): value is BuildInfo {
+  return (
+    isRecord(value) &&
+    typeof value.commit === 'string' &&
+    typeof value.builtAt === 'string' &&
+    typeof value.dirty === 'boolean'
+  );
+}
+
+function isStringArray(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every((item) => typeof item === 'string');
+}
+
+// Narrows an untrusted /api/health body, since the port may be answered by another program.
+export function parseHealthReport(value: unknown): HealthReport | null {
+  if (!isRecord(value) || !isRecord(value.scheduler)) return null;
+  const { ok, reasons, version, schemaVersion, uptimeSec, scheduler } = value;
+  const { routineTickAt, dispatcherTickAt } = scheduler;
+  if (typeof ok !== 'boolean' || typeof schemaVersion !== 'number' || typeof uptimeSec !== 'number') return null;
+  if (!isStringArray(reasons)) return null;
+  if (version !== null && !isBuildInfo(version)) return null;
+  if (routineTickAt !== null && typeof routineTickAt !== 'string') return null;
+  if (dispatcherTickAt !== null && typeof dispatcherTickAt !== 'string') return null;
+  return { ok, reasons, version, schemaVersion, uptimeSec, scheduler: { routineTickAt, dispatcherTickAt } };
+}

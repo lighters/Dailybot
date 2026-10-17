@@ -119,7 +119,8 @@ async function execute(args: ParsedArgs, manager: ServiceManager): Promise<{ pay
     case 'uninstall': {
       const result = await manager.uninstall();
       const head = result.removed ? '服务已卸载' : '服务未安装';
-      return { payload: result, text: [head, `数据目录（已保留）：${result.dataDir}`, `日志目录（已保留）：${result.logDir}`] };
+      const kept = [`数据目录（已保留）：${result.dataDir}`, `日志目录（已保留）：${result.logDir}`];
+      return { payload: result, text: [head, ...kept] };
     }
     case 'start':
     case 'stop':
