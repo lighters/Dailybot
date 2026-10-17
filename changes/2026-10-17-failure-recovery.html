@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>回复失败修复 · 2026-10-17</title>
+<style>
+  :root { --bg: #fbfaf7; --card: #fff; --text: #292b2e; --muted: #73767a; --line: #e7e5e0; --accent: #168a83; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #18191a; --card: #222425; --text: #ecebe8; --muted: #a2a5a8; --line: #34373a; --accent: #4fb8ae; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.75 -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 48px 16px 64px; }
+  .eyebrow { color: var(--accent); font-size: 13px; letter-spacing: .04em; }
+  h1 { font-size: 28px; line-height: 1.3; margin: 6px 0 8px; }
+  .lead { color: var(--muted); margin: 0 0 32px; }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 20px 22px; margin: 0 0 16px; }
+  h2 { font-size: 17px; margin: 0 0 6px; }
+  p { margin: 0 0 8px; }
+  ul { margin: 8px 0 0; padding-left: 20px; }
+  .shots { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin: 28px 0 16px; }
+  figure { margin: 0; }
+  figure img { width: 100%; border: 1px solid var(--line); border-radius: 10px; display: block; }
+  figcaption { font-size: 12px; color: var(--muted); margin-top: 6px; }
+  .meta { font-size: 13px; color: var(--muted); }
+  code { font-size: 13px; }
+  a { color: var(--accent); }
+</style>
+</head>
+<body>
+<main>
+  <div class="eyebrow">Dailybot 更新 · 2026-10-17 · 对应 <a href="https://github.com/lighters/Dailybot/issues/1">issue #1</a></div>
+  <h1>消息不再石沉大海</h1>
+  <p class="lead">之前发出的任务会悄悄失败：聊天里只剩你的消息，看不到原因，也没法重试。这次修了根因，也让失败在聊天里看得见、点得动。</p>
+
+  <section>
+    <h2>根因：一直在试订阅不提供的模型</h2>
+    <p>每次请求最多试 3 个模型，而 ChatGPT 订阅模型总是排在前面。订阅其实不提供其中大多数模型，于是 3 次机会全花在被拒绝的模型上，已连接的 DeepSeek 和 MiniMax 从来没轮到。</p>
+    <ul>
+      <li>被拒绝的模型 24 小时内排到最后，不再反复尝试。</li>
+      <li>3 次尝试里最多 2 次给同一家服务，最后一次一定换一家。</li>
+    </ul>
+    <p>修复后的真实验证：前两次被 OpenAI 拒绝，第三次由 MiniMax 回复成功。</p>
+  </section>
+
+  <section>
+    <h2>失败时在聊天里说清楚</h2>
+    <p>失败的消息下方会写明原因，并提供三个按钮：</p>
+    <ul>
+      <li><strong>重新发送</strong>：用同样的内容再发一次。</li>
+      <li><strong>编辑后重发</strong>：把原文放回输入框，改完再发。</li>
+      <li><strong>检查模型连接</strong>：直接打开模型连接。</li>
+    </ul>
+    <p>已经保存了计划、只是回复没完成的定时任务，仍用原来的“重试聊天回复”，不会把计划再执行一遍。</p>
+  </section>
+
+  <div class="shots">
+    <figure><img src="../outputs/issue1-live-after-fix-20261017.jpg" alt="修复后的本机服务：原失败任务显示原因与按钮，新任务由 MiniMax 回复"><figcaption>本机服务：原失败任务有了说明，新任务成功回复</figcaption></figure>
+    <figure><img src="../outputs/failed-task-card-mobile-20261017.jpg" alt="手机端失败卡片"><figcaption>手机：失败卡片</figcaption></figure>
+  </div>
+
+  <section>
+    <h2>还没做完的</h2>
+    <ul>
+      <li>新任务仍可能先试两个会被拒绝的订阅模型，之后才换别家；只列出订阅确实提供的模型需要后续确认清单。</li>
+      <li>底部“已连接模型”和“就绪”在出错时仍显示正常（issue 中的 G2 状态表达），以及首次引导（G3）等，留到后续迭代。</li>
+    </ul>
+  </section>
+
+  <p class="meta">提交：<code>fix(models): stop one provider's refusals from using every attempt</code>、<code>fix(web): show failed replies in chat with resend and model settings</code> · 验证：<code>pnpm check</code>（642 项测试）、独立只读审阅、端到端测试与一次真实模型调用，详见 <a href="../docs/operations/issue1-failure-recovery-acceptance.md">验收记录</a>。</p>
+</main>
+</body>
+</html>
