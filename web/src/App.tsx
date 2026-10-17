@@ -57,7 +57,10 @@ export function App() {
       setBots(next); setCalls(status.modelRequests); setMode(status.mode); setLiveOutcome(status.lastLiveOutcome);
       setError(previous => previous === 'Failed to fetch' ? '' : previous);
       let id = selectedRef.current;
-      if (!next.some(b => b.botId === id)) { id = next.find(b => b.isMain)?.botId ?? next[0]?.botId ?? ''; if (id) setSelected(id); }
+      if (!next.some(b => b.botId === id)) {
+        id = next.find(b => b.isMain)?.botId ?? next[0]?.botId ?? '';
+        if (id) { selectedRef.current = id; setSelected(id); setError(''); }
+      }
       if (id) {
         const value = await api<Chat>(`/api/bots/${id}/chat`);
         const navigation = localStorage.getItem('dailybot.navigation');
@@ -155,7 +158,13 @@ export function App() {
   }, [chat?.tasks, loadTaskSteps]);
   useEffect(() => {
     localStorage.setItem('dailybot.selected', selected); setChat(undefined); setDelegationOpen(false); setDraft(localStorage.getItem(`dailybot.draft.${selected}`) ?? '');
-    if (selected) { const id = selected; void api<Chat>(`/api/bots/${id}/chat`).then(value => { if (selectedRef.current === id) setChat(value); }).catch(e => setError(e.message)); }
+    if (selected) {
+      const id = selected;
+      void api<Chat>(`/api/bots/${id}/chat`)
+        .then(value => { if (selectedRef.current === id) setChat(value); })
+        // A remembered Bot may have been removed; refresh() then switches away, so its error is stale.
+        .catch(e => { if (selectedRef.current === id) setError((e as Error).message); });
+    }
   }, [selected]);
   const scrollToLatest = useCallback(() => {
     const box = messagesBox.current;
