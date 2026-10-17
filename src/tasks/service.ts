@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { contextNotes, LIBRARY_CONTEXT_CHARACTERS, LIBRARY_NOTES_SCANNED } from '../contracts/library-context.js';
 import { ProductStore } from '../storage/product-store.js';
 import { BotService } from '../bots/service.js';
 import {
@@ -94,22 +95,21 @@ export class TaskService {
           revision?: number;
           fileName?: string;
         }>('bot-library', { botId })
-        .slice(0, 100);
+        .slice(0, LIBRARY_NOTES_SCANNED);
       const librarySnapshot = allLibrary.map(n => ({
         noteId: n.id,
         revision: n.revision ?? 1,
         title: n.title,
         length: n.content.length,
       }));
-      const libraryContext = allLibrary
-        .slice(-6)
+      const libraryContext = contextNotes(allLibrary)
         .map(n => ({
           id: n.id,
           title: n.title,
-          content: n.content.slice(0, 2000),
+          content: n.content.slice(0, LIBRARY_CONTEXT_CHARACTERS),
           revision: n.revision ?? 1,
           ...(n.fileName ? { fileName: n.fileName } : {}),
-          truncated: n.content.length > 2000,
+          truncated: n.content.length > LIBRARY_CONTEXT_CHARACTERS,
         }));
       const delegationContext =
         bot.isMain && origin === 'chat'
