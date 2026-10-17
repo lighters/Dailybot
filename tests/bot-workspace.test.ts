@@ -155,7 +155,10 @@ test('exhausted live budget defers due routines until a Shanghai new day, then c
     store.put('settings', 'model', { mode: 'chatgpt', providerId: 'openai', modelId: 'gpt-6.1-sol' });
     store.put('settings', 'model-budget', { dailyLiveRequests: 1, perTaskRequests: 12 });
     store.db.prepare('INSERT INTO calls(id,run_id,status,created_at,provider) VALUES(?,?,?,?,?)').run('fixture-call', 'fixture', 'completed', new Date(due).toISOString(), 'openai');
-    workspace.tick(due); workspace.tick(due + 600000);
+    // The routine is due five minutes after the real clock; keep the second tick on the same Shanghai day,
+    // or the budget legitimately resets when this runs shortly before midnight.
+    const sameDayLater = Math.min(due + 600000, Date.parse(shanghaiDayWindow(due).end) - 1);
+    workspace.tick(due); workspace.tick(sameDayLater);
     expect(tasks.list(bot.botId)).toHaveLength(0);
     const pending = workspace.details(bot.botId).routines[0];
     expect(pending.nextRunAt).toBe(routine.nextRunAt); expect(pending.paused).toBe(false);
