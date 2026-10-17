@@ -1,0 +1,43 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`plist matches snapshot for local-only install 1`] = `
+"<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.dailybot.host</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/opt/homebrew/bin/node</string>
+    <string>/Users/a/Dev/Dailybot/dist/server/app/server.js</string>
+  </array>
+  <key>WorkingDirectory</key>
+  <string>/Users/a/Dev/Dailybot</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>DAILYBOT_BIND_HOST</key>
+    <string>127.0.0.1</string>
+    <key>DAILYBOT_DATA_DIR</key>
+    <string>/Users/a/Library/Application Support/Dailybot</string>
+    <key>DAILYBOT_PORT</key>
+    <string>4317</string>
+  </dict>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <true/>
+  <key>ThrottleInterval</key>
+  <integer>10</integer>
+  <key>ExitTimeOut</key>
+  <integer>20</integer>
+  <key>LimitLoadToSessionType</key>
+  <string>Aqua</string>
+  <key>StandardOutPath</key>
+  <string>/Users/a/Library/Logs/Dailybot/host.log</string>
+  <key>StandardErrorPath</key>
+  <string>/Users/a/Library/Logs/Dailybot/host.err.log</string>
+</dict>
+</plist>
+"
+`;
