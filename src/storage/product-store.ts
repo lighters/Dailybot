@@ -407,8 +407,15 @@ export class ProductStore {
   }
 
   lastLiveOutcome(): LiveOutcome | undefined {
+    // Only runs from the user's conversations describe whether replies work: routines and summaries run in the
+    // background, and a task the user stopped did not fail. Each run id is its task id.
     const latest = this.db
-      .prepare("SELECT run_id FROM calls WHERE provider<>'faux' ORDER BY created_at DESC, rowid DESC LIMIT 1")
+      .prepare(`SELECT calls.run_id FROM calls
+        JOIN records task ON task.kind='task' AND task.id=calls.run_id
+        WHERE calls.provider<>'faux'
+          AND coalesce(json_extract(task.data, '$.origin'), 'chat') NOT IN ('routine', 'summary')
+          AND task.status <> 'cancelled'
+        ORDER BY calls.created_at DESC, calls.rowid DESC LIMIT 1`)
       .get() as { run_id: string } | undefined;
     if (!latest) return undefined;
     const rows = this.db

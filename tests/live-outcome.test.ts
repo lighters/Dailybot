@@ -21,6 +21,7 @@ afterEach(async () => {
 });
 
 function call(id: string, runId: string, status: string, createdAt: string, provider = 'openai', reason: string | null = null) {
+  if (!store.get('task', runId)) store.put('task', runId, { taskId: runId, botId: 'b', status: 'succeeded', origin: 'chat' });
   store.db
     .prepare('INSERT INTO calls(id,run_id,status,created_at,provider,model_id,fallback_reason) VALUES(?,?,?,?,?,?,?)')
     .run(id, runId, status, createdAt, provider, 'm', reason);
@@ -47,6 +48,20 @@ test('a run whose later model request failed counts as failed even after an earl
   expect(store.lastLiveOutcome()).toEqual({ state: 'failed', at: '2026-10-17T15:00:05Z', reason: 'network' });
 });
 
+test('only conversation runs count: routines and summaries are skipped, and a stopped task is not a failure', () => {
+  call('a', 'chat-run', 'done', '2026-10-18T01:00:00Z');
+  store.put('task', 'routine-run', { taskId: 'routine-run', botId: 'b', status: 'failed', origin: 'routine' });
+  call('b', 'routine-run', 'error', '2026-10-18T02:00:00Z', 'openai', 'network');
+  store.put('task', 'summary-run', { taskId: 'summary-run', botId: 'b', status: 'failed', origin: 'summary' });
+  call('c', 'summary-run', 'error', '2026-10-18T03:00:00Z', 'openai', 'network');
+  store.put('task', 'stopped-run', { taskId: 'stopped-run', botId: 'b', status: 'cancelled', origin: 'chat' });
+  call('d', 'stopped-run', 'error', '2026-10-18T04:00:00Z');
+  expect(store.lastLiveOutcome()).toEqual({ state: 'ok', at: '2026-10-18T01:00:00Z' });
+  store.put('task', 'legacy-run', { taskId: 'legacy-run', botId: 'b', status: 'failed' });
+  call('e', 'legacy-run', 'error', '2026-10-18T05:00:00Z', 'openai', 'model_unavailable');
+  expect(store.lastLiveOutcome()).toEqual({ state: 'failed', at: '2026-10-18T05:00:00Z', reason: 'model_unavailable' });
+});
+
 test('GET /api/status reports the last live outcome', async () => {
   const { openApplication } = await import('../src/app/bootstrap.js');
   const { createHttpServer } = await import('../src/api/routes.js');
@@ -54,6 +69,7 @@ test('GET /api/status reports the last live outcome', async () => {
   const app = await openApplication({ dataDir: appDir, delayMs: 1 });
   const server = await createHttpServer(app);
   try {
+    app.store.put('task', 'run-x', { taskId: 'run-x', botId: 'b', status: 'succeeded', origin: 'chat' });
     app.store.db
       .prepare('INSERT INTO calls(id,run_id,status,created_at,provider) VALUES(?,?,?,?,?)')
       .run('x', 'run-x', 'done', '2026-10-17T15:16:44Z', 'minimax-cn');
@@ -81,4 +97,16 @@ test('the composer note distinguishes simulation, unverified, working and failin
   expect(failed).toContain('最近一次回复失败');
   expect(failed).toContain('检查模型连接');
   expect(failed).not.toContain('已连接模型');
+});
+
+test('reply retries and delegated work count, and a stopped task with a pending request is not shown as replying', () => {
+  store.put('task', 'retry-run', { taskId: 'retry-run', botId: 'b', status: 'failed', origin: 'reply' });
+  call('a', 'retry-run', 'error', '2026-10-18T01:00:00Z', 'openai', 'network');
+  expect(store.lastLiveOutcome()?.state).toBe('failed');
+  store.put('task', 'child-run', { taskId: 'child-run', botId: 'b', status: 'succeeded', origin: 'delegation' });
+  call('b', 'child-run', 'done', '2026-10-18T02:00:00Z');
+  expect(store.lastLiveOutcome()).toEqual({ state: 'ok', at: '2026-10-18T02:00:00Z' });
+  store.put('task', 'stopped-run', { taskId: 'stopped-run', botId: 'b', status: 'cancelled', origin: 'chat' });
+  call('c', 'stopped-run', 'reserved', '2026-10-18T03:00:00Z');
+  expect(store.lastLiveOutcome()).toEqual({ state: 'ok', at: '2026-10-18T02:00:00Z' });
 });
