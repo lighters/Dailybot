@@ -25,6 +25,9 @@ function date(value?: string) { return value ? new Date(value).toLocaleString('z
 function scheduleLabel(routine: Routine) { if (routine.scheduleLabel) return routine.scheduleLabel; const s = routine.schedule; if (!s || s.kind === 'interval') return `每 ${s?.intervalMinutes ?? routine.intervalMinutes ?? 1440} 分钟`; if (s.kind === 'once') return `一次性 · ${date(s.at)}`; const days = ['日','一','二','三','四','五','六']; const cadence = s.weekdays.length === 7 ? '每天' : s.weekdays.join(',') === '1,2,3,4,5' ? '工作日' : `每周${s.weekdays.map(d => days[d]).join('、')}`; return `${cadence} · ${s.times.join('、')} · 上海时间`; }
 
 const TAB_LABELS = { Details: '概览', Library: '资料', Computer: '运行设备' } as const;
+const MAIN_ROLE = '接收你的目标，可以把明确的子任务交给专业助手，并汇总结果。';
+// Matches the handoff contract: a child task gets the goal and a Library snapshot, never the main chat.
+const SPECIALIST_ROLE = '专注于自己的职责。主助手交办时，它只看到那次的目标和资料，不读你和主助手的聊天。';
 
 export type RoutineDraft = { name: string; prompt: string };
 type BotDetailsProps = {
@@ -173,6 +176,7 @@ export function BotDetails({ bot, tasks, onClose, onUpdated, onRetry, retryingTa
         {bot.name} <Icon name="pen"/>
       </button>
       <div className="details-bot-label">{bot.isMain ? '主助手' : '专业助手'}</div>
+      <p className="details-role">{bot.isMain ? MAIN_ROLE : SPECIALIST_ROLE}</p>
       <p title={bot.purpose}>{bot.purpose}</p>
       <span className="details-state">
         {bot.status === 'archived' ? '已归档' : bot.status === 'archiving' ? '正在归档' : '已启用'}

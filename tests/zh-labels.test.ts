@@ -30,3 +30,13 @@ describe('interface language', () => {
     expect(html).not.toContain('WELCOME');
   });
 });
+
+describe('division of work', () => {
+  it('explains what the main assistant and a specialist each do, and what a specialist can see', () => {
+    const mainHtml = renderToStaticMarkup(createElement(BotDetails, { bot: main, tasks: [], onClose() {}, onUpdated() {} }));
+    expect(mainHtml).toContain('接收你的目标，可以把明确的子任务交给专业助手');
+    const specialistBot = { ...main, isMain: false };
+    const specialist = renderToStaticMarkup(createElement(BotDetails, { bot: specialistBot, tasks: [], onClose() {}, onUpdated() {} }));
+    expect(specialist).toContain('只看到那次的目标和资料，不读你和主助手的聊天');
+  });
+});
