@@ -11,7 +11,7 @@ import { Onboarding } from './Onboarding';
 import { BotDetails, type RoutineDraft } from './BotDetails';
 import { deliverableTitle } from './Deliverable';
 import { linkNeedsWeb } from './capability-view';
-import { botStatus, sidebarNames } from './bot-list';
+import { Sidebar } from './Sidebar';
 import { eventsTouch, subscribeProductEvents } from './events';
 import { Icon } from './icons';
 import { DelegationPicker, eligibleDelegationBots } from './Delegation';
@@ -384,46 +384,23 @@ export function App() {
     return () => window.removeEventListener('keydown', escape);
   }, []);
   const delegationBots = current ? eligibleDelegationBots(current, bots) : [];
-  const visible = bots.filter(b => showAll || (!b.hidden && b.status !== 'archived')).sort((a, b) => Number(b.isMain) - Number(a.isMain) || Number(b.pinned) - Number(a.pinned));
-  const names = sidebarNames(bots);
   return <div className="app-shell">
     <a className="skip-link" href="#chat-composer">跳到消息输入</a>
     {mobileNav && <button className="nav-scrim" aria-label="关闭 Bot 列表" onClick={() => setMobileNav(false)}/>}
-    <nav className={`sidebar ${mobileNav ? 'open' : ''}`} aria-label="Bot 列表">
-      <button className="brand" title="Dailybot · 使用指南" aria-label="打开 Dailybot 使用指南" onClick={() => setOnboarding(true)}><Icon name="spark"/></button>
-      <div className="bot-list">
-        {visible.map(bot => {
-          const name = names[bot.botId] ?? bot.name;
-          const status = botStatus(activity[bot.botId]);
-          const described = status ? `${name}，${status.label}` : name;
-          return (
-            <button
-              className={`bot-item ${selected === bot.botId ? 'selected' : ''}`}
-              key={bot.botId}
-              onClick={() => switchBot(bot.botId)}
-              title={`${described}\n${bot.purpose}`}
-              aria-label={`打开 ${described}`}
-              aria-current={selected === bot.botId ? 'page' : undefined}
-            >
-              <Avatar bot={bot}/><span className="bot-item-text">{name}</span>
-              {bot.pinned && <span className="pin" aria-label="已置顶"/>}
-              {status && <span className={`bot-status ${status.tone}`} aria-hidden="true"/>}
-            </button>
-          );
-        })}
-      </div>
-      <button className="rail-button new-bot" title="新建 Bot" aria-label="新建 Bot" onClick={() => setCreating(true)}><Icon name="plus"/></button>
-      <div className="sidebar-footer">
-        <button className="rail-button" title={showAll ? '显示活跃 Bot' : '显示隐藏与归档的 Bot'} aria-label={showAll ? '显示活跃 Bot' : '显示隐藏与归档的 Bot'} aria-pressed={showAll} onClick={() => setShowAll(!showAll)}><Icon name="archive"/></button>
-        <button
-          className={`rail-button connection-button ${mode === 'live' ? 'is-connected' : ''}`}
-          title={`连接模型 · ${calls} 次请求`}
-          aria-label="连接模型"
-          onClick={() => setModelPanel(true)}
-        ><Icon name="settings"/><span className="connection-dot"/></button>
-        <button className="account-avatar" title="使用指南" aria-label="打开使用指南" onClick={() => setOnboarding(true)}>?</button>
-      </div>
-    </nav>
+    <Sidebar
+      bots={bots}
+      activity={activity}
+      selected={selected}
+      open={mobileNav}
+      showAll={showAll}
+      liveMode={mode === 'live'}
+      calls={calls}
+      onSelect={switchBot}
+      onCreate={() => setCreating(true)}
+      onToggleShowAll={() => setShowAll(!showAll)}
+      onOpenModels={() => setModelPanel(true)}
+      onOpenGuide={() => setOnboarding(true)}
+    />
     <main className="workspace"><header className="chat-header">
       <button className="mobile-menu icon-button" aria-label="打开 Bot 列表" onClick={() => setMobileNav(!mobileNav)}>
         <Icon name="menu"/>
