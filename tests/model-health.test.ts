@@ -33,7 +33,7 @@ test('consecutive failures accumulate and a success resets them', () => {
     reason: 'server_error',
     consecutiveFailures: 2,
   });
-  health.recordSuccess('openai', 'm1');
+  health.recordSuccess('openai', 'm1', T1);
   expect(health.snapshot().failures).toEqual({});
   expect(store.get('model-health', 'openai/m1')).toBeUndefined();
 });
@@ -67,4 +67,16 @@ test('records survive reopening the store', () => {
   const snapshot = new ModelHealth(store).snapshot();
   expect(snapshot.failures).toEqual({ 'openai/m1': { lastFailureAt: T0.toISOString(), reason: 'auth' } });
   expect(snapshot.needsReauth).toEqual(new Set(['openai']));
+});
+
+test('a success is remembered as served until the provider is reconnected', () => {
+  const health = new ModelHealth(store);
+  health.recordFailure('openai', 'm1', 'model_unavailable', T0);
+  health.recordSuccess('openai', 'm1', T1);
+  health.recordSuccess('minimax', 'x', T1);
+  const snapshot = health.snapshot();
+  expect(snapshot.failures).toEqual({});
+  expect(snapshot.served).toEqual({ 'openai/m1': { lastSuccessAt: T1.toISOString() }, 'minimax/x': { lastSuccessAt: T1.toISOString() } });
+  health.clearProvider('openai');
+  expect(health.snapshot().served).toEqual({ 'minimax/x': { lastSuccessAt: T1.toISOString() } });
 });

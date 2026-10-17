@@ -4,6 +4,7 @@ import type { HealthSnapshot } from './policy.js';
 
 const MODEL_HEALTH_KIND = 'model-health';
 const PROVIDER_HEALTH_KIND = 'provider-health';
+const MODEL_SERVED_KIND = 'model-served';
 const NEEDS_REAUTH = 'needs_reauth';
 
 interface ModelHealthRecord {
@@ -12,6 +13,12 @@ interface ModelHealthRecord {
   lastFailureAt: string;
   reason: FallbackReason;
   consecutiveFailures: number;
+}
+
+interface ModelServedRecord {
+  providerId: string;
+  modelId: string;
+  lastSuccessAt: string;
 }
 
 interface ProviderHealthRecord {
@@ -38,8 +45,13 @@ export class ModelHealth {
     });
   }
 
-  recordSuccess(providerId: string, modelId: string): void {
-    this.store.remove(MODEL_HEALTH_KIND, `${providerId}/${modelId}`);
+  recordSuccess(providerId: string, modelId: string, now: Date): void {
+    const id = `${providerId}/${modelId}`;
+    this.store.transaction(() => {
+      this.store.remove(MODEL_HEALTH_KIND, id);
+      const record: ModelServedRecord = { providerId, modelId, lastSuccessAt: now.toISOString() };
+      this.store.put(MODEL_SERVED_KIND, id, record);
+    });
   }
 
   markNeedsReauth(providerId: string, now: Date): void {
@@ -53,6 +65,10 @@ export class ModelHealth {
       for (const record of this.store.list<ModelHealthRecord>(MODEL_HEALTH_KIND)) {
         if (record.providerId === providerId) this.store.remove(MODEL_HEALTH_KIND, `${record.providerId}/${record.modelId}`);
       }
+      // A new credential may serve a different set of models.
+      for (const record of this.store.list<ModelServedRecord>(MODEL_SERVED_KIND)) {
+        if (record.providerId === providerId) this.store.remove(MODEL_SERVED_KIND, `${record.providerId}/${record.modelId}`);
+      }
     });
   }
 
@@ -65,9 +81,13 @@ export class ModelHealth {
     for (const record of this.store.list<ModelHealthRecord>(MODEL_HEALTH_KIND)) {
       failures[`${record.providerId}/${record.modelId}`] = { lastFailureAt: record.lastFailureAt, reason: record.reason };
     }
+    const served: NonNullable<HealthSnapshot['served']> = {};
+    for (const record of this.store.list<ModelServedRecord>(MODEL_SERVED_KIND)) {
+      served[`${record.providerId}/${record.modelId}`] = { lastSuccessAt: record.lastSuccessAt };
+    }
     const needsReauth = new Set<string>();
     const rows = this.store.db.prepare('SELECT id FROM records WHERE kind=?').all(PROVIDER_HEALTH_KIND) as { id: string }[];
     for (const row of rows) needsReauth.add(row.id);
-    return { failures, needsReauth };
+    return { failures, needsReauth, served };
   }
 }

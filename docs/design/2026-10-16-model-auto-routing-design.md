@@ -41,7 +41,7 @@ Grok Bot 内置 Grok 与 Opus 的模型连接，用户不用配置。Dailybot �
 - 价格分界是 `src/models/routing/policy.ts` 中的命名常量：`ECONOMY_MAX_OUTPUT_PRICE = 2`、`FAST_MAX_OUTPUT_PRICE = 15`、`STRONG_MAX_OUTPUT_PRICE = 80`。
 - 价格超过 $80 的模型不自动选用。
 - 没有价格信息（`cost` 缺失或输入、输出价格都为 0）的模型：`reasoning = true` 归入 `strong`，否则归入 `fast`。
-- 选型策略整体有版本号 `ROUTING_POLICY_VERSION`（当前为 3：2026-10-17 加入拒绝模型 24 小时观察期与 provider 分散），写入每个任务的路由记录，便于以后调整规则后对账。
+- 选型策略整体有版本号 `ROUTING_POLICY_VERSION`（当前为 4：2026-10-17 加入拒绝模型 24 小时观察期与 provider 分散，随后加入多次拒绝后只信任已回复过的模型），写入每个任务的路由记录，便于以后调整规则后对账。
 
 ### 3.2 任务归类 `classifyTask(task): Tier`
 
@@ -63,7 +63,7 @@ Grok Bot 内置 Grok 与 Opus 的模型连接，用户不用配置。Dailybot �
 2. **排除**：provider 状态为“需要重新连接”的模型全部排除。
 3. **入档**：按 3.1 的条件筛出本档位的模型。
 4. **排序**，依次比较：
-   1. 健康：最近没有在流开始前失败的优先。一般失败的观察期是 15 分钟（`HEALTH_WINDOW_MS`）；provider 拒绝提供该模型（`model_unavailable`，例如订阅不包含该模型）的观察期是 24 小时（`REFUSED_MODEL_WINDOW_MS`），因为同一凭据会一直被拒绝。重新连接或断开 provider 会清除这些记录，成功一次也会清除；
+   1. 健康：最近没有在流开始前失败的优先。一般失败的观察期是 15 分钟（`HEALTH_WINDOW_MS`）；provider 拒绝提供该模型（`model_unavailable`，例如订阅不包含该模型）的观察期是 24 小时（`REFUSED_MODEL_WINDOW_MS`），因为同一凭据会一直被拒绝。重新连接或断开 provider 会清除这些记录，成功一次也会清除。同一 provider 在 24 小时内被拒绝的不同模型达到 3 个（`REFUSALS_BEFORE_DISTRUST`）时，说明它的模型目录不能代表实际可用范围：该 provider 只有成功回复过的模型（`model-served` 记录）保持原排序，其余视为不健康、排到后面。成功记录在重新连接或断开 provider 时清除；
    2. 订阅授权（`isSubscription`）优先于 API key；
    3. `strong` 价格高者优先；`fast`、`economy` 价格低者优先；
    4. 最后按 `providerId/modelId` 字典序，保证结果确定。

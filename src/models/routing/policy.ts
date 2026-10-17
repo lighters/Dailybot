@@ -31,6 +31,8 @@ export interface ModelRoute {
 export interface HealthSnapshot {
   failures: Record<string, { lastFailureAt: string; reason?: FallbackReason }>;
   needsReauth: ReadonlySet<string>;
+  /** Models that have answered for the current credential; absent in snapshots built before this was tracked. */
+  served?: Record<string, { lastSuccessAt: string }>;
 }
 
 export const ECONOMY_MAX_OUTPUT_PRICE = 2;
@@ -39,10 +41,12 @@ export const STRONG_MAX_OUTPUT_PRICE = 80;
 export const HEALTH_WINDOW_MS = 15 * 60_000;
 // A provider refusing a model for this credential (e.g. outside a subscription plan) will keep refusing it.
 export const REFUSED_MODEL_WINDOW_MS = 24 * 60 * 60_000;
+// After this many distinct refusals, a provider's catalog is not a reliable list of what it serves.
+export const REFUSALS_BEFORE_DISTRUST = 3;
 export const MAX_ROUTE_CANDIDATES = 3;
 // Leaves a slot for another provider, so one provider's refusals cannot use up every attempt.
 export const MAX_CANDIDATES_PER_PROVIDER = 2;
-export const ROUTING_POLICY_VERSION = 3;
+export const ROUTING_POLICY_VERSION = 4;
 
 const CJK_CHARS_PER_TOKEN = 2;
 const DATED_SUFFIX_PATTERN = /-(?:\d{8}|\d{4}-\d{2}-\d{2})$/u;
@@ -162,12 +166,29 @@ function dropShadowedAggregators(models: readonly CatalogModel[]): CatalogModel[
   });
 }
 
+function recentRefusalsByProvider(health: HealthSnapshot, now: Date): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const [key, failure] of Object.entries(health.failures)) {
+    if (failure.reason !== 'model_unavailable') continue;
+    if (now.getTime() - Date.parse(failure.lastFailureAt) >= REFUSED_MODEL_WINDOW_MS) continue;
+    const providerId = key.slice(0, key.indexOf('/'));
+    counts.set(providerId, (counts.get(providerId) ?? 0) + 1);
+  }
+  return counts;
+}
+
 function rankTier(models: readonly CatalogModel[], health: HealthSnapshot, tier: Tier, now: Date): CatalogModel[] {
+  const refusals = recentRefusalsByProvider(health, now);
   const unhealthy = (model: CatalogModel): boolean => {
-    const failure = health.failures[`${model.providerId}/${model.modelId}`];
-    if (failure === undefined) return false;
-    const window = failure.reason === 'model_unavailable' ? REFUSED_MODEL_WINDOW_MS : HEALTH_WINDOW_MS;
-    return now.getTime() - Date.parse(failure.lastFailureAt) < window;
+    const key = `${model.providerId}/${model.modelId}`;
+    const failure = health.failures[key];
+    if (failure !== undefined) {
+      const window = failure.reason === 'model_unavailable' ? REFUSED_MODEL_WINDOW_MS : HEALTH_WINDOW_MS;
+      if (now.getTime() - Date.parse(failure.lastFailureAt) < window) return true;
+    }
+    // A provider that keeps refusing models is only trusted for the models it has actually served.
+    const distrusted = (refusals.get(model.providerId) ?? 0) >= REFUSALS_BEFORE_DISTRUST;
+    return distrusted && health.served?.[key] === undefined;
   };
   const direction = tier === 'strong' ? -1 : 1;
   const key = (model: CatalogModel): string => `${model.providerId}/${model.modelId}`;

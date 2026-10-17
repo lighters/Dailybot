@@ -260,7 +260,7 @@ export class RequestBudget {
     const outcome = await this.attempt(request, callId, target);
     // Health writes open their own transaction, so they run only after the attempt's settlement.
     if (outcome.type === 'fallback') deps.health.recordFailure(providerId, modelId, outcome.reason, new Date());
-    if (outcome.type === 'done') deps.health.recordSuccess(providerId, modelId);
+    if (outcome.type === 'done') deps.health.recordSuccess(providerId, modelId, new Date());
     return outcome;
   }
 

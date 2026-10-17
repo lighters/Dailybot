@@ -238,3 +238,37 @@ test('the provider cap can pull a lower-tier model of another provider into the 
     ['deepseek/e1', true],
   ]);
 });
+
+test('after three refusals a provider ranks its untried models last but keeps models that answered', () => {
+  // Issue #1 follow-up: the ChatGPT subscription serves only some catalog models, so each new task
+  // still spent two attempts on untried OpenAI models before reaching another provider.
+  const subscription = { outputPrice: undefined, subscription: true };
+  const catalog = [
+    model('openai', 'untried-a', subscription),
+    model('openai', 'untried-b', subscription),
+    model('openai', 'answered', subscription),
+    model('minimax', 'm-fast', { outputPrice: 4 }),
+    model('deepseek', 'd-fast', { outputPrice: 5 }),
+  ];
+  const hourAgo = new Date(NOW.getTime() - 60 * 60_000).toISOString();
+  const refused = (modelId: string) => [`openai/${modelId}`, { lastFailureAt: hourAgo, reason: 'model_unavailable' as const }];
+  const threeRefusals: HealthSnapshot = {
+    failures: Object.fromEntries([refused('r1'), refused('r2'), refused('r3')]),
+    needsReauth: new Set(),
+    served: { 'openai/answered': { lastSuccessAt: hourAgo } },
+  };
+  expect(ids(catalog, 'fast', threeRefusals)).toEqual(['openai/answered', 'minimax/m-fast', 'deepseek/d-fast']);
+  const twoRefusals: HealthSnapshot = { ...threeRefusals, failures: Object.fromEntries([refused('r1'), refused('r2')]) };
+  expect(ids(catalog, 'fast', twoRefusals)[0]).toBe('openai/answered');
+  expect(ids(catalog, 'fast', twoRefusals)).toContain('openai/untried-a');
+});
+
+test('distrust lifts once the refusals are older than the refused-model window', () => {
+  const subscription = { outputPrice: undefined, subscription: true };
+  const catalog = [model('openai', 'untried', subscription), model('minimax', 'm-fast', { outputPrice: 4 })];
+  const dayAgo = new Date(NOW.getTime() - 25 * 60 * 60_000).toISOString();
+  const old = { lastFailureAt: dayAgo, reason: 'model_unavailable' as const };
+  const failures = { 'openai/r1': old, 'openai/r2': old, 'openai/r3': old };
+  const expired: HealthSnapshot = { failures, needsReauth: new Set(), served: {} };
+  expect(ids(catalog, 'fast', expired)).toEqual(['openai/untried', 'minimax/m-fast']);
+});
