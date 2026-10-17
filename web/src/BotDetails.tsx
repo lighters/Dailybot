@@ -135,7 +135,18 @@ export function BotDetails({ bot, tasks, onClose, onUpdated, onRetry, retryingTa
   }
   async function patch(patchValue: Partial<BotDefinition>) { onUpdated(await api<BotDefinition>(`/api/bots/${bot.botId}`, { expectedProfileVersion: bot.profileVersion, patch: patchValue }, 'PATCH')); }
   function requestId(ref: typeof routineIntent, signature: string) { if (ref.current?.signature !== signature) ref.current = { signature, id: newRequestId() }; return ref.current.id; }
-  function openRoutine(r?: Routine) { setError(''); setEditingRoutine(r); setAddingRoutine(true); setRoutineName(r?.name ?? ''); setPrompt(r?.prompt ?? ''); const schedule = r?.schedule; setScheduleMode(schedule?.kind === 'calendar' ? schedule.weekdays.length === 7 ? 'daily' : schedule.weekdays.join(',') === '1,2,3,4,5' ? 'workdays' : 'weekly' : schedule?.kind === 'once' ? 'once' : r ? 'interval' : 'daily'); setIntervalMinutes(schedule?.kind === 'interval' ? schedule.intervalMinutes : r?.intervalMinutes ?? 1440); setScheduleTime(schedule?.kind === 'calendar' ? schedule.times.join(', ') : '09:00'); setWeekdays(schedule?.kind === 'calendar' ? schedule.weekdays : [1]); setOnceAt(schedule?.kind === 'once' ? new Date(new Date(schedule.at).getTime() + 8 * 3600000).toISOString().slice(0,16) : ''); }
+  function openRoutine(r?: Routine) {
+    setError(''); setEditingRoutine(r); setAddingRoutine(true); setRoutineName(r?.name ?? ''); setPrompt(r?.prompt ?? '');
+    const schedule = r?.schedule;
+    const calendarMode = schedule?.kind === 'calendar'
+      ? schedule.weekdays.length === 7 ? 'daily' : schedule.weekdays.join(',') === '1,2,3,4,5' ? 'workdays' : 'weekly'
+      : undefined;
+    setScheduleMode(calendarMode ?? (schedule?.kind === 'once' ? 'once' : r ? 'interval' : 'daily'));
+    setIntervalMinutes(schedule?.kind === 'interval' ? schedule.intervalMinutes : r?.intervalMinutes ?? 1440);
+    setScheduleTime(schedule?.kind === 'calendar' ? schedule.times.join(', ') : '09:00');
+    setWeekdays(schedule?.kind === 'calendar' ? schedule.weekdays : [1]);
+    setOnceAt(schedule?.kind === 'once' ? new Date(new Date(schedule.at).getTime() + 8 * 3600000).toISOString().slice(0,16) : '');
+  }
   function routineSchedule(): Schedule { if (scheduleMode === 'interval') return { kind: 'interval', intervalMinutes: interval }; if (scheduleMode === 'once') { if (!onceAt) throw new Error('请选择一次性执行时间'); return { kind: 'once', at: new Date(`${onceAt}:00+08:00`).toISOString() }; } const times = scheduleTime.split(/[,，、\s]+/).filter(Boolean); if (!times.length || times.some(value => !/^([01]\d|2[0-3]):[0-5]\d$/.test(value))) throw new Error('执行时间使用 HH:mm，多次执行用逗号分隔'); const days = scheduleMode === 'daily' ? [0,1,2,3,4,5,6] : scheduleMode === 'workdays' ? [1,2,3,4,5] : weekdays; if (!days.length) throw new Error('至少选择一周中的一天'); return { kind: 'calendar', timeZone: 'Asia/Shanghai', weekdays: days, times }; }
   const active = bot.status === 'active';
   return <aside className="bot-details" aria-label={`${bot.name} 的详情`}>
@@ -171,7 +182,81 @@ export function BotDetails({ bot, tasks, onClose, onUpdated, onRetry, retryingTa
             >＋</button>
           </div>
           <p className="details-caption">定时执行，按上海时间安排。</p>
-          {addingRoutine && <form className="details-form" onSubmit={e => { e.preventDefault(); void mutate(async () => { const body = { name: routineName, prompt, schedule: routineSchedule() }; if (editingRoutine) await api(`/api/bots/${bot.botId}/routines/${editingRoutine.id}`, { expectedRevision: editingRoutine.revision ?? 1, patch: body }, 'PATCH'); else await api(`/api/bots/${bot.botId}/routines`, { ...body, requestId: requestId(routineIntent, JSON.stringify(body)) }); routineIntent.current = undefined; setAddingRoutine(false); setEditingRoutine(undefined); setRoutineName(''); setPrompt(''); await refresh(); }); }}><label>名称<input value={routineName} maxLength={60} required onChange={e => setRoutineName(e.target.value)}/></label><label>任务内容<textarea value={prompt} maxLength={8000} required onChange={e => setPrompt(e.target.value)}/></label><label>执行计划<select value={scheduleMode} onChange={e => setScheduleMode(e.target.value as typeof scheduleMode)}><option value="daily">每天</option><option value="workdays">工作日（周一至周五）</option><option value="weekly">每周指定日期</option><option value="interval">固定间隔</option><option value="once">仅执行一次</option></select></label>{scheduleMode === 'interval' ? <label>执行间隔（分钟）<input type="number" min={5} max={43200} value={interval} required onChange={e => setIntervalMinutes(Number(e.target.value))}/></label> : scheduleMode === 'once' ? <label>执行日期与时间（上海）<input type="datetime-local" value={onceAt} required onChange={e => setOnceAt(e.target.value)}/></label> : <><label>执行时间（上海，可用逗号分隔）<input value={scheduleTime} placeholder="09:00, 18:00" required onChange={e => setScheduleTime(e.target.value)}/></label>{scheduleMode === 'weekly' && <fieldset className="routine-weekdays"><legend>执行日期</legend>{['日','一','二','三','四','五','六'].map((day,index) => <label key={day}><input type="checkbox" checked={weekdays.includes(index)} onChange={e => setWeekdays(value => e.target.checked ? [...value,index].sort() : value.filter(d => d !== index))}/>周{day}</label>)}</fieldset>}</>}<div className="routine-form-actions"><button className="details-primary" disabled={busy}>{editingRoutine ? '保存例行任务' : '添加例行任务'}</button><button type="button" disabled={busy} onClick={() => { setAddingRoutine(false); setEditingRoutine(undefined); setError(''); }}>取消</button></div></form>}
+          {addingRoutine && (
+            <form className="details-form" onSubmit={e => {
+              e.preventDefault();
+              void mutate(async () => {
+                const body = { name: routineName, prompt, schedule: routineSchedule() };
+                if (editingRoutine) {
+                  await api(
+                    `/api/bots/${bot.botId}/routines/${editingRoutine.id}`,
+                    { expectedRevision: editingRoutine.revision ?? 1, patch: body },
+                    'PATCH',
+                  );
+                } else {
+                  await api(`/api/bots/${bot.botId}/routines`, { ...body, requestId: requestId(routineIntent, JSON.stringify(body)) });
+                }
+                routineIntent.current = undefined; setAddingRoutine(false); setEditingRoutine(undefined); setRoutineName(''); setPrompt('');
+                await refresh();
+              });
+            }}>
+              <label>名称<input value={routineName} maxLength={60} required onChange={e => setRoutineName(e.target.value)}/></label>
+              <label>任务内容<textarea value={prompt} maxLength={8000} required onChange={e => setPrompt(e.target.value)}/></label>
+              <label>执行计划
+                <select value={scheduleMode} onChange={e => setScheduleMode(e.target.value as typeof scheduleMode)}>
+                  <option value="daily">每天</option>
+                  <option value="workdays">工作日（周一至周五）</option>
+                  <option value="weekly">每周指定日期</option>
+                  <option value="interval">固定间隔</option>
+                  <option value="once">仅执行一次</option>
+                </select>
+              </label>
+              {scheduleMode === 'interval' ? (
+                <label>执行间隔（分钟）
+                  <input
+                    type="number"
+                    min={5}
+                    max={43200}
+                    value={interval}
+                    required
+                    onChange={e => setIntervalMinutes(Number(e.target.value))}
+                  />
+                </label>
+              ) : scheduleMode === 'once' ? (
+                <label>执行日期与时间（上海）
+                  <input type="datetime-local" value={onceAt} required onChange={e => setOnceAt(e.target.value)}/>
+                </label>
+              ) : <>
+                <label>执行时间（上海，可用逗号分隔）
+                  <input value={scheduleTime} placeholder="09:00, 18:00" required onChange={e => setScheduleTime(e.target.value)}/>
+                </label>
+                {scheduleMode === 'weekly' && (
+                  <fieldset className="routine-weekdays">
+                    <legend>执行日期</legend>
+                    {['日','一','二','三','四','五','六'].map((day,index) => (
+                      <label key={day}>
+                        <input
+                          type="checkbox"
+                          checked={weekdays.includes(index)}
+                          onChange={e => setWeekdays(value => (
+                            e.target.checked ? [...value,index].sort() : value.filter(d => d !== index)
+                          ))}
+                        />周{day}
+                      </label>
+                    ))}
+                  </fieldset>
+                )}
+              </>}
+              <div className="routine-form-actions">
+                <button className="details-primary" disabled={busy}>{editingRoutine ? '保存例行任务' : '添加例行任务'}</button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => { setAddingRoutine(false); setEditingRoutine(undefined); setError(''); }}
+                >取消</button>
+              </div>
+            </form>
+          )}
 
           {!data ? <p className="details-empty">正在加载…</p> : data.routines.length === 0 ? <p className="details-empty">还没有例行任务</p> : data.routines.map(r => { const lastTask = tasks.find(task => task.taskId === r.lastTaskId); const runLabel = routineRunLabel(r, lastTask); const onceStarted = r.schedule?.kind === 'once' && Boolean(lastTask); return <article className="details-entry" key={r.id}><div className="details-entry-heading"><strong>{r.name}</strong>{!onceStarted && <button disabled={busy || !active} onClick={() => void mutate(async () => { await api(`/api/bots/${bot.botId}/routines/${r.id}/state`, { paused: !r.paused }); await refresh(); })}>{r.paused ? '恢复' : '暂停'}</button>}</div><p>{r.prompt}</p><small>{scheduleLabel(r)} · {runLabel || `下次 ${date(r.nextRunAt)}`}</small>{r.lastTaskId && <div className="routine-last-run"><span>最近运行</span>{lastTask && <TaskOutcome task={lastTask}/>}<button disabled={!onOpenTask} onClick={() => onOpenTask?.(r.lastTaskId!)}>查看运行结果</button></div>}{r.lastError && <p className="details-error">{runLabel === '等待可用预算' ? '预算暂不可用，调整预算后恢复此计划。' : '上次运行未完成，可在工作记录中查看回复状态。'}</p>}<div className="routine-entry-actions"><button disabled={busy || !active} onClick={() => openRoutine(r)}>编辑</button><button disabled={busy || !active} onClick={() => void mutate(async () => { await api(`/api/bots/${bot.botId}/routines/${r.id}`, { expectedRevision: r.revision ?? 1 }, 'DELETE'); if (editingRoutine?.id === r.id) { setAddingRoutine(false); setEditingRoutine(undefined); } await refresh(); })}>删除</button></div></article>; })}
         </section>
