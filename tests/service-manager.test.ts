@@ -356,6 +356,33 @@ test('a foreign port is reported before a held data lock', async () => {
   }
 });
 
+test('stop waits for the service to unload', async () => {
+  const manager = new ServiceManager(deps());
+  await manager.install(lanOff);
+  pollsAfterBootout = 3;
+  const status = await manager.stop();
+  expect(status.running).toBe(false);
+});
+
+test('stop reports a service that never stops', async () => {
+  const manager = new ServiceManager(deps());
+  await manager.install(lanOff);
+  pollsAfterBootout = 1;
+  stuck = true;
+  await expect(manager.stop()).rejects.toThrow('服务未能停止，请稍后重试');
+});
+
+test('uninstall waits for unload so an immediate install bootstraps again', async () => {
+  const manager = new ServiceManager(deps());
+  await manager.install(lanOff);
+  pollsAfterBootout = 3;
+  await manager.uninstall();
+  calls = [];
+  const result = await manager.install(lanOff);
+  expect(result.changed).toBe(true);
+  expect(mutating().map((args) => args[0])).toEqual(['bootstrap']);
+});
+
 test('a held data lock is tolerated while the service itself runs', async () => {
   const manager = new ServiceManager(deps());
   await manager.install(lanOff);

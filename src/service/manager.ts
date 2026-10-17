@@ -123,7 +123,7 @@ export class ServiceManager {
     }
     const running = state.loaded && state.pid !== undefined;
     await this.assertPortAndLock(running);
-    // Decided before the lock probe, which creates a lock file in an existing directory.
+    // Emptiness ignores lock files, so the probe above (which creates one) does not hide an empty directory.
     const imported = await this.importDevData(options.importChoice);
     this.writeDefinition(config);
     if (state.loaded) await this.bootoutAndWait();
@@ -132,7 +132,7 @@ export class ServiceManager {
   }
 
   async uninstall(): Promise<{ removed: boolean; dataDir: string; logDir: string }> {
-    if ((await this.launchdState()).loaded) await this.run('bootout');
+    if ((await this.launchdState()).loaded) await this.bootoutAndWait();
     const removed = existsSync(this.paths.plist);
     rmSync(this.paths.plist, { force: true });
     return { removed, dataDir: this.paths.dataDir, logDir: this.paths.logDir };
@@ -146,7 +146,7 @@ export class ServiceManager {
   }
 
   async stop(): Promise<ServiceStatus> {
-    if ((await this.launchdState()).loaded) await this.run('bootout');
+    if ((await this.launchdState()).loaded) await this.bootoutAndWait();
     return this.status();
   }
 
