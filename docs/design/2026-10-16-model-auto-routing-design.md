@@ -41,7 +41,7 @@ Grok Bot 内置 Grok 与 Opus 的模型连接，用户不用配置。Dailybot �
 - 价格分界是 `src/models/routing/policy.ts` 中的命名常量：`ECONOMY_MAX_OUTPUT_PRICE = 2`、`FAST_MAX_OUTPUT_PRICE = 15`、`STRONG_MAX_OUTPUT_PRICE = 80`。
 - 价格超过 $80 的模型不自动选用。
 - 没有价格信息（`cost` 缺失或输入、输出价格都为 0）的模型：`reasoning = true` 归入 `strong`，否则归入 `fast`。
-- 选型策略整体有版本号 `ROUTING_POLICY_VERSION = 1`，写入每个任务的路由记录，便于以后调整规则后对账。
+- 选型策略整体有版本号 `ROUTING_POLICY_VERSION`（当前为 3：2026-10-17 加入拒绝模型 24 小时观察期与 provider 分散），写入每个任务的路由记录，便于以后调整规则后对账。
 
 ### 3.2 任务归类 `classifyTask(task): Tier`
 
@@ -63,13 +63,14 @@ Grok Bot 内置 Grok 与 Opus 的模型连接，用户不用配置。Dailybot �
 2. **排除**：provider 状态为“需要重新连接”的模型全部排除。
 3. **入档**：按 3.1 的条件筛出本档位的模型。
 4. **排序**，依次比较：
-   1. 健康：最近 15 分钟（`HEALTH_WINDOW_MS`）内没有在流开始前失败的优先；
+   1. 健康：最近没有在流开始前失败的优先。一般失败的观察期是 15 分钟（`HEALTH_WINDOW_MS`）；provider 拒绝提供该模型（`model_unavailable`，例如订阅不包含该模型）的观察期是 24 小时（`REFUSED_MODEL_WINDOW_MS`），因为同一凭据会一直被拒绝。重新连接或断开 provider 会清除这些记录，成功一次也会清除；
    2. 订阅授权（`isSubscription`）优先于 API key；
    3. `strong` 价格高者优先；`fast`、`economy` 价格低者优先；
    4. 最后按 `providerId/modelId` 字典序，保证结果确定。
-5. **补位**：本档位不足 3 个时，先用低一档的排序结果补，再用高一档的补；补进来的候选标记 `crossTier: true`。
-6. 最多 3 个候选（`MAX_ROUTE_CANDIDATES = 3`）。
-7. 没有任何已连接 provider 时返回空列表，任务走模拟模式（`faux`），界面显示“未连接模型”。
+5. **补位**：按“本档位 → 低一档 → 高一档”拼成排序列表；补进来的候选标记 `crossTier: true`。
+6. **分散 provider**（2026-10-17，issue #1）：按排序顺序取候选，同一 provider 最多取 2 个（`MAX_CANDIDATES_PER_PROVIDER`），只要还有其他 provider 的候选；其他 provider 都没有候选时再按顺序补满。首选候选不变。这样一个 provider 拒绝服务时，第 3 次尝试会换到别家，即使那一家只在其他档位（标记 `crossTier`）。
+7. 最多 3 个候选（`MAX_ROUTE_CANDIDATES = 3`）。
+8. 没有任何已连接 provider 时返回空列表，任务走模拟模式（`faux`），界面显示“未连接模型”。
 
 ### 3.4 提交时冻结
 

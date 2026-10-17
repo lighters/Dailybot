@@ -56,7 +56,7 @@ test('clearProvider only removes that provider records', () => {
   health.clearProvider('openai');
   const snapshot = health.snapshot();
   expect(Object.keys(snapshot.failures)).toEqual(['anthropic/c1']);
-  expect(snapshot.failures['anthropic/c1']).toEqual({ lastFailureAt: T0.toISOString() });
+  expect(snapshot.failures['anthropic/c1']).toEqual({ lastFailureAt: T0.toISOString(), reason: 'network' });
   expect(snapshot.needsReauth).toEqual(new Set(['anthropic']));
 });
 
@@ -65,6 +65,6 @@ test('records survive reopening the store', () => {
   store.close();
   store = new ProductStore(dbPath);
   const snapshot = new ModelHealth(store).snapshot();
-  expect(snapshot.failures).toEqual({ 'openai/m1': { lastFailureAt: T0.toISOString() } });
+  expect(snapshot.failures).toEqual({ 'openai/m1': { lastFailureAt: T0.toISOString(), reason: 'auth' } });
   expect(snapshot.needsReauth).toEqual(new Set(['openai']));
 });

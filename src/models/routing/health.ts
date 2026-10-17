@@ -63,7 +63,7 @@ export class ModelHealth {
   snapshot(): HealthSnapshot {
     const failures: HealthSnapshot['failures'] = {};
     for (const record of this.store.list<ModelHealthRecord>(MODEL_HEALTH_KIND)) {
-      failures[`${record.providerId}/${record.modelId}`] = { lastFailureAt: record.lastFailureAt };
+      failures[`${record.providerId}/${record.modelId}`] = { lastFailureAt: record.lastFailureAt, reason: record.reason };
     }
     const needsReauth = new Set<string>();
     const rows = this.store.db.prepare('SELECT id FROM records WHERE kind=?').all(PROVIDER_HEALTH_KIND) as { id: string }[];

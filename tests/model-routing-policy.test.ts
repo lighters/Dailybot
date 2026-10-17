@@ -189,3 +189,52 @@ test('keeps one same-provider alias and prefers the undated id', () => {
   const otherProvider = [model('a', 'm'), model('b', 'm-20260101')];
   expect(ids(otherProvider, 'fast')).toEqual(['a/m', 'b/m-20260101']);
 });
+
+test('a model the provider refused stays demoted for a day, transient failures only for the health window', () => {
+  const catalog = [model('a', 'one', { outputPrice: 3 }), model('b', 'two', { outputPrice: 4 })];
+  const twoHoursAgo = new Date(NOW.getTime() - 2 * 60 * 60_000).toISOString();
+  const refused: HealthSnapshot = {
+    failures: { 'a/one': { lastFailureAt: twoHoursAgo, reason: 'model_unavailable' } },
+    needsReauth: new Set(),
+  };
+  expect(ids(catalog, 'fast', refused)).toEqual(['b/two', 'a/one']);
+  const transient: HealthSnapshot = { failures: { 'a/one': { lastFailureAt: twoHoursAgo, reason: 'network' } }, needsReauth: new Set() };
+  expect(ids(catalog, 'fast', transient)).toEqual(['a/one', 'b/two']);
+  const dayAgo = new Date(NOW.getTime() - 25 * 60 * 60_000).toISOString();
+  const expired: HealthSnapshot = { failures: { 'a/one': { lastFailureAt: dayAgo, reason: 'model_unavailable' } }, needsReauth: new Set() };
+  expect(ids(catalog, 'fast', expired)).toEqual(['a/one', 'b/two']);
+});
+
+test('one provider cannot take every candidate slot while another connected provider can answer', () => {
+  // Reproduces issue #1: a ChatGPT subscription outranks every API-key model, so three refused
+  // subscription models used to fill all three attempts and DeepSeek was never tried.
+  const subscription = { outputPrice: undefined, subscription: true };
+  const catalog = [
+    model('openai', 'gpt-4.1', subscription),
+    model('openai', 'o3-mini', subscription),
+    model('openai', 'gpt-4o', subscription),
+    model('openai', 'o4-mini', subscription),
+    model('deepseek', 'deepseek-chat', { outputPrice: 1.1 }),
+  ];
+  const route = ids(catalog, 'fast');
+  expect(route).toHaveLength(3);
+  expect(route.filter((id) => id.startsWith('openai/'))).toHaveLength(2);
+  expect(route).toContain('deepseek/deepseek-chat');
+  const single = [model('openai', 'a', subscription), model('openai', 'b', subscription), model('openai', 'c', subscription)];
+  expect(ids(single, 'fast')).toHaveLength(3);
+});
+
+test('the provider cap can pull a lower-tier model of another provider into the last slot, marked cross-tier', () => {
+  const catalog = [
+    model('openai', 'f1', { outputPrice: 5 }),
+    model('openai', 'f2', { outputPrice: 6 }),
+    model('openai', 'f3', { outputPrice: 7 }),
+    model('deepseek', 'e1', { outputPrice: 1 }),
+  ];
+  const route = rankCandidates(catalog, NO_HEALTH, 'fast', NOW);
+  expect(route.map((candidate) => [`${candidate.providerId}/${candidate.modelId}`, candidate.crossTier])).toEqual([
+    ['openai/f1', false],
+    ['openai/f2', false],
+    ['deepseek/e1', true],
+  ]);
+});

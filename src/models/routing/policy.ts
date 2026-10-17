@@ -1,5 +1,6 @@
 import type { TaskRecord } from '../../contracts/domain.js';
 import { delegationIntent } from '../../bots/delegation-intent.js';
+import type { FallbackReason } from './failures.js';
 
 export type Tier = 'strong' | 'fast' | 'economy';
 
@@ -28,7 +29,7 @@ export interface ModelRoute {
 }
 
 export interface HealthSnapshot {
-  failures: Record<string, { lastFailureAt: string }>;
+  failures: Record<string, { lastFailureAt: string; reason?: FallbackReason }>;
   needsReauth: ReadonlySet<string>;
 }
 
@@ -36,8 +37,12 @@ export const ECONOMY_MAX_OUTPUT_PRICE = 2;
 export const FAST_MAX_OUTPUT_PRICE = 15;
 export const STRONG_MAX_OUTPUT_PRICE = 80;
 export const HEALTH_WINDOW_MS = 15 * 60_000;
+// A provider refusing a model for this credential (e.g. outside a subscription plan) will keep refusing it.
+export const REFUSED_MODEL_WINDOW_MS = 24 * 60 * 60_000;
 export const MAX_ROUTE_CANDIDATES = 3;
-export const ROUTING_POLICY_VERSION = 2;
+// Leaves a slot for another provider, so one provider's refusals cannot use up every attempt.
+export const MAX_CANDIDATES_PER_PROVIDER = 2;
+export const ROUTING_POLICY_VERSION = 3;
 
 const CJK_CHARS_PER_TOKEN = 2;
 const DATED_SUFFIX_PATTERN = /-(?:\d{8}|\d{4}-\d{2}-\d{2})$/u;
@@ -160,7 +165,9 @@ function dropShadowedAggregators(models: readonly CatalogModel[]): CatalogModel[
 function rankTier(models: readonly CatalogModel[], health: HealthSnapshot, tier: Tier, now: Date): CatalogModel[] {
   const unhealthy = (model: CatalogModel): boolean => {
     const failure = health.failures[`${model.providerId}/${model.modelId}`];
-    return failure !== undefined && now.getTime() - Date.parse(failure.lastFailureAt) < HEALTH_WINDOW_MS;
+    if (failure === undefined) return false;
+    const window = failure.reason === 'model_unavailable' ? REFUSED_MODEL_WINDOW_MS : HEALTH_WINDOW_MS;
+    return now.getTime() - Date.parse(failure.lastFailureAt) < window;
   };
   const direction = tier === 'strong' ? -1 : 1;
   const key = (model: CatalogModel): string => `${model.providerId}/${model.modelId}`;
@@ -183,10 +190,10 @@ export function rankCandidates(
 ): RouteCandidate[] {
   const connected = models.filter((model) => !health.needsReauth.has(model.providerId) && suitableForChat(model));
   const usable = dropShadowedAggregators(dedupeAliases(connected));
-  const candidates: RouteCandidate[] = [];
+  const ranked: RouteCandidate[] = [];
   for (const source of [tier, ...FILL_ORDER[tier]]) {
     for (const model of rankTier(usable, health, source, now)) {
-      candidates.push({
+      ranked.push({
         providerId: model.providerId,
         modelId: model.modelId,
         subscription: model.subscription,
@@ -194,5 +201,27 @@ export function rankCandidates(
       });
     }
   }
-  return candidates.slice(0, MAX_ROUTE_CANDIDATES);
+  return spreadProviders(ranked);
+}
+
+// Keeps rank order but caps each provider while another provider still has a candidate left.
+function spreadProviders(ranked: readonly RouteCandidate[]): RouteCandidate[] {
+  const chosen: RouteCandidate[] = [];
+  const skipped: RouteCandidate[] = [];
+  const perProvider = new Map<string, number>();
+  for (const candidate of ranked) {
+    if (chosen.length === MAX_ROUTE_CANDIDATES) break;
+    const count = perProvider.get(candidate.providerId) ?? 0;
+    if (count >= MAX_CANDIDATES_PER_PROVIDER) {
+      skipped.push(candidate);
+      continue;
+    }
+    perProvider.set(candidate.providerId, count + 1);
+    chosen.push(candidate);
+  }
+  for (const candidate of skipped) {
+    if (chosen.length === MAX_ROUTE_CANDIDATES) break;
+    chosen.push(candidate);
+  }
+  return chosen;
 }
