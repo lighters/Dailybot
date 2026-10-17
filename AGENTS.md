@@ -10,6 +10,7 @@ Dailybot 是基于 Pi Durable 的个人工作助手。以 [Grok Bot](https://x.a
 - [Design.md](Design.md)：Grok Bot 风格的界面与交互规则。
 - [详细设计](docs/design/dailybot-design.md)：产品对象、运行时边界与目标架构。
 - [运行说明](docs/operations/runbook.md)、[最近功能验收](docs/operations/grokbot-iteration-acceptance.md)：实际运行方式及验证边界。
+- [更新记录](changes/index.html)：每次迭代发布的功能（HTML，每次迭代一页）；[经验教训](docs/operations/lessons-learned.md)：每次迭代后追加，开工前先读。
 - `docs/plans/` 和其他验收记录保留历史阶段上下文；其中旧状态、临时文件归属和原计划不覆盖当前代码或当前任务授权。
 
 本文件约束仓库开发代理。产品内 Bot 的职责、授权和工具权限由产品协议决定，不能通过注入本文件授予权限。
