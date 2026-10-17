@@ -89,7 +89,7 @@ pnpm service install            # 可加 --lan 监听 0.0.0.0；默认只监听 
 
 - `pnpm service status`：是否安装、运行、PID、端口、数据目录、是否开放局域网、运行中的版本、健康状态与日志路径；`--json` 输出同样内容。
 - `pnpm service logs [--lines N]`：两份日志末尾（默认 50 行）。`install`、`start`、`restart` 前日志超过 10 MiB 会改名为 `.1`，只保留一代。
-- `pnpm service stop` / `start` / `restart`：停止（`stop` 后不会被自动拉起）、启动、重启。
+- `pnpm service stop` / `start` / `restart`：停止（`stop` 后本次登录期间不会被自动拉起，服务定义仍在，下次登录会再次启动；要永久移除请运行 `pnpm service uninstall`）、启动、重启。
 - 健康检查 `GET /api/health`：Routine 调度器或任务分发器超过 30 秒未执行时 `ok` 为 false 并写明原因；不返回路径、凭据或任务内容。
 
 ### 升级
@@ -99,7 +99,7 @@ pnpm build
 pnpm service restart
 ```
 
-构建后若运行中的版本与磁盘构建不同，`status` 提示“已构建新版本，尚未重启”。数据库迁移沿用自动备份与失败回滚；重启失败时 `status` 显示异常，查看 `host.err.log`。回退：检出上一个 commit，`pnpm build`，`pnpm service restart`。`status` 的版本含构建时是否有未提交改动。
+构建后若运行中的版本与磁盘构建不同，`status` 提示“已构建新版本，尚未重启”。数据库迁移沿用自动备份与失败回滚；重启失败时 `status` 会显示未运行，或健康为无/异常，并列出日志路径，查看 `host.err.log`。回退：检出上一个 commit，`pnpm build`，`pnpm service restart`。`status` 的版本含构建时是否有未提交改动。
 
 ### 卸载
 
@@ -110,6 +110,8 @@ pnpm service restart
 后台服务和 `pnpm start` 使用 4317，`pnpm dev` 后端与 Vite 代理使用 4318，二者可同时运行；开发仍使用仓库 `.dailybot/`。服务运行时手动 `pnpm start` 会因端口占用失败，正式使用请走 `pnpm service`。
 
 ### 运行行为
+
+以下为设计行为，尚未完成真实 launchd、注销与休眠验收（见 ROADMAP R5-01）。
 
 | 情况 | 行为 |
 |---|---|
