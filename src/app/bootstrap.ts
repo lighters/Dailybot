@@ -1,6 +1,8 @@
 import { mkdir } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
+import { tryAcquireHostLock } from './host-lock.js';
+import { readBuildInfo } from './build-info.js';
+import { computeHealth } from './health.js';
 import { ProductStore } from '../storage/product-store.js';
 import { BotService } from '../bots/service.js';
 import { TaskService } from '../tasks/service.js';
@@ -29,10 +31,10 @@ export interface AppOptions {
 }
 export async function openApplication(options: AppOptions) {
   const dir = resolve(options.dataDir); await mkdir(dir, { recursive: true, mode: 0o700 });
-  // An OS-backed SQLite exclusive lock survives no process: SIGKILL releases it automatically.
-  const lock = new DatabaseSync(join(dir, 'host-lock.sqlite'));
-  try { lock.exec('PRAGMA journal_mode=DELETE; PRAGMA busy_timeout=0; BEGIN EXCLUSIVE;'); }
-  catch { lock.close(); throw new Error('Dailybot 数据目录已由另一个宿主占用'); }
+  const lock = tryAcquireHostLock(dir);
+  if (!lock) throw new Error('Dailybot 数据目录已由另一个宿主占用');
+  const startedAt = new Date();
+  const buildInfo = readBuildInfo(resolve('dist'));
   let store: ProductStore | undefined; let runtime: PiAdapter | undefined;
   let modelService: ModelService | undefined;
   let workspaceService: WorkspaceService | undefined;
@@ -122,6 +124,15 @@ export async function openApplication(options: AppOptions) {
       archiveBot,
       waitForTask: (id: string, timeoutMs?: number) =>
         dispatcher.wait(id, timeoutMs),
+      // `health` above is the model-provider health; this is the host's own liveness report.
+      hostHealth: () => computeHealth({
+        now: new Date(),
+        startedAt,
+        schemaVersion: product.schemaVersion(),
+        version: buildInfo,
+        routineTickAt: workspace.lastTickAt,
+        dispatcherTickAt: dispatcher.lastTickAt,
+      }),
       metrics: () => ({
         modelRequests: product.calls(),
         liveRequests: product.liveCalls(),
@@ -135,10 +146,16 @@ export async function openApplication(options: AppOptions) {
         await models.close();
         await dispatcher.close();
         product.close();
-        lock.exec('ROLLBACK');
-        lock.close();
+        lock.release();
       },
     };
-  } catch (error) { workspaceService?.close(); await modelService?.close(); await runtime?.close(); store?.close(); lock.exec('ROLLBACK'); lock.close(); throw error; }
+  } catch (error) {
+    workspaceService?.close();
+    await modelService?.close();
+    await runtime?.close();
+    store?.close();
+    lock.release();
+    throw error;
+  }
 }
 export type Application = Awaited<ReturnType<typeof openApplication>>;

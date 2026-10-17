@@ -10,7 +10,9 @@ export class Dispatcher {
     this.timer = setInterval(() => this.tick(), 75); this.timer.unref();
     this.tick();
   }
+  lastTickAt: Date | null = null;
   tick() {
+    this.lastTickAt = new Date();
     if (this.closing) return;
     for (const task of this.tasks.active()) {
       if (this.pending.has(task.taskId)) continue;

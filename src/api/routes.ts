@@ -43,6 +43,7 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
   });
   server.post('/api/devices/invite', async (request, reply) => devices.invite(request, reply));
   server.post<{ Body: { secret: string } }>('/api/devices/pair', { schema: { body: { type: 'object', required: ['secret'], additionalProperties: false, properties: { secret: { type: 'string', minLength: 1, maxLength: 100 } } } } }, async (request, reply) => devices.pair(request, reply, request.body.secret));
+  server.get('/api/health', async () => app.hostHealth());
   server.get('/api/status', async () => ({
     mode: app.models.router.connected() ? 'live' : 'simulation',
     runtime: 'Pi Durable 1.1.0',

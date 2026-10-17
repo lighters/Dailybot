@@ -16,6 +16,7 @@ export interface RoutineReceipt { action: RoutineAction; routineId?: string; sum
 type RoutinePatch = { name?: string; prompt?: string; schedule?: RoutineSchedule };
 /** Product schedule/knowledge ownership stays outside Pi; admitted runs recover through Pi. */
 export class WorkspaceService {
+  lastTickAt: Date | null = null;
   private timer: ReturnType<typeof setInterval>;
   constructor(private store: ProductStore, private tasks: TaskService, private bots: BotService, private hooks: TestHooks = {},
     private isLive: () => boolean = () => false) {
@@ -208,6 +209,7 @@ export class WorkspaceService {
     return { deleted: true };
   }
   tick(now = Date.now()) {
+    this.lastTickAt = new Date();
     for (const stored of this.store.list<BotRoutine>('bot-routine')) {
       if (stored.deleted || stored.paused || !stored.nextRunAt || !Number.isFinite(Date.parse(stored.nextRunAt)) || Date.parse(stored.nextRunAt) > now || this.bots.get(stored.botId).status !== 'active') continue;
       const routine = this.normalized(stored);
