@@ -114,6 +114,22 @@ test('non-tty install without import flag fails with the explicit-choice message
   expect(result.text).toBe('请使用 --import-dev-data 或 --no-import 明确选择');
 });
 
+test('a successful import warns that the copy shares the model credentials', async () => {
+  const repo = join(home, 'repo');
+  mkdirSync(join(repo, 'dist', 'server', 'app'), { recursive: true });
+  mkdirSync(join(repo, 'dist', 'web'), { recursive: true });
+  writeFileSync(join(repo, 'dist', 'server', 'app', 'server.js'), '');
+  writeFileSync(join(repo, 'dist', 'web', 'index.html'), '');
+  mkdirSync(join(repo, '.dailybot'), { recursive: true });
+  writeFileSync(join(repo, '.dailybot', 'product.sqlite'), 'x');
+  const deps = makeDeps();
+  deps.runner = { launchctl: async (args) => ({ code: args[0] === 'bootstrap' ? 0 : 113, stdout: '', stderr: '' }) };
+  const result = await run(['install', '--import-dev-data'], deps);
+  expect(result.code).toBe(0);
+  expect(result.text).toContain('已复制开发数据到服务数据目录');
+  expect(result.text).toContain('复制的数据包含模型授权。不要在 pnpm dev 中同时使用真实模型或 Routine，或在其中一个里重新登录模型。');
+});
+
 test('install rejects conflicting import flags with usage', async () => {
   const result = await run(['install', '--import-dev-data', '--no-import']);
   expect(result.code).toBe(2);

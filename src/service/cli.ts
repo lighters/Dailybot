@@ -23,6 +23,7 @@ const USAGE = [
 const RESTART_HINT = '已构建新版本，尚未重启，运行 pnpm service restart';
 const UNEXPECTED_FAILURE = '服务命令执行失败';
 const DIRTY_SUFFIX = '，含未提交改动';
+const CREDENTIALS_WARNING = '复制的数据包含模型授权。不要在 pnpm dev 中同时使用真实模型或 Routine，或在其中一个里重新登录模型。';
 const ROOT_REFUSED = '请不要用 sudo 或 root 运行 pnpm service';
 const ROOT_UID = 0;
 
@@ -104,7 +105,8 @@ function statusLines(status: ServiceStatus): string[] {
 async function confirmOnTerminal(source: string, target: string): Promise<boolean> {
   const rl = createInterface({ input: process.stdin, output: process.stdout });
   try {
-    const answer = await rl.question(`发现开发数据 ${source}，是否复制到 ${target}？原目录不会改动 [y/N] `);
+    const prompt = `发现开发数据 ${source}，是否复制到 ${target}？原目录不会改动\n${CREDENTIALS_WARNING}\n[y/N] `;
+    const answer = await rl.question(prompt);
     return /^y(es)?$/i.test(answer.trim());
   } finally {
     rl.close();
@@ -118,7 +120,7 @@ async function execute(args: ParsedArgs, manager: ServiceManager): Promise<{ pay
     case 'install': {
       const result = await manager.install({ lan: args.lan, importChoice: args.importChoice });
       const head = result.changed ? '服务已安装并启动' : '服务已是最新配置，无需改动';
-      const imported = result.imported ? ['已复制开发数据到服务数据目录'] : [];
+      const imported = result.imported ? ['已复制开发数据到服务数据目录', CREDENTIALS_WARNING] : [];
       return { payload: result, text: [head, ...imported, ...statusLines(result.status)] };
     }
     case 'uninstall': {
