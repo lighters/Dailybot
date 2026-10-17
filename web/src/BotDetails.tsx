@@ -149,11 +149,26 @@ export function BotDetails({ bot, tasks, onClose, onUpdated, onRetry, retryingTa
         {bot.status === 'archived' ? '已归档' : bot.status === 'archiving' ? '正在归档' : '已启用'}
       </span>
     </section>
-    <nav className="details-tabs" aria-label="助手详情"><>{(['Details', 'Library', 'Computer'] as const).map(value => <button key={value} aria-pressed={tab === value} className={tab === value ? 'selected' : ''} onClick={() => setTab(value)}>{value}</button>)}</></nav>
+    <nav className="details-tabs" aria-label="助手详情">
+      {(['Details', 'Library', 'Computer'] as const).map(value => (
+        <button key={value} aria-pressed={tab === value} className={tab === value ? 'selected' : ''} onClick={() => setTab(value)}>
+          {value}
+        </button>
+      ))}
+    </nav>
     <div className="details-scroll">
       {error && <div className="details-error" role="alert">{error}<button onClick={() => void mutate(refresh)}>重新加载</button></div>}
       {tab === 'Details' && <>
-        <section className="details-section"><div className="details-section-heading"><h3>Routines <span>{data?.routines.length ?? '–'}</span></h3><button aria-label="添加例行任务" disabled={!active || busy} onClick={() => { if (addingRoutine) setAddingRoutine(false); else openRoutine(); }}>＋</button></div><p className="details-caption">定时执行，按上海时间安排。</p>
+        <section className="details-section">
+          <div className="details-section-heading">
+            <h3>Routines <span>{data?.routines.length ?? '–'}</span></h3>
+            <button
+              aria-label="添加例行任务"
+              disabled={!active || busy}
+              onClick={() => { if (addingRoutine) setAddingRoutine(false); else openRoutine(); }}
+            >＋</button>
+          </div>
+          <p className="details-caption">定时执行，按上海时间安排。</p>
           {addingRoutine && <form className="details-form" onSubmit={e => { e.preventDefault(); void mutate(async () => { const body = { name: routineName, prompt, schedule: routineSchedule() }; if (editingRoutine) await api(`/api/bots/${bot.botId}/routines/${editingRoutine.id}`, { expectedRevision: editingRoutine.revision ?? 1, patch: body }, 'PATCH'); else await api(`/api/bots/${bot.botId}/routines`, { ...body, requestId: requestId(routineIntent, JSON.stringify(body)) }); routineIntent.current = undefined; setAddingRoutine(false); setEditingRoutine(undefined); setRoutineName(''); setPrompt(''); await refresh(); }); }}><label>名称<input value={routineName} maxLength={60} required onChange={e => setRoutineName(e.target.value)}/></label><label>任务内容<textarea value={prompt} maxLength={8000} required onChange={e => setPrompt(e.target.value)}/></label><label>执行计划<select value={scheduleMode} onChange={e => setScheduleMode(e.target.value as typeof scheduleMode)}><option value="daily">每天</option><option value="workdays">工作日（周一至周五）</option><option value="weekly">每周指定日期</option><option value="interval">固定间隔</option><option value="once">仅执行一次</option></select></label>{scheduleMode === 'interval' ? <label>执行间隔（分钟）<input type="number" min={5} max={43200} value={interval} required onChange={e => setIntervalMinutes(Number(e.target.value))}/></label> : scheduleMode === 'once' ? <label>执行日期与时间（上海）<input type="datetime-local" value={onceAt} required onChange={e => setOnceAt(e.target.value)}/></label> : <><label>执行时间（上海，可用逗号分隔）<input value={scheduleTime} placeholder="09:00, 18:00" required onChange={e => setScheduleTime(e.target.value)}/></label>{scheduleMode === 'weekly' && <fieldset className="routine-weekdays"><legend>执行日期</legend>{['日','一','二','三','四','五','六'].map((day,index) => <label key={day}><input type="checkbox" checked={weekdays.includes(index)} onChange={e => setWeekdays(value => e.target.checked ? [...value,index].sort() : value.filter(d => d !== index))}/>周{day}</label>)}</fieldset>}</>}<div className="routine-form-actions"><button className="details-primary" disabled={busy}>{editingRoutine ? '保存例行任务' : '添加例行任务'}</button><button type="button" disabled={busy} onClick={() => { setAddingRoutine(false); setEditingRoutine(undefined); setError(''); }}>取消</button></div></form>}
 
           {!data ? <p className="details-empty">正在加载…</p> : data.routines.length === 0 ? <p className="details-empty">还没有例行任务</p> : data.routines.map(r => { const lastTask = tasks.find(task => task.taskId === r.lastTaskId); const runLabel = routineRunLabel(r, lastTask); const onceStarted = r.schedule?.kind === 'once' && Boolean(lastTask); return <article className="details-entry" key={r.id}><div className="details-entry-heading"><strong>{r.name}</strong>{!onceStarted && <button disabled={busy || !active} onClick={() => void mutate(async () => { await api(`/api/bots/${bot.botId}/routines/${r.id}/state`, { paused: !r.paused }); await refresh(); })}>{r.paused ? '恢复' : '暂停'}</button>}</div><p>{r.prompt}</p><small>{scheduleLabel(r)} · {runLabel || `下次 ${date(r.nextRunAt)}`}</small>{r.lastTaskId && <div className="routine-last-run"><span>最近运行</span>{lastTask && <TaskOutcome task={lastTask}/>}<button disabled={!onOpenTask} onClick={() => onOpenTask?.(r.lastTaskId!)}>查看运行结果</button></div>}{r.lastError && <p className="details-error">{runLabel === '等待可用预算' ? '预算暂不可用，调整预算后恢复此计划。' : '上次运行未完成，可在工作记录中查看回复状态。'}</p>}<div className="routine-entry-actions"><button disabled={busy || !active} onClick={() => openRoutine(r)}>编辑</button><button disabled={busy || !active} onClick={() => void mutate(async () => { await api(`/api/bots/${bot.botId}/routines/${r.id}`, { expectedRevision: r.revision ?? 1 }, 'DELETE'); if (editingRoutine?.id === r.id) { setAddingRoutine(false); setEditingRoutine(undefined); } await refresh(); })}>删除</button></div></article>; })}
@@ -234,7 +249,52 @@ export function BotDetails({ bot, tasks, onClose, onUpdated, onRetry, retryingTa
         </section>
       </>}
       {tab === 'Library' && <LibraryPanel botId={bot.botId} entries={data?.library} active={active} onRefresh={refresh}/>}
-      {tab === 'Computer' && <section className="details-section"><h3>Computer</h3>{!data ? <p className="details-empty">正在加载…</p> : <><div className="details-computer-icon" aria-hidden="true">▱</div><h2>{data.computer.deviceLabel}</h2><p className="details-caption">{data.computer.hostLabel}</p><p className="details-connection">{data.computer.connected ? '本机运行环境已连接' : '运行环境未连接'}</p><dl className="details-computer-facts"><dt>保存方式</dt><dd>{data.computer.persistent ? '本机持久保存' : '临时运行'}</dd><dt>可用能力</dt><dd>{data.computer.capabilities.length ? data.computer.capabilities.join(' · ') : '暂无可用能力'}</dd></dl><p className="details-caption">这是 Dailybot 当前所在的运行主机。此连接不代表可以远程控制其他电脑。</p><div className="details-device-invite"><h3>连接另一台设备</h3><p className="details-caption">在同一局域网的手机或电脑上打开地址，使用配对码访问这个工作台。</p>{data.computer.accessMode === 'paired-lan' && deviceStatus?.localAuthorization ? <button className="details-primary" disabled={busy} onClick={() => void mutate(createInvite)}>显示设备邀请</button> : <p className="details-caption">{data.computer.accessMode === 'paired-lan' ? '邀请只能在运行主机的本地浏览器中生成。' : '当前仅开放本机访问，尚未启用局域网设备配对。'}</p>}{invite && (invite.enabled ? <div className="details-invite-result"><label>设备配对码<strong>{invite.pairingCode}</strong></label>{invite.urls?.map(url => <div key={url}><a href={url} target="_blank" rel="noreferrer">{url}</a><button onClick={() => void mutate(async () => { await copyInvite(url, '地址'); })}>复制地址</button></div>)}<button onClick={() => void mutate(async () => { await copyInvite(invite.pairingCode ?? '', '配对码'); })}>复制配对码</button></div> : <p className="details-caption">{invite.message}</p>)}{inviteMessage && <p className="details-caption" role="status">{inviteMessage}</p>}</div></>}</section>}
+      {tab === 'Computer' && (
+        <section className="details-section">
+          <h3>Computer</h3>
+          {!data ? <p className="details-empty">正在加载…</p> : <>
+            <div className="details-computer-icon" aria-hidden="true">▱</div>
+            <h2>{data.computer.deviceLabel}</h2>
+            <p className="details-caption">{data.computer.hostLabel}</p>
+            <p className="details-connection">{data.computer.connected ? '本机运行环境已连接' : '运行环境未连接'}</p>
+            <dl className="details-computer-facts">
+              <dt>保存方式</dt>
+              <dd>{data.computer.persistent ? '本机持久保存' : '临时运行'}</dd>
+              <dt>可用能力</dt>
+              <dd>{data.computer.capabilities.length ? data.computer.capabilities.join(' · ') : '暂无可用能力'}</dd>
+            </dl>
+            <p className="details-caption">这是 Dailybot 当前所在的运行主机。此连接不代表可以远程控制其他电脑。</p>
+            <div className="details-device-invite">
+              <h3>连接另一台设备</h3>
+              <p className="details-caption">在同一局域网的手机或电脑上打开地址，使用配对码访问这个工作台。</p>
+              {data.computer.accessMode === 'paired-lan' && deviceStatus?.localAuthorization
+                ? <button className="details-primary" disabled={busy} onClick={() => void mutate(createInvite)}>显示设备邀请</button>
+                : (
+                  <p className="details-caption">
+                    {data.computer.accessMode === 'paired-lan'
+                      ? '邀请只能在运行主机的本地浏览器中生成。'
+                      : '当前仅开放本机访问，尚未启用局域网设备配对。'}
+                  </p>
+                )}
+              {invite && (invite.enabled ? (
+                <div className="details-invite-result">
+                  <label>设备配对码<strong>{invite.pairingCode}</strong></label>
+                  {invite.urls?.map(url => (
+                    <div key={url}>
+                      <a href={url} target="_blank" rel="noreferrer">{url}</a>
+                      <button onClick={() => void mutate(async () => { await copyInvite(url, '地址'); })}>复制地址</button>
+                    </div>
+                  ))}
+                  <button onClick={() => void mutate(async () => { await copyInvite(invite.pairingCode ?? '', '配对码'); })}>
+                    复制配对码
+                  </button>
+                </div>
+              ) : <p className="details-caption">{invite.message}</p>)}
+              {inviteMessage && <p className="details-caption" role="status">{inviteMessage}</p>}
+            </div>
+          </>}
+        </section>
+      )}
     </div>
   </aside>;
 }

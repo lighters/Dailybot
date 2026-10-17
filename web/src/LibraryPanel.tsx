@@ -46,7 +46,11 @@ export function LibraryPanel({ botId, entries, active, onRefresh }: { botId: str
     catch (e) { setImportFailed(true); throw e; }
     importIntent.current = undefined; setPendingFile(undefined); setImportFailed(false); await onRefresh();
   }
-  return <section className="details-section library-panel"><div className="details-section-heading"><h3>Library <span>{entries?.length ?? '–'}</span></h3><button disabled={busy || !active} aria-label="添加资料笔记" onClick={() => openEditor()}>＋</button></div>
+  return <section className="details-section library-panel">
+    <div className="details-section-heading">
+      <h3>Library <span>{entries?.length ?? '–'}</span></h3>
+      <button disabled={busy || !active} aria-label="添加资料笔记" onClick={() => openEditor()}>＋</button>
+    </div>
     <p className="details-caption">最近 6 条资料供新任务参考，每条最多取前 2,000 字。提交任务时会保留当时的版本，后续编辑不改变任务输入。</p>
     <input ref={fileInput} className="library-file-input" type="file" accept=".txt,.md,.csv,text/plain,text/markdown,text/csv" aria-label="选择 Library 文本文件" disabled={busy || !active} onChange={e => { const file = e.currentTarget.files?.[0]; e.currentTarget.value = ''; if (file) void mutate(async () => { setPendingFile(undefined); setImportFailed(false); const value = await readLibraryFile(file); setPendingFile(value); setImportFailed(false); }); }}/>
     <button className="library-import-button" disabled={busy || !active} onClick={() => fileInput.current?.click()}>导入文本文件</button><p className="details-caption library-import-hint">UTF-8 · .txt / .md / .csv · 64 KiB 内、12,000 字内</p>
