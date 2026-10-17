@@ -17,6 +17,9 @@ import { taskOutcome, type PresentedTask } from './task-outcome';
 import { isNearBottom } from './chat-timeline';
 import { ModelStatusNote } from './ModelStatusNote';
 import { firstPlaceholder, startersFor } from './starters';
+import { LibraryContextLine, type ContextNote } from './LibraryContextLine';
+import { readLibraryFile } from './library-import';
+import { contextNotes } from '../../src/contracts/library-context';
 
 export function App() {
   const [bots, setBots] = useState<BotDefinition[]>([]); const [selected, setSelected] = useState(localStorage.getItem('dailybot.selected') ?? '');
@@ -25,6 +28,9 @@ export function App() {
   const [showAll, setShowAll] = useState(false); const [showTasks, setShowTasks] = useState(false); const [mobileNav, setMobileNav] = useState(false);
   const [delegationOpen, setDelegationOpen] = useState(false);
   const [startersOpen, setStartersOpen] = useState(false);
+  const [library, setLibrary] = useState<ContextNote[]>([]);
+  const [importing, setImporting] = useState(false);
+  const libraryInput = useRef<HTMLInputElement>(null);
   const [detailsOpen, setDetailsOpen] = useState(() => window.innerWidth > 960);
   const [onboarding, setOnboarding] = useState(() => !localStorage.getItem('dailybot.onboarding.completed'));
   const [modelPanel, setModelPanel] = useState(false); const [mode, setMode] = useState('simulation');
@@ -50,6 +56,10 @@ export function App() {
       // Ignore step loading errors
     }
   }, []);
+  const loadLibrary = useCallback(async (id: string) => {
+    const details = await api<{ library: ContextNote[] }>(`/api/bots/${id}/details`);
+    if (selectedRef.current === id) setLibrary(contextNotes(details.library));
+  }, []);
   const refresh = useCallback(async (initial = false) => {
     try {
       const [{ bots: next }, status] = await Promise.all([
@@ -64,6 +74,7 @@ export function App() {
         if (id) { selectedRef.current = id; setSelected(id); setError(''); }
       }
       if (id) {
+        void loadLibrary(id).catch(e => setError((e as Error).message));
         const value = await api<Chat>(`/api/bots/${id}/chat`);
         const navigation = localStorage.getItem('dailybot.navigation');
         if (navigation) {
@@ -80,7 +91,7 @@ export function App() {
         if (selectedRef.current === id || initial) setChat(value);
       }
     } catch (e) { setError((e as Error).message); }
-  }, []);
+  }, [loadLibrary]);
   useEffect(() => {
     let active = true;
     let timer: number | undefined;
@@ -185,7 +196,7 @@ export function App() {
     else if (box.scrollHeight > lastHeight.current) setShowJump(true);
     lastHeight.current = box.scrollHeight;
   }, [chat?.messages.length, runningCount, deltas, taskSteps, scrollToLatest]);
-  useEffect(() => { following.current = true; setStartersOpen(false); }, [selected]);
+  useEffect(() => { following.current = true; setStartersOpen(false); setLibrary([]); }, [selected]);
   function onMessagesScroll() {
     const box = messagesBox.current;
     if (!box) return;
@@ -220,6 +231,22 @@ export function App() {
     });
   }
   const unfilled = firstPlaceholder(draft) !== undefined;
+  // Files are added to this Bot's Library with the same checks as the Library tab, so the next message carries them.
+  async function addLibraryFile(file: File) {
+    if (!current || current.status !== 'active' || importing) return;
+    const id = current.botId;
+    setImporting(true);
+    setError('');
+    try {
+      const parsed = await readLibraryFile(file);
+      await api(`/api/bots/${id}/library/import`, { requestId: newRequestId(), ...parsed });
+      await loadLibrary(id);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setImporting(false);
+    }
+  }
   function switchBot(id: string) { setSelected(id); setMobileNav(false); setError(''); }
   async function send(event: React.FormEvent) {
     event.preventDefault(); await sendContent(draft);
@@ -314,7 +341,17 @@ export function App() {
         ><Icon name="panel"/></button>
       </div>
     </header>
-    <div className="workspace-content"><section className="conversation" aria-label="独立 Bot 聊天">
+    <div className="workspace-content"><section
+      className="conversation"
+      aria-label="独立 Bot 聊天"
+      onDragOver={event => { if (event.dataTransfer.types.includes('Files')) event.preventDefault(); }}
+      onDrop={event => {
+        const file = event.dataTransfer.files[0];
+        if (!file) return;
+        event.preventDefault();
+        void addLibraryFile(file);
+      }}
+    >
       <div className="messages" aria-live="polite" ref={messagesBox} onScroll={onMessagesScroll}>
         {current && chat?.bot.botId === selected && (
           <ChatMessages
@@ -355,6 +392,21 @@ export function App() {
             >
               <Icon name="spark"/>常用任务
             </button>
+            <button disabled={sending || importing} onClick={() => libraryInput.current?.click()}>
+              <Icon name="plus"/>{importing ? '正在添加…' : '添加资料'}
+            </button>
+            <input
+              ref={libraryInput}
+              className="library-file-input"
+              type="file"
+              accept=".txt,.md,.csv,text/plain,text/markdown,text/csv"
+              aria-label="选择要添加的资料文件"
+              onChange={event => {
+                const file = event.target.files?.[0];
+                event.target.value = '';
+                if (file) void addLibraryFile(file);
+              }}
+            />
             {current.isMain && (
               <button
                 className={delegationOpen ? 'selected' : ''}
@@ -368,6 +420,7 @@ export function App() {
           </div>
         )}
         {unfilled && <p className="composer-hint" role="status">先把【】里的内容换成你的材料，再发送</p>}
+        <LibraryContextLine notes={library} />
         {startersOpen && current?.status === 'active' && (
           <div className="starter-chips" aria-label="常用任务">
             {startersFor(current).map(starter => (
