@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -12,6 +12,8 @@ import { servicePaths } from '../src/service/paths.js';
 const PID = 4242;
 const BUILD = { commit: 'abc1234', builtAt: '2026-10-17T00:00:00.000Z', dirty: false };
 const TARGET = 'gui/501/com.dailybot.host';
+let pollsAfterBootout = 0;
+let stuck = false;
 const OK: RunResult = { code: 0, stdout: '', stderr: '' };
 const NOT_LOADED: RunResult = { code: 113, stdout: '', stderr: '' };
 const LOADED_OUTPUT = `\tstate = running\n\tpid = ${PID}\n\tlast exit code = 0\n`;
@@ -23,13 +25,26 @@ let calls: string[][];
 let loaded: boolean;
 let portBusy: boolean;
 let health: HealthReport | null;
+let failBootstrap: number;
+let loadedPolls: number;
 
 function fakeRunner(): ServiceRunner {
   return {
     async launchctl(args): Promise<RunResult> {
       calls.push(args);
+      if (args[0] === 'bootstrap' && failBootstrap > 0) {
+        failBootstrap -= 1;
+        return { ...OK, code: 5, stderr: 'Bootstrap failed: 5' };
+      }
       if (args[0] === 'bootstrap') loaded = true;
-      if (args[0] === 'bootout') loaded = false;
+      if (args[0] === 'bootout') {
+        loadedPolls = pollsAfterBootout;
+        if (pollsAfterBootout === 0) loaded = false;
+      }
+      if (args[0] === 'print' && loadedPolls > 0) {
+        loadedPolls -= 1;
+        if (loadedPolls === 0 && !stuck) loaded = false;
+      }
       if (args[0] === 'print') return loaded ? { ...OK, stdout: LOADED_OUTPUT } : NOT_LOADED;
       return OK;
     },
@@ -47,6 +62,7 @@ function deps(overrides: Partial<ServiceDeps> = {}): ServiceDeps {
     portInUse: async () => portBusy,
     fetchHealth: async () => health,
     devDataDir: join(repoRoot, '.dailybot'),
+    sleep: async () => {},
     ...overrides,
   };
 }
@@ -78,13 +94,17 @@ beforeEach(async () => {
   loaded = false;
   portBusy = false;
   health = null;
+  failBootstrap = 0;
+  loadedPolls = 0;
+  pollsAfterBootout = 0;
+  stuck = false;
 });
 
 afterEach(async () => {
   await rm(root, { recursive: true, force: true });
 });
 
-test('install writes the plist, bootstraps and creates 0700 data and log dirs', async () => {
+test('install writes the plist, bootstraps and creates a 0700 data dir and a log dir', async () => {
   const result = await new ServiceManager(deps()).install(lanOff);
   const paths = servicePaths(home);
   expect(result.changed).toBe(true);
@@ -235,4 +255,115 @@ test('stop uses bootout and restart uses kickstart -k', async () => {
 
 test('start refuses when the plist does not exist', async () => {
   await expect(new ServiceManager(deps()).start()).rejects.toThrow('服务未安装，请先运行 pnpm service install');
+});
+
+test('an existing empty data directory still allows the import', async () => {
+  const source = join(repoRoot, '.dailybot');
+  mkdirSync(source);
+  writeFileSync(join(source, 'product.sqlite'), 'db');
+  const target = servicePaths(home).dataDir;
+  mkdirSync(target, { recursive: true });
+  const result = await new ServiceManager(deps()).install({ lan: false, importChoice: 'import' });
+  expect(result.imported).toBe(true);
+  expect(readFileSync(join(target, 'product.sqlite'), 'utf8')).toBe('db');
+});
+
+test('a second identical install bootstraps after the first bootstrap failed', async () => {
+  const manager = new ServiceManager(deps());
+  failBootstrap = 1;
+  await expect(manager.install(lanOff)).rejects.toThrow('launchctl');
+  const second = await manager.install(lanOff);
+  expect(second.changed).toBe(true);
+  expect(second.status.running).toBe(true);
+});
+
+test('a failed import copy leaves no partial data directory behind', async () => {
+  const source = join(repoRoot, '.dailybot');
+  mkdirSync(source);
+  writeFileSync(join(source, 'product.sqlite'), 'db');
+  writeFileSync(join(source, 'secret.bin'), 'x');
+  chmodSync(join(source, 'secret.bin'), 0o000);
+  const target = servicePaths(home).dataDir;
+  try {
+    await expect(new ServiceManager(deps()).install({ lan: false, importChoice: 'import' })).rejects.toThrow();
+  } finally {
+    chmodSync(join(source, 'secret.bin'), 0o600);
+  }
+  expect(existsSync(target)).toBe(false);
+  expect(readdirSync(join(target, '..')).filter((name) => name.includes('importing'))).toEqual([]);
+});
+
+test('import does not copy the host lock files', async () => {
+  const source = join(repoRoot, '.dailybot');
+  mkdirSync(source);
+  writeFileSync(join(source, 'product.sqlite'), 'db');
+  writeFileSync(join(source, 'host-lock.sqlite'), '');
+  writeFileSync(join(source, 'host-lock.sqlite-journal'), '');
+  await new ServiceManager(deps()).install({ lan: false, importChoice: 'import' });
+  expect(readdirSync(servicePaths(home).dataDir).sort()).toEqual(['product.sqlite']);
+});
+
+test('install waits for bootout to finish before bootstrapping', async () => {
+  const manager = new ServiceManager(deps());
+  await manager.install(lanOff);
+  portBusy = true;
+  pollsAfterBootout = 3;
+  calls = [];
+  await manager.install({ lan: true, importChoice: 'skip' });
+  const names = calls.map((args) => args[0]);
+  expect(names.indexOf('bootstrap')).toBeGreaterThan(names.indexOf('bootout') + 2);
+});
+
+test('install reports a service that never stops', async () => {
+  const manager = new ServiceManager(deps());
+  await manager.install(lanOff);
+  portBusy = true;
+  pollsAfterBootout = 1;
+  stuck = true;
+  await expect(manager.install({ lan: true, importChoice: 'skip' })).rejects.toThrow('服务未能停止，请稍后重试');
+});
+
+test('missing build output is reported before a held data lock', async () => {
+  await rm(join(repoRoot, 'dist', 'web', 'index.html'));
+  const dataDir = servicePaths(home).dataDir;
+  mkdirSync(dataDir, { recursive: true });
+  const lock = tryAcquireHostLock(dataDir);
+  try {
+    await expect(new ServiceManager(deps()).install(lanOff)).rejects.toThrow('请先运行 pnpm build');
+  } finally {
+    lock?.release();
+  }
+});
+
+test('unchanged config with a busy port while loaded changes nothing', async () => {
+  const manager = new ServiceManager(deps());
+  await manager.install(lanOff);
+  portBusy = true;
+  calls = [];
+  expect((await manager.install(lanOff)).changed).toBe(false);
+  expect(mutating()).toEqual([]);
+});
+
+test('a foreign port is reported before a held data lock', async () => {
+  const dataDir = servicePaths(home).dataDir;
+  mkdirSync(dataDir, { recursive: true });
+  const lock = tryAcquireHostLock(dataDir);
+  portBusy = true;
+  try {
+    await expect(new ServiceManager(deps()).install(lanOff)).rejects.toThrow('端口 4317 已被其他程序占用');
+  } finally {
+    lock?.release();
+  }
+});
+
+test('a held data lock is tolerated while the service itself runs', async () => {
+  const manager = new ServiceManager(deps());
+  await manager.install(lanOff);
+  const lock = tryAcquireHostLock(servicePaths(home).dataDir);
+  portBusy = true;
+  try {
+    expect((await manager.install({ lan: true, importChoice: 'skip' })).changed).toBe(true);
+  } finally {
+    lock?.release();
+  }
 });

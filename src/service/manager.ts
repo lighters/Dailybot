@@ -1,5 +1,16 @@
-import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import {
+  chmodSync,
+  cpSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { randomBytes } from 'node:crypto';
+import { basename, dirname, join } from 'node:path';
 import { readBuildInfo, type BuildInfo } from '../app/build-info.js';
 import type { HealthReport } from '../app/health.js';
 import { tryAcquireHostLock } from '../app/host-lock.js';
@@ -11,6 +22,10 @@ import { buildPlist, parsePlistConfig, type ServiceConfig } from './plist.js';
 const SERVER_ENTRY = join('dist', 'server', 'app', 'server.js');
 const WEB_ENTRY = join('dist', 'web', 'index.html');
 const PRIVATE_DIR_MODE = 0o700;
+const BOOTOUT_POLL_MS = 100;
+const BOOTOUT_WAIT_MS = 5_000;
+// Lock files describe a live process, never data; a copied one could outlive its owner.
+const LOCK_FILES = ['host-lock.sqlite', 'host-lock.sqlite-journal'];
 
 const NEED_BUILD = '请先运行 pnpm build';
 const NEED_NODE = '需要 Node 24.19 或更高版本';
@@ -21,6 +36,7 @@ const DEV_RUNNING = '请先停止正在使用 .dailybot 的 pnpm dev';
 const NOT_INSTALLED = '服务未安装';
 const NOT_INSTALLED_HINT = '服务未安装，请先运行 pnpm service install';
 const STALE_PATHS = '服务定义中的路径已失效，请重新运行 pnpm service install';
+const NOT_STOPPED = '服务未能停止，请稍后重试';
 const LAUNCHCTL_FAILED = 'launchctl 执行失败';
 
 export interface ServiceDeps {
@@ -34,6 +50,7 @@ export interface ServiceDeps {
   fetchHealth(port: number): Promise<HealthReport | null>;
   confirmImport?(source: string, target: string): Promise<boolean>;
   devDataDir: string;
+  sleep?(ms: number): Promise<void>;
 }
 
 export type ImportChoice = 'import' | 'skip' | 'ask';
@@ -82,7 +99,7 @@ function sameConfig(a: ServiceConfig, b: ServiceConfig): boolean {
 }
 
 function isEmptyDir(path: string): boolean {
-  return !existsSync(path) || readdirSync(path).length === 0;
+  return !existsSync(path) || readdirSync(path).every((name) => LOCK_FILES.includes(name));
 }
 
 export class ServiceManager {
@@ -99,15 +116,17 @@ export class ServiceManager {
     }
     if (nodeTooOld(this.deps.nodeVersion)) throw new ServiceError(NEED_NODE);
     const config = this.desiredConfig(options.lan);
-    if (this.installedConfigMatches(config)) {
+    const state = await this.launchdState();
+    // A matching definition that is not loaded (failed bootstrap) still has to be loaded.
+    if (state.loaded && this.installedConfigMatches(config)) {
       return { changed: false, imported: false, status: await this.status() };
     }
-    const state = await this.launchdState();
     const running = state.loaded && state.pid !== undefined;
     await this.assertPortAndLock(running);
+    // Decided before the lock probe, which creates a lock file in an existing directory.
     const imported = await this.importDevData(options.importChoice);
     this.writeDefinition(config);
-    if (state.loaded) await this.run('bootout');
+    if (state.loaded) await this.bootoutAndWait();
     await this.run('bootstrap');
     return { changed: true, imported, status: await this.status() };
   }
@@ -202,6 +221,16 @@ export class ServiceManager {
     if (result.code !== 0) throw new ServiceError(`${LAUNCHCTL_FAILED}（${action}）：${result.stderr.trim()}`);
   }
 
+  private async bootoutAndWait(): Promise<void> {
+    await this.run('bootout');
+    const sleep = this.deps.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+    for (let waited = 0; waited < BOOTOUT_WAIT_MS; waited += BOOTOUT_POLL_MS) {
+      if (!(await this.launchdState()).loaded) return;
+      await sleep(BOOTOUT_POLL_MS);
+    }
+    throw new ServiceError(NOT_STOPPED);
+  }
+
   private rotateLogs(): void {
     rotateLog(this.paths.stdoutLog);
     rotateLog(this.paths.stderrLog);
@@ -226,10 +255,17 @@ export class ServiceManager {
     }
     const lock = tryAcquireHostLock(source);
     if (!lock) throw new ServiceError(DEV_RUNNING);
+    // Copy aside and rename so an interrupted copy is never mistaken for complete data.
+    const staging = join(dirname(target), `${basename(target)}.importing-${randomBytes(4).toString('hex')}`);
     try {
       mkdirSync(dirname(target), { recursive: true });
-      cpSync(source, target, { recursive: true });
-      chmodSync(target, PRIVATE_DIR_MODE);
+      cpSync(source, staging, { recursive: true, filter: (path) => !LOCK_FILES.includes(basename(path)) });
+      chmodSync(staging, PRIVATE_DIR_MODE);
+      rmSync(target, { recursive: true, force: true });
+      renameSync(staging, target);
+    } catch (error) {
+      rmSync(staging, { recursive: true, force: true });
+      throw error;
     } finally {
       lock.release();
     }
