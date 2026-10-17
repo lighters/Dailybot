@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { LIBRARY_FULL_MESSAGE, LIBRARY_MAX_NOTES } from '../contracts/library-context.js';
 import { AppError, text } from '../contracts/domain.js';
 import { ProductStore } from '../storage/product-store.js';
 import { BotService } from './service.js';
@@ -69,8 +70,8 @@ export class LibraryService {
     const content = this.content(input.content);
     return this.store.once(`library-import:${JSON.stringify([botId, requestId])}`, JSON.stringify({ botId, fileName, content }), () => {
       this.requireActive(botId);
-      if (this.store.listWhere<LibraryNote>('bot-library', { botId }).length >= 100) {
-        throw new AppError('每位助手最多保留 100 项资料，请先删除不再需要的资料');
+      if (this.store.listWhere<LibraryNote>('bot-library', { botId }).length >= LIBRARY_MAX_NOTES) {
+        throw new AppError(LIBRARY_FULL_MESSAGE);
       }
       const now = new Date().toISOString();
       const note: NormalizedLibraryNote = { id: randomUUID(), botId, title, content, fileName, revision: 1, createdAt: now, updatedAt: now };

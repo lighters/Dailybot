@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { contextNotes, LIBRARY_CONTEXT_CHARACTERS, LIBRARY_NOTES_SCANNED } from '../contracts/library-context.js';
+import { contextNotes, LIBRARY_CONTEXT_CHARACTERS, LIBRARY_MAX_NOTES } from '../contracts/library-context.js';
 import { ProductStore } from '../storage/product-store.js';
 import { BotService } from '../bots/service.js';
 import {
@@ -94,9 +94,8 @@ export class TaskService {
           content: string;
           revision?: number;
           fileName?: string;
-        }>('bot-library', { botId })
-        .slice(0, LIBRARY_NOTES_SCANNED);
-      const librarySnapshot = allLibrary.map(n => ({
+        }>('bot-library', { botId });
+      const librarySnapshot = allLibrary.slice(-LIBRARY_MAX_NOTES).map(n => ({
         noteId: n.id,
         revision: n.revision ?? 1,
         title: n.title,

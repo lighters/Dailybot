@@ -219,3 +219,23 @@ test('zero live budget keeps one-time occurrence pending; raising cap fires once
     expect(fired.paused).toBe(true); expect(fired.nextRunAt).toBeUndefined(); expect(fired.lastError).toBeUndefined();
   } finally { workspace.close(); store.close(); }
 });
+
+test('a hand-written note obeys the same 100-note limit as an imported file', () => {
+  const bot = app.bots.list()[0];
+  for (let i = 0; i < 100; i++) {
+    app.workspace.addLibrary(bot.botId, { title: `笔记 ${i}`, content: '内容', requestId: `limit-${i}` });
+  }
+  expect(() => app.workspace.addLibrary(bot.botId, { title: '第 101 篇', content: '内容', requestId: 'limit-100' }))
+    .toThrow('每位助手最多保留 100 项资料');
+});
+
+test('a new task carries the newest notes even when a Bot already holds more than 100', () => {
+  const bot = app.bots.list()[0];
+  // Notes written before the limit applied to hand-written notes can exceed 100.
+  for (let i = 0; i < 101; i++) {
+    const note = { id: `old-${i}`, botId: bot.botId, title: `笔记 ${i}`, content: '内容', revision: 1, createdAt: new Date().toISOString() };
+    app.store.put('bot-library', note.id, note);
+  }
+  const task = app.tasks.send(bot.botId, '整理资料', 'over-limit');
+  expect(task.libraryContext?.map(note => note.title).at(-1)).toBe('笔记 100');
+});

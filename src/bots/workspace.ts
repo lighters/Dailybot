@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { LIBRARY_FULL_MESSAGE, LIBRARY_MAX_NOTES } from '../contracts/library-context.js';
 import { hostname } from 'node:os';
 import { AppError, text, type TaskRecord } from '../contracts/domain.js';
 import { ProductStore } from '../storage/product-store.js';
@@ -189,6 +190,9 @@ export class WorkspaceService {
     this.bots.get(botId); const title = text(input.title, '资料名称', 120); const content = text(input.content, '资料内容', 12000);
     text(input.requestId, '请求标识', 160);
     return this.store.once(`library:${input.requestId}`, JSON.stringify({ botId, title, content }), () => {
+      if (this.store.listWhere<LibraryNote>('bot-library', { botId }).length >= LIBRARY_MAX_NOTES) {
+        throw new AppError(LIBRARY_FULL_MESSAGE);
+      }
       const note: LibraryNote = {
         id: randomUUID(),
         botId,
