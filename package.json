@@ -16,7 +16,8 @@
     "test": "vitest run",
     "test:foundation": "vitest run tests/bot-lifecycle.test.ts tests/runtime.contract.test.ts tests/http.test.ts tests/create-intent.test.ts tests/recovery.e2e.test.ts tests/natural-bot.test.ts tests/model-connection.test.ts tests/network.test.ts tests/bot-workspace.test.ts tests/device-access.test.ts tests/natural-routine.test.ts tests/routine-intent.test.ts tests/routine-schedule.test.ts tests/budget-settings.test.ts tests/provider-retry.test.ts",
     "typecheck:foundation": "tsc --noEmit -p tsconfig.foundation.json",
-    "recovery:drill": "node --import tsx scripts/recovery-drill.ts"
+    "recovery:drill": "node --import tsx scripts/recovery-drill.ts",
+    "service": "node --import tsx scripts/service.ts"
   },
   "dependencies": {
     "@earendil-works/chord": "1.1.0",

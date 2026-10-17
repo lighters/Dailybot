@@ -1,0 +1,119 @@
+import { afterEach, beforeEach, expect, test } from 'vitest';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { runServiceCli } from '../src/service/cli.js';
+import type { ServiceDeps } from '../src/service/manager.js';
+import { servicePaths } from '../src/service/paths.js';
+
+let home: string;
+
+beforeEach(() => {
+  home = mkdtempSync(join(tmpdir(), 'dailybot-service-cli-'));
+});
+
+afterEach(() => {
+  rmSync(home, { recursive: true, force: true });
+});
+
+function makeDeps(): ServiceDeps {
+  return {
+    home,
+    uid: 501,
+    repoRoot: join(home, 'repo'),
+    nodePath: process.execPath,
+    nodeVersion: 'v24.19.0',
+    runner: { launchctl: async () => ({ code: 113, stdout: '', stderr: '' }) },
+    portInUse: async () => false,
+    fetchHealth: async () => null,
+    devDataDir: join(home, 'repo', '.dailybot'),
+  };
+}
+
+async function run(argv: string[], deps: ServiceDeps = makeDeps()): Promise<{ code: number; text: string }> {
+  const lines: string[] = [];
+  const code = await runServiceCli(argv, deps, { out: (text) => lines.push(text), isTTY: false });
+  return { code, text: lines.join('\n') };
+}
+
+test('status --json prints one JSON object with ok true', async () => {
+  const result = await run(['status', '--json']);
+  const parsed = JSON.parse(result.text) as { ok: boolean; status: { installed: boolean; port: number } };
+  expect(result.code).toBe(0);
+  expect(parsed.ok).toBe(true);
+  expect(parsed.status.installed).toBe(false);
+  expect(parsed.status.port).toBe(4317);
+});
+
+test('status prints one labelled line per fact', async () => {
+  const result = await run(['status']);
+  expect(result.code).toBe(0);
+  expect(result.text).toContain('安装：否');
+  expect(result.text).toContain('运行：否');
+  expect(result.text).toContain('端口：4317');
+  expect(result.text).toContain('日志：');
+});
+
+test('errors return non-zero and print { ok: false, error } in json mode', async () => {
+  const result = await run(['restart', '--json']);
+  expect(result.code).toBe(1);
+  expect(JSON.parse(result.text)).toEqual({ ok: false, error: '服务未安装' });
+});
+
+test('unexpected errors are reported with a readable prefix', async () => {
+  const deps = makeDeps();
+  deps.runner = {
+    launchctl: async () => {
+      throw new Error('spawn failed');
+    },
+  };
+  const result = await run(['stop'], deps);
+  expect(result.code).toBe(1);
+  expect(result.text).toBe('服务命令执行失败：spawn failed');
+});
+
+test('unknown subcommand prints usage and exits with 2', async () => {
+  const result = await run(['frobnicate']);
+  expect(result.code).toBe(2);
+  expect(result.text).toContain('用法');
+});
+
+test('unknown option prints usage and exits with 2', async () => {
+  const result = await run(['status', '--bogus']);
+  expect(result.code).toBe(2);
+  expect(result.text).toContain('用法');
+});
+
+test('logs --lines limits output', async () => {
+  const paths = servicePaths(home);
+  mkdirSync(paths.logDir, { recursive: true });
+  writeFileSync(paths.stdoutLog, 'a\nb\nc\nd\n');
+  writeFileSync(paths.stderrLog, 'e1\ne2\n');
+  const result = await run(['logs', '--lines', '2']);
+  expect(result.code).toBe(0);
+  expect(result.text).toContain('c\nd');
+  expect(result.text).not.toContain('b');
+  expect(result.text).toContain('e1\ne2');
+});
+
+test('logs rejects a non-numeric line count with usage', async () => {
+  const result = await run(['logs', '--lines', 'x']);
+  expect(result.code).toBe(2);
+});
+
+test('non-tty install without import flag fails with the explicit-choice message', async () => {
+  const repo = join(home, 'repo');
+  mkdirSync(join(repo, 'dist', 'server', 'app'), { recursive: true });
+  mkdirSync(join(repo, 'dist', 'web'), { recursive: true });
+  writeFileSync(join(repo, 'dist', 'server', 'app', 'server.js'), '');
+  writeFileSync(join(repo, 'dist', 'web', 'index.html'), '');
+  mkdirSync(join(repo, '.dailybot'), { recursive: true });
+  const result = await run(['install'], makeDeps());
+  expect(result.code).toBe(1);
+  expect(result.text).toBe('请使用 --import-dev-data 或 --no-import 明确选择');
+});
+
+test('install rejects conflicting import flags with usage', async () => {
+  const result = await run(['install', '--import-dev-data', '--no-import']);
+  expect(result.code).toBe(2);
+});
