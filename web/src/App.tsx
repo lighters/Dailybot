@@ -1,6 +1,6 @@
 import { newRequestId } from './request-id';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { BotDefinition, TaskRecord } from '../../src/contracts/domain';
+import type { BotDefinition, LiveOutcome, TaskRecord } from '../../src/contracts/domain';
 import type { TaskStep } from '../../src/contracts/events.js';
 import { api } from './api';
 import { BotCreate } from './BotCreate';
@@ -15,6 +15,7 @@ import { DelegationPicker, eligibleDelegationBots } from './Delegation';
 import { Avatar, ChatMessages, type Chat } from './ChatMessages';
 import { taskOutcome, type PresentedTask } from './task-outcome';
 import { isNearBottom } from './chat-timeline';
+import { ModelStatusNote } from './ModelStatusNote';
 
 export function App() {
   const [bots, setBots] = useState<BotDefinition[]>([]); const [selected, setSelected] = useState(localStorage.getItem('dailybot.selected') ?? '');
@@ -37,6 +38,7 @@ export function App() {
   const following = useRef(true);
   const [showJump, setShowJump] = useState(false);
   const [cancellingTaskId, setCancellingTaskId] = useState<string>();
+  const [liveOutcome, setLiveOutcome] = useState<LiveOutcome>();
 
   const loadTaskSteps = useCallback(async (taskId: string) => {
     try {
@@ -48,8 +50,12 @@ export function App() {
   }, []);
   const refresh = useCallback(async (initial = false) => {
     try {
-      const [{ bots: next }, status] = await Promise.all([api<{ bots: BotDefinition[] }>('/api/bots'), api<{ modelRequests: number; mode: string }>('/api/status')]);
-      setBots(next); setCalls(status.modelRequests); setMode(status.mode); setError(previous => previous === 'Failed to fetch' ? '' : previous);
+      const [{ bots: next }, status] = await Promise.all([
+        api<{ bots: BotDefinition[] }>('/api/bots'),
+        api<{ modelRequests: number; mode: string; lastLiveOutcome?: LiveOutcome }>('/api/status'),
+      ]);
+      setBots(next); setCalls(status.modelRequests); setMode(status.mode); setLiveOutcome(status.lastLiveOutcome);
+      setError(previous => previous === 'Failed to fetch' ? '' : previous);
       let id = selectedRef.current;
       if (!next.some(b => b.botId === id)) { id = next.find(b => b.isMain)?.botId ?? next[0]?.botId ?? ''; if (id) setSelected(id); }
       if (id) {
@@ -321,10 +327,8 @@ export function App() {
         {current?.status !== 'active' && current ? <div className="archived-notice">此 Bot 已归档，聊天记录仍保留。<button onClick={() => setEditing(true)}>恢复 Bot</button></div> : <form className="composer" onSubmit={send}>
           <textarea ref={composerInput} id="chat-composer" aria-label="交代任务" placeholder={current ? `给 ${current.name} 交代一件事…` : '交代一件事…'} value={draft} maxLength={8000} onChange={e => updateDraft(e.target.value)} disabled={sending} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void send(e); } }}/>
           <div className="composer-bottom"><span>Enter 发送 · Shift + Enter 换行</span><button type="submit" aria-label="发送消息" disabled={sending || !draft.trim() || !current}>{sending ? <span className="send-loading">…</span> : <Icon name="arrow"/>}</button></div>
-        </form>}<p className="composer-note">
-          <span className={`mode-dot ${mode === 'live' ? 'connected' : ''}`}/>
-          {mode === 'live' ? '已连接模型' : '模拟模式'} <span>·</span> 消息与任务本地保存 <button onClick={() => setModelPanel(true)}>模型设置</button>
-        </p>
+        </form>}
+        <ModelStatusNote mode={mode} outcome={liveOutcome} onOpenModels={() => setModelPanel(true)} />
       </div>
     </section>
     {showTasks && (

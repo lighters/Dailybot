@@ -3,6 +3,8 @@ import type { FallbackReason } from '../models/routing/failures.js';
 import type { ModelRoute, Tier } from '../models/routing/policy.js';
 export type BotStatus = 'active' | 'archiving' | 'archived';
 export type TaskStatus = 'queued' | 'running' | 'succeeded' | 'failed' | 'cancelled';
+/** Outcome of the most recent real (non-simulated) model run, read from the request ledger. */
+export interface LiveOutcome { state: 'ok' | 'pending' | 'failed'; at: string; reason?: string }
 export interface ModelSelection { mode: 'simulation' | 'chatgpt'; providerId: string; modelId: string }
 export interface BotDefinition {
   botId: string; ownerId: string; name: string; purpose: string; profileVersion: number;

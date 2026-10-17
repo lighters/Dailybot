@@ -1,7 +1,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import { randomUUID } from 'node:crypto';
 import { dirname, join } from 'node:path';
-import type { ChatMessage } from '../contracts/domain.js';
+import type { ChatMessage, LiveOutcome } from '../contracts/domain.js';
 import { AppError } from '../contracts/domain.js';
 import type { ProductEvent, ProductEventType } from '../contracts/events.js';
 import { migrateProductStore, type MigrationStep } from './migrations.js';
@@ -385,6 +385,23 @@ export class ProductStore {
 
   close() {
     this.db.close();
+  }
+
+  lastLiveOutcome(): LiveOutcome | undefined {
+    const latest = this.db
+      .prepare("SELECT run_id FROM calls WHERE provider<>'faux' ORDER BY created_at DESC, rowid DESC LIMIT 1")
+      .get() as { run_id: string } | undefined;
+    if (!latest) return undefined;
+    const rows = this.db
+      .prepare('SELECT status, created_at, fallback_reason FROM calls WHERE run_id=? AND provider<>\'faux\' ORDER BY created_at, rowid')
+      .all(latest.run_id) as { status: string; created_at: string; fallback_reason: string | null }[];
+    // A run may make several model requests; its last one decides whether the reply came through.
+    const last = rows[rows.length - 1];
+    if (last.status === 'done') return { state: 'ok', at: last.created_at };
+    if (last.status === 'reserved') return { state: 'pending', at: last.created_at };
+    return last.fallback_reason
+      ? { state: 'failed', at: last.created_at, reason: last.fallback_reason }
+      : { state: 'failed', at: last.created_at };
   }
 
   liveCalls(): number {

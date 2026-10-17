@@ -1,0 +1,84 @@
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, expect, test } from 'vitest';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { ProductStore } from '../src/storage/product-store.js';
+import { ModelStatusNote } from '../web/src/ModelStatusNote';
+
+let dir: string;
+let store: ProductStore;
+
+beforeEach(async () => {
+  dir = await mkdtemp(join(tmpdir(), 'dailybot-outcome-'));
+  store = new ProductStore(join(dir, 'product.sqlite'));
+});
+
+afterEach(async () => {
+  store.close();
+  await rm(dir, { recursive: true, force: true });
+});
+
+function call(id: string, runId: string, status: string, createdAt: string, provider = 'openai', reason: string | null = null) {
+  store.db
+    .prepare('INSERT INTO calls(id,run_id,status,created_at,provider,model_id,fallback_reason) VALUES(?,?,?,?,?,?,?)')
+    .run(id, runId, status, createdAt, provider, 'm', reason);
+}
+
+test('the latest real run decides the live outcome; simulated calls are ignored', () => {
+  expect(store.lastLiveOutcome()).toBeUndefined();
+  call('a', 'run-1', 'error', '2026-10-17T14:32:19Z', 'openai', 'model_unavailable');
+  call('b', 'run-1', 'error', '2026-10-17T14:32:20Z', 'openai', 'model_unavailable');
+  expect(store.lastLiveOutcome()).toEqual({ state: 'failed', at: '2026-10-17T14:32:20Z', reason: 'model_unavailable' });
+  call('c', 'run-2', 'error', '2026-10-17T15:16:41Z', 'openai', 'model_unavailable');
+  call('d', 'run-2', 'done', '2026-10-17T15:16:44Z', 'minimax-cn');
+  expect(store.lastLiveOutcome()).toEqual({ state: 'ok', at: '2026-10-17T15:16:44Z' });
+  call('e', 'run-3', 'done', '2026-10-17T15:20:00Z', 'faux');
+  expect(store.lastLiveOutcome()).toEqual({ state: 'ok', at: '2026-10-17T15:16:44Z' });
+  call('f', 'run-4', 'reserved', '2026-10-17T15:30:00Z');
+  expect(store.lastLiveOutcome()).toEqual({ state: 'pending', at: '2026-10-17T15:30:00Z' });
+});
+
+test('a run whose later model request failed counts as failed even after an earlier request succeeded', () => {
+  // One chat run can make several model requests (tool loops); its last request decides the reply.
+  call('a', 'run-1', 'done', '2026-10-17T15:00:00Z');
+  call('b', 'run-1', 'error', '2026-10-17T15:00:05Z', 'openai', 'network');
+  expect(store.lastLiveOutcome()).toEqual({ state: 'failed', at: '2026-10-17T15:00:05Z', reason: 'network' });
+});
+
+test('GET /api/status reports the last live outcome', async () => {
+  const { openApplication } = await import('../src/app/bootstrap.js');
+  const { createHttpServer } = await import('../src/api/routes.js');
+  const appDir = await mkdtemp(join(tmpdir(), 'dailybot-outcome-app-'));
+  const app = await openApplication({ dataDir: appDir, delayMs: 1 });
+  const server = await createHttpServer(app);
+  try {
+    app.store.db
+      .prepare('INSERT INTO calls(id,run_id,status,created_at,provider) VALUES(?,?,?,?,?)')
+      .run('x', 'run-x', 'done', '2026-10-17T15:16:44Z', 'minimax-cn');
+    const response = await server.inject({ method: 'GET', url: '/api/status' });
+    expect(response.json().lastLiveOutcome).toEqual({ state: 'ok', at: '2026-10-17T15:16:44Z' });
+  } finally {
+    await server.close();
+    await app.close();
+    await rm(appDir, { recursive: true, force: true });
+  }
+});
+
+test('the composer note distinguishes simulation, unverified, working and failing models', () => {
+  const NOW = new Date('2026-10-17T16:00:00Z');
+  const html = (props: Parameters<typeof ModelStatusNote>[0]) => renderToStaticMarkup(createElement(ModelStatusNote, props));
+  const open = () => {};
+  expect(html({ mode: 'simulation', onOpenModels: open })).toContain('模拟模式');
+  expect(html({ mode: 'live', onOpenModels: open })).toContain('还没有真实回复');
+  const ok = html({ mode: 'live', outcome: { state: 'ok', at: '2026-10-17T15:16:44Z' }, onOpenModels: open, now: NOW });
+  expect(ok).toContain('最近回复正常');
+  expect(ok).toContain('23:16');
+  const earlier = html({ mode: 'live', outcome: { state: 'ok', at: '2026-10-15T01:00:00Z' }, onOpenModels: open, now: NOW });
+  expect(earlier).toContain('10月15日 09:00');
+  const failed = html({ mode: 'live', outcome: { state: 'failed', at: '2026-10-17T14:32:20Z' }, onOpenModels: open });
+  expect(failed).toContain('最近一次回复失败');
+  expect(failed).toContain('检查模型连接');
+  expect(failed).not.toContain('已连接模型');
+});

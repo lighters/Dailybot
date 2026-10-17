@@ -136,6 +136,7 @@ export async function openApplication(options: AppOptions) {
       metrics: () => ({
         modelRequests: product.calls(),
         liveRequests: product.liveCalls(),
+        lastLiveOutcome: product.lastLiveOutcome(),
         maxConcurrentRequests: pi.budget.maxConcurrent,
         provider: router.connected() ? 'dailybot' : models.selection().providerId,
       }),

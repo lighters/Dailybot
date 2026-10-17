@@ -1,0 +1,31 @@
+import type { LiveOutcome } from '../../src/contracts/domain';
+import { dayLabel } from './chat-timeline';
+
+type ModelStatusNoteProps = { mode: string; outcome?: LiveOutcome; onOpenModels: () => void; now?: Date };
+
+// Older outcomes carry their day, so an old success is not read as a recent one.
+function when(iso: string, now: Date): string {
+  const time = new Date(iso).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Shanghai' });
+  const day = dayLabel(iso, now);
+  return day === '今天' ? time : `${day} ${time}`;
+}
+
+// A saved credential does not mean replies work, so the note reports the last real outcome instead.
+function describe(mode: string, now: Date, outcome?: LiveOutcome): { text: string; tone: 'idle' | 'ok' | 'failed' } {
+  if (mode !== 'live') return { text: '模拟模式', tone: 'idle' };
+  if (!outcome) return { text: '已连接模型 · 还没有真实回复', tone: 'idle' };
+  if (outcome.state === 'failed') return { text: `最近一次回复失败 · ${when(outcome.at, now)}`, tone: 'failed' };
+  if (outcome.state === 'pending') return { text: '已连接模型 · 正在回复', tone: 'ok' };
+  return { text: `已连接模型 · 最近回复正常 ${when(outcome.at, now)}`, tone: 'ok' };
+}
+
+export function ModelStatusNote({ mode, outcome, onOpenModels, now = new Date() }: ModelStatusNoteProps) {
+  const { text, tone } = describe(mode, now, outcome);
+  return (
+    <p className={`composer-note model-status-${tone}`}>
+      <span className={`mode-dot ${tone === 'ok' ? 'connected' : tone === 'failed' ? 'failed' : ''}`}/>
+      {text} <span>·</span> 消息与任务本地保存{' '}
+      <button onClick={onOpenModels}>{tone === 'failed' ? '检查模型连接' : '模型设置'}</button>
+    </p>
+  );
+}

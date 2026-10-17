@@ -138,7 +138,17 @@ export function BotDetails({ bot, tasks, onClose, onUpdated, onRetry, retryingTa
   const active = bot.status === 'active';
   return <aside className="bot-details" aria-label={`${bot.name} 的详情`}>
     <div className="details-top"><strong>Assistant workspace</strong><button aria-label="关闭详情" onClick={onClose}>×</button></div>
-    <section className="details-profile-header"><div className="details-avatar" style={{ background: bot.color }}><Icon name="spark"/></div><button className="details-name" disabled={!active || busy} onClick={() => { setTab('Details'); setEditing(true); }}>{bot.name} <Icon name="pen"/></button><div className="details-bot-label">{bot.isMain ? 'MAIN ASSISTANT' : 'YOUR ASSISTANT'}</div><p title={bot.purpose}>{bot.purpose}</p><span className="details-state">{bot.status === 'archived' ? '已归档' : bot.status === 'archiving' ? '正在归档' : '就绪'}</span></section>
+    <section className="details-profile-header">
+      <div className="details-avatar" style={{ background: bot.color }}><Icon name="spark"/></div>
+      <button className="details-name" disabled={!active || busy} onClick={() => { setTab('Details'); setEditing(true); }}>
+        {bot.name} <Icon name="pen"/>
+      </button>
+      <div className="details-bot-label">{bot.isMain ? 'MAIN ASSISTANT' : 'YOUR ASSISTANT'}</div>
+      <p title={bot.purpose}>{bot.purpose}</p>
+      <span className="details-state">
+        {bot.status === 'archived' ? '已归档' : bot.status === 'archiving' ? '正在归档' : '已启用'}
+      </span>
+    </section>
     <nav className="details-tabs" aria-label="助手详情"><>{(['Details', 'Library', 'Computer'] as const).map(value => <button key={value} aria-pressed={tab === value} className={tab === value ? 'selected' : ''} onClick={() => setTab(value)}>{value}</button>)}</></nav>
     <div className="details-scroll">
       {error && <div className="details-error" role="alert">{error}<button onClick={() => void mutate(refresh)}>重新加载</button></div>}

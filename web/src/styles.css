@@ -200,3 +200,6 @@ details.task-steps-timeline[open]>.task-steps-summary{margin-bottom:4px}
 .failed-task-actions button{min-height:32px;padding:4px 10px;border:1px solid #e6cdbf;border-radius:7px;background:#fff;color:#6d4433}
 .failed-task-actions button:first-child{background:#7a4b36;border-color:#7a4b36;color:#fff}
 .failed-task-actions button:first-child:hover:not(:disabled){background:#653d2b}
+.mode-dot.failed{background:#c0773f}
+.model-status-failed{color:#9a6a4a}
+.model-status-failed button{color:#8a4f2c}
