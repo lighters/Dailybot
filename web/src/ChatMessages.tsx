@@ -43,6 +43,8 @@ export type ChatMessagesProps = {
   onOpenRoutines: () => void;
   onRetry: (taskId: string) => void;
   onCancel: (taskId: string) => void;
+  onResend: (content: string) => void;
+  onOpenModels: () => void;
   onConfirmProposal: (proposalId: string) => Promise<void>;
   onDismissProposal: (proposalId: string) => Promise<void>;
 };
@@ -86,6 +88,22 @@ function RoutineReceipt({ task, onOpenRoutines }: { task: PresentedTask; onOpenR
       </span>
       <Icon name="chevron" />
     </button>
+  );
+}
+
+type FailedTaskNoticeProps = { task: PresentedTask } & Pick<ChatMessagesProps, 'onDraft' | 'onResend' | 'onOpenModels'>;
+
+// A failed chat task has no reply message, so without this card the failure is only visible in the work log.
+function FailedTaskNotice({ task, onDraft, onResend, onOpenModels }: FailedTaskNoticeProps) {
+  return (
+    <div className="failed-task-notice" role="status">
+      <p>{friendlyTaskError(task) ?? '这次回复没有完成。'}</p>
+      <div className="failed-task-actions">
+        <button type="button" onClick={() => onResend(task.prompt)}>重新发送</button>
+        <button type="button" onClick={() => onDraft(task.prompt)}>编辑后重发</button>
+        {task.modelFailure?.kind !== 'budget' && <button type="button" onClick={onOpenModels}>检查模型连接</button>}
+      </div>
+    </div>
   );
 }
 
@@ -150,6 +168,9 @@ function MessageItem(props: ChatMessagesProps & { message: ChatMessage }) {
       <div className="message-body">
         <MessageContent content={displayContent} />
       </div>
+      {isUserTask && record.status === 'failed' && !record.routineResult && !hasReply(chat, record.taskId) && (
+        <FailedTaskNotice task={record} onDraft={props.onDraft} onResend={props.onResend} onOpenModels={props.onOpenModels} />
+      )}
       {isUserTask && record.status === 'cancelled' && !hasReply(chat, record.taskId) && (
         <p className="task-stopped-note">已停止，这项任务不会继续执行。</p>
       )}

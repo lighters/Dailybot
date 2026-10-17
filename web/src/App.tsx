@@ -277,6 +277,8 @@ export function App() {
             onOpenRoutines={() => { setDetailsOpen(true); setShowTasks(false); }}
             onRetry={id => void retryReply(id)}
             onCancel={id => void cancelTask(id)}
+            onResend={content => void sendContent(content, true)}
+            onOpenModels={() => setModelPanel(true)}
             onConfirmProposal={handleConfirmProposal}
             onDismissProposal={handleDismissProposal}
           />

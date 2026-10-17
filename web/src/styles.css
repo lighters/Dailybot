@@ -193,3 +193,10 @@ details[open]>.task-steps-summary::before{transform:rotate(90deg)}
 .task-steps-failed{color:#b2453a}
 details.task-steps-timeline[open]>.task-steps-summary{margin-bottom:4px}
 .step-dot.failed{color:#b2453a;font-size:11px;font-weight:bold;width:auto;height:auto}
+.failed-task-notice{margin:8px 4px 0 auto;max-width:min(100%,420px);padding:10px 12px;border:1px solid #ecd9cf;border-radius:12px}
+.failed-task-notice{background:#fdf7f3;color:#7a4b36;font-size:12px;line-height:1.6}
+.failed-task-notice p{margin:0 0 8px}
+.failed-task-actions{display:flex;flex-wrap:wrap;gap:6px}
+.failed-task-actions button{min-height:32px;padding:4px 10px;border:1px solid #e6cdbf;border-radius:7px;background:#fff;color:#6d4433}
+.failed-task-actions button:first-child{background:#7a4b36;border-color:#7a4b36;color:#fff}
+.failed-task-actions button:first-child:hover:not(:disabled){background:#653d2b}

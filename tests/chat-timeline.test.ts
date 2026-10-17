@@ -26,7 +26,7 @@ function task(patch: Partial<TaskRecord> = {}): TaskRecord {
 function render(messages: ChatMessage[], tasks: TaskRecord[] = []): string {
   const props: ChatMessagesProps = {
     bot, bots: [bot], chat: { bot, messages, tasks }, taskSteps: {}, deltas: {}, now: NOW,
-    onDraft() {}, onCreateBot() {}, onOpenBot() {}, onOpenRoutines() {}, onRetry() {}, onCancel() {},
+    onDraft() {}, onCreateBot() {}, onOpenBot() {}, onOpenRoutines() {}, onRetry() {}, onCancel() {}, onResend() {}, onOpenModels() {},
     async onConfirmProposal() {}, async onDismissProposal() {},
   };
   return renderToStaticMarkup(createElement(ChatMessages, props));
@@ -104,5 +104,26 @@ describe('stopped task feedback', () => {
       [task({ taskId: 'stopped', status: 'cancelled' })],
     );
     expect(replied).not.toContain('已停止');
+  });
+});
+
+describe('failed task recovery in chat', () => {
+  const asked = { ...message('a', '2026-10-17T09:00:00+08:00'), taskId: 'failed', content: '整理会议纪要' };
+  const failed = task({ taskId: 'failed', status: 'failed', prompt: '整理会议纪要', error: '所有可用模型暂时不可用，请检查模型连接' });
+
+  it('explains a failed reply under the message and offers resend, edit and model settings', () => {
+    const html = render([asked], [failed]);
+    expect(html).toContain('已连接的模型都没能完成这次回复');
+    expect(html).toContain('重新发送');
+    expect(html).toContain('编辑后重发');
+    expect(html).toContain('检查模型连接');
+    expect(html).toContain('role="status"');
+  });
+
+  it('shows no recovery card once a reply was saved or for routine receipts', () => {
+    const replied = render([asked, { ...message('b', '2026-10-17T09:01:00+08:00', 'assistant'), taskId: 'failed' }], [failed]);
+    expect(replied).not.toContain('重新发送');
+    const routine = render([asked], [{ ...failed, routineResult: { summary: '已保存计划' } } as TaskRecord]);
+    expect(routine).not.toContain('重新发送');
   });
 });

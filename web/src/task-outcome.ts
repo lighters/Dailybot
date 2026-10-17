@@ -21,6 +21,7 @@ export function friendlyTaskError(task: PresentedTask): string | undefined {
  if (kind === 'timeout' || /timeout|timed out|超时/i.test(raw)) return '模型回复超时，请稍后重试。';
  if (kind === 'network' || /network|ECONN|fetch failed|socket|网络/i.test(raw)) return '模型连接暂时中断，请稍后重试。';
  if (kind === 'interrupted') return '聊天回复被中断，可以重新生成。';
+ if (/所有可用模型/.test(raw)) return '已连接的模型都没能完成这次回复，请检查模型连接。';
  if (task.status === 'cancelled') return '聊天回复已取消。';
  return '模型暂时未能完成回复，请稍后重试。';
 }
