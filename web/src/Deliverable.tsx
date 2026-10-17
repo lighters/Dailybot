@@ -25,6 +25,8 @@ export function deliverableTitle(text: string): string {
 
 export function DeliverableCard({ task }: { task: TaskRecord }) {
   const response = task.response;
+  // A saved-plan confirmation already has its plan receipt; it is not a result to hand over.
+  if (task.routineResult) return null;
   if (task.status !== 'succeeded' || !response?.trim() || !isDeliverable(response)) return null;
   return (
     <div className="deliverable-card">

@@ -40,6 +40,13 @@ describe('result card in chat', () => {
     expect(html).toContain('/api/tasks/t%2F1/artifact');
   });
 
+  it('shows no result card on a confirmation that a plan was saved', () => {
+    // Found on real data: a saved-routine confirmation lists its schedule as bullets but already has a plan receipt.
+    const confirmation = '已创建定时计划「会议准备」。\n\n- **时间**：工作日 18:45\n- **内容**：提醒准备议程\n- **方式**：在本聊天回复';
+    const saved = { ...task(confirmation), routineResult: { action: 'create', routineId: 'r', summary: '已创建' } } as TaskRecord;
+    expect(renderToStaticMarkup(createElement(DeliverableCard, { task: saved }))).toBe('');
+  });
+
   it('shows nothing for a short chat reply or an unfinished task', () => {
     expect(renderToStaticMarkup(createElement(DeliverableCard, { task: task('你好！') }))).toBe('');
     expect(renderToStaticMarkup(createElement(DeliverableCard, { task: task(MINUTES, 'running') }))).toBe('');
