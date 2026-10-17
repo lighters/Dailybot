@@ -173,9 +173,10 @@ describe('Product events and task step timeline', () => {
     expect(html).toContain('管理计划');
     expect(html).toContain('失败');
 
-    const idx1 = html.indexOf('检索资料');
-    const idx2 = html.indexOf('读取网页');
-    const idx3 = html.indexOf('管理计划');
+    const list = html.slice(html.indexOf('</summary>'));
+    const idx1 = list.indexOf('检索资料');
+    const idx2 = list.indexOf('读取网页');
+    const idx3 = list.indexOf('管理计划');
     expect(idx1).toBeLessThan(idx2);
     expect(idx2).toBeLessThan(idx3);
   });

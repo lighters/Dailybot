@@ -50,3 +50,7 @@ outputs/work-acceptance-20261013-final/source/*
 !outputs/chat-divider-jump-mobile-20261017.jpg
 !outputs/chat-running-stop-desktop-20261017.jpg
 !outputs/chat-ergonomics-e2e-20261017.json
+!outputs/steps-collapsed-desktop-20261017.jpg
+!outputs/steps-expanded-desktop-20261017.jpg
+!outputs/steps-failed-mobile-20261017.jpg
+!outputs/steps-timeline-e2e-20261017.json

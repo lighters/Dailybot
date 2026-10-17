@@ -27,7 +27,6 @@
 .step-dot{display:inline-block;width:6px;height:6px;border-radius:50%}
 .step-dot.running{background:var(--accent);animation:pulse 1.2s ease-in-out infinite}
 .step-dot.succeeded{color:#168a83;font-size:11px;font-weight:bold;width:auto;height:auto}
-.step-status.failed{color:#c44;font-size:10px;font-weight:600;background:#ffebee;padding:1px 5px;border-radius:4px}
 .step-label{font-size:12px;color:#444;overflow:hidden;text-overflow:ellipsis}
 .running-task-card{margin-bottom:15px}
 @media(max-width:800px){.task-steps-timeline{padding:8px 10px;font-size:11px}.step-label{font-size:11px}}
@@ -185,3 +184,12 @@
 .task-stopped-note{margin:6px 4px 0 auto;width:fit-content;font-size:11px;color:#8a7d70}
 .working>span:not(.working-dots){font-size:10px;color:#9a9c9e}
 @media(max-width:800px){.working>span:not(.working-dots){display:none}}
+.step-duration{margin-left:auto;padding-left:8px;flex-shrink:0;font-size:11px;color:#8a8d90;font-variant-numeric:tabular-nums}
+.task-steps-summary{display:flex;align-items:center;gap:8px;cursor:pointer;color:#5d6064;list-style:none}
+.task-steps-summary::-webkit-details-marker{display:none}
+.task-steps-summary::before{content:"›";display:inline-block;width:10px;color:#8a8d90;transition:transform .15s}
+details[open]>.task-steps-summary::before{transform:rotate(90deg)}
+.task-steps-last{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#8a8d90}
+.task-steps-failed{color:#b2453a}
+details.task-steps-timeline[open]>.task-steps-summary{margin-bottom:4px}
+.step-dot.failed{color:#b2453a;font-size:11px;font-weight:bold;width:auto;height:auto}
