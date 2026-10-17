@@ -128,7 +128,7 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
   );
   server.delete<ProviderParams>(connection, async request => app.models.disconnect(request.params.providerId));
   server.get('/api/templates', async () => templates);
-  server.get('/api/bots', async () => ({ bots: app.bots.list() }));
+  server.get('/api/bots', async () => ({ bots: app.bots.list(), activity: app.store.botActivity() }));
   server.post<{ Body: CreateBotInput & { requestId: string } }>('/api/bots', { schema: { body: {
     type: 'object', additionalProperties: false, required: ['requestId'], properties: {
       requestId, name: { type: 'string', maxLength: 60 }, purpose: { type: 'string', maxLength: 2000 }, templateId: { type: 'string' },

@@ -218,3 +218,8 @@ details.task-steps-timeline[open]>.task-steps-summary{margin-bottom:4px}
 .deliverable-size{flex-shrink:0;margin-left:auto;color:#8a8d90;font-size:11px}
 .deliverable-card .task-artifact-actions{margin-top:8px}
 .composer-hint button{margin-left:6px;color:#8a4f2c;text-decoration:underline;text-underline-offset:2px;font-size:12px}
+.bot-item-text{font-size:11px;color:#5f6266;white-space:normal;text-align:center;word-break:break-all}
+.bot-item-text{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.25}
+.bot-status{position:absolute;left:9px;top:9px;width:7px;height:7px;border-radius:50%;border:1px solid #fbfbfb}
+.bot-status.running{background:var(--accent);animation:pulse 1.4s ease-in-out infinite}
+.bot-status.failed{background:#c0773f}

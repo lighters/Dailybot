@@ -1,6 +1,6 @@
 import { newRequestId } from './request-id';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { BotCapabilities, BotDefinition, LiveOutcome, TaskRecord } from '../../src/contracts/domain';
+import type { BotActivity, BotCapabilities, BotDefinition, LiveOutcome, TaskRecord } from '../../src/contracts/domain';
 import type { TaskStep } from '../../src/contracts/events.js';
 import { api } from './api';
 import { BotCreate } from './BotCreate';
@@ -11,6 +11,7 @@ import { Onboarding } from './Onboarding';
 import { BotDetails, type RoutineDraft } from './BotDetails';
 import { deliverableTitle } from './Deliverable';
 import { linkNeedsWeb } from './capability-view';
+import { botStatus, sidebarNames } from './bot-list';
 import { eventsTouch, subscribeProductEvents } from './events';
 import { Icon } from './icons';
 import { DelegationPicker, eligibleDelegationBots } from './Delegation';
@@ -34,6 +35,7 @@ export function App() {
   const [delegationOpen, setDelegationOpen] = useState(false);
   const [startersOpen, setStartersOpen] = useState(false);
   const [library, setLibrary] = useState<ContextNote[]>([]);
+  const [activity, setActivity] = useState<Record<string, BotActivity>>({});
   const [webEnabled, setWebEnabled] = useState(true);
   const [routineDraft, setRoutineDraft] = useState<RoutineDraft & { taskId: string }>();
   const [importing, setImporting] = useState(false);
@@ -72,17 +74,26 @@ export function App() {
     setLibrary(contextNotes(details.library));
     setWebEnabled(capabilities.web);
   }, []);
+  const refreshActivity = useCallback(async () => {
+    try {
+      const next = await api<{ bots: BotDefinition[]; activity?: Record<string, BotActivity> }>('/api/bots');
+      setBots(next.bots); setActivity(next.activity ?? {});
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }, []);
   const refresh = useCallback(async (initial = false) => {
     try {
-      const [{ bots: next }, status] = await Promise.all([
-        api<{ bots: BotDefinition[] }>('/api/bots'),
+      const [next, status] = await Promise.all([
+        api<{ bots: BotDefinition[]; activity?: Record<string, BotActivity> }>('/api/bots'),
         api<{ modelRequests: number; mode: string; lastLiveOutcome?: LiveOutcome }>('/api/status'),
       ]);
-      setBots(next); setCalls(status.modelRequests); setMode(status.mode); setLiveOutcome(status.lastLiveOutcome);
+      setBots(next.bots); setActivity(next.activity ?? {});
+      setCalls(status.modelRequests); setMode(status.mode); setLiveOutcome(status.lastLiveOutcome);
       setError(previous => previous === 'Failed to fetch' ? '' : previous);
       let id = selectedRef.current;
-      if (!next.some(b => b.botId === id)) {
-        id = next.find(b => b.isMain)?.botId ?? next[0]?.botId ?? '';
+      if (!next.bots.some(b => b.botId === id)) {
+        id = next.bots.find(b => b.isMain)?.botId ?? next.bots[0]?.botId ?? '';
         if (id) { selectedRef.current = id; setSelected(id); setError(''); }
       }
       if (id) {
@@ -127,6 +138,7 @@ export function App() {
       onEvents(events) {
         if (!active) return;
         let shouldRefresh = false;
+        let shouldRefreshActivity = false;
         for (const e of events) {
           if (e.taskId && (e.type === 'step.updated' || e.type === 'task.updated')) {
             void loadTaskSteps(e.taskId);
@@ -148,8 +160,12 @@ export function App() {
             e.type === 'settings.updated'
           ) {
             shouldRefresh = true;
+          } else if (e.type === 'task.updated') {
+            // Another Bot's task only changes its sidebar status, so refetch just the Bot list.
+            shouldRefreshActivity = true;
           }
         }
+        if (shouldRefreshActivity && !shouldRefresh) void refreshActivity();
         if (shouldRefresh) {
           void refresh();
         }
@@ -170,7 +186,7 @@ export function App() {
       if (timer) window.clearInterval(timer);
       unsubscribe();
     };
-  }, [loadTaskSteps, refresh]);
+  }, [loadTaskSteps, refresh, refreshActivity]);
 
   useEffect(() => {
     if (!chat?.tasks) return;
@@ -317,14 +333,33 @@ export function App() {
   }, []);
   const delegationBots = current ? eligibleDelegationBots(current, bots) : [];
   const visible = bots.filter(b => showAll || (!b.hidden && b.status !== 'archived')).sort((a, b) => Number(b.isMain) - Number(a.isMain) || Number(b.pinned) - Number(a.pinned));
+  const names = sidebarNames(bots);
   return <div className="app-shell">
     <a className="skip-link" href="#chat-composer">跳到消息输入</a>
     {mobileNav && <button className="nav-scrim" aria-label="关闭 Bot 列表" onClick={() => setMobileNav(false)}/>}
     <nav className={`sidebar ${mobileNav ? 'open' : ''}`} aria-label="Bot 列表">
       <button className="brand" title="Dailybot · 使用指南" aria-label="打开 Dailybot 使用指南" onClick={() => setOnboarding(true)}><Icon name="spark"/></button>
-      <div className="bot-list">{visible.map(bot => <button className={`bot-item ${selected === bot.botId ? 'selected' : ''}`} key={bot.botId} onClick={() => switchBot(bot.botId)} title={bot.name} aria-label={`打开 ${bot.name}`} aria-current={selected === bot.botId ? 'page' : undefined}>
-        <Avatar bot={bot}/><span className="bot-item-text">{bot.name}</span>{bot.pinned && <span className="pin" aria-label="已置顶"/>}
-      </button>)}</div>
+      <div className="bot-list">
+        {visible.map(bot => {
+          const name = names[bot.botId] ?? bot.name;
+          const status = botStatus(activity[bot.botId]);
+          const described = status ? `${name}，${status.label}` : name;
+          return (
+            <button
+              className={`bot-item ${selected === bot.botId ? 'selected' : ''}`}
+              key={bot.botId}
+              onClick={() => switchBot(bot.botId)}
+              title={`${described}\n${bot.purpose}`}
+              aria-label={`打开 ${described}`}
+              aria-current={selected === bot.botId ? 'page' : undefined}
+            >
+              <Avatar bot={bot}/><span className="bot-item-text">{name}</span>
+              {bot.pinned && <span className="pin" aria-label="已置顶"/>}
+              {status && <span className={`bot-status ${status.tone}`} aria-hidden="true"/>}
+            </button>
+          );
+        })}
+      </div>
       <button className="rail-button new-bot" title="新建 Bot" aria-label="新建 Bot" onClick={() => setCreating(true)}><Icon name="plus"/></button>
       <div className="sidebar-footer">
         <button className="rail-button" title={showAll ? '显示活跃 Bot' : '显示隐藏与归档的 Bot'} aria-label={showAll ? '显示活跃 Bot' : '显示隐藏与归档的 Bot'} aria-pressed={showAll} onClick={() => setShowAll(!showAll)}><Icon name="archive"/></button>

@@ -1,7 +1,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import { randomUUID } from 'node:crypto';
 import { dirname, join } from 'node:path';
-import type { ChatMessage, LiveOutcome } from '../contracts/domain.js';
+import type { BotActivity, ChatMessage, LiveOutcome } from '../contracts/domain.js';
 import { AppError } from '../contracts/domain.js';
 import type { ProductEvent, ProductEventType } from '../contracts/events.js';
 import { migrateProductStore, type MigrationStep } from './migrations.js';
@@ -385,6 +385,25 @@ export class ProductStore {
 
   close() {
     this.db.close();
+  }
+
+  botActivity(): Record<string, BotActivity> {
+    const activity: Record<string, BotActivity> = {};
+    const running = this.db
+      .prepare("SELECT bot_id, count(*) AS n FROM records WHERE kind='task' AND status IN ('queued','running') GROUP BY bot_id")
+      .all() as { bot_id: string; n: number }[];
+    // Latest by creation time (rowid only breaks ties): rowids can change when a backup is restored.
+    const latest = this.db
+      .prepare(`SELECT bot_id, status, saved FROM (
+        SELECT bot_id, status, json_extract(data, '$.routineResult') IS NOT NULL AS saved,
+          row_number() OVER (PARTITION BY bot_id ORDER BY json_extract(data, '$.createdAt') DESC, rowid DESC) AS position
+        FROM records WHERE kind='task'
+      ) WHERE position = 1`)
+      .all() as { bot_id: string; status: string; saved: number }[];
+    // A saved plan whose chat reply failed is not a failed task: the operation itself went through.
+    for (const row of latest) activity[row.bot_id] = { running: 0, lastFailed: row.status === 'failed' && !row.saved };
+    for (const row of running) activity[row.bot_id] = { ...(activity[row.bot_id] ?? { lastFailed: false }), running: Number(row.n) };
+    return activity;
   }
 
   lastLiveOutcome(): LiveOutcome | undefined {
