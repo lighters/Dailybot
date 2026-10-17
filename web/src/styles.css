@@ -203,3 +203,8 @@ details.task-steps-timeline[open]>.task-steps-summary{margin-bottom:4px}
 .mode-dot.failed{background:#c0773f}
 .model-status-failed{color:#9a6a4a}
 .model-status-failed button{color:#8a4f2c}
+.starter-chips{display:flex;flex-wrap:wrap;gap:6px;margin:0 4px 9px}
+.starter-chips button{display:flex;align-items:center;gap:6px;min-height:32px;padding:6px 11px;border:1px solid #e3e6e4;border-radius:999px}
+.starter-chips button{background:#fafbfa;color:#4f5a55;font-size:12px}
+.starter-chips svg{width:14px;height:14px}
+.composer-hint{margin:0 6px 8px;font-size:12px;color:#9a6a4a}

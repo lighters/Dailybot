@@ -16,6 +16,7 @@ import { Avatar, ChatMessages, type Chat } from './ChatMessages';
 import { taskOutcome, type PresentedTask } from './task-outcome';
 import { isNearBottom } from './chat-timeline';
 import { ModelStatusNote } from './ModelStatusNote';
+import { firstPlaceholder, startersFor } from './starters';
 
 export function App() {
   const [bots, setBots] = useState<BotDefinition[]>([]); const [selected, setSelected] = useState(localStorage.getItem('dailybot.selected') ?? '');
@@ -23,6 +24,7 @@ export function App() {
   const [chat, setChat] = useState<Chat>(); const [creating, setCreating] = useState(false); const [editing, setEditing] = useState(false);
   const [showAll, setShowAll] = useState(false); const [showTasks, setShowTasks] = useState(false); const [mobileNav, setMobileNav] = useState(false);
   const [delegationOpen, setDelegationOpen] = useState(false);
+  const [startersOpen, setStartersOpen] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(() => window.innerWidth > 960);
   const [onboarding, setOnboarding] = useState(() => !localStorage.getItem('dailybot.onboarding.completed'));
   const [modelPanel, setModelPanel] = useState(false); const [mode, setMode] = useState('simulation');
@@ -183,7 +185,7 @@ export function App() {
     else if (box.scrollHeight > lastHeight.current) setShowJump(true);
     lastHeight.current = box.scrollHeight;
   }, [chat?.messages.length, runningCount, deltas, taskSteps, scrollToLatest]);
-  useEffect(() => { following.current = true; }, [selected]);
+  useEffect(() => { following.current = true; setStartersOpen(false); }, [selected]);
   function onMessagesScroll() {
     const box = messagesBox.current;
     if (!box) return;
@@ -206,12 +208,24 @@ export function App() {
   useEffect(() => { const input = composerInput.current; if (input) { input.style.height = '30px'; input.style.height = `${Math.min(120, Math.max(30, input.scrollHeight))}px`; } }, [draft]);
   const current = bots.find(b => b.botId === selected);
   function updateDraft(value: string) { setDraft(value); localStorage.setItem(`dailybot.draft.${selected}`, value); }
+  // Starters and 编辑后重发 hand over a draft; select its first 【…】 so typing or pasting replaces it.
+  function insertDraft(value: string) {
+    updateDraft(value);
+    requestAnimationFrame(() => {
+      const input = composerInput.current;
+      if (!input) return;
+      input.focus();
+      const range = firstPlaceholder(value) ?? [value.length, value.length];
+      input.setSelectionRange(range[0], range[1]);
+    });
+  }
+  const unfilled = firstPlaceholder(draft) !== undefined;
   function switchBot(id: string) { setSelected(id); setMobileNav(false); setError(''); }
   async function send(event: React.FormEvent) {
     event.preventDefault(); await sendContent(draft);
   }
   async function sendContent(value: string, stayOnMain = false): Promise<boolean> {
-    if (!value.trim() || sending || !current) return false;
+    if (!value.trim() || sending || !current || firstPlaceholder(value)) return false;
     const id = current.botId; const content = value.trim(); const fingerprint = `${id}:${content}`;
     const key = `dailybot.pending.${id}`; const saved = localStorage.getItem(key);
     if (saved) messageRequest.current = JSON.parse(saved);
@@ -247,7 +261,14 @@ export function App() {
   }
   function onUpdated(bot: BotDefinition) { setEditing(false); switchBot(bot.botId); void refresh(); }
   function dismissOnboarding() { localStorage.setItem('dailybot.onboarding.completed', 'true'); setOnboarding(false); }
-  useEffect(() => { const escape = (event: KeyboardEvent) => { if (event.key === 'Escape') { setMobileNav(false); setShowTasks(false); setDetailsOpen(false); setDelegationOpen(false); } }; window.addEventListener('keydown', escape); return () => window.removeEventListener('keydown', escape); }, []);
+  useEffect(() => {
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      setMobileNav(false); setShowTasks(false); setDetailsOpen(false); setDelegationOpen(false); setStartersOpen(false);
+    };
+    window.addEventListener('keydown', escape);
+    return () => window.removeEventListener('keydown', escape);
+  }, []);
   const delegationBots = current ? eligibleDelegationBots(current, bots) : [];
   const visible = bots.filter(b => showAll || (!b.hidden && b.status !== 'archived')).sort((a, b) => Number(b.isMain) - Number(a.isMain) || Number(b.pinned) - Number(a.pinned));
   return <div className="app-shell">
@@ -286,7 +307,7 @@ export function App() {
             deltas={deltas}
             retryingTaskId={retryingTaskId}
             cancellingTaskId={cancellingTaskId}
-            onDraft={updateDraft}
+            onDraft={insertDraft}
             onCreateBot={() => setCreating(true)}
             onOpenBot={switchBot}
             onOpenRoutines={() => { setDetailsOpen(true); setShowTasks(false); }}
@@ -306,16 +327,36 @@ export function App() {
             <span aria-hidden="true">↓</span> 回到最新消息
           </button>
         )}
-        {current?.isMain && current.status === 'active' && (
+        {current?.status === 'active' && (
           <div className="composer-tools">
             <button
-              className={delegationOpen ? 'selected' : ''}
-              aria-expanded={delegationOpen}
+              className={startersOpen ? 'selected' : ''}
+              aria-expanded={startersOpen}
               disabled={sending}
-              onClick={() => setDelegationOpen(!delegationOpen)}
+              onClick={() => { setStartersOpen(!startersOpen); setDelegationOpen(false); }}
             >
-              <Icon name="bot"/>交给 Bot
+              <Icon name="spark"/>常用任务
             </button>
+            {current.isMain && (
+              <button
+                className={delegationOpen ? 'selected' : ''}
+                aria-expanded={delegationOpen}
+                disabled={sending}
+                onClick={() => { setDelegationOpen(!delegationOpen); setStartersOpen(false); }}
+              >
+                <Icon name="bot"/>交给 Bot
+              </button>
+            )}
+          </div>
+        )}
+        {unfilled && <p className="composer-hint" role="status">先把【】里的内容换成你的材料，再发送</p>}
+        {startersOpen && current?.status === 'active' && (
+          <div className="starter-chips" aria-label="常用任务">
+            {startersFor(current).map(starter => (
+              <button key={starter.label} onClick={() => { insertDraft(starter.draft); setStartersOpen(false); }}>
+                <Icon name={starter.icon}/>{starter.label}
+              </button>
+            ))}
           </div>
         )}
         {delegationOpen && current?.isMain && current.status === 'active' && (
@@ -335,7 +376,12 @@ export function App() {
         )}
         {current?.status !== 'active' && current ? <div className="archived-notice">此 Bot 已归档，聊天记录仍保留。<button onClick={() => setEditing(true)}>恢复 Bot</button></div> : <form className="composer" onSubmit={send}>
           <textarea ref={composerInput} id="chat-composer" aria-label="交代任务" placeholder={current ? `给 ${current.name} 交代一件事…` : '交代一件事…'} value={draft} maxLength={8000} onChange={e => updateDraft(e.target.value)} disabled={sending} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void send(e); } }}/>
-          <div className="composer-bottom"><span>Enter 发送 · Shift + Enter 换行</span><button type="submit" aria-label="发送消息" disabled={sending || !draft.trim() || !current}>{sending ? <span className="send-loading">…</span> : <Icon name="arrow"/>}</button></div>
+          <div className="composer-bottom">
+            <span>Enter 发送 · Shift + Enter 换行</span>
+            <button type="submit" aria-label="发送消息" disabled={sending || !draft.trim() || !current || unfilled}>
+              {sending ? <span className="send-loading">…</span> : <Icon name="arrow"/>}
+            </button>
+          </div>
         </form>}
         <ModelStatusNote mode={mode} outcome={liveOutcome} onOpenModels={() => setModelPanel(true)} />
       </div>

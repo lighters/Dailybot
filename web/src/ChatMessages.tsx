@@ -4,6 +4,7 @@ import type { TaskStep } from '../../src/contracts/events.js';
 import { dayKey, dayLabel } from './chat-timeline';
 import { DelegationCard } from './Delegation';
 import { Icon } from './icons';
+import { startersFor } from './starters';
 import { MessageContent } from './MessageContent';
 import { ModelUsageBadge } from './ModelUsage';
 import { ProposalCard } from './ProposalCard';
@@ -61,9 +62,10 @@ function Welcome({ bot, onDraft, onCreateBot }: Pick<ChatMessagesProps, 'bot' | 
       <h1>一件事，一个好帮手。</h1>
       <p>{bot.purpose}</p>
       <div className="starter-actions">
-        <button onClick={() => onDraft('帮我梳理今天的工作重点')}><Icon name="check"/>梳理工作重点</button>
-        <button onClick={() => onDraft('帮我准备下一场会议')}><Icon name="calendar"/>准备一场会议</button>
-        <button onClick={onCreateBot}><Icon name="plus"/>创建专属 Bot</button>
+        {startersFor(bot).map(starter => (
+          <button key={starter.label} onClick={() => onDraft(starter.draft)}><Icon name={starter.icon}/>{starter.label}</button>
+        ))}
+        {bot.isMain && <button onClick={onCreateBot}><Icon name="plus"/>创建专属 Bot</button>}
       </div>
     </div>
   );
