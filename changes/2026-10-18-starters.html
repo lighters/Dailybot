@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>第一件事有人带 · 2026-10-18</title>
+<style>
+  :root { --bg: #fbfaf7; --card: #fff; --text: #292b2e; --muted: #73767a; --line: #e7e5e0; --accent: #168a83; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #18191a; --card: #222425; --text: #ecebe8; --muted: #a2a5a8; --line: #34373a; --accent: #4fb8ae; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.75 -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 48px 16px 64px; }
+  .eyebrow { color: var(--accent); font-size: 13px; letter-spacing: .04em; }
+  h1 { font-size: 28px; line-height: 1.3; margin: 6px 0 8px; }
+  .lead { color: var(--muted); margin: 0 0 32px; }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 20px 22px; margin: 0 0 16px; }
+  h2 { font-size: 17px; margin: 0 0 6px; }
+  p { margin: 0 0 8px; }
+  ul { margin: 8px 0 0; padding-left: 20px; }
+  .shots { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin: 28px 0 16px; }
+  figure { margin: 0; }
+  figure img { width: 100%; border: 1px solid var(--line); border-radius: 10px; display: block; }
+  figcaption { font-size: 12px; color: var(--muted); margin-top: 6px; }
+  .meta { font-size: 13px; color: var(--muted); }
+  code { font-size: 13px; }
+  a { color: var(--accent); }
+</style>
+</head>
+<body>
+<main>
+  <div class="eyebrow">Dailybot 更新 · 2026-10-18 · 对应 <a href="https://github.com/lighters/Dailybot/issues/1">issue #1</a></div>
+  <h1>第一件事有人带</h1>
+  <p class="lead">新建的助手不再只给一句空泛的提示。它会按自己的职责给出几件马上能做的事，并告诉你要提供什么。</p>
+
+  <section>
+    <h2>按职责的起步任务</h2>
+    <ul>
+      <li>会议助手：整理会议纪要、准备一场会议、写会后跟进。</li>
+      <li>研究助手：整理一份资料、对比两个方案。</li>
+      <li>主助手：梳理今天的重点、整理会议纪要，以及创建专属 Bot。</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>点一下，填空就行</h2>
+    <p>每个起步任务都写好了要求，只留一个【】让你放材料。点击后【】会被自动选中，直接粘贴就替换掉了。【】还没换掉时不会发出去，输入框上方会提醒你。</p>
+  </section>
+
+  <section>
+    <h2>聊过之后也找得到</h2>
+    <p>输入框上方多了“常用任务”，任何时候点开都能再用这些起步任务。</p>
+  </section>
+
+  <div class="shots">
+    <figure><img src="../outputs/g3-starter-desktop-20261018.jpg" alt="会议助手的起步任务，占位已选中"><figcaption>桌面：起步任务与选中的【】</figcaption></figure>
+    <figure><img src="../outputs/g3-starter-menu-mobile-20261018.jpg" alt="手机端常用任务菜单"><figcaption>手机：常用任务</figcaption></figure>
+    <figure><img src="../outputs/g3-starter-filled-mobile-20261018.jpg" alt="手机端填写准备会议草稿并显示提示"><figcaption>手机：填空提示</figcaption></figure>
+  </div>
+
+  <section>
+    <h2>需要知道的</h2>
+    <ul>
+      <li>职责靠名字和职责里的关键词判断，比较特别的助手会给通用的“交代一件事”。</li>
+      <li>网页总结类的起步任务要等网页读取能力默认可用后再加。</li>
+    </ul>
+  </section>
+
+  <p class="meta">提交：<code>feat(web): start each Bot with role-specific fill-in tasks</code> · 验证：<code>pnpm check</code>（653 项测试）与端到端测试，详见 <a href="../docs/operations/g3-starters-acceptance.md">验收记录</a>。</p>
+</main>
+</body>
+</html>
