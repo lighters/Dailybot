@@ -1,6 +1,6 @@
 import { newRequestId } from './request-id';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { BotDefinition, LiveOutcome, TaskRecord } from '../../src/contracts/domain';
+import type { BotCapabilities, BotDefinition, LiveOutcome, TaskRecord } from '../../src/contracts/domain';
 import type { TaskStep } from '../../src/contracts/events.js';
 import { api } from './api';
 import { BotCreate } from './BotCreate';
@@ -10,6 +10,7 @@ import { ModelPanel } from './ModelPanel';
 import { Onboarding } from './Onboarding';
 import { BotDetails, type RoutineDraft } from './BotDetails';
 import { deliverableTitle } from './Deliverable';
+import { linkNeedsWeb } from './capability-view';
 import { eventsTouch, subscribeProductEvents } from './events';
 import { Icon } from './icons';
 import { DelegationPicker, eligibleDelegationBots } from './Delegation';
@@ -33,6 +34,7 @@ export function App() {
   const [delegationOpen, setDelegationOpen] = useState(false);
   const [startersOpen, setStartersOpen] = useState(false);
   const [library, setLibrary] = useState<ContextNote[]>([]);
+  const [webEnabled, setWebEnabled] = useState(true);
   const [routineDraft, setRoutineDraft] = useState<RoutineDraft & { taskId: string }>();
   const [importing, setImporting] = useState(false);
   const libraryInput = useRef<HTMLInputElement>(null);
@@ -61,9 +63,14 @@ export function App() {
       // Ignore step loading errors
     }
   }, []);
-  const loadLibrary = useCallback(async (id: string) => {
-    const details = await api<{ library: ContextNote[] }>(`/api/bots/${id}/details`);
-    if (selectedRef.current === id) setLibrary(contextNotes(details.library));
+  const loadBotContext = useCallback(async (id: string) => {
+    const [details, capabilities] = await Promise.all([
+      api<{ library: ContextNote[] }>(`/api/bots/${id}/details`),
+      api<BotCapabilities>(`/api/bots/${id}/capabilities`),
+    ]);
+    if (selectedRef.current !== id) return;
+    setLibrary(contextNotes(details.library));
+    setWebEnabled(capabilities.web);
   }, []);
   const refresh = useCallback(async (initial = false) => {
     try {
@@ -79,7 +86,7 @@ export function App() {
         if (id) { selectedRef.current = id; setSelected(id); setError(''); }
       }
       if (id) {
-        void loadLibrary(id).catch(e => setError((e as Error).message));
+        void loadBotContext(id).catch(e => setError((e as Error).message));
         const value = await api<Chat>(`/api/bots/${id}/chat`);
         const navigation = localStorage.getItem('dailybot.navigation');
         if (navigation) {
@@ -96,7 +103,7 @@ export function App() {
         if (selectedRef.current === id || initial) setChat(value);
       }
     } catch (e) { setError((e as Error).message); }
-  }, [loadLibrary]);
+  }, [loadBotContext]);
   useEffect(() => {
     let active = true;
     let timer: number | undefined;
@@ -252,7 +259,7 @@ export function App() {
     try {
       const parsed = await readLibraryFile(file);
       await api(`/api/bots/${id}/library/import`, { requestId: newRequestId(), ...parsed });
-      await loadLibrary(id);
+      await loadBotContext(id);
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -433,6 +440,12 @@ export function App() {
           </div>
         )}
         {unfilled && <p className="composer-hint" role="status">先把【】里的内容换成你的材料，再发送</p>}
+        {linkNeedsWeb(draft, webEnabled) && (
+          <p className="composer-hint" role="status">
+            这个助手还不能读取网页，消息里的链接不会被打开。
+            <button type="button" onClick={() => { setShowTasks(false); setDetailsOpen(true); }}>去开启</button>
+          </p>
+        )}
         <LibraryContextLine notes={library} />
         {startersOpen && current?.status === 'active' && (
           <div className="starter-chips" aria-label="常用任务">

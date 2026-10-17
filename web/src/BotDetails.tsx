@@ -7,6 +7,7 @@ import type {
 } from '../../src/contracts/domain';
 import { api } from './api';
 import './details.css';
+import { CAPABILITY_STATE_LABELS, capabilityList } from './capability-view';
 import { eventsTouch, subscribeProductEvents } from './events';
 import { Icon } from './icons';
 import { LibraryPanel, type LibraryEntry } from './LibraryPanel';
@@ -290,12 +291,16 @@ export function BotDetails({ bot, tasks, onClose, onUpdated, onRetry, retryingTa
               />
               <span>允许读取公开网页</span>
             </label>
-            <p className="details-caption">
-              {webSearchStatus === 'unconfigured'
-                ? '未配置搜索服务，仅能读取你给出的网址。'
-                : '已配置搜索服务，可检索并读取公开网页。'}
-            </p>
           </div>
+          <ul className="capability-list">
+            {capabilityList({ web: capabilities?.web ?? false, webSearch: webSearchStatus, isMain: bot.isMain }).map(item => (
+              <li key={item.label}>
+                <span className="capability-label">{item.label}</span>
+                <span className={`capability-state ${item.state}`}>{CAPABILITY_STATE_LABELS[item.state]}</span>
+                <small>{item.note}</small>
+              </li>
+            ))}
+          </ul>
         </section>
         <section className="details-section">
           <div className="details-section-heading">

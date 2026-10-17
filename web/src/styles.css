@@ -217,3 +217,4 @@ details.task-steps-timeline[open]>.task-steps-summary{margin-bottom:4px}
 .deliverable-kind{flex-shrink:0;padding:1px 6px;border-radius:5px;background:#e3efe8;color:#2f6b52;font-size:11px}
 .deliverable-size{flex-shrink:0;margin-left:auto;color:#8a8d90;font-size:11px}
 .deliverable-card .task-artifact-actions{margin-top:8px}
+.composer-hint button{margin-left:6px;color:#8a4f2c;text-decoration:underline;text-underline-offset:2px;font-size:12px}
