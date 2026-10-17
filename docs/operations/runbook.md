@@ -85,11 +85,14 @@ pnpm service install            # 可加 --lan 监听 0.0.0.0；默认只监听 
 
 服务数据目录为空而仓库 `.dailybot/` 存在时，`install` 会询问是否把开发数据整体复制过去（含数据库、WAL 与凭据文件，原目录不改动，复制后各自独立）。非交互或 `--json` 必须显式传 `--import-dev-data` 或 `--no-import`。复制前会尝试获取源目录的宿主锁，`pnpm dev` 正在使用时拒绝并提示先停止。
 
+**注意**：复制的数据包含模型授权。不要在 pnpm dev 中同时使用真实模型或 Routine，或在其中一个里重新登录模型。两份数据共享同一个模型授权，同时使用可能让两边都需要重新登录，Routine 也会在两个宿主里各触发一次。需要开发时用 Faux 或在服务停止后再用真实模型。
+
 ### 日常使用
 
-- `pnpm service status`：是否安装、运行、PID、端口、数据目录、是否开放局域网、运行中的版本、健康状态与日志路径；`--json` 输出同样内容。
+- `pnpm service status`：是否安装、运行、PID、端口、数据目录、是否开放局域网、运行中的版本、健康状态与日志路径；`--json` 输出同样内容；要得到干净的 JSON 请用 `pnpm -s service status --json`（不加 `-s` 时 pnpm 会先打印一行标题）。运行中 `pid` 为数字，未运行为 `null`；已加载但未运行时显示上次退出码。
 - `pnpm service logs [--lines N]`：两份日志末尾（默认 50 行）。`install`、`start`、`restart` 前日志超过 10 MiB 会改名为 `.1`，只保留一代。
 - `pnpm service stop` / `start` / `restart`：停止（`stop` 后本次登录期间不会被自动拉起，服务定义仍在，下次登录会再次启动；要永久移除请运行 `pnpm service uninstall`）、启动、重启。
+- 服务启动早于代理软件设置系统代理时，`host.log` 第一行的网络模式会显示 `direct`；此时运行 `pnpm service restart` 让服务重新检测代理。
 - 健康检查 `GET /api/health`：Routine 调度器或任务分发器超过 30 秒未执行时 `ok` 为 false 并写明原因；不返回路径、凭据或任务内容。
 
 ### 升级
@@ -107,7 +110,7 @@ pnpm service restart
 
 ### 端口分工
 
-后台服务和 `pnpm start` 使用 4317，`pnpm dev` 后端与 Vite 代理使用 4318，二者可同时运行；开发仍使用仓库 `.dailybot/`。服务运行时手动 `pnpm start` 会因端口占用失败，正式使用请走 `pnpm service`。
+后台服务和 `pnpm start` 使用 4317，`pnpm dev` 后端与 Vite 代理使用 4318，二者可同时运行，但开发数据若由 `install` 导入则共享模型授权：复制的数据包含模型授权。不要在 pnpm dev 中同时使用真实模型或 Routine，或在其中一个里重新登录模型。开发仍使用仓库 `.dailybot/`。服务运行时手动 `pnpm start` 会因端口占用失败，正式使用请走 `pnpm service`。
 
 ### 运行行为
 
