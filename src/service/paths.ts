@@ -15,6 +15,22 @@ export interface ServicePaths {
   stderrLog: string;
 }
 
+const HOMEBREW_NODE = /^(.*)\/Cellar\/(node(?:@\d+)?)\/[^/]+\/bin\/node$/;
+
+// brew upgrade deletes the versioned Cellar directory, so prefer a path that survives upgrades.
+export function stableNodePath(
+  execPath: string,
+  realpath: (path: string) => string,
+  exists: (path: string) => boolean,
+): string {
+  const match = HOMEBREW_NODE.exec(execPath);
+  if (match?.[1] === undefined || match[2] === undefined) return execPath;
+  const [, prefix, formula] = match;
+  const target = realpath(execPath);
+  const candidates = [join(prefix, 'bin', 'node'), join(prefix, 'opt', formula, 'bin', 'node')];
+  return candidates.find((path) => exists(path) && realpath(path) === target) ?? execPath;
+}
+
 export function servicePaths(home: string): ServicePaths {
   const library = join(home, 'Library');
   const logDir = join(library, 'Logs', 'Dailybot');

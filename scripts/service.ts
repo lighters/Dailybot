@@ -1,3 +1,4 @@
+import { existsSync, realpathSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -6,6 +7,7 @@ import { parseHealthReport, type HealthReport } from '../src/app/health.js';
 import { runServiceCli } from '../src/service/cli.js';
 import { systemRunner } from '../src/service/launchctl.js';
 import type { ServiceDeps } from '../src/service/manager.js';
+import { stableNodePath } from '../src/service/paths.js';
 
 const LOOPBACK = '127.0.0.1';
 const HEALTH_TIMEOUT_MS = 2_000;
@@ -41,7 +43,7 @@ const deps: ServiceDeps = {
   home: homedir(),
   uid: process.getuid?.() ?? 0,
   repoRoot,
-  nodePath: process.execPath,
+  nodePath: stableNodePath(process.execPath, realpathSync, existsSync),
   nodeVersion: process.version,
   runner: systemRunner(),
   portInUse,
