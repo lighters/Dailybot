@@ -26,12 +26,20 @@ import { contextNotes } from '../../src/contracts/library-context';
 
 /** Routine names are limited to 60 characters by the routine form and API. */
 const ROUTINE_NAME_MAX = 60;
+const MESSAGE_MAX_CHARACTERS = 8000;
+const COMPOSER_MIN_HEIGHT = 30;
+const COMPOSER_MAX_HEIGHT = 120;
+/** Matches the CSS breakpoint where the details panel becomes an overlay. */
+const MOBILE_MAX_WIDTH = 800;
 
 export function App() {
-  const [bots, setBots] = useState<BotDefinition[]>([]); const [selected, setSelected] = useState(localStorage.getItem('dailybot.selected') ?? '');
+  const [bots, setBots] = useState<BotDefinition[]>([]);
+  const [selected, setSelected] = useState(localStorage.getItem('dailybot.selected') ?? '');
   const selectedRef = useRef(selected); selectedRef.current = selected;
   const [chat, setChat] = useState<Chat>(); const [creating, setCreating] = useState(false); const [editing, setEditing] = useState(false);
-  const [showAll, setShowAll] = useState(false); const [showTasks, setShowTasks] = useState(false); const [mobileNav, setMobileNav] = useState(false);
+  const [showAll, setShowAll] = useState(false);
+  const [showTasks, setShowTasks] = useState(false);
+  const [mobileNav, setMobileNav] = useState(false);
   const [delegationOpen, setDelegationOpen] = useState(false);
   const [startersOpen, setStartersOpen] = useState(false);
   const [library, setLibrary] = useState<ContextNote[]>([]);
@@ -44,7 +52,10 @@ export function App() {
   const [onboarding, setOnboarding] = useState(() => !localStorage.getItem('dailybot.onboarding.completed'));
   const [modelPanel, setModelPanel] = useState(false); const [mode, setMode] = useState('simulation');
   const [retryingTaskId, setRetryingTaskId] = useState<string>(); const retryIntents = useRef(new Map<string,string>());
-  const [draft, setDraft] = useState(''); const [sending, setSending] = useState(false); const [error, setError] = useState(''); const [calls, setCalls] = useState(0);
+  const [draft, setDraft] = useState('');
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState('');
+  const [calls, setCalls] = useState(0);
   const [taskSteps, setTaskSteps] = useState<Record<string, TaskStep[]>>({});
   const [deltas, setDeltas] = useState<Record<string, string>>({});
   const loadedStepsRef = useRef<Set<string>>(new Set());
@@ -198,7 +209,10 @@ export function App() {
     }
   }, [chat?.tasks, loadTaskSteps]);
   useEffect(() => {
-    localStorage.setItem('dailybot.selected', selected); setChat(undefined); setDelegationOpen(false); setDraft(localStorage.getItem(`dailybot.draft.${selected}`) ?? '');
+    localStorage.setItem('dailybot.selected', selected);
+    setChat(undefined);
+    setDelegationOpen(false);
+    setDraft(localStorage.getItem(`dailybot.draft.${selected}`) ?? '');
     if (selected) {
       const id = selected;
       void api<Chat>(`/api/bots/${id}/chat`)
@@ -244,7 +258,12 @@ export function App() {
       setCancellingTaskId(undefined);
     }
   }
-  useEffect(() => { const input = composerInput.current; if (input) { input.style.height = '30px'; input.style.height = `${Math.min(120, Math.max(30, input.scrollHeight))}px`; } }, [draft]);
+  useEffect(() => {
+    const input = composerInput.current;
+    if (!input) return;
+    input.style.height = `${COMPOSER_MIN_HEIGHT}px`;
+    input.style.height = `${Math.min(COMPOSER_MAX_HEIGHT, Math.max(COMPOSER_MIN_HEIGHT, input.scrollHeight))}px`;
+  }, [draft]);
   const current = bots.find(b => b.botId === selected);
   function updateDraft(value: string) { setDraft(value); localStorage.setItem(`dailybot.draft.${selected}`, value); }
   // Starters and 编辑后重发 hand over a draft; select its first 【…】 so typing or pasting replaces it.
@@ -296,13 +315,46 @@ export function App() {
     following.current = true;
     try {
       const result = await api<TaskRecord>(`/api/bots/${id}/messages`, { content, requestId: messageRequest.current.id });
-      if (current.isMain && !stayOnMain) localStorage.setItem('dailybot.navigation', JSON.stringify({ taskId: result.taskId, originBotId: id }));
+      if (current.isMain && !stayOnMain) {
+        localStorage.setItem('dailybot.navigation', JSON.stringify({ taskId: result.taskId, originBotId: id }));
+      }
       localStorage.removeItem(key); localStorage.removeItem(`dailybot.draft.${id}`);
-      if (selectedRef.current === id) setDraft(''); messageRequest.current = { fingerprint: '', id: newRequestId() }; await refresh(); return true;
+      if (selectedRef.current === id) setDraft('');
+      messageRequest.current = { fingerprint: '', id: newRequestId() };
+      await refresh();
+      return true;
     } catch (e) { setError((e as Error).message); return false; } finally { setSending(false); }
   }
-  function openTask(id: string) { const message = document.getElementById(`task-message-${id}-assistant`) ?? document.getElementById(`task-message-${id}-user`); if (message) { if (window.innerWidth <= 800) setDetailsOpen(false); message.scrollIntoView({ behavior: 'smooth', block: 'center' }); message.focus({ preventScroll: true }); } else { setDetailsOpen(false); setShowTasks(true); } }
-  async function retryReply(id: string) { if (retryingTaskId) return; const record = chat?.tasks.find(t => t.taskId === id) as PresentedTask | undefined; if (!record || !taskOutcome(record).canRetry) return; const requestId = retryIntents.current.get(id) ?? newRequestId(); retryIntents.current.set(id, requestId); setRetryingTaskId(id); setError(''); try { await api<TaskRecord>(`/api/tasks/${id}/retry-reply`, { requestId }); retryIntents.current.delete(id); await refresh(); } catch (e) { setError((e as Error).message); } finally { setRetryingTaskId(undefined); } }
+  function openTask(id: string) {
+    const message = document.getElementById(`task-message-${id}-assistant`) ?? document.getElementById(`task-message-${id}-user`);
+    if (!message) {
+      setDetailsOpen(false);
+      setShowTasks(true);
+      return;
+    }
+    if (window.innerWidth <= MOBILE_MAX_WIDTH) setDetailsOpen(false);
+    message.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    message.focus({ preventScroll: true });
+  }
+  async function retryReply(id: string) {
+    if (retryingTaskId) return;
+    const record = chat?.tasks.find(t => t.taskId === id) as PresentedTask | undefined;
+    if (!record || !taskOutcome(record).canRetry) return;
+    // Reuse the request id so a repeated click retries the same reply instead of creating another.
+    const requestId = retryIntents.current.get(id) ?? newRequestId();
+    retryIntents.current.set(id, requestId);
+    setRetryingTaskId(id);
+    setError('');
+    try {
+      await api<TaskRecord>(`/api/tasks/${id}/retry-reply`, { requestId });
+      retryIntents.current.delete(id);
+      await refresh();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setRetryingTaskId(undefined);
+    }
+  }
   async function handleConfirmProposal(proposalId: string) {
     try {
       await api(`/api/proposals/${encodeURIComponent(proposalId)}/confirm`, {
@@ -373,8 +425,14 @@ export function App() {
       </div>
     </nav>
     <main className="workspace"><header className="chat-header">
-      <button className="mobile-menu icon-button" aria-label="打开 Bot 列表" onClick={() => setMobileNav(!mobileNav)}><Icon name="menu"/></button>
-      {current && <button className="bot-heading" onClick={() => { setDetailsOpen(!detailsOpen); setShowTasks(false); }} aria-expanded={detailsOpen}><Avatar bot={current}/><strong>{current.name}</strong><Icon name="chevron"/></button>}
+      <button className="mobile-menu icon-button" aria-label="打开 Bot 列表" onClick={() => setMobileNav(!mobileNav)}>
+        <Icon name="menu"/>
+      </button>
+      {current && (
+        <button className="bot-heading" onClick={() => { setDetailsOpen(!detailsOpen); setShowTasks(false); }} aria-expanded={detailsOpen}>
+          <Avatar bot={current}/><strong>{current.name}</strong><Icon name="chevron"/>
+        </button>
+      )}
       <div className="header-actions">
         <button className="icon-button" title="编辑 Bot" aria-label="编辑 Bot" disabled={!current} onClick={() => setEditing(true)}>
           <Icon name="pen"/>
@@ -506,8 +564,25 @@ export function App() {
             <button onClick={() => { setError(''); void refresh(); }}>重新连接</button>
           </div>
         )}
-        {current?.status !== 'active' && current ? <div className="archived-notice">此 Bot 已归档，聊天记录仍保留。<button onClick={() => setEditing(true)}>恢复 Bot</button></div> : <form className="composer" onSubmit={send}>
-          <textarea ref={composerInput} id="chat-composer" aria-label="交代任务" placeholder={current ? `给 ${current.name} 交代一件事…` : '交代一件事…'} value={draft} maxLength={8000} onChange={e => updateDraft(e.target.value)} disabled={sending} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void send(e); } }}/>
+        {current?.status !== 'active' && current ? (
+          <div className="archived-notice">
+            此 Bot 已归档，聊天记录仍保留。<button onClick={() => setEditing(true)}>恢复 Bot</button>
+          </div>
+        ) : <form className="composer" onSubmit={send}>
+          <textarea
+            ref={composerInput}
+            id="chat-composer"
+            aria-label="交代任务"
+            placeholder={current ? `给 ${current.name} 交代一件事…` : '交代一件事…'}
+            value={draft}
+            maxLength={MESSAGE_MAX_CHARACTERS}
+            onChange={e => updateDraft(e.target.value)}
+            disabled={sending}
+            onKeyDown={e => {
+              // Enter while an input method is composing confirms the candidate, it must not send.
+              if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void send(e); }
+            }}
+          />
           <div className="composer-bottom">
             <span>Enter 发送 · Shift + Enter 换行</span>
             <button type="submit" aria-label="发送消息" disabled={sending || !draft.trim() || !current || unfilled}>
@@ -546,9 +621,19 @@ export function App() {
     )}
     </div>
     </main>
-    {creating && <BotCreate onClose={() => setCreating(false)} onCreated={bot => { setCreating(false); switchBot(bot.botId); void refresh(); }}/>}
-    {editing && current && <BotProfile key={`${current.botId}:${current.profileVersion}`} bot={current} onClose={() => setEditing(false)} onUpdated={onUpdated}/>}
+    {creating && (
+      <BotCreate onClose={() => setCreating(false)} onCreated={bot => { setCreating(false); switchBot(bot.botId); void refresh(); }}/>
+    )}
+    {editing && current && (
+      <BotProfile key={`${current.botId}:${current.profileVersion}`} bot={current} onClose={() => setEditing(false)} onUpdated={onUpdated}/>
+    )}
     {modelPanel && <ModelPanel onClose={() => setModelPanel(false)} onChanged={() => void refresh()}/>}
-    {onboarding && <Onboarding onCreate={() => { dismissOnboarding(); setCreating(true); }} onConnect={() => { dismissOnboarding(); setModelPanel(true); }} onDismiss={dismissOnboarding}/>}
+    {onboarding && (
+      <Onboarding
+        onCreate={() => { dismissOnboarding(); setCreating(true); }}
+        onConnect={() => { dismissOnboarding(); setModelPanel(true); }}
+        onDismiss={dismissOnboarding}
+      />
+    )}
   </div>;
 }
