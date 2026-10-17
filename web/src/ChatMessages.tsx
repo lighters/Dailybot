@@ -8,7 +8,8 @@ import { startersFor } from './starters';
 import { MessageContent } from './MessageContent';
 import { ModelUsageBadge } from './ModelUsage';
 import { ProposalCard } from './ProposalCard';
-import { TaskArtifactLink, TaskLibrarySnapshot } from './TaskArtifacts';
+import { TaskLibrarySnapshot } from './TaskArtifacts';
+import { DeliverableCard } from './Deliverable';
 import { TaskSteps } from './TaskSteps';
 import {
   TaskOutcome,
@@ -187,7 +188,7 @@ function MessageItem(props: ChatMessagesProps & { message: ChatMessage }) {
         </>
       )}
       {isAssistantTask && <ModelUsageBadge usage={record.modelUsage} />}
-      {isAssistantTask && <TaskArtifactLink task={record} />}
+      {isAssistantTask && <DeliverableCard task={record} />}
       {message.role === 'assistant' && creation && (
         <button className="created-bot-link" onClick={() => props.onOpenBot(creation)}>
           打开 {bots.find(b => b.botId === creation)?.name ?? '新 Bot'} 的聊天 <Icon name="arrow" />

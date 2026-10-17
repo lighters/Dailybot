@@ -16,7 +16,7 @@ export async function copyText(clipboard: Pick<Clipboard, 'writeText'> | undefin
   }
 }
 
-function CopyResultButton({ text }: { text: string }) {
+export function CopyResultButton({ text }: { text: string }) {
   const [state, setState] = useState<CopyState>('idle');
   async function copy() {
     setState(await copyText(navigator.clipboard, text));
