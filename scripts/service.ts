@@ -10,10 +10,16 @@ import type { ServiceDeps } from '../src/service/manager.js';
 import { stableNodePath } from '../src/service/paths.js';
 
 const LOOPBACK = '127.0.0.1';
+const ALL_INTERFACES = '0.0.0.0';
 const HEALTH_TIMEOUT_MS = 2_000;
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
 
-function portInUse(port: number): Promise<boolean> {
+// A wildcard listener and a loopback-only listener conflict differently, so probe both.
+async function portInUse(port: number): Promise<boolean> {
+  return (await hostInUse(port, LOOPBACK)) || (await hostInUse(port, ALL_INTERFACES));
+}
+
+function hostInUse(port: number, host: string): Promise<boolean> {
   return new Promise((resolve, reject) => {
     const probe = createServer();
     probe.once('error', (error: NodeJS.ErrnoException) => {
@@ -23,7 +29,7 @@ function portInUse(port: number): Promise<boolean> {
         reject(error);
       }
     });
-    probe.listen(port, LOOPBACK, () => {
+    probe.listen(port, host, () => {
       probe.close(() => resolve(false));
     });
   });

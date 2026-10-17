@@ -22,6 +22,9 @@ const USAGE = [
 ].join('\n');
 const RESTART_HINT = '已构建新版本，尚未重启，运行 pnpm service restart';
 const UNEXPECTED_FAILURE = '服务命令执行失败';
+const DIRTY_SUFFIX = '，含未提交改动';
+const ROOT_REFUSED = '请不要用 sudo 或 root 运行 pnpm service';
+const ROOT_UID = 0;
 
 class UsageError extends Error {}
 
@@ -75,7 +78,8 @@ function formatHealth(status: ServiceStatus): string {
 
 function formatVersion(status: ServiceStatus): string {
   if (status.version === null) return '未知';
-  return `${status.version.commit.slice(0, 7)}（构建于 ${status.version.builtAt}）`;
+  const base = `${status.version.commit.slice(0, 7)}（构建于 ${status.version.builtAt}）`;
+  return status.version.dirty ? `${base}${DIRTY_SUFFIX}` : base;
 }
 
 function statusLines(status: ServiceStatus): string[] {
@@ -91,6 +95,7 @@ function statusLines(status: ServiceStatus): string[] {
     `日志：${status.logs.stdout}`,
     `错误日志：${status.logs.stderr}`,
   ];
+  if (status.lastExitCode !== null) lines.push(`上次退出码：${status.lastExitCode}`);
   if (status.restartNeeded) lines.push(RESTART_HINT);
   for (const problem of status.problems) lines.push(`问题：${problem}`);
   return lines;
@@ -151,6 +156,7 @@ export async function runServiceCli(argv: string[], deps: ServiceDeps, io: Servi
   const interactive = io.isTTY && !args.json;
   const manager = new ServiceManager(interactive ? { ...deps, confirmImport: confirmOnTerminal } : deps);
   try {
+    if (deps.uid === ROOT_UID) throw new ServiceError(ROOT_REFUSED);
     const result = await execute(args, manager);
     io.out(args.json ? JSON.stringify({ ok: true, ...result.payload }) : result.text.join('\n'));
     return EXIT_OK;

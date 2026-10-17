@@ -138,6 +138,40 @@ test('parseHealthReport accepts a valid report and rejects malformed bodies', ()
   expect(parseHealthReport({ ...validReport, scheduler: { routineTickAt: 1, dispatcherTickAt: null } })).toBeNull();
 });
 
+test('status marks a build with uncommitted changes as dirty', async () => {
+  const deps = makeDeps();
+  deps.runner = { launchctl: async () => ({ code: 0, stdout: 'pid = 42\n', stderr: '' }) };
+  deps.fetchHealth = async () => ({ ...validReport, version: { ...validReport.version, dirty: true } });
+  const result = await run(['status'], deps);
+  expect(result.text).toContain('版本：abc1234（构建于 2026-10-17T09:00:00.000Z），含未提交改动');
+});
+
+test('status shows the last exit code when loaded but not running', async () => {
+  const deps = makeDeps();
+  deps.runner = { launchctl: async () => ({ code: 0, stdout: '\tlast exit code = 78\n', stderr: '' }) };
+  const text = await run(['status'], deps);
+  expect(text.text).toContain('上次退出码：78');
+  const json = await run(['status', '--json'], deps);
+  expect((JSON.parse(json.text) as { status: { lastExitCode: number } }).status.lastExitCode).toBe(78);
+});
+
+test('status hides the exit code while the service runs', async () => {
+  const deps = makeDeps();
+  deps.runner = { launchctl: async () => ({ code: 0, stdout: 'pid = 42\nlast exit code = 0\n', stderr: '' }) };
+  expect((await run(['status'], deps)).text).not.toContain('上次退出码');
+});
+
+test('status --json emits pid null when not running', async () => {
+  const result = await run(['status', '--json']);
+  expect(result.text).toContain('"pid":null');
+});
+
+test('refuses to run as root', async () => {
+  const result = await run(['status', '--json'], { ...makeDeps(), uid: 0 });
+  expect(result.code).toBe(1);
+  expect(JSON.parse(result.text)).toEqual({ ok: false, error: '请不要用 sudo 或 root 运行 pnpm service' });
+});
+
 test('status shows no health when the health body is invalid', async () => {
   const deps = makeDeps();
   deps.runner = { launchctl: async () => ({ code: 0, stdout: 'pid = 42\n', stderr: '' }) };

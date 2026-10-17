@@ -63,7 +63,8 @@ export interface InstallOptions {
 export interface ServiceStatus {
   installed: boolean;
   running: boolean;
-  pid: number | undefined;
+  pid: number | null;
+  lastExitCode: number | null;
   port: number;
   dataDir: string;
   lan: boolean;
@@ -173,7 +174,8 @@ export class ServiceManager {
     return {
       installed,
       running,
-      pid: state.pid,
+      pid: state.pid ?? null,
+      lastExitCode: state.loaded && !running ? (state.lastExitCode ?? null) : null,
       port,
       dataDir: config?.dataDir ?? this.paths.dataDir,
       lan: config?.lan ?? false,
