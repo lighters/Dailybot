@@ -1,5 +1,7 @@
+import { Fragment } from 'react';
 import type { ActionProposal, BotDefinition, ChatMessage, TaskRecord } from '../../src/contracts/domain';
 import type { TaskStep } from '../../src/contracts/events.js';
+import { dayKey, dayLabel } from './chat-timeline';
 import { DelegationCard } from './Delegation';
 import { Icon } from './icons';
 import { MessageContent } from './MessageContent';
@@ -32,11 +34,15 @@ export type ChatMessagesProps = {
   taskSteps: Record<string, TaskStep[]>;
   deltas: Record<string, string>;
   retryingTaskId?: string;
+  cancellingTaskId?: string;
+  /** Reference time for day labels; tests pin it. */
+  now?: Date;
   onDraft: (value: string) => void;
   onCreateBot: () => void;
   onOpenBot: (botId: string) => void;
   onOpenRoutines: () => void;
   onRetry: (taskId: string) => void;
+  onCancel: (taskId: string) => void;
   onConfirmProposal: (proposalId: string) => Promise<void>;
   onDismissProposal: (proposalId: string) => Promise<void>;
 };
@@ -81,6 +87,10 @@ function RoutineReceipt({ task, onOpenRoutines }: { task: PresentedTask; onOpenR
       <Icon name="chevron" />
     </button>
   );
+}
+
+function hasReply(chat: Chat, taskId: string): boolean {
+  return chat.messages.some(m => m.taskId === taskId && m.role === 'assistant');
 }
 
 function messageClass(message: ChatMessage, record?: PresentedTask): string {
@@ -140,6 +150,9 @@ function MessageItem(props: ChatMessagesProps & { message: ChatMessage }) {
       <div className="message-body">
         <MessageContent content={displayContent} />
       </div>
+      {isUserTask && record.status === 'cancelled' && !hasReply(chat, record.taskId) && (
+        <p className="task-stopped-note">已停止，这项任务不会继续执行。</p>
+      )}
       {isUserTask && (
         <>
           <TaskLibrarySnapshot task={record} />
@@ -169,9 +182,16 @@ function MessageItem(props: ChatMessagesProps & { message: ChatMessage }) {
   );
 }
 
-type RunningTaskProps = { task: TaskRecord; bot: BotDefinition; steps?: TaskStep[]; partialText?: string };
+type RunningTaskProps = {
+  task: TaskRecord;
+  bot: BotDefinition;
+  steps?: TaskStep[];
+  partialText?: string;
+  cancelling: boolean;
+  onCancel: (taskId: string) => void;
+};
 
-function RunningTask({ task, bot, steps, partialText }: RunningTaskProps) {
+function RunningTask({ task, bot, steps, partialText, cancelling, onCancel }: RunningTaskProps) {
   return (
     <div className="running-task-card">
       <ModelUsageBadge usage={task.modelUsage} />
@@ -190,6 +210,14 @@ function RunningTask({ task, bot, steps, partialText }: RunningTaskProps) {
       <div className="working">
         <span className="working-dots"><i /><i /><i /></span>
         {bot.name} 正在处理 <span>任务会持续保存</span>
+        <button
+          className="inline-cancel-button"
+          aria-label="停止这项任务"
+          disabled={cancelling}
+          onClick={() => onCancel(task.taskId)}
+        >
+          {cancelling ? '正在停止…' : '停止'}
+        </button>
       </div>
     </div>
   );
@@ -198,9 +226,10 @@ function RunningTask({ task, bot, steps, partialText }: RunningTaskProps) {
 export function ChatMessages(props: ChatMessagesProps) {
   const { chat, bot } = props;
   const tasks = chat.tasks as PresentedTask[];
-  const hasAssistantReply = (taskId: string) => chat.messages.some(m => m.taskId === taskId && m.role === 'assistant');
-  const orphanReceipts = tasks.filter(t => t.routineResult && !t.replyRetryOf && !hasAssistantReply(t.taskId));
+  const orphanReceipts = tasks.filter(t => t.routineResult && !t.replyRetryOf && !hasReply(chat, t.taskId));
   const running = chat.tasks.filter(t => ['queued', 'running'].includes(t.status));
+  const visible = chat.messages.filter(message => message.role !== 'system');
+  const now = props.now ?? new Date();
 
   return (
     <>
@@ -208,9 +237,16 @@ export function ChatMessages(props: ChatMessagesProps) {
       {chat.messages.filter(m => m.role === 'user').length === 0 && (
         <Welcome bot={bot} onDraft={props.onDraft} onCreateBot={props.onCreateBot} />
       )}
-      {chat.messages
-        .filter(message => message.role !== 'system')
-        .map(message => <MessageItem key={message.id} {...props} message={message} />)}
+      {visible.map((message, index) => (
+        <Fragment key={message.id}>
+          {(index === 0 || dayKey(visible[index - 1].createdAt) !== dayKey(message.createdAt)) && (
+            <div className="date-divider" role="separator">
+              <span>{dayLabel(message.createdAt, now)}</span>
+            </div>
+          )}
+          <MessageItem {...props} message={message} />
+        </Fragment>
+      ))}
       {orphanReceipts.map(t => (
         <div key={t.taskId} className="routine-receipt-group">
           <RoutineReceipt task={t} onOpenRoutines={props.onOpenRoutines} />
@@ -221,7 +257,15 @@ export function ChatMessages(props: ChatMessagesProps) {
         </div>
       ))}
       {running.map(t => (
-        <RunningTask key={t.taskId} task={t} bot={bot} steps={props.taskSteps[t.taskId]} partialText={props.deltas[t.taskId]} />
+        <RunningTask
+          key={t.taskId}
+          task={t}
+          bot={bot}
+          steps={props.taskSteps[t.taskId]}
+          partialText={props.deltas[t.taskId]}
+          cancelling={props.cancellingTaskId === t.taskId}
+          onCancel={props.onCancel}
+        />
       ))}
     </>
   );

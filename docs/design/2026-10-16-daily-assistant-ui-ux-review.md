@@ -1,6 +1,6 @@
 # Dailybot 每日助理 UI/UX 审阅与改进设计
 
-日期：2026-10-16 · 状态：待实施 · 基线：`b7349e7` · 关联：[Design.md](../../Design.md)、[ROADMAP.md](../../ROADMAP.md)
+日期：2026-10-16 · 状态：部分实施（2026-10-17 完成 P0-1、P0-2 的内联停止、P0-3，见 [聊天体验验收](../operations/chat-ergonomics-acceptance.md)）· 基线：`b7349e7` · 关联：[Design.md](../../Design.md)、[ROADMAP.md](../../ROADMAP.md)
 
 ## 1. 背景与审阅目标
 

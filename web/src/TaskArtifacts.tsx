@@ -1,8 +1,44 @@
+import { useState } from 'react';
 import type { TaskRecord } from '../../src/contracts/domain';
+
+const COPY_FEEDBACK_MS = 2000;
+export type CopyState = 'idle' | 'copied' | 'failed';
+const COPY_LABELS: Record<CopyState, string> = { idle: '复制全文', copied: '已复制', failed: '复制失败，请下载' };
+
+export async function copyText(clipboard: Pick<Clipboard, 'writeText'> | undefined, text: string): Promise<CopyState> {
+  try {
+    if (!clipboard) return 'failed';
+    await clipboard.writeText(text);
+    return 'copied';
+  } catch {
+    // Clipboard access can be denied (insecure origin, permissions); the download link stays available.
+    return 'failed';
+  }
+}
+
+function CopyResultButton({ text }: { text: string }) {
+  const [state, setState] = useState<CopyState>('idle');
+  async function copy() {
+    setState(await copyText(navigator.clipboard, text));
+    window.setTimeout(() => setState('idle'), COPY_FEEDBACK_MS);
+  }
+  return (
+    <button type="button" className="task-artifact-copy" onClick={() => void copy()} aria-live="polite">
+      {COPY_LABELS[state]}
+    </button>
+  );
+}
 
 export function TaskArtifactLink({ task }: { task: TaskRecord }) {
   if (task.status !== 'succeeded' || !task.response?.trim()) return null;
-  return <a className="task-artifact-link" href={`/api/tasks/${encodeURIComponent(task.taskId)}/artifact`} download>下载成果 Markdown <span aria-hidden="true">↓</span></a>;
+  return (
+    <div className="task-artifact-actions">
+      <CopyResultButton text={task.response} />
+      <a className="task-artifact-link" href={`/api/tasks/${encodeURIComponent(task.taskId)}/artifact`} download>
+        下载成果 Markdown <span aria-hidden="true">↓</span>
+      </a>
+    </div>
+  );
 }
 
 export function TaskLibrarySnapshot({ task }: { task: TaskRecord }) {

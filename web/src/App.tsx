@@ -14,6 +14,7 @@ import { Icon } from './icons';
 import { DelegationPicker, eligibleDelegationBots } from './Delegation';
 import { Avatar, ChatMessages, type Chat } from './ChatMessages';
 import { taskOutcome, type PresentedTask } from './task-outcome';
+import { isNearBottom } from './chat-timeline';
 
 export function App() {
   const [bots, setBots] = useState<BotDefinition[]>([]); const [selected, setSelected] = useState(localStorage.getItem('dailybot.selected') ?? '');
@@ -30,7 +31,12 @@ export function App() {
   const [deltas, setDeltas] = useState<Record<string, string>>({});
   const loadedStepsRef = useRef<Set<string>>(new Set());
   const composerInput = useRef<HTMLTextAreaElement>(null);
-  const messageRequest = useRef({ fingerprint: '', id: newRequestId() }); const bottom = useRef<HTMLDivElement>(null);
+  const messageRequest = useRef({ fingerprint: '', id: newRequestId() });
+  const messagesBox = useRef<HTMLDivElement>(null);
+  // Follow new content only while the reader is at the bottom, so reading history is not interrupted.
+  const following = useRef(true);
+  const [showJump, setShowJump] = useState(false);
+  const [cancellingTaskId, setCancellingTaskId] = useState<string>();
 
   const loadTaskSteps = useCallback(async (taskId: string) => {
     try {
@@ -145,7 +151,43 @@ export function App() {
     localStorage.setItem('dailybot.selected', selected); setChat(undefined); setDelegationOpen(false); setDraft(localStorage.getItem(`dailybot.draft.${selected}`) ?? '');
     if (selected) { const id = selected; void api<Chat>(`/api/bots/${id}/chat`).then(value => { if (selectedRef.current === id) setChat(value); }).catch(e => setError(e.message)); }
   }, [selected]);
-  useEffect(() => { bottom.current?.scrollIntoView({ behavior: 'smooth' }); }, [chat?.messages.length]);
+  const scrollToLatest = useCallback(() => {
+    const box = messagesBox.current;
+    if (!box) return;
+    following.current = true;
+    setShowJump(false);
+    // Instant, so the scroll events of a smooth animation cannot read as the reader leaving the bottom.
+    box.scrollTo({ top: box.scrollHeight, behavior: 'instant' });
+  }, []);
+  const runningCount = chat?.tasks.filter(t => ['queued', 'running'].includes(t.status)).length ?? 0;
+  const lastHeight = useRef(0);
+  useEffect(() => {
+    const box = messagesBox.current;
+    if (!box) return;
+    if (following.current) scrollToLatest();
+    else if (box.scrollHeight > lastHeight.current) setShowJump(true);
+    lastHeight.current = box.scrollHeight;
+  }, [chat?.messages.length, runningCount, deltas, taskSteps, scrollToLatest]);
+  useEffect(() => { following.current = true; }, [selected]);
+  function onMessagesScroll() {
+    const box = messagesBox.current;
+    if (!box) return;
+    following.current = isNearBottom(box);
+    if (following.current) setShowJump(false);
+  }
+  async function cancelTask(id: string) {
+    if (cancellingTaskId) return;
+    setCancellingTaskId(id);
+    setError('');
+    try {
+      await api(`/api/tasks/${id}/cancel`, {});
+      await refresh();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setCancellingTaskId(undefined);
+    }
+  }
   useEffect(() => { const input = composerInput.current; if (input) { input.style.height = '30px'; input.style.height = `${Math.min(120, Math.max(30, input.scrollHeight))}px`; } }, [draft]);
   const current = bots.find(b => b.botId === selected);
   function updateDraft(value: string) { setDraft(value); localStorage.setItem(`dailybot.draft.${selected}`, value); }
@@ -160,6 +202,7 @@ export function App() {
     if (saved) messageRequest.current = JSON.parse(saved);
     if (messageRequest.current.fingerprint !== fingerprint) messageRequest.current = { fingerprint, id: newRequestId() };
     localStorage.setItem(key, JSON.stringify(messageRequest.current)); setSending(true); setError('');
+    following.current = true;
     try {
       const result = await api<TaskRecord>(`/api/bots/${id}/messages`, { content, requestId: messageRequest.current.id });
       if (current.isMain && !stayOnMain) localStorage.setItem('dailybot.navigation', JSON.stringify({ taskId: result.taskId, originBotId: id }));
@@ -218,7 +261,7 @@ export function App() {
       <div className="header-actions"><button className="icon-button" title="编辑 Bot" aria-label="编辑 Bot" disabled={!current} onClick={() => setEditing(true)}><Icon name="settings"/></button><button className={`icon-button ${showTasks ? 'active' : ''}`} title="工作记录" aria-label="工作记录" onClick={() => { setShowTasks(!showTasks); setDetailsOpen(false); }} aria-pressed={showTasks}><Icon name="history"/></button><button className="icon-button" title="Bot 详情" aria-label="Bot 详情" onClick={() => { setDetailsOpen(!detailsOpen); setShowTasks(false); }} aria-pressed={detailsOpen}><Icon name="panel"/></button></div>
     </header>
     <div className="workspace-content"><section className="conversation" aria-label="独立 Bot 聊天">
-      <div className="messages" aria-live="polite">
+      <div className="messages" aria-live="polite" ref={messagesBox} onScroll={onMessagesScroll}>
         {current && chat?.bot.botId === selected && (
           <ChatMessages
             bot={current}
@@ -227,19 +270,52 @@ export function App() {
             taskSteps={taskSteps}
             deltas={deltas}
             retryingTaskId={retryingTaskId}
+            cancellingTaskId={cancellingTaskId}
             onDraft={updateDraft}
             onCreateBot={() => setCreating(true)}
             onOpenBot={switchBot}
             onOpenRoutines={() => { setDetailsOpen(true); setShowTasks(false); }}
             onRetry={id => void retryReply(id)}
+            onCancel={id => void cancelTask(id)}
             onConfirmProposal={handleConfirmProposal}
             onDismissProposal={handleDismissProposal}
           />
         )}
         {!chat && <p className="muted loading">正在加载聊天…</p>}
-        <div ref={bottom}/>
       </div>
-      <div className="composer-area">{current?.isMain && current.status === 'active' && <div className="composer-tools"><button className={delegationOpen ? 'selected' : ''} aria-expanded={delegationOpen} disabled={sending} onClick={() => setDelegationOpen(!delegationOpen)}><Icon name="bot"/>交给 Bot</button></div>}{delegationOpen && current?.isMain && current.status === 'active' && <DelegationPicker bots={delegationBots} draft={draft} busy={sending} onSend={content => sendContent(content, true)} onClose={() => setDelegationOpen(false)}/>} {error && <div className="error-banner" role="alert">{error}<button onClick={() => { setError(''); void refresh(); }}>重新连接</button></div>}
+      <div className="composer-area">
+        {showJump && (
+          <button className="jump-latest" onClick={scrollToLatest}>
+            <span aria-hidden="true">↓</span> 回到最新消息
+          </button>
+        )}
+        {current?.isMain && current.status === 'active' && (
+          <div className="composer-tools">
+            <button
+              className={delegationOpen ? 'selected' : ''}
+              aria-expanded={delegationOpen}
+              disabled={sending}
+              onClick={() => setDelegationOpen(!delegationOpen)}
+            >
+              <Icon name="bot"/>交给 Bot
+            </button>
+          </div>
+        )}
+        {delegationOpen && current?.isMain && current.status === 'active' && (
+          <DelegationPicker
+            bots={delegationBots}
+            draft={draft}
+            busy={sending}
+            onSend={content => sendContent(content, true)}
+            onClose={() => setDelegationOpen(false)}
+          />
+        )}
+        {error && (
+          <div className="error-banner" role="alert">
+            {error}
+            <button onClick={() => { setError(''); void refresh(); }}>重新连接</button>
+          </div>
+        )}
         {current?.status !== 'active' && current ? <div className="archived-notice">此 Bot 已归档，聊天记录仍保留。<button onClick={() => setEditing(true)}>恢复 Bot</button></div> : <form className="composer" onSubmit={send}>
           <textarea ref={composerInput} id="chat-composer" aria-label="交代任务" placeholder={current ? `给 ${current.name} 交代一件事…` : '交代一件事…'} value={draft} maxLength={8000} onChange={e => updateDraft(e.target.value)} disabled={sending} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void send(e); } }}/>
           <div className="composer-bottom"><span>Enter 发送 · Shift + Enter 换行</span><button type="submit" aria-label="发送消息" disabled={sending || !draft.trim() || !current}>{sending ? <span className="send-loading">…</span> : <Icon name="arrow"/>}</button></div>
@@ -248,7 +324,33 @@ export function App() {
           {mode === 'live' ? '已连接模型' : '模拟模式'} <span>·</span> 消息与任务本地保存 <button onClick={() => setModelPanel(true)}>模型设置</button>
         </p>
       </div>
-    </section>{showTasks && <div className="task-drawer"><button className="drawer-close icon-button" aria-label="关闭工作记录" onClick={() => setShowTasks(false)}><Icon name="close"/></button><TaskPanel tasks={chat?.tasks ?? []} onRetry={id => void retryReply(id)} retryingTaskId={retryingTaskId} onCancel={id => { void api(`/api/tasks/${id}/cancel`, {}).then(() => refresh()).catch(e => setError(e.message)); }}/></div>}{detailsOpen && current && <BotDetails key={current.botId} bot={current} tasks={chat?.tasks ?? []} onClose={() => setDetailsOpen(false)} onUpdated={onUpdated} onRetry={id => void retryReply(id)} retryingTaskId={retryingTaskId} onOpenTask={openTask}/>}</div>
+    </section>
+    {showTasks && (
+      <div className="task-drawer">
+        <button className="drawer-close icon-button" aria-label="关闭工作记录" onClick={() => setShowTasks(false)}>
+          <Icon name="close"/>
+        </button>
+        <TaskPanel
+          tasks={chat?.tasks ?? []}
+          onRetry={id => void retryReply(id)}
+          retryingTaskId={retryingTaskId}
+          onCancel={id => void cancelTask(id)}
+        />
+      </div>
+    )}
+    {detailsOpen && current && (
+      <BotDetails
+        key={current.botId}
+        bot={current}
+        tasks={chat?.tasks ?? []}
+        onClose={() => setDetailsOpen(false)}
+        onUpdated={onUpdated}
+        onRetry={id => void retryReply(id)}
+        retryingTaskId={retryingTaskId}
+        onOpenTask={openTask}
+      />
+    )}
+    </div>
     </main>
     {creating && <BotCreate onClose={() => setCreating(false)} onCreated={bot => { setCreating(false); switchBot(bot.botId); void refresh(); }}/>}
     {editing && current && <BotProfile key={`${current.botId}:${current.profileVersion}`} bot={current} onClose={() => setEditing(false)} onUpdated={onUpdated}/>}

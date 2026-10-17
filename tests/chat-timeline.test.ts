@@ -1,0 +1,108 @@
+import { describe, expect, it } from 'vitest';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import type { BotDefinition, ChatMessage, TaskRecord } from '../src/contracts/domain';
+import { ChatMessages, type ChatMessagesProps } from '../web/src/ChatMessages';
+import { dayLabel, isNearBottom } from '../web/src/chat-timeline';
+import { copyText, TaskArtifactLink } from '../web/src/TaskArtifacts';
+
+const NOW = new Date('2026-10-17T10:00:00+08:00');
+const bot: BotDefinition = {
+  botId: 'main', ownerId: 'owner', name: '主助手', purpose: '工作伙伴', profileVersion: 1, status: 'active',
+  pinned: false, hidden: false, isMain: true, color: '#168a83', createdAt: '2026-10-01T00:00:00Z', updatedAt: '2026-10-01T00:00:00Z',
+};
+
+function message(id: string, createdAt: string, role: ChatMessage['role'] = 'user'): ChatMessage {
+  return { id, botId: bot.botId, role, content: `内容 ${id}`, createdAt };
+}
+
+function task(patch: Partial<TaskRecord> = {}): TaskRecord {
+  return {
+    taskId: 'task', runId: 'run', botId: bot.botId, revision: 1, prompt: '整理', botSnapshot: bot, history: [],
+    status: 'running', phase: '执行中', maxRequests: 12, delayMs: 0, createdAt: bot.createdAt, updatedAt: bot.updatedAt, ...patch,
+  };
+}
+
+function render(messages: ChatMessage[], tasks: TaskRecord[] = []): string {
+  const props: ChatMessagesProps = {
+    bot, bots: [bot], chat: { bot, messages, tasks }, taskSteps: {}, deltas: {}, now: NOW,
+    onDraft() {}, onCreateBot() {}, onOpenBot() {}, onOpenRoutines() {}, onRetry() {}, onCancel() {},
+    async onConfirmProposal() {}, async onDismissProposal() {},
+  };
+  return renderToStaticMarkup(createElement(ChatMessages, props));
+}
+
+describe('chat day labels', () => {
+  it('names today, yesterday and older days by the Shanghai calendar day', () => {
+    expect(dayLabel('2026-10-17T00:30:00+08:00', NOW)).toBe('今天');
+    // 2026-10-16T23:30+08:00 is still 15:30 UTC on the 16th: it is yesterday in Shanghai.
+    expect(dayLabel('2026-10-16T15:30:00Z', NOW)).toBe('昨天');
+    expect(dayLabel('2026-10-16T16:30:00Z', NOW)).toBe('今天');
+    expect(dayLabel('2026-10-03T09:00:00+08:00', NOW)).toBe('10月3日');
+    expect(dayLabel('2025-12-31T09:00:00+08:00', NOW)).toBe('2025年12月31日');
+  });
+
+  it('inserts one divider before the first message of each day', () => {
+    const html = render([
+      message('a', '2026-10-15T09:00:00+08:00'),
+      message('b', '2026-10-15T18:00:00+08:00', 'assistant'),
+      message('c', '2026-10-16T09:00:00+08:00'),
+      message('d', '2026-10-17T08:00:00+08:00'),
+    ]);
+    expect(html.match(/role="separator"/g)).toHaveLength(3);
+    expect(html.indexOf('10月15日')).toBeLessThan(html.indexOf('内容 a'));
+    expect(html.indexOf('昨天')).toBeLessThan(html.indexOf('内容 c'));
+    expect(html.indexOf('今天')).toBeLessThan(html.indexOf('内容 d'));
+  });
+});
+
+describe('chat scrolling', () => {
+  it('follows new content only when the reader is near the bottom', () => {
+    expect(isNearBottom({ scrollHeight: 1000, scrollTop: 900, clientHeight: 100 })).toBe(true);
+    expect(isNearBottom({ scrollHeight: 1000, scrollTop: 830, clientHeight: 100 })).toBe(true);
+    expect(isNearBottom({ scrollHeight: 1000, scrollTop: 500, clientHeight: 100 })).toBe(false);
+  });
+});
+
+describe('running task controls', () => {
+  it('offers a stop button on each running or queued task card', () => {
+    const html = render([message('a', '2026-10-17T09:00:00+08:00')], [
+      task({ taskId: 'running' }),
+      task({ taskId: 'queued', status: 'queued' }),
+      task({ taskId: 'done', status: 'succeeded' }),
+    ]);
+    expect(html.match(/aria-label="停止这项任务"/g)).toHaveLength(2);
+  });
+});
+
+describe('result copy action', () => {
+  it('offers copy next to the download only for saved successful results', () => {
+    const html = renderToStaticMarkup(createElement(TaskArtifactLink, { task: task({ status: 'succeeded', response: '结论' }) }));
+    expect(html).toContain('复制全文');
+    expect(html).toContain('下载成果 Markdown');
+    expect(renderToStaticMarkup(createElement(TaskArtifactLink, { task: task({ response: '部分' }) }))).toBe('');
+  });
+});
+
+describe('result copy fallback', () => {
+  it('reports copied text and turns a denied or missing clipboard into a failed state', async () => {
+    const written: string[] = [];
+    await expect(copyText({ async writeText(value) { written.push(value); } }, '纪要')).resolves.toBe('copied');
+    expect(written).toEqual(['纪要']);
+    await expect(copyText({ async writeText() { throw new Error('NotAllowedError'); } }, '纪要')).resolves.toBe('failed');
+    await expect(copyText(undefined, '纪要')).resolves.toBe('failed');
+  });
+});
+
+describe('stopped task feedback', () => {
+  it('says a cancelled task was stopped under its message when no reply was saved', () => {
+    const asked = { ...message('a', '2026-10-17T09:00:00+08:00'), taskId: 'stopped' };
+    const html = render([asked], [task({ taskId: 'stopped', status: 'cancelled' })]);
+    expect(html).toContain('已停止');
+    const replied = render(
+      [asked, { ...message('b', '2026-10-17T09:01:00+08:00', 'assistant'), taskId: 'stopped' }],
+      [task({ taskId: 'stopped', status: 'cancelled' })],
+    );
+    expect(replied).not.toContain('已停止');
+  });
+});

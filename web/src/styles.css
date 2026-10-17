@@ -168,3 +168,20 @@
   outline:2px solid #34362f;
   outline-offset:2px;
 }
+.date-divider{display:flex;align-items:center;gap:12px;margin:18px 0 22px;color:#767a7e;font-size:11px}
+.date-divider::before,.date-divider::after{content:"";flex:1;height:1px;background:var(--line)}
+.inline-cancel-button{margin-left:auto;min-height:32px;padding:4px 12px;border:1px solid #e0e2e1;border-radius:7px}
+.inline-cancel-button{color:#6e7175;font-size:12px}
+.inline-cancel-button:hover:not(:disabled){background:#f5f5f4;color:#b2453a;border-color:#e8cfca}
+.composer-area{position:relative}
+.jump-latest{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(100% + 10px);z-index:2}
+.jump-latest{padding:7px 14px;border:1px solid #dfe3e0;border-radius:999px;background:#fff;color:#45584e;font-size:12px}
+.jump-latest{box-shadow:0 4px 14px #0000001a}
+.task-artifact-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}
+.task-artifact-actions .task-artifact-link{margin-top:0}
+.task-artifact-copy{border:1px solid #e0e6e2;border-radius:7px;padding:7px 10px;background:#fff;color:#638373;font-size:11px}
+.task-artifact-copy:hover{background:#f4f8f6}
+@media(max-width:800px){.task-artifact-copy{min-height:36px}}
+.task-stopped-note{margin:6px 4px 0 auto;width:fit-content;font-size:11px;color:#8a7d70}
+.working>span:not(.working-dots){font-size:10px;color:#9a9c9e}
+@media(max-width:800px){.working>span:not(.working-dots){display:none}}
