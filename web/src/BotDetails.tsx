@@ -8,6 +8,7 @@ import type {
 import { api } from './api';
 import './details.css';
 import { CAPABILITY_STATE_LABELS, capabilityList } from './capability-view';
+import { isConnectionError } from './ErrorBanner';
 import { eventsTouch, subscribeProductEvents } from './events';
 import { Icon } from './icons';
 import { LibraryPanel, type LibraryEntry } from './LibraryPanel';
@@ -70,7 +71,7 @@ export function BotDetails({ bot, tasks, onClose, onUpdated, onRetry, retryingTa
         .then(value => {
           if (active) {
             setData(value);
-            setError(previous => (previous === 'Failed to fetch' ? '' : previous));
+            setError(previous => (isConnectionError(previous) ? '' : previous));
           }
         })
         .catch(e => {

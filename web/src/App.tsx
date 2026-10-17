@@ -12,6 +12,7 @@ import { BotDetails, type RoutineDraft } from './BotDetails';
 import { deliverableTitle } from './Deliverable';
 import { linkNeedsWeb } from './capability-view';
 import { Sidebar } from './Sidebar';
+import { ErrorBanner, isConnectionError } from './ErrorBanner';
 import { eventsTouch, subscribeProductEvents } from './events';
 import { Icon } from './icons';
 import { DelegationPicker, eligibleDelegationBots } from './Delegation';
@@ -101,7 +102,7 @@ export function App() {
       ]);
       setBots(next.bots); setActivity(next.activity ?? {});
       setCalls(status.modelRequests); setMode(status.mode); setLiveOutcome(status.lastLiveOutcome);
-      setError(previous => previous === 'Failed to fetch' ? '' : previous);
+      setError(previous => isConnectionError(previous) ? '' : previous);
       let id = selectedRef.current;
       if (!next.bots.some(b => b.botId === id)) {
         id = next.bots.find(b => b.isMain)?.botId ?? next.bots[0]?.botId ?? '';
@@ -536,10 +537,7 @@ export function App() {
           />
         )}
         {error && (
-          <div className="error-banner" role="alert">
-            {error}
-            <button onClick={() => { setError(''); void refresh(); }}>重新连接</button>
-          </div>
+          <ErrorBanner message={error} onReconnect={() => { setError(''); void refresh(); }} onDismiss={() => setError('')} />
         )}
         {current?.status !== 'active' && current ? (
           <div className="archived-notice">
