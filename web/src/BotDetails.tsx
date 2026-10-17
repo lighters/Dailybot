@@ -25,7 +25,19 @@ function scheduleLabel(routine: Routine) { if (routine.scheduleLabel) return rou
 
 const TAB_LABELS = { Details: '概览', Library: '资料', Computer: '运行设备' } as const;
 
-export function BotDetails({ bot, tasks, onClose, onUpdated, onRetry, retryingTaskId, onOpenTask }: { bot: BotDefinition; tasks: TaskRecord[]; onClose: () => void; onUpdated: (bot: BotDefinition) => void; onRetry?: (id: string) => void; retryingTaskId?: string; onOpenTask?: (id: string) => void }) {
+export type RoutineDraft = { name: string; prompt: string };
+type BotDetailsProps = {
+  bot: BotDefinition;
+  tasks: TaskRecord[];
+  onClose: () => void;
+  onUpdated: (bot: BotDefinition) => void;
+  onRetry?: (id: string) => void;
+  retryingTaskId?: string;
+  onOpenTask?: (id: string) => void;
+  routineDraft?: RoutineDraft;
+};
+
+export function BotDetails({ bot, tasks, onClose, onUpdated, onRetry, retryingTaskId, onOpenTask, routineDraft }: BotDetailsProps) {
   const [deviceStatus, setDeviceStatus] = useState<DeviceStatus>(); const [invite, setInvite] = useState<Invite>(); const [inviteMessage, setInviteMessage] = useState(''); const advancedRef = useRef<HTMLElement>(null);
   const [tab, setTab] = useState<'Details' | 'Library' | 'Computer'>('Details');
   const [capabilities, setCapabilities] = useState<BotCapabilities>();
@@ -33,7 +45,11 @@ export function BotDetails({ bot, tasks, onClose, onUpdated, onRetry, retryingTa
     useState<'configured' | 'unconfigured'>('unconfigured');
   const [data, setData] = useState<Details>(); const [error, setError] = useState(''); const [busy, setBusy] = useState(false);
   const [name, setName] = useState(bot.name); const [purpose, setPurpose] = useState(bot.purpose); const [editing, setEditing] = useState(false);
-  const [addingRoutine, setAddingRoutine] = useState(false); const [routineName, setRoutineName] = useState(''); const [prompt, setPrompt] = useState(''); const [interval, setIntervalMinutes] = useState(1440);
+  // A draft from a chat result opens the form already filled; the parent remounts this panel for each new draft.
+  const [addingRoutine, setAddingRoutine] = useState(Boolean(routineDraft));
+  const [routineName, setRoutineName] = useState(routineDraft?.name ?? '');
+  const [prompt, setPrompt] = useState(routineDraft?.prompt ?? '');
+  const [interval, setIntervalMinutes] = useState(1440);
   const [editingRoutine, setEditingRoutine] = useState<Routine>(); const [scheduleMode, setScheduleMode] = useState<'interval' | 'daily' | 'workdays' | 'weekly' | 'once'>('daily'); const [scheduleTime, setScheduleTime] = useState('09:00'); const [weekdays, setWeekdays] = useState<number[]>([1]); const [onceAt, setOnceAt] = useState('');
   const routineIntent = useRef<{ signature: string; id: string } | undefined>(undefined);
   const currentBot = useRef(bot.botId); currentBot.current = bot.botId;
@@ -44,7 +60,6 @@ export function BotDetails({ bot, tasks, onClose, onUpdated, onRetry, retryingTa
     setData(undefined);
     setError('');
     setEditing(false);
-    setAddingRoutine(false);
 
     const refreshDetails = () => {
       api<Details>(`/api/bots/${bot.botId}/details`)
@@ -247,6 +262,7 @@ export function BotDetails({ bot, tasks, onClose, onUpdated, onRetry, retryingTa
                   </fieldset>
                 )}
               </>}
+              <p className="details-caption">结果会发回这个聊天。电脑睡眠或关机时不会运行。</p>
               <div className="routine-form-actions">
                 <button className="details-primary" disabled={busy}>{editingRoutine ? '保存例行任务' : '添加例行任务'}</button>
                 <button

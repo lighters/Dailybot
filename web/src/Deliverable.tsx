@@ -23,7 +23,7 @@ export function deliverableTitle(text: string): string {
   return line.length > TITLE_MAX_CHARACTERS ? `${line.slice(0, TITLE_MAX_CHARACTERS)}…` : line;
 }
 
-export function DeliverableCard({ task }: { task: TaskRecord }) {
+export function DeliverableCard({ task, onSchedule }: { task: TaskRecord; onSchedule?: (task: TaskRecord) => void }) {
   const response = task.response;
   // A saved-plan confirmation already has its plan receipt; it is not a result to hand over.
   if (task.routineResult) return null;
@@ -40,6 +40,9 @@ export function DeliverableCard({ task }: { task: TaskRecord }) {
         <a className="task-artifact-link" href={`/api/tasks/${encodeURIComponent(task.taskId)}/artifact`} download>
           下载 Markdown <span aria-hidden="true">↓</span>
         </a>
+        {onSchedule && (
+          <button type="button" className="task-artifact-copy" onClick={() => onSchedule(task)}>按此方式定时做</button>
+        )}
       </div>
     </div>
   );

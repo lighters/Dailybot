@@ -3,6 +3,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { BotDefinition, TaskRecord } from '../src/contracts/domain';
 import { DeliverableCard, deliverableTitle, isDeliverable } from '../web/src/Deliverable';
+import { BotDetails } from '../web/src/BotDetails';
 
 const bot = { botId: 'b', name: '助手', isMain: true } as BotDefinition;
 function task(response: string, status: TaskRecord['status'] = 'succeeded'): TaskRecord {
@@ -50,5 +51,23 @@ describe('result card in chat', () => {
   it('shows nothing for a short chat reply or an unfinished task', () => {
     expect(renderToStaticMarkup(createElement(DeliverableCard, { task: task('你好！') }))).toBe('');
     expect(renderToStaticMarkup(createElement(DeliverableCard, { task: task(MINUTES, 'running') }))).toBe('');
+  });
+});
+
+describe('schedule from a result', () => {
+  it('offers 按此方式定时做 on a result card when the chat can schedule', () => {
+    const html = renderToStaticMarkup(createElement(DeliverableCard, { task: task(MINUTES), onSchedule() {} }));
+    expect(html).toContain('按此方式定时做');
+    expect(renderToStaticMarkup(createElement(DeliverableCard, { task: task(MINUTES) }))).not.toContain('按此方式定时做');
+  });
+
+  it('opens the routine form pre-filled from the result, with where results go and when it cannot run', () => {
+    const draft = { name: '周会纪要', prompt: '把下面的会议记录整理成待办' };
+    const props = { bot: { ...bot, status: 'active' as const }, tasks: [], onClose() {}, onUpdated() {}, routineDraft: draft };
+    const html = renderToStaticMarkup(createElement(BotDetails, props));
+    expect(html).toContain('value="周会纪要"');
+    expect(html).toContain('把下面的会议记录整理成待办</textarea>');
+    expect(html).toContain('结果会发回这个聊天');
+    expect(html).toContain('电脑睡眠或关机时不会运行');
   });
 });

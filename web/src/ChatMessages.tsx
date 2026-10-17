@@ -47,6 +47,7 @@ export type ChatMessagesProps = {
   onCancel: (taskId: string) => void;
   onResend: (content: string) => void;
   onOpenModels: () => void;
+  onScheduleFrom?: (task: TaskRecord) => void;
   onConfirmProposal: (proposalId: string) => Promise<void>;
   onDismissProposal: (proposalId: string) => Promise<void>;
 };
@@ -188,7 +189,7 @@ function MessageItem(props: ChatMessagesProps & { message: ChatMessage }) {
         </>
       )}
       {isAssistantTask && <ModelUsageBadge usage={record.modelUsage} />}
-      {isAssistantTask && <DeliverableCard task={record} />}
+      {isAssistantTask && <DeliverableCard task={record} onSchedule={props.onScheduleFrom} />}
       {message.role === 'assistant' && creation && (
         <button className="created-bot-link" onClick={() => props.onOpenBot(creation)}>
           打开 {bots.find(b => b.botId === creation)?.name ?? '新 Bot'} 的聊天 <Icon name="arrow" />

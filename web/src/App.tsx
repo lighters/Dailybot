@@ -8,7 +8,8 @@ import { BotProfile } from './BotProfile';
 import { TaskPanel } from './TaskPanel';
 import { ModelPanel } from './ModelPanel';
 import { Onboarding } from './Onboarding';
-import { BotDetails } from './BotDetails';
+import { BotDetails, type RoutineDraft } from './BotDetails';
+import { deliverableTitle } from './Deliverable';
 import { eventsTouch, subscribeProductEvents } from './events';
 import { Icon } from './icons';
 import { DelegationPicker, eligibleDelegationBots } from './Delegation';
@@ -21,6 +22,9 @@ import { LibraryContextLine, type ContextNote } from './LibraryContextLine';
 import { readLibraryFile } from './library-import';
 import { contextNotes } from '../../src/contracts/library-context';
 
+/** Routine names are limited to 60 characters by the routine form and API. */
+const ROUTINE_NAME_MAX = 60;
+
 export function App() {
   const [bots, setBots] = useState<BotDefinition[]>([]); const [selected, setSelected] = useState(localStorage.getItem('dailybot.selected') ?? '');
   const selectedRef = useRef(selected); selectedRef.current = selected;
@@ -29,6 +33,7 @@ export function App() {
   const [delegationOpen, setDelegationOpen] = useState(false);
   const [startersOpen, setStartersOpen] = useState(false);
   const [library, setLibrary] = useState<ContextNote[]>([]);
+  const [routineDraft, setRoutineDraft] = useState<RoutineDraft & { taskId: string }>();
   const [importing, setImporting] = useState(false);
   const libraryInput = useRef<HTMLInputElement>(null);
   const [detailsOpen, setDetailsOpen] = useState(() => window.innerWidth > 960);
@@ -196,7 +201,7 @@ export function App() {
     else if (box.scrollHeight > lastHeight.current) setShowJump(true);
     lastHeight.current = box.scrollHeight;
   }, [chat?.messages.length, runningCount, deltas, taskSteps, scrollToLatest]);
-  useEffect(() => { following.current = true; setStartersOpen(false); setLibrary([]); }, [selected]);
+  useEffect(() => { following.current = true; setStartersOpen(false); setLibrary([]); setRoutineDraft(undefined); }, [selected]);
   function onMessagesScroll() {
     const box = messagesBox.current;
     if (!box) return;
@@ -231,6 +236,13 @@ export function App() {
     });
   }
   const unfilled = firstPlaceholder(draft) !== undefined;
+  // Turning a result that worked into a routine: same request, named after the result, schedule chosen by the user.
+  function scheduleFrom(task: TaskRecord) {
+    const name = deliverableTitle(task.response ?? task.prompt).slice(0, ROUTINE_NAME_MAX);
+    setRoutineDraft({ name, prompt: task.prompt, taskId: task.taskId });
+    setShowTasks(false);
+    setDetailsOpen(true);
+  }
   // Files are added to this Bot's Library with the same checks as the Library tab, so the next message carries them.
   async function addLibraryFile(file: File) {
     if (!current || current.status !== 'active' || importing) return;
@@ -370,6 +382,7 @@ export function App() {
             onCancel={id => void cancelTask(id)}
             onResend={content => void sendContent(content, true)}
             onOpenModels={() => setModelPanel(true)}
+            onScheduleFrom={current.status === 'active' ? scheduleFrom : undefined}
             onConfirmProposal={handleConfirmProposal}
             onDismissProposal={handleDismissProposal}
           />
@@ -472,10 +485,11 @@ export function App() {
     )}
     {detailsOpen && current && (
       <BotDetails
-        key={current.botId}
+        key={`${current.botId}:${routineDraft?.taskId ?? ''}`}
         bot={current}
         tasks={chat?.tasks ?? []}
-        onClose={() => setDetailsOpen(false)}
+        routineDraft={routineDraft}
+        onClose={() => { setDetailsOpen(false); setRoutineDraft(undefined); }}
         onUpdated={onUpdated}
         onRetry={id => void retryReply(id)}
         retryingTaskId={retryingTaskId}
