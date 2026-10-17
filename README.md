@@ -18,7 +18,9 @@ pnpm start
 
 打开 [Dailybot](http://127.0.0.1:4317)，在 Daily 主助手中发送“创建一个会议助手，负责准备会议和整理纪要”，完成后直接进入新 Bot 的独立聊天。也可点击“新建 Bot”填写名字或职责。模拟回复明确标记模拟。
 
-开发：`pnpm dev` 启动后端，`pnpm dev:web` 启动 Vite。正式构建使用 `pnpm start`。
+开发：`pnpm dev` 启动后端（默认端口 4318，不与 4317 冲突），`pnpm dev:web` 启动 Vite。正式构建使用 `pnpm start`。
+
+常驻使用（macOS）：`pnpm build` 之后运行 `pnpm service install`，登录后自动启动于 4317；升级用 `pnpm build` 加 `pnpm service restart`。详见[运行说明](docs/operations/runbook.md#本机后台服务)。
 
 ```sh
 pnpm typecheck:foundation

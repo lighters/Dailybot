@@ -5,7 +5,7 @@
 - 验证环境：Node 24.19.0；Pi Durable、Pi AI、Chord 均锁定 1.1.0。
 - `pnpm install --frozen-lockfile` 安装，`pnpm build` 构建，`pnpm start` 启动正式构建。
 - 默认地址 `http://127.0.0.1:4317`，监听本机；可按 [跨设备说明](device-access.md) 启用私网配对，不支持公网部署。
-- 数据目录默认 `.dailybot/`；`DAILYBOT_DATA_DIR` 可指定独立目录。`DAILYBOT_PORT` 可指定端口，改变端口时需同步 API origin allowlist。
+- 数据目录默认 `.dailybot/`；`DAILYBOT_DATA_DIR` 可指定独立目录。`DAILYBOT_PORT` 可指定端口，改变端口时需同步 API origin allowlist。`pnpm dev` 后端默认 4318（`pnpm start` 与后台服务为 4317），`DAILYBOT_PORT` 始终优先；Vite 代理默认指向 4318。
 - 搜索服务配置：`DAILYBOT_SEARCH_PROVIDER`（`faux` / `serpapi` / `bing`）；真实提供方需配置 `DAILYBOT_SEARCH_API_KEY`；未配置时 `web_search` 工具自动对模型屏蔽。
 - 事件流接口：`/api/events?after=<seq>` 支持单调递增事件及 `Last-Event-ID` 断线补齐；包含 `event: delta` 流式文本推送。
 - 启动时打开独占 SQLite 宿主锁；若目录被占用则拒绝启动。进程退出或强杀后 OS 自动释放锁。
@@ -58,7 +58,78 @@ OAuth 本地回调使用 `127.0.0.1:1455`，需保持该端口空闲。服务优
 - 运行意图评测：`pnpm exec tsx scripts/intent-eval.ts <dataDir> [--live] [--limit <n>] [--all]`，统计意图识别与误报率。
 - 全量 `pnpm test` 包含后续并行开发模块；以各模块负责人最新验收结果判断整体可发布状态。
 
-当前没有自动部署、系统级常驻安装或外部写入；Routine 由运行中的宿主调度。Node 内置 SQLite 的实验性提示不等于测试失败。
+当前没有自动部署或外部写入；可按下节安装本机后台服务（登录后自动启动的 LaunchAgent），否则 Routine 只由手动运行的宿主调度。Node 内置 SQLite 的实验性提示不等于测试失败。
+
+## 本机后台服务
+
+`pnpm service` 管理 macOS LaunchAgent `com.dailybot.host`，让宿主在登录后自动启动、崩溃后自动拉起。仅限 macOS，仅在图形登录会话中加载。命令均支持 `--json`。
+
+### 安装
+
+```sh
+pnpm install --frozen-lockfile
+pnpm build
+pnpm service install            # 可加 --lan 监听 0.0.0.0；默认只监听 127.0.0.1
+```
+
+`install` 依次检查：已运行 `pnpm build`、Node 24.19+、端口 4317 空闲（或已由本服务占用）、数据目录没有被其他宿主占用，然后写入服务定义并启动。已安装且配置相同时不做改动，配置不同时重写并重启。服务定义只包含 Node 路径、仓库路径、`DAILYBOT_DATA_DIR`、`DAILYBOT_PORT`、`DAILYBOT_BIND_HOST`，不含任何凭据。
+
+两份数据互相独立：
+
+| 用途 | 位置 |
+|---|---|
+| 开发数据（`pnpm dev`） | 仓库 `.dailybot/` |
+| 服务数据（后台服务） | `~/Library/Application Support/Dailybot/`（权限 0700） |
+| 服务日志 | `~/Library/Logs/Dailybot/host.log`、`host.err.log` |
+| 服务定义 | `~/Library/LaunchAgents/com.dailybot.host.plist` |
+
+服务数据目录为空而仓库 `.dailybot/` 存在时，`install` 会询问是否把开发数据整体复制过去（含数据库、WAL 与凭据文件，原目录不改动，复制后各自独立）。非交互或 `--json` 必须显式传 `--import-dev-data` 或 `--no-import`。复制前会尝试获取源目录的宿主锁，`pnpm dev` 正在使用时拒绝并提示先停止。
+
+### 日常使用
+
+- `pnpm service status`：是否安装、运行、PID、端口、数据目录、是否开放局域网、运行中的版本、健康状态与日志路径；`--json` 输出同样内容。
+- `pnpm service logs [--lines N]`：两份日志末尾（默认 50 行）。`install`、`start`、`restart` 前日志超过 10 MiB 会改名为 `.1`，只保留一代。
+- `pnpm service stop` / `start` / `restart`：停止（`stop` 后不会被自动拉起）、启动、重启。
+- 健康检查 `GET /api/health`：Routine 调度器或任务分发器超过 30 秒未执行时 `ok` 为 false 并写明原因；不返回路径、凭据或任务内容。
+
+### 升级
+
+```sh
+pnpm build
+pnpm service restart
+```
+
+构建后若运行中的版本与磁盘构建不同，`status` 提示“已构建新版本，尚未重启”。数据库迁移沿用自动备份与失败回滚；重启失败时 `status` 显示异常，查看 `host.err.log`。回退：检出上一个 commit，`pnpm build`，`pnpm service restart`。`status` 的版本含构建时是否有未提交改动。
+
+### 卸载
+
+`pnpm service uninstall` 停止并删除服务定义，保留服务数据目录和日志，并输出它们的位置；需要清理时由你手动删除。
+
+### 端口分工
+
+后台服务和 `pnpm start` 使用 4317，`pnpm dev` 后端与 Vite 代理使用 4318，二者可同时运行；开发仍使用仓库 `.dailybot/`。服务运行时手动 `pnpm start` 会因端口占用失败，正式使用请走 `pnpm service`。
+
+### 运行行为
+
+| 情况 | 行为 |
+|---|---|
+| 关闭浏览器或终端 | 不受影响，Routine 照常到点执行 |
+| 登录 | 自动启动 |
+| 进程崩溃 | launchd 10 秒后重启；任务按现有持久记录恢复 |
+| 停止或卸载 | launchd 发送 SIGTERM，宿主正常关闭；20 秒未退出则强制结束，重启后按现有规则恢复 |
+| 睡眠 | 不运行；唤醒后错过的 Routine 合并补跑一次 |
+| 关机或注销 | 不运行 |
+
+后台服务不等于合上电脑后仍能执行；那需要后续独立宿主（M5b）。
+
+### 常见错误
+
+- 端口 4317 已被其他程序占用：停止手动运行的 `pnpm start` 或其他占用者后重试（`lsof -nP -iTCP:4317 -sTCP:LISTEN` 可查占用进程）。
+- Dailybot 数据目录已由另一个宿主占用：有别的 Dailybot 进程正在使用服务数据目录，先停止它；不要手工删除 `host-lock.sqlite`。
+- 请先停止正在使用 .dailybot 的 pnpm dev：复制开发数据时源目录被 `pnpm dev` 持有，停止后重试，或传 `--no-import`。
+- 服务定义中的路径已失效：升级或删除 Node、移动仓库目录后出现在 `status` 的“问题”中，在新位置重新运行 `pnpm service install`。
+- 服务未能停止，请稍后重试：重装时旧进程 5 秒内未退出；稍后重试，仍失败查看 `pnpm service logs`。
+- 请先运行 pnpm build / 需要 Node 24.19 或更高版本：按提示处理。
 
 ## 新版工作台
 
