@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dailybot · Icon directions</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#efefea;color:#203332;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif}
+main{max-width:1440px;padding:48px 48px 28px;margin:auto}header{display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:32px}
+.eyebrow{font-size:12px;letter-spacing:3px;color:#66817a}h1{font-size:38px;letter-spacing:-1px;margin:10px 0 8px;font-weight:600}
+header p{margin:0;color:#78837f;font-size:14px}.edition{font-size:12px;color:#78837f;text-align:right;line-height:1.8}
+.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:22px}.card{min-width:0}.hero{padding:24px;background:#e5e7e0;border-radius:22px}
+.hero img{display:block;width:100%;aspect-ratio:1;border-radius:23%;box-shadow:0 12px 24px #20333216}
+.name{display:flex;gap:12px;align-items:center;margin:22px 0 10px}.letter{font-size:12px;border:1px solid #a5b1a9;border-radius:50%;width:25px;height:25px;display:grid;place-items:center}
+h2{font-size:19px;margin:0;font-weight:600}.tag{font-size:11px;color:#698176;margin-left:auto}.desc{font-size:13px;line-height:1.85;color:#64726c;min-height:50px;margin:0 0 18px}
+.preview{padding:16px 18px;border-radius:14px;background:#fcfcf8;margin:8px 0}.dark{background:#242c30;color:#d1dbd7}
+.preview header{margin:0 0 13px;font-size:10px;letter-spacing:1px;color:#8b9b93}.icons{display:flex;gap:28px;align-items:center;height:66px}
+.icons img{display:block;border-radius:23%;box-shadow:0 2px 5px #0001}.sizes{display:flex;gap:28px;font-size:9px;color:#91a098;margin-top:8px;align-items:center}
+.sizes span:nth-child(1){width:64px;text-align:center}.sizes span:nth-child(2){width:32px;text-align:center}.sizes span:nth-child(3){width:16px;text-align:center}
+.note{font-size:12px;line-height:1.8;color:#63736b;margin-top:16px;padding-top:14px;border-top:1px solid #d3dad2}
+footer{display:flex;justify-content:space-between;margin-top:30px;padding-top:18px;border-top:1px solid #d2d8d0;font-size:11px;color:#7e8b83}
+@media(max-width:950px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}main{padding:28px}.edition{display:none}}
+@media(max-width:500px){.grid{grid-template-columns:1fr}h1{font-size:30px}footer{display:block}}
+</style>
+<main><header><div><div class="eyebrow">DAILYBOT / BRAND EXPLORATION</div><h1>同一个助手，四种性格。</h1><p>应用图标方向对比 · macOS / iOS</p></div><div class="edition">DESIGN STUDY 01—04<br>2026.10.16</div></header>
+<section class="grid" id="grid"></section>
+<footer><span>圆角为展示模拟；下方为 64 / 32 / 16 CSS px 预览。点击主图查看原稿。</span><span>概念设计 · 尚未制作原生图标资源包</span></footer></main>
+<script>
+const options=[
+['A','陶瓷对话','现有版本','../dailybot-icon-v1/dailybot-icon-master.png','D 字形 × 双斜眼睛。青绿与奶白，亲切而稳重。','与当前 Dailybot 界面最连贯，兼顾品牌和助手感。'],
+['B','极简几何','克制 · 专业','b-geometric.png','小写 d × 状态圆点。平面构成，轮廓简练。','更像长期使用的效率工具；机器人语义较弱。'],
+['C','每日晨光','温暖 · 轻松','c-daybreak.png','日出 × 循环。暖橙与杏黄，表达每天的新开始。','“Daily” 概念直观；也容易让人联想到习惯或天气。'],
+['D','伙伴机器人','活泼 · 亲近','d-companion.png','眨眼机器人 × 软质外壳。紫色与薄荷绿，更有表情。','助手身份最直接，适合延展成角色；形象更偏活泼。']
+];
+document.getElementById('grid').innerHTML=options.map(([id,name,tag,src,desc,note])=>`<article class="card"><div class="hero"><a href="${src}"><img src="${src}" alt="${name}"></a></div><div class="name"><span class="letter">${id}</span><h2>${name}</h2><span class="tag">${tag}</span></div><p class="desc">${desc}</p>${['light','dark'].map(theme=>`<div class="preview ${theme}"><header>${theme==='light'?'LIGHT SURFACE / 浅色背景':'DARK SURFACE / 深色背景'}</header><div class="icons">${[64,32,16].map(n=>`<img src="${src}" width="${n}" height="${n}" alt="${name} ${n}px">`).join('')}</div><div class="sizes"><span>64</span><span>32</span><span>16</span></div></div>`).join('')}<div class="note">${note}</div></article>`).join('');
+</script></html>
