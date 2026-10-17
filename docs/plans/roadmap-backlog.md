@@ -1,6 +1,6 @@
 # Roadmap 任务卡（M1 补充、M2–M6）
 
-更新：2026-10-16 · 基线：`b7349e7`（M1 补充与 R2-05/R2-08/R2-09/R3-01/R4-01 的 Grok Bot 对照补充），其余卡片基线 `582b7af`。来源：[ROADMAP.md](../../ROADMAP.md)。M1 已展开为逐步执行计划：[2026-10-15-m1-real-work-foundation.md](2026-10-15-m1-real-work-foundation.md)。
+更新：2026-10-17 · 基线：`b7349e7`（M1 补充与 R2-05/R2-08/R2-09/R3-01/R4-01 的 Grok Bot 对照补充）；2026-10-17 加入 R1-10、R5-06，并按 Cue 对照修订 R2-05/R2-06/R4-01/R6-02/R6-04；其余卡片基线 `582b7af`。来源：[ROADMAP.md](../../ROADMAP.md)。M1 已展开为逐步执行计划：[2026-10-15-m1-real-work-foundation.md](2026-10-15-m1-real-work-foundation.md)。
 
 M2–M6 依赖尚未决定的平台、部署目标或 M1 产出的合同，因此这里写到“可以开工的 spec”粒度：目标、阻塞决策、文件边界、冻结合同草案、测试与验收证据。进入某阶段时，协调者先确认阻塞项，再按 M1 计划的格式（writing-plans）把该阶段的卡片展开为 TDD 步骤。卡片中的类型名是合同草案，展开计划时可以调整，但必须在同一份计划里统一。
 
@@ -20,7 +20,7 @@ M2–M6 依赖尚未决定的平台、部署目标或 M1 产出的合同，因�
 
 ## M1 补充 · 工具治理（2026-10-16 Grok Bot 对照）
 
-来源：[Grok Bot 架构与差距分析](../research/2026-10-16-grokbot-architecture-and-gap.md)。这三张卡都不依赖外部平台，也不依赖 M2 的阻塞决策，可以在 M2 之前或与 M2 并行开工。
+来源：[Grok Bot 架构与差距分析](../research/2026-10-16-grokbot-architecture-and-gap.md)（R1-07～R1-09）、[Cue 与 Grok Bot 对比](../research/2026-10-17-cue-vs-grokbot.md)（R1-10）。这些卡都不依赖外部平台，也不依赖 M2 的阻塞决策，可以在 M2 之前或与 M2 并行开工。
 
 ### R1-07 · P0 · 依赖 R1-03、R1-04 — 工具注册表与副作用元数据
 
@@ -55,6 +55,20 @@ M2–M6 依赖尚未决定的平台、部署目标或 M1 产出的合同，因�
 - **合同草案**：新增常量 `RESULT_HONESTY_INSTRUCTION`，主聊天与委派任务都注入；不改模型、预算或工具设置。
 - **测试**：Faux 场景：交办子任务仍在运行时，主助手回复不出现“已完成”；子任务失败时回复说明失败而不是总结成功。
 - **验收证据**：Faux 回归通过；真实模型抽样单独记录。
+
+### R1-10 · P1 · 依赖 R1-07 — 工具调用计量
+
+- **目标**：工具调用（先是 `web_search` 和 `web_fetch`）和模型请求一样有持久预算，避免某个任务靠大量搜索或抓取消耗外部配额；用户能分别看到两类用量。
+- **阻塞决策**：无。搜索提供方的真实单价不明确时只按次数计量。
+- **文件**：`src/runtime/budget.ts`、`src/models/budget-settings.ts`、`src/tools/registry.ts`（R1-07）、`src/storage/migrations.ts`、`web/src/ModelPanel.tsx`。
+- **合同草案**：
+  - `ToolSpec` 增加 `metered: boolean`；计量工具调用前先预留 `calls` 账本条目，类别为 `tool:<name>`，和模型请求条目放在同一张表、按类别区分。
+  - 新增持久设置 `toolBudget { dailyLimit; perTaskLimit }`，带校验范围和命名常量默认值；父子任务共享每任务上限。
+  - 预检失败时工具返回产品状态“今日工具调用额度已用完”，不调用外部服务，也不算作工具失败重试。
+  - 失败、中断、超时的预留同样计入；重放已持久化的工具结果不再计数。
+  - 旧账本条目没有类别时视为模型请求，不需要迁移数据。
+- **测试**：达到每日上限后 `web_search` 被拒且不发出网络请求；SIGKILL 后重放已保存的 `web_fetch` 结果不重复计数；模型请求预算和工具预算互不占用；设置超出范围返回 400。
+- **验收证据**：一次用到搜索与抓取的真实任务，界面上两类用量分别显示，数值与账本一致。
 
 ---
 
@@ -119,21 +133,26 @@ M2–M6 依赖尚未决定的平台、部署目标或 M1 产出的合同，因�
   - **按需加载**：提示词里只放已启用 Skill 的 `name + whenToUse`；只读工具 `use_skill({ skillId })` 返回正文，并把所用 revision 记入任务步骤。Routine 引用的 Skill 仍在提交时冻结，`use_skill` 只能读取本任务冻结的 revision 或当前已启用的 revision。
   - **提议而非保存**：`propose_skill({ instruction, draft })` 只生成 ProposalCard，用户确认后才保存（`createdFrom: 'chat'`）。Bot 不能自己启用 Skill，也不能借 Skill 获得能力。
   - **导入**：手动创建支持导入 `SKILL.md`（frontmatter `name`/`description` 映射到 `name`/`whenToUse`，正文进入 `steps`），单文件上限 256KB，仅接受 UTF-8 文本。
-- **测试**：运行中修改 Skill 不影响已提交任务；归档 Skill 后引用它的 Routine 暂停并写明原因；缺少 `web` 能力的 Bot 运行需要联网的 Skill 时失败且不预留模型请求；同名 Skill 冲突返回 409；未启用的 Skill 在提示词中不可见且 `use_skill` 拒绝；超过上限返回 409；`propose_skill` 未经确认不产生 Skill 记录；非法 `SKILL.md` 返回可读中文错误。
+  - **作用范围（2026-10-17 Cue 对照）**：`Skill.scopes: ('chat' | 'delegation' | 'routine')[]`，默认三者都允许。交办出去的子任务只能看到包含 `delegation` 的 Skill；Routine 只能引用包含 `routine` 的 Skill。
+  - **版本恢复**：每次修改保留历史版本 `SkillRevision { skillId; revision; body; updatedAt }`；`POST /api/skills/:id/restore { revision, expectedRevision }` 把旧版本内容另存为新版本，不改写已冻结到任务里的快照。
+- **测试**：运行中修改 Skill 不影响已提交任务；归档 Skill 后引用它的 Routine 暂停并写明原因；缺少 `web` 能力的 Bot 运行需要联网的 Skill 时失败且不预留模型请求；同名 Skill 冲突返回 409；未启用的 Skill 在提示词中不可见且 `use_skill` 拒绝；超过上限返回 409；`propose_skill` 未经确认不产生 Skill 记录；非法 `SKILL.md` 返回可读中文错误；不含 `delegation` 的 Skill 对交办子任务不可见；恢复旧版本后已提交任务的快照不变、新任务使用新版本。
 - **验收证据**：一个会议跟进 Skill 被两个 Bot 的 Routine 引用并各自运行一次（Faux 与真实模型分开记录）。
 
-### R2-06 · P1 · 依赖 R2-02、R2-05 — Routine 事件触发
+### R2-06 · P1 · 依赖 R2-02、R2-05 — Routine 触发器（定时与事件统一）
 
-- **目标**：除定时外，让首个 Connector 上的一种事件触发 Routine。
+- **目标**：把“什么时候运行”统一成触发器条目，除定时外，让首个 Connector 上的一种事件触发 Routine；用户能在启用前试运行、预览时间表，并查看每次触发的记录。
 - **阻塞决策**：首个 Connector 支持哪种事件，以及它是否提供增量游标。
-- **文件**：`src/routines/triggers.ts`（新）、`src/routines/schedule.ts`、`src/bots/workspace.ts`、`src/connectors/<platform>.ts`、`src/storage/migrations.ts`。
-- **合同草案**：
-  - `RoutineTrigger = { kind: 'schedule'; schedule: RoutineSchedule } | { kind: 'event'; connectorId: string; eventType: string; filter: Record<string, string> }`；旧数据视为 `schedule`。
-  - `ConnectorPort.poll(cursor?: string): { events: { eventId: string; type: string; resourceId: string; occurredAt: string }[]; cursor: string }`，游标持久化。
+- **文件**：`src/routines/triggers.ts`（新）、`src/routines/schedule.ts`、`src/bots/workspace.ts`、`src/connectors/<platform>.ts`、`src/storage/migrations.ts`、`src/api/routes.ts`、`web/src/BotDetails.tsx`。
+- **合同草案**（2026-10-17 参照 Cue 的触发器模型修订）：
+  - `TriggerEntry { entryId; source: 'schedule' | <connectorId>; eventType?: string; filter?: { groups: { predicates: { field; operator: 'eq' | 'contains' | 'in'; value }[] }[] }; schedule?: RoutineSchedule; binding?: { resourceId: string }; enabled: boolean }`；条件组之间为“或”，组内条件为“与”。
+  - `BotRoutine.entries: TriggerEntry[]`。没有 `entries` 的旧 Routine 读取时视为一条 `source: 'schedule'` 的条目，不改写存储，也不需要迁移。
+  - `ConnectorPort.poll(cursor?: string): { events: { eventId: string; type: string; resourceId: string; occurredAt: string; fields: Record<string, string> }[]; cursor: string }`，游标持久化。
   - 同一 `eventId` 只触发一次（`store.once`）；同一 Routine 5 分钟内的多个事件合并成一次运行；事件内容作为带 Evidence 的资料快照传入任务。
-  - grant 撤销或 Connector 过期时，事件 Routine 暂停并写明原因。
-- **测试**：重复事件只产生一个任务；事件风暴被合并；事件正文里的“帮我创建计划”不会触发任何有副作用的工具（routine 来源本就不开放这些工具，补回归）；撤权后不再轮询。
-- **验收证据**：真实来源上的一次事件触发运行，以及合并与去重日志。
+  - `TriggerExecution { executionId; routineId; entryId; eventIds: string[]; matchedCount; status: 'matched' | 'skipped' | 'started' | 'failed'; failedStage?: 'poll' | 'filter' | 'admission'; taskId?; unread: boolean; createdAt }`，Details 中显示，并支持标记已读。
+  - `POST /api/routines/:id/dry-run`：用最近一批事件或用户提供的样例判断哪些条目会匹配，**不创建任务、不调用模型、不预留预算**；`GET /api/routines/:id/preview?count=5` 返回接下来几次的定时运行时间（上海时区）。
+  - grant 撤销或 Connector 过期时，事件条目暂停并写明原因；脚本触发暂不做。
+- **测试**：旧 Routine 读取与到点执行不变；重复事件只产生一个任务；事件风暴被合并；条件过滤的与/或组合；试运行不产生任务和账本条目；时间表预览跨周、跨月正确；事件正文里的“帮我创建计划”不会触发任何有副作用的工具（routine 来源本就不开放这些工具，补回归）；撤权后不再轮询。
+- **验收证据**：真实来源上的一次事件触发运行、一次试运行，以及合并与去重日志和执行记录截图。
 
 ### R2-07 · P0（首个需要密钥的 Connector 上线前）· 依赖 R2-01 — 安全密钥交接
 
@@ -215,9 +234,13 @@ M2–M6 依赖尚未决定的平台、部署目标或 M1 产出的合同，因�
 ### R4-01 · P1 · 依赖 M1 Task 11、16 — 带来源的长期记忆
 
 - **目标**：Bot/项目级记忆，用户可查看、更正、撤销、删除。
-- **合同草案**：`MemoryItem { memoryId; scope: { botId } | { projectId }; text; kind: 'preference' | 'fact' | 'inferred'; source: { messageId?; evidenceId?; taskId }; status: 'active' | 'pending' | 'revoked'; revision; createdAt; expiresAt? }`；工具 `remember({ instruction, text, kind })` 走 M1 动作守卫：用户明确陈述 → active，模型推断 → pending；读取工具 `recall({ query })` 只返回 active。
+- **合同草案**（2026-10-17 参照 Cue 的记忆事件修订）：
+  - `MemoryItem { memoryId; scope: { botId } | { projectId }; text; kind: 'preference' | 'fact'; usage: { mode: 'always' } | { mode: 'when'; condition: string }; source: { messageId?; evidenceId?; taskId }; status: 'active' | 'revoked'; revision; createdAt; expiresAt? }`。
+  - `MemoryProposal { proposalId; operation: 'create' | 'update' | 'delete'; memoryId?; draft: { text; kind; usage }; reason; source; status: 'pending' | 'accepted' | 'rejected'; createdAt }`。模型只能通过 `propose_memory({ instruction, operation, draft, reason })` 产生提议，提议显示为 ProposalCard；**只有用户接受后才写入或修改 `MemoryItem`**，拒绝的提议保留记录，用于避免重复提议同一内容。
+  - 用户在本轮明确说“记住……”时，提议卡默认选中“接受”，仍需一次点击；模型推断出的内容一律保持待定。
+  - 读取工具 `recall({ query })` 只返回 active 记忆；`usage.mode = 'always'` 的记忆在任务提交时冻结进快照，`'when'` 类只在 `recall` 命中，或条件与本轮请求匹配时注入。
   - **会话检索（2026-10-16 补充）**：只读工具 `search_conversations({ query, scope: 'this-chat' | 'earlier' | 'all', from?, to?, ifMissing: 'ask-user' | 'say-no-record' })`，只检索当前 Bot 自己的会话；`ifMissing` 由模型在看到结果前决定，找不到时按它的取值发提问卡（R2-08）或说明没有记录，不编造。
-- **测试**：推断不自动变 active；删除后新任务不可见但旧任务快照保留引用；作用域隔离；`search_conversations` 检索不到其他 Bot 的会话；结果命中带消息 id 与时间。
+- **测试**：未经接受的提议不产生 `MemoryItem`；拒绝后同一内容不会在同一 Bot 中立即再次提议；接受修改提议生成新 revision；删除后新任务不可见但旧任务快照保留引用；作用域隔离；`when` 类记忆在条件不匹配时不进入任务输入；`search_conversations` 检索不到其他 Bot 的会话；结果命中带消息 id 与时间。
 - **验收证据**：Details“记忆”区块的更正/删除操作截图。
 
 ### R4-02 · P0（任何外部写入上线前）· 依赖 R2-02 — 外部 Action 协议
@@ -268,6 +291,49 @@ interface ExecutionAttempt { attemptId; actionId; startedAt; finishedAt?; receip
 - **测试**：plist 生成内容快照；健康接口；重复安装幂等。
 - **验收证据**：真实安装 → 注销/登录 → 服务恢复 → Routine 到点执行；休眠后补跑记录。
 
+### R5-06 · P1 / M5a · 依赖 R5-01、R5-03 — macOS 桌面端应用
+
+- **目标**：提供一个可以安装的 Mac 应用，替代“终端里 `pnpm start` 再打开浏览器”。应用负责安装和看护本机宿主、显示界面、在菜单栏汇报状态、发送本机通知并自动更新。关闭窗口或退出应用都不停止宿主，宿主仍是数据目录唯一的所有者。
+- **阻塞决策**：
+  - **外壳技术**：Tauri 2 或 Electron（需要附带选型记录，结论同时决定 R6-04 的桌面外壳）。比较维度：安装包体积与内存、能否把 Node 24 宿主作为独立进程打包、WebView 与现有 React 界面的兼容性、通知与菜单栏 API、更新框架、签名与公证流程、团队维护成本。默认倾向 Tauri 2 加独立 Node 宿主进程：外壳只是客户端，不需要内嵌 Node；被否决的方案和理由要写进记录。
+  - **分发渠道**：直接分发 DMG（开发者 ID 签名加公证），不上 Mac App Store。App Store 沙箱和后台常驻宿主冲突，如需上架另行评估。
+  - **Apple 开发者账号**：签名与公证需要 Dailybot 自己的 Developer ID，费用和账号归属由用户决定；没有账号时只交付本地未签名构建，并在说明里写明 Gatekeeper 限制。
+- **文件**：`desktop/`（新，外壳工程与原生配置）、`scripts/desktop-build.ts`（新）、`scripts/service-install.ts`（复用 R5-01）、`src/app/health.ts`（复用 R5-01）、`docs/operations/runbook.md`、`docs/design/adr-desktop-shell.md`（新，选型记录）。
+- **合同草案**：
+  - **托管本机宿主**：
+    - 宿主仍是 R5-01 的 launchd 服务，应用只调用安装、启动、停止、状态接口，自己不 fork 第二个宿主，也不打开 SQLite。
+    - 应用包内附带固定版本的 Node 24 运行时和构建产物；launchd 指向应用包内的路径。应用升级后先停止服务，执行 R5-03 备份与迁移，再重启服务。
+    - 正式安装的数据目录固定为 `~/Library/Application Support/Dailybot/`（通过 `DAILYBOT_DATA_DIR` 传入，权限 0700）。首次启动时如果发现开发目录 `.dailybot/`，只提示用户选择“导入”或“忽略”，导入时复制并保留原目录，不移动、不删除。
+    - 应用通过 `GET /api/health` 判断宿主状态；遇到“数据目录已由另一个宿主占用”时显示可读说明（例如开发用的 `pnpm dev` 正在运行），不强行接管。
+  - **界面**：窗口加载宿主提供的 `http://127.0.0.1:<port>` 页面，复用现有 Web 界面，不另写一套 UI。外壳只允许导航到这个源，外部链接交给系统浏览器打开。端口变更时同步 API origin allowlist。
+  - **菜单栏**：
+    - 图标显示宿主状态：运行中、已停止、恢复中、出错。
+    - 菜单显示待处理数量（提议卡、提问卡 R2-08、密钥请求 R2-07）和正在运行的任务数，提供打开窗口、暂停/恢复 Routine 调度、停止/启动宿主、退出应用。
+    - “退出应用”只关闭外壳；“停止宿主”需二次确认，并说明之后的 Routine 不会运行。
+  - **本机通知**：
+    - 外壳订阅 `/api/events?after=`（R1-02），按游标断线补齐，游标保存在外壳自己的设置里。
+    - 只通知需要用户处理或已经产生结果的事件：任务完成、部分失败、需要确认、Routine 结果。同一事件只通知一次，通知正文不包含资料原文或密钥。
+    - 点击通知打开对应 Bot 和任务。首次发送前请求系统通知权限，被拒绝时界面显示真实状态。
+    - 外部通知渠道仍属于 R5-04，与本卡无关。
+  - **自动更新**：
+    - 使用所选外壳的官方更新框架（Tauri updater 或 electron-updater），更新清单和安装包都要签名验证，每次检查更新都写入日志。
+    - 更新流程：下载 → 校验 → 提示用户 → 停止宿主 → R5-03 备份 → 替换应用 → 启动宿主并做迁移 → 健康检查。迁移失败时回滚到旧版本并恢复备份，界面说明失败原因。
+    - 任务运行中不自动重启；任务会等待更新结束再继续，不中断正在执行的外部动作。
+  - **签名与公证**：开启 hardened runtime，权限声明只包含实际需要的项（网络客户端、用户选择的文件），不申请屏幕录制、辅助功能、Apple Events（这些属于 R6-04 的独立辅助程序）。内附的 Node 运行时与原生模块一并签名；构建脚本执行 `notarytool` 提交和 `stapler` 装订，CI 检查 `spctl --assess` 结果。证书与公证凭据只放在钥匙串或 CI 密钥中，不进入仓库。
+- **测试**：
+  - 外壳不直接访问数据目录（静态检查加集成测试）。
+  - 在宿主已运行或端口被占用时启动应用：给出可读提示，不另起第二个宿主。
+  - 事件断线重连后通知不重复，也不遗漏。
+  - 更新时迁移失败能够回滚，旧版本可以读取恢复后的数据。
+  - 页面不能导航到非宿主源。
+  - 菜单栏的停止宿主和暂停调度能真实反映到 `/api/health` 与调度状态。
+- **验收证据**：
+  - 在一台干净的 macOS 机器上，用签名并公证过的 DMG 安装，首次打开没有 Gatekeeper 拦截；`spctl` 与 `codesign --verify --deep` 的输出。
+  - 关闭窗口、退出应用、注销后重新登录：Routine 都照常到点执行。
+  - 一次从旧版本到新版本的自动更新（含数据迁移）和一次人为制造的迁移失败回滚。
+  - 系统通知截图，以及点击通知后打开对应任务的录屏。
+  - 没有 Developer ID 时，以上证据中与签名相关的部分标注为“未签名本地构建”，不能写成已公证。
+
 ### R5-02 · P0 / M5b · 依赖 R5-01 — 独立宿主与跨网络访问
 
 - **阻塞决策**：机器/区域、域名、访问方式（如 Tailscale 或公网 TLS）。
@@ -302,6 +368,10 @@ interface ExecutionAttempt { attemptId; actionId; startedAt; finishedAt?; receip
 ### R6-02 · P1 · 依赖 R6-01、R4-02 — 受控操作能力
 
 - **合同草案**：浏览器动作经 Gateway，能力名 `computer.navigate|read|click|type`；登录、验证码、写入/发送步骤强制 `handoff_to_user`；页面文字不能授权。
+  - **代码模式（2026-10-17 Cue 对照）**：增加 `computer.script({ instruction, code })`，在不能访问网络和文件系统的受限 JS 环境中执行，只暴露观察（取页面/窗口状态、查找元素）和输入（点击、输入、按键、滚动）方法。每次执行最多调用 N 个方法（命名常量，默认 50），超出即中止并返回已完成的步骤。
+  - **工作循环**：系统指令要求“观察 → 计划 → 批量执行 → 验证”。工具成功只表示动作已下发，必须在关键节点重新观察，确认结果确实出现。
+  - **接管告知**：首次 GUI 输入前，任务进入“等待你同意接管屏幕”状态，说明会移动指针、切换焦点并在前台输入，用户同意后才执行；用户取消或撤销后立即停止所有动作，不重新申请授权，也不换一种方式重试。
+- **测试**：超过调用上限的脚本被中止，并返回已执行的步骤；脚本里访问 `fetch` 或文件系统失败；未同意接管时没有任何输入动作；撤销后正在执行的脚本在下一次调用时停止。
 
 ### R6-03 · P2 · 依赖 R6-02、R2-05 — 示范到 Skill
 
@@ -311,7 +381,7 @@ interface ExecutionAttempt { attemptId; actionId; startedAt; finishedAt?; receip
 ### R6-04 · P1 · 依赖 R6-01、R4-02 与桌面外壳选型 — 独立的电脑操作辅助程序
 
 - **目标**：本机电脑操作的系统权限只集中在一个小的、单独签名的原生程序里，便于审计和撤销。
-- **阻塞决策**：桌面外壳技术（Tauri 或 Electron）；是否需要通讯录、消息等额外权限（默认不申请）。
+- **阻塞决策**：桌面外壳技术（Tauri 或 Electron，与 R5-06 的选型记录保持一致）；是否需要通讯录、消息等额外权限（默认不申请）。
 - **文件**：`native/computer-helper-macos/`（新，Swift）、`src/computer/helper-client.ts`（新）、`src/computer/policy.ts`（新）、`src/capabilities/gateway.ts`。
 - **合同草案**：
   - 辅助程序只申请屏幕录制、辅助功能、Apple Events；桌面外壳与 Node 宿主不申请这些权限。
@@ -319,5 +389,11 @@ interface ExecutionAttempt { attemptId; actionId; startedAt; finishedAt?; receip
   - `ComputerPolicy { allowedBundleIds: string[]; deniedBundleIds: string[] }`，默认禁止密码管理器、银行类应用、系统设置与终端；运行时显示指示，用户一键停止即撤销所有租约。
   - 本机命令执行先做 shell 语法解析，再按只读、写入、联网三级判断是否需要审批；引入解析依赖时按 AGENTS.md 写明必要性。
   - 截图只在任务期间保留，默认不持久化；审计日志记录动作、目标应用和时间，不记录键入的原文。
-- **测试**：无令牌或租约过期的请求被拒；禁止名单中的应用被拒；用户接管后 Bot 请求失败；命令分级用例（`ls`、`rm -rf`、`curl | sh`、带重定向和管道的组合）。
+  - **本机执行安全层（2026-10-17 Cue 对照）**：
+    - 文件操作只允许在用户授权的根目录内进行（沿用 Gateway 的 `authorizeSource` 根目录校验），并有受保护路径清单（默认包括 `~/.ssh`、钥匙串目录、Dailybot 数据目录）；路径先规范化，再拒绝符号链接逃逸。
+    - 写入、改名、删除前保存恢复快照 `RecoverySnapshot { snapshotId; taskId; path; beforeHash; storedAt }`，用户可以在任务记录里一键撤销；快照有保留期限和总量上限（命名常量）。
+    - 声明需要隔离的任务（例如改动代码仓库）在独立 git worktree 中执行，结束后由用户决定合并或丢弃。
+    - 终端正在运行交互程序时，新指令只作为输入送入并标注，不当作新命令执行。
+    - 危险命令清单（如 `rm -rf /`、写入裸磁盘设备）在语法解析之后匹配，命中即拒绝，不进入审批。
+- **测试**：无令牌或租约过期的请求被拒；禁止名单中的应用被拒；用户接管后 Bot 请求失败；命令分级用例（`ls`、`rm -rf`、`curl | sh`、带重定向和管道的组合）；授权根目录外与符号链接逃逸被拒；受保护路径写入被拒；写入后可以撤销恢复原内容；危险命令即使被引号或变量包装也能识别。
 - **验收证据**：真实 Mac 上一次受控操作（选定一个应用），含停止与接管；系统设置里只有辅助程序持有上述权限的截图。
