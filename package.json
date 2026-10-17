@@ -7,7 +7,7 @@
     "node": ">=24.19.0"
   },
   "scripts": {
-    "dev": "node --import tsx src/app/server.ts",
+    "dev": "node --import tsx src/app/server.ts --dev",
     "start": "node dist/server/app/server.js",
     "dev:web": "vite --host 127.0.0.1",
     "typecheck": "tsc --noEmit",
