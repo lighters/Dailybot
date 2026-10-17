@@ -1,41 +1,19 @@
 import { newRequestId } from './request-id';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { ActionProposal, BotDefinition, ChatMessage, TaskRecord } from '../../src/contracts/domain';
+import type { BotDefinition, TaskRecord } from '../../src/contracts/domain';
 import type { TaskStep } from '../../src/contracts/events.js';
 import { api } from './api';
 import { BotCreate } from './BotCreate';
 import { BotProfile } from './BotProfile';
 import { TaskPanel } from './TaskPanel';
 import { ModelPanel } from './ModelPanel';
-import { ModelUsageBadge } from './ModelUsage';
 import { Onboarding } from './Onboarding';
 import { BotDetails } from './BotDetails';
-import { MessageContent } from './MessageContent';
 import { eventsTouch, subscribeProductEvents } from './events';
 import { Icon } from './icons';
-import { DelegationCard, DelegationPicker, eligibleDelegationBots } from './Delegation';
-import { TaskArtifactLink, TaskLibrarySnapshot } from './TaskArtifacts';
-import { TaskSteps } from './TaskSteps';
-import { ProposalCard } from './ProposalCard';
-import {
-  TaskOutcome,
-  RoutineExecution,
-  scheduledExecutionLabel,
-  friendlyTaskError,
-  taskOutcome,
-  type PresentedTask,
-} from './task-outcome';
-type Chat = {
-  bot: BotDefinition;
-  messages: ChatMessage[];
-  tasks: TaskRecord[];
-  delegatedTasks?: TaskRecord[];
-  proposals?: ActionProposal[];
-  hasMore?: boolean;
-};
-function Avatar({ bot, big = false }: { bot: BotDefinition; big?: boolean }) {
-  return <span className={`avatar ${big ? 'big' : ''}`} style={{ background: bot.color }}>{<Icon name="spark"/>}</span>;
-}
+import { DelegationPicker, eligibleDelegationBots } from './Delegation';
+import { Avatar, ChatMessages, type Chat } from './ChatMessages';
+import { taskOutcome, type PresentedTask } from './task-outcome';
 
 export function App() {
   const [bots, setBots] = useState<BotDefinition[]>([]); const [selected, setSelected] = useState(localStorage.getItem('dailybot.selected') ?? '');
@@ -240,170 +218,27 @@ export function App() {
       <div className="header-actions"><button className="icon-button" title="编辑 Bot" aria-label="编辑 Bot" disabled={!current} onClick={() => setEditing(true)}><Icon name="settings"/></button><button className={`icon-button ${showTasks ? 'active' : ''}`} title="工作记录" aria-label="工作记录" onClick={() => { setShowTasks(!showTasks); setDetailsOpen(false); }} aria-pressed={showTasks}><Icon name="history"/></button><button className="icon-button" title="Bot 详情" aria-label="Bot 详情" onClick={() => { setDetailsOpen(!detailsOpen); setShowTasks(false); }} aria-pressed={detailsOpen}><Icon name="panel"/></button></div>
     </header>
     <div className="workspace-content"><section className="conversation" aria-label="独立 Bot 聊天">
-      <div className="messages" aria-live="polite">{current && chat?.bot.botId === selected && <>
-        {chat.hasMore && <div className="history-notice">仅显示最近 200 条消息</div>}
-        {chat.messages.filter(m => m.role === 'user').length === 0 && <div className="welcome"><Avatar bot={current} big/><span className="eyebrow">你的日常，从这里开始</span><h1>一件事，一个好帮手。</h1><p>{current.purpose}</p><div className="starter-actions"><button onClick={() => updateDraft('帮我梳理今天的工作重点')}><Icon name="check"/>梳理工作重点</button><button onClick={() => updateDraft('帮我准备下一场会议')}><Icon name="calendar"/>准备一场会议</button><button onClick={() => setCreating(true)}><Icon name="plus"/>创建专属 Bot</button></div></div>}
-        {chat.messages.filter(message => message.role !== 'system').map(message => {
-          const record = chat.tasks.find(t => t.taskId === message.taskId) as PresentedTask | undefined;
-          const creation = record?.createdBotId;
-          const scheduledLabel = record && scheduledExecutionLabel(record);
-          const userLabel = record?.origin === 'delegation' ? '来自主助手的任务' : scheduledLabel || '你';
-          const author = message.role === 'user' ? userLabel : current.name;
-          const messageTime = new Date(message.createdAt).toLocaleTimeString('zh-CN', {
-            hour: '2-digit',
-            minute: '2-digit',
-            timeZone: 'Asia/Shanghai',
-          });
-          const isFailedReply = record && taskOutcome(record).reply === 'failed' && /model_error/i.test(message.content);
-          const displayContent = isFailedReply ? friendlyTaskError(record) ?? '聊天回复未完成。' : message.content;
-
-          return (
-            <article
-              className={`message ${message.role} ${
-                record?.origin === 'routine'
-                  ? 'scheduled-message'
-                  : record?.origin === 'delegation'
-                    ? 'delegated-message'
-                    : ''
-              }`}
-              id={record ? `task-message-${record.taskId}-${message.role}` : undefined}
-              tabIndex={-1}
-              key={message.id}
-            >
-              <div className="message-label">
-                {author}
-                <time dateTime={message.createdAt}>{messageTime}</time>
-              </div>
-              {message.role === 'user' && record && scheduledLabel && (
-                <div className="scheduled-chat-context">
-                  <RoutineExecution task={record} showLabel={false} />
-                  <TaskOutcome task={record} />
-                </div>
-              )}
-              {message.role === 'assistant' && record && (
-                <>
-                  <TaskSteps steps={taskSteps[record.taskId]} />
-                  {chat.proposals
-                    ?.filter(p => p.taskId === record.taskId)
-                    .map(p => (
-                      <ProposalCard
-                        key={p.proposalId}
-                        proposal={p}
-                        onConfirm={handleConfirmProposal}
-                        onDismiss={handleDismissProposal}
-                        onOpenBot={switchBot}
-                      />
-                    ))}
-                </>
-              )}
-              <div className="message-body">
-                <MessageContent content={displayContent} />
-              </div>
-              {message.role === 'user' && record && (
-                <>
-                  <TaskLibrarySnapshot task={record} />
-                  <DelegationCard
-                    task={record}
-                    child={chat.delegatedTasks?.find(child => child.taskId === record.delegationResult?.childTaskId)}
-                    onOpenBot={switchBot}
-                  />
-                </>
-              )}
-              {message.role === 'assistant' && record && <ModelUsageBadge usage={record.modelUsage} />}
-              {message.role === 'assistant' && record && <TaskArtifactLink task={record} />}
-              {message.role === 'assistant' && creation && (
-                <button className="created-bot-link" onClick={() => switchBot(creation)}>
-                  打开 {bots.find(b => b.botId === creation)?.name ?? '新 Bot'} 的聊天 <Icon name="arrow" />
-                </button>
-              )}
-              {message.role === 'assistant' && record?.routineResult && !record.replyRetryOf && (
-                <div className="routine-receipt-group">
-                  <button
-                    className="routine-receipt"
-                    onClick={() => {
-                      setDetailsOpen(true);
-                      setShowTasks(false);
-                    }}
-                  >
-                    <Icon name="calendar" />
-                    <span>
-                      <strong>{record.routineResult.summary}</strong>
-                      <TaskOutcome task={record} />
-                      <small>查看例行任务</small>
-                    </span>
-                    <Icon name="chevron" />
-                  </button>
-                  {taskOutcome(record).canRetry && (
-                    <button
-                      className="retry-reply-button"
-                      disabled={Boolean(retryingTaskId)}
-                      onClick={() => void retryReply(record.taskId)}
-                    >
-                      重试聊天回复
-                    </button>
-                  )}
-                </div>
-              )}
-            </article>
-          );
-        })}
-        {(chat.tasks as PresentedTask[])
-          .filter(t => t.routineResult && !t.replyRetryOf && !chat.messages.some(m => m.taskId === t.taskId && m.role === 'assistant'))
-          .map(t => (
-            <div key={t.taskId} className="routine-receipt-group">
-              <button
-                className="routine-receipt"
-                onClick={() => {
-                  setDetailsOpen(true);
-                  setShowTasks(false);
-                }}
-              >
-                <Icon name="calendar" />
-                <span>
-                  <strong>{t.routineResult!.summary}</strong>
-                  <TaskOutcome task={t} />
-                  <small>查看例行任务</small>
-                </span>
-              </button>
-              {friendlyTaskError(t) && <p className="receipt-reply-error">{friendlyTaskError(t)}</p>}
-              {taskOutcome(t).canRetry && (
-                <button
-                  className="retry-reply-button"
-                  disabled={Boolean(retryingTaskId)}
-                  onClick={() => void retryReply(t.taskId)}
-                >
-                  {retryingTaskId === t.taskId ? '正在请求重试…' : '重试聊天回复'}
-                </button>
-              )}
-            </div>
-          ))}
-        {chat.tasks
-          .filter(t => ['queued', 'running'].includes(t.status))
-          .map(t => {
-            const partialText = deltas[t.taskId];
-            return (
-              <div key={t.taskId} className="running-task-card">
-                <ModelUsageBadge usage={t.modelUsage} />
-                <TaskSteps steps={taskSteps[t.taskId]} />
-                {partialText && (
-                  <article className="message assistant streaming-message">
-                    <div className="message-label">
-                      {current.name}
-                      <span className="streaming-indicator">回复中…</span>
-                    </div>
-                    <div className="message-body">
-                      <MessageContent content={partialText} />
-                    </div>
-                  </article>
-                )}
-                <div className="working">
-                  <span className="working-dots"><i /><i /><i /></span>
-                  {current.name} 正在处理 <span>任务会持续保存</span>
-                </div>
-              </div>
-            );
-          })}
-      </>}{!chat && <p className="muted loading">正在加载聊天…</p>}<div ref={bottom}/></div>
+      <div className="messages" aria-live="polite">
+        {current && chat?.bot.botId === selected && (
+          <ChatMessages
+            bot={current}
+            bots={bots}
+            chat={chat}
+            taskSteps={taskSteps}
+            deltas={deltas}
+            retryingTaskId={retryingTaskId}
+            onDraft={updateDraft}
+            onCreateBot={() => setCreating(true)}
+            onOpenBot={switchBot}
+            onOpenRoutines={() => { setDetailsOpen(true); setShowTasks(false); }}
+            onRetry={id => void retryReply(id)}
+            onConfirmProposal={handleConfirmProposal}
+            onDismissProposal={handleDismissProposal}
+          />
+        )}
+        {!chat && <p className="muted loading">正在加载聊天…</p>}
+        <div ref={bottom}/>
+      </div>
       <div className="composer-area">{current?.isMain && current.status === 'active' && <div className="composer-tools"><button className={delegationOpen ? 'selected' : ''} aria-expanded={delegationOpen} disabled={sending} onClick={() => setDelegationOpen(!delegationOpen)}><Icon name="bot"/>交给 Bot</button></div>}{delegationOpen && current?.isMain && current.status === 'active' && <DelegationPicker bots={delegationBots} draft={draft} busy={sending} onSend={content => sendContent(content, true)} onClose={() => setDelegationOpen(false)}/>} {error && <div className="error-banner" role="alert">{error}<button onClick={() => { setError(''); void refresh(); }}>重新连接</button></div>}
         {current?.status !== 'active' && current ? <div className="archived-notice">此 Bot 已归档，聊天记录仍保留。<button onClick={() => setEditing(true)}>恢复 Bot</button></div> : <form className="composer" onSubmit={send}>
           <textarea ref={composerInput} id="chat-composer" aria-label="交代任务" placeholder={current ? `给 ${current.name} 交代一件事…` : '交代一件事…'} value={draft} maxLength={8000} onChange={e => updateDraft(e.target.value)} disabled={sending} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void send(e); } }}/>
