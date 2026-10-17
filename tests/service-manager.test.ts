@@ -1,0 +1,238 @@
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, expect, test } from 'vitest';
+import { tryAcquireHostLock } from '../src/app/host-lock.js';
+import type { HealthReport } from '../src/app/health.js';
+import type { RunResult, ServiceRunner } from '../src/service/launchctl.js';
+import { ServiceError, ServiceManager, type ServiceDeps } from '../src/service/manager.js';
+import { servicePaths } from '../src/service/paths.js';
+
+const PID = 4242;
+const BUILD = { commit: 'abc1234', builtAt: '2026-10-17T00:00:00.000Z', dirty: false };
+const TARGET = 'gui/501/com.dailybot.host';
+const OK: RunResult = { code: 0, stdout: '', stderr: '' };
+const NOT_LOADED: RunResult = { code: 113, stdout: '', stderr: '' };
+const LOADED_OUTPUT = `\tstate = running\n\tpid = ${PID}\n\tlast exit code = 0\n`;
+
+let root: string;
+let home: string;
+let repoRoot: string;
+let calls: string[][];
+let loaded: boolean;
+let portBusy: boolean;
+let health: HealthReport | null;
+
+function fakeRunner(): ServiceRunner {
+  return {
+    async launchctl(args): Promise<RunResult> {
+      calls.push(args);
+      if (args[0] === 'bootstrap') loaded = true;
+      if (args[0] === 'bootout') loaded = false;
+      if (args[0] === 'print') return loaded ? { ...OK, stdout: LOADED_OUTPUT } : NOT_LOADED;
+      return OK;
+    },
+  };
+}
+
+function deps(overrides: Partial<ServiceDeps> = {}): ServiceDeps {
+  return {
+    home,
+    uid: 501,
+    repoRoot,
+    nodePath: process.execPath,
+    nodeVersion: 'v26.11.1',
+    runner: fakeRunner(),
+    portInUse: async () => portBusy,
+    fetchHealth: async () => health,
+    devDataDir: join(repoRoot, '.dailybot'),
+    ...overrides,
+  };
+}
+
+const lanOff = { lan: false, importChoice: 'skip' } as const;
+const mutating = () => calls.filter((args) => args[0] !== 'print');
+
+function healthWith(commit: string): HealthReport {
+  return {
+    ok: true,
+    reasons: [],
+    version: { ...BUILD, commit },
+    schemaVersion: 1,
+    uptimeSec: 5,
+    scheduler: { routineTickAt: null, dispatcherTickAt: null },
+  };
+}
+
+beforeEach(async () => {
+  root = await mkdtemp(join(tmpdir(), 'dailybot-service-'));
+  home = join(root, 'home');
+  repoRoot = join(root, 'repo');
+  mkdirSync(join(repoRoot, 'dist', 'server', 'app'), { recursive: true });
+  mkdirSync(join(repoRoot, 'dist', 'web'), { recursive: true });
+  writeFileSync(join(repoRoot, 'dist', 'server', 'app', 'server.js'), '');
+  writeFileSync(join(repoRoot, 'dist', 'web', 'index.html'), '');
+  writeFileSync(join(repoRoot, 'dist', 'build-info.json'), JSON.stringify(BUILD));
+  calls = [];
+  loaded = false;
+  portBusy = false;
+  health = null;
+});
+
+afterEach(async () => {
+  await rm(root, { recursive: true, force: true });
+});
+
+test('install writes the plist, bootstraps and creates 0700 data and log dirs', async () => {
+  const result = await new ServiceManager(deps()).install(lanOff);
+  const paths = servicePaths(home);
+  expect(result.changed).toBe(true);
+  expect(readFileSync(paths.plist, 'utf8')).toContain('DAILYBOT_DATA_DIR');
+  expect(mutating()).toEqual([['bootstrap', 'gui/501', paths.plist]]);
+  expect(statSync(paths.dataDir).mode & 0o777).toBe(0o700);
+  expect(existsSync(paths.logDir)).toBe(true);
+});
+
+test('repeated install with the same config changes nothing', async () => {
+  const manager = new ServiceManager(deps());
+  await manager.install(lanOff);
+  calls = [];
+  const second = await manager.install(lanOff);
+  expect(second.changed).toBe(false);
+  expect(mutating()).toEqual([]);
+});
+
+test('install with --lan rewrites the plist and restarts', async () => {
+  const manager = new ServiceManager(deps());
+  await manager.install(lanOff);
+  portBusy = true;
+  calls = [];
+  const result = await manager.install({ lan: true, importChoice: 'skip' });
+  expect(result.changed).toBe(true);
+  expect(readFileSync(servicePaths(home).plist, 'utf8')).toContain('0.0.0.0');
+  expect(mutating().map((args) => args[0])).toEqual(['bootout', 'bootstrap']);
+});
+
+test('install refuses without build output', async () => {
+  await rm(join(repoRoot, 'dist', 'web', 'index.html'));
+  await expect(new ServiceManager(deps()).install(lanOff)).rejects.toThrow('请先运行 pnpm build');
+});
+
+test('install refuses an old node version', async () => {
+  const manager = new ServiceManager(deps({ nodeVersion: 'v24.18.9' }));
+  await expect(manager.install(lanOff)).rejects.toThrow('需要 Node 24.19 或更高版本');
+});
+
+test('install refuses when the data directory lock is held', async () => {
+  const dataDir = servicePaths(home).dataDir;
+  mkdirSync(dataDir, { recursive: true });
+  const lock = tryAcquireHostLock(dataDir);
+  try {
+    await expect(new ServiceManager(deps()).install(lanOff)).rejects.toThrow('Dailybot 数据目录已由另一个宿主占用');
+  } finally {
+    lock?.release();
+  }
+});
+
+test('install refuses when port 4317 belongs to another process', async () => {
+  portBusy = true;
+  await expect(new ServiceManager(deps()).install(lanOff)).rejects.toThrow('端口 4317 已被其他程序占用');
+  expect(mutating()).toEqual([]);
+});
+
+test('json install requires an explicit import choice', async () => {
+  mkdirSync(join(repoRoot, '.dailybot'));
+  const attempt = new ServiceManager(deps()).install({ lan: false, importChoice: 'ask' });
+  await expect(attempt).rejects.toThrow(new ServiceError('请使用 --import-dev-data 或 --no-import 明确选择'));
+});
+
+test('import copies the dev data and leaves the source untouched', async () => {
+  const source = join(repoRoot, '.dailybot');
+  mkdirSync(source);
+  writeFileSync(join(source, 'product.sqlite'), 'db');
+  writeFileSync(join(source, 'credentials.json'), '{}');
+  const result = await new ServiceManager(deps()).install({ lan: false, importChoice: 'import' });
+  const target = servicePaths(home).dataDir;
+  expect(result.imported).toBe(true);
+  expect(readFileSync(join(target, 'product.sqlite'), 'utf8')).toBe('db');
+  expect(existsSync(join(target, 'credentials.json'))).toBe(true);
+  expect(existsSync(join(source, 'product.sqlite'))).toBe(true);
+  expect(existsSync(join(source, 'credentials.json'))).toBe(true);
+});
+
+test('import asks through confirmImport when the choice is ask', async () => {
+  mkdirSync(join(repoRoot, '.dailybot'));
+  const asked: string[] = [];
+  const confirmImport = async (source: string) => {
+    asked.push(source);
+    return false;
+  };
+  const result = await new ServiceManager(deps({ confirmImport })).install({ lan: false, importChoice: 'ask' });
+  expect(asked).toEqual([join(repoRoot, '.dailybot')]);
+  expect(result.imported).toBe(false);
+});
+
+test('import refuses while pnpm dev holds the dev data directory', async () => {
+  const source = join(repoRoot, '.dailybot');
+  mkdirSync(source);
+  const lock = tryAcquireHostLock(source);
+  try {
+    const attempt = new ServiceManager(deps()).install({ lan: false, importChoice: 'import' });
+    await expect(attempt).rejects.toThrow('请先停止正在使用 .dailybot 的 pnpm dev');
+  } finally {
+    lock?.release();
+  }
+});
+
+test('uninstall boots out and removes the plist but keeps data and logs', async () => {
+  const manager = new ServiceManager(deps());
+  await manager.install(lanOff);
+  const paths = servicePaths(home);
+  const result = await manager.uninstall();
+  expect(result).toEqual({ removed: true, dataDir: paths.dataDir, logDir: paths.logDir });
+  expect(existsSync(paths.plist)).toBe(false);
+  expect(existsSync(paths.dataDir)).toBe(true);
+  expect(existsSync(paths.logDir)).toBe(true);
+  expect(calls.some((args) => args[0] === 'bootout')).toBe(true);
+});
+
+test('status reports running state, version and restart-needed', async () => {
+  const manager = new ServiceManager(deps());
+  await manager.install(lanOff);
+  health = healthWith('old0000');
+  const status = await manager.status();
+  expect(status).toMatchObject({ installed: true, running: true, pid: PID, port: 4317, lan: false, restartNeeded: true });
+  expect(status.builtVersion).toEqual(BUILD);
+  expect(status.version?.commit).toBe('old0000');
+  expect(status.problems).toEqual([]);
+});
+
+test('status does not throw when nothing is installed', async () => {
+  const status = await new ServiceManager(deps()).status();
+  expect(status).toMatchObject({ installed: false, running: false, health: null, restartNeeded: false });
+});
+
+test('status reports missing node or repo paths', async () => {
+  const manager = new ServiceManager(deps());
+  await manager.install(lanOff);
+  await rm(join(repoRoot, 'dist', 'server', 'app', 'server.js'));
+  const status = await manager.status();
+  expect(status.problems).toEqual(['服务定义中的路径已失效，请重新运行 pnpm service install']);
+});
+
+test('stop uses bootout and restart uses kickstart -k', async () => {
+  const manager = new ServiceManager(deps());
+  await manager.install(lanOff);
+  calls = [];
+  await manager.restart();
+  expect(mutating()).toEqual([['kickstart', '-k', TARGET]]);
+  calls = [];
+  await manager.stop();
+  expect(mutating()).toEqual([['bootout', TARGET]]);
+  await expect(manager.restart()).rejects.toThrow('服务未安装');
+});
+
+test('start refuses when the plist does not exist', async () => {
+  await expect(new ServiceManager(deps()).start()).rejects.toThrow('服务未安装，请先运行 pnpm service install');
+});
