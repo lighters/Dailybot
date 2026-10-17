@@ -1,4 +1,5 @@
 import { afterEach, expect, test } from 'vitest';
+import { existsSync } from 'node:fs';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -49,6 +50,18 @@ test('computeHealth reports each stalled scheduler with a reason', () => {
   expect(both.reasons).toHaveLength(2);
 });
 
+test('computeHealth does not report a fresh host as stalled before the first ticks', () => {
+  const report = computeHealth({ ...base, startedAt: ago(5000), routineTickAt: null, dispatcherTickAt: null });
+  expect(report.ok).toBe(true);
+  expect(report.reasons).toEqual([]);
+});
+
+test('computeHealth reports both schedulers when neither ticked since a long-ago start', () => {
+  const report = computeHealth({ ...base, startedAt: ago(SCHEDULER_STALL_MS + 1000), routineTickAt: null, dispatcherTickAt: null });
+  expect(report.ok).toBe(false);
+  expect(report.reasons).toEqual(['Routine 调度器超过 30 秒未执行', '任务分发器超过 30 秒未执行']);
+});
+
 test('GET /api/health returns version and scheduler times from a running app', async () => {
   dir = await mkdtemp(join(tmpdir(), 'dailybot-health-'));
   app = await openApplication({ dataDir: dir, delayMs: 5 });
@@ -67,7 +80,8 @@ test('unpaired LAN request to /api/health is rejected', async () => {
   app = await openApplication({ dataDir: dir, delayMs: 5 });
   server = await createHttpServer(app, { dataDir: dir, bindHost: '0.0.0.0', allowedHosts: ['192.168.1.8'] });
   const reply = await server.inject({ url: '/api/health', headers: { host: '192.168.1.8:4317' } });
-  expect([401, 403]).toContain(reply.statusCode);
+  expect(reply.statusCode).toBe(401);
+  expect(reply.json().error).toBe('请先配对此设备');
 });
 
 test('tryAcquireHostLock returns undefined while a host holds the directory', async () => {
@@ -87,7 +101,7 @@ test('tryAcquireHostLock does not create a missing directory', async () => {
   const lock = tryAcquireHostLock(missing);
   expect(lock).toBeDefined();
   lock?.release();
-  expect(() => readBuildInfo(missing)).not.toThrow();
+  expect(existsSync(missing)).toBe(false);
 });
 
 test('readBuildInfo returns null for missing or malformed files', async () => {
