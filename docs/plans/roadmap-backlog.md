@@ -405,3 +405,4 @@ interface ExecutionAttempt { attemptId; actionId; startedAt; finishedAt?; receip
 - ~~**模型状态区分来源**~~：2026-10-18 已修复，只统计对话中的运行（聊天、交办、重试回复），跳过定时任务与摘要，用户停止的任务不算失败。
 - ~~**资料超过 100 篇时漏掉最新资料**~~：2026-10-18 已修复（手写笔记同样限制 100 篇，任务取全部资料中最新 6 篇），见 [g4 验收](../operations/g4-library-in-chat-acceptance.md)。
 - ~~**错误条按钮**~~：2026-10-18 已修复，只有连接中断时显示“重新连接”，其他错误显示“关闭”。
+- **合并对比度覆盖样式**：`styles.css` 与 `details.css` 末尾的“Contrast”段覆盖了旧的浅灰与小字号；下一次整理轮把它们并回原规则，并删除覆盖段。
