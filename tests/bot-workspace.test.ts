@@ -104,7 +104,7 @@ test('routine actions enforce current bot scope, explicit intent, cancellation a
   expect(() => app.workspace.executeForTask(denied.taskId, { action: 'create', name: '误建', prompt: '准备', schedule: { kind: 'interval', intervalMinutes: 5 } })).toThrow('未授权');
   const cancelled = app.tasks.send(bot.botId, '删除这个计划', 'cancelled-r-task'); app.tasks.patch(cancelled.taskId, { status: 'cancelled' });
   expect(() => app.workspace.executeForTask(cancelled.taskId, { action: 'delete', routineId: routine.id })).toThrow('停止');
-  const automated = app.tasks.send(bot.botId, '每天帮我准备会议资料', 'recursive-r-task', undefined, 'routine');
+  const automated = app.tasks.send(bot.botId, '每天帮我准备会议资料', 'recursive-r-task', { origin: 'routine' });
   expect(() => app.workspace.executeForTask(automated.taskId, { action: 'create', name: '递归', prompt: '准备', schedule: { kind: 'interval', intervalMinutes: 5 } })).toThrow('未授权');
 });
 

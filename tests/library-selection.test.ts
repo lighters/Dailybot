@@ -53,16 +53,16 @@ function setup() {
 
 test('a message carries only the chosen notes, never another Bot’s, and the snapshot lists the same set', () => {
   const { tasks, bot } = setup();
-  const chosen = tasks.send(bot.botId, '只看这两篇', 'chosen', undefined, 'chat', undefined, undefined, { noteIds: ['n7', 'n0', 'foreign'] });
+  const chosen = tasks.send(bot.botId, '只看这两篇', 'chosen', { noteIds: ['n7', 'n0', 'foreign'] });
   expect(chosen.libraryContext?.map(n => n.id)).toEqual(['n0', 'n7']);
   expect(chosen.librarySnapshot?.map(n => n.noteId)).toEqual(['n0', 'n7']);
-  const none = tasks.send(bot.botId, '这次不带资料', 'none', undefined, 'chat', undefined, undefined, { noteIds: [] });
+  const none = tasks.send(bot.botId, '这次不带资料', 'none', { noteIds: [] });
   expect(none.libraryContext).toEqual([]);
   expect(none.librarySnapshot).toEqual([]);
   const plain = tasks.send(bot.botId, '照常', 'plain');
   expect(plain.libraryContext?.map(n => n.id)).toEqual(['n2', 'n3', 'n4', 'n5', 'n6', 'n7']);
   const seven = ['n0', 'n1', 'n2', 'n3', 'n4', 'n5', 'n6'];
-  expect(() => tasks.send(bot.botId, '太多', 'many', undefined, 'chat', undefined, undefined, { noteIds: seven })).toThrow('6');
+  expect(() => tasks.send(bot.botId, '太多', 'many', { noteIds: seven })).toThrow('6');
 });
 
 test('POST /api/bots/:id/messages accepts noteIds and rejects a malformed list', async () => {

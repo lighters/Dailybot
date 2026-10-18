@@ -79,14 +79,15 @@ test('routine admission guard runs atomically and snapshots only current Bot rou
   store.put('bot-routine', 'deleted', { id: 'deleted', botId: bot.botId, name: 'Deleted', deleted: true });
   store.put('bot-routine', 'foreign', { id: 'foreign', botId: 'another-bot', name: 'Foreign' });
   const chatBefore = tasks.chat(bot.botId);
-  expect(() => tasks.send(bot.botId, 'Blocked', 'blocked', () => { throw new Error('revision changed'); }, 'routine')).toThrow('revision changed');
+  const blocked = { guard: () => { throw new Error('revision changed'); }, origin: 'routine' as const };
+  expect(() => tasks.send(bot.botId, 'Blocked', 'blocked', blocked)).toThrow('revision changed');
   expect(tasks.list()).toHaveLength(0); expect(tasks.chat(bot.botId)).toEqual(chatBefore);
   expect((store.db.prepare('SELECT count(*) AS n FROM outbox').get() as { n: number }).n).toBe(0);
   let guarded = 0;
-  const admitted = tasks.send(bot.botId, 'Run', 'run', () => { guarded++; }, 'routine');
+  const admitted = tasks.send(bot.botId, 'Run', 'run', { guard: () => { guarded++; }, origin: 'routine' });
   expect(admitted.origin).toBe('routine');
   expect(admitted.routineContext).toEqual([{ id: 'legacy', name: 'Legacy', prompt: 'Prepare', revision: 1, schedule: { kind: 'interval', intervalMinutes: 10 }, paused: true }]);
-  tasks.send(bot.botId, 'Run', 'run', () => { throw new Error('should not re-admit'); }, 'routine');
+  tasks.send(bot.botId, 'Run', 'run', { guard: () => { throw new Error('should not re-admit'); }, origin: 'routine' });
   expect(guarded).toBe(1); expect(tasks.list()).toHaveLength(1);
   store.put('bot-routine', 'legacy', { id: 'legacy', botId: bot.botId, name: 'Changed', prompt: 'Changed', intervalMinutes: 20, revision: 2, paused: false });
   expect(tasks.get(admitted.taskId).routineContext?.[0].name).toBe('Legacy');

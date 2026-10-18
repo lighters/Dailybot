@@ -115,6 +115,6 @@ export class SummaryService {
       fullPrompt.length > 24000 ? fullPrompt.slice(0, 24000) : fullPrompt;
 
     const requestId = `summary:${botId}:${throughSeq}:${maxSeq}`;
-    return this.tasks.send(botId, prompt, requestId, undefined, 'summary');
+    return this.tasks.send(botId, prompt, requestId, { origin: 'summary' });
   }
 }

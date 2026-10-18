@@ -22,7 +22,7 @@ test('missing time asks a question without mutation, discussion and scheduled or
  const main=app.bots.list().find(b=>b.isMain)!;
  const missing=await chat(main.botId,'创建一个定时计划，帮我整理会议');expect(missing.status).toBe('succeeded');expect(missing.response).toContain('补充执行时间');
  await chat(main.botId,'如何创建一个定时计划？');expect(app.workspace.details(main.botId).routines).toHaveLength(0);
- const scheduled=app.tasks.send(main.botId,'每天上午9点帮我准备会议','scheduled',undefined,'routine');await app.waitForTask(scheduled.taskId);
+ const scheduled=app.tasks.send(main.botId,'每天上午9点帮我准备会议','scheduled', { origin: 'routine' });await app.waitForTask(scheduled.taskId);
  expect(app.workspace.details(main.botId).routines).toHaveLength(0);expect(app.tasks.get(scheduled.taskId).routineResult).toBeUndefined();
 });
 test('committed routine receipt remains available when reply request exceeds task budget',async()=>{

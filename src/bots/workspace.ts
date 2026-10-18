@@ -265,10 +265,18 @@ export class WorkspaceService {
             paused: nextRunAt === undefined, nextRunAt, updatedAt: new Date().toISOString() });
         };
         // Revision scopes the occurrence so updates/pause-resume cannot reuse a stale admission.
-        const task = this.tasks.send(routine.botId, routine.prompt, `routine:${routine.id}:v${routine.revision}:${routine.nextRunAt}`, () => {
-          const latest = this.routine(routine.botId, routine.id);
-          if (latest.revision !== routine.revision || latest.paused || latest.nextRunAt !== routine.nextRunAt || this.bots.get(routine.botId).status !== 'active') throw new AppError('计划已变更，忽略过期执行', 409);
-        }, 'routine', { routineId: routine.id, routineName: routine.name, scheduledAt: routine.nextRunAt!, revision: routine.revision }, advance);
+        const task = this.tasks.send(routine.botId, routine.prompt, `routine:${routine.id}:v${routine.revision}:${routine.nextRunAt}`, {
+          guard: () => {
+            const latest = this.routine(routine.botId, routine.id);
+            const stale = latest.revision !== routine.revision || latest.paused || latest.nextRunAt !== routine.nextRunAt;
+            if (stale || this.bots.get(routine.botId).status !== 'active') throw new AppError('计划已变更，忽略过期执行', 409);
+          },
+          origin: 'routine',
+          routineExecution: {
+            routineId: routine.id, routineName: routine.name, scheduledAt: routine.nextRunAt!, revision: routine.revision,
+          },
+          onAdmitted: advance,
+        });
         // Older hosts could crash between admission and cursor advancement. Repair the
         // cursor using the original once result; never admit a second task for that due time.
         const current = this.routine(routine.botId, routine.id);

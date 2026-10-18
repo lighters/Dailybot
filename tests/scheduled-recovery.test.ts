@@ -74,18 +74,20 @@ test('cursor failure rolls back task, message, outbox and occurrence request tog
       schedule: { kind: 'interval', intervalMinutes: 5 }, nextRunAt: '2026-01-01T00:00:00.000Z' };
     store.put('bot-routine', routine.id, routine); const chatBefore = tasks.chat(bot.botId);
     const execution = { routineId: routine.id, routineName: routine.name, scheduledAt: routine.nextRunAt, revision: routine.revision };
-    expect(() => tasks.send(bot.botId, routine.prompt, 'atomic-occurrence', undefined, 'routine', execution, task => {
+    const occurrence = { origin: 'routine' as const, routineExecution: execution };
+    expect(() => tasks.send(bot.botId, routine.prompt, 'atomic-occurrence', { ...occurrence, onAdmitted: task => {
       store.put('bot-routine', routine.id, { ...routine, lastTaskId: task.taskId, nextRunAt: '2030-01-01T00:00:00.000Z' });
       throw new Error('cursor write interrupted');
-    })).toThrow('cursor write interrupted');
+    } })).toThrow('cursor write interrupted');
     expect(tasks.list()).toHaveLength(0); expect(tasks.chat(bot.botId)).toEqual(chatBefore); expect(store.get('bot-routine', routine.id)).toEqual(routine);
     expect((store.db.prepare('SELECT count(*) AS n FROM outbox').get() as { n: number }).n).toBe(0);
     let writes = 0;
-    const admitted = tasks.send(bot.botId, routine.prompt, 'atomic-occurrence', undefined, 'routine', execution, task => {
+    const admitted = tasks.send(bot.botId, routine.prompt, 'atomic-occurrence', { ...occurrence, onAdmitted: task => {
       writes++; store.put('bot-routine', routine.id, { ...routine, lastTaskId: task.taskId, nextRunAt: '2030-01-01T00:00:00.000Z' });
-    });
+    } });
     expect(tasks.list()).toHaveLength(1); expect(store.get<BotRoutine>('bot-routine', routine.id)?.lastTaskId).toBe(admitted.taskId);
-    expect(tasks.send(bot.botId, routine.prompt, 'atomic-occurrence', undefined, 'routine', execution, () => { writes++; }).taskId).toBe(admitted.taskId);
+    const repeat = tasks.send(bot.botId, routine.prompt, 'atomic-occurrence', { ...occurrence, onAdmitted: () => { writes++; } });
+    expect(repeat.taskId).toBe(admitted.taskId);
     expect(writes).toBe(1);
   } finally { store.close(); await rm(dir, { recursive: true, force: true }); }
 });
@@ -100,7 +102,7 @@ test('legacy admitted task with an unadvanced due cursor is repaired using its o
         schedule: { kind: 'interval', intervalMinutes: 5 }, nextRunAt: scheduledAt });
       // Reproduce the old persisted admission-before-cursor state without exposing a
       // non-atomic boundary in the new implementation.
-      id = tasks.send(bot.botId, 'Prepare meeting', `routine:legacy:v4:${scheduledAt}`, undefined, 'routine').taskId;
+      id = tasks.send(bot.botId, 'Prepare meeting', `routine:legacy:v4:${scheduledAt}`, { origin: 'routine' }).taskId;
     } finally { store.close(); }
     const child = worker('recover', dir, 'legacy', id!); children.push(child); const result = await message(child, 'recovered'); await stopped(child);
     expect(result.task.taskId).toBe(id!); expect(result.task.status).toBe('succeeded'); expect(result.tasks).toHaveLength(1); expect(result.replies).toBe(1);

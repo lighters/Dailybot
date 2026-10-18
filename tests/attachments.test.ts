@@ -72,9 +72,9 @@ test('a message carries its attachments in the frozen snapshot and consumes them
   const attachment = await library.attach(botId, { requestId: 'a', fileName: '本次.md', content: '本次内容' });
   const other = bots.create({ name: '别的助手' }, 'other').bot.botId;
   const foreign = await library.attach(other, { requestId: 'f', fileName: '别人的.md', content: '不该出现' });
-  const steal = () => tasks.send(botId, '偷看', 'steal', undefined, 'chat', undefined, undefined, { attachmentIds: [foreign.id] });
+  const steal = () => tasks.send(botId, '偷看', 'steal', { attachmentIds: [foreign.id] });
   await rejects(steal, 400, '附件不存在');
-  const task = tasks.send(botId, '看看这两份', 'send', undefined, 'chat', undefined, undefined, { attachmentIds: [attachment.id] });
+  const task = tasks.send(botId, '看看这两份', 'send', { attachmentIds: [attachment.id] });
   expect(task.libraryContext).toEqual([
     { id: note.id, title: '长期资料.md', content: '长期内容', revision: 1, fileName: '长期资料.md', truncated: false },
     { id: attachment.id, title: '本次.md', content: '本次内容', revision: 1, fileName: '本次.md', truncated: false, attachment: true },
@@ -82,9 +82,9 @@ test('a message carries its attachments in the frozen snapshot and consumes them
   expect(task.librarySnapshot?.map(s => s.noteId)).toEqual([note.id, attachment.id]);
   expect(library.attachments(botId)).toEqual([]);
   expect(store.get('bot-library-rev', `${attachment.id}:1`)).toBeTruthy();
-  const replay = tasks.send(botId, '看看这两份', 'send', undefined, 'chat', undefined, undefined, { attachmentIds: [attachment.id] });
+  const replay = tasks.send(botId, '看看这两份', 'send', { attachmentIds: [attachment.id] });
   expect(replay.taskId).toBe(task.taskId);
-  const again = () => tasks.send(botId, '再用', 'again', undefined, 'chat', undefined, undefined, { attachmentIds: [attachment.id] });
+  const again = () => tasks.send(botId, '再用', 'again', { attachmentIds: [attachment.id] });
   await rejects(again, 400, '附件不存在');
 });
 
@@ -93,13 +93,13 @@ test('attachments count toward the six-note limit, and unsent ones are swept aft
   const extra = await library.attach(botId, { requestId: 'extra', fileName: '第七.md', content: '第七' });
   const ids = store.listWhere<{ id: string }>('bot-library', { botId }).map(n => n.id);
   // Choosing nothing leaves room for the attachment: the newest five notes plus it.
-  const trimmed = tasks.send(botId, '默认', 'default', undefined, 'chat', undefined, undefined, { attachmentIds: [extra.id] });
+  const trimmed = tasks.send(botId, '默认', 'default', { attachmentIds: [extra.id] });
   expect(trimmed.libraryContext?.map(n => n.id)).toEqual([...ids.slice(1), extra.id]);
   const seventh = await library.attach(botId, { requestId: 'seventh', fileName: '又一篇.md', content: '又一篇' });
   const explicit = { noteIds: ids, attachmentIds: [seventh.id] };
-  await rejects(() => tasks.send(botId, '七篇', 'seven', undefined, 'chat', undefined, undefined, explicit), 400, '6');
+  await rejects(() => tasks.send(botId, '七篇', 'seven', explicit), 400, '6');
   const choice = { noteIds: ids.slice(0, 5), attachmentIds: [seventh.id] };
-  const five = tasks.send(botId, '五篇加一', 'six', undefined, 'chat', undefined, undefined, choice);
+  const five = tasks.send(botId, '五篇加一', 'six', choice);
   expect(five.libraryContext).toHaveLength(6);
   const stale = await library.attach(botId, { requestId: 'stale', fileName: '旧.md', content: '旧' });
   const fresh = await library.attach(botId, { requestId: 'fresh', fileName: '新.md', content: '新' });

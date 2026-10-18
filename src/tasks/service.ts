@@ -22,6 +22,16 @@ import { listTaskSteps } from './steps.js';
 import type { BotCapabilityService } from '../bots/capabilities.js';
 import type { SummaryService } from '../bots/summary.js';
 
+/** Everything a message may carry besides its text; the HTTP route passes only the material fields. */
+export interface SendOptions {
+  guard?: () => void;
+  origin?: 'chat' | 'routine' | 'summary';
+  routineExecution?: TaskRecord['routineExecution'];
+  onAdmitted?: (task: TaskRecord) => void;
+  noteIds?: string[];
+  attachmentIds?: string[];
+}
+
 export class TaskService {
   private summaryService?: SummaryService;
 
@@ -50,21 +60,13 @@ export class TaskService {
     this.summaryService = summaries;
   }
 
-  send(
-    botId: string,
-    prompt: string,
-    requestId: string,
-    guard?: () => void,
-    origin: 'chat' | 'routine' | 'summary' = 'chat',
-    routineExecution?: TaskRecord['routineExecution'],
-    onAdmitted?: (task: TaskRecord) => void,
-    options?: { noteIds?: string[]; attachmentIds?: string[] }
-  ) {
+  send(botId: string, prompt: string, requestId: string, options: SendOptions = {}) {
+    const { guard, origin = 'chat', routineExecution, onAdmitted } = options;
     const maxPromptLength = origin === 'summary' ? 24000 : 8000;
     prompt = text(prompt, '消息', maxPromptLength);
     text(requestId, '请求标识', 160);
-    const noteIds = options?.noteIds;
-    const attachmentIds = options?.attachmentIds;
+    const noteIds = options.noteIds;
+    const attachmentIds = options.attachmentIds;
     for (const ids of [noteIds, attachmentIds]) {
       const malformed = ids !== undefined && (!Array.isArray(ids) || ids.some(id => typeof id !== 'string' || id.length > 160));
       if (malformed) throw new AppError('资料选择无效');

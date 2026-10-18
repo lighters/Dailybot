@@ -315,7 +315,7 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
   } } }, async (request, reply) => {
     const { content, requestId: id, noteIds, attachmentIds } = request.body;
     const options = { noteIds, attachmentIds };
-    return reply.code(202).send(app.tasks.send(request.params.id, content, id, undefined, 'chat', undefined, undefined, options));
+    return reply.code(202).send(app.tasks.send(request.params.id, content, id, options));
   });
   server.get<{ Params: { id: string } }>('/api/bots/:id/attachments', async request =>
     ({ attachments: app.library.attachments(request.params.id) }));

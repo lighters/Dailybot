@@ -68,7 +68,7 @@ test('chat, summary, reply and delegation tasks get their own tiers', () => {
   expect(chat.modelRoute?.tier).toBe('fast');
   expect(chat.modelRoute?.routedAt).toBe(ROUTED_AT);
   expect(chat.model).toBeUndefined();
-  const summary = tasks.send(main.botId, '请摘要', 'summary-1', undefined, 'summary');
+  const summary = tasks.send(main.botId, '请摘要', 'summary-1', { origin: 'summary' });
   expect(summary.modelRoute?.tier).toBe('economy');
   const source = tasks.patch(chat.taskId, {
     routineResult: { action: 'create', routineId: 'r1', summary: '已创建' },
