@@ -287,13 +287,15 @@ export function BotDetails({ bot, tasks, onClose, onUpdated, onRetry, retryingTa
       );
     setInvite(value);
   }
-  async function mutate(action: () => Promise<void>) {
+  async function mutate(action: () => Promise<void>): Promise<boolean> {
     setBusy(true);
     setError('');
     try {
       await action();
+      return true;
     } catch (e) {
       setError((e as Error).message);
+      return false;
     } finally {
       setBusy(false);
     }
