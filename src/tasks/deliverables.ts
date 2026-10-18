@@ -28,7 +28,8 @@ export class DeliverableService {
     const deliverable = this.get(id);
     if (!deliverable) return [];
     // Two replies can continue the same version (a branch); creation time keeps their order stable.
-    return this.store.list<Deliverable>('deliverable')
+    // A version chain never leaves its Bot, so only that Bot's results are read.
+    return this.store.listWhere<Deliverable>('deliverable', { botId: deliverable.botId })
       .filter(d => d.rootId === deliverable.rootId)
       .sort((a, b) => a.version - b.version || a.createdAt.localeCompare(b.createdAt));
   }
