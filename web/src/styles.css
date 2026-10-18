@@ -1,10 +1,12 @@
 :root{
+  --text-secondary:#5f6368;
+  --text-tertiary:#6b6f73;
   font-family:"DM Sans",-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC",sans-serif;
   color:#292b2e;
   background:#fff;
   font-synthesis:none;
   --line:#ededed;
-  --muted:#98999b;
+  --muted:#6b6f73;
   --accent:#168a83;
   --rail:80px;
   --chat-width:760px;
@@ -17,7 +19,7 @@ button:disabled{cursor:default;opacity:.4}
 button:focus-visible,input:focus-visible,textarea:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 button:hover:not(:disabled){background-color:#f2f2f2}
 .app-shell{display:flex;height:100dvh;overflow:hidden}
-.skip-link{position:fixed;top:-100px;left:90px;z-index:100;background:#fff;padding:12px;color:var(--accent)}
+.skip-link{position:fixed;top:-100px;left:90px;z-index:100;background:#fff;padding:12px;color:#106b65}
 .skip-link:focus{top:10px}
 .sidebar{
   width:var(--rail);
@@ -54,7 +56,7 @@ button:hover:not(:disabled){background-color:#f2f2f2}
 .rail-button{display:grid;place-items:center;width:42px;height:42px;border-radius:12px;color:#8d8f92}
 .new-bot{border:1px dashed #d5d7d9;margin-bottom:17px}
 .sidebar-footer{display:flex;flex-direction:column;align-items:center;gap:8px}
-.account-avatar{width:32px;height:32px;border-radius:50%;background:#eeece7;font-size:12px;margin-top:9px;color:#87745b}
+.account-avatar{width:32px;height:32px;border-radius:50%;background:#eeece7;font-size:12px;margin-top:9px;color:#6f5c43}
 .connection-button{position:relative}
 .connection-dot{position:absolute;right:8px;bottom:7px;width:5px;height:5px;border-radius:50%;background:#b8b8b8;border:1px solid #fbfbfb}
 .is-connected .connection-dot{background:var(--accent)}
@@ -97,8 +99,8 @@ button:hover:not(:disabled){background-color:#f2f2f2}
 }
 .starter-actions svg{width:15px;height:15px}
 .message{max-width:var(--chat-width);margin:0 0 30px}
-.message-label{display:flex;align-items:center;gap:10px;font-size:10px;color:#a7a8aa;margin:0 0 9px 5px}
-.message-label time{font-size:9px;color:#b8b9bb}
+.message-label{display:flex;align-items:center;gap:10px;font-size:11px;color:var(--text-tertiary);margin:0 0 9px 5px}
+.message-label time{font-size:11px;color:var(--text-tertiary)}
 .message-body{
   padding:19px 23px;
   border-radius:23px;
@@ -167,15 +169,24 @@ button:hover:not(:disabled){background-color:#f2f2f2}
 .composer-bottom>button{width:32px;height:32px;border-radius:50%;background:#292c30;color:#fff;display:grid;place-items:center}
 .composer-bottom>button:hover:not(:disabled){background:#44494d}
 .composer-bottom>button:disabled{background:#e4e5e5;opacity:1;color:#fff}
-.composer-note{font-size:9px;color:#b7b9bc;text-align:center;display:flex;justify-content:center;align-items:center;gap:6px;margin:12px 0 0}
-.composer-note button{font-size:9px;color:#9a9da1;text-decoration:underline;text-underline-offset:2px}
+.composer-note{
+  font-size:11px;
+  color:var(--text-tertiary);
+  text-align:center;
+  display:flex;
+  justify-content:center;
+  align-items:center;
+  gap:6px;
+  margin:12px 0 0;
+}
+.composer-note button{font-size:11px;color:var(--text-tertiary);text-decoration:underline;text-underline-offset:2px}
 .mode-dot{width:4px;height:4px;border-radius:50%;background:#b4b5b6}
 .mode-dot.connected{background:var(--accent)}
 .task-drawer{position:relative;width:330px;flex-shrink:0;border-left:1px solid var(--line);overflow:auto;background:#fff}
 .drawer-close{position:absolute;right:12px;top:13px;z-index:1}
 .task-panel{padding:27px 22px}
 .task-panel h3{font-size:13px;font-weight:600;margin:0 0 10px;display:flex;justify-content:space-between;padding-right:35px}
-.task-panel h3 span{color:#aaa}
+.task-panel h3 span{color:var(--text-tertiary)}
 .task-empty{text-align:center;color:#b2b4b7;margin-top:85px;font-size:12px;line-height:1.9}
 .task-empty>span{font-size:32px}
 .task-entry{padding:22px 0;border-bottom:1px solid var(--line)}
@@ -215,7 +226,7 @@ button:hover:not(:disabled){background-color:#f2f2f2}
 .modal h2{font-size:24px;font-weight:550;letter-spacing:-.7px;margin:19px 0 12px}
 .modal p{font-size:12px;line-height:1.8}
 .modal-symbol{width:40px;height:40px;border-radius:13px;background:#f0ede6;display:grid;place-items:center;font-size:24px;color:#94775f}
-.close{position:absolute;right:18px;top:13px;font-size:25px;color:#9c9890}
+.close{position:absolute;right:18px;top:13px;font-size:25px;color:#6f6b64}
 .modal label{display:block;font-size:12px;font-weight:500;margin:24px 0 0}
 .modal input,.modal textarea{
   margin-top:9px;
@@ -312,8 +323,6 @@ button:hover:not(:disabled){background-color:#f2f2f2}
   .composer{padding:14px 16px 10px;border-radius:24px}
   .composer textarea{font-size:12px}
   .composer-bottom>span{font-size:8px}
-  .composer-note{font-size:8px}
-  .composer-note button{font-size:8px}
   .task-drawer{position:fixed;right:0;top:70px;bottom:0;z-index:15;width:min(330px,94vw);box-shadow:-15px 0 50px #0001}
   .working>span:last-child{display:none}
   .modal{padding:27px}
@@ -353,12 +362,12 @@ button:hover:not(:disabled){background-color:#f2f2f2}
 .routine-receipt span{display:grid;gap:5px;min-width:0}
 .routine-receipt strong{font-size:12px;font-weight:500;white-space:pre-wrap;overflow-wrap:anywhere}
 .routine-receipt small{font-size:10px;color:#999}
-.task-outcome{display:flex;flex-wrap:wrap;align-items:center;gap:5px 9px;font-size:10px;line-height:1.6}
+.task-outcome{display:flex;flex-wrap:wrap;align-items:center;gap:5px 9px;font-size:11px;line-height:1.6}
 .task-outcome .operation-saved{color:#168a83;font-weight:600}
-.task-outcome .reply-state{color:#92969a}
-.task-outcome .reply-state.failed{color:#b47b43}
-.task-outcome .reply-state.retrying{color:#8b9198}
-.task-outcome .reply-state.succeeded{color:#748d83}
+.task-outcome .reply-state{color:var(--text-tertiary)}
+.task-outcome .reply-state.failed{color:#8f5424}
+.task-outcome .reply-state.retrying{color:var(--text-tertiary)}
+.task-outcome .reply-state.succeeded{color:#3f6f5f}
 .routine-receipt-group{margin-bottom:23px}
 .routine-receipt-group .routine-receipt{margin-bottom:8px}
 .routine-receipt .task-outcome{display:flex}
@@ -378,7 +387,7 @@ button:hover:not(:disabled){background-color:#f2f2f2}
 .scheduled-chat-context .routine-execution{margin:0 0 4px}
 .scheduled-chat-context .task-outcome{font-size:10px}
 .composer-tools{display:flex;align-items:center;gap:8px;margin:0 4px 9px}
-.composer-tools button{display:flex;align-items:center;gap:6px;padding:6px 9px;border-radius:8px;color:#7b8580;font-size:11px}
+.composer-tools button{display:flex;align-items:center;gap:6px;padding:6px 9px;border-radius:8px;color:#56625c;font-size:11px}
 .composer-tools svg{width:15px;height:15px}
 .composer-tools .selected{background:#f0f5f2;color:#347862}
 .delegation-picker{
@@ -452,7 +461,7 @@ button:hover:not(:disabled){background-color:#f2f2f2}
   padding:7px 10px;
   margin-top:10px;
   background:#fff;
-  color:#638373;
+  color:#4f6f62;
   font-size:11px;
   text-decoration:none;
 }
@@ -530,7 +539,7 @@ button:hover:not(:disabled){background-color:#f2f2f2}
 .step-indicator{display:inline-grid;place-items:center;width:16px;height:16px;flex-shrink:0}
 .step-dot{display:inline-block;width:6px;height:6px;border-radius:50%}
 .step-dot.running{background:var(--accent);animation:pulse 1.2s ease-in-out infinite}
-.step-dot.succeeded{color:#168a83;font-size:11px;font-weight:bold;width:auto;height:auto}
+.step-dot.succeeded{color:#106b65;font-size:11px;font-weight:bold;width:auto;height:auto}
 .step-label{font-size:12px;color:#444;overflow:hidden;text-overflow:ellipsis}
 .running-task-card{margin-bottom:15px}
 @media(max-width:800px){
@@ -623,7 +632,7 @@ button:hover:not(:disabled){background-color:#f2f2f2}
 .pending-login .auth-link{margin-top:8px;}
 .connection-row button:focus-visible,.connection-row summary:focus-visible{outline:2px solid #34362f;
   outline-offset:2px;}
-.date-divider{display:flex;align-items:center;gap:12px;margin:18px 0 22px;color:#767a7e;font-size:11px}
+.date-divider{display:flex;align-items:center;gap:12px;margin:18px 0 22px;color:var(--text-tertiary);font-size:11px}
 .date-divider::before,.date-divider::after{content:"";flex:1;height:1px;background:var(--line)}
 .inline-cancel-button{margin-left:auto;min-height:32px;padding:4px 12px;border:1px solid #e0e2e1;border-radius:7px}
 .inline-cancel-button{color:#6e7175;font-size:12px}
@@ -634,7 +643,7 @@ button:hover:not(:disabled){background-color:#f2f2f2}
 .jump-latest{box-shadow:0 4px 14px #0000001a}
 .task-artifact-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}
 .task-artifact-actions .task-artifact-link{margin-top:0}
-.task-artifact-copy{border:1px solid #e0e6e2;border-radius:7px;padding:7px 10px;background:#fff;color:#638373;font-size:11px}
+.task-artifact-copy{border:1px solid #e0e6e2;border-radius:7px;padding:7px 10px;background:#fff;color:#4f6f62;font-size:11px}
 .task-artifact-copy:hover{background:#f4f8f6}
 @media(max-width:800px){
   .task-artifact-copy{min-height:36px}
@@ -644,7 +653,7 @@ button:hover:not(:disabled){background-color:#f2f2f2}
 @media(max-width:800px){
   .working>span:not(.working-dots){display:none}
 }
-.step-duration{margin-left:auto;padding-left:8px;flex-shrink:0;font-size:11px;color:#5f6a64;font-variant-numeric:tabular-nums}
+.step-duration{margin-left:auto;padding-left:8px;flex-shrink:0;font-size:11px;color:var(--text-tertiary);font-variant-numeric:tabular-nums}
 .task-steps-summary{display:flex;align-items:center;gap:8px;cursor:pointer;color:#5d6064;list-style:none}
 .task-steps-summary::-webkit-details-marker{display:none}
 .task-steps-summary::before{content:"›";display:inline-block;width:10px;color:#5f6a64;transition:transform .15s}
@@ -683,24 +692,3 @@ details.task-steps-timeline[open]>.task-steps-summary{margin-bottom:4px}
 .bot-status{position:absolute;left:9px;top:9px;width:7px;height:7px;border-radius:50%;border:1px solid #fbfbfb}
 .bot-status.running{background:var(--accent);animation:pulse 1.4s ease-in-out infinite}
 .bot-status.failed{background:#c0773f}
-/* Contrast (2026-10-18): every text below meets WCAG AA (4.5:1) at 11px or more. The original rules sit on long
-   single-line rows; these overrides keep the change reviewable until a style round folds them back in. */
-:root{--text-secondary:#5f6368;--text-tertiary:#6b6f73;--muted:#6b6f73}
-.close{color:#6f6b64}
-.composer-note,.composer-note button,.composer-note span{font-size:11px;color:var(--text-tertiary)}
-.message-label,.message-label time{font-size:11px;color:var(--text-tertiary)}
-.date-divider{color:var(--text-tertiary)}
-.account-avatar{color:#6f5c43}
-.skip-link{color:#106b65}
-.step-dot.succeeded{color:#106b65}
-.step-duration{color:var(--text-tertiary)}
-.task-outcome{font-size:11px}
-.task-outcome .reply-state,.task-outcome .reply-state.retrying{color:var(--text-tertiary)}
-.task-outcome .reply-state.succeeded{color:#3f6f5f}
-.task-outcome .reply-state.failed{color:#8f5424}
-.task-panel h3 span{color:var(--text-tertiary)}
-.task-artifact-link,.task-artifact-copy{font-size:11px;color:#4f6f62}
-.composer-tools button{color:#56625c}
-@media(max-width:800px){
-  .composer-note,.composer-note button,.message-label,.message-label time{font-size:11px}
-}
