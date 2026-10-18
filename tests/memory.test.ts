@@ -174,3 +174,12 @@ test('the details section lists memories with edit and delete, and the proposal 
   expect(card).toContain('记忆提议');
   expect(card).toContain('记住：周会在周一 10 点');
 });
+
+test('the model is told that confirmation happens on the card, not in chat', async () => {
+  const { buildConversationInstructions } = await import('../src/runtime/instructions.js');
+  const { tasks, bot } = setup();
+  const task = tasks.send(bot.botId, '记住我周会在周一', 'instr');
+  const text = buildConversationInstructions({ task, live: true, allowedCreate: false, allowedRoutine: false, allowedDelegate: false });
+  expect(text).toContain('提议卡');
+  expect(text).toContain('不要让用户在聊天里回复');
+});
