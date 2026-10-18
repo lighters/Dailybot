@@ -224,12 +224,14 @@ export class PiAdapter implements RuntimePort {
           })
         : '';
       const materials = source?.materials === 'snapshot' ? '当时的快照' : '最新资料';
+      const memories = t.memoryContext ?? [];
+      const remembered = memories.length ? `已参考 ${memories.length} 条记忆：${memories.map(m => m.content).join('；')}\n\n` : '';
       // A rework keeps the previous version's body, so the simulated reply is a result in its own right.
       const basis = source ? `基于 ${sourceTime} 的上一版成果重做（资料：${materials}）：\n\n${source.response}\n\n` : '';
       return fauxAssistantMessage(
         fauxText(
           `我是${t.botSnapshot.name}。\n\n模拟模式 · 未调用真实模型或外部工具。\n\n` +
-            `我的职责：${t.botSnapshot.purpose}\n\n收到你的任务：${t.prompt}\n\n${basis}` +
+            `我的职责：${t.botSnapshot.purpose}\n\n收到你的任务：${t.prompt}\n\n${basis}${remembered}` +
             `${previous ? `本 Bot 上一条用户消息：${previous}\n\n` : ''}` +
             '已跑通任务接收、持久化与回复流程。真实分析和工具执行将在后续接入。'
         )

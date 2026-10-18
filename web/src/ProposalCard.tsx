@@ -6,6 +6,7 @@ const TOOL_LABELS: Record<ActionProposal['tool'], string> = {
   create_bot: '创建 Bot 提议',
   manage_routine: '例行任务提议',
   delegate_to_bot: '任务交接提议',
+  remember: '记忆提议',
 };
 
 const STATUS_LABELS: Record<ActionProposal['status'], string> = {

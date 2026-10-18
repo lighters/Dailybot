@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { AppError, text, type TaskRecord } from '../contracts/domain.js';
+import { AppError, text, type TaskRecord, type BotMemory } from '../contracts/domain.js';
 import { ProductStore } from '../storage/product-store.js';
 import { BotService } from '../bots/service.js';
 import { namedDelegation } from '../bots/delegation-intent.js';
@@ -56,6 +56,9 @@ export class HandoffService {
         history: [], routineContext: [], delegationContext: [],
         libraryContext: structuredClone(parent.libraryContext ?? []),
         librarySnapshot: structuredClone(parent.librarySnapshot ?? []),
+        // The specialist works with its own confirmed memories, never with the main assistant's.
+        memoryContext: this.store.listWhere<BotMemory>('bot-memory', { botId })
+          .map(m => ({ id: m.id, content: m.content, revision: m.revision })),
         capabilities,
         maxRequests: parent.maxRequests, delayMs: parent.delayMs, createdAt: now, updatedAt: now,
       };

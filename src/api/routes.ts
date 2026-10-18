@@ -8,6 +8,7 @@ import { templates } from '../bots/templates.js';
 import { DeviceAccess, type DeviceOptions } from '../devices/access.js';
 import { chatArtifact, attachment } from '../artifacts/chat-artifact.js';
 import { LIBRARY_CONTEXT_NOTES, LIBRARY_MAX_NOTES } from '../contracts/library-context.js';
+import { MEMORY_MAX_CHARACTERS } from '../contracts/memory.js';
 
 const API_KEY_MAX_LENGTH = 4096;
 const CALLBACK_URL_MAX_LENGTH = 8000;
@@ -204,7 +205,29 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
   server.get<{ Params: { id: string } }>('/api/bots/:id/details', async request => ({
     ...app.workspace.details(request.params.id, devices.computer()),
     deliverables: app.deliverables.forBot(request.params.id),
+    memories: app.memory.list(request.params.id),
   }));
+  server.post<{
+    Params: { id: string };
+    Body: { content: string; requestId: string };
+  }>('/api/bots/:id/memories', { schema: { body: {
+    type: 'object', additionalProperties: false, required: ['content', 'requestId'],
+    properties: { content: { type: 'string', minLength: 1, maxLength: MEMORY_MAX_CHARACTERS }, requestId },
+  } } }, async (request, reply) => reply.code(201).send(app.memory.add(request.params.id, request.body)));
+  server.patch<{
+    Params: { id: string; memoryId: string };
+    Body: { expectedRevision: number; content: string };
+  }>('/api/bots/:id/memories/:memoryId', {
+    schema: { body: {
+      type: 'object', additionalProperties: false, required: ['expectedRevision', 'content'],
+      properties: {
+        expectedRevision: { type: 'integer', minimum: 1 },
+        content: { type: 'string', minLength: 1, maxLength: MEMORY_MAX_CHARACTERS },
+      },
+    } },
+  }, async request => app.memory.update(request.params.id, request.params.memoryId, request.body.expectedRevision, request.body.content));
+  server.delete<{ Params: { id: string; memoryId: string } }>('/api/bots/:id/memories/:memoryId', async request =>
+    app.memory.remove(request.params.id, request.params.memoryId));
   server.get<{ Querystring: { q?: string } }>('/api/deliverables', {
     schema: { querystring: { type: 'object', additionalProperties: false, properties: { q: { type: 'string', maxLength: 100 } } } },
   }, async request => {

@@ -12,6 +12,7 @@ import { describeSchedule } from '../routines/schedule.js';
 import type { BotService } from '../bots/service.js';
 import type { WorkspaceService, RoutineArguments } from '../bots/workspace.js';
 import type { TaskService } from './service.js';
+import type { MemoryService } from '../bots/memory.js';
 
 export function proposalSummary(
   tool: ActionProposal['tool'],
@@ -62,6 +63,7 @@ export function proposalSummary(
     return `交给「${targetName}」：${obj}`;
   }
 
+  if (tool === 'remember') return `记住：${typeof args.content === 'string' ? args.content : ''}`;
   return '待确认操作';
 }
 
@@ -70,7 +72,8 @@ export class ProposalService {
     private store: ProductStore,
     private bots?: BotService,
     private workspace?: WorkspaceService,
-    private tasks?: TaskService
+    private tasks?: TaskService,
+    private memory?: MemoryService
   ) {}
 
   get(proposalId: string): ActionProposal {
@@ -157,6 +160,13 @@ export class ProposalService {
         summary: applied.summary,
         routineId: applied.routineId,
       };
+    } else if (proposal.tool === 'remember') {
+      if (!this.memory) throw new AppError('记忆服务不可用', 500);
+      const content = typeof proposal.args.content === 'string' ? proposal.args.content : '';
+      const saved = this.memory.add(proposal.botId, {
+        content, requestId: `proposal-remember:${proposal.proposalId}`, sourceTaskId: proposal.taskId,
+      });
+      result = { summary: `已记住：${saved.content}` };
     } else if (proposal.tool === 'delegate_to_bot') {
       if (!this.tasks || !this.bots) throw new AppError('交接服务不可用', 500);
       const botId = proposal.args.botId as string;

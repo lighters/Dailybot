@@ -15,6 +15,7 @@ import { LibraryService } from '../bots/library.js';
 import { DeliverableService } from '../tasks/deliverables.js';
 import { HandoffService } from '../tasks/handoff.js';
 import { ProposalService } from '../tasks/proposals.js';
+import { MemoryService } from '../bots/memory.js';
 import { BotCapabilityService } from '../bots/capabilities.js';
 import { WebCapability } from '../capabilities/web.js';
 import { searchProviderFromEnv, type SearchProvider } from '../connectors/search.js';
@@ -66,7 +67,9 @@ export async function openApplication(options: AppOptions) {
     tasks.setDeliverableService(deliverables);
     deliverables.backfill(tasks.list());
     const handoffs = new HandoffService(store, tasks, bots, capabilities, task => router.route(task));
-    const proposals = new ProposalService(store, bots, workspace, tasks);
+    const memory = new MemoryService(store, bots);
+    const proposals = new ProposalService(store, bots, workspace, tasks, memory);
+    tasks.setProposalService(proposals);
     const summaries = new SummaryService(store, tasks, bots);
     tasks.setSummaryService(summaries);
     const searchProvider =
@@ -115,6 +118,7 @@ export async function openApplication(options: AppOptions) {
       workspace,
       library,
       deliverables,
+      memory,
       handoffs,
       proposals,
       capabilities,

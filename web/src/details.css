@@ -333,3 +333,6 @@
   text-decoration:underline;
   text-underline-offset:2px;
 }
+.memory-entry p{font-size:12px;line-height:1.7;overflow-wrap:anywhere;margin:0 0 4px}
+.memory-form textarea{min-height:64px}
+

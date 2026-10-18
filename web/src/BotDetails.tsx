@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import type {
   BotCapabilities,
   BotDefinition,
+  BotMemory,
   RoutineMaterials,
   RoutineSource,
   TaskRecord,
@@ -14,6 +15,7 @@ import { isConnectionError } from './ErrorBanner';
 import { eventsTouch, subscribeProductEvents } from './events';
 import { Icon } from './icons';
 import { LibraryPanel, type LibraryEntry } from './LibraryPanel';
+import { MemorySection } from './MemorySection';
 import { TaskArtifacts } from './TaskArtifacts';
 import { ModelUsageBadge } from './ModelUsage';
 import { TaskOutcome, RoutineExecution, routineRunLabel, taskOutcome, friendlyTaskError, taskDisplayPrompt } from './task-outcome';
@@ -23,7 +25,15 @@ type Routine = {
   id: string; revision?: number; schedule?: Schedule; scheduleLabel?: string; name: string; prompt: string; intervalMinutes?: number;
   paused: boolean; nextRunAt?: string; lastTaskId?: string; lastError?: string; source?: RoutineSource;
 };
-type Details = { routines: Routine[]; library: LibraryEntry[]; computer: { connected: boolean; hostLabel: string; deviceLabel: string; persistent: boolean; capabilities: string[]; accessMode?: 'paired-lan' | 'local' } };
+type Details = {
+  routines: Routine[];
+  library: LibraryEntry[];
+  memories?: BotMemory[];
+  computer: {
+    connected: boolean; hostLabel: string; deviceLabel: string; persistent: boolean; capabilities: string[];
+    accessMode?: 'paired-lan' | 'local';
+  };
+};
 type DeviceStatus = { localAuthorization: boolean; requiresPairing: boolean };
 type Invite = { enabled: boolean; pairingCode?: string; urls?: string[]; message?: string };
 function date(value?: string) { return value ? new Date(value).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '未安排'; }
@@ -399,6 +409,22 @@ export function BotDetails({ bot, tasks, onClose, onUpdated, onRetry, retryingTa
             />
           ))}
         </section>
+        <MemorySection
+          memories={data?.memories ?? []}
+          disabled={!active || busy || !data}
+          onAdd={content => mutate(async () => {
+            await api(`/api/bots/${bot.botId}/memories`, { content, requestId: newRequestId() });
+            await refresh();
+          })}
+          onEdit={(memory, content) => mutate(async () => {
+            await api(`/api/bots/${bot.botId}/memories/${memory.id}`, { expectedRevision: memory.revision, content }, 'PATCH');
+            await refresh();
+          })}
+          onDelete={memory => mutate(async () => {
+            await api(`/api/bots/${bot.botId}/memories/${memory.id}`, {}, 'DELETE');
+            await refresh();
+          })}
+        />
         <section className="details-section">
           <div className="details-section-heading">
             <h3>能力</h3>

@@ -50,6 +50,8 @@ export interface TaskRecord {
   sourceContext?: { taskId: string; prompt: string; response: string; createdAt: string; materials: RoutineMaterials };
   /** The result (deliverable id) this message continues from. */
   revisionOf?: string;
+  /** The Bot's confirmed memories as they were when the task was admitted. */
+  memoryContext?: { id: string; content: string; revision: number }[];
   recoveredAt?: string;
   replyRetryOf?: string;
   replyRetryTaskId?: string;
@@ -86,6 +88,10 @@ export interface LibraryDocument { kind: 'pdf' | 'docx'; pages?: number; charact
 export interface BotAttachment {
   id: string; botId: string; title: string; content: string; fileName: string; createdAt: string; document?: LibraryDocument;
 }
+/** One confirmed memory of a Bot. Edits bump the revision; tasks freeze what they saw. */
+export interface BotMemory {
+  id: string; botId: string; content: string; revision: number; createdAt: string; updatedAt: string; sourceTaskId?: string;
+}
 export interface LibraryRevisionRecord {
   noteId: string;
   botId: string;
@@ -100,7 +106,7 @@ export interface ActionProposal {
   runId: string;
   taskId: string;
   botId: string;
-  tool: 'create_bot' | 'manage_routine' | 'delegate_to_bot';
+  tool: 'create_bot' | 'manage_routine' | 'delegate_to_bot' | 'remember';
   args: Record<string, unknown>;
   instruction: string;
   summary: string;

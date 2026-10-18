@@ -13,6 +13,7 @@ import {
   isLiveTask,
   type BotSummary,
   type BotAttachment,
+  type BotMemory,
 } from '../contracts/domain.js';
 import type { ModelRoute } from '../models/routing/policy.js';
 import { readBudgetSettings } from '../models/budget-settings.js';
@@ -22,6 +23,8 @@ import { listTaskSteps } from './steps.js';
 import type { BotCapabilityService } from '../bots/capabilities.js';
 import type { SummaryService } from '../bots/summary.js';
 import type { DeliverableService } from './deliverables.js';
+import type { ProposalService } from './proposals.js';
+import { MEMORY_MAX_CHARACTERS, memoryIntent } from '../contracts/memory.js';
 
 /** Everything a message may carry besides its text; the HTTP route passes only the material fields. */
 export interface SendOptions {
@@ -39,6 +42,8 @@ export class TaskService {
   private summaryService?: SummaryService;
   private deliverableService?: DeliverableService;
   setDeliverableService(service: DeliverableService) { this.deliverableService = service; }
+  private proposalService?: ProposalService;
+  setProposalService(service: ProposalService) { this.proposalService = service; }
 
   constructor(
     private store: ProductStore,
@@ -83,7 +88,7 @@ export class TaskService {
       botId, prompt, ...(noteIds ? { noteIds } : {}), ...(attachmentIds?.length ? { attachmentIds } : {}),
       ...(revisionOf ? { revisionOf } : {}),
     };
-    return this.store.once(`message:${requestId}`, JSON.stringify(signature), () => {
+    const admitted = this.store.once(`message:${requestId}`, JSON.stringify(signature), () => {
       guard?.();
       if (bot.status !== 'active') throw new AppError('Bot 已归档或正在归档', 409);
       const taskId = randomUUID();
@@ -199,6 +204,10 @@ export class TaskService {
             web: false,
           });
       const capabilities = { web: Boolean(caps.web) };
+      // Frozen like the material: a memory edited later must not change what an admitted task saw.
+      const memoryContext = origin === 'summary'
+        ? undefined
+        : this.store.listWhere<BotMemory>('bot-memory', { botId }).map(m => ({ id: m.id, content: m.content, revision: m.revision }));
       const task: TaskRecord = {
         taskId,
         runId: taskId,
@@ -227,6 +236,7 @@ export class TaskService {
         ...(routineExecution ? { routineExecution } : {}),
         ...(sourceContext ? { sourceContext } : {}),
         ...(revisionOf ? { revisionOf } : {}),
+        ...(memoryContext ? { memoryContext } : {}),
       };
       this.freezeModel(task);
       this.store.put('task', taskId, task);
@@ -237,6 +247,18 @@ export class TaskService {
       onAdmitted?.(task);
       return task;
     });
+    // An explicit 记住 becomes a proposal the user confirms; the model never writes memory on its own. The proposal
+    // id derives from the task, so a replayed request finds the same proposal instead of a second one.
+    const remembered = origin === 'chat' ? memoryIntent(prompt) : undefined;
+    if (remembered && this.proposalService) {
+      const cut = remembered.length > MEMORY_MAX_CHARACTERS;
+      const content = cut ? remembered.slice(0, MEMORY_MAX_CHARACTERS) : remembered;
+      this.proposalService.create({
+        runId: admitted.taskId, taskId: admitted.taskId, botId, tool: 'remember', args: { content }, instruction: prompt,
+        summary: `记住：${content}${cut ? `（已截断至 ${MEMORY_MAX_CHARACTERS} 字）` : ''}`,
+      });
+    }
+    return admitted;
   }
   private resolveRevision(botId: string, revisionOf: string) {
     if (!this.deliverableService) throw new AppError('成果不存在或不属于这个助手', 404);
