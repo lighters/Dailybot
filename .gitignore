@@ -102,3 +102,5 @@ outputs/work-acceptance-20261013-final/source/*
 !outputs/attachment-chip-desktop-20261018.png
 !outputs/attachment-snapshot-desktop-20261018.png
 !outputs/attachment-chip-mobile-20261018.png
+!outputs/directions/
+!outputs/directions/*.png

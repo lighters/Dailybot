@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dailybot 界面方向稿（issue #4）</title>
+<style>
+  body{margin:0;font:15px/1.7 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;color:#292b2e;background:#fbfaf7}
+  main{max-width:1180px;margin:0 auto;padding:40px 20px 64px}
+  h1{font-size:26px;margin:0 0 6px}h2{font-size:20px;margin:40px 0 8px}h3{font-size:14px;color:#73767a;margin:18px 0 8px}
+  .lead{color:#73767a;margin:0 0 24px}
+  .def{background:#fff;border:1px solid #e7e5e0;border-radius:12px;padding:16px 20px;margin:0 0 12px}.def ul{margin:6px 0 0;padding-left:20px}
+  .row{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}
+  figure{margin:0}figure img{width:100%;border:1px solid #e7e5e0;border-radius:8px;display:block;background:#fff}figcaption{font-size:12px;color:#73767a;margin-top:4px}
+  a{color:#168a83}
+  .cmp{display:grid;grid-template-columns:1fr 1fr;gap:12px}@media(max-width:700px){.cmp{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<main>
+  <h1>界面方向稿 · 2026-10-18</h1>
+  <p class="lead">对应 <a href="https://github.com/lighters/Dailybot/issues/4">issue #4</a>。同一组合成内容（项目晨报助手、4 种状态、1/10/30 个助手），两个可比较的方向。每个方向是一张可打开的静态页（<a href="a-workspace.html?state=result">A</a> · <a href="b-conversation.html?state=result">B</a>，用 <code>?state=start|running|result|failed&amp;bots=1|10|30</code> 切换），不是产品实现。</p>
+
+  <h2>一眼对比</h2>
+  <div class="cmp">
+    <figure><img src="../../../outputs/directions/a-workspace-result-desktop.png" alt="方向 A 有成果"><figcaption>方向 A · 工作台（有成果）</figcaption></figure>
+    <figure><img src="../../../outputs/directions/b-conversation-result-desktop.png" alt="方向 B 有成果"><figcaption>方向 B · 对话优先（有成果）</figcaption></figure>
+  </div>
+
+  <h2>方向 A · 工作台</h2>
+  <div class="def"><strong>主张：</strong>把成果、资料、计划当成一等公民，聊天是工作流的记录。
+    <ul><li>左侧 240px 导航：完整名称 + 职责 + 状态点 + 搜索 + 分组；助手多时靠搜索与滚动，不靠记颜色。</li>
+    <li>中间“工作流”：请求与成果卡成对出现；成果卡带来源、版本和下一步操作（继续修改 / 复制 / 下载 / 定时）。</li>
+    <li>右侧“工作面板”：计划、资料、最近成果三个可直接操作的清单放最上面，身份压缩成一行，设置收在最下。</li>
+    <li>排版：正文 14px、辅助 12px、标题 15–16px；8px 网格；圆角 12px；动效只用于运行中状态并支持减少动态效果。</li></ul></div>
+  <h3>开始工作</h3><div class="row"><figure><img src="../../../outputs/directions/a-workspace-start-desktop.png" alt="方向 A 开始工作 desktop"><figcaption>1280×720</figcaption></figure><figure><img src="../../../outputs/directions/a-workspace-start-wide.png" alt="方向 A 开始工作 wide"><figcaption>1440×900</figcaption></figure><figure><img src="../../../outputs/directions/a-workspace-start-phone.png" alt="方向 A 开始工作 phone"><figcaption>390 宽</figcaption></figure></div><h3>执行中</h3><div class="row"><figure><img src="../../../outputs/directions/a-workspace-running-desktop.png" alt="方向 A 执行中 desktop"><figcaption>1280×720</figcaption></figure><figure><img src="../../../outputs/directions/a-workspace-running-wide.png" alt="方向 A 执行中 wide"><figcaption>1440×900</figcaption></figure><figure><img src="../../../outputs/directions/a-workspace-running-phone.png" alt="方向 A 执行中 phone"><figcaption>390 宽</figcaption></figure></div><h3>有成果</h3><div class="row"><figure><img src="../../../outputs/directions/a-workspace-result-desktop.png" alt="方向 A 有成果 desktop"><figcaption>1280×720</figcaption></figure><figure><img src="../../../outputs/directions/a-workspace-result-wide.png" alt="方向 A 有成果 wide"><figcaption>1440×900</figcaption></figure><figure><img src="../../../outputs/directions/a-workspace-result-phone.png" alt="方向 A 有成果 phone"><figcaption>390 宽</figcaption></figure></div><h3>失败恢复</h3><div class="row"><figure><img src="../../../outputs/directions/a-workspace-failed-desktop.png" alt="方向 A 失败恢复 desktop"><figcaption>1280×720</figcaption></figure><figure><img src="../../../outputs/directions/a-workspace-failed-wide.png" alt="方向 A 失败恢复 wide"><figcaption>1440×900</figcaption></figure><figure><img src="../../../outputs/directions/a-workspace-failed-phone.png" alt="方向 A 失败恢复 phone"><figcaption>390 宽</figcaption></figure></div><h3>导航：1 / 10 / 30 个助手（1280×720）</h3><div class="row"><figure><img src="../../../outputs/directions/a-workspace-nav-1-desktop.png" alt="方向 A 1 个助手"><figcaption>1 个助手</figcaption></figure><figure><img src="../../../outputs/directions/a-workspace-nav-10-desktop.png" alt="方向 A 10 个助手"><figcaption>10 个助手</figcaption></figure><figure><img src="../../../outputs/directions/a-workspace-nav-30-desktop.png" alt="方向 A 30 个助手"><figcaption>30 个助手</figcaption></figure></div>
+
+  <h2>方向 B · 对话优先</h2>
+  <div class="def"><strong>主张：</strong>保留以对话为中心的轻盈感，把所有状态集中到输入框上方的一条“状态带”。
+    <ul><li>72px 图标栏，悬停或固定展开为 232px 的完整列表（名称 + 职责 + 搜索）；默认把宽度留给对话。</li>
+    <li>排队、执行中、完成（成果入口）、失败（原因 + 恢复按钮）都在同一位置出现，用户只需看一个地方。</li>
+    <li>详情默认关闭；成果 / 资料 / 计划 / 详情四个入口放顶栏右侧，按需打开抽屉。</li>
+    <li>视觉更轻：少卡片背景、靠间距和分割线分层；成果卡仍带来源与版本。</li></ul></div>
+  <h3>开始工作</h3><div class="row"><figure><img src="../../../outputs/directions/b-conversation-start-desktop.png" alt="方向 B 开始工作 desktop"><figcaption>1280×720</figcaption></figure><figure><img src="../../../outputs/directions/b-conversation-start-wide.png" alt="方向 B 开始工作 wide"><figcaption>1440×900</figcaption></figure><figure><img src="../../../outputs/directions/b-conversation-start-phone.png" alt="方向 B 开始工作 phone"><figcaption>390 宽</figcaption></figure></div><h3>执行中</h3><div class="row"><figure><img src="../../../outputs/directions/b-conversation-running-desktop.png" alt="方向 B 执行中 desktop"><figcaption>1280×720</figcaption></figure><figure><img src="../../../outputs/directions/b-conversation-running-wide.png" alt="方向 B 执行中 wide"><figcaption>1440×900</figcaption></figure><figure><img src="../../../outputs/directions/b-conversation-running-phone.png" alt="方向 B 执行中 phone"><figcaption>390 宽</figcaption></figure></div><h3>有成果</h3><div class="row"><figure><img src="../../../outputs/directions/b-conversation-result-desktop.png" alt="方向 B 有成果 desktop"><figcaption>1280×720</figcaption></figure><figure><img src="../../../outputs/directions/b-conversation-result-wide.png" alt="方向 B 有成果 wide"><figcaption>1440×900</figcaption></figure><figure><img src="../../../outputs/directions/b-conversation-result-phone.png" alt="方向 B 有成果 phone"><figcaption>390 宽</figcaption></figure></div><h3>失败恢复</h3><div class="row"><figure><img src="../../../outputs/directions/b-conversation-failed-desktop.png" alt="方向 B 失败恢复 desktop"><figcaption>1280×720</figcaption></figure><figure><img src="../../../outputs/directions/b-conversation-failed-wide.png" alt="方向 B 失败恢复 wide"><figcaption>1440×900</figcaption></figure><figure><img src="../../../outputs/directions/b-conversation-failed-phone.png" alt="方向 B 失败恢复 phone"><figcaption>390 宽</figcaption></figure></div><h3>导航：1 / 10 / 30 个助手（1280×720）</h3><div class="row"><figure><img src="../../../outputs/directions/b-conversation-nav-1-desktop.png" alt="方向 B 1 个助手"><figcaption>1 个助手</figcaption></figure><figure><img src="../../../outputs/directions/b-conversation-nav-10-desktop.png" alt="方向 B 10 个助手"><figcaption>10 个助手</figcaption></figure><figure><img src="../../../outputs/directions/b-conversation-nav-30-desktop.png" alt="方向 B 30 个助手"><figcaption>30 个助手</figcaption></figure></div>
+
+  <h2>没有做的</h2>
+  <p class="lead">方向 C（看板 + 对话）留给 issue #7 的成果工作区再评估。两个方向都没有改动真实功能和数据；深色模式、图标集、动效细节在选定方向后进入 Design.md 规范再落地。</p>
+</main>
+</body>
+</html>

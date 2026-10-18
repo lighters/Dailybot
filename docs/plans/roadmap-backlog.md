@@ -409,3 +409,5 @@ interface ExecutionAttempt { attemptId; actionId; startedAt; finishedAt?; receip
 - **issue #1 复核 F1–F5**：2026-10-18 已修复，见 [复核修复验收](../operations/issue1-review-fixes-acceptance.md)。遗留：切换助手时读取资料的 effect 只有浏览器证据、没有自动化测试；任务因非模型原因失败时底部仍提示“检查模型连接”。
 - **解除计划与成果的绑定**：来源：issue #6 的独立审阅。计划一旦绑定成果就不能改回普通计划（PATCH 只接受完整的 source 对象）；需要时增加“解除绑定”并在表单提供入口。
 - **issue #5 第二步：本次附件与输入范围**：第一步（PDF/DOCX 导入）2026-10-18 已完成，见 [文档导入验收](../operations/issue5-documents-acceptance.md)。第二步 a（发送前勾选/取消本次资料）与 b（仅本次附件、保存为资料）2026-10-18 已完成。待做：按页/段引用、用“关键信息在 2,000 字之后”与“超过 6 份”的合成用例做真实模型核验；OCR 不做。
+- **issue #4 方向稿**：2026-10-18 已出 A「工作台」与 B「对话优先」两个方向（[索引](../design/directions/index.html)），等用户选择；选定后先改 Design.md 规范，再按组件落地并保留前后同视口截图。
+

@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>方向 B · 对话优先</title>
+<style>
+  :root{--bg:#fff;--rail:#fafafa;--line:#ececec;--text:#1f2326;--text-2:#5f6368;--text-3:#767b80;--accent:#136f68;--accent-soft:#e4f1ee;--warn:#8f5424;--warn-soft:#fbf1ea;--font:"DM Sans",-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC",sans-serif}
+  *{box-sizing:border-box}body{margin:0;font:14px/1.7 var(--font);color:var(--text);background:var(--bg)}
+  button{font:inherit;border:0;background:transparent;color:inherit;cursor:pointer}
+  .app{display:flex;height:100dvh}
+  /* Rail: 72px, expands to full names on hover or when pinned open. */
+  .rail{width:72px;background:var(--rail);border-right:1px solid var(--line);display:flex;flex-direction:column;align-items:stretch;transition:width .15s;overflow:hidden;flex-shrink:0}
+  .rail:hover,.rail.open{width:232px}
+  @media(prefers-reduced-motion:reduce){.rail{transition:none}}
+  .rail .logo{margin:16px 20px 8px;width:32px;height:32px;border-radius:50%;background:var(--text);color:#fff;display:grid;place-items:center;font-size:14px;flex-shrink:0}
+  .rail .search{margin:8px 12px;height:34px;border:1px solid var(--line);border-radius:17px;background:#fff;display:flex;align-items:center;gap:8px;padding:0 12px;color:var(--text-3);font-size:12px;white-space:nowrap;overflow:hidden}
+  .rail .search span{opacity:0}.rail:hover .search span,.rail.open .search span{opacity:1}
+  .rail .list{flex:1;overflow:auto;padding:4px 12px}
+  .b{display:flex;align-items:center;gap:12px;width:100%;padding:6px;border-radius:12px;text-align:left;margin:2px 0}
+  .b.on{background:#eeeeee}
+  .b .a{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;color:#fff;font-weight:600;flex-shrink:0;position:relative}
+  .b .a i{position:absolute;right:-1px;bottom:-1px;width:10px;height:10px;border-radius:50%;border:2px solid var(--rail);background:#cfd3d4}
+  .b .a i.running{background:var(--accent)}.b .a i.failed{background:#c0773f}.b .a i.idle{display:none}
+  .b .txt{white-space:nowrap;overflow:hidden;opacity:0;transition:opacity .15s}.rail:hover .txt,.rail.open .txt{opacity:1}
+  .b .n{font-size:13px;font-weight:600}.b .p{font-size:11px;color:var(--text-3)}
+  .rail .foot{padding:10px 12px;display:flex;flex-direction:column;gap:4px;border-top:1px solid var(--line)}
+  .rail .foot button{display:flex;align-items:center;gap:12px;padding:6px;border-radius:10px;white-space:nowrap}.rail .foot button b{width:36px;text-align:center;font-weight:500}
+  /* Conversation. */
+  .conv{flex:1;display:flex;flex-direction:column;min-width:0}
+  .top{height:60px;display:flex;align-items:center;justify-content:center;position:relative;flex-shrink:0}
+  .top .name{display:flex;align-items:center;gap:8px;padding:6px 14px 6px 8px;border:1px solid var(--line);border-radius:999px;background:#f8f8f8;font-weight:600;font-size:13px}
+  .top .name .a{width:22px;height:22px;border-radius:50%;color:#fff;display:grid;place-items:center;font-size:11px}
+  .top .entries{position:absolute;right:20px;display:flex;gap:4px}.top .entries button{padding:6px 10px;border-radius:8px;font-size:12px;color:var(--text-2)}.top .entries button:hover{background:#f2f2f2}
+  .msgs{flex:1;overflow:auto;padding:12px max(24px,calc((100% - 720px)/2)) 24px;display:flex;flex-direction:column;gap:20px}
+  .u{align-self:flex-end;max-width:80%;background:#f7f7f7;border:1px solid var(--line);border-radius:18px;padding:10px 16px}
+  .meta{font-size:11px;color:var(--text-3);margin:0 0 6px 4px}
+  .assist{max-width:fit-content}.assist .bubble{background:#f1f1f1;border-radius:18px;padding:14px 18px}
+  .res{border:1px solid var(--line);border-radius:14px;padding:14px 18px;margin-top:10px;background:#fff}
+  .res .h{display:flex;align-items:baseline;gap:8px}.res .k{font-size:11px;padding:1px 6px;border-radius:5px;background:var(--accent-soft);color:var(--accent)}.res .t{font-weight:600}.res .src{margin-left:auto;font-size:11px;color:var(--text-3)}
+  .res h3{font-size:13px;margin:12px 0 4px;color:var(--text-2)}.res ul{margin:0;padding-left:18px}
+  table{border-collapse:collapse;width:100%;font-size:13px}th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line)}th{color:var(--text-3);font-weight:500}
+  .acts{display:flex;gap:6px;margin-top:12px;flex-wrap:wrap}.acts button{padding:7px 11px;border:1px solid var(--line);border-radius:8px;font-size:12px}.acts .primary{background:var(--text);color:#fff;border-color:var(--text)}
+  .welcome{margin:auto;text-align:center;max-width:520px}.welcome h1{font-size:26px;font-weight:600;margin:0 0 6px;letter-spacing:-.01em}.welcome p{color:var(--text-2);margin:0 0 18px}
+  .welcome .st{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}.welcome .st button{padding:10px 14px;border:1px solid var(--line);border-radius:12px;font-size:13px}
+  /* The status band: every state appears here, above the composer. */
+  .band{margin:0 max(24px,calc((100% - 720px)/2)) 8px;display:flex;align-items:center;gap:10px;padding:10px 14px;border-radius:12px;font-size:13px;border:1px solid var(--line)}
+  .band.running{background:var(--accent-soft);border-color:#cfe5df;color:#1f4a44}.band.result{background:#f6f8f7;color:var(--text-2)}.band.failed{background:var(--warn-soft);border-color:#ecd9cf;color:#5c3a28}
+  .band .ring{width:14px;height:14px;border-radius:50%;border:2px solid var(--accent);border-right-color:transparent;animation:spin 1s linear infinite;flex-shrink:0}
+  @keyframes spin{to{transform:rotate(360deg)}}@media(prefers-reduced-motion:reduce){.band .ring{animation:none;border-right-color:var(--accent)}}
+  .band .acts{margin:0 0 0 auto}.band .acts button{padding:5px 9px;background:#fff}
+  .composer{margin:0 max(24px,calc((100% - 720px)/2)) 18px;border:1px solid var(--line);border-radius:22px;padding:12px 16px;box-shadow:0 4px 20px #0000000a}
+  .composer .line{font-size:12px;color:var(--text-2);display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}.composer .line b{font-weight:500;color:var(--accent)}
+  .composer .in{display:flex;align-items:center;gap:10px}.composer .in span{flex:1;color:var(--text-3)}.composer .in .send{width:32px;height:32px;border-radius:50%;background:var(--text);color:#fff}
+  .composer .tools{display:flex;gap:10px;font-size:12px;color:var(--text-3);margin-top:6px}
+  .mob{display:none}
+  @media(max-width:700px){.band{flex-wrap:wrap}.band .acts{margin:8px 0 0;width:100%}.band .acts button{white-space:nowrap}.rail{display:none}.mob{display:inline-flex}.top{justify-content:flex-start;padding:0 12px;gap:10px}.top .entries{position:static;margin-left:auto}.top .entries button{padding:6px}.msgs,.band,.composer{margin-left:12px;margin-right:12px;padding-left:12px;padding-right:12px}.msgs{padding:12px}}
+</style>
+</head>
+<body>
+<script src="shared.js"></script>
+<div class="app">
+  <nav class="rail" id="rail"></nav>
+  <main class="conv">
+    <header class="top"><button class="mob">☰</button><div class="name" id="name"></div><div class="entries"><button>成果</button><button>资料</button><button>计划</button><button>详情</button></div></header>
+    <section class="msgs" id="msgs"></section>
+    <div id="band"></div>
+    <div class="composer"><div class="line">附带 <b>项目更新.md v3</b>、<b>上周晨报 v1</b> · <button style="color:var(--accent)">调整</button></div>
+      <div class="in"><span>给项目晨报助手交代一件事…</span><button class="send">↑</button></div>
+      <div class="tools"><span>常用任务</span><span>＋ 添加资料</span><span>交给专业助手</span></div></div>
+  </main>
+</div>
+<script>
+const M = window.MOCK; const list = M.bots(); const on = Math.min(2, list.length - 1); const current = list[on];
+document.getElementById('rail').innerHTML = `<div class="logo">D</div><div class="search">🔍<span>搜索助手</span></div>
+  <div class="list">${list.map((b, i) => `<button class="b ${i === on ? 'on' : ''}"><span class="a" style="background:${b.color}">${b.name.slice(0, 1)}<i class="${b.state}"></i></span><span class="txt"><div class="n">${b.name}</div><div class="p">${b.purpose}</div></span></button>`).join('')}</div>
+  <div class="foot"><button><b>＋</b>新建助手</button><button><b>⚙</b>模型连接</button><button><b>?</b>使用指南</button></div>`;
+document.getElementById('name').innerHTML = `<span class="a" style="background:${current.color}">${current.name.slice(0, 1)}</span>${current.name} ▾`;
+const r = M.RESULT;
+const resultCard = `<div class="res"><div class="h"><span class="k">成果</span><span class="t">${r.title}</span><span class="src">${r.version}</span></div><div class="meta" style="margin:4px 0 0">${r.source}</div>
+  <h3>变化</h3><ul>${r.changes.map(c => `<li>${c}</li>`).join('')}</ul><h3>风险</h3><ul>${r.risks.map(c => `<li>${c}</li>`).join('')}</ul>
+  <h3>待办</h3><table><tr><th>事项</th><th>负责人</th><th>期限</th></tr>${r.todos.map(t => `<tr><td>${t[0]}</td><td>${t[1]}</td><td>${t[2]}</td></tr>`).join('')}</table>
+  <div class="acts"><button class="primary">继续修改</button><button>复制</button><button>下载 Markdown</button><button>按此方式定时做</button></div></div>`;
+const user = `<div><div class="meta" style="text-align:right">你 · 09:00</div><div class="u">${M.REQUEST}</div></div>`;
+const views = {
+  start: `<div class="welcome"><h1>一件事，一个好帮手。</h1><p>${current.name}会读取你给的资料，交付带来源的成果。</p><div class="st"><button>生成今天的项目晨报</button><button>整理会议记录</button><button>对比两个方案</button></div></div>`,
+  running: user,
+  result: user + `<div class="assist"><div class="meta">${current.name} · 09:01</div><div class="bubble">晨报已按今天的项目更新生成，期限按你上次的修订保留。</div>${resultCard}</div>`,
+  failed: user,
+};
+const bands = {
+  start: '',
+  running: `<div class="band running"><span class="ring"></span><span>正在生成晨报 · 已读取 2 篇资料 · 第 2 次模型请求</span><div class="acts"><button>停止</button></div></div>`,
+  result: `<div class="band result"><span>✓ 已完成 · 成果《${r.title}》第 2 版已保存</span><div class="acts"><button>查看成果</button></div></div>`,
+  failed: `<div class="band failed"><span>计划已保存（每天 09:00 生成晨报），只是这次的确认回复没有完成：${M.FAILURE.reason}</span><div class="acts"><button>重试回复</button><button>检查模型连接</button></div></div>`,
+};
+document.getElementById('msgs').innerHTML = views[M.STATE] || views.start;
+document.getElementById('band').innerHTML = bands[M.STATE] || '';
+</script>
+</body>
+</html>
