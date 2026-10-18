@@ -94,3 +94,7 @@ outputs/work-acceptance-20261013-final/source/*
 !outputs/library-document-pdf-desktop-20261018.png
 !outputs/library-document-scan-error-desktop-20261018.png
 !outputs/library-document-mobile-20261018.png
+!outputs/library-selection-e2e-20261018.json
+!outputs/library-chooser-desktop-20261018.png
+!outputs/library-chooser-none-desktop-20261018.png
+!outputs/library-chooser-mobile-20261018.png

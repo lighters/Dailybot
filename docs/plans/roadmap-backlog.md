@@ -408,4 +408,4 @@ interface ExecutionAttempt { attemptId; actionId; startedAt; finishedAt?; receip
 - ~~**合并对比度覆盖样式**~~：2026-10-18 已并回原规则并删除覆盖段；两版 CSS 在 12 种页面状态下 3,125 个元素的计算样式完全一致，见 [css-fold-diff-20261018.json](../../outputs/css-fold-diff-20261018.json)。
 - **issue #1 复核 F1–F5**：2026-10-18 已修复，见 [复核修复验收](../operations/issue1-review-fixes-acceptance.md)。遗留：切换助手时读取资料的 effect 只有浏览器证据、没有自动化测试；任务因非模型原因失败时底部仍提示“检查模型连接”。
 - **解除计划与成果的绑定**：来源：issue #6 的独立审阅。计划一旦绑定成果就不能改回普通计划（PATCH 只接受完整的 source 对象）；需要时增加“解除绑定”并在表单提供入口。
-- **issue #5 第二步：本次附件与输入范围**：第一步（PDF/DOCX 导入）2026-10-18 已完成，见 [文档导入验收](../operations/issue5-documents-acceptance.md)。待做：发送消息时区分“仅本次使用”与“保存为该助手的资料”、发送前勾选/取消本次资料并显示覆盖状态、用“关键信息在 2,000 字之后”与“超过 6 份”的合成用例核验引用；OCR 不做。
+- **issue #5 第二步：本次附件与输入范围**：第一步（PDF/DOCX 导入）2026-10-18 已完成，见 [文档导入验收](../operations/issue5-documents-acceptance.md)。第二步 a（发送前勾选/取消本次资料）2026-10-18 已完成。待做（第二步 b）：发送消息时区分“仅本次使用”与“保存为该助手的资料”、用“关键信息在 2,000 字之后”与“超过 6 份”的合成用例核验引用；OCR 不做。
