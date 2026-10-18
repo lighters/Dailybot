@@ -209,17 +209,18 @@ function MessageItem(props: ChatMessagesProps & { message: ChatMessage }) {
       <div className="message-body">
         <MessageContent content={displayContent} />
       </div>
-      {isUserTask && record.status === 'failed' && !record.routineResult && !hasReply(chat, record.taskId) && sideEffectSaved(record) && (
-        <SavedOperationNotice task={record} bots={bots} onOpenBot={props.onOpenBot} />
-      )}
-      {isUserTask && record.status === 'failed' && !record.routineResult && !hasReply(chat, record.taskId) && !sideEffectSaved(record) && (
-        <FailedTaskNotice
-          task={record}
-          resent={wasResent(chat, record)}
-          onDraft={props.onDraft}
-          onResend={props.onResend}
-          onOpenModels={props.onOpenModels}
-        />
+      {isUserTask && record.status === 'failed' && !record.routineResult && !hasReply(chat, record.taskId) && (
+        sideEffectSaved(record)
+          ? <SavedOperationNotice task={record} bots={bots} onOpenBot={props.onOpenBot} />
+          : (
+            <FailedTaskNotice
+              task={record}
+              resent={wasResent(chat, record)}
+              onDraft={props.onDraft}
+              onResend={props.onResend}
+              onOpenModels={props.onOpenModels}
+            />
+          )
       )}
       {isUserTask && record.status === 'cancelled' && !hasReply(chat, record.taskId) && (
         <p className="task-stopped-note">已停止，这项任务不会继续执行。</p>
