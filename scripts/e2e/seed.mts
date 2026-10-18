@@ -1,7 +1,7 @@
 import { join } from 'node:path';
-import { ProductStore } from '../../src/storage/product-store.ts';
-import { BotService } from '../../src/bots/service.ts';
-import { TaskService } from '../../src/tasks/service.ts';
+import { ProductStore } from '../../src/storage/product-store.js';
+import { BotService } from '../../src/bots/service.js';
+import { TaskService } from '../../src/tasks/service.js';
 const dir = process.argv[2];
 const store = new ProductStore(join(dir, 'product.sqlite'));
 const bots = new BotService(store);
@@ -21,7 +21,7 @@ store.db
   .run('seed-call-1', create.taskId, 'done', new Date().toISOString(), 'synthetic-provider', 'synthetic-model');
 tasks.finish(create.taskId, 'failed', undefined, '模型调用预算已用完', { kind: 'budget', stage: 'confirmation' });
 // F1-B: hand-over saved, summary reply failed.
-const child = tasks.send(research.botId, '整理合成资料的来源', 'seed-child', undefined, 'chat');
+const child = tasks.send(research.botId, '整理合成资料的来源', 'seed-child');
 tasks.finish(child.taskId, 'succeeded', '## 来源整理\n\n- 来源 A：合成\n- 来源 B：合成\n- 来源 C：合成');
 const parent = tasks.send(main.botId, '让「研究助手」负责：整理合成资料的来源', 'seed-parent');
 tasks.patch(parent.taskId, {

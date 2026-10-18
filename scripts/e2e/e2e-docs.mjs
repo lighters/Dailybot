@@ -42,11 +42,14 @@ await d.waitForSelector('.library-error');
 results.scanError = await d.$eval('.library-error', (e) => e.textContent);
 await d.screenshot({ path: `${out}/library-document-scan-error-desktop-20261018.png` });
 await d.click('.library-import-preview button:has-text("取消")');
-// 3. A Word file through the chat-side 添加资料 button.
-await d.setInputFiles('input[aria-label="选择要添加的资料文件"]', F + 'sample.docx');
+// 3. A Word file through the Library tab as well (the chat-side button makes a this-message attachment instead).
+await d.setInputFiles('.library-panel .library-file-input', F + 'sample.docx');
+await d.waitForSelector('.library-import-preview');
+await d.click('.library-import-preview button.details-primary');
 await d.waitForFunction(() => document.querySelectorAll('.library-document').length >= 2, null, { timeout: 10000 });
 results.docxCard = await d.$$eval('.library-document', (els) => els.map((e) => e.textContent));
 results.contextLine = await d.$eval('.library-context-line', (e) => e.textContent);
+results.pdfPreviewText = await d.$eval('.details-note-content', (e) => e.textContent.slice(0, 40));
 // 4. The original file downloads as the same bytes.
 const details = await (await fetch(`${base}/api/bots/${seed.research}/details`)).json();
 const pdfNote = details.library.find((n) => n.document?.kind === 'pdf');
