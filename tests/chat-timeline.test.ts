@@ -125,6 +125,7 @@ describe('failed task recovery in chat', () => {
     expect(replied).not.toContain('重新发送');
     const routine = render([asked], [{ ...failed, routineResult: { summary: '已保存计划' } } as TaskRecord]);
     expect(routine).not.toContain('重新发送');
+    expect(routine).not.toContain('已交给');
   });
 });
 
@@ -138,5 +139,35 @@ describe('failed task after a resend', () => {
     expect(html).not.toContain('编辑后重发');
     const other = task({ taskId: 'other', status: 'succeeded', prompt: '别的事', createdAt: '2026-10-17T01:05:00Z' });
     expect(render([asked], [failed, other])).toContain('编辑后重发');
+  });
+});
+
+describe('failed reply after a saved operation', () => {
+  const asked = { ...message('a', '2026-10-17T09:00:00+08:00'), taskId: 'failed', content: '创建一个会议助手' };
+  const failed = task({ taskId: 'failed', status: 'failed', prompt: '创建一个会议助手', error: '模型调用预算已用完' });
+
+  it('does not offer to send a creation again once the Bot exists, and links to it instead', () => {
+    const created: BotDefinition = { ...bot, botId: 'new', name: '会议助手', isMain: false };
+    const props: ChatMessagesProps = {
+      bot, bots: [bot, created], chat: { bot, messages: [asked], tasks: [{ ...failed, createdBotId: 'new' }] },
+      taskSteps: {}, deltas: {}, now: NOW,
+      onDraft() {}, onCreateBot() {}, onOpenBot() {}, onOpenRoutines() {}, onRetry() {}, onCancel() {}, onResend() {},
+      onOpenModels() {}, async onConfirmProposal() {}, async onDismissProposal() {},
+    };
+    const html = renderToStaticMarkup(createElement(ChatMessages, props));
+    expect(html).not.toContain('重新发送');
+    expect(html).not.toContain('编辑后重发');
+    expect(html).toContain('会议助手');
+    expect(html).toContain('已创建');
+    expect(html).toContain('打开 会议助手 的聊天');
+  });
+
+  it('does not offer to delegate again once the sub-task was handed over', () => {
+    const delegated = { ...failed, delegationResult: { childTaskId: 'child', botId: 'pro', botName: '研究助手' } };
+    const html = render([asked], [delegated]);
+    expect(html).not.toContain('重新发送');
+    expect(html).not.toContain('编辑后重发');
+    expect(html).toContain('已交给');
+    expect(html).toContain('研究助手');
   });
 });

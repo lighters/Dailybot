@@ -119,6 +119,35 @@ function FailedTaskNotice({ task, resent, onDraft, onResend, onOpenModels }: Fai
   );
 }
 
+// A creation or delegation that went through must not be sent again when only its confirming reply failed:
+// a new task would create or hand over a second time.
+function SavedOperationNotice({ task, bots, onOpenBot }: { task: PresentedTask } & Pick<ChatMessagesProps, 'bots' | 'onOpenBot'>) {
+  const created = task.createdBotId ? bots.find(b => b.botId === task.createdBotId) : undefined;
+  const reason = friendlyTaskError(task) ?? '这次回复没有完成。';
+  if (task.createdBotId) {
+    return (
+      <div className="failed-task-notice" role="status">
+        <p>{created ? `${created.name} 已创建` : '助手已创建'}，只是确认回复没有生成。{reason}</p>
+        {created && (
+          <div className="failed-task-actions">
+            <button type="button" onClick={() => onOpenBot(created.botId)}>打开 {created.name} 的聊天</button>
+          </div>
+        )}
+      </div>
+    );
+  }
+  return (
+    <div className="failed-task-notice" role="status">
+      <p>任务已交给 {task.delegationResult?.botName}，只是汇总回复没有生成。{reason}</p>
+    </div>
+  );
+}
+
+// Saved plans keep their own receipt and retry button on the reply message.
+function sideEffectSaved(task: PresentedTask): boolean {
+  return Boolean(task.createdBotId || task.delegationResult);
+}
+
 function hasReply(chat: Chat, taskId: string): boolean {
   return chat.messages.some(m => m.taskId === taskId && m.role === 'assistant');
 }
@@ -180,7 +209,10 @@ function MessageItem(props: ChatMessagesProps & { message: ChatMessage }) {
       <div className="message-body">
         <MessageContent content={displayContent} />
       </div>
-      {isUserTask && record.status === 'failed' && !record.routineResult && !hasReply(chat, record.taskId) && (
+      {isUserTask && record.status === 'failed' && !record.routineResult && !hasReply(chat, record.taskId) && sideEffectSaved(record) && (
+        <SavedOperationNotice task={record} bots={bots} onOpenBot={props.onOpenBot} />
+      )}
+      {isUserTask && record.status === 'failed' && !record.routineResult && !hasReply(chat, record.taskId) && !sideEffectSaved(record) && (
         <FailedTaskNotice
           task={record}
           resent={wasResent(chat, record)}
