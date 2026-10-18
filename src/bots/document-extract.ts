@@ -10,19 +10,26 @@ function cleaned(text: string): string {
   return text.replace(/\f/g, '\n').replace(CONTROL_CHARACTERS, '').replace(/\r\n?/g, '\n').trim();
 }
 
+/** Page markers stay in the text so a reply can say which page something came from. */
+export function pageMarker(page: number): string {
+  return `[第 ${page} 页]`;
+}
+
 async function pdfText(bytes: Buffer): Promise<ExtractedDocument> {
-  let text: string;
-  let pages: number;
+  let pageTexts: string[];
   try {
     const pdf = await getDocumentProxy(new Uint8Array(bytes));
-    const result = await extractText(pdf, { mergePages: true });
-    text = result.text;
-    pages = result.totalPages;
+    pageTexts = (await extractText(pdf, { mergePages: false })).text;
   } catch (error) {
     if (error instanceof Error && error.name === 'PasswordException') throw new AppError('这个 PDF 已加密，请先去掉密码再导入');
     throw new AppError('无法读取这个 PDF，文件可能已损坏');
   }
-  return { kind: 'pdf', text: cleaned(text), pages };
+  const text = pageTexts
+    .map((page, index) => ({ page: index + 1, body: cleaned(page) }))
+    .filter(entry => entry.body)
+    .map(entry => `${pageMarker(entry.page)}\n${entry.body}`)
+    .join('\n\n');
+  return { kind: 'pdf', text, pages: pageTexts.length };
 }
 
 async function docxText(bytes: Buffer): Promise<ExtractedDocument> {

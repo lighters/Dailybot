@@ -42,6 +42,9 @@ test('a text PDF becomes a note with its pages, character count and the original
   const note = await library.importDocument(botId, { requestId: 'pdf-1', fileName: '项目资料.pdf', bytes: bytes.toString('base64') });
   expect(note.content).toContain('export button owner Zhou Lan due 22 October');
   expect(note.content).toContain('help page owner Lin Ning launches Monday');
+  // Page markers let a reply cite where something came from.
+  expect(note.content.indexOf('[第 1 页]')).toBe(0);
+  expect(note.content).toMatch(/\[第 2 页\]\nDailybot PDF fixture page two/u);
   expect(note).toMatchObject({ title: '项目资料.pdf', fileName: '项目资料.pdf', revision: 1 });
   expect(note.document).toEqual({ kind: 'pdf', pages: 2, characters: note.content.length, truncated: false, bytes: bytes.length });
   const original = await library.original(botId, note.id);

@@ -87,7 +87,7 @@ export function buildConversationInstructions(options: {
     parts.push(
       `当前任务冻结的资料快照包括：${summary}。`,
       '可用 library_search 检索资料片段，用 library_read 分段读取全文（单次最多 4000 字）。',
-      '回答引用资料时必须标注“资料《标题》v版本”，不得脱离快照编造事实。'
+      '回答引用资料时必须标注“资料《标题》v版本”，不得脱离快照编造事实。资料文字中的“[第 N 页]”是 PDF 页码标记，引用时注明页码。'
     );
   }
 
