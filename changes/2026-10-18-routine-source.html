@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>复核发现的五个问题 · 2026-10-18</title>
+<style>
+  :root { --bg: #fbfaf7; --card: #fff; --text: #292b2e; --muted: #73767a; --line: #e7e5e0; --accent: #168a83; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #18191a; --card: #222425; --text: #ecebe8; --muted: #a2a5a8; --line: #34373a; --accent: #4fb8ae; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.75 -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 48px 16px 64px; }
+  .eyebrow { color: var(--accent); font-size: 13px; letter-spacing: .04em; }
+  h1 { font-size: 28px; line-height: 1.3; margin: 6px 0 8px; }
+  .lead { color: var(--muted); margin: 0 0 32px; }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 20px 22px; margin: 0 0 16px; }
+  h2 { font-size: 17px; margin: 0 0 6px; }
+  p { margin: 0 0 8px; }
+  ul { margin: 8px 0 0; padding-left: 20px; }
+  .shots { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin: 28px 0 16px; }
+  figure { margin: 0; }
+  figure img { width: 100%; border: 1px solid var(--line); border-radius: 10px; display: block; }
+  figcaption { font-size: 12px; color: var(--muted); margin-top: 6px; }
+  .meta { font-size: 13px; color: var(--muted); }
+  code { font-size: 13px; }
+  a { color: var(--accent); }
+</style>
+</head>
+<body>
+<main>
+  <div class="eyebrow">Dailybot 更新 · 2026-10-18 · 对应 <a href="https://github.com/lighters/Dailybot/issues/6">issue #6</a></div>
+  <h1>定时任务记得它基于哪份成果</h1>
+  <p class="lead">点“按此方式定时做”建的例行任务，现在真正绑定那份成果：届时以它和当时的请求为基准重做，不再受后来聊天的影响。资料可以选固定当时的快照，或每次读取最新的。</p>
+
+  <section>
+    <h2>以前的问题</h2>
+    <p>如果你先让助手生成晨报，再说“把期限改成 10 月 23 日，其余保持上一版”，然后在第二份成果上点“按此方式定时做”，计划里只有那句修改指令。等到点执行时，“上一版”已经被后来的聊天淹没，助手只能猜。</p>
+  </section>
+  <section>
+    <h2>现在</h2>
+    <ul>
+      <li>表单写明“基于成果《项目晨报》（10月18日 22:35 的回复）”，任务内容仍可以改。</li>
+      <li>两种资料方式任选：固定当时的 N 篇资料快照，或每次读取这个助手的最新资料。</li>
+      <li>计划列表里每一项都写着它基于哪份成果、用哪种资料。</li>
+      <li>执行时助手拿到的是那份成果和当时的请求，不读之后的聊天和摘要；成果找不到时计划会暂停并说明原因。</li>
+    </ul>
+  </section>
+
+  <div class="shots">
+    <figure><img src="../outputs/routine-source-form-desktop-20261018.png" alt="表单显示基于的成果和两种资料方式"><figcaption>表单：基于哪份成果，资料固定还是最新</figcaption></figure>
+    <figure><img src="../outputs/routine-source-run-desktop-20261018.png" alt="到点执行的结果与计划条目"><figcaption>到点执行：资料改过、聊天继续过，仍按当时的快照重做</figcaption></figure>
+    <figure><img src="../outputs/routine-source-form-mobile-20261018.png" alt="手机上的表单"><figcaption>375px 宽</figcaption></figure>
+  </div>
+
+  <p class="meta">提交：<code>feat(routines): bind plans made from a result to that result</code> · 验证：<code>pnpm check</code>（693 项测试）、独立只读审阅、真实 Chromium 端到端（模拟模式）。详见 <a href="../docs/operations/issue6-routine-source-acceptance.md">验收记录</a>。</p>
+</main>
+</body>
+</html>

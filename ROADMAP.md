@@ -16,7 +16,7 @@
 |---|---|---|
 | 按需创建 Bot、独立聊天 | 已验证 | 表单与主助手自然语言创建，职责/角色版本、置顶/归档；[基础验收](docs/operations/foundation-acceptance.md)。 |
 | 自然语言 Routine | 已验证，中文句式有限 | 创建/修改/暂停/恢复/软删除；上海时区、每日/工作日/每周/多时间点/间隔/一次性；[Routine 验收](docs/operations/routine-budget-acceptance.md)。工具准入依赖中文关键词规则，换种说法或英文可能不触发，见下方代码分析。 |
-| 到点执行与恢复 | 已验证 | 运行中的单宿主自动调度、错过周期合并补跑、结果回传与稳定身份；[执行验收](docs/operations/routine-execution-acceptance.md)。不具备关闭宿主后持续运行能力。 |
+| 到点执行与恢复 | 已验证 | 运行中的单宿主自动调度、错过周期合并补跑、结果回传与稳定身份；[执行验收](docs/operations/routine-execution-acceptance.md)。从成果创建的计划绑定该成果与冻结/最新资料，执行不读之后的聊天；[来源绑定验收](docs/operations/issue6-routine-source-acceptance.md)（Faux）。不具备关闭宿主后持续运行能力。 |
 | Library 与成果 | 已验证 | UTF-8 文本导入、版本编辑、冻结快照、原文与回复 Markdown 下载；[最近验收](docs/operations/grokbot-iteration-acceptance.md)。任务只注入最近 6 条、每条 2000 字；没有检索、PDF/DOCX 索引或完整来源核验流程。 |
 | 主助手协调专业 Bot | 已验证，范围有限 | 明确交办一个已有 Bot，独立子目标、共享预算/取消、结果汇总；真实 GPT-6.1 Sol 已验证。群聊和多目标汇总待接入。 |
 | 联网研究与只读工具 | 已验证（Faux / 本地宿主） | 每 Bot web 开关、SSRF 防御 web_fetch、搜索端口与 web_search；[M1 验收](docs/operations/m1-foundation-acceptance.md)。 |

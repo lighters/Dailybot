@@ -407,3 +407,4 @@ interface ExecutionAttempt { attemptId; actionId; startedAt; finishedAt?; receip
 - ~~**错误条按钮**~~：2026-10-18 已修复，只有连接中断时显示“重新连接”，其他错误显示“关闭”。
 - **合并对比度覆盖样式**：`styles.css` 与 `details.css` 末尾的“Contrast”段覆盖了旧的浅灰与小字号；下一次整理轮把它们并回原规则，并删除覆盖段。
 - **issue #1 复核 F1–F5**：2026-10-18 已修复，见 [复核修复验收](../operations/issue1-review-fixes-acceptance.md)。遗留：切换助手时读取资料的 effect 只有浏览器证据、没有自动化测试；任务因非模型原因失败时底部仍提示“检查模型连接”。
+- **解除计划与成果的绑定**：来源：issue #6 的独立审阅。计划一旦绑定成果就不能改回普通计划（PATCH 只接受完整的 source 对象）；需要时增加“解除绑定”并在表单提供入口。
