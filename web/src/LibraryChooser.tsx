@@ -20,8 +20,12 @@ export function LibraryChooser({ notes, selected, limit = LIBRARY_CONTEXT_NOTES,
     <div className="library-chooser" role="group" aria-label="选择这次附带的资料">
       <div className="library-chooser-heading">
         <strong>这次附带哪些资料</strong>
-        <span>已选 {selected.length} 篇，最多 {limit} 篇{limit < LIBRARY_CONTEXT_NOTES && '（其余名额给了本次附件）'}</span>
-        <button type="button" onClick={onClose}>完成</button>
+        <span>
+          已选 {selected.length} 篇，最多 {limit} 篇{limit < LIBRARY_CONTEXT_NOTES && '（其余名额给了本次附件）'}
+        </span>
+        <button type="button" onClick={onClose}>
+          完成
+        </button>
       </div>
       <ul>
         {[...notes].reverse().map(note => {
@@ -31,7 +35,9 @@ export function LibraryChooser({ notes, selected, limit = LIBRARY_CONTEXT_NOTES,
             <li key={note.id}>
               <label>
                 <input type="checkbox" checked={checked} disabled={!checked && full} onChange={e => toggle(note.id, e.target.checked)} />
-                <span>{note.title} v{note.revision ?? 1}</span>
+                <span>
+                  {note.title} v{note.revision ?? 1}
+                </span>
                 <small>{characters.toLocaleString('en-US')} 字</small>
               </label>
             </li>

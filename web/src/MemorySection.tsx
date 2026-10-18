@@ -12,7 +12,11 @@ type MemorySectionProps = {
 
 function when(iso: string): string {
   return new Date(iso).toLocaleString('zh-CN', {
-    timeZone: 'Asia/Shanghai', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit',
+    timeZone: 'Asia/Shanghai',
+    month: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
   });
 }
 
@@ -23,14 +27,25 @@ export function MemorySection({ memories, disabled, onAdd, onEdit, onDelete }: M
   return (
     <section className="details-section memory-section">
       <div className="details-section-heading">
-        <h3>记忆 <span>{memories.length}</span></h3>
-        <button aria-label="添加记忆" disabled={disabled || draft !== undefined} onClick={() => setDraft('')}>＋</button>
+        <h3>
+          记忆 <span>{memories.length}</span>
+        </h3>
+        <button aria-label="添加记忆" disabled={disabled || draft !== undefined} onClick={() => setDraft('')}>
+          ＋
+        </button>
       </div>
       <p className="details-caption">
         只保存你确认过的内容；新任务会带上提交时的记忆。最多 {MEMORY_MAX_ENTRIES} 条，每条 {MEMORY_MAX_CHARACTERS} 字内。
       </p>
       {draft !== undefined && (
-        <form className="details-form memory-form" onSubmit={e => { e.preventDefault(); void onAdd(draft); setDraft(undefined); }}>
+        <form
+          className="details-form memory-form"
+          onSubmit={e => {
+            e.preventDefault();
+            void onAdd(draft);
+            setDraft(undefined);
+          }}
+        >
           <label>
             记住什么
             <textarea
@@ -42,8 +57,12 @@ export function MemorySection({ memories, disabled, onAdd, onEdit, onDelete }: M
             />
           </label>
           <div className="routine-form-actions">
-            <button className="details-primary" disabled={disabled || !draft.trim()}>保存记忆</button>
-            <button type="button" disabled={disabled} onClick={() => setDraft(undefined)}>取消</button>
+            <button className="details-primary" disabled={disabled || !draft.trim()}>
+              保存记忆
+            </button>
+            <button type="button" disabled={disabled} onClick={() => setDraft(undefined)}>
+              取消
+            </button>
           </div>
         </form>
       )}
@@ -55,7 +74,11 @@ export function MemorySection({ memories, disabled, onAdd, onEdit, onDelete }: M
           {editing?.id === memory.id ? (
             <form
               className="details-form memory-form"
-              onSubmit={e => { e.preventDefault(); void onEdit(memory, editing.content); setEditing(undefined); }}
+              onSubmit={e => {
+                e.preventDefault();
+                void onEdit(memory, editing.content);
+                setEditing(undefined);
+              }}
             >
               <textarea
                 value={editing.content}
@@ -69,20 +92,24 @@ export function MemorySection({ memories, disabled, onAdd, onEdit, onDelete }: M
                 <button className="details-primary" disabled={disabled || !editing.content.trim()}>
                   保存 · v{memory.revision + 1}
                 </button>
-                <button type="button" disabled={disabled} onClick={() => setEditing(undefined)}>取消</button>
+                <button type="button" disabled={disabled} onClick={() => setEditing(undefined)}>
+                  取消
+                </button>
               </div>
             </form>
           ) : (
             <>
               <p>{memory.content}</p>
-              <small>v{memory.revision} · {when(memory.updatedAt)}</small>
+              <small>
+                v{memory.revision} · {when(memory.updatedAt)}
+              </small>
               <div className="routine-entry-actions">
-                <button
-                  disabled={disabled}
-                  aria-label="编辑记忆"
-                  onClick={() => setEditing({ id: memory.id, content: memory.content })}
-                >编辑</button>
-                <button disabled={disabled} aria-label="删除记忆" onClick={() => void onDelete(memory)}>删除</button>
+                <button disabled={disabled} aria-label="编辑记忆" onClick={() => setEditing({ id: memory.id, content: memory.content })}>
+                  编辑
+                </button>
+                <button disabled={disabled} aria-label="删除记忆" onClick={() => void onDelete(memory)}>
+                  删除
+                </button>
               </div>
             </>
           )}

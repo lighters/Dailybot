@@ -21,8 +21,12 @@ export function AttachmentChips({ attachments, busy, onKeep, onDiscard }: Attach
         <li key={attachment.id}>
           <strong>{attachment.title}</strong>
           <span>{summary(attachment)} · 仅本次</span>
-          <button type="button" disabled={busy} onClick={() => onKeep(attachment.id)}>保存为资料</button>
-          <button type="button" disabled={busy} aria-label={`移除 ${attachment.title}`} onClick={() => onDiscard(attachment.id)}>移除</button>
+          <button type="button" disabled={busy} onClick={() => onKeep(attachment.id)}>
+            保存为资料
+          </button>
+          <button type="button" disabled={busy} aria-label={`移除 ${attachment.title}`} onClick={() => onDiscard(attachment.id)}>
+            移除
+          </button>
         </li>
       ))}
     </ul>

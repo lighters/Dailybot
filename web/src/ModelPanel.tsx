@@ -54,24 +54,14 @@ function ApiKeyForm({ name, busy, onSubmit }: { name: string; busy: boolean; onS
     >
       <label>
         {name} API key
-        <input
-          type="password"
-          autoComplete="off"
-          value={key}
-          onChange={e => setKey(e.target.value)}
-        />
+        <input type="password" autoComplete="off" value={key} onChange={e => setKey(e.target.value)} />
       </label>
       <button disabled={busy || !key}>保存 API key</button>
     </form>
   );
 }
 
-function PendingLogin(props: {
-  login: LoginInfo;
-  busy: boolean;
-  onCallback: (callbackUrl: string) => void;
-  onCancel: () => void;
-}) {
+function PendingLogin(props: { login: LoginInfo; busy: boolean; onCallback: (callbackUrl: string) => void; onCancel: () => void }) {
   const [callbackUrl, setCallbackUrl] = useState('');
   const { login } = props;
   return (
@@ -280,7 +270,7 @@ export function ModelPanel({ onClose, onChanged }: { onClose: () => void; onChan
   const connectionUrl = (providerId: string) => `/api/models/connections/${providerId}`;
   const query = search.trim().toLowerCase();
   const visible = (state?.connections ?? []).filter(
-    c => !query || c.name.toLowerCase().includes(query) || c.providerId.toLowerCase().includes(query)
+    c => !query || c.name.toLowerCase().includes(query) || c.providerId.toLowerCase().includes(query),
   );
   return (
     <div className="modal-backdrop">
@@ -403,9 +393,7 @@ export function ModelPanel({ onClose, onChanged }: { onClose: () => void; onChan
             />
             Bot 滚动摘要
           </label>
-          <p className="small muted">
-            开启后，当历史消息超过 40 条时自动生成摘要并缩短历史记录，会消耗模型请求预算。
-          </p>
+          <p className="small muted">开启后，当历史消息超过 40 条时自动生成摘要并缩短历史记录，会消耗模型请求预算。</p>
         </div>
         {error && (
           <p className="error" role="alert">

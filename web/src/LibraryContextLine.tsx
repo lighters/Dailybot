@@ -19,16 +19,22 @@ export function LibraryContextLine(props: LibraryContextLineProps) {
   const attached = attachments > 0 ? ` + ${attachments} 个本次附件` : '';
   if (total === 0) return attachments > 0 ? <p className="library-context-line">下次发送会附带 {attachments} 个本次附件。</p> : null;
   const adjust = onAdjust && (
-    <button type="button" className="library-context-adjust" aria-expanded={chooserOpen} onClick={onAdjust}>调整</button>
+    <button type="button" className="library-context-adjust" aria-expanded={chooserOpen} onClick={onAdjust}>
+      调整
+    </button>
   );
   if (notes.length === 0) {
-    return <p className="library-context-line">{attachments > 0 ? `这次只附带 ${attachments} 个本次附件，不带资料。` : '这次不附带资料。'}{adjust}</p>;
+    return (
+      <p className="library-context-line">
+        {attachments > 0 ? `这次只附带 ${attachments} 个本次附件，不带资料。` : '这次不附带资料。'}
+        {adjust}
+      </p>
+    );
   }
   const cut = notes.some(note => (note.document?.characters ?? note.content.length) > LIBRARY_CONTEXT_CHARACTERS);
   return (
     <p className="library-context-line">
-      下次发送会附带 {notes.length} 篇资料{attached}：
-      {notes.map(note => `${note.title} v${note.revision ?? 1}`).join('、')}
+      下次发送会附带 {notes.length} 篇资料{attached}：{notes.map(note => `${note.title} v${note.revision ?? 1}`).join('、')}
       {cut && <span>（超过 {LIBRARY_CONTEXT_CHARACTERS.toLocaleString('en-US')} 字的部分不会发送）</span>}
       {adjust}
     </p>
