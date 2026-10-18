@@ -108,6 +108,20 @@ test('attachments count toward the six-note limit, and unsent ones are swept aft
   expect(library.attachments(botId).map(a => a.id)).toEqual([fresh.id]);
 });
 
+test('the original file of a sent document attachment is removed at the next sweep; kept notes keep theirs', async () => {
+  const bytes = (await readFile(new URL('sample.pdf', FIXTURES))).toString('base64');
+  const sent = await library.attach(botId, { requestId: 'sent', fileName: '发送.pdf', bytes });
+  const kept = library.keep(botId, (await library.attach(botId, { requestId: 'kept', fileName: '保存.pdf', bytes })).id);
+  const pending = await library.attach(botId, { requestId: 'pending', fileName: '待发.pdf', bytes });
+  tasks.send(botId, '看看这份', 'with-pdf', { attachmentIds: [sent.id] });
+  library.sweepAttachments();
+  const files = join(dir, 'library-files');
+  expect(existsSync(join(files, sent.id))).toBe(false);
+  expect(existsSync(join(files, kept.id))).toBe(true);
+  expect(existsSync(join(files, pending.id))).toBe(true);
+  expect(store.get('bot-library-rev', `${sent.id}:1`)).toBeTruthy();
+});
+
 test('HTTP: attach, list, keep, discard and send with attachmentIds', async () => {
   const appDir = await mkdtemp(join(tmpdir(), 'dailybot-attachments-http-'));
   let app: Application | undefined; let server: Awaited<ReturnType<typeof createHttpServer>> | undefined;
