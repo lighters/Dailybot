@@ -24,7 +24,8 @@ import { firstPlaceholder, startersFor } from './starters';
 import { LibraryContextLine, type ContextNote } from './LibraryContextLine';
 import { readLibraryFile } from './library-import';
 import { ACCEPTED_FILES } from './LibraryPanel';
-import { contextNotes } from '../../src/contracts/library-context';
+import { selectContextNotes } from '../../src/contracts/library-context';
+import { LibraryChooser } from './LibraryChooser';
 
 /** Routine names are limited to 60 characters by the routine form and API. */
 const ROUTINE_NAME_MAX = 60;
@@ -45,6 +46,9 @@ export function App() {
   const [delegationOpen, setDelegationOpen] = useState(false);
   const [startersOpen, setStartersOpen] = useState(false);
   const [library, setLibrary] = useState<ContextNote[]>([]);
+  // undefined = the default (newest six); an array is the user's explicit choice for the next message only.
+  const [selectedNoteIds, setSelectedNoteIds] = useState<string[]>();
+  const [chooserOpen, setChooserOpen] = useState(false);
   const [contextLoading, setContextLoading] = useState(false);
   const [activity, setActivity] = useState<Record<string, BotActivity>>({});
   const [webEnabled, setWebEnabled] = useState(true);
@@ -85,7 +89,7 @@ export function App() {
       api<BotCapabilities>(`/api/bots/${id}/capabilities`),
     ]);
     if (selectedRef.current !== id) return;
-    setLibrary(contextNotes(details.library));
+    setLibrary(details.library);
     setWebEnabled(capabilities.web);
     setContextLoading(false);
   }, []);
@@ -252,6 +256,7 @@ export function App() {
   }, [chat?.messages.length, runningCount, deltas, taskSteps, scrollToLatest]);
   useEffect(() => {
     following.current = true; setStartersOpen(false); setLibrary([]); setWebEnabled(true); setRoutineDraft(undefined);
+    setSelectedNoteIds(undefined); setChooserOpen(false);
   }, [selected]);
   function onMessagesScroll() {
     const box = messagesBox.current;
@@ -292,6 +297,7 @@ export function App() {
     });
   }
   const unfilled = firstPlaceholder(draft) !== undefined;
+  const contextNotesForNextMessage = selectContextNotes(library, selectedNoteIds);
   // Turning a result that worked into a routine: same request, named after the result, schedule chosen by the user.
   function scheduleFrom(task: TaskRecord) {
     const name = deliverableTitle(task.response ?? task.prompt).slice(0, ROUTINE_NAME_MAX);
@@ -328,19 +334,23 @@ export function App() {
   }
   async function sendContent(value: string, stayOnMain = false): Promise<boolean> {
     if (!value.trim() || sending || !current || firstPlaceholder(value)) return false;
-    const id = current.botId; const content = value.trim(); const fingerprint = `${id}:${content}`;
+    const id = current.botId; const content = value.trim();
+    // The same text with a different material choice is a different request, so it must not replay the first one.
+    const fingerprint = `${id}:${content}:${selectedNoteIds?.join(',') ?? '*'}`;
     const key = `dailybot.pending.${id}`; const saved = localStorage.getItem(key);
     if (saved) messageRequest.current = JSON.parse(saved);
     if (messageRequest.current.fingerprint !== fingerprint) messageRequest.current = { fingerprint, id: newRequestId() };
     localStorage.setItem(key, JSON.stringify(messageRequest.current)); setSending(true); setError('');
     following.current = true;
     try {
-      const result = await api<TaskRecord>(`/api/bots/${id}/messages`, { content, requestId: messageRequest.current.id });
+      const result = await api<TaskRecord>(`/api/bots/${id}/messages`, {
+        content, requestId: messageRequest.current.id, ...(selectedNoteIds ? { noteIds: selectedNoteIds } : {}),
+      });
       if (current.isMain && !stayOnMain) {
         localStorage.setItem('dailybot.navigation', JSON.stringify({ taskId: result.taskId, originBotId: id }));
       }
       localStorage.removeItem(key); localStorage.removeItem(`dailybot.draft.${id}`);
-      if (selectedRef.current === id) setDraft('');
+      if (selectedRef.current === id) { setDraft(''); setSelectedNoteIds(undefined); setChooserOpen(false); }
       messageRequest.current = { fingerprint: '', id: newRequestId() };
       await refresh();
       return true;
@@ -400,6 +410,7 @@ export function App() {
     const escape = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
       setMobileNav(false); setShowTasks(false); setDetailsOpen(false); setDelegationOpen(false); setStartersOpen(false);
+      setChooserOpen(false);
     };
     window.addEventListener('keydown', escape);
     return () => window.removeEventListener('keydown', escape);
@@ -537,7 +548,21 @@ export function App() {
             <button type="button" onClick={() => { setShowTasks(false); setDetailsOpen(true); }}>去开启</button>
           </p>
         )}
-        <LibraryContextLine notes={library} loading={contextLoading} />
+        <LibraryContextLine
+          notes={contextNotesForNextMessage}
+          loading={contextLoading}
+          total={library.length}
+          chooserOpen={chooserOpen}
+          onAdjust={() => setChooserOpen(!chooserOpen)}
+        />
+        {chooserOpen && (
+          <LibraryChooser
+            notes={library}
+            selected={contextNotesForNextMessage.map(note => note.id)}
+            onChange={setSelectedNoteIds}
+            onClose={() => setChooserOpen(false)}
+          />
+        )}
         {startersOpen && current?.status === 'active' && (
           <div className="starter-chips" aria-label="常用任务">
             {startersFor(current).map(starter => (

@@ -12,3 +12,14 @@ export const LIBRARY_PREVIEW_CHARACTERS = 1200;
 export function contextNotes<T>(notes: readonly T[]): T[] {
   return notes.slice(-LIBRARY_CONTEXT_NOTES);
 }
+
+export const LIBRARY_SELECTION_MESSAGE = `一次最多选择 ${LIBRARY_CONTEXT_NOTES} 篇资料`;
+
+/** The notes a message carries: the newest by default, or exactly the chosen ones (unknown ids are ignored). */
+export function selectContextNotes<T extends { id: string }>(notes: readonly T[], noteIds?: readonly string[]): T[] {
+  if (noteIds === undefined) return contextNotes(notes);
+  const chosen = new Set(noteIds);
+  const picked = notes.filter(note => chosen.has(note.id));
+  if (picked.length > LIBRARY_CONTEXT_NOTES) throw new Error(LIBRARY_SELECTION_MESSAGE);
+  return picked;
+}

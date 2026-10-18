@@ -7,6 +7,7 @@ import { AppError, type CreateBotInput, type BotDefinition } from '../contracts/
 import { templates } from '../bots/templates.js';
 import { DeviceAccess, type DeviceOptions } from '../devices/access.js';
 import { chatArtifact, attachment } from '../artifacts/chat-artifact.js';
+import { LIBRARY_MAX_NOTES } from '../contracts/library-context.js';
 
 const API_KEY_MAX_LENGTH = 4096;
 const CALLBACK_URL_MAX_LENGTH = 8000;
@@ -302,9 +303,18 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
         request.body.patch
       )
   );
-  server.post<{ Params: { id: string }; Body: { content: string; requestId: string } }>('/api/bots/:id/messages', { schema: { body: {
-    type: 'object', additionalProperties: false, required: ['content', 'requestId'], properties: { content: { type: 'string', minLength: 1, maxLength: 8000 }, requestId },
-  } } }, async (request, reply) => reply.code(202).send(app.tasks.send(request.params.id, request.body.content, request.body.requestId)));
+  server.post<{
+    Params: { id: string };
+    Body: { content: string; requestId: string; noteIds?: string[] };
+  }>('/api/bots/:id/messages', { schema: { body: {
+    type: 'object', additionalProperties: false, required: ['content', 'requestId'], properties: {
+      content: { type: 'string', minLength: 1, maxLength: 8000 }, requestId,
+      noteIds: { type: 'array', maxItems: LIBRARY_MAX_NOTES, items: { type: 'string', minLength: 1, maxLength: 160 } },
+    },
+  } } }, async (request, reply) => {
+    const { content, requestId: id, noteIds } = request.body;
+    return reply.code(202).send(app.tasks.send(request.params.id, content, id, undefined, 'chat', undefined, undefined, { noteIds }));
+  });
   server.get<{ Params: { id: string } }>('/api/tasks/:id', async request => app.tasks.get(request.params.id));
   server.get<{ Params: { id: string } }>('/api/tasks/:id/steps', async request => {
     app.tasks.get(request.params.id);

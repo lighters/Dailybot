@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto';
-import { contextNotes, LIBRARY_CONTEXT_CHARACTERS, LIBRARY_MAX_NOTES } from '../contracts/library-context.js';
+import {
+  LIBRARY_CONTEXT_CHARACTERS, LIBRARY_CONTEXT_NOTES, LIBRARY_MAX_NOTES, LIBRARY_SELECTION_MESSAGE, selectContextNotes,
+} from '../contracts/library-context.js';
 import { ProductStore } from '../storage/product-store.js';
 import { BotService } from '../bots/service.js';
 import {
@@ -54,13 +56,19 @@ export class TaskService {
     guard?: () => void,
     origin: 'chat' | 'routine' | 'summary' = 'chat',
     routineExecution?: TaskRecord['routineExecution'],
-    onAdmitted?: (task: TaskRecord) => void
+    onAdmitted?: (task: TaskRecord) => void,
+    options?: { noteIds?: string[] }
   ) {
     const maxPromptLength = origin === 'summary' ? 24000 : 8000;
     prompt = text(prompt, '消息', maxPromptLength);
     text(requestId, '请求标识', 160);
+    const noteIds = options?.noteIds;
+    if (noteIds !== undefined) {
+      if (!Array.isArray(noteIds) || noteIds.some(id => typeof id !== 'string' || id.length > 160)) throw new AppError('资料选择无效');
+      if (new Set(noteIds).size > LIBRARY_CONTEXT_NOTES) throw new AppError(LIBRARY_SELECTION_MESSAGE);
+    }
     const bot = this.bots.get(botId);
-    return this.store.once(`message:${requestId}`, JSON.stringify({ botId, prompt }), () => {
+    return this.store.once(`message:${requestId}`, JSON.stringify({ botId, prompt, ...(noteIds ? { noteIds } : {}) }), () => {
       guard?.();
       if (bot.status !== 'active') throw new AppError('Bot 已归档或正在归档', 409);
       const taskId = randomUUID();
@@ -101,13 +109,16 @@ export class TaskService {
           fileName?: string;
         }>('bot-library', { botId });
       const frozen = sourceTask && routineSource?.materials === 'snapshot' ? sourceTask : undefined;
-      const librarySnapshot = frozen ? structuredClone(frozen.librarySnapshot ?? []) : allLibrary.slice(-LIBRARY_MAX_NOTES).map(n => ({
+      // An explicit choice narrows both what the model reads and what its tools can search.
+      const searchable = noteIds ? selectContextNotes(allLibrary, noteIds) : allLibrary.slice(-LIBRARY_MAX_NOTES);
+      const librarySnapshot = frozen ? structuredClone(frozen.librarySnapshot ?? []) : searchable.map(n => ({
         noteId: n.id,
         revision: n.revision ?? 1,
         title: n.title,
         length: n.content.length,
       }));
-      const libraryContext = frozen ? structuredClone(frozen.libraryContext ?? []) : contextNotes(allLibrary)
+      const carried = noteIds ? searchable : selectContextNotes(allLibrary);
+      const libraryContext = frozen ? structuredClone(frozen.libraryContext ?? []) : carried
         .map(n => ({
           id: n.id,
           title: n.title,

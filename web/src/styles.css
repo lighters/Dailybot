@@ -692,3 +692,14 @@ details.task-steps-timeline[open]>.task-steps-summary{margin-bottom:4px}
 .bot-status{position:absolute;left:9px;top:9px;width:7px;height:7px;border-radius:50%;border:1px solid #fbfbfb}
 .bot-status.running{background:var(--accent);animation:pulse 1.4s ease-in-out infinite}
 .bot-status.failed{background:#c0773f}
+.library-context-adjust{margin-left:8px;padding:0;font-size:12px;color:#106b65;text-decoration:underline;text-underline-offset:2px}
+.library-chooser{margin:0 6px 10px;padding:10px 12px;border:1px solid #e0e6e2;border-radius:12px;background:#fafcfb;font-size:12px}
+.library-chooser-heading{display:flex;align-items:center;gap:10px;margin-bottom:6px}
+.library-chooser-heading span{color:var(--text-tertiary);font-size:11px}
+.library-chooser-heading button{margin-left:auto;font-size:12px;color:#106b65}
+.library-chooser ul{list-style:none;margin:0;padding:0;max-height:180px;overflow:auto}
+.library-chooser li{margin:2px 0}
+.library-chooser label{display:flex;align-items:center;gap:8px;min-height:28px;color:var(--text-secondary)}
+.library-chooser label input{margin:0;width:auto}
+.library-chooser label span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.library-chooser label small{margin-left:auto;flex-shrink:0;font-size:11px;color:var(--text-tertiary)}
