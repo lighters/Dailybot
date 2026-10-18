@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { BotDefinition, TaskRecord } from '../src/contracts/domain';
-import { DeliverableCard, deliverableTitle, isDeliverable } from '../web/src/Deliverable';
+import { deliverableTitle, isDeliverable } from '../src/contracts/deliverable';
+import { DeliverableCard } from '../web/src/Deliverable';
 import { BotDetails } from '../web/src/BotDetails';
 
 const bot = { botId: 'b', name: '助手', isMain: true } as BotDefinition;
