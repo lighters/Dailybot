@@ -50,3 +50,22 @@
 | 端到端（Faux，临时数据目录，真实 Chromium） | 研究助手有 3 篇资料：资料行“下次发送会附带 3 篇资料…调整”；打开清单显示 3 行与“已选 3 篇，最多 6 篇”；取消“合成资料 2”后资料行变为 2 篇；发送后任务 `libraryContext` 与 `librarySnapshot` 都只有资料 1 和 3；发送后资料行恢复 3 篇；全部取消显示“这次不附带资料”；375px 清单无横向滚动。记录：[library-selection-e2e-20261018.json](../../outputs/library-selection-e2e-20261018.json)，截图：[清单](../../outputs/library-chooser-desktop-20261018.png)、[不附带](../../outputs/library-chooser-none-desktop-20261018.png)、[手机](../../outputs/library-chooser-mobile-20261018.png)。 |
 
 限制：选择只能在当前助手的资料里做，不能临时加入“仅本次使用”的文件（第二步 b）；没有真实模型验证“只带所选资料”对回复的影响。
+
+## 第二步 b · 仅本次使用的附件（2026-10-18）
+
+| 部分 | 内容 |
+|---|---|
+| 合同 | `BotAttachment { id, botId, title, content, fileName, createdAt, document? }`（存储 kind `bot-attachment`）；任务 `libraryContext` 条目新增 `attachment: true`。 |
+| 资料服务（`src/bots/library.ts`） | `attach()`：文本或 PDF/DOCX（复用文档解析），写入附件记录与 `bot-library-rev` `<id>:1`（让 `library_search / library_read` 能读到），原文件同样放在 `library-files/<id>`；`attachments()` 列出待发送附件；`keep()` 在事务里把附件转成同 id 的资料（原文件与版本记录继续有效）；`discard()` 删记录、版本记录与原文件；`sweepAttachments()` 在宿主启动时清理 24 小时未发送的附件。 |
+| 准入（`src/tasks/service.ts`） | `options.attachmentIds`：在 `once` 内解析（必须存在且属于本助手，否则 400）、与所选资料合计不超过 6 篇、追加到 `libraryContext`（标 `attachment: true`）与 `librarySnapshot`，并删除附件记录（已消费）；同一 requestId 重放返回同一任务，不再次解析。 |
+| HTTP | `GET/POST /api/bots/:id/attachments`、`POST .../attachments/:id/keep`、`DELETE .../attachments/:id`；`messages` 接受 `attachmentIds`。 |
+| 界面 | 聊天“添加资料”与拖放改为本次附件：输入框上方出现芯片“文件名 · PDF · 2 页 · 146 字 · 仅本次 [保存为资料] [移除]”；资料行写“附带 N 篇资料 + M 个本次附件”；发送后芯片清空；刷新页面后待发送附件仍在（随助手上下文读取）；任务的输入资料快照把附件标为“本次附件”。长期资料仍从详情“资料”页导入。 |
+
+| 检查 | 结果 |
+|---|---|
+| 单元（先写失败测试，`tests/attachments.test.ts`） | 附件不进资料库但有版本记录、同一请求幂等、错误类型拒绝；保存为资料保留 id 与原文件，再次保存 404；发送时附件进入快照并被消费、别的助手的附件 400、重放同一任务、再次使用 400；附件计入 6 篇上限、5 篇资料 + 1 附件可发；24 小时清理；HTTP 添加/列表/保存/移除/带附件发送；芯片、资料行计数、快照标记渲染。 |
+| 全量 | `pnpm check --base 21f0e34` 通过。 |
+| 独立审阅 | 另一个代理只读审阅：通过，附意见。采纳：未显式选择时默认资料让出名额给本次附件（原来 6 篇资料 + 1 个附件会报错）、按成果重做的计划拒绝附件、`discard` 放进事务。审阅确认：`once` 内的附件删除随任务写入一起回滚；发送后附件记录消失，`keep/discard` 404；清理只看未发送附件；工具只能通过携带它的任务读到附件；交办子任务沿用父任务的附件条目。 |
+| 端到端（Faux，临时数据目录，真实 Chromium） | 见 [attachments-e2e-20261018.json](../../outputs/attachments-e2e-20261018.json)：聊天里上传 PDF 出现芯片、资料不增加；刷新后芯片仍在；发送后任务快照含“本次附件”、芯片清空、待发送附件为 0、资料数不变；“保存为资料”后资料数 +1、芯片消失；“移除”后待发送附件为 0；375px 无横向滚动。截图：[芯片](../../outputs/attachment-chip-desktop-20261018.png)、[快照](../../outputs/attachment-snapshot-desktop-20261018.png)、[手机](../../outputs/attachment-chip-mobile-20261018.png)。 |
+
+限制：附件在准入时被消费，同一文件要再用需重新添加（或先“保存为资料”）；24 小时未发送的附件会被清理；没有真实模型验证。issue #5 剩余：按页/段引用、“关键信息在 2,000 字之后”与“超过 6 份”的真实模型核验、OCR。

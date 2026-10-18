@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>复核发现的五个问题 · 2026-10-18</title>
+<style>
+  :root { --bg: #fbfaf7; --card: #fff; --text: #292b2e; --muted: #73767a; --line: #e7e5e0; --accent: #168a83; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #18191a; --card: #222425; --text: #ecebe8; --muted: #a2a5a8; --line: #34373a; --accent: #4fb8ae; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.75 -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 48px 16px 64px; }
+  .eyebrow { color: var(--accent); font-size: 13px; letter-spacing: .04em; }
+  h1 { font-size: 28px; line-height: 1.3; margin: 6px 0 8px; }
+  .lead { color: var(--muted); margin: 0 0 32px; }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 20px 22px; margin: 0 0 16px; }
+  h2 { font-size: 17px; margin: 0 0 6px; }
+  p { margin: 0 0 8px; }
+  ul { margin: 8px 0 0; padding-left: 20px; }
+  .shots { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin: 28px 0 16px; }
+  figure { margin: 0; }
+  figure img { width: 100%; border: 1px solid var(--line); border-radius: 10px; display: block; }
+  figcaption { font-size: 12px; color: var(--muted); margin-top: 6px; }
+  .meta { font-size: 13px; color: var(--muted); }
+  code { font-size: 13px; }
+  a { color: var(--accent); }
+</style>
+</head>
+<body>
+<main>
+  <div class="eyebrow">Dailybot 更新 · 2026-10-18 · 对应 <a href="https://github.com/lighters/Dailybot/issues/5">issue #5</a> 第二步 b</div>
+  <h1>只用这一次的文件</h1>
+  <p class="lead">在聊天里点“添加资料”或把文件拖进来，现在是“本次附件”：它只跟着你的下一条消息走，不会悄悄变成这个助手的长期资料。想留下，点一下“保存为资料”。</p>
+
+  <section>
+    <h2>它是怎么工作的</h2>
+    <ul>
+      <li>文件（.txt / .md / .csv / .pdf / .docx）添加后，输入框上方出现一个芯片：文件名、页数或字数、“仅本次”，以及“保存为资料”和“移除”。</li>
+      <li>资料行会写“下次发送会附带 N 篇资料 + M 个本次附件”；附件和资料加起来最多 6 篇。</li>
+      <li>发送后芯片消失，附件只保留在那次任务的“输入资料快照”里，标着“本次附件”；助手检索资料时也能读到它。</li>
+      <li>刷新页面不会丢掉还没发的附件；24 小时没发送会自动清理。</li>
+    </ul>
+  </section>
+  <section>
+    <h2>长期资料在哪里</h2>
+    <p>还是在助手详情的“资料”页导入；或者给芯片点“保存为资料”，它就带着原文件一起进资料库。</p>
+  </section>
+
+  <div class="shots">
+    <figure><img src="../outputs/attachment-chip-desktop-20261018.png" alt="输入框上方的附件芯片"><figcaption>本次附件的芯片</figcaption></figure>
+    <figure><img src="../outputs/attachment-snapshot-desktop-20261018.png" alt="任务快照里的本次附件"><figcaption>发送后留在任务的输入快照里</figcaption></figure>
+    <figure><img src="../outputs/attachment-chip-mobile-20261018.png" alt="手机上的芯片"><figcaption>375px 宽</figcaption></figure>
+  </div>
+
+  <p class="meta">提交：<code>feat(tasks): attach files to one message without saving them as notes</code> · 验证：<code>pnpm check</code>、独立只读审阅、真实 Chromium 端到端（模拟模式）。详见 <a href="../docs/operations/issue5-documents-acceptance.md">验收记录</a>。</p>
+</main>
+</body>
+</html>
