@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>复核发现的五个问题 · 2026-10-18</title>
+<style>
+  :root { --bg: #fbfaf7; --card: #fff; --text: #292b2e; --muted: #73767a; --line: #e7e5e0; --accent: #168a83; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #18191a; --card: #222425; --text: #ecebe8; --muted: #a2a5a8; --line: #34373a; --accent: #4fb8ae; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.75 -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 48px 16px 64px; }
+  .eyebrow { color: var(--accent); font-size: 13px; letter-spacing: .04em; }
+  h1 { font-size: 28px; line-height: 1.3; margin: 6px 0 8px; }
+  .lead { color: var(--muted); margin: 0 0 32px; }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 20px 22px; margin: 0 0 16px; }
+  h2 { font-size: 17px; margin: 0 0 6px; }
+  p { margin: 0 0 8px; }
+  ul { margin: 8px 0 0; padding-left: 20px; }
+  .shots { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin: 28px 0 16px; }
+  figure { margin: 0; }
+  figure img { width: 100%; border: 1px solid var(--line); border-radius: 10px; display: block; }
+  figcaption { font-size: 12px; color: var(--muted); margin-top: 6px; }
+  .meta { font-size: 13px; color: var(--muted); }
+  code { font-size: 13px; }
+  a { color: var(--accent); }
+</style>
+</head>
+<body>
+<main>
+  <div class="eyebrow">Dailybot 更新 · 2026-10-18 · 对应 <a href="https://github.com/lighters/Dailybot/issues/1">issue #1</a> 独立复核</div>
+  <h1>复核发现的五个问题</h1>
+  <p class="lead">独立复核在上一版里找到五处边界问题，这次一并修好：不会再因为重发而多建一个助手，普通的【】可以发送，状态不再报喜，切换助手马上看到资料，更多小字达到对比度要求。</p>
+
+  <section>
+    <h2>已经做成的事不会再做一遍</h2>
+    <p>主助手已经帮你创建了助手或把任务交给了专业助手，只是最后那句确认没有生成。以前这里会出现“重新发送”，点一下就会再建一个同名助手；现在改为说明“××已创建，只是确认回复没有生成”，并直接提供“打开××的聊天”。交办同理。</p>
+  </section>
+  <section>
+    <h2>带【】的句子可以发送了</h2>
+    <p>以前只要消息里有【】就会被当成没填完的模板，发送按钮不可用。现在只有起步模板自己留下的字段（比如【粘贴会议记录】）才会提醒你先替换。</p>
+  </section>
+  <section>
+    <h2>底部状态不再报喜</h2>
+    <p>模型第一次回复成功、后面却因为预算用完或工具出错而失败时，底部曾显示“最近回复正常”。现在以这次任务的最终结果为准：失败就是失败，还在做就是进行中。</p>
+  </section>
+  <section>
+    <h2>切换助手立刻看到资料</h2>
+    <p>以前切到另一个助手后，“下次发送会附带 N 篇资料”要等下一次刷新（最长 30 秒）才出现，期间后台其实照常附带。现在切换时立刻读取，读取中会写明“正在读取这个助手的资料…”。</p>
+  </section>
+  <section>
+    <h2>更多小字看得清</h2>
+    <p>成果卡上的字数、步骤时长、交办状态、“正在处理”、已停止提示、输入资料快照，以及详情里的错误文案，现在都不小于 11px，并在各自的背景上达到 4.5:1 对比度。这次按成果、失败、交办、运行中五种状态逐一测量，而不只看默认页面。</p>
+  </section>
+
+  <div class="shots">
+    <figure><img src="../outputs/f1-saved-operations-desktop-20261018.png" alt="已交办与普通失败的两种提示"><figcaption>已交办只说明情况；普通失败仍可重发</figcaption></figure>
+    <figure><img src="../outputs/f1-saved-operations-mobile-20261018.png" alt="手机上的同一画面"><figcaption>375px 宽</figcaption></figure>
+    <figure><img src="../outputs/f5-running-desktop-20261018.png" alt="运行中的任务与资料快照"><figcaption>运行中与输入资料快照</figcaption></figure>
+  </div>
+
+  <p class="meta">提交：<code>b5e95f0</code> … <code>6681d98</code>（7 个）· 验证：<code>pnpm check --base ef82b99</code>（685 项测试）、独立只读审阅、真实 Chromium 端到端与五种状态对比度测量。详见 <a href="../docs/operations/issue1-review-fixes-acceptance.md">验收记录</a>。</p>
+</main>
+</body>
+</html>
