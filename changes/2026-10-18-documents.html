@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>复核发现的五个问题 · 2026-10-18</title>
+<style>
+  :root { --bg: #fbfaf7; --card: #fff; --text: #292b2e; --muted: #73767a; --line: #e7e5e0; --accent: #168a83; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #18191a; --card: #222425; --text: #ecebe8; --muted: #a2a5a8; --line: #34373a; --accent: #4fb8ae; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.75 -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 48px 16px 64px; }
+  .eyebrow { color: var(--accent); font-size: 13px; letter-spacing: .04em; }
+  h1 { font-size: 28px; line-height: 1.3; margin: 6px 0 8px; }
+  .lead { color: var(--muted); margin: 0 0 32px; }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 20px 22px; margin: 0 0 16px; }
+  h2 { font-size: 17px; margin: 0 0 6px; }
+  p { margin: 0 0 8px; }
+  ul { margin: 8px 0 0; padding-left: 20px; }
+  .shots { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin: 28px 0 16px; }
+  figure { margin: 0; }
+  figure img { width: 100%; border: 1px solid var(--line); border-radius: 10px; display: block; }
+  figcaption { font-size: 12px; color: var(--muted); margin-top: 6px; }
+  .meta { font-size: 13px; color: var(--muted); }
+  code { font-size: 13px; }
+  a { color: var(--accent); }
+</style>
+</head>
+<body>
+<main>
+  <div class="eyebrow">Dailybot 更新 · 2026-10-18 · 对应 <a href="https://github.com/lighters/Dailybot/issues/5">issue #5</a> 第一步</div>
+  <h1>PDF 和 Word 直接当资料</h1>
+  <p class="lead">资料页和聊天里的“添加资料”现在都能选 .pdf 和 .docx。文件交给 Dailybot 提取文字，原文件也一起保存；读不出文字时会直接告诉你，不会生成一条空资料。</p>
+
+  <section>
+    <h2>能做什么</h2>
+    <ul>
+      <li>文本型 PDF 与 Word 文档（8 MiB 内）：导入后资料卡写明“PDF · 2 页 · 146 字”或“Word · 58 字”。</li>
+      <li>文字最多保留前 60,000 字；超出时资料卡写明“只保留前 60,000 字”，不悄悄截断。</li>
+      <li>“下载原文件”返回你上传的 PDF/DOCX 本身；资料文字仍可编辑，每次编辑生成新版本。</li>
+      <li>发送任务时与普通资料一样冻结快照：前 2,000 字进入上下文，其余助手可用资料工具分段读取。</li>
+    </ul>
+  </section>
+  <section>
+    <h2>还不能做什么</h2>
+    <ul>
+      <li>扫描件、图片 PDF：没有可提取的文字，会提示“可能是扫描件；暂不支持识别图片中的文字”。</li>
+      <li>加密或损坏的文件：提示原因后不导入。</li>
+      <li>“仅本次使用”的附件、发送前勾选本次资料：下一步做。</li>
+    </ul>
+  </section>
+
+  <div class="shots">
+    <figure><img src="../outputs/library-document-pdf-desktop-20261018.png" alt="资料页里的 PDF 资料卡"><figcaption>PDF 导入后：页数、字数、下载原文件</figcaption></figure>
+    <figure><img src="../outputs/library-document-scan-error-desktop-20261018.png" alt="扫描件被拒绝的提示"><figcaption>没有文字的 PDF 直接说明原因</figcaption></figure>
+    <figure><img src="../outputs/library-document-mobile-20261018.png" alt="手机上的资料页"><figcaption>375px 宽</figcaption></figure>
+  </div>
+
+  <p class="meta">提交：<code>feat(bots): import PDF and DOCX files into the Library</code> · 验证：<code>pnpm check</code>（703 项测试）、独立只读审阅、真实 Chromium 端到端（模拟模式）。详见 <a href="../docs/operations/issue5-documents-acceptance.md">验收记录</a>。</p>
+</main>
+</body>
+</html>
