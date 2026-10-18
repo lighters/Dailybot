@@ -131,6 +131,12 @@ test('POST /api/bots/:id/routines accepts a source and the details list shows it
   } });
   expect(bound.statusCode).toBe(200);
   expect(bound.json().source).toEqual({ taskId: source.taskId, materials: 'snapshot', title: '晨报' });
+  const unbound = await server.inject({ method: 'PATCH', url: `/api/bots/${bot.botId}/routines/${plain.json().id}`, payload: {
+    expectedRevision: 2, patch: { source: null },
+  } });
+  expect(unbound.statusCode).toBe(200);
+  expect(unbound.json().source).toBeUndefined();
+  expect(unbound.json().revision).toBe(3);
   const bad = await server.inject({ method: 'POST', url: `/api/bots/${bot.botId}/routines`, payload: {
     name: '坏计划', prompt: '做事', schedule: { kind: 'once', at: AT }, requestId: 'http-2',
     source: { taskId: source.taskId, materials: 'sometimes', title: '晨报' },
@@ -150,4 +156,17 @@ test('the model is told to rework the bound result and which material it is read
   expect(text).toContain('sourceContext 是这项计划所基于的上一版成果');
   expect(text).toContain('当时冻结的快照');
   expect(text).not.toContain('当前对话历史摘要');
+});
+
+test('an unbound plan runs on the chat again', () => {
+  const f = setup();
+  const routine = bind(f, 'snapshot');
+  const released = f.workspace.updateRoutine(f.bot.botId, routine.id, { source: null }, routine.revision);
+  expect(released.source).toBeUndefined();
+  expect(f.store.get<BotRoutine>('bot-routine', routine.id)?.source).toBeUndefined();
+  f.store.message(f.bot.botId, 'user', '后来的聊天');
+  f.workspace.tick(Date.parse(AT) + 1);
+  const run = f.tasks.list(f.bot.botId).find(t => t.origin === 'routine')!;
+  expect(run.sourceContext).toBeUndefined();
+  expect(run.history.some(m => m.content === '后来的聊天')).toBe(true);
 });

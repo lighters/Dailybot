@@ -269,7 +269,9 @@ export function BotDetails({ bot, tasks, onClose, onUpdated, onRetry, retryingTa
             <form className="details-form" onSubmit={e => {
               e.preventDefault();
               void mutate(async () => {
-                const body = { name: routineName, prompt, schedule: routineSchedule(), ...(source ? { source } : {}) };
+                const released = editingRoutine?.source && !source;
+                const sourcePatch = source ? { source } : released ? { source: null } : {};
+                const body = { name: routineName, prompt, schedule: routineSchedule(), ...sourcePatch };
                 if (editingRoutine) {
                   await api(
                     `/api/bots/${bot.botId}/routines/${editingRoutine.id}`,
@@ -356,6 +358,11 @@ export function BotDetails({ bot, tasks, onClose, onUpdated, onRetry, retryingTa
                     每次读取这个助手的最新资料
                   </label>
                   <p className="details-caption">届时以这份成果和当时的请求为基准重做，不读取之后的聊天。</p>
+                  {editingRoutine?.source && (
+                    <button type="button" className="routine-source-release" disabled={busy} onClick={() => setSource(undefined)}>
+                      解除绑定，改为按当时的聊天执行
+                    </button>
+                  )}
                 </fieldset>
               )}
               <p className="details-caption">结果会发回这个聊天。电脑睡眠或关机时不会运行。</p>

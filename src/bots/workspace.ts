@@ -37,7 +37,8 @@ export interface LibraryNote {
 export type RoutineAction = 'create' | 'list' | 'pause' | 'resume' | 'update' | 'delete';
 export interface RoutineArguments { action: RoutineAction; routineId?: string; name?: string; prompt?: string; schedule?: RoutineSchedule; expectedRevision?: number }
 export interface RoutineReceipt { action: RoutineAction; routineId?: string; summary: string; routine?: BotRoutine; list?: BotRoutine[] }
-type RoutinePatch = { name?: string; prompt?: string; schedule?: RoutineSchedule; source?: RoutineSource };
+/** `source: null` releases a plan from the result it was made from. */
+type RoutinePatch = { name?: string; prompt?: string; schedule?: RoutineSchedule; source?: RoutineSource | null };
 /** Product schedule/knowledge ownership stays outside Pi; admitted runs recover through Pi. */
 export class WorkspaceService {
   lastTickAt: Date | null = null;
@@ -115,8 +116,10 @@ export class WorkspaceService {
     const editable = ['name', 'prompt', 'schedule', 'source'];
     if (!patch || !Object.keys(patch).length || Object.keys(patch).some(key => !editable.includes(key))) throw new AppError('计划修改内容无效');
     const schedule = 'schedule' in patch ? this.preparedSchedule(patch.schedule) : record.schedule!;
-    const source = 'source' in patch ? validatedSource(this.store, botId, patch.source) : record.source;
-    const next: BotRoutine = { ...record, ...(patch.name !== undefined ? { name: text(patch.name, '计划名称', 60) } : {}),
+    const source = 'source' in patch ? validatedSource(this.store, botId, patch.source ?? undefined) : record.source;
+    const kept: BotRoutine = { ...record };
+    delete kept.source;
+    const next: BotRoutine = { ...kept, ...(patch.name !== undefined ? { name: text(patch.name, '计划名称', 60) } : {}),
       ...(patch.prompt !== undefined ? { prompt: text(patch.prompt, '任务内容', 8000) } : {}), schedule, ...(source ? { source } : {}),
       intervalMinutes: schedule.kind === 'interval' ? schedule.intervalMinutes : undefined,
       ...(patch.schedule ? { nextRunAt: nextOccurrence(schedule, Date.now()) } : {}), revision: record.revision + 1, updatedAt: new Date().toISOString() };

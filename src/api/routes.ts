@@ -219,7 +219,7 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
       expectedRevision: { type: 'integer', minimum: 1 },
       patch: { type: 'object', additionalProperties: false, properties: {
         name: { type: 'string', minLength: 1, maxLength: 60 }, prompt: { type: 'string', minLength: 1, maxLength: 8000 },
-        schedule: { type: 'object' }, source: routineSourceSchema,
+        schedule: { type: 'object' }, source: { anyOf: [routineSourceSchema, { type: 'null' }] },
       } },
     },
   } } }, async request =>

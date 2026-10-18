@@ -325,3 +325,11 @@
 .routine-source-choice label{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--text-secondary)}
 .routine-source-choice input{margin:0;width:auto}
 .routine-source-choice .details-caption{margin:2px 0 0}
+.routine-source-release{
+  justify-self:start;
+  padding:4px 0;
+  font-size:12px;
+  color:#7d6447;
+  text-decoration:underline;
+  text-underline-offset:2px;
+}
