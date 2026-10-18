@@ -3,8 +3,6 @@ import type { BotDefinition } from '../../src/contracts/domain';
 export type StarterIcon = 'check' | 'calendar' | 'search' | 'arrow';
 export interface Starter { label: string; icon: StarterIcon; draft: string }
 
-const PLACEHOLDER = /【[^】]+】/u;
-
 const MEETING_STARTERS: Starter[] = [
   {
     label: '整理会议纪要',
@@ -66,7 +64,15 @@ export function startersFor(bot: BotDefinition): Starter[] {
   return GENERAL_STARTERS;
 }
 
+const ALL_STARTERS = [...MEETING_STARTERS, ...RESEARCH_STARTERS, ...MAIN_STARTERS, ...GENERAL_STARTERS];
+// Only the fields the starters themselves insert count as unfilled; ordinary text may use 【】 as quotation marks.
+const PLACEHOLDERS = [...new Set(ALL_STARTERS.flatMap(starter => starter.draft.match(/【[^】]+】/gu) ?? []))];
+
 export function firstPlaceholder(text: string): [number, number] | undefined {
-  const match = PLACEHOLDER.exec(text);
-  return match ? [match.index, match.index + match[0].length] : undefined;
+  let found: [number, number] | undefined;
+  for (const placeholder of PLACEHOLDERS) {
+    const index = text.indexOf(placeholder);
+    if (index >= 0 && (!found || index < found[0])) found = [index, index + placeholder.length];
+  }
+  return found;
 }

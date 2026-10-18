@@ -54,3 +54,11 @@ describe('welcome starters', () => {
     expect(render(bot({ name: 'Daily', isMain: true }))).toContain('创建专属 Bot');
   });
 });
+
+describe('placeholder detection', () => {
+  it('only treats the starter templates’ own fields as unfilled, not ordinary 【】 text', () => {
+    expect(firstPlaceholder('请总结【项目周报】里的三个重点')).toBeUndefined();
+    expect(firstPlaceholder('把下面的会议记录整理成待办。\n\n【粘贴会议记录】')).toBeDefined();
+    expect(firstPlaceholder('主题：【会议主题】')).toEqual([3, 9]);
+  });
+});
