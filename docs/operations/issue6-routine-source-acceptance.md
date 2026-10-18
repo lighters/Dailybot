@@ -32,3 +32,10 @@
 - 重启恢复只依据代码阅读与审阅（`sourceContext` 是任务记录的一部分），没有新的 SIGKILL 演练。
 - 来源任务被删除的路径目前产品内不可达，属防御性测试。
 - 未在正式环境创建计划。
+
+## 补充：解除绑定（2026-10-18）
+
+- `PATCH /api/bots/:id/routines/:routineId` 的 `patch.source` 接受 `null`：计划去掉 `source` 字段、版本 +1；之后的执行不再带 `sourceContext`，重新读取当时的聊天与摘要。
+- 编辑已绑定的计划时，表单在来源区块下提供“解除绑定，改为按当时的聊天执行”；点击后来源区块消失，保存即生效。
+- 验证：单元（PATCH null、解除后执行带聊天历史）；`pnpm check --base 4acf420` 通过（714 项测试）；真实 Chromium：从成果创建计划 → 编辑 → 解除绑定 → 保存后计划条目不再显示“基于成果”，`details` 中 `source` 为空、`revision` 为 2。记录 [routine-unbind-e2e-20261018.json](../../outputs/routine-unbind-e2e-20261018.json)，截图 [表单](../../outputs/routine-unbind-form-desktop-20261018.png)、[条目](../../outputs/routine-unbind-entry-desktop-20261018.png)。
+

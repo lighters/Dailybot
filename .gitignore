@@ -104,3 +104,6 @@ outputs/work-acceptance-20261013-final/source/*
 !outputs/attachment-chip-mobile-20261018.png
 !outputs/directions/
 !outputs/directions/*.png
+!outputs/routine-unbind-e2e-20261018.json
+!outputs/routine-unbind-form-desktop-20261018.png
+!outputs/routine-unbind-entry-desktop-20261018.png

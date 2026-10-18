@@ -406,8 +406,8 @@ interface ExecutionAttempt { attemptId; actionId; startedAt; finishedAt?; receip
 - ~~**资料超过 100 篇时漏掉最新资料**~~：2026-10-18 已修复（手写笔记同样限制 100 篇，任务取全部资料中最新 6 篇），见 [g4 验收](../operations/g4-library-in-chat-acceptance.md)。
 - ~~**错误条按钮**~~：2026-10-18 已修复，只有连接中断时显示“重新连接”，其他错误显示“关闭”。
 - ~~**合并对比度覆盖样式**~~：2026-10-18 已并回原规则并删除覆盖段；两版 CSS 在 12 种页面状态下 3,125 个元素的计算样式完全一致，见 [css-fold-diff-20261018.json](../../outputs/css-fold-diff-20261018.json)。
-- **issue #1 复核 F1–F5**：2026-10-18 已修复，见 [复核修复验收](../operations/issue1-review-fixes-acceptance.md)。遗留：切换助手时读取资料的 effect 只有浏览器证据、没有自动化测试；任务因非模型原因失败时底部仍提示“检查模型连接”。
-- **解除计划与成果的绑定**：来源：issue #6 的独立审阅。计划一旦绑定成果就不能改回普通计划（PATCH 只接受完整的 source 对象）；需要时增加“解除绑定”并在表单提供入口。
+- **issue #1 复核 F1–F5**：2026-10-18 已修复，见 [复核修复验收](../operations/issue1-review-fixes-acceptance.md)。遗留：切换助手时读取资料的 effect 只有浏览器证据、没有自动化测试。~~任务因非模型原因失败时底部仍提示“检查模型连接”~~（2026-10-18 已改为“原因见工作记录”+“模型设置”）。
+- ~~**解除计划与成果的绑定**~~：2026-10-18 已做：PATCH 接受 `source: null`，编辑已绑定计划时表单提供“解除绑定，改为按当时的聊天执行”，见 [来源绑定验收](../operations/issue6-routine-source-acceptance.md)。
 - **issue #5 第二步：本次附件与输入范围**：第一步（PDF/DOCX 导入）2026-10-18 已完成，见 [文档导入验收](../operations/issue5-documents-acceptance.md)。第二步 a（发送前勾选/取消本次资料）与 b（仅本次附件、保存为资料）2026-10-18 已完成。待做：按页/段引用、用“关键信息在 2,000 字之后”与“超过 6 份”的合成用例做真实模型核验；OCR 不做。
 - **issue #4 方向稿**：2026-10-18 已出 A「工作台」与 B「对话优先」两个方向（[索引](../design/directions/index.html)），等用户选择；选定后先改 Design.md 规范，再按组件落地并保留前后同视口截图。
 
