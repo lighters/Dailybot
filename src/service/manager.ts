@@ -58,6 +58,8 @@ export type ImportChoice = 'import' | 'skip' | 'ask';
 export interface InstallOptions {
   lan: boolean;
   importChoice: ImportChoice;
+  /** Another data directory for the service, e.g. a clean personal environment; the default stays the shared one. */
+  dataDir?: string;
 }
 
 export interface ServiceStatus {
@@ -99,6 +101,10 @@ function sameConfig(a: ServiceConfig, b: ServiceConfig): boolean {
   return JSON.stringify(a) === JSON.stringify(b);
 }
 
+function installedConfig(plist: string): ServiceConfig | undefined {
+  return existsSync(plist) ? parsePlistConfig(readFileSync(plist, 'utf8')) : undefined;
+}
+
 function isEmptyDir(path: string): boolean {
   return !existsSync(path) || readdirSync(path).every((name) => LOCK_FILES.includes(name));
 }
@@ -116,16 +122,18 @@ export class ServiceManager {
       throw new ServiceError(NEED_BUILD);
     }
     if (nodeTooOld(this.deps.nodeVersion)) throw new ServiceError(NEED_NODE);
-    const config = this.desiredConfig(options.lan);
+    const config = this.desiredConfig(options.lan, options.dataDir ?? this.paths.dataDir);
     const state = await this.launchdState();
     // A matching definition that is not loaded (failed bootstrap) still has to be loaded.
     if (state.loaded && this.installedConfigMatches(config)) {
       return { changed: false, imported: false, status: await this.status() };
     }
     const running = state.loaded && state.pid !== undefined;
-    await this.assertPortAndLock(running);
+    // A running service owns the port, but only its own data directory: a different target still needs the probe.
+    const installed = installedConfig(this.paths.plist);
+    await this.assertPortAndLock(running, config.dataDir, running && installed?.dataDir === config.dataDir);
     // Emptiness ignores lock files, so the probe above (which creates one) does not hide an empty directory.
-    const imported = await this.importDevData(options.importChoice);
+    const imported = await this.importDevData(options.importChoice, config.dataDir);
     this.writeDefinition(config);
     if (state.loaded) await this.bootoutAndWait();
     await this.run('bootstrap');
@@ -192,11 +200,11 @@ export class ServiceManager {
     return { stdout: tailLines(this.paths.stdoutLog, lines), stderr: tailLines(this.paths.stderrLog, lines) };
   }
 
-  private desiredConfig(lan: boolean): ServiceConfig {
+  private desiredConfig(lan: boolean, dataDir: string): ServiceConfig {
     return {
       nodePath: this.deps.nodePath,
       repoRoot: this.deps.repoRoot,
-      dataDir: this.paths.dataDir,
+      dataDir,
       port: SERVICE_PORT,
       lan,
       stdoutLog: this.paths.stdoutLog,
@@ -238,18 +246,16 @@ export class ServiceManager {
     rotateLog(this.paths.stderrLog);
   }
 
-  private async assertPortAndLock(running: boolean): Promise<void> {
-    // A running service legitimately owns both the port and the data directory lock.
-    if (running) return;
-    if (await this.deps.portInUse(SERVICE_PORT)) throw new ServiceError(PORT_TAKEN);
-    const lock = tryAcquireHostLock(this.paths.dataDir);
+  private async assertPortAndLock(running: boolean, dataDir: string, ownsDataDir: boolean): Promise<void> {
+    if (!running && (await this.deps.portInUse(SERVICE_PORT))) throw new ServiceError(PORT_TAKEN);
+    if (ownsDataDir) return;
+    const lock = tryAcquireHostLock(dataDir);
     if (!lock) throw new ServiceError(DATA_LOCKED);
     lock.release();
   }
 
-  private async importDevData(choice: ImportChoice): Promise<boolean> {
+  private async importDevData(choice: ImportChoice, target: string): Promise<boolean> {
     const source = this.deps.devDataDir;
-    const target = this.paths.dataDir;
     if (choice === 'skip' || !isEmptyDir(target) || !existsSync(source)) return false;
     if (choice === 'ask') {
       if (!this.deps.confirmImport) throw new ServiceError(CHOOSE_IMPORT);

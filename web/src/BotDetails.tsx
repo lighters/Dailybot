@@ -42,6 +42,7 @@ type Details = {
     persistent: boolean;
     capabilities: string[];
     accessMode?: 'paired-lan' | 'local';
+    environment?: string;
   };
 };
 type DeviceStatus = { localAuthorization: boolean; requiresPairing: boolean };
@@ -764,6 +765,8 @@ export function BotDetails({ bot, tasks, onClose, onUpdated, onRetry, retryingTa
                 <p className="details-caption">{data.computer.hostLabel}</p>
                 <p className="details-connection">{data.computer.connected ? '本机运行环境已连接' : '运行环境未连接'}</p>
                 <dl className="details-computer-facts">
+                  <dt>环境</dt>
+                  <dd>{data.computer.environment ?? '默认'}</dd>
                   <dt>保存方式</dt>
                   <dd>{data.computer.persistent ? '本机持久保存' : '临时运行'}</dd>
                   <dt>可用能力</dt>

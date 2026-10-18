@@ -1,8 +1,14 @@
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
+import { homedir } from 'node:os';
 import { ProductStore } from '../../src/storage/product-store.js';
 import { BotService } from '../../src/bots/service.js';
 import { TaskService } from '../../src/tasks/service.js';
 const dir = process.argv[2];
+// Synthetic data must never land in the service's own directories (the shared one or any environment under it).
+if (!dir || resolve(dir).startsWith(join(homedir(), 'Library', 'Application Support', 'Dailybot'))) {
+  console.error('seed.mts 只能写入临时目录，不能写入 ~/Library/Application Support/Dailybot 下的任何目录');
+  process.exit(2);
+}
 const store = new ProductStore(join(dir, 'product.sqlite'));
 const bots = new BotService(store);
 const tasks = new TaskService(store, bots, 12, 0, () => ({

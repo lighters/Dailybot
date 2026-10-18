@@ -109,6 +109,7 @@ export async function openApplication(options: AppOptions) {
     };
     for (const bot of bots.list().filter(b => b.status === 'archiving')) await archiveBot(bot.botId);
     return {
+      dataDir: dir,
       store: product,
       bots,
       tasks,

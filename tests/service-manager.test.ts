@@ -394,3 +394,20 @@ test('a held data lock is tolerated while the service itself runs', async () => 
     lock?.release();
   }
 });
+
+test('install with a different --data-dir still probes that directory\u2019s lock while the old service runs', async () => {
+  const manager = new ServiceManager(deps());
+  await manager.install(lanOff);
+  const personal = join(home, 'personal');
+  mkdirSync(personal, { recursive: true });
+  const lock = tryAcquireHostLock(personal);
+  try {
+    await expect(manager.install({ ...lanOff, dataDir: personal })).rejects.toThrow('Dailybot 数据目录已由另一个宿主占用');
+  } finally {
+    lock?.release();
+  }
+  const switched = await manager.install({ ...lanOff, dataDir: personal });
+  expect(switched.changed).toBe(true);
+  expect(switched.status.dataDir).toBe(personal);
+});
+

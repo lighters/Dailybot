@@ -1,4 +1,5 @@
 import { createInterface } from 'node:readline/promises';
+import { isAbsolute } from 'node:path';
 import { ServiceError, ServiceManager, type ImportChoice, type ServiceDeps, type ServiceStatus } from './manager.js';
 
 export interface ServiceCliIo {
@@ -13,7 +14,7 @@ const DEFAULT_LOG_LINES = 50;
 
 const USAGE = [
   '用法：pnpm service <命令> [选项]',
-  '  install [--lan] [--import-dev-data | --no-import]  安装并启动后台服务',
+  '  install [--lan] [--import-dev-data | --no-import] [--data-dir <绝对路径>]  安装并启动后台服务',
   '  uninstall                                          卸载服务（保留数据与日志）',
   '  start | stop | restart                             启动、停止、重启服务',
   '  status                                             查看服务状态',
@@ -35,6 +36,7 @@ interface ParsedArgs {
   lan: boolean;
   importChoice: ImportChoice;
   lines: number;
+  dataDir?: string;
 }
 
 const COMMANDS = ['install', 'uninstall', 'start', 'stop', 'restart', 'status', 'logs'];
@@ -54,6 +56,11 @@ function parseArgs(argv: string[]): ParsedArgs {
       const choice: ImportChoice = arg === '--import-dev-data' ? 'import' : 'skip';
       if (importFlag !== undefined && importFlag !== choice) throw new UsageError();
       importFlag = choice;
+    } else if (arg === '--data-dir' && command === 'install') {
+      index += 1;
+      const value = rest[index] ?? '';
+      if (!isAbsolute(value)) throw new UsageError();
+      parsed.dataDir = value;
     } else if (arg === '--lines' && command === 'logs') {
       index += 1;
       const value = rest[index] ?? '';
@@ -118,7 +125,7 @@ type Payload = Record<string, unknown>;
 async function execute(args: ParsedArgs, manager: ServiceManager): Promise<{ payload: Payload; text: string[] }> {
   switch (args.command) {
     case 'install': {
-      const result = await manager.install({ lan: args.lan, importChoice: args.importChoice });
+      const result = await manager.install({ lan: args.lan, importChoice: args.importChoice, dataDir: args.dataDir });
       const head = result.changed ? '服务已安装并启动' : '服务已是最新配置，无需改动';
       const imported = result.imported ? ['已复制开发数据到服务数据目录', CREDENTIALS_WARNING] : [];
       return { payload: result, text: [head, ...imported, ...statusLines(result.status)] };

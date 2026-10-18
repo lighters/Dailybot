@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test } from 'vitest';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { runServiceCli } from '../src/service/cli.js';
@@ -195,4 +195,22 @@ test('status shows no health when the health body is invalid', async () => {
   const result = await run(['status'], deps);
   expect(result.code).toBe(0);
   expect(result.text).toContain('健康：无');
+});
+
+test('install --data-dir points the service at another data directory', async () => {
+  const deps = makeDeps();
+  mkdirSync(join(deps.repoRoot, 'dist', 'server', 'app'), { recursive: true });
+  mkdirSync(join(deps.repoRoot, 'dist', 'web'), { recursive: true });
+  writeFileSync(join(deps.repoRoot, 'dist', 'server', 'app', 'server.js'), '');
+  writeFileSync(join(deps.repoRoot, 'dist', 'web', 'index.html'), '');
+  deps.runner = { launchctl: async args => ({ code: args[0] === 'bootstrap' ? 0 : 113, stdout: '', stderr: '' }) };
+  const personal = join(home, 'Dailybot', 'personal');
+  const result = await run(['install', '--no-import', '--data-dir', personal, '--json'], deps);
+  expect(result.code).toBe(0);
+  expect(JSON.parse(result.text).status.dataDir).toBe(personal);
+  const plist = readFileSync(servicePaths(home).plist, 'utf8');
+  expect(plist).toContain(`<string>${personal}</string>`);
+  expect(existsSync(personal)).toBe(true);
+  const relative = await run(['install', '--no-import', '--data-dir', 'relative/dir'], deps);
+  expect(relative.code).toBe(2);
 });

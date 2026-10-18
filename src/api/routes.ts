@@ -1,7 +1,7 @@
 import Fastify from 'fastify';
 import staticFiles from '@fastify/static';
 import { existsSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { basename, resolve } from 'node:path';
 import type { Application } from '../app/bootstrap.js';
 import { AppError, type CreateBotInput, type BotDefinition } from '../contracts/domain.js';
 import { templates } from '../bots/templates.js';
@@ -60,6 +60,7 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
   server.get('/api/health', async () => app.hostHealth());
   server.get('/api/status', async () => ({
     mode: app.models.router.connected() ? 'live' : 'simulation',
+    environment: basename(app.dataDir),
     runtime: 'Pi Durable 1.1.0',
     webSearch: app.searchProvider ? app.searchProvider.id : 'unconfigured',
     ...app.metrics(),
@@ -203,7 +204,7 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
     async request => app.proposals.dismiss(request.params.id)
   );
   server.get<{ Params: { id: string } }>('/api/bots/:id/details', async request => ({
-    ...app.workspace.details(request.params.id, devices.computer()),
+    ...app.workspace.details(request.params.id, { ...devices.computer(), environment: basename(app.dataDir) }),
     deliverables: app.deliverables.forBot(request.params.id),
     memories: app.memory.list(request.params.id),
   }));
