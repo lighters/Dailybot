@@ -36,7 +36,11 @@ export interface TaskRecord {
     crossTier: boolean;
     fallbacks: { providerId: string; modelId: string; reason: FallbackReason }[];
   };
-  libraryContext?: { id: string; title: string; content: string; revision?: number; fileName?: string; truncated?: boolean }[];
+  libraryContext?: {
+    id: string; title: string; content: string; revision?: number; fileName?: string; truncated?: boolean;
+    /** Given with this message only; never part of the Bot's Library. */
+    attachment?: boolean;
+  }[];
   origin?: 'chat' | 'routine' | 'reply' | 'delegation' | 'summary';
   parentTaskId?: string;
   delegationContext?: { botId: string; name: string; purpose: string; profileVersion: number }[];
@@ -76,6 +80,10 @@ export interface BotCapabilities {
 }
 /** What was extracted from an uploaded document; `characters` is the full count even when the text was cut. */
 export interface LibraryDocument { kind: 'pdf' | 'docx'; pages?: number; characters: number; truncated: boolean; bytes: number }
+/** A file given with one message; consumed at admission or swept when it was never sent. */
+export interface BotAttachment {
+  id: string; botId: string; title: string; content: string; fileName: string; createdAt: string; document?: LibraryDocument;
+}
 export interface LibraryRevisionRecord {
   noteId: string;
   botId: string;

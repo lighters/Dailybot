@@ -60,6 +60,7 @@ export async function openApplication(options: AppOptions) {
     for (const task of tasks.list().filter(t => ['queued', 'running'].includes(t.status))) tasks.patch(task.taskId, { recoveredAt: new Date().toISOString(), phase: '宿主恢复 · 等待继续执行' });
     const workspace = workspaceService = new WorkspaceService(store, tasks, bots, options.testHooks, () => router.connected());
     const library = new LibraryService(store, bots, join(dir, 'library-files'));
+    library.sweepAttachments();
     const handoffs = new HandoffService(store, tasks, bots, capabilities, task => router.route(task));
     const proposals = new ProposalService(store, bots, workspace, tasks);
     const summaries = new SummaryService(store, tasks, bots);

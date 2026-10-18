@@ -703,3 +703,23 @@ details.task-steps-timeline[open]>.task-steps-summary{margin-bottom:4px}
 .library-chooser label input{margin:0;width:auto}
 .library-chooser label span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .library-chooser label small{margin-left:auto;flex-shrink:0;font-size:11px;color:var(--text-tertiary)}
+.attachment-chips{list-style:none;margin:0 6px 8px;padding:0;display:flex;flex-wrap:wrap;gap:6px}
+.attachment-chips li{
+  display:flex;
+  align-items:center;
+  gap:8px;
+  max-width:100%;
+  padding:5px 10px;
+  border:1px solid #dfe7e2;
+  border-radius:9px;
+  background:#f8fbf9;
+  font-size:12px;
+}
+.attachment-chips strong{font-weight:600;color:#2f3a34;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.attachment-chips span{color:var(--text-tertiary);font-size:11px;white-space:nowrap}
+.attachment-chips button{padding:2px 4px;font-size:11px;color:#106b65;white-space:nowrap}
+@media(max-width:800px){
+  .attachment-chips li{flex-wrap:wrap;row-gap:2px}
+  .attachment-chips button{min-height:32px}
+}
+.attachment-chips button:last-child{color:#8f5424}

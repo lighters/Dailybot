@@ -15,9 +15,14 @@ export function contextNotes<T>(notes: readonly T[]): T[] {
 
 export const LIBRARY_SELECTION_MESSAGE = `一次最多选择 ${LIBRARY_CONTEXT_NOTES} 篇资料`;
 
-/** The notes a message carries: the newest by default, or exactly the chosen ones (unknown ids are ignored). */
-export function selectContextNotes<T extends { id: string }>(notes: readonly T[], noteIds?: readonly string[]): T[] {
-  if (noteIds === undefined) return contextNotes(notes);
+/**
+ * The notes a message carries: the newest by default, or exactly the chosen ones (unknown ids are ignored).
+ * `room` is how many of the six places are left after this message's attachments; it only trims the default.
+ */
+export function selectContextNotes<T extends { id: string }>(
+  notes: readonly T[], noteIds?: readonly string[], room = LIBRARY_CONTEXT_NOTES
+): T[] {
+  if (noteIds === undefined) return contextNotes(notes).slice(-Math.max(room, 0));
   const chosen = new Set(noteIds);
   const picked = notes.filter(note => chosen.has(note.id));
   if (picked.length > LIBRARY_CONTEXT_NOTES) throw new Error(LIBRARY_SELECTION_MESSAGE);

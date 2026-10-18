@@ -12,6 +12,7 @@ import {
   type ModelSelection,
   isLiveTask,
   type BotSummary,
+  type BotAttachment,
 } from '../contracts/domain.js';
 import type { ModelRoute } from '../models/routing/policy.js';
 import { readBudgetSettings } from '../models/budget-settings.js';
@@ -57,18 +58,21 @@ export class TaskService {
     origin: 'chat' | 'routine' | 'summary' = 'chat',
     routineExecution?: TaskRecord['routineExecution'],
     onAdmitted?: (task: TaskRecord) => void,
-    options?: { noteIds?: string[] }
+    options?: { noteIds?: string[]; attachmentIds?: string[] }
   ) {
     const maxPromptLength = origin === 'summary' ? 24000 : 8000;
     prompt = text(prompt, '消息', maxPromptLength);
     text(requestId, '请求标识', 160);
     const noteIds = options?.noteIds;
-    if (noteIds !== undefined) {
-      if (!Array.isArray(noteIds) || noteIds.some(id => typeof id !== 'string' || id.length > 160)) throw new AppError('资料选择无效');
-      if (new Set(noteIds).size > LIBRARY_CONTEXT_NOTES) throw new AppError(LIBRARY_SELECTION_MESSAGE);
+    const attachmentIds = options?.attachmentIds;
+    for (const ids of [noteIds, attachmentIds]) {
+      const malformed = ids !== undefined && (!Array.isArray(ids) || ids.some(id => typeof id !== 'string' || id.length > 160));
+      if (malformed) throw new AppError('资料选择无效');
     }
+    if (noteIds && new Set(noteIds).size > LIBRARY_CONTEXT_NOTES) throw new AppError(LIBRARY_SELECTION_MESSAGE);
     const bot = this.bots.get(botId);
-    return this.store.once(`message:${requestId}`, JSON.stringify({ botId, prompt, ...(noteIds ? { noteIds } : {}) }), () => {
+    const signature = { botId, prompt, ...(noteIds ? { noteIds } : {}), ...(attachmentIds?.length ? { attachmentIds } : {}) };
+    return this.store.once(`message:${requestId}`, JSON.stringify(signature), () => {
       guard?.();
       if (bot.status !== 'active') throw new AppError('Bot 已归档或正在归档', 409);
       const taskId = randomUUID();
@@ -117,16 +121,32 @@ export class TaskService {
         title: n.title,
         length: n.content.length,
       }));
-      const carried = noteIds ? searchable : selectContextNotes(allLibrary);
-      const libraryContext = frozen ? structuredClone(frozen.libraryContext ?? []) : carried
-        .map(n => ({
-          id: n.id,
-          title: n.title,
-          content: n.content.slice(0, LIBRARY_CONTEXT_CHARACTERS),
-          revision: n.revision ?? 1,
-          ...(n.fileName ? { fileName: n.fileName } : {}),
-          truncated: n.content.length > LIBRARY_CONTEXT_CHARACTERS,
-        }));
+      // Attachments are consumed here: the task's snapshot is their only remaining home.
+      const attachments = [...new Set(attachmentIds ?? [])].map(id => {
+        const record = this.store.get<BotAttachment>('bot-attachment', id);
+        if (!record || record.botId !== botId) throw new AppError('附件不存在或已使用，请重新添加');
+        return record;
+      });
+      if (frozen && attachments.length > 0) throw new AppError('按成果重做的计划不能附带本次文件');
+      const carried = noteIds ? searchable : selectContextNotes(allLibrary, undefined, LIBRARY_CONTEXT_NOTES - attachments.length);
+      if (carried.length + attachments.length > LIBRARY_CONTEXT_NOTES) throw new AppError(LIBRARY_SELECTION_MESSAGE);
+      for (const attachment of attachments) this.store.remove('bot-attachment', attachment.id);
+      const snapshotEntry = (n: { id: string; revision?: number; title: string; content: string }) => ({
+        noteId: n.id, revision: n.revision ?? 1, title: n.title, length: n.content.length,
+      });
+      if (!frozen) librarySnapshot.push(...attachments.map(snapshotEntry));
+      const contextEntry = (n: { id: string; title: string; content: string; revision?: number; fileName?: string }) => ({
+        id: n.id,
+        title: n.title,
+        content: n.content.slice(0, LIBRARY_CONTEXT_CHARACTERS),
+        revision: n.revision ?? 1,
+        ...(n.fileName ? { fileName: n.fileName } : {}),
+        truncated: n.content.length > LIBRARY_CONTEXT_CHARACTERS,
+      });
+      const libraryContext = frozen ? structuredClone(frozen.libraryContext ?? []) : [
+        ...carried.map(contextEntry),
+        ...attachments.map(a => ({ ...contextEntry(a), attachment: true })),
+      ];
       const sourceContext = sourceTask && routineSource
         ? {
             taskId: sourceTask.taskId,

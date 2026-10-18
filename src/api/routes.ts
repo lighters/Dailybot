@@ -7,7 +7,7 @@ import { AppError, type CreateBotInput, type BotDefinition } from '../contracts/
 import { templates } from '../bots/templates.js';
 import { DeviceAccess, type DeviceOptions } from '../devices/access.js';
 import { chatArtifact, attachment } from '../artifacts/chat-artifact.js';
-import { LIBRARY_MAX_NOTES } from '../contracts/library-context.js';
+import { LIBRARY_CONTEXT_NOTES, LIBRARY_MAX_NOTES } from '../contracts/library-context.js';
 
 const API_KEY_MAX_LENGTH = 4096;
 const CALLBACK_URL_MAX_LENGTH = 8000;
@@ -305,16 +305,37 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
   );
   server.post<{
     Params: { id: string };
-    Body: { content: string; requestId: string; noteIds?: string[] };
+    Body: { content: string; requestId: string; noteIds?: string[]; attachmentIds?: string[] };
   }>('/api/bots/:id/messages', { schema: { body: {
     type: 'object', additionalProperties: false, required: ['content', 'requestId'], properties: {
       content: { type: 'string', minLength: 1, maxLength: 8000 }, requestId,
       noteIds: { type: 'array', maxItems: LIBRARY_MAX_NOTES, items: { type: 'string', minLength: 1, maxLength: 160 } },
+      attachmentIds: { type: 'array', maxItems: LIBRARY_CONTEXT_NOTES, items: { type: 'string', minLength: 1, maxLength: 160 } },
     },
   } } }, async (request, reply) => {
-    const { content, requestId: id, noteIds } = request.body;
-    return reply.code(202).send(app.tasks.send(request.params.id, content, id, undefined, 'chat', undefined, undefined, { noteIds }));
+    const { content, requestId: id, noteIds, attachmentIds } = request.body;
+    const options = { noteIds, attachmentIds };
+    return reply.code(202).send(app.tasks.send(request.params.id, content, id, undefined, 'chat', undefined, undefined, options));
   });
+  server.get<{ Params: { id: string } }>('/api/bots/:id/attachments', async request =>
+    ({ attachments: app.library.attachments(request.params.id) }));
+  server.post<{
+    Params: { id: string };
+    Body: { requestId: string; fileName: string; content?: string; bytes?: string };
+  }>('/api/bots/:id/attachments', {
+    bodyLimit: 12 * 1024 * 1024,
+    schema: { body: {
+      type: 'object', required: ['requestId', 'fileName'], additionalProperties: false,
+      properties: {
+        requestId, fileName: { type: 'string', maxLength: 120 }, content: { type: 'string', maxLength: 12000 },
+        bytes: { type: 'string', maxLength: 11 * 1024 * 1024 },
+      },
+    } },
+  }, async (request, reply) => reply.code(201).send(await app.library.attach(request.params.id, request.body)));
+  server.post<{ Params: { id: string; attachmentId: string } }>('/api/bots/:id/attachments/:attachmentId/keep', async (request, reply) =>
+    reply.code(201).send(app.library.keep(request.params.id, request.params.attachmentId)));
+  server.delete<{ Params: { id: string; attachmentId: string } }>('/api/bots/:id/attachments/:attachmentId', async request =>
+    app.library.discard(request.params.id, request.params.attachmentId));
   server.get<{ Params: { id: string } }>('/api/tasks/:id', async request => app.tasks.get(request.params.id));
   server.get<{ Params: { id: string } }>('/api/tasks/:id/steps', async request => {
     app.tasks.get(request.params.id);

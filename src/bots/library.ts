@@ -5,7 +5,7 @@ import {
   LIBRARY_DOCUMENT_BYTES, LIBRARY_DOCUMENT_CHARACTERS, LIBRARY_FULL_MESSAGE, LIBRARY_MAX_NOTES,
 } from '../contracts/library-context.js';
 import { extractDocument } from './document-extract.js';
-import { AppError, text, type LibraryDocument } from '../contracts/domain.js';
+import { AppError, text, type BotAttachment, type LibraryDocument, type LibraryRevisionRecord } from '../contracts/domain.js';
 import { ProductStore } from '../storage/product-store.js';
 import { BotService } from './service.js';
 import type { LibraryNote } from './workspace.js';
@@ -15,6 +15,11 @@ export interface LibraryImport { requestId: string; fileName: string; content: s
 /** An uploaded PDF or DOCX; `bytes` is the file itself, base64 encoded. */
 export interface LibraryDocumentImport { requestId: string; fileName: string; bytes: string }
 export type OriginalFile = { fileName: string; contentType: string; bytes: Buffer };
+/** Text (`content`) or a PDF / DOCX (`bytes`, base64) given with one message. */
+export interface AttachmentInput { requestId: string; fileName: string; content?: string; bytes?: string }
+/** Unsent attachments older than this are removed at host start. */
+export const ATTACHMENT_TTL_MS = 24 * 60 * 60 * 1000;
+const ATTACHMENT_MISSING = '附件不存在或已使用，请重新添加';
 const DOCUMENT_TYPES: Record<LibraryDocument['kind'], string> = {
   pdf: 'application/pdf',
   docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
@@ -122,13 +127,9 @@ export class LibraryService {
     return join(this.filesDir, id);
   }
 
-  /** Parses outside the write, then saves the original file and the note together under the request id. */
-  async importDocument(botId: string, input: LibraryDocumentImport): Promise<NormalizedLibraryNote> {
-    this.requireActive(botId);
-    const requestId = text(input?.requestId, '请求标识', 160);
-    const kind = this.documentKind(input?.fileName);
-    const fileName = input.fileName;
-    const bytes = this.decoded(input?.bytes);
+  private async parsedDocument(fileName: unknown, encoded: unknown) {
+    const kind = this.documentKind(fileName);
+    const bytes = this.decoded(encoded);
     const extracted = await extractDocument(kind, bytes);
     const truncated = extracted.text.length > LIBRARY_DOCUMENT_CHARACTERS;
     const content = truncated ? extracted.text.slice(0, LIBRARY_DOCUMENT_CHARACTERS) : extracted.text;
@@ -136,6 +137,21 @@ export class LibraryService {
       kind, ...(extracted.pages !== undefined ? { pages: extracted.pages } : {}),
       characters: extracted.text.length, truncated, bytes: bytes.length,
     };
+    return { bytes, content, document };
+  }
+
+  private saveOriginal(id: string, bytes: Buffer) {
+    const path = this.originalPath(id);
+    mkdirSync(this.filesDir!, { recursive: true, mode: 0o700 });
+    writeFileSync(path, bytes, { mode: 0o600 });
+  }
+
+  /** Parses outside the write, then saves the original file and the note together under the request id. */
+  async importDocument(botId: string, input: LibraryDocumentImport): Promise<NormalizedLibraryNote> {
+    this.requireActive(botId);
+    const requestId = text(input?.requestId, '请求标识', 160);
+    const fileName = input?.fileName;
+    const { bytes, content, document } = await this.parsedDocument(fileName, input?.bytes);
     const signature = JSON.stringify({ botId, fileName, content, document });
     return this.store.once(`library-import:${JSON.stringify([botId, requestId])}`, signature, () => {
       this.requireActive(botId);
@@ -147,12 +163,91 @@ export class LibraryService {
         id: randomUUID(), botId, title: text(fileName, '资料名称', 120), content, fileName, document, revision: 1,
         createdAt: now, updatedAt: now,
       };
-      const path = this.originalPath(note.id);
-      mkdirSync(this.filesDir!, { recursive: true, mode: 0o700 });
-      writeFileSync(path, bytes, { mode: 0o600 });
+      this.saveOriginal(note.id, bytes);
       this.store.put('bot-library', note.id, note);
       return note;
     });
+  }
+
+  private revisionRecord(attachment: BotAttachment): LibraryRevisionRecord {
+    return {
+      noteId: attachment.id, botId: attachment.botId, revision: 1, title: attachment.title, content: attachment.content,
+      fileName: attachment.fileName, createdAt: attachment.createdAt,
+    };
+  }
+
+  /** A file for the next message only. The revision record lets library_search / library_read reach it like a note. */
+  async attach(botId: string, input: AttachmentInput): Promise<BotAttachment> {
+    this.requireActive(botId);
+    const requestId = text(input?.requestId, '请求标识', 160);
+    const fileName = input?.fileName;
+    let content: string;
+    let document: LibraryDocument | undefined;
+    let bytes: Buffer | undefined;
+    if (typeof input?.bytes === 'string') {
+      ({ bytes, content, document } = await this.parsedDocument(fileName, input.bytes));
+    } else {
+      if (!this.validFileName(fileName)) throw new AppError('文件名须为 120 字以内的 .txt、.md、.csv、.pdf 或 .docx 名称，不能包含路径或控制字符');
+      content = this.content(input?.content);
+    }
+    const signature = JSON.stringify({ botId, fileName, content, document });
+    return this.store.once(`attachment:${JSON.stringify([botId, requestId])}`, signature, () => {
+      this.requireActive(botId);
+      const attachment: BotAttachment = {
+        id: randomUUID(), botId, title: text(fileName, '资料名称', 120), content, fileName: fileName as string,
+        createdAt: new Date().toISOString(), ...(document ? { document } : {}),
+      };
+      if (bytes) this.saveOriginal(attachment.id, bytes);
+      this.store.put('bot-attachment', attachment.id, attachment);
+      this.store.put('bot-library-rev', `${attachment.id}:1`, this.revisionRecord(attachment));
+      return attachment;
+    });
+  }
+
+  attachments(botId: string): BotAttachment[] {
+    this.bots.get(botId);
+    return this.store.listWhere<BotAttachment>('bot-attachment', { botId });
+  }
+
+  private attachment(botId: string, id: string): BotAttachment {
+    this.bots.get(botId);
+    const record = this.store.get<BotAttachment>('bot-attachment', id);
+    if (!record || record.botId !== botId) throw new AppError(ATTACHMENT_MISSING, 404);
+    return record;
+  }
+
+  /** Saving an attachment as a note keeps its id, so its original file and revision record stay valid. */
+  keep(botId: string, id: string): NormalizedLibraryNote {
+    return this.store.transaction(() => {
+      this.requireActive(botId);
+      const attachment = this.attachment(botId, id);
+      if (this.store.listWhere<LibraryNote>('bot-library', { botId }).length >= LIBRARY_MAX_NOTES) throw new AppError(LIBRARY_FULL_MESSAGE);
+      const now = new Date().toISOString();
+      const note: NormalizedLibraryNote = {
+        id: attachment.id, botId, title: attachment.title, content: attachment.content, fileName: attachment.fileName,
+        ...(attachment.document ? { document: attachment.document } : {}), revision: 1, createdAt: now, updatedAt: now,
+      };
+      this.store.remove('bot-attachment', id);
+      this.store.put('bot-library', note.id, note);
+      return note;
+    });
+  }
+
+  discard(botId: string, id: string) {
+    const attachment = this.store.transaction(() => {
+      const record = this.attachment(botId, id);
+      this.store.remove('bot-attachment', id);
+      this.store.remove('bot-library-rev', `${id}:1`);
+      return record;
+    });
+    if (attachment.document && this.filesDir) rmSync(this.originalPath(id), { force: true });
+    return { deleted: true };
+  }
+
+  sweepAttachments(now = Date.now()) {
+    for (const attachment of this.store.list<BotAttachment>('bot-attachment')) {
+      if (now - Date.parse(attachment.createdAt) > ATTACHMENT_TTL_MS) this.discard(attachment.botId, attachment.id);
+    }
   }
 
   async original(botId: string, id: string): Promise<OriginalFile> {
