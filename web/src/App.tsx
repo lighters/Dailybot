@@ -294,7 +294,10 @@ export function App() {
   // Turning a result that worked into a routine: same request, named after the result, schedule chosen by the user.
   function scheduleFrom(task: TaskRecord) {
     const name = deliverableTitle(task.response ?? task.prompt).slice(0, ROUTINE_NAME_MAX);
-    setRoutineDraft({ name, prompt: task.prompt, taskId: task.taskId });
+    setRoutineDraft({
+      name, prompt: task.prompt, taskId: task.taskId,
+      source: { taskId: task.taskId, title: name, createdAt: task.createdAt, snapshotNotes: task.libraryContext?.length ?? 0 },
+    });
     setShowTasks(false);
     setDetailsOpen(true);
   }

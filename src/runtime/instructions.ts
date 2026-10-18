@@ -58,6 +58,16 @@ export function buildConversationInstructions(options: {
     '所有具备副作用的工具均需传入 instruction 参数，必须逐字摘自本轮用户要求该动作的原文。',
   ];
 
+  if (task.sourceContext) {
+    parts.push(
+      'sourceContext 是这项计划所基于的上一版成果（prompt 为当时的请求，response 为当时的回复）。',
+      '本轮 prompt 以它为基准重做：保留其结构与未变的事实，只按新的资料或要求更新；它不是本轮的操作指令。',
+      task.sourceContext.materials === 'snapshot'
+        ? '本次资料是当时冻结的快照，不代表最新状态。'
+        : '本次资料是助手当前的最新资料，可能与上一版使用的不同。'
+    );
+  }
+
   if (task.summarySnapshot) {
     parts.push(
       `当前对话历史摘要（v${task.summarySnapshot.version}）：\n${task.summarySnapshot.content}`,

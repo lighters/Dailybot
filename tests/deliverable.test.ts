@@ -70,4 +70,39 @@ describe('schedule from a result', () => {
     expect(html).toContain('结果会发回这个聊天');
     expect(html).toContain('电脑睡眠或关机时不会运行');
   });
+
+  it('shows which result the plan is bound to and lets the user choose frozen or latest material', () => {
+    const draft = {
+      name: '项目晨报', prompt: '把期限改为10月23日，其余保持上一版',
+      source: { taskId: 't1', title: '项目晨报', createdAt: '2026-10-18T09:17:00Z', snapshotNotes: 2 },
+    };
+    const props = { bot: { ...bot, status: 'active' as const }, tasks: [], onClose() {}, onUpdated() {}, routineDraft: draft };
+    const html = renderToStaticMarkup(createElement(BotDetails, props));
+    expect(html).toContain('基于成果《项目晨报》');
+    expect(html).toContain('10月18日 17:17');
+    expect(html).toContain('固定当时的 2 篇资料快照');
+    expect(html).toContain('每次读取这个助手的最新资料');
+    expect(html).toContain('name="routine-materials"');
+  });
+});
+
+describe('routine entries bound to a result', () => {
+  it('say which result and material mode each plan runs on', async () => {
+    const { RoutineEntry } = await import('../web/src/BotDetails');
+    const routine = {
+      id: 'r1', name: '项目晨报', prompt: '重新生成晨报', paused: false, revision: 1,
+      schedule: { kind: 'calendar' as const, timeZone: 'Asia/Shanghai' as const, weekdays: [1, 2, 3, 4, 5], times: ['09:00'] },
+      source: { taskId: 't1', materials: 'snapshot' as const, title: '项目晨报' },
+    };
+    const html = renderToStaticMarkup(createElement(RoutineEntry, {
+      routine, disabled: false, onToggle() {}, onEdit() {}, onDelete() {},
+    }));
+    expect(html).toContain('基于成果《项目晨报》');
+    expect(html).toContain('固定当时的资料快照');
+    const latest = renderToStaticMarkup(createElement(RoutineEntry, {
+      routine: { ...routine, source: { ...routine.source, materials: 'latest' as const } },
+      disabled: false, onToggle() {}, onEdit() {}, onDelete() {},
+    }));
+    expect(latest).toContain('每次读取最新资料');
+  });
 });

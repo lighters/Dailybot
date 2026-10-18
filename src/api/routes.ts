@@ -29,6 +29,14 @@ const API_KEY_BODY_SCHEMA = {
   properties: { key: { type: 'string', minLength: 1, maxLength: API_KEY_MAX_LENGTH, pattern: '\\S' } },
 };
 const requestId = { type: 'string', minLength: 1, maxLength: 160 };
+const routineSourceSchema = {
+  type: 'object', additionalProperties: false, required: ['taskId', 'materials', 'title'],
+  properties: {
+    taskId: { type: 'string', minLength: 1, maxLength: 160 },
+    materials: { type: 'string', enum: ['snapshot', 'latest'] },
+    title: { type: 'string', minLength: 1, maxLength: 60 },
+  },
+};
 export async function createHttpServer(app: Application, deviceOptions?: DeviceOptions) {
   const server = Fastify({ logger: false, bodyLimit: 100000, ajv: { customOptions: { coerceTypes: false } } });
   const devices = new DeviceAccess(deviceOptions);
@@ -192,12 +200,25 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
   server.post<{ Params: { id: string }; Body: Parameters<Application['workspace']['createRoutine']>[1] }>('/api/bots/:id/routines', { schema: { body: {
     type: 'object', additionalProperties: false, required: ['name', 'prompt', 'requestId'], properties: {
       name: { type: 'string', minLength: 1, maxLength: 60 }, prompt: { type: 'string', minLength: 1, maxLength: 8000 }, intervalMinutes: { type: 'integer', minimum: 5, maximum: 43200 }, schedule:{type:'object'}, requestId,
+      source: routineSourceSchema,
     },
   } } }, async (request, reply) => reply.code(201).send(app.workspace.createRoutine(request.params.id, request.body)));
   server.post<{ Params: { id: string; routineId: string }; Body: { paused: boolean } }>('/api/bots/:id/routines/:routineId/state', { schema: { body: {
     type: 'object', additionalProperties: false, required: ['paused'], properties: { paused: { type: 'boolean' } },
   } } }, async request => app.workspace.setRoutine(request.params.id, request.params.routineId, request.body.paused));
-  server.patch<{ Params:{id:string;routineId:string};Body:{expectedRevision:number;patch:Parameters<Application['workspace']['updateRoutine']>[2]} }>('/api/bots/:id/routines/:routineId',{schema:{body:{type:'object',required:['expectedRevision','patch'],additionalProperties:false,properties:{expectedRevision:{type:'integer',minimum:1},patch:{type:'object',additionalProperties:false,properties:{name:{type:'string',minLength:1,maxLength:60},prompt:{type:'string',minLength:1,maxLength:8000},schedule:{type:'object'}}}}}}},async request=>app.workspace.updateRoutine(request.params.id,request.params.routineId,request.body.patch,request.body.expectedRevision));
+  server.patch<{
+    Params: { id: string; routineId: string };
+    Body: { expectedRevision: number; patch: Parameters<Application['workspace']['updateRoutine']>[2] };
+  }>('/api/bots/:id/routines/:routineId', { schema: { body: {
+    type: 'object', required: ['expectedRevision', 'patch'], additionalProperties: false, properties: {
+      expectedRevision: { type: 'integer', minimum: 1 },
+      patch: { type: 'object', additionalProperties: false, properties: {
+        name: { type: 'string', minLength: 1, maxLength: 60 }, prompt: { type: 'string', minLength: 1, maxLength: 8000 },
+        schedule: { type: 'object' }, source: routineSourceSchema,
+      } },
+    },
+  } } }, async request =>
+    app.workspace.updateRoutine(request.params.id, request.params.routineId, request.body.patch, request.body.expectedRevision));
   server.delete<{Params:{id:string;routineId:string};Body:{expectedRevision?:number}|undefined}>('/api/bots/:id/routines/:routineId',{schema:{body:{type:'object',additionalProperties:false,properties:{expectedRevision:{type:'integer',minimum:1}}}}},async request=>app.workspace.deleteRoutine(request.params.id,request.params.routineId,request.body?.expectedRevision));
   server.post<{ Params: { id: string }; Body: { title: string; content: string; requestId: string } }>('/api/bots/:id/library', { schema: { body: {
     type: 'object', additionalProperties: false, required: ['title', 'content', 'requestId'], properties: {

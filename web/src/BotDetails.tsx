@@ -3,6 +3,8 @@ import { useEffect, useRef, useState } from 'react';
 import type {
   BotCapabilities,
   BotDefinition,
+  RoutineMaterials,
+  RoutineSource,
   TaskRecord,
 } from '../../src/contracts/domain';
 import { api } from './api';
@@ -17,7 +19,10 @@ import { ModelUsageBadge } from './ModelUsage';
 import { TaskOutcome, RoutineExecution, routineRunLabel, taskOutcome, friendlyTaskError, taskDisplayPrompt } from './task-outcome';
 
 type Schedule = { kind: 'interval'; intervalMinutes: number } | { kind: 'calendar'; timeZone: 'Asia/Shanghai'; weekdays: number[]; times: string[] } | { kind: 'once'; at: string };
-type Routine = { id: string; revision?: number; schedule?: Schedule; scheduleLabel?: string; name: string; prompt: string; intervalMinutes?: number; paused: boolean; nextRunAt?: string; lastTaskId?: string; lastError?: string };
+type Routine = {
+  id: string; revision?: number; schedule?: Schedule; scheduleLabel?: string; name: string; prompt: string; intervalMinutes?: number;
+  paused: boolean; nextRunAt?: string; lastTaskId?: string; lastError?: string; source?: RoutineSource;
+};
 type Details = { routines: Routine[]; library: LibraryEntry[]; computer: { connected: boolean; hostLabel: string; deviceLabel: string; persistent: boolean; capabilities: string[]; accessMode?: 'paired-lan' | 'local' } };
 type DeviceStatus = { localAuthorization: boolean; requiresPairing: boolean };
 type Invite = { enabled: boolean; pairingCode?: string; urls?: string[]; message?: string };
@@ -40,7 +45,7 @@ type RoutineEntryProps = {
   onDelete: () => void;
 };
 
-function RoutineEntry({ routine: r, lastTask, disabled, onToggle, onOpenTask, onEdit, onDelete }: RoutineEntryProps) {
+export function RoutineEntry({ routine: r, lastTask, disabled, onToggle, onOpenTask, onEdit, onDelete }: RoutineEntryProps) {
   const runLabel = routineRunLabel(r, lastTask);
   const onceStarted = r.schedule?.kind === 'once' && Boolean(lastTask);
   return (
@@ -50,6 +55,7 @@ function RoutineEntry({ routine: r, lastTask, disabled, onToggle, onOpenTask, on
         {!onceStarted && <button disabled={disabled} onClick={onToggle}>{r.paused ? '恢复' : '暂停'}</button>}
       </div>
       <p>{r.prompt}</p>
+      {r.source && <p className="routine-source">{sourceLine(r.source)}</p>}
       <small>{scheduleLabel(r)} · {runLabel || `下次 ${date(r.nextRunAt)}`}</small>
       {r.lastTaskId && (
         <div className="routine-last-run">
@@ -71,7 +77,16 @@ function RoutineEntry({ routine: r, lastTask, disabled, onToggle, onOpenTask, on
   );
 }
 
-export type RoutineDraft = { name: string; prompt: string };
+/** A draft from a result card names the result it repeats; the form lets the user pick the material mode. */
+export type RoutineDraft = {
+  name: string;
+  prompt: string;
+  source?: { taskId: string; title: string; createdAt: string; snapshotNotes: number };
+};
+const MATERIALS_LABELS: Record<RoutineMaterials, string> = { snapshot: '固定当时的资料快照', latest: '每次读取最新资料' };
+function sourceLine(source: RoutineSource) {
+  return `基于成果《${source.title}》 · ${MATERIALS_LABELS[source.materials]}`;
+}
 type BotDetailsProps = {
   bot: BotDefinition;
   tasks: TaskRecord[];
@@ -95,6 +110,11 @@ export function BotDetails({ bot, tasks, onClose, onUpdated, onRetry, retryingTa
   const [addingRoutine, setAddingRoutine] = useState(Boolean(routineDraft));
   const [routineName, setRoutineName] = useState(routineDraft?.name ?? '');
   const [prompt, setPrompt] = useState(routineDraft?.prompt ?? '');
+  const [source, setSource] = useState<RoutineSource | undefined>(
+    routineDraft?.source ? { taskId: routineDraft.source.taskId, title: routineDraft.source.title, materials: 'snapshot' } : undefined
+  );
+  // The result's time and snapshot size are known only for the draft the form opened with, not for a saved plan.
+  const [draftSource, setDraftSource] = useState(routineDraft?.source);
   const [interval, setIntervalMinutes] = useState(1440);
   const [editingRoutine, setEditingRoutine] = useState<Routine>(); const [scheduleMode, setScheduleMode] = useState<'interval' | 'daily' | 'workdays' | 'weekly' | 'once'>('daily'); const [scheduleTime, setScheduleTime] = useState('09:00'); const [weekdays, setWeekdays] = useState<number[]>([1]); const [onceAt, setOnceAt] = useState('');
   const routineIntent = useRef<{ signature: string; id: string } | undefined>(undefined);
@@ -198,6 +218,7 @@ export function BotDetails({ bot, tasks, onClose, onUpdated, onRetry, retryingTa
   function requestId(ref: typeof routineIntent, signature: string) { if (ref.current?.signature !== signature) ref.current = { signature, id: newRequestId() }; return ref.current.id; }
   function openRoutine(r?: Routine) {
     setError(''); setEditingRoutine(r); setAddingRoutine(true); setRoutineName(r?.name ?? ''); setPrompt(r?.prompt ?? '');
+    setSource(r?.source); setDraftSource(undefined);
     const schedule = r?.schedule;
     const calendarMode = schedule?.kind === 'calendar'
       ? schedule.weekdays.length === 7 ? 'daily' : schedule.weekdays.join(',') === '1,2,3,4,5' ? 'workdays' : 'weekly'
@@ -248,7 +269,7 @@ export function BotDetails({ bot, tasks, onClose, onUpdated, onRetry, retryingTa
             <form className="details-form" onSubmit={e => {
               e.preventDefault();
               void mutate(async () => {
-                const body = { name: routineName, prompt, schedule: routineSchedule() };
+                const body = { name: routineName, prompt, schedule: routineSchedule(), ...(source ? { source } : {}) };
                 if (editingRoutine) {
                   await api(
                     `/api/bots/${bot.botId}/routines/${editingRoutine.id}`,
@@ -259,6 +280,7 @@ export function BotDetails({ bot, tasks, onClose, onUpdated, onRetry, retryingTa
                   await api(`/api/bots/${bot.botId}/routines`, { ...body, requestId: requestId(routineIntent, JSON.stringify(body)) });
                 }
                 routineIntent.current = undefined; setAddingRoutine(false); setEditingRoutine(undefined); setRoutineName(''); setPrompt('');
+                setSource(undefined); setDraftSource(undefined);
                 await refresh();
               });
             }}>
@@ -309,6 +331,33 @@ export function BotDetails({ bot, tasks, onClose, onUpdated, onRetry, retryingTa
                   </fieldset>
                 )}
               </>}
+              {source && (
+                <fieldset className="routine-source-choice">
+                  <legend>
+                    基于成果《{source.title}》
+                    {draftSource && `（${date(draftSource.createdAt)} 的回复）`}
+                  </legend>
+                  <label>
+                    <input
+                      type="radio"
+                      name="routine-materials"
+                      checked={source.materials === 'snapshot'}
+                      onChange={() => setSource({ ...source, materials: 'snapshot' })}
+                    />
+                    {draftSource ? `固定当时的 ${draftSource.snapshotNotes} 篇资料快照` : '固定当时的资料快照'}
+                  </label>
+                  <label>
+                    <input
+                      type="radio"
+                      name="routine-materials"
+                      checked={source.materials === 'latest'}
+                      onChange={() => setSource({ ...source, materials: 'latest' })}
+                    />
+                    每次读取这个助手的最新资料
+                  </label>
+                  <p className="details-caption">届时以这份成果和当时的请求为基准重做，不读取之后的聊天。</p>
+                </fieldset>
+              )}
               <p className="details-caption">结果会发回这个聊天。电脑睡眠或关机时不会运行。</p>
               <div className="routine-form-actions">
                 <button className="details-primary" disabled={busy}>{editingRoutine ? '保存例行任务' : '添加例行任务'}</button>

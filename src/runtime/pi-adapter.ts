@@ -217,10 +217,18 @@ export class PiAdapter implements RuntimePort {
         );
       }
       const previous = t.history.filter(m => m.role === 'user').at(-1)?.content;
+      const source = t.sourceContext;
+      const sourceTime = source
+        ? new Date(source.createdAt).toLocaleString('zh-CN', {
+            timeZone: 'Asia/Shanghai', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit',
+          })
+        : '';
+      const materials = source?.materials === 'snapshot' ? '当时的快照' : '最新资料';
+      const basis = source ? `基于 ${sourceTime} 的上一版成果重做（资料：${materials}）。\n\n` : '';
       return fauxAssistantMessage(
         fauxText(
           `我是${t.botSnapshot.name}。\n\n模拟模式 · 未调用真实模型或外部工具。\n\n` +
-            `我的职责：${t.botSnapshot.purpose}\n\n收到你的任务：${t.prompt}\n\n` +
+            `我的职责：${t.botSnapshot.purpose}\n\n收到你的任务：${t.prompt}\n\n${basis}` +
             `${previous ? `本 Bot 上一条用户消息：${previous}\n\n` : ''}` +
             '已跑通任务接收、持久化与回复流程。真实分析和工具执行将在后续接入。'
         )

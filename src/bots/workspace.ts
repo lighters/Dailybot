@@ -1,20 +1,40 @@
 import { randomUUID } from 'node:crypto';
 import { LIBRARY_FULL_MESSAGE, LIBRARY_MAX_NOTES } from '../contracts/library-context.js';
 import { hostname } from 'node:os';
-import { AppError, text, type TaskRecord } from '../contracts/domain.js';
+import { AppError, text, type RoutineSource, type TaskRecord } from '../contracts/domain.js';
 import { ProductStore } from '../storage/product-store.js';
-import { TaskService } from '../tasks/service.js';
+import type { TaskService } from '../tasks/service.js';
 import { describeSchedule, nextOccurrence, validateSchedule, type RoutineSchedule } from '../routines/schedule.js';
 import { routineIntent, singleRoutineReference } from '../routines/intent.js';
 import { readBudgetSettings, readLegacySelection, todayLiveCalls } from '../models/budget-settings.js';
 import { BotService } from './service.js';
 import type { TestHooks } from '../runtime/pi-adapter.js';
-export interface BotRoutine { id: string; botId: string; name: string; prompt: string; intervalMinutes?: number; schedule?: RoutineSchedule; revision: number; paused: boolean; deleted?: boolean; nextRunAt?: string; lastTaskId?: string; lastError?: string; createdAt?: string; updatedAt?: string }
+export interface BotRoutine {
+  id: string; botId: string; name: string; prompt: string; intervalMinutes?: number; schedule?: RoutineSchedule; revision: number;
+  paused: boolean; deleted?: boolean; nextRunAt?: string; lastTaskId?: string; lastError?: string; createdAt?: string; updatedAt?: string;
+  source?: RoutineSource;
+}
+export const ROUTINE_SOURCE_MISSING = '来源成果不存在或未完成，计划无法按它执行';
+/** The result a plan was made from must still be this Bot's finished, non-empty reply. */
+export function resolveRoutineSource(store: ProductStore, botId: string, source: RoutineSource): TaskRecord {
+  const task = store.get<TaskRecord>('task', source.taskId);
+  if (!task || task.botId !== botId || task.status !== 'succeeded' || !task.response?.trim() || task.origin === 'summary') {
+    throw new AppError(ROUTINE_SOURCE_MISSING, 409);
+  }
+  return task;
+}
+function validatedSource(store: ProductStore, botId: string, source: RoutineSource | undefined): RoutineSource | undefined {
+  if (source === undefined) return undefined;
+  if (!source || typeof source !== 'object' || !['snapshot', 'latest'].includes(source.materials)) throw new AppError('来源设置无效');
+  const taskId = text(source.taskId, '来源任务', 160); const title = text(source.title, '来源名称', 60);
+  resolveRoutineSource(store, botId, { taskId, materials: source.materials, title });
+  return { taskId, materials: source.materials, title };
+}
 export interface LibraryNote { id: string; botId: string; title: string; content: string; createdAt: string; revision?: number; updatedAt?: string; fileName?: string }
 export type RoutineAction = 'create' | 'list' | 'pause' | 'resume' | 'update' | 'delete';
 export interface RoutineArguments { action: RoutineAction; routineId?: string; name?: string; prompt?: string; schedule?: RoutineSchedule; expectedRevision?: number }
 export interface RoutineReceipt { action: RoutineAction; routineId?: string; summary: string; routine?: BotRoutine; list?: BotRoutine[] }
-type RoutinePatch = { name?: string; prompt?: string; schedule?: RoutineSchedule };
+type RoutinePatch = { name?: string; prompt?: string; schedule?: RoutineSchedule; source?: RoutineSource };
 /** Product schedule/knowledge ownership stays outside Pi; admitted runs recover through Pi. */
 export class WorkspaceService {
   lastTickAt: Date | null = null;
@@ -58,27 +78,40 @@ export class WorkspaceService {
       },
     };
   }
-  private createInternal(botId: string, input: { name: string; prompt: string; schedule?: RoutineSchedule; intervalMinutes?: number }) {
+  private createInternal(
+    botId: string,
+    input: { name: string; prompt: string; schedule?: RoutineSchedule; intervalMinutes?: number; source?: RoutineSource }
+  ) {
     this.requireActive(botId); if (this.list(botId).length >= 100) throw new AppError('每位助手最多保留 100 项计划，请先删除不再需要的计划'); const name = text(input.name, '计划名称', 60); const prompt = text(input.prompt, '任务内容', 8000);
     const schedule = this.preparedSchedule(input.schedule ?? { kind: 'interval', intervalMinutes: input.intervalMinutes });
+    const source = validatedSource(this.store, botId, input.source);
     const now = new Date().toISOString();
     const record: BotRoutine = { id: randomUUID(), botId, name, prompt, schedule, revision: 1,
       ...(schedule.kind === 'interval' ? { intervalMinutes: schedule.intervalMinutes } : {}), paused: false,
+      ...(source ? { source } : {}),
       nextRunAt: nextOccurrence(schedule, Date.now()), createdAt: now, updatedAt: now };
     this.store.put('bot-routine', record.id, record); return record;
   }
-  createRoutine(botId: string, input: { name: string; prompt: string; intervalMinutes?: number; schedule?: RoutineSchedule; requestId: string }) {
+  createRoutine(
+    botId: string,
+    input: { name: string; prompt: string; intervalMinutes?: number; schedule?: RoutineSchedule; requestId: string; source?: RoutineSource }
+  ) {
     text(input.requestId, '请求标识', 160);
     // Validation and wall-clock checks happen only for the original operation, never its replay.
-    return this.store.once(`routine:${input.requestId}`, JSON.stringify({ botId, name: input.name, prompt: input.prompt, schedule: input.schedule, minutes: input.intervalMinutes }), () => this.createInternal(botId, input));
+    const signature = {
+      botId, name: input.name, prompt: input.prompt, schedule: input.schedule, minutes: input.intervalMinutes, source: input.source,
+    };
+    return this.store.once(`routine:${input.requestId}`, JSON.stringify(signature), () => this.createInternal(botId, input));
   }
   private updateInternal(botId: string, id: string, patch: RoutinePatch, expectedRevision: number) {
     this.requireActive(botId); const record = this.routine(botId, id);
     if (!Number.isInteger(expectedRevision) || record.revision !== expectedRevision) throw new AppError('计划版本已更新，请重新读取后再修改', 409);
-    if (!patch || !Object.keys(patch).length || Object.keys(patch).some(key => !['name', 'prompt', 'schedule'].includes(key))) throw new AppError('计划修改内容无效');
+    const editable = ['name', 'prompt', 'schedule', 'source'];
+    if (!patch || !Object.keys(patch).length || Object.keys(patch).some(key => !editable.includes(key))) throw new AppError('计划修改内容无效');
     const schedule = 'schedule' in patch ? this.preparedSchedule(patch.schedule) : record.schedule!;
+    const source = 'source' in patch ? validatedSource(this.store, botId, patch.source) : record.source;
     const next: BotRoutine = { ...record, ...(patch.name !== undefined ? { name: text(patch.name, '计划名称', 60) } : {}),
-      ...(patch.prompt !== undefined ? { prompt: text(patch.prompt, '任务内容', 8000) } : {}), schedule,
+      ...(patch.prompt !== undefined ? { prompt: text(patch.prompt, '任务内容', 8000) } : {}), schedule, ...(source ? { source } : {}),
       intervalMinutes: schedule.kind === 'interval' ? schedule.intervalMinutes : undefined,
       ...(patch.schedule ? { nextRunAt: nextOccurrence(schedule, Date.now()) } : {}), revision: record.revision + 1, updatedAt: new Date().toISOString() };
     this.store.put('bot-routine', id, next); return next;

@@ -33,3 +33,9 @@
 .library-import-hint{font-size:11px}
 .onboarding-eyebrow,.onboarding-footnote{font-size:11px;color:var(--text-tertiary)}
 .onboarding-intro,.onboarding-number,.onboarding-skip,.onboarding-steps p,.onboarding-close{color:var(--text-secondary)}
+.routine-source{font-size:11px;line-height:1.6;color:#4f6e5c;margin:4px 0 0}
+.routine-source-choice{display:grid;gap:6px;margin:0;padding:10px 12px;border:1px solid #e0e6e2;border-radius:9px;background:#fafcfb}
+.routine-source-choice legend{padding:0 4px;font-size:11px;color:#4f6e5c}
+.routine-source-choice label{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--text-secondary)}
+.routine-source-choice input{margin:0}
+.routine-source-choice .details-caption{margin:2px 0 0}

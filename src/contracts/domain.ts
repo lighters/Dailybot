@@ -17,6 +17,9 @@ export interface ChatMessage {
   id: string; seq?: number; botId: string; role: 'user' | 'assistant' | 'system'; content: string;
   taskId?: string; createdAt: string;
 }
+export type RoutineMaterials = 'snapshot' | 'latest';
+/** Which result a plan repeats and whether it reads the material frozen with it or the Bot's current library. */
+export interface RoutineSource { taskId: string; materials: RoutineMaterials; title: string }
 export interface TaskRecord {
   taskId: string; runId: string; botId: string; revision: number; prompt: string;
   botSnapshot: BotDefinition; history: { role: string; content: string }[];
@@ -39,6 +42,8 @@ export interface TaskRecord {
   delegationContext?: { botId: string; name: string; purpose: string; profileVersion: number }[];
   delegationResult?: { childTaskId: string; botId: string; botName: string };
   routineExecution?: { routineId: string; routineName: string; scheduledAt: string; revision: number };
+  /** A plan made from a result runs on that result; frozen at admission so later chat cannot change it. */
+  sourceContext?: { taskId: string; prompt: string; response: string; createdAt: string; materials: RoutineMaterials };
   recoveredAt?: string;
   replyRetryOf?: string;
   replyRetryTaskId?: string;

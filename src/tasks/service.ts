@@ -13,7 +13,7 @@ import {
 } from '../contracts/domain.js';
 import type { ModelRoute } from '../models/routing/policy.js';
 import { readBudgetSettings } from '../models/budget-settings.js';
-import type { BotRoutine } from '../bots/workspace.js';
+import { resolveRoutineSource, type BotRoutine } from '../bots/workspace.js';
 import type { TaskStep } from '../contracts/events.js';
 import { listTaskSteps } from './steps.js';
 import type { BotCapabilityService } from '../bots/capabilities.js';
@@ -65,11 +65,16 @@ export class TaskService {
       if (bot.status !== 'active') throw new AppError('Bot 已归档或正在归档', 409);
       const taskId = randomUUID();
       const now = new Date().toISOString();
+      // A plan made from a result repeats that result, so it never reads the chat or its summary.
+      const routineSource = origin === 'routine' && routineExecution
+        ? this.store.get<BotRoutine>('bot-routine', routineExecution.routineId)?.source
+        : undefined;
+      const sourceTask = routineSource ? resolveRoutineSource(this.store, botId, routineSource) : undefined;
       const latestSummary =
         this.summaryService?.getLatest(botId) ??
         this.store.get<BotSummary>('bot-summary-latest', botId);
       const summarySnapshot =
-        origin !== 'summary' && latestSummary
+        origin !== 'summary' && !sourceTask && latestSummary
           ? {
               version: latestSummary.version,
               content: latestSummary.content,
@@ -82,7 +87,7 @@ export class TaskService {
             .filter(m => (m.seq ?? 0) > summarySnapshot.throughSeq)
             .slice(-10)
         : allMessages.slice(-20);
-      const history = filteredMessages.map(m => ({
+      const history = sourceTask ? [] : filteredMessages.map(m => ({
         role: m.role,
         content: m.content.slice(0, 4000),
       }));
@@ -95,13 +100,14 @@ export class TaskService {
           revision?: number;
           fileName?: string;
         }>('bot-library', { botId });
-      const librarySnapshot = allLibrary.slice(-LIBRARY_MAX_NOTES).map(n => ({
+      const frozen = sourceTask && routineSource?.materials === 'snapshot' ? sourceTask : undefined;
+      const librarySnapshot = frozen ? structuredClone(frozen.librarySnapshot ?? []) : allLibrary.slice(-LIBRARY_MAX_NOTES).map(n => ({
         noteId: n.id,
         revision: n.revision ?? 1,
         title: n.title,
         length: n.content.length,
       }));
-      const libraryContext = contextNotes(allLibrary)
+      const libraryContext = frozen ? structuredClone(frozen.libraryContext ?? []) : contextNotes(allLibrary)
         .map(n => ({
           id: n.id,
           title: n.title,
@@ -110,6 +116,15 @@ export class TaskService {
           ...(n.fileName ? { fileName: n.fileName } : {}),
           truncated: n.content.length > LIBRARY_CONTEXT_CHARACTERS,
         }));
+      const sourceContext = sourceTask && routineSource
+        ? {
+            taskId: sourceTask.taskId,
+            prompt: sourceTask.prompt,
+            response: sourceTask.response ?? '',
+            createdAt: sourceTask.createdAt,
+            materials: routineSource.materials,
+          }
+        : undefined;
       const delegationContext =
         bot.isMain && origin === 'chat'
           ? this.bots
@@ -160,6 +175,7 @@ export class TaskService {
         origin,
         ...(summarySnapshot ? { summarySnapshot } : {}),
         ...(routineExecution ? { routineExecution } : {}),
+        ...(sourceContext ? { sourceContext } : {}),
       };
       this.freezeModel(task);
       this.store.put('task', taskId, task);
