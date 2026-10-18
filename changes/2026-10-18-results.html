@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>复核发现的五个问题 · 2026-10-18</title>
+<style>
+  :root { --bg: #fbfaf7; --card: #fff; --text: #292b2e; --muted: #73767a; --line: #e7e5e0; --accent: #168a83; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #18191a; --card: #222425; --text: #ecebe8; --muted: #a2a5a8; --line: #34373a; --accent: #4fb8ae; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.75 -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 48px 16px 64px; }
+  .eyebrow { color: var(--accent); font-size: 13px; letter-spacing: .04em; }
+  h1 { font-size: 28px; line-height: 1.3; margin: 6px 0 8px; }
+  .lead { color: var(--muted); margin: 0 0 32px; }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 20px 22px; margin: 0 0 16px; }
+  h2 { font-size: 17px; margin: 0 0 6px; }
+  p { margin: 0 0 8px; }
+  ul { margin: 8px 0 0; padding-left: 20px; }
+  .shots { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin: 28px 0 16px; }
+  figure { margin: 0; }
+  figure img { width: 100%; border: 1px solid var(--line); border-radius: 10px; display: block; }
+  figcaption { font-size: 12px; color: var(--muted); margin-top: 6px; }
+  .meta { font-size: 13px; color: var(--muted); }
+  code { font-size: 13px; }
+  a { color: var(--accent); }
+</style>
+</head>
+<body>
+<main>
+  <div class="eyebrow">Dailybot 更新 · 2026-10-18 · 对应 <a href="https://github.com/lighters/Dailybot/issues/7">issue #7</a> 第一步</div>
+  <h1>成果找得回，改得出第几版</h1>
+  <p class="lead">顶栏多了一个“成果”入口：所有助手产出的成果都在一个列表里，能搜索，点一下回到产出它的那条消息。成果卡现在标着第几版，点“继续修改”，下一条回复就是下一版。</p>
+
+  <section>
+    <h2>成果入口</h2>
+    <ul>
+      <li>按时间倒序列出每个助手的成果：标题、助手、版本、时间；按名称或助手搜索。</li>
+      <li>点击某一条会切换到那个助手，并把聊天滚到产出它的回复。</li>
+      <li>以前的成果也在：服务启动时会为历史回复补上记录。</li>
+    </ul>
+  </section>
+  <section>
+    <h2>继续修改</h2>
+    <ul>
+      <li>成果卡上点“继续修改”，输入框上方出现“继续修改成果《…》第 N 版：回复会成为第 N+1 版”。</li>
+      <li>助手会拿到上一版的原文和当时的请求，再按你的新要求重做；聊天历史照常保留。</li>
+      <li>新回复的成果卡标“第 N+1 版”，旧版本不会被覆盖，成果列表里两版都在。</li>
+    </ul>
+  </section>
+  <section>
+    <h2>还没做</h2>
+    <p>版本之间的关键变化比较、除 Markdown 以外的导出格式、交给专业助手时带上上一版。</p>
+  </section>
+
+  <div class="shots">
+    <figure><img src="../outputs/results-panel-desktop-20261018.png" alt="成果面板"><figcaption>顶栏“成果”打开的列表</figcaption></figure>
+    <figure><img src="../outputs/results-revision-desktop-20261018.png" alt="第 2 版成果卡"><figcaption>继续修改后的第 2 版</figcaption></figure>
+    <figure><img src="../outputs/results-panel-mobile-20261018.png" alt="手机上的成果面板"><figcaption>375px 宽</figcaption></figure>
+  </div>
+
+  <p class="meta">提交：<code>feat(tasks): index results with versions and let a reply continue one</code> · 验证：<code>pnpm check</code>（718 项测试）、独立只读审阅、真实 Chromium 端到端（模拟模式）。详见 <a href="../docs/operations/issue7-results-acceptance.md">验收记录</a>。</p>
+</main>
+</body>
+</html>

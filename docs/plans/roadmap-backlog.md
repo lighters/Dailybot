@@ -410,4 +410,4 @@ interface ExecutionAttempt { attemptId; actionId; startedAt; finishedAt?; receip
 - ~~**解除计划与成果的绑定**~~：2026-10-18 已做：PATCH 接受 `source: null`，编辑已绑定计划时表单提供“解除绑定，改为按当时的聊天执行”，见 [来源绑定验收](../operations/issue6-routine-source-acceptance.md)。
 - **issue #5 第二步：本次附件与输入范围**：第一步（PDF/DOCX 导入）2026-10-18 已完成，见 [文档导入验收](../operations/issue5-documents-acceptance.md)。第二步 a（发送前勾选/取消本次资料）与 b（仅本次附件、保存为资料）2026-10-18 已完成。待做：按页/段引用、用“关键信息在 2,000 字之后”与“超过 6 份”的合成用例做真实模型核验；OCR 不做。
 - **issue #4 方向稿**：2026-10-18 已出 A「工作台」与 B「对话优先」两个方向（[索引](../design/directions/index.html)），等用户选择；选定后先改 Design.md 规范，再按组件落地并保留前后同视口截图。
-
+- **issue #7 第一步**：2026-10-18 已做成果入口、版本关系与“继续修改”，见 [成果入口验收](../operations/issue7-results-acceptance.md)。待做：版本间关键变化比较、其他导出格式、交办时带上上一版、成果显式保存（短但重要的结果）、按助手/时间筛选；多用户前给列表加归属过滤。
