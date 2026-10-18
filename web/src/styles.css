@@ -223,3 +223,23 @@ details.task-steps-timeline[open]>.task-steps-summary{margin-bottom:4px}
 .bot-status{position:absolute;left:9px;top:9px;width:7px;height:7px;border-radius:50%;border:1px solid #fbfbfb}
 .bot-status.running{background:var(--accent);animation:pulse 1.4s ease-in-out infinite}
 .bot-status.failed{background:#c0773f}
+
+/* Contrast (2026-10-18): every text below meets WCAG AA (4.5:1) at 11px or more. The original rules sit on long
+   single-line rows; these overrides keep the change reviewable until a style round folds them back in. */
+:root{--text-secondary:#5f6368;--text-tertiary:#6b6f73;--muted:#6b6f73}
+.close{color:#6f6b64}
+.composer-note,.composer-note button,.composer-note span{font-size:11px;color:var(--text-tertiary)}
+.message-label,.message-label time{font-size:11px;color:var(--text-tertiary)}
+.date-divider{color:var(--text-tertiary)}
+.account-avatar{color:#6f5c43}
+.skip-link{color:#106b65}
+.step-dot.succeeded{color:#106b65}
+.step-duration{color:var(--text-tertiary)}
+.task-outcome{font-size:11px}
+.task-outcome .reply-state,.task-outcome .reply-state.retrying{color:var(--text-tertiary)}
+.task-outcome .reply-state.succeeded{color:#3f6f5f}
+.task-outcome .reply-state.failed{color:#8f5424}
+.task-panel h3 span{color:var(--text-tertiary)}
+.task-artifact-link,.task-artifact-copy{font-size:11px;color:#4f6f62}
+.composer-tools button{color:#56625c}
+@media(max-width:800px){.composer-note,.composer-note button,.message-label,.message-label time{font-size:11px}}

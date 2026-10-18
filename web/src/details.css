@@ -17,3 +17,19 @@
 .capability-state.off{background:#f5ede3;color:#8a5a2b}
 .capability-state.missing{background:#efefef;color:#6e7175}
 .details-role{margin:6px auto 0;max-width:260px;font-size:11px;line-height:1.6;color:#6e7175;text-align:center}
+
+/* Contrast (2026-10-18): see the matching section at the end of styles.css. */
+.details-bot-label{font-size:11px;color:var(--text-tertiary)}
+.details-state,.details-profile-header .details-state{font-size:11px;color:#3f7a6c}
+.details-caption,.details-empty,.details-entry small,.capability-list small{color:var(--text-tertiary)}
+.details-entry small{font-size:11px}
+.details-role,.details-profile-header p{color:var(--text-secondary)}
+.details-section h3 span{font-size:11px;color:var(--text-tertiary)}
+.details-entry .task-artifact-link{font-size:11px}
+.details-tabs button{color:var(--text-secondary)}
+.capability-state.missing{color:#55585c}
+.details-connection{color:#2f6b5c}
+.details-computer-facts dt{color:var(--text-tertiary)}
+.library-import-hint{font-size:11px}
+.onboarding-eyebrow,.onboarding-footnote{font-size:11px;color:var(--text-tertiary)}
+.onboarding-intro,.onboarding-number,.onboarding-skip,.onboarding-steps p,.onboarding-close{color:var(--text-secondary)}
