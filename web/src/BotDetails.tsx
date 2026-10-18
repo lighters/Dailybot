@@ -30,6 +30,47 @@ const MAIN_ROLE = '接收你的目标，可以把明确的子任务交给专业�
 // Matches the handoff contract: a child task gets the goal and a Library snapshot, never the main chat.
 const SPECIALIST_ROLE = '专注于自己的职责。主助手交办时，它只看到那次的目标和资料，不读你和主助手的聊天。';
 
+type RoutineEntryProps = {
+  routine: Routine;
+  lastTask?: TaskRecord;
+  disabled: boolean;
+  onToggle: () => void;
+  onOpenTask?: (id: string) => void;
+  onEdit: () => void;
+  onDelete: () => void;
+};
+
+function RoutineEntry({ routine: r, lastTask, disabled, onToggle, onOpenTask, onEdit, onDelete }: RoutineEntryProps) {
+  const runLabel = routineRunLabel(r, lastTask);
+  const onceStarted = r.schedule?.kind === 'once' && Boolean(lastTask);
+  return (
+    <article className="details-entry">
+      <div className="details-entry-heading">
+        <strong>{r.name}</strong>
+        {!onceStarted && <button disabled={disabled} onClick={onToggle}>{r.paused ? '恢复' : '暂停'}</button>}
+      </div>
+      <p>{r.prompt}</p>
+      <small>{scheduleLabel(r)} · {runLabel || `下次 ${date(r.nextRunAt)}`}</small>
+      {r.lastTaskId && (
+        <div className="routine-last-run">
+          <span>最近运行</span>
+          {lastTask && <TaskOutcome task={lastTask}/>}
+          <button disabled={!onOpenTask} onClick={() => onOpenTask?.(r.lastTaskId!)}>查看运行结果</button>
+        </div>
+      )}
+      {r.lastError && (
+        <p className="details-error">
+          {runLabel === '等待可用预算' ? '预算暂不可用，调整预算后恢复此计划。' : '上次运行未完成，可在工作记录中查看回复状态。'}
+        </p>
+      )}
+      <div className="routine-entry-actions">
+        <button disabled={disabled} onClick={onEdit}>编辑</button>
+        <button disabled={disabled} onClick={onDelete}>删除</button>
+      </div>
+    </article>
+  );
+}
+
 export type RoutineDraft = { name: string; prompt: string };
 type BotDetailsProps = {
   bot: BotDefinition;
@@ -280,7 +321,27 @@ export function BotDetails({ bot, tasks, onClose, onUpdated, onRetry, retryingTa
             </form>
           )}
 
-          {!data ? <p className="details-empty">正在加载…</p> : data.routines.length === 0 ? <p className="details-empty">还没有例行任务</p> : data.routines.map(r => { const lastTask = tasks.find(task => task.taskId === r.lastTaskId); const runLabel = routineRunLabel(r, lastTask); const onceStarted = r.schedule?.kind === 'once' && Boolean(lastTask); return <article className="details-entry" key={r.id}><div className="details-entry-heading"><strong>{r.name}</strong>{!onceStarted && <button disabled={busy || !active} onClick={() => void mutate(async () => { await api(`/api/bots/${bot.botId}/routines/${r.id}/state`, { paused: !r.paused }); await refresh(); })}>{r.paused ? '恢复' : '暂停'}</button>}</div><p>{r.prompt}</p><small>{scheduleLabel(r)} · {runLabel || `下次 ${date(r.nextRunAt)}`}</small>{r.lastTaskId && <div className="routine-last-run"><span>最近运行</span>{lastTask && <TaskOutcome task={lastTask}/>}<button disabled={!onOpenTask} onClick={() => onOpenTask?.(r.lastTaskId!)}>查看运行结果</button></div>}{r.lastError && <p className="details-error">{runLabel === '等待可用预算' ? '预算暂不可用，调整预算后恢复此计划。' : '上次运行未完成，可在工作记录中查看回复状态。'}</p>}<div className="routine-entry-actions"><button disabled={busy || !active} onClick={() => openRoutine(r)}>编辑</button><button disabled={busy || !active} onClick={() => void mutate(async () => { await api(`/api/bots/${bot.botId}/routines/${r.id}`, { expectedRevision: r.revision ?? 1 }, 'DELETE'); if (editingRoutine?.id === r.id) { setAddingRoutine(false); setEditingRoutine(undefined); } await refresh(); })}>删除</button></div></article>; })}
+          {!data && <p className="details-empty">正在加载…</p>}
+          {data?.routines.length === 0 && <p className="details-empty">还没有例行任务</p>}
+          {data?.routines.map(r => (
+            <RoutineEntry
+              key={r.id}
+              routine={r}
+              lastTask={tasks.find(task => task.taskId === r.lastTaskId)}
+              disabled={busy || !active}
+              onToggle={() => void mutate(async () => {
+                await api(`/api/bots/${bot.botId}/routines/${r.id}/state`, { paused: !r.paused });
+                await refresh();
+              })}
+              onOpenTask={onOpenTask}
+              onEdit={() => openRoutine(r)}
+              onDelete={() => void mutate(async () => {
+                await api(`/api/bots/${bot.botId}/routines/${r.id}`, { expectedRevision: r.revision ?? 1 }, 'DELETE');
+                if (editingRoutine?.id === r.id) { setAddingRoutine(false); setEditingRoutine(undefined); }
+                await refresh();
+              })}
+            />
+          ))}
         </section>
         <section className="details-section">
           <div className="details-section-heading">
