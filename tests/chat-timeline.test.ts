@@ -127,3 +127,16 @@ describe('failed task recovery in chat', () => {
     expect(routine).not.toContain('重新发送');
   });
 });
+
+describe('failed task after a resend', () => {
+  it('replaces the resend buttons once the same request was sent again', () => {
+    const asked = { ...message('a', '2026-10-17T09:00:00+08:00'), taskId: 'failed', content: '整理会议纪要' };
+    const failed = task({ taskId: 'failed', status: 'failed', prompt: '整理会议纪要', createdAt: '2026-10-17T01:00:00Z' });
+    const again = task({ taskId: 'again', status: 'succeeded', prompt: '整理会议纪要', createdAt: '2026-10-17T01:05:00Z' });
+    const html = render([asked], [failed, again]);
+    expect(html).toContain('已重新发送');
+    expect(html).not.toContain('编辑后重发');
+    const other = task({ taskId: 'other', status: 'succeeded', prompt: '别的事', createdAt: '2026-10-17T01:05:00Z' });
+    expect(render([asked], [failed, other])).toContain('编辑后重发');
+  });
+});
