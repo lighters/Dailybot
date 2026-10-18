@@ -39,10 +39,13 @@ export class DeliverableService {
     return this.store.listWhere<Deliverable>('deliverable', { botId });
   }
 
-  list(query = ''): Deliverable[] {
+  /** Newest first; the query matches the title or the name of the Bot it belongs to (`botNames`). */
+  list(query = '', botNames: ReadonlyMap<string, string> = new Map()): Deliverable[] {
     const needle = query.trim().toLocaleLowerCase();
+    const matches = (d: Deliverable) =>
+      d.title.toLocaleLowerCase().includes(needle) || (botNames.get(d.botId) ?? '').toLocaleLowerCase().includes(needle);
     return this.store.list<Deliverable>('deliverable')
-      .filter(d => !needle || d.title.toLocaleLowerCase().includes(needle))
+      .filter(d => !needle || matches(d))
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
       .slice(0, LIST_LIMIT);
   }

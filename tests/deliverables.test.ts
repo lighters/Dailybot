@@ -90,6 +90,8 @@ test('results from before this feature are listed after the host starts', async 
   expect(listed.json().deliverables[0]).toMatchObject({ taskId: old.taskId, botName: '会议助手', title: '项目晨报', version: 1 });
   const searched = await server.inject({ method: 'GET', url: '/api/deliverables?q=周报' });
   expect(searched.json().deliverables).toHaveLength(0);
+  const byBot = await server.inject({ method: 'GET', url: `/api/deliverables?q=${encodeURIComponent('会议助手')}` });
+  expect(byBot.json().deliverables.map((d: { taskId: string }) => d.taskId)).toEqual([old.taskId]);
   const oldId = app.deliverables.forTask(old.taskId)!.id;
   const one = await server.inject({ method: 'GET', url: `/api/deliverables/${encodeURIComponent(oldId)}` });
   expect(one.json().versions).toHaveLength(1);

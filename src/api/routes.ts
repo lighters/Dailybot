@@ -233,7 +233,8 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
     schema: { querystring: { type: 'object', additionalProperties: false, properties: { q: { type: 'string', maxLength: 100 } } } },
   }, async request => {
     const names = new Map(app.bots.list().map(bot => [bot.botId, bot.name]));
-    return { deliverables: app.deliverables.list(request.query.q).map(d => ({ ...d, botName: names.get(d.botId) ?? '已删除的助手' })) };
+    const deliverables = app.deliverables.list(request.query.q, names);
+    return { deliverables: deliverables.map(d => ({ ...d, botName: names.get(d.botId) ?? '已删除的助手' })) };
   });
   server.get<{ Params: { id: string } }>('/api/deliverables/:id', async request => {
     const deliverable = app.deliverables.get(request.params.id);
