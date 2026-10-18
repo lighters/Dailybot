@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>复核发现的五个问题 · 2026-10-18</title>
+<style>
+  :root { --bg: #fbfaf7; --card: #fff; --text: #292b2e; --muted: #73767a; --line: #e7e5e0; --accent: #168a83; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #18191a; --card: #222425; --text: #ecebe8; --muted: #a2a5a8; --line: #34373a; --accent: #4fb8ae; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.75 -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 48px 16px 64px; }
+  .eyebrow { color: var(--accent); font-size: 13px; letter-spacing: .04em; }
+  h1 { font-size: 28px; line-height: 1.3; margin: 6px 0 8px; }
+  .lead { color: var(--muted); margin: 0 0 32px; }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 20px 22px; margin: 0 0 16px; }
+  h2 { font-size: 17px; margin: 0 0 6px; }
+  p { margin: 0 0 8px; }
+  ul { margin: 8px 0 0; padding-left: 20px; }
+  .shots { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin: 28px 0 16px; }
+  figure { margin: 0; }
+  figure img { width: 100%; border: 1px solid var(--line); border-radius: 10px; display: block; }
+  figcaption { font-size: 12px; color: var(--muted); margin-top: 6px; }
+  .meta { font-size: 13px; color: var(--muted); }
+  code { font-size: 13px; }
+  a { color: var(--accent); }
+</style>
+</head>
+<body>
+<main>
+  <div class="eyebrow">Dailybot 更新 · 2026-10-18 · 对应 <a href="https://github.com/lighters/Dailybot/issues/1">issue #1</a> G10 方向 A</div>
+  <h1>说“记住”，确认后才记</h1>
+  <p class="lead">每个助手现在有自己的记忆。你在聊天里说“记住我的周会在周一 10 点”，回复旁会出现一张“记忆提议”卡，点“确认执行”才保存；助手自己不能偷偷记东西。</p>
+
+  <section>
+    <h2>怎么用</h2>
+    <ul>
+      <li>聊天里说“记住……”“记一下……”，出现提议卡；确认后进入这个助手的记忆，取消则什么都不保存。</li>
+      <li>助手详情新增“记忆”区：看到全部记忆，可以直接添加、编辑（每次编辑是新版本）、删除。</li>
+      <li>之后的每个任务都会带上提交时的记忆；提交后再改记忆，不影响已经发出去的任务。</li>
+      <li>最多 50 条，每条 500 字内；问句和“不要记住”不会触发提议。</li>
+    </ul>
+  </section>
+  <section>
+    <h2>还没做</h2>
+    <p>所有助手共享的一类记忆（称呼、时区）、交给专业助手时带上记忆、真实模型下的验证。</p>
+  </section>
+
+  <div class="shots">
+    <figure><img src="../outputs/memory-proposal-desktop-20261018.png" alt="记忆提议卡"><figcaption>说“记住”后的提议卡</figcaption></figure>
+    <figure><img src="../outputs/memory-section-desktop-20261018.png" alt="详情里的记忆区"><figcaption>确认后出现在详情“记忆”区</figcaption></figure>
+    <figure><img src="../outputs/memory-proposal-mobile-20261018.png" alt="手机上的提议卡"><figcaption>375px 宽</figcaption></figure>
+  </div>
+
+  <p class="meta">提交：<code>feat(bots): controllable per-Bot memory confirmed by the user</code> · 验证：<code>pnpm check</code>（724 项测试）、独立只读审阅、真实 Chromium 端到端（模拟模式）。详见 <a href="../docs/operations/g10-memory-acceptance.md">验收记录</a>。</p>
+</main>
+</body>
+</html>

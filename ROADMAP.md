@@ -24,7 +24,7 @@
 | 实时进度 | 已验证 | 单调 SSE `/api/events?after=` 重连补齐、步骤时间线与流式回复文本；[M1 验收](docs/operations/m1-foundation-acceptance.md)。 |
 | 多 Bot、证据与结构化成果 | 离线扩展 | `openWorkApplication` 的 Gateway/Evidence、Delegation、Meeting/Artifact；[离线验收](docs/operations/parallel-work.md)。主宿主使用 `openApplication`，不能把两条路径混为已接通。 |
 | 登录并操作应用 | 待实现 | 没有外部工作 Connector。ChatGPT 授权仅解决模型连接，不授予日历、文档、群消息权限。 |
-| 记忆与工作流学习 | 待实现 | 已有各 Bot 的聊天与资料快照；缺带来源、可更正/撤销的长期记忆及受控工作流版本。 |
+| 记忆与工作流学习 | 部分已验证（Faux） | 单个助手的可控记忆：用户说“记住……”出现提议卡，确认后保存；详情可查看/修改/删除，任务提交时冻结版本；[记忆验收](docs/operations/g10-memory-acceptance.md)。缺共享记忆类、真实模型验证与受控工作流版本。 |
 | 持续运行与通知 | 待实现 | 没有常驻安装、云宿主或外部推送；网页关闭可继续，宿主离线不能执行。 |
 | Computer 与手机 | 部分验证 | Computer 展示宿主/配对；同一局域网配对访问和手机尺寸布局已有证据。云电脑、远程控制、原生客户端、公网 TLS 与实体手机本轮验收均不能据此推定。 |
 
