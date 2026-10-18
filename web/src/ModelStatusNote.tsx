@@ -11,21 +11,26 @@ function when(iso: string, now: Date): string {
 }
 
 // A saved credential does not mean replies work, so the note reports the last real outcome instead.
-function describe(mode: string, now: Date, outcome?: LiveOutcome): { text: string; tone: 'idle' | 'ok' | 'failed' } {
+type Description = { text: string; tone: 'idle' | 'ok' | 'failed'; modelReason?: boolean };
+function describe(mode: string, now: Date, outcome?: LiveOutcome): Description {
   if (mode !== 'live') return { text: '模拟模式', tone: 'idle' };
   if (!outcome) return { text: '已连接模型 · 还没有真实回复', tone: 'idle' };
-  if (outcome.state === 'failed') return { text: `最近一次回复失败 · ${when(outcome.at, now)}`, tone: 'failed' };
+  if (outcome.state === 'failed') {
+    // Only a recorded model reason points at the connection; other failures are explained in the work log.
+    const hint = outcome.reason ? '' : '（原因见工作记录）';
+    return { text: `最近一次回复失败${hint} · ${when(outcome.at, now)}`, tone: 'failed', modelReason: Boolean(outcome.reason) };
+  }
   if (outcome.state === 'pending') return { text: '已连接模型 · 正在回复', tone: 'ok' };
   return { text: `已连接模型 · 最近回复正常 ${when(outcome.at, now)}`, tone: 'ok' };
 }
 
 export function ModelStatusNote({ mode, outcome, onOpenModels, now = new Date() }: ModelStatusNoteProps) {
-  const { text, tone } = describe(mode, now, outcome);
+  const { text, tone, modelReason } = describe(mode, now, outcome);
   return (
     <p className={`composer-note model-status-${tone}`}>
       <span className={`mode-dot ${tone === 'ok' ? 'connected' : tone === 'failed' ? 'failed' : ''}`}/>
       {text} <span>·</span> 消息与任务本地保存{' '}
-      <button onClick={onOpenModels}>{tone === 'failed' ? '检查模型连接' : '模型设置'}</button>
+      <button onClick={onOpenModels}>{modelReason ? '检查模型连接' : '模型设置'}</button>
     </p>
   );
 }

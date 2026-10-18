@@ -93,10 +93,16 @@ test('the composer note distinguishes simulation, unverified, working and failin
   expect(ok).toContain('23:16');
   const earlier = html({ mode: 'live', outcome: { state: 'ok', at: '2026-10-15T01:00:00Z' }, onOpenModels: open, now: NOW });
   expect(earlier).toContain('10月15日 09:00');
-  const failed = html({ mode: 'live', outcome: { state: 'failed', at: '2026-10-17T14:32:20Z' }, onOpenModels: open });
+  const modelFailure = { state: 'failed' as const, at: '2026-10-17T14:32:20Z', reason: 'model_unavailable' };
+  const failed = html({ mode: 'live', outcome: modelFailure, onOpenModels: open });
   expect(failed).toContain('最近一次回复失败');
   expect(failed).toContain('检查模型连接');
   expect(failed).not.toContain('已连接模型');
+  // A failure without a model reason (tool error, result not saved) must not send the user to model settings.
+  const other = html({ mode: 'live', outcome: { state: 'failed', at: '2026-10-17T14:32:20Z' }, onOpenModels: open });
+  expect(other).toContain('最近一次回复失败');
+  expect(other).toContain('原因见工作记录');
+  expect(other).not.toContain('检查模型连接');
 });
 
 test('reply retries and delegated work count, and a stopped task with a pending request is not shown as replying', () => {
