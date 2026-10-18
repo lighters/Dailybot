@@ -151,7 +151,7 @@ test('deleted notes remain readable inside old task snapshots', async () => {
   expect(task.librarySnapshot?.some(s => s.noteId === created.id)).toBe(true);
 
   // Delete note
-  app.workspace.deleteLibrary(main.botId, created.id);
+  app.library.delete(main.botId, created.id);
   expect(() => app.library.get(main.botId, created.id)).toThrow();
 
   // Read via tool

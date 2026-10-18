@@ -28,7 +28,7 @@ describe('Library file selection boundaries', () => {
   });
   it('rejects unsupported files and oversize files before reading bytes', async () => {
     const arrayBuffer = vi.fn();
-    await expect(readLibraryFile({ name: 'report.pdf', size: 1, arrayBuffer } as unknown as File)).rejects.toThrow('.txt');
+    await expect(readLibraryFile({ name: 'report.exe', size: 1, arrayBuffer } as unknown as File)).rejects.toThrow('.txt');
     await expect(readLibraryFile({ name: 'report.txt', size: 65537, arrayBuffer } as unknown as File)).rejects.toThrow('64 KiB');
     expect(arrayBuffer).not.toHaveBeenCalled();
     expect(() => validateLibraryFile('report.txt', 65536)).not.toThrow();
@@ -45,6 +45,33 @@ describe('Library file selection boundaries', () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ error: '资料版本冲突' }), { status: 409 })));
     const error = await api('/api/bots/main/library/note', { expectedRevision: 2, patch: { title: '改稿', content: '修改' } }, 'PATCH').catch(value => value);
     expect(error).toBeInstanceOf(ApiError); expect((error as ApiError).status).toBe(409);
+  });
+});
+
+describe('document files for the Library', () => {
+  it('hands PDF and Word files over as base64 for the server to parse', async () => {
+    const pdf = new File([new Uint8Array([0x25, 0x50, 0x44, 0x46])], '资料.PDF');
+    await expect(readLibraryFile(pdf)).resolves.toEqual({ fileName: '资料.PDF', kind: 'pdf', bytes: 'JVBERg==' });
+    const docx = new File([new Uint8Array([0x50, 0x4b])], 'weekly.docx');
+    await expect(readLibraryFile(docx)).resolves.toEqual({ fileName: 'weekly.docx', kind: 'docx', bytes: 'UEs=' });
+    const arrayBuffer = vi.fn();
+    await expect(readLibraryFile({ name: 'big.pdf', size: 8 * 1024 * 1024 + 1, arrayBuffer } as unknown as File)).rejects.toThrow('8 MiB');
+    expect(arrayBuffer).not.toHaveBeenCalled();
+  });
+  it('shows what was extracted from a document and offers the original file', () => {
+    const note = {
+      id: 'doc', title: '周报.pdf', content: '预览', fileName: '周报.pdf', revision: 1, createdAt: main.createdAt,
+      document: { kind: 'pdf' as const, pages: 2, characters: 1234, truncated: false, bytes: 2048 },
+    };
+    const card = { botId: 'b', active: true, busy: false, onEdit() {}, onDelete() {} };
+    const html = renderToStaticMarkup(createElement(LibraryNoteCard, { ...card, note }));
+    expect(html).toContain('PDF · 2 页 · 1,234 字');
+    expect(html).toContain('下载原文件');
+    expect(html).not.toContain('下载原文<');
+    const cut = renderToStaticMarkup(createElement(LibraryNoteCard, { ...card, note: {
+      ...note, title: '长文.docx', fileName: '长文.docx', document: { kind: 'docx' as const, characters: 69300, truncated: true, bytes: 4096 },
+    } }));
+    expect(cut).toContain('Word · 69,300 字 · 只保留前 60,000 字');
   });
 });
 

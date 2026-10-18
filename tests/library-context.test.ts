@@ -40,3 +40,12 @@ describe('library context line while switching Bots', () => {
     expect(renderToStaticMarkup(createElement(LibraryContextLine, { notes: [], loading: false }))).toBe('');
   });
 });
+
+describe('library context line for uploaded documents', () => {
+  it('warns about the cut from the document size, not from the list preview', () => {
+    const html = renderToStaticMarkup(createElement(LibraryContextLine, {
+      notes: [{ id: 'd', title: '周报.pdf', content: '预览', revision: 1, document: { characters: 30000 } }],
+    }));
+    expect(html).toContain('超过 2,000 字的部分不会发送');
+  });
+});

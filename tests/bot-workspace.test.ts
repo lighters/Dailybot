@@ -20,8 +20,8 @@ test('Bot library is durable, scoped and captured for new tasks only', async () 
   const task = app.tasks.send(a.botId, '准备会议', 'task');
   expect(task.libraryContext?.map(x => x.content)).toEqual(['准备三项议程']);
   expect(app.workspace.details(b.botId).library).toHaveLength(0);
-  expect(() => app.workspace.deleteLibrary(b.botId, note.id)).toThrow();
-  app.workspace.deleteLibrary(a.botId, note.id);
+  expect(() => app.library.delete(b.botId, note.id)).toThrow();
+  app.library.delete(a.botId, note.id);
   expect(app.tasks.get(task.taskId).libraryContext).toHaveLength(1);
   await app.close(); app = await openApplication({ dataDir: dir, delayMs: 1 });
   expect(app.workspace.details(a.botId).library).toHaveLength(0);

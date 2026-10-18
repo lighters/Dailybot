@@ -1,13 +1,37 @@
+import { LIBRARY_DOCUMENT_BYTES } from '../../src/contracts/library-context';
+
 export const LIBRARY_FILE_BYTES = 64 * 1024;
 export const LIBRARY_FILE_CHARACTERS = 12000;
-export type LibraryImport = { fileName: string; content: string };
+export type LibraryTextImport = { fileName: string; content: string };
+/** PDF and Word files are parsed by the server; the browser only checks the type and size. */
+export type LibraryDocumentImport = { fileName: string; kind: 'pdf' | 'docx'; bytes: string };
+export type LibraryImport = LibraryTextImport | LibraryDocumentImport;
+
+export function documentKind(fileName: string): 'pdf' | 'docx' | undefined {
+  const match = /\.(pdf|docx)$/i.exec(fileName);
+  return match ? (match[1].toLowerCase() as 'pdf' | 'docx') : undefined;
+}
 
 export function validateLibraryFile(fileName: string, size: number): void {
-  if (!/\.(txt|md|csv)$/i.test(fileName)) throw new Error('请选择 .txt、.md 或 .csv 文本文件');
+  if (documentKind(fileName)) {
+    if (size > LIBRARY_DOCUMENT_BYTES) throw new Error('文件超过 8 MiB，请拆分后再导入');
+    return;
+  }
+  if (!/\.(txt|md|csv)$/i.test(fileName)) throw new Error('请选择 .txt、.md、.csv 文本文件，或 .pdf、.docx 文档');
   if (size > LIBRARY_FILE_BYTES) throw new Error('文件超过 64 KiB，请缩小后再导入');
 }
 
-export function decodeLibraryFile(fileName: string, bytes: ArrayBuffer): LibraryImport {
+function base64(bytes: ArrayBuffer): string {
+  const view = new Uint8Array(bytes);
+  let binary = '';
+  // 32 KiB chunks keep the call-stack small on large files.
+  for (let offset = 0; offset < view.length; offset += 0x8000) {
+    binary += String.fromCharCode(...view.subarray(offset, offset + 0x8000));
+  }
+  return btoa(binary);
+}
+
+export function decodeLibraryFile(fileName: string, bytes: ArrayBuffer): LibraryTextImport {
   validateLibraryFile(fileName, bytes.byteLength);
   let content: string;
   try { content = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes); }
@@ -26,5 +50,7 @@ export async function readLibraryFile(file: File): Promise<LibraryImport> {
     reader.onload = () => reader.result instanceof ArrayBuffer ? resolve(reader.result) : reject(new Error('无法读取文件，请重新选择'));
     reader.readAsArrayBuffer(file);
   });
+  const kind = documentKind(file.name);
+  if (kind) return { fileName: file.name, kind, bytes: base64(bytes) };
   return decodeLibraryFile(file.name, bytes);
 }

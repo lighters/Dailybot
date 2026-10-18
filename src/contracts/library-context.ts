@@ -3,6 +3,10 @@ export const LIBRARY_MAX_NOTES = 100;
 export const LIBRARY_CONTEXT_NOTES = 6;
 export const LIBRARY_CONTEXT_CHARACTERS = 2000;
 export const LIBRARY_FULL_MESSAGE = '每位助手最多保留 100 项资料，请先删除不再需要的资料';
+/** Uploaded PDF / DOCX files: size of the file itself, text kept from it, and the preview shown in lists. */
+export const LIBRARY_DOCUMENT_BYTES = 8 * 1024 * 1024;
+export const LIBRARY_DOCUMENT_CHARACTERS = 60000;
+export const LIBRARY_PREVIEW_CHARACTERS = 1200;
 
 // Notes are stored in creation order, so the newest are at the end.
 export function contextNotes<T>(notes: readonly T[]): T[] {

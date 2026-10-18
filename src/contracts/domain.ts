@@ -74,6 +74,8 @@ export interface BotCapabilities {
   revision: number;
   updatedAt: string;
 }
+/** What was extracted from an uploaded document; `characters` is the full count even when the text was cut. */
+export interface LibraryDocument { kind: 'pdf' | 'docx'; pages?: number; characters: number; truncated: boolean; bytes: number }
 export interface LibraryRevisionRecord {
   noteId: string;
   botId: string;

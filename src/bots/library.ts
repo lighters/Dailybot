@@ -1,12 +1,25 @@
 import { randomUUID } from 'node:crypto';
-import { LIBRARY_FULL_MESSAGE, LIBRARY_MAX_NOTES } from '../contracts/library-context.js';
-import { AppError, text } from '../contracts/domain.js';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import {
+  LIBRARY_DOCUMENT_BYTES, LIBRARY_DOCUMENT_CHARACTERS, LIBRARY_FULL_MESSAGE, LIBRARY_MAX_NOTES,
+} from '../contracts/library-context.js';
+import { extractDocument } from './document-extract.js';
+import { AppError, text, type LibraryDocument } from '../contracts/domain.js';
 import { ProductStore } from '../storage/product-store.js';
 import { BotService } from './service.js';
 import type { LibraryNote } from './workspace.js';
 
 export type NormalizedLibraryNote = LibraryNote & { revision: number; updatedAt: string };
 export interface LibraryImport { requestId: string; fileName: string; content: string }
+/** An uploaded PDF or DOCX; `bytes` is the file itself, base64 encoded. */
+export interface LibraryDocumentImport { requestId: string; fileName: string; bytes: string }
+export type OriginalFile = { fileName: string; contentType: string; bytes: Buffer };
+const DOCUMENT_TYPES: Record<LibraryDocument['kind'], string> = {
+  pdf: 'application/pdf',
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+};
+const PLAIN_LIMIT_MESSAGE = '资料内容超过 12000 字或 64 KiB';
 export interface LibraryPatch { title: string; content: string }
 
 const binaryControls = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F]/;
@@ -14,7 +27,8 @@ const unsafeFileName = /[/\\\u0000-\u001F\u007F-\u009F]/;
 
 /** Bot-owned text material; edits never touch already admitted task snapshots. */
 export class LibraryService {
-  constructor(private store: ProductStore, private bots: BotService) {}
+  /** `filesDir` keeps uploaded originals next to the product database; one file per document note, named by note id. */
+  constructor(private store: ProductStore, private bots: BotService, private filesDir?: string) {}
 
   private normalized(note: LibraryNote): NormalizedLibraryNote {
     return { ...note, revision: note.revision ?? 1, updatedAt: note.updatedAt ?? note.createdAt };
@@ -31,10 +45,12 @@ export class LibraryService {
     if (this.bots.get(botId).status !== 'active') throw new AppError('请先恢复归档 Bot', 409);
   }
 
-  private content(value: unknown): string {
+  private content(value: unknown, characters = 12000): string {
     if (typeof value !== 'string') throw new AppError('资料内容必须是文本');
     if (!value.trim()) throw new AppError('资料内容不能为空');
-    if (value.length > 12000 || Buffer.byteLength(value, 'utf8') > 64 * 1024) throw new AppError('资料内容超过 12000 字或 64 KiB');
+    const plainTooLarge = value.length > 12000 || Buffer.byteLength(value, 'utf8') > 64 * 1024;
+    if (characters === 12000 && plainTooLarge) throw new AppError(PLAIN_LIMIT_MESSAGE);
+    if (value.length > characters) throw new AppError(`资料内容超过 ${characters.toLocaleString('en-US')} 字`);
     // JSON can represent unpaired UTF-16 surrogates; UTF-8 encoding would silently
     // replace them. Reject that loss, while preserving valid Unicode verbatim.
     if (Buffer.from(value, 'utf8').toString('utf8') !== value || binaryControls.test(value)) throw new AppError('仅支持有效 UTF-8 文本，不能包含二进制控制字符');
@@ -54,7 +70,10 @@ export class LibraryService {
       if (!Number.isInteger(expectedRevision) || note.revision !== expectedRevision) throw new AppError('资料版本已更新，请重新读取后再修改', 409);
       if (!patch || typeof patch !== 'object' || Array.isArray(patch) || Object.keys(patch).length !== 2
         || Object.keys(patch).some(key => key !== 'title' && key !== 'content')) throw new AppError('资料修改内容无效');
-      const next: NormalizedLibraryNote = { ...note, title: text(patch.title, '资料名称', 120), content: this.content(patch.content),
+      const limit = note.document ? LIBRARY_DOCUMENT_CHARACTERS : undefined;
+      const content = this.content(patch.content, limit);
+      const next: NormalizedLibraryNote = { ...note, title: text(patch.title, '资料名称', 120), content,
+        ...(note.document ? { document: { ...note.document, characters: content.length, truncated: false } } : {}),
         revision: note.revision + 1, updatedAt: new Date().toISOString() };
       this.store.put('bot-library', id, next);
       return next;
@@ -78,6 +97,82 @@ export class LibraryService {
       this.store.put('bot-library', note.id, note);
       return note;
     });
+  }
+
+  private documentKind(fileName: unknown): LibraryDocument['kind'] {
+    if (typeof fileName !== 'string' || fileName.length === 0 || fileName.length > 120 || unsafeFileName.test(fileName)
+      || Buffer.from(fileName, 'utf8').toString('utf8') !== fileName) {
+      throw new AppError('文件名须为 120 字以内的 .pdf 或 .docx 名称，不能包含路径或控制字符');
+    }
+    const match = /\.(pdf|docx)$/i.exec(fileName);
+    if (!match) throw new AppError('只能导入 .pdf 或 .docx 文件');
+    return match[1].toLowerCase() as LibraryDocument['kind'];
+  }
+
+  private decoded(value: unknown): Buffer {
+    if (typeof value !== 'string' || !/^[A-Za-z0-9+/]*={0,2}$/.test(value)) throw new AppError('文件内容无效，请重新选择文件');
+    const bytes = Buffer.from(value, 'base64');
+    if (bytes.length === 0) throw new AppError('文件内容无效，请重新选择文件');
+    if (bytes.length > LIBRARY_DOCUMENT_BYTES) throw new AppError('文件超过 8 MiB，请拆分后再导入');
+    return bytes;
+  }
+
+  private originalPath(id: string): string {
+    if (!this.filesDir) throw new AppError('这个环境没有配置文件目录，无法保存原文件', 500);
+    return join(this.filesDir, id);
+  }
+
+  /** Parses outside the write, then saves the original file and the note together under the request id. */
+  async importDocument(botId: string, input: LibraryDocumentImport): Promise<NormalizedLibraryNote> {
+    this.requireActive(botId);
+    const requestId = text(input?.requestId, '请求标识', 160);
+    const kind = this.documentKind(input?.fileName);
+    const fileName = input.fileName;
+    const bytes = this.decoded(input?.bytes);
+    const extracted = await extractDocument(kind, bytes);
+    const truncated = extracted.text.length > LIBRARY_DOCUMENT_CHARACTERS;
+    const content = truncated ? extracted.text.slice(0, LIBRARY_DOCUMENT_CHARACTERS) : extracted.text;
+    const document: LibraryDocument = {
+      kind, ...(extracted.pages !== undefined ? { pages: extracted.pages } : {}),
+      characters: extracted.text.length, truncated, bytes: bytes.length,
+    };
+    const signature = JSON.stringify({ botId, fileName, content, document });
+    return this.store.once(`library-import:${JSON.stringify([botId, requestId])}`, signature, () => {
+      this.requireActive(botId);
+      if (this.store.listWhere<LibraryNote>('bot-library', { botId }).length >= LIBRARY_MAX_NOTES) {
+        throw new AppError(LIBRARY_FULL_MESSAGE);
+      }
+      const now = new Date().toISOString();
+      const note: NormalizedLibraryNote = {
+        id: randomUUID(), botId, title: text(fileName, '资料名称', 120), content, fileName, document, revision: 1,
+        createdAt: now, updatedAt: now,
+      };
+      const path = this.originalPath(note.id);
+      mkdirSync(this.filesDir!, { recursive: true, mode: 0o700 });
+      writeFileSync(path, bytes, { mode: 0o600 });
+      this.store.put('bot-library', note.id, note);
+      return note;
+    });
+  }
+
+  async original(botId: string, id: string): Promise<OriginalFile> {
+    const note = this.get(botId, id);
+    if (!note.document) throw new AppError('这条资料不是上传的文档', 404);
+    let bytes: Buffer;
+    try {
+      bytes = readFileSync(this.originalPath(note.id));
+    } catch {
+      throw new AppError('原文件不存在，可能在备份恢复时丢失', 404);
+    }
+    const fileName = /\.(pdf|docx)$/i.test(note.fileName ?? '') ? note.fileName! : `${note.id}.${note.document.kind}`;
+    return { fileName, contentType: DOCUMENT_TYPES[note.document.kind], bytes };
+  }
+
+  delete(botId: string, id: string) {
+    const note = this.get(botId, id);
+    this.store.remove('bot-library', id);
+    if (note.document && this.filesDir) rmSync(this.originalPath(id), { force: true });
+    return { deleted: true };
   }
 
   download(botId: string, id: string): { fileName: string; content: string } {

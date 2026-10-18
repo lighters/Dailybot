@@ -23,6 +23,7 @@ import { ModelStatusNote } from './ModelStatusNote';
 import { firstPlaceholder, startersFor } from './starters';
 import { LibraryContextLine, type ContextNote } from './LibraryContextLine';
 import { readLibraryFile } from './library-import';
+import { ACCEPTED_FILES } from './LibraryPanel';
 import { contextNotes } from '../../src/contracts/library-context';
 
 /** Routine names are limited to 60 characters by the routine form and API. */
@@ -309,7 +310,11 @@ export function App() {
     setError('');
     try {
       const parsed = await readLibraryFile(file);
-      await api(`/api/bots/${id}/library/import`, { requestId: newRequestId(), ...parsed });
+      if ('kind' in parsed) {
+        await api(`/api/bots/${id}/library/import-document`, { requestId: newRequestId(), fileName: parsed.fileName, bytes: parsed.bytes });
+      } else {
+        await api(`/api/bots/${id}/library/import`, { requestId: newRequestId(), ...parsed });
+      }
       await loadBotContext(id);
     } catch (e) {
       setError((e as Error).message);
@@ -505,7 +510,7 @@ export function App() {
               ref={libraryInput}
               className="library-file-input"
               type="file"
-              accept=".txt,.md,.csv,text/plain,text/markdown,text/csv"
+              accept={ACCEPTED_FILES}
               aria-label="选择要添加的资料文件"
               onChange={event => {
                 const file = event.target.files?.[0];

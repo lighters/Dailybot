@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
-import { LIBRARY_FULL_MESSAGE, LIBRARY_MAX_NOTES } from '../contracts/library-context.js';
+import { LIBRARY_FULL_MESSAGE, LIBRARY_MAX_NOTES, LIBRARY_PREVIEW_CHARACTERS } from '../contracts/library-context.js';
 import { hostname } from 'node:os';
-import { AppError, text, type RoutineSource, type TaskRecord } from '../contracts/domain.js';
+import { AppError, text, type LibraryDocument, type RoutineSource, type TaskRecord } from '../contracts/domain.js';
 import { ProductStore } from '../storage/product-store.js';
 import type { TaskService } from '../tasks/service.js';
 import { describeSchedule, nextOccurrence, validateSchedule, type RoutineSchedule } from '../routines/schedule.js';
@@ -30,7 +30,10 @@ function validatedSource(store: ProductStore, botId: string, source: RoutineSour
   resolveRoutineSource(store, botId, { taskId, materials: source.materials, title });
   return { taskId, materials: source.materials, title };
 }
-export interface LibraryNote { id: string; botId: string; title: string; content: string; createdAt: string; revision?: number; updatedAt?: string; fileName?: string }
+export interface LibraryNote {
+  id: string; botId: string; title: string; content: string; createdAt: string; revision?: number; updatedAt?: string; fileName?: string;
+  document?: LibraryDocument;
+}
 export type RoutineAction = 'create' | 'list' | 'pause' | 'resume' | 'update' | 'delete';
 export interface RoutineArguments { action: RoutineAction; routineId?: string; name?: string; prompt?: string; schedule?: RoutineSchedule; expectedRevision?: number }
 export interface RoutineReceipt { action: RoutineAction; routineId?: string; summary: string; routine?: BotRoutine; list?: BotRoutine[] }
@@ -67,7 +70,10 @@ export class WorkspaceService {
     this.bots.get(botId);
     return {
       routines: this.list(botId),
-      library: this.store.listWhere<LibraryNote>('bot-library', { botId }),
+      // Document notes can hold 60,000 characters; lists carry a preview and the single-note read has the rest.
+      library: this.store.listWhere<LibraryNote>('bot-library', { botId }).map(note =>
+        note.document ? { ...note, content: note.content.slice(0, LIBRARY_PREVIEW_CHARACTERS) } : note
+      ),
       computer: computer ?? {
         connected: true,
         hostLabel: hostname(),
@@ -237,13 +243,6 @@ export class WorkspaceService {
       this.store.put('bot-library', note.id, note);
       return note;
     });
-  }
-  deleteLibrary(botId: string, id: string) {
-    this.bots.get(botId);
-    const note = this.store.get<LibraryNote>('bot-library', id);
-    if (!note || note.botId !== botId) throw new AppError('资料不存在', 404);
-    this.store.remove('bot-library', id);
-    return { deleted: true };
   }
   tick(now = Date.now()) {
     this.lastTickAt = new Date();

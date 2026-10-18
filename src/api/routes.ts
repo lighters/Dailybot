@@ -42,6 +42,10 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
   const devices = new DeviceAccess(deviceOptions);
   server.addHook('onRequest', async request => devices.check(request));
   server.setErrorHandler((error, _request, reply) => {
+    if (error.code === 'FST_ERR_CTP_BODY_TOO_LARGE') {
+      reply.code(413).send({ error: '文件超过 8 MiB，请拆分后再导入' });
+      return;
+    }
     const status = error instanceof AppError ? error.statusCode : error.validation ? 400 : 500;
     reply.code(status).send({ error: status < 500 ? error.message : '服务暂时无法处理请求，请重试' });
   });
@@ -225,12 +229,31 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
       title: { type: 'string', minLength: 1, maxLength: 120 }, content: { type: 'string', minLength: 1, maxLength: 12000 }, requestId,
     },
   } } }, async (request, reply) => reply.code(201).send(app.workspace.addLibrary(request.params.id, request.body)));
-  server.delete<{ Params: { id: string; entryId: string } }>('/api/bots/:id/library/:entryId', async request => app.workspace.deleteLibrary(request.params.id, request.params.entryId));
+  server.delete<{ Params: { id: string; entryId: string } }>('/api/bots/:id/library/:entryId', async request =>
+    app.library.delete(request.params.id, request.params.entryId));
+  server.get<{ Params: { id: string; entryId: string } }>('/api/bots/:id/library/:entryId', async request =>
+    app.library.get(request.params.id, request.params.entryId));
+  server.post<{
+    Params: { id: string };
+    Body: { requestId: string; fileName: string; bytes: string };
+  }>('/api/bots/:id/library/import-document', {
+    // 8 MiB of base64 plus the JSON envelope; larger uploads are refused before parsing.
+    bodyLimit: 12 * 1024 * 1024,
+    schema: { body: {
+      type: 'object', required: ['requestId', 'fileName', 'bytes'], additionalProperties: false,
+      properties: { requestId, fileName: { type: 'string', maxLength: 120 }, bytes: { type: 'string', maxLength: 11 * 1024 * 1024 } },
+    } },
+  }, async (request, reply) => reply.code(201).send(await app.library.importDocument(request.params.id, request.body)));
   server.post<{ Params: { id: string }; Body: { requestId: string; fileName: string; content: string } }>('/api/bots/:id/library/import', { schema: { body: {
     type: 'object', required: ['requestId','fileName','content'], additionalProperties: false, properties: { requestId, fileName: { type:'string', maxLength:120 }, content:{type:'string',maxLength:12000} },
   } } }, async (request,reply) => reply.code(201).send(app.library.import(request.params.id,request.body)));
   server.patch<{ Params: { id:string; entryId:string }; Body: { expectedRevision:number; patch:{title:string;content:string} } }>('/api/bots/:id/library/:entryId',{schema:{body:{type:'object',required:['expectedRevision','patch'],additionalProperties:false,properties:{expectedRevision:{type:'integer',minimum:1},patch:{type:'object',required:['title','content'],additionalProperties:false,properties:{title:{type:'string',maxLength:120},content:{type:'string',maxLength:12000}}}}}}},async request=>app.library.update(request.params.id,request.params.entryId,request.body.expectedRevision,request.body.patch));
   server.get<{ Params: { id:string; entryId:string } }>('/api/bots/:id/library/:entryId/download', async (request,reply) => {
+    if (app.library.get(request.params.id, request.params.entryId).document) {
+      const original = await app.library.original(request.params.id, request.params.entryId);
+      return reply.header('content-disposition', attachment(original.fileName)).header('cache-control', 'no-store')
+        .type(original.contentType).send(original.bytes);
+    }
     const file=app.library.download(request.params.id,request.params.entryId);
     return reply.header('content-disposition',attachment(file.fileName)).header('cache-control','no-store').type('text/plain; charset=utf-8').send(file.content);
   });
