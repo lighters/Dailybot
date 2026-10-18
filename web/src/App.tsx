@@ -44,6 +44,7 @@ export function App() {
   const [delegationOpen, setDelegationOpen] = useState(false);
   const [startersOpen, setStartersOpen] = useState(false);
   const [library, setLibrary] = useState<ContextNote[]>([]);
+  const [contextLoading, setContextLoading] = useState(false);
   const [activity, setActivity] = useState<Record<string, BotActivity>>({});
   const [webEnabled, setWebEnabled] = useState(true);
   const [routineDraft, setRoutineDraft] = useState<RoutineDraft & { taskId: string }>();
@@ -85,6 +86,7 @@ export function App() {
     if (selectedRef.current !== id) return;
     setLibrary(contextNotes(details.library));
     setWebEnabled(capabilities.web);
+    setContextLoading(false);
   }, []);
   const refreshActivity = useCallback(async () => {
     try {
@@ -216,12 +218,20 @@ export function App() {
     setDraft(localStorage.getItem(`dailybot.draft.${selected}`) ?? '');
     if (selected) {
       const id = selected;
+      // The material and web capability belong to this Bot: load them now rather than at the next poll, and
+      // say so meanwhile instead of showing the previous Bot's preview or no preview at all.
+      setContextLoading(true);
+      void loadBotContext(id).catch(e => {
+        if (selectedRef.current !== id) return;
+        setContextLoading(false);
+        setError((e as Error).message);
+      });
       void api<Chat>(`/api/bots/${id}/chat`)
         .then(value => { if (selectedRef.current === id) setChat(value); })
         // A remembered Bot may have been removed; refresh() then switches away, so its error is stale.
         .catch(e => { if (selectedRef.current === id) setError((e as Error).message); });
     }
-  }, [selected]);
+  }, [selected, loadBotContext]);
   const scrollToLatest = useCallback(() => {
     const box = messagesBox.current;
     if (!box) return;
@@ -239,7 +249,9 @@ export function App() {
     else if (box.scrollHeight > lastHeight.current) setShowJump(true);
     lastHeight.current = box.scrollHeight;
   }, [chat?.messages.length, runningCount, deltas, taskSteps, scrollToLatest]);
-  useEffect(() => { following.current = true; setStartersOpen(false); setLibrary([]); setRoutineDraft(undefined); }, [selected]);
+  useEffect(() => {
+    following.current = true; setStartersOpen(false); setLibrary([]); setWebEnabled(true); setRoutineDraft(undefined);
+  }, [selected]);
   function onMessagesScroll() {
     const box = messagesBox.current;
     if (!box) return;
@@ -517,7 +529,7 @@ export function App() {
             <button type="button" onClick={() => { setShowTasks(false); setDetailsOpen(true); }}>去开启</button>
           </p>
         )}
-        <LibraryContextLine notes={library} />
+        <LibraryContextLine notes={library} loading={contextLoading} />
         {startersOpen && current?.status === 'active' && (
           <div className="starter-chips" aria-label="常用任务">
             {startersFor(current).map(starter => (

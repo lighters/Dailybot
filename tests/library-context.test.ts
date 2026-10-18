@@ -32,3 +32,11 @@ describe('composer library line', () => {
     expect(renderToStaticMarkup(createElement(LibraryContextLine, { notes: [] }))).toBe('');
   });
 });
+
+describe('library context line while switching Bots', () => {
+  it('says the material is being read instead of claiming there is none', () => {
+    const html = renderToStaticMarkup(createElement(LibraryContextLine, { notes: [], loading: true }));
+    expect(html).toContain('正在读取这个助手的资料');
+    expect(renderToStaticMarkup(createElement(LibraryContextLine, { notes: [], loading: false }))).toBe('');
+  });
+});
