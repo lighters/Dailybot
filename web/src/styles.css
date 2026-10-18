@@ -184,12 +184,12 @@
 .task-stopped-note{margin:6px 4px 0 auto;width:fit-content;font-size:11px;color:#8a7d70}
 .working>span:not(.working-dots){font-size:10px;color:#9a9c9e}
 @media(max-width:800px){.working>span:not(.working-dots){display:none}}
-.step-duration{margin-left:auto;padding-left:8px;flex-shrink:0;font-size:11px;color:#8a8d90;font-variant-numeric:tabular-nums}
+.step-duration{margin-left:auto;padding-left:8px;flex-shrink:0;font-size:11px;color:#5f6a64;font-variant-numeric:tabular-nums}
 .task-steps-summary{display:flex;align-items:center;gap:8px;cursor:pointer;color:#5d6064;list-style:none}
 .task-steps-summary::-webkit-details-marker{display:none}
-.task-steps-summary::before{content:"›";display:inline-block;width:10px;color:#8a8d90;transition:transform .15s}
+.task-steps-summary::before{content:"›";display:inline-block;width:10px;color:#5f6a64;transition:transform .15s}
 details[open]>.task-steps-summary::before{transform:rotate(90deg)}
-.task-steps-last{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#8a8d90}
+.task-steps-last{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#5f6a64}
 .task-steps-failed{color:#b2453a}
 details.task-steps-timeline[open]>.task-steps-summary{margin-bottom:4px}
 .step-dot.failed{color:#b2453a;font-size:11px;font-weight:bold;width:auto;height:auto}
@@ -215,7 +215,7 @@ details.task-steps-timeline[open]>.task-steps-summary{margin-bottom:4px}
 .deliverable-heading{display:flex;align-items:baseline;gap:8px;min-width:0;font-size:13px;color:#2f3a34}
 .deliverable-heading strong{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
 .deliverable-kind{flex-shrink:0;padding:1px 6px;border-radius:5px;background:#e3efe8;color:#2f6b52;font-size:11px}
-.deliverable-size{flex-shrink:0;margin-left:auto;color:#8a8d90;font-size:11px}
+.deliverable-size{flex-shrink:0;margin-left:auto;color:#5f6a64;font-size:11px}
 .deliverable-card .task-artifact-actions{margin-top:8px}
 .composer-hint button{margin-left:6px;color:#8a4f2c;text-decoration:underline;text-underline-offset:2px;font-size:12px}
 .bot-item-text{font-size:11px;color:#5f6266;white-space:normal;text-align:center;word-break:break-all}
