@@ -110,3 +110,16 @@ test('reply retries and delegated work count, and a stopped task with a pending 
   call('c', 'stopped-run', 'reserved', '2026-10-18T03:00:00Z');
   expect(store.lastLiveOutcome()).toEqual({ state: 'ok', at: '2026-10-18T02:00:00Z' });
 });
+
+test('a failed task is not a working reply even when its last model request succeeded', () => {
+  // A successful request may only have asked for a tool; the next round can fail before any new call row
+  // exists (budget exhausted, tool error, result not saved).
+  store.put('task', 'tool-run', {
+    taskId: 'tool-run', botId: 'b', status: 'failed', origin: 'chat', error: '模型调用预算已用完', modelFailure: { kind: 'budget' },
+  });
+  call('a', 'tool-run', 'done', '2026-10-18T06:00:00Z');
+  expect(store.lastLiveOutcome()).toEqual({ state: 'failed', at: '2026-10-18T06:00:00Z', reason: 'budget' });
+  store.put('task', 'open-run', { taskId: 'open-run', botId: 'b', status: 'running', origin: 'chat' });
+  call('b', 'open-run', 'done', '2026-10-18T07:00:00Z');
+  expect(store.lastLiveOutcome()).toEqual({ state: 'pending', at: '2026-10-18T07:00:00Z' });
+});

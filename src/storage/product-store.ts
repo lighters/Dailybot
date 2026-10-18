@@ -410,20 +410,28 @@ export class ProductStore {
     // Only runs from the user's conversations describe whether replies work: routines and summaries run in the
     // background, and a task the user stopped did not fail. Each run id is its task id.
     const latest = this.db
-      .prepare(`SELECT calls.run_id FROM calls
+      .prepare(`SELECT calls.run_id, task.status AS task_status, json_extract(task.data, '$.modelFailure.kind') AS failure
+        FROM calls
         JOIN records task ON task.kind='task' AND task.id=calls.run_id
         WHERE calls.provider<>'faux'
           AND coalesce(json_extract(task.data, '$.origin'), 'chat') NOT IN ('routine', 'summary')
           AND task.status <> 'cancelled'
         ORDER BY calls.created_at DESC, calls.rowid DESC LIMIT 1`)
-      .get() as { run_id: string } | undefined;
+      .get() as { run_id: string; task_status: string; failure: string | null } | undefined;
     if (!latest) return undefined;
     const rows = this.db
       .prepare('SELECT status, created_at, fallback_reason FROM calls WHERE run_id=? AND provider<>\'faux\' ORDER BY created_at, rowid')
       .all(latest.run_id) as { status: string; created_at: string; fallback_reason: string | null }[];
-    // A run may make several model requests; its last one decides whether the reply came through.
+    // A run may make several model requests; its last one decides whether the reply came through. A request that
+    // succeeded may only have asked for a tool, so a run that then failed (budget, tool, saving the result) is
+    // still a failure, and a run that is still working has not replied yet.
     const last = rows[rows.length - 1];
-    if (last.status === 'done') return { state: 'ok', at: last.created_at };
+    if (last.status === 'done') {
+      if (latest.task_status === 'failed') {
+        return latest.failure ? { state: 'failed', at: last.created_at, reason: latest.failure } : { state: 'failed', at: last.created_at };
+      }
+      return { state: latest.task_status === 'succeeded' ? 'ok' : 'pending', at: last.created_at };
+    }
     if (last.status === 'reserved') return { state: 'pending', at: last.created_at };
     return last.fallback_reason
       ? { state: 'failed', at: last.created_at, reason: last.fallback_reason }
