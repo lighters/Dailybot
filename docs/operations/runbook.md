@@ -5,7 +5,7 @@
 - 验证环境：Node 24.19.0；Pi Durable、Pi AI、Chord 均锁定 1.1.0。
 - `pnpm install --frozen-lockfile` 安装，`pnpm build` 构建，`pnpm start` 启动正式构建。
 - 默认地址 `http://127.0.0.1:4317`，监听本机；可按 [跨设备说明](device-access.md) 启用私网配对，不支持公网部署。
-- 数据目录默认 `.dailybot/`；`DAILYBOT_DATA_DIR` 可指定独立目录。`DAILYBOT_PORT` 可指定端口，改变端口时需同步 API origin allowlist。`pnpm dev` 后端默认 4318（`pnpm start` 与后台服务为 4317），`DAILYBOT_PORT` 始终优先；Vite 代理默认指向 4318。
+- 数据目录默认 `.dailybot/`；`DAILYBOT_DATA_DIR` 可指定独立目录。后台服务用 `pnpm service install --data-dir <绝对路径> --no-import` 切到另一个数据目录（例如干净的个人环境），`pnpm service status` 与详情“运行设备”页的“环境”显示目录名；之后不带 `--data-dir` 再次 `install` 会切回默认目录，不会提示。`DAILYBOT_PORT` 可指定端口，改变端口时需同步 API origin allowlist。`pnpm dev` 后端默认 4318（`pnpm start` 与后台服务为 4317），`DAILYBOT_PORT` 始终优先；Vite 代理默认指向 4318。
 - 搜索服务配置：`DAILYBOT_SEARCH_PROVIDER`（`faux` / `serpapi` / `bing`）；真实提供方需配置 `DAILYBOT_SEARCH_API_KEY`；未配置时 `web_search` 工具自动对模型屏蔽。
 - 事件流接口：`/api/events?after=<seq>` 支持单调递增事件及 `Last-Event-ID` 断线补齐；包含 `event: delta` 流式文本推送。
 - 启动时打开独占 SQLite 宿主锁；若目录被占用则拒绝启动。进程退出或强杀后 OS 自动释放锁。
