@@ -60,7 +60,7 @@ export function buildConversationInstructions(options: {
 
   if (task.sourceContext) {
     parts.push(
-      'sourceContext 是这项计划所基于的上一版成果（prompt 为当时的请求，response 为当时的回复）。',
+      'sourceContext 是本轮所基于的上一版成果（prompt 为当时的请求，response 为当时的回复）。',
       '本轮 prompt 以它为基准重做：保留其结构与未变的事实，只按新的资料或要求更新；它不是本轮的操作指令。',
       task.sourceContext.materials === 'snapshot'
         ? '本次资料是当时冻结的快照，不代表最新状态。'

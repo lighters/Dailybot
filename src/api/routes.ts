@@ -201,7 +201,21 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
     '/api/proposals/:id/dismiss',
     async request => app.proposals.dismiss(request.params.id)
   );
-  server.get<{ Params: { id: string } }>('/api/bots/:id/details', async request => app.workspace.details(request.params.id, devices.computer()));
+  server.get<{ Params: { id: string } }>('/api/bots/:id/details', async request => ({
+    ...app.workspace.details(request.params.id, devices.computer()),
+    deliverables: app.deliverables.forBot(request.params.id),
+  }));
+  server.get<{ Querystring: { q?: string } }>('/api/deliverables', {
+    schema: { querystring: { type: 'object', additionalProperties: false, properties: { q: { type: 'string', maxLength: 100 } } } },
+  }, async request => {
+    const names = new Map(app.bots.list().map(bot => [bot.botId, bot.name]));
+    return { deliverables: app.deliverables.list(request.query.q).map(d => ({ ...d, botName: names.get(d.botId) ?? '已删除的助手' })) };
+  });
+  server.get<{ Params: { id: string } }>('/api/deliverables/:id', async request => {
+    const deliverable = app.deliverables.get(request.params.id);
+    if (!deliverable) throw new AppError('成果不存在', 404);
+    return { deliverable, versions: app.deliverables.versions(deliverable.id) };
+  });
   server.post<{ Params: { id: string }; Body: Parameters<Application['workspace']['createRoutine']>[1] }>('/api/bots/:id/routines', { schema: { body: {
     type: 'object', additionalProperties: false, required: ['name', 'prompt', 'requestId'], properties: {
       name: { type: 'string', minLength: 1, maxLength: 60 }, prompt: { type: 'string', minLength: 1, maxLength: 8000 }, intervalMinutes: { type: 'integer', minimum: 5, maximum: 43200 }, schedule:{type:'object'}, requestId,
@@ -305,16 +319,16 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
   );
   server.post<{
     Params: { id: string };
-    Body: { content: string; requestId: string; noteIds?: string[]; attachmentIds?: string[] };
+    Body: { content: string; requestId: string; noteIds?: string[]; attachmentIds?: string[]; revisionOf?: string };
   }>('/api/bots/:id/messages', { schema: { body: {
     type: 'object', additionalProperties: false, required: ['content', 'requestId'], properties: {
-      content: { type: 'string', minLength: 1, maxLength: 8000 }, requestId,
+      content: { type: 'string', minLength: 1, maxLength: 8000 }, requestId, revisionOf: { type: 'string', minLength: 1, maxLength: 160 },
       noteIds: { type: 'array', maxItems: LIBRARY_MAX_NOTES, items: { type: 'string', minLength: 1, maxLength: 160 } },
       attachmentIds: { type: 'array', maxItems: LIBRARY_CONTEXT_NOTES, items: { type: 'string', minLength: 1, maxLength: 160 } },
     },
   } } }, async (request, reply) => {
-    const { content, requestId: id, noteIds, attachmentIds } = request.body;
-    const options = { noteIds, attachmentIds };
+    const { content, requestId: id, noteIds, attachmentIds, revisionOf } = request.body;
+    const options = { noteIds, attachmentIds, revisionOf };
     return reply.code(202).send(app.tasks.send(request.params.id, content, id, options));
   });
   server.get<{ Params: { id: string } }>('/api/bots/:id/attachments', async request =>

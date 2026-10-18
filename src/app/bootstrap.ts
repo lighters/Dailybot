@@ -12,6 +12,7 @@ import { Dispatcher } from '../tasks/dispatcher.js';
 import { ModelService } from '../models/service.js';
 import { WorkspaceService } from '../bots/workspace.js';
 import { LibraryService } from '../bots/library.js';
+import { DeliverableService } from '../tasks/deliverables.js';
 import { HandoffService } from '../tasks/handoff.js';
 import { ProposalService } from '../tasks/proposals.js';
 import { BotCapabilityService } from '../bots/capabilities.js';
@@ -61,6 +62,9 @@ export async function openApplication(options: AppOptions) {
     const workspace = workspaceService = new WorkspaceService(store, tasks, bots, options.testHooks, () => router.connected());
     const library = new LibraryService(store, bots, join(dir, 'library-files'));
     library.sweepAttachments();
+    const deliverables = new DeliverableService(store);
+    tasks.setDeliverableService(deliverables);
+    deliverables.backfill(tasks.list());
     const handoffs = new HandoffService(store, tasks, bots, capabilities, task => router.route(task));
     const proposals = new ProposalService(store, bots, workspace, tasks);
     const summaries = new SummaryService(store, tasks, bots);
@@ -110,6 +114,7 @@ export async function openApplication(options: AppOptions) {
       health,
       workspace,
       library,
+      deliverables,
       handoffs,
       proposals,
       capabilities,

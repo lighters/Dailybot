@@ -723,3 +723,22 @@ details.task-steps-timeline[open]>.task-steps-summary{margin-bottom:4px}
   .attachment-chips button{min-height:32px}
 }
 .attachment-chips button:last-child{color:#8f5424}
+.deliverable-version{flex-shrink:0;padding:1px 6px;border-radius:5px;background:#eef1f0;color:#4f6e5c;font-size:11px}
+.revision-chip{
+  display:flex;
+  align-items:center;
+  gap:10px;
+  margin:0 6px 8px;
+  padding:6px 10px;
+  border:1px solid #dfe7e2;
+  border-radius:9px;
+  background:#f8fbf9;
+  font-size:12px;
+  color:#2f3a34;
+}
+.revision-chip button{margin-left:auto;font-size:11px;color:#8f5424}
+.results-search{display:block;width:100%;margin:8px 0 14px;padding:8px 10px;border:1px solid #dedede;border-radius:8px;font-size:12px}
+.result-entry{display:flex;flex-direction:column;gap:2px;width:100%;padding:12px 0;border-bottom:1px solid var(--line);text-align:left}
+.result-entry strong{font-size:13px;font-weight:600;color:#292b2e;overflow-wrap:anywhere}
+.result-entry span{font-size:11px;color:var(--text-tertiary)}
+

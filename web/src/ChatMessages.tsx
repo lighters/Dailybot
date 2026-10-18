@@ -1,5 +1,6 @@
 import { Fragment } from 'react';
 import type { ActionProposal, BotDefinition, ChatMessage, TaskRecord } from '../../src/contracts/domain';
+import type { Deliverable } from '../../src/contracts/deliverable';
 import type { TaskStep } from '../../src/contracts/events.js';
 import { dayKey, dayLabel } from './chat-timeline';
 import { DelegationCard } from './Delegation';
@@ -48,6 +49,9 @@ export type ChatMessagesProps = {
   onResend: (content: string) => void;
   onOpenModels: () => void;
   onScheduleFrom?: (task: TaskRecord) => void;
+  /** Results by task id, so a card can show its version and offer 继续修改. */
+  deliverables?: Record<string, Deliverable>;
+  onRevise?: (deliverable: Deliverable) => void;
   onConfirmProposal: (proposalId: string) => Promise<void>;
   onDismissProposal: (proposalId: string) => Promise<void>;
 };
@@ -236,7 +240,14 @@ function MessageItem(props: ChatMessagesProps & { message: ChatMessage }) {
         </>
       )}
       {isAssistantTask && <ModelUsageBadge usage={record.modelUsage} />}
-      {isAssistantTask && <DeliverableCard task={record} onSchedule={props.onScheduleFrom} />}
+      {isAssistantTask && (
+        <DeliverableCard
+          task={record}
+          deliverable={props.deliverables?.[record.taskId]}
+          onSchedule={props.onScheduleFrom}
+          onRevise={props.onRevise}
+        />
+      )}
       {message.role === 'assistant' && creation && (
         <button className="created-bot-link" onClick={() => props.onOpenBot(creation)}>
           打开 {bots.find(b => b.botId === creation)?.name ?? '新 Bot'} 的聊天 <Icon name="arrow" />

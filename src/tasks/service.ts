@@ -21,6 +21,7 @@ import type { TaskStep } from '../contracts/events.js';
 import { listTaskSteps } from './steps.js';
 import type { BotCapabilityService } from '../bots/capabilities.js';
 import type { SummaryService } from '../bots/summary.js';
+import type { DeliverableService } from './deliverables.js';
 
 /** Everything a message may carry besides its text; the HTTP route passes only the material fields. */
 export interface SendOptions {
@@ -30,10 +31,14 @@ export interface SendOptions {
   onAdmitted?: (task: TaskRecord) => void;
   noteIds?: string[];
   attachmentIds?: string[];
+  /** 继续修改: the result this message reworks; its text is handed over as sourceContext. */
+  revisionOf?: string;
 }
 
 export class TaskService {
   private summaryService?: SummaryService;
+  private deliverableService?: DeliverableService;
+  setDeliverableService(service: DeliverableService) { this.deliverableService = service; }
 
   constructor(
     private store: ProductStore,
@@ -61,7 +66,8 @@ export class TaskService {
   }
 
   send(botId: string, prompt: string, requestId: string, options: SendOptions = {}) {
-    const { guard, origin = 'chat', routineExecution, onAdmitted } = options;
+    const { guard, origin = 'chat', routineExecution, onAdmitted, revisionOf } = options;
+    if (revisionOf !== undefined) text(revisionOf, '成果引用', 160);
     const maxPromptLength = origin === 'summary' ? 24000 : 8000;
     prompt = text(prompt, '消息', maxPromptLength);
     text(requestId, '请求标识', 160);
@@ -73,7 +79,10 @@ export class TaskService {
     }
     if (noteIds && new Set(noteIds).size > LIBRARY_CONTEXT_NOTES) throw new AppError(LIBRARY_SELECTION_MESSAGE);
     const bot = this.bots.get(botId);
-    const signature = { botId, prompt, ...(noteIds ? { noteIds } : {}), ...(attachmentIds?.length ? { attachmentIds } : {}) };
+    const signature = {
+      botId, prompt, ...(noteIds ? { noteIds } : {}), ...(attachmentIds?.length ? { attachmentIds } : {}),
+      ...(revisionOf ? { revisionOf } : {}),
+    };
     return this.store.once(`message:${requestId}`, JSON.stringify(signature), () => {
       guard?.();
       if (bot.status !== 'active') throw new AppError('Bot 已归档或正在归档', 409);
@@ -149,6 +158,9 @@ export class TaskService {
         ...carried.map(contextEntry),
         ...attachments.map(a => ({ ...contextEntry(a), attachment: true })),
       ];
+      // 继续修改 hands the previous version over like a bound plan does, but keeps the chat history: the user is
+      // still in that conversation and may refer to it.
+      const revised = revisionOf ? this.get(this.resolveRevision(botId, revisionOf).taskId) : undefined;
       const sourceContext = sourceTask && routineSource
         ? {
             taskId: sourceTask.taskId,
@@ -156,6 +168,11 @@ export class TaskService {
             response: sourceTask.response ?? '',
             createdAt: sourceTask.createdAt,
             materials: routineSource.materials,
+          }
+        : revised
+        ? {
+            taskId: revised.taskId, prompt: revised.prompt, response: revised.response ?? '', createdAt: revised.createdAt,
+            materials: 'latest' as const,
           }
         : undefined;
       const delegationContext =
@@ -209,6 +226,7 @@ export class TaskService {
         ...(summarySnapshot ? { summarySnapshot } : {}),
         ...(routineExecution ? { routineExecution } : {}),
         ...(sourceContext ? { sourceContext } : {}),
+        ...(revisionOf ? { revisionOf } : {}),
       };
       this.freezeModel(task);
       this.store.put('task', taskId, task);
@@ -219,6 +237,10 @@ export class TaskService {
       onAdmitted?.(task);
       return task;
     });
+  }
+  private resolveRevision(botId: string, revisionOf: string) {
+    if (!this.deliverableService) throw new AppError('成果不存在或不属于这个助手', 404);
+    return this.deliverableService.resolve(botId, revisionOf);
   }
   retryReply(sourceTaskId: string, requestId: string) {
     requestId = text(requestId, '请求标识', 160);
@@ -310,6 +332,7 @@ export class TaskService {
       if (response && current.origin !== 'summary') {
         this.store.message(current.botId, 'assistant', response, id);
       }
+      if (status === 'succeeded' && response) this.deliverableService?.record(this.get(id), response);
       if (current.origin === 'summary' && status === 'succeeded' && response) {
         const latest =
           this.summaryService?.getLatest(current.botId) ??

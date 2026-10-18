@@ -48,6 +48,8 @@ export interface TaskRecord {
   routineExecution?: { routineId: string; routineName: string; scheduledAt: string; revision: number };
   /** A plan made from a result runs on that result; frozen at admission so later chat cannot change it. */
   sourceContext?: { taskId: string; prompt: string; response: string; createdAt: string; materials: RoutineMaterials };
+  /** The result (deliverable id) this message continues from. */
+  revisionOf?: string;
   recoveredAt?: string;
   replyRetryOf?: string;
   replyRetryTaskId?: string;

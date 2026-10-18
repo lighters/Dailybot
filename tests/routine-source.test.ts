@@ -153,7 +153,7 @@ test('the model is told to rework the bound result and which material it is read
   const text = buildConversationInstructions({
     task: run, live: true, allowedCreate: false, allowedRoutine: false, allowedDelegate: false,
   });
-  expect(text).toContain('sourceContext 是这项计划所基于的上一版成果');
+  expect(text).toContain('sourceContext 是本轮所基于的上一版成果');
   expect(text).toContain('当时冻结的快照');
   expect(text).not.toContain('当前对话历史摘要');
 });

@@ -224,7 +224,8 @@ export class PiAdapter implements RuntimePort {
           })
         : '';
       const materials = source?.materials === 'snapshot' ? '当时的快照' : '最新资料';
-      const basis = source ? `基于 ${sourceTime} 的上一版成果重做（资料：${materials}）。\n\n` : '';
+      // A rework keeps the previous version's body, so the simulated reply is a result in its own right.
+      const basis = source ? `基于 ${sourceTime} 的上一版成果重做（资料：${materials}）：\n\n${source.response}\n\n` : '';
       return fauxAssistantMessage(
         fauxText(
           `我是${t.botSnapshot.name}。\n\n模拟模式 · 未调用真实模型或外部工具。\n\n` +

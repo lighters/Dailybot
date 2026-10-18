@@ -10,6 +10,8 @@ import { ModelPanel } from './ModelPanel';
 import { Onboarding } from './Onboarding';
 import { BotDetails, type RoutineDraft } from './BotDetails';
 import { deliverableTitle } from './Deliverable';
+import type { Deliverable, DeliverableListing } from '../../src/contracts/deliverable';
+import { ResultsPanel } from './ResultsPanel';
 import { linkNeedsWeb } from './capability-view';
 import { Sidebar } from './Sidebar';
 import { ErrorBanner, isConnectionError } from './ErrorBanner';
@@ -51,6 +53,13 @@ export function App() {
   const [selectedNoteIds, setSelectedNoteIds] = useState<string[]>();
   const [chooserOpen, setChooserOpen] = useState(false);
   const [attachments, setAttachments] = useState<BotAttachment[]>([]);
+  const [botDeliverables, setBotDeliverables] = useState<Record<string, Deliverable>>({});
+  // 继续修改: the result the next message reworks.
+  const [revision, setRevision] = useState<Deliverable>();
+  const [showResults, setShowResults] = useState(false);
+  const [results, setResults] = useState<DeliverableListing[]>([]);
+  const [resultsQuery, setResultsQuery] = useState('');
+  const [pendingOpen, setPendingOpen] = useState<{ botId: string; taskId: string }>();
   const [contextLoading, setContextLoading] = useState(false);
   const [activity, setActivity] = useState<Record<string, BotActivity>>({});
   const [webEnabled, setWebEnabled] = useState(true);
@@ -87,13 +96,14 @@ export function App() {
   }, []);
   const loadBotContext = useCallback(async (id: string) => {
     const [details, capabilities, pending] = await Promise.all([
-      api<{ library: ContextNote[] }>(`/api/bots/${id}/details`),
+      api<{ library: ContextNote[]; deliverables?: Deliverable[] }>(`/api/bots/${id}/details`),
       api<BotCapabilities>(`/api/bots/${id}/capabilities`),
       api<{ attachments: BotAttachment[] }>(`/api/bots/${id}/attachments`),
     ]);
     if (selectedRef.current !== id) return;
     setLibrary(details.library);
     setAttachments(pending.attachments);
+    setBotDeliverables(Object.fromEntries((details.deliverables ?? []).map(d => [d.taskId, d])));
     setWebEnabled(capabilities.web);
     setContextLoading(false);
   }, []);
@@ -260,7 +270,7 @@ export function App() {
   }, [chat?.messages.length, runningCount, deltas, taskSteps, scrollToLatest]);
   useEffect(() => {
     following.current = true; setStartersOpen(false); setLibrary([]); setWebEnabled(true); setRoutineDraft(undefined);
-    setSelectedNoteIds(undefined); setChooserOpen(false); setAttachments([]);
+    setSelectedNoteIds(undefined); setChooserOpen(false); setAttachments([]); setRevision(undefined);
   }, [selected]);
   function onMessagesScroll() {
     const box = messagesBox.current;
@@ -352,6 +362,41 @@ export function App() {
     }
   }
   function switchBot(id: string) { setSelected(id); setMobileNav(false); setError(''); }
+  function reviseFrom(deliverable: Deliverable) {
+    setRevision(deliverable);
+    composerInput.current?.focus();
+  }
+  // The server returns the newest 50 matches; the query goes along so older results can be found by name.
+  async function loadResults(query: string) {
+    try {
+      const value = await api<{ deliverables: DeliverableListing[] }>(`/api/deliverables?q=${encodeURIComponent(query.trim())}`);
+      setResults(value.deliverables);
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }
+  function openResults() {
+    setShowResults(!showResults); setShowTasks(false); setDetailsOpen(false);
+    if (!showResults) void loadResults(resultsQuery);
+  }
+  function searchResults(query: string) {
+    setResultsQuery(query);
+    void loadResults(query);
+  }
+  // Opening a result from the panel switches Bot first; the message is scrolled to once that chat is on screen.
+  function openResult(deliverable: DeliverableListing) {
+    setShowResults(false);
+    setPendingOpen({ botId: deliverable.botId, taskId: deliverable.taskId });
+    if (deliverable.botId !== selected) switchBot(deliverable.botId);
+  }
+  useEffect(() => {
+    if (!pendingOpen || chat?.bot.botId !== pendingOpen.botId) return;
+    const message = document.getElementById(`task-message-${pendingOpen.taskId}-assistant`);
+    if (!message) return;
+    message.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    message.focus({ preventScroll: true });
+    setPendingOpen(undefined);
+  }, [chat, pendingOpen]);
   async function send(event: React.FormEvent) {
     event.preventDefault(); await sendContent(draft);
   }
@@ -360,7 +405,7 @@ export function App() {
     const id = current.botId; const content = value.trim();
     // The same text with a different material choice is a different request, so it must not replay the first one.
     const attachmentIds = attachments.map(a => a.id);
-    const fingerprint = `${id}:${content}:${selectedNoteIds?.join(',') ?? '*'}:${attachmentIds.join(',')}`;
+    const fingerprint = `${id}:${content}:${selectedNoteIds?.join(',') ?? '*'}:${attachmentIds.join(',')}:${revision?.id ?? ''}`;
     const key = `dailybot.pending.${id}`; const saved = localStorage.getItem(key);
     if (saved) messageRequest.current = JSON.parse(saved);
     if (messageRequest.current.fingerprint !== fingerprint) messageRequest.current = { fingerprint, id: newRequestId() };
@@ -370,12 +415,15 @@ export function App() {
       const result = await api<TaskRecord>(`/api/bots/${id}/messages`, {
         content, requestId: messageRequest.current.id, ...(selectedNoteIds ? { noteIds: selectedNoteIds } : {}),
         ...(attachmentIds.length ? { attachmentIds } : {}),
+        ...(revision ? { revisionOf: revision.id } : {}),
       });
       if (current.isMain && !stayOnMain) {
         localStorage.setItem('dailybot.navigation', JSON.stringify({ taskId: result.taskId, originBotId: id }));
       }
       localStorage.removeItem(key); localStorage.removeItem(`dailybot.draft.${id}`);
-      if (selectedRef.current === id) { setDraft(''); setSelectedNoteIds(undefined); setChooserOpen(false); setAttachments([]); }
+      if (selectedRef.current === id) {
+        setDraft(''); setSelectedNoteIds(undefined); setChooserOpen(false); setAttachments([]); setRevision(undefined);
+      }
       messageRequest.current = { fingerprint: '', id: newRequestId() };
       await refresh();
       return true;
@@ -435,7 +483,7 @@ export function App() {
     const escape = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
       setMobileNav(false); setShowTasks(false); setDetailsOpen(false); setDelegationOpen(false); setStartersOpen(false);
-      setChooserOpen(false);
+      setChooserOpen(false); setShowResults(false);
     };
     window.addEventListener('keydown', escape);
     return () => window.removeEventListener('keydown', escape);
@@ -472,10 +520,17 @@ export function App() {
           <Icon name="pen"/>
         </button>
         <button
+          className={`icon-button ${showResults ? 'active' : ''}`}
+          title="成果"
+          aria-label="成果"
+          onClick={openResults}
+          aria-pressed={showResults}
+        ><Icon name="check"/></button>
+        <button
           className={`icon-button ${showTasks ? 'active' : ''}`}
           title="工作记录"
           aria-label="工作记录"
-          onClick={() => { setShowTasks(!showTasks); setDetailsOpen(false); }}
+          onClick={() => { setShowTasks(!showTasks); setDetailsOpen(false); setShowResults(false); }}
           aria-pressed={showTasks}
         ><Icon name="history"/></button>
         <button
@@ -517,6 +572,8 @@ export function App() {
             onResend={content => void sendContent(content, true)}
             onOpenModels={() => setModelPanel(true)}
             onScheduleFrom={current.status === 'active' ? scheduleFrom : undefined}
+            deliverables={botDeliverables}
+            onRevise={current.status === 'active' ? reviseFrom : undefined}
             onConfirmProposal={handleConfirmProposal}
             onDismissProposal={handleDismissProposal}
           />
@@ -571,6 +628,12 @@ export function App() {
           <p className="composer-hint" role="status">
             这个助手还不能读取网页，消息里的链接不会被打开。
             <button type="button" onClick={() => { setShowTasks(false); setDetailsOpen(true); }}>去开启</button>
+          </p>
+        )}
+        {revision && (
+          <p className="revision-chip" role="status">
+            继续修改成果《{revision.title}》第 {revision.version} 版：回复会成为第 {revision.version + 1} 版
+            <button type="button" onClick={() => setRevision(undefined)}>取消</button>
           </p>
         )}
         <AttachmentChips attachments={attachments} busy={importing || sending} onKeep={keepAttachment} onDiscard={discardAttachment} />
@@ -641,6 +704,14 @@ export function App() {
         <ModelStatusNote mode={mode} outcome={liveOutcome} onOpenModels={() => setModelPanel(true)} />
       </div>
     </section>
+    {showResults && (
+      <div className="task-drawer">
+        <button className="drawer-close icon-button" aria-label="关闭成果" onClick={() => setShowResults(false)}>
+          <Icon name="close"/>
+        </button>
+        <ResultsPanel deliverables={results} query={resultsQuery} onQuery={searchResults} onOpen={openResult} />
+      </div>
+    )}
     {showTasks && (
       <div className="task-drawer">
         <button className="drawer-close icon-button" aria-label="关闭工作记录" onClick={() => setShowTasks(false)}>
