@@ -412,3 +412,4 @@ interface ExecutionAttempt { attemptId; actionId; startedAt; finishedAt?; receip
 - **issue #4 方向稿**：2026-10-18 已出 A「工作台」与 B「对话优先」两个方向（[索引](../design/directions/index.html)），等用户选择；选定后先改 Design.md 规范，再按组件落地并保留前后同视口截图。
 - **issue #7 第一步**：2026-10-18 已做成果入口、版本关系与“继续修改”，见 [成果入口验收](../operations/issue7-results-acceptance.md)。待做：版本间关键变化比较、其他导出格式、交办时带上上一版、成果显式保存（短但重要的结果）、按助手/时间筛选；多用户前给列表加归属过滤。
 - **G10 方向 A（可控记忆）**：2026-10-18 已做单助手版本，见 [记忆验收](../operations/g10-memory-acceptance.md)。待做：真实模型小型验证；共享记忆类（称呼、时区）；交办时带记忆；更多中文说法的意图识别。方向 B/C 未开始。
+- ~~**压缩写法的前端文件**~~：2026-10-19 用 prettier（宽 140）重排了 19 个 `web/src` 文件；12 种状态计算样式对比 11 种完全一致（2,922 个元素 0 差异），“运行中”状态因取样时机不同元素数不等，见 [tsx-reflow-diff-20261019.json](../../outputs/tsx-reflow-diff-20261019.json)。剩余超长行都是模板字符串与未改动行。
