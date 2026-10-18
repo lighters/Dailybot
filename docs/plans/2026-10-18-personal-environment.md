@@ -1,6 +1,6 @@
 # 首位用户的干净个人环境（issue #2 · A 阶段）方案
 
-日期：2026-10-18 · 基线：`aa7c3e9` · 状态：待用户确认两项决定后实施。来源：[issue #2](https://github.com/lighters/Dailybot/issues/2)。
+日期：2026-10-18 · 基线：`aa7c3e9` · 状态：待用户确认两项决定后实施。2026-10-19 已先做好 `pnpm service install --data-dir`、环境名显示与 `pnpm migrate:bots`（只在临时目录验证），见 [准备验收](../operations/issue2-environment-prep-acceptance.md)。来源：[issue #2](https://github.com/lighters/Dailybot/issues/2)。
 
 ## 目标
 
@@ -39,7 +39,7 @@ Miracle 打开默认入口 `http://127.0.0.1:4317` 只看到自己的主助手�
 - 迁入一个 Bot 时复制：Bot 定义（新 `botId`，记录 `migratedFrom`）、该 Bot 的消息、已完成任务（含成果、资料快照、`sourceContext`）、资料及版本、计划（一律以**暂停**状态写入，并保留 `source` 绑定映射到新任务 id）。不复制：queued/running 任务、取消意图、Outbox、调用账本、健康记录、设备配对。
 - 主助手不迁移身份：历史 Daily 的对话可作为“历史对话”迁入到正式 Daily 名下（可选项 `--main-history`）。
 - `--with-budget` 复制每日/每任务预算设置；`--with-credentials` 复制 `credentials.json`（同一用户本人，仍需显式指定）。两者默认不复制。
-- 执行前自动在历史目录 `backups/` 生成时间戳备份，并把迁移清单写到正式目录 `migrations/<时间戳>.json`（来源目录、选中的 Bot、id 映射、跳过项）。`--dry-run` 只输出清单。
+- 来源只读打开、不写；执行前在**目标**目录 `backups/` 生成 `pre-migration-*` 备份（目标已有数据时），并把迁移清单写到目标目录 `migrations/<时间戳>.json`（来源目录、选中的 Bot、id 映射、跳过项、失败原因）。`--dry-run` 只输出清单。目标已有同样 id 的记录时拒绝，不合并；对话摘要不迁。
 - 幂等：同一来源 Bot 再次迁入直接跳过（按 `migratedFrom`）。
 - 回滚：停止服务，`pnpm service restart --data-dir <历史目录>`；正式目录保留不删。
 
