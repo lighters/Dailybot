@@ -82,7 +82,7 @@ scripts/package-payload.ts  # 组装应用内的宿主载荷
 ### 5.1 检查
 
 - 应用启动时检查一次，之后每 6 小时检查一次（`UPDATE_CHECK_INTERVAL_MS`），菜单栏也可以手动触发。
-- Rust 侧从 Keychain（服务名 `com.dailybot.desktop`，账户 `github-release-token`）读取令牌，请求 `GET https://api.github.com/repos/lighters/Dailybot/releases/latest`，在资产中找到 `latest.json`，再用 `Accept: application/octet-stream` 下载它。草稿不会出现在 `latest` 中，因此半完成的发布不会被客户端看到。
+- Rust 侧从 `Dailybot Updates/github-release-token`（0600 文件，与 `credentials.json` 中模型密钥的保护方式相同）读取令牌。最初存在 Keychain（服务名 `com.dailybot.desktop`，账户 `github-release-token`），但没有 Apple 团队 ID 时钥匙串的分区 ID 是 `cdhash`，“始终允许”无法跨版本保留，每次更新都弹授权，因此改为文件；旧条目在第一次真正检查更新时读取一次、写入文件后删除，写入失败则本次沿用钥匙串、下次重试。之后请求 `GET https://api.github.com/repos/lighters/Dailybot/releases/latest`，在资产中找到 `latest.json`，再用 `Accept: application/octet-stream` 下载它。草稿不会出现在 `latest` 中，因此半完成的发布不会被客户端看到。
 - `latest.json` 采用 Tauri updater 的静态格式，按平台分键（本次只有 `darwin-aarch64`；以后增加 `linux-x86_64`、`windows-x86_64`）：
 
 ```json
@@ -169,7 +169,7 @@ scripts/package-payload.ts  # 组装应用内的宿主载荷
 
 以下步骤由用户完成，开发代理不输入、不读取令牌或私钥的内容：
 
-- 在 GitHub 创建 fine-grained token：仅 `lighters/Dailybot` 仓库，权限仅 Contents 只读。首次启动客户端后在“更新设置”中粘贴，保存到 Keychain。令牌过期后，客户端提示重新填写。
+- 在 GitHub 创建 fine-grained token：仅 `lighters/Dailybot` 仓库，权限仅 Contents 只读。首次启动客户端后在“更新设置”中粘贴，保存为 `Dailybot Updates/github-release-token`（0600，见第 5.1 节）。令牌过期后，客户端提示重新填写。
 - 安装 Rust 工具链与 Tauri CLI（开发代理可以执行，执行前先征得同意）。`@tauri-apps/cli` 以精确版本加入根目录开发依赖；Rust crate（`tauri`、`tauri-plugin-updater`、`tauri-plugin-dialog`、`tauri-plugin-notification`）在 `Cargo.lock` 中锁定。具体版本在实施时选定，必要性写入提交说明。
 - 生成更新签名密钥对（`tauri signer generate`）：私钥存入 Keychain，公钥写入 `tauri.conf.json` 并提交。私钥丢失后，已安装的客户端无法再验证新版本，需要用户手动下载新的 `.dmg` 重新安装；运行说明要写明这一点和备份私钥的方法。
 

@@ -42,7 +42,7 @@
 | 问题 | 修复 | 已有证据 | 待复验 |
 |---|---|---|---|
 | A | 回退时把目标版本写入 `Dailybot Updates/failed-version`；自动检查跳过该版本（不通知、不弹窗），手动“检查更新”弹窗并注明上次失败，可重试；该版本确认成功后删除记录 | `cargo test`：`rollback_records_the_failed_version_and_a_later_success_clears_it`、`a_failed_version_is_offered_again_only_on_a_manual_check`、`retry_prompt_says_the_version_failed_before`、`failed_version_roundtrips_and_clears` | 发布一个启动即失败的版本，回退后等待自动检查不再提示；手动检查出现“上次更新失败”说明 |
-| B | 菜单栏与更新设置只按属性查询钥匙串条目（不取内容），只有检查更新时读取令牌；`pnpm release` 用受信任的本机证书“Dailybot Local Signing”签名，缺失时警告并退回 ad-hoc | 用临时钥匙串（不在用户搜索列表中）验证：对访问控制为空的条目做属性查询，立即返回“存在”且无授权弹窗，缺失条目返回“不存在”；`tests/release-signing.test.ts`；当前已安装的 `.1` 指定要求为 `cdhash H"…"`（ad-hoc，随构建变化） | 用户创建证书后连续发布两个版本：`codesign -d -r-` 的指定要求相同且为 `certificate root = H"…"`；第二个版本更新后不再弹钥匙串授权 |
+| B | 菜单栏与更新设置只按属性查询钥匙串条目（不取内容），只有检查更新时读取令牌；`pnpm release` 用受信任的本机证书“Dailybot Local Signing”签名，缺失时警告并退回 ad-hoc | 用临时钥匙串（不在用户搜索列表中）验证：对访问控制为空的条目做属性查询，立即返回“存在”且无授权弹窗，缺失条目返回“不存在”；`tests/release-signing.test.ts`；当前已安装的 `.1` 指定要求为 `cdhash H"…"`（ad-hoc，随构建变化） | 用户创建证书后连续发布两个版本：`codesign -d -r-` 的指定要求相同且为 `certificate root = H"…"`；第二个版本更新后不再弹钥匙串授权（结果：指定要求稳定为 `certificate leaf = H"…"`，但仍弹授权；令牌改为文件保存，见“复验进展”） |
 | C | 应用菜单“Dailybot”在“关于 Dailybot”下加入“检查更新”“更新设置…”，与菜单栏同名项共用处理；菜单栏改用黑色透明底的模板图标（`icons/tray-template.png`，36×36） | `cargo clippy`、`cargo test` 通过；图标渲染预览检查过 | 在已安装的应用里看应用菜单两项可用，菜单栏图标在深色和浅色菜单栏下都清晰 |
 | D | 回退完成（旧版本启动并清除记录）后同样只保留最近 3 份快照；任何时候都不删除 `pending-update.json` 指向的快照，记录无法读取时不清理 | `old_app_after_rollback_prunes_old_snapshots_but_keeps_the_restored_one`、`prune_never_removes_the_snapshot_the_marker_names`、`prune_removes_nothing_while_the_marker_is_unreadable` | 多次失败更新后 `snapshots/` 不超过 3 份 |
 
@@ -51,6 +51,7 @@
 ### 复验进展
 
 - `v0.20261019.2`（`7f0c069`）用本机证书签名：`Authority=Dailybot Local Signing`，指定要求为 `identifier "com.dailybot.desktop" and certificate leaf = H"d711d46e…"`（不再是 `cdhash`）。从 `.1` 应用内更新成功：应用与宿主均为 `.2`、健康正常、`personal` 数据完整、标记清除；更新后快照只保留 1 份（旧的验收快照已在此前移入废纸篓）。从 ad-hoc 的 `.1` 切换到证书签名的 `.2` 时按预期弹了一次钥匙串授权。
+- `.2 → .3`（同一证书签名，指定要求相同，均为 `certificate leaf = H"d711d46e…"`）更新后仍弹钥匙串授权，B 未解决。原因：没有 Apple 团队 ID 时钥匙串的分区 ID 退化为 `cdhash`，“始终允许”只对这一份构建有效，固定证书只稳定了指定要求。处理：令牌改存 `Dailybot Updates/github-release-token`（0600 文件），旧钥匙串条目在第一次检查更新时迁移一次后删除（分支 `fix/desktop-token-file`，单元测试覆盖保存、迁移、迁移失败重试和清除）；证书签名保留。**待复验**：从 `.3` 更新到包含此修改的版本时最多弹一次授权（迁移读取），之后的更新不再弹出，令牌文件权限为 0600、钥匙串条目已删除。
 - 应用菜单：已安装的 `.2` 二进制包含“检查更新”“更新设置…”，启动时注册了应用菜单；界面显示待用户目视确认（本会话没有桌面截图能力，`osascript` 无辅助功能权限，未授予）。
 
 **复验需要包含修复的基线**：回退后接手的是旧版本，旧版本处理“已回退”并执行之后的自动检查。已安装的 `.1` 没有这些修复，从它出发的回退仍会再次提示失败版本、不清理快照，菜单栏启动时仍读取令牌。复验 A、D（以及 B 的菜单栏部分）的顺序：先发布并安装包含修复的版本 N，再发布启动即失败的 N+1，验证回退到 N 之后的行为。B 的签名部分另需用证书连续发布两个版本。

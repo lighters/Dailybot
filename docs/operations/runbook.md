@@ -184,7 +184,13 @@ pnpm build && pnpm payload && pnpm tauri build
 
 ### 更新设置与令牌
 
-仓库是私有的，客户端需要一枚 GitHub fine-grained token 才能读 Release：只选 `lighters/Dailybot` 仓库，权限只给 Contents 只读。由你在“更新设置…”里粘贴，保存到 Keychain（服务 `com.dailybot.desktop`，账户 `github-release-token`）；不写入日志或磁盘文件。菜单栏和更新设置窗口只查询钥匙串条目是否存在，不读取令牌内容，也不弹出钥匙串解锁窗口，因此不会因此弹出钥匙串授权；只有真正检查更新时才读取令牌。查询本身出错时也显示为“自动更新未设置”。令牌缺失、过期或网络不通时，菜单栏更新状态行显示原因（缺令牌只在菜单栏显示，其他类别同一原因只通知一次）。保存令牌不会立刻触发检查，点“检查更新”即可。
+仓库是私有的，客户端需要一枚 GitHub fine-grained token 才能读 Release：只选 `lighters/Dailybot` 仓库，权限只给 Contents 只读。由你在“更新设置…”里粘贴，保存为 `~/Library/Application Support/Dailybot Updates/github-release-token`（文件 0600，目录 0700，先写临时文件再改名），与 `credentials.json` 中模型密钥的保护方式相同；令牌不写入日志，界面也不回显。
+
+不用钥匙串的原因：钥匙串的“始终允许”除了指定要求，还按分区 ID 记录应用；没有 Apple 团队 ID 的应用（ad-hoc 或本机自签名证书）分区 ID 退化为 `cdhash`，每个新版本都不同，所以即使用固定证书签名，每次更新后读取令牌仍会弹授权（2026-10-19 复验 `.2 → .3` 确认）。
+
+早期版本把令牌存在钥匙串（服务 `com.dailybot.desktop`，账户 `github-release-token`）。新版本只在真正检查更新、且令牌文件不存在时读取这一条目一次（这时可能弹一次授权），写入文件后删除钥匙串条目；写入失败时这次检查照常使用钥匙串中的令牌，下次检查再迁移。迁移前菜单栏只查询条目是否存在，不读取内容、不弹窗；查询出错时显示“自动更新未设置”。
+
+撤销令牌：在 GitHub“Settings → Developer settings → Fine-grained tokens”中删除它，再在“更新设置…”里点清除（删除令牌文件和可能残留的钥匙串条目），或手动 `rm ~/Library/Application\ Support/Dailybot\ Updates/github-release-token`。令牌缺失、过期或网络不通时，菜单栏更新状态行显示原因（缺令牌只在菜单栏显示，其他类别同一原因只通知一次）。保存令牌不会立刻触发检查，点“检查更新”即可。
 
 ### 更新流程
 
@@ -203,6 +209,7 @@ pnpm build && pnpm payload && pnpm tauri build
 | 更新前的应用 | `previous-app/Dailybot.app` |
 | 回退时出错版本留下的数据 | `failed-<时间>/` |
 | 最近一次回退的目标版本 | `failed-version` |
+| GitHub 更新令牌（0600） | `github-release-token` |
 
 任一步骤在替换应用之前失败，会清除记录、重新启动服务并提示“更新失败：…”，数据不变。
 
@@ -265,7 +272,7 @@ pnpm tauri signer generate -p "" -w ~/.tauri/dailybot-updater.key
 
 ### 一次性设置：代码签名证书
 
-钥匙串按应用的“指定要求”（designated requirement）记住“始终允许”。ad-hoc 签名的指定要求是 `cdhash H"…"`，每次构建都不同，所以每个新版本第一次读取更新令牌时都会再弹授权。用一张固定的本机自签名证书签名后，指定要求变为 `identifier "com.dailybot.desktop" and certificate root = H"…"`，跨版本不变。
+ad-hoc 签名的“指定要求”（designated requirement）是 `cdhash H"…"`，每次构建都不同。用一张固定的本机自签名证书签名后，指定要求变为 `identifier "com.dailybot.desktop" and certificate leaf = H"…"`，跨版本不变。这不足以让钥匙串的“始终允许”跨版本有效（没有团队 ID 时分区 ID 仍是 `cdhash`），所以更新令牌已改为文件保存，见“更新设置与令牌”；证书仍用于让应用身份跨版本保持一致。
 
 证书由用户自己创建，开发代理不创建也不导出它：
 
@@ -275,14 +282,14 @@ pnpm tauri signer generate -p "" -w ~/.tauri/dailybot-updater.key
 4. 核对：`security find-identity -v -p codesigning` 列出 `"Dailybot Local Signing"`。没有列出时 `pnpm release` 会退回 ad-hoc 签名。
 5. 第一次用这张证书构建时，`codesign` 会请求使用证书私钥，选“始终允许”。
 
-改用证书后，第一个签名版本仍会弹一次钥匙串授权（旧授权绑定的是 ad-hoc 签名），选“始终允许”；之后的版本应不再弹出。核对两次构建的指定要求相同：
+核对两次构建的指定要求相同：
 
 ```sh
 codesign -d -r- /Applications/Dailybot.app
 codesign -dvv /Applications/Dailybot.app
 ```
 
-第一条应显示 `certificate root = H"…"` 且哈希在两个版本间相同；第二条的 `Authority` 应为 `Dailybot Local Signing`，不再是 `Signature=adhoc`。证书只在本机有效，换电脑或证书丢失后重新创建即可，代价是再弹一次授权；它不能代替 Apple 公证，首次打开仍需“仍要打开”。
+第一条应显示 `certificate leaf = H"…"` 且哈希在两个版本间相同；第二条的 `Authority` 应为 `Dailybot Local Signing`，不再是 `Signature=adhoc`。证书只在本机有效，换电脑或证书丢失后重新创建即可；它不能代替 Apple 公证，首次打开仍需“仍要打开”。
 
 ## 新版工作台
 
