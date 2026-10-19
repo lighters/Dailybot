@@ -28,12 +28,15 @@ pub fn normalize(input: &str) -> Result<&str, &'static str> {
 
 /// Asks for the item's attributes only. Reading the secret needs Keychain authorization, which is bound to the
 /// app's signature and so is asked again after every ad-hoc signed build; showing "令牌已设置" must not prompt.
+/// Skipping authentication UI also keeps a locked keychain from raising an unlock dialog; any search error
+/// reads as "not set".
 pub fn exists() -> bool {
     ItemSearchOptions::new()
         .class(ItemClass::generic_password())
         .service(SERVICE)
         .account(ACCOUNT)
         .load_attributes(true)
+        .skip_authenticated_items(true)
         .search()
         .is_ok_and(|found| !found.is_empty())
 }
