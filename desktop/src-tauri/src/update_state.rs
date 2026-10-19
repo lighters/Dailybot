@@ -1,0 +1,405 @@
+//! File-system side of the update flow: data snapshots, the previous-app copy, the pending-update marker
+//! and the decision taken when the app starts after an update. No Tauri dependency, so it is testable alone.
+
+use std::fs;
+use std::io;
+use std::os::unix::fs::{symlink, PermissionsExt};
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+
+pub const UPDATE_SNAPSHOT_KEEP: usize = 3;
+const MARKER_FILE: &str = "pending-update.json";
+const SNAPSHOTS_DIR: &str = "snapshots";
+const SNAPSHOT_PREFIX: &str = "pre-";
+const PARTIAL_PREFIX: &str = ".partial-";
+const PREVIOUS_APP_DIR: &str = "previous-app";
+const APP_BUNDLE: &str = "Dailybot.app";
+const FAILED_PREFIX: &str = "failed-";
+const SNAPSHOT_MODE: u32 = 0o700;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Phase {
+    Prepared,
+    Installed,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Pending {
+    pub target: String,
+    pub previous: String,
+    pub data_dir: PathBuf,
+    pub snapshot: PathBuf,
+    pub phase: Phase,
+    pub rolled_back: bool,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum StartupAction {
+    None,
+    Confirm(Pending),
+    ResumeOld(Pending),
+    Rollback(Pending),
+    RolledBack(Pending),
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum ConfirmOutcome {
+    Updated,
+    RolledBack { kept: PathBuf },
+    RollbackFailed { snapshot: PathBuf },
+}
+
+pub fn on_startup(pending: Option<Pending>, running_version: &str) -> StartupAction {
+    let Some(pending) = pending else {
+        return StartupAction::None;
+    };
+    if pending.rolled_back && running_version == pending.previous {
+        StartupAction::RolledBack(pending)
+    } else if pending.phase == Phase::Prepared && running_version == pending.previous {
+        StartupAction::ResumeOld(pending)
+    } else if running_version == pending.target {
+        StartupAction::Confirm(pending)
+    } else {
+        StartupAction::Rollback(pending)
+    }
+}
+
+fn marker_path(updates_root: &Path) -> PathBuf {
+    updates_root.join(MARKER_FILE)
+}
+
+pub fn read_pending(updates_root: &Path) -> io::Result<Option<Pending>> {
+    match fs::read(marker_path(updates_root)) {
+        Ok(bytes) => serde_json::from_slice(&bytes)
+            .map(Some)
+            .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error)),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(error),
+    }
+}
+
+/// Written to a temp file and renamed, so a crash never leaves a half-written marker.
+pub fn write_pending(updates_root: &Path, pending: &Pending) -> io::Result<()> {
+    fs::create_dir_all(updates_root)?;
+    let bytes = serde_json::to_vec_pretty(pending).map_err(io::Error::other)?;
+    let temp = updates_root.join(format!("{MARKER_FILE}.tmp"));
+    fs::write(&temp, bytes)?;
+    fs::rename(temp, marker_path(updates_root))
+}
+
+pub fn clear_pending(updates_root: &Path) -> io::Result<()> {
+    match fs::remove_file(marker_path(updates_root)) {
+        Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
+        _ => Ok(()),
+    }
+}
+
+/// Recursive copy that keeps permission bits and copies symlinks as symlinks (app bundles rely on them).
+fn copy_tree(source: &Path, destination: &Path) -> io::Result<()> {
+    fs::create_dir(destination)?;
+    for entry in fs::read_dir(source)? {
+        let entry = entry?;
+        let target = destination.join(entry.file_name());
+        let kind = entry.file_type()?;
+        if kind.is_symlink() {
+            symlink(fs::read_link(entry.path())?, &target)?;
+        } else if kind.is_dir() {
+            copy_tree(&entry.path(), &target)?;
+        } else {
+            fs::copy(entry.path(), &target)?;
+        }
+    }
+    let mode = fs::metadata(source)?.permissions().mode();
+    fs::set_permissions(destination, fs::Permissions::from_mode(mode))
+}
+
+fn remove_if_exists(path: &Path) -> io::Result<()> {
+    match fs::remove_dir_all(path) {
+        Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
+        _ => Ok(()),
+    }
+}
+
+/// `now` must be filesystem-safe and sortable (for example 20261019T143000Z).
+pub fn snapshot_data_dir(data_dir: &Path, updates_root: &Path, target: &str, now: &str) -> io::Result<PathBuf> {
+    let snapshots = updates_root.join(SNAPSHOTS_DIR);
+    fs::create_dir_all(&snapshots)?;
+    let name = format!("{SNAPSHOT_PREFIX}{target}-{now}");
+    let partial = snapshots.join(format!("{PARTIAL_PREFIX}{name}"));
+    remove_if_exists(&partial)?;
+    copy_tree(data_dir, &partial)?;
+    fs::set_permissions(&partial, fs::Permissions::from_mode(SNAPSHOT_MODE))?;
+    let finished = snapshots.join(name);
+    fs::rename(partial, &finished)?;
+    Ok(finished)
+}
+
+fn snapshot_order(name: &str) -> (&str, &str) {
+    (name.rsplit('-').next().unwrap_or(name), name)
+}
+
+/// Best effort: a snapshot that cannot be removed is simply kept.
+pub fn prune_snapshots(updates_root: &Path, keep: usize) {
+    let Ok(entries) = fs::read_dir(updates_root.join(SNAPSHOTS_DIR)) else {
+        return;
+    };
+    let mut snapshots: Vec<(String, PathBuf)> = entries
+        .flatten()
+        .filter(|entry| entry.file_type().map(|kind| kind.is_dir()).unwrap_or(false))
+        .filter_map(|entry| Some((entry.file_name().into_string().ok()?, entry.path())))
+        .filter(|(name, _)| name.starts_with(SNAPSHOT_PREFIX))
+        .collect();
+    snapshots.sort_by(|a, b| snapshot_order(&b.0).cmp(&snapshot_order(&a.0)));
+    for (_, path) in snapshots.into_iter().skip(keep) {
+        let _ = fs::remove_dir_all(path);
+    }
+}
+
+pub fn save_previous_app(app_path: &Path, updates_root: &Path) -> io::Result<()> {
+    let folder = updates_root.join(PREVIOUS_APP_DIR);
+    fs::create_dir_all(&folder)?;
+    let partial = folder.join(format!("{PARTIAL_PREFIX}{APP_BUNDLE}"));
+    remove_if_exists(&partial)?;
+    copy_tree(app_path, &partial)?;
+    let saved = folder.join(APP_BUNDLE);
+    remove_if_exists(&saved)?;
+    fs::rename(partial, saved)
+}
+
+/// The current directory is kept as a sibling `failed-<now>` for later inspection; returns where it went.
+pub fn restore_data_dir(data_dir: &Path, snapshot: &Path, now: &str) -> io::Result<PathBuf> {
+    let kept = data_dir.with_file_name(format!("{FAILED_PREFIX}{now}"));
+    if data_dir.exists() {
+        fs::rename(data_dir, &kept)?;
+    }
+    copy_tree(snapshot, data_dir)?;
+    Ok(kept)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::{AtomicU32, Ordering};
+
+    static COUNTER: AtomicU32 = AtomicU32::new(0);
+
+    struct Sandbox(PathBuf);
+
+    impl Sandbox {
+        fn new() -> Self {
+            let id = COUNTER.fetch_add(1, Ordering::SeqCst);
+            let path = std::env::temp_dir().join(format!("dailybot-update-state-{}-{id}", std::process::id()));
+            fs::create_dir_all(&path).unwrap();
+            Sandbox(path)
+        }
+    }
+
+    impl Drop for Sandbox {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn mode(path: &Path) -> u32 {
+        fs::metadata(path).unwrap().permissions().mode() & 0o777
+    }
+
+    fn pending(phase: Phase, rolled_back: bool) -> Pending {
+        Pending {
+            target: "0.20261019.2".into(),
+            previous: "0.20261019.1".into(),
+            data_dir: PathBuf::from("/data"),
+            snapshot: PathBuf::from("/snap"),
+            phase,
+            rolled_back,
+        }
+    }
+
+    fn make_data(root: &Path) -> PathBuf {
+        let data = root.join("data");
+        fs::create_dir_all(data.join("my folder")).unwrap();
+        fs::write(data.join("credentials.json"), "secret").unwrap();
+        fs::set_permissions(data.join("credentials.json"), fs::Permissions::from_mode(0o600)).unwrap();
+        fs::write(data.join("my folder").join("a b.txt"), "x").unwrap();
+        data
+    }
+
+    #[test]
+    fn snapshot_copies_everything_and_keeps_modes() {
+        let sandbox = Sandbox::new();
+        let data = make_data(&sandbox.0);
+        let root = sandbox.0.join("updates");
+        let snap = snapshot_data_dir(&data, &root, "0.20261019.2", "20261019T143000Z").unwrap();
+        assert_eq!(snap, root.join("snapshots/pre-0.20261019.2-20261019T143000Z"));
+        assert_eq!(fs::read_to_string(snap.join("credentials.json")).unwrap(), "secret");
+        assert_eq!(mode(&snap.join("credentials.json")), 0o600);
+        assert_eq!(fs::read_to_string(snap.join("my folder/a b.txt")).unwrap(), "x");
+        assert_eq!(mode(&snap), 0o700);
+    }
+
+    #[test]
+    fn interrupted_snapshot_is_never_picked_up_as_complete() {
+        let sandbox = Sandbox::new();
+        let root = sandbox.0.join("updates");
+        let partial = root.join("snapshots/.partial-pre-0.1.0-20261019T143000Z");
+        fs::create_dir_all(&partial).unwrap();
+        for name in ["pre-0.1.0-20261019T100000Z", "pre-0.1.0-20261019T110000Z"] {
+            fs::create_dir_all(root.join("snapshots").join(name)).unwrap();
+        }
+        prune_snapshots(&root, 1);
+        assert!(partial.exists(), "partial dirs are not snapshots and are left alone");
+        assert!(!root.join("snapshots/pre-0.1.0-20261019T100000Z").exists());
+        assert!(root.join("snapshots/pre-0.1.0-20261019T110000Z").exists());
+    }
+
+    #[test]
+    fn snapshot_replaces_a_stale_partial_copy() {
+        let sandbox = Sandbox::new();
+        let data = make_data(&sandbox.0);
+        let root = sandbox.0.join("updates");
+        let stale = root.join("snapshots/.partial-pre-1.0.0-T1/junk");
+        fs::create_dir_all(&stale).unwrap();
+        let snap = snapshot_data_dir(&data, &root, "1.0.0", "T1").unwrap();
+        assert!(!snap.join("junk").exists());
+        assert!(!root.join("snapshots/.partial-pre-1.0.0-T1").exists());
+    }
+
+    #[test]
+    fn prune_keeps_three_newest() {
+        let sandbox = Sandbox::new();
+        let root = sandbox.0.join("updates");
+        let names = [
+            "20261019T010000Z",
+            "20261019T020000Z",
+            "20261019T030000Z",
+            "20261019T040000Z",
+            "20261019T050000Z",
+        ];
+        for name in names {
+            fs::create_dir_all(root.join("snapshots").join(format!("pre-0.1.0-{name}"))).unwrap();
+        }
+        fs::create_dir_all(root.join("snapshots/other")).unwrap();
+        prune_snapshots(&root, UPDATE_SNAPSHOT_KEEP);
+        let mut left: Vec<String> = fs::read_dir(root.join("snapshots"))
+            .unwrap()
+            .map(|e| e.unwrap().file_name().into_string().unwrap())
+            .collect();
+        left.sort();
+        assert_eq!(
+            left,
+            vec![
+                "other",
+                "pre-0.1.0-20261019T030000Z",
+                "pre-0.1.0-20261019T040000Z",
+                "pre-0.1.0-20261019T050000Z"
+            ]
+        );
+    }
+
+    #[test]
+    fn restore_moves_current_aside_then_copies_snapshot() {
+        let sandbox = Sandbox::new();
+        let data = make_data(&sandbox.0);
+        let root = sandbox.0.join("updates");
+        let snap = snapshot_data_dir(&data, &root, "1.0.0", "T1").unwrap();
+        fs::write(data.join("credentials.json"), "broken").unwrap();
+        let kept = restore_data_dir(&data, &snap, "T2").unwrap();
+        assert_eq!(kept, sandbox.0.join("failed-T2"));
+        assert_eq!(fs::read_to_string(kept.join("credentials.json")).unwrap(), "broken");
+        assert_eq!(fs::read_to_string(data.join("credentials.json")).unwrap(), "secret");
+        assert_eq!(mode(&data.join("credentials.json")), 0o600);
+    }
+
+    #[test]
+    fn restore_without_current_dir_just_copies() {
+        let sandbox = Sandbox::new();
+        let data = make_data(&sandbox.0);
+        let snap = snapshot_data_dir(&data, &sandbox.0.join("updates"), "1.0.0", "T1").unwrap();
+        fs::remove_dir_all(&data).unwrap();
+        restore_data_dir(&data, &snap, "T2").unwrap();
+        assert!(data.join("credentials.json").exists());
+        assert!(!sandbox.0.join("failed-T2").exists());
+    }
+
+    #[test]
+    fn save_previous_app_keeps_symlinks_and_exec_bits_and_replaces_old_copy() {
+        let sandbox = Sandbox::new();
+        let app = sandbox.0.join("Dailybot.app");
+        fs::create_dir_all(app.join("Contents/MacOS")).unwrap();
+        let exe = app.join("Contents/MacOS/dailybot");
+        fs::write(&exe, "bin").unwrap();
+        fs::set_permissions(&exe, fs::Permissions::from_mode(0o755)).unwrap();
+        symlink("MacOS/dailybot", app.join("Contents/link")).unwrap();
+        let root = sandbox.0.join("updates");
+        fs::create_dir_all(root.join("previous-app/Dailybot.app")).unwrap();
+        fs::write(root.join("previous-app/Dailybot.app/old"), "old").unwrap();
+        save_previous_app(&app, &root).unwrap();
+        let saved = root.join("previous-app/Dailybot.app");
+        assert!(!saved.join("old").exists());
+        assert_eq!(mode(&saved.join("Contents/MacOS/dailybot")), 0o755);
+        let link = saved.join("Contents/link");
+        assert!(fs::symlink_metadata(&link).unwrap().file_type().is_symlink());
+        assert_eq!(fs::read_link(&link).unwrap(), PathBuf::from("MacOS/dailybot"));
+    }
+
+    #[test]
+    fn startup_without_marker_does_nothing() {
+        assert_eq!(on_startup(None, "0.20261019.1"), StartupAction::None);
+    }
+
+    #[test]
+    fn startup_interrupted_before_install_resumes_old() {
+        let marker = pending(Phase::Prepared, false);
+        assert_eq!(
+            on_startup(Some(marker.clone()), "0.20261019.1"),
+            StartupAction::ResumeOld(marker)
+        );
+    }
+
+    #[test]
+    fn startup_on_target_version_confirms() {
+        let marker = pending(Phase::Installed, false);
+        assert_eq!(
+            on_startup(Some(marker.clone()), "0.20261019.2"),
+            StartupAction::Confirm(marker)
+        );
+    }
+
+    #[test]
+    fn startup_on_unexpected_version_rolls_back() {
+        let marker = pending(Phase::Installed, false);
+        assert_eq!(
+            on_startup(Some(marker.clone()), "0.20261019.9"),
+            StartupAction::Rollback(marker)
+        );
+    }
+
+    #[test]
+    fn startup_after_rollback_reports_rollback() {
+        let marker = pending(Phase::Installed, true);
+        assert_eq!(
+            on_startup(Some(marker.clone()), "0.20261019.1"),
+            StartupAction::RolledBack(marker)
+        );
+    }
+
+    #[test]
+    fn marker_roundtrips_through_json() {
+        let sandbox = Sandbox::new();
+        let marker = pending(Phase::Installed, true);
+        assert_eq!(read_pending(&sandbox.0).unwrap(), None);
+        write_pending(&sandbox.0, &marker).unwrap();
+        assert_eq!(read_pending(&sandbox.0).unwrap(), Some(marker));
+        clear_pending(&sandbox.0).unwrap();
+        clear_pending(&sandbox.0).unwrap();
+        assert_eq!(read_pending(&sandbox.0).unwrap(), None);
+    }
+
+    #[test]
+    fn corrupt_marker_reports_invalid_data() {
+        let sandbox = Sandbox::new();
+        fs::write(sandbox.0.join("pending-update.json"), "{nope").unwrap();
+        assert_eq!(read_pending(&sandbox.0).unwrap_err().kind(), io::ErrorKind::InvalidData);
+    }
+}

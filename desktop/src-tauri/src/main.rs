@@ -3,6 +3,8 @@ mod host;
 mod startup;
 mod token;
 mod tray;
+#[allow(dead_code)] // wired into the updater in the next task
+mod update_state;
 
 use std::process::ExitCode;
 
