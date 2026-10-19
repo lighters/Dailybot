@@ -25,7 +25,8 @@ type Name =
   | 'moon'
   | 'sliders'
   | 'bars'
-  | 'download';
+  | 'download'
+  | 'back';
 const paths: Record<Name, string> = {
   spark: 'M8 5 5 19M16 5l-3 14',
   plus: 'M12 5v14M5 12h14',
@@ -47,6 +48,7 @@ const paths: Record<Name, string> = {
   sun: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8M12 2v2M12 20v2M5 5l1.4 1.4M17.6 17.6 19 19M2 12h2M20 12h2M5 19l1.4-1.4M17.6 6.4 19 5',
   sliders: 'M4 7h10M18 7h2M4 17h4M12 17h8M14 4v6M8 14v6',
   bars: 'M5 20V11M12 20V5M19 20v-6',
+  back: 'm15 6-6 6 6 6',
   download: 'M12 4v11M7 10l5 5 5-5M5 20h14',
   moon: 'M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5',
   contrast: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M12 3v18',

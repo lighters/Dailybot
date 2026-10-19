@@ -8,7 +8,7 @@ import { BotProfile } from './BotProfile';
 import { TaskPanel } from './TaskPanel';
 import { SettingsDialog, settingsHash, settingsSectionFromHash, type SettingsSectionId } from './SettingsDialog';
 import { SettingsContext, type SettingsHooks } from './settings-context';
-import { BotDetails, type DetailsTab, type RoutineDraft } from './BotDetails';
+import { BotDetails, type RoutineDraft } from './BotDetails';
 import { deliverableTitle, type Deliverable, type DeliverableListing } from '../../src/contracts/deliverable';
 import { ResultsPanel } from './ResultsPanel';
 import { linkNeedsWeb } from './capability-view';
@@ -71,7 +71,6 @@ export function App() {
   const [importing, setImporting] = useState(false);
   const libraryInput = useRef<HTMLInputElement>(null);
   const [detailsOpen, setDetailsOpen] = useState(false);
-  const [detailsTab, setDetailsTab] = useState<DetailsTab>('Details');
   const [settings, setSettings] = useState(() => settingsSectionFromHash(location.hash));
   // Empty until /api/status answers, so neither the connected nor the simulation UI is shown on a guess.
   const [mode, setMode] = useState('');
@@ -729,15 +728,12 @@ export function App() {
     )}
     {detailsOpen && current && (
       <BotDetails
-        key={`${current.botId}:${routineDraft?.taskId ?? ''}:${detailsTab}`}
-        initialTab={detailsTab}
+        key={`${current.botId}:${routineDraft?.taskId ?? ''}`}
         bot={current}
         tasks={chat?.tasks ?? []}
         routineDraft={routineDraft}
-        onClose={() => { setDetailsOpen(false); setRoutineDraft(undefined); setDetailsTab('Details'); }}
-        onUpdated={onUpdated}
-        onRetry={id => void retryReply(id)}
-        retryingTaskId={retryingTaskId}
+        onClose={() => { setDetailsOpen(false); setRoutineDraft(undefined); }}
+        onEdit={() => setEditing(true)}
         onOpenTask={openTask}
       />
     )}

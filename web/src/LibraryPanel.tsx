@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { Icon } from './icons';
 import { api, ApiError } from './api';
 import { newRequestId } from './request-id';
 import { readLibraryFile, type LibraryImport } from './library-import';
@@ -35,6 +36,35 @@ function date(value: string) {
     hour: '2-digit',
     minute: '2-digit',
   });
+}
+
+const DAY_MS = 86_400_000;
+const WEEK_DAYS = 7;
+const shanghaiDay = (value: Date) => value.toLocaleDateString('zh-CN', { timeZone: 'Asia/Shanghai' });
+const changedAt = (note: LibraryEntry) => note.updatedAt ?? note.createdAt;
+
+export type LibraryGroup = { label: '今天' | '本周' | '更早'; entries: LibraryEntry[] };
+
+/** Groups by last change on the Shanghai calendar, newest first, like Grok Bot's Library. */
+export function groupByRecency(entries: readonly LibraryEntry[], now: Date): LibraryGroup[] {
+  const groups: LibraryGroup[] = [
+    { label: '今天', entries: [] },
+    { label: '本周', entries: [] },
+    { label: '更早', entries: [] },
+  ];
+  const sorted = [...entries].sort((a, b) => Date.parse(changedAt(b)) - Date.parse(changedAt(a)));
+  for (const entry of sorted) {
+    const at = new Date(changedAt(entry));
+    const index = shanghaiDay(at) === shanghaiDay(now) ? 0 : now.getTime() - at.getTime() < WEEK_DAYS * DAY_MS ? 1 : 2;
+    groups[index].entries.push(entry);
+  }
+  return groups.filter(group => group.entries.length > 0);
+}
+
+export function fileKind(note: LibraryEntry): string {
+  if (note.document) return DOCUMENT_KINDS[note.document.kind] === 'Word' ? 'DOC' : 'PDF';
+  const extension = note.fileName?.split('.').pop();
+  return note.fileName && extension ? extension.toUpperCase() : '笔记';
 }
 
 export function LibraryNoteCard({
@@ -98,6 +128,7 @@ export function LibraryPanel({
   const fileInput = useRef<HTMLInputElement>(null);
   const createIntent = useRef<{ signature: string; id: string } | undefined>(undefined);
   const importIntent = useRef<{ signature: string; id: string } | undefined>(undefined);
+  const [opened, setOpened] = useState<string>();
   function requestId(ref: typeof createIntent, signature: string) {
     if (ref.current?.signature !== signature) ref.current = { signature, id: newRequestId() };
     return ref.current.id;
@@ -178,18 +209,15 @@ export function LibraryPanel({
     await onRefresh();
   }
   return (
-    <section className="details-section library-panel">
-      <div className="details-section-heading">
-        <h3>
-          资料 <span>{entries?.length ?? '–'}</span>
-        </h3>
+    <section className="panel-group library-panel">
+      <div className="library-actions">
         <button disabled={busy || !active} aria-label="添加资料笔记" onClick={() => openEditor()}>
-          ＋
+          <Icon name="plus"/>笔记
+        </button>
+        <button disabled={busy || !active} onClick={() => fileInput.current?.click()}>
+          <Icon name="download"/>导入文件
         </button>
       </div>
-      <p className="details-caption">
-        最近 6 条资料供新任务参考，每条最多取前 2,000 字。提交任务时会保留当时的版本，后续编辑不改变任务输入。
-      </p>
       <input
         ref={fileInput}
         className="library-file-input"
@@ -210,12 +238,6 @@ export function LibraryPanel({
             });
         }}
       />
-      <button className="library-import-button" disabled={busy || !active} onClick={() => fileInput.current?.click()}>
-        导入文件
-      </button>
-      <p className="details-caption library-import-hint">
-        文本 .txt / .md / .csv：UTF-8、64 KiB 内、12,000 字内。文档 .pdf / .docx：8 MiB 内，提取文字并保留前 60,000 字；扫描件暂不支持。
-      </p>
       {error && (
         <p className="details-error library-error" role="alert">
           {error}
@@ -326,26 +348,53 @@ export function LibraryPanel({
           </button>
         </div>
       )}
-      {entries?.map(note => (
-        <LibraryNoteCard
-          key={note.id}
-          note={note}
-          botId={botId}
-          busy={busy}
-          active={active}
-          onEdit={() => {
-            if (note.document) void mutate(() => openDocumentEditor(note));
-            else openEditor(note);
-          }}
-          onDelete={() =>
-            void mutate(async () => {
-              await api(`/api/bots/${encodeURIComponent(botId)}/library/${encodeURIComponent(note.id)}`, {}, 'DELETE');
-              if (editor?.id === note.id) setEditor(undefined);
-              await onRefresh();
-            })
-          }
-        />
+      {entries && groupByRecency(entries, new Date()).map(group => (
+        <div className="library-group" key={group.label}>
+          <h4>{group.label}</h4>
+          <div className="panel-card">
+            {group.entries.map(note => (
+              <div key={note.id}>
+                <button
+                  className="library-row"
+                  aria-expanded={opened === note.id}
+                  onClick={() => setOpened(opened === note.id ? undefined : note.id)}
+                >
+                  <span className="library-tile" aria-hidden="true">{fileKind(note)}</span>
+                  <span className="library-row-text">
+                    <span>{note.title}</span>
+                    <small>{date(changedAt(note))} · 第 {note.revision ?? 1} 版</small>
+                  </span>
+                </button>
+                {opened === note.id && (
+                  <LibraryNoteCard
+                    note={note}
+                    botId={botId}
+                    busy={busy}
+                    active={active}
+                    onEdit={() => {
+                      if (note.document) void mutate(() => openDocumentEditor(note));
+                      else openEditor(note);
+                    }}
+                    onDelete={() =>
+                      void mutate(async () => {
+                        await api(`/api/bots/${encodeURIComponent(botId)}/library/${encodeURIComponent(note.id)}`, {}, 'DELETE');
+                        if (editor?.id === note.id) setEditor(undefined);
+                        await onRefresh();
+                      })
+                    }
+                  />
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
       ))}
+      <p className="panel-caption library-caption">
+        最近 6 条资料会作为参考随新任务发给助手，每条取前 2,000 字；任务保留提交时的版本。
+      </p>
+      <p className="details-caption library-import-hint">
+        文本 .txt / .md / .csv：UTF-8、64 KiB 内、12,000 字内。文档 .pdf / .docx：8 MiB 内，提取文字并保留前 60,000 字；扫描件暂不支持。
+      </p>
     </section>
   );
 }

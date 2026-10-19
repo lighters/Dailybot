@@ -15,21 +15,21 @@ const ENGLISH_LABELS = [
 
 describe('interface language', () => {
   it('names the details panel, tabs and sections in Chinese', () => {
-    const html = renderToStaticMarkup(createElement(BotDetails, { bot: main, tasks: [], onClose() {}, onUpdated() {} }));
-    for (const label of ['助手详情', '主助手', '概览', '资料', '运行设备', '例行任务', '工作记录']) expect(html).toContain(label);
+    const html = renderToStaticMarkup(createElement(BotDetails, { bot: main, tasks: [], onClose() {} }));
+    for (const label of ['助手详情', '主助手', '概览', '资料', '电脑', '例行任务', '能力']) expect(html).toContain(label);
     for (const label of ENGLISH_LABELS) expect(html).not.toContain(label);
     const specialistBot = { ...main, isMain: false };
-    const specialist = renderToStaticMarkup(createElement(BotDetails, { bot: specialistBot, tasks: [], onClose() {}, onUpdated() {} }));
+    const specialist = renderToStaticMarkup(createElement(BotDetails, { bot: specialistBot, tasks: [], onClose() {} }));
     expect(specialist).toContain('专业助手');
   });
 });
 
 describe('division of work', () => {
   it('explains what the main assistant and a specialist each do, and what a specialist can see', () => {
-    const mainHtml = renderToStaticMarkup(createElement(BotDetails, { bot: main, tasks: [], onClose() {}, onUpdated() {} }));
+    const mainHtml = renderToStaticMarkup(createElement(BotDetails, { bot: main, tasks: [], onClose() {} }));
     expect(mainHtml).toContain('接收你的目标，可以把明确的子任务交给专业助手');
     const specialistBot = { ...main, isMain: false };
-    const specialist = renderToStaticMarkup(createElement(BotDetails, { bot: specialistBot, tasks: [], onClose() {}, onUpdated() {} }));
+    const specialist = renderToStaticMarkup(createElement(BotDetails, { bot: specialistBot, tasks: [], onClose() {} }));
     expect(specialist).toContain('只看到那次的目标和资料，不读你和主助手的聊天');
   });
 });
