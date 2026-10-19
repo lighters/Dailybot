@@ -12,6 +12,7 @@ import { PiAdapter, type TestHooks } from '../runtime/pi-adapter.js';
 import { RequestBudget } from '../runtime/budget.js';
 import { Dispatcher } from '../tasks/dispatcher.js';
 import { ModelService } from '../models/service.js';
+import { parseGatewayUrl } from '../models/free-model.js';
 import { WorkspaceService } from '../bots/workspace.js';
 import { LibraryService } from '../bots/library.js';
 import { DeliverableService } from '../tasks/deliverables.js';
@@ -42,6 +43,8 @@ export interface AppOptions {
   computerShell?: string;
   /** Test-only home directory that bounds command working directories. */
   computerHome?: string;
+  /** Built-in free model gateway; defaults to DAILYBOT_FREE_GATEWAY_URL, and an untrusted value leaves it unconfigured. */
+  freeGatewayUrl?: string;
 }
 
 const LOGIN_SHELL = '/bin/zsh';
@@ -61,7 +64,9 @@ export async function openApplication(options: AppOptions) {
     store.db.prepare("UPDATE calls SET status='interrupted' WHERE status='reserved'").run();
     const bots = new BotService(store);
     const capabilities = new BotCapabilityService(store, bots);
-    modelService = new ModelService(dir, store, new RequestBudget(store, options.testHooks), options.testProviders);
+    const freeGatewayUrl = parseGatewayUrl(options.freeGatewayUrl ?? process.env.DAILYBOT_FREE_GATEWAY_URL);
+    const budget = new RequestBudget(store, options.testHooks);
+    modelService = new ModelService(dir, store, budget, options.testProviders, freeGatewayUrl);
     const models = modelService;
     const { health, router } = models;
     await models.refreshCatalog();

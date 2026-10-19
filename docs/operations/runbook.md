@@ -364,3 +364,83 @@ macOS 代理模式下，Pi OAuth 刷新端点也沿用现有系统 curl 传输�
 正常重启和強杀后，已有任务继续原 Task/Conversation；已保存的模型结果直接回传，不重新调用。若请求发出后结果尚未持久化，恢复可能重新请求模型；旧请求记为 interrupted并计入预算。任务和最终聊天结果仍按固定身份去重。宿主离线期间无法执行，到期错过的计划在启动后合并补跑一次，后续时间推进到将来。预算耗尽延后入队，恢复可用预算后继续。
 
 同一局域网 HTTP 页面使用安全随机UUID兼容手机浏览器；Wi-Fi变更请在Computer面板获取当前地址，更新允许地址后重新配对。详情见routine-execution-acceptance.md。
+
+## 免费模型网关
+
+网关是独立的服务端进程（`src/gateway/`），代 Dailybot 用户转发到 MiniMax 并按设备令牌限额。本节只描述运行方式，不代表已经部署；生产服务器、域名和上线时间由 Owner 另行确认。
+
+### 环境文件
+
+在服务器上由 Owner 本人创建 `/etc/dailybot-gateway.env`，权限 600，所有者为运行网关的用户。密钥只在服务器上填写，不经过聊天、仓库、CI 或截图：
+
+```sh
+MINIMAX_API_KEY=<由 Owner 在服务器上填写>
+GATEWAY_DATA_DIR=/var/lib/dailybot-gateway
+GATEWAY_PORT=8787
+GATEWAY_HOST=127.0.0.1
+```
+
+缺少 `MINIMAX_API_KEY` 或 `GATEWAY_DATA_DIR` 时进程以非 0 退出码退出，信息不含密钥片段。上游地址固定为 `https://api.minimaxi.com/anthropic`，不可配置。日志只记录方法、路径（不含查询串）、状态码和耗时，不记录请求与回复正文、客户端地址或令牌。
+
+### 启动
+
+```sh
+set -a; . /etc/dailybot-gateway.env; set +a
+pnpm gateway
+```
+
+用 systemd 时在 unit 里写 `EnvironmentFile=/etc/dailybot-gateway.env`，`ExecStart` 为 `pnpm gateway`。收到 SIGTERM / SIGINT 会先停止接收请求，再关闭数据库。
+
+同一个数据目录只能有一个网关进程。启动时会把上次遗留的 pending 预留标记为 interrupted（仍计入次数），所以不要让两个进程共用同一目录，也不要在网关运行时从另一台机器写同一份文件。
+
+### 反向代理与 HTTPS
+
+网关默认只监听 `127.0.0.1`，由反向代理终止 TLS。Caddy 示例（`gateway.example.com` 换成实际域名，证书由 Caddy 自动向 Let's Encrypt 申请并续期）：
+
+```
+gateway.example.com {
+    reverse_proxy 127.0.0.1:8787 {
+        flush_interval -1
+    }
+}
+```
+
+`flush_interval -1` 保证流式回复不被缓冲。使用 Nginx 时同样需要关闭 `proxy_buffering`，并通过 certbot 申请 Let's Encrypt 证书。请求体上限为 2 MiB，代理的上限不得低于此值。
+
+### 管理命令
+
+管理命令直接打开同一个 SQLite 文件，不经过 HTTP，只能在服务器本机运行，需要同一个 `GATEWAY_DATA_DIR`。数据库只由网关创建，所以网关至少启动过一次后才能使用管理命令；目录中没有 `gateway.sqlite` 时命令直接报错退出，不会新建空库。撤销不存在的 id 会提示“未找到该 id”并以非零状态退出：
+
+```sh
+pnpm gateway:admin invite <名称>        # 创建邀请码，只显示一次
+pnpm gateway:admin users                # 用户与今日用量
+pnpm gateway:admin revoke-user <id>     # 撤销用户及其全部设备
+pnpm gateway:admin revoke-device <id>   # 撤销单个设备
+pnpm gateway:admin settings             # 查看设置
+pnpm gateway:admin set <键> <值>        # perUserDaily / perUserConcurrency / globalDaily / globalMonthly
+pnpm gateway:admin pause                # 总开关：暂停；resume 恢复
+```
+
+默认每用户每上海自然日 100 次、并发 2，全体每日 2000、每月 30000。设置修改后立即对新请求生效。邀请码只存哈希，丢失后重新创建。
+
+### 备份与恢复
+
+每天备份一次 SQLite（在线备份，网关无需停止）：
+
+```sh
+sqlite3 "$GATEWAY_DATA_DIR/gateway.sqlite" ".backup '/var/backups/dailybot-gateway/gateway-$(date +%F).sqlite'"
+```
+
+备份文件含用户名与哈希后的令牌，权限设为 600，不放入仓库。恢复时先停止网关，用备份替换 `gateway.sqlite`，删除遗留的 `gateway.sqlite-wal` 和 `gateway.sqlite-shm`，再启动。备份里的撤销记录一并恢复，所以备份之前已撤销的设备和用户保持撤销；备份之后新发的邀请码、新绑定的设备和新增用量会丢失，需要重新发放，用量按备份时刻重新计数。
+
+## 免费模型（宿主侧）
+
+宿主通过环境变量 `DAILYBOT_FREE_GATEWAY_URL` 找到网关（运行方式见上文“免费模型网关”）。只接受 `https://`；`http://` 仅允许 `127.0.0.1` 与 `localhost`，用于本机联调。未设置或值无效时宿主不注册免费 provider，界面显示“免费模型暂未开放”。`pnpm service install` 在安装时的环境里设置了该变量就会把它写入 launchd 服务定义；之后修改地址需要在新环境里重新运行 `pnpm service install`。
+
+宿主提供三个接口，设备令牌只保存在 `credentials.json`，不会返回给浏览器：
+
+- `POST /api/models/free/redeem`，body 为 `{code}`：向网关兑换邀请码，设备名取本机 hostname；成功后连接 `dailybot-free`。
+- `GET /api/models/free/usage`：读取今日已用次数和服务状态；网关不可达时返回“暂时无法读取免费额度”，不返回旧数字。
+- `DELETE /api/models/free`：断开并清除本机令牌，网关不可达时同样可以断开。
+
+免费模型只在自动选型的其他候选都不可用时作为最后兜底。当日用户额度用完后，路由在上海自然日内不再选它；网关暂停或全局额度用完时，路由 15 分钟后重试。验收状态见 [免费模型验收记录](free-model-acceptance.md)，网关尚未部署。

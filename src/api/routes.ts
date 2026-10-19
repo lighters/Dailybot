@@ -34,6 +34,13 @@ const API_KEY_BODY_SCHEMA = {
   additionalProperties: false,
   properties: { key: { type: 'string', minLength: 1, maxLength: API_KEY_MAX_LENGTH, pattern: '\\S' } },
 };
+const INVITE_CODE_MAX_LENGTH = 64;
+const REDEEM_BODY_SCHEMA = {
+  type: 'object',
+  required: ['code'],
+  additionalProperties: false,
+  properties: { code: { type: 'string', minLength: 1, maxLength: INVITE_CODE_MAX_LENGTH, pattern: '\\S' } },
+};
 const requestId = { type: 'string', minLength: 1, maxLength: 160 };
 const RECENT_COMMANDS = 5;
 const LOCAL_ONLY = '请在这台电脑上操作';
@@ -68,7 +75,9 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
       return;
     }
     const status = error instanceof AppError ? error.statusCode : error.validation ? 400 : 500;
-    reply.code(status).send({ error: status < 500 ? error.message : '服务暂时无法处理请求，请重试' });
+    // AppError messages are written for users; any other server failure may carry internals and stays generic.
+    const readable = error instanceof AppError || status < 500;
+    reply.code(status).send({ error: readable ? error.message : '服务暂时无法处理请求，请重试' });
   });
   server.get('/api/devices/status', async (request, reply) => {
     reply.header('cache-control', 'no-store');
@@ -193,6 +202,13 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
     async request => app.models.saveApiKey(request.params.providerId, request.body.key)
   );
   server.delete<ProviderParams>(connection, async request => app.models.disconnect(request.params.providerId));
+  server.post<{ Body: { code: string } }>(
+    '/api/models/free/redeem',
+    { schema: { body: REDEEM_BODY_SCHEMA } },
+    async request => app.models.redeemFree(request.body.code.trim())
+  );
+  server.get('/api/models/free/usage', async () => app.models.freeUsage());
+  server.delete('/api/models/free', async () => app.models.disconnectFree());
   server.get('/api/templates', async () => templates);
   server.get('/api/bots', async () => ({ bots: app.bots.list(), activity: app.store.botActivity() }));
   server.post<{ Body: CreateBotInput & { requestId: string } }>('/api/bots', { schema: { body: {

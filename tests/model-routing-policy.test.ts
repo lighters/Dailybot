@@ -328,3 +328,27 @@ test('release dates and parameter sizes in ids are not read as generations', () 
   const sized = [strong('ministral-3b', 50), strong('ministral-14b', 20)];
   expect(ids(sized, 'strong')).toEqual(['mistral/ministral-3b', 'mistral/ministral-14b']);
 });
+
+const FREE_MODEL = model('dailybot-free', 'dailybot-free', { outputPrice: 1.2, reasoning: true });
+const TIERS: readonly Tier[] = ['strong', 'fast', 'economy'];
+
+test('own models outrank the free model in every tier', () => {
+  const own = model('openai', 'gpt-x', { outputPrice: 10 });
+  for (const tier of TIERS) expect(ids([FREE_MODEL, own], tier)).toEqual(['openai/gpt-x']);
+});
+
+test('free model fills every tier when nothing else is connected', () => {
+  for (const tier of TIERS) {
+    expect(rankCandidates([FREE_MODEL], NO_HEALTH, tier, NOW)).toEqual([
+      { providerId: 'dailybot-free', modelId: 'dailybot-free', subscription: false, crossTier: false },
+    ]);
+  }
+});
+
+test('own provider needing reauth lets the free model in', () => {
+  const own = model('openai', 'gpt-x', { outputPrice: 10 });
+  const ownRevoked: HealthSnapshot = { failures: {}, needsReauth: new Set(['openai']) };
+  for (const tier of TIERS) expect(ids([FREE_MODEL, own], tier, ownRevoked)).toEqual(['dailybot-free/dailybot-free']);
+  const bothRevoked: HealthSnapshot = { failures: {}, needsReauth: new Set(['openai', 'dailybot-free']) };
+  expect(ids([FREE_MODEL, own], 'fast', bothRevoked)).toEqual([]);
+});

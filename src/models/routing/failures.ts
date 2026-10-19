@@ -1,13 +1,23 @@
 export type FallbackReason = 'auth' | 'network' | 'rate_limit' | 'server_error'
-  | 'model_unavailable' | 'unsupported_feature' | 'context_overflow';
+  | 'model_unavailable' | 'unsupported_feature' | 'context_overflow' | 'free_quota';
 
 export interface FailureSignal {
   status?: number;
   modelsErrorCode?: string;
   transportCode?: string;
   message?: string;
+  /** The free-model gateway's `x-dailybot-free-error` value. */
+  freeError?: string;
 }
 
+const FREE_ERROR_REASONS: ReadonlyMap<string, FallbackReason> = new Map([
+  ['user_quota_exhausted', 'free_quota'],
+  ['service_paused', 'free_quota'],
+  ['global_quota_exhausted', 'free_quota'],
+  ['concurrency_limited', 'rate_limit'],
+  ['invalid_token', 'auth'],
+  ['device_revoked', 'auth'],
+]);
 const AUTH_MODELS_ERROR_CODES = new Set(['oauth', 'auth']);
 const AUTH_STATUSES = new Set([401, 403]);
 const CONNECTION_ERROR_MESSAGE = 'Connection error.';
@@ -25,7 +35,10 @@ const CONTEXT_OVERFLOW_PATTERN = /context (length|window)|too many tokens|maximu
 
 // Order matters: the first matching rule wins.
 export function classifyFailure(signal: FailureSignal): FallbackReason | undefined {
-  const { status, modelsErrorCode, transportCode, message } = signal;
+  const { status, modelsErrorCode, transportCode, message, freeError } = signal;
+  // The gateway names its own refusals, so they outrank the status they travel with.
+  const freeReason = freeError === undefined ? undefined : FREE_ERROR_REASONS.get(freeError);
+  if (freeReason) return freeReason;
   // An auth error caused by the network says nothing about the credential, so it must not force reauth.
   if (modelsErrorCode !== undefined && AUTH_MODELS_ERROR_CODES.has(modelsErrorCode)) return transportCode ? 'network' : 'auth';
   if (status !== undefined && AUTH_STATUSES.has(status)) return 'auth';

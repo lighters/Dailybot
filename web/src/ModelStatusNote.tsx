@@ -24,16 +24,21 @@ export function modelStatus(mode: string, now: Date, outcome?: LiveOutcome): Mod
   return { text: `已连接 · 最近回复正常 ${when(outcome.at, now)}`, tone: 'ok' };
 }
 
-type SimulationStripProps = { mode: string; onConnect: () => void };
+/** While the free model is open and not yet connected, the first step is its invite code rather than a provider. */
+export function connectLabel(offerFreeModel = false): string {
+  return offerFreeModel ? '输入邀请码' : '连接模型';
+}
+
+type SimulationStripProps = { mode: string; offerFreeModel?: boolean; onConnect: () => void };
 
 // An empty mode means /api/status has not answered yet; only a reported simulation shows the strip.
-export function SimulationStrip({ mode, onConnect }: SimulationStripProps) {
+export function SimulationStrip({ mode, offerFreeModel, onConnect }: SimulationStripProps) {
   if (mode !== 'simulation') return null;
   return (
     <div className="simulation-strip" role="status">
       <span className="mode-dot simulation" aria-hidden="true"/>
       <span>模拟模式 · 回复不是真实模型</span>
-      <button type="button" onClick={onConnect}>连接模型</button>
+      <button type="button" onClick={onConnect}>{connectLabel(offerFreeModel)}</button>
     </div>
   );
 }

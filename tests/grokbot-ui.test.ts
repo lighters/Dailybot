@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { BotDefinition, TaskRecord } from '../src/contracts/domain';
-import { api, ApiError } from '../web/src/api';
+import { api, ApiError, readFreeModelOffer, readFreeUsage, redeemFreeModel, type FreeModelStatus } from '../web/src/api';
 import { decodeLibraryFile, readLibraryFile, validateLibraryFile } from '../web/src/library-import';
 import { LibraryNoteCard } from '../web/src/LibraryPanel';
 import { TaskArtifacts, TaskArtifactLink, TaskLibrarySnapshot } from '../web/src/TaskArtifacts';
@@ -11,11 +11,13 @@ import type { ProductEvent, TaskStep } from '../src/contracts/events';
 import { eventsTouch } from '../web/src/events';
 import { TaskSteps } from '../web/src/TaskSteps';
 import { ModelUsageBadge } from '../web/src/ModelUsage';
-import { ConnectionRow, ConnectionsOverview, UsageSettings } from '../web/src/ModelPanel';
+import { ConnectionRow, ConnectionsOverview, FreeModelCard, FreeUsageRow, UsageSettings } from '../web/src/ModelPanel';
 import { SettingsContext } from '../web/src/settings-context';
 import { SimulationStrip, type ModelStatus } from '../web/src/ModelStatusNote';
 import { AccountMenu } from '../web/src/AccountMenu';
 import { ComposerMenu } from '../web/src/ComposerMenu';
+import { ChatMessages, type ChatMessagesProps } from '../web/src/ChatMessages';
+import { FREE_PAUSED_MESSAGE, FREE_QUOTA_MESSAGE } from '../src/runtime/budget';
 
 const main: BotDefinition = { botId: 'main', ownerId: 'owner', name: '主助手', purpose: '工作伙伴', profileVersion: 1, status: 'active', pinned: false, hidden: false, isMain: true, color: '#168a83', createdAt: '2026-10-15T00:00:00Z', updatedAt: '2026-10-15T00:00:00Z' };
 const specialist = { ...main, botId: 'specialist', name: '资料助手', isMain: false };
@@ -266,6 +268,7 @@ describe('model routing badges and connection rows', () => {
     liveUsed: 3,
     budget: { dailyLiveRequests: 100, perTaskRequests: 12 },
     login: { status: 'idle' },
+    free: { available: false, status: 'disconnected' as const },
   };
   const overview = (patch: object) => renderToStaticMarkup(createElement(ConnectionsOverview, { state: { ...state, ...patch } }));
   it('shows a loading state with no placeholder numbers before data arrives', () => {
@@ -340,3 +343,120 @@ describe('composer plus menu', () => {
     expect(menu(false)).not.toContain('<strong>交给助手</strong>');
   });
 });
+
+describe('built-in free model', () => {
+  const PRIVACY = '免费模型的请求会经过 Dailybot 服务器转发给 MiniMax。服务器只记录次数和 token 用量，不保存对话内容。'
+    + '连接自己的模型后，请求将直接发往你选择的服务。';
+  const card = (free: FreeModelStatus, error = '') => renderToStaticMarkup(createElement(FreeModelCard, {
+    free, busy: false, error, onRedeem: async () => {}, onDisconnect() {},
+  }));
+  it('free model card shows the privacy notice before redeeming', () => {
+    const html = card({ available: true, status: 'disconnected' });
+    expect(html).toContain('使用 Dailybot 免费模型');
+    expect(html).toContain(PRIVACY);
+    expect(html).toMatch(/<label[^>]*>邀请码<input/u);
+    expect(html).toContain('autoComplete="off"');
+    expect(html.indexOf(PRIVACY)).toBeLessThan(html.indexOf('<input'));
+    expect(html).toContain('>兑换</button>');
+    expect(html).not.toContain('断开');
+    expect(html).not.toContain('role="alert"');
+  });
+  it('redeem success switches the card to connected', async () => {
+    const connected = { free: { available: true, status: 'connected' as const } };
+    const fetch = vi.fn(async () => new Response(JSON.stringify(connected), { status: 200 }));
+    vi.stubGlobal('fetch', fetch);
+    const state = await redeemFreeModel('INVITE-1');
+    expect(fetch).toHaveBeenCalledWith('/api/models/free/redeem', expect.objectContaining({
+      method: 'POST', body: JSON.stringify({ code: 'INVITE-1' }),
+    }));
+    const html = card(state.free);
+    expect(html).toContain('已连接');
+    expect(html).toContain('>断开</button>');
+    expect(html).not.toContain('<input');
+    expect(html).not.toContain('兑换');
+  });
+  it('a refused invite is shown as an alert and the code can be entered again', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ error: '邀请码无效或已使用' }), { status: 400 })));
+    const error = await redeemFreeModel('USED').catch((value: unknown) => value);
+    expect(error).toBeInstanceOf(ApiError);
+    const html = card({ available: true, status: 'disconnected' }, (error as ApiError).message);
+    expect(html).toMatch(/role="alert"[^>]*>邀请码无效或已使用/u);
+    expect(html).toContain('<input');
+  });
+  it('a revoked device asks for a new invite code and can still disconnect', () => {
+    const html = card({ available: true, status: 'needs_reauth' });
+    expect(html).toContain('需要重新输入邀请码');
+    expect(html).toContain('<input');
+    expect(html).toContain('>断开</button>');
+  });
+  it('unavailable gateway shows 暂未开放 and no redeem button', () => {
+    const html = card({ available: false, status: 'disconnected' });
+    expect(html).toContain('免费模型暂未开放');
+    expect(html).not.toContain('<button');
+    expect(html).not.toContain('<input');
+  });
+  it('usage row shows used and limit', () => {
+    const html = renderToStaticMarkup(createElement(FreeUsageRow, {
+      usage: { available: true, used: 3, limit: 100, service: 'ok' },
+    }));
+    expect(html).toContain('免费模型今日已用 3 / 100 次');
+    expect(html).toContain('服务正常');
+    expect(html).not.toMatch(/[¥元]/u);
+    const paused = renderToStaticMarkup(createElement(FreeUsageRow, {
+      usage: { available: true, used: 3, limit: 100, service: 'paused' },
+    }));
+    expect(paused).toContain('服务暂停');
+  });
+  it('usage row shows unavailable message instead of stale numbers', async () => {
+    const html = renderToStaticMarkup(createElement(FreeUsageRow, {
+      usage: { available: false, message: '暂时无法读取免费额度' },
+    }));
+    expect(html).toContain('暂时无法读取免费额度');
+    expect(html).not.toMatch(/\d+ \/ \d+/u);
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('fetch failed'); }));
+    await expect(readFreeUsage()).resolves.toEqual({ available: false, message: '暂时无法读取免费额度' });
+  });
+  it('connect prompts lead to the invite code while the free model is open and unused', () => {
+    const strip = (offerFreeModel: boolean) => renderToStaticMarkup(createElement(SimulationStrip, {
+      mode: 'simulation', offerFreeModel, onConnect() {},
+    }));
+    expect(strip(true)).toContain('>输入邀请码</button>');
+    expect(strip(false)).toContain('>连接模型</button>');
+    const welcome = (offerFreeModel: boolean) => renderToStaticMarkup(createElement(ChatMessages, {
+      ...chatProps([], []), mode: 'simulation', offerFreeModel,
+    }));
+    expect(welcome(true)).toContain('>输入邀请码</button>');
+    expect(welcome(false)).toContain('>连接模型</button>');
+  });
+  it('connect prompts offer the invite code only while the free model is open and not connected', async () => {
+    const answer = (free: FreeModelStatus) => vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ free }))));
+    answer({ available: true, status: 'disconnected' });
+    await expect(readFreeModelOffer()).resolves.toBe(true);
+    answer({ available: true, status: 'needs_reauth' });
+    await expect(readFreeModelOffer()).resolves.toBe(true);
+    answer({ available: true, status: 'connected' });
+    await expect(readFreeModelOffer()).resolves.toBe(false);
+    answer({ available: false, status: 'disconnected' });
+    await expect(readFreeModelOffer()).resolves.toBe(false);
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('fetch failed'); }));
+    await expect(readFreeModelOffer()).resolves.toBe(false);
+  });
+  it('a free quota failure shows the host message and keeps the model entry', () => {
+    for (const reason of [FREE_QUOTA_MESSAGE, FREE_PAUSED_MESSAGE]) {
+      const failed = task({ taskId: 'free', status: 'failed', error: reason, modelFailure: { kind: 'provider', stage: 'connect' } });
+      const asked = { id: 'm', botId: main.botId, role: 'user' as const, content: '总结材料', createdAt: main.createdAt, taskId: 'free' };
+      const html = renderToStaticMarkup(createElement(ChatMessages, chatProps([asked], [failed])));
+      expect(html).toContain(reason);
+      expect(html).not.toContain('请求预算已用完');
+      expect(html).toContain('检查模型连接');
+    }
+  });
+});
+
+function chatProps(messages: ChatMessagesProps['chat']['messages'], tasks: TaskRecord[]): ChatMessagesProps {
+  return {
+    bot: main, bots: [main], chat: { bot: main, messages, tasks }, taskSteps: {}, deltas: {},
+    onDraft() {}, onCreateBot() {}, onOpenBot() {}, onOpenRoutines() {}, onRetry() {}, onCancel() {}, onResend() {},
+    onOpenModels() {}, async onConfirmProposal() {}, async onDismissProposal() {},
+  };
+}
