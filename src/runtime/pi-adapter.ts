@@ -569,7 +569,8 @@ export class PiAdapter implements RuntimePort {
               if (t.name === 'web_search') {
                 return Boolean(this.hasSearchProvider && task.capabilities?.web);
               }
-              if (t.name === 'weather_forecast') return true;
+              // Weather calls a real external service, so offline simulation runs never see it.
+              if (t.name === 'weather_forecast') return live;
               return !live;
             });
       const instructions = buildConversationInstructions({
@@ -579,6 +580,7 @@ export class PiAdapter implements RuntimePort {
         allowedRoutine,
         allowedDelegate,
         hasSearchProvider: this.hasSearchProvider,
+        hasWeather: tools.some(t => t.name === 'weather_forecast'),
       });
       await configure(tx, child.id, {
         model: this.modelFor(task),

@@ -23,14 +23,14 @@ export function createWeatherTool(options: { weather: WeatherCapability }): Tool
     }),
     execute: async (args, api, ctx) => {
       const runId = await runIdFor(api as RunScopeApi, ctx);
-      let text: string;
       try {
-        text = JSON.stringify(await weather.forecast(args, runId, ctx.abortSignal));
+        const report = await weather.forecast(args, runId, ctx.abortSignal);
+        return { content: [{ type: 'text' as const, text: JSON.stringify(report) }] };
       } catch (err) {
         const error = err instanceof WeatherError ? err.message : '天气服务暂时不可用';
-        text = JSON.stringify({ error });
+        // isError marks the work-record step failed, so it matches what the chat reply reports.
+        return { content: [{ type: 'text' as const, text: JSON.stringify({ error }) }], isError: true };
       }
-      return { content: [{ type: 'text' as const, text }] };
     },
   });
 }

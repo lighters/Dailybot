@@ -67,6 +67,8 @@ function lastToolResultText(context: Context): string {
   return last.content.map(part => (part.type === 'text' ? part.text : '')).join('');
 }
 
+const reply = (text: string): FauxResponseFactory => async () => fauxAssistantMessage(fauxText(text));
+
 function capture(seen: { tools: string[]; prompt: string }[], text: string): FauxResponseFactory {
   return async context => {
     // Providers receive the prompt and tool declarations as leading system messages.
@@ -157,9 +159,38 @@ test('reply and summary tasks do not get weather_forecast', async () => {
 
   expect(application.tasks.get(retry.taskId).origin).toBe('reply');
   expect(seen[1].tools).toEqual([]);
+  expect(seen[1].prompt).not.toContain('weather_forecast');
 });
 
-test('tool error is returned as readable text', async () => {
+test('a delegated specialist gets weather_forecast and the weather rule', async () => {
+  const handle = fake();
+  const seen: { tools: string[]; prompt: string }[] = [];
+  const application = await open(handle);
+  const specialist = application.bots.create({ name: '小研', purpose: '研究' }, 'weather-peak').bot;
+  const prompt = '交给小研：查一下明天上海天气';
+  handle.appendResponses([
+    fauxAssistantMessage(
+      fauxToolCall(
+        'delegate_to_bot',
+        { botId: specialist.botId, objective: '查询明天上海天气', instruction: prompt },
+        { id: 'd1' }
+      ),
+      { stopReason: 'toolUse' }
+    ),
+    capture(seen, '上海明天小雨'),
+    reply('Peak 已回复'),
+  ]);
+  const task = await send(application, mainBot(application).botId, prompt);
+
+  const child = application.tasks.list().find(t => t.parentTaskId === task.taskId);
+  expect(child?.origin).toBe('delegation');
+  expect(seen).toHaveLength(1);
+  expect(seen[0].tools).toContain('weather_forecast');
+  expect(seen[0].prompt).toContain(ASK_CITY);
+  expect(seen[0].prompt).not.toContain('执行外部工具');
+});
+
+test('tool error is returned as readable text and the step is failed', async () => {
   geocodeBody = {};
   const handle = fake();
   const results: string[] = [];
@@ -177,6 +208,6 @@ test('tool error is returned as readable text', async () => {
 
   expect(results).toEqual(['{"error":"找不到地点：火星城"}']);
   expect(application.tasks.steps(task.taskId)).toEqual([
-    expect.objectContaining({ toolName: 'weather_forecast', status: 'succeeded' }),
+    expect.objectContaining({ toolName: 'weather_forecast', status: 'failed' }),
   ]);
 });
