@@ -119,7 +119,8 @@ export async function openApplication(options: AppOptions) {
       web,
       searchProvider,
       health,
-      new WeatherCapability(store, tasks, options.weatherFetch)
+      new WeatherCapability(store, tasks, options.weatherFetch),
+      computer
     );
     // Repair cancellation before allowing another run to resume the shared Pi scheduler.
     for (const task of tasks.list().filter(t => t.cancellationPending)) {

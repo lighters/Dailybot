@@ -38,6 +38,8 @@ import { createLibraryTools } from '../tools/library-tools.js';
 import { createWebTools } from '../tools/web-tools.js';
 import { createWeatherTool } from '../tools/weather-tool.js';
 import type { WeatherCapability } from '../capabilities/weather.js';
+import { createComputerTool } from '../tools/computer-tool.js';
+import type { ComputerCapability } from '../computer/capability.js';
 import type { WebCapability } from '../capabilities/web.js';
 import type { SearchProvider } from '../connectors/search.js';
 
@@ -108,7 +110,8 @@ export class PiAdapter implements RuntimePort {
     web?: WebCapability,
     searchProvider?: SearchProvider,
     health?: ModelHealth,
-    weather?: WeatherCapability
+    weather?: WeatherCapability,
+    computer?: ComputerCapability
   ) {
     const faux = fauxProvider(
       hooks.tokensPerSecond ? { tokensPerSecond: hooks.tokensPerSecond } : undefined
@@ -495,6 +498,7 @@ export class PiAdapter implements RuntimePort {
     const libraryTools = createLibraryTools({ tasks, store });
     const webTools = web ? createWebTools({ web }) : [];
     const weatherTools = weather ? [createWeatherTool({ weather })] : [];
+    const computerTools = computer ? [createComputerTool({ computer })] : [];
     const toolSet = [
       simulate,
       create,
@@ -503,6 +507,7 @@ export class PiAdapter implements RuntimePort {
       ...libraryTools,
       ...webTools,
       ...weatherTools,
+      ...computerTools,
     ];
     const registry = createRegistry();
     registry.install(
@@ -571,6 +576,8 @@ export class PiAdapter implements RuntimePort {
               }
               // Weather calls a real external service, so offline simulation runs never see it.
               if (t.name === 'weather_forecast') return live;
+              // Commands change the user's real machine, so offline simulation runs never see them either.
+              if (t.name === 'run_command') return live;
               return !live;
             });
       const instructions = buildConversationInstructions({
@@ -581,6 +588,7 @@ export class PiAdapter implements RuntimePort {
         allowedDelegate,
         hasSearchProvider: this.hasSearchProvider,
         hasWeather: tools.some(t => t.name === 'weather_forecast'),
+        hasComputer: tools.some(t => t.name === 'run_command'),
       });
       await configure(tx, child.id, {
         model: this.modelFor(task),

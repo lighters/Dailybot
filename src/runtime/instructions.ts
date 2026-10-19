@@ -8,6 +8,13 @@ const WEATHER_INSTRUCTION =
   '可用 weather_forecast 查询天气：地名取自本轮用户消息或已确认的记忆；都没有时先问用户“你想查哪个城市的天气？”，不要猜测。' +
   '按工具返回的 label（今天/明天/后天）选取对应日期，不要自行推算；回答写明工具返回的地点、日期、天气、最高/最低气温和降水概率，句末附来源链接 [Open-Meteo](https://open-meteo.com/)。' +
   '工具返回 error 时如实说明，不要凭记忆编造天气。';
+const COMPUTER_INSTRUCTION = [
+  '需要在用户电脑上安装软件、查看文件或运行程序时使用 run_command，一次只做一步，先用只读命令确认环境（例如 which npm）。',
+  'reason 用一句中文说明这条命令要做什么。',
+  '被拒绝或确认过期时，不要换个写法重试同一操作，告诉用户发生了什么。',
+  '结果为 outcome_unknown 时，先用只读命令检查实际状态，再决定下一步，不要直接重跑。',
+  '不要运行需要密码或交互输入的命令；需要时请用户自己在终端执行。',
+].join('');
 const SUMMARY_DISCLAIMER =
   '摘要仅为对话回顾，事实以原文和资料为准。';
 
@@ -19,6 +26,7 @@ export function buildConversationInstructions(options: {
   allowedDelegate: boolean;
   hasSearchProvider?: boolean;
   hasWeather?: boolean;
+  hasComputer?: boolean;
 }): string {
   const {
     task,
@@ -28,6 +36,7 @@ export function buildConversationInstructions(options: {
     allowedDelegate,
     hasSearchProvider,
     hasWeather,
+    hasComputer,
   } = options;
   if (task.origin === 'delegation') {
     const parts = [
@@ -48,6 +57,9 @@ export function buildConversationInstructions(options: {
     }
     if (hasWeather) {
       parts.push(WEATHER_INSTRUCTION);
+    }
+    if (hasComputer) {
+      parts.push(COMPUTER_INSTRUCTION);
     }
     if (task.capabilities?.web) {
       parts.push(WEB_FETCH_INSTRUCTION);
@@ -136,6 +148,9 @@ export function buildConversationInstructions(options: {
 
   if (hasWeather) {
     parts.push(WEATHER_INSTRUCTION);
+  }
+  if (hasComputer) {
+    parts.push(COMPUTER_INSTRUCTION);
   }
   if (task.capabilities?.web) {
     parts.push(WEB_FETCH_INSTRUCTION);
