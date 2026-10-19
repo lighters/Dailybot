@@ -74,6 +74,8 @@ export interface ServiceStatus {
   dataDir: string;
   lan: boolean;
   source: ServiceSource;
+  /** The payload root the installed definition runs from, so a client can tell whether the service is its own. */
+  payloadRoot: string | null;
   version: BuildInfo | null;
   builtVersion: BuildInfo | null;
   restartNeeded: boolean;
@@ -194,6 +196,7 @@ export class ServiceManager {
       dataDir: config?.dataDir ?? this.paths.dataDir,
       lan: config?.lan ?? false,
       source: (config?.repoRoot ?? this.deps.repoRoot).includes(APP_PAYLOAD_MARKER) ? 'app' : 'repo',
+      payloadRoot: config?.repoRoot ?? null,
       version,
       builtVersion,
       restartNeeded,

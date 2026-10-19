@@ -435,6 +435,17 @@ test('status reports app source for a bundled payload root', async () => {
   expect((await manager.status()).source).toBe('app');
 });
 
+test('status reports the payload root the installed service runs from', async () => {
+  const bundled = join(root, 'Dailybot.app', 'Contents', 'Resources', 'host');
+  seedPayload(bundled);
+  await new ServiceManager(deps({ repoRoot: bundled })).install(lanOff);
+  expect((await new ServiceManager(deps()).status()).payloadRoot).toBe(bundled);
+});
+
+test('status reports no payload root when the service is not installed', async () => {
+  expect((await new ServiceManager(deps()).status()).payloadRoot).toBeNull();
+});
+
 test('status reports repo source for a checkout', async () => {
   const manager = new ServiceManager(deps());
   await manager.install(lanOff);
