@@ -126,7 +126,7 @@ test('parseHealthReport accepts an old host without version field and reports de
   const oldHost = {
     ok: true,
     reasons: [],
-    version: { version: 'dev', commit: 'abc', builtAt: '2026-10-17T09:00:00.000Z', dirty: false },
+    version: { commit: 'abc', builtAt: '2026-10-17T09:00:00.000Z', dirty: false },
     schemaVersion: 7,
     uptimeSec: 5,
     scheduler: { routineTickAt: null, dispatcherTickAt: null },
