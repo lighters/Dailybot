@@ -321,3 +321,34 @@
 @media(max-width:420px){
   .bot-details{width:100vw;min-width:0}
 }
+
+/* Local command execution: chat cards, the Computer tab and its settings rows. */
+.command-card{margin-top:12px;border:1px solid var(--line-strong);border-radius:12px;padding:12px 14px;background:var(--surface);
+  display:grid;gap:6px;max-width:100%;overflow:hidden}
+.command-card.status-pending_approval{border-color:var(--warn-line);background:var(--warn-soft)}
+.command-card.status-failed,.command-card.status-timed_out,.command-card.status-outcome_unknown{border-color:var(--danger-line)}
+.command-card-header{display:flex;justify-content:space-between;gap:8px;align-items:baseline;font-size:13px}
+.command-card-status{font-size:11px;color:var(--text-3);white-space:nowrap}
+.command-card-reason{margin:0;font-size:13px;color:var(--text-2)}
+.command-card-command,.command-card-output{margin:0;padding:8px 10px;border-radius:8px;background:var(--surface-2);
+  font:12px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre-wrap;overflow-wrap:anywhere;max-height:220px;overflow:auto}
+.command-card-meta{margin:0;font-size:11px;color:var(--text-tertiary);overflow-wrap:anywhere}
+.command-card-flag{margin:0;font-size:12px;color:var(--danger-text)}
+.command-card-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}
+.command-card-actions button{border:1px solid var(--line-strong);background:var(--surface);color:var(--text);border-radius:8px;
+  padding:6px 12px;font-size:12px;cursor:pointer}
+.command-card-actions .command-primary{background:var(--accent);color:white;border-color:var(--accent)}
+.command-card-actions .command-quiet{border-color:transparent;background:transparent;color:var(--text-3)}
+.command-card-actions button:disabled{opacity:.55;cursor:default}
+.command-card-details summary{font-size:11px;color:var(--text-3);cursor:pointer}
+.computer-status{margin-top:8px}
+.computer-status code{font:12px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--text-2);overflow-wrap:anywhere}
+.computer-running button{border:1px solid var(--line-strong);background:var(--surface);color:var(--text);border-radius:8px;
+  padding:4px 12px;font-size:13px;flex-shrink:0}
+.computer-select{padding:7px 10px;border:1px solid var(--line-strong);border-radius:10px;background:var(--bg);color:var(--text);
+  font-size:13px}
+.computer-settings-note{margin:0 4px;font-size:12px;color:var(--text-3)}
+.command-card-command.full{max-height:none;overflow:visible}
+.always-allow-prompt{border:1px solid var(--warn-line);background:var(--warn-soft);border-radius:10px;padding:10px 12px;
+  display:grid;gap:6px}
+.always-allow-prompt p{margin:0;font-size:12px;line-height:1.6;color:var(--text-2)}

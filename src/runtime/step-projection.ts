@@ -7,6 +7,7 @@ const LABELS: Readonly<Record<string, string>> = {
   web_search: '联网搜索',
   web_fetch: '读取网页',
   weather_forecast: '查询天气',
+  run_command: '运行命令',
   propose_memory: '提议记忆',
   manage_routine: '管理计划',
   create_bot: '创建 Bot',

@@ -10,6 +10,7 @@ import { Icon } from './icons';
 import { LibraryPanel, type LibraryEntry } from './LibraryPanel';
 import { MemorySection } from './MemorySection';
 import { TaskArtifacts } from './TaskArtifacts';
+import { ComputerPanel } from './ComputerStatus';
 import { ModelUsageBadge } from './ModelUsage';
 import { TaskOutcome, RoutineExecution, routineRunLabel, taskOutcome, friendlyTaskError, taskDisplayPrompt } from './task-outcome';
 
@@ -622,7 +623,8 @@ export function BotDetails(props: BotDetailsProps) {
                 </a>
               </div>
             )}
-            <p className="panel-caption">这是 Dailybot 所在的电脑；这里不能远程操作其他电脑。</p>
+            <ComputerPanel />
+            <p className="panel-caption">这是 Dailybot 所在的电脑；Bot 只能在这台电脑上运行命令，不能远程操作其他电脑。</p>
           </section>
         )}
       </div>

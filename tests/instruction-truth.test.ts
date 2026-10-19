@@ -1,0 +1,142 @@
+import { afterEach, beforeEach, expect, test } from 'vitest';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import {
+  fauxAssistantMessage,
+  fauxProvider,
+  fauxText,
+  type FauxResponseFactory,
+} from '@earendil-works/pi-ai/providers/faux';
+import { openApplication, type Application } from '../src/app/bootstrap.js';
+import { ProductStore } from '../src/storage/product-store.js';
+import { BotService } from '../src/bots/service.js';
+import { TaskService } from '../src/tasks/service.js';
+import { buildConversationInstructions } from '../src/runtime/instructions.js';
+
+let dir: string;
+let store: ProductStore | undefined;
+let app: Application | undefined;
+
+beforeEach(async () => {
+  dir = await mkdtemp(join(tmpdir(), 'dailybot-instruction-truth-'));
+});
+
+afterEach(async () => {
+  store?.close();
+  store = undefined;
+  await app?.close();
+  app = undefined;
+  await rm(dir, { recursive: true, force: true });
+});
+
+function chatTask(prompt: string, origin?: 'routine' | 'delegation') {
+  if (store) throw new Error('chatTask opens one store per test');
+  store = new ProductStore(join(dir, 'product.sqlite'));
+  const bots = new BotService(store);
+  const { bot } = bots.create({ name: 'Daily', purpose: '日常工作' }, 'req-bot');
+  const task = new TaskService(store, bots, 10, 0).send(bot.botId, prompt, `req-${prompt}`);
+  return origin ? { ...task, origin } : task;
+}
+
+const BASE = { live: true, allowedCreate: true, allowedRoutine: true, allowedDelegate: true };
+
+test('a self-introduction cannot be answered as remembered without a confirmed memory', () => {
+  const task = chatTask('我是做产品的，平时在上海');
+  for (const hasMemoryProposal of [true, false]) {
+    const text = buildConversationInstructions({ ...BASE, task, hasMemoryProposal, toolNames: [] });
+    expect(text).toContain('不要说“已记住”“已保存”或“以后都会记得”');
+    expect(text).toContain('这段对话里我会参考');
+  }
+});
+
+test('the model gets the frozen tool list and is told new bots do not gain tools', () => {
+  const task = chatTask('帮我安装企微 CLI');
+  const text = buildConversationInstructions({
+    ...BASE,
+    task,
+    toolNames: ['create_bot', 'manage_routine', 'library_search'],
+  });
+  expect(text).toContain('本次可用的工具只有：create_bot、manage_routine、library_search');
+  expect(text).toContain('不能执行 Shell 或终端命令');
+  expect(text).toContain('创建 Bot 只设定名称和职责，不会给它任何新工具');
+  expect(text).toContain('未核验');
+});
+
+test('an empty tool list is stated instead of implying hidden tools', () => {
+  const task = chatTask('你能做什么');
+  const text = buildConversationInstructions({ ...BASE, live: false, task, toolNames: [] });
+  expect(text).toContain('本次没有可用的工具');
+});
+
+test('web reading that is off is named with the place to turn it on', () => {
+  const task = chatTask('帮我找全国眼科学协会');
+  const text = buildConversationInstructions({ ...BASE, task, toolNames: [] });
+  expect(text).toContain('读取公开网页未开启');
+  expect(text).toContain('助手详情');
+});
+
+test('routine replies describe where results go and never promise a notification', () => {
+  const task = chatTask('每天 18 点前提醒我下班');
+  const text = buildConversationInstructions({ ...BASE, task, toolNames: ['manage_routine'] });
+  expect(text).toContain('结果发回本聊天');
+  expect(text).toContain('不会发送系统通知');
+  expect(text).toContain('不要承诺“每天都会收到提醒”');
+  expect(text).toContain('“18 点前”');
+});
+
+test('a plan run reply is told results stay in this chat with no notification', () => {
+  const task = chatTask('提醒我下班', 'routine');
+  const text = buildConversationInstructions({ ...BASE, allowedRoutine: false, task, toolNames: [] });
+  expect(text).toContain('这是定时计划到点的执行，结果会发回本聊天');
+  expect(text).toContain('不要承诺以后会提醒或通知用户');
+});
+
+test('a delegated specialist also gets its tool list and the capability limits', () => {
+  const task = chatTask('整理周报', 'delegation');
+  const text = buildConversationInstructions({ ...BASE, task, toolNames: ['library_search'] });
+  expect(text).toContain('本次可用的工具只有：library_search');
+  expect(text).toContain('不能执行 Shell 或终端命令');
+  expect(text).toContain('不要说“已记住”“已保存”或“以后都会记得”');
+});
+
+test('the running model sees exactly the tools it was given, without web tools when web is off', async () => {
+  const handle = fauxProvider({
+    provider: 'fake-truth',
+    models: [{ id: 'm1', reasoning: false, contextWindow: 128_000, cost: { input: 1, output: 1, cacheRead: 0, cacheWrite: 0 } }],
+  });
+  const seen: { tools: string[]; prompt: string }[] = [];
+  const capture: FauxResponseFactory = async context => {
+    const system = context.messages.filter(m => m.role === 'system');
+    seen.push({
+      tools: system.flatMap(m => (m.role === 'system' ? m.toolsAdded ?? [] : [])).map(t => t.name),
+      prompt: JSON.stringify(system),
+    });
+    return fauxAssistantMessage(fauxText('好的'));
+  };
+  handle.appendResponses([capture]);
+  app = await openApplication({ dataDir: join(dir, 'app'), delayMs: 1, testProviders: [handle.provider] });
+  const daily = app.bots.list().find(bot => bot.isMain)!;
+  const task = app.tasks.send(daily.botId, '你好', 'truth-1');
+  await app.waitForTask(task.taskId, 10_000);
+
+  expect(seen).toHaveLength(1);
+  expect(seen[0].tools).not.toContain('web_fetch');
+  expect(seen[0].prompt).toContain(`本次可用的工具只有：${seen[0].tools.join('、')}。`);
+});
+
+test('with run_command the limits no longer deny shell commands, for chat and delegated tasks', () => {
+  for (const origin of [undefined, 'delegation'] as const) {
+    store?.close();
+    store = undefined;
+    const task = chatTask(`装企微 CLI ${origin ?? 'chat'}`, origin);
+    const text = buildConversationInstructions({ ...BASE, task, hasComputer: true, toolNames: ['run_command'] });
+    expect(text).not.toContain('不能执行 Shell 或终端命令');
+    expect(text).toContain('run_command');
+    expect(text).toContain('不能操作电脑界面或浏览器');
+    expect(text).toContain('只运行能确认官方来源的安装命令');
+    expect(text).toContain('可能已关闭或需要用户确认');
+    expect(text).not.toContain('不要承诺“创建一个能执行命令');
+    expect(text).not.toContain('也不能执行外部写入或未开放的工具');
+  }
+});

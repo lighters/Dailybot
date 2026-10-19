@@ -7,6 +7,7 @@ import { UpdatesSettings } from '../web/src/UpdatesSettings';
 describe('settings routing', () => {
   it('opens a known section from the URL hash and ignores anything else', () => {
     expect(settingsSectionFromHash('#settings/general')).toBe('general');
+    expect(settingsSectionFromHash('#settings/computer')).toBe('computer');
     expect(settingsSectionFromHash('#settings/usage')).toBe('usage');
     expect(settingsSectionFromHash('#settings/updates')).toBe('updates');
     for (const hash of ['', '#', '#settings', '#settings/', '#settings/billing', '#other/usage']) {
@@ -18,7 +19,7 @@ describe('settings routing', () => {
 
 describe('settings dialog', () => {
   it('lists the real sections with the open one marked and titled', () => {
-    expect(SETTINGS_SECTIONS.map(section => section.label)).toEqual(['通用', '用量与预算', '更新']);
+    expect(SETTINGS_SECTIONS.map(section => section.label)).toEqual(['通用', '电脑', '用量与预算', '更新']);
     const html = renderToStaticMarkup(createElement(SettingsDialog, { section: 'updates', onSection() {}, onClose() {} }));
     expect(html).toContain('role="dialog"');
     expect(html).toContain('aria-label="关闭设置"');
