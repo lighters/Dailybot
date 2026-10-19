@@ -549,9 +549,15 @@ fn refresh(app: &AppHandle, manual: bool) {
         CheckResult::Available(update) => {
             let version = update.version.clone();
             if offer(&version, last_failed_version(app).as_deref(), manual) == Offer::Skip {
-                *lock(&updates.available) = None;
-                *lock(&updates.last_error) = None;
-                tray::set_update_status(app, &format!("{version}{SKIPPED_SUFFIX}"), false);
+                // A retry the user already asked for this run keeps its "更新到" entry; only the prompt is skipped.
+                let retrying = lock(&updates.available)
+                    .as_ref()
+                    .is_some_and(|found| found.version == version);
+                if !retrying {
+                    *lock(&updates.available) = None;
+                    *lock(&updates.last_error) = None;
+                    tray::set_update_status(app, &format!("{version}{SKIPPED_SUFFIX}"), false);
+                }
                 return;
             }
             *lock(&updates.available) = Some(*update);
