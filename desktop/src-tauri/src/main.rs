@@ -1,6 +1,8 @@
 mod feed;
 mod host;
 mod startup;
+#[cfg(target_os = "macos")]
+mod titlebar;
 mod token;
 mod tray;
 mod update_state;
@@ -36,6 +38,10 @@ fn main() -> ExitCode {
         ])
         .setup(|app| {
             tray::build(app)?;
+            #[cfg(target_os = "macos")]
+            if let Some(window) = app.get_webview_window(startup::MAIN_WINDOW) {
+                titlebar::install_drag_strip(&window);
+            }
             startup::begin(app.handle());
             Ok(())
         })

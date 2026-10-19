@@ -981,3 +981,14 @@ details.task-steps-timeline[open]>.task-steps-summary{margin-bottom:4px}
 @keyframes shimmer{to{background-position:-200% 0}}
 /* Connect card: a nested bezel, as in Rare UI's cards. */
 .connect-card{box-shadow:0 1px 2px #0000000a,inset 0 0 0 4px var(--bg);border-color:var(--line)}
+
+/* Mac client (?shell=desktop): the title bar is hidden and a native strip over the top band drags the window,
+   so nothing clickable sits in that band. The rail runs behind the window controls; browsers never set this. */
+:root[data-shell="desktop"]{--titlebar:28px}
+:root[data-shell="desktop"] .sidebar{padding-top:calc(20px + var(--titlebar))}
+:root[data-shell="desktop"] .chat-header{height:calc(56px + var(--titlebar));padding-top:var(--titlebar)}
+:root[data-shell="desktop"] .bot-details,:root[data-shell="desktop"] .task-drawer{padding-top:var(--titlebar)}
+:root[data-shell="desktop"] .drawer-close{top:calc(10px + var(--titlebar))}
+@media(max-width:800px){
+  :root[data-shell="desktop"] .task-drawer{top:calc(56px + var(--titlebar));padding-top:0}
+}
