@@ -177,7 +177,8 @@ pub fn prune_snapshots(updates_root: &Path, keep: usize) {
     let Ok(pending) = read_pending(updates_root) else {
         return;
     };
-    let protected = pending.map(|pending| pending.snapshot);
+    // Compared by name: the marker's path may be spelled differently (another home path, `..`, a symlink).
+    let protected = pending.and_then(|pending| pending.snapshot.file_name().map(|name| name.to_os_string()));
     let Ok(entries) = fs::read_dir(updates_root.join(SNAPSHOTS_DIR)) else {
         return;
     };
@@ -189,7 +190,7 @@ pub fn prune_snapshots(updates_root: &Path, keep: usize) {
         .collect();
     snapshots.sort_by(|a, b| snapshot_order(&b.0).cmp(&snapshot_order(&a.0)));
     for (_, path) in snapshots.into_iter().skip(keep) {
-        if protected.as_ref() == Some(&path) {
+        if protected.as_deref() == path.file_name() {
             continue;
         }
         let _ = fs::remove_dir_all(path);
@@ -430,6 +431,21 @@ mod tests {
         assert!(root.join("snapshots/pre-0.1.0-T1").exists());
         assert!(!root.join("snapshots/pre-0.1.0-T2").exists());
         assert!(root.join("snapshots/pre-0.1.0-T3").exists());
+    }
+
+    #[test]
+    fn prune_protects_the_marker_snapshot_even_when_its_path_is_spelled_differently() {
+        let sandbox = Sandbox::new();
+        let root = sandbox.0.join("updates");
+        for stamp in ["T1", "T2", "T3"] {
+            fs::create_dir_all(root.join(format!("snapshots/pre-0.1.0-{stamp}"))).unwrap();
+        }
+        let mut marker = pending(Phase::Installed, true);
+        marker.snapshot = root.join("snapshots/../snapshots/pre-0.1.0-T1");
+        write_pending(&root, &marker).unwrap();
+        prune_snapshots(&root, 1);
+        assert!(root.join("snapshots/pre-0.1.0-T1").exists());
+        assert!(!root.join("snapshots/pre-0.1.0-T2").exists());
     }
 
     #[test]
