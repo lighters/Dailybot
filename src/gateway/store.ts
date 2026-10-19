@@ -68,6 +68,11 @@ function newCode(): string {
   return [CODE_PREFIX, ...groups].join('-');
 }
 
+/** Codes are shown in upper case but people retype them by hand, so letter case and stray spaces must not matter. */
+function normaliseCode(code: string): string {
+  return code.trim().toUpperCase();
+}
+
 function shanghaiMonthWindow(now: number) {
   const local = new Date(now + SHANGHAI_OFFSET_MS);
   const start = Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), 1) - SHANGHAI_OFFSET_MS;
@@ -121,7 +126,7 @@ export class GatewayStore {
           `SELECT invites.id AS id, invites.user_id AS userId FROM invites JOIN users ON users.id = invites.user_id
            WHERE invites.code_hash = ? AND invites.used_at IS NULL AND users.revoked_at IS NULL`,
         )
-        .get(sha256(code)) as { id: string; userId: string } | undefined;
+        .get(sha256(normaliseCode(code))) as { id: string; userId: string } | undefined;
       if (!invite) return undefined;
       const claimed = this.db.prepare('UPDATE invites SET used_at = ? WHERE id = ? AND used_at IS NULL').run(at, invite.id);
       if (Number(claimed.changes) !== 1) return undefined;

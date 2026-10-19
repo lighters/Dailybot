@@ -61,6 +61,14 @@ describe('gateway store', () => {
     expect(store.authenticate('dbf_unknown')).toBeUndefined();
   });
 
+  it('redeems an invite code typed in lower case with surrounding spaces', () => {
+    const store = open();
+    const { code } = store.createInvite('Ann');
+    const device = store.redeem(`  ${code.toLowerCase()} `, 'MacBook');
+    expect(device?.token).toMatch(/^dbf_/);
+    expect(store.redeem(code, 'again')).toBeUndefined();
+  });
+
   it('redeem is single-use under concurrent calls', async () => {
     const store = open();
     const { code } = store.createInvite('Ann');
