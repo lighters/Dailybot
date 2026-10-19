@@ -2,8 +2,6 @@ import type { TaskRecord } from '../../src/contracts/domain';
 import { deliverableTitle, isDeliverable, type Deliverable } from '../../src/contracts/deliverable';
 import { CopyResultButton } from './TaskArtifacts';
 
-export { deliverableTitle, isDeliverable };
-
 type DeliverableCardProps = {
   task: TaskRecord;
   deliverable?: Deliverable;

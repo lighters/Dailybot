@@ -5,9 +5,10 @@ import { MEMORY_MAX_CHARACTERS, MEMORY_MAX_ENTRIES } from '../../src/contracts/m
 type MemorySectionProps = {
   memories: BotMemory[];
   disabled: boolean;
-  onAdd: (content: string) => Promise<void> | void;
-  onEdit: (memory: BotMemory, content: string) => Promise<void> | void;
-  onDelete: (memory: BotMemory) => Promise<void> | void;
+  /** Resolve to whether the save went through; a failed save keeps the form and its text. */
+  onAdd: (content: string) => Promise<boolean>;
+  onEdit: (memory: BotMemory, content: string) => Promise<boolean>;
+  onDelete: (memory: BotMemory) => Promise<boolean>;
 };
 
 function when(iso: string): string {
@@ -23,7 +24,8 @@ function when(iso: string): string {
 /** What this Bot remembers: every entry is visible, editable and deletable, and nothing is saved without the user. */
 export function MemorySection({ memories, disabled, onAdd, onEdit, onDelete }: MemorySectionProps) {
   const [draft, setDraft] = useState<string>();
-  const [editing, setEditing] = useState<{ id: string; content: string }>();
+  // The revision the editor opened from, so a change saved elsewhere meanwhile is a conflict, not overwritten.
+  const [editing, setEditing] = useState<{ id: string; content: string; revision: number }>();
   return (
     <section className="details-section memory-section">
       <div className="details-section-heading">
@@ -42,8 +44,9 @@ export function MemorySection({ memories, disabled, onAdd, onEdit, onDelete }: M
           className="details-form memory-form"
           onSubmit={e => {
             e.preventDefault();
-            void onAdd(draft);
-            setDraft(undefined);
+            void onAdd(draft).then(saved => {
+              if (saved) setDraft(undefined);
+            });
           }}
         >
           <label>
@@ -76,8 +79,9 @@ export function MemorySection({ memories, disabled, onAdd, onEdit, onDelete }: M
               className="details-form memory-form"
               onSubmit={e => {
                 e.preventDefault();
-                void onEdit(memory, editing.content);
-                setEditing(undefined);
+                void onEdit({ ...memory, revision: editing.revision }, editing.content).then(saved => {
+                  if (saved) setEditing(undefined);
+                });
               }}
             >
               <textarea
@@ -86,11 +90,11 @@ export function MemorySection({ memories, disabled, onAdd, onEdit, onDelete }: M
                 required
                 disabled={disabled}
                 aria-label="记忆内容"
-                onChange={e => setEditing({ id: memory.id, content: e.target.value })}
+                onChange={e => setEditing({ ...editing, content: e.target.value })}
               />
               <div className="routine-form-actions">
                 <button className="details-primary" disabled={disabled || !editing.content.trim()}>
-                  保存 · v{memory.revision + 1}
+                  保存 · v{editing.revision + 1}
                 </button>
                 <button type="button" disabled={disabled} onClick={() => setEditing(undefined)}>
                   取消
@@ -104,7 +108,11 @@ export function MemorySection({ memories, disabled, onAdd, onEdit, onDelete }: M
                 v{memory.revision} · {when(memory.updatedAt)}
               </small>
               <div className="routine-entry-actions">
-                <button disabled={disabled} aria-label="编辑记忆" onClick={() => setEditing({ id: memory.id, content: memory.content })}>
+                <button
+                  disabled={disabled}
+                  aria-label="编辑记忆"
+                  onClick={() => setEditing({ id: memory.id, content: memory.content, revision: memory.revision })}
+                >
                   编辑
                 </button>
                 <button disabled={disabled} aria-label="删除记忆" onClick={() => void onDelete(memory)}>

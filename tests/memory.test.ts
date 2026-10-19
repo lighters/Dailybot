@@ -159,7 +159,7 @@ test('the details section lists memories with edit and delete, and the proposal 
     memories: [{
       id: 'm1', botId: 'b', content: '周会在周一 10 点', revision: 2, createdAt: '2026-10-18T00:00:00Z', updatedAt: '2026-10-18T01:00:00Z',
     }],
-    disabled: false, onAdd() {}, onEdit() {}, onDelete() {},
+    disabled: false, onAdd: async () => true, onEdit: async () => true, onDelete: async () => true,
   }));
   expect(html).toContain('记忆');
   expect(html).toContain('周会在周一 10 点');
