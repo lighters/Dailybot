@@ -7,14 +7,14 @@ import { useSettingsHooks } from './settings-context';
 type Tier = keyof typeof TIER_LABELS;
 type Candidate = { providerId: string; modelId: string };
 type ConnectionStatus = 'disconnected' | 'connected' | 'needs_reauth';
-export type ConnectionInfo = {
+type ConnectionInfo = {
   providerId: string;
   name: string;
   authTypes: { type: 'oauth' | 'api_key'; name: string; subscription: boolean }[];
   status: ConnectionStatus;
   connectedType?: 'oauth' | 'api_key';
 };
-export type LoginInfo = { status: string; url?: string; message?: string; host?: string; providerId?: string };
+type LoginInfo = { status: string; url?: string; message?: string; host?: string; providerId?: string };
 type ModelState = {
   connections: ConnectionInfo[];
   routing: Partial<Record<Tier, Candidate>>;
