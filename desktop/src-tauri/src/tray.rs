@@ -149,11 +149,10 @@ fn update_status_text() -> &'static str {
     }
 }
 
+/// After saving or clearing the token the line only states the token, so it must not stay clickable.
 pub fn refresh_update_status(app: &AppHandle) {
     updater::forget_result_line(app);
-    if let Some(tray) = app.try_state::<Tray>() {
-        let _ = tray.update_status.set_text(update_status_text());
-    }
+    set_update_status(app, update_status_text(), false);
 }
 
 /// `actionable` turns the line into the "更新到 <版本>" entry that opens the update dialog.
