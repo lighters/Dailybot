@@ -1,6 +1,6 @@
 # 内置免费模型设计
 
-日期：2026-10-19 · 状态：待用户审阅（未实现、未部署、未调用真实 MiniMax） · 关联：[模型自动选型](2026-10-16-model-auto-routing-design.md)、[ROADMAP.md](../../ROADMAP.md) R5-02、[AGENTS.md](../../AGENTS.md)
+日期：2026-10-19 · 状态：已批准（2026-10-20，按第 6 节默认值）；未实现、未部署、未调用真实 MiniMax · 关联：[模型自动选型](2026-10-16-model-auto-routing-design.md)、[ROADMAP.md](../../ROADMAP.md) R5-02、[AGENTS.md](../../AGENTS.md)
 
 ## 1. 目标
 
@@ -12,8 +12,8 @@
 |---|---|---|
 | 1 | 首发只面向 Owner 与少量受邀用户（少于 20 人），不公开注册。 | 用户 |
 | 2 | 登录方式：一次性邀请码兑换为可撤销的单设备令牌，不用密码、短信或微信。 | 用户 |
-| 3 | 额度按请求数计，不按 token：每用户每个上海自然日 100 次、每用户最多 2 个并发；所有档位都按 1 次计。另设全体用户的每日与每月总上限，以及运营者总开关。数值均为服务端设置，修改不需要发布客户端。 | 协调会话代用户选择的默认值，**待用户确认** |
-| 4 | 网关把所有请求固定转发到 MiniMax M3，成本可预期。 | 同上，**待用户确认** |
+| 3 | 额度按请求数计，不按 token：每用户每个上海自然日 100 次、每用户最多 2 个并发；所有档位都按 1 次计。另设全体用户的每日与每月总上限，以及运营者总开关。数值均为服务端设置，修改不需要发布客户端。 | 用户已批准（2026-10-20） |
+| 4 | 网关把所有请求固定转发到 MiniMax M3，成本可预期。 | 用户已批准（2026-10-20） |
 
 ### 硬约束
 
@@ -48,7 +48,7 @@
                     api.minimaxi.com/anthropic
 ```
 
-### 3.1 网关（新服务，`services/gateway/`）
+### 3.1 网关（新服务，`src/gateway/`，与宿主同仓库同依赖，独立进程与数据目录，不导入宿主运行时）
 
 | 接口 | 作用 |
 |---|---|
@@ -65,7 +65,7 @@
 - 单次请求设 `max_tokens` 上限和请求体大小上限；只放行 `/v1/messages`，其他路径一律 404。
 - 全体每日/每月上限与总开关都在扣减之前检查。
 
-错误码（JSON 内为 `error.type`，`message` 是可直接显示的中文）：
+错误码（JSON 内为 `error.type`，`message` 是可直接显示的中文；同一个值也写入响应头 `x-dailybot-free-error`，因为宿主为避免回显请求内容只读状态码和响应头，不读错误正文）：
 
 | HTTP | `error.type` | 宿主处理 |
 |---|---|---|
@@ -77,7 +77,7 @@
 
 ### 3.2 本机宿主
 
-- **Provider。** 在 `src/models/service.ts` 用 Pi 的 `createProvider` 注册 `dailybot-free`：`api: anthropicMessagesApi()`，`baseUrl` 为网关地址（构建时的常量，测试中可注入），`auth.apiKey` 读取 `credentials.json` 中 `dailybot-free` 条目（`type: 'api_key'`，值为设备令牌）。这和 Pi 内置的 `minimax-cn` 写法相同，不新增 agent loop。`dailybot` 已是路由器保留 id，因此新 provider 不使用它。
+- **Provider。** 在 `src/models/service.ts` 用 Pi 的 `createProvider` 注册 `dailybot-free`：`api: anthropicMessagesApi()`，`baseUrl` 为网关地址：取 `AppOptions.freeGatewayUrl`，否则取环境变量 `DAILYBOT_FREE_GATEWAY_URL`（由服务安装写入 launchd）；两者都没有时不注册该 provider，界面如实显示“免费模型暂未开放”，`auth.apiKey` 读取 `credentials.json` 中 `dailybot-free` 条目（`type: 'api_key'`，值为设备令牌）。这和 Pi 内置的 `minimax-cn` 写法相同，不新增 agent loop。`dailybot` 已是路由器保留 id，因此新 provider 不使用它。
 - **模型条目。** 只提供一个模型 `dailybot-free`，元数据（上下文窗口、`reasoning`、工具调用）复制 Pi 1.1.0 中 `MiniMax-M3` 的条目；网关可在服务端更换上游，客户端无需发版。
 - **路由。** `dailybot-free` 是**最后的兜底**：只有用户自己连接的 provider 在某个档位上没有可用候选时，才把它放进该档位的候选列表，三个档位都可以使用它。它占用“最多 3 个冻结候选”中的一个，并计入本机预算。修改 `src/models/routing/` 时 `ROUTING_POLICY_VERSION` 加 1。
 - **兑换。** 新增宿主接口 `POST /api/models/free/redeem`：宿主向网关兑换，然后把令牌写入 `credentials.json`。令牌不返回给浏览器、不写日志。断开连接时宿主删除本机条目，并尽力通知网关撤销该设备。
@@ -104,7 +104,11 @@
 - 宿主：用假网关测试兑换后凭据写入且不出现在响应中、401 转为 `needs_reauth`、额度用完时路由到用户自己的模型或显示正确的产品状态、用户已有模型时不选用免费模型、预算照常计数。
 - 真实验收（需用户授权后进行）：一台设备、少于 10 次真实请求、明确的停止条件；记录实际调用次数与网关计量是否一致。
 
-## 6. 待用户确认
+## 6. 决定记录
+
+2026-10-20 用户批准以下默认值：每用户每日 100 次、并发 2；所有档位固定 M3；隐私说明采用 3.3 节文案。部署前仍需用户提供（不阻塞代码实现）：全体每日/每月上限与人民币月度上限、Token Plan 限额与条款确认、服务器地区/供应商/域名。
+
+原待确认项
 
 1. 每用户每日 100 次、并发 2，以及全体每日/每月上限的具体数值；每月可接受的费用上限（人民币）。
 2. MiniMax Token Plan 的自身限额，以及条款是否允许供他人使用（需 Owner 在 MiniMax 侧确认；不要把密钥或账号信息发到聊天里）。
