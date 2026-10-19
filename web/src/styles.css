@@ -32,8 +32,6 @@ button:hover:not(:disabled){background-color:#f2f2f2}
   border-right:1px solid var(--line);
   gap:10px;
 }
-.brand{width:44px;height:44px;display:grid;place-items:center;margin-bottom:22px;border-radius:50%;color:#282a2d}
-.brand svg{width:31px;height:31px}
 .bot-list{flex:1;overflow-y:auto;width:60px;scrollbar-width:none}
 .bot-item{
   width:58px;
@@ -56,7 +54,6 @@ button:hover:not(:disabled){background-color:#f2f2f2}
 .rail-button{display:grid;place-items:center;width:42px;height:42px;border-radius:12px;color:#8d8f92}
 .new-bot{border:1px dashed #d5d7d9;margin-bottom:17px}
 .sidebar-footer{display:flex;flex-direction:column;align-items:center;gap:8px}
-.account-avatar{width:32px;height:32px;border-radius:50%;background:#eeece7;font-size:12px;margin-top:9px;color:#6f5c43}
 .connection-button{position:relative}
 .connection-dot{position:absolute;right:8px;bottom:7px;width:5px;height:5px;border-radius:50%;background:#b8b8b8;border:1px solid #fbfbfb}
 .is-connected .connection-dot{background:var(--accent)}
@@ -82,9 +79,24 @@ button:hover:not(:disabled){background-color:#f2f2f2}
 }
 .welcome{padding:45px 0 42px;text-align:center;max-width:680px;margin:auto}
 .welcome .avatar{margin-bottom:23px}
-.eyebrow{display:block;font-size:11px;color:#aaa;letter-spacing:1px}
 .welcome h1{font-size:30px;font-weight:500;letter-spacing:-1px;margin:12px 0 17px}
 .welcome>p{font-size:13px;color:#94969b;line-height:1.9;max-width:490px;margin:0 auto}
+.connect-card{
+  max-width:520px;
+  margin:26px auto 0;
+  padding:18px 22px;
+  border:1px solid var(--line);
+  border-radius:18px;
+  background:#fbfbfc;
+  text-align:left;
+}
+.connect-card h2{display:flex;align-items:center;gap:8px;margin:0;font-size:16px;font-weight:600}
+.connect-card p{margin:8px 0 0;font-size:14px;line-height:1.7;color:var(--text-secondary)}
+.connect-card-actions{display:flex;align-items:center;gap:14px;margin-top:14px}
+.connect-card-actions button{padding:10px 4px;font-size:14px;color:var(--text-secondary)}
+.connect-card-actions .primary{padding:10px 20px;border-radius:999px;background:var(--accent);color:#fff;font-weight:600}
+.mode-dot.simulation{background:#d97706}
+.connect-card .mode-dot{width:8px;height:8px}
 .starter-actions{display:flex;justify-content:center;gap:9px;flex-wrap:wrap;margin-top:30px}
 .starter-actions button{
   display:flex;

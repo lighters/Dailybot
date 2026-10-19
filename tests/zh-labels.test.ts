@@ -3,7 +3,6 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { BotDefinition } from '../src/contracts/domain';
 import { BotDetails } from '../web/src/BotDetails';
-import { Onboarding } from '../web/src/Onboarding';
 
 const main: BotDefinition = {
   botId: 'main', ownerId: 'o', name: 'Daily', purpose: '工作伙伴', profileVersion: 1, status: 'active', pinned: false,
@@ -22,12 +21,6 @@ describe('interface language', () => {
     const specialistBot = { ...main, isMain: false };
     const specialist = renderToStaticMarkup(createElement(BotDetails, { bot: specialistBot, tasks: [], onClose() {}, onUpdated() {} }));
     expect(specialist).toContain('专业助手');
-  });
-
-  it('welcomes in Chinese', () => {
-    const html = renderToStaticMarkup(createElement(Onboarding, { onCreate() {}, onConnect() {}, onDismiss() {} }));
-    expect(html).toContain('欢迎使用 Dailybot');
-    expect(html).not.toContain('WELCOME');
   });
 });
 

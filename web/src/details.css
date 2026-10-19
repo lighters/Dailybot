@@ -96,67 +96,9 @@
 .details-computer-facts dt{color:var(--text-tertiary)}
 .details-computer-facts dd{margin:0;color:#666;overflow-wrap:anywhere}
 .bot-details button:disabled{opacity:.4;cursor:default}
-.onboarding-card{
-  position:relative;
-  background:#fff;
-  border:1px solid #eee;
-  border-radius:20px;
-  box-shadow:0 20px 80px #0002;
-  width:490px;
-  max-width:calc(100vw - 36px);
-  padding:34px;
-  box-sizing:border-box;
-  font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text',sans-serif;
-  color:#252525;
-}
-.onboarding-close{
-  position:absolute;
-  right:17px;
-  top:13px;
-  background:transparent;
-  border:0;
-  font-size:24px;
-  color:var(--text-secondary);
-  cursor:pointer;
-}
-.onboarding-mark{font-size:39px;line-height:1;color:#292929}
-.onboarding-eyebrow{font-size:11px;letter-spacing:1.8px;color:var(--text-tertiary);margin-top:22px}
-.onboarding-card h1{font-size:24px;letter-spacing:-.8px;margin:10px 0}
-.onboarding-intro{font-size:13px;color:var(--text-secondary);line-height:1.7}
-.onboarding-steps{list-style:none;padding:0;margin:26px 0}
-.onboarding-steps li{display:flex;gap:15px;margin:20px 0}
-.onboarding-number{
-  display:grid;
-  place-items:center;
-  flex-shrink:0;
-  width:28px;
-  height:28px;
-  border:1px solid #e3e3e3;
-  border-radius:50%;
-  font-size:12px;
-  color:var(--text-secondary);
-}
-.onboarding-steps strong{font-size:13px}
-.onboarding-status{
-  display:inline-block;
-  margin-left:8px;
-  padding:1px 7px;
-  border-radius:999px;
-  background:#fff3e6;
-  color:#9a5b1c;
-  font-size:10px;
-}
-.onboarding-steps p{font-size:12px;color:var(--text-secondary);line-height:1.6;margin:6px 0}
-.onboarding-steps button{background:transparent;border:0;font-size:11px;color:#147e71;cursor:pointer;padding:3px 0}
-.onboarding-start{width:100%;border:0;background:#147e71;color:#fff;border-radius:9px;padding:12px;cursor:pointer;font-size:13px}
-.onboarding-start span{float:right}
-.onboarding-skip{width:100%;border:0;background:transparent;color:var(--text-secondary);padding:13px 0 3px;cursor:pointer;font-size:11px}
-.onboarding-footnote{font-size:11px;color:var(--text-tertiary);text-align:center;line-height:1.5}
-.onboarding-card button:focus-visible,.bot-details button:focus-visible{outline:2px solid #228c7e;outline-offset:3px}
+.bot-details button:focus-visible{outline:2px solid #228c7e;outline-offset:3px}
 @media(max-width:800px){
   .bot-details{position:fixed;top:0;right:0;bottom:0;z-index:30;width:min(330px,100vw);box-shadow:-20px 0 80px #0002}
-  .onboarding-card{padding:28px 24px;max-height:calc(100dvh - 32px);overflow:auto}
-  .onboarding-card h1{font-size:22px}
 }
 .details-profile-header{padding:12px 25px 15px;text-align:center;flex-shrink:0}
 .details-profile-header .details-avatar{width:80px;height:80px;border-radius:50%;margin:0 auto 15px;box-shadow:inset 0 0 0 1px #00000005}

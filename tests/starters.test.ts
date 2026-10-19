@@ -38,14 +38,33 @@ describe('starter tasks', () => {
 });
 
 describe('welcome starters', () => {
-  function render(target: BotDefinition): string {
+  function render(target: BotDefinition, extra: Partial<ChatMessagesProps> = {}): string {
     const props: ChatMessagesProps = {
       bot: target, bots: [target], chat: { bot: target, messages: [], tasks: [] }, taskSteps: {}, deltas: {},
       onDraft() {}, onCreateBot() {}, onOpenBot() {}, onOpenRoutines() {}, onRetry() {}, onCancel() {}, onResend() {},
-      onOpenModels() {}, async onConfirmProposal() {}, async onDismissProposal() {},
+      onOpenModels() {}, async onConfirmProposal() {}, async onDismissProposal() {}, ...extra,
     };
     return renderToStaticMarkup(createElement(ChatMessages, props));
   }
+
+  it('introduces the assistant by name in the chat instead of a modal', () => {
+    expect(render(bot({ name: 'Daily', isMain: true }))).toContain('我是 Daily');
+  });
+
+  it('shows the connect card only for the main assistant while the host reports simulation', () => {
+    const daily = bot({ name: 'Daily', isMain: true });
+    const card = render(daily, { mode: 'simulation' });
+    expect(card).toContain('先连接一个模型');
+    expect(card).toMatch(/<button[^>]*>连接模型<\/button>/u);
+    expect(card).toContain('先用模拟模式看看');
+    for (const html of [
+      render(daily, { mode: 'live' }),
+      // Unknown until /api/status answers: a connected user must not see the card flash.
+      render(daily, { mode: '' }),
+      render(daily, { mode: 'simulation', connectCardHidden: true }),
+      render(bot({ name: '会议助手' }), { mode: 'simulation' }),
+    ]) expect(html).not.toContain('先连接一个模型');
+  });
 
   it('shows role starters, and offers creating a Bot only on the main assistant', () => {
     const meeting = render(bot({ name: '会议助手', purpose: '帮助准备会议、整理纪要和行动项' }));

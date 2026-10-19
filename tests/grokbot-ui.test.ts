@@ -12,7 +12,6 @@ import { eventsTouch } from '../web/src/events';
 import { TaskSteps } from '../web/src/TaskSteps';
 import { ModelUsageBadge } from '../web/src/ModelUsage';
 import { ConnectionRow, ConnectionsOverview, ModelPanel } from '../web/src/ModelPanel';
-import { Onboarding } from '../web/src/Onboarding';
 import { ModelConnectBanner } from '../web/src/ModelStatusNote';
 
 const main: BotDefinition = { botId: 'main', ownerId: 'owner', name: '主助手', purpose: '工作伙伴', profileVersion: 1, status: 'active', pinned: false, hidden: false, isMain: true, color: '#168a83', createdAt: '2026-10-15T00:00:00Z', updatedAt: '2026-10-15T00:00:00Z' };
@@ -286,29 +285,10 @@ describe('model routing badges and connection rows', () => {
     const done = task({ status: 'succeeded', modelUsage: usage });
     expect(renderToStaticMarkup(createElement(ModelUsageBadge, { usage: done.modelUsage }))).toContain('gpt-6.1-sol · 强力');
   });
-  it('describes multi-provider auto-routing in onboarding step 2', () => {
-    const html = renderToStaticMarkup(createElement(Onboarding, { onCreate: () => {}, onConnect: () => {}, onDismiss: () => {} }));
-    expect(html).toContain('连接任意模型账号后获得真实回复，Dailybot 会自动选用合适的模型；也可以先体验模拟模式。');
-    expect(html).not.toContain('ChatGPT');
-  });
 });
 
 
 describe('first-launch prompt to connect a model', () => {
-  const onboarding = (connected?: boolean) =>
-    renderToStaticMarkup(createElement(Onboarding, { connected, onCreate: () => {}, onConnect: () => {}, onDismiss: () => {} }));
-  it('makes connecting the primary onboarding action while only simulation is available', () => {
-    const html = onboarding(false);
-    expect(html).toContain('未连接 · 当前是模拟模式');
-    expect(html).toMatch(/class="onboarding-start"[^>]*>连接模型/u);
-    expect(html).toContain('先用模拟模式进入工作台');
-  });
-  it('keeps entering the workbench primary once a model is connected', () => {
-    const html = onboarding(true);
-    expect(html).toContain('已连接模型');
-    expect(html).not.toContain('当前是模拟模式');
-    expect(html).toMatch(/class="onboarding-start"[^>]*>进入工作台/u);
-  });
   it('shows the chat banner only when the host reports simulation mode', () => {
     const banner = (mode: string) =>
       renderToStaticMarkup(createElement(ModelConnectBanner, { mode, onConnect: () => {}, onDismiss: () => {} }));

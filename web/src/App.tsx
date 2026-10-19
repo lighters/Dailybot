@@ -7,7 +7,6 @@ import { BotCreate } from './BotCreate';
 import { BotProfile } from './BotProfile';
 import { TaskPanel } from './TaskPanel';
 import { ModelPanel } from './ModelPanel';
-import { Onboarding } from './Onboarding';
 import { BotDetails, type RoutineDraft } from './BotDetails';
 import { deliverableTitle, type Deliverable, type DeliverableListing } from '../../src/contracts/deliverable';
 import { ResultsPanel } from './ResultsPanel';
@@ -66,7 +65,6 @@ export function App() {
   const [importing, setImporting] = useState(false);
   const libraryInput = useRef<HTMLInputElement>(null);
   const [detailsOpen, setDetailsOpen] = useState(() => window.innerWidth > 960);
-  const [onboarding, setOnboarding] = useState(() => !localStorage.getItem('dailybot.onboarding.completed'));
   const [modelPanel, setModelPanel] = useState(false);
   // Empty until /api/status answers, so neither the connected nor the simulation UI is shown on a guess.
   const [mode, setMode] = useState('');
@@ -481,7 +479,6 @@ export function App() {
     }
   }
   function onUpdated(bot: BotDefinition) { setEditing(false); switchBot(bot.botId); void refresh(); }
-  function dismissOnboarding() { localStorage.setItem('dailybot.onboarding.completed', 'true'); setOnboarding(false); }
   useEffect(() => {
     const escape = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
@@ -507,7 +504,6 @@ export function App() {
       onCreate={() => setCreating(true)}
       onToggleShowAll={() => setShowAll(!showAll)}
       onOpenModels={() => setModelPanel(true)}
-      onOpenGuide={() => setOnboarding(true)}
     />
     <main className="workspace"><header className="chat-header">
       <button className="mobile-menu icon-button" aria-label="打开 Bot 列表" onClick={() => setMobileNav(!mobileNav)}>
@@ -574,6 +570,9 @@ export function App() {
             onCancel={id => void cancelTask(id)}
             onResend={content => void sendContent(content, true)}
             onOpenModels={() => setModelPanel(true)}
+            mode={mode}
+            connectCardHidden={connectPromptHidden}
+            onHideConnectCard={() => setConnectPromptHidden(true)}
             onScheduleFrom={current.status === 'active' ? scheduleFrom : undefined}
             deliverables={botDeliverables}
             onRevise={current.status === 'active' ? reviseFrom : undefined}
@@ -753,13 +752,5 @@ export function App() {
       <BotProfile key={`${current.botId}:${current.profileVersion}`} bot={current} onClose={() => setEditing(false)} onUpdated={onUpdated}/>
     )}
     {modelPanel && <ModelPanel onClose={() => setModelPanel(false)} onChanged={() => void refresh()}/>}
-    {onboarding && (
-      <Onboarding
-        connected={mode ? mode === 'live' : undefined}
-        onCreate={() => { dismissOnboarding(); setCreating(true); }}
-        onConnect={() => { dismissOnboarding(); setModelPanel(true); }}
-        onDismiss={dismissOnboarding}
-      />
-    )}
   </div>;
 }

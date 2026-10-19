@@ -48,6 +48,11 @@ export type ChatMessagesProps = {
   onCancel: (taskId: string) => void;
   onResend: (content: string) => void;
   onOpenModels: () => void;
+  /** Host mode from /api/status; empty until it answers. */
+  mode?: string;
+  /** The user chose to look around in simulation first; only for this visit. */
+  connectCardHidden?: boolean;
+  onHideConnectCard?: () => void;
   onScheduleFrom?: (task: TaskRecord) => void;
   /** Results by task id, so a card can show its version and offer 继续修改. */
   deliverables?: Record<string, Deliverable>;
@@ -60,13 +65,28 @@ export function Avatar({ bot, big = false }: { bot: BotDefinition; big?: boolean
   return <span className={`avatar ${big ? 'big' : ''}`} style={{ background: bot.color }}><Icon name="spark"/></span>;
 }
 
-function Welcome({ bot, onDraft, onCreateBot }: Pick<ChatMessagesProps, 'bot' | 'onDraft' | 'onCreateBot'>) {
+const CONNECT_CARD_COPY = '现在还没有连接模型，回复会来自模拟模式，不是真实结果。连接任意一个模型账号后，Dailybot 会为每件事自动选用合适的模型。';
+
+type WelcomeProps = Pick<ChatMessagesProps, 'bot' | 'onDraft' | 'onCreateBot' | 'onOpenModels' | 'onHideConnectCard'> & {
+  showConnectCard: boolean;
+};
+
+function Welcome({ bot, showConnectCard, onDraft, onCreateBot, onOpenModels, onHideConnectCard }: WelcomeProps) {
   return (
     <div className="welcome">
       <Avatar bot={bot} big/>
-      <span className="eyebrow">你的日常，从这里开始</span>
-      <h1>一件事，一个好帮手。</h1>
+      <h1>我是 {bot.name}</h1>
       <p>{bot.purpose}</p>
+      {showConnectCard && (
+        <section className="connect-card" aria-labelledby="connect-card-title">
+          <h2 id="connect-card-title"><span className="mode-dot simulation" aria-hidden="true"/>先连接一个模型</h2>
+          <p>{CONNECT_CARD_COPY}</p>
+          <div className="connect-card-actions">
+            <button className="primary" onClick={onOpenModels}>连接模型</button>
+            <button onClick={onHideConnectCard}>先用模拟模式看看</button>
+          </div>
+        </section>
+      )}
       <div className="starter-actions">
         {startersFor(bot).map(starter => (
           <button key={starter.label} onClick={() => onDraft(starter.draft)}><Icon name={starter.icon}/>{starter.label}</button>
@@ -318,7 +338,14 @@ export function ChatMessages(props: ChatMessagesProps) {
     <>
       {chat.hasMore && <div className="history-notice">仅显示最近 200 条消息</div>}
       {chat.messages.filter(m => m.role === 'user').length === 0 && (
-        <Welcome bot={bot} onDraft={props.onDraft} onCreateBot={props.onCreateBot} />
+        <Welcome
+          bot={bot}
+          showConnectCard={bot.isMain && props.mode === 'simulation' && !props.connectCardHidden}
+          onDraft={props.onDraft}
+          onCreateBot={props.onCreateBot}
+          onOpenModels={props.onOpenModels}
+          onHideConnectCard={props.onHideConnectCard}
+        />
       )}
       {visible.map((message, index) => (
         <Fragment key={message.id}>

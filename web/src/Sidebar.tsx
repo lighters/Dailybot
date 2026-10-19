@@ -15,7 +15,6 @@ type SidebarProps = {
   onCreate: () => void;
   onToggleShowAll: () => void;
   onOpenModels: () => void;
-  onOpenGuide: () => void;
 };
 
 // Main assistant first, then pinned Bots; hidden and archived ones only when asked for.
@@ -31,9 +30,6 @@ export function Sidebar(props: SidebarProps) {
   const archiveLabel = showAll ? '显示活跃 Bot' : '显示隐藏与归档的 Bot';
   return (
     <nav className={`sidebar ${props.open ? 'open' : ''}`} aria-label="Bot 列表">
-      <button className="brand" title="Dailybot · 使用指南" aria-label="打开 Dailybot 使用指南" onClick={props.onOpenGuide}>
-        <Icon name="spark"/>
-      </button>
       <div className="bot-list">
         {visibleBots(bots, showAll).map(bot => {
           const name = names[bot.botId] ?? bot.name;
@@ -72,7 +68,6 @@ export function Sidebar(props: SidebarProps) {
           aria-label="连接模型"
           onClick={props.onOpenModels}
         ><Icon name="settings"/><span className="connection-dot"/></button>
-        <button className="account-avatar" title="使用指南" aria-label="打开使用指南" onClick={props.onOpenGuide}>?</button>
       </div>
     </nav>
   );
