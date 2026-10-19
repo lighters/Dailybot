@@ -5,6 +5,7 @@ import { botStatus, sidebarNames } from './bot-list';
 import { Avatar } from './ChatMessages';
 import { Icon } from './icons';
 import type { ModelStatus } from './ModelStatusNote';
+import type { Theme } from './theme';
 
 type SidebarProps = {
   bots: BotDefinition[];
@@ -13,11 +14,13 @@ type SidebarProps = {
   open: boolean;
   showAll: boolean;
   status: ModelStatus;
+  theme: Theme;
   onSelect: (botId: string) => void;
   onCreate: () => void;
   onToggleShowAll: () => void;
   onOpenModels: () => void;
   onOpenDevices: () => void;
+  onCycleTheme: () => void;
 };
 
 // Main assistant first, then pinned Bots; hidden and archived ones only when asked for.
@@ -65,11 +68,13 @@ export function Sidebar(props: SidebarProps) {
         status={props.status}
         open={menuOpen}
         showAll={showAll}
+        theme={props.theme}
         onToggle={() => setMenuOpen(!menuOpen)}
         onClose={() => setMenuOpen(false)}
         onOpenModels={props.onOpenModels}
         onOpenDevices={props.onOpenDevices}
         onToggleShowAll={props.onToggleShowAll}
+        onCycleTheme={props.onCycleTheme}
       />
     </nav>
   );

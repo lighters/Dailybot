@@ -18,7 +18,8 @@ type Name =
   | 'user'
   | 'chip'
   | 'phone'
-  | 'list';
+  | 'list'
+  | 'contrast';
 const paths: Record<Name, string> = {
   spark: 'M8 5 5 19M16 5l-3 14',
   plus: 'M12 5v14M5 12h14',
@@ -37,6 +38,7 @@ const paths: Record<Name, string> = {
   user: 'M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8M4.5 20a7.5 7.5 0 0 1 15 0',
   chip: 'M7 7h10v10H7zM10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4',
   phone: 'M7 3h10v18H7zM11 18h2',
+  contrast: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M12 3v18',
   list: 'M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01',
   bot: 'M5 8h14v12H5zM12 4v4M9 12v2M15 12v2M9 17h6',
 };

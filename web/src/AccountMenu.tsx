@@ -2,16 +2,19 @@ import { useRef } from 'react';
 import type { ModelStatus } from './ModelStatusNote';
 import { Icon } from './icons';
 import { useDismiss } from './popover';
+import { THEME_LABELS, type Theme } from './theme';
 
 type AccountMenuProps = {
   status: ModelStatus;
   open: boolean;
   showAll: boolean;
+  theme: Theme;
   onToggle: () => void;
   onClose: () => void;
   onOpenModels: () => void;
   onOpenDevices: () => void;
   onToggleShowAll: () => void;
+  onCycleTheme: () => void;
 };
 
 // The button flags only states that need the user: no model, or a model that just failed.
@@ -46,6 +49,12 @@ export function AccountMenu(props: AccountMenuProps) {
           <button role="menuitem" aria-pressed={props.showAll} onClick={choose(props.onToggleShowAll)}>
             <Icon name="archive"/>
             <span className="account-menu-label">{props.showAll ? '只显示活跃的助手' : '显示隐藏与归档的助手'}</span>
+          </button>
+          {/* Cycling keeps the menu open so the change can be seen and repeated. */}
+          <button role="menuitem" onClick={props.onCycleTheme}>
+            <Icon name="contrast"/>
+            <span className="account-menu-label">外观</span>
+            <span className="account-menu-status">{THEME_LABELS[props.theme]}</span>
           </button>
         </div>
       )}

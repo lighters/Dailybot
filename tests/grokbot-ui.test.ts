@@ -307,7 +307,8 @@ describe('first-launch prompt to connect a model', () => {
 
 describe('account menu', () => {
   const menu = (status: ModelStatus, open = false) => renderToStaticMarkup(createElement(AccountMenu, {
-    status, open, showAll: false, onToggle() {}, onClose() {}, onOpenModels() {}, onOpenDevices() {}, onToggleShowAll() {},
+    status, open, showAll: false, theme: 'system', onToggle() {}, onClose() {}, onOpenModels() {}, onOpenDevices() {},
+    onToggleShowAll() {}, onCycleTheme() {},
   }));
   it('flags simulation and model failures on the account button only', () => {
     const simulation = menu({ text: '模拟模式', tone: 'simulation' });
@@ -319,7 +320,9 @@ describe('account menu', () => {
   it('lists the model status and settings when open', () => {
     const html = menu({ text: '已连接 · 最近回复正常 14:30', tone: 'ok' }, true);
     expect(html).toContain('role="menu"');
-    for (const label of ['模型', '已连接 · 最近回复正常 14:30', '在手机上使用', '显示隐藏与归档的助手']) expect(html).toContain(label);
+    for (const label of ['模型', '已连接 · 最近回复正常 14:30', '在手机上使用', '显示隐藏与归档的助手', '外观', '跟随系统']) {
+      expect(html).toContain(label);
+    }
     expect(menu({ text: '', tone: 'ok' })).not.toContain('role="menu"');
   });
 });

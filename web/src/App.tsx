@@ -28,6 +28,7 @@ import { LIBRARY_CONTEXT_NOTES, selectContextNotes } from '../../src/contracts/l
 import { LibraryChooser } from './LibraryChooser';
 import { AttachmentChips } from './AttachmentChips';
 import { ComposerMenu } from './ComposerMenu';
+import { applyTheme, nextTheme, readTheme, saveTheme } from './theme';
 
 /** Routine names are limited to 60 characters by the routine form and API. */
 const ROUTINE_NAME_MAX = 60;
@@ -49,6 +50,7 @@ export function App() {
   const [delegationOpen, setDelegationOpen] = useState(false);
   const [startersOpen, setStartersOpen] = useState(false);
   const [plusOpen, setPlusOpen] = useState(false);
+  const [theme, setTheme] = useState(readTheme);
   const closePlus = useCallback(() => setPlusOpen(false), []);
   const [library, setLibrary] = useState<ContextNote[]>([]);
   // undefined = the default (newest six); an array is the user's explicit choice for the next message only.
@@ -502,6 +504,8 @@ export function App() {
       open={mobileNav}
       showAll={showAll}
       status={modelStatus(mode, new Date(), liveOutcome)}
+      theme={theme}
+      onCycleTheme={() => { const next = nextTheme(theme); setTheme(next); saveTheme(next); applyTheme(next); }}
       onSelect={switchBot}
       onCreate={() => setCreating(true)}
       onToggleShowAll={() => setShowAll(!showAll)}
