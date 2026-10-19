@@ -6,6 +6,7 @@ import { type CleanupAction, type PublishProgress, type ReleaseState, cleanupAct
 import { buildManifest } from './release/manifest.js';
 import { latestChangesPage, releaseNotes } from './release/notes.js';
 import { type ReleaseEnv, preflightProblems } from './release/preflight.js';
+import { SIGNING_IDENTITY_NAME, signingIdentityHash } from './release/signing.js';
 import { nextVersion } from './release/version.js';
 
 const REPO = 'lighters/Dailybot';
@@ -19,6 +20,10 @@ const UPDATER_SIGNATURE = `${UPDATER_ARCHIVE}.sig`;
 const MANIFEST_NAME = 'latest.json';
 const NOTES_FALLBACK_COUNT = 20;
 const TAURI_CONFIG = 'desktop/src-tauri/tauri.conf.json';
+const AD_HOC_IDENTITY = '-';
+const AD_HOC_WARNING =
+  `未找到受信任的代码签名证书“${SIGNING_IDENTITY_NAME}”，改用 ad-hoc 签名；` +
+  '每个新版本首次读取更新令牌时会再次弹出钥匙串授权（见 runbook“一次性设置：代码签名证书”）';
 // rustup installs here without editing shell profiles, so children find cargo even when PATH lacks it.
 const CARGO_BIN = join(homedir(), '.cargo', 'bin');
 process.env.PATH = `${CARGO_BIN}:${process.env.PATH ?? ''}`;
@@ -100,9 +105,21 @@ function buildHost(version: string): void {
   runVisible('pnpm', ['payload'], versioned);
 }
 
+// Keychain access is granted to the app's designated requirement; a stable certificate keeps it across versions.
+function appSigningIdentity(): string {
+  const hash = signingIdentityHash(capture('security', ['find-identity', '-v', '-p', 'codesigning']));
+  if (hash === null) {
+    console.warn(AD_HOC_WARNING);
+    return AD_HOC_IDENTITY;
+  }
+  console.log(`使用代码签名证书“${SIGNING_IDENTITY_NAME}”（${hash}）`);
+  return hash;
+}
+
 function packageApp(version: string): void {
   // A stale updater archive from an earlier build would otherwise pass the artifact check.
   rmSync(BUNDLE_DIR, { recursive: true, force: true });
+  const config = { version, bundle: { macOS: { signingIdentity: appSigningIdentity() } } };
   const signed = {
     ...process.env,
     TAURI_SIGNING_PRIVATE_KEY: readSigningKey(),
@@ -110,7 +127,7 @@ function packageApp(version: string): void {
     // CI makes Tauri pass --skip-jenkins to bundle_dmg.sh; its Finder AppleScript can hang for half an hour.
     CI: 'true',
   };
-  runVisible('pnpm', ['tauri', 'build', '--config', JSON.stringify({ version })], signed);
+  runVisible('pnpm', ['tauri', 'build', '--config', JSON.stringify(config)], signed);
 }
 
 function commitSubjects(): string[] {

@@ -2,6 +2,7 @@
 //! It lives only in the macOS Keychain; nothing here logs, returns or prefills its value.
 
 use keyring::Entry;
+use security_framework::item::{ItemClass, ItemSearchOptions};
 use tauri::AppHandle;
 
 use crate::tray;
@@ -25,6 +26,19 @@ pub fn normalize(input: &str) -> Result<&str, &'static str> {
     }
 }
 
+/// Asks for the item's attributes only. Reading the secret needs Keychain authorization, which is bound to the
+/// app's signature and so is asked again after every ad-hoc signed build; showing "令牌已设置" must not prompt.
+pub fn exists() -> bool {
+    ItemSearchOptions::new()
+        .class(ItemClass::generic_password())
+        .service(SERVICE)
+        .account(ACCOUNT)
+        .load_attributes(true)
+        .search()
+        .is_ok_and(|found| !found.is_empty())
+}
+
+/// Reads the secret; only an actual update check calls this.
 pub fn load() -> Option<String> {
     entry()?.get_password().ok().filter(|token| !token.is_empty())
 }
@@ -44,7 +58,7 @@ pub fn clear() {
 
 #[tauri::command]
 pub fn token_configured() -> bool {
-    load().is_some()
+    exists()
 }
 
 #[tauri::command]
@@ -58,7 +72,7 @@ pub fn save_token(app: AppHandle, token: String) -> Result<bool, String> {
 pub fn clear_token(app: AppHandle) -> bool {
     clear();
     tray::refresh_update_status(&app);
-    load().is_some()
+    exists()
 }
 
 #[cfg(test)]

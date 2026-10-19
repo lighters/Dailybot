@@ -126,7 +126,7 @@ pub fn build(app: &App) -> tauri::Result<()> {
 }
 
 fn update_status_text() -> &'static str {
-    if token::load().is_some() {
+    if token::exists() {
         UPDATE_CONFIGURED
     } else {
         status_message(&FeedError::NoToken)
