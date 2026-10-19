@@ -1,6 +1,6 @@
 # 本机连接设计（在这台电脑上执行命令）
 
-日期：2026-10-19 · 状态：待审阅 · 基线：`a7a3dbf` · 关联：[ROADMAP.md](../../ROADMAP.md) R5-00 / R6-01 / R6-04 / M6、[AGENTS.md](../../AGENTS.md)、[桌面客户端设计](2026-10-19-desktop-client-release-design.md)、[天气工具设计](2026-10-19-weather-tool-design.md)
+日期：2026-10-19 · 状态：已实施（待真实验收，见[验收记录](../operations/local-computer-acceptance.md)） · 基线：`a7a3dbf` · 关联：[ROADMAP.md](../../ROADMAP.md) R5-00 / R6-01 / R6-04 / M6、[AGENTS.md](../../AGENTS.md)、[桌面客户端设计](2026-10-19-desktop-client-release-design.md)、[天气工具设计](2026-10-19-weather-tool-design.md)
 
 ## 1. 背景与目标
 
