@@ -197,3 +197,14 @@ test('a cancelled task cannot start a command', async () => {
     .rejects.toThrow();
   expect(commands().listForTask('t1')).toEqual([]);
 });
+
+test('flagging resolves relative paths against the command working directory', async () => {
+  updateComputerSettings(store, { execution: 'always' });
+  mkdirSync(join(home, '.ssh'));
+  const computer = capability();
+  const running = computer.run({ command: 'cat id_rsa', reason: '测试', cwd: '.ssh' }, task('t1'), 'c1');
+  const row = await pending('t1');
+  expect(row.flagged).toBe('会读取或修改凭据');
+  computer.decide(row.id, 'deny');
+  await running;
+});

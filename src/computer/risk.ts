@@ -1,4 +1,4 @@
-import { basename, dirname, isAbsolute, normalize } from 'node:path';
+import { basename, dirname, isAbsolute, normalize, resolve } from 'node:path';
 
 /**
  * Best-effort reminders, not a security boundary: commands are scanned, not parsed (that is R6-04).
@@ -23,6 +23,14 @@ interface Rule {
 interface RuleContext {
   paths: RiskPaths;
   text: string;
+  /** Where the command runs; relative words resolve against it. */
+  cwd: string;
+}
+
+/** The absolute path a word names, without a trailing slash, as the command would see it from `cwd`. */
+function locate(word: string, cwd: string): string {
+  const absolute = normalize(isAbsolute(word) ? word : resolve(cwd, word));
+  return absolute.length > 1 ? absolute.replace(/\/+$/u, '') : absolute;
 }
 
 const WRAPPERS = new Set(['env', 'command', 'exec', 'nohup', 'time', 'builtin']);
@@ -87,29 +95,32 @@ const RULES: readonly Rule[] = [
   },
   {
     reason: '会读取或修改凭据',
-    matches: (segment, { paths }) => {
+    matches: (segment, { paths, cwd }) => {
       if (commandName(segment).name === 'security') return true;
       const secrets = [...HOME_SECRET_PATHS.map(path => `${paths.home}/${path}`), paths.dataDir, paths.updatesDir];
-      return [...segment.words, ...segment.redirects].some(word => secrets.some(secret => word.includes(secret)));
+      const words = [...segment.words, ...segment.redirects].flatMap(word => [word, locate(word, cwd)]);
+      return words.some(word => secrets.some(secret => word.includes(secret)));
     },
   },
   {
     reason: '可能删除大量文件',
-    matches: (segment, { paths }) => {
+    matches: (segment, { paths, cwd }) => {
       const { name, args } = commandName(segment);
       if (name !== 'rm') return false;
       const forceful = args.some(arg => /^-[^-]*[rRf]/u.test(arg) || arg === '--recursive' || arg === '--force');
-      const broad = (target: string) =>
-        target === '*' || target === '/' || normalize(target) === paths.home || dirname(normalize(target)) === paths.home;
+      const broad = (target: string) => {
+        const path = locate(target, cwd);
+        return target === '*' || path === '/' || path === paths.home || dirname(path) === paths.home;
+      };
       return forceful && args.filter(arg => !arg.startsWith('-')).some(broad);
     },
   },
   {
     reason: '会写入主目录以外的位置',
-    matches: (segment, { paths }) => {
+    matches: (segment, { paths, cwd }) => {
       const { name, args } = commandName(segment);
       const targets = WRITE_COMMANDS.has(name) ? args.filter(arg => !arg.startsWith('-')) : [];
-      return [...targets, ...segment.redirects].some(path => writesOutsideHome(path, paths.home));
+      return [...targets, ...segment.redirects].some(path => writesOutsideHome(locate(path, cwd), paths.home));
     },
   },
   {
@@ -218,9 +229,9 @@ function scan(text: string, home: string): Segment[] {
 }
 
 /** The reason a command must be confirmed even in "always allow" mode, or undefined. */
-export function flagCommand(command: string, paths: RiskPaths): string | undefined {
+export function flagCommand(command: string, paths: RiskPaths, cwd = paths.home): string | undefined {
   const text = command.replace(/\$\{HOME\}|\$HOME\b/gu, paths.home);
   const segments = scan(text, paths.home);
-  const context: RuleContext = { paths, text };
+  const context: RuleContext = { paths, text, cwd };
   return RULES.find(rule => segments.some(segment => rule.matches(segment, context)))?.reason;
 }

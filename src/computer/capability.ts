@@ -136,7 +136,7 @@ export class ComputerCapability {
       .get(task.runId, CALL_NAME) as { count: number } | undefined;
     if (Number(used?.count ?? 0) >= COMMANDS_PER_RUN) return { status: 'denied', error: COMMAND_ERRORS.limit };
 
-    const flagged = flagCommand(input.command, this.riskPaths);
+    const flagged = flagCommand(input.command, this.riskPaths, cwd);
     const auto = settings.execution === 'always' && !flagged;
     const origin = originOf(task);
     const now = new Date();
