@@ -40,10 +40,13 @@ export function taskOutcome(task: PresentedTask) {
     canRetry: operationSaved && reply === 'failed',
   };
 }
+const FREE_MODEL_STATE = /^(今日免费额度已用完|免费模型暂时暂停)，可连接自己的模型$/u;
 export function friendlyTaskError(task: PresentedTask): string | undefined {
   if (taskOutcome(task).reply !== 'failed') return undefined;
   const kind = task.modelFailure?.kind;
   const raw = task.error ?? '';
+  // The host's free-model states already read well and name the next step; matched whole so no provider text leaks.
+  if (kind !== 'budget' && FREE_MODEL_STATE.test(raw)) return raw;
   if (kind === 'budget' || /budget|预算|请求上限|额度/.test(raw)) return '请求预算已用完。调整预算后可重试聊天回复。';
   if (kind === 'timeout' || /timeout|timed out|超时/i.test(raw)) return '模型回复超时，请稍后重试。';
   if (kind === 'network' || /network|ECONN|fetch failed|socket|网络/i.test(raw)) return '模型连接暂时中断，请稍后重试。';

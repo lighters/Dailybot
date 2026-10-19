@@ -2,7 +2,7 @@ import { newRequestId } from './request-id';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { BotActivity, BotAttachment, BotCapabilities, BotDefinition, LiveOutcome, TaskRecord } from '../../src/contracts/domain';
 import type { TaskStep } from '../../src/contracts/events.js';
-import { api } from './api';
+import { api, readFreeModelOffer } from './api';
 import { BotCreate } from './BotCreate';
 import { BotProfile } from './BotProfile';
 import { TaskPanel } from './TaskPanel';
@@ -82,6 +82,18 @@ export function App() {
       .then(value => setComputerLocal(value.local))
       .catch(() => setComputerLocal(false));
   }, []);
+  // Connect prompts exist only in simulation; re-read after Settings closes, where the invite code is redeemed.
+  const [offerFreeModel, setOfferFreeModel] = useState(false);
+  useEffect(() => {
+    if (mode !== 'simulation' || settings) return;
+    let active = true;
+    void readFreeModelOffer().then(offer => {
+      if (active) setOfferFreeModel(offer);
+    });
+    return () => {
+      active = false;
+    };
+  }, [mode, settings]);
   // Hidden for this visit only: the welcome connect card returns on the next launch until a model is connected.
   const [connectPromptHidden, setConnectPromptHidden] = useState(false);
   const [retryingTaskId, setRetryingTaskId] = useState<string>(); const retryIntents = useRef(new Map<string,string>());
@@ -599,6 +611,7 @@ export function App() {
             onResend={content => void sendContent(content, true)}
             onOpenModels={() => openSettings('usage')}
             mode={mode}
+            offerFreeModel={offerFreeModel}
             connectCardHidden={connectPromptHidden}
             onHideConnectCard={() => setConnectPromptHidden(true)}
             onScheduleFrom={current.status === 'active' ? scheduleFrom : undefined}
@@ -689,7 +702,11 @@ export function App() {
             此 Bot 已归档，聊天记录仍保留。<button onClick={() => setEditing(true)}>恢复 Bot</button>
           </div>
         ) : <div className="composer-shell">
-          <SimulationStrip mode={mode} onConnect={() => openSettings('usage')} />
+          <SimulationStrip
+            mode={mode}
+            offerFreeModel={offerFreeModel}
+            onConnect={() => openSettings('usage')}
+          />
           <form className="composer" onSubmit={send}>
             <ComposerMenu
               isMain={current?.isMain ?? false}

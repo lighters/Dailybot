@@ -1,5 +1,12 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { api } from './api';
+import {
+  api,
+  disconnectFreeModel,
+  readFreeUsage,
+  redeemFreeModel,
+  type FreeModelStatus,
+  type FreeUsage,
+} from './api';
 import { eventsTouch, subscribeProductEvents } from './events';
 import { TIER_LABELS } from './ModelUsage';
 import { useSettingsHooks } from './settings-context';
@@ -29,6 +36,7 @@ type ModelState = {
   };
   login: LoginInfo;
   catalogError?: string;
+  free: FreeModelStatus;
 };
 
 const TIERS: Tier[] = ['strong', 'fast', 'economy'];
@@ -40,6 +48,20 @@ const STATUS_LABELS: Record<ConnectionStatus, string> = {
 const EMPTY_CONNECTIONS = '还没有连接模型账号，任务将以模拟模式运行。';
 const LOADING = '正在读取模型连接…';
 const ROUTING_NOTE = '系统按任务自动选用模型，并在失败时依次降级；这里只读，不能手动指定。';
+const FREE_TITLE = '使用 Dailybot 免费模型';
+const FREE_PRIVACY_NOTICE = '免费模型的请求会经过 Dailybot 服务器转发给 MiniMax。服务器只记录次数和 token 用量，不保存对话内容。'
+  + '连接自己的模型后，请求将直接发往你选择的服务。';
+const FREE_NOT_OPEN = '免费模型暂未开放';
+const FREE_STATUS_LABELS: Record<FreeModelStatus['status'], string> = {
+  connected: '已连接',
+  needs_reauth: '需要重新输入邀请码',
+  disconnected: '未连接',
+};
+const FREE_SERVICE_LABELS: Record<Extract<FreeUsage, { available: true }>['service'], string> = {
+  ok: '服务正常',
+  exhausted: '服务今日已满',
+  paused: '服务暂停',
+};
 
 function ApiKeyForm({ name, busy, onSubmit }: { name: string; busy: boolean; onSubmit: (key: string) => Promise<void> }) {
   const [key, setKey] = useState('');
@@ -144,6 +166,77 @@ export function ConnectionRow(props: {
   );
 }
 
+function InviteCodeForm({ busy, onRedeem }: { busy: boolean; onRedeem: (code: string) => Promise<void> }) {
+  const [code, setCode] = useState('');
+  return (
+    <form
+      className="free-invite-form"
+      onSubmit={e => {
+        e.preventDefault();
+        void onRedeem(code.trim());
+      }}
+    >
+      <label>
+        邀请码
+        <input
+          autoComplete="off"
+          spellCheck={false}
+          value={code}
+          onChange={e => setCode(e.target.value)}
+        />
+      </label>
+      <button disabled={busy || !code.trim()}>兑换</button>
+    </form>
+  );
+}
+
+type FreeModelCardProps = {
+  free: FreeModelStatus;
+  busy: boolean;
+  error: string;
+  onRedeem: (code: string) => Promise<void>;
+  onDisconnect: () => void;
+};
+
+// Without a gateway there is nothing to redeem against, so the card only says so and offers no action.
+export function FreeModelCard({ free, busy, error, onRedeem, onDisconnect }: FreeModelCardProps) {
+  if (!free.available) {
+    return (
+      <div className="free-model-card">
+        <strong>{FREE_TITLE}</strong>
+        <p className="small muted">{FREE_NOT_OPEN}</p>
+      </div>
+    );
+  }
+  return (
+    <div className="free-model-card">
+      <div className="connection-row-heading">
+        <strong>{FREE_TITLE}</strong>
+        <span className={`connection-status ${free.status}`}>{FREE_STATUS_LABELS[free.status]}</span>
+      </div>
+      <p className="small muted">{FREE_PRIVACY_NOTICE}</p>
+      {free.status !== 'connected' && <InviteCodeForm busy={busy} onRedeem={onRedeem} />}
+      {free.status !== 'disconnected' && (
+        <div className="connection-actions">
+          <button disabled={busy} onClick={onDisconnect}>断开</button>
+        </div>
+      )}
+      {error && <p className="error small" role="alert">{error}</p>}
+    </div>
+  );
+}
+
+/** Nothing is shown until usage arrives, and an unreadable answer shows the reason instead of an old count. */
+export function FreeUsageRow({ usage }: { usage?: FreeUsage }) {
+  if (!usage) return null;
+  if (!usage.available) return <p className="free-usage-row muted">{usage.message}</p>;
+  return (
+    <p className="free-usage-row">
+      {`免费模型今日已用 ${usage.used} / ${usage.limit} 次 · ${FREE_SERVICE_LABELS[usage.service]}`}
+    </p>
+  );
+}
+
 export function ConnectionsOverview({ state }: { state: ModelState }) {
   const anyConnected = state.connections.some(c => c.status !== 'disconnected');
   const anyRouted = TIERS.some(tier => state.routing[tier]);
@@ -196,6 +289,9 @@ export function UsageSettings() {
   const [taskLimit, setTaskLimit] = useState(12);
   const [maxConcurrent, setMaxConcurrent] = useState(2);
   const [autoSummary, setAutoSummary] = useState(false);
+  const [freeError, setFreeError] = useState('');
+  const [freeUsage, setFreeUsage] = useState<FreeUsage>();
+  const freeConnected = state?.free.available === true && state.free.status === 'connected';
   const budgetDirty = useRef(false);
   const contextDirty = useRef(false);
   useEffect(() => {
@@ -254,6 +350,29 @@ export function UsageSettings() {
       unsubscribe();
     };
   }, []);
+  useEffect(() => {
+    setFreeUsage(undefined);
+    if (!freeConnected) return;
+    let active = true;
+    void readFreeUsage().then(usage => {
+      if (active) setFreeUsage(usage);
+    });
+    return () => {
+      active = false;
+    };
+  }, [freeConnected]);
+  async function freeAction(run: () => Promise<ModelState>) {
+    setBusy(true);
+    setFreeError('');
+    try {
+      setState(await run());
+      onChanged();
+    } catch (e) {
+      setFreeError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
   async function action(url: string, body?: unknown, method = 'POST') {
     setBusy(true);
     setError('');
@@ -295,6 +414,19 @@ export function UsageSettings() {
   if (!state) return error ? <p className="error" role="alert">{error}</p> : <p className="settings-note">{LOADING}</p>;
   return (
     <>
+      <section className="settings-group">
+        <h3>免费模型</h3>
+        <div className="settings-card settings-card-padded">
+          <FreeModelCard
+            free={state.free}
+            busy={busy}
+            error={freeError}
+            onRedeem={code => freeAction(() => redeemFreeModel<ModelState>(code))}
+            onDisconnect={() => void freeAction(() => disconnectFreeModel<ModelState>())}
+          />
+          {freeConnected && <FreeUsageRow usage={freeUsage} />}
+        </div>
+      </section>
       <section className="settings-group">
         <h3>今天</h3>
         <div className="settings-card settings-card-padded"><ConnectionsOverview state={state} /></div>

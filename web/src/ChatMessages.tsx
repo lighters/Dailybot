@@ -7,6 +7,7 @@ import { DelegationCard } from './Delegation';
 import { Icon } from './icons';
 import { startersFor } from './starters';
 import { MessageContent } from './MessageContent';
+import { connectLabel } from './ModelStatusNote';
 import { ModelUsageBadge } from './ModelUsage';
 import { ProposalCard } from './ProposalCard';
 import { TaskLibrarySnapshot } from './TaskArtifacts';
@@ -54,6 +55,8 @@ export type ChatMessagesProps = {
   onOpenModels: () => void;
   /** Host mode from /api/status; empty until it answers. */
   mode?: string;
+  /** The free model is open and not connected, so connect prompts lead to its invite code. */
+  offerFreeModel?: boolean;
   /** The user chose to look around in simulation first; only for this visit. */
   connectCardHidden?: boolean;
   onHideConnectCard?: () => void;
@@ -102,11 +105,15 @@ export function Avatar({ bot, big = false }: { bot: BotDefinition; big?: boolean
 
 const CONNECT_CARD_COPY = '现在还没有连接模型，回复会来自模拟模式，不是真实结果。连接任意一个模型账号后，Dailybot 会为每件事自动选用合适的模型。';
 
-type WelcomeProps = Pick<ChatMessagesProps, 'bot' | 'onDraft' | 'onCreateBot' | 'onOpenModels' | 'onHideConnectCard'> & {
+type WelcomeProps = Pick<
+  ChatMessagesProps,
+  'bot' | 'onDraft' | 'onCreateBot' | 'onOpenModels' | 'onHideConnectCard' | 'offerFreeModel'
+> & {
   showConnectCard: boolean;
 };
 
-function Welcome({ bot, showConnectCard, onDraft, onCreateBot, onOpenModels, onHideConnectCard }: WelcomeProps) {
+function Welcome(props: WelcomeProps) {
+  const { bot, showConnectCard, onDraft, onCreateBot, onOpenModels, onHideConnectCard } = props;
   return (
     <div className="welcome">
       <Avatar bot={bot} big/>
@@ -117,7 +124,7 @@ function Welcome({ bot, showConnectCard, onDraft, onCreateBot, onOpenModels, onH
           <h2 id="connect-card-title"><span className="mode-dot simulation" aria-hidden="true"/>先连接一个模型</h2>
           <p>{CONNECT_CARD_COPY}</p>
           <div className="connect-card-actions">
-            <button className="primary" onClick={onOpenModels}>连接模型</button>
+            <button className="primary" onClick={onOpenModels}>{connectLabel(props.offerFreeModel)}</button>
             <button onClick={onHideConnectCard}>先用模拟模式看看</button>
           </div>
         </section>
@@ -383,6 +390,7 @@ export function ChatMessages(props: ChatMessagesProps) {
           onCreateBot={props.onCreateBot}
           onOpenModels={props.onOpenModels}
           onHideConnectCard={props.onHideConnectCard}
+          offerFreeModel={props.offerFreeModel}
         />
       )}
       {visible.map((message, index) => (
