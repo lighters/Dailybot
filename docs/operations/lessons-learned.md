@@ -86,3 +86,16 @@
 - **`pnpm typecheck` 也覆盖 `scripts/`**。把脚本搬进仓库时只跑了风格检查，`.ts` 后缀导入和旧的位置参数让下一次全量检查才失败。入库脚本至少跑一次 `pnpm typecheck`。
 - **一夜里做到第 3–4 个功能就整理一轮**。这一夜做了三轮整理（CSS 一行一规则、`send()` 选项对象、prettier 重排前端），每轮都用“计算样式逐元素对比 / 全量测试”证明无行为变化，后面的功能改动因此都能遵守 140 字符规则而不用重排整行。
 
+
+## 2026-10-19 · 桌面客户端与每日发布
+
+- **updater 插件没有公钥就起不来**。`plugins.updater` 缺失时 Tauri 传 `null`，`pubkey` 是必填字段，应用直接启动失败。公钥填入前，配置里放 `"pubkey": ""` 并保持 `createUpdaterArtifacts: false`，更新会在签名校验处安全失败；真正的公钥和 `true` 要一起改。用 `Config` 解析 `tauri.conf.json` 的测试守住这一点。
+- **launchd 标签是全局的**。`com.dailybot.host` 全机只有一个，任何一次打开应用或运行 `service install` 都会碰到用户正在用的宿主，验证时没有“再起一份”的选项。开发代理不要打开构建出的应用；真实验收先记录原服务配置（`--data-dir`、`--lan`），结束后用 `pnpm service install --no-import` 恢复。
+- **pnpm 10 的 `deploy` 需要 workspace**，单包仓库用不了。宿主载荷改为复制 `dist/`，在暂存目录 `pnpm install --prod --frozen-lockfile --ignore-scripts --config.node-linker=hoisted`，再整体改名替换，失败不留半成品。
+- **载荷体积主要来自 pi-ai 的各家 SDK**。载荷 272 MB（Node 约 120 MB，`node_modules` 155 MB，openai、@google、@anthropic-ai 各 11–27 MB），DMG 约 68 MB，每次更新都要下载约 70 MB。新增依赖前先看对载荷的影响。
+- **ad-hoc 签名没有开发者身份，也不公证**。macOS 对这类应用按“来源不明”处理，首次打开要手动放行，Keychain 与通知授权在更新后是否保留尚未验证（见验收项）。更新用整体替换应用包的方式，所以必须在重启前保存旧包，回退才有东西可还原。
+- **回退标记必须先落盘**。`rolled_back` 要在停止服务、动数据之前写入，否则中途崩溃后下次启动会把半回退状态当成“待确认”，在已还原的数据上再次运行出错版本。同理，回退没做完就停在“回退未完成”，不再启动服务，由用户手动恢复。
+- **恢复数据要先复制到临时目录再换位**。直接覆盖活数据目录时，复制失败会同时丢掉现场；先复制到 `.restoring-<时间>`，再把现场移到 `failed-<时间>`，换位失败时移回去。
+- **发布清理只删自己创建的东西**。发布失败的清理依据每一步是否真的成功（`PublishProgress`），并先读回 Release 状态：已发布或未知时不删。已存在的 tag 绝不删除。
+- **私钥与令牌不进命令行**。`security add-generic-password` 不带值的 `-w` 会交互提示；`tauri build` 只经子进程环境变量拿到私钥。同一用户下的进程在构建期间仍可能读到环境变量，这是已接受的限制。
+- **没有 `beforeBuildCommand` 是有意的**。有了它，`tauri build` 会重新执行 `pnpm build`，丢掉 `pnpm release` 注入的 `DAILYBOT_VERSION`。开发构建要手动先 `pnpm build && pnpm payload`。

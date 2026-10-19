@@ -149,6 +149,108 @@ pnpm service restart
 - 服务未能停止，请稍后重试：重装时旧进程 5 秒内未退出；稍后重试，仍失败查看 `pnpm service logs`。
 - 请先运行 pnpm build / 需要 Node 24.19 或更高版本：按提示处理。
 
+## 桌面客户端
+
+macOS（Apple Silicon）客户端 Dailybot.app 是 Tauri 外壳：窗口打开本机宿主的 Web 界面，菜单栏显示宿主状态；后台服务仍是 launchd 的 `com.dailybot.host`，客户端只安装、检查和更新它，不另起宿主，也不直接打开数据库。关闭窗口或退出应用不影响 Routine 运行。设计见 [桌面客户端与每日发布设计](../design/2026-10-19-desktop-client-release-design.md)；真实验收尚未完成，下列行为以设计和单元测试为准，验收结果记入 `desktop-client-acceptance.md`（尚未创建）。
+
+### 从源码构建（开发）
+
+```sh
+pnpm install --frozen-lockfile
+pnpm build && pnpm payload && pnpm tauri build
+```
+
+`pnpm payload` 下载并校验 Node 24.19.0（`desktop/.cache/`），把 `dist/` 和生产依赖装入 `desktop/payload/host`（约 270 MB，主要是 pi-ai 的各家 SDK）。`tauri.conf.json` 刻意没有 `beforeBuildCommand`：版本号只由 `pnpm release` 通过 `DAILYBOT_VERSION` 注入构建，开发构建显示 `dev`。产物在 `desktop/src-tauri/target/release/bundle/`。
+
+### 安装与首次打开
+
+1. 打开 Release 里的 `Dailybot_<版本>_aarch64.dmg`，把 Dailybot 拖到“应用程序”。
+2. 应用是 ad-hoc 签名，没有公证。首次打开被 macOS 拦截时，在“系统设置 → 隐私与安全性”点“仍要打开”。
+3. 直接从 DMG 或被 macOS 临时挂载（路径含 `/Volumes/` 或 `AppTranslocation`）运行时，客户端只显示“请先把 Dailybot 拖到“应用程序”再打开”，不会安装服务。
+
+### 接管已有服务
+
+后台服务指向仓库（`pnpm service install` 装的）或另一份应用副本时，客户端启动会弹出“将改由客户端托管宿主…”：
+
+- 同意：用原来的 `--data-dir` 与 `--lan` 重新安装服务（`--no-import`，不复制数据），服务改为从应用内的宿主运行。
+- 拒绝：客户端退出，服务不变。
+- 改回仓库运行：先从菜单栏“卸载后台服务…”或在仓库运行 `pnpm service uninstall`，再 `pnpm service install --no-import [--data-dir <原目录>] [--lan]`。数据目录不会被改动。
+
+### 菜单栏
+
+宿主状态与版本（只读）、更新状态、“检查更新”、“更新设置…”、“打开 Dailybot”、“打开日志目录”（`~/Library/Logs/Dailybot`）、“卸载后台服务…”、“退出”。“退出”只关客户端，不停宿主。
+
+### 更新设置与令牌
+
+仓库是私有的，客户端需要一枚 GitHub fine-grained token 才能读 Release：只选 `lighters/Dailybot` 仓库，权限只给 Contents 只读。由你在“更新设置…”里粘贴，保存到 Keychain（服务 `com.dailybot.desktop`，账户 `github-release-token`）；不写入日志或磁盘文件。令牌缺失、过期或网络不通时，菜单栏更新状态行显示原因（缺令牌只在菜单栏显示，其他类别同一原因只通知一次）。保存令牌不会立刻触发检查，点“检查更新”即可。
+
+### 更新流程
+
+客户端启动时检查一次，之后每 6 小时检查一次；发现新版本弹出“更新 Dailybot”，选“稍后”只关闭自动弹窗，菜单栏仍可手动更新。选“立即更新”后依次：下载并校验签名 → 停止服务 → 复制数据目录快照 → 保存当前应用 → 替换应用并重启 → 新版本启动服务，60 秒内健康检查通过且版本等于目标版本才算成功。成功后只保留最近 3 份快照。
+
+更新状态都在 `~/Library/Application Support/Dailybot Updates/`（快照目录权限 0700）：
+
+| 内容 | 位置 |
+|---|---|
+| 更新进行中的记录 | `pending-update.json` |
+| 数据快照 | `snapshots/pre-<版本>-<时间>/` |
+| 更新前的应用 | `previous-app/Dailybot.app` |
+| 回退时出错版本留下的数据 | `failed-<时间>/` |
+
+任一步骤在替换应用之前失败，会清除记录、重新启动服务并提示“更新失败：…”，数据不变。
+
+### 回退与“回退未完成”
+
+确认超时或健康检查失败时，客户端自动：停止服务，把出错时的数据整体移到 `failed-<时间>`，用快照还原数据目录，用 `previous-app` 替换应用并重新打开旧版本，旧版本提示“更新失败，已回退到 x。出错时的数据保留在…”。
+
+任何一步没做完，客户端显示“回退未完成。数据快照：…。出错时的数据保留在：…。手动恢复：…”，并且不再启动服务。手动处理：
+
+1. 退出 Dailybot。
+2. 恢复旧应用：用 `previous-app/Dailybot.app` 替换 `/Applications/Dailybot.app`。
+3. 恢复数据：把当前数据目录（默认 `~/Library/Application Support/Dailybot/`）移开，把 `snapshots/pre-<版本>-<时间>/` 复制成数据目录。
+4. 重新打开 Dailybot，旧版本会清除记录并提示更新失败。
+
+想保留新版本而不是回退时：删除 `pending-update.json`（`rm ~/Library/Application\ Support/Dailybot\ Updates/pending-update.json`）后重新打开新版本；这等于接受当前数据状态，快照仍保留可供手动还原。若新版本也无法启动，改为从 Release 重新下载 DMG 安装，数据目录不受影响。
+
+### 卸载
+
+先在菜单栏点“卸载后台服务…”（停止并删除服务定义，保留数据目录与日志并提示位置），再把应用拖进废纸篓。先删应用会留下指向已删除路径的服务定义，此时可在仓库运行 `pnpm service uninstall`。数据目录与 `Dailybot Updates` 目录由你手动决定是否删除。
+
+## 发布
+
+每个迭代结束，代码已提交到 `main` 并推送后，在仓库运行 `pnpm release`。版本号为 `0.YYYYMMDD.N`（日期按 Asia/Shanghai，同日 N 递增），tag 为 `v0.YYYYMMDD.N`，只由本机发布。
+
+### 前置条件
+
+脚本先检查以下全部满足，否则逐条列出问题并退出，不创建 tag：
+
+- 当前分支是 `main`，工作区干净，HEAD 已推送到 `origin/main`。
+- `gh` 已登录且能访问 `lighters/Dailybot`。
+- Keychain 中有发布签名私钥。
+
+### 脚本做什么
+
+1. `pnpm check` 与 `cargo test`（`desktop/src-tauri`）。
+2. 按远端 tag 计算版本；`pnpm build`、`pnpm payload` 注入 `DAILYBOT_VERSION`；`pnpm tauri build` 生成 DMG、`Dailybot.app.tar.gz` 及 `.sig`。
+3. 打 tag 并推送，创建草稿 Release（说明取自上次 tag 以来的提交标题和当日 `changes/` 页面链接），上传三个资产，再上传指向压缩包的 `latest.json`，最后发布。草稿不会被客户端看到，所以半完成的发布不会触发更新。
+4. 读回 `releases/latest`，核对资产齐全且远端 tag 指向发布时的 HEAD。
+
+发布过程出错时，只清理自己创建的草稿 Release 与 tag；Release 已是“已发布”或状态未知时不删除，请手动核对。
+
+### 一次性设置：更新签名密钥
+
+由用户自己完成，开发代理不输入也不读取私钥：
+
+```sh
+pnpm tauri signer generate -p "" -w ~/dailybot-signing.key
+```
+
+- 密码留空。私钥文件备份到只有你能访问的位置（密码管理器或加密磁盘），之后删除明文文件。
+- 存入 Keychain：运行 `security add-generic-password -s com.dailybot.release -a tauri-signing-key -w`，在提示处粘贴私钥文件内容（不要把私钥写在命令行参数里）。
+- 公钥（`~/dailybot-signing.key.pub` 的完整内容）写入 `desktop/src-tauri/tauri.conf.json` 的 `plugins.updater.pubkey`，并把 `bundle.createUpdaterArtifacts` 改为 `true`，再提交。当前仓库里 `pubkey` 为空、`createUpdaterArtifacts` 为 `false`，此时任何更新都会在签名校验处失败。
+- 私钥丢失：已安装的客户端无法验证新版本。重新生成密钥、更新公钥并发布后，用户需要手动下载新 DMG 重新安装。
+- 构建期间私钥通过环境变量传给 `tauri build` 子进程，同一用户下的其他进程在这段时间内可能读到它；发布时不要运行不可信程序。
+
 ## 新版工作台
 
 首次访问显示入门介绍；可创建助手、连接模型或直接进入工作台，侧栏顶部可重新打开。右栏 Details 编辑 Bot、添加间隔计划并暂停/恢复、检查或取消任务；Library 保存 Bot 独立的文字资料；Computer 查看宿主状态与手机配对。模型默认选 GPT-6.1 Sol，已有任务保留原模型快照。
