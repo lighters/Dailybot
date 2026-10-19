@@ -178,7 +178,9 @@ export class ServiceManager {
     const restartNeeded =
       version !== null &&
       builtVersion !== null &&
-      (version.commit !== builtVersion.commit || version.builtAt !== builtVersion.builtAt);
+      (version.version !== builtVersion.version ||
+        version.commit !== builtVersion.commit ||
+        version.builtAt !== builtVersion.builtAt);
     return {
       installed,
       running,

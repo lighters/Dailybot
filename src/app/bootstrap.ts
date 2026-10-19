@@ -140,6 +140,7 @@ export async function openApplication(options: AppOptions) {
         now: new Date(),
         startedAt,
         schemaVersion: product.schemaVersion(),
+        activeTasks: tasks.active().length,
         version: buildInfo,
         routineTickAt: workspace.lastTickAt,
         dispatcherTickAt: dispatcher.lastTickAt,

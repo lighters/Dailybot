@@ -10,7 +10,7 @@ import { ServiceError, ServiceManager, type ServiceDeps } from '../src/service/m
 import { servicePaths } from '../src/service/paths.js';
 
 const PID = 4242;
-const BUILD = { commit: 'abc1234', builtAt: '2026-10-17T00:00:00.000Z', dirty: false };
+const BUILD = { version: '0.20261019.0', commit: 'abc1234', builtAt: '2026-10-17T00:00:00.000Z', dirty: false };
 const TARGET = 'gui/501/com.dailybot.host';
 let pollsAfterBootout = 0;
 let stuck = false;
@@ -74,6 +74,7 @@ function healthWith(commit: string): HealthReport {
   return {
     ok: true,
     reasons: [],
+    activeTasks: 0,
     version: { ...BUILD, commit },
     schemaVersion: 1,
     uptimeSec: 5,
@@ -226,6 +227,13 @@ test('status reports running state, version and restart-needed', async () => {
   expect(status.builtVersion).toEqual(BUILD);
   expect(status.version?.commit).toBe('old0000');
   expect(status.problems).toEqual([]);
+});
+
+test('status asks for restart when only the version differs', async () => {
+  const manager = new ServiceManager(deps());
+  await manager.install(lanOff);
+  health = { ...healthWith(BUILD.commit), version: { ...BUILD, version: '0.20261018.0' } };
+  expect((await manager.status()).restartNeeded).toBe(true);
 });
 
 test('status does not throw when nothing is installed', async () => {

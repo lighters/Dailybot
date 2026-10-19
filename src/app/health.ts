@@ -1,4 +1,4 @@
-import type { BuildInfo } from './build-info.js';
+import { DEV_VERSION, type BuildInfo } from './build-info.js';
 
 export const SCHEDULER_STALL_MS = 30_000;
 const ROUTINE_STALL_REASON = 'Routine 调度器超过 30 秒未执行';
@@ -9,6 +9,7 @@ export interface HealthReport {
   reasons: string[];
   version: BuildInfo | null;
   schemaVersion: number;
+  activeTasks: number;
   uptimeSec: number;
   scheduler: { routineTickAt: string | null; dispatcherTickAt: string | null };
 }
@@ -17,6 +18,7 @@ export interface HealthInput {
   now: Date;
   startedAt: Date;
   schemaVersion: number;
+  activeTasks: number;
   version: BuildInfo | null;
   routineTickAt: Date | null;
   dispatcherTickAt: Date | null;
@@ -35,6 +37,7 @@ export function computeHealth(input: HealthInput): HealthReport {
     reasons,
     version: input.version,
     schemaVersion: input.schemaVersion,
+    activeTasks: input.activeTasks,
     uptimeSec: Math.max(0, Math.floor((input.now.getTime() - input.startedAt.getTime()) / 1000)),
     scheduler: {
       routineTickAt: input.routineTickAt?.toISOString() ?? null,
@@ -45,13 +48,12 @@ export function computeHealth(input: HealthInput): HealthReport {
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
 
-function isBuildInfo(value: unknown): value is BuildInfo {
-  return (
-    isRecord(value) &&
-    typeof value.commit === 'string' &&
-    typeof value.builtAt === 'string' &&
-    typeof value.dirty === 'boolean'
-  );
+// A host started before releases carried a version reports none; treat it as a dev build.
+function parseBuildInfo(value: unknown): BuildInfo | null {
+  if (!isRecord(value)) return null;
+  const { version, commit, builtAt, dirty } = value;
+  if (typeof commit !== 'string' || typeof builtAt !== 'string' || typeof dirty !== 'boolean') return null;
+  return { version: typeof version === 'string' ? version : DEV_VERSION, commit, builtAt, dirty };
 }
 
 function isStringArray(value: unknown): value is string[] {
@@ -61,12 +63,21 @@ function isStringArray(value: unknown): value is string[] {
 // Narrows an untrusted /api/health body, since the port may be answered by another program.
 export function parseHealthReport(value: unknown): HealthReport | null {
   if (!isRecord(value) || !isRecord(value.scheduler)) return null;
-  const { ok, reasons, version, schemaVersion, uptimeSec, scheduler } = value;
+  const { ok, reasons, version, schemaVersion, activeTasks, uptimeSec, scheduler } = value;
   const { routineTickAt, dispatcherTickAt } = scheduler;
   if (typeof ok !== 'boolean' || typeof schemaVersion !== 'number' || typeof uptimeSec !== 'number') return null;
   if (!isStringArray(reasons)) return null;
-  if (version !== null && !isBuildInfo(version)) return null;
+  const buildInfo = version === null ? null : parseBuildInfo(version);
+  if (version !== null && buildInfo === null) return null;
   if (routineTickAt !== null && typeof routineTickAt !== 'string') return null;
   if (dispatcherTickAt !== null && typeof dispatcherTickAt !== 'string') return null;
-  return { ok, reasons, version, schemaVersion, uptimeSec, scheduler: { routineTickAt, dispatcherTickAt } };
+  return {
+    ok,
+    reasons,
+    version: buildInfo,
+    schemaVersion,
+    activeTasks: typeof activeTasks === 'number' ? activeTasks : 0,
+    uptimeSec,
+    scheduler: { routineTickAt, dispatcherTickAt },
+  };
 }

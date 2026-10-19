@@ -138,7 +138,8 @@ test('install rejects conflicting import flags with usage', async () => {
 const validReport = {
   ok: true,
   reasons: [],
-  version: { commit: 'abc1234', builtAt: '2026-10-17T09:00:00.000Z', dirty: false },
+  version: { version: '0.20261019.0', commit: 'abc1234', builtAt: '2026-10-17T09:00:00.000Z', dirty: false },
+  activeTasks: 2,
   schemaVersion: 7,
   uptimeSec: 12,
   scheduler: { routineTickAt: null, dispatcherTickAt: '2026-10-17T10:00:00.000Z' },
@@ -159,7 +160,7 @@ test('status marks a build with uncommitted changes as dirty', async () => {
   deps.runner = { launchctl: async () => ({ code: 0, stdout: 'pid = 42\n', stderr: '' }) };
   deps.fetchHealth = async () => ({ ...validReport, version: { ...validReport.version, dirty: true } });
   const result = await run(['status'], deps);
-  expect(result.text).toContain('版本：abc1234（构建于 2026-10-17T09:00:00.000Z），含未提交改动');
+  expect(result.text).toContain('版本：0.20261019.0 · abc1234（构建于 2026-10-17T09:00:00.000Z），含未提交改动');
 });
 
 test('status shows the last exit code when loaded but not running', async () => {

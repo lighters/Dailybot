@@ -86,7 +86,7 @@ function formatHealth(status: ServiceStatus): string {
 
 function formatVersion(status: ServiceStatus): string {
   if (status.version === null) return '未知';
-  const base = `${status.version.commit.slice(0, 7)}（构建于 ${status.version.builtAt}）`;
+  const base = `${status.version.version} · ${status.version.commit.slice(0, 7)}（构建于 ${status.version.builtAt}）`;
   return status.version.dirty ? `${base}${DIRTY_SUFFIX}` : base;
 }
 

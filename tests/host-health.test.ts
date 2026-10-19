@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { openApplication, type Application } from '../src/app/bootstrap.js';
 import { createHttpServer } from '../src/api/routes.js';
-import { computeHealth, SCHEDULER_STALL_MS } from '../src/app/health.js';
+import { computeHealth, parseHealthReport, SCHEDULER_STALL_MS } from '../src/app/health.js';
 import { tryAcquireHostLock } from '../src/app/host-lock.js';
 import { readBuildInfo } from '../src/app/build-info.js';
 
@@ -27,7 +27,8 @@ const base = {
   now,
   startedAt: ago(90_000),
   schemaVersion: 7,
-  version: { commit: 'abc', builtAt: '2026-10-17T09:00:00.000Z', dirty: false },
+  activeTasks: 0,
+  version: { version: 'dev', commit: 'abc', builtAt: '2026-10-17T09:00:00.000Z', dirty: false },
 };
 
 test('computeHealth is ok when both schedulers ticked recently', () => {
@@ -111,7 +112,26 @@ test('readBuildInfo returns null for missing or malformed files', async () => {
   expect(readBuildInfo(dir)).toBeNull();
   await writeFile(join(dir, 'build-info.json'), JSON.stringify({ commit: 1 }));
   expect(readBuildInfo(dir)).toBeNull();
-  const info = { commit: 'abc', builtAt: '2026-10-17T09:00:00.000Z', dirty: true };
+  const info = { version: 'dev', commit: 'abc', builtAt: '2026-10-17T09:00:00.000Z', dirty: true };
   await writeFile(join(dir, 'build-info.json'), JSON.stringify(info));
   expect(readBuildInfo(dir)).toEqual(info);
+});
+
+test('computeHealth reports the active task count', () => {
+  const report = computeHealth({ ...base, activeTasks: 3, routineTickAt: ago(500), dispatcherTickAt: ago(50) });
+  expect(report.activeTasks).toBe(3);
+});
+
+test('parseHealthReport accepts an old host without version field and reports dev', () => {
+  const oldHost = {
+    ok: true,
+    reasons: [],
+    version: { version: 'dev', commit: 'abc', builtAt: '2026-10-17T09:00:00.000Z', dirty: false },
+    schemaVersion: 7,
+    uptimeSec: 5,
+    scheduler: { routineTickAt: null, dispatcherTickAt: null },
+  };
+  const report = parseHealthReport(oldHost);
+  expect(report?.version?.version).toBe('dev');
+  expect(report?.activeTasks).toBe(0);
 });
