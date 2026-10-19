@@ -9,6 +9,10 @@ import {
   type FauxResponseFactory,
 } from '@earendil-works/pi-ai/providers/faux';
 import { openApplication, type Application } from '../src/app/bootstrap.js';
+import { ProductStore } from '../src/storage/product-store.js';
+import { payload } from '../src/runtime/budget.js';
+import { buildConversationInstructions, buildModelInput } from '../src/runtime/instructions.js';
+import type { TaskRecord } from '../src/contracts/domain.js';
 
 let dir: string;
 let app: Application | undefined;
@@ -81,3 +85,43 @@ test('the model input leaves out internal task bookkeeping', async () => {
   }
   expect(Array.isArray(background.history)).toBe(true);
 });
+
+test('the instructions do not claim earlier questions were answered, so a retry after a failed turn still works', () => {
+  const instructions = buildConversationInstructions({
+    task: { ...baseTask(), prompt: '再试一次' },
+    live: true,
+    allowedCreate: true,
+    allowedRoutine: true,
+    allowedDelegate: true,
+    toolNames: [],
+  });
+  expect(instructions).not.toContain('已经回答过');
+  expect(instructions).toContain('重试');
+});
+
+test('a run is found from both the current input layout and the single-JSON layout of older runs', () => {
+  const store = new ProductStore(join(dir, 'payload.sqlite'));
+  try {
+    const task = { ...baseTask(), prompt: '第一段\n\n第二段' };
+    store.put('task', task.runId, task);
+    const current = transcriptOf(buildModelInput(task));
+    const older = transcriptOf(JSON.stringify(task));
+    expect(payload(current, store).prompt).toBe('第一段\n\n第二段');
+    expect(payload(older, store).runId).toBe(task.runId);
+  } finally {
+    store.close();
+  }
+});
+
+function baseTask(): TaskRecord {
+  return {
+    taskId: 'run-1', runId: 'run-1', botId: 'bot-1', revision: 1, prompt: '你好',
+    botSnapshot: { botId: 'bot-1', name: 'Daily', purpose: '日常工作' } as TaskRecord['botSnapshot'],
+    history: [], status: 'queued', phase: '排队中', maxRequests: 12, delayMs: 0,
+    createdAt: '2026-10-20T00:00:00.000Z', updatedAt: '2026-10-20T00:00:00.000Z',
+  };
+}
+
+function transcriptOf(content: string): Parameters<typeof payload>[0] {
+  return { messages: [{ role: 'user', content, timestamp: 0 }] } as Parameters<typeof payload>[0];
+}

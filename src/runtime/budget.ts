@@ -191,8 +191,9 @@ export class RequestBudget {
     void (async () => {
       let release: (() => void) | undefined;
       const ledger: { callId?: string } = {};
+      let input: TaskRecord | undefined;
       try {
-        const input = payload(transcript, this.store);
+        input = payload(transcript, this.store);
         const priority =
           input.origin === 'routine' || input.origin === 'summary'
             ? 'background'
@@ -204,10 +205,10 @@ export class RequestBudget {
         await body({ model, input, transcript, signal, stream, ledger });
       } catch (error) {
         const message = error instanceof Error ? error.message : '模拟执行失败';
-        const runId = payload(transcript, this.store).runId;
-        const task = this.store.get<TaskRecord>('task', runId);
+        // An unresolvable run still gets its failure event, so the stream always ends.
+        const task = input ? this.store.get<TaskRecord>('task', input.runId) : undefined;
         const kind = BUDGET_ERROR_PATTERN.test(message) ? 'budget' : 'timeout';
-        if (task) this.store.put('task', runId, { ...task, modelFailure: { kind } });
+        if (task) this.store.put('task', task.runId, { ...task, modelFailure: { kind } });
         if (ledger.callId) this.store.db.prepare('UPDATE calls SET status=? WHERE id=?').run('error', ledger.callId);
         stream.push(failureEvent(model, message));
       } finally { release?.(); }
