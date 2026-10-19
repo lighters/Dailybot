@@ -9,11 +9,13 @@ use std::time::Duration;
 
 use tauri::menu::{Menu, MenuEvent, MenuItem, PredefinedMenuItem};
 use tauri::tray::TrayIconBuilder;
-use tauri::{App, AppHandle, Manager, Wry};
+use tauri::{App, AppHandle, Manager, WebviewUrl, WebviewWindowBuilder, Wry};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 
+use crate::feed::{status_message, FeedError};
 use crate::host::{probe_health, HostCli};
 use crate::startup::{log_dir, payload_root};
+use crate::token;
 
 const TRAY_ID: &str = "dailybot";
 const HOST_REFRESH_INTERVAL: Duration = Duration::from_secs(15);
@@ -21,6 +23,8 @@ const OPEN_COMMAND: &str = "/usr/bin/open";
 
 const MENU_STATUS: &str = "status";
 const MENU_VERSION: &str = "version";
+const MENU_UPDATE_STATUS: &str = "update-status";
+const MENU_UPDATE_SETTINGS: &str = "update-settings";
 const MENU_OPEN: &str = "open";
 const MENU_LOGS: &str = "logs";
 const MENU_UNINSTALL: &str = "uninstall";
@@ -28,10 +32,18 @@ const MENU_QUIT: &str = "quit";
 
 const TOOLTIP: &str = "Dailybot";
 const VERSION_PREFIX: &str = "版本 ";
+const SETTINGS_WINDOW: &str = "settings";
+const SETTINGS_PAGE: &str = "settings.html";
+const SETTINGS_TITLE: &str = "更新设置";
+const SETTINGS_WIDTH: f64 = 460.0;
+const SETTINGS_HEIGHT: f64 = 380.0;
+const UPDATE_CONFIGURED: &str = "自动更新：已设置令牌";
+const UPDATE_SETTINGS_LABEL: &str = "更新设置…";
 const OPEN_LABEL: &str = "打开 Dailybot";
 const LOGS_LABEL: &str = "打开日志目录";
 const UNINSTALL_LABEL: &str = "卸载后台服务…";
 const QUIT_LABEL: &str = "退出";
+const SETTINGS_FAILED: &str = "无法打开更新设置";
 const LOGS_FAILED: &str = "无法打开日志目录";
 const UNINSTALL_TITLE: &str = "卸载后台服务";
 const UNINSTALL_MESSAGE: &str = "卸载后宿主停止运行，Routine 也不再执行；数据与日志会保留。确定卸载并退出 Dailybot？";
@@ -60,6 +72,7 @@ impl HostLabel {
 
 struct Tray {
     status: MenuItem<Wry>,
+    update_status: MenuItem<Wry>,
     watching: AtomicBool,
 }
 
@@ -67,6 +80,8 @@ pub fn build(app: &App) -> tauri::Result<()> {
     let status = MenuItem::with_id(app, MENU_STATUS, HostLabel::Starting.text(), false, None::<&str>)?;
     let version_text = format!("{VERSION_PREFIX}{}", app.package_info().version);
     let version = MenuItem::with_id(app, MENU_VERSION, version_text, false, None::<&str>)?;
+    let update_status = MenuItem::with_id(app, MENU_UPDATE_STATUS, update_status_text(), false, None::<&str>)?;
+    let update_settings = MenuItem::with_id(app, MENU_UPDATE_SETTINGS, UPDATE_SETTINGS_LABEL, true, None::<&str>)?;
     let open = MenuItem::with_id(app, MENU_OPEN, OPEN_LABEL, true, None::<&str>)?;
     let logs = MenuItem::with_id(app, MENU_LOGS, LOGS_LABEL, true, None::<&str>)?;
     let uninstall = MenuItem::with_id(app, MENU_UNINSTALL, UNINSTALL_LABEL, true, None::<&str>)?;
@@ -78,9 +93,11 @@ pub fn build(app: &App) -> tauri::Result<()> {
         &[
             &status,
             &version,
+            &update_status,
             &first_separator,
             &open,
             &logs,
+            &update_settings,
             &second_separator,
             &uninstall,
             &quit,
@@ -97,9 +114,24 @@ pub fn build(app: &App) -> tauri::Result<()> {
     tray.build(app)?;
     app.manage(Tray {
         status,
+        update_status,
         watching: AtomicBool::new(false),
     });
     Ok(())
+}
+
+fn update_status_text() -> &'static str {
+    if token::load().is_some() {
+        UPDATE_CONFIGURED
+    } else {
+        status_message(&FeedError::NoToken)
+    }
+}
+
+pub fn refresh_update_status(app: &AppHandle) {
+    if let Some(tray) = app.try_state::<Tray>() {
+        let _ = tray.update_status.set_text(update_status_text());
+    }
 }
 
 pub fn set_host_label(app: &AppHandle, label: HostLabel) {
@@ -132,12 +164,32 @@ fn handle_menu(app: &AppHandle, event: MenuEvent) {
     match event.id().as_ref() {
         MENU_OPEN => crate::show_main_window(app),
         MENU_LOGS => open_logs(app),
+        MENU_UPDATE_SETTINGS => open_settings(app),
         MENU_UNINSTALL => {
             let app = app.clone();
             thread::spawn(move || uninstall(&app));
         }
         MENU_QUIT => app.exit(0),
         _ => {}
+    }
+}
+
+fn open_settings(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window(SETTINGS_WINDOW) {
+        let _ = window.show();
+        let _ = window.set_focus();
+        return;
+    }
+    let built = WebviewWindowBuilder::new(app, SETTINGS_WINDOW, WebviewUrl::App(SETTINGS_PAGE.into()))
+        .title(SETTINGS_TITLE)
+        .inner_size(SETTINGS_WIDTH, SETTINGS_HEIGHT)
+        .resizable(false)
+        .build();
+    if built.is_err() {
+        app.dialog()
+            .message(SETTINGS_FAILED)
+            .kind(MessageDialogKind::Error)
+            .show(|_| {});
     }
 }
 

@@ -1,5 +1,7 @@
+mod feed;
 mod host;
 mod startup;
+mod token;
 mod tray;
 
 use std::process::ExitCode;
@@ -19,7 +21,13 @@ fn main() -> ExitCode {
     let built = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(startup::Startup::default())
-        .invoke_handler(tauri::generate_handler![startup::host_state, startup::retry_startup])
+        .invoke_handler(tauri::generate_handler![
+            startup::host_state,
+            startup::retry_startup,
+            token::token_configured,
+            token::save_token,
+            token::clear_token
+        ])
         .setup(|app| {
             tray::build(app)?;
             startup::begin(app.handle());

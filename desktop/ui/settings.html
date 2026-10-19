@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>更新设置</title>
+    <style>
+      :root {
+        --text: #292b2e;
+        --muted: #6b6f75;
+        --line: #ededed;
+        --accent: #168a83;
+        --error: #b42318;
+        color-scheme: light;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        padding: 24px;
+        background: #ffffff;
+        color: var(--text);
+        font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif;
+      }
+      h1 {
+        margin: 0 0 8px;
+        font-size: 18px;
+      }
+      p {
+        margin: 8px 0;
+        line-height: 1.6;
+        overflow-wrap: anywhere;
+      }
+      .muted {
+        color: var(--muted);
+        font-size: 13px;
+      }
+      .error {
+        color: var(--error);
+      }
+      label {
+        display: block;
+        margin-top: 16px;
+        font-size: 14px;
+      }
+      input {
+        width: 100%;
+        margin-top: 6px;
+        padding: 9px 12px;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        font-size: 14px;
+      }
+      input:focus-visible,
+      button:focus-visible {
+        outline: 2px solid var(--text);
+        outline-offset: 2px;
+      }
+      .actions {
+        display: flex;
+        gap: 12px;
+        margin-top: 16px;
+      }
+      button {
+        padding: 9px 22px;
+        border: 0;
+        border-radius: 999px;
+        background: var(--accent);
+        color: #ffffff;
+        font-size: 14px;
+        cursor: pointer;
+      }
+      button.secondary {
+        border: 1px solid var(--line);
+        background: #ffffff;
+        color: var(--text);
+      }
+      [hidden] {
+        display: none;
+      }
+    </style>
+    <script src="settings.js" defer></script>
+  </head>
+  <body>
+    <main aria-live="polite">
+      <h1>更新设置</h1>
+      <p class="muted">Dailybot 通过私有仓库的发布页检查更新，需要一个只读的 GitHub 令牌。令牌只保存在本机钥匙串，不会显示或写入文件。</p>
+      <p id="state">正在读取…</p>
+      <form id="form">
+        <label for="token">GitHub 只读令牌
+          <input id="token" type="password" autocomplete="off" spellcheck="false" />
+        </label>
+        <div class="actions">
+          <button type="submit">保存</button>
+          <button type="button" class="secondary" id="clear" hidden>清除</button>
+        </div>
+      </form>
+      <p class="error" id="error" hidden></p>
+    </main>
+  </body>
+</html>

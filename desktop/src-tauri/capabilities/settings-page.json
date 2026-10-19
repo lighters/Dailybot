@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "settings-page",
+  "description": "Update settings window only: manage the update token. The remote host page gets no IPC access.",
+  "windows": ["settings"],
+  "permissions": ["allow-token-configured", "allow-save-token", "allow-clear-token"]
+}

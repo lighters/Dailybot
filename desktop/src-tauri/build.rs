@@ -1,5 +1,11 @@
-// Declaring the app's commands makes them subject to capabilities, so only the bundled startup page may call them.
-const COMMANDS: &[&str] = &["host_state", "retry_startup"];
+// Declaring the app's commands makes them subject to capabilities, so only the bundled local pages may call them.
+const COMMANDS: &[&str] = &[
+    "host_state",
+    "retry_startup",
+    "token_configured",
+    "save_token",
+    "clear_token",
+];
 
 fn main() {
     let manifest = tauri_build::AppManifest::new().commands(COMMANDS);
