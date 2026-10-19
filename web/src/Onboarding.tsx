@@ -1,8 +1,13 @@
 import './details.css';
 
 const CONNECT_COPY = '连接任意模型账号后获得真实回复，Dailybot 会自动选用合适的模型；也可以先体验模拟模式。';
+const CONNECTED_COPY = '已连接模型，Dailybot 会为每个任务自动选用合适的模型。';
 
-export function Onboarding({ onCreate, onConnect, onDismiss }: { onCreate: () => void; onConnect: () => void; onDismiss: () => void }) {
+type OnboardingProps = { connected?: boolean; onCreate: () => void; onConnect: () => void; onDismiss: () => void };
+
+// `connected` is undefined until /api/status answers, so the intro stays neutral instead of guessing.
+export function Onboarding({ connected, onCreate, onConnect, onDismiss }: OnboardingProps) {
+  const simulation = connected === false;
   return (
     <div className="modal-backdrop onboarding-backdrop">
       <section
@@ -38,7 +43,8 @@ export function Onboarding({ onCreate, onConnect, onDismiss }: { onCreate: () =>
             <span className="onboarding-number">2</span>
             <div>
               <strong>连接模型</strong>
-              <p>{CONNECT_COPY}</p>
+              {simulation && <span className="onboarding-status">未连接 · 当前是模拟模式</span>}
+              <p>{connected ? CONNECTED_COPY : CONNECT_COPY}</p>
               <button onClick={onConnect}>
                 模型设置 <span aria-hidden="true">↗</span>
               </button>
@@ -52,11 +58,17 @@ export function Onboarding({ onCreate, onConnect, onDismiss }: { onCreate: () =>
             </div>
           </li>
         </ol>
-        <button className="onboarding-start" autoFocus onClick={onDismiss}>
-          进入工作台 <span aria-hidden="true">→</span>
-        </button>
+        {simulation ? (
+          <button className="onboarding-start" autoFocus onClick={onConnect}>
+            连接模型 <span aria-hidden="true">→</span>
+          </button>
+        ) : (
+          <button className="onboarding-start" autoFocus onClick={onDismiss}>
+            进入工作台 <span aria-hidden="true">→</span>
+          </button>
+        )}
         <button className="onboarding-skip" onClick={onDismiss}>
-          先试试模拟模式 / 跳过介绍
+          {simulation ? '先用模拟模式进入工作台' : '跳过介绍'}
         </button>
         <p className="onboarding-footnote">跳过不会更改当前模型连接。模拟输出会明确标注。</p>
       </section>

@@ -20,7 +20,7 @@ import { DelegationPicker, eligibleDelegationBots } from './Delegation';
 import { Avatar, ChatMessages, type Chat } from './ChatMessages';
 import { taskOutcome, type PresentedTask } from './task-outcome';
 import { isNearBottom } from './chat-timeline';
-import { ModelStatusNote } from './ModelStatusNote';
+import { ModelConnectBanner, ModelStatusNote } from './ModelStatusNote';
 import { firstPlaceholder, startersFor } from './starters';
 import { LibraryContextLine, type ContextNote } from './LibraryContextLine';
 import { readLibraryFile } from './library-import';
@@ -67,7 +67,11 @@ export function App() {
   const libraryInput = useRef<HTMLInputElement>(null);
   const [detailsOpen, setDetailsOpen] = useState(() => window.innerWidth > 960);
   const [onboarding, setOnboarding] = useState(() => !localStorage.getItem('dailybot.onboarding.completed'));
-  const [modelPanel, setModelPanel] = useState(false); const [mode, setMode] = useState('simulation');
+  const [modelPanel, setModelPanel] = useState(false);
+  // Empty until /api/status answers, so neither the connected nor the simulation UI is shown on a guess.
+  const [mode, setMode] = useState('');
+  // Hidden for this visit only: the prompt returns on the next launch until a model is connected.
+  const [connectPromptHidden, setConnectPromptHidden] = useState(false);
   const [retryingTaskId, setRetryingTaskId] = useState<string>(); const retryIntents = useRef(new Map<string,string>());
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
@@ -671,6 +675,9 @@ export function App() {
             onClose={() => setDelegationOpen(false)}
           />
         )}
+        {!connectPromptHidden && (
+          <ModelConnectBanner mode={mode} onConnect={() => setModelPanel(true)} onDismiss={() => setConnectPromptHidden(true)} />
+        )}
         {error && (
           <ErrorBanner message={error} onReconnect={() => { setError(''); void refresh(); }} onDismiss={() => setError('')} />
         )}
@@ -748,6 +755,7 @@ export function App() {
     {modelPanel && <ModelPanel onClose={() => setModelPanel(false)} onChanged={() => void refresh()}/>}
     {onboarding && (
       <Onboarding
+        connected={mode ? mode === 'live' : undefined}
         onCreate={() => { dismissOnboarding(); setCreating(true); }}
         onConnect={() => { dismissOnboarding(); setModelPanel(true); }}
         onDismiss={dismissOnboarding}

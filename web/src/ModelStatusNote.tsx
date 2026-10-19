@@ -34,3 +34,20 @@ export function ModelStatusNote({ mode, outcome, onOpenModels, now = new Date() 
     </p>
   );
 }
+
+const CONNECT_PROMPT = '还没有连接模型，现在的回复来自模拟模式，不是真实模型。';
+
+type ModelConnectBannerProps = { mode: string; onConnect: () => void; onDismiss: () => void };
+
+// An empty mode means /api/status has not answered yet; only a reported simulation shows the prompt.
+export function ModelConnectBanner({ mode, onConnect, onDismiss }: ModelConnectBannerProps) {
+  if (mode !== 'simulation') return null;
+  return (
+    <div className="connect-banner" role="status">
+      <span className="mode-dot"/>
+      <p>{CONNECT_PROMPT}</p>
+      <button className="connect-banner-action" onClick={onConnect}>连接模型</button>
+      <button className="connect-banner-dismiss" aria-label="暂时隐藏连接提示" onClick={onDismiss}>×</button>
+    </div>
+  );
+}

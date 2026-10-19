@@ -262,6 +262,28 @@ button:hover:not(:disabled){background-color:#f2f2f2}
   border-radius:9px;
 }
 .error-banner button{font-size:11px;text-decoration:underline}
+.connect-banner{
+  display:flex;
+  align-items:center;
+  gap:10px;
+  background:#eef7f5;
+  color:var(--text-secondary);
+  padding:10px 8px 10px 14px;
+  font-size:12px;
+  margin-bottom:10px;
+  border-radius:9px;
+}
+.connect-banner p{flex:1;margin:0;line-height:1.5}
+.connect-banner .mode-dot{flex-shrink:0}
+.connect-banner-action{
+  flex-shrink:0;
+  background:var(--accent);
+  color:#fff;
+  border-radius:7px;
+  padding:6px 12px;
+  font-size:12px;
+}
+.connect-banner-dismiss{flex-shrink:0;width:28px;height:28px;font-size:16px;color:var(--text-tertiary)}
 .archived-notice{font-size:12px;color:#9a8a7b;padding:20px;background:#f7f5f0;border-radius:12px;line-height:1.8}
 .archived-notice button{margin-left:10px;text-decoration:underline}
 .mobile-menu{display:none}

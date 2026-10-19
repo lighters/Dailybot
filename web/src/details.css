@@ -137,6 +137,15 @@
   color:var(--text-secondary);
 }
 .onboarding-steps strong{font-size:13px}
+.onboarding-status{
+  display:inline-block;
+  margin-left:8px;
+  padding:1px 7px;
+  border-radius:999px;
+  background:#fff3e6;
+  color:#9a5b1c;
+  font-size:10px;
+}
 .onboarding-steps p{font-size:12px;color:var(--text-secondary);line-height:1.6;margin:6px 0}
 .onboarding-steps button{background:transparent;border:0;font-size:11px;color:#147e71;cursor:pointer;padding:3px 0}
 .onboarding-start{width:100%;border:0;background:#147e71;color:#fff;border-radius:9px;padding:12px;cursor:pointer;font-size:13px}

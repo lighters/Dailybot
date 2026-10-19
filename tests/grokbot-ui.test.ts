@@ -13,6 +13,7 @@ import { TaskSteps } from '../web/src/TaskSteps';
 import { ModelUsageBadge } from '../web/src/ModelUsage';
 import { ConnectionRow, ConnectionsOverview, ModelPanel } from '../web/src/ModelPanel';
 import { Onboarding } from '../web/src/Onboarding';
+import { ModelConnectBanner } from '../web/src/ModelStatusNote';
 
 const main: BotDefinition = { botId: 'main', ownerId: 'owner', name: '主助手', purpose: '工作伙伴', profileVersion: 1, status: 'active', pinned: false, hidden: false, isMain: true, color: '#168a83', createdAt: '2026-10-15T00:00:00Z', updatedAt: '2026-10-15T00:00:00Z' };
 const specialist = { ...main, botId: 'specialist', name: '资料助手', isMain: false };
@@ -292,3 +293,31 @@ describe('model routing badges and connection rows', () => {
   });
 });
 
+
+describe('first-launch prompt to connect a model', () => {
+  const onboarding = (connected?: boolean) =>
+    renderToStaticMarkup(createElement(Onboarding, { connected, onCreate: () => {}, onConnect: () => {}, onDismiss: () => {} }));
+  it('makes connecting the primary onboarding action while only simulation is available', () => {
+    const html = onboarding(false);
+    expect(html).toContain('未连接 · 当前是模拟模式');
+    expect(html).toMatch(/class="onboarding-start"[^>]*>连接模型/u);
+    expect(html).toContain('先用模拟模式进入工作台');
+  });
+  it('keeps entering the workbench primary once a model is connected', () => {
+    const html = onboarding(true);
+    expect(html).toContain('已连接模型');
+    expect(html).not.toContain('当前是模拟模式');
+    expect(html).toMatch(/class="onboarding-start"[^>]*>进入工作台/u);
+  });
+  it('shows the chat banner only when the host reports simulation mode', () => {
+    const banner = (mode: string) =>
+      renderToStaticMarkup(createElement(ModelConnectBanner, { mode, onConnect: () => {}, onDismiss: () => {} }));
+    const html = banner('simulation');
+    expect(html).toContain('还没有连接模型');
+    expect(html).toContain('>连接模型</button>');
+    expect(html).toContain('aria-label="暂时隐藏连接提示"');
+    expect(banner('live')).toBe('');
+    // Before /api/status answers the mode is unknown; a connected user must not see a flash of the prompt.
+    expect(banner('')).toBe('');
+  });
+});
