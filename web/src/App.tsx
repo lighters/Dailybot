@@ -29,6 +29,7 @@ import { LibraryChooser } from './LibraryChooser';
 import { AttachmentChips } from './AttachmentChips';
 import { ComposerMenu } from './ComposerMenu';
 import { applyTheme, readTheme, saveTheme } from './theme';
+import type { CommandDecision } from '../../src/computer/capability.js';
 
 /** Routine names are limited to 60 characters by the routine form and API. */
 const ROUTINE_NAME_MAX = 60;
@@ -74,6 +75,13 @@ export function App() {
   const [modelPanel, setModelPanel] = useState(false);
   // Empty until /api/status answers, so neither the connected nor the simulation UI is shown on a guess.
   const [mode, setMode] = useState('');
+  // Only the host Mac may approve or stop commands; the host enforces it, this hides buttons that would get a 403.
+  const [computerLocal, setComputerLocal] = useState(false);
+  useEffect(() => {
+    void api<{ local: boolean }>('/api/computer')
+      .then(value => setComputerLocal(value.local))
+      .catch(() => setComputerLocal(false));
+  }, []);
   // Hidden for this visit only: the welcome connect card returns on the next launch until a model is connected.
   const [connectPromptHidden, setConnectPromptHidden] = useState(false);
   const [retryingTaskId, setRetryingTaskId] = useState<string>(); const retryIntents = useRef(new Map<string,string>());
@@ -465,6 +473,14 @@ export function App() {
       setRetryingTaskId(undefined);
     }
   }
+  async function decideCommand(id: string, decision: CommandDecision) {
+    await api(`/api/computer/commands/${encodeURIComponent(id)}/decision`, { decision });
+    await refresh();
+  }
+  async function stopCommand(id: string) {
+    await api(`/api/computer/commands/${encodeURIComponent(id)}/stop`, {});
+    await refresh();
+  }
   async function handleConfirmProposal(proposalId: string) {
     try {
       await api(`/api/proposals/${encodeURIComponent(proposalId)}/confirm`, {
@@ -575,6 +591,9 @@ export function App() {
             onRevise={current.status === 'active' ? reviseFrom : undefined}
             onConfirmProposal={handleConfirmProposal}
             onDismissProposal={handleDismissProposal}
+            computerLocal={computerLocal}
+            onDecideCommand={decideCommand}
+            onStopCommand={stopCommand}
           />
         )}
         {!chat && <p className="muted loading">正在加载聊天…</p>}

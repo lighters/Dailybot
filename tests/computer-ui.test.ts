@@ -1,0 +1,110 @@
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it } from 'vitest';
+import type { CommandRun, CommandStatus } from '../src/computer/commands';
+import { CommandCard } from '../web/src/CommandCard';
+import { ComputerSettingsView } from '../web/src/ComputerSettings';
+import { ComputerStatusView } from '../web/src/ComputerStatus';
+
+function run(patch: Partial<CommandRun> = {}): CommandRun {
+  return {
+    id: 'cmd-1',
+    taskId: 't1',
+    runId: 't1',
+    botId: 'main',
+    origin: 'chat',
+    command: 'npm install -g wecom-cli',
+    cwd: '/Users/me',
+    reason: '安装企微 CLI',
+    status: 'pending_approval',
+    output: '',
+    outputTruncated: false,
+    createdAt: '2026-10-19T10:00:00.000Z',
+    updatedAt: '2026-10-19T10:00:00.000Z',
+    ...patch,
+  };
+}
+
+const noop = async () => {};
+function card(command: CommandRun, local = true): string {
+  return renderToStaticMarkup(createElement(CommandCard, { command, botName: 'Daily', local, onDecide: noop, onStop: noop }));
+}
+
+describe('command card', () => {
+  it('pending card on this Mac shows the three actions', () => {
+    const html = card(run());
+    for (const text of ['Daily 想在你的电脑上运行命令', '安装企微 CLI', 'npm install -g wecom-cli', '/Users/me', '允许一次', '始终允许', '拒绝']) {
+      expect(html).toContain(text);
+    }
+  });
+
+  it('pending card on a phone asks to confirm on the computer', () => {
+    const html = card(run(), false);
+    expect(html).not.toContain('允许一次');
+    expect(html).toContain('请在电脑上确认');
+  });
+
+  it('flagged card shows the reason', () => {
+    expect(card(run({ flagged: '需要管理员权限' }))).toContain('需要管理员权限');
+  });
+
+  it('unattended card shows when it expires', () => {
+    const html = card(run({ origin: 'routine', expiresAt: new Date(Date.now() + 9 * 60_000).toISOString() }));
+    expect(html).toContain('分钟内未确认将过期');
+  });
+
+  it('running card offers stop only on this Mac', () => {
+    expect(card(run({ status: 'running', output: 'added 1 package' }))).toContain('停止');
+    expect(card(run({ status: 'running', output: 'added 1 package' }))).toContain('added 1 package');
+    expect(card(run({ status: 'running' }), false)).not.toContain('>停止<');
+  });
+
+  it.each<[CommandStatus, string]>([
+    ['approved', '排队中'],
+    ['succeeded', '完成'],
+    ['failed', '失败'],
+    ['timed_out', '超时'],
+    ['denied', '已拒绝'],
+    ['expired', '已过期'],
+    ['cancelled', '已取消'],
+    ['outcome_unknown', '结果未知'],
+  ])('status %s shows %s', (status, label) => {
+    expect(card(run({ status, exitCode: status === 'succeeded' ? 0 : undefined }))).toContain(label);
+  });
+
+  it('a finished card shows the exit code', () => {
+    expect(card(run({ status: 'failed', exitCode: 2 }))).toContain('退出码 2');
+  });
+});
+
+describe('computer settings and status', () => {
+  const data = { hostname: 'Miracles-MacBook-Air-2.local', execution: 'ask' as const, commandTimeoutMinutes: 5, local: true,
+    pending: 0, recent: [] };
+
+  it('shows the host name, mode and timeout', () => {
+    const html = renderToStaticMarkup(createElement(ComputerSettingsView, { data, onChange: noop }));
+    for (const text of ['Miracles-MacBook-Air-2.local', '在这台电脑上执行', '始终允许', '每次询问', '关闭', '命令超时']) {
+      expect(html).toContain(text);
+    }
+    expect(html).not.toContain('disabled');
+  });
+
+  it('computer settings disable controls off this Mac', () => {
+    const html = renderToStaticMarkup(createElement(ComputerSettingsView, { data: { ...data, local: false }, onChange: noop }));
+    expect(html).toContain('disabled');
+    expect(html).toContain('请在电脑上修改');
+  });
+
+  it('status shows off, running and recent commands truthfully', () => {
+    expect(renderToStaticMarkup(createElement(ComputerStatusView, { data: { ...data, execution: 'off' }, onStop: noop })))
+      .toContain('本机执行已关闭，可在设置 → 电脑中打开');
+    const busy = renderToStaticMarkup(createElement(ComputerStatusView, {
+      data: { ...data, running: run({ status: 'running' }), pending: 2, recent: [run({ status: 'succeeded', exitCode: 0 })] },
+      onStop: noop,
+    }));
+    expect(busy).toContain('正在运行');
+    expect(busy).toContain('2 条命令等待确认');
+    expect(busy).toContain('npm install -g wecom-cli');
+    expect(busy).not.toContain('asleep');
+  });
+});

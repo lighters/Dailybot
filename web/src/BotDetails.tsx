@@ -10,6 +10,7 @@ import { Icon } from './icons';
 import { LibraryPanel, type LibraryEntry } from './LibraryPanel';
 import { MemorySection } from './MemorySection';
 import { TaskArtifacts } from './TaskArtifacts';
+import { ComputerPanel } from './ComputerStatus';
 import { ModelUsageBadge } from './ModelUsage';
 import { TaskOutcome, RoutineExecution, routineRunLabel, taskOutcome, friendlyTaskError, taskDisplayPrompt } from './task-outcome';
 
@@ -758,6 +759,12 @@ export function BotDetails(props: BotDetailsProps) {
         {tab === 'Library' && <LibraryPanel botId={bot.botId} entries={data?.library} active={active} onRefresh={refresh} />}
         {tab === 'Computer' && (
           <section className="details-section">
+            <h3>本机执行</h3>
+            <ComputerPanel />
+          </section>
+        )}
+        {tab === 'Computer' && (
+          <section className="details-section">
             <h3>运行设备</h3>
             {!data ? (
               <p className="details-empty">正在加载…</p>
@@ -777,7 +784,7 @@ export function BotDetails(props: BotDetailsProps) {
                   <dt>可用能力</dt>
                   <dd>{data.computer.capabilities.length ? data.computer.capabilities.join(' · ') : '暂无可用能力'}</dd>
                 </dl>
-                <p className="details-caption">这是 Dailybot 当前所在的运行主机。此连接不代表可以远程控制其他电脑。</p>
+                <p className="details-caption">这是 Dailybot 当前所在的运行主机。Bot 只能在这台电脑上运行命令，不能控制其他电脑。</p>
                 <div className="details-device-invite">
                   <h3>连接另一台设备</h3>
                   <p className="details-caption">在同一局域网的手机或电脑上打开地址，使用配对码访问这个工作台。</p>

@@ -12,6 +12,9 @@ import { ProposalCard } from './ProposalCard';
 import { TaskLibrarySnapshot } from './TaskArtifacts';
 import { DeliverableCard } from './Deliverable';
 import { TaskSteps } from './TaskSteps';
+import { CommandCard } from './CommandCard';
+import type { CommandRun } from '../../src/computer/commands.js';
+import type { CommandDecision } from '../../src/computer/capability.js';
 import {
   TaskOutcome,
   RoutineExecution,
@@ -27,6 +30,7 @@ export type Chat = {
   tasks: TaskRecord[];
   delegatedTasks?: TaskRecord[];
   proposals?: ActionProposal[];
+  commands?: CommandRun[];
   hasMore?: boolean;
 };
 
@@ -59,7 +63,38 @@ export type ChatMessagesProps = {
   onRevise?: (deliverable: Deliverable) => void;
   onConfirmProposal: (proposalId: string) => Promise<void>;
   onDismissProposal: (proposalId: string) => Promise<void>;
+  /** Whether this page is served to the host Mac, the only place commands can be approved or stopped. */
+  computerLocal?: boolean;
+  onDecideCommand?: (id: string, decision: CommandDecision) => Promise<void>;
+  onStopCommand?: (id: string) => Promise<void>;
 };
+
+type CommandProps = Pick<ChatMessagesProps, 'chat' | 'computerLocal' | 'onDecideCommand' | 'onStopCommand'> & {
+  taskId: string;
+  botName: string;
+};
+
+const noCommandAction = async () => {};
+
+/** Command cards of a task and of the specialist task it handed off, oldest first. */
+function TaskCommands({ chat, taskId, botName, computerLocal, onDecideCommand, onStopCommand }: CommandProps) {
+  const children = (chat.delegatedTasks ?? []).filter(t => t.parentTaskId === taskId).map(t => t.taskId);
+  const commands = (chat.commands ?? []).filter(c => c.taskId === taskId || children.includes(c.taskId));
+  return (
+    <>
+      {commands.map(command => (
+        <CommandCard
+          key={command.id}
+          command={command}
+          botName={botName}
+          local={Boolean(computerLocal)}
+          onDecide={onDecideCommand ?? noCommandAction}
+          onStop={onStopCommand ?? noCommandAction}
+        />
+      ))}
+    </>
+  );
+}
 
 export function Avatar({ bot, big = false }: { bot: BotDefinition; big?: boolean }) {
   return <span className={`avatar ${big ? 'big' : ''}`} style={{ background: bot.color }}><Icon name="spark"/></span>;
@@ -217,6 +252,7 @@ function MessageItem(props: ChatMessagesProps & { message: ChatMessage }) {
       {isAssistantTask && (
         <>
           <TaskSteps steps={props.taskSteps[record.taskId]} />
+          <TaskCommands {...props} taskId={record.taskId} botName={bot.name} />
           {chat.proposals
             ?.filter(p => p.taskId === record.taskId)
             .map(p => (
@@ -286,7 +322,7 @@ function MessageItem(props: ChatMessagesProps & { message: ChatMessage }) {
   );
 }
 
-type RunningTaskProps = {
+type RunningTaskProps = Pick<ChatMessagesProps, 'chat' | 'computerLocal' | 'onDecideCommand' | 'onStopCommand'> & {
   task: TaskRecord;
   bot: BotDefinition;
   steps?: TaskStep[];
@@ -295,11 +331,12 @@ type RunningTaskProps = {
   onCancel: (taskId: string) => void;
 };
 
-function RunningTask({ task, bot, steps, partialText, cancelling, onCancel }: RunningTaskProps) {
+function RunningTask({ task, bot, steps, partialText, cancelling, onCancel, ...commandProps }: RunningTaskProps) {
   return (
     <div className="running-task-card">
       <ModelUsageBadge usage={task.modelUsage} />
       <TaskSteps steps={steps} />
+      <TaskCommands {...commandProps} taskId={task.taskId} botName={bot.name} />
       {partialText && (
         <article className="message assistant streaming-message">
           <div className="message-label">
@@ -370,6 +407,10 @@ export function ChatMessages(props: ChatMessagesProps) {
       {running.map(t => (
         <RunningTask
           key={t.taskId}
+          chat={chat}
+          computerLocal={props.computerLocal}
+          onDecideCommand={props.onDecideCommand}
+          onStopCommand={props.onStopCommand}
           task={t}
           bot={bot}
           steps={props.taskSteps[t.taskId]}
