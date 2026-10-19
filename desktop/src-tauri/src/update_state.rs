@@ -47,7 +47,7 @@ pub enum StartupAction {
 pub enum ConfirmOutcome {
     Updated,
     RolledBack { kept: PathBuf },
-    RollbackFailed { snapshot: PathBuf },
+    RollbackFailed { snapshot: PathBuf, kept: Option<PathBuf> },
 }
 
 pub fn on_startup(pending: Option<Pending>, running_version: &str) -> StartupAction {
@@ -167,13 +167,59 @@ pub fn save_previous_app(app_path: &Path, updates_root: &Path) -> io::Result<()>
     fs::rename(partial, saved)
 }
 
-/// The current directory is kept as a sibling `failed-<now>` for later inspection; returns where it went.
-pub fn restore_data_dir(data_dir: &Path, snapshot: &Path, now: &str) -> io::Result<PathBuf> {
-    let kept = data_dir.with_file_name(format!("{FAILED_PREFIX}{now}"));
-    if data_dir.exists() {
-        fs::rename(data_dir, &kept)?;
+#[derive(Debug)]
+pub struct RestoreError {
+    pub source: io::Error,
+    /// Where the user's moved-aside data lives, when it had already been moved.
+    pub kept: Option<PathBuf>,
+}
+
+impl std::fmt::Display for RestoreError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "restore failed: {}", self.source)
     }
-    copy_tree(snapshot, data_dir)?;
+}
+
+impl std::error::Error for RestoreError {}
+
+fn restore_failure(source: io::Error) -> RestoreError {
+    RestoreError { source, kept: None }
+}
+
+/// The snapshot is copied to a temp sibling first, so a failed copy never touches the live data dir.
+/// The current dir moves to `<updates_root>/failed-<now>` (returned) just before the swap.
+pub fn restore_data_dir(
+    data_dir: &Path,
+    snapshot: &Path,
+    updates_root: &Path,
+    now: &str,
+) -> Result<Option<PathBuf>, RestoreError> {
+    let name = data_dir
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let staging = data_dir.with_file_name(format!(".{name}.restoring-{now}"));
+    remove_if_exists(&staging).map_err(restore_failure)?;
+    if let Err(source) = copy_tree(snapshot, &staging) {
+        let _ = remove_if_exists(&staging);
+        return Err(restore_failure(source));
+    }
+    let mut kept = None;
+    if data_dir.exists() {
+        let aside = updates_root.join(format!("{FAILED_PREFIX}{now}"));
+        fs::create_dir_all(updates_root)
+            .and_then(|()| fs::rename(data_dir, &aside))
+            .map_err(restore_failure)?;
+        kept = Some(aside);
+    }
+    if let Err(source) = fs::rename(&staging, data_dir) {
+        let back = kept.as_ref().is_some_and(|aside| fs::rename(aside, data_dir).is_ok());
+        let _ = remove_if_exists(&staging);
+        return Err(RestoreError {
+            source,
+            kept: if back { None } else { kept },
+        });
+    }
     Ok(kept)
 }
 
@@ -298,28 +344,48 @@ mod tests {
     }
 
     #[test]
-    fn restore_moves_current_aside_then_copies_snapshot() {
+    fn restore_moves_current_into_updates_root_then_swaps_in_snapshot() {
         let sandbox = Sandbox::new();
         let data = make_data(&sandbox.0);
         let root = sandbox.0.join("updates");
         let snap = snapshot_data_dir(&data, &root, "1.0.0", "T1").unwrap();
         fs::write(data.join("credentials.json"), "broken").unwrap();
-        let kept = restore_data_dir(&data, &snap, "T2").unwrap();
-        assert_eq!(kept, sandbox.0.join("failed-T2"));
+        let kept = restore_data_dir(&data, &snap, &root, "T2").unwrap().unwrap();
+        assert_eq!(kept, root.join("failed-T2"));
         assert_eq!(fs::read_to_string(kept.join("credentials.json")).unwrap(), "broken");
         assert_eq!(fs::read_to_string(data.join("credentials.json")).unwrap(), "secret");
         assert_eq!(mode(&data.join("credentials.json")), 0o600);
+        assert!(!sandbox.0.join(".data.restoring-T2").exists());
     }
 
     #[test]
-    fn restore_without_current_dir_just_copies() {
+    fn restore_copy_failure_leaves_live_data_untouched() {
         let sandbox = Sandbox::new();
         let data = make_data(&sandbox.0);
-        let snap = snapshot_data_dir(&data, &sandbox.0.join("updates"), "1.0.0", "T1").unwrap();
+        let root = sandbox.0.join("updates");
+        let snap = snapshot_data_dir(&data, &root, "1.0.0", "T1").unwrap();
+        fs::write(data.join("credentials.json"), "live").unwrap();
+        let locked = snap.join("credentials.json");
+        fs::set_permissions(&locked, fs::Permissions::from_mode(0o000)).unwrap();
+        let result = restore_data_dir(&data, &snap, &root, "T2");
+        fs::set_permissions(&locked, fs::Permissions::from_mode(0o600)).unwrap();
+        let error = result.unwrap_err();
+        assert!(error.kept.is_none());
+        assert_eq!(fs::read_to_string(data.join("credentials.json")).unwrap(), "live");
+        assert!(!sandbox.0.join(".data.restoring-T2").exists());
+        assert!(!root.join("failed-T2").exists());
+    }
+
+    #[test]
+    fn restore_without_current_dir_returns_none() {
+        let sandbox = Sandbox::new();
+        let data = make_data(&sandbox.0);
+        let root = sandbox.0.join("updates");
+        let snap = snapshot_data_dir(&data, &root, "1.0.0", "T1").unwrap();
         fs::remove_dir_all(&data).unwrap();
-        restore_data_dir(&data, &snap, "T2").unwrap();
+        assert_eq!(restore_data_dir(&data, &snap, &root, "T2").unwrap(), None);
         assert!(data.join("credentials.json").exists());
-        assert!(!sandbox.0.join("failed-T2").exists());
+        assert!(!root.join("failed-T2").exists());
     }
 
     #[test]
