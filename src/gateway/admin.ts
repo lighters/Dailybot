@@ -1,4 +1,4 @@
-import { mkdirSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { DEFAULT_GATEWAY_SETTINGS, GatewayStore, type GatewaySettings } from './store.js';
@@ -20,6 +20,8 @@ const USAGE = [
   '  pause / resume       暂停或恢复免费模型',
 ].join('\n');
 const MISSING_DATA_DIR = '未设置 GATEWAY_DATA_DIR，无法确定数据目录';
+const MISSING_DATABASE = '数据目录中没有网关数据库：请检查 GATEWAY_DATA_DIR 是否与网关一致，或先启动一次网关';
+const UNKNOWN_ID = '未找到该 id';
 
 function isSettingKey(key: string): key is NumericSetting {
   return (SETTING_KEYS as readonly string[]).includes(key);
@@ -45,8 +47,8 @@ function runCommand(store: GatewayStore, argv: string[], out: (line: string) => 
     case 'revoke-user':
     case 'revoke-device': {
       if (!argument) return fail(out, `用法：${command} <id>`);
-      if (command === 'revoke-user') store.revokeUser(argument);
-      else store.revokeDevice(argument);
+      const found = command === 'revoke-user' ? store.revokeUser(argument) : store.revokeDevice(argument);
+      if (!found) return fail(out, UNKNOWN_ID);
       out('已撤销');
       return 0;
     }
@@ -79,10 +81,14 @@ function fail(out: (line: string) => void, message: string): number {
   return FAILURE;
 }
 
-/** Operates directly on the gateway's SQLite file, so it never needs the HTTP server to be reachable. */
+/**
+ * Operates directly on the gateway's SQLite file, so it never needs the HTTP server to be reachable.
+ * Only the gateway process creates that file: a pause or revoke written to a fresh database would change nothing live.
+ */
 export function runAdmin(argv: string[], dataDir: string, out: (line: string) => void): number {
-  mkdirSync(dataDir, { recursive: true });
-  const store = new GatewayStore(join(dataDir, GATEWAY_DB_FILE));
+  const path = join(dataDir, GATEWAY_DB_FILE);
+  if (!existsSync(path)) return fail(out, MISSING_DATABASE);
+  const store = new GatewayStore(path);
   try {
     return runCommand(store, argv, out);
   } finally {

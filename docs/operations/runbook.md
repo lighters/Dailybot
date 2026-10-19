@@ -409,7 +409,7 @@ gateway.example.com {
 
 ### 管理命令
 
-管理命令直接打开同一个 SQLite 文件，不经过 HTTP，只能在服务器本机运行，需要同一个 `GATEWAY_DATA_DIR`：
+管理命令直接打开同一个 SQLite 文件，不经过 HTTP，只能在服务器本机运行，需要同一个 `GATEWAY_DATA_DIR`。数据库只由网关创建，所以网关至少启动过一次后才能使用管理命令；目录中没有 `gateway.sqlite` 时命令直接报错退出，不会新建空库。撤销不存在的 id 会提示“未找到该 id”并以非零状态退出：
 
 ```sh
 pnpm gateway:admin invite <名称>        # 创建邀请码，只显示一次

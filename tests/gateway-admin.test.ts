@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -14,6 +15,7 @@ describe('gateway admin cli', () => {
   beforeEach(async () => {
     dir = await mkdtemp(join(tmpdir(), 'gateway-admin-'));
     lines = [];
+    new GatewayStore(join(dir, 'gateway.sqlite')).close();
   });
   afterEach(async () => {
     await rm(dir, { recursive: true, force: true });
@@ -73,6 +75,22 @@ describe('gateway admin cli', () => {
     expect(lines.join('\n')).toContain('Ann');
     expect(run('revoke-user', userId)).toBe(0);
     expect(withStore(store => store.authenticate(device?.token ?? ''))).toBe('revoked');
+  });
+
+  it('refuses to run against a data dir the gateway never created, without creating a database', async () => {
+    const missing = join(dir, 'mistyped');
+    expect(runAdmin(['pause'], missing, line => lines.push(line))).toBe(1);
+    expect(lines.join('\n')).toContain('GATEWAY_DATA_DIR');
+    expect(existsSync(missing)).toBe(false);
+    const empty = await mkdtemp(join(dir, 'empty-'));
+    expect(runAdmin(['pause'], empty, line => lines.push(line))).toBe(1);
+    expect(existsSync(join(empty, 'gateway.sqlite'))).toBe(false);
+  });
+
+  it('revoking an unknown id reports it and exits 1', () => {
+    expect(run('revoke-user', 'no-such-user')).toBe(1);
+    expect(run('revoke-device', 'no-such-device')).toBe(1);
+    expect(lines).toEqual(['未找到该 id', '未找到该 id']);
   });
 
   it('settings prints current values and bad usage exits 1', () => {

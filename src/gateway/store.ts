@@ -191,12 +191,14 @@ export class GatewayStore {
     return { used, limit: settings.perUserDaily, service: globalFull ? 'exhausted' : 'ok' };
   }
 
-  revokeUser(userId: string): void {
-    this.db.prepare('UPDATE users SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL').run(this.now().toISOString(), userId);
+  /** Returns whether the user exists, so an operator's mistyped id is never reported as revoked. */
+  revokeUser(userId: string): boolean {
+    return this.revoke('users', userId);
   }
 
-  revokeDevice(deviceId: string): void {
-    this.db.prepare('UPDATE devices SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL').run(this.now().toISOString(), deviceId);
+  /** Returns whether the device exists, so an operator's mistyped id is never reported as revoked. */
+  revokeDevice(deviceId: string): boolean {
+    return this.revoke('devices', deviceId);
   }
 
   listUsers(): { userId: string; name: string; usedToday: number }[] {
@@ -231,6 +233,14 @@ export class GatewayStore {
       for (const [key, value] of entries) write.run(key, JSON.stringify(value));
     });
     return this.readSettings();
+  }
+
+  private revoke(table: 'users' | 'devices', id: string): boolean {
+    return this.transaction(() => {
+      const exists = this.db.prepare(`SELECT 1 FROM ${table} WHERE id = ?`).get(id) !== undefined;
+      this.db.prepare(`UPDATE ${table} SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL`).run(this.now().toISOString(), id);
+      return exists;
+    });
   }
 
   private countSince(start: string, end: string, userId?: string): number {

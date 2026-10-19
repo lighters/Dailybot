@@ -87,6 +87,17 @@ describe('gateway store', () => {
     expect(store.authenticate(token)).toBe('revoked');
   });
 
+  it('revoke reports whether the user or device exists, including one already revoked', () => {
+    const store = open();
+    const { userId, deviceId } = enroll(store, 'Ann');
+    expect(store.revokeDevice(deviceId)).toBe(true);
+    expect(store.revokeDevice(deviceId)).toBe(true);
+    expect(store.revokeDevice('no-such-device')).toBe(false);
+    expect(store.revokeUser(userId)).toBe(true);
+    expect(store.revokeUser(userId)).toBe(true);
+    expect(store.revokeUser('no-such-user')).toBe(false);
+  });
+
   it('revoked user devices authenticate as revoked and their pending invites cannot be redeemed', () => {
     const store = open();
     const ann = enroll(store, 'Ann');
