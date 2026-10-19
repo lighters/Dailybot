@@ -1,0 +1,226 @@
+import { basename, dirname, isAbsolute, normalize } from 'node:path';
+
+/**
+ * Best-effort reminders, not a security boundary: commands are scanned, not parsed (that is R6-04).
+ * A match only forces a confirmation card even in "always allow" mode; every command is still recorded.
+ */
+export interface RiskPaths {
+  home: string;
+  dataDir: string;
+  updatesDir: string;
+}
+
+interface Segment {
+  words: string[];
+  redirects: string[];
+}
+
+interface Rule {
+  reason: string;
+  matches(segment: Segment, context: RuleContext): boolean;
+}
+
+interface RuleContext {
+  paths: RiskPaths;
+  text: string;
+}
+
+const WRAPPERS = new Set(['env', 'command', 'exec', 'nohup', 'time', 'builtin']);
+const ADMIN_COMMANDS = new Set(['sudo', 'su', 'doas', 'pkexec']);
+const SYSTEM_COMMANDS = new Set(['launchctl', 'csrutil', 'diskutil', 'dscl', 'spctl', 'systemsetup', 'osascript']);
+const WRITE_COMMANDS = new Set(['rm', 'mv', 'cp', 'chmod', 'chown', 'ln', 'tee', 'dd', 'truncate']);
+const NETWORK_COMMANDS = new Set(['nc', 'ncat', 'socat', 'telnet', 'ftp', 'sftp']);
+const COPY_COMMANDS = new Set(['scp', 'rsync']);
+const WRITABLE_OUTSIDE_HOME = ['/tmp', '/private/tmp', '/opt/homebrew', '/usr/local', '/dev/null'];
+const HOME_SECRET_PATHS = [
+  '.ssh',
+  '.gnupg',
+  '.aws',
+  '.config/gh',
+  '.netrc',
+  'Library/Keychains',
+  'Library/Cookies',
+  'Library/Safari',
+  'Library/Application Support/Google/Chrome',
+  'Library/Application Support/Firefox',
+  'Library/Application Support/Microsoft Edge',
+  'Library/Application Support/BraveSoftware',
+];
+const UPLOAD_FLAG = /^(-d|--data|-F|--form|-T|--upload-file|--post-data|--post-file)/u;
+const UPLOAD_METHOD = /^(-X|--request)=?(POST|PUT)?$/u;
+const REMOTE_TARGET = /^[^\s/:]+:/u;
+const DOWNLOAD_AND_RUN = /\b(curl|wget)\b[^;&\n]*\|\s*(sudo\s+)?(sh|bash|zsh|python[0-9.]*|node|perl|ruby)\b/u;
+
+function inside(path: string, root: string): boolean {
+  const clean = normalize(path);
+  return clean === root || clean.startsWith(`${root}/`);
+}
+
+function commandName(segment: Segment): { name: string; args: string[] } {
+  const words = segment.words;
+  let index = 0;
+  while (index < words.length) {
+    const word = words[index];
+    if (/^[A-Za-z_][A-Za-z0-9_]*=/u.test(word) || WRAPPERS.has(word)) index++;
+    else if (index > 0 && WRAPPERS.has(words[index - 1]) && word.startsWith('-')) index++;
+    else break;
+  }
+  return { name: basename(words[index] ?? ''), args: words.slice(index + 1) };
+}
+
+function writesOutsideHome(path: string, home: string): boolean {
+  if (!isAbsolute(path)) return false;
+  return !inside(path, home) && !WRITABLE_OUTSIDE_HOME.some(root => inside(path, root));
+}
+
+const RULES: readonly Rule[] = [
+  {
+    reason: '需要管理员权限',
+    matches: segment => ADMIN_COMMANDS.has(commandName(segment).name),
+  },
+  {
+    reason: '会修改系统设置或控制其他应用',
+    matches: segment => {
+      const { name, args } = commandName(segment);
+      return SYSTEM_COMMANDS.has(name) || (name === 'defaults' && ['write', 'delete'].includes(args[0] ?? ''));
+    },
+  },
+  {
+    reason: '会读取或修改凭据',
+    matches: (segment, { paths }) => {
+      if (commandName(segment).name === 'security') return true;
+      const secrets = [...HOME_SECRET_PATHS.map(path => `${paths.home}/${path}`), paths.dataDir, paths.updatesDir];
+      return [...segment.words, ...segment.redirects].some(word => secrets.some(secret => word.includes(secret)));
+    },
+  },
+  {
+    reason: '可能删除大量文件',
+    matches: (segment, { paths }) => {
+      const { name, args } = commandName(segment);
+      if (name !== 'rm') return false;
+      const forceful = args.some(arg => /^-[^-]*[rRf]/u.test(arg) || arg === '--recursive' || arg === '--force');
+      const broad = (target: string) =>
+        target === '*' || target === '/' || normalize(target) === paths.home || dirname(normalize(target)) === paths.home;
+      return forceful && args.filter(arg => !arg.startsWith('-')).some(broad);
+    },
+  },
+  {
+    reason: '会写入主目录以外的位置',
+    matches: (segment, { paths }) => {
+      const { name, args } = commandName(segment);
+      const targets = WRITE_COMMANDS.has(name) ? args.filter(arg => !arg.startsWith('-')) : [];
+      return [...targets, ...segment.redirects].some(path => writesOutsideHome(path, paths.home));
+    },
+  },
+  {
+    reason: '可能把本机数据发到网络',
+    matches: segment => {
+      const { name, args } = commandName(segment);
+      if (NETWORK_COMMANDS.has(name)) return true;
+      if (COPY_COMMANDS.has(name)) return args.some(arg => !arg.startsWith('-') && REMOTE_TARGET.test(arg));
+      if (name !== 'curl' && name !== 'wget') return false;
+      return args.some((arg, i) => UPLOAD_FLAG.test(arg) || (UPLOAD_METHOD.test(arg) && /POST|PUT/u.test(arg + (args[i + 1] ?? ''))));
+    },
+  },
+  {
+    reason: '会直接运行网上下载的脚本',
+    matches: (_segment, { text }) => DOWNLOAD_AND_RUN.test(text),
+  },
+];
+
+/** Splits a command line into simple commands, including those inside `$(…)` and backticks. */
+function scan(text: string, home: string): Segment[] {
+  const segments: Segment[] = [];
+  let current: Segment = { words: [], redirects: [] };
+  let word = '';
+  let started = false;
+  let redirect = false;
+  let quote: '' | "'" | '"' = '';
+
+  const endWord = () => {
+    if (started) {
+      const value = word === '~' ? home : word.startsWith('~/') ? `${home}${word.slice(1)}` : word;
+      (redirect ? current.redirects : current.words).push(value);
+      redirect = false;
+    }
+    word = '';
+    started = false;
+  };
+  const endSegment = () => {
+    endWord();
+    if (current.words.length || current.redirects.length) segments.push(current);
+    current = { words: [], redirects: [] };
+  };
+  const nested = (start: number, open: string, close: string): number => {
+    let depth = 1;
+    let index = start;
+    while (index < text.length && depth > 0) {
+      if (text[index] === open && open !== close) depth++;
+      else if (text[index] === close) depth--;
+      index++;
+    }
+    segments.push(...scan(text.slice(start, index - 1), home));
+    return index;
+  };
+
+  for (let i = 0; i < text.length; i++) {
+    const char = text[i];
+    if (quote === "'") {
+      if (char === "'") quote = '';
+      else word += char;
+      continue;
+    }
+    if (char === '\\' && i + 1 < text.length) {
+      word += text[++i];
+      started = true;
+      continue;
+    }
+    if (char === '$' && text[i + 1] === '(') {
+      i = nested(i + 2, '(', ')') - 1;
+      started = true;
+      continue;
+    }
+    if (char === '`') {
+      i = nested(i + 1, '`', '`') - 1;
+      started = true;
+      continue;
+    }
+    if (quote === '"') {
+      if (char === '"') quote = '';
+      else word += char;
+      continue;
+    }
+    if (char === "'" || char === '"') {
+      quote = char;
+      started = true;
+    } else if (char === '>') {
+      if (/^\d+$/u.test(word)) {
+        word = '';
+        started = false;
+      }
+      endWord();
+      redirect = true;
+      if (text[i + 1] === '>') i++;
+      if (text[i + 1] === '&') i++;
+    } else if (char === '&' && text[i + 1] === '>') {
+      endWord();
+    } else if (char === ';' || char === '\n' || char === '|' || char === '&') {
+      endSegment();
+    } else if (/\s/u.test(char)) {
+      endWord();
+    } else {
+      word += char;
+      started = true;
+    }
+  }
+  endSegment();
+  return segments;
+}
+
+/** The reason a command must be confirmed even in "always allow" mode, or undefined. */
+export function flagCommand(command: string, paths: RiskPaths): string | undefined {
+  const text = command.replace(/\$\{HOME\}|\$HOME\b/gu, paths.home);
+  const segments = scan(text, paths.home);
+  const context: RuleContext = { paths, text };
+  return RULES.find(rule => segments.some(segment => rule.matches(segment, context)))?.reason;
+}
