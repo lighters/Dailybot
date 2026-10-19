@@ -148,14 +148,17 @@ type BotDetailsProps = {
   retryingTaskId?: string;
   onOpenTask?: (id: string) => void;
   routineDraft?: RoutineDraft;
+  initialTab?: DetailsTab;
 };
+export type DetailsTab = 'Details' | 'Library' | 'Computer';
 
-export function BotDetails({ bot, tasks, onClose, onUpdated, onRetry, retryingTaskId, onOpenTask, routineDraft }: BotDetailsProps) {
+export function BotDetails(props: BotDetailsProps) {
+  const { bot, tasks, onClose, onUpdated, onRetry, retryingTaskId, onOpenTask, routineDraft } = props;
   const [deviceStatus, setDeviceStatus] = useState<DeviceStatus>();
   const [invite, setInvite] = useState<Invite>();
   const [inviteMessage, setInviteMessage] = useState('');
   const advancedRef = useRef<HTMLElement>(null);
-  const [tab, setTab] = useState<'Details' | 'Library' | 'Computer'>('Details');
+  const [tab, setTab] = useState<DetailsTab>(props.initialTab ?? 'Details');
   const [capabilities, setCapabilities] = useState<BotCapabilities>();
   const [webSearchStatus, setWebSearchStatus] = useState<'configured' | 'unconfigured'>('unconfigured');
   const [data, setData] = useState<Details>();

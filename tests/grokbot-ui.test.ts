@@ -12,7 +12,8 @@ import { eventsTouch } from '../web/src/events';
 import { TaskSteps } from '../web/src/TaskSteps';
 import { ModelUsageBadge } from '../web/src/ModelUsage';
 import { ConnectionRow, ConnectionsOverview, ModelPanel } from '../web/src/ModelPanel';
-import { ModelConnectBanner } from '../web/src/ModelStatusNote';
+import { SimulationStrip, type ModelStatus } from '../web/src/ModelStatusNote';
+import { AccountMenu } from '../web/src/AccountMenu';
 
 const main: BotDefinition = { botId: 'main', ownerId: 'owner', name: '主助手', purpose: '工作伙伴', profileVersion: 1, status: 'active', pinned: false, hidden: false, isMain: true, color: '#168a83', createdAt: '2026-10-15T00:00:00Z', updatedAt: '2026-10-15T00:00:00Z' };
 const specialist = { ...main, botId: 'specialist', name: '资料助手', isMain: false };
@@ -289,15 +290,33 @@ describe('model routing badges and connection rows', () => {
 
 
 describe('first-launch prompt to connect a model', () => {
-  it('shows the chat banner only when the host reports simulation mode', () => {
-    const banner = (mode: string) =>
-      renderToStaticMarkup(createElement(ModelConnectBanner, { mode, onConnect: () => {}, onDismiss: () => {} }));
-    const html = banner('simulation');
-    expect(html).toContain('还没有连接模型');
+  it('keeps a simulation strip in the composer that cannot be dismissed', () => {
+    const strip = (mode: string) => renderToStaticMarkup(createElement(SimulationStrip, { mode, onConnect: () => {} }));
+    const html = strip('simulation');
+    expect(html).toContain('模拟模式 · 回复不是真实模型');
     expect(html).toContain('>连接模型</button>');
-    expect(html).toContain('aria-label="暂时隐藏连接提示"');
-    expect(banner('live')).toBe('');
+    expect(html).not.toContain('隐藏');
+    expect(strip('live')).toBe('');
     // Before /api/status answers the mode is unknown; a connected user must not see a flash of the prompt.
-    expect(banner('')).toBe('');
+    expect(strip('')).toBe('');
+  });
+});
+
+describe('account menu', () => {
+  const menu = (status: ModelStatus, open = false) => renderToStaticMarkup(createElement(AccountMenu, {
+    status, open, showAll: false, onToggle() {}, onClose() {}, onOpenModels() {}, onOpenDevices() {}, onToggleShowAll() {},
+  }));
+  it('flags simulation and model failures on the account button only', () => {
+    const simulation = menu({ text: '模拟模式', tone: 'simulation' });
+    expect(simulation).toContain('class="account-dot simulation"');
+    expect(simulation).toContain('aria-label="账户与设置，模型未连接"');
+    expect(menu({ text: '最近一次回复失败 · 14:32', tone: 'failed' })).toContain('class="account-dot failed"');
+    for (const tone of ['ok', 'idle', 'unknown'] as const) expect(menu({ text: '', tone })).not.toContain('account-dot');
+  });
+  it('lists the model status and settings when open', () => {
+    const html = menu({ text: '已连接 · 最近回复正常 14:30', tone: 'ok' }, true);
+    expect(html).toContain('role="menu"');
+    for (const label of ['模型', '已连接 · 最近回复正常 14:30', '在手机上使用', '显示隐藏与归档的助手']) expect(html).toContain(label);
+    expect(menu({ text: '', tone: 'ok' })).not.toContain('role="menu"');
   });
 });

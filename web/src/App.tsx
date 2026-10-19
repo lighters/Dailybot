@@ -7,7 +7,7 @@ import { BotCreate } from './BotCreate';
 import { BotProfile } from './BotProfile';
 import { TaskPanel } from './TaskPanel';
 import { ModelPanel } from './ModelPanel';
-import { BotDetails, type RoutineDraft } from './BotDetails';
+import { BotDetails, type DetailsTab, type RoutineDraft } from './BotDetails';
 import { deliverableTitle, type Deliverable, type DeliverableListing } from '../../src/contracts/deliverable';
 import { ResultsPanel } from './ResultsPanel';
 import { linkNeedsWeb } from './capability-view';
@@ -19,7 +19,7 @@ import { DelegationPicker, eligibleDelegationBots } from './Delegation';
 import { Avatar, ChatMessages, type Chat } from './ChatMessages';
 import { taskOutcome, type PresentedTask } from './task-outcome';
 import { isNearBottom } from './chat-timeline';
-import { ModelConnectBanner, ModelStatusNote } from './ModelStatusNote';
+import { modelStatus, SimulationStrip } from './ModelStatusNote';
 import { firstPlaceholder, startersFor } from './starters';
 import { LibraryContextLine, type ContextNote } from './LibraryContextLine';
 import { readLibraryFile } from './library-import';
@@ -65,16 +65,16 @@ export function App() {
   const [importing, setImporting] = useState(false);
   const libraryInput = useRef<HTMLInputElement>(null);
   const [detailsOpen, setDetailsOpen] = useState(() => window.innerWidth > 960);
+  const [detailsTab, setDetailsTab] = useState<DetailsTab>('Details');
   const [modelPanel, setModelPanel] = useState(false);
   // Empty until /api/status answers, so neither the connected nor the simulation UI is shown on a guess.
   const [mode, setMode] = useState('');
-  // Hidden for this visit only: the prompt returns on the next launch until a model is connected.
+  // Hidden for this visit only: the welcome connect card returns on the next launch until a model is connected.
   const [connectPromptHidden, setConnectPromptHidden] = useState(false);
   const [retryingTaskId, setRetryingTaskId] = useState<string>(); const retryIntents = useRef(new Map<string,string>());
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
-  const [calls, setCalls] = useState(0);
   const [taskSteps, setTaskSteps] = useState<Record<string, TaskStep[]>>({});
   const [deltas, setDeltas] = useState<Record<string, string>>({});
   const loadedStepsRef = useRef<Set<string>>(new Set());
@@ -123,7 +123,7 @@ export function App() {
         api<{ modelRequests: number; mode: string; lastLiveOutcome?: LiveOutcome }>('/api/status'),
       ]);
       setBots(next.bots); setActivity(next.activity ?? {});
-      setCalls(status.modelRequests); setMode(status.mode); setLiveOutcome(status.lastLiveOutcome);
+      setMode(status.mode); setLiveOutcome(status.lastLiveOutcome);
       setError(previous => isConnectionError(previous) ? '' : previous);
       let id = selectedRef.current;
       if (!next.bots.some(b => b.botId === id)) {
@@ -498,12 +498,12 @@ export function App() {
       selected={selected}
       open={mobileNav}
       showAll={showAll}
-      liveMode={mode === 'live'}
-      calls={calls}
+      status={modelStatus(mode, new Date(), liveOutcome)}
       onSelect={switchBot}
       onCreate={() => setCreating(true)}
       onToggleShowAll={() => setShowAll(!showAll)}
       onOpenModels={() => setModelPanel(true)}
+      onOpenDevices={() => { setDetailsTab('Computer'); setDetailsOpen(true); setShowTasks(false); setMobileNav(false); }}
     />
     <main className="workspace"><header className="chat-header">
       <button className="mobile-menu icon-button" aria-label="打开 Bot 列表" onClick={() => setMobileNav(!mobileNav)}>
@@ -674,9 +674,6 @@ export function App() {
             onClose={() => setDelegationOpen(false)}
           />
         )}
-        {!connectPromptHidden && (
-          <ModelConnectBanner mode={mode} onConnect={() => setModelPanel(true)} onDismiss={() => setConnectPromptHidden(true)} />
-        )}
         {error && (
           <ErrorBanner message={error} onReconnect={() => { setError(''); void refresh(); }} onDismiss={() => setError('')} />
         )}
@@ -684,7 +681,9 @@ export function App() {
           <div className="archived-notice">
             此 Bot 已归档，聊天记录仍保留。<button onClick={() => setEditing(true)}>恢复 Bot</button>
           </div>
-        ) : <form className="composer" onSubmit={send}>
+        ) : <div className="composer-shell">
+          <SimulationStrip mode={mode} onConnect={() => setModelPanel(true)} />
+          <form className="composer" onSubmit={send}>
           <textarea
             ref={composerInput}
             id="chat-composer"
@@ -700,13 +699,12 @@ export function App() {
             }}
           />
           <div className="composer-bottom">
-            <span>Enter 发送 · Shift + Enter 换行</span>
             <button type="submit" aria-label="发送消息" disabled={sending || !draft.trim() || !current || unfilled}>
               {sending ? <span className="send-loading">…</span> : <Icon name="arrow"/>}
             </button>
           </div>
-        </form>}
-        <ModelStatusNote mode={mode} outcome={liveOutcome} onOpenModels={() => setModelPanel(true)} />
+          </form>
+        </div>}
       </div>
     </section>
     {showResults && (
@@ -732,11 +730,12 @@ export function App() {
     )}
     {detailsOpen && current && (
       <BotDetails
-        key={`${current.botId}:${routineDraft?.taskId ?? ''}`}
+        key={`${current.botId}:${routineDraft?.taskId ?? ''}:${detailsTab}`}
+        initialTab={detailsTab}
         bot={current}
         tasks={chat?.tasks ?? []}
         routineDraft={routineDraft}
-        onClose={() => { setDetailsOpen(false); setRoutineDraft(undefined); }}
+        onClose={() => { setDetailsOpen(false); setRoutineDraft(undefined); setDetailsTab('Details'); }}
         onUpdated={onUpdated}
         onRetry={id => void retryReply(id)}
         retryingTaskId={retryingTaskId}

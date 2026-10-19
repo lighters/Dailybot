@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, test } from 'vitest';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { ProductStore } from '../src/storage/product-store.js';
-import { ModelStatusNote } from '../web/src/ModelStatusNote';
+import { modelStatus } from '../web/src/ModelStatusNote';
 
 let dir: string;
 let store: ProductStore;
@@ -82,27 +82,23 @@ test('GET /api/status reports the last live outcome', async () => {
   }
 });
 
-test('the composer note distinguishes simulation, unverified, working and failing models', () => {
+test('the model status distinguishes unknown, simulation, unverified, working and failing models', () => {
   const NOW = new Date('2026-10-17T16:00:00Z');
-  const html = (props: Parameters<typeof ModelStatusNote>[0]) => renderToStaticMarkup(createElement(ModelStatusNote, props));
-  const open = () => {};
-  expect(html({ mode: 'simulation', onOpenModels: open })).toContain('模拟模式');
-  expect(html({ mode: 'live', onOpenModels: open })).toContain('还没有真实回复');
-  const ok = html({ mode: 'live', outcome: { state: 'ok', at: '2026-10-17T15:16:44Z' }, onOpenModels: open, now: NOW });
-  expect(ok).toContain('最近回复正常');
-  expect(ok).toContain('23:16');
-  const earlier = html({ mode: 'live', outcome: { state: 'ok', at: '2026-10-15T01:00:00Z' }, onOpenModels: open, now: NOW });
-  expect(earlier).toContain('10月15日 09:00');
-  const modelFailure = { state: 'failed' as const, at: '2026-10-17T14:32:20Z', reason: 'model_unavailable' };
-  const failed = html({ mode: 'live', outcome: modelFailure, onOpenModels: open });
-  expect(failed).toContain('最近一次回复失败');
-  expect(failed).toContain('检查模型连接');
-  expect(failed).not.toContain('已连接模型');
-  // A failure without a model reason (tool error, result not saved) must not send the user to model settings.
-  const other = html({ mode: 'live', outcome: { state: 'failed', at: '2026-10-17T14:32:20Z' }, onOpenModels: open });
-  expect(other).toContain('最近一次回复失败');
-  expect(other).toContain('原因见工作记录');
-  expect(other).not.toContain('检查模型连接');
+  expect(modelStatus('', NOW)).toEqual({ text: '', tone: 'unknown' });
+  expect(modelStatus('simulation', NOW)).toEqual({ text: '模拟模式', tone: 'simulation' });
+  expect(modelStatus('live', NOW).text).toContain('还没有真实回复');
+  const ok = modelStatus('live', NOW, { state: 'ok', at: '2026-10-17T15:16:44Z' });
+  expect(ok.tone).toBe('ok');
+  expect(ok.text).toContain('最近回复正常');
+  expect(ok.text).toContain('23:16');
+  expect(modelStatus('live', NOW, { state: 'ok', at: '2026-10-15T01:00:00Z' }).text).toContain('10月15日 09:00');
+  const failed = modelStatus('live', NOW, { state: 'failed', at: '2026-10-17T14:32:20Z', reason: 'model_unavailable' });
+  expect(failed.tone).toBe('failed');
+  expect(failed.text).toContain('最近一次回复失败');
+  // A failure without a model reason (tool error, result not saved) does not point at the model connection.
+  const other = modelStatus('live', NOW, { state: 'failed', at: '2026-10-17T14:32:20Z' });
+  expect(other.tone).toBe('idle');
+  expect(other.text).toContain('原因见工作记录');
 });
 
 test('reply retries and delegated work count, and a stopped task with a pending request is not shown as replying', () => {

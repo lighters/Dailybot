@@ -14,7 +14,10 @@ type Name =
   | 'close'
   | 'pen'
   | 'search'
-  | 'bot';
+  | 'bot'
+  | 'user'
+  | 'chip'
+  | 'phone';
 const paths: Record<Name, string> = {
   spark: 'M8 5 5 19M16 5l-3 14',
   plus: 'M12 5v14M5 12h14',
@@ -30,6 +33,9 @@ const paths: Record<Name, string> = {
   close: 'm6 6 12 12M6 18 18 6',
   pen: 'm4 16 12-12 4 4L8 20H4zM13 7l4 4',
   search: 'M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13M16 16l5 5',
+  user: 'M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8M4.5 20a7.5 7.5 0 0 1 15 0',
+  chip: 'M7 7h10v10H7zM10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4',
+  phone: 'M7 3h10v18H7zM11 18h2',
   bot: 'M5 8h14v12H5zM12 4v4M9 12v2M15 12v2M9 17h6',
 };
 export function Icon({ name, style }: { name: Name; style?: CSSProperties }) {
