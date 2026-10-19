@@ -18,6 +18,8 @@
     "typecheck:foundation": "tsc --noEmit -p tsconfig.foundation.json",
     "recovery:drill": "node --import tsx scripts/recovery-drill.ts",
     "migrate:bots": "node --import tsx scripts/migrate-bots.ts",
+    "gateway": "node --import tsx src/gateway/main.ts",
+    "gateway:admin": "node --import tsx src/gateway/admin.ts",
     "service": "node --import tsx scripts/service.ts",
     "payload": "node --import tsx scripts/package-payload.ts",
     "release": "node --import tsx scripts/release.ts",

@@ -325,4 +325,14 @@ describe('gateway http', () => {
     expect(text).not.toContain(UPSTREAM_KEY);
     expect(text).not.toContain(token);
   });
+
+  it('logs only method, path, status and duration', async () => {
+    await server.inject({ method: 'GET', url: '/v1/usage?secret=QUERY-VALUE', remoteAddress: '203.0.113.9' });
+    const text = logs.join('');
+    expect(text).toContain('/v1/usage');
+    expect(text).not.toContain('QUERY-VALUE');
+    expect(text).not.toContain('203.0.113.9');
+    expect(text).not.toContain('remoteAddress');
+    expect(text).not.toContain('hostname');
+  });
 });

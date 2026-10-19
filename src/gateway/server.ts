@@ -40,6 +40,18 @@ const INTERNAL_ERROR = '网关内部错误';
 // The upstream key belongs to the gateway, so these statuses are the gateway's problem, never the user's.
 const UPSTREAM_FAULT_STATUSES: ReadonlySet<number> = new Set([401, 403, 429]);
 
+// Privacy policy: only method, path (no query string), status and duration are ever logged; no client address or hostname.
+const LOG_SERIALIZERS = {
+  req: (request: FastifyRequest) => ({ method: request.method, url: request.url.split('?')[0] }),
+  res: (response: { statusCode: number }) => ({ statusCode: response.statusCode }),
+};
+
+function restrictedLogger(logger: GatewayServerOptions['logger']): FastifyServerOptions['logger'] {
+  if (!logger) return false;
+  const base = typeof logger === 'object' ? logger : {};
+  return { ...base, base: null, serializers: LOG_SERIALIZERS };
+}
+
 export interface GatewayServerOptions {
   store: GatewayStore;
   upstreamUrl: string;
@@ -136,7 +148,7 @@ export function createGatewayServer(options: GatewayServerOptions): FastifyInsta
   const { store, upstreamKey } = options;
   const upstreamFetch = options.fetch ?? fetch;
   const upstreamEndpoint = `${options.upstreamUrl.replace(/\/+$/, '')}/v1/messages`;
-  const server = Fastify({ logger: options.logger ?? false, bodyLimit: BODY_LIMIT_BYTES });
+  const server = Fastify({ logger: restrictedLogger(options.logger), bodyLimit: BODY_LIMIT_BYTES });
 
   server.setErrorHandler((error, _request, reply) => {
     if (error.code === 'FST_ERR_CTP_BODY_TOO_LARGE') return plainError(reply, 413, BODY_TOO_LARGE);
