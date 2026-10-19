@@ -2,6 +2,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { type CleanupAction, type PublishProgress, type ReleaseState, cleanupActions } from './release/cleanup.js';
 import { buildManifest } from './release/manifest.js';
 import { latestChangesPage, releaseNotes } from './release/notes.js';
 import { type ReleaseEnv, preflightProblems } from './release/preflight.js';
@@ -88,15 +89,18 @@ function findRelease(tag: string): ReleaseRecord {
   return release;
 }
 
-function publish(version: string, tag: string, scratch: string, now: Date): void {
+function publish(version: string, tag: string, headSha: string, scratch: string, now: Date, progress: PublishProgress): void {
   const page = latestChangesPage(readdirSync('changes'), now);
   const notes = releaseNotes(commitSubjects(), page === null ? null : `${REPO_URL}/blob/${tag}/${page}`);
   const notesFile = join(scratch, 'notes.md');
   writeFileSync(notesFile, notes);
 
-  runVisible('git', ['tag', tag]);
+  runVisible('git', ['tag', tag, headSha]);
+  progress.tagCreated = true;
   runVisible('git', ['push', 'origin', `refs/tags/${tag}`]);
+  progress.tagPushed = true;
   runVisible('gh', ['release', 'create', tag, '--repo', REPO, '--draft', '--title', tag, '--notes-file', notesFile]);
+  progress.releaseCreated = true;
   runVisible('gh', ['release', 'upload', tag, '--repo', REPO, dmgPath(version), archivePath, signaturePath]);
 
   const archiveAsset = findRelease(tag).assets.find((asset) => asset.name === UPDATER_ARCHIVE);
@@ -114,11 +118,46 @@ function publish(version: string, tag: string, scratch: string, now: Date): void
   runVisible('gh', ['release', 'edit', tag, '--repo', REPO, '--draft=false']);
 }
 
-/** Only used before the release is made public; a published release is never deleted. */
-function cleanupFailedRelease(tag: string): void {
-  succeeds('gh', ['release', 'delete', tag, '--repo', REPO, '--yes']);
-  succeeds('git', ['push', 'origin', `:refs/tags/${tag}`]);
-  succeeds('git', ['tag', '-d', tag]);
+function readReleaseState(tag: string): ReleaseState {
+  try {
+    const view: { isDraft: boolean } = JSON.parse(capture('gh', ['release', 'view', tag, '--repo', REPO, '--json', 'isDraft']));
+    return view.isDraft ? 'draft' : 'published';
+  } catch {
+    return 'unknown';
+  }
+}
+
+const CLEANUP_STEPS: Record<CleanupAction, { done: string; manual: (tag: string) => string; run: (tag: string) => boolean }> = {
+  'delete-release': {
+    done: '草稿 Release',
+    manual: (tag) => `在 GitHub 上删除草稿 Release ${tag}`,
+    run: (tag) => succeeds('gh', ['release', 'delete', tag, '--repo', REPO, '--yes']),
+  },
+  'delete-remote-tag': {
+    done: '远端 tag',
+    manual: (tag) => `运行 git push origin :refs/tags/${tag}`,
+    run: (tag) => succeeds('git', ['push', 'origin', `:refs/tags/${tag}`]),
+  },
+  'delete-local-tag': {
+    done: '本地 tag',
+    manual: (tag) => `运行 git tag -d ${tag}`,
+    run: (tag) => succeeds('git', ['tag', '-d', tag]),
+  },
+};
+
+/** Returns true when the release turned out to be published, so the caller verifies instead of failing. */
+function cleanupFailedRelease(tag: string, progress: PublishProgress): boolean {
+  const state = progress.releaseCreated ? readReleaseState(tag) : 'unknown';
+  const actions = cleanupActions(progress, state);
+  if (progress.releaseCreated && state !== 'draft') {
+    console.error(`Release ${tag} 状态为${state === 'published' ? '已发布' : '未知'}，未做任何删除，请手动核对`);
+  }
+  for (const action of actions) {
+    const step = CLEANUP_STEPS[action];
+    if (step.run(tag)) console.error(`已清理${step.done}`);
+    else console.error(`清理${step.done}失败，请手动处理：${step.manual(tag)}`);
+  }
+  return state === 'published';
 }
 
 function verify(version: string, tag: string, headSha: string): string[] {
@@ -150,12 +189,12 @@ function main(): void {
   build(version);
 
   const scratch = mkdtempSync(join(tmpdir(), 'dailybot-release-'));
+  const progress: PublishProgress = { tagCreated: false, tagPushed: false, releaseCreated: false };
   try {
-    publish(version, tag, scratch, now);
+    publish(version, tag, env.headSha, scratch, now, progress);
   } catch (error) {
-    cleanupFailedRelease(tag);
-    console.error(`发布失败，已清理草稿 Release 和 tag：${error instanceof Error ? error.message : String(error)}`);
-    process.exit(1);
+    console.error(`发布失败：${error instanceof Error ? error.message : String(error)}`);
+    if (!cleanupFailedRelease(tag, progress)) process.exit(1);
   } finally {
     rmSync(scratch, { recursive: true, force: true });
   }
