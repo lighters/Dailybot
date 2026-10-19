@@ -1,9 +1,10 @@
 import { afterEach, expect, test } from 'vitest';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { openApplication, type Application } from '../src/app/bootstrap.js';
-import { createHttpServer } from '../src/api/routes.js';
+import { createHttpServer, webRootFor } from '../src/api/routes.js';
 let dir: string; let app: Application; let server: Awaited<ReturnType<typeof createHttpServer>>;
 afterEach(async () => { await server?.close(); await app?.close(); if (dir) await rm(dir, { recursive: true, force: true }); });
 test('API creates a bot and sends independent persisted messages; validates scope and retries', async () => {
@@ -36,4 +37,31 @@ test('calendar plans and model budgets are validated and persisted through the p
  expect((await server.inject({method:'DELETE',url:`${url}/${r.id}`,payload:{expectedRevision:r.revision}})).statusCode).toBe(409);
  expect((await server.inject({method:'POST',url,payload:{name:'错误时间',prompt:'准备',requestId:'bad-time',schedule:{kind:'calendar',timeZone:'Asia/Shanghai',weekdays:[1],times:['25:00']}}})).statusCode).toBe(400);
  const task=app.tasks.send(bot.botId,'你好','budget-snapshot');expect(task.maxRequests).toBe(4);
+});
+
+test('serves the web index when the working directory is elsewhere', async () => {
+  const webDir = webRootFor(new URL('../src/api/routes.ts', import.meta.url).href);
+  const fixture = !existsSync(webDir);
+  if (fixture) {
+    await mkdir(webDir, { recursive: true });
+    await writeFile(join(webDir, 'index.html'), '<!doctype html><title>fixture</title>');
+  }
+  const original = process.cwd();
+  dir = await mkdtemp(join(tmpdir(), 'dailybot-http-cwd-'));
+  app = await openApplication({ dataDir: dir, delayMs: 5 });
+  try {
+    process.chdir(dir);
+    server = await createHttpServer(app);
+    const response = await server.inject('/');
+    expect(response.statusCode).toBe(200);
+    expect(response.headers['content-type']).toContain('text/html');
+  } finally {
+    process.chdir(original);
+    if (fixture) await rm(webDir, { recursive: true, force: true });
+  }
+});
+
+test('webRootFor resolves dist/web for the compiled server layout', () => {
+  const compiled = new URL('file:///payload/dist/server/api/routes.js').href;
+  expect(webRootFor(compiled)).toBe('/payload/dist/web');
 });

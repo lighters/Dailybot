@@ -419,3 +419,24 @@ test('install with a different --data-dir still probes that directory\u2019s loc
   expect(switched.status.dataDir).toBe(personal);
 });
 
+
+function seedPayload(payloadRoot: string): void {
+  mkdirSync(join(payloadRoot, 'dist', 'server', 'app'), { recursive: true });
+  mkdirSync(join(payloadRoot, 'dist', 'web'), { recursive: true });
+  writeFileSync(join(payloadRoot, 'dist', 'server', 'app', 'server.js'), '');
+  writeFileSync(join(payloadRoot, 'dist', 'web', 'index.html'), '');
+}
+
+test('status reports app source for a bundled payload root', async () => {
+  const bundled = join(root, 'Dailybot.app', 'Contents', 'Resources', 'host');
+  seedPayload(bundled);
+  const manager = new ServiceManager(deps({ repoRoot: bundled }));
+  await manager.install(lanOff);
+  expect((await manager.status()).source).toBe('app');
+});
+
+test('status reports repo source for a checkout', async () => {
+  const manager = new ServiceManager(deps());
+  await manager.install(lanOff);
+  expect((await manager.status()).source).toBe('repo');
+});

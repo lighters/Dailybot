@@ -27,6 +27,8 @@ const DIRTY_SUFFIX = '，含未提交改动';
 const CREDENTIALS_WARNING = '复制的数据包含模型授权。不要在 pnpm dev 中同时使用真实模型或 Routine，或在其中一个里重新登录模型。';
 const ROOT_REFUSED = '请不要用 sudo 或 root 运行 pnpm service';
 const ROOT_UID = 0;
+const SOURCE_APP = '客户端';
+const SOURCE_REPO = '仓库';
 
 class UsageError extends Error {}
 
@@ -98,6 +100,7 @@ function statusLines(status: ServiceStatus): string[] {
     `端口：${status.port}`,
     `数据目录：${status.dataDir}`,
     `局域网：${yesNo(status.lan)}`,
+    `托管方：${status.source === 'app' ? SOURCE_APP : SOURCE_REPO}`,
     `版本：${formatVersion(status)}`,
     `健康：${formatHealth(status)}`,
     `日志：${status.logs.stdout}`,

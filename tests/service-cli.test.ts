@@ -215,3 +215,12 @@ test('install --data-dir points the service at another data directory', async ()
   const relative = await run(['install', '--no-import', '--data-dir', 'relative/dir'], deps);
   expect(relative.code).toBe(2);
 });
+
+test('status text shows who owns the service', async () => {
+  const repoText = await run(['status']);
+  expect(repoText.text).toContain('托管方：仓库');
+  const bundled = makeDeps();
+  bundled.repoRoot = join(home, 'Dailybot.app', 'Contents', 'Resources', 'host');
+  const appText = await run(['status'], bundled);
+  expect(appText.text).toContain('托管方：客户端');
+});

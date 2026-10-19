@@ -1,7 +1,8 @@
 import Fastify from 'fastify';
 import staticFiles from '@fastify/static';
 import { existsSync } from 'node:fs';
-import { basename, resolve } from 'node:path';
+import { basename, dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import type { Application } from '../app/bootstrap.js';
 import { AppError, type CreateBotInput, type BotDefinition } from '../contracts/domain.js';
 import { templates } from '../bots/templates.js';
@@ -39,6 +40,13 @@ const routineSourceSchema = {
     title: { type: 'string', minLength: 1, maxLength: 60 },
   },
 };
+/** Resolves dist/web from this module's own location, so the host works from any payload directory and working directory. */
+export function webRootFor(moduleUrl: string): string {
+  const moduleDir = dirname(fileURLToPath(moduleUrl));
+  const compiled = basename(resolve(moduleDir, '..')) === 'server';
+  return compiled ? resolve(moduleDir, '..', '..', 'web') : resolve(moduleDir, '..', '..', 'dist', 'web');
+}
+
 export async function createHttpServer(app: Application, deviceOptions?: DeviceOptions) {
   const server = Fastify({ logger: false, bodyLimit: 100000, ajv: { customOptions: { coerceTypes: false } } });
   const devices = new DeviceAccess(deviceOptions);
@@ -505,7 +513,7 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
     reply.raw.on('close', cleanup);
   });
   server.addHook('preClose', async () => { for (const close of streams) close(); });
-  const webRoot = resolve('dist/web');
+  const webRoot = webRootFor(import.meta.url);
   if (existsSync(webRoot)) {
     await server.register(staticFiles, { root: webRoot });
     server.setNotFoundHandler((request, reply) => request.url.startsWith('/api/') ? reply.code(404).send({ error: '接口不存在' }) : reply.sendFile('index.html'));

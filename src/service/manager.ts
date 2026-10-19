@@ -21,6 +21,7 @@ import { buildPlist, parsePlistConfig, type ServiceConfig } from './plist.js';
 
 const SERVER_ENTRY = join('dist', 'server', 'app', 'server.js');
 const WEB_ENTRY = join('dist', 'web', 'index.html');
+const APP_PAYLOAD_MARKER = '.app/Contents/Resources/';
 const PRIVATE_DIR_MODE = 0o700;
 const BOOTOUT_POLL_MS = 100;
 const BOOTOUT_WAIT_MS = 5_000;
@@ -62,6 +63,8 @@ export interface InstallOptions {
   dataDir?: string;
 }
 
+export type ServiceSource = 'app' | 'repo';
+
 export interface ServiceStatus {
   installed: boolean;
   running: boolean;
@@ -70,6 +73,7 @@ export interface ServiceStatus {
   port: number;
   dataDir: string;
   lan: boolean;
+  source: ServiceSource;
   version: BuildInfo | null;
   builtVersion: BuildInfo | null;
   restartNeeded: boolean;
@@ -189,6 +193,7 @@ export class ServiceManager {
       port,
       dataDir: config?.dataDir ?? this.paths.dataDir,
       lan: config?.lan ?? false,
+      source: (config?.repoRoot ?? this.deps.repoRoot).includes(APP_PAYLOAD_MARKER) ? 'app' : 'repo',
       version,
       builtVersion,
       restartNeeded,
