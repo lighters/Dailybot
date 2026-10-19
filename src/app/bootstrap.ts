@@ -106,6 +106,7 @@ export async function openApplication(options: AppOptions) {
       dataDir: realpathSync(dir),
       updatesDir: join(home, UPDATES_DIR),
     });
+    computer.recover();
     runtime = await PiAdapter.open(
       join(dir, 'runtime.sqlite'),
       store,

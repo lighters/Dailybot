@@ -1,0 +1,112 @@
+import { fork, type ChildProcess } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { mkdtemp, realpath, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+import { fileURLToPath } from 'node:url';
+import { afterEach, beforeEach, expect, test } from 'vitest';
+import type { TaskRecord } from '../src/contracts/domain.js';
+import type { CommandRun } from '../src/computer/commands.js';
+
+const WORKER = fileURLToPath(new URL('../scripts/computer-recovery-worker.ts', import.meta.url));
+const WORKER_TIMEOUT_MS = 20_000;
+const TEST_TIMEOUT_MS = 45_000;
+const COMMAND_SLEEP_MS = 3_000;
+
+interface BoundaryMessage {
+  event: 'boundary';
+  row: CommandRun;
+}
+interface RecoveredMessage {
+  event: 'recovered';
+  task: TaskRecord;
+  rows: CommandRun[];
+}
+
+let home: string;
+const children: ChildProcess[] = [];
+
+beforeEach(async () => {
+  home = await realpath(await mkdtemp(join(tmpdir(), 'dailybot-computer-recovery-')));
+});
+
+afterEach(async () => {
+  for (const child of children.splice(0)) child.kill('SIGKILL');
+  await rm(home, { recursive: true, force: true });
+});
+
+function spawnWorker(mode: 'seed' | 'recover', execution: 'always' | 'ask'): ChildProcess {
+  const child = fork(WORKER, [mode, home, execution], {
+    execArgv: ['--import', 'tsx'],
+    stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
+  });
+  children.push(child);
+  return child;
+}
+
+function nextMessage<T extends { event: string }>(child: ChildProcess, event: T['event']): Promise<T> {
+  return new Promise((resolve, reject) => {
+    let stderr = '';
+    child.stderr?.on('data', (chunk: Buffer) => {
+      stderr += chunk.toString();
+    });
+    const timer = setTimeout(() => reject(new Error(`worker timeout waiting for ${event}: ${stderr}`)), WORKER_TIMEOUT_MS);
+    child.on('message', (message: T) => {
+      if (message.event !== event) return;
+      clearTimeout(timer);
+      resolve(message);
+    });
+    child.once('exit', () => {
+      clearTimeout(timer);
+      reject(new Error(`worker exited before ${event}: ${stderr}`));
+    });
+  });
+}
+
+async function kill(child: ChildProcess) {
+  const exited = new Promise<void>(resolve => child.once('exit', () => resolve()));
+  child.kill('SIGKILL');
+  await exited;
+}
+
+function alive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+test(
+  'SIGKILL during a running command records outcome_unknown and stops the orphan',
+  async () => {
+    const seed = spawnWorker('seed', 'always');
+    const { row } = await nextMessage<BoundaryMessage>(seed, 'boundary');
+    await kill(seed);
+    expect(row.pid).toBeGreaterThan(0);
+    expect(alive(row.pid!)).toBe(true);
+
+    const recovered = await nextMessage<RecoveredMessage>(spawnWorker('recover', 'always'), 'recovered');
+    expect(recovered.rows).toEqual([expect.objectContaining({ id: row.id, status: 'outcome_unknown' })]);
+    expect(recovered.task.status).toBe('succeeded');
+    await expect.poll(() => alive(row.pid!), { timeout: 3_000 }).toBe(false);
+    await delay(COMMAND_SLEEP_MS);
+    expect(existsSync(join(home, 'ran'))).toBe(false);
+  },
+  TEST_TIMEOUT_MS
+);
+
+test(
+  'SIGKILL while awaiting approval expires the card',
+  async () => {
+    const seed = spawnWorker('seed', 'ask');
+    const { row } = await nextMessage<BoundaryMessage>(seed, 'boundary');
+    await kill(seed);
+    const recovered = await nextMessage<RecoveredMessage>(spawnWorker('recover', 'ask'), 'recovered');
+    expect(recovered.rows).toEqual([expect.objectContaining({ id: row.id, status: 'expired' })]);
+    expect(recovered.task.status).toBe('succeeded');
+  },
+  TEST_TIMEOUT_MS
+);

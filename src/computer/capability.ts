@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, realpathSync } from 'node:fs';
 import { isAbsolute, join, normalize, resolve } from 'node:path';
@@ -15,6 +16,8 @@ const COMMAND_MAX_LENGTH = 4_000;
 const REASON_MAX_LENGTH = 200;
 const CALL_NAME = 'computer.command';
 const ID_LENGTH = 22;
+/** `ps` reports start times to the second; a recorded pid is ours only if it started this close to the row. */
+const PROCESS_START_TOLERANCE_MS = 2_000;
 
 export const COMMAND_ERRORS = {
   off: '本机执行已关闭，可在设置 → 电脑中打开',
@@ -71,6 +74,16 @@ function inside(path: string, root: string): boolean {
 
 function originOf(task: TaskRecord): CommandOrigin {
   return task.origin === 'routine' || task.origin === 'delegation' ? task.origin : 'chat';
+}
+
+/** Whether `pid` is still the process this row started, not an unrelated process that reused the number. */
+function sameProcess(pid: number, startedAt: string): boolean {
+  try {
+    const started = Date.parse(execFileSync('ps', ['-o', 'lstart=', '-p', String(pid)], { encoding: 'utf8' }).trim());
+    return Number.isFinite(started) && Math.abs(started - Date.parse(startedAt)) <= PROCESS_START_TOLERANCE_MS;
+  } catch {
+    return false;
+  }
 }
 
 function durationOf(run: CommandRun): number | undefined {
@@ -320,6 +333,29 @@ export class ComputerCapability {
     if (TERMINAL_STATUSES.includes(run.status)) throw new AppError(COMMAND_ERRORS.handled, 409);
     this.cancel(id);
     return this.commands.get(id) as CommandRun;
+  }
+
+  /**
+   * Runs before the dispatcher resumes any task. Nothing that was waiting has started, so it expires; a command that
+   * was running may have done part of its work, so it is never re-run, only reported as unknown.
+   */
+  recover() {
+    for (const run of this.commands.withStatus(['pending_approval', 'approved'])) {
+      if (this.commands.transition(run.id, ['pending_approval', 'approved'], 'expired')) this.changed(run);
+    }
+    for (const run of this.commands.withStatus(['running'])) {
+      if (run.pid && run.startedAt && sameProcess(run.pid, run.startedAt)) {
+        try {
+          process.kill(-run.pid, 'SIGTERM');
+        } catch {
+          // The orphan exited between the check and the signal.
+        }
+      }
+      if (this.commands.transition(run.id, ['running'], 'outcome_unknown', { finishedAt: new Date().toISOString() })) {
+        this.settleCall(run, 'outcome_unknown');
+        this.changed(run);
+      }
+    }
   }
 
   status(): { running?: CommandRun; pending: number } {
