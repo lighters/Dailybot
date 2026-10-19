@@ -204,6 +204,12 @@ export function createGatewayServer(options: GatewayServerOptions): FastifyInsta
       controller.abort();
       finish(CLIENT_CLOSED_STATUS);
     });
+    // A close that fired before the listener existed never fires again, and nothing downstream would settle the reservation.
+    if (reply.raw.destroyed || request.raw.destroyed) {
+      controller.abort();
+      finish(CLIENT_CLOSED_STATUS);
+      return reply;
+    }
 
     const headers: Record<string, string> = {
       'x-api-key': upstreamKey,

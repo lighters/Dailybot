@@ -1,3 +1,4 @@
+import { once } from 'node:events';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -264,6 +265,33 @@ describe('gateway http', () => {
     expect(store.usageOf(userOf(token)).used).toBe(4);
     for (const controller of second) controller.abort();
     await settledCount(4);
+  });
+
+  it('settles the reservation when the client closed before the handler attached its listener', async () => {
+    const { token } = await enroll();
+    const early = createGatewayServer({ store, upstreamUrl: fake.url, upstreamKey: UPSTREAM_KEY });
+    early.addHook('preHandler', async (request, reply) => {
+      if (request.url !== '/v1/messages') return;
+      request.raw.socket.destroy();
+      await once(reply.raw, 'close');
+    });
+    const settled = new Promise<void>(resolve => {
+      const settle = store.settle.bind(store);
+      vi.spyOn(store, 'settle').mockImplementation((callId, result) => {
+        settle(callId, result);
+        resolve();
+      });
+    });
+    const address = await early.listen({ port: 0, host: '127.0.0.1' });
+    const headers = { authorization: `Bearer ${token}`, 'content-type': 'application/json' };
+    await expect(fetch(`${address}/v1/messages`, { method: 'POST', headers, body: JSON.stringify(REQUEST) })).rejects.toThrow();
+    await settled;
+    await early.close();
+    expect(usageRows()).toEqual([expect.objectContaining({ status: 'settled', httpStatus: 499 })]);
+    expect(store.usageOf(userOf(token)).used).toBe(1);
+    expect(typeof store.reserve(userOf(token))).toBe('object');
+    expect(typeof store.reserve(userOf(token))).toBe('object');
+    expect(fake.requests).toHaveLength(0);
   });
 
   it('only the messages path is proxied', async () => {
