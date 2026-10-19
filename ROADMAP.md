@@ -22,6 +22,7 @@
 | 联网研究与只读工具 | 已验证（Faux / 本地宿主） | 每 Bot web 开关、SSRF 防御 web_fetch、搜索端口与 web_search；[M1 验收](docs/operations/m1-foundation-acceptance.md)。 |
 | 模型连接与自动选型 | 已实现，待真实验收 | 连接多个 Pi provider，按任务类型分档自动选模型，流开始前最多尝试 3 个冻结候选并记录降级；仅 Faux/假 provider 与真实浏览器渲染证据，真实模型三场景待执行，见[验收记录](docs/operations/model-routing-acceptance.md)。 |
 | 实时进度 | 已验证 | 单调 SSE `/api/events?after=` 重连补齐、步骤时间线与流式回复文本；[M1 验收](docs/operations/m1-foundation-acceptance.md)。 |
+| 对话优先界面与深色 | 已验证（浏览器渲染） | 无入门弹窗、模型状态三处、账户菜单、单一输入框、深色与动效；[改版验收](docs/operations/ui-redesign-acceptance.md)。Mac 客户端与实体手机未操作。 |
 | 多 Bot、证据与结构化成果 | 离线扩展 | `openWorkApplication` 的 Gateway/Evidence、Delegation、Meeting/Artifact；[离线验收](docs/operations/parallel-work.md)。主宿主使用 `openApplication`，不能把两条路径混为已接通。 |
 | 登录并操作应用 | 待实现 | 没有外部工作 Connector。ChatGPT 授权仅解决模型连接，不授予日历、文档、群消息权限。 |
 | 记忆与工作流学习 | 部分已验证（Faux） | 单个助手的可控记忆：用户说“记住……”出现提议卡，确认后保存；详情可查看/修改/删除，任务提交时冻结版本；[记忆验收](docs/operations/g10-memory-acceptance.md)。缺共享记忆类、真实模型验证与受控工作流版本。 |

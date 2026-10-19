@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>对话优先的新界面 · 2026-10-19</title>
+<style>
+  :root { --bg: #fbfaf7; --card: #fff; --text: #292b2e; --muted: #73767a; --line: #e7e5e0; --accent: #168a83; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #18191a; --card: #222425; --text: #ecebe8; --muted: #a2a5a8; --line: #34373a; --accent: #4fb8ae; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.75 -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 48px 16px 64px; }
+  .eyebrow { color: var(--accent); font-size: 13px; letter-spacing: .04em; }
+  h1 { font-size: 28px; line-height: 1.3; margin: 6px 0 8px; }
+  .lead { color: var(--muted); margin: 0 0 32px; }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 20px 22px; margin: 0 0 16px; }
+  h2 { font-size: 17px; margin: 0 0 6px; }
+  p { margin: 0 0 8px; }
+  ul { margin: 8px 0 0; padding-left: 20px; }
+  .meta { font-size: 13px; color: var(--muted); }
+  a { color: var(--accent); }
+</style>
+</head>
+<body>
+<main>
+  <div class="eyebrow">Dailybot 更新 · 2026-10-19 · 界面改版</div>
+  <h1>对话优先的新界面</h1>
+  <p class="lead">参考 Grok Bot 和 Cue 重新整理了界面：一条窄头像栏、居中的对话、一个输入框。没连模型时，你会在三处清楚看到，而不是到处弹窗。</p>
+
+  <section>
+    <h2>打开就是聊天</h2>
+    <ul>
+      <li>不再有入门弹窗。主助手的空聊天会介绍自己，并给出几个常用任务。</li>
+      <li>还没连接模型时，欢迎区有一张“先连接一个模型”卡片，输入框顶部也有一行“模拟模式 · 回复不是真实模型”，连上后自动消失。</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>更少的按钮</h2>
+    <ul>
+      <li>左栏只有助手头像；最下面的账户按钮里有模型连接（原来的齿轮）、在手机上使用、隐藏与归档的助手和外观。</li>
+      <li>右上只留“工作”（成果和工作记录）与“详情”；详情默认收起。</li>
+      <li>输入框左侧的“+”里是添加资料、常用任务和交给助手。</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>深色与质感</h2>
+    <ul>
+      <li>跟随系统切换深色，也可以在账户菜单里固定浅色或深色。</li>
+      <li>交办显示为一行“已交给 ● 名称”，工具步骤是紧凑的小标签；按钮、菜单和抽屉有轻量动效，系统开启“减少动态效果”时关闭。</li>
+    </ul>
+  </section>
+
+  <p class="meta">验收：<a href="../docs/operations/ui-redesign-acceptance.md">对话优先界面改版验收</a>。只验证了浏览器渲染，Mac 客户端与实体手机尚未操作。</p>
+</main>
+</body>
+</html>
