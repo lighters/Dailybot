@@ -37,6 +37,17 @@
 - **D. 失败的更新会累积快照**。快照只在确认成功后清理，三轮失败后留下 4 份快照。
 - **E. 首次打开时引导与“未连接模型”提示不够明显**（用户反馈）。界面整体改版在单独任务中进行。
 
+## 问题 A–D 的修复（2026-10-19，待真实复验）
+
+| 问题 | 修复 | 已有证据 | 待复验 |
+|---|---|---|---|
+| A | 回退时把目标版本写入 `Dailybot Updates/failed-version`；自动检查跳过该版本（不通知、不弹窗），手动“检查更新”弹窗并注明上次失败，可重试；该版本确认成功后删除记录 | `cargo test`：`rollback_records_the_failed_version_and_a_later_success_clears_it`、`a_failed_version_is_offered_again_only_on_a_manual_check`、`retry_prompt_says_the_version_failed_before`、`failed_version_roundtrips_and_clears` | 发布一个启动即失败的版本，回退后等待自动检查不再提示；手动检查出现“上次更新失败”说明 |
+| B | 菜单栏与更新设置只按属性查询钥匙串条目（不取内容），只有检查更新时读取令牌；`pnpm release` 用受信任的本机证书“Dailybot Local Signing”签名，缺失时警告并退回 ad-hoc | 用临时钥匙串（不在用户搜索列表中）验证：对访问控制为空的条目做属性查询，立即返回“存在”且无授权弹窗，缺失条目返回“不存在”；`tests/release-signing.test.ts`；当前已安装的 `.1` 指定要求为 `cdhash H"…"`（ad-hoc，随构建变化） | 用户创建证书后连续发布两个版本：`codesign -d -r-` 的指定要求相同且为 `certificate root = H"…"`；第二个版本更新后不再弹钥匙串授权 |
+| C | 应用菜单“Dailybot”在“关于 Dailybot”下加入“检查更新”“更新设置…”，与菜单栏同名项共用处理；菜单栏改用黑色透明底的模板图标（`icons/tray-template.png`，36×36） | `cargo clippy`、`cargo test` 通过；图标渲染预览检查过 | 在已安装的应用里看应用菜单两项可用，菜单栏图标在深色和浅色菜单栏下都清晰 |
+| D | 回退完成（旧版本启动并清除记录）后同样只保留最近 3 份快照；任何时候都不删除 `pending-update.json` 指向的快照，记录无法读取时不清理 | `old_app_after_rollback_prunes_old_snapshots_but_keeps_the_restored_one`、`prune_never_removes_the_snapshot_the_marker_names`、`prune_removes_nothing_while_the_marker_is_unreadable` | 多次失败更新后 `snapshots/` 不超过 3 份 |
+
+这些修复没有在已安装的 `/Applications/Dailybot.app` 上运行，也没有发布新版本。
+
 ## 待完成
 
-第 4–6 项，以及问题 A–C 修复后的复验。在这些完成之前，ROADMAP 中 R5-06 保持“第一阶段已实现，待真实验收”。
+第 4–6 项，以及问题 A–D 修复后的复验（见上表）。在这些完成之前，ROADMAP 中 R5-06 保持“第一阶段已实现，待真实验收”。

@@ -165,7 +165,7 @@ pnpm build && pnpm payload && pnpm tauri build
 ### 安装与首次打开
 
 1. 打开 Release 里的 `Dailybot_<版本>_aarch64.dmg`，把 Dailybot 拖到“应用程序”。
-2. 应用是 ad-hoc 签名，没有公证。首次打开被 macOS 拦截时，在“系统设置 → 隐私与安全性”点“仍要打开”。
+2. 应用由本机自签名证书签名（证书缺失时退回 ad-hoc 签名），没有公证。首次打开被 macOS 拦截时，在“系统设置 → 隐私与安全性”点“仍要打开”。
 3. 直接从 DMG 或被 macOS 临时挂载（路径含 `/Volumes/` 或 `AppTranslocation`）运行时，客户端只显示“请先把 Dailybot 拖到“应用程序”再打开”，不会安装服务。
 
 ### 接管已有服务
@@ -178,15 +178,19 @@ pnpm build && pnpm payload && pnpm tauri build
 
 ### 菜单栏
 
-宿主状态与版本（只读）、更新状态、“检查更新”、“更新设置…”、“打开 Dailybot”、“打开日志目录”（`~/Library/Logs/Dailybot`）、“卸载后台服务…”、“退出”。“退出”只关客户端，不停宿主。
+菜单栏图标是单色模板图标，随菜单栏深浅色自动着色。菜单：宿主状态与版本（只读）、更新状态、“检查更新”、“更新设置…”、“打开 Dailybot”、“打开日志目录”（`~/Library/Logs/Dailybot`）、“卸载后台服务…”、“退出”。“退出”只关客户端，不停宿主。
+
+菜单栏图标可能被刘海屏或其他图标挡住，所以应用菜单“Dailybot”里也有“检查更新”和“更新设置…”（在“关于 Dailybot”下方），与菜单栏中的同名项作用相同。
 
 ### 更新设置与令牌
 
-仓库是私有的，客户端需要一枚 GitHub fine-grained token 才能读 Release：只选 `lighters/Dailybot` 仓库，权限只给 Contents 只读。由你在“更新设置…”里粘贴，保存到 Keychain（服务 `com.dailybot.desktop`，账户 `github-release-token`）；不写入日志或磁盘文件。令牌缺失、过期或网络不通时，菜单栏更新状态行显示原因（缺令牌只在菜单栏显示，其他类别同一原因只通知一次）。保存令牌不会立刻触发检查，点“检查更新”即可。
+仓库是私有的，客户端需要一枚 GitHub fine-grained token 才能读 Release：只选 `lighters/Dailybot` 仓库，权限只给 Contents 只读。由你在“更新设置…”里粘贴，保存到 Keychain（服务 `com.dailybot.desktop`，账户 `github-release-token`）；不写入日志或磁盘文件。菜单栏和更新设置窗口只查询钥匙串条目是否存在，不读取令牌内容，因此不会因此弹出钥匙串授权；只有真正检查更新时才读取令牌。令牌缺失、过期或网络不通时，菜单栏更新状态行显示原因（缺令牌只在菜单栏显示，其他类别同一原因只通知一次）。保存令牌不会立刻触发检查，点“检查更新”即可。
 
 ### 更新流程
 
-客户端启动时检查一次，之后每 6 小时检查一次；发现新版本弹出“更新 Dailybot”，选“稍后”只关闭自动弹窗，菜单栏仍可手动更新。选“立即更新”后依次：下载并校验签名 → 停止服务 → 复制数据目录快照 → 保存当前应用 → 替换应用并重启 → 新版本启动服务，60 秒内健康检查通过且版本等于目标版本才算成功。成功后只保留最近 3 份快照。
+客户端启动时检查一次，之后每 6 小时检查一次；发现新版本弹出“更新 Dailybot”，选“稍后”只关闭自动弹窗，菜单栏仍可手动更新。选“立即更新”后依次：下载并校验签名 → 停止服务 → 复制数据目录快照 → 保存当前应用 → 替换应用并重启 → 新版本启动服务，60 秒内健康检查通过且版本等于目标版本才算成功。更新成功或回退完成后都只保留最近 3 份快照；`pending-update.json` 指向的快照任何时候都不会被清理，记录文件损坏时不清理任何快照。
+
+回退过的版本记在 `failed-version`。之后的自动检查不再弹窗或通知这个版本，菜单栏更新状态显示“<版本> 上次更新失败，不再自动提示；可以用“检查更新”重试”。手动“检查更新”仍会弹出更新对话框，并注明“这个版本上次更新失败并已回退”，可以有意再试一次；再次失败会再次回退。发布了更新的版本后，自动检查照常提示新版本；某个版本更新成功后，指向它的记录被清除。
 
 更新状态都在 `~/Library/Application Support/Dailybot Updates/`（快照目录权限 0700）：
 
@@ -196,6 +200,7 @@ pnpm build && pnpm payload && pnpm tauri build
 | 数据快照 | `snapshots/pre-<版本>-<时间>/` |
 | 更新前的应用 | `previous-app/Dailybot.app` |
 | 回退时出错版本留下的数据 | `failed-<时间>/` |
+| 最近一次回退的目标版本 | `failed-version` |
 
 任一步骤在替换应用之前失败，会清除记录、重新启动服务并提示“更新失败：…”，数据不变。
 
@@ -231,7 +236,7 @@ pnpm build && pnpm payload && pnpm tauri build
 ### 脚本做什么
 
 1. `pnpm check` 与 `cargo test`（`desktop/src-tauri`）。
-2. 按远端 tag 计算版本；`pnpm build`、`pnpm payload` 注入 `DAILYBOT_VERSION`；`pnpm tauri build` 生成 DMG、`Dailybot.app.tar.gz` 及 `.sig`。
+2. 按远端 tag 计算版本；`pnpm build`、`pnpm payload` 注入 `DAILYBOT_VERSION`；`pnpm tauri build` 生成 DMG、`Dailybot.app.tar.gz` 及 `.sig`。应用用 `security find-identity -v -p codesigning` 中名为“Dailybot Local Signing”的受信任证书签名；找不到时打印警告并退回 ad-hoc 签名，发布照常进行。
 3. 打 tag 并推送，创建草稿 Release（说明取自上次 tag 以来的提交标题和当日 `changes/` 页面链接），上传三个资产，再上传指向压缩包的 `latest.json`，最后发布。草稿不会被客户端看到，所以半完成的发布不会触发更新。
 4. 读回 `releases/latest`，核对资产齐全且远端 tag 指向发布时的 HEAD。
 
@@ -255,6 +260,27 @@ pnpm tauri signer generate -p "" -w ~/.tauri/dailybot-updater.key
 - 公钥（`~/.tauri/dailybot-updater.key.pub` 的完整内容）写入 `desktop/src-tauri/tauri.conf.json` 的 `plugins.updater.pubkey`，并把 `bundle.createUpdaterArtifacts` 改为 `true`，再提交（已于 2026-10-19 完成，公钥 ID `A766B1E033DDC34C`）。`pubkey` 为空或 `createUpdaterArtifacts` 不是 `true` 时，`pnpm release` 的前置检查会拒绝发布。
 - 私钥丢失：已安装的客户端无法验证新版本。重新生成密钥、更新公钥并发布后，用户需要手动下载新 DMG 重新安装。
 - 构建期间私钥通过环境变量传给 `tauri build` 子进程，同一用户下的其他进程在这段时间内可能读到它；发布时不要运行不可信程序。
+
+### 一次性设置：代码签名证书
+
+钥匙串按应用的“指定要求”（designated requirement）记住“始终允许”。ad-hoc 签名的指定要求是 `cdhash H"…"`，每次构建都不同，所以每个新版本第一次读取更新令牌时都会再弹授权。用一张固定的本机自签名证书签名后，指定要求变为 `identifier "com.dailybot.desktop" and certificate root = H"…"`，跨版本不变。
+
+证书由用户自己创建，开发代理不创建也不导出它：
+
+1. 打开“钥匙串访问”，菜单“钥匙串访问 → 证书助理 → 创建证书…”。
+2. 名称填 `Dailybot Local Signing`，身份类型“自签名根证书”，证书类型“代码签名”，创建到“登录”钥匙串。
+3. 在“登录 → 我的证书”中双击这张证书，展开“信任”，把“代码签名”设为“始终信任”，关闭窗口并输入登录密码确认。
+4. 核对：`security find-identity -v -p codesigning` 列出 `"Dailybot Local Signing"`。没有列出时 `pnpm release` 会退回 ad-hoc 签名。
+5. 第一次用这张证书构建时，`codesign` 会请求使用证书私钥，选“始终允许”。
+
+改用证书后，第一个签名版本仍会弹一次钥匙串授权（旧授权绑定的是 ad-hoc 签名），选“始终允许”；之后的版本应不再弹出。核对两次构建的指定要求相同：
+
+```sh
+codesign -d -r- /Applications/Dailybot.app
+codesign -dvv /Applications/Dailybot.app
+```
+
+第一条应显示 `certificate root = H"…"` 且哈希在两个版本间相同；第二条的 `Authority` 应为 `Dailybot Local Signing`，不再是 `Signature=adhoc`。证书只在本机有效，换电脑或证书丢失后重新创建即可，代价是再弹一次授权；它不能代替 Apple 公证，首次打开仍需“仍要打开”。
 
 ## 新版工作台
 
