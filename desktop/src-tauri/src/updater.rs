@@ -20,9 +20,9 @@ use crate::feed::{latest_manifest_url, should_notify, status_message, FeedError}
 use crate::host::{decide_startup, probe_health, wait_healthy, HealthSummary, HostCli, StartupDecision};
 use crate::startup::{log_dir, payload_root};
 use crate::update_state::{
-    clear_pending, marker_path, on_startup, prune_snapshots, read_pending, restore_data_dir, restore_previous_app,
-    save_previous_app, snapshot_data_dir, snapshot_path, write_pending, Pending, Phase, StartupAction,
-    UPDATE_SNAPSHOT_KEEP,
+    clear_failed_version, clear_pending, failed_version, marker_path, on_startup, prune_snapshots, read_pending,
+    record_failed_version, restore_data_dir, restore_previous_app, save_previous_app, snapshot_data_dir, snapshot_path,
+    write_pending, Pending, Phase, StartupAction, UPDATE_SNAPSHOT_KEEP,
 };
 use crate::{token, tray};
 
@@ -73,6 +73,8 @@ const PROMPT_VERSION_PREFIX: &str = "Dailybot ";
 const PROMPT_VERSION_SUFFIX: &str = " 已发布，可以立即更新。";
 const ACTIVE_PREFIX: &str = "正在运行的 ";
 const ACTIVE_SUFFIX: &str = " 个任务会在重启后从原处继续。";
+const PREVIOUSLY_FAILED: &str = "这个版本上次更新失败并已回退。可以再试一次；如果仍然失败，会再次回退到当前版本。";
+const SKIPPED_SUFFIX: &str = " 上次更新失败，不再自动提示；可以用“检查更新”重试";
 
 /// The service CLI and health probe, as the update steps need them.
 trait Host {
@@ -103,6 +105,24 @@ struct Plan {
     data_dir: PathBuf,
     /// Filesystem-safe, sortable timestamp used in snapshot and kept-data names.
     now: String,
+}
+
+/// What a found update leads to, given the version whose update was last rolled back.
+#[derive(Debug, PartialEq, Eq)]
+enum Offer {
+    Prompt,
+    /// Only a deliberate "检查更新" offers a version that already failed, and the prompt says so.
+    Retry,
+    /// Automatic checks stay quiet about it, so a broken release cannot loop the user through rollbacks.
+    Skip,
+}
+
+fn offer(version: &str, failed: Option<&str>, manual: bool) -> Offer {
+    match (failed == Some(version), manual) {
+        (false, _) => Offer::Prompt,
+        (true, true) => Offer::Retry,
+        (true, false) => Offer::Skip,
+    }
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -176,7 +196,9 @@ fn recover(host: &impl Host, roots: &Roots, running: &str, now: &str) -> Recover
         StartupAction::Confirm(pending) => confirm(host, roots, pending, now),
         StartupAction::Rollback(pending) => roll_back(host, roots, pending, now),
         StartupAction::RolledBack(pending) => {
+            // Pruning keeps whatever snapshot a marker that could not be cleared still names.
             let _ = clear_pending(&roots.updates);
+            prune_snapshots(&roots.updates, UPDATE_SNAPSHOT_KEEP);
             Recovery::Continue(Some(rolled_back_message(&pending, roots)))
         }
         StartupAction::RollbackIncomplete(pending) => Recovery::Halt(incomplete_message(&pending, roots)),
@@ -189,16 +211,19 @@ fn confirm(host: &impl Host, roots: &Roots, pending: Pending, now: &str) -> Reco
     if !health.is_some_and(|health| health.ok && health.version == pending.target) {
         return roll_back(host, roots, pending, now);
     }
-    // Pruning only after the marker is gone keeps the snapshot a pending rollback may still need.
-    if clear_pending(&roots.updates).is_ok() {
-        prune_snapshots(&roots.updates, UPDATE_SNAPSHOT_KEEP);
+    if failed_version(&roots.updates).as_deref() == Some(pending.target.as_str()) {
+        let _ = clear_failed_version(&roots.updates);
     }
+    let _ = clear_pending(&roots.updates);
+    prune_snapshots(&roots.updates, UPDATE_SNAPSHOT_KEEP);
     Recovery::Continue(Some(format!("{UPDATED_PREFIX}{}", pending.target)))
 }
 
 /// `rolled_back` reaches the disk before anything is touched, so a rollback that fails or is killed part way
 /// always lands in `RollbackIncomplete` on the next start, never in a second confirm on half-restored data.
 fn roll_back(host: &impl Host, roots: &Roots, mut pending: Pending, now: &str) -> Recovery {
+    // Best effort: without the record the old app offers this version again, which is the behaviour before it.
+    let _ = record_failed_version(&roots.updates, &pending.target);
     pending.rolled_back = true;
     if write_pending(&roots.updates, &pending).is_err() {
         return Recovery::Halt(incomplete_message(&pending, roots));
@@ -274,8 +299,12 @@ fn classify_updater_error(error: &UpdaterError) -> FeedError {
     }
 }
 
-fn prompt_message(version: &str, notes: Option<&str>, active_tasks: Option<u64>) -> String {
+fn prompt_message(version: &str, notes: Option<&str>, active_tasks: Option<u64>, failed_before: bool) -> String {
     let mut message = format!("{PROMPT_VERSION_PREFIX}{version}{PROMPT_VERSION_SUFFIX}");
+    if failed_before {
+        message.push_str(PARAGRAPH);
+        message.push_str(PREVIOUSLY_FAILED);
+    }
     if let Some(notes) = notes.filter(|notes| !notes.trim().is_empty()) {
         message.push_str(PARAGRAPH);
         message.push_str(notes.trim());
@@ -374,16 +403,21 @@ fn timestamp() -> String {
     )
 }
 
-fn roots(app: &AppHandle) -> Result<Roots, String> {
+fn updates_root(app: &AppHandle) -> Result<PathBuf, String> {
     let home = app.path().home_dir().map_err(|_| HOME_MISSING.to_string())?;
+    Ok(home.join(UPDATES_DIR))
+}
+
+fn last_failed_version(app: &AppHandle) -> Option<String> {
+    failed_version(&updates_root(app).ok()?)
+}
+
+fn roots(app: &AppHandle) -> Result<Roots, String> {
+    let updates = updates_root(app)?;
     let executable = std::env::current_exe().map_err(|_| NOT_IN_BUNDLE.to_string())?;
     let bundle = app_bundle(&executable).ok_or_else(|| NOT_IN_BUNDLE.to_string())?;
     let logs = log_dir(app).ok_or_else(|| HOME_MISSING.to_string())?;
-    Ok(Roots {
-        updates: home.join(UPDATES_DIR),
-        bundle,
-        logs,
-    })
+    Ok(Roots { updates, bundle, logs })
 }
 
 fn cli_host(payload_root: &Path) -> CliHost {
@@ -514,6 +548,12 @@ fn refresh(app: &AppHandle, manual: bool) {
     match tauri::async_runtime::block_on(check(app)) {
         CheckResult::Available(update) => {
             let version = update.version.clone();
+            if offer(&version, last_failed_version(app).as_deref(), manual) == Offer::Skip {
+                *lock(&updates.available) = None;
+                *lock(&updates.last_error) = None;
+                tray::set_update_status(app, &format!("{version}{SKIPPED_SUFFIX}"), false);
+                return;
+            }
             *lock(&updates.available) = Some(*update);
             *lock(&updates.last_error) = None;
             tray::set_update_status(app, &format!("{AVAILABLE_PREFIX}{version}"), true);
@@ -567,7 +607,13 @@ fn prompt(app: &AppHandle) {
     if updates.prompting.swap(true, Ordering::SeqCst) {
         return;
     }
-    let message = prompt_message(&update.version, update.body.as_deref(), active_tasks(app));
+    let failed_before = last_failed_version(app).as_deref() == Some(update.version.as_str());
+    let message = prompt_message(
+        &update.version,
+        update.body.as_deref(),
+        active_tasks(app),
+        failed_before,
+    );
     let accepted = app
         .dialog()
         .message(message)
@@ -923,6 +969,62 @@ mod tests {
     }
 
     #[test]
+    fn rollback_records_the_failed_version_and_a_later_success_clears_it() {
+        let world = installed_world(Script::default());
+        assert_eq!(
+            recover(&world.fake, &world.fake.roots, TARGET, "T2"),
+            Recovery::Relaunch
+        );
+        assert_eq!(failed_version(&world.fake.roots.updates), Some(TARGET.to_string()));
+        recover(&world.fake, &world.fake.roots, PREVIOUS, "T3");
+        assert_eq!(
+            failed_version(&world.fake.roots.updates),
+            Some(TARGET.to_string()),
+            "the old app keeps the record so the next check skips the version"
+        );
+        let retried = installed_world(Script {
+            health: healthy(TARGET),
+            ..Script::default()
+        });
+        record_failed_version(&retried.fake.roots.updates, TARGET).unwrap();
+        recover(&retried.fake, &retried.fake.roots, TARGET, "T4");
+        assert_eq!(failed_version(&retried.fake.roots.updates), None);
+    }
+
+    #[test]
+    fn old_app_after_rollback_prunes_old_snapshots_but_keeps_the_restored_one() {
+        let world = installed_world(Script::default());
+        let snapshots = world.fake.roots.updates.join("snapshots");
+        for stamp in ["T0a", "T0b", "T0c", "T0d"] {
+            fs::create_dir_all(snapshots.join(format!("pre-0.20261018.0-{stamp}"))).unwrap();
+        }
+        recover(&world.fake, &world.fake.roots, TARGET, "T2");
+        assert_eq!(
+            fs::read_dir(&snapshots).unwrap().count(),
+            5,
+            "nothing is pruned while the rollback is still pending"
+        );
+        recover(&world.fake, &world.fake.roots, PREVIOUS, "T3");
+        assert_eq!(fs::read_dir(&snapshots).unwrap().count(), UPDATE_SNAPSHOT_KEEP);
+        assert!(snapshot_path(&world.fake.roots.updates, TARGET, "T1").exists());
+    }
+
+    #[test]
+    fn a_failed_version_is_offered_again_only_on_a_manual_check() {
+        assert_eq!(offer(TARGET, None, false), Offer::Prompt);
+        assert_eq!(offer(TARGET, Some(PREVIOUS), false), Offer::Prompt);
+        assert_eq!(offer(TARGET, Some(TARGET), false), Offer::Skip);
+        assert_eq!(offer(TARGET, Some(TARGET), true), Offer::Retry);
+        assert_eq!(offer("0.20261019.3", Some(TARGET), false), Offer::Prompt);
+    }
+
+    #[test]
+    fn retry_prompt_says_the_version_failed_before() {
+        assert!(prompt_message(TARGET, None, None, true).contains(PREVIOUSLY_FAILED));
+        assert!(!prompt_message(TARGET, None, None, false).contains(PREVIOUSLY_FAILED));
+    }
+
+    #[test]
     fn interrupted_before_install_resumes_the_old_version() {
         let world = world(Script::default());
         let pending = Pending {
@@ -989,13 +1091,13 @@ mod tests {
     #[test]
     fn prompt_mentions_running_tasks_only_when_some_are_known() {
         let notes = "修复登录\n详情：https://github.com/lighters/Dailybot/blob/v0.20261019.2/changes/x.html";
-        let with_tasks = prompt_message(TARGET, Some(notes), Some(2));
+        let with_tasks = prompt_message(TARGET, Some(notes), Some(2), false);
         assert!(with_tasks.contains(TARGET));
         assert!(with_tasks.contains(notes));
         assert!(with_tasks.contains("正在运行的 2 个任务会在重启后从原处继续"));
         for unknown_or_none in [None, Some(0)] {
-            assert!(!prompt_message(TARGET, Some(notes), unknown_or_none).contains("任务"));
+            assert!(!prompt_message(TARGET, Some(notes), unknown_or_none, false).contains("任务"));
         }
-        assert!(prompt_message(TARGET, None, None).contains(TARGET));
+        assert!(prompt_message(TARGET, None, None, false).contains(TARGET));
     }
 }

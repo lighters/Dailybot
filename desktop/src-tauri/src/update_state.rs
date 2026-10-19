@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 
 pub const UPDATE_SNAPSHOT_KEEP: usize = 3;
 const MARKER_FILE: &str = "pending-update.json";
+const FAILED_VERSION_FILE: &str = "failed-version";
 const SNAPSHOTS_DIR: &str = "snapshots";
 const SNAPSHOT_PREFIX: &str = "pre-";
 const PARTIAL_PREFIX: &str = ".partial-";
@@ -98,6 +99,26 @@ pub fn clear_pending(updates_root: &Path) -> io::Result<()> {
     }
 }
 
+/// The version whose update was rolled back; automatic checks stop offering it until it succeeds.
+pub fn failed_version(updates_root: &Path) -> Option<String> {
+    let version = fs::read_to_string(updates_root.join(FAILED_VERSION_FILE)).ok()?;
+    Some(version.trim().to_string()).filter(|version| !version.is_empty())
+}
+
+pub fn record_failed_version(updates_root: &Path, version: &str) -> io::Result<()> {
+    fs::create_dir_all(updates_root)?;
+    let temp = updates_root.join(format!("{FAILED_VERSION_FILE}.tmp"));
+    fs::write(&temp, version)?;
+    fs::rename(temp, updates_root.join(FAILED_VERSION_FILE))
+}
+
+pub fn clear_failed_version(updates_root: &Path) -> io::Result<()> {
+    match fs::remove_file(updates_root.join(FAILED_VERSION_FILE)) {
+        Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
+        _ => Ok(()),
+    }
+}
+
 /// Recursive copy that keeps permission bits and copies symlinks as symlinks (app bundles rely on them).
 fn copy_tree(source: &Path, destination: &Path) -> io::Result<()> {
     fs::create_dir(destination)?;
@@ -150,8 +171,13 @@ fn snapshot_order(name: &str) -> (&str, &str) {
     (name.rsplit('-').next().unwrap_or(name), name)
 }
 
-/// Best effort: a snapshot that cannot be removed is simply kept.
+/// Best effort: a snapshot that cannot be removed is simply kept. The snapshot a marker on disk names is never
+/// removed, and an unreadable marker stops pruning altogether, since it may name any of them.
 pub fn prune_snapshots(updates_root: &Path, keep: usize) {
+    let Ok(pending) = read_pending(updates_root) else {
+        return;
+    };
+    let protected = pending.map(|pending| pending.snapshot);
     let Ok(entries) = fs::read_dir(updates_root.join(SNAPSHOTS_DIR)) else {
         return;
     };
@@ -163,6 +189,9 @@ pub fn prune_snapshots(updates_root: &Path, keep: usize) {
         .collect();
     snapshots.sort_by(|a, b| snapshot_order(&b.0).cmp(&snapshot_order(&a.0)));
     for (_, path) in snapshots.into_iter().skip(keep) {
+        if protected.as_ref() == Some(&path) {
+            continue;
+        }
         let _ = fs::remove_dir_all(path);
     }
 }
@@ -385,6 +414,48 @@ mod tests {
                 "pre-0.1.0-20261019T050000Z"
             ]
         );
+    }
+
+    #[test]
+    fn prune_never_removes_the_snapshot_the_marker_names() {
+        let sandbox = Sandbox::new();
+        let root = sandbox.0.join("updates");
+        for stamp in ["T1", "T2", "T3"] {
+            fs::create_dir_all(root.join(format!("snapshots/pre-0.1.0-{stamp}"))).unwrap();
+        }
+        let mut marker = pending(Phase::Installed, true);
+        marker.snapshot = root.join("snapshots/pre-0.1.0-T1");
+        write_pending(&root, &marker).unwrap();
+        prune_snapshots(&root, 1);
+        assert!(root.join("snapshots/pre-0.1.0-T1").exists());
+        assert!(!root.join("snapshots/pre-0.1.0-T2").exists());
+        assert!(root.join("snapshots/pre-0.1.0-T3").exists());
+    }
+
+    #[test]
+    fn prune_removes_nothing_while_the_marker_is_unreadable() {
+        let sandbox = Sandbox::new();
+        let root = sandbox.0.join("updates");
+        for stamp in ["T1", "T2"] {
+            fs::create_dir_all(root.join(format!("snapshots/pre-0.1.0-{stamp}"))).unwrap();
+        }
+        fs::write(root.join("pending-update.json"), "{nope").unwrap();
+        prune_snapshots(&root, 1);
+        assert!(root.join("snapshots/pre-0.1.0-T1").exists());
+    }
+
+    #[test]
+    fn failed_version_roundtrips_and_clears() {
+        let sandbox = Sandbox::new();
+        let root = sandbox.0.join("updates");
+        assert_eq!(failed_version(&root), None);
+        record_failed_version(&root, "0.20261019.2").unwrap();
+        assert_eq!(failed_version(&root), Some("0.20261019.2".to_string()));
+        record_failed_version(&root, "0.20261019.3").unwrap();
+        assert_eq!(failed_version(&root), Some("0.20261019.3".to_string()));
+        clear_failed_version(&root).unwrap();
+        clear_failed_version(&root).unwrap();
+        assert_eq!(failed_version(&root), None);
     }
 
     #[test]
