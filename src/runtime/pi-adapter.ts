@@ -33,7 +33,7 @@ import { HandoffService } from '../tasks/handoff.js';
 import { fauxDelegationArgs } from '../bots/delegation-intent.js';
 import { decideAction, type GuardedAction } from '../bots/action-guard.js';
 import { ProposalService, proposalSummary } from '../tasks/proposals.js';
-import { buildConversationInstructions } from './instructions.js';
+import { buildConversationInstructions, buildModelInput } from './instructions.js';
 import { createLibraryTools } from '../tools/library-tools.js';
 import { createWebTools } from '../tools/web-tools.js';
 import { createWeatherTool } from '../tools/weather-tool.js';
@@ -119,7 +119,7 @@ export class PiAdapter implements RuntimePort {
     );
     const respond: FauxResponseFactory = async (transcript, options) => {
       await delay(10, undefined, { signal: options?.signal });
-      const t = payload(transcript);
+      const t = payload(transcript, store);
       if (t.origin === 'reply') {
         return fauxAssistantMessage(
           fauxText(`${t.routineResult?.summary ?? '计划操作已保存'}\n\n已补充回复，计划不会重复执行。`)
@@ -622,7 +622,7 @@ export class PiAdapter implements RuntimePort {
     let settled;
     try {
       const submission = await conversation.submit(
-        { type: 'input', content: JSON.stringify(task), requestId: `run:${task.runId}:revision:${task.revision}` },
+        { type: 'input', content: buildModelInput(task), requestId: `run:${task.runId}:revision:${task.revision}` },
         context
       );
       await this.hooks.afterAdmission?.(task.runId);

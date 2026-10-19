@@ -192,7 +192,7 @@ export class RequestBudget {
       let release: (() => void) | undefined;
       const ledger: { callId?: string } = {};
       try {
-        const input = payload(transcript);
+        const input = payload(transcript, this.store);
         const priority =
           input.origin === 'routine' || input.origin === 'summary'
             ? 'background'
@@ -204,7 +204,7 @@ export class RequestBudget {
         await body({ model, input, transcript, signal, stream, ledger });
       } catch (error) {
         const message = error instanceof Error ? error.message : '模拟执行失败';
-        const runId = payload(transcript).runId;
+        const runId = payload(transcript, this.store).runId;
         const task = this.store.get<TaskRecord>('task', runId);
         const kind = BUDGET_ERROR_PATTERN.test(message) ? 'budget' : 'timeout';
         if (task) this.store.put('task', runId, { ...task, modelFailure: { kind } });
@@ -352,10 +352,21 @@ function transportCauseCode(cause: unknown): string | undefined {
   return undefined;
 }
 
-export function payload(transcript: TranscriptContext): TaskRecord {
+/**
+ * The model input is background JSON (no raw newlines) followed by the current request, so its first
+ * paragraph identifies the run. Runs admitted before that layout stored the whole task as one JSON value.
+ */
+export function payload(transcript: TranscriptContext, store: ProductStore): TaskRecord {
   const user = [...transcript.messages].reverse().find(m => m.role === 'user');
   if (typeof user?.content !== 'string') throw new Error('Missing durable run payload');
-  return JSON.parse(user.content) as TaskRecord;
+  const background: unknown = JSON.parse(user.content.split('\n\n', 1)[0]);
+  const runId = typeof background === 'object' && background !== null && 'runId' in background
+    ? background.runId
+    : undefined;
+  if (typeof runId !== 'string') throw new Error('Missing durable run payload');
+  const task = store.get<TaskRecord>('task', runId);
+  if (!task) throw new Error('Missing durable run payload');
+  return task;
 }
 
 /** Merges resolved auth into a request exactly as Pi's `Models.applyAuth` does, without a second resolution. */

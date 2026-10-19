@@ -19,7 +19,7 @@ const done = (): AssistantMessageEvent => ({ type: 'done', reason: 'stop', messa
 type ExerciseOptions = { cap?: number; perTask?: number; controller?: AbortController; abortOnError?: boolean; requests?: number };
 async function exercise(sequences: AssistantMessageEvent[][], options: ExerciseOptions = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'dailybot-retry-')), store = new ProductStore(join(dir, 'product.sqlite')); fixtures.push({ dir, store });
-  store.put('task', 'run', { status: 'running', maxRequests: options.perTask ?? 12 });
+  store.put('task', 'run', { runId: 'run', status: 'running', maxRequests: options.perTask ?? 12 });
   updateBudgetSettings(store, { dailyLiveRequests: options.cap ?? 100, perTaskRequests: 12 });
   let invoked = 0; const sdkRetries: (number | undefined)[] = [];
   const provider: Provider = { ...base, streamSimple: (_model, _context, streamOptions) => {
