@@ -4,10 +4,9 @@ import { Icon, type IconName } from './icons';
 import { UsageSettings } from './ModelPanel';
 import { UpdatesSection } from './UpdatesSettings';
 
-export type SettingsSectionId = 'general' | 'usage' | 'updates' | 'computer';
+export type SettingsSectionId = 'general' | 'usage' | 'updates';
 export type SettingsSection = { id: SettingsSectionId; label: string; icon: IconName; Component: () => ReactElement };
 
-// Another branch adds { id: 'computer', … } after 'general' once the local machine connection lands.
 export const SETTINGS_SECTIONS: SettingsSection[] = [
   { id: 'general', label: '通用', icon: 'sliders', Component: GeneralSettings },
   { id: 'usage', label: '用量与预算', icon: 'bars', Component: UsageSettings },
