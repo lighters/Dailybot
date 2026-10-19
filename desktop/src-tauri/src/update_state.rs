@@ -139,6 +139,13 @@ pub fn clear_result(updates_root: &Path) -> io::Result<()> {
     remove_file_if_exists(&updates_root.join(RESULT_FILE))
 }
 
+/// After a dialog showed `shown`: a newer result written meanwhile stays for the next activation.
+pub fn clear_result_if_shown(updates_root: &Path, shown: &UpdateResult) {
+    if read_result(updates_root).as_ref() == Some(shown) {
+        let _ = clear_result(updates_root);
+    }
+}
+
 /// The version whose update was rolled back; automatic checks stop offering it until it succeeds.
 pub fn failed_version(updates_root: &Path) -> Option<String> {
     let version = fs::read_to_string(updates_root.join(FAILED_VERSION_FILE)).ok()?;
@@ -512,6 +519,26 @@ mod tests {
         clear_result(&root).unwrap();
         clear_result(&root).unwrap();
         assert_eq!(read_result(&root), None);
+    }
+
+    #[test]
+    fn clearing_a_shown_result_keeps_a_newer_one() {
+        let sandbox = Sandbox::new();
+        let shown = UpdateResult {
+            outcome: Outcome::Updated,
+            version: "0.20261019.3".into(),
+            message: "已更新到 0.20261019.3".into(),
+        };
+        let newer = UpdateResult {
+            outcome: Outcome::ApplyFailed,
+            version: "0.20261019.4".into(),
+            message: "更新失败：下载更新失败或签名校验未通过".into(),
+        };
+        write_result(&sandbox.0, &newer).unwrap();
+        clear_result_if_shown(&sandbox.0, &shown);
+        assert_eq!(read_result(&sandbox.0), Some(newer.clone()));
+        clear_result_if_shown(&sandbox.0, &newer);
+        assert_eq!(read_result(&sandbox.0), None);
     }
 
     #[test]

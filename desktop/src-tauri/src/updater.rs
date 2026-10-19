@@ -20,10 +20,10 @@ use crate::feed::{latest_manifest_url, should_notify, status_message, FeedError}
 use crate::host::{decide_startup, probe_health, wait_healthy, HealthSummary, HostCli, StartupDecision};
 use crate::startup::{log_dir, payload_root};
 use crate::update_state::{
-    clear_failed_version, clear_pending, clear_result, failed_version, marker_path, on_startup, prune_snapshots,
-    read_pending, read_result, record_failed_version, restore_data_dir, restore_previous_app, save_previous_app,
-    snapshot_data_dir, snapshot_path, write_pending, write_result, Outcome, Pending, Phase, StartupAction,
-    UpdateResult, UPDATE_SNAPSHOT_KEEP,
+    clear_failed_version, clear_pending, clear_result_if_shown, failed_version, marker_path, on_startup,
+    prune_snapshots, read_pending, read_result, record_failed_version, restore_data_dir, restore_previous_app,
+    save_previous_app, snapshot_data_dir, snapshot_path, write_pending, write_result, Outcome, Pending, Phase,
+    StartupAction, UpdateResult, UPDATE_SNAPSHOT_KEEP,
 };
 use crate::{token, tray};
 
@@ -167,9 +167,37 @@ fn result_line(result: &UpdateResult) -> (String, bool) {
     }
 }
 
+/// A result's tray line, kept through automatic checks that find nothing new.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct KeptLine {
+    text: String,
+    /// The line offers "点此重试"; it is only clickable while `available` holds `version`.
+    retry: bool,
+    version: String,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum KeptLineUse {
+    /// Show the kept line. With `backs_retry` the update just found is kept so its retry entry works.
+    Show { backs_retry: bool },
+    /// Drop the line; the check shows its own status.
+    Drop,
+}
+
 /// The first automatic check runs seconds after start; it must not wipe the result line before anyone looks.
-fn keeps_result_line(found_update: bool, manual: bool) -> bool {
-    !found_update && !manual
+/// A manual check, a newly offered update and a token problem (which the user must act on) replace it.
+/// `found` is the update the check found and whether its version is skipped as failed before.
+fn kept_line_use(kept: &KeptLine, found: Option<(&str, bool)>, manual: bool, token_problem: bool) -> KeptLineUse {
+    if manual || token_problem {
+        return KeptLineUse::Drop;
+    }
+    match found {
+        None => KeptLineUse::Show { backs_retry: false },
+        Some((_, false)) => KeptLineUse::Drop,
+        Some((version, true)) => KeptLineUse::Show {
+            backs_retry: kept.retry && kept.version == version,
+        },
+    }
 }
 
 fn run_apply(host: &impl Host, package: &impl Package, roots: &Roots, plan: &Plan) -> Result<(), String> {
@@ -388,7 +416,7 @@ pub struct Updates {
     prompting: AtomicBool,
     scheduled: AtomicBool,
     /// The last result's tray line, kept through automatic checks that find nothing new.
-    result_line: Mutex<Option<(String, bool)>>,
+    result_line: Mutex<Option<KeptLine>>,
     showing_result: AtomicBool,
 }
 
@@ -563,15 +591,30 @@ pub async fn check(app: &AppHandle, manual: bool) -> CheckResult {
     }
 }
 
-/// Installs the update and restarts into it; returns only when an install step failed and the old version
-/// is running again.
 fn show_result_line(app: &AppHandle, updates_root: &Path) {
     let Some(result) = read_result(updates_root) else {
         return;
     };
-    let (text, actionable) = result_line(&result);
-    tray::set_update_status(app, &text, actionable);
-    *lock(&app.state::<Updates>().result_line) = Some((text, actionable));
+    let (text, retry) = result_line(&result);
+    let updates = app.state::<Updates>();
+    // Restored at launch nothing is available yet; the entry becomes clickable once a check finds the version.
+    let clickable = retry
+        && lock(&updates.available)
+            .as_ref()
+            .is_some_and(|update| update.version == result.version);
+    tray::set_update_status(app, &text, clickable);
+    *lock(&updates.result_line) = Some(KeptLine {
+        text,
+        retry,
+        version: result.version,
+    });
+}
+
+/// Saving or clearing the token changes what the status line must say.
+pub fn forget_result_line(app: &AppHandle) {
+    if let Some(updates) = app.try_state::<Updates>() {
+        *lock(&updates.result_line) = None;
+    }
 }
 
 fn any_window_focused(app: &AppHandle) -> bool {
@@ -600,10 +643,7 @@ pub fn show_result(app: &AppHandle) {
                     .title(RESULT_TITLE)
                     .kind(kind)
                     .blocking_show();
-                // Only this result: a newer one written while the dialog was open waits for the next activation.
-                if read_result(&root).as_ref() == Some(&result) {
-                    let _ = clear_result(&root);
-                }
+                clear_result_if_shown(&root, &result);
             }
         }
         app.state::<Updates>().showing_result.store(false, Ordering::SeqCst);
@@ -616,23 +656,26 @@ fn show_result_if_active(app: &AppHandle) {
     }
 }
 
-/// While a result line is kept, an automatic check that finds nothing new shows it instead of its own status.
-fn kept_result_line(app: &AppHandle, found_update: bool, manual: bool) -> bool {
+/// Shows the kept result line instead of the check's own status when `kept_line_use` says so; returns whether
+/// the found update must stay in `available` to back the line's retry entry, or None when nothing was shown.
+fn show_kept_line(app: &AppHandle, found: Option<(&str, bool)>, manual: bool, token_problem: bool) -> Option<bool> {
     let updates = app.state::<Updates>();
     let mut kept = lock(&updates.result_line);
-    if !keeps_result_line(found_update, manual) {
-        *kept = None;
-        return false;
-    }
-    match kept.as_ref() {
-        Some((text, actionable)) => {
-            tray::set_update_status(app, text, *actionable);
-            true
+    let line = kept.as_ref()?;
+    match kept_line_use(line, found, manual, token_problem) {
+        KeptLineUse::Drop => {
+            *kept = None;
+            None
         }
-        None => false,
+        KeptLineUse::Show { backs_retry } => {
+            tray::set_update_status(app, &line.text, line.retry && backs_retry);
+            Some(backs_retry)
+        }
     }
 }
 
+/// Installs the update and restarts into it; returns only when an install step failed and the old version
+/// is running again.
 pub fn apply(app: &AppHandle, update: Update) -> Result<(), String> {
     // Failures before run_apply are recorded here, so every failed apply leaves a result to show.
     let early = |reason: String| {
@@ -693,8 +736,8 @@ fn refresh(app: &AppHandle, manual: bool) {
         CheckResult::Available(update) => {
             let version = update.version.clone();
             let skip = offer(&version, last_failed_version().as_deref(), manual) == Offer::Skip;
-            if kept_result_line(app, !skip, manual) {
-                *lock(&updates.available) = None;
+            if let Some(backs_retry) = show_kept_line(app, Some((&version, skip)), manual, false) {
+                *lock(&updates.available) = if backs_retry { Some(*update) } else { None };
                 return;
             }
             if skip {
@@ -723,7 +766,7 @@ fn refresh(app: &AppHandle, manual: bool) {
         CheckResult::UpToDate => {
             *lock(&updates.available) = None;
             *lock(&updates.last_error) = None;
-            if !kept_result_line(app, false, manual) {
+            if show_kept_line(app, None, manual, false).is_none() {
                 tray::set_update_status(app, UP_TO_DATE, false);
             }
             if manual {
@@ -733,10 +776,11 @@ fn refresh(app: &AppHandle, manual: bool) {
         CheckResult::Failed(error) => {
             let message = status_message(&error);
             let available = lock(&updates.available).as_ref().map(|update| update.version.clone());
+            let token_problem = matches!(error, FeedError::NoToken | FeedError::Unauthorized);
             // A failed re-check does not hide an update that was already found this run.
             match available {
                 Some(version) => tray::set_update_status(app, &format!("{AVAILABLE_PREFIX}{version}"), true),
-                None if kept_result_line(app, false, manual) => {}
+                None if show_kept_line(app, None, manual, token_problem).is_some() => {}
                 None => tray::set_update_status(app, message, false),
             }
             let previous = lock(&updates.last_error).replace(error.clone());
@@ -785,14 +829,22 @@ fn prompt(app: &AppHandle) {
         let label = format!("{AVAILABLE_PREFIX}{}", update.version);
         tray::set_update_status(app, APPLYING, false);
         if let Err(error) = apply(app, update) {
-            if let Ok(root) = updates_root() {
+            let recorded = updates_root().is_ok_and(|root| {
                 show_result_line(app, &root);
-            }
-            if lock(&updates.result_line).is_none() {
-                tray::set_update_status(app, &label, true);
-            }
+                read_result(&root).is_some()
+            });
             notify(app, &error);
-            show_result(app);
+            if recorded {
+                show_result(app);
+            } else {
+                // The record could not be written, so the dialog must not depend on it.
+                tray::set_update_status(app, &label, true);
+                app.dialog()
+                    .message(error)
+                    .title(PROMPT_TITLE)
+                    .kind(MessageDialogKind::Error)
+                    .blocking_show();
+            }
         }
     } else {
         updates.dismissed.store(true, Ordering::SeqCst);
@@ -803,6 +855,7 @@ fn prompt(app: &AppHandle) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::update_state::clear_result;
     use std::cell::RefCell;
     use std::fs;
     use tempfile::TempDir;
@@ -1087,11 +1140,52 @@ mod tests {
         );
     }
 
+    fn kept(retry: bool) -> KeptLine {
+        KeptLine {
+            text: "line".to_string(),
+            retry,
+            version: TARGET.to_string(),
+        }
+    }
+
     #[test]
-    fn automatic_checks_keep_a_result_line_until_an_update_is_found() {
-        assert!(keeps_result_line(false, false));
-        assert!(!keeps_result_line(true, false));
-        assert!(!keeps_result_line(false, true));
+    fn automatic_checks_keep_a_result_line_until_an_update_is_offered() {
+        let line = kept(false);
+        assert_eq!(
+            kept_line_use(&line, None, false, false),
+            KeptLineUse::Show { backs_retry: false }
+        );
+        assert_eq!(
+            kept_line_use(&line, Some(("0.20261019.9", false)), false, false),
+            KeptLineUse::Drop
+        );
+        assert_eq!(kept_line_use(&line, None, true, false), KeptLineUse::Drop);
+    }
+
+    #[test]
+    fn token_problems_replace_a_kept_result_line() {
+        assert_eq!(kept_line_use(&kept(true), None, false, true), KeptLineUse::Drop);
+    }
+
+    #[test]
+    fn a_skipped_failed_version_backs_the_retry_entry_of_its_own_line() {
+        assert_eq!(
+            kept_line_use(&kept(true), Some((TARGET, true)), false, false),
+            KeptLineUse::Show { backs_retry: true },
+            "the found update is kept so 点此重试 still opens the prompt"
+        );
+        assert_eq!(
+            kept_line_use(&kept(true), Some(("0.20261019.8", true)), false, false),
+            KeptLineUse::Show { backs_retry: false }
+        );
+        assert_eq!(
+            kept_line_use(&kept(false), Some((TARGET, true)), false, false),
+            KeptLineUse::Show { backs_retry: false }
+        );
+        assert_eq!(
+            kept_line_use(&kept(true), None, false, false),
+            KeptLineUse::Show { backs_retry: false }
+        );
     }
 
     #[test]

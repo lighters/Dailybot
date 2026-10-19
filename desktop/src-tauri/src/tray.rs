@@ -150,6 +150,7 @@ fn update_status_text() -> &'static str {
 }
 
 pub fn refresh_update_status(app: &AppHandle) {
+    updater::forget_result_line(app);
     if let Some(tray) = app.try_state::<Tray>() {
         let _ = tray.update_status.set_text(update_status_text());
     }
