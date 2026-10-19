@@ -1,6 +1,6 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { type CleanupAction, type PublishProgress, type ReleaseState, cleanupActions } from './release/cleanup.js';
 import { buildManifest } from './release/manifest.js';
@@ -19,6 +19,9 @@ const UPDATER_SIGNATURE = `${UPDATER_ARCHIVE}.sig`;
 const MANIFEST_NAME = 'latest.json';
 const NOTES_FALLBACK_COUNT = 20;
 const TAURI_CONFIG = 'desktop/src-tauri/tauri.conf.json';
+// rustup installs here without editing shell profiles, so children find cargo even when PATH lacks it.
+const CARGO_BIN = join(homedir(), '.cargo', 'bin');
+process.env.PATH = `${CARGO_BIN}:${process.env.PATH ?? ''}`;
 const dmgName = (version: string): string => `Dailybot_${version}_aarch64.dmg`;
 const dmgPath = (version: string): string => `${BUNDLE_DIR}/dmg/${dmgName(version)}`;
 const archivePath = `${BUNDLE_DIR}/macos/${UPDATER_ARCHIVE}`;
@@ -53,8 +56,14 @@ interface TauriConfig {
   plugins?: { updater?: { pubkey?: unknown } };
 }
 
+// An unreadable config counts as "not configured", so preflight reports it instead of a stack trace.
 function updaterConfigured(): boolean {
-  const config: TauriConfig = JSON.parse(readFileSync(TAURI_CONFIG, 'utf8'));
+  let config: TauriConfig;
+  try {
+    config = JSON.parse(readFileSync(TAURI_CONFIG, 'utf8'));
+  } catch {
+    return false;
+  }
   const pubkey = config.plugins?.updater?.pubkey;
   return typeof pubkey === 'string' && pubkey !== '' && config.bundle?.createUpdaterArtifacts === true;
 }
@@ -74,6 +83,10 @@ function collectEnv(): ReleaseEnv {
 
 function runChecks(): void {
   runVisible('pnpm', ['check']);
+}
+
+// The Tauri crate bundles desktop/payload/host as a resource, so its tests need the payload in place.
+function runDesktopTests(): void {
   runVisible('cargo', ['test', '--manifest-path', CARGO_MANIFEST]);
 }
 
@@ -81,10 +94,15 @@ function readSigningKey(): string {
   return capture('security', ['find-generic-password', '-s', KEYCHAIN_SERVICE, '-a', KEYCHAIN_ACCOUNT, '-w']);
 }
 
-function build(version: string): void {
+function buildHost(version: string): void {
   const versioned = { ...process.env, DAILYBOT_VERSION: version };
   runVisible('pnpm', ['build'], versioned);
   runVisible('pnpm', ['payload'], versioned);
+}
+
+function packageApp(version: string): void {
+  // A stale updater archive from an earlier build would otherwise pass the artifact check.
+  rmSync(BUNDLE_DIR, { recursive: true, force: true });
   const signed = {
     ...process.env,
     TAURI_SIGNING_PRIVATE_KEY: readSigningKey(),
@@ -203,7 +221,9 @@ function main(): void {
   const version = nextVersion(now, capture('git', ['ls-remote', '--tags', '--refs', 'origin', 'v0.*']).split('\n').map(tagName));
   const tag = `v${version}`;
   console.log(`发布 ${tag}`);
-  build(version);
+  buildHost(version);
+  runDesktopTests();
+  packageApp(version);
   const missing = [dmgPath(version), archivePath, signaturePath].filter((path) => !existsSync(path));
   if (missing.length > 0) {
     console.error(`构建产物缺失，未做任何远端操作：\n${missing.join('\n')}`);
