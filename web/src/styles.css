@@ -446,7 +446,8 @@ button:hover:not(:disabled){background-color:var(--surface-2)}
   .new-bot{margin-left:10px}
   .account{padding:0 10px}
   .account-menu{left:10px}
-  .nav-scrim{display:block;position:fixed;inset:0;z-index:29;background:#2226}
+  .nav-scrim{display:block;position:fixed;inset:0;z-index:29}
+  .nav-scrim,.nav-scrim:hover:not(:disabled){background:#0000004d}
   .chat-header{height:56px;padding:0 8px 0 56px}
   .mobile-menu{display:grid;position:absolute;left:12px}
   .header-actions{gap:0}
