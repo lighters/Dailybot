@@ -1,5 +1,5 @@
 //! Menu bar entry: host state, version, update status and checks, logs, uninstalling the background service
-//! and quitting.
+//! and quitting. The update entries are also in the app menu, since a menu bar icon can sit behind the notch.
 //! Quitting only closes the client; the launchd host keeps running Routines.
 
 use std::fs;
@@ -8,9 +8,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::time::Duration;
 
-use tauri::menu::{Menu, MenuEvent, MenuItem, PredefinedMenuItem};
+use tauri::image::Image;
+use tauri::menu::{Menu, MenuEvent, MenuItem, MenuItemKind, PredefinedMenuItem};
 use tauri::tray::TrayIconBuilder;
-use tauri::{App, AppHandle, Manager, WebviewUrl, WebviewWindowBuilder, Wry};
+use tauri::{include_image, App, AppHandle, Manager, WebviewUrl, WebviewWindowBuilder, Wry};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 
 use crate::feed::{status_message, FeedError};
@@ -19,6 +20,10 @@ use crate::startup::{log_dir, payload_root};
 use crate::{token, updater};
 
 const TRAY_ID: &str = "dailybot";
+/// Black on transparent: macOS tints a template image to match the menu bar.
+const TRAY_ICON: Image<'static> = include_image!("icons/tray-template.png");
+/// Right after "About Dailybot", where macOS apps put "Check for Updates…".
+const APP_MENU_UPDATES_POSITION: usize = 1;
 const HOST_REFRESH_INTERVAL: Duration = Duration::from_secs(15);
 const OPEN_COMMAND: &str = "/usr/bin/open";
 
@@ -108,21 +113,32 @@ pub fn build(app: &App) -> tauri::Result<()> {
             &quit,
         ],
     )?;
-    let mut tray = TrayIconBuilder::with_id(TRAY_ID)
+    // The tray's handler receives every menu event, so it also serves the app menu's update entries.
+    TrayIconBuilder::with_id(TRAY_ID)
         .menu(&menu)
+        .icon(TRAY_ICON)
+        .icon_as_template(true)
         .tooltip(TOOLTIP)
         .show_menu_on_left_click(true)
-        .on_menu_event(handle_menu);
-    if let Some(icon) = app.default_window_icon() {
-        tray = tray.icon(icon.clone());
-    }
-    tray.build(app)?;
+        .on_menu_event(handle_menu)
+        .build(app)?;
     app.manage(Tray {
         status,
         update_status,
         watching: AtomicBool::new(false),
     });
     Ok(())
+}
+
+/// The default macOS menu with 检查更新 and 更新设置… added to the Dailybot menu.
+pub fn app_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
+    let menu = Menu::default(app)?;
+    if let Some(MenuItemKind::Submenu(app_submenu)) = menu.items()?.into_iter().next() {
+        let check_updates = MenuItem::with_id(app, MENU_CHECK_UPDATES, CHECK_UPDATES_LABEL, true, None::<&str>)?;
+        let update_settings = MenuItem::with_id(app, MENU_UPDATE_SETTINGS, UPDATE_SETTINGS_LABEL, true, None::<&str>)?;
+        app_submenu.insert_items(&[&check_updates, &update_settings], APP_MENU_UPDATES_POSITION)?;
+    }
+    Ok(menu)
 }
 
 fn update_status_text() -> &'static str {

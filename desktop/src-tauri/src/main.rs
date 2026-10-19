@@ -26,6 +26,7 @@ fn main() -> ExitCode {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(startup::Startup::default())
         .manage(updater::Updates::default())
+        .menu(tray::app_menu)
         .invoke_handler(tauri::generate_handler![
             startup::host_state,
             startup::retry_startup,
