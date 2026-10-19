@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>说一次城市，以后不再问 · 2026-10-19</title>
+<style>
+  :root { --bg: #fbfaf7; --card: #fff; --text: #292b2e; --muted: #73767a; --line: #e7e5e0; --accent: #168a83; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #18191a; --card: #222425; --text: #ecebe8; --muted: #a2a5a8; --line: #34373a; --accent: #4fb8ae; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.75 -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 48px 16px 64px; }
+  .eyebrow { color: var(--accent); font-size: 13px; letter-spacing: .04em; }
+  h1 { font-size: 28px; line-height: 1.3; margin: 6px 0 8px; }
+  .lead { color: var(--muted); margin: 0 0 32px; }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 20px 22px; margin: 0 0 16px; }
+  h2 { font-size: 17px; margin: 0 0 6px; }
+  p { margin: 0 0 8px; }
+  ul { margin: 8px 0 0; padding-left: 20px; }
+  .meta { font-size: 13px; color: var(--muted); }
+  code { font-size: 13px; }
+  a { color: var(--accent); }
+</style>
+</head>
+<body>
+<main>
+  <div class="eyebrow">Dailybot 更新 · 2026-10-19</div>
+  <h1>说一次城市，以后不再问</h1>
+  <p class="lead">问“明天天气怎么样”时，助手不再每次都问你在哪个城市。你回答过一次并确认，它就记下来。</p>
+
+  <section>
+    <h2>助手会提议记住</h2>
+    <p>你回答“上海”后，聊天里会出现一张“记住：我常在上海……”的卡片。点确认才会保存，不点就不保存。以后问天气，这个助手会直接按上海回答。</p>
+  </section>
+
+  <section>
+    <h2>不只是城市</h2>
+    <p>你在聊天里说出称呼、工作偏好这类以后会反复用到的事，助手也可能提议记住。每轮最多一张卡，只记你自己说过的话，不记猜测。已经记住或正在等你确认的内容不会重复提议。</p>
+  </section>
+
+  <section>
+    <h2>需要知道的</h2>
+    <ul>
+      <li>记忆按助手分开：在 Daily 记住的城市，其他助手看不到，它们还会问一次。</li>
+      <li>这一版已经通过离线测试，真实模型下的完整流程还在验收。</li>
+    </ul>
+  </section>
+
+  <p class="meta">提交：<code>feat(runtime): let chat bots propose memory and reuse a remembered city</code> 等 · 验证：<code>pnpm check</code>，详见 <a href="../docs/operations/propose-memory-acceptance.md">验收记录</a>。</p>
+</main>
+</body>
+</html>
