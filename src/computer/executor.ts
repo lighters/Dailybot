@@ -3,6 +3,8 @@ import { spawn } from 'node:child_process';
 export const COMMAND_KILL_GRACE_MS = 5_000;
 export const COMMAND_OUTPUT_KEEP_BYTES = 65_536;
 export const COMMAND_OUTPUT_FLUSH_MS = 1_000;
+/** After the shell exits, how long output from children still holding the pipe is read before the command ends. */
+export const COMMAND_OUTPUT_DRAIN_MS = 1_000;
 
 export interface ExecuteRequest {
   command: string;
@@ -121,8 +123,13 @@ export class LocalExecutor implements ExecutorPort {
       };
       child.stdout.on('data', onData);
       if (child.pid) request.onStart(child.pid);
+      let finished = false;
+      let drainTimer: ReturnType<typeof setTimeout> | undefined;
       const finish = (result: Pick<ExecuteResult, 'exitCode' | 'signal' | 'startFailed'>) => {
+        if (finished) return;
+        finished = true;
         clearTimeout(timer);
+        if (drainTimer) clearTimeout(drainTimer);
         if (graceTimer) clearTimeout(graceTimer);
         request.signal.removeEventListener('abort', onAbort);
         const output = tail.text();
@@ -131,6 +138,14 @@ export class LocalExecutor implements ExecutorPort {
       };
       child.on('error', () => finish({ exitCode: null, signal: null, startFailed: true }));
       child.on('close', (code, signal) => finish({ exitCode: code, signal, startFailed: false }));
+      // 'close' waits for every holder of stdout, including background or setsid'd children the group kill cannot
+      // reach; the command ends with its shell, so stop reading shortly after the shell exits.
+      child.on('exit', (code, signal) => {
+        drainTimer = setTimeout(() => {
+          child.stdout.destroy();
+          finish({ exitCode: code, signal, startFailed: false });
+        }, COMMAND_OUTPUT_DRAIN_MS);
+      });
     });
   }
 }

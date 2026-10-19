@@ -88,3 +88,19 @@ test('reports a missing working directory as a start failure', async () => {
   const result = await executor.run(request('echo hi', { cwd: join(cwd, 'missing') }));
   expect(result.startFailed).toBe(true);
 });
+
+test('a background child that keeps stdout open does not hold the command after the shell exits', async () => {
+  const started = Date.now();
+  const result = await executor.run(request('sleep 20 & echo started'));
+  expect(result).toMatchObject({ exitCode: 0, timedOut: false });
+  expect(result.output).toContain('started');
+  expect(Date.now() - started).toBeLessThan(5_000);
+});
+
+test('a detached grandchild cannot keep a timed-out command running', async () => {
+  const script = 'import os,time\nif os.fork()==0:\n  os.setsid(); time.sleep(20)';
+  const started = Date.now();
+  const result = await executor.run(request(`python3 -c '${script}'; sleep 20`, { timeoutMs: 300 }));
+  expect(result.timedOut).toBe(true);
+  expect(Date.now() - started).toBeLessThan(5_000);
+});
