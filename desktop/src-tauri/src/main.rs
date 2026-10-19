@@ -41,9 +41,14 @@ fn main() -> ExitCode {
         })
         .on_window_event(|window, event| {
             // Closing only hides the window: the client stays in the menu bar and the host keeps running.
-            if let WindowEvent::CloseRequested { api, .. } = event {
-                api.prevent_close();
-                let _ = window.hide();
+            match event {
+                WindowEvent::CloseRequested { api, .. } => {
+                    api.prevent_close();
+                    let _ = window.hide();
+                }
+                // Notifications may be off, so an update result waits for the app to come to the front.
+                WindowEvent::Focused(true) => updater::show_result(window.app_handle()),
+                _ => {}
             }
         })
         .build(tauri::generate_context!());

@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 pub const UPDATE_SNAPSHOT_KEEP: usize = 3;
 const MARKER_FILE: &str = "pending-update.json";
 const FAILED_VERSION_FILE: &str = "failed-version";
+const RESULT_FILE: &str = "update-result.json";
 const SNAPSHOTS_DIR: &str = "snapshots";
 const SNAPSHOT_PREFIX: &str = "pre-";
 const PARTIAL_PREFIX: &str = ".partial-";
@@ -83,20 +84,59 @@ pub fn read_pending(updates_root: &Path) -> io::Result<Option<Pending>> {
     }
 }
 
-/// Written to a temp file and renamed, so a crash never leaves a half-written marker.
-pub fn write_pending(updates_root: &Path, pending: &Pending) -> io::Result<()> {
+/// Written to a temp file and renamed, so a crash never leaves a half-written file.
+fn write_json(updates_root: &Path, name: &str, value: &impl Serialize) -> io::Result<()> {
     fs::create_dir_all(updates_root)?;
-    let bytes = serde_json::to_vec_pretty(pending).map_err(io::Error::other)?;
-    let temp = updates_root.join(format!("{MARKER_FILE}.tmp"));
+    let bytes = serde_json::to_vec_pretty(value).map_err(io::Error::other)?;
+    let temp = updates_root.join(format!("{name}.tmp"));
     fs::write(&temp, bytes)?;
-    fs::rename(temp, marker_path(updates_root))
+    fs::rename(temp, updates_root.join(name))
 }
 
-pub fn clear_pending(updates_root: &Path) -> io::Result<()> {
-    match fs::remove_file(marker_path(updates_root)) {
+fn remove_file_if_exists(path: &Path) -> io::Result<()> {
+    match fs::remove_file(path) {
         Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
         _ => Ok(()),
     }
+}
+
+pub fn write_pending(updates_root: &Path, pending: &Pending) -> io::Result<()> {
+    write_json(updates_root, MARKER_FILE, pending)
+}
+
+pub fn clear_pending(updates_root: &Path) -> io::Result<()> {
+    remove_file_if_exists(&marker_path(updates_root))
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Outcome {
+    Updated,
+    RolledBack,
+    RollbackIncomplete,
+    ApplyFailed,
+}
+
+/// The last update outcome the user has not seen yet. Notifications may be turned off, so it is kept on disk
+/// until a dialog has shown it; a newer outcome replaces an unseen older one.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UpdateResult {
+    pub outcome: Outcome,
+    pub version: String,
+    pub message: String,
+}
+
+pub fn write_result(updates_root: &Path, result: &UpdateResult) -> io::Result<()> {
+    write_json(updates_root, RESULT_FILE, result)
+}
+
+/// An unreadable file only loses a message, so it reads as nothing to show.
+pub fn read_result(updates_root: &Path) -> Option<UpdateResult> {
+    let bytes = fs::read(updates_root.join(RESULT_FILE)).ok()?;
+    serde_json::from_slice(&bytes).ok()
+}
+
+pub fn clear_result(updates_root: &Path) -> io::Result<()> {
+    remove_file_if_exists(&updates_root.join(RESULT_FILE))
 }
 
 /// The version whose update was rolled back; automatic checks stop offering it until it succeeds.
@@ -113,10 +153,7 @@ pub fn record_failed_version(updates_root: &Path, version: &str) -> io::Result<(
 }
 
 pub fn clear_failed_version(updates_root: &Path) -> io::Result<()> {
-    match fs::remove_file(updates_root.join(FAILED_VERSION_FILE)) {
-        Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
-        _ => Ok(()),
-    }
+    remove_file_if_exists(&updates_root.join(FAILED_VERSION_FILE))
 }
 
 /// Recursive copy that keeps permission bits and copies symlinks as symlinks (app bundles rely on them).
@@ -458,6 +495,30 @@ mod tests {
         fs::write(root.join("pending-update.json"), "{nope").unwrap();
         prune_snapshots(&root, 1);
         assert!(root.join("snapshots/pre-0.1.0-T1").exists());
+    }
+
+    #[test]
+    fn update_result_roundtrips_and_clears() {
+        let sandbox = Sandbox::new();
+        let root = sandbox.0.join("updates");
+        assert_eq!(read_result(&root), None);
+        let result = UpdateResult {
+            outcome: Outcome::RolledBack,
+            version: "0.20261019.4".into(),
+            message: "更新失败，已回退到 0.20261019.3".into(),
+        };
+        write_result(&root, &result).unwrap();
+        assert_eq!(read_result(&root), Some(result));
+        clear_result(&root).unwrap();
+        clear_result(&root).unwrap();
+        assert_eq!(read_result(&root), None);
+    }
+
+    #[test]
+    fn corrupt_update_result_reads_as_none() {
+        let sandbox = Sandbox::new();
+        fs::write(sandbox.0.join("update-result.json"), "{nope").unwrap();
+        assert_eq!(read_result(&sandbox.0), None);
     }
 
     #[test]

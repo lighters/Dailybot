@@ -20,9 +20,10 @@ use crate::feed::{latest_manifest_url, should_notify, status_message, FeedError}
 use crate::host::{decide_startup, probe_health, wait_healthy, HealthSummary, HostCli, StartupDecision};
 use crate::startup::{log_dir, payload_root};
 use crate::update_state::{
-    clear_failed_version, clear_pending, failed_version, marker_path, on_startup, prune_snapshots, read_pending,
-    record_failed_version, restore_data_dir, restore_previous_app, save_previous_app, snapshot_data_dir, snapshot_path,
-    write_pending, Pending, Phase, StartupAction, UPDATE_SNAPSHOT_KEEP,
+    clear_failed_version, clear_pending, clear_result, failed_version, marker_path, on_startup, prune_snapshots,
+    read_pending, read_result, record_failed_version, restore_data_dir, restore_previous_app, save_previous_app,
+    snapshot_data_dir, snapshot_path, write_pending, write_result, Outcome, Pending, Phase, StartupAction,
+    UpdateResult, UPDATE_SNAPSHOT_KEEP,
 };
 use crate::{token, tray};
 
@@ -73,6 +74,12 @@ const PROMPT_VERSION_PREFIX: &str = "Dailybot ";
 const PROMPT_VERSION_SUFFIX: &str = " 已发布，可以立即更新。";
 const ACTIVE_PREFIX: &str = "正在运行的 ";
 const ACTIVE_SUFFIX: &str = " 个任务会在重启后从原处继续。";
+const RESULT_TITLE: &str = "Dailybot 更新";
+const UPDATED_LINE_PREFIX: &str = "已更新到 ";
+const FAILED_LINE_PREFIX: &str = "更新到 ";
+const ROLLED_BACK_LINE_SUFFIX: &str = " 失败，已回退";
+const APPLY_FAILED_LINE_SUFFIX: &str = " 失败，点此重试";
+const INCOMPLETE_LINE: &str = "回退未完成，见 Dailybot 窗口";
 const PREVIOUSLY_FAILED: &str = "这个版本上次更新失败并已回退。可以再试一次；如果仍然失败，会再次回退到当前版本。";
 const SKIPPED_SUFFIX: &str = " 上次更新失败，不再自动提示；可以用“检查更新”重试";
 
@@ -139,7 +146,41 @@ fn failed(reason: &str) -> String {
     format!("{FAILED_PREFIX}{reason}")
 }
 
+/// Best effort: losing the record only loses the dialog; the notification and tray line still carry it.
+fn keep_result(updates_root: &Path, outcome: Outcome, version: &str, message: &str) {
+    let result = UpdateResult {
+        outcome,
+        version: version.to_string(),
+        message: message.to_string(),
+    };
+    let _ = write_result(updates_root, &result);
+}
+
+/// The tray's short form of a result, and whether clicking it reopens the update prompt.
+fn result_line(result: &UpdateResult) -> (String, bool) {
+    let version = &result.version;
+    match result.outcome {
+        Outcome::Updated => (format!("{UPDATED_LINE_PREFIX}{version}"), false),
+        Outcome::RolledBack => (format!("{FAILED_LINE_PREFIX}{version}{ROLLED_BACK_LINE_SUFFIX}"), false),
+        Outcome::RollbackIncomplete => (INCOMPLETE_LINE.to_string(), false),
+        Outcome::ApplyFailed => (format!("{FAILED_LINE_PREFIX}{version}{APPLY_FAILED_LINE_SUFFIX}"), true),
+    }
+}
+
+/// The first automatic check runs seconds after start; it must not wipe the result line before anyone looks.
+fn keeps_result_line(found_update: bool, manual: bool) -> bool {
+    !found_update && !manual
+}
+
 fn run_apply(host: &impl Host, package: &impl Package, roots: &Roots, plan: &Plan) -> Result<(), String> {
+    let applied = apply_steps(host, package, roots, plan);
+    if let Err(message) = &applied {
+        keep_result(&roots.updates, Outcome::ApplyFailed, &plan.target, message);
+    }
+    applied
+}
+
+fn apply_steps(host: &impl Host, package: &impl Package, roots: &Roots, plan: &Plan) -> Result<(), String> {
     let bytes = package.download().map_err(|reason| failed(&reason))?;
     let mut pending = Pending {
         target: plan.target.clone(),
@@ -199,7 +240,9 @@ fn recover(host: &impl Host, roots: &Roots, running: &str, now: &str) -> Recover
             // Pruning keeps whatever snapshot a marker that could not be cleared still names.
             let _ = clear_pending(&roots.updates);
             prune_snapshots(&roots.updates, UPDATE_SNAPSHOT_KEEP);
-            Recovery::Continue(Some(rolled_back_message(&pending, roots)))
+            let message = rolled_back_message(&pending, roots);
+            keep_result(&roots.updates, Outcome::RolledBack, &pending.target, &message);
+            Recovery::Continue(Some(message))
         }
         StartupAction::RollbackIncomplete(pending) => Recovery::Halt(incomplete_message(&pending, roots)),
     }
@@ -216,12 +259,24 @@ fn confirm(host: &impl Host, roots: &Roots, pending: Pending, now: &str) -> Reco
     }
     let _ = clear_pending(&roots.updates);
     prune_snapshots(&roots.updates, UPDATE_SNAPSHOT_KEEP);
-    Recovery::Continue(Some(format!("{UPDATED_PREFIX}{}", pending.target)))
+    let message = format!("{UPDATED_PREFIX}{}", pending.target);
+    keep_result(&roots.updates, Outcome::Updated, &pending.target, &message);
+    Recovery::Continue(Some(message))
+}
+
+/// Kept only here, where the rollback fails: every later start halts again and the window already says so.
+fn roll_back(host: &impl Host, roots: &Roots, pending: Pending, now: &str) -> Recovery {
+    let target = pending.target.clone();
+    let recovery = roll_back_steps(host, roots, pending, now);
+    if let Recovery::Halt(message) = &recovery {
+        keep_result(&roots.updates, Outcome::RollbackIncomplete, &target, message);
+    }
+    recovery
 }
 
 /// `rolled_back` reaches the disk before anything is touched, so a rollback that fails or is killed part way
 /// always lands in `RollbackIncomplete` on the next start, never in a second confirm on half-restored data.
-fn roll_back(host: &impl Host, roots: &Roots, mut pending: Pending, now: &str) -> Recovery {
+fn roll_back_steps(host: &impl Host, roots: &Roots, mut pending: Pending, now: &str) -> Recovery {
     // Best effort: without the record the old app offers this version again, which is the behaviour before it.
     let _ = record_failed_version(&roots.updates, &pending.target);
     pending.rolled_back = true;
@@ -332,6 +387,9 @@ pub struct Updates {
     dismissed: AtomicBool,
     prompting: AtomicBool,
     scheduled: AtomicBool,
+    /// The last result's tray line, kept through automatic checks that find nothing new.
+    result_line: Mutex<Option<(String, bool)>>,
+    showing_result: AtomicBool,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -440,7 +498,13 @@ pub fn recover_at_start(app: &AppHandle, payload_root: &Path) -> Result<bool, St
         return Ok(true);
     };
     let running = app.package_info().version.to_string();
-    match recover(&cli_host(payload_root), &roots, &running, &timestamp()) {
+    let recovery = recover(&cli_host(payload_root), &roots, &running, &timestamp());
+    if recovery != Recovery::Relaunch {
+        // Also picks up a result an earlier run never got to show.
+        show_result_line(app, &roots.updates);
+        show_result_if_active(app);
+    }
+    match recovery {
         Recovery::Continue(message) => {
             if let Some(message) = message {
                 notify(app, &message);
@@ -497,11 +561,87 @@ pub async fn check(app: &AppHandle) -> CheckResult {
 
 /// Installs the update and restarts into it; returns only when an install step failed and the old version
 /// is running again.
+fn show_result_line(app: &AppHandle, updates_root: &Path) {
+    let Some(result) = read_result(updates_root) else {
+        return;
+    };
+    let (text, actionable) = result_line(&result);
+    tray::set_update_status(app, &text, actionable);
+    *lock(&app.state::<Updates>().result_line) = Some((text, actionable));
+}
+
+fn any_window_focused(app: &AppHandle) -> bool {
+    app.webview_windows()
+        .values()
+        .any(|window| window.is_focused().unwrap_or(false))
+}
+
+/// Called when the app comes to the front. The result stays on disk until its dialog has been dismissed, so one
+/// missed while the app was in the background, or closed, is shown on the next activation or launch.
+pub fn show_result(app: &AppHandle) {
+    let updates = app.state::<Updates>();
+    if updates.showing_result.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    let app = app.clone();
+    thread::spawn(move || {
+        if let Ok(root) = updates_root(&app) {
+            if let Some(result) = read_result(&root) {
+                let kind = match result.outcome {
+                    Outcome::Updated => MessageDialogKind::Info,
+                    _ => MessageDialogKind::Error,
+                };
+                app.dialog()
+                    .message(&result.message)
+                    .title(RESULT_TITLE)
+                    .kind(kind)
+                    .blocking_show();
+                // Only this result: a newer one written while the dialog was open waits for the next activation.
+                if read_result(&root).as_ref() == Some(&result) {
+                    let _ = clear_result(&root);
+                }
+            }
+        }
+        app.state::<Updates>().showing_result.store(false, Ordering::SeqCst);
+    });
+}
+
+fn show_result_if_active(app: &AppHandle) {
+    if any_window_focused(app) {
+        show_result(app);
+    }
+}
+
+/// While a result line is kept, an automatic check that finds nothing new shows it instead of its own status.
+fn kept_result_line(app: &AppHandle, found_update: bool, manual: bool) -> bool {
+    let updates = app.state::<Updates>();
+    let mut kept = lock(&updates.result_line);
+    if !keeps_result_line(found_update, manual) {
+        *kept = None;
+        return false;
+    }
+    match kept.as_ref() {
+        Some((text, actionable)) => {
+            tray::set_update_status(app, text, *actionable);
+            true
+        }
+        None => false,
+    }
+}
+
 pub fn apply(app: &AppHandle, update: Update) -> Result<(), String> {
-    let roots = roots(app).map_err(|reason| failed(&reason))?;
-    let payload_root = payload_root(app).map_err(|reason| failed(&reason))?;
+    // Failures before run_apply are recorded here, so every failed apply leaves a result to show.
+    let early = |reason: String| {
+        let message = failed(&reason);
+        if let Ok(root) = updates_root(app) {
+            keep_result(&root, Outcome::ApplyFailed, &update.version, &message);
+        }
+        message
+    };
+    let roots = roots(app).map_err(early)?;
+    let payload_root = payload_root(app).map_err(early)?;
     let host = cli_host(&payload_root);
-    let status = host.cli.status().map_err(|error| failed(&error.to_string()))?;
+    let status = host.cli.status().map_err(|error| early(error.to_string()))?;
     let plan = Plan {
         target: update.version.clone(),
         previous: app.package_info().version.to_string(),
@@ -548,7 +688,12 @@ fn refresh(app: &AppHandle, manual: bool) {
     match tauri::async_runtime::block_on(check(app)) {
         CheckResult::Available(update) => {
             let version = update.version.clone();
-            if offer(&version, last_failed_version(app).as_deref(), manual) == Offer::Skip {
+            let skip = offer(&version, last_failed_version(app).as_deref(), manual) == Offer::Skip;
+            if kept_result_line(app, !skip, manual) {
+                *lock(&updates.available) = None;
+                return;
+            }
+            if skip {
                 // A retry the user already asked for this run keeps its "更新到" entry; only the prompt is skipped.
                 let retrying = lock(&updates.available)
                     .as_ref()
@@ -574,7 +719,9 @@ fn refresh(app: &AppHandle, manual: bool) {
         CheckResult::UpToDate => {
             *lock(&updates.available) = None;
             *lock(&updates.last_error) = None;
-            tray::set_update_status(app, UP_TO_DATE, false);
+            if !kept_result_line(app, false, manual) {
+                tray::set_update_status(app, UP_TO_DATE, false);
+            }
             if manual {
                 show_info(app, UP_TO_DATE);
             }
@@ -585,6 +732,7 @@ fn refresh(app: &AppHandle, manual: bool) {
             // A failed re-check does not hide an update that was already found this run.
             match available {
                 Some(version) => tray::set_update_status(app, &format!("{AVAILABLE_PREFIX}{version}"), true),
+                None if kept_result_line(app, false, manual) => {}
                 None => tray::set_update_status(app, message, false),
             }
             let previous = lock(&updates.last_error).replace(error.clone());
@@ -633,12 +781,14 @@ fn prompt(app: &AppHandle) {
         let label = format!("{AVAILABLE_PREFIX}{}", update.version);
         tray::set_update_status(app, APPLYING, false);
         if let Err(error) = apply(app, update) {
-            tray::set_update_status(app, &label, true);
-            app.dialog()
-                .message(error)
-                .title(PROMPT_TITLE)
-                .kind(MessageDialogKind::Error)
-                .blocking_show();
+            if let Ok(root) = updates_root(app) {
+                show_result_line(app, &root);
+            }
+            if lock(&updates.result_line).is_none() {
+                tray::set_update_status(app, &label, true);
+            }
+            notify(app, &error);
+            show_result(app);
         }
     } else {
         updates.dismissed.store(true, Ordering::SeqCst);
@@ -847,6 +997,97 @@ mod tests {
         assert_eq!(marker(&world), None);
         assert!(snapshot_path(&world.fake.roots.updates, TARGET, "T1").exists());
         assert_eq!(world.fake.steps().last().map(String::as_str), Some("start:none"));
+    }
+
+    fn result(world: &World) -> Option<UpdateResult> {
+        read_result(&world.fake.roots.updates)
+    }
+
+    #[test]
+    fn apply_failure_is_kept_as_a_result_to_show() {
+        let world = world(Script {
+            fail_install: true,
+            ..Script::default()
+        });
+        let error = run_apply(&world.fake, &world.fake, &world.fake.roots, &plan(&world)).unwrap_err();
+        let kept = result(&world).expect("the failure is kept until shown");
+        assert_eq!(kept.outcome, Outcome::ApplyFailed);
+        assert_eq!(kept.version, TARGET);
+        assert_eq!(kept.message, error);
+    }
+
+    #[test]
+    fn confirmed_update_is_kept_as_a_result_to_show() {
+        let world = installed_world(Script {
+            health: healthy(TARGET),
+            ..Script::default()
+        });
+        recover(&world.fake, &world.fake.roots, TARGET, "T2");
+        let kept = result(&world).unwrap();
+        assert_eq!(kept.outcome, Outcome::Updated);
+        assert_eq!(kept.message, format!("{UPDATED_PREFIX}{TARGET}"));
+    }
+
+    #[test]
+    fn completed_rollback_is_kept_as_a_result_to_show() {
+        let world = installed_world(Script::default());
+        recover(&world.fake, &world.fake.roots, TARGET, "T2");
+        assert_eq!(result(&world), None, "nothing to show until the old app is back");
+        let Recovery::Continue(Some(message)) = recover(&world.fake, &world.fake.roots, PREVIOUS, "T3") else {
+            panic!("the old app carries on with a message");
+        };
+        let kept = result(&world).unwrap();
+        assert_eq!(kept.outcome, Outcome::RolledBack);
+        assert_eq!(kept.version, TARGET);
+        assert_eq!(kept.message, message);
+    }
+
+    #[test]
+    fn failed_rollback_is_kept_once_not_on_every_halted_start() {
+        let world = installed_world(Script {
+            fail_stop: true,
+            ..Script::default()
+        });
+        let Recovery::Halt(message) = recover(&world.fake, &world.fake.roots, TARGET, "T2") else {
+            panic!("a failed rollback halts");
+        };
+        let kept = result(&world).unwrap();
+        assert_eq!(kept.outcome, Outcome::RollbackIncomplete);
+        assert_eq!(kept.message, message);
+        clear_result(&world.fake.roots.updates).unwrap();
+        recover(&world.fake, &world.fake.roots, TARGET, "T3");
+        assert_eq!(result(&world), None, "the window already shows the halt on every start");
+    }
+
+    #[test]
+    fn tray_lines_for_results_are_short_and_only_a_failed_apply_offers_a_retry() {
+        let line = |outcome| {
+            result_line(&UpdateResult {
+                outcome,
+                version: TARGET.to_string(),
+                message: "long message with paths".to_string(),
+            })
+        };
+        assert_eq!(line(Outcome::Updated), (format!("已更新到 {TARGET}"), false));
+        assert_eq!(
+            line(Outcome::RolledBack),
+            (format!("更新到 {TARGET} 失败，已回退"), false)
+        );
+        assert_eq!(
+            line(Outcome::RollbackIncomplete),
+            ("回退未完成，见 Dailybot 窗口".to_string(), false)
+        );
+        assert_eq!(
+            line(Outcome::ApplyFailed),
+            (format!("更新到 {TARGET} 失败，点此重试"), true)
+        );
+    }
+
+    #[test]
+    fn automatic_checks_keep_a_result_line_until_an_update_is_found() {
+        assert!(keeps_result_line(false, false));
+        assert!(!keeps_result_line(true, false));
+        assert!(!keeps_result_line(false, true));
     }
 
     #[test]
