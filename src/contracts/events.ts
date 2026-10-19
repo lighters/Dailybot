@@ -6,7 +6,8 @@ export type ProductEventType =
   | 'library.updated'
   | 'proposal.updated'
   | 'step.updated'
-  | 'settings.updated';
+  | 'settings.updated'
+  | 'command.updated';
 
 export interface ProductEvent {
   seq: number;

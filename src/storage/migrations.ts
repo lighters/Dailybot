@@ -110,6 +110,39 @@ export const productMigrations: readonly MigrationStep[] = [
       `);
     },
   },
+  {
+    // A new table only: older binaries never read it, so a rollback keeps working.
+    to: 7,
+    up(db: DatabaseSync) {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS command_runs(
+          id TEXT PRIMARY KEY,
+          task_id TEXT NOT NULL,
+          run_id TEXT NOT NULL,
+          bot_id TEXT NOT NULL,
+          origin TEXT NOT NULL,
+          command TEXT NOT NULL,
+          cwd TEXT NOT NULL,
+          reason TEXT NOT NULL,
+          flagged TEXT,
+          status TEXT NOT NULL,
+          decided_by TEXT,
+          expires_at TEXT,
+          pid INTEGER,
+          started_at TEXT,
+          finished_at TEXT,
+          exit_code INTEGER,
+          signal TEXT,
+          output TEXT NOT NULL DEFAULT '',
+          output_truncated INTEGER NOT NULL DEFAULT 0,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_command_runs_task ON command_runs(task_id);
+        CREATE INDEX IF NOT EXISTS idx_command_runs_status ON command_runs(status);
+      `);
+    },
+  },
 ];
 
 function formatTimestamp(date: Date): string {
