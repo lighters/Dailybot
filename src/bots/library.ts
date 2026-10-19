@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   LIBRARY_DOCUMENT_BYTES, LIBRARY_DOCUMENT_CHARACTERS, LIBRARY_FULL_MESSAGE, LIBRARY_MAX_NOTES,
@@ -244,9 +244,19 @@ export class LibraryService {
     return { deleted: true };
   }
 
+  /**
+   * Runs at host start, under the host lock. Sending a message consumes its attachments inside the admission
+   * transaction, where no file can be removed safely, so an original that no note or pending attachment names
+   * any more is removed here; the task keeps the text through its snapshot and revision record.
+   */
   sweepAttachments(now = Date.now()) {
     for (const attachment of this.store.list<BotAttachment>('bot-attachment')) {
       if (now - Date.parse(attachment.createdAt) > ATTACHMENT_TTL_MS) this.discard(attachment.botId, attachment.id);
+    }
+    if (!this.filesDir || !existsSync(this.filesDir)) return;
+    for (const id of readdirSync(this.filesDir)) {
+      const named = this.store.get('bot-library', id) !== undefined || this.store.get('bot-attachment', id) !== undefined;
+      if (!named) rmSync(join(this.filesDir, id), { force: true });
     }
   }
 

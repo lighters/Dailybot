@@ -7,7 +7,7 @@ export type LibraryTextImport = { fileName: string; content: string };
 export type LibraryDocumentImport = { fileName: string; kind: 'pdf' | 'docx'; bytes: string };
 export type LibraryImport = LibraryTextImport | LibraryDocumentImport;
 
-export function documentKind(fileName: string): 'pdf' | 'docx' | undefined {
+function documentKind(fileName: string): 'pdf' | 'docx' | undefined {
   const match = /\.(pdf|docx)$/i.exec(fileName);
   return match ? (match[1].toLowerCase() as 'pdf' | 'docx') : undefined;
 }

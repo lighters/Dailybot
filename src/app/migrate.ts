@@ -128,18 +128,27 @@ export function migrateBots(options: MigrationOptions): MigrationResult {
       else if (bot.isMain) result.skipped.push({ botId: id, reason: '主助手不迁移，目标环境有自己的主助手' });
       return bot && !bot.isMain ? bot : undefined;
     }).filter((bot): bot is BotDefinition => bot !== undefined);
+    // Each kind is read once for all chosen Bots, not once per Bot.
+    const all = {
+      tasks: source.records<TaskRecord>('task'),
+      notes: source.records<LibraryNote>('bot-library'),
+      revisions: source.records<{ botId: string; noteId: string; revision: number }>('bot-library-rev'),
+      routines: source.records<BotRoutine>('bot-routine').filter(r => !r.deleted),
+      memories: source.records<BotMemory>('bot-memory'),
+      results: source.records<Deliverable>('deliverable'),
+    };
     const plan = chosen.map(bot => {
-      const tasks = ofBot(source.records<TaskRecord>('task'), bot.botId).filter(t => t.origin !== 'summary');
+      const tasks = ofBot(all.tasks, bot.botId).filter(t => t.origin !== 'summary');
       const finished = tasks.filter(t => FINISHED.includes(t.status));
       const finishedIds = new Set(finished.map(t => t.taskId));
       return {
         bot, finished, finishedIds,
         messages: source.messages(bot.botId),
-        notes: ofBot(source.records<LibraryNote>('bot-library'), bot.botId),
-        revisions: ofBot(source.records<{ botId: string; noteId: string; revision: number }>('bot-library-rev'), bot.botId),
-        routines: ofBot(source.records<BotRoutine>('bot-routine'), bot.botId).filter(r => !r.deleted),
-        memories: ofBot(source.records<BotMemory>('bot-memory'), bot.botId),
-        results: ofBot(source.records<Deliverable>('deliverable'), bot.botId).filter(d => finishedIds.has(d.taskId)),
+        notes: ofBot(all.notes, bot.botId),
+        revisions: ofBot(all.revisions, bot.botId),
+        routines: ofBot(all.routines, bot.botId),
+        memories: ofBot(all.memories, bot.botId),
+        results: ofBot(all.results, bot.botId).filter(d => finishedIds.has(d.taskId)),
         skippedTasks: tasks.length - finished.length,
       };
     });

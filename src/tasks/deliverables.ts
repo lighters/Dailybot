@@ -28,7 +28,8 @@ export class DeliverableService {
     const deliverable = this.get(id);
     if (!deliverable) return [];
     // Two replies can continue the same version (a branch); creation time keeps their order stable.
-    return this.store.list<Deliverable>('deliverable')
+    // A version chain never leaves its Bot, so only that Bot's results are read.
+    return this.store.listWhere<Deliverable>('deliverable', { botId: deliverable.botId })
       .filter(d => d.rootId === deliverable.rootId)
       .sort((a, b) => a.version - b.version || a.createdAt.localeCompare(b.createdAt));
   }
@@ -38,10 +39,13 @@ export class DeliverableService {
     return this.store.listWhere<Deliverable>('deliverable', { botId });
   }
 
-  list(query = ''): Deliverable[] {
+  /** Newest first; the query matches the title or the name of the Bot it belongs to (`botNames`). */
+  list(query = '', botNames: ReadonlyMap<string, string> = new Map()): Deliverable[] {
     const needle = query.trim().toLocaleLowerCase();
+    const matches = (d: Deliverable) =>
+      d.title.toLocaleLowerCase().includes(needle) || (botNames.get(d.botId) ?? '').toLocaleLowerCase().includes(needle);
     return this.store.list<Deliverable>('deliverable')
-      .filter(d => !needle || d.title.toLocaleLowerCase().includes(needle))
+      .filter(d => !needle || matches(d))
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
       .slice(0, LIST_LIMIT);
   }
