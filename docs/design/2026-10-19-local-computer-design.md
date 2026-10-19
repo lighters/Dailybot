@@ -152,7 +152,6 @@ CREATE INDEX IF NOT EXISTS idx_command_runs_status ON command_runs(status);
 | `GET /api/computer` | `{ hostname, execution, commandTimeoutMinutes, local, running?: { id, command, botId, taskId }, recent: CommandRun[5] }` | 无（手机可读） |
 | `PUT /api/computer/settings` | 修改 `execution` / `commandTimeoutMinutes` | 是 |
 | `GET /api/computer/commands/:id` | 单条命令的当前状态与输出末尾 | 无 |
-| `GET /api/tasks/:id/commands` | 任务的命令列表（聊天卡片使用） | 无 |
 | `POST /api/computer/commands/:id/decision` | `{ decision: 'allow_once' \| 'always' \| 'deny' \| 'never' }` | 是 |
 | `POST /api/computer/commands/:id/stop` | 停止运行中的命令 | 是 |
 
@@ -167,7 +166,7 @@ CREATE INDEX IF NOT EXISTS idx_command_runs_status ON command_runs(status);
 - “命令超时”：1–30 分钟。
 - 手机（`local: false`）：控件禁用，注明“请在电脑上修改”。
 
-**聊天命令卡**（随任务显示，数据来自 `/api/tasks/:id/commands`，运行中每秒刷新）：
+**聊天命令卡**（随任务显示，数据来自聊天接口返回的 `commands`，运行中每秒刷新）：
 
 - 标题“{Bot 名} 想在你的电脑上运行命令”，原因、等宽显示的命令、工作目录；命中硬性确认时显示原因。
 - 等待确认：**允许一次**（主按钮）/ **始终允许** / **拒绝**，更多菜单里有 **永不**。无人值守时显示剩余时间。手机上不显示按钮，显示“请在电脑上确认”。

@@ -33,6 +33,7 @@ export const COMMAND_ERRORS = {
   invalid: '命令或说明无效',
   invisible: '命令包含不可见的控制字符',
   handled: '这条命令已处理',
+  taskStopped: '任务已停止，命令不会运行',
 } as const;
 
 export type CommandDecision = 'allow_once' | 'always' | 'deny' | 'never';
@@ -228,11 +229,30 @@ export class ComputerCapability {
     });
   }
 
+  private taskStopped(taskId: string): boolean {
+    try {
+      const task = this.deps.tasks.get(taskId);
+      return !task || task.status === 'cancelled' || Boolean(task.cancellationPending);
+    } catch {
+      return true;
+    }
+  }
+
+  /** The bot whose chat shows this card: a delegated specialist's commands appear in the chat that delegated it. */
+  private chatBotId(run: Pick<CommandRun, 'botId' | 'taskId'>): string {
+    try {
+      const parent = this.deps.tasks.get(run.taskId).parentTaskId;
+      return parent ? this.deps.tasks.get(parent).botId : run.botId;
+    } catch {
+      return run.botId;
+    }
+  }
+
   private changed(run: Pick<CommandRun, 'id' | 'botId' | 'taskId'>) {
     const current = this.commands.get(run.id);
     this.deps.store.appendEvent({
       type: 'command.updated',
-      botId: run.botId,
+      botId: this.chatBotId(run),
       taskId: run.taskId,
       data: { commandId: run.id, status: current?.status ?? 'unknown' },
     });
@@ -319,7 +339,8 @@ export class ComputerCapability {
       const minutes = readComputerSettings(this.deps.store).commandTimeoutMinutes;
       result.error = `命令超过 ${minutes} 分钟未结束，已停止`;
     }
-    if (run.status === 'failed' && run.exitCode === undefined) result.error = COMMAND_ERRORS.startFailed;
+    if (run.status === 'failed' && run.signal) result.error = `命令被系统信号 ${run.signal} 结束`;
+    else if (run.status === 'failed' && run.exitCode === undefined) result.error = COMMAND_ERRORS.startFailed;
     return result;
   }
 
@@ -327,6 +348,10 @@ export class ComputerCapability {
     const run = this.commands.get(id);
     if (!run) throw new AppError('命令不存在', 404);
     if (run.status !== 'pending_approval') throw new AppError(COMMAND_ERRORS.handled, 409);
+    if (this.taskStopped(run.taskId)) {
+      this.cancel(id);
+      throw new AppError(COMMAND_ERRORS.taskStopped, 409);
+    }
     if (decision === 'always') updateComputerSettings(this.deps.store, { execution: 'always' });
     if (decision === 'never') updateComputerSettings(this.deps.store, { execution: 'off' });
     const allow = decision === 'allow_once' || decision === 'always';

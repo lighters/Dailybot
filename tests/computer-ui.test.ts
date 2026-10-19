@@ -94,12 +94,12 @@ describe('always-allow confirmation', () => {
 });
 
 describe('computer settings and status', () => {
-  const data = { hostname: 'Miracles-MacBook-Air-2.local', execution: 'ask' as const, commandTimeoutMinutes: 5, local: true,
+  const data = { hostname: 'example-mac.local', execution: 'ask' as const, commandTimeoutMinutes: 5, local: true,
     pending: 0, recent: [] };
 
   it('shows the host name, mode and timeout', () => {
     const html = renderToStaticMarkup(createElement(ComputerSettingsView, { data, onChange: noop }));
-    for (const text of ['Miracles-MacBook-Air-2.local', '在这台电脑上执行', '始终允许', '每次询问', '关闭', '命令超时']) {
+    for (const text of ['example-mac.local', '在这台电脑上执行', '始终允许', '每次询问', '关闭', '命令超时']) {
       expect(html).toContain(text);
     }
     expect(html).not.toContain('disabled');

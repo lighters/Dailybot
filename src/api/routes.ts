@@ -95,9 +95,6 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
     if (!run) throw new AppError('命令不存在', 404);
     return run;
   });
-  server.get<{ Params: { id: string } }>('/api/tasks/:id/commands', async request => ({
-    commands: app.computer.commands.listForTask(request.params.id),
-  }));
   server.post<{ Params: { id: string }; Body: { decision: CommandDecision } }>(
     '/api/computer/commands/:id/decision',
     { schema: { body: DECISION_BODY_SCHEMA } },

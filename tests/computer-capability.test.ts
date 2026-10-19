@@ -215,3 +215,30 @@ test.each(['echo a‮b', 'echo a\u0007', 'echo ​hidden', 'echo a\u0085'])('rej
   expect(result).toEqual({ status: 'denied', error: '命令包含不可见的控制字符' });
   expect(commands().listForTask('t1')).toEqual([]);
 });
+
+test('a command killed by a signal is not reported as never started', async () => {
+  updateComputerSettings(store, { execution: 'always' });
+  const result = await capability().run({ command: 'kill -9 $$', reason: '测试' }, task('t1'), 'c1');
+  expect(result.status).toBe('failed');
+  expect(result.error).toBe('命令被系统信号 SIGKILL 结束');
+});
+
+test('a card cannot be approved after its task was cancelled', async () => {
+  const computer = capability();
+  const running = computer.run({ command: 'echo hi', reason: '测试' }, task('t1'), 'c1');
+  const row = await pending('t1');
+  tasks.set('t1', { ...tasks.get('t1')!, status: 'cancelled' });
+  expect(() => computer.decide(row.id, 'allow_once')).toThrow('任务已停止，命令不会运行');
+  expect(commands().get(row.id)?.status).toBe('cancelled');
+  expect((await running).status).toBe('cancelled');
+});
+
+test('events for a delegated command reach the chat that delegated it', async () => {
+  updateComputerSettings(store, { execution: 'always' });
+  task('parent', 'chat', { botId: 'main' });
+  task('child', 'delegation', { botId: 'specialist', parentTaskId: 'parent' });
+  await capability().run({ command: 'true', reason: '测试' }, 'child', 'c1');
+  const events = store.eventsAfter(0).filter(event => event.type === 'command.updated');
+  expect(events.length).toBeGreaterThan(0);
+  expect(events.every(event => event.botId === 'main')).toBe(true);
+});
