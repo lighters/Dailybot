@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>问天气，直接有答案 · 2026-10-19</title>
+<style>
+  :root { --bg: #fbfaf7; --card: #fff; --text: #292b2e; --muted: #73767a; --line: #e7e5e0; --accent: #168a83; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #18191a; --card: #222425; --text: #ecebe8; --muted: #a2a5a8; --line: #34373a; --accent: #4fb8ae; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.75 -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 48px 16px 64px; }
+  .eyebrow { color: var(--accent); font-size: 13px; letter-spacing: .04em; }
+  h1 { font-size: 28px; line-height: 1.3; margin: 6px 0 8px; }
+  .lead { color: var(--muted); margin: 0 0 32px; }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 20px 22px; margin: 0 0 16px; }
+  h2 { font-size: 17px; margin: 0 0 6px; }
+  p { margin: 0 0 8px; }
+  ul { margin: 8px 0 0; padding-left: 20px; }
+  .meta { font-size: 13px; color: var(--muted); }
+  code { font-size: 13px; }
+  a { color: var(--accent); }
+</style>
+</head>
+<body>
+<main>
+  <div class="eyebrow">Dailybot 更新 · 2026-10-19</div>
+  <h1>问天气，直接有答案</h1>
+  <p class="lead">以前问 Daily “明天天气怎么样”，它会说没有天气工具。现在助手能查天气，回答里带上来源链接。</p>
+
+  <section>
+    <h2>说城市就行</h2>
+    <p>“明天上海天气怎么样”会得到明天的天气、最高和最低气温、降水概率，句末附 Open-Meteo 的链接。没说城市时，助手按要求会先问你查哪里（这一点还只在离线测试中验证过）。</p>
+  </section>
+
+  <section>
+    <h2>不用配置</h2>
+    <p>数据来自 Open-Meteo，不需要 Key，也不用打开网页读取开关。工作记录里会多一步“查询天气”。</p>
+  </section>
+
+  <section>
+    <h2>需要知道的</h2>
+    <ul>
+      <li>Open-Meteo 是境外服务，会走你的系统代理；网络不通时助手会说“天气服务暂时不可用”，不会编一个结果。</li>
+      <li>新闻、事实类问题还需要搜索服务，下一步做应用内配置。</li>
+      <li>安装软件、执行命令还不能做，需要单独设计安全方案。</li>
+    </ul>
+  </section>
+
+  <p class="meta">提交：<code>feat(runtime): expose weather_forecast to tool-capable tasks</code> 等 · 验证：<code>pnpm check</code> 与 MiniMax 真实验收，详见 <a href="../docs/operations/weather-tool-acceptance.md">验收记录</a>。</p>
+</main>
+</body>
+</html>

@@ -20,6 +20,7 @@
 | Library 与成果 | 已验证 | UTF-8 文本导入、PDF/DOCX 文档导入（提取文字、保留原文件、可见截断）、版本编辑、冻结快照、原文与回复 Markdown 下载、跨助手成果面板与成果版本链（继续修改）；[最近验收](docs/operations/grokbot-iteration-acceptance.md)。任务只注入最近 6 条、每条 2000 字；没有检索、按页引用、扫描件 OCR、本次附件选择或完整来源核验流程；[文档导入验收](docs/operations/issue5-documents-acceptance.md)（Faux）。 |
 | 主助手协调专业 Bot | 已验证，范围有限 | 明确交办一个已有 Bot，独立子目标、共享预算/取消、结果汇总；真实 GPT-6.1 Sol 已验证。群聊和多目标汇总待接入。 |
 | 联网研究与只读工具 | 已验证（Faux / 本地宿主） | 每 Bot web 开关、SSRF 防御 web_fetch、搜索端口与 web_search；[M1 验收](docs/operations/m1-foundation-acceptance.md)。 |
+| 天气查询 | 已验证（真实模型） | 所有能用工具的任务都有只读 `weather_forecast`（Open-Meteo，无需 Key，不受 web 开关影响），回答附来源；MiniMax 真实验收通过，追问城市只有离线证据；[天气验收](docs/operations/weather-tool-acceptance.md)。可配置搜索服务与命令执行另行设计。 |
 | 模型连接与自动选型 | 已实现，待真实验收 | 连接多个 Pi provider，按任务类型分档自动选模型，流开始前最多尝试 3 个冻结候选并记录降级；仅 Faux/假 provider 与真实浏览器渲染证据，真实模型三场景待执行，见[验收记录](docs/operations/model-routing-acceptance.md)。 |
 | 实时进度 | 已验证 | 单调 SSE `/api/events?after=` 重连补齐、步骤时间线与流式回复文本；[M1 验收](docs/operations/m1-foundation-acceptance.md)。 |
 | 对话优先界面与深色 | 已验证（浏览器渲染） | 无入门弹窗、模型状态三处、账户菜单、单一输入框、深色与动效；[改版验收](docs/operations/ui-redesign-acceptance.md)。Mac 客户端与实体手机未操作。 |
