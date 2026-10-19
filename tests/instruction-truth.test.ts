@@ -134,5 +134,9 @@ test('with run_command the limits no longer deny shell commands, for chat and de
     expect(text).not.toContain('不能执行 Shell 或终端命令');
     expect(text).toContain('run_command');
     expect(text).toContain('不能操作电脑界面或浏览器');
+    expect(text).toContain('只运行能确认官方来源的安装命令');
+    expect(text).toContain('可能已关闭或需要用户确认');
+    expect(text).not.toContain('不要承诺“创建一个能执行命令');
+    expect(text).not.toContain('也不能执行外部写入或未开放的工具');
   }
 });

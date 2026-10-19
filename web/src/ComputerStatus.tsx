@@ -35,7 +35,7 @@ export function ComputerStatusView({ data, onStop }: ComputerStatusViewProps) {
         </div>
       )}
       {data.recent.map(run => (
-        <div className="panel-row computer-recent" key={run.id}>
+        <div className="panel-row" key={run.id}>
           <span className="panel-row-main">
             <code>{run.command.slice(0, PREVIEW_LENGTH)}</code>
             <small>{COMMAND_STATUS_LABELS[run.status]}{run.exitCode !== undefined ? ` · 退出码 ${run.exitCode}` : ''}</small>
