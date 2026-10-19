@@ -351,3 +351,4 @@
   color:var(--text);padding:5px 8px;font-size:12px}
 .computer-row input{width:56px}
 .computer-settings-note{margin:0;font-size:11px;color:var(--text-tertiary)}
+.command-card-command.full{max-height:none;overflow:visible}

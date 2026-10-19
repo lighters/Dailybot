@@ -208,3 +208,10 @@ test('flagging resolves relative paths against the command working directory', a
   computer.decide(row.id, 'deny');
   await running;
 });
+
+test.each(['echo a‮b', 'echo a\u0007', 'echo ​hidden', 'echo a\u0085'])('rejects invisible characters in %j', async command => {
+  updateComputerSettings(store, { execution: 'always' });
+  const result = await capability().run({ command, reason: '测试' }, task('t1'), 'c1');
+  expect(result).toEqual({ status: 'denied', error: '命令包含不可见的控制字符' });
+  expect(commands().listForTask('t1')).toEqual([]);
+});

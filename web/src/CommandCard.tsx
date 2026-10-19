@@ -63,6 +63,7 @@ export function CommandCard({ command: initial, botName, local, onDecide, onStop
     void act(() => onDecide(command.id, decision));
   };
   const pending = command.status === 'pending_approval';
+  const lines = command.command.split('\n').length;
   const finished = !pending && !LIVE.includes(command.status);
 
   return (
@@ -72,7 +73,9 @@ export function CommandCard({ command: initial, botName, local, onDecide, onStop
         <span className="command-card-status">{COMMAND_STATUS_LABELS[command.status]}</span>
       </header>
       <p className="command-card-reason">{command.reason}</p>
-      <pre className="command-card-command"><code>{command.command}</code></pre>
+      {/* A card waiting for approval never scrolls or clips: the person must see every line they approve. */}
+      <pre className={pending ? 'command-card-command full' : 'command-card-command'}><code>{command.command}</code></pre>
+      {pending && lines > 1 && <p className="command-card-flag">命令共 {lines} 行，请检查每一行</p>}
       <p className="command-card-meta">工作目录：{command.cwd}</p>
       {command.flagged && <p className="command-card-flag">需要你确认：{command.flagged}</p>}
       {pending && command.expiresAt && (

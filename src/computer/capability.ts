@@ -16,6 +16,8 @@ const COMMAND_MAX_LENGTH = 4_000;
 const REASON_MAX_LENGTH = 200;
 const CALL_NAME = 'computer.command';
 const ID_LENGTH = 22;
+/** Control, zero-width and bidi characters could hide part of a command from the person approving it. */
+const INVISIBLE = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/u;
 /** `ps` reports start times to the second; a recorded pid is ours only if it started this close to the row. */
 const PROCESS_START_TOLERANCE_MS = 2_000;
 
@@ -29,6 +31,7 @@ export const COMMAND_ERRORS = {
   startFailed: '命令无法启动',
   interrupted: '宿主在命令运行期间中断，结果未知；请先检查实际状态',
   invalid: '命令或说明无效',
+  invisible: '命令包含不可见的控制字符',
   handled: '这条命令已处理',
 } as const;
 
@@ -134,6 +137,9 @@ export class ComputerCapability {
     if (settings.execution === 'off') return { status: 'denied', error: COMMAND_ERRORS.off };
     const input = parseInput(args);
     if (!input) return { status: 'denied', error: COMMAND_ERRORS.invalid };
+    if (INVISIBLE.test(input.command) || INVISIBLE.test(input.reason)) {
+      return { status: 'denied', error: COMMAND_ERRORS.invisible };
+    }
     const cwd = this.workingDirectory(input.cwd);
     if (!cwd) return { status: 'denied', error: COMMAND_ERRORS.cwd };
     const used = this.deps.store.db
