@@ -196,10 +196,13 @@ fn confirm(host: &impl Host, roots: &Roots, pending: Pending, now: &str) -> Reco
     Recovery::Continue(Some(format!("{UPDATED_PREFIX}{}", pending.target)))
 }
 
-/// The marker says `rolled_back` from the first failure on, so a later start halts instead of running the
-/// failed version again on data that may be half restored.
+/// `rolled_back` reaches the disk before anything is touched, so a rollback that fails or is killed part way
+/// always lands in `RollbackIncomplete` on the next start, never in a second confirm on half-restored data.
 fn roll_back(host: &impl Host, roots: &Roots, mut pending: Pending, now: &str) -> Recovery {
     pending.rolled_back = true;
+    if write_pending(&roots.updates, &pending).is_err() {
+        return Recovery::Halt(incomplete_message(&pending, roots));
+    }
     let restored = host
         .stop()
         .ok()
@@ -215,6 +218,7 @@ fn roll_back(host: &impl Host, roots: &Roots, mut pending: Pending, now: &str) -
         }
         None => false,
     };
+    // Written again to record where the failed version's data was moved.
     let recorded = write_pending(&roots.updates, &pending).is_ok();
     if data_back && recorded && restore_previous_app(&roots.updates, &roots.bundle, now).is_ok() {
         Recovery::Relaunch
@@ -611,6 +615,8 @@ mod tests {
         roots: Roots,
         script: Script,
         log: RefCell<Vec<String>>,
+        /// The marker on disk when the host was stopped: what a crash at that moment would leave behind.
+        marker_at_stop: RefCell<Option<Pending>>,
     }
 
     impl Fake {
@@ -630,6 +636,7 @@ mod tests {
     impl Host for Fake {
         fn stop(&self) -> Result<(), String> {
             self.record("stop");
+            *self.marker_at_stop.borrow_mut() = read_pending(&self.roots.updates).unwrap();
             if self.script.fail_stop {
                 return Err("停止失败".to_string());
             }
@@ -698,6 +705,7 @@ mod tests {
             roots,
             script,
             log: RefCell::new(Vec::new()),
+            marker_at_stop: RefCell::new(None),
         };
         World {
             _dir: dir,
@@ -841,6 +849,26 @@ mod tests {
         );
         let version = fs::read_to_string(world.fake.roots.bundle.join("Contents/version")).unwrap();
         assert_eq!(version, PREVIOUS);
+    }
+
+    #[test]
+    fn rollback_interrupted_from_the_stop_on_halts_the_next_start_instead_of_confirming() {
+        let world = installed_world(Script::default());
+        assert_eq!(
+            recover(&world.fake, &world.fake.roots, TARGET, "T2"),
+            Recovery::Relaunch
+        );
+        let on_disk = world
+            .fake
+            .marker_at_stop
+            .borrow()
+            .clone()
+            .expect("marker exists during the rollback");
+        assert!(on_disk.rolled_back, "rolled_back is on disk before the host is stopped");
+        assert!(matches!(
+            on_startup(Some(on_disk), TARGET),
+            StartupAction::RollbackIncomplete(_)
+        ));
     }
 
     #[test]
