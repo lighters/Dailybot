@@ -3,6 +3,8 @@ import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import DevicePairing from './DevicePairing';
 import { applyTheme, readTheme } from './theme';
+import { isDesktopShell } from './shell';
 import './styles.css';
 applyTheme(readTheme());
+if (isDesktopShell(location.search)) document.documentElement.dataset.shell = 'desktop';
 createRoot(document.getElementById('root')!).render(<React.StrictMode><DevicePairing><App /></DevicePairing></React.StrictMode>);

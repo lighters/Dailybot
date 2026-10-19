@@ -4,7 +4,6 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import type { BotDefinition } from '../src/contracts/domain';
 import { TaskOutcome, RoutineExecution, routineRunLabel, friendlyTaskError, taskOutcome, type PresentedTask } from '../web/src/task-outcome';
 import { TaskPanel } from '../web/src/TaskPanel';
-import { BotDetails } from '../web/src/BotDetails';
 const bot: BotDefinition = { botId: 'bot', ownerId: 'owner', name: '助手', purpose: '工作伙伴', profileVersion: 1, status: 'active', pinned: false, hidden: false, isMain: true, color: '#168a83', createdAt: '2026-10-13T00:00:00Z', updatedAt: '2026-10-13T00:00:00Z' };
 const task = (patch: Partial<PresentedTask> = {}): PresentedTask => ({ taskId: 'task', runId: 'run', botId: 'bot', revision: 1, prompt: '每天九点准备简报', botSnapshot: bot, history: [], status: 'failed', phase: 'model_error: ECONNRESET', error: 'model_error: ECONNRESET', maxRequests: 12, delayMs: 0, createdAt: bot.createdAt, updatedAt: bot.updatedAt, routineResult: { action: 'create', routineId: 'routine', summary: '每日简报已创建' }, ...patch });
 describe('independent plan operation and chat reply presentation', () => {
@@ -25,15 +24,14 @@ describe('independent plan operation and chat reply presentation', () => {
   const html = renderToStaticMarkup(createElement(TaskOutcome, { task: task({ replyRetryOf: 'original', status: 'running' }) }));
   expect(html).toContain('聊天回复重试中'); expect(html).not.toContain('计划操作已保存');
  });
- it('renders the same independent states in the right-side task list', () => {
-  const html = renderToStaticMarkup(createElement(BotDetails, { bot, tasks: [task()], onClose() {}, onUpdated() {}, onRetry() {} }));
+ it('renders the same independent states in the work drawer task list', () => {
+  const html = renderToStaticMarkup(createElement(TaskPanel, { tasks: [task()], onRetry() {}, onCancel() {} }));
   expect(html).toContain('计划操作已保存'); expect(html).toContain('聊天回复失败'); expect(html).toContain('重试聊天回复'); expect(html).not.toContain('model_error');
  });
  it('hides internal retry prompts in both task surfaces', () => {
   const value = task({ replyRetryOf: 'original', status: 'running', prompt: 'INTERNAL_RECEIPT_JSON:{"routineId":"private"}' });
   const panel = renderToStaticMarkup(createElement(TaskPanel, { tasks: [value], onCancel() {} }));
-  const details = renderToStaticMarkup(createElement(BotDetails, { bot, tasks: [value], onClose() {}, onUpdated() {} }));
-  for (const html of [panel, details]) { expect(html).toContain('补充已保存计划的确认回复'); expect(html).not.toContain('INTERNAL_RECEIPT_JSON'); expect(html).not.toContain('private'); }
+  expect(panel).toContain('补充已保存计划的确认回复'); expect(panel).not.toContain('INTERNAL_RECEIPT_JSON'); expect(panel).not.toContain('private');
  });
  it('presents persisted scheduled occurrence and execution status instead of a user request', () => {
   const value = task({ origin: 'routine', routineResult: undefined, status: 'succeeded', response: '已保存简报', routineExecution: { routineId: 'routine', routineName: '晨间简报', scheduledAt: '2026-10-14T01:00:00Z', revision: 2 } });

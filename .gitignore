@@ -135,3 +135,12 @@ outputs/ui-redesign/*
 !outputs/ui-redesign/desktop-dark.png
 !outputs/ui-redesign/first-run-phone-light.jpg
 !outputs/ui-redesign/phone-dark.jpg
+!outputs/side-panel-settings/
+outputs/side-panel-settings/*
+!outputs/side-panel-settings/panel-library-dark.jpg
+!outputs/side-panel-settings/panel-overview-light.jpg
+!outputs/side-panel-settings/panel-phone-dark.jpg
+!outputs/side-panel-settings/settings-general-dark.png
+!outputs/side-panel-settings/settings-phone-dark.jpg
+!outputs/side-panel-settings/settings-updates-client-dark.png
+!outputs/side-panel-settings/settings-usage-light.png

@@ -122,5 +122,6 @@ describe('computer settings and status', () => {
     expect(busy).toContain('2 条命令等待确认');
     expect(busy).toContain('npm install -g wecom-cli');
     expect(busy).not.toContain('asleep');
+    expect(busy).toContain('href="#settings/computer"');
   });
 });

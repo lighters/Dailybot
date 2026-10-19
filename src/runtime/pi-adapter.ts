@@ -37,6 +37,7 @@ import { buildConversationInstructions } from './instructions.js';
 import { createLibraryTools } from '../tools/library-tools.js';
 import { createWebTools } from '../tools/web-tools.js';
 import { createWeatherTool } from '../tools/weather-tool.js';
+import { createMemoryTool } from '../tools/memory-tool.js';
 import type { WeatherCapability } from '../capabilities/weather.js';
 import { createComputerTool } from '../tools/computer-tool.js';
 import type { ComputerCapability } from '../computer/capability.js';
@@ -508,6 +509,7 @@ export class PiAdapter implements RuntimePort {
       ...webTools,
       ...weatherTools,
       ...computerTools,
+      createMemoryTool({ proposals }),
     ];
     const registry = createRegistry();
     registry.install(
@@ -578,6 +580,7 @@ export class PiAdapter implements RuntimePort {
               if (t.name === 'weather_forecast') return live;
               // Commands change the user's real machine, so offline simulation runs never see them either.
               if (t.name === 'run_command') return live;
+              if (t.name === 'propose_memory') return userOrigin && live;
               return !live;
             });
       const instructions = buildConversationInstructions({
@@ -589,6 +592,8 @@ export class PiAdapter implements RuntimePort {
         hasSearchProvider: this.hasSearchProvider,
         hasWeather: tools.some(t => t.name === 'weather_forecast'),
         hasComputer: tools.some(t => t.name === 'run_command'),
+        hasMemoryProposal: tools.some(t => t.name === 'propose_memory'),
+        toolNames: tools.map(t => t.name),
       });
       await configure(tx, child.id, {
         model: this.modelFor(task),

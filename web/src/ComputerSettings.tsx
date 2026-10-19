@@ -57,18 +57,20 @@ export function ComputerSettingsView({ data, onChange }: ComputerSettingsViewPro
   };
 
   return (
-    <div className="computer-settings">
-      <p className="computer-settings-host">
-        你的电脑<strong>{data.hostname}</strong>
-      </p>
-      <div className="settings-card computer-card">
-        <div className="settings-row computer-row">
+    <section className="settings-group">
+      <h3>这台电脑</h3>
+      <div className="settings-card">
+        <div className="settings-row">
+          <div className="settings-row-text"><strong>你的电脑</strong><small>{data.hostname}</small></div>
+        </div>
+        <div className="settings-row">
           <div className="settings-row-text">
             <strong>在这台电脑上执行</strong>
             <small>允许 Bot 在你的电脑上运行命令。每条命令都会记录在工作记录里。</small>
           </div>
           <div className="settings-row-control">
             <select
+              className="computer-select"
               aria-label="在这台电脑上执行"
               value={confirmingAlways ? 'always' : data.execution}
               disabled={disabled}
@@ -80,9 +82,9 @@ export function ComputerSettingsView({ data, onChange }: ComputerSettingsViewPro
             </select>
           </div>
         </div>
-        <div className="settings-row computer-row">
+        <div className="settings-row">
           <div className="settings-row-text">
-            <strong>命令超时</strong>
+            <strong>命令超时（分钟）</strong>
             <small>超过这个时间仍未结束的命令会被停止（1–30 分钟）。</small>
           </div>
           <div className="settings-row-control">
@@ -96,7 +98,6 @@ export function ComputerSettingsView({ data, onChange }: ComputerSettingsViewPro
               onChange={event => setTimeoutValue(event.target.value)}
               onBlur={saveTimeout}
             />
-            <span>分钟</span>
           </div>
         </div>
       </div>
@@ -110,7 +111,7 @@ export function ComputerSettingsView({ data, onChange }: ComputerSettingsViewPro
         />
       )}
       {disabled && <p className="computer-settings-note">请在电脑上修改</p>}
-    </div>
+    </section>
   );
 }
 
@@ -127,7 +128,7 @@ export function ComputerSettings() {
     }
     await refresh();
   };
-  if (!data) return <p className="computer-settings-note">{error || '正在读取电脑设置…'}</p>;
+  if (!data) return <p className="computer-settings-note" role="status">{error || '正在读取电脑设置…'}</p>;
   return (
     <>
       <ComputerSettingsView data={data} onChange={onChange} />

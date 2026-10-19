@@ -151,7 +151,7 @@ test('the model is told to rework the bound result and which material it is read
   f.workspace.tick(Date.parse(AT) + 1);
   const run = f.tasks.list(f.bot.botId).find(t => t.origin === 'routine')!;
   const text = buildConversationInstructions({
-    task: run, live: true, allowedCreate: false, allowedRoutine: false, allowedDelegate: false,
+    task: run, live: true, allowedCreate: false, allowedRoutine: false, allowedDelegate: false, toolNames: [],
   });
   expect(text).toContain('sourceContext 是本轮所基于的上一版成果');
   expect(text).toContain('当时冻结的快照');

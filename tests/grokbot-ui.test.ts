@@ -11,7 +11,8 @@ import type { ProductEvent, TaskStep } from '../src/contracts/events';
 import { eventsTouch } from '../web/src/events';
 import { TaskSteps } from '../web/src/TaskSteps';
 import { ModelUsageBadge } from '../web/src/ModelUsage';
-import { ConnectionRow, ConnectionsOverview, ModelPanel } from '../web/src/ModelPanel';
+import { ConnectionRow, ConnectionsOverview, UsageSettings } from '../web/src/ModelPanel';
+import { SettingsContext } from '../web/src/settings-context';
 import { SimulationStrip, type ModelStatus } from '../web/src/ModelStatusNote';
 import { AccountMenu } from '../web/src/AccountMenu';
 import { ComposerMenu } from '../web/src/ComposerMenu';
@@ -268,7 +269,8 @@ describe('model routing badges and connection rows', () => {
   };
   const overview = (patch: object) => renderToStaticMarkup(createElement(ConnectionsOverview, { state: { ...state, ...patch } }));
   it('shows a loading state with no placeholder numbers before data arrives', () => {
-    const html = renderToStaticMarkup(createElement(ModelPanel, { onClose: () => {}, onChanged: () => {} }));
+    const hooks = { theme: 'system' as const, onTheme() {}, showAll: false, onToggleShowAll() {}, onModelsChanged() {} };
+    const html = renderToStaticMarkup(createElement(SettingsContext.Provider, { value: hooks }, createElement(UsageSettings)));
     expect(html).toContain('正在读取模型连接…');
     expect(html).not.toContain('今日真实请求');
     expect(html).not.toContain('未连接');
@@ -307,8 +309,7 @@ describe('first-launch prompt to connect a model', () => {
 
 describe('account menu', () => {
   const menu = (status: ModelStatus, open = false) => renderToStaticMarkup(createElement(AccountMenu, {
-    status, open, showAll: false, theme: 'system', onToggle() {}, onClose() {}, onOpenModels() {}, onOpenDevices() {},
-    onToggleShowAll() {}, onTheme() {},
+    status, open, onToggle() {}, onClose() {}, onOpenSettings() {},
   }));
   it('flags simulation and model failures on the account button only', () => {
     const simulation = menu({ text: '模拟模式', tone: 'simulation' });
@@ -320,13 +321,9 @@ describe('account menu', () => {
   it('lists the model status and settings when open', () => {
     const html = menu({ text: '已连接 · 最近回复正常 14:30', tone: 'ok' }, true);
     expect(html).toContain('role="menu"');
-    for (const label of ['模型', '已连接 · 最近回复正常 14:30', '在手机上使用', '显示隐藏与归档的助手', '外观']) {
-      expect(html).toContain(label);
-    }
-    // Appearance is a segmented choice, not a cycle: every option is visible and the current one is pressed.
-    expect(html).toMatch(/aria-label="跟随系统"[^>]*aria-pressed="true"/u);
-    expect(html).toMatch(/aria-label="浅色"[^>]*aria-pressed="false"/u);
-    expect(html).toMatch(/aria-label="深色"[^>]*aria-pressed="false"/u);
+    for (const label of ['模型', '已连接 · 最近回复正常 14:30', '在手机上使用', '设置…']) expect(html).toContain(label);
+    // Appearance and the hidden-assistant toggle moved to Settings → 通用.
+    expect(html).not.toContain('外观');
     expect(menu({ text: '', tone: 'ok' })).not.toContain('role="menu"');
   });
 });

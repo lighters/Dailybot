@@ -46,8 +46,6 @@ type Details = {
     environment?: string;
   };
 };
-type DeviceStatus = { localAuthorization: boolean; requiresPairing: boolean };
-type Invite = { enabled: boolean; pairingCode?: string; urls?: string[]; message?: string };
 function date(value?: string) {
   return value
     ? new Date(value).toLocaleString('zh-CN', {
@@ -71,7 +69,7 @@ function scheduleLabel(routine: Routine) {
   return `${cadence} · ${s.times.join('、')} · 上海时间`;
 }
 
-const TAB_LABELS = { Details: '概览', Library: '资料', Computer: '运行设备' } as const;
+const TAB_LABELS = { Details: '概览', Library: '资料', Computer: '电脑' } as const;
 const MAIN_ROLE = '接收你的目标，可以把明确的子任务交给专业助手，并汇总结果。';
 // Matches the handoff contract: a child task gets the goal and a Library snapshot, never the main chat.
 const SPECIALIST_ROLE = '专注于自己的职责。主助手交办时，它只看到那次的目标和资料，不读你和主助手的聊天。';
@@ -81,52 +79,36 @@ type RoutineEntryProps = {
   lastTask?: TaskRecord;
   disabled: boolean;
   onToggle: () => void;
-  onOpenTask?: (id: string) => void;
   onEdit: () => void;
-  onDelete: () => void;
 };
 
-export function RoutineEntry({ routine: r, lastTask, disabled, onToggle, onOpenTask, onEdit, onDelete }: RoutineEntryProps) {
+export function RoutineEntry({ routine: r, lastTask, disabled, onToggle, onEdit }: RoutineEntryProps) {
   const runLabel = routineRunLabel(r, lastTask);
   const onceStarted = r.schedule?.kind === 'once' && Boolean(lastTask);
+  const state = runLabel || (r.paused ? '已暂停' : `下次 ${date(r.nextRunAt)}`);
   return (
-    <article className="details-entry">
-      <div className="details-entry-heading">
-        <strong>{r.name}</strong>
-        {!onceStarted && (
-          <button disabled={disabled} onClick={onToggle}>
-            {r.paused ? '恢复' : '暂停'}
-          </button>
+    <div className="panel-row">
+      <button className="panel-row-main" disabled={disabled} onClick={onEdit}>
+        <span className="panel-row-title">{r.name}</span>
+        <small>{scheduleLabel(r)} · {state}</small>
+        {r.source && <small className="routine-source">{sourceLine(r.source)}</small>}
+        {r.lastError && (
+          <small className="panel-row-warning">
+            {runLabel === '等待可用预算' ? '预算暂不可用，调整预算后恢复此计划' : '上次运行未完成，可在工作记录中查看'}
+          </small>
         )}
-      </div>
-      <p>{r.prompt}</p>
-      {r.source && <p className="routine-source">{sourceLine(r.source)}</p>}
-      <small>
-        {scheduleLabel(r)} · {runLabel || `下次 ${date(r.nextRunAt)}`}
-      </small>
-      {r.lastTaskId && (
-        <div className="routine-last-run">
-          <span>最近运行</span>
-          {lastTask && <TaskOutcome task={lastTask} />}
-          <button disabled={!onOpenTask} onClick={() => onOpenTask?.(r.lastTaskId!)}>
-            查看运行结果
-          </button>
-        </div>
+      </button>
+      {!onceStarted && (
+        <button
+          className="switch"
+          role="switch"
+          aria-checked={!r.paused}
+          aria-label={`${r.paused ? '恢复' : '暂停'} ${r.name}`}
+          disabled={disabled}
+          onClick={onToggle}
+        />
       )}
-      {r.lastError && (
-        <p className="details-error">
-          {runLabel === '等待可用预算' ? '预算暂不可用，调整预算后恢复此计划。' : '上次运行未完成，可在工作记录中查看回复状态。'}
-        </p>
-      )}
-      <div className="routine-entry-actions">
-        <button disabled={disabled} onClick={onEdit}>
-          编辑
-        </button>
-        <button disabled={disabled} onClick={onDelete}>
-          删除
-        </button>
-      </div>
-    </article>
+    </div>
   );
 }
 
@@ -144,30 +126,20 @@ type BotDetailsProps = {
   bot: BotDefinition;
   tasks: TaskRecord[];
   onClose: () => void;
-  onUpdated: (bot: BotDefinition) => void;
-  onRetry?: (id: string) => void;
-  retryingTaskId?: string;
+  onEdit?: () => void;
   onOpenTask?: (id: string) => void;
   routineDraft?: RoutineDraft;
-  initialTab?: DetailsTab;
 };
-export type DetailsTab = 'Details' | 'Library' | 'Computer';
+type DetailsTab = 'Details' | 'Library' | 'Computer';
 
 export function BotDetails(props: BotDetailsProps) {
-  const { bot, tasks, onClose, onUpdated, onRetry, retryingTaskId, onOpenTask, routineDraft } = props;
-  const [deviceStatus, setDeviceStatus] = useState<DeviceStatus>();
-  const [invite, setInvite] = useState<Invite>();
-  const [inviteMessage, setInviteMessage] = useState('');
-  const advancedRef = useRef<HTMLElement>(null);
-  const [tab, setTab] = useState<DetailsTab>(props.initialTab ?? 'Details');
+  const { bot, tasks, onClose, onOpenTask, routineDraft } = props;
+  const [tab, setTab] = useState<DetailsTab>('Details');
   const [capabilities, setCapabilities] = useState<BotCapabilities>();
   const [webSearchStatus, setWebSearchStatus] = useState<'configured' | 'unconfigured'>('unconfigured');
   const [data, setData] = useState<Details>();
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const [name, setName] = useState(bot.name);
-  const [purpose, setPurpose] = useState(bot.purpose);
-  const [editing, setEditing] = useState(false);
   // A draft from a chat result opens the form already filled; the parent remounts this panel for each new draft.
   const [addingRoutine, setAddingRoutine] = useState(Boolean(routineDraft));
   const [routineName, setRoutineName] = useState(routineDraft?.name ?? '');
@@ -187,15 +159,10 @@ export function BotDetails(props: BotDetailsProps) {
   const currentBot = useRef(bot.botId);
   currentBot.current = bot.botId;
   useEffect(() => {
-    setName(bot.name);
-    setPurpose(bot.purpose);
-  }, [bot.botId, bot.name, bot.purpose]);
-  useEffect(() => {
     let active = true;
     let timer: number | undefined;
     setData(undefined);
     setError('');
-    setEditing(false);
 
     const refreshDetails = () => {
       api<Details>(`/api/bots/${bot.botId}/details`)
@@ -258,39 +225,6 @@ export function BotDetails(props: BotDetailsProps) {
   useEffect(() => {
     void refresh().catch(e => setError(e.message));
   }, [tasks.length, tasks.map(task => `${task.taskId}:${task.status}`).join(',')]);
-  useEffect(() => {
-    if (tab === 'Computer')
-      void api<DeviceStatus>('/api/devices/status')
-        .then(setDeviceStatus)
-        .catch(e => setInviteMessage(`设备邀请仅可在运行主机的本地浏览器中管理：${e.message}`));
-  }, [tab]);
-  useEffect(() => {
-    if (editing) advancedRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-  }, [editing]);
-  async function copyInvite(value: string, label: string) {
-    if (!navigator.clipboard?.writeText) {
-      setInviteMessage(`当前浏览器无法自动复制，请长按或选中${label}手动复制。`);
-      return;
-    }
-    try {
-      await navigator.clipboard.writeText(value);
-      setInviteMessage(`${label}已复制`);
-    } catch {
-      setInviteMessage(`复制未完成，请长按或选中${label}手动复制。`);
-    }
-  }
-  async function createInvite() {
-    setInviteMessage('');
-    const response = await fetch('/api/devices/invite', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
-    const value = await response.json();
-    if (!response.ok)
-      throw new Error(
-        response.status === 401 || response.status === 403
-          ? '只能在运行主机上通过 localhost 或 127.0.0.1 生成设备邀请。请回到本机浏览器。'
-          : (value.error ?? '无法生成设备邀请'),
-      );
-    setInvite(value);
-  }
   async function mutate(action: () => Promise<void>): Promise<boolean> {
     setBusy(true);
     setError('');
@@ -324,11 +258,6 @@ export function BotDetails(props: BotDetailsProps) {
       );
       setCapabilities(updated);
     });
-  }
-  async function patch(patchValue: Partial<BotDefinition>) {
-    onUpdated(
-      await api<BotDefinition>(`/api/bots/${bot.botId}`, { expectedProfileVersion: bot.profileVersion, patch: patchValue }, 'PATCH'),
-    );
   }
   function requestId(ref: typeof routineIntent, signature: string) {
     if (ref.current?.signature !== signature) ref.current = { signature, id: newRequestId() };
@@ -371,480 +300,341 @@ export function BotDetails(props: BotDetailsProps) {
     return { kind: 'calendar', timeZone: 'Asia/Shanghai', weekdays: days, times };
   }
   const active = bot.status === 'active';
-  return (
-    <aside className="bot-details" aria-label={`${bot.name} 的详情`}>
-      <div className="details-top">
-        <strong>助手详情</strong>
-        <button aria-label="关闭详情" onClick={onClose}>
-          ×
-        </button>
-      </div>
-      <section className="details-profile-header">
-        <div className="details-avatar" style={{ background: bot.color }}>
-          <Icon name="spark" />
+  const running = tasks.filter(task => ['queued', 'running'].includes(task.status)).length;
+  function closeRoutine() {
+    setAddingRoutine(false);
+    setEditingRoutine(undefined);
+    setError('');
+  }
+  function deleteRoutine(r: Routine) {
+    void mutate(async () => {
+      await api(`/api/bots/${bot.botId}/routines/${r.id}`, { expectedRevision: r.revision ?? 1 }, 'DELETE');
+      closeRoutine();
+      await refresh();
+    });
+  }
+  const errorBox = error && (
+    <div className="details-error" role="alert">
+      {error}
+      <button onClick={() => void mutate(refresh)}>重新加载</button>
+    </div>
+  );
+  // Editing a plan replaces the panel, as in Grok Bot: the panel itself holds no forms.
+  if (addingRoutine) {
+    const lastTask = editingRoutine?.lastTaskId ? tasks.find(task => task.taskId === editingRoutine.lastTaskId) : undefined;
+    return (
+      <aside className="bot-details" aria-label={`${bot.name} 的例行任务`}>
+        <div className="panel-top">
+          <button className="panel-round" aria-label="返回概览" onClick={closeRoutine}><Icon name="back"/></button>
+          <strong className="panel-top-title">{editingRoutine ? '编辑例行任务' : '添加例行任务'}</strong>
+          <button className="panel-round" aria-label="关闭详情" onClick={onClose}><Icon name="close"/></button>
         </div>
-        <button
-          className="details-name"
-          disabled={!active || busy}
-          onClick={() => {
-            setTab('Details');
-            setEditing(true);
-          }}
-        >
-          {bot.name} <Icon name="pen" />
-        </button>
-        <div className="details-bot-label">{bot.isMain ? '主助手' : '专业助手'}</div>
-        <p className="details-role">{bot.isMain ? MAIN_ROLE : SPECIALIST_ROLE}</p>
-        <p title={bot.purpose}>{bot.purpose}</p>
-        <span className="details-state">{bot.status === 'archived' ? '已归档' : bot.status === 'archiving' ? '正在归档' : '已启用'}</span>
-      </section>
-      <nav className="details-tabs" aria-label="助手详情">
-        {(['Details', 'Library', 'Computer'] as const).map(value => (
-          <button key={value} aria-pressed={tab === value} className={tab === value ? 'selected' : ''} onClick={() => setTab(value)}>
-            {TAB_LABELS[value]}
-          </button>
-        ))}
-      </nav>
-      <div className="details-scroll">
-        {error && (
-          <div className="details-error" role="alert">
-            {error}
-            <button onClick={() => void mutate(refresh)}>重新加载</button>
-          </div>
-        )}
-        {tab === 'Details' && (
-          <>
-            <section className="details-section">
-              <div className="details-section-heading">
-                <h3>
-                  例行任务 <span>{data?.routines.length ?? '–'}</span>
-                </h3>
-                <button
-                  aria-label="添加例行任务"
-                  disabled={!active || busy}
-                  onClick={() => {
-                    if (addingRoutine) setAddingRoutine(false);
-                    else openRoutine();
-                  }}
-                >
-                  ＋
-                </button>
-              </div>
-              <p className="details-caption">定时执行，按上海时间安排。</p>
-              {addingRoutine && (
-                <form
-                  className="details-form"
-                  onSubmit={e => {
-                    e.preventDefault();
-                    void mutate(async () => {
-                      const released = editingRoutine?.source && !source;
-                      const sourcePatch = source ? { source } : released ? { source: null } : {};
-                      const body = { name: routineName, prompt, schedule: routineSchedule(), ...sourcePatch };
-                      if (editingRoutine) {
-                        await api(
-                          `/api/bots/${bot.botId}/routines/${editingRoutine.id}`,
-                          { expectedRevision: editingRoutine.revision ?? 1, patch: body },
-                          'PATCH',
-                        );
-                      } else {
-                        await api(`/api/bots/${bot.botId}/routines`, {
-                          ...body,
-                          requestId: requestId(routineIntent, JSON.stringify(body)),
-                        });
-                      }
-                      routineIntent.current = undefined;
-                      setAddingRoutine(false);
-                      setEditingRoutine(undefined);
-                      setRoutineName('');
-                      setPrompt('');
-                      setSource(undefined);
-                      setDraftSource(undefined);
-                      await refresh();
+        <div className="details-scroll">
+          {errorBox}
+          {editingRoutine?.lastTaskId && (
+            <div className="routine-last-run">
+              <span>最近运行</span>
+              {lastTask && <TaskOutcome task={lastTask} />}
+              <button disabled={!onOpenTask} onClick={() => onOpenTask?.(editingRoutine.lastTaskId!)}>
+                查看运行结果
+              </button>
+            </div>
+          )}
+            <form
+              className="details-form"
+              onSubmit={e => {
+                e.preventDefault();
+                void mutate(async () => {
+                  const released = editingRoutine?.source && !source;
+                  const sourcePatch = source ? { source } : released ? { source: null } : {};
+                  const body = { name: routineName, prompt, schedule: routineSchedule(), ...sourcePatch };
+                  if (editingRoutine) {
+                    await api(
+                      `/api/bots/${bot.botId}/routines/${editingRoutine.id}`,
+                      { expectedRevision: editingRoutine.revision ?? 1, patch: body },
+                      'PATCH',
+                    );
+                  } else {
+                    await api(`/api/bots/${bot.botId}/routines`, {
+                      ...body,
+                      requestId: requestId(routineIntent, JSON.stringify(body)),
                     });
-                  }}
-                >
+                  }
+                  routineIntent.current = undefined;
+                  setAddingRoutine(false);
+                  setEditingRoutine(undefined);
+                  setRoutineName('');
+                  setPrompt('');
+                  setSource(undefined);
+                  setDraftSource(undefined);
+                  await refresh();
+                });
+              }}
+            >
+              <label>
+                名称
+                <input value={routineName} maxLength={60} required onChange={e => setRoutineName(e.target.value)} />
+              </label>
+              <label>
+                任务内容
+                <textarea value={prompt} maxLength={8000} required onChange={e => setPrompt(e.target.value)} />
+              </label>
+              <label>
+                执行计划
+                <select value={scheduleMode} onChange={e => setScheduleMode(e.target.value as typeof scheduleMode)}>
+                  <option value="daily">每天</option>
+                  <option value="workdays">工作日（周一至周五）</option>
+                  <option value="weekly">每周指定日期</option>
+                  <option value="interval">固定间隔</option>
+                  <option value="once">仅执行一次</option>
+                </select>
+              </label>
+              {scheduleMode === 'interval' ? (
+                <label>
+                  执行间隔（分钟）
+                  <input
+                    type="number"
+                    min={5}
+                    max={43200}
+                    value={interval}
+                    required
+                    onChange={e => setIntervalMinutes(Number(e.target.value))}
+                  />
+                </label>
+              ) : scheduleMode === 'once' ? (
+                <label>
+                  执行日期与时间（上海）
+                  <input type="datetime-local" value={onceAt} required onChange={e => setOnceAt(e.target.value)} />
+                </label>
+              ) : (
+                <>
                   <label>
-                    名称
-                    <input value={routineName} maxLength={60} required onChange={e => setRoutineName(e.target.value)} />
+                    执行时间（上海，可用逗号分隔）
+                    <input value={scheduleTime} placeholder="09:00, 18:00" required onChange={e => setScheduleTime(e.target.value)} />
                   </label>
-                  <label>
-                    任务内容
-                    <textarea value={prompt} maxLength={8000} required onChange={e => setPrompt(e.target.value)} />
-                  </label>
-                  <label>
-                    执行计划
-                    <select value={scheduleMode} onChange={e => setScheduleMode(e.target.value as typeof scheduleMode)}>
-                      <option value="daily">每天</option>
-                      <option value="workdays">工作日（周一至周五）</option>
-                      <option value="weekly">每周指定日期</option>
-                      <option value="interval">固定间隔</option>
-                      <option value="once">仅执行一次</option>
-                    </select>
-                  </label>
-                  {scheduleMode === 'interval' ? (
-                    <label>
-                      执行间隔（分钟）
-                      <input
-                        type="number"
-                        min={5}
-                        max={43200}
-                        value={interval}
-                        required
-                        onChange={e => setIntervalMinutes(Number(e.target.value))}
-                      />
-                    </label>
-                  ) : scheduleMode === 'once' ? (
-                    <label>
-                      执行日期与时间（上海）
-                      <input type="datetime-local" value={onceAt} required onChange={e => setOnceAt(e.target.value)} />
-                    </label>
-                  ) : (
-                    <>
-                      <label>
-                        执行时间（上海，可用逗号分隔）
-                        <input value={scheduleTime} placeholder="09:00, 18:00" required onChange={e => setScheduleTime(e.target.value)} />
-                      </label>
-                      {scheduleMode === 'weekly' && (
-                        <fieldset className="routine-weekdays">
-                          <legend>执行日期</legend>
-                          {['日', '一', '二', '三', '四', '五', '六'].map((day, index) => (
-                            <label key={day}>
-                              <input
-                                type="checkbox"
-                                checked={weekdays.includes(index)}
-                                onChange={e =>
-                                  setWeekdays(value => (e.target.checked ? [...value, index].sort() : value.filter(d => d !== index)))
-                                }
-                              />
-                              周{day}
-                            </label>
-                          ))}
-                        </fieldset>
-                      )}
-                    </>
-                  )}
-                  {source && (
-                    <fieldset className="routine-source-choice">
-                      <legend>
-                        基于成果《{source.title}》{draftSource && `（${date(draftSource.createdAt)} 的回复）`}
-                      </legend>
-                      <label>
-                        <input
-                          type="radio"
-                          name="routine-materials"
-                          checked={source.materials === 'snapshot'}
-                          onChange={() => setSource({ ...source, materials: 'snapshot' })}
-                        />
-                        {draftSource ? `固定当时的 ${draftSource.snapshotNotes} 篇资料快照` : '固定当时的资料快照'}
-                      </label>
-                      <label>
-                        <input
-                          type="radio"
-                          name="routine-materials"
-                          checked={source.materials === 'latest'}
-                          onChange={() => setSource({ ...source, materials: 'latest' })}
-                        />
-                        每次读取这个助手的最新资料
-                      </label>
-                      <p className="details-caption">届时以这份成果和当时的请求为基准重做，不读取之后的聊天。</p>
-                      {editingRoutine?.source && (
-                        <button type="button" className="routine-source-release" disabled={busy} onClick={() => setSource(undefined)}>
-                          解除绑定，改为按当时的聊天执行
-                        </button>
-                      )}
+                  {scheduleMode === 'weekly' && (
+                    <fieldset className="routine-weekdays">
+                      <legend>执行日期</legend>
+                      {['日', '一', '二', '三', '四', '五', '六'].map((day, index) => (
+                        <label key={day}>
+                          <input
+                            type="checkbox"
+                            checked={weekdays.includes(index)}
+                            onChange={e =>
+                              setWeekdays(value => (e.target.checked ? [...value, index].sort() : value.filter(d => d !== index)))
+                            }
+                          />
+                          周{day}
+                        </label>
+                      ))}
                     </fieldset>
                   )}
-                  <p className="details-caption">结果会发回这个聊天。电脑睡眠或关机时不会运行。</p>
-                  <div className="routine-form-actions">
-                    <button className="details-primary" disabled={busy}>
-                      {editingRoutine ? '保存例行任务' : '添加例行任务'}
-                    </button>
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => {
-                        setAddingRoutine(false);
-                        setEditingRoutine(undefined);
-                        setError('');
-                      }}
-                    >
-                      取消
-                    </button>
-                  </div>
-                </form>
+                </>
               )}
-
-              {!data && <p className="details-empty">正在加载…</p>}
-              {data?.routines.length === 0 && <p className="details-empty">还没有例行任务</p>}
-              {data?.routines.map(r => (
-                <RoutineEntry
-                  key={r.id}
-                  routine={r}
-                  lastTask={tasks.find(task => task.taskId === r.lastTaskId)}
-                  disabled={busy || !active}
-                  onToggle={() =>
-                    void mutate(async () => {
-                      await api(`/api/bots/${bot.botId}/routines/${r.id}/state`, { paused: !r.paused });
-                      await refresh();
-                    })
-                  }
-                  onOpenTask={onOpenTask}
-                  onEdit={() => openRoutine(r)}
-                  onDelete={() =>
-                    void mutate(async () => {
-                      await api(`/api/bots/${bot.botId}/routines/${r.id}`, { expectedRevision: r.revision ?? 1 }, 'DELETE');
-                      if (editingRoutine?.id === r.id) {
-                        setAddingRoutine(false);
-                        setEditingRoutine(undefined);
-                      }
-                      await refresh();
-                    })
-                  }
-                />
-              ))}
-            </section>
-            <MemorySection
-              memories={data?.memories ?? []}
-              disabled={!active || busy || !data}
-              onAdd={content =>
-                mutate(async () => {
-                  await api(`/api/bots/${bot.botId}/memories`, { content, requestId: newRequestId() });
-                  await refresh();
-                })
-              }
-              onEdit={(memory, content) =>
-                mutate(async () => {
-                  await api(`/api/bots/${bot.botId}/memories/${memory.id}`, { expectedRevision: memory.revision, content }, 'PATCH');
-                  await refresh();
-                })
-              }
-              onDelete={memory =>
-                mutate(async () => {
-                  await api(`/api/bots/${bot.botId}/memories/${memory.id}`, {}, 'DELETE');
-                  await refresh();
-                })
-              }
-            />
-            <section className="details-section">
-              <div className="details-section-heading">
-                <h3>能力</h3>
-              </div>
-              <div className="capability-item">
-                <label className="capability-toggle">
-                  <input
-                    type="checkbox"
-                    checked={capabilities?.web ?? false}
-                    disabled={!active || busy || !capabilities}
-                    onChange={() => void toggleWebCapability()}
-                  />
-                  <span>允许读取公开网页</span>
-                </label>
-              </div>
-              <ul className="capability-list">
-                {capabilityList({ web: capabilities?.web ?? false, webSearch: webSearchStatus, isMain: bot.isMain }).map(item => (
-                  <li key={item.label}>
-                    <span className="capability-label">{item.label}</span>
-                    <span className={`capability-state ${item.state}`}>{CAPABILITY_STATE_LABELS[item.state]}</span>
-                    <small>{item.note}</small>
-                  </li>
-                ))}
-              </ul>
-            </section>
-            <section className="details-section">
-              <div className="details-section-heading">
-                <h3>
-                  工作记录 <span>{tasks.length}</span>
-                </h3>
-              </div>
-              {tasks.length === 0 ? (
-                <p className="details-empty">交代一件事，这里会记录进展。</p>
-              ) : (
-                [...tasks].reverse().map(t => (
-                  <article className="details-entry" key={t.taskId}>
-                    <div className="details-entry-heading">
-                      <TaskOutcome task={t} />
-                      <small>{date(t.createdAt)}</small>
-                    </div>
-                    <RoutineExecution task={t} />
-                    {t.origin === 'delegation' && <small className="delegated-task-label">来自主助手的任务</small>}
-                    <p>{taskDisplayPrompt(t)}</p>
-                    <ModelUsageBadge usage={t.modelUsage} />
-                    <TaskArtifacts task={t} />
-                    <small>{taskOutcome(t).reply !== 'failed' ? t.phase : ''}</small>
-                    {friendlyTaskError(t) && <p className="reply-error">{friendlyTaskError(t)}</p>}
-                    {taskOutcome(t).canRetry && onRetry && (
-                      <button className="retry-reply-button" disabled={Boolean(retryingTaskId)} onClick={() => onRetry(t.taskId)}>
-                        {retryingTaskId === t.taskId ? '正在请求重试…' : '重试聊天回复'}
-                      </button>
-                    )}
-                    {['queued', 'running'].includes(t.status) && (
-                      <button
-                        disabled={busy || t.cancellationPending}
-                        onClick={() =>
-                          void mutate(async () => {
-                            await api(`/api/tasks/${t.taskId}/cancel`, {});
-                            onUpdated(bot);
-                          })
-                        }
-                      >
-                        {t.cancellationPending ? '正在取消…' : '取消任务'}
-                      </button>
-                    )}
-                  </article>
-                ))
+              {source && (
+                <fieldset className="routine-source-choice">
+                  <legend>
+                    基于成果《{source.title}》{draftSource && `（${date(draftSource.createdAt)} 的回复）`}
+                  </legend>
+                  <label>
+                    <input
+                      type="radio"
+                      name="routine-materials"
+                      checked={source.materials === 'snapshot'}
+                      onChange={() => setSource({ ...source, materials: 'snapshot' })}
+                    />
+                    {draftSource ? `固定当时的 ${draftSource.snapshotNotes} 篇资料快照` : '固定当时的资料快照'}
+                  </label>
+                  <label>
+                    <input
+                      type="radio"
+                      name="routine-materials"
+                      checked={source.materials === 'latest'}
+                      onChange={() => setSource({ ...source, materials: 'latest' })}
+                    />
+                    每次读取这个助手的最新资料
+                  </label>
+                  <p className="details-caption">届时以这份成果和当时的请求为基准重做，不读取之后的聊天。</p>
+                  {editingRoutine?.source && (
+                    <button type="button" className="routine-source-release" disabled={busy} onClick={() => setSource(undefined)}>
+                      解除绑定，改为按当时的聊天执行
+                    </button>
+                  )}
+                </fieldset>
               )}
-            </section>
-            <section className="details-section details-advanced" ref={advancedRef}>
-              <div className="details-section-heading">
-                <h3>助手设置</h3>
-                <button className="details-advanced-toggle" onClick={() => setEditing(!editing)} disabled={!active || busy}>
-                  {editing ? '收起' : '编辑'}
+              <p className="details-caption">结果会发回这个聊天。电脑睡眠或关机时不会运行。</p>
+              <div className="routine-form-actions">
+                <button className="details-primary" disabled={busy}>
+                  {editingRoutine ? '保存例行任务' : '添加例行任务'}
+                </button>
+                <button type="button" disabled={busy} onClick={closeRoutine}>
+                  取消
+                </button>
+                {editingRoutine && (
+                  <button type="button" className="routine-delete" disabled={busy} onClick={() => deleteRoutine(editingRoutine)}>
+                    删除这个例行任务
+                  </button>
+                )}
+              </div>
+            </form>
+        </div>
+      </aside>
+    );
+  }
+  return (
+    <aside className="bot-details" aria-label={`${bot.name} 的详情`}>
+      <div className="panel-top">
+        <button className="panel-round" aria-label="编辑助手" disabled={!active || !props.onEdit} onClick={props.onEdit}>
+          <Icon name="pen"/>
+        </button>
+        <button className="panel-round" aria-label="关闭详情" onClick={onClose}><Icon name="close"/></button>
+      </div>
+      <div className="details-scroll">
+        <section className="panel-profile">
+          <div className="details-avatar" style={{ background: bot.color }}><Icon name="spark" /></div>
+          <strong className="panel-name">{bot.name}</strong>
+          <span className="panel-role">
+            {bot.isMain ? '主助手' : '专业助手'}
+            {bot.status !== 'active' && ` · ${bot.status === 'archived' ? '已归档' : '正在归档'}`}
+          </span>
+          <p className="panel-purpose" title={bot.purpose}>{bot.purpose}</p>
+        </section>
+        <nav className="panel-tabs" aria-label="助手详情">
+          {(['Details', 'Library', 'Computer'] as const).map(value => (
+            <button key={value} aria-pressed={tab === value} onClick={() => setTab(value)}>
+              {TAB_LABELS[value]}
+            </button>
+          ))}
+        </nav>
+        {errorBox}
+        {tab === 'Details' && (
+          <>
+            <section className="panel-group">
+              <div className="panel-group-heading">
+                <h3>例行任务</h3>
+                <button aria-label="添加例行任务" disabled={!active || busy} onClick={() => openRoutine()}>
+                  <Icon name="plus"/>
                 </button>
               </div>
-              {editing && (
-                <form
-                  className="details-form"
-                  onSubmit={e => {
-                    e.preventDefault();
-                    void mutate(async () => {
-                      await patch({ name, purpose });
-                      setEditing(false);
-                    });
-                  }}
-                >
-                  <label>
-                    名字
-                    <input value={name} maxLength={60} onChange={e => setName(e.target.value)} required disabled={busy} />
-                  </label>
-                  <label>
-                    职责
-                    <textarea value={purpose} maxLength={2000} onChange={e => setPurpose(e.target.value)} required disabled={busy} />
-                  </label>
-                  <p className="details-caption">新任务使用新的职责，正在执行的任务保留原版本。</p>
-                  <button className="details-primary" disabled={busy}>
-                    保存修改
-                  </button>
-                </form>
-              )}
-              <div className="details-actions">
-                {active && (
-                  <>
-                    <button disabled={busy} onClick={() => void mutate(() => patch({ pinned: !bot.pinned }))}>
-                      {bot.pinned ? '取消置顶' : '置顶'}
-                    </button>
-                    <button disabled={busy} onClick={() => void mutate(() => patch({ hidden: !bot.hidden }))}>
-                      {bot.hidden ? '显示' : '隐藏'}
-                    </button>
-                  </>
-                )}
-                {!bot.isMain && (
-                  <button
-                    disabled={busy || bot.status === 'archiving'}
-                    onClick={() =>
-                      void mutate(async () => {
-                        onUpdated(
-                          await api<BotDefinition>(`/api/bots/${bot.botId}/${bot.status === 'archived' ? 'restore' : 'archive'}`, {}),
-                        );
-                      })
-                    }
-                  >
-                    {bot.status === 'archived' ? '恢复' : '归档'}
-                  </button>
+              <div className="panel-card">
+                {!data ? (
+                  <p className="details-empty">正在加载…</p>
+                ) : data.routines.length === 0 ? (
+                  <p className="details-empty">还没有例行任务。点 + 添加，或在聊天里说“每天 9 点……”。</p>
+                ) : (
+                  data.routines.map(r => (
+                    <RoutineEntry
+                      key={r.id}
+                      routine={r}
+                      lastTask={tasks.find(task => task.taskId === r.lastTaskId)}
+                      disabled={busy || !active}
+                      onToggle={() =>
+                        void mutate(async () => {
+                          await api(`/api/bots/${bot.botId}/routines/${r.id}/state`, { paused: !r.paused });
+                          await refresh();
+                        })
+                      }
+                      onEdit={() => openRoutine(r)}
+                    />
+                  ))
                 )}
               </div>
-              {!bot.isMain && <p className="details-caption">归档会取消当前任务并停止接收新任务，聊天记录保留。</p>}
             </section>
+            <section className="panel-group">
+              <h3>能力</h3>
+              <div className="panel-card">
+                <div className="panel-row">
+                  <span className="panel-row-main">
+                    <span className="panel-row-title">允许读取公开网页</span>
+                    <small>打开消息里的链接</small>
+                  </span>
+                  <button
+                    className="switch"
+                    role="switch"
+                    aria-checked={capabilities?.web ?? false}
+                    aria-label="允许读取公开网页"
+                    disabled={!active || busy || !capabilities}
+                    onClick={() => void toggleWebCapability()}
+                  />
+                </div>
+                {capabilityList({ web: capabilities?.web ?? false, webSearch: webSearchStatus, isMain: bot.isMain }).map(item => (
+                  <div className="panel-row" key={item.label}>
+                    <span className="panel-row-main">
+                      <span className="panel-row-title">{item.label}</span>
+                      <small>{item.note}</small>
+                    </span>
+                    <span className={`capability-state ${item.state}`}>{CAPABILITY_STATE_LABELS[item.state]}</span>
+                  </div>
+                ))}
+                <p className="panel-card-note">{bot.isMain ? MAIN_ROLE : SPECIALIST_ROLE}</p>
+              </div>
+            </section>
+          <MemorySection
+            memories={data?.memories ?? []}
+            disabled={!active || busy || !data}
+            onAdd={content =>
+              mutate(async () => {
+                await api(`/api/bots/${bot.botId}/memories`, { content, requestId: newRequestId() });
+                await refresh();
+              })
+            }
+            onEdit={(memory, content) =>
+              mutate(async () => {
+                await api(`/api/bots/${bot.botId}/memories/${memory.id}`, { expectedRevision: memory.revision, content }, 'PATCH');
+                await refresh();
+              })
+            }
+            onDelete={memory =>
+              mutate(async () => {
+                await api(`/api/bots/${bot.botId}/memories/${memory.id}`, {}, 'DELETE');
+                await refresh();
+              })
+            }
+          />
           </>
         )}
         {tab === 'Library' && <LibraryPanel botId={bot.botId} entries={data?.library} active={active} onRefresh={refresh} />}
         {tab === 'Computer' && (
-          <section className="details-section">
-            <h3>本机执行</h3>
-            <ComputerPanel />
-          </section>
-        )}
-        {tab === 'Computer' && (
-          <section className="details-section">
-            <h3>运行设备</h3>
-            {!data ? (
-              <p className="details-empty">正在加载…</p>
-            ) : (
-              <>
-                <div className="details-computer-icon" aria-hidden="true">
-                  ▱
+          <section className="panel-group">
+            <div className="panel-card panel-computer">
+              <span className="panel-computer-art" aria-hidden="true">
+                <Icon name="spark" />
+                <span className={`panel-computer-dot ${data?.computer.connected ? 'on' : ''}`} />
+              </span>
+              <strong>{computerState(data, running)}</strong>
+              <small>{data?.computer.hostLabel ?? ''}</small>
+            </div>
+            <p className="panel-caption">{bot.name} 的运行设备 · 所有助手共用</p>
+            {data && (
+              <div className="panel-card">
+                <div className="panel-row"><span className="panel-row-title">设备</span><span>{data.computer.deviceLabel}</span></div>
+                <div className="panel-row"><span className="panel-row-title">环境</span><span>{data.computer.environment ?? '默认'}</span></div>
+                <div className="panel-row">
+                  <span className="panel-row-title">保存方式</span>
+                  <span>{data.computer.persistent ? '本机持久保存' : '临时运行'}</span>
                 </div>
-                <h2>{data.computer.deviceLabel}</h2>
-                <p className="details-caption">{data.computer.hostLabel}</p>
-                <p className="details-connection">{data.computer.connected ? '本机运行环境已连接' : '运行环境未连接'}</p>
-                <dl className="details-computer-facts">
-                  <dt>环境</dt>
-                  <dd>{data.computer.environment ?? '默认'}</dd>
-                  <dt>保存方式</dt>
-                  <dd>{data.computer.persistent ? '本机持久保存' : '临时运行'}</dd>
-                  <dt>可用能力</dt>
-                  <dd>{data.computer.capabilities.length ? data.computer.capabilities.join(' · ') : '暂无可用能力'}</dd>
-                </dl>
-                <p className="details-caption">这是 Dailybot 当前所在的运行主机。Bot 只能在这台电脑上运行命令，不能控制其他电脑。</p>
-                <div className="details-device-invite">
-                  <h3>连接另一台设备</h3>
-                  <p className="details-caption">在同一局域网的手机或电脑上打开地址，使用配对码访问这个工作台。</p>
-                  {data.computer.accessMode === 'paired-lan' && deviceStatus?.localAuthorization ? (
-                    <button className="details-primary" disabled={busy} onClick={() => void mutate(createInvite)}>
-                      显示设备邀请
-                    </button>
-                  ) : (
-                    <p className="details-caption">
-                      {data.computer.accessMode === 'paired-lan'
-                        ? '邀请只能在运行主机的本地浏览器中生成。'
-                        : '当前仅开放本机访问，尚未启用局域网设备配对。'}
-                    </p>
-                  )}
-                  {invite &&
-                    (invite.enabled ? (
-                      <div className="details-invite-result">
-                        <label>
-                          设备配对码<strong>{invite.pairingCode}</strong>
-                        </label>
-                        {invite.urls?.map(url => (
-                          <div key={url}>
-                            <a href={url} target="_blank" rel="noreferrer">
-                              {url}
-                            </a>
-                            <button
-                              onClick={() =>
-                                void mutate(async () => {
-                                  await copyInvite(url, '地址');
-                                })
-                              }
-                            >
-                              复制地址
-                            </button>
-                          </div>
-                        ))}
-                        <button
-                          onClick={() =>
-                            void mutate(async () => {
-                              await copyInvite(invite.pairingCode ?? '', '配对码');
-                            })
-                          }
-                        >
-                          复制配对码
-                        </button>
-                      </div>
-                    ) : (
-                      <p className="details-caption">{invite.message}</p>
-                    ))}
-                  {inviteMessage && (
-                    <p className="details-caption" role="status">
-                      {inviteMessage}
-                    </p>
-                  )}
+                <div className="panel-row">
+                  <span className="panel-row-title">可用能力</span>
+                  <span>{data.computer.capabilities.length ? data.computer.capabilities.join(' · ') : '暂无'}</span>
                 </div>
-              </>
+                <a className="panel-row panel-link" href="#settings/general">
+                  <span className="panel-row-title">在手机上使用</span>
+                  <span aria-hidden="true">›</span>
+                </a>
+              </div>
             )}
+            <ComputerPanel />
+            <p className="panel-caption">这是 Dailybot 所在的电脑；Bot 只能在这台电脑上运行命令，不能远程操作其他电脑。</p>
           </section>
         )}
       </div>
     </aside>
   );
+}
+
+// Reports only what the host knows: whether its environment is connected and this assistant's queued or running tasks.
+function computerState(data: Details | undefined, running: number): string {
+  if (!data) return '正在读取…';
+  if (!data.computer.connected) return '运行环境未连接';
+  return running ? `正在处理 ${running} 件事` : '空闲，随时可以开始';
 }

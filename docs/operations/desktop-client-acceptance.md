@@ -70,6 +70,23 @@
 
 独立只读审阅（2026-10-19）后的补充修改：快照保护按目录名比较（`prune_protects_the_marker_snapshot_even_when_its_path_is_spelled_differently`）；令牌查询跳过认证界面，临时钥匙串在加锁状态下查询同样立即返回且无解锁窗口；`security find-identity` 执行失败时按“没有证书”处理并退回 ad-hoc（`findSigningIdentity` 测试）；手动“检查更新”后选“稍后”，本次运行内的自动检查保留“更新到 x”入口而不是改为“上次更新失败”。
 
+## 隐藏标题栏（2026-10-19，待真实复验）
+
+用户要求像 Grok Bot 一样去掉窗口顶部单独的标题栏，红黄绿按钮直接浮在内容上。
+
+- 窗口改为 `titleBarStyle: "Overlay"`、`hiddenTitle: true`。
+- 远程宿主页面没有任何 IPC 权限，不能用 Tauri 的 `data-tauri-drag-region`（它通过 IPC 调用开始拖动）。改为在窗口顶部 28pt 放一条透明的原生视图（`desktop/src-tauri/src/titlebar.rs`）：按住拖动窗口，双击缩放；能力文件不变。
+- 客户端打开宿主时地址带 `?shell=desktop`，网页只在这时给顶部留出 28px：左栏内容从红黄绿按钮下方开始，顶栏、工作抽屉和详情下移；浏览器与手机布局不变。
+
+| 检查 | 结果 |
+|---|---|
+| `cargo test` | 通过，含 `host_url_marks_the_page_as_running_in_the_desktop_shell` |
+| `pnpm check` | 通过（含 `tests/shell.test.ts`） |
+| 网页 | 临时数据目录的构建产物：带 `?shell=desktop` 时顶栏高 84px、380px 窄窗口的菜单按钮在 28px 以下；不带参数时顶栏仍为 56px |
+| `pnpm tauri build --bundles app` | 通过（关闭更新包产物），`Dailybot.app` 249 MiB，二进制含 `DailybotDragStrip` 与 `?shell=desktop`；没有安装或启动 |
+
+待复验：发布后在已安装的客户端里确认红黄绿按钮位置、顶部拖动与双击缩放，以及启动页的显示。
+
 ## 待完成
 
 第 4–6 项。在这些完成之前，ROADMAP 中 R5-06 保持“第一阶段已实现，待真实验收”。

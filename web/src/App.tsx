@@ -6,8 +6,9 @@ import { api } from './api';
 import { BotCreate } from './BotCreate';
 import { BotProfile } from './BotProfile';
 import { TaskPanel } from './TaskPanel';
-import { ModelPanel } from './ModelPanel';
-import { BotDetails, type DetailsTab, type RoutineDraft } from './BotDetails';
+import { SettingsDialog, settingsHash, settingsSectionFromHash, type SettingsSectionId } from './SettingsDialog';
+import { SettingsContext, type SettingsHooks } from './settings-context';
+import { BotDetails, type RoutineDraft } from './BotDetails';
 import { deliverableTitle, type Deliverable, type DeliverableListing } from '../../src/contracts/deliverable';
 import { ResultsPanel } from './ResultsPanel';
 import { linkNeedsWeb } from './capability-view';
@@ -71,8 +72,7 @@ export function App() {
   const [importing, setImporting] = useState(false);
   const libraryInput = useRef<HTMLInputElement>(null);
   const [detailsOpen, setDetailsOpen] = useState(false);
-  const [detailsTab, setDetailsTab] = useState<DetailsTab>('Details');
-  const [modelPanel, setModelPanel] = useState(false);
+  const [settings, setSettings] = useState(() => settingsSectionFromHash(location.hash));
   // Empty until /api/status answers, so neither the connected nor the simulation UI is shown on a guess.
   const [mode, setMode] = useState('');
   // Only the host Mac may approve or stop commands; the host enforces it, this hides buttons that would get a 403.
@@ -509,6 +509,25 @@ export function App() {
     window.addEventListener('keydown', escape);
     return () => window.removeEventListener('keydown', escape);
   }, []);
+  useEffect(() => {
+    const follow = () => setSettings(settingsSectionFromHash(location.hash));
+    window.addEventListener('hashchange', follow);
+    return () => window.removeEventListener('hashchange', follow);
+  }, []);
+  function openSettings(section: SettingsSectionId) {
+    location.hash = settingsHash(section);
+  }
+  const closeSettings = useCallback(() => {
+    history.replaceState(null, '', location.pathname + location.search);
+    setSettings(undefined);
+  }, []);
+  const settingsHooks: SettingsHooks = {
+    theme,
+    onTheme: next => { setTheme(next); saveTheme(next); applyTheme(next); },
+    showAll,
+    onToggleShowAll: () => setShowAll(!showAll),
+    onModelsChanged: () => void refresh(),
+  };
   const delegationBots = current ? eligibleDelegationBots(current, bots) : [];
   return <div className="app-shell">
     <a className="skip-link" href="#chat-composer">跳到消息输入</a>
@@ -520,13 +539,9 @@ export function App() {
       open={mobileNav}
       showAll={showAll}
       status={modelStatus(mode, new Date(), liveOutcome)}
-      theme={theme}
-      onTheme={next => { setTheme(next); saveTheme(next); applyTheme(next); }}
       onSelect={switchBot}
       onCreate={() => setCreating(true)}
-      onToggleShowAll={() => setShowAll(!showAll)}
-      onOpenModels={() => setModelPanel(true)}
-      onOpenDevices={() => { setDetailsTab('Computer'); setDetailsOpen(true); setWork(undefined); setMobileNav(false); }}
+      onOpenSettings={section => { setMobileNav(false); openSettings(section); }}
     />
     <main className="workspace"><header className="chat-header">
       <button className="mobile-menu icon-button" aria-label="打开 Bot 列表" onClick={() => setMobileNav(!mobileNav)}>
@@ -582,7 +597,7 @@ export function App() {
             onRetry={id => void retryReply(id)}
             onCancel={id => void cancelTask(id)}
             onResend={content => void sendContent(content, true)}
-            onOpenModels={() => setModelPanel(true)}
+            onOpenModels={() => openSettings('usage')}
             mode={mode}
             connectCardHidden={connectPromptHidden}
             onHideConnectCard={() => setConnectPromptHidden(true)}
@@ -674,7 +689,7 @@ export function App() {
             此 Bot 已归档，聊天记录仍保留。<button onClick={() => setEditing(true)}>恢复 Bot</button>
           </div>
         ) : <div className="composer-shell">
-          <SimulationStrip mode={mode} onConnect={() => setModelPanel(true)} />
+          <SimulationStrip mode={mode} onConnect={() => openSettings('usage')} />
           <form className="composer" onSubmit={send}>
             <ComposerMenu
               isMain={current?.isMain ?? false}
@@ -732,15 +747,12 @@ export function App() {
     )}
     {detailsOpen && current && (
       <BotDetails
-        key={`${current.botId}:${routineDraft?.taskId ?? ''}:${detailsTab}`}
-        initialTab={detailsTab}
+        key={`${current.botId}:${routineDraft?.taskId ?? ''}`}
         bot={current}
         tasks={chat?.tasks ?? []}
         routineDraft={routineDraft}
-        onClose={() => { setDetailsOpen(false); setRoutineDraft(undefined); setDetailsTab('Details'); }}
-        onUpdated={onUpdated}
-        onRetry={id => void retryReply(id)}
-        retryingTaskId={retryingTaskId}
+        onClose={() => { setDetailsOpen(false); setRoutineDraft(undefined); }}
+        onEdit={() => setEditing(true)}
         onOpenTask={openTask}
       />
     )}
@@ -752,6 +764,10 @@ export function App() {
     {editing && current && (
       <BotProfile key={`${current.botId}:${current.profileVersion}`} bot={current} onClose={() => setEditing(false)} onUpdated={onUpdated}/>
     )}
-    {modelPanel && <ModelPanel onClose={() => setModelPanel(false)} onChanged={() => void refresh()}/>}
+    {settings && (
+      <SettingsContext.Provider value={settingsHooks}>
+        <SettingsDialog section={settings} onSection={openSettings} onClose={closeSettings}/>
+      </SettingsContext.Provider>
+    )}
   </div>;
 }

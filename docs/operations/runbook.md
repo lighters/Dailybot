@@ -7,7 +7,8 @@
 - 默认地址 `http://127.0.0.1:4317`，监听本机；可按 [跨设备说明](device-access.md) 启用私网配对，不支持公网部署。
 - 数据目录默认 `.dailybot/`；`DAILYBOT_DATA_DIR` 可指定独立目录。后台服务用 `pnpm service install --data-dir <绝对路径> --no-import` 切到另一个数据目录（例如干净的个人环境），`pnpm service status` 与详情“运行设备”页的“环境”显示目录名；之后不带 `--data-dir` 再次 `install` 会切回默认目录，不会提示。`DAILYBOT_PORT` 可指定端口，改变端口时需同步 API origin allowlist。`pnpm dev` 后端默认 4318（`pnpm start` 与后台服务为 4317），`DAILYBOT_PORT` 始终优先；Vite 代理默认指向 4318。
 - 搜索服务配置：`DAILYBOT_SEARCH_PROVIDER`（`faux` / `serpapi` / `bing`）；真实提供方需配置 `DAILYBOT_SEARCH_API_KEY`；未配置时 `web_search` 工具自动对模型屏蔽。
-- 天气查询：使用真实模型、能用工具的任务（主助手、专业 Bot、交办子任务、Routine）都有只读工具 `weather_forecast`，数据来自 [Open-Meteo](https://open-meteo.com/)，无需 Key 或配置，不受 Bot 的 web 开关影响。每次运行最多查询 4 次，记录在 `capability_calls`（`weather.forecast`）。Open-Meteo 是境外服务，跟随上面的代理设置；网络不通时 Bot 回答“天气服务暂时不可用”。没有给城市时 Bot 先追问。设计见 [天气查询工具设计](../design/2026-10-19-weather-tool-design.md)。
+- 天气查询：使用真实模型、能用工具的任务（主助手、专业 Bot、交办子任务、Routine）都有只读工具 `weather_forecast`，数据来自 [Open-Meteo](https://open-meteo.com/)，无需 Key 或配置，不受 Bot 的 web 开关影响。每次运行最多查询 4 次，记录在 `capability_calls`（`weather.forecast`）。Open-Meteo 是境外服务，跟随上面的代理设置；网络不通时 Bot 回答“天气服务暂时不可用”。没有给城市时先用该助手记忆里的城市，记忆里也没有才追问。设计见 [天气查询工具设计](../design/2026-10-19-weather-tool-design.md)。
+- 模型提议记忆：使用真实模型的用户聊天（主助手与专业 Bot）有工具 `propose_memory`，用户说出关于自己的长期事实（如所在城市）时生成与“记住……”相同的待确认记忆卡，点确认才保存。指令必须摘自本轮用户消息，每轮最多一张，与已有或待确认记忆重复时不生成。记忆按助手隔离：在 Daily 记住的城市，专业 Bot 看不到。设计见 [模型提议记忆设计](../design/2026-10-19-propose-memory-design.md)。
 - 事件流接口：`/api/events?after=<seq>` 支持单调递增事件及 `Last-Event-ID` 断线补齐；包含 `event: delta` 流式文本推送。
 - 启动时打开独占 SQLite 宿主锁；若目录被占用则拒绝启动。进程退出或强杀后 OS 自动释放锁。
 
@@ -320,7 +321,7 @@ codesign -dvv /Applications/Dailybot.app
 
 ## 新版工作台
 
-首次访问直接进入主助手的聊天，没有入门弹窗。没有任何模型连接时，欢迎区有“先连接一个模型”卡片，输入框顶部有“模拟模式 · 回复不是真实模型”一行，左栏账户按钮带琥珀色圆点，连接后都消失。模型连接、手机配对、隐藏与归档的助手和外观（跟随系统 / 浅色 / 深色）都在左栏底部的账户菜单里；规则见 [对话优先改版](../design/2026-10-19-ui-redesign-design.md)。右栏 Details 编辑 Bot、添加间隔计划并暂停/恢复、检查或取消任务；Library 保存 Bot 独立的文字资料；Computer 查看宿主状态与手机配对。模型默认选 GPT-6.1 Sol，已有任务保留原模型快照。
+首次访问直接进入主助手的聊天，没有入门弹窗。没有任何模型连接时，欢迎区有“先连接一个模型”卡片，输入框顶部有“模拟模式 · 回复不是真实模型”一行，左栏账户按钮带琥珀色圆点，连接后都消失。左栏底部的账户菜单打开设置：通用（外观、隐藏与归档的助手、手机配对）、用量与预算（模型连接、请求预算）、更新（版本；在 Mac 客户端里还能检查更新），Mac 客户端也可以按 ⌘,；规则见 [对话优先改版](../design/2026-10-19-ui-redesign-design.md)。右栏 Details 编辑 Bot、添加间隔计划并暂停/恢复、检查或取消任务；Library 保存 Bot 独立的文字资料；Computer 查看宿主状态与手机配对。模型默认选 GPT-6.1 Sol，已有任务保留原模型快照。
 
 Library 在新任务中提供最近六条资料，每条最多 2000 字，作为参考背景而非工具权限。删除资料不改变已经提交的任务快照。计划支持固定间隔（5 分钟至 30 天）、每天、工作日、指定星期、多时间点和一次性提醒；重启后错过的多个周期合并为一次待执行任务；通过稳定发生标识防止重复提交。归档时不再触发新计划，恢复时检查计划暂停状态。计划可在聊天中自然语言创建、查看、暂停、恢复、修改和软删除。当前仅支持上海时区，没有 Webhook 或桌面操作自动化；文件导入仅支持本地 UTF-8 文本。宿主持续运行且保持唤醒时才能定时触发。
 

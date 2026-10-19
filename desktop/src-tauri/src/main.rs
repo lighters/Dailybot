@@ -1,6 +1,9 @@
+mod client_links;
 mod feed;
 mod host;
 mod startup;
+#[cfg(target_os = "macos")]
+mod titlebar;
 mod token;
 mod tray;
 mod update_state;
@@ -8,7 +11,9 @@ mod updater;
 
 use std::process::ExitCode;
 
-use tauri::{AppHandle, Manager, RunEvent, WindowEvent};
+use tauri::{AppHandle, Manager, RunEvent, WebviewWindowBuilder, WindowEvent};
+
+use client_links::{client_action, ClientAction};
 
 const LAUNCH_FAILED: &str = "Dailybot 无法启动";
 
@@ -17,6 +22,33 @@ pub fn show_main_window(app: &AppHandle) {
         let _ = window.show();
         let _ = window.set_focus();
     }
+}
+
+// The main window is built here rather than from the config alone so its navigation hook can answer the
+// host page's client links (see client_links.rs) without giving the remote page any IPC.
+fn build_main_window(app: &AppHandle) -> tauri::Result<tauri::WebviewWindow> {
+    let config = app
+        .config()
+        .app
+        .windows
+        .iter()
+        .find(|window| window.label == startup::MAIN_WINDOW)
+        .cloned()
+        .ok_or(tauri::Error::WindowNotFound)?;
+    let handle = app.clone();
+    WebviewWindowBuilder::from_config(app, &config)?
+        .on_navigation(move |url| match client_action(url) {
+            Some(ClientAction::CheckUpdates) => {
+                updater::check_now(&handle);
+                false
+            }
+            Some(ClientAction::UpdateSettings) => {
+                tray::open_settings(&handle);
+                false
+            }
+            None => true,
+        })
+        .build()
 }
 
 fn main() -> ExitCode {
@@ -36,6 +68,9 @@ fn main() -> ExitCode {
         ])
         .setup(|app| {
             tray::build(app)?;
+            let window = build_main_window(app.handle())?;
+            #[cfg(target_os = "macos")]
+            titlebar::install_drag_strip(&window);
             startup::begin(app.handle());
             Ok(())
         })

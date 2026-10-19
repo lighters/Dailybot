@@ -185,10 +185,34 @@ fn confirm_takeover(app: &AppHandle) -> bool {
         .blocking_show()
 }
 
+// The query tells the page it sits under the hidden title bar, so it keeps the top band free for the window controls.
+fn host_url(port: u16) -> Result<Url, String> {
+    Url::parse(&format!("{HOST_ORIGIN}:{port}/?shell=desktop")).map_err(|_| BAD_ADDRESS.to_string())
+}
+
+pub fn is_host_page(url: &Url) -> bool {
+    url.as_str().starts_with(HOST_ORIGIN)
+}
+
 fn open_host(app: &AppHandle, port: u16) -> Result<(), String> {
-    let url = Url::parse(&format!("{HOST_ORIGIN}:{port}")).map_err(|_| BAD_ADDRESS.to_string())?;
+    let url = host_url(port)?;
     let window = app
         .get_webview_window(MAIN_WINDOW)
         .ok_or_else(|| WINDOW_MISSING.to_string())?;
     window.navigate(url).map_err(|_| WINDOW_MISSING.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn host_url_marks_the_page_as_running_in_the_desktop_shell() {
+        let url = host_url(4317).expect("valid port");
+        assert_eq!(url.as_str(), "http://127.0.0.1:4317/?shell=desktop");
+        assert!(is_host_page(&url));
+        assert!(!is_host_page(
+            &Url::parse("tauri://localhost/index.html").expect("valid url")
+        ));
+    }
 }

@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { api } from './api';
 import { eventsTouch, subscribeProductEvents } from './events';
 import { TIER_LABELS } from './ModelUsage';
+import { useSettingsHooks } from './settings-context';
 
 type Tier = keyof typeof TIER_LABELS;
 type Candidate = { providerId: string; modelId: string };
@@ -185,7 +186,8 @@ function RoutingSummary({ routing }: { routing: ModelState['routing'] }) {
   );
 }
 
-export function ModelPanel({ onClose, onChanged }: { onClose: () => void; onChanged: () => void }) {
+export function UsageSettings() {
+  const { onModelsChanged: onChanged } = useSettingsHooks();
   const [state, setState] = useState<ModelState>();
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -272,135 +274,126 @@ export function ModelPanel({ onClose, onChanged }: { onClose: () => void; onChan
   const visible = (state?.connections ?? []).filter(
     c => !query || c.name.toLowerCase().includes(query) || c.providerId.toLowerCase().includes(query),
   );
+  const budget = (event: FormEvent) => {
+    event.preventDefault();
+    void action('/api/models/budget', {
+      dailyLiveRequests: dailyLimit,
+      perTaskRequests: taskLimit,
+      maxConcurrentRequests: maxConcurrent,
+    }).then(saved => {
+      if (saved) budgetDirty.current = false;
+    });
+  };
+  const toggleSummary = () => {
+    contextDirty.current = true;
+    const next = !autoSummary;
+    setAutoSummary(next);
+    void action('/api/models/context', { autoSummary: next }).then(saved => {
+      if (saved) contextDirty.current = false;
+    });
+  };
+  if (!state) return error ? <p className="error" role="alert">{error}</p> : <p className="settings-note">{LOADING}</p>;
   return (
-    <div className="modal-backdrop">
-      <section className="modal" role="dialog" aria-modal="true" aria-labelledby="model-title">
-        <button className="close" aria-label="关闭模型设置" onClick={onClose}>
-          ×
-        </button>
-        <h2 id="model-title">模型连接</h2>
-        <p className="muted">连接模型账号后，Dailybot 会为每个任务自动选用合适的模型。授权由 Pi 处理。</p>
-        {!state && !error && <p className="small muted">{LOADING}</p>}
-        {state && <ConnectionsOverview state={state} />}
-        {state && <h3>模型服务</h3>}
-        {state && (
-          <label>
-            搜索模型服务
+    <>
+      <section className="settings-group">
+        <h3>今天</h3>
+        <div className="settings-card settings-card-padded"><ConnectionsOverview state={state} /></div>
+      </section>
+      <section className="settings-group">
+        <h3>模型服务</h3>
+        <div className="settings-card">
+          <label className="settings-row settings-search">
+            <span className="settings-row-text"><strong>查找模型服务</strong></span>
             <input type="search" value={search} onChange={e => setSearch(e.target.value)} />
           </label>
-        )}
-        <ul className="connection-list">
-          {visible.map(connection => (
-            <ConnectionRow
-              key={connection.providerId}
-              connection={connection}
-              busy={busy}
-              login={state?.login ?? { status: 'idle' }}
-              onLogin={() => void action(`${connectionUrl(connection.providerId)}/login`, { type: 'oauth' })}
-              onApiKey={async key => {
-                await action(`${connectionUrl(connection.providerId)}/api-key`, { key });
-              }}
-              onDisconnect={() => void action(connectionUrl(connection.providerId), undefined, 'DELETE')}
-              onCallback={callbackUrl => void action(`${connectionUrl(connection.providerId)}/login/callback`, { callbackUrl })}
-              onCancel={() => void action(`${connectionUrl(connection.providerId)}/login/cancel`, {})}
-            />
-          ))}
-        </ul>
-        <form
-          className="model-budget-form"
-          onSubmit={e => {
-            e.preventDefault();
-            void action('/api/models/budget', {
-              dailyLiveRequests: dailyLimit,
-              perTaskRequests: taskLimit,
-              maxConcurrentRequests: maxConcurrent,
-            }).then(saved => {
-              if (saved) budgetDirty.current = false;
-            });
-          }}
-        >
-          <h3>请求预算</h3>
-          <div className="model-budget-fields">
-            <label>
-              每日真实请求上限
-              <input
-                type="number"
-                min={0}
-                max={100000}
-                step={1}
-                required
-                value={dailyLimit}
-                onChange={e => {
-                  budgetDirty.current = true;
-                  setDailyLimit(Number(e.target.value));
+          <ul className="connection-list">
+            {visible.map(connection => (
+              <ConnectionRow
+                key={connection.providerId}
+                connection={connection}
+                busy={busy}
+                login={state.login}
+                onLogin={() => void action(`${connectionUrl(connection.providerId)}/login`, { type: 'oauth' })}
+                onApiKey={async key => {
+                  await action(`${connectionUrl(connection.providerId)}/api-key`, { key });
                 }}
+                onDisconnect={() => void action(connectionUrl(connection.providerId), undefined, 'DELETE')}
+                onCallback={callbackUrl => void action(`${connectionUrl(connection.providerId)}/login/callback`, { callbackUrl })}
+                onCancel={() => void action(`${connectionUrl(connection.providerId)}/login/cancel`, {})}
               />
-            </label>
-            <label>
-              每个任务请求上限
-              <input
-                type="number"
-                min={1}
-                max={1000}
-                step={1}
-                required
-                value={taskLimit}
-                onChange={e => {
-                  budgetDirty.current = true;
-                  setTaskLimit(Number(e.target.value));
-                }}
-              />
-            </label>
-            <label>
-              最大并发请求数
-              <input
-                type="number"
-                min={1}
-                max={8}
-                step={1}
-                required
-                value={maxConcurrent}
-                onChange={e => {
-                  budgetDirty.current = true;
-                  setMaxConcurrent(Number(e.target.value));
-                }}
-              />
-            </label>
-          </div>
-          <p className="small muted">
-            每天按上海时间 00:00 重置今日计数，累计计数保留。失败的真实请求也计入预算。每日上限设为 0
-            会停止真实请求；预算持久保存，新任务使用当前的每任务上限；并发控制同时发起的模型请求数（1–8，默认 2），聊天优先出队。
-          </p>
-          <button className="primary wide" disabled={busy || !state}>
-            保存预算
-          </button>
-        </form>
-        <div className="model-context-section">
-          <h3>上下文管理</h3>
-          <label className="model-context-toggle">
-            <input
-              type="checkbox"
-              checked={autoSummary}
-              disabled={busy || !state}
-              onChange={e => {
-                contextDirty.current = true;
-                const next = e.target.checked;
-                setAutoSummary(next);
-                void action('/api/models/context', { autoSummary: next }).then(saved => {
-                  if (saved) contextDirty.current = false;
-                });
-              }}
-            />
-            Bot 滚动摘要
-          </label>
-          <p className="small muted">开启后，当历史消息超过 40 条时自动生成摘要并缩短历史记录，会消耗模型请求预算。</p>
+            ))}
+          </ul>
         </div>
-        {error && (
-          <p className="error" role="alert">
-            {error}
-          </p>
-        )}
       </section>
-    </div>
+      <form className="settings-group" onSubmit={budget}>
+        <h3>预算</h3>
+        <div className="settings-card">
+          <BudgetRow
+            label="每日真实请求上限"
+            hint="上海时间 0 点重置；设为 0 会停止真实请求，失败的请求也计入"
+            value={dailyLimit}
+            min={0}
+            max={100000}
+            onChange={value => { budgetDirty.current = true; setDailyLimit(value); }}
+          />
+          <BudgetRow
+            label="每个任务上限"
+            hint="新任务使用；正在执行的任务保留提交时的上限"
+            value={taskLimit}
+            min={1}
+            max={1000}
+            onChange={value => { budgetDirty.current = true; setTaskLimit(value); }}
+          />
+          <BudgetRow
+            label="同时进行的请求"
+            hint="1–8，默认 2"
+            value={maxConcurrent}
+            min={1}
+            max={8}
+            onChange={value => { budgetDirty.current = true; setMaxConcurrent(value); }}
+          />
+          <div className="settings-row">
+            <div className="settings-row-text"><small>修改后保存才生效</small></div>
+            <div className="settings-row-control"><button className="settings-button" disabled={busy}>保存预算</button></div>
+          </div>
+        </div>
+      </form>
+      <section className="settings-group">
+        <h3>上下文</h3>
+        <div className="settings-card">
+          <div className="settings-row">
+            <div className="settings-row-text">
+              <strong>长对话自动摘要</strong>
+              <small>历史超过 40 条时自动生成摘要并缩短，会消耗请求预算</small>
+            </div>
+            <div className="settings-row-control">
+              <button
+                type="button"
+                className="switch"
+                role="switch"
+                aria-checked={autoSummary}
+                aria-label="长对话自动摘要"
+                disabled={busy}
+                onClick={toggleSummary}
+              />
+            </div>
+          </div>
+        </div>
+      </section>
+      {error && <p className="error" role="alert">{error}</p>}
+    </>
+  );
+}
+
+type BudgetRowProps = { label: string; hint: string; value: number; min: number; max: number; onChange: (value: number) => void };
+
+function BudgetRow({ label, hint, value, min, max, onChange }: BudgetRowProps) {
+  return (
+    <label className="settings-row">
+      <span className="settings-row-text"><strong>{label}</strong><small>{hint}</small></span>
+      <span className="settings-row-control">
+        <input type="number" min={min} max={max} step={1} required value={value} onChange={e => onChange(Number(e.target.value))} />
+      </span>
+    </label>
   );
 }
