@@ -218,6 +218,14 @@ test('uninstall boots out and removes the plist but keeps data and logs', async 
   expect(calls.some((args) => args[0] === 'bootout')).toBe(true);
 });
 
+test('uninstall reports the installed custom data directory', async () => {
+  const manager = new ServiceManager(deps());
+  const personal = join(home, 'Library', 'Application Support', 'Dailybot', 'personal env');
+  await manager.install({ ...lanOff, dataDir: personal });
+  expect((await manager.uninstall()).dataDir).toBe(personal);
+  expect(existsSync(personal)).toBe(true);
+});
+
 test('status reports running state, version and restart-needed', async () => {
   const manager = new ServiceManager(deps());
   await manager.install(lanOff);

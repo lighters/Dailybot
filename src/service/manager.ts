@@ -147,10 +147,12 @@ export class ServiceManager {
   }
 
   async uninstall(): Promise<{ removed: boolean; dataDir: string; logDir: string }> {
+    // Read before removing the plist: it is the only record of a custom data directory.
+    const dataDir = installedConfig(this.paths.plist)?.dataDir ?? this.paths.dataDir;
     if ((await this.launchdState()).loaded) await this.bootoutAndWait();
     const removed = existsSync(this.paths.plist);
     rmSync(this.paths.plist, { force: true });
-    return { removed, dataDir: this.paths.dataDir, logDir: this.paths.logDir };
+    return { removed, dataDir, logDir: this.paths.logDir };
   }
 
   async start(): Promise<ServiceStatus> {
