@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { nextTheme, readTheme, saveTheme, THEME_LABELS } from '../web/src/theme';
+import { readTheme, saveTheme, THEME_LABELS, THEMES } from '../web/src/theme';
 
 function memoryStorage(): Storage {
   const values = new Map<string, string>();
@@ -34,8 +34,8 @@ describe('appearance preference', () => {
     expect(() => saveTheme('light')).not.toThrow();
   });
 
-  it('cycles system, light and dark with Chinese labels', () => {
-    expect([nextTheme('system'), nextTheme('light'), nextTheme('dark')]).toEqual(['light', 'dark', 'system']);
+  it('offers system, light and dark with Chinese labels', () => {
+    expect(THEMES).toEqual(['system', 'light', 'dark']);
     expect(THEME_LABELS).toEqual({ system: '跟随系统', light: '浅色', dark: '深色' });
   });
 });

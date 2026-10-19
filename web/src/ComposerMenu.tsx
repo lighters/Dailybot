@@ -1,5 +1,5 @@
 import { useRef } from 'react';
-import { Icon } from './icons';
+import { Icon, type IconName } from './icons';
 import { useDismiss } from './popover';
 
 type ComposerMenuProps = {
@@ -12,6 +12,17 @@ type ComposerMenuProps = {
   onStarters: () => void;
   onDelegate: () => void;
 };
+
+type MenuItemProps = { icon: IconName; label: string; hint: string; onClick: () => void };
+
+function MenuItem({ icon, label, hint, onClick }: MenuItemProps) {
+  return (
+    <button type="button" role="menuitem" onClick={onClick}>
+      <Icon name={icon}/>
+      <span className="menu-text"><strong>{label}</strong><small>{hint}</small></span>
+    </button>
+  );
+}
 
 export function ComposerMenu(props: ComposerMenuProps) {
   const { open, onClose } = props;
@@ -36,11 +47,9 @@ export function ComposerMenu(props: ComposerMenuProps) {
       </button>
       {open && (
         <div className="composer-menu-list" role="menu">
-          <button type="button" role="menuitem" onClick={choose(props.onAddFile)}><Icon name="plus"/>添加资料</button>
-          <button type="button" role="menuitem" onClick={choose(props.onStarters)}><Icon name="spark"/>常用任务</button>
-          {props.isMain && (
-            <button type="button" role="menuitem" onClick={choose(props.onDelegate)}><Icon name="bot"/>交给助手</button>
-          )}
+          <MenuItem icon="plus" label="添加资料" hint="PDF、Word 或文本" onClick={choose(props.onAddFile)}/>
+          <MenuItem icon="spark" label="常用任务" hint="按这个助手的职责起步" onClick={choose(props.onStarters)}/>
+          {props.isMain && <MenuItem icon="bot" label="交给助手" hint="让专业助手负责一部分" onClick={choose(props.onDelegate)}/>}
         </div>
       )}
     </div>

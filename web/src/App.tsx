@@ -28,7 +28,7 @@ import { LIBRARY_CONTEXT_NOTES, selectContextNotes } from '../../src/contracts/l
 import { LibraryChooser } from './LibraryChooser';
 import { AttachmentChips } from './AttachmentChips';
 import { ComposerMenu } from './ComposerMenu';
-import { applyTheme, nextTheme, readTheme, saveTheme } from './theme';
+import { applyTheme, readTheme, saveTheme } from './theme';
 
 /** Routine names are limited to 60 characters by the routine form and API. */
 const ROUTINE_NAME_MAX = 60;
@@ -505,7 +505,7 @@ export function App() {
       showAll={showAll}
       status={modelStatus(mode, new Date(), liveOutcome)}
       theme={theme}
-      onCycleTheme={() => { const next = nextTheme(theme); setTheme(next); saveTheme(next); applyTheme(next); }}
+      onTheme={next => { setTheme(next); saveTheme(next); applyTheme(next); }}
       onSelect={switchBot}
       onCreate={() => setCreating(true)}
       onToggleShowAll={() => setShowAll(!showAll)}

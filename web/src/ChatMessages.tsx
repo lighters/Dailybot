@@ -313,7 +313,7 @@ function RunningTask({ task, bot, steps, partialText, cancelling, onCancel }: Ru
       )}
       <div className="working">
         <span className="working-dots"><i /><i /><i /></span>
-        {bot.name} 正在处理 <span>任务会持续保存</span>
+        <span className="shimmer-text">{bot.name} 正在处理</span> <span>任务会持续保存</span>
         <button
           className="inline-cancel-button"
           aria-label="停止这项任务"

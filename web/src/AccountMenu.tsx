@@ -2,7 +2,7 @@ import { useRef } from 'react';
 import type { ModelStatus } from './ModelStatusNote';
 import { Icon } from './icons';
 import { useDismiss } from './popover';
-import { THEME_LABELS, type Theme } from './theme';
+import { THEME_LABELS, THEMES, type Theme } from './theme';
 
 type AccountMenuProps = {
   status: ModelStatus;
@@ -14,8 +14,10 @@ type AccountMenuProps = {
   onOpenModels: () => void;
   onOpenDevices: () => void;
   onToggleShowAll: () => void;
-  onCycleTheme: () => void;
+  onTheme: (theme: Theme) => void;
 };
+
+const THEME_ICONS = { system: 'contrast', light: 'sun', dark: 'moon' } as const;
 
 // The button flags only states that need the user: no model, or a model that just failed.
 function dotLabel(status: ModelStatus): string {
@@ -50,12 +52,21 @@ export function AccountMenu(props: AccountMenuProps) {
             <Icon name="archive"/>
             <span className="account-menu-label">{props.showAll ? '只显示活跃的助手' : '显示隐藏与归档的助手'}</span>
           </button>
-          {/* Cycling keeps the menu open so the change can be seen and repeated. */}
-          <button role="menuitem" onClick={props.onCycleTheme}>
-            <Icon name="contrast"/>
+          {/* Picking an appearance keeps the menu open so the change can be seen and compared. */}
+          <div className="account-theme">
             <span className="account-menu-label">外观</span>
-            <span className="account-menu-status">{THEME_LABELS[props.theme]}</span>
-          </button>
+            <div className="segmented" role="group" aria-label="外观">
+              {THEMES.map(theme => (
+                <button
+                  key={theme}
+                  aria-label={THEME_LABELS[theme]}
+                  title={THEME_LABELS[theme]}
+                  aria-pressed={props.theme === theme}
+                  onClick={() => props.onTheme(theme)}
+                ><Icon name={THEME_ICONS[theme]}/></button>
+              ))}
+            </div>
+          </div>
         </div>
       )}
       <button

@@ -308,7 +308,7 @@ describe('first-launch prompt to connect a model', () => {
 describe('account menu', () => {
   const menu = (status: ModelStatus, open = false) => renderToStaticMarkup(createElement(AccountMenu, {
     status, open, showAll: false, theme: 'system', onToggle() {}, onClose() {}, onOpenModels() {}, onOpenDevices() {},
-    onToggleShowAll() {}, onCycleTheme() {},
+    onToggleShowAll() {}, onTheme() {},
   }));
   it('flags simulation and model failures on the account button only', () => {
     const simulation = menu({ text: '模拟模式', tone: 'simulation' });
@@ -320,9 +320,13 @@ describe('account menu', () => {
   it('lists the model status and settings when open', () => {
     const html = menu({ text: '已连接 · 最近回复正常 14:30', tone: 'ok' }, true);
     expect(html).toContain('role="menu"');
-    for (const label of ['模型', '已连接 · 最近回复正常 14:30', '在手机上使用', '显示隐藏与归档的助手', '外观', '跟随系统']) {
+    for (const label of ['模型', '已连接 · 最近回复正常 14:30', '在手机上使用', '显示隐藏与归档的助手', '外观']) {
       expect(html).toContain(label);
     }
+    // Appearance is a segmented choice, not a cycle: every option is visible and the current one is pressed.
+    expect(html).toMatch(/aria-label="跟随系统"[^>]*aria-pressed="true"/u);
+    expect(html).toMatch(/aria-label="浅色"[^>]*aria-pressed="false"/u);
+    expect(html).toMatch(/aria-label="深色"[^>]*aria-pressed="false"/u);
     expect(menu({ text: '', tone: 'ok' })).not.toContain('role="menu"');
   });
 });
@@ -333,8 +337,9 @@ describe('composer plus menu', () => {
   }));
   it('offers files and starters everywhere, and delegation only on the main assistant', () => {
     expect(menu(true)).toContain('aria-label="添加资料、常用任务或交给助手"');
-    for (const label of ['添加资料', '常用任务', '交给助手']) expect(menu(true)).toContain(`</svg>${label}`);
+    for (const label of ['添加资料', '常用任务', '交给助手']) expect(menu(true)).toContain(`<strong>${label}</strong>`);
+    for (const hint of ['PDF、Word 或文本', '按这个助手的职责起步', '让专业助手负责一部分']) expect(menu(true)).toContain(hint);
     expect(menu(false)).toContain('常用任务');
-    expect(menu(false)).not.toContain('</svg>交给助手');
+    expect(menu(false)).not.toContain('<strong>交给助手</strong>');
   });
 });

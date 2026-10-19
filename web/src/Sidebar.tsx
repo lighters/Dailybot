@@ -20,7 +20,7 @@ type SidebarProps = {
   onToggleShowAll: () => void;
   onOpenModels: () => void;
   onOpenDevices: () => void;
-  onCycleTheme: () => void;
+  onTheme: (theme: Theme) => void;
 };
 
 // Main assistant first, then pinned Bots; hidden and archived ones only when asked for.
@@ -74,7 +74,7 @@ export function Sidebar(props: SidebarProps) {
         onOpenModels={props.onOpenModels}
         onOpenDevices={props.onOpenDevices}
         onToggleShowAll={props.onToggleShowAll}
-        onCycleTheme={props.onCycleTheme}
+        onTheme={props.onTheme}
       />
     </nav>
   );
