@@ -1,0 +1,331 @@
+import { createHash, randomUUID } from 'node:crypto';
+import { existsSync, realpathSync } from 'node:fs';
+import { isAbsolute, join, normalize, resolve } from 'node:path';
+import { AppError, type TaskRecord } from '../contracts/domain.js';
+import { unavailable } from '../evidence/service.js';
+import type { ProductStore } from '../storage/product-store.js';
+import { CommandStore, TERMINAL_STATUSES, type CommandOrigin, type CommandRun, type CommandStatus } from './commands.js';
+import type { ExecutorPort } from './executor.js';
+import { flagCommand, type RiskPaths } from './risk.js';
+import { readComputerSettings, updateComputerSettings } from './settings.js';
+
+export const COMMANDS_PER_RUN = 8;
+export const UNATTENDED_APPROVAL_MS = 600_000;
+const COMMAND_MAX_LENGTH = 4_000;
+const REASON_MAX_LENGTH = 200;
+const CALL_NAME = 'computer.command';
+const ID_LENGTH = 22;
+
+export const COMMAND_ERRORS = {
+  off: '本机执行已关闭，可在设置 → 电脑中打开',
+  cwd: '工作目录必须在你的主目录内',
+  limit: '本次任务的命令次数已用完',
+  denied: '用户拒绝了这条命令',
+  expired: '确认已过期，命令没有运行',
+  cancelled: '命令已停止',
+  startFailed: '命令无法启动',
+  interrupted: '宿主在命令运行期间中断，结果未知；请先检查实际状态',
+  invalid: '命令或说明无效',
+  handled: '这条命令已处理',
+} as const;
+
+export type CommandDecision = 'allow_once' | 'always' | 'deny' | 'never';
+export interface CommandToolResult {
+  status: CommandStatus;
+  exitCode?: number;
+  durationMs?: number;
+  output?: string;
+  outputTruncated?: boolean;
+  error?: string;
+}
+
+export interface ComputerDependencies {
+  store: ProductStore;
+  tasks: { get(id: string): TaskRecord };
+  executor: ExecutorPort;
+  home: string;
+  dataDir: string;
+  updatesDir: string;
+}
+
+interface CommandInput {
+  command: string;
+  reason: string;
+  cwd?: string;
+}
+
+function parseInput(args: unknown): CommandInput | undefined {
+  if (!args || typeof args !== 'object' || Array.isArray(args)) return undefined;
+  const value = args as Record<string, unknown>;
+  const command = typeof value.command === 'string' ? value.command.trim() : '';
+  const reason = typeof value.reason === 'string' ? value.reason.trim() : '';
+  if (!command || command.length > COMMAND_MAX_LENGTH || command.includes('\0')) return undefined;
+  if (!reason || reason.length > REASON_MAX_LENGTH) return undefined;
+  if (value.cwd !== undefined && typeof value.cwd !== 'string') return undefined;
+  return { command, reason, cwd: typeof value.cwd === 'string' ? value.cwd.trim() || undefined : undefined };
+}
+
+function inside(path: string, root: string): boolean {
+  return path === root || path.startsWith(`${root}/`);
+}
+
+function originOf(task: TaskRecord): CommandOrigin {
+  return task.origin === 'routine' || task.origin === 'delegation' ? task.origin : 'chat';
+}
+
+function durationOf(run: CommandRun): number | undefined {
+  if (!run.startedAt || !run.finishedAt) return undefined;
+  return Date.parse(run.finishedAt) - Date.parse(run.startedAt);
+}
+
+/**
+ * Records each command before it runs, asks for approval according to the user's setting, then runs it.
+ * The command_runs row is the durable truth: waiting, retries of the same tool call and recovery all read it.
+ */
+export class ComputerCapability {
+  readonly commands: CommandStore;
+  private readonly waiters = new Map<string, Set<() => void>>();
+  private readonly controllers = new Map<string, AbortController>();
+  private queue: Promise<unknown> = Promise.resolve();
+
+  constructor(private readonly deps: ComputerDependencies) {
+    this.commands = new CommandStore(deps.store);
+  }
+
+  private get riskPaths(): RiskPaths {
+    return { home: this.deps.home, dataDir: this.deps.dataDir, updatesDir: this.deps.updatesDir };
+  }
+
+  async run(args: unknown, runId: string, callId: string, signal?: AbortSignal): Promise<CommandToolResult> {
+    let task: TaskRecord;
+    try {
+      task = this.deps.tasks.get(runId);
+    } catch {
+      return unavailable();
+    }
+    if (!task || task.cancellationPending || task.status === 'cancelled') return unavailable();
+    const id = createHash('sha256').update(`${runId}:${callId}`).digest('base64url').slice(0, ID_LENGTH);
+    const existing = this.commands.get(id);
+    const run = existing ?? this.admit(id, task, args);
+    if (!('taskId' in run)) return run;
+    return this.follow(run, signal);
+  }
+
+  private admit(id: string, task: TaskRecord, args: unknown): CommandRun | CommandToolResult {
+    const settings = readComputerSettings(this.deps.store);
+    if (settings.execution === 'off') return { status: 'denied', error: COMMAND_ERRORS.off };
+    const input = parseInput(args);
+    if (!input) return { status: 'denied', error: COMMAND_ERRORS.invalid };
+    const cwd = this.workingDirectory(input.cwd);
+    if (!cwd) return { status: 'denied', error: COMMAND_ERRORS.cwd };
+    const used = this.deps.store.db
+      .prepare('SELECT COUNT(*) as count FROM capability_calls WHERE run_id = ? AND name = ?')
+      .get(task.runId, CALL_NAME) as { count: number } | undefined;
+    if (Number(used?.count ?? 0) >= COMMANDS_PER_RUN) return { status: 'denied', error: COMMAND_ERRORS.limit };
+
+    const flagged = flagCommand(input.command, this.riskPaths);
+    const auto = settings.execution === 'always' && !flagged;
+    const origin = originOf(task);
+    const now = new Date();
+    const run = this.deps.store.transaction(() => {
+      this.deps.store.db
+        .prepare('INSERT INTO capability_calls(id, run_id, name, status, created_at) VALUES (?, ?, ?, ?, ?)')
+        .run(randomUUID(), task.runId, CALL_NAME, 'started', now.toISOString());
+      return this.commands.insertOnce({
+        id,
+        taskId: task.taskId,
+        runId: task.runId,
+        botId: task.botId,
+        origin,
+        command: input.command,
+        cwd,
+        reason: input.reason,
+        flagged,
+        status: auto ? 'approved' : 'pending_approval',
+        decidedBy: auto ? 'auto' : undefined,
+        expiresAt: !auto && origin !== 'chat' ? new Date(now.getTime() + UNATTENDED_APPROVAL_MS).toISOString() : undefined,
+        output: '',
+        outputTruncated: false,
+        createdAt: now.toISOString(),
+        updatedAt: now.toISOString(),
+      });
+    });
+    this.changed(run);
+    return run;
+  }
+
+  private workingDirectory(input: string | undefined): string | undefined {
+    const home = this.deps.home;
+    const expanded = !input || input === '~' ? home : input.startsWith('~/') ? join(home, input.slice(2)) : input;
+    const absolute = normalize(isAbsolute(expanded) ? expanded : resolve(home, expanded));
+    const real = existsSync(absolute) ? realpathSync(absolute) : absolute;
+    if (!inside(real, home)) return undefined;
+    if (inside(real, this.deps.dataDir) || inside(real, this.deps.updatesDir)) return undefined;
+    return real;
+  }
+
+  /** Drives one row to a terminal status: waits for a decision, runs it once, or reports what is already stored. */
+  private async follow(initial: CommandRun, signal?: AbortSignal): Promise<CommandToolResult> {
+    let run = initial;
+    for (;;) {
+      if (TERMINAL_STATUSES.includes(run.status)) return this.result(run);
+      if (signal?.aborted) {
+        this.cancel(run.id);
+      } else if (run.status === 'pending_approval') {
+        const expiresIn = run.expiresAt ? Date.parse(run.expiresAt) - Date.now() : undefined;
+        if (expiresIn !== undefined && expiresIn <= 0) {
+          if (this.commands.transition(run.id, ['pending_approval'], 'expired')) this.changed(run);
+        } else {
+          await this.wake(run.id, signal, expiresIn);
+        }
+      } else if (run.status === 'approved' && !this.controllers.has(run.id)) {
+        await this.execute(run, signal);
+      } else {
+        await this.wake(run.id, signal);
+      }
+      run = this.commands.get(run.id) as CommandRun;
+    }
+  }
+
+  private wake(id: string, signal?: AbortSignal, timeoutMs?: number): Promise<void> {
+    return new Promise(done => {
+      const set = this.waiters.get(id) ?? new Set();
+      this.waiters.set(id, set);
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const finish = () => {
+        set.delete(finish);
+        if (timer) clearTimeout(timer);
+        signal?.removeEventListener('abort', finish);
+        done();
+      };
+      set.add(finish);
+      signal?.addEventListener('abort', finish, { once: true });
+      if (timeoutMs !== undefined) timer = setTimeout(finish, timeoutMs);
+    });
+  }
+
+  private changed(run: Pick<CommandRun, 'id' | 'botId' | 'taskId'>) {
+    const current = this.commands.get(run.id);
+    this.deps.store.appendEvent({
+      type: 'command.updated',
+      botId: run.botId,
+      taskId: run.taskId,
+      data: { commandId: run.id, status: current?.status ?? 'unknown' },
+    });
+    for (const wake of [...(this.waiters.get(run.id) ?? [])]) wake();
+  }
+
+  private execute(run: CommandRun, signal?: AbortSignal): Promise<void> {
+    const controller = new AbortController();
+    this.controllers.set(run.id, controller);
+    const onAbort = () => controller.abort();
+    signal?.addEventListener('abort', onAbort, { once: true });
+    const timeoutMs = readComputerSettings(this.deps.store).commandTimeoutMinutes * 60_000;
+    const work = this.queue.then(async () => {
+      if (controller.signal.aborted) {
+        this.cancel(run.id);
+        return;
+      }
+      if (!this.commands.transition(run.id, ['approved'], 'running', { startedAt: new Date().toISOString() })) return;
+      this.changed(run);
+      const result = await this.deps.executor.run({
+        command: run.command,
+        cwd: run.cwd,
+        timeoutMs,
+        signal: controller.signal,
+        onStart: pid => this.commands.transition(run.id, ['running'], 'running', { pid }),
+        onOutput: (tail, truncated) => this.commands.setOutput(run.id, tail, truncated),
+      });
+      const status: CommandStatus = result.startFailed
+        ? 'failed'
+        : controller.signal.aborted
+          ? 'cancelled'
+          : result.timedOut
+            ? 'timed_out'
+            : result.exitCode === 0
+              ? 'succeeded'
+              : 'failed';
+      this.commands.transition(run.id, ['running'], status, {
+        finishedAt: new Date().toISOString(),
+        exitCode: result.exitCode ?? undefined,
+        signal: result.signal ?? undefined,
+        output: result.startFailed ? COMMAND_ERRORS.startFailed : result.output,
+        outputTruncated: result.outputTruncated,
+      });
+      this.settleCall(run, status);
+      this.changed(run);
+    });
+    this.queue = work.catch(() => undefined);
+    return work.finally(() => {
+      signal?.removeEventListener('abort', onAbort);
+      this.controllers.delete(run.id);
+    });
+  }
+
+  private settleCall(run: CommandRun, status: CommandStatus) {
+    this.deps.store.db
+      .prepare(
+        `UPDATE capability_calls SET status = ? WHERE id = (
+          SELECT id FROM capability_calls WHERE run_id = ? AND name = ? AND status = 'started' ORDER BY created_at LIMIT 1)`
+      )
+      .run(status === 'succeeded' ? 'succeeded' : 'failed', run.runId, CALL_NAME);
+  }
+
+  private cancel(id: string) {
+    const run = this.commands.get(id);
+    if (!run) return;
+    if (this.commands.transition(id, ['pending_approval', 'approved'], 'cancelled')) this.changed(run);
+    this.controllers.get(id)?.abort();
+  }
+
+  private result(run: CommandRun): CommandToolResult {
+    if (run.status === 'denied') return { status: 'denied', error: COMMAND_ERRORS.denied };
+    if (run.status === 'expired') return { status: 'expired', error: COMMAND_ERRORS.expired };
+    if (run.status === 'outcome_unknown') return { status: 'outcome_unknown', error: COMMAND_ERRORS.interrupted };
+    if (run.status === 'cancelled' && !run.startedAt) return { status: 'cancelled', error: COMMAND_ERRORS.cancelled };
+    const result: CommandToolResult = {
+      status: run.status,
+      exitCode: run.exitCode,
+      durationMs: durationOf(run),
+      output: run.output,
+      outputTruncated: run.outputTruncated,
+    };
+    if (run.status === 'cancelled') result.error = COMMAND_ERRORS.cancelled;
+    if (run.status === 'timed_out') {
+      const minutes = readComputerSettings(this.deps.store).commandTimeoutMinutes;
+      result.error = `命令超过 ${minutes} 分钟未结束，已停止`;
+    }
+    if (run.status === 'failed' && run.exitCode === undefined) result.error = COMMAND_ERRORS.startFailed;
+    return result;
+  }
+
+  decide(id: string, decision: CommandDecision): CommandRun {
+    const run = this.commands.get(id);
+    if (!run) throw new AppError('命令不存在', 404);
+    if (run.status !== 'pending_approval') throw new AppError(COMMAND_ERRORS.handled, 409);
+    if (decision === 'always') updateComputerSettings(this.deps.store, { execution: 'always' });
+    if (decision === 'never') updateComputerSettings(this.deps.store, { execution: 'off' });
+    const allow = decision === 'allow_once' || decision === 'always';
+    const moved = allow
+      ? this.commands.transition(id, ['pending_approval'], 'approved', { decidedBy: 'user' })
+      : this.commands.transition(id, ['pending_approval'], 'denied', { decidedBy: 'user' });
+    if (!moved) throw new AppError(COMMAND_ERRORS.handled, 409);
+    this.changed(run);
+    return this.commands.get(id) as CommandRun;
+  }
+
+  stop(id: string): CommandRun {
+    const run = this.commands.get(id);
+    if (!run) throw new AppError('命令不存在', 404);
+    if (TERMINAL_STATUSES.includes(run.status)) throw new AppError(COMMAND_ERRORS.handled, 409);
+    this.cancel(id);
+    return this.commands.get(id) as CommandRun;
+  }
+
+  status(): { running?: CommandRun; pending: number } {
+    return {
+      running: this.commands.withStatus(['running'])[0],
+      pending: this.commands.withStatus(['pending_approval']).length,
+    };
+  }
+}

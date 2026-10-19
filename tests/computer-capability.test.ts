@@ -1,0 +1,199 @@
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { ProductStore } from '../src/storage/product-store.js';
+import type { TaskRecord } from '../src/contracts/domain.js';
+import { ComputerCapability, UNATTENDED_APPROVAL_MS, type CommandToolResult } from '../src/computer/capability.js';
+import { CommandStore } from '../src/computer/commands.js';
+import { LocalExecutor, type ExecuteRequest, type ExecutorPort } from '../src/computer/executor.js';
+import { updateComputerSettings } from '../src/computer/settings.js';
+
+let home: string;
+let store: ProductStore;
+const tasks = new Map<string, TaskRecord>();
+
+beforeEach(() => {
+  home = realpathSync(mkdtempSync(join(tmpdir(), 'dailybot-capability-')));
+  mkdirSync(join(home, 'app'));
+  store = new ProductStore(join(home, 'app', 'product.sqlite'));
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  tasks.clear();
+  store.close();
+  rmSync(home, { recursive: true, force: true });
+});
+
+function task(id: string, origin: TaskRecord['origin'] = 'chat', extra: Partial<TaskRecord> = {}): string {
+  tasks.set(id, { taskId: id, runId: id, botId: 'bot-1', origin, status: 'running', ...extra } as TaskRecord);
+  return id;
+}
+
+function capability(executor: ExecutorPort = new LocalExecutor({ shell: '/bin/sh', loginShell: false })) {
+  return new ComputerCapability({
+    store,
+    tasks: { get: id => tasks.get(id) as TaskRecord },
+    executor,
+    home,
+    dataDir: join(home, 'app'),
+    updatesDir: join(home, 'Library', 'Application Support', 'Dailybot Updates'),
+  });
+}
+
+const commands = () => new CommandStore(store);
+
+async function pending(id: string) {
+  await expect.poll(() => commands().listForTask(id)[0]?.status).toBe('pending_approval');
+  return commands().listForTask(id)[0];
+}
+
+test('off mode refuses without a record', async () => {
+  updateComputerSettings(store, { execution: 'off' });
+  const result = await capability().run({ command: 'echo hi', reason: '测试' }, task('t1'), 'c1');
+  expect(result).toEqual({ status: 'denied', error: '本机执行已关闭，可在设置 → 电脑中打开' });
+  expect(commands().listForTask('t1')).toEqual([]);
+});
+
+test('always mode runs immediately and records the audit row', async () => {
+  updateComputerSettings(store, { execution: 'always' });
+  const result = await capability().run({ command: 'echo hi', reason: '测试' }, task('t1'), 'c1');
+  expect(result).toMatchObject({ status: 'succeeded', exitCode: 0, output: 'hi\n' });
+  const [row] = commands().listForTask('t1');
+  expect(row).toMatchObject({ status: 'succeeded', decidedBy: 'auto', cwd: home, botId: 'bot-1', origin: 'chat' });
+  expect(row.finishedAt).toBeTruthy();
+});
+
+test('ask mode waits until allowed once', async () => {
+  const computer = capability();
+  const running = computer.run({ command: 'echo hi', reason: '测试' }, task('t1'), 'c1');
+  const row = await pending('t1');
+  computer.decide(row.id, 'allow_once');
+  expect(await running).toMatchObject({ status: 'succeeded', output: 'hi\n' });
+  expect(commands().get(row.id)?.decidedBy).toBe('user');
+});
+
+test('deny never runs the command', async () => {
+  const computer = capability();
+  const running = computer.run({ command: `echo x > ${home}/ran`, reason: '测试' }, task('t1'), 'c1');
+  computer.decide((await pending('t1')).id, 'deny');
+  expect(await running).toEqual({ status: 'denied', error: '用户拒绝了这条命令' });
+  expect(() => readFileSync(join(home, 'ran'))).toThrow();
+});
+
+test('always and never from a card change the setting', async () => {
+  const computer = capability();
+  const first = computer.run({ command: 'echo 1', reason: '测试' }, task('t1'), 'c1');
+  computer.decide((await pending('t1')).id, 'always');
+  expect((await first).status).toBe('succeeded');
+  expect(store.get('settings', 'computer')).toMatchObject({ execution: 'always' });
+  updateComputerSettings(store, { execution: 'ask' });
+  const second = computer.run({ command: 'echo 2', reason: '测试' }, task('t2'), 'c1');
+  computer.decide((await pending('t2')).id, 'never');
+  expect((await second).status).toBe('denied');
+  expect(store.get('settings', 'computer')).toMatchObject({ execution: 'off' });
+});
+
+test('flagged commands ask even in always mode', async () => {
+  updateComputerSettings(store, { execution: 'always' });
+  const computer = capability();
+  const running = computer.run({ command: 'sudo -n true', reason: '测试' }, task('t1'), 'c1');
+  const row = await pending('t1');
+  expect(row.flagged).toBe('需要管理员权限');
+  computer.decide(row.id, 'deny');
+  await running;
+});
+
+test('the same call id reuses one row and runs once', async () => {
+  updateComputerSettings(store, { execution: 'always' });
+  const computer = capability();
+  const args = { command: `echo x >> ${home}/count`, reason: '测试' };
+  const first = await computer.run(args, task('t1'), 'c1');
+  const second = await computer.run(args, 't1', 'c1');
+  expect(second).toEqual(first);
+  expect(commands().listForTask('t1')).toHaveLength(1);
+  expect(readFileSync(join(home, 'count'), 'utf8')).toBe('x\n');
+});
+
+test('unattended approvals expire after ten minutes', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+  const computer = capability();
+  const running = computer.run({ command: 'echo hi', reason: '测试' }, task('t1', 'routine'), 'c1');
+  await vi.advanceTimersByTimeAsync(10);
+  expect(commands().listForTask('t1')[0]).toMatchObject({ status: 'pending_approval' });
+  expect(commands().listForTask('t1')[0].expiresAt).toBeTruthy();
+  await vi.advanceTimersByTimeAsync(UNATTENDED_APPROVAL_MS);
+  expect(await running).toEqual({ status: 'expired', error: '确认已过期，命令没有运行' });
+});
+
+test('chat approvals do not expire', async () => {
+  const computer = capability();
+  const running = computer.run({ command: 'echo hi', reason: '测试' }, task('t1'), 'c1');
+  const row = await pending('t1');
+  expect(row.expiresAt).toBeUndefined();
+  computer.decide(row.id, 'deny');
+  await running;
+});
+
+test('cancelling the task while a command awaits approval cancels the command', async () => {
+  const controller = new AbortController();
+  const running = capability().run({ command: 'echo hi', reason: '测试' }, task('t1'), 'c1', controller.signal);
+  const row = await pending('t1');
+  controller.abort();
+  expect((await running).status).toBe('cancelled');
+  expect(commands().get(row.id)?.status).toBe('cancelled');
+});
+
+test('stop ends a running command', async () => {
+  updateComputerSettings(store, { execution: 'always' });
+  const computer = capability();
+  const running = computer.run({ command: 'sleep 30', reason: '测试' }, task('t1'), 'c1');
+  await expect.poll(() => commands().listForTask('t1')[0]?.status).toBe('running');
+  computer.stop(commands().listForTask('t1')[0].id);
+  expect((await running).status).toBe('cancelled');
+});
+
+test('a second decision on the same command is rejected', async () => {
+  const computer = capability();
+  const running = computer.run({ command: 'echo hi', reason: '测试' }, task('t1'), 'c1');
+  const row = await pending('t1');
+  computer.decide(row.id, 'allow_once');
+  expect(() => computer.decide(row.id, 'deny')).toThrow('这条命令已处理');
+  expect((await running).status).toBe('succeeded');
+});
+
+test.each(['/etc', 'app', '~/app'])('rejects working directory %s', async cwd => {
+  updateComputerSettings(store, { execution: 'always' });
+  const result = await capability().run({ command: 'echo hi', reason: '测试', cwd }, task('t1'), 'c1');
+  expect(result).toEqual({ status: 'denied', error: '工作目录必须在你的主目录内' });
+});
+
+test('stops after eight commands per run', async () => {
+  updateComputerSettings(store, { execution: 'always' });
+  const computer = capability();
+  const results: CommandToolResult[] = [];
+  for (let i = 0; i < 9; i++) results.push(await computer.run({ command: 'true', reason: '测试' }, task('t1'), `c${i}`));
+  expect(results.slice(0, 8).every(r => r.status === 'succeeded')).toBe(true);
+  expect(results[8]).toEqual({ status: 'denied', error: '本次任务的命令次数已用完' });
+});
+
+test('timeout uses the configured minutes', async () => {
+  updateComputerSettings(store, { execution: 'always', commandTimeoutMinutes: 1 });
+  const seen: ExecuteRequest[] = [];
+  const executor: ExecutorPort = {
+    run: async request => {
+      seen.push(request);
+      return { exitCode: 0, signal: null, timedOut: false, durationMs: 1, output: '', outputTruncated: false, startFailed: false };
+    },
+  };
+  await capability(executor).run({ command: 'true', reason: '测试' }, task('t1'), 'c1');
+  expect(seen[0].timeoutMs).toBe(60_000);
+});
+
+test('a cancelled task cannot start a command', async () => {
+  updateComputerSettings(store, { execution: 'always' });
+  await expect(capability().run({ command: 'true', reason: '测试' }, task('t1', 'chat', { status: 'cancelled' }), 'c1'))
+    .rejects.toThrow();
+  expect(commands().listForTask('t1')).toEqual([]);
+});
