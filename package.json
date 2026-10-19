@@ -19,7 +19,8 @@
     "recovery:drill": "node --import tsx scripts/recovery-drill.ts",
     "migrate:bots": "node --import tsx scripts/migrate-bots.ts",
     "service": "node --import tsx scripts/service.ts",
-    "payload": "node --import tsx scripts/package-payload.ts"
+    "payload": "node --import tsx scripts/package-payload.ts",
+    "release": "node --import tsx scripts/release.ts"
   },
   "dependencies": {
     "@earendil-works/chord": "1.1.0",
