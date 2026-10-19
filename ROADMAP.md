@@ -24,7 +24,7 @@
 | 本机命令执行 | 已实现，待真实验收 | `run_command` 在宿主所在的 Mac 上运行 shell 命令；设置为始终允许 / 每次询问（默认）/ 关闭，确认卡只能在这台 Mac 上处理，高风险命令总要确认；每条命令写入 `command_runs` 审计表，强杀后标为“结果未知”且不重跑；Faux、SIGKILL 演练与浏览器渲染证据，真实模型未验证；[本机执行验收](docs/operations/local-computer-acceptance.md)。 |
 | 模型连接与自动选型 | 已实现，待真实验收 | 连接多个 Pi provider，按任务类型分档自动选模型，流开始前最多尝试 3 个冻结候选并记录降级；仅 Faux/假 provider 与真实浏览器渲染证据，真实模型三场景待执行，见[验收记录](docs/operations/model-routing-acceptance.md)。 |
 | 实时进度 | 已验证 | 单调 SSE `/api/events?after=` 重连补齐、步骤时间线与流式回复文本；[M1 验收](docs/operations/m1-foundation-acceptance.md)。 |
-| 设置与助手侧栏 | 已验证（浏览器渲染） | 参考 Grok Bot 的设置窗口（通用 / 用量与预算 / 更新）与助手侧栏（卡片行、例行任务开关、资料按时间分组、电脑状态）；[验收](docs/operations/side-panel-settings-acceptance.md)。客户端 ⌘, 与更新链接未在已安装客户端上操作。 |
+| 设置与助手侧栏 | 已验证（浏览器渲染） | 参考 Grok Bot 的设置窗口（通用 / 电脑 / 用量与预算 / 更新）与助手侧栏（卡片行、例行任务开关、资料按时间分组、电脑状态）；[验收](docs/operations/side-panel-settings-acceptance.md)。客户端 ⌘, 与更新链接未在已安装客户端上操作。 |
 | 对话优先界面与深色 | 已验证（浏览器渲染） | 无入门弹窗、模型状态三处、账户菜单、单一输入框、深色与动效；[改版验收](docs/operations/ui-redesign-acceptance.md)。Mac 客户端与实体手机未操作。 |
 | 多 Bot、证据与结构化成果 | 离线扩展 | `openWorkApplication` 的 Gateway/Evidence、Delegation、Meeting/Artifact；[离线验收](docs/operations/parallel-work.md)。主宿主使用 `openApplication`，不能把两条路径混为已接通。 |
 | 登录并操作应用 | 待实现 | 没有外部工作 Connector。ChatGPT 授权仅解决模型连接，不授予日历、文档、群消息权限。 |
