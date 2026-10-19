@@ -28,7 +28,7 @@ use crate::{token, tray};
 
 const UPDATE_CHECK_INTERVAL_MS: u64 = 6 * 60 * 60 * 1000;
 const UPDATE_CONFIRM_TIMEOUT_MS: u64 = 60_000;
-const UPDATES_DIR: &str = "Library/Application Support/Dailybot Updates";
+pub const UPDATES_DIR: &str = "Library/Application Support/Dailybot Updates";
 const APP_EXTENSION: &str = "app";
 const PREVIOUS_APP: &str = "previous-app/Dailybot.app";
 const OPEN_COMMAND: &str = "/usr/bin/open";
