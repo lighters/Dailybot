@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { signingIdentityHash } from '../scripts/release/signing.js';
+import { findSigningIdentity, signingIdentityHash } from '../scripts/release/signing.js';
 
 const HASH = '0123456789ABCDEF0123456789ABCDEF01234567';
 
@@ -22,4 +22,12 @@ test('signingIdentityHash ignores identities flagged as untrusted or with a long
     `  2) ${HASH} "Dailybot Local Signing Old"`,
   ].join('\n');
   expect(signingIdentityHash(output)).toBeNull();
+});
+
+test('findSigningIdentity falls back to ad-hoc when listing identities fails', () => {
+  const failing = (): string => {
+    throw new Error('security exited with status 1');
+  };
+  expect(findSigningIdentity(failing)).toBeNull();
+  expect(findSigningIdentity(() => `  1) ${HASH} "Dailybot Local Signing"`)).toBe(HASH);
 });

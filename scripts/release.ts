@@ -6,7 +6,7 @@ import { type CleanupAction, type PublishProgress, type ReleaseState, cleanupAct
 import { buildManifest } from './release/manifest.js';
 import { latestChangesPage, releaseNotes } from './release/notes.js';
 import { type ReleaseEnv, preflightProblems } from './release/preflight.js';
-import { SIGNING_IDENTITY_NAME, signingIdentityHash } from './release/signing.js';
+import { SIGNING_IDENTITY_NAME, findSigningIdentity } from './release/signing.js';
 import { nextVersion } from './release/version.js';
 
 const REPO = 'lighters/Dailybot';
@@ -107,7 +107,7 @@ function buildHost(version: string): void {
 
 // Keychain access is granted to the app's designated requirement; a stable certificate keeps it across versions.
 function appSigningIdentity(): string {
-  const hash = signingIdentityHash(capture('security', ['find-identity', '-v', '-p', 'codesigning']));
+  const hash = findSigningIdentity(() => capture('security', ['find-identity', '-v', '-p', 'codesigning']));
   if (hash === null) {
     console.warn(AD_HOC_WARNING);
     return AD_HOC_IDENTITY;
