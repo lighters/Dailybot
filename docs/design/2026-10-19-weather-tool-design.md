@@ -1,6 +1,6 @@
 # 天气查询工具设计（日常工具第一步）
 
-日期：2026-10-19 · 状态：设计已确认，待实施 · 基线：`0617dc1` · 关联：[ROADMAP.md](../../ROADMAP.md) R1-04 / R1-10 / R2-07 / R5-00、[AGENTS.md](../../AGENTS.md)
+日期：2026-10-19 · 状态：已实施（MiniMax 真实验收通过，见[验收记录](../operations/weather-tool-acceptance.md)） · 基线：`0617dc1` · 关联：[ROADMAP.md](../../ROADMAP.md) R1-04 / R1-10 / R2-07 / R5-00、[AGENTS.md](../../AGENTS.md)
 
 ## 1. 背景与目标
 
@@ -47,11 +47,12 @@
   ```ts
   {
     place: { name, admin1?, country?, latitude, longitude, timezone },
-    days: [{ date, weather, weatherCode, tempMaxC, tempMinC, precipitationProbabilityMax?, windSpeedMaxKmh? }],
+    days: [{ label?, date, weather, weatherCode, tempMaxC, tempMinC, precipitationProbabilityMax?, windSpeedMaxKmh? }],
     source: { name: 'Open-Meteo', url: 'https://open-meteo.com/' }
   }
   ```
 
+- 前三天带 `label`（今天/明天/后天）：Open-Meteo 的第一天是该地当天，模型自行推算“明天”会取错（真实验收中出现过）。
 - WMO 天气代码在本模块映射为中文（晴、少云、多云、阴、雾、毛毛雨、小雨、中雨、大雨、阵雨、雷阵雨、小雪等），未知代码映射为“未知天气”。这样模型不需要自己解释代码。
 - 响应用显式校验收窄：字段缺失或类型不对就按“服务不可用”处理。
 - 可以注入 `fetch`（测试使用）；单次请求超时使用命名常量 `WEATHER_TIMEOUT_MS = 8000`，并与任务的 `AbortSignal` 合并。代理沿用 `configureNetwork()` 已设置的全局代理，不另做配置。
