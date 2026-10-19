@@ -99,6 +99,11 @@
 - **长私钥不要走交互密码提示**。`security add-generic-password` 不带值的 `-w` 会经交互提示读取，可能截断几百字符的私钥；改用 `-w "$(cat 密钥文件)"` 存入后比对长度（期间同一用户的进程列表可见）。`tauri build` 只经子进程环境变量拿到私钥，同一用户的进程在构建期间仍可能读到，这是已接受的限制。
 - **没有 `beforeBuildCommand` 是有意的**。有了它，`tauri build` 会重新执行 `pnpm build`，丢掉 `pnpm release` 注入的 `DAILYBOT_VERSION`。开发构建要手动先 `pnpm build && pnpm payload`。
 
+## 2026-10-19 · 自动选型的代际比较
+
+- **价格不能代表同一家的新旧代际**。只连 MiniMax 时三个模型都低于强力价格带，强力从低档补位、按价格挑中了贵一倍的旧一代速度变体 `M2.7-highspeed`，同价的新一代 `M3` 反而排最后。按价格分档的规则要用“只连一家便宜 provider”的真实目录跑一遍；`tests/model-routing-catalog.test.ts` 用 Pi 内置目录离线验证，不发请求。
+- **从模型 id 读版本要排除日期和规模**。`mistral-medium-2604` 的 `2604` 是发布日期，`ministral-14b` 的 `14` 是参数规模，直接取第一个数字会把它们当成更新的一代。改规则后把 Pi 目录里每个 provider 单独连接时的三档首选前后对比一遍。
+
 ## 反复出现的问题（每日审阅维护）
 
 - **表单只在保存成功后关闭或清空**（首次 2026-10-19，出现 2 次，最近 062825f）现象：记忆的添加与编辑表单 `void onAdd(draft); setDraft(undefined)`，上限、断网或冲突时输入直接丢失。原因：把“已提交”当成“已保存”。以后怎么做：回调返回是否成功（`mutate()` 已返回 boolean），`.then(saved => saved && 关闭)`；资料面板是现成写法。检查方法：`grep -rn "void on[A-Z][a-zA-Z]*(.*);" web/src` 后看下一行是否立即重置状态。

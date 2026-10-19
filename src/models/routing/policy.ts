@@ -46,10 +46,14 @@ export const REFUSALS_BEFORE_DISTRUST = 3;
 export const MAX_ROUTE_CANDIDATES = 3;
 // Leaves a slot for another provider, so one provider's refusals cannot use up every attempt.
 export const MAX_CANDIDATES_PER_PROVIDER = 2;
-export const ROUTING_POLICY_VERSION = 4;
+export const ROUTING_POLICY_VERSION = 5;
 
 const CJK_CHARS_PER_TOKEN = 2;
 const DATED_SUFFIX_PATTERN = /-(?:\d{8}|\d{4}-\d{2}-\d{2})$/u;
+// A version in an id: `m2.7`, `5.4`, or Anthropic's `4-5`. Four-digit runs are release dates (`2604`) and
+// numbers followed by a letter are sizes (`14b`, `8x22b`), not generations.
+const GENERATION_PATTERN = /(?<![\d.])\d{1,3}(?:\.\d+)*(?:-\d(?=-|$))?(?![\d.a-z])/u;
+const SPEED_VARIANT_PATTERN = /-(?:highspeed|ultraspeed|flash|lite|turbo|mini|nano|instant|fast)(?=-|$)/gu;
 
 // Catalog entries that cannot answer an ordinary chat turn, or that pick a model themselves.
 export const UNSUITABLE_MODEL_PATTERNS: readonly RegExp[] = [
@@ -63,6 +67,7 @@ export const UNSUITABLE_MODEL_PATTERNS: readonly RegExp[] = [
   /embedding/iu,
   /moderation/iu,
   /search-preview/iu,
+  /computer-use/iu,
   /(?:^|\/)auto(?:-|$)/iu,
   /(?:^|-)router(?:-|$)/iu,
 ];
@@ -86,7 +91,7 @@ export const AGGREGATOR_PROVIDERS: ReadonlySet<string> = new Set([
   'google-vertex',
 ]);
 
-// Lower tier first, then higher: cheaper fallbacks are tried before more expensive ones.
+// Lower tier first, then higher. Strong ranks both lower tiers together (see rankCandidates).
 const FILL_ORDER: Record<Tier, Tier[]> = {
   strong: ['fast', 'economy'],
   fast: ['economy', 'strong'],
@@ -133,6 +138,47 @@ function sameModelKey(modelId: string): string {
   return withoutPrefix.replace(DATED_SUFFIX_PATTERN, '').toLowerCase();
 }
 
+interface Generation {
+  family: string;
+  base: string;
+  version: number[];
+  variant: boolean;
+}
+
+function generationOf(model: CatalogModel): Generation {
+  const id = sameModelKey(model.modelId);
+  const match = GENERATION_PATTERN.exec(id);
+  const family = match ? `${id.slice(0, match.index)}#${id.slice(match.index + match[0].length)}` : id;
+  const base = family.replace(SPEED_VARIANT_PATTERN, '');
+  const version = match ? match[0].split(/[.-]/u).map(Number) : [];
+  return { family, base, version, variant: base !== family };
+}
+
+function compareVersions(a: readonly number[], b: readonly number[]): number {
+  for (let index = 0; index < Math.max(a.length, b.length); index += 1) {
+    const diff = (a[index] ?? 0) - (b[index] ?? 0);
+    if (diff !== 0) return diff;
+  }
+  return 0;
+}
+
+// Price stands in for capability across providers, but within one provider's family a newer full model
+// (MiniMax-M3 over M2.7) or the full model a speed variant is cut from (M2.7 over M2.7-highspeed) is the
+// stronger choice even when the catalog prices it the same or lower.
+function supersededModels(models: readonly CatalogModel[]): ReadonlySet<CatalogModel> {
+  const generations = new Map(models.map((model) => [model, generationOf(model)]));
+  const superseded = new Set<CatalogModel>();
+  for (const [model, own] of generations) {
+    for (const [other, newer] of generations) {
+      if (other === model || other.providerId !== model.providerId || newer.variant || newer.base !== own.base) continue;
+      if (own.version.length === 0 || newer.version.length === 0) continue;
+      const order = compareVersions(newer.version, own.version);
+      if (order > 0 || (order === 0 && own.variant)) superseded.add(model);
+    }
+  }
+  return superseded;
+}
+
 function suitableForChat(model: CatalogModel): boolean {
   return !UNSUITABLE_MODEL_PATTERNS.some((pattern) => pattern.test(model.modelId));
 }
@@ -177,7 +223,14 @@ function recentRefusalsByProvider(health: HealthSnapshot, now: Date): Map<string
   return counts;
 }
 
-function rankTier(models: readonly CatalogModel[], health: HealthSnapshot, tier: Tier, now: Date): CatalogModel[] {
+function rankGroup(
+  models: readonly CatalogModel[],
+  health: HealthSnapshot,
+  tier: Tier,
+  sources: readonly Tier[],
+  superseded: ReadonlySet<CatalogModel>,
+  now: Date,
+): CatalogModel[] {
   const refusals = recentRefusalsByProvider(health, now);
   const unhealthy = (model: CatalogModel): boolean => {
     const key = `${model.providerId}/${model.modelId}`;
@@ -190,15 +243,25 @@ function rankTier(models: readonly CatalogModel[], health: HealthSnapshot, tier:
     const distrusted = (refusals.get(model.providerId) ?? 0) >= REFUSALS_BEFORE_DISTRUST;
     return distrusted && health.served?.[key] === undefined;
   };
-  const direction = tier === 'strong' ? -1 : 1;
+  const older = (model: CatalogModel): number => (superseded.has(model) ? 1 : 0);
+  const sourceIndex = (model: CatalogModel): number => sources.indexOf(tierOf(model) ?? tier);
   const key = (model: CatalogModel): string => `${model.providerId}/${model.modelId}`;
   return models
-    .filter((model) => tierOf(model) === tier)
+    .filter((model) => {
+      const own = tierOf(model);
+      return own !== undefined && sources.includes(own);
+    })
     .sort((a, b) => {
       if (unhealthy(a) !== unhealthy(b)) return unhealthy(a) ? 1 : -1;
+      // Strong wants the most capable model, so a newer generation outranks price and the filling tier.
+      if (tier === 'strong' && older(a) !== older(b)) return older(a) - older(b);
+      if (sourceIndex(a) !== sourceIndex(b)) return sourceIndex(a) - sourceIndex(b);
       if (a.subscription !== b.subscription) return a.subscription ? -1 : 1;
+      // Strong prefers the dearer model even when filling from a lower tier; the others prefer the cheaper one.
+      const direction = tier === 'strong' ? -1 : 1;
       const priceDiff = ((a.outputPrice ?? 0) - (b.outputPrice ?? 0)) * direction;
       if (priceDiff !== 0) return priceDiff;
+      if (older(a) !== older(b)) return older(a) - older(b);
       return key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0;
     });
 }
@@ -211,14 +274,19 @@ export function rankCandidates(
 ): RouteCandidate[] {
   const connected = models.filter((model) => !health.needsReauth.has(model.providerId) && suitableForChat(model));
   const usable = dropShadowedAggregators(dedupeAliases(connected));
+  const superseded = supersededModels(usable);
+  // Strong fills from both lower tiers at once so a newer generation can outrank a pricier older one.
+  const groups: Tier[][] = tier === 'strong'
+    ? [['strong'], [...FILL_ORDER.strong]]
+    : [[tier], ...FILL_ORDER[tier].map((source) => [source])];
   const ranked: RouteCandidate[] = [];
-  for (const source of [tier, ...FILL_ORDER[tier]]) {
-    for (const model of rankTier(usable, health, source, now)) {
+  for (const sources of groups) {
+    for (const model of rankGroup(usable, health, tier, sources, superseded, now)) {
       ranked.push({
         providerId: model.providerId,
         modelId: model.modelId,
         subscription: model.subscription,
-        crossTier: source !== tier,
+        crossTier: tierOf(model) !== tier,
       });
     }
   }

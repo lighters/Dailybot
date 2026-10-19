@@ -41,7 +41,7 @@ Grok Bot 内置 Grok 与 Opus 的模型连接，用户不用配置。Dailybot �
 - 价格分界是 `src/models/routing/policy.ts` 中的命名常量：`ECONOMY_MAX_OUTPUT_PRICE = 2`、`FAST_MAX_OUTPUT_PRICE = 15`、`STRONG_MAX_OUTPUT_PRICE = 80`。
 - 价格超过 $80 的模型不自动选用。
 - 没有价格信息（`cost` 缺失或输入、输出价格都为 0）的模型：`reasoning = true` 归入 `strong`，否则归入 `fast`。
-- 选型策略整体有版本号 `ROUTING_POLICY_VERSION`（当前为 4：2026-10-17 加入拒绝模型 24 小时观察期与 provider 分散，随后加入多次拒绝后只信任已回复过的模型），写入每个任务的路由记录，便于以后调整规则后对账。
+- 选型策略整体有版本号 `ROUTING_POLICY_VERSION`（当前为 5：2026-10-17 加入拒绝模型 24 小时观察期与 provider 分散，随后加入多次拒绝后只信任已回复过的模型；2026-10-19 加入同系列代际比较，见 3.3 第 4 步），写入每个任务的路由记录，便于以后调整规则后对账。已冻结的路由不按新版本重排。
 
 ### 3.2 任务归类 `classifyTask(task): Tier`
 
@@ -64,10 +64,15 @@ Grok Bot 内置 Grok 与 Opus 的模型连接，用户不用配置。Dailybot �
 3. **入档**：按 3.1 的条件筛出本档位的模型。
 4. **排序**，依次比较：
    1. 健康：最近没有在流开始前失败的优先。一般失败的观察期是 15 分钟（`HEALTH_WINDOW_MS`）；provider 拒绝提供该模型（`model_unavailable`，例如订阅不包含该模型）的观察期是 24 小时（`REFUSED_MODEL_WINDOW_MS`），因为同一凭据会一直被拒绝。重新连接或断开 provider 会清除这些记录，成功一次也会清除。同一 provider 在 24 小时内被拒绝的不同模型达到 3 个（`REFUSALS_BEFORE_DISTRUST`）时，说明它的模型目录不能代表实际可用范围：该 provider 只有成功回复过的模型（`model-served` 记录）保持原排序，其余视为不健康、排到后面。成功记录在重新连接或断开 provider 时清除；
-   2. 订阅授权（`isSubscription`）优先于 API key；
-   3. `strong` 价格高者优先；`fast`、`economy` 价格低者优先；
-   4. 最后按 `providerId/modelId` 字典序，保证结果确定。
-5. **补位**：按“本档位 → 低一档 → 高一档”拼成排序列表；补进来的候选标记 `crossTier: true`。
+   2. 仅 `strong`：没有被同系列新一代取代的模型优先（见下文“同系列代际”）；
+   3. 补位时来源档位：低一档先于高一档；
+   4. 订阅授权（`isSubscription`）优先于 API key；
+   5. `strong` 价格高者优先（补位时也是）；`fast`、`economy` 价格低者优先；
+   6. 仅 `fast`、`economy`：价格相同时，没有被取代的模型优先；
+   7. 最后按 `providerId/modelId` 字典序，保证结果确定。
+
+   **同系列代际**（2026-10-19，策略版本 5）：价格只能跨 provider 近似代表能力。同一 provider 内，把模型 id（去掉 provider 前缀和日期后缀）中的第一个版本号（如 `m2.7`、`5.4`、Anthropic 的 `4-5`）换成占位符得到“系列”，再去掉速度变体词（`highspeed`、`ultraspeed`、`flash`、`lite`、`turbo`、`mini`、`nano`、`instant`、`fast`）得到“基础系列”。同一 provider 有一个非速度变体模型与它基础系列相同，且版本更高，或版本相同而它本身是速度变体时，它算“被取代”。四位数字视为发布日期（`2604`），后面紧跟字母的数字视为参数规模（`14b`、`8x22b`），都不算版本；没有版本号的模型不参与比较。例：只连 MiniMax 时，`MiniMax-M2.7` 被 `MiniMax-M3` 取代，`MiniMax-M2.7-highspeed` 被同代的 `MiniMax-M2.7` 取代，所以 `strong` 选 `MiniMax-M3`。名字规则只用于排序，不改变入档条件。
+5. **补位**：`fast`、`economy` 按“本档位 → 低一档 → 高一档”逐档拼接；`strong` 先排本档位，再把 `fast` 与 `economy` 合在一起按第 4 步排序（代际先于来源档位），这样同一 provider 的新一代经济档模型可以排在旧一代或速度变体之前。补进来的候选标记 `crossTier: true`。
 6. **分散 provider**（2026-10-17，issue #1）：按排序顺序取候选，同一 provider 最多取 2 个（`MAX_CANDIDATES_PER_PROVIDER`），只要还有其他 provider 的候选；其他 provider 都没有候选时再按顺序补满。首选候选不变。这样一个 provider 拒绝服务时，第 3 次尝试会换到别家，即使那一家只在其他档位（标记 `crossTier`）。
 7. 最多 3 个候选（`MAX_ROUTE_CANDIDATES = 3`）。
 8. 没有任何已连接 provider 时返回空列表，任务走模拟模式（`faux`），界面显示“未连接模型”。

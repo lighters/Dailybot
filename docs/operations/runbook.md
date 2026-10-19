@@ -27,7 +27,7 @@
 1. 点击侧栏“连接模型”，在“模型连接”面板的 provider 列表里选择账号。支持订阅授权的 provider 点击“用订阅登录”，打开授权页面并完成授权；仅支持 API key 的点击“填写 API key”。具体授权方式以 Pi 对该 provider 提供的为准。
 2. 以 Dailybot 显示的连接状态为准（已连接 / 需要重新连接）。浏览器回调页成功只说明收到授权码。“断开”会同时清除该 provider 的健康记录。
 3. 连接后不再选择模型：Dailybot 按任务类型归入 `strong` / `fast` / `economy` 三档，并在提交任务时冻结最多 3 个候选；流开始前候选失败会按序降级，每次尝试计入预算。已开始的任务保留冻结的路由。没有任何连接时使用模拟模式。
-4. 档位规则（价格分界、归类规则、不适合聊天的模型排除名单、策略版本 `ROUTING_POLICY_VERSION`，当前为 2）在 `src/models/routing/policy.ts`，设计见 [model-auto-routing-design](../design/2026-10-16-model-auto-routing-design.md)。调整规则属于代码改动，需要对应测试。
+4. 档位规则（价格分界、归类规则、不适合聊天的模型排除名单、策略版本 `ROUTING_POLICY_VERSION`，当前为 5）在 `src/models/routing/policy.ts`，设计见 [model-auto-routing-design](../design/2026-10-16-model-auto-routing-design.md)。调整规则属于代码改动，需要对应测试。价格只在不同 provider 之间近似代表能力；同一 provider 的同系列里，`strong` 优先新一代、非速度变体的模型（例如只连 MiniMax 时，强力为 `MiniMax-M3`，快速为 `MiniMax-M2.7-highspeed`，经济为 `MiniMax-M3`）。连接页“当前自动选用”按当前目录即时计算；已提交任务保留提交时冻结的候选。
 
 使用 Pi 1.1.0 各 Provider 的原生授权，不读取 Codex 或其他应用的凭据，也不读取环境 API Key。OAuth 令牌和手动填写的 API key 都保存在应用数据目录的 `credentials.json`，权限 0600，不进入产品库、事件或日志；备份整个目录会包含此文件，请按凭据管理备份，勿提交或分享。
 

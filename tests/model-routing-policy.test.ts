@@ -130,7 +130,7 @@ test('aggregator models are kept when no direct provider offers them', () => {
   expect(ids(catalog, 'strong')).toEqual(['openrouter/anthropic/claude-opus-x']);
 });
 
-test('cross-tier fill takes the lower tier first and is marked', () => {
+test('cross-tier fill takes the lower tier first, keeps the tier price order, and is marked', () => {
   const catalog = [
     model('a', 'big', { reasoning: true, outputPrice: 30 }),
     model('b', 'f1', { outputPrice: 5 }),
@@ -140,8 +140,8 @@ test('cross-tier fill takes the lower tier first and is marked', () => {
   const route = rankCandidates(catalog, NO_HEALTH, 'strong', NOW);
   expect(route.map((candidate) => [candidate.modelId, candidate.crossTier])).toEqual([
     ['big', false],
-    ['f1', true],
     ['f2', true],
+    ['f1', true],
   ]);
   const onlyStrong = [
     model('a', 'big1', { reasoning: true, outputPrice: 30 }),
@@ -172,6 +172,7 @@ test('excludes models that are not suitable for chat routing', () => {
     'text-embedding-3-large',
     'omni-moderation-latest',
     'gpt-4o-search-preview',
+    'gemini-2.5-computer-use-preview-10-2025',
     'auto-beta',
     'model-router',
   ];
@@ -271,4 +272,59 @@ test('distrust lifts once the refusals are older than the refused-model window',
   const failures = { 'openai/r1': old, 'openai/r2': old, 'openai/r3': old };
   const expired: HealthSnapshot = { failures, needsReauth: new Set(), served: {} };
   expect(ids(catalog, 'fast', expired)).toEqual(['openai/untried', 'minimax/m-fast']);
+});
+
+test('a MiniMax key alone routes strong to the newest generation, not the pricier speed variant', () => {
+  // Pi 1.1.0 prices every MiniMax model under the strong band, so strong is filled from lower tiers.
+  const catalog = [
+    model('minimax-cn', 'MiniMax-M2.7', { reasoning: true, outputPrice: 1.2 }),
+    model('minimax-cn', 'MiniMax-M2.7-highspeed', { reasoning: true, outputPrice: 2.4 }),
+    model('minimax-cn', 'MiniMax-M3', { reasoning: true, outputPrice: 1.2 }),
+  ];
+  expect(ids(catalog, 'strong')).toEqual([
+    'minimax-cn/MiniMax-M3',
+    'minimax-cn/MiniMax-M2.7-highspeed',
+    'minimax-cn/MiniMax-M2.7',
+  ]);
+  expect(ids(catalog, 'fast')[0]).toBe('minimax-cn/MiniMax-M2.7-highspeed');
+  expect(ids(catalog, 'economy')).toEqual([
+    'minimax-cn/MiniMax-M3',
+    'minimax-cn/MiniMax-M2.7',
+    'minimax-cn/MiniMax-M2.7-highspeed',
+  ]);
+});
+
+test('strong prefers the newest generation of a provider family over a pricier older one', () => {
+  const catalog = [
+    model('a', 'claude-opus-4-1', { reasoning: true, outputPrice: 75 }),
+    model('a', 'claude-opus-4-5', { reasoning: true, outputPrice: 25 }),
+    model('b', 'other-strong', { reasoning: true, outputPrice: 40 }),
+  ];
+  expect(ids(catalog, 'strong')).toEqual(['b/other-strong', 'a/claude-opus-4-5', 'a/claude-opus-4-1']);
+});
+
+test('fast and economy stay price-first and use the newer generation only to break a price tie', () => {
+  const catalog = [
+    model('a', 'grok-4.6', { outputPrice: 6 }),
+    model('a', 'grok-4.3', { outputPrice: 6 }),
+    model('a', 'grok-4.5', { outputPrice: 5 }),
+  ];
+  expect(ids(catalog, 'fast')).toEqual(['a/grok-4.5', 'a/grok-4.6', 'a/grok-4.3']);
+});
+
+test('a generation or speed variant is only compared within the same provider and family', () => {
+  const catalog = [
+    model('a', 'family-2-flash', { outputPrice: 9 }),
+    model('a', 'other-3', { outputPrice: 1 }),
+    model('b', 'family-3', { outputPrice: 1 }),
+  ];
+  expect(ids(catalog, 'strong')[0]).toBe('a/family-2-flash');
+});
+
+test('release dates and parameter sizes in ids are not read as generations', () => {
+  const strong = (modelId: string, outputPrice: number) => model('mistral', modelId, { reasoning: true, outputPrice });
+  const dated = [strong('mistral-medium-3.5', 30), strong('mistral-medium-2604', 20)];
+  expect(ids(dated, 'strong')).toEqual(['mistral/mistral-medium-3.5', 'mistral/mistral-medium-2604']);
+  const sized = [strong('ministral-3b', 50), strong('ministral-14b', 20)];
+  expect(ids(sized, 'strong')).toEqual(['mistral/ministral-3b', 'mistral/ministral-14b']);
 });

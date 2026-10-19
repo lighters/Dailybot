@@ -12,6 +12,7 @@ import { ProductStore } from '../src/storage/product-store.js';
 const OAUTH_EXPIRES_MS = 60 * 60_000;
 const FAKE_OPENAI_OAUTH = { type: 'oauth', refresh: 'fake-refresh', access: 'fake-access' };
 const FAKE_ANTHROPIC_KEY = { type: 'api_key', key: 'sk-ant-fake-test-key' };
+const FAKE_MINIMAX_KEY = { type: 'api_key', key: 'minimax-fake-test-key' };
 
 let dir: string;
 let store: ProductStore;
@@ -72,8 +73,8 @@ async function routes() {
 test('an OpenAI subscription alone routes to vetted chat models from the real catalog', async () => {
   await connect({ openai: { ...FAKE_OPENAI_OAUTH, expires: Date.now() + OAUTH_EXPIRES_MS } });
   expect(await routes()).toEqual({
-    strong: ['openai/gpt-daybreak-red-latest', 'openai/o1', 'openai/gpt-6-astra'],
-    fast: ['openai/o3-mini', 'openai/o4-mini', 'openai/gpt-5.4-mini'],
+    strong: ['openai/gpt-daybreak-red-latest', 'openai/gpt-6-astra', 'openai/gpt-5.5'],
+    fast: ['openai/o4-mini', 'openai/o3-mini', 'openai/gpt-5.4-mini'],
     economy: ['openai/gpt-4.1-nano', 'openai/gpt-5-nano', 'openai/gpt-6-luna'],
   });
 });
@@ -81,8 +82,18 @@ test('an OpenAI subscription alone routes to vetted chat models from the real ca
 test('an Anthropic key alone routes to one alias per model from the real catalog', async () => {
   await connect({ anthropic: FAKE_ANTHROPIC_KEY });
   expect(await routes()).toEqual({
-    strong: ['anthropic/claude-fable-5', 'anthropic/claude-fable-5-1', 'anthropic/claude-opus-4-5'],
-    fast: ['anthropic/claude-haiku-4-5', 'anthropic/claude-sonnet-5', 'anthropic/claude-sonnet-5-5'],
-    economy: ['anthropic/claude-haiku-5-5', 'anthropic/claude-haiku-4-5', 'anthropic/claude-sonnet-5'],
+    strong: ['anthropic/claude-fable-5-1', 'anthropic/claude-opus-5-5', 'anthropic/claude-fable-5'],
+    fast: ['anthropic/claude-haiku-4-5', 'anthropic/claude-sonnet-5-5', 'anthropic/claude-sonnet-5'],
+    economy: ['anthropic/claude-haiku-5-5', 'anthropic/claude-haiku-4-5', 'anthropic/claude-sonnet-5-5'],
+  });
+});
+
+test('a MiniMax China key alone routes strong to MiniMax-M3 from the real catalog', async () => {
+  // Pi 1.1.0 lists MiniMax-M2.7, MiniMax-M2.7-highspeed and MiniMax-M3 only; there is no M3 speed variant.
+  await connect({ 'minimax-cn': FAKE_MINIMAX_KEY });
+  expect(await routes()).toEqual({
+    strong: ['minimax-cn/MiniMax-M3', 'minimax-cn/MiniMax-M2.7-highspeed', 'minimax-cn/MiniMax-M2.7'],
+    fast: ['minimax-cn/MiniMax-M2.7-highspeed', 'minimax-cn/MiniMax-M3', 'minimax-cn/MiniMax-M2.7'],
+    economy: ['minimax-cn/MiniMax-M3', 'minimax-cn/MiniMax-M2.7', 'minimax-cn/MiniMax-M2.7-highspeed'],
   });
 });
