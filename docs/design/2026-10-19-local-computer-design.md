@@ -30,6 +30,9 @@ Dailybot 的宿主本身就是运行在用户 Mac 上的 Node 进程（launchd `
 | 3 | 所有 Bot、所有来源（用户聊天、交办子任务、Routine）都可以使用；用户不在场的工作所产生的确认卡 10 分钟后过期。 |
 | 4 | 执行器运行在宿主进程内（方案 A，见第 2 节），通过 `ExecutorPort` 接入，以后宿主迁到独立机器时可以换成客户端执行器。 |
 | 5 | 设置页参考 Grok Bot 的 Settings → Computer：主机名、执行模式下拉框、命令超时。不做“经本机转发流量”和云电脑的更新/重置。 |
+| 6 | 切换到“始终允许”必须经过说明风险的确认弹窗；随时可以改回。 |
+| 7 | 即使是“始终允许”，硬性确认清单（3.5）命中的命令仍要逐条确认。 |
+| 8 | 每条执行过的命令及结果都进入任务步骤与审计记录；子任务与 Routine 的命令除非用户选择了“始终允许”，否则都要单独确认；回复重试没有工具。 |
 
 ### 1.4 不在本次范围
 
@@ -116,11 +119,19 @@ CREATE INDEX IF NOT EXISTS idx_command_runs_status ON command_runs(status);
 
 ### 3.5 硬性确认清单
 
-没有语法解析（R6-04），因此这是尽力而为的提醒，不是安全边界；安全来自逐条确认。命中时，即使模式为“始终允许”也必须确认，卡片显示原因：
+没有语法解析（R6-04），因此这是尽力而为的提醒，不是安全边界；安全来自逐条确认。命中时，即使模式为“始终允许”也必须确认，卡片显示原因。实现为 `src/computer/risk.ts` 中的命名规则表，每条规则有原因文案与测试用例。命令先按 `;`、`&&`、`||`、`|`、`&`、换行切分为命令段，并识别 `$(…)` 与反引号中的子命令。
 
-- 任一命令段（按 `;`、`&&`、`||`、`|`、换行切分）的第一个词为 `sudo`、`su`、`security`、`osascript`、`launchctl`、`csrutil`、`diskutil`、`dscl`。
-- 命令文字里出现 Dailybot 数据目录、`Dailybot Updates` 目录或 `~/.ssh` 的路径。
-- `rm` 带 `-r`/`-R`/`-f` 且目标是 `/`、`~`、`$HOME` 或主目录本身。
+| 类别 | 规则 | 原因文案 |
+|---|---|---|
+| 提权 | 任一命令段的第一个词（跳过 `env`、`command`、`exec`、`nohup`、`time` 与 `VAR=…` 前缀）为 `sudo`、`su`、`doas`、`pkexec` | 需要管理员权限 |
+| 系统设置 | 第一个词为 `launchctl`、`csrutil`、`diskutil`、`dscl`、`spctl`、`systemsetup`、`osascript`，或 `defaults write` / `defaults delete` | 会修改系统设置或控制其他应用 |
+| 凭据存储 | 第一个词为 `security`；或命令文字中出现 `~/.ssh`、`~/.gnupg`、`~/.aws`、`~/.config/gh`、`~/.netrc`、`~/Library/Keychains`、`~/Library/Cookies`、浏览器资料目录（Chrome、Firefox、Edge、Brave 的 `~/Library/Application Support/…`，`~/Library/Safari`）、Dailybot 数据目录（含 `credentials.json`）、`Dailybot Updates`（含更新令牌） | 会读取或修改凭据 |
+| 越界写入 | `rm`、`mv`、`cp`、`chmod`、`chown`、`ln`、`tee`、`dd`、`truncate` 的参数中有主目录以外的绝对路径，或 `>`、`>>` 重定向到主目录以外（`/tmp`、`/private/tmp`、`/opt/homebrew`、`/usr/local`、`/dev/null` 除外） | 会写入主目录以外的位置 |
+| 大范围删除 | `rm` 带 `-r`/`-R`/`-f`，目标为 `/`、`~`、`$HOME`、`*`、主目录本身或主目录的直接子目录 | 可能删除大量文件 |
+| 外传数据 | `curl` / `wget` 带上传参数（`-d`、`--data*`、`-F`、`--form`、`-T`、`--upload-file`、`-X POST`/`PUT`、`--post-data`、`--post-file`）；`nc`、`ncat`、`socat`、`telnet`、`ftp`、`sftp`；`scp`、`rsync` 带 `host:path` 形式的远程目标 | 可能把本机数据发到网络 |
+| 下载即执行 | `curl` / `wget` 的输出通过管道交给 `sh`、`bash`、`zsh`、`python*`、`node`、`perl`、`ruby` | 会直接运行网上下载的脚本 |
+
+“下载即执行”是常见的安装方式（例如 Homebrew 的安装脚本），因此只要求确认，不禁止。
 
 ### 3.6 工具：`src/tools/computer-tool.ts`
 
@@ -149,7 +160,7 @@ CREATE INDEX IF NOT EXISTS idx_command_runs_status ON command_runs(status);
 
 ### 3.8 界面
 
-**设置 → 电脑**（设置外壳由 UI 重设计会话提供，本次提供 `web/src/ComputerSettings.tsx`，自行读取 `/api/computer`）：
+**设置 → 电脑**（外壳由 UI 重设计会话提供：在 `web/src/SettingsDialog.tsx` 的 `SETTINGS_SECTIONS` 中，于“通用”之后加入 `{ id: 'computer', label: '电脑', icon: 'computer', Component: ComputerSettings }`，地址 `#settings/computer`。外壳渲染标题，本组件只渲染下面的卡片，样式用 `.settings-card`、`.settings-row`、`.settings-row-text`、`.settings-row-control`。本次提供无参数的 `web/src/ComputerSettings.tsx`，自行读取 `/api/computer`，错误以中文显示在卡片内；两个分支中后合入的一方负责挂载）：
 
 - “你的电脑”：主机名，只读。
 - “在这台电脑上执行”：说明“允许 Bot 在你的电脑上运行命令。每条命令都会记录在工作记录里。”下拉框：始终允许 / 每次询问 / 关闭。切换到“始终允许”时弹确认：“Bot 读到的网页或文件里如果藏有指令，也可能被直接执行。高风险命令仍会先询问你。”
@@ -169,6 +180,7 @@ CREATE INDEX IF NOT EXISTS idx_command_runs_status ON command_runs(status);
 - 已关闭：“本机执行已关闭”和“打开设置”链接（设置外壳未合入前链接不显示）。
 - 最近 5 条命令，点击打开对应工作记录。
 - 不做屏幕预览与“Computer is asleep”：没有屏幕流；宿主未运行时整个界面打不开，不存在“已连接界面但电脑睡着”的状态。
+- 不显示“客户端未运行”：执行器在宿主内，客户端窗口关闭时，始终允许模式下命令照样执行；每次询问模式下，确认卡会一直等到用户在这台 Mac 上打开窗口或 localhost 页面（无人值守的卡片 10 分钟后过期）。页签显示等待确认的命令数；客户端菜单栏提醒属于 R5-06 后续阶段。
 
 **工作记录**：`run_command` 步骤显示为“运行命令”，摘要为命令前 80 个字符与退出码。
 
