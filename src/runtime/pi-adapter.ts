@@ -585,6 +585,7 @@ export class PiAdapter implements RuntimePort {
         hasSearchProvider: this.hasSearchProvider,
         hasWeather: tools.some(t => t.name === 'weather_forecast'),
         hasMemoryProposal: tools.some(t => t.name === 'propose_memory'),
+        toolNames: tools.map(t => t.name),
       });
       await configure(tx, child.id, {
         model: this.modelFor(task),

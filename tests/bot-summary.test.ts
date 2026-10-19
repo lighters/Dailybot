@@ -174,6 +174,7 @@ describe('Bot rolling summary', () => {
       allowedRoutine: true,
       allowedDelegate: true,
       hasSearchProvider: false,
+      toolNames: [],
     });
 
     expect(instructions).toContain('当前对话历史摘要（v2）：\n之前讨论了系统架构和实现细节。');

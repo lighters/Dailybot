@@ -204,7 +204,7 @@ test('propose_memory is offered in user chats only', async () => {
 test('instructions mention propose_memory only when it is exposed', async () => {
   const application = await open();
   const sent = await send(application, mainBot(application).botId, '你好');
-  const base = { task: sent, allowedCreate: true, allowedRoutine: true, allowedDelegate: true };
+  const base = { task: sent, allowedCreate: true, allowedRoutine: true, allowedDelegate: true, toolNames: [] };
 
   const offline = buildConversationInstructions({ ...base, live: false });
   expect(offline).not.toContain('propose_memory');
