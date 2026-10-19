@@ -432,3 +432,15 @@ sqlite3 "$GATEWAY_DATA_DIR/gateway.sqlite" ".backup '/var/backups/dailybot-gatew
 ```
 
 备份文件含用户名与哈希后的令牌，权限设为 600，不放入仓库。恢复时先停止网关，用备份替换 `gateway.sqlite`，删除遗留的 `gateway.sqlite-wal` 和 `gateway.sqlite-shm`，再启动。备份里的撤销记录一并恢复，所以备份之前已撤销的设备和用户保持撤销；备份之后新发的邀请码、新绑定的设备和新增用量会丢失，需要重新发放，用量按备份时刻重新计数。
+
+## 免费模型（宿主侧）
+
+宿主通过环境变量 `DAILYBOT_FREE_GATEWAY_URL` 找到网关（运行方式见上文“免费模型网关”）。只接受 `https://`；`http://` 仅允许 `127.0.0.1` 与 `localhost`，用于本机联调。未设置或值无效时宿主不注册免费 provider，界面显示“免费模型暂未开放”。`pnpm service install` 在安装时的环境里设置了该变量就会把它写入 launchd 服务定义；之后修改地址需要在新环境里重新运行 `pnpm service install`。
+
+宿主提供三个接口，设备令牌只保存在 `credentials.json`，不会返回给浏览器：
+
+- `POST /api/models/free/redeem`，body 为 `{code}`：向网关兑换邀请码，设备名取本机 hostname；成功后连接 `dailybot-free`。
+- `GET /api/models/free/usage`：读取今日已用次数和服务状态；网关不可达时返回“暂时无法读取免费额度”，不返回旧数字。
+- `DELETE /api/models/free`：断开并清除本机令牌，网关不可达时同样可以断开。
+
+免费模型只在自动选型的其他候选都不可用时作为最后兜底。当日用户额度用完后，路由在上海自然日内不再选它；网关暂停或全局额度用完时，路由 15 分钟后重试。验收状态见 [免费模型验收记录](free-model-acceptance.md)，网关尚未部署。
