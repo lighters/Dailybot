@@ -22,7 +22,10 @@ type Name =
   | 'list'
   | 'contrast'
   | 'sun'
-  | 'moon';
+  | 'moon'
+  | 'sliders'
+  | 'bars'
+  | 'download';
 const paths: Record<Name, string> = {
   spark: 'M8 5 5 19M16 5l-3 14',
   plus: 'M12 5v14M5 12h14',
@@ -42,6 +45,9 @@ const paths: Record<Name, string> = {
   chip: 'M7 7h10v10H7zM10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4',
   phone: 'M7 3h10v18H7zM11 18h2',
   sun: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8M12 2v2M12 20v2M5 5l1.4 1.4M17.6 17.6 19 19M2 12h2M20 12h2M5 19l1.4-1.4M17.6 6.4 19 5',
+  sliders: 'M4 7h10M18 7h2M4 17h4M12 17h8M14 4v6M8 14v6',
+  bars: 'M5 20V11M12 20V5M19 20v-6',
+  download: 'M12 4v11M7 10l5 5 5-5M5 20h14',
   moon: 'M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5',
   contrast: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M12 3v18',
   list: 'M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01',
