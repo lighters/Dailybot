@@ -196,6 +196,9 @@ export class ComputerCapability {
       if (TERMINAL_STATUSES.includes(run.status)) return this.result(run);
       if (signal?.aborted) {
         this.cancel(run.id);
+        // Another caller may still be running this row; wait for its end instead of re-checking in a tight loop.
+        const after = this.commands.get(run.id);
+        if (after && !TERMINAL_STATUSES.includes(after.status)) await this.wake(run.id);
       } else if (run.status === 'pending_approval') {
         const expiresIn = run.expiresAt ? Date.parse(run.expiresAt) - Date.now() : undefined;
         if (expiresIn !== undefined && expiresIn <= 0) {

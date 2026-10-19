@@ -242,3 +242,22 @@ test('events for a delegated command reach the chat that delegated it', async ()
   expect(events.length).toBeGreaterThan(0);
   expect(events.every(event => event.botId === 'main')).toBe(true);
 });
+
+test('a cancelled second caller of the same tool call stops the command and waits instead of spinning', async () => {
+  updateComputerSettings(store, { execution: 'always' });
+  const computer = capability();
+  const args = { command: 'sleep 30', reason: '测试' };
+  const first = computer.run(args, task('t1'), 'c1');
+  await expect.poll(() => commands().listForTask('t1')[0]?.status).toBe('running');
+  const aborted = new AbortController();
+  aborted.abort();
+  const second = computer.run(args, 't1', 'c1', aborted.signal);
+  let ticked = false;
+  await new Promise<void>(resolve => setTimeout(() => {
+    ticked = true;
+    resolve();
+  }, 50));
+  expect(ticked).toBe(true);
+  expect((await first).status).toBe('cancelled');
+  expect((await second).status).toBe('cancelled');
+});
