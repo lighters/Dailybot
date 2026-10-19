@@ -11,6 +11,8 @@ const DAILY_FIELDS = [
   'wind_speed_10m_max',
 ].join(',');
 const SERVICE_UNAVAILABLE = '天气服务暂时不可用';
+// Open-Meteo's first daily entry is "today" in the place's own timezone, so labels follow the index.
+const RELATIVE_DAY_LABELS = ['今天', '明天', '后天'];
 
 const WMO_TEXT: Readonly<Record<number, string>> = {
   0: '晴',
@@ -44,6 +46,7 @@ const WMO_TEXT: Readonly<Record<number, string>> = {
 };
 
 export interface WeatherDay {
+  label?: string;
   date: string;
   weather: string;
   weatherCode: number;
@@ -158,6 +161,7 @@ function parseDays(body: unknown): WeatherDay[] {
       throw new WeatherError(SERVICE_UNAVAILABLE);
     }
     const day: WeatherDay = {
+      ...(RELATIVE_DAY_LABELS[i] ? { label: RELATIVE_DAY_LABELS[i] } : {}),
       date,
       weather: describeWeatherCode(code),
       weatherCode: code,

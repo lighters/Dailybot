@@ -59,7 +59,9 @@ describe('Open-Meteo weather connector', () => {
       timezone: 'Asia/Shanghai',
     });
     expect(report.days).toHaveLength(2);
+    expect(report.days[0].label).toBe('今天');
     expect(report.days[1]).toEqual({
+      label: '明天',
       date: '2026-10-20',
       weather: '小雨',
       weatherCode: 61,
@@ -119,6 +121,19 @@ describe('Open-Meteo weather connector', () => {
     );
     controller.abort();
     await expect(result).rejects.toThrow('天气服务暂时不可用');
+  });
+
+  it('labels only the first three days relative to today', async () => {
+    const week = {
+      daily: Object.fromEntries(
+        Object.entries(FORECAST.daily).map(([key, values]) => [
+          key,
+          Array.from({ length: 4 }, (_, i) => (key === 'time' ? `2026-10-${19 + i}` : values[0])),
+        ])
+      ),
+    };
+    const report = await fetchWeather({ location: '上海', days: 4 }, { fetch: fakeFetch(SHANGHAI, week) });
+    expect(report.days.map(day => day.label)).toEqual(['今天', '明天', '后天', undefined]);
   });
 
   it('describeWeatherCode maps WMO codes', () => {

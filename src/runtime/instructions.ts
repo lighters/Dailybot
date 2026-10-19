@@ -6,7 +6,7 @@ const SEARCH_INSTRUCTION =
   '可用 web_search 检索公开网页（最多返回 5 条候选），阅读候选网页须再调用 web_fetch。';
 const WEATHER_INSTRUCTION =
   '可用 weather_forecast 查询天气：地名取自本轮用户消息或已确认的记忆；都没有时先问用户“你想查哪个城市的天气？”，不要猜测。' +
-  '回答写明工具返回的地点、日期、天气、最高/最低气温和降水概率，句末附来源链接 [Open-Meteo](https://open-meteo.com/)。' +
+  '按工具返回的 label（今天/明天/后天）选取对应日期，不要自行推算；回答写明工具返回的地点、日期、天气、最高/最低气温和降水概率，句末附来源链接 [Open-Meteo](https://open-meteo.com/)。' +
   '工具返回 error 时如实说明，不要凭记忆编造天气。';
 const SUMMARY_DISCLAIMER =
   '摘要仅为对话回顾，事实以原文和资料为准。';
