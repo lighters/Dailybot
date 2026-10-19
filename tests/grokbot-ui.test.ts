@@ -14,6 +14,7 @@ import { ModelUsageBadge } from '../web/src/ModelUsage';
 import { ConnectionRow, ConnectionsOverview, ModelPanel } from '../web/src/ModelPanel';
 import { SimulationStrip, type ModelStatus } from '../web/src/ModelStatusNote';
 import { AccountMenu } from '../web/src/AccountMenu';
+import { ComposerMenu } from '../web/src/ComposerMenu';
 
 const main: BotDefinition = { botId: 'main', ownerId: 'owner', name: '主助手', purpose: '工作伙伴', profileVersion: 1, status: 'active', pinned: false, hidden: false, isMain: true, color: '#168a83', createdAt: '2026-10-15T00:00:00Z', updatedAt: '2026-10-15T00:00:00Z' };
 const specialist = { ...main, botId: 'specialist', name: '资料助手', isMain: false };
@@ -105,7 +106,9 @@ describe('main assistant delegation presentation', () => {
     const parent = task({ delegationResult: { childTaskId: 'child', botId: specialist.botId, botName: specialist.name }, delegationContext: [{ botId: 'secret-bot-id', name: '内部候选', purpose: 'PRIVATE_PURPOSE', profileVersion: 8 }] });
     const child = task({ taskId: 'child', botId: specialist.botId, parentTaskId: 'parent', origin: 'delegation', phase: 'INTERNAL_STATE_JSON', history: [{ role: 'system', content: 'PRIVATE_HISTORY' }] });
     const html = renderToStaticMarkup(createElement(DelegationCard, { task: parent, child, onOpenBot() {} }));
-    expect(html).toContain('资料助手'); expect(html).toContain('专业 Bot 正在处理'); expect(html).toContain('打开独立聊天');
+    expect(html).toContain('专业 Bot 正在处理');
+    expect(html).toMatch(/已交给.*资料助手/u);
+    expect(html).toContain('aria-label="打开 资料助手 的独立聊天"');
     for (const secret of ['INTERNAL_STATE_JSON', 'PRIVATE_HISTORY', 'PRIVATE_PURPOSE', 'secret-bot-id']) expect(html).not.toContain(secret);
     expect(delegationProgress(parent, task({ status: 'queued' }))).toBe('专业 Bot 等待执行');
     expect(delegationProgress(parent, task({ status: 'running', phase: '等待恢复执行' }))).toBe('等待恢复协作');
@@ -318,5 +321,17 @@ describe('account menu', () => {
     expect(html).toContain('role="menu"');
     for (const label of ['模型', '已连接 · 最近回复正常 14:30', '在手机上使用', '显示隐藏与归档的助手']) expect(html).toContain(label);
     expect(menu({ text: '', tone: 'ok' })).not.toContain('role="menu"');
+  });
+});
+
+describe('composer plus menu', () => {
+  const menu = (isMain: boolean) => renderToStaticMarkup(createElement(ComposerMenu, {
+    isMain, open: true, disabled: false, onToggle() {}, onClose() {}, onAddFile() {}, onStarters() {}, onDelegate() {},
+  }));
+  it('offers files and starters everywhere, and delegation only on the main assistant', () => {
+    expect(menu(true)).toContain('aria-label="添加资料、常用任务或交给助手"');
+    for (const label of ['添加资料', '常用任务', '交给助手']) expect(menu(true)).toContain(`</svg>${label}`);
+    expect(menu(false)).toContain('常用任务');
+    expect(menu(false)).not.toContain('</svg>交给助手');
   });
 });

@@ -33,23 +33,25 @@ export function delegationProgress(parent: TaskRecord, child?: TaskRecord): stri
   return child.status === 'queued' ? '专业 Bot 等待执行' : child.recoveredAt ? '专业 Bot 正在恢复执行' : '专业 Bot 正在处理';
 }
 
-export function DelegationCard({ task, child, onOpenBot }: { task: TaskRecord; child?: TaskRecord; onOpenBot: (id: string) => void }) {
+type DelegationCardProps = { task: TaskRecord; child?: TaskRecord; color?: string; onOpenBot: (id: string) => void };
+
+export function DelegationCard({ task, child, color, onOpenBot }: DelegationCardProps) {
   const receipt = task.delegationResult;
   if (!receipt) return null;
   return (
     <section className="delegation-card" aria-label={`交给 ${receipt.botName} 的协作任务`}>
-      <div className="delegation-card-heading">
-        <span className="delegation-icon">
-          <Icon name="bot" />
-        </span>
-        <div>
-          <strong>{receipt.botName}</strong>
-          <p role="status">{delegationProgress(task, child)}</p>
-        </div>
-      </div>
-      <button className="delegation-open" onClick={() => onOpenBot(receipt.botId)}>
-        打开独立聊天 <Icon name="chevron" />
-      </button>
+      <p className="delegation-marker">
+        已交给
+        <button
+          className="delegation-open"
+          aria-label={`打开 ${receipt.botName} 的独立聊天`}
+          onClick={() => onOpenBot(receipt.botId)}
+        >
+          <span className="delegation-dot" style={{ background: color }} aria-hidden="true"/>
+          {receipt.botName}
+        </button>
+        <span role="status">· {delegationProgress(task, child)}</span>
+      </p>
       {child?.status === 'succeeded' && child.response && (
         <details className="delegation-result">
           <summary>查看专业 Bot 成果</summary>

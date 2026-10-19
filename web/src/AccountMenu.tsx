@@ -1,6 +1,7 @@
-import { useEffect, useRef } from 'react';
+import { useRef } from 'react';
 import type { ModelStatus } from './ModelStatusNote';
 import { Icon } from './icons';
+import { useDismiss } from './popover';
 
 type AccountMenuProps = {
   status: ModelStatus;
@@ -23,21 +24,7 @@ function dotLabel(status: ModelStatus): string {
 export function AccountMenu(props: AccountMenuProps) {
   const { status, open, onClose } = props;
   const root = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const outside = (event: MouseEvent) => {
-      if (!root.current?.contains(event.target as Node)) onClose();
-    };
-    const escape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
-    };
-    document.addEventListener('mousedown', outside);
-    document.addEventListener('keydown', escape);
-    return () => {
-      document.removeEventListener('mousedown', outside);
-      document.removeEventListener('keydown', escape);
-    };
-  }, [open, onClose]);
+  useDismiss(root, open, onClose);
   const flagged = status.tone === 'simulation' || status.tone === 'failed';
   const choose = (action: () => void) => () => {
     onClose();

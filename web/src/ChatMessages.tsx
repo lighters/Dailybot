@@ -255,6 +255,7 @@ function MessageItem(props: ChatMessagesProps & { message: ChatMessage }) {
           <DelegationCard
             task={record}
             child={chat.delegatedTasks?.find(child => child.taskId === record.delegationResult?.childTaskId)}
+            color={props.bots.find(candidate => candidate.botId === record.delegationResult?.botId)?.color}
             onOpenBot={props.onOpenBot}
           />
         </>

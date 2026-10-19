@@ -27,11 +27,12 @@ import { ACCEPTED_FILES } from './LibraryPanel';
 import { LIBRARY_CONTEXT_NOTES, selectContextNotes } from '../../src/contracts/library-context';
 import { LibraryChooser } from './LibraryChooser';
 import { AttachmentChips } from './AttachmentChips';
+import { ComposerMenu } from './ComposerMenu';
 
 /** Routine names are limited to 60 characters by the routine form and API. */
 const ROUTINE_NAME_MAX = 60;
 const MESSAGE_MAX_CHARACTERS = 8000;
-const COMPOSER_MIN_HEIGHT = 30;
+const COMPOSER_MIN_HEIGHT = 24;
 const COMPOSER_MAX_HEIGHT = 120;
 /** Matches the CSS breakpoint where the details panel becomes an overlay. */
 const MOBILE_MAX_WIDTH = 800;
@@ -42,10 +43,13 @@ export function App() {
   const selectedRef = useRef(selected); selectedRef.current = selected;
   const [chat, setChat] = useState<Chat>(); const [creating, setCreating] = useState(false); const [editing, setEditing] = useState(false);
   const [showAll, setShowAll] = useState(false);
-  const [showTasks, setShowTasks] = useState(false);
+  // The 工作 drawer: results across Bots, or this chat's work log; undefined while closed.
+  const [work, setWork] = useState<'results' | 'tasks'>();
   const [mobileNav, setMobileNav] = useState(false);
   const [delegationOpen, setDelegationOpen] = useState(false);
   const [startersOpen, setStartersOpen] = useState(false);
+  const [plusOpen, setPlusOpen] = useState(false);
+  const closePlus = useCallback(() => setPlusOpen(false), []);
   const [library, setLibrary] = useState<ContextNote[]>([]);
   // undefined = the default (newest six); an array is the user's explicit choice for the next message only.
   const [selectedNoteIds, setSelectedNoteIds] = useState<string[]>();
@@ -54,7 +58,6 @@ export function App() {
   const [botDeliverables, setBotDeliverables] = useState<Record<string, Deliverable>>({});
   // 继续修改: the result the next message reworks.
   const [revision, setRevision] = useState<Deliverable>();
-  const [showResults, setShowResults] = useState(false);
   const [results, setResults] = useState<DeliverableListing[]>([]);
   const [resultsQuery, setResultsQuery] = useState('');
   const [pendingOpen, setPendingOpen] = useState<{ botId: string; taskId: string }>();
@@ -64,7 +67,7 @@ export function App() {
   const [routineDraft, setRoutineDraft] = useState<RoutineDraft & { taskId: string }>();
   const [importing, setImporting] = useState(false);
   const libraryInput = useRef<HTMLInputElement>(null);
-  const [detailsOpen, setDetailsOpen] = useState(() => window.innerWidth > 960);
+  const [detailsOpen, setDetailsOpen] = useState(false);
   const [detailsTab, setDetailsTab] = useState<DetailsTab>('Details');
   const [modelPanel, setModelPanel] = useState(false);
   // Empty until /api/status answers, so neither the connected nor the simulation UI is shown on a guess.
@@ -320,7 +323,7 @@ export function App() {
       name, prompt: task.prompt, taskId: task.taskId,
       source: { taskId: task.taskId, title: name, createdAt: task.createdAt, snapshotNotes: task.libraryContext?.length ?? 0 },
     });
-    setShowTasks(false);
+    setWork(undefined);
     setDetailsOpen(true);
   }
   // A file given in the chat is for the next message only; 保存为资料 moves it into the Library afterwards.
@@ -376,9 +379,9 @@ export function App() {
       setError((e as Error).message);
     }
   }
-  function openResults() {
-    setShowResults(!showResults); setShowTasks(false); setDetailsOpen(false);
-    if (!showResults) void loadResults(resultsQuery);
+  function showWork(tab: 'results' | 'tasks') {
+    setWork(tab); setDetailsOpen(false);
+    if (tab === 'results') void loadResults(resultsQuery);
   }
   function searchResults(query: string) {
     setResultsQuery(query);
@@ -386,7 +389,7 @@ export function App() {
   }
   // Opening a result from the panel switches Bot first; the message is scrolled to once that chat is on screen.
   function openResult(deliverable: DeliverableListing) {
-    setShowResults(false);
+    setWork(undefined);
     setPendingOpen({ botId: deliverable.botId, taskId: deliverable.taskId });
     if (deliverable.botId !== selected) switchBot(deliverable.botId);
   }
@@ -434,7 +437,7 @@ export function App() {
     const message = document.getElementById(`task-message-${id}-assistant`) ?? document.getElementById(`task-message-${id}-user`);
     if (!message) {
       setDetailsOpen(false);
-      setShowTasks(true);
+      setWork('tasks');
       return;
     }
     if (window.innerWidth <= MOBILE_MAX_WIDTH) setDetailsOpen(false);
@@ -482,8 +485,8 @@ export function App() {
   useEffect(() => {
     const escape = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
-      setMobileNav(false); setShowTasks(false); setDetailsOpen(false); setDelegationOpen(false); setStartersOpen(false);
-      setChooserOpen(false); setShowResults(false);
+      setMobileNav(false); setWork(undefined); setDetailsOpen(false); setDelegationOpen(false); setStartersOpen(false);
+      setChooserOpen(false);
     };
     window.addEventListener('keydown', escape);
     return () => window.removeEventListener('keydown', escape);
@@ -503,40 +506,30 @@ export function App() {
       onCreate={() => setCreating(true)}
       onToggleShowAll={() => setShowAll(!showAll)}
       onOpenModels={() => setModelPanel(true)}
-      onOpenDevices={() => { setDetailsTab('Computer'); setDetailsOpen(true); setShowTasks(false); setMobileNav(false); }}
+      onOpenDevices={() => { setDetailsTab('Computer'); setDetailsOpen(true); setWork(undefined); setMobileNav(false); }}
     />
     <main className="workspace"><header className="chat-header">
       <button className="mobile-menu icon-button" aria-label="打开 Bot 列表" onClick={() => setMobileNav(!mobileNav)}>
         <Icon name="menu"/>
       </button>
       {current && (
-        <button className="bot-heading" onClick={() => { setDetailsOpen(!detailsOpen); setShowTasks(false); }} aria-expanded={detailsOpen}>
+        <button className="bot-heading" onClick={() => { setDetailsOpen(!detailsOpen); setWork(undefined); }} aria-expanded={detailsOpen}>
           <Avatar bot={current}/><strong>{current.name}</strong><Icon name="chevron"/>
         </button>
       )}
       <div className="header-actions">
-        <button className="icon-button" title="编辑 Bot" aria-label="编辑 Bot" disabled={!current} onClick={() => setEditing(true)}>
-          <Icon name="pen"/>
-        </button>
         <button
-          className={`icon-button ${showResults ? 'active' : ''}`}
-          title="成果"
-          aria-label="成果"
-          onClick={openResults}
-          aria-pressed={showResults}
-        ><Icon name="check"/></button>
+          className={`icon-button ${work ? 'active' : ''}`}
+          title="工作"
+          aria-label="工作：成果与工作记录"
+          onClick={() => work ? setWork(undefined) : showWork('results')}
+          aria-pressed={Boolean(work)}
+        ><Icon name="list"/></button>
         <button
-          className={`icon-button ${showTasks ? 'active' : ''}`}
-          title="工作记录"
-          aria-label="工作记录"
-          onClick={() => { setShowTasks(!showTasks); setDetailsOpen(false); setShowResults(false); }}
-          aria-pressed={showTasks}
-        ><Icon name="history"/></button>
-        <button
-          className="icon-button"
-          title="Bot 详情"
-          aria-label="Bot 详情"
-          onClick={() => { setDetailsOpen(!detailsOpen); setShowTasks(false); }}
+          className="icon-button details-toggle"
+          title="助手详情"
+          aria-label="助手详情"
+          onClick={() => { setDetailsOpen(!detailsOpen); setWork(undefined); }}
           aria-pressed={detailsOpen}
         ><Icon name="panel"/></button>
       </div>
@@ -565,7 +558,7 @@ export function App() {
             onDraft={insertDraft}
             onCreateBot={() => setCreating(true)}
             onOpenBot={switchBot}
-            onOpenRoutines={() => { setDetailsOpen(true); setShowTasks(false); }}
+            onOpenRoutines={() => { setDetailsOpen(true); setWork(undefined); }}
             onRetry={id => void retryReply(id)}
             onCancel={id => void cancelTask(id)}
             onResend={content => void sendContent(content, true)}
@@ -588,48 +581,24 @@ export function App() {
             <span aria-hidden="true">↓</span> 回到最新消息
           </button>
         )}
-        {current?.status === 'active' && (
-          <div className="composer-tools">
-            <button
-              className={startersOpen ? 'selected' : ''}
-              aria-expanded={startersOpen}
-              disabled={sending}
-              onClick={() => { setStartersOpen(!startersOpen); setDelegationOpen(false); }}
-            >
-              <Icon name="spark"/>常用任务
-            </button>
-            <button disabled={sending || importing} onClick={() => libraryInput.current?.click()}>
-              <Icon name="plus"/>{importing ? '正在添加…' : '添加资料'}
-            </button>
-            <input
-              ref={libraryInput}
-              className="library-file-input"
-              type="file"
-              accept={ACCEPTED_FILES}
-              aria-label="选择要添加的资料文件"
-              onChange={event => {
-                const file = event.target.files?.[0];
-                event.target.value = '';
-                if (file) void addLibraryFile(file);
-              }}
-            />
-            {current.isMain && (
-              <button
-                className={delegationOpen ? 'selected' : ''}
-                aria-expanded={delegationOpen}
-                disabled={sending}
-                onClick={() => { setDelegationOpen(!delegationOpen); setStartersOpen(false); }}
-              >
-                <Icon name="bot"/>交给 Bot
-              </button>
-            )}
-          </div>
-        )}
+        <input
+          ref={libraryInput}
+          className="library-file-input"
+          type="file"
+          accept={ACCEPTED_FILES}
+          aria-label="选择要添加的资料文件"
+          onChange={event => {
+            const file = event.target.files?.[0];
+            event.target.value = '';
+            if (file) void addLibraryFile(file);
+          }}
+        />
+        {importing && <p className="composer-hint" role="status">正在添加资料…</p>}
         {unfilled && <p className="composer-hint" role="status">先把【】里的内容换成你的材料，再发送</p>}
         {linkNeedsWeb(draft, webEnabled) && (
           <p className="composer-hint" role="status">
             这个助手还不能读取网页，消息里的链接不会被打开。
-            <button type="button" onClick={() => { setShowTasks(false); setDetailsOpen(true); }}>去开启</button>
+            <button type="button" onClick={() => { setWork(undefined); setDetailsOpen(true); }}>去开启</button>
           </p>
         )}
         {revision && (
@@ -684,6 +653,16 @@ export function App() {
         ) : <div className="composer-shell">
           <SimulationStrip mode={mode} onConnect={() => setModelPanel(true)} />
           <form className="composer" onSubmit={send}>
+            <ComposerMenu
+              isMain={current?.isMain ?? false}
+              open={plusOpen}
+              disabled={sending || importing}
+              onToggle={() => setPlusOpen(!plusOpen)}
+              onClose={closePlus}
+              onAddFile={() => libraryInput.current?.click()}
+              onStarters={() => { setStartersOpen(true); setDelegationOpen(false); }}
+              onDelegate={() => { setDelegationOpen(true); setStartersOpen(false); }}
+            />
           <textarea
             ref={composerInput}
             id="chat-composer"
@@ -707,25 +686,25 @@ export function App() {
         </div>}
       </div>
     </section>
-    {showResults && (
+    {work && (
       <div className="task-drawer">
-        <button className="drawer-close icon-button" aria-label="关闭成果" onClick={() => setShowResults(false)}>
+        <button className="drawer-close icon-button" aria-label="关闭工作" onClick={() => setWork(undefined)}>
           <Icon name="close"/>
         </button>
-        <ResultsPanel deliverables={results} query={resultsQuery} onQuery={searchResults} onOpen={openResult} />
-      </div>
-    )}
-    {showTasks && (
-      <div className="task-drawer">
-        <button className="drawer-close icon-button" aria-label="关闭工作记录" onClick={() => setShowTasks(false)}>
-          <Icon name="close"/>
-        </button>
-        <TaskPanel
-          tasks={chat?.tasks ?? []}
-          onRetry={id => void retryReply(id)}
-          retryingTaskId={retryingTaskId}
-          onCancel={id => void cancelTask(id)}
-        />
+        <nav className="drawer-tabs" aria-label="工作">
+          <button aria-pressed={work === 'results'} onClick={() => showWork('results')}>成果</button>
+          <button aria-pressed={work === 'tasks'} onClick={() => showWork('tasks')}>工作记录</button>
+        </nav>
+        {work === 'results' ? (
+          <ResultsPanel deliverables={results} query={resultsQuery} onQuery={searchResults} onOpen={openResult} />
+        ) : (
+          <TaskPanel
+            tasks={chat?.tasks ?? []}
+            onRetry={id => void retryReply(id)}
+            retryingTaskId={retryingTaskId}
+            onCancel={id => void cancelTask(id)}
+          />
+        )}
       </div>
     )}
     {detailsOpen && current && (
