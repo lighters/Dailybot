@@ -5,6 +5,7 @@ import type { GatewayErrorType, GatewayStore } from './store.js';
 export const UPSTREAM_MODEL = 'MiniMax-M3';
 export const MAX_OUTPUT_TOKENS = 8192;
 export const BODY_LIMIT_BYTES = 2 * 1024 * 1024;
+export const UPSTREAM_HEADERS_TIMEOUT_MS = 60_000;
 
 const MAX_NAME_LENGTH = 64;
 const MAX_CODE_LENGTH = 64;
@@ -35,6 +36,7 @@ const STATUS: Record<GatewayErrorType, number> = {
   upstream_error: BAD_GATEWAY_STATUS,
 };
 const MALFORMED_REQUEST = '请求格式无效';
+const INVALID_MAX_TOKENS = 'max_tokens 必须是正整数';
 const BODY_TOO_LARGE = '请求体超过 2 MiB';
 const INTERNAL_ERROR = '网关内部错误';
 // The upstream key belongs to the gateway, so these statuses are the gateway's problem, never the user's.
@@ -57,6 +59,8 @@ export interface GatewayServerOptions {
   upstreamUrl: string;
   upstreamKey: string;
   fetch?: typeof fetch;
+  /** Bounds the wait for upstream response headers only; a stream that has started is never cut by it. */
+  upstreamHeadersTimeoutMs?: number;
   logger?: FastifyServerOptions['logger'];
 }
 
@@ -147,6 +151,7 @@ function deviceToken(request: FastifyRequest): string | undefined {
 export function createGatewayServer(options: GatewayServerOptions): FastifyInstance {
   const { store, upstreamKey } = options;
   const upstreamFetch = options.fetch ?? fetch;
+  const headersTimeoutMs = options.upstreamHeadersTimeoutMs ?? UPSTREAM_HEADERS_TIMEOUT_MS;
   const upstreamEndpoint = `${options.upstreamUrl.replace(/\/+$/, '')}/v1/messages`;
   const server = Fastify({ logger: restrictedLogger(options.logger), bodyLimit: BODY_LIMIT_BYTES });
 
@@ -196,8 +201,11 @@ export function createGatewayServer(options: GatewayServerOptions): FastifyInsta
     if (!auth) return reply;
     const body = request.body;
     if (!isRecord(body)) return plainError(reply, 400, MALFORMED_REQUEST);
-    const requested = numberField(body, 'max_tokens');
-    const maxTokens = Math.min(requested ?? MAX_OUTPUT_TOKENS, MAX_OUTPUT_TOKENS);
+    const requested = body.max_tokens;
+    if (requested !== undefined && !(Number.isInteger(requested) && Number(requested) >= 1)) {
+      return plainError(reply, 400, INVALID_MAX_TOKENS);
+    }
+    const maxTokens = Math.min(typeof requested === 'number' ? requested : MAX_OUTPUT_TOKENS, MAX_OUTPUT_TOKENS);
     const forwarded = JSON.stringify({ ...body, model: UPSTREAM_MODEL, max_tokens: maxTokens });
 
     const reserved = store.reserve(auth.userId);
@@ -232,11 +240,21 @@ export function createGatewayServer(options: GatewayServerOptions): FastifyInsta
     if (beta) headers['anthropic-beta'] = beta;
 
     let upstream: Response;
+    const headersTimer = setTimeout(() => controller.abort(), headersTimeoutMs);
     try {
-      upstream = await upstreamFetch(upstreamEndpoint, { method: 'POST', headers, body: forwarded, signal: controller.signal });
+      // A redirect would resend x-api-key to whatever host it names, since fetch strips only Authorization cross-origin.
+      upstream = await upstreamFetch(upstreamEndpoint, {
+        method: 'POST',
+        headers,
+        body: forwarded,
+        signal: controller.signal,
+        redirect: 'error',
+      });
     } catch {
       finish(BAD_GATEWAY_STATUS);
       return fail(reply, 'upstream_error');
+    } finally {
+      clearTimeout(headersTimer);
     }
     if (upstream.status >= 500 || UPSTREAM_FAULT_STATUSES.has(upstream.status)) {
       await upstream.body?.cancel().catch(() => undefined);

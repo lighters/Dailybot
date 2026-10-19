@@ -1,4 +1,6 @@
 import { once } from 'node:events';
+import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -18,6 +20,18 @@ import {
 
 const UPSTREAM_KEY = 'sk-upstream-TEST';
 const REQUEST = { model: 'dailybot-free', max_tokens: 100000, stream: true, messages: [{ role: 'user', content: 'hello' }] };
+const SHORT_HEADERS_TIMEOUT_MS = 50;
+
+async function listenLocal(server: Server): Promise<string> {
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+}
+
+async function closeLocal(server: Server): Promise<void> {
+  server.closeAllConnections();
+  await new Promise<void>(resolve => server.close(() => resolve()));
+}
 const BETA = 'fine-grained-tool-streaming-2025-05-14';
 
 describe('gateway http', () => {
@@ -198,6 +212,67 @@ describe('gateway http', () => {
       expect(res.statusCode).toBe(502);
       expect(res.headers['x-dailybot-free-error']).toBe('upstream_error');
     }
+  });
+
+  it('never follows an upstream redirect, so the upstream key cannot reach another host', async () => {
+    const { token } = await enroll();
+    const received: string[] = [];
+    const elsewhere = createServer((req, res) => {
+      received.push(req.url ?? '');
+      res.end();
+    });
+    const target = await listenLocal(elsewhere);
+    const redirecting = createServer((_req, res) => {
+      res.writeHead(307, { location: `${target}/v1/messages` });
+      res.end();
+    });
+    const redirectUrl = await listenLocal(redirecting);
+    const proxy = createGatewayServer({ store, upstreamUrl: redirectUrl, upstreamKey: UPSTREAM_KEY });
+    try {
+      const headers = { authorization: `Bearer ${token}` };
+      const res = await proxy.inject({ method: 'POST', url: '/v1/messages', headers, payload: REQUEST });
+      expect(res.statusCode).toBe(502);
+      expect(res.headers['x-dailybot-free-error']).toBe('upstream_error');
+      expect(received).toEqual([]);
+      expect(usageRows()).toEqual([expect.objectContaining({ status: 'settled', httpStatus: 502 })]);
+    } finally {
+      await proxy.close();
+      await closeLocal(redirecting);
+      await closeLocal(elsewhere);
+    }
+  });
+
+  it('gives up on an upstream that never sends headers and releases the slot', async () => {
+    const { token } = await enroll();
+    const silent = createServer(() => undefined);
+    const silentUrl = await listenLocal(silent);
+    const proxy = createGatewayServer({
+      store,
+      upstreamUrl: silentUrl,
+      upstreamKey: UPSTREAM_KEY,
+      upstreamHeadersTimeoutMs: SHORT_HEADERS_TIMEOUT_MS,
+    });
+    try {
+      const headers = { authorization: `Bearer ${token}` };
+      const res = await proxy.inject({ method: 'POST', url: '/v1/messages', headers, payload: REQUEST });
+      expect(res.statusCode).toBe(502);
+      expect(res.headers['x-dailybot-free-error']).toBe('upstream_error');
+      expect(usageRows()).toEqual([expect.objectContaining({ status: 'settled', httpStatus: 502 })]);
+    } finally {
+      await proxy.close();
+      await closeLocal(silent);
+    }
+  });
+
+  it('rejects a max_tokens that is not a positive integer without spending quota', async () => {
+    const { token } = await enroll();
+    for (const maxTokens of [0, -1, 1.5, '100', null]) {
+      const res = await post(token, { ...REQUEST, max_tokens: maxTokens });
+      expect(res.statusCode).toBe(400);
+      expect(res.json().error.type).toBe('invalid_request_error');
+    }
+    expect(store.usageOf(userOf(token)).used).toBe(0);
+    expect(fake.requests).toHaveLength(0);
   });
 
   it('passes other upstream client errors through', async () => {
