@@ -29,7 +29,7 @@ use crate::{token, tray};
 
 const UPDATE_CHECK_INTERVAL_MS: u64 = 6 * 60 * 60 * 1000;
 const UPDATE_CONFIRM_TIMEOUT_MS: u64 = 60_000;
-pub const UPDATES_DIR: &str = "Library/Application Support/Dailybot Updates";
+const UPDATES_DIR: &str = "Library/Application Support/Dailybot Updates";
 const APP_EXTENSION: &str = "app";
 const PREVIOUS_APP: &str = "previous-app/Dailybot.app";
 const OPEN_COMMAND: &str = "/usr/bin/open";
@@ -461,17 +461,21 @@ fn timestamp() -> String {
     )
 }
 
-fn updates_root(app: &AppHandle) -> Result<PathBuf, String> {
-    let home = app.path().home_dir().map_err(|_| HOME_MISSING.to_string())?;
-    Ok(home.join(UPDATES_DIR))
+/// The one place the updates directory is derived, shared with the token file.
+pub fn updates_dir() -> Option<PathBuf> {
+    std::env::home_dir().map(|home| home.join(UPDATES_DIR))
 }
 
-fn last_failed_version(app: &AppHandle) -> Option<String> {
-    failed_version(&updates_root(app).ok()?)
+fn updates_root() -> Result<PathBuf, String> {
+    updates_dir().ok_or_else(|| HOME_MISSING.to_string())
+}
+
+fn last_failed_version() -> Option<String> {
+    failed_version(&updates_root().ok()?)
 }
 
 fn roots(app: &AppHandle) -> Result<Roots, String> {
-    let updates = updates_root(app)?;
+    let updates = updates_root()?;
     let executable = std::env::current_exe().map_err(|_| NOT_IN_BUNDLE.to_string())?;
     let bundle = app_bundle(&executable).ok_or_else(|| NOT_IN_BUNDLE.to_string())?;
     let logs = log_dir(app).ok_or_else(|| HOME_MISSING.to_string())?;
@@ -540,8 +544,8 @@ fn updater_for(app: &AppHandle, token: &str, manifest_url: &str) -> Result<Updat
         .map_err(|error| classify_updater_error(&error))
 }
 
-pub async fn check(app: &AppHandle) -> CheckResult {
-    let Some(token) = token::load() else {
+pub async fn check(app: &AppHandle, manual: bool) -> CheckResult {
+    let Some(token) = token::load(manual) else {
         return CheckResult::Failed(FeedError::NoToken);
     };
     let manifest_url = match latest_manifest_url(&token).await {
@@ -585,7 +589,7 @@ pub fn show_result(app: &AppHandle) {
     }
     let app = app.clone();
     thread::spawn(move || {
-        if let Ok(root) = updates_root(&app) {
+        if let Ok(root) = updates_root() {
             if let Some(result) = read_result(&root) {
                 let kind = match result.outcome {
                     Outcome::Updated => MessageDialogKind::Info,
@@ -633,7 +637,7 @@ pub fn apply(app: &AppHandle, update: Update) -> Result<(), String> {
     // Failures before run_apply are recorded here, so every failed apply leaves a result to show.
     let early = |reason: String| {
         let message = failed(&reason);
-        if let Ok(root) = updates_root(app) {
+        if let Ok(root) = updates_root() {
             keep_result(&root, Outcome::ApplyFailed, &update.version, &message);
         }
         message
@@ -685,10 +689,10 @@ fn refresh(app: &AppHandle, manual: bool) {
     if manual {
         tray::set_update_status(app, CHECKING, false);
     }
-    match tauri::async_runtime::block_on(check(app)) {
+    match tauri::async_runtime::block_on(check(app, manual)) {
         CheckResult::Available(update) => {
             let version = update.version.clone();
-            let skip = offer(&version, last_failed_version(app).as_deref(), manual) == Offer::Skip;
+            let skip = offer(&version, last_failed_version().as_deref(), manual) == Offer::Skip;
             if kept_result_line(app, !skip, manual) {
                 *lock(&updates.available) = None;
                 return;
@@ -761,7 +765,7 @@ fn prompt(app: &AppHandle) {
     if updates.prompting.swap(true, Ordering::SeqCst) {
         return;
     }
-    let failed_before = last_failed_version(app).as_deref() == Some(update.version.as_str());
+    let failed_before = last_failed_version().as_deref() == Some(update.version.as_str());
     let message = prompt_message(
         &update.version,
         update.body.as_deref(),
@@ -781,7 +785,7 @@ fn prompt(app: &AppHandle) {
         let label = format!("{AVAILABLE_PREFIX}{}", update.version);
         tray::set_update_status(app, APPLYING, false);
         if let Err(error) = apply(app, update) {
-            if let Ok(root) = updates_root(app) {
+            if let Ok(root) = updates_root() {
                 show_result_line(app, &root);
             }
             if lock(&updates.result_line).is_none() {
