@@ -139,4 +139,4 @@
 ## 每日审阅记录
 
 - 2026-10-19 reviewed-through: 650637c7c2c2ad5885977e2e66374ce38af005e6 · 审阅 55 个提交 · 修复 7 项 · PR https://github.com/lighters/Dailybot/pull/8
-- 2026-10-20 reviewed-through: d14ea2e1b651dc7f78d3cc09ce753d47d775516e · 审阅 69 个提交 · 修复 9 项 · PR 分支 review/2026-10-20
+- 2026-10-20 reviewed-through: d14ea2e1b651dc7f78d3cc09ce753d47d775516e · 审阅 69 个提交 · 修复 8 项 · PR https://github.com/lighters/Dailybot/pull/13
