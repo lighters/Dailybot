@@ -56,3 +56,12 @@ test('plist escapes xml and keeps paths with spaces intact', () => {
 test('parsePlistConfig rejects unrelated xml', () => {
   expect(parsePlistConfig('<plist></plist>')).toBeUndefined();
 });
+
+test('writes the free gateway url only when configured', () => {
+  expect(buildPlist(config())).not.toContain('DAILYBOT_FREE_GATEWAY_URL');
+  const custom = config({ freeGatewayUrl: 'https://free.example.test/a?b=1&c=2' });
+  const xml = buildPlist(custom);
+  expect(environmentKeys(xml)).toContain('DAILYBOT_FREE_GATEWAY_URL');
+  expect(xml).toContain('<string>https://free.example.test/a?b=1&amp;c=2</string>');
+  expect(parsePlistConfig(xml)).toEqual(custom);
+});

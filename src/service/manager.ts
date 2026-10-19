@@ -51,6 +51,8 @@ export interface ServiceDeps {
   fetchHealth(port: number): Promise<HealthReport | null>;
   confirmImport?(source: string, target: string): Promise<boolean>;
   devDataDir: string;
+  /** DAILYBOT_FREE_GATEWAY_URL of the installing shell, carried into the launchd environment. */
+  freeGatewayUrl?: string;
   sleep?(ms: number): Promise<void>;
 }
 
@@ -221,6 +223,7 @@ export class ServiceManager {
       lan,
       stdoutLog: this.paths.stdoutLog,
       stderrLog: this.paths.stderrLog,
+      ...(this.deps.freeGatewayUrl ? { freeGatewayUrl: this.deps.freeGatewayUrl } : {}),
     };
   }
 

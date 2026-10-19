@@ -1,9 +1,11 @@
 import { configureAuthTransport } from './transport.js';
 import { randomUUID } from 'node:crypto';
+import { hostname } from 'node:os';
 import { join } from 'node:path';
 import { createModels, type AuthInteraction, type Provider } from '@earendil-works/pi-ai';
 import { builtinProviders } from '@earendil-works/pi-ai/providers/all';
 import { FileCredentials } from './credentials.js';
+import { FREE_PROVIDER_ID, callGateway, freeProvider, tokenOf, usageOf, type FreeUsage } from './free-model.js';
 import { ProductStore } from '../storage/product-store.js';
 import { AppError, type ModelSelection } from '../contracts/domain.js';
 import {
@@ -18,7 +20,8 @@ import type { RequestBudget } from '../runtime/budget.js';
 import { ModelHealth } from './routing/health.js';
 import { ModelRouter } from './routing/router.js';
 
-const RESERVED_PROVIDERS: ReadonlySet<string> = new Set(['faux', 'dailybot']);
+// The free provider has its own redeem/disconnect flow, so the generic connection endpoints never touch it.
+const RESERVED_PROVIDERS: ReadonlySet<string> = new Set(['faux', 'dailybot', FREE_PROVIDER_ID]);
 const LOGIN_TIMEOUT_MS = 5 * 60_000;
 const PROVIDER_MISSING = '模型服务不存在';
 const LOGIN_BUSY = '已有一个授权正在进行';
@@ -27,6 +30,14 @@ const API_KEY_NOT_SAVED = 'API key 未保存，请检查后重试';
 const CATALOG_UNREADABLE = '模型授权存储无法读取，请检查后重试';
 const LOGIN_OTHER_PROVIDER = '没有该模型服务的进行中授权';
 const NO_PENDING_CALLBACK = '没有等待中的授权';
+const FREE_NOT_OPEN = '免费模型暂未开放';
+const FREE_INVITE_INVALID = '邀请码无效或已使用';
+const FREE_UNREACHABLE = '暂时无法连接免费模型服务，请稍后重试';
+const FREE_USAGE_UNAVAILABLE = '暂时无法读取免费额度';
+const FREE_NOT_CONNECTED = '尚未连接免费模型';
+const FREE_DEVICE_FALLBACK = 'Dailybot';
+const DEVICE_NAME_MAX_LENGTH = 64;
+const DEVICE_AUTH_ERRORS: ReadonlySet<string> = new Set(['invalid_token', 'device_revoked']);
 const NETWORK_CODES = /^(?:ECONNRESET|ECONNREFUSED|ENOTFOUND|ETIMEDOUT|EADDRINUSE|EACCES|UND_ERR_CONNECT_TIMEOUT)$/u;
 
 type AuthKind = 'oauth' | 'api_key';
@@ -38,6 +49,7 @@ interface LoginState {
   host?: string;
   message?: string;
 }
+export type FreeUsageView = ({ available: true } & FreeUsage) | { available: false; message: string };
 export interface ConnectionInfo {
   providerId: string;
   name: string;
@@ -67,12 +79,19 @@ export class ModelService {
   private controller?: AbortController;
   private loginWork?: Promise<void>;
   private manual?: (value: string) => void;
-  constructor(dir: string, private store: ProductStore, readonly budget: RequestBudget, testProviders: readonly Provider[] = []) {
+  constructor(
+    dir: string,
+    private store: ProductStore,
+    readonly budget: RequestBudget,
+    testProviders: readonly Provider[] = [],
+    private readonly freeGatewayUrl?: string,
+  ) {
     configureAuthTransport();
     this.credentials = new FileCredentials(join(dir, 'credentials.json'));
     this.models = createModels({ credentials: this.credentials, authContext: { env: async () => undefined, fileExists: async () => false } });
     const raw = new Map<string, Provider>();
-    for (const provider of [...builtinProviders(), ...testProviders]) raw.set(provider.id, provider);
+    const free = freeGatewayUrl ? [freeProvider(freeGatewayUrl)] : [];
+    for (const provider of [...builtinProviders(), ...free, ...testProviders]) raw.set(provider.id, provider);
     // Direct registrations serve legacy tasks that name a real provider; they stay metered.
     for (const provider of raw.values()) this.models.setProvider(budget.wrap(provider, () => {}));
     this.rawProviders = raw;
@@ -139,7 +158,54 @@ export class ModelService {
       lifetimeLiveUsed: this.store.liveCalls(),
       login: { ...this.login },
       catalogError: this.catalogError,
+      free: await this.freeStatus(),
     };
+  }
+  private async freeStatus(): Promise<{ available: boolean; status: ConnectionStatus }> {
+    const available = this.freeGatewayUrl !== undefined;
+    const stored = available && (await this.storedCredentials()).some(info => info.providerId === FREE_PROVIDER_ID);
+    if (!stored) return { available, status: 'disconnected' };
+    return { available, status: this.health.needsReauth(FREE_PROVIDER_ID) ? 'needs_reauth' : 'connected' };
+  }
+  private requireFreeGateway(): string {
+    if (!this.freeGatewayUrl) throw new AppError(FREE_NOT_OPEN, 404);
+    return this.freeGatewayUrl;
+  }
+  private async freeToken(): Promise<string | undefined> {
+    const credential = await this.credentials.read(FREE_PROVIDER_ID);
+    return credential?.type === 'api_key' ? credential.key : undefined;
+  }
+  /** The device name comes from this Mac, never from the browser. */
+  async redeemFree(code: string, deviceName = hostname().trim().slice(0, DEVICE_NAME_MAX_LENGTH) || FREE_DEVICE_FALLBACK) {
+    const gatewayUrl = this.requireFreeGateway();
+    const reply = await callGateway(gatewayUrl, '/v1/devices/redeem', { method: 'POST', body: { code, deviceName } });
+    if (reply.kind === 'error' && reply.errorType === 'invite_invalid') throw new AppError(FREE_INVITE_INVALID, 400);
+    const token = reply.kind === 'ok' ? tokenOf(reply.body) : undefined;
+    if (!token) throw new AppError(FREE_UNREACHABLE, 503);
+    await this.credentials.modify(FREE_PROVIDER_ID, async () => ({ type: 'api_key', key: token }));
+    await this.connectionChanged(FREE_PROVIDER_ID);
+    return this.status();
+  }
+  async freeUsage(): Promise<FreeUsageView> {
+    const gatewayUrl = this.requireFreeGateway();
+    const token = await this.freeToken();
+    if (!token) return { available: false, message: FREE_NOT_CONNECTED };
+    const reply = await callGateway(gatewayUrl, '/v1/usage', { method: 'GET', token });
+    if (reply.kind === 'error' && reply.errorType && DEVICE_AUTH_ERRORS.has(reply.errorType)) {
+      this.health.markNeedsReauth(FREE_PROVIDER_ID, new Date());
+    }
+    const usage = reply.kind === 'ok' ? usageOf(reply.body) : undefined;
+    // A stale count would pass for today's quota, so an unreadable reply shows no number at all.
+    return usage ? { available: true, ...usage } : { available: false, message: FREE_USAGE_UNAVAILABLE };
+  }
+  async disconnectFree() {
+    const gatewayUrl = this.requireFreeGateway();
+    const token = await this.freeToken();
+    // Revocation is a courtesy to the gateway; the local credential is removed whatever it answers.
+    if (token) await callGateway(gatewayUrl, '/v1/devices/self/revoke', { method: 'POST', token });
+    await this.models.logout(FREE_PROVIDER_ID);
+    await this.connectionChanged(FREE_PROVIDER_ID);
+    return this.status();
   }
   async updateBudget(input: unknown) { updateBudgetSettings(this.store, input); return this.status(); }
   async updateContext(input: unknown) { updateContextSettings(this.store, input); return this.status(); }
