@@ -1,5 +1,6 @@
 import type { TaskRecord } from '../../contracts/domain.js';
 import { delegationIntent } from '../../bots/delegation-intent.js';
+import { FREE_PROVIDER_ID } from '../free-model.js';
 import type { FallbackReason } from './failures.js';
 
 export type Tier = 'strong' | 'fast' | 'economy';
@@ -46,7 +47,7 @@ export const REFUSALS_BEFORE_DISTRUST = 3;
 export const MAX_ROUTE_CANDIDATES = 3;
 // Leaves a slot for another provider, so one provider's refusals cannot use up every attempt.
 export const MAX_CANDIDATES_PER_PROVIDER = 2;
-export const ROUTING_POLICY_VERSION = 5;
+export const ROUTING_POLICY_VERSION = 6;
 
 const CJK_CHARS_PER_TOKEN = 2;
 const DATED_SUFFIX_PATTERN = /-(?:\d{8}|\d{4}-\d{2}-\d{2})$/u;
@@ -266,7 +267,22 @@ function rankGroup(
     });
 }
 
+// The built-in free model is a last resort: it is offered only when none of the user's own models can serve
+// the tier, and then alone, in any tier, so it never takes a slot from a model the user connected.
 export function rankCandidates(
+  models: readonly CatalogModel[],
+  health: HealthSnapshot,
+  tier: Tier,
+  now: Date,
+): RouteCandidate[] {
+  const own = rankOwnModels(models.filter((model) => model.providerId !== FREE_PROVIDER_ID), health, tier, now);
+  if (own.length > 0) return own;
+  const free = models.find((model) => model.providerId === FREE_PROVIDER_ID);
+  if (!free || health.needsReauth.has(FREE_PROVIDER_ID)) return [];
+  return [{ providerId: free.providerId, modelId: free.modelId, subscription: free.subscription, crossTier: false }];
+}
+
+function rankOwnModels(
   models: readonly CatalogModel[],
   health: HealthSnapshot,
   tier: Tier,

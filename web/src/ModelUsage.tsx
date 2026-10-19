@@ -16,6 +16,7 @@ const FALLBACK_REASONS: Record<Usage['fallbacks'][number]['reason'], string> = {
   model_unavailable: '模型不可用',
   unsupported_feature: '功能不支持',
   context_overflow: '内容过长',
+  free_quota: '免费额度用完',
 };
 
 function usageText(usage: Usage): string {

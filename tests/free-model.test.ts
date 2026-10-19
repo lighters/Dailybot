@@ -9,6 +9,7 @@ import { openApplication, type Application } from '../src/app/bootstrap.js';
 import type { BotDefinition, TaskRecord } from '../src/contracts/domain.js';
 import { createGatewayServer, UPSTREAM_MODEL } from '../src/gateway/server.js';
 import { GatewayStore } from '../src/gateway/store.js';
+import { ALL_CANDIDATES_FAILED_MESSAGE, FREE_PAUSED_MESSAGE, FREE_QUOTA_MESSAGE } from '../src/runtime/budget.js';
 import { sseEvent, startFakeAnthropic, type FakeAnthropic } from './fixtures/fake-anthropic.js';
 
 const UPSTREAM_KEY = 'sk-upstream-TEST';
@@ -18,6 +19,7 @@ const INVITE_INVALID = '邀请码无效或已使用';
 const USAGE_UNAVAILABLE = '暂时无法读取免费额度';
 const NOT_OPEN = '免费模型暂未开放';
 const REPLY = '免费模型的回复';
+const MESSAGES_PATH = '/v1/messages';
 // A complete Anthropic text stream, so Pi's adapter assembles a real reply rather than only counting usage.
 const REPLY_EVENTS = [
   sseEvent('message_start', {
@@ -38,12 +40,17 @@ let gatewayUrl: string;
 let app: Application | undefined;
 let server: Awaited<ReturnType<typeof createHttpServer>> | undefined;
 let sequence = 0;
+let gatewayMessages = 0;
 
 beforeEach(async () => {
   dir = await mkdtemp(join(tmpdir(), 'dailybot-free-'));
   store = new GatewayStore(join(dir, 'gateway.sqlite'));
   fake = await startFakeAnthropic();
   gateway = createGatewayServer({ store, upstreamUrl: fake.url, upstreamKey: UPSTREAM_KEY });
+  gatewayMessages = 0;
+  gateway.addHook('onRequest', async request => {
+    if (request.url.startsWith(MESSAGES_PATH)) gatewayMessages += 1;
+  });
   await gateway.listen({ port: 0, host: '127.0.0.1' });
   gatewayUrl = `http://127.0.0.1:${(gateway.server.address() as AddressInfo).port}`;
 });
@@ -221,4 +228,108 @@ test('dailybot-free is not listed among user connections', async () => {
   expect(connections.map(connection => connection.providerId)).not.toContain(FREE);
   const generic = await server!.inject({ method: 'DELETE', url: `/api/models/connections/${FREE}` });
   expect(generic.statusCode).toBe(404);
+});
+
+async function connectedApp(): Promise<Application> {
+  const application = await open();
+  const { code } = store.createInvite('Ann');
+  expect((await redeem(code)).statusCode).toBe(200);
+  return application;
+}
+
+function freeAttempts(application: Application) {
+  return application.store.db.prepare('SELECT status, fallback_reason FROM calls WHERE provider = ? ORDER BY rowid').all(FREE);
+}
+
+test('quota exhausted shows the free quota message and skips further attempts today', async () => {
+  const application = await connectedApp();
+  store.updateSettings({ perUserDaily: 0 });
+  const first = await chat(application);
+  expect(first.status).toBe('failed');
+  expect(first.error).toBe(FREE_QUOTA_MESSAGE);
+  expect(gatewayMessages).toBe(1);
+  const second = await chat(application);
+  expect(second.status).toBe('failed');
+  expect(second.error).toBe(FREE_QUOTA_MESSAGE);
+  expect(gatewayMessages).toBe(1);
+  expect(fake.requests).toHaveLength(0);
+  expect(freeAttempts(application)).toEqual([{ status: 'error', fallback_reason: 'free_quota' }]);
+  expect(await freeStatus()).toEqual({ available: true, status: 'connected' });
+});
+
+test('paused service shows the paused message', async () => {
+  const application = await connectedApp();
+  store.updateSettings({ paused: true });
+  const task = await chat(application);
+  expect(task.status).toBe('failed');
+  expect(task.error).toBe(FREE_PAUSED_MESSAGE);
+  expect(freeAttempts(application)).toEqual([{ status: 'error', fallback_reason: 'free_quota' }]);
+});
+
+test('concurrency limit falls back like a rate limit', async () => {
+  const application = await connectedApp();
+  store.updateSettings({ perUserConcurrency: 0 });
+  const task = await chat(application);
+  expect(task.status).toBe('failed');
+  expect(task.error).toBe(ALL_CANDIDATES_FAILED_MESSAGE);
+  expect(freeAttempts(application)).toEqual([{ status: 'error', fallback_reason: 'rate_limit' }]);
+  expect(await freeStatus()).toEqual({ available: true, status: 'connected' });
+});
+
+test('unreachable gateway falls back as network, not auth', async () => {
+  const application = await connectedApp();
+  await gateway!.close();
+  gateway = undefined;
+  const task = await chat(application);
+  expect(task.status).toBe('failed');
+  expect(task.error).toBe(ALL_CANDIDATES_FAILED_MESSAGE);
+  expect(freeAttempts(application)).toEqual([{ status: 'error', fallback_reason: 'network' }]);
+  expect(await freeStatus()).toEqual({ available: true, status: 'connected' });
+});
+
+const ROUTINE_PROMPT = '每天上午9点帮我准备会议';
+const ROUTINE_ARGS = {
+  action: 'create',
+  name: '会议准备',
+  prompt: '准备今天的会议',
+  schedule: { kind: 'calendar', timeZone: 'Asia/Shanghai', weekdays: [0, 1, 2, 3, 4, 5, 6], times: ['09:00'] },
+  instruction: ROUTINE_PROMPT,
+};
+const ROUTINE_TOOL_EVENTS = [
+  sseEvent('message_start', {
+    message: { id: 'msg_2', type: 'message', role: 'assistant', content: [], model: UPSTREAM_MODEL, usage: { input_tokens: 5 } },
+  }),
+  sseEvent('content_block_start', { index: 0, content_block: { type: 'tool_use', id: 'toolu_1', name: 'manage_routine', input: {} } }),
+  sseEvent('content_block_delta', { index: 0, delta: { type: 'input_json_delta', partial_json: JSON.stringify(ROUTINE_ARGS) } }),
+  sseEvent('content_block_stop', { index: 0 }),
+  sseEvent('message_delta', { delta: { stop_reason: 'tool_use' }, usage: { output_tokens: 3 } }),
+  sseEvent('message_stop', {}),
+];
+
+test('saved plan operations are not reapplied when the reply fails on free quota', async () => {
+  const application = await connectedApp();
+  // The tool call uses the only request left today, so the reply after it hits the quota.
+  store.updateSettings({ perUserDaily: 1 });
+  fake.script({ kind: 'sse', events: ROUTINE_TOOL_EVENTS });
+  const main = application.bots.list().find(bot => bot.isMain) as BotDefinition;
+  const sent = application.tasks.send(main.botId, ROUTINE_PROMPT, 'free-routine');
+  await application.waitForTask(sent.taskId, WAIT_MS);
+  const source = application.tasks.get(sent.taskId);
+  expect(source.status).toBe('failed');
+  expect(source.error).toBe(FREE_QUOTA_MESSAGE);
+  expect(source.routineResult?.routineId).toBeTruthy();
+  const routinesBefore = application.workspace.details(main.botId).routines;
+  expect(routinesBefore).toHaveLength(1);
+  const messagesBefore = gatewayMessages;
+  const callsBefore = freeAttempts(application);
+
+  const retry = application.tasks.retryReply(source.taskId, 'free-routine-reply');
+  await application.waitForTask(retry.taskId, WAIT_MS);
+  expect(application.tasks.get(retry.taskId).status).toBe('failed');
+  expect(application.tasks.get(retry.taskId).error).toBe(FREE_QUOTA_MESSAGE);
+  expect(application.workspace.details(main.botId).routines).toEqual(routinesBefore);
+  expect(application.tasks.get(source.taskId).replyStatus).toBe('failed');
+  expect(gatewayMessages).toBe(messagesBefore);
+  expect(freeAttempts(application)).toEqual(callsBefore);
+  expect(fake.requests).toHaveLength(1);
 });

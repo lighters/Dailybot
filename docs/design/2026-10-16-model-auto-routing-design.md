@@ -41,7 +41,7 @@ Grok Bot 内置 Grok 与 Opus 的模型连接，用户不用配置。Dailybot �
 - 价格分界是 `src/models/routing/policy.ts` 中的命名常量：`ECONOMY_MAX_OUTPUT_PRICE = 2`、`FAST_MAX_OUTPUT_PRICE = 15`、`STRONG_MAX_OUTPUT_PRICE = 80`。
 - 价格超过 $80 的模型不自动选用。
 - 没有价格信息（`cost` 缺失或输入、输出价格都为 0）的模型：`reasoning = true` 归入 `strong`，否则归入 `fast`。
-- 选型策略整体有版本号 `ROUTING_POLICY_VERSION`（当前为 5：2026-10-17 加入拒绝模型 24 小时观察期与 provider 分散，随后加入多次拒绝后只信任已回复过的模型；2026-10-19 加入同系列代际比较，见 3.3 第 4 步），写入每个任务的路由记录，便于以后调整规则后对账。已冻结的路由不按新版本重排。
+- 选型策略整体有版本号 `ROUTING_POLICY_VERSION`（当前为 6：2026-10-17 加入拒绝模型 24 小时观察期与 provider 分散，随后加入多次拒绝后只信任已回复过的模型；2026-10-19 加入同系列代际比较，见 3.3 第 4 步；2026-10-20 加入内置免费模型兜底，见 3.3 第 9 步），写入每个任务的路由记录，便于以后调整规则后对账。已冻结的路由不按新版本重排。
 
 ### 3.2 任务归类 `classifyTask(task): Tier`
 
@@ -76,6 +76,7 @@ Grok Bot 内置 Grok 与 Opus 的模型连接，用户不用配置。Dailybot �
 6. **分散 provider**（2026-10-17，issue #1）：按排序顺序取候选，同一 provider 最多取 2 个（`MAX_CANDIDATES_PER_PROVIDER`），只要还有其他 provider 的候选；其他 provider 都没有候选时再按顺序补满。首选候选不变。这样一个 provider 拒绝服务时，第 3 次尝试会换到别家，即使那一家只在其他档位（标记 `crossTier`）。
 7. 最多 3 个候选（`MAX_ROUTE_CANDIDATES = 3`）。
 8. 没有任何已连接 provider 时返回空列表，任务走模拟模式（`faux`），界面显示“未连接模型”。
+9. **免费模型兜底**（2026-10-20，策略版本 6，见 [内置免费模型设计](2026-10-19-built-in-free-model-design.md)）：第 1–7 步只对排除 `dailybot-free` 后的目录执行。结果不为空就直接使用，免费模型不占任何候选位置；结果为空（用户没有连接自己的模型，或自己的 provider 都需要重新连接）时，返回 `dailybot-free` 作为唯一候选，三个档位都可以使用，`crossTier: false`。`dailybot-free` 本身需要重新连接时，仍返回空列表。
 
 ### 3.4 提交时冻结
 
@@ -133,8 +134,11 @@ modelUsage?: {
 | `model_unavailable` | HTTP 404，或目录中找不到 |
 | `unsupported_feature` | 错误信息表明不支持工具调用等功能 |
 | `context_overflow` | 错误信息表明输入超过上下文长度 |
+| `free_quota` | 免费模型网关响应头 `x-dailybot-free-error` 为 `user_quota_exhausted`、`service_paused` 或 `global_quota_exhausted` |
 
 分类逻辑集中在 `src/models/routing/failures.ts` 的 `classifyFailure(error): FallbackReason | undefined`，按 HTTP 状态码与错误码判断，错误文本匹配只用于后两类。其他错误返回 `undefined`，即不降级。
+
+**免费额度**（2026-10-20）：`tracedFetch` 在状态码 ≥ 400 时除状态外只读取 `x-dailybot-free-error`，只接受网关定义的 8 个取值，其他值忽略；错误正文仍不保留。网关的取值优先于状态码：`concurrency_limited` 按 `rate_limit`，`invalid_token` / `device_revoked` 按 `auth`（设备显示需要重新连接），三种额度/暂停取值按 `free_quota`。`free_quota` 的健康记录同时保存网关取值；同一上海自然日内（`shanghaiDayWindow`）再遇到该候选时直接跳过，不预留预算、不访问网关，与 `needs_reauth` 的跳过相同；成功一次会清除记录。所有尝试过的候选都以 `free_quota` 结束时，最终错误不是“所有可用模型暂时不可用”，而是“今日免费额度已用完，可连接自己的模型”；网关说明的是 `service_paused` 或 `global_quota_exhausted` 时为“免费模型暂时暂停，可连接自己的模型”。网关不可达按 `network` 降级，不标记重新连接。
 
 ### 4.4 健康记录
 

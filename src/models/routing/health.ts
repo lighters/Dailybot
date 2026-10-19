@@ -1,4 +1,5 @@
 import type { ProductStore } from '../../storage/product-store.js';
+import { shanghaiDayWindow } from '../budget-settings.js';
 import type { FallbackReason } from './failures.js';
 import type { HealthSnapshot } from './policy.js';
 
@@ -6,6 +7,7 @@ const MODEL_HEALTH_KIND = 'model-health';
 const PROVIDER_HEALTH_KIND = 'provider-health';
 const MODEL_SERVED_KIND = 'model-served';
 const NEEDS_REAUTH = 'needs_reauth';
+const DEFAULT_FREE_QUOTA_ERROR = 'user_quota_exhausted';
 
 interface ModelHealthRecord {
   providerId: string;
@@ -13,6 +15,8 @@ interface ModelHealthRecord {
   lastFailureAt: string;
   reason: FallbackReason;
   consecutiveFailures: number;
+  /** The free-model gateway's error type, kept so a skipped request can still say why. */
+  freeError?: string;
 }
 
 interface ModelServedRecord {
@@ -29,7 +33,7 @@ interface ProviderHealthRecord {
 export class ModelHealth {
   constructor(private readonly store: ProductStore) {}
 
-  recordFailure(providerId: string, modelId: string, reason: FallbackReason, now: Date): void {
+  recordFailure(providerId: string, modelId: string, reason: FallbackReason, now: Date, freeError?: string): void {
     this.store.transaction(() => {
       const id = `${providerId}/${modelId}`;
       const previous = this.store.get<ModelHealthRecord>(MODEL_HEALTH_KIND, id);
@@ -39,6 +43,7 @@ export class ModelHealth {
         lastFailureAt: now.toISOString(),
         reason,
         consecutiveFailures: (previous?.consecutiveFailures ?? 0) + 1,
+        ...(freeError ? { freeError } : {}),
       };
       this.store.put(MODEL_HEALTH_KIND, id, record);
       if (reason === 'auth') this.markNeedsReauth(providerId, now);
@@ -70,6 +75,15 @@ export class ModelHealth {
         if (record.providerId === providerId) this.store.remove(MODEL_SERVED_KIND, `${record.providerId}/${record.modelId}`);
       }
     });
+  }
+
+  /** The gateway error behind a free-quota failure recorded in the current Shanghai day, if any. */
+  freeQuotaErrorToday(providerId: string, modelId: string, now: Date): string | undefined {
+    const record = this.store.get<ModelHealthRecord>(MODEL_HEALTH_KIND, `${providerId}/${modelId}`);
+    if (record?.reason !== 'free_quota') return undefined;
+    const day = shanghaiDayWindow(now.getTime());
+    if (record.lastFailureAt < day.start || record.lastFailureAt >= day.end) return undefined;
+    return record.freeError ?? DEFAULT_FREE_QUOTA_ERROR;
   }
 
   needsReauth(providerId: string): boolean {

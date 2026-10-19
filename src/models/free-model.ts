@@ -9,6 +9,17 @@ const FREE_PROVIDER_NAME = 'Dailybot 免费模型';
 const FREE_KEY_NAME = 'Dailybot 免费模型设备令牌';
 const GATEWAY_TIMEOUT_MS = 10_000;
 const ERROR_HEADER = 'x-dailybot-free-error';
+// The gateway's whole error vocabulary; any other header value is not the gateway's and is ignored.
+const FREE_ERROR_TYPES: ReadonlySet<string> = new Set([
+  'invalid_token',
+  'device_revoked',
+  'invite_invalid',
+  'user_quota_exhausted',
+  'concurrency_limited',
+  'service_paused',
+  'global_quota_exhausted',
+  'upstream_error',
+]);
 const MAX_TOKEN_LENGTH = 512;
 const LOOPBACK_HOSTS: ReadonlySet<string> = new Set(['127.0.0.1', 'localhost']);
 
@@ -52,6 +63,12 @@ export function freeProvider(gatewayUrl: string): Provider {
     models: [freeModel],
     api: anthropicMessagesApi(),
   });
+}
+
+/** Reads the gateway's error type from a failed response, accepting only the values the gateway defines. */
+export function freeErrorOf(headers: Headers): string | undefined {
+  const value = headers.get(ERROR_HEADER);
+  return value !== null && FREE_ERROR_TYPES.has(value) ? value : undefined;
 }
 
 export type GatewayReply =

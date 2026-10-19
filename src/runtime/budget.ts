@@ -19,6 +19,7 @@ import {
 import { ProductStore } from '../storage/product-store.js';
 import type { TaskRecord } from '../contracts/domain.js';
 import { readBudgetSettings, readRuntimeSettings, todayLiveCalls } from '../models/budget-settings.js';
+import { freeErrorOf } from '../models/free-model.js';
 import { classifyFailure, type FallbackReason } from '../models/routing/failures.js';
 import type { ModelHealth } from '../models/routing/health.js';
 import { MAX_ROUTE_CANDIDATES, type RouteCandidate, type Tier } from '../models/routing/policy.js';
@@ -26,6 +27,16 @@ import { MAX_ROUTE_CANDIDATES, type RouteCandidate, type Tier } from '../models/
 export const ROUTER_PROVIDER_ID = 'dailybot';
 export const ROUTER_CONTEXT_WINDOW = 128_000;
 export const ALL_CANDIDATES_FAILED_MESSAGE = '所有可用模型暂时不可用，请检查模型连接';
+export const FREE_QUOTA_MESSAGE = '今日免费额度已用完，可连接自己的模型';
+export const FREE_PAUSED_MESSAGE = '免费模型暂时暂停，可连接自己的模型';
+/** Router failures that are already readable product states and are shown to the user as they are. */
+export const ROUTED_FAILURE_MESSAGES: ReadonlySet<string> = new Set([
+  ALL_CANDIDATES_FAILED_MESSAGE,
+  FREE_QUOTA_MESSAGE,
+  FREE_PAUSED_MESSAGE,
+]);
+// Gateway refusals that apply to every user, as opposed to this user's own daily quota.
+const FREE_SERVICE_ERRORS: ReadonlySet<string> = new Set(['service_paused', 'global_quota_exhausted']);
 const ROUTER_PROVIDER_NAME = 'Dailybot';
 const ROUTER_API = 'dailybot-router';
 const ROUTER_TIERS: readonly Tier[] = ['strong', 'fast', 'economy'];
@@ -57,7 +68,7 @@ const ROUTER_AUTH: ProviderAuth = { apiKey: { name: ROUTER_PROVIDER_NAME, resolv
 export interface AttemptMeta { modelId: string; tier: Tier; attempt: number }
 interface RouterDeps { raw: ReadonlyMap<string, Provider>; models: Models; health: ModelHealth }
 type RoutedFallback = NonNullable<TaskRecord['modelUsage']>['fallbacks'][number];
-type AttemptOutcome = { type: 'done' | 'error' } | { type: 'fallback'; reason: FallbackReason };
+type AttemptOutcome = { type: 'done' | 'error' } | { type: 'fallback'; reason: FallbackReason; freeError?: string };
 interface MeteredRequest {
   model: Model<Api>;
   input: TaskRecord;
@@ -219,13 +230,15 @@ export class RequestBudget {
     const route = request.input.modelRoute;
     if (!route) throw new Error('任务缺少模型路由');
     const fallbacks: RoutedFallback[] = [];
+    const freeErrors: (string | undefined)[] = [];
     for (const [attempt, candidate] of route.candidates.slice(0, MAX_ROUTE_CANDIDATES).entries()) {
       if (request.signal.aborted) throw new Error(CANCELLED_MESSAGE);
       const outcome = await this.tryCandidate(deps, request, options, { tier: route.tier, candidate, attempt, fallbacks });
       if (outcome.type !== 'fallback') return;
       fallbacks.push({ providerId: candidate.providerId, modelId: candidate.modelId, reason: outcome.reason });
+      freeErrors.push(outcome.freeError);
     }
-    request.stream.push(failureEvent(request.model, ALL_CANDIDATES_FAILED_MESSAGE));
+    request.stream.push(failureEvent(request.model, exhaustedMessage(fallbacks, freeErrors)));
   }
 
   private async tryCandidate(
@@ -237,6 +250,9 @@ export class RequestBudget {
     const { providerId, modelId, crossTier } = step.candidate;
     // Skipped candidates never reach a provider, so they reserve nothing.
     if (deps.health.needsReauth(providerId)) return { type: 'fallback', reason: 'auth' };
+    // The free quota resets at Shanghai midnight, so asking the gateway again today would only be refused.
+    const freeError = deps.health.freeQuotaErrorToday(providerId, modelId, new Date());
+    if (freeError) return { type: 'fallback', reason: 'free_quota', freeError };
     const model = deps.models.getModel(providerId, modelId);
     const provider = deps.raw.get(providerId);
     if (!model || !provider) return { type: 'fallback', reason: 'model_unavailable' };
@@ -259,7 +275,7 @@ export class RequestBudget {
     const target = { provider, model: requestModel, options: requestOptions, fallback: true, usage };
     const outcome = await this.attempt(request, callId, target);
     // Health writes open their own transaction, so they run only after the attempt's settlement.
-    if (outcome.type === 'fallback') deps.health.recordFailure(providerId, modelId, outcome.reason, new Date());
+    if (outcome.type === 'fallback') deps.health.recordFailure(providerId, modelId, outcome.reason, new Date(), outcome.freeError);
     if (outcome.type === 'done') deps.health.recordSuccess(providerId, modelId, new Date());
     return outcome;
   }
@@ -275,12 +291,16 @@ export class RequestBudget {
     target.prepare?.();
     let diagnostic: TaskRecord['modelFailure'];
     let status: number | undefined;
+    let freeError: string | undefined;
     const fetcher = modelFetch();
     const tracedFetch: typeof fetch = async (url, init) => {
       try {
         const response = await fetcher(url, init);
-        // Only the status is kept for classification; error bodies may echo request details.
-        if (response.status >= HTTP_ERROR_MIN_STATUS) status = response.status;
+        // Only the status and the gateway's error type are kept; error bodies may echo request details.
+        if (response.status >= HTTP_ERROR_MIN_STATUS) {
+          status = response.status;
+          freeError = freeErrorOf(response.headers);
+        }
         await this.hooks.afterModelResponseHeaders?.(input.runId);
         return response;
       } catch (error) {
@@ -314,7 +334,7 @@ export class RequestBudget {
         const message = event.type === 'done' ? event.message : event.error;
         // Once any event has been forwarded, delivery may be uncertain; never replay or switch models.
         const reason = event.type === 'error' && target.fallback && !observed && !signal.aborted
-          ? classifyFailure({ status, transportCode: diagnostic?.code, message: message.errorMessage })
+          ? classifyFailure({ status, freeError, transportCode: diagnostic?.code, message: message.errorMessage })
           : undefined;
         this.store.db
           .prepare('UPDATE calls SET status=?,usage=?,fallback_reason=? WHERE id=?')
@@ -326,7 +346,7 @@ export class RequestBudget {
         const usage = event.type === 'done' && target.usage ? { modelUsage: target.usage } : {};
         if (task) this.store.put('task', input.runId, { ...task, modelFailure: failure, ...usage });
         if (failure) this.store.put('model-diagnostic', callId, { callId, runId: input.runId, ...failure });
-        if (reason) return { type: 'fallback', reason };
+        if (reason) return { type: 'fallback', reason, freeError };
         outcome = { type: event.type };
       }
       if (heldStart) stream.push(heldStart);
@@ -338,6 +358,11 @@ export class RequestBudget {
     return outcome;
   }
 }
+function exhaustedMessage(fallbacks: readonly RoutedFallback[], freeErrors: readonly (string | undefined)[]): string {
+  if (fallbacks.length === 0 || fallbacks.some(fallback => fallback.reason !== 'free_quota')) return ALL_CANDIDATES_FAILED_MESSAGE;
+  return freeErrors.some(error => error !== undefined && FREE_SERVICE_ERRORS.has(error)) ? FREE_PAUSED_MESSAGE : FREE_QUOTA_MESSAGE;
+}
+
 // Pi wraps refresh and credential failures, so the transport error can sit a few causes deep.
 function transportCauseCode(cause: unknown): string | undefined {
   let current = cause;
