@@ -9,7 +9,7 @@ import {
 import type { ProductStore } from '../storage/product-store.js';
 import type { TaskService } from '../tasks/service.js';
 
-export const WEATHER_CALLS_PER_RUN = 4;
+const WEATHER_CALLS_PER_RUN = 4;
 export const WEATHER_DEFAULT_DAYS = 3;
 export const WEATHER_MAX_DAYS = 7;
 export const WEATHER_LOCATION_MAX = 60;

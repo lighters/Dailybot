@@ -1,4 +1,4 @@
-export const WEATHER_TIMEOUT_MS = 8000;
+const WEATHER_TIMEOUT_MS = 8000;
 export const WEATHER_SOURCE = { name: 'Open-Meteo', url: 'https://open-meteo.com/' } as const;
 
 const GEOCODING_URL = 'https://geocoding-api.open-meteo.com/v1/search';
