@@ -8,6 +8,7 @@ const ready: ReleaseEnv = {
   remoteSha: 'abc',
   ghReady: true,
   signingKeyPresent: true,
+  updaterConfigured: true,
 };
 
 test('preflight passes when every condition is met', () => {
@@ -32,4 +33,10 @@ test('preflight reports an unusable gh', () => {
 
 test('preflight reports a missing signing key', () => {
   expect(preflightProblems({ ...ready, signingKeyPresent: false })).toEqual(['Keychain 中没有发布签名私钥']);
+});
+
+test('preflight reports an unconfigured updater', () => {
+  expect(preflightProblems({ ...ready, updaterConfigured: false })).toEqual([
+    '更新签名公钥未配置（tauri.conf.json 的 plugins.updater.pubkey 为空或 createUpdaterArtifacts 未开启）',
+  ]);
 });

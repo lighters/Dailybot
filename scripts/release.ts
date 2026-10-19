@@ -1,5 +1,5 @@
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { type CleanupAction, type PublishProgress, type ReleaseState, cleanupActions } from './release/cleanup.js';
@@ -18,6 +18,7 @@ const UPDATER_ARCHIVE = 'Dailybot.app.tar.gz';
 const UPDATER_SIGNATURE = `${UPDATER_ARCHIVE}.sig`;
 const MANIFEST_NAME = 'latest.json';
 const NOTES_FALLBACK_COUNT = 20;
+const TAURI_CONFIG = 'desktop/src-tauri/tauri.conf.json';
 const dmgName = (version: string): string => `Dailybot_${version}_aarch64.dmg`;
 const dmgPath = (version: string): string => `${BUNDLE_DIR}/dmg/${dmgName(version)}`;
 const archivePath = `${BUNDLE_DIR}/macos/${UPDATER_ARCHIVE}`;
@@ -47,6 +48,17 @@ function runVisible(command: string, args: string[], env?: NodeJS.ProcessEnv): v
   execFileSync(command, args, { stdio: 'inherit', env });
 }
 
+interface TauriConfig {
+  bundle?: { createUpdaterArtifacts?: unknown };
+  plugins?: { updater?: { pubkey?: unknown } };
+}
+
+function updaterConfigured(): boolean {
+  const config: TauriConfig = JSON.parse(readFileSync(TAURI_CONFIG, 'utf8'));
+  const pubkey = config.plugins?.updater?.pubkey;
+  return typeof pubkey === 'string' && pubkey !== '' && config.bundle?.createUpdaterArtifacts === true;
+}
+
 function collectEnv(): ReleaseEnv {
   const remote = capture('git', ['ls-remote', 'origin', 'refs/heads/main']).split(/\s+/)[0] ?? '';
   return {
@@ -56,6 +68,7 @@ function collectEnv(): ReleaseEnv {
     remoteSha: remote,
     ghReady: succeeds('gh', ['auth', 'status']) && succeeds('gh', ['repo', 'view', REPO]),
     signingKeyPresent: succeeds('security', ['find-generic-password', '-s', KEYCHAIN_SERVICE, '-a', KEYCHAIN_ACCOUNT]),
+    updaterConfigured: updaterConfigured(),
   };
 }
 
@@ -72,7 +85,11 @@ function build(version: string): void {
   const versioned = { ...process.env, DAILYBOT_VERSION: version };
   runVisible('pnpm', ['build'], versioned);
   runVisible('pnpm', ['payload'], versioned);
-  const signed = { ...process.env, TAURI_SIGNING_PRIVATE_KEY: readSigningKey() };
+  const signed = {
+    ...process.env,
+    TAURI_SIGNING_PRIVATE_KEY: readSigningKey(),
+    TAURI_SIGNING_PRIVATE_KEY_PASSWORD: '',
+  };
   runVisible('pnpm', ['tauri', 'build', '--config', JSON.stringify({ version })], signed);
 }
 
@@ -187,6 +204,11 @@ function main(): void {
   const tag = `v${version}`;
   console.log(`发布 ${tag}`);
   build(version);
+  const missing = [dmgPath(version), archivePath, signaturePath].filter((path) => !existsSync(path));
+  if (missing.length > 0) {
+    console.error(`构建产物缺失，未做任何远端操作：\n${missing.join('\n')}`);
+    process.exit(1);
+  }
 
   const scratch = mkdtempSync(join(tmpdir(), 'dailybot-release-'));
   const progress: PublishProgress = { tagCreated: false, tagPushed: false, releaseCreated: false };
