@@ -1,4 +1,5 @@
-//! Menu bar entry: host state, version, logs, uninstalling the background service and quitting.
+//! Menu bar entry: host state, version, update status and checks, logs, uninstalling the background service
+//! and quitting.
 //! Quitting only closes the client; the launchd host keeps running Routines.
 
 use std::fs;
@@ -15,7 +16,7 @@ use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 use crate::feed::{status_message, FeedError};
 use crate::host::{probe_health, HostCli};
 use crate::startup::{log_dir, payload_root};
-use crate::token;
+use crate::{token, updater};
 
 const TRAY_ID: &str = "dailybot";
 const HOST_REFRESH_INTERVAL: Duration = Duration::from_secs(15);
@@ -24,6 +25,7 @@ const OPEN_COMMAND: &str = "/usr/bin/open";
 const MENU_STATUS: &str = "status";
 const MENU_VERSION: &str = "version";
 const MENU_UPDATE_STATUS: &str = "update-status";
+const MENU_CHECK_UPDATES: &str = "check-updates";
 const MENU_UPDATE_SETTINGS: &str = "update-settings";
 const MENU_OPEN: &str = "open";
 const MENU_LOGS: &str = "logs";
@@ -38,6 +40,7 @@ const SETTINGS_TITLE: &str = "更新设置";
 const SETTINGS_WIDTH: f64 = 460.0;
 const SETTINGS_HEIGHT: f64 = 380.0;
 const UPDATE_CONFIGURED: &str = "自动更新：已设置令牌";
+const CHECK_UPDATES_LABEL: &str = "检查更新";
 const UPDATE_SETTINGS_LABEL: &str = "更新设置…";
 const OPEN_LABEL: &str = "打开 Dailybot";
 const LOGS_LABEL: &str = "打开日志目录";
@@ -81,6 +84,7 @@ pub fn build(app: &App) -> tauri::Result<()> {
     let version_text = format!("{VERSION_PREFIX}{}", app.package_info().version);
     let version = MenuItem::with_id(app, MENU_VERSION, version_text, false, None::<&str>)?;
     let update_status = MenuItem::with_id(app, MENU_UPDATE_STATUS, update_status_text(), false, None::<&str>)?;
+    let check_updates = MenuItem::with_id(app, MENU_CHECK_UPDATES, CHECK_UPDATES_LABEL, true, None::<&str>)?;
     let update_settings = MenuItem::with_id(app, MENU_UPDATE_SETTINGS, UPDATE_SETTINGS_LABEL, true, None::<&str>)?;
     let open = MenuItem::with_id(app, MENU_OPEN, OPEN_LABEL, true, None::<&str>)?;
     let logs = MenuItem::with_id(app, MENU_LOGS, LOGS_LABEL, true, None::<&str>)?;
@@ -97,6 +101,7 @@ pub fn build(app: &App) -> tauri::Result<()> {
             &first_separator,
             &open,
             &logs,
+            &check_updates,
             &update_settings,
             &second_separator,
             &uninstall,
@@ -134,6 +139,14 @@ pub fn refresh_update_status(app: &AppHandle) {
     }
 }
 
+/// `actionable` turns the line into the "更新到 <版本>" entry that opens the update dialog.
+pub fn set_update_status(app: &AppHandle, text: &str, actionable: bool) {
+    if let Some(tray) = app.try_state::<Tray>() {
+        let _ = tray.update_status.set_text(text);
+        let _ = tray.update_status.set_enabled(actionable);
+    }
+}
+
 pub fn set_host_label(app: &AppHandle, label: HostLabel) {
     if let Some(tray) = app.try_state::<Tray>() {
         let _ = tray.status.set_text(label.text());
@@ -164,6 +177,8 @@ fn handle_menu(app: &AppHandle, event: MenuEvent) {
     match event.id().as_ref() {
         MENU_OPEN => crate::show_main_window(app),
         MENU_LOGS => open_logs(app),
+        MENU_UPDATE_STATUS => updater::open_prompt(app),
+        MENU_CHECK_UPDATES => updater::check_now(app),
         MENU_UPDATE_SETTINGS => open_settings(app),
         MENU_UNINSTALL => {
             let app = app.clone();

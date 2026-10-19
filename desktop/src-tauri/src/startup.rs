@@ -12,7 +12,7 @@ use tauri::{AppHandle, Manager, State, Url};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 
 use crate::host::{decide_startup, probe_health, wait_healthy, HealthSummary, HostCli, StartupDecision};
-use crate::tray;
+use crate::{tray, updater};
 
 pub const MAIN_WINDOW: &str = "main";
 const HOST_START_TIMEOUT_MS: u64 = 30_000;
@@ -22,6 +22,7 @@ const HOST_ORIGIN: &str = "http://127.0.0.1";
 
 const CHECKING: &str = "正在检查后台服务…";
 const INSTALLING: &str = "正在安装并启动后台服务…";
+const STARTING: &str = "正在启动后台服务…";
 const WAITING: &str = "正在等待宿主就绪…";
 const NEEDS_MOVE: &str = "请先把 Dailybot 拖到“应用程序”再打开";
 const TAKEOVER_TITLE: &str = "由客户端托管宿主";
@@ -117,6 +118,11 @@ pub fn begin(app: &AppHandle) {
 fn run(app: &AppHandle, startup: &Startup) -> Result<(), String> {
     startup.set(StartupState::Starting { message: CHECKING });
     let root = payload_root(app)?;
+    // An update left half done decides first whether the host may start at all.
+    if !updater::recover_at_start(app, &root)? {
+        return Ok(());
+    }
+    updater::schedule(app);
     let cli = HostCli::bundled(&root);
     let status = cli.status().map_err(|error| error.to_string())?;
     let port = match decide_startup(Some(&status), &root) {
@@ -139,6 +145,12 @@ fn run(app: &AppHandle, startup: &Startup) -> Result<(), String> {
             install(&cli, startup, Some(&data_dir), lan)?
         }
         StartupDecision::Install { data_dir, lan } => install(&cli, startup, data_dir.as_deref(), lan)?,
+        StartupDecision::Start => {
+            startup.set(StartupState::Starting { message: STARTING });
+            cli.start()
+                .map(|status| status.port)
+                .map_err(|error| error.to_string())?
+        }
     };
     startup.set(StartupState::Starting { message: WAITING });
     let timeout = Duration::from_millis(HOST_START_TIMEOUT_MS);

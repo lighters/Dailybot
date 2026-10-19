@@ -16,6 +16,9 @@ const PARTIAL_PREFIX: &str = ".partial-";
 const PREVIOUS_APP_DIR: &str = "previous-app";
 const APP_BUNDLE: &str = "Dailybot.app";
 const FAILED_PREFIX: &str = "failed-";
+const RESTORING_INFIX: &str = ".restoring-";
+const ROLLBACK_INFIX: &str = ".rollback-";
+const REPLACED_INFIX: &str = ".replaced-";
 const SNAPSHOT_MODE: u32 = 0o700;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -32,6 +35,9 @@ pub struct Pending {
     pub snapshot: PathBuf,
     pub phase: Phase,
     pub rolled_back: bool,
+    /// Where the rollback moved the data the failed version left behind; markers from before it existed have none.
+    #[serde(default)]
+    pub kept: Option<PathBuf>,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -41,13 +47,8 @@ pub enum StartupAction {
     ResumeOld(Pending),
     Rollback(Pending),
     RolledBack(Pending),
-}
-
-#[derive(Debug, PartialEq, Eq)]
-pub enum ConfirmOutcome {
-    Updated,
-    RolledBack { kept: PathBuf },
-    RollbackFailed { snapshot: PathBuf, kept: Option<PathBuf> },
+    /// The rollback ran but the new version is still the one running: the previous app never took over.
+    RollbackIncomplete(Pending),
 }
 
 pub fn on_startup(pending: Option<Pending>, running_version: &str) -> StartupAction {
@@ -56,6 +57,8 @@ pub fn on_startup(pending: Option<Pending>, running_version: &str) -> StartupAct
     };
     if pending.rolled_back && running_version == pending.previous {
         StartupAction::RolledBack(pending)
+    } else if pending.rolled_back && running_version == pending.target {
+        StartupAction::RollbackIncomplete(pending)
     } else if pending.phase == Phase::Prepared && running_version == pending.previous {
         StartupAction::ResumeOld(pending)
     } else if running_version == pending.target {
@@ -65,7 +68,7 @@ pub fn on_startup(pending: Option<Pending>, running_version: &str) -> StartupAct
     }
 }
 
-fn marker_path(updates_root: &Path) -> PathBuf {
+pub fn marker_path(updates_root: &Path) -> PathBuf {
     updates_root.join(MARKER_FILE)
 }
 
@@ -121,16 +124,24 @@ fn remove_if_exists(path: &Path) -> io::Result<()> {
     }
 }
 
+fn snapshot_name(target: &str, now: &str) -> String {
+    format!("{SNAPSHOT_PREFIX}{target}-{now}")
+}
+
+/// Where `snapshot_data_dir` will put the snapshot, so the marker can name it before the copy starts.
+pub fn snapshot_path(updates_root: &Path, target: &str, now: &str) -> PathBuf {
+    updates_root.join(SNAPSHOTS_DIR).join(snapshot_name(target, now))
+}
+
 /// `now` must be filesystem-safe and sortable (for example 20261019T143000Z).
 pub fn snapshot_data_dir(data_dir: &Path, updates_root: &Path, target: &str, now: &str) -> io::Result<PathBuf> {
     let snapshots = updates_root.join(SNAPSHOTS_DIR);
     fs::create_dir_all(&snapshots)?;
-    let name = format!("{SNAPSHOT_PREFIX}{target}-{now}");
-    let partial = snapshots.join(format!("{PARTIAL_PREFIX}{name}"));
+    let partial = snapshots.join(format!("{PARTIAL_PREFIX}{}", snapshot_name(target, now)));
     remove_if_exists(&partial)?;
     copy_tree(data_dir, &partial)?;
     fs::set_permissions(&partial, fs::Permissions::from_mode(SNAPSHOT_MODE))?;
-    let finished = snapshots.join(name);
+    let finished = snapshot_path(updates_root, target, now);
     fs::rename(partial, &finished)?;
     Ok(finished)
 }
@@ -167,6 +178,42 @@ pub fn save_previous_app(app_path: &Path, updates_root: &Path) -> io::Result<()>
     fs::rename(partial, saved)
 }
 
+fn sibling(path: &Path, infix: &str, now: &str) -> PathBuf {
+    let name = path
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    path.with_file_name(format!(".{name}{infix}{now}"))
+}
+
+/// Puts the saved previous app back at `bundle`. The copy lands in a temp sibling first and the swap is two
+/// renames, so a failed copy leaves the current bundle untouched. The saved copy stays for a manual restore.
+pub fn restore_previous_app(updates_root: &Path, bundle: &Path, now: &str) -> io::Result<()> {
+    let saved = updates_root.join(PREVIOUS_APP_DIR).join(APP_BUNDLE);
+    if !saved.is_dir() {
+        return Err(io::Error::from(io::ErrorKind::NotFound));
+    }
+    let staging = sibling(bundle, ROLLBACK_INFIX, now);
+    remove_if_exists(&staging)?;
+    if let Err(error) = copy_tree(&saved, &staging) {
+        let _ = remove_if_exists(&staging);
+        return Err(error);
+    }
+    let replaced = sibling(bundle, REPLACED_INFIX, now);
+    if let Err(error) = fs::rename(bundle, &replaced) {
+        let _ = remove_if_exists(&staging);
+        return Err(error);
+    }
+    if let Err(error) = fs::rename(&staging, bundle) {
+        let _ = fs::rename(&replaced, bundle);
+        let _ = remove_if_exists(&staging);
+        return Err(error);
+    }
+    // The swap already succeeded; a leftover hidden copy of the failed version only costs disk space.
+    let _ = remove_if_exists(&replaced);
+    Ok(())
+}
+
 #[derive(Debug)]
 pub struct RestoreError {
     pub source: io::Error,
@@ -194,11 +241,7 @@ pub fn restore_data_dir(
     updates_root: &Path,
     now: &str,
 ) -> Result<Option<PathBuf>, RestoreError> {
-    let name = data_dir
-        .file_name()
-        .map(|n| n.to_string_lossy().into_owned())
-        .unwrap_or_default();
-    let staging = data_dir.with_file_name(format!(".{name}.restoring-{now}"));
+    let staging = sibling(data_dir, RESTORING_INFIX, now);
     remove_if_exists(&staging).map_err(restore_failure)?;
     if let Err(source) = copy_tree(snapshot, &staging) {
         let _ = remove_if_exists(&staging);
@@ -259,6 +302,7 @@ mod tests {
             snapshot: PathBuf::from("/snap"),
             phase,
             rolled_back,
+            kept: None,
         }
     }
 
@@ -448,6 +492,66 @@ mod tests {
             on_startup(Some(marker.clone()), "0.20261019.1"),
             StartupAction::RolledBack(marker)
         );
+    }
+
+    #[test]
+    fn startup_after_rollback_still_on_target_is_incomplete() {
+        let marker = pending(Phase::Installed, true);
+        assert_eq!(
+            on_startup(Some(marker.clone()), "0.20261019.2"),
+            StartupAction::RollbackIncomplete(marker)
+        );
+    }
+
+    #[test]
+    fn marker_written_before_kept_existed_reads_as_none() {
+        let sandbox = Sandbox::new();
+        let old =
+            r#"{"target":"2","previous":"1","data_dir":"/d","snapshot":"/s","phase":"Installed","rolled_back":false}"#;
+        fs::write(sandbox.0.join("pending-update.json"), old).unwrap();
+        assert_eq!(read_pending(&sandbox.0).unwrap().unwrap().kept, None);
+    }
+
+    #[test]
+    fn snapshot_path_names_the_snapshot_that_snapshot_data_dir_creates() {
+        let sandbox = Sandbox::new();
+        let data = make_data(&sandbox.0);
+        let root = sandbox.0.join("updates");
+        let planned = snapshot_path(&root, "1.0.0", "T1");
+        assert_eq!(snapshot_data_dir(&data, &root, "1.0.0", "T1").unwrap(), planned);
+    }
+
+    #[test]
+    fn restore_previous_app_swaps_the_saved_copy_into_place() {
+        let sandbox = Sandbox::new();
+        let root = sandbox.0.join("updates");
+        let saved = root.join("previous-app/Dailybot.app/Contents/MacOS");
+        fs::create_dir_all(&saved).unwrap();
+        fs::write(saved.join("dailybot"), "old").unwrap();
+        fs::set_permissions(saved.join("dailybot"), fs::Permissions::from_mode(0o755)).unwrap();
+        let bundle = sandbox.0.join("Applications/Dailybot.app");
+        fs::create_dir_all(bundle.join("Contents/MacOS")).unwrap();
+        fs::write(bundle.join("Contents/MacOS/dailybot"), "new").unwrap();
+        restore_previous_app(&root, &bundle, "T3").unwrap();
+        let exe = bundle.join("Contents/MacOS/dailybot");
+        assert_eq!(fs::read_to_string(&exe).unwrap(), "old");
+        assert_eq!(mode(&exe), 0o755);
+        assert!(
+            root.join("previous-app/Dailybot.app").exists(),
+            "the saved copy stays for a later manual restore"
+        );
+        let left: Vec<_> = fs::read_dir(sandbox.0.join("Applications")).unwrap().collect();
+        assert_eq!(left.len(), 1, "no temp siblings are left next to the bundle");
+    }
+
+    #[test]
+    fn restore_previous_app_without_a_saved_copy_leaves_the_bundle_alone() {
+        let sandbox = Sandbox::new();
+        let bundle = sandbox.0.join("Dailybot.app");
+        fs::create_dir_all(&bundle).unwrap();
+        fs::write(bundle.join("marker"), "new").unwrap();
+        assert!(restore_previous_app(&sandbox.0.join("updates"), &bundle, "T3").is_err());
+        assert_eq!(fs::read_to_string(bundle.join("marker")).unwrap(), "new");
     }
 
     #[test]

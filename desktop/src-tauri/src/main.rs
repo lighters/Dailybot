@@ -3,8 +3,8 @@ mod host;
 mod startup;
 mod token;
 mod tray;
-#[allow(dead_code)] // wired into the updater in the next task
 mod update_state;
+mod updater;
 
 use std::process::ExitCode;
 
@@ -22,7 +22,10 @@ pub fn show_main_window(app: &AppHandle) {
 fn main() -> ExitCode {
     let built = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(startup::Startup::default())
+        .manage(updater::Updates::default())
         .invoke_handler(tauri::generate_handler![
             startup::host_state,
             startup::retry_startup,

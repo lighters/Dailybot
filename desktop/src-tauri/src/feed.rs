@@ -1,9 +1,6 @@
 //! Finds the latest release manifest of the private repository. Failures are reduced to a category and,
 //! at most, a status code: response bodies and the token are never logged or shown.
 
-// The periodic update check that consumes this lookup is wired in a later step.
-#![allow(dead_code)]
-
 use std::time::Duration;
 
 use reqwest::header::{ACCEPT, AUTHORIZATION, USER_AGENT};

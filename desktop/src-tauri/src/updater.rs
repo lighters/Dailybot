@@ -1,0 +1,973 @@
+//! The update flow: check the private release feed, prompt, install behind a data snapshot, and on the next
+//! start confirm the new version or roll back. The step order lives in `run_apply` and `recover`, which only
+//! see the `Host` / `Package` seams and plain directories, so tests drive them without the live service.
+
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Mutex, MutexGuard};
+use std::thread;
+use std::time::Duration;
+
+use reqwest::header::{HeaderValue, ACCEPT, AUTHORIZATION};
+use tauri::{AppHandle, Manager, Url};
+use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
+use tauri_plugin_notification::NotificationExt;
+use tauri_plugin_updater::{Error as UpdaterError, Update, Updater, UpdaterExt};
+use time::OffsetDateTime;
+
+use crate::feed::{latest_manifest_url, should_notify, status_message, FeedError};
+use crate::host::{decide_startup, probe_health, wait_healthy, HealthSummary, HostCli, StartupDecision};
+use crate::startup::{log_dir, payload_root};
+use crate::update_state::{
+    clear_pending, marker_path, on_startup, prune_snapshots, read_pending, restore_data_dir, restore_previous_app,
+    save_previous_app, snapshot_data_dir, snapshot_path, write_pending, Pending, Phase, StartupAction,
+    UPDATE_SNAPSHOT_KEEP,
+};
+use crate::{token, tray};
+
+const UPDATE_CHECK_INTERVAL_MS: u64 = 6 * 60 * 60 * 1000;
+const UPDATE_CONFIRM_TIMEOUT_MS: u64 = 60_000;
+const UPDATES_DIR: &str = "Library/Application Support/Dailybot Updates";
+const APP_EXTENSION: &str = "app";
+const PREVIOUS_APP: &str = "previous-app/Dailybot.app";
+const OPEN_COMMAND: &str = "/usr/bin/open";
+const OPEN_NEW_INSTANCE: &str = "-n";
+const OCTET_STREAM: &str = "application/octet-stream";
+const BEARER_PREFIX: &str = "Bearer ";
+const PARAGRAPH: &str = "\n\n";
+
+const FAILED_PREFIX: &str = "更新失败：";
+const DOWNLOAD_FAILED: &str = "下载更新失败或签名校验未通过";
+const MARKER_FAILED: &str = "无法写入更新记录";
+const SNAPSHOT_FAILED: &str = "无法备份数据目录";
+const SAVE_APP_FAILED: &str = "无法保存当前版本的应用";
+const HOST_NOT_RESTARTED: &str = "。后台服务没有重新启动：";
+const UPDATED_PREFIX: &str = "已更新到 ";
+const RESUMED_PREFIX: &str = "上次更新没有完成，继续使用 ";
+const MARKER_UNREADABLE: &str = "更新记录无法读取，已按未更新处理：";
+const ROLLED_BACK_PREFIX: &str = "更新失败，已回退到 ";
+const KEPT_PREFIX: &str = "。出错时的数据保留在：";
+const LOGS_PREFIX: &str = "。日志：";
+const INCOMPLETE_PREFIX: &str = "回退未完成。数据快照：";
+const MANUAL_PREFIX: &str = "。手动恢复：退出 Dailybot，用 ";
+const MANUAL_MIDDLE: &str = " 替换当前应用，把数据快照复制回 ";
+const MANUAL_SUFFIX: &str = "，再重新打开 Dailybot";
+const NOTIFY_TITLE: &str = "Dailybot";
+const AVAILABLE_PREFIX: &str = "更新到 ";
+const FOUND_PREFIX: &str = "发现新版本 ";
+const UP_TO_DATE: &str = "已是最新版本";
+const CHECKING: &str = "正在检查更新…";
+const APPLYING: &str = "正在下载并安装更新…";
+const CHECK_TITLE: &str = "检查更新";
+const PROMPT_TITLE: &str = "更新 Dailybot";
+const PROMPT_ACCEPT: &str = "立即更新";
+const PROMPT_LATER: &str = "稍后";
+const NOT_IN_BUNDLE: &str = "只有从“应用程序”打开的 Dailybot 才能更新";
+const HOME_MISSING: &str = "找不到用户目录";
+const STOP_INCOMPLETE: &str = "后台服务没有停止";
+const NOT_OURS: &str = "后台服务没有由本应用托管";
+const INSTALL_FAILED: &str = "无法替换应用";
+const RELAUNCH_FAILED: &str = "已回退到上一版本，请手动重新打开 Dailybot";
+const PROMPT_VERSION_PREFIX: &str = "Dailybot ";
+const PROMPT_VERSION_SUFFIX: &str = " 已发布，可以立即更新。";
+const ACTIVE_PREFIX: &str = "正在运行的 ";
+const ACTIVE_SUFFIX: &str = " 个任务会在重启后从原处继续。";
+
+/// The service CLI and health probe, as the update steps need them.
+trait Host {
+    /// Returns once the host has exited, or fails if it is still running.
+    fn stop(&self) -> Result<(), String>;
+    fn start(&self) -> Result<(), String>;
+    /// Installs or starts the service so it runs this app's payload; returns its port.
+    fn bring_up(&self) -> Result<u16, String>;
+    fn wait_healthy(&self, port: u16, timeout: Duration) -> Option<HealthSummary>;
+}
+
+/// The signed update package.
+trait Package {
+    /// Downloads and checks the signature; errors are readable Chinese reasons.
+    fn download(&self) -> Result<Vec<u8>, String>;
+    fn install(&self, bytes: &[u8]) -> Result<(), String>;
+}
+
+struct Roots {
+    updates: PathBuf,
+    bundle: PathBuf,
+    logs: PathBuf,
+}
+
+struct Plan {
+    target: String,
+    previous: String,
+    data_dir: PathBuf,
+    /// Filesystem-safe, sortable timestamp used in snapshot and kept-data names.
+    now: String,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum Recovery {
+    /// Carry on with the normal startup, telling the user the message if there is one.
+    Continue(Option<String>),
+    /// The previous app is back in place: launch it and quit this one.
+    Relaunch,
+    /// Do not start the host; show the message instead.
+    Halt(String),
+}
+
+fn failed(reason: &str) -> String {
+    format!("{FAILED_PREFIX}{reason}")
+}
+
+fn run_apply(host: &impl Host, package: &impl Package, roots: &Roots, plan: &Plan) -> Result<(), String> {
+    let bytes = package.download().map_err(|reason| failed(&reason))?;
+    let mut pending = Pending {
+        target: plan.target.clone(),
+        previous: plan.previous.clone(),
+        data_dir: plan.data_dir.clone(),
+        snapshot: snapshot_path(&roots.updates, &plan.target, &plan.now),
+        phase: Phase::Prepared,
+        rolled_back: false,
+        kept: None,
+    };
+    write_pending(&roots.updates, &pending).map_err(|_| failed(MARKER_FAILED))?;
+    if let Err(reason) = replace_app(host, package, roots, plan, &bytes) {
+        // Should the marker survive, the old version finds it at Prepared and resumes, which is the same outcome.
+        let _ = clear_pending(&roots.updates);
+        return Err(match host.start() {
+            Ok(()) => failed(&reason),
+            Err(error) => format!("{}{HOST_NOT_RESTARTED}{error}", failed(&reason)),
+        });
+    }
+    pending.phase = Phase::Installed;
+    // A marker left at Prepared still confirms, because the next start already runs the target version.
+    let _ = write_pending(&roots.updates, &pending);
+    Ok(())
+}
+
+fn replace_app(
+    host: &impl Host,
+    package: &impl Package,
+    roots: &Roots,
+    plan: &Plan,
+    bytes: &[u8],
+) -> Result<(), String> {
+    host.stop()?;
+    snapshot_data_dir(&plan.data_dir, &roots.updates, &plan.target, &plan.now).map_err(|_| SNAPSHOT_FAILED)?;
+    save_previous_app(&roots.bundle, &roots.updates).map_err(|_| SAVE_APP_FAILED)?;
+    package.install(bytes)
+}
+
+fn recover(host: &impl Host, roots: &Roots, running: &str, now: &str) -> Recovery {
+    let pending = match read_pending(&roots.updates) {
+        Ok(pending) => pending,
+        Err(_) => {
+            let marker = marker_path(&roots.updates);
+            return Recovery::Continue(Some(format!("{MARKER_UNREADABLE}{}", marker.display())));
+        }
+    };
+    match on_startup(pending, running) {
+        StartupAction::None => Recovery::Continue(None),
+        StartupAction::ResumeOld(pending) => {
+            // The host was at most stopped; the normal startup brings it back.
+            let _ = clear_pending(&roots.updates);
+            Recovery::Continue(Some(format!("{RESUMED_PREFIX}{}", pending.previous)))
+        }
+        StartupAction::Confirm(pending) => confirm(host, roots, pending, now),
+        StartupAction::Rollback(pending) => roll_back(host, roots, pending, now),
+        StartupAction::RolledBack(pending) => {
+            let _ = clear_pending(&roots.updates);
+            Recovery::Continue(Some(rolled_back_message(&pending, roots)))
+        }
+        StartupAction::RollbackIncomplete(pending) => Recovery::Halt(incomplete_message(&pending, roots)),
+    }
+}
+
+fn confirm(host: &impl Host, roots: &Roots, pending: Pending, now: &str) -> Recovery {
+    let timeout = Duration::from_millis(UPDATE_CONFIRM_TIMEOUT_MS);
+    let health = host.bring_up().ok().and_then(|port| host.wait_healthy(port, timeout));
+    if !health.is_some_and(|health| health.ok && health.version == pending.target) {
+        return roll_back(host, roots, pending, now);
+    }
+    // Pruning only after the marker is gone keeps the snapshot a pending rollback may still need.
+    if clear_pending(&roots.updates).is_ok() {
+        prune_snapshots(&roots.updates, UPDATE_SNAPSHOT_KEEP);
+    }
+    Recovery::Continue(Some(format!("{UPDATED_PREFIX}{}", pending.target)))
+}
+
+/// The marker says `rolled_back` from the first failure on, so a later start halts instead of running the
+/// failed version again on data that may be half restored.
+fn roll_back(host: &impl Host, roots: &Roots, mut pending: Pending, now: &str) -> Recovery {
+    pending.rolled_back = true;
+    let restored = host
+        .stop()
+        .ok()
+        .map(|()| restore_data_dir(&pending.data_dir, &pending.snapshot, &roots.updates, now));
+    let data_back = match restored {
+        Some(Ok(kept)) => {
+            pending.kept = kept;
+            true
+        }
+        Some(Err(error)) => {
+            pending.kept = error.kept;
+            false
+        }
+        None => false,
+    };
+    let recorded = write_pending(&roots.updates, &pending).is_ok();
+    if data_back && recorded && restore_previous_app(&roots.updates, &roots.bundle, now).is_ok() {
+        Recovery::Relaunch
+    } else {
+        Recovery::Halt(incomplete_message(&pending, roots))
+    }
+}
+
+fn kept_part(pending: &Pending) -> String {
+    pending
+        .kept
+        .as_ref()
+        .map(|kept| format!("{KEPT_PREFIX}{}", kept.display()))
+        .unwrap_or_default()
+}
+
+fn rolled_back_message(pending: &Pending, roots: &Roots) -> String {
+    format!(
+        "{ROLLED_BACK_PREFIX}{}{}{LOGS_PREFIX}{}",
+        pending.previous,
+        kept_part(pending),
+        roots.logs.display()
+    )
+}
+
+fn incomplete_message(pending: &Pending, roots: &Roots) -> String {
+    format!(
+        "{INCOMPLETE_PREFIX}{}{}{LOGS_PREFIX}{}{MANUAL_PREFIX}{}{MANUAL_MIDDLE}{}{MANUAL_SUFFIX}",
+        pending.snapshot.display(),
+        kept_part(pending),
+        roots.logs.display(),
+        roots.updates.join(PREVIOUS_APP).display(),
+        pending.data_dir.display()
+    )
+}
+
+fn app_bundle(executable: &Path) -> Option<PathBuf> {
+    executable
+        .ancestors()
+        .find(|path| path.extension().is_some_and(|extension| extension == APP_EXTENSION))
+        .map(Path::to_path_buf)
+}
+
+fn classify_updater_error(error: &UpdaterError) -> FeedError {
+    match error {
+        UpdaterError::Serialization(_)
+        | UpdaterError::Semver(_)
+        | UpdaterError::UrlParse(_)
+        | UpdaterError::TargetNotFound(_)
+        | UpdaterError::TargetsNotFound(_) => FeedError::BadManifest,
+        // A non-2xx manifest download is reported as "no release found" and is a connection-level failure here.
+        _ => FeedError::Network,
+    }
+}
+
+fn prompt_message(version: &str, notes: Option<&str>, active_tasks: Option<u64>) -> String {
+    let mut message = format!("{PROMPT_VERSION_PREFIX}{version}{PROMPT_VERSION_SUFFIX}");
+    if let Some(notes) = notes.filter(|notes| !notes.trim().is_empty()) {
+        message.push_str(PARAGRAPH);
+        message.push_str(notes.trim());
+    }
+    // An old host reports no count; zero from it is not a promise, so only a positive count is mentioned.
+    if let Some(count) = active_tasks.filter(|count| *count > 0) {
+        message.push_str(PARAGRAPH);
+        message.push_str(&format!("{ACTIVE_PREFIX}{count}{ACTIVE_SUFFIX}"));
+    }
+    message
+}
+
+pub enum CheckResult {
+    Available(Box<Update>),
+    UpToDate,
+    Failed(FeedError),
+}
+
+/// Per-run update state: what was found, what was already notified, and whether the user said "later".
+#[derive(Default)]
+pub struct Updates {
+    available: Mutex<Option<Update>>,
+    last_error: Mutex<Option<FeedError>>,
+    notified_version: Mutex<Option<String>>,
+    dismissed: AtomicBool,
+    prompting: AtomicBool,
+    scheduled: AtomicBool,
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+struct CliHost {
+    cli: HostCli,
+    payload_root: PathBuf,
+}
+
+impl Host for CliHost {
+    fn stop(&self) -> Result<(), String> {
+        let status = self.cli.stop().map_err(|error| error.to_string())?;
+        if status.running {
+            return Err(STOP_INCOMPLETE.to_string());
+        }
+        Ok(())
+    }
+
+    fn start(&self) -> Result<(), String> {
+        self.cli.start().map(|_| ()).map_err(|error| error.to_string())
+    }
+
+    fn bring_up(&self) -> Result<u16, String> {
+        let status = self.cli.status().map_err(|error| error.to_string())?;
+        let port = match decide_startup(Some(&status), &self.payload_root) {
+            StartupDecision::Ready => status.port,
+            StartupDecision::Start => self.cli.start().map_err(|error| error.to_string())?.port,
+            StartupDecision::Install { data_dir, lan } => {
+                let installed = self.cli.install(data_dir.as_deref(), lan);
+                installed.map_err(|error| error.to_string())?.port
+            }
+            StartupDecision::ConfirmTakeover { .. } | StartupDecision::NeedsMove => {
+                return Err(NOT_OURS.to_string());
+            }
+        };
+        Ok(port)
+    }
+
+    fn wait_healthy(&self, port: u16, timeout: Duration) -> Option<HealthSummary> {
+        wait_healthy(port, timeout, probe_health)
+    }
+}
+
+struct UpdatePackage(Update);
+
+impl Package for UpdatePackage {
+    fn download(&self) -> Result<Vec<u8>, String> {
+        let download = self.0.download(|_, _| {}, || {});
+        tauri::async_runtime::block_on(download).map_err(|_| DOWNLOAD_FAILED.to_string())
+    }
+
+    fn install(&self, bytes: &[u8]) -> Result<(), String> {
+        self.0.install(bytes).map_err(|_| INSTALL_FAILED.to_string())
+    }
+}
+
+fn timestamp() -> String {
+    let now = OffsetDateTime::now_utc();
+    format!(
+        "{:04}{:02}{:02}T{:02}{:02}{:02}Z",
+        now.year(),
+        u8::from(now.month()),
+        now.day(),
+        now.hour(),
+        now.minute(),
+        now.second()
+    )
+}
+
+fn roots(app: &AppHandle) -> Result<Roots, String> {
+    let home = app.path().home_dir().map_err(|_| HOME_MISSING.to_string())?;
+    let executable = std::env::current_exe().map_err(|_| NOT_IN_BUNDLE.to_string())?;
+    let bundle = app_bundle(&executable).ok_or_else(|| NOT_IN_BUNDLE.to_string())?;
+    let logs = log_dir(app).ok_or_else(|| HOME_MISSING.to_string())?;
+    Ok(Roots {
+        updates: home.join(UPDATES_DIR),
+        bundle,
+        logs,
+    })
+}
+
+fn cli_host(payload_root: &Path) -> CliHost {
+    CliHost {
+        cli: HostCli::bundled(payload_root),
+        payload_root: payload_root.to_path_buf(),
+    }
+}
+
+fn notify(app: &AppHandle, body: &str) {
+    // A notification is a courtesy; the tray line and dialogs carry the same state.
+    let _ = app.notification().builder().title(NOTIFY_TITLE).body(body).show();
+}
+
+/// Runs first in the startup flow. `Ok(true)`: carry on; `Ok(false)`: the previous app is launching and this
+/// one quits; `Err`: stop with the message instead of starting the host.
+pub fn recover_at_start(app: &AppHandle, payload_root: &Path) -> Result<bool, String> {
+    // A build that is not inside an app bundle was never installed by the updater: nothing to recover.
+    let Ok(roots) = roots(app) else {
+        return Ok(true);
+    };
+    let running = app.package_info().version.to_string();
+    match recover(&cli_host(payload_root), &roots, &running, &timestamp()) {
+        Recovery::Continue(message) => {
+            if let Some(message) = message {
+                notify(app, &message);
+            }
+            Ok(true)
+        }
+        Recovery::Halt(message) => Err(message),
+        Recovery::Relaunch => {
+            let launched = Command::new(OPEN_COMMAND)
+                .arg(OPEN_NEW_INSTANCE)
+                .arg(&roots.bundle)
+                .spawn();
+            if launched.is_err() {
+                return Err(RELAUNCH_FAILED.to_string());
+            }
+            app.exit(0);
+            Ok(false)
+        }
+    }
+}
+
+fn updater_for(app: &AppHandle, token: &str, manifest_url: &str) -> Result<Updater, FeedError> {
+    let endpoint = Url::parse(manifest_url).map_err(|_| FeedError::BadManifest)?;
+    let mut authorization =
+        HeaderValue::from_str(&format!("{BEARER_PREFIX}{token}")).map_err(|_| FeedError::Unauthorized)?;
+    authorization.set_sensitive(true);
+    // octet-stream makes the asset API return the file itself; the cross-host redirect drops Authorization.
+    app.updater_builder()
+        .endpoints(vec![endpoint])
+        .and_then(|builder| builder.header(AUTHORIZATION, authorization))
+        .and_then(|builder| builder.header(ACCEPT, OCTET_STREAM))
+        .and_then(|builder| builder.build())
+        .map_err(|error| classify_updater_error(&error))
+}
+
+pub async fn check(app: &AppHandle) -> CheckResult {
+    let Some(token) = token::load() else {
+        return CheckResult::Failed(FeedError::NoToken);
+    };
+    let manifest_url = match latest_manifest_url(&token).await {
+        Ok(url) => url,
+        Err(error) => return CheckResult::Failed(error),
+    };
+    let updater = match updater_for(app, &token, &manifest_url) {
+        Ok(updater) => updater,
+        Err(error) => return CheckResult::Failed(error),
+    };
+    match updater.check().await {
+        Ok(Some(update)) => CheckResult::Available(Box::new(update)),
+        Ok(None) => CheckResult::UpToDate,
+        Err(error) => CheckResult::Failed(classify_updater_error(&error)),
+    }
+}
+
+/// Installs the update and restarts into it; returns only when an install step failed and the old version
+/// is running again.
+pub fn apply(app: &AppHandle, update: Update) -> Result<(), String> {
+    let roots = roots(app).map_err(|reason| failed(&reason))?;
+    let payload_root = payload_root(app).map_err(|reason| failed(&reason))?;
+    let host = cli_host(&payload_root);
+    let status = host.cli.status().map_err(|error| failed(&error.to_string()))?;
+    let plan = Plan {
+        target: update.version.clone(),
+        previous: app.package_info().version.to_string(),
+        data_dir: PathBuf::from(status.data_dir),
+        now: timestamp(),
+    };
+    run_apply(&host, &UpdatePackage(update), &roots, &plan)?;
+    app.restart()
+}
+
+/// Checks once at start and then every `UPDATE_CHECK_INTERVAL_MS`; later calls (startup retries) do nothing.
+pub fn schedule(app: &AppHandle) {
+    if app.state::<Updates>().scheduled.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    let app = app.clone();
+    thread::spawn(move || loop {
+        refresh(&app, false);
+        thread::sleep(Duration::from_millis(UPDATE_CHECK_INTERVAL_MS));
+    });
+}
+
+/// The tray's "检查更新": also answers when there is nothing new, and prompts even after "稍后".
+pub fn check_now(app: &AppHandle) {
+    let app = app.clone();
+    thread::spawn(move || refresh(&app, true));
+}
+
+/// The tray's "更新到 <版本>" entry.
+pub fn open_prompt(app: &AppHandle) {
+    let app = app.clone();
+    thread::spawn(move || prompt(&app));
+}
+
+fn show_info(app: &AppHandle, message: &str) {
+    app.dialog().message(message).title(CHECK_TITLE).blocking_show();
+}
+
+fn refresh(app: &AppHandle, manual: bool) {
+    let updates = app.state::<Updates>();
+    if manual {
+        tray::set_update_status(app, CHECKING, false);
+    }
+    match tauri::async_runtime::block_on(check(app)) {
+        CheckResult::Available(update) => {
+            let version = update.version.clone();
+            *lock(&updates.available) = Some(*update);
+            *lock(&updates.last_error) = None;
+            tray::set_update_status(app, &format!("{AVAILABLE_PREFIX}{version}"), true);
+            let notified = lock(&updates.notified_version).replace(version.clone());
+            if notified.as_deref() != Some(version.as_str()) {
+                notify(app, &format!("{FOUND_PREFIX}{version}"));
+            }
+            if manual || !updates.dismissed.load(Ordering::SeqCst) {
+                prompt(app);
+            }
+        }
+        CheckResult::UpToDate => {
+            *lock(&updates.available) = None;
+            *lock(&updates.last_error) = None;
+            tray::set_update_status(app, UP_TO_DATE, false);
+            if manual {
+                show_info(app, UP_TO_DATE);
+            }
+        }
+        CheckResult::Failed(error) => {
+            let message = status_message(&error);
+            let available = lock(&updates.available).as_ref().map(|update| update.version.clone());
+            // A failed re-check does not hide an update that was already found this run.
+            match available {
+                Some(version) => tray::set_update_status(app, &format!("{AVAILABLE_PREFIX}{version}"), true),
+                None => tray::set_update_status(app, message, false),
+            }
+            let previous = lock(&updates.last_error).replace(error.clone());
+            // A missing token is shown in the tray only; it is the normal state until the user sets one.
+            if error != FeedError::NoToken && should_notify(previous.as_ref(), &error) {
+                notify(app, message);
+            }
+            if manual {
+                show_info(app, message);
+            }
+        }
+    }
+}
+
+fn active_tasks(app: &AppHandle) -> Option<u64> {
+    let root = payload_root(app).ok()?;
+    let status = HostCli::bundled(&root).status().ok()?;
+    probe_health(status.port)?.active_tasks
+}
+
+fn prompt(app: &AppHandle) {
+    let updates = app.state::<Updates>();
+    let Some(update) = lock(&updates.available).clone() else {
+        return;
+    };
+    if updates.prompting.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    let message = prompt_message(&update.version, update.body.as_deref(), active_tasks(app));
+    let accepted = app
+        .dialog()
+        .message(message)
+        .title(PROMPT_TITLE)
+        .buttons(MessageDialogButtons::OkCancelCustom(
+            PROMPT_ACCEPT.to_string(),
+            PROMPT_LATER.to_string(),
+        ))
+        .blocking_show();
+    if accepted {
+        let label = format!("{AVAILABLE_PREFIX}{}", update.version);
+        tray::set_update_status(app, APPLYING, false);
+        if let Err(error) = apply(app, update) {
+            tray::set_update_status(app, &label, true);
+            app.dialog()
+                .message(error)
+                .title(PROMPT_TITLE)
+                .kind(MessageDialogKind::Error)
+                .blocking_show();
+        }
+    } else {
+        updates.dismissed.store(true, Ordering::SeqCst);
+    }
+    updates.prompting.store(false, Ordering::SeqCst);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::cell::RefCell;
+    use std::fs;
+    use tempfile::TempDir;
+
+    const TARGET: &str = "0.20261019.2";
+    const PREVIOUS: &str = "0.20261019.1";
+
+    #[derive(Default)]
+    struct Script {
+        fail_stop: bool,
+        fail_install: bool,
+        health: Option<HealthSummary>,
+    }
+
+    struct Fake {
+        roots: Roots,
+        script: Script,
+        log: RefCell<Vec<String>>,
+    }
+
+    impl Fake {
+        fn record(&self, step: &str) {
+            let phase = match read_pending(&self.roots.updates).unwrap() {
+                Some(pending) => format!("{:?}", pending.phase),
+                None => "none".to_string(),
+            };
+            self.log.borrow_mut().push(format!("{step}:{phase}"));
+        }
+
+        fn steps(&self) -> Vec<String> {
+            self.log.borrow().clone()
+        }
+    }
+
+    impl Host for Fake {
+        fn stop(&self) -> Result<(), String> {
+            self.record("stop");
+            if self.script.fail_stop {
+                return Err("停止失败".to_string());
+            }
+            Ok(())
+        }
+
+        fn start(&self) -> Result<(), String> {
+            self.record("start");
+            Ok(())
+        }
+
+        fn bring_up(&self) -> Result<u16, String> {
+            self.record("bring_up");
+            Ok(4317)
+        }
+
+        fn wait_healthy(&self, port: u16, timeout: Duration) -> Option<HealthSummary> {
+            assert_eq!(port, 4317);
+            assert_eq!(timeout, Duration::from_millis(UPDATE_CONFIRM_TIMEOUT_MS));
+            self.record("wait_healthy");
+            self.script.health.clone()
+        }
+    }
+
+    impl Package for Fake {
+        fn download(&self) -> Result<Vec<u8>, String> {
+            self.record("download");
+            Ok(b"package".to_vec())
+        }
+
+        fn install(&self, bytes: &[u8]) -> Result<(), String> {
+            assert_eq!(bytes, b"package");
+            let snapshot = snapshot_path(&self.roots.updates, TARGET, "T1").join("bots.sqlite");
+            let saved = self.roots.updates.join(PREVIOUS_APP).join("Contents/version");
+            assert!(snapshot.exists(), "the data snapshot is taken before installing");
+            assert!(saved.exists(), "the previous app is saved before installing");
+            self.record("install");
+            if self.script.fail_install {
+                return Err("替换应用失败".to_string());
+            }
+            fs::write(self.roots.bundle.join("Contents/version"), TARGET).unwrap();
+            Ok(())
+        }
+    }
+
+    struct World {
+        _dir: TempDir,
+        data_dir: PathBuf,
+        fake: Fake,
+    }
+
+    fn world(script: Script) -> World {
+        let dir = tempfile::tempdir().unwrap();
+        let data_dir = dir.path().join("data dir");
+        fs::create_dir_all(&data_dir).unwrap();
+        fs::write(data_dir.join("bots.sqlite"), "v1 data").unwrap();
+        let bundle = dir.path().join("Applications/Dailybot.app");
+        fs::create_dir_all(bundle.join("Contents")).unwrap();
+        fs::write(bundle.join("Contents/version"), PREVIOUS).unwrap();
+        let roots = Roots {
+            updates: dir.path().join("Dailybot Updates"),
+            bundle,
+            logs: dir.path().join("Logs"),
+        };
+        let fake = Fake {
+            roots,
+            script,
+            log: RefCell::new(Vec::new()),
+        };
+        World {
+            _dir: dir,
+            data_dir,
+            fake,
+        }
+    }
+
+    fn plan(world: &World) -> Plan {
+        Plan {
+            target: TARGET.to_string(),
+            previous: PREVIOUS.to_string(),
+            data_dir: world.data_dir.clone(),
+            now: "T1".to_string(),
+        }
+    }
+
+    fn marker(world: &World) -> Option<Pending> {
+        read_pending(&world.fake.roots.updates).unwrap()
+    }
+
+    /// Leaves the world as a finished install of TARGET would: snapshot, saved previous app, Installed marker.
+    fn installed_world(script: Script) -> World {
+        let mut world = world(Script::default());
+        run_apply(&world.fake, &world.fake, &world.fake.roots, &plan(&world)).unwrap();
+        world.fake.log.borrow_mut().clear();
+        world.fake.script = script;
+        world
+    }
+
+    fn healthy(version: &str) -> Option<HealthSummary> {
+        Some(HealthSummary {
+            ok: true,
+            version: version.to_string(),
+            active_tasks: None,
+        })
+    }
+
+    #[test]
+    fn apply_runs_the_steps_in_order_and_leaves_an_installed_marker() {
+        let world = world(Script::default());
+        let result = run_apply(&world.fake, &world.fake, &world.fake.roots, &plan(&world));
+        assert_eq!(result, Ok(()));
+        assert_eq!(
+            world.fake.steps(),
+            vec!["download:none", "stop:Prepared", "install:Prepared"]
+        );
+        let pending = marker(&world).expect("marker kept for the next start");
+        assert_eq!(pending.phase, Phase::Installed);
+        assert_eq!(pending.target, TARGET);
+        assert_eq!(pending.previous, PREVIOUS);
+        assert_eq!(pending.data_dir, world.data_dir);
+        assert_eq!(pending.snapshot, snapshot_path(&world.fake.roots.updates, TARGET, "T1"));
+        assert!(!pending.rolled_back);
+    }
+
+    #[test]
+    fn apply_failing_at_snapshot_clears_the_marker_and_restarts_the_host() {
+        let world = world(Script::default());
+        fs::remove_dir_all(&world.data_dir).unwrap();
+        let result = run_apply(&world.fake, &world.fake, &world.fake.roots, &plan(&world));
+        assert_eq!(result, Err(format!("{FAILED_PREFIX}{SNAPSHOT_FAILED}")));
+        assert_eq!(world.fake.steps(), vec!["download:none", "stop:Prepared", "start:none"]);
+        assert_eq!(marker(&world), None);
+    }
+
+    #[test]
+    fn apply_failing_to_stop_the_host_reports_the_cli_reason() {
+        let world = world(Script {
+            fail_stop: true,
+            ..Script::default()
+        });
+        let result = run_apply(&world.fake, &world.fake, &world.fake.roots, &plan(&world));
+        assert_eq!(result, Err(format!("{FAILED_PREFIX}停止失败")));
+        assert_eq!(world.fake.steps(), vec!["download:none", "stop:Prepared", "start:none"]);
+        assert_eq!(marker(&world), None);
+    }
+
+    #[test]
+    fn apply_failing_at_install_keeps_the_snapshot_and_the_running_app() {
+        let world = world(Script {
+            fail_install: true,
+            ..Script::default()
+        });
+        let result = run_apply(&world.fake, &world.fake, &world.fake.roots, &plan(&world));
+        assert_eq!(result, Err(format!("{FAILED_PREFIX}替换应用失败")));
+        assert_eq!(marker(&world), None);
+        assert!(snapshot_path(&world.fake.roots.updates, TARGET, "T1").exists());
+        assert_eq!(world.fake.steps().last().map(String::as_str), Some("start:none"));
+    }
+
+    #[test]
+    fn startup_without_marker_continues_silently() {
+        let world = world(Script::default());
+        assert_eq!(
+            recover(&world.fake, &world.fake.roots, PREVIOUS, "T2"),
+            Recovery::Continue(None)
+        );
+        assert!(world.fake.steps().is_empty());
+    }
+
+    #[test]
+    fn confirm_success_clears_the_marker_then_prunes_old_snapshots() {
+        let world = installed_world(Script {
+            health: healthy(TARGET),
+            ..Script::default()
+        });
+        let snapshots = world.fake.roots.updates.join("snapshots");
+        for stamp in ["T0a", "T0b", "T0c"] {
+            fs::create_dir_all(snapshots.join(format!("pre-0.20261018.0-{stamp}"))).unwrap();
+        }
+        let outcome = recover(&world.fake, &world.fake.roots, TARGET, "T2");
+        assert_eq!(outcome, Recovery::Continue(Some(format!("{UPDATED_PREFIX}{TARGET}"))));
+        assert_eq!(world.fake.steps(), vec!["bring_up:Installed", "wait_healthy:Installed"]);
+        assert_eq!(marker(&world), None);
+        assert_eq!(fs::read_dir(&snapshots).unwrap().count(), UPDATE_SNAPSHOT_KEEP);
+        assert!(snapshot_path(&world.fake.roots.updates, TARGET, "T1").exists());
+    }
+
+    #[test]
+    fn confirm_timeout_restores_data_swaps_the_app_and_marks_rolled_back_before_relaunch() {
+        let world = installed_world(Script::default());
+        fs::write(world.data_dir.join("bots.sqlite"), "migrated by the broken version").unwrap();
+        let outcome = recover(&world.fake, &world.fake.roots, TARGET, "T2");
+        assert_eq!(outcome, Recovery::Relaunch);
+        assert_eq!(
+            world.fake.steps(),
+            vec!["bring_up:Installed", "wait_healthy:Installed", "stop:Installed"]
+        );
+        let pending = marker(&world).expect("the old app reads the marker");
+        assert!(pending.rolled_back);
+        let kept = world.fake.roots.updates.join("failed-T2");
+        assert_eq!(pending.kept, Some(kept.clone()));
+        assert_eq!(
+            fs::read_to_string(world.data_dir.join("bots.sqlite")).unwrap(),
+            "v1 data"
+        );
+        assert_eq!(
+            fs::read_to_string(kept.join("bots.sqlite")).unwrap(),
+            "migrated by the broken version"
+        );
+        let version = fs::read_to_string(world.fake.roots.bundle.join("Contents/version")).unwrap();
+        assert_eq!(version, PREVIOUS);
+    }
+
+    #[test]
+    fn confirm_on_a_different_version_rolls_back() {
+        let world = installed_world(Script {
+            health: healthy("0.20261019.9"),
+            ..Script::default()
+        });
+        assert_eq!(
+            recover(&world.fake, &world.fake.roots, TARGET, "T2"),
+            Recovery::Relaunch
+        );
+    }
+
+    #[test]
+    fn failed_rollback_halts_with_locations_and_never_reconfirms() {
+        let world = installed_world(Script {
+            fail_stop: true,
+            ..Script::default()
+        });
+        let Recovery::Halt(message) = recover(&world.fake, &world.fake.roots, TARGET, "T2") else {
+            panic!("a failed rollback must not continue or relaunch");
+        };
+        let snapshot = snapshot_path(&world.fake.roots.updates, TARGET, "T1");
+        assert!(message.starts_with(INCOMPLETE_PREFIX));
+        assert!(message.contains(&snapshot.display().to_string()));
+        assert!(message.contains(&world.fake.roots.logs.display().to_string()));
+        assert!(marker(&world).unwrap().rolled_back);
+        world.fake.log.borrow_mut().clear();
+        assert!(matches!(
+            recover(&world.fake, &world.fake.roots, TARGET, "T3"),
+            Recovery::Halt(_)
+        ));
+        assert!(
+            world.fake.steps().is_empty(),
+            "the next start does not touch the host again"
+        );
+    }
+
+    #[test]
+    fn old_app_after_rollback_clears_the_marker_and_reports_failure() {
+        let world = installed_world(Script::default());
+        recover(&world.fake, &world.fake.roots, TARGET, "T2");
+        world.fake.log.borrow_mut().clear();
+        let Recovery::Continue(Some(message)) = recover(&world.fake, &world.fake.roots, PREVIOUS, "T3") else {
+            panic!("the old app carries on with a message");
+        };
+        assert!(message.starts_with(&format!("{ROLLED_BACK_PREFIX}{PREVIOUS}")));
+        assert!(message.contains("failed-T2"));
+        assert_eq!(marker(&world), None);
+        assert!(world.fake.steps().is_empty());
+    }
+
+    #[test]
+    fn interrupted_before_install_resumes_the_old_version() {
+        let world = world(Script::default());
+        let pending = Pending {
+            target: TARGET.to_string(),
+            previous: PREVIOUS.to_string(),
+            data_dir: world.data_dir.clone(),
+            snapshot: snapshot_path(&world.fake.roots.updates, TARGET, "T1"),
+            phase: Phase::Prepared,
+            rolled_back: false,
+            kept: None,
+        };
+        write_pending(&world.fake.roots.updates, &pending).unwrap();
+        let outcome = recover(&world.fake, &world.fake.roots, PREVIOUS, "T2");
+        assert_eq!(outcome, Recovery::Continue(Some(format!("{RESUMED_PREFIX}{PREVIOUS}"))));
+        assert_eq!(marker(&world), None);
+    }
+
+    #[test]
+    fn unreadable_marker_continues_and_names_the_file() {
+        let world = world(Script::default());
+        fs::create_dir_all(&world.fake.roots.updates).unwrap();
+        fs::write(world.fake.roots.updates.join("pending-update.json"), "{nope").unwrap();
+        let Recovery::Continue(Some(message)) = recover(&world.fake, &world.fake.roots, PREVIOUS, "T2") else {
+            panic!("an unreadable marker must not block startup");
+        };
+        assert!(message.starts_with(MARKER_UNREADABLE));
+    }
+
+    #[test]
+    fn committed_updater_config_lets_the_plugin_start() {
+        let conf: serde_json::Value = serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        let updater = conf["plugins"]["updater"].clone();
+        let config: tauri_plugin_updater::Config = serde_json::from_value(updater).expect("plugin config parses");
+        assert!(
+            config.endpoints.is_empty(),
+            "the endpoint comes from the release feed at runtime"
+        );
+    }
+
+    #[test]
+    fn app_bundle_is_the_enclosing_app_directory() {
+        let exe = Path::new("/Applications/Dailybot.app/Contents/MacOS/dailybot-desktop");
+        assert_eq!(app_bundle(exe), Some(PathBuf::from("/Applications/Dailybot.app")));
+        assert_eq!(app_bundle(Path::new("/Users/x/target/debug/dailybot-desktop")), None);
+    }
+
+    #[test]
+    fn updater_errors_are_reduced_to_feed_categories() {
+        let bad_json = serde_json::from_str::<serde_json::Value>("{").unwrap_err();
+        assert_eq!(
+            classify_updater_error(&UpdaterError::Serialization(bad_json)),
+            FeedError::BadManifest
+        );
+        assert_eq!(
+            classify_updater_error(&UpdaterError::TargetNotFound("darwin-aarch64".into())),
+            FeedError::BadManifest
+        );
+        assert_eq!(
+            classify_updater_error(&UpdaterError::ReleaseNotFound),
+            FeedError::Network
+        );
+    }
+
+    #[test]
+    fn prompt_mentions_running_tasks_only_when_some_are_known() {
+        let notes = "修复登录\n详情：https://github.com/lighters/Dailybot/blob/v0.20261019.2/changes/x.html";
+        let with_tasks = prompt_message(TARGET, Some(notes), Some(2));
+        assert!(with_tasks.contains(TARGET));
+        assert!(with_tasks.contains(notes));
+        assert!(with_tasks.contains("正在运行的 2 个任务会在重启后从原处继续"));
+        for unknown_or_none in [None, Some(0)] {
+            assert!(!prompt_message(TARGET, Some(notes), unknown_or_none).contains("任务"));
+        }
+        assert!(prompt_message(TARGET, None, None).contains(TARGET));
+    }
+}

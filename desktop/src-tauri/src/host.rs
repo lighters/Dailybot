@@ -69,8 +69,16 @@ impl fmt::Display for HostError {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum StartupDecision {
     Ready,
-    Install { data_dir: Option<String>, lan: bool },
-    ConfirmTakeover { data_dir: String, lan: bool },
+    /// This app's own service definition is installed but stopped: start it rather than reinstall the same config.
+    Start,
+    Install {
+        data_dir: Option<String>,
+        lan: bool,
+    },
+    ConfirmTakeover {
+        data_dir: String,
+        lan: bool,
+    },
     NeedsMove,
 }
 
@@ -78,6 +86,8 @@ pub enum StartupDecision {
 pub struct HealthSummary {
     pub ok: bool,
     pub version: String,
+    /// Unfinished tasks; a host from before this field existed reports none, which means unknown, not zero.
+    pub active_tasks: Option<u64>,
 }
 
 #[derive(Deserialize)]
@@ -122,9 +132,12 @@ struct RawHealthOk {
 }
 
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct RawHealth {
     ok: bool,
     version: Option<RawVersion>,
+    #[serde(default)]
+    active_tasks: Option<u64>,
 }
 
 impl From<RawStatus> for ServiceStatus {
@@ -180,8 +193,12 @@ pub fn decide_startup(status: Option<&ServiceStatus>, payload_root: &Path) -> St
         };
     }
     let ours = status.payload_root.as_deref().map(Path::new) == Some(payload_root);
-    if ours && status.running {
-        return StartupDecision::Ready;
+    if ours {
+        return if status.running {
+            StartupDecision::Ready
+        } else {
+            StartupDecision::Start
+        };
     }
     StartupDecision::Install {
         data_dir: Some(data_dir),
@@ -222,7 +239,11 @@ fn parse_health_response(response: &str) -> Option<HealthSummary> {
     let version = health
         .version
         .map_or_else(|| UNVERSIONED_HOST.to_string(), |version| version.version);
-    Some(HealthSummary { ok: health.ok, version })
+    Some(HealthSummary {
+        ok: health.ok,
+        version,
+        active_tasks: health.active_tasks,
+    })
 }
 
 /// Asks the local host for `/api/health`; any connection or format problem counts as "no answer".
@@ -264,6 +285,15 @@ impl HostCli {
             args.push("--lan");
         }
         parse_status(&self.run(&args)?)
+    }
+
+    pub fn start(&self) -> Result<ServiceStatus, HostError> {
+        parse_status(&self.run(&["start"])?)
+    }
+
+    /// Waits for the service to exit (up to the definition's ExitTimeOut) and unloads it, so it stays stopped.
+    pub fn stop(&self) -> Result<ServiceStatus, HostError> {
+        parse_status(&self.run(&["stop"])?)
     }
 
     /// Returns the data directory the service used, which uninstall keeps.
@@ -403,14 +433,11 @@ mod tests {
     }
 
     #[test]
-    fn decide_install_keeps_settings_when_this_payload_is_stopped() {
+    fn decide_start_when_this_payload_is_installed_but_stopped() {
         let stopped = status(Source::App, Some(PAYLOAD), false);
         assert_eq!(
             decide_startup(Some(&stopped), Path::new(PAYLOAD)),
-            StartupDecision::Install {
-                data_dir: Some(CUSTOM_DATA_DIR.to_string()),
-                lan: true
-            },
+            StartupDecision::Start
         );
     }
 
@@ -449,13 +476,15 @@ mod tests {
             Some(HealthSummary {
                 ok,
                 version: "dev".to_string(),
+                active_tasks: None,
             })
         });
         assert_eq!(
             result,
             Some(HealthSummary {
                 ok: true,
-                version: "dev".to_string()
+                version: "dev".to_string(),
+                active_tasks: None,
             })
         );
         assert_eq!(calls.get(), 2);
@@ -468,6 +497,7 @@ mod tests {
         let expected = HealthSummary {
             ok: false,
             version: "0.20261019.1".to_string(),
+            active_tasks: Some(2),
         };
         assert_eq!(parse_health_response(response), Some(expected));
     }
@@ -479,7 +509,8 @@ mod tests {
             parse_health_response(response),
             Some(HealthSummary {
                 ok: true,
-                version: "dev".to_string()
+                version: "dev".to_string(),
+                active_tasks: None,
             })
         );
     }
