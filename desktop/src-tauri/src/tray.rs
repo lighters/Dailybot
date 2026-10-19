@@ -32,6 +32,7 @@ const MENU_VERSION: &str = "version";
 const MENU_UPDATE_STATUS: &str = "update-status";
 const MENU_CHECK_UPDATES: &str = "check-updates";
 const MENU_UPDATE_SETTINGS: &str = "update-settings";
+const MENU_SETTINGS: &str = "settings";
 const MENU_OPEN: &str = "open";
 const MENU_LOGS: &str = "logs";
 const MENU_UNINSTALL: &str = "uninstall";
@@ -47,6 +48,10 @@ const SETTINGS_HEIGHT: f64 = 380.0;
 const UPDATE_CONFIGURED: &str = "自动更新：已设置令牌";
 const CHECK_UPDATES_LABEL: &str = "检查更新";
 const UPDATE_SETTINGS_LABEL: &str = "更新设置…";
+const SETTINGS_LABEL: &str = "设置…";
+const SETTINGS_SHORTCUT: &str = "CmdOrCtrl+,";
+/// Opens the host page's own settings dialog; it follows the URL hash, so no IPC is needed.
+const OPEN_WEB_SETTINGS: &str = "location.hash = '#settings/general'";
 const OPEN_LABEL: &str = "打开 Dailybot";
 const LOGS_LABEL: &str = "打开日志目录";
 const UNINSTALL_LABEL: &str = "卸载后台服务…";
@@ -136,7 +141,11 @@ pub fn app_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
     if let Some(MenuItemKind::Submenu(app_submenu)) = menu.items()?.into_iter().next() {
         let check_updates = MenuItem::with_id(app, MENU_CHECK_UPDATES, CHECK_UPDATES_LABEL, true, None::<&str>)?;
         let update_settings = MenuItem::with_id(app, MENU_UPDATE_SETTINGS, UPDATE_SETTINGS_LABEL, true, None::<&str>)?;
-        app_submenu.insert_items(&[&check_updates, &update_settings], APP_MENU_UPDATES_POSITION)?;
+        let settings = MenuItem::with_id(app, MENU_SETTINGS, SETTINGS_LABEL, true, Some(SETTINGS_SHORTCUT))?;
+        app_submenu.insert_items(
+            &[&check_updates, &update_settings, &settings],
+            APP_MENU_UPDATES_POSITION,
+        )?;
     }
     Ok(menu)
 }
@@ -196,6 +205,7 @@ fn handle_menu(app: &AppHandle, event: MenuEvent) {
         MENU_UPDATE_STATUS => updater::open_prompt(app),
         MENU_CHECK_UPDATES => updater::check_now(app),
         MENU_UPDATE_SETTINGS => open_settings(app),
+        MENU_SETTINGS => open_web_settings(app),
         MENU_UNINSTALL => {
             let app = app.clone();
             thread::spawn(move || uninstall(&app));
@@ -205,7 +215,18 @@ fn handle_menu(app: &AppHandle, event: MenuEvent) {
     }
 }
 
-fn open_settings(app: &AppHandle) {
+fn open_web_settings(app: &AppHandle) {
+    crate::show_main_window(app);
+    let Some(window) = app.get_webview_window(crate::startup::MAIN_WINDOW) else {
+        return;
+    };
+    // Before the host is up the window shows the local startup page, which has no settings.
+    if window.url().is_ok_and(|url| crate::startup::is_host_page(&url)) {
+        let _ = window.eval(OPEN_WEB_SETTINGS);
+    }
+}
+
+pub fn open_settings(app: &AppHandle) {
     if let Some(window) = app.get_webview_window(SETTINGS_WINDOW) {
         let _ = window.show();
         let _ = window.set_focus();

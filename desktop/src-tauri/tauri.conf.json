@@ -10,6 +10,7 @@
     "windows": [
       {
         "label": "main",
+        "create": false,
         "title": "Dailybot",
         "url": "index.html",
         "width": 1280,

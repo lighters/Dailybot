@@ -190,6 +190,10 @@ fn host_url(port: u16) -> Result<Url, String> {
     Url::parse(&format!("{HOST_ORIGIN}:{port}/?shell=desktop")).map_err(|_| BAD_ADDRESS.to_string())
 }
 
+pub fn is_host_page(url: &Url) -> bool {
+    url.as_str().starts_with(HOST_ORIGIN)
+}
+
 fn open_host(app: &AppHandle, port: u16) -> Result<(), String> {
     let url = host_url(port)?;
     let window = app
@@ -206,5 +210,9 @@ mod tests {
     fn host_url_marks_the_page_as_running_in_the_desktop_shell() {
         let url = host_url(4317).expect("valid port");
         assert_eq!(url.as_str(), "http://127.0.0.1:4317/?shell=desktop");
+        assert!(is_host_page(&url));
+        assert!(!is_host_page(
+            &Url::parse("tauri://localhost/index.html").expect("valid url")
+        ));
     }
 }
