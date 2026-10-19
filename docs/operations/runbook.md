@@ -170,10 +170,10 @@ pnpm build && pnpm payload && pnpm tauri build
 
 ### 接管已有服务
 
-后台服务指向仓库（`pnpm service install` 装的）或另一份应用副本时，客户端启动会弹出“将改由客户端托管宿主…”：
+后台服务指向仓库（`pnpm service install` 装的）或另一份应用副本时，客户端启动会弹出对话框，标题“由客户端托管宿主”，内容“后台服务目前由仓库托管。将改由客户端托管宿主，数据目录与局域网设置保持不变。”，按钮“由客户端托管”和“退出”：
 
-- 同意：用原来的 `--data-dir` 与 `--lan` 重新安装服务（`--no-import`，不复制数据），服务改为从应用内的宿主运行。
-- 拒绝：客户端退出，服务不变。
+- 同意（“由客户端托管”）：用原来的 `--data-dir` 与 `--lan` 重新安装服务（`--no-import`，不复制数据），服务改为从应用内的宿主运行。
+- 拒绝（“退出”）：客户端退出，服务不变。
 - 改回仓库运行：先从菜单栏“卸载后台服务…”或在仓库运行 `pnpm service uninstall`，再 `pnpm service install --no-import [--data-dir <原目录>] [--lan]`。数据目录不会被改动。
 
 ### 菜单栏
@@ -207,10 +207,10 @@ pnpm build && pnpm payload && pnpm tauri build
 
 1. 退出 Dailybot。
 2. 恢复旧应用：用 `previous-app/Dailybot.app` 替换 `/Applications/Dailybot.app`。
-3. 恢复数据：把当前数据目录（默认 `~/Library/Application Support/Dailybot/`）移开，把 `snapshots/pre-<版本>-<时间>/` 复制成数据目录。
+3. 恢复数据：回退未完成时数据目录可能已被还原为快照，先核对 `failed-<时间>/`，不要覆盖。需要时把当前数据目录（默认 `~/Library/Application Support/Dailybot/`）移开，把 `snapshots/pre-<版本>-<时间>/` 复制成数据目录。
 4. 重新打开 Dailybot，旧版本会清除记录并提示更新失败。
 
-想保留新版本而不是回退时：删除 `pending-update.json`（`rm ~/Library/Application\ Support/Dailybot\ Updates/pending-update.json`）后重新打开新版本；这等于接受当前数据状态，快照仍保留可供手动还原。若新版本也无法启动，改为从 Release 重新下载 DMG 安装，数据目录不受影响。
+想保留新版本而不是回退时：先注意，回退中途失败后数据目录可能已经是还原的快照，请先查看 `failed-<时间>/`（出错时的数据）再决定；确认后删除 `pending-update.json`（`rm ~/Library/Application\ Support/Dailybot\ Updates/pending-update.json`）后重新打开新版本；这等于接受当前数据状态，快照仍保留可供手动还原。若新版本也无法启动，改为从 Release 重新下载 DMG 安装，数据目录不受影响。
 
 ### 卸载
 
@@ -242,12 +242,17 @@ pnpm build && pnpm payload && pnpm tauri build
 由用户自己完成，开发代理不输入也不读取私钥：
 
 ```sh
-pnpm tauri signer generate -p "" -w ~/dailybot-signing.key
+pnpm tauri signer generate -p "" -w ~/.tauri/dailybot-updater.key
 ```
 
 - 密码留空。私钥文件备份到只有你能访问的位置（密码管理器或加密磁盘），之后删除明文文件。
-- 存入 Keychain：运行 `security add-generic-password -s com.dailybot.release -a tauri-signing-key -w`，在提示处粘贴私钥文件内容（不要把私钥写在命令行参数里）。
-- 公钥（`~/dailybot-signing.key.pub` 的完整内容）写入 `desktop/src-tauri/tauri.conf.json` 的 `plugins.updater.pubkey`，并把 `bundle.createUpdaterArtifacts` 改为 `true`，再提交。当前仓库里 `pubkey` 为空、`createUpdaterArtifacts` 为 `false`，此时任何更新都会在签名校验处失败。
+- 密钥以空密码生成，`pnpm release` 构建时也传空密码。
+- 存入 Keychain（交互提示可能截断几百字符的私钥，因此用命令替换）：
+  `security add-generic-password -U -s com.dailybot.release -a tauri-signing-key -w "$(cat ~/.tauri/dailybot-updater.key)"`。命令运行期间私钥会短暂出现在同一用户的进程列表中。
+- 核对长度一致（两个数字必须相同）：
+  `security find-generic-password -s com.dailybot.release -a tauri-signing-key -w | tr -d '\n' | wc -c` 与 `tr -d '\n' < ~/.tauri/dailybot-updater.key | wc -c`。
+- 核对通过后先备份私钥文件，再 `rm ~/.tauri/dailybot-updater.key`。
+- 公钥（`~/.tauri/dailybot-updater.key.pub` 的完整内容）写入 `desktop/src-tauri/tauri.conf.json` 的 `plugins.updater.pubkey`，并把 `bundle.createUpdaterArtifacts` 改为 `true`，再提交。当前仓库里 `pubkey` 为空、`createUpdaterArtifacts` 为 `false`，此时任何更新都会在签名校验处失败。
 - 私钥丢失：已安装的客户端无法验证新版本。重新生成密钥、更新公钥并发布后，用户需要手动下载新 DMG 重新安装。
 - 构建期间私钥通过环境变量传给 `tauri build` 子进程，同一用户下的其他进程在这段时间内可能读到它；发布时不要运行不可信程序。
 
