@@ -413,4 +413,4 @@ interface ExecutionAttempt { attemptId; actionId; startedAt; finishedAt?; receip
 - **issue #7 第一步**：2026-10-18 已做成果入口、版本关系与“继续修改”，见 [成果入口验收](../operations/issue7-results-acceptance.md)。待做：版本间关键变化比较、其他导出格式、交办时带上上一版、成果显式保存（短但重要的结果）、按助手/时间筛选；多用户前给列表加归属过滤。
 - **G10 方向 A（可控记忆）**：2026-10-18 已做单助手版本，见 [记忆验收](../operations/g10-memory-acceptance.md)。待做：真实模型小型验证；共享记忆类（称呼、时区）；交办时带记忆；更多中文说法的意图识别。方向 B/C 未开始。
 - ~~**压缩写法的前端文件**~~：2026-10-19 用 prettier（宽 140）重排了 19 个 `web/src` 文件；12 种状态计算样式对比 11 种完全一致（2,922 个元素 0 差异），“运行中”状态因取样时机不同元素数不等，见 [tsx-reflow-diff-20261019.json](../../outputs/tsx-reflow-diff-20261019.json)。剩余超长行都是模板字符串与未改动行。
-- **issue #2 A 阶段准备**：2026-10-19 已做 `pnpm service install --data-dir`、环境名显示与取证脚本守卫，见 [准备验收](../operations/issue2-environment-prep-acceptance.md)；切换正式目录与迁移 CLI 等用户确认目录与迁入范围后再做。
+- **issue #2 A 阶段准备**：2026-10-19 已做 `pnpm service install --data-dir`、环境名显示与取证脚本守卫，见 [准备验收](../operations/issue2-environment-prep-acceptance.md)；2026-10-19 用户确认后已切换到 `personal`（干净开始、不迁入），迁移 CLI 已备好未使用；剩余 B 阶段（身份与跨用户隔离）。

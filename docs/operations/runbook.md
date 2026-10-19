@@ -49,6 +49,13 @@ OAuth 本地回调使用 `127.0.0.1:1455`，需保持该端口空闲。服务优
 - 数据库自动备份：当版本升级时，系统在启动前自动在 `<dataDir>/backups/` 下生成时间戳备份文件（例如 `product-v1-*.sqlite`）。
 - 回退到自动选型之前的版本时，已按自动选型提交且仍在执行中的任务不会在旧版本上继续（旧版本没有 `dailybot` provider）。
 
+## 正式环境与历史环境（2026-10-19 起）
+
+- 后台服务（4317）使用正式个人环境：`~/Library/Application Support/Dailybot/personal`。
+- 原目录 `~/Library/Application Support/Dailybot` 保留为历史环境，不再由服务打开；需要回看时：`DAILYBOT_DATA_DIR="$HOME/Library/Application Support/Dailybot" DAILYBOT_PORT=4393 node dist/server/app/server.js`，看完停止。不要让两个宿主同时打开同一目录。
+- 回滚到历史环境：`pnpm service install --data-dir "$HOME/Library/Application Support/Dailybot" --no-import`。
+- 开发与验收继续只用临时目录和 4391 端口。
+
 ## 迁入另一个环境的助手
 
 `pnpm migrate:bots --from <来源目录> --to <目标目录> --list` 只读列出来源里的助手及其消息/任务/计划/资料/记忆/成果数量；`--bot <id>`（可重复）把选中的助手迁入目标目录：助手得到新 id 并记录 `migratedFrom`，已完成任务、全部消息、资料及版本与原文件、计划（一律暂停）、记忆、成果随同迁入；未完成任务、请求账本、待发送附件、提议不迁。目标目录被宿主占用时拒绝；目标已有同样 id 的记录时拒绝（不合并）；目标已有数据库时先在目标的 `backups/pre-migration-*.sqlite` 备份（来源只读打开，不写）；对话摘要不迁（目标会重新生成）；迁入的任务里指向未迁内容的引用（交办父子、步骤记录、记忆来源任务）会悬空，只影响展示；清单写到 `<目标>/migrations/<时间>.json`；再次执行会跳过已迁入的助手。`--dry-run` 只计算；`--with-budget`、`--with-credentials` 才复制预算设置与 `credentials.json`。主助手不迁移。

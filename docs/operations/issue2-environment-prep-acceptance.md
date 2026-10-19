@@ -36,3 +36,16 @@
 
 未做：对真实环境执行；主助手历史迁入（`--main-history`）；旧版本摘要记录只迁最新一条。
 
+## 切换到正式个人环境（2026-10-19 09:33）
+
+用户在会话中确认：目录用 `personal`，干净开始，不迁入任何旧助手，模型在产品内重新连接。
+
+| 步骤 | 结果 |
+|---|---|
+| 切换前 | 旧环境（`~/Library/Application Support/Dailybot`）健康、无排队/运行中任务；`personal` 不存在。 |
+| `pnpm service install --data-dir ~/Library/Application Support/Dailybot/personal --no-import` | 服务已安装并启动，端口 4317，版本 `650637c`，健康正常。 |
+| 正式环境 | `/api/status.environment` = `personal`、模拟模式；只有 Daily 主助手；成果 0；预算为默认 100/12；没有任何模型连接；目录中没有 `credentials.json`。 |
+| 历史环境 | 原目录未改动：12 个助手、39 个任务、9 个计划（全部早已暂停或删除，切换不会让任何计划停跑）。用 `DAILYBOT_DATA_DIR=<旧目录> DAILYBOT_PORT=4393 node dist/server/app/server.js` 可打开，验证后已停止。 |
+
+待用户完成：在产品“模型连接”里重新连接模型。回滚：`pnpm service install --data-dir "$HOME/Library/Application Support/Dailybot" --no-import`。B 阶段（多用户身份与隔离）未开始。
+
