@@ -23,6 +23,7 @@ const WAIT_MS = 10_000;
 const ALL_FAILED = '所有可用模型暂时不可用，请检查模型连接';
 const CONTEXT_WINDOW = 128_000;
 const ZERO_COST = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
+const FREE_ERROR_HEADER = 'x-dailybot-free-error';
 
 let dir: string;
 let server: Server;
@@ -33,8 +34,10 @@ let requestSeq = 0;
 beforeEach(async () => {
   dir = await mkdtemp(join(tmpdir(), 'dailybot-fallback-'));
   // Answers every request with the status named in its path, so fetch-level status tracing is exercised.
+  // An optional second segment is sent as the free gateway's error header.
   server = createServer((req, res) => {
-    res.writeHead(Number(req.url?.slice(1)));
+    const [status, freeError] = (req.url ?? '').slice(1).split('/');
+    res.writeHead(Number(status), freeError ? { [FREE_ERROR_HEADER]: freeError } : {});
     res.end();
   });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -55,9 +58,9 @@ function fake(provider: string, modelId: string, outputPrice: number): FauxProvi
   });
 }
 
-function httpFailure(status: number, message = `upstream status ${status}`): FauxResponseFactory {
+function httpFailure(status: number, message = `upstream status ${status}`, freeError?: string): FauxResponseFactory {
   return async (_context, options) => {
-    await options?.fetch?.(`${baseUrl}/${status}`);
+    await options?.fetch?.(`${baseUrl}/${status}${freeError ? `/${freeError}` : ''}`);
     throw new Error(message);
   };
 }
@@ -334,4 +337,23 @@ test('a deprecated legacy selection is ignored and the task runs in simulation',
   expect(legacy.state.callCount).toBe(0);
   expect(application.store.liveCalls()).toBe(0);
   expect(application.metrics().provider).toBe('faux');
+});
+
+test('a free gateway error header from the user\'s own provider does not change how its failure is read', async () => {
+  const a = fake('fake-a', 'a1', 3);
+  const b = fake('fake-b', 'b1', 5);
+  a.appendResponses([httpFailure(429, undefined, 'invalid_token'), reply('来自 a 的回复')]);
+  b.appendResponses([httpFailure(500, undefined, 'user_quota_exhausted')]);
+  const application = await open([a.provider, b.provider]);
+  const failed = await run(application);
+  expect(failed.status).toBe('failed');
+  expect(failed.error).toBe(ALL_FAILED);
+  expect(calls(application).map((row) => [row.provider, row.status, row.fallback_reason])).toEqual([
+    ['fake-a', 'error', 'rate_limit'],
+    ['fake-b', 'error', 'server_error'],
+  ]);
+  // Neither provider is marked for reauth nor skipped for the day, so the next message reaches them again.
+  const next = await run(application);
+  expect(next.status).toBe('succeeded');
+  expect(calls(application)).toHaveLength(3);
 });

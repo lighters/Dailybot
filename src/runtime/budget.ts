@@ -19,7 +19,7 @@ import {
 import { ProductStore } from '../storage/product-store.js';
 import type { TaskRecord } from '../contracts/domain.js';
 import { readBudgetSettings, readRuntimeSettings, todayLiveCalls } from '../models/budget-settings.js';
-import { freeErrorOf } from '../models/free-model.js';
+import { FREE_PROVIDER_ID, freeErrorOf } from '../models/free-model.js';
 import { classifyFailure, type FallbackReason } from '../models/routing/failures.js';
 import type { ModelHealth } from '../models/routing/health.js';
 import { MAX_ROUTE_CANDIDATES, type RouteCandidate, type Tier } from '../models/routing/policy.js';
@@ -250,8 +250,8 @@ export class RequestBudget {
     const { providerId, modelId, crossTier } = step.candidate;
     // Skipped candidates never reach a provider, so they reserve nothing.
     if (deps.health.needsReauth(providerId)) return { type: 'fallback', reason: 'auth' };
-    // The free quota resets at Shanghai midnight, so asking the gateway again today would only be refused.
-    const freeError = deps.health.freeQuotaErrorToday(providerId, modelId, new Date());
+    // Asking the gateway again while its refusal still holds would only be refused again.
+    const freeError = deps.health.activeFreeQuotaError(providerId, modelId, new Date());
     if (freeError) return { type: 'fallback', reason: 'free_quota', freeError };
     const model = deps.models.getModel(providerId, modelId);
     const provider = deps.raw.get(providerId);
@@ -292,6 +292,8 @@ export class RequestBudget {
     let diagnostic: TaskRecord['modelFailure'];
     let status: number | undefined;
     let freeError: string | undefined;
+    // Only the free gateway's own responses may speak for the free quota; any other host could set the header.
+    const readsFreeError = target.model.provider === FREE_PROVIDER_ID;
     const fetcher = modelFetch();
     const tracedFetch: typeof fetch = async (url, init) => {
       try {
@@ -299,7 +301,7 @@ export class RequestBudget {
         // Only the status and the gateway's error type are kept; error bodies may echo request details.
         if (response.status >= HTTP_ERROR_MIN_STATUS) {
           status = response.status;
-          freeError = freeErrorOf(response.headers);
+          if (readsFreeError) freeError = freeErrorOf(response.headers);
         }
         await this.hooks.afterModelResponseHeaders?.(input.runId);
         return response;

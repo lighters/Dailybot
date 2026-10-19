@@ -138,7 +138,7 @@ modelUsage?: {
 
 分类逻辑集中在 `src/models/routing/failures.ts` 的 `classifyFailure(error): FallbackReason | undefined`，按 HTTP 状态码与错误码判断，错误文本匹配只用于后两类。其他错误返回 `undefined`，即不降级。
 
-**免费额度**（2026-10-20）：`tracedFetch` 在状态码 ≥ 400 时除状态外只读取 `x-dailybot-free-error`，只接受网关定义的 8 个取值，其他值忽略；错误正文仍不保留。网关的取值优先于状态码：`concurrency_limited` 按 `rate_limit`，`invalid_token` / `device_revoked` 按 `auth`（设备显示需要重新连接），三种额度/暂停取值按 `free_quota`。`free_quota` 的健康记录同时保存网关取值；同一上海自然日内（`shanghaiDayWindow`）再遇到该候选时直接跳过，不预留预算、不访问网关，与 `needs_reauth` 的跳过相同；成功一次会清除记录。所有尝试过的候选都以 `free_quota` 结束时，最终错误不是“所有可用模型暂时不可用”，而是“今日免费额度已用完，可连接自己的模型”；网关说明的是 `service_paused` 或 `global_quota_exhausted` 时为“免费模型暂时暂停，可连接自己的模型”。网关不可达按 `network` 降级，不标记重新连接。
+**免费额度**（2026-10-20）：`tracedFetch` 在状态码 ≥ 400 时除状态外只读取 `x-dailybot-free-error`，且只对 `dailybot-free` 的请求读取；用户自己的 provider、聚合服务或代理返回同名响应头时一律忽略，按原有规则分类。只接受网关定义的 8 个取值，其他值忽略；错误正文仍不保留。网关的取值优先于状态码：`concurrency_limited` 按 `rate_limit`，`invalid_token` / `device_revoked` 按 `auth`（设备显示需要重新连接），三种额度/暂停取值按 `free_quota`。`free_quota` 的健康记录同时保存网关取值；之后再遇到免费模型候选时，若拒绝仍然有效就直接跳过，不预留预算、不访问网关，与 `needs_reauth` 的跳过相同：`user_quota_exhausted` 在同一上海自然日内（`shanghaiDayWindow`）有效，因为个人额度只在零点重置；`service_paused`、`global_quota_exhausted` 可由运营者随时恢复，只在 `HEALTH_WINDOW_MS`（15 分钟）内有效。成功一次会清除记录。所有尝试过的候选都以 `free_quota` 结束时，最终错误不是“所有可用模型暂时不可用”，而是“今日免费额度已用完，可连接自己的模型”；网关说明的是 `service_paused` 或 `global_quota_exhausted` 时为“免费模型暂时暂停，可连接自己的模型”。网关不可达按 `network` 降级，不标记重新连接。
 
 ### 4.4 健康记录
 

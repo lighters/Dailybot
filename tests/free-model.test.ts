@@ -9,6 +9,7 @@ import { openApplication, type Application } from '../src/app/bootstrap.js';
 import type { BotDefinition, TaskRecord } from '../src/contracts/domain.js';
 import { createGatewayServer, UPSTREAM_MODEL } from '../src/gateway/server.js';
 import { GatewayStore } from '../src/gateway/store.js';
+import { HEALTH_WINDOW_MS } from '../src/models/routing/policy.js';
 import { ALL_CANDIDATES_FAILED_MESSAGE, FREE_PAUSED_MESSAGE, FREE_QUOTA_MESSAGE } from '../src/runtime/budget.js';
 import { sseEvent, startFakeAnthropic, type FakeAnthropic } from './fixtures/fake-anthropic.js';
 
@@ -264,6 +265,27 @@ test('paused service shows the paused message', async () => {
   expect(task.status).toBe('failed');
   expect(task.error).toBe(FREE_PAUSED_MESSAGE);
   expect(freeAttempts(application)).toEqual([{ status: 'error', fallback_reason: 'free_quota' }]);
+});
+
+test('a paused service is retried after the health window, not skipped for the day', async () => {
+  const application = await connectedApp();
+  store.updateSettings({ paused: true });
+  expect((await chat(application)).error).toBe(FREE_PAUSED_MESSAGE);
+  expect(gatewayMessages).toBe(1);
+  const skipped = await chat(application);
+  expect(skipped.error).toBe(FREE_PAUSED_MESSAGE);
+  expect(gatewayMessages).toBe(1);
+  expect(freeAttempts(application)).toHaveLength(1);
+  const key = `${FREE}/${FREE}`;
+  const record = application.store.get<{ lastFailureAt: string }>('model-health', key);
+  if (!record) throw new Error('free health record missing');
+  const earlier = new Date(Date.now() - HEALTH_WINDOW_MS - 1000).toISOString();
+  application.store.put('model-health', key, { ...record, lastFailureAt: earlier });
+  store.updateSettings({ paused: false });
+  fake.script({ kind: 'sse', events: REPLY_EVENTS });
+  const resumed = await chat(application);
+  expect(resumed.status).toBe('succeeded');
+  expect(gatewayMessages).toBe(2);
 });
 
 test('concurrency limit falls back like a rate limit', async () => {

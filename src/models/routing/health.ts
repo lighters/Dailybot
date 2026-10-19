@@ -1,13 +1,14 @@
 import type { ProductStore } from '../../storage/product-store.js';
 import { shanghaiDayWindow } from '../budget-settings.js';
+import { FREE_PROVIDER_ID } from '../free-model.js';
 import type { FallbackReason } from './failures.js';
-import type { HealthSnapshot } from './policy.js';
+import { HEALTH_WINDOW_MS, type HealthSnapshot } from './policy.js';
 
 const MODEL_HEALTH_KIND = 'model-health';
 const PROVIDER_HEALTH_KIND = 'provider-health';
 const MODEL_SERVED_KIND = 'model-served';
 const NEEDS_REAUTH = 'needs_reauth';
-const DEFAULT_FREE_QUOTA_ERROR = 'user_quota_exhausted';
+const USER_QUOTA_ERROR = 'user_quota_exhausted';
 
 interface ModelHealthRecord {
   providerId: string;
@@ -77,13 +78,19 @@ export class ModelHealth {
     });
   }
 
-  /** The gateway error behind a free-quota failure recorded in the current Shanghai day, if any. */
-  freeQuotaErrorToday(providerId: string, modelId: string, now: Date): string | undefined {
+  /** The free gateway's refusal that still holds at `now`, if any. */
+  activeFreeQuotaError(providerId: string, modelId: string, now: Date): string | undefined {
+    if (providerId !== FREE_PROVIDER_ID) return undefined;
     const record = this.store.get<ModelHealthRecord>(MODEL_HEALTH_KIND, `${providerId}/${modelId}`);
     if (record?.reason !== 'free_quota') return undefined;
-    const day = shanghaiDayWindow(now.getTime());
-    if (record.lastFailureAt < day.start || record.lastFailureAt >= day.end) return undefined;
-    return record.freeError ?? DEFAULT_FREE_QUOTA_ERROR;
+    const freeError = record.freeError ?? USER_QUOTA_ERROR;
+    // A user's quota resets only at Shanghai midnight; a pause or global limit can be lifted by an operator at
+    // any time, so it holds only for the ordinary health window.
+    if (freeError === USER_QUOTA_ERROR) {
+      const day = shanghaiDayWindow(now.getTime());
+      return record.lastFailureAt >= day.start && record.lastFailureAt < day.end ? freeError : undefined;
+    }
+    return now.getTime() - Date.parse(record.lastFailureAt) < HEALTH_WINDOW_MS ? freeError : undefined;
   }
 
   needsReauth(providerId: string): boolean {
