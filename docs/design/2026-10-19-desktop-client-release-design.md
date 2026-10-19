@@ -65,7 +65,7 @@ scripts/package-payload.ts  # 组装应用内的宿主载荷
 
 ### 3.3 宿主侧需要的改动
 
-1. `BuildInfo` 增加 `version: string`，构建脚本从环境变量 `DAILYBOT_VERSION` 读取，开发构建为 `dev`；`/api/health` 与 `pnpm service status` 展示该字段。读取旧格式 `build-info.json`（没有 `version`）时按 `dev` 处理，不报错。
+1. `BuildInfo` 增加 `version: string`，构建脚本从环境变量 `DAILYBOT_VERSION` 读取，开发构建为 `dev`；`/api/health` 与 `pnpm service status` 展示该字段。`/api/health` 另增加 `activeTasks`（未结束的任务数），供更新对话框提示。读取旧格式 `build-info.json`（没有 `version`）时按 `dev` 处理，不报错。
 2. `routes.ts` 的界面目录改为相对构建产物自身的位置解析，不再依赖工作目录。
 3. service CLI 编译进 `dist/`，可以脱离 `tsx` 运行；仓库根目录改为“载荷根目录”参数，由入口决定（仓库内运行时是仓库根，应用内运行时是 `Resources/host/`）。
 4. `pnpm service status` 显示服务当前指向“应用”还是“仓库”。客户端安装服务时会把服务定义改为指向应用；之后若在仓库里运行 `pnpm service install`，会改回指向仓库，status 会明确显示这一点。
@@ -104,7 +104,7 @@ scripts/package-payload.ts  # 组装应用内的宿主载荷
 
 ### 5.2 提示
 
-发现新版本时发出本机通知，菜单栏出现“更新到 0.YYYYMMDD.N”。点击后打开原生对话框：版本号、更新摘要、当天 `changes/` 页面链接，按钮为“立即更新”和“稍后”。宿主报告有进行中的任务时，对话框说明“正在运行的 N 个任务会在重启后从原处继续”。“稍后”在本次运行期间不再弹窗，菜单栏入口保留。
+发现新版本时发出本机通知，菜单栏出现“更新到 0.YYYYMMDD.N”。点击后打开原生对话框：版本号、更新摘要、当天 `changes/` 页面链接，按钮为“立即更新”和“稍后”。`/api/health` 的 `activeTasks` 大于 0 时，对话框说明“正在运行的 N 个任务会在重启后从原处继续”。“稍后”在本次运行期间不再弹窗，菜单栏入口保留。
 
 ### 5.3 安装
 
@@ -150,7 +150,7 @@ scripts/package-payload.ts  # 组装应用内的宿主载荷
 3. **构建**：
    - `pnpm build`（注入版本号）；
    - 下载固定版本的 Node（`NODE_RUNTIME_VERSION`，与开发要求一致：≥ 24.19）`darwin-arm64` 包，按 nodejs.org 发布的 `SHASUMS256.txt` 校验后缓存在 `desktop/.cache/`（已加入 `.gitignore`）；
-   - `pnpm deploy --prod` 组装生产依赖，与 `dist/`、Node 一起放入载荷；
+   - 在暂存目录用 `pnpm install --prod --frozen-lockfile --config.node-linker=hoisted` 组装生产依赖（pnpm 10 的 `pnpm deploy` 需要 workspace），与 `dist/`、Node 一起放入载荷；
    - `tauri build` 生成 `.dmg`、`.app.tar.gz` 和 `.app.tar.gz.sig`。签名私钥从 Keychain 读取，只通过环境变量传给 `tauri build` 子进程，不写入磁盘、日志或提交。
 4. **发布**：
    1. 创建 tag `v0.YYYYMMDD.N` 并推送；
