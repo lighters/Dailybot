@@ -252,7 +252,7 @@ pnpm tauri signer generate -p "" -w ~/.tauri/dailybot-updater.key
 - 核对长度一致（两个数字必须相同）：
   `security find-generic-password -s com.dailybot.release -a tauri-signing-key -w | tr -d '\n' | wc -c` 与 `tr -d '\n' < ~/.tauri/dailybot-updater.key | wc -c`。
 - 核对通过后先备份私钥文件，再 `rm ~/.tauri/dailybot-updater.key`。
-- 公钥（`~/.tauri/dailybot-updater.key.pub` 的完整内容）写入 `desktop/src-tauri/tauri.conf.json` 的 `plugins.updater.pubkey`，并把 `bundle.createUpdaterArtifacts` 改为 `true`，再提交。当前仓库里 `pubkey` 为空、`createUpdaterArtifacts` 为 `false`，此时任何更新都会在签名校验处失败。
+- 公钥（`~/.tauri/dailybot-updater.key.pub` 的完整内容）写入 `desktop/src-tauri/tauri.conf.json` 的 `plugins.updater.pubkey`，并把 `bundle.createUpdaterArtifacts` 改为 `true`，再提交（已于 2026-10-19 完成，公钥 ID `A766B1E033DDC34C`）。`pubkey` 为空或 `createUpdaterArtifacts` 不是 `true` 时，`pnpm release` 的前置检查会拒绝发布。
 - 私钥丢失：已安装的客户端无法验证新版本。重新生成密钥、更新公钥并发布后，用户需要手动下载新 DMG 重新安装。
 - 构建期间私钥通过环境变量传给 `tauri build` 子进程，同一用户下的其他进程在这段时间内可能读到它；发布时不要运行不可信程序。
 
