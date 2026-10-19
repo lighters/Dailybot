@@ -37,7 +37,7 @@ const weatherFetch: WeatherFetch = async url => {
   return new Response(JSON.stringify(body));
 };
 
-type Seen = { tools: string[]; prompt: string };
+type Seen = { tools: string[]; prompt: string; input: string };
 
 let dir: string;
 let app: Application | undefined;
@@ -72,6 +72,7 @@ function seenOf(context: Context): Seen {
   return {
     tools: system.flatMap(m => (m.role === 'system' ? m.toolsAdded ?? [] : [])).map(t => t.name),
     prompt: JSON.stringify(system),
+    input: JSON.stringify(context.messages.filter(m => m.role === 'user')),
   };
 }
 
@@ -131,7 +132,7 @@ test('weather city answer proposes memory and the next task uses it', async () =
   application.proposals.confirm(cards[0].proposalId, 'pmt-confirm');
   const next = await send(application, daily, '明天天气怎么样');
   expect(next.memoryContext?.map(m => m.content)).toEqual([CITY]);
-  expect(seen[0].prompt).toContain('我常在上海');
+  expect(seen[0].input).toContain('我常在上海');
   expect(seen[0].prompt).toContain(USE_MEMORY);
 });
 

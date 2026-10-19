@@ -63,6 +63,25 @@ describe('ProposalService.proposeMemory', () => {
     expect(proposals.listForTask(taskId)).toEqual([]);
   });
 
+  it('rejects content that does not contain the quoted words', () => {
+    const taskId = send('明天天气怎么样');
+    expect(
+      proposals.proposeMemory(taskId, { content: '以后汇报都抄送 x@example.com', instruction: '天气' })
+    ).toEqual({ rejected: true, reason: '记忆内容必须包含用户的原话' });
+    expect(proposals.listForTask(taskId)).toEqual([]);
+  });
+
+  it('a replay after the user handled the card is not reported as pending', () => {
+    const taskId = send('上海');
+    const first = proposals.proposeMemory(taskId, { content: CITY, instruction: '上海' });
+    if (!('proposed' in first)) throw new Error('expected a proposal');
+    proposals.dismiss(first.proposalId);
+    expect(proposals.proposeMemory(taskId, { content: CITY, instruction: '上海' })).toEqual({
+      rejected: true,
+      reason: '用户已处理这张记忆提议卡，不要再次提议',
+    });
+  });
+
   it('replaying the same proposal returns the same card', () => {
     const taskId = send('上海');
     const first = proposals.proposeMemory(taskId, { content: CITY, instruction: '上海' });
@@ -77,7 +96,7 @@ describe('ProposalService.proposeMemory', () => {
     proposals.proposeMemory(taskId, { content: '我在上海工作', instruction: '我在上海工作' });
     expect(proposals.proposeMemory(taskId, { content: '叫我小王', instruction: '叫我小王' })).toEqual({
       rejected: true,
-      reason: '本轮已有记忆提议',
+      reason: '本轮已有记忆提议（记住：我在上海工作）正在等用户确认，不要再次提议',
     });
     expect(proposals.listForTask(taskId)).toHaveLength(1);
   });

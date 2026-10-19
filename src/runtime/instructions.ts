@@ -14,7 +14,7 @@ const MEMORY_PROPOSAL_INSTRUCTION =
   '可以调用 propose_memory 提议记住；只提议用户原话说出的事实，不提议推断、一次性信息或他人的信息，一轮最多一次。' +
   '提议后告诉用户“点确认后我会记住”，不要说已经记住。用户说“记住……”时系统已自动生成提议卡，不要再调用 propose_memory。';
 const MEMORY_WEATHER_INSTRUCTION =
-  '用户回答城市后，如果 memoryContext 里还没有所在城市，用 propose_memory 提议记住，例如“我常在上海，查天气默认用上海”。';
+  '用户回答城市后，如果 memoryContext 里还没有所在城市，用 propose_memory 提议记住，例如“查天气默认用上海”。';
 const NO_MEMORY_TOOL_INSTRUCTION =
   '用户要求记住新内容时，系统会在聊天里给出提议卡，由用户点击确认；你不需要也不能自行保存记忆，也不要让用户在聊天里回复“确认”。';
 const SUMMARY_DISCLAIMER =

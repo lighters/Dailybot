@@ -235,8 +235,18 @@ export class ProposalService {
     const own = this.listForTask(taskId).filter(p => p.tool === 'remember');
     // A replayed tool call carries the same arguments, so it must find its own card rather than count as a second one.
     const replayed = own.find(p => p.args.content === content);
-    if (replayed) return { proposed: true, proposalId: replayed.proposalId, summary: replayed.summary };
-    if (own.length > 0) return { rejected: true, reason: '本轮已有记忆提议' };
+    if (replayed) {
+      if (replayed.status !== 'pending') return { rejected: true, reason: '用户已处理这张记忆提议卡，不要再次提议' };
+      return { proposed: true, proposalId: replayed.proposalId, summary: replayed.summary };
+    }
+    if (own.length > 0) {
+      return { rejected: true, reason: `本轮已有记忆提议（${own[0].summary}）正在等用户确认，不要再次提议` };
+    }
+    // Quoting any two characters of the message is not enough: the card must carry the user's own words,
+    // otherwise text injected through a fetched page could pass with a harmless quote such as "天气".
+    if (!instructionBound(content, input.instruction)) {
+      return { rejected: true, reason: '记忆内容必须包含用户的原话' };
+    }
 
     const saved = this.memory.list(task.botId);
     const pending = this.store
