@@ -107,6 +107,8 @@ function packageApp(version: string): void {
     ...process.env,
     TAURI_SIGNING_PRIVATE_KEY: readSigningKey(),
     TAURI_SIGNING_PRIVATE_KEY_PASSWORD: '',
+    // CI makes Tauri pass --skip-jenkins to bundle_dmg.sh; its Finder AppleScript can hang for half an hour.
+    CI: 'true',
   };
   runVisible('pnpm', ['tauri', 'build', '--config', JSON.stringify({ version })], signed);
 }
