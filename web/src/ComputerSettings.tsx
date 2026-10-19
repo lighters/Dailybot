@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import type { CommandRun } from '../../src/computer/commands.js';
 import type { ComputerSettings as Settings, ExecutionMode } from '../../src/computer/settings.js';
 import { api } from './api';
-import { ALWAYS_ALLOW_CONFIRM } from './CommandCard';
+import { AlwaysAllowPrompt } from './CommandCard';
 
 export type ComputerData = Settings & {
   hostname: string;
@@ -41,10 +41,11 @@ export type ComputerSettingsViewProps = {
 export function ComputerSettingsView({ data, onChange }: ComputerSettingsViewProps) {
   const [timeout, setTimeoutValue] = useState(String(data.commandTimeoutMinutes));
   useEffect(() => setTimeoutValue(String(data.commandTimeoutMinutes)), [data.commandTimeoutMinutes]);
+  const [confirmingAlways, setConfirmingAlways] = useState(false);
   const disabled = !data.local;
   const changeMode = (mode: ExecutionMode) => {
-    if (mode === 'always' && !window.confirm(ALWAYS_ALLOW_CONFIRM)) return;
-    void onChange({ execution: mode });
+    setConfirmingAlways(mode === 'always');
+    if (mode !== 'always') void onChange({ execution: mode });
   };
   const saveTimeout = () => {
     const minutes = Number(timeout);
@@ -69,7 +70,7 @@ export function ComputerSettingsView({ data, onChange }: ComputerSettingsViewPro
           <div className="settings-row-control">
             <select
               aria-label="在这台电脑上执行"
-              value={data.execution}
+              value={confirmingAlways ? 'always' : data.execution}
               disabled={disabled}
               onChange={event => changeMode(event.target.value as ExecutionMode)}
             >
@@ -99,6 +100,15 @@ export function ComputerSettingsView({ data, onChange }: ComputerSettingsViewPro
           </div>
         </div>
       </div>
+      {confirmingAlways && (
+        <AlwaysAllowPrompt
+          onConfirm={() => {
+            setConfirmingAlways(false);
+            void onChange({ execution: 'always' });
+          }}
+          onCancel={() => setConfirmingAlways(false)}
+        />
+      )}
       {disabled && <p className="computer-settings-note">请在电脑上修改</p>}
     </div>
   );

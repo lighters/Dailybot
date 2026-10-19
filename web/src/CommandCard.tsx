@@ -15,8 +15,9 @@ export const COMMAND_STATUS_LABELS: Record<CommandStatus, string> = {
   denied: '已拒绝',
   expired: '已过期',
 };
-export const ALWAYS_ALLOW_CONFIRM =
-  'Bot 读到的网页或文件里如果藏有指令，也可能被直接执行。高风险命令仍会先询问你。确定要始终允许吗？';
+const ALWAYS_ALLOW_WARNING =
+  '始终允许后，Bot 的命令会直接运行。Bot 读到的网页或文件里如果藏有指令，也可能被直接执行。' +
+  '高风险命令仍会先询问你，可以随时改回。';
 const UNKNOWN_NOTE = '宿主在命令运行期间中断，命令可能已部分执行。';
 const REFRESH_MS = 1_000;
 const LIVE: readonly CommandStatus[] = ['approved', 'running'];
@@ -29,6 +30,21 @@ export type CommandCardProps = {
   onStop: (id: string) => Promise<void>;
 };
 
+/**
+ * Asked in the page: wry 0.57 (the Tauri webview) implements no JS confirm panel, so window.confirm cannot be relied on.
+ */
+export function AlwaysAllowPrompt({ onConfirm, onCancel }: { onConfirm: () => void; onCancel: () => void }) {
+  return (
+    <div className="always-allow-prompt" role="alertdialog" aria-label="确认始终允许">
+      <p>{ALWAYS_ALLOW_WARNING}</p>
+      <div className="command-card-actions">
+        <button className="command-primary" onClick={onConfirm}>确认始终允许</button>
+        <button onClick={onCancel}>取消</button>
+      </div>
+    </div>
+  );
+}
+
 function minutesLeft(expiresAt: string): number {
   return Math.max(1, Math.ceil((Date.parse(expiresAt) - Date.now()) / 60_000));
 }
@@ -37,6 +53,7 @@ export function CommandCard({ command: initial, botName, local, onDecide, onStop
   const [command, setCommand] = useState(initial);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [confirmingAlways, setConfirmingAlways] = useState(false);
   useEffect(() => setCommand(initial), [initial]);
   useEffect(() => {
     if (!LIVE.includes(command.status)) return;
@@ -59,7 +76,7 @@ export function CommandCard({ command: initial, botName, local, onDecide, onStop
     }
   };
   const decide = (decision: CommandDecision) => {
-    if (decision === 'always' && !window.confirm(ALWAYS_ALLOW_CONFIRM)) return;
+    setConfirmingAlways(false);
     void act(() => onDecide(command.id, decision));
   };
   const pending = command.status === 'pending_approval';
@@ -85,13 +102,16 @@ export function CommandCard({ command: initial, botName, local, onDecide, onStop
         (local ? (
           <div className="command-card-actions">
             <button className="command-primary" disabled={busy} onClick={() => decide('allow_once')}>允许一次</button>
-            <button disabled={busy} onClick={() => decide('always')}>始终允许</button>
+            <button disabled={busy} onClick={() => setConfirmingAlways(true)}>始终允许</button>
             <button disabled={busy} onClick={() => decide('deny')}>拒绝</button>
             <button className="command-quiet" disabled={busy} onClick={() => decide('never')}>以后都不允许</button>
           </div>
         ) : (
           <p className="command-card-meta">请在电脑上确认</p>
         ))}
+      {pending && local && confirmingAlways && (
+        <AlwaysAllowPrompt onConfirm={() => decide('always')} onCancel={() => setConfirmingAlways(false)} />
+      )}
       {command.status === 'running' && local && (
         <div className="command-card-actions">
           <button disabled={busy} onClick={() => void act(() => onStop(command.id))}>停止</button>

@@ -2,7 +2,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { CommandRun, CommandStatus } from '../src/computer/commands';
-import { CommandCard } from '../web/src/CommandCard';
+import { AlwaysAllowPrompt, CommandCard } from '../web/src/CommandCard';
 import { ComputerSettingsView } from '../web/src/ComputerSettings';
 import { ComputerStatusView } from '../web/src/ComputerStatus';
 
@@ -81,6 +81,15 @@ describe('command card', () => {
 
   it('a finished card shows the exit code', () => {
     expect(card(run({ status: 'failed', exitCode: 2 }))).toContain('退出码 2');
+  });
+});
+
+describe('always-allow confirmation', () => {
+  it('asks in the page, not with a browser dialog', () => {
+    const html = renderToStaticMarkup(createElement(AlwaysAllowPrompt, { onConfirm: () => {}, onCancel: () => {} }));
+    expect(html).toContain('Bot 读到的网页或文件里如果藏有指令，也可能被直接执行');
+    expect(html).toContain('确认始终允许');
+    expect(html).toContain('取消');
   });
 });
 
