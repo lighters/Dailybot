@@ -39,6 +39,8 @@ afterEach(async () => {
 function spawnWorker(mode: 'seed' | 'recover', execution: 'always' | 'ask'): ChildProcess {
   const child = fork(WORKER, [mode, home, execution], {
     execArgv: ['--import', 'tsx'],
+    // A Chinese locale localizes `ps` output; recovery must still recognise its own orphan.
+    env: { ...process.env, LC_ALL: 'zh_CN.UTF-8' },
     stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
   });
   children.push(child);

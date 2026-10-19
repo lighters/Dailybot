@@ -79,7 +79,12 @@ function originOf(task: TaskRecord): CommandOrigin {
 /** Whether `pid` is still the process this row started, not an unrelated process that reused the number. */
 function sameProcess(pid: number, startedAt: string): boolean {
   try {
-    const started = Date.parse(execFileSync('ps', ['-o', 'lstart=', '-p', String(pid)], { encoding: 'utf8' }).trim());
+    // `ps` localizes lstart; the C locale keeps it in the format Date.parse reads.
+    const output = execFileSync('ps', ['-o', 'lstart=', '-p', String(pid)], {
+      encoding: 'utf8',
+      env: { ...process.env, LC_ALL: 'C' },
+    });
+    const started = Date.parse(output.trim());
     return Number.isFinite(started) && Math.abs(started - Date.parse(startedAt)) <= PROCESS_START_TOLERANCE_MS;
   } catch {
     return false;
