@@ -37,6 +37,7 @@ import { buildConversationInstructions } from './instructions.js';
 import { createLibraryTools } from '../tools/library-tools.js';
 import { createWebTools } from '../tools/web-tools.js';
 import { createWeatherTool } from '../tools/weather-tool.js';
+import { createMemoryTool } from '../tools/memory-tool.js';
 import type { WeatherCapability } from '../capabilities/weather.js';
 import type { WebCapability } from '../capabilities/web.js';
 import type { SearchProvider } from '../connectors/search.js';
@@ -503,6 +504,7 @@ export class PiAdapter implements RuntimePort {
       ...libraryTools,
       ...webTools,
       ...weatherTools,
+      createMemoryTool({ proposals }),
     ];
     const registry = createRegistry();
     registry.install(
@@ -571,6 +573,7 @@ export class PiAdapter implements RuntimePort {
               }
               // Weather calls a real external service, so offline simulation runs never see it.
               if (t.name === 'weather_forecast') return live;
+              if (t.name === 'propose_memory') return userOrigin && live;
               return !live;
             });
       const instructions = buildConversationInstructions({
@@ -581,6 +584,7 @@ export class PiAdapter implements RuntimePort {
         allowedDelegate,
         hasSearchProvider: this.hasSearchProvider,
         hasWeather: tools.some(t => t.name === 'weather_forecast'),
+        hasMemoryProposal: tools.some(t => t.name === 'propose_memory'),
       });
       await configure(tx, child.id, {
         model: this.modelFor(task),

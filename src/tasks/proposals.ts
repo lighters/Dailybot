@@ -13,6 +13,12 @@ import type { BotService } from '../bots/service.js';
 import type { WorkspaceService, RoutineArguments } from '../bots/workspace.js';
 import type { TaskService } from './service.js';
 import type { MemoryService } from '../bots/memory.js';
+import { instructionBound } from '../bots/action-guard.js';
+import { MEMORY_FULL_MESSAGE, MEMORY_MAX_CHARACTERS, MEMORY_MAX_ENTRIES } from '../contracts/memory.js';
+
+export type MemoryProposalResult =
+  | { proposed: true; proposalId: string; summary: string }
+  | { rejected: true; reason: string };
 
 export function proposalSummary(
   tool: ActionProposal['tool'],
@@ -212,6 +218,56 @@ export class ProposalService {
     };
     this.store.put('action-proposal', proposal.proposalId, updated);
     return updated;
+  }
+
+  /** A model-proposed memory: guarded here so the tool cannot write memory or flood the chat with cards. */
+  proposeMemory(taskId: string, input: { content: string; instruction: string }): MemoryProposalResult {
+    const task = this.store.get<TaskRecord>('task', taskId);
+    if (!task) throw new AppError('任务不存在', 404);
+    if (!this.memory) throw new AppError('记忆服务不可用', 500);
+    const content = input.content.trim();
+    if (!content || content.length > MEMORY_MAX_CHARACTERS) {
+      return { rejected: true, reason: `记忆内容需在 1–${MEMORY_MAX_CHARACTERS} 字之间` };
+    }
+    if (!instructionBound(task.prompt, input.instruction)) {
+      return { rejected: true, reason: '动作指令必须摘自本轮用户消息' };
+    }
+    const own = this.listForTask(taskId).filter(p => p.tool === 'remember');
+    // A replayed tool call carries the same arguments, so it must find its own card rather than count as a second one.
+    const replayed = own.find(p => p.args.content === content);
+    if (replayed) {
+      if (replayed.status !== 'pending') return { rejected: true, reason: '用户已处理这张记忆提议卡，不要再次提议' };
+      return { proposed: true, proposalId: replayed.proposalId, summary: replayed.summary };
+    }
+    if (own.length > 0) {
+      return { rejected: true, reason: `本轮已有记忆提议（${own[0].summary}）正在等用户确认，不要再次提议` };
+    }
+    // Quoting any two characters of the message is not enough: the card must carry the user's own words,
+    // otherwise text injected through a fetched page could pass with a harmless quote such as "天气".
+    if (!instructionBound(content, input.instruction)) {
+      return { rejected: true, reason: '记忆内容必须包含用户的原话' };
+    }
+
+    const saved = this.memory.list(task.botId);
+    const pending = this.store
+      .listWhere<ActionProposal>('action-proposal', { botId: task.botId, status: ['pending'] })
+      .filter(p => p.tool === 'remember');
+    const known = [...saved.map(m => m.content), ...pending.map(p => p.args.content)];
+    if (known.some(value => typeof value === 'string' && value.trim() === content)) {
+      return { rejected: true, reason: '这条内容已经记住或正在等你确认' };
+    }
+    if (saved.length >= MEMORY_MAX_ENTRIES) return { rejected: true, reason: MEMORY_FULL_MESSAGE };
+
+    const proposal = this.create({
+      runId: task.runId,
+      taskId,
+      botId: task.botId,
+      tool: 'remember',
+      args: { content },
+      instruction: input.instruction,
+      summary: `记住：${content}`,
+    });
+    return { proposed: true, proposalId: proposal.proposalId, summary: proposal.summary };
   }
 
   create(input: {
