@@ -36,6 +36,8 @@ import { ProposalService, proposalSummary } from '../tasks/proposals.js';
 import { buildConversationInstructions } from './instructions.js';
 import { createLibraryTools } from '../tools/library-tools.js';
 import { createWebTools } from '../tools/web-tools.js';
+import { createWeatherTool } from '../tools/weather-tool.js';
+import type { WeatherCapability } from '../capabilities/weather.js';
 import type { WebCapability } from '../capabilities/web.js';
 import type { SearchProvider } from '../connectors/search.js';
 
@@ -105,7 +107,8 @@ export class PiAdapter implements RuntimePort {
     proposals = new ProposalService(store),
     web?: WebCapability,
     searchProvider?: SearchProvider,
-    health?: ModelHealth
+    health?: ModelHealth,
+    weather?: WeatherCapability
   ) {
     const faux = fauxProvider(
       hooks.tokensPerSecond ? { tokensPerSecond: hooks.tokensPerSecond } : undefined
@@ -491,6 +494,7 @@ export class PiAdapter implements RuntimePort {
     });
     const libraryTools = createLibraryTools({ tasks, store });
     const webTools = web ? createWebTools({ web }) : [];
+    const weatherTools = weather ? [createWeatherTool({ weather })] : [];
     const toolSet = [
       simulate,
       create,
@@ -498,6 +502,7 @@ export class PiAdapter implements RuntimePort {
       delegate,
       ...libraryTools,
       ...webTools,
+      ...weatherTools,
     ];
     const registry = createRegistry();
     registry.install(
@@ -564,6 +569,7 @@ export class PiAdapter implements RuntimePort {
               if (t.name === 'web_search') {
                 return Boolean(this.hasSearchProvider && task.capabilities?.web);
               }
+              if (t.name === 'weather_forecast') return true;
               return !live;
             });
       const instructions = buildConversationInstructions({

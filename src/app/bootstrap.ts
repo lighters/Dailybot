@@ -19,6 +19,8 @@ import { MemoryService } from '../bots/memory.js';
 import { BotCapabilityService } from '../bots/capabilities.js';
 import { WebCapability } from '../capabilities/web.js';
 import { searchProviderFromEnv, type SearchProvider } from '../connectors/search.js';
+import { WeatherCapability } from '../capabilities/weather.js';
+import type { WeatherFetch } from '../connectors/weather.js';
 import { SummaryService } from '../bots/summary.js';
 import type { Provider } from '@earendil-works/pi-ai';
 
@@ -28,6 +30,8 @@ export interface AppOptions {
   maxRequests?: number;
   testHooks?: TestHooks;
   searchProvider?: SearchProvider;
+  /** Test-only replacement for the Open-Meteo HTTP client. */
+  weatherFetch?: WeatherFetch;
   /** Test-only fake model providers, registered and routed like the built-in ones. */
   testProviders?: Provider[];
 }
@@ -94,7 +98,8 @@ export async function openApplication(options: AppOptions) {
       proposals,
       web,
       searchProvider,
-      health
+      health,
+      new WeatherCapability(store, tasks, options.weatherFetch)
     );
     // Repair cancellation before allowing another run to resume the shared Pi scheduler.
     for (const task of tasks.list().filter(t => t.cancellationPending)) {

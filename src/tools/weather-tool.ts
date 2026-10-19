@@ -1,0 +1,36 @@
+import { Type } from '@earendil-works/pi-ai';
+import { defineTool, type ToolRegistration } from '@earendil-works/pi-durable';
+import type { WeatherCapability } from '../capabilities/weather.js';
+import { WeatherError } from '../connectors/weather.js';
+import { runIdFor, type RunScopeApi } from '../runtime/run-scope.js';
+
+export function createWeatherTool(options: { weather: WeatherCapability }): ToolRegistration {
+  const { weather } = options;
+  return defineTool({
+    name: 'weather_forecast',
+    description:
+      '查询指定城市或地点未来 1–7 天的逐日天气预报（Open-Meteo），返回解析到的地点、天气、气温、降水概率和来源链接。',
+    replay: 'safe',
+    parameters: Type.Object({
+      location: Type.String({
+        minLength: 1,
+        maxLength: 60,
+        description: '城市或地点名称，例如“上海”',
+      }),
+      days: Type.Optional(
+        Type.Integer({ minimum: 1, maximum: 7, description: '预报天数，默认 3' })
+      ),
+    }),
+    execute: async (args, api, ctx) => {
+      const runId = await runIdFor(api as RunScopeApi, ctx);
+      let text: string;
+      try {
+        text = JSON.stringify(await weather.forecast(args, runId, ctx.abortSignal));
+      } catch (err) {
+        const error = err instanceof WeatherError ? err.message : '天气服务暂时不可用';
+        text = JSON.stringify({ error });
+      }
+      return { content: [{ type: 'text' as const, text }] };
+    },
+  });
+}
