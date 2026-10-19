@@ -1,4 +1,4 @@
-import Fastify from 'fastify';
+import Fastify, { type FastifyRequest } from 'fastify';
 import staticFiles from '@fastify/static';
 import { existsSync } from 'node:fs';
 import { basename, dirname, resolve } from 'node:path';
@@ -10,6 +10,9 @@ import { DeviceAccess, type DeviceOptions } from '../devices/access.js';
 import { chatArtifact, attachment } from '../artifacts/chat-artifact.js';
 import { LIBRARY_CONTEXT_NOTES, LIBRARY_MAX_NOTES } from '../contracts/library-context.js';
 import { MEMORY_MAX_CHARACTERS } from '../contracts/memory.js';
+import { hostname } from 'node:os';
+import { readComputerSettings, updateComputerSettings } from '../computer/settings.js';
+import type { CommandDecision } from '../computer/capability.js';
 
 const API_KEY_MAX_LENGTH = 4096;
 const CALLBACK_URL_MAX_LENGTH = 8000;
@@ -32,6 +35,14 @@ const API_KEY_BODY_SCHEMA = {
   properties: { key: { type: 'string', minLength: 1, maxLength: API_KEY_MAX_LENGTH, pattern: '\\S' } },
 };
 const requestId = { type: 'string', minLength: 1, maxLength: 160 };
+const RECENT_COMMANDS = 5;
+const LOCAL_ONLY = '请在这台电脑上操作';
+const DECISION_BODY_SCHEMA = {
+  type: 'object',
+  required: ['decision'],
+  additionalProperties: false,
+  properties: { decision: { type: 'string', enum: ['allow_once', 'always', 'deny', 'never'] } },
+};
 const routineSourceSchema = {
   type: 'object', additionalProperties: false, required: ['taskId', 'materials', 'title'],
   properties: {
@@ -64,6 +75,41 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
     return { requiresPairing: devices.lan, paired: devices.paired(request), localAuthorization: devices.local(request), computer: devices.computer() };
   });
   server.post('/api/devices/invite', async (request, reply) => devices.invite(request, reply));
+  // Settings and decisions change what runs on this Mac, so only a page served to this Mac may send them.
+  const thisMac = (request: FastifyRequest) => {
+    if (!devices.local(request)) throw new AppError(LOCAL_ONLY, 403);
+  };
+  server.get('/api/computer', async request => ({
+    hostname: hostname(),
+    ...readComputerSettings(app.store),
+    local: devices.local(request),
+    ...app.computer.status(),
+    recent: app.computer.commands.recent(RECENT_COMMANDS),
+  }));
+  server.put('/api/computer/settings', async request => {
+    thisMac(request);
+    return updateComputerSettings(app.store, request.body);
+  });
+  server.get<{ Params: { id: string } }>('/api/computer/commands/:id', async request => {
+    const run = app.computer.commands.get(request.params.id);
+    if (!run) throw new AppError('命令不存在', 404);
+    return run;
+  });
+  server.get<{ Params: { id: string } }>('/api/tasks/:id/commands', async request => ({
+    commands: app.computer.commands.listForTask(request.params.id),
+  }));
+  server.post<{ Params: { id: string }; Body: { decision: CommandDecision } }>(
+    '/api/computer/commands/:id/decision',
+    { schema: { body: DECISION_BODY_SCHEMA } },
+    async request => {
+      thisMac(request);
+      return app.computer.decide(request.params.id, request.body.decision);
+    }
+  );
+  server.post<{ Params: { id: string } }>('/api/computer/commands/:id/stop', async request => {
+    thisMac(request);
+    return app.computer.stop(request.params.id);
+  });
   server.post<{ Body: { secret: string } }>('/api/devices/pair', { schema: { body: { type: 'object', required: ['secret'], additionalProperties: false, properties: { secret: { type: 'string', minLength: 1, maxLength: 100 } } } } }, async (request, reply) => devices.pair(request, reply, request.body.secret));
   server.get('/api/health', async () => app.hostHealth());
   server.get('/api/status', async () => ({
@@ -191,7 +237,8 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
     }
     const delegatedTasks = tasks.flatMap(t => app.tasks.children(t.taskId));
     const proposals = app.proposals.listForBot(botId);
-    return { bot, messages, tasks, delegatedTasks, proposals, hasMore };
+    const commands = app.computer.commands.listForTasks([...tasks, ...delegatedTasks].map(t => t.taskId));
+    return { bot, messages, tasks, delegatedTasks, proposals, commands, hasMore };
   });
   server.post<{ Params: { id: string }; Body: { requestId: string } }>(
     '/api/proposals/:id/confirm',

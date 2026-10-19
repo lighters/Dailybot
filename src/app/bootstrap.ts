@@ -1,4 +1,6 @@
+import { realpathSync } from 'node:fs';
 import { mkdir } from 'node:fs/promises';
+import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { tryAcquireHostLock } from './host-lock.js';
 import { readBuildInfo } from './build-info.js';
@@ -22,6 +24,8 @@ import { searchProviderFromEnv, type SearchProvider } from '../connectors/search
 import { WeatherCapability } from '../capabilities/weather.js';
 import type { WeatherFetch } from '../connectors/weather.js';
 import { SummaryService } from '../bots/summary.js';
+import { ComputerCapability } from '../computer/capability.js';
+import { LocalExecutor } from '../computer/executor.js';
 import type { Provider } from '@earendil-works/pi-ai';
 
 export interface AppOptions {
@@ -34,7 +38,14 @@ export interface AppOptions {
   weatherFetch?: WeatherFetch;
   /** Test-only fake model providers, registered and routed like the built-in ones. */
   testProviders?: Provider[];
+  /** Test-only shell for commands, run without a login profile (default: the user's login zsh). */
+  computerShell?: string;
+  /** Test-only home directory that bounds command working directories. */
+  computerHome?: string;
 }
+
+const LOGIN_SHELL = '/bin/zsh';
+const UPDATES_DIR = join('Library', 'Application Support', 'Dailybot Updates');
 export async function openApplication(options: AppOptions) {
   const dir = resolve(options.dataDir); await mkdir(dir, { recursive: true, mode: 0o700 });
   const lock = tryAcquireHostLock(dir);
@@ -86,6 +97,15 @@ export async function openApplication(options: AppOptions) {
       undefined,
       searchProvider
     );
+    const home = realpathSync(options.computerHome ?? homedir());
+    const computer = new ComputerCapability({
+      store,
+      tasks,
+      executor: new LocalExecutor({ shell: options.computerShell ?? LOGIN_SHELL, loginShell: !options.computerShell }),
+      home,
+      dataDir: realpathSync(dir),
+      updatesDir: join(home, UPDATES_DIR),
+    });
     runtime = await PiAdapter.open(
       join(dir, 'runtime.sqlite'),
       store,
@@ -131,6 +151,7 @@ export async function openApplication(options: AppOptions) {
       web,
       searchProvider,
       summaries,
+      computer,
       runtime: pi,
       dispatcher,
       onDelta: (listener: (delta: { taskId: string; text: string }) => void) =>
