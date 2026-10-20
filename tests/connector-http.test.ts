@@ -1,0 +1,113 @@
+import { describe, expect, it } from 'vitest';
+import { ConnectorError, type ConnectorManifest } from '../src/connectors/framework/contract.js';
+import { createConnectorHttp, type ConnectorFetch } from '../src/connectors/framework/http.js';
+
+const TOKEN = 'tok-secret-123';
+
+function manifest(placement: ConnectorManifest['auth']['placement']): ConnectorManifest {
+  return {
+    id: 'demo',
+    name: 'Demo',
+    description: 'demo',
+    version: 1,
+    apiBase: 'https://api.example.com/v5',
+    auth: { kind: 'token', fields: [], tokenField: 'token', placement, tokenUrl: 'https://example.com', scopesHint: '' },
+    resource: { kind: 'repository', label: '仓库' },
+  };
+}
+const BEARER = { kind: 'header', name: 'Authorization', prefix: 'Bearer ' } as const;
+
+type Seen = { url: string; init: RequestInit | undefined };
+function fake(respond: (url: string) => Response | Promise<Response>): { fetch: ConnectorFetch; seen: Seen[] } {
+  const seen: Seen[] = [];
+  return {
+    seen,
+    fetch: async (input, init) => {
+      seen.push({ url: String(input), init });
+      return respond(String(input));
+    },
+  };
+}
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+
+async function failure(promise: Promise<unknown>): Promise<ConnectorError> {
+  try {
+    await promise;
+  } catch (error) {
+    if (error instanceof ConnectorError) return error;
+    throw error;
+  }
+  throw new Error('expected a ConnectorError');
+}
+
+describe('connector http', () => {
+  it('resolves paths under the api base and adds the token as a header', async () => {
+    const { fetch, seen } = fake(() => json({ ok: true }));
+    const http = createConnectorHttp(manifest(BEARER), TOKEN, fetch);
+    expect(await http.getJson('/repos/a/b/issues', { state: 'open', since: undefined, per_page: 5 })).toEqual({ ok: true });
+    expect(seen[0].url).toBe('https://api.example.com/v5/repos/a/b/issues?state=open&per_page=5');
+    expect(new Headers(seen[0].init?.headers).get('Authorization')).toBe(`Bearer ${TOKEN}`);
+    expect(seen[0].init?.redirect).toBe('manual');
+  });
+
+  it('can put the token in the query instead', async () => {
+    const { fetch, seen } = fake(() => json([]));
+    await createConnectorHttp(manifest({ kind: 'query', name: 'access_token' }), TOKEN, fetch).getJson('/user');
+    expect(seen[0].url).toBe(`https://api.example.com/v5/user?access_token=${TOKEN}`);
+  });
+
+  it('refuses paths that leave the api base, before any request', async () => {
+    const { fetch, seen } = fake(() => json({}));
+    const http = createConnectorHttp(manifest(BEARER), TOKEN, fetch);
+    for (const path of ['https://evil.example.org/x', '//evil.example.org/x', '/../v4/user', 'repos/a', '/a/%2e%2e/b']) {
+      expect((await failure(http.getJson(path))).kind, path).toBe('invalid');
+    }
+    expect(seen).toEqual([]);
+  });
+
+  it('does not follow redirects', async () => {
+    const { fetch } = fake(() => new Response(null, { status: 302, headers: { location: 'https://evil.example.org/' } }));
+    expect((await failure(createConnectorHttp(manifest(BEARER), TOKEN, fetch).getJson('/user'))).kind).toBe('unavailable');
+  });
+
+  it('maps statuses to readable product states without leaking the token or the url', async () => {
+    const cases: [number, string][] = [[401, 'needs_reauth'], [403, 'forbidden'], [404, 'not_found'], [429, 'rate_limited'],
+      [422, 'invalid'], [500, 'unavailable']];
+    for (const [status, kind] of cases) {
+      const { fetch } = fake(() => json({ message: `bad ${TOKEN}` }, status));
+      const error = await failure(createConnectorHttp(manifest({ kind: 'query', name: 'access_token' }), TOKEN, fetch)
+        .getJson('/user'));
+      expect(error.kind, String(status)).toBe(kind);
+      expect(error.message).not.toContain(TOKEN);
+      expect(error.message).not.toContain('api.example.com');
+    }
+  });
+
+  it('treats a failed or interrupted write as uncertain, and a refused one as definite', async () => {
+    const http5 = createConnectorHttp(manifest(BEARER), TOKEN, fake(() => json({}, 502)).fetch);
+    expect((await failure(http5.sendJson('POST', '/repos/a/b/issues', { title: 't' }))).kind).toBe('uncertain');
+    const dropped = createConnectorHttp(manifest(BEARER), TOKEN, async () => { throw new TypeError('socket hang up'); });
+    expect((await failure(dropped.sendJson('POST', '/repos/a/b/issues', {}))).kind).toBe('uncertain');
+    const refused = createConnectorHttp(manifest(BEARER), TOKEN, fake(() => json({}, 422)).fetch);
+    expect((await failure(refused.sendJson('POST', '/repos/a/b/issues', {}))).kind).toBe('invalid');
+  });
+
+  it('sends the write body as json once', async () => {
+    const { fetch, seen } = fake(() => json({ number: 7 }, 201));
+    const http = createConnectorHttp(manifest(BEARER), TOKEN, fetch);
+    expect(await http.sendJson('POST', '/repos/a/b/issues', { title: 'T' })).toEqual({ number: 7 });
+    expect(seen).toHaveLength(1);
+    expect(seen[0].init?.method).toBe('POST');
+    expect(seen[0].init?.body).toBe(JSON.stringify({ title: 'T' }));
+  });
+
+  it('rejects oversized and non-json responses', async () => {
+    const big = fake(() => new Response('x'.repeat(1024 * 1024 + 1), { headers: { 'content-type': 'application/json' } }));
+    expect((await failure(createConnectorHttp(manifest(BEARER), TOKEN, big.fetch).getJson('/user'))).kind)
+      .toBe('unavailable');
+    const html = fake(() => new Response('<html></html>', { headers: { 'content-type': 'text/html' } }));
+    expect((await failure(createConnectorHttp(manifest(BEARER), TOKEN, html.fetch).getJson('/user'))).kind)
+      .toBe('unavailable');
+  });
+});
