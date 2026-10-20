@@ -60,8 +60,13 @@ describe('notification states', () => {
 
   it('opens the notifications section and a chat from the address hash', () => {
     expect(settingsSectionFromHash('#settings/notifications')).toBe('notifications');
-    expect(botFromOpenHash('#open/b1')).toBe('b1');
+    const id = '3f2b8c1e-5d4a-4b6f-9e2d-1a2b3c4d5e6f';
+    expect(botFromOpenHash(`#open/${id}`)).toBe(id);
     expect(botFromOpenHash('#open/')).toBeUndefined();
+    // Any site can link to the host with a hash; only a Bot id may reach a request path.
+    expect(botFromOpenHash('#open/..%2Fnotifications%2Fclaim%3F')).toBeUndefined();
+    expect(botFromOpenHash(`#open/${id}%2Farchive%3F`)).toBeUndefined();
+    expect(botFromOpenHash('#open/%')).toBeUndefined();
     expect(botFromOpenHash('#settings/general')).toBeUndefined();
   });
 });

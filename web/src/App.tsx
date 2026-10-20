@@ -37,7 +37,7 @@ import type { CommandDecision } from '../../src/computer/capability.js';
 
 // A failed request leaves the results unread, which is what the sidebar keeps showing; the next look retries.
 function markBotSeen(botId: string) {
-  void api(`/api/bots/${botId}/notifications/seen`, {}).catch(() => undefined);
+  void api(`/api/bots/${encodeURIComponent(botId)}/notifications/seen`, {}).catch(() => undefined);
 }
 
 type BotList = {
