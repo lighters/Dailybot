@@ -21,6 +21,25 @@ type SidebarProps = {
   onOpenSettings: (section: SettingsSectionId) => void;
 };
 
+const RAIL_KEY = 'dailybot.rail';
+
+// A per-viewer convenience: storage may be unavailable (private window), and then the rail starts collapsed.
+function storedExpanded(): boolean {
+  try {
+    return globalThis.localStorage?.getItem(RAIL_KEY) === 'expanded';
+  } catch {
+    return false;
+  }
+}
+
+function storeExpanded(expanded: boolean) {
+  try {
+    globalThis.localStorage?.setItem(RAIL_KEY, expanded ? 'expanded' : 'collapsed');
+  } catch {
+    // Not remembered; the rail still toggles for this visit.
+  }
+}
+
 // Main assistant first, then pinned Bots; hidden and archived ones only when asked for.
 function visibleBots(bots: readonly BotDefinition[], showAll: boolean): BotDefinition[] {
   return bots
@@ -32,8 +51,13 @@ export function Sidebar(props: SidebarProps) {
   const { bots, activity, unseen, selected, showAll } = props;
   const names = sidebarNames(bots);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [expanded, setExpanded] = useState(storedExpanded);
+  const toggle = () => {
+    setExpanded(!expanded);
+    storeExpanded(!expanded);
+  };
   return (
-    <nav className={`sidebar ${props.open ? 'open' : ''}`} aria-label="Bot 列表">
+    <nav className={`sidebar ${props.open ? 'open' : ''} ${expanded ? 'expanded' : ''}`} aria-label="Bot 列表">
       <div className="bot-list">
         {visibleBots(bots, showAll).map((bot, index, list) => {
           const name = names[bot.botId] ?? bot.name;
@@ -64,7 +88,16 @@ export function Sidebar(props: SidebarProps) {
         })}
       </div>
       <button className="rail-button new-bot" title="新建助手" aria-label="新建助手" onClick={props.onCreate}>
-        <Icon name="plus"/>
+        <Icon name="plus"/>{expanded && <span className="rail-label">新建助手</span>}
+      </button>
+      <button
+        className="rail-button rail-toggle"
+        title={expanded ? '收起助手列表' : '展开助手列表，显示完整名称'}
+        aria-label={expanded ? '收起助手列表' : '展开助手列表'}
+        aria-pressed={expanded}
+        onClick={toggle}
+      >
+        <Icon name="panel"/>{expanded && <span className="rail-label">收起</span>}
       </button>
       <AccountMenu
         status={props.status}

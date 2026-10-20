@@ -11,7 +11,10 @@ use serde::Serialize;
 use tauri::{AppHandle, Manager, State, Url};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 
-use crate::host::{decide_startup, probe_health, wait_healthy, HealthSummary, HostCli, StartupDecision};
+use crate::host::{
+    decide_startup, probe_health, probe_own_health, same_install, wait_healthy, HealthSummary, HostCli, ServiceStatus,
+    StartupDecision,
+};
 use crate::{tray, updater};
 
 pub const MAIN_WINDOW: &str = "main";
@@ -34,6 +37,8 @@ const TAKEOVER_MESSAGE: &str = "后台服务目前由仓库托管。将改由客
 const TAKEOVER_ACCEPT: &str = "由客户端托管";
 const TAKEOVER_DECLINE: &str = "退出";
 const NOT_READY: &str = "宿主在 30 秒内没有就绪";
+const FOREIGN_HOST: &str =
+    "这个端口上运行的是另一个 Dailybot（可能属于这台 Mac 上的其他用户），没有打开它。请重新运行安装，让 Dailybot 换一个端口。";
 const UNHEALTHY: &str = "宿主已启动，但健康检查未通过";
 const PAYLOAD_MISSING: &str = "找不到应用内的宿主文件，请重新安装 Dailybot";
 const BAD_ADDRESS: &str = "宿主地址无效";
@@ -133,7 +138,8 @@ pub fn begin(app: &AppHandle) {
 fn run(app: &AppHandle, startup: &Startup) -> Result<(), String> {
     #[cfg(debug_assertions)]
     if let Some(port) = std::env::var(ATTACH_PORT_ENV).ok().and_then(|value| value.parse().ok()) {
-        return connect(app, startup, port);
+        // A debug attach names a host on purpose, so no install check.
+        return connect(app, startup, port, None);
     }
     startup.set(StartupState::Starting { message: CHECKING });
     let root = payload_root(app)?;
@@ -150,8 +156,8 @@ fn run(app: &AppHandle, startup: &Startup) -> Result<(), String> {
     updater::schedule(app);
     let cli = HostCli::bundled(&root);
     let status = cli.status().map_err(|error| error.to_string())?;
-    let port = match decide_startup(Some(&status), &root) {
-        StartupDecision::Ready => status.port,
+    let serving = match decide_startup(Some(&status), &root) {
+        StartupDecision::Ready => status,
         StartupDecision::NeedsMove => {
             startup.set(StartupState::Blocked { message: NEEDS_MOVE });
             let label = if status.running {
@@ -172,35 +178,38 @@ fn run(app: &AppHandle, startup: &Startup) -> Result<(), String> {
         StartupDecision::Install { data_dir, lan } => install(&cli, startup, data_dir.as_deref(), lan)?,
         StartupDecision::Start => {
             startup.set(StartupState::Starting { message: STARTING });
-            cli.start()
-                .map(|status| status.port)
-                .map_err(|error| error.to_string())?
+            cli.start().map_err(|error| error.to_string())?
         }
     };
-    connect(app, startup, port)
+    connect(app, startup, serving.port, serving.instance.as_deref())
 }
 
-fn connect(app: &AppHandle, startup: &Startup, port: u16) -> Result<(), String> {
+fn connect(app: &AppHandle, startup: &Startup, port: u16, instance: Option<&str>) -> Result<(), String> {
     startup.set(StartupState::Starting { message: WAITING });
     let timeout = Duration::from_millis(HOST_START_TIMEOUT_MS);
-    match wait_healthy(port, timeout, probe_health) {
+    // Another install's host on this port is never opened: it counts as no answer.
+    match wait_healthy(port, timeout, |port| probe_own_health(port, instance)) {
         Some(HealthSummary { ok: true, .. }) => {
             open_host(app, port)?;
             startup.set(StartupState::Ready);
-            tray::watch_host(app, port);
-            crate::notifications::start(port);
+            tray::watch_host(app, port, instance.map(str::to_string));
+            crate::notifications::start(port, instance.map(str::to_string));
             Ok(())
         }
         Some(_) => Err(UNHEALTHY.to_string()),
+        None if foreign_host(port, instance) => Err(FOREIGN_HOST.to_string()),
         None => Err(NOT_READY.to_string()),
     }
 }
 
-fn install(cli: &HostCli, startup: &Startup, data_dir: Option<&str>, lan: bool) -> Result<u16, String> {
+/// Whether the port answers, but as another install: told apart from a host that never came up.
+fn foreign_host(port: u16, instance: Option<&str>) -> bool {
+    probe_health(port).is_some_and(|health| !same_install(health.instance.as_deref(), instance))
+}
+
+fn install(cli: &HostCli, startup: &Startup, data_dir: Option<&str>, lan: bool) -> Result<ServiceStatus, String> {
     startup.set(StartupState::Starting { message: INSTALLING });
-    cli.install(data_dir, lan)
-        .map(|status| status.port)
-        .map_err(|error| error.to_string())
+    cli.install(data_dir, lan).map_err(|error| error.to_string())
 }
 
 fn confirm_takeover(app: &AppHandle) -> bool {

@@ -147,13 +147,16 @@ pub fn take_pending_chat() -> Option<String> {
         .map(|bot_id| format!("open/{bot_id}"))
 }
 
-/// Starts delivering once the host is up; at most once per client run.
-pub fn start(port: u16) {
+/// Starts delivering once the host is up; at most once per client run. Each round first checks that the host on the
+/// port is still this install's, so another macOS user's notifications are never claimed or shown here.
+pub fn start(port: u16, instance: Option<String>) {
     if STARTED.swap(true, Ordering::SeqCst) {
         return;
     }
     thread::spawn(move || loop {
-        deliver_round(port);
+        if crate::host::probe_own_health(port, instance.as_deref()).is_some() {
+            deliver_round(port);
+        }
         thread::sleep(POLL_INTERVAL);
     });
 }

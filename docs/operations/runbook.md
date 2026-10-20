@@ -144,7 +144,8 @@ pnpm service restart
 
 ### 常见错误
 
-- 端口 4317–4336 都已被其他程序占用：停止手动运行的 `pnpm start` 或其他占用者后重试（`lsof -nP -iTCP:4317 -sTCP:LISTEN` 可查占用进程）。只有 4317 被占用时，安装会自动改用下一个空闲端口，不再报错。
+- `pnpm service status` 的问题里出现“这个端口上运行的是另一个 Dailybot”：端口上的宿主不属于这个安装（常见于同一台 Mac 的另一个用户），状态不会把它当成自己的，桌面客户端也不会打开它；再运行一次 `pnpm service install`（或重新打开客户端）会换到空闲端口。
+- 端口 4317–4336 都已被其他程序占用：停止手动运行的 `pnpm start` 或其他占用者后重试（`lsof -nP -iTCP:4317 -sTCP:LISTEN` 可查占用进程）。只有部分端口被占时，安装与启动会自动改用下一个空闲端口，并在输出里写明端口从几改为几。
 - Dailybot 数据目录已由另一个宿主占用：有别的 Dailybot 进程正在使用服务数据目录，先停止它；不要手工删除 `host-lock.sqlite`。
 - 请先停止正在使用 .dailybot 的 pnpm dev：复制开发数据时源目录被 `pnpm dev` 持有，停止后重试，或传 `--no-import`。
 - 服务定义中的路径已失效：升级或删除 Node、移动仓库目录后出现在 `status` 的“问题”中，在新位置重新运行 `pnpm service install`。

@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import { tryAcquireHostLock } from '../src/app/host-lock.js';
-import type { HealthReport } from '../src/app/health.js';
+import { instanceId, type HealthReport } from '../src/app/health.js';
 import type { RunResult, ServiceRunner } from '../src/service/launchctl.js';
 import { ServiceError, ServiceManager, type ServiceDeps } from '../src/service/manager.js';
 import { servicePaths } from '../src/service/paths.js';
@@ -477,4 +477,33 @@ test('status reports repo source for a checkout', async () => {
   const manager = new ServiceManager(deps());
   await manager.install(lanOff);
   expect((await manager.status()).source).toBe('repo');
+});
+
+// Issue #2: ports are machine-wide, so the host answering on this install's port may belong to another macOS user.
+test('a host from another install on our port is reported as foreign, not as our service', async () => {
+  const manager = new ServiceManager(deps());
+  await manager.install(lanOff);
+  const ours = instanceId(servicePaths(home).dataDir);
+  health = { ...healthWith('old0000'), instance: 'someone-elses-host' };
+  const foreign = await manager.status();
+  expect(foreign.instance).toBe(ours);
+  expect(foreign.health).toBeNull();
+  expect(foreign.version).toBeNull();
+  expect(foreign.restartNeeded).toBe(false);
+  expect(foreign.problems.join('')).toContain('另一个 Dailybot');
+
+  health = { ...healthWith('old0000'), instance: ours };
+  const own = await manager.status();
+  expect(own.health?.instance).toBe(ours);
+  expect(own.restartNeeded).toBe(true);
+  expect(own.problems).toEqual([]);
+});
+
+test('a host from before instances existed is still trusted as before', async () => {
+  const manager = new ServiceManager(deps());
+  await manager.install(lanOff);
+  health = healthWith(BUILD.commit);
+  const status = await manager.status();
+  expect(status.health).not.toBeNull();
+  expect(status.problems).toEqual([]);
 });

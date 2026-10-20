@@ -732,6 +732,13 @@ button:hover:not(:disabled){background-color:var(--surface-2)}
   color:var(--accent-text);font-size:11px;cursor:pointer;width:fit-content;}
 .proposal-dismissed-note{font-size:11px;color:var(--text-3);margin-top:2px}
 .proposal-error{font-size:11px;color:var(--danger-text);margin:4px 0 0}
+/* Plan results inbox: unread runs carry a dot; a failed run says so instead of a preview. */
+.inbox-entry strong{display:flex;align-items:center;gap:6px}
+.inbox-dot{width:8px;height:8px;border-radius:50%;background:var(--accent);flex-shrink:0}
+.inbox-entry>span{overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+/* Read by screen readers, not shown. */
+.visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.inbox-failed{color:var(--danger-text)}
 /* Question card: the bot is waiting on the user, so it reads as a request, not a status line. */
 .question-card{margin-top:12px;border:1px solid var(--accent-line);border-radius:12px;background:var(--bg);
   padding:12px 14px;display:grid;gap:10px;box-shadow:0 1px 2px rgb(0 0 0 / 4%)}
@@ -982,6 +989,24 @@ details.task-steps-timeline[open]>.task-steps-summary{margin-bottom:4px}
 .modal{animation:pop-in .2s var(--ease-out)}
 .task-drawer,.bot-details{animation:slide-in .2s var(--ease-out)}
 .message{animation:rise-in .22s var(--ease-out)}
+/* Expanded rail (desktop): names next to avatars, like the phone drawer, so many assistants stay tellable apart. */
+@media(min-width:801px){
+  .sidebar{transition:width .18s var(--ease-out)}
+  .sidebar.expanded{width:240px;align-items:stretch;padding:20px 12px 16px}
+  .sidebar.expanded .bot-list{align-items:stretch}
+  .sidebar.expanded .bot-item{width:100%;height:auto;min-height:48px;display:flex;align-items:center;gap:10px;padding:6px 10px;
+    border-radius:12px}
+  .sidebar.expanded .bot-item .avatar{width:32px;height:32px}
+  .sidebar.expanded .bot-item-text{display:block;min-width:0;font-size:14px;font-weight:600;color:var(--text);
+    overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .sidebar.expanded .bot-item::before{left:-12px}
+  .sidebar.expanded .rail-divider{width:auto;margin:4px 10px}
+  .sidebar.expanded .rail-button{width:auto;height:40px;border-radius:12px;display:flex;align-items:center;gap:10px;padding:0 12px;
+    font-size:13px}
+  .sidebar.expanded .account{padding:0 2px}
+}
+@media(max-width:800px){.rail-toggle,.rail-label{display:none}}
+@media(prefers-reduced-motion:reduce){.sidebar{transition:none}}
 /* Rail: a pill marks the open assistant; avatars lift slightly under the pointer. Names show as native titles,
    because the scrolling list would clip a drawn tooltip. */
 .bot-item .avatar{transition:transform .16s var(--ease-out)}

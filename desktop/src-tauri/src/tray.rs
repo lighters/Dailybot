@@ -15,7 +15,7 @@ use tauri::{include_image, App, AppHandle, Manager, WebviewUrl, WebviewWindowBui
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 
 use crate::feed::{status_message, FeedError};
-use crate::host::{probe_health, HostCli};
+use crate::host::{probe_own_health, HostCli};
 use crate::startup::{log_dir, payload_root};
 use crate::{token, updater};
 
@@ -179,7 +179,8 @@ pub fn set_host_label(app: &AppHandle, label: HostLabel) {
 }
 
 /// Keeps the status entry current once the host is up; started at most once per client run.
-pub fn watch_host(app: &AppHandle, port: u16) {
+/// Another install's host on the port reads as stopped, never as ours running.
+pub fn watch_host(app: &AppHandle, port: u16, instance: Option<String>) {
     let Some(tray) = app.try_state::<Tray>() else {
         return;
     };
@@ -188,7 +189,7 @@ pub fn watch_host(app: &AppHandle, port: u16) {
     }
     let app = app.clone();
     thread::spawn(move || loop {
-        let label = match probe_health(port) {
+        let label = match probe_own_health(port, instance.as_deref()) {
             Some(health) if health.ok => HostLabel::Running,
             Some(_) => HostLabel::Failed,
             None => HostLabel::Stopped,

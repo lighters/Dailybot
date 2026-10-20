@@ -1,4 +1,18 @@
+import { createHash } from 'node:crypto';
+import { existsSync, realpathSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { DEV_VERSION, type BuildInfo } from './build-info.js';
+
+const INSTANCE_LENGTH = 16;
+
+/**
+ * Names the install a host serves without showing its path: ports are machine-wide, so the host answering on an
+ * install's port can be another macOS user's. Derived from the data directory, so it needs no stored state.
+ */
+export function instanceId(dataDir: string): string {
+  const path = existsSync(dataDir) ? realpathSync(dataDir) : resolve(dataDir);
+  return createHash('sha256').update(path).digest('hex').slice(0, INSTANCE_LENGTH);
+}
 
 export const SCHEDULER_STALL_MS = 30_000;
 const ROUTINE_STALL_REASON = 'Routine 调度器超过 30 秒未执行';
@@ -12,6 +26,8 @@ export interface HealthReport {
   activeTasks: number;
   uptimeSec: number;
   scheduler: { routineTickAt: string | null; dispatcherTickAt: string | null };
+  /** Absent from hosts that predate it. */
+  instance?: string;
 }
 
 export interface HealthInput {
@@ -22,6 +38,7 @@ export interface HealthInput {
   version: BuildInfo | null;
   routineTickAt: Date | null;
   dispatcherTickAt: Date | null;
+  instance: string;
 }
 
 // A scheduler that has not ticked yet is measured from process start, so a fresh host is not reported as stalled.
@@ -43,6 +60,7 @@ export function computeHealth(input: HealthInput): HealthReport {
       routineTickAt: input.routineTickAt?.toISOString() ?? null,
       dispatcherTickAt: input.dispatcherTickAt?.toISOString() ?? null,
     },
+    instance: input.instance,
   };
 }
 
@@ -79,5 +97,6 @@ export function parseHealthReport(value: unknown): HealthReport | null {
     activeTasks: typeof activeTasks === 'number' ? activeTasks : 0,
     uptimeSec,
     scheduler: { routineTickAt, dispatcherTickAt },
+    ...(typeof value.instance === 'string' ? { instance: value.instance } : {}),
   };
 }
