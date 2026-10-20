@@ -1,0 +1,26 @@
+[
+  {
+    "number": 11,
+    "title": "Fix the spin direction",
+    "state": "open",
+    "draft": false,
+    "user": { "login": "bob" },
+    "head": { "ref": "fix/spin" },
+    "base": { "ref": "main" },
+    "merged_at": null,
+    "updated_at": "2026-10-18T08:00:00Z",
+    "html_url": "https://github.com/acme/widgets/pull/11"
+  },
+  {
+    "number": 8,
+    "title": "Speed up widget rendering",
+    "state": "closed",
+    "draft": false,
+    "user": { "login": "carol" },
+    "head": { "ref": "perf/render" },
+    "base": { "ref": "main" },
+    "merged_at": "2026-10-10T08:00:00Z",
+    "updated_at": "2026-10-10T08:00:00Z",
+    "html_url": "https://github.com/acme/widgets/pull/8"
+  }
+]

@@ -1,0 +1,233 @@
+import { randomUUID } from 'node:crypto';
+import { AppError, text, type ActionProposal } from '../../contracts/domain.js';
+import type { ProductStore } from '../../storage/product-store.js';
+import {
+  asRecord,
+  asString,
+  ConnectorError,
+  type ConnectorErrorKind,
+  type ConnectorReceipt,
+  type ConnectorWriteTool,
+} from './contract.js';
+import { frozenConnectorGrants, type ConnectorService } from './service.js';
+
+export const EXTERNAL_ACTION = 'external-action';
+const PROPOSAL = 'action-proposal';
+
+export type ExternalActionStatus = 'sending' | 'succeeded' | 'failed' | 'outcome_unknown' | 'not_sent';
+
+/**
+ * One confirmed write to an outside service. It is saved before the request goes out, so a crash mid-send leaves a
+ * record to reconcile instead of a silent gap; the marker in the sent body is how reconciliation finds it again.
+ */
+export interface ExternalAction {
+  actionId: string;
+  proposalId: string;
+  taskId: string;
+  botId: string;
+  connectorId: string;
+  tool: string;
+  repo: string;
+  args: Record<string, unknown>;
+  marker: string;
+  status: ExternalActionStatus;
+  receipt?: ConnectorReceipt;
+  error?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+const UNCERTAIN = '结果不确定：可能已经发送，正在核对';
+const SENDING = '正在发送';
+/** How long after a send a listing that lacks the marker is trusted to mean "not created". */
+export const RECONCILE_SETTLE_MS = 60_000;
+const DEFINITE: ReadonlySet<ConnectorErrorKind> = new Set(['needs_reauth', 'forbidden', 'not_found', 'invalid', 'rate_limited']);
+const NOT_SENT = '核对后确认没有发送成功，可以让助手重新发起';
+
+export interface ConnectorWriteArgs {
+  connectorId: string;
+  tool: string;
+  repo: string;
+  args: Record<string, unknown>;
+}
+
+/** The card's args as saved by the write tool; anything else is refused rather than sent. */
+export function writeArgs(proposal: ActionProposal): ConnectorWriteArgs {
+  const value = asRecord(proposal.args);
+  const parsed = {
+    connectorId: asString(value.connectorId),
+    tool: asString(value.tool),
+    repo: asString(value.repo),
+    args: asRecord(value.args),
+  };
+  if (!parsed.connectorId || !parsed.tool || !parsed.repo) throw new AppError('确认卡内容无效', 409);
+  return parsed;
+}
+
+export class ExternalActionService {
+  private recovering: Promise<void> = Promise.resolve();
+
+  constructor(private store: ProductStore, private connectors: ConnectorService) {}
+
+  get(actionId: string): ExternalAction | undefined {
+    return this.store.get<ExternalAction>(EXTERNAL_ACTION, actionId);
+  }
+
+  private writeTool(connectorId: string, name: string): ConnectorWriteTool {
+    const tool = this.connectors.plugin(connectorId).writeTools.find(t => t.name === name);
+    if (!tool) throw new AppError('这个连接器没有该写入操作', 409);
+    return tool;
+  }
+
+  private save(action: ExternalAction, patch: Partial<ExternalAction>): ExternalAction {
+    const next: ExternalAction = { ...action, ...patch, updatedAt: new Date().toISOString() };
+    this.store.put(EXTERNAL_ACTION, next.actionId, next);
+    return next;
+  }
+
+  private settleCard(action: ExternalAction): void {
+    const proposal = this.store.get<ActionProposal>(PROPOSAL, action.proposalId);
+    if (!proposal) return;
+    const next: ActionProposal = { ...proposal, updatedAt: new Date().toISOString() };
+    if (action.status === 'succeeded' && action.receipt) {
+      next.status = 'confirmed';
+      next.result = { summary: `已发送：${proposal.summary}`, url: action.receipt.url };
+      delete next.error;
+    } else if (action.status === 'failed' || action.status === 'not_sent') {
+      next.status = 'failed';
+      next.error = action.error;
+    } else {
+      next.status = 'confirmed';
+      next.result = { summary: UNCERTAIN };
+    }
+    this.store.put(PROPOSAL, next.proposalId, next);
+  }
+
+  /**
+   * Claims the card and saves the intent in one synchronous transaction, before any await: two confirms racing,
+   * or a dismiss or recall landing meanwhile, can never both get past this point.
+   */
+  private claim(proposalId: string): { done: ActionProposal } | { action: ExternalAction; tool: ConnectorWriteTool } {
+    return this.store.transaction(() => {
+      const proposal = this.store.get<ActionProposal>(PROPOSAL, proposalId);
+      if (!proposal) throw new AppError('提议不存在', 404);
+      if (proposal.tool !== 'connector_write') throw new AppError('这不是外部写入提议', 409);
+      if (proposal.status !== 'pending') {
+        if (proposal.status === 'confirmed') return { done: proposal };
+        throw new AppError(`提议已处于 ${proposal.status} 状态，无法确认`, 409);
+      }
+      const write = writeArgs(proposal);
+      const tool = this.writeTool(write.connectorId, write.tool);
+      // A grant revoked or a connector removed after the card was shown stops the send.
+      const granted = frozenConnectorGrants(this.store, proposal.botId)
+        .some(g => g.connectorId === write.connectorId && g.resources.includes(write.repo));
+      if (!granted) throw new AppError('这个仓库已不再授权给该助手，没有发送', 409);
+      const now = new Date().toISOString();
+      const actionId = randomUUID();
+      const action: ExternalAction = {
+        actionId,
+        proposalId,
+        taskId: proposal.taskId,
+        botId: proposal.botId,
+        connectorId: write.connectorId,
+        tool: write.tool,
+        repo: write.repo,
+        args: write.args,
+        marker: `dailybot:${actionId}`,
+        status: 'sending',
+        createdAt: now,
+        updatedAt: now,
+      };
+      this.store.put(EXTERNAL_ACTION, actionId, action);
+      const sending: ActionProposal = { ...proposal, status: 'confirmed', actionId, result: { summary: SENDING }, updatedAt: now };
+      this.store.put(PROPOSAL, proposalId, sending);
+      return { action, tool };
+    });
+  }
+
+  /** Confirming the card is the user's authorisation for exactly this content, sent once. */
+  async confirm(proposalId: string, requestId: string): Promise<ActionProposal> {
+    text(requestId, '请求标识', 160);
+    const claimed = this.claim(proposalId);
+    if ('done' in claimed) return claimed.done;
+    let action = claimed.action;
+    try {
+      const http = await this.connectors.http(action.connectorId);
+      const receipt = await claimed.tool.send(action.args, { http, repo: action.repo, marker: action.marker });
+      action = this.save(action, { status: 'succeeded', receipt });
+    } catch (error) {
+      // Only a refusal the service stated (or no usable token) proves nothing was created; anything else may have.
+      if (error instanceof ConnectorError && DEFINITE.has(error.kind)) {
+        if (error.kind === 'needs_reauth') this.connectors.markNeedsReauth(action.connectorId);
+        action = this.save(action, { status: 'failed', error: error.message });
+      } else {
+        action = this.save(action, { status: 'outcome_unknown', error: UNCERTAIN });
+        this.settleCard(action);
+        return this.reconcileAction(action);
+      }
+    }
+    this.settleCard(action);
+    return this.store.get<ActionProposal>(PROPOSAL, proposalId) ?? this.missing();
+  }
+
+  private missing(): never {
+    throw new AppError('提议不存在', 404);
+  }
+
+  /** Read back by marker; never resends. */
+  async reconcile(actionId: string): Promise<ActionProposal> {
+    const action = this.get(actionId);
+    if (!action) throw new AppError('外部动作不存在', 404);
+    if (action.status !== 'outcome_unknown') {
+      const proposal = this.store.get<ActionProposal>(PROPOSAL, action.proposalId);
+      if (!proposal) throw new AppError('提议不存在', 404);
+      return proposal;
+    }
+    return this.reconcileAction(action);
+  }
+
+  private async reconcileAction(stale: ExternalAction): Promise<ActionProposal> {
+    // Startup recovery works from a snapshot; another reconcile may have settled this action meanwhile.
+    const action = this.get(stale.actionId) ?? stale;
+    const next = action.status === 'outcome_unknown' ? await this.readBack(action) : action;
+    this.settleCard(next);
+    return this.store.get<ActionProposal>(PROPOSAL, action.proposalId) ?? this.missing();
+  }
+
+  private async readBack(action: ExternalAction): Promise<ExternalAction> {
+    try {
+      const tool = this.writeTool(action.connectorId, action.tool);
+      const http = await this.connectors.http(action.connectorId);
+      const found = await tool.reconcile(action.args, { http, repo: action.repo, marker: action.marker, since: action.createdAt });
+      // Lists can lag a write, so "not there" right after the send is not believed.
+      const settled = Date.now() - Date.parse(action.createdAt) >= RECONCILE_SETTLE_MS;
+      if (found && found !== 'absent') return this.save(action, { status: 'succeeded', receipt: found, error: undefined });
+      if (found === 'absent' && settled) return this.save(action, { status: 'not_sent', error: NOT_SENT });
+    } catch {
+      // Could not read back: the outcome stays unknown and nothing is resent.
+    }
+    return action;
+  }
+
+  /**
+   * At startup: a send interrupted by a crash may have landed, so it is reconciled, never replayed. Runs in the
+   * background so a slow service cannot hold up the host; whenRecovered() lets callers wait for it.
+   */
+  startRecovery(): void {
+    // Every action already settles to a product state inside; nothing here may reject unhandled.
+    this.recovering = this.recover().catch(() => undefined);
+  }
+
+  whenRecovered(): Promise<void> {
+    return this.recovering;
+  }
+
+  private async recover(): Promise<void> {
+    const stuck = this.store.list<ExternalAction>(EXTERNAL_ACTION).filter(a => a.status === 'sending' || a.status === 'outcome_unknown');
+    for (const action of stuck) {
+      const unknown = action.status === 'sending' ? this.save(action, { status: 'outcome_unknown', error: UNCERTAIN }) : action;
+      // A card removed since then leaves nothing to show; the action record keeps the outcome.
+      await this.reconcileAction(unknown).catch(() => undefined);
+    }
+  }
+}

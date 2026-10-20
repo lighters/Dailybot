@@ -66,6 +66,8 @@ export interface TaskRecord {
   proposalIds?: string[];
   librarySnapshot?: { noteId: string; revision: number; title: string; length: number }[];
   capabilities?: { web: boolean };
+  /** Connector repositories this task may read or propose writes to, frozen at admission. */
+  connectorGrants?: { connectorId: string; resources: string[] }[];
   summarySnapshot?: {
     version: number;
     content: string;
@@ -110,12 +112,14 @@ export interface ActionProposal {
   runId: string;
   taskId: string;
   botId: string;
-  tool: 'create_bot' | 'manage_routine' | 'delegate_to_bot' | 'remember';
+  tool: 'create_bot' | 'manage_routine' | 'delegate_to_bot' | 'remember' | 'connector_write';
   args: Record<string, unknown>;
   instruction: string;
   summary: string;
   status: 'pending' | 'confirmed' | 'dismissed' | 'expired' | 'failed';
-  result?: { summary: string; botId?: string; routineId?: string; taskId?: string };
+  result?: { summary: string; botId?: string; routineId?: string; taskId?: string; url?: string };
+  /** For connector_write: the external action created when the card was confirmed. */
+  actionId?: string;
   error?: string;
   createdAt: string;
   updatedAt: string;

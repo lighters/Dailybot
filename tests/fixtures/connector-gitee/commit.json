@@ -1,0 +1,9 @@
+{
+  "sha": "3f2a9c1d4e5b6a7980112233445566778899aabb",
+  "html_url": "https://gitee.com/acme/widgets/commit/3f2a9c1d4e5b6a7980112233445566778899aabb",
+  "commit": {
+    "message": "修复按钮颜色\n\n详细说明在这里。",
+    "author": { "name": "林", "email": "lin@example.com", "date": "2026-10-19T07:30:00+08:00" }
+  },
+  "author": { "login": "lin" }
+}

@@ -333,7 +333,47 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
         },
       },
     },
-    async request => app.proposals.confirm(request.params.id, request.body.requestId)
+    async request => {
+      const proposal = app.proposals.get(request.params.id);
+      if (proposal.tool === 'connector_write') return app.externalActions.confirm(request.params.id, request.body.requestId);
+      return app.proposals.confirm(request.params.id, request.body.requestId);
+    }
+  );
+  server.post<{ Params: { id: string } }>('/api/external-actions/:id/reconcile', async request =>
+    app.externalActions.reconcile(request.params.id));
+  server.get('/api/connectors', async () => ({ connectors: app.connectors.catalog() }));
+  server.post<{ Params: { id: string }; Body: { fields: Record<string, string> } }>('/api/connectors/:id/install', {
+    schema: { body: {
+      type: 'object', additionalProperties: false, required: ['fields'],
+      properties: { fields: { type: 'object', additionalProperties: { type: 'string', maxLength: 500 }, maxProperties: 10 } },
+    } },
+  }, async request => {
+    // A token is typed on the host itself, never sent from a paired phone or another computer.
+    if (!devices.local(request)) throw new AppError('请在运行 Dailybot 的这台电脑上填写令牌', 403);
+    return { account: await app.connectors.install(request.params.id, request.body.fields) };
+  });
+  server.delete<{ Params: { id: string } }>('/api/connectors/:id', async request => {
+    await app.connectors.uninstall(request.params.id);
+    return { ok: true };
+  });
+  server.get<{ Params: { id: string }; Querystring: { page?: string } }>('/api/connectors/:id/resources', async request => {
+    const page = Math.max(1, Math.min(100, Number(request.query.page ?? '1') || 1));
+    return app.connectors.resources(request.params.id, page);
+  });
+  server.get<{ Params: { id: string; connectorId: string } }>('/api/bots/:id/connectors/:connectorId', async request => {
+    app.bots.get(request.params.id);
+    return { resources: app.connectors.grant(request.params.id, request.params.connectorId) };
+  });
+  server.put<{ Params: { id: string; connectorId: string }; Body: { resources: string[] } }>(
+    '/api/bots/:id/connectors/:connectorId',
+    { schema: { body: {
+      type: 'object', additionalProperties: false, required: ['resources'],
+      properties: { resources: { type: 'array', maxItems: 50, items: { type: 'string', minLength: 3, maxLength: 200 } } },
+    } } },
+    async request => {
+      app.bots.get(request.params.id);
+      return { resources: await app.connectors.setGrant(request.params.id, request.params.connectorId, request.body.resources) };
+    }
   );
   server.post<{ Params: { id: string } }>(
     '/api/proposals/:id/dismiss',

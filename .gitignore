@@ -174,3 +174,10 @@ outputs/message-recall/*
 !outputs/issue-9-m2-card-pending-20261020.jpg
 !outputs/issue-9-m2-confirmed-details-20261020.jpg
 !outputs/issue-9-memory-deleted-20261020.jpg
+!outputs/connectors-github-g2-commits-20261020.jpg
+!outputs/connectors-github-g3-issues-20261020.jpg
+!outputs/connectors-github-token-form-20261020.jpg
+!outputs/connectors-github-w1-card-20261020.jpg
+!outputs/connectors-github-w1-sent-20261020.jpg
+!outputs/connectors-github-w2-comment-sent-20261020.jpg
+!outputs/connectors-repo-picker-20261020.jpg

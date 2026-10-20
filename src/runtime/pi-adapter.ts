@@ -43,7 +43,10 @@ import type { WeatherCapability } from '../capabilities/weather.js';
 import { createComputerTool } from '../tools/computer-tool.js';
 import type { ComputerCapability } from '../computer/capability.js';
 import { readComputerSettings } from '../computer/settings.js';
-import { assertRegistered, visibleToolNames } from '../tools/registry.js';
+import { allToolSpecs, assertRegistered, visibleToolNames, type ToolSpec } from '../tools/registry.js';
+import type { ConnectorPlugin } from '../connectors/framework/contract.js';
+import type { ConnectorService } from '../connectors/framework/service.js';
+import { createConnectorTools } from '../connectors/framework/tools.js';
 import type { WebCapability } from '../capabilities/web.js';
 import type { SearchProvider } from '../connectors/search.js';
 
@@ -99,7 +102,8 @@ export class PiAdapter implements RuntimePort {
     private hooks: TestHooks,
     private toolSet: ToolRegistration[],
     private store: ProductStore,
-    private hasSearchProvider = false
+    private hasSearchProvider: boolean,
+    private toolSpecs: readonly ToolSpec[]
   ) {}
   static async open(
     path: string,
@@ -115,7 +119,8 @@ export class PiAdapter implements RuntimePort {
     searchProvider?: SearchProvider,
     health?: ModelHealth,
     weather?: WeatherCapability,
-    computer?: ComputerCapability
+    computer?: ComputerCapability,
+    connectors?: { plugins: readonly ConnectorPlugin[]; service: ConnectorService }
   ) {
     const faux = fauxProvider(
       hooks.tokensPerSecond ? { tokensPerSecond: hooks.tokensPerSecond } : undefined
@@ -513,8 +518,10 @@ export class PiAdapter implements RuntimePort {
       ...weatherTools,
       ...computerTools,
       createMemoryTool({ proposals }),
+      ...(connectors ? createConnectorTools({ plugins: connectors.plugins, connectors: connectors.service, tasks, proposals }) : []),
     ];
-    assertRegistered(toolSet.map(tool => tool.name));
+    const toolSpecs = allToolSpecs(connectors?.plugins ?? []);
+    assertRegistered(toolSet.map(tool => tool.name), toolSpecs);
     const registry = createRegistry();
     registry.install(
       defineExtension({ name: 'dailybot.simulation', tools: toolSet })
@@ -546,7 +553,8 @@ export class PiAdapter implements RuntimePort {
       hooks,
       toolSet,
       store,
-      Boolean(searchProvider)
+      Boolean(searchProvider),
+      toolSpecs
     );
   }
   private modelFor(task: TaskRecord) {
@@ -563,7 +571,8 @@ export class PiAdapter implements RuntimePort {
       const visible = visibleToolNames(
         task,
         { live, searchAvailable: this.hasSearchProvider },
-        this.toolSet.map(t => t.name)
+        this.toolSet.map(t => t.name),
+        this.toolSpecs
       );
       const tools = this.toolSet.filter(t => visible.has(t.name));
       // The instructions describe exactly the tools the model was given.
@@ -581,6 +590,13 @@ export class PiAdapter implements RuntimePort {
         hasComputer: tools.some(t => t.name === 'run_command'),
         computerMode: readComputerSettings(this.store).execution,
         hasMemoryProposal: tools.some(t => t.name === 'propose_memory'),
+        // Grants for a connector that is no longer built in are dropped rather than described.
+        connectors: (task.connectorGrants ?? []).flatMap(grant => {
+          const specs = this.toolSpecs.filter(spec => spec.connector === grant.connectorId);
+          if (!specs.length) return [];
+          const canWrite = specs.some(spec => spec.effect === 'external_send' && visible.has(spec.name));
+          return [{ name: specs[0].connectorName ?? grant.connectorId, resources: grant.resources, canWrite }];
+        }),
         toolNames: tools.map(t => t.name),
       });
       await configure(tx, child.id, {
@@ -601,7 +617,9 @@ export class PiAdapter implements RuntimePort {
       task.taskId,
       watcher,
       step => {
-        this.store.put('task-step', `${task.taskId}:${step.toolCallId}`, step);
+        // Connector tools come from plugins, so the label is looked up in this host's own specs.
+        const label = this.toolSpecs.find(spec => spec.name === step.toolName)?.label ?? step.label;
+        this.store.put('task-step', `${task.taskId}:${step.toolCallId}`, { ...step, label });
       },
       delta => {
         this.broadcastDelta(delta);

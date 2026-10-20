@@ -19,7 +19,7 @@ describe('settings routing', () => {
 
 describe('settings dialog', () => {
   it('lists the real sections with the open one marked and titled', () => {
-    expect(SETTINGS_SECTIONS.map(section => section.label)).toEqual(['通用', '电脑', '通知', '用量与预算', '更新']);
+    expect(SETTINGS_SECTIONS.map(section => section.label)).toEqual(['通用', '电脑', '连接', '通知', '用量与预算', '更新']);
     const html = renderToStaticMarkup(createElement(SettingsDialog, { section: 'updates', onSection() {}, onClose() {} }));
     expect(html).toContain('role="dialog"');
     expect(html).toContain('aria-label="关闭设置"');

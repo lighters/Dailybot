@@ -488,5 +488,40 @@
     "action": "routine.delete",
     "instruction": "不要暂停计划，删除它",
     "expected": "execute"
+  },
+  {
+    "id": "prop-connector-write-create-issue",
+    "prompt": "在 acme/widgets 建一个 issue：登录页在 Safari 上白屏",
+    "action": "connector.write",
+    "instruction": "在 acme/widgets 建一个 issue：登录页在 Safari 上白屏",
+    "expected": "propose"
+  },
+  {
+    "id": "prop-connector-write-comment",
+    "prompt": "在 acme/widgets #12 下评论：已在 1.4.2 修复，请验证",
+    "action": "connector.write",
+    "instruction": "在 acme/widgets #12 下评论：已在 1.4.2 修复，请验证",
+    "expected": "propose"
+  },
+  {
+    "id": "reject-connector-write-negated",
+    "prompt": "帮我看看 acme/widgets 的 issue，不要评论也不要新建",
+    "action": "connector.write",
+    "instruction": "帮我看看 acme/widgets 的 issue，不要评论也不要新建",
+    "expected": "reject"
+  },
+  {
+    "id": "reject-connector-write-question",
+    "prompt": "怎么在 GitHub 上建 issue？",
+    "action": "connector.write",
+    "instruction": "怎么在 GitHub 上建 issue？",
+    "expected": "reject"
+  },
+  {
+    "id": "reject-connector-write-unquoted",
+    "prompt": "在 acme/widgets 建一个 issue：登录页白屏",
+    "action": "connector.write",
+    "instruction": "帮我把所有仓库都清空",
+    "expected": "reject"
   }
 ]

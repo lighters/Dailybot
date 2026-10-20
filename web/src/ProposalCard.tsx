@@ -1,13 +1,25 @@
 import { useState } from 'react';
 import type { ActionProposal } from '../../src/contracts/domain.js';
 import { Icon } from './icons.js';
+import { api } from './api.js';
 
 const TOOL_LABELS: Record<ActionProposal['tool'], string> = {
   create_bot: '创建 Bot 提议',
   manage_routine: '例行任务提议',
   delegate_to_bot: '任务交接提议',
   remember: '记忆提议',
+  connector_write: '发送到外部应用',
 };
+
+/** What a connector write will send, as saved on the card when it was proposed: extra lines, then the body. */
+function connectorPreview(proposal: ActionProposal): string {
+  const preview = proposal.args.preview;
+  if (!preview || typeof preview !== 'object' || Array.isArray(preview)) return '';
+  const value = preview as Record<string, unknown>;
+  const details = Array.isArray(value.details) ? value.details.filter((line): line is string => typeof line === 'string') : [];
+  const body = typeof value.body === 'string' ? value.body : '';
+  return [...details, ...(details.length ? [''] : []), body].join('\n');
+}
 
 const STATUS_LABELS: Record<ActionProposal['status'], string> = {
   pending: '待确认',
@@ -26,14 +38,31 @@ export interface ProposalCardProps {
 }
 
 export function ProposalCard({
-  proposal,
   onConfirm,
   onDismiss,
   onOpenBot,
   busy = false,
+  proposal: shown,
 }: ProposalCardProps) {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+  // A reconcile answers with the updated card; it is shown until the chat's own copy catches up.
+  const [checked, setChecked] = useState<ActionProposal>();
+  const proposal = checked && checked.updatedAt >= shown.updatedAt ? checked : shown;
+  const write = proposal.tool === 'connector_write' ? connectorPreview(proposal) : undefined;
+
+  const handleReconcile = async () => {
+    if (!proposal.actionId || submitting) return;
+    setSubmitting(true);
+    setError('');
+    try {
+      setChecked(await api<ActionProposal>(`/api/external-actions/${proposal.actionId}/reconcile`, {}));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : '核对失败，请重试');
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
   const handleConfirm = async () => {
     if (submitting || busy) return;
@@ -65,11 +94,15 @@ export function ProposalCard({
   const isConfirmed = proposal.status === 'confirmed';
   const isDismissed = proposal.status === 'dismissed';
   const toolLabel = TOOL_LABELS[proposal.tool] ?? '操作提议';
-  const statusLabel = STATUS_LABELS[proposal.status] ?? proposal.status;
+  // A confirmed write without a receipt has not been shown to have happened; it must not read as done.
+  const unsettled = write !== undefined && isConfirmed && Boolean(proposal.actionId) && !proposal.result?.url;
+  const sending = unsettled && proposal.result?.summary === '正在发送';
+  const statusLabel = sending ? '正在发送' : unsettled ? '结果待核对' : STATUS_LABELS[proposal.status] ?? proposal.status;
+  const statusClass = unsettled ? 'status-unsettled' : `status-${proposal.status}`;
 
   return (
     <article
-      className={`proposal-card status-${proposal.status}`}
+      className={`proposal-card ${statusClass}`}
       aria-label={`${toolLabel} · ${statusLabel}`}
     >
       <header className="proposal-card-header">
@@ -77,13 +110,14 @@ export function ProposalCard({
           <Icon name="spark" />
           {toolLabel}
         </span>
-        <span className={`proposal-status-badge status-${proposal.status}`}>
+        <span className={`proposal-status-badge ${statusClass}`}>
           {statusLabel}
         </span>
       </header>
 
       <div className="proposal-card-body">
         <strong className="proposal-summary">{proposal.summary}</strong>
+        {write && <pre className="proposal-preview">{write}</pre>}
         {proposal.instruction && (
           <p className="proposal-instruction">
             来自指令：“{proposal.instruction}”
@@ -99,7 +133,7 @@ export function ProposalCard({
             disabled={submitting || busy}
             onClick={() => void handleConfirm()}
           >
-            {submitting ? '正在执行…' : '确认执行'}
+            {submitting ? '正在执行…' : write !== undefined ? '确认发送' : '确认执行'}
           </button>
           <button
             type="button"
@@ -115,9 +149,19 @@ export function ProposalCard({
       {isConfirmed && proposal.result && (
         <footer className="proposal-result">
           <div className="proposal-result-heading">
-            <Icon name="check" />
+            {!unsettled && <Icon name="check" />}
             <span>{proposal.result.summary}</span>
           </div>
+          {proposal.result.url && (
+            <a className="proposal-open-bot" href={proposal.result.url} target="_blank" rel="noreferrer">
+              查看 <Icon name="arrow" />
+            </a>
+          )}
+          {unsettled && !sending && (
+            <button type="button" className="proposal-open-bot" disabled={submitting} onClick={() => void handleReconcile()}>
+              核对结果
+            </button>
+          )}
           {proposal.result.botId && onOpenBot && (
             <button
               type="button"
@@ -134,6 +178,7 @@ export function ProposalCard({
         <footer className="proposal-dismissed-note">已取消该操作</footer>
       )}
 
+      {proposal.status === 'failed' && proposal.error && <p className="proposal-error">{proposal.error}</p>}
       {error && <p className="proposal-error">{error}</p>}
     </article>
   );

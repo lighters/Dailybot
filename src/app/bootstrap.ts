@@ -5,6 +5,12 @@ import { join, resolve } from 'node:path';
 import { tryAcquireHostLock } from './host-lock.js';
 import { readBuildInfo } from './build-info.js';
 import { computeHealth } from './health.js';
+import { FileCredentials } from '../models/credentials.js';
+import type { ConnectorPlugin } from '../connectors/framework/contract.js';
+import type { ConnectorFetch } from '../connectors/framework/http.js';
+import { CONNECTOR_CREDENTIALS_FILE, ConnectorService } from '../connectors/framework/service.js';
+import { ExternalActionService } from '../connectors/framework/actions.js';
+import { CONNECTOR_PLUGINS } from '../connectors/plugins/index.js';
 import { ProductStore } from '../storage/product-store.js';
 import { BotService } from '../bots/service.js';
 import { TaskService } from '../tasks/service.js';
@@ -46,6 +52,10 @@ export interface AppOptions {
   computerHome?: string;
   /** Built-in free model gateway; defaults to DAILYBOT_FREE_GATEWAY_URL, and an untrusted value leaves it unconfigured. */
   freeGatewayUrl?: string;
+  /** Test-only connector plugins in place of the built-in ones. */
+  connectorPlugins?: readonly ConnectorPlugin[];
+  /** Test-only replacement for the connectors' HTTP client. */
+  connectorFetch?: ConnectorFetch;
 }
 
 const LOGIN_SHELL = '/bin/zsh';
@@ -91,6 +101,10 @@ export async function openApplication(options: AppOptions) {
     const memory = new MemoryService(store, bots);
     const proposals = new ProposalService(store, bots, workspace, tasks, memory);
     tasks.setProposalService(proposals);
+    const connectorPlugins = options.connectorPlugins ?? CONNECTOR_PLUGINS;
+    const connectorSecrets = new FileCredentials(join(dir, CONNECTOR_CREDENTIALS_FILE), '连接器凭据无法读取');
+    const connectors = new ConnectorService(store, connectorSecrets, connectorPlugins, options.connectorFetch ?? fetch);
+    const externalActions = new ExternalActionService(store, connectors);
     const summaries = new SummaryService(store, tasks, bots);
     tasks.setSummaryService(summaries);
     const searchProvider =
@@ -127,8 +141,11 @@ export async function openApplication(options: AppOptions) {
       searchProvider,
       health,
       new WeatherCapability(store, tasks, options.weatherFetch),
-      computer
+      computer,
+      { plugins: connectorPlugins, service: connectors }
     );
+    // A write interrupted by the last shutdown may have landed: reconcile it by reading back, never resend.
+    externalActions.startRecovery();
     // Repair cancellation before allowing another run to resume the shared Pi scheduler.
     for (const task of tasks.list().filter(t => t.cancellationPending)) {
       await runtime.cancel(task.runId); tasks.settleCancel(task.taskId);
@@ -144,6 +161,8 @@ export async function openApplication(options: AppOptions) {
     return {
       dataDir: dir,
       store: product,
+      connectors,
+      externalActions,
       bots,
       tasks,
       models,
@@ -199,6 +218,8 @@ export async function openApplication(options: AppOptions) {
         workspace.close();
         await models.close();
         await dispatcher.close();
+        // Recovery writes to the store; let it finish before the store closes.
+        await externalActions.whenRecovered();
         product.close();
         lock.release();
       },
