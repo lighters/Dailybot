@@ -268,12 +268,6 @@ button:hover:not(:disabled){background-color:var(--surface-2)}
 .markdown-heading{font-size:14px;font-weight:650;margin:15px 0 7px}
 .markdown-heading:first-child{margin-top:0}
 .markdown-content blockquote{margin:10px 0;padding-left:12px;border-left:2px solid var(--line-strong);color:var(--text-3)}
-.working{display:flex;align-items:center;gap:9px;font-size:11px;color:var(--text-2);padding:0 0 25px}
-.working>span:last-child{font-size:11px;color:var(--text-3);margin-left:auto}
-.working-dots{display:flex;gap:3px}
-.working-dots i{width:4px;height:4px;background:var(--fill-muted);border-radius:50%;animation:pulse 1.5s ease-in-out infinite}
-.working-dots i:nth-child(2){animation-delay:.2s}
-.working-dots i:nth-child(3){animation-delay:.4s}
 @keyframes pulse{
   50%{opacity:.2}
 }
@@ -475,7 +469,6 @@ button:hover:not(:disabled){background-color:var(--surface-2)}
   .composer-area{padding:10px 13px 15px}
   .composer textarea{font-size:16px}
   .task-drawer{position:fixed;right:0;top:56px;bottom:0;z-index:15;width:min(330px,94vw);box-shadow:-15px 0 50px #0001}
-  .working>span:last-child{display:none}
   .modal{padding:27px}
   .modal h2{font-size:22px}
 }
@@ -732,6 +725,19 @@ button:hover:not(:disabled){background-color:var(--surface-2)}
   color:var(--accent-text);font-size:11px;cursor:pointer;width:fit-content;}
 .proposal-dismissed-note{font-size:11px;color:var(--text-3);margin-top:2px}
 .proposal-error{font-size:11px;color:var(--danger-text);margin:4px 0 0}
+/* Status band (direction B): one row per running task, above the input, so its state stays in view. */
+.status-band{display:grid;gap:6px;margin:0 0 8px}
+.status-band-row{display:flex;align-items:center;gap:10px;padding:8px 10px 8px 14px;border:1px solid var(--accent-line);
+  border-radius:12px;background:var(--accent-soft)}
+.status-band-row.queued{background:var(--surface-2);border-color:var(--line)}
+.status-band-pulse{width:10px;height:10px;border-radius:50%;background:var(--accent);flex-shrink:0;
+  animation:pulse 1.6s ease-in-out infinite}
+.status-band-row.queued .status-band-pulse{background:var(--text-3);animation:none}
+@media(prefers-reduced-motion:reduce){.status-band-pulse{animation:none}}
+.status-band-text{display:grid;min-width:0;flex:1}
+.status-band-text strong{font-size:13px;font-weight:600;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.status-band-prompt{font-weight:400;color:var(--text-2);margin-left:4px}
+.status-band-text small{font-size:12px;color:var(--text-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 /* Plan results inbox: unread runs carry a dot; a failed run says so instead of a preview. */
 .inbox-entry strong{display:flex;align-items:center;gap:6px}
 .inbox-dot{width:8px;height:8px;border-radius:50%;background:var(--accent);flex-shrink:0}
@@ -850,10 +856,6 @@ button:hover:not(:disabled){background-color:var(--surface-2)}
   .task-artifact-copy{min-height:36px}
 }
 .task-stopped-note{margin:6px 4px 0 auto;width:fit-content;font-size:11px;color:var(--text-2)}
-.working>span:not(.working-dots){font-size:11px;color:var(--text-2)}
-@media(max-width:800px){
-  .working>span:not(.working-dots){display:none}
-}
 .step-duration{padding-left:4px;flex-shrink:0;font:11px ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--text-3)}
 .task-steps-summary{display:flex;align-items:center;gap:8px;cursor:pointer;color:var(--text-2);list-style:none}
 .task-steps-summary::-webkit-details-marker{display:none}
@@ -1041,15 +1043,6 @@ details.task-steps-timeline[open]>.task-steps-summary{margin-bottom:4px}
 .segmented button{width:30px;height:26px;padding:0;border-radius:999px;display:grid;place-items:center;color:var(--text-3)}
 .segmented button svg{width:15px;height:15px}
 .segmented button[aria-pressed="true"]{background:var(--bg);color:var(--text);box-shadow:0 1px 3px #0000001f}
-/* Working line: shimmering text instead of a bare label. */
-.shimmer-text{
-  background:linear-gradient(90deg,var(--text-3) 0%,var(--text) 45%,var(--text-3) 90%) 0 0/200% 100%;
-  -webkit-background-clip:text;
-  background-clip:text;
-  color:transparent;
-  animation:shimmer 1.8s linear infinite;
-}
-@keyframes shimmer{to{background-position:-200% 0}}
 /* Connect card: a nested bezel, as in Rare UI's cards. */
 .connect-card{box-shadow:0 1px 2px #0000000a,inset 0 0 0 4px var(--bg);border-color:var(--line)}
 

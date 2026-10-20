@@ -46,7 +46,6 @@ export type ChatMessagesProps = {
   taskSteps: Record<string, TaskStep[]>;
   deltas: Record<string, string>;
   retryingTaskId?: string;
-  cancellingTaskId?: string;
   /** Reference time for day labels; tests pin it. */
   now?: Date;
   onDraft: (value: string) => void;
@@ -54,7 +53,6 @@ export type ChatMessagesProps = {
   onOpenBot: (botId: string) => void;
   onOpenRoutines: () => void;
   onRetry: (taskId: string) => void;
-  onCancel: (taskId: string) => void;
   onResend: (content: string) => void;
   /** Asks to recall one of the user's messages; absent when this chat cannot recall (e.g. archived). */
   onRecall?: (messageId: string) => void;
@@ -367,11 +365,10 @@ type RunningTaskProps = Pick<ChatMessagesProps, 'chat' | 'computerLocal' | 'onDe
   bot: BotDefinition;
   steps?: TaskStep[];
   partialText?: string;
-  cancelling: boolean;
-  onCancel: (taskId: string) => void;
 };
 
-function RunningTask({ task, bot, steps, partialText, cancelling, onCancel, ...commandProps }: RunningTaskProps) {
+/** A running task's steps, command cards and streamed text; its status and stop button are in the StatusBand. */
+function RunningTask({ task, bot, steps, partialText, ...commandProps }: RunningTaskProps) {
   return (
     <div className="running-task-card">
       <ModelUsageBadge usage={task.modelUsage} />
@@ -388,18 +385,6 @@ function RunningTask({ task, bot, steps, partialText, cancelling, onCancel, ...c
           </div>
         </article>
       )}
-      <div className="working">
-        <span className="working-dots"><i /><i /><i /></span>
-        <span className="shimmer-text">{bot.name} 正在处理</span> <span>任务会持续保存</span>
-        <button
-          className="inline-cancel-button"
-          aria-label="停止这项任务"
-          disabled={cancelling}
-          onClick={() => onCancel(task.taskId)}
-        >
-          {cancelling ? '正在停止…' : '停止'}
-        </button>
-      </div>
     </div>
   );
 }
@@ -456,8 +441,6 @@ export function ChatMessages(props: ChatMessagesProps) {
           bot={bot}
           steps={props.taskSteps[t.taskId]}
           partialText={props.deltas[t.taskId]}
-          cancelling={props.cancellingTaskId === t.taskId}
-          onCancel={props.onCancel}
         />
       ))}
     </>

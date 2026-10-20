@@ -12,6 +12,7 @@ import { BotDetails, type DetailsTab, type RoutineDraft } from './BotDetails';
 import { deliverableTitle, type Deliverable, type DeliverableListing } from '../../src/contracts/deliverable';
 import { ResultsPanel } from './ResultsPanel';
 import { InboxPanel } from './InboxPanel';
+import { StatusBand } from './StatusBand';
 import type { InboxItem } from '../../src/contracts/inbox';
 import { linkNeedsWeb } from './capability-view';
 import { Sidebar } from './Sidebar';
@@ -719,13 +720,11 @@ export function App() {
             taskSteps={taskSteps}
             deltas={deltas}
             retryingTaskId={retryingTaskId}
-            cancellingTaskId={cancellingTaskId}
             onDraft={insertDraft}
             onCreateBot={() => setCreating(true)}
             onOpenBot={switchBot}
             onOpenRoutines={() => { setDetailsTab('Details'); setDetailsOpen(true); setWork(undefined); }}
             onRetry={id => void retryReply(id)}
-            onCancel={id => void cancelTask(id)}
             onResend={content => void sendContent(content, true)}
             onRecall={current.status === 'active' ? setRecalling : undefined}
             onOpenModels={() => openSettings('usage')}
@@ -747,6 +746,15 @@ export function App() {
         {!chat && <p className="muted loading">正在加载聊天…</p>}
       </div>
       <div className="composer-area">
+        {current && chat?.bot.botId === selected && (
+          <StatusBand
+            bot={current}
+            tasks={chat.tasks}
+            steps={taskSteps}
+            cancellingTaskId={cancellingTaskId}
+            onCancel={id => void cancelTask(id)}
+          />
+        )}
         {showJump && (
           <button className="jump-latest" onClick={scrollToLatest}>
             <span aria-hidden="true">↓</span> 回到最新消息

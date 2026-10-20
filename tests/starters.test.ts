@@ -41,7 +41,7 @@ describe('welcome starters', () => {
   function render(target: BotDefinition, extra: Partial<ChatMessagesProps> = {}): string {
     const props: ChatMessagesProps = {
       bot: target, bots: [target], chat: { bot: target, messages: [], tasks: [] }, taskSteps: {}, deltas: {},
-      onDraft() {}, onCreateBot() {}, onOpenBot() {}, onOpenRoutines() {}, onRetry() {}, onCancel() {}, onResend() {},
+      onDraft() {}, onCreateBot() {}, onOpenBot() {}, onOpenRoutines() {}, onRetry() {}, onResend() {},
       onOpenModels() {}, async onConfirmProposal() {}, async onDismissProposal() {}, ...extra,
     };
     return renderToStaticMarkup(createElement(ChatMessages, props));

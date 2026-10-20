@@ -20,7 +20,7 @@ const reply: ChatMessage = { id: 'm2', botId: bot.botId, role: 'assistant', cont
 function render(messages: ChatMessage[], tasks: TaskRecord[], extra: Partial<ChatMessagesProps> = {}): string {
   const props: ChatMessagesProps = {
     bot, bots: [bot], chat: { bot, messages, tasks }, taskSteps: {}, deltas: {},
-    onDraft() {}, onCreateBot() {}, onOpenBot() {}, onOpenRoutines() {}, onRetry() {}, onCancel() {}, onResend() {}, onOpenModels() {},
+    onDraft() {}, onCreateBot() {}, onOpenBot() {}, onOpenRoutines() {}, onRetry() {}, onResend() {}, onOpenModels() {},
     async onConfirmProposal() {}, async onDismissProposal() {}, onRecall() {}, ...extra,
   };
   return renderToStaticMarkup(createElement(ChatMessages, props));

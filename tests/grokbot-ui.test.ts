@@ -464,7 +464,7 @@ describe('built-in free model', () => {
 function chatProps(messages: ChatMessagesProps['chat']['messages'], tasks: TaskRecord[]): ChatMessagesProps {
   return {
     bot: main, bots: [main], chat: { bot: main, messages, tasks }, taskSteps: {}, deltas: {},
-    onDraft() {}, onCreateBot() {}, onOpenBot() {}, onOpenRoutines() {}, onRetry() {}, onCancel() {}, onResend() {},
+    onDraft() {}, onCreateBot() {}, onOpenBot() {}, onOpenRoutines() {}, onRetry() {}, onResend() {},
     onOpenModels() {}, async onConfirmProposal() {}, async onDismissProposal() {},
   };
 }
