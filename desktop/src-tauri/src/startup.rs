@@ -51,7 +51,7 @@ pub enum StartupState {
     },
     /// An update is being confirmed or rolled back before the host may start.
     Updating {
-        message: &'static str,
+        message: String,
     },
     Ready,
 }

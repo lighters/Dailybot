@@ -21,6 +21,9 @@ const TRAY_PREFIX: &str = "正在更新：";
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Stage {
+    /// Before the download: finding the app bundle and the service. Not a listed step, so a failure here does
+    /// not mark the download as failed.
+    Prepare,
     Download,
     Verify,
     StopHost,
@@ -32,6 +35,7 @@ pub enum Stage {
 impl Stage {
     fn tray_label(self) -> &'static str {
         match self {
+            Stage::Prepare => "准备",
             Stage::Download => "下载",
             Stage::Verify => "校验签名",
             Stage::StopHost => "停止后台服务",
@@ -49,6 +53,9 @@ pub trait ProgressSink {
     fn downloaded(&self, chunk: u64, total: Option<u64>);
     /// Only ever true while downloading.
     fn cancel_requested(&self) -> bool;
+    /// Ends the cancellable part and enters `Verify`, atomically with accepting a cancel: false when a cancel
+    /// was accepted first, which the caller must honour since nothing has been written yet.
+    fn leave_download(&self) -> bool;
 }
 
 /// Serialized for the update page as `{ version, stage, received, total, cancellable, error, cancelled }`.
@@ -68,10 +75,10 @@ impl ApplyProgress {
     fn new(version: &str) -> Self {
         ApplyProgress {
             version: version.to_string(),
-            stage: Stage::Download,
+            stage: Stage::Prepare,
             received: 0,
             total: None,
-            cancellable: true,
+            cancellable: false,
             error: None,
             cancelled: false,
         }
@@ -162,6 +169,26 @@ impl ProgressSink for AppProgress {
         let cancellable = with_state(&self.0, |state| state.cancellable).unwrap_or(false);
         cancellable && self.0.state::<Progress>().cancel.load(Ordering::SeqCst)
     }
+
+    fn leave_download(&self) -> bool {
+        let progress = self.0.state::<Progress>();
+        // Same lock as cancel_update: a cancel is either seen here or refused there, never accepted and lost.
+        let entered = with_state(&self.0, |state| {
+            if progress.cancel.load(Ordering::SeqCst) {
+                return None;
+            }
+            state.enter(Stage::Verify);
+            Some(state.clone())
+        });
+        match entered {
+            Some(Some(state)) => {
+                mirror_on_tray(&self.0, &state);
+                true
+            }
+            Some(None) => false,
+            None => true,
+        }
+    }
 }
 
 /// Starts tracking an accepted update and opens the window.
@@ -190,6 +217,11 @@ pub fn cancelled(app: &AppHandle) {
 /// An update is running: the tray line reopens this window instead of the update prompt.
 pub fn active(app: &AppHandle) -> bool {
     with_state(app, |state| state.active()).unwrap_or(false)
+}
+
+/// The visible window follows an update that is running or failed, so it is where that outcome is shown.
+pub fn window_tracks_update(app: &AppHandle) -> bool {
+    window_visible(app) && with_state(app, |state| !state.cancelled).unwrap_or(false)
 }
 
 /// Whether the user can see an error shown in the window; otherwise a dialog has to show it.
@@ -243,6 +275,9 @@ mod tests {
     #[test]
     fn only_the_download_stage_can_be_cancelled() {
         let mut state = ApplyProgress::new("0.20261020.2");
+        assert_eq!(state.stage, Stage::Prepare);
+        assert!(!state.cancellable);
+        state.enter(Stage::Download);
         assert!(state.cancellable);
         for stage in [
             Stage::Verify,
@@ -259,6 +294,7 @@ mod tests {
     #[test]
     fn download_progress_shows_percent_when_the_size_is_known() {
         let mut state = ApplyProgress::new("0.20261020.2");
+        state.enter(Stage::Download);
         state.add_chunk(42, Some(100));
         assert_eq!(state.tray_text(), "正在更新：下载 42%");
         state.add_chunk(80, Some(100));
@@ -268,6 +304,7 @@ mod tests {
     #[test]
     fn download_progress_shows_bytes_when_the_size_is_unknown() {
         let mut state = ApplyProgress::new("0.20261020.2");
+        state.enter(Stage::Download);
         state.add_chunk(3 * 1_048_576 + 524_288, None);
         assert_eq!(state.tray_text(), "正在更新：下载 3.5 MB");
         state.add_chunk(1, Some(0));
@@ -297,8 +334,8 @@ mod tests {
     #[test]
     fn the_page_receives_camel_case_fields() {
         let json = serde_json::to_value(ApplyProgress::new("0.20261020.2")).unwrap();
-        assert_eq!(json["stage"], "download");
-        assert_eq!(json["cancellable"], true);
+        assert_eq!(json["stage"], "prepare");
+        assert_eq!(json["cancellable"], false);
         assert!(json["total"].is_null());
     }
 }

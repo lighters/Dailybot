@@ -45,7 +45,9 @@ const DOWNLOAD_FAILED: &str = "下载更新失败";
 const SIGNATURE_FAILED: &str = "更新包签名校验未通过";
 /// How often a running download checks for a cancel.
 const CANCEL_POLL_MS: u64 = 100;
-const CONFIRMING: &str = "正在确认新版本…（最多 60 秒）";
+const CONFIRMING_PREFIX: &str = "正在确认新版本…（最多 ";
+const CONFIRMING_SUFFIX: &str = " 秒）";
+const MS_PER_SECOND: u64 = 1000;
 const ROLLING_BACK: &str = "更新失败，正在回退…";
 const MARKER_FAILED: &str = "无法写入更新记录";
 const SNAPSHOT_FAILED: &str = "无法备份数据目录";
@@ -122,10 +124,13 @@ pub enum RecoveryNotice {
 }
 
 impl RecoveryNotice {
-    pub fn message(self) -> &'static str {
+    pub fn message(self) -> String {
         match self {
-            RecoveryNotice::Confirming => CONFIRMING,
-            RecoveryNotice::RollingBack => ROLLING_BACK,
+            RecoveryNotice::Confirming => format!(
+                "{CONFIRMING_PREFIX}{}{CONFIRMING_SUFFIX}",
+                UPDATE_CONFIRM_TIMEOUT_MS / MS_PER_SECOND
+            ),
+            RecoveryNotice::RollingBack => ROLLING_BACK.to_string(),
         }
     }
 }
@@ -551,6 +556,39 @@ enum DownloadEvent {
     Done(Result<Vec<u8>, ()>),
 }
 
+/// Turns the download task's events into progress, and aborts the task on a cancel. A cancel is honoured up to
+/// the moment `leave_download` hands over to the signature check; after that the page refuses it.
+fn watch_download(
+    events: &mpsc::Receiver<DownloadEvent>,
+    abort: impl FnOnce(),
+    progress: &dyn ProgressSink,
+    poll: Duration,
+) -> Result<Vec<u8>, ApplyError> {
+    let mut verifying = false;
+    loop {
+        if !verifying && progress.cancel_requested() {
+            abort();
+            return Err(ApplyError::Cancelled);
+        }
+        match events.recv_timeout(poll) {
+            Ok(DownloadEvent::Chunk(chunk, total)) => progress.downloaded(chunk, total),
+            Ok(DownloadEvent::Received) => {
+                if !progress.leave_download() {
+                    abort();
+                    return Err(ApplyError::Cancelled);
+                }
+                verifying = true;
+            }
+            Ok(DownloadEvent::Done(Ok(bytes))) => return Ok(bytes),
+            Ok(DownloadEvent::Done(Err(()))) | Err(RecvTimeoutError::Disconnected) => {
+                let reason = if verifying { SIGNATURE_FAILED } else { DOWNLOAD_FAILED };
+                return Err(ApplyError::Failed(reason.to_string()));
+            }
+            Err(RecvTimeoutError::Timeout) => {}
+        }
+    }
+}
+
 impl Package for UpdatePackage {
     /// The download runs as a task this thread can abort; the plugin's callbacks arrive over a channel.
     fn download(&self, progress: &dyn ProgressSink) -> Result<Vec<u8>, ApplyError> {
@@ -571,26 +609,12 @@ impl Package for UpdatePackage {
                 .await;
             let _ = sender.send(DownloadEvent::Done(result.map_err(|_| ())));
         });
-        let mut verifying = false;
-        loop {
-            if !verifying && progress.cancel_requested() {
-                task.abort();
-                return Err(ApplyError::Cancelled);
-            }
-            match events.recv_timeout(Duration::from_millis(CANCEL_POLL_MS)) {
-                Ok(DownloadEvent::Chunk(chunk, total)) => progress.downloaded(chunk, total),
-                Ok(DownloadEvent::Received) => {
-                    verifying = true;
-                    progress.stage(Stage::Verify);
-                }
-                Ok(DownloadEvent::Done(Ok(bytes))) => return Ok(bytes),
-                Ok(DownloadEvent::Done(Err(()))) | Err(RecvTimeoutError::Disconnected) => {
-                    let reason = if verifying { SIGNATURE_FAILED } else { DOWNLOAD_FAILED };
-                    return Err(ApplyError::Failed(reason.to_string()));
-                }
-                Err(RecvTimeoutError::Timeout) => {}
-            }
-        }
+        watch_download(
+            &events,
+            || task.abort(),
+            progress,
+            Duration::from_millis(CANCEL_POLL_MS),
+        )
     }
 
     fn install(&self, bytes: &[u8]) -> Result<(), String> {
@@ -749,8 +773,9 @@ fn any_window_focused(app: &AppHandle) -> bool {
 /// Called when the app comes to the front. The result stays on disk until its dialog has been dismissed, so one
 /// missed while the app was in the background, or closed, is shown on the next activation or launch.
 pub fn show_result(app: &AppHandle) {
-    // The open update window already shows the outcome of the update it is tracking.
-    if progress::window_visible(app) {
+    // While the open update window tracks an update (running or failed), it shows that update's outcome; a
+    // result waiting from before then shows on a later activation. After a cancel results show normally.
+    if progress::window_tracks_update(app) {
         return;
     }
     let updates = app.state::<Updates>();
@@ -785,6 +810,13 @@ fn show_result_if_active(app: &AppHandle) {
 
 /// Shows the kept result line instead of the check's own status when `kept_line_use` says so; returns whether
 /// the found update must stay in `available` to back the line's retry entry, or None when nothing was shown.
+/// Checks keep running during an update; they must not overwrite the line that shows its progress.
+fn set_status(app: &AppHandle, text: &str, actionable: bool) {
+    if !progress::active(app) {
+        tray::set_update_status(app, text, actionable);
+    }
+}
+
 fn show_kept_line(app: &AppHandle, found: Option<(&str, bool)>, manual: bool, token_problem: bool) -> Option<bool> {
     let updates = app.state::<Updates>();
     let mut kept = lock(&updates.result_line);
@@ -795,7 +827,7 @@ fn show_kept_line(app: &AppHandle, found: Option<(&str, bool)>, manual: bool, to
             None
         }
         KeptLineUse::Show { backs_retry } => {
-            tray::set_update_status(app, &line.text, line.retry && backs_retry);
+            set_status(app, &line.text, line.retry && backs_retry);
             Some(backs_retry)
         }
     }
@@ -861,7 +893,7 @@ fn show_info(app: &AppHandle, message: &str) {
 fn refresh(app: &AppHandle, manual: bool) {
     let updates = app.state::<Updates>();
     if manual {
-        tray::set_update_status(app, CHECKING, false);
+        set_status(app, CHECKING, false);
     }
     match tauri::async_runtime::block_on(check(app, manual)) {
         CheckResult::Available(update) => {
@@ -879,13 +911,13 @@ fn refresh(app: &AppHandle, manual: bool) {
                 if !retrying {
                     *lock(&updates.available) = None;
                     *lock(&updates.last_error) = None;
-                    tray::set_update_status(app, &format!("{version}{SKIPPED_SUFFIX}"), false);
+                    set_status(app, &format!("{version}{SKIPPED_SUFFIX}"), false);
                 }
                 return;
             }
             *lock(&updates.available) = Some(*update);
             *lock(&updates.last_error) = None;
-            tray::set_update_status(app, &format!("{AVAILABLE_PREFIX}{version}"), true);
+            set_status(app, &format!("{AVAILABLE_PREFIX}{version}"), true);
             let notified = lock(&updates.notified_version).replace(version.clone());
             if notified.as_deref() != Some(version.as_str()) {
                 notify(app, &format!("{FOUND_PREFIX}{version}"));
@@ -898,7 +930,7 @@ fn refresh(app: &AppHandle, manual: bool) {
             *lock(&updates.available) = None;
             *lock(&updates.last_error) = None;
             if show_kept_line(app, None, manual, false).is_none() {
-                tray::set_update_status(app, UP_TO_DATE, false);
+                set_status(app, UP_TO_DATE, false);
             }
             if manual {
                 show_info(app, UP_TO_DATE);
@@ -910,9 +942,9 @@ fn refresh(app: &AppHandle, manual: bool) {
             let token_problem = matches!(error, FeedError::NoToken | FeedError::Unauthorized);
             // A failed re-check does not hide an update that was already found this run.
             match available {
-                Some(version) => tray::set_update_status(app, &format!("{AVAILABLE_PREFIX}{version}"), true),
+                Some(version) => set_status(app, &format!("{AVAILABLE_PREFIX}{version}"), true),
                 None if show_kept_line(app, None, manual, token_problem).is_some() => {}
-                None => tray::set_update_status(app, message, false),
+                None => set_status(app, message, false),
             }
             let previous = lock(&updates.last_error).replace(error.clone());
             // A missing token is shown in the tray only; it is the normal state until the user sets one.
@@ -941,11 +973,11 @@ fn report_apply_failure(app: &AppHandle, label: &str, error: &str) {
     });
     notify(app, error);
     match failure_display(progress::window_visible(app), recorded.is_some()) {
-        FailureDisplay::Window => {
-            if let (Some(root), Some(result)) = (root, recorded) {
-                clear_result_if_shown(&root, &result);
-            }
-        }
+        FailureDisplay::Window => match (root, recorded) {
+            (Some(root), Some(result)) => clear_result_if_shown(&root, &result),
+            // Without a record no result line replaced the progress text on the tray.
+            _ => tray::set_update_status(app, label, true),
+        },
         FailureDisplay::ResultDialog => show_result(app),
         FailureDisplay::ErrorDialog => {
             // The record could not be written, so the dialog must not depend on it.
@@ -1087,6 +1119,11 @@ mod tests {
         fn cancel_requested(&self) -> bool {
             self.script.cancel_after_chunk == Some(self.chunks.get())
         }
+
+        fn leave_download(&self) -> bool {
+            self.events.borrow_mut().push("Verify".to_string());
+            true
+        }
     }
 
     impl Package for Fake {
@@ -1098,7 +1135,7 @@ mod tests {
                     return Err(ApplyError::Cancelled);
                 }
             }
-            progress.stage(Stage::Verify);
+            progress.leave_download();
             Ok(b"package".to_vec())
         }
 
@@ -1220,6 +1257,114 @@ mod tests {
         );
     }
 
+    /// Drives the real download loop; the plugin's task is replaced by events already in the channel.
+    #[derive(Default)]
+    struct LoopSink {
+        events: RefCell<Vec<String>>,
+        chunks: Cell<usize>,
+        cancel_after_chunk: Option<usize>,
+        /// A cancel accepted just as the last byte arrived, before the loop handled `Received`.
+        cancel_at_received: bool,
+    }
+
+    impl ProgressSink for LoopSink {
+        fn stage(&self, stage: Stage) {
+            self.events.borrow_mut().push(format!("{stage:?}"));
+        }
+
+        fn downloaded(&self, chunk: u64, total: Option<u64>) {
+            self.chunks.set(self.chunks.get() + 1);
+            self.events.borrow_mut().push(format!("chunk {chunk}/{total:?}"));
+        }
+
+        fn cancel_requested(&self) -> bool {
+            self.cancel_after_chunk == Some(self.chunks.get())
+        }
+
+        fn leave_download(&self) -> bool {
+            if self.cancel_at_received {
+                return false;
+            }
+            self.events.borrow_mut().push("Verify".to_string());
+            true
+        }
+    }
+
+    fn watch(events: Vec<DownloadEvent>, sink: &LoopSink) -> (Result<Vec<u8>, ApplyError>, bool) {
+        let (sender, receiver) = mpsc::channel();
+        for event in events {
+            sender.send(event).unwrap();
+        }
+        drop(sender);
+        let aborted = Cell::new(false);
+        let outcome = watch_download(&receiver, || aborted.set(true), sink, Duration::from_millis(1));
+        (outcome, aborted.get())
+    }
+
+    #[test]
+    fn download_loop_reports_chunks_then_verify_and_returns_the_bytes() {
+        let sink = LoopSink::default();
+        let events = vec![
+            DownloadEvent::Chunk(4, Some(8)),
+            DownloadEvent::Chunk(4, Some(8)),
+            DownloadEvent::Received,
+            DownloadEvent::Done(Ok(b"package".to_vec())),
+        ];
+        let (outcome, aborted) = watch(events, &sink);
+        assert_eq!(outcome, Ok(b"package".to_vec()));
+        assert!(!aborted);
+        assert_eq!(
+            *sink.events.borrow(),
+            vec!["chunk 4/Some(8)", "chunk 4/Some(8)", "Verify"]
+        );
+    }
+
+    #[test]
+    fn download_loop_aborts_the_task_when_cancelled_between_chunks() {
+        let sink = LoopSink {
+            cancel_after_chunk: Some(1),
+            ..LoopSink::default()
+        };
+        let events = vec![
+            DownloadEvent::Chunk(4, Some(8)),
+            DownloadEvent::Chunk(4, Some(8)),
+            DownloadEvent::Received,
+        ];
+        let (outcome, aborted) = watch(events, &sink);
+        assert_eq!(outcome, Err(ApplyError::Cancelled));
+        assert!(aborted);
+        assert_eq!(*sink.events.borrow(), vec!["chunk 4/Some(8)"]);
+    }
+
+    #[test]
+    fn a_cancel_accepted_as_the_download_ends_is_not_lost() {
+        let sink = LoopSink {
+            cancel_at_received: true,
+            ..LoopSink::default()
+        };
+        let events = vec![DownloadEvent::Received, DownloadEvent::Done(Ok(b"package".to_vec()))];
+        let (outcome, aborted) = watch(events, &sink);
+        assert_eq!(outcome, Err(ApplyError::Cancelled));
+        assert!(aborted);
+        assert!(!sink.events.borrow().contains(&"Verify".to_string()));
+    }
+
+    #[test]
+    fn a_failure_after_the_last_byte_is_a_signature_failure() {
+        let sink = LoopSink::default();
+        let (outcome, _) = watch(vec![DownloadEvent::Received, DownloadEvent::Done(Err(()))], &sink);
+        assert_eq!(outcome, Err(ApplyError::Failed(SIGNATURE_FAILED.to_string())));
+    }
+
+    #[test]
+    fn a_task_that_ends_before_the_last_byte_is_a_download_failure() {
+        let sink = LoopSink::default();
+        let (outcome, _) = watch(vec![DownloadEvent::Chunk(4, None)], &sink);
+        assert_eq!(outcome, Err(ApplyError::Failed(DOWNLOAD_FAILED.to_string())));
+        let (failed, _) = watch(vec![DownloadEvent::Done(Err(()))], &LoopSink::default());
+        assert_eq!(failed, Err(ApplyError::Failed(DOWNLOAD_FAILED.to_string())));
+    }
+
     #[test]
     fn cancelling_during_the_download_changes_nothing() {
         let world = world(Script {
@@ -1252,6 +1397,14 @@ mod tests {
         assert_eq!(failure_display(true, false), FailureDisplay::Window);
         assert_eq!(failure_display(false, true), FailureDisplay::ResultDialog);
         assert_eq!(failure_display(false, false), FailureDisplay::ErrorDialog);
+    }
+
+    #[test]
+    fn the_confirm_notice_names_the_real_timeout() {
+        assert_eq!(RecoveryNotice::Confirming.message(), "正在确认新版本…（最多 60 秒）");
+        assert!(RecoveryNotice::Confirming
+            .message()
+            .contains(&(UPDATE_CONFIRM_TIMEOUT_MS / MS_PER_SECOND).to_string()));
     }
 
     #[test]

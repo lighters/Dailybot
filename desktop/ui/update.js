@@ -13,6 +13,7 @@ const MARKS = { done: '✓', active: '•', failed: '✕', pending: '' };
 const TITLE_RUNNING = '正在更新到 ';
 const TITLE_FAILED = '更新失败';
 const TITLE_CANCELLED = '已取消更新';
+const NOTE_PREPARING = '正在准备更新…';
 const NOTE_CANCELLABLE = '下载期间可以取消，不会改动任何东西。关闭这个窗口不会中断更新。';
 const NOTE_LOCKED =
   '后台服务已停止，更新必须完成或自动回退，所以不能再取消。关闭这个窗口不会中断更新。';
@@ -20,10 +21,14 @@ const NOTE_VERIFYING = '下载已完成，正在校验，已不能取消。';
 const NOTE_RESTARTING = 'Dailybot 即将重新启动，并在启动页确认新版本。';
 const NOTE_CANCELLED = '没有做任何改动，可以关闭这个窗口；菜单栏仍可再次更新。';
 const NOTE_FAILED = '这个结果也会显示在菜单栏的更新状态中。';
+const NOTE_CANCELLING = '正在取消，下载会在片刻内停止…';
+const NOTE_CANCEL_REFUSED = '下载刚好完成，已开始校验，不能再取消。';
 const UNREACHABLE = '无法读取更新进度';
 
 const invoke = window.__TAURI__.core.invoke;
 const byId = (id) => document.getElementById(id);
+// The shell's answer to the last cancel press: 'accepted', 'refused' or null.
+let cancelAnswer = null;
 
 function megabytes(bytes) {
   return (bytes / BYTES_PER_MB).toFixed(1);
@@ -84,6 +89,10 @@ function renderBar(state) {
 function note(state) {
   if (state.error) return NOTE_FAILED;
   if (state.cancelled) return NOTE_CANCELLED;
+  if (cancelAnswer === 'accepted') return NOTE_CANCELLING;
+  if (cancelAnswer === 'refused' && state.stage === 'verify') return NOTE_CANCEL_REFUSED;
+  // 'prepare' is not a listed step: every step stays pending, and a failure there marks none of them.
+  if (state.stage === 'prepare') return NOTE_PREPARING;
   if (state.stage === 'download') return NOTE_CANCELLABLE;
   if (state.stage === 'verify') return NOTE_VERIFYING;
   if (state.stage === 'restart') return NOTE_RESTARTING;
@@ -92,6 +101,8 @@ function note(state) {
 
 function render(state) {
   if (!state) return;
+  // The window lives on between updates in one run; a finished one must not colour the next.
+  if (state.cancelled || state.error) cancelAnswer = null;
   byId('title').textContent = state.error
     ? TITLE_FAILED
     : state.cancelled
@@ -103,7 +114,8 @@ function render(state) {
   error.textContent = state.error ?? '';
   error.hidden = !state.error;
   byId('note').textContent = note(state);
-  byId('cancel').hidden = !state.cancellable || Boolean(state.error) || state.cancelled;
+  byId('cancel').hidden =
+    !state.cancellable || Boolean(state.error) || state.cancelled || cancelAnswer === 'accepted';
 }
 
 async function poll() {
@@ -118,7 +130,9 @@ async function poll() {
 byId('cancel').addEventListener('click', async () => {
   byId('cancel').disabled = true;
   try {
-    await invoke('cancel_update');
+    cancelAnswer = (await invoke('cancel_update')) ? 'accepted' : 'refused';
+  } catch (error) {
+    byId('note').textContent = `${UNREACHABLE}：${error}`;
   } finally {
     byId('cancel').disabled = false;
   }
