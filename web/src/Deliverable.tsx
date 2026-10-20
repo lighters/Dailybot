@@ -16,9 +16,12 @@ type DeliverableCardProps = {
   deliverable?: Deliverable;
   onSchedule?: (task: TaskRecord) => void;
   onRevise?: (deliverable: Deliverable) => void;
+  /** This result is already a Library note (R2-09). */
+  savedToLibrary?: boolean;
+  onSaveToLibrary?: (task: TaskRecord) => void;
 };
 
-export function DeliverableCard({ task, deliverable, onSchedule, onRevise }: DeliverableCardProps) {
+export function DeliverableCard({ task, deliverable, onSchedule, onRevise, savedToLibrary, onSaveToLibrary }: DeliverableCardProps) {
   const [downloaded, setDownloaded] = useState<string>();
   const response = task.response;
   // A saved-plan confirmation already has its plan receipt; it is not a result to hand over.
@@ -42,6 +45,11 @@ export function DeliverableCard({ task, deliverable, onSchedule, onRevise }: Del
         </a>
         {deliverable && onRevise && (
           <button type="button" className="task-artifact-copy" onClick={() => onRevise(deliverable)}>继续修改</button>
+        )}
+        {savedToLibrary ? (
+          <span className="deliverable-saved">已存入资料</span>
+        ) : deliverable && onSaveToLibrary && (
+          <button type="button" className="task-artifact-copy" onClick={() => onSaveToLibrary(task)}>存入资料</button>
         )}
         {onSchedule && (
           <button type="button" className="task-artifact-copy" onClick={() => onSchedule(task)}>按此方式定时做</button>

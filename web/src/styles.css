@@ -860,6 +860,8 @@ button:hover:not(:disabled){background-color:var(--surface-2)}
   font-size:11px;
 }
 .task-artifact-copy:hover{background:var(--accent-soft)}
+.deliverable-saved{padding:7px 10px;color:var(--text-2);font-size:11px}
+.deliverable-saved::before{content:"✓ "}
 @media(max-width:800px){
   .task-artifact-copy{min-height:36px}
 }

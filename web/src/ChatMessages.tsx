@@ -68,6 +68,9 @@ export type ChatMessagesProps = {
   /** Results by task id, so a card can show its version and offer 继续修改. */
   deliverables?: Record<string, Deliverable>;
   onRevise?: (deliverable: Deliverable) => void;
+  /** Task ids of results already saved as Library notes. */
+  savedResults?: ReadonlySet<string>;
+  onSaveToLibrary?: (task: TaskRecord) => void;
   onConfirmProposal: (proposalId: string) => Promise<void>;
   onDismissProposal: (proposalId: string) => Promise<void>;
   /** A question card was answered or skipped; the chat reloads to show the follow-up. */
@@ -301,6 +304,8 @@ function MessageItem(props: ChatMessagesProps & { message: ChatMessage }) {
           deliverable={props.deliverables?.[record.taskId]}
           onSchedule={record.messageRecalledAt ? undefined : props.onScheduleFrom}
           onRevise={record.messageRecalledAt ? undefined : props.onRevise}
+          savedToLibrary={props.savedResults?.has(record.taskId)}
+          onSaveToLibrary={record.messageRecalledAt ? undefined : props.onSaveToLibrary}
         />
       )}
       {/* The reply introduces the card, so the card follows it. */}

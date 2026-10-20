@@ -525,6 +525,13 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
       title: { type: 'string', minLength: 1, maxLength: 120 }, content: { type: 'string', minLength: 1, maxLength: 12000 }, requestId,
     },
   } } }, async (request, reply) => reply.code(201).send(app.workspace.addLibrary(request.params.id, request.body)));
+  server.post<{ Params: { id: string }; Body: { taskId: string } }>('/api/bots/:id/library/from-result', { schema: { body: {
+    type: 'object', additionalProperties: false, required: ['taskId'],
+    properties: { taskId: { type: 'string', minLength: 1, maxLength: 80 } },
+  } } }, async (request, reply) => {
+    const { note, created } = app.library.saveResult(request.params.id, request.body.taskId);
+    return reply.code(created ? 201 : 200).send(note);
+  });
   server.delete<{ Params: { id: string; entryId: string } }>('/api/bots/:id/library/:entryId', async request =>
     app.library.delete(request.params.id, request.params.entryId));
   server.get<{ Params: { id: string; entryId: string } }>('/api/bots/:id/library/:entryId', async request =>

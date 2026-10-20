@@ -68,6 +68,8 @@ function validatedSource(store: ProductStore, botId: string, source: RoutineSour
 export interface LibraryNote {
   id: string; botId: string; title: string; content: string; createdAt: string; revision?: number; updatedAt?: string; fileName?: string;
   document?: LibraryDocument;
+  /** Saved from a result (R2-09): which reply and which version it was. */
+  fromResult?: { taskId: string; version: number };
 }
 export type RoutineAction = 'create' | 'list' | 'pause' | 'resume' | 'update' | 'delete';
 export interface RoutineArguments {

@@ -1,5 +1,5 @@
 import { newRequestId } from './request-id';
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { BotActivity, BotAttachment, BotCapabilities, BotDefinition, LiveOutcome, TaskRecord } from '../../src/contracts/domain';
 import type { TaskStep } from '../../src/contracts/events.js';
 import { api, readFreeModelOffer } from './api';
@@ -78,6 +78,7 @@ export function App() {
   const [theme, setTheme] = useState(readTheme);
   const closePlus = useCallback(() => setPlusOpen(false), []);
   const [library, setLibrary] = useState<ContextNote[]>([]);
+  const savedResults = useMemo(() => new Set(library.flatMap(note => note.fromResult ? [note.fromResult.taskId] : [])), [library]);
   // undefined = the default (newest six); an array is the user's explicit choice for the next message only.
   const [selectedNoteIds, setSelectedNoteIds] = useState<string[]>();
   const [chooserOpen, setChooserOpen] = useState(false);
@@ -453,6 +454,16 @@ export function App() {
     }
   }
   function switchBot(id: string) { setSelected(id); setMobileNav(false); setError(''); }
+  async function saveToLibrary(task: TaskRecord) {
+    const id = task.botId;
+    setError('');
+    try {
+      await api(`/api/bots/${id}/library/from-result`, { taskId: task.taskId });
+      await loadBotContext(id);
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }
   function reviseFrom(deliverable: Deliverable) {
     setRevision(deliverable);
     composerInput.current?.focus();
@@ -759,6 +770,8 @@ export function App() {
             onScheduleFrom={current.status === 'active' ? scheduleFrom : undefined}
             deliverables={botDeliverables}
             onRevise={current.status === 'active' ? reviseFrom : undefined}
+            savedResults={savedResults}
+            onSaveToLibrary={current.status === 'active' ? task => void saveToLibrary(task) : undefined}
             onConfirmProposal={handleConfirmProposal}
             onDismissProposal={handleDismissProposal}
             onQuestionSettled={refresh}
