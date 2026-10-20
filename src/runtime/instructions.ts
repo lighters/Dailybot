@@ -255,6 +255,8 @@ export function buildConversationInstructions(options: {
 
   parts.push(
     '若工具返回 proposed，说明该操作已转为待确认提议，须明确告知用户已生成待确认操作，不要声称已执行。',
+    // history holds earlier cards; a model that copies one claims a card this turn never made.
+    '本轮没有调用工具，就不能说已生成待确认操作或已执行；history 里的操作卡属于以前的请求，本轮要做就再调用一次工具。',
     '若工具返回 rejected，说明未满足执行条件或被守卫拦截，须如实告知用户原因。'
   );
 

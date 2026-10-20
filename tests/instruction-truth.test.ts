@@ -186,3 +186,9 @@ test('the routine instruction names every supported schedule, including one-off 
   expect(text).toContain('interval');
   expect(text).toContain('calendar');
 });
+
+test('a confirmation card is only claimed when a tool call in this turn returned proposed', () => {
+  const task = chatTask('请创建一次性提醒');
+  const text = buildConversationInstructions({ ...BASE, task, toolNames: ['manage_routine'] });
+  expect(text).toContain('本轮没有调用工具，就不能说已生成待确认操作或已执行');
+});
