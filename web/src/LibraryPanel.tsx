@@ -43,7 +43,7 @@ const WEEK_DAYS = 7;
 const shanghaiDay = (value: Date) => value.toLocaleDateString('zh-CN', { timeZone: 'Asia/Shanghai' });
 const changedAt = (note: LibraryEntry) => note.updatedAt ?? note.createdAt;
 
-export type LibraryGroup = { label: '今天' | '本周' | '更早'; entries: LibraryEntry[] };
+type LibraryGroup = { label: '今天' | '本周' | '更早'; entries: LibraryEntry[] };
 
 /** Groups by last change on the Shanghai calendar, newest first, like Grok Bot's Library. */
 export function groupByRecency(entries: readonly LibraryEntry[], now: Date): LibraryGroup[] {

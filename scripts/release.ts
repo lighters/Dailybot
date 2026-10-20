@@ -258,14 +258,17 @@ function main(): void {
 
   const scratch = mkdtempSync(join(tmpdir(), 'dailybot-release-'));
   const progress: PublishProgress = { tagCreated: false, tagPushed: false, releaseCreated: false };
+  let failed = false;
   try {
     publish(version, tag, env.headSha, scratch, now, progress);
   } catch (error) {
     console.error(`发布失败：${error instanceof Error ? error.message : String(error)}`);
-    if (!cleanupFailedRelease(tag, progress)) process.exit(1);
+    failed = !cleanupFailedRelease(tag, progress);
   } finally {
     rmSync(scratch, { recursive: true, force: true });
   }
+  // Exiting inside catch would skip finally and leave the scratch notes and manifest behind.
+  if (failed) process.exit(1);
 
   const differences = verify(version, tag, env.headSha);
   if (differences.length > 0) {

@@ -9,10 +9,8 @@ import { eventsTouch, subscribeProductEvents } from './events';
 import { Icon } from './icons';
 import { LibraryPanel, type LibraryEntry } from './LibraryPanel';
 import { MemorySection } from './MemorySection';
-import { TaskArtifacts } from './TaskArtifacts';
 import { ComputerPanel } from './ComputerStatus';
-import { ModelUsageBadge } from './ModelUsage';
-import { TaskOutcome, RoutineExecution, routineRunLabel, taskOutcome, friendlyTaskError, taskDisplayPrompt } from './task-outcome';
+import { TaskOutcome, routineRunLabel } from './task-outcome';
 
 type Schedule =
   | { kind: 'interval'; intervalMinutes: number }
