@@ -12,7 +12,7 @@ import {
 import { randomBytes } from 'node:crypto';
 import { basename, dirname, join } from 'node:path';
 import { readBuildInfo, type BuildInfo } from '../app/build-info.js';
-import type { HealthReport } from '../app/health.js';
+import { instanceId, type HealthReport } from '../app/health.js';
 import { tryAcquireHostLock } from '../app/host-lock.js';
 import { launchctlArgs, parseLaunchctlPrint, type LaunchdState, type ServiceRunner } from './launchctl.js';
 import { rotateLog, tailLines } from './logs.js';
@@ -32,6 +32,7 @@ const NEED_BUILD = '请先运行 pnpm build';
 const NEED_NODE = '需要 Node 24.19 或更高版本';
 const PORT_TAKEN = `端口 ${SERVICE_PORT} 已被其他程序占用`;
 const DATA_LOCKED = 'Dailybot 数据目录已由另一个宿主占用';
+const FOREIGN_HOST = '这个端口上运行的是另一个 Dailybot（不是这个安装的数据目录），可能属于这台 Mac 上的其他用户';
 const CHOOSE_IMPORT = '请使用 --import-dev-data 或 --no-import 明确选择';
 const DEV_RUNNING = '请先停止正在使用 .dailybot 的 pnpm dev';
 const NOT_INSTALLED = '服务未安装';
@@ -74,6 +75,8 @@ export interface ServiceStatus {
   lastExitCode: number | null;
   port: number;
   dataDir: string;
+  /** The instance id this install's host reports in /api/health; the desktop client checks it. */
+  instance: string;
   lan: boolean;
   source: ServiceSource;
   /** The payload root the installed definition runs from, so a client can tell whether the service is its own. */
@@ -182,7 +185,12 @@ export class ServiceManager {
     const state = await this.launchdState();
     const running = state.loaded && state.pid !== undefined;
     const port = config?.port ?? SERVICE_PORT;
-    const health = running ? await this.deps.fetchHealth(port) : null;
+    const dataDir = config?.dataDir ?? this.paths.dataDir;
+    const instance = instanceId(dataDir);
+    const answered = running ? await this.deps.fetchHealth(port) : null;
+    // Another install's host is never reported as ours; a host from before instances existed is trusted as before.
+    const foreign = answered?.instance !== undefined && answered.instance !== instance;
+    const health = foreign ? null : answered;
     const builtVersion = readBuildInfo(join(this.deps.repoRoot, 'dist'));
     const version = health?.version ?? null;
     const restartNeeded =
@@ -197,7 +205,8 @@ export class ServiceManager {
       pid: state.pid ?? null,
       lastExitCode: state.loaded && !running ? (state.lastExitCode ?? null) : null,
       port,
-      dataDir: config?.dataDir ?? this.paths.dataDir,
+      dataDir,
+      instance,
       lan: config?.lan ?? false,
       source: (config?.repoRoot ?? this.deps.repoRoot).includes(APP_PAYLOAD_MARKER) ? 'app' : 'repo',
       payloadRoot: config?.repoRoot ?? null,
@@ -206,7 +215,7 @@ export class ServiceManager {
       restartNeeded,
       health,
       logs: { stdout: this.paths.stdoutLog, stderr: this.paths.stderrLog },
-      problems: config && this.hasStalePaths(config) ? [STALE_PATHS] : [],
+      problems: [...(config && this.hasStalePaths(config) ? [STALE_PATHS] : []), ...(foreign ? [FOREIGN_HOST] : [])],
     };
   }
 

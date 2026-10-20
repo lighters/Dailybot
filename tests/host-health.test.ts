@@ -1,11 +1,11 @@
 import { afterEach, expect, test } from 'vitest';
-import { existsSync } from 'node:fs';
+import { existsSync, realpathSync, symlinkSync } from 'node:fs';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { openApplication, type Application } from '../src/app/bootstrap.js';
 import { createHttpServer } from '../src/api/routes.js';
-import { computeHealth, parseHealthReport, SCHEDULER_STALL_MS } from '../src/app/health.js';
+import { computeHealth, instanceId, parseHealthReport, SCHEDULER_STALL_MS } from '../src/app/health.js';
 import { tryAcquireHostLock } from '../src/app/host-lock.js';
 import { readBuildInfo } from '../src/app/build-info.js';
 
@@ -29,6 +29,7 @@ const base = {
   schemaVersion: 7,
   activeTasks: 0,
   version: { version: 'dev', commit: 'abc', builtAt: '2026-10-17T09:00:00.000Z', dirty: false },
+  instance: 'test-instance',
 };
 
 test('computeHealth is ok when both schedulers ticked recently', () => {
@@ -74,6 +75,15 @@ test('GET /api/health returns version and scheduler times from a running app', a
   expect(body.schemaVersion).toBeGreaterThan(0);
   expect(typeof body.scheduler.dispatcherTickAt).toBe('string');
   expect(JSON.stringify(body)).not.toContain(dir);
+  // Which install answers: derived from the data directory, without showing the path.
+  expect(body.instance).toBe(instanceId(dir));
+  expect(instanceId(realpathSync(dir))).toBe(instanceId(dir));
+  const link = `${dir}-link`;
+  symlinkSync(dir, link);
+  expect(instanceId(link)).toBe(body.instance);
+  await rm(link, { force: true });
+  expect(instanceId(join(dir, 'other'))).not.toBe(body.instance);
+  expect(parseHealthReport(body)?.instance).toBe(body.instance);
 });
 
 test('unpaired LAN request to /api/health is rejected', async () => {

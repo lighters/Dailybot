@@ -144,6 +144,7 @@ pnpm service restart
 
 ### 常见错误
 
+- `pnpm service status` 的问题里出现“这个端口上运行的是另一个 Dailybot”：端口上的宿主不属于这个安装（常见于同一台 Mac 的另一个用户），状态不会把它当成自己的，桌面客户端也不会打开它；在该端口释放前，本安装的服务起不来（自动换端口见 [方案](../plans/2026-10-20-per-user-port.md)）。
 - 端口 4317 已被其他程序占用：停止手动运行的 `pnpm start` 或其他占用者后重试（`lsof -nP -iTCP:4317 -sTCP:LISTEN` 可查占用进程）。
 - Dailybot 数据目录已由另一个宿主占用：有别的 Dailybot 进程正在使用服务数据目录，先停止它；不要手工删除 `host-lock.sqlite`。
 - 请先停止正在使用 .dailybot 的 pnpm dev：复制开发数据时源目录被 `pnpm dev` 持有，停止后重试，或传 `--no-import`。

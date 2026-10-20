@@ -4,7 +4,7 @@ import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { tryAcquireHostLock } from './host-lock.js';
 import { readBuildInfo } from './build-info.js';
-import { computeHealth } from './health.js';
+import { computeHealth, instanceId } from './health.js';
 import { FileCredentials } from '../models/credentials.js';
 import type { ConnectorPlugin } from '../connectors/framework/contract.js';
 import type { ConnectorFetch } from '../connectors/framework/http.js';
@@ -63,6 +63,7 @@ const LOGIN_SHELL = '/bin/zsh';
 const UPDATES_DIR = join('Library', 'Application Support', 'Dailybot Updates');
 export async function openApplication(options: AppOptions) {
   const dir = resolve(options.dataDir); await mkdir(dir, { recursive: true, mode: 0o700 });
+  const hostInstance = instanceId(dir);
   const lock = tryAcquireHostLock(dir);
   if (!lock) throw new Error('Dailybot 数据目录已由另一个宿主占用');
   const startedAt = new Date();
@@ -208,6 +209,7 @@ export async function openApplication(options: AppOptions) {
         version: buildInfo,
         routineTickAt: workspace.lastTickAt,
         dispatcherTickAt: dispatcher.lastTickAt,
+        instance: hostInstance,
       }),
       metrics: () => ({
         modelRequests: product.calls(),
