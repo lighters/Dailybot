@@ -44,6 +44,11 @@ import type { QuestionService } from '../tasks/questions.js';
 import { WAITING_FOR_ANSWER } from '../contracts/questions.js';
 import { loopGuardHook } from './loop-guard.js';
 
+// What a first-time user sees before a model is connected: not a result, what was asked, and how to make it real.
+const simulatedReplyHead = (bot: string) => `（模拟回复）${bot}现在是模拟模式，没有调用真实模型，所以这不是真实结果。`;
+const SIMULATED_REPLY_NEXT =
+  '连接一个模型后，我会真正处理这件事：读你给的资料、查需要的信息，给出带来源的结果。在左下角账户菜单 → 模型里连接。';
+
 function waitingForAnswer() {
   return { content: [{ type: 'text' as const, text: JSON.stringify({ rejected: true, reason: WAITING_FOR_ANSWER }) }] };
 }
@@ -240,7 +245,6 @@ export class PiAdapter implements RuntimePort {
           )
         );
       }
-      const previous = t.history.filter(m => m.role === 'user').at(-1)?.content;
       const source = t.sourceContext;
       const sourceTime = source
         ? new Date(source.createdAt).toLocaleString('zh-CN', {
@@ -255,13 +259,9 @@ export class PiAdapter implements RuntimePort {
         : '';
       // A rework keeps the previous version's body, so the simulated reply is a result in its own right.
       const basis = source ? `基于 ${sourceTime} 的上一版成果重做（资料：${materials}）：\n\n${source.response}\n\n` : '';
+      const asked = `你交代的是：${t.prompt}\n\n`;
       return fauxAssistantMessage(
-        fauxText(
-          `我是${t.botSnapshot.name}。\n\n模拟模式 · 未调用真实模型或外部工具。\n\n` +
-            `我的职责：${t.botSnapshot.purpose}\n\n收到你的任务：${t.prompt}\n\n${basis}${answered}${remembered}` +
-            `${previous ? `本 Bot 上一条用户消息：${previous}\n\n` : ''}` +
-            '已跑通任务接收、持久化与回复流程。真实分析和工具执行将在后续接入。'
-        )
+        fauxText(`${simulatedReplyHead(t.botSnapshot.name)}\n\n${asked}${basis}${answered}${remembered}${SIMULATED_REPLY_NEXT}`)
       );
     };
     const budget = connectedModels?.budget ?? new RequestBudget(store, hooks);
