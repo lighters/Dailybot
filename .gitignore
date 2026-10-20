@@ -192,3 +192,6 @@ outputs/message-recall/*
 !outputs/header-after-phone-20261020.png
 !outputs/header-plans-open-desktop-20261020.png
 !outputs/header-entries-e2e-20261020.json
+!outputs/inbox-desktop-20261020.png
+!outputs/inbox-phone-20261020.png
+!outputs/inbox-e2e-20261020.json
