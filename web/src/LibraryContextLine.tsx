@@ -35,7 +35,7 @@ export function LibraryContextLine(props: LibraryContextLineProps) {
   return (
     <p className="library-context-line">
       下次发送会附带 {notes.length} 篇资料{attached}：{notes.map(note => `${note.title} v${note.revision ?? 1}`).join('、')}
-      {cut && <span>（超过 {LIBRARY_CONTEXT_CHARACTERS.toLocaleString('en-US')} 字的部分不会发送）</span>}
+      {cut && <span>（超过 {LIBRARY_CONTEXT_CHARACTERS.toLocaleString('en-US')} 字的部分不直接附上，助手需要时会检索全文）</span>}
       {adjust}
     </p>
   );

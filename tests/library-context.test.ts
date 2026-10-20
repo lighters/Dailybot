@@ -3,6 +3,8 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { contextNotes, LIBRARY_CONTEXT_CHARACTERS, LIBRARY_CONTEXT_NOTES } from '../src/contracts/library-context';
 import { LibraryContextLine } from '../web/src/LibraryContextLine';
+import { TaskLibrarySnapshot } from '../web/src/TaskArtifacts';
+import type { TaskRecord } from '../src/contracts/domain';
 
 describe('library context selection', () => {
   it('sends the newest notes, up to the context limit', () => {
@@ -25,7 +27,7 @@ describe('composer library line', () => {
     expect(html).toContain('下次发送会附带 2 篇资料');
     expect(html).toContain('资料 1 v2');
     expect(html).toContain('资料 2 v1');
-    expect(html).toContain('超过 2,000 字的部分不会发送');
+    expect(html).toContain('超过 2,000 字的部分不直接附上，助手需要时会检索全文');
   });
 
   it('stays hidden when the Bot has no material', () => {
@@ -46,6 +48,19 @@ describe('library context line for uploaded documents', () => {
     const html = renderToStaticMarkup(createElement(LibraryContextLine, {
       notes: [{ id: 'd', title: '周报.pdf', content: '预览', revision: 1, document: { characters: 30000 } }],
     }));
-    expect(html).toContain('超过 2,000 字的部分不会发送');
+    expect(html).toContain('超过 2,000 字的部分不直接附上，助手需要时会检索全文');
+  });
+});
+
+describe('task input snapshot', () => {
+  it('names the material the assistant could still search beyond what was attached', () => {
+    const context = [{ id: 'a', title: '纪要', content: '正文', revision: 1, truncated: false }];
+    const snapshot = [
+      { noteId: 'a', revision: 1, title: '纪要', length: 2 },
+      { noteId: 'b', revision: 1, title: '旧备忘', length: 9 },
+    ];
+    const task = { taskId: 't', libraryContext: context, librarySnapshot: snapshot } as unknown as TaskRecord;
+    const html = renderToStaticMarkup(createElement(TaskLibrarySnapshot, { task }));
+    expect(html).toContain('另有 1 篇资料可供助手检索：旧备忘');
   });
 });
