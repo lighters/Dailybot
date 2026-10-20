@@ -37,4 +37,9 @@ export function chatArtifact(task: TaskRecord): { fileName: string; content: str
   ];
   return { fileName: `工作记录-${task.taskId.slice(0, 8)}.md`, content: `${sections.join('\n\n')}\n` };
 }
-export function attachment(fileName: string) { return `attachment; filename="dailybot-download.txt"; filename*=UTF-8''${encodeURIComponent(fileName).replace(/['()*]/gu, c => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)}`; }
+// The ASCII fallback keeps the real extension, so a client that ignores filename* still opens the right app.
+export function attachment(fileName: string) {
+  const extension = /\.[a-z0-9]{1,8}$/iu.exec(fileName)?.[0] ?? '';
+  const encoded = encodeURIComponent(fileName).replace(/['()*]/gu, c => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
+  return `attachment; filename="dailybot-download${extension}"; filename*=UTF-8''${encoded}`;
+}
