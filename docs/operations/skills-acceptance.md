@@ -10,6 +10,7 @@
 - **模型怎么用**：提示词只列已启用技能的名称、适用场景和 id；`use_skill({ skillId })` 读取本任务冻结的全文，没启用的技能读不到。提示词写明技能只说明怎么做，不授予操作或权限；操作守卫仍只认本轮用户原话。
 - **范围**：用户聊天和定时计划的任务可以用；交办出去的子任务、摘要任务不用技能。
 - **助手提议技能**（第二步）：`propose_skill` 只生成“技能草稿”卡，指令须摘自本轮原话、每个任务一张、已提问的任务不能再提议；用户点“保存为技能”才写入技能库，且不会自动启用。
+- **计划按技能执行**（第三步）：计划可指定一个技能（`skillId`），每次运行冻结它（即使没给这个助手启用），提示词要求先读再照做；技能归档后，到点时计划暂停并写明“计划指定的技能已归档或不存在”，换技能或去掉之前不能恢复；改名等其他修改照常。计划的技能不计入助手的 20 个启用上限（同一个技能已启用时只冻结一份）。聊天里的计划工具暂不能设置或去掉技能，修改计划时原有技能保留。
 - **导入 SKILL.md**（第二步）：在浏览器里解析 frontmatter 的 `name`、`description` 与正文，只填进新建表单；文件 256 KB 内、UTF-8，超长或缺字段给出中文原因。保存仍走同样的服务端校验。
 
 ## 证据
@@ -23,10 +24,12 @@
 | 真实运行时：Faux 模型调用 `use_skill`，拿到冻结全文 | 同上（Faux provider） | 通过 |
 | 浏览器 | `scripts/e2e/e2e-skills.mjs`，隔离宿主 4391，合成数据 | 设置里添加技能 → 会议助手详情里打开开关 → 下一条任务冻结《项目晨报（合成）》第 1 版；手机 375px 无横向滚动 |
 
+| 计划指定技能：冻结、指令、归档后暂停、恢复受阻、去掉后可恢复；HTTP 设置与去掉 | `tests/skills.test.ts` | 通过 |
+| 浏览器：计划表单选技能，计划行显示“按技能《…》执行” | `scripts/e2e/e2e-skills.mjs` | 通过 |
 | 技能草稿：确认前不进技能库、确认后进入且不启用、需原话 | `tests/skills.test.ts` | 通过 |
 | SKILL.md 解析与错误 | 同上 | 通过 |
 | 浏览器：草稿卡确认、导入后保存 | `scripts/e2e/seed-skill-draft.mts` + `scripts/e2e/e2e-skill-draft.mjs` | 技能库 0 → 1 → 2 |
 
-截图（合成内容）：[技能草稿卡](../../outputs/skill-draft-pending-desktop-20261021.png)、[SKILL.md 导入后的表单](../../outputs/skill-import-desktop-20261021.png)、[设置 → 技能](../../outputs/skills-settings-desktop-20261021.png)、[助手详情的开关](../../outputs/skills-bot-desktop-20261021.png)、[手机](../../outputs/skills-settings-phone-20261021.png)。
+截图（合成内容）：[技能草稿卡](../../outputs/skill-draft-pending-desktop-20261021.png)、[SKILL.md 导入后的表单](../../outputs/skill-import-desktop-20261021.png)、[计划表单选技能](../../outputs/skills-plan-form-desktop-20261021.png)、[设置 → 技能](../../outputs/skills-settings-desktop-20261021.png)、[助手详情的开关](../../outputs/skills-bot-desktop-20261021.png)、[手机](../../outputs/skills-settings-phone-20261021.png)。
 
-未做：计划引用技能、历史版本恢复、按作用范围限制；真实模型是否在合适时读取技能未验证。
+未做：聊天里的计划工具设置技能、历史版本恢复、按作用范围限制；真实模型是否在合适时读取技能未验证。
