@@ -30,6 +30,15 @@ kill %1
 | `e2e-results.mjs` | issue #7 成果面板与版本 | `results-e2e-*.json` |
 | `e2e-memory.mjs` | G10 可控记忆 | `memory-e2e-*.json` |
 | `e2e-notifications.mjs` | issue #11 计划结果通知（参数：宿主地址、botId、输出前缀） | 设置、左栏、计划卡截图与 JSON（stdout） |
+| `e2e-questions.mjs` | R2-08 提问卡（种子：`seed-questions.mts`，参数：桌面种子、输出目录、手机种子） | `question-card-*` 截图 |
+| `e2e-header.mjs` | 顶栏文字入口 | `header-*` 截图 |
+| `e2e-inbox.mjs` | R2-10 计划结果收件箱 | `inbox-*` 截图 |
+| `e2e-rail.mjs` | 可展开的助手栏 | `rail-*` 截图 |
+| `e2e-search-settings.mjs` | 联网搜索设置 | `search-settings-*` 截图 |
+| `e2e-status-band.mjs` | 输入框上方的状态带（宿主：`slow-host.mts`，参数只有输出目录） | `status-band-*` 截图 |
+| `e2e-result-library.mjs` | R2-09 成果存入资料 | `result-library-*` 截图与 JSON |
+| `e2e-library-draft.mjs` | R2-09 助手写资料草稿（种子：`seed-library-draft.mts`） | `library-draft-*` 截图与 JSON |
+| `e2e-sweep.mjs` | 全部主要界面在桌面与 375px 下的截图，检查横向滚动、小于 11px 的文字、露出的原生文件框和控制台错误 | `sweep-*` 截图与 `sweep-20261021.json` |
 | `style-dump.mjs` | 12 种状态的计算样式（样式整理前后对比） | 传入的输出文件 |
 | `shots.mjs` | issue #4 方向稿截图（不需要宿主） | `outputs/directions/` |
 
