@@ -1,6 +1,7 @@
 mod client_links;
 mod feed;
 mod host;
+mod notifications;
 mod progress;
 mod startup;
 #[cfg(target_os = "macos")]
@@ -9,6 +10,8 @@ mod token;
 mod tray;
 mod update_state;
 mod updater;
+#[cfg(target_os = "macos")]
+mod user_notifications;
 
 use std::process::ExitCode;
 
@@ -47,6 +50,10 @@ fn build_main_window(app: &AppHandle) -> tauri::Result<tauri::WebviewWindow> {
                 tray::open_settings(&handle);
                 false
             }
+            Some(ClientAction::NotificationSettings) => {
+                client_links::open_notification_settings();
+                false
+            }
             None => true,
         })
         .build()
@@ -71,6 +78,8 @@ fn main() -> ExitCode {
             progress::cancel_update
         ])
         .setup(|app| {
+            #[cfg(target_os = "macos")]
+            user_notifications::install(app.handle());
             tray::build(app)?;
             let window = build_main_window(app.handle())?;
             #[cfg(target_os = "macos")]
