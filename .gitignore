@@ -202,3 +202,6 @@ outputs/message-recall/*
 !outputs/search-settings-desktop-20261021.png
 !outputs/search-settings-phone-20261021.png
 !outputs/search-settings-e2e-20261021.json
+!outputs/status-band-desktop-20261021.png
+!outputs/status-band-phone-20261021.png
+!outputs/status-band-e2e-20261021.json
