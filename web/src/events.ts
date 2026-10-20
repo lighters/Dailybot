@@ -119,6 +119,9 @@ export function subscribeProductEvents(handlers: EventHandlers): () => void {
     };
   }
 
+  // onopen fired once for the first subscriber; a later one would otherwise keep polling as if offline.
+  if (sharedSource?.readyState === EventSource.OPEN) handlers.onConnection(true);
+
   if (!sharedSource) {
     const url = lastSeq > 0 ? `/api/events?after=${lastSeq}` : '/api/events';
     sharedSource = new EventSource(url);
