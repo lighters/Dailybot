@@ -18,3 +18,16 @@ export function botStatus(activity?: BotActivity): { tone: 'running' | 'failed';
   if (activity.lastFailed) return { tone: 'failed', label: '上次任务失败' };
   return undefined;
 }
+
+/** The rail's search: by shown name or role, ignoring case and spaces; the main assistant always stays. */
+export function matchingBots<T extends Pick<BotDefinition, 'botId' | 'name' | 'purpose' | 'isMain'>>(
+  bots: readonly T[],
+  names: Record<string, string>,
+  query: string
+): T[] {
+  const needle = query.replace(/\s+/gu, '').toLocaleLowerCase();
+  if (!needle) return [...bots];
+  const has = (text: string) => text.replace(/\s+/gu, '').toLocaleLowerCase().includes(needle);
+  return bots.filter(bot => bot.isMain || has(names[bot.botId] ?? bot.name) || has(bot.purpose));
+}
+

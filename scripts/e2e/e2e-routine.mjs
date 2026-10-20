@@ -16,7 +16,7 @@ async function page(viewport) {
 const d = await page({ width: 1280, height: 720 });
 await d.goto(base);
 await d.waitForSelector('.bot-item');
-await d.click('.bot-item >> text=会议助手');
+await d.click('.bot-item[aria-label^="打开 会议助手"]');
 await d.waitForSelector('.deliverable-card');
 await d.click('.deliverable-card >> text=按此方式定时做');
 await d.waitForSelector('.routine-source-choice');
@@ -67,26 +67,28 @@ for (let i = 0; i < 150; i++) {
   if (run) break;
   await d.waitForTimeout(1000);
 }
+// /chat lists tasks without model-only contexts and note text (presentChatTask); the task itself has them.
+const runFull = run ? await (await fetch(`${base}/api/tasks/${run.taskId}`)).json() : undefined;
 results.run = run
   ? {
       status: run.status,
-      history: run.history,
-      sourceContext: run.sourceContext,
-      libraryContext: run.libraryContext?.map((n) => ({ title: n.title, revision: n.revision, content: n.content })),
-      summarySnapshot: run.summarySnapshot ?? null,
+      history: runFull.history,
+      sourceContext: runFull.sourceContext,
+      libraryContext: runFull.libraryContext?.map((n) => ({ title: n.title, revision: n.revision, content: n.content })),
+      summarySnapshot: runFull.summarySnapshot ?? null,
       response: run.response,
     }
   : 'not executed within 150 s';
 await d.waitForTimeout(800);
-await d.click('.bot-item >> text=Daily');
-await d.click('.bot-item >> text=会议助手');
+await d.click('.bot-item[aria-label^="打开 Daily"]');
+await d.click('.bot-item[aria-label^="打开 会议助手"]');
 await d.waitForTimeout(800);
 await d.screenshot({ path: `${out}/routine-source-run-desktop-20261018.png` });
 const m = await page({ width: 375, height: 812 });
 await m.goto(base);
 await m.waitForSelector('.bot-item');
 await m.click('.mobile-menu');
-await m.click('.bot-item >> text=会议助手');
+await m.click('.bot-item[aria-label^="打开 会议助手"]');
 await m.waitForSelector('.deliverable-card');
 await m.click('.deliverable-card >> text=按此方式定时做');
 await m.waitForSelector('.routine-source-choice');

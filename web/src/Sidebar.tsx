@@ -1,7 +1,7 @@
 import { Fragment, useState } from 'react';
 import type { BotActivity, BotDefinition } from '../../src/contracts/domain';
 import { AccountMenu } from './AccountMenu';
-import { botStatus, sidebarNames } from './bot-list';
+import { botStatus, matchingBots, sidebarNames } from './bot-list';
 import { Avatar } from './ChatMessages';
 import { Icon } from './icons';
 import type { ModelStatus } from './ModelStatusNote';
@@ -21,6 +21,25 @@ type SidebarProps = {
   onOpenSettings: (section: SettingsSectionId) => void;
 };
 
+const RAIL_KEY = 'dailybot.rail';
+
+// A per-viewer convenience: storage may be unavailable (private window), and then the rail starts collapsed.
+function storedExpanded(): boolean {
+  try {
+    return globalThis.localStorage?.getItem(RAIL_KEY) === 'expanded';
+  } catch {
+    return false;
+  }
+}
+
+function storeExpanded(expanded: boolean) {
+  try {
+    globalThis.localStorage?.setItem(RAIL_KEY, expanded ? 'expanded' : 'collapsed');
+  } catch {
+    // Not remembered; the rail still toggles for this visit.
+  }
+}
+
 // Main assistant first, then pinned Bots; hidden and archived ones only when asked for.
 function visibleBots(bots: readonly BotDefinition[], showAll: boolean): BotDefinition[] {
   return bots
@@ -32,10 +51,30 @@ export function Sidebar(props: SidebarProps) {
   const { bots, activity, unseen, selected, showAll } = props;
   const names = sidebarNames(bots);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [expanded, setExpanded] = useState(storedExpanded);
+  const [query, setQuery] = useState('');
+  // Names are shown in the expanded rail and in the phone drawer, so that is where they can be searched.
+  const searchable = expanded || props.open;
+  const shown = matchingBots(visibleBots(bots, showAll), names, searchable ? query : '');
+  const toggle = () => {
+    setExpanded(!expanded);
+    storeExpanded(!expanded);
+  };
   return (
-    <nav className={`sidebar ${props.open ? 'open' : ''}`} aria-label="Bot 列表">
+    <nav className={`sidebar ${props.open ? 'open' : ''} ${expanded ? 'expanded' : ''}`} aria-label="Bot 列表">
+      {searchable && (
+        <input
+          className="rail-search"
+          type="search"
+          placeholder="搜索助手"
+          aria-label="搜索助手"
+          value={query}
+          onChange={event => setQuery(event.target.value)}
+        />
+      )}
       <div className="bot-list">
-        {visibleBots(bots, showAll).map((bot, index, list) => {
+        {searchable && query.trim() && shown.length === 1 && <p className="rail-empty">没有找到其他助手</p>}
+        {shown.map((bot, index, list) => {
           const name = names[bot.botId] ?? bot.name;
           const status = botStatus(activity[bot.botId]);
           const unread = unseen[bot.botId] ?? 0;
@@ -64,7 +103,16 @@ export function Sidebar(props: SidebarProps) {
         })}
       </div>
       <button className="rail-button new-bot" title="新建助手" aria-label="新建助手" onClick={props.onCreate}>
-        <Icon name="plus"/>
+        <Icon name="plus"/>{expanded && <span className="rail-label">新建助手</span>}
+      </button>
+      <button
+        className="rail-button rail-toggle"
+        title={expanded ? '收起助手列表' : '展开助手列表，显示完整名称'}
+        aria-label={expanded ? '收起助手列表' : '展开助手列表'}
+        aria-pressed={expanded}
+        onClick={toggle}
+      >
+        <Icon name="panel"/>{expanded && <span className="rail-label">收起</span>}
       </button>
       <AccountMenu
         status={props.status}

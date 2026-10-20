@@ -47,7 +47,7 @@ const AUDIT = `(() => {
 const d = await page({ width: 1280, height: 720 });
 await d.goto(base);
 await d.waitForSelector('.bot-item');
-await d.click(`.bot-item >> text=Daily`);
+await d.click(`.bot-item[aria-label^="打开 Daily"]`);
 await d.waitForSelector('.failed-task-notice');
 await d.waitForTimeout(600);
 await d.screenshot({ path: `${out}/f1-saved-operations-desktop-20261019.png` });
@@ -66,7 +66,7 @@ await d.waitForTimeout(200);
 results.f2.templateStillBlocked = await d.$eval('.composer-bottom > button', (b) => b.disabled);
 await d.fill('#chat-composer', '');
 // F4: switching shows loading then the material line
-await d.click('.bot-item >> text=会议助手');
+await d.click('.bot-item[aria-label^="打开 会议助手"]');
 const t0 = Date.now();
 let sawLoading = false,
   lineText = '';
@@ -80,28 +80,28 @@ for (let i = 0; i < 100; i++) {
   await d.waitForTimeout(20);
 }
 results.f4 = { sawLoading, lineText, msUntilPreview: Date.now() - t0 };
-await d.click('.bot-item >> text=Daily');
+await d.click('.bot-item[aria-label^="打开 Daily"]');
 await d.waitForTimeout(300);
 results.f4.afterSwitchBackToDaily = await d.$eval('.library-context-line', (e) => e.textContent).catch(() => '');
-await d.click('.bot-item >> text=会议助手');
+await d.click('.bot-item[aria-label^="打开 会议助手"]');
 await d.waitForTimeout(500);
 results.f4.backOnMeeting = await d.$eval('.library-context-line', (e) => e.textContent).catch(() => '');
 await d.waitForSelector('.deliverable-card');
 await d.screenshot({ path: `${out}/f5-result-card-desktop-20261019.png` });
 results.auditResult = await d.evaluate(AUDIT);
-await d.click('.bot-item >> text=Daily');
+await d.click('.bot-item[aria-label^="打开 Daily"]');
 await d.waitForTimeout(400);
 results.auditFailed = await d.evaluate(AUDIT);
-// Running state: Faux answers after the host's 1 s delay, long enough to audit the working line.
-await d.click('.bot-item >> text=会议助手');
+// Running state: Faux answers after the host's 1 s delay, long enough to audit the status band above the input.
+await d.click('.bot-item[aria-label^="打开 会议助手"]');
 await d.waitForTimeout(300);
 await d.fill('#chat-composer', '合成运行态检查：把这句话原样整理成一条待办。');
 await d.click('.composer-bottom > button');
-await d.waitForSelector('.working', { timeout: 5000 });
+await d.waitForSelector('.status-band-row', { timeout: 5000 });
 results.auditRunning = await d.evaluate(AUDIT);
-results.auditRunning.workingText = await d.$eval('.working', (e) => e.textContent);
+results.auditRunning.workingText = await d.$eval('.status-band-row', (e) => e.textContent);
 await d.screenshot({ path: `${out}/f5-running-desktop-20261019.png` });
-await d.waitForSelector('.working', { state: 'detached', timeout: 15000 });
+await d.waitForSelector('.status-band-row', { state: 'detached', timeout: 15000 });
 // F3 via API on the same server
 results.f3 = await (await fetch(`${base}/api/status`)).json();
 // Mobile
@@ -115,7 +115,7 @@ results.mobile = {
   ...(await m.evaluate(AUDIT)),
 };
 await m.click('.mobile-menu');
-await m.click('.bot-item >> text=会议助手');
+await m.click('.bot-item[aria-label^="打开 会议助手"]');
 await m.waitForSelector('.deliverable-card');
 await m.waitForTimeout(400);
 await m.screenshot({ path: `${out}/f5-result-card-mobile-20261019.png` });

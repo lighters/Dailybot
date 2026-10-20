@@ -5,30 +5,23 @@ import { Icon, type IconName } from './icons';
 import { UsageSettings } from './ModelPanel';
 import { UpdatesSection } from './UpdatesSettings';
 import { NotificationSettings } from './NotificationSettings';
+import { ConnectorSettings } from './ConnectorSettings';
+import { SkillsSettings } from './SkillsSettings';
 
-export type SettingsSectionId = 'general' | 'usage' | 'updates' | 'computer' | 'notifications';
+import type { SettingsSectionId } from './settings-hash';
+
+export { settingsHash, settingsSectionFromHash, type SettingsSectionId } from './settings-hash';
 export type SettingsSection = { id: SettingsSectionId; label: string; icon: IconName; Component: () => ReactElement };
 
 export const SETTINGS_SECTIONS: SettingsSection[] = [
   { id: 'general', label: '通用', icon: 'sliders', Component: GeneralSettings },
+  { id: 'skills', label: '技能', icon: 'list', Component: SkillsSettings },
   { id: 'computer', label: '电脑', icon: 'computer', Component: ComputerSettings },
+  { id: 'connections', label: '连接', icon: 'link', Component: ConnectorSettings },
   { id: 'notifications', label: '通知', icon: 'bell', Component: NotificationSettings },
   { id: 'usage', label: '用量与预算', icon: 'bars', Component: UsageSettings },
   { id: 'updates', label: '更新', icon: 'download', Component: UpdatesSection },
 ];
-
-const HASH_PREFIX = '#settings/';
-
-export function settingsHash(id: SettingsSectionId): string {
-  return `${HASH_PREFIX}${id}`;
-}
-
-/** The dialog follows the URL hash, so the Mac client's ⌘, can open it by changing the address. */
-export function settingsSectionFromHash(hash: string): SettingsSectionId | undefined {
-  if (!hash.startsWith(HASH_PREFIX)) return undefined;
-  const id = hash.slice(HASH_PREFIX.length);
-  return SETTINGS_SECTIONS.find(section => section.id === id)?.id;
-}
 
 type SettingsDialogProps = { section: SettingsSectionId; onSection: (id: SettingsSectionId) => void; onClose: () => void };
 

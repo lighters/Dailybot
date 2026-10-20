@@ -11,8 +11,10 @@ import { MessageContent } from './MessageContent';
 import { connectLabel } from './ModelStatusNote';
 import { ModelUsageBadge } from './ModelUsage';
 import { ProposalCard } from './ProposalCard';
+import { QuestionCard } from './QuestionCard';
+import type { UserQuestion } from '../../src/contracts/questions.js';
 import { TaskLibrarySnapshot } from './TaskArtifacts';
-import { DeliverableCard } from './Deliverable';
+import { DeliverableCard, showsResultCard } from './Deliverable';
 import { TaskSteps } from './TaskSteps';
 import { CommandCard } from './CommandCard';
 import type { CommandRun } from '../../src/computer/commands.js';
@@ -32,6 +34,7 @@ export type Chat = {
   tasks: TaskRecord[];
   delegatedTasks?: TaskRecord[];
   proposals?: ActionProposal[];
+  questions?: UserQuestion[];
   commands?: CommandRun[];
   hasMore?: boolean;
 };
@@ -43,7 +46,6 @@ export type ChatMessagesProps = {
   taskSteps: Record<string, TaskStep[]>;
   deltas: Record<string, string>;
   retryingTaskId?: string;
-  cancellingTaskId?: string;
   /** Reference time for day labels; tests pin it. */
   now?: Date;
   onDraft: (value: string) => void;
@@ -51,7 +53,6 @@ export type ChatMessagesProps = {
   onOpenBot: (botId: string) => void;
   onOpenRoutines: () => void;
   onRetry: (taskId: string) => void;
-  onCancel: (taskId: string) => void;
   onResend: (content: string) => void;
   /** Asks to recall one of the user's messages; absent when this chat cannot recall (e.g. archived). */
   onRecall?: (messageId: string) => void;
@@ -69,8 +70,13 @@ export type ChatMessagesProps = {
   onRevise?: (deliverable: Deliverable) => void;
   onReviewResult?: (deliverable: Deliverable) => void;
   onSaveResult?: (task: TaskRecord, saved: boolean) => Promise<void>;
+  /** Task ids of results already saved as Library notes. */
+  savedResults?: ReadonlySet<string>;
+  onSaveToLibrary?: (task: TaskRecord) => void;
   onConfirmProposal: (proposalId: string) => Promise<void>;
   onDismissProposal: (proposalId: string) => Promise<void>;
+  /** A question card was answered or skipped; the chat reloads to show the follow-up. */
+  onQuestionSettled?: () => Promise<void> | void;
   /** Whether this page is served to the host Mac, the only place commands can be approved or stopped. */
   computerLocal?: boolean;
   onDecideCommand?: (id: string, decision: CommandDecision) => Promise<void>;
@@ -83,6 +89,7 @@ type CommandProps = Pick<ChatMessagesProps, 'chat' | 'computerLocal' | 'onDecide
 };
 
 const noCommandAction = async () => {};
+const noQuestionReload = () => {};
 
 /** Command cards of a task and of the specialist task it handed off, oldest first. */
 function TaskCommands({ chat, taskId, botName, computerLocal, onDecideCommand, onStopCommand }: CommandProps) {
@@ -223,9 +230,10 @@ function hasReply(chat: Chat, taskId: string): boolean {
   return chat.messages.some(m => m.taskId === taskId && m.role === 'assistant');
 }
 
-function messageClass(message: ChatMessage, record?: PresentedTask): string {
+function messageClass(message: ChatMessage, record?: PresentedTask, deliverable?: Deliverable): string {
   const origin = record?.origin === 'routine' ? 'scheduled-message' : record?.origin === 'delegation' ? 'delegated-message' : '';
-  return `message ${message.role} ${origin}`;
+  const result = message.role === 'assistant' && record && showsResultCard(record, deliverable) ? 'with-result' : '';
+  return `message ${message.role} ${origin} ${result}`;
 }
 
 function MessageItem(props: ChatMessagesProps & { message: ChatMessage }) {
@@ -256,7 +264,7 @@ function MessageItem(props: ChatMessagesProps & { message: ChatMessage }) {
 
   return (
     <article
-      className={messageClass(message, record)}
+      className={messageClass(message, record, record ? props.deliverables?.[record.taskId] : undefined)}
       id={record ? `task-message-${record.taskId}-${message.role}` : undefined}
       tabIndex={-1}
     >
@@ -274,23 +282,44 @@ function MessageItem(props: ChatMessagesProps & { message: ChatMessage }) {
         <>
           <TaskSteps steps={props.taskSteps[record.taskId]} />
           <TaskCommands {...props} taskId={record.taskId} botName={bot.name} />
-          {chat.proposals
-            ?.filter(p => p.taskId === record.taskId)
-            .map(p => (
-              <ProposalCard
-                key={p.proposalId}
-                proposal={p}
-                onConfirm={props.onConfirmProposal}
-                onDismiss={props.onDismissProposal}
-                onOpenBot={props.onOpenBot}
-              />
-            ))}
         </>
       )}
       {isAssistantTask && record.messageRecalledAt && <p className="reply-to-recalled">回复的消息已撤回</p>}
       <div className="message-body">
         <MessageContent content={displayContent} />
       </div>
+      {/* A result's actions belong to it, so its strip joins the reply directly. */}
+      {isAssistantTask && (
+        <DeliverableCard
+          task={record}
+          deliverable={props.deliverables?.[record.taskId]}
+          onReview={props.onReviewResult}
+          onSave={props.onSaveResult}
+          onSchedule={record.messageRecalledAt ? undefined : props.onScheduleFrom}
+          onRevise={record.messageRecalledAt ? undefined : props.onRevise}
+          savedToLibrary={props.savedResults?.has(record.taskId)}
+          onSaveToLibrary={record.messageRecalledAt ? undefined : props.onSaveToLibrary}
+        />
+      )}
+      {/* The reply introduces its cards ("请在卡片里确认"), so they follow it. */}
+      {isAssistantTask &&
+        chat.proposals
+          ?.filter(p => p.taskId === record.taskId)
+          .map(p => (
+            <ProposalCard
+              key={p.proposalId}
+              proposal={p}
+              onConfirm={props.onConfirmProposal}
+              onDismiss={props.onDismissProposal}
+              onOpenBot={props.onOpenBot}
+            />
+          ))}
+      {isAssistantTask &&
+        chat.questions
+          ?.filter(q => q.taskId === record.taskId)
+          .map(q => (
+            <QuestionCard key={q.questionId} question={q} onSettled={props.onQuestionSettled ?? noQuestionReload} />
+          ))}
       {message.role !== 'system' && displayContent.trim() && (
         <MessageActions
           content={displayContent}
@@ -324,17 +353,6 @@ function MessageItem(props: ChatMessagesProps & { message: ChatMessage }) {
           />
         </>
       )}
-      {isAssistantTask && <ModelUsageBadge usage={record.modelUsage} />}
-      {isAssistantTask && (
-        <DeliverableCard
-          task={record}
-          deliverable={props.deliverables?.[record.taskId]}
-          onReview={props.onReviewResult}
-          onSave={props.onSaveResult}
-          onSchedule={record.messageRecalledAt ? undefined : props.onScheduleFrom}
-          onRevise={record.messageRecalledAt ? undefined : props.onRevise}
-        />
-      )}
       {message.role === 'assistant' && creation && (
         <button className="created-bot-link" onClick={() => props.onOpenBot(creation)}>
           打开 {bots.find(b => b.botId === creation)?.name ?? '新 Bot'} 的聊天 <Icon name="arrow" />
@@ -348,6 +366,8 @@ function MessageItem(props: ChatMessagesProps & { message: ChatMessage }) {
           )}
         </div>
       )}
+      {/* Which model answered is a footnote, not part of the reply (issue #4 client feedback). */}
+      {isAssistantTask && <ModelUsageBadge usage={record.modelUsage} />}
     </article>
   );
 }
@@ -357,11 +377,10 @@ type RunningTaskProps = Pick<ChatMessagesProps, 'chat' | 'computerLocal' | 'onDe
   bot: BotDefinition;
   steps?: TaskStep[];
   partialText?: string;
-  cancelling: boolean;
-  onCancel: (taskId: string) => void;
 };
 
-function RunningTask({ task, bot, steps, partialText, cancelling, onCancel, ...commandProps }: RunningTaskProps) {
+/** A running task's steps, command cards and streamed text; its status and stop button are in the StatusBand. */
+function RunningTask({ task, bot, steps, partialText, ...commandProps }: RunningTaskProps) {
   return (
     <div className="running-task-card">
       <ModelUsageBadge usage={task.modelUsage} />
@@ -378,18 +397,6 @@ function RunningTask({ task, bot, steps, partialText, cancelling, onCancel, ...c
           </div>
         </article>
       )}
-      <div className="working">
-        <span className="working-dots"><i /><i /><i /></span>
-        <span className="shimmer-text">{bot.name} 正在处理</span> <span>任务会持续保存</span>
-        <button
-          className="inline-cancel-button"
-          aria-label="停止这项任务"
-          disabled={cancelling}
-          onClick={() => onCancel(task.taskId)}
-        >
-          {cancelling ? '正在停止…' : '停止'}
-        </button>
-      </div>
     </div>
   );
 }
@@ -446,8 +453,6 @@ export function ChatMessages(props: ChatMessagesProps) {
           bot={bot}
           steps={props.taskSteps[t.taskId]}
           partialText={props.deltas[t.taskId]}
-          cancelling={props.cancellingTaskId === t.taskId}
-          onCancel={props.onCancel}
         />
       ))}
     </>

@@ -12,11 +12,11 @@ import {
 import { randomBytes } from 'node:crypto';
 import { basename, dirname, join } from 'node:path';
 import { readBuildInfo, type BuildInfo } from '../app/build-info.js';
-import type { HealthReport } from '../app/health.js';
+import { instanceId, type HealthReport } from '../app/health.js';
 import { tryAcquireHostLock } from '../app/host-lock.js';
 import { launchctlArgs, parseLaunchctlPrint, type LaunchdState, type ServiceRunner } from './launchctl.js';
 import { rotateLog, tailLines } from './logs.js';
-import { MIN_NODE_VERSION, SERVICE_PORT, servicePaths } from './paths.js';
+import { DEV_PORT, MIN_NODE_VERSION, SERVICE_PORT, SERVICE_PORT_RANGE, servicePaths } from './paths.js';
 import { buildPlist, parsePlistConfig, type ServiceConfig } from './plist.js';
 
 const SERVER_ENTRY = join('dist', 'server', 'app', 'server.js');
@@ -30,8 +30,10 @@ const LOCK_FILES = ['host-lock.sqlite', 'host-lock.sqlite-journal'];
 
 const NEED_BUILD = '请先运行 pnpm build';
 const NEED_NODE = '需要 Node 24.19 或更高版本';
-const PORT_TAKEN = `端口 ${SERVICE_PORT} 已被其他程序占用`;
+const LAST_PORT = SERVICE_PORT + SERVICE_PORT_RANGE - 1;
+const PORT_TAKEN = `端口 ${SERVICE_PORT}–${LAST_PORT} 都已被其他程序占用`;
 const DATA_LOCKED = 'Dailybot 数据目录已由另一个宿主占用';
+const FOREIGN_HOST = '这个端口上运行的是另一个 Dailybot（不是这个安装的数据目录），可能属于这台 Mac 上的其他用户';
 const CHOOSE_IMPORT = '请使用 --import-dev-data 或 --no-import 明确选择';
 const DEV_RUNNING = '请先停止正在使用 .dailybot 的 pnpm dev';
 const NOT_INSTALLED = '服务未安装';
@@ -74,6 +76,8 @@ export interface ServiceStatus {
   lastExitCode: number | null;
   port: number;
   dataDir: string;
+  /** The instance id this install's host reports in /api/health; the desktop client checks it. */
+  instance: string;
   lan: boolean;
   source: ServiceSource;
   /** The payload root the installed definition runs from, so a client can tell whether the service is its own. */
@@ -124,28 +128,33 @@ export class ServiceManager {
     this.paths = servicePaths(deps.home);
   }
 
-  async install(options: InstallOptions): Promise<{ changed: boolean; imported: boolean; status: ServiceStatus }> {
+  async install(
+    options: InstallOptions,
+  ): Promise<{ changed: boolean; imported: boolean; status: ServiceStatus; previousPort?: number }> {
     const { repoRoot } = this.deps;
     if (!existsSync(join(repoRoot, SERVER_ENTRY)) || !existsSync(join(repoRoot, WEB_ENTRY))) {
       throw new ServiceError(NEED_BUILD);
     }
     if (nodeTooOld(this.deps.nodeVersion)) throw new ServiceError(NEED_NODE);
-    const config = this.desiredConfig(options.lan, options.dataDir ?? this.paths.dataDir);
     const state = await this.launchdState();
+    const running = state.loaded && state.pid !== undefined;
+    const installed = installedConfig(this.paths.plist);
+    // A running service already owns its port; otherwise the port is chosen before anything is written.
+    const port = running ? (installed?.port ?? SERVICE_PORT) : await this.freePort(installed?.port);
+    const config = this.desiredConfig(options.lan, options.dataDir ?? this.paths.dataDir, port);
     // A matching definition that is not loaded (failed bootstrap) still has to be loaded.
     if (state.loaded && this.installedConfigMatches(config)) {
       return { changed: false, imported: false, status: await this.status() };
     }
-    const running = state.loaded && state.pid !== undefined;
     // A running service owns the port, but only its own data directory: a different target still needs the probe.
-    const installed = installedConfig(this.paths.plist);
-    await this.assertPortAndLock(running, config.dataDir, running && installed?.dataDir === config.dataDir);
+    await this.assertLock(config.dataDir, running && installed?.dataDir === config.dataDir);
     // Emptiness ignores lock files, so the probe above (which creates one) does not hide an empty directory.
     const imported = await this.importDevData(options.importChoice, config.dataDir);
     this.writeDefinition(config);
     if (state.loaded) await this.bootoutAndWait();
     await this.run('bootstrap');
-    return { changed: true, imported, status: await this.status() };
+    const moved = installed !== undefined && installed.port !== port;
+    return { changed: true, imported, status: await this.status(), ...(moved ? { previousPort: installed.port } : {}) };
   }
 
   async uninstall(): Promise<{ removed: boolean; dataDir: string; logDir: string }> {
@@ -160,7 +169,16 @@ export class ServiceManager {
   async start(): Promise<ServiceStatus> {
     if (!existsSync(this.paths.plist)) throw new ServiceError(NOT_INSTALLED_HINT);
     this.rotateLogs();
-    if (!(await this.launchdState()).loaded) await this.run('bootstrap');
+    const state = await this.launchdState();
+    const installed = installedConfig(this.paths.plist);
+    // Stopped while something else (another user's host) took its port: move to a free one rather than crash-loop.
+    if (state.pid === undefined && installed && (await this.deps.portInUse(installed.port))) {
+      this.writeDefinition({ ...installed, port: await this.freePort(installed.port) });
+      if (state.loaded) await this.bootoutAndWait();
+      await this.run('bootstrap');
+      return this.status();
+    }
+    if (!state.loaded) await this.run('bootstrap');
     return this.status();
   }
 
@@ -182,7 +200,12 @@ export class ServiceManager {
     const state = await this.launchdState();
     const running = state.loaded && state.pid !== undefined;
     const port = config?.port ?? SERVICE_PORT;
-    const health = running ? await this.deps.fetchHealth(port) : null;
+    const dataDir = config?.dataDir ?? this.paths.dataDir;
+    const instance = instanceId(dataDir);
+    const answered = running ? await this.deps.fetchHealth(port) : null;
+    // Another install's host is never reported as ours; a host from before instances existed is trusted as before.
+    const foreign = answered?.instance !== undefined && answered.instance !== instance;
+    const health = foreign ? null : answered;
     const builtVersion = readBuildInfo(join(this.deps.repoRoot, 'dist'));
     const version = health?.version ?? null;
     const restartNeeded =
@@ -197,7 +220,8 @@ export class ServiceManager {
       pid: state.pid ?? null,
       lastExitCode: state.loaded && !running ? (state.lastExitCode ?? null) : null,
       port,
-      dataDir: config?.dataDir ?? this.paths.dataDir,
+      dataDir,
+      instance,
       lan: config?.lan ?? false,
       source: (config?.repoRoot ?? this.deps.repoRoot).includes(APP_PAYLOAD_MARKER) ? 'app' : 'repo',
       payloadRoot: config?.repoRoot ?? null,
@@ -206,7 +230,7 @@ export class ServiceManager {
       restartNeeded,
       health,
       logs: { stdout: this.paths.stdoutLog, stderr: this.paths.stderrLog },
-      problems: config && this.hasStalePaths(config) ? [STALE_PATHS] : [],
+      problems: [...(config && this.hasStalePaths(config) ? [STALE_PATHS] : []), ...(foreign ? [FOREIGN_HOST] : [])],
     };
   }
 
@@ -214,12 +238,12 @@ export class ServiceManager {
     return { stdout: tailLines(this.paths.stdoutLog, lines), stderr: tailLines(this.paths.stderrLog, lines) };
   }
 
-  private desiredConfig(lan: boolean, dataDir: string): ServiceConfig {
+  private desiredConfig(lan: boolean, dataDir: string, port: number): ServiceConfig {
     return {
       nodePath: this.deps.nodePath,
       repoRoot: this.deps.repoRoot,
       dataDir,
-      port: SERVICE_PORT,
+      port,
       lan,
       stdoutLog: this.paths.stdoutLog,
       stderrLog: this.paths.stderrLog,
@@ -261,8 +285,22 @@ export class ServiceManager {
     rotateLog(this.paths.stderrLog);
   }
 
-  private async assertPortAndLock(running: boolean, dataDir: string, ownsDataDir: boolean): Promise<void> {
-    if (!running && (await this.deps.portInUse(SERVICE_PORT))) throw new ServiceError(PORT_TAKEN);
+  /**
+   * The port this install keeps: the one it was given before if still free and in range, else the first free one
+   * from SERVICE_PORT up. Ports are machine-wide, so a second macOS user's install must not fail on the first
+   * user's host; the desktop client reads the port from the service status. DEV_PORT stays free for `pnpm dev`.
+   */
+  private async freePort(previous: number | undefined): Promise<number> {
+    const range = Array.from({ length: SERVICE_PORT_RANGE }, (_, i) => SERVICE_PORT + i).filter(p => p !== DEV_PORT);
+    const keep = previous !== undefined && range.includes(previous);
+    const candidates = keep ? [previous, ...range.filter(p => p !== previous)] : range;
+    for (const port of candidates) {
+      if (!(await this.deps.portInUse(port))) return port;
+    }
+    throw new ServiceError(PORT_TAKEN);
+  }
+
+  private async assertLock(dataDir: string, ownsDataDir: boolean): Promise<void> {
     if (ownsDataDir) return;
     const lock = tryAcquireHostLock(dataDir);
     if (!lock) throw new ServiceError(DATA_LOCKED);

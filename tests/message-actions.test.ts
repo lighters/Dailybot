@@ -20,7 +20,7 @@ const reply: ChatMessage = { id: 'm2', botId: bot.botId, role: 'assistant', cont
 function render(messages: ChatMessage[], tasks: TaskRecord[], extra: Partial<ChatMessagesProps> = {}): string {
   const props: ChatMessagesProps = {
     bot, bots: [bot], chat: { bot, messages, tasks }, taskSteps: {}, deltas: {},
-    onDraft() {}, onCreateBot() {}, onOpenBot() {}, onOpenRoutines() {}, onRetry() {}, onCancel() {}, onResend() {}, onOpenModels() {},
+    onDraft() {}, onCreateBot() {}, onOpenBot() {}, onOpenRoutines() {}, onRetry() {}, onResend() {}, onOpenModels() {},
     async onConfirmProposal() {}, async onDismissProposal() {}, onRecall() {}, ...extra,
   };
   return renderToStaticMarkup(createElement(ChatMessages, props));
@@ -47,6 +47,19 @@ describe('message actions', () => {
     expect(html).toContain('回复的消息已撤回');
     expect(html).toContain('周报整理好了');
     expect(html).not.toContain('撤回这条消息');
+  });
+
+  it('puts a proposal card after the reply that introduces it, as question cards are', () => {
+    const proposal = {
+      proposalId: 'p1', runId: 't1', taskId: 't1', botId: bot.botId, tool: 'library_write' as const,
+      args: { title: '周报', content: '周报正文' }, instruction: '整理周报', summary: '存为资料《周报》', status: 'pending' as const,
+      createdAt: bot.createdAt, updatedAt: bot.createdAt,
+    };
+    const html = render([userMessage, { ...reply, content: '已生成资料草稿，请在卡片里确认' }], [task()], {
+      chat: { bot, messages: [userMessage, { ...reply, content: '已生成资料草稿，请在卡片里确认' }], tasks: [task()], proposals: [proposal] },
+    });
+    expect(html.indexOf('已生成资料草稿')).toBeGreaterThan(-1);
+    expect(html.indexOf('存为资料《周报》')).toBeGreaterThan(html.indexOf('已生成资料草稿'));
   });
 
   it('names a recalled request in the work log without its text', () => {

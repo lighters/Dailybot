@@ -19,15 +19,34 @@ import {
 } from '../contracts/domain.js';
 import type { ModelRoute } from '../models/routing/policy.js';
 import { readBudgetSettings } from '../models/budget-settings.js';
-import { resolveRoutineSource, type BotRoutine } from '../bots/workspace.js';
+import { isShanghaiDay, resolveRoutineSource, untilEnds, type BotRoutine } from '../bots/workspace.js';
 import { recordRoutineResult } from '../notifications/service.js';
 import type { TaskStep } from '../contracts/events.js';
 import { listTaskSteps } from './steps.js';
+import { frozenSkills } from '../skills/service.js';
 import type { BotCapabilityService } from '../bots/capabilities.js';
+import { frozenConnectorGrants } from '../connectors/framework/service.js';
 import type { SummaryService } from '../bots/summary.js';
 import type { DeliverableService } from './deliverables.js';
 import type { ProposalService } from './proposals.js';
 import { MEMORY_MAX_CHARACTERS, memoryIntent } from '../contracts/memory.js';
+import type { UserAnswers, UserQuestion } from '../contracts/questions.js';
+
+const QUESTION_KIND = 'user-question';
+const CONVERSATION_HITS = 8;
+const SNIPPET_BEFORE = 60;
+const SNIPPET_AFTER = 140;
+const DAY_MS = 86_400_000;
+const NO_CONVERSATION_HIT = '这个助手以前的聊天里没有找到相关内容；请如实告诉用户没有记录，不要猜测。';
+const CONVERSATION_SEARCH_CHAT_ONLY = '只能在用户的聊天里检索以前的聊天';
+export const CONVERSATION_QUERY_MAX = 200;
+interface ConversationSearch { query: string; from?: string; to?: string }
+/** `source`: the "user" text was a plan's prompt or a hand-off, not something the user typed then. */
+interface ConversationHit {
+  messageId: string; role: 'user' | 'assistant'; createdAt: string; snippet: string; source?: 'routine' | 'delegation';
+}
+/** Same cut as a history message, so a watching run sees as much of its last result as the chat would show. */
+const PREVIOUS_RUN_CHARACTERS = 4000;
 
 /** Everything a message may carry besides its text; the HTTP route passes only the material fields. */
 export interface SendOptions {
@@ -39,6 +58,8 @@ export interface SendOptions {
   attachmentIds?: string[];
   /** 继续修改: the result this message reworks; its text is handed over as sourceContext. */
   revisionOf?: string;
+  /** Answers to a question card: carried as data, shown in the chat as `display` instead of the repeated prompt. */
+  answers?: { userAnswers: UserAnswers; display: string };
 }
 
 const RECALLED_PROPOSAL = '已随撤回取消';
@@ -76,7 +97,7 @@ export class TaskService {
   }
 
   send(botId: string, prompt: string, requestId: string, options: SendOptions = {}) {
-    const { guard, origin = 'chat', routineExecution, onAdmitted, revisionOf } = options;
+    const { guard, origin = 'chat', routineExecution, onAdmitted, revisionOf, answers } = options;
     if (revisionOf !== undefined) text(revisionOf, '成果引用', 160);
     const maxPromptLength = origin === 'summary' ? 24000 : 8000;
     prompt = text(prompt, '消息', maxPromptLength);
@@ -92,6 +113,7 @@ export class TaskService {
     const signature = {
       botId, prompt, ...(noteIds ? { noteIds } : {}), ...(attachmentIds?.length ? { attachmentIds } : {}),
       ...(revisionOf ? { revisionOf } : {}),
+      ...(answers ? { answers: answers.userAnswers } : {}),
     };
     const admitted = this.store.once(`message:${requestId}`, JSON.stringify(signature), () => {
       guard?.();
@@ -103,6 +125,9 @@ export class TaskService {
         ? this.store.get<BotRoutine>('bot-routine', routineExecution.routineId)?.source
         : undefined;
       const sourceTask = routineSource ? resolveRoutineSource(this.store, botId, routineSource) : undefined;
+      // A summary never sees use_skill, so freezing skill text there would only enlarge the stored task.
+      const skillSnapshot = origin === 'summary' ? [] : frozenSkills(this.store, botId, routineExecution?.skillId);
+      const previousRun = routineExecution?.onlyChanges ? this.previousRun(routineExecution.routineId) : undefined;
       const latestSummary =
         this.summaryService?.getLatest(botId) ??
         this.store.get<BotSummary>('bot-summary-latest', botId);
@@ -210,6 +235,7 @@ export class TaskService {
             web: false,
           });
       const capabilities = { web: Boolean(caps.web) };
+      const connectorGrants = origin === 'summary' ? [] : frozenConnectorGrants(this.store, botId);
       // Frozen like the material: a memory edited later must not change what an admitted task saw.
       const memoryContext = origin === 'summary'
         ? undefined
@@ -235,19 +261,23 @@ export class TaskService {
         libraryContext,
         librarySnapshot,
         capabilities,
+        ...(connectorGrants.length ? { connectorGrants } : {}),
         routineContext,
         delegationContext,
         origin,
         ...(summarySnapshot ? { summarySnapshot } : {}),
         ...(routineExecution ? { routineExecution } : {}),
         ...(sourceContext ? { sourceContext } : {}),
+        ...(previousRun ? { previousRun } : {}),
+        ...(skillSnapshot.length ? { skillSnapshot } : {}),
         ...(revisionOf ? { revisionOf } : {}),
         ...(memoryContext ? { memoryContext } : {}),
+        ...(answers ? { userAnswers: answers.userAnswers } : {}),
       };
       this.freezeModel(task);
       this.store.put('task', taskId, task);
       if (origin !== 'summary') {
-        this.store.message(botId, 'user', prompt, taskId);
+        this.store.message(botId, 'user', answers?.display ?? prompt, taskId);
       }
       this.store.db.prepare('INSERT INTO outbox VALUES(?,?,?)').run(taskId, taskId, 'pending');
       onAdmitted?.(task);
@@ -255,7 +285,8 @@ export class TaskService {
     });
     // An explicit 记住 becomes a proposal the user confirms; the model never writes memory on its own. The proposal
     // id derives from the task, so a replayed request finds the same proposal instead of a second one.
-    const remembered = origin === 'chat' ? memoryIntent(prompt) : undefined;
+    // An answer repeats the original request, whose 记住 was already turned into a card the first time.
+    const remembered = origin === 'chat' && !answers ? memoryIntent(prompt) : undefined;
     if (remembered && this.proposalService) {
       const cut = remembered.length > MEMORY_MAX_CHARACTERS;
       const content = cut ? remembered.slice(0, MEMORY_MAX_CHARACTERS) : remembered;
@@ -339,6 +370,47 @@ export class TaskService {
       ...(status === 'failed' ? { ...(error ? { error } : {}), ...(modelFailure ? { modelFailure } : {}) } : {}),
     });
   }
+  /**
+   * Searches this assistant's own chat from before the request (R4-01): never another assistant, never recalled
+   * messages or their replies, and never what the user said after the request was sent.
+   */
+  searchConversation(taskId: string, input: ConversationSearch): { hits: ConversationHit[]; total: number; note?: string } {
+    const task = this.get(taskId);
+    // The registry already hides the tool elsewhere; this keeps the boundary if a task ever reaches it anyway.
+    if ((task.origin ?? 'chat') !== 'chat' || task.sourceContext) throw new AppError(CONVERSATION_SEARCH_CHAT_ONLY, 409);
+    const terms = text(input.query, '检索词', CONVERSATION_QUERY_MAX).toLowerCase().split(/\s+/u).filter(Boolean);
+    for (const day of [input.from, input.to]) {
+      if (day !== undefined && !isShanghaiDay(day)) throw new AppError('日期应为有效的日期（YYYY-MM-DD）');
+    }
+    const from = input.from ? untilEnds(input.from) - DAY_MS : -Infinity;
+    const to = input.to ? untilEnds(input.to) : Infinity;
+    const messages = withoutRecalled(this.chat(task.botId));
+    const asked = messages.find(m => m.taskId === taskId && m.role === 'user')?.seq;
+    const matches = messages
+      .filter(m => m.role !== 'system' && m.taskId !== taskId)
+      .filter(m => (asked === undefined ? m.createdAt < task.createdAt : (m.seq ?? 0) < asked))
+      .filter(m => Date.parse(m.createdAt) >= from && Date.parse(m.createdAt) < to)
+      .filter(m => terms.every(term => m.content.toLowerCase().includes(term)))
+      .reverse();
+    const hits = matches.slice(0, CONVERSATION_HITS).map((m): ConversationHit => {
+      const origin = m.taskId ? this.store.get<TaskRecord>('task', m.taskId)?.origin : undefined;
+      return {
+        messageId: m.id, role: m.role === 'user' ? 'user' : 'assistant', createdAt: m.createdAt,
+        snippet: snippet(m.content, terms[0]!),
+        ...(origin === 'routine' || origin === 'delegation' ? { source: origin } : {}),
+      };
+    });
+    return { hits, total: matches.length, ...(hits.length ? {} : { note: NO_CONVERSATION_HIT }) };
+  }
+
+  /** The last successful reply of a plan; plans made from a result have no chat history to compare against. */
+  private previousRun(routineId: string): TaskRecord['previousRun'] {
+    const lastTaskId = this.store.get<BotRoutine>('bot-routine', routineId)?.lastTaskId;
+    const last = lastTaskId ? this.store.get<TaskRecord>('task', lastTaskId) : undefined;
+    if (!last || last.status !== 'succeeded' || !last.response) return undefined;
+    return { taskId: last.taskId, response: last.response.slice(0, PREVIOUS_RUN_CHARACTERS) };
+  }
+
   finish(id: string, status: TaskStatus, response?: string, error?: string, modelFailure?: TaskRecord['modelFailure']) {
     this.store.transaction(() => {
       const current = this.get(id);
@@ -411,6 +483,26 @@ export class TaskService {
       });
     }
   }
+  /**
+   * A stopped request can no longer be answered, and a recalled answer loses its words like any recalled message;
+   * both are saved in the same transaction as the cancel or recall.
+   */
+  private retireQuestions(task: TaskRecord, recalled: boolean) {
+    const cards = this.store.listWhere<UserQuestion>(QUESTION_KIND, { botId: task.botId });
+    const now = new Date().toISOString();
+    for (const card of cards) {
+      const asked = card.taskId === task.taskId && card.status === 'pending';
+      const answeredHere = recalled && card.answerTaskId === task.taskId;
+      if (!asked && !answeredHere) continue;
+      const { answers: _recalled, ...rest } = card;
+      this.store.put(QUESTION_KIND, card.questionId, {
+        ...(answeredHere ? rest : card),
+        status: 'expired',
+        revision: card.revision + 1,
+        updatedAt: now,
+      } satisfies UserQuestion);
+    }
+  }
   private markCancelling(id: string) {
     const family = [
       this.get(id),
@@ -420,6 +512,7 @@ export class TaskService {
       this.patch(task.taskId, { status: 'cancelled', cancellationPending: true, phase: '正在停止执行' });
       this.settleReply(this.get(task.taskId), 'failed', '聊天回复已取消');
       this.store.db.prepare('UPDATE outbox SET state=? WHERE run_id=?').run('cancel_pending', task.runId);
+      this.retireQuestions(task, false);
     }
   }
   /**
@@ -441,6 +534,7 @@ export class TaskService {
         if (!task.messageRecalledAt) this.patch(task.taskId, { messageRecalledAt: recalledAt });
         if (cancel) this.markCancelling(task.taskId);
         this.scrubProposals(task);
+        this.retireQuestions(task, true);
       }
       return {
         message: { ...message, content: '', recalledAt },
@@ -499,6 +593,20 @@ export class TaskService {
       check();
     });
   }
+}
+
+function snippet(content: string, term: string): string {
+  const at = Math.max(0, content.toLowerCase().indexOf(term));
+  let start = Math.max(0, at - SNIPPET_BEFORE);
+  let end = Math.min(content.length, at + term.length + SNIPPET_AFTER);
+  // Cutting between the two halves of a surrogate pair (an emoji) leaves broken text.
+  if (isLowSurrogate(content.charCodeAt(start))) start += 1;
+  if (isLowSurrogate(content.charCodeAt(end))) end -= 1;
+  return `${start > 0 ? '…' : ''}${content.slice(start, end)}${end < content.length ? '…' : ''}`;
+}
+
+function isLowSurrogate(code: number): boolean {
+  return code >= 0xdc00 && code <= 0xdfff;
 }
 
 // A recalled message and the reply to it leave the model's history together: an answer without its question misleads.

@@ -74,6 +74,42 @@ function notifyDelta(delta: { taskId: string; text: string }) {
   }
 }
 
+/** How long a burst of events waits so that it shares one reload. */
+export const REFRESH_COALESCE_MS = 150;
+
+/**
+ * Runs `run` once per burst: calls within `waitMs` share one run, and calls while a run is in flight cause exactly one
+ * more run after it, so no change is missed and a burst of events never becomes a burst of reloads.
+ */
+export function coalesced(run: () => Promise<void>, waitMs = REFRESH_COALESCE_MS): () => void {
+  let pending: ReturnType<typeof setTimeout> | undefined;
+  let running = false;
+  let again = false;
+  const fire = async () => {
+    pending = undefined;
+    running = true;
+    try {
+      await run();
+    } catch {
+      // The caller reports its own errors; a failed reload must not stop the next one.
+    } finally {
+      running = false;
+      if (again) {
+        again = false;
+        schedule();
+      }
+    }
+  };
+  const schedule = () => {
+    if (running) {
+      again = true;
+      return;
+    }
+    if (pending === undefined) pending = setTimeout(() => void fire(), waitMs);
+  };
+  return schedule;
+}
+
 export function subscribeProductEvents(handlers: EventHandlers): () => void {
   subscribers.add(handlers);
 
@@ -82,6 +118,9 @@ export function subscribeProductEvents(handlers: EventHandlers): () => void {
       subscribers.delete(handlers);
     };
   }
+
+  // onopen fired once for the first subscriber; a later one would otherwise keep polling as if offline.
+  if (sharedSource?.readyState === EventSource.OPEN) handlers.onConnection(true);
 
   if (!sharedSource) {
     const url = lastSeq > 0 ? `/api/events?after=${lastSeq}` : '/api/events';

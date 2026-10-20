@@ -5,7 +5,7 @@ import type { GatewayErrorType, GatewayStore } from './store.js';
 export const UPSTREAM_MODEL = 'MiniMax-M3';
 export const MAX_OUTPUT_TOKENS = 8192;
 export const BODY_LIMIT_BYTES = 2 * 1024 * 1024;
-export const UPSTREAM_HEADERS_TIMEOUT_MS = 60_000;
+const UPSTREAM_HEADERS_TIMEOUT_MS = 60_000;
 
 const MAX_NAME_LENGTH = 64;
 const MAX_CODE_LENGTH = 64;

@@ -288,6 +288,13 @@ export class ProductStore {
         taskId,
         data: { status: val.status },
       });
+    } else if (kind === 'user-question') {
+      this.appendEvent({
+        type: 'question.updated',
+        botId,
+        taskId,
+        data: { status: val.status },
+      });
     } else if (kind === 'task-step') {
       this.appendEvent({
         type: 'step.updated',

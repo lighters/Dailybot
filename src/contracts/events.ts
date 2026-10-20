@@ -6,6 +6,7 @@ export type ProductEventType =
   | 'routine.updated'
   | 'library.updated'
   | 'proposal.updated'
+  | 'question.updated'
   | 'step.updated'
   | 'settings.updated'
   | 'command.updated'

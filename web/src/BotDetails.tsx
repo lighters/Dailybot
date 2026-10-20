@@ -1,9 +1,11 @@
 import { newRequestId } from './request-id';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { BotCapabilities, BotDefinition, BotMemory, RoutineMaterials, RoutineSource, TaskRecord } from '../../src/contracts/domain';
 import { api } from './api';
-import './details.css';
 import { CAPABILITY_STATE_LABELS, capabilityList } from './capability-view';
+import { BotConnectors } from './BotConnectors';
+import { BotSkills } from './BotSkills';
+import type { Skill } from '../../src/contracts/skills';
 import { isConnectionError } from './ErrorBanner';
 import { eventsTouch, subscribeProductEvents } from './events';
 import { Icon } from './icons';
@@ -30,6 +32,12 @@ type Routine = {
   lastTaskId?: string;
   lastError?: string;
   source?: RoutineSource;
+  /** Last day the plan runs (Shanghai date); past it the host pauses the plan. */
+  until?: string;
+  /** Remind only when a run finds a change. */
+  notifyOnlyOnChange?: boolean;
+  /** The skill every run follows. */
+  skillId?: string;
 };
 type Details = {
   routines: Routine[];
@@ -70,7 +78,11 @@ function scheduleLabel(routine: Routine) {
   return `${cadence} · ${s.times.join('、')} · 上海时间`;
 }
 
+// The host's own wording for a plan paused at its end date (src/bots/workspace.ts).
+const ROUTINE_ENDED_PREFIX = '已到截止日期';
 const TAB_LABELS = { Details: '概览', Library: '资料', Computer: '电脑' } as const;
+// Plans run on this computer's host, not in a cloud: say so where plans are listed and made (R5-07).
+const ROUTINES_RUN_HERE = '计划由这台电脑上的 Dailybot 执行，结果发回这个聊天。电脑睡眠、关机或 Dailybot 没在运行时不会执行，恢复后错过的只补跑一次。';
 const MAIN_ROLE = '接收你的目标，可以把明确的子任务交给专业助手，并汇总结果。';
 // Matches the handoff contract: a child task gets the goal and a Library snapshot, never the main chat.
 const SPECIALIST_ROLE = '专注于自己的职责。主助手交办时，它只看到那次的目标和资料，不读你和主助手的聊天。';
@@ -82,9 +94,11 @@ type RoutineEntryProps = {
   disabled: boolean;
   onToggle: () => void;
   onEdit: () => void;
+  /** The name of the plan's skill; null once it is archived, undefined while the list is not read. */
+  skillName?: string | null;
 };
 
-export function RoutineEntry({ routine: r, lastTask, delivery, disabled, onToggle, onEdit }: RoutineEntryProps) {
+export function RoutineEntry({ routine: r, lastTask, delivery, disabled, onToggle, onEdit, skillName }: RoutineEntryProps) {
   const runLabel = routineRunLabel(r, lastTask);
   const onceStarted = r.schedule?.kind === 'once' && Boolean(lastTask);
   const state = runLabel || (r.paused ? '已暂停' : `下次 ${date(r.nextRunAt)}`);
@@ -92,7 +106,10 @@ export function RoutineEntry({ routine: r, lastTask, delivery, disabled, onToggl
     <div className="panel-row">
       <button className="panel-row-main" disabled={disabled} onClick={onEdit}>
         <span className="panel-row-title">{r.name}</span>
-        <small>{scheduleLabel(r)} · {state}</small>
+        <small>
+          {scheduleLabel(r)} · {state}{r.until ? ` · 截止 ${r.until}` : ''}{r.notifyOnlyOnChange ? ' · 有变化才提醒' : ''}
+        </small>
+        {r.skillId && <small>{skillName ? `按技能《${skillName}》执行` : skillName === null ? '指定的技能已归档' : '按指定技能执行'}</small>}
         {r.source && <small className="routine-source">{sourceLine(r.source)}</small>}
         {delivery && (
           <small className={deliveryFailed(delivery) ? 'panel-row-warning' : undefined}>
@@ -101,7 +118,11 @@ export function RoutineEntry({ routine: r, lastTask, delivery, disabled, onToggl
         )}
         {r.lastError && (
           <small className="panel-row-warning">
-            {runLabel === '等待可用预算' ? '预算暂不可用，调整预算后恢复此计划' : '上次运行未完成，可在工作记录中查看'}
+            {runLabel === '等待可用预算'
+              ? '预算暂不可用，调整预算后恢复此计划'
+              : r.lastError.startsWith(ROUTINE_ENDED_PREFIX)
+                ? `${r.lastError}；修改截止日期后可以恢复`
+                : '上次运行未完成，可在工作记录中查看'}
           </small>
         )}
       </button>
@@ -136,12 +157,17 @@ type BotDetailsProps = {
   onEdit?: () => void;
   onOpenTask?: (id: string) => void;
   routineDraft?: RoutineDraft;
+  /** The tab the header asked for; the panel keeps its own choice when none is given. */
+  tab?: DetailsTab;
+  onTabChange?: (tab: DetailsTab) => void;
 };
-type DetailsTab = 'Details' | 'Library' | 'Computer';
+export type DetailsTab = 'Details' | 'Library' | 'Computer';
 
 export function BotDetails(props: BotDetailsProps) {
   const { bot, tasks, onClose, onOpenTask, routineDraft } = props;
-  const [tab, setTab] = useState<DetailsTab>('Details');
+  const [ownTab, setOwnTab] = useState<DetailsTab>('Details');
+  const tab = props.tab ?? ownTab;
+  const setTab = (value: DetailsTab) => (props.onTabChange ?? setOwnTab)(value);
   const [capabilities, setCapabilities] = useState<BotCapabilities>();
   const [webSearchStatus, setWebSearchStatus] = useState<'configured' | 'unconfigured'>('unconfigured');
   const [data, setData] = useState<Details>();
@@ -162,6 +188,15 @@ export function BotDetails(props: BotDetailsProps) {
   const [scheduleTime, setScheduleTime] = useState('09:00');
   const [weekdays, setWeekdays] = useState<number[]>([1]);
   const [onceAt, setOnceAt] = useState('');
+  const [until, setUntil] = useState('');
+  const [onlyChanges, setOnlyChanges] = useState(false);
+  const [planSkill, setPlanSkill] = useState('');
+  // undefined until read; a failed read must not make a plan's skill look archived.
+  const [skills, setSkills] = useState<Skill[]>();
+  const loadSkills = useCallback(() => {
+    api<{ skills: Skill[] }>('/api/skills').then(result => setSkills(result.skills), () => setSkills(undefined));
+  }, []);
+  useEffect(loadSkills, [bot.botId, loadSkills]);
   const routineIntent = useRef<{ signature: string; id: string } | undefined>(undefined);
   const currentBot = useRef(bot.botId);
   currentBot.current = bot.botId;
@@ -271,6 +306,8 @@ export function BotDetails(props: BotDetailsProps) {
     return ref.current.id;
   }
   function openRoutine(r?: Routine) {
+    // Skills may have been added or archived in Settings since the panel opened.
+    loadSkills();
     setError('');
     setEditingRoutine(r);
     setAddingRoutine(true);
@@ -292,6 +329,9 @@ export function BotDetails(props: BotDetailsProps) {
     setScheduleTime(schedule?.kind === 'calendar' ? schedule.times.join(', ') : '09:00');
     setWeekdays(schedule?.kind === 'calendar' ? schedule.weekdays : [1]);
     setOnceAt(schedule?.kind === 'once' ? new Date(new Date(schedule.at).getTime() + 8 * 3600000).toISOString().slice(0, 16) : '');
+    setUntil(r?.until ?? '');
+    setOnlyChanges(r?.notifyOnlyOnChange === true);
+    setPlanSkill(r?.skillId ?? '');
   }
   function routineSchedule(): Schedule {
     if (scheduleMode === 'interval') return { kind: 'interval', intervalMinutes: interval };
@@ -354,7 +394,13 @@ export function BotDetails(props: BotDetailsProps) {
                 void mutate(async () => {
                   const released = editingRoutine?.source && !source;
                   const sourcePatch = source ? { source } : released ? { source: null } : {};
-                  const body = { name: routineName, prompt, schedule: routineSchedule(), ...sourcePatch };
+                  // A once-only plan has no end date; clearing the field on an edit removes the date.
+                  const untilPatch = scheduleMode !== 'once' && until ? { until } : editingRoutine?.until ? { until: null } : {};
+                  const body = {
+                    name: routineName, prompt, schedule: routineSchedule(), ...sourcePatch, ...untilPatch,
+                    notifyOnlyOnChange: scheduleMode !== 'once' && onlyChanges,
+                    ...(planSkill ? { skillId: planSkill } : editingRoutine?.skillId ? { skillId: null } : {}),
+                  };
                   if (editingRoutine) {
                     await api(
                       `/api/bots/${bot.botId}/routines/${editingRoutine.id}`,
@@ -438,6 +484,31 @@ export function BotDetails(props: BotDetailsProps) {
                   )}
                 </>
               )}
+              {((skills?.length ?? 0) > 0 || planSkill) && (
+                <label>
+                  按技能执行（可选）
+                  <select value={planSkill} onChange={e => setPlanSkill(e.target.value)}>
+                    <option value="">不指定</option>
+                    {skills?.map(skill => <option key={skill.skillId} value={skill.skillId}>{skill.name}</option>)}
+                    {planSkill && skills && !skills.some(skill => skill.skillId === planSkill) && (
+                      <option value={planSkill}>已归档的技能</option>
+                    )}
+                    {planSkill && !skills && <option value={planSkill}>当前技能</option>}
+                  </select>
+                </label>
+              )}
+              {scheduleMode !== 'once' && (
+                <label className="routine-only-changes">
+                  <input type="checkbox" checked={onlyChanges} onChange={e => setOnlyChanges(e.target.checked)} />
+                  只在结果有变化时提醒我（没有变化的结果仍会保存在聊天里）
+                </label>
+              )}
+              {scheduleMode !== 'once' && (
+                <label>
+                  截止日期（可选，含当天，上海时间）
+                  <input type="date" value={until} onChange={e => setUntil(e.target.value)} />
+                </label>
+              )}
               {source && (
                 <fieldset className="routine-source-choice">
                   <legend>
@@ -469,7 +540,7 @@ export function BotDetails(props: BotDetailsProps) {
                   )}
                 </fieldset>
               )}
-              <p className="details-caption">结果会发回这个聊天。电脑睡眠或关机时不会运行。</p>
+              <p className="details-caption">{ROUTINES_RUN_HERE}</p>
               <div className="routine-form-actions">
                 <button className="details-primary" disabled={busy}>
                   {editingRoutine ? '保存例行任务' : '添加例行任务'}
@@ -535,6 +606,7 @@ export function BotDetails(props: BotDetailsProps) {
                       routine={r}
                       lastTask={tasks.find(task => task.taskId === r.lastTaskId)}
                       delivery={r.lastTaskId ? data.deliveries?.[r.lastTaskId] : undefined}
+                      skillName={skills ? skills.find(skill => skill.skillId === r.skillId)?.name ?? null : undefined}
                       disabled={busy || !active}
                       onToggle={() =>
                         void mutate(async () => {
@@ -547,6 +619,7 @@ export function BotDetails(props: BotDetailsProps) {
                   ))
                 )}
               </div>
+              {data && data.routines.length > 0 && <p className="details-caption routines-run-here">{ROUTINES_RUN_HERE}</p>}
             </section>
             <section className="panel-group">
               <h3>能力</h3>
@@ -577,6 +650,8 @@ export function BotDetails(props: BotDetailsProps) {
                 <p className="panel-card-note">{bot.isMain ? MAIN_ROLE : SPECIALIST_ROLE}</p>
               </div>
             </section>
+            <BotSkills botId={bot.botId} disabled={!active || busy} />
+            <BotConnectors botId={bot.botId} disabled={!active || busy} />
           <MemorySection
             memories={data?.memories ?? []}
             disabled={!active || busy || !data}

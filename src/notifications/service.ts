@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { type TaskRecord, type TaskStatus } from '../contracts/domain.js';
 import type { ProductStore } from '../storage/product-store.js';
+import type { InboxItem } from '../contracts/inbox.js';
 
 /** A claim the Mac client never answered is not handed out again: a missing notification beats a repeated one. */
 export const CLAIM_TIMEOUT_MS = 2 * 60_000;
@@ -9,8 +10,10 @@ export const STALE_AFTER_MS = 12 * 60 * 60_000;
 /** More results than this at once (the client was quit for a while) become one summary notification. */
 export const GROUP_THRESHOLD = 3;
 /** The client reports every few seconds; after this long without a report it is shown as not running. */
-export const CLIENT_SILENT_AFTER_MS = 30_000;
-export const RECENT_NOTIFICATIONS = 5;
+const CLIENT_SILENT_AFTER_MS = 30_000;
+const RECENT_NOTIFICATIONS = 5;
+/** Plan results the inbox lists, newest first. */
+const INBOX_LIMIT = 50;
 const BODY_MAX_CHARACTERS = 120;
 const RECORD = 'notification';
 const CLIENT_RECORD = 'notification-client';
@@ -21,13 +24,17 @@ const GROUP_TITLE = 'Dailybot';
 const FAILED_BODY = 'Dailybot 没能完成这次计划，打开聊天查看原因。';
 const DEFAULT_ROUTINE_NAME = '计划';
 
-export const NOTIFICATION_STATUSES = ['pending', 'sending', 'sent', 'failed', 'unknown', 'skipped'] as const;
+const NOTIFICATION_STATUSES = ['pending', 'sending', 'sent', 'failed', 'unknown', 'skipped'] as const;
 export type NotificationStatus = (typeof NOTIFICATION_STATUSES)[number];
 export const CLIENT_PERMISSIONS = ['granted', 'denied', 'not-determined', 'unsupported'] as const;
 export type ClientPermission = (typeof CLIENT_PERMISSIONS)[number];
 export const FAILURE_REASONS = ['permission-denied', 'system-error'] as const;
 export type FailureReason = (typeof FAILURE_REASONS)[number];
-type SkipReason = 'stale' | 'seen';
+type SkipReason = 'stale' | 'seen' | 'unchanged';
+/** What a watching plan's run opens with when nothing changed (see the routine instructions). */
+export const UNCHANGED_MARK = '【无变化】';
+// The mark must stand alone on the first line: "【无变化】但新增了 #7" describes a change and still reminds.
+const UNCHANGED_LINE = new RegExp(`^${UNCHANGED_MARK}\\s*(\\n|$)`);
 
 export interface NotificationRecord {
   id: string;
@@ -64,10 +71,13 @@ export function recordRoutineResult(store: ProductStore, task: TaskRecord, statu
   const name = `${task.botSnapshot.name} · ${task.routineExecution?.routineName ?? DEFAULT_ROUTINE_NAME}`;
   const succeeded = status === 'succeeded' && response?.trim();
   const now = new Date().toISOString();
+  // A watching plan that found nothing new is kept and listed, but neither notifies nor waits as unread.
+  const unchanged = Boolean(succeeded && task.routineExecution?.onlyChanges && UNCHANGED_LINE.test(response!.trim()));
   const record: NotificationRecord = {
     id, kind: 'routine', botId: task.botId, taskId: task.taskId, routineId: task.routineExecution?.routineId,
     title: succeeded ? name : `${name}未完成`, body: succeeded ? preview(response!) : FAILED_BODY,
-    status: 'pending', createdAt: now, updatedAt: now,
+    status: unchanged ? 'skipped' : 'pending', ...(unchanged ? { reason: 'unchanged' as const, seenAt: now } : {}),
+    createdAt: now, updatedAt: now,
   };
   store.put(RECORD, id, record);
 }
@@ -164,6 +174,30 @@ export class NotificationService {
       if (record.taskId) result[record.taskId] = { status: record.status, reason: record.reason, seenAt: record.seenAt };
     }
     return result;
+  }
+
+  inbox(limit = INBOX_LIMIT): InboxItem[] {
+    // Plan runs are the `routine:` records; a settings test notification is not a result to come back to.
+    const rows = this.store.db.prepare(
+      `SELECT data FROM records WHERE kind=? AND id LIKE 'routine:%' AND bot_id IS NOT NULL ORDER BY rowid DESC LIMIT ?`,
+    ).all(RECORD, limit) as { data: string }[];
+    return rows.flatMap(row => {
+      const record = JSON.parse(row.data) as NotificationRecord;
+      const task = record.taskId ? this.store.get<TaskRecord>('task', record.taskId) : undefined;
+      if (!task || !record.botId) return [];
+      // A run that ended without a reply was notified as not done; the inbox says the same.
+      const status = task.status === 'succeeded' && record.body !== FAILED_BODY ? 'succeeded' : 'failed';
+      return [{
+        taskId: task.taskId,
+        botId: record.botId,
+        routineName: task.routineExecution?.routineName ?? DEFAULT_ROUTINE_NAME,
+        status,
+        preview: status === 'succeeded' ? record.body : '',
+        unread: !record.seenAt,
+        ...(record.reason === 'unchanged' ? { unchanged: true } : {}),
+        createdAt: record.createdAt,
+      } satisfies InboxItem];
+    });
   }
 
   unseenByBot(): Record<string, number> {

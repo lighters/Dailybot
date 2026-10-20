@@ -1,0 +1,11 @@
+{
+  "id": 77,
+  "number": 12,
+  "title": "修复按钮颜色",
+  "state": "open",
+  "html_url": "https://gitee.com/acme/widgets/pulls/12",
+  "user": { "login": "lin", "name": "林" },
+  "head": { "ref": "fix/button-color", "label": "lin:fix/button-color" },
+  "base": { "ref": "master", "label": "acme:master" },
+  "updated_at": "2026-10-19T08:00:00+08:00"
+}

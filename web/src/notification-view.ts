@@ -17,12 +17,14 @@ const REASON_LABELS: Record<NonNullable<NotificationRecord['reason']>, string> =
   'system-error': '系统拒绝了通知',
   stale: '客户端离开超过 12 小时',
   seen: '已在应用里看到',
+  unchanged: '没有变化，未提醒',
 };
 
 /** One line per run: whether the system notification went out, and whether the result was read. */
 export function deliveryLabel(delivery: Delivery): string {
   const reason = delivery.reason ? `（${REASON_LABELS[delivery.reason]}）` : '';
-  const seen = delivery.kind === 'test' ? '' : delivery.seenAt ? ' · 已查看' : ' · 未查看';
+  // An unchanged run is marked seen by the host, not by the user, so it claims neither.
+  const seen = delivery.kind === 'test' || delivery.reason === 'unchanged' ? '' : delivery.seenAt ? ' · 已查看' : ' · 未查看';
   return `${STATUS_LABELS[delivery.status]}${reason}${seen}`;
 }
 

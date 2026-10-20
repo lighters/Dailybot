@@ -5,6 +5,7 @@ import type { BotDefinition, ChatMessage, TaskRecord } from '../src/contracts/do
 import { ChatMessages, type ChatMessagesProps } from '../web/src/ChatMessages';
 import { dayLabel, isNearBottom } from '../web/src/chat-timeline';
 import { copyText, TaskArtifactLink } from '../web/src/TaskArtifacts';
+import { StatusBand } from '../web/src/StatusBand';
 
 const NOW = new Date('2026-10-17T10:00:00+08:00');
 const bot: BotDefinition = {
@@ -26,7 +27,7 @@ function task(patch: Partial<TaskRecord> = {}): TaskRecord {
 function render(messages: ChatMessage[], tasks: TaskRecord[] = []): string {
   const props: ChatMessagesProps = {
     bot, bots: [bot], chat: { bot, messages, tasks }, taskSteps: {}, deltas: {}, now: NOW,
-    onDraft() {}, onCreateBot() {}, onOpenBot() {}, onOpenRoutines() {}, onRetry() {}, onCancel() {}, onResend() {}, onOpenModels() {},
+    onDraft() {}, onCreateBot() {}, onOpenBot() {}, onOpenRoutines() {}, onRetry() {}, onResend() {}, onOpenModels() {},
     async onConfirmProposal() {}, async onDismissProposal() {},
   };
   return renderToStaticMarkup(createElement(ChatMessages, props));
@@ -65,13 +66,32 @@ describe('chat scrolling', () => {
 });
 
 describe('running task controls', () => {
-  it('offers a stop button on each running or queued task card', () => {
-    const html = render([message('a', '2026-10-17T09:00:00+08:00')], [
-      task({ taskId: 'running' }),
-      task({ taskId: 'queued', status: 'queued' }),
+  // Direction B (issue #4): what is running, and its stop button, sit in one band above the input, bound to each task.
+  it('the status band names each running or queued task with its step, elapsed time and its own stop button', () => {
+    const tasks = [
+      task({ taskId: 'running', prompt: '根据今天的项目更新生成晨报，列出变化、风险和待办', createdAt: '2026-10-17T09:59:48+08:00' }),
+      task({ taskId: 'queued', status: 'queued', prompt: '整理周会纪要', createdAt: '2026-10-17T09:59:58+08:00' }),
       task({ taskId: 'done', status: 'succeeded' }),
-    ]);
+    ];
+    const steps = {
+      running: [
+        { taskId: 'running', toolCallId: 's1', toolName: 'library_search', label: '检索资料', status: 'succeeded' as const, startedAt: '' },
+        { taskId: 'running', toolCallId: 's2', toolName: 'library_read', label: '读取资料', status: 'running' as const, startedAt: '' },
+      ],
+    };
+    const html = renderToStaticMarkup(createElement(StatusBand, { bot, tasks, steps, now: NOW, onCancel() {} }));
     expect(html.match(/aria-label="停止这项任务"/g)).toHaveLength(2);
+    expect(html).toContain('主助手 正在处理');
+    expect(html).toContain('根据今天的项目更新生成晨报');
+    expect(html).toContain('读取资料');
+    expect(html).toContain('已用 12 秒');
+    expect(html).toContain('排队中');
+    expect(renderToStaticMarkup(createElement(StatusBand, { bot, tasks: [tasks[2]], steps: {}, now: NOW, onCancel() {} }))).toBe('');
+  });
+
+  it('the chat itself no longer repeats a stop row under each running task', () => {
+    const html = render([message('a', '2026-10-17T09:00:00+08:00')], [task({ taskId: 'running' })]);
+    expect(html).not.toContain('aria-label="停止这项任务"');
   });
 });
 
@@ -151,7 +171,7 @@ describe('failed reply after a saved operation', () => {
     const props: ChatMessagesProps = {
       bot, bots: [bot, created], chat: { bot, messages: [asked], tasks: [{ ...failed, createdBotId: 'new' }] },
       taskSteps: {}, deltas: {}, now: NOW,
-      onDraft() {}, onCreateBot() {}, onOpenBot() {}, onOpenRoutines() {}, onRetry() {}, onCancel() {}, onResend() {},
+      onDraft() {}, onCreateBot() {}, onOpenBot() {}, onOpenRoutines() {}, onRetry() {}, onResend() {},
       onOpenModels() {}, async onConfirmProposal() {}, async onDismissProposal() {},
     };
     const html = renderToStaticMarkup(createElement(ChatMessages, props));

@@ -46,6 +46,17 @@ describe('notification states', () => {
     expect(html).toContain('panel-row-warning');
   });
 
+  it('shows the end date of a plan, and when it paused at that date, how to bring it back', () => {
+    const routine = {
+      id: 'r2', name: '日报提醒', prompt: '提醒我写日报', paused: true, revision: 3, scheduleLabel: '每天 18:00', until: '2026-10-31',
+      lastError: '已到截止日期 2026-10-31，计划已自动暂停',
+    };
+    const html = renderToStaticMarkup(createElement(RoutineEntry, { routine, disabled: false, onToggle() {}, onEdit() {} }));
+    expect(html).toContain('截止 2026-10-31');
+    expect(html).toContain('已到截止日期 2026-10-31，计划已自动暂停；修改截止日期后可以恢复');
+    expect(html).not.toContain('上次运行未完成');
+  });
+
   it('marks a Bot with unread plan results in the sidebar', () => {
     const props = {
       bots: [bot], activity: {}, selected: '', open: false, showAll: false,
@@ -56,6 +67,42 @@ describe('notification states', () => {
     expect(unread).toContain('bot-unread');
     const read = renderToStaticMarkup(createElement(Sidebar, { ...props, unseen: {} }));
     expect(read).not.toContain('bot-unread');
+  });
+
+  it('starts with a collapsed rail and offers to expand it for full names', () => {
+    const props = {
+      bots: [bot], activity: {}, unseen: {}, selected: '', open: false, showAll: false,
+      status: { text: '模拟模式', tone: 'simulation' as const }, onSelect() {}, onCreate() {}, onOpenSettings() {},
+    };
+    const html = renderToStaticMarkup(createElement(Sidebar, props));
+    expect(html).toContain('aria-label="展开助手列表"');
+    expect(html).toContain('aria-pressed="false"');
+    expect(html).not.toContain('class="sidebar  expanded"');
+    expect(html).not.toContain('rail-label');
+  });
+
+  it('finds assistants by name or role, ignoring case and spaces, and always keeps the main assistant', async () => {
+    const { matchingBots } = await import('../web/src/bot-list');
+    const list = [
+      { botId: 'm', name: 'Daily', purpose: '主助手', isMain: true },
+      { botId: 'a', name: '会议助手', purpose: '整理纪要', isMain: false },
+      { botId: 'b', name: 'Report Bot', purpose: '每天 9:00 生成晨报', isMain: false },
+    ];
+    const names = { m: 'Daily', a: '会议助手', b: 'Report Bot' };
+    expect(matchingBots(list, names, '').map(b => b.botId)).toEqual(['m', 'a', 'b']);
+    expect(matchingBots(list, names, '纪要').map(b => b.botId)).toEqual(['m', 'a']);
+    expect(matchingBots(list, names, 'reportbot').map(b => b.botId)).toEqual(['m', 'b']);
+    expect(matchingBots(list, names, '晨 报').map(b => b.botId)).toEqual(['m', 'b']);
+    expect(matchingBots(list, names, '不存在').map(b => b.botId)).toEqual(['m']);
+  });
+
+  it('shows the assistant search where names are shown: the phone drawer', () => {
+    const props = {
+      bots: [bot], activity: {}, unseen: {}, selected: '', showAll: false,
+      status: { text: '模拟模式', tone: 'simulation' as const }, onSelect() {}, onCreate() {}, onOpenSettings() {},
+    };
+    expect(renderToStaticMarkup(createElement(Sidebar, { ...props, open: true }))).toContain('aria-label="搜索助手"');
+    expect(renderToStaticMarkup(createElement(Sidebar, { ...props, open: false }))).not.toContain('aria-label="搜索助手"');
   });
 
   it('opens the notifications section and a chat from the address hash', () => {

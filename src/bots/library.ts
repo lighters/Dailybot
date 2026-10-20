@@ -5,7 +5,10 @@ import {
   LIBRARY_DOCUMENT_BYTES, LIBRARY_DOCUMENT_CHARACTERS, LIBRARY_FULL_MESSAGE, LIBRARY_MAX_NOTES,
 } from '../contracts/library-context.js';
 import { extractDocument } from './document-extract.js';
-import { AppError, text, type BotAttachment, type LibraryDocument, type LibraryRevisionRecord } from '../contracts/domain.js';
+import {
+  AppError, text, type BotAttachment, type LibraryDocument, type LibraryRevisionRecord, type TaskRecord,
+} from '../contracts/domain.js';
+import { deliverableFileName, deliverableId, type Deliverable } from '../contracts/deliverable.js';
 import { ProductStore } from '../storage/product-store.js';
 import { BotService } from './service.js';
 import type { LibraryNote } from './workspace.js';
@@ -25,6 +28,8 @@ const DOCUMENT_TYPES: Record<LibraryDocument['kind'], string> = {
   docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
 };
 const PLAIN_LIMIT_MESSAGE = '资料内容超过 12000 字或 64 KiB';
+const NOT_A_RESULT = '这条回复不是成果，不能存入资料';
+const RESULT_TOO_LONG = '成果超过 12000 字或 64 KiB，暂不能存入资料；可以先下载 Markdown 保存';
 export interface LibraryPatch { title: string; content: string }
 
 const binaryControls = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F]/;
@@ -230,6 +235,39 @@ export class LibraryService {
       this.store.remove('bot-attachment', id);
       this.store.put('bot-library', note.id, note);
       return note;
+    });
+  }
+
+  /**
+   * Saves a result as a note that names it. The note id comes from the task, so a repeated save returns the same note
+   * rather than a second copy, and a note the user deleted can be saved again.
+   */
+  saveResult(botId: string, taskId: string): { note: NormalizedLibraryNote; created: boolean } {
+    return this.store.transaction(() => {
+      this.requireActive(botId);
+      const task = this.store.get<TaskRecord>('task', taskId);
+      if (!task || task.botId !== botId) throw new AppError('成果不存在', 404);
+      const deliverable = this.store.get<Deliverable>('deliverable', deliverableId(taskId));
+      if (!deliverable || task.status !== 'succeeded' || !task.response || task.messageRecalledAt) {
+        throw new AppError(NOT_A_RESULT, 409);
+      }
+      const id = `result:${taskId}`;
+      const existing = this.store.get<LibraryNote>('bot-library', id);
+      if (existing) return { note: this.normalized(existing), created: false };
+      if (task.response.length > 12000 || Buffer.byteLength(task.response, 'utf8') > 64 * 1024) throw new AppError(RESULT_TOO_LONG);
+      if (this.store.listWhere<LibraryNote>('bot-library', { botId }).length >= LIBRARY_MAX_NOTES) throw new AppError(LIBRARY_FULL_MESSAGE);
+      // Revision rows outlive a deleted note and earlier tasks read them by id and revision, so a note saved again
+      // continues after the last stored revision instead of rewriting it.
+      let revision = 1;
+      while (this.store.get<LibraryRevisionRecord>('bot-library-rev', `${id}:${revision}`)) revision += 1;
+      const now = new Date().toISOString();
+      const note: NormalizedLibraryNote = {
+        id, botId, title: deliverable.title, content: task.response,
+        fileName: deliverableFileName(deliverable.title, deliverable.version, new Date(deliverable.createdAt)),
+        fromResult: { taskId, version: deliverable.version }, revision, createdAt: now, updatedAt: now,
+      };
+      this.store.put('bot-library', id, note);
+      return { note, created: true };
     });
   }
 

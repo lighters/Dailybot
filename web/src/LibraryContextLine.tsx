@@ -1,6 +1,8 @@
 import { LIBRARY_CONTEXT_CHARACTERS } from '../../src/contracts/library-context';
 
-export type ContextNote = { id: string; title: string; content: string; revision?: number; document?: { characters: number } };
+export type ContextNote = {
+  id: string; title: string; content: string; revision?: number; document?: { characters: number }; fromResult?: { taskId: string };
+};
 
 type LibraryContextLineProps = {
   notes: ContextNote[];

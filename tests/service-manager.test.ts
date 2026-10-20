@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import { tryAcquireHostLock } from '../src/app/host-lock.js';
-import type { HealthReport } from '../src/app/health.js';
+import { instanceId, type HealthReport } from '../src/app/health.js';
 import type { RunResult, ServiceRunner } from '../src/service/launchctl.js';
 import { ServiceError, ServiceManager, type ServiceDeps } from '../src/service/manager.js';
 import { servicePaths } from '../src/service/paths.js';
@@ -156,10 +156,29 @@ test('install refuses when the data directory lock is held', async () => {
   }
 });
 
-test('install refuses when port 4317 belongs to another process', async () => {
+// Issue #2: one install per person. A second macOS user on the same Mac finds 4317 held by the first user's host.
+test('a busy 4317 moves the install to the next free port and the status reports it', async () => {
+  const manager = new ServiceManager(deps({ portInUse: async port => port === 4317 }));
+  const { status } = await manager.install(lanOff);
+  // 4318 is pnpm dev's port, so the next one is 4319.
+  expect(status.port).toBe(4319);
+  expect(readFileSync(servicePaths(home).plist, 'utf8')).toContain('<string>4319</string>');
+});
+
+test('install refuses only when every port in the range is busy', async () => {
   portBusy = true;
-  await expect(new ServiceManager(deps()).install(lanOff)).rejects.toThrow('端口 4317 已被其他程序占用');
+  await expect(new ServiceManager(deps()).install(lanOff)).rejects.toThrow('端口 4317–4336 都已被其他程序占用');
   expect(mutating()).toEqual([]);
+});
+
+test('a reinstall keeps the port the service was given, even once 4317 is free again', async () => {
+  let busy = true;
+  const manager = new ServiceManager(deps({ portInUse: async port => busy && port === 4317 }));
+  await manager.install(lanOff);
+  await manager.stop();
+  busy = false;
+  const again = await manager.install({ ...lanOff, lan: true });
+  expect(again.status.port).toBe(4319);
 });
 
 test('json install requires an explicit import choice', async () => {
@@ -360,13 +379,13 @@ test('unchanged config with a busy port while loaded changes nothing', async () 
   expect(mutating()).toEqual([]);
 });
 
-test('a foreign port is reported before a held data lock', async () => {
+test('every port being busy is reported before a held data lock', async () => {
   const dataDir = servicePaths(home).dataDir;
   mkdirSync(dataDir, { recursive: true });
   const lock = tryAcquireHostLock(dataDir);
   portBusy = true;
   try {
-    await expect(new ServiceManager(deps()).install(lanOff)).rejects.toThrow('端口 4317 已被其他程序占用');
+    await expect(new ServiceManager(deps()).install(lanOff)).rejects.toThrow('端口 4317–4336 都已被其他程序占用');
   } finally {
     lock?.release();
   }
@@ -458,4 +477,69 @@ test('status reports repo source for a checkout', async () => {
   const manager = new ServiceManager(deps());
   await manager.install(lanOff);
   expect((await manager.status()).source).toBe('repo');
+});
+
+// Issue #2: ports are machine-wide, so the host answering on this install's port may belong to another macOS user.
+test('a host from another install on our port is reported as foreign, not as our service', async () => {
+  const manager = new ServiceManager(deps());
+  await manager.install(lanOff);
+  const ours = instanceId(servicePaths(home).dataDir);
+  health = { ...healthWith('old0000'), instance: 'someone-elses-host' };
+  const foreign = await manager.status();
+  expect(foreign.instance).toBe(ours);
+  expect(foreign.health).toBeNull();
+  expect(foreign.version).toBeNull();
+  expect(foreign.restartNeeded).toBe(false);
+  expect(foreign.problems.join('')).toContain('另一个 Dailybot');
+
+  health = { ...healthWith('old0000'), instance: ours };
+  const own = await manager.status();
+  expect(own.health?.instance).toBe(ours);
+  expect(own.restartNeeded).toBe(true);
+  expect(own.problems).toEqual([]);
+});
+
+test('a host from before instances existed is still trusted as before', async () => {
+  const manager = new ServiceManager(deps());
+  await manager.install(lanOff);
+  health = healthWith(BUILD.commit);
+  const status = await manager.status();
+  expect(status.health).not.toBeNull();
+  expect(status.problems).toEqual([]);
+});
+
+test('a previous port that became busy moves back to the first free one and says so', async () => {
+  let busy = new Set([4317]);
+  const manager = new ServiceManager(deps({ portInUse: async port => busy.has(port) }));
+  await manager.install(lanOff);
+  await manager.stop();
+  busy = new Set([4319]);
+  const moved = await manager.install({ ...lanOff, lan: true });
+  expect(moved.status.port).toBe(4317);
+  expect(moved.previousPort).toBe(4319);
+});
+
+test('the next free port is taken when the first ones are busy too', async () => {
+  const manager = new ServiceManager(deps({ portInUse: async port => port === 4317 || port === 4319 }));
+  expect((await manager.install(lanOff)).status.port).toBe(4320);
+});
+
+test('a previous port outside the range or on the dev port is not kept', async () => {
+  const manager = new ServiceManager(deps());
+  await manager.install(lanOff);
+  await manager.stop();
+  const plist = servicePaths(home).plist;
+  writeFileSync(plist, readFileSync(plist, 'utf8').replace('<string>4317</string>', '<string>4318</string>'));
+  expect((await manager.install({ ...lanOff, lan: true })).status.port).toBe(4317);
+});
+
+test('start moves a stopped service off a port that something else took', async () => {
+  let busy = false;
+  const manager = new ServiceManager(deps({ portInUse: async port => busy && port === 4317 }));
+  await manager.install(lanOff);
+  await manager.stop();
+  busy = true;
+  const started = await manager.start();
+  expect(started.port).toBe(4319);
+  expect(readFileSync(servicePaths(home).plist, 'utf8')).toContain('<string>4319</string>');
 });

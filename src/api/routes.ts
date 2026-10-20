@@ -1,3 +1,5 @@
+import { BOT_SKILLS_MAX, SKILL_BODY_MAX, SKILL_ID_MAX, SKILL_NAME_MAX, SKILL_WHEN_MAX } from '../contracts/skills.js';
+import type { SkillInput } from '../skills/service.js';
 import Fastify, { type FastifyRequest } from 'fastify';
 import staticFiles from '@fastify/static';
 import { existsSync } from 'node:fs';
@@ -10,6 +12,9 @@ import { DeviceAccess, type DeviceOptions } from '../devices/access.js';
 import { chatArtifact, attachment, deliverableDownload } from '../artifacts/chat-artifact.js';
 import { LIBRARY_CONTEXT_NOTES, LIBRARY_MAX_NOTES } from '../contracts/library-context.js';
 import { MEMORY_MAX_CHARACTERS } from '../contracts/memory.js';
+import { QUESTION_ANSWER_MAX, QUESTION_MAX_ITEMS } from '../contracts/questions.js';
+import { searchUsage, updateSearchBudget } from '../capabilities/web.js';
+import { SEARCH_DAILY_MAX } from '../contracts/search.js';
 import { hostname } from 'node:os';
 import { readComputerSettings, updateComputerSettings } from '../computer/settings.js';
 import type { CommandDecision } from '../computer/capability.js';
@@ -80,6 +85,7 @@ const ACK_SCHEMA = {
   },
 };
 type AckBody = { ids: string[]; result: 'sent' | 'failed'; reason?: FailureReason };
+const ROUTINE_UNTIL_SCHEMA = { type: 'string', minLength: 10, maxLength: 10 };
 const routineSourceSchema = {
   type: 'object', additionalProperties: false, required: ['taskId', 'materials', 'title'],
   properties: {
@@ -88,13 +94,28 @@ const routineSourceSchema = {
     title: { type: 'string', minLength: 1, maxLength: 60 },
   },
 };
-/** Resolves dist/web from this module's own location, so the host works from any payload directory and working directory. */
 // Tasks leave the host without their frozen history (no client reads it, and it may quote a recalled message);
 // a task whose message was recalled also leaves without its request text.
 function presentTask(task: TaskRecord): TaskRecord {
-  return { ...task, history: [], ...(task.messageRecalledAt ? { prompt: '' } : {}) };
+  if (!task.messageRecalledAt) return { ...task, history: [] };
+  // A recalled answer is the user's words too; it goes with the prompt.
+  const { userAnswers: _recalled, ...rest } = task;
+  return { ...rest, history: [], prompt: '' };
 }
 
+/**
+ * A task as the chat lists it. Every update event reloads the chat, and frozen note text made a 100-task chat about
+ * 1.5 MB per reload; the chat only needs note titles until a snapshot is opened, and never the model-only contexts.
+ */
+function presentChatTask(task: TaskRecord): TaskRecord {
+  const {
+    sourceContext: _s, summarySnapshot: _m, routineContext: _r, delegationContext: _d, memoryContext: _c, previousRun: _p,
+    skillSnapshot: _k, ...rest
+  } = presentTask(task);
+  return { ...rest, libraryContext: rest.libraryContext?.map(note => ({ ...note, content: '', omitted: true as const })) };
+}
+
+/** Resolves dist/web from this module's own location, so the host works from any payload directory and working directory. */
 export function webRootFor(moduleUrl: string): string {
   const moduleDir = dirname(fileURLToPath(moduleUrl));
   const compiled = basename(resolve(moduleDir, '..')) === 'server';
@@ -175,6 +196,7 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
     return { ok: true };
   });
   server.post('/api/notifications/test', async () => app.notifications.createTest());
+  server.get('/api/inbox', async () => ({ items: app.notifications.inbox() }));
   server.post<{ Params: { id: string } }>('/api/bots/:id/notifications/seen', async request => {
     app.bots.get(request.params.id);
     app.notifications.markSeen(request.params.id);
@@ -186,7 +208,7 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
     mode: app.models.router.connected() ? 'live' : 'simulation',
     environment: basename(app.dataDir),
     runtime: 'Pi Durable 1.1.0',
-    webSearch: app.searchProvider ? app.searchProvider.id : 'unconfigured',
+    webSearch: app.searchProvider && app.searchProvider.available?.() !== false ? app.searchProvider.id : 'unconfigured',
     ...app.metrics(),
   }));
   server.get('/api/models', async () => app.models.status());
@@ -318,8 +340,18 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
     }
     const delegatedTasks = tasks.flatMap(t => app.tasks.children(t.taskId));
     const proposals = app.proposals.listForBot(botId);
+    const questions = app.questions.listForBot(botId);
     const commands = app.computer.commands.listForTasks([...tasks, ...delegatedTasks].map(t => t.taskId));
-    return { bot, messages, tasks: tasks.map(presentTask), delegatedTasks: delegatedTasks.map(presentTask), proposals, commands, hasMore };
+    return {
+      bot,
+      messages,
+      tasks: tasks.map(presentChatTask),
+      delegatedTasks: delegatedTasks.map(presentChatTask),
+      proposals,
+      questions,
+      commands,
+      hasMore,
+    };
   });
   server.post<{ Params: { id: string }; Body: { requestId: string } }>(
     '/api/proposals/:id/confirm',
@@ -333,8 +365,97 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
         },
       },
     },
-    async request => app.proposals.confirm(request.params.id, request.body.requestId)
+    async request => {
+      const proposal = app.proposals.get(request.params.id);
+      if (proposal.tool === 'connector_write') return app.externalActions.confirm(request.params.id, request.body.requestId);
+      return app.proposals.confirm(request.params.id, request.body.requestId);
+    }
   );
+  server.post<{ Params: { id: string } }>('/api/external-actions/:id/reconcile', async request =>
+    app.externalActions.reconcile(request.params.id));
+  server.get('/api/connectors', async () => ({ connectors: app.connectors.catalog() }));
+  server.get('/api/search', async () => ({ ...app.webSearch.describe(), usage: searchUsage(app.store) }));
+  server.put<{ Body: { dailyLimit: number } }>('/api/search/budget', {
+    schema: { body: {
+      type: 'object', additionalProperties: false, required: ['dailyLimit'],
+      properties: { dailyLimit: { type: 'integer', minimum: 0, maximum: SEARCH_DAILY_MAX } },
+    } },
+  }, async request => {
+    updateSearchBudget(app.store, request.body);
+    return { ...app.webSearch.describe(), usage: searchUsage(app.store) };
+  });
+  server.put<{ Body: { provider: string; key: string } }>('/api/search', {
+    schema: { body: {
+      type: 'object', additionalProperties: false, required: ['provider', 'key'],
+      properties: { provider: { type: 'string', maxLength: 40 }, key: { type: 'string', minLength: 1, maxLength: 300 } },
+    } },
+  }, async request => {
+    // Like connector tokens, a search key is typed on the host itself, never sent from a paired phone.
+    if (!devices.local(request)) throw new AppError('请在运行 Dailybot 的这台电脑上填写密钥', 403);
+    await app.webSearch.connect(request.body.provider, request.body.key);
+    return { ...app.webSearch.describe(), usage: searchUsage(app.store) };
+  });
+  server.delete('/api/search', async () => {
+    await app.webSearch.disconnect();
+    return { ...app.webSearch.describe(), usage: searchUsage(app.store) };
+  });
+  server.post<{ Params: { id: string }; Body: { fields: Record<string, string> } }>('/api/connectors/:id/install', {
+    schema: { body: {
+      type: 'object', additionalProperties: false, required: ['fields'],
+      properties: { fields: { type: 'object', additionalProperties: { type: 'string', maxLength: 500 }, maxProperties: 10 } },
+    } },
+  }, async request => {
+    // A token is typed on the host itself, never sent from a paired phone or another computer.
+    if (!devices.local(request)) throw new AppError('请在运行 Dailybot 的这台电脑上填写令牌', 403);
+    return { account: await app.connectors.install(request.params.id, request.body.fields) };
+  });
+  server.delete<{ Params: { id: string } }>('/api/connectors/:id', async request => {
+    await app.connectors.uninstall(request.params.id);
+    return { ok: true };
+  });
+  server.get<{ Params: { id: string }; Querystring: { page?: string } }>('/api/connectors/:id/resources', async request => {
+    const page = Math.max(1, Math.min(100, Number(request.query.page ?? '1') || 1));
+    return app.connectors.resources(request.params.id, page);
+  });
+  server.get<{ Params: { id: string; connectorId: string } }>('/api/bots/:id/connectors/:connectorId', async request => {
+    app.bots.get(request.params.id);
+    return { resources: app.connectors.grant(request.params.id, request.params.connectorId) };
+  });
+  server.put<{ Params: { id: string; connectorId: string }; Body: { resources: string[] } }>(
+    '/api/bots/:id/connectors/:connectorId',
+    { schema: { body: {
+      type: 'object', additionalProperties: false, required: ['resources'],
+      properties: { resources: { type: 'array', maxItems: 50, items: { type: 'string', minLength: 3, maxLength: 200 } } },
+    } } },
+    async request => {
+      app.bots.get(request.params.id);
+      return { resources: await app.connectors.setGrant(request.params.id, request.params.connectorId, request.body.resources) };
+    }
+  );
+  server.post<{
+    Params: { id: string };
+    Body: { answers: Record<string, string>; expectedRevision: number; requestId: string };
+  }>('/api/questions/:id/answer', { schema: { body: {
+    type: 'object', additionalProperties: false, required: ['answers', 'expectedRevision', 'requestId'],
+    properties: {
+      answers: {
+        type: 'object',
+        additionalProperties: { type: 'string', maxLength: QUESTION_ANSWER_MAX },
+        maxProperties: QUESTION_MAX_ITEMS,
+      },
+      expectedRevision: { type: 'integer', minimum: 1 },
+      requestId,
+    },
+  } } }, async (request, reply) => {
+    const { question, task } = app.questions.answer(request.params.id, request.body);
+    return reply.code(202).send({ question, task: presentTask(task) });
+  });
+  server.post<{ Params: { id: string }; Body: { expectedRevision: number } }>('/api/questions/:id/dismiss', {
+    schema: { body: {
+      type: 'object', additionalProperties: false, required: ['expectedRevision'],
+      properties: { expectedRevision: { type: 'integer', minimum: 1 } },
+    } },
+  }, async request => app.questions.dismiss(request.params.id, request.body.expectedRevision));
   server.post<{ Params: { id: string } }>(
     '/api/proposals/:id/dismiss',
     async request => app.proposals.dismiss(request.params.id)
@@ -366,6 +487,37 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
   }, async request => app.memory.update(request.params.id, request.params.memoryId, request.body.expectedRevision, request.body.content));
   server.delete<{ Params: { id: string; memoryId: string } }>('/api/bots/:id/memories/:memoryId', async request =>
     app.memory.remove(request.params.id, request.params.memoryId));
+  const skillFields = {
+    name: { type: 'string', minLength: 1, maxLength: SKILL_NAME_MAX },
+    whenToUse: { type: 'string', minLength: 1, maxLength: SKILL_WHEN_MAX },
+    body: { type: 'string', minLength: 1, maxLength: SKILL_BODY_MAX },
+  };
+  server.get('/api/skills', async () => ({ skills: app.skills.list() }));
+  server.post<{ Body: SkillInput & { requestId: string } }>('/api/skills', { schema: { body: {
+    type: 'object', additionalProperties: false, required: ['name', 'whenToUse', 'body', 'requestId'],
+    properties: { ...skillFields, requestId },
+  } } }, async (request, reply) => reply.code(201).send(app.skills.create(request.body)));
+  server.patch<{ Params: { id: string }; Body: SkillInput & { expectedRevision: number } }>('/api/skills/:id', { schema: { body: {
+    type: 'object', additionalProperties: false, required: ['name', 'whenToUse', 'body', 'expectedRevision'],
+    properties: { ...skillFields, expectedRevision: { type: 'integer', minimum: 1 } },
+  } } }, async request => {
+    const { expectedRevision, ...input } = request.body;
+    return app.skills.update(request.params.id, input, expectedRevision);
+  });
+  server.post<{ Params: { id: string }; Body: { expectedRevision: number } }>('/api/skills/:id/archive', { schema: { body: {
+    type: 'object', additionalProperties: false, required: ['expectedRevision'],
+    properties: { expectedRevision: { type: 'integer', minimum: 1 } },
+  } } }, async request => app.skills.archive(request.params.id, request.body.expectedRevision));
+  server.get<{ Params: { id: string } }>('/api/bots/:id/skills', async request => app.skills.forBot(request.params.id));
+  server.put<{ Params: { id: string }; Body: { skillIds: string[]; expectedRevision: number } }>('/api/bots/:id/skills', {
+    schema: { body: {
+      type: 'object', additionalProperties: false, required: ['skillIds', 'expectedRevision'],
+      properties: {
+        skillIds: { type: 'array', maxItems: BOT_SKILLS_MAX, items: { type: 'string', minLength: 1, maxLength: SKILL_ID_MAX } },
+        expectedRevision: { type: 'integer', minimum: 0 },
+      },
+    } },
+  }, async request => app.skills.setForBot(request.params.id, request.body.skillIds, request.body.expectedRevision));
   const ownedTask = (id: string) => {
     const task = app.tasks.get(id);
     const owner = app.bots.list().find(bot => bot.isMain)?.ownerId;
@@ -406,7 +558,8 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
   server.post<{ Params: { id: string }; Body: Parameters<Application['workspace']['createRoutine']>[1] }>('/api/bots/:id/routines', { schema: { body: {
     type: 'object', additionalProperties: false, required: ['name', 'prompt', 'requestId'], properties: {
       name: { type: 'string', minLength: 1, maxLength: 60 }, prompt: { type: 'string', minLength: 1, maxLength: 8000 }, intervalMinutes: { type: 'integer', minimum: 5, maximum: 43200 }, schedule:{type:'object'}, requestId,
-      source: routineSourceSchema,
+      source: routineSourceSchema, until: ROUTINE_UNTIL_SCHEMA, notifyOnlyOnChange: { type: 'boolean' },
+      skillId: { type: 'string', minLength: 1, maxLength: SKILL_ID_MAX },
     },
   } } }, async (request, reply) => reply.code(201).send(app.workspace.createRoutine(request.params.id, request.body)));
   server.post<{ Params: { id: string; routineId: string }; Body: { paused: boolean } }>('/api/bots/:id/routines/:routineId/state', { schema: { body: {
@@ -421,6 +574,8 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
       patch: { type: 'object', additionalProperties: false, properties: {
         name: { type: 'string', minLength: 1, maxLength: 60 }, prompt: { type: 'string', minLength: 1, maxLength: 8000 },
         schedule: { type: 'object' }, source: { anyOf: [routineSourceSchema, { type: 'null' }] },
+        until: { anyOf: [ROUTINE_UNTIL_SCHEMA, { type: 'null' }] }, notifyOnlyOnChange: { type: 'boolean' },
+        skillId: { anyOf: [{ type: 'string', minLength: 1, maxLength: SKILL_ID_MAX }, { type: 'null' }] },
       } },
     },
   } } }, async request =>
@@ -431,6 +586,13 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
       title: { type: 'string', minLength: 1, maxLength: 120 }, content: { type: 'string', minLength: 1, maxLength: 12000 }, requestId,
     },
   } } }, async (request, reply) => reply.code(201).send(app.workspace.addLibrary(request.params.id, request.body)));
+  server.post<{ Params: { id: string }; Body: { taskId: string } }>('/api/bots/:id/library/from-result', { schema: { body: {
+    type: 'object', additionalProperties: false, required: ['taskId'],
+    properties: { taskId: { type: 'string', minLength: 1, maxLength: 80 } },
+  } } }, async (request, reply) => {
+    const { note, created } = app.library.saveResult(request.params.id, request.body.taskId);
+    return reply.code(created ? 201 : 200).send(note);
+  });
   server.delete<{ Params: { id: string; entryId: string } }>('/api/bots/:id/library/:entryId', async request =>
     app.library.delete(request.params.id, request.params.entryId));
   server.get<{ Params: { id: string; entryId: string } }>('/api/bots/:id/library/:entryId', async request =>

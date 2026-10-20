@@ -1,10 +1,10 @@
 import { spawn } from 'node:child_process';
 
-export const COMMAND_KILL_GRACE_MS = 5_000;
-export const COMMAND_OUTPUT_KEEP_BYTES = 65_536;
-export const COMMAND_OUTPUT_FLUSH_MS = 1_000;
+const COMMAND_KILL_GRACE_MS = 5_000;
+const COMMAND_OUTPUT_KEEP_BYTES = 65_536;
+const COMMAND_OUTPUT_FLUSH_MS = 1_000;
 /** After the shell exits, how long output from children still holding the pipe is read before the command ends. */
-export const COMMAND_OUTPUT_DRAIN_MS = 1_000;
+const COMMAND_OUTPUT_DRAIN_MS = 1_000;
 
 export interface ExecuteRequest {
   command: string;

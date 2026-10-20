@@ -16,8 +16,9 @@ async function page(viewport) {
 const d = await page({ width: 1280, height: 720 });
 await d.goto(base);
 await d.waitForSelector('.bot-item');
-await d.click('.bot-item >> text=会议助手');
-await d.waitForSelector('.details-tabs');
+await d.click('.bot-item[aria-label^="打开 会议助手"]');
+await d.click('.header-entries button:has-text("计划")');
+await d.waitForSelector('.panel-tabs');
 results.emptyMemory = await d.$eval('.memory-section', (e) => e.textContent.includes('还没有记忆'));
 // 1. 记住 → proposal card; nothing saved yet.
 await d.fill('#chat-composer', '记住我的周会在周一 10 点');
@@ -48,9 +49,11 @@ for (let i = 0; i < 40; i++) {
   if (run && run.status === 'succeeded') break;
   await d.waitForTimeout(500);
 }
+// /chat lists tasks without model-only contexts and note text (presentChatTask); the task itself has them.
+const runFull = run ? await (await fetch(`${base}/api/tasks/${run.taskId}`)).json() : undefined;
 results.task = {
   status: run?.status,
-  memoryContext: run?.memoryContext,
+  memoryContext: runFull?.memoryContext,
   replyMentions: run?.response?.includes('已参考 1 条记忆'),
 };
 await d.click('.memory-entry button[aria-label="编辑记忆"]');
@@ -80,7 +83,7 @@ const m = await page({ width: 375, height: 812 });
 await m.goto(base);
 await m.waitForSelector('.bot-item');
 await m.click('.mobile-menu');
-await m.click('.bot-item >> text=会议助手');
+await m.click('.bot-item[aria-label^="打开 会议助手"]');
 await m.waitForSelector('.proposal-card');
 await m.$eval('.proposal-card', (e) => e.scrollIntoView({ block: 'center' }));
 await m.waitForTimeout(300);

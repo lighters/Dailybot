@@ -1,0 +1,51 @@
+[
+  {
+    "number": 12,
+    "title": "Widget spins backwards",
+    "state": "open",
+    "user": { "login": "alice" },
+    "assignees": [{ "login": "bob" }],
+    "labels": [{ "name": "bug" }, { "name": "p1" }],
+    "comments": 3,
+    "updated_at": "2026-10-19T08:00:00Z",
+    "html_url": "https://github.com/acme/widgets/issues/12",
+    "body": "It spins the wrong way."
+  },
+  {
+    "number": 11,
+    "title": "Fix the spin direction",
+    "state": "open",
+    "user": { "login": "bob" },
+    "assignees": [],
+    "labels": [],
+    "comments": 0,
+    "updated_at": "2026-10-18T08:00:00Z",
+    "html_url": "https://github.com/acme/widgets/pull/11",
+    "pull_request": { "url": "https://api.github.com/repos/acme/widgets/pulls/11" },
+    "body": "Closes #12"
+  },
+  {
+    "number": 10,
+    "title": "Add a blue widget",
+    "state": "open",
+    "user": { "login": "carol" },
+    "assignees": [],
+    "labels": ["enhancement"],
+    "comments": 1,
+    "updated_at": "2026-10-17T08:00:00Z",
+    "html_url": "https://github.com/acme/widgets/issues/10",
+    "body": null
+  },
+  {
+    "number": 9,
+    "title": "Document the widget API",
+    "state": "open",
+    "user": { "login": "alice" },
+    "assignees": [{ "login": "alice" }, { "login": "carol" }],
+    "labels": [{ "name": "docs" }],
+    "comments": 0,
+    "updated_at": "2026-10-16T08:00:00Z",
+    "html_url": "https://github.com/acme/widgets/issues/9",
+    "body": ""
+  }
+]

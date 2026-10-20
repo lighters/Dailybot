@@ -6,6 +6,21 @@ import { CopyResultButton } from './TaskArtifacts';
 // The page cannot see whether or where the browser saved the file, so the note only names it.
 const DOWNLOAD_STARTED = (fileName: string) => `下载文件名：「${fileName}」，保存位置以浏览器或系统设置为准`;
 
+/** A reply that could be a result at all: a finished, unrecalled answer of the user's own chat. */
+function resultCandidate(task: TaskRecord): boolean {
+  if (task.routineResult || task.origin === 'summary' || task.origin === 'delegation') return false;
+  return task.status === 'succeeded' && Boolean(task.response?.trim()) && !task.messageRecalledAt;
+}
+
+/**
+ * Whether this reply is a result with its own card: the chat then shows the reply as a document (direction B).
+ * An explicit save or removal wins over the format heuristic.
+ */
+export function showsResultCard(task: TaskRecord, deliverable?: Deliverable): boolean {
+  if (!resultCandidate(task)) return false;
+  return deliverable ? !deliverable.excluded : isDeliverable(task.response ?? '');
+}
+
 type DeliverableCardProps = {
   task: TaskRecord;
   deliverable?: Deliverable;
@@ -13,17 +28,19 @@ type DeliverableCardProps = {
   onRevise?: (deliverable: Deliverable) => void;
   onReview?: (deliverable: Deliverable) => void;
   onSave?: (task: TaskRecord, saved: boolean) => Promise<void>;
+  /** This result is already a Library note (R2-09). */
+  savedToLibrary?: boolean;
+  onSaveToLibrary?: (task: TaskRecord) => void;
 };
 
-export function DeliverableCard({ task, deliverable, onSchedule, onRevise, onReview, onSave }: DeliverableCardProps) {
+export function DeliverableCard(props: DeliverableCardProps) {
+  const { task, deliverable, onSchedule, onRevise, onReview, onSave, savedToLibrary, onSaveToLibrary } = props;
   const [downloaded, setDownloaded] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const response = task.response;
   // A saved-plan confirmation already has its plan receipt; it is not a result to hand over.
-  if (task.routineResult || task.origin === 'summary' || task.origin === 'delegation') return null;
-  if (task.status !== 'succeeded' || !response?.trim() || task.messageRecalledAt) return null;
-  const saved = deliverable ? !deliverable.excluded : isDeliverable(response);
+  if (!resultCandidate(task) || !response) return null;
   const title = deliverable?.title ?? deliverableTitle(response);
   async function setSaved(value: boolean) {
     if (!onSave) return;
@@ -32,7 +49,7 @@ export function DeliverableCard({ task, deliverable, onSchedule, onRevise, onRev
     catch (e) { setError((e as Error).message); }
     finally { setBusy(false); }
   }
-  if (!saved) return onSave ? (
+  if (!showsResultCard(task, deliverable)) return onSave ? (
     <div className="result-save-action">
       <button type="button" disabled={busy} onClick={() => void setSaved(true)}>
         {busy ? '正在保存…' : '保存为成果'}
@@ -68,7 +85,8 @@ export function DeliverableCard({ task, deliverable, onSchedule, onRevise, onRev
     <div className="deliverable-card">
       <div className="deliverable-heading">
         <span className="deliverable-kind">{deliverable?.excluded === false ? '成果' : '成果候选'}</span>
-        <strong>{title}</strong>
+        {/* The reply above opens with the same title, so the strip under it does not repeat it on screen. */}
+        <strong className="visually-hidden">{title}</strong>
         {deliverable && deliverable.version > 1 && <span className="deliverable-version">第 {deliverable.version} 版</span>}
         <span className="deliverable-size">{response.length} 字</span>
       </div>
@@ -83,6 +101,11 @@ export function DeliverableCard({ task, deliverable, onSchedule, onRevise, onRev
         )}
         {deliverable && onRevise && (
           <button type="button" className="task-artifact-copy" onClick={() => onRevise(deliverable)}>继续修改</button>
+        )}
+        {savedToLibrary ? (
+          <span className="deliverable-saved">已存入资料</span>
+        ) : deliverable && onSaveToLibrary && (
+          <button type="button" className="task-artifact-copy" onClick={() => onSaveToLibrary(task)}>存入资料</button>
         )}
         {onSchedule && (
           <button type="button" className="task-artifact-copy" onClick={() => onSchedule(task)}>按此方式定时做</button>

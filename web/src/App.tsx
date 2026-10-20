@@ -1,21 +1,24 @@
 import { newRequestId } from './request-id';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { BotActivity, BotAttachment, BotCapabilities, BotDefinition, LiveOutcome, TaskRecord } from '../../src/contracts/domain';
 import type { TaskStep } from '../../src/contracts/events.js';
 import { api, readFreeModelOffer } from './api';
 import { BotCreate } from './BotCreate';
 import { BotProfile } from './BotProfile';
 import { TaskPanel } from './TaskPanel';
-import { SettingsDialog, settingsHash, settingsSectionFromHash, type SettingsSectionId } from './SettingsDialog';
+import { settingsHash, settingsSectionFromHash, type SettingsSectionId } from './settings-hash';
 import { SettingsContext, type SettingsHooks } from './settings-context';
-import { BotDetails, type RoutineDraft } from './BotDetails';
+import type { DetailsTab, RoutineDraft } from './BotDetails';
 import { deliverableTitle, type Deliverable, type DeliverableListing } from '../../src/contracts/deliverable';
 import { ResultsPanel, type ResultFilters } from './ResultsPanel';
 import { ResultReview } from './ResultReview';
+import { InboxPanel } from './InboxPanel';
+import { StatusBand } from './StatusBand';
+import type { InboxItem } from '../../src/contracts/inbox';
 import { linkNeedsWeb } from './capability-view';
 import { Sidebar } from './Sidebar';
 import { ErrorBanner, isConnectionError } from './ErrorBanner';
-import { eventsTouch, subscribeProductEvents } from './events';
+import { coalesced, eventsTouch, subscribeProductEvents } from './events';
 import { Icon } from './icons';
 import { DelegationPicker, eligibleDelegationBots } from './Delegation';
 import { Avatar, ChatMessages, type Chat } from './ChatMessages';
@@ -24,8 +27,7 @@ import { isNearBottom } from './chat-timeline';
 import { modelStatus, SimulationStrip } from './ModelStatusNote';
 import { firstPlaceholder, startersFor } from './starters';
 import { LibraryContextLine, type ContextNote } from './LibraryContextLine';
-import { readLibraryFile } from './library-import';
-import { ACCEPTED_FILES } from './LibraryPanel';
+import { ACCEPTED_FILES, readLibraryFile } from './library-import';
 import { LIBRARY_CONTEXT_NOTES, selectContextNotes } from '../../src/contracts/library-context';
 import { LibraryChooser } from './LibraryChooser';
 import { AttachmentChips } from './AttachmentChips';
@@ -35,6 +37,12 @@ import { ChatFind } from './ChatFind';
 import { applyTheme, readTheme, saveTheme } from './theme';
 import { botFromOpenHash } from './shell';
 import type { CommandDecision } from '../../src/computer/capability.js';
+
+// Opened on demand, so they and the sections and panels they bring are not in the first download.
+const SettingsDialog = lazy(() => import('./SettingsDialog').then(module => ({ default: module.SettingsDialog })));
+const BotDetails = lazy(() => import('./BotDetails').then(module => ({ default: module.BotDetails })));
+
+type WorkTab = 'results' | 'inbox' | 'tasks';
 
 // A failed request leaves the results unread, which is what the sidebar keeps showing; the next look retries.
 function markBotSeen(botId: string) {
@@ -63,7 +71,7 @@ export function App() {
   const [chat, setChat] = useState<Chat>(); const [creating, setCreating] = useState(false); const [editing, setEditing] = useState(false);
   const [showAll, setShowAll] = useState(false);
   // The 工作 drawer: results across Bots, or this chat's work log; undefined while closed.
-  const [work, setWork] = useState<'results' | 'tasks'>();
+  const [work, setWork] = useState<WorkTab>();
   const [mobileNav, setMobileNav] = useState(false);
   const [delegationOpen, setDelegationOpen] = useState(false);
   const [startersOpen, setStartersOpen] = useState(false);
@@ -71,6 +79,7 @@ export function App() {
   const [theme, setTheme] = useState(readTheme);
   const closePlus = useCallback(() => setPlusOpen(false), []);
   const [library, setLibrary] = useState<ContextNote[]>([]);
+  const savedResults = useMemo(() => new Set(library.flatMap(note => note.fromResult ? [note.fromResult.taskId] : [])), [library]);
   // undefined = the default (newest six); an array is the user's explicit choice for the next message only.
   const [selectedNoteIds, setSelectedNoteIds] = useState<string[]>();
   const [chooserOpen, setChooserOpen] = useState(false);
@@ -79,6 +88,7 @@ export function App() {
   // 继续修改: the result the next message reworks.
   const [revision, setRevision] = useState<Deliverable>();
   const [results, setResults] = useState<DeliverableListing[]>([]);
+  const [inbox, setInbox] = useState<InboxItem[]>([]);
   const [resultsQuery, setResultsQuery] = useState('');
   const [resultsFilter, setResultsFilter] = useState<ResultFilters>({ botId: '', from: '', to: '' });
   const resultsRequest = useRef(0);
@@ -94,6 +104,7 @@ export function App() {
   const [importing, setImporting] = useState(false);
   const libraryInput = useRef<HTMLInputElement>(null);
   const [detailsOpen, setDetailsOpen] = useState(false);
+  const [detailsTab, setDetailsTab] = useState<DetailsTab>('Details');
   const [settings, setSettings] = useState(() => settingsSectionFromHash(location.hash));
   // Empty until /api/status answers, so neither the connected nor the simulation UI is shown on a guess.
   const [mode, setMode] = useState('');
@@ -166,7 +177,8 @@ export function App() {
       setError((e as Error).message);
     }
   }, []);
-  const refresh = useCallback(async (initial = false) => {
+  // withContext: also re-read the assistant's library, results, capabilities and attachments.
+  const refresh = useCallback(async (initial = false, withContext = true) => {
     try {
       const [next, status] = await Promise.all([
         api<BotList>('/api/bots'),
@@ -181,7 +193,7 @@ export function App() {
         if (id) { selectedRef.current = id; setSelected(id); setError(''); }
       }
       if (id) {
-        void loadBotContext(id).catch(e => setError((e as Error).message));
+        if (withContext) void loadBotContext(id).catch(e => setError((e as Error).message));
         const value = await api<Chat>(`/api/bots/${id}/chat`);
         const navigation = localStorage.getItem('dailybot.navigation');
         if (navigation) {
@@ -214,6 +226,24 @@ export function App() {
     void refresh(true);
     resetTimer(false);
 
+    // A task's run sends many events in a few seconds; each burst shares one reload instead of one reload per batch.
+    // Steps and progress of a running task change nothing in the assistant's context; only these events can.
+    let contextChanged = false;
+    const reload = coalesced(() => {
+      const withContext = contextChanged;
+      contextChanged = false;
+      return refresh(false, withContext);
+    });
+    const reloadActivity = coalesced(() => refreshActivity());
+    const stepLoaders = new Map<string, () => void>();
+    const reloadSteps = (taskId: string) => {
+      let load = stepLoaders.get(taskId);
+      if (!load) {
+        load = coalesced(() => loadTaskSteps(taskId));
+        stepLoaders.set(taskId, load);
+      }
+      load();
+    };
     const unsubscribe = subscribeProductEvents({
       onDelta(delta) {
         if (!active) return;
@@ -225,7 +255,11 @@ export function App() {
         let shouldRefreshActivity = false;
         for (const e of events) {
           if (e.taskId && (e.type === 'step.updated' || e.type === 'task.updated')) {
-            void loadTaskSteps(e.taskId);
+            reloadSteps(e.taskId);
+          }
+          const settled = e.type === 'task.updated' && ['succeeded', 'failed', 'cancelled'].includes(String(e.data?.status));
+          if (settled || e.type === 'library.updated' || e.type === 'bot.updated' || e.type === 'settings.updated') {
+            contextChanged = true;
           }
           if (e.taskId && e.type === 'task.updated') {
             const data = e.data as { status?: string } | undefined;
@@ -249,10 +283,8 @@ export function App() {
             shouldRefreshActivity = true;
           }
         }
-        if (shouldRefreshActivity && !shouldRefresh) void refreshActivity();
-        if (shouldRefresh) {
-          void refresh();
-        }
+        if (shouldRefreshActivity && !shouldRefresh) reloadActivity();
+        if (shouldRefresh) reload();
       },
       onReset() {
         if (!active) return;
@@ -392,7 +424,7 @@ export function App() {
       source: { taskId: task.taskId, title: name, createdAt: task.createdAt, snapshotNotes: task.libraryContext?.length ?? 0 },
     });
     setWork(undefined);
-    setDetailsOpen(true);
+    setDetailsTab('Details'); setDetailsOpen(true);
   }
   // A file given in the chat is for the next message only; 保存为资料 moves it into the Library afterwards.
   async function addLibraryFile(file: File) {
@@ -434,12 +466,35 @@ export function App() {
     }
   }
   function switchBot(id: string) { setSelected(id); setMobileNav(false); setError(''); }
+  async function saveToLibrary(task: TaskRecord) {
+    const id = task.botId;
+    setError('');
+    try {
+      await api(`/api/bots/${id}/library/from-result`, { taskId: task.taskId });
+      await loadBotContext(id);
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }
   function reviseFrom(deliverable: Deliverable) {
     setWork(undefined);
     setDetailsOpen(false);
     if (deliverable.botId !== selected) switchBot(deliverable.botId);
     setRevision(deliverable);
   }
+  async function loadInbox() {
+    try {
+      setInbox((await api<{ items: InboxItem[] }>('/api/inbox')).items);
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }
+  // A new plan result raises the unread total; an open inbox follows it. Polls hand back a new but equal
+  // object, so the effect keys on the total, not the object.
+  const unseenTotal = Object.values(unseen).reduce((sum, n) => sum + n, 0);
+  useEffect(() => {
+    if (work === 'inbox') void loadInbox();
+  }, [unseenTotal, work]);
   // The server returns the newest 50 matches; the query goes along so older results can be found by name.
   async function loadResults(query: string, filters: ResultFilters = resultsFilter) {
     const request = ++resultsRequest.current;
@@ -466,16 +521,28 @@ export function App() {
     setResultsFilter(filters);
     void loadResults(resultsQuery, filters);
   }
-  function showWork(tab: 'results' | 'tasks') {
+  function showWork(tab: WorkTab) {
     setWork(tab); setDetailsOpen(false);
     if (tab === 'results') void loadResults(resultsQuery);
+  }
+  // The header entries open one panel each; pressing the open one again closes it.
+  function toggleWork(tab: WorkTab) {
+    if (work === tab) setWork(undefined);
+    else showWork(tab);
+  }
+  function toggleDetails(tab: DetailsTab) {
+    const shown = detailsOpen && detailsTab === tab;
+    setDetailsTab(tab);
+    setDetailsOpen(!shown);
+    setWork(undefined);
   }
   function searchResults(query: string) {
     setResultsQuery(query);
     void loadResults(query);
   }
   // Opening a result from the panel switches Bot first; the message is scrolled to once that chat is on screen.
-  function openResult(deliverable: DeliverableListing) {
+  // A result or a plan run: both open the reply in its chat.
+  function openResult(deliverable: { botId: string; taskId: string }) {
     setWork(undefined);
     setPendingOpen({ botId: deliverable.botId, taskId: deliverable.taskId });
     if (deliverable.botId !== selected) switchBot(deliverable.botId);
@@ -673,23 +740,27 @@ export function App() {
         <Icon name="menu"/>
       </button>
       {current && (
-        <button className="bot-heading" onClick={() => { setDetailsOpen(!detailsOpen); setWork(undefined); }} aria-expanded={detailsOpen}>
-          <Avatar bot={current}/><strong>{current.name}</strong><Icon name="chevron"/>
+        <button className="bot-heading" onClick={() => toggleDetails('Details')} aria-expanded={detailsOpen}>
+          <Avatar bot={current}/>
+          <span className="bot-heading-text">
+            <strong>{current.name}</strong>
+            <small>{current.purpose}</small>
+          </span>
+          <Icon name="chevron"/>
         </button>
       )}
       <div className="header-actions">
-        <button
-          className={`icon-button ${work ? 'active' : ''}`}
-          title="工作"
-          aria-label="工作：成果与工作记录"
-          onClick={() => work ? setWork(undefined) : showWork('results')}
-          aria-pressed={Boolean(work)}
-        ><Icon name="list"/></button>
+        <nav className="header-entries" aria-label="工作入口">
+          <button aria-pressed={work === 'results' || work === 'inbox'} onClick={() => toggleWork('results')}>成果</button>
+          <button aria-pressed={detailsOpen && detailsTab === 'Details'} onClick={() => toggleDetails('Details')}>计划</button>
+          <button aria-pressed={detailsOpen && detailsTab === 'Library'} onClick={() => toggleDetails('Library')}>资料</button>
+          <button aria-pressed={work === 'tasks'} onClick={() => toggleWork('tasks')}>记录</button>
+        </nav>
         <button
           className="icon-button details-toggle"
           title="助手详情"
           aria-label="助手详情"
-          onClick={() => { setDetailsOpen(!detailsOpen); setWork(undefined); }}
+          onClick={() => toggleDetails('Details')}
           aria-pressed={detailsOpen}
         ><Icon name="panel"/></button>
       </div>
@@ -715,13 +786,11 @@ export function App() {
             taskSteps={taskSteps}
             deltas={deltas}
             retryingTaskId={retryingTaskId}
-            cancellingTaskId={cancellingTaskId}
             onDraft={insertDraft}
             onCreateBot={() => setCreating(true)}
             onOpenBot={switchBot}
-            onOpenRoutines={() => { setDetailsOpen(true); setWork(undefined); }}
+            onOpenRoutines={() => { setDetailsTab('Details'); setDetailsOpen(true); setWork(undefined); }}
             onRetry={id => void retryReply(id)}
-            onCancel={id => void cancelTask(id)}
             onResend={content => void sendContent(content, true)}
             onRecall={current.status === 'active' ? setRecalling : undefined}
             onOpenModels={() => openSettings('usage')}
@@ -734,8 +803,11 @@ export function App() {
             onReviewResult={setReviewResult}
             onSaveResult={current.status === 'active' ? saveResult : undefined}
             onRevise={current.status === 'active' ? reviseFrom : undefined}
+            savedResults={savedResults}
+            onSaveToLibrary={current.status === 'active' ? task => void saveToLibrary(task) : undefined}
             onConfirmProposal={handleConfirmProposal}
             onDismissProposal={handleDismissProposal}
+            onQuestionSettled={refresh}
             computerLocal={computerLocal}
             onDecideCommand={decideCommand}
             onStopCommand={stopCommand}
@@ -744,6 +816,15 @@ export function App() {
         {!chat && <p className="muted loading">正在加载聊天…</p>}
       </div>
       <div className="composer-area">
+        {current && chat?.bot.botId === selected && (
+          <StatusBand
+            bot={current}
+            tasks={chat.tasks}
+            steps={taskSteps}
+            cancellingTaskId={cancellingTaskId}
+            onCancel={id => void cancelTask(id)}
+          />
+        )}
         {showJump && (
           <button className="jump-latest" onClick={scrollToLatest}>
             <span aria-hidden="true">↓</span> 回到最新消息
@@ -766,7 +847,7 @@ export function App() {
         {linkNeedsWeb(draft, webEnabled) && (
           <p className="composer-hint" role="status">
             这个助手还不能读取网页，消息里的链接不会被打开。
-            <button type="button" onClick={() => { setWork(undefined); setDetailsOpen(true); }}>去开启</button>
+            <button type="button" onClick={() => { setWork(undefined); setDetailsTab('Details'); setDetailsOpen(true); }}>去开启</button>
           </p>
         )}
         {revision && (
@@ -865,6 +946,7 @@ export function App() {
         </button>
         <nav className="drawer-tabs" aria-label="工作">
           <button aria-pressed={work === 'results'} onClick={() => showWork('results')}>成果</button>
+          <button aria-pressed={work === 'inbox'} onClick={() => showWork('inbox')}>计划结果</button>
           <button aria-pressed={work === 'tasks'} onClick={() => showWork('tasks')}>工作记录</button>
         </nav>
         {work === 'results' ? (
@@ -879,6 +961,8 @@ export function App() {
             onFilter={filterResults}
             onRefresh={() => void loadResults(resultsQuery)}
           />
+        ) : work === 'inbox' ? (
+          <InboxPanel items={inbox} bots={bots} onOpen={openResult} />
         ) : (
           <TaskPanel
             tasks={chat?.tasks ?? []}
@@ -890,15 +974,19 @@ export function App() {
       </div>
     )}
     {detailsOpen && current && (
+      <Suspense fallback={null}>
       <BotDetails
         key={`${current.botId}:${routineDraft?.taskId ?? ''}`}
         bot={current}
         tasks={chat?.tasks ?? []}
         routineDraft={routineDraft}
+        tab={detailsTab}
+        onTabChange={setDetailsTab}
         onClose={() => { setDetailsOpen(false); setRoutineDraft(undefined); }}
         onEdit={() => setEditing(true)}
         onOpenTask={openTask}
       />
+      </Suspense>
     )}
     </div>
     </main>
@@ -914,7 +1002,9 @@ export function App() {
     )}
     {settings && (
       <SettingsContext.Provider value={settingsHooks}>
-        <SettingsDialog section={settings} onSection={openSettings} onClose={closeSettings}/>
+        <Suspense fallback={null}>
+          <SettingsDialog section={settings} onSection={openSettings} onClose={closeSettings}/>
+        </Suspense>
       </SettingsContext.Provider>
     )}
   </div>;

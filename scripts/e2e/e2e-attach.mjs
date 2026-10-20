@@ -17,7 +17,7 @@ async function page(viewport) {
 const d = await page({ width: 1280, height: 720 });
 await d.goto(base);
 await d.waitForSelector('.bot-item');
-await d.click('.bot-item >> text=会议助手');
+await d.click('.bot-item[aria-label^="打开 会议助手"]');
 await d.waitForSelector('.library-context-line');
 // 1. A PDF through 添加资料 becomes a this-message-only chip, not a note.
 await d.setInputFiles('input[aria-label="选择要添加的资料文件"]', F + 'sample.pdf');
@@ -78,7 +78,7 @@ const m = await page({ width: 375, height: 812 });
 await m.goto(base);
 await m.waitForSelector('.bot-item');
 await m.click('.mobile-menu');
-await m.click('.bot-item >> text=会议助手');
+await m.click('.bot-item[aria-label^="打开 会议助手"]');
 await m.waitForSelector('input[aria-label="选择要添加的资料文件"]', { state: 'attached' });
 await m.setInputFiles('input[aria-label="选择要添加的资料文件"]', F + 'sample.pdf');
 await m.waitForSelector('.attachment-chips li');

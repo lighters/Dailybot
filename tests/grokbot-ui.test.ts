@@ -246,9 +246,9 @@ describe('model routing badges and connection rows', () => {
         busy: false,
         login: { status: 'idle' },
         onLogin: () => {},
-        onApiKey: async () => {},
+        onApiKey: async () => true,
         onDisconnect: () => {},
-        onCallback: () => {},
+        onCallback: async () => true,
         onCancel: () => {},
       })
     );
@@ -293,6 +293,20 @@ describe('model routing badges and connection rows', () => {
   it('renders the routing badge for a completed reply task', () => {
     const done = task({ status: 'succeeded', modelUsage: usage });
     expect(renderToStaticMarkup(createElement(ModelUsageBadge, { usage: done.modelUsage }))).toContain('gpt-6.1-sol · 强力');
+  });
+  it('puts the model badge after the reply as a footnote, not between the reply and its content', () => {
+    const minutes = '# 周会纪要\n\n## 决策\n- 周一上线帮助页\n\n## 待办\n- 小李：截图（日期待核）';
+    const done = task({ taskId: 'done', status: 'succeeded', modelUsage: usage, response: minutes });
+    const reply = { id: 'r', botId: main.botId, role: 'assistant' as const, content: minutes, createdAt: main.createdAt };
+    const html = renderToStaticMarkup(createElement(ChatMessages, chatProps([{ ...reply, taskId: 'done' }], [done])));
+    expect(html).toContain('deliverable-card');
+    expect(html.indexOf('model-usage-badge')).toBeGreaterThan(html.indexOf('deliverable-card'));
+    // Direction B: the result reads as one document, its action strip joined right under the reply.
+    expect(html).toContain('with-result');
+    expect(html.indexOf('deliverable-card')).toBeGreaterThan(html.indexOf('message-body'));
+    const actions = html.indexOf('message-actions');
+    if (actions >= 0) expect(html.indexOf('deliverable-card')).toBeLessThan(actions);
+    expect(html).toContain('markdown-heading level-1');
   });
 });
 
@@ -456,7 +470,7 @@ describe('built-in free model', () => {
 function chatProps(messages: ChatMessagesProps['chat']['messages'], tasks: TaskRecord[]): ChatMessagesProps {
   return {
     bot: main, bots: [main], chat: { bot: main, messages, tasks }, taskSteps: {}, deltas: {},
-    onDraft() {}, onCreateBot() {}, onOpenBot() {}, onOpenRoutines() {}, onRetry() {}, onCancel() {}, onResend() {},
+    onDraft() {}, onCreateBot() {}, onOpenBot() {}, onOpenRoutines() {}, onRetry() {}, onResend() {},
     onOpenModels() {}, async onConfirmProposal() {}, async onDismissProposal() {},
   };
 }
