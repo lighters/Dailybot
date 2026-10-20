@@ -186,3 +186,9 @@ outputs/message-recall/*
 !outputs/question-card-pending-phone-20261020.png
 !outputs/question-card-answered-phone-20261020.png
 !outputs/question-card-e2e-20261020.json
+!outputs/header-before-desktop-20261020.png
+!outputs/header-before-phone-20261020.png
+!outputs/header-after-desktop-20261020.png
+!outputs/header-after-phone-20261020.png
+!outputs/header-plans-open-desktop-20261020.png
+!outputs/header-entries-e2e-20261020.json
