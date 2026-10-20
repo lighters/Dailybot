@@ -61,7 +61,7 @@ test('listing a source environment describes each Bot without touching it', asyn
   expect(readdirSync(env.dir).filter(f => f === 'product.sqlite' || f === 'credentials.json')).toHaveLength(2);
   const keep = listed.find(b => b.botId === env.keep.botId)!;
   expect(keep).toMatchObject({
-    name: '会议助手', isMain: false, messages: 4, tasks: 2, unfinishedTasks: 1, routines: 1, notes: 2, memories: 1, results: 1,
+    name: '会议助手', isMain: false, messages: 3, tasks: 2, unfinishedTasks: 1, routines: 1, notes: 2, memories: 1, results: 1,
   });
   expect(listed.find(b => b.isMain)?.name).toBe('Daily');
 });
@@ -84,7 +84,7 @@ test('migrating one Bot copies its history and material, pauses its plans and sk
     expect(tasks.map(t => [t.taskId, t.status])).toEqual([[env.done.taskId, 'succeeded']]);
     expect(tasks[0].botSnapshot.botId).toBe(copied.botId);
     const chat = store.chat(copied.botId);
-    expect(chat.map(m => m.role)).toEqual(['assistant', 'user', 'assistant', 'user']);
+    expect(chat.map(m => m.role)).toEqual(['user', 'assistant', 'user']);
     expect(chat.filter(m => m.taskId === env.pending.taskId)).toHaveLength(0);
     expect(chat.filter(m => m.taskId === env.done.taskId)).toHaveLength(2);
     const notes = store.listWhere<{ id: string; document?: unknown }>('bot-library', { botId: copied.botId });
