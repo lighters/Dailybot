@@ -165,6 +165,12 @@ export async function openApplication(options: AppOptions) {
         pi.onDelta(listener),
       activeDeltas: () => pi.activeDeltas(),
       cancelTask: (id: string) => dispatcher.cancel(id),
+      // The recall already saved the cancellation intent; the dispatcher stops the run and settles it.
+      recallMessage: async (botId: string, messageId: string) => {
+        const result = tasks.recall(botId, messageId);
+        if (result.cancel && result.task) await dispatcher.cancel(result.task.taskId);
+        return { message: result.message, task: result.task && tasks.get(result.task.taskId) };
+      },
       archiveBot,
       waitForTask: (id: string, timeoutMs?: number) =>
         dispatcher.wait(id, timeoutMs),

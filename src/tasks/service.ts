@@ -14,6 +14,7 @@ import {
   type BotSummary,
   type BotAttachment,
   type BotMemory,
+  type ChatMessage,
 } from '../contracts/domain.js';
 import type { ModelRoute } from '../models/routing/policy.js';
 import { readBudgetSettings } from '../models/budget-settings.js';
@@ -109,7 +110,7 @@ export class TaskService {
               throughSeq: latestSummary.throughSeq,
             }
           : undefined;
-      const allMessages = this.chat(botId).filter(m => m.role !== 'system');
+      const allMessages = withoutRecalled(this.chat(botId)).filter(m => m.role !== 'system');
       const filteredMessages = summarySnapshot
         ? allMessages
             .filter(m => (m.seq ?? 0) > summarySnapshot.throughSeq)
@@ -272,6 +273,7 @@ export class TaskService {
       const bot = this.bots.get(source.botId);
       if (bot.status !== 'active') throw new AppError('请先恢复归档 Bot', 409);
       if (source.replyStatus === 'succeeded') throw new AppError('聊天回复已完成，无需再次生成', 409);
+      if (source.messageRecalledAt) throw new AppError('这条消息已撤回', 409);
       if (source.replyRetryTaskId) {
         const pending = this.get(source.replyRetryTaskId);
         if (pending.replyRetryOf !== sourceTaskId || pending.botId !== source.botId) throw new AppError('聊天回复重试关系无效', 409);
@@ -385,16 +387,42 @@ export class TaskService {
     });
   }
   requestCancel(id: string) {
-    this.store.transaction(() => {
-      const family = [
-        this.get(id),
-        ...this.children(id).filter(task => ['queued', 'running'].includes(task.status) || task.cancellationPending),
-      ];
-      for (const task of family) {
-        this.patch(task.taskId, { status: 'cancelled', cancellationPending: true, phase: '正在停止执行' });
-        this.settleReply(this.get(task.taskId), 'failed', '聊天回复已取消');
-        this.store.db.prepare('UPDATE outbox SET state=? WHERE run_id=?').run('cancel_pending', task.runId);
+    this.store.transaction(() => this.markCancelling(id));
+  }
+  private markCancelling(id: string) {
+    const family = [
+      this.get(id),
+      ...this.children(id).filter(task => ['queued', 'running'].includes(task.status) || task.cancellationPending),
+    ];
+    for (const task of family) {
+      this.patch(task.taskId, { status: 'cancelled', cancellationPending: true, phase: '正在停止执行' });
+      this.settleReply(this.get(task.taskId), 'failed', '聊天回复已取消');
+      this.store.db.prepare('UPDATE outbox SET state=? WHERE run_id=?').run('cancel_pending', task.runId);
+    }
+  }
+  /**
+   * Recalls a message the user typed. The recall and, for a task still in progress, its cancellation intent are
+   * saved together; the caller then lets the dispatcher stop the run. Nothing the task already did is undone.
+   */
+  recall(botId: string, messageId: string): { message: ChatMessage; task?: TaskRecord; cancel: boolean } {
+    return this.store.transaction(() => {
+      const message = this.store.messageById(messageId);
+      if (!message || message.botId !== botId) throw new AppError('消息不存在', 404);
+      const task = message.taskId ? this.get(message.taskId) : undefined;
+      if (message.role !== 'user' || (task && (task.origin ?? 'chat') !== 'chat')) {
+        throw new AppError('只能撤回你自己发出的消息', 409);
       }
+      const recalledAt = this.store.recallMessage(messageId, botId, task?.taskId, new Date().toISOString());
+      const cancel = Boolean(task && ['queued', 'running'].includes(task.status));
+      if (task) {
+        if (!task.messageRecalledAt) this.patch(task.taskId, { messageRecalledAt: recalledAt });
+        if (cancel) this.markCancelling(task.taskId);
+      }
+      return {
+        message: { ...message, content: '', recalledAt },
+        ...(task ? { task: this.get(task.taskId) } : {}),
+        cancel,
+      };
     });
   }
   settleCancel(id: string) {
@@ -447,4 +475,10 @@ export class TaskService {
       check();
     });
   }
+}
+
+// A recalled message and the reply to it leave the model's history together: an answer without its question misleads.
+function withoutRecalled(messages: ChatMessage[]): ChatMessage[] {
+  const recalledTasks = new Set(messages.flatMap(m => (m.recalledAt && m.taskId ? [m.taskId] : [])));
+  return messages.filter(m => !m.recalledAt && !(m.taskId && recalledTasks.has(m.taskId)));
 }

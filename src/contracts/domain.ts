@@ -16,6 +16,8 @@ export interface BotDefinition {
 export interface ChatMessage {
   id: string; seq?: number; botId: string; role: 'user' | 'assistant' | 'system'; content: string;
   taskId?: string; createdAt: string;
+  /** Set once the user recalls the message; its text is no longer returned or sent to a model. */
+  recalledAt?: string;
 }
 export type RoutineMaterials = 'snapshot' | 'latest';
 /** Which result a plan repeats and whether it reads the material frozen with it or the Bot's current library. */
@@ -26,6 +28,8 @@ export interface TaskRecord {
   status: TaskStatus; response?: string; error?: string; conversationId?: string;
   phase: string; maxRequests: number; delayMs: number; createdAt: string; updatedAt: string;
   cancellationPending?: boolean;
+  /** The user recalled the chat message this task answers. */
+  messageRecalledAt?: string;
   createdBotId?: string;
   model?: ModelSelection;
   modelRoute?: ModelRoute;
