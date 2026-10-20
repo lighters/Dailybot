@@ -15,7 +15,7 @@ const STALE = '技能已被修改，请刷新后再改';
 export interface SkillInput { name: string; whenToUse: string; body: string }
 
 /** The active skills an assistant has enabled, frozen into a task at admission. */
-export function enabledSkills(store: ProductStore, botId: string): SkillSnapshotItem[] {
+function enabledSkills(store: ProductStore, botId: string): SkillSnapshotItem[] {
   const ids = store.get<BotSkills>(BOT_SKILLS_KIND, botId)?.skillIds ?? [];
   return ids.flatMap(id => {
     const skill = store.get<Skill>(SKILL_KIND, id);

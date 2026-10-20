@@ -1,6 +1,6 @@
 import { Type } from '@earendil-works/pi-ai';
 import { defineTool, type ToolRegistration } from '@earendil-works/pi-durable';
-import type { ComputerCapability } from '../computer/capability.js';
+import { COMMAND_MAX_LENGTH, REASON_MAX_LENGTH, type ComputerCapability } from '../computer/capability.js';
 import { runIdFor, type RunScopeApi } from '../runtime/run-scope.js';
 import { WAITING_FOR_ANSWER } from '../contracts/questions.js';
 
@@ -22,8 +22,12 @@ export function createComputerTool(options: {
     replay: 'unsafe',
     executionMode: 'sequential',
     parameters: Type.Object({
-      command: Type.String({ minLength: 1, maxLength: 4_000, description: '要运行的命令' }),
-      reason: Type.String({ minLength: 1, maxLength: 200, description: '一句中文说明这条命令要做什么，显示在确认卡上' }),
+      command: Type.String({ minLength: 1, maxLength: COMMAND_MAX_LENGTH, description: '要运行的命令' }),
+      reason: Type.String({
+        minLength: 1,
+        maxLength: REASON_MAX_LENGTH,
+        description: '一句中文说明这条命令要做什么，显示在确认卡上',
+      }),
       cwd: Type.Optional(Type.String({ maxLength: CWD_MAX_LENGTH, description: '工作目录，必须在用户主目录内' })),
     }),
     execute: async (args, api, ctx) => {

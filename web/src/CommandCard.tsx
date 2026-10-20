@@ -22,7 +22,7 @@ const UNKNOWN_NOTE = '宿主在命令运行期间中断，命令可能已部分�
 const REFRESH_MS = 1_000;
 const LIVE: readonly CommandStatus[] = ['approved', 'running'];
 
-export type CommandCardProps = {
+type CommandCardProps = {
   command: CommandRun;
   botName: string;
   local: boolean;

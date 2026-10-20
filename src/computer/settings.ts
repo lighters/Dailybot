@@ -9,7 +9,7 @@ export interface ComputerSettings {
 
 export const COMMAND_TIMEOUT_MIN_MINUTES = 1;
 export const COMMAND_TIMEOUT_MAX_MINUTES = 30;
-export const COMMAND_TIMEOUT_DEFAULT_MINUTES = 5;
+const COMMAND_TIMEOUT_DEFAULT_MINUTES = 5;
 const DEFAULT_SETTINGS: Readonly<ComputerSettings> = {
   execution: 'ask',
   commandTimeoutMinutes: COMMAND_TIMEOUT_DEFAULT_MINUTES,

@@ -27,7 +27,7 @@ const LIBRARY_DELETED = '资料已删除，草稿没有保存';
 const LIBRARY_DOCUMENT_KEPT = '上传的文档不能用草稿改写正文，可以另存为一份新资料';
 const LIBRARY_DRAFT_HANDLED = '用户已处理这张资料草稿卡，不要再次提议';
 const SKILL_DRAFT_HANDLED = '用户已处理这张技能草稿卡，不要再次提议';
-export interface LibraryDraftInput { instruction: string; title: string; content: string; noteId?: string }
+interface LibraryDraftInput { instruction: string; title: string; content: string; noteId?: string }
 const lineCount = (value: string) => value.split('\n').length;
 // An update replaces the whole text, so the card says so with line counts: lines a draft drops are not otherwise visible.
 const libraryDraftSummary = (title: string, update?: { nextRevision: number; baseLines: number; lines: number }) =>

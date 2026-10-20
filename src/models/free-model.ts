@@ -4,7 +4,7 @@ import { MINIMAX_CN_MODELS } from '@earendil-works/pi-ai/providers/minimax-cn.mo
 import { modelFetch } from './transport.js';
 
 export const FREE_PROVIDER_ID = 'dailybot-free';
-export const FREE_MODEL_ID = 'dailybot-free';
+const FREE_MODEL_ID = 'dailybot-free';
 const FREE_PROVIDER_NAME = 'Dailybot 免费模型';
 const FREE_KEY_NAME = 'Dailybot 免费模型设备令牌';
 const GATEWAY_TIMEOUT_MS = 10_000;
@@ -71,7 +71,7 @@ export function freeErrorOf(headers: Headers): string | undefined {
   return value !== null && FREE_ERROR_TYPES.has(value) ? value : undefined;
 }
 
-export type GatewayReply =
+type GatewayReply =
   | { kind: 'ok'; body: unknown }
   | { kind: 'error'; status: number; errorType?: string }
   | { kind: 'unreachable' };

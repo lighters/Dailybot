@@ -28,7 +28,7 @@ const STALE = '这张提问卡已回答或已失效';
 const ALREADY_ACTED = '本轮已经执行或提议了操作，不能再发提问卡；需要的信息请直接在回复里说明';
 const STILL_RUNNING = '助手还在处理这条请求，等它回复后再回答';
 
-export interface AskInput {
+interface AskInput {
   title: string;
   questions: QuestionItem[];
 }

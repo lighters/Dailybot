@@ -4,10 +4,8 @@ type Name =
   | 'spark'
   | 'plus'
   | 'archive'
-  | 'settings'
   | 'menu'
   | 'chevron'
-  | 'history'
   | 'panel'
   | 'calendar'
   | 'check'
@@ -33,10 +31,8 @@ const paths: Record<Name, string> = {
   spark: 'M8 5 5 19M16 5l-3 14',
   plus: 'M12 5v14M5 12h14',
   archive: 'M4 8h16v12H4zM3 4h18v4H3zM9 12h6',
-  settings: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4',
   menu: 'M4 6h16M4 12h16M4 18h16',
   chevron: 'm8 10 4 4 4-4',
-  history: 'M4 10a8 8 0 1 1 1 8M4 4v6h6M12 8v5l3 2',
   panel: 'M4 4h16v16H4zM15 4v16',
   calendar: 'M4 6h16v14H4zM8 3v6M16 3v6M4 11h16',
   check: 'm5 12 4 4L19 6',

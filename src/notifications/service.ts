@@ -10,10 +10,10 @@ export const STALE_AFTER_MS = 12 * 60 * 60_000;
 /** More results than this at once (the client was quit for a while) become one summary notification. */
 export const GROUP_THRESHOLD = 3;
 /** The client reports every few seconds; after this long without a report it is shown as not running. */
-export const CLIENT_SILENT_AFTER_MS = 30_000;
-export const RECENT_NOTIFICATIONS = 5;
+const CLIENT_SILENT_AFTER_MS = 30_000;
+const RECENT_NOTIFICATIONS = 5;
 /** Plan results the inbox lists, newest first. */
-export const INBOX_LIMIT = 50;
+const INBOX_LIMIT = 50;
 const BODY_MAX_CHARACTERS = 120;
 const RECORD = 'notification';
 const CLIENT_RECORD = 'notification-client';
@@ -24,7 +24,7 @@ const GROUP_TITLE = 'Dailybot';
 const FAILED_BODY = 'Dailybot 没能完成这次计划，打开聊天查看原因。';
 const DEFAULT_ROUTINE_NAME = '计划';
 
-export const NOTIFICATION_STATUSES = ['pending', 'sending', 'sent', 'failed', 'unknown', 'skipped'] as const;
+const NOTIFICATION_STATUSES = ['pending', 'sending', 'sent', 'failed', 'unknown', 'skipped'] as const;
 export type NotificationStatus = (typeof NOTIFICATION_STATUSES)[number];
 export const CLIENT_PERMISSIONS = ['granted', 'denied', 'not-determined', 'unsupported'] as const;
 export type ClientPermission = (typeof CLIENT_PERMISSIONS)[number];

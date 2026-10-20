@@ -17,17 +17,6 @@
 .details-section h3{font-size:12px;margin:0;font-weight:600}
 .details-section h3 span{font-size:11px;color:var(--text-tertiary);margin-left:6px}
 .details-avatar{width:44px;height:44px;display:grid;place-items:center;color:white;border-radius:14px;font-size:19px}
-.details-edit{
-  position:absolute;
-  right:20px;
-  top:25px;
-  background:var(--bg);
-  border:1px solid var(--line);
-  border-radius:7px;
-  padding:5px 9px;
-  color:var(--text-2);
-  font-size:11px!important;
-}
 .details-entry button,.details-empty button{
   border:1px solid var(--line);
   background:var(--bg);

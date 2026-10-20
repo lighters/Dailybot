@@ -261,3 +261,29 @@ test('a cancelled second caller of the same tool call stops the command and wait
   expect((await first).status).toBe('cancelled');
   expect((await second).status).toBe('cancelled');
 });
+
+test('each command settles its own capability call, including denied ones', async () => {
+  const computer = capability();
+  const denied = computer.run({ command: 'echo a', reason: '测试' }, task('t1'), 'c1');
+  const first = await pending('t1');
+  const allowed = computer.run({ command: 'echo b', reason: '测试' }, 't1', 'c2');
+  await expect.poll(() => commands().listForTask('t1').filter(row => row.status === 'pending_approval').length).toBe(2);
+  const second = commands().listForTask('t1').find(row => row.id !== first.id);
+  computer.decide(first.id, 'deny');
+  await denied;
+  computer.decide(second?.id ?? '', 'allow_once');
+  expect(await allowed).toMatchObject({ status: 'succeeded' });
+  const calls = store.db.prepare("SELECT status FROM capability_calls WHERE run_id = 't1' ORDER BY created_at, rowid").all();
+  expect(calls.map(row => row.status)).toEqual(['failed', 'succeeded']);
+});
+
+test('recovery settles an audit row written before calls took the command id', async () => {
+  const computer = capability();
+  void computer.run({ command: 'echo a', reason: '测试' }, task('t1'), 'c1');
+  const row = await pending('t1');
+  store.db.prepare("UPDATE capability_calls SET id = 'legacy-random-id' WHERE id = ?").run(row.id);
+  capability().recover();
+  expect(commands().get(row.id)?.status).toBe('expired');
+  const calls = store.db.prepare("SELECT status FROM capability_calls WHERE run_id = 't1'").all();
+  expect(calls.map(call => call.status)).toEqual(['failed']);
+});

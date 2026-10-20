@@ -34,7 +34,7 @@ export interface WebCapabilityPort {
 
 const SEARCH_BUDGET_KEY = 'search-budget';
 
-export interface SearchBudget {
+interface SearchBudget {
   dailyLimit: number;
 }
 

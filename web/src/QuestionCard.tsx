@@ -12,7 +12,7 @@ const STATUS_LABELS: Record<UserQuestion['status'], string> = {
   expired: '已失效',
 };
 
-export interface QuestionCardProps {
+interface QuestionCardProps {
   question: UserQuestion;
   /** Reloads the chat after the card changed on the host. */
   onSettled: () => Promise<void> | void;

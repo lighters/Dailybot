@@ -39,7 +39,8 @@ const SNIPPET_AFTER = 140;
 const DAY_MS = 86_400_000;
 const NO_CONVERSATION_HIT = '这个助手以前的聊天里没有找到相关内容；请如实告诉用户没有记录，不要猜测。';
 const CONVERSATION_SEARCH_CHAT_ONLY = '只能在用户的聊天里检索以前的聊天';
-export interface ConversationSearch { query: string; from?: string; to?: string }
+export const CONVERSATION_QUERY_MAX = 200;
+interface ConversationSearch { query: string; from?: string; to?: string }
 /** `source`: the "user" text was a plan's prompt or a hand-off, not something the user typed then. */
 interface ConversationHit {
   messageId: string; role: 'user' | 'assistant'; createdAt: string; snippet: string; source?: 'routine' | 'delegation';
@@ -377,7 +378,7 @@ export class TaskService {
     const task = this.get(taskId);
     // The registry already hides the tool elsewhere; this keeps the boundary if a task ever reaches it anyway.
     if ((task.origin ?? 'chat') !== 'chat' || task.sourceContext) throw new AppError(CONVERSATION_SEARCH_CHAT_ONLY, 409);
-    const terms = text(input.query, '检索词', 200).toLowerCase().split(/\s+/u).filter(Boolean);
+    const terms = text(input.query, '检索词', CONVERSATION_QUERY_MAX).toLowerCase().split(/\s+/u).filter(Boolean);
     for (const day of [input.from, input.to]) {
       if (day !== undefined && !isShanghaiDay(day)) throw new AppError('日期应为有效的日期（YYYY-MM-DD）');
     }

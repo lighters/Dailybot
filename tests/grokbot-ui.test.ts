@@ -246,9 +246,9 @@ describe('model routing badges and connection rows', () => {
         busy: false,
         login: { status: 'idle' },
         onLogin: () => {},
-        onApiKey: async () => {},
+        onApiKey: async () => true,
         onDisconnect: () => {},
-        onCallback: () => {},
+        onCallback: async () => true,
         onCancel: () => {},
       })
     );

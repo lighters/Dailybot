@@ -11,7 +11,7 @@ const TITLE_MAX = 200;
 const VERIFY_QUERY = 'Dailybot';
 
 export type SearchFetch = (input: string, init?: RequestInit) => Promise<Response>;
-export type SearchProviderId = 'tavily' | 'brave';
+type SearchProviderId = 'tavily' | 'brave';
 
 /** What the settings form lists; both have a free tier, and neither key comes with Dailybot. */
 export const SEARCH_PROVIDERS: readonly { id: SearchProviderId; name: string; keyUrl: string; note: string }[] = [
