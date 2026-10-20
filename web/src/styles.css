@@ -1015,6 +1015,10 @@ details.task-steps-timeline[open]>.task-steps-summary{margin-bottom:4px}
     font-size:13px}
   .sidebar.expanded .account{padding:0 2px}
 }
+.rail-search{margin:0 2px 6px;height:34px;padding:0 12px;border:1px solid var(--line);border-radius:10px;
+  background:var(--bg);color:var(--text);font:inherit;font-size:13px}
+.rail-search:focus{border-color:var(--accent);outline:none}
+.rail-empty{order:2;font-size:12px;color:var(--text-2);margin:6px 10px}
 @media(max-width:800px){.rail-toggle,.rail-label{display:none}}
 @media(prefers-reduced-motion:reduce){.sidebar{transition:none}}
 /* Rail: a pill marks the open assistant; avatars lift slightly under the pointer. Names show as native titles,

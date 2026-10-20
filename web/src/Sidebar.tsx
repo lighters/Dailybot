@@ -1,7 +1,7 @@
 import { Fragment, useState } from 'react';
 import type { BotActivity, BotDefinition } from '../../src/contracts/domain';
 import { AccountMenu } from './AccountMenu';
-import { botStatus, sidebarNames } from './bot-list';
+import { botStatus, matchingBots, sidebarNames } from './bot-list';
 import { Avatar } from './ChatMessages';
 import { Icon } from './icons';
 import type { ModelStatus } from './ModelStatusNote';
@@ -52,14 +52,29 @@ export function Sidebar(props: SidebarProps) {
   const names = sidebarNames(bots);
   const [menuOpen, setMenuOpen] = useState(false);
   const [expanded, setExpanded] = useState(storedExpanded);
+  const [query, setQuery] = useState('');
+  // Names are shown in the expanded rail and in the phone drawer, so that is where they can be searched.
+  const searchable = expanded || props.open;
+  const shown = matchingBots(visibleBots(bots, showAll), names, searchable ? query : '');
   const toggle = () => {
     setExpanded(!expanded);
     storeExpanded(!expanded);
   };
   return (
     <nav className={`sidebar ${props.open ? 'open' : ''} ${expanded ? 'expanded' : ''}`} aria-label="Bot 列表">
+      {searchable && (
+        <input
+          className="rail-search"
+          type="search"
+          placeholder="搜索助手"
+          aria-label="搜索助手"
+          value={query}
+          onChange={event => setQuery(event.target.value)}
+        />
+      )}
       <div className="bot-list">
-        {visibleBots(bots, showAll).map((bot, index, list) => {
+        {searchable && query.trim() && shown.length === 1 && <p className="rail-empty">没有找到其他助手</p>}
+        {shown.map((bot, index, list) => {
           const name = names[bot.botId] ?? bot.name;
           const status = botStatus(activity[bot.botId]);
           const unread = unseen[bot.botId] ?? 0;
