@@ -38,6 +38,7 @@ import { visibleReplyText } from './reply-text.js';
 import { createLibraryTools } from '../tools/library-tools.js';
 import { createConversationTool } from '../tools/conversation-tool.js';
 import { createSkillTool } from '../tools/skill-tool.js';
+import { SKILL_NAME_MAX } from '../contracts/skills.js';
 import { createSkillProposalTool } from '../tools/skill-proposal-tool.js';
 import { createWebTools } from '../tools/web-tools.js';
 import { createWeatherTool } from '../tools/weather-tool.js';
@@ -379,6 +380,9 @@ export class PiAdapter implements RuntimePort {
         ),
         notifyOnlyOnChange: Type.Optional(
           Type.Boolean({ description: '只在结果有变化时提醒用户（例如“有新 issue 再告诉我”）；没有变化的运行仍保存在聊天里' })
+        ),
+        skillName: Type.Optional(
+          Type.String({ maxLength: SKILL_NAME_MAX, description: '用户要求按某个技能执行时填技能名称；修改时传空字符串表示不再指定技能' })
         ),
         name: Type.Optional(Type.String({ minLength: 1, maxLength: 60 })),
         prompt: Type.Optional(Type.String({ minLength: 1, maxLength: 8000 })),

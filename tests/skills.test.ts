@@ -270,3 +270,38 @@ test('over HTTP a plan takes a skill, and a patch with null releases it', async 
   expect(patched.json().skillId).toBeUndefined();
   await server.close();
 });
+
+test('the chat plan tool names a skill by name, a card shows it, and an empty name removes it', async () => {
+  const app = await setup();
+  const main = app.bots.list().find(b => b.isMain)!;
+  app.skills.create({ ...STANDUP, requestId: 's1' });
+  const schedule = { kind: 'interval' as const, intervalMinutes: 60 };
+  expect(() => app.workspace.applyRoutineAction(main.botId, {
+    action: 'create', name: '晨报', prompt: '出晨报', schedule, skillName: '不存在',
+  }, 'a0')).toThrow('没有名为《不存在》的技能');
+  const created = app.workspace.applyRoutineAction(main.botId, {
+    action: 'create', name: '晨报', prompt: '出晨报', schedule, skillName: '项目晨报',
+  }, 'a1');
+  expect(created.summary).toContain('按技能《项目晨报》');
+  const { proposalSummary } = await import('../src/tasks/proposals.js');
+  expect(proposalSummary('manage_routine', { action: 'create', name: '晨报', schedule, skillName: '项目晨报' }, []))
+    .toContain('按技能《项目晨报》');
+  const updated = app.workspace.applyRoutineAction(main.botId, {
+    action: 'update', routineId: created.routineId, expectedRevision: 1, skillName: '',
+  }, 'a2');
+  expect(app.store.get<BotRoutine>('bot-routine', updated.routineId!)!.skillId).toBeUndefined();
+});
+
+test('a plan confirm replayed after its skill was archived returns the plan it made, and update cards name the skill', async () => {
+  const app = await setup();
+  const main = app.bots.list().find(b => b.isMain)!;
+  const skill = app.skills.create({ ...STANDUP, requestId: 's1' });
+  const schedule = { kind: 'interval' as const, intervalMinutes: 60 };
+  const args = { action: 'create' as const, name: '晨报', prompt: '出晨报', schedule, skillName: '项目晨报' };
+  const first = app.workspace.applyRoutineAction(main.botId, args, 'replay');
+  app.skills.archive(skill.skillId, 1);
+  expect(app.workspace.applyRoutineAction(main.botId, args, 'replay').routineId).toBe(first.routineId);
+  const { proposalSummary } = await import('../src/tasks/proposals.js');
+  expect(proposalSummary('manage_routine', { action: 'update', name: '晨报', skillName: '项目晨报' }, [])).toContain('按技能《项目晨报》');
+  expect(proposalSummary('manage_routine', { action: 'update', name: '晨报', skillName: '' }, [])).toContain('不再按技能');
+});

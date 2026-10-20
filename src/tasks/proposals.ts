@@ -63,7 +63,8 @@ export function proposalSummary(
         ? describeSchedule(args.schedule as RoutineSchedule)
         : '';
       const until = (typeof args.until === 'string' && args.until ? ` · 截止 ${args.until}` : '') +
-        (args.notifyOnlyOnChange === true ? ' · 有变化才提醒' : '');
+        (args.notifyOnlyOnChange === true ? ' · 有变化才提醒' : '') +
+        (typeof args.skillName === 'string' && args.skillName.trim() ? ` · 按技能《${args.skillName.trim()}》` : '');
       return scheduleDesc
         ? `创建计划「${name || '未命名计划'}」· ${scheduleDesc}${until}`
         : `创建计划「${name || '未命名计划'}」${until}`;
@@ -71,7 +72,10 @@ export function proposalSummary(
     if (action === 'pause') return `暂停计划「${name}」`;
     if (action === 'resume') return `恢复计划「${name}」`;
     if (action === 'delete') return `删除计划「${name}」`;
-    if (action === 'update') return `修改计划「${name}」`;
+    if (action === 'update') {
+      const skill = typeof args.skillName !== 'string' ? '' : args.skillName.trim() ? ` · 按技能《${args.skillName.trim()}》` : ' · 不再按技能';
+      return `修改计划「${name}」${skill}`;
+    }
     if (action === 'list') return '查看例行任务';
     return `管理计划「${name}」`;
   }
@@ -195,6 +199,7 @@ export class ProposalService {
           schedule: proposal.args.schedule as RoutineArguments['schedule'],
           until: typeof proposal.args.until === 'string' ? proposal.args.until : undefined,
           notifyOnlyOnChange: typeof proposal.args.notifyOnlyOnChange === 'boolean' ? proposal.args.notifyOnlyOnChange : undefined,
+          skillName: typeof proposal.args.skillName === 'string' ? proposal.args.skillName : undefined,
         },
         `proposal-routine:${proposal.proposalId}`
       );

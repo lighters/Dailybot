@@ -88,6 +88,8 @@ export interface RoutineArguments {
   action: RoutineAction; routineId?: string; name?: string; prompt?: string; schedule?: RoutineSchedule; expectedRevision?: number;
   until?: string;
   notifyOnlyOnChange?: boolean;
+  /** A skill by its name, as users say it; an empty string removes the plan's skill. */
+  skillName?: string;
 }
 export interface RoutineReceipt { action: RoutineAction; routineId?: string; summary: string; routine?: BotRoutine; list?: BotRoutine[] }
 /** `source: null` releases a plan from the result it was made from. */
@@ -111,6 +113,24 @@ export class WorkspaceService {
       .listWhere<BotRoutine>('bot-routine', { botId })
       .filter(x => !x.deleted)
       .map(x => this.normalized(x));
+  }
+  /** The end date, reminder and skill a receipt names. */
+  private planNote(routine: BotRoutine): string {
+    const skill = routine.skillId ? this.store.get<Skill>('skill', routine.skillId) : undefined;
+    return `${untilNote(routine)}${skill ? ` · 按技能《${skill.name}》` : ''}`;
+  }
+  private createSkill(skillName?: string): { skillId?: string } {
+    const { skillId } = this.skillArgs(skillName);
+    return skillId ? { skillId } : {};
+  }
+  /** The model names a skill as the user does; an empty name removes the plan's skill. */
+  private skillArgs(skillName?: string): { skillId?: string | null } {
+    if (skillName === undefined) return {};
+    const name = skillName.trim();
+    if (!name) return { skillId: null };
+    const skill = this.store.list<Skill>('skill').find(item => item.status === 'active' && item.name === name);
+    if (!skill) throw new AppError(`没有名为《${name}》的技能`, 404);
+    return { skillId: skill.skillId };
   }
   private routine(botId: string, id: string): BotRoutine {
     this.bots.get(botId); const record = this.store.get<BotRoutine>('bot-routine', id);
@@ -166,7 +186,7 @@ export class WorkspaceService {
     botId: string,
     input: {
       name: string; prompt: string; intervalMinutes?: number; schedule?: RoutineSchedule; requestId: string; source?: RoutineSource;
-      until?: string; notifyOnlyOnChange?: boolean; skillId?: string;
+      until?: string; notifyOnlyOnChange?: boolean; skillId?: string; skillName?: string;
     }
   ) {
     text(input.requestId, '请求标识', 160);
@@ -176,8 +196,11 @@ export class WorkspaceService {
       ...(input.until !== undefined ? { until: input.until } : {}),
       ...(input.notifyOnlyOnChange !== undefined ? { notifyOnlyOnChange: input.notifyOnlyOnChange } : {}),
       ...(input.skillId !== undefined ? { skillId: input.skillId } : {}),
+      ...(input.skillName !== undefined ? { skillName: input.skillName } : {}),
     };
-    return this.store.once(`routine:${input.requestId}`, JSON.stringify(signature), () => this.createInternal(botId, input));
+    // A name resolves inside the once: a replay after the skill was renamed or archived returns the plan it made.
+    return this.store.once(`routine:${input.requestId}`, JSON.stringify(signature), () =>
+      this.createInternal(botId, { ...input, ...(input.skillName !== undefined ? this.createSkill(input.skillName) : {}) }));
   }
   private updateInternal(botId: string, id: string, patch: RoutinePatch, expectedRevision: number) {
     this.requireActive(botId); const record = this.routine(botId, id);
@@ -236,19 +259,21 @@ export class WorkspaceService {
         schedule: args.schedule,
         ...(args.until !== undefined ? { until: args.until } : {}),
         ...(args.notifyOnlyOnChange !== undefined ? { notifyOnlyOnChange: args.notifyOnlyOnChange } : {}),
+        ...(args.skillName !== undefined ? { skillName: args.skillName } : {}),
         requestId,
       });
       return {
         routineId: routine.id,
-        summary: `已创建「${routine.name}」：${describeSchedule(routine.schedule!)}${untilNote(routine)}`,
+        summary: `已创建「${routine.name}」：${describeSchedule(routine.schedule!)}${this.planNote(routine)}`,
       };
     }
     if (args.action === 'update') {
       const routineId = text(args.routineId, '计划标识', 160);
-      const routine = this.updateRoutine(botId, routineId, routinePatch(args), args.expectedRevision!);
+      const patch = { ...routinePatch(args), ...this.skillArgs(args.skillName) };
+      const routine = this.updateRoutine(botId, routineId, patch, args.expectedRevision!);
       return {
         routineId,
-        summary: `已修改「${routine.name}」：${describeSchedule(routine.schedule!)}${untilNote(routine)}`,
+        summary: `已修改「${routine.name}」：${describeSchedule(routine.schedule!)}${this.planNote(routine)}`,
       };
     }
     if (args.action === 'pause' || args.action === 'resume') {
@@ -281,10 +306,11 @@ export class WorkspaceService {
         const routine = this.createInternal(bot.botId, {
           name: args.name!, prompt: args.prompt!, schedule: args.schedule, ...(args.until !== undefined ? { until: args.until } : {}),
           ...(args.notifyOnlyOnChange !== undefined ? { notifyOnlyOnChange: args.notifyOnlyOnChange } : {}),
+          ...this.createSkill(args.skillName),
         });
         receipt = {
           action: 'create', routineId: routine.id, routine,
-          summary: `已创建「${routine.name}」：${describeSchedule(routine.schedule!)}${untilNote(routine)}`,
+          summary: `已创建「${routine.name}」：${describeSchedule(routine.schedule!)}${this.planNote(routine)}`,
         };
       } else {
         const routineId = text(args.routineId, '计划标识', 160); const record = this.routine(bot.botId, routineId);
@@ -304,13 +330,16 @@ export class WorkspaceService {
         }
         if ((candidate.revision ?? 1) !== record.revision) throw new AppError('计划版本已更新，请重新读取后再操作', 409);
         let routine: BotRoutine;
-        if (args.action === 'update') routine = this.updateInternal(bot.botId, routineId, routinePatch(args), args.expectedRevision!);
+        if (args.action === 'update') {
+          const patch = { ...routinePatch(args), ...this.skillArgs(args.skillName) };
+          routine = this.updateInternal(bot.botId, routineId, patch, args.expectedRevision!);
+        }
         else if (args.action === 'pause' || args.action === 'resume') routine = this.stateInternal(bot.botId, routineId, args.action === 'pause');
         else if (args.action === 'delete') routine = this.deleteInternal(bot.botId, routineId);
         else throw new AppError('计划操作无效');
         const verb = { update: '修改', pause: '暂停', resume: '恢复', delete: '删除' }[args.action];
         const detail = args.action === 'update'
-          ? `：${describeSchedule(routine.schedule!)} · ${routine.paused ? '已暂停' : '运行中'}${untilNote(routine)}`
+          ? `：${describeSchedule(routine.schedule!)} · ${routine.paused ? '已暂停' : '运行中'}${this.planNote(routine)}`
           : '';
         receipt = { action: args.action, routineId, routine, summary: `已${verb}「${routine.name}」${detail}` };
       }
