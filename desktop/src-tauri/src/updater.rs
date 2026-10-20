@@ -808,8 +808,6 @@ fn show_result_if_active(app: &AppHandle) {
     }
 }
 
-/// Shows the kept result line instead of the check's own status when `kept_line_use` says so; returns whether
-/// the found update must stay in `available` to back the line's retry entry, or None when nothing was shown.
 /// Checks keep running during an update; they must not overwrite the line that shows its progress.
 fn set_status(app: &AppHandle, text: &str, actionable: bool) {
     if !progress::active(app) {
@@ -817,6 +815,8 @@ fn set_status(app: &AppHandle, text: &str, actionable: bool) {
     }
 }
 
+/// Shows the kept result line instead of the check's own status when `kept_line_use` says so; returns whether
+/// the found update must stay in `available` to back the line's retry entry, or None when nothing was shown.
 fn show_kept_line(app: &AppHandle, found: Option<(&str, bool)>, manual: bool, token_problem: bool) -> Option<bool> {
     let updates = app.state::<Updates>();
     let mut kept = lock(&updates.result_line);
