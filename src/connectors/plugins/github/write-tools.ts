@@ -1,23 +1,23 @@
 import { Type } from '@earendil-works/pi-ai';
 import {
   asArray,
-  asNumber,
   asRecord,
   asString,
   ConnectorError,
   markerComment,
   type ConnectorHttp,
   type ConnectorReceipt,
+  type ConnectorWritePreview,
   type ConnectorWriteTool,
 } from '../../framework/contract.js';
 import { REPO_PARAMETER, repoPath } from './repo.js';
 
 const TITLE_CHARACTERS = 256;
 const BODY_CHARACTERS = 20_000;
-const RECENT_ISSUES = 30;
-const COMMENT_PAGE_SIZE = 100;
-// A just-sent comment sits at the end of the thread; two pages leave room for comments posted after it.
-const COMMENT_PAGES_SEARCHED = 2;
+const RECONCILE_PAGE_SIZE = 100;
+const RECONCILE_PAGES = 3;
+// `since` is our clock; GitHub stamps with its own. Widening the comment filter keeps a skewed clock from hiding the write.
+const CLOCK_SKEW_MS = 5 * 60_000;
 
 const BODY = Type.String({ minLength: 1, maxLength: BODY_CHARACTERS, description: '正文，支持 Markdown' });
 
@@ -59,29 +59,48 @@ const createIssue: ConnectorWriteTool<typeof createIssueParameters> = {
   effect: 'external_send',
   parameters: createIssueParameters,
   preview(args) {
-    return { target: args.repo, title: args.title, body: args.body };
+    const preview: ConnectorWritePreview = { target: args.repo, title: args.title, body: args.body };
+    if (args.labels && args.labels.length > 0) preview.details = [`标签：${args.labels.join('、')}`];
+    return preview;
   },
   async send(args, { http, repo, marker }) {
     const body: Record<string, unknown> = { title: args.title, body: withMarker(args.body, marker) };
     if (args.labels && args.labels.length > 0) body.labels = args.labels;
     return issueReceipt(await http.sendJson('POST', `${repoPath(repo)}/issues`, body));
   },
-  async reconcile(_args, { http, repo, marker }) {
-    const query = { state: 'all', sort: 'created', direction: 'desc', per_page: RECENT_ISSUES };
-    const issues = asArray(await http.getJson(`${repoPath(repo)}/issues`, query));
-    const found = issues.find(issue => hasMarker(issue, marker));
-    return found === undefined ? undefined : issueReceipt(found);
+  async reconcile(_args, { http, repo, marker, since }) {
+    const path = `${repoPath(repo)}/issues`;
+    const creator = asString(asRecord(await http.getJson('/user')).login);
+    const sentAfter = Date.parse(since);
+    if (!creator || Number.isNaN(sentAfter)) return undefined;
+    for (let page = 1; page <= RECONCILE_PAGES; page += 1) {
+      const query = { state: 'all', creator, sort: 'created', direction: 'desc', per_page: RECONCILE_PAGE_SIZE, page };
+      const issues = asArray(await http.getJson(path, query));
+      const found = issues.find(issue => hasMarker(issue, marker));
+      if (found !== undefined) return issueReceipt(found);
+      // Newest first: once the list ends or reaches back before the send, every later issue has been seen.
+      const oldest = Date.parse(asString(asRecord(issues.at(-1)).created_at));
+      if (issues.length < RECONCILE_PAGE_SIZE || oldest < sentAfter) return 'absent';
+    }
+    return undefined;
   },
 };
 
-async function findComment(http: ConnectorHttp, path: string, marker: string): Promise<ConnectorReceipt | undefined> {
-  const total = asNumber(asRecord(await http.getJson(path)).comments) ?? 0;
-  const lastPage = Math.max(1, Math.ceil(total / COMMENT_PAGE_SIZE));
-  const firstPage = Math.max(1, lastPage - COMMENT_PAGES_SEARCHED + 1);
-  for (let page = lastPage; page >= firstPage; page -= 1) {
-    const comments = asArray(await http.getJson(`${path}/comments`, { per_page: COMMENT_PAGE_SIZE, page }));
+async function findComment(
+  http: ConnectorHttp,
+  path: string,
+  marker: string,
+  since: string
+): Promise<ConnectorReceipt | 'absent' | undefined> {
+  const sentAfter = Date.parse(since);
+  if (Number.isNaN(sentAfter)) return undefined;
+  // GitHub filters comments by updated_at, so anything created after the send is inside this listing.
+  const query = { since: new Date(sentAfter - CLOCK_SKEW_MS).toISOString(), per_page: RECONCILE_PAGE_SIZE };
+  for (let page = 1; page <= RECONCILE_PAGES; page += 1) {
+    const comments = asArray(await http.getJson(path, { ...query, page }));
     const found = comments.find(comment => hasMarker(comment, marker));
     if (found !== undefined) return commentReceipt(found);
+    if (comments.length < RECONCILE_PAGE_SIZE) return 'absent';
   }
   return undefined;
 }
@@ -105,8 +124,9 @@ const commentIssue: ConnectorWriteTool<typeof commentIssueParameters> = {
     const path = `${repoPath(repo)}/issues/${encodeURIComponent(String(args.number))}/comments`;
     return commentReceipt(await http.sendJson('POST', path, { body: withMarker(args.body, marker) }));
   },
-  reconcile(args, { http, repo, marker }) {
-    return findComment(http, `${repoPath(repo)}/issues/${encodeURIComponent(String(args.number))}`, marker);
+  reconcile(args, { http, repo, marker, since }) {
+    const path = `${repoPath(repo)}/issues/${encodeURIComponent(String(args.number))}/comments`;
+    return findComment(http, path, marker, since);
   },
 };
 
