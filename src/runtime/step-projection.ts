@@ -1,24 +1,7 @@
 import type { AgentEventStream, EntryRecord } from '@earendil-works/pi-durable';
 import type { TaskStep } from '../contracts/events.js';
 import { visibleReplyText } from './reply-text.js';
-
-const LABELS: Readonly<Record<string, string>> = {
-  library_search: '检索资料',
-  library_read: '读取资料',
-  web_search: '联网搜索',
-  web_fetch: '读取网页',
-  weather_forecast: '查询天气',
-  run_command: '运行命令',
-  propose_memory: '提议记忆',
-  manage_routine: '管理计划',
-  create_bot: '创建 Bot',
-  delegate_to_bot: '交给专业 Bot',
-  simulate_work: '模拟处理',
-};
-
-export function toolLabel(toolName: string): string {
-  return LABELS[toolName] ?? toolName;
-}
+import { toolLabel } from '../tools/registry.js';
 
 // Guarded tools answer a refusal as a normal result so the model reads the reason; the step still did not happen.
 function refusedAction(text: string): boolean {
