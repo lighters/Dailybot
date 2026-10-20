@@ -42,6 +42,13 @@ describe('result card in chat', () => {
     expect(html).toContain('/api/tasks/t%2F1/artifact');
   });
 
+  it('downloads the deliverable under its own name and keeps the work record separate', () => {
+    const html = renderToStaticMarkup(createElement(DeliverableCard, { task: task(MINUTES) }));
+    expect(html).toContain('download="周会纪要-20261018.md"');
+    expect(html).toContain('/api/tasks/t%2F1/record');
+    expect(html).toContain('导出工作记录');
+  });
+
   it('shows no result card on a confirmation that a plan was saved', () => {
     // Found on real data: a saved-routine confirmation lists its schedule as bullets but already has a plan receipt.
     const confirmation = '已创建定时计划「会议准备」。\n\n- **时间**：工作日 18:45\n- **内容**：提醒准备议程\n- **方式**：在本聊天回复';

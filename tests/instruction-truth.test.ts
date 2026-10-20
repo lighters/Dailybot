@@ -164,3 +164,10 @@ test('the model is told the real execution mode and where a command is approved'
   expect(off).toContain('设置 → 电脑');
   for (const text of [ask, always, off]) expect(text).toContain('能运行命令不等于已登录');
 });
+
+test('a requested document is written in the reply, not to a file through a command', () => {
+  const task = chatTask('请制作一份可下载的 Markdown 周报');
+  const text = buildConversationInstructions({ ...BASE, task, hasComputer: true, computerMode: 'ask', toolNames: ['run_command'] });
+  expect(text).toContain('直接在回复里写出完整内容');
+  expect(text).toContain('不要用 run_command 写文件');
+});

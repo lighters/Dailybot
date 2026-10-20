@@ -1,4 +1,5 @@
 import { AppError, isLiveTask, type TaskRecord } from '../contracts/domain.js';
+import { deliverableFileName, deliverableTitle } from '../contracts/deliverable.js';
 
 const SIMULATED_MODEL_LINE = '模拟 Provider：未进行真实专业分析';
 const SNAPSHOT_DISCLAIMER = '这些是本次执行收到的参考材料，不代表每个模型结论均经过来源核验。';
@@ -7,6 +8,13 @@ const SNAPSHOT_DISCLAIMER = '这些是本次执行收到的参考材料，不代
 function modelLine(task: TaskRecord): string {
   if (!isLiveTask(task)) return SIMULATED_MODEL_LINE;
   return `模型：${task.modelUsage?.modelId ?? task.model?.modelId ?? '未记录'}`;
+}
+
+/** The deliverable itself, named after its title, version and day; the work record is a separate download. */
+export function deliverableDownload(task: TaskRecord, version: number): { fileName: string; content: string } {
+  if (task.status !== 'succeeded' || !task.response) throw new AppError('任务尚无已保存的完整结果', 409);
+  const fileName = deliverableFileName(deliverableTitle(task.response), version, new Date(task.updatedAt));
+  return { fileName, content: `${task.response.trimEnd()}\n` };
 }
 
 /** A download of the persisted reply and admitted input snapshots, not a claim of verified facts. */
@@ -27,6 +35,6 @@ export function chatArtifact(task: TaskRecord): { fileName: string; content: str
     SNAPSHOT_DISCLAIMER,
     source.length ? source.join('\n\n') : '本次没有附带 Library 资料。',
   ];
-  return { fileName: `dailybot-${task.taskId}.md`, content: `${sections.join('\n\n')}\n` };
+  return { fileName: `工作记录-${task.taskId.slice(0, 8)}.md`, content: `${sections.join('\n\n')}\n` };
 }
 export function attachment(fileName: string) { return `attachment; filename="dailybot-download.txt"; filename*=UTF-8''${encodeURIComponent(fileName).replace(/['()*]/gu, c => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)}`; }

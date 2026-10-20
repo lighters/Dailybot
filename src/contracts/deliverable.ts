@@ -14,10 +14,35 @@ export function isDeliverable(text: string): boolean {
   return (text.match(LIST_ITEM)?.length ?? 0) >= MIN_LIST_ITEMS;
 }
 
+// A title is shown and used as a file name, so emphasis, code and link syntax are not part of it.
+function plainTitle(line: string): string {
+  return line
+    .replace(/^#{1,6}\s+/u, '')
+    .replace(/\[([^\]]*)\]\([^)]*\)/gu, '$1')
+    .replace(/(\*\*|__|`)/gu, '')
+    .trim();
+}
+
 export function deliverableTitle(text: string): string {
   const heading = HEADING.exec(text)?.[1]?.trim();
-  const line = heading ?? text.split('\n').find(row => row.trim())?.trim() ?? '成果';
+  const line = plainTitle(heading ?? text.split('\n').find(row => row.trim())?.trim() ?? '') || '成果';
   return line.length > TITLE_MAX_CHARACTERS ? `${line.slice(0, TITLE_MAX_CHARACTERS)}…` : line;
+}
+
+const FILE_NAME_FALLBACK = 'Dailybot 成果';
+const FILE_NAME_MAX_CHARACTERS = 60;
+const SHANGHAI_DAY = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit' });
+
+/** "<标题>[-第N版]-YYYYMMDD.md", safe on macOS and Windows; the date is the Shanghai day the result was saved. */
+export function deliverableFileName(title: string, version: number, savedAt: Date): string {
+  const base = title
+    .replace(/…$/u, '')
+    .replace(/[\\/:*?"<>|：\r\n\t]+/gu, ' ')
+    .replace(/\s+/gu, ' ')
+    .trim()
+    .slice(0, FILE_NAME_MAX_CHARACTERS) || FILE_NAME_FALLBACK;
+  const day = SHANGHAI_DAY.format(savedAt).replaceAll('-', '');
+  return `${base}${version > 1 ? `-第${version}版` : ''}-${day}.md`;
 }
 
 /**

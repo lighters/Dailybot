@@ -15,7 +15,17 @@ test('main chat hands frozen input to one existing Bot; exposes progress and dow
  expect(app.metrics().modelRequests).toBe(3);
  const server=await createHttpServer(app);try{
   const chat=(await server.inject(`/api/bots/${main.botId}/chat`)).json();expect(chat.delegatedTasks.map((t:any)=>t.taskId)).toEqual([child.taskId]);
-  const download=await server.inject(`/api/tasks/${child.taskId}/artifact`);expect(download.statusCode).toBe(200);expect(download.headers['content-disposition']).toMatch(/attachment/);expect(download.body).toContain('版本：1');expect(download.body).toContain('李明');expect(download.body).not.toContain('王红');expect(download.body).toContain('模拟 Provider');
+  const record = await server.inject(`/api/tasks/${child.taskId}/record`);
+  expect(record.statusCode).toBe(200);
+  expect(record.headers['content-disposition']).toMatch(/attachment/);
+  expect(record.body).toContain('版本：1');
+  expect(record.body).toContain('李明');
+  expect(record.body).not.toContain('王红');
+  expect(record.body).toContain('模拟 Provider');
+  const download = await server.inject(`/api/tasks/${child.taskId}/artifact`);
+  expect(download.statusCode).toBe(200);
+  expect(download.body).toBe(`${app.tasks.get(child.taskId).response!.trimEnd()}\n`);
+  expect(download.body).not.toContain('任务ID');
  }finally{await server.close();}
 });
 test('parent and specialist share the same ceiling, including the final parent reply',async()=>{

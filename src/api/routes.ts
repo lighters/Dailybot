@@ -7,7 +7,7 @@ import type { Application } from '../app/bootstrap.js';
 import { AppError, type CreateBotInput, type BotDefinition, type TaskRecord } from '../contracts/domain.js';
 import { templates } from '../bots/templates.js';
 import { DeviceAccess, type DeviceOptions } from '../devices/access.js';
-import { chatArtifact, attachment } from '../artifacts/chat-artifact.js';
+import { chatArtifact, attachment, deliverableDownload } from '../artifacts/chat-artifact.js';
 import { LIBRARY_CONTEXT_NOTES, LIBRARY_MAX_NOTES } from '../contracts/library-context.js';
 import { MEMORY_MAX_CHARACTERS } from '../contracts/memory.js';
 import { hostname } from 'node:os';
@@ -454,11 +454,23 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
     app.tasks.get(request.params.id);
     return { steps: app.tasks.steps(request.params.id) };
   });
-  server.get<{ Params: { id:string } }>('/api/tasks/:id/artifact', async (request,reply)=>{
-    const task=app.tasks.get(request.params.id); const owner=app.bots.list().find(bot=>bot.isMain)?.ownerId;
-    if(task.botSnapshot.ownerId!==owner)throw new AppError('成果不属于当前工作区',403);
-    const file=chatArtifact(task);
-    return reply.header('content-disposition',attachment(file.fileName)).header('cache-control','no-store').type('text/markdown; charset=utf-8').send(file.content);
+  const ownedTask = (id: string) => {
+    const task = app.tasks.get(id);
+    const owner = app.bots.list().find(bot => bot.isMain)?.ownerId;
+    if (task.botSnapshot.ownerId !== owner) throw new AppError('成果不属于当前工作区', 403);
+    return task;
+  };
+  // 下载 Markdown is the deliverable itself; the reply plus input snapshots is the separate work record.
+  server.get<{ Params: { id: string } }>('/api/tasks/:id/artifact', async (request, reply) => {
+    const task = ownedTask(request.params.id);
+    const file = deliverableDownload(task, app.deliverables.forTask(task.taskId)?.version ?? 1);
+    return reply.header('content-disposition', attachment(file.fileName)).header('cache-control', 'no-store')
+      .type('text/markdown; charset=utf-8').send(file.content);
+  });
+  server.get<{ Params: { id: string } }>('/api/tasks/:id/record', async (request, reply) => {
+    const file = chatArtifact(ownedTask(request.params.id));
+    return reply.header('content-disposition', attachment(file.fileName)).header('cache-control', 'no-store')
+      .type('text/markdown; charset=utf-8').send(file.content);
   });
   server.post<{ Params: { id: string }; Body: { requestId: string } }>('/api/tasks/:id/retry-reply', { schema: { body: {
     type: 'object', additionalProperties: false, required: ['requestId'], properties: { requestId },

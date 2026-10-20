@@ -780,6 +780,9 @@ button:hover:not(:disabled){background-color:var(--surface-2)}
 .jump-latest{box-shadow:0 4px 14px #0000001a}
 .task-artifact-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}
 .task-artifact-actions .task-artifact-link{margin-top:0}
+.task-artifact-record{margin-left:auto;font-size:12px;color:var(--text-3);text-decoration:none}
+.task-artifact-record:hover{color:var(--text-2);text-decoration:underline}
+.deliverable-download-note{margin:8px 0 0;font-size:12px;color:var(--text-3)}
 .task-artifact-copy{
   border:1px solid var(--line);
   border-radius:7px;
