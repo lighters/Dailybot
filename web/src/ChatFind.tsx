@@ -63,8 +63,15 @@ export function ChatFind({ container, onClose }: ChatFindProps) {
   }, [query, container, revision]);
   useEffect(() => {
     paint(ranges, current);
-    ranges[current]?.startContainer.parentElement?.scrollIntoView({ block: 'center', behavior: 'instant' });
   }, [ranges, current]);
+  // Scroll only when the user moves to another match; a refresh while a reply streams must not pull the view back.
+  const target = useRef<string>('');
+  useEffect(() => {
+    const key = `${query}\u0000${current}`;
+    if (current < 0 || key === target.current) return;
+    target.current = key;
+    ranges[current]?.startContainer.parentElement?.scrollIntoView({ block: 'center', behavior: 'instant' });
+  }, [ranges, current, query]);
 
   const step = (direction: 1 | -1) => setCurrent(index => stepMatch(index, ranges.length, direction));
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
