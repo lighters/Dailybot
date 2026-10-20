@@ -294,6 +294,14 @@ describe('model routing badges and connection rows', () => {
     const done = task({ status: 'succeeded', modelUsage: usage });
     expect(renderToStaticMarkup(createElement(ModelUsageBadge, { usage: done.modelUsage }))).toContain('gpt-6.1-sol · 强力');
   });
+  it('puts the model badge after the reply as a footnote, not between the reply and its content', () => {
+    const minutes = '# 周会纪要\n\n## 决策\n- 周一上线帮助页\n\n## 待办\n- 小李：截图（日期待核）';
+    const done = task({ taskId: 'done', status: 'succeeded', modelUsage: usage, response: minutes });
+    const reply = { id: 'r', botId: main.botId, role: 'assistant' as const, content: minutes, createdAt: main.createdAt };
+    const html = renderToStaticMarkup(createElement(ChatMessages, chatProps([{ ...reply, taskId: 'done' }], [done])));
+    expect(html).toContain('deliverable-card');
+    expect(html.indexOf('model-usage-badge')).toBeGreaterThan(html.indexOf('deliverable-card'));
+  });
 });
 
 

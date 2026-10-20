@@ -777,7 +777,7 @@ button:hover:not(:disabled){background-color:var(--surface-2)}
 .model-usage-badge{display:inline-block;
   margin:4px 0;
   padding:0 6px;
-  color:var(--text-2);
+  color:var(--text-3);
   font-size:11px;
   line-height:1.5;
   overflow-wrap:anywhere;}

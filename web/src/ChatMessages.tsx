@@ -335,7 +335,6 @@ function MessageItem(props: ChatMessagesProps & { message: ChatMessage }) {
           />
         </>
       )}
-      {isAssistantTask && <ModelUsageBadge usage={record.modelUsage} />}
       {isAssistantTask && (
         <DeliverableCard
           task={record}
@@ -357,6 +356,8 @@ function MessageItem(props: ChatMessagesProps & { message: ChatMessage }) {
           )}
         </div>
       )}
+      {/* Which model answered is a footnote, not part of the reply (issue #4 client feedback). */}
+      {isAssistantTask && <ModelUsageBadge usage={record.modelUsage} />}
     </article>
   );
 }
