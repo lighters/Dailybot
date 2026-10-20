@@ -1,0 +1,14 @@
+{
+  "id": 501,
+  "number": "I8ABC",
+  "title": "按钮颜色不对",
+  "state": "progressing",
+  "body": "复现步骤见附件",
+  "html_url": "https://gitee.com/acme/widgets/issues/I8ABC",
+  "labels": [{ "id": 1, "name": "bug" }, { "id": 2, "name": "ui" }],
+  "assignee": { "login": "lin", "name": "林" },
+  "user": { "login": "zhao", "name": "赵" },
+  "created_at": "2026-10-01T09:00:00+08:00",
+  "updated_at": "2026-10-18T10:30:00+08:00",
+  "comments": 2
+}
