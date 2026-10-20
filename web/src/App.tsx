@@ -170,7 +170,8 @@ export function App() {
       setError((e as Error).message);
     }
   }, []);
-  const refresh = useCallback(async (initial = false) => {
+  // withContext: also re-read the assistant's library, results, capabilities and attachments.
+  const refresh = useCallback(async (initial = false, withContext = true) => {
     try {
       const [next, status] = await Promise.all([
         api<BotList>('/api/bots'),
@@ -185,7 +186,7 @@ export function App() {
         if (id) { selectedRef.current = id; setSelected(id); setError(''); }
       }
       if (id) {
-        void loadBotContext(id).catch(e => setError((e as Error).message));
+        if (withContext) void loadBotContext(id).catch(e => setError((e as Error).message));
         const value = await api<Chat>(`/api/bots/${id}/chat`);
         const navigation = localStorage.getItem('dailybot.navigation');
         if (navigation) {
@@ -219,7 +220,13 @@ export function App() {
     resetTimer(false);
 
     // A task's run sends many events in a few seconds; each burst shares one reload instead of one reload per batch.
-    const reload = coalesced(() => refresh());
+    // Steps and progress of a running task change nothing in the assistant's context; only these events can.
+    let contextChanged = false;
+    const reload = coalesced(() => {
+      const withContext = contextChanged;
+      contextChanged = false;
+      return refresh(false, withContext);
+    });
     const reloadActivity = coalesced(() => refreshActivity());
     const stepLoaders = new Map<string, () => void>();
     const reloadSteps = (taskId: string) => {
@@ -242,6 +249,10 @@ export function App() {
         for (const e of events) {
           if (e.taskId && (e.type === 'step.updated' || e.type === 'task.updated')) {
             reloadSteps(e.taskId);
+          }
+          const settled = e.type === 'task.updated' && ['succeeded', 'failed', 'cancelled'].includes(String(e.data?.status));
+          if (settled || e.type === 'library.updated' || e.type === 'bot.updated' || e.type === 'settings.updated') {
+            contextChanged = true;
           }
           if (e.taskId && e.type === 'task.updated') {
             const data = e.data as { status?: string } | undefined;
