@@ -174,3 +174,8 @@ outputs/message-recall/*
 !outputs/issue-9-m2-card-pending-20261020.jpg
 !outputs/issue-9-m2-confirmed-details-20261020.jpg
 !outputs/issue-9-memory-deleted-20261020.jpg
+!outputs/results-workspace-20261020/
+outputs/results-workspace-20261020/*
+!outputs/results-workspace-20261020/desktop.png
+!outputs/results-workspace-20261020/mobile.png
+!outputs/results-workspace-20261020/smoke.json

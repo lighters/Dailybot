@@ -67,6 +67,8 @@ export type ChatMessagesProps = {
   /** Results by task id, so a card can show its version and offer 继续修改. */
   deliverables?: Record<string, Deliverable>;
   onRevise?: (deliverable: Deliverable) => void;
+  onReviewResult?: (deliverable: Deliverable) => void;
+  onSaveResult?: (task: TaskRecord, saved: boolean) => Promise<void>;
   onConfirmProposal: (proposalId: string) => Promise<void>;
   onDismissProposal: (proposalId: string) => Promise<void>;
   /** Whether this page is served to the host Mac, the only place commands can be approved or stopped. */
@@ -327,6 +329,8 @@ function MessageItem(props: ChatMessagesProps & { message: ChatMessage }) {
         <DeliverableCard
           task={record}
           deliverable={props.deliverables?.[record.taskId]}
+          onReview={props.onReviewResult}
+          onSave={props.onSaveResult}
           onSchedule={record.messageRecalledAt ? undefined : props.onScheduleFrom}
           onRevise={record.messageRecalledAt ? undefined : props.onRevise}
         />

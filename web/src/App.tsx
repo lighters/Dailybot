@@ -10,7 +10,8 @@ import { SettingsDialog, settingsHash, settingsSectionFromHash, type SettingsSec
 import { SettingsContext, type SettingsHooks } from './settings-context';
 import { BotDetails, type RoutineDraft } from './BotDetails';
 import { deliverableTitle, type Deliverable, type DeliverableListing } from '../../src/contracts/deliverable';
-import { ResultsPanel } from './ResultsPanel';
+import { ResultsPanel, type ResultFilters } from './ResultsPanel';
+import { ResultReview } from './ResultReview';
 import { linkNeedsWeb } from './capability-view';
 import { Sidebar } from './Sidebar';
 import { ErrorBanner, isConnectionError } from './ErrorBanner';
@@ -79,6 +80,11 @@ export function App() {
   const [revision, setRevision] = useState<Deliverable>();
   const [results, setResults] = useState<DeliverableListing[]>([]);
   const [resultsQuery, setResultsQuery] = useState('');
+  const [resultsFilter, setResultsFilter] = useState<ResultFilters>({ botId: '', from: '', to: '' });
+  const resultsRequest = useRef(0);
+  const resultControls = useRef({ work, query: resultsQuery, filters: resultsFilter });
+  resultControls.current = { work, query: resultsQuery, filters: resultsFilter };
+  const [reviewResult, setReviewResult] = useState<Deliverable>();
   const [pendingOpen, setPendingOpen] = useState<{ botId: string; taskId: string }>();
   const [contextLoading, setContextLoading] = useState(false);
   const [activity, setActivity] = useState<Record<string, BotActivity>>({});
@@ -315,8 +321,14 @@ export function App() {
   }, [chat?.messages.length, runningCount, deltas, taskSteps, scrollToLatest]);
   useEffect(() => {
     following.current = true; setStartersOpen(false); setLibrary([]); setWebEnabled(true); setRoutineDraft(undefined);
-    setSelectedNoteIds(undefined); setChooserOpen(false); setAttachments([]); setRevision(undefined);
+    setSelectedNoteIds(undefined); setChooserOpen(false); setAttachments([]);
+    setRevision(previous => previous?.botId === selected ? previous : undefined);
   }, [selected]);
+  useEffect(() => {
+    if (!revision || revision.botId !== selected) return;
+    const frame = requestAnimationFrame(() => composerInput.current?.focus());
+    return () => cancelAnimationFrame(frame);
+  }, [revision, selected]);
   function onMessagesScroll() {
     const box = messagesBox.current;
     if (!box) return;
@@ -423,17 +435,36 @@ export function App() {
   }
   function switchBot(id: string) { setSelected(id); setMobileNav(false); setError(''); }
   function reviseFrom(deliverable: Deliverable) {
+    setWork(undefined);
+    setDetailsOpen(false);
+    if (deliverable.botId !== selected) switchBot(deliverable.botId);
     setRevision(deliverable);
-    composerInput.current?.focus();
   }
   // The server returns the newest 50 matches; the query goes along so older results can be found by name.
-  async function loadResults(query: string) {
+  async function loadResults(query: string, filters: ResultFilters = resultsFilter) {
+    const request = ++resultsRequest.current;
     try {
-      const value = await api<{ deliverables: DeliverableListing[] }>(`/api/deliverables?q=${encodeURIComponent(query.trim())}`);
-      setResults(value.deliverables);
+      const params = new URLSearchParams({ q: query.trim() });
+      for (const [key, value] of Object.entries(filters)) if (value) params.set(key, value);
+      const value = await api<{ deliverables: DeliverableListing[] }>(`/api/deliverables?${params}`);
+      if (request === resultsRequest.current) setResults(value.deliverables);
     } catch (e) {
-      setError((e as Error).message);
+      if (request === resultsRequest.current) setError((e as Error).message);
     }
+  }
+  async function saveResult(task: TaskRecord, saved: boolean) {
+    const { deliverable } = await api<{ deliverable: Deliverable }>(
+      `/api/tasks/${encodeURIComponent(task.taskId)}/deliverable`, { saved },
+    );
+    if (selectedRef.current === task.botId) {
+      setBotDeliverables(previous => ({ ...previous, [task.taskId]: deliverable }));
+    }
+    const latest = resultControls.current;
+    if (latest.work === 'results') await loadResults(latest.query, latest.filters);
+  }
+  function filterResults(filters: ResultFilters) {
+    setResultsFilter(filters);
+    void loadResults(resultsQuery, filters);
   }
   function showWork(tab: 'results' | 'tasks') {
     setWork(tab); setDetailsOpen(false);
@@ -700,6 +731,8 @@ export function App() {
             onHideConnectCard={() => setConnectPromptHidden(true)}
             onScheduleFrom={current.status === 'active' ? scheduleFrom : undefined}
             deliverables={botDeliverables}
+            onReviewResult={setReviewResult}
+            onSaveResult={current.status === 'active' ? saveResult : undefined}
             onRevise={current.status === 'active' ? reviseFrom : undefined}
             onConfirmProposal={handleConfirmProposal}
             onDismissProposal={handleDismissProposal}
@@ -835,7 +868,17 @@ export function App() {
           <button aria-pressed={work === 'tasks'} onClick={() => showWork('tasks')}>工作记录</button>
         </nav>
         {work === 'results' ? (
-          <ResultsPanel deliverables={results} query={resultsQuery} onQuery={searchResults} onOpen={openResult} />
+          <ResultsPanel
+            deliverables={results}
+            query={resultsQuery}
+            onQuery={searchResults}
+            onOpen={openResult}
+            onReview={setReviewResult}
+            bots={bots}
+            filters={resultsFilter}
+            onFilter={filterResults}
+            onRefresh={() => void loadResults(resultsQuery)}
+          />
         ) : (
           <TaskPanel
             tasks={chat?.tasks ?? []}
@@ -866,6 +909,9 @@ export function App() {
       <BotProfile key={`${current.botId}:${current.profileVersion}`} bot={current} onClose={() => setEditing(false)} onUpdated={onUpdated}/>
     )}
     {recalling && <RecallDialog busy={recallBusy} onConfirm={() => void recallMessage()} onCancel={cancelRecall}/>}
+    {reviewResult && (
+      <ResultReview result={reviewResult} onClose={() => setReviewResult(undefined)} onRevise={reviseFrom}/>
+    )}
     {settings && (
       <SettingsContext.Provider value={settingsHooks}>
         <SettingsDialog section={settings} onSection={openSettings} onClose={closeSettings}/>

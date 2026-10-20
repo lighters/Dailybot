@@ -489,3 +489,24 @@ sqlite3 "$GATEWAY_DATA_DIR/gateway.sqlite" ".backup '/var/backups/dailybot-gatew
 - `DELETE /api/models/free`：断开并清除本机令牌，网关不可达时同样可以断开。
 
 免费模型只在自动选型的其他候选都不可用时作为最后兜底。当日用户额度用完后，路由在上海自然日内不再选它；网关暂停或全局额度用完时，路由 15 分钟后重试。验收状态见 [免费模型验收记录](free-model-acceptance.md)，网关尚未部署。
+
+## 成果选择与导出（PR 待合入，2026-10-20）
+
+普通成功回复可保存为成果，也可取消并恢复。取消保留原记录与版本关联，启动回填不会重新展示被取消的成果。
+索引 JSON 新增可选 `excluded`，旧记录缺省为可见；无 SQL schema 迁移。备份/恢复仍需停宿主后复制整个数据目录。
+回退旧代码不需要改库，但旧界面会忽略 `excluded` 而再次列出已取消成果；如需严格恢复旧时点，使用升级前备份。
+新增接口沿用当前工作区 owner 检查，并非多账号登录实现：
+
+- `POST /api/tasks/:id/deliverable`，正文 `{ "saved": true/false }`。只允许成功的普通非撤回回复。
+- `GET /api/deliverables?q=&botId=&from=&to=`，日期为上海自然日，包含两端，先筛选后取 50 项。
+- `GET /api/deliverables/:id` 返回成果、同根且可见的版本元数据与该任务全文。
+
+隔离浏览器检查（先构建；不使用个人数据或真实模型）：
+
+```sh
+pw-local --project /absolute/path/to/Dailybot info
+DAILYBOT_E2E_PLAYWRIGHT=$(pw-local --project /absolute/path/to/Dailybot module-path) \
+  pw-local --project /absolute/path/to/Dailybot node scripts/e2e/e2e-results-workspace.mjs /tmp/dailybot-results-evidence
+```
+
+HTML 下载保留表格与来源文字，使用浏览器打印可另存 PDF；尚无原生 DOCX/PDF 生成。
