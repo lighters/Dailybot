@@ -223,7 +223,7 @@ export class ExternalActionService {
   }
 
   private async recover(): Promise<void> {
-    const stuck = this.store.list<ExternalAction>(EXTERNAL_ACTION).filter(a => a.status === 'sending' || a.status === 'outcome_unknown');
+    const stuck = this.store.listWhere<ExternalAction>(EXTERNAL_ACTION, { status: ['sending', 'outcome_unknown'] });
     for (const action of stuck) {
       const unknown = action.status === 'sending' ? this.save(action, { status: 'outcome_unknown', error: UNCERTAIN }) : action;
       // A card removed since then leaves nothing to show; the action record keeps the outcome.
