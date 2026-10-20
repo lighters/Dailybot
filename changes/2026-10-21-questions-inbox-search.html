@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>提问卡、计划结果与联网搜索 · 2026-10-21</title>
+<style>
+  :root { --bg: #fbfaf7; --card: #fff; --text: #292b2e; --muted: #73767a; --line: #e7e5e0; --accent: #168a83; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #18191a; --card: #222425; --text: #ecebe8; --muted: #a2a5a8; --line: #34373a; --accent: #4fb8ae; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.75 -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 48px 16px 64px; }
+  .eyebrow { color: var(--accent); font-size: 13px; letter-spacing: .04em; }
+  h1 { font-size: 28px; line-height: 1.3; margin: 6px 0 8px; }
+  .lead { color: var(--muted); margin: 0 0 32px; }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 20px 22px; margin: 0 0 16px; }
+  h2 { font-size: 17px; margin: 0 0 6px; }
+  ul { margin: 8px 0 0; padding-left: 20px; }
+  figure { margin: 14px 0 0; }
+  figure img { width: 100%; display: block; border: 1px solid var(--line); border-radius: 10px; }
+  figcaption { font-size: 13px; color: var(--muted); margin-top: 4px; }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  @media (max-width: 600px) { .pair { grid-template-columns: 1fr; } }
+  .meta { font-size: 13px; color: var(--muted); }
+  a { color: var(--accent); }
+</style>
+</head>
+<body>
+<main>
+  <div class="eyebrow">Dailybot 更新 · 2026-10-21</div>
+  <h1>提问卡、计划结果与联网搜索</h1>
+  <p class="lead">助手缺信息时会先问你；所有计划的结果集中在一处；可以接入真实的联网搜索；正在做的事和成果都更清楚，界面也更快。</p>
+
+  <section>
+    <h2>缺信息时，助手会先问你</h2>
+    <ul>
+      <li>比如准备周会议程但没说哪天，回复下面会出现一张“需要你回答”的卡片：能选的给选项，其他填空。</li>
+      <li>点“提交回答”后，回答作为你的一条消息出现，助手按原来的请求继续；“暂不回答”可以跳过。</li>
+      <li>你的回答只当作信息，不能让助手去做你原话里没要求的操作。同一次请求里，助手要么先问、要么直接做，所以回答后不会把已经做过的事再做一遍。</li>
+      <li>卡片不会用来要密码、密钥或验证码。</li>
+    </ul>
+    <figure><img src="../outputs/question-card-pending-desktop-20261020.png" alt="提问卡"><figcaption>提问卡（合成内容）</figcaption></figure>
+  </section>
+
+  <section>
+    <h2>所有计划的结果，集中在一处</h2>
+    <ul>
+      <li>顶栏“成果” → “计划结果”：每个助手的例行任务每运行一次都有一条，最新的在上面，没看过的带圆点。</li>
+      <li>点一条就打开那个助手的聊天，停在这次的回复上，同时变为已读；和 Mac 系统通知的已读状态是同一份。</li>
+    </ul>
+    <figure><img src="../outputs/inbox-desktop-20261020.png" alt="计划结果"><figcaption>计划结果（合成内容）</figcaption></figure>
+  </section>
+
+  <section>
+    <h2>接入真实的联网搜索</h2>
+    <ul>
+      <li>设置 → 连接 → 联网搜索：选 Tavily 或 Brave Search，填你自己申请的密钥（两家都有免费额度）。之后开了“读取公开网页”的助手搜索时会附上来源链接。</li>
+      <li>密钥只能在这台电脑上填写，只保存在本机，不会发给模型；每天默认最多 50 次搜索，可以改。</li>
+      <li>没连接时，助手会直说不能自己搜索，请你给链接或去连接，不再说“我去搜一下”。</li>
+    </ul>
+    <figure><img src="../outputs/search-settings-desktop-20261021.png" alt="联网搜索设置"><figcaption>联网搜索设置</figcaption></figure>
+  </section>
+
+  <section>
+    <h2>顶栏写清楚，助手栏能展开</h2>
+    <ul>
+      <li>顶栏在助手名称下写出它的职责；原来的两个图标换成文字入口“成果 / 计划 / 资料 / 记录”，点哪个打开哪个。</li>
+      <li>左栏底部的展开按钮可以把助手栏变宽，显示每个助手的完整名称；会记住你的选择。</li>
+    </ul>
+    <div class="pair">
+      <figure><img src="../outputs/header-before-desktop-20261020.png" alt="改前顶栏"><figcaption>改前</figcaption></figure>
+      <figure><img src="../outputs/header-after-desktop-20261020.png" alt="改后顶栏"><figcaption>改后</figcaption></figure>
+    </div>
+    <figure><img src="../outputs/rail-expanded-desktop-20261020.png" alt="展开的助手栏"><figcaption>展开的助手栏（10 个合成助手）</figcaption></figure>
+  </section>
+
+  <section>
+    <h2>其他</h2>
+    <ul>
+      <li><strong>例行任务可以设截止日期</strong>：比如“每天 9 点提醒我写日报，到月底为止”。过了这天计划自动暂停，并写明原因。</li>
+      <li><strong>状态带</strong>：正在做的事显示在输入框上方，每件一行，写明当前步骤、已用时间，可以单独停止；聊天往上翻也看得到。</li>
+      <li><strong>成果像一份文档</strong>：标题有了层级，成果用白色卡片展示，复制、下载、继续修改、定时做就在卡片底部。助手栏展开后可以搜索助手。</li>
+      <li><strong>更快</strong>：长聊天每次刷新的数据量减少约 80%，一条消息引起的请求减少约 70%；设置窗口和助手详情按需加载。</li>
+      <li><strong>同一台 Mac 上的多个用户</strong>各装一份时，第二个人的 Dailybot 会自动换一个端口；客户端、菜单栏和系统通知只认自己的那份，不会打开别人的数据。</li>
+      <li>还没连接模型时的模拟回复改成了说人话：说明这不是真实结果、你交代了什么、连接模型后会怎样。</li>
+      <li>回复用的是哪个模型，改为放在回复最后的浅色小字里。</li>
+      <li>例行任务列表写明：计划在这台电脑上执行，睡眠或关机时不运行，恢复后错过的只补跑一次。</li>
+      <li>助手在回复里不会再把“交办了 / 保存了”说成“完成了”。</li>
+    </ul>
+  </section>
+
+  <p class="meta">验收：<a href="../docs/operations/question-card-acceptance.md">提问卡</a> · <a href="../docs/operations/routine-inbox-acceptance.md">计划结果</a> · <a href="../docs/operations/web-search-acceptance.md">联网搜索</a> · <a href="../docs/iterations/2026-10-20.md">本次迭代概要</a>。截图均为隔离环境里的合成内容；提问卡和联网搜索还没有用真实模型、真实搜索服务验收。</p>
+</main>
+</body>
+</html>
