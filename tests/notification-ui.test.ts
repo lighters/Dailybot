@@ -26,6 +26,8 @@ describe('notification states', () => {
       .toBe('系统通知未发出（系统通知已关闭） · 已查看');
     expect(deliveryLabel({ status: 'pending' })).toBe('等待 Mac 客户端发出通知 · 未查看');
     expect(deliveryLabel({ status: 'skipped', reason: 'stale' })).toContain('客户端离开超过 12 小时');
+    // A test notification has no chat to read, so it has no read state.
+    expect(deliveryLabel({ kind: 'test', status: 'sent' })).toBe('系统通知已发出');
   });
 
   it('says what happens to results when the client is gone or notifications are off', () => {

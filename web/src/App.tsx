@@ -35,6 +35,11 @@ import { applyTheme, readTheme, saveTheme } from './theme';
 import { botFromOpenHash } from './shell';
 import type { CommandDecision } from '../../src/computer/capability.js';
 
+// A failed request leaves the results unread, which is what the sidebar keeps showing; the next look retries.
+function markBotSeen(botId: string) {
+  void api(`/api/bots/${botId}/notifications/seen`, {}).catch(() => undefined);
+}
+
 type BotList = {
   bots: BotDefinition[];
   activity?: Record<string, BotActivity>;
@@ -574,6 +579,8 @@ export function App() {
       history.replaceState(null, '', location.pathname + location.search);
       setSettings(undefined);
       switchBot(opened);
+      // The click on the notification is the reader seeing it; the client window may not report focus yet.
+      markBotSeen(opened);
     };
     follow();
     window.addEventListener('hashchange', follow);
@@ -583,17 +590,21 @@ export function App() {
   useEffect(() => {
     if (!selected || selectedUnseen === 0) return;
     // Only a reader looking at this chat has seen its results; a hidden or background window must not swallow them.
-    // A failed request leaves the results unread, which is what the sidebar keeps showing; the next focus retries.
+    // The Mac client's web view can report no focus while it is in front, so touching the page also counts.
     const markSeen = () => {
-      if (document.visibilityState !== 'visible' || !document.hasFocus()) return;
-      void api(`/api/bots/${selected}/notifications/seen`, {}).catch(() => undefined);
+      if (document.visibilityState === 'visible' && document.hasFocus()) markBotSeen(selected);
     };
+    const touched = () => markBotSeen(selected);
     markSeen();
     window.addEventListener('focus', markSeen);
     document.addEventListener('visibilitychange', markSeen);
+    window.addEventListener('pointerdown', touched);
+    window.addEventListener('keydown', touched);
     return () => {
       window.removeEventListener('focus', markSeen);
       document.removeEventListener('visibilitychange', markSeen);
+      window.removeEventListener('pointerdown', touched);
+      window.removeEventListener('keydown', touched);
     };
   }, [selected, selectedUnseen]);
   function openSettings(section: SettingsSectionId) {

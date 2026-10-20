@@ -1,6 +1,6 @@
 import type { ClientPermission, NotificationRecord } from '../../src/notifications/service';
 
-export type Delivery = Pick<NotificationRecord, 'status' | 'reason' | 'seenAt'>;
+export type Delivery = Pick<NotificationRecord, 'status' | 'reason' | 'seenAt'> & { kind?: NotificationRecord['kind'] };
 export type NotificationClient = { permission: ClientPermission; connected: boolean };
 
 const STATUS_LABELS: Record<NotificationRecord['status'], string> = {
@@ -22,7 +22,7 @@ const REASON_LABELS: Record<NonNullable<NotificationRecord['reason']>, string> =
 /** One line per run: whether the system notification went out, and whether the result was read. */
 export function deliveryLabel(delivery: Delivery): string {
   const reason = delivery.reason ? `（${REASON_LABELS[delivery.reason]}）` : '';
-  const seen = delivery.seenAt ? ' · 已查看' : ' · 未查看';
+  const seen = delivery.kind === 'test' ? '' : delivery.seenAt ? ' · 已查看' : ' · 未查看';
   return `${STATUS_LABELS[delivery.status]}${reason}${seen}`;
 }
 
