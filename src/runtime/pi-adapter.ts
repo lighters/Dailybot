@@ -42,6 +42,7 @@ import { createMemoryTool } from '../tools/memory-tool.js';
 import type { WeatherCapability } from '../capabilities/weather.js';
 import { createComputerTool } from '../tools/computer-tool.js';
 import type { ComputerCapability } from '../computer/capability.js';
+import { readComputerSettings } from '../computer/settings.js';
 import type { WebCapability } from '../capabilities/web.js';
 import type { SearchProvider } from '../connectors/search.js';
 
@@ -593,6 +594,7 @@ export class PiAdapter implements RuntimePort {
         hasSearchProvider: this.hasSearchProvider,
         hasWeather: tools.some(t => t.name === 'weather_forecast'),
         hasComputer: tools.some(t => t.name === 'run_command'),
+        computerMode: readComputerSettings(this.store).execution,
         hasMemoryProposal: tools.some(t => t.name === 'propose_memory'),
         toolNames: tools.map(t => t.name),
       });

@@ -1,4 +1,5 @@
 import type { TaskRecord } from '../contracts/domain.js';
+import type { ExecutionMode } from '../computer/settings.js';
 
 const CURRENT_REQUEST_LABEL = '本轮请求（prompt，只回应这一条）：';
 const INPUT_LAYOUT =
@@ -64,8 +65,20 @@ const COMPUTER_CAPABILITY_LIMITS_INSTRUCTION =
   '但不能操作电脑界面或浏览器，也没有接入日历、邮件、企业微信等工作应用，不能发送系统通知、短信或消息。' +
   '用户需要这些能力时，直说当前未接入，再给出用户自己能做的下一步。' +
   '只运行能确认官方来源的安装命令，并向用户注明来源；不能确认包名或来源时，先说明未核验并问用户，不要猜测着安装。';
-function capabilityLimits(hasComputer: boolean | undefined): string {
-  return hasComputer ? COMPUTER_CAPABILITY_LIMITS_INSTRUCTION : CAPABILITY_LIMITS_INSTRUCTION;
+// The model guessed approval paths ("在终端确认""只需首次授权"); it gets the real mode and the real approval place.
+const COMPUTER_MODE_FACTS: Record<ExecutionMode, string> = {
+  ask: '当前本机执行设置：每次询问。每条命令都会在这段聊天里出现命令卡，用户在这台 Mac 的 Dailybot 窗口里点“允许一次”' +
+    '（或“始终允许”）后才运行，点“拒绝”就不运行；不是在终端里确认，也不是只授权一次，手机上不能批准。',
+  always: '当前本机执行设置：始终允许。普通命令直接运行；高风险命令仍会出现命令卡，' +
+    '需要用户在这台 Mac 的 Dailybot 窗口里点“允许一次”才运行。',
+  off: '当前本机执行设置：已关闭。run_command 会被拒绝；需要时请用户在 Dailybot 的设置 → 电脑里打开，不要说可以在终端里授权。',
+};
+const COMPUTER_LAYERS_INSTRUCTION =
+  '能运行命令不等于已登录某个应用或拥有它的账号授权：CLI 装好后可能还要用户自己登录或授权，说清楚哪一步还没完成。';
+function capabilityLimits(hasComputer: boolean | undefined, computerMode: ExecutionMode | undefined): string {
+  if (!hasComputer) return CAPABILITY_LIMITS_INSTRUCTION;
+  const mode = computerMode ? COMPUTER_MODE_FACTS[computerMode] : '';
+  return `${COMPUTER_CAPABILITY_LIMITS_INSTRUCTION}${mode}${COMPUTER_LAYERS_INSTRUCTION}`;
 }
 const NEW_BOT_GRANTS_NOTHING_INSTRUCTION =
   '创建 Bot 只设定名称和职责，不会给它任何新工具；不要承诺“创建一个能执行命令或操作电脑的 Bot”，也不要说换个角色就能做到。';
@@ -101,6 +114,7 @@ export function buildConversationInstructions(options: {
   hasSearchProvider?: boolean;
   hasWeather?: boolean;
   hasComputer?: boolean;
+  computerMode?: ExecutionMode;
   hasMemoryProposal?: boolean;
   toolNames: string[];
 }): string {
@@ -113,6 +127,7 @@ export function buildConversationInstructions(options: {
     hasSearchProvider,
     hasWeather,
     hasComputer,
+    computerMode,
     hasMemoryProposal,
     toolNames,
   } = options;
@@ -123,7 +138,7 @@ export function buildConversationInstructions(options: {
       delegationLimits(hasComputer),
       '不得编造资料、负责人、日期或已执行的外部动作；资料截断时说明局限。提供的资料快照不等于全部结论已核验。',
       toolListLine(toolNames),
-      capabilityLimits(hasComputer),
+      capabilityLimits(hasComputer, computerMode),
       MEMORY_TRUTH_INSTRUCTION,
     ];
     if (task.librarySnapshot && task.librarySnapshot.length > 0) {
@@ -162,7 +177,7 @@ export function buildConversationInstructions(options: {
 
   parts.push(
     toolListLine(toolNames),
-    capabilityLimits(hasComputer),
+    capabilityLimits(hasComputer, computerMode),
     hasComputer ? NEW_BOT_SHARES_COMPUTER_INSTRUCTION : NEW_BOT_GRANTS_NOTHING_INSTRUCTION
   );
   parts.push(hasMemoryProposal ? MEMORY_PROPOSAL_INSTRUCTION : NO_MEMORY_TOOL_INSTRUCTION, MEMORY_TRUTH_INSTRUCTION);

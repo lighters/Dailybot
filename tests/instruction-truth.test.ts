@@ -147,3 +147,20 @@ test('a memory card may only be announced after the tool proposed one', () => {
   expect(text).toContain('propose_memory 返回 proposed 后');
   expect(text).toContain('没有生成确认卡');
 });
+
+test('the model is told the real execution mode and where a command is approved', () => {
+  const task = chatTask('帮我安装企微 CLI');
+  const base = { ...BASE, task, hasComputer: true, toolNames: ['run_command'] };
+  const ask = buildConversationInstructions({ ...base, computerMode: 'ask' });
+  expect(ask).toContain('当前本机执行设置：每次询问');
+  expect(ask).toContain('允许一次');
+  expect(ask).toContain('这台 Mac 的 Dailybot 窗口');
+  expect(ask).toContain('不是在终端里确认，也不是只授权一次');
+  const always = buildConversationInstructions({ ...base, computerMode: 'always' });
+  expect(always).toContain('当前本机执行设置：始终允许');
+  expect(always).toContain('高风险命令仍会出现命令卡');
+  const off = buildConversationInstructions({ ...base, computerMode: 'off' });
+  expect(off).toContain('当前本机执行设置：已关闭');
+  expect(off).toContain('设置 → 电脑');
+  for (const text of [ask, always, off]) expect(text).toContain('能运行命令不等于已登录');
+});
