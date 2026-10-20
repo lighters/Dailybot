@@ -66,6 +66,7 @@ export function TaskOutcome({ task }: { task: PresentedTask }) {
 }
 
 export function taskDisplayPrompt(task: PresentedTask): string {
+  if (task.messageRecalledAt) return '（消息已撤回）';
   return task.replyRetryOf ? '补充已保存计划的确认回复' : task.prompt;
 }
 
