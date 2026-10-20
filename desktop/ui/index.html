@@ -9,6 +9,7 @@
         --text: #292b2e;
         --muted: #6b6f75;
         --line: #ededed;
+        --track: #e3e5e8;
         --surface: #fbfbfb;
         --accent: #168a83;
         --error: #b42318;
@@ -65,8 +66,38 @@
           transform: rotate(360deg);
         }
       }
+      .bar {
+        position: relative;
+        height: 6px;
+        margin: 0 0 20px;
+        overflow: hidden;
+        border-radius: 999px;
+        background: var(--track);
+      }
+      .bar-fill {
+        position: absolute;
+        width: 35%;
+        height: 100%;
+        border-radius: inherit;
+        background: var(--accent);
+        animation: slide 1.2s ease-in-out infinite;
+      }
+      @keyframes slide {
+        from {
+          left: -35%;
+        }
+        to {
+          left: 100%;
+        }
+      }
       @media (prefers-reduced-motion: reduce) {
         .spinner {
+          animation: none;
+        }
+        .bar-fill {
+          left: 0;
+          width: 100%;
+          opacity: 0.5;
           animation: none;
         }
       }
@@ -93,6 +124,9 @@
   <body>
     <main aria-live="polite">
       <div class="spinner" id="spinner" aria-hidden="true"></div>
+      <div class="bar" id="bar" role="progressbar" aria-labelledby="title" hidden>
+        <div class="bar-fill"></div>
+      </div>
       <h1 id="title">正在启动 Dailybot</h1>
       <p id="message">正在检查后台服务…</p>
       <p class="error" id="error" hidden></p>

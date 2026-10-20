@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "update-page",
+  "description": "Update progress window only: read the progress and cancel during the download. The remote host page gets no IPC access.",
+  "windows": ["update"],
+  "permissions": ["allow-update-progress", "allow-cancel-update"]
+}

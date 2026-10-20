@@ -1,6 +1,7 @@
 mod client_links;
 mod feed;
 mod host;
+mod progress;
 mod startup;
 #[cfg(target_os = "macos")]
 mod titlebar;
@@ -58,13 +59,16 @@ fn main() -> ExitCode {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(startup::Startup::default())
         .manage(updater::Updates::default())
+        .manage(progress::Progress::default())
         .menu(tray::app_menu)
         .invoke_handler(tauri::generate_handler![
             startup::host_state,
             startup::retry_startup,
             token::token_configured,
             token::save_token,
-            token::clear_token
+            token::clear_token,
+            progress::update_progress,
+            progress::cancel_update
         ])
         .setup(|app| {
             tray::build(app)?;

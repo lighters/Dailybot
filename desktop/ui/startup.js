@@ -4,6 +4,7 @@ const TITLES = {
   starting: '正在启动 Dailybot',
   failed: 'Dailybot 没有启动',
   blocked: '无法从这里打开 Dailybot',
+  updating: '正在更新 Dailybot',
   ready: '正在打开 Dailybot',
 };
 const LOGS_PREFIX = '日志目录：';
@@ -20,7 +21,9 @@ function show(id, text) {
 
 function render(state) {
   byId('title').textContent = TITLES[state.phase] ?? TITLES.starting;
-  byId('spinner').hidden = state.phase === 'failed' || state.phase === 'blocked';
+  // An update in progress uses the same bar as the update window.
+  byId('spinner').hidden = ['failed', 'blocked', 'updating'].includes(state.phase);
+  byId('bar').hidden = state.phase !== 'updating';
   show('message', state.message);
   show('error', state.error);
   show('logs', state.logDir ? `${LOGS_PREFIX}${state.logDir}` : '');

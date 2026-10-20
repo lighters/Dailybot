@@ -5,6 +5,7 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{self, RecvTimeoutError};
 use std::sync::{Mutex, MutexGuard};
 use std::thread;
 use std::time::Duration;
@@ -18,6 +19,7 @@ use time::OffsetDateTime;
 
 use crate::feed::{latest_manifest_url, should_notify, status_message, FeedError};
 use crate::host::{decide_startup, probe_health, wait_healthy, HealthSummary, HostCli, StartupDecision};
+use crate::progress::{self, AppProgress, ProgressSink, Stage};
 use crate::startup::{log_dir, payload_root};
 use crate::update_state::{
     clear_failed_version, clear_pending, clear_result_if_shown, failed_version, marker_path, on_startup,
@@ -39,7 +41,12 @@ const BEARER_PREFIX: &str = "Bearer ";
 const PARAGRAPH: &str = "\n\n";
 
 const FAILED_PREFIX: &str = "更新失败：";
-const DOWNLOAD_FAILED: &str = "下载更新失败或签名校验未通过";
+const DOWNLOAD_FAILED: &str = "下载更新失败";
+const SIGNATURE_FAILED: &str = "更新包签名校验未通过";
+/// How often a running download checks for a cancel.
+const CANCEL_POLL_MS: u64 = 100;
+const CONFIRMING: &str = "正在确认新版本…（最多 60 秒）";
+const ROLLING_BACK: &str = "更新失败，正在回退…";
 const MARKER_FAILED: &str = "无法写入更新记录";
 const SNAPSHOT_FAILED: &str = "无法备份数据目录";
 const SAVE_APP_FAILED: &str = "无法保存当前版本的应用";
@@ -59,7 +66,6 @@ const AVAILABLE_PREFIX: &str = "更新到 ";
 const FOUND_PREFIX: &str = "发现新版本 ";
 const UP_TO_DATE: &str = "已是最新版本";
 const CHECKING: &str = "正在检查更新…";
-const APPLYING: &str = "正在下载并安装更新…";
 const CHECK_TITLE: &str = "检查更新";
 const PROMPT_TITLE: &str = "更新 Dailybot";
 const PROMPT_ACCEPT: &str = "立即更新";
@@ -95,9 +101,52 @@ trait Host {
 
 /// The signed update package.
 trait Package {
-    /// Downloads and checks the signature; errors are readable Chinese reasons.
-    fn download(&self) -> Result<Vec<u8>, String>;
+    /// Downloads and checks the signature, reporting chunks and the verify stage; a failure carries a readable
+    /// Chinese reason. Returns `Cancelled` when the sink asks for it before the download finished.
+    fn download(&self, progress: &dyn ProgressSink) -> Result<Vec<u8>, ApplyError>;
     fn install(&self, bytes: &[u8]) -> Result<(), String>;
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum ApplyError {
+    /// Stopped during the download: nothing on disk or in the service changed.
+    Cancelled,
+    Failed(String),
+}
+
+/// What the startup page says while the startup flow confirms or undoes an update.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RecoveryNotice {
+    Confirming,
+    RollingBack,
+}
+
+impl RecoveryNotice {
+    pub fn message(self) -> &'static str {
+        match self {
+            RecoveryNotice::Confirming => CONFIRMING,
+            RecoveryNotice::RollingBack => ROLLING_BACK,
+        }
+    }
+}
+
+/// Where a failed apply is shown, so the user sees it once.
+#[derive(Debug, PartialEq, Eq)]
+enum FailureDisplay {
+    /// The open update window shows it; the record is cleared as seen.
+    Window,
+    /// The recorded result's dialog, now or when the app next comes to the front.
+    ResultDialog,
+    /// Nothing was recorded, so a plain error dialog.
+    ErrorDialog,
+}
+
+fn failure_display(window_visible: bool, recorded: bool) -> FailureDisplay {
+    match (window_visible, recorded) {
+        (true, _) => FailureDisplay::Window,
+        (false, true) => FailureDisplay::ResultDialog,
+        (false, false) => FailureDisplay::ErrorDialog,
+    }
 }
 
 struct Roots {
@@ -200,16 +249,33 @@ fn kept_line_use(kept: &KeptLine, found: Option<(&str, bool)>, manual: bool, tok
     }
 }
 
-fn run_apply(host: &impl Host, package: &impl Package, roots: &Roots, plan: &Plan) -> Result<(), String> {
-    let applied = apply_steps(host, package, roots, plan);
-    if let Err(message) = &applied {
+fn run_apply(
+    host: &impl Host,
+    package: &impl Package,
+    roots: &Roots,
+    plan: &Plan,
+    progress: &dyn ProgressSink,
+) -> Result<(), ApplyError> {
+    let applied = apply_steps(host, package, roots, plan, progress);
+    if let Err(ApplyError::Failed(message)) = &applied {
         keep_result(&roots.updates, Outcome::ApplyFailed, &plan.target, message);
     }
     applied
 }
 
-fn apply_steps(host: &impl Host, package: &impl Package, roots: &Roots, plan: &Plan) -> Result<(), String> {
-    let bytes = package.download().map_err(|reason| failed(&reason))?;
+fn apply_steps(
+    host: &impl Host,
+    package: &impl Package,
+    roots: &Roots,
+    plan: &Plan,
+    progress: &dyn ProgressSink,
+) -> Result<(), ApplyError> {
+    progress.stage(Stage::Download);
+    let bytes = match package.download(progress) {
+        Ok(bytes) => bytes,
+        Err(ApplyError::Failed(reason)) => return Err(ApplyError::Failed(failed(&reason))),
+        Err(cancelled) => return Err(cancelled),
+    };
     let mut pending = Pending {
         target: plan.target.clone(),
         previous: plan.previous.clone(),
@@ -219,18 +285,19 @@ fn apply_steps(host: &impl Host, package: &impl Package, roots: &Roots, plan: &P
         rolled_back: false,
         kept: None,
     };
-    write_pending(&roots.updates, &pending).map_err(|_| failed(MARKER_FAILED))?;
-    if let Err(reason) = replace_app(host, package, roots, plan, &bytes) {
+    write_pending(&roots.updates, &pending).map_err(|_| ApplyError::Failed(failed(MARKER_FAILED)))?;
+    if let Err(reason) = replace_app(host, package, roots, plan, &bytes, progress) {
         // Should the marker survive, the old version finds it at Prepared and resumes, which is the same outcome.
         let _ = clear_pending(&roots.updates);
-        return Err(match host.start() {
+        return Err(ApplyError::Failed(match host.start() {
             Ok(()) => failed(&reason),
             Err(error) => format!("{}{HOST_NOT_RESTARTED}{error}", failed(&reason)),
-        });
+        }));
     }
     pending.phase = Phase::Installed;
     // A marker left at Prepared still confirms, because the next start already runs the target version.
     let _ = write_pending(&roots.updates, &pending);
+    progress.stage(Stage::Restart);
     Ok(())
 }
 
@@ -240,14 +307,18 @@ fn replace_app(
     roots: &Roots,
     plan: &Plan,
     bytes: &[u8],
+    progress: &dyn ProgressSink,
 ) -> Result<(), String> {
+    progress.stage(Stage::StopHost);
     host.stop()?;
+    progress.stage(Stage::Backup);
     snapshot_data_dir(&plan.data_dir, &roots.updates, &plan.target, &plan.now).map_err(|_| SNAPSHOT_FAILED)?;
     save_previous_app(&roots.bundle, &roots.updates).map_err(|_| SAVE_APP_FAILED)?;
+    progress.stage(Stage::Install);
     package.install(bytes)
 }
 
-fn recover(host: &impl Host, roots: &Roots, running: &str, now: &str) -> Recovery {
+fn recover(host: &impl Host, roots: &Roots, running: &str, now: &str, notice: &dyn Fn(RecoveryNotice)) -> Recovery {
     let pending = match read_pending(&roots.updates) {
         Ok(pending) => pending,
         Err(_) => {
@@ -262,8 +333,8 @@ fn recover(host: &impl Host, roots: &Roots, running: &str, now: &str) -> Recover
             let _ = clear_pending(&roots.updates);
             Recovery::Continue(Some(format!("{RESUMED_PREFIX}{}", pending.previous)))
         }
-        StartupAction::Confirm(pending) => confirm(host, roots, pending, now),
-        StartupAction::Rollback(pending) => roll_back(host, roots, pending, now),
+        StartupAction::Confirm(pending) => confirm(host, roots, pending, now, notice),
+        StartupAction::Rollback(pending) => roll_back(host, roots, pending, now, notice),
         StartupAction::RolledBack(pending) => {
             // Pruning keeps whatever snapshot a marker that could not be cleared still names.
             let _ = clear_pending(&roots.updates);
@@ -276,11 +347,12 @@ fn recover(host: &impl Host, roots: &Roots, running: &str, now: &str) -> Recover
     }
 }
 
-fn confirm(host: &impl Host, roots: &Roots, pending: Pending, now: &str) -> Recovery {
+fn confirm(host: &impl Host, roots: &Roots, pending: Pending, now: &str, notice: &dyn Fn(RecoveryNotice)) -> Recovery {
+    notice(RecoveryNotice::Confirming);
     let timeout = Duration::from_millis(UPDATE_CONFIRM_TIMEOUT_MS);
     let health = host.bring_up().ok().and_then(|port| host.wait_healthy(port, timeout));
     if !health.is_some_and(|health| health.ok && health.version == pending.target) {
-        return roll_back(host, roots, pending, now);
+        return roll_back(host, roots, pending, now, notice);
     }
     if failed_version(&roots.updates).as_deref() == Some(pending.target.as_str()) {
         let _ = clear_failed_version(&roots.updates);
@@ -293,7 +365,14 @@ fn confirm(host: &impl Host, roots: &Roots, pending: Pending, now: &str) -> Reco
 }
 
 /// Kept only here, where the rollback fails: every later start halts again and the window already says so.
-fn roll_back(host: &impl Host, roots: &Roots, pending: Pending, now: &str) -> Recovery {
+fn roll_back(
+    host: &impl Host,
+    roots: &Roots,
+    pending: Pending,
+    now: &str,
+    notice: &dyn Fn(RecoveryNotice),
+) -> Recovery {
+    notice(RecoveryNotice::RollingBack);
     let target = pending.target.clone();
     let recovery = roll_back_steps(host, roots, pending, now);
     if let Recovery::Halt(message) = &recovery {
@@ -465,10 +544,53 @@ impl Host for CliHost {
 
 struct UpdatePackage(Update);
 
+enum DownloadEvent {
+    Chunk(u64, Option<u64>),
+    /// All bytes are in; the plugin now checks the signature.
+    Received,
+    Done(Result<Vec<u8>, ()>),
+}
+
 impl Package for UpdatePackage {
-    fn download(&self) -> Result<Vec<u8>, String> {
-        let download = self.0.download(|_, _| {}, || {});
-        tauri::async_runtime::block_on(download).map_err(|_| DOWNLOAD_FAILED.to_string())
+    /// The download runs as a task this thread can abort; the plugin's callbacks arrive over a channel.
+    fn download(&self, progress: &dyn ProgressSink) -> Result<Vec<u8>, ApplyError> {
+        let (sender, events) = mpsc::channel();
+        let update = self.0.clone();
+        let task = tauri::async_runtime::spawn(async move {
+            let chunks = sender.clone();
+            let received = sender.clone();
+            let result = update
+                .download(
+                    move |chunk, total| {
+                        let _ = chunks.send(DownloadEvent::Chunk(chunk as u64, total));
+                    },
+                    move || {
+                        let _ = received.send(DownloadEvent::Received);
+                    },
+                )
+                .await;
+            let _ = sender.send(DownloadEvent::Done(result.map_err(|_| ())));
+        });
+        let mut verifying = false;
+        loop {
+            if !verifying && progress.cancel_requested() {
+                task.abort();
+                return Err(ApplyError::Cancelled);
+            }
+            match events.recv_timeout(Duration::from_millis(CANCEL_POLL_MS)) {
+                Ok(DownloadEvent::Chunk(chunk, total)) => progress.downloaded(chunk, total),
+                Ok(DownloadEvent::Received) => {
+                    verifying = true;
+                    progress.stage(Stage::Verify);
+                }
+                Ok(DownloadEvent::Done(Ok(bytes))) => return Ok(bytes),
+                Ok(DownloadEvent::Done(Err(()))) | Err(RecvTimeoutError::Disconnected) => {
+                    let reason = if verifying { SIGNATURE_FAILED } else { DOWNLOAD_FAILED };
+                    return Err(ApplyError::Failed(reason.to_string()));
+                }
+                Err(RecvTimeoutError::Timeout) => {}
+            }
+        }
     }
 
     fn install(&self, bytes: &[u8]) -> Result<(), String> {
@@ -523,14 +645,15 @@ fn notify(app: &AppHandle, body: &str) {
 }
 
 /// Runs first in the startup flow. `Ok(true)`: carry on; `Ok(false)`: the previous app is launching and this
-/// one quits; `Err`: stop with the message instead of starting the host.
-pub fn recover_at_start(app: &AppHandle, payload_root: &Path) -> Result<bool, String> {
+/// one quits; `Err`: stop with the message instead of starting the host. `notice` tells the startup page that
+/// an update is being confirmed or rolled back.
+pub fn recover_at_start(app: &AppHandle, payload_root: &Path, notice: &dyn Fn(RecoveryNotice)) -> Result<bool, String> {
     // A build that is not inside an app bundle was never installed by the updater: nothing to recover.
     let Ok(roots) = roots(app) else {
         return Ok(true);
     };
     let running = app.package_info().version.to_string();
-    let recovery = recover(&cli_host(payload_root), &roots, &running, &timestamp());
+    let recovery = recover(&cli_host(payload_root), &roots, &running, &timestamp(), notice);
     if recovery != Recovery::Relaunch {
         // Also picks up a result an earlier run never got to show.
         show_result_line(app, &roots.updates);
@@ -626,6 +749,10 @@ fn any_window_focused(app: &AppHandle) -> bool {
 /// Called when the app comes to the front. The result stays on disk until its dialog has been dismissed, so one
 /// missed while the app was in the background, or closed, is shown on the next activation or launch.
 pub fn show_result(app: &AppHandle) {
+    // The open update window already shows the outcome of the update it is tracking.
+    if progress::window_visible(app) {
+        return;
+    }
     let updates = app.state::<Updates>();
     if updates.showing_result.swap(true, Ordering::SeqCst) {
         return;
@@ -674,16 +801,16 @@ fn show_kept_line(app: &AppHandle, found: Option<(&str, bool)>, manual: bool, to
     }
 }
 
-/// Installs the update and restarts into it; returns only when an install step failed and the old version
-/// is running again.
-pub fn apply(app: &AppHandle, update: Update) -> Result<(), String> {
+/// Installs the update and restarts into it; returns only when the user cancelled the download or a step
+/// failed and the old version is running again.
+pub fn apply(app: &AppHandle, update: Update) -> Result<(), ApplyError> {
     // Failures before run_apply are recorded here, so every failed apply leaves a result to show.
     let early = |reason: String| {
         let message = failed(&reason);
         if let Ok(root) = updates_root() {
             keep_result(&root, Outcome::ApplyFailed, &update.version, &message);
         }
-        message
+        ApplyError::Failed(message)
     };
     let roots = roots(app).map_err(early)?;
     let payload_root = payload_root(app).map_err(early)?;
@@ -695,7 +822,7 @@ pub fn apply(app: &AppHandle, update: Update) -> Result<(), String> {
         data_dir: PathBuf::from(status.data_dir),
         now: timestamp(),
     };
-    run_apply(&host, &UpdatePackage(update), &roots, &plan)?;
+    run_apply(&host, &UpdatePackage(update), &roots, &plan, &AppProgress(app.clone()))?;
     app.restart()
 }
 
@@ -717,8 +844,12 @@ pub fn check_now(app: &AppHandle) {
     thread::spawn(move || refresh(&app, true));
 }
 
-/// The tray's "更新到 <版本>" entry.
+/// The tray's "更新到 <版本>" entry; while an update runs the same line reopens its progress window.
 pub fn open_prompt(app: &AppHandle) {
+    if progress::active(app) {
+        progress::show_window(app);
+        return;
+    }
     let app = app.clone();
     thread::spawn(move || prompt(&app));
 }
@@ -801,6 +932,33 @@ fn active_tasks(app: &AppHandle) -> Option<u64> {
     probe_health(status.port)?.active_tasks
 }
 
+fn report_apply_failure(app: &AppHandle, label: &str, error: &str) {
+    progress::failed(app, error);
+    let root = updates_root().ok();
+    let recorded = root.as_ref().and_then(|root| {
+        show_result_line(app, root);
+        read_result(root)
+    });
+    notify(app, error);
+    match failure_display(progress::window_visible(app), recorded.is_some()) {
+        FailureDisplay::Window => {
+            if let (Some(root), Some(result)) = (root, recorded) {
+                clear_result_if_shown(&root, &result);
+            }
+        }
+        FailureDisplay::ResultDialog => show_result(app),
+        FailureDisplay::ErrorDialog => {
+            // The record could not be written, so the dialog must not depend on it.
+            tray::set_update_status(app, label, true);
+            app.dialog()
+                .message(error)
+                .title(PROMPT_TITLE)
+                .kind(MessageDialogKind::Error)
+                .blocking_show();
+        }
+    }
+}
+
 fn prompt(app: &AppHandle) {
     let updates = app.state::<Updates>();
     let Some(update) = lock(&updates.available).clone() else {
@@ -827,24 +985,14 @@ fn prompt(app: &AppHandle) {
         .blocking_show();
     if accepted {
         let label = format!("{AVAILABLE_PREFIX}{}", update.version);
-        tray::set_update_status(app, APPLYING, false);
-        if let Err(error) = apply(app, update) {
-            let recorded = updates_root().is_ok_and(|root| {
-                show_result_line(app, &root);
-                read_result(&root).is_some()
-            });
-            notify(app, &error);
-            if recorded {
-                show_result(app);
-            } else {
-                // The record could not be written, so the dialog must not depend on it.
+        progress::begin(app, &update.version);
+        match apply(app, update) {
+            Ok(()) => {}
+            Err(ApplyError::Cancelled) => {
+                progress::cancelled(app);
                 tray::set_update_status(app, &label, true);
-                app.dialog()
-                    .message(error)
-                    .title(PROMPT_TITLE)
-                    .kind(MessageDialogKind::Error)
-                    .blocking_show();
             }
+            Err(ApplyError::Failed(error)) => report_apply_failure(app, &label, &error),
         }
     } else {
         updates.dismissed.store(true, Ordering::SeqCst);
@@ -855,8 +1003,9 @@ fn prompt(app: &AppHandle) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::progress::{ProgressSink, Stage};
     use crate::update_state::clear_result;
-    use std::cell::RefCell;
+    use std::cell::{Cell, RefCell};
     use std::fs;
     use tempfile::TempDir;
 
@@ -868,6 +1017,8 @@ mod tests {
         fail_stop: bool,
         fail_install: bool,
         health: Option<HealthSummary>,
+        /// The user presses cancel after this many downloaded chunks.
+        cancel_after_chunk: Option<usize>,
     }
 
     struct Fake {
@@ -876,6 +1027,9 @@ mod tests {
         log: RefCell<Vec<String>>,
         /// The marker on disk when the host was stopped: what a crash at that moment would leave behind.
         marker_at_stop: RefCell<Option<Pending>>,
+        /// Progress as the update window would see it.
+        events: RefCell<Vec<String>>,
+        chunks: Cell<usize>,
     }
 
     impl Fake {
@@ -920,9 +1074,31 @@ mod tests {
         }
     }
 
+    impl ProgressSink for Fake {
+        fn stage(&self, stage: Stage) {
+            self.events.borrow_mut().push(format!("{stage:?}"));
+        }
+
+        fn downloaded(&self, chunk: u64, total: Option<u64>) {
+            self.chunks.set(self.chunks.get() + 1);
+            self.events.borrow_mut().push(format!("chunk {chunk}/{total:?}"));
+        }
+
+        fn cancel_requested(&self) -> bool {
+            self.script.cancel_after_chunk == Some(self.chunks.get())
+        }
+    }
+
     impl Package for Fake {
-        fn download(&self) -> Result<Vec<u8>, String> {
+        fn download(&self, progress: &dyn ProgressSink) -> Result<Vec<u8>, ApplyError> {
             self.record("download");
+            for _ in 0..2 {
+                progress.downloaded(4, Some(8));
+                if progress.cancel_requested() {
+                    return Err(ApplyError::Cancelled);
+                }
+            }
+            progress.stage(Stage::Verify);
             Ok(b"package".to_vec())
         }
 
@@ -965,6 +1141,8 @@ mod tests {
             script,
             log: RefCell::new(Vec::new()),
             marker_at_stop: RefCell::new(None),
+            events: RefCell::new(Vec::new()),
+            chunks: Cell::new(0),
         };
         World {
             _dir: dir,
@@ -989,11 +1167,13 @@ mod tests {
     /// Leaves the world as a finished install of TARGET would: snapshot, saved previous app, Installed marker.
     fn installed_world(script: Script) -> World {
         let mut world = world(Script::default());
-        run_apply(&world.fake, &world.fake, &world.fake.roots, &plan(&world)).unwrap();
+        run_apply(&world.fake, &world.fake, &world.fake.roots, &plan(&world), &world.fake).unwrap();
         world.fake.log.borrow_mut().clear();
         world.fake.script = script;
         world
     }
+
+    fn ignore(_: RecoveryNotice) {}
 
     fn healthy(version: &str) -> Option<HealthSummary> {
         Some(HealthSummary {
@@ -1006,7 +1186,7 @@ mod tests {
     #[test]
     fn apply_runs_the_steps_in_order_and_leaves_an_installed_marker() {
         let world = world(Script::default());
-        let result = run_apply(&world.fake, &world.fake, &world.fake.roots, &plan(&world));
+        let result = run_apply(&world.fake, &world.fake, &world.fake.roots, &plan(&world), &world.fake);
         assert_eq!(result, Ok(()));
         assert_eq!(
             world.fake.steps(),
@@ -1022,11 +1202,89 @@ mod tests {
     }
 
     #[test]
+    fn apply_reports_each_stage_in_order() {
+        let world = world(Script::default());
+        run_apply(&world.fake, &world.fake, &world.fake.roots, &plan(&world), &world.fake).unwrap();
+        assert_eq!(
+            *world.fake.events.borrow(),
+            vec![
+                "Download",
+                "chunk 4/Some(8)",
+                "chunk 4/Some(8)",
+                "Verify",
+                "StopHost",
+                "Backup",
+                "Install",
+                "Restart"
+            ]
+        );
+    }
+
+    #[test]
+    fn cancelling_during_the_download_changes_nothing() {
+        let world = world(Script {
+            cancel_after_chunk: Some(1),
+            ..Script::default()
+        });
+        let outcome = run_apply(&world.fake, &world.fake, &world.fake.roots, &plan(&world), &world.fake);
+        assert_eq!(outcome, Err(ApplyError::Cancelled));
+        assert_eq!(world.fake.steps(), vec!["download:none"], "the host is never stopped");
+        assert_eq!(*world.fake.events.borrow(), vec!["Download", "chunk 4/Some(8)"]);
+        assert_eq!(marker(&world), None);
+        assert!(!world.fake.roots.updates.join("snapshots").exists());
+        assert!(!world.fake.roots.updates.join(PREVIOUS_APP).exists());
+        assert_eq!(result(&world), None, "a cancel is not a failure to report");
+    }
+
+    #[test]
+    fn a_failing_stage_is_the_last_one_reported() {
+        let world = world(Script {
+            fail_install: true,
+            ..Script::default()
+        });
+        assert!(run_apply(&world.fake, &world.fake, &world.fake.roots, &plan(&world), &world.fake).is_err());
+        assert_eq!(world.fake.events.borrow().last().map(String::as_str), Some("Install"));
+    }
+
+    #[test]
+    fn a_failure_is_shown_in_exactly_one_place() {
+        assert_eq!(failure_display(true, true), FailureDisplay::Window);
+        assert_eq!(failure_display(true, false), FailureDisplay::Window);
+        assert_eq!(failure_display(false, true), FailureDisplay::ResultDialog);
+        assert_eq!(failure_display(false, false), FailureDisplay::ErrorDialog);
+    }
+
+    #[test]
+    fn startup_says_when_it_confirms_and_when_it_rolls_back() {
+        let notices = RefCell::new(Vec::new());
+        let record = |notice| notices.borrow_mut().push(notice);
+        let confirmed = installed_world(Script {
+            health: healthy(TARGET),
+            ..Script::default()
+        });
+        recover(&confirmed.fake, &confirmed.fake.roots, TARGET, "T2", &record);
+        assert_eq!(*notices.borrow(), vec![RecoveryNotice::Confirming]);
+        notices.borrow_mut().clear();
+        let failing = installed_world(Script::default());
+        recover(&failing.fake, &failing.fake.roots, TARGET, "T2", &record);
+        assert_eq!(
+            *notices.borrow(),
+            vec![RecoveryNotice::Confirming, RecoveryNotice::RollingBack]
+        );
+        notices.borrow_mut().clear();
+        recover(&failing.fake, &failing.fake.roots, PREVIOUS, "T3", &record);
+        assert!(notices.borrow().is_empty(), "the old app only reports the result");
+    }
+
+    #[test]
     fn apply_failing_at_snapshot_clears_the_marker_and_restarts_the_host() {
         let world = world(Script::default());
         fs::remove_dir_all(&world.data_dir).unwrap();
-        let result = run_apply(&world.fake, &world.fake, &world.fake.roots, &plan(&world));
-        assert_eq!(result, Err(format!("{FAILED_PREFIX}{SNAPSHOT_FAILED}")));
+        let result = run_apply(&world.fake, &world.fake, &world.fake.roots, &plan(&world), &world.fake);
+        assert_eq!(
+            result,
+            Err(ApplyError::Failed(format!("{FAILED_PREFIX}{SNAPSHOT_FAILED}")))
+        );
         assert_eq!(world.fake.steps(), vec!["download:none", "stop:Prepared", "start:none"]);
         assert_eq!(marker(&world), None);
     }
@@ -1037,8 +1295,8 @@ mod tests {
             fail_stop: true,
             ..Script::default()
         });
-        let result = run_apply(&world.fake, &world.fake, &world.fake.roots, &plan(&world));
-        assert_eq!(result, Err(format!("{FAILED_PREFIX}停止失败")));
+        let result = run_apply(&world.fake, &world.fake, &world.fake.roots, &plan(&world), &world.fake);
+        assert_eq!(result, Err(ApplyError::Failed(format!("{FAILED_PREFIX}停止失败"))));
         assert_eq!(world.fake.steps(), vec!["download:none", "stop:Prepared", "start:none"]);
         assert_eq!(marker(&world), None);
     }
@@ -1049,8 +1307,8 @@ mod tests {
             fail_install: true,
             ..Script::default()
         });
-        let result = run_apply(&world.fake, &world.fake, &world.fake.roots, &plan(&world));
-        assert_eq!(result, Err(format!("{FAILED_PREFIX}替换应用失败")));
+        let result = run_apply(&world.fake, &world.fake, &world.fake.roots, &plan(&world), &world.fake);
+        assert_eq!(result, Err(ApplyError::Failed(format!("{FAILED_PREFIX}替换应用失败"))));
         assert_eq!(marker(&world), None);
         assert!(snapshot_path(&world.fake.roots.updates, TARGET, "T1").exists());
         assert_eq!(world.fake.steps().last().map(String::as_str), Some("start:none"));
@@ -1066,7 +1324,11 @@ mod tests {
             fail_install: true,
             ..Script::default()
         });
-        let error = run_apply(&world.fake, &world.fake, &world.fake.roots, &plan(&world)).unwrap_err();
+        let ApplyError::Failed(error) =
+            run_apply(&world.fake, &world.fake, &world.fake.roots, &plan(&world), &world.fake).unwrap_err()
+        else {
+            panic!("an install failure is a failure, not a cancel");
+        };
         let kept = result(&world).expect("the failure is kept until shown");
         assert_eq!(kept.outcome, Outcome::ApplyFailed);
         assert_eq!(kept.version, TARGET);
@@ -1079,7 +1341,7 @@ mod tests {
             health: healthy(TARGET),
             ..Script::default()
         });
-        recover(&world.fake, &world.fake.roots, TARGET, "T2");
+        recover(&world.fake, &world.fake.roots, TARGET, "T2", &ignore);
         let kept = result(&world).unwrap();
         assert_eq!(kept.outcome, Outcome::Updated);
         assert_eq!(kept.message, format!("{UPDATED_PREFIX}{TARGET}"));
@@ -1088,9 +1350,9 @@ mod tests {
     #[test]
     fn completed_rollback_is_kept_as_a_result_to_show() {
         let world = installed_world(Script::default());
-        recover(&world.fake, &world.fake.roots, TARGET, "T2");
+        recover(&world.fake, &world.fake.roots, TARGET, "T2", &ignore);
         assert_eq!(result(&world), None, "nothing to show until the old app is back");
-        let Recovery::Continue(Some(message)) = recover(&world.fake, &world.fake.roots, PREVIOUS, "T3") else {
+        let Recovery::Continue(Some(message)) = recover(&world.fake, &world.fake.roots, PREVIOUS, "T3", &ignore) else {
             panic!("the old app carries on with a message");
         };
         let kept = result(&world).unwrap();
@@ -1105,14 +1367,14 @@ mod tests {
             fail_stop: true,
             ..Script::default()
         });
-        let Recovery::Halt(message) = recover(&world.fake, &world.fake.roots, TARGET, "T2") else {
+        let Recovery::Halt(message) = recover(&world.fake, &world.fake.roots, TARGET, "T2", &ignore) else {
             panic!("a failed rollback halts");
         };
         let kept = result(&world).unwrap();
         assert_eq!(kept.outcome, Outcome::RollbackIncomplete);
         assert_eq!(kept.message, message);
         clear_result(&world.fake.roots.updates).unwrap();
-        recover(&world.fake, &world.fake.roots, TARGET, "T3");
+        recover(&world.fake, &world.fake.roots, TARGET, "T3", &ignore);
         assert_eq!(result(&world), None, "the window already shows the halt on every start");
     }
 
@@ -1192,7 +1454,7 @@ mod tests {
     fn startup_without_marker_continues_silently() {
         let world = world(Script::default());
         assert_eq!(
-            recover(&world.fake, &world.fake.roots, PREVIOUS, "T2"),
+            recover(&world.fake, &world.fake.roots, PREVIOUS, "T2", &ignore),
             Recovery::Continue(None)
         );
         assert!(world.fake.steps().is_empty());
@@ -1208,7 +1470,7 @@ mod tests {
         for stamp in ["T0a", "T0b", "T0c"] {
             fs::create_dir_all(snapshots.join(format!("pre-0.20261018.0-{stamp}"))).unwrap();
         }
-        let outcome = recover(&world.fake, &world.fake.roots, TARGET, "T2");
+        let outcome = recover(&world.fake, &world.fake.roots, TARGET, "T2", &ignore);
         assert_eq!(outcome, Recovery::Continue(Some(format!("{UPDATED_PREFIX}{TARGET}"))));
         assert_eq!(world.fake.steps(), vec!["bring_up:Installed", "wait_healthy:Installed"]);
         assert_eq!(marker(&world), None);
@@ -1220,7 +1482,7 @@ mod tests {
     fn confirm_timeout_restores_data_swaps_the_app_and_marks_rolled_back_before_relaunch() {
         let world = installed_world(Script::default());
         fs::write(world.data_dir.join("bots.sqlite"), "migrated by the broken version").unwrap();
-        let outcome = recover(&world.fake, &world.fake.roots, TARGET, "T2");
+        let outcome = recover(&world.fake, &world.fake.roots, TARGET, "T2", &ignore);
         assert_eq!(outcome, Recovery::Relaunch);
         assert_eq!(
             world.fake.steps(),
@@ -1246,7 +1508,7 @@ mod tests {
     fn rollback_interrupted_from_the_stop_on_halts_the_next_start_instead_of_confirming() {
         let world = installed_world(Script::default());
         assert_eq!(
-            recover(&world.fake, &world.fake.roots, TARGET, "T2"),
+            recover(&world.fake, &world.fake.roots, TARGET, "T2", &ignore),
             Recovery::Relaunch
         );
         let on_disk = world
@@ -1269,7 +1531,7 @@ mod tests {
             ..Script::default()
         });
         assert_eq!(
-            recover(&world.fake, &world.fake.roots, TARGET, "T2"),
+            recover(&world.fake, &world.fake.roots, TARGET, "T2", &ignore),
             Recovery::Relaunch
         );
     }
@@ -1280,7 +1542,7 @@ mod tests {
             fail_stop: true,
             ..Script::default()
         });
-        let Recovery::Halt(message) = recover(&world.fake, &world.fake.roots, TARGET, "T2") else {
+        let Recovery::Halt(message) = recover(&world.fake, &world.fake.roots, TARGET, "T2", &ignore) else {
             panic!("a failed rollback must not continue or relaunch");
         };
         let snapshot = snapshot_path(&world.fake.roots.updates, TARGET, "T1");
@@ -1290,7 +1552,7 @@ mod tests {
         assert!(marker(&world).unwrap().rolled_back);
         world.fake.log.borrow_mut().clear();
         assert!(matches!(
-            recover(&world.fake, &world.fake.roots, TARGET, "T3"),
+            recover(&world.fake, &world.fake.roots, TARGET, "T3", &ignore),
             Recovery::Halt(_)
         ));
         assert!(
@@ -1302,9 +1564,9 @@ mod tests {
     #[test]
     fn old_app_after_rollback_clears_the_marker_and_reports_failure() {
         let world = installed_world(Script::default());
-        recover(&world.fake, &world.fake.roots, TARGET, "T2");
+        recover(&world.fake, &world.fake.roots, TARGET, "T2", &ignore);
         world.fake.log.borrow_mut().clear();
-        let Recovery::Continue(Some(message)) = recover(&world.fake, &world.fake.roots, PREVIOUS, "T3") else {
+        let Recovery::Continue(Some(message)) = recover(&world.fake, &world.fake.roots, PREVIOUS, "T3", &ignore) else {
             panic!("the old app carries on with a message");
         };
         assert!(message.starts_with(&format!("{ROLLED_BACK_PREFIX}{PREVIOUS}")));
@@ -1317,11 +1579,11 @@ mod tests {
     fn rollback_records_the_failed_version_and_a_later_success_clears_it() {
         let world = installed_world(Script::default());
         assert_eq!(
-            recover(&world.fake, &world.fake.roots, TARGET, "T2"),
+            recover(&world.fake, &world.fake.roots, TARGET, "T2", &ignore),
             Recovery::Relaunch
         );
         assert_eq!(failed_version(&world.fake.roots.updates), Some(TARGET.to_string()));
-        recover(&world.fake, &world.fake.roots, PREVIOUS, "T3");
+        recover(&world.fake, &world.fake.roots, PREVIOUS, "T3", &ignore);
         assert_eq!(
             failed_version(&world.fake.roots.updates),
             Some(TARGET.to_string()),
@@ -1332,7 +1594,7 @@ mod tests {
             ..Script::default()
         });
         record_failed_version(&retried.fake.roots.updates, TARGET).unwrap();
-        recover(&retried.fake, &retried.fake.roots, TARGET, "T4");
+        recover(&retried.fake, &retried.fake.roots, TARGET, "T4", &ignore);
         assert_eq!(failed_version(&retried.fake.roots.updates), None);
     }
 
@@ -1343,13 +1605,13 @@ mod tests {
         for stamp in ["T0a", "T0b", "T0c", "T0d"] {
             fs::create_dir_all(snapshots.join(format!("pre-0.20261018.0-{stamp}"))).unwrap();
         }
-        recover(&world.fake, &world.fake.roots, TARGET, "T2");
+        recover(&world.fake, &world.fake.roots, TARGET, "T2", &ignore);
         assert_eq!(
             fs::read_dir(&snapshots).unwrap().count(),
             5,
             "nothing is pruned while the rollback is still pending"
         );
-        recover(&world.fake, &world.fake.roots, PREVIOUS, "T3");
+        recover(&world.fake, &world.fake.roots, PREVIOUS, "T3", &ignore);
         assert_eq!(fs::read_dir(&snapshots).unwrap().count(), UPDATE_SNAPSHOT_KEEP);
         assert!(snapshot_path(&world.fake.roots.updates, TARGET, "T1").exists());
     }
@@ -1382,7 +1644,7 @@ mod tests {
             kept: None,
         };
         write_pending(&world.fake.roots.updates, &pending).unwrap();
-        let outcome = recover(&world.fake, &world.fake.roots, PREVIOUS, "T2");
+        let outcome = recover(&world.fake, &world.fake.roots, PREVIOUS, "T2", &ignore);
         assert_eq!(outcome, Recovery::Continue(Some(format!("{RESUMED_PREFIX}{PREVIOUS}"))));
         assert_eq!(marker(&world), None);
     }
@@ -1392,7 +1654,7 @@ mod tests {
         let world = world(Script::default());
         fs::create_dir_all(&world.fake.roots.updates).unwrap();
         fs::write(world.fake.roots.updates.join("pending-update.json"), "{nope").unwrap();
-        let Recovery::Continue(Some(message)) = recover(&world.fake, &world.fake.roots, PREVIOUS, "T2") else {
+        let Recovery::Continue(Some(message)) = recover(&world.fake, &world.fake.roots, PREVIOUS, "T2", &ignore) else {
             panic!("an unreadable marker must not block startup");
         };
         assert!(message.starts_with(MARKER_UNREADABLE));

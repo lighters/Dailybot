@@ -5,6 +5,8 @@ const COMMANDS: &[&str] = &[
     "token_configured",
     "save_token",
     "clear_token",
+    "update_progress",
+    "cancel_update",
 ];
 
 fn main() {

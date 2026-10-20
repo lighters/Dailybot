@@ -39,9 +39,20 @@ const WINDOW_MISSING: &str = "找不到 Dailybot 窗口";
 #[derive(Clone, Serialize)]
 #[serde(tag = "phase", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum StartupState {
-    Starting { message: &'static str },
-    Failed { error: String, log_dir: String },
-    Blocked { message: &'static str },
+    Starting {
+        message: &'static str,
+    },
+    Failed {
+        error: String,
+        log_dir: String,
+    },
+    Blocked {
+        message: &'static str,
+    },
+    /// An update is being confirmed or rolled back before the host may start.
+    Updating {
+        message: &'static str,
+    },
     Ready,
 }
 
@@ -119,9 +130,15 @@ fn run(app: &AppHandle, startup: &Startup) -> Result<(), String> {
     startup.set(StartupState::Starting { message: CHECKING });
     let root = payload_root(app)?;
     // An update left half done decides first whether the host may start at all.
-    if !updater::recover_at_start(app, &root)? {
+    let notice = |notice: updater::RecoveryNotice| {
+        startup.set(StartupState::Updating {
+            message: notice.message(),
+        })
+    };
+    if !updater::recover_at_start(app, &root, &notice)? {
         return Ok(());
     }
+    startup.set(StartupState::Starting { message: CHECKING });
     updater::schedule(app);
     let cli = HostCli::bundled(&root);
     let status = cli.status().map_err(|error| error.to_string())?;
