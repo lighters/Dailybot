@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { WebSearchService } from '../../src/connectors/web-search';
 import { api } from './api';
+import { SEARCH_DAILY_MAX } from '../../src/contracts/search';
 
-type SearchState = ReturnType<WebSearchService['describe']>;
+type SearchState = ReturnType<WebSearchService['describe']> & { usage?: { today: number; dailyLimit: number } };
 
 const INTRO =
   '连接后，开启了“读取公开网页”的助手可以联网搜索，回答附上来源链接。' +
@@ -16,7 +17,44 @@ type SearchSettingsViewProps = {
   onEdit: (provider?: string) => void;
   onConnect: (provider: string, key: string) => void;
   onDisconnect: () => void;
+  onLimit: (dailyLimit: number) => void;
 };
+
+function DailyLimit({ usage, busy, onLimit }: {
+  usage: { today: number; dailyLimit: number };
+  busy: boolean;
+  onLimit: (dailyLimit: number) => void;
+}) {
+  const [limit, setLimit] = useState(String(usage.dailyLimit));
+  const value = Number(limit);
+  // An empty box is not 0: clearing it must not quietly turn search off.
+  const valid = limit.trim() !== '' && Number.isInteger(value) && value >= 0 && value <= SEARCH_DAILY_MAX;
+  return (
+    <form
+      className="settings-row search-limit"
+      onSubmit={event => {
+        event.preventDefault();
+        if (valid) onLimit(value);
+      }}
+    >
+      <div className="settings-row-text">
+        <strong>每日上限</strong>
+        <small>今天已搜索 {usage.today} / {usage.dailyLimit} 次；每次搜索都占用你在服务商的额度</small>
+      </div>
+      <div className="settings-row-control">
+        <input
+          type="number"
+          min={0}
+          max={SEARCH_DAILY_MAX}
+          aria-label="每日联网搜索上限"
+          value={limit}
+          onChange={event => setLimit(event.target.value)}
+        />
+        <button type="submit" className="settings-button" disabled={busy || !valid || value === usage.dailyLimit}>保存</button>
+      </div>
+    </form>
+  );
+}
 
 function KeyForm({ provider, keyUrl, busy, onCancel, onSubmit }: {
   provider: string;
@@ -52,7 +90,7 @@ function KeyForm({ provider, keyUrl, busy, onCancel, onSubmit }: {
 }
 
 export function SearchSettingsView(props: SearchSettingsViewProps) {
-  const { state, editing, busy, error, onEdit, onConnect, onDisconnect } = props;
+  const { state, editing, busy, error, onEdit, onConnect, onDisconnect, onLimit } = props;
   // One form at a time, and none when the host was started with a fixed provider.
   const locked = busy || editing !== undefined || Boolean(state?.overridden);
   return (
@@ -91,6 +129,7 @@ export function SearchSettingsView(props: SearchSettingsViewProps) {
             </div>
           );
         })}
+        {state?.usage && <DailyLimit key={state.usage.dailyLimit} usage={state.usage} busy={busy} onLimit={onLimit} />}
       </div>
       {state?.overridden && <p className="settings-note">这台宿主启动时用环境变量指定了搜索服务，这里的设置不会生效。</p>}
       {state && !state.current && !state.overridden && (
@@ -144,6 +183,7 @@ export function SearchSettings() {
         void run(() => api<SearchState>('/api/search', { provider, key }, 'PUT'), () => setEditing(undefined))
       }
       onDisconnect={() => void run(() => api<SearchState>('/api/search', undefined, 'DELETE'))}
+      onLimit={dailyLimit => void run(() => api<SearchState>('/api/search/budget', { dailyLimit }, 'PUT'))}
     />
   );
 }

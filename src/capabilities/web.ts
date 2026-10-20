@@ -7,6 +7,9 @@ import type { BotService } from '../bots/service.js';
 import type { BotCapabilityService } from '../bots/capabilities.js';
 import { fetchPublicPage } from '../connectors/web-fetch.js';
 import type { SearchProvider } from '../connectors/search.js';
+import { AppError } from '../contracts/domain.js';
+import { SEARCH_DAILY_DEFAULT, SEARCH_DAILY_MAX } from '../contracts/search.js';
+import { shanghaiDayWindow } from '../models/budget-settings.js';
 
 export interface WebEvidence {
   evidenceId: string;
@@ -27,6 +30,44 @@ export interface WebCapabilityPort {
     runId: string,
     signal?: AbortSignal
   ): Promise<CapabilityResult>;
+}
+
+const SEARCH_BUDGET_KEY = 'search-budget';
+
+export interface SearchBudget {
+  dailyLimit: number;
+}
+
+export function readSearchBudget(store: ProductStore): SearchBudget {
+  return store.get<SearchBudget>('settings', SEARCH_BUDGET_KEY) ?? { dailyLimit: SEARCH_DAILY_DEFAULT };
+}
+
+export function updateSearchBudget(store: ProductStore, input: unknown): SearchBudget {
+  const value = input && typeof input === 'object' ? (input as Record<string, unknown>).dailyLimit : undefined;
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < 0 || value > SEARCH_DAILY_MAX) {
+    throw new AppError(`每日联网搜索上限应为 0–${SEARCH_DAILY_MAX} 的整数`);
+  }
+  const budget = { dailyLimit: value };
+  store.put('settings', SEARCH_BUDGET_KEY, budget);
+  return budget;
+}
+
+/** Searches started today (Shanghai day), whatever their outcome: a failed or cancelled one may still have been billed. */
+export function todaySearches(store: ProductStore, now = Date.now()): number {
+  const { start, end } = shanghaiDayWindow(now);
+  const row = store.db
+    .prepare("SELECT COUNT(*) AS n FROM capability_calls WHERE name = 'web.search' AND created_at >= ? AND created_at < ?")
+    .get(start, end) as { n: number };
+  return Number(row.n);
+}
+
+// The model is told to stop trying: a refused search records nothing, so only this keeps it from retrying.
+const searchLimitReached = (dailyLimit: number) =>
+  `今日联网搜索已达上限（${dailyLimit} 次）。今天不要再调用 web_search，请基于已有信息回答，` +
+  '并告诉用户可以明天再查，或在设置 → 连接 → 联网搜索里调整上限。';
+
+export function searchUsage(store: ProductStore): { today: number; dailyLimit: number } {
+  return { today: todaySearches(store), dailyLimit: readSearchBudget(store).dailyLimit };
 }
 
 export class WebCapability implements WebCapabilityPort {
@@ -70,6 +111,13 @@ export class WebCapability implements WebCapabilityPort {
       .get(runId, name) as { count: number } | undefined;
     const count = Number(row?.count ?? 0);
     if (count >= limit) return unavailable();
+    if (name === 'web.search') {
+      // Refused before anything is recorded: a search that never reaches a provider must not use up today's limit.
+      if (!this.searchProvider || this.searchProvider.available?.() === false) return unavailable();
+      const { dailyLimit } = readSearchBudget(this.store);
+      // The count above and the insert below run synchronously on one host, so the check cannot be raced.
+      if (todaySearches(this.store) >= dailyLimit) throw new AppError(searchLimitReached(dailyLimit), 429);
+    }
 
     const callId = randomUUID();
     const now = new Date().toISOString();

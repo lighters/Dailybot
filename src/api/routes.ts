@@ -11,6 +11,8 @@ import { chatArtifact, attachment, deliverableDownload } from '../artifacts/chat
 import { LIBRARY_CONTEXT_NOTES, LIBRARY_MAX_NOTES } from '../contracts/library-context.js';
 import { MEMORY_MAX_CHARACTERS } from '../contracts/memory.js';
 import { QUESTION_ANSWER_MAX, QUESTION_MAX_ITEMS } from '../contracts/questions.js';
+import { searchUsage, updateSearchBudget } from '../capabilities/web.js';
+import { SEARCH_DAILY_MAX } from '../contracts/search.js';
 import { hostname } from 'node:os';
 import { readComputerSettings, updateComputerSettings } from '../computer/settings.js';
 import type { CommandDecision } from '../computer/capability.js';
@@ -357,7 +359,16 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
   server.post<{ Params: { id: string } }>('/api/external-actions/:id/reconcile', async request =>
     app.externalActions.reconcile(request.params.id));
   server.get('/api/connectors', async () => ({ connectors: app.connectors.catalog() }));
-  server.get('/api/search', async () => app.webSearch.describe());
+  server.get('/api/search', async () => ({ ...app.webSearch.describe(), usage: searchUsage(app.store) }));
+  server.put<{ Body: { dailyLimit: number } }>('/api/search/budget', {
+    schema: { body: {
+      type: 'object', additionalProperties: false, required: ['dailyLimit'],
+      properties: { dailyLimit: { type: 'integer', minimum: 0, maximum: SEARCH_DAILY_MAX } },
+    } },
+  }, async request => {
+    updateSearchBudget(app.store, request.body);
+    return { ...app.webSearch.describe(), usage: searchUsage(app.store) };
+  });
   server.put<{ Body: { provider: string; key: string } }>('/api/search', {
     schema: { body: {
       type: 'object', additionalProperties: false, required: ['provider', 'key'],
@@ -367,11 +378,11 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
     // Like connector tokens, a search key is typed on the host itself, never sent from a paired phone.
     if (!devices.local(request)) throw new AppError('请在运行 Dailybot 的这台电脑上填写密钥', 403);
     await app.webSearch.connect(request.body.provider, request.body.key);
-    return app.webSearch.describe();
+    return { ...app.webSearch.describe(), usage: searchUsage(app.store) };
   });
   server.delete('/api/search', async () => {
     await app.webSearch.disconnect();
-    return app.webSearch.describe();
+    return { ...app.webSearch.describe(), usage: searchUsage(app.store) };
   });
   server.post<{ Params: { id: string }; Body: { fields: Record<string, string> } }>('/api/connectors/:id/install', {
     schema: { body: {

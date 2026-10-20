@@ -136,7 +136,7 @@ test('the settings card lists both services, offers the key form, and says when 
   const { renderToStaticMarkup } = await import('react-dom/server');
   const { SearchSettingsView } = await import('../web/src/SearchSettings');
   const { SEARCH_PROVIDERS } = await import('../src/connectors/web-search.js');
-  const base = { busy: false, error: '', onEdit() {}, onConnect() {}, onDisconnect() {} };
+  const base = { busy: false, error: '', onEdit() {}, onConnect() {}, onDisconnect() {}, onLimit() {} };
   const empty = { providers: SEARCH_PROVIDERS, current: null, overridden: false };
   const none = renderToStaticMarkup(createElement(SearchSettingsView, { ...base, state: empty }));
   expect(none).toContain('联网搜索');
@@ -152,6 +152,11 @@ test('the settings card lists both services, offers the key form, and says when 
     ...base, state: { providers: SEARCH_PROVIDERS, current: { provider: 'brave', name: 'Brave Search' }, overridden: false },
   }));
   expect(connected).toContain('已连接，助手搜索时使用它');
+  const withUsage = renderToStaticMarkup(createElement(SearchSettingsView, {
+    ...base, state: { ...empty, usage: { today: 3, dailyLimit: 50 } },
+  }));
+  expect(withUsage).toContain('今天已搜索 3 / 50 次');
+  expect(withUsage).toContain('aria-label="每日联网搜索上限"');
   expect(connected).toContain('断开');
 });
 
@@ -162,4 +167,46 @@ test('Brave answers a wrong key with 422, read as a rejected key; a host with a 
   const fixed = new WebSearchService(join(dir, 'other.json'), fetcher, true);
   await expect(fixed.connect('tavily', KEY)).rejects.toThrow('环境变量指定了搜索服务');
   expect(requests).toHaveLength(1);
+});
+
+test('searches stop for the day at the daily limit, which the user can change within a range', async () => {
+  const { WebCapability, readSearchBudget, todaySearches, updateSearchBudget } = await import('../src/capabilities/web.js');
+  const { FauxSearchProvider } = await import('../src/connectors/search.js');
+  app = await openApplication({ dataDir: join(dir, 'app'), delayMs: 1 });
+  const main = app.bots.list().find(bot => bot.isMain)!;
+  app.capabilities.update(main.botId, app.capabilities.get(main.botId).revision, { web: true });
+  const provider = new FauxSearchProvider({ 眼科: [{ title: '眼科学会', url: 'https://example.org/a', snippet: 's' }] });
+  const web = new WebCapability(app.store, app.tasks, app.bots, app.capabilities, undefined, provider);
+  expect(readSearchBudget(app.store).dailyLimit).toBe(50);
+  expect(() => updateSearchBudget(app!.store, { dailyLimit: 5000 })).toThrow('0–1000');
+  updateSearchBudget(app.store, { dailyLimit: 2 });
+
+  const search = async (requestId: string) => {
+    const task = app!.tasks.send(main.botId, '查眼科学会', requestId);
+    return web.invoke('web.search', { query: '眼科' }, task.runId);
+  };
+  await search('b1');
+  await search('b2');
+  expect(todaySearches(app.store)).toBe(2);
+  await expect(search('b3')).rejects.toThrow('今日联网搜索已达上限（2 次）。今天不要再调用 web_search');
+  expect(todaySearches(app.store)).toBe(2);
+
+  const server = await createHttpServer(app);
+  const described = (await server.inject({ method: 'GET', url: '/api/search' })).json();
+  expect(described.usage).toEqual({ today: 2, dailyLimit: 2 });
+  const changed = await server.inject({ method: 'PUT', url: '/api/search/budget', payload: { dailyLimit: 10 } });
+  expect(changed.json().usage).toEqual({ today: 2, dailyLimit: 10 });
+  expect((await server.inject({ method: 'PUT', url: '/api/search/budget', payload: { dailyLimit: -1 } })).statusCode).toBe(400);
+  await server.close();
+});
+
+test('a search with no service connected is refused without using up the daily limit', async () => {
+  const { WebCapability, todaySearches } = await import('../src/capabilities/web.js');
+  app = await openApplication({ dataDir: join(dir, 'app'), delayMs: 1, searchFetch: fetcher });
+  const main = app.bots.list().find(bot => bot.isMain)!;
+  app.capabilities.update(main.botId, app.capabilities.get(main.botId).revision, { web: true });
+  const web = new WebCapability(app.store, app.tasks, app.bots, app.capabilities, undefined, app.webSearch);
+  const task = app.tasks.send(main.botId, '查眼科学会', 'none-1');
+  await expect(web.invoke('web.search', { query: '眼科' }, task.runId)).rejects.toThrow();
+  expect(todaySearches(app.store)).toBe(0);
 });
