@@ -80,7 +80,8 @@ test('routine replies promise a system notification only under the conditions it
   const task = chatTask('每天 18 点前提醒我下班');
   const text = buildConversationInstructions({ ...BASE, task, toolNames: ['manage_routine'] });
   expect(text).toContain('结果发回本聊天');
-  expect(text).toContain('Mac 客户端在运行且系统允许 Dailybot 通知时');
+  expect(text).toContain('Mac 客户端在运行且系统允许 Dailybot 通知时，通常还会弹出系统通知');
+  expect(text).toContain('已在应用里看过的结果不再弹出');
   expect(text).toContain('客户端退出、通知被关闭或只用手机时只能在聊天里看到');
   expect(text).toContain('不会发送短信、手机推送');
   expect(text).not.toContain('不会发送系统通知');
