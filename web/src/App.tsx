@@ -32,7 +32,14 @@ import { ComposerMenu } from './ComposerMenu';
 import { RecallDialog } from './MessageActions';
 import { ChatFind } from './ChatFind';
 import { applyTheme, readTheme, saveTheme } from './theme';
+import { botFromOpenHash } from './shell';
 import type { CommandDecision } from '../../src/computer/capability.js';
+
+type BotList = {
+  bots: BotDefinition[];
+  activity?: Record<string, BotActivity>;
+  unseen?: Record<string, number>;
+};
 
 /** Routine names are limited to 60 characters by the routine form and API. */
 const ROUTINE_NAME_MAX = 60;
@@ -70,6 +77,7 @@ export function App() {
   const [pendingOpen, setPendingOpen] = useState<{ botId: string; taskId: string }>();
   const [contextLoading, setContextLoading] = useState(false);
   const [activity, setActivity] = useState<Record<string, BotActivity>>({});
+  const [unseen, setUnseen] = useState<Record<string, number>>({});
   const [webEnabled, setWebEnabled] = useState(true);
   const [routineDraft, setRoutineDraft] = useState<RoutineDraft & { taskId: string }>();
   const [importing, setImporting] = useState(false);
@@ -141,8 +149,8 @@ export function App() {
   }, []);
   const refreshActivity = useCallback(async () => {
     try {
-      const next = await api<{ bots: BotDefinition[]; activity?: Record<string, BotActivity> }>('/api/bots');
-      setBots(next.bots); setActivity(next.activity ?? {});
+      const next = await api<BotList>('/api/bots');
+      setBots(next.bots); setActivity(next.activity ?? {}); setUnseen(next.unseen ?? {});
     } catch (e) {
       setError((e as Error).message);
     }
@@ -150,10 +158,10 @@ export function App() {
   const refresh = useCallback(async (initial = false) => {
     try {
       const [next, status] = await Promise.all([
-        api<{ bots: BotDefinition[]; activity?: Record<string, BotActivity> }>('/api/bots'),
+        api<BotList>('/api/bots'),
         api<{ modelRequests: number; mode: string; lastLiveOutcome?: LiveOutcome }>('/api/status'),
       ]);
-      setBots(next.bots); setActivity(next.activity ?? {});
+      setBots(next.bots); setActivity(next.activity ?? {}); setUnseen(next.unseen ?? {});
       setMode(status.mode); setLiveOutcome(status.lastLiveOutcome);
       setError(previous => isConnectionError(previous) ? '' : previous);
       let id = selectedRef.current;
@@ -225,8 +233,8 @@ export function App() {
             e.type === 'settings.updated'
           ) {
             shouldRefresh = true;
-          } else if (e.type === 'task.updated') {
-            // Another Bot's task only changes its sidebar status, so refetch just the Bot list.
+          } else if (e.type === 'task.updated' || e.type === 'notification.updated') {
+            // Another Bot's task or plan result only changes its sidebar status, so refetch just the Bot list.
             shouldRefreshActivity = true;
           }
         }
@@ -556,10 +564,38 @@ export function App() {
     return () => window.removeEventListener('keydown', openFind);
   }, []);
   useEffect(() => {
-    const follow = () => setSettings(settingsSectionFromHash(location.hash));
+    const follow = () => {
+      // A clicked system notification opens its chat; the hash is cleared so the next click changes it again.
+      const opened = botFromOpenHash(location.hash);
+      if (!opened) {
+        setSettings(settingsSectionFromHash(location.hash));
+        return;
+      }
+      history.replaceState(null, '', location.pathname + location.search);
+      setSettings(undefined);
+      switchBot(opened);
+    };
+    follow();
     window.addEventListener('hashchange', follow);
     return () => window.removeEventListener('hashchange', follow);
   }, []);
+  const selectedUnseen = unseen[selected] ?? 0;
+  useEffect(() => {
+    if (!selected || selectedUnseen === 0) return;
+    // Only a reader looking at this chat has seen its results; a hidden or background window must not swallow them.
+    // A failed request leaves the results unread, which is what the sidebar keeps showing; the next focus retries.
+    const markSeen = () => {
+      if (document.visibilityState !== 'visible' || !document.hasFocus()) return;
+      void api(`/api/bots/${selected}/notifications/seen`, {}).catch(() => undefined);
+    };
+    markSeen();
+    window.addEventListener('focus', markSeen);
+    document.addEventListener('visibilitychange', markSeen);
+    return () => {
+      window.removeEventListener('focus', markSeen);
+      document.removeEventListener('visibilitychange', markSeen);
+    };
+  }, [selected, selectedUnseen]);
   function openSettings(section: SettingsSectionId) {
     location.hash = settingsHash(section);
   }
@@ -581,6 +617,7 @@ export function App() {
     <Sidebar
       bots={bots}
       activity={activity}
+      unseen={unseen}
       selected={selected}
       open={mobileNav}
       showAll={showAll}

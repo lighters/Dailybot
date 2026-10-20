@@ -10,6 +10,8 @@ import type { SettingsSectionId } from './SettingsDialog';
 type SidebarProps = {
   bots: BotDefinition[];
   activity: Record<string, BotActivity>;
+  /** Plan results per Bot that nobody has opened yet, whatever happened to their system notification. */
+  unseen: Record<string, number>;
   selected: string;
   open: boolean;
   showAll: boolean;
@@ -27,7 +29,7 @@ function visibleBots(bots: readonly BotDefinition[], showAll: boolean): BotDefin
 }
 
 export function Sidebar(props: SidebarProps) {
-  const { bots, activity, selected, showAll } = props;
+  const { bots, activity, unseen, selected, showAll } = props;
   const names = sidebarNames(bots);
   const [menuOpen, setMenuOpen] = useState(false);
   return (
@@ -36,7 +38,10 @@ export function Sidebar(props: SidebarProps) {
         {visibleBots(bots, showAll).map((bot, index, list) => {
           const name = names[bot.botId] ?? bot.name;
           const status = botStatus(activity[bot.botId]);
-          const described = status ? `${name}，${status.label}` : name;
+          const unread = unseen[bot.botId] ?? 0;
+          const described = [name, status?.label, unread ? `${unread} 条未查看的计划结果` : '']
+            .filter(Boolean)
+            .join('，');
           // The main assistant sits apart from the specialists, as in Grok Bot and Cue.
           const divided = bot.isMain && index < list.length - 1;
           return (
@@ -51,6 +56,7 @@ export function Sidebar(props: SidebarProps) {
               <Avatar bot={bot}/><span className="bot-item-text">{name}</span>
               {bot.pinned && <span className="pin" aria-label="已置顶"/>}
               {status && <span className={`bot-status ${status.tone}`} aria-hidden="true"/>}
+              {unread > 0 && !status && <span className="bot-unread" aria-hidden="true"/>}
             </button>
             {divided && <hr className="rail-divider"/>}
             </Fragment>

@@ -11,6 +11,7 @@ import { LibraryPanel, type LibraryEntry } from './LibraryPanel';
 import { MemorySection } from './MemorySection';
 import { ComputerPanel } from './ComputerStatus';
 import { TaskOutcome, routineRunLabel } from './task-outcome';
+import { deliveryFailed, deliveryLabel, type Delivery } from './notification-view';
 
 type Schedule =
   | { kind: 'interval'; intervalMinutes: number }
@@ -34,6 +35,8 @@ type Details = {
   routines: Routine[];
   library: LibraryEntry[];
   memories?: BotMemory[];
+  /** Notification state of each plan run, by task id. */
+  deliveries?: Record<string, Delivery>;
   computer: {
     connected: boolean;
     hostLabel: string;
@@ -75,12 +78,13 @@ const SPECIALIST_ROLE = '专注于自己的职责。主助手交办时，它只�
 type RoutineEntryProps = {
   routine: Routine;
   lastTask?: TaskRecord;
+  delivery?: Delivery;
   disabled: boolean;
   onToggle: () => void;
   onEdit: () => void;
 };
 
-export function RoutineEntry({ routine: r, lastTask, disabled, onToggle, onEdit }: RoutineEntryProps) {
+export function RoutineEntry({ routine: r, lastTask, delivery, disabled, onToggle, onEdit }: RoutineEntryProps) {
   const runLabel = routineRunLabel(r, lastTask);
   const onceStarted = r.schedule?.kind === 'once' && Boolean(lastTask);
   const state = runLabel || (r.paused ? '已暂停' : `下次 ${date(r.nextRunAt)}`);
@@ -90,6 +94,11 @@ export function RoutineEntry({ routine: r, lastTask, disabled, onToggle, onEdit 
         <span className="panel-row-title">{r.name}</span>
         <small>{scheduleLabel(r)} · {state}</small>
         {r.source && <small className="routine-source">{sourceLine(r.source)}</small>}
+        {delivery && (
+          <small className={deliveryFailed(delivery) ? 'panel-row-warning' : undefined}>
+            上次结果：{deliveryLabel(delivery)}
+          </small>
+        )}
         {r.lastError && (
           <small className="panel-row-warning">
             {runLabel === '等待可用预算' ? '预算暂不可用，调整预算后恢复此计划' : '上次运行未完成，可在工作记录中查看'}
@@ -525,6 +534,7 @@ export function BotDetails(props: BotDetailsProps) {
                       key={r.id}
                       routine={r}
                       lastTask={tasks.find(task => task.taskId === r.lastTaskId)}
+                      delivery={r.lastTaskId ? data.deliveries?.[r.lastTaskId] : undefined}
                       disabled={busy || !active}
                       onToggle={() =>
                         void mutate(async () => {

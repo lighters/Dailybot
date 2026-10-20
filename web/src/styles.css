@@ -850,6 +850,8 @@ details.task-steps-timeline[open]>.task-steps-summary{margin-bottom:4px}
 .bot-status{position:absolute;right:6px;top:6px;width:7px;height:7px;border-radius:50%;border:1px solid var(--surface)}
 .bot-status.running{background:var(--accent);animation:pulse 1.4s ease-in-out infinite}
 .bot-status.failed{background:var(--warn)}
+.bot-unread{position:absolute;right:6px;top:6px;width:7px;height:7px;border-radius:50%;border:1px solid var(--surface)}
+.bot-unread{background:var(--accent)}
 .library-context-adjust{
   margin-left:8px;
   padding:0;
@@ -1034,6 +1036,7 @@ details.task-steps-timeline[open]>.task-steps-summary{margin-bottom:4px}
 .settings-state{font-size:13px;color:var(--text-3)}
 .settings-state.on{color:var(--accent-text)}
 .settings-note{margin:0 4px;font-size:13px;color:var(--text-3)}
+.settings-row-text small.settings-warning{color:var(--warn-text)}
 .settings-invite{flex-direction:column;align-items:flex-start;gap:6px;font-size:14px}
 .settings-invite p{margin:0}
 .settings-invite button{margin-left:8px;font-size:13px;text-decoration:underline}
