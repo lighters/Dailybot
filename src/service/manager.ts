@@ -128,7 +128,9 @@ export class ServiceManager {
     this.paths = servicePaths(deps.home);
   }
 
-  async install(options: InstallOptions): Promise<{ changed: boolean; imported: boolean; status: ServiceStatus }> {
+  async install(
+    options: InstallOptions,
+  ): Promise<{ changed: boolean; imported: boolean; status: ServiceStatus; previousPort?: number }> {
     const { repoRoot } = this.deps;
     if (!existsSync(join(repoRoot, SERVER_ENTRY)) || !existsSync(join(repoRoot, WEB_ENTRY))) {
       throw new ServiceError(NEED_BUILD);
@@ -151,7 +153,8 @@ export class ServiceManager {
     this.writeDefinition(config);
     if (state.loaded) await this.bootoutAndWait();
     await this.run('bootstrap');
-    return { changed: true, imported, status: await this.status() };
+    const moved = installed !== undefined && installed.port !== port;
+    return { changed: true, imported, status: await this.status(), ...(moved ? { previousPort: installed.port } : {}) };
   }
 
   async uninstall(): Promise<{ removed: boolean; dataDir: string; logDir: string }> {
@@ -166,7 +169,16 @@ export class ServiceManager {
   async start(): Promise<ServiceStatus> {
     if (!existsSync(this.paths.plist)) throw new ServiceError(NOT_INSTALLED_HINT);
     this.rotateLogs();
-    if (!(await this.launchdState()).loaded) await this.run('bootstrap');
+    const state = await this.launchdState();
+    const installed = installedConfig(this.paths.plist);
+    // Stopped while something else (another user's host) took its port: move to a free one rather than crash-loop.
+    if (state.pid === undefined && installed && (await this.deps.portInUse(installed.port))) {
+      this.writeDefinition({ ...installed, port: await this.freePort(installed.port) });
+      if (state.loaded) await this.bootoutAndWait();
+      await this.run('bootstrap');
+      return this.status();
+    }
+    if (!state.loaded) await this.run('bootstrap');
     return this.status();
   }
 
@@ -274,13 +286,14 @@ export class ServiceManager {
   }
 
   /**
-   * The port this install keeps: the one it was given before if still free, else the first free one from
-   * SERVICE_PORT up. Ports are machine-wide, so a second macOS user's install must not fail on the first user's
-   * host; the desktop client reads the port from the service status. DEV_PORT stays free for `pnpm dev`.
+   * The port this install keeps: the one it was given before if still free and in range, else the first free one
+   * from SERVICE_PORT up. Ports are machine-wide, so a second macOS user's install must not fail on the first
+   * user's host; the desktop client reads the port from the service status. DEV_PORT stays free for `pnpm dev`.
    */
   private async freePort(previous: number | undefined): Promise<number> {
     const range = Array.from({ length: SERVICE_PORT_RANGE }, (_, i) => SERVICE_PORT + i).filter(p => p !== DEV_PORT);
-    const candidates = previous === undefined ? range : [previous, ...range.filter(p => p !== previous)];
+    const keep = previous !== undefined && range.includes(previous);
+    const candidates = keep ? [previous, ...range.filter(p => p !== previous)] : range;
     for (const port of candidates) {
       if (!(await this.deps.portInUse(port))) return port;
     }

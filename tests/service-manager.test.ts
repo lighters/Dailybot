@@ -379,7 +379,7 @@ test('unchanged config with a busy port while loaded changes nothing', async () 
   expect(mutating()).toEqual([]);
 });
 
-test('a foreign port is reported before a held data lock', async () => {
+test('every port being busy is reported before a held data lock', async () => {
   const dataDir = servicePaths(home).dataDir;
   mkdirSync(dataDir, { recursive: true });
   const lock = tryAcquireHostLock(dataDir);
@@ -506,4 +506,40 @@ test('a host from before instances existed is still trusted as before', async ()
   const status = await manager.status();
   expect(status.health).not.toBeNull();
   expect(status.problems).toEqual([]);
+});
+
+test('a previous port that became busy moves back to the first free one and says so', async () => {
+  let busy = new Set([4317]);
+  const manager = new ServiceManager(deps({ portInUse: async port => busy.has(port) }));
+  await manager.install(lanOff);
+  await manager.stop();
+  busy = new Set([4319]);
+  const moved = await manager.install({ ...lanOff, lan: true });
+  expect(moved.status.port).toBe(4317);
+  expect(moved.previousPort).toBe(4319);
+});
+
+test('the next free port is taken when the first ones are busy too', async () => {
+  const manager = new ServiceManager(deps({ portInUse: async port => port === 4317 || port === 4319 }));
+  expect((await manager.install(lanOff)).status.port).toBe(4320);
+});
+
+test('a previous port outside the range or on the dev port is not kept', async () => {
+  const manager = new ServiceManager(deps());
+  await manager.install(lanOff);
+  await manager.stop();
+  const plist = servicePaths(home).plist;
+  writeFileSync(plist, readFileSync(plist, 'utf8').replace('<string>4317</string>', '<string>4318</string>'));
+  expect((await manager.install({ ...lanOff, lan: true })).status.port).toBe(4317);
+});
+
+test('start moves a stopped service off a port that something else took', async () => {
+  let busy = false;
+  const manager = new ServiceManager(deps({ portInUse: async port => busy && port === 4317 }));
+  await manager.install(lanOff);
+  await manager.stop();
+  busy = true;
+  const started = await manager.start();
+  expect(started.port).toBe(4319);
+  expect(readFileSync(servicePaths(home).plist, 'utf8')).toContain('<string>4319</string>');
 });
