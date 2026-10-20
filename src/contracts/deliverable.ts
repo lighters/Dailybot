@@ -4,7 +4,8 @@ const MIN_LIST_ITEMS = 3;
 const TITLE_MAX_CHARACTERS = 40;
 
 const HEADING = /^#{1,3}\s+(.+)$/mu;
-const TABLE_RULE = /^\s*\|?\s*:?-{3,}/mu;
+// The separator row of a table needs a pipe; a bare "---" is only a divider.
+const TABLE_RULE = /^\s*\|?\s*:?-{3,}:?\s*\|/mu;
 const LIST_ITEM = /^\s*(?:[-*+]|\d+[.、)])\s+\S/gmu;
 
 // A heuristic, not a model judgement: structure or length marks something worth keeping.

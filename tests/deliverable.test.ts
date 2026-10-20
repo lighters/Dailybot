@@ -114,3 +114,9 @@ describe('routine entries bound to a result', () => {
     expect(latest).toContain('每次读取最新资料');
   });
 });
+
+it('a short reply with a horizontal rule is a chat turn, while a real table is still a deliverable', () => {
+  expect(isDeliverable('已生成待确认的记忆卡：\n\n---\n\n点确认后我会记住。')).toBe(false);
+  expect(isDeliverable('| 名称 | 状态 |\n|---|---|\n| 晨报 | 运行中 |')).toBe(true);
+  expect(isDeliverable('名称 | 状态\n--- | ---\n晨报 | 运行中')).toBe(true);
+});
