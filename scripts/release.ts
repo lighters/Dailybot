@@ -7,6 +7,7 @@ import { buildManifest } from './release/manifest.js';
 import { latestChangesPage, releaseNotes } from './release/notes.js';
 import { type ReleaseEnv, preflightProblems } from './release/preflight.js';
 import { SIGNING_IDENTITY_NAME, findSigningIdentity } from './release/signing.js';
+import { uploadEach } from './release/upload.js';
 import { nextVersion } from './release/version.js';
 
 const REPO = 'lighters/Dailybot';
@@ -143,6 +144,12 @@ function findRelease(tag: string): ReleaseRecord {
   return release;
 }
 
+// --clobber replaces whatever a dropped attempt left behind under the same name.
+function uploadAsset(tag: string, asset: string): boolean {
+  const result = spawnSync('gh', ['release', 'upload', tag, '--repo', REPO, asset, '--clobber'], { stdio: 'inherit' });
+  return result.status === 0;
+}
+
 function publish(version: string, tag: string, headSha: string, scratch: string, now: Date, progress: PublishProgress): void {
   const page = latestChangesPage(readdirSync('changes'), now);
   const notes = releaseNotes(commitSubjects(), page === null ? null : `${REPO_URL}/blob/${tag}/${page}`);
@@ -155,7 +162,7 @@ function publish(version: string, tag: string, headSha: string, scratch: string,
   progress.tagPushed = true;
   runVisible('gh', ['release', 'create', tag, '--repo', REPO, '--draft', '--title', tag, '--notes-file', notesFile]);
   progress.releaseCreated = true;
-  runVisible('gh', ['release', 'upload', tag, '--repo', REPO, dmgPath(version), archivePath, signaturePath]);
+  uploadEach([dmgPath(version), archivePath, signaturePath], asset => uploadAsset(tag, asset));
 
   const archiveAsset = findRelease(tag).assets.find((asset) => asset.name === UPDATER_ARCHIVE);
   if (archiveAsset === undefined) throw new Error(`Release 中缺少 ${UPDATER_ARCHIVE}`);
@@ -168,7 +175,7 @@ function publish(version: string, tag: string, headSha: string, scratch: string,
     signature: readFileSync(signaturePath, 'utf8').trim(),
   });
   writeFileSync(manifestFile, manifest);
-  runVisible('gh', ['release', 'upload', tag, '--repo', REPO, manifestFile]);
+  uploadEach([manifestFile], asset => uploadAsset(tag, asset));
   runVisible('gh', ['release', 'edit', tag, '--repo', REPO, '--draft=false']);
 }
 

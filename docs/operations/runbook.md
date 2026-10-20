@@ -265,7 +265,7 @@ pnpm build && pnpm payload && pnpm tauri build
 
 1. `pnpm check` 与 `cargo test`（`desktop/src-tauri`）。
 2. 按远端 tag 计算版本；`pnpm build`、`pnpm payload` 注入 `DAILYBOT_VERSION`；`pnpm tauri build` 生成 DMG、`Dailybot.app.tar.gz` 及 `.sig`。应用用 `security find-identity -v -p codesigning` 中名为“Dailybot Local Signing”的受信任证书签名；找不到时打印警告并退回 ad-hoc 签名，发布照常进行。
-3. 打 tag 并推送，创建草稿 Release（说明取自上次 tag 以来的提交标题和当日 `changes/` 页面链接），上传三个资产，再上传指向压缩包的 `latest.json`，最后发布。草稿不会被客户端看到，所以半完成的发布不会触发更新。
+3. 打 tag 并推送，创建草稿 Release（说明取自上次 tag 以来的提交标题和当日 `changes/` 页面链接），逐个上传三个资产（单个资产上传中断时只重传它，最多 3 次，`--clobber` 覆盖残留），再上传指向压缩包的 `latest.json`，最后发布。草稿不会被客户端看到，所以半完成的发布不会触发更新。
 4. 读回 `releases/latest`，核对资产齐全且远端 tag 指向发布时的 HEAD。
 
 发布过程出错时，只清理自己创建的草稿 Release 与 tag；Release 已是“已发布”或状态未知时不删除，请手动核对。
