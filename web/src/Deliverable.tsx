@@ -3,7 +3,8 @@ import type { TaskRecord } from '../../src/contracts/domain';
 import { deliverableFileName, deliverableTitle, isDeliverable, type Deliverable } from '../../src/contracts/deliverable';
 import { CopyResultButton } from './TaskArtifacts';
 
-const DOWNLOAD_STARTED = (fileName: string) => `已开始下载「${fileName}」，保存在“下载”文件夹`;
+// The page cannot see whether or where the browser saved the file, so the note only names it.
+const DOWNLOAD_STARTED = (fileName: string) => `下载文件名：「${fileName}」，保存位置以浏览器或系统设置为准`;
 
 type DeliverableCardProps = {
   task: TaskRecord;

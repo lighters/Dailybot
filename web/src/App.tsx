@@ -547,6 +547,8 @@ export function App() {
     // ⌘F / Ctrl+F finds in the open chat instead of the page; the find bar handles Escape itself.
     const openFind = (event: KeyboardEvent) => {
       if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== 'f' || event.isComposing) return;
+      // Without a chat on screen there is nothing to search; leave the browser's own find alone.
+      if (!messagesBox.current?.isConnected) return;
       event.preventDefault();
       setFinding(true);
     };

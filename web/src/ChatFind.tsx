@@ -41,14 +41,26 @@ export function ChatFind({ container, onClose }: ChatFindProps) {
   const [query, setQuery] = useState('');
   const [ranges, setRanges] = useState<Range[]>([]);
   const [current, setCurrent] = useState(-1);
+  const [revision, setRevision] = useState(0);
 
   useEffect(() => { input.current?.focus(); return clearPaint; }, []);
+  // New and streamed messages change the text under the ranges, so matches are found again on every change.
+  useEffect(() => {
+    const root = container.current;
+    if (!root) return;
+    const observer = new MutationObserver(() => setRevision(value => value + 1));
+    observer.observe(root, { childList: true, subtree: true, characterData: true });
+    return () => observer.disconnect();
+  }, [container]);
+  useEffect(() => {
+    setCurrent(-1);
+  }, [query]);
   useEffect(() => {
     const root = container.current;
     const found = root && query.trim() ? rangesFor(root, query) : [];
     setRanges(found);
-    setCurrent(found.length ? 0 : -1);
-  }, [query, container]);
+    setCurrent(index => (found.length ? Math.min(Math.max(index, 0), found.length - 1) : -1));
+  }, [query, container, revision]);
   useEffect(() => {
     paint(ranges, current);
     ranges[current]?.startContainer.parentElement?.scrollIntoView({ block: 'center', behavior: 'instant' });
