@@ -276,3 +276,14 @@ test('each command settles its own capability call, including denied ones', asyn
   const calls = store.db.prepare("SELECT status FROM capability_calls WHERE run_id = 't1' ORDER BY created_at, rowid").all();
   expect(calls.map(row => row.status)).toEqual(['failed', 'succeeded']);
 });
+
+test('recovery settles an audit row written before calls took the command id', async () => {
+  const computer = capability();
+  void computer.run({ command: 'echo a', reason: '测试' }, task('t1'), 'c1');
+  const row = await pending('t1');
+  store.db.prepare("UPDATE capability_calls SET id = 'legacy-random-id' WHERE id = ?").run(row.id);
+  capability().recover();
+  expect(commands().get(row.id)?.status).toBe('expired');
+  const calls = store.db.prepare("SELECT status FROM capability_calls WHERE run_id = 't1'").all();
+  expect(calls.map(call => call.status)).toEqual(['failed']);
+});

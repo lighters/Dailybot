@@ -310,9 +310,21 @@ export class ComputerCapability {
   }
 
   private settleCall(run: CommandRun) {
+    const status = run.status === 'succeeded' ? 'succeeded' : 'failed';
+    const own = this.deps.store.db.prepare('SELECT 1 FROM capability_calls WHERE id = ?').get(run.id);
+    if (own) {
+      this.deps.store.db.prepare("UPDATE capability_calls SET status = ? WHERE id = ? AND status = 'started'").run(status, run.id);
+      return;
+    }
+    // Rows written before calls took the command id carry a random id; settle the oldest such row of this run.
     this.deps.store.db
-      .prepare("UPDATE capability_calls SET status = ? WHERE id = ? AND status = 'started'")
-      .run(run.status === 'succeeded' ? 'succeeded' : 'failed', run.id);
+      .prepare(
+        `UPDATE capability_calls SET status = ? WHERE id = (
+          SELECT id FROM capability_calls
+          WHERE run_id = ? AND name = ? AND status = 'started' AND id NOT IN (SELECT id FROM command_runs)
+          ORDER BY created_at LIMIT 1)`
+      )
+      .run(status, run.runId, CALL_NAME);
   }
 
   private cancel(id: string) {
