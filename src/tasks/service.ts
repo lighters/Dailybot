@@ -40,6 +40,8 @@ export interface SendOptions {
   revisionOf?: string;
 }
 
+const RECALLED_PROPOSAL = '已随撤回取消';
+
 export class TaskService {
   private summaryService?: SummaryService;
   private deliverableService?: DeliverableService;
@@ -391,11 +393,20 @@ export class TaskService {
   requestCancel(id: string) {
     this.store.transaction(() => this.markCancelling(id));
   }
-  private dismissProposals(task: TaskRecord) {
-    const pending = this.store.listWhere<ActionProposal>('action-proposal', { botId: task.botId, status: ['pending'] });
+  // Every card the recalled request produced quotes it in its instruction, arguments and summary, so all but the
+  // confirmed ones (operations already done) lose those words; a pending card is also dismissed.
+  private scrubProposals(task: TaskRecord) {
+    const own = this.store.listWhere<ActionProposal>('action-proposal', { botId: task.botId }).filter(p => p.taskId === task.taskId);
     const now = new Date().toISOString();
-    for (const proposal of pending.filter(p => p.taskId === task.taskId)) {
-      this.store.put('action-proposal', proposal.proposalId, { ...proposal, status: 'dismissed', updatedAt: now });
+    for (const proposal of own.filter(p => p.status !== 'confirmed')) {
+      this.store.put('action-proposal', proposal.proposalId, {
+        ...proposal,
+        status: proposal.status === 'pending' ? 'dismissed' : proposal.status,
+        args: {},
+        instruction: '',
+        summary: RECALLED_PROPOSAL,
+        updatedAt: now,
+      });
     }
   }
   private markCancelling(id: string) {
@@ -427,7 +438,7 @@ export class TaskService {
       if (task) {
         if (!task.messageRecalledAt) this.patch(task.taskId, { messageRecalledAt: recalledAt });
         if (cancel) this.markCancelling(task.taskId);
-        this.dismissProposals(task);
+        this.scrubProposals(task);
       }
       return {
         message: { ...message, content: '', recalledAt },

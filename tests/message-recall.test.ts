@@ -10,6 +10,8 @@ import { TaskService } from '../src/tasks/service.js';
 import { SummaryService, updateContextSettings } from '../src/bots/summary.js';
 import { openApplication } from '../src/app/bootstrap.js';
 import { createHttpServer } from '../src/api/routes.js';
+import { ProposalService } from '../src/tasks/proposals.js';
+import { WorkspaceService } from '../src/bots/workspace.js';
 
 describe('recalling a sent message', () => {
   let dir: string;
@@ -110,7 +112,33 @@ describe('recalling a sent message', () => {
     };
     store.put('action-proposal', proposal.proposalId, proposal);
     tasks.recall(botId, userMessage(sent.taskId).id);
-    expect(store.get<ActionProposal>('action-proposal', 'p1')?.status).toBe('dismissed');
+    const dismissed = store.get<ActionProposal>('action-proposal', 'p1');
+    expect(dismissed?.status).toBe('dismissed');
+    // The card keeps its kind and state but none of the recalled words.
+    expect(JSON.stringify(dismissed)).not.toContain('沪A12345');
+    expect(dismissed).toMatchObject({ tool: 'remember', args: {}, instruction: '', summary: '已随撤回取消' });
+  });
+
+  it('accepts no new proposals once the request is recalled', () => {
+    const sent = tasks.send(botId, '记住我住在杭州', 'send-1');
+    tasks.recall(botId, userMessage(sent.taskId).id);
+    const proposals = new ProposalService(store);
+    expect(() => proposals.create({
+      runId: sent.runId, taskId: sent.taskId, botId, tool: 'remember', args: { content: '住在杭州' },
+      instruction: '记住我住在杭州', summary: '记住：住在杭州',
+    })).toThrow('任务已停止');
+  });
+
+  it('refuses a new plan made from a recalled request\'s result', () => {
+    const first = tasks.send(botId, '按报价 98 万写周报', 'send-1');
+    finish(first, '周报已写好');
+    tasks.recall(botId, userMessage(first.taskId).id);
+    const workspace = new WorkspaceService(store, tasks, bots);
+    expect(() => workspace.createRoutine(botId, {
+      name: '周报', prompt: '再写一版', requestId: 'routine-1',
+      schedule: { kind: 'calendar', timeZone: 'Asia/Shanghai', weekdays: [5], times: ['16:00'] },
+      source: { taskId: first.taskId, materials: 'latest', title: '周报' },
+    })).toThrow('请求已撤回');
   });
 
   it('does not hand a recalled request to a plan bound to its result', () => {
@@ -181,6 +209,11 @@ describe('recall over HTTP and the stored schema', () => {
       const task = app.tasks.send(botId, '内部报价 98 万', 'http-send');
       await app.cancelTask(task.taskId);
       const message = app.tasks.chat(botId).find(m => m.role === 'user' && m.taskId === task.taskId)!;
+      const now = new Date().toISOString();
+      app.store.put('action-proposal', 'quoted', {
+        proposalId: 'quoted', runId: task.runId, taskId: task.taskId, botId, tool: 'remember', args: { content: '报价 98 万' },
+        instruction: '内部报价 98 万', summary: '记住：报价 98 万', status: 'dismissed', createdAt: now, updatedAt: now,
+      });
       const url = `/api/bots/${botId}/messages/${message.id}/recall`;
       const first = await server.inject({ method: 'POST', url });
       expect(first.statusCode).toBe(200);
