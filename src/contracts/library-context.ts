@@ -7,6 +7,9 @@ export const LIBRARY_FULL_MESSAGE = '每位助手最多保留 100 项资料，�
 export const LIBRARY_DOCUMENT_BYTES = 8 * 1024 * 1024;
 export const LIBRARY_DOCUMENT_CHARACTERS = 60000;
 export const LIBRARY_PREVIEW_CHARACTERS = 1200;
+/** A typed or drafted note (not an uploaded document). */
+export const LIBRARY_NOTE_CHARACTERS = 12000;
+export const LIBRARY_TITLE_CHARACTERS = 120;
 
 // Notes are stored in creation order, so the newest are at the end.
 export function contextNotes<T>(notes: readonly T[]): T[] {

@@ -9,6 +9,7 @@ const TOOL_LABELS: Record<ActionProposal['tool'], string> = {
   delegate_to_bot: '任务交接提议',
   remember: '记忆提议',
   connector_write: '发送到外部应用',
+  library_write: '资料草稿',
 };
 
 /** What a connector write will send, as saved on the card when it was proposed: extra lines, then the body. */
@@ -50,6 +51,8 @@ export function ProposalCard({
   const [checked, setChecked] = useState<ActionProposal>();
   const proposal = checked && checked.updatedAt >= shown.updatedAt ? checked : shown;
   const write = proposal.tool === 'connector_write' ? connectorPreview(proposal) : undefined;
+  // The user reads the whole draft before it becomes a note.
+  const draft = proposal.tool === 'library_write' && typeof proposal.args.content === 'string' ? proposal.args.content : undefined;
 
   const handleReconcile = async () => {
     if (!proposal.actionId || submitting) return;
@@ -118,6 +121,10 @@ export function ProposalCard({
       <div className="proposal-card-body">
         <strong className="proposal-summary">{proposal.summary}</strong>
         {write && <pre className="proposal-preview">{write}</pre>}
+        {draft !== undefined && (
+          // Scrollable, so it takes focus for keyboard scrolling.
+          <pre className="proposal-preview" tabIndex={0} aria-label="草稿内容">{draft}</pre>
+        )}
         {proposal.instruction && (
           <p className="proposal-instruction">
             来自指令：“{proposal.instruction}”
@@ -133,7 +140,7 @@ export function ProposalCard({
             disabled={submitting || busy}
             onClick={() => void handleConfirm()}
           >
-            {submitting ? '正在执行…' : write !== undefined ? '确认发送' : '确认执行'}
+            {submitting ? '正在执行…' : write !== undefined ? '确认发送' : draft !== undefined ? '保存到资料' : '确认执行'}
           </button>
           <button
             type="button"

@@ -10,11 +10,27 @@ import { ProductStore } from '../storage/product-store.js';
 import type { RoutineSchedule } from '../routines/schedule.js';
 import { describeSchedule } from '../routines/schedule.js';
 import type { BotService } from '../bots/service.js';
-import type { WorkspaceService, RoutineArguments } from '../bots/workspace.js';
+import type { LibraryNote, WorkspaceService, RoutineArguments } from '../bots/workspace.js';
 import type { TaskService } from './service.js';
 import type { MemoryService } from '../bots/memory.js';
+import type { LibraryService } from '../bots/library.js';
 import { instructionBound, repeatsQuote } from '../bots/action-guard.js';
+import { WAITING_FOR_ANSWER } from '../contracts/questions.js';
+import { LIBRARY_NOTE_CHARACTERS, LIBRARY_TITLE_CHARACTERS } from '../contracts/library-context.js';
+import type { LibraryRevisionRecord } from '../contracts/domain.js';
 import { MEMORY_FULL_MESSAGE, MEMORY_MAX_CHARACTERS, MEMORY_MAX_ENTRIES } from '../contracts/memory.js';
+
+const LIBRARY_CHANGED = '资料已被修改，草稿没有覆盖；请让助手按最新版本重写';
+const LIBRARY_DELETED = '资料已删除，草稿没有保存';
+const LIBRARY_DOCUMENT_KEPT = '上传的文档不能用草稿改写正文，可以另存为一份新资料';
+const LIBRARY_DRAFT_HANDLED = '用户已处理这张资料草稿卡，不要再次提议';
+export interface LibraryDraftInput { instruction: string; title: string; content: string; noteId?: string }
+const lineCount = (value: string) => value.split('\n').length;
+// An update replaces the whole text, so the card says so with line counts: lines a draft drops are not otherwise visible.
+const libraryDraftSummary = (title: string, update?: { nextRevision: number; baseLines: number; lines: number }) =>
+  update
+    ? `更新资料《${title}》为第 ${update.nextRevision} 版（替换全文：原 ${update.baseLines} 行 → ${update.lines} 行）`
+    : `存为资料《${title}》`;
 
 export type MemoryProposalResult =
   | { proposed: true; proposalId: string; summary: string }
@@ -72,6 +88,12 @@ export function proposalSummary(
   }
 
   if (tool === 'remember') return `记住：${typeof args.content === 'string' ? args.content : ''}`;
+  if (tool === 'library_write' && typeof args.title === 'string' && typeof args.content === 'string') {
+    const update = typeof args.baseRevision === 'number' && typeof args.baseLines === 'number'
+      ? { nextRevision: args.baseRevision + 1, baseLines: args.baseLines, lines: lineCount(args.content) }
+      : undefined;
+    return libraryDraftSummary(args.title, update);
+  }
   return '待确认操作';
 }
 
@@ -83,7 +105,8 @@ export class ProposalService {
     private bots?: BotService,
     private workspace?: WorkspaceService,
     private tasks?: TaskService,
-    private memory?: MemoryService
+    private memory?: MemoryService,
+    private library?: LibraryService
   ) {}
 
   get(proposalId: string): ActionProposal {
@@ -181,6 +204,28 @@ export class ProposalService {
         content, requestId: `proposal-remember:${proposal.proposalId}`, sourceTaskId: proposal.taskId,
       });
       result = { summary: `已记住：${saved.content}` };
+    } else if (proposal.tool === 'library_write') {
+      if (!this.library || !this.workspace || !this.bots) throw new AppError('资料服务不可用', 500);
+      const { title, content, noteId, baseRevision } = proposal.args;
+      if (typeof title !== 'string' || typeof content !== 'string') throw new AppError('资料草稿内容无效', 500);
+      if (this.bots.get(proposal.botId).status !== 'active') throw new AppError('请先恢复归档 Bot', 409);
+      if (typeof noteId === 'string') {
+        const current = this.store.get<LibraryNote>('bot-library', noteId);
+        if (!current || current.botId !== proposal.botId) return this.fail(proposal, LIBRARY_DELETED);
+        const revision = current.revision ?? 1;
+        // The note is written before the card is marked confirmed; after a crash in between, the retry finds its own
+        // write rather than a conflict.
+        const applied = revision === Number(baseRevision) + 1 && current.title === title && current.content === content;
+        // Otherwise the draft was written against the version the task saw; a newer version is the user's and is kept.
+        if (!applied && revision !== baseRevision) return this.fail(proposal, LIBRARY_CHANGED);
+        const updated = applied ? { title, revision } : this.library.update(proposal.botId, noteId, revision, { title, content });
+        result = { summary: `已更新资料《${updated.title}》为第 ${updated.revision} 版` };
+      } else {
+        const created = this.workspace.addLibrary(proposal.botId, {
+          title, content, requestId: `proposal-library:${proposal.proposalId}`,
+        });
+        result = { summary: `已存为资料《${created.title}》` };
+      }
     } else if (proposal.tool === 'delegate_to_bot') {
       if (!this.tasks || !this.bots) throw new AppError('交接服务不可用', 500);
       const botId = proposal.args.botId as string;
@@ -210,6 +255,54 @@ export class ProposalService {
     };
     this.store.put('action-proposal', proposal.proposalId, updated);
     return updated;
+  }
+
+  private fail(proposal: ActionProposal, error: string): ActionProposal {
+    const failed: ActionProposal = { ...proposal, status: 'failed', error, updatedAt: new Date().toISOString() };
+    this.store.put('action-proposal', proposal.proposalId, failed);
+    return failed;
+  }
+
+  /**
+   * A model-written Library draft (R2-09): only a card until the user confirms. An update names a note from the
+   * task's frozen snapshot, and the snapshot's revision, not the model, fixes the version it is based on.
+   */
+  proposeLibraryWrite(taskId: string, input: LibraryDraftInput): MemoryProposalResult {
+    const task = this.store.get<TaskRecord>('task', taskId);
+    if (!task) throw new AppError('任务不存在', 404);
+    if (task.status === 'cancelled' || task.messageRecalledAt) return { rejected: true, reason: TASK_STOPPED };
+    // The answer re-runs this request, which would make the draft a second time.
+    if (task.questionId) return { rejected: true, reason: WAITING_FOR_ANSWER };
+    if (!instructionBound(task.prompt, input.instruction)) return { rejected: true, reason: '动作指令必须摘自本轮用户消息' };
+    const title = input.title.trim();
+    const content = input.content;
+    if (!title || title.length > LIBRARY_TITLE_CHARACTERS || !content.trim() || content.length > LIBRARY_NOTE_CHARACTERS) {
+      return { rejected: true, reason: `资料名称需在 1–${LIBRARY_TITLE_CHARACTERS} 字、内容需在 1–${LIBRARY_NOTE_CHARACTERS} 字之间` };
+    }
+    const base = input.noteId ? task.librarySnapshot?.find(item => item.noteId === input.noteId) : undefined;
+    if (input.noteId && !base) return { rejected: true, reason: '只能更新本轮资料快照里的资料' };
+    // An uploaded PDF or Word note keeps the text taken from its file, so a draft cannot replace it.
+    if (base && this.store.get<LibraryNote>('bot-library', base.noteId)?.document) {
+      return { rejected: true, reason: LIBRARY_DOCUMENT_KEPT };
+    }
+    const baseText = base && this.store.get<LibraryRevisionRecord>('bot-library-rev', `${base.noteId}:${base.revision}`)?.content;
+    const args = {
+      title, content,
+      ...(base ? { noteId: base.noteId, baseRevision: base.revision, baseLines: lineCount(baseText ?? '') } : {}),
+    };
+    const own = this.listForTask(taskId).filter(p => p.tool === 'library_write');
+    // A replayed tool call carries the same arguments, so it finds its own card rather than counting as a second one.
+    const replayed = own.find(p => JSON.stringify(p.args) === JSON.stringify(args));
+    if (replayed) {
+      if (replayed.status !== 'pending') return { rejected: true, reason: LIBRARY_DRAFT_HANDLED };
+      return { proposed: true, proposalId: replayed.proposalId, summary: replayed.summary };
+    }
+    if (own.length > 0) return { rejected: true, reason: `本轮已有资料草稿（${own[0].summary}）正在等用户确认，不要再次提议` };
+    const proposal = this.create({
+      runId: task.runId, taskId, botId: task.botId, tool: 'library_write', args, instruction: input.instruction,
+      summary: proposalSummary('library_write', args, []),
+    });
+    return { proposed: true, proposalId: proposal.proposalId, summary: proposal.summary };
   }
 
   dismiss(proposalId: string): ActionProposal {

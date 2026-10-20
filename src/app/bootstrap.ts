@@ -103,7 +103,7 @@ export async function openApplication(options: AppOptions) {
     deliverables.backfill(tasks.list());
     const handoffs = new HandoffService(store, tasks, bots, capabilities, task => router.route(task));
     const memory = new MemoryService(store, bots);
-    const proposals = new ProposalService(store, bots, workspace, tasks, memory);
+    const proposals = new ProposalService(store, bots, workspace, tasks, memory, library);
     tasks.setProposalService(proposals);
     const questions = new QuestionService(store, tasks);
     const connectorPlugins = options.connectorPlugins ?? CONNECTOR_PLUGINS;

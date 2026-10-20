@@ -40,6 +40,7 @@ import { createConversationTool } from '../tools/conversation-tool.js';
 import { createWebTools } from '../tools/web-tools.js';
 import { createWeatherTool } from '../tools/weather-tool.js';
 import { createMemoryTool } from '../tools/memory-tool.js';
+import { createLibraryWriteTool } from '../tools/library-write-tool.js';
 import { createQuestionTool } from '../tools/question-tool.js';
 import type { QuestionService } from '../tasks/questions.js';
 import { WAITING_FOR_ANSWER } from '../contracts/questions.js';
@@ -547,6 +548,7 @@ export class PiAdapter implements RuntimePort {
       ...weatherTools,
       ...computerTools,
       createMemoryTool({ proposals }),
+      createLibraryWriteTool({ proposals }),
       ...(questions ? [createQuestionTool({ questions })] : []),
       ...(connectors ? createConnectorTools({ plugins: connectors.plugins, connectors: connectors.service, tasks, proposals }) : []),
     ];

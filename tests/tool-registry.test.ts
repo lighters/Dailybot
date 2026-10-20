@@ -26,6 +26,7 @@ describe('tool registry', () => {
       'run_command:local_exec',
       'propose_memory:internal_write',
       'ask_user:internal_write',
+      'library_write:internal_write',
     ]);
   });
 
@@ -37,7 +38,7 @@ describe('tool registry', () => {
 
   it('offers the main assistant in a live chat its full set', () => {
     expect(visible(task({ origin: 'chat' }), true)).toEqual([
-      'ask_user', 'create_bot', 'delegate_to_bot', 'library_read', 'library_search', 'manage_routine',
+      'ask_user', 'create_bot', 'delegate_to_bot', 'library_read', 'library_search', 'library_write', 'manage_routine',
       'propose_memory', 'run_command', 'search_conversations', 'weather_forecast',
     ]);
   });
@@ -50,7 +51,7 @@ describe('tool registry', () => {
   it('keeps bot creation and hand-off to the main assistant', () => {
     expect(visible(task({ origin: 'chat', botSnapshot: { isMain: false } as TaskRecord['botSnapshot'] }), true))
       .toEqual([
-        'ask_user', 'library_read', 'library_search', 'manage_routine', 'propose_memory', 'run_command',
+        'ask_user', 'library_read', 'library_search', 'library_write', 'manage_routine', 'propose_memory', 'run_command',
         'search_conversations', 'weather_forecast',
       ]);
   });

@@ -55,6 +55,7 @@ export const TOOL_SPECS: readonly ToolSpec[] = [
   { name: 'run_command', label: '运行命令', effect: 'local_exec', origins: ANY_ORIGIN, runs: 'live' },
   { name: 'propose_memory', label: '提议记忆', effect: 'internal_write', origins: USER_CHAT, runs: 'live' },
   { name: 'ask_user', label: '向你提问', effect: 'internal_write', origins: USER_CHAT, runs: 'live' },
+  { name: 'library_write', label: '写资料草稿', effect: 'internal_write', origins: USER_CHAT, runs: 'live' },
 ];
 
 export function connectorToolSpecs(plugins: readonly ConnectorPlugin[]): ToolSpec[] {
