@@ -245,3 +245,25 @@ describe('streaming assistant text (R1-02)', () => {
     }
   });
 });
+
+describe('reasoning leaked into reply text', () => {
+  it('streams only the part after an orphaned closing think tag', () => {
+    const deltas: { taskId: string; text: string }[] = [];
+    let handler: ((events: readonly AgentEvent[], context: Context) => Promise<void>) | undefined;
+    const stream: AgentEventStream = {
+      snapshot: {
+        type: 'snapshot', entries: [], tools: [], compactions: [], inbox: [], agent: {},
+        usage: { models: {}, tools: {} },
+      },
+      start(listener) {
+        handler = listener;
+      },
+      stop: async () => ({ reason: 'stopped' as const }),
+      closed: Promise.resolve({ reason: 'stopped' as const }),
+    };
+    projectSteps('task-leak', stream, () => {}, delta => deltas.push(delta));
+    const leaked = '不要说已经记住。instruction 被拒绝，再试一次</think>请点下方确认。';
+    void handler!([{ type: 'message_start', message: fauxAssistantMessage(fauxText(leaked)) }], BACKGROUND_CONTEXT);
+    expect(deltas).toEqual([{ taskId: 'task-leak', text: '请点下方确认。' }]);
+  });
+});

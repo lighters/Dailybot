@@ -1,5 +1,6 @@
 import type { AgentEventStream, EntryRecord } from '@earendil-works/pi-durable';
 import type { TaskStep } from '../contracts/events.js';
+import { visibleReplyText } from './reply-text.js';
 
 const LABELS: Readonly<Record<string, string>> = {
   library_search: '检索资料',
@@ -62,10 +63,12 @@ export function projectSteps(
   const contentBlocks = new Map<number, string>();
 
   const computeText = () =>
-    Array.from(contentBlocks.entries())
-      .sort((a, b) => a[0] - b[0])
-      .map(e => e[1])
-      .join('');
+    visibleReplyText(
+      Array.from(contentBlocks.entries())
+        .sort((a, b) => a[0] - b[0])
+        .map(e => e[1])
+        .join('')
+    );
 
   stream.start(async events => {
     for (const event of events) {

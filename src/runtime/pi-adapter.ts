@@ -34,6 +34,7 @@ import { fauxDelegationArgs } from '../bots/delegation-intent.js';
 import { decideAction, type GuardedAction } from '../bots/action-guard.js';
 import { ProposalService, proposalSummary } from '../tasks/proposals.js';
 import { buildConversationInstructions, buildModelInput } from './instructions.js';
+import { visibleReplyText } from './reply-text.js';
 import { createLibraryTools } from '../tools/library-tools.js';
 import { createWebTools } from '../tools/web-tools.js';
 import { createWeatherTool } from '../tools/weather-tool.js';
@@ -634,7 +635,8 @@ export class PiAdapter implements RuntimePort {
     let response = ''; let error = '';
     if (settled.status === 'done' && settled.type === 'input') {
       const entry = await conversation.commit(tx => tx.entry(AssistantEntry, settled.answer), context);
-      response = entry?.model?.flatMap(m => m.role === 'assistant' ? m.content.filter(c => c.type === 'text').map(c => c.text) : []).join('\n') ?? '';
+      const text = entry?.model?.flatMap(m => m.role === 'assistant' ? m.content.filter(c => c.type === 'text').map(c => c.text) : []);
+      response = visibleReplyText(text?.join('\n') ?? '');
       if (!response) error = '模型回复为空';
     } else {
       const detail = settled.detail;
