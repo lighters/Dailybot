@@ -17,7 +17,7 @@ async function page(viewport) {
 const d = await page({ width: 1280, height: 720 });
 await d.goto(base);
 await d.waitForSelector('.bot-item');
-await d.click('.bot-item >> text=研究助手');
+await d.click('.bot-item[aria-label^="打开 研究助手"]');
 await d.waitForSelector('.details-tabs');
 await d.click('.details-tabs >> text=资料');
 await d.waitForSelector('.library-panel .library-file-input', { state: 'attached' });
@@ -87,7 +87,7 @@ const m = await page({ width: 375, height: 812 });
 await m.goto(base);
 await m.waitForSelector('.bot-item');
 await m.click('.mobile-menu');
-await m.click('.bot-item >> text=研究助手');
+await m.click('.bot-item[aria-label^="打开 研究助手"]');
 await m.click('.bot-heading');
 await m.waitForSelector('.details-tabs');
 await m.click('.details-tabs >> text=资料');

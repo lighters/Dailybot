@@ -12,7 +12,7 @@ const d = await ctx.newPage();
 await d.addInitScript(() => localStorage.setItem('dailybot.onboarding.completed', 'true'));
 await d.goto(base);
 await d.waitForSelector('.bot-item');
-await d.click('.bot-item >> text=会议助手');
+await d.click('.bot-item[aria-label^="打开 会议助手"]');
 await d.waitForSelector('.deliverable-card');
 await d.click('.deliverable-card >> text=按此方式定时做');
 await d.waitForSelector('.routine-source-choice');

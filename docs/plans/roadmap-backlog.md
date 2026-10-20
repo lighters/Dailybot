@@ -426,3 +426,5 @@ interface ExecutionAttempt { attemptId; actionId; startedAt; finishedAt?; receip
 - **全量测试下 SIGKILL 演练偶发失败**：`computer-recovery`、`recovery.e2e`、`work-recovery` 在 `pnpm check` 并行负载下各失败过一次，单独运行稳定通过（有无当晚改动都一样）。怀疑是 worker 启动或等待超时偏紧。下一步：记录失败时的 stderr 与耗时，确认后再调整超时或把演练改为串行项目，不靠重跑掩盖。
 - **R2-10 / R2-11 / R2-12 / R5-07**：来自 [2026-10-20 调研](../research/2026-10-20-agent-products-and-frameworks.md)，见 ROADMAP 对应条目；R5-07 工作量最小，可先做。
 - **提问卡后续**：真实模型小型验收；“执行中暂停、回答后继续”（Pi 持久挂起点）的可行性评估。
+- **取证脚本跟不上界面**：2026-10-21 回归时 `scripts/e2e/` 里 e2e-memory、e2e-docs、e2e-results、e2e-unbind 还在找 10-19 改版前的选择器（`.details-tabs`、顶栏 `title="成果"`、默认打开的详情面板），今晚之前就已失效，不是今晚的回退；助手按钮的选择器已改为按无障碍名称（`aria-label^="打开 …"`），e2e-select、e2e-attach、e2e-routine 已恢复通过。下一步：把详情面板的打开改为点顶栏“计划 / 资料”入口。
+

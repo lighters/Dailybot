@@ -16,7 +16,7 @@ async function page(viewport) {
 const d = await page({ width: 1280, height: 720 });
 await d.goto(base);
 await d.waitForSelector('.bot-item');
-await d.click('.bot-item >> text=会议助手');
+await d.click('.bot-item[aria-label^="打开 会议助手"]');
 await d.waitForSelector('.deliverable-card');
 await d.click('.deliverable-card >> text=按此方式定时做');
 await d.waitForSelector('.routine-source-choice');
@@ -80,15 +80,15 @@ results.run = run
     }
   : 'not executed within 150 s';
 await d.waitForTimeout(800);
-await d.click('.bot-item >> text=Daily');
-await d.click('.bot-item >> text=会议助手');
+await d.click('.bot-item[aria-label^="打开 Daily"]');
+await d.click('.bot-item[aria-label^="打开 会议助手"]');
 await d.waitForTimeout(800);
 await d.screenshot({ path: `${out}/routine-source-run-desktop-20261018.png` });
 const m = await page({ width: 375, height: 812 });
 await m.goto(base);
 await m.waitForSelector('.bot-item');
 await m.click('.mobile-menu');
-await m.click('.bot-item >> text=会议助手');
+await m.click('.bot-item[aria-label^="打开 会议助手"]');
 await m.waitForSelector('.deliverable-card');
 await m.click('.deliverable-card >> text=按此方式定时做');
 await m.waitForSelector('.routine-source-choice');

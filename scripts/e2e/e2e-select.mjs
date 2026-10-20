@@ -24,7 +24,7 @@ for (const i of [1, 2, 3]) {
 const d = await page({ width: 1280, height: 720 });
 await d.goto(base);
 await d.waitForSelector('.bot-item');
-await d.click('.bot-item >> text=研究助手');
+await d.click('.bot-item[aria-label^="打开 研究助手"]');
 await d.waitForSelector('.library-context-line');
 await d.waitForFunction(() => /附带 3 篇/.test(document.querySelector('.library-context-line')?.textContent ?? ''));
 results.before = await d.$eval('.library-context-line', (e) => e.textContent);
@@ -70,7 +70,7 @@ const m = await page({ width: 375, height: 812 });
 await m.goto(base);
 await m.waitForSelector('.bot-item');
 await m.click('.mobile-menu');
-await m.click('.bot-item >> text=研究助手');
+await m.click('.bot-item[aria-label^="打开 研究助手"]');
 await m.waitForSelector('.library-context-adjust');
 await m.click('.library-context-adjust');
 await m.waitForSelector('.library-chooser');

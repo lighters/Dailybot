@@ -16,7 +16,7 @@ async function page(viewport) {
 const d = await page({ width: 1280, height: 720 });
 await d.goto(base);
 await d.waitForSelector('.bot-item');
-await d.click('.bot-item >> text=会议助手');
+await d.click('.bot-item[aria-label^="打开 会议助手"]');
 await d.waitForSelector('.details-tabs');
 results.emptyMemory = await d.$eval('.memory-section', (e) => e.textContent.includes('还没有记忆'));
 // 1. 记住 → proposal card; nothing saved yet.
@@ -82,7 +82,7 @@ const m = await page({ width: 375, height: 812 });
 await m.goto(base);
 await m.waitForSelector('.bot-item');
 await m.click('.mobile-menu');
-await m.click('.bot-item >> text=会议助手');
+await m.click('.bot-item[aria-label^="打开 会议助手"]');
 await m.waitForSelector('.proposal-card');
 await m.$eval('.proposal-card', (e) => e.scrollIntoView({ block: 'center' }));
 await m.waitForTimeout(300);
