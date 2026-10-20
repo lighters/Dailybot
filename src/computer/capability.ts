@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import { existsSync, realpathSync } from 'node:fs';
 import { isAbsolute, join, normalize, resolve } from 'node:path';
 import { AppError, type TaskRecord } from '../contracts/domain.js';
@@ -155,7 +155,7 @@ export class ComputerCapability {
     const run = this.deps.store.transaction(() => {
       this.deps.store.db
         .prepare('INSERT INTO capability_calls(id, run_id, name, status, created_at) VALUES (?, ?, ?, ?, ?)')
-        .run(randomUUID(), task.runId, CALL_NAME, 'started', now.toISOString());
+        .run(id, task.runId, CALL_NAME, 'started', now.toISOString());
       return this.commands.insertOnce({
         id,
         taskId: task.taskId,
@@ -253,6 +253,7 @@ export class ComputerCapability {
 
   private changed(run: Pick<CommandRun, 'id' | 'botId' | 'taskId'>) {
     const current = this.commands.get(run.id);
+    if (current && TERMINAL_STATUSES.includes(current.status)) this.settleCall(current);
     this.deps.store.appendEvent({
       type: 'command.updated',
       botId: this.chatBotId(run),
@@ -299,7 +300,6 @@ export class ComputerCapability {
         output: result.startFailed ? COMMAND_ERRORS.startFailed : result.output,
         outputTruncated: result.outputTruncated,
       });
-      this.settleCall(run, status);
       this.changed(run);
     });
     this.queue = work.catch(() => undefined);
@@ -309,13 +309,10 @@ export class ComputerCapability {
     });
   }
 
-  private settleCall(run: CommandRun, status: CommandStatus) {
+  private settleCall(run: CommandRun) {
     this.deps.store.db
-      .prepare(
-        `UPDATE capability_calls SET status = ? WHERE id = (
-          SELECT id FROM capability_calls WHERE run_id = ? AND name = ? AND status = 'started' ORDER BY created_at LIMIT 1)`
-      )
-      .run(status === 'succeeded' ? 'succeeded' : 'failed', run.runId, CALL_NAME);
+      .prepare("UPDATE capability_calls SET status = ? WHERE id = ? AND status = 'started'")
+      .run(run.status === 'succeeded' ? 'succeeded' : 'failed', run.id);
   }
 
   private cancel(id: string) {
@@ -391,7 +388,6 @@ export class ComputerCapability {
         }
       }
       if (this.commands.transition(run.id, ['running'], 'outcome_unknown', { finishedAt: new Date().toISOString() })) {
-        this.settleCall(run, 'outcome_unknown');
         this.changed(run);
       }
     }
