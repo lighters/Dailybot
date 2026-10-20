@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { ProductStore } from '../src/storage/product-store.js';
 import { FileCredentials } from '../src/models/credentials.js';
+import type { ConnectorFetch } from '../src/connectors/framework/http.js';
 import { ConnectorService, frozenConnectorGrants } from '../src/connectors/framework/service.js';
 import { DEMO_REPOS as REPOS, DEMO_TOKEN as TOKEN, demoFetch, demoPlugin } from './fixtures/demo-connector.js';
 
@@ -72,6 +73,19 @@ describe('connector service', () => {
     await service.setGrant('bot-1', 'demo', ['acme/widgets']);
     service.markNeedsReauth('demo');
     expect(service.catalog()[0].install?.status).toBe('needs_reauth');
+    expect(frozenConnectorGrants(store, 'bot-1')).toEqual([]);
+  });
+
+  it('a token for another account starts without the old grants', async () => {
+    await open().install('demo', { token: TOKEN });
+    await open().setGrant('bot-1', 'demo', ['acme/widgets']);
+    await open().install('demo', { token: 'same-account-again' });
+    expect(frozenConnectorGrants(store, 'bot-1')).toHaveLength(1);
+    const other: ConnectorFetch = async input => new Response(
+      JSON.stringify(new URL(input).pathname === '/user' ? { login: 'someone-else' } : []),
+      { headers: { 'content-type': 'application/json' } }
+    );
+    await open(other).install('demo', { token: 'other-token' });
     expect(frozenConnectorGrants(store, 'bot-1')).toEqual([]);
   });
 

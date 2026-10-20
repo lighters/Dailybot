@@ -167,6 +167,40 @@ describe('connectors end to end', () => {
     await server.close();
   });
 
+  it('a repository revoked while a task runs is refused on its next read', async () => {
+    const handle = fake();
+    let revoke: () => Promise<unknown> = async () => undefined;
+    const revokeThenRead: FauxResponseFactory = async context => {
+      const last = context.messages.at(-1);
+      if (last?.role === 'toolResult') results.push(last.content.map(p => (p.type === 'text' ? p.text : '')).join(''));
+      await revoke();
+      return fauxAssistantMessage(fauxToolCall('demo_list_issues', { repo: 'acme/widgets' }, { id: 'c-revoked' }), {
+        stopReason: 'toolUse',
+      });
+    };
+    handle.appendResponses([call('demo_list_issues', { repo: 'acme/widgets' }), revokeThenRead, say('读不到了')]);
+    const application = await open(handle);
+    const { server, main } = await installAndGrant(application);
+    revoke = () => application.connectors.setGrant(main.botId, 'demo', []);
+    await send(application, main.botId, '看看 acme/widgets 有哪些 issue');
+    expect(results[0]).toContain('登录页白屏');
+    expect(results[1]).toContain('没有授权给当前助手');
+    await server.close();
+  });
+
+  it('caps the write cards one request can leave waiting', async () => {
+    const handle = fake();
+    const comment = (body: string) =>
+      call('demo_comment', { repo: 'acme/widgets', number: 1, body, instruction: COMMENT_PROMPT });
+    handle.appendResponses([comment('一'), comment('二'), comment('三'), comment('四'), say('好了')]);
+    const application = await open(handle);
+    const { server, main } = await installAndGrant(application);
+    const task = await send(application, main.botId, COMMENT_PROMPT);
+    expect(application.proposals.listForTask(task.taskId)).toHaveLength(3);
+    expect(results[3]).toContain('张写入确认卡等你处理');
+    await server.close();
+  });
+
   it('two confirms racing still send once', async () => {
     const handle = fake();
     handle.appendResponses([

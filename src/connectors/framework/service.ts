@@ -112,6 +112,8 @@ export class ConnectorService {
     await this.secrets.modify(id, async () => ({ type: 'api_key', key: token }));
     const now = new Date().toISOString();
     const previous = this.installed(id);
+    // Grants were checked against the old account's access; a different account starts with none.
+    if (previous && previous.account.login !== account.login) this.removeGrants(id);
     const install: ConnectorInstall = {
       connectorId: id,
       account,
@@ -129,10 +131,19 @@ export class ConnectorService {
     await this.secrets.delete(id);
     this.store.transaction(() => {
       this.store.remove(CONNECTOR_INSTALL, id);
-      for (const grant of this.store.list<ConnectorGrant>(CONNECTOR_GRANT).filter(g => g.connectorId === id)) {
-        this.store.remove(CONNECTOR_GRANT, grantId(grant.botId, id));
-      }
+      this.removeGrants(id);
     });
+  }
+
+  private removeGrants(id: string): void {
+    for (const grant of this.store.list<ConnectorGrant>(CONNECTOR_GRANT).filter(g => g.connectorId === id)) {
+      this.store.remove(CONNECTOR_GRANT, grantId(grant.botId, id));
+    }
+  }
+
+  /** Still granted right now: a running task may use less than it was admitted with, never more. */
+  grantedNow(botId: string, id: string, repo: string): boolean {
+    return frozenConnectorGrants(this.store, botId).some(g => g.connectorId === id && g.resources.includes(repo));
   }
 
   markNeedsReauth(id: string): void {

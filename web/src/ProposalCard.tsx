@@ -92,11 +92,15 @@ export function ProposalCard({
   const isConfirmed = proposal.status === 'confirmed';
   const isDismissed = proposal.status === 'dismissed';
   const toolLabel = TOOL_LABELS[proposal.tool] ?? '操作提议';
-  const statusLabel = STATUS_LABELS[proposal.status] ?? proposal.status;
+  // A confirmed write without a receipt has not been shown to have happened; it must not read as done.
+  const unsettled = write !== undefined && isConfirmed && Boolean(proposal.actionId) && !proposal.result?.url;
+  const sending = unsettled && proposal.result?.summary === '正在发送';
+  const statusLabel = sending ? '正在发送' : unsettled ? '结果待核对' : STATUS_LABELS[proposal.status] ?? proposal.status;
+  const statusClass = unsettled ? 'status-unsettled' : `status-${proposal.status}`;
 
   return (
     <article
-      className={`proposal-card status-${proposal.status}`}
+      className={`proposal-card ${statusClass}`}
       aria-label={`${toolLabel} · ${statusLabel}`}
     >
       <header className="proposal-card-header">
@@ -104,7 +108,7 @@ export function ProposalCard({
           <Icon name="spark" />
           {toolLabel}
         </span>
-        <span className={`proposal-status-badge status-${proposal.status}`}>
+        <span className={`proposal-status-badge ${statusClass}`}>
           {statusLabel}
         </span>
       </header>
@@ -143,7 +147,7 @@ export function ProposalCard({
       {isConfirmed && proposal.result && (
         <footer className="proposal-result">
           <div className="proposal-result-heading">
-            <Icon name="check" />
+            {!unsettled && <Icon name="check" />}
             <span>{proposal.result.summary}</span>
           </div>
           {proposal.result.url && (
@@ -151,7 +155,7 @@ export function ProposalCard({
               查看 <Icon name="arrow" />
             </a>
           )}
-          {write !== undefined && !proposal.result.url && proposal.actionId && (
+          {unsettled && !sending && (
             <button type="button" className="proposal-open-bot" disabled={submitting} onClick={() => void handleReconcile()}>
               核对结果
             </button>

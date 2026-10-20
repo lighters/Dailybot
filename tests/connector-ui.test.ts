@@ -74,6 +74,8 @@ describe('connector write card', () => {
     expect(sent).not.toContain('核对结果');
     const unknown = render({ ...card, status: 'confirmed', actionId: 'a1', result: { summary: '结果不确定：可能已经发送，正在核对' } });
     expect(unknown).toContain('核对结果');
+    expect(unknown).toContain('结果待核对');
+    expect(unknown).not.toContain('已确认');
     const failed = render({ ...card, status: 'failed', error: '令牌没有这项权限，或仓库不允许访问' });
     expect(failed).toContain('令牌没有这项权限');
   });
