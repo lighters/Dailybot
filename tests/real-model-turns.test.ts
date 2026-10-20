@@ -127,6 +127,8 @@ describe('recorded real-model turns', () => {
     const want = recorded.expect;
 
     expect(task.status, task.error).toBe('succeeded');
+    // A host that stopped asking the model early would otherwise pass with recorded turns left unused.
+    expect(handle.getPendingResponseCount()).toBe(0);
     checkWords(offered.join(' '), want.tools, 'offered tools');
     checkWords(system.join('\n'), want.instructions, 'instructions');
     if (want.results) expect(results.map(outcome)).toEqual(want.results);

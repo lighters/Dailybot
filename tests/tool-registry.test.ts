@@ -50,6 +50,20 @@ describe('tool registry', () => {
       .toEqual(['library_read', 'library_search', 'manage_routine', 'propose_memory', 'run_command', 'weather_forecast']);
   });
 
+  it('treats a task without an origin as the user chat', () => {
+    expect(visible(task({}), true)).toEqual(visible(task({ origin: 'chat' }), true));
+  });
+
+  it('gives a scheduled run read tools and commands, but nothing that changes Dailybot', () => {
+    expect(visible(task({ origin: 'routine' }), true))
+      .toEqual(['library_read', 'library_search', 'run_command', 'weather_forecast']);
+  });
+
+  it('keeps plan and Bot tools in an offline chat', () => {
+    expect(visible(task({ origin: 'chat' }), false))
+      .toEqual(['create_bot', 'delegate_to_bot', 'library_read', 'library_search', 'manage_routine', 'simulate_work']);
+  });
+
   it('gives reply retries and summaries no tools', () => {
     expect(visible(task({ origin: 'reply' }), true)).toEqual([]);
     expect(visible(task({ origin: 'summary' }), false)).toEqual([]);
