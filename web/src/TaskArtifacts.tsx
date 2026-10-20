@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { TaskRecord } from '../../src/contracts/domain';
+import { api } from './api';
 
 const COPY_FEEDBACK_MS = 2000;
 export type CopyState = 'idle' | 'copied' | 'failed';
@@ -41,13 +42,31 @@ export function TaskArtifactLink({ task }: { task: TaskRecord }) {
   );
 }
 
-export function TaskLibrarySnapshot({ task }: { task: TaskRecord }) {
+export function TaskLibrarySnapshot({ task: listed }: { task: TaskRecord }) {
+  // The chat lists notes without their text; opening the snapshot reads the task once to show it.
+  const [full, setFull] = useState<TaskRecord>();
+  const [loadError, setLoadError] = useState('');
+  const [loading, setLoading] = useState(false);
+  const task = full?.taskId === listed.taskId ? full : listed;
   if (!task.libraryContext?.length) return null;
   // The snapshot can hold more notes than were attached; the assistant may still search those.
   const attached = new Set(task.libraryContext.map(note => note.id));
   const searchable = (task.librarySnapshot ?? []).filter(note => !attached.has(note.noteId));
+  const load = (open: boolean) => {
+    if (!open || loading || !task.libraryContext?.some(note => note.omitted)) return;
+    setLoading(true);
+    setLoadError('');
+    api<TaskRecord>(`/api/tasks/${encodeURIComponent(task.taskId)}`)
+      .then(setFull)
+      .catch(() => setLoadError('资料内容读取失败，请稍后再展开'))
+      .finally(() => setLoading(false));
+  };
   return (
-    <details className="task-library-snapshot">
+    <details
+      className="task-library-snapshot"
+      // Each note is a nested <details> whose toggle bubbles here; only the snapshot's own opening loads.
+      onToggle={event => event.target === event.currentTarget && load(event.currentTarget.open)}
+    >
       <summary>
         输入资料快照 <span>{task.libraryContext.length}</span>
       </summary>
@@ -65,7 +84,7 @@ export function TaskLibrarySnapshot({ task }: { task: TaskRecord }) {
             </span>
           </summary>
           {note.fileName && <small>{note.fileName}</small>}
-          <pre>{note.content}</pre>
+          {note.omitted ? <p>{loadError || '正在读取…'}</p> : <pre>{note.content}</pre>}
         </details>
       ))}
     </details>

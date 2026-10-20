@@ -45,6 +45,8 @@ export interface TaskRecord {
     id: string; title: string; content: string; revision?: number; fileName?: string; truncated?: boolean;
     /** Given with this message only; never part of the Bot's Library. */
     attachment?: boolean;
+    /** Chat listings leave the text out (content is empty); GET /api/tasks/:id has it. */
+    omitted?: true;
   }[];
   origin?: 'chat' | 'routine' | 'reply' | 'delegation' | 'summary';
   parentTaskId?: string;

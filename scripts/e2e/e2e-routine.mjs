@@ -67,13 +67,15 @@ for (let i = 0; i < 150; i++) {
   if (run) break;
   await d.waitForTimeout(1000);
 }
+// /chat lists tasks without model-only contexts and note text (presentChatTask); the task itself has them.
+const runFull = run ? await (await fetch(`${base}/api/tasks/${run.taskId}`)).json() : undefined;
 results.run = run
   ? {
       status: run.status,
-      history: run.history,
-      sourceContext: run.sourceContext,
-      libraryContext: run.libraryContext?.map((n) => ({ title: n.title, revision: n.revision, content: n.content })),
-      summarySnapshot: run.summarySnapshot ?? null,
+      history: runFull.history,
+      sourceContext: runFull.sourceContext,
+      libraryContext: runFull.libraryContext?.map((n) => ({ title: n.title, revision: n.revision, content: n.content })),
+      summarySnapshot: runFull.summarySnapshot ?? null,
       response: run.response,
     }
   : 'not executed within 150 s';

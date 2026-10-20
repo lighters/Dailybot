@@ -91,7 +91,6 @@ const routineSourceSchema = {
     title: { type: 'string', minLength: 1, maxLength: 60 },
   },
 };
-/** Resolves dist/web from this module's own location, so the host works from any payload directory and working directory. */
 // Tasks leave the host without their frozen history (no client reads it, and it may quote a recalled message);
 // a task whose message was recalled also leaves without its request text.
 function presentTask(task: TaskRecord): TaskRecord {
@@ -101,6 +100,17 @@ function presentTask(task: TaskRecord): TaskRecord {
   return { ...rest, history: [], prompt: '' };
 }
 
+/**
+ * A task as the chat lists it. Every update event reloads the chat, and frozen note text made a 100-task chat about
+ * 1.5 MB per reload; the chat only needs note titles until a snapshot is opened, and never the model-only contexts.
+ */
+function presentChatTask(task: TaskRecord): TaskRecord {
+  const { sourceContext: _s, summarySnapshot: _m, routineContext: _r, delegationContext: _d, memoryContext: _c, ...rest } =
+    presentTask(task);
+  return { ...rest, libraryContext: rest.libraryContext?.map(note => ({ ...note, content: '', omitted: true as const })) };
+}
+
+/** Resolves dist/web from this module's own location, so the host works from any payload directory and working directory. */
 export function webRootFor(moduleUrl: string): string {
   const moduleDir = dirname(fileURLToPath(moduleUrl));
   const compiled = basename(resolve(moduleDir, '..')) === 'server';
@@ -330,8 +340,8 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
     return {
       bot,
       messages,
-      tasks: tasks.map(presentTask),
-      delegatedTasks: delegatedTasks.map(presentTask),
+      tasks: tasks.map(presentChatTask),
+      delegatedTasks: delegatedTasks.map(presentChatTask),
       proposals,
       questions,
       commands,

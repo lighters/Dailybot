@@ -505,3 +505,7 @@ sqlite3 "$GATEWAY_DATA_DIR/gateway.sqlite" ".backup '/var/backups/dailybot-gatew
 - `DELETE /api/models/free`：断开并清除本机令牌，网关不可达时同样可以断开。
 
 免费模型只在自动选型的其他候选都不可用时作为最后兜底。当日用户额度用完后，路由在上海自然日内不再选它；网关暂停或全局额度用完时，路由 15 分钟后重试。验收状态见 [免费模型验收记录](free-model-acceptance.md)，网关尚未部署。
+
+## 聊天接口的体积（2026-10-21）
+
+`GET /api/bots/:id/chat` 列出任务时不带模型才用的上下文（上一版成果、对话摘要、计划与交办上下文、记忆），每篇冻结资料只带标题、版本、截断标记，正文为空并标 `omitted: true`；完整任务用 `GET /api/tasks/:id`。100 个任务、每个 6 篇资料的聊天从每次刷新约 1.49 MB 降到约 0.29 MB。取证脚本要读这些字段时先找到任务，再读 `/api/tasks/:id`。

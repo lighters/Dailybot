@@ -48,9 +48,11 @@ for (let i = 0; i < 40; i++) {
   if (run && run.status === 'succeeded') break;
   await d.waitForTimeout(500);
 }
+// /chat lists tasks without model-only contexts and note text (presentChatTask); the task itself has them.
+const runFull = run ? await (await fetch(`${base}/api/tasks/${run.taskId}`)).json() : undefined;
 results.task = {
   status: run?.status,
-  memoryContext: run?.memoryContext,
+  memoryContext: runFull?.memoryContext,
   replyMentions: run?.response?.includes('已参考 1 条记忆'),
 };
 await d.click('.memory-entry button[aria-label="编辑记忆"]');
