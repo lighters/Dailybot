@@ -539,7 +539,7 @@ button:hover:not(:disabled){background-color:var(--surface-2)}
 .scheduled-chat-context{margin:0 0 11px 5px}
 .scheduled-message.user{margin-left:0;max-width:100%}
 .scheduled-message.user .message-label{justify-content:flex-start;color:var(--text-3);margin-right:0}
-.scheduled-message.user .message-body{margin-left:0;background:var(--accent-soft);border-color:var(--accent-line)}
+.scheduled-message.user .message-body{margin-left:0;background:var(--accent-soft);border-color:var(--accent-line);color:var(--text)}
 .scheduled-message:focus{outline:2px solid #168a8333;outline-offset:8px;border-radius:16px}
 .scheduled-chat-context .routine-execution{margin:0 0 4px}
 .scheduled-chat-context .task-outcome{font-size:10px}
@@ -633,7 +633,7 @@ button:hover:not(:disabled){background-color:var(--surface-2)}
 .delegated-task-label{font-size:10px;color:var(--accent-text);line-height:1.7;margin:8px 0}
 .delegated-message.user{margin-left:0;max-width:100%}
 .delegated-message.user .message-label{justify-content:flex-start;color:var(--accent-text)}
-.delegated-message.user .message-body{margin-left:0;background:var(--accent-soft);border-color:var(--accent-line)}
+.delegated-message.user .message-body{margin-left:0;background:var(--accent-soft);border-color:var(--accent-line);color:var(--text)}
 @media(max-width:800px){
   .delegation-picker{padding:12px;max-height:43dvh}
   .delegation-picker select,.delegation-picker textarea{font-size:13px}
