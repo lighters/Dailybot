@@ -43,12 +43,18 @@ export function TaskArtifactLink({ task }: { task: TaskRecord }) {
 
 export function TaskLibrarySnapshot({ task }: { task: TaskRecord }) {
   if (!task.libraryContext?.length) return null;
+  // The snapshot can hold more notes than were attached; the assistant may still search those.
+  const attached = new Set(task.libraryContext.map(note => note.id));
+  const searchable = (task.librarySnapshot ?? []).filter(note => !attached.has(note.noteId));
   return (
     <details className="task-library-snapshot">
       <summary>
         输入资料快照 <span>{task.libraryContext.length}</span>
       </summary>
       <p>保留提交任务时的内容与版本。资料是背景信息，结论仍需核对。</p>
+      {searchable.length > 0 && (
+        <p>另有 {searchable.length} 篇资料可供助手检索：{searchable.map(note => note.title).join('、')}</p>
+      )}
       {task.libraryContext.map(note => (
         <details className="snapshot-note" key={note.id}>
           <summary>

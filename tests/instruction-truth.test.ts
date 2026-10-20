@@ -140,3 +140,55 @@ test('with run_command the limits no longer deny shell commands, for chat and de
     expect(text).not.toContain('也不能执行外部写入或未开放的工具');
   }
 });
+
+test('a memory card may only be announced after the tool proposed one', () => {
+  const task = chatTask('请把“蓝鲸”记为我的代号');
+  const text = buildConversationInstructions({ ...BASE, task, hasMemoryProposal: true, toolNames: ['propose_memory'] });
+  expect(text).toContain('propose_memory 返回 proposed 后');
+  expect(text).toContain('没有生成确认卡');
+});
+
+test('the model is told the real execution mode and where a command is approved', () => {
+  const task = chatTask('帮我安装企微 CLI');
+  const base = { ...BASE, task, hasComputer: true, toolNames: ['run_command'] };
+  const ask = buildConversationInstructions({ ...base, computerMode: 'ask' });
+  expect(ask).toContain('当前本机执行设置：每次询问');
+  expect(ask).toContain('允许一次');
+  expect(ask).toContain('这台 Mac 的 Dailybot 窗口');
+  expect(ask).toContain('不是在终端里确认，也不是只授权一次');
+  const always = buildConversationInstructions({ ...base, computerMode: 'always' });
+  expect(always).toContain('当前本机执行设置：始终允许');
+  expect(always).toContain('高风险命令仍会出现命令卡');
+  const off = buildConversationInstructions({ ...base, computerMode: 'off' });
+  expect(off).toContain('当前本机执行设置：已关闭');
+  expect(off).toContain('设置 → 电脑');
+  for (const text of [ask, always, off]) expect(text).toContain('能运行命令不等于已登录');
+});
+
+test('a requested document is written in the reply, not to a file through a command', () => {
+  const task = chatTask('请制作一份可下载的 Markdown 周报');
+  const text = buildConversationInstructions({ ...BASE, task, hasComputer: true, computerMode: 'ask', toolNames: ['run_command'] });
+  expect(text).toContain('直接在回复里写出完整内容');
+  expect(text).toContain('不要用 run_command 写文件');
+});
+
+test('earlier "not supported" replies in history do not replace calling the tool', () => {
+  const task = chatTask('请创建一次性提醒');
+  const text = buildConversationInstructions({ ...BASE, task, toolNames: ['manage_routine'] });
+  expect(text).toContain('history 里说过的“不支持”“做不到”可能已经过时');
+  expect(text).toContain('以本次工具的实际返回为准');
+});
+
+test('the routine instruction names every supported schedule, including one-off plans', () => {
+  const task = chatTask('两分钟后提醒我一次');
+  const text = buildConversationInstructions({ ...BASE, task, toolNames: ['manage_routine'] });
+  expect(text).toContain('once（一次性');
+  expect(text).toContain('interval');
+  expect(text).toContain('calendar');
+});
+
+test('a confirmation card is only claimed when a tool call in this turn returned proposed', () => {
+  const task = chatTask('请创建一次性提醒');
+  const text = buildConversationInstructions({ ...BASE, task, toolNames: ['manage_routine'] });
+  expect(text).toContain('本轮没有调用工具，就不能说已生成待确认操作或已执行');
+});

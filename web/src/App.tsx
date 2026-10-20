@@ -30,6 +30,7 @@ import { LibraryChooser } from './LibraryChooser';
 import { AttachmentChips } from './AttachmentChips';
 import { ComposerMenu } from './ComposerMenu';
 import { RecallDialog } from './MessageActions';
+import { ChatFind } from './ChatFind';
 import { applyTheme, readTheme, saveTheme } from './theme';
 import type { CommandDecision } from '../../src/computer/capability.js';
 
@@ -44,6 +45,7 @@ const MOBILE_MAX_WIDTH = 800;
 export function App() {
   const [bots, setBots] = useState<BotDefinition[]>([]);
   const [selected, setSelected] = useState(localStorage.getItem('dailybot.selected') ?? '');
+  const [finding, setFinding] = useState(false);
   const selectedRef = useRef(selected); selectedRef.current = selected;
   const [chat, setChat] = useState<Chat>(); const [creating, setCreating] = useState(false); const [editing, setEditing] = useState(false);
   const [showAll, setShowAll] = useState(false);
@@ -438,7 +440,8 @@ export function App() {
     if (!pendingOpen || chat?.bot.botId !== pendingOpen.botId) return;
     const message = document.getElementById(`task-message-${pendingOpen.taskId}-assistant`);
     if (!message) return;
-    message.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    // A long result is read from its title; centring it opened the panel mid-text.
+    message.scrollIntoView({ behavior: 'smooth', block: 'start' });
     message.focus({ preventScroll: true });
     setPendingOpen(undefined);
   }, [chat, pendingOpen]);
@@ -482,7 +485,7 @@ export function App() {
       return;
     }
     if (window.innerWidth <= MOBILE_MAX_WIDTH) setDetailsOpen(false);
-    message.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    message.scrollIntoView({ behavior: 'smooth', block: 'start' });
     message.focus({ preventScroll: true });
   }
   async function retryReply(id: string) {
@@ -539,6 +542,18 @@ export function App() {
     };
     window.addEventListener('keydown', escape);
     return () => window.removeEventListener('keydown', escape);
+  }, []);
+  useEffect(() => {
+    // ⌘F / Ctrl+F finds in the open chat instead of the page; the find bar handles Escape itself.
+    const openFind = (event: KeyboardEvent) => {
+      if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== 'f' || event.isComposing) return;
+      // Without a chat on screen there is nothing to search; leave the browser's own find alone.
+      if (!messagesBox.current?.isConnected) return;
+      event.preventDefault();
+      setFinding(true);
+    };
+    window.addEventListener('keydown', openFind);
+    return () => window.removeEventListener('keydown', openFind);
   }, []);
   useEffect(() => {
     const follow = () => setSettings(settingsSectionFromHash(location.hash));
@@ -611,6 +626,7 @@ export function App() {
         void addLibraryFile(file);
       }}
     >
+      {finding && <ChatFind key={selected} container={messagesBox} onClose={() => setFinding(false)} />}
       <div className="messages" aria-live="polite" ref={messagesBox} onScroll={onMessagesScroll}>
         {current && chat?.bot.botId === selected && (
           <ChatMessages

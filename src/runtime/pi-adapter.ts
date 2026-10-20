@@ -34,6 +34,7 @@ import { fauxDelegationArgs } from '../bots/delegation-intent.js';
 import { decideAction, type GuardedAction } from '../bots/action-guard.js';
 import { ProposalService, proposalSummary } from '../tasks/proposals.js';
 import { buildConversationInstructions, buildModelInput } from './instructions.js';
+import { visibleReplyText } from './reply-text.js';
 import { createLibraryTools } from '../tools/library-tools.js';
 import { createWebTools } from '../tools/web-tools.js';
 import { createWeatherTool } from '../tools/weather-tool.js';
@@ -41,6 +42,7 @@ import { createMemoryTool } from '../tools/memory-tool.js';
 import type { WeatherCapability } from '../capabilities/weather.js';
 import { createComputerTool } from '../tools/computer-tool.js';
 import type { ComputerCapability } from '../computer/capability.js';
+import { readComputerSettings } from '../computer/settings.js';
 import type { WebCapability } from '../capabilities/web.js';
 import type { SearchProvider } from '../connectors/search.js';
 
@@ -592,6 +594,7 @@ export class PiAdapter implements RuntimePort {
         hasSearchProvider: this.hasSearchProvider,
         hasWeather: tools.some(t => t.name === 'weather_forecast'),
         hasComputer: tools.some(t => t.name === 'run_command'),
+        computerMode: readComputerSettings(this.store).execution,
         hasMemoryProposal: tools.some(t => t.name === 'propose_memory'),
         toolNames: tools.map(t => t.name),
       });
@@ -634,7 +637,8 @@ export class PiAdapter implements RuntimePort {
     let response = ''; let error = '';
     if (settled.status === 'done' && settled.type === 'input') {
       const entry = await conversation.commit(tx => tx.entry(AssistantEntry, settled.answer), context);
-      response = entry?.model?.flatMap(m => m.role === 'assistant' ? m.content.filter(c => c.type === 'text').map(c => c.text) : []).join('\n') ?? '';
+      const text = entry?.model?.flatMap(m => m.role === 'assistant' ? m.content.filter(c => c.type === 'text').map(c => c.text) : []);
+      response = visibleReplyText(text?.join('\n') ?? '');
       if (!response) error = '模型回复为空';
     } else {
       const detail = settled.detail;

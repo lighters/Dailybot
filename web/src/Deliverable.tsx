@@ -1,6 +1,10 @@
+import { useState } from 'react';
 import type { TaskRecord } from '../../src/contracts/domain';
-import { deliverableTitle, isDeliverable, type Deliverable } from '../../src/contracts/deliverable';
+import { deliverableFileName, deliverableTitle, isDeliverable, type Deliverable } from '../../src/contracts/deliverable';
 import { CopyResultButton } from './TaskArtifacts';
+
+// The page cannot see whether or where the browser saved the file, so the note only names it.
+const DOWNLOAD_STARTED = (fileName: string) => `下载文件名：「${fileName}」，保存位置以浏览器或系统设置为准`;
 
 type DeliverableCardProps = {
   task: TaskRecord;
@@ -10,21 +14,25 @@ type DeliverableCardProps = {
 };
 
 export function DeliverableCard({ task, deliverable, onSchedule, onRevise }: DeliverableCardProps) {
+  const [downloaded, setDownloaded] = useState<string>();
   const response = task.response;
   // A saved-plan confirmation already has its plan receipt; it is not a result to hand over.
   if (task.routineResult) return null;
   if (task.status !== 'succeeded' || !response?.trim() || !isDeliverable(response)) return null;
+  const title = deliverableTitle(response);
+  const fileName = deliverableFileName(title, deliverable?.version ?? 1, new Date(task.updatedAt));
+  const taskPath = `/api/tasks/${encodeURIComponent(task.taskId)}`;
   return (
     <div className="deliverable-card">
       <div className="deliverable-heading">
         <span className="deliverable-kind">成果</span>
-        <strong>{deliverableTitle(response)}</strong>
+        <strong>{title}</strong>
         {deliverable && deliverable.version > 1 && <span className="deliverable-version">第 {deliverable.version} 版</span>}
         <span className="deliverable-size">{response.length} 字</span>
       </div>
       <div className="task-artifact-actions">
         <CopyResultButton text={response} />
-        <a className="task-artifact-link" href={`/api/tasks/${encodeURIComponent(task.taskId)}/artifact`} download>
+        <a className="task-artifact-link" href={`${taskPath}/artifact`} download={fileName} onClick={() => setDownloaded(fileName)}>
           下载 Markdown <span aria-hidden="true">↓</span>
         </a>
         {deliverable && onRevise && (
@@ -33,7 +41,9 @@ export function DeliverableCard({ task, deliverable, onSchedule, onRevise }: Del
         {onSchedule && (
           <button type="button" className="task-artifact-copy" onClick={() => onSchedule(task)}>按此方式定时做</button>
         )}
+        <a className="task-artifact-record" href={`${taskPath}/record`} download>导出工作记录</a>
       </div>
+      {downloaded && <p className="deliverable-download-note" role="status">{DOWNLOAD_STARTED(downloaded)}</p>}
     </div>
   );
 }
