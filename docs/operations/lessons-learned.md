@@ -224,5 +224,5 @@
 
 - 2026-10-19 reviewed-through: 650637c7c2c2ad5885977e2e66374ce38af005e6 · 审阅 55 个提交 · 修复 7 项 · PR https://github.com/lighters/Dailybot/pull/8
 - 2026-10-20 reviewed-through: d14ea2e1b651dc7f78d3cc09ce753d47d775516e · 审阅 69 个提交 · 修复 8 项 · PR https://github.com/lighters/Dailybot/pull/13
-- 2026-10-21 reviewed-through: 85e17fa374650e9ecbb63efff65f4fae58f5aa0c · 审阅 201 个提交 · 修复 9 项 · PR PRLINK
+- 2026-10-21 reviewed-through: 85e17fa374650e9ecbb63efff65f4fae58f5aa0c · 审阅 201 个提交 · 修复 9 项 · PR https://github.com/lighters/Dailybot/pull/16
 - 2026-10-21 备注：云端审阅环境是浅克隆，`d14ea2e..origin/main` 会因缺少历史而错算范围；先 `git fetch --unshallow origin main`，再用 `git merge-base --is-ancestor <上次 sha> origin/main` 确认起点。
