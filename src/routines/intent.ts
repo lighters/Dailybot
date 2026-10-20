@@ -8,7 +8,13 @@ export function singleRoutineReference(prompt:string):boolean {
 }
 /** Capability admission only; the real provider extracts structured schedule/tool arguments. */
 export function routineIntent(prompt: string): RoutineAction | undefined {
-  if (blockedByGuard('routine.create', prompt)) return;
+  const action = detectRoutineAction(prompt);
+  // The guard judges the action actually asked for: "创建…，不要修改其他计划" is still a create.
+  if (!action || blockedByGuard(`routine.${action}`, prompt)) return;
+  return action;
+}
+
+function detectRoutineAction(prompt: string): RoutineAction | undefined {
   const value = prompt.trim();
   const target = /(?:计划|定时|例行|routine|提醒)/iu.test(value);
   const command = /^(?:(?:请|帮我|麻烦你)\s*)*(?:暂停|恢复|删除|修改|调整)/u.test(value);
