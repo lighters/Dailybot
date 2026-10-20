@@ -144,3 +144,10 @@ outputs/side-panel-settings/*
 !outputs/side-panel-settings/settings-phone-dark.jpg
 !outputs/side-panel-settings/settings-updates-client-dark.png
 !outputs/side-panel-settings/settings-usage-light.png
+!outputs/message-recall/
+outputs/message-recall/*
+!outputs/message-recall/actions-desktop-light.jpg
+!outputs/message-recall/actions-phone-dark.jpg
+!outputs/message-recall/recall-dialog-phone-dark.jpg
+!outputs/message-recall/recalled-desktop-dark.jpg
+!outputs/message-recall/recalled-desktop-light.jpg
