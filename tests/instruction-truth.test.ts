@@ -171,3 +171,10 @@ test('a requested document is written in the reply, not to a file through a comm
   expect(text).toContain('直接在回复里写出完整内容');
   expect(text).toContain('不要用 run_command 写文件');
 });
+
+test('earlier "not supported" replies in history do not replace calling the tool', () => {
+  const task = chatTask('请创建一次性提醒');
+  const text = buildConversationInstructions({ ...BASE, task, toolNames: ['manage_routine'] });
+  expect(text).toContain('history 里说过的“不支持”“做不到”可能已经过时');
+  expect(text).toContain('以本次工具的实际返回为准');
+});
