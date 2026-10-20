@@ -34,6 +34,7 @@ async function main(): Promise<void> {
 
   mkdirSync(dataDir, { recursive: true });
   const store = new GatewayStore(join(dataDir, GATEWAY_DB_FILE));
+  store.recoverInterrupted();
   const server = createGatewayServer({ store, upstreamUrl: UPSTREAM_URL, upstreamKey, logger: { level: 'info' } });
 
   let closing = false;

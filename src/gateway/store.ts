@@ -95,7 +95,13 @@ export class GatewayStore {
     this.db = new DatabaseSync(path);
     this.db.exec('PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;');
     this.db.exec(SCHEMA);
-    // A pending row holds a concurrency slot; a crashed process can never settle it, so free it on start.
+  }
+
+  /**
+   * A pending row holds a concurrency slot; a crashed process can never settle it, so the gateway frees it on start.
+   * Only the gateway process calls this: the admin CLI opens the same file while requests are in flight.
+   */
+  recoverInterrupted(): void {
     this.db.prepare("UPDATE usage SET status = 'interrupted' WHERE status = 'pending'").run();
   }
 
