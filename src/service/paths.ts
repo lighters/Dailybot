@@ -3,6 +3,8 @@ import { join } from 'node:path';
 export const SERVICE_LABEL = 'com.dailybot.host';
 export const SERVICE_PORT = 4317;
 export const DEV_PORT = 4318;
+/** Ports tried, from SERVICE_PORT up, when another host (another macOS user's) already holds it. */
+export const SERVICE_PORT_RANGE = 20;
 export const THROTTLE_INTERVAL_SEC = 10;
 export const EXIT_TIMEOUT_SEC = 20;
 export const MIN_NODE_VERSION = '24.19.0';

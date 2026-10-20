@@ -156,10 +156,29 @@ test('install refuses when the data directory lock is held', async () => {
   }
 });
 
-test('install refuses when port 4317 belongs to another process', async () => {
+// Issue #2: one install per person. A second macOS user on the same Mac finds 4317 held by the first user's host.
+test('a busy 4317 moves the install to the next free port and the status reports it', async () => {
+  const manager = new ServiceManager(deps({ portInUse: async port => port === 4317 }));
+  const { status } = await manager.install(lanOff);
+  // 4318 is pnpm dev's port, so the next one is 4319.
+  expect(status.port).toBe(4319);
+  expect(readFileSync(servicePaths(home).plist, 'utf8')).toContain('<string>4319</string>');
+});
+
+test('install refuses only when every port in the range is busy', async () => {
   portBusy = true;
-  await expect(new ServiceManager(deps()).install(lanOff)).rejects.toThrow('端口 4317 已被其他程序占用');
+  await expect(new ServiceManager(deps()).install(lanOff)).rejects.toThrow('端口 4317–4336 都已被其他程序占用');
   expect(mutating()).toEqual([]);
+});
+
+test('a reinstall keeps the port the service was given, even once 4317 is free again', async () => {
+  let busy = true;
+  const manager = new ServiceManager(deps({ portInUse: async port => busy && port === 4317 }));
+  await manager.install(lanOff);
+  await manager.stop();
+  busy = false;
+  const again = await manager.install({ ...lanOff, lan: true });
+  expect(again.status.port).toBe(4319);
 });
 
 test('json install requires an explicit import choice', async () => {
@@ -366,7 +385,7 @@ test('a foreign port is reported before a held data lock', async () => {
   const lock = tryAcquireHostLock(dataDir);
   portBusy = true;
   try {
-    await expect(new ServiceManager(deps()).install(lanOff)).rejects.toThrow('端口 4317 已被其他程序占用');
+    await expect(new ServiceManager(deps()).install(lanOff)).rejects.toThrow('端口 4317–4336 都已被其他程序占用');
   } finally {
     lock?.release();
   }

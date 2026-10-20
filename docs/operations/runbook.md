@@ -87,7 +87,7 @@ pnpm build
 pnpm service install            # 可加 --lan 监听 0.0.0.0；默认只监听 127.0.0.1
 ```
 
-`install` 依次检查：已运行 `pnpm build`、Node 24.19+、端口 4317 空闲（或已由本服务占用）、数据目录没有被其他宿主占用，然后写入服务定义并启动。已安装且配置相同时不做改动，配置不同时重写并重启。服务定义只包含 Node 路径、仓库路径、`DAILYBOT_DATA_DIR`、`DAILYBOT_PORT`、`DAILYBOT_BIND_HOST`，不含任何凭据。
+`install` 依次检查：已运行 `pnpm build`、Node 24.19+、可用端口、数据目录没有被其他宿主占用，然后写入服务定义并启动。端口优先沿用服务定义里已有的端口，否则用 4317；被占用时（例如同一台 Mac 上另一个 macOS 用户的 Dailybot）依次尝试 4319–4336（跳过 `pnpm dev` 的 4318），实际端口写入服务定义并由 `pnpm service status` 显示，桌面客户端按状态里的端口打开。已安装且配置相同时不做改动，配置不同时重写并重启。服务定义只包含 Node 路径、仓库路径、`DAILYBOT_DATA_DIR`、`DAILYBOT_PORT`、`DAILYBOT_BIND_HOST`，不含任何凭据。
 
 两份数据互相独立：
 
@@ -144,7 +144,7 @@ pnpm service restart
 
 ### 常见错误
 
-- 端口 4317 已被其他程序占用：停止手动运行的 `pnpm start` 或其他占用者后重试（`lsof -nP -iTCP:4317 -sTCP:LISTEN` 可查占用进程）。
+- 端口 4317–4336 都已被其他程序占用：停止手动运行的 `pnpm start` 或其他占用者后重试（`lsof -nP -iTCP:4317 -sTCP:LISTEN` 可查占用进程）。只有 4317 被占用时，安装会自动改用下一个空闲端口，不再报错。
 - Dailybot 数据目录已由另一个宿主占用：有别的 Dailybot 进程正在使用服务数据目录，先停止它；不要手工删除 `host-lock.sqlite`。
 - 请先停止正在使用 .dailybot 的 pnpm dev：复制开发数据时源目录被 `pnpm dev` 持有，停止后重试，或传 `--no-import`。
 - 服务定义中的路径已失效：升级或删除 Node、移动仓库目录后出现在 `status` 的“问题”中，在新位置重新运行 `pnpm service install`。
