@@ -97,7 +97,7 @@ const GET_ISSUE = Type.Object({
     Type.Integer({
       minimum: 1,
       maximum: CONNECTOR_COMMENT_LIMIT,
-      description: `最多带几条评论（从最早开始），默认 ${DEFAULT_COMMENT_COUNT}`,
+      description: `最多带几条最新的评论，默认 ${DEFAULT_COMMENT_COUNT}`,
     })
   ),
 });
@@ -112,9 +112,11 @@ const getIssue: ConnectorReadTool<typeof GET_ISSUE> = {
     const path = `${repoPath(repo).base}/issues/${encodeURIComponent(args.number)}`;
     const count = bounded(args.comments, DEFAULT_COMMENT_COUNT, CONNECTOR_COMMENT_LIMIT);
     const issue = asRecord(await http.getJson(path));
-    const [notes, moreNotes] = firstItems(await http.getJson(`${path}/comments`, { page: 1, per_page: count + 1 }), count);
+    // Newest first so the latest comments are kept; reversed back to reading order below.
+    const listing = await http.getJson(`${path}/comments`, { order: 'desc', page: 1, per_page: count + 1 });
+    const [notes, moreNotes] = firstItems(listing, count);
     let truncated = moreNotes;
-    const comments = notes.map(value => {
+    const comments = notes.reverse().map(value => {
       const note = asRecord(value);
       const [body, cut] = clip(asString(note.body));
       truncated ||= cut;

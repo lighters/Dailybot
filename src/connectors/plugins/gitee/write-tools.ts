@@ -3,35 +3,61 @@ import {
   asArray,
   asRecord,
   asString,
+  ConnectorError,
+  type ConnectorHttp,
   type ConnectorReceipt,
   type ConnectorWriteTool,
   markerComment,
+  type QueryValue,
 } from '../../framework/contract.js';
-import { GITEE_WEB, ISSUE_NUMBER_PARAMETER, REPO_PARAMETER, repoPath } from './shared.js';
+import { GITEE_WEB, ISSUE_NUMBER_PARAMETER, login, REPO_PARAMETER, repoPath } from './shared.js';
 
 const TITLE_MAX_CHARACTERS = 256;
 const BODY_MAX_CHARACTERS = 20_000;
-/** How many of the newest issues or comments reconcile reads back when looking for the marker. */
-const RECONCILE_WINDOW = 30;
+/** Gitee's per_page maximum; reconcile reads at most RECONCILE_PAGES of them before giving up. */
+const RECONCILE_PAGE_SIZE = 100;
+const RECONCILE_PAGES = 3;
+const NO_RECEIPT = '已发送，但没有收到可用的回执，需要核对';
 
 function withMarker(body: string, marker: string): string {
   return `${body}\n\n${markerComment(marker)}`;
 }
 
-function findMarked(listing: unknown, marker: string): Record<string, unknown> | undefined {
+/**
+ * Pages through a newest-created-first listing looking for the marker. 'absent' needs proof that everything created
+ * since `since` was seen: the listing ended, or its oldest entry predates `since`. Anything else stays unknown.
+ */
+async function scan(
+  http: ConnectorHttp,
+  path: string,
+  query: Record<string, QueryValue>,
+  marker: string,
+  since: string
+): Promise<Record<string, unknown> | 'absent' | undefined> {
   const needle = markerComment(marker);
-  return asArray(listing)
-    .map(asRecord)
-    .find(entry => asString(entry.body).includes(needle));
+  const sent = Date.parse(since);
+  for (let page = 1; page <= RECONCILE_PAGES; page += 1) {
+    const entries = asArray(await http.getJson(path, { ...query, page, per_page: RECONCILE_PAGE_SIZE })).map(asRecord);
+    const found = entries.find(entry => asString(entry.body).includes(needle));
+    if (found) return found;
+    if (entries.length < RECONCILE_PAGE_SIZE) return 'absent';
+    const oldest = Date.parse(asString(entries[entries.length - 1].created_at));
+    if (oldest < sent) return 'absent';
+  }
+  return undefined;
 }
 
 function issueReceipt(issue: Record<string, unknown>): ConnectorReceipt {
-  return { id: asString(issue.number), url: asString(issue.html_url) };
+  const id = asString(issue.number);
+  const url = asString(issue.html_url);
+  if (!id || !url) throw new ConnectorError('uncertain', NO_RECEIPT);
+  return { id, url };
 }
 
 // Gitee comment bodies have no html_url; the issue page anchors each comment as #note_<id>.
 function commentReceipt(repo: string, number: string, comment: Record<string, unknown>): ConnectorReceipt {
   const id = asString(comment.id);
+  if (!id) throw new ConnectorError('uncertain', NO_RECEIPT);
   const { owner, name } = repoPath(repo);
   const issue = `${GITEE_WEB}/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/issues/${encodeURIComponent(number)}`;
   return { id, url: `${issue}#note_${id}` };
@@ -51,7 +77,8 @@ const createIssue: ConnectorWriteTool<typeof CREATE_ISSUE> = {
   effect: 'external_send',
   parameters: CREATE_ISSUE,
   preview(args) {
-    return { target: args.repo, title: args.title, body: args.body };
+    const preview = { target: args.repo, title: args.title, body: args.body };
+    return args.labels && args.labels.length > 0 ? { ...preview, details: [`标签：${args.labels.join('、')}`] } : preview;
   },
   async send(args, { http, repo, marker }) {
     const { owner, name } = repoPath(repo);
@@ -64,15 +91,13 @@ const createIssue: ConnectorWriteTool<typeof CREATE_ISSUE> = {
     });
     return issueReceipt(asRecord(created));
   },
-  async reconcile(_args, { http, repo, marker }) {
-    const listing = await http.getJson(`${repoPath(repo).base}/issues`, {
-      state: 'all',
-      sort: 'created',
-      direction: 'desc',
-      per_page: RECONCILE_WINDOW,
-    });
-    const found = findMarked(listing, marker);
-    return found && issueReceipt(found);
+  async reconcile(_args, { http, repo, marker, since }) {
+    const path = `${repoPath(repo).base}/issues`;
+    // Filtering by our own login and by update time only narrows the list: a new issue was updated when created.
+    const creator = login(await http.getJson('/user')) || undefined;
+    const query = { state: 'all', creator, since, sort: 'created', direction: 'desc' };
+    const found = await scan(http, path, query, marker, since);
+    return typeof found === 'object' ? issueReceipt(found) : found;
   },
 };
 
@@ -96,11 +121,10 @@ const commentIssue: ConnectorWriteTool<typeof COMMENT_ISSUE> = {
     const created = await http.sendJson('POST', path, { body: withMarker(args.body, marker) });
     return commentReceipt(repo, args.number, asRecord(created));
   },
-  async reconcile(args, { http, repo, marker }) {
+  async reconcile(args, { http, repo, marker, since }) {
     const path = `${repoPath(repo).base}/issues/${encodeURIComponent(args.number)}/comments`;
-    const listing = await http.getJson(path, { order: 'desc', page: 1, per_page: RECONCILE_WINDOW });
-    const found = findMarked(listing, marker);
-    return found && commentReceipt(repo, args.number, found);
+    const found = await scan(http, path, { since, order: 'desc' }, marker, since);
+    return typeof found === 'object' ? commentReceipt(repo, args.number, found) : found;
   },
 };
 

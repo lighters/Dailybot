@@ -79,6 +79,34 @@ function issues(count: number): Fixture[] {
   }));
 }
 
+const PAGE = 100;
+const BEFORE_SINCE = '2026-10-19T23:00:00+08:00';
+const CREATE_ARGS = { repo: REPO, title: '新问题', body: '完整正文' };
+const COMMENT_ARGS = { repo: REPO, number: 'I8ABC', body: '收到' };
+const NEWEST = Date.parse('2026-10-20T12:00:00Z');
+
+/** Created after SINCE, newest first: item `offset + i` is `offset + i` minutes older than NEWEST. */
+function createdAt(index: number): string {
+  return new Date(NEWEST - index * 60_000).toISOString();
+}
+
+function createdIssues(count: number, offset = 0): Fixture[] {
+  return Array.from({ length: count }, (_, index) => ({
+    ...fixture('issue'),
+    number: `I${offset + index}`,
+    html_url: `https://gitee.com/acme/widgets/issues/I${offset + index}`,
+    created_at: createdAt(offset + index),
+  }));
+}
+
+function createdComments(count: number, offset = 0): Fixture[] {
+  return Array.from({ length: count }, (_, index) => ({
+    ...fixture('comment'),
+    id: offset + index,
+    created_at: createdAt(offset + index),
+  }));
+}
+
 describe('gitee connector plugin', () => {
   it('declares the manifest with the token in the access_token query parameter', () => {
     const { manifest } = giteePlugin;
@@ -152,21 +180,21 @@ describe('gitee connector plugin', () => {
     expect(result.truncated).toBe(false);
   });
 
-  it('gets an issue with a clipped body and at most the requested comments', async () => {
+  it('gets an issue with a clipped body and the newest comments in chronological order', async () => {
     const long = '长'.repeat(CONNECTOR_BODY_CHARACTERS + 10);
-    const comments = Array.from({ length: 4 }, (_, index) => ({ ...fixture('comment'), id: index }));
+    const newestFirst = [4, 3, 2, 1].map(index => ({ ...fixture('comment'), id: index, body: `评论 ${index}` }));
     const { http, seen } = gitee({
       'GET /repos/acme/widgets/issues/I8ABC': () => ({ ...fixture('issue'), body: long }),
-      'GET /repos/acme/widgets/issues/I8ABC/comments': () => comments,
+      'GET /repos/acme/widgets/issues/I8ABC/comments': () => newestFirst,
     });
     const result = await readTool('gitee_get_issue').execute({ repo: REPO, number: 'I8ABC', comments: 3 }, { http, repo: REPO });
     expect(result.truncated).toBe(true);
     expect(result.urls).toEqual(['https://gitee.com/acme/widgets/issues/I8ABC']);
-    const [issue] = result.items as { body: string; comments: unknown[] }[];
+    const [issue] = result.items as { body: string; comments: { body: string }[] }[];
     expect(Array.from(issue.body)).toHaveLength(CONNECTOR_BODY_CHARACTERS + 1);
-    expect(issue.comments).toHaveLength(3);
-    expect(issue.comments[0]).toEqual({ author: 'lin', createdAt: '2026-10-02T11:00:00+08:00', body: '已确认，下周修。' });
-    expect(seen[1].url.searchParams.get('per_page')).toBe('4');
+    expect(issue.comments.map(comment => comment.body)).toEqual(['评论 2', '评论 3', '评论 4']);
+    expect(issue.comments[0]).toEqual({ author: 'lin', createdAt: '2026-10-02T11:00:00+08:00', body: '评论 2' });
+    expect(Object.fromEntries(seen[1].url.searchParams)).toMatchObject({ order: 'desc', per_page: '4' });
   });
 
   it('gets an issue untruncated when the body and comments fit', async () => {
@@ -230,9 +258,15 @@ describe('gitee connector plugin', () => {
     expect(seen).toHaveLength(0);
   });
 
-  it('previews a new issue without any request', () => {
-    const preview = writeTool('gitee_create_issue').preview({ repo: REPO, title: '新问题', body: '完整正文' });
-    expect(preview).toEqual({ target: REPO, title: '新问题', body: '完整正文' });
+  it('previews a new issue without any request and lists the labels as a detail', () => {
+    const tool = writeTool('gitee_create_issue');
+    expect(tool.preview({ repo: REPO, title: '新问题', body: '完整正文' })).toEqual({ target: REPO, title: '新问题', body: '完整正文' });
+    expect(tool.preview({ repo: REPO, title: '新问题', body: '完整正文', labels: ['bug', 'ui'] })).toEqual({
+      target: REPO,
+      title: '新问题',
+      body: '完整正文',
+      details: ['标签：bug、ui'],
+    });
   });
 
   it('creates an issue under the owner path with repo in the body and the marker appended once', async () => {
@@ -253,6 +287,15 @@ describe('gitee connector plugin', () => {
     });
   });
 
+  it('treats a created issue reply without number or link as uncertain', async () => {
+    for (const reply of [{ html_url: 'https://gitee.com/acme/widgets/issues/I9NEW' }, { number: 'I9NEW' }, {}]) {
+      const { http } = gitee({ 'POST /repos/acme/issues': () => reply });
+      const args = { repo: REPO, title: '新问题', body: '完整正文' };
+      const error = await failure(writeTool('gitee_create_issue').send(args, { http, repo: REPO, marker: MARKER }));
+      expect(error.kind).toBe('uncertain');
+    }
+  });
+
   it('comments on an issue and returns the comment receipt', async () => {
     const { http, seen } = gitee({ 'POST /repos/acme/widgets/issues/I8ABC/comments': () => fixture('comment') });
     const tool = writeTool('gitee_comment_issue');
@@ -266,57 +309,97 @@ describe('gitee connector plugin', () => {
     expect(seen[0].body).toEqual({ body: `收到\n\n${markerComment(MARKER)}` });
   });
 
-  it('reconciles a created issue by finding the marker among recent issues', async () => {
-    const found = {
-      ...fixture('issue'),
-      number: 'I9NEW',
-      html_url: 'https://gitee.com/acme/widgets/issues/I9NEW',
-      body: `完整正文\n\n${markerComment(MARKER)}`,
-    };
-    const { http, seen } = gitee({ 'GET /repos/acme/widgets/issues': () => [...issues(2), found] });
-    const args = { repo: REPO, title: '新问题', body: '完整正文' };
-    const receipt = await writeTool('gitee_create_issue').reconcile(args, { http, repo: REPO, marker: MARKER, since: SINCE });
-    expect(receipt).toEqual({ id: 'I9NEW', url: 'https://gitee.com/acme/widgets/issues/I9NEW' });
-    expect(Object.fromEntries(seen[0].url.searchParams)).toMatchObject({
+  it('treats a comment reply without an id as uncertain', async () => {
+    const { http } = gitee({ 'POST /repos/acme/widgets/issues/I8ABC/comments': () => ({ body: '收到' }) });
+    const args = { repo: REPO, number: 'I8ABC', body: '收到' };
+    const error = await failure(writeTool('gitee_comment_issue').send(args, { http, repo: REPO, marker: MARKER }));
+    expect(error.kind).toBe('uncertain');
+  });
+
+  it('reconciles a created issue found on a later page of the creator issues since the send', async () => {
+    const found = { ...createdIssues(1, 200)[0], body: `完整正文\n\n${markerComment(MARKER)}` };
+    const { http, seen } = gitee({
+      'GET /user': () => fixture('user'),
+      'GET /repos/acme/widgets/issues': request =>
+        request.url.searchParams.get('page') === '1' ? createdIssues(PAGE) : [found, ...createdIssues(3, 201)],
+    });
+    const receipt = await writeTool('gitee_create_issue').reconcile(CREATE_ARGS, { http, repo: REPO, marker: MARKER, since: SINCE });
+    expect(receipt).toEqual({ id: 'I200', url: 'https://gitee.com/acme/widgets/issues/I200' });
+    expect(seen.map(request => request.url.pathname)).toEqual([
+      '/api/v5/user',
+      '/api/v5/repos/acme/widgets/issues',
+      '/api/v5/repos/acme/widgets/issues',
+    ]);
+    expect(Object.fromEntries(seen[2].url.searchParams)).toMatchObject({
       state: 'all',
+      creator: 'acme-bot',
+      since: SINCE,
       sort: 'created',
       direction: 'desc',
-      per_page: '30',
+      per_page: String(PAGE),
+      page: '2',
     });
   });
 
-  it('reconciles to undefined when the listing succeeded without the marker', async () => {
-    const { http } = gitee({
-      'GET /repos/acme/widgets/issues': () => issues(3),
-      'GET /repos/acme/widgets/issues/I8ABC/comments': () => [fixture('comment')],
-    });
-    const created = await writeTool('gitee_create_issue').reconcile(
-      { repo: REPO, title: '新问题', body: '完整正文' },
-      { http, repo: REPO, marker: MARKER, since: SINCE }
-    );
-    expect(created).toBeUndefined();
-    const comment = await writeTool('gitee_comment_issue').reconcile(
-      { repo: REPO, number: 'I8ABC', body: '收到' },
-      { http, repo: REPO, marker: MARKER, since: SINCE }
-    );
-    expect(comment).toBeUndefined();
+  it('reconciles a created issue as absent when the listing ended without the marker', async () => {
+    const { http } = gitee({ 'GET /user': () => fixture('user'), 'GET /repos/acme/widgets/issues': () => createdIssues(3) });
+    const result = await writeTool('gitee_create_issue').reconcile(CREATE_ARGS, { http, repo: REPO, marker: MARKER, since: SINCE });
+    expect(result).toBe('absent');
   });
 
-  it('reconciles a comment by finding the marker in the issue comments', async () => {
-    const mine = { ...fixture('comment'), id: 9100, body: `收到\n\n${markerComment(MARKER)}` };
-    const { http } = gitee({ 'GET /repos/acme/widgets/issues/I8ABC/comments': () => [fixture('comment'), mine] });
-    const receipt = await writeTool('gitee_comment_issue').reconcile(
-      { repo: REPO, number: 'I8ABC', body: '收到' },
-      { http, repo: REPO, marker: MARKER, since: SINCE }
-    );
+  it('reconciles a created issue as absent when a full page reaches back before the send', async () => {
+    const page = [...createdIssues(PAGE - 1), { ...fixture('issue'), number: 'IOLD', created_at: BEFORE_SINCE }];
+    const { http } = gitee({ 'GET /user': () => fixture('user'), 'GET /repos/acme/widgets/issues': () => page });
+    const result = await writeTool('gitee_create_issue').reconcile(CREATE_ARGS, { http, repo: REPO, marker: MARKER, since: SINCE });
+    expect(result).toBe('absent');
+  });
+
+  it('reconciles a created issue as unknown when three full pages are all newer than the send', async () => {
+    const { http, seen } = gitee({
+      'GET /user': () => fixture('user'),
+      'GET /repos/acme/widgets/issues': request => createdIssues(PAGE, (Number(request.url.searchParams.get('page')) - 1) * PAGE),
+    });
+    const result = await writeTool('gitee_create_issue').reconcile(CREATE_ARGS, { http, repo: REPO, marker: MARKER, since: SINCE });
+    expect(result).toBeUndefined();
+    expect(seen.filter(request => request.url.pathname.endsWith('/issues'))).toHaveLength(3);
+  });
+
+  it('reconciles a comment found among the comments since the send, newest first', async () => {
+    const mine = { ...createdComments(1)[0], id: 9100, body: `收到\n\n${markerComment(MARKER)}` };
+    const { http, seen } = gitee({ 'GET /repos/acme/widgets/issues/I8ABC/comments': () => [mine, ...createdComments(2, 1)] });
+    const receipt = await writeTool('gitee_comment_issue').reconcile(COMMENT_ARGS, { http, repo: REPO, marker: MARKER, since: SINCE });
     expect(receipt).toEqual({ id: '9100', url: 'https://gitee.com/acme/widgets/issues/I8ABC#note_9100' });
+    expect(Object.fromEntries(seen[0].url.searchParams)).toMatchObject({
+      since: SINCE,
+      order: 'desc',
+      per_page: String(PAGE),
+      page: '1',
+    });
+  });
+
+  it('reconciles a comment as absent when the listing ended or reached back before the send', async () => {
+    const short = gitee({ 'GET /repos/acme/widgets/issues/I8ABC/comments': () => createdComments(2) });
+    const context = { repo: REPO, marker: MARKER, since: SINCE };
+    expect(await writeTool('gitee_comment_issue').reconcile(COMMENT_ARGS, { ...context, http: short.http })).toBe('absent');
+    const page = [...createdComments(PAGE - 1), { ...fixture('comment'), created_at: BEFORE_SINCE }];
+    const reaching = gitee({ 'GET /repos/acme/widgets/issues/I8ABC/comments': () => page });
+    expect(await writeTool('gitee_comment_issue').reconcile(COMMENT_ARGS, { ...context, http: reaching.http })).toBe('absent');
+  });
+
+  it('reconciles a comment as unknown when three full pages are all newer than the send', async () => {
+    const { http, seen } = gitee({
+      'GET /repos/acme/widgets/issues/I8ABC/comments': request =>
+        createdComments(PAGE, (Number(request.url.searchParams.get('page')) - 1) * PAGE),
+    });
+    const result = await writeTool('gitee_comment_issue').reconcile(COMMENT_ARGS, { http, repo: REPO, marker: MARKER, since: SINCE });
+    expect(result).toBeUndefined();
+    expect(seen).toHaveLength(3);
   });
 
   it('lets a failed reconcile read propagate instead of reporting not created', async () => {
-    const { http } = gitee({ 'GET /repos/acme/widgets/issues': { status: 503 } });
-    const error = await failure(
-      writeTool('gitee_create_issue').reconcile({ repo: REPO, title: 't', body: 'b' }, { http, repo: REPO, marker: MARKER, since: SINCE })
-    );
+    const { http } = gitee({ 'GET /user': () => fixture('user'), 'GET /repos/acme/widgets/issues': { status: 503 } });
+    const context = { http, repo: REPO, marker: MARKER, since: SINCE };
+    const error = await failure(writeTool('gitee_create_issue').reconcile(CREATE_ARGS, context));
     expect(error.kind).toBe('unavailable');
   });
 
