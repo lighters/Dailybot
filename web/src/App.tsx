@@ -17,7 +17,7 @@ import type { InboxItem } from '../../src/contracts/inbox';
 import { linkNeedsWeb } from './capability-view';
 import { Sidebar } from './Sidebar';
 import { ErrorBanner, isConnectionError } from './ErrorBanner';
-import { eventsTouch, subscribeProductEvents } from './events';
+import { coalesced, eventsTouch, subscribeProductEvents } from './events';
 import { Icon } from './icons';
 import { DelegationPicker, eligibleDelegationBots } from './Delegation';
 import { Avatar, ChatMessages, type Chat } from './ChatMessages';
@@ -215,6 +215,18 @@ export function App() {
     void refresh(true);
     resetTimer(false);
 
+    // A task's run sends many events in a few seconds; each burst shares one reload instead of one reload per batch.
+    const reload = coalesced(() => refresh());
+    const reloadActivity = coalesced(() => refreshActivity());
+    const stepLoaders = new Map<string, () => void>();
+    const reloadSteps = (taskId: string) => {
+      let load = stepLoaders.get(taskId);
+      if (!load) {
+        load = coalesced(() => loadTaskSteps(taskId));
+        stepLoaders.set(taskId, load);
+      }
+      load();
+    };
     const unsubscribe = subscribeProductEvents({
       onDelta(delta) {
         if (!active) return;
@@ -226,7 +238,7 @@ export function App() {
         let shouldRefreshActivity = false;
         for (const e of events) {
           if (e.taskId && (e.type === 'step.updated' || e.type === 'task.updated')) {
-            void loadTaskSteps(e.taskId);
+            reloadSteps(e.taskId);
           }
           if (e.taskId && e.type === 'task.updated') {
             const data = e.data as { status?: string } | undefined;
@@ -250,10 +262,8 @@ export function App() {
             shouldRefreshActivity = true;
           }
         }
-        if (shouldRefreshActivity && !shouldRefresh) void refreshActivity();
-        if (shouldRefresh) {
-          void refresh();
-        }
+        if (shouldRefreshActivity && !shouldRefresh) reloadActivity();
+        if (shouldRefresh) reload();
       },
       onReset() {
         if (!active) return;
