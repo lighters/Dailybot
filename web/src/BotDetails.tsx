@@ -72,6 +72,8 @@ function scheduleLabel(routine: Routine) {
 }
 
 const TAB_LABELS = { Details: '概览', Library: '资料', Computer: '电脑' } as const;
+// Plans run on this computer's host, not in a cloud: say so where plans are listed and made (R5-07).
+const ROUTINES_RUN_HERE = '计划由这台电脑上的 Dailybot 执行，结果发回这个聊天。电脑睡眠、关机或 Dailybot 没在运行时不会执行，恢复后错过的只补跑一次。';
 const MAIN_ROLE = '接收你的目标，可以把明确的子任务交给专业助手，并汇总结果。';
 // Matches the handoff contract: a child task gets the goal and a Library snapshot, never the main chat.
 const SPECIALIST_ROLE = '专注于自己的职责。主助手交办时，它只看到那次的目标和资料，不读你和主助手的聊天。';
@@ -470,7 +472,7 @@ export function BotDetails(props: BotDetailsProps) {
                   )}
                 </fieldset>
               )}
-              <p className="details-caption">结果会发回这个聊天。电脑睡眠或关机时不会运行。</p>
+              <p className="details-caption">{ROUTINES_RUN_HERE}</p>
               <div className="routine-form-actions">
                 <button className="details-primary" disabled={busy}>
                   {editingRoutine ? '保存例行任务' : '添加例行任务'}
@@ -548,6 +550,7 @@ export function BotDetails(props: BotDetailsProps) {
                   ))
                 )}
               </div>
+              {data && data.routines.length > 0 && <p className="details-caption routines-run-here">{ROUTINES_RUN_HERE}</p>}
             </section>
             <section className="panel-group">
               <h3>能力</h3>

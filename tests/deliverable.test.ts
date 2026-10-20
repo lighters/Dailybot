@@ -75,8 +75,9 @@ describe('schedule from a result', () => {
     const html = renderToStaticMarkup(createElement(BotDetails, props));
     expect(html).toContain('value="周会纪要"');
     expect(html).toContain('把下面的会议记录整理成待办</textarea>');
-    expect(html).toContain('结果会发回这个聊天');
-    expect(html).toContain('电脑睡眠或关机时不会运行');
+    expect(html).toContain('计划由这台电脑上的 Dailybot 执行，结果发回这个聊天');
+    expect(html).toContain('电脑睡眠、关机或 Dailybot 没在运行时不会执行');
+    expect(html).toContain('恢复后错过的只补跑一次');
   });
 
   it('shows which result the plan is bound to and lets the user choose frozen or latest material', () => {
