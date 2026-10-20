@@ -440,7 +440,8 @@ export function App() {
     if (!pendingOpen || chat?.bot.botId !== pendingOpen.botId) return;
     const message = document.getElementById(`task-message-${pendingOpen.taskId}-assistant`);
     if (!message) return;
-    message.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    // A long result is read from its title; centring it opened the panel mid-text.
+    message.scrollIntoView({ behavior: 'smooth', block: 'start' });
     message.focus({ preventScroll: true });
     setPendingOpen(undefined);
   }, [chat, pendingOpen]);
@@ -484,7 +485,7 @@ export function App() {
       return;
     }
     if (window.innerWidth <= MOBILE_MAX_WIDTH) setDetailsOpen(false);
-    message.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    message.scrollIntoView({ behavior: 'smooth', block: 'start' });
     message.focus({ preventScroll: true });
   }
   async function retryReply(id: string) {
