@@ -327,8 +327,8 @@ function MessageItem(props: ChatMessagesProps & { message: ChatMessage }) {
         <DeliverableCard
           task={record}
           deliverable={props.deliverables?.[record.taskId]}
-          onSchedule={props.onScheduleFrom}
-          onRevise={props.onRevise}
+          onSchedule={record.messageRecalledAt ? undefined : props.onScheduleFrom}
+          onRevise={record.messageRecalledAt ? undefined : props.onRevise}
         />
       )}
       {message.role === 'assistant' && creation && (

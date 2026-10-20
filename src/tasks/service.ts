@@ -15,6 +15,7 @@ import {
   type BotAttachment,
   type BotMemory,
   type ChatMessage,
+  type ActionProposal,
 } from '../contracts/domain.js';
 import type { ModelRoute } from '../models/routing/policy.js';
 import { readBudgetSettings } from '../models/budget-settings.js';
@@ -167,10 +168,11 @@ export class TaskService {
       // 继续修改 hands the previous version over like a bound plan does, but keeps the chat history: the user is
       // still in that conversation and may refer to it.
       const revised = revisionOf ? this.get(this.resolveRevision(botId, revisionOf).taskId) : undefined;
+      if (revised?.messageRecalledAt) throw new AppError('这条成果的请求已撤回，不能继续修改', 409);
       const sourceContext = sourceTask && routineSource
         ? {
             taskId: sourceTask.taskId,
-            prompt: sourceTask.prompt,
+            prompt: sourceTask.messageRecalledAt ? '' : sourceTask.prompt,
             response: sourceTask.response ?? '',
             createdAt: sourceTask.createdAt,
             materials: routineSource.materials,
@@ -389,6 +391,13 @@ export class TaskService {
   requestCancel(id: string) {
     this.store.transaction(() => this.markCancelling(id));
   }
+  private dismissProposals(task: TaskRecord) {
+    const pending = this.store.listWhere<ActionProposal>('action-proposal', { botId: task.botId, status: ['pending'] });
+    const now = new Date().toISOString();
+    for (const proposal of pending.filter(p => p.taskId === task.taskId)) {
+      this.store.put('action-proposal', proposal.proposalId, { ...proposal, status: 'dismissed', updatedAt: now });
+    }
+  }
   private markCancelling(id: string) {
     const family = [
       this.get(id),
@@ -408,6 +417,7 @@ export class TaskService {
     return this.store.transaction(() => {
       const message = this.store.messageById(messageId);
       if (!message || message.botId !== botId) throw new AppError('消息不存在', 404);
+      if (this.bots.get(botId).status !== 'active') throw new AppError('Bot 已归档，不能撤回消息', 409);
       const task = message.taskId ? this.get(message.taskId) : undefined;
       if (message.role !== 'user' || (task && (task.origin ?? 'chat') !== 'chat')) {
         throw new AppError('只能撤回你自己发出的消息', 409);
@@ -417,6 +427,7 @@ export class TaskService {
       if (task) {
         if (!task.messageRecalledAt) this.patch(task.taskId, { messageRecalledAt: recalledAt });
         if (cancel) this.markCancelling(task.taskId);
+        this.dismissProposals(task);
       }
       return {
         message: { ...message, content: '', recalledAt },

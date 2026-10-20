@@ -75,10 +75,10 @@ export class SummaryService {
         `SELECT seq, role, content FROM messages
          WHERE bot_id = ? AND seq > ? AND role IN ('user', 'assistant') AND recalled_at IS NULL
            AND (task_id IS NULL OR task_id NOT IN (
-             SELECT task_id FROM messages WHERE recalled_at IS NOT NULL AND task_id IS NOT NULL))
+             SELECT task_id FROM messages WHERE bot_id = ? AND recalled_at IS NOT NULL AND task_id IS NOT NULL))
          ORDER BY seq ASC`
       )
-      .all(botId, throughSeq) as {
+      .all(botId, throughSeq, botId) as {
       seq: number;
       role: string;
       content: string;

@@ -5,9 +5,9 @@ import { copyText, type CopyState } from './TaskArtifacts';
 const COPY_FEEDBACK_MS = 1500;
 const COPY_LABELS: Record<CopyState, string> = { idle: '复制', copied: '已复制', failed: '复制失败，请长按选中' };
 const RECALL_POINTS = [
-  '之后的回复不再参考这条消息和它的回复。',
+  '之后的回复不再参考这条消息和它的回复；撤回前已生成的对话摘要不会重写。',
   '还在进行的任务会停止。',
-  '已经执行的操作不会撤销，例如保存的例行任务、确认的记忆、运行过的命令、交给其他助手的工作。',
+  '已经执行的操作不会撤销，例如保存的例行任务、确认的记忆、运行过的命令，以及交给其他助手的工作和交给它的说明。',
   '已经发给模型的内容无法收回。',
 ];
 

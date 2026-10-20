@@ -428,7 +428,7 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
   } } }, async (request, reply) => {
     const { content, requestId: id, noteIds, attachmentIds, revisionOf } = request.body;
     const options = { noteIds, attachmentIds, revisionOf };
-    return reply.code(202).send(app.tasks.send(request.params.id, content, id, options));
+    return reply.code(202).send(presentTask(app.tasks.send(request.params.id, content, id, options)));
   });
   server.get<{ Params: { id: string } }>('/api/bots/:id/attachments', async request =>
     ({ attachments: app.library.attachments(request.params.id) }));

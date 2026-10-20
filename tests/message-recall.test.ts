@@ -3,7 +3,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import type { TaskRecord } from '../src/contracts/domain.js';
+import type { ActionProposal, TaskRecord } from '../src/contracts/domain.js';
 import { ProductStore } from '../src/storage/product-store.js';
 import { BotService } from '../src/bots/service.js';
 import { TaskService } from '../src/tasks/service.js';
@@ -99,6 +99,68 @@ describe('recalling a sent message', () => {
     const summary = summaries.maybeAdmit(botId);
     expect(summary?.prompt).toContain('普通消息 1');
     expect(summary?.prompt).not.toContain('蓝鲸');
+  });
+
+  it('dismisses proposals still waiting on the recalled request', () => {
+    const sent = tasks.send(botId, '记住我的车牌是 沪A12345', 'send-1');
+    const now = new Date().toISOString();
+    const proposal: ActionProposal = {
+      proposalId: 'p1', runId: sent.runId, taskId: sent.taskId, botId, tool: 'remember', args: { content: '车牌 沪A12345' },
+      instruction: '记住车牌', summary: '记住车牌', status: 'pending', createdAt: now, updatedAt: now,
+    };
+    store.put('action-proposal', proposal.proposalId, proposal);
+    tasks.recall(botId, userMessage(sent.taskId).id);
+    expect(store.get<ActionProposal>('action-proposal', 'p1')?.status).toBe('dismissed');
+  });
+
+  it('does not hand a recalled request to a plan bound to its result', () => {
+    const first = tasks.send(botId, '按客户报价 98 万写周报', 'send-1');
+    finish(first, '周报已写好');
+    tasks.recall(botId, userMessage(first.taskId).id);
+    store.put('bot-routine', 'r1', {
+      id: 'r1', botId, name: '周报', prompt: '按这份周报再写一版', revision: 1, paused: false,
+      source: { taskId: first.taskId, materials: 'latest', title: '周报' },
+    });
+    const run = tasks.send(botId, '按这份周报再写一版', 'routine-1', {
+      origin: 'routine', routineExecution: { routineId: 'r1', routineName: '周报', scheduledAt: new Date().toISOString(), revision: 1 },
+    });
+    expect(run.sourceContext?.response).toBe('周报已写好');
+    expect(JSON.stringify(run)).not.toContain('98 万');
+  });
+
+  it('refuses to recall in an archived assistant, as the chat offers no recall there', () => {
+    const sent = tasks.send(botId, '你好', 'send-1');
+    bots.finishArchive(botId);
+    expect(() => tasks.recall(botId, userMessage(sent.taskId).id)).toThrow('Bot 已归档');
+  });
+});
+
+describe('recalling a running task through the app', () => {
+  let dir: string;
+  beforeEach(async () => {
+    dir = await mkdtemp(join(tmpdir(), 'dailybot-recall-running-'));
+  });
+  afterEach(async () => {
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  it('stops the run and settles the cancellation', async () => {
+    const app = await openApplication({ dataDir: join(dir, 'data'), delayMs: 400 });
+    try {
+      const botId = app.bots.list()[0].botId;
+      const task = app.tasks.send(botId, '帮我整理很长的会议纪要', 'running-send');
+      const deadline = Date.now() + 5000;
+      while (app.tasks.get(task.taskId).status !== 'running' && Date.now() < deadline) {
+        await new Promise(resolve => setTimeout(resolve, 20));
+      }
+      expect(app.tasks.get(task.taskId).status).toBe('running');
+      const message = app.tasks.chat(botId).find(m => m.role === 'user' && m.taskId === task.taskId)!;
+      const result = await app.recallMessage(botId, message.id);
+      expect(result.task).toMatchObject({ status: 'cancelled', cancellationPending: false });
+      expect(app.tasks.chat(botId).some(m => m.role === 'assistant' && m.taskId === task.taskId)).toBe(false);
+    } finally {
+      await app.close();
+    }
   });
 });
 
