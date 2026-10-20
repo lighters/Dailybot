@@ -38,6 +38,8 @@
 - **E. 首次打开时引导与“未连接模型”提示不够明显**（用户反馈）。界面整体改版在单独任务中进行。
 - **E2. 更新结果只通过系统通知告知**。用户没有看到“已更新到 …”，也没有看到“更新失败，已回退到 …”：Dailybot 在“系统设置 → 通知”中被关闭，`notify()` 忽略失败，结果就此丢失。修复（分支 `fix/desktop-token-file`，**待复验**）：结果记入 `Dailybot Updates/update-result.json`，应用回到前台时弹一次对话框，关闭后删除，没看到的下次启动再显示；菜单栏更新状态行保留简短结果，直到发现新版本或手动检查；通知保留为额外渠道。单元测试覆盖四种结果的记录（`apply_failure_is_kept_as_a_result_to_show`、`confirmed_update_is_kept_as_a_result_to_show`、`completed_rollback_is_kept_as_a_result_to_show`、`failed_rollback_is_kept_once_not_on_every_halted_start`）、菜单栏短文本和保留规则。复验：关闭通知后完成一次成功更新和一次回退，两次都在回到前台时看到对话框，菜单栏显示结果；对话框出现前退出应用，下次打开仍会显示。
 
+- **F. 点“立即更新”后没有任何可见变化，直到应用突然重启**（用户反馈，2026-10-20）。修复（分支 `feat/desktop-update-progress`，**待复验**）：更新窗口显示进度条和逐个步骤（下载进度来自更新插件的下载回调），菜单栏同步显示阶段；只有下载期间可以取消；失败显示在窗口中且只显示一次；重新启动后启动页显示确认与回退阶段。单元测试覆盖阶段顺序与下载进度事件（`apply_reports_each_stage_in_order`）、下载中取消不留下记录、快照、旧应用或结果（`cancelling_during_the_download_changes_nothing`）、失败步骤是最后一个上报的阶段、失败只在一处显示（`a_failure_is_shown_in_exactly_one_place`）、启动时的确认与回退提示，以及进度模型（`progress.rs`）。窗口在浏览器中用模拟数据检查过下载、大小未知、备份中、失败和已取消五种状态与启动页的确认阶段；真实应用中尚未运行。复验：下一次真实更新时观察进度窗口、菜单栏状态行、确认阶段；再发起一次更新并在下载中取消，确认没有快照、`pending-update.json` 和 `previous-app` 变化。
+
 ## 问题 A–D 的修复（2026-10-19，待真实复验）
 
 | 问题 | 修复 | 已有证据 | 待复验 |
@@ -89,4 +91,4 @@
 
 ## 待完成
 
-第 4–6 项。在这些完成之前，ROADMAP 中 R5-06 保持“第一阶段已实现，待真实验收”。
+第 4–6 项；问题 F 的复验。在这些完成之前，ROADMAP 中 R5-06 保持“第一阶段已实现，待真实验收”。
