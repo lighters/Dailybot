@@ -45,3 +45,10 @@ kill %1
 | `shots.mjs` | issue #4 方向稿截图（不需要宿主） | `outputs/directions/` |
 
 每个场景脚本第 1 个参数是 seed 打印的 JSON，第 2 个参数是输出目录。文件名里的日期是写死的（当晚的证据名），复跑会覆盖同名文件。
+
+## 成果工作区补全（2026-10-20）
+
+`scripts/e2e/e2e-results-workspace.mjs` 自建临时宿主与数据，不依赖上述 seed 或端口。
+先 `pnpm build`，再按 [runbook 的 pw-local 命令](../../docs/operations/runbook.md#成果选择与导出pr-待合入2026-10-20) 运行。
+使用 Playwright 管理的隔离 Chromium；不设置 `DAILYBOT_E2E_CHROME`，不使用日常 Chrome 的可执行文件或登录资料。
+覆盖手动保存、取消、候选确认、版本对比、HTML 下载、手机布局、焦点、延迟请求、跨助手修改及 SIGKILL 后取消状态。

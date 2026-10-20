@@ -1,10 +1,17 @@
 import type { DeliverableListing } from '../../src/contracts/deliverable';
 
+export type ResultFilters = { botId: string; from: string; to: string };
+
 type ResultsPanelProps = {
   deliverables: DeliverableListing[];
   query: string;
   onQuery: (value: string) => void;
   onOpen: (deliverable: DeliverableListing) => void;
+  onReview?: (deliverable: DeliverableListing) => void;
+  bots?: { botId: string; name: string }[];
+  filters?: ResultFilters;
+  onFilter?: (filters: ResultFilters) => void;
+  onRefresh?: () => void;
 };
 
 function when(iso: string): string {
@@ -14,7 +21,9 @@ function when(iso: string): string {
 }
 
 /** Every result across Bots, newest first; opening one goes back to the chat message that produced it. */
-export function ResultsPanel({ deliverables, query, onQuery, onOpen }: ResultsPanelProps) {
+export function ResultsPanel({
+  deliverables, query, onQuery, onOpen, onReview, bots = [], filters, onFilter, onRefresh,
+}: ResultsPanelProps) {
   const needle = query.trim().toLocaleLowerCase();
   const matches = (d: DeliverableListing) => d.title.toLocaleLowerCase().includes(needle) || d.botName.toLocaleLowerCase().includes(needle);
   const shown = needle ? deliverables.filter(matches) : deliverables;
@@ -29,6 +38,20 @@ export function ResultsPanel({ deliverables, query, onQuery, onOpen }: ResultsPa
         value={query}
         onChange={e => onQuery(e.target.value)}
       />
+      {filters && onFilter && (
+        <div className="results-filters">
+          <label>助手
+            <select value={filters.botId} onChange={e => onFilter({ ...filters, botId: e.target.value })}>
+              <option value="">全部助手</option>
+              {bots.map(bot => <option key={bot.botId} value={bot.botId}>{bot.name}</option>)}
+            </select>
+          </label>
+          <label>起始日期<input type="date" value={filters.from} onChange={e => onFilter({ ...filters, from: e.target.value })}/></label>
+          <label>截止日期<input type="date" value={filters.to} onChange={e => onFilter({ ...filters, to: e.target.value })}/></label>
+          <p>日期按上海时间，包含所选当天；最多显示最近 50 项匹配成果。</p>
+        </div>
+      )}
+      {onRefresh && <button className="results-refresh" onClick={onRefresh}>刷新成果</button>}
       {shown.length === 0
         ? (
           <div className="task-empty">
@@ -37,10 +60,13 @@ export function ResultsPanel({ deliverables, query, onQuery, onOpen }: ResultsPa
           </div>
         )
         : shown.map(d => (
-          <button key={d.id} className="result-entry" onClick={() => onOpen(d)}>
-            <strong>{d.title}</strong>
-            <span>{d.botName} · 第 {d.version} 版 · {when(d.createdAt)}</span>
-          </button>
+          <article key={d.id} className="result-entry">
+            <button className="result-open" onClick={() => onOpen(d)}>
+              <strong>{d.title}</strong>
+              <span>{d.botName} · 第 {d.version} 版 · {when(d.createdAt)} · {d.excluded === false ? '已保存' : '候选'}</span>
+            </button>
+            {onReview && <button className="result-review-link" onClick={() => onReview(d)}>预览与版本</button>}
+          </article>
         ))}
     </aside>
   );

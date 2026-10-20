@@ -68,6 +68,8 @@ export type ChatMessagesProps = {
   /** Results by task id, so a card can show its version and offer 继续修改. */
   deliverables?: Record<string, Deliverable>;
   onRevise?: (deliverable: Deliverable) => void;
+  onReviewResult?: (deliverable: Deliverable) => void;
+  onSaveResult?: (task: TaskRecord, saved: boolean) => Promise<void>;
   /** Task ids of results already saved as Library notes. */
   savedResults?: ReadonlySet<string>;
   onSaveToLibrary?: (task: TaskRecord) => void;
@@ -228,9 +230,9 @@ function hasReply(chat: Chat, taskId: string): boolean {
   return chat.messages.some(m => m.taskId === taskId && m.role === 'assistant');
 }
 
-function messageClass(message: ChatMessage, record?: PresentedTask): string {
+function messageClass(message: ChatMessage, record?: PresentedTask, deliverable?: Deliverable): string {
   const origin = record?.origin === 'routine' ? 'scheduled-message' : record?.origin === 'delegation' ? 'delegated-message' : '';
-  const result = message.role === 'assistant' && record && showsResultCard(record) ? 'with-result' : '';
+  const result = message.role === 'assistant' && record && showsResultCard(record, deliverable) ? 'with-result' : '';
   return `message ${message.role} ${origin} ${result}`;
 }
 
@@ -262,7 +264,7 @@ function MessageItem(props: ChatMessagesProps & { message: ChatMessage }) {
 
   return (
     <article
-      className={messageClass(message, record)}
+      className={messageClass(message, record, record ? props.deliverables?.[record.taskId] : undefined)}
       id={record ? `task-message-${record.taskId}-${message.role}` : undefined}
       tabIndex={-1}
     >
@@ -291,6 +293,8 @@ function MessageItem(props: ChatMessagesProps & { message: ChatMessage }) {
         <DeliverableCard
           task={record}
           deliverable={props.deliverables?.[record.taskId]}
+          onReview={props.onReviewResult}
+          onSave={props.onSaveResult}
           onSchedule={record.messageRecalledAt ? undefined : props.onScheduleFrom}
           onRevise={record.messageRecalledAt ? undefined : props.onRevise}
           savedToLibrary={props.savedResults?.has(record.taskId)}

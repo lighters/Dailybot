@@ -54,6 +54,8 @@ export function deliverableFileName(title: string, version: number, savedAt: Dat
  */
 export interface Deliverable {
   id: string; botId: string; taskId: string; title: string; version: number; rootId: string; previousId?: string; createdAt: string;
+  /** Removing from the workspace preserves the reply, version chain and the user's choice across backfill. */
+  excluded?: boolean;
 }
 export type DeliverableListing = Deliverable & { botName: string };
 

@@ -518,17 +518,42 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
       },
     } },
   }, async request => app.skills.setForBot(request.params.id, request.body.skillIds, request.body.expectedRevision));
-  server.get<{ Querystring: { q?: string } }>('/api/deliverables', {
-    schema: { querystring: { type: 'object', additionalProperties: false, properties: { q: { type: 'string', maxLength: 100 } } } },
+  const ownedTask = (id: string) => {
+    const task = app.tasks.get(id);
+    const owner = app.bots.list().find(bot => bot.isMain)?.ownerId;
+    if (task.botSnapshot.ownerId !== owner) throw new AppError('成果不属于当前工作区', 403);
+    return task;
+  };
+  const visibleDeliverable = (deliverable: { botId: string; taskId: string }) => {
+    try {
+      const task = ownedTask(deliverable.taskId);
+      return task.botId === deliverable.botId && !task.messageRecalledAt;
+    } catch (error) {
+      if (error instanceof AppError && (error.statusCode === 403 || error.statusCode === 404)) return false;
+      throw error;
+    }
+  };
+  server.get<{ Querystring: { q?: string; botId?: string; from?: string; to?: string } }>('/api/deliverables', {
+    schema: { querystring: {
+      type: 'object', additionalProperties: false,
+      properties: {
+        q: { type: 'string', maxLength: 100 }, botId: { type: 'string', minLength: 1, maxLength: 160 },
+        from: { type: 'string', maxLength: 10 }, to: { type: 'string', maxLength: 10 },
+      },
+    } },
   }, async request => {
     const names = new Map(app.bots.list().map(bot => [bot.botId, bot.name]));
-    const deliverables = app.deliverables.list(request.query.q, names);
+    const deliverables = app.deliverables.list(request.query.q, names, request.query, visibleDeliverable);
     return { deliverables: deliverables.map(d => ({ ...d, botName: names.get(d.botId) ?? '已删除的助手' })) };
   });
   server.get<{ Params: { id: string } }>('/api/deliverables/:id', async request => {
     const deliverable = app.deliverables.get(request.params.id);
     if (!deliverable) throw new AppError('成果不存在', 404);
-    return { deliverable, versions: app.deliverables.versions(deliverable.id) };
+    const task = ownedTask(deliverable.taskId);
+    if (task.botId !== deliverable.botId || task.messageRecalledAt) throw new AppError('成果不存在', 404);
+    return {
+      deliverable, versions: app.deliverables.versions(deliverable.id).filter(visibleDeliverable), response: task.response ?? '',
+    };
   });
   server.post<{ Params: { id: string }; Body: Parameters<Application['workspace']['createRoutine']>[1] }>('/api/bots/:id/routines', { schema: { body: {
     type: 'object', additionalProperties: false, required: ['name', 'prompt', 'requestId'], properties: {
@@ -679,12 +704,11 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
     app.tasks.get(request.params.id);
     return { steps: app.tasks.steps(request.params.id) };
   });
-  const ownedTask = (id: string) => {
-    const task = app.tasks.get(id);
-    const owner = app.bots.list().find(bot => bot.isMain)?.ownerId;
-    if (task.botSnapshot.ownerId !== owner) throw new AppError('成果不属于当前工作区', 403);
-    return task;
-  };
+  server.post<{ Params: { id: string }; Body: { saved: boolean } }>('/api/tasks/:id/deliverable', {
+    schema: { body: {
+      type: 'object', additionalProperties: false, required: ['saved'], properties: { saved: { type: 'boolean' } },
+    } },
+  }, async request => ({ deliverable: app.deliverables.setSaved(ownedTask(request.params.id), request.body.saved) }));
   // 下载 Markdown is the deliverable itself; the reply plus input snapshots is the separate work record.
   server.get<{ Params: { id: string } }>('/api/tasks/:id/artifact', async (request, reply) => {
     const task = ownedTask(request.params.id);
