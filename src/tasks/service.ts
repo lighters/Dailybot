@@ -32,6 +32,8 @@ import { MEMORY_MAX_CHARACTERS, memoryIntent } from '../contracts/memory.js';
 import type { UserAnswers, UserQuestion } from '../contracts/questions.js';
 
 const QUESTION_KIND = 'user-question';
+/** Same cut as a history message, so a watching run sees as much of its last result as the chat would show. */
+const PREVIOUS_RUN_CHARACTERS = 4000;
 
 /** Everything a message may carry besides its text; the HTTP route passes only the material fields. */
 export interface SendOptions {
@@ -110,6 +112,7 @@ export class TaskService {
         ? this.store.get<BotRoutine>('bot-routine', routineExecution.routineId)?.source
         : undefined;
       const sourceTask = routineSource ? resolveRoutineSource(this.store, botId, routineSource) : undefined;
+      const previousRun = routineExecution?.onlyChanges ? this.previousRun(routineExecution.routineId) : undefined;
       const latestSummary =
         this.summaryService?.getLatest(botId) ??
         this.store.get<BotSummary>('bot-summary-latest', botId);
@@ -250,6 +253,7 @@ export class TaskService {
         ...(summarySnapshot ? { summarySnapshot } : {}),
         ...(routineExecution ? { routineExecution } : {}),
         ...(sourceContext ? { sourceContext } : {}),
+        ...(previousRun ? { previousRun } : {}),
         ...(revisionOf ? { revisionOf } : {}),
         ...(memoryContext ? { memoryContext } : {}),
         ...(answers ? { userAnswers: answers.userAnswers } : {}),
@@ -350,6 +354,14 @@ export class TaskService {
       ...(status === 'failed' ? { ...(error ? { error } : {}), ...(modelFailure ? { modelFailure } : {}) } : {}),
     });
   }
+  /** The last successful reply of a plan; plans made from a result have no chat history to compare against. */
+  private previousRun(routineId: string): TaskRecord['previousRun'] {
+    const lastTaskId = this.store.get<BotRoutine>('bot-routine', routineId)?.lastTaskId;
+    const last = lastTaskId ? this.store.get<TaskRecord>('task', lastTaskId) : undefined;
+    if (!last || last.status !== 'succeeded' || !last.response) return undefined;
+    return { taskId: last.taskId, response: last.response.slice(0, PREVIOUS_RUN_CHARACTERS) };
+  }
+
   finish(id: string, status: TaskStatus, response?: string, error?: string, modelFailure?: TaskRecord['modelFailure']) {
     this.store.transaction(() => {
       const current = this.get(id);

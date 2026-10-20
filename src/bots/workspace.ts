@@ -15,6 +15,8 @@ export interface BotRoutine {
   source?: RoutineSource;
   /** Last day the plan runs, Shanghai date YYYY-MM-DD inclusive; after it the plan pauses itself (R2-11). */
   until?: string;
+  /** Remind only when a run finds a change; runs with nothing new are kept but do not notify. */
+  notifyOnlyOnChange?: boolean;
 }
 const UNTIL_PATTERN = /^\d{4}-\d{2}-\d{2}$/u;
 const SHANGHAI_OFFSET = '+08:00';
@@ -24,7 +26,8 @@ const shanghaiDate = (ms: number) => new Date(ms + 8 * 3_600_000).toISOString().
 const untilEnds = (until: string) => Date.parse(`${until}T00:00:00${SHANGHAI_OFFSET}`) + DAY_MS;
 const routineEnded = (until: string) => `已到截止日期 ${until}，计划已自动暂停`;
 const ONCE_HAS_NO_END = '一次性计划只运行一次，不需要截止日期';
-const untilNote = (routine: BotRoutine) => (routine.until ? ` · 截止 ${routine.until}` : '');
+const untilNote = (routine: BotRoutine) =>
+  `${routine.until ? ` · 截止 ${routine.until}` : ''}${routine.notifyOnlyOnChange ? ' · 有变化才提醒' : ''}`;
 // The model's edit carries only what the user asked to change; an empty end date removes it.
 function routinePatch(args: RoutineArguments): RoutinePatch {
   return {
@@ -32,6 +35,7 @@ function routinePatch(args: RoutineArguments): RoutinePatch {
     ...(args.prompt !== undefined ? { prompt: args.prompt } : {}),
     ...(args.schedule !== undefined ? { schedule: args.schedule } : {}),
     ...(args.until !== undefined ? { until: args.until || null } : {}),
+    ...(args.notifyOnlyOnChange !== undefined ? { notifyOnlyOnChange: args.notifyOnlyOnChange } : {}),
   };
 }
 function validatedUntil(value: unknown): string | undefined {
@@ -69,10 +73,14 @@ export type RoutineAction = 'create' | 'list' | 'pause' | 'resume' | 'update' | 
 export interface RoutineArguments {
   action: RoutineAction; routineId?: string; name?: string; prompt?: string; schedule?: RoutineSchedule; expectedRevision?: number;
   until?: string;
+  notifyOnlyOnChange?: boolean;
 }
 export interface RoutineReceipt { action: RoutineAction; routineId?: string; summary: string; routine?: BotRoutine; list?: BotRoutine[] }
 /** `source: null` releases a plan from the result it was made from. */
-type RoutinePatch = { name?: string; prompt?: string; schedule?: RoutineSchedule; source?: RoutineSource | null; until?: string | null };
+type RoutinePatch = {
+  name?: string; prompt?: string; schedule?: RoutineSchedule; source?: RoutineSource | null; until?: string | null;
+  notifyOnlyOnChange?: boolean;
+};
 /** Product schedule/knowledge ownership stays outside Pi; admitted runs recover through Pi. */
 export class WorkspaceService {
   lastTickAt: Date | null = null;
@@ -121,7 +129,10 @@ export class WorkspaceService {
   }
   private createInternal(
     botId: string,
-    input: { name: string; prompt: string; schedule?: RoutineSchedule; intervalMinutes?: number; source?: RoutineSource; until?: string }
+    input: {
+      name: string; prompt: string; schedule?: RoutineSchedule; intervalMinutes?: number; source?: RoutineSource; until?: string;
+      notifyOnlyOnChange?: boolean;
+    }
   ) {
     this.requireActive(botId); if (this.list(botId).length >= 100) throw new AppError('每位助手最多保留 100 项计划，请先删除不再需要的计划'); const name = text(input.name, '计划名称', 60); const prompt = text(input.prompt, '任务内容', 8000);
     const schedule = this.preparedSchedule(input.schedule ?? { kind: 'interval', intervalMinutes: input.intervalMinutes });
@@ -132,6 +143,7 @@ export class WorkspaceService {
     const record: BotRoutine = { id: randomUUID(), botId, name, prompt, schedule, revision: 1,
       ...(schedule.kind === 'interval' ? { intervalMinutes: schedule.intervalMinutes } : {}), paused: false,
       ...(source ? { source } : {}), ...(until ? { until } : {}),
+      ...(input.notifyOnlyOnChange === true ? { notifyOnlyOnChange: true } : {}),
       nextRunAt: nextOccurrence(schedule, Date.now()), createdAt: now, updatedAt: now };
     this.store.put('bot-routine', record.id, record); return record;
   }
@@ -139,7 +151,7 @@ export class WorkspaceService {
     botId: string,
     input: {
       name: string; prompt: string; intervalMinutes?: number; schedule?: RoutineSchedule; requestId: string; source?: RoutineSource;
-      until?: string;
+      until?: string; notifyOnlyOnChange?: boolean;
     }
   ) {
     text(input.requestId, '请求标识', 160);
@@ -147,13 +159,14 @@ export class WorkspaceService {
     const signature = {
       botId, name: input.name, prompt: input.prompt, schedule: input.schedule, minutes: input.intervalMinutes, source: input.source,
       ...(input.until !== undefined ? { until: input.until } : {}),
+      ...(input.notifyOnlyOnChange !== undefined ? { notifyOnlyOnChange: input.notifyOnlyOnChange } : {}),
     };
     return this.store.once(`routine:${input.requestId}`, JSON.stringify(signature), () => this.createInternal(botId, input));
   }
   private updateInternal(botId: string, id: string, patch: RoutinePatch, expectedRevision: number) {
     this.requireActive(botId); const record = this.routine(botId, id);
     if (!Number.isInteger(expectedRevision) || record.revision !== expectedRevision) throw new AppError('计划版本已更新，请重新读取后再修改', 409);
-    const editable = ['name', 'prompt', 'schedule', 'source', 'until'];
+    const editable = ['name', 'prompt', 'schedule', 'source', 'until', 'notifyOnlyOnChange'];
     if (!patch || !Object.keys(patch).length || Object.keys(patch).some(key => !editable.includes(key))) throw new AppError('计划修改内容无效');
     const schedule = 'schedule' in patch ? this.preparedSchedule(patch.schedule) : record.schedule!;
     const source = 'source' in patch ? validatedSource(this.store, botId, patch.source ?? undefined) : record.source;
@@ -163,9 +176,11 @@ export class WorkspaceService {
     const kept: BotRoutine = { ...record };
     delete kept.source;
     delete kept.until;
+    const onlyChanges = 'notifyOnlyOnChange' in patch ? patch.notifyOnlyOnChange === true : record.notifyOnlyOnChange === true;
+    delete kept.notifyOnlyOnChange;
     const next: BotRoutine = { ...kept, ...(patch.name !== undefined ? { name: text(patch.name, '计划名称', 60) } : {}),
       ...(patch.prompt !== undefined ? { prompt: text(patch.prompt, '任务内容', 8000) } : {}), schedule, ...(source ? { source } : {}),
-      ...(until ? { until } : {}),
+      ...(until ? { until } : {}), ...(onlyChanges ? { notifyOnlyOnChange: true } : {}),
       intervalMinutes: schedule.kind === 'interval' ? schedule.intervalMinutes : undefined,
       ...(patch.schedule ? { nextRunAt: nextOccurrence(schedule, Date.now()) } : {}), revision: record.revision + 1, updatedAt: new Date().toISOString() };
     this.store.put('bot-routine', id, next); return next;
@@ -200,6 +215,7 @@ export class WorkspaceService {
         prompt: args.prompt!,
         schedule: args.schedule,
         ...(args.until !== undefined ? { until: args.until } : {}),
+        ...(args.notifyOnlyOnChange !== undefined ? { notifyOnlyOnChange: args.notifyOnlyOnChange } : {}),
         requestId,
       });
       return {
@@ -244,6 +260,7 @@ export class WorkspaceService {
       else if (args.action === 'create') {
         const routine = this.createInternal(bot.botId, {
           name: args.name!, prompt: args.prompt!, schedule: args.schedule, ...(args.until !== undefined ? { until: args.until } : {}),
+          ...(args.notifyOnlyOnChange !== undefined ? { notifyOnlyOnChange: args.notifyOnlyOnChange } : {}),
         });
         receipt = {
           action: 'create', routineId: routine.id, routine,
@@ -342,6 +359,7 @@ export class WorkspaceService {
           origin: 'routine',
           routineExecution: {
             routineId: routine.id, routineName: routine.name, scheduledAt: routine.nextRunAt!, revision: routine.revision,
+            ...(routine.notifyOnlyOnChange ? { onlyChanges: true } : {}),
           },
           onAdmitted: advance,
         });
@@ -349,7 +367,12 @@ export class WorkspaceService {
         // cursor using the original once result; never admit a second task for that due time.
         const current = this.routine(routine.botId, routine.id);
         if (current.revision === routine.revision && !current.paused && current.nextRunAt === routine.nextRunAt) this.store.transaction(() => {
-          if (!this.tasks.get(task.taskId).routineExecution) this.tasks.patch(task.taskId, { routineExecution: { routineId: routine.id, routineName: routine.name, scheduledAt: routine.nextRunAt!, revision: routine.revision } });
+          if (!this.tasks.get(task.taskId).routineExecution) {
+            this.tasks.patch(task.taskId, { routineExecution: {
+              routineId: routine.id, routineName: routine.name, scheduledAt: routine.nextRunAt!, revision: routine.revision,
+              ...(routine.notifyOnlyOnChange ? { onlyChanges: true } : {}),
+            } });
+          }
           advance(task);
         });
         this.hooks.afterRoutineAdmission?.(task.taskId);

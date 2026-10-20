@@ -373,6 +373,9 @@ export class PiAdapter implements RuntimePort {
             description: '最后一天执行的日期 YYYY-MM-DD（上海时间，含当天）；过了这天计划自动暂停。修改时传空字符串表示去掉截止日期',
           })
         ),
+        notifyOnlyOnChange: Type.Optional(
+          Type.Boolean({ description: '只在结果有变化时提醒用户（例如“有新 issue 再告诉我”）；没有变化的运行仍保存在聊天里' })
+        ),
         name: Type.Optional(Type.String({ minLength: 1, maxLength: 60 })),
         prompt: Type.Optional(Type.String({ minLength: 1, maxLength: 8000 })),
         schedule: Type.Optional(

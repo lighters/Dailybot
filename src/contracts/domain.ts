@@ -52,7 +52,13 @@ export interface TaskRecord {
   parentTaskId?: string;
   delegationContext?: { botId: string; name: string; purpose: string; profileVersion: number }[];
   delegationResult?: { childTaskId: string; botId: string; botName: string };
-  routineExecution?: { routineId: string; routineName: string; scheduledAt: string; revision: number };
+  routineExecution?: {
+    routineId: string; routineName: string; scheduledAt: string; revision: number;
+    /** The plan reminds only when the result changed (R2-06 monitoring). */
+    onlyChanges?: boolean;
+  };
+  /** A watching plan's previous result, frozen at admission so the run compares against it, not whatever chat survives. */
+  previousRun?: { taskId: string; response: string };
   /** A plan made from a result runs on that result; frozen at admission so later chat cannot change it. */
   sourceContext?: { taskId: string; prompt: string; response: string; createdAt: string; materials: RoutineMaterials };
   /** The result (deliverable id) this message continues from. */

@@ -15,7 +15,7 @@ const INPUT_LAYOUT_DELEGATION =
 const MODEL_CONTEXT_FIELDS = [
   'runId', 'createdAt', 'origin', 'botSnapshot', 'summarySnapshot', 'history', 'libraryContext', 'librarySnapshot',
   'memoryContext', 'routineContext', 'routineExecution', 'delegationContext', 'sourceContext', 'capabilities',
-  'userAnswers',
+  'userAnswers', 'previousRun',
 ] as const;
 /**
  * The current request goes last: models tend to answer the latest question they read, so a request placed
@@ -106,6 +106,11 @@ function delegationLimits(hasComputer: boolean | undefined): string {
 const ROUTINE_RUN_INSTRUCTION =
   '这是定时计划到点的执行，结果会发回本聊天；Mac 客户端在运行且允许通知时，系统通常会另外弹出一条通知，这条通知不由你发送。' +
   '不要承诺短信、手机推送或之后的额外提醒。';
+// The product skips the reminder for a reply that opens with the mark (src/notifications/service.ts UNCHANGED_MARK).
+const ONLY_CHANGES_INSTRUCTION =
+  '这个计划只在有变化时提醒用户。先和 previousRun.response（这个计划上一次的结果）对比：没有实质变化时，' +
+  '第一行只写“【无变化】”，第二行用一句话说明检查了什么；有变化时不要写这个标记，直接说明变化。' +
+  '没有 previousRun 或拿不准时按有变化处理。';
 const WEB_OFF_INSTRUCTION =
   '读取公开网页未开启：不要声称能查询实时信息或网页；需要时告诉用户可在助手详情的能力里开启“读取你给出的网页”。';
 const ROUTINE_DELIVERY_INSTRUCTION =
@@ -288,6 +293,7 @@ export function buildConversationInstructions(options: {
   }
   if (task.origin === 'routine') {
     parts.push(ROUTINE_RUN_INSTRUCTION);
+    if (task.routineExecution?.onlyChanges) parts.push(ONLY_CHANGES_INSTRUCTION);
   }
 
   if (allowedDelegate) {

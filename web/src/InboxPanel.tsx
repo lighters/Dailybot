@@ -37,7 +37,7 @@ export function InboxPanel({ items, bots, onOpen }: InboxPanelProps) {
               {name(item.botId)} · {item.routineName}
             </strong>
             <span className={item.status === 'failed' ? 'inbox-failed' : undefined}>
-              {item.status === 'failed' ? '未完成，打开聊天查看原因' : item.preview}
+              {item.status === 'failed' ? '未完成，打开聊天查看原因' : item.unchanged ? `无变化，未提醒 · ${item.preview}` : item.preview}
             </span>
             <span>{when(item.createdAt)}</span>
           </button>

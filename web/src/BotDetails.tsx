@@ -33,6 +33,8 @@ type Routine = {
   source?: RoutineSource;
   /** Last day the plan runs (Shanghai date); past it the host pauses the plan. */
   until?: string;
+  /** Remind only when a run finds a change. */
+  notifyOnlyOnChange?: boolean;
 };
 type Details = {
   routines: Routine[];
@@ -99,7 +101,9 @@ export function RoutineEntry({ routine: r, lastTask, delivery, disabled, onToggl
     <div className="panel-row">
       <button className="panel-row-main" disabled={disabled} onClick={onEdit}>
         <span className="panel-row-title">{r.name}</span>
-        <small>{scheduleLabel(r)} · {state}{r.until ? ` · 截止 ${r.until}` : ''}</small>
+        <small>
+          {scheduleLabel(r)} · {state}{r.until ? ` · 截止 ${r.until}` : ''}{r.notifyOnlyOnChange ? ' · 有变化才提醒' : ''}
+        </small>
         {r.source && <small className="routine-source">{sourceLine(r.source)}</small>}
         {delivery && (
           <small className={deliveryFailed(delivery) ? 'panel-row-warning' : undefined}>
@@ -179,6 +183,7 @@ export function BotDetails(props: BotDetailsProps) {
   const [weekdays, setWeekdays] = useState<number[]>([1]);
   const [onceAt, setOnceAt] = useState('');
   const [until, setUntil] = useState('');
+  const [onlyChanges, setOnlyChanges] = useState(false);
   const routineIntent = useRef<{ signature: string; id: string } | undefined>(undefined);
   const currentBot = useRef(bot.botId);
   currentBot.current = bot.botId;
@@ -310,6 +315,7 @@ export function BotDetails(props: BotDetailsProps) {
     setWeekdays(schedule?.kind === 'calendar' ? schedule.weekdays : [1]);
     setOnceAt(schedule?.kind === 'once' ? new Date(new Date(schedule.at).getTime() + 8 * 3600000).toISOString().slice(0, 16) : '');
     setUntil(r?.until ?? '');
+    setOnlyChanges(r?.notifyOnlyOnChange === true);
   }
   function routineSchedule(): Schedule {
     if (scheduleMode === 'interval') return { kind: 'interval', intervalMinutes: interval };
@@ -374,7 +380,10 @@ export function BotDetails(props: BotDetailsProps) {
                   const sourcePatch = source ? { source } : released ? { source: null } : {};
                   // A once-only plan has no end date; clearing the field on an edit removes the date.
                   const untilPatch = scheduleMode !== 'once' && until ? { until } : editingRoutine?.until ? { until: null } : {};
-                  const body = { name: routineName, prompt, schedule: routineSchedule(), ...sourcePatch, ...untilPatch };
+                  const body = {
+                    name: routineName, prompt, schedule: routineSchedule(), ...sourcePatch, ...untilPatch,
+                    notifyOnlyOnChange: scheduleMode !== 'once' && onlyChanges,
+                  };
                   if (editingRoutine) {
                     await api(
                       `/api/bots/${bot.botId}/routines/${editingRoutine.id}`,
@@ -457,6 +466,12 @@ export function BotDetails(props: BotDetailsProps) {
                     </fieldset>
                   )}
                 </>
+              )}
+              {scheduleMode !== 'once' && (
+                <label className="routine-only-changes">
+                  <input type="checkbox" checked={onlyChanges} onChange={e => setOnlyChanges(e.target.checked)} />
+                  只在结果有变化时提醒我（没有变化的结果仍会保存在聊天里）
+                </label>
               )}
               {scheduleMode !== 'once' && (
                 <label>

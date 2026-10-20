@@ -9,5 +9,7 @@ export interface InboxItem {
   status: 'succeeded' | 'failed';
   preview: string;
   unread: boolean;
+  /** A watching plan's run that found nothing new; it did not notify. */
+  unchanged?: boolean;
   createdAt: string;
 }

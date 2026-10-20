@@ -30,7 +30,11 @@ export const CLIENT_PERMISSIONS = ['granted', 'denied', 'not-determined', 'unsup
 export type ClientPermission = (typeof CLIENT_PERMISSIONS)[number];
 export const FAILURE_REASONS = ['permission-denied', 'system-error'] as const;
 export type FailureReason = (typeof FAILURE_REASONS)[number];
-type SkipReason = 'stale' | 'seen';
+type SkipReason = 'stale' | 'seen' | 'unchanged';
+/** What a watching plan's run opens with when nothing changed (see the routine instructions). */
+export const UNCHANGED_MARK = '【无变化】';
+// The mark must stand alone on the first line: "【无变化】但新增了 #7" describes a change and still reminds.
+const UNCHANGED_LINE = new RegExp(`^${UNCHANGED_MARK}\\s*(\\n|$)`);
 
 export interface NotificationRecord {
   id: string;
@@ -67,10 +71,13 @@ export function recordRoutineResult(store: ProductStore, task: TaskRecord, statu
   const name = `${task.botSnapshot.name} · ${task.routineExecution?.routineName ?? DEFAULT_ROUTINE_NAME}`;
   const succeeded = status === 'succeeded' && response?.trim();
   const now = new Date().toISOString();
+  // A watching plan that found nothing new is kept and listed, but neither notifies nor waits as unread.
+  const unchanged = Boolean(succeeded && task.routineExecution?.onlyChanges && UNCHANGED_LINE.test(response!.trim()));
   const record: NotificationRecord = {
     id, kind: 'routine', botId: task.botId, taskId: task.taskId, routineId: task.routineExecution?.routineId,
     title: succeeded ? name : `${name}未完成`, body: succeeded ? preview(response!) : FAILED_BODY,
-    status: 'pending', createdAt: now, updatedAt: now,
+    status: unchanged ? 'skipped' : 'pending', ...(unchanged ? { reason: 'unchanged' as const, seenAt: now } : {}),
+    createdAt: now, updatedAt: now,
   };
   store.put(RECORD, id, record);
 }
@@ -187,6 +194,7 @@ export class NotificationService {
         status,
         preview: status === 'succeeded' ? record.body : '',
         unread: !record.seenAt,
+        ...(record.reason === 'unchanged' ? { unchanged: true } : {}),
         createdAt: record.createdAt,
       } satisfies InboxItem];
     });
