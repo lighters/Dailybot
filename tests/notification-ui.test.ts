@@ -58,6 +58,18 @@ describe('notification states', () => {
     expect(read).not.toContain('bot-unread');
   });
 
+  it('starts with a collapsed rail and offers to expand it for full names', () => {
+    const props = {
+      bots: [bot], activity: {}, unseen: {}, selected: '', open: false, showAll: false,
+      status: { text: '模拟模式', tone: 'simulation' as const }, onSelect() {}, onCreate() {}, onOpenSettings() {},
+    };
+    const html = renderToStaticMarkup(createElement(Sidebar, props));
+    expect(html).toContain('aria-label="展开助手列表"');
+    expect(html).toContain('aria-pressed="false"');
+    expect(html).not.toContain('class="sidebar  expanded"');
+    expect(html).not.toContain('rail-label');
+  });
+
   it('opens the notifications section and a chat from the address hash', () => {
     expect(settingsSectionFromHash('#settings/notifications')).toBe('notifications');
     const id = '3f2b8c1e-5d4a-4b6f-9e2d-1a2b3c4d5e6f';

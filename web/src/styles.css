@@ -989,6 +989,24 @@ details.task-steps-timeline[open]>.task-steps-summary{margin-bottom:4px}
 .modal{animation:pop-in .2s var(--ease-out)}
 .task-drawer,.bot-details{animation:slide-in .2s var(--ease-out)}
 .message{animation:rise-in .22s var(--ease-out)}
+/* Expanded rail (desktop): names next to avatars, like the phone drawer, so many assistants stay tellable apart. */
+@media(min-width:801px){
+  .sidebar{transition:width .18s var(--ease-out)}
+  .sidebar.expanded{width:240px;align-items:stretch;padding:20px 12px 16px}
+  .sidebar.expanded .bot-list{align-items:stretch}
+  .sidebar.expanded .bot-item{width:100%;height:auto;min-height:48px;display:flex;align-items:center;gap:10px;padding:6px 10px;
+    border-radius:12px}
+  .sidebar.expanded .bot-item .avatar{width:32px;height:32px}
+  .sidebar.expanded .bot-item-text{display:block;min-width:0;font-size:14px;font-weight:600;color:var(--text);
+    overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .sidebar.expanded .bot-item::before{left:-12px}
+  .sidebar.expanded .rail-divider{width:auto;margin:4px 10px}
+  .sidebar.expanded .rail-button{width:auto;height:40px;border-radius:12px;display:flex;align-items:center;gap:10px;padding:0 12px;
+    font-size:13px}
+  .sidebar.expanded .account{padding:0 2px}
+}
+@media(max-width:800px){.rail-toggle,.rail-label{display:none}}
+@media(prefers-reduced-motion:reduce){.sidebar{transition:none}}
 /* Rail: a pill marks the open assistant; avatars lift slightly under the pointer. Names show as native titles,
    because the scrolling list would clip a drawn tooltip. */
 .bot-item .avatar{transition:transform .16s var(--ease-out)}
