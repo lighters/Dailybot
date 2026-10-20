@@ -14,7 +14,9 @@ function modelLine(task: TaskRecord): string {
 export function deliverableDownload(task: TaskRecord, version: number): { fileName: string; content: string } {
   if (task.status !== 'succeeded' || !task.response) throw new AppError('任务尚无已保存的完整结果', 409);
   const fileName = deliverableFileName(deliverableTitle(task.response), version, new Date(task.updatedAt));
-  return { fileName, content: `${task.response.trimEnd()}\n` };
+  // A Faux reply reads like real work; the file must not travel without saying it is simulated.
+  const notice = isLiveTask(task) ? '' : `> ${SIMULATED_MODEL_LINE}\n\n`;
+  return { fileName, content: `${notice}${task.response.trimEnd()}\n` };
 }
 
 /** A download of the persisted reply and admitted input snapshots, not a claim of verified facts. */

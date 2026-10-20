@@ -24,7 +24,8 @@ test('main chat hands frozen input to one existing Bot; exposes progress and dow
   expect(record.body).toContain('模拟 Provider');
   const download = await server.inject(`/api/tasks/${child.taskId}/artifact`);
   expect(download.statusCode).toBe(200);
-  expect(download.body).toBe(`${app.tasks.get(child.taskId).response!.trimEnd()}\n`);
+  const reply = `${app.tasks.get(child.taskId).response!.trimEnd()}\n`;
+  expect(download.body).toBe(`> 模拟 Provider：未进行真实专业分析\n\n${reply}`);
   expect(download.body).not.toContain('任务ID');
  }finally{await server.close();}
 });

@@ -27,7 +27,9 @@ function plainTitle(line: string): string {
 export function deliverableTitle(text: string): string {
   const heading = HEADING.exec(text)?.[1]?.trim();
   const line = plainTitle(heading ?? text.split('\n').find(row => row.trim())?.trim() ?? '') || '成果';
-  return line.length > TITLE_MAX_CHARACTERS ? `${line.slice(0, TITLE_MAX_CHARACTERS)}…` : line;
+  // Cut by code point: half an emoji is not a valid file name.
+  const characters = Array.from(line);
+  return characters.length > TITLE_MAX_CHARACTERS ? `${characters.slice(0, TITLE_MAX_CHARACTERS).join('')}…` : line;
 }
 
 const FILE_NAME_FALLBACK = 'Dailybot 成果';
@@ -36,12 +38,12 @@ const SHANGHAI_DAY = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai
 
 /** "<标题>[-第N版]-YYYYMMDD.md", safe on macOS and Windows; the date is the Shanghai day the result was saved. */
 export function deliverableFileName(title: string, version: number, savedAt: Date): string {
-  const base = title
+  const cleaned = title
     .replace(/…$/u, '')
     .replace(/[\\/:*?"<>|：\r\n\t]+/gu, ' ')
     .replace(/\s+/gu, ' ')
-    .trim()
-    .slice(0, FILE_NAME_MAX_CHARACTERS) || FILE_NAME_FALLBACK;
+    .trim();
+  const base = Array.from(cleaned).slice(0, FILE_NAME_MAX_CHARACTERS).join('') || FILE_NAME_FALLBACK;
   const day = SHANGHAI_DAY.format(savedAt).replaceAll('-', '');
   return `${base}${version > 1 ? `-第${version}版` : ''}-${day}.md`;
 }
