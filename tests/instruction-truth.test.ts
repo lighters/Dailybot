@@ -140,3 +140,10 @@ test('with run_command the limits no longer deny shell commands, for chat and de
     expect(text).not.toContain('也不能执行外部写入或未开放的工具');
   }
 });
+
+test('a memory card may only be announced after the tool proposed one', () => {
+  const task = chatTask('请把“蓝鲸”记为我的代号');
+  const text = buildConversationInstructions({ ...BASE, task, hasMemoryProposal: true, toolNames: ['propose_memory'] });
+  expect(text).toContain('propose_memory 返回 proposed 后');
+  expect(text).toContain('没有生成确认卡');
+});

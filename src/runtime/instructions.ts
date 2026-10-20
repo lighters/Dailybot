@@ -44,7 +44,8 @@ const COMPUTER_INSTRUCTION = [
 const MEMORY_PROPOSAL_INSTRUCTION =
   '用户在本轮明确说出关于自己的、以后会反复用到的事实（例如所在城市、称呼、工作偏好），且 memoryContext 里还没有时，' +
   '可以调用 propose_memory 提议记住；只提议用户原话说出的事实，不提议推断、一次性信息或他人的信息，一轮最多一次。' +
-  '提议后告诉用户“点确认后我会记住”，不要说已经记住。用户说“记住……”时系统已自动生成提议卡，不要再调用 propose_memory。';
+  '只有 propose_memory 返回 proposed 后，才能告诉用户“点确认后我会记住”；返回 rejected 时如实说没有生成确认卡和原因，' +
+  '不要说已经记住或已生成确认卡。用户说“记住……”时系统已自动生成提议卡，不要再调用 propose_memory。';
 const MEMORY_WEATHER_INSTRUCTION =
   '用户回答城市后，如果 memoryContext 里还没有所在城市，用 propose_memory 提议记住，例如“查天气默认用上海”。';
 const NO_MEMORY_TOOL_INSTRUCTION =

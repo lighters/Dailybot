@@ -32,6 +32,12 @@ describe('action-guard instructionBound', () => {
     expect(instructionBound('每天上午9点帮我准备会议', '每')).toBe(false);
   });
 
+  it('treats curly and straight quotes as the same text', () => {
+    const prompt = '请把“TEST-20261020-蓝鲸2048”作为我的测试代号记入长期记忆。';
+    expect(instructionBound(prompt, '请把"TEST-20261020-蓝鲸2048"作为我的测试代号记入长期记忆')).toBe(true);
+    expect(instructionBound('他说‘明天开会’', "他说'明天开会'")).toBe(true);
+  });
+
   it('rejects instructions not present in prompt', () => {
     expect(instructionBound('今天天气真好', '帮我准备会议')).toBe(false);
   });

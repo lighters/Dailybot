@@ -50,17 +50,20 @@ const ZH_DISCUSS =
 const ZH_STRONG_DELEGATION =
   /^(?:(?:请|麻烦你|麻烦|帮我|为我|现在)\s*)*(?:让|交给|转交给|委派给|委托给)\s*(?:「[^」]+」|“[^”]+”|"[^"]+")\s*(?:负责\s*)?[:：]/u;
 
+// Models re-type curly quotes as straight ones when they quote the user; NFKC keeps them distinct.
+function normalizeQuoted(text: string): string {
+  return text
+    .normalize('NFKC')
+    .replace(/[“”„‟″]/gu, '"')
+    .replace(/[‘’‚‛′]/gu, "'")
+    .trim()
+    .replace(/\s+/gu, ' ')
+    .toLowerCase();
+}
+
 export function instructionBound(prompt: string, instruction: string): boolean {
-  const normPrompt = prompt
-    .normalize('NFKC')
-    .trim()
-    .replace(/\s+/gu, ' ')
-    .toLowerCase();
-  const normInst = instruction
-    .normalize('NFKC')
-    .trim()
-    .replace(/\s+/gu, ' ')
-    .toLowerCase();
+  const normPrompt = normalizeQuoted(prompt);
+  const normInst = normalizeQuoted(instruction);
   if (normInst.length < 2) {
     return false;
   }
