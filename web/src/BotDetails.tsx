@@ -2,7 +2,6 @@ import { newRequestId } from './request-id';
 import { useEffect, useRef, useState } from 'react';
 import type { BotCapabilities, BotDefinition, BotMemory, RoutineMaterials, RoutineSource, TaskRecord } from '../../src/contracts/domain';
 import { api } from './api';
-import './details.css';
 import { CAPABILITY_STATE_LABELS, capabilityList } from './capability-view';
 import { BotConnectors } from './BotConnectors';
 import { isConnectionError } from './ErrorBanner';
