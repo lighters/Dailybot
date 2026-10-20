@@ -6,7 +6,7 @@ import type { AddressInfo } from 'node:net';
 import { openApplication, type Application } from '../src/app/bootstrap.js';
 import { createHttpServer } from '../src/api/routes.js';
 import { projectSteps } from '../src/runtime/step-projection.js';
-import type { AgentEvent, AgentEventStream } from '@earendil-works/pi-durable';
+import type { AgentEvent, AgentEventStream, EntryRecord } from '@earendil-works/pi-durable';
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context';
 import type { Context } from '@earendil-works/chord';
 import { fauxAssistantMessage, fauxText } from '@earendil-works/pi-ai/providers/faux';
@@ -265,5 +265,34 @@ describe('reasoning leaked into reply text', () => {
     const leaked = '不要说已经记住。instruction 被拒绝，再试一次</think>请点下方确认。';
     void handler!([{ type: 'message_start', message: fauxAssistantMessage(fauxText(leaked)) }], BACKGROUND_CONTEXT);
     expect(deltas).toEqual([{ taskId: 'task-leak', text: '请点下方确认。' }]);
+  });
+});
+
+describe('a guarded tool that refuses the action', () => {
+  it('shows the step as failed, so it does not read as a card that was made', () => {
+    const steps: { status: string }[] = [];
+    let handler: ((events: readonly AgentEvent[], context: Context) => Promise<void>) | undefined;
+    const stream: AgentEventStream = {
+      snapshot: {
+        type: 'snapshot', entries: [], tools: [], compactions: [], inbox: [], agent: {},
+        usage: { models: {}, tools: {} },
+      },
+      start(listener) {
+        handler = listener;
+      },
+      stop: async () => ({ reason: 'stopped' as const }),
+      closed: Promise.resolve({ reason: 'stopped' as const }),
+    };
+    projectSteps('task-refused', stream, step => steps.push(step));
+    const refused = JSON.stringify({ rejected: true, reason: '记忆内容必须包含用户的原话' });
+    const entry = {
+      model: [{ role: 'toolResult', toolCallId: 'c1', toolName: 'propose_memory', isError: false,
+        content: [{ type: 'text', text: refused }] }],
+    } as unknown as EntryRecord;
+    void handler!([
+      { type: 'tool_execution_start', toolCallId: 'c1', toolName: 'propose_memory', args: {} },
+      { type: 'tool_execution_end', toolCallId: 'c1', toolName: 'propose_memory', entry },
+    ], BACKGROUND_CONTEXT);
+    expect(steps.at(-1)?.status).toBe('failed');
   });
 });

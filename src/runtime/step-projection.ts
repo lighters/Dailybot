@@ -20,13 +20,24 @@ export function toolLabel(toolName: string): string {
   return LABELS[toolName] ?? toolName;
 }
 
+// Guarded tools answer a refusal as a normal result so the model reads the reason; the step still did not happen.
+function refusedAction(text: string): boolean {
+  if (!text.startsWith('{"rejected":true')) return false;
+  try {
+    const data: unknown = JSON.parse(text);
+    return typeof data === 'object' && data !== null && 'rejected' in data && data.rejected === true;
+  } catch {
+    return false;
+  }
+}
+
 function hasToolResultError(entry: EntryRecord | undefined): boolean {
   if (!entry) return true;
   if (!entry.model) return false;
   for (const message of entry.model) {
-    if (message.role === 'toolResult' && 'isError' in message && Boolean(message.isError)) {
-      return true;
-    }
+    if (message.role !== 'toolResult') continue;
+    if ('isError' in message && Boolean(message.isError)) return true;
+    if (message.content.some(part => part.type === 'text' && refusedAction(part.text))) return true;
   }
   return false;
 }
