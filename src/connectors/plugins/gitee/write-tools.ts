@@ -27,6 +27,14 @@ function withMarker(body: string, marker: string): string {
  * Pages through a newest-created-first listing looking for the marker. 'absent' needs proof that everything created
  * since `since` was seen: the listing ended, or its oldest entry predates `since`. Anything else stays unknown.
  */
+// `since` comes from our clock but Gitee filters and stamps with its own; a margin keeps a host running ahead from
+// filtering out the very item it is looking for and calling it absent.
+const CLOCK_SKEW_MS = 5 * 60_000;
+
+function withMargin(since: string): string {
+  return new Date(Date.parse(since) - CLOCK_SKEW_MS).toISOString();
+}
+
 async function scan(
   http: ConnectorHttp,
   path: string,
@@ -95,8 +103,9 @@ const createIssue: ConnectorWriteTool<typeof CREATE_ISSUE> = {
     const path = `${repoPath(repo).base}/issues`;
     // Filtering by our own login and by update time only narrows the list: a new issue was updated when created.
     const creator = login(await http.getJson('/user')) || undefined;
-    const query = { state: 'all', creator, since, sort: 'created', direction: 'desc' };
-    const found = await scan(http, path, query, marker, since);
+    const after = withMargin(since);
+    const query = { state: 'all', creator, since: after, sort: 'created', direction: 'desc' };
+    const found = await scan(http, path, query, marker, after);
     return typeof found === 'object' ? issueReceipt(found) : found;
   },
 };
@@ -123,7 +132,8 @@ const commentIssue: ConnectorWriteTool<typeof COMMENT_ISSUE> = {
   },
   async reconcile(args, { http, repo, marker, since }) {
     const path = `${repoPath(repo).base}/issues/${encodeURIComponent(args.number)}/comments`;
-    const found = await scan(http, path, { since, order: 'desc' }, marker, since);
+    const after = withMargin(since);
+    const found = await scan(http, path, { since: after, order: 'desc' }, marker, after);
     return typeof found === 'object' ? commentReceipt(repo, args.number, found) : found;
   },
 };

@@ -333,12 +333,20 @@ describe('gitee connector plugin', () => {
     expect(Object.fromEntries(seen[2].url.searchParams)).toMatchObject({
       state: 'all',
       creator: 'acme-bot',
-      since: SINCE,
+      // Five minutes earlier than the send: our clock may run ahead of Gitee's.
+      since: '2026-10-19T23:55:00.000Z',
       sort: 'created',
       direction: 'desc',
       per_page: String(PAGE),
       page: '2',
     });
+  });
+
+  it('still finds an issue Gitee stamped before our clock said the send happened', async () => {
+    const early = { ...fixture('issue'), number: 'ISKEW', body: `正文\n\n<!-- ${MARKER} -->`, created_at: '2026-10-19T23:58:00Z' };
+    const { http } = gitee({ 'GET /user': () => fixture('user'), 'GET /repos/acme/widgets/issues': () => [early] });
+    const result = await writeTool('gitee_create_issue').reconcile(CREATE_ARGS, { http, repo: REPO, marker: MARKER, since: SINCE });
+    expect(result).toEqual(expect.objectContaining({ id: 'ISKEW' }));
   });
 
   it('reconciles a created issue as absent when the listing ended without the marker', async () => {
@@ -370,7 +378,7 @@ describe('gitee connector plugin', () => {
     const receipt = await writeTool('gitee_comment_issue').reconcile(COMMENT_ARGS, { http, repo: REPO, marker: MARKER, since: SINCE });
     expect(receipt).toEqual({ id: '9100', url: 'https://gitee.com/acme/widgets/issues/I8ABC#note_9100' });
     expect(Object.fromEntries(seen[0].url.searchParams)).toMatchObject({
-      since: SINCE,
+      since: '2026-10-19T23:55:00.000Z',
       order: 'desc',
       per_page: String(PAGE),
       page: '1',

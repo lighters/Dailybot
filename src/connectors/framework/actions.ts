@@ -186,22 +186,27 @@ export class ExternalActionService {
     return this.reconcileAction(action);
   }
 
-  private async reconcileAction(action: ExternalAction): Promise<ActionProposal> {
-    let next = action;
+  private async reconcileAction(stale: ExternalAction): Promise<ActionProposal> {
+    // Startup recovery works from a snapshot; another reconcile may have settled this action meanwhile.
+    const action = this.get(stale.actionId) ?? stale;
+    const next = action.status === 'outcome_unknown' ? await this.readBack(action) : action;
+    this.settleCard(next);
+    return this.store.get<ActionProposal>(PROPOSAL, action.proposalId) ?? this.missing();
+  }
+
+  private async readBack(action: ExternalAction): Promise<ExternalAction> {
     try {
       const tool = this.writeTool(action.connectorId, action.tool);
       const http = await this.connectors.http(action.connectorId);
       const found = await tool.reconcile(action.args, { http, repo: action.repo, marker: action.marker, since: action.createdAt });
       // Lists can lag a write, so "not there" right after the send is not believed.
       const settled = Date.now() - Date.parse(action.createdAt) >= RECONCILE_SETTLE_MS;
-      if (found && found !== 'absent') next = this.save(action, { status: 'succeeded', receipt: found, error: undefined });
-      else if (found === 'absent' && settled) next = this.save(action, { status: 'not_sent', error: NOT_SENT });
+      if (found && found !== 'absent') return this.save(action, { status: 'succeeded', receipt: found, error: undefined });
+      if (found === 'absent' && settled) return this.save(action, { status: 'not_sent', error: NOT_SENT });
     } catch {
       // Could not read back: the outcome stays unknown and nothing is resent.
-      next = action;
     }
-    this.settleCard(next);
-    return this.store.get<ActionProposal>(PROPOSAL, action.proposalId) ?? this.missing();
+    return action;
   }
 
   /**
@@ -209,7 +214,8 @@ export class ExternalActionService {
    * background so a slow service cannot hold up the host; whenRecovered() lets callers wait for it.
    */
   startRecovery(): void {
-    this.recovering = this.recover();
+    // Every action already settles to a product state inside; nothing here may reject unhandled.
+    this.recovering = this.recover().catch(() => undefined);
   }
 
   whenRecovered(): Promise<void> {
