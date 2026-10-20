@@ -76,20 +76,25 @@ test('web reading that is off is named with the place to turn it on', () => {
   expect(text).toContain('助手详情');
 });
 
-test('routine replies describe where results go and never promise a notification', () => {
+test('routine replies promise a system notification only under the conditions it is really shown', () => {
   const task = chatTask('每天 18 点前提醒我下班');
   const text = buildConversationInstructions({ ...BASE, task, toolNames: ['manage_routine'] });
   expect(text).toContain('结果发回本聊天');
-  expect(text).toContain('不会发送系统通知');
+  expect(text).toContain('Mac 客户端在运行且系统允许 Dailybot 通知时，通常还会弹出系统通知');
+  expect(text).toContain('已在应用里看过的结果不再弹出');
+  expect(text).toContain('客户端退出、通知被关闭或只用手机时只能在聊天里看到');
+  expect(text).toContain('不会发送短信、手机推送');
+  expect(text).not.toContain('不会发送系统通知');
   expect(text).toContain('不要承诺“每天都会收到提醒”');
   expect(text).toContain('“18 点前”');
 });
 
-test('a plan run reply is told results stay in this chat with no notification', () => {
+test('a plan run reply knows the system notification is not its own to send', () => {
   const task = chatTask('提醒我下班', 'routine');
   const text = buildConversationInstructions({ ...BASE, allowedRoutine: false, task, toolNames: [] });
   expect(text).toContain('这是定时计划到点的执行，结果会发回本聊天');
-  expect(text).toContain('不要承诺以后会提醒或通知用户');
+  expect(text).toContain('这条通知不由你发送');
+  expect(text).toContain('不要承诺短信、手机推送');
 });
 
 test('a delegated specialist also gets its tool list and the capability limits', () => {

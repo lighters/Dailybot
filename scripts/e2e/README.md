@@ -29,6 +29,7 @@ kill %1
 | `e2e-attach.mjs` | issue #5 仅本次附件 | `attachments-e2e-*.json` |
 | `e2e-results.mjs` | issue #7 成果面板与版本 | `results-e2e-*.json` |
 | `e2e-memory.mjs` | G10 可控记忆 | `memory-e2e-*.json` |
+| `e2e-notifications.mjs` | issue #11 计划结果通知（参数：宿主地址、botId、输出前缀） | 设置、左栏、计划卡截图与 JSON（stdout） |
 | `style-dump.mjs` | 12 种状态的计算样式（样式整理前后对比） | 传入的输出文件 |
 | `shots.mjs` | issue #4 方向稿截图（不需要宿主） | `outputs/directions/` |
 

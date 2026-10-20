@@ -4,13 +4,15 @@ import { GeneralSettings } from './GeneralSettings';
 import { Icon, type IconName } from './icons';
 import { UsageSettings } from './ModelPanel';
 import { UpdatesSection } from './UpdatesSettings';
+import { NotificationSettings } from './NotificationSettings';
 
-export type SettingsSectionId = 'general' | 'usage' | 'updates' | 'computer';
+export type SettingsSectionId = 'general' | 'usage' | 'updates' | 'computer' | 'notifications';
 export type SettingsSection = { id: SettingsSectionId; label: string; icon: IconName; Component: () => ReactElement };
 
 export const SETTINGS_SECTIONS: SettingsSection[] = [
   { id: 'general', label: '通用', icon: 'sliders', Component: GeneralSettings },
   { id: 'computer', label: '电脑', icon: 'computer', Component: ComputerSettings },
+  { id: 'notifications', label: '通知', icon: 'bell', Component: NotificationSettings },
   { id: 'usage', label: '用量与预算', icon: 'bars', Component: UsageSettings },
   { id: 'updates', label: '更新', icon: 'download', Component: UpdatesSection },
 ];

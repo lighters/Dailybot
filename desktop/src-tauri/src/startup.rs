@@ -19,6 +19,10 @@ const HOST_START_TIMEOUT_MS: u64 = 30_000;
 const PAYLOAD_RESOURCE: &str = "host";
 const LOG_DIR: &str = "Library/Logs/Dailybot";
 const HOST_ORIGIN: &str = "http://127.0.0.1";
+/// Debug builds only: attach to a host already running on this port instead of managing the launchd service.
+/// `com.dailybot.host` is one label for the whole Mac, so acceptance runs use this to stay off the user's host.
+#[cfg(debug_assertions)]
+const ATTACH_PORT_ENV: &str = "DAILYBOT_CLIENT_ATTACH_PORT";
 
 const CHECKING: &str = "正在检查后台服务…";
 const INSTALLING: &str = "正在安装并启动后台服务…";
@@ -127,6 +131,10 @@ pub fn begin(app: &AppHandle) {
 }
 
 fn run(app: &AppHandle, startup: &Startup) -> Result<(), String> {
+    #[cfg(debug_assertions)]
+    if let Some(port) = std::env::var(ATTACH_PORT_ENV).ok().and_then(|value| value.parse().ok()) {
+        return connect(app, startup, port);
+    }
     startup.set(StartupState::Starting { message: CHECKING });
     let root = payload_root(app)?;
     // An update left half done decides first whether the host may start at all.
@@ -169,6 +177,10 @@ fn run(app: &AppHandle, startup: &Startup) -> Result<(), String> {
                 .map_err(|error| error.to_string())?
         }
     };
+    connect(app, startup, port)
+}
+
+fn connect(app: &AppHandle, startup: &Startup, port: u16) -> Result<(), String> {
     startup.set(StartupState::Starting { message: WAITING });
     let timeout = Duration::from_millis(HOST_START_TIMEOUT_MS);
     match wait_healthy(port, timeout, probe_health) {
@@ -176,6 +188,7 @@ fn run(app: &AppHandle, startup: &Startup) -> Result<(), String> {
             open_host(app, port)?;
             startup.set(StartupState::Ready);
             tray::watch_host(app, port);
+            crate::notifications::start(port);
             Ok(())
         }
         Some(_) => Err(UNHEALTHY.to_string()),
@@ -212,7 +225,10 @@ pub fn is_host_page(url: &Url) -> bool {
 }
 
 fn open_host(app: &AppHandle, port: u16) -> Result<(), String> {
-    let url = host_url(port)?;
+    let mut url = host_url(port)?;
+    if let Some(fragment) = crate::notifications::take_pending_chat() {
+        url.set_fragment(Some(&fragment));
+    }
     let window = app
         .get_webview_window(MAIN_WINDOW)
         .ok_or_else(|| WINDOW_MISSING.to_string())?;

@@ -31,7 +31,7 @@
 | 多 Bot、证据与结构化成果 | 离线扩展 | `openWorkApplication` 的 Gateway/Evidence、Delegation、Meeting/Artifact；[离线验收](docs/operations/parallel-work.md)。主宿主使用 `openApplication`，不能把两条路径混为已接通。 |
 | 登录并操作应用 | 待实现 | 没有外部工作 Connector。ChatGPT 授权仅解决模型连接，不授予日历、文档、群消息权限。 |
 | 记忆与工作流学习 | 部分已验证（Faux） | 单个助手的可控记忆：用户说“记住……”出现提议卡，确认后保存；详情可查看/修改/删除，任务提交时冻结版本；[记忆验收](docs/operations/g10-memory-acceptance.md)。真实模型聊天可用 `propose_memory` 提议记忆（用户确认后保存），天气据此不再反复问城市；[提议记忆验收](docs/operations/propose-memory-acceptance.md)（离线已验证，真实模型待验收）。缺共享记忆类、真实模型验证与受控工作流版本。 |
-| 持续运行与通知 | 待实现 | 没有常驻安装、云宿主或外部推送；网页关闭可继续，宿主离线不能执行。 |
+| 持续运行与通知 | 部分验证 | 计划执行结果经 Mac 客户端弹出 macOS 系统通知（至多一次、点击打开聊天），权限被拒或客户端退出时应用内显示未读；隔离宿主 + 独立测试包实测，Faux，[通知验收](docs/operations/routine-notifications-acceptance.md)。睡眠唤醒、正式签名版本未验证；没有云宿主或手机推送，宿主离线不能执行。 |
 | Computer 与手机 | 部分验证 | Computer 展示宿主/配对与本机执行状态（模式、运行中命令、最近命令）；同一局域网配对访问和手机尺寸布局已有证据。云电脑、远程控制、原生客户端、公网 TLS 与实体手机本轮验收均不能据此推定。 |
 
 当前证据基线为 121 文件 / 1111 项测试、类型检查和构建通过（2026-10-20 在 issue 修复分支复跑 `pnpm check`）；包含真实 SIGKILL 恢复演练，含降级过程中强杀的一项。详见[M1 验收](docs/operations/m1-foundation-acceptance.md)。

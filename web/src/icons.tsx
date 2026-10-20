@@ -26,7 +26,8 @@ type Name =
   | 'back'
   | 'computer'
   | 'copy'
-  | 'undo';
+  | 'undo'
+  | 'bell';
 const paths: Record<Name, string> = {
   spark: 'M8 5 5 19M16 5l-3 14',
   plus: 'M12 5v14M5 12h14',
@@ -54,6 +55,7 @@ const paths: Record<Name, string> = {
   copy: 'M9 9h10v11H9zM5 15V4h10',
   undo: 'M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3',
   bot: 'M5 8h14v12H5zM12 4v4M9 12v2M15 12v2M9 17h6',
+  bell: 'M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 20a2 2 0 0 0 4 0',
 };
 export function Icon({ name, style }: { name: Name; style?: CSSProperties }) {
   return (

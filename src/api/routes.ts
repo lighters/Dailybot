@@ -13,6 +13,12 @@ import { MEMORY_MAX_CHARACTERS } from '../contracts/memory.js';
 import { hostname } from 'node:os';
 import { readComputerSettings, updateComputerSettings } from '../computer/settings.js';
 import type { CommandDecision } from '../computer/capability.js';
+import {
+  CLIENT_PERMISSIONS,
+  FAILURE_REASONS,
+  type ClientPermission,
+  type FailureReason,
+} from '../notifications/service.js';
 
 const API_KEY_MAX_LENGTH = 4096;
 const CALLBACK_URL_MAX_LENGTH = 8000;
@@ -50,6 +56,30 @@ const DECISION_BODY_SCHEMA = {
   additionalProperties: false,
   properties: { decision: { type: 'string', enum: ['allow_once', 'always', 'deny', 'never'] } },
 };
+const NOTIFICATION_ID_MAX_LENGTH = 200;
+const NOTIFICATION_ACK_MAX_IDS = 500;
+const CLIENT_REPORT_SCHEMA = {
+  type: 'object',
+  required: ['permission'],
+  additionalProperties: false,
+  properties: { permission: { type: 'string', enum: CLIENT_PERMISSIONS } },
+};
+const ACK_SCHEMA = {
+  type: 'object',
+  required: ['ids', 'result'],
+  additionalProperties: false,
+  properties: {
+    ids: {
+      type: 'array',
+      minItems: 1,
+      maxItems: NOTIFICATION_ACK_MAX_IDS,
+      items: { type: 'string', minLength: 1, maxLength: NOTIFICATION_ID_MAX_LENGTH },
+    },
+    result: { type: 'string', enum: ['sent', 'failed'] },
+    reason: { type: 'string', enum: FAILURE_REASONS },
+  },
+};
+type AckBody = { ids: string[]; result: 'sent' | 'failed'; reason?: FailureReason };
 const routineSourceSchema = {
   type: 'object', additionalProperties: false, required: ['taskId', 'materials', 'title'],
   properties: {
@@ -121,6 +151,34 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
   server.post<{ Params: { id: string } }>('/api/computer/commands/:id/stop', async request => {
     thisMac(request);
     return app.computer.stop(request.params.id);
+  });
+  // Only the Mac client on this computer delivers system notifications; a phone may read and mark results seen.
+  server.get('/api/notifications', async () => ({
+    ...app.notifications.status(),
+    unseen: app.notifications.unseenByBot(),
+  }));
+  server.put<{ Body: { permission: ClientPermission } }>(
+    '/api/notifications/client',
+    { schema: { body: CLIENT_REPORT_SCHEMA } },
+    async request => {
+      thisMac(request);
+      return app.notifications.reportClient(request.body.permission);
+    }
+  );
+  server.post('/api/notifications/claim', async request => {
+    thisMac(request);
+    return { items: app.notifications.claim() };
+  });
+  server.post<{ Body: AckBody }>('/api/notifications/ack', { schema: { body: ACK_SCHEMA } }, async request => {
+    thisMac(request);
+    app.notifications.ack(request.body.ids, request.body.result, request.body.reason);
+    return { ok: true };
+  });
+  server.post('/api/notifications/test', async () => app.notifications.createTest());
+  server.post<{ Params: { id: string } }>('/api/bots/:id/notifications/seen', async request => {
+    app.bots.get(request.params.id);
+    app.notifications.markSeen(request.params.id);
+    return { ok: true };
   });
   server.post<{ Body: { secret: string } }>('/api/devices/pair', { schema: { body: { type: 'object', required: ['secret'], additionalProperties: false, properties: { secret: { type: 'string', minLength: 1, maxLength: 100 } } } } }, async (request, reply) => devices.pair(request, reply, request.body.secret));
   server.get('/api/health', async () => app.hostHealth());
@@ -216,7 +274,11 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
   server.get('/api/models/free/usage', async () => app.models.freeUsage());
   server.delete('/api/models/free', async () => app.models.disconnectFree());
   server.get('/api/templates', async () => templates);
-  server.get('/api/bots', async () => ({ bots: app.bots.list(), activity: app.store.botActivity() }));
+  server.get('/api/bots', async () => ({
+    bots: app.bots.list(),
+    activity: app.store.botActivity(),
+    unseen: app.notifications.unseenByBot(),
+  }));
   server.post<{ Body: CreateBotInput & { requestId: string } }>('/api/bots', { schema: { body: {
     type: 'object', additionalProperties: false, required: ['requestId'], properties: {
       requestId, name: { type: 'string', maxLength: 60 }, purpose: { type: 'string', maxLength: 2000 }, templateId: { type: 'string' },
@@ -281,6 +343,7 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
     ...app.workspace.details(request.params.id, { ...devices.computer(), environment: basename(app.dataDir) }),
     deliverables: app.deliverables.forBot(request.params.id),
     memories: app.memory.list(request.params.id),
+    deliveries: app.notifications.deliveriesForBot(request.params.id),
   }));
   server.post<{
     Params: { id: string };
