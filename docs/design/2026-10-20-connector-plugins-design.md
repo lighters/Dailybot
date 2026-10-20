@@ -1,12 +1,12 @@
 # 连接器插件框架与 GitHub / Gitee 插件
 
-日期：2026-10-20 · 状态：草案，待用户确认 · 依据：[Cue 与 Grok Bot 的连接器实现](../research/2026-10-20-connector-plugins-cue-grokbot.md)、[ROADMAP](../../ROADMAP.md) R2-01 / R2-02 / R2-07、“用户决定（2026-10-20）”
+日期：2026-10-20 · 状态：已确认（个人令牌、内置插件、含写入） · 依据：[Cue 与 Grok Bot 的连接器实现](../research/2026-10-20-connector-plugins-cue-grokbot.md)、[ROADMAP](../../ROADMAP.md) R2-01 / R2-02 / R2-07、“用户决定（2026-10-20）”
 
 ## 1. 目标
 
 用户在设置里“安装” GitHub 或 Gitee 连接器，填入自己创建的只读令牌，选择每个助手能读哪些仓库；之后助手能按需读取 issue、PR 和提交，回答里附原始链接。框架通用：之后接 Notion、飞书、企业微信时，只新增一个插件目录，不改宿主的工具、授权与界面代码。
 
-**第一版只读。** 写入（评论、建 issue、合并 PR）要先完成 R4-02 外部动作协议，本设计只预留清单字段，不实现。
+**第一版含读写。** 读取直接执行；写入（建 issue、评论 issue）每次都先生成确认卡，展示目标仓库和完整内容，你确认后才发送，并按 R4-02 外部动作协议保存意图、幂等标记、回执，结果不确定时先读回核对，不盲目重发。合并 PR、改标签等其他写入不在本次范围。
 
 ## 2. 整体结构
 
@@ -50,10 +50,22 @@ interface ConnectorTool {
   name: string;               // 全局唯一，带插件前缀：github_list_issues
   label: string;              // 步骤名
   description: string;
-  effect: 'read';             // 第一版只允许 read；框架拒绝登记其他值
+  effect: 'read';
   parameters: TSchema;        // TypeBox；必须有 repo 参数（owner/name）
   execute(args, ctx: { http: ConnectorHttp; repo: string }): Promise<ConnectorToolResult>;
 }
+interface ConnectorWriteTool {
+  name: string; label: string; description: string;
+  effect: 'external_send';
+  parameters: TSchema;        // 必须有 repo
+  /** 确认卡显示的内容：目标与完整正文，不调用网络。 */
+  preview(args): { target: string; title: string; body: string };
+  /** 发送一次；body 里已带框架生成的隐藏标记。返回回执（链接、编号）。 */
+  send(args, ctx: { http: ConnectorWriteHttp; repo: string; marker: string }): Promise<ConnectorReceipt>;
+  /** 结果不确定时按标记读回；找到即返回回执，确定没有则返回 undefined。 */
+  reconcile(args, ctx: { http: ConnectorHttp; repo: string; marker: string }): Promise<ConnectorReceipt | undefined>;
+}
+interface ConnectorReceipt { id: string; url: string }
 interface ConnectorToolResult { items: unknown[]; urls: string[]; truncated: boolean }
 ```
 
@@ -111,8 +123,24 @@ interface ConnectorToolResult { items: unknown[]; urls: string[]; truncated: boo
 | `<p>_list_pulls` | `repo`, `state`, `limit≤30` | 编号、标题、状态、作者、分支、更新时间、链接 |
 | `<p>_list_commits` | `repo`, `since?`, `limit≤30` | SHA 前 7 位、标题行、作者、时间、链接 |
 
-- GitHub：`https://api.github.com`，细粒度令牌，只读权限 Metadata / Contents / Issues / Pull requests。
-- Gitee：`https://gitee.com/api/v5`，私人令牌，权限 `projects`、`issues`、`pull_requests`、`user_info`。插件实现者核对 Gitee 当前文档确认令牌传递方式（header 或 `access_token` 参数），并在清单里声明。
+- GitHub：`https://api.github.com`，细粒度令牌：Metadata / Contents / Pull requests 只读，Issues 读写（只想读取时选只读，写入会被拒并说明）。
+- Gitee：`https://gitee.com/api/v5`，私人令牌，权限 `projects`、`issues`、`pull_requests`、`user_info`（`issues` 含写入）。插件实现者核对 Gitee 当前文档确认令牌传递方式（header 或 `access_token` 参数），并在清单里声明。
+
+## 3.5 写入：外部动作协议（R4-02 的连接器部分）
+
+| 工具 | 参数 | 回执 |
+|---|---|---|
+| `<p>_create_issue` | `repo`, `title`, `body`, `labels?` | issue 编号与链接 |
+| `<p>_comment_issue` | `repo`, `number`, `body` | 评论 id 与链接 |
+
+1. **提议**：模型调用写入工具时不发送，只生成确认卡（`ActionProposal`，工具类型 `connector_write`），卡上是目标仓库、标题和完整正文；工具返回 `proposed`。和现有提议卡一样，指令必须摘自本轮用户消息，被否定或只是讨论时拒绝。
+2. **确认后执行**：确认时先在同一事务里写入外部动作记录 `external-action`（`status: sending`、幂等标记 `dailybot:<actionId>`、冻结的参数与目标），再发请求。正文末尾附隐藏标记（GitHub/Gitee 的 Markdown 注释 `<!-- dailybot:<actionId> -->`），用于读回核对。
+3. **结果**：成功 → `succeeded` + 回执（链接）；发送前即被拒（400/401/403/404/422）→ `failed`，说明原因；超时、连接中断、5xx → `outcome_unknown`。
+4. **不确定的结果**：先读回（按标记查找最近的 issue 或评论）：找到 → `succeeded`；确定没有 → 卡上显示“未发送”，可由你再次确认（生成新的动作和新标记）；读不到 → 保持 `outcome_unknown`，不自动重发。
+5. **崩溃恢复**：宿主启动时把停在 `sending` 的记录改为 `outcome_unknown` 并核对，不重放发送。Pi 重放工具调用只会找回同一张卡，不会再次发送。
+6. **令牌权限**：写入需要令牌有对应写权限（GitHub Issues: Read and write；Gitee `issues` 写）；没有时返回 403 → `failed`，说明需要的权限。
+
+聊天里与卡片上分开显示“已生成确认卡”“已发送（附链接）”“发送失败”“结果不确定，正在核对”，和现有“操作已保存 / 回复失败”的规则一致。
 
 ## 4. 实施与分工
 
@@ -124,10 +152,11 @@ interface ConnectorToolResult { items: unknown[]; urls: string[]; truncated: boo
 ## 5. 验收
 
 - 未安装、令牌无效、令牌过期（401）、没有仓库权限（403/404）、限流（429）各有明确状态；令牌不出现在任何 API 响应、日志、事件、任务记录与模型输入里（测试扫描这些位置）。
-- 未授权的仓库读不到；卸载或撤销授权后，新任务和进行中的任务的后续读取都失败。
+- 未授权的仓库读不到也写不了；卸载或撤销授权后，新任务和进行中的任务的后续读写都失败。
+- 写入：没有确认不发送；确认后发送一次并有回执；发送中强杀（worker + SIGKILL）后不重发，核对后状态正确；假服务器模拟超时后按标记读回。
 - 插件只能访问清单主机（测试插件尝试绝对 URL 与重定向）。
 - 离线回归集增加录制的连接器回合；真实验收各连接器至少 3 次读取。
 
 ## 6. 不在本次范围
 
-写入动作、OAuth / 设备码登录、MCP 插件、事件触发（R2-06）、晨报 Skill（下一步在连接器之上做）、Notion / 飞书 / 企业微信。
+合并 PR、改标签等其他写入、“总是允许”免确认、OAuth / 设备码登录、MCP 插件、事件触发（R2-06）、晨报 Skill（下一步在连接器之上做）、Notion / 飞书 / 企业微信。
