@@ -128,7 +128,7 @@ export interface ActionProposal {
   runId: string;
   taskId: string;
   botId: string;
-  tool: 'create_bot' | 'manage_routine' | 'delegate_to_bot' | 'remember' | 'connector_write' | 'library_write';
+  tool: 'create_bot' | 'manage_routine' | 'delegate_to_bot' | 'remember' | 'connector_write' | 'library_write' | 'create_skill';
   args: Record<string, unknown>;
   instruction: string;
   summary: string;

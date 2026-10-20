@@ -9,6 +9,7 @@ import { createHttpServer } from '../src/api/routes.js';
 import { visibleToolNames } from '../src/tools/registry.js';
 import { buildConversationInstructions } from '../src/runtime/instructions.js';
 import { readSkill } from '../src/skills/service.js';
+import { parseSkillFile } from '../web/src/skill-import';
 
 // R2-05 step 1: a skill is a reusable "how to do it" the account's assistants share. An assistant uses only the skills
 // enabled for it; a task freezes them at admission, so editing a skill never changes work already submitted.
@@ -139,6 +140,43 @@ test('enabling refuses a stale list, an archived skill and an archived assistant
   await server.close();
 });
 
+test('an assistant can only propose a skill; it exists after the user confirms, and needs the user own words', async () => {
+  const app = await setup();
+  const bot = app.bots.create({ name: '会议助手', purpose: '整理会议' }, 'b1').bot;
+  const task = app.tasks.send(bot.botId, '把刚才的晨报做法存成技能', 'k1');
+  const unquoted = app.proposals.proposeSkill(task.taskId, { instruction: '存成技能吧', ...STANDUP });
+  expect(unquoted).toMatchObject({ rejected: true });
+  const proposed = app.proposals.proposeSkill(task.taskId, { instruction: '把刚才的晨报做法存成技能', ...STANDUP });
+  expect(proposed).toMatchObject({ proposed: true, summary: '新建技能《项目晨报》' });
+  expect(app.skills.list()).toEqual([]);
+  if (!('proposalId' in proposed)) throw new Error('no card');
+  expect(app.proposals.confirm(proposed.proposalId, 'c1').result?.summary).toBe('已新建技能《项目晨报》，可在助手详情里启用');
+  app.proposals.confirm(proposed.proposalId, 'c2');
+  expect(app.skills.list().map(s => s.name)).toEqual(['项目晨报']);
+  // Proposing does not enable it: the user turns it on per assistant.
+  expect(app.skills.forBot(bot.botId).skillIds).toEqual([]);
+});
+
+test('a skill draft keeps one card per task, finds itself on replay, fails in words on a name clash', async () => {
+  const app = await setup();
+  const bot = app.bots.create({ name: '会议助手', purpose: '整理会议' }, 'b1').bot;
+  app.skills.create({ ...STANDUP, requestId: 'existing' });
+  const task = app.tasks.send(bot.botId, '把晨报做法存成技能', 'k2');
+  const args = { instruction: '把晨报做法存成技能', ...STANDUP, whenToUse: '用户要\n晨报时' };
+  const first = app.proposals.proposeSkill(task.taskId, args);
+  expect(first).toMatchObject({ proposed: true });
+  expect(app.proposals.proposeSkill(task.taskId, args)).toEqual(first);
+  expect(app.proposals.proposeSkill(task.taskId, { ...args, name: '另一个' })).toMatchObject({ rejected: true });
+  if (!('proposalId' in first)) throw new Error('no card');
+  expect(app.proposals.get(first.proposalId).args.whenToUse).toBe('用户要 晨报时');
+  const clash = app.proposals.confirm(first.proposalId, 'c3');
+  expect(clash).toMatchObject({ status: 'failed', error: expect.stringContaining('同名') });
+  const asked = app.tasks.send(bot.botId, '把周报做法存成技能', 'k3');
+  app.questions.ask(asked.taskId, { title: '确认', questions: [{ id: 'd', prompt: '哪种周报？', kind: 'text' }] });
+  expect(app.proposals.proposeSkill(asked.taskId, { instruction: '把周报做法存成技能', ...STANDUP, name: '周报' }))
+    .toMatchObject({ rejected: true });
+});
+
 test('in a live chat the model reads the skill it needs through use_skill', async () => {
   const handle = fauxProvider({
     provider: 'fake-skill',
@@ -161,4 +199,19 @@ test('in a live chat the model reads the skill it needs through use_skill', asyn
   await app.waitForTask(task.taskId, 10_000);
   expect(app.tasks.get(task.taskId).status).toBe('succeeded');
   expect(JSON.parse(toolResult)).toMatchObject({ name: '项目晨报', revision: 1, body: STANDUP.body });
+});
+
+test('a SKILL.md file fills the form: frontmatter name and description, the rest as steps; bad files are refused in words', () => {
+  const file = '---\nname: weekly-report\ndescription: "Use when the user asks for a weekly report"\n---\n'
+    + '\n# Weekly report\n\n1. Collect\n';
+  expect(parseSkillFile(file)).toEqual({
+    name: 'weekly-report', whenToUse: 'Use when the user asks for a weekly report', body: '# Weekly report\n\n1. Collect',
+  });
+  expect(parseSkillFile('# 只有正文\n\n步骤')).toEqual({ error: expect.stringContaining('name') });
+  const windows = '\uFEFF---\r\nname: 周报\r\ndescription: 每周汇总时\r\n---\r\n\r\n步骤\r\n';
+  expect(parseSkillFile(windows)).toEqual({ name: '周报', whenToUse: '每周汇总时', body: '步骤' });
+  const folded = '---\nname: 周报\ndescription: >-\n  每周汇总\n  进展时\n---\n步骤';
+  expect(parseSkillFile(folded)).toEqual({ name: '周报', whenToUse: '每周汇总 进展时', body: '步骤' });
+  const tooLong = `---\nname: x\ndescription: y\n---\n${'长'.repeat(8_001)}`;
+  expect(parseSkillFile(tooLong)).toEqual({ error: expect.stringContaining('8000') });
 });

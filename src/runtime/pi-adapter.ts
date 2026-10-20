@@ -38,6 +38,7 @@ import { visibleReplyText } from './reply-text.js';
 import { createLibraryTools } from '../tools/library-tools.js';
 import { createConversationTool } from '../tools/conversation-tool.js';
 import { createSkillTool } from '../tools/skill-tool.js';
+import { createSkillProposalTool } from '../tools/skill-proposal-tool.js';
 import { createWebTools } from '../tools/web-tools.js';
 import { createWeatherTool } from '../tools/weather-tool.js';
 import { createMemoryTool } from '../tools/memory-tool.js';
@@ -551,6 +552,7 @@ export class PiAdapter implements RuntimePort {
       ...computerTools,
       createMemoryTool({ proposals }),
       createLibraryWriteTool({ proposals }),
+      createSkillProposalTool({ proposals }),
       ...(questions ? [createQuestionTool({ questions })] : []),
       ...(connectors ? createConnectorTools({ plugins: connectors.plugins, connectors: connectors.service, tasks, proposals }) : []),
     ];

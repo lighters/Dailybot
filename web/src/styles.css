@@ -1123,6 +1123,8 @@ details.task-steps-timeline[open]>.task-steps-summary{margin-bottom:4px}
 .connector-form-actions{display:flex;justify-content:flex-end;gap:8px}
 .skill-form textarea{padding:8px 12px;border:1px solid var(--line-strong);border-radius:10px}
 .skill-form textarea{background:var(--bg);color:var(--text);font:inherit;resize:vertical}
+.skill-add-actions{display:flex;gap:8px;flex-wrap:wrap}
+.skill-add-actions .settings-button{flex:1}
 .settings-button.danger{border-color:var(--danger-line);background:var(--danger-soft);color:var(--danger-text)}
 .settings-button.primary{background:var(--ink);color:#fff;border-color:var(--ink)}
 .settings-button:disabled{opacity:.5}

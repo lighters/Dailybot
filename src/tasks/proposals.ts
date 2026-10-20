@@ -14,6 +14,8 @@ import type { LibraryNote, WorkspaceService, RoutineArguments } from '../bots/wo
 import type { TaskService } from './service.js';
 import type { MemoryService } from '../bots/memory.js';
 import type { LibraryService } from '../bots/library.js';
+import type { SkillInput, SkillService } from '../skills/service.js';
+import { SKILL_BODY_MAX, SKILL_NAME_MAX, SKILL_WHEN_MAX } from '../contracts/skills.js';
 import { instructionBound, repeatsQuote } from '../bots/action-guard.js';
 import { WAITING_FOR_ANSWER } from '../contracts/questions.js';
 import { LIBRARY_NOTE_CHARACTERS, LIBRARY_TITLE_CHARACTERS } from '../contracts/library-context.js';
@@ -24,6 +26,7 @@ const LIBRARY_CHANGED = '资料已被修改，草稿没有覆盖；请让助手�
 const LIBRARY_DELETED = '资料已删除，草稿没有保存';
 const LIBRARY_DOCUMENT_KEPT = '上传的文档不能用草稿改写正文，可以另存为一份新资料';
 const LIBRARY_DRAFT_HANDLED = '用户已处理这张资料草稿卡，不要再次提议';
+const SKILL_DRAFT_HANDLED = '用户已处理这张技能草稿卡，不要再次提议';
 export interface LibraryDraftInput { instruction: string; title: string; content: string; noteId?: string }
 const lineCount = (value: string) => value.split('\n').length;
 // An update replaces the whole text, so the card says so with line counts: lines a draft drops are not otherwise visible.
@@ -88,6 +91,7 @@ export function proposalSummary(
   }
 
   if (tool === 'remember') return `记住：${typeof args.content === 'string' ? args.content : ''}`;
+  if (tool === 'create_skill') return `新建技能《${typeof args.name === 'string' ? args.name : ''}》`;
   if (tool === 'library_write' && typeof args.title === 'string' && typeof args.content === 'string') {
     const update = typeof args.baseRevision === 'number' && typeof args.baseLines === 'number'
       ? { nextRevision: args.baseRevision + 1, baseLines: args.baseLines, lines: lineCount(args.content) }
@@ -106,7 +110,8 @@ export class ProposalService {
     private workspace?: WorkspaceService,
     private tasks?: TaskService,
     private memory?: MemoryService,
-    private library?: LibraryService
+    private library?: LibraryService,
+    private skills?: SkillService
   ) {}
 
   get(proposalId: string): ActionProposal {
@@ -204,6 +209,20 @@ export class ProposalService {
         content, requestId: `proposal-remember:${proposal.proposalId}`, sourceTaskId: proposal.taskId,
       });
       result = { summary: `已记住：${saved.content}` };
+    } else if (proposal.tool === 'create_skill') {
+      if (!this.skills) throw new AppError('技能服务不可用', 500);
+      const { name, whenToUse, body } = proposal.args;
+      if (typeof name !== 'string' || typeof whenToUse !== 'string' || typeof body !== 'string') {
+        throw new AppError('技能草稿内容无效', 500);
+      }
+      try {
+        const created = this.skills.create({ name, whenToUse, body, requestId: `proposal-skill:${proposal.proposalId}` });
+        result = { summary: `已新建技能《${created.name}》，可在助手详情里启用` };
+      } catch (err) {
+        // A name taken or a full library meanwhile: retrying cannot succeed, so the card says why instead of staying pending.
+        if (err instanceof AppError && err.statusCode === 409) return this.fail(proposal, `${err.message}，草稿没有保存`);
+        throw err;
+      }
     } else if (proposal.tool === 'library_write') {
       if (!this.library || !this.workspace || !this.bots) throw new AppError('资料服务不可用', 500);
       const { title, content, noteId, baseRevision } = proposal.args;
@@ -263,17 +282,49 @@ export class ProposalService {
     return failed;
   }
 
-  /**
-   * A model-written Library draft (R2-09): only a card until the user confirms. An update names a note from the
-   * task's frozen snapshot, and the snapshot's revision, not the model, fixes the version it is based on.
-   */
-  proposeLibraryWrite(taskId: string, input: LibraryDraftInput): MemoryProposalResult {
+  /** Checks shared by drafts the user confirms: a live task, no pending question, and the user's own words. */
+  private draftTask(taskId: string, instruction: string): TaskRecord | { rejected: true; reason: string } {
     const task = this.store.get<TaskRecord>('task', taskId);
     if (!task) throw new AppError('任务不存在', 404);
     if (task.status === 'cancelled' || task.messageRecalledAt) return { rejected: true, reason: TASK_STOPPED };
     // The answer re-runs this request, which would make the draft a second time.
     if (task.questionId) return { rejected: true, reason: WAITING_FOR_ANSWER };
-    if (!instructionBound(task.prompt, input.instruction)) return { rejected: true, reason: '动作指令必须摘自本轮用户消息' };
+    if (!instructionBound(task.prompt, instruction)) return { rejected: true, reason: '动作指令必须摘自本轮用户消息' };
+    return task;
+  }
+
+  /** A model-proposed skill (R2-05): only a card until the user confirms, and confirming does not enable it anywhere. */
+  proposeSkill(taskId: string, input: SkillInput & { instruction: string }): MemoryProposalResult {
+    const task = this.draftTask(taskId, input.instruction);
+    if ('rejected' in task) return task;
+    // The same one-line form the skill library saves, so the card names what will be saved.
+    const oneLine = (value: string) => value.replace(/\s+/gu, ' ').trim();
+    const args = { name: oneLine(input.name), whenToUse: oneLine(input.whenToUse), body: input.body };
+    if (!args.name || args.name.length > SKILL_NAME_MAX || !args.whenToUse || args.whenToUse.length > SKILL_WHEN_MAX
+      || !args.body.trim() || args.body.length > SKILL_BODY_MAX) {
+      return { rejected: true, reason: `技能名称 1–${SKILL_NAME_MAX} 字、适用场景 1–${SKILL_WHEN_MAX} 字、做法 1–${SKILL_BODY_MAX} 字` };
+    }
+    const own = this.listForTask(taskId).filter(p => p.tool === 'create_skill');
+    const replayed = own.find(p => JSON.stringify(p.args) === JSON.stringify(args));
+    if (replayed) {
+      if (replayed.status !== 'pending') return { rejected: true, reason: SKILL_DRAFT_HANDLED };
+      return { proposed: true, proposalId: replayed.proposalId, summary: replayed.summary };
+    }
+    if (own.length > 0) return { rejected: true, reason: `本轮已有技能草稿（${own[0].summary}）正在等用户确认，不要再次提议` };
+    const proposal = this.create({
+      runId: task.runId, taskId, botId: task.botId, tool: 'create_skill', args, instruction: input.instruction,
+      summary: proposalSummary('create_skill', args, []),
+    });
+    return { proposed: true, proposalId: proposal.proposalId, summary: proposal.summary };
+  }
+
+  /**
+   * A model-written Library draft (R2-09): only a card until the user confirms. An update names a note from the
+   * task's frozen snapshot, and the snapshot's revision, not the model, fixes the version it is based on.
+   */
+  proposeLibraryWrite(taskId: string, input: LibraryDraftInput): MemoryProposalResult {
+    const task = this.draftTask(taskId, input.instruction);
+    if ('rejected' in task) return task;
     const title = input.title.trim();
     const content = input.content;
     if (!title || title.length > LIBRARY_TITLE_CHARACTERS || !content.trim() || content.length > LIBRARY_NOTE_CHARACTERS) {

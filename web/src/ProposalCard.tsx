@@ -10,6 +10,7 @@ const TOOL_LABELS: Record<ActionProposal['tool'], string> = {
   remember: '记忆提议',
   connector_write: '发送到外部应用',
   library_write: '资料草稿',
+  create_skill: '技能草稿',
 };
 
 /** What a connector write will send, as saved on the card when it was proposed: extra lines, then the body. */
@@ -20,6 +21,23 @@ function connectorPreview(proposal: ActionProposal): string {
   const details = Array.isArray(value.details) ? value.details.filter((line): line is string => typeof line === 'string') : [];
   const body = typeof value.body === 'string' ? value.body : '';
   return [...details, ...(details.length ? [''] : []), body].join('\n');
+}
+
+function confirmLabel(tool: ActionProposal['tool'], sends: boolean): string {
+  if (sends) return '确认发送';
+  if (tool === 'library_write') return '保存到资料';
+  if (tool === 'create_skill') return '保存为技能';
+  return '确认执行';
+}
+
+/** The text the user reads before a draft is saved: a note's content, or a skill's when-to-use and steps. */
+function draftText(proposal: ActionProposal): string | undefined {
+  const { content, whenToUse, body } = proposal.args;
+  if (proposal.tool === 'library_write' && typeof content === 'string') return content;
+  if (proposal.tool === 'create_skill' && typeof whenToUse === 'string' && typeof body === 'string') {
+    return `适用场景：${whenToUse}\n\n${body}`;
+  }
+  return undefined;
 }
 
 const STATUS_LABELS: Record<ActionProposal['status'], string> = {
@@ -52,7 +70,7 @@ export function ProposalCard({
   const proposal = checked && checked.updatedAt >= shown.updatedAt ? checked : shown;
   const write = proposal.tool === 'connector_write' ? connectorPreview(proposal) : undefined;
   // The user reads the whole draft before it becomes a note.
-  const draft = proposal.tool === 'library_write' && typeof proposal.args.content === 'string' ? proposal.args.content : undefined;
+  const draft = draftText(proposal);
 
   const handleReconcile = async () => {
     if (!proposal.actionId || submitting) return;
@@ -140,7 +158,7 @@ export function ProposalCard({
             disabled={submitting || busy}
             onClick={() => void handleConfirm()}
           >
-            {submitting ? '正在执行…' : write !== undefined ? '确认发送' : draft !== undefined ? '保存到资料' : '确认执行'}
+            {submitting ? '正在执行…' : confirmLabel(proposal.tool, write !== undefined)}
           </button>
           <button
             type="button"

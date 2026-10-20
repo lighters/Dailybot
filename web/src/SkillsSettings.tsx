@@ -1,14 +1,15 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Skill } from '../../src/contracts/skills';
 import { SKILL_BODY_MAX, SKILL_NAME_MAX, SKILL_WHEN_MAX, SKILLS_MAX } from '../../src/contracts/skills';
 import { api } from './api';
 import { newRequestId } from './request-id';
+import { parseSkillFile, SKILL_FILE_MAX_BYTES, type SkillDraft } from './skill-import';
 
 const INTRO =
   '技能是可以反复使用的做法，例如“项目晨报怎么写”。在助手详情里为每个助手启用需要的技能；' +
   '助手遇到符合适用场景的请求时会先读技能再照做。技能只说明怎么做，不给助手任何额外权限。';
 
-type Draft = { name: string; whenToUse: string; body: string };
+type Draft = SkillDraft;
 const EMPTY: Draft = { name: '', whenToUse: '', body: '' };
 
 function SkillForm({ initial, busy, onSave, onCancel }: {
@@ -66,6 +67,22 @@ export function SkillsSettings() {
   const [editing, setEditing] = useState<string>();
   // Archiving cannot be undone yet, so it takes a second click.
   const [archiving, setArchiving] = useState<string>();
+  // A SKILL.md only fills the new-skill form; the user reviews it before saving.
+  const [imported, setImported] = useState<Draft>();
+  // Each import remounts the form, even when two files share a name.
+  const [imports, setImports] = useState(0);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const importFile = async (file: File) => {
+    setError('');
+    if (file.size > SKILL_FILE_MAX_BYTES) return setError(`文件超过 ${SKILL_FILE_MAX_BYTES / 1024} KB`);
+    const text = await file.text();
+    if (text.includes('\uFFFD')) return setError('仅支持 UTF-8 文本');
+    const parsed = parseSkillFile(text);
+    if ('error' in parsed) return setError(parsed.error);
+    setImported(parsed);
+    setImports(count => count + 1);
+    setEditing('new');
+  };
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const load = async () => setSkills((await api<{ skills: Skill[] }>('/api/skills')).skills);
@@ -79,6 +96,7 @@ export function SkillsSettings() {
       await run();
       setEditing(undefined);
       setArchiving(undefined);
+      setImported(undefined);
       await load();
     } catch (e) {
       setError((e as Error).message);
@@ -137,16 +155,38 @@ export function SkillsSettings() {
         {editing === 'new' && (
           <div className="settings-row connector-row">
             <SkillForm
-              initial={EMPTY}
+              key={imports}
+              initial={imported ?? EMPTY}
               busy={busy}
-              onCancel={() => setEditing(undefined)}
+              onCancel={() => {
+                setEditing(undefined);
+                setImported(undefined);
+              }}
               onSave={draft => void act(() => api('/api/skills', { ...draft, requestId: newRequestId() }))}
             />
           </div>
         )}
       </div>
       {editing !== 'new' && (skills?.length ?? 0) < SKILLS_MAX && (
-        <button className="settings-button" disabled={busy || !skills} onClick={() => setEditing('new')}>添加技能</button>
+        <div className="skill-add-actions">
+          <button className="settings-button" disabled={busy || !skills} onClick={() => setEditing('new')}>添加技能</button>
+          <button className="settings-button" disabled={busy || !skills} onClick={() => fileInput.current?.click()}>
+            从 SKILL.md 导入
+          </button>
+          <input
+            ref={fileInput}
+            className="library-file-input"
+            type="file"
+            accept=".md,text/markdown"
+            tabIndex={-1}
+            aria-hidden="true"
+            onChange={e => {
+              const file = e.target.files?.[0];
+              e.target.value = '';
+              if (file) void importFile(file);
+            }}
+          />
+        </div>
       )}
       {error && <p className="error" role="alert">{error}</p>}
     </section>
