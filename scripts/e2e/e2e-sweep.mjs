@@ -52,7 +52,7 @@ for (const [name, viewport] of Object.entries(viewports)) {
     await p.goto(base);
     await p.waitForSelector('.bot-item', { state: 'attached' });
   }
-  for (const section of ['general', 'computer', 'connections', 'notifications', 'usage', 'updates']) {
+  for (const section of ['general', 'skills', 'computer', 'connections', 'notifications', 'usage', 'updates']) {
     await p.goto(`${base}/#settings/${section}`);
     await p.waitForSelector('[role=dialog]');
     await shot(`settings-${section}`);

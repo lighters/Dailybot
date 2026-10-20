@@ -4,6 +4,7 @@ import type { BotCapabilities, BotDefinition, BotMemory, RoutineMaterials, Routi
 import { api } from './api';
 import { CAPABILITY_STATE_LABELS, capabilityList } from './capability-view';
 import { BotConnectors } from './BotConnectors';
+import { BotSkills } from './BotSkills';
 import { isConnectionError } from './ErrorBanner';
 import { eventsTouch, subscribeProductEvents } from './events';
 import { Icon } from './icons';
@@ -618,6 +619,7 @@ export function BotDetails(props: BotDetailsProps) {
                 <p className="panel-card-note">{bot.isMain ? MAIN_ROLE : SPECIALIST_ROLE}</p>
               </div>
             </section>
+            <BotSkills botId={bot.botId} disabled={!active || busy} />
             <BotConnectors botId={bot.botId} disabled={!active || busy} />
           <MemorySection
             memories={data?.memories ?? []}

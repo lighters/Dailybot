@@ -23,6 +23,7 @@ import { isShanghaiDay, resolveRoutineSource, untilEnds, type BotRoutine } from 
 import { recordRoutineResult } from '../notifications/service.js';
 import type { TaskStep } from '../contracts/events.js';
 import { listTaskSteps } from './steps.js';
+import { enabledSkills } from '../skills/service.js';
 import type { BotCapabilityService } from '../bots/capabilities.js';
 import { frozenConnectorGrants } from '../connectors/framework/service.js';
 import type { SummaryService } from '../bots/summary.js';
@@ -123,6 +124,8 @@ export class TaskService {
         ? this.store.get<BotRoutine>('bot-routine', routineExecution.routineId)?.source
         : undefined;
       const sourceTask = routineSource ? resolveRoutineSource(this.store, botId, routineSource) : undefined;
+      // A summary never sees use_skill, so freezing skill text there would only enlarge the stored task.
+      const skillSnapshot = origin === 'summary' ? [] : enabledSkills(this.store, botId);
       const previousRun = routineExecution?.onlyChanges ? this.previousRun(routineExecution.routineId) : undefined;
       const latestSummary =
         this.summaryService?.getLatest(botId) ??
@@ -265,6 +268,7 @@ export class TaskService {
         ...(routineExecution ? { routineExecution } : {}),
         ...(sourceContext ? { sourceContext } : {}),
         ...(previousRun ? { previousRun } : {}),
+        ...(skillSnapshot.length ? { skillSnapshot } : {}),
         ...(revisionOf ? { revisionOf } : {}),
         ...(memoryContext ? { memoryContext } : {}),
         ...(answers ? { userAnswers: answers.userAnswers } : {}),

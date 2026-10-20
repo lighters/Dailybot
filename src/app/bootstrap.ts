@@ -25,6 +25,7 @@ import { DeliverableService } from '../tasks/deliverables.js';
 import { HandoffService } from '../tasks/handoff.js';
 import { ProposalService } from '../tasks/proposals.js';
 import { QuestionService } from '../tasks/questions.js';
+import { SkillService } from '../skills/service.js';
 import { MemoryService } from '../bots/memory.js';
 import { BotCapabilityService } from '../bots/capabilities.js';
 import { WebCapability } from '../capabilities/web.js';
@@ -103,6 +104,7 @@ export async function openApplication(options: AppOptions) {
     deliverables.backfill(tasks.list());
     const handoffs = new HandoffService(store, tasks, bots, capabilities, task => router.route(task));
     const memory = new MemoryService(store, bots);
+    const skills = new SkillService(store, bots);
     const proposals = new ProposalService(store, bots, workspace, tasks, memory, library);
     tasks.setProposalService(proposals);
     const questions = new QuestionService(store, tasks);
@@ -184,6 +186,7 @@ export async function openApplication(options: AppOptions) {
       library,
       deliverables,
       memory,
+      skills,
       handoffs,
       proposals,
       questions,

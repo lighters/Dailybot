@@ -23,9 +23,10 @@ export interface ToolSpec {
   runs: 'live' | 'offline' | 'any';
   /**
    * `web`: the Bot's web capability is on; `search`: that, plus a configured search provider; `chat`: the task reads
-   * the chat (a revision of a result works on that result, so it does not search the chat either).
+   * the chat (a revision of a result works on that result, so it does not search the chat either); `skills`: the task
+   * froze at least one skill.
    */
-  needs?: 'web' | 'search' | 'chat';
+  needs?: 'web' | 'search' | 'chat' | 'skills';
   /** A connector tool: visible only when the task's frozen grants include this connector. */
   connector?: string;
   connectorName?: string;
@@ -55,6 +56,7 @@ export const TOOL_SPECS: readonly ToolSpec[] = [
   { name: 'run_command', label: '运行命令', effect: 'local_exec', origins: ANY_ORIGIN, runs: 'live' },
   { name: 'propose_memory', label: '提议记忆', effect: 'internal_write', origins: USER_CHAT, runs: 'live' },
   { name: 'ask_user', label: '向你提问', effect: 'internal_write', origins: USER_CHAT, runs: 'live' },
+  { name: 'use_skill', label: '读取技能', effect: 'read', origins: ['chat', 'routine'], runs: 'any', needs: 'skills' },
   { name: 'library_write', label: '写资料草稿', effect: 'internal_write', origins: USER_CHAT, runs: 'live' },
 ];
 
@@ -116,6 +118,7 @@ export function visibleToolNames(
     if (spec.needs === 'web') return web;
     if (spec.needs === 'search') return web && context.searchAvailable;
     if (spec.needs === 'chat') return !task.sourceContext;
+    if (spec.needs === 'skills') return Boolean(task.skillSnapshot?.length);
     return true;
   });
   return new Set(visible);

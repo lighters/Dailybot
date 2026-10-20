@@ -1,3 +1,4 @@
+import type { SkillSnapshotItem } from './skills.js';
 import type { RoutineSchedule } from '../routines/schedule.js';
 import type { FallbackReason } from '../models/routing/failures.js';
 import type { ModelRoute, Tier } from '../models/routing/policy.js';
@@ -57,6 +58,8 @@ export interface TaskRecord {
     /** The plan reminds only when the result changed (R2-06 monitoring). */
     onlyChanges?: boolean;
   };
+  /** Skills enabled for the assistant, frozen at admission (R2-05); the model reads a body through use_skill. */
+  skillSnapshot?: SkillSnapshotItem[];
   /** A watching plan's previous result, frozen at admission so the run compares against it, not whatever chat survives. */
   previousRun?: { taskId: string; response: string };
   /** A plan made from a result runs on that result; frozen at admission so later chat cannot change it. */

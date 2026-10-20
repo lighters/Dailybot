@@ -1,5 +1,5 @@
 // Kept apart from SettingsDialog so the app can follow the hash without loading every settings section up front.
-export const SETTINGS_SECTION_IDS = ['general', 'computer', 'connections', 'notifications', 'usage', 'updates'] as const;
+export const SETTINGS_SECTION_IDS = ['general', 'skills', 'computer', 'connections', 'notifications', 'usage', 'updates'] as const;
 export type SettingsSectionId = (typeof SETTINGS_SECTION_IDS)[number];
 
 const HASH_PREFIX = '#settings/';

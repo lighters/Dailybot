@@ -1,3 +1,5 @@
+import { BOT_SKILLS_MAX, SKILL_BODY_MAX, SKILL_ID_MAX, SKILL_NAME_MAX, SKILL_WHEN_MAX } from '../contracts/skills.js';
+import type { SkillInput } from '../skills/service.js';
 import Fastify, { type FastifyRequest } from 'fastify';
 import staticFiles from '@fastify/static';
 import { existsSync } from 'node:fs';
@@ -107,7 +109,8 @@ function presentTask(task: TaskRecord): TaskRecord {
  */
 function presentChatTask(task: TaskRecord): TaskRecord {
   const {
-    sourceContext: _s, summarySnapshot: _m, routineContext: _r, delegationContext: _d, memoryContext: _c, previousRun: _p, ...rest
+    sourceContext: _s, summarySnapshot: _m, routineContext: _r, delegationContext: _d, memoryContext: _c, previousRun: _p,
+    skillSnapshot: _k, ...rest
   } = presentTask(task);
   return { ...rest, libraryContext: rest.libraryContext?.map(note => ({ ...note, content: '', omitted: true as const })) };
 }
@@ -484,6 +487,37 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
   }, async request => app.memory.update(request.params.id, request.params.memoryId, request.body.expectedRevision, request.body.content));
   server.delete<{ Params: { id: string; memoryId: string } }>('/api/bots/:id/memories/:memoryId', async request =>
     app.memory.remove(request.params.id, request.params.memoryId));
+  const skillFields = {
+    name: { type: 'string', minLength: 1, maxLength: SKILL_NAME_MAX },
+    whenToUse: { type: 'string', minLength: 1, maxLength: SKILL_WHEN_MAX },
+    body: { type: 'string', minLength: 1, maxLength: SKILL_BODY_MAX },
+  };
+  server.get('/api/skills', async () => ({ skills: app.skills.list() }));
+  server.post<{ Body: SkillInput & { requestId: string } }>('/api/skills', { schema: { body: {
+    type: 'object', additionalProperties: false, required: ['name', 'whenToUse', 'body', 'requestId'],
+    properties: { ...skillFields, requestId },
+  } } }, async (request, reply) => reply.code(201).send(app.skills.create(request.body)));
+  server.patch<{ Params: { id: string }; Body: SkillInput & { expectedRevision: number } }>('/api/skills/:id', { schema: { body: {
+    type: 'object', additionalProperties: false, required: ['name', 'whenToUse', 'body', 'expectedRevision'],
+    properties: { ...skillFields, expectedRevision: { type: 'integer', minimum: 1 } },
+  } } }, async request => {
+    const { expectedRevision, ...input } = request.body;
+    return app.skills.update(request.params.id, input, expectedRevision);
+  });
+  server.post<{ Params: { id: string }; Body: { expectedRevision: number } }>('/api/skills/:id/archive', { schema: { body: {
+    type: 'object', additionalProperties: false, required: ['expectedRevision'],
+    properties: { expectedRevision: { type: 'integer', minimum: 1 } },
+  } } }, async request => app.skills.archive(request.params.id, request.body.expectedRevision));
+  server.get<{ Params: { id: string } }>('/api/bots/:id/skills', async request => app.skills.forBot(request.params.id));
+  server.put<{ Params: { id: string }; Body: { skillIds: string[]; expectedRevision: number } }>('/api/bots/:id/skills', {
+    schema: { body: {
+      type: 'object', additionalProperties: false, required: ['skillIds', 'expectedRevision'],
+      properties: {
+        skillIds: { type: 'array', maxItems: BOT_SKILLS_MAX, items: { type: 'string', minLength: 1, maxLength: SKILL_ID_MAX } },
+        expectedRevision: { type: 'integer', minimum: 0 },
+      },
+    } },
+  }, async request => app.skills.setForBot(request.params.id, request.body.skillIds, request.body.expectedRevision));
   server.get<{ Querystring: { q?: string } }>('/api/deliverables', {
     schema: { querystring: { type: 'object', additionalProperties: false, properties: { q: { type: 'string', maxLength: 100 } } } },
   }, async request => {

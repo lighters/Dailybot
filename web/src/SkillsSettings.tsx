@@ -1,0 +1,154 @@
+import { useEffect, useState } from 'react';
+import type { Skill } from '../../src/contracts/skills';
+import { SKILL_BODY_MAX, SKILL_NAME_MAX, SKILL_WHEN_MAX, SKILLS_MAX } from '../../src/contracts/skills';
+import { api } from './api';
+import { newRequestId } from './request-id';
+
+const INTRO =
+  '技能是可以反复使用的做法，例如“项目晨报怎么写”。在助手详情里为每个助手启用需要的技能；' +
+  '助手遇到符合适用场景的请求时会先读技能再照做。技能只说明怎么做，不给助手任何额外权限。';
+
+type Draft = { name: string; whenToUse: string; body: string };
+const EMPTY: Draft = { name: '', whenToUse: '', body: '' };
+
+function SkillForm({ initial, busy, onSave, onCancel }: {
+  initial: Draft;
+  busy: boolean;
+  onSave: (draft: Draft) => void;
+  onCancel: () => void;
+}) {
+  const [draft, setDraft] = useState(initial);
+  const valid = draft.name.trim() && draft.whenToUse.trim() && draft.body.trim();
+  return (
+    <form
+      className="connector-form skill-form"
+      onSubmit={e => {
+        e.preventDefault();
+        if (valid) onSave(draft);
+      }}
+    >
+      <label>
+        名称
+        <input value={draft.name} maxLength={SKILL_NAME_MAX} required onChange={e => setDraft({ ...draft, name: e.target.value })} />
+      </label>
+      <label>
+        适用场景
+        <input
+          value={draft.whenToUse}
+          maxLength={SKILL_WHEN_MAX}
+          required
+          placeholder="例如：用户要每日项目晨报时"
+          onChange={e => setDraft({ ...draft, whenToUse: e.target.value })}
+        />
+      </label>
+      <label>
+        做法
+        <textarea
+          value={draft.body}
+          maxLength={SKILL_BODY_MAX}
+          required
+          rows={6}
+          placeholder="步骤、要检查什么、输出成什么样"
+          onChange={e => setDraft({ ...draft, body: e.target.value })}
+        />
+      </label>
+      <div className="connector-form-actions">
+        <button type="button" className="settings-button" disabled={busy} onClick={onCancel}>取消</button>
+        <button type="submit" className="settings-button primary" disabled={busy || !valid}>保存技能</button>
+      </div>
+    </form>
+  );
+}
+
+/** The account's skill library: add, edit and archive; which assistant uses which is set in its details. */
+export function SkillsSettings() {
+  const [skills, setSkills] = useState<Skill[]>();
+  const [editing, setEditing] = useState<string>();
+  // Archiving cannot be undone yet, so it takes a second click.
+  const [archiving, setArchiving] = useState<string>();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const load = async () => setSkills((await api<{ skills: Skill[] }>('/api/skills')).skills);
+  useEffect(() => {
+    load().catch(e => setError((e as Error).message));
+  }, []);
+  const act = async (run: () => Promise<unknown>) => {
+    setBusy(true);
+    setError('');
+    try {
+      await run();
+      setEditing(undefined);
+      setArchiving(undefined);
+      await load();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <section className="settings-group">
+      <h3>技能库</h3>
+      <p className="settings-note">{INTRO}</p>
+      <div className="settings-card">
+        {!skills && <p className="settings-note">正在读取…</p>}
+        {skills?.length === 0 && editing !== 'new' && <p className="settings-note">还没有技能。</p>}
+        {skills?.map(skill => (
+          <div className="settings-row connector-row" key={skill.skillId}>
+            {editing === skill.skillId ? (
+              <SkillForm
+                initial={{ name: skill.name, whenToUse: skill.whenToUse, body: skill.body }}
+                busy={busy}
+                onCancel={() => setEditing(undefined)}
+                onSave={draft => void act(() =>
+                  api(`/api/skills/${skill.skillId}`, { ...draft, expectedRevision: skill.revision }, 'PATCH'))}
+              />
+            ) : (
+              <>
+                <div className="settings-row-text">
+                  <strong>{skill.name}</strong>
+                  <small>{skill.whenToUse} · 第 {skill.revision} 版</small>
+                </div>
+                <div className="settings-row-control">
+                  <button className="settings-button" disabled={busy} onClick={() => setEditing(skill.skillId)}>编辑</button>
+                  {archiving === skill.skillId ? (
+                    <button
+                      className="settings-button danger"
+                      disabled={busy}
+                      onClick={() => void act(() => api(`/api/skills/${skill.skillId}/archive`, { expectedRevision: skill.revision }))}
+                    >
+                      确认归档（不可恢复）
+                    </button>
+                  ) : (
+                    <button
+                      className="settings-button"
+                      disabled={busy}
+                      aria-label={`归档 ${skill.name}`}
+                      onClick={() => setArchiving(skill.skillId)}
+                    >
+                      归档
+                    </button>
+                  )}
+                </div>
+              </>
+            )}
+          </div>
+        ))}
+        {editing === 'new' && (
+          <div className="settings-row connector-row">
+            <SkillForm
+              initial={EMPTY}
+              busy={busy}
+              onCancel={() => setEditing(undefined)}
+              onSave={draft => void act(() => api('/api/skills', { ...draft, requestId: newRequestId() }))}
+            />
+          </div>
+        )}
+      </div>
+      {editing !== 'new' && (skills?.length ?? 0) < SKILLS_MAX && (
+        <button className="settings-button" disabled={busy || !skills} onClick={() => setEditing('new')}>添加技能</button>
+      )}
+      {error && <p className="error" role="alert">{error}</p>}
+    </section>
+  );
+}

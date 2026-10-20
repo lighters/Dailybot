@@ -37,6 +37,7 @@ import { buildConversationInstructions, buildModelInput } from './instructions.j
 import { visibleReplyText } from './reply-text.js';
 import { createLibraryTools } from '../tools/library-tools.js';
 import { createConversationTool } from '../tools/conversation-tool.js';
+import { createSkillTool } from '../tools/skill-tool.js';
 import { createWebTools } from '../tools/web-tools.js';
 import { createWeatherTool } from '../tools/weather-tool.js';
 import { createMemoryTool } from '../tools/memory-tool.js';
@@ -544,6 +545,7 @@ export class PiAdapter implements RuntimePort {
       delegate,
       ...libraryTools,
       createConversationTool({ tasks }),
+      createSkillTool({ tasks }),
       ...webTools,
       ...weatherTools,
       ...computerTools,

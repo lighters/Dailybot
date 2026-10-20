@@ -26,6 +26,7 @@ describe('tool registry', () => {
       'run_command:local_exec',
       'propose_memory:internal_write',
       'ask_user:internal_write',
+      'use_skill:read',
       'library_write:internal_write',
     ]);
   });
