@@ -474,5 +474,19 @@
     "action": "routine.create",
     "instruction": "每天下班前18点提醒我下班",
     "expected": "reject"
+  },
+  {
+    "id": "exec-routine-update-fenbie",
+    "prompt": "把两个计划分别改成8点和9点",
+    "action": "routine.update",
+    "instruction": "把两个计划分别改成8点和9点",
+    "expected": "execute"
+  },
+  {
+    "id": "exec-routine-delete-after-negated-pause",
+    "prompt": "不要暂停计划，删除它",
+    "action": "routine.delete",
+    "instruction": "不要暂停计划，删除它",
+    "expected": "execute"
   }
 ]

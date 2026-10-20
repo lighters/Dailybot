@@ -17,3 +17,11 @@ test.each([
   ['【验收，合成测试】请创建一次性提醒：2分钟后提醒我喝水，不要修改其他计划', 'create'],
   ['暂停晨报计划，不要删除它', 'pause'],
 ])('a negated clause is not the action asked for: %s', (prompt, action) => expect(routineIntent(prompt)).toBe(action));
+
+test.each([
+  ['把两个计划分别改成8点和9点', 'update'],
+  ['不要暂停计划，删除它', 'delete'],
+  ['计划先不要删除，暂停它', 'pause'],
+  ['别暂停，把计划改成每天9点', 'update'],
+])('a negation stops at its own clause and does not match inside other words: %s', (prompt, action) =>
+  expect(routineIntent(prompt)).toBe(action));

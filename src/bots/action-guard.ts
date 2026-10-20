@@ -19,7 +19,8 @@ export type GuardDecision =
   | { kind: 'reject'; reason: string };
 
 const EN_NEGATION_PREFIX = String.raw`\b(?:don'?t|do not|never|no need to|without)\b.{0,20}\b`;
-const ZH_NEGATION_PREFIX = '(?:不要|别|不必|无需|先不|不需要|不用|禁止|暂不).{0,8}';
+// 别 inside 分别/特别/区别 is not a negation, and a negation never reaches past its own clause.
+const ZH_NEGATION_PREFIX = '(?:不要|(?<![分特区级个])别|不必|无需|先不|不需要|不用|禁止|暂不)[^。，,；;！!？?\\n]{0,8}';
 // A negation only stops the action it names: "创建这个，不要修改其他计划" must still create.
 const ACTION_VERBS: Record<Exclude<GuardedAction, 'routine.list'>, { zh: string; en: string }> = {
   create_bot: { zh: '创建|新建|建立|添加|设置', en: 'create|make|set up' },
