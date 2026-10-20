@@ -703,6 +703,8 @@ button:hover:not(:disabled){background-color:var(--surface-2)}
 .proposal-card-body{display:grid;gap:4px}
 .proposal-summary{font-size:13px;color:var(--accent-text);font-weight:600}
 .proposal-instruction{font-size:11px;color:var(--text-3);margin:0}
+.proposal-preview{margin:6px 0 0;padding:8px 10px;max-height:220px;overflow:auto;white-space:pre-wrap;word-break:break-word}
+.proposal-preview{font:12px/1.5 inherit;background:var(--surface-2);border:1px solid var(--line);border-radius:8px}
 .proposal-actions{display:flex;align-items:center;gap:8px;margin-top:4px}
 .proposal-btn-confirm{padding:6px 14px;background:var(--accent);color:#fff;border-radius:7px;
   font-size:12px;font-weight:500;border:none;cursor:pointer;}
@@ -1036,6 +1038,18 @@ details.task-steps-timeline[open]>.task-steps-summary{margin-bottom:4px}
 .settings-state{font-size:13px;color:var(--text-3)}
 .settings-state.on{color:var(--accent-text)}
 .settings-note{margin:0 4px;font-size:13px;color:var(--text-3)}
+.connector-row{flex-wrap:wrap}
+.connector-form{flex-basis:100%;display:flex;flex-direction:column;gap:10px}
+.connector-form label{display:flex;flex-direction:column;gap:6px;font-size:13px;color:var(--text-2)}
+.connector-form input{padding:8px 12px;border:1px solid var(--line-strong);border-radius:10px;background:var(--bg);color:var(--text)}
+.connector-form small{font-size:12px;color:var(--text-3)}
+.connector-form-actions{display:flex;justify-content:flex-end;gap:8px}
+.settings-button.primary{background:var(--ink);color:#fff;border-color:var(--ink)}
+.settings-button:disabled{opacity:.5}
+.connector-picker{flex-basis:100%;display:flex;flex-direction:column;gap:10px;margin-top:8px}
+.connector-picker-list{display:flex;flex-direction:column;gap:6px;max-height:260px;overflow:auto}
+.connector-picker-list label{display:flex;align-items:center;gap:8px;font-size:13px}
+.connector-picker-list small{color:var(--text-3)}
 .settings-row-text small.settings-warning{color:var(--warn-text)}
 .settings-invite{flex-direction:column;align-items:flex-start;gap:6px;font-size:14px}
 .settings-invite p{margin:0}

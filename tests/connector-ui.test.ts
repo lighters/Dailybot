@@ -1,0 +1,80 @@
+import { describe, expect, it } from 'vitest';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import type { ActionProposal } from '../src/contracts/domain';
+import type { ConnectorCatalogEntry } from '../src/connectors/framework/service';
+import { grantLine } from '../web/src/BotConnectors';
+import { ConnectorSettingsView, connectorStatus } from '../web/src/ConnectorSettings';
+import { ProposalCard } from '../web/src/ProposalCard';
+import { settingsSectionFromHash } from '../web/src/SettingsDialog';
+
+const github: ConnectorCatalogEntry = {
+  id: 'github', name: 'GitHub', description: '代码仓库', resourceLabel: '仓库',
+  fields: [{ key: 'token', label: '个人访问令牌', sensitive: true, required: true }],
+  tokenUrl: 'https://github.com/settings/personal-access-tokens/new', scopesHint: 'Issues 读写',
+};
+const connected: ConnectorCatalogEntry = {
+  ...github, install: { account: { login: 'octo' }, status: 'connected', installedAt: '2026-10-20T00:00:00Z' },
+};
+const noop = () => {};
+
+describe('connector settings', () => {
+  it('says whether each connector is connected, and to whom', () => {
+    expect(connectorStatus(github)).toEqual({ text: '未连接', warn: false });
+    expect(connectorStatus(connected)).toEqual({ text: '已连接 · octo', warn: false });
+    expect(connectorStatus({ ...connected, install: { ...connected.install!, status: 'needs_reauth' } }).warn).toBe(true);
+  });
+
+  it('asks for the token in a masked field with where to create it', () => {
+    const html = renderToStaticMarkup(createElement(ConnectorSettingsView, {
+      connectors: [github], editing: 'github', busy: false, error: '',
+      onEdit: noop, onInstall: noop, onUninstall: noop,
+    }));
+    expect(html).toContain('type="password"');
+    expect(html).toContain('autoComplete="off"');
+    expect(html).toContain('去创建令牌');
+    expect(html).toContain('Issues 读写');
+  });
+
+  it('is reachable as its own settings section', () => {
+    expect(settingsSectionFromHash('#settings/connections')).toBe('connections');
+  });
+});
+
+describe('bot connector grants', () => {
+  it('describes what the assistant may use', () => {
+    expect(grantLine(github, [])).toBe('未连接');
+    expect(grantLine(connected, [])).toBe('未授权任何仓库');
+    expect(grantLine(connected, ['acme/widgets', 'acme/gears'])).toBe('可读写 2 个仓库：acme/widgets、acme/gears');
+  });
+});
+
+describe('connector write card', () => {
+  const card: ActionProposal = {
+    proposalId: 'p1', runId: 't1', taskId: 't1', botId: 'b1', tool: 'connector_write',
+    args: { connectorId: 'github', tool: 'github_comment_issue', repo: 'acme/widgets',
+      args: {}, preview: { target: 'acme/widgets #12', title: '评论 #12', body: '已在 1.4.2 修复，请验证' } },
+    instruction: '在 acme/widgets #12 下评论', summary: 'GitHub · acme/widgets #12：评论 #12',
+    status: 'pending', createdAt: '2026-10-20T00:00:00Z', updatedAt: '2026-10-20T00:00:00Z',
+  };
+  const render = (proposal: ActionProposal) =>
+    renderToStaticMarkup(createElement(ProposalCard, { proposal, onConfirm: async () => {}, onDismiss: async () => {} }));
+
+  it('shows exactly what will be sent before it is confirmed', () => {
+    const html = render(card);
+    expect(html).toContain('发送到外部应用');
+    expect(html).toContain('已在 1.4.2 修复，请验证');
+    expect(html).toContain('确认发送');
+  });
+
+  it('links the receipt once sent, and offers a check when the outcome is unknown', () => {
+    const sent = render({ ...card, status: 'confirmed', actionId: 'a1',
+      result: { summary: '已发送：GitHub · acme/widgets #12：评论 #12', url: 'https://github.com/acme/widgets/issues/12#issuecomment-1' } });
+    expect(sent).toContain('href="https://github.com/acme/widgets/issues/12#issuecomment-1"');
+    expect(sent).not.toContain('核对结果');
+    const unknown = render({ ...card, status: 'confirmed', actionId: 'a1', result: { summary: '结果不确定：可能已经发送，正在核对' } });
+    expect(unknown).toContain('核对结果');
+    const failed = render({ ...card, status: 'failed', error: '令牌没有这项权限，或仓库不允许访问' });
+    expect(failed).toContain('令牌没有这项权限');
+  });
+});
