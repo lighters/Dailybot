@@ -178,3 +178,11 @@ test('earlier "not supported" replies in history do not replace calling the tool
   expect(text).toContain('history 里说过的“不支持”“做不到”可能已经过时');
   expect(text).toContain('以本次工具的实际返回为准');
 });
+
+test('the routine instruction names every supported schedule, including one-off plans', () => {
+  const task = chatTask('两分钟后提醒我一次');
+  const text = buildConversationInstructions({ ...BASE, task, toolNames: ['manage_routine'] });
+  expect(text).toContain('once（一次性');
+  expect(text).toContain('interval');
+  expect(text).toContain('calendar');
+});
