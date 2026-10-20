@@ -24,6 +24,7 @@ import { recordRoutineResult } from '../notifications/service.js';
 import type { TaskStep } from '../contracts/events.js';
 import { listTaskSteps } from './steps.js';
 import type { BotCapabilityService } from '../bots/capabilities.js';
+import { frozenConnectorGrants } from '../connectors/framework/service.js';
 import type { SummaryService } from '../bots/summary.js';
 import type { DeliverableService } from './deliverables.js';
 import type { ProposalService } from './proposals.js';
@@ -210,6 +211,7 @@ export class TaskService {
             web: false,
           });
       const capabilities = { web: Boolean(caps.web) };
+      const connectorGrants = origin === 'summary' ? [] : frozenConnectorGrants(this.store, botId);
       // Frozen like the material: a memory edited later must not change what an admitted task saw.
       const memoryContext = origin === 'summary'
         ? undefined
@@ -235,6 +237,7 @@ export class TaskService {
         libraryContext,
         librarySnapshot,
         capabilities,
+        ...(connectorGrants.length ? { connectorGrants } : {}),
         routineContext,
         delegationContext,
         origin,

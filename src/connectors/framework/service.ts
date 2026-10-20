@@ -11,6 +11,7 @@ import {
 } from './contract.js';
 import { createConnectorHttp, type ConnectorFetch } from './http.js';
 
+export const CONNECTOR_CREDENTIALS_FILE = 'connector-credentials.json';
 export const CONNECTOR_INSTALL = 'connector-install';
 export const CONNECTOR_GRANT = 'connector-grant';
 /** How many resource pages a grant check reads before giving up on finding a repository. */

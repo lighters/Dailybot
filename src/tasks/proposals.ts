@@ -115,6 +115,8 @@ export class ProposalService {
       throw new AppError(`提议已处于 ${proposal.status} 状态，无法确认`, 409);
     }
 
+    // Writes to outside services are sent by the external action service, which records an intent first.
+    if (proposal.tool === 'connector_write') throw new AppError('外部写入需通过外部动作确认', 409);
     let result: ActionProposal['result'];
     if (proposal.tool === 'create_bot') {
       if (!this.bots) throw new AppError('Bot 服务不可用', 500);

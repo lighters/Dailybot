@@ -11,7 +11,8 @@ export type GuardedAction =
   | 'routine.resume'
   | 'routine.delete'
   | 'routine.list'
-  | 'delegate';
+  | 'delegate'
+  | 'connector.write';
 
 export type GuardDecision =
   | { kind: 'execute' }
@@ -30,6 +31,7 @@ const ACTION_VERBS: Record<Exclude<GuardedAction, 'routine.list'>, { zh: string;
   'routine.resume': { zh: '恢复|启动|重新开启', en: 'resume|restart' },
   'routine.delete': { zh: '删除|移除|取消', en: 'delete|remove|cancel' },
   delegate: { zh: '让|交给|转交|委派|委托|交办', en: 'delegate|hand|assign' },
+  'connector.write': { zh: '创建|新建|建|提交|发表|发|评论|回复|开', en: 'create|open|file|comment|post|reply' },
 };
 // Negations that stop any action, whatever verb follows.
 const ZH_ANY_ACTION_NEGATION = new RegExp(`${ZH_NEGATION_PREFIX}(?:真的|实际|执行|操作|动手)`, 'u');
@@ -183,6 +185,11 @@ export function decideAction(
     if (routineIntent(prompt) === subAction) {
       return { kind: 'execute' };
     }
+    return { kind: 'propose' };
+  }
+
+  // Anything sent to an outside service is shown on a card first, however explicit the request.
+  if (action === 'connector.write') {
     return { kind: 'propose' };
   }
 

@@ -1,0 +1,281 @@
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import type { Context } from '@earendil-works/pi-ai';
+import {
+  fauxAssistantMessage,
+  fauxProvider,
+  fauxText,
+  fauxToolCall,
+  type FauxProviderHandle,
+  type FauxResponseFactory,
+} from '@earendil-works/pi-ai/providers/faux';
+import { openApplication, type Application } from '../src/app/bootstrap.js';
+import { createHttpServer } from '../src/api/routes.js';
+import type { BotDefinition, TaskRecord } from '../src/contracts/domain.js';
+import { EXTERNAL_ACTION, type ExternalAction } from '../src/connectors/framework/actions.js';
+import { DEMO_TOKEN, demoPlugin, DemoService } from './fixtures/demo-connector.js';
+
+const WAIT_MS = 10_000;
+const ZERO_COST = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
+const COMMENT_PROMPT = '在 acme/widgets #1 下评论：已在 1.4.2 修复，请验证';
+
+let dir: string;
+let app: Application | undefined;
+let service: DemoService;
+let seq = 0;
+const seen: string[] = [];
+const results: string[] = [];
+
+beforeEach(async () => {
+  dir = await mkdtemp(join(tmpdir(), 'dailybot-connector-e2e-'));
+  service = new DemoService();
+  seen.length = 0;
+  results.length = 0;
+});
+
+afterEach(async () => {
+  await app?.close();
+  app = undefined;
+  await rm(dir, { recursive: true, force: true });
+});
+
+function fake(): FauxProviderHandle {
+  return fauxProvider({
+    provider: 'fake-c',
+    models: [{ id: 'm1', reasoning: false, contextWindow: 128_000, cost: { ...ZERO_COST, input: 1, output: 1 } }],
+  });
+}
+
+// Every model turn records what it was given: the system prompt and tool list, the inputs, and the last tool result.
+function turn(message: ReturnType<typeof fauxAssistantMessage>): FauxResponseFactory {
+  return async (context: Context) => {
+    seen.push(JSON.stringify(context.messages));
+    const last = context.messages.at(-1);
+    if (last?.role === 'toolResult') results.push(last.content.map(p => (p.type === 'text' ? p.text : '')).join(''));
+    return message;
+  };
+}
+const call = (name: string, args: Parameters<typeof fauxToolCall>[1]) =>
+  turn(fauxAssistantMessage(fauxToolCall(name, args, { id: `c-${seq++}` }), { stopReason: 'toolUse' }));
+const say = (text: string) => turn(fauxAssistantMessage(fauxText(text)));
+
+async function open(handle: FauxProviderHandle): Promise<Application> {
+  app = await openApplication({
+    dataDir: join(dir, 'app'),
+    delayMs: 1,
+    testProviders: [handle.provider],
+    connectorPlugins: [demoPlugin],
+    connectorFetch: service.fetch,
+  });
+  return app;
+}
+
+async function installAndGrant(application: Application, resources = ['acme/widgets']) {
+  const server = await createHttpServer(application);
+  const main = application.bots.list().find(bot => bot.isMain) as BotDefinition;
+  const install = await server.inject({ method: 'POST', url: '/api/connectors/demo/install', payload: { fields: { token: DEMO_TOKEN } } });
+  expect(install.statusCode, install.body).toBe(200);
+  const grant = await server.inject({ method: 'PUT', url: `/api/bots/${main.botId}/connectors/demo`, payload: { resources } });
+  expect(grant.statusCode, grant.body).toBe(200);
+  return { server, main };
+}
+
+function confirmCard(server: Awaited<ReturnType<typeof createHttpServer>>, proposalId: string, requestId: string) {
+  return server.inject({ method: 'POST', url: `/api/proposals/${proposalId}/confirm`, payload: { requestId } });
+}
+
+async function send(application: Application, botId: string, prompt: string): Promise<TaskRecord> {
+  const task = application.tasks.send(botId, prompt, `ce-${seq++}`);
+  await application.waitForTask(task.taskId, WAIT_MS);
+  return application.tasks.get(task.taskId);
+}
+
+describe('connectors end to end', () => {
+  it('reads a granted repository through the plugin and tells the model what is connected', async () => {
+    const handle = fake();
+    handle.appendResponses([call('demo_list_issues', { repo: 'acme/widgets' }), say('有 1 个 issue')]);
+    const application = await open(handle);
+    const { server, main } = await installAndGrant(application);
+    const task = await send(application, main.botId, '看看 acme/widgets 有哪些 issue');
+
+    expect(task.connectorGrants).toEqual([{ connectorId: 'demo', resources: ['acme/widgets'] }]);
+    expect(results[0]).toContain('登录页白屏');
+    expect(application.tasks.steps(task.taskId).map(s => [s.label, s.status])).toEqual([['列出问题', 'succeeded']]);
+    expect(seen[0]).toContain('已连接的外部应用：Demo（acme/widgets）');
+    expect(service.requests.filter(r => r.path.endsWith('/issues'))[0].authorization).toBe(`Bearer ${DEMO_TOKEN}`);
+
+    // The token never reaches the model, the task, the chat API or the event log.
+    const chat = await server.inject(`/api/bots/${main.botId}/chat`);
+    const catalog = await server.inject('/api/connectors');
+    const events = JSON.stringify(application.store.eventsAfter(0));
+    for (const text of [...seen, ...results, JSON.stringify(task), chat.body, catalog.body, events]) {
+      expect(text).not.toContain(DEMO_TOKEN);
+    }
+    await server.close();
+  });
+
+  it('refuses a repository the Bot was not granted, without calling the service', async () => {
+    const handle = fake();
+    handle.appendResponses([call('demo_list_issues', { repo: 'acme/gears' }), say('没有权限')]);
+    const application = await open(handle);
+    const { server, main } = await installAndGrant(application);
+    const before = service.requests.length;
+    await send(application, main.botId, '看看 acme/gears 有哪些 issue');
+    expect(results[0]).toContain('没有授权给当前助手');
+    expect(service.requests.length).toBe(before);
+    await server.close();
+  });
+
+  it('hides connector tools from a Bot without a grant', async () => {
+    const handle = fake();
+    handle.appendResponses([say('好的')]);
+    const application = await open(handle);
+    const { server } = await installAndGrant(application);
+    const other = application.bots.create({ name: '小研', purpose: '研究' }, 'ce-bot').bot;
+    await send(application, other.botId, '你好');
+    expect(seen[0]).not.toContain('demo_list_issues');
+    expect(seen[0]).not.toContain('已连接的外部应用');
+    await server.close();
+  });
+
+  it('a write only makes a card; confirming sends it once with a marker and keeps the receipt', async () => {
+    const handle = fake();
+    handle.appendResponses([
+      call('demo_comment', { repo: 'acme/widgets', number: 1, body: '已在 1.4.2 修复，请验证', instruction: COMMENT_PROMPT }),
+      say('已生成确认卡'),
+    ]);
+    const application = await open(handle);
+    const { server, main } = await installAndGrant(application);
+    const task = await send(application, main.botId, COMMENT_PROMPT);
+
+    expect(results[0]).toContain('"proposed":true');
+    expect(service.requests.some(r => r.method === 'POST')).toBe(false);
+    const [card] = application.proposals.listForTask(task.taskId);
+    expect(card).toMatchObject({ tool: 'connector_write', status: 'pending', summary: 'Demo · acme/widgets #1：评论' });
+
+    const confirm = () => server.inject({ method: 'POST', url: `/api/proposals/${card.proposalId}/confirm`, payload: { requestId: 'r1' } });
+    const first = await confirm();
+    expect(first.statusCode, first.body).toBe(200);
+    expect(first.json()).toMatchObject({ status: 'confirmed', result: { url: 'https://demo.test/acme/widgets/issues/1#comment-1' } });
+    expect(service.comments).toHaveLength(1);
+    expect(service.comments[0].body).toMatch(/^已在 1\.4\.2 修复，请验证\n\n<!-- dailybot:[0-9a-f-]{36} -->$/u);
+
+    expect((await confirm()).statusCode).toBe(200);
+    expect(service.requests.filter(r => r.method === 'POST')).toHaveLength(1);
+    await server.close();
+  });
+
+  it('refuses a write the user did not ask for, and one denied in the same message', async () => {
+    const handle = fake();
+    handle.appendResponses([
+      call('demo_comment', { repo: 'acme/widgets', number: 1, body: 'x', instruction: '看看 acme/widgets 的 issue' }),
+      say('不评论'),
+    ]);
+    const application = await open(handle);
+    const { server, main } = await installAndGrant(application);
+    const task = await send(application, main.botId, '看看 acme/widgets 的 issue，不要评论');
+    expect(results[0]).toContain('"rejected":true');
+    expect(application.proposals.listForTask(task.taskId)).toEqual([]);
+    await server.close();
+  });
+
+  it('an answer lost after the comment landed is reconciled by the marker, not resent', async () => {
+    const handle = fake();
+    handle.appendResponses([
+      call('demo_comment', { repo: 'acme/widgets', number: 1, body: '已修复', instruction: COMMENT_PROMPT }),
+      say('已生成确认卡'),
+    ]);
+    const application = await open(handle);
+    const { server, main } = await installAndGrant(application);
+    const task = await send(application, main.botId, COMMENT_PROMPT);
+    const [card] = application.proposals.listForTask(task.taskId);
+
+    service.failNextPost = 'landed';
+    const confirmed = await confirmCard(server, card.proposalId, 'r2');
+    expect(confirmed.json()).toMatchObject({ status: 'confirmed', result: { url: expect.stringContaining('#comment-1') } });
+    expect(service.comments).toHaveLength(1);
+    expect(service.requests.filter(r => r.method === 'POST')).toHaveLength(1);
+    await server.close();
+  });
+
+  it('a send that surely did not land ends as not sent, and the card says so', async () => {
+    const handle = fake();
+    handle.appendResponses([
+      call('demo_comment', { repo: 'acme/widgets', number: 1, body: '已修复', instruction: COMMENT_PROMPT }),
+      say('已生成确认卡'),
+    ]);
+    const application = await open(handle);
+    const { server, main } = await installAndGrant(application);
+    const task = await send(application, main.botId, COMMENT_PROMPT);
+    const [card] = application.proposals.listForTask(task.taskId);
+
+    service.failNextPost = 'lost';
+    const confirmed = await confirmCard(server, card.proposalId, 'r3');
+    expect(confirmed.json()).toMatchObject({ status: 'failed', error: expect.stringContaining('没有发送成功') });
+    expect(service.comments).toEqual([]);
+    await server.close();
+  });
+
+  it('a grant revoked after the card was shown stops the send', async () => {
+    const handle = fake();
+    handle.appendResponses([
+      call('demo_comment', { repo: 'acme/widgets', number: 1, body: '已修复', instruction: COMMENT_PROMPT }),
+      say('已生成确认卡'),
+    ]);
+    const application = await open(handle);
+    const { server, main } = await installAndGrant(application);
+    const task = await send(application, main.botId, COMMENT_PROMPT);
+    const [card] = application.proposals.listForTask(task.taskId);
+    await server.inject({ method: 'PUT', url: `/api/bots/${main.botId}/connectors/demo`, payload: { resources: [] } });
+
+    const confirmed = await confirmCard(server, card.proposalId, 'r4');
+    expect(confirmed.statusCode).toBe(409);
+    expect(service.requests.some(r => r.method === 'POST')).toBe(false);
+    await server.close();
+  });
+
+  it('a send interrupted by a restart is reconciled at startup and never replayed', async () => {
+    const handle = fake();
+    const application = await open(handle);
+    const { server, main } = await installAndGrant(application);
+    await server.close();
+    const marker = 'dailybot:11111111-2222-3333-4444-555555555555';
+    service.comments.push({ id: 9, body: `已修复\n\n<!-- ${marker} -->`, url: 'https://demo.test/acme/widgets/issues/1#comment-9' });
+    const now = new Date().toISOString();
+    const stuck: ExternalAction = {
+      actionId: '11111111-2222-3333-4444-555555555555', proposalId: 'p-stuck', taskId: 't', botId: main.botId,
+      connectorId: 'demo', tool: 'demo_comment', repo: 'acme/widgets', args: { repo: 'acme/widgets', number: 1, body: '已修复' },
+      marker, status: 'sending', createdAt: now, updatedAt: now,
+    };
+    application.store.put(EXTERNAL_ACTION, stuck.actionId, stuck);
+    await application.close();
+    app = undefined;
+
+    const reopened = await open(fake());
+    const after = reopened.store.get<ExternalAction>(EXTERNAL_ACTION, stuck.actionId);
+    expect(after).toMatchObject({ status: 'succeeded', receipt: { url: 'https://demo.test/acme/widgets/issues/1#comment-9' } });
+    expect(service.requests.filter(r => r.method === 'POST')).toHaveLength(0);
+  });
+
+  it('takes a token only from this computer, and uninstalling stops further reads', async () => {
+    const handle = fake();
+    handle.appendResponses([call('demo_list_issues', { repo: 'acme/widgets' }), say('读不到')]);
+    const application = await open(handle);
+    const server = await createHttpServer(application);
+    const remote = await server.inject({
+      method: 'POST', url: '/api/connectors/demo/install', payload: { fields: { token: DEMO_TOKEN } },
+      remoteAddress: '192.168.1.20', headers: { host: '192.168.1.5:4317' },
+    });
+    expect(remote.statusCode).not.toBe(200);
+    await server.close();
+
+    const granted = await installAndGrant(application);
+    await granted.server.inject({ method: 'DELETE', url: '/api/connectors/demo' });
+    const task = await send(application, granted.main.botId, '看看 acme/widgets 有哪些 issue');
+    expect(task.connectorGrants).toBeUndefined();
+    expect(await readFile(join(dir, 'app', 'connector-credentials.json'), 'utf8')).not.toContain(DEMO_TOKEN);
+    await granted.server.close();
+  });
+});
