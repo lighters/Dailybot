@@ -18,12 +18,29 @@ export type GuardDecision =
   | { kind: 'propose' }
   | { kind: 'reject'; reason: string };
 
-const EN_NEGATION =
-  /\b(don'?t|do not|never|no need to|without)\b.{0,20}\b(create|schedule|set up|remind|delegate|hand|assign|make)\b/iu;
+const EN_NEGATION_PREFIX = String.raw`\b(?:don'?t|do not|never|no need to|without)\b.{0,20}\b`;
+const ZH_NEGATION_PREFIX = '(?:不要|别|不必|无需|先不|不需要|不用|禁止|暂不).{0,8}';
+// A negation only stops the action it names: "创建这个，不要修改其他计划" must still create.
+const ACTION_VERBS: Record<Exclude<GuardedAction, 'routine.list'>, { zh: string; en: string }> = {
+  create_bot: { zh: '创建|新建|建立|添加|设置', en: 'create|make|set up' },
+  'routine.create': { zh: '创建|新建|建立|设置|设定|安排|添加', en: 'create|schedule|set up|remind|make' },
+  'routine.update': { zh: '修改|更改|改动|调整|改成|改为|编辑', en: 'change|edit|update|modify' },
+  'routine.pause': { zh: '暂停|停止|停用', en: 'pause|stop' },
+  'routine.resume': { zh: '恢复|启动|重新开启', en: 'resume|restart' },
+  'routine.delete': { zh: '删除|移除|取消', en: 'delete|remove|cancel' },
+  delegate: { zh: '让|交给|转交|委派|委托|交办', en: 'delegate|hand|assign' },
+};
+// Negations that stop any action, whatever verb follows.
+const ZH_ANY_ACTION_NEGATION = new RegExp(`${ZH_NEGATION_PREFIX}(?:真的|实际|执行|操作|动手)`, 'u');
+
+function negatesAction(action: Exclude<GuardedAction, 'routine.list'>, value: string): boolean {
+  const verbs = ACTION_VERBS[action];
+  return new RegExp(`${ZH_NEGATION_PREFIX}(?:${verbs.zh})`, 'u').test(value)
+    || new RegExp(`${EN_NEGATION_PREFIX}(?:${verbs.en})\\b`, 'iu').test(value)
+    || ZH_ANY_ACTION_NEGATION.test(value);
+}
 const EN_INQUIRY =
   /^(?:how|why|what|explain|translate|summari[sz]e|can you explain)\b/iu;
-const ZH_ACTION_NEGATION =
-  /(?:不要|别|不必|无需|先不|不需要|不用|禁止).{0,8}(?:创建|新建|建立|设置|安排|启动|暂停|恢复|修改|删除|停止|停用|取消|移除|真的|实际|让|交给|转交|委派|委托)/u;
 const ZH_ADVICE_ONLY =
   /(?:仅|只|先|只是|仅是).{0,8}(?:方案|建议|解释|说明|草稿|示例|举例|例子|引用|假设)/u;
 const ZH_DIRECTIVE_PREFIX =
@@ -54,7 +71,8 @@ export function blockedByGuard(action: GuardedAction, prompt: string): string | 
   const value = prompt.trim();
   const strongTarget = ZH_STRONG_DELEGATION.test(value);
 
-  if (EN_NEGATION.test(value)) {
+  // Listing changes nothing, so "不要修改任何计划" or "只说明" never stops a read.
+  if (action !== 'routine.list' && negatesAction(action, value)) {
     return '用户明确要求不执行该操作';
   }
 
@@ -62,7 +80,7 @@ export function blockedByGuard(action: GuardedAction, prompt: string): string | 
     return '这是提问、说明或翻译请求，不执行配置';
   }
 
-  if (ZH_ACTION_NEGATION.test(value) || ZH_ADVICE_ONLY.test(value)) {
+  if (action !== 'routine.list' && ZH_ADVICE_ONLY.test(value)) {
     return '用户明确要求不执行该操作';
   }
 

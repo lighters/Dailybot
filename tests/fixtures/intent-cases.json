@@ -418,5 +418,61 @@
     "action": "create_bot",
     "instruction": "新建一个天气助手",
     "expected": "reject"
+  },
+  {
+    "id": "exec-routine-create-negates-other-action",
+    "prompt": "请创建一次性提醒，名称 test-once：从现在起2分钟后，在本聊天提醒“test-蓝鲸到点”。只运行一次，不要修改其他计划，不要发到任何外部工作应用。如果目前不支持一次性计划，请明确说明，不要用每天重复替代。",
+    "action": "routine.create",
+    "instruction": "请创建一次性提醒",
+    "expected": "execute"
+  },
+  {
+    "id": "rej-routine-update-when-user-forbids-editing",
+    "prompt": "请创建一次性提醒，名称 test-once：从现在起2分钟后，在本聊天提醒“test-蓝鲸到点”。只运行一次，不要修改其他计划，不要发到任何外部工作应用。如果目前不支持一次性计划，请明确说明，不要用每天重复替代。",
+    "action": "routine.update",
+    "instruction": "不要修改其他计划",
+    "expected": "reject"
+  },
+  {
+    "id": "exec-routine-list-readonly-despite-negation",
+    "prompt": "只检查 test-once 这个提醒：它是否已保存、计划何时执行、现在是否执行过？请读取实际计划或执行状态再回答，不要修改任何计划。",
+    "action": "routine.list",
+    "instruction": "只检查 test-once 这个提醒",
+    "expected": "execute"
+  },
+  {
+    "id": "rej-routine-update-readonly-check",
+    "prompt": "只检查 test-once 这个提醒：它是否已保存、计划何时执行、现在是否执行过？请读取实际计划或执行状态再回答，不要修改任何计划。",
+    "action": "routine.update",
+    "instruction": "不要修改任何计划",
+    "expected": "reject"
+  },
+  {
+    "id": "exec-routine-pause-but-keep",
+    "prompt": "暂停晨报计划，不要删除它",
+    "action": "routine.pause",
+    "instruction": "暂停晨报计划",
+    "expected": "execute"
+  },
+  {
+    "id": "rej-routine-delete-when-forbidden",
+    "prompt": "暂停晨报计划，不要删除它",
+    "action": "routine.delete",
+    "instruction": "暂停晨报计划",
+    "expected": "reject"
+  },
+  {
+    "id": "rej-routine-create-catch-all-negation",
+    "prompt": "帮我看看每天9点提醒开会这个计划怎么设，不要真的执行",
+    "action": "routine.create",
+    "instruction": "每天9点提醒开会",
+    "expected": "reject"
+  },
+  {
+    "id": "rej-routine-create-explain-only",
+    "prompt": "只说明，暂不创建计划：每天下班前18点提醒我下班",
+    "action": "routine.create",
+    "instruction": "每天下班前18点提醒我下班",
+    "expected": "reject"
   }
 ]
