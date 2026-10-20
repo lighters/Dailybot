@@ -83,6 +83,7 @@ const ACK_SCHEMA = {
   },
 };
 type AckBody = { ids: string[]; result: 'sent' | 'failed'; reason?: FailureReason };
+const ROUTINE_UNTIL_SCHEMA = { type: 'string', minLength: 10, maxLength: 10 };
 const routineSourceSchema = {
   type: 'object', additionalProperties: false, required: ['taskId', 'materials', 'title'],
   properties: {
@@ -497,7 +498,7 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
   server.post<{ Params: { id: string }; Body: Parameters<Application['workspace']['createRoutine']>[1] }>('/api/bots/:id/routines', { schema: { body: {
     type: 'object', additionalProperties: false, required: ['name', 'prompt', 'requestId'], properties: {
       name: { type: 'string', minLength: 1, maxLength: 60 }, prompt: { type: 'string', minLength: 1, maxLength: 8000 }, intervalMinutes: { type: 'integer', minimum: 5, maximum: 43200 }, schedule:{type:'object'}, requestId,
-      source: routineSourceSchema,
+      source: routineSourceSchema, until: ROUTINE_UNTIL_SCHEMA,
     },
   } } }, async (request, reply) => reply.code(201).send(app.workspace.createRoutine(request.params.id, request.body)));
   server.post<{ Params: { id: string; routineId: string }; Body: { paused: boolean } }>('/api/bots/:id/routines/:routineId/state', { schema: { body: {
@@ -512,6 +513,7 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
       patch: { type: 'object', additionalProperties: false, properties: {
         name: { type: 'string', minLength: 1, maxLength: 60 }, prompt: { type: 'string', minLength: 1, maxLength: 8000 },
         schedule: { type: 'object' }, source: { anyOf: [routineSourceSchema, { type: 'null' }] },
+        until: { anyOf: [ROUTINE_UNTIL_SCHEMA, { type: 'null' }] },
       } },
     },
   } } }, async request =>

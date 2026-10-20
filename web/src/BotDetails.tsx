@@ -31,6 +31,8 @@ type Routine = {
   lastTaskId?: string;
   lastError?: string;
   source?: RoutineSource;
+  /** Last day the plan runs (Shanghai date); past it the host pauses the plan. */
+  until?: string;
 };
 type Details = {
   routines: Routine[];
@@ -71,6 +73,8 @@ function scheduleLabel(routine: Routine) {
   return `${cadence} · ${s.times.join('、')} · 上海时间`;
 }
 
+// The host's own wording for a plan paused at its end date (src/bots/workspace.ts).
+const ROUTINE_ENDED_PREFIX = '已到截止日期';
 const TAB_LABELS = { Details: '概览', Library: '资料', Computer: '电脑' } as const;
 // Plans run on this computer's host, not in a cloud: say so where plans are listed and made (R5-07).
 const ROUTINES_RUN_HERE = '计划由这台电脑上的 Dailybot 执行，结果发回这个聊天。电脑睡眠、关机或 Dailybot 没在运行时不会执行，恢复后错过的只补跑一次。';
@@ -95,7 +99,7 @@ export function RoutineEntry({ routine: r, lastTask, delivery, disabled, onToggl
     <div className="panel-row">
       <button className="panel-row-main" disabled={disabled} onClick={onEdit}>
         <span className="panel-row-title">{r.name}</span>
-        <small>{scheduleLabel(r)} · {state}</small>
+        <small>{scheduleLabel(r)} · {state}{r.until ? ` · 截止 ${r.until}` : ''}</small>
         {r.source && <small className="routine-source">{sourceLine(r.source)}</small>}
         {delivery && (
           <small className={deliveryFailed(delivery) ? 'panel-row-warning' : undefined}>
@@ -104,7 +108,11 @@ export function RoutineEntry({ routine: r, lastTask, delivery, disabled, onToggl
         )}
         {r.lastError && (
           <small className="panel-row-warning">
-            {runLabel === '等待可用预算' ? '预算暂不可用，调整预算后恢复此计划' : '上次运行未完成，可在工作记录中查看'}
+            {runLabel === '等待可用预算'
+              ? '预算暂不可用，调整预算后恢复此计划'
+              : r.lastError.startsWith(ROUTINE_ENDED_PREFIX)
+                ? `${r.lastError}；修改截止日期后可以恢复`
+                : '上次运行未完成，可在工作记录中查看'}
           </small>
         )}
       </button>
@@ -170,6 +178,7 @@ export function BotDetails(props: BotDetailsProps) {
   const [scheduleTime, setScheduleTime] = useState('09:00');
   const [weekdays, setWeekdays] = useState<number[]>([1]);
   const [onceAt, setOnceAt] = useState('');
+  const [until, setUntil] = useState('');
   const routineIntent = useRef<{ signature: string; id: string } | undefined>(undefined);
   const currentBot = useRef(bot.botId);
   currentBot.current = bot.botId;
@@ -300,6 +309,7 @@ export function BotDetails(props: BotDetailsProps) {
     setScheduleTime(schedule?.kind === 'calendar' ? schedule.times.join(', ') : '09:00');
     setWeekdays(schedule?.kind === 'calendar' ? schedule.weekdays : [1]);
     setOnceAt(schedule?.kind === 'once' ? new Date(new Date(schedule.at).getTime() + 8 * 3600000).toISOString().slice(0, 16) : '');
+    setUntil(r?.until ?? '');
   }
   function routineSchedule(): Schedule {
     if (scheduleMode === 'interval') return { kind: 'interval', intervalMinutes: interval };
@@ -362,7 +372,9 @@ export function BotDetails(props: BotDetailsProps) {
                 void mutate(async () => {
                   const released = editingRoutine?.source && !source;
                   const sourcePatch = source ? { source } : released ? { source: null } : {};
-                  const body = { name: routineName, prompt, schedule: routineSchedule(), ...sourcePatch };
+                  // A once-only plan has no end date; clearing the field on an edit removes the date.
+                  const untilPatch = scheduleMode !== 'once' && until ? { until } : editingRoutine?.until ? { until: null } : {};
+                  const body = { name: routineName, prompt, schedule: routineSchedule(), ...sourcePatch, ...untilPatch };
                   if (editingRoutine) {
                     await api(
                       `/api/bots/${bot.botId}/routines/${editingRoutine.id}`,
@@ -445,6 +457,12 @@ export function BotDetails(props: BotDetailsProps) {
                     </fieldset>
                   )}
                 </>
+              )}
+              {scheduleMode !== 'once' && (
+                <label>
+                  截止日期（可选，含当天，上海时间）
+                  <input type="date" value={until} onChange={e => setUntil(e.target.value)} />
+                </label>
               )}
               {source && (
                 <fieldset className="routine-source-choice">

@@ -222,3 +222,9 @@ test('with web reading on but no search connected, the model is told it cannot s
   expect(withSearch).not.toContain('没有接入联网搜索');
   expect(withSearch).toContain('web_search');
 });
+
+test('the model is told how to give a plan an end date', () => {
+  const task = chatTask('每天 9 点提醒我写日报，到月底为止');
+  const text = buildConversationInstructions({ ...BASE, task, toolNames: ['manage_routine'] });
+  expect(text).toContain('用 until 传最后执行的那一天');
+});

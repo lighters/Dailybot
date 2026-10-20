@@ -43,9 +43,10 @@ export function proposalSummary(
       const scheduleDesc = args.schedule
         ? describeSchedule(args.schedule as RoutineSchedule)
         : '';
+      const until = typeof args.until === 'string' && args.until ? ` · 截止 ${args.until}` : '';
       return scheduleDesc
-        ? `创建计划「${name || '未命名计划'}」· ${scheduleDesc}`
-        : `创建计划「${name || '未命名计划'}」`;
+        ? `创建计划「${name || '未命名计划'}」· ${scheduleDesc}${until}`
+        : `创建计划「${name || '未命名计划'}」${until}`;
     }
     if (action === 'pause') return `暂停计划「${name}」`;
     if (action === 'resume') return `恢复计划「${name}」`;
@@ -163,6 +164,7 @@ export class ProposalService {
               ? proposal.args.expectedRevision
               : undefined,
           schedule: proposal.args.schedule as RoutineArguments['schedule'],
+          until: typeof proposal.args.until === 'string' ? proposal.args.until : undefined,
         },
         `proposal-routine:${proposal.proposalId}`
       );

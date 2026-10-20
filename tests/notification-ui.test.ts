@@ -46,6 +46,17 @@ describe('notification states', () => {
     expect(html).toContain('panel-row-warning');
   });
 
+  it('shows the end date of a plan, and when it paused at that date, how to bring it back', () => {
+    const routine = {
+      id: 'r2', name: '日报提醒', prompt: '提醒我写日报', paused: true, revision: 3, scheduleLabel: '每天 18:00', until: '2026-10-31',
+      lastError: '已到截止日期 2026-10-31，计划已自动暂停',
+    };
+    const html = renderToStaticMarkup(createElement(RoutineEntry, { routine, disabled: false, onToggle() {}, onEdit() {} }));
+    expect(html).toContain('截止 2026-10-31');
+    expect(html).toContain('已到截止日期 2026-10-31，计划已自动暂停；修改截止日期后可以恢复');
+    expect(html).not.toContain('上次运行未完成');
+  });
+
   it('marks a Bot with unread plan results in the sidebar', () => {
     const props = {
       bots: [bot], activity: {}, selected: '', open: false, showAll: false,

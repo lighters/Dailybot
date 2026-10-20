@@ -367,6 +367,12 @@ export class PiAdapter implements RuntimePort {
         ),
         routineId: Type.Optional(Type.String()),
         expectedRevision: Type.Optional(Type.Integer({ minimum: 1 })),
+        until: Type.Optional(
+          Type.String({
+            maxLength: 10,
+            description: '最后一天执行的日期 YYYY-MM-DD（上海时间，含当天）；过了这天计划自动暂停。修改时传空字符串表示去掉截止日期',
+          })
+        ),
         name: Type.Optional(Type.String({ minLength: 1, maxLength: 60 })),
         prompt: Type.Optional(Type.String({ minLength: 1, maxLength: 8000 })),
         schedule: Type.Optional(
