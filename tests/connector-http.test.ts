@@ -111,3 +111,20 @@ describe('connector http', () => {
       .toBe('unavailable');
   });
 });
+
+describe('connector http edge cases', () => {
+  it('rejects backslashes, queries and fragments smuggled into a plugin path', async () => {
+    const { fetch, seen } = fake(() => json({}));
+    const http = createConnectorHttp(manifest(BEARER), TOKEN, fetch);
+    for (const path of ['/repos/a\\..\\..\\user', '/repos/a?x=1', '/repos/a#frag', '/repos/a%5C..%5Cuser']) {
+      expect((await failure(http.getJson(path))).kind, path).toBe('invalid');
+    }
+    expect(seen).toEqual([]);
+  });
+
+  it('treats an accepted write with an unreadable reply as uncertain, not failed', async () => {
+    const html = fake(() => new Response('<html>ok</html>', { status: 201, headers: { 'content-type': 'text/html' } }));
+    const http = createConnectorHttp(manifest(BEARER), TOKEN, html.fetch);
+    expect((await failure(http.sendJson('POST', '/repos/a/b/issues', {}))).kind).toBe('uncertain');
+  });
+});

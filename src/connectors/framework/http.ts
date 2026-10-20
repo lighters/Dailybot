@@ -22,7 +22,7 @@ const STATUS_KINDS: Readonly<Record<number, ConnectorErrorKind>> = {
 };
 const MESSAGES: Readonly<Record<ConnectorErrorKind, string>> = {
   needs_reauth: '令牌无效或已过期，请在设置 → 连接里重新填写',
-  forbidden: '令牌没有这项权限，或仓库不允许访问',
+  forbidden: '服务拒绝了：令牌缺少这类数据的权限（例如 Issues），请在令牌设置里补上；Dailybot 里的仓库授权不受影响',
   not_found: '没有找到这个仓库或条目，或令牌看不到它',
   rate_limited: '请求太频繁，服务暂时限流，请稍后再试',
   invalid: '服务拒绝了这次请求的内容',
@@ -43,7 +43,8 @@ function resolve(manifest: ConnectorManifest, path: string): URL {
       return '';
     }
   })();
-  if (!path.startsWith('/') || path.startsWith('//') || decoded.split('/').some(part => part === '..' || part === '.')) {
+  const unsafe = /[\\?#]/u.test(path) || /[\\?#]/u.test(decoded);
+  if (!path.startsWith('/') || path.startsWith('//') || unsafe || decoded.split('/').some(part => part === '..' || part === '.')) {
     throw new ConnectorError('invalid', '连接器请求的路径无效');
   }
   const base = new URL(manifest.apiBase);
@@ -96,7 +97,15 @@ export function createConnectorHttp(manifest: ConnectorManifest, token: string, 
       // A write whose connection broke may still have been applied on the other side.
       throw fail(write ? 'uncertain' : 'unavailable');
     }
-    if (response.ok) return readJson(response);
+    if (response.ok) {
+      if (!write) return readJson(response);
+      // The write was accepted; a reply we cannot read must not be reported as "not sent".
+      try {
+        return await readJson(response);
+      } catch {
+        throw fail('uncertain');
+      }
+    }
     const kind = STATUS_KINDS[response.status];
     if (kind) throw fail(kind);
     if (write && response.status >= 500) throw fail('uncertain');

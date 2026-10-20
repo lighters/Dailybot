@@ -145,7 +145,7 @@ export async function openApplication(options: AppOptions) {
       { plugins: connectorPlugins, service: connectors }
     );
     // A write interrupted by the last shutdown may have landed: reconcile it by reading back, never resend.
-    await externalActions.recover();
+    externalActions.startRecovery();
     // Repair cancellation before allowing another run to resume the shared Pi scheduler.
     for (const task of tasks.list().filter(t => t.cancellationPending)) {
       await runtime.cancel(task.runId); tasks.settleCancel(task.taskId);

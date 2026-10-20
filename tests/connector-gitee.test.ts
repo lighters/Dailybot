@@ -13,6 +13,7 @@ import { giteePlugin } from '../src/connectors/plugins/gitee/index.js';
 const TOKEN = 'test-token';
 const REPO = 'acme/widgets';
 const MARKER = 'dailybot:action-1';
+const SINCE = '2026-10-20T00:00:00Z';
 
 type Fixture = Record<string, unknown>;
 function fixture(name: string): Fixture {
@@ -274,7 +275,7 @@ describe('gitee connector plugin', () => {
     };
     const { http, seen } = gitee({ 'GET /repos/acme/widgets/issues': () => [...issues(2), found] });
     const args = { repo: REPO, title: '新问题', body: '完整正文' };
-    const receipt = await writeTool('gitee_create_issue').reconcile(args, { http, repo: REPO, marker: MARKER });
+    const receipt = await writeTool('gitee_create_issue').reconcile(args, { http, repo: REPO, marker: MARKER, since: SINCE });
     expect(receipt).toEqual({ id: 'I9NEW', url: 'https://gitee.com/acme/widgets/issues/I9NEW' });
     expect(Object.fromEntries(seen[0].url.searchParams)).toMatchObject({
       state: 'all',
@@ -291,12 +292,12 @@ describe('gitee connector plugin', () => {
     });
     const created = await writeTool('gitee_create_issue').reconcile(
       { repo: REPO, title: '新问题', body: '完整正文' },
-      { http, repo: REPO, marker: MARKER }
+      { http, repo: REPO, marker: MARKER, since: SINCE }
     );
     expect(created).toBeUndefined();
     const comment = await writeTool('gitee_comment_issue').reconcile(
       { repo: REPO, number: 'I8ABC', body: '收到' },
-      { http, repo: REPO, marker: MARKER }
+      { http, repo: REPO, marker: MARKER, since: SINCE }
     );
     expect(comment).toBeUndefined();
   });
@@ -306,7 +307,7 @@ describe('gitee connector plugin', () => {
     const { http } = gitee({ 'GET /repos/acme/widgets/issues/I8ABC/comments': () => [fixture('comment'), mine] });
     const receipt = await writeTool('gitee_comment_issue').reconcile(
       { repo: REPO, number: 'I8ABC', body: '收到' },
-      { http, repo: REPO, marker: MARKER }
+      { http, repo: REPO, marker: MARKER, since: SINCE }
     );
     expect(receipt).toEqual({ id: '9100', url: 'https://gitee.com/acme/widgets/issues/I8ABC#note_9100' });
   });
@@ -314,7 +315,7 @@ describe('gitee connector plugin', () => {
   it('lets a failed reconcile read propagate instead of reporting not created', async () => {
     const { http } = gitee({ 'GET /repos/acme/widgets/issues': { status: 503 } });
     const error = await failure(
-      writeTool('gitee_create_issue').reconcile({ repo: REPO, title: 't', body: 'b' }, { http, repo: REPO, marker: MARKER })
+      writeTool('gitee_create_issue').reconcile({ repo: REPO, title: 't', body: 'b' }, { http, repo: REPO, marker: MARKER, since: SINCE })
     );
     expect(error.kind).toBe('unavailable');
   });

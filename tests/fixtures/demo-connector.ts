@@ -72,7 +72,8 @@ export const demoPlugin: ConnectorPlugin = {
       const path = `/repos/${repo}/issues/${asString(asRecord(args).number)}/comments`;
       const comments = asArray(await http.getJson(path)).map(asRecord);
       const found = comments.find(comment => asString(comment.body).includes(markerComment(marker)));
-      return found ? { id: asString(found.id), url: asString(found.url) } : undefined;
+      // The fake lists every comment, so not finding the marker proves it was not created.
+      return found ? { id: asString(found.id), url: asString(found.url) } : 'absent';
     },
   }],
 };

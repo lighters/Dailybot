@@ -107,6 +107,8 @@ export interface ConnectorWritePreview {
   target: string;
   title: string;
   body: string;
+  /** Anything else the write sends (labels, assignees…), one short line each; the card shows every line. */
+  details?: string[];
 }
 
 export interface ConnectorWriteTool<S extends TSchema = TSchema> {
@@ -120,11 +122,16 @@ export interface ConnectorWriteTool<S extends TSchema = TSchema> {
   preview(args: Static<S>): ConnectorWritePreview;
   /** Send once. `marker` must end up in the created body so reconcile can find it. */
   send(args: Static<S>, context: { http: ConnectorWriteHttp; repo: string; marker: string }): Promise<ConnectorReceipt>;
-  /** After an uncertain send: the receipt if the marker is found, undefined if it surely was not created. */
+  /**
+   * After an uncertain send, look for the marker among items created since `since` (ISO time the send was saved).
+   * Return the receipt when found; 'absent' only when the listing provably covers everything created since `since`
+   * (e.g. the oldest item returned is older, or the list ended); undefined when that cannot be shown.
+   * A wrong 'absent' invites a duplicate send, so when in doubt return undefined.
+   */
   reconcile(
     args: Static<S>,
-    context: { http: ConnectorHttp; repo: string; marker: string }
-  ): Promise<ConnectorReceipt | undefined>;
+    context: { http: ConnectorHttp; repo: string; marker: string; since: string }
+  ): Promise<ConnectorReceipt | 'absent' | undefined>;
 }
 
 export interface ConnectorPlugin {

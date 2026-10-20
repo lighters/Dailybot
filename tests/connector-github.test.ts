@@ -6,6 +6,7 @@ import { githubPlugin } from '../src/connectors/plugins/github/index.js';
 
 const REPO = 'acme/widgets';
 const MARKER = 'dailybot:action-42';
+const SINCE = '2026-10-20T00:00:00Z';
 
 function fixture(name: string): unknown {
   return JSON.parse(readFileSync(new URL(`./fixtures/connector-github/${name}.json`, import.meta.url), 'utf8'));
@@ -299,7 +300,7 @@ describe('github plugin write tools', () => {
     ];
     const { http, calls } = github({ 'GET /repos/acme/widgets/issues': { body: issues } });
     const args = { repo: REPO, title: 'Broken', body: 'Steps' };
-    const receipt = await writeTool('github_create_issue').reconcile(args, { http, repo: REPO, marker: MARKER });
+    const receipt = await writeTool('github_create_issue').reconcile(args, { http, repo: REPO, marker: MARKER, since: SINCE });
     expect(receipt).toEqual({ id: '13', url: 'https://github.com/acme/widgets/issues/13' });
     expect(Object.fromEntries(calls[0].query)).toEqual({ state: 'all', sort: 'created', direction: 'desc', per_page: '30' });
   });
@@ -307,7 +308,7 @@ describe('github plugin write tools', () => {
   it('reports an issue that was surely not created as undefined', async () => {
     const { http } = github({ 'GET /repos/acme/widgets/issues': { body: [{ number: 14, body: null }] } });
     const args = { repo: REPO, title: 'Broken', body: 'Steps' };
-    expect(await writeTool('github_create_issue').reconcile(args, { http, repo: REPO, marker: MARKER })).toBeUndefined();
+    expect(await writeTool('github_create_issue').reconcile(args, { http, repo: REPO, marker: MARKER, since: SINCE })).toBeUndefined();
   });
 
   it('finds a comment by its marker on the last pages of the issue', async () => {
@@ -321,7 +322,7 @@ describe('github plugin write tools', () => {
       },
     });
     const args = { repo: REPO, number: 12, body: 'Fixed' };
-    const receipt = await writeTool('github_comment_issue').reconcile(args, { http, repo: REPO, marker: MARKER });
+    const receipt = await writeTool('github_comment_issue').reconcile(args, { http, repo: REPO, marker: MARKER, since: SINCE });
     expect(receipt).toEqual({ id: '91', url: 'https://github.com/acme/widgets/issues/12#issuecomment-91' });
   });
 
@@ -331,13 +332,13 @@ describe('github plugin write tools', () => {
       'GET /repos/acme/widgets/issues/12/comments': { body: [comment(1, 'unrelated')] },
     });
     const args = { repo: REPO, number: 12, body: 'Fixed' };
-    expect(await writeTool('github_comment_issue').reconcile(args, { http, repo: REPO, marker: MARKER })).toBeUndefined();
+    expect(await writeTool('github_comment_issue').reconcile(args, { http, repo: REPO, marker: MARKER, since: SINCE })).toBeUndefined();
   });
 
   it('lets a failed read during reconcile propagate instead of claiming nothing was sent', async () => {
     const { http } = github({ 'GET /repos/acme/widgets/issues': { status: 403, body: {} } });
     const args = { repo: REPO, title: 'Broken', body: 'Steps' };
-    const error = await failure(writeTool('github_create_issue').reconcile(args, { http, repo: REPO, marker: MARKER }));
+    const error = await failure(writeTool('github_create_issue').reconcile(args, { http, repo: REPO, marker: MARKER, since: SINCE }));
     expect(error.kind).toBe('forbidden');
   });
 });

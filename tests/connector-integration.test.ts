@@ -14,7 +14,7 @@ import {
 import { openApplication, type Application } from '../src/app/bootstrap.js';
 import { createHttpServer } from '../src/api/routes.js';
 import type { BotDefinition, TaskRecord } from '../src/contracts/domain.js';
-import { EXTERNAL_ACTION, type ExternalAction } from '../src/connectors/framework/actions.js';
+import { EXTERNAL_ACTION, RECONCILE_SETTLE_MS, type ExternalAction } from '../src/connectors/framework/actions.js';
 import { DEMO_TOKEN, demoPlugin, DemoService } from './fixtures/demo-connector.js';
 
 const WAIT_MS = 10_000;
@@ -167,6 +167,23 @@ describe('connectors end to end', () => {
     await server.close();
   });
 
+  it('two confirms racing still send once', async () => {
+    const handle = fake();
+    handle.appendResponses([
+      call('demo_comment', { repo: 'acme/widgets', number: 1, body: '已修复', instruction: COMMENT_PROMPT }),
+      say('已生成确认卡'),
+    ]);
+    const application = await open(handle);
+    const { server, main } = await installAndGrant(application);
+    const task = await send(application, main.botId, COMMENT_PROMPT);
+    const [card] = application.proposals.listForTask(task.taskId);
+    const replies = await Promise.all([confirmCard(server, card.proposalId, 'a'), confirmCard(server, card.proposalId, 'b')]);
+    expect(replies.map(r => r.statusCode)).toEqual([200, 200]);
+    expect(service.requests.filter(r => r.method === 'POST')).toHaveLength(1);
+    expect(service.comments).toHaveLength(1);
+    await server.close();
+  });
+
   it('refuses a write the user did not ask for, and one denied in the same message', async () => {
     const handle = fake();
     handle.appendResponses([
@@ -213,8 +230,16 @@ describe('connectors end to end', () => {
 
     service.failNextPost = 'lost';
     const confirmed = await confirmCard(server, card.proposalId, 'r3');
-    expect(confirmed.json()).toMatchObject({ status: 'failed', error: expect.stringContaining('没有发送成功') });
+    // Right after the send a missing marker may just be a lagging list, so the outcome stays unknown.
+    expect(confirmed.json()).toMatchObject({ status: 'confirmed', result: { summary: expect.stringContaining('结果不确定') } });
+    const actionId = confirmed.json<{ actionId: string }>().actionId;
+    const action = application.store.get<ExternalAction>(EXTERNAL_ACTION, actionId)!;
+    const earlier = new Date(Date.now() - RECONCILE_SETTLE_MS - 1000).toISOString();
+    application.store.put(EXTERNAL_ACTION, actionId, { ...action, createdAt: earlier });
+    const checked = await server.inject({ method: 'POST', url: `/api/external-actions/${actionId}/reconcile` });
+    expect(checked.json()).toMatchObject({ status: 'failed', error: expect.stringContaining('没有发送成功') });
     expect(service.comments).toEqual([]);
+    expect(service.requests.filter(r => r.method === 'POST')).toHaveLength(1);
     await server.close();
   });
 
@@ -254,6 +279,7 @@ describe('connectors end to end', () => {
     app = undefined;
 
     const reopened = await open(fake());
+    await reopened.externalActions.whenRecovered();
     const after = reopened.store.get<ExternalAction>(EXTERNAL_ACTION, stuck.actionId);
     expect(after).toMatchObject({ status: 'succeeded', receipt: { url: 'https://demo.test/acme/widgets/issues/1#comment-9' } });
     expect(service.requests.filter(r => r.method === 'POST')).toHaveLength(0);
