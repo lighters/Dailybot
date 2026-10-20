@@ -23,10 +23,6 @@ function withMarker(body: string, marker: string): string {
   return `${body}\n\n${markerComment(marker)}`;
 }
 
-/**
- * Pages through a newest-created-first listing looking for the marker. 'absent' needs proof that everything created
- * since `since` was seen: the listing ended, or its oldest entry predates `since`. Anything else stays unknown.
- */
 // `since` comes from our clock but Gitee filters and stamps with its own; a margin keeps a host running ahead from
 // filtering out the very item it is looking for and calling it absent.
 const CLOCK_SKEW_MS = 5 * 60_000;
@@ -35,6 +31,10 @@ function withMargin(since: string): string {
   return new Date(Date.parse(since) - CLOCK_SKEW_MS).toISOString();
 }
 
+/**
+ * Pages through a newest-created-first listing looking for the marker. 'absent' needs proof that everything created
+ * since `since` was seen: the listing ended, or its oldest entry predates `since`. Anything else stays unknown.
+ */
 async function scan(
   http: ConnectorHttp,
   path: string,
