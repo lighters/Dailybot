@@ -225,7 +225,10 @@ pub fn is_host_page(url: &Url) -> bool {
 }
 
 fn open_host(app: &AppHandle, port: u16) -> Result<(), String> {
-    let url = host_url(port)?;
+    let mut url = host_url(port)?;
+    if let Some(fragment) = crate::notifications::take_pending_chat() {
+        url.set_fragment(Some(&fragment));
+    }
     let window = app
         .get_webview_window(MAIN_WINDOW)
         .ok_or_else(|| WINDOW_MISSING.to_string())?;

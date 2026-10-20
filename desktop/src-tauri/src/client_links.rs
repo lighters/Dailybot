@@ -30,8 +30,9 @@ pub fn client_action(url: &Url) -> Option<ClientAction> {
     }
 }
 
+/// `open` returns at once; waiting on it in a thread keeps it from lingering as a zombie.
 pub fn open_notification_settings() {
-    let _ = Command::new(OPEN_COMMAND).arg(NOTIFICATION_SETTINGS_URL).spawn();
+    std::thread::spawn(|| Command::new(OPEN_COMMAND).arg(NOTIFICATION_SETTINGS_URL).status());
 }
 
 #[cfg(test)]

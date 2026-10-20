@@ -5,6 +5,7 @@
 use std::io::{Read, Write};
 use std::net::{Ipv4Addr, SocketAddr, TcpStream};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Mutex, PoisonError};
 use std::thread;
 use std::time::Duration;
 
@@ -25,6 +26,8 @@ const PERMISSION_DENIED: &str = "permission-denied";
 const SYSTEM_ERROR: &str = "system-error";
 
 static STARTED: AtomicBool = AtomicBool::new(false);
+/// A click that launched the client arrives before the host page is loaded; its chat opens with the page.
+static PENDING_CHAT: Mutex<Option<String>> = Mutex::new(None);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Permission {
@@ -118,17 +121,30 @@ fn open_chat_script(bot_id: &str) -> Option<String> {
 pub fn open_chat(app: &AppHandle, bot_id: &str) {
     let handle = app.clone();
     let script = open_chat_script(bot_id);
+    let bot_id = bot_id.to_string();
     let _ = app.run_on_main_thread(move || {
         crate::show_main_window(&handle);
         let Some(window) = handle.get_webview_window(MAIN_WINDOW) else {
             return;
         };
-        if let Some(script) = script {
-            if window.url().is_ok_and(|url| is_host_page(&url)) {
-                let _ = window.eval(&script);
-            }
+        let Some(script) = script else {
+            return;
+        };
+        if window.url().is_ok_and(|url| is_host_page(&url)) {
+            let _ = window.eval(&script);
+        } else {
+            *PENDING_CHAT.lock().unwrap_or_else(PoisonError::into_inner) = Some(bot_id);
         }
     });
+}
+
+/// The fragment the host page opens with, when a click arrived before it was loaded.
+pub fn take_pending_chat() -> Option<String> {
+    PENDING_CHAT
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .take()
+        .map(|bot_id| format!("open/{bot_id}"))
 }
 
 /// Starts delivering once the host is up; at most once per client run.
@@ -281,6 +297,13 @@ mod tests {
             Some(r#"location.hash = '#open/' + encodeURIComponent("x');alert(1);('")"#)
         );
         assert_eq!(open_chat_script(""), None);
+    }
+
+    #[test]
+    fn a_click_before_the_page_loaded_opens_its_chat_once_with_the_page() {
+        *PENDING_CHAT.lock().unwrap_or_else(PoisonError::into_inner) = Some("b1".to_string());
+        assert_eq!(take_pending_chat().as_deref(), Some("open/b1"));
+        assert_eq!(take_pending_chat(), None);
     }
 
     #[test]
