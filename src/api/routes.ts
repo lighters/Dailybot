@@ -179,6 +179,7 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
     return { ok: true };
   });
   server.post('/api/notifications/test', async () => app.notifications.createTest());
+  server.get('/api/inbox', async () => ({ items: app.notifications.inbox() }));
   server.post<{ Params: { id: string } }>('/api/bots/:id/notifications/seen', async request => {
     app.bots.get(request.params.id);
     app.notifications.markSeen(request.params.id);

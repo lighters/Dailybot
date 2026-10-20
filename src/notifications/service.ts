@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { type TaskRecord, type TaskStatus } from '../contracts/domain.js';
 import type { ProductStore } from '../storage/product-store.js';
+import type { InboxItem } from '../contracts/inbox.js';
 
 /** A claim the Mac client never answered is not handed out again: a missing notification beats a repeated one. */
 export const CLAIM_TIMEOUT_MS = 2 * 60_000;
@@ -11,6 +12,8 @@ export const GROUP_THRESHOLD = 3;
 /** The client reports every few seconds; after this long without a report it is shown as not running. */
 export const CLIENT_SILENT_AFTER_MS = 30_000;
 export const RECENT_NOTIFICATIONS = 5;
+/** Plan results the inbox lists, newest first. */
+export const INBOX_LIMIT = 50;
 const BODY_MAX_CHARACTERS = 120;
 const RECORD = 'notification';
 const CLIENT_RECORD = 'notification-client';
@@ -164,6 +167,29 @@ export class NotificationService {
       if (record.taskId) result[record.taskId] = { status: record.status, reason: record.reason, seenAt: record.seenAt };
     }
     return result;
+  }
+
+  inbox(limit = INBOX_LIMIT): InboxItem[] {
+    // Plan runs are the `routine:` records; a settings test notification is not a result to come back to.
+    const rows = this.store.db.prepare(
+      `SELECT data FROM records WHERE kind=? AND id LIKE 'routine:%' AND bot_id IS NOT NULL ORDER BY rowid DESC LIMIT ?`,
+    ).all(RECORD, limit) as { data: string }[];
+    return rows.flatMap(row => {
+      const record = JSON.parse(row.data) as NotificationRecord;
+      const task = record.taskId ? this.store.get<TaskRecord>('task', record.taskId) : undefined;
+      if (!task || !record.botId) return [];
+      // A run that ended without a reply was notified as not done; the inbox says the same.
+      const status = task.status === 'succeeded' && record.body !== FAILED_BODY ? 'succeeded' : 'failed';
+      return [{
+        taskId: task.taskId,
+        botId: record.botId,
+        routineName: task.routineExecution?.routineName ?? DEFAULT_ROUTINE_NAME,
+        status,
+        preview: status === 'succeeded' ? record.body : '',
+        unread: !record.seenAt,
+        createdAt: record.createdAt,
+      } satisfies InboxItem];
+    });
   }
 
   unseenByBot(): Record<string, number> {

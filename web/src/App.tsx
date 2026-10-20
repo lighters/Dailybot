@@ -11,6 +11,8 @@ import { SettingsContext, type SettingsHooks } from './settings-context';
 import { BotDetails, type DetailsTab, type RoutineDraft } from './BotDetails';
 import { deliverableTitle, type Deliverable, type DeliverableListing } from '../../src/contracts/deliverable';
 import { ResultsPanel } from './ResultsPanel';
+import { InboxPanel } from './InboxPanel';
+import type { InboxItem } from '../../src/contracts/inbox';
 import { linkNeedsWeb } from './capability-view';
 import { Sidebar } from './Sidebar';
 import { ErrorBanner, isConnectionError } from './ErrorBanner';
@@ -34,6 +36,8 @@ import { ChatFind } from './ChatFind';
 import { applyTheme, readTheme, saveTheme } from './theme';
 import { botFromOpenHash } from './shell';
 import type { CommandDecision } from '../../src/computer/capability.js';
+
+type WorkTab = 'results' | 'inbox' | 'tasks';
 
 // A failed request leaves the results unread, which is what the sidebar keeps showing; the next look retries.
 function markBotSeen(botId: string) {
@@ -62,7 +66,7 @@ export function App() {
   const [chat, setChat] = useState<Chat>(); const [creating, setCreating] = useState(false); const [editing, setEditing] = useState(false);
   const [showAll, setShowAll] = useState(false);
   // The 工作 drawer: results across Bots, or this chat's work log; undefined while closed.
-  const [work, setWork] = useState<'results' | 'tasks'>();
+  const [work, setWork] = useState<WorkTab>();
   const [mobileNav, setMobileNav] = useState(false);
   const [delegationOpen, setDelegationOpen] = useState(false);
   const [startersOpen, setStartersOpen] = useState(false);
@@ -78,6 +82,7 @@ export function App() {
   // 继续修改: the result the next message reworks.
   const [revision, setRevision] = useState<Deliverable>();
   const [results, setResults] = useState<DeliverableListing[]>([]);
+  const [inbox, setInbox] = useState<InboxItem[]>([]);
   const [resultsQuery, setResultsQuery] = useState('');
   const [pendingOpen, setPendingOpen] = useState<{ botId: string; taskId: string }>();
   const [contextLoading, setContextLoading] = useState(false);
@@ -427,6 +432,19 @@ export function App() {
     setRevision(deliverable);
     composerInput.current?.focus();
   }
+  async function loadInbox() {
+    try {
+      setInbox((await api<{ items: InboxItem[] }>('/api/inbox')).items);
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }
+  // A new plan result raises the unread total; an open inbox follows it. Polls hand back a new but equal
+  // object, so the effect keys on the total, not the object.
+  const unseenTotal = Object.values(unseen).reduce((sum, n) => sum + n, 0);
+  useEffect(() => {
+    if (work === 'inbox') void loadInbox();
+  }, [unseenTotal, work]);
   // The server returns the newest 50 matches; the query goes along so older results can be found by name.
   async function loadResults(query: string) {
     try {
@@ -436,12 +454,12 @@ export function App() {
       setError((e as Error).message);
     }
   }
-  function showWork(tab: 'results' | 'tasks') {
+  function showWork(tab: WorkTab) {
     setWork(tab); setDetailsOpen(false);
     if (tab === 'results') void loadResults(resultsQuery);
   }
   // The header entries open one panel each; pressing the open one again closes it.
-  function toggleWork(tab: 'results' | 'tasks') {
+  function toggleWork(tab: WorkTab) {
     if (work === tab) setWork(undefined);
     else showWork(tab);
   }
@@ -456,7 +474,8 @@ export function App() {
     void loadResults(query);
   }
   // Opening a result from the panel switches Bot first; the message is scrolled to once that chat is on screen.
-  function openResult(deliverable: DeliverableListing) {
+  // A result or a plan run: both open the reply in its chat.
+  function openResult(deliverable: { botId: string; taskId: string }) {
     setWork(undefined);
     setPendingOpen({ botId: deliverable.botId, taskId: deliverable.taskId });
     if (deliverable.botId !== selected) switchBot(deliverable.botId);
@@ -665,7 +684,7 @@ export function App() {
       )}
       <div className="header-actions">
         <nav className="header-entries" aria-label="工作入口">
-          <button aria-pressed={work === 'results'} onClick={() => toggleWork('results')}>成果</button>
+          <button aria-pressed={work === 'results' || work === 'inbox'} onClick={() => toggleWork('results')}>成果</button>
           <button aria-pressed={detailsOpen && detailsTab === 'Details'} onClick={() => toggleDetails('Details')}>计划</button>
           <button aria-pressed={detailsOpen && detailsTab === 'Library'} onClick={() => toggleDetails('Library')}>资料</button>
           <button aria-pressed={work === 'tasks'} onClick={() => toggleWork('tasks')}>记录</button>
@@ -849,10 +868,13 @@ export function App() {
         </button>
         <nav className="drawer-tabs" aria-label="工作">
           <button aria-pressed={work === 'results'} onClick={() => showWork('results')}>成果</button>
+          <button aria-pressed={work === 'inbox'} onClick={() => showWork('inbox')}>计划结果</button>
           <button aria-pressed={work === 'tasks'} onClick={() => showWork('tasks')}>工作记录</button>
         </nav>
         {work === 'results' ? (
           <ResultsPanel deliverables={results} query={resultsQuery} onQuery={searchResults} onOpen={openResult} />
+        ) : work === 'inbox' ? (
+          <InboxPanel items={inbox} bots={bots} onOpen={openResult} />
         ) : (
           <TaskPanel
             tasks={chat?.tasks ?? []}
