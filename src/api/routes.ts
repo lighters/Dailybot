@@ -4,7 +4,7 @@ import { existsSync } from 'node:fs';
 import { basename, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Application } from '../app/bootstrap.js';
-import { AppError, type CreateBotInput, type BotDefinition } from '../contracts/domain.js';
+import { AppError, type CreateBotInput, type BotDefinition, type TaskRecord } from '../contracts/domain.js';
 import { templates } from '../bots/templates.js';
 import { DeviceAccess, type DeviceOptions } from '../devices/access.js';
 import { chatArtifact, attachment } from '../artifacts/chat-artifact.js';
@@ -59,6 +59,12 @@ const routineSourceSchema = {
   },
 };
 /** Resolves dist/web from this module's own location, so the host works from any payload directory and working directory. */
+// Tasks leave the host without their frozen history (no client reads it, and it may quote a recalled message);
+// a task whose message was recalled also leaves without its request text.
+function presentTask(task: TaskRecord): TaskRecord {
+  return { ...task, history: [], ...(task.messageRecalledAt ? { prompt: '' } : {}) };
+}
+
 export function webRootFor(moduleUrl: string): string {
   const moduleDir = dirname(fileURLToPath(moduleUrl));
   const compiled = basename(resolve(moduleDir, '..')) === 'server';
@@ -251,7 +257,7 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
     const delegatedTasks = tasks.flatMap(t => app.tasks.children(t.taskId));
     const proposals = app.proposals.listForBot(botId);
     const commands = app.computer.commands.listForTasks([...tasks, ...delegatedTasks].map(t => t.taskId));
-    return { bot, messages, tasks, delegatedTasks, proposals, commands, hasMore };
+    return { bot, messages, tasks: tasks.map(presentTask), delegatedTasks: delegatedTasks.map(presentTask), proposals, commands, hasMore };
   });
   server.post<{ Params: { id: string }; Body: { requestId: string } }>(
     '/api/proposals/:id/confirm',
@@ -422,7 +428,7 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
   } } }, async (request, reply) => {
     const { content, requestId: id, noteIds, attachmentIds, revisionOf } = request.body;
     const options = { noteIds, attachmentIds, revisionOf };
-    return reply.code(202).send(app.tasks.send(request.params.id, content, id, options));
+    return reply.code(202).send(presentTask(app.tasks.send(request.params.id, content, id, options)));
   });
   server.get<{ Params: { id: string } }>('/api/bots/:id/attachments', async request =>
     ({ attachments: app.library.attachments(request.params.id) }));
@@ -443,7 +449,7 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
     reply.code(201).send(app.library.keep(request.params.id, request.params.attachmentId)));
   server.delete<{ Params: { id: string; attachmentId: string } }>('/api/bots/:id/attachments/:attachmentId', async request =>
     app.library.discard(request.params.id, request.params.attachmentId));
-  server.get<{ Params: { id: string } }>('/api/tasks/:id', async request => app.tasks.get(request.params.id));
+  server.get<{ Params: { id: string } }>('/api/tasks/:id', async request => presentTask(app.tasks.get(request.params.id)));
   server.get<{ Params: { id: string } }>('/api/tasks/:id/steps', async request => {
     app.tasks.get(request.params.id);
     return { steps: app.tasks.steps(request.params.id) };
@@ -456,8 +462,15 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
   });
   server.post<{ Params: { id: string }; Body: { requestId: string } }>('/api/tasks/:id/retry-reply', { schema: { body: {
     type: 'object', additionalProperties: false, required: ['requestId'], properties: { requestId },
-  } } }, async (request, reply) => reply.code(202).send(app.tasks.retryReply(request.params.id, request.body.requestId)));
-  server.post<{ Params: { id: string } }>('/api/tasks/:id/cancel', async request => { await app.cancelTask(request.params.id); return app.tasks.get(request.params.id); });
+  } } }, async (request, reply) => reply.code(202).send(presentTask(app.tasks.retryReply(request.params.id, request.body.requestId))));
+  server.post<{ Params: { id: string; messageId: string } }>('/api/bots/:id/messages/:messageId/recall', async request => {
+    const { message, task } = await app.recallMessage(request.params.id, request.params.messageId);
+    return { message, ...(task ? { task: presentTask(task) } : {}) };
+  });
+  server.post<{ Params: { id: string } }>('/api/tasks/:id/cancel', async request => {
+    await app.cancelTask(request.params.id);
+    return presentTask(app.tasks.get(request.params.id));
+  });
   const streams = new Set<() => void>();
   server.get<{ Params: { id: string } }>('/api/tasks/:id/events', async (request, reply) => {
     app.tasks.get(request.params.id);
@@ -469,7 +482,7 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
     });
     let last = '';
     const emit = () => {
-      const snapshot = JSON.stringify(app.tasks.get(request.params.id));
+      const snapshot = JSON.stringify(presentTask(app.tasks.get(request.params.id)));
       if (last !== snapshot) {
         reply.raw.write(`event: snapshot\ndata: ${snapshot}\n\n`);
         last = snapshot;

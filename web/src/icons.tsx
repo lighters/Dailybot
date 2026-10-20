@@ -24,7 +24,9 @@ type Name =
   | 'bars'
   | 'download'
   | 'back'
-  | 'computer';
+  | 'computer'
+  | 'copy'
+  | 'undo';
 const paths: Record<Name, string> = {
   spark: 'M8 5 5 19M16 5l-3 14',
   plus: 'M12 5v14M5 12h14',
@@ -49,6 +51,8 @@ const paths: Record<Name, string> = {
   download: 'M12 4v11M7 10l5 5 5-5M5 20h14',
   computer: 'M3 5h18v11H3zM9 20h6M12 16v4',
   list: 'M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01',
+  copy: 'M9 9h10v11H9zM5 15V4h10',
+  undo: 'M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3',
   bot: 'M5 8h14v12H5zM12 4v4M9 12v2M15 12v2M9 17h6',
 };
 export function Icon({ name, style }: { name: Name; style?: CSSProperties }) {

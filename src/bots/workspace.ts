@@ -27,7 +27,9 @@ function validatedSource(store: ProductStore, botId: string, source: RoutineSour
   if (source === undefined) return undefined;
   if (!source || typeof source !== 'object' || !['snapshot', 'latest'].includes(source.materials)) throw new AppError('来源设置无效');
   const taskId = text(source.taskId, '来源任务', 160); const title = text(source.title, '来源名称', 60);
-  resolveRoutineSource(store, botId, { taskId, materials: source.materials, title });
+  const task = resolveRoutineSource(store, botId, { taskId, materials: source.materials, title });
+  // A plan already bound keeps running without the request; a new one may not start from a recalled request.
+  if (task.messageRecalledAt) throw new AppError('这条成果的请求已撤回，不能据此设置例行任务', 409);
   return { taskId, materials: source.materials, title };
 }
 export interface LibraryNote {

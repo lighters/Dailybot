@@ -331,6 +331,19 @@ export class ProductStore {
     });
   }
 
+  /** Keeps the first recall time, so recalling twice reports the same moment. */
+  recallMessage(id: string, botId: string, taskId: string | undefined, at: string): string {
+    const changed = this.db.prepare('UPDATE messages SET recalled_at=? WHERE id=? AND recalled_at IS NULL').run(at, id);
+    if (Number(changed.changes) > 0) this.appendEvent({ type: 'message.recalled', botId, taskId, data: { messageId: id } });
+    const row = this.db.prepare('SELECT recalled_at FROM messages WHERE id=?').get(id) as { recalled_at: string };
+    return row.recalled_at;
+  }
+
+  messageById(id: string): ChatMessage | undefined {
+    const row = this.db.prepare('SELECT * FROM messages WHERE id=?').get(id) as MessageRow | undefined;
+    return row && chatMessage(row);
+  }
+
   chat(botId: string): ChatMessage[] {
     return (
       this.db.prepare('SELECT * FROM messages WHERE bot_id=? ORDER BY seq').all(botId) as {
@@ -341,16 +354,9 @@ export class ProductStore {
         content: string;
         task_id: string | null;
         created_at: string;
+        recalled_at: string | null;
       }[]
-    ).map(r => ({
-      seq: r.seq,
-      id: r.id,
-      botId: r.bot_id,
-      role: r.role,
-      content: r.content,
-      ...(r.task_id ? { taskId: r.task_id } : {}),
-      createdAt: r.created_at,
-    }));
+    ).map(chatMessage);
   }
 
   chatPage(botId: string, limit: number): ChatMessage[] {
@@ -364,16 +370,9 @@ export class ProductStore {
       content: string;
       task_id: string | null;
       created_at: string;
+      recalled_at: string | null;
     }[];
-    return rows.reverse().map(r => ({
-      seq: r.seq,
-      id: r.id,
-      botId: r.bot_id,
-      role: r.role,
-      content: r.content,
-      ...(r.task_id ? { taskId: r.task_id } : {}),
-      createdAt: r.created_at,
-    }));
+    return rows.reverse().map(chatMessage);
   }
 
   calls(runId?: string): number {
@@ -443,4 +442,29 @@ export class ProductStore {
       (this.db.prepare("SELECT count(*) AS n FROM calls WHERE provider<>'faux'").get() as { n: number }).n
     );
   }
+}
+
+type MessageRow = {
+  seq: number;
+  id: string;
+  bot_id: string;
+  role: ChatMessage['role'];
+  content: string;
+  task_id: string | null;
+  created_at: string;
+  recalled_at: string | null;
+};
+
+// A recalled message keeps its row (its task still holds the request) but never hands its text out again.
+function chatMessage(r: MessageRow): ChatMessage {
+  return {
+    seq: r.seq,
+    id: r.id,
+    botId: r.bot_id,
+    role: r.role,
+    content: r.recalled_at ? '' : r.content,
+    ...(r.task_id ? { taskId: r.task_id } : {}),
+    createdAt: r.created_at,
+    ...(r.recalled_at ? { recalledAt: r.recalled_at } : {}),
+  };
 }

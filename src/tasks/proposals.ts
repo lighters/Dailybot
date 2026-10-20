@@ -73,6 +73,8 @@ export function proposalSummary(
   return '待确认操作';
 }
 
+const TASK_STOPPED = '任务已停止或请求已撤回，不能再提出操作';
+
 export class ProposalService {
   constructor(
     private store: ProductStore,
@@ -225,6 +227,7 @@ export class ProposalService {
     const task = this.store.get<TaskRecord>('task', taskId);
     if (!task) throw new AppError('任务不存在', 404);
     if (!this.memory) throw new AppError('记忆服务不可用', 500);
+    if (task.status === 'cancelled' || task.messageRecalledAt) return { rejected: true, reason: TASK_STOPPED };
     const content = input.content.trim();
     if (!content || content.length > MEMORY_MAX_CHARACTERS) {
       return { rejected: true, reason: `记忆内容需在 1–${MEMORY_MAX_CHARACTERS} 字之间` };
@@ -279,6 +282,9 @@ export class ProposalService {
     instruction: string;
     summary: string;
   }): ActionProposal {
+    // A tool call racing a cancel or recall must not leave a new card built from that request.
+    const task = this.store.get<TaskRecord>('task', input.taskId);
+    if (task && (task.status === 'cancelled' || task.messageRecalledAt)) throw new AppError(TASK_STOPPED, 409);
     const hash = createHash('sha256')
       .update(`${input.runId}:${input.tool}:${JSON.stringify(input.args)}`)
       .digest('hex')

@@ -4,6 +4,7 @@ import type { Deliverable } from '../../src/contracts/deliverable';
 import type { TaskStep } from '../../src/contracts/events.js';
 import { dayKey, dayLabel } from './chat-timeline';
 import { DelegationCard } from './Delegation';
+import { MessageActions } from './MessageActions';
 import { Icon } from './icons';
 import { startersFor } from './starters';
 import { MessageContent } from './MessageContent';
@@ -52,6 +53,8 @@ export type ChatMessagesProps = {
   onRetry: (taskId: string) => void;
   onCancel: (taskId: string) => void;
   onResend: (content: string) => void;
+  /** Asks to recall one of the user's messages; absent when this chat cannot recall (e.g. archived). */
+  onRecall?: (messageId: string) => void;
   onOpenModels: () => void;
   /** Host mode from /api/status; empty until it answers. */
   mode?: string;
@@ -239,6 +242,15 @@ function MessageItem(props: ChatMessagesProps & { message: ChatMessage }) {
   const displayContent = isFailedReply ? friendlyTaskError(record) ?? '聊天回复未完成。' : message.content;
   const isAssistantTask = message.role === 'assistant' && record;
   const isUserTask = message.role === 'user' && record;
+  if (message.recalledAt) {
+    return (
+      <p className="message-recalled" id={record ? `task-message-${record.taskId}-user` : undefined} tabIndex={-1}>
+        你撤回了一条消息
+      </p>
+    );
+  }
+  // Only what the user typed in this chat; scheduled and delegated messages were not sent by them.
+  const recallable = message.role === 'user' && (record?.origin ?? 'chat') === 'chat' && props.onRecall;
 
   return (
     <article
@@ -273,9 +285,16 @@ function MessageItem(props: ChatMessagesProps & { message: ChatMessage }) {
             ))}
         </>
       )}
+      {isAssistantTask && record.messageRecalledAt && <p className="reply-to-recalled">回复的消息已撤回</p>}
       <div className="message-body">
         <MessageContent content={displayContent} />
       </div>
+      {message.role !== 'system' && displayContent.trim() && (
+        <MessageActions
+          content={displayContent}
+          onRecall={recallable ? () => props.onRecall?.(message.id) : undefined}
+        />
+      )}
       {isUserTask && record.status === 'failed' && !record.routineResult && !hasReply(chat, record.taskId) && (
         sideEffectSaved(record)
           ? <SavedOperationNotice task={record} bots={bots} onOpenBot={props.onOpenBot} />
@@ -308,8 +327,8 @@ function MessageItem(props: ChatMessagesProps & { message: ChatMessage }) {
         <DeliverableCard
           task={record}
           deliverable={props.deliverables?.[record.taskId]}
-          onSchedule={props.onScheduleFrom}
-          onRevise={props.onRevise}
+          onSchedule={record.messageRecalledAt ? undefined : props.onScheduleFrom}
+          onRevise={record.messageRecalledAt ? undefined : props.onRevise}
         />
       )}
       {message.role === 'assistant' && creation && (

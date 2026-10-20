@@ -14,6 +14,8 @@ import {
   type BotSummary,
   type BotAttachment,
   type BotMemory,
+  type ChatMessage,
+  type ActionProposal,
 } from '../contracts/domain.js';
 import type { ModelRoute } from '../models/routing/policy.js';
 import { readBudgetSettings } from '../models/budget-settings.js';
@@ -37,6 +39,8 @@ export interface SendOptions {
   /** 继续修改: the result this message reworks; its text is handed over as sourceContext. */
   revisionOf?: string;
 }
+
+const RECALLED_PROPOSAL = '已随撤回取消';
 
 export class TaskService {
   private summaryService?: SummaryService;
@@ -109,7 +113,7 @@ export class TaskService {
               throughSeq: latestSummary.throughSeq,
             }
           : undefined;
-      const allMessages = this.chat(botId).filter(m => m.role !== 'system');
+      const allMessages = withoutRecalled(this.chat(botId)).filter(m => m.role !== 'system');
       const filteredMessages = summarySnapshot
         ? allMessages
             .filter(m => (m.seq ?? 0) > summarySnapshot.throughSeq)
@@ -166,10 +170,11 @@ export class TaskService {
       // 继续修改 hands the previous version over like a bound plan does, but keeps the chat history: the user is
       // still in that conversation and may refer to it.
       const revised = revisionOf ? this.get(this.resolveRevision(botId, revisionOf).taskId) : undefined;
+      if (revised?.messageRecalledAt) throw new AppError('这条成果的请求已撤回，不能继续修改', 409);
       const sourceContext = sourceTask && routineSource
         ? {
             taskId: sourceTask.taskId,
-            prompt: sourceTask.prompt,
+            prompt: sourceTask.messageRecalledAt ? '' : sourceTask.prompt,
             response: sourceTask.response ?? '',
             createdAt: sourceTask.createdAt,
             materials: routineSource.materials,
@@ -272,6 +277,7 @@ export class TaskService {
       const bot = this.bots.get(source.botId);
       if (bot.status !== 'active') throw new AppError('请先恢复归档 Bot', 409);
       if (source.replyStatus === 'succeeded') throw new AppError('聊天回复已完成，无需再次生成', 409);
+      if (source.messageRecalledAt) throw new AppError('这条消息已撤回', 409);
       if (source.replyRetryTaskId) {
         const pending = this.get(source.replyRetryTaskId);
         if (pending.replyRetryOf !== sourceTaskId || pending.botId !== source.botId) throw new AppError('聊天回复重试关系无效', 409);
@@ -385,16 +391,60 @@ export class TaskService {
     });
   }
   requestCancel(id: string) {
-    this.store.transaction(() => {
-      const family = [
-        this.get(id),
-        ...this.children(id).filter(task => ['queued', 'running'].includes(task.status) || task.cancellationPending),
-      ];
-      for (const task of family) {
-        this.patch(task.taskId, { status: 'cancelled', cancellationPending: true, phase: '正在停止执行' });
-        this.settleReply(this.get(task.taskId), 'failed', '聊天回复已取消');
-        this.store.db.prepare('UPDATE outbox SET state=? WHERE run_id=?').run('cancel_pending', task.runId);
+    this.store.transaction(() => this.markCancelling(id));
+  }
+  // Every card the recalled request produced quotes it in its instruction, arguments and summary, so all but the
+  // confirmed ones (operations already done) lose those words; a pending card is also dismissed.
+  private scrubProposals(task: TaskRecord) {
+    const own = this.store.listWhere<ActionProposal>('action-proposal', { botId: task.botId }).filter(p => p.taskId === task.taskId);
+    const now = new Date().toISOString();
+    for (const proposal of own.filter(p => p.status !== 'confirmed')) {
+      this.store.put('action-proposal', proposal.proposalId, {
+        ...proposal,
+        status: proposal.status === 'pending' ? 'dismissed' : proposal.status,
+        args: {},
+        instruction: '',
+        summary: RECALLED_PROPOSAL,
+        updatedAt: now,
+      });
+    }
+  }
+  private markCancelling(id: string) {
+    const family = [
+      this.get(id),
+      ...this.children(id).filter(task => ['queued', 'running'].includes(task.status) || task.cancellationPending),
+    ];
+    for (const task of family) {
+      this.patch(task.taskId, { status: 'cancelled', cancellationPending: true, phase: '正在停止执行' });
+      this.settleReply(this.get(task.taskId), 'failed', '聊天回复已取消');
+      this.store.db.prepare('UPDATE outbox SET state=? WHERE run_id=?').run('cancel_pending', task.runId);
+    }
+  }
+  /**
+   * Recalls a message the user typed. The recall and, for a task still in progress, its cancellation intent are
+   * saved together; the caller then lets the dispatcher stop the run. Nothing the task already did is undone.
+   */
+  recall(botId: string, messageId: string): { message: ChatMessage; task?: TaskRecord; cancel: boolean } {
+    return this.store.transaction(() => {
+      const message = this.store.messageById(messageId);
+      if (!message || message.botId !== botId) throw new AppError('消息不存在', 404);
+      if (this.bots.get(botId).status !== 'active') throw new AppError('Bot 已归档，不能撤回消息', 409);
+      const task = message.taskId ? this.get(message.taskId) : undefined;
+      if (message.role !== 'user' || (task && (task.origin ?? 'chat') !== 'chat')) {
+        throw new AppError('只能撤回你自己发出的消息', 409);
       }
+      const recalledAt = this.store.recallMessage(messageId, botId, task?.taskId, new Date().toISOString());
+      const cancel = Boolean(task && ['queued', 'running'].includes(task.status));
+      if (task) {
+        if (!task.messageRecalledAt) this.patch(task.taskId, { messageRecalledAt: recalledAt });
+        if (cancel) this.markCancelling(task.taskId);
+        this.scrubProposals(task);
+      }
+      return {
+        message: { ...message, content: '', recalledAt },
+        ...(task ? { task: this.get(task.taskId) } : {}),
+        cancel,
+      };
     });
   }
   settleCancel(id: string) {
@@ -447,4 +497,10 @@ export class TaskService {
       check();
     });
   }
+}
+
+// A recalled message and the reply to it leave the model's history together: an answer without its question misleads.
+function withoutRecalled(messages: ChatMessage[]): ChatMessage[] {
+  const recalledTasks = new Set(messages.flatMap(m => (m.recalledAt && m.taskId ? [m.taskId] : [])));
+  return messages.filter(m => !m.recalledAt && !(m.taskId && recalledTasks.has(m.taskId)));
 }

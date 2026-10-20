@@ -29,6 +29,7 @@ import { LIBRARY_CONTEXT_NOTES, selectContextNotes } from '../../src/contracts/l
 import { LibraryChooser } from './LibraryChooser';
 import { AttachmentChips } from './AttachmentChips';
 import { ComposerMenu } from './ComposerMenu';
+import { RecallDialog } from './MessageActions';
 import { applyTheme, readTheme, saveTheme } from './theme';
 import type { CommandDecision } from '../../src/computer/capability.js';
 
@@ -110,6 +111,9 @@ export function App() {
   const following = useRef(true);
   const [showJump, setShowJump] = useState(false);
   const [cancellingTaskId, setCancellingTaskId] = useState<string>();
+  // The message waiting for the user to confirm its recall.
+  const [recalling, setRecalling] = useState<string>();
+  const [recallBusy, setRecallBusy] = useState(false);
   const [liveOutcome, setLiveOutcome] = useState<LiveOutcome>();
 
   const loadTaskSteps = useCallback(async (taskId: string) => {
@@ -304,6 +308,21 @@ export function App() {
     following.current = isNearBottom(box);
     if (following.current) setShowJump(false);
   }
+  async function recallMessage() {
+    if (!recalling || !current) return;
+    setRecallBusy(true);
+    setError('');
+    try {
+      await api(`/api/bots/${current.botId}/messages/${recalling}/recall`, {});
+      setRecalling(undefined);
+      await refresh();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setRecallBusy(false);
+    }
+  }
+  const cancelRecall = useCallback(() => setRecalling(undefined), []);
   async function cancelTask(id: string) {
     if (cancellingTaskId) return;
     setCancellingTaskId(id);
@@ -609,6 +628,7 @@ export function App() {
             onRetry={id => void retryReply(id)}
             onCancel={id => void cancelTask(id)}
             onResend={content => void sendContent(content, true)}
+            onRecall={current.status === 'active' ? setRecalling : undefined}
             onOpenModels={() => openSettings('usage')}
             mode={mode}
             offerFreeModel={offerFreeModel}
@@ -781,6 +801,7 @@ export function App() {
     {editing && current && (
       <BotProfile key={`${current.botId}:${current.profileVersion}`} bot={current} onClose={() => setEditing(false)} onUpdated={onUpdated}/>
     )}
+    {recalling && <RecallDialog busy={recallBusy} onConfirm={() => void recallMessage()} onCancel={cancelRecall}/>}
     {settings && (
       <SettingsContext.Provider value={settingsHooks}>
         <SettingsDialog section={settings} onSection={openSettings} onClose={closeSettings}/>

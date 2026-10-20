@@ -1,0 +1,76 @@
+import { fork, type ChildProcess } from 'node:child_process';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { expect, test } from 'vitest';
+import type { ChatMessage, TaskRecord } from '../src/contracts/domain.js';
+import { ProductStore } from '../src/storage/product-store.js';
+
+type Boundary = { event: 'boundary'; taskId: string };
+type Evidence = { event: 'recovered'; task: TaskRecord; messages: ChatMessage[]; metrics: { modelRequests: number } };
+
+function worker(mode: 'seed' | 'recover', dir: string, taskId = '') {
+  return fork(fileURLToPath(new URL('../scripts/recall-cancel-worker.ts', import.meta.url)), [mode, dir, taskId], {
+    execPath: process.execPath, execArgv: ['--import', 'tsx'], stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
+  });
+}
+
+function message<T extends Boundary | Evidence>(child: ChildProcess, event: T['event']): Promise<T> {
+  return new Promise((resolve, reject) => {
+    let stderr = '';
+    const timer = setTimeout(() => {
+      child.kill('SIGKILL');
+      reject(new Error(`Recall drill timed out waiting for ${event}: ${stderr}`));
+    }, 12000);
+    child.stderr?.on('data', data => { stderr = (stderr + data).slice(-8000); });
+    child.on('message', value => {
+      if (value && typeof value === 'object' && 'event' in value && value.event === event) {
+        clearTimeout(timer);
+        resolve(value as T);
+      }
+    });
+    child.once('exit', code => {
+      clearTimeout(timer);
+      reject(new Error(`Recall worker exited ${code} before ${event}: ${stderr}`));
+    });
+  });
+}
+
+async function stopped(child: ChildProcess) {
+  if (child.exitCode !== null || child.signalCode !== null) return;
+  await new Promise<void>(resolve => child.once('exit', () => resolve()));
+}
+
+test('SIGKILL after a recall commits settles the task as cancelled and never runs it again', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'dailybot-recall-drill-'));
+  try {
+    const seed = worker('seed', dir);
+    const boundary = await message<Boundary>(seed, 'boundary');
+    seed.kill('SIGKILL');
+    await stopped(seed);
+    expect(seed.signalCode).toBe('SIGKILL');
+
+    // Read after the process died: the recall and the cancellation intent were committed together.
+    const product = new ProductStore(join(dir, 'product.sqlite'));
+    try {
+      const task = product.get<TaskRecord>('task', boundary.taskId)!;
+      expect(task).toMatchObject({ status: 'cancelled', cancellationPending: true });
+      expect(task.messageRecalledAt).toBeTruthy();
+      const recalled = product.chat(task.botId).find(entry => entry.taskId === task.taskId && entry.role === 'user');
+      expect(recalled).toMatchObject({ content: '', recalledAt: task.messageRecalledAt });
+    } finally {
+      product.db.close();
+    }
+
+    const recover = worker('recover', dir, boundary.taskId);
+    const evidence = await message<Evidence>(recover, 'recovered');
+    await stopped(recover);
+    expect(evidence.task).toMatchObject({ status: 'cancelled', cancellationPending: false });
+    expect(evidence.task.response).toBeUndefined();
+    expect(evidence.messages.filter(entry => entry.role === 'assistant')).toEqual([]);
+    expect(evidence.messages.find(entry => entry.role === 'user')?.recalledAt).toBe(evidence.task.messageRecalledAt);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}, 30000);
