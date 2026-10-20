@@ -92,16 +92,16 @@ results.auditResult = await d.evaluate(AUDIT);
 await d.click('.bot-item[aria-label^="打开 Daily"]');
 await d.waitForTimeout(400);
 results.auditFailed = await d.evaluate(AUDIT);
-// Running state: Faux answers after the host's 1 s delay, long enough to audit the working line.
+// Running state: Faux answers after the host's 1 s delay, long enough to audit the status band above the input.
 await d.click('.bot-item[aria-label^="打开 会议助手"]');
 await d.waitForTimeout(300);
 await d.fill('#chat-composer', '合成运行态检查：把这句话原样整理成一条待办。');
 await d.click('.composer-bottom > button');
-await d.waitForSelector('.working', { timeout: 5000 });
+await d.waitForSelector('.status-band-row', { timeout: 5000 });
 results.auditRunning = await d.evaluate(AUDIT);
-results.auditRunning.workingText = await d.$eval('.working', (e) => e.textContent);
+results.auditRunning.workingText = await d.$eval('.status-band-row', (e) => e.textContent);
 await d.screenshot({ path: `${out}/f5-running-desktop-20261019.png` });
-await d.waitForSelector('.working', { state: 'detached', timeout: 15000 });
+await d.waitForSelector('.status-band-row', { state: 'detached', timeout: 15000 });
 // F3 via API on the same server
 results.f3 = await (await fetch(`${base}/api/status`)).json();
 // Mobile
