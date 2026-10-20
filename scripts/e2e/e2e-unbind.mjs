@@ -19,7 +19,7 @@ await d.waitForSelector('.routine-source-choice');
 await d.click('.details-form button.details-primary');
 await d.waitForSelector('.routine-source');
 results.bound = await d.$eval('.routine-source', (e) => e.textContent);
-await d.click('.routine-entry-actions button:has-text("编辑")');
+await d.click('.panel-row:has(.routine-source) .panel-row-main');
 await d.waitForSelector('.routine-source-release');
 await d.$eval('.routine-source-release', (e) => e.scrollIntoView({ block: 'center' }));
 await d.waitForTimeout(200);

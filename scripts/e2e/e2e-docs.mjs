@@ -18,8 +18,7 @@ const d = await page({ width: 1280, height: 720 });
 await d.goto(base);
 await d.waitForSelector('.bot-item');
 await d.click('.bot-item[aria-label^="打开 研究助手"]');
-await d.waitForSelector('.details-tabs');
-await d.click('.details-tabs >> text=资料');
+await d.click('.header-entries button:has-text("资料")');
 await d.waitForSelector('.library-panel .library-file-input', { state: 'attached' });
 results.hint = await d.$eval('.library-import-hint', (e) => e.textContent.trim());
 // 1. A text PDF through the Library tab.
@@ -27,6 +26,8 @@ await d.setInputFiles('.library-panel .library-file-input', F + 'sample.pdf');
 await d.waitForSelector('.library-import-preview');
 results.pdfPreview = await d.$eval('.library-import-preview', (e) => e.textContent);
 await d.click('.library-import-preview button.details-primary');
+// The Library lists notes as rows; a row opens to the full card.
+await d.click('.library-row:has-text("sample.pdf")');
 await d.waitForSelector('.library-document');
 await d.waitForTimeout(300);
 results.pdfCard = {
@@ -46,10 +47,11 @@ await d.click('.library-import-preview button:has-text("取消")');
 await d.setInputFiles('.library-panel .library-file-input', F + 'sample.docx');
 await d.waitForSelector('.library-import-preview');
 await d.click('.library-import-preview button.details-primary');
-await d.waitForFunction(() => document.querySelectorAll('.library-document').length >= 2, null, { timeout: 10000 });
+results.pdfPreviewText = await d.$eval('.details-note-content', (e) => e.textContent.slice(0, 40));
+await d.click('.library-row:has-text("sample.docx")');
+await d.waitForFunction(() => document.querySelector('.library-document')?.textContent.includes('Word'), null, { timeout: 10000 });
 results.docxCard = await d.$$eval('.library-document', (els) => els.map((e) => e.textContent));
 results.contextLine = await d.$eval('.library-context-line', (e) => e.textContent);
-results.pdfPreviewText = await d.$eval('.details-note-content', (e) => e.textContent.slice(0, 40));
 // 4. The original file downloads as the same bytes.
 const details = await (await fetch(`${base}/api/bots/${seed.research}/details`)).json();
 const pdfNote = details.library.find((n) => n.document?.kind === 'pdf');
@@ -89,8 +91,8 @@ await m.waitForSelector('.bot-item');
 await m.click('.mobile-menu');
 await m.click('.bot-item[aria-label^="打开 研究助手"]');
 await m.click('.bot-heading');
-await m.waitForSelector('.details-tabs');
-await m.click('.details-tabs >> text=资料');
+await m.click('.header-entries button:has-text("资料")');
+await m.click('.library-row:has-text("sample.pdf")');
 await m.waitForSelector('.library-document');
 await m.waitForTimeout(300);
 await m.screenshot({ path: `${out}/library-document-mobile-20261018.png` });
