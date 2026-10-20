@@ -101,10 +101,11 @@ test('result APIs reject foreign owners and do not expose them in listings or ve
 
 test('bot and Shanghai-day filters run before the result limit; invalid calendar ranges are rejected', async () => {
   const { app, server, bot, finished } = await setup();
-  const wanted = finished('wanted', '# 查找目标', { updatedAt: '2026-10-19T16:00:00.000Z' });
+  const wanted = finished('wanted', '# 查找目标');
   app.deliverables.setSaved(wanted, true);
   const original = app.deliverables.forTask(wanted.taskId)!;
-  app.store.put('deliverable', original.id, { ...original, createdAt: wanted.updatedAt });
+  // A fixed instant (Shanghai 2026-10-20 00:00): patch() stamps updatedAt with the real clock, so it cannot be used here.
+  app.store.put('deliverable', original.id, { ...original, createdAt: '2026-10-19T16:00:00.000Z' });
   const otherBot = app.bots.create({ name: '其他助手', purpose: '过滤验收' }, 'filter-bot').bot;
   for (let index = 0; index < 55; index++) {
     const task = app.tasks.send(otherBot.botId, '其他成果', `noise-${index}`);
