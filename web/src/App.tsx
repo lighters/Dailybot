@@ -30,6 +30,7 @@ import { LibraryChooser } from './LibraryChooser';
 import { AttachmentChips } from './AttachmentChips';
 import { ComposerMenu } from './ComposerMenu';
 import { RecallDialog } from './MessageActions';
+import { ChatFind } from './ChatFind';
 import { applyTheme, readTheme, saveTheme } from './theme';
 import type { CommandDecision } from '../../src/computer/capability.js';
 
@@ -44,6 +45,7 @@ const MOBILE_MAX_WIDTH = 800;
 export function App() {
   const [bots, setBots] = useState<BotDefinition[]>([]);
   const [selected, setSelected] = useState(localStorage.getItem('dailybot.selected') ?? '');
+  const [finding, setFinding] = useState(false);
   const selectedRef = useRef(selected); selectedRef.current = selected;
   const [chat, setChat] = useState<Chat>(); const [creating, setCreating] = useState(false); const [editing, setEditing] = useState(false);
   const [showAll, setShowAll] = useState(false);
@@ -541,6 +543,16 @@ export function App() {
     return () => window.removeEventListener('keydown', escape);
   }, []);
   useEffect(() => {
+    // ⌘F / Ctrl+F finds in the open chat instead of the page; the find bar handles Escape itself.
+    const openFind = (event: KeyboardEvent) => {
+      if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== 'f' || event.isComposing) return;
+      event.preventDefault();
+      setFinding(true);
+    };
+    window.addEventListener('keydown', openFind);
+    return () => window.removeEventListener('keydown', openFind);
+  }, []);
+  useEffect(() => {
     const follow = () => setSettings(settingsSectionFromHash(location.hash));
     window.addEventListener('hashchange', follow);
     return () => window.removeEventListener('hashchange', follow);
@@ -611,6 +623,7 @@ export function App() {
         void addLibraryFile(file);
       }}
     >
+      {finding && <ChatFind key={selected} container={messagesBox} onClose={() => setFinding(false)} />}
       <div className="messages" aria-live="polite" ref={messagesBox} onScroll={onMessagesScroll}>
         {current && chat?.bot.botId === selected && (
           <ChatMessages

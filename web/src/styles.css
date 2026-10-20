@@ -1107,3 +1107,22 @@ details.task-steps-timeline[open]>.task-steps-summary{margin-bottom:4px}
 .recall-actions .recall-confirm{background:var(--danger-soft);color:var(--danger-text);border:1px solid var(--danger-line)}
 .recall-actions .recall-confirm:hover:not(:disabled){background:var(--danger-soft)}
 .message:focus{outline:none}
+
+/* Find in chat (⌘F) */
+.conversation{position:relative}
+.chat-find{
+  position:absolute;top:10px;right:16px;z-index:20;display:flex;align-items:center;gap:4px;
+  padding:6px 6px 6px 12px;border:1px solid var(--line);border-radius:999px;background:var(--surface);
+  box-shadow:0 6px 20px rgba(0,0,0,.08);
+}
+.chat-find input{width:180px;border:0;outline:0;background:transparent;font:inherit;font-size:13px;color:var(--text)}
+.chat-find-count{min-width:44px;text-align:right;font-size:12px;color:var(--text-3);font-variant-numeric:tabular-nums}
+.chat-find button{
+  display:grid;place-items:center;width:28px;height:28px;border:0;border-radius:999px;background:transparent;color:var(--text-2);
+}
+.chat-find button:disabled{opacity:.35}
+.chat-find svg{width:15px;height:15px}
+.chat-find-up{display:grid;transform:rotate(180deg)}
+::highlight(chat-find){background:rgba(255,196,0,.35);color:inherit}
+::highlight(chat-find-current){background:rgba(255,150,0,.75);color:inherit}
+@media (max-width:640px){.chat-find{left:12px;right:12px}.chat-find input{flex:1;width:auto}}
