@@ -43,6 +43,7 @@ import type { WeatherCapability } from '../capabilities/weather.js';
 import { createComputerTool } from '../tools/computer-tool.js';
 import type { ComputerCapability } from '../computer/capability.js';
 import { readComputerSettings } from '../computer/settings.js';
+import { assertRegistered, visibleToolNames } from '../tools/registry.js';
 import type { WebCapability } from '../capabilities/web.js';
 import type { SearchProvider } from '../connectors/search.js';
 
@@ -513,6 +514,7 @@ export class PiAdapter implements RuntimePort {
       ...computerTools,
       createMemoryTool({ proposals }),
     ];
+    assertRegistered(toolSet.map(tool => tool.name));
     const registry = createRegistry();
     registry.install(
       defineExtension({ name: 'dailybot.simulation', tools: toolSet })
@@ -558,33 +560,16 @@ export class PiAdapter implements RuntimePort {
       if (index.runs[task.runId]) return index.runs[task.runId] as ConversationId;
       const child = await tx.createConversation({ ownership: { kind: 'ownerless' } });
       const live = isLiveTask(task);
-      const userOrigin = !task.origin || task.origin === 'chat';
-      const allowedCreate = userOrigin && task.botSnapshot.isMain;
-      const allowedRoutine = userOrigin;
-      const allowedDelegate = userOrigin && task.botSnapshot.isMain;
-      const tools =
-        task.origin === 'reply' || task.origin === 'summary'
-          ? []
-          : this.toolSet.filter(t => {
-              if (t.name === 'create_bot') return allowedCreate;
-              if (t.name === 'manage_routine') return allowedRoutine;
-              if (t.name === 'delegate_to_bot') return allowedDelegate;
-              if (t.name === 'library_search' || t.name === 'library_read') {
-                return true;
-              }
-              if (t.name === 'web_fetch') {
-                return Boolean(task.capabilities?.web);
-              }
-              if (t.name === 'web_search') {
-                return Boolean(this.hasSearchProvider && task.capabilities?.web);
-              }
-              // Weather calls a real external service, so offline simulation runs never see it.
-              if (t.name === 'weather_forecast') return live;
-              // Commands change the user's real machine, so offline simulation runs never see them either.
-              if (t.name === 'run_command') return live;
-              if (t.name === 'propose_memory') return userOrigin && live;
-              return !live;
-            });
+      const visible = visibleToolNames(
+        task,
+        { live, searchAvailable: this.hasSearchProvider },
+        this.toolSet.map(t => t.name)
+      );
+      const tools = this.toolSet.filter(t => visible.has(t.name));
+      // The instructions describe exactly the tools the model was given.
+      const allowedCreate = visible.has('create_bot');
+      const allowedRoutine = visible.has('manage_routine');
+      const allowedDelegate = visible.has('delegate_to_bot');
       const instructions = buildConversationInstructions({
         task,
         live,

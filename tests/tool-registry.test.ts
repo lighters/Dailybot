@@ -1,0 +1,97 @@
+import { describe, expect, it } from 'vitest';
+import type { TaskRecord } from '../src/contracts/domain.js';
+import { assertRegistered, TOOL_SPECS, toolLabel, visibleToolNames } from '../src/tools/registry.js';
+
+function task(fields: Partial<TaskRecord>): TaskRecord {
+  return { botSnapshot: { isMain: true }, capabilities: { web: false }, ...fields } as TaskRecord;
+}
+
+const ALL = TOOL_SPECS.map(spec => spec.name);
+const visible = (t: TaskRecord, live: boolean, searchAvailable = false) =>
+  [...visibleToolNames(t, { live, searchAvailable }, ALL)].sort();
+
+describe('tool registry', () => {
+  it('lists every tool with its effect, as the acceptance snapshot', () => {
+    expect(TOOL_SPECS.map(spec => `${spec.name}:${spec.effect}`)).toEqual([
+      'simulate_work:read',
+      'create_bot:internal_write',
+      'manage_routine:internal_write',
+      'delegate_to_bot:internal_write',
+      'library_search:read',
+      'library_read:read',
+      'web_fetch:read',
+      'web_search:read',
+      'weather_forecast:read',
+      'run_command:local_exec',
+      'propose_memory:internal_write',
+    ]);
+  });
+
+  it('keeps tools that change Dailybot to the user chat', () => {
+    for (const spec of TOOL_SPECS.filter(s => s.effect === 'internal_write')) {
+      expect(spec.origins, spec.name).toEqual(['chat']);
+    }
+  });
+
+  it('offers the main assistant in a live chat its full set', () => {
+    expect(visible(task({ origin: 'chat' }), true)).toEqual([
+      'create_bot', 'delegate_to_bot', 'library_read', 'library_search', 'manage_routine',
+      'propose_memory', 'run_command', 'weather_forecast',
+    ]);
+  });
+
+  it('gives a delegated task no tool that changes Dailybot', () => {
+    expect(visible(task({ origin: 'delegation', botSnapshot: { isMain: false } as TaskRecord['botSnapshot'] }), true))
+      .toEqual(['library_read', 'library_search', 'run_command', 'weather_forecast']);
+  });
+
+  it('keeps bot creation and hand-off to the main assistant', () => {
+    expect(visible(task({ origin: 'chat', botSnapshot: { isMain: false } as TaskRecord['botSnapshot'] }), true))
+      .toEqual(['library_read', 'library_search', 'manage_routine', 'propose_memory', 'run_command', 'weather_forecast']);
+  });
+
+  it('treats a task without an origin as the user chat', () => {
+    expect(visible(task({}), true)).toEqual(visible(task({ origin: 'chat' }), true));
+  });
+
+  it('gives a scheduled run read tools and commands, but nothing that changes Dailybot', () => {
+    expect(visible(task({ origin: 'routine' }), true))
+      .toEqual(['library_read', 'library_search', 'run_command', 'weather_forecast']);
+  });
+
+  it('keeps plan and Bot tools in an offline chat', () => {
+    expect(visible(task({ origin: 'chat' }), false))
+      .toEqual(['create_bot', 'delegate_to_bot', 'library_read', 'library_search', 'manage_routine', 'simulate_work']);
+  });
+
+  it('gives reply retries and summaries no tools', () => {
+    expect(visible(task({ origin: 'reply' }), true)).toEqual([]);
+    expect(visible(task({ origin: 'summary' }), false)).toEqual([]);
+  });
+
+  it('opens web tools only with the web capability, and search only with a provider', () => {
+    const web = task({ origin: 'chat', capabilities: { web: true } });
+    expect(visible(web, true)).toContain('web_fetch');
+    expect(visible(web, true)).not.toContain('web_search');
+    expect(visible(web, true, true)).toContain('web_search');
+    expect(visible(task({ origin: 'chat' }), true, true)).not.toContain('web_search');
+  });
+
+  it('keeps real-world tools out of simulation and the simulation tool out of real runs', () => {
+    const offline = visible(task({ origin: 'chat' }), false);
+    expect(offline).toContain('simulate_work');
+    for (const name of ['weather_forecast', 'run_command', 'propose_memory']) expect(offline).not.toContain(name);
+    expect(visible(task({ origin: 'chat' }), true)).not.toContain('simulate_work');
+  });
+
+  it('refuses to start with an unregistered tool; optional services may leave registered tools out', () => {
+    expect(() => assertRegistered([...ALL, 'send_email'])).toThrow('send_email');
+    expect(() => assertRegistered(ALL.filter(name => name !== 'library_read'))).not.toThrow();
+    expect(() => assertRegistered(ALL)).not.toThrow();
+  });
+
+  it('names each step from the registry', () => {
+    expect(toolLabel('library_search')).toBe('检索资料');
+    expect(toolLabel('unknown_tool')).toBe('unknown_tool');
+  });
+});
