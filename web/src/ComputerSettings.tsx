@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { CommandRun } from '../../src/computer/commands.js';
-import type { ComputerSettings as Settings, ExecutionMode } from '../../src/computer/settings.js';
+import {
+  COMMAND_TIMEOUT_MAX_MINUTES,
+  COMMAND_TIMEOUT_MIN_MINUTES,
+  type ComputerSettings as Settings,
+  type ExecutionMode,
+} from '../../src/computer/settings.js';
 import { api } from './api';
 import { AlwaysAllowPrompt } from './CommandCard';
 
@@ -13,8 +18,6 @@ export type ComputerData = Settings & {
 };
 
 const MODE_LABELS: Record<ExecutionMode, string> = { always: '始终允许', ask: '每次询问', off: '关闭' };
-const TIMEOUT_MIN = 1;
-const TIMEOUT_MAX = 30;
 
 export function useComputer() {
   const [data, setData] = useState<ComputerData>();
@@ -49,7 +52,7 @@ export function ComputerSettingsView({ data, onChange }: ComputerSettingsViewPro
   };
   const saveTimeout = () => {
     const minutes = Number(timeout);
-    if (Number.isInteger(minutes) && minutes >= TIMEOUT_MIN && minutes <= TIMEOUT_MAX) {
+    if (Number.isInteger(minutes) && minutes >= COMMAND_TIMEOUT_MIN_MINUTES && minutes <= COMMAND_TIMEOUT_MAX_MINUTES) {
       if (minutes !== data.commandTimeoutMinutes) void onChange({ commandTimeoutMinutes: minutes });
     } else {
       setTimeoutValue(String(data.commandTimeoutMinutes));
@@ -91,8 +94,8 @@ export function ComputerSettingsView({ data, onChange }: ComputerSettingsViewPro
             <input
               aria-label="命令超时（分钟）"
               type="number"
-              min={TIMEOUT_MIN}
-              max={TIMEOUT_MAX}
+              min={COMMAND_TIMEOUT_MIN_MINUTES}
+              max={COMMAND_TIMEOUT_MAX_MINUTES}
               value={timeout}
               disabled={disabled}
               onChange={event => setTimeoutValue(event.target.value)}

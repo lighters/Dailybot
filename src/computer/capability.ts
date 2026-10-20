@@ -12,8 +12,8 @@ import { readComputerSettings, updateComputerSettings } from './settings.js';
 
 const COMMANDS_PER_RUN = 8;
 export const UNATTENDED_APPROVAL_MS = 600_000;
-const COMMAND_MAX_LENGTH = 4_000;
-const REASON_MAX_LENGTH = 200;
+export const COMMAND_MAX_LENGTH = 4_000;
+export const REASON_MAX_LENGTH = 200;
 const CALL_NAME = 'computer.command';
 const ID_LENGTH = 22;
 /** Control, zero-width and bidi characters could hide part of a command from the person approving it. */
