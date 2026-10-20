@@ -1,14 +1,14 @@
 import { newRequestId } from './request-id';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import type { BotActivity, BotAttachment, BotCapabilities, BotDefinition, LiveOutcome, TaskRecord } from '../../src/contracts/domain';
 import type { TaskStep } from '../../src/contracts/events.js';
 import { api, readFreeModelOffer } from './api';
 import { BotCreate } from './BotCreate';
 import { BotProfile } from './BotProfile';
 import { TaskPanel } from './TaskPanel';
-import { SettingsDialog, settingsHash, settingsSectionFromHash, type SettingsSectionId } from './SettingsDialog';
+import { settingsHash, settingsSectionFromHash, type SettingsSectionId } from './settings-hash';
 import { SettingsContext, type SettingsHooks } from './settings-context';
-import { BotDetails, type DetailsTab, type RoutineDraft } from './BotDetails';
+import type { DetailsTab, RoutineDraft } from './BotDetails';
 import { deliverableTitle, type Deliverable, type DeliverableListing } from '../../src/contracts/deliverable';
 import { ResultsPanel } from './ResultsPanel';
 import { InboxPanel } from './InboxPanel';
@@ -26,8 +26,7 @@ import { isNearBottom } from './chat-timeline';
 import { modelStatus, SimulationStrip } from './ModelStatusNote';
 import { firstPlaceholder, startersFor } from './starters';
 import { LibraryContextLine, type ContextNote } from './LibraryContextLine';
-import { readLibraryFile } from './library-import';
-import { ACCEPTED_FILES } from './LibraryPanel';
+import { ACCEPTED_FILES, readLibraryFile } from './library-import';
 import { LIBRARY_CONTEXT_NOTES, selectContextNotes } from '../../src/contracts/library-context';
 import { LibraryChooser } from './LibraryChooser';
 import { AttachmentChips } from './AttachmentChips';
@@ -37,6 +36,10 @@ import { ChatFind } from './ChatFind';
 import { applyTheme, readTheme, saveTheme } from './theme';
 import { botFromOpenHash } from './shell';
 import type { CommandDecision } from '../../src/computer/capability.js';
+
+// Opened on demand, so they and the sections and panels they bring are not in the first download.
+const SettingsDialog = lazy(() => import('./SettingsDialog').then(module => ({ default: module.SettingsDialog })));
+const BotDetails = lazy(() => import('./BotDetails').then(module => ({ default: module.BotDetails })));
 
 type WorkTab = 'results' | 'inbox' | 'tasks';
 
@@ -904,6 +907,7 @@ export function App() {
       </div>
     )}
     {detailsOpen && current && (
+      <Suspense fallback={null}>
       <BotDetails
         key={`${current.botId}:${routineDraft?.taskId ?? ''}`}
         bot={current}
@@ -915,6 +919,7 @@ export function App() {
         onEdit={() => setEditing(true)}
         onOpenTask={openTask}
       />
+      </Suspense>
     )}
     </div>
     </main>
@@ -927,7 +932,9 @@ export function App() {
     {recalling && <RecallDialog busy={recallBusy} onConfirm={() => void recallMessage()} onCancel={cancelRecall}/>}
     {settings && (
       <SettingsContext.Provider value={settingsHooks}>
-        <SettingsDialog section={settings} onSection={openSettings} onClose={closeSettings}/>
+        <Suspense fallback={null}>
+          <SettingsDialog section={settings} onSection={openSettings} onClose={closeSettings}/>
+        </Suspense>
       </SettingsContext.Provider>
     )}
   </div>;

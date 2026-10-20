@@ -5,6 +5,7 @@ import { newRequestId } from './request-id';
 import { readLibraryFile, type LibraryImport } from './library-import';
 import { LIBRARY_DOCUMENT_CHARACTERS } from '../../src/contracts/library-context';
 import type { LibraryDocument } from '../../src/contracts/domain';
+import { ACCEPTED_FILES } from './library-import';
 
 export type LibraryEntry = {
   id: string;
@@ -24,9 +25,6 @@ export function documentSummary(document: LibraryDocument): string {
   if (document.truncated) parts.push(`只保留前 ${LIBRARY_DOCUMENT_CHARACTERS.toLocaleString('en-US')} 字`);
   return parts.join(' · ');
 }
-export const ACCEPTED_FILES =
-  '.txt,.md,.csv,.pdf,.docx,text/plain,text/markdown,text/csv,application/pdf,' +
-  'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 type Editor = { id?: string; title: string; content: string; revision: number; limit: number };
 function date(value: string) {
   return new Date(value).toLocaleString('zh-CN', {
