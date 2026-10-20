@@ -9,6 +9,8 @@
 - **冻结**：任务提交时把这个助手已启用、未归档的技能（名称、适用场景、做法、版本）冻结进任务；之后编辑或归档不改变已提交的任务。聊天列表接口不返回技能全文。
 - **模型怎么用**：提示词只列已启用技能的名称、适用场景和 id；`use_skill({ skillId })` 读取本任务冻结的全文，没启用的技能读不到。提示词写明技能只说明怎么做，不授予操作或权限；操作守卫仍只认本轮用户原话。
 - **范围**：用户聊天和定时计划的任务可以用；交办出去的子任务、摘要任务不用技能。
+- **助手提议技能**（第二步）：`propose_skill` 只生成“技能草稿”卡，指令须摘自本轮原话、每个任务一张、已提问的任务不能再提议；用户点“保存为技能”才写入技能库，且不会自动启用。
+- **导入 SKILL.md**（第二步）：在浏览器里解析 frontmatter 的 `name`、`description` 与正文，只填进新建表单；文件 256 KB 内、UTF-8，超长或缺字段给出中文原因。保存仍走同样的服务端校验。
 
 ## 证据
 
@@ -21,6 +23,10 @@
 | 真实运行时：Faux 模型调用 `use_skill`，拿到冻结全文 | 同上（Faux provider） | 通过 |
 | 浏览器 | `scripts/e2e/e2e-skills.mjs`，隔离宿主 4391，合成数据 | 设置里添加技能 → 会议助手详情里打开开关 → 下一条任务冻结《项目晨报（合成）》第 1 版；手机 375px 无横向滚动 |
 
-截图（合成内容）：[设置 → 技能](../../outputs/skills-settings-desktop-20261021.png)、[助手详情的开关](../../outputs/skills-bot-desktop-20261021.png)、[手机](../../outputs/skills-settings-phone-20261021.png)。
+| 技能草稿：确认前不进技能库、确认后进入且不启用、需原话 | `tests/skills.test.ts` | 通过 |
+| SKILL.md 解析与错误 | 同上 | 通过 |
+| 浏览器：草稿卡确认、导入后保存 | `scripts/e2e/seed-skill-draft.mts` + `scripts/e2e/e2e-skill-draft.mjs` | 技能库 0 → 1 → 2 |
 
-未做：计划引用技能、助手在聊天里提议技能、导入 `SKILL.md`、历史版本恢复、按作用范围限制；真实模型是否在合适时读取技能未验证。
+截图（合成内容）：[技能草稿卡](../../outputs/skill-draft-pending-desktop-20261021.png)、[SKILL.md 导入后的表单](../../outputs/skill-import-desktop-20261021.png)、[设置 → 技能](../../outputs/skills-settings-desktop-20261021.png)、[助手详情的开关](../../outputs/skills-bot-desktop-20261021.png)、[手机](../../outputs/skills-settings-phone-20261021.png)。
+
+未做：计划引用技能、历史版本恢复、按作用范围限制；真实模型是否在合适时读取技能未验证。
