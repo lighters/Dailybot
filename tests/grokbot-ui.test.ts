@@ -301,6 +301,12 @@ describe('model routing badges and connection rows', () => {
     const html = renderToStaticMarkup(createElement(ChatMessages, chatProps([{ ...reply, taskId: 'done' }], [done])));
     expect(html).toContain('deliverable-card');
     expect(html.indexOf('model-usage-badge')).toBeGreaterThan(html.indexOf('deliverable-card'));
+    // Direction B: the result reads as one document, its action strip joined right under the reply.
+    expect(html).toContain('with-result');
+    expect(html.indexOf('deliverable-card')).toBeGreaterThan(html.indexOf('message-body'));
+    const actions = html.indexOf('message-actions');
+    if (actions >= 0) expect(html.indexOf('deliverable-card')).toBeLessThan(actions);
+    expect(html).toContain('markdown-heading level-1');
   });
 });
 

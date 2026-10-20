@@ -6,6 +6,11 @@ import { CopyResultButton } from './TaskArtifacts';
 // The page cannot see whether or where the browser saved the file, so the note only names it.
 const DOWNLOAD_STARTED = (fileName: string) => `下载文件名：「${fileName}」，保存位置以浏览器或系统设置为准`;
 
+/** Whether this reply is a result with its own card: the chat then shows the reply as a document (direction B). */
+export function showsResultCard(task: TaskRecord): boolean {
+  return !task.routineResult && task.status === 'succeeded' && Boolean(task.response?.trim()) && isDeliverable(task.response ?? '');
+}
+
 type DeliverableCardProps = {
   task: TaskRecord;
   deliverable?: Deliverable;
@@ -17,8 +22,7 @@ export function DeliverableCard({ task, deliverable, onSchedule, onRevise }: Del
   const [downloaded, setDownloaded] = useState<string>();
   const response = task.response;
   // A saved-plan confirmation already has its plan receipt; it is not a result to hand over.
-  if (task.routineResult) return null;
-  if (task.status !== 'succeeded' || !response?.trim() || !isDeliverable(response)) return null;
+  if (!showsResultCard(task) || !response) return null;
   const title = deliverableTitle(response);
   const fileName = deliverableFileName(title, deliverable?.version ?? 1, new Date(task.updatedAt));
   const taskPath = `/api/tasks/${encodeURIComponent(task.taskId)}`;
@@ -26,7 +30,8 @@ export function DeliverableCard({ task, deliverable, onSchedule, onRevise }: Del
     <div className="deliverable-card">
       <div className="deliverable-heading">
         <span className="deliverable-kind">成果</span>
-        <strong>{title}</strong>
+        {/* The reply above opens with the same title, so the strip under it does not repeat it on screen. */}
+        <strong className="visually-hidden">{title}</strong>
         {deliverable && deliverable.version > 1 && <span className="deliverable-version">第 {deliverable.version} 版</span>}
         <span className="deliverable-size">{response.length} 字</span>
       </div>

@@ -14,7 +14,7 @@ import { ProposalCard } from './ProposalCard';
 import { QuestionCard } from './QuestionCard';
 import type { UserQuestion } from '../../src/contracts/questions.js';
 import { TaskLibrarySnapshot } from './TaskArtifacts';
-import { DeliverableCard } from './Deliverable';
+import { DeliverableCard, showsResultCard } from './Deliverable';
 import { TaskSteps } from './TaskSteps';
 import { CommandCard } from './CommandCard';
 import type { CommandRun } from '../../src/computer/commands.js';
@@ -227,7 +227,8 @@ function hasReply(chat: Chat, taskId: string): boolean {
 
 function messageClass(message: ChatMessage, record?: PresentedTask): string {
   const origin = record?.origin === 'routine' ? 'scheduled-message' : record?.origin === 'delegation' ? 'delegated-message' : '';
-  return `message ${message.role} ${origin}`;
+  const result = message.role === 'assistant' && record && showsResultCard(record) ? 'with-result' : '';
+  return `message ${message.role} ${origin} ${result}`;
 }
 
 function MessageItem(props: ChatMessagesProps & { message: ChatMessage }) {
@@ -293,6 +294,15 @@ function MessageItem(props: ChatMessagesProps & { message: ChatMessage }) {
       <div className="message-body">
         <MessageContent content={displayContent} />
       </div>
+      {/* A result's actions belong to it, so its strip joins the reply directly. */}
+      {isAssistantTask && (
+        <DeliverableCard
+          task={record}
+          deliverable={props.deliverables?.[record.taskId]}
+          onSchedule={record.messageRecalledAt ? undefined : props.onScheduleFrom}
+          onRevise={record.messageRecalledAt ? undefined : props.onRevise}
+        />
+      )}
       {/* The reply introduces the card, so the card follows it. */}
       {isAssistantTask &&
         chat.questions
@@ -332,14 +342,6 @@ function MessageItem(props: ChatMessagesProps & { message: ChatMessage }) {
             onOpenBot={props.onOpenBot}
           />
         </>
-      )}
-      {isAssistantTask && (
-        <DeliverableCard
-          task={record}
-          deliverable={props.deliverables?.[record.taskId]}
-          onSchedule={record.messageRecalledAt ? undefined : props.onScheduleFrom}
-          onRevise={record.messageRecalledAt ? undefined : props.onRevise}
-        />
       )}
       {message.role === 'assistant' && creation && (
         <button className="created-bot-link" onClick={() => props.onOpenBot(creation)}>
