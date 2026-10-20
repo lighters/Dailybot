@@ -181,3 +181,8 @@ outputs/message-recall/*
 !outputs/connectors-github-w1-sent-20261020.jpg
 !outputs/connectors-github-w2-comment-sent-20261020.jpg
 !outputs/connectors-repo-picker-20261020.jpg
+!outputs/question-card-pending-desktop-20261020.png
+!outputs/question-card-answered-desktop-20261020.png
+!outputs/question-card-pending-phone-20261020.png
+!outputs/question-card-answered-phone-20261020.png
+!outputs/question-card-e2e-20261020.json
