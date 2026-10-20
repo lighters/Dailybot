@@ -534,6 +534,7 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
     type: 'object', additionalProperties: false, required: ['name', 'prompt', 'requestId'], properties: {
       name: { type: 'string', minLength: 1, maxLength: 60 }, prompt: { type: 'string', minLength: 1, maxLength: 8000 }, intervalMinutes: { type: 'integer', minimum: 5, maximum: 43200 }, schedule:{type:'object'}, requestId,
       source: routineSourceSchema, until: ROUTINE_UNTIL_SCHEMA, notifyOnlyOnChange: { type: 'boolean' },
+      skillId: { type: 'string', minLength: 1, maxLength: SKILL_ID_MAX },
     },
   } } }, async (request, reply) => reply.code(201).send(app.workspace.createRoutine(request.params.id, request.body)));
   server.post<{ Params: { id: string; routineId: string }; Body: { paused: boolean } }>('/api/bots/:id/routines/:routineId/state', { schema: { body: {
@@ -549,6 +550,7 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
         name: { type: 'string', minLength: 1, maxLength: 60 }, prompt: { type: 'string', minLength: 1, maxLength: 8000 },
         schedule: { type: 'object' }, source: { anyOf: [routineSourceSchema, { type: 'null' }] },
         until: { anyOf: [ROUTINE_UNTIL_SCHEMA, { type: 'null' }] }, notifyOnlyOnChange: { type: 'boolean' },
+        skillId: { anyOf: [{ type: 'string', minLength: 1, maxLength: SKILL_ID_MAX }, { type: 'null' }] },
       } },
     },
   } } }, async request =>

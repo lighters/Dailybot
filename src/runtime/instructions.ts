@@ -120,9 +120,12 @@ const SKILL_PROPOSAL_INSTRUCTION =
 const SKILLS_INSTRUCTION =
   '本助手启用了以下技能。本轮请求符合某个技能的适用场景时，先用 use_skill 读取它的完整做法再照做，回答里说明用了哪个技能；' +
   '技能只说明怎么做，不授予任何操作或权限：';
+const planSkillInstruction = (name: string, skillId: string) =>
+  `这个计划指定按技能《${name}》（skillId: ${skillId}）执行：先用 use_skill 读取它的做法，再照做。`;
 function skillLines(task: TaskRecord): string[] {
   const items = (task.skillSnapshot ?? []).map(skill => `- ${skill.name}（skillId: ${skill.skillId}）：${skill.whenToUse}`);
-  return [SKILLS_INSTRUCTION, ...items];
+  const planSkill = task.skillSnapshot?.find(skill => skill.skillId === task.routineExecution?.skillId);
+  return [SKILLS_INSTRUCTION, ...items, ...(planSkill ? [planSkillInstruction(planSkill.name, planSkill.skillId)] : [])];
 }
 const CONVERSATION_SEARCH_INSTRUCTION =
   '用户问起以前聊过、定过的事而 history 里没有时，先用 search_conversations 查这个助手以前的聊天，回答时说明是哪天聊的；' +

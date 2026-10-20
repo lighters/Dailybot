@@ -36,6 +36,16 @@ await d.waitForSelector('[aria-label="启用技能 项目晨报（合成）"][ar
 await d.$eval('[aria-label="启用技能 项目晨报（合成）"]', (e) => e.scrollIntoView({ block: 'center' }));
 await d.waitForTimeout(300);
 await d.screenshot({ path: `${out}/skills-bot-desktop-20261021.png` });
+// A plan can name the skill: the form offers it and the row says so.
+await d.click('button[aria-label="添加例行任务"]');
+await d.fill('.details-form label:has-text("名称") input', '每日晨报（合成）');
+await d.fill('.details-form label:has-text("任务内容") textarea', '出今天的项目晨报');
+await d.selectOption('.details-form label:has-text("按技能执行") select', { label: '项目晨报（合成）' });
+await d.screenshot({ path: `${out}/skills-plan-form-desktop-20261021.png` });
+await d.click('.details-form button.details-primary');
+await d.waitForSelector('.panel-row:has-text("每日晨报（合成）")');
+results.planRow = await d.$eval('.panel-row:has-text("每日晨报（合成）")', (e) => e.textContent);
+
 await d.fill('#chat-composer', '合成检查：出今天的项目晨报');
 await d.click('.composer-bottom > button');
 let run;

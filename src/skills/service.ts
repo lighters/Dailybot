@@ -24,6 +24,16 @@ export function enabledSkills(store: ProductStore, botId: string): SkillSnapshot
   });
 }
 
+/** The skills a run freezes: the assistant's enabled ones, plus the plan's own skill when it names one. */
+export function frozenSkills(store: ProductStore, botId: string, planSkillId?: string): SkillSnapshotItem[] {
+  const enabled = enabledSkills(store, botId);
+  const extra = planSkillId && !enabled.some(item => item.skillId === planSkillId);
+  const planSkill = extra ? store.get<Skill>(SKILL_KIND, planSkillId) : undefined;
+  if (!planSkill || planSkill.status !== 'active') return enabled;
+  const { skillId, revision, name, whenToUse, body } = planSkill;
+  return [...enabled, { skillId, revision, name, whenToUse, body }];
+}
+
 /** A skill as this task froze it; a skill not enabled when the task was submitted is not readable. */
 export function readSkill(task: TaskRecord, skillId: string): SkillSnapshotItem {
   const skill = task.skillSnapshot?.find(item => item.skillId === skillId);

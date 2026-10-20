@@ -10,6 +10,7 @@ import { visibleToolNames } from '../src/tools/registry.js';
 import { buildConversationInstructions } from '../src/runtime/instructions.js';
 import { readSkill } from '../src/skills/service.js';
 import { parseSkillFile } from '../web/src/skill-import';
+import type { BotRoutine } from '../src/bots/workspace.js';
 
 // R2-05 step 1: a skill is a reusable "how to do it" the account's assistants share. An assistant uses only the skills
 // enabled for it; a task freezes them at admission, so editing a skill never changes work already submitted.
@@ -214,4 +215,58 @@ test('a SKILL.md file fills the form: frontmatter name and description, the rest
   expect(parseSkillFile(folded)).toEqual({ name: '周报', whenToUse: '每周汇总 进展时', body: '步骤' });
   const tooLong = `---\nname: x\ndescription: y\n---\n${'长'.repeat(8_001)}`;
   expect(parseSkillFile(tooLong)).toEqual({ error: expect.stringContaining('8000') });
+});
+
+test('a plan can name a skill: each run freezes it and is told to follow it; an archived skill pauses the plan', async () => {
+  const app = await setup();
+  const bot = app.bots.create({ name: '会议助手', purpose: '整理会议' }, 'b1').bot;
+  const skill = app.skills.create({ ...STANDUP, requestId: 's1' });
+  expect(() => app.workspace.createRoutine(bot.botId, {
+    name: '晨报', prompt: '出晨报', schedule: { kind: 'interval', intervalMinutes: 60 }, skillId: 'missing', requestId: 'r0',
+  })).toThrow('技能');
+  const routine = app.workspace.createRoutine(bot.botId, {
+    name: '晨报', prompt: '出晨报', schedule: { kind: 'interval', intervalMinutes: 60 }, skillId: skill.skillId, requestId: 'r1',
+  });
+  expect(routine.skillId).toBe(skill.skillId);
+  app.workspace.tick(Date.parse(routine.nextRunAt!) + 1);
+  const run = app.tasks.get(app.store.get<{ lastTaskId: string }>('bot-routine', routine.id)!.lastTaskId);
+  // Not enabled for the assistant, yet the plan's own skill is frozen and named in the instructions.
+  expect(run.skillSnapshot?.map(s => s.skillId)).toEqual([skill.skillId]);
+  const text = buildConversationInstructions({
+    task: run, live: true, allowedCreate: false, allowedRoutine: false, allowedDelegate: false, toolNames: ['use_skill'],
+  });
+  expect(text).toContain('这个计划指定按技能《项目晨报》');
+  // Enabled for the assistant as well, it is frozen once.
+  app.skills.setForBot(bot.botId, [skill.skillId], 0);
+  expect(app.tasks.send(bot.botId, '再出一份', 'dup', { origin: 'routine', routineExecution: {
+    routineId: routine.id, routineName: '晨报', scheduledAt: new Date().toISOString(), revision: 1, skillId: skill.skillId,
+  } }).skillSnapshot).toHaveLength(1);
+  app.skills.archive(skill.skillId, 1);
+  const current = app.store.get<{ nextRunAt: string; revision: number }>('bot-routine', routine.id)!;
+  app.workspace.tick(Date.parse(current.nextRunAt) + 1);
+  const paused = app.store.get<BotRoutine>('bot-routine', routine.id)!;
+  expect(paused.paused).toBe(true);
+  expect(paused.lastError).toContain('技能');
+  expect(() => app.workspace.setRoutine(bot.botId, routine.id, false)).toThrow('技能');
+  const renamed = app.workspace.updateRoutine(bot.botId, routine.id, { name: '晨报（旧）', skillId: skill.skillId }, paused.revision);
+  expect(renamed.name).toBe('晨报（旧）');
+  const released = app.workspace.updateRoutine(bot.botId, routine.id, { skillId: null }, renamed.revision);
+  expect(released.skillId).toBeUndefined();
+  expect(app.workspace.setRoutine(bot.botId, routine.id, false).paused).toBe(false);
+});
+
+test('over HTTP a plan takes a skill, and a patch with null releases it', async () => {
+  const app = await setup();
+  const server = await createHttpServer(app);
+  const main = app.bots.list().find(b => b.isMain)!;
+  const skill = app.skills.create({ ...STANDUP, requestId: 's1' });
+  const created = await server.inject({ method: 'POST', url: `/api/bots/${main.botId}/routines`, payload: {
+    name: '晨报', prompt: '出晨报', schedule: { kind: 'interval', intervalMinutes: 60 }, skillId: skill.skillId, requestId: 'h1',
+  } });
+  expect(created.statusCode, created.body).toBe(201);
+  const patched = await server.inject({ method: 'PATCH', url: `/api/bots/${main.botId}/routines/${created.json().id}`, payload: {
+    expectedRevision: 1, patch: { skillId: null },
+  } });
+  expect(patched.json().skillId).toBeUndefined();
+  await server.close();
 });

@@ -57,6 +57,8 @@ export interface TaskRecord {
     routineId: string; routineName: string; scheduledAt: string; revision: number;
     /** The plan reminds only when the result changed (R2-06 monitoring). */
     onlyChanges?: boolean;
+    /** The skill the plan follows; its frozen copy is in skillSnapshot. */
+    skillId?: string;
   };
   /** Skills enabled for the assistant, frozen at admission (R2-05); the model reads a body through use_skill. */
   skillSnapshot?: SkillSnapshotItem[];
