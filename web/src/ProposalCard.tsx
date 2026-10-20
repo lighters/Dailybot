@@ -11,12 +11,14 @@ const TOOL_LABELS: Record<ActionProposal['tool'], string> = {
   connector_write: '发送到外部应用',
 };
 
-/** The body a connector write will send, as saved on the card when it was proposed. */
+/** What a connector write will send, as saved on the card when it was proposed: extra lines, then the body. */
 function connectorPreview(proposal: ActionProposal): string {
   const preview = proposal.args.preview;
   if (!preview || typeof preview !== 'object' || Array.isArray(preview)) return '';
-  const body = (preview as Record<string, unknown>).body;
-  return typeof body === 'string' ? body : '';
+  const value = preview as Record<string, unknown>;
+  const details = Array.isArray(value.details) ? value.details.filter((line): line is string => typeof line === 'string') : [];
+  const body = typeof value.body === 'string' ? value.body : '';
+  return [...details, ...(details.length ? [''] : []), body].join('\n');
 }
 
 const STATUS_LABELS: Record<ActionProposal['status'], string> = {

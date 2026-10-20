@@ -67,6 +67,12 @@ describe('connector write card', () => {
     expect(html).toContain('确认发送');
   });
 
+  it('shows everything else the write sends, such as labels', () => {
+    const preview = { target: 'acme/widgets', title: '新 issue', body: '正文', details: ['标签：bug、ui'] };
+    const labelled = { ...card, args: { ...card.args, preview } };
+    expect(render(labelled)).toContain('标签：bug、ui');
+  });
+
   it('links the receipt once sent, and offers a check when the outcome is unknown', () => {
     const sent = render({ ...card, status: 'confirmed', actionId: 'a1',
       result: { summary: '已发送：GitHub · acme/widgets #12：评论 #12', url: 'https://github.com/acme/widgets/issues/12#issuecomment-1' } });
