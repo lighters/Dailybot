@@ -294,6 +294,12 @@ export class ProductStore {
         taskId,
         data: { toolCallId: val.toolCallId, status: val.status },
       });
+    } else if (kind === 'notification' || kind === 'notification-client') {
+      this.appendEvent({
+        type: 'notification.updated',
+        botId,
+        data: { id, status: val.status },
+      });
     } else if (kind === 'settings' || kind === 'bot-capability') {
       this.appendEvent({
         type: 'settings.updated',

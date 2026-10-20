@@ -8,7 +8,8 @@ export type ProductEventType =
   | 'proposal.updated'
   | 'step.updated'
   | 'settings.updated'
-  | 'command.updated';
+  | 'command.updated'
+  | 'notification.updated';
 
 export interface ProductEvent {
   seq: number;

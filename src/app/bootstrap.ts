@@ -28,6 +28,7 @@ import { SummaryService } from '../bots/summary.js';
 import { ComputerCapability } from '../computer/capability.js';
 import { LocalExecutor } from '../computer/executor.js';
 import type { Provider } from '@earendil-works/pi-ai';
+import { NotificationService } from '../notifications/service.js';
 
 export interface AppOptions {
   dataDir: string;
@@ -159,6 +160,7 @@ export async function openApplication(options: AppOptions) {
       searchProvider,
       summaries,
       computer,
+      notifications: new NotificationService(product),
       runtime: pi,
       dispatcher,
       onDelta: (listener: (delta: { taskId: string; text: string }) => void) =>

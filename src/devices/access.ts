@@ -8,6 +8,8 @@ import { AppError } from '../contracts/domain.js';
 
 export interface DeviceOptions { dataDir: string; bindHost?: string; allowedHosts?: string[] }
 const loopback = new Set(['localhost', '127.0.0.1', '[::1]']);
+const UNPAIRED_PATHS = ['/api/devices/status', '/api/devices/pair', '/api/devices/invite'];
+const MAC_CLIENT_PREFIX = '/api/notifications/';
 function privateIP(host: string) {
   if (isIP(host) !== 4) return false;
   const [a, b] = host.split('.').map(Number);
@@ -48,6 +50,11 @@ export class DeviceAccess {
     let host = ''; try { host = new URL(`http://${request.headers.host}`).hostname; } catch { return false; }
     return (peer === '127.0.0.1' || peer === '::1') && loopback.has(host);
   }
+  // The Mac client delivers notifications with no browser cookie. A loopback request could already pair itself
+  // through invite, so letting it reach these routes unpaired grants nothing new.
+  private macClient(request: FastifyRequest, path: string) {
+    return path.startsWith(MAC_CLIENT_PREFIX) && this.local(request);
+  }
   invite(request: FastifyRequest, reply: FastifyReply) {
     if (!this.local(request)) throw new AppError('请在宿主电脑的 localhost 页面查看配对码', 403);
     if (!this.lan) return { enabled: false, urls: [], message: '尚未启用局域网访问，请按设备访问说明启动宿主' };
@@ -75,7 +82,10 @@ export class DeviceAccess {
       const localDev = !this.lan && ['http://localhost:5173', 'http://127.0.0.1:5173'].includes(origin);
       if (origin !== target.origin && !localDev) throw new AppError('拒绝跨来源请求', 403);
     } else if (this.lan && mutation) throw new AppError('设备操作需要同源请求', 403);
-    if (this.lan && request.url.startsWith('/api/') && !['/api/devices/status', '/api/devices/pair', '/api/devices/invite'].includes(request.url.split('?')[0]) && !this.paired(request)) throw new AppError('请先配对此设备', 401);
+    const path = request.url.split('?')[0];
+    if (this.lan && path.startsWith('/api/') && !UNPAIRED_PATHS.includes(path) && !this.macClient(request, path) && !this.paired(request)) {
+      throw new AppError('请先配对此设备', 401);
+    }
   }
   pair(request: FastifyRequest, reply: FastifyReply, secret: string) {
     if (!this.lan) return { paired: true };

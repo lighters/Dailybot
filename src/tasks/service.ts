@@ -20,6 +20,7 @@ import {
 import type { ModelRoute } from '../models/routing/policy.js';
 import { readBudgetSettings } from '../models/budget-settings.js';
 import { resolveRoutineSource, type BotRoutine } from '../bots/workspace.js';
+import { recordRoutineResult } from '../notifications/service.js';
 import type { TaskStep } from '../contracts/events.js';
 import { listTaskSteps } from './steps.js';
 import type { BotCapabilityService } from '../bots/capabilities.js';
@@ -361,6 +362,7 @@ export class TaskService {
         this.store.message(current.botId, 'assistant', response, id);
       }
       if (status === 'succeeded' && response) this.deliverableService?.record(this.get(id), response);
+      recordRoutineResult(this.store, current, status, response);
       if (current.origin === 'summary' && status === 'succeeded' && response) {
         const latest =
           this.summaryService?.getLatest(current.botId) ??
