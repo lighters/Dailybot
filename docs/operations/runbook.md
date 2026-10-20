@@ -364,6 +364,35 @@ macOS 代理模式下，Pi OAuth 刷新端点也沿用现有系统 curl 传输�
 
 连接诊断仅保存白名单故障代码、连接/流阶段与任务 ID，不保存凭据或响应原文。部分流中断不能保证网络可用，可安全使用回复恢复入口。
 
+## 计划结果的系统通知
+
+计划每次执行结束（完成或失败，取消不算），宿主在同一事务里记一条通知（`records` 表 `notification` 类，id `routine:<taskId>`），Mac 客户端每 5 秒经本机接口领取并用 macOS 通知中心弹出，标题是“助手 · 计划名”，正文是回复前 120 字。点击通知打开 Dailybot 并进入那个助手的聊天。设计见 [计划结果的系统通知](../design/2026-10-20-routine-notifications-design.md)，验收见 [routine-notifications-acceptance.md](routine-notifications-acceptance.md)。
+
+- **四种状态分开记**：计划已保存（Details 的计划卡）、本次已执行（聊天与工作记录）、系统通知（等待客户端 / 已发出 / 未发出 / 可能未发出 / 没有弹出）、是否已查看。计划卡显示“上次结果：…”，设置 → 通知列出最近 5 条。
+- **已查看**：页面可见且有焦点时打开那个助手的聊天（电脑或手机）、在打开的聊天里点击或按键，或点击通知，都算已查看。窗口隐藏时不算。有未查看结果的助手在左栏头像右上角有圆点。
+- **权限**：第一次有结果要弹或点“发送测试通知”时 macOS 才询问。被拒绝时结果记为“未发出（系统通知已关闭）”，只在应用内显示未读；设置 → 通知可打开系统设置。
+- **至多一次**：领取后 2 分钟没有回报（客户端崩溃）记为“可能未发出”，不再重弹；客户端重启不会重复弹出。
+
+| 情况 | 计划 | 系统通知 |
+|---|---|---|
+| 关闭窗口（客户端留在菜单栏） | 照常执行 | 照常弹出 |
+| 退出客户端，后台服务仍运行 | 照常执行，结果进聊天 | 等待客户端；12 小时内重开时补发（超过 3 条合并成一条），更久的只显示未读 |
+| 电脑睡眠或关机 | 不执行；唤醒后错过的只补跑一次 | 补跑的结果弹一次 |
+| 只用手机或浏览器 | 照常执行 | 没有系统通知，只显示未读 |
+| 正在看这个助手的聊天时结果到达 | 照常执行 | 已查看，不再弹出 |
+
+局域网模式下，`/api/notifications/` 下的接口对本机 loopback 请求免配对（客户端没有浏览器 Cookie），写操作仍要同源 `Origin`；手机不能领取或回报。
+
+验收时不要打开会接管 `com.dailybot.host` 的正式客户端。调试构建可设 `DAILYBOT_CLIENT_ATTACH_PORT=<端口>` 连接一个已经运行的隔离宿主，不碰后台服务、不检查更新；配合另一个 bundle id 构建，通知权限也与正式应用分开：
+
+```sh
+DAILYBOT_DATA_DIR=<临时目录> DAILYBOT_PORT=4399 pnpm start
+pnpm tauri build --debug --bundles app --config '{"identifier":"com.dailybot.desktop.acceptance","productName":"Dailybot Acceptance","bundle":{"createUpdaterArtifacts":false}}'
+DAILYBOT_CLIENT_ATTACH_PORT=4399 "desktop/src-tauri/target/debug/bundle/macos/Dailybot Acceptance.app/Contents/MacOS/dailybot-desktop"
+```
+
+未打包运行的二进制没有 bundle id，不能使用通知，设置页显示“不支持系统通知”。
+
 ## Routine 自动执行与恢复
 
 保持一个宿主运行即可自动触发，不需要聊天页打开。发生时间对应稳定 Task，任务与计划游标原子提交。手机只查看同一后端，不运行第二个调度器。查看 Bot 聊天中的“定时任务”标签，或 Details 的最近运行与“查看运行结果”。一次性任务完成后显示“已完成”。

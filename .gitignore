@@ -156,6 +156,16 @@ outputs/message-recall/*
 !outputs/issue-11-r2-once-created-20261020.jpg
 !outputs/issue-11-r2-once-fired-20261020.jpg
 !outputs/issue-11-r3-list-20261020.jpg
+!outputs/issue-11-notify-macos-test-20261020.png
+!outputs/issue-11-notify-macos-routine-20261020.png
+!outputs/issue-11-notify-denied-20261020-settings.png
+!outputs/issue-11-notify-denied-20261020-sidebar.png
+!outputs/issue-11-notify-denied-20261020-plan-card.png
+!outputs/issue-11-notify-denied-20261020.json
+!outputs/issue-11-notify-granted-20261020-settings.png
+!outputs/issue-11-notify-granted-20261020-sidebar.png
+!outputs/issue-11-notify-granted-20261020-plan-card.png
+!outputs/issue-11-notify-granted-20261020.json
 !outputs/issue-12-download-feedback-20261020.jpg
 !outputs/issue-12-find-in-chat-20261020.jpg
 !outputs/issue-5-long-and-seventh-note-20261020.jpg

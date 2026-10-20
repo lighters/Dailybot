@@ -137,6 +137,15 @@
 - **“不再显示”要检查所有把文字带出宿主的路径**。消息表隐藏了原文，HTTP 测试仍在聊天响应里找到了它：任务记录的 `prompt` 和其他任务冻结的 `history` 都带着原文。现在任务统一经 `presentTask` 出站，去掉 `history`，撤回的任务去掉 `prompt`。
 - **模拟回复会引用上一条用户消息**，正好用来端到端验证历史是否跳过了撤回的内容。
 
+## 2026-10-20 · 计划结果系统通知（#11）
+
+- **`tauri-plugin-notification` 在 macOS 上永远报告“已授权”**。真实权限和点击回调要直接用 UserNotifications（`objc2-user-notifications`，Tauri 已带入）。未打包的二进制没有 bundle id，调用会抛异常，先检查 `NSBundle.mainBundle.bundleIdentifier`。
+- **验收客户端不能连正式后台服务**。客户端启动就管理全机唯一的 `com.dailybot.host`；调试构建用 `DAILYBOT_CLIENT_ATTACH_PORT` 连接隔离宿主，再用另一个 bundle id 构建，系统通知权限也与正式应用分开。
+- **WKWebView 被通知唤到前台时不一定报告焦点**。按 `document.hasFocus()` 标记已查看在 Chrome 里通过，在客户端里点击通知后一直未读。凡是依赖焦点或可见性的逻辑，要在真实客户端里验证；用户的明确动作（点击通知、在页面里点按）直接作为信号。
+- **问用户“看到横幅了吗”之前先想时序**。横幅几秒就消失，提问时通知早已发出，用户回答“没看到”。改为让用户查看通知中心，它会保留通知。
+- **用户截图可能带着私人内容**。通知中心截图里有其他应用的私人消息，只裁切 Dailybot 条目入库，原图不进仓库。
+- **这台机器上的进程都截不了屏**（没有屏幕录制权限，`screencapture` 失败），系统横幅只能请用户截图；应用内状态用 headless Chromium 脚本取证。
+
 ## 反复出现的问题（每日审阅维护）
 
 - **表单只在保存成功后关闭或清空**（首次 2026-10-19，出现 3 次，最近 062825f）现象：记忆的添加与编辑表单 `void onAdd(draft); setDraft(undefined)`，上限、断网或冲突时输入直接丢失；`ModelPanel.tsx` 的 `ApiKeyForm` 也在结果返回前清空 Key（2026-10-20 审阅发现，待修）。原因：把“已提交”当成“已保存”。以后怎么做：回调返回是否成功（`mutate()` 已返回 boolean），`.then(saved => saved && 关闭)`；资料面板是现成写法。检查方法：`grep -rn "void on[A-Z][a-zA-Z]*(.*);" web/src` 后看下一行是否立即重置状态。
