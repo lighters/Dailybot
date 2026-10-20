@@ -2,12 +2,17 @@ import { Type } from '@earendil-works/pi-ai';
 import { defineTool, type ToolRegistration } from '@earendil-works/pi-durable';
 import type { ComputerCapability } from '../computer/capability.js';
 import { runIdFor, type RunScopeApi } from '../runtime/run-scope.js';
+import { WAITING_FOR_ANSWER } from '../contracts/questions.js';
 
 const CWD_MAX_LENGTH = 1_000;
 const UNAVAILABLE = '本机执行暂时不可用';
 
-export function createComputerTool(options: { computer: ComputerCapability }): ToolRegistration {
-  const { computer } = options;
+export function createComputerTool(options: {
+  computer: ComputerCapability;
+  /** The task asked the user a question card, so it runs nothing until the answer re-runs the request. */
+  waiting: (runId: string) => boolean;
+}): ToolRegistration {
+  const { computer, waiting } = options;
   return defineTool({
     name: 'run_command',
     description:
@@ -24,6 +29,9 @@ export function createComputerTool(options: { computer: ComputerCapability }): T
     execute: async (args, api, ctx) => {
       try {
         const runId = await runIdFor(api as RunScopeApi, ctx);
+        if (waiting(runId)) {
+          return { content: [{ type: 'text' as const, text: JSON.stringify({ error: WAITING_FOR_ANSWER }) }], isError: true };
+        }
         const result = await computer.run(args, runId, api.callId, ctx.abortSignal);
         const failed = result.status !== 'succeeded' || result.error !== undefined;
         return { content: [{ type: 'text' as const, text: JSON.stringify(result) }], isError: failed };

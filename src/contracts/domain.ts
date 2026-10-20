@@ -1,6 +1,7 @@
 import type { RoutineSchedule } from '../routines/schedule.js';
 import type { FallbackReason } from '../models/routing/failures.js';
 import type { ModelRoute, Tier } from '../models/routing/policy.js';
+import type { UserAnswers } from './questions.js';
 export type BotStatus = 'active' | 'archiving' | 'archived';
 export type TaskStatus = 'queued' | 'running' | 'succeeded' | 'failed' | 'cancelled';
 /** Per-Bot work state for the sidebar: tasks still queued or running, and whether the latest task failed. */
@@ -56,6 +57,10 @@ export interface TaskRecord {
   revisionOf?: string;
   /** The Bot's confirmed memories as they were when the task was admitted. */
   memoryContext?: { id: string; content: string; revision: number }[];
+  /** Answers to the bot's question card; data for the model, never the request the guard binds to. */
+  userAnswers?: UserAnswers;
+  /** The question card this task asked; once set, the task takes no further action (see WAITING_FOR_ANSWER). */
+  questionId?: string;
   recoveredAt?: string;
   replyRetryOf?: string;
   replyRetryTaskId?: string;

@@ -29,6 +29,9 @@ import type { SummaryService } from '../bots/summary.js';
 import type { DeliverableService } from './deliverables.js';
 import type { ProposalService } from './proposals.js';
 import { MEMORY_MAX_CHARACTERS, memoryIntent } from '../contracts/memory.js';
+import type { UserAnswers, UserQuestion } from '../contracts/questions.js';
+
+const QUESTION_KIND = 'user-question';
 
 /** Everything a message may carry besides its text; the HTTP route passes only the material fields. */
 export interface SendOptions {
@@ -40,6 +43,8 @@ export interface SendOptions {
   attachmentIds?: string[];
   /** 继续修改: the result this message reworks; its text is handed over as sourceContext. */
   revisionOf?: string;
+  /** Answers to a question card: carried as data, shown in the chat as `display` instead of the repeated prompt. */
+  answers?: { userAnswers: UserAnswers; display: string };
 }
 
 const RECALLED_PROPOSAL = '已随撤回取消';
@@ -77,7 +82,7 @@ export class TaskService {
   }
 
   send(botId: string, prompt: string, requestId: string, options: SendOptions = {}) {
-    const { guard, origin = 'chat', routineExecution, onAdmitted, revisionOf } = options;
+    const { guard, origin = 'chat', routineExecution, onAdmitted, revisionOf, answers } = options;
     if (revisionOf !== undefined) text(revisionOf, '成果引用', 160);
     const maxPromptLength = origin === 'summary' ? 24000 : 8000;
     prompt = text(prompt, '消息', maxPromptLength);
@@ -93,6 +98,7 @@ export class TaskService {
     const signature = {
       botId, prompt, ...(noteIds ? { noteIds } : {}), ...(attachmentIds?.length ? { attachmentIds } : {}),
       ...(revisionOf ? { revisionOf } : {}),
+      ...(answers ? { answers: answers.userAnswers } : {}),
     };
     const admitted = this.store.once(`message:${requestId}`, JSON.stringify(signature), () => {
       guard?.();
@@ -246,11 +252,12 @@ export class TaskService {
         ...(sourceContext ? { sourceContext } : {}),
         ...(revisionOf ? { revisionOf } : {}),
         ...(memoryContext ? { memoryContext } : {}),
+        ...(answers ? { userAnswers: answers.userAnswers } : {}),
       };
       this.freezeModel(task);
       this.store.put('task', taskId, task);
       if (origin !== 'summary') {
-        this.store.message(botId, 'user', prompt, taskId);
+        this.store.message(botId, 'user', answers?.display ?? prompt, taskId);
       }
       this.store.db.prepare('INSERT INTO outbox VALUES(?,?,?)').run(taskId, taskId, 'pending');
       onAdmitted?.(task);
@@ -258,7 +265,8 @@ export class TaskService {
     });
     // An explicit 记住 becomes a proposal the user confirms; the model never writes memory on its own. The proposal
     // id derives from the task, so a replayed request finds the same proposal instead of a second one.
-    const remembered = origin === 'chat' ? memoryIntent(prompt) : undefined;
+    // An answer repeats the original request, whose 记住 was already turned into a card the first time.
+    const remembered = origin === 'chat' && !answers ? memoryIntent(prompt) : undefined;
     if (remembered && this.proposalService) {
       const cut = remembered.length > MEMORY_MAX_CHARACTERS;
       const content = cut ? remembered.slice(0, MEMORY_MAX_CHARACTERS) : remembered;
@@ -414,6 +422,26 @@ export class TaskService {
       });
     }
   }
+  /**
+   * A stopped request can no longer be answered, and a recalled answer loses its words like any recalled message;
+   * both are saved in the same transaction as the cancel or recall.
+   */
+  private retireQuestions(task: TaskRecord, recalled: boolean) {
+    const cards = this.store.listWhere<UserQuestion>(QUESTION_KIND, { botId: task.botId });
+    const now = new Date().toISOString();
+    for (const card of cards) {
+      const asked = card.taskId === task.taskId && card.status === 'pending';
+      const answeredHere = recalled && card.answerTaskId === task.taskId;
+      if (!asked && !answeredHere) continue;
+      const { answers: _recalled, ...rest } = card;
+      this.store.put(QUESTION_KIND, card.questionId, {
+        ...(answeredHere ? rest : card),
+        status: 'expired',
+        revision: card.revision + 1,
+        updatedAt: now,
+      } satisfies UserQuestion);
+    }
+  }
   private markCancelling(id: string) {
     const family = [
       this.get(id),
@@ -423,6 +451,7 @@ export class TaskService {
       this.patch(task.taskId, { status: 'cancelled', cancellationPending: true, phase: '正在停止执行' });
       this.settleReply(this.get(task.taskId), 'failed', '聊天回复已取消');
       this.store.db.prepare('UPDATE outbox SET state=? WHERE run_id=?').run('cancel_pending', task.runId);
+      this.retireQuestions(task, false);
     }
   }
   /**
@@ -444,6 +473,7 @@ export class TaskService {
         if (!task.messageRecalledAt) this.patch(task.taskId, { messageRecalledAt: recalledAt });
         if (cancel) this.markCancelling(task.taskId);
         this.scrubProposals(task);
+        this.retireQuestions(task, true);
       }
       return {
         message: { ...message, content: '', recalledAt },

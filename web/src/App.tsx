@@ -703,6 +703,7 @@ export function App() {
             onRevise={current.status === 'active' ? reviseFrom : undefined}
             onConfirmProposal={handleConfirmProposal}
             onDismissProposal={handleDismissProposal}
+            onQuestionSettled={refresh}
             computerLocal={computerLocal}
             onDecideCommand={decideCommand}
             onStopCommand={stopCommand}

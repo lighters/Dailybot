@@ -10,6 +10,7 @@ import { DeviceAccess, type DeviceOptions } from '../devices/access.js';
 import { chatArtifact, attachment, deliverableDownload } from '../artifacts/chat-artifact.js';
 import { LIBRARY_CONTEXT_NOTES, LIBRARY_MAX_NOTES } from '../contracts/library-context.js';
 import { MEMORY_MAX_CHARACTERS } from '../contracts/memory.js';
+import { QUESTION_ANSWER_MAX, QUESTION_MAX_ITEMS } from '../contracts/questions.js';
 import { hostname } from 'node:os';
 import { readComputerSettings, updateComputerSettings } from '../computer/settings.js';
 import type { CommandDecision } from '../computer/capability.js';
@@ -92,7 +93,10 @@ const routineSourceSchema = {
 // Tasks leave the host without their frozen history (no client reads it, and it may quote a recalled message);
 // a task whose message was recalled also leaves without its request text.
 function presentTask(task: TaskRecord): TaskRecord {
-  return { ...task, history: [], ...(task.messageRecalledAt ? { prompt: '' } : {}) };
+  if (!task.messageRecalledAt) return { ...task, history: [] };
+  // A recalled answer is the user's words too; it goes with the prompt.
+  const { userAnswers: _recalled, ...rest } = task;
+  return { ...rest, history: [], prompt: '' };
 }
 
 export function webRootFor(moduleUrl: string): string {
@@ -318,8 +322,18 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
     }
     const delegatedTasks = tasks.flatMap(t => app.tasks.children(t.taskId));
     const proposals = app.proposals.listForBot(botId);
+    const questions = app.questions.listForBot(botId);
     const commands = app.computer.commands.listForTasks([...tasks, ...delegatedTasks].map(t => t.taskId));
-    return { bot, messages, tasks: tasks.map(presentTask), delegatedTasks: delegatedTasks.map(presentTask), proposals, commands, hasMore };
+    return {
+      bot,
+      messages,
+      tasks: tasks.map(presentTask),
+      delegatedTasks: delegatedTasks.map(presentTask),
+      proposals,
+      questions,
+      commands,
+      hasMore,
+    };
   });
   server.post<{ Params: { id: string }; Body: { requestId: string } }>(
     '/api/proposals/:id/confirm',
@@ -375,6 +389,30 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
       return { resources: await app.connectors.setGrant(request.params.id, request.params.connectorId, request.body.resources) };
     }
   );
+  server.post<{
+    Params: { id: string };
+    Body: { answers: Record<string, string>; expectedRevision: number; requestId: string };
+  }>('/api/questions/:id/answer', { schema: { body: {
+    type: 'object', additionalProperties: false, required: ['answers', 'expectedRevision', 'requestId'],
+    properties: {
+      answers: {
+        type: 'object',
+        additionalProperties: { type: 'string', maxLength: QUESTION_ANSWER_MAX },
+        maxProperties: QUESTION_MAX_ITEMS,
+      },
+      expectedRevision: { type: 'integer', minimum: 1 },
+      requestId,
+    },
+  } } }, async (request, reply) => {
+    const { question, task } = app.questions.answer(request.params.id, request.body);
+    return reply.code(202).send({ question, task: presentTask(task) });
+  });
+  server.post<{ Params: { id: string }; Body: { expectedRevision: number } }>('/api/questions/:id/dismiss', {
+    schema: { body: {
+      type: 'object', additionalProperties: false, required: ['expectedRevision'],
+      properties: { expectedRevision: { type: 'integer', minimum: 1 } },
+    } },
+  }, async request => app.questions.dismiss(request.params.id, request.body.expectedRevision));
   server.post<{ Params: { id: string } }>(
     '/api/proposals/:id/dismiss',
     async request => app.proposals.dismiss(request.params.id)

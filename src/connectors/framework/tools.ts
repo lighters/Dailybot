@@ -1,4 +1,5 @@
 import { Type } from '@earendil-works/pi-ai';
+import { WAITING_FOR_ANSWER } from '../../contracts/questions.js';
 import { defineTool, type ToolRegistration } from '@earendil-works/pi-durable';
 import { decideAction } from '../../bots/action-guard.js';
 import type { TaskRecord } from '../../contracts/domain.js';
@@ -75,6 +76,7 @@ export function createConnectorTools(options: {
           const task = tasks.get(runId);
           // Only the user's own chat may ask to send something outside; scheduled and delegated runs never can.
           if (task.origin && task.origin !== 'chat') return reply({ rejected: true, reason: '只有你在聊天里的请求可以发起写入' });
+          if (task.questionId) return reply({ rejected: true, reason: WAITING_FOR_ANSWER });
           const { instruction, ...rest } = asRecord(args);
           const decision = decideAction('connector.write', task.prompt, asString(instruction));
           if (decision.kind === 'reject') return reply({ rejected: true, reason: decision.reason });

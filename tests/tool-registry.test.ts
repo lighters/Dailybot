@@ -24,6 +24,7 @@ describe('tool registry', () => {
       'weather_forecast:read',
       'run_command:local_exec',
       'propose_memory:internal_write',
+      'ask_user:internal_write',
     ]);
   });
 
@@ -35,7 +36,7 @@ describe('tool registry', () => {
 
   it('offers the main assistant in a live chat its full set', () => {
     expect(visible(task({ origin: 'chat' }), true)).toEqual([
-      'create_bot', 'delegate_to_bot', 'library_read', 'library_search', 'manage_routine',
+      'ask_user', 'create_bot', 'delegate_to_bot', 'library_read', 'library_search', 'manage_routine',
       'propose_memory', 'run_command', 'weather_forecast',
     ]);
   });
@@ -47,7 +48,9 @@ describe('tool registry', () => {
 
   it('keeps bot creation and hand-off to the main assistant', () => {
     expect(visible(task({ origin: 'chat', botSnapshot: { isMain: false } as TaskRecord['botSnapshot'] }), true))
-      .toEqual(['library_read', 'library_search', 'manage_routine', 'propose_memory', 'run_command', 'weather_forecast']);
+      .toEqual([
+        'ask_user', 'library_read', 'library_search', 'manage_routine', 'propose_memory', 'run_command', 'weather_forecast',
+      ]);
   });
 
   it('treats a task without an origin as the user chat', () => {

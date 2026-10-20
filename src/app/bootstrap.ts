@@ -24,6 +24,7 @@ import { LibraryService } from '../bots/library.js';
 import { DeliverableService } from '../tasks/deliverables.js';
 import { HandoffService } from '../tasks/handoff.js';
 import { ProposalService } from '../tasks/proposals.js';
+import { QuestionService } from '../tasks/questions.js';
 import { MemoryService } from '../bots/memory.js';
 import { BotCapabilityService } from '../bots/capabilities.js';
 import { WebCapability } from '../capabilities/web.js';
@@ -101,6 +102,7 @@ export async function openApplication(options: AppOptions) {
     const memory = new MemoryService(store, bots);
     const proposals = new ProposalService(store, bots, workspace, tasks, memory);
     tasks.setProposalService(proposals);
+    const questions = new QuestionService(store, tasks);
     const connectorPlugins = options.connectorPlugins ?? CONNECTOR_PLUGINS;
     const connectorSecrets = new FileCredentials(join(dir, CONNECTOR_CREDENTIALS_FILE), '连接器凭据无法读取');
     const connectors = new ConnectorService(store, connectorSecrets, connectorPlugins, options.connectorFetch ?? fetch);
@@ -142,7 +144,8 @@ export async function openApplication(options: AppOptions) {
       health,
       new WeatherCapability(store, tasks, options.weatherFetch),
       computer,
-      { plugins: connectorPlugins, service: connectors }
+      { plugins: connectorPlugins, service: connectors },
+      questions
     );
     // A write interrupted by the last shutdown may have landed: reconcile it by reading back, never resend.
     externalActions.startRecovery();
@@ -174,6 +177,7 @@ export async function openApplication(options: AppOptions) {
       memory,
       handoffs,
       proposals,
+      questions,
       capabilities,
       web,
       searchProvider,

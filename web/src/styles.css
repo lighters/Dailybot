@@ -721,6 +721,39 @@ button:hover:not(:disabled){background-color:var(--surface-2)}
   color:var(--accent-text);font-size:11px;cursor:pointer;width:fit-content;}
 .proposal-dismissed-note{font-size:11px;color:var(--text-3);margin-top:2px}
 .proposal-error{font-size:11px;color:var(--danger-text);margin:4px 0 0}
+/* Question card: the bot is waiting on the user, so it reads as a request, not a status line. */
+.question-card{margin-top:12px;border:1px solid var(--accent-line);border-radius:12px;background:var(--bg);
+  padding:12px 14px;display:grid;gap:10px;box-shadow:0 1px 2px rgb(0 0 0 / 4%)}
+.question-card.status-answered,.question-card.status-dismissed,.question-card.status-expired{background:var(--surface-2)}
+.question-card-header{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.question-badge{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:600;color:var(--accent-text)}
+.question-badge svg{width:14px;height:14px}
+.question-status{font-size:11px;padding:2px 8px;border-radius:10px;background:var(--accent-soft);color:var(--accent-text)}
+.question-status.status-dismissed,.question-status.status-expired{color:var(--text-2)}
+.question-title{font-size:14px;font-weight:600;color:var(--text)}
+.question-items{display:grid;gap:12px;margin:0}
+.question-item{display:grid;gap:6px}
+.question-prompt{font-size:13px;color:var(--text)}
+.question-answer{font-size:13px;color:var(--text-2);padding-left:10px;border-left:2px solid var(--accent-line)}
+.question-options{display:flex;flex-wrap:wrap;gap:6px}
+.question-option{position:relative;padding:6px 12px;border:1px solid var(--line);border-radius:999px;background:var(--bg);
+  color:var(--text);font-size:13px;cursor:pointer}
+.question-option:hover{border-color:var(--accent-line)}
+.question-option input{position:absolute;opacity:0;width:1px;height:1px;margin:0;pointer-events:none}
+.question-option:has(input:focus-visible){outline:2px solid var(--accent);outline-offset:2px}
+.question-option.selected{border-color:var(--accent);background:var(--accent-soft);color:var(--accent-text);font-weight:600}
+.question-text{width:100%;box-sizing:border-box;resize:vertical;min-height:52px;padding:8px 10px;
+  font:inherit;font-size:13px;line-height:1.5;
+  color:var(--text);background:var(--bg);border:1px solid var(--line);border-radius:8px}
+.question-text:focus{border-color:var(--accent);outline:none}
+.question-actions{display:flex;align-items:center;gap:8px}
+.question-submit{padding:7px 16px;background:var(--accent);color:#fff;border:none;border-radius:8px;font-size:13px;
+  font-weight:500;cursor:pointer}
+.question-submit:disabled{opacity:.5;cursor:not-allowed}
+.question-skip{padding:7px 12px;background:transparent;color:var(--text-2);border:1px solid var(--line);border-radius:8px;
+  font-size:13px;cursor:pointer}
+.question-note{font-size:12px;color:var(--text-2);margin:0}
+.question-error{font-size:12px;color:var(--danger-text);margin:0}
 .streaming-message{margin:10px 0 14px;opacity:.95}
 .streaming-indicator{font-size:10px;color:var(--accent);margin-left:8px}
 .model-usage-badge{display:inline-block;

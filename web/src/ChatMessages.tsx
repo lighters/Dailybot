@@ -11,6 +11,8 @@ import { MessageContent } from './MessageContent';
 import { connectLabel } from './ModelStatusNote';
 import { ModelUsageBadge } from './ModelUsage';
 import { ProposalCard } from './ProposalCard';
+import { QuestionCard } from './QuestionCard';
+import type { UserQuestion } from '../../src/contracts/questions.js';
 import { TaskLibrarySnapshot } from './TaskArtifacts';
 import { DeliverableCard } from './Deliverable';
 import { TaskSteps } from './TaskSteps';
@@ -32,6 +34,7 @@ export type Chat = {
   tasks: TaskRecord[];
   delegatedTasks?: TaskRecord[];
   proposals?: ActionProposal[];
+  questions?: UserQuestion[];
   commands?: CommandRun[];
   hasMore?: boolean;
 };
@@ -69,6 +72,8 @@ export type ChatMessagesProps = {
   onRevise?: (deliverable: Deliverable) => void;
   onConfirmProposal: (proposalId: string) => Promise<void>;
   onDismissProposal: (proposalId: string) => Promise<void>;
+  /** A question card was answered or skipped; the chat reloads to show the follow-up. */
+  onQuestionSettled?: () => Promise<void> | void;
   /** Whether this page is served to the host Mac, the only place commands can be approved or stopped. */
   computerLocal?: boolean;
   onDecideCommand?: (id: string, decision: CommandDecision) => Promise<void>;
@@ -81,6 +86,7 @@ type CommandProps = Pick<ChatMessagesProps, 'chat' | 'computerLocal' | 'onDecide
 };
 
 const noCommandAction = async () => {};
+const noQuestionReload = () => {};
 
 /** Command cards of a task and of the specialist task it handed off, oldest first. */
 function TaskCommands({ chat, taskId, botName, computerLocal, onDecideCommand, onStopCommand }: CommandProps) {
@@ -289,6 +295,13 @@ function MessageItem(props: ChatMessagesProps & { message: ChatMessage }) {
       <div className="message-body">
         <MessageContent content={displayContent} />
       </div>
+      {/* The reply introduces the card, so the card follows it. */}
+      {isAssistantTask &&
+        chat.questions
+          ?.filter(q => q.taskId === record.taskId)
+          .map(q => (
+            <QuestionCard key={q.questionId} question={q} onSettled={props.onQuestionSettled ?? noQuestionReload} />
+          ))}
       {message.role !== 'system' && displayContent.trim() && (
         <MessageActions
           content={displayContent}

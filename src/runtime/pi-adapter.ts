@@ -39,6 +39,13 @@ import { createLibraryTools } from '../tools/library-tools.js';
 import { createWebTools } from '../tools/web-tools.js';
 import { createWeatherTool } from '../tools/weather-tool.js';
 import { createMemoryTool } from '../tools/memory-tool.js';
+import { createQuestionTool } from '../tools/question-tool.js';
+import type { QuestionService } from '../tasks/questions.js';
+import { WAITING_FOR_ANSWER } from '../contracts/questions.js';
+
+function waitingForAnswer() {
+  return { content: [{ type: 'text' as const, text: JSON.stringify({ rejected: true, reason: WAITING_FOR_ANSWER }) }] };
+}
 import type { WeatherCapability } from '../capabilities/weather.js';
 import { createComputerTool } from '../tools/computer-tool.js';
 import type { ComputerCapability } from '../computer/capability.js';
@@ -120,7 +127,8 @@ export class PiAdapter implements RuntimePort {
     health?: ModelHealth,
     weather?: WeatherCapability,
     computer?: ComputerCapability,
-    connectors?: { plugins: readonly ConnectorPlugin[]; service: ConnectorService }
+    connectors?: { plugins: readonly ConnectorPlugin[]; service: ConnectorService },
+    questions?: QuestionService
   ) {
     const faux = fauxProvider(
       hooks.tokensPerSecond ? { tokensPerSecond: hooks.tokensPerSecond } : undefined
@@ -241,12 +249,15 @@ export class PiAdapter implements RuntimePort {
       const materials = source?.materials === 'snapshot' ? '当时的快照' : '最新资料';
       const memories = t.memoryContext ?? [];
       const remembered = memories.length ? `已参考 ${memories.length} 条记忆：${memories.map(m => m.content).join('；')}\n\n` : '';
+      const answered = t.userAnswers
+        ? `已收到你在提问卡里的回答：${t.userAnswers.items.map(i => `${i.prompt} ${i.answer}`).join('；')}\n\n`
+        : '';
       // A rework keeps the previous version's body, so the simulated reply is a result in its own right.
       const basis = source ? `基于 ${sourceTime} 的上一版成果重做（资料：${materials}）：\n\n${source.response}\n\n` : '';
       return fauxAssistantMessage(
         fauxText(
           `我是${t.botSnapshot.name}。\n\n模拟模式 · 未调用真实模型或外部工具。\n\n` +
-            `我的职责：${t.botSnapshot.purpose}\n\n收到你的任务：${t.prompt}\n\n${basis}${remembered}` +
+            `我的职责：${t.botSnapshot.purpose}\n\n收到你的任务：${t.prompt}\n\n${basis}${answered}${remembered}` +
             `${previous ? `本 Bot 上一条用户消息：${previous}\n\n` : ''}` +
             '已跑通任务接收、持久化与回复流程。真实分析和工具执行将在后续接入。'
         )
@@ -289,6 +300,8 @@ export class PiAdapter implements RuntimePort {
       execute: async (args, api, ctx) => {
         const runId = await runIdFor(api, ctx);
         const task = tasks.get(runId);
+        // A replay of a Bot already created for this task still lands on it; anything new waits for the answer.
+        if (task.questionId && !task.createdBotId) return waitingForAnswer();
         const decision = decideAction('create_bot', task.prompt, args.instruction);
         if (decision.kind === 'reject') {
           return {
@@ -383,6 +396,7 @@ export class PiAdapter implements RuntimePort {
         if (!workspace) throw new Error('Routine service unavailable');
         const runId = await runIdFor(api, ctx);
         const task = tasks.get(runId);
+        if (task.questionId && !task.routineResult) return waitingForAnswer();
         const guardedAction = `routine.${args.action}` as const;
         const decision = decideAction(guardedAction, task.prompt, args.instruction);
         if (decision.kind === 'reject') {
@@ -443,6 +457,7 @@ export class PiAdapter implements RuntimePort {
       execute: async (args, api, ctx) => {
         const runId = await runIdFor(api, ctx);
         const task = tasks.get(runId);
+        if (task.questionId && !task.delegationResult) return waitingForAnswer();
         const decision = decideAction('delegate', task.prompt, args.instruction);
         if (decision.kind === 'reject') {
           return {
@@ -507,7 +522,9 @@ export class PiAdapter implements RuntimePort {
     const libraryTools = createLibraryTools({ tasks, store });
     const webTools = web ? createWebTools({ web }) : [];
     const weatherTools = weather ? [createWeatherTool({ weather })] : [];
-    const computerTools = computer ? [createComputerTool({ computer })] : [];
+    const computerTools = computer
+      ? [createComputerTool({ computer, waiting: runId => tasks.get(runId).questionId !== undefined })]
+      : [];
     const toolSet = [
       simulate,
       create,
@@ -518,6 +535,7 @@ export class PiAdapter implements RuntimePort {
       ...weatherTools,
       ...computerTools,
       createMemoryTool({ proposals }),
+      ...(questions ? [createQuestionTool({ questions })] : []),
       ...(connectors ? createConnectorTools({ plugins: connectors.plugins, connectors: connectors.service, tasks, proposals }) : []),
     ];
     const toolSpecs = allToolSpecs(connectors?.plugins ?? []);
@@ -590,6 +608,7 @@ export class PiAdapter implements RuntimePort {
         hasComputer: tools.some(t => t.name === 'run_command'),
         computerMode: readComputerSettings(this.store).execution,
         hasMemoryProposal: tools.some(t => t.name === 'propose_memory'),
+        hasQuestion: tools.some(t => t.name === 'ask_user'),
         // Grants for a connector that is no longer built in are dropped rather than described.
         connectors: (task.connectorGrants ?? []).flatMap(grant => {
           const specs = this.toolSpecs.filter(spec => spec.connector === grant.connectorId);

@@ -50,6 +50,7 @@ export const TOOL_SPECS: readonly ToolSpec[] = [
   { name: 'weather_forecast', label: '查询天气', effect: 'read', origins: ANY_ORIGIN, runs: 'live' },
   { name: 'run_command', label: '运行命令', effect: 'local_exec', origins: ANY_ORIGIN, runs: 'live' },
   { name: 'propose_memory', label: '提议记忆', effect: 'internal_write', origins: USER_CHAT, runs: 'live' },
+  { name: 'ask_user', label: '向你提问', effect: 'internal_write', origins: USER_CHAT, runs: 'live' },
 ];
 
 export function connectorToolSpecs(plugins: readonly ConnectorPlugin[]): ToolSpec[] {
