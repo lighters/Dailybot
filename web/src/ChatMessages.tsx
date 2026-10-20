@@ -280,17 +280,6 @@ function MessageItem(props: ChatMessagesProps & { message: ChatMessage }) {
         <>
           <TaskSteps steps={props.taskSteps[record.taskId]} />
           <TaskCommands {...props} taskId={record.taskId} botName={bot.name} />
-          {chat.proposals
-            ?.filter(p => p.taskId === record.taskId)
-            .map(p => (
-              <ProposalCard
-                key={p.proposalId}
-                proposal={p}
-                onConfirm={props.onConfirmProposal}
-                onDismiss={props.onDismissProposal}
-                onOpenBot={props.onOpenBot}
-              />
-            ))}
         </>
       )}
       {isAssistantTask && record.messageRecalledAt && <p className="reply-to-recalled">回复的消息已撤回</p>}
@@ -308,7 +297,19 @@ function MessageItem(props: ChatMessagesProps & { message: ChatMessage }) {
           onSaveToLibrary={record.messageRecalledAt ? undefined : props.onSaveToLibrary}
         />
       )}
-      {/* The reply introduces the card, so the card follows it. */}
+      {/* The reply introduces its cards ("请在卡片里确认"), so they follow it. */}
+      {isAssistantTask &&
+        chat.proposals
+          ?.filter(p => p.taskId === record.taskId)
+          .map(p => (
+            <ProposalCard
+              key={p.proposalId}
+              proposal={p}
+              onConfirm={props.onConfirmProposal}
+              onDismiss={props.onDismissProposal}
+              onOpenBot={props.onOpenBot}
+            />
+          ))}
       {isAssistantTask &&
         chat.questions
           ?.filter(q => q.taskId === record.taskId)
