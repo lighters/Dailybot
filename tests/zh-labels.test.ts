@@ -33,3 +33,13 @@ describe('division of work', () => {
     expect(specialist).toContain('只看到那次的目标和资料，不读你和主助手的聊天');
   });
 });
+
+describe('details tab chosen from the header', () => {
+  it('opens on the tab the header entry asked for, and keeps its own choice when none is given', () => {
+    const library = renderToStaticMarkup(createElement(BotDetails, { bot: main, tasks: [], onClose() {}, tab: 'Library' }));
+    expect(library).toContain('<button aria-pressed="true">资料</button>');
+    expect(library).not.toContain('例行任务');
+    const own = renderToStaticMarkup(createElement(BotDetails, { bot: main, tasks: [], onClose() {} }));
+    expect(own).toContain('<button aria-pressed="true">概览</button>');
+  });
+});

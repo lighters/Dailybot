@@ -163,7 +163,15 @@ button:hover:not(:disabled){background-color:var(--surface-2)}
 .bot-heading .avatar svg{width:15px;height:15px}
 .bot-heading strong{font-size:16px;font-weight:600}
 .bot-heading>svg{display:none}
-.header-actions{display:flex;gap:4px}
+.bot-heading-text{display:grid;min-width:0;text-align:left;line-height:1.3}
+.bot-heading-text strong,.bot-heading-text small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bot-heading-text small{font-size:12px;color:var(--text-2);max-width:420px}
+.header-actions{display:flex;gap:4px;align-items:center}
+/* Work entries: what this assistant has, named in words instead of hidden behind two icons. */
+.header-entries{display:flex;gap:2px;padding:3px;border:1px solid var(--line);border-radius:12px;background:var(--surface-2)}
+.header-entries button{height:30px;padding:0 12px;border-radius:9px;font-size:13px;color:var(--text-2)}
+.header-entries button:hover:not(:disabled){color:var(--text);background:transparent}
+.header-entries button[aria-pressed="true"]{background:var(--bg);color:var(--text);box-shadow:0 1px 2px rgb(0 0 0 / 8%)}
 .icon-button{display:grid;place-items:center;width:40px;height:40px;border-radius:10px;color:var(--text-2)}
 .icon-button.active{background:var(--surface-2);color:var(--text)}
 .workspace-content{min-height:0;flex:1;display:flex}
@@ -451,8 +459,11 @@ button:hover:not(:disabled){background-color:var(--surface-2)}
   .mobile-menu{display:grid;position:absolute;left:12px}
   .header-actions{gap:0}
   .details-toggle{display:none}
-  .bot-heading{max-width:calc(100% - 52px)}
+  .bot-heading{flex:1;max-width:none}
   .bot-heading strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .bot-heading-text small{display:none}
+  .header-entries{padding:2px;border-radius:10px}
+  .header-entries button{height:28px;padding:0 7px;font-size:12px}
   .messages{padding:22px 17px}
   .message{margin-bottom:24px}
   .message-body{font-size:15px}

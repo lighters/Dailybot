@@ -8,7 +8,7 @@ import { BotProfile } from './BotProfile';
 import { TaskPanel } from './TaskPanel';
 import { SettingsDialog, settingsHash, settingsSectionFromHash, type SettingsSectionId } from './SettingsDialog';
 import { SettingsContext, type SettingsHooks } from './settings-context';
-import { BotDetails, type RoutineDraft } from './BotDetails';
+import { BotDetails, type DetailsTab, type RoutineDraft } from './BotDetails';
 import { deliverableTitle, type Deliverable, type DeliverableListing } from '../../src/contracts/deliverable';
 import { ResultsPanel } from './ResultsPanel';
 import { linkNeedsWeb } from './capability-view';
@@ -88,6 +88,7 @@ export function App() {
   const [importing, setImporting] = useState(false);
   const libraryInput = useRef<HTMLInputElement>(null);
   const [detailsOpen, setDetailsOpen] = useState(false);
+  const [detailsTab, setDetailsTab] = useState<DetailsTab>('Details');
   const [settings, setSettings] = useState(() => settingsSectionFromHash(location.hash));
   // Empty until /api/status answers, so neither the connected nor the simulation UI is shown on a guess.
   const [mode, setMode] = useState('');
@@ -380,7 +381,7 @@ export function App() {
       source: { taskId: task.taskId, title: name, createdAt: task.createdAt, snapshotNotes: task.libraryContext?.length ?? 0 },
     });
     setWork(undefined);
-    setDetailsOpen(true);
+    setDetailsTab('Details'); setDetailsOpen(true);
   }
   // A file given in the chat is for the next message only; 保存为资料 moves it into the Library afterwards.
   async function addLibraryFile(file: File) {
@@ -438,6 +439,17 @@ export function App() {
   function showWork(tab: 'results' | 'tasks') {
     setWork(tab); setDetailsOpen(false);
     if (tab === 'results') void loadResults(resultsQuery);
+  }
+  // The header entries open one panel each; pressing the open one again closes it.
+  function toggleWork(tab: 'results' | 'tasks') {
+    if (work === tab) setWork(undefined);
+    else showWork(tab);
+  }
+  function toggleDetails(tab: DetailsTab) {
+    const shown = detailsOpen && detailsTab === tab;
+    setDetailsTab(tab);
+    setDetailsOpen(!shown);
+    setWork(undefined);
   }
   function searchResults(query: string) {
     setResultsQuery(query);
@@ -642,23 +654,27 @@ export function App() {
         <Icon name="menu"/>
       </button>
       {current && (
-        <button className="bot-heading" onClick={() => { setDetailsOpen(!detailsOpen); setWork(undefined); }} aria-expanded={detailsOpen}>
-          <Avatar bot={current}/><strong>{current.name}</strong><Icon name="chevron"/>
+        <button className="bot-heading" onClick={() => toggleDetails('Details')} aria-expanded={detailsOpen}>
+          <Avatar bot={current}/>
+          <span className="bot-heading-text">
+            <strong>{current.name}</strong>
+            <small>{current.purpose}</small>
+          </span>
+          <Icon name="chevron"/>
         </button>
       )}
       <div className="header-actions">
-        <button
-          className={`icon-button ${work ? 'active' : ''}`}
-          title="工作"
-          aria-label="工作：成果与工作记录"
-          onClick={() => work ? setWork(undefined) : showWork('results')}
-          aria-pressed={Boolean(work)}
-        ><Icon name="list"/></button>
+        <nav className="header-entries" aria-label="工作入口">
+          <button aria-pressed={work === 'results'} onClick={() => toggleWork('results')}>成果</button>
+          <button aria-pressed={detailsOpen && detailsTab === 'Details'} onClick={() => toggleDetails('Details')}>计划</button>
+          <button aria-pressed={detailsOpen && detailsTab === 'Library'} onClick={() => toggleDetails('Library')}>资料</button>
+          <button aria-pressed={work === 'tasks'} onClick={() => toggleWork('tasks')}>记录</button>
+        </nav>
         <button
           className="icon-button details-toggle"
           title="助手详情"
           aria-label="助手详情"
-          onClick={() => { setDetailsOpen(!detailsOpen); setWork(undefined); }}
+          onClick={() => toggleDetails('Details')}
           aria-pressed={detailsOpen}
         ><Icon name="panel"/></button>
       </div>
@@ -688,7 +704,7 @@ export function App() {
             onDraft={insertDraft}
             onCreateBot={() => setCreating(true)}
             onOpenBot={switchBot}
-            onOpenRoutines={() => { setDetailsOpen(true); setWork(undefined); }}
+            onOpenRoutines={() => { setDetailsTab('Details'); setDetailsOpen(true); setWork(undefined); }}
             onRetry={id => void retryReply(id)}
             onCancel={id => void cancelTask(id)}
             onResend={content => void sendContent(content, true)}
@@ -734,7 +750,7 @@ export function App() {
         {linkNeedsWeb(draft, webEnabled) && (
           <p className="composer-hint" role="status">
             这个助手还不能读取网页，消息里的链接不会被打开。
-            <button type="button" onClick={() => { setWork(undefined); setDetailsOpen(true); }}>去开启</button>
+            <button type="button" onClick={() => { setWork(undefined); setDetailsTab('Details'); setDetailsOpen(true); }}>去开启</button>
           </p>
         )}
         {revision && (
@@ -853,6 +869,8 @@ export function App() {
         bot={current}
         tasks={chat?.tasks ?? []}
         routineDraft={routineDraft}
+        tab={detailsTab}
+        onTabChange={setDetailsTab}
         onClose={() => { setDetailsOpen(false); setRoutineDraft(undefined); }}
         onEdit={() => setEditing(true)}
         onOpenTask={openTask}

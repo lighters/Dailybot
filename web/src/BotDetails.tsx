@@ -139,12 +139,17 @@ type BotDetailsProps = {
   onEdit?: () => void;
   onOpenTask?: (id: string) => void;
   routineDraft?: RoutineDraft;
+  /** The tab the header asked for; the panel keeps its own choice when none is given. */
+  tab?: DetailsTab;
+  onTabChange?: (tab: DetailsTab) => void;
 };
-type DetailsTab = 'Details' | 'Library' | 'Computer';
+export type DetailsTab = 'Details' | 'Library' | 'Computer';
 
 export function BotDetails(props: BotDetailsProps) {
   const { bot, tasks, onClose, onOpenTask, routineDraft } = props;
-  const [tab, setTab] = useState<DetailsTab>('Details');
+  const [ownTab, setOwnTab] = useState<DetailsTab>('Details');
+  const tab = props.tab ?? ownTab;
+  const setTab = (value: DetailsTab) => (props.onTabChange ?? setOwnTab)(value);
   const [capabilities, setCapabilities] = useState<BotCapabilities>();
   const [webSearchStatus, setWebSearchStatus] = useState<'configured' | 'unconfigured'>('unconfigured');
   const [data, setData] = useState<Details>();
