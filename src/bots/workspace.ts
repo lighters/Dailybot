@@ -23,7 +23,7 @@ const SHANGHAI_OFFSET = '+08:00';
 const DAY_MS = 86_400_000;
 const shanghaiDate = (ms: number) => new Date(ms + 8 * 3_600_000).toISOString().slice(0, 10);
 /** The instant the end date is over: midnight after it, Shanghai time. */
-const untilEnds = (until: string) => Date.parse(`${until}T00:00:00${SHANGHAI_OFFSET}`) + DAY_MS;
+export const untilEnds = (until: string) => Date.parse(`${until}T00:00:00${SHANGHAI_OFFSET}`) + DAY_MS;
 const routineEnded = (until: string) => `已到截止日期 ${until}，计划已自动暂停`;
 const ONCE_HAS_NO_END = '一次性计划只运行一次，不需要截止日期';
 const untilNote = (routine: BotRoutine) =>
@@ -38,12 +38,14 @@ function routinePatch(args: RoutineArguments): RoutinePatch {
     ...(args.notifyOnlyOnChange !== undefined ? { notifyOnlyOnChange: args.notifyOnlyOnChange } : {}),
   };
 }
+/** A YYYY-MM-DD Shanghai day; a round trip through Date rejects 2026-02-30 and the like, which the pattern lets through. */
+export function isShanghaiDay(value: unknown): value is string {
+  return typeof value === 'string' && UNTIL_PATTERN.test(value) && Number.isFinite(untilEnds(value)) &&
+    shanghaiDate(untilEnds(value) - DAY_MS) === value;
+}
 function validatedUntil(value: unknown): string | undefined {
   if (value === undefined || value === null) return undefined;
-  // A round trip through Date rejects 2026-02-30 and the like, which the pattern alone would let through.
-  const valid = typeof value === 'string' && UNTIL_PATTERN.test(value) && Number.isFinite(untilEnds(value)) &&
-    shanghaiDate(untilEnds(value) - DAY_MS) === value;
-  if (!valid) throw new AppError('截止日期应为有效的日期（YYYY-MM-DD）');
+  if (!isShanghaiDay(value)) throw new AppError('截止日期应为有效的日期（YYYY-MM-DD）');
   if (value < shanghaiDate(Date.now())) throw new AppError('截止日期不能早于今天');
   return value;
 }

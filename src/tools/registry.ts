@@ -21,8 +21,11 @@ export interface ToolSpec {
   mainOnly?: boolean;
   /** Real-world tools stay out of simulation; the simulation tool stays out of real runs. */
   runs: 'live' | 'offline' | 'any';
-  /** `web`: the Bot's web capability is on; `search`: that, plus a configured search provider. */
-  needs?: 'web' | 'search';
+  /**
+   * `web`: the Bot's web capability is on; `search`: that, plus a configured search provider; `chat`: the task reads
+   * the chat (a revision of a result works on that result, so it does not search the chat either).
+   */
+  needs?: 'web' | 'search' | 'chat';
   /** A connector tool: visible only when the task's frozen grants include this connector. */
   connector?: string;
   connectorName?: string;
@@ -45,6 +48,7 @@ export const TOOL_SPECS: readonly ToolSpec[] = [
   },
   { name: 'library_search', label: '检索资料', effect: 'read', origins: ANY_ORIGIN, runs: 'any' },
   { name: 'library_read', label: '读取资料', effect: 'read', origins: ANY_ORIGIN, runs: 'any' },
+  { name: 'search_conversations', label: '查找以前的聊天', effect: 'read', origins: USER_CHAT, runs: 'any', needs: 'chat' },
   { name: 'web_fetch', label: '读取网页', effect: 'read', origins: ANY_ORIGIN, runs: 'any', needs: 'web' },
   { name: 'web_search', label: '联网搜索', effect: 'read', origins: ANY_ORIGIN, runs: 'any', needs: 'search' },
   { name: 'weather_forecast', label: '查询天气', effect: 'read', origins: ANY_ORIGIN, runs: 'live' },
@@ -110,6 +114,7 @@ export function visibleToolNames(
     }
     if (spec.needs === 'web') return web;
     if (spec.needs === 'search') return web && context.searchAvailable;
+    if (spec.needs === 'chat') return !task.sourceContext;
     return true;
   });
   return new Set(visible);

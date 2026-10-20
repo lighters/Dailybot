@@ -19,6 +19,7 @@ describe('tool registry', () => {
       'delegate_to_bot:internal_write',
       'library_search:read',
       'library_read:read',
+      'search_conversations:read',
       'web_fetch:read',
       'web_search:read',
       'weather_forecast:read',
@@ -37,7 +38,7 @@ describe('tool registry', () => {
   it('offers the main assistant in a live chat its full set', () => {
     expect(visible(task({ origin: 'chat' }), true)).toEqual([
       'ask_user', 'create_bot', 'delegate_to_bot', 'library_read', 'library_search', 'manage_routine',
-      'propose_memory', 'run_command', 'weather_forecast',
+      'propose_memory', 'run_command', 'search_conversations', 'weather_forecast',
     ]);
   });
 
@@ -49,7 +50,8 @@ describe('tool registry', () => {
   it('keeps bot creation and hand-off to the main assistant', () => {
     expect(visible(task({ origin: 'chat', botSnapshot: { isMain: false } as TaskRecord['botSnapshot'] }), true))
       .toEqual([
-        'ask_user', 'library_read', 'library_search', 'manage_routine', 'propose_memory', 'run_command', 'weather_forecast',
+        'ask_user', 'library_read', 'library_search', 'manage_routine', 'propose_memory', 'run_command',
+        'search_conversations', 'weather_forecast',
       ]);
   });
 
@@ -64,7 +66,10 @@ describe('tool registry', () => {
 
   it('keeps plan and Bot tools in an offline chat', () => {
     expect(visible(task({ origin: 'chat' }), false))
-      .toEqual(['create_bot', 'delegate_to_bot', 'library_read', 'library_search', 'manage_routine', 'simulate_work']);
+      .toEqual([
+        'create_bot', 'delegate_to_bot', 'library_read', 'library_search', 'manage_routine', 'search_conversations',
+        'simulate_work',
+      ]);
   });
 
   it('gives reply retries and summaries no tools', () => {

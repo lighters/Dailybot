@@ -36,6 +36,7 @@ import { ProposalService, proposalSummary } from '../tasks/proposals.js';
 import { buildConversationInstructions, buildModelInput } from './instructions.js';
 import { visibleReplyText } from './reply-text.js';
 import { createLibraryTools } from '../tools/library-tools.js';
+import { createConversationTool } from '../tools/conversation-tool.js';
 import { createWebTools } from '../tools/web-tools.js';
 import { createWeatherTool } from '../tools/weather-tool.js';
 import { createMemoryTool } from '../tools/memory-tool.js';
@@ -541,6 +542,7 @@ export class PiAdapter implements RuntimePort {
       routine,
       delegate,
       ...libraryTools,
+      createConversationTool({ tasks }),
       ...webTools,
       ...weatherTools,
       ...computerTools,

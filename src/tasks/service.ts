@@ -19,7 +19,7 @@ import {
 } from '../contracts/domain.js';
 import type { ModelRoute } from '../models/routing/policy.js';
 import { readBudgetSettings } from '../models/budget-settings.js';
-import { resolveRoutineSource, type BotRoutine } from '../bots/workspace.js';
+import { isShanghaiDay, resolveRoutineSource, untilEnds, type BotRoutine } from '../bots/workspace.js';
 import { recordRoutineResult } from '../notifications/service.js';
 import type { TaskStep } from '../contracts/events.js';
 import { listTaskSteps } from './steps.js';
@@ -32,6 +32,17 @@ import { MEMORY_MAX_CHARACTERS, memoryIntent } from '../contracts/memory.js';
 import type { UserAnswers, UserQuestion } from '../contracts/questions.js';
 
 const QUESTION_KIND = 'user-question';
+const CONVERSATION_HITS = 8;
+const SNIPPET_BEFORE = 60;
+const SNIPPET_AFTER = 140;
+const DAY_MS = 86_400_000;
+const NO_CONVERSATION_HIT = '这个助手以前的聊天里没有找到相关内容；请如实告诉用户没有记录，不要猜测。';
+const CONVERSATION_SEARCH_CHAT_ONLY = '只能在用户的聊天里检索以前的聊天';
+export interface ConversationSearch { query: string; from?: string; to?: string }
+/** `source`: the "user" text was a plan's prompt or a hand-off, not something the user typed then. */
+interface ConversationHit {
+  messageId: string; role: 'user' | 'assistant'; createdAt: string; snippet: string; source?: 'routine' | 'delegation';
+}
 /** Same cut as a history message, so a watching run sees as much of its last result as the chat would show. */
 const PREVIOUS_RUN_CHARACTERS = 4000;
 
@@ -354,6 +365,39 @@ export class TaskService {
       ...(status === 'failed' ? { ...(error ? { error } : {}), ...(modelFailure ? { modelFailure } : {}) } : {}),
     });
   }
+  /**
+   * Searches this assistant's own chat from before the request (R4-01): never another assistant, never recalled
+   * messages or their replies, and never what the user said after the request was sent.
+   */
+  searchConversation(taskId: string, input: ConversationSearch): { hits: ConversationHit[]; total: number; note?: string } {
+    const task = this.get(taskId);
+    // The registry already hides the tool elsewhere; this keeps the boundary if a task ever reaches it anyway.
+    if ((task.origin ?? 'chat') !== 'chat' || task.sourceContext) throw new AppError(CONVERSATION_SEARCH_CHAT_ONLY, 409);
+    const terms = text(input.query, '检索词', 200).toLowerCase().split(/\s+/u).filter(Boolean);
+    for (const day of [input.from, input.to]) {
+      if (day !== undefined && !isShanghaiDay(day)) throw new AppError('日期应为有效的日期（YYYY-MM-DD）');
+    }
+    const from = input.from ? untilEnds(input.from) - DAY_MS : -Infinity;
+    const to = input.to ? untilEnds(input.to) : Infinity;
+    const messages = withoutRecalled(this.chat(task.botId));
+    const asked = messages.find(m => m.taskId === taskId && m.role === 'user')?.seq;
+    const matches = messages
+      .filter(m => m.role !== 'system' && m.taskId !== taskId)
+      .filter(m => (asked === undefined ? m.createdAt < task.createdAt : (m.seq ?? 0) < asked))
+      .filter(m => Date.parse(m.createdAt) >= from && Date.parse(m.createdAt) < to)
+      .filter(m => terms.every(term => m.content.toLowerCase().includes(term)))
+      .reverse();
+    const hits = matches.slice(0, CONVERSATION_HITS).map((m): ConversationHit => {
+      const origin = m.taskId ? this.store.get<TaskRecord>('task', m.taskId)?.origin : undefined;
+      return {
+        messageId: m.id, role: m.role === 'user' ? 'user' : 'assistant', createdAt: m.createdAt,
+        snippet: snippet(m.content, terms[0]!),
+        ...(origin === 'routine' || origin === 'delegation' ? { source: origin } : {}),
+      };
+    });
+    return { hits, total: matches.length, ...(hits.length ? {} : { note: NO_CONVERSATION_HIT }) };
+  }
+
   /** The last successful reply of a plan; plans made from a result have no chat history to compare against. */
   private previousRun(routineId: string): TaskRecord['previousRun'] {
     const lastTaskId = this.store.get<BotRoutine>('bot-routine', routineId)?.lastTaskId;
@@ -544,6 +588,20 @@ export class TaskService {
       check();
     });
   }
+}
+
+function snippet(content: string, term: string): string {
+  const at = Math.max(0, content.toLowerCase().indexOf(term));
+  let start = Math.max(0, at - SNIPPET_BEFORE);
+  let end = Math.min(content.length, at + term.length + SNIPPET_AFTER);
+  // Cutting between the two halves of a surrogate pair (an emoji) leaves broken text.
+  if (isLowSurrogate(content.charCodeAt(start))) start += 1;
+  if (isLowSurrogate(content.charCodeAt(end))) end -= 1;
+  return `${start > 0 ? '…' : ''}${content.slice(start, end)}${end < content.length ? '…' : ''}`;
+}
+
+function isLowSurrogate(code: number): boolean {
+  return code >= 0xdc00 && code <= 0xdfff;
 }
 
 // A recalled message and the reply to it leave the model's history together: an answer without its question misleads.
