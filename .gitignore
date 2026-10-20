@@ -199,3 +199,6 @@ outputs/message-recall/*
 !outputs/rail-expanded-desktop-20261020.png
 !outputs/rail-drawer-phone-20261020.png
 !outputs/rail-e2e-20261020.json
+!outputs/search-settings-desktop-20261021.png
+!outputs/search-settings-phone-20261021.png
+!outputs/search-settings-e2e-20261021.json
