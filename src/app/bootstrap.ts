@@ -29,6 +29,7 @@ import { MemoryService } from '../bots/memory.js';
 import { BotCapabilityService } from '../bots/capabilities.js';
 import { WebCapability } from '../capabilities/web.js';
 import { searchProviderFromEnv, type SearchProvider } from '../connectors/search.js';
+import { SEARCH_CREDENTIALS_FILE, WebSearchService, type SearchFetch } from '../connectors/web-search.js';
 import { WeatherCapability } from '../capabilities/weather.js';
 import type { WeatherFetch } from '../connectors/weather.js';
 import { SummaryService } from '../bots/summary.js';
@@ -43,6 +44,7 @@ export interface AppOptions {
   maxRequests?: number;
   testHooks?: TestHooks;
   searchProvider?: SearchProvider;
+  searchFetch?: SearchFetch;
   /** Test-only replacement for the Open-Meteo HTTP client. */
   weatherFetch?: WeatherFetch;
   /** Test-only fake model providers, registered and routed like the built-in ones. */
@@ -110,8 +112,14 @@ export async function openApplication(options: AppOptions) {
     const externalActions = new ExternalActionService(store, connectors);
     const summaries = new SummaryService(store, tasks, bots);
     tasks.setSummaryService(summaries);
-    const searchProvider =
-      options.searchProvider ?? searchProviderFromEnv(process.env);
+    const fixedSearch = options.searchProvider ?? searchProviderFromEnv(process.env);
+    const webSearch = new WebSearchService(
+      join(dir, SEARCH_CREDENTIALS_FILE),
+      options.searchFetch ?? fetch,
+      fixedSearch !== undefined
+    );
+    await webSearch.load();
+    const searchProvider = fixedSearch ?? webSearch;
     const web = new WebCapability(
       store,
       tasks,
@@ -182,6 +190,7 @@ export async function openApplication(options: AppOptions) {
       capabilities,
       web,
       searchProvider,
+      webSearch,
       summaries,
       computer,
       notifications: new NotificationService(product),

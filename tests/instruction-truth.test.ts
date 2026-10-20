@@ -212,3 +212,13 @@ test('main chat and delegated tasks both separate a started action from a finish
     expect(text).toContain('不要向用户复述调用了哪些工具');
   }
 });
+
+test('with web reading on but no search connected, the model is told it cannot search and where to connect one', () => {
+  const task = { ...chatTask('帮我找全国眼科学协会'), capabilities: { web: true } };
+  const without = buildConversationInstructions({ ...BASE, task, hasSearchProvider: false, toolNames: ['web_fetch'] });
+  expect(without).toContain('没有接入联网搜索');
+  expect(without).toContain('设置 → 连接 → 联网搜索');
+  const withSearch = buildConversationInstructions({ ...BASE, task, hasSearchProvider: true, toolNames: ['web_fetch', 'web_search'] });
+  expect(withSearch).not.toContain('没有接入联网搜索');
+  expect(withSearch).toContain('web_search');
+});

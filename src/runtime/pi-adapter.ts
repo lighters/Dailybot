@@ -115,7 +115,7 @@ export class PiAdapter implements RuntimePort {
     private hooks: TestHooks,
     private toolSet: ToolRegistration[],
     private store: ProductStore,
-    private hasSearchProvider: boolean,
+    private searchAvailable: () => boolean,
     private toolSpecs: readonly ToolSpec[]
   ) {}
   static async open(
@@ -572,7 +572,8 @@ export class PiAdapter implements RuntimePort {
       hooks,
       toolSet,
       store,
-      Boolean(searchProvider),
+      // Search can be connected while the host runs, so each run asks.
+      () => Boolean(searchProvider) && searchProvider?.available?.() !== false,
       toolSpecs
     );
   }
@@ -587,9 +588,11 @@ export class PiAdapter implements RuntimePort {
       if (index.runs[task.runId]) return index.runs[task.runId] as ConversationId;
       const child = await tx.createConversation({ ownership: { kind: 'ownerless' } });
       const live = isLiveTask(task);
+      // Asked once, so the tools and the instructions agree even if search is connected meanwhile.
+      const searchAvailable = this.searchAvailable();
       const visible = visibleToolNames(
         task,
-        { live, searchAvailable: this.hasSearchProvider },
+        { live, searchAvailable },
         this.toolSet.map(t => t.name),
         this.toolSpecs
       );
@@ -604,7 +607,7 @@ export class PiAdapter implements RuntimePort {
         allowedCreate,
         allowedRoutine,
         allowedDelegate,
-        hasSearchProvider: this.hasSearchProvider,
+        hasSearchProvider: searchAvailable,
         hasWeather: tools.some(t => t.name === 'weather_forecast'),
         hasComputer: tools.some(t => t.name === 'run_command'),
         computerMode: readComputerSettings(this.store).execution,

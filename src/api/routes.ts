@@ -191,7 +191,7 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
     mode: app.models.router.connected() ? 'live' : 'simulation',
     environment: basename(app.dataDir),
     runtime: 'Pi Durable 1.1.0',
-    webSearch: app.searchProvider ? app.searchProvider.id : 'unconfigured',
+    webSearch: app.searchProvider && app.searchProvider.available?.() !== false ? app.searchProvider.id : 'unconfigured',
     ...app.metrics(),
   }));
   server.get('/api/models', async () => app.models.status());
@@ -357,6 +357,22 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
   server.post<{ Params: { id: string } }>('/api/external-actions/:id/reconcile', async request =>
     app.externalActions.reconcile(request.params.id));
   server.get('/api/connectors', async () => ({ connectors: app.connectors.catalog() }));
+  server.get('/api/search', async () => app.webSearch.describe());
+  server.put<{ Body: { provider: string; key: string } }>('/api/search', {
+    schema: { body: {
+      type: 'object', additionalProperties: false, required: ['provider', 'key'],
+      properties: { provider: { type: 'string', maxLength: 40 }, key: { type: 'string', minLength: 1, maxLength: 300 } },
+    } },
+  }, async request => {
+    // Like connector tokens, a search key is typed on the host itself, never sent from a paired phone.
+    if (!devices.local(request)) throw new AppError('请在运行 Dailybot 的这台电脑上填写密钥', 403);
+    await app.webSearch.connect(request.body.provider, request.body.key);
+    return app.webSearch.describe();
+  });
+  server.delete('/api/search', async () => {
+    await app.webSearch.disconnect();
+    return app.webSearch.describe();
+  });
   server.post<{ Params: { id: string }; Body: { fields: Record<string, string> } }>('/api/connectors/:id/install', {
     schema: { body: {
       type: 'object', additionalProperties: false, required: ['fields'],

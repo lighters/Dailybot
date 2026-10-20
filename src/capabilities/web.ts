@@ -141,7 +141,7 @@ export class WebCapability implements WebCapabilityPort {
     }
 
     if (name === 'web.search') {
-      if (!this.searchProvider) {
+      if (!this.searchProvider || this.searchProvider.available?.() === false) {
         this.store.db
           .prepare('UPDATE capability_calls SET status = ? WHERE id = ?')
           .run('failed', callId);

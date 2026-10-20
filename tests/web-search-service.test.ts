@@ -1,0 +1,165 @@
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, expect, test } from 'vitest';
+import { openApplication, type Application } from '../src/app/bootstrap.js';
+import { createHttpServer } from '../src/api/routes.js';
+import { WebSearchService, SEARCH_CREDENTIALS_FILE, type SearchFetch } from '../src/connectors/web-search.js';
+
+// Web search had no real provider at all (only a test double), so research answers came without sources. The user
+// connects their own search API key on this Mac; nothing ships with a key.
+const KEY = 'tvly-test-key-123';
+
+let dir: string;
+let app: Application | undefined;
+let requests: { url: string; method: string; headers: Headers; body: string }[];
+let reply: (url: URL) => Response;
+
+const fetcher: SearchFetch = async (input, init) => {
+  const url = new URL(input);
+  const headers = new Headers(init?.headers);
+  requests.push({ url: url.href, method: init?.method ?? 'GET', headers, body: String(init?.body ?? '') });
+  return reply(url);
+};
+
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+
+beforeEach(async () => {
+  dir = await mkdtemp(join(tmpdir(), 'dailybot-websearch-'));
+  requests = [];
+  reply = url => url.hostname === 'api.tavily.com'
+    ? json({ results: [{ title: '中华医学会眼科学分会', url: 'https://example.org/cma-eye', content: '全国性学术组织' }] })
+    : json({ web: { results: [
+      { title: 'Brave &amp; 结果', url: 'https://example.org/brave', description: '<strong>眼科</strong> 摘要' },
+      { title: '不是网页', url: 'javascript:alert(1)', description: 'x' },
+    ] } });
+});
+
+afterEach(async () => {
+  await app?.close();
+  app = undefined;
+  await rm(dir, { recursive: true, force: true });
+});
+
+test('Tavily and Brave answers become the same search hits, with the key only in the request header', async () => {
+  const service = new WebSearchService(join(dir, SEARCH_CREDENTIALS_FILE), fetcher);
+  await service.connect('tavily', KEY);
+  expect(service.available()).toBe(true);
+  expect(service.id).toBe('tavily');
+  const hits = await service.search('全国眼科学会', { limit: 5 });
+  expect(hits).toEqual([{ title: '中华医学会眼科学分会', url: 'https://example.org/cma-eye', snippet: '全国性学术组织' }]);
+  const tavily = requests.at(-1)!;
+  expect(tavily).toMatchObject({ url: 'https://api.tavily.com/search', method: 'POST' });
+  expect(tavily.headers.get('authorization')).toBe(`Bearer ${KEY}`);
+  expect(JSON.parse(tavily.body)).toMatchObject({ query: '全国眼科学会', max_results: 5 });
+  expect(tavily.body).not.toContain(KEY);
+
+  await service.connect('brave', 'brave-key');
+  expect(service.id).toBe('brave');
+  // Markup and non-web links from a result never reach the model.
+  const braveHits = await service.search('眼科', { limit: 3 });
+  expect(braveHits).toEqual([{ title: 'Brave & 结果', url: 'https://example.org/brave', snippet: '眼科 摘要' }]);
+  const brave = requests.at(-1)!;
+  expect(brave.url).toBe('https://api.search.brave.com/res/v1/web/search?q=%E7%9C%BC%E7%A7%91&count=3');
+  expect(brave.headers.get('x-subscription-token')).toBe('brave-key');
+
+  // One provider at a time; the file is private to this user.
+  const stored = JSON.parse(await readFile(join(dir, SEARCH_CREDENTIALS_FILE), 'utf8'));
+  expect(Object.keys(stored)).toEqual(['brave']);
+});
+
+test('a rejected key is not saved and the reason is readable; disconnecting turns search off', async () => {
+  reply = () => json({ detail: 'unauthorized' }, 401);
+  const service = new WebSearchService(join(dir, SEARCH_CREDENTIALS_FILE), fetcher);
+  await expect(service.connect('tavily', 'bad')).rejects.toThrow('密钥无效');
+  expect(service.available()).toBe(false);
+
+  reply = () => json({ results: [] });
+  await service.connect('tavily', KEY);
+  await service.disconnect();
+  expect(service.available()).toBe(false);
+  await expect(service.search('x', { limit: 1 })).rejects.toThrow('未连接搜索服务');
+});
+
+test('over HTTP: the key is set only from this computer, never echoed, and web_search becomes available', async () => {
+  app = await openApplication({ dataDir: join(dir, 'app'), delayMs: 1, searchFetch: fetcher });
+  const server = await createHttpServer(app);
+  const before = (await server.inject({ method: 'GET', url: '/api/search' })).json();
+  expect(before.current).toBeNull();
+  expect(before.providers.map((p: { id: string }) => p.id)).toEqual(['tavily', 'brave']);
+  expect((await server.inject({ method: 'GET', url: '/api/status' })).json().webSearch).toBe('unconfigured');
+
+  const connected = await server.inject({ method: 'PUT', url: '/api/search', payload: { provider: 'tavily', key: KEY } });
+  expect(connected.statusCode, connected.body).toBe(200);
+  expect(connected.json().current).toMatchObject({ provider: 'tavily', name: 'Tavily' });
+  expect((await server.inject({ method: 'GET', url: '/api/status' })).json().webSearch).toBe('tavily');
+  for (const body of [connected.body, (await server.inject({ method: 'GET', url: '/api/search' })).body]) {
+    expect(body).not.toContain(KEY);
+  }
+  expect(JSON.stringify(app.store.eventsAfter(0))).not.toContain(KEY);
+
+  const bad = await server.inject({ method: 'PUT', url: '/api/search', payload: { provider: 'google', key: KEY } });
+  expect(bad.statusCode).toBe(400);
+  const removed = await server.inject({ method: 'DELETE', url: '/api/search' });
+  expect(removed.json().current).toBeNull();
+  await server.close();
+});
+
+test('once a key is connected, a live run of a bot with web reading on is given web_search', async () => {
+  const { fauxAssistantMessage, fauxProvider, fauxText } = await import('@earendil-works/pi-ai/providers/faux');
+  const zero = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
+  const handle = fauxProvider({
+    provider: 'fake-search',
+    models: [{ id: 'm1', reasoning: false, contextWindow: 128_000, cost: { ...zero, input: 1, output: 1 } }],
+  });
+  const tools: string[][] = [];
+  const answer = () => async (context: { messages: { role: string; toolsAdded?: { name: string }[] }[] }) => {
+    tools.push(context.messages.filter(m => m.role === 'system').flatMap(m => m.toolsAdded ?? []).map(t => t.name));
+    return fauxAssistantMessage(fauxText('好的'));
+  };
+  handle.appendResponses([answer(), answer()]);
+  app = await openApplication({ dataDir: join(dir, 'app'), delayMs: 1, testProviders: [handle.provider], searchFetch: fetcher });
+  const main = app.bots.list().find(bot => bot.isMain)!;
+  app.capabilities.update(main.botId, app.capabilities.get(main.botId).revision, { web: true });
+  const before = app.tasks.send(main.botId, '查一下眼科学会', 'ws-1');
+  await app.waitForTask(before.taskId, 10_000);
+  await app.webSearch.connect('tavily', KEY);
+  const after = app.tasks.send(main.botId, '再查一下眼科学会', 'ws-2');
+  await app.waitForTask(after.taskId, 10_000);
+  expect(tools[0]).not.toContain('web_search');
+  expect(tools[1]).toContain('web_search');
+});
+
+test('the settings card lists both services, offers the key form, and says when nothing is connected', async () => {
+  const { createElement } = await import('react');
+  const { renderToStaticMarkup } = await import('react-dom/server');
+  const { SearchSettingsView } = await import('../web/src/SearchSettings');
+  const { SEARCH_PROVIDERS } = await import('../src/connectors/web-search.js');
+  const base = { busy: false, error: '', onEdit() {}, onConnect() {}, onDisconnect() {} };
+  const empty = { providers: SEARCH_PROVIDERS, current: null, overridden: false };
+  const none = renderToStaticMarkup(createElement(SearchSettingsView, { ...base, state: empty }));
+  expect(none).toContain('联网搜索');
+  expect(none).toContain('Tavily');
+  expect(none).toContain('Brave Search');
+  expect(none).toContain('还没有连接搜索服务');
+  const form = renderToStaticMarkup(createElement(SearchSettingsView, {
+    ...base, editing: 'tavily', state: { providers: SEARCH_PROVIDERS, current: null, overridden: false },
+  }));
+  expect(form).toContain('type="password"');
+  expect(form).toContain('去申请密钥');
+  const connected = renderToStaticMarkup(createElement(SearchSettingsView, {
+    ...base, state: { providers: SEARCH_PROVIDERS, current: { provider: 'brave', name: 'Brave Search' }, overridden: false },
+  }));
+  expect(connected).toContain('已连接，助手搜索时使用它');
+  expect(connected).toContain('断开');
+});
+
+test('Brave answers a wrong key with 422, read as a rejected key; a host with a fixed provider refuses a key', async () => {
+  reply = () => json({ type: 'ErrorResponse', error: { code: 'SUBSCRIPTION_TOKEN_INVALID' } }, 422);
+  const service = new WebSearchService(join(dir, SEARCH_CREDENTIALS_FILE), fetcher);
+  await expect(service.connect('brave', 'typo')).rejects.toThrow('密钥无效');
+  const fixed = new WebSearchService(join(dir, 'other.json'), fetcher, true);
+  await expect(fixed.connect('tavily', KEY)).rejects.toThrow('环境变量指定了搜索服务');
+  expect(requests).toHaveLength(1);
+});

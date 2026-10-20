@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { ConnectorCatalogEntry } from '../../src/connectors/framework/service';
 import { api } from './api';
+import { SearchSettings } from './SearchSettings';
 
 const INTRO = '连接后，可以在每个助手的详情里选择它能读写哪些仓库。令牌只保存在这台电脑上，不会发给模型。';
 const WRITE_NOTE = '助手要新建 issue 或评论时，都会先生成确认卡，你确认后才发送。';
@@ -141,6 +142,7 @@ export function ConnectorSettings() {
   }
 
   return (
+    <>
     <ConnectorSettingsView
       connectors={connectors}
       editing={editing}
@@ -150,5 +152,7 @@ export function ConnectorSettings() {
       onInstall={(id, fields) => void run(() => api(`/api/connectors/${id}/install`, { fields }), () => setEditing(undefined))}
       onUninstall={id => void run(() => api(`/api/connectors/${id}`, undefined, 'DELETE'))}
     />
+    <SearchSettings />
+    </>
   );
 }

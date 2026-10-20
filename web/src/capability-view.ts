@@ -9,7 +9,7 @@ const URL_PATTERN = /https?:\/\/\S+/iu;
 // States what the product actually supports today; nothing here grants a capability.
 export function capabilityList({ web, webSearch, isMain }: CapabilityInput): CapabilityItem[] {
   const search: CapabilityItem = webSearch === 'unconfigured'
-    ? { label: '搜索网页', state: 'missing', note: '还没有配置搜索服务' }
+    ? { label: '搜索网页', state: 'missing', note: '在设置 → 连接 → 联网搜索里连接一个搜索服务' }
     : { label: '搜索网页', state: web ? 'available' : 'off', note: '开启网页读取后可用' };
   return [
     { label: '整理、写作和总结', state: 'available', note: '基于聊天内容和资料' },
