@@ -42,6 +42,7 @@ import { createMemoryTool } from '../tools/memory-tool.js';
 import { createQuestionTool } from '../tools/question-tool.js';
 import type { QuestionService } from '../tasks/questions.js';
 import { WAITING_FOR_ANSWER } from '../contracts/questions.js';
+import { loopGuardHook } from './loop-guard.js';
 
 function waitingForAnswer() {
   return { content: [{ type: 'text' as const, text: JSON.stringify({ rejected: true, reason: WAITING_FOR_ANSWER }) }] };
@@ -542,7 +543,7 @@ export class PiAdapter implements RuntimePort {
     assertRegistered(toolSet.map(tool => tool.name), toolSpecs);
     const registry = createRegistry();
     registry.install(
-      defineExtension({ name: 'dailybot.simulation', tools: toolSet })
+      defineExtension({ name: 'dailybot.simulation', tools: toolSet, hooks: [loopGuardHook(store)] })
     );
     const harness = await Harness.open(
       await openNodeSqliteStorage(path),
