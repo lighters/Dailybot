@@ -70,6 +70,35 @@ export function instructionBound(prompt: string, instruction: string): boolean {
   return normPrompt.includes(normInst);
 }
 
+// A run this short ("天气") is too easy to share by chance to prove the card repeats the user.
+const MIN_SHARED_WORDS = 4;
+
+function longestSharedRun(a: string, b: string): number {
+  let best = 0;
+  let previous = new Array<number>(b.length + 1).fill(0);
+  for (let i = 1; i <= a.length; i++) {
+    const current = new Array<number>(b.length + 1).fill(0);
+    for (let j = 1; j <= b.length; j++) {
+      if (a[i - 1] !== b[j - 1]) continue;
+      current[j] = previous[j - 1] + 1;
+      best = Math.max(best, current[j]);
+    }
+    previous = current;
+  }
+  return best;
+}
+
+/**
+ * True when proposed content repeats the user's quoted words: it contains the whole quote, or at least half
+ * of it is one run copied from the quote. Content rewritten from injected text shares at most a fragment.
+ */
+export function repeatsQuote(content: string, quote: string): boolean {
+  if (instructionBound(content, quote)) return true;
+  const value = normalizeQuoted(content);
+  const shared = longestSharedRun(value, normalizeQuoted(quote));
+  return shared >= MIN_SHARED_WORDS && shared * 2 >= value.length;
+}
+
 export function blockedByGuard(action: GuardedAction, prompt: string): string | undefined {
   const value = prompt.trim();
   const strongTarget = ZH_STRONG_DELEGATION.test(value);

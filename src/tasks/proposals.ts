@@ -13,7 +13,7 @@ import type { BotService } from '../bots/service.js';
 import type { WorkspaceService, RoutineArguments } from '../bots/workspace.js';
 import type { TaskService } from './service.js';
 import type { MemoryService } from '../bots/memory.js';
-import { instructionBound } from '../bots/action-guard.js';
+import { instructionBound, repeatsQuote } from '../bots/action-guard.js';
 import { MEMORY_FULL_MESSAGE, MEMORY_MAX_CHARACTERS, MEMORY_MAX_ENTRIES } from '../contracts/memory.js';
 
 export type MemoryProposalResult =
@@ -247,7 +247,7 @@ export class ProposalService {
     }
     // Quoting any two characters of the message is not enough: the card must carry the user's own words,
     // otherwise text injected through a fetched page could pass with a harmless quote such as "天气".
-    if (!instructionBound(content, input.instruction)) {
+    if (!repeatsQuote(content, input.instruction)) {
       return { rejected: true, reason: '记忆内容必须包含用户的原话' };
     }
 
