@@ -118,7 +118,7 @@
   margin-left:2px;
   font-size:17px;
 }
-.pairing-footnote{font-size:10px;color:var(--text-3);text-align:center;margin:22px 0 0}
+.pairing-footnote{font-size:11px;color:var(--text-3);text-align:center;margin:22px 0 0}
 .pairing-connection>p[role=status]{display:flex;align-items:center;gap:9px;font-size:13px;color:var(--text-3);line-height:1.8;margin:22px 0}
 .pairing-spinner{display:inline-block;width:14px;height:14px;border-radius:50%}
 .pairing-spinner{border:1.5px solid currentColor;border-right-color:transparent}

@@ -209,12 +209,12 @@ button:hover:not(:disabled){background-color:var(--surface-2)}
   display:flex;
   align-items:center;
   gap:8px;
-  font-size:11px;
-  padding:12px 13px;
+  font-size:13px;
+  padding:12px 14px;
   background:var(--surface);
   border:1px solid var(--line);
   border-radius:13px;
-  color:var(--text-3);
+  color:var(--text-2);
 }
 .starter-actions svg{width:15px;height:15px}
 .message{max-width:var(--chat-width);margin:0 0 18px}
@@ -269,7 +269,7 @@ button:hover:not(:disabled){background-color:var(--surface-2)}
 .markdown-heading:first-child{margin-top:0}
 .markdown-content blockquote{margin:10px 0;padding-left:12px;border-left:2px solid var(--line-strong);color:var(--text-3)}
 .working{display:flex;align-items:center;gap:9px;font-size:11px;color:var(--text-2);padding:0 0 25px}
-.working>span:last-child{font-size:10px;color:var(--text-3);margin-left:auto}
+.working>span:last-child{font-size:11px;color:var(--text-3);margin-left:auto}
 .working-dots{display:flex;gap:3px}
 .working-dots i{width:4px;height:4px;background:var(--fill-muted);border-radius:50%;animation:pulse 1.5s ease-in-out infinite}
 .working-dots i:nth-child(2){animation-delay:.2s}
@@ -310,11 +310,11 @@ button:hover:not(:disabled){background-color:var(--surface-2)}
 .task-empty>span{font-size:32px}
 .task-entry{padding:22px 0;border-bottom:1px solid var(--line)}
 .task-entry p{font-size:12px;line-height:1.8;overflow-wrap:anywhere}
-.task-meta{display:flex;justify-content:space-between;font-size:10px;color:var(--text-3)}
+.task-meta{display:flex;justify-content:space-between;font-size:11px;color:var(--text-3)}
 .status{color:var(--text-3)}
 .status.succeeded{color:var(--accent-text)}
 .status.failed{color:var(--danger-text)}
-.task-entry details{font-size:10px;color:var(--text-3);margin-top:15px;overflow-wrap:anywhere}
+.task-entry details{font-size:11px;color:var(--text-3);margin-top:15px;overflow-wrap:anywhere}
 .task-entry details div{line-height:1.8;margin-top:8px}
 .text-button{padding:10px 0 0;color:var(--accent)}
 .mobile-menu{display:none}
@@ -370,7 +370,7 @@ button:hover:not(:disabled){background-color:var(--surface-2)}
 .modal input::placeholder,.modal textarea::placeholder{color:var(--text-3)}
 .primary{padding:12px 17px;background:var(--ink);color:#fff;border-radius:9px;font-size:13px}
 .wide{width:100%;margin-top:23px}
-.template-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:15px;font-size:10px;color:var(--text-3)}
+.template-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:15px;font-size:11px;color:var(--text-3)}
 .template-row button{padding:6px 9px;border-radius:6px;background:var(--surface-2);color:var(--text-3)}
 .profile-actions{display:flex;gap:9px;flex-wrap:wrap;margin-top:20px}
 .profile-actions button{padding:8px 10px;border:1px solid var(--line);border-radius:7px;font-size:11px}
@@ -471,7 +471,7 @@ button:hover:not(:disabled){background-color:var(--surface-2)}
   .welcome{padding:30px 0}
   .welcome h1{font-size:25px}
   .starter-actions{gap:8px}
-  .starter-actions button{font-size:10px;padding:10px}
+  .starter-actions button{font-size:13px;padding:10px 12px}
   .composer-area{padding:10px 13px 15px}
   .composer textarea{font-size:16px}
   .task-drawer{position:fixed;right:0;top:56px;bottom:0;z-index:15;width:min(330px,94vw);box-shadow:-15px 0 50px #0001}
@@ -521,7 +521,7 @@ button:hover:not(:disabled){background-color:var(--surface-2)}
 .routine-receipt>svg{width:19px;height:19px;flex-shrink:0}
 .routine-receipt span{display:grid;gap:5px;min-width:0}
 .routine-receipt strong{font-size:12px;font-weight:500;white-space:pre-wrap;overflow-wrap:anywhere}
-.routine-receipt small{font-size:10px;color:var(--text-3)}
+.routine-receipt small{font-size:11px;color:var(--text-3)}
 .task-outcome{display:flex;flex-wrap:wrap;align-items:center;gap:5px 9px;font-size:11px;line-height:1.6}
 .task-outcome .operation-saved{color:var(--accent-text);font-weight:600}
 .task-outcome .reply-state{color:var(--text-tertiary)}
@@ -544,7 +544,7 @@ button:hover:not(:disabled){background-color:var(--surface-2)}
 .reply-error,.receipt-reply-error{font-size:11px;line-height:1.7;color:var(--warn-text);margin:7px 0}
 .task-meta{gap:10px;align-items:flex-start}
 .task-meta>time{white-space:nowrap}
-.routine-execution{display:flex;flex-direction:column;gap:4px;margin:9px 0;font-size:10px;line-height:1.7;color:var(--text-3)}
+.routine-execution{display:flex;flex-direction:column;gap:4px;margin:9px 0;font-size:11px;line-height:1.7;color:var(--text-3)}
 .routine-execution strong{font-weight:500;font-size:11px;color:var(--text-3)}
 .routine-recovered{color:var(--accent-text)}
 .scheduled-chat-context{margin:0 0 11px 5px}
@@ -553,7 +553,7 @@ button:hover:not(:disabled){background-color:var(--surface-2)}
 .scheduled-message.user .message-body{margin-left:0;background:var(--accent-soft);border-color:var(--accent-line);color:var(--text)}
 .scheduled-message:focus{outline:2px solid #168a8333;outline-offset:8px;border-radius:16px}
 .scheduled-chat-context .routine-execution{margin:0 0 4px}
-.scheduled-chat-context .task-outcome{font-size:10px}
+.scheduled-chat-context .task-outcome{font-size:11px}
 .delegation-picker{
   border:1px solid var(--accent-line);
   background:var(--accent-soft);
@@ -582,7 +582,7 @@ button:hover:not(:disabled){background-color:var(--surface-2)}
 }
 .delegation-picker textarea{resize:vertical;min-height:72px;line-height:1.7}
 .delegation-purpose,.delegation-sharing,.delegation-empty{
-  font-size:10px;
+  font-size:11px;
   line-height:1.6;
   color:var(--text-3);
   margin:0;
@@ -641,7 +641,7 @@ button:hover:not(:disabled){background-color:var(--surface-2)}
   color:var(--accent-text);
   margin:8px 0 0;
 }
-.delegated-task-label{font-size:10px;color:var(--accent-text);line-height:1.7;margin:8px 0}
+.delegated-task-label{font-size:11px;color:var(--accent-text);line-height:1.7;margin:8px 0}
 .delegated-message.user{margin-left:0;max-width:100%}
 .delegated-message.user .message-label{justify-content:flex-start;color:var(--accent-text)}
 .delegated-message.user .message-body{margin-left:0;background:var(--accent-soft);border-color:var(--accent-line);color:var(--text)}
@@ -707,7 +707,7 @@ button:hover:not(:disabled){background-color:var(--surface-2)}
 .proposal-card-header{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .proposal-tool-badge{display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:600;color:var(--accent-text)}
 .proposal-tool-badge svg{width:14px;height:14px}
-.proposal-status-badge{font-size:10px;padding:2px 7px;border-radius:10px;font-weight:500}
+.proposal-status-badge{font-size:11px;padding:2px 7px;border-radius:10px;font-weight:500}
 .proposal-status-badge.status-pending{background:var(--accent-soft);color:var(--accent-text)}
 .proposal-status-badge.status-confirmed{background:var(--accent-soft);color:var(--accent-text)}
 .proposal-status-badge.status-dismissed{background:var(--accent-soft);color:var(--text-3)}
@@ -773,7 +773,7 @@ button:hover:not(:disabled){background-color:var(--surface-2)}
 .question-note{font-size:12px;color:var(--text-2);margin:0}
 .question-error{font-size:12px;color:var(--danger-text);margin:0}
 .streaming-message{margin:10px 0 14px;opacity:.95}
-.streaming-indicator{font-size:10px;color:var(--accent);margin-left:8px}
+.streaming-indicator{font-size:11px;color:var(--accent);margin-left:8px}
 .model-usage-badge{display:inline-block;
   margin:4px 0;
   padding:0 6px;
