@@ -5,7 +5,7 @@ import type { Static, TSchema } from '@earendil-works/pi-ai';
  * only through the ConnectorHttp the framework hands them, which adds the credential and refuses other hosts.
  */
 
-export interface FormField {
+interface FormField {
   key: string;
   label: string;
   placeholder?: string;
@@ -14,7 +14,7 @@ export interface FormField {
 }
 
 /** How the framework attaches the token to each request. */
-export type TokenPlacement =
+type TokenPlacement =
   | { kind: 'header'; name: string; prefix: string }
   | { kind: 'query'; name: string };
 

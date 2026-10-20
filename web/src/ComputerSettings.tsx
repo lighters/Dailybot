@@ -33,7 +33,7 @@ export function useComputer() {
   return { data, error, refresh };
 }
 
-export type ComputerSettingsViewProps = {
+type ComputerSettingsViewProps = {
   data: ComputerData;
   onChange: (patch: Partial<Settings>) => Promise<void>;
 };

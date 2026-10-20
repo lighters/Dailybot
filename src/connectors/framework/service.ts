@@ -12,13 +12,13 @@ import {
 import { createConnectorHttp, type ConnectorFetch } from './http.js';
 
 export const CONNECTOR_CREDENTIALS_FILE = 'connector-credentials.json';
-export const CONNECTOR_INSTALL = 'connector-install';
-export const CONNECTOR_GRANT = 'connector-grant';
+const CONNECTOR_INSTALL = 'connector-install';
+const CONNECTOR_GRANT = 'connector-grant';
 /** How many resource pages a grant check reads before giving up on finding a repository. */
 const GRANT_CHECK_PAGES = 10;
 const MAX_GRANTED_RESOURCES = 50;
 
-export interface ConnectorInstall {
+interface ConnectorInstall {
   connectorId: string;
   account: ConnectorAccount;
   status: 'connected' | 'needs_reauth';
@@ -27,7 +27,7 @@ export interface ConnectorInstall {
   updatedAt: string;
 }
 
-export interface ConnectorGrant {
+interface ConnectorGrant {
   botId: string;
   connectorId: string;
   resources: string[];

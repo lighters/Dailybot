@@ -8,8 +8,8 @@ import {
 
 export type ConnectorFetch = (input: string, init?: RequestInit) => Promise<Response>;
 
-export const CONNECTOR_TIMEOUT_MS = 15_000;
-export const CONNECTOR_RESPONSE_BYTES = 1024 * 1024;
+const CONNECTOR_TIMEOUT_MS = 15_000;
+const CONNECTOR_RESPONSE_BYTES = 1024 * 1024;
 
 const STATUS_KINDS: Readonly<Record<number, ConnectorErrorKind>> = {
   400: 'invalid',

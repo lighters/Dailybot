@@ -39,7 +39,7 @@ const SNIPPET_AFTER = 140;
 const DAY_MS = 86_400_000;
 const NO_CONVERSATION_HIT = '这个助手以前的聊天里没有找到相关内容；请如实告诉用户没有记录，不要猜测。';
 const CONVERSATION_SEARCH_CHAT_ONLY = '只能在用户的聊天里检索以前的聊天';
-export interface ConversationSearch { query: string; from?: string; to?: string }
+interface ConversationSearch { query: string; from?: string; to?: string }
 /** `source`: the "user" text was a plan's prompt or a hand-off, not something the user typed then. */
 interface ConversationHit {
   messageId: string; role: 'user' | 'assistant'; createdAt: string; snippet: string; source?: 'routine' | 'delegation';

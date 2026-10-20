@@ -14,7 +14,7 @@ import { frozenConnectorGrants, type ConnectorService } from './service.js';
 export const EXTERNAL_ACTION = 'external-action';
 const PROPOSAL = 'action-proposal';
 
-export type ExternalActionStatus = 'sending' | 'succeeded' | 'failed' | 'outcome_unknown' | 'not_sent';
+type ExternalActionStatus = 'sending' | 'succeeded' | 'failed' | 'outcome_unknown' | 'not_sent';
 
 /**
  * One confirmed write to an outside service. It is saved before the request goes out, so a crash mid-send leaves a
@@ -44,7 +44,7 @@ export const RECONCILE_SETTLE_MS = 60_000;
 const DEFINITE: ReadonlySet<ConnectorErrorKind> = new Set(['needs_reauth', 'forbidden', 'not_found', 'invalid', 'rate_limited']);
 const NOT_SENT = '核对后确认没有发送成功，可以让助手重新发起';
 
-export interface ConnectorWriteArgs {
+interface ConnectorWriteArgs {
   connectorId: string;
   tool: string;
   repo: string;
@@ -52,7 +52,7 @@ export interface ConnectorWriteArgs {
 }
 
 /** The card's args as saved by the write tool; anything else is refused rather than sent. */
-export function writeArgs(proposal: ActionProposal): ConnectorWriteArgs {
+function writeArgs(proposal: ActionProposal): ConnectorWriteArgs {
   const value = asRecord(proposal.args);
   const parsed = {
     connectorId: asString(value.connectorId),

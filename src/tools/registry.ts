@@ -7,7 +7,7 @@ import type { TaskRecord } from '../contracts/domain.js';
  * through the action guard; `local_exec` changes the user's machine and goes through the computer approval cards;
  * `external_send` writes to an outside service and only ever creates a card that the external action protocol sends.
  */
-export type ToolEffect = 'read' | 'internal_write' | 'local_exec' | 'external_send';
+type ToolEffect = 'read' | 'internal_write' | 'local_exec' | 'external_send';
 type ToolOrigin = 'chat' | 'routine' | 'delegation';
 
 export interface ToolSpec {
@@ -61,7 +61,7 @@ export const TOOL_SPECS: readonly ToolSpec[] = [
   { name: 'propose_skill', label: '写技能草稿', effect: 'internal_write', origins: USER_CHAT, runs: 'live' },
 ];
 
-export function connectorToolSpecs(plugins: readonly ConnectorPlugin[]): ToolSpec[] {
+function connectorToolSpecs(plugins: readonly ConnectorPlugin[]): ToolSpec[] {
   return plugins.flatMap(({ manifest, readTools, writeTools }) => [
     ...readTools.map((tool): ToolSpec => ({
       name: tool.name, label: tool.label, effect: 'read', origins: ANY_ORIGIN, runs: 'any',

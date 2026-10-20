@@ -10,7 +10,7 @@ import type { ExecutorPort } from './executor.js';
 import { flagCommand, type RiskPaths } from './risk.js';
 import { readComputerSettings, updateComputerSettings } from './settings.js';
 
-export const COMMANDS_PER_RUN = 8;
+const COMMANDS_PER_RUN = 8;
 export const UNATTENDED_APPROVAL_MS = 600_000;
 const COMMAND_MAX_LENGTH = 4_000;
 const REASON_MAX_LENGTH = 200;
@@ -21,7 +21,7 @@ const INVISIBLE = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u200b-\u200f\u202a-\
 /** `ps` reports start times to the second; a recorded pid is ours only if it started this close to the row. */
 const PROCESS_START_TOLERANCE_MS = 2_000;
 
-export const COMMAND_ERRORS = {
+const COMMAND_ERRORS = {
   off: '本机执行已关闭，可在设置 → 电脑中打开',
   cwd: '工作目录必须在你的主目录内',
   limit: '本次任务的命令次数已用完',
@@ -46,7 +46,7 @@ export interface CommandToolResult {
   error?: string;
 }
 
-export interface ComputerDependencies {
+interface ComputerDependencies {
   store: ProductStore;
   tasks: { get(id: string): TaskRecord };
   executor: ExecutorPort;

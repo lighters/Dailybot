@@ -4,7 +4,7 @@ import { GATEWAY_DB_FILE } from './admin.js';
 import { createGatewayServer } from './server.js';
 import { GatewayStore } from './store.js';
 
-export const UPSTREAM_URL = 'https://api.minimaxi.com/anthropic';
+const UPSTREAM_URL = 'https://api.minimaxi.com/anthropic';
 const DEFAULT_PORT = 8787;
 const DEFAULT_HOST = '127.0.0.1';
 const MAX_PORT = 65535;
