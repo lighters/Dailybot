@@ -1149,9 +1149,10 @@ details.task-steps-timeline[open]>.task-steps-summary{margin-bottom:4px}
   -webkit-app-region:drag;
 }
 :root[data-shell="desktop"] .sidebar{padding-top:calc(20px + var(--titlebar))}
+:root[data-shell="desktop"] .side-panel{margin-top:var(--titlebar)}
 :root[data-shell="desktop"] .chat-header{height:calc(56px + var(--titlebar));padding-top:var(--titlebar)}
 @media(max-width:800px){
-  :root[data-shell="desktop"] .side-panel{top:calc(56px + var(--titlebar))}
+  :root[data-shell="desktop"] .side-panel{top:calc(56px + var(--titlebar));margin-top:0}
 }
 
 /* Settings (Grok Bot's settings window): left nav, right pane of grouped cards; one row = title, hint, control. */
