@@ -35,8 +35,19 @@ pnpm check --base 945840f                                # 必须全绿：云端
 
 - `pnpm build && pnpm payload`，然后在临时 HOME 下 `pnpm desktop:dev`：启动页依次显示“正在检查后台服务…”“正在等待宿主就绪…”再进入网页；菜单栏十项齐全；⌘, 打开设置；关窗后从 Dock 恢复；聊天里的外部链接用系统浏览器打开。
 - Electron 44 的 `will-navigate` 带有 `event.url`；`loadURL` 不触发 `will-navigate`；菜单栏左键直接弹出菜单。
-- 宿主页面加载失败时：启动页保留并显示重试按钮（已知：此时菜单栏宿主状态显示“异常”，即使宿主在运行）。
-- 下载的版本与确认的版本不一致时，更新被拒绝且不写更新记录（`update-downloaded` 的版本由 `electron-updater.ts` 捕获，云端无法测）。
+- **下载版本的捕获**（`electron-updater.ts` 从 `update-downloaded` 取版本）：
+  - 正常更新到 X：进度依次经过下载、校验、停止后台服务、备份、安装；`pending-update.json` 写的是 X；重启后是 X。
+  - 已缓存 zip 时重新接受 X（失败或不一致之后再试）也能继续。
+  - 版本漂移：打开 X 的提示，发布 Y，点菜单栏“检查更新”，再接受 X。期望提示“更新失败：下载的版本与确认的版本不一致，请重新检查更新”，没有更新记录、新快照和 previous-app，`update-result.json` 为 ApplyFailed，宿主照常运行。如果手动检查会直接把提示换成 Y，就记下这条路径在界面上走不到。
+- **安装错误监听**：
+  - 正常安装：退出并重启，不弹失败框。
+  - 下载中途断网：显示“下载更新失败”，没有主进程崩溃对话框；之后重试不会一到安装就失败。
+  - 用另一个签名身份签的 zip 让 Squirrel 失败：弹安装失败，旧版本继续运行，宿主已重启，`update-result.json` 为 ApplyFailed，不出现“A JavaScript error occurred in the main process”。
+- **页面加载失败**：
+  - 正常启动时启动页要等宿主页面渲染后才消失，中间不闪白页或错误页。
+  - 失败情形：宿主起来后用一个桩服务替换端口上的监听，让 `/api/health` 返回 ok 和真实 instance、`/` 直接断开连接。期望启动页保留并显示“无法打开 Dailybot 页面”和重试；`client.log` 里有 `a window page did not load` 且不含 URL；不投递通知。恢复宿主后点重试，页面打开，菜单栏变为“运行中”。
+  - 已知：此时菜单栏宿主状态显示“异常”，即使宿主在运行；HTTP 404/500 不会走这条路径。
+- 已知的小问题，验收时留意：一次已经在进行的检查如果恰好在安装阶段报错，会被当作安装失败（概率很低）；`client.log` 不轮转。
 - 发布构建（不发布）：`DAILYBOT_VERSION=0.20261021.99 pnpm build && pnpm payload`，再执行 `release.ts` 里同样的 `electron-builder … --publish never` 命令。确认：
   - 产物名与 `scripts/release/bridge.ts` 的 `expectedAssets` 一致（`Dailybot-<v>-arm64.dmg`、`Dailybot-<v>-arm64-mac.zip`、`.blockmap`、`latest-mac.yml`），输出目录是 `mac-arm64`；不一致就改代码和测试。
   - `--publish never` 仍然生成 `latest-mac.yml`，且其中带有发布说明（`releaseInfo.releaseNotesFile`）；用这份真实文件替换 `latestMacMatches` 的测试夹具。
@@ -65,4 +76,25 @@ pnpm check --base 945840f                                # 必须全绿：云端
 
 ## 云端做过的裁决
 
-完整列表在交接时一并给出（见该 session 的最终说明）；会影响 Mac 步骤的已写进上面各节。
+按做出的先后排列，每条后面是判断错了的代价。会影响 Mac 步骤的已写进上面各节。
+
+1. 先做云端能做的任务、再跑探针（用户指定）。代价：探针 1/2 不通过时，electron-updater 适配（任务 7）和打包配置（任务 13）要返工；纯模块保留。
+2. 在 `main-gtt5m8` 上开发，不用设计里写的 `feat/electron-shell`。代价：只有分支名不同。
+3. 云端 `pnpm test` 有 6 个与容器有关的失败（root 用户、进程组、系统网络传输），任务验收时只允许这 6 个失败。代价：这些文件里真正的回归会被掩盖，所以合入前必须在 Mac 上跑全量 `pnpm check`。
+4. 宿主报错进入界面前统一经过 `hostErrorText`，只显示 `ServiceError` 的中文文案，其余显示固定文案。代价：漏掉的路径可能显示 launchctl 输出（其中可能有路径）。
+5. 回滚时 `open -n` 失败，会重新申请单实例锁。代价：否则停机窗口里可能启动第二个外壳。
+6. `unknown` 权限下也显示“打开系统设置”链接。代价：设置页多一个链接。
+7. 关闭“退出时自动安装”，`quitAndInstall` 改为可等待，出错走安装失败路径（清记录、重启宿主）。代价：多一条等待路径，不影响数据。
+8. 发布说明经 `releaseInfo.releaseNotesFile` 写进 `latest-mac.yml`，因为私有仓库模式读不到 Release 正文。代价：写不进去时提示窗没有摘要。
+9. 检查前先带令牌请求 `releases/latest` 并按状态分类，以区分令牌失效、断网和没有版本。代价：每次检查多一次请求。
+10. 已打开的提示窗再次被请求时聚焦，不重复打开。
+11. 未打包运行或必须先移动的副本不启用更新：不建控制器、不读令牌、不碰更新记录，手动检查显示“只有从“应用程序”打开的 Dailybot 才能更新”。代价：开发时看不到更新流程。
+12. 拖动条同时写 `app-region` 和 `-webkit-app-region`。代价：多一行 CSS。
+13. 任务 12 第一轮的“右栏被拖动条压住”判断有误，修复已回退，代码回到审阅过的状态。代价：无。
+14. 打包暂用 `hardenedRuntime: false`、不加 entitlements，产物名用 electron-builder 默认值，等探针 1 和首次构建确认。代价：探针或首次构建后改配置。
+15. 不 squash `4a8d999`（单独检出时测试不过），因为已推送且不擅自改写历史；合入时可 squash merge。代价：分支上有一个不可二分的提交。
+16. `node:sqlite` 留给探针 3 验证，失败就在 `host-lock.ts` 里延迟加载。代价：失败前外壳起不来。
+17. ShipIt 失败的提示沿用 Rust 行为（只发通知），在任务 14 里改设计文案。代价：验收第 4 项需要改写。
+18. 更正“Tauri 仍可构建”：`desktop/ui`、图标已移动，`release.ts` 不再构建 Tauri，退回需执行第 3 节的 `git checkout`。
+19. `desktop:dev` 暂不自动设置载荷路径，改为在临时 HOME 下运行，写进 runbook。代价：在那之前 dev 会显示“找不到应用内的宿主文件”。
+20. 保留以下小问题，不再修：页面加载失败时菜单栏显示“异常”；进行中的检查恰在安装阶段报错会被当作安装失败；`client.log` 不轮转；`autoUpdater` 依赖 electron-updater 自带的 error 监听。各自的验证方法见第 2 节。
