@@ -29,7 +29,7 @@
 
 ## 验证
 
-- 发布前回归：`pnpm recovery:drill`（隔离目录，4 个阶段 SIGKILL 后恢复）全部通过；旧的 `e2e.mjs`（F1–F5）、`e2e-message-actions`、`e2e-memory`、`e2e-results`、`e2e-skills` 在隔离宿主上全部通过；`e2e-multi-delegation` 夜里一次未复现的失败，之后在 5 个全新宿主上连续通过（共 10 次 9 通过）。
+- 发布前回归：`pnpm recovery:drill`（隔离目录，4 个阶段 SIGKILL 后恢复）全部通过；旧的 `e2e.mjs`（F1–F5）、`e2e-message-actions`、`e2e-memory`、`e2e-results`、`e2e-skills` 在隔离宿主上全部通过；`e2e-multi-delegation` 夜里一次未复现的失败，之后在 5 个全新宿主上连续通过（共 10 次 9 通过）。第二轮回归：`e2e-rail`、`e2e-search-settings`、`e2e-result-library`、`e2e-routine`、`e2e-docs`、`e2e-attach` 通过；`e2e-unbind`、`e2e-select` 排在 `e2e-routine` 之后失败、各自在全新宿主上单独运行通过（脚本默认只有一个带来源的计划，属于运行顺序问题，不是回归）；`e2e-inbox` 需要“两个计划已经到点运行过”的宿主，普通种子不满足，在今晚开工前的构建上同样失败，不适用。
 
 - `pnpm check`：通过（代码规则、typecheck、Tests 1442 passed、构建）。
 - 技能编辑器：`e2e-skill-editor`、`e2e-ia`（3 个宽度，[ia-e2e.json](../../outputs/skill-editor-20261021/ia-e2e.json)）、`e2e-sweep`（[sweep-20261021.json](../../outputs/skill-editor-20261021/sweep-20261021.json)）在隔离宿主上通过。
