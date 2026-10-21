@@ -681,6 +681,10 @@ export function App() {
       if (event.key !== 'Escape') return;
       // An open dialog takes this Escape for itself; the panel and menus behind it stay as they were.
       if (document.querySelector('[aria-modal="true"]')) return;
+      // The + menu's tools go away with this Escape; the keyboard goes back to the + that opened them.
+      if (document.activeElement?.closest('.delegation-picker, .starter-chips')) {
+        document.querySelector<HTMLElement>('.composer-plus')?.focus();
+      }
       setMobileNav(false); setPanel(undefined); setDelegationOpen(false); setStartersOpen(false);
       setChooserOpen(false);
     };
@@ -885,8 +889,9 @@ export function App() {
         )}
         {startersOpen && current?.status === 'active' && (
           <div className="starter-chips" aria-label="常用任务">
-            {startersFor(current).map(starter => (
-              <button key={starter.label} onClick={() => { insertDraft(starter.draft); setStartersOpen(false); }}>
+            {startersFor(current).map((starter, index) => (
+              // Opened from the + menu: the keyboard starts on the first task rather than back on the + button.
+              <button key={starter.label} autoFocus={index === 0} onClick={() => { insertDraft(starter.draft); setStartersOpen(false); }}>
                 <Icon name={starter.icon}/>{starter.label}
               </button>
             ))}

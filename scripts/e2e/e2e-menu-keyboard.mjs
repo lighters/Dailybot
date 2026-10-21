@@ -33,6 +33,22 @@ for (const [menu, trigger] of [['composer', '添加资料、常用任务或交�
   results[menu] = { opened, closed };
   if (opened.role !== 'menuitem' || !closed.label?.startsWith(trigger)) failures.push(menu);
 }
+// The + menu's 交给助手 and 常用任务 open tools the keyboard lands in, and Escape brings it back to the +.
+for (const [item, tool] of [['交给助手', '.delegation-picker'], ['常用任务', '.starter-chips']]) {
+  await page.goto(base);
+  await page.waitForSelector('.bot-item');
+  await page.focus('.composer-plus');
+  await page.keyboard.press('Enter');
+  await page.locator('[role="menuitem"]', { hasText: item }).focus();
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(300);
+  const inside = await page.evaluate(selector => Boolean(document.activeElement?.closest(selector)), tool);
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(200);
+  const back = await focused();
+  results[item] = { inside, back };
+  if (!inside || !back.label?.startsWith('添加资料')) failures.push(item);
+}
 await browser.close();
 writeFileSync(`${out}/menu-keyboard-e2e-20261022.json`, `${JSON.stringify({ results, failures }, null, 2)}\n`);
 console.log(JSON.stringify({ results, failures }));

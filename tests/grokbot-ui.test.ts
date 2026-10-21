@@ -139,7 +139,13 @@ describe('main assistant delegation presentation', () => {
     expect(html).toContain(`查看 ${specialist.name} 的成果`);
     expect(html).toContain('/api/tasks/child/artifact'); expect(html).not.toContain('主助手已汇总');
     const picker = renderToStaticMarkup(createElement(DelegationPicker, { bots: [specialist], draft: '整理材料目标', busy: false, async onSend() { return true; }, onClose() {} }));
-    expect(picker).toContain('整理材料目标'); expect(picker).toContain('资料助手'); expect(picker).toContain('aria-label="交给专业 Bot"'); expect(picker).toContain('只分享本轮资料快照，不发送整段聊天');
+    expect(picker).toContain('整理材料目标'); expect(picker).toContain('资料助手');
+    expect(picker).toContain('aria-label="交给助手"');
+    // Named as the + menu item that opens it, and the keyboard lands in it.
+    expect(picker).toContain('<strong>交给助手</strong>');
+    expect(picker).not.toContain('交给 Bot');
+    expect(picker).toContain('autofocus=""');
+    expect(picker).toContain('只分享本轮资料快照，不发送整段聊天');
   });
   it('explains name ambiguity while keeping the natural language handoff contract', () => {
     const duplicate = { ...specialist, botId: 'second-specialist', name: ` ${specialist.name} ` };
