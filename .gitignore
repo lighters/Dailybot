@@ -356,3 +356,5 @@ outputs/issue-7-20261021/*
 !outputs/issue-7-20261021/result-smoke.json
 !outputs/issue-7-20261021/result-versions-desktop.png
 !outputs/issue-7-20261021/result-versions-mobile.png
+!outputs/issue-7-20261021/ia-e2e.json
+!outputs/issue-7-20261021/sweep-20261021.json
