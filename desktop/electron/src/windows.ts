@@ -135,14 +135,18 @@ export class ShellWindows {
     return BrowserWindow.getFocusedWindow() !== null;
   }
 
-  openHost(port: number): void {
+  /** The startup page is only removed after the host page loaded; on a failed load it stays to show the error. */
+  async openHost(port: number): Promise<void> {
     const url = hostUrl(port, this.pendingChat);
     this.pendingChat = null;
     this.hostOrigin = new URL(url).origin;
-    this.main.webContents
-      .loadURL(url)
-      .catch(() => this.hooks.log(PAGE_LOAD_FAILED_LOG))
-      .finally(() => this.removeOverlay());
+    try {
+      await this.main.webContents.loadURL(url);
+    } catch (error) {
+      this.hooks.log(PAGE_LOAD_FAILED_LOG);
+      throw error;
+    }
+    this.removeOverlay();
   }
 
   /** A notification click: bring the window forward and, for a single plan result, open its chat. */

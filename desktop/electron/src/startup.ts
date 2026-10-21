@@ -17,6 +17,7 @@ const NOT_READY = '宿主在 30 秒内没有就绪';
 const FOREIGN_HOST =
   '这个端口上运行的是另一个 Dailybot（可能属于这台 Mac 上的其他用户），没有打开它。请重新运行安装，让 Dailybot 换一个端口。';
 const UNHEALTHY = '宿主已启动，但健康检查未通过';
+const PAGE_NOT_OPENED = '无法打开 Dailybot 页面';
 
 export type StartupDecision =
   | { kind: 'ready' }
@@ -46,7 +47,8 @@ export interface StartupPorts {
   confirmTakeover(): Promise<boolean>;
   /** Asks /api/health on the port; another install's host counts as no answer when `instance` names this one. */
   probe(port: number, instance: string | null): Promise<HealthSummary | null>;
-  openHost(port: number): void;
+  /** Loads the host page; rejects when it did not load, and the startup page then stays to offer 重试. */
+  openHost(port: number): Promise<void>;
   onReady(port: number, instance: string | null): void;
   setState(state: HostState): void;
   setHostLabel(label: 'starting' | 'running' | 'stopped' | 'failed'): void;
@@ -71,7 +73,10 @@ async function connect(ports: StartupPorts, port: number, instance: string): Pro
   // Another install's host on this port is never opened: it counts as no answer.
   const answer = await waitHealthy(() => ports.probe(port, instance), HOST_START_TIMEOUT_MS, ports.sleep, ports.now);
   if (answer?.ok) {
-    ports.openHost(port);
+    // The load error may carry the URL; the page only gets the fixed text.
+    await ports.openHost(port).catch(() => {
+      throw new StartupFailure(PAGE_NOT_OPENED);
+    });
     ports.setState({ phase: 'ready' });
     ports.onReady(port, instance);
     return;

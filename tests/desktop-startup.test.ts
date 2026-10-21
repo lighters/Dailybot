@@ -257,7 +257,9 @@ describe('runStartup', () => {
       recover,
       confirmTakeover: async () => true,
       probe: async () => healthy({ instance: current.instance }),
-      openHost: (port) => opened.push(port),
+      openHost: async (port) => {
+        opened.push(port);
+      },
       onReady: (port, instance) => ready.push([port, instance]),
       setState: (state) => states.push(state),
       setHostLabel: (label) => labels.push(label),
@@ -324,6 +326,22 @@ describe('runStartup', () => {
     });
     expect(run.labels.at(-1)).toBe('failed');
     expect(run.opened).toEqual([]);
+  });
+
+  it('fails with a retryable state and does not report ready when the host page cannot be loaded', async () => {
+    const run = harness(status(), {
+      openHost: async () => {
+        throw new Error('ERR_CONNECTION_REFUSED (-102) loading http://127.0.0.1:4317/');
+      },
+    });
+    await runStartup(PAYLOAD, run.ports);
+    expect(run.states.at(-1)).toEqual({
+      phase: 'failed',
+      error: '无法打开 Dailybot 页面',
+      logDir: '/Users/x/Library/Logs/Dailybot',
+    });
+    expect(run.labels.at(-1)).toBe('failed');
+    expect(run.ready).toEqual([]);
   });
 
   it('names another install when a foreign host holds the port', async () => {
