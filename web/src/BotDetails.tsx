@@ -728,7 +728,7 @@ export function BotDetails(props: BotDetailsProps) {
           <div className="panel-row">
                   <span className="panel-row-main">
                     <span className="panel-row-title">允许读取公开网页</span>
-                    <small>打开消息里的链接</small>
+                    <small>搜索网页、打开消息里的链接</small>
                   </span>
                   <button
                     className="switch"

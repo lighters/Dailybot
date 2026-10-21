@@ -172,6 +172,8 @@ test('the settings card lists both services, offers the key form, and names the 
     ...base, state: { ...empty, usage: { today: 3, dailyLimit: 50 } },
   }));
   expect(withUsage).toContain('今天已搜索 3 / 50 次');
+  expect(withUsage).toContain('用你的密钥或模型账号搜索时，也会占用那边的额度');
+  expect(withUsage).not.toContain('每次搜索都占用你在服务商的额度');
   expect(withUsage).toContain('aria-label="每日联网搜索上限"');
   expect(connected).toContain('断开');
 });

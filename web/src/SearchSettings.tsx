@@ -44,7 +44,7 @@ function DailyLimit({ usage, busy, onLimit }: {
     >
       <div className="settings-row-text">
         <strong>每日上限</strong>
-        <small>今天已搜索 {usage.today} / {usage.dailyLimit} 次；每次搜索都占用你在服务商的额度</small>
+        <small>今天已搜索 {usage.today} / {usage.dailyLimit} 次；用你的密钥或模型账号搜索时，也会占用那边的额度</small>
       </div>
       <div className="settings-row-control">
         <input
