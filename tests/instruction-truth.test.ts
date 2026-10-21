@@ -70,7 +70,7 @@ test('an empty tool list is stated instead of implying hidden tools', () => {
 });
 
 test('web reading that is off is named with the place to turn it on', () => {
-  const task = chatTask('帮我找全国眼科学协会');
+  const task = { ...chatTask('帮我找全国眼科学协会'), capabilities: { web: false } };
   const text = buildConversationInstructions({ ...BASE, task, toolNames: [] });
   expect(text).toContain('读取公开网页未开启');
   expect(text).toContain('助手详情');

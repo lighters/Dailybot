@@ -35,12 +35,23 @@ async function searchStatus(app: Application) {
   if (!app.searchChain) return { state: 'available' as const, provider: provider.id };
   const active = await app.searchChain.active();
   const lastOutcome = app.searchChain.lastOutcome();
-  return { state: 'available' as const, ...active, ...(lastOutcome ? { lastOutcome } : {}) };
+  const failing = app.searchChain.failing();
+  return {
+    state: 'available' as const,
+    ...active,
+    ...(lastOutcome ? { lastOutcome } : {}),
+    ...(failing.length ? { failing } : {}),
+  };
 }
 
 async function searchState(app: Application) {
   const active = app.searchChain ? await app.searchChain.active() : null;
-  return { ...app.webSearch.describe(), active, lastOutcome: app.searchChain?.lastOutcome() ?? null };
+  return {
+    ...app.webSearch.describe(),
+    active,
+    lastOutcome: app.searchChain?.lastOutcome() ?? null,
+    failing: app.searchChain?.failing() ?? [],
+  };
 }
 const CALLBACK_URL_MAX_LENGTH = 8000;
 const LOGIN_BODY_SCHEMA = {

@@ -17,6 +17,9 @@ import { FauxSearchProvider } from '../src/connectors/search.js';
 import type { SearchFetch } from '../src/connectors/web-search.js';
 import type { BotDefinition, TaskRecord } from '../src/contracts/domain.js';
 import { classifyTask, ROUTING_POLICY_VERSION } from '../src/models/routing/policy.js';
+import { ProductStore } from '../src/storage/product-store.js';
+import { BotService } from '../src/bots/service.js';
+import { TaskService } from '../src/tasks/service.js';
 
 const WAIT_MS = 10_000;
 const ZERO_COST = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
@@ -94,6 +97,18 @@ test('a new bot and an old bot without a record have web on', async () => {
   expect(application.capabilities.get(created.botId).web).toBe(true);
 });
 
+test('a task admitted without the capability service uses the same web default', () => {
+  const store = new ProductStore(join(dir, 'bare.sqlite'));
+  try {
+    const bots = new BotService(store);
+    const bot = bots.create({ name: '裸助手', purpose: '测试' }, 'wr-bare').bot;
+    const task = new TaskService(store, bots, 10, 0).send(bot.botId, '你好', 'wr-bare-send');
+    expect(task.capabilities?.web).toBe(true);
+  } finally {
+    store.close();
+  }
+});
+
 test('explicit off survives the new default', async () => {
   const application = await open();
   const botId = mainBot(application).botId;
@@ -136,10 +151,30 @@ test('GET /api/status reports the active search provider', async () => {
   expect(res.json().webSearch).toEqual({
     state: 'available',
     provider: 'exa',
-    name: 'Exa 公共搜索（免费，境外服务）',
+    name: 'Exa 公共搜索（免费，境外服务，需要能访问外网）',
   });
   const search = await server.inject({ method: 'GET', url: '/api/search' });
-  expect(search.json().active).toEqual({ provider: 'exa', name: 'Exa 公共搜索（免费，境外服务）' });
+  expect(search.json().active).toEqual({ provider: 'exa', name: 'Exa 公共搜索（免费，境外服务，需要能访问外网）' });
+});
+
+test('when every search provider fails, the model is told why in Chinese', async () => {
+  const handle = fake();
+  const results: string[] = [];
+  handle.appendResponses([
+    call('web_search', { query: 'minimax M3.1 Flash' }, 's9'),
+    async context => {
+      const last = context.messages.at(-1);
+      results.push(last && last.role === 'toolResult' ? JSON.stringify(last.content) : '');
+      return fauxAssistantMessage(fauxText('现在无法联网搜索'));
+    },
+  ]);
+  const offline: SearchFetch = async () => {
+    throw new TypeError('fetch failed');
+  };
+  const application = await open({ handle, searchFetch: offline });
+  await send(application, mainBot(application).botId, '帮我对比下两个新模型');
+  expect(results[0]).toContain('现在无法联网搜索');
+  expect(results[0]).not.toContain('Capability unavailable');
 });
 
 test('a research turn searches, fetches and cites', async () => {

@@ -224,9 +224,12 @@ export function BotDetails(props: BotDetailsProps) {
           if (active) setCapabilities(value);
         })
         .catch(() => {});
-      api<{ webSearch?: WebSearchStatus }>('/api/status')
+      api<{ webSearch?: WebSearchStatus & { lastOutcome?: { state: string } } }>('/api/status')
         .then(value => {
-          if (active && value.webSearch) setWebSearchStatus(value.webSearch);
+          if (active && value.webSearch) {
+            const lastFailed = value.webSearch.lastOutcome?.state === 'failed';
+            setWebSearchStatus({ ...value.webSearch, lastFailed });
+          }
         })
         .catch(() => {});
     };

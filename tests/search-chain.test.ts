@@ -170,13 +170,39 @@ describe('SearchChain', () => {
     expect(hosts()).toEqual(['api.minimaxi.com', 'mcp.exa.ai']);
   });
 
-  it('all providers failing throws 搜索服务暂时不可用', async () => {
+  it('with only Exa and Exa unreachable, the error says what to connect', async () => {
     overrides['mcp.exa.ai'] = () => {
       throw new TypeError('fetch failed');
     };
     const searcher = chain();
-    await expect(searcher.search('q', { limit: 5 })).rejects.toThrow('搜索服务暂时不可用');
+    await expect(searcher.search('q', { limit: 5 })).rejects.toThrow(
+      '现在无法联网搜索：没有连接 MiniMax 或智谱模型账号，Exa 公共搜索也连不上。'
+    );
     expect(searcher.lastOutcome()).toMatchObject({ state: 'failed', provider: 'exa' });
+    expect(searcher.failing()).toEqual(['exa']);
+  });
+
+  it('with a model account configured, all failing says to try again later', async () => {
+    creds['minimax-cn'] = { type: 'api_key', key: KEY };
+    overrides['api.minimaxi.com'] = () => json({}, 500);
+    overrides['mcp.exa.ai'] = () => json({}, 503);
+    const searcher = chain();
+    await expect(searcher.search('q', { limit: 5 })).rejects.toThrow('搜索服务暂时都不可用，请稍后再试。');
+    expect(searcher.failing()).toEqual(['minimax', 'exa']);
+  });
+
+  it('drops links longer than 2000 characters', async () => {
+    creds['minimax-cn'] = { type: 'api_key', key: KEY };
+    overrides['api.minimaxi.com'] = () =>
+      json({
+        organic: [
+          { title: 'long', link: `https://m.example/${'a'.repeat(2001)}`, snippet: 's' },
+          { title: 'ok', link: 'https://m.example/ok', snippet: 's' },
+        ],
+        base_resp: { status_code: 0 },
+      });
+    const hits = await chain().search('q', { limit: 5 });
+    expect(hits.map(h => h.title)).toEqual(['ok']);
   });
 
   it('errors never contain the key', async () => {
@@ -205,7 +231,7 @@ describe('SearchChain', () => {
   });
 
   it('active() reports the first usable provider and its name', async () => {
-    expect(await chain().active()).toEqual({ provider: 'exa', name: 'Exa 公共搜索（免费，境外服务）' });
+    expect(await chain().active()).toEqual({ provider: 'exa', name: 'Exa 公共搜索（免费，境外服务，需要能访问外网）' });
     creds['zai'] = { type: 'api_key', key: 'z' };
     expect(await chain().active()).toEqual({ provider: 'zhipu', name: '智谱（已连接的模型账号）' });
     creds['minimax-cn'] = { type: 'api_key', key: KEY };

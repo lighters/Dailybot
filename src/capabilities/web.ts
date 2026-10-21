@@ -212,10 +212,12 @@ export class WebCapability implements WebCapabilityPort {
       let hits;
       try {
         hits = await this.searchProvider.search(query.trim(), { limit: 5, signal });
-      } catch {
+      } catch (error) {
         this.store.db
           .prepare('UPDATE capability_calls SET status = ? WHERE id = ?')
           .run('failed', callId);
+        // Search services fail with fixed Chinese copy (never a key), which tells the user what to fix.
+        if (error instanceof AppError) throw error;
         return unavailable();
       }
 

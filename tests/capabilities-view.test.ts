@@ -7,7 +7,7 @@ function states(list: ReturnType<typeof capabilityList>) {
 
 describe('capability list', () => {
   it('says what a Bot can do now, what needs turning on, and what is not connected', () => {
-    const exa = { state: 'available' as const, name: 'Exa 公共搜索（免费，境外服务）' };
+    const exa = { state: 'available' as const, name: 'Exa 公共搜索（免费，境外服务，需要能访问外网）' };
     const off = states(capabilityList({ web: false, webSearch: exa, isMain: false }));
     expect(off).toMatchObject({
       '整理、写作和总结': 'available',
@@ -22,8 +22,13 @@ describe('capability list', () => {
     const on = capabilityList({ web: true, webSearch: exa, isMain: true });
     expect(states(on)['读取你给出的网页']).toBe('available');
     expect(states(on)['搜索网页']).toBe('available');
-    expect(on.find(item => item.label === '搜索网页')?.note).toBe('使用 Exa 公共搜索（免费，境外服务）');
+    expect(on.find(item => item.label === '搜索网页')?.note).toBe('使用 Exa 公共搜索（免费，境外服务，需要能访问外网）');
     expect(states(on)['交给专业 Bot']).toBe('available');
+
+    const failed = capabilityList({ web: true, webSearch: { ...exa, lastFailed: true }, isMain: false });
+    expect(failed.find(item => item.label === '搜索网页')?.note).toBe(
+      '使用 Exa 公共搜索（免费，境外服务，需要能访问外网）（上次搜索没有成功）'
+    );
 
     const none = capabilityList({ web: true, webSearch: { state: 'unavailable' }, isMain: false });
     expect(none.find(item => item.label === '搜索网页')).toEqual({

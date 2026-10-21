@@ -15,11 +15,16 @@ const BUILTIN_SEARCH_TIMEOUT_MS = 10_000;
 const SEARCH_PROVIDER_COOLDOWN_MS = 600_000;
 const ZHIPU_QUERY_MAX = 70;
 const FAILED = '搜索服务暂时不可用';
+// The model relays these to the user, so each says what is wrong and what the user can do.
+const UNREACHABLE =
+  '现在无法联网搜索：没有连接 MiniMax 或智谱模型账号，Exa 公共搜索也连不上。' +
+  '可以在设置 → 连接里连接 MiniMax 或智谱模型账号，或者确认这台电脑能访问外网。';
+const ALL_FAILED = '搜索服务暂时都不可用，请稍后再试。';
 
 const NAMES: Record<Exclude<ChainProviderId, 'user'>, string> = {
   minimax: 'MiniMax（已连接的模型账号）',
   zhipu: '智谱（已连接的模型账号）',
-  exa: 'Exa 公共搜索（免费，境外服务）',
+  exa: 'Exa 公共搜索（免费，境外服务，需要能访问外网）',
 };
 
 // Each model account searches on its own vendor's host; the first connected one in this order is used.
@@ -138,6 +143,12 @@ export class SearchChain implements SearchProvider {
     return this.outcome;
   }
 
+  /** Providers skipped right now because they failed recently, in chain order. */
+  failing(): ChainProviderId[] {
+    const order: ChainProviderId[] = ['user', 'minimax', 'zhipu', 'exa'];
+    return order.filter(provider => this.coolingDown(provider));
+  }
+
   async active(): Promise<{ provider: ChainProviderId; name: string }> {
     for (const provider of await this.usable()) {
       if (this.coolingDown(provider)) continue;
@@ -149,7 +160,8 @@ export class SearchChain implements SearchProvider {
   }
 
   async search(query: string, options: { limit: number; signal?: AbortSignal }): Promise<SearchHit[]> {
-    for (const provider of await this.usable()) {
+    const usable = await this.usable();
+    for (const provider of usable) {
       if (this.coolingDown(provider)) continue;
       try {
         const hits = await this.run(provider, query, options);
@@ -161,7 +173,7 @@ export class SearchChain implements SearchProvider {
         this.failedAt.set(provider, this.now());
       }
     }
-    throw new AppError(FAILED, 502);
+    throw new AppError(usable.length === 1 ? UNREACHABLE : ALL_FAILED, 502);
   }
 
   private record(state: SearchOutcome['state'], provider: ChainProviderId): void {
