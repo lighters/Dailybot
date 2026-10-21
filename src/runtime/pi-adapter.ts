@@ -31,7 +31,7 @@ import { WorkspaceService } from '../bots/workspace.js';
 import { fauxRoutineArgs } from '../routines/faux.js';
 import { HandoffService } from '../tasks/handoff.js';
 import { MAX_DELEGATIONS, fauxDelegationArgs } from '../bots/delegation-intent.js';
-import { decideAction, type GuardedAction } from '../bots/action-guard.js';
+import { INSTRUCTION_LIMITS, decideAction, type GuardedAction } from '../bots/action-guard.js';
 import { ProposalService, proposalSummary } from '../tasks/proposals.js';
 import { buildConversationInstructions, buildModelInput } from './instructions.js';
 import { visibleReplyText } from './reply-text.js';
@@ -297,8 +297,7 @@ export class PiAdapter implements RuntimePort {
         name: Type.String({ minLength: 1, maxLength: 60 }),
         purpose: Type.String({ minLength: 1, maxLength: 2000 }),
         instruction: Type.String({
-          minLength: 2,
-          maxLength: 500,
+          ...INSTRUCTION_LIMITS,
           description: '逐字摘自本轮用户消息中要求此动作的原文',
         }),
       }),
@@ -404,8 +403,7 @@ export class PiAdapter implements RuntimePort {
           ])
         ),
         instruction: Type.String({
-          minLength: 2,
-          maxLength: 500,
+          ...INSTRUCTION_LIMITS,
           description: '逐字摘自本轮用户消息中要求此动作的原文',
         }),
       }),
@@ -472,8 +470,7 @@ export class PiAdapter implements RuntimePort {
           { minItems: 1, maxItems: MAX_DELEGATIONS }
         ),
         instruction: Type.String({
-          minLength: 2,
-          maxLength: 500,
+          ...INSTRUCTION_LIMITS,
           description: '逐字摘自本轮用户消息中要求此动作的原文',
         }),
       }),

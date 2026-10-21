@@ -64,6 +64,9 @@ function normalizeQuoted(text: string): string {
     .toLowerCase();
 }
 
+/** Shared by every tool schema's `instruction`: the words quoted from this turn's user message. */
+export const INSTRUCTION_LIMITS = { minLength: 2, maxLength: 500 } as const;
+
 export function instructionBound(prompt: string, instruction: string): boolean {
   const normPrompt = normalizeQuoted(prompt);
   const normInst = normalizeQuoted(instruction);
