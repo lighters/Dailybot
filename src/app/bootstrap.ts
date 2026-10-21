@@ -207,6 +207,8 @@ export async function openApplication(options: AppOptions) {
       recallMessage: async (botId: string, messageId: string) => {
         const result = tasks.recall(botId, messageId);
         if (result.cancel && result.task) await dispatcher.cancel(result.task.taskId);
+        // Each stop is already saved; one that throws must not keep the others running until a restart.
+        await Promise.allSettled(result.alsoStop.map(taskId => dispatcher.cancel(taskId)));
         return { message: result.message, task: result.task && tasks.get(result.task.taskId) };
       },
       archiveBot,

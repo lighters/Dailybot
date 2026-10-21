@@ -528,7 +528,7 @@ export class TaskService {
    * Recalls a message the user typed. The recall and, for a task still in progress, its cancellation intent are
    * saved together; the caller then lets the dispatcher stop the run. Nothing the task already did is undone.
    */
-  recall(botId: string, messageId: string): { message: ChatMessage; task?: TaskRecord; cancel: boolean } {
+  recall(botId: string, messageId: string): { message: ChatMessage; task?: TaskRecord; cancel: boolean; alsoStop: string[] } {
     return this.store.transaction(() => {
       const message = this.store.messageById(messageId);
       if (!message || message.botId !== botId) throw new AppError('消息不存在', 404);
@@ -539,21 +539,56 @@ export class TaskService {
       }
       const recalledAt = this.store.recallMessage(messageId, botId, task?.taskId, new Date().toISOString());
       const cancel = Boolean(task && ['queued', 'running'].includes(task.status));
+      const recalledIds = new Set([messageId]);
+      const alsoStop: string[] = [];
       if (task) {
-        if (!task.messageRecalledAt) this.patch(task.taskId, { messageRecalledAt: recalledAt });
-        if (cancel) this.markCancelling(task.taskId);
-        this.scrubProposals(task);
-        this.retireQuestions(task, true);
+        this.recallTask(task, recalledAt, recalledIds);
+        // An answered card's follow-up repeats this request word for word, and a reply retry answers it; both go
+        // with it, as do their own follow-ups.
+        for (const derived of this.derivedTasks(task)) {
+          if (['queued', 'running'].includes(derived.status)) alsoStop.push(derived.taskId);
+          for (const own of this.store.chat(botId).filter(m => m.taskId === derived.taskId && m.role === 'user')) {
+            this.store.recallMessage(own.id, botId, derived.taskId, recalledAt);
+            recalledIds.add(own.id);
+          }
+          this.recallTask(derived, recalledAt, recalledIds);
+        }
       }
-      // The reply to a recalled request leaves the model's history with it, so quotes of that reply go too.
-      const replies = task ? this.store.chat(botId).filter(m => m.taskId === task.taskId && m.role === 'assistant') : [];
-      this.scrubQuotes(botId, new Set([messageId, ...replies.map(m => m.id)]), recalledAt);
+      this.scrubQuotes(botId, recalledIds, recalledAt);
       return {
         message: { ...message, content: '', recalledAt },
         ...(task ? { task: this.get(task.taskId) } : {}),
         cancel,
+        alsoStop,
       };
     });
+  }
+  private recallTask(task: TaskRecord, recalledAt: string, recalledIds: Set<string>) {
+    if (!task.messageRecalledAt) this.patch(task.taskId, { messageRecalledAt: recalledAt });
+    if (['queued', 'running'].includes(task.status)) this.markCancelling(task.taskId);
+    this.scrubProposals(task);
+    this.retireQuestions(task, true);
+    // The reply to a recalled request leaves the model's history with it, so quotes of that reply go too.
+    for (const reply of this.store.chat(task.botId).filter(m => m.taskId === task.taskId && m.role === 'assistant')) {
+      recalledIds.add(reply.id);
+    }
+  }
+  /** Tasks started from this one: answers to its question cards, its reply retry, and theirs in turn. */
+  private derivedTasks(task: TaskRecord): TaskRecord[] {
+    const cards = this.store.listWhere<UserQuestion>(QUESTION_KIND, { botId: task.botId });
+    const found = new Map<string, TaskRecord>();
+    const queue = [task];
+    for (let current = queue.shift(); current; current = queue.shift()) {
+      const ids = cards.filter(card => card.taskId === current?.taskId).map(card => card.answerTaskId);
+      if (current.replyRetryTaskId) ids.push(current.replyRetryTaskId);
+      for (const id of ids) {
+        const derived = id && !found.has(id) ? this.store.get<TaskRecord>('task', id) : undefined;
+        if (!derived) continue;
+        found.set(derived.taskId, derived);
+        queue.push(derived);
+      }
+    }
+    return [...found.values()];
   }
   /** 回复 froze the recalled text into every task that quoted it; they lose it with the message, in the same transaction. */
   private scrubQuotes(botId: string, messageIds: Set<string>, recalledAt: string) {

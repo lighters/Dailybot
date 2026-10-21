@@ -399,3 +399,43 @@ test('recalling the answer message takes the answers off the card and off the ta
   expect(presented?.userAnswers).toBeUndefined();
   expect(JSON.stringify(chat)).not.toContain('私人安排');
 });
+
+test('recalling the original request also recalls the answer task that repeats it, and stops it', async () => {
+  const handle = fake();
+  let release = () => {};
+  const blocked = new Promise<void>(resolve => {
+    release = resolve;
+  });
+  handle.appendResponses([
+    call('ask_user', ASK, 'a1'),
+    fauxAssistantMessage(fauxText('请回答卡片。')),
+    async () => {
+      await blocked;
+      return fauxAssistantMessage(fauxText('好的，议程如下。'));
+    },
+  ]);
+  const { application, http } = await open(handle);
+  const bot = mainBot(application);
+  const asked = await send(application, bot.botId, REQUEST);
+  const [card] = await chatQuestions(http, bot.botId);
+  const answered = await http.inject({
+    method: 'POST',
+    url: `/api/questions/${card.questionId}/answer`,
+    payload: { answers: { date: '周三', goal: '私人安排' }, expectedRevision: 1, requestId: 'answer-then-recall' },
+  });
+  const followUpId = answered.json().task.taskId as string;
+  const original = application.tasks.chat(bot.botId).find(m => m.taskId === asked.taskId && m.role === 'user');
+  await application.recallMessage(bot.botId, original!.id);
+  release();
+  await application.waitForTask(followUpId, WAIT_MS);
+
+  const followUp = application.tasks.get(followUpId);
+  expect(followUp.status).toBe('cancelled');
+  expect(followUp.messageRecalledAt).toBeDefined();
+  const answerMessage = application.tasks.chat(bot.botId).find(m => m.taskId === followUpId && m.role === 'user');
+  expect(answerMessage?.recalledAt).toBeDefined();
+  const chat = (await http.inject({ method: 'GET', url: `/api/bots/${bot.botId}/chat` })).json();
+  const text = JSON.stringify(chat);
+  expect(text).not.toContain(REQUEST);
+  expect(text).not.toContain('私人安排');
+});

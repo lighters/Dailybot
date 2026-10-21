@@ -92,6 +92,17 @@ describe('recalling a sent message', () => {
     expect(() => tasks.retryReply(sent.taskId, 'retry-1')).toThrow('这条消息已撤回');
   });
 
+  it('stops a reply retry that is still running when its request is recalled', () => {
+    const sent = tasks.send(botId, '每天九点提醒我写日报', 'send-retry');
+    store.put('task', sent.taskId, {
+      ...tasks.get(sent.taskId), status: 'failed', routineResult: { action: 'create', routineId: 'r1', summary: '已创建' },
+    });
+    const retry = tasks.retryReply(sent.taskId, 'retry-running');
+    const result = tasks.recall(botId, userMessage(sent.taskId).id);
+    expect(result.alsoStop).toEqual([retry.taskId]);
+    expect(tasks.get(retry.taskId)).toMatchObject({ status: 'cancelled', messageRecalledAt: expect.any(String) });
+  });
+
   it('leaves recalled exchanges out of the rolling summary', () => {
     updateContextSettings(store, { autoSummary: true });
     const summaries = new SummaryService(store, tasks, bots);
