@@ -31,7 +31,9 @@ async function inspect(p) {
 
 const results = {};
 for (const [name, viewport] of Object.entries(viewports)) {
-  const ctx = await browser.newContext({ viewport, deviceScaleFactor: 1 });
+  // DAILYBOT_E2E_COLOR_SCHEME=dark repeats the sweep in dark mode; the gate itself runs light.
+  const colorScheme = process.env.DAILYBOT_E2E_COLOR_SCHEME === 'dark' ? 'dark' : 'light';
+  const ctx = await browser.newContext({ viewport, deviceScaleFactor: 1, colorScheme });
   const p = await ctx.newPage();
   const errors = [];
   p.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });

@@ -60,6 +60,8 @@ kill %1
 | `shots-palette.mjs` | 配色方向稿（`docs/design/directions/palette.html`）截图：现状与 A / B / C 三个方案，各有聊天与“色板 + 对比度 + 控件”两页，浅色与深色（不需要宿主；参数只有输出目录） | `outputs/palette-20261021/` |
 | `shots-tokens.mjs` | 设计 token 证据：隔离宿主上的聊天、助手详情、设置在 1280 / 1920 / 375 的浅色与深色截图，以及 Mac 客户端三个本地页（`desktop/ui`，直接从文件系统打开）的浅色与深色；改 token 前后各跑一次比对（参数只有输出目录） | `app-*`、`shell-*` 截图与 `tokens-shots.json` |
 
+`e2e-sweep.mjs` 默认浅色；设 `DAILYBOT_E2E_COLOR_SCHEME=dark` 用深色再走一遍（截图供人工查看，门槛仍是浅色那次）。
+
 每个场景脚本第 1 个参数是 seed 打印的 JSON，第 2 个参数是输出目录；`e2e-ia.mjs` 和 `e2e-sweep.mjs` 是界面改动的提交前检查（AGENTS.md「提交前检查」第 6 条），`e2e-ia.mjs` 只收输出目录，任一规则不满足退出码为 1。文件名里的日期是写死的（当晚的证据名），复跑会覆盖同名文件。
 
 ## 成果工作区补全（2026-10-20）
