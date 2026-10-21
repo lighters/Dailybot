@@ -38,6 +38,8 @@ import { QUESTION_KIND, type UserAnswers, type UserQuestion } from '../contracts
 const CONVERSATION_HITS = 8;
 const SNIPPET_BEFORE = 60;
 const SNIPPET_AFTER = 140;
+// How far back a watching plan looks for its last success when its last run did not finish.
+const BASELINE_SCAN_TASKS = 200;
 const DAY_MS = 86_400_000;
 const NO_CONVERSATION_HIT = '这个助手以前的聊天里没有找到相关内容；请如实告诉用户没有记录，不要猜测。';
 const CONVERSATION_SEARCH_CHAT_ONLY = '只能在用户的聊天里检索以前的聊天';
@@ -422,9 +424,10 @@ export class TaskService {
     const last = routine.lastTaskId ? this.store.get<TaskRecord>('task', routine.lastTaskId) : undefined;
     const succeeded = last?.status === 'succeeded' && last.response
       ? last
-      // listWhere returns creation order, so the newest success is the last match.
-      : this.store.listWhere<TaskRecord>('task', { botId: routine.botId, status: ['succeeded'] })
-        .findLast(task => task.routineExecution?.routineId === routineId && task.response);
+      // The newest successes of the assistant, still in creation order, so the newest match is the last one.
+      : this.store.listWhere<TaskRecord>('task', {
+        botId: routine.botId, status: ['succeeded'], order: 'desc', limit: BASELINE_SCAN_TASKS,
+      }).findLast(task => task.routineExecution?.routineId === routineId && task.response);
     if (!succeeded?.response) return undefined;
     return { taskId: succeeded.taskId, response: succeeded.response.slice(0, PREVIOUS_RUN_CHARACTERS) };
   }
