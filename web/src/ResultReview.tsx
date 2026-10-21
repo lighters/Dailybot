@@ -3,6 +3,7 @@ import type { Deliverable } from '../../src/contracts/deliverable';
 import { api } from './api';
 import { MessageContent } from './MessageContent';
 import { compareResultLines } from './result-diff';
+import { versionLabels } from './ResultsPanel';
 
 type ResultDetail = { deliverable: Deliverable; versions: Deliverable[]; response: string };
 type Props = { result: Deliverable; onClose: () => void; onRevise: (result: Deliverable) => void };
@@ -43,6 +44,7 @@ export function ResultReview({ result, onClose, onRevise }: Props) {
     return () => { active = false; };
   }, [comparisonId, attempt]);
   const current = detail?.deliverable.id === result.id ? detail : undefined;
+  const labels = versionLabels(current?.versions ?? []);
   const changes = current && before?.id === comparisonId
     ? compareResultLines(before.response, current.response).filter(line => line.kind !== 'same')
     : undefined;
@@ -85,9 +87,7 @@ export function ResultReview({ result, onClose, onRevise }: Props) {
                 <select value={comparisonId} onChange={e => { setError(''); setComparisonId(e.target.value); }}>
                   <option value="">不对比</option>
                   {current.versions.filter(v => v.id !== result.id).map(v => (
-                    <option key={v.id} value={v.id}>
-                      第 {v.version} 版 · {new Date(v.createdAt).toLocaleString('zh-CN')} · {v.taskId.slice(-6)}
-                    </option>
+                    <option key={v.id} value={v.id}>{labels.get(v.id)}</option>
                   ))}
                 </select>
               </label>
