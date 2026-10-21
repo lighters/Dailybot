@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>撤回、确认卡和技能编辑的几处修复 · 2026-10-22</title>
+<title>几处修复 · 2026-10-22</title>
 <style>
   :root { --bg: #fbfaf7; --card: #fff; --text: #292b2e; --muted: #73767a; --line: #e7e5e0; --accent: #168a83; }
   @media (prefers-color-scheme: dark) {
@@ -30,7 +30,7 @@
 <body>
 <main>
   <div class="eyebrow">Dailybot 更新 · 2026-10-22</div>
-  <h1>撤回、确认卡和技能编辑的几处修复</h1>
+  <h1>撤回、确认卡、搜索和技能编辑的几处修复</h1>
   <p class="lead">几处“看起来没事、其实丢了东西或还在跑”的问题。</p>
   <section>
     <h2>撤回会带走后续</h2>
@@ -51,6 +51,18 @@
     <ul>
       <li>交给几个助手时，最后一次请求留给 Daily 自己回复；预算不够再交给下一个助手时，它会直接告诉你没交出去。</li>
     </ul>
+  </section>
+  <section>
+    <h2>搜索密钥出问题时会告诉你</h2>
+    <ul>
+      <li>联网搜索的密钥失效或额度用完时，助手会直接说明原因和去哪里改，不再只说“暂时不能搜索”。</li>
+      <li>设置 → 连接 → 联网搜索里会显示“已连接，但上次搜索失败”，换好密钥或下一次搜索成功后消失。</li>
+      <li>成果的“对比版本”选项改成“第 1 版 · 10/21 23:00”，不再带一串看不懂的数字。</li>
+    </ul>
+    <figure>
+      <img src="../outputs/search-problem-20261021/search-problem-desktop-20261021.png" alt="设置里显示上次搜索失败">
+      <figcaption>设置 → 连接 → 联网搜索</figcaption>
+    </figure>
   </section>
   <section>
     <h2>技能编辑不丢字</h2>

@@ -9,6 +9,10 @@
 | `30291e8` | 三个助手可能用完主助手汇总所需的请求（B1 验收里写明的限制） | `tests/store-queries.test.ts`、`tests/iteration-integration.test.ts`：上限 3 时原来汇总失败 | 主助手保留最后一次请求；剩余不足两次不再交办，报告为被拒绝，主助手照常回复 |
 | `83e1189` | 设置 → 技能：编辑 A 时归档 B，A 的未保存修改消失 | `scripts/e2e/e2e-skill-editor.mjs` 在上一构建上：`draftKept: false`（[截图](../../outputs/skill-editor-20261021/skill-editor-before-20261021.png)） | 只有拥有编辑器的操作关闭它（[截图](../../outputs/skill-editor-20261021/skill-editor-archive-other-20261021.png)）；编辑器记住打开时的版本，另一台设备期间改过时保存被拒绝并提示（[截图](../../outputs/skill-editor-20261021/skill-editor-conflict-20261021.png)，[JSON](../../outputs/skill-editor-20261021/skill-editor-e2e-20261021.json)） |
 
+| `ad2bc7b` | 搜索时密钥被拒或额度用完，助手只拿到“Capability unavailable”，设置仍显示“已连接” | `tests/web-search-service.test.ts` 新用例：原来抛出 `Capability unavailable` | 助手拿到可读原因与去哪里改；设置显示“已连接，但上次搜索失败：…”（[1280](../../outputs/search-problem-20261021/search-problem-desktop-20261021.png)、[1920](../../outputs/search-problem-20261021/search-problem-wide-20261021.png)、[375](../../outputs/search-problem-20261021/search-problem-phone-20261021.png)）；截图通过拦截 `GET /api/search` 注入失败状态（这里没有真实密钥），只证明渲染，后端路径由单元测试覆盖 |
+| `09fd632` | 成果版本下拉每项末尾带 6 位任务 id 片段 | 复核 #7 时看到 | 改为“第 1 版 · 10/21 23:00”；同一分钟的两个分支自动加秒数、再加序号（`tests/result-version-labels.test.ts`） |
+| `69c2e04` | 模拟模式下交办汇总写英文状态（`succeeded`） | 多助手截图 | 改为“会议助手：已完成” |
+
 另有 `3027344`（refactor）：七个工具 schema 的 `instruction` 长度限制改为引用 `INSTRUCTION_LIMITS`，行为不变。
 
 ## 验证
@@ -20,6 +24,8 @@
 
 - 撤回与确认卡（同一次审阅）：要求先修交办卡“发了一半再标失败”和整段缩进；已改为拆出 `apply()`、发送前检查全部内容；同时补上重试回复、卡片只读一次、各自停止。
 - 预算：可以提交；措辞统一为“助手”、预算检查移到目标检查之后、测试一行一句；“保留一次尝试”写进文档。
+- 搜索失败原因（能力 + 界面）：可以提交；按意见补了“旧密钥的搜索不会把新密钥标成失败”、额度用完的单独提示、两侧测试与 1920 截图。
+- 版本标签（界面）：指出同一分钟两个分支会显示成一样，已加区分与测试。
 - 技能编辑器（界面）：三个问题答“否 / 一致 / 否”；指出编辑器存活后会用刷新后的版本号覆盖别处的修改（M1），已修并加进浏览器脚本。未改：只能同时开一个编辑器，点另一个“编辑”会丢掉当前草稿（原有行为）。
 
 ## 截图自查（技能页）
