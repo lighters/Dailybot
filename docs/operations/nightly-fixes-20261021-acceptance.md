@@ -21,6 +21,8 @@
 
 | `992d736` | 技能改坏了没法回到以前的写法（R2-05：保留历史版本并可恢复） | — | 编辑页“历史版本”列出旧版本，“恢复这一版”存成新的一版，已提交任务的快照不变；`tests/skill-versions.test.ts`（含同名、已归档、主键查询）、`e2e-skill-history`（[375](../../outputs/skill-history-20261022/skill-history-phone-20261022.png)、[1280](../../outputs/skill-history-20261022/skill-history-desktop-20261022.png)） |
 
+| 见 git log（`feat(web): show a plan's earlier runs`） | 计划页只看得到最近一次运行（R2-10 运行记录） | — | “更早的运行（最近 N 次）”列出最多 10 次（时间、手动或定时、结果、查看），最近一次只在上面那行打开（[375](../../outputs/routine-runs-20261022/routine-runs-phone-20261022.png)、[1280](../../outputs/routine-runs-20261022/routine-runs-desktop-20261022.png)）；只列已加载聊天里的运行 |
+
 另有样式整理：助手详情（含计划、记忆、资料表单和聊天里的命令卡）的 32 处 11px 改为 12px（`--font-caption`），条目标题升到 13px；前后对照：[计划页](../../outputs/details-12px-20261022/details-12px-plan-phone-before-after.png)、[详情](../../outputs/details-12px-20261022/details-12px-details-phone-before-after.png)、[命令卡](../../outputs/details-12px-20261022/command-card-phone-before-after.png)（左改前、右改后）。
 
 | `e0541c3` | 导入 SKILL.md 后切到别的技能编辑再取消，下一次“添加技能”还带着导入的内容 | `e2e-skill-editor` 在上一构建：`freshAfterImport: false` | “添加技能”总是从空表单开始；导入照常预填 |
