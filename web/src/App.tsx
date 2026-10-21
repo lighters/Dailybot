@@ -219,8 +219,9 @@ export function App() {
     const resetTimer = (connected: boolean) => {
       if (timer) window.clearInterval(timer);
       const intervalMs = connected ? 30000 : 800;
+      // While the event stream is connected, context changes arrive as events; the safety poll re-reads only the chat.
       timer = window.setInterval(() => {
-        if (!document.hidden) void refresh();
+        if (!document.hidden) void refresh(false, !connected);
       }, intervalMs);
     };
 
@@ -260,7 +261,9 @@ export function App() {
           }
           if (e.type === 'message.recalled' && typeof e.data.messageId === 'string') dropQuoteOf(e.data.messageId);
           const settled = e.type === 'task.updated' && ['succeeded', 'failed', 'cancelled'].includes(String(e.data?.status));
-          if (settled || e.type === 'library.updated' || e.type === 'bot.updated' || e.type === 'settings.updated') {
+          // Saving or unsaving a result elsewhere arrives as a task update that carries the deliverable.
+          const resultSaved = e.type === 'task.updated' && typeof e.data?.deliverableId === 'string';
+          if (settled || resultSaved || e.type === 'library.updated' || e.type === 'bot.updated' || e.type === 'settings.updated') {
             contextChanged = true;
           }
           if (e.taskId && e.type === 'task.updated') {
