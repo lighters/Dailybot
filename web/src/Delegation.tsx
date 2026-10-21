@@ -124,7 +124,8 @@ export function DelegationPicker({
     >
       <div className="delegation-picker-heading">
         <strong>交给助手</strong>
-        <button type="button" aria-label="关闭协作选择" onClick={onClose} disabled={busy}>
+        {/* With no specialist yet there is no field, so the keyboard starts here. */}
+        <button type="button" aria-label="关闭协作选择" autoFocus={!bots.length} onClick={onClose} disabled={busy}>
           <Icon name="close" />
         </button>
       </div>

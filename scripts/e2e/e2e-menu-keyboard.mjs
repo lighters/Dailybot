@@ -49,6 +49,16 @@ for (const [item, tool] of [['交给助手', '.delegation-picker'], ['常用任�
   results[item] = { inside, back };
   if (!inside || !back.label?.startsWith('添加资料')) failures.push(item);
 }
+// Closing the 交给助手 form with its ✕ from the keyboard also goes back to the +.
+await page.focus('.composer-plus');
+await page.keyboard.press('Enter');
+await page.locator('[role="menuitem"]', { hasText: '交给助手' }).focus();
+await page.keyboard.press('Enter');
+await page.focus('[aria-label="关闭协作选择"]');
+await page.keyboard.press('Enter');
+await page.waitForTimeout(200);
+results.pickerClose = await focused();
+if (!results.pickerClose.label?.startsWith('添加资料')) failures.push('pickerClose');
 await browser.close();
 writeFileSync(`${out}/menu-keyboard-e2e-20261022.json`, `${JSON.stringify({ results, failures }, null, 2)}\n`);
 console.log(JSON.stringify({ results, failures }));

@@ -903,7 +903,11 @@ export function App() {
             draft={draft}
             busy={sending}
             onSend={content => sendContent(content, true)}
-            onClose={() => setDelegationOpen(false)}
+            onClose={() => {
+              setDelegationOpen(false);
+              // The form goes away; the keyboard goes back to the + that opened it.
+              document.querySelector<HTMLElement>('.composer-plus')?.focus();
+            }}
           />
         )}
         {error && (
