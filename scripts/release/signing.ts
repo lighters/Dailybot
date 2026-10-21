@@ -36,10 +36,32 @@ export function certificateExpiry(pem: string): Date {
   return expiry;
 }
 
-/** `readPem` runs `security find-certificate -p`; a missing or unparseable certificate yields null. */
-export function findCertificateExpiry(readPem: () => string): Date | null {
+const PEM_BLOCK = /-----BEGIN CERTIFICATE-----[\s\S]*?-----END CERTIFICATE-----/gu;
+
+function sha1Fingerprint(pem: string): string | null {
   try {
-    return certificateExpiry(readPem());
+    return new X509Certificate(pem).fingerprint.replaceAll(':', '').toUpperCase();
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * `readPems` runs `security find-certificate -a -c <name> -p`, which matches the name as a substring and may list several
+ * certificates (a renewal, an "Old" copy). The expiry is read from the one whose SHA-1 fingerprint is `identityHash`, the
+ * certificate the app is signed with; a missing, unmatched or unparseable certificate yields null.
+ */
+export function findCertificateExpiry(identityHash: string, readPems: () => string): Date | null {
+  let output: string;
+  try {
+    output = readPems();
+  } catch {
+    return null;
+  }
+  const pem = [...output.matchAll(PEM_BLOCK)].map(([block]) => block).find(block => sha1Fingerprint(block) === identityHash);
+  if (pem === undefined) return null;
+  try {
+    return certificateExpiry(pem);
   } catch {
     return null;
   }

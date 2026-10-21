@@ -61,12 +61,16 @@ function signingIdentity(): string | null {
   return findSigningIdentity(() => capture('security', ['find-identity', '-v', '-p', 'codesigning']));
 }
 
-function signingCertificateExpiry(): Date | null {
-  return findCertificateExpiry(() => capture('security', ['find-certificate', '-c', SIGNING_IDENTITY_NAME, '-p']));
+// The expiry must come from the certificate that signs the app, so it is matched by the identity's hash.
+function signingCertificateExpiry(identityHash: string | null): Date | null {
+  if (identityHash === null) return null;
+  const listPems = (): string => capture('security', ['find-certificate', '-a', '-c', SIGNING_IDENTITY_NAME, '-p']);
+  return findCertificateExpiry(identityHash, listPems);
 }
 
 function collectEnv(now: Date): ReleaseEnv {
   const remote = capture('git', ['ls-remote', 'origin', 'refs/heads/main']).split(/\s+/)[0] ?? '';
+  const identity = signingIdentity();
   return {
     branch: capture('git', ['rev-parse', '--abbrev-ref', 'HEAD']),
     dirty: capture('git', ['status', '--porcelain']) !== '',
@@ -74,8 +78,8 @@ function collectEnv(now: Date): ReleaseEnv {
     remoteSha: remote,
     ghReady: succeeds('gh', ['auth', 'status']) && succeeds('gh', ['repo', 'view', REPO]),
     signingKeyPresent: succeeds('security', ['find-generic-password', '-s', KEYCHAIN_SERVICE, '-a', KEYCHAIN_ACCOUNT]),
-    signingIdentity: signingIdentity(),
-    certificateExpiry: signingCertificateExpiry(),
+    signingIdentity: identity,
+    certificateExpiry: signingCertificateExpiry(identity),
     now,
   };
 }
