@@ -37,6 +37,18 @@ test('console.log is rejected in src except the server entry banner', () => {
   expect(rules([file('web/src/App.tsx', ['console.log(1);'])])).toEqual(['no-console-log@web/src/App.tsx:1']);
 });
 
+test('reading a whole record kind and filtering it in code is flagged in product code', () => {
+  const lines = [
+    "const mine = this.store.list<Task>('task').filter(t => t.botId === id);",
+    "const mine = this.store.listWhere<Task>('task', { botId: id });",
+    "const all = this.store.list<Task>('task');",
+  ];
+  expect(rules([file('src/tasks/a.ts', lines, [1, 2, 3])])).toEqual(['no-list-filter@src/tasks/a.ts:1']);
+  // Only new and changed lines: older code is cleaned up on its own, not in whatever commit touches the file.
+  expect(rules([file('src/tasks/a.ts', lines, [2])])).toEqual([]);
+  expect(rules([file('tests/a.test.ts', [lines[0]], [1])])).toEqual([]);
+});
+
 test('focused and skipped tests are rejected in tests', () => {
   // Built from parts so this file does not trip the rule it tests.
   const call = (target: string, modifier: string) => `${target}.${modifier}("x", () => {});`;
