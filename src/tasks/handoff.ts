@@ -5,6 +5,7 @@ import { BotService } from '../bots/service.js';
 import { namedDelegation } from '../bots/delegation-intent.js';
 import { TaskService } from './service.js';
 import type { ModelRoute } from '../models/routing/policy.js';
+import { SUMMARY_RESERVED_REQUESTS, familyCalls } from '../runtime/budget.js';
 import type { BotCapabilityService } from '../bots/capabilities.js';
 
 /** Enough of an earlier assistant's answer for the next one to build on; the main assistant sees it in full. */
@@ -68,6 +69,10 @@ export class HandoffService {
       if (target.status !== 'active') throw new AppError('目标 Bot 已归档或正在归档', 409);
       if (target.profileVersion !== selection.candidate.profileVersion || target.name !== selection.candidate.name) {
         throw new AppError('目标 Bot 版本已更新，请重新发起任务', 409);
+      }
+      // The next assistant needs at least one request, and the main assistant one more to reply.
+      if (parent.maxRequests - familyCalls(this.store, parent) < 1 + SUMMARY_RESERVED_REQUESTS) {
+        throw new AppError('这次请求的模型调用预算不够再交给一个助手', 409);
       }
       const now = new Date().toISOString(), taskId = randomUUID();
       const caps = this.capabilities

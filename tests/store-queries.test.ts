@@ -165,12 +165,13 @@ test('budget family uses children index', () => {
   );
   insertCall.run('c1', parentId, 'settled', null, now, 'faux');
   insertCall.run('c2', child1Id, 'settled', null, now, 'faux');
-  insertCall.run('c3', child2Id, 'settled', null, now, 'faux');
 
   const budget = new RequestBudget(store);
   const listSpy = vi.spyOn(store, 'list');
 
-  expect(() => budget.reserve(child2Id)).toThrow('主助手与专业 Bot 的共享模型调用预算已用完');
+  // Two of three used: the last request is kept for the main assistant's summary.
+  expect(() => budget.reserve(child2Id)).toThrow('只剩主助手回复所需的一次');
+  expect(typeof budget.reserve(parentId)).toBe('string');
   expect(listSpy).not.toHaveBeenCalledWith('task');
 });
 

@@ -32,11 +32,24 @@ test('main chat hands frozen input to one existing Bot; exposes progress and dow
   expect(download.body).not.toContain('任务ID');
  }finally{await server.close();}
 });
-test('parent and specialist share the same ceiling, including the final parent reply',async()=>{
- const main=await setup(2);app.bots.create({name:'预算助手',purpose:'预算'},'bot');const parent=app.tasks.send(main.botId,'让「预算助手」负责：整理工作','request');await app.waitForTask(parent.taskId);
- const saved=app.tasks.get(parent.taskId);expect(saved.status).toBe('failed');expect(saved.error).toMatch(/预算/);
- expect(app.metrics().modelRequests).toBe(2);
+test('parent and specialist share one ceiling, and the specialist leaves the last request for the summary',async()=>{
+ const main=await setup(3);
+ app.bots.create({name:'预算助手',purpose:'预算'},'bot');
+ const parent=app.tasks.send(main.botId,'让「预算助手」负责：整理工作','request');
+ await app.waitForTask(parent.taskId);
+ const saved=app.tasks.get(parent.taskId);
+ expect(saved.status).toBe('succeeded');
+ expect(app.metrics().modelRequests).toBe(3);
  expect(app.tasks.get(saved.delegations![0].childTaskId).status).toBe('succeeded');
+});
+test('with too little shared budget left the handoff is refused and the main assistant still replies',async()=>{
+ const main=await setup(2);
+ app.bots.create({name:'预算助手',purpose:'预算'},'bot');
+ const parent=app.tasks.send(main.botId,'让「预算助手」负责：整理工作','request-low');
+ await app.waitForTask(parent.taskId);
+ expect(app.tasks.get(parent.taskId).status).toBe('succeeded');
+ expect(app.tasks.children(parent.taskId)).toEqual([]);
+ expect(app.metrics().modelRequests).toBe(2);
 });
 test('artifact rejects missing or unfinished replies without generating content',async()=>{
  const main=await setup();const task=app.tasks.send(main.botId,'工作','input');expect(()=>chatArtifact(task)).toThrow(/完整结果/);
