@@ -1176,13 +1176,85 @@ details.task-steps-timeline[open]>.task-steps-summary{margin-bottom:4px}
 .free-invite-form button,.free-model-card .connection-actions button{border:1px solid var(--line);border-radius:10px}
 .free-usage-row{margin:12px 0 0;padding-top:12px;border-top:1px solid var(--line);font-size:13px}
 
-/* Message actions: shown under a bubble on hover, keyboard focus, or a tap (the message takes focus on phones). */
-.message-actions{display:flex;gap:2px;margin-top:4px;opacity:0;pointer-events:none;transition:opacity .12s}
-.message.user .message-actions{justify-content:flex-end}
+/* Message actions (R1-11, after Grok Bot): a toolbar beside the bubble on hover or keyboard focus, below it on phones
+   after a tap (the message takes focus). It keeps its place while hidden, so appearing never moves the text. */
+.message-bubble{
+  display:grid;grid-template-columns:minmax(0,max-content) max-content;grid-template-areas:"body actions" "reaction .";
+  align-items:end;column-gap:6px;justify-content:start;max-width:100%;
+}
+.message-bubble>.message-body{grid-area:body}
+.message-bubble>.message-actions{grid-area:actions}
+.message-bubble>.message-reaction{grid-area:reaction}
+.message.user .message-bubble{
+  grid-template-columns:max-content minmax(0,max-content);grid-template-areas:"actions body" ". reaction";justify-content:end;
+}
+.message.with-result .message-bubble{display:block}
+.message-actions{
+  position:relative;display:flex;align-items:center;gap:2px;flex-shrink:0;opacity:0;pointer-events:none;transition:opacity .12s;
+}
 .message:hover .message-actions,.message:focus-within .message-actions{opacity:1;pointer-events:auto}
-.message-actions button{display:inline-flex;align-items:center;gap:4px;padding:4px 8px;border-radius:8px}
-.message-actions button{font-size:12px;color:var(--text-3)}
-.message-actions svg{width:14px;height:14px}
+.message.with-result .message-actions{margin-top:6px}
+.message-action{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:50%;color:var(--text-3)}
+.message-action:hover,.message-action[aria-expanded="true"]{background:var(--surface-2);color:var(--text)}
+.message-action svg{width:16px;height:16px}
+.action-popover{position:relative}
+.action-menu{
+  position:absolute;bottom:calc(100% + 6px);left:0;z-index:12;display:flex;flex-direction:column;gap:2px;padding:6px;
+  border:1px solid var(--line);border-radius:12px;background:var(--surface);box-shadow:var(--shadow-pop);
+  transform-origin:bottom left;animation:pop-in .16s var(--ease-out);
+}
+.action-menu[hidden]{display:none}
+.message.user .action-menu{left:auto;right:0;transform-origin:bottom right}
+.reaction-menu{flex-direction:row;padding:4px}
+.reaction-menu button{width:34px;height:34px;border-radius:8px;font-size:20px;line-height:1}
+.reaction-menu button:hover{background:var(--surface-2)}
+.reaction-menu button[aria-checked="true"]{background:var(--accent-soft);box-shadow:inset 0 0 0 1px var(--accent-line)}
+.more-menu button{
+  display:flex;align-items:center;gap:8px;padding:7px 10px;border-radius:8px;font-size:13px;color:var(--text);white-space:nowrap;
+}
+.more-menu button:hover{background:var(--surface-2)}
+.more-menu svg{width:15px;height:15px;color:var(--text-2)}
+.copy-feedback{font-size:12px;color:var(--text-3);white-space:nowrap;padding:0 4px}
+.copy-feedback:empty{display:none}
+/* The reaction sits on the bubble's bottom edge, like a tapback. */
+.message-reaction{
+  display:flex;width:fit-content;align-items:center;height:24px;padding:0 8px;margin:-10px 0 0 12px;position:relative;z-index:1;
+  border:1px solid var(--line);border-radius:999px;background:var(--surface);font-size:14px;line-height:1;cursor:default;
+}
+button.message-reaction{cursor:pointer}
+.message.user .message-reaction{margin:-10px 12px 0 0;justify-self:end}
+.message.with-result .message-reaction{margin:6px 0 0 12px}
+/* The quoted message at the top of the user's bubble (回复). */
+.message-quote{
+  display:flex;flex-direction:column;gap:2px;width:100%;margin:0 0 8px;padding:6px 10px;border-left:3px solid currentColor;
+  border-radius:6px;background:#ffffff1f;color:inherit;font-size:13px;line-height:1.5;text-align:left;cursor:default;
+}
+button.message-quote{cursor:pointer}
+button.message-quote:hover{background:#ffffff33}
+.message-quote strong{font-size:12px;font-weight:600;opacity:.85}
+.message-quote span{opacity:.9;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.message-quote.recalled{font-size:12px;opacity:.8}
+/* The message waiting to be replied to, above the composer. */
+.composer-quote{
+  display:flex;align-items:center;gap:8px;padding:8px 12px 6px 18px;border-bottom:1px solid var(--line);font-size:13px;color:var(--text-2);
+}
+.composer-quote>svg{width:15px;height:15px;flex-shrink:0;color:var(--text-3)}
+.composer-quote-text{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.composer-quote-text strong{font-size:12px;color:var(--text)}
+.composer-quote-text span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.composer-quote button{
+  width:26px;height:26px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;color:var(--text-3);flex-shrink:0;
+}
+.composer-quote button:hover{background:var(--surface-2)}
+.composer-quote button svg{width:14px;height:14px}
+@media(max-width:800px){
+  .message-bubble,.message.user .message-bubble{
+    grid-template-columns:minmax(0,max-content);grid-template-areas:"body" "reaction" "actions";row-gap:4px;
+  }
+  .message.user .message-actions{justify-self:end}
+  .message:hover .message-actions{opacity:0;pointer-events:none}
+  .message:focus-within .message-actions{opacity:1;pointer-events:auto}
+}
 .message-recalled{margin:6px 0 18px;text-align:center;font-size:12px;color:var(--text-3)}
 .reply-to-recalled{margin:0 0 6px 5px;font-size:12px;color:var(--text-3)}
 .recall-dialog{

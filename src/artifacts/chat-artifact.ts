@@ -19,6 +19,13 @@ export function deliverableDownload(task: TaskRecord, version: number): { fileNa
   return { fileName, content: `${notice}${task.response.trimEnd()}\n` };
 }
 
+// 回复: the message this request was said to is an admitted input; a recalled one leaves only the note.
+function quotedSection(task: TaskRecord): string[] {
+  if (!task.quote) return [];
+  if (task.quote.recalledAt) return ['## 引用的消息', '（消息已撤回）'];
+  return ['## 引用的消息', `${task.quote.role === 'user' ? '你' : task.botSnapshot.name}：\n\n${task.quote.content}`];
+}
+
 /** A download of the persisted reply and admitted input snapshots, not a claim of verified facts. */
 export function chatArtifact(task: TaskRecord): { fileName: string; content: string } {
   if (task.status !== 'succeeded' || !task.response) throw new AppError('任务尚无已保存的完整结果', 409);
@@ -31,6 +38,7 @@ export function chatArtifact(task: TaskRecord): { fileName: string; content: str
     `任务ID：${task.taskId}`,
     `保存时间：${task.updatedAt}`,
     modelLine(task),
+    ...quotedSection(task),
     '## 已保存回复',
     task.response,
     '## 本次输入资料快照',

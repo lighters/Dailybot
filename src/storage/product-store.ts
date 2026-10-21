@@ -352,39 +352,25 @@ export class ProductStore {
     return row.recalled_at;
   }
 
+  /** 表情回应 replaces the message's one reaction; null clears it. */
+  reactToMessage(id: string, botId: string, taskId: string | undefined, emoji: string | null) {
+    this.db.prepare('UPDATE messages SET reaction=? WHERE id=?').run(emoji, id);
+    this.appendEvent({ type: 'message.reacted', botId, taskId, data: { messageId: id, emoji } });
+  }
+
   messageById(id: string): ChatMessage | undefined {
     const row = this.db.prepare('SELECT * FROM messages WHERE id=?').get(id) as MessageRow | undefined;
     return row && chatMessage(row);
   }
 
   chat(botId: string): ChatMessage[] {
-    return (
-      this.db.prepare('SELECT * FROM messages WHERE bot_id=? ORDER BY seq').all(botId) as {
-        seq: number;
-        id: string;
-        bot_id: string;
-        role: ChatMessage['role'];
-        content: string;
-        task_id: string | null;
-        created_at: string;
-        recalled_at: string | null;
-      }[]
-    ).map(chatMessage);
+    return (this.db.prepare('SELECT * FROM messages WHERE bot_id=? ORDER BY seq').all(botId) as MessageRow[]).map(chatMessage);
   }
 
   chatPage(botId: string, limit: number): ChatMessage[] {
     const rows = this.db
       .prepare('SELECT * FROM messages WHERE bot_id=? ORDER BY seq DESC LIMIT ?')
-      .all(botId, limit) as {
-      seq: number;
-      id: string;
-      bot_id: string;
-      role: ChatMessage['role'];
-      content: string;
-      task_id: string | null;
-      created_at: string;
-      recalled_at: string | null;
-    }[];
+      .all(botId, limit) as MessageRow[];
     return rows.reverse().map(chatMessage);
   }
 
@@ -466,6 +452,7 @@ type MessageRow = {
   task_id: string | null;
   created_at: string;
   recalled_at: string | null;
+  reaction: string | null;
 };
 
 // A recalled message keeps its row (its task still holds the request) but never hands its text out again.
@@ -479,5 +466,6 @@ function chatMessage(r: MessageRow): ChatMessage {
     ...(r.task_id ? { taskId: r.task_id } : {}),
     createdAt: r.created_at,
     ...(r.recalled_at ? { recalledAt: r.recalled_at } : {}),
+    ...(r.reaction ? { reaction: r.reaction } : {}),
   };
 }

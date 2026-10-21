@@ -1,10 +1,10 @@
 import { Fragment } from 'react';
-import type { ActionProposal, BotDefinition, ChatMessage, TaskRecord } from '../../src/contracts/domain';
+import type { ActionProposal, BotDefinition, ChatMessage, MessageQuote, TaskRecord } from '../../src/contracts/domain';
 import type { Deliverable } from '../../src/contracts/deliverable';
 import type { TaskStep } from '../../src/contracts/events.js';
 import { dayKey, dayLabel } from './chat-timeline';
 import { DelegationCard } from './Delegation';
-import { MessageActions } from './MessageActions';
+import { MessageActions, quoteExcerpt } from './MessageActions';
 import { Icon } from './icons';
 import { startersFor } from './starters';
 import { MessageContent } from './MessageContent';
@@ -56,6 +56,10 @@ export type ChatMessagesProps = {
   onResend: (content: string) => void;
   /** Asks to recall one of the user's messages; absent when this chat cannot recall (e.g. archived). */
   onRecall?: (messageId: string) => void;
+  /** Sets or clears (null) the emoji on a message; absent when this chat cannot react (e.g. archived). */
+  onReact?: (messageId: string, emoji: string | null) => void;
+  /** Quotes a message into the composer; absent when this chat cannot reply (e.g. archived). */
+  onReply?: (message: ChatMessage) => void;
   onOpenModels: () => void;
   /** Host mode from /api/status; empty until it answers. */
   mode?: string;
@@ -230,14 +234,44 @@ function hasReply(chat: Chat, taskId: string): boolean {
   return chat.messages.some(m => m.taskId === taskId && m.role === 'assistant');
 }
 
-function messageClass(message: ChatMessage, record?: PresentedTask, deliverable?: Deliverable): string {
+function messageClass(message: ChatMessage, resultCard: boolean, record?: PresentedTask): string {
   const origin = record?.origin === 'routine' ? 'scheduled-message' : record?.origin === 'delegation' ? 'delegated-message' : '';
-  const result = message.role === 'assistant' && record && showsResultCard(record, deliverable) ? 'with-result' : '';
-  return `message ${message.role} ${origin} ${result}`;
+  return `message ${message.role} ${origin} ${resultCard ? 'with-result' : ''}`;
+}
+
+type QuotedMessageProps = { quote: MessageQuote; chat: Chat; botName: string };
+
+/** The message a request replied to, at the top of the user's bubble; pressing it goes back to the original. */
+function QuotedMessage({ quote, chat, botName }: QuotedMessageProps) {
+  if (quote.recalledAt) return <p className="message-quote recalled">引用的消息已撤回</p>;
+  const original = chat.messages.find(m => m.id === quote.messageId);
+  const target = original?.taskId ? `task-message-${original.taskId}-${original.role}` : undefined;
+  const author = quote.role === 'user' ? '你' : botName;
+  const body = (
+    <>
+      <strong>{author}</strong>
+      <span>{quoteExcerpt(quote.content)}</span>
+    </>
+  );
+  if (!target) return <div className="message-quote">{body}</div>;
+  const jump = () => {
+    const element = document.getElementById(target);
+    if (!element) return;
+    element.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    element.focus({ preventScroll: true });
+  };
+  return (
+    <button type="button" className="message-quote" aria-label={`回到 ${author} 的原消息`} onClick={jump}>{body}</button>
+  );
+}
+
+function Reaction({ emoji, onRemove }: { emoji: string; onRemove?: () => void }) {
+  if (!onRemove) return <span className="message-reaction">{emoji}</span>;
+  return <button type="button" className="message-reaction" aria-label={`取消回应 ${emoji}`} onClick={onRemove}>{emoji}</button>;
 }
 
 function MessageItem(props: ChatMessagesProps & { message: ChatMessage }) {
-  const { message, chat, bot, bots } = props;
+  const { message, chat, bot, bots, onReact, onReply } = props;
   const record = chat.tasks.find(t => t.taskId === message.taskId) as PresentedTask | undefined;
   const creation = record?.createdBotId;
   const scheduledLabel = record && scheduledExecutionLabel(record);
@@ -261,10 +295,26 @@ function MessageItem(props: ChatMessagesProps & { message: ChatMessage }) {
   }
   // Only what the user typed in this chat; scheduled and delegated messages were not sent by them.
   const recallable = message.role === 'user' && (record?.origin ?? 'chat') === 'chat' && props.onRecall;
+  const resultCard = Boolean(isAssistantTask && showsResultCard(record, props.deliverables?.[record.taskId]));
+  // The reply to a recalled request left the model's history with it, so it cannot be quoted back in.
+  const quotable = onReply && !(isAssistantTask && record.messageRecalledAt);
+  // The toolbar sits beside an ordinary bubble; a result card is a document, so its toolbar follows the card.
+  const actions = message.role !== 'system' && displayContent.trim() ? (
+    <MessageActions
+      content={displayContent}
+      reaction={message.reaction}
+      onReact={onReact ? emoji => onReact(message.id, emoji) : undefined}
+      onReply={quotable ? () => onReply(message) : undefined}
+      onRecall={recallable ? () => props.onRecall?.(message.id) : undefined}
+    />
+  ) : null;
+  const reaction = message.reaction ? (
+    <Reaction emoji={message.reaction} onRemove={onReact ? () => onReact(message.id, null) : undefined} />
+  ) : null;
 
   return (
     <article
-      className={messageClass(message, record, record ? props.deliverables?.[record.taskId] : undefined)}
+      className={messageClass(message, resultCard, record)}
       id={record ? `task-message-${record.taskId}-${message.role}` : undefined}
       tabIndex={-1}
     >
@@ -285,8 +335,13 @@ function MessageItem(props: ChatMessagesProps & { message: ChatMessage }) {
         </>
       )}
       {isAssistantTask && record.messageRecalledAt && <p className="reply-to-recalled">回复的消息已撤回</p>}
-      <div className="message-body">
-        <MessageContent content={displayContent} />
+      <div className="message-bubble">
+        <div className="message-body">
+          {isUserTask && record.quote && <QuotedMessage quote={record.quote} chat={chat} botName={bot.name} />}
+          <MessageContent content={displayContent} />
+        </div>
+        {!resultCard && actions}
+        {!resultCard && reaction}
       </div>
       {/* A result's actions belong to it, so its strip joins the reply directly. */}
       {isAssistantTask && (
@@ -301,6 +356,8 @@ function MessageItem(props: ChatMessagesProps & { message: ChatMessage }) {
           onSaveToLibrary={record.messageRecalledAt ? undefined : props.onSaveToLibrary}
         />
       )}
+      {resultCard && reaction}
+      {resultCard && actions}
       {/* The reply introduces its cards ("请在卡片里确认"), so they follow it. */}
       {isAssistantTask &&
         chat.proposals
@@ -320,12 +377,6 @@ function MessageItem(props: ChatMessagesProps & { message: ChatMessage }) {
           .map(q => (
             <QuestionCard key={q.questionId} question={q} onSettled={props.onQuestionSettled ?? noQuestionReload} />
           ))}
-      {message.role !== 'system' && displayContent.trim() && (
-        <MessageActions
-          content={displayContent}
-          onRecall={recallable ? () => props.onRecall?.(message.id) : undefined}
-        />
-      )}
       {isUserTask && record.status === 'failed' && !record.routineResult && !hasReply(chat, record.taskId) && (
         sideEffectSaved(record)
           ? <SavedOperationNotice task={record} bots={bots} onOpenBot={props.onOpenBot} />

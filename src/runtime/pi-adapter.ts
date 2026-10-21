@@ -265,8 +265,13 @@ export class PiAdapter implements RuntimePort {
       // A rework keeps the previous version's body, so the simulated reply is a result in its own right.
       const basis = source ? `基于 ${sourceTime} 的上一版成果重做（资料：${materials}）：\n\n${source.response}\n\n` : '';
       const asked = `你交代的是：${t.prompt}\n\n`;
+      // Repeating the quote is the offline evidence that a reply's quoted message reached the model.
+      const quoted = t.quote
+        ? `你引用了${t.quote.role === 'user' ? '你自己' : t.botSnapshot.name}说过的：` +
+          `${t.quote.recalledAt ? '（消息已撤回）' : t.quote.content.slice(0, 200)}\n\n`
+        : '';
       return fauxAssistantMessage(
-        fauxText(`${simulatedReplyHead(t.botSnapshot.name)}\n\n${asked}${basis}${answered}${remembered}${SIMULATED_REPLY_NEXT}`)
+        fauxText(`${simulatedReplyHead(t.botSnapshot.name)}\n\n${asked}${quoted}${basis}${answered}${remembered}${SIMULATED_REPLY_NEXT}`)
       );
     };
     const budget = connectedModels?.budget ?? new RequestBudget(store, hooks);

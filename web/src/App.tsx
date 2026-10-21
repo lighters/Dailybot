@@ -1,6 +1,8 @@
 import { newRequestId } from './request-id';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { BotActivity, BotAttachment, BotCapabilities, BotDefinition, LiveOutcome, TaskRecord } from '../../src/contracts/domain';
+import type {
+  BotActivity, BotAttachment, BotCapabilities, BotDefinition, ChatMessage, LiveOutcome, TaskRecord,
+} from '../../src/contracts/domain';
 import type { TaskStep } from '../../src/contracts/events.js';
 import { api, readFreeModelOffer } from './api';
 import { BotCreate } from './BotCreate';
@@ -34,7 +36,7 @@ import { LIBRARY_CONTEXT_NOTES, selectContextNotes } from '../../src/contracts/l
 import { LibraryChooser } from './LibraryChooser';
 import { AttachmentChips } from './AttachmentChips';
 import { ComposerMenu } from './ComposerMenu';
-import { RecallDialog } from './MessageActions';
+import { ComposerQuote, RecallDialog } from './MessageActions';
 import { ChatFind } from './ChatFind';
 import { applyTheme, readTheme, saveTheme } from './theme';
 import { botFromOpenHash } from './shell';
@@ -144,6 +146,8 @@ export function App() {
   // The message waiting for the user to confirm its recall.
   const [recalling, setRecalling] = useState<string>();
   const [recallBusy, setRecallBusy] = useState(false);
+  // The message the next send replies to (回复); shown above the composer until sent or dropped.
+  const [replyTo, setReplyTo] = useState<ChatMessage>();
   const [liveOutcome, setLiveOutcome] = useState<LiveOutcome>();
 
   const loadTaskSteps = useCallback(async (taskId: string) => {
@@ -255,6 +259,7 @@ export function App() {
           if (e.taskId && (e.type === 'step.updated' || e.type === 'task.updated')) {
             reloadSteps(e.taskId);
           }
+          if (e.type === 'message.recalled' && typeof e.data.messageId === 'string') dropQuoteOf(e.data.messageId);
           const settled = e.type === 'task.updated' && ['succeeded', 'failed', 'cancelled'].includes(String(e.data?.status));
           if (settled || e.type === 'library.updated' || e.type === 'bot.updated' || e.type === 'settings.updated') {
             contextChanged = true;
@@ -315,6 +320,7 @@ export function App() {
     localStorage.setItem('dailybot.selected', selected);
     setChat(undefined);
     setDelegationOpen(false);
+    setReplyTo(undefined);
     setDraft(localStorage.getItem(`dailybot.draft.${selected}`) ?? '');
     if (selected) {
       const id = selected;
@@ -372,6 +378,7 @@ export function App() {
     try {
       await api(`/api/bots/${current.botId}/messages/${recalling}/recall`, {});
       setRecalling(undefined);
+      dropQuoteOf(recalling);
       await refresh();
     } catch (e) {
       setError((e as Error).message);
@@ -380,6 +387,24 @@ export function App() {
     }
   }
   const cancelRecall = useCallback(() => setRecalling(undefined), []);
+  async function reactToMessage(messageId: string, emoji: string | null) {
+    if (!current) return;
+    setError('');
+    try {
+      await api(`/api/bots/${current.botId}/messages/${messageId}/reaction`, { emoji }, 'PUT');
+      await refresh();
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }
+  function replyToMessage(message: ChatMessage) {
+    setReplyTo(message);
+    composerInput.current?.focus();
+  }
+  // A recalled message cannot be quoted any more, so a reply waiting on it leaves the composer.
+  const dropQuoteOf = useCallback((messageId: string) => {
+    setReplyTo(previous => (previous?.id === messageId ? undefined : previous));
+  }, []);
   async function cancelTask(id: string) {
     if (cancellingTaskId) return;
     setCancellingTaskId(id);
@@ -554,14 +579,16 @@ export function App() {
     setPendingOpen(undefined);
   }, [chat, pendingOpen]);
   async function send(event: React.FormEvent) {
-    event.preventDefault(); await sendContent(draft);
+    event.preventDefault(); await sendContent(draft, false, replyTo);
   }
-  async function sendContent(value: string, stayOnMain = false): Promise<boolean> {
+  // Only the composer's own send carries the quote; 重新发送 and hand-overs repeat their text without it.
+  async function sendContent(value: string, stayOnMain = false, quote?: ChatMessage): Promise<boolean> {
     if (!value.trim() || sending || !current || firstPlaceholder(value)) return false;
     const id = current.botId; const content = value.trim();
-    // The same text with a different material choice is a different request, so it must not replay the first one.
+    // The same text with a different material choice or quote is a different request, so it must not replay the first one.
     const attachmentIds = attachments.map(a => a.id);
-    const fingerprint = `${id}:${content}:${selectedNoteIds?.join(',') ?? '*'}:${attachmentIds.join(',')}:${revision?.id ?? ''}`;
+    const fingerprint =
+      `${id}:${content}:${selectedNoteIds?.join(',') ?? '*'}:${attachmentIds.join(',')}:${revision?.id ?? ''}:${quote?.id ?? ''}`;
     const key = `dailybot.pending.${id}`; const saved = localStorage.getItem(key);
     if (saved) messageRequest.current = JSON.parse(saved);
     if (messageRequest.current.fingerprint !== fingerprint) messageRequest.current = { fingerprint, id: newRequestId() };
@@ -572,6 +599,7 @@ export function App() {
         content, requestId: messageRequest.current.id, ...(selectedNoteIds ? { noteIds: selectedNoteIds } : {}),
         ...(attachmentIds.length ? { attachmentIds } : {}),
         ...(revision ? { revisionOf: revision.id } : {}),
+        ...(quote ? { quoteMessageId: quote.id } : {}),
       });
       if (current.isMain && !stayOnMain) {
         localStorage.setItem('dailybot.navigation', JSON.stringify({ taskId: result.taskId, originBotId: id }));
@@ -579,6 +607,7 @@ export function App() {
       localStorage.removeItem(key); localStorage.removeItem(`dailybot.draft.${id}`);
       if (selectedRef.current === id) {
         setDraft(''); setSelectedNoteIds(undefined); setChooserOpen(false); setAttachments([]); setRevision(undefined);
+        if (quote) setReplyTo(undefined);
       }
       messageRequest.current = { fingerprint: '', id: newRequestId() };
       await refresh();
@@ -764,6 +793,8 @@ export function App() {
             onRetry={id => void retryReply(id)}
             onResend={content => void sendContent(content, true)}
             onRecall={current.status === 'active' ? setRecalling : undefined}
+            onReact={current.status === 'active' ? (id, emoji) => void reactToMessage(id, emoji) : undefined}
+            onReply={current.status === 'active' ? replyToMessage : undefined}
             onOpenModels={() => openSettings('usage')}
             mode={mode}
             offerFreeModel={offerFreeModel}
@@ -876,6 +907,13 @@ export function App() {
             offerFreeModel={offerFreeModel}
             onConnect={() => openSettings('usage')}
           />
+          {replyTo && (
+            <ComposerQuote
+              author={replyTo.role === 'user' ? '你' : current?.name ?? '助手'}
+              content={replyTo.content}
+              onCancel={() => setReplyTo(undefined)}
+            />
+          )}
           <form className="composer" onSubmit={send}>
             <ComposerMenu
               isMain={current?.isMain ?? false}

@@ -16,7 +16,9 @@ import {
   type BotMemory,
   type ChatMessage,
   type ActionProposal,
+  type MessageQuote,
 } from '../contracts/domain.js';
+import { QUOTE_MAX_CHARACTERS, isReactionEmoji } from '../contracts/message-actions.js';
 import type { ModelRoute } from '../models/routing/policy.js';
 import { readBudgetSettings } from '../models/budget-settings.js';
 import { isShanghaiDay, resolveRoutineSource, untilEnds, type BotRoutine } from '../bots/workspace.js';
@@ -60,6 +62,8 @@ export interface SendOptions {
   revisionOf?: string;
   /** Answers to a question card: carried as data, shown in the chat as `display` instead of the repeated prompt. */
   answers?: { userAnswers: UserAnswers; display: string };
+  /** 回复: the message this one is said to; its text is frozen into the task as `quote`. */
+  quoteMessageId?: string;
 }
 
 const RECALLED_PROPOSAL = '已随撤回取消';
@@ -97,8 +101,9 @@ export class TaskService {
   }
 
   send(botId: string, prompt: string, requestId: string, options: SendOptions = {}) {
-    const { guard, origin = 'chat', routineExecution, onAdmitted, revisionOf, answers } = options;
+    const { guard, origin = 'chat', routineExecution, onAdmitted, revisionOf, answers, quoteMessageId } = options;
     if (revisionOf !== undefined) text(revisionOf, '成果引用', 160);
+    if (quoteMessageId !== undefined) text(quoteMessageId, '引用的消息', 160);
     const maxPromptLength = origin === 'summary' ? 24000 : 8000;
     prompt = text(prompt, '消息', maxPromptLength);
     text(requestId, '请求标识', 160);
@@ -114,12 +119,14 @@ export class TaskService {
       botId, prompt, ...(noteIds ? { noteIds } : {}), ...(attachmentIds?.length ? { attachmentIds } : {}),
       ...(revisionOf ? { revisionOf } : {}),
       ...(answers ? { answers: answers.userAnswers } : {}),
+      ...(quoteMessageId ? { quoteMessageId } : {}),
     };
     const admitted = this.store.once(`message:${requestId}`, JSON.stringify(signature), () => {
       guard?.();
       if (bot.status !== 'active') throw new AppError('Bot 已归档或正在归档', 409);
       const taskId = randomUUID();
       const now = new Date().toISOString();
+      const quote = quoteMessageId ? this.frozenQuote(botId, quoteMessageId) : undefined;
       // A plan made from a result repeats that result, so it never reads the chat or its summary.
       const routineSource = origin === 'routine' && routineExecution
         ? this.store.get<BotRoutine>('bot-routine', routineExecution.routineId)?.source
@@ -273,6 +280,7 @@ export class TaskService {
         ...(revisionOf ? { revisionOf } : {}),
         ...(memoryContext ? { memoryContext } : {}),
         ...(answers ? { userAnswers: answers.userAnswers } : {}),
+        ...(quote ? { quote } : {}),
       };
       this.freezeModel(task);
       this.store.put('task', taskId, task);
@@ -295,7 +303,8 @@ export class TaskService {
         summary: `记住：${content}${cut ? `（已截断至 ${MEMORY_MAX_CHARACTERS} 字）` : ''}`,
       });
     }
-    return admitted;
+    // The replay cache holds the admission-time record; a recall since then has blanked the request and its quote.
+    return this.get(admitted.taskId);
   }
   private resolveRevision(botId: string, revisionOf: string) {
     if (!this.deliverableService) throw new AppError('成果不存在或不属于这个助手', 404);
@@ -536,11 +545,47 @@ export class TaskService {
         this.scrubProposals(task);
         this.retireQuestions(task, true);
       }
+      // The reply to a recalled request leaves the model's history with it, so quotes of that reply go too.
+      const replies = task ? this.store.chat(botId).filter(m => m.taskId === task.taskId && m.role === 'assistant') : [];
+      this.scrubQuotes(botId, new Set([messageId, ...replies.map(m => m.id)]), recalledAt);
       return {
         message: { ...message, content: '', recalledAt },
         ...(task ? { task: this.get(task.taskId) } : {}),
         cancel,
       };
+    });
+  }
+  /** 回复 froze the recalled text into every task that quoted it; they lose it with the message, in the same transaction. */
+  private scrubQuotes(botId: string, messageIds: Set<string>, recalledAt: string) {
+    for (const quoting of this.store.listWhere<TaskRecord>('task', { botId })) {
+      const quote = quoting.quote;
+      if (!quote || !messageIds.has(quote.messageId) || quote.recalledAt) continue;
+      this.patch(quoting.taskId, { quote: { messageId: quote.messageId, role: quote.role, content: '', recalledAt } });
+    }
+  }
+  /** 回复: the quoted text is frozen at admission, so a later edit, recall or page cut cannot change what the model read. */
+  private frozenQuote(botId: string, messageId: string): MessageQuote {
+    const quoted = this.store.messageById(messageId);
+    if (!quoted || quoted.botId !== botId) throw new AppError('引用的消息不存在', 404);
+    if (quoted.recalledAt) throw new AppError('引用的消息已撤回，不能引用', 409);
+    if (quoted.role === 'system') throw new AppError('只能引用聊天里的消息', 409);
+    const request = quoted.taskId ? this.store.get<TaskRecord>('task', quoted.taskId) : undefined;
+    if (request?.messageRecalledAt) throw new AppError('这条回复的请求已撤回，不能引用', 409);
+    const content = quoted.content.slice(0, QUOTE_MAX_CHARACTERS);
+    return { messageId, role: quoted.role, content, ...(content.length < quoted.content.length ? { truncated: true as const } : {}) };
+  }
+  /** 表情回应: one emoji per message, saved and shown; it never enters history, summaries or a model's input. */
+  react(botId: string, messageId: string, emoji: string | null): ChatMessage {
+    if (emoji !== null && !isReactionEmoji(emoji)) throw new AppError('只能用这几个表情回应');
+    return this.store.transaction(() => {
+      const message = this.store.messageById(messageId);
+      if (!message || message.botId !== botId) throw new AppError('消息不存在', 404);
+      if (this.bots.get(botId).status !== 'active') throw new AppError('Bot 已归档，不能回应消息', 409);
+      if (message.recalledAt) throw new AppError('这条消息已撤回', 409);
+      if (message.role === 'system') throw new AppError('只能对聊天里的消息回应', 409);
+      this.store.reactToMessage(messageId, botId, message.taskId, emoji);
+      const { reaction: _previous, ...rest } = message;
+      return emoji ? { ...rest, reaction: emoji } : rest;
     });
   }
   settleCancel(id: string) {
