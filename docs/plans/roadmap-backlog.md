@@ -182,6 +182,14 @@ interface TaskRecord {
 
 - **目标**：把“什么时候运行”统一成触发器条目，除定时外，让首个 Connector 上的一种事件触发 Routine；用户能在启用前试运行、预览时间表，并查看每次触发的记录。
 - **阻塞决策**：首个 Connector 支持哪种事件，以及它是否提供增量游标。
+- **状态（2026-10-22）**：已做的部分如下。
+  - 时间表预览（`d59738b`）。
+  - 现在运行一次（`7cbd68f`）。
+  - 连续 3 次没完成自动暂停，参照 Cue（`6bd56f5`、`41349ca`、`45049c0`）。
+  - 等待预算时写明“预算恢复后会补跑一次”（`7e99196`）。
+  - 计划结果上方列出“接下来”的运行，参照 Manus（`c92c27c`）。
+
+  事件触发与试运行仍等首个 Connector 选定。调研见 [scheduled-runs](../research/2026-10-22-scheduled-runs.md)。
 - **文件**：`src/routines/triggers.ts`（新）、`src/routines/schedule.ts`、`src/bots/workspace.ts`、`src/connectors/<platform>.ts`、`src/storage/migrations.ts`、`src/api/routes.ts`、`web/src/BotDetails.tsx`。
 - **合同草案**（2026-10-17 参照 Cue 的触发器模型修订）：
   - `TriggerEntry { entryId; source: 'schedule' | <connectorId>; eventType?: string; filter?: { groups: { predicates: { field; operator: 'eq' | 'contains' | 'in'; value }[] }[] }; schedule?: RoutineSchedule; binding?: { resourceId: string }; enabled: boolean }`；条件组之间为“或”，组内条件为“与”。
@@ -254,6 +262,7 @@ interface TaskRecord {
 
 - **目标**：一次最多 3 个子任务，支持并行或按顺序（后一个可读前一个结果）。
 - **状态（2026-10-22）**：顺序模式先落地（G10 B1，`d0fead8`），未依赖 R3-01：沿用同步等待的 `delegate_to_bot`，参数改为 `{ instruction; delegations[1..3] }`，前序结果以 `priorDelegations`（回复正文，≤6000 字）传给后续助手，未做 `BotResult.summary`/`evidenceRefs`。为主助手回复保留最后一次请求已做（`30291e8`）。待做：真实模型两助手协作、主助手提议交办（见 [2026-10-21 多助手协作调研](../research/2026-10-21-multi-agent-collaboration.md)）、`mode: 'parallel'`、期限。见[验收](../operations/multi-delegation-acceptance.md)。
+- **补充（2026-10-22 后半夜）**：还没轮到的助手在卡片下列出（`71a1e9c`、`55e36c4`）；需要确认的多助手交办卡写明“同时交出、彼此看不到结果”（`93b979e`），改为按顺序的方案待选，见 [confirmed-handoff-order](2026-10-22-confirmed-handoff-order.md)。
 - **阻塞决策**：上限数值确认（默认 3）。
 - **合同草案**：`delegations.length ≤ 3`；`mode: 'parallel' | 'sequential'`；顺序模式下后续子任务输入只含前序 `BotResult.summary` 与 `evidenceRefs`，不含其聊天历史；子任务禁止递归委派。
 - **测试**：一个失败一个成功 → 父任务汇总为 partial；预算在第二个子任务中耗尽；期限到达后不再发起新请求，但已发请求结果仍记录。
@@ -277,6 +286,7 @@ interface TaskRecord {
 ### R4-01 · P1 · 依赖 M1 Task 11、16 — 带来源的长期记忆
 
 - **目标**：Bot/项目级记忆，用户可查看、更正、撤销、删除。
+- **状态（2026-10-22）**：会话检索改在 SQL 里过滤，全角字母大小写一致（`7deecc2`），消息按助手与顺序加索引（迁移 11，`7640a78`）；`ifMissing` 与跨助手范围仍未做。
 - **合同草案**（2026-10-17 参照 Cue 的记忆事件修订）：
   - `MemoryItem { memoryId; scope: { botId } | { projectId }; text; kind: 'preference' | 'fact'; usage: { mode: 'always' } | { mode: 'when'; condition: string }; source: { messageId?; evidenceId?; taskId }; status: 'active' | 'revoked'; revision; createdAt; expiresAt? }`。
   - `MemoryProposal { proposalId; operation: 'create' | 'update' | 'delete'; memoryId?; draft: { text; kind; usage }; reason; source; status: 'pending' | 'accepted' | 'rejected'; createdAt }`。模型只能通过 `propose_memory({ instruction, operation, draft, reason })` 产生提议，提议显示为 ProposalCard；**只有用户接受后才写入或修改 `MemoryItem`**，拒绝的提议保留记录，用于避免重复提议同一内容。
