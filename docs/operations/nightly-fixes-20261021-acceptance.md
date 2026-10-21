@@ -21,9 +21,13 @@
 
 另有样式整理：助手详情（含计划、记忆、资料表单和聊天里的命令卡）的 32 处 11px 改为 12px（`--font-caption`），条目标题升到 13px；前后对照：[计划页](../../outputs/details-12px-20261022/details-12px-plan-phone-before-after.png)、[详情](../../outputs/details-12px-20261022/details-12px-details-phone-before-after.png)、[命令卡](../../outputs/details-12px-20261022/command-card-phone-before-after.png)（左改前、右改后）。
 
+| `e0541c3` | 导入 SKILL.md 后切到别的技能编辑再取消，下一次“添加技能”还带着导入的内容 | `e2e-skill-editor` 在上一构建：`freshAfterImport: false` | “添加技能”总是从空表单开始；导入照常预填 |
+
 另有 `3027344`（refactor）：七个工具 schema 的 `instruction` 长度限制改为引用 `INSTRUCTION_LIMITS`，行为不变。
 
 ## 验证
+
+- 发布前回归：`pnpm recovery:drill`（隔离目录，4 个阶段 SIGKILL 后恢复）全部通过；旧的 `e2e.mjs`（F1–F5）、`e2e-message-actions`、`e2e-memory`、`e2e-results`、`e2e-skills` 在隔离宿主上全部通过；`e2e-multi-delegation` 夜里一次未复现的失败，之后在 5 个全新宿主上连续通过（共 10 次 9 通过）。
 
 - `pnpm check`：通过（代码规则、typecheck、Tests 1442 passed、构建）。
 - 技能编辑器：`e2e-skill-editor`、`e2e-ia`（3 个宽度，[ia-e2e.json](../../outputs/skill-editor-20261021/ia-e2e.json)）、`e2e-sweep`（[sweep-20261021.json](../../outputs/skill-editor-20261021/sweep-20261021.json)）在隔离宿主上通过。
