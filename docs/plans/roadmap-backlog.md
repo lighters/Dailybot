@@ -463,4 +463,5 @@ interface ExecutionAttempt { attemptId; actionId; startedAt; finishedAt?; receip
 - **R2-10 / R2-11 / R2-12 / R5-07**：来自 [2026-10-20 调研](../research/2026-10-20-agent-products-and-frameworks.md)，见 ROADMAP 对应条目；R5-07 工作量最小，可先做。
 - **提问卡后续**：真实模型小型验收；“执行中暂停、回答后继续”（Pi 持久挂起点）的可行性评估。
 - **取证脚本跟不上界面**：2026-10-21 回归时 `scripts/e2e/` 里 e2e-memory、e2e-docs、e2e-results、e2e-unbind 还在找 10-19 改版前的选择器（`.details-tabs`、顶栏 `title="成果"`、默认打开的详情面板），今晚之前就已失效，不是今晚的回退；助手按钮的选择器已改为按无障碍名称（`aria-label^="打开 …"`），e2e-select、e2e-attach、e2e-routine 已恢复通过。下一步：把详情面板的打开改为点顶栏“计划 / 资料”入口。
+- **撤回运行中任务后关闭应用的偶发报错**：2026-10-21 合入 #17 时 `pnpm check` 的测试一次失败——1410 项全部通过，但 vitest 报一个“在测试环境拆除后才抛出”的错误，来源 `tests/message-recall.test.ts` 的“stops the run and settles the cancellation”（Faux 任务 `delayMs: 400` 运行中被撤回后立即 `app.close()`）；单独运行与整套重跑都通过，错误文本未截到。怀疑是中止后的异步收尾（`pi-adapter.ts` 的 `delay(..., { signal })` 之后）在 store 关闭后还写了一次。下次复现时先把错误全文记下来，再决定是测试要等收尾还是运行时要在关闭后拒绝写入；修改运行时需独立审阅。
 
