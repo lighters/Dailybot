@@ -412,12 +412,21 @@ export class TaskService {
     return { hits, total: matches.length, ...(hits.length ? {} : { note: NO_CONVERSATION_HIT }) };
   }
 
-  /** The last successful reply of a plan; plans made from a result have no chat history to compare against. */
+  /**
+   * The plan's latest finished result. Usually its last run; when that one is still going or failed (a 运行一次
+   * beside a scheduled run), the newest earlier success, so a watching plan never loses its baseline.
+   */
   private previousRun(routineId: string): TaskRecord['previousRun'] {
-    const lastTaskId = this.store.get<BotRoutine>('bot-routine', routineId)?.lastTaskId;
-    const last = lastTaskId ? this.store.get<TaskRecord>('task', lastTaskId) : undefined;
-    if (!last || last.status !== 'succeeded' || !last.response) return undefined;
-    return { taskId: last.taskId, response: last.response.slice(0, PREVIOUS_RUN_CHARACTERS) };
+    const routine = this.store.get<BotRoutine>('bot-routine', routineId);
+    if (!routine) return undefined;
+    const last = routine.lastTaskId ? this.store.get<TaskRecord>('task', routine.lastTaskId) : undefined;
+    const succeeded = last?.status === 'succeeded' && last.response
+      ? last
+      // listWhere returns creation order, so the newest success is the last match.
+      : this.store.listWhere<TaskRecord>('task', { botId: routine.botId, status: ['succeeded'] })
+        .findLast(task => task.routineExecution?.routineId === routineId && task.response);
+    if (!succeeded?.response) return undefined;
+    return { taskId: succeeded.taskId, response: succeeded.response.slice(0, PREVIOUS_RUN_CHARACTERS) };
   }
 
   finish(id: string, status: TaskStatus, response?: string, error?: string, modelFailure?: TaskRecord['modelFailure']) {
