@@ -35,7 +35,7 @@ kill %1
 | `e2e-inbox.mjs` | R2-10 计划结果收件箱 | `inbox-*` 截图 |
 | `e2e-rail.mjs` | 可展开的助手栏 | `rail-*` 截图 |
 | `e2e-search-settings.mjs` | 联网搜索设置 | `search-settings-*` 截图 |
-| `e2e-status-band.mjs` | 输入框上方的状态带（宿主：`slow-host.mts`，参数只有输出目录） | `status-band-*` 截图 |
+| `e2e-presence.mjs` | 在场感：工作时顶栏与左栏头像的环、悬停的一句当前动作、聊天里任务自己的停止、减少动态效果时环不动（宿主：`slow-host.mts`，参数只有输出目录；1280 / 1920 / 375） | `presence-*` 截图与 JSON |
 | `e2e-result-library.mjs` | R2-09 成果存入资料 | `result-library-*` 截图与 JSON |
 | `e2e-library-draft.mjs` | R2-09 助手写资料草稿（种子：`seed-library-draft.mts`） | `library-draft-*` 截图与 JSON |
 | `e2e-skills.mjs` | R2-05 技能：设置里添加、助手详情里启用、下一条任务冻结 | `skills-*` 截图与 JSON |

@@ -471,6 +471,6 @@ function chatProps(messages: ChatMessagesProps['chat']['messages'], tasks: TaskR
   return {
     bot: main, bots: [main], chat: { bot: main, messages, tasks }, taskSteps: {}, deltas: {},
     onDraft() {}, onCreateBot() {}, onOpenBot() {}, onOpenRoutines() {}, onRetry() {}, onResend() {},
-    onOpenModels() {}, async onConfirmProposal() {}, async onDismissProposal() {},
+    onOpenModels() {}, async onConfirmProposal() {}, async onDismissProposal() {}, onCancelTask() {},
   };
 }

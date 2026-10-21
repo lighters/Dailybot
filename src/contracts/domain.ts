@@ -5,8 +5,17 @@ import type { ModelRoute, Tier } from '../models/routing/policy.js';
 import type { UserAnswers } from './questions.js';
 export type BotStatus = 'active' | 'archiving' | 'archived';
 export type TaskStatus = 'queued' | 'running' | 'succeeded' | 'failed' | 'cancelled';
-/** Per-Bot work state for the sidebar: tasks still queued or running, and whether the latest task failed. */
-export interface BotActivity { running: number; lastFailed: boolean }
+/** The task a Bot is on now: its oldest running task, else its oldest queued one. */
+export interface CurrentTask {
+  taskId: string;
+  status: 'queued' | 'running';
+  prompt: string;
+  createdAt: string;
+  /** Label of the step still running, else of the last one that finished; absent before the first tool call. */
+  step?: string;
+}
+/** Per-Bot work state for the rail and header: queued or running tasks, the one it is on, and whether the latest failed. */
+export interface BotActivity { running: number; lastFailed: boolean; current?: CurrentTask }
 /** Outcome of the most recent real (non-simulated) model run, read from the request ledger. */
 export interface LiveOutcome { state: 'ok' | 'pending' | 'failed'; at: string; reason?: string }
 export interface ModelSelection { mode: 'simulation' | 'chatgpt'; providerId: string; modelId: string }

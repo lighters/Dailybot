@@ -398,9 +398,29 @@ export class ProductStore {
         FROM records WHERE kind='task'
       ) WHERE position = 1`)
       .all() as { bot_id: string; status: string; saved: number }[];
+    // The task a Bot is on: its oldest running task, else its oldest queued one, for the avatar ring and hover sentence.
+    const current = this.db
+      .prepare(`SELECT bot_id, id, status, prompt, created_at FROM (
+        SELECT bot_id, id, status, json_extract(data, '$.prompt') AS prompt, json_extract(data, '$.createdAt') AS created_at,
+          row_number() OVER (
+            PARTITION BY bot_id ORDER BY status = 'running' DESC, json_extract(data, '$.createdAt') ASC, rowid ASC
+          ) AS position
+        FROM records WHERE kind='task' AND status IN ('queued','running')
+      ) WHERE position = 1`)
+      .all() as { bot_id: string; id: string; status: 'queued' | 'running'; prompt: string | null; created_at: string }[];
+    const stepsOf = this.db.prepare(`SELECT json_extract(data, '$.label') AS label, status FROM records
+      WHERE kind='task-step' AND id LIKE ? ORDER BY json_extract(data, '$.startedAt') ASC`);
     // A saved plan whose chat reply failed is not a failed task: the operation itself went through.
     for (const row of latest) activity[row.bot_id] = { running: 0, lastFailed: row.status === 'failed' && !row.saved };
     for (const row of running) activity[row.bot_id] = { ...(activity[row.bot_id] ?? { lastFailed: false }), running: Number(row.n) };
+    for (const row of current) {
+      const steps = stepsOf.all(`${row.id}:%`) as { label: string; status: string }[];
+      // The step still running, else the last one that finished: the same reading as the chat's step list.
+      const step = (steps.find(s => s.status === 'running') ?? steps.at(-1))?.label;
+      activity[row.bot_id].current = {
+        taskId: row.id, status: row.status, prompt: row.prompt ?? '', createdAt: row.created_at, ...(step ? { step } : {}),
+      };
+    }
     return activity;
   }
 

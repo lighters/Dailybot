@@ -16,6 +16,7 @@ import type { UserQuestion } from '../../src/contracts/questions.js';
 import { TaskLibrarySnapshot } from './TaskArtifacts';
 import { DeliverableCard, showsResultCard } from './Deliverable';
 import { TaskSteps } from './TaskSteps';
+import type { Presence } from './presence';
 import { CommandCard } from './CommandCard';
 import type { CommandRun } from '../../src/computer/commands.js';
 import type { CommandDecision } from '../../src/computer/capability.js';
@@ -77,6 +78,10 @@ export type ChatMessagesProps = {
   /** Task ids of results already saved as Library notes. */
   savedResults?: ReadonlySet<string>;
   onSaveToLibrary?: (task: TaskRecord) => void;
+  /** The task being stopped right now; its button says so and is disabled meanwhile. */
+  cancellingTaskId?: string;
+  /** Stops a running or queued task; each task's own row in the chat carries its button. */
+  onCancelTask: (taskId: string) => void;
   onConfirmProposal: (proposalId: string) => Promise<void>;
   onDismissProposal: (proposalId: string) => Promise<void>;
   /** A question card was answered or skipped; the chat reloads to show the follow-up. */
@@ -115,8 +120,12 @@ function TaskCommands({ chat, taskId, botName, computerLocal, onDecideCommand, o
   );
 }
 
-export function Avatar({ bot, big = false }: { bot: BotDefinition; big?: boolean }) {
-  return <span className={`avatar ${big ? 'big' : ''}`} style={{ background: bot.color }}><Icon name="spark"/></span>;
+type AvatarProps = { bot: BotDefinition; big?: boolean; presence?: Presence };
+
+/** The Bot's mark; while it works, the ring around it says so (Design.md 在场感). */
+export function Avatar({ bot, big = false, presence }: AvatarProps) {
+  const className = ['avatar', big ? 'big' : '', presence ?? ''].filter(Boolean).join(' ');
+  return <span className={className} style={{ background: bot.color }}><Icon name="spark"/></span>;
 }
 
 const CONNECT_CARD_COPY = '现在还没有连接模型，回复会来自模拟模式，不是真实结果。连接任意一个模型账号后，Dailybot 会为每件事自动选用合适的模型。';
@@ -423,17 +432,33 @@ function MessageItem(props: ChatMessagesProps & { message: ChatMessage }) {
   );
 }
 
-type RunningTaskProps = Pick<ChatMessagesProps, 'chat' | 'computerLocal' | 'onDecideCommand' | 'onStopCommand'> & {
+type RunningTaskProps = Pick<
+  ChatMessagesProps,
+  'chat' | 'computerLocal' | 'onDecideCommand' | 'onStopCommand' | 'cancellingTaskId' | 'onCancelTask'
+> & {
   task: TaskRecord;
   bot: BotDefinition;
   steps?: TaskStep[];
   partialText?: string;
 };
 
-/** A running task's steps, command cards and streamed text; its status and stop button are in the StatusBand. */
-function RunningTask({ task, bot, steps, partialText, ...commandProps }: RunningTaskProps) {
+/** A task still going: its status row with its own stop button, then its steps, command cards and streamed text. */
+function RunningTask({ task, bot, steps, partialText, cancellingTaskId, onCancelTask, ...commandProps }: RunningTaskProps) {
+  const cancelling = cancellingTaskId === task.taskId || Boolean(task.cancellationPending);
   return (
     <div className="running-task-card">
+      <div className="running-task-head">
+        <span>{task.status === 'queued' ? '排队中 · 等前面的任务完成' : '正在处理'}</span>
+        <button
+          type="button"
+          className="inline-cancel-button"
+          aria-label="停止这项任务"
+          disabled={cancelling}
+          onClick={() => onCancelTask(task.taskId)}
+        >
+          {cancelling ? '正在停止…' : '停止'}
+        </button>
+      </div>
       <ModelUsageBadge usage={task.modelUsage} />
       <TaskSteps steps={steps} />
       <TaskCommands {...commandProps} taskId={task.taskId} botName={bot.name} />
@@ -500,6 +525,8 @@ export function ChatMessages(props: ChatMessagesProps) {
           computerLocal={props.computerLocal}
           onDecideCommand={props.onDecideCommand}
           onStopCommand={props.onStopCommand}
+          cancellingTaskId={props.cancellingTaskId}
+          onCancelTask={props.onCancelTask}
           task={t}
           bot={bot}
           steps={props.taskSteps[t.taskId]}
