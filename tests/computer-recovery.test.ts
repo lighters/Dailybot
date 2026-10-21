@@ -3,7 +3,6 @@ import { existsSync } from 'node:fs';
 import { mkdtemp, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import type { TaskRecord } from '../src/contracts/domain.js';
@@ -12,7 +11,6 @@ import type { CommandRun } from '../src/computer/commands.js';
 const WORKER = fileURLToPath(new URL('../scripts/computer-recovery-worker.ts', import.meta.url));
 const WORKER_TIMEOUT_MS = 20_000;
 const TEST_TIMEOUT_MS = 45_000;
-const COMMAND_SLEEP_MS = 3_000;
 
 interface BoundaryMessage {
   event: 'boundary';
@@ -93,8 +91,8 @@ test(
     const recovered = await nextMessage<RecoveredMessage>(spawnWorker('recover', 'always'), 'recovered');
     expect(recovered.rows).toEqual([expect.objectContaining({ id: row.id, status: 'outcome_unknown' })]);
     expect(recovered.task.status).toBe('succeeded');
+    // The command sleeps far longer than recovery takes, so a dead orphan with nothing written means it was stopped.
     await expect.poll(() => alive(row.pid!), { timeout: 3_000 }).toBe(false);
-    await delay(COMMAND_SLEEP_MS);
     expect(existsSync(join(home, 'ran'))).toBe(false);
   },
   TEST_TIMEOUT_MS
