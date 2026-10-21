@@ -272,9 +272,8 @@ export function pruneSnapshots(root: string, keep: number): void {
   let pending: Pending | null;
   try {
     pending = readPending(root);
-  } catch (error) {
-    if (error instanceof MarkerUnreadable) return;
-    throw error;
+  } catch {
+    return;
   }
   // Compared by name: the marker's path may be spelled differently (another home path, `..`, a symlink).
   const protectedName = pending === null ? null : basename(pending.snapshot);

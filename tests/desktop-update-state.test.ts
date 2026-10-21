@@ -152,6 +152,14 @@ describe('update state', () => {
     expect(existsSync(join(root, 'snapshots/pre-0.1.0-T2'))).toBe(true);
   });
 
+  it('removes nothing and does not throw when the marker cannot be read at all', () => {
+    const root = join(sandbox, 'updates');
+    makeSnapshots(root, ['pre-0.1.0-T1', 'pre-0.1.0-T2']);
+    mkdirSync(join(root, 'pending-update.json'));
+    expect(() => pruneSnapshots(root, 1)).not.toThrow();
+    expect(existsSync(join(root, 'snapshots/pre-0.1.0-T1'))).toBe(true);
+  });
+
   it('round-trips an update result and reads a missing one as null', () => {
     const root = join(sandbox, 'updates');
     expect(readResult(root)).toBeNull();
