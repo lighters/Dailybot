@@ -95,3 +95,20 @@ test('成功但回复为空也算没完成；修改计划后重新计数', async
   app.workspace.tick(Date.parse(stored().nextRunAt!) + 1);
   expect(stored()).toMatchObject({ paused: true });
 });
+
+test('已归档助手的计划不因连续失败被自动暂停（它本来就不运行）', async () => {
+  dir = mkdtempSync(join(tmpdir(), 'dailybot-routine-failures-'));
+  app = await openApplication({ dataDir: dir, delayMs: 60_000 });
+  const bot = app.bots.create({ name: '晨报助手', purpose: '出晨报' }, 'bot').bot;
+  const routine = app.workspace.createRoutine(bot.botId, {
+    name: '项目晨报', prompt: '出今天的项目晨报', schedule: { kind: 'interval', intervalMinutes: 60 }, requestId: 'r1',
+  });
+  for (const key of ['a', 'b', 'c']) {
+    const run = app.workspace.runRoutineNow(bot.botId, routine.id, key);
+    app.tasks.finish(run.taskId, 'failed', undefined, '合成失败');
+  }
+  app.bots.finishArchive(bot.botId);
+  const before = app.store.get<BotRoutine>('bot-routine', routine.id)!;
+  app.workspace.tick(Date.now());
+  expect(app.store.get<BotRoutine>('bot-routine', routine.id)).toMatchObject({ paused: false, revision: before.revision });
+});

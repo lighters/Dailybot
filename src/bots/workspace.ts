@@ -1,7 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { LIBRARY_FULL_MESSAGE, LIBRARY_MAX_NOTES, LIBRARY_PREVIEW_CHARACTERS } from '../contracts/library-context.js';
 import { hostname } from 'node:os';
-import { AppError, text, type LibraryDocument, type RoutineSource, type TaskRecord } from '../contracts/domain.js';
+import {
+  AppError, text, type BotDefinition, type LibraryDocument, type RoutineSource, type TaskRecord,
+} from '../contracts/domain.js';
 import type { Skill } from '../contracts/skills.js';
 import { UPCOMING_PLANS, type UpcomingPlan } from '../contracts/inbox.js';
 import { ProductStore } from '../storage/product-store.js';
@@ -110,6 +112,9 @@ type RoutinePatch = {
 /** Product schedule/knowledge ownership stays outside Pi; admitted runs recover through Pi. */
 export class WorkspaceService {
   lastTickAt: Date | null = null;
+  // Per plan, the latest run and revision already checked for three failures in a row (memory only: a restart
+  // checks once more).
+  private failuresChecked = new Map<string, string>();
   private timer: ReturnType<typeof setInterval>;
   constructor(private store: ProductStore, private tasks: TaskService, private bots: BotService, private hooks: TestHooks = {},
     private isLive: () => boolean = () => false) {
@@ -267,11 +272,6 @@ export class WorkspaceService {
       .map(plan => ({ botId: plan.botId, routineId: plan.id, routineName: plan.name, at: plan.nextRunAt! }));
   }
 
-  /**
-   * The plan's last runs at this revision all ended without a reply. Resuming or editing the plan bumps its revision,
-   * so the count starts again; cancelled runs say nothing about whether the plan works and are skipped. Only the
-   * assistant's latest tasks are looked at, so a plan on a very busy assistant may run longer before pausing.
-   */
   /** The plan stops itself and says why; a new revision so no admission made before the pause can still run. */
   private pauseWith(stored: BotRoutine, reason: string) {
     this.store.put('bot-routine', stored.id, {
@@ -279,11 +279,24 @@ export class WorkspaceService {
     });
   }
 
+  /** True the first time a plan's latest run and revision are seen, so a failed plan is not re-scanned every tick. */
+  private failureUnchecked(routine: BotRoutine): boolean {
+    const key = `${routine.lastTaskId}:${routine.revision ?? 1}`;
+    if (this.failuresChecked.get(routine.id) === key) return false;
+    this.failuresChecked.set(routine.id, key);
+    return true;
+  }
+
   private lastRunFailed(routine: BotRoutine): boolean {
     const last = routine.lastTaskId ? this.store.get<TaskRecord>('task', routine.lastTaskId) : undefined;
     return last?.status === 'failed' || (last?.status === 'succeeded' && !last.response?.trim());
   }
 
+  /**
+   * The plan's last runs at this revision all ended without a reply. Resuming or editing the plan bumps its revision,
+   * so the count starts again; cancelled runs say nothing about whether the plan works and are skipped. Only the
+   * assistant's latest tasks are looked at, so a plan on a very busy assistant may run longer before pausing.
+   */
   private failedInARow(routine: BotRoutine): boolean {
     const runs = this.store
       .listWhere<TaskRecord>('task', {
@@ -466,9 +479,11 @@ export class WorkspaceService {
         this.pauseWith(stored, routineEnded(stored.until));
         continue;
       }
-      // Checked on every tick, not only when a run falls due, so a daily plan stops right after its third failure; the
-      // scan runs only when the plan's latest run failed.
-      if (!stored.deleted && !stored.paused && this.lastRunFailed(stored) && this.failedInARow(this.normalized(stored))) {
+      // Checked on every tick, not only when a run falls due, so a daily plan stops right after its third failure. The
+      // scan runs once per latest run and revision, only when that run failed, and only for an active assistant's plan.
+      if (!stored.deleted && !stored.paused && this.lastRunFailed(stored)
+        && this.store.get<BotDefinition>('bot', stored.botId)?.status === 'active'
+        && this.failureUnchecked(stored) && this.failedInARow(this.normalized(stored))) {
         this.pauseWith(stored, KEEPS_FAILING);
         continue;
       }
