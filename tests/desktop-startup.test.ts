@@ -14,7 +14,9 @@ import {
   waitHealthy,
   type HealthSummary,
 } from '../desktop/electron/src/host';
+import { servicePaths } from '../src/service/paths';
 import {
+  clientProfileDir,
   decideStartup,
   hostUrl,
   runStartup,
@@ -201,6 +203,18 @@ describe('probeHealth', () => {
     await new Promise((resolve) => server?.close(resolve));
     server = undefined;
     expect(await probeHealth(port)).toBeNull();
+  });
+});
+
+describe('clientProfileDir', () => {
+  // Electron's default userData is Application Support/<productName>, the host's default data directory.
+  it('keeps the browser profile out of the host data directory and the update snapshots', () => {
+    const home = '/Users/x';
+    const profile = clientProfileDir(home);
+    const dataDir = servicePaths(home).dataDir;
+    expect(profile).toBe('/Users/x/Library/Application Support/Dailybot Client');
+    expect(profile.startsWith(`${dataDir}/`) || profile === dataDir).toBe(false);
+    expect(profile.startsWith('/Users/x/Library/Application Support/Dailybot Updates')).toBe(false);
   });
 });
 

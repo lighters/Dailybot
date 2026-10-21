@@ -18,7 +18,7 @@ import {
 } from './host';
 import { answerPromptArgs, commandAllowed, commandErrorText, saveTokenArgs } from './ipc';
 import { startNotifications, type Delivery, type NotificationDeps, type Notifier } from './notifications';
-import { decideStartup, runStartup, type HostState, type StartupPorts } from './startup';
+import { clientProfileDir, decideStartup, runStartup, type HostState, type StartupPorts } from './startup';
 import { clearToken, loadToken, saveToken, tokenConfigured } from './token';
 import { ShellTray, installAppMenu, openLogs, uninstall, type MenuActions } from './tray';
 import type { ApplyHost } from './updates/apply';
@@ -406,5 +406,7 @@ function start(): void {
   beginStartup();
 }
 
+// Set before the lock: the single-instance lock file lives in userData.
+app.setPath('userData', clientProfileDir(home));
 if (app.requestSingleInstanceLock()) void app.whenReady().then(start);
 else app.quit();

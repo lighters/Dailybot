@@ -1,5 +1,6 @@
 // The startup decision and flow, ported from desktop/src-tauri/src/startup.rs and decide_startup in host.rs.
 // Everything the flow touches (service manager, dialogs, windows, tray) arrives through StartupPorts.
+import { join } from 'node:path';
 import type { ServiceManager, ServiceStatus } from '../../../src/service/manager';
 import { hostErrorText, sameInstall, waitHealthy, type HealthSummary } from './host';
 
@@ -62,6 +63,16 @@ export interface StartupPorts {
   sleep?(ms: number): Promise<void>;
   /** Replaces the clock the health deadline reads. */
   now?(): number;
+}
+
+const CLIENT_PROFILE_DIR = 'Library/Application Support/Dailybot Client';
+
+/**
+ * Where Chromium keeps the shell's profile (cookies, storage, caches). Electron's default, Application Support/
+ * Dailybot, is the host's default data directory: the profile would be snapshotted and restored with the data.
+ */
+export function clientProfileDir(home: string): string {
+  return join(home, CLIENT_PROFILE_DIR);
 }
 
 // The query tells the page it sits under the hidden title bar, so it keeps the top band free for the window controls.
