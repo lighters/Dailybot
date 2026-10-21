@@ -427,3 +427,11 @@ outputs/routine-runs-20261022/*
 !outputs/routine-runs-20261022/routine-runs-e2e-20261022.json
 !outputs/routine-runs-20261022/ia-e2e.json
 !outputs/routine-runs-20261022/sweep-20261021.json
+!outputs/inbox-detail-20261022/
+outputs/inbox-detail-20261022/*
+!outputs/inbox-detail-20261022/inbox-detail-desktop-20261022.png
+!outputs/inbox-detail-20261022/inbox-detail-wide-20261022.png
+!outputs/inbox-detail-20261022/inbox-detail-phone-20261022.png
+!outputs/inbox-detail-20261022/inbox-detail-e2e-20261022.json
+!outputs/inbox-detail-20261022/ia-e2e.json
+!outputs/inbox-detail-20261022/sweep-20261021.json

@@ -23,6 +23,8 @@
 
 | `08f9e03` | 计划页只看得到最近一次运行（R2-10 运行记录） | — | “更早的运行（最近 N 次）”列出最多 10 次（时间、手动或定时、结果、查看），最近一次只在上面那行打开（[375](../../outputs/routine-runs-20261022/routine-runs-phone-20261022.png)、[1280](../../outputs/routine-runs-20261022/routine-runs-desktop-20261022.png)）；只列已加载聊天里的运行 |
 
+| `2b63f17` | 计划结果里每条只有时间，看不出是手动还是定时、用了多少资料（R2-10 运行细节） | — | 每条写“10/22 01:05 · 手动 · 1 篇资料”（[375](../../outputs/inbox-detail-20261022/inbox-detail-phone-20261022.png)、[1280](../../outputs/inbox-detail-20261022/inbox-detail-desktop-20261022.png)）；失败原因仍在聊天里（审阅发现存下的失败类型会把取消标成超时，第一版的原因标签没有发布） |
+
 另有样式整理：助手详情（含计划、记忆、资料表单和聊天里的命令卡）的 32 处 11px 改为 12px（`--font-caption`），条目标题升到 13px；前后对照：[计划页](../../outputs/details-12px-20261022/details-12px-plan-phone-before-after.png)、[详情](../../outputs/details-12px-20261022/details-12px-details-phone-before-after.png)、[命令卡](../../outputs/details-12px-20261022/command-card-phone-before-after.png)（左改前、右改后）。
 
 | `e0541c3` | 导入 SKILL.md 后切到别的技能编辑再取消，下一次“添加技能”还带着导入的内容 | `e2e-skill-editor` 在上一构建：`freshAfterImport: false` | “添加技能”总是从空表单开始；导入照常预填 |
