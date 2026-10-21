@@ -120,6 +120,15 @@
     </figure>
     <p class="meta">验收记录：<a href="../docs/operations/nightly-fixes-20261021-acceptance.md">docs/operations/nightly-fixes-20261021-acceptance.md</a>；截图来自隔离数据目录与模拟模型。</p>
   </section>
+  <section>
+    <h2>聊天长了也不变慢</h2>
+    <ul>
+      <li>助手查“我们以前聊过什么”时，直接在数据库里找，只取最新的 8 条，不再把整段聊天读出来再翻。</li>
+      <li>输入法打出的全角字母（如“ＡＰＩ”）和带重音的字母，大小写不同也能查到。</li>
+      <li>打开聊天、往上翻页按助手读消息，有了专门的索引（升级时自动加上，几毫秒，旧版本照常打开）。</li>
+    </ul>
+    <p class="meta">验收记录：<a href="../docs/operations/conversation-search-acceptance.md">docs/operations/conversation-search-acceptance.md</a>。</p>
+  </section>
 </main>
 </body>
 </html>
