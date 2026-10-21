@@ -299,3 +299,6 @@ outputs/design-tokens-20261021/*
 !outputs/design-tokens-20261021/app-assistant-desktop-*.png
 !outputs/design-tokens-20261021/app-settings-desktop-light.png
 !outputs/design-tokens-20261021/shell-*.png
+!outputs/palette-20261021/
+outputs/palette-20261021/*
+!outputs/palette-20261021/*.png

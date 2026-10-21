@@ -1,0 +1,365 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>配色方向稿 · 更亮、更饱和</title>
+<style>
+  /* One page, four palettes: ?palette=current|a|b|c&theme=light|dark&view=chat|controls. The script below writes the
+     palette's values onto :root as the same custom properties web/src/styles.css declares, so the chosen set can be
+     copied into the token block without renaming. Two roles the token block does not have yet are shown as proposals:
+     --accent-bright (fills with no text on them) and --bubble / --on-bubble (the user's message). */
+  :root{
+    --font:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Hiragino Sans GB",sans-serif;
+    --r:12px;--r-l:16px;--r-xl:20px;--shadow:0 1px 2px #0000000a;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{margin:0;font:14px/1.65 var(--font);color:var(--text);background:var(--bg);-webkit-font-smoothing:antialiased}
+  button{font:inherit;color:inherit;cursor:pointer;border:0;background:none;padding:0}
+  svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+  [hidden]{display:none!important}
+  .app{display:flex;height:100vh;height:100dvh;overflow:hidden}
+
+  .rail{width:72px;flex-shrink:0;display:flex;flex-direction:column;align-items:center;padding:20px 0 16px;gap:10px;background:var(--surface);border-right:1px solid var(--line)}
+  .bot{width:52px;height:52px;border-radius:16px;display:grid;place-items:center;position:relative}
+  .bot.active{background:var(--surface-2)}
+  .av{position:relative;width:40px;height:40px;border-radius:50%;display:grid;place-items:center;color:#fff;background:var(--c)}
+  .av svg{width:18px;height:18px;stroke-width:3}
+  .av.ring::after{content:"";position:absolute;inset:-4px;border-radius:50%;border:2px solid var(--accent-bright);opacity:.9}
+  .bot .dot{position:absolute;top:6px;right:6px;width:7px;height:7px;border-radius:50%;background:var(--accent-bright);border:1px solid var(--surface)}
+  .bot .dot.failed{background:var(--warn)}
+  .rail-sep{width:32px;border-top:1px solid var(--surface-3);margin:4px 0}
+  .rail-foot{margin-top:auto;display:flex;flex-direction:column;align-items:center;gap:6px}
+  .rail-btn{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;color:var(--text-2);position:relative}
+  .rail-btn .dot{position:absolute;top:8px;right:8px;width:7px;height:7px;border-radius:50%;background:var(--accent-bright);border:1px solid var(--surface)}
+  .account{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:var(--surface-2);color:var(--text);position:relative}
+  .account .dot{position:absolute;top:0;right:0;width:12px;height:12px;border-radius:50%;background:var(--warn);border:2px solid var(--surface)}
+
+  .main{flex:1;min-width:0;display:flex;flex-direction:column}
+  .head{height:56px;display:flex;align-items:center;padding:0 16px 0 20px;flex-shrink:0}
+  .who{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:10px;text-align:left}
+  .who .av{width:24px;height:24px}
+  .who .av svg{width:15px;height:15px}
+  .who-txt{display:grid;line-height:1.3}
+  .who strong{font-size:16px;font-weight:600}
+  .who small{font-size:12px;color:var(--text-2)}
+  .who .chev{color:var(--text-3);width:16px;height:16px}
+  .thread{flex:1;overflow:hidden;padding:12px 24px 0;display:flex;flex-direction:column;align-items:center}
+  .col{width:100%;max-width:760px;display:flex;flex-direction:column;gap:12px}
+  .day{align-self:center;font-size:12px;color:var(--text-3);display:flex;align-items:center;gap:12px;width:100%}
+  .day::before,.day::after{content:"";flex:1;height:1px;background:var(--line)}
+  .meta{align-self:flex-end;font-size:11px;color:var(--text-3)}
+  .me{align-self:flex-end;max-width:78%;background:var(--bubble);color:var(--on-bubble);padding:10px 16px;border-radius:var(--r-xl);font-size:15px}
+  .bot-msg{align-self:flex-start;max-width:78%;background:var(--surface-2);padding:10px 16px;border-radius:var(--r-xl);font-size:15px}
+  .bot-msg p{margin:0}
+  .card{align-self:flex-start;width:min(100%,560px);background:var(--bg);border:1px solid var(--line);border-radius:var(--r-l);padding:16px 20px 0;box-shadow:var(--shadow)}
+  .card h4{margin:0 0 6px;font-size:16px}
+  .card ul{margin:0 0 4px;padding-left:18px;color:var(--text-2)}
+  .card-foot{display:flex;align-items:center;gap:14px;padding:10px 0 12px;margin-top:8px;border-top:1px solid var(--line);font-size:12px;color:var(--text-3)}
+  .card-foot b{color:var(--text-2);font-weight:500}
+  .card-foot .acts{margin-left:auto;display:flex;gap:12px;color:var(--accent-text);font-weight:500}
+  .notice{align-self:flex-end;max-width:min(100%,420px);padding:10px 12px;border:1px solid var(--warn-line);border-radius:var(--r);background:var(--warn-soft);color:var(--warn-text);font-size:12px;line-height:1.6}
+  .notice p{margin:0 0 8px}
+  .notice .acts{display:flex;gap:6px}
+  .btn{display:inline-flex;align-items:center;justify-content:center;height:32px;padding:0 14px;border-radius:999px;background:var(--accent);color:var(--on-accent);font-size:13px;font-weight:600}
+  .btn.secondary{background:var(--bg);color:var(--text);border:1px solid var(--line-strong);font-weight:400}
+  .btn.warn{background:var(--warn-soft);color:var(--warn-text);border:1px solid var(--warn-line);font-weight:600}
+  .delegate{align-self:center;font-size:12px;color:var(--text-2);display:flex;align-items:center;gap:6px}
+  .delegate i{width:12px;height:12px;border-radius:50%;background:#7a5fb8;display:inline-block}
+  .composer-wrap{padding:8px 24px 18px;display:flex;justify-content:center}
+  .shell{width:100%;max-width:760px;border:1px solid var(--line);border-radius:28px;background:var(--bg);box-shadow:0 4px 20px #262c3405;overflow:hidden}
+  .strip{display:flex;align-items:center;gap:8px;padding:8px 20px;background:var(--warn-soft);border-bottom:1px solid var(--warn-line);font-size:13px;color:var(--warn-text)}
+  .strip i{width:7px;height:7px;border-radius:50%;background:var(--warn)}
+  .strip span{flex:1}
+  .strip b{font-weight:600}
+  .composer{display:flex;align-items:center;gap:8px;padding:8px 8px 8px 12px}
+  .composer .plus,.composer .send{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;color:var(--text-2);flex-shrink:0}
+  .composer .send{background:var(--bubble);color:var(--on-bubble);margin-left:auto}
+  .composer span.ph{color:var(--text-3);flex:1}
+
+  .sheet{width:380px;flex-shrink:0;display:flex;flex-direction:column;min-height:0;border-left:1px solid var(--line);background:var(--bg)}
+  .sheet-top{display:flex;align-items:center;justify-content:flex-end;gap:10px;padding:14px 14px 0;flex-shrink:0}
+  .round{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;color:var(--text-2);background:var(--surface-2)}
+  .scroll{overflow:hidden;flex:1;min-height:0;padding:4px 16px 24px;display:flex;flex-direction:column;gap:14px}
+  .profile{display:flex;flex-direction:column;align-items:center;text-align:center;padding:2px 12px 6px;gap:2px}
+  .profile .av{width:88px;height:88px;margin-bottom:8px}
+  .profile .av svg{width:40px;height:40px}
+  .profile strong{font-size:20px}
+  .profile .role{font-size:12px;color:var(--text-3)}
+  .profile p{margin:4px 0 0;font-size:13px;color:var(--text-3);line-height:1.6}
+  .group h3{display:flex;align-items:center;margin:0 6px 6px;font-size:13px;font-weight:500;color:var(--text-3)}
+  .group h3 .more{margin-left:auto;font-size:12px;color:var(--accent-text);font-weight:500}
+  .box{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-l);overflow:hidden;padding:4px 0}
+  .row{display:flex;align-items:center;gap:12px;padding:10px 16px;min-height:44px}
+  .row+.row{border-top:1px solid var(--line)}
+  .row .txt{display:flex;flex-direction:column;min-width:0;flex:1;line-height:1.4}
+  .row .txt strong{font-weight:400;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .row .txt small{font-size:13px;color:var(--text-3)}
+  .row .tag{font-size:12px;color:var(--accent-text)}
+  .row .tag.warn{color:var(--warn-text)}
+  .row .chev{color:var(--text-3);width:16px;height:16px}
+  .tile{width:34px;height:40px;border-radius:8px;background:var(--surface-3);color:var(--text-2);font-size:11px;font-weight:700;display:grid;place-items:end center;padding-bottom:4px;flex-shrink:0}
+  .switch{width:44px;height:26px;border-radius:999px;background:var(--surface-3);position:relative;flex-shrink:0}
+  .switch::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;box-shadow:0 1px 3px #00000033}
+  .switch.on{background:var(--accent-bright)}
+  .switch.on::after{left:21px}
+
+  /* ?view=controls: the palette strip, the contrast table and the settings controls on one sheet. */
+  .controls{padding:24px 32px;display:flex;flex-direction:column;gap:20px;max-width:1216px}
+  .controls h2{margin:0;font-size:20px}
+  .controls h2 small{font-size:13px;font-weight:400;color:var(--text-3);margin-left:10px}
+  .swatches{display:flex;flex-wrap:wrap;gap:8px}
+  .sw{width:104px;border-radius:12px;border:1px solid var(--line);overflow:hidden;background:var(--bg)}
+  .sw i{display:block;height:44px}
+  .sw b{display:block;font-size:11px;font-weight:600;padding:5px 8px 0}
+  .sw code{display:block;font-size:11px;color:var(--text-3);padding:0 8px 6px;font-family:ui-monospace,Menlo,monospace}
+  .pairs{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+  .pair{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;font-size:12px}
+  .pair .chip{width:46px;height:28px;border-radius:8px;display:grid;place-items:center;font-size:13px;font-weight:600;flex-shrink:0}
+  .pair .n{margin-left:auto;font-family:ui-monospace,Menlo,monospace;font-size:12px}
+  .pair .n.ok{color:var(--accent-text)}
+  .pair .n.bad{color:var(--danger-text)}
+  .demo{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  .settings{background:var(--surface);border:1px solid var(--line);border-radius:16px;overflow:hidden}
+  .srow{display:flex;align-items:center;gap:16px;padding:12px 18px}
+  .srow+.srow{border-top:1px solid var(--line)}
+  .srow .txt{flex:1;display:flex;flex-direction:column;gap:2px}
+  .srow .txt strong{font-size:14px;font-weight:500}
+  .srow .txt small{font-size:13px;color:var(--text-3)}
+  .segmented{display:inline-flex;gap:2px;padding:3px;border-radius:999px;background:var(--surface-2)}
+  .segmented span{height:26px;padding:0 12px;border-radius:999px;display:grid;place-items:center;color:var(--text-3);font-size:13px}
+  .segmented span.on{background:var(--bg);color:var(--text);box-shadow:var(--shadow)}
+  .btns{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+  .btn.text{background:transparent;color:var(--accent-text);padding:0 4px;font-weight:500}
+  .btn.danger{background:transparent;color:var(--danger-text);padding:0 4px;font-weight:500}
+  .notices{display:flex;flex-direction:column;gap:8px}
+  .nt{display:flex;align-items:center;gap:8px;padding:8px 12px;border:1px solid;border-radius:12px;font-size:13px}
+  .nt i{width:7px;height:7px;border-radius:50%}
+  .nt span{flex:1}
+  .nt b{font-weight:600}
+  .nt.warn{background:var(--warn-soft);border-color:var(--warn-line);color:var(--warn-text)}
+  .nt.warn i{background:var(--warn)}
+  .nt.danger{background:var(--danger-soft);border-color:var(--danger-line);color:var(--danger-text)}
+  .nt.danger i{background:var(--danger)}
+  .nt.info{background:var(--accent-soft);border-color:var(--accent-line);color:var(--accent-text)}
+  .nt.info i{background:var(--accent-bright)}
+  .stack{display:flex;flex-direction:column;gap:16px}
+  .msgs{display:flex;flex-direction:column;gap:10px;padding:16px;border:1px solid var(--line);border-radius:16px;background:var(--surface)}
+  .msgs .me,.msgs .bot-msg{max-width:88%}
+  .label{position:fixed;left:12px;bottom:10px;font-size:12px;color:var(--text-3);background:var(--bg);padding:2px 8px;border-radius:999px;border:1px solid var(--line)}
+</style>
+</head>
+<body>
+<div class="app" id="chat">
+  <aside class="rail" aria-label="助手列表">
+    <button class="bot active"><span class="av ring" style="--c:#b06a3b"><svg viewBox="0 0 24 24"><path d="M8 5 5 19M16 5l-3 14"/></svg></span></button>
+    <div class="rail-sep"></div>
+    <button class="bot"><span class="av" style="--c:#4b8a6e"><svg viewBox="0 0 24 24"><path d="M8 5 5 19M16 5l-3 14"/></svg></span><i class="dot"></i></button>
+    <button class="bot"><span class="av" style="--c:#7a5fb8"><svg viewBox="0 0 24 24"><path d="M8 5 5 19M16 5l-3 14"/></svg></span></button>
+    <button class="bot"><span class="av" style="--c:#5b7fa6"><svg viewBox="0 0 24 24"><path d="M8 5 5 19M16 5l-3 14"/></svg></span><i class="dot failed"></i></button>
+    <div class="rail-foot">
+      <button class="rail-btn"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+      <button class="rail-btn"><svg viewBox="0 0 24 24"><path d="M4 8h16v12H4zM3 4h18v4H3zM9 12h6"/></svg><i class="dot"></i></button>
+      <button class="rail-btn"><svg viewBox="0 0 24 24"><path d="M4 4h16v16H4zM15 4v16"/></svg></button>
+      <button class="account"><svg viewBox="0 0 24 24"><path d="M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8M4.5 20a7.5 7.5 0 0 1 15 0"/></svg><i class="dot"></i></button>
+    </div>
+  </aside>
+  <main class="main">
+    <header class="head">
+      <button class="who">
+        <span class="av ring" style="--c:#b06a3b"><svg viewBox="0 0 24 24"><path d="M8 5 5 19M16 5l-3 14"/></svg></span>
+        <span class="who-txt"><strong>Daily</strong><small>你的主助手，接收目标、整理工作并协调专业助手</small></span>
+        <svg class="chev" viewBox="0 0 24 24"><path d="m8 10 4 4 4-4"/></svg>
+      </button>
+    </header>
+    <section class="thread">
+      <div class="col">
+        <span class="day">今天</span>
+        <span class="meta">你 · 09:12</span>
+        <div class="me">请总结【项目周报】里的三个重点</div>
+        <div class="bot-msg"><p>看完了这周的周报，三个重点如下。</p></div>
+        <article class="card">
+          <h4>项目周报 · 三个重点</h4>
+          <ul>
+            <li>合成接口联调提前两天完成，风险项从 4 个降到 1 个。</li>
+            <li>验收周报第 2 版已交周岚确认，期限 11 月 3 日。</li>
+            <li>来源整理还差 2 篇资料，研究助手周四前补齐。</li>
+          </ul>
+          <div class="card-foot"><b>成果 · 第 1 版</b><span>412 字</span><span class="acts"><span>复制</span><span>下载</span><span>继续修改</span></span></div>
+        </article>
+        <span class="meta">你 · 09:20</span>
+        <div class="me">让「研究助手」负责：整理合成资料的来源</div>
+        <span class="delegate">已交给 <i></i><b>研究助手</b> · 协作未完成，请查看工作记录</span>
+        <div class="notice"><p>已连接的模型都没能完成这次回复，请检查模型连接。</p><div class="acts"><span class="btn warn">重新发送</span><span class="btn secondary">编辑后重发</span><span class="btn secondary">检查模型连接</span></div></div>
+      </div>
+    </section>
+    <div class="composer-wrap">
+      <div class="shell">
+        <div class="strip"><i></i><span>模拟模式 · 回复不是真实模型</span><b>连接模型</b></div>
+        <div class="composer"><span class="plus"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></span><span class="ph">给 Daily 交代一件事…</span><span class="send"><svg viewBox="0 0 24 24"><path d="M12 19V5m-6 6 6-6 6 6"/></svg></span></div>
+      </div>
+    </div>
+  </main>
+  <aside class="sheet" aria-label="Daily 的资料">
+    <div class="sheet-top">
+      <button class="round"><svg viewBox="0 0 24 24"><path d="m4 16 12-12 4 4L8 20H4zM13 7l4 4"/></svg></button>
+      <button class="round"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></svg></button>
+    </div>
+    <div class="scroll">
+      <div class="profile">
+        <span class="av ring" style="--c:#b06a3b"><svg viewBox="0 0 24 24"><path d="M8 5 5 19M16 5l-3 14"/></svg></span>
+        <strong>Daily</strong><span class="role">主助手</span>
+        <p>你的主助手，接收目标、整理工作并协调专业助手</p>
+      </div>
+      <section class="group">
+        <h3>计划<span class="more">添加</span></h3>
+        <div class="box">
+          <div class="row"><div class="txt"><strong>项目晨报</strong><small>工作日 09:00 · 下次 明天 09:00</small></div><span class="switch on"></span></div>
+          <div class="row"><div class="txt"><strong>周报整理</strong><small>每周五 16:00 · 按技能《项目周报》</small></div><span class="switch"></span></div>
+        </div>
+      </section>
+      <section class="group">
+        <h3>资料<span class="more">全部 12 ›</span></h3>
+        <div class="box">
+          <div class="row"><span class="tile">PDF</span><div class="txt"><strong>项目周报 第 42 周</strong><small>今天 · 第 2 版</small></div></div>
+          <div class="row"><span class="tile">MD</span><div class="txt"><strong>10-20 周会纪要</strong><small>本周</small></div></div>
+        </div>
+      </section>
+      <section class="group">
+        <h3>最近运行</h3>
+        <div class="box">
+          <div class="row"><div class="txt"><strong>总结项目周报的三个重点</strong><small>09:12 · 已完成</small></div><span class="tag">成果</span></div>
+          <div class="row"><div class="txt"><strong>创建合成验收助手</strong><small>昨天 · 回复失败</small></div><span class="tag warn">重试</span></div>
+        </div>
+      </section>
+    </div>
+  </aside>
+</div>
+
+<div class="controls" id="controls" hidden>
+  <h2 id="ctitle">配色<small id="csub"></small></h2>
+  <div class="swatches" id="swatches"></div>
+  <div class="pairs" id="pairs"></div>
+  <div class="demo">
+    <div class="stack">
+      <div class="settings">
+        <div class="srow"><div class="txt"><strong>主题</strong><small>跟随系统，或固定浅色、深色</small></div><span class="segmented"><span class="on">跟随系统</span><span>浅色</span><span>深色</span></span></div>
+        <div class="srow"><div class="txt"><strong>显示隐藏与归档的助手</strong><small>左栏也列出你隐藏或归档的助手</small></div><span class="switch on"></span></div>
+        <div class="srow"><div class="txt"><strong>允许读取公开网页</strong><small>打开消息里的链接</small></div><span class="switch"></span></div>
+      </div>
+      <div class="btns"><span class="btn">连接模型</span><span class="btn secondary">先用模拟模式看看</span><span class="btn text">查看完整更新记录</span><span class="btn danger">撤回</span><span class="btn warn">重新发送</span></div>
+      <div class="notices">
+        <div class="nt warn"><i></i><span>模拟模式 · 回复不是真实模型</span><b>连接模型</b></div>
+        <div class="nt danger"><i></i><span>已连接的模型都没能完成这次回复，请检查模型连接。</span><b>检查模型连接</b></div>
+        <div class="nt info"><i></i><span>计划操作已保存：项目晨报，工作日 09:00。</span></div>
+      </div>
+    </div>
+    <div class="msgs">
+      <span class="meta">你 · 09:12</span>
+      <div class="me">请总结【项目周报】里的三个重点</div>
+      <div class="bot-msg"><p>看完了这周的周报，三个重点如下。合成接口联调提前两天完成，风险项从 4 个降到 1 个。</p></div>
+      <span class="meta">你 · 09:20</span>
+      <div class="me">每个工作日 9 点按这个方式出一份晨报</div>
+      <div class="bot-msg"><p>好，已经安排好：<b>项目晨报</b>，工作日 09:00。</p></div>
+    </div>
+  </div>
+</div>
+<div class="label" id="label"></div>
+
+<script>
+  // Each palette: light and dark values for the token names in web/src/styles.css plus three proposed roles.
+  const PALETTES = {
+    current: { name: '现状', note: '网页今天的值：深青强调色、近黑的用户气泡、冷灰面',
+      light: { bg:'#ffffff', surface:'#f7f7f8', 'surface-2':'#f2f2f4', 'surface-3':'#e4e4e8', 'fill-muted':'#b4b4ba', line:'#e6e6e9',
+        'line-strong':'#c7c7cc', text:'#1d1d1f', 'text-2':'#4a4a50', 'text-3':'#6e6e73', ink:'#1d1d1f', 'on-accent':'#ffffff',
+        accent:'#137a72', 'accent-bright':'#137a72', 'accent-text':'#106b65', 'accent-soft':'#eef6f4', 'accent-line':'#d3e6e1',
+        warn:'#c0773f', 'warn-text':'#8a4b00', 'warn-soft':'#fdf6ec', 'warn-line':'#f0dfc6',
+        danger:'#c2410c', 'danger-text':'#b42318', 'danger-soft':'#fff4f2', 'danger-line':'#f5d0ca', bubble:'#1d1d1f', 'on-bubble':'#ffffff' },
+      dark: { bg:'#141415', surface:'#0f0f10', 'surface-2':'#1f1f22', 'surface-3':'#2c2c31', 'fill-muted':'#5a5a60', line:'#2e2e33',
+        'line-strong':'#45454c', text:'#ececef', 'text-2':'#c7c7cc', 'text-3':'#9a9aa1', ink:'#3a3a40', 'on-accent':'#ffffff',
+        accent:'#17786f', 'accent-bright':'#17786f', 'accent-text':'#6fd6ca', 'accent-soft':'#132d2a', 'accent-line':'#24524c',
+        warn:'#a8641f', 'warn-text':'#f0b35a', 'warn-soft':'#2e230f', 'warn-line':'#4a3615',
+        danger:'#f07a5f', 'danger-text':'#ff9a8a', 'danger-soft':'#35181a', 'danger-line':'#5a2a2a', bubble:'#3a3a40', 'on-bubble':'#ffffff' } },
+    a: { name: 'A · 清透', note: '同一个青色，面与线带一点薄荷，用户气泡与发送改成青色；不放字的填充（开关、环、圆点）用更亮的 accent-bright',
+      light: { bg:'#ffffff', surface:'#f4f8f7', 'surface-2':'#e9f1ef', 'surface-3':'#d8e4e1', 'fill-muted':'#a2afab', line:'#dfe8e5',
+        'line-strong':'#bccbc6', text:'#16201e', 'text-2':'#45524f', 'text-3':'#5e6c68', ink:'#0f8577', 'on-accent':'#ffffff',
+        accent:'#0f8577', 'accent-bright':'#149a8c', 'accent-text':'#0a6f64', 'accent-soft':'#dcf3ee', 'accent-line':'#b2e0d6',
+        warn:'#f0a040', 'warn-text':'#8f4a00', 'warn-soft':'#fff3e0', 'warn-line':'#f8dcb0',
+        danger:'#f0523c', 'danger-text':'#c42b1c', 'danger-soft':'#fff0ed', 'danger-line':'#f9c6bf', bubble:'#0f8577', 'on-bubble':'#ffffff' },
+      dark: { bg:'#1b1d1f', surface:'#151719', 'surface-2':'#272a2d', 'surface-3':'#35393d', 'fill-muted':'#6c7377', line:'#33383b',
+        'line-strong':'#4d5459', text:'#f3f5f4', 'text-2':'#cfd5d3', 'text-3':'#a3aaa8', ink:'#15807a', 'on-accent':'#ffffff',
+        accent:'#15807a', 'accent-bright':'#3fd2bf', 'accent-text':'#6ee3d3', 'accent-soft':'#16332f', 'accent-line':'#255c54',
+        warn:'#f0a040', 'warn-text':'#ffc06a', 'warn-soft':'#332612', 'warn-line':'#4f3a18',
+        danger:'#ff6b5b', 'danger-text':'#ff9c90', 'danger-soft':'#3a1c1b', 'danger-line':'#5c2b28', bubble:'#15807a', 'on-bubble':'#ffffff' } },
+    b: { name: 'B · 薄荷', note: '亮薄荷做强调色，上面放深色字；用户气泡也是薄荷；面与线都带薄荷；开关与环用深一度的薄荷（3:1）；最活泼',
+      light: { bg:'#ffffff', surface:'#f3faf8', 'surface-2':'#e5f4f0', 'surface-3':'#d0e9e3', 'fill-muted':'#9cb4ad', line:'#dbeae6',
+        'line-strong':'#b5d1ca', text:'#10221f', 'text-2':'#3e5551', 'text-3':'#58706b', ink:'#0b2f2a', 'on-accent':'#0b2f2a',
+        accent:'#36d6bf', 'accent-bright':'#139a8c', 'accent-text':'#0a7a6c', 'accent-soft':'#dff8f3', 'accent-line':'#a9eade',
+        warn:'#ffb020', 'warn-text':'#8a4b00', 'warn-soft':'#fff4dc', 'warn-line':'#ffdf9e',
+        danger:'#ff5a4e', 'danger-text':'#c62828', 'danger-soft':'#ffecea', 'danger-line':'#ffc4bf', bubble:'#36d6bf', 'on-bubble':'#0b2f2a' },
+      dark: { bg:'#15201e', surface:'#0f1917', 'surface-2':'#1f2e2b', 'surface-3':'#2b3f3b', 'fill-muted':'#5f7a74', line:'#27403b',
+        'line-strong':'#3b5a53', text:'#ecfaf6', 'text-2':'#c4dcd6', 'text-3':'#93b0a9', ink:'#06201c', 'on-accent':'#06201c',
+        accent:'#3fe0c8', 'accent-bright':'#3fe0c8', 'accent-text':'#74ecd9', 'accent-soft':'#143a34', 'accent-line':'#1f6a5e',
+        warn:'#ffb020', 'warn-text':'#ffcf6a', 'warn-soft':'#3a2a0c', 'warn-line':'#5c4314',
+        danger:'#ff6b5b', 'danger-text':'#ffa196', 'danger-soft':'#3f1d1b', 'danger-line':'#66302c', bubble:'#3fe0c8', 'on-bubble':'#06201c' } },
+    c: { name: 'C · 活力蓝', note: '换色相：鲜亮的蓝做强调色（白字仍 ≥ 4.5:1），珊瑚色做警示；离开现在的青色品牌',
+      light: { bg:'#ffffff', surface:'#f5f7fb', 'surface-2':'#eceff7', 'surface-3':'#dde2ef', 'fill-muted':'#a8afc2', line:'#e1e5f0',
+        'line-strong':'#c2c9dc', text:'#171a26', 'text-2':'#474c5e', 'text-3':'#626881', ink:'#2a5fe8', 'on-accent':'#ffffff',
+        accent:'#2a5fe8', 'accent-bright':'#4f7dff', 'accent-text':'#1e4fd0', 'accent-soft':'#e7edff', 'accent-line':'#c3d2ff',
+        warn:'#ff8a3d', 'warn-text':'#a04a00', 'warn-soft':'#fff1e8', 'warn-line':'#ffd2b8',
+        danger:'#ef3b4a', 'danger-text':'#c71f30', 'danger-soft':'#ffeef0', 'danger-line':'#ffc3c9', bubble:'#2a5fe8', 'on-bubble':'#ffffff' },
+      dark: { bg:'#181a22', surface:'#12141b', 'surface-2':'#242734', 'surface-3':'#323648', 'fill-muted':'#6b7190', line:'#30344a',
+        'line-strong':'#4a5070', text:'#f1f2f8', 'text-2':'#c9cce0', 'text-3':'#9ca1bb', ink:'#2f6fe0', 'on-accent':'#ffffff',
+        accent:'#2f6fe0', 'accent-bright':'#6a94ff', 'accent-text':'#8fb0ff', 'accent-soft':'#1b2a52', 'accent-line':'#2c4486',
+        warn:'#ff8a3d', 'warn-text':'#ffb27a', 'warn-soft':'#3a2416', 'warn-line':'#5c391f',
+        danger:'#ff5c6b', 'danger-text':'#ff9aa3', 'danger-soft':'#3f1c22', 'danger-line':'#662b35', bubble:'#2f6fe0', 'on-bubble':'#ffffff' } },
+  };
+  // WCAG 2 contrast: text needs 4.5:1, an icon or control border 3:1.
+  const PAIRS = [
+    ['text', 'bg', 'text 在 bg', 4.5], ['text-2', 'bg', 'text-2 在 bg', 4.5], ['text-3', 'bg', 'text-3 在 bg', 4.5],
+    ['text-3', 'surface-2', 'text-3 在 surface-2', 4.5], ['accent-text', 'bg', 'accent-text 在 bg', 4.5],
+    ['accent-text', 'accent-soft', 'accent-text 在 accent-soft', 4.5], ['on-accent', 'accent', 'on-accent 在 accent（按钮字）', 4.5],
+    ['on-bubble', 'bubble', '用户气泡的字', 4.5], ['warn-text', 'warn-soft', 'warn-text 在 warn-soft', 4.5],
+    ['danger-text', 'danger-soft', 'danger-text 在 danger-soft', 4.5], ['accent-bright', 'bg', '环、开关在 bg（3:1）', 3],
+    ['accent-bright', 'surface', '环、开关在 surface（3:1）', 3],
+  ];
+  const q = new URLSearchParams(location.search);
+  const key = PALETTES[q.get('palette')] ? q.get('palette') : 'current';
+  const theme = q.get('theme') === 'dark' ? 'dark' : 'light';
+  const view = q.get('view') === 'controls' ? 'controls' : 'chat';
+  const palette = PALETTES[key];
+  const values = palette[theme];
+  const root = document.documentElement;
+  root.dataset.theme = theme;
+  root.style.colorScheme = theme;
+  for (const [name, value] of Object.entries(values)) root.style.setProperty(`--${name}`, value);
+  document.getElementById('label').textContent = `${palette.name} · ${theme === 'dark' ? '深色' : '浅色'}`;
+
+  function luminance(hex) {
+    const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255)
+      .map(c => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  }
+  function contrast(a, b) {
+    const [l1, l2] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+    return (l1 + 0.05) / (l2 + 0.05);
+  }
+  if (view === 'controls') {
+    document.getElementById('chat').hidden = true;
+    document.getElementById('controls').hidden = false;
+    document.getElementById('ctitle').firstChild.textContent = palette.name;
+    document.getElementById('csub').textContent = palette.note;
+    const shown = ['bg', 'surface', 'surface-2', 'surface-3', 'line', 'text', 'text-2', 'text-3', 'accent', 'accent-bright', 'accent-text',
+      'accent-soft', 'bubble', 'warn', 'warn-text', 'warn-soft', 'danger', 'danger-text', 'danger-soft'];
+    document.getElementById('swatches').innerHTML = shown
+      .map(n => `<div class="sw"><i style="background:${values[n]}"></i><b>${n}</b><code>${values[n]}</code></div>`).join('');
+    document.getElementById('pairs').innerHTML = PAIRS.map(([fg, bg, label, min]) => {
+      const ratio = contrast(values[fg], values[bg]);
+      return `<div class="pair"><span class="chip" style="background:${values[bg]};color:${values[fg]}">Aa</span><span>${label}</span>` +
+        `<span class="n ${ratio >= min ? 'ok' : 'bad'}">${ratio.toFixed(1)}:1</span></div>`;
+    }).join('');
+  }
+</script>
+</body>
+</html>
