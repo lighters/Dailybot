@@ -2,7 +2,7 @@ import { newRequestId } from './request-id';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { BotCapabilities, BotDefinition, BotMemory, RoutineMaterials, RoutineSource, TaskRecord } from '../../src/contracts/domain';
 import { api } from './api';
-import { CAPABILITY_STATE_LABELS, capabilityList } from './capability-view';
+import { CAPABILITY_STATE_LABELS, capabilityList, type WebSearchStatus } from './capability-view';
 import { BotConnectors } from './BotConnectors';
 import { BotSkills } from './BotSkills';
 import type { Skill } from '../../src/contracts/skills';
@@ -170,7 +170,7 @@ type BotDetailsProps = {
 export function BotDetails(props: BotDetailsProps) {
   const { bot, tasks, onOpenTask, routineDraft } = props;
   const [capabilities, setCapabilities] = useState<BotCapabilities>();
-  const [webSearchStatus, setWebSearchStatus] = useState<'configured' | 'unconfigured'>('unconfigured');
+  const [webSearchStatus, setWebSearchStatus] = useState<WebSearchStatus>({ state: 'unavailable' });
   const [data, setData] = useState<Details>();
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -224,7 +224,7 @@ export function BotDetails(props: BotDetailsProps) {
           if (active) setCapabilities(value);
         })
         .catch(() => {});
-      api<{ webSearch?: 'configured' | 'unconfigured' }>('/api/status')
+      api<{ webSearch?: WebSearchStatus }>('/api/status')
         .then(value => {
           if (active && value.webSearch) setWebSearchStatus(value.webSearch);
         })

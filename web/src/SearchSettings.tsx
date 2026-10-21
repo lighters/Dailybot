@@ -1,13 +1,18 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { WebSearchService } from '../../src/connectors/web-search';
+import type { ChainProviderId, SearchOutcome } from '../../src/connectors/search-chain';
 import { api } from './api';
 import { SEARCH_DAILY_MAX } from '../../src/contracts/search';
 
-type SearchState = ReturnType<WebSearchService['describe']> & { usage?: { today: number; dailyLimit: number } };
+type SearchState = ReturnType<WebSearchService['describe']> & {
+  usage?: { today: number; dailyLimit: number };
+  active?: { provider: ChainProviderId; name: string } | null;
+  lastOutcome?: SearchOutcome | null;
+};
 
 const INTRO =
-  '连接后，开启了“读取公开网页”的助手可以联网搜索，回答附上来源链接。' +
-  '需要你自己在服务商处申请密钥（都有免费额度）；密钥只保存在这台电脑上，不会发给模型。';
+  '开启了“读取公开网页”的助手不填密钥也能联网搜索：先用已连接的 MiniMax 或智谱模型账号，没有时用 Exa 公共搜索。' +
+  '也可以填自己的搜索服务密钥，填了就优先用它；密钥只保存在这台电脑上，不会发给模型。';
 
 type SearchSettingsViewProps = {
   state?: SearchState;
@@ -132,8 +137,11 @@ export function SearchSettingsView(props: SearchSettingsViewProps) {
         {state?.usage && <DailyLimit key={state.usage.dailyLimit} usage={state.usage} busy={busy} onLimit={onLimit} />}
       </div>
       {state?.overridden && <p className="settings-note">这台宿主启动时用环境变量指定了搜索服务，这里的设置不会生效。</p>}
-      {state && !state.current && !state.overridden && (
-        <p className="settings-note">现在还没有连接搜索服务，助手只能读取你给出的网页链接。</p>
+      {state?.active && !state.overridden && (
+        <p className="settings-note">现在使用：{state.active.name}。搜索词会发送给它。</p>
+      )}
+      {state?.lastOutcome?.state === 'failed' && !state.overridden && (
+        <p className="settings-note">上次搜索没有成功，下次会自动换用其他服务。</p>
       )}
       {state?.current && <p className="settings-note">同一时间只用一个搜索服务；连接另一个会替换当前的。</p>}
       {error && <p className="error" role="alert">{error}</p>}

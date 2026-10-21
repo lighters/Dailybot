@@ -139,25 +139,33 @@ test('a live run with web reading on is given web_search before and after a key 
   expect(tools[1]).toContain('web_search');
 });
 
-test('the settings card lists both services, offers the key form, and says when nothing is connected', async () => {
+test('the settings card lists both services, offers the key form, and names the built-in search in use', async () => {
   const { createElement } = await import('react');
   const { renderToStaticMarkup } = await import('react-dom/server');
   const { SearchSettingsView } = await import('../web/src/SearchSettings');
   const { SEARCH_PROVIDERS } = await import('../src/connectors/web-search.js');
   const base = { busy: false, error: '', onEdit() {}, onConnect() {}, onDisconnect() {}, onLimit() {} };
-  const empty = { providers: SEARCH_PROVIDERS, current: null, overridden: false };
+  const exa = { provider: 'exa' as const, name: 'Exa 公共搜索（免费，境外服务）' };
+  const empty = { providers: SEARCH_PROVIDERS, current: null, overridden: false, active: exa, lastOutcome: null };
   const none = renderToStaticMarkup(createElement(SearchSettingsView, { ...base, state: empty }));
   expect(none).toContain('联网搜索');
   expect(none).toContain('Tavily');
   expect(none).toContain('Brave Search');
-  expect(none).toContain('还没有连接搜索服务');
+  expect(none).toContain('现在使用：Exa 公共搜索（免费，境外服务）');
+  expect(none).toContain('搜索词会发送给它');
+  expect(none).not.toContain('只能读取你给出的网页链接');
+  const failed = renderToStaticMarkup(createElement(SearchSettingsView, {
+    ...base,
+    state: { ...empty, lastOutcome: { state: 'failed', provider: 'exa', at: '2026-10-21T01:00:00.000Z' } },
+  }));
+  expect(failed).toContain('上次搜索没有成功');
   const form = renderToStaticMarkup(createElement(SearchSettingsView, {
-    ...base, editing: 'tavily', state: { providers: SEARCH_PROVIDERS, current: null, overridden: false },
+    ...base, editing: 'tavily', state: empty,
   }));
   expect(form).toContain('type="password"');
   expect(form).toContain('去申请密钥');
   const connected = renderToStaticMarkup(createElement(SearchSettingsView, {
-    ...base, state: { providers: SEARCH_PROVIDERS, current: { provider: 'brave', name: 'Brave Search' }, overridden: false },
+    ...base, state: { ...empty, current: { provider: 'brave', name: 'Brave Search' } },
   }));
   expect(connected).toContain('已连接，助手搜索时使用它');
   const withUsage = renderToStaticMarkup(createElement(SearchSettingsView, {
