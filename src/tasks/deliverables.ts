@@ -65,14 +65,22 @@ export class DeliverableService {
     const needle = query.trim().toLocaleLowerCase();
     const matches = (d: Deliverable) =>
       d.title.toLocaleLowerCase().includes(needle) || (botNames.get(d.botId) ?? '').toLocaleLowerCase().includes(needle);
-    return this.store.list<Deliverable>('deliverable')
-      .filter(d => !d.excluded && visible(d))
-      .filter(d => !filters.botId || d.botId === filters.botId)
+    const candidates = filters.botId
+      ? this.store.listWhere<Deliverable>('deliverable', { botId: filters.botId })
+      : this.store.list<Deliverable>('deliverable');
+    const shown: Deliverable[] = [];
+    // `visible` reads the result's task, so it runs last and only until the page is full.
+    const newestFirst = candidates
+      .filter(d => !d.excluded)
       .filter(d => from === undefined || Date.parse(d.createdAt) >= from)
       .filter(d => to === undefined || Date.parse(d.createdAt) < to + DAY_MS)
       .filter(d => !needle || matches(d))
-      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-      .slice(0, LIST_LIMIT);
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    for (const deliverable of newestFirst) {
+      if (shown.length === LIST_LIMIT) break;
+      if (visible(deliverable)) shown.push(deliverable);
+    }
+    return shown;
   }
 
   /** Selection never deletes the record: existing revisions and provenance keep resolving to the same id. */
