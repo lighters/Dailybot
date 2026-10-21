@@ -43,6 +43,7 @@ kill %1
 | `e2e-sweep.mjs` | 全部主要界面在桌面与 375px 下的截图，检查横向滚动、小于 11px 的文字、露出的原生文件框和控制台错误 | `sweep-*` 截图与 `sweep-20261021.json` |
 | `e2e-message-actions.mjs` | R1-11 消息动作：桌面悬停、1920 宽度、手机点按后的工具条位置，表情回应、引用回复（输入框条、发出的气泡、任务冻结的引用、模拟回复复述）、更多菜单（复制、撤回只在自己的消息上）、键盘（聚焦显示、Enter 开菜单、Escape 还焦点）；任一规则不满足退出码 1 | `message-actions-*` 截图与 `message-actions-e2e-20261021.json` |
 | `e2e-multi-delegation.mjs` | G10 B1：一句话交给两个助手，聊天里每个助手一张卡、按顺序执行；1280 / 1920 / 375（参数：种子 JSON、输出目录；`DAILYBOT_E2E_BASE` 可改宿主） | `multi-delegation-*` 截图与 JSON |
+| `e2e-delegation-queue.mjs` | G10 B1：点名三个助手、第一个完成后请求结束，卡片下写“没有开始：小会、小核”（种子：`seed-delegation-queue.mts`，写入后再启动宿主） | `delegation-queue-*` 截图与 JSON |
 | `e2e-skill-editor.mjs` | 技能编辑：归档别的技能不丢草稿、另一台设备改过时保存被拒、导入的草稿不会在下一次“添加技能”里重现（参数只有输出目录） | `skill-editor-*` 截图与 JSON |
 | `e2e-search-problem.mjs` | 设置 → 连接 → 联网搜索的“上次搜索失败”：拦截 `GET /api/search` 注入失败状态（无真实密钥，只证明渲染） | `search-problem-*` 截图与 JSON |
 | `e2e-routine-preview.mjs` | 计划表单“接下来三次运行”，输入不完整时不显示 | `routine-preview-*` 截图与 JSON |

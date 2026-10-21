@@ -439,3 +439,11 @@ outputs/inbox-detail-20261022/*
 !outputs/skill-history-20261022/skill-handoff-wide-20261022.png
 !outputs/skill-history-20261022/skill-handoff-phone-20261022.png
 !outputs/focus-20261022/
+!outputs/delegation-queue-20261022/
+outputs/delegation-queue-20261022/*
+!outputs/delegation-queue-20261022/delegation-queue-desktop-20261022.png
+!outputs/delegation-queue-20261022/delegation-queue-wide-20261022.png
+!outputs/delegation-queue-20261022/delegation-queue-phone-20261022.png
+!outputs/delegation-queue-20261022/delegation-queue-e2e-20261022.json
+!outputs/delegation-queue-20261022/ia-e2e.json
+!outputs/delegation-queue-20261022/sweep-20261021.json
