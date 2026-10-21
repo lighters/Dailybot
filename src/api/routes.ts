@@ -12,6 +12,7 @@ import { DeviceAccess, type DeviceOptions } from '../devices/access.js';
 import { chatArtifact, attachment, deliverableDownload } from '../artifacts/chat-artifact.js';
 import { LIBRARY_CONTEXT_NOTES, LIBRARY_MAX_NOTES } from '../contracts/library-context.js';
 import { MEMORY_MAX_CHARACTERS } from '../contracts/memory.js';
+import { QUOTE_LISTING_CHARACTERS, REACTION_EMOJIS } from '../contracts/message-actions.js';
 import { QUESTION_ANSWER_MAX, QUESTION_MAX_ITEMS } from '../contracts/questions.js';
 import { searchUsage, updateSearchBudget } from '../capabilities/web.js';
 import { SEARCH_DAILY_MAX } from '../contracts/search.js';
@@ -112,7 +113,12 @@ function presentChatTask(task: TaskRecord): TaskRecord {
     sourceContext: _s, summarySnapshot: _m, routineContext: _r, delegationContext: _d, memoryContext: _c, previousRun: _p,
     skillSnapshot: _k, ...rest
   } = presentTask(task);
-  return { ...rest, libraryContext: rest.libraryContext?.map(note => ({ ...note, content: '', omitted: true as const })) };
+  return {
+    ...rest,
+    libraryContext: rest.libraryContext?.map(note => ({ ...note, content: '', omitted: true as const })),
+    // The bubble shows an excerpt of the quote; the whole text stays on GET /api/tasks/:id and in the work record.
+    ...(rest.quote ? { quote: { ...rest.quote, content: rest.quote.content.slice(0, QUOTE_LISTING_CHARACTERS) } } : {}),
+  };
 }
 
 /** Resolves dist/web from this module's own location, so the host works from any payload directory and working directory. */
@@ -668,18 +674,29 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
   );
   server.post<{
     Params: { id: string };
-    Body: { content: string; requestId: string; noteIds?: string[]; attachmentIds?: string[]; revisionOf?: string };
+    Body: {
+      content: string; requestId: string; noteIds?: string[]; attachmentIds?: string[]; revisionOf?: string; quoteMessageId?: string;
+    };
   }>('/api/bots/:id/messages', { schema: { body: {
     type: 'object', additionalProperties: false, required: ['content', 'requestId'], properties: {
       content: { type: 'string', minLength: 1, maxLength: 8000 }, requestId, revisionOf: { type: 'string', minLength: 1, maxLength: 160 },
       noteIds: { type: 'array', maxItems: LIBRARY_MAX_NOTES, items: { type: 'string', minLength: 1, maxLength: 160 } },
       attachmentIds: { type: 'array', maxItems: LIBRARY_CONTEXT_NOTES, items: { type: 'string', minLength: 1, maxLength: 160 } },
+      quoteMessageId: { type: 'string', minLength: 1, maxLength: 160 },
     },
   } } }, async (request, reply) => {
-    const { content, requestId: id, noteIds, attachmentIds, revisionOf } = request.body;
-    const options = { noteIds, attachmentIds, revisionOf };
+    const { content, requestId: id, noteIds, attachmentIds, revisionOf, quoteMessageId } = request.body;
+    const options = { noteIds, attachmentIds, revisionOf, quoteMessageId };
     return reply.code(202).send(presentTask(app.tasks.send(request.params.id, content, id, options)));
   });
+  server.put<{ Params: { id: string; messageId: string }; Body: { emoji: string | null } }>(
+    '/api/bots/:id/messages/:messageId/reaction',
+    { schema: { body: {
+      type: 'object', additionalProperties: false, required: ['emoji'],
+      properties: { emoji: { type: ['string', 'null'], enum: [...REACTION_EMOJIS, null] } },
+    } } },
+    async request => ({ message: app.tasks.react(request.params.id, request.params.messageId, request.body.emoji) }),
+  );
   server.get<{ Params: { id: string } }>('/api/bots/:id/attachments', async request =>
     ({ attachments: app.library.attachments(request.params.id) }));
   server.post<{

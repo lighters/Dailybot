@@ -2,6 +2,7 @@ export type ProductEventType =
   | 'task.updated'
   | 'message.created'
   | 'message.recalled'
+  | 'message.reacted'
   | 'bot.updated'
   | 'routine.updated'
   | 'library.updated'

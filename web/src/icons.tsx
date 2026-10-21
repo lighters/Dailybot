@@ -26,9 +26,15 @@ type Name =
   | 'copy'
   | 'undo'
   | 'bell'
-  | 'link';
+  | 'link'
+  | 'smile'
+  | 'more'
+  | 'ban';
 const paths: Record<Name, string> = {
   spark: 'M8 5 5 19M16 5l-3 14',
+  smile: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M9 10h.01M15 10h.01M8.5 14.5a4.5 4.5 0 0 0 7 0',
+  more: 'M6 12h.01M12 12h.01M18 12h.01',
+  ban: 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16M6.3 6.3l11.4 11.4',
   plus: 'M12 5v14M5 12h14',
   archive: 'M4 8h16v12H4zM3 4h18v4H3zM9 12h6',
   menu: 'M4 6h16M4 12h16M4 18h16',
@@ -63,7 +69,7 @@ export function Icon({ name, style }: { name: Name; style?: CSSProperties }) {
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
-      strokeWidth={name === 'spark' ? 3 : 1.7}
+      strokeWidth={name === 'spark' || name === 'more' ? 3 : 1.7}
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"

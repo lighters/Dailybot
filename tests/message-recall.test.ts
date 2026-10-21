@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import type { ActionProposal, TaskRecord } from '../src/contracts/domain.js';
 import { ProductStore } from '../src/storage/product-store.js';
+import { productMigrations } from '../src/storage/migrations.js';
 import { BotService } from '../src/bots/service.js';
 import { TaskService } from '../src/tasks/service.js';
 import { SummaryService, updateContextSettings } from '../src/bots/summary.js';
@@ -235,7 +236,7 @@ describe('recall over HTTP and the stored schema', () => {
     const bots = new BotService(store);
     const botId = bots.create({ name: '助手', purpose: '测试' }, 'bot-1').bot.botId;
     store.message(botId, 'user', '旧消息');
-    expect(store.schemaVersion()).toBe(8);
+    expect(store.schemaVersion()).toBe(productMigrations.at(-1)!.to);
     store.db.close();
     const raw = new DatabaseSync(path);
     const columns = (raw.prepare('PRAGMA table_info(messages)').all() as { name: string }[]).map(c => c.name);

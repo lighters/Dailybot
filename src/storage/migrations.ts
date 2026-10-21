@@ -149,6 +149,12 @@ export const productMigrations: readonly MigrationStep[] = [
       db.exec('ALTER TABLE messages ADD COLUMN recalled_at TEXT');
     },
   },
+  {
+    to: 9,
+    up(db: DatabaseSync) {
+      db.exec('ALTER TABLE messages ADD COLUMN reaction TEXT');
+    },
+  },
 ];
 
 function formatTimestamp(date: Date): string {

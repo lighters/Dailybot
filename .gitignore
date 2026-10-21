@@ -273,3 +273,8 @@ outputs/direction-c-20261021/*
 !outputs/direction-c-20261021/ia-记忆-desktop.png
 !outputs/direction-c-20261021/inbox-e2e-20261021.json
 !outputs/direction-c-20261021/sweep-20261021.json
+!outputs/message-actions-20261021/
+outputs/message-actions-20261021/*
+!outputs/message-actions-20261021/message-actions-*
+!outputs/message-actions-20261021/ia-e2e.json
+!outputs/message-actions-20261021/sweep-20261021.json

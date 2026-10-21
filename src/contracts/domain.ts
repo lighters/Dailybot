@@ -20,6 +20,12 @@ export interface ChatMessage {
   taskId?: string; createdAt: string;
   /** Set once the user recalls the message; its text is no longer returned or sent to a model. */
   recalledAt?: string;
+  /** The user's one emoji reaction (表情回应); shown under the message, never handed to a model. */
+  reaction?: string;
+}
+/** The message a request replies to (回复), frozen at admission; its text leaves with the recalled message. */
+export interface MessageQuote {
+  messageId: string; role: 'user' | 'assistant'; content: string; truncated?: true; recalledAt?: string;
 }
 export type RoutineMaterials = 'snapshot' | 'latest';
 /** Which result a plan repeats and whether it reads the material frozen with it or the Bot's current library. */
@@ -32,6 +38,8 @@ export interface TaskRecord {
   cancellationPending?: boolean;
   /** The user recalled the chat message this task answers. */
   messageRecalledAt?: string;
+  /** 回复: the quoted message this request was said to; context for this request only, never for a subtask. */
+  quote?: MessageQuote;
   createdBotId?: string;
   model?: ModelSelection;
   modelRoute?: ModelRoute;
