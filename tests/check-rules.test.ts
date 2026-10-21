@@ -86,8 +86,13 @@ test('parseAddedLines maps unified=0 hunks to new-file line numbers', () => {
 });
 
 test('a numeric limit in a changed tool schema line is flagged; constants and other folders are not', () => {
-  const lines = ['query: Type.String({ maxLength: 200 }),', 'query: Type.String({ maxLength: QUERY_MAX }),'];
-  expect(rules([file('src/tools/a.ts', lines, [1, 2])])).toEqual(['no-literal-limit@src/tools/a.ts:1']);
+  const lines = [
+    'query: Type.String({ maxLength: 200 }),',
+    'query: Type.String({ minLength: 1, maxLength: QUERY_MAX }),',
+    'page: Type.Integer({ minimum: 1, maximum: PAGE_MAX }),',
+  ];
+  // Lower bounds such as minLength: 1 are structure, not a limit that can drift from a guard.
+  expect(rules([file('src/tools/a.ts', lines, [1, 2, 3])])).toEqual(['no-literal-limit@src/tools/a.ts:1']);
   expect(rules([file('src/tools/a.ts', lines, [2])])).toEqual([]);
   expect(rules([file('src/api/routes.ts', [lines[0]], [1])])).toEqual([]);
 });
