@@ -221,6 +221,7 @@ describe('web-fetch connector and capability', () => {
     const { bot } = bots.create({ name: 'WebBot', purpose: 'Research' }, 'req-1');
     const tasks = new TaskService(store, bots, 10, 0, undefined, caps);
 
+    caps.update(bot.botId, 0, { web: false });
     const taskRecord1 = tasks.send(bot.botId, 'fetch something', 'req-send-1');
     const fakeFetcher = async () => ({
       finalUrl: 'http://example.com/page',
@@ -236,7 +237,7 @@ describe('web-fetch connector and capability', () => {
       webCap.invoke('web.fetch', { url: 'http://example.com/page' }, taskRecord1.runId)
     ).rejects.toThrow();
 
-    caps.update(bot.botId, 0, { web: true });
+    caps.update(bot.botId, 1, { web: true });
 
     const taskRecord2 = tasks.send(bot.botId, 'fetch with web enabled', 'req-send-2');
     const result = await webCap.invoke(
@@ -247,12 +248,12 @@ describe('web-fetch connector and capability', () => {
     expect(result.evidenceRefs.length).toBe(1);
     expect((result.value as { title: string }).title).toBe('Example');
 
-    caps.update(bot.botId, 1, { web: false });
+    caps.update(bot.botId, 2, { web: false });
     await expect(
       webCap.invoke('web.fetch', { url: 'http://example.com/page' }, taskRecord2.runId)
     ).rejects.toThrow();
 
-    caps.update(bot.botId, 2, { web: true });
+    caps.update(bot.botId, 3, { web: true });
     const taskRecord3 = tasks.send(bot.botId, 'fetch multiple', 'req-send-3');
     for (let i = 0; i < 8; i++) {
       await webCap.invoke(

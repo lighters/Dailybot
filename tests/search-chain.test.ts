@@ -84,7 +84,9 @@ describe('SearchChain', () => {
     await user.connect('tavily', 'tv-key');
     creds['minimax-cn'] = { type: 'api_key', key: KEY };
     calls = [];
-    const hits = await chain(user).search('MiniMax M3.1 Flash', { limit: 5 });
+    const searcher = chain(user);
+    expect(await searcher.active()).toEqual({ provider: 'user', name: 'Tavily（你填写的密钥）' });
+    const hits = await searcher.search('MiniMax M3.1 Flash', { limit: 5 });
     expect(hits[0].title).toBe('Tavily hit');
     expect(hosts()).toEqual(['api.tavily.com']);
   });
@@ -185,6 +187,21 @@ describe('SearchChain', () => {
     const error = await searcher.search('q', { limit: 5 }).catch((err: unknown) => err);
     expect(String(error instanceof Error ? error.message : error)).not.toContain(KEY);
     expect(JSON.stringify(searcher.lastOutcome())).not.toContain(KEY);
+  });
+
+  it('an unreadable credential store counts as no model account', async () => {
+    const searcher = new SearchChain({
+      user: new WebSearchService(join(dir, 'search-credentials.json'), fetcher),
+      credentials: {
+        read: async () => {
+          throw new Error('模型授权存储无法读取');
+        },
+      },
+      fetch: fetcher,
+      now: () => clock,
+    });
+    expect((await searcher.active()).provider).toBe('exa');
+    expect((await searcher.search('q', { limit: 5 }))[0].url).toBe('https://www.minimax.io/blog/minimax-m3');
   });
 
   it('active() reports the first usable provider and its name', async () => {

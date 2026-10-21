@@ -122,6 +122,7 @@ test('the running model sees exactly the tools it was given, without web tools w
   handle.appendResponses([capture]);
   app = await openApplication({ dataDir: join(dir, 'app'), delayMs: 1, testProviders: [handle.provider] });
   const daily = app.bots.list().find(bot => bot.isMain)!;
+  app.capabilities.update(daily.botId, 0, { web: false });
   const task = app.tasks.send(daily.botId, '你好', 'truth-1');
   await app.waitForTask(task.taskId, 10_000);
 
@@ -216,10 +217,10 @@ test('main chat and delegated tasks both separate a started action from a finish
 test('with web reading on but no search connected, the model is told it cannot search and where to connect one', () => {
   const task = { ...chatTask('帮我找全国眼科学协会'), capabilities: { web: true } };
   const without = buildConversationInstructions({ ...BASE, task, hasSearchProvider: false, toolNames: ['web_fetch'] });
-  expect(without).toContain('没有接入联网搜索');
-  expect(without).toContain('设置 → 连接 → 联网搜索');
+  expect(without).toContain('现在无法联网搜索');
+  expect(without).toContain('设置 → 连接里连接 MiniMax 或智谱模型账号');
   const withSearch = buildConversationInstructions({ ...BASE, task, hasSearchProvider: true, toolNames: ['web_fetch', 'web_search'] });
-  expect(withSearch).not.toContain('没有接入联网搜索');
+  expect(withSearch).not.toContain('现在无法联网搜索');
   expect(withSearch).toContain('web_search');
 });
 

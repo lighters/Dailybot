@@ -12,9 +12,10 @@ export class BotCapabilityService {
     this.bots.get(botId);
     const stored = this.store.get<BotCapabilities>('bot-capability', botId);
     if (!stored) {
+      // Reading public pages is on until the user turns it off; an explicit off is stored and kept.
       return {
         botId,
-        web: false,
+        web: true,
         revision: 0,
         updatedAt: '',
       };

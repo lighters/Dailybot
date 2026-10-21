@@ -30,6 +30,8 @@ import { MemoryService } from '../bots/memory.js';
 import { BotCapabilityService } from '../bots/capabilities.js';
 import { WebCapability } from '../capabilities/web.js';
 import { searchProviderFromEnv, type SearchProvider } from '../connectors/search.js';
+import { SearchChain } from '../connectors/search-chain.js';
+import type { fetchPublicPage } from '../connectors/web-fetch.js';
 import { SEARCH_CREDENTIALS_FILE, WebSearchService, type SearchFetch } from '../connectors/web-search.js';
 import { WeatherCapability } from '../capabilities/weather.js';
 import type { WeatherFetch } from '../connectors/weather.js';
@@ -46,6 +48,8 @@ export interface AppOptions {
   testHooks?: TestHooks;
   searchProvider?: SearchProvider;
   searchFetch?: SearchFetch;
+  /** Test-only replacement for reading public pages. */
+  pageFetch?: typeof fetchPublicPage;
   /** Test-only replacement for the Open-Meteo HTTP client. */
   weatherFetch?: WeatherFetch;
   /** Test-only fake model providers, registered and routed like the built-in ones. */
@@ -121,13 +125,17 @@ export async function openApplication(options: AppOptions) {
       fixedSearch !== undefined
     );
     await webSearch.load();
-    const searchProvider = fixedSearch ?? webSearch;
+    // Without a host-fixed provider, search falls back from the user's key to the model accounts and Exa.
+    const searchChain = fixedSearch
+      ? undefined
+      : new SearchChain({ user: webSearch, credentials: models.credentials, fetch: options.searchFetch ?? fetch });
+    const searchProvider = fixedSearch ?? searchChain;
     const web = new WebCapability(
       store,
       tasks,
       bots,
       capabilities,
-      undefined,
+      options.pageFetch,
       searchProvider
     );
     const home = realpathSync(options.computerHome ?? homedir());
@@ -193,6 +201,7 @@ export async function openApplication(options: AppOptions) {
       capabilities,
       web,
       searchProvider,
+      searchChain,
       webSearch,
       summaries,
       computer,

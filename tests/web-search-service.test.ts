@@ -88,12 +88,20 @@ test('over HTTP: the key is set only from this computer, never echoed, and web_s
   const before = (await server.inject({ method: 'GET', url: '/api/search' })).json();
   expect(before.current).toBeNull();
   expect(before.providers.map((p: { id: string }) => p.id)).toEqual(['tavily', 'brave']);
-  expect((await server.inject({ method: 'GET', url: '/api/status' })).json().webSearch).toBe('unconfigured');
+  // Without a key, search still works through the built-in chain (no model account here, so Exa).
+  expect((await server.inject({ method: 'GET', url: '/api/status' })).json().webSearch).toMatchObject({
+    state: 'available',
+    provider: 'exa',
+  });
 
   const connected = await server.inject({ method: 'PUT', url: '/api/search', payload: { provider: 'tavily', key: KEY } });
   expect(connected.statusCode, connected.body).toBe(200);
   expect(connected.json().current).toMatchObject({ provider: 'tavily', name: 'Tavily' });
-  expect((await server.inject({ method: 'GET', url: '/api/status' })).json().webSearch).toBe('tavily');
+  expect((await server.inject({ method: 'GET', url: '/api/status' })).json().webSearch).toMatchObject({
+    state: 'available',
+    provider: 'user',
+    name: 'Tavily（你填写的密钥）',
+  });
   for (const body of [connected.body, (await server.inject({ method: 'GET', url: '/api/search' })).body]) {
     expect(body).not.toContain(KEY);
   }
@@ -106,7 +114,7 @@ test('over HTTP: the key is set only from this computer, never echoed, and web_s
   await server.close();
 });
 
-test('once a key is connected, a live run of a bot with web reading on is given web_search', async () => {
+test('a live run with web reading on is given web_search before and after a key is connected', async () => {
   const { fauxAssistantMessage, fauxProvider, fauxText } = await import('@earendil-works/pi-ai/providers/faux');
   const zero = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
   const handle = fauxProvider({
@@ -127,7 +135,7 @@ test('once a key is connected, a live run of a bot with web reading on is given 
   await app.webSearch.connect('tavily', KEY);
   const after = app.tasks.send(main.botId, '再查一下眼科学会', 'ws-2');
   await app.waitForTask(after.taskId, 10_000);
-  expect(tools[0]).not.toContain('web_search');
+  expect(tools[0]).toContain('web_search');
   expect(tools[1]).toContain('web_search');
 });
 

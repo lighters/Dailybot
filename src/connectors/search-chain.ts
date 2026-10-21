@@ -16,8 +16,7 @@ const SEARCH_PROVIDER_COOLDOWN_MS = 600_000;
 const ZHIPU_QUERY_MAX = 70;
 const FAILED = '搜索服务暂时不可用';
 
-const NAMES: Record<ChainProviderId, string> = {
-  user: '你填写的搜索服务',
+const NAMES: Record<Exclude<ChainProviderId, 'user'>, string> = {
   minimax: 'MiniMax（已连接的模型账号）',
   zhipu: '智谱（已连接的模型账号）',
   exa: 'Exa 公共搜索（免费，境外服务）',
@@ -121,7 +120,7 @@ export class SearchChain implements SearchProvider {
 
   constructor(
     private readonly deps: {
-      user: Pick<WebSearchService, 'available' | 'search'>;
+      user: Pick<WebSearchService, 'available' | 'search' | 'describe'>;
       credentials: { read(provider: string): Promise<Credential | undefined> };
       fetch?: SearchFetch;
       now?: () => number;
@@ -141,7 +140,10 @@ export class SearchChain implements SearchProvider {
 
   async active(): Promise<{ provider: ChainProviderId; name: string }> {
     for (const provider of await this.usable()) {
-      if (!this.coolingDown(provider)) return { provider, name: NAMES[provider] };
+      if (this.coolingDown(provider)) continue;
+      if (provider !== 'user') return { provider, name: NAMES[provider] };
+      const current = this.deps.user.describe().current;
+      return { provider, name: `${current?.name ?? '搜索服务'}（你填写的密钥）` };
     }
     return { provider: 'exa', name: NAMES.exa };
   }
@@ -175,7 +177,14 @@ export class SearchChain implements SearchProvider {
     candidates: readonly { credential: string; url: string }[]
   ): Promise<Account | undefined> {
     for (const candidate of candidates) {
-      const token = tokenOf(await this.deps.credentials.read(candidate.credential));
+      let credential: Credential | undefined;
+      try {
+        credential = await this.deps.credentials.read(candidate.credential);
+      } catch {
+        // An unreadable store is reported by the model panel; for search it simply means no model account.
+        return undefined;
+      }
+      const token = tokenOf(credential);
       if (token) return { url: candidate.url, token };
     }
     return undefined;
