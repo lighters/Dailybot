@@ -21,7 +21,8 @@ for (const [name, viewport] of [['desktop', { width: 1280, height: 720 }], ['pho
   page.on('pageerror', e => errors.push(String(e)));
   await page.goto(base);
   await page.waitForSelector('.chat-header');
-  await page.locator('.header-entries .header-entry', { hasText: '计划' }).click();
+  if (name === 'phone') await page.locator('.mobile-menu').click();
+  await page.locator('.rail-results').click();
   await page.waitForSelector('.inbox-entry');
   const before = await page.locator('.inbox-entry').allInnerTexts();
   const unreadBefore = await unread(page);

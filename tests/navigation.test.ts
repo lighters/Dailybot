@@ -3,8 +3,9 @@ import { describe, expect, it } from 'vitest';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { BotDefinition } from '../src/contracts/domain';
-import { PANEL_SECTIONS, SECONDARY_ENTRIES } from '../web/src/panel';
+import { PANEL_SECTIONS } from '../web/src/panel';
 import { Header } from '../web/src/Header';
+import { Sidebar } from '../web/src/Sidebar';
 import { SidePanel } from '../web/src/SidePanel';
 import { BotDetails } from '../web/src/BotDetails';
 
@@ -15,75 +16,104 @@ const bot: BotDefinition = {
 const noop = () => {};
 const buttons = (html: string) => html.match(/<button[^>]*>.*?<\/button>/gu) ?? [];
 const text = (button: string) => button.replace(/<[^>]+>/gu, '').trim();
+const rail = (extra: object = {}) => renderToStaticMarkup(createElement(Sidebar, {
+  bots: [bot], activity: {}, unseen: {}, selected: 'main', open: false, showAll: false,
+  status: { text: '模拟模式', tone: 'simulation' as const }, onSelect: noop, onCreate: noop, onOpenSettings: noop,
+  resultsOpen: false, unreadResults: 0, onOpenResults: noop, ...extra,
+}));
+const page = (extra: object = {}) =>
+  renderToStaticMarkup(createElement(BotDetails, { bot, tasks: [], onCancelTask: noop, ...extra }));
 
-// Issue #4 step 1 shipped a header whose four text entries opened two different drawers, kept the old
-// details icon beside them, and whose labels did not match the tabs they opened. These rules make that
-// shape impossible: one list of sections, one panel, one entry per section, names that match.
+// Direction C (2026-10-21, after Grok Bot): the chat header carries only the assistant's identity, its name opens
+// the assistant's page, and the cross-assistant 成果 lives in the rail. These rules keep the header free of
+// tool buttons and every destination behind exactly one control (Design.md 入口清单).
 describe('panel sections are one list', () => {
-  it('has unique ids and labels, and every title contains its entry label', () => {
-    const ids = PANEL_SECTIONS.map(section => section.id);
-    const labels = PANEL_SECTIONS.map(section => section.label);
-    expect(new Set(ids).size).toBe(ids.length);
-    expect(new Set(labels).size).toBe(labels.length);
-    for (const section of PANEL_SECTIONS) expect(section.title).toContain(section.label);
+  it('has unique ids and titles, and each names the one control that opens it', () => {
+    expect(new Set(PANEL_SECTIONS.map(section => section.id)).size).toBe(PANEL_SECTIONS.length);
+    expect(new Set(PANEL_SECTIONS.map(section => section.title)).size).toBe(PANEL_SECTIONS.length);
+    for (const section of PANEL_SECTIONS) expect(section.entry).toMatch(/^\.[a-z-]+$/u);
   });
 
   it('matches the 入口清单 in Design.md, so the document cannot drift from the code', () => {
     const design = readFileSync('Design.md', 'utf8');
     const inventory = design.slice(design.indexOf('## 入口清单'));
-    for (const section of PANEL_SECTIONS) expect(inventory).toContain(`| ${section.label} |`);
-    for (const entry of SECONDARY_ENTRIES) expect(inventory).toContain(entry.control);
+    for (const section of PANEL_SECTIONS) {
+      expect(inventory).toContain(`| ${section.title} |`);
+      expect(inventory).toContain(`\`${section.entry}\``);
+    }
   });
 });
 
 describe('header', () => {
-  it('shows exactly the section entries, in order, and nothing else that opens a panel', () => {
-    const html = renderToStaticMarkup(createElement(Header, { bot, onSelect: noop, onMenu: noop }));
-    const entries = buttons(html).filter(button => button.includes('class="header-entry'));
-    expect(entries.map(text)).toEqual(PANEL_SECTIONS.map(section => section.label));
-    const others = buttons(html).filter(button => !button.includes('class="header-entry'));
-    expect(others.map(button => /aria-label="([^"]+)"/u.exec(button)?.[1] ?? 'bot-heading')).toEqual(['打开 Bot 列表', 'bot-heading']);
-    // No icon-only button: the old details icon duplicated the 详情 entry.
-    expect(html).not.toContain('details-toggle');
-    for (const entry of SECONDARY_ENTRIES) expect(html).toContain(`class="${entry.control.slice(1)}"`);
+  it('holds only the menu and the assistant identity, which opens the assistant page', () => {
+    const html = renderToStaticMarkup(createElement(Header, { bot, onOpenAssistant: noop, onMenu: noop }));
+    expect(buttons(html).map(button => /aria-label="([^"]+)"/u.exec(button)?.[1] ?? 'bot-heading')).toEqual(['打开 Bot 列表', 'bot-heading']);
+    expect(html).toContain('class="bot-heading"');
+    expect(text(buttons(html)[1]!)).toContain('Daily');
+    expect(html).not.toContain('<nav');
+    expect(html).not.toContain('header-entry');
   });
 
-  it('presses only the open section', () => {
-    const html = renderToStaticMarkup(createElement(Header, { bot, section: 'plans', onSelect: noop, onMenu: noop }));
-    const pressed = buttons(html).filter(button => button.includes('aria-pressed="true"'));
-    expect(pressed.map(text)).toEqual(['计划']);
+  it('presses the identity only while the assistant page is open', () => {
+    const open = renderToStaticMarkup(createElement(Header, { bot, section: 'assistant', onOpenAssistant: noop, onMenu: noop }));
+    expect(buttons(open).filter(button => button.includes('aria-pressed="true"')).map(text)).toHaveLength(1);
+    const results = renderToStaticMarkup(createElement(Header, { bot, section: 'results', onOpenAssistant: noop, onMenu: noop }));
+    expect(results).not.toContain('aria-pressed="true"');
+  });
+});
+
+describe('rail', () => {
+  it('has one 成果 item among the global items, pressed while 成果 is open, dotted while plan results are unread', () => {
+    const closed = rail();
+    const items = buttons(closed).filter(button => button.includes('rail-results'));
+    expect(items).toHaveLength(1);
+    expect(items[0]).toContain('aria-label="成果"');
+    expect(items[0]).toContain('aria-pressed="false"');
+    expect(closed).not.toContain('rail-unread');
+    expect(buttons(rail({ resultsOpen: true })).find(button => button.includes('rail-results'))).toContain('aria-pressed="true"');
+    const unread = rail({ unreadResults: 2 });
+    expect(unread).toContain('rail-unread');
+    expect(unread).toContain('aria-label="成果，2 条未查看的计划结果"');
   });
 });
 
 describe('side panel', () => {
-  it('is one aside titled after its section, with one close button and no tab list of its own', () => {
-    const html = renderToStaticMarkup(createElement(SidePanel, {
+  it('is one aside; 成果 is titled, the assistant page is its own title', () => {
+    const results = renderToStaticMarkup(createElement(SidePanel, {
+      section: 'results', onClose: noop, children: createElement('p', null, '内容'),
+    }));
+    expect(results.match(/<aside/gu)).toHaveLength(1);
+    expect(results).toContain('aria-label="成果"');
+    expect(results).toContain('<h2 class="panel-title">成果</h2>');
+    expect(buttons(results).filter(button => button.includes('aria-label="关闭面板"'))).toHaveLength(1);
+    expect(results).not.toContain('<nav');
+    const assistant = renderToStaticMarkup(createElement(SidePanel, {
       section: 'assistant', onClose: noop, children: createElement('p', null, '内容'),
     }));
-    expect(html.match(/<aside/gu)).toHaveLength(1);
-    expect(html).toContain('aria-label="助手详情"');
-    expect(html).toContain('<h2 class="panel-title">助手详情</h2>');
-    expect(buttons(html).filter(button => button.includes('aria-label="关闭面板"'))).toHaveLength(1);
-    expect(html).not.toContain('<nav');
+    expect(assistant).toContain('aria-label="助手详情"');
+    expect(assistant).not.toContain('<h2');
   });
 });
 
-describe('assistant content by section', () => {
-  const render = (section: 'plans' | 'library' | 'assistant') =>
-    renderToStaticMarkup(createElement(BotDetails, { bot, tasks: [], section, onCancelTask: noop }));
+describe('assistant page', () => {
+  it('is one page in a fixed order with no tab bar: identity, 计划, 资料, 能力, 最近运行', () => {
+    const html = page();
+    const order = ['panel-profile', '>计划<', '>资料<', '>能力<', '>最近运行<'].map(mark => html.indexOf(mark));
+    expect(order.every(index => index >= 0)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+    expect(html).toContain('aria-label="添加例行任务"');
+    expect(html).not.toContain('<nav');
+    expect(html).not.toContain('<aside');
+    expect(html).not.toContain('aria-label="返回详情"');
+    // The long lists live behind their rows, not on the page.
+    expect(html).not.toContain('<h3>工作记录');
+    expect(html).toContain('还没有运行记录');
+  });
 
-  it('renders only the asked section, without an inner tab bar', () => {
-    const plans = render('plans');
-    expect(plans).toContain('aria-label="添加例行任务"');
-    expect(plans).not.toContain('<h3>能力</h3>');
-    expect(plans).not.toContain('panel-tabs');
-    const library = render('library');
-    expect(library).toContain('library-panel');
-    expect(library).not.toContain('aria-label="添加例行任务"');
-    const assistant = render('assistant');
-    expect(assistant).toContain('<h3>能力</h3>');
-    expect(assistant).toContain('工作记录');
-    expect(assistant).not.toContain('aria-label="添加例行任务"');
-    expect(assistant).not.toContain('<aside');
+  it('opens a result draft in the plan editor, which returns to the page', () => {
+    const html = page({ routineDraft: { name: '周会纪要', prompt: '整理成待办' } });
+    expect(html).toContain('添加例行任务');
+    expect(html).toContain('aria-label="返回详情"');
+    expect(html).not.toContain('aria-label="添加例行任务"');
   });
 });

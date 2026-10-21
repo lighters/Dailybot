@@ -9,12 +9,11 @@ import type { Skill } from '../../src/contracts/skills';
 import { isConnectionError } from './ErrorBanner';
 import { eventsTouch, subscribeProductEvents } from './events';
 import { Icon } from './icons';
-import { LibraryPanel, type LibraryEntry } from './LibraryPanel';
+import { LibraryPanel, fileKind, type LibraryEntry } from './LibraryPanel';
 import { MemorySection } from './MemorySection';
 import { ComputerPanel } from './ComputerStatus';
-import { TaskOutcome, routineRunLabel } from './task-outcome';
+import { TaskOutcome, routineRunLabel, taskDisplayPrompt } from './task-outcome';
 import { TaskPanel } from './TaskPanel';
-import type { PanelSection } from './panel';
 import { deliveryFailed, deliveryLabel, type Delivery } from './notification-view';
 
 type Schedule =
@@ -87,6 +86,12 @@ const ROUTINES_RUN_HERE = '计划由这台电脑上的 Dailybot 执行，结果�
 const MAIN_ROLE = '接收你的目标，可以把明确的子任务交给专业助手，并汇总结果。';
 // Matches the handoff contract: a child task gets the goal and a Library snapshot, never the main chat.
 const SPECIALIST_ROLE = '专注于自己的职责。主助手交办时，它只看到那次的目标和资料，不读你和主助手的聊天。';
+/** The assistant page shows a few rows per list; the full lists open as sub-views with a back control. */
+type ProfileView = 'page' | 'library' | 'capabilities' | 'skills' | 'connectors' | 'memory' | 'computer' | 'runs';
+// Only the views whose content has no heading of its own get one beside the back control; the others
+// (skills, connectors, memory, work log) already head themselves, and a second copy would read as noise.
+const VIEW_TITLES: Partial<Record<ProfileView, string>> = { library: '资料', capabilities: '可用能力', computer: '电脑' };
+const RECENT_ROWS = 3;
 
 type RoutineEntryProps = {
   routine: Routine;
@@ -151,12 +156,9 @@ const MATERIALS_LABELS: Record<RoutineMaterials, string> = { snapshot: '固定�
 function sourceLine(source: RoutineSource) {
   return `基于成果《${source.title}》 · ${MATERIALS_LABELS[source.materials]}`;
 }
-/** The assistant's own sections of the side panel; 成果 spans every assistant and lives in App. */
-export type AssistantSection = Extract<PanelSection, 'plans' | 'library' | 'assistant'>;
 type BotDetailsProps = {
   bot: BotDefinition;
   tasks: TaskRecord[];
-  section: AssistantSection;
   onOpenTask?: (id: string) => void;
   onCancelTask: (id: string) => void;
   onRetryTask?: (id: string) => void;
@@ -165,7 +167,7 @@ type BotDetailsProps = {
 };
 
 export function BotDetails(props: BotDetailsProps) {
-  const { bot, tasks, section, onOpenTask, routineDraft } = props;
+  const { bot, tasks, onOpenTask, routineDraft } = props;
   const [capabilities, setCapabilities] = useState<BotCapabilities>();
   const [webSearchStatus, setWebSearchStatus] = useState<'configured' | 'unconfigured'>('unconfigured');
   const [data, setData] = useState<Details>();
@@ -191,6 +193,7 @@ export function BotDetails(props: BotDetailsProps) {
   const [planSkill, setPlanSkill] = useState('');
   // undefined until read; a failed read must not make a plan's skill look archived.
   const [skills, setSkills] = useState<Skill[]>();
+  const [view, setView] = useState<ProfileView>('page');
   const loadSkills = useCallback(() => {
     api<{ skills: Skill[] }>('/api/skills').then(result => setSkills(result.skills), () => setSkills(undefined));
   }, []);
@@ -364,13 +367,13 @@ export function BotDetails(props: BotDetailsProps) {
       <button onClick={() => void mutate(refresh)}>重新加载</button>
     </div>
   );
-  // Editing a plan replaces the plans list, as in Grok Bot: the list itself holds no forms.
-  if (section === 'plans' && addingRoutine) {
+  // Editing a plan replaces the page, as in Grok Bot: the page itself holds no forms.
+  if (addingRoutine) {
     const lastTask = editingRoutine?.lastTaskId ? tasks.find(task => task.taskId === editingRoutine.lastTaskId) : undefined;
     return (
       <>
         <div className="panel-subhead">
-          <button className="panel-round" aria-label="返回计划" onClick={closeRoutine}><Icon name="back"/></button>
+          <button className="panel-round" aria-label="返回详情" onClick={closeRoutine}><Icon name="back"/></button>
           <strong className="panel-top-title">{editingRoutine ? '编辑例行任务' : '添加例行任务'}</strong>
         </div>
         <div className="panel-form">
@@ -556,77 +559,19 @@ export function BotDetails(props: BotDetailsProps) {
       </>
     );
   }
-  return (
-    <>
-      {errorBox}
-      {section === 'plans' && (
-        <>
-            <section className="panel-group">
-              <div className="panel-group-heading">
-                <h3>例行任务</h3>
-                <button aria-label="添加例行任务" disabled={!active || busy} onClick={() => openRoutine()}>
-                  <Icon name="plus"/>
-                </button>
-              </div>
-              <div className="panel-card">
-                {!data ? (
-                  <p className="details-empty">正在加载…</p>
-                ) : data.routines.length === 0 ? (
-                  <p className="details-empty">还没有例行任务。点 + 添加，或在聊天里说“每天 9 点……”。</p>
-                ) : (
-                  data.routines.map(r => (
-                    <RoutineEntry
-                      key={r.id}
-                      routine={r}
-                      lastTask={tasks.find(task => task.taskId === r.lastTaskId)}
-                      delivery={r.lastTaskId ? data.deliveries?.[r.lastTaskId] : undefined}
-                      skillName={skills ? skills.find(skill => skill.skillId === r.skillId)?.name ?? null : undefined}
-                      disabled={busy || !active}
-                      onToggle={() =>
-                        void mutate(async () => {
-                          await api(`/api/bots/${bot.botId}/routines/${r.id}/state`, { paused: !r.paused });
-                          await refresh();
-                        })
-                      }
-                      onEdit={() => openRoutine(r)}
-                    />
-                  ))
-                )}
-              </div>
-              {data && data.routines.length > 0 && <p className="details-caption routines-run-here">{ROUTINES_RUN_HERE}</p>}
-            </section>
-        </>
-      )}
-      {section === 'library' && <LibraryPanel botId={bot.botId} entries={data?.library} active={active} onRefresh={refresh} />}
-      {section === 'assistant' && (
-        <>
-        <section className="panel-profile">
-          <div className="details-avatar" style={{ background: bot.color }}><Icon name="spark" /></div>
-          <strong className="panel-name">{bot.name}</strong>
-          <span className="panel-role">
-            {bot.isMain ? '主助手' : '专业助手'}
-            {bot.status !== 'active' && ` · ${bot.status === 'archived' ? '已归档' : '正在归档'}`}
-          </span>
-          <p className="panel-purpose" title={bot.purpose}>{bot.purpose}</p>
-        </section>
-            <section className="panel-group">
-              <h3>能力</h3>
-              <div className="panel-card">
-                <div className="panel-row">
-                  <span className="panel-row-main">
-                    <span className="panel-row-title">允许读取公开网页</span>
-                    <small>打开消息里的链接</small>
-                  </span>
-                  <button
-                    className="switch"
-                    role="switch"
-                    aria-checked={capabilities?.web ?? false}
-                    aria-label="允许读取公开网页"
-                    disabled={!active || busy || !capabilities}
-                    onClick={() => void toggleWebCapability()}
-                  />
-                </div>
-                {capabilityList({ web: capabilities?.web ?? false, webSearch: webSearchStatus, isMain: bot.isMain }).map(item => (
+  if (view !== 'page') {
+    return (
+      <>
+        <div className="panel-subhead">
+          <button className="panel-round" aria-label="返回详情" onClick={() => setView('page')}><Icon name="back"/></button>
+          {VIEW_TITLES[view] && <strong className="panel-top-title">{VIEW_TITLES[view]}</strong>}
+        </div>
+        {errorBox}
+        {view === 'library' && <LibraryPanel botId={bot.botId} entries={data?.library} active={active} onRefresh={refresh} />}
+        {view === 'capabilities' && (
+          <section className="panel-group">
+            <div className="panel-card">
+              {capabilityList({ web: capabilities?.web ?? false, webSearch: webSearchStatus, isMain: bot.isMain }).map(item => (
                   <div className="panel-row" key={item.label}>
                     <span className="panel-row-main">
                       <span className="panel-row-title">{item.label}</span>
@@ -635,11 +580,12 @@ export function BotDetails(props: BotDetailsProps) {
                     <span className={`capability-state ${item.state}`}>{CAPABILITY_STATE_LABELS[item.state]}</span>
                   </div>
                 ))}
-                <p className="panel-card-note">{bot.isMain ? MAIN_ROLE : SPECIALIST_ROLE}</p>
-              </div>
-            </section>
-            <BotSkills botId={bot.botId} disabled={!active || busy} />
-            <BotConnectors botId={bot.botId} disabled={!active || busy} />
+            </div>
+          </section>
+        )}
+        {view === 'skills' && <BotSkills botId={bot.botId} disabled={!active || busy} />}
+        {view === 'connectors' && <BotConnectors botId={bot.botId} disabled={!active || busy} />}
+        {view === 'memory' && (
           <MemorySection
             memories={data?.memories ?? []}
             disabled={!active || busy || !data}
@@ -662,6 +608,8 @@ export function BotDetails(props: BotDetailsProps) {
               })
             }
           />
+        )}
+        {view === 'computer' && (
           <section className="panel-group">
             <div className="panel-card panel-computer">
               <span className="panel-computer-art" aria-hidden="true">
@@ -693,16 +641,137 @@ export function BotDetails(props: BotDetailsProps) {
             <ComputerPanel />
             <p className="panel-caption">这是 Dailybot 所在的电脑；Bot 只能在这台电脑上运行命令，不能远程操作其他电脑。</p>
           </section>
-          <section className="panel-group panel-work-log">
-            <TaskPanel
-              tasks={tasks}
-              onCancel={props.onCancelTask}
-              onRetry={props.onRetryTask}
-              retryingTaskId={props.retryingTaskId}
-            />
-          </section>
-        </>
-      )}
+        )}
+        {view === 'runs' && (
+          <TaskPanel tasks={tasks} onCancel={props.onCancelTask} onRetry={props.onRetryTask} retryingTaskId={props.retryingTaskId} />
+        )}
+      </>
+    );
+  }
+  const recentLibrary = [...(data?.library ?? [])]
+    .sort((a, b) => Date.parse(b.updatedAt ?? b.createdAt) - Date.parse(a.updatedAt ?? a.createdAt))
+    .slice(0, RECENT_ROWS);
+  const recentTasks = [...tasks].reverse().slice(0, RECENT_ROWS);
+  return (
+    <>
+      {errorBox}
+      <section className="panel-profile">
+          <div className="details-avatar" style={{ background: bot.color }}><Icon name="spark" /></div>
+          <strong className="panel-name">{bot.name}</strong>
+          <span className="panel-role">
+            {bot.isMain ? '主助手' : '专业助手'}
+            {bot.status !== 'active' && ` · ${bot.status === 'archived' ? '已归档' : '正在归档'}`}
+          </span>
+          <p className="panel-purpose" title={bot.purpose}>{bot.purpose}</p>
+        </section>
+      <section className="panel-group">
+        <div className="panel-group-heading">
+          <h3>计划</h3>
+          <button aria-label="添加例行任务" disabled={!active || busy} onClick={() => openRoutine()}>
+            <Icon name="plus"/>
+          </button>
+        </div>
+        <div className="panel-card">
+                {!data ? (
+                  <p className="details-empty">正在加载…</p>
+                ) : data.routines.length === 0 ? (
+                  <p className="details-empty">还没有例行任务。点 + 添加，或在聊天里说“每天 9 点……”。</p>
+                ) : (
+                  data.routines.map(r => (
+                    <RoutineEntry
+                      key={r.id}
+                      routine={r}
+                      lastTask={tasks.find(task => task.taskId === r.lastTaskId)}
+                      delivery={r.lastTaskId ? data.deliveries?.[r.lastTaskId] : undefined}
+                      skillName={skills ? skills.find(skill => skill.skillId === r.skillId)?.name ?? null : undefined}
+                      disabled={busy || !active}
+                      onToggle={() =>
+                        void mutate(async () => {
+                          await api(`/api/bots/${bot.botId}/routines/${r.id}/state`, { paused: !r.paused });
+                          await refresh();
+                        })
+                      }
+                      onEdit={() => openRoutine(r)}
+                    />
+                  ))
+                )}
+              </div>
+        {data && data.routines.length > 0 && <p className="details-caption routines-run-here">{ROUTINES_RUN_HERE}</p>}
+      </section>
+      <section className="panel-group">
+        <div className="panel-group-heading">
+          <h3>资料</h3>
+          <button className="panel-more" onClick={() => setView('library')}>全部{data ? ` ${data.library.length}` : ''} ›</button>
+        </div>
+        <div className="panel-card">
+          {!data ? (
+            <p className="details-empty">正在加载…</p>
+          ) : recentLibrary.length === 0 ? (
+            <p className="details-empty">还没有资料。打开“全部”添加笔记或导入文件。</p>
+          ) : (
+            recentLibrary.map(note => (
+              <button key={note.id} className="library-row" onClick={() => setView('library')}>
+                <span className="library-tile" aria-hidden="true">{fileKind(note)}</span>
+                <span className="library-row-text">
+                  <span>{note.title}</span>
+                  <small>{changedOn(note)} · 第 {note.revision ?? 1} 版</small>
+                </span>
+              </button>
+            ))
+          )}
+        </div>
+      </section>
+      <section className="panel-group">
+        <h3>能力</h3>
+        <div className="panel-card">
+          <div className="panel-row">
+                  <span className="panel-row-main">
+                    <span className="panel-row-title">允许读取公开网页</span>
+                    <small>打开消息里的链接</small>
+                  </span>
+                  <button
+                    className="switch"
+                    role="switch"
+                    aria-checked={capabilities?.web ?? false}
+                    aria-label="允许读取公开网页"
+                    disabled={!active || busy || !capabilities}
+                    onClick={() => void toggleWebCapability()}
+                  />
+                </div>
+          <ProfileRow title="可用能力" note="这个助手现在能做什么" onClick={() => setView('capabilities')} />
+          <ProfileRow title="技能" note="按技能执行任务" onClick={() => setView('skills')} />
+          <ProfileRow title="连接" note="外部应用与服务" onClick={() => setView('connectors')} />
+          <ProfileRow title="记忆" note={data ? `${data.memories?.length ?? 0} 条` : '正在读取…'} onClick={() => setView('memory')} />
+          <ProfileRow title="电脑" note={computerState(data, running)} onClick={() => setView('computer')} />
+          <p className="panel-card-note">{bot.isMain ? MAIN_ROLE : SPECIALIST_ROLE}</p>
+        </div>
+      </section>
+      <section className="panel-group">
+        <div className="panel-group-heading">
+          <h3>最近运行</h3>
+          <button className="panel-more" onClick={() => setView('runs')}>全部 {tasks.length} ›</button>
+        </div>
+        <div className="panel-card">
+          {recentTasks.length === 0 ? (
+            <p className="details-empty">还没有运行记录。交代第一件事，这里会记录它的进展。</p>
+          ) : (
+            recentTasks.map(task => (
+              <button
+                key={task.taskId}
+                className="panel-row panel-link"
+                disabled={!onOpenTask}
+                onClick={() => onOpenTask?.(task.taskId)}
+              >
+                <span className="panel-row-main">
+                  <span className="panel-row-title">{taskDisplayPrompt(task)}</span>
+                  <small>{runTime(task.createdAt)} · <TaskOutcome task={task} /></small>
+                </span>
+                <span aria-hidden="true">›</span>
+              </button>
+            ))
+          )}
+        </div>
+      </section>
     </>
   );
 }
@@ -712,4 +781,24 @@ function computerState(data: Details | undefined, running: number): string {
   if (!data) return '正在读取…';
   if (!data.computer.connected) return '运行环境未连接';
   return running ? `正在处理 ${running} 件事` : '空闲，随时可以开始';
+}
+
+const changedOn = (note: LibraryEntry) => new Date(note.updatedAt ?? note.createdAt).toLocaleDateString('zh-CN', {
+  timeZone: 'Asia/Shanghai', month: 'numeric', day: 'numeric',
+});
+const runTime = (iso: string) => new Date(iso).toLocaleString('zh-CN', {
+  timeZone: 'Asia/Shanghai', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit',
+});
+
+/** A row of the assistant page that opens one of its sub-views. */
+function ProfileRow({ title, note, onClick }: { title: string; note: string; onClick: () => void }) {
+  return (
+    <button className="panel-row panel-link" onClick={onClick}>
+      <span className="panel-row-main">
+        <span className="panel-row-title">{title}</span>
+        <small>{note}</small>
+      </span>
+      <span aria-hidden="true">›</span>
+    </button>
+  );
 }

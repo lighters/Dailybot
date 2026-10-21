@@ -46,8 +46,10 @@ for (const [name, viewport] of Object.entries(viewports)) {
     results[`${state}-${name}`] = await inspect(p);
   };
   await shot('chat');
-  for (const entry of ['成果', '计划', '资料', '详情']) {
-    await p.click(`.header-entries button:has-text("${entry}")`);
+  // Design.md 入口清单: the assistant page opens from the name, 成果 from the rail (inside the phone drawer).
+  const entries = [['详情', ['.bot-heading']], ['成果', name === 'phone' ? ['.mobile-menu', '.rail-results'] : ['.rail-results']]];
+  for (const [entry, opens] of entries) {
+    for (const selector of opens) await p.click(selector);
     await shot(`entry-${entry}`);
     await p.goto(base);
     await p.waitForSelector('.bot-item', { state: 'attached' });

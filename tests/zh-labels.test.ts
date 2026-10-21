@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { BotDefinition } from '../src/contracts/domain';
-import { BotDetails, type AssistantSection } from '../web/src/BotDetails';
+import { BotDetails } from '../web/src/BotDetails';
 import { PANEL_SECTIONS } from '../web/src/panel';
 
 const main: BotDefinition = {
@@ -13,23 +13,21 @@ const main: BotDefinition = {
 const ENGLISH_LABELS = [
   'Assistant workspace', 'MAIN ASSISTANT', 'YOUR ASSISTANT', '>Details<', '>Library<', '>Computer<', 'Routines', 'Tasks', 'WELCOME',
 ];
-const SECTIONS: AssistantSection[] = ['plans', 'library', 'assistant'];
-const render = (bot: BotDefinition, section: AssistantSection) =>
-  renderToStaticMarkup(createElement(BotDetails, { bot, tasks: [], section, onCancelTask() {} }));
+const render = (bot: BotDefinition) => renderToStaticMarkup(createElement(BotDetails, { bot, tasks: [], onCancelTask() {} }));
 
 describe('interface language', () => {
-  it('names the panel sections and their content in Chinese', () => {
-    expect(PANEL_SECTIONS.map(section => section.title)).toEqual(['成果', '计划', '资料', '助手详情']);
-    const all = SECTIONS.map(section => render(main, section)).join('');
-    for (const label of ['主助手', '电脑', '例行任务', '能力']) expect(all).toContain(label);
-    for (const label of ENGLISH_LABELS) expect(all).not.toContain(label);
-    expect(render({ ...main, isMain: false }, 'assistant')).toContain('专业助手');
+  it('names the panel sections and the assistant page in Chinese', () => {
+    expect(PANEL_SECTIONS.map(section => section.title)).toEqual(['助手详情', '成果']);
+    const html = render(main);
+    for (const label of ['主助手', '计划', '资料', '能力', '电脑', '最近运行']) expect(html).toContain(label);
+    for (const label of ENGLISH_LABELS) expect(html).not.toContain(label);
+    expect(render({ ...main, isMain: false })).toContain('专业助手');
   });
 });
 
 describe('division of work', () => {
   it('explains what the main assistant and a specialist each do, and what a specialist can see', () => {
-    expect(render(main, 'assistant')).toContain('接收你的目标，可以把明确的子任务交给专业助手');
-    expect(render({ ...main, isMain: false }, 'assistant')).toContain('只看到那次的目标和资料，不读你和主助手的聊天');
+    expect(render(main)).toContain('接收你的目标，可以把明确的子任务交给专业助手');
+    expect(render({ ...main, isMain: false })).toContain('只看到那次的目标和资料，不读你和主助手的聊天');
   });
 });

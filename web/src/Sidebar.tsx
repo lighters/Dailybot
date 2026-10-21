@@ -19,6 +19,10 @@ type SidebarProps = {
   onSelect: (botId: string) => void;
   onCreate: () => void;
   onOpenSettings: (section: SettingsSectionId) => void;
+  /** 成果 spans every assistant, so its entry is a global rail item (Design.md 入口清单). */
+  resultsOpen: boolean;
+  unreadResults: number;
+  onOpenResults: () => void;
 };
 
 const RAIL_KEY = 'dailybot.rail';
@@ -104,6 +108,16 @@ export function Sidebar(props: SidebarProps) {
       </div>
       <button className="rail-button new-bot" title="新建助手" aria-label="新建助手" onClick={props.onCreate}>
         <Icon name="plus"/>{expanded && <span className="rail-label">新建助手</span>}
+      </button>
+      <button
+        className="rail-button rail-results"
+        title="成果与计划结果"
+        aria-label={props.unreadResults ? `成果，${props.unreadResults} 条未查看的计划结果` : '成果'}
+        aria-pressed={props.resultsOpen}
+        onClick={props.onOpenResults}
+      >
+        <Icon name="archive"/>{expanded && <span className="rail-label">成果</span>}
+        {props.unreadResults > 0 && <span className="rail-unread" aria-hidden="true"/>}
       </button>
       <button
         className="rail-button rail-toggle"

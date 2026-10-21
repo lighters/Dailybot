@@ -18,7 +18,8 @@ const d = await page({ width: 1280, height: 720 });
 await d.goto(base);
 await d.waitForSelector('.bot-item');
 await d.click('.bot-item[aria-label^="打开 研究助手"]');
-await d.click('.header-entries button:has-text("资料")');
+await d.click('.bot-heading');
+await d.click('.panel-group-heading:has(h3:has-text("资料")) .panel-more');
 await d.waitForSelector('.library-panel .library-file-input', { state: 'attached' });
 results.hint = await d.$eval('.library-import-hint', (e) => e.textContent.trim());
 // 1. A text PDF through the Library tab.
@@ -91,7 +92,7 @@ await m.waitForSelector('.bot-item');
 await m.click('.mobile-menu');
 await m.click('.bot-item[aria-label^="打开 研究助手"]');
 await m.click('.bot-heading');
-await m.click('.header-entries button:has-text("资料")');
+await m.click('.panel-group-heading:has(h3:has-text("资料")) .panel-more');
 await m.click('.library-row:has-text("sample.pdf")');
 await m.waitForSelector('.library-document');
 await m.waitForTimeout(300);

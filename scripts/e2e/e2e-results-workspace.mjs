@@ -123,7 +123,7 @@ try {
   const html = await readFile(filePath, 'utf8');
   assert.ok(html.includes('<table') && html.includes('周岚') && html.includes('模拟 Provider'));
 
-  await page.locator('.header-entries .header-entry', { hasText: '成果' }).click();
+  await page.locator('.rail-results').click();
   await page.getByLabel('搜索成果').fill('验收周报');
   let releaseSave;
   const saveGate = new Promise(resolve => { releaseSave = resolve; });

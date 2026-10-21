@@ -421,7 +421,7 @@ export function App() {
       name, prompt: task.prompt, taskId: task.taskId,
       source: { taskId: task.taskId, title: name, createdAt: task.createdAt, snapshotNotes: task.libraryContext?.length ?? 0 },
     });
-    openPanel('plans');
+    openPanel('assistant');
   }
   // A file given in the chat is for the next message only; 保存为资料 moves it into the Library afterwards.
   async function addLibraryFile(file: File) {
@@ -489,7 +489,7 @@ export function App() {
   // object, so the effect keys on the total, not the object.
   const unseenTotal = Object.values(unseen).reduce((sum, n) => sum + n, 0);
   useEffect(() => {
-    if (panel === 'plans') void loadInbox();
+    if (panel === 'results') void loadInbox();
   }, [unseenTotal, panel]);
   // The server returns the newest 50 matches; the query goes along so older results can be found by name.
   async function loadResults(query: string, filters: ResultFilters = resultsFilter) {
@@ -520,7 +520,10 @@ export function App() {
   // One panel beside the chat: a header entry opens its section, and pressing the open one closes it.
   function openPanel(section: PanelSection) {
     setPanel(section);
-    if (section === 'results') void loadResults(resultsQuery);
+    if (section === 'results') {
+      void loadResults(resultsQuery);
+      void loadInbox();
+    }
   }
   function togglePanel(section: PanelSection) {
     if (panel === section) closePanel();
@@ -727,9 +730,12 @@ export function App() {
       onSelect={switchBot}
       onCreate={() => setCreating(true)}
       onOpenSettings={section => { setMobileNav(false); openSettings(section); }}
+      resultsOpen={panel === 'results'}
+      unreadResults={unseenTotal}
+      onOpenResults={() => { setMobileNav(false); togglePanel('results'); }}
     />
     <main className="workspace">
-    <Header bot={current} section={panel} onSelect={togglePanel} onMenu={() => setMobileNav(!mobileNav)} />
+    <Header bot={current} section={panel} onOpenAssistant={() => togglePanel('assistant')} onMenu={() => setMobileNav(!mobileNav)} />
     <div className="workspace-content"><section
       className="conversation"
       aria-label="独立 Bot 聊天"
@@ -754,7 +760,7 @@ export function App() {
             onDraft={insertDraft}
             onCreateBot={() => setCreating(true)}
             onOpenBot={switchBot}
-            onOpenRoutines={() => openPanel('plans')}
+            onOpenRoutines={() => openPanel('assistant')}
             onRetry={id => void retryReply(id)}
             onResend={content => void sendContent(content, true)}
             onRecall={current.status === 'active' ? setRecalling : undefined}
@@ -915,6 +921,8 @@ export function App() {
         ) : undefined}
       >
         {panel === 'results' ? (
+          <>
+          <InboxPanel items={inbox} bots={bots} onOpen={openResult} />
           <ResultsPanel
             deliverables={results}
             query={resultsQuery}
@@ -926,20 +934,19 @@ export function App() {
             onFilter={filterResults}
             onRefresh={() => void loadResults(resultsQuery)}
           />
+          </>
         ) : current ? (
           <Suspense fallback={null}>
             <BotDetails
               key={`${current.botId}:${routineDraft?.taskId ?? ''}`}
               bot={current}
               tasks={chat?.tasks ?? []}
-              section={panel}
               routineDraft={routineDraft}
               onOpenTask={openTask}
               onCancelTask={id => void cancelTask(id)}
               onRetryTask={id => void retryReply(id)}
               retryingTaskId={retryingTaskId}
             />
-            {panel === 'plans' && <InboxPanel items={inbox} bots={bots} onOpen={openResult} />}
           </Suspense>
         ) : null}
       </SidePanel>

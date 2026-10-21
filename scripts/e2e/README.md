@@ -31,7 +31,7 @@ kill %1
 | `e2e-memory.mjs` | G10 可控记忆 | `memory-e2e-*.json` |
 | `e2e-notifications.mjs` | issue #11 计划结果通知（参数：宿主地址、botId、输出前缀） | 设置、左栏、计划卡截图与 JSON（stdout） |
 | `e2e-questions.mjs` | R2-08 提问卡（种子：`seed-questions.mts`，参数：桌面种子、输出目录、手机种子） | `question-card-*` 截图 |
-| `e2e-ia.mjs` | 入口清单规则：顶栏每个入口只开一个面板、标题与入口同名、没有图标入口和面板内页签、再点关闭；1280 / 1920 / 375 三个宽度（参数只有输出目录，失败退出码 1） | `ia-*` 截图与 `ia-e2e.json` |
+| `e2e-ia.mjs` | 入口清单规则：顶栏只有助手身份，名字开助手详情、左栏“成果”开成果，面板一次一种内容、无页签、一个关闭、子页能返回、再点关闭；1280 / 1920 / 375 三个宽度（参数只有输出目录，失败退出码 1） | `ia-*` 截图与 `ia-e2e.json` |
 | `e2e-inbox.mjs` | R2-10 计划结果收件箱 | `inbox-*` 截图 |
 | `e2e-rail.mjs` | 可展开的助手栏 | `rail-*` 截图 |
 | `e2e-search-settings.mjs` | 联网搜索设置 | `search-settings-*` 截图 |

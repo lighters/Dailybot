@@ -72,7 +72,7 @@ describe('schedule from a result', () => {
   it('opens the routine form pre-filled from the result, with where results go and when it cannot run', () => {
     const draft = { name: '周会纪要', prompt: '把下面的会议记录整理成待办' };
     const props = {
-      bot: { ...bot, status: 'active' as const }, tasks: [], section: 'plans' as const, onCancelTask() {}, routineDraft: draft,
+      bot: { ...bot, status: 'active' as const }, tasks: [], onCancelTask() {}, routineDraft: draft,
     };
     const html = renderToStaticMarkup(createElement(BotDetails, props));
     expect(html).toContain('value="周会纪要"');
@@ -88,7 +88,7 @@ describe('schedule from a result', () => {
       source: { taskId: 't1', title: '项目晨报', createdAt: '2026-10-18T09:17:00Z', snapshotNotes: 2 },
     };
     const props = {
-      bot: { ...bot, status: 'active' as const }, tasks: [], section: 'plans' as const, onCancelTask() {}, routineDraft: draft,
+      bot: { ...bot, status: 'active' as const }, tasks: [], onCancelTask() {}, routineDraft: draft,
     };
     const html = renderToStaticMarkup(createElement(BotDetails, props));
     expect(html).toContain('基于成果《项目晨报》');

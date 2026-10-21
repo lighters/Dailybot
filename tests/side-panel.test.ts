@@ -15,13 +15,13 @@ const routine = {
 };
 
 describe('side panel', () => {
-  it('ends 详情 with the work log and offers no share or settings action, which live elsewhere', () => {
-    const html = renderToStaticMarkup(createElement(BotDetails, { bot, tasks: [], section: 'assistant', onCancelTask() {} }));
+  it('ends the assistant page with 最近运行 and offers no share or settings action, which live elsewhere', () => {
+    const html = renderToStaticMarkup(createElement(BotDetails, { bot, tasks: [], onCancelTask() {} }));
     expect(html).not.toContain('分享');
-    // The assistant's settings live in its editor; the work log is the last card of 详情 (Design.md 入口清单).
+    // The assistant's settings live in its editor; the full work log sits behind 最近运行 (Design.md 入口清单).
     expect(html).not.toContain('助手设置');
-    expect(html).toContain('工作记录');
-    expect(html.lastIndexOf('panel-work-log')).toBeGreaterThan(html.lastIndexOf('<h3>能力</h3>'));
+    expect(html).toContain('最近运行');
+    expect(html.lastIndexOf('>最近运行<')).toBeGreaterThan(html.lastIndexOf('>能力<'));
   });
 
   it('shows each routine as a row with a switch that pauses or resumes it', () => {
@@ -35,13 +35,11 @@ describe('side panel', () => {
     expect(paused).toContain('已暂停');
   });
 
-  it('opens a draft from a result in the routine editor instead of the plan list', () => {
+  it('opens a draft from a result in the routine editor instead of the page', () => {
     const draft = { name: '周会纪要', prompt: '整理成待办' };
-    const html = renderToStaticMarkup(createElement(BotDetails, {
-      bot, tasks: [], section: 'plans', onCancelTask() {}, routineDraft: draft,
-    }));
+    const html = renderToStaticMarkup(createElement(BotDetails, { bot, tasks: [], onCancelTask() {}, routineDraft: draft }));
     expect(html).toContain('添加例行任务');
-    expect(html).toContain('aria-label="返回计划"');
+    expect(html).toContain('aria-label="返回详情"');
     expect(html).not.toContain('aria-label="添加例行任务"');
   });
 });

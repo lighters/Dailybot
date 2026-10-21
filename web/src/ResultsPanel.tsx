@@ -21,7 +21,7 @@ function when(iso: string): string {
 }
 
 /** Every result across Bots, newest first; opening one goes back to the chat message that produced it.
- * The panel it sits in is already titled 成果, so the list shows only its count. */
+ * It shares the 成果 panel with the plan-result inbox, so its own heading says what it lists. */
 export function ResultsPanel({
   deliverables, query, onQuery, onOpen, onReview, bots = [], filters, onFilter, onRefresh,
 }: ResultsPanelProps) {
@@ -30,6 +30,7 @@ export function ResultsPanel({
   const shown = needle ? deliverables.filter(matches) : deliverables;
   return (
     <section className="task-panel results-panel">
+      <h3>已保存 <span>{shown.length}</span></h3>
       <input
         className="results-search"
         type="search"
@@ -51,10 +52,7 @@ export function ResultsPanel({
           <p>日期按上海时间，包含所选当天；最多显示最近 50 项匹配成果。</p>
         </div>
       )}
-      <div className="results-toolbar">
-        <span className="results-count">{shown.length} 项</span>
-        {onRefresh && <button className="results-refresh" onClick={onRefresh}>刷新成果</button>}
-      </div>
+      {onRefresh && <button className="results-refresh" onClick={onRefresh}>刷新成果</button>}
       {shown.length === 0
         ? (
           <div className="task-empty">

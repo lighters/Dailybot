@@ -176,7 +176,7 @@
 
 
 /* Side panel after Grok Bot: round buttons, a large avatar, a pill switch and cards of rows; forms live in sub-views. */
-.panel-top{display:flex;align-items:center;gap:10px;padding:14px 14px 0;flex-shrink:0}
+.panel-top{display:flex;align-items:center;justify-content:flex-end;gap:10px;padding:14px 14px 0;flex-shrink:0}
 .panel-top-title{flex:1;font-size:16px;font-weight:600;color:var(--text)}
 .panel-round{width:40px;height:40px;border-radius:50%;display:grid;place-items:center}
 .panel-round{border:1px solid var(--line);background:var(--surface-2);color:var(--text)}
@@ -193,6 +193,8 @@
 .panel-group-heading{display:flex;align-items:center;justify-content:space-between}
 .panel-group-heading button{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;color:var(--text-3)}
 .panel-group-heading svg{width:16px;height:16px}
+.panel-group-heading .panel-more{width:auto;height:auto;border-radius:0;padding:0 4px;font-size:13px;color:var(--accent)}
+button.panel-link{width:100%}
 .panel-card{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:4px 0;overflow:hidden}
 .panel-card .details-empty{padding:12px 16px;margin:0}
 .panel-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 16px;font-size:14px}

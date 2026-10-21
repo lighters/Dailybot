@@ -1,34 +1,25 @@
 /**
- * The side panel's sections and their header entries: one list, so an entry can never open a
- * destination that is not listed here, and a destination can never have two unlisted entries.
- * Design.md keeps the matching 入口清单; tests/navigation.test.ts checks this list against it.
+ * What the side panel can show and the one control that opens each (Design.md 入口清单). The chat header
+ * carries no tool buttons: the assistant's name opens its page, and the cross-assistant 成果 sits in the rail.
  */
-export type PanelSection = 'results' | 'plans' | 'library' | 'assistant';
+export type PanelSection = 'assistant' | 'results';
 
 export interface PanelSectionSpec {
   id: PanelSection;
-  /** The header entry text; also what the panel title says, so an entry never opens something named differently. */
-  label: string;
-  /** The panel's heading; contains the label. */
   title: string;
-  /** Whether the content belongs to the current assistant or spans all of them. */
-  scope: 'assistant' | 'all';
+  /** Whether the panel shows the title; the assistant page is headed by its own identity card instead. */
+  titled: boolean;
+  /** Selector of the control that opens it; tests/navigation.test.ts and e2e-ia.mjs check it exists once. */
+  entry: string;
 }
 
 export const PANEL_SECTIONS: readonly PanelSectionSpec[] = [
-  { id: 'results', label: '成果', title: '成果', scope: 'all' },
-  { id: 'plans', label: '计划', title: '计划', scope: 'assistant' },
-  { id: 'library', label: '资料', title: '资料', scope: 'assistant' },
-  { id: 'assistant', label: '详情', title: '助手详情', scope: 'assistant' },
-];
-
-/** Declared second ways into a section; anything else that opens a section is a duplicate entry. */
-export const SECONDARY_ENTRIES: readonly { section: PanelSection; control: string; why: string }[] = [
-  { section: 'assistant', control: '.bot-heading', why: '顶栏的助手名称本身就是这个助手的身份，点它看详情是自然的' },
+  { id: 'assistant', title: '助手详情', titled: false, entry: '.bot-heading' },
+  { id: 'results', title: '成果', titled: true, entry: '.rail-results' },
 ];
 
 export function panelSection(id: PanelSection): PanelSectionSpec {
   const spec = PANEL_SECTIONS.find(section => section.id === id);
-  if (!spec) throw new Error(`Unknown panel section ${id}`);
+  if (!spec) throw new Error(`未知的面板区块：${id}`);
   return spec;
 }

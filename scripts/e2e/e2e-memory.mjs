@@ -17,7 +17,8 @@ const d = await page({ width: 1280, height: 720 });
 await d.goto(base);
 await d.waitForSelector('.bot-item');
 await d.click('.bot-item[aria-label^="打开 会议助手"]');
-await d.click('.header-entries button:has-text("详情")');
+await d.click('.bot-heading');
+await d.click('.panel-link:has-text("记忆")');
 await d.waitForSelector('.memory-section');
 results.emptyMemory = await d.$eval('.memory-section', (e) => e.textContent.includes('还没有记忆'));
 // 1. 记住 → proposal card; nothing saved yet.

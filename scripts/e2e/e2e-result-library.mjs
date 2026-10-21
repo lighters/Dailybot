@@ -17,7 +17,7 @@ async function page(viewport) {
 const d = await page({ width: 1280, height: 720 });
 await d.goto(base);
 await d.waitForSelector('.bot-item');
-await d.click('.header-entries button:has-text("成果")');
+await d.click('.rail-results');
 await d.click('.result-entry:has-text("项目晨报")');
 await d.waitForSelector('.deliverable-card button:has-text("存入资料")');
 await d.screenshot({ path: `${out}/result-library-before-desktop-20261021.png` });
@@ -25,7 +25,8 @@ await d.click('.deliverable-card button:has-text("存入资料")');
 await d.waitForSelector('.deliverable-saved');
 results.cardActions = await d.$eval('.deliverable-card .task-artifact-actions', (e) => e.textContent);
 await d.screenshot({ path: `${out}/result-library-saved-desktop-20261021.png` });
-await d.click('.header-entries button:has-text("资料")');
+await d.click('.bot-heading');
+await d.click('.panel-group-heading:has(h3:has-text("资料")) .panel-more');
 await d.waitForSelector('.library-row:has-text("项目晨报")');
 results.row = await d.$eval('.library-row:has-text("项目晨报")', (e) => e.textContent);
 await d.click('.library-row:has-text("项目晨报")');
