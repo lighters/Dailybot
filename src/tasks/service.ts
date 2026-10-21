@@ -558,20 +558,14 @@ export class TaskService {
         // with it, as do their own follow-ups.
         for (const derived of this.derivedTasks(task)) {
           if (['queued', 'running'].includes(derived.status)) alsoStop.push(derived.taskId);
-          for (const own of this.store.chat(botId).filter(m => m.taskId === derived.taskId && m.role === 'user')) {
-            this.store.recallMessage(own.id, botId, derived.taskId, recalledAt);
-            recalledIds.add(own.id);
-          }
+          this.recallUserMessages(botId, derived.taskId, recalledAt, recalledIds);
           this.recallTask(derived, recalledAt, recalledIds);
         }
         // Each assistant the request was handed to holds the user's words as its own first message.
         for (const parent of [task, ...this.derivedTasks(task)]) {
           for (const child of this.children(parent.taskId).filter(record => record.origin === 'delegation')) {
             const childIds = new Set<string>();
-            for (const own of this.store.chat(child.botId).filter(m => m.taskId === child.taskId && m.role === 'user')) {
-              this.store.recallMessage(own.id, child.botId, child.taskId, recalledAt);
-              childIds.add(own.id);
-            }
+            this.recallUserMessages(child.botId, child.taskId, recalledAt, childIds);
             this.recallTask(child, recalledAt, childIds);
             this.scrubQuotes(child.botId, childIds, recalledAt);
           }
@@ -586,6 +580,13 @@ export class TaskService {
       };
     });
   }
+  private recallUserMessages(botId: string, taskId: string, recalledAt: string, recalledIds: Set<string>) {
+    for (const id of this.store.userMessageIds(taskId)) {
+      this.store.recallMessage(id, botId, taskId, recalledAt);
+      recalledIds.add(id);
+    }
+  }
+
   private recallTask(task: TaskRecord, recalledAt: string, recalledIds: Set<string>) {
     if (!task.messageRecalledAt) this.patch(task.taskId, { messageRecalledAt: recalledAt });
     if (['queued', 'running'].includes(task.status)) this.markCancelling(task.taskId);

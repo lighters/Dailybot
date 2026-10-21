@@ -413,6 +413,11 @@ export class ProductStore {
     return { messages: rows.map(chatMessage), total: Number(n) };
   }
 
+  userMessageIds(taskId: string): string[] {
+    const rows = this.db.prepare("SELECT id FROM messages WHERE task_id = ? AND role = 'user' ORDER BY seq").all(taskId);
+    return (rows as { id: string }[]).map(row => row.id);
+  }
+
   /** Where a request's own message sits in its chat; undefined once it was recalled. */
   requestSeq(taskId: string): number | undefined {
     const row = this.db
