@@ -92,6 +92,9 @@ describe('side panel', () => {
     }));
     expect(assistant).toContain('aria-label="助手详情"');
     expect(assistant).not.toContain('<h2');
+    // Untitled, its edit and close float over the identity card instead of leaving a blank row above it.
+    expect(assistant).toContain('class="side-panel untitled"');
+    expect(results).toContain('class="side-panel"');
   });
 });
 

@@ -1,21 +1,46 @@
 import { expect, test } from 'vitest';
-import { latestChangesPage, releaseNotes } from '../scripts/release/notes.js';
+import { changeEntries, releaseHighlights, releaseNotes } from '../scripts/release/notes.js';
 
-test('releaseNotes lists subjects and links the changes page', () => {
-  const text = releaseNotes(['feat: a', 'fix: b'], 'changes/2026-10-19-x.html');
-  expect(text).toContain('- feat: a\n- fix: b');
-  expect(text).toContain('changes/2026-10-19-x.html');
+const INDEX = `<ol>
+    <li>
+      <time datetime="2026-10-21">2026-10-21</time>
+      <a href="2026-10-21-message-actions.html">消息上的表情回应、回复和更多</a>
+      <p>悬停一条消息贴一个表情，引用它来回复。</p>
+    </li>
+    <li>
+      <time datetime="2026-10-21">2026-10-21</time>
+      <a href="2026-10-21-presence.html">助手在工作时，头像告诉你</a>
+      <p>工作中的头像外有一圈会呼吸的环。</p>
+    </li>
+    <li>
+      <time datetime="2026-10-20">2026-10-20</time>
+      <a href="2026-10-20-connectors.html">连接 GitHub 和 Gitee</a>
+      <p>助手可以读仓库的 issue。</p>
+    </li>
+  </ol>`;
+
+test('changeEntries reads each entry of changes/index.html in order', () => {
+  expect(changeEntries(INDEX)).toEqual([
+    { file: '2026-10-21-message-actions.html', title: '消息上的表情回应、回复和更多', summary: '悬停一条消息贴一个表情，引用它来回复。' },
+    { file: '2026-10-21-presence.html', title: '助手在工作时，头像告诉你', summary: '工作中的头像外有一圈会呼吸的环。' },
+    { file: '2026-10-20-connectors.html', title: '连接 GitHub 和 Gitee', summary: '助手可以读仓库的 issue。' },
+  ]);
 });
 
-test('releaseNotes omits the changes link when there is no page', () => {
-  const text = releaseNotes(['feat: a'], null);
-  expect(text).toContain('- feat: a');
-  expect(text).not.toContain('changes/');
+test('releaseHighlights keeps only the pages added since the last release, in index order', () => {
+  const added = ['changes/2026-10-21-presence.html', 'changes/2026-10-21-message-actions.html', 'changes/index.html'];
+  expect(releaseHighlights(changeEntries(INDEX), added).map(entry => entry.title)).toEqual([
+    '消息上的表情回应、回复和更多',
+    '助手在工作时，头像告诉你',
+  ]);
 });
 
-test('latestChangesPage picks the latest page dated today in Shanghai and never index.html', () => {
-  const now = new Date('2026-10-19T16:30:00Z');
-  const files = ['index.html', '2026-10-19-a.html', '2026-10-20-a.html', '2026-10-20-b.html', '2026-10-20-notes.txt'];
-  expect(latestChangesPage(files, now)).toBe('changes/2026-10-20-b.html');
-  expect(latestChangesPage(['index.html', '2026-10-18-a.html'], now)).toBeNull();
+test('releaseNotes is plain text a native dialog can show: no markdown, no commit subjects', () => {
+  const text = releaseNotes(releaseHighlights(changeEntries(INDEX), ['changes/2026-10-21-presence.html']), 'https://x/changes/index.html');
+  expect(text).toBe('本次更新\n· 助手在工作时，头像告诉你：工作中的头像外有一圈会呼吸的环。\n完整更新记录：https://x/changes/index.html\n');
+  expect(text).not.toMatch(/##|\]\(|feat|docs:/u);
+});
+
+test('releaseNotes says so when no change page was added', () => {
+  expect(releaseNotes([], 'https://x/changes/index.html')).toContain('这一版没有新的功能，只有修复和整理。');
 });
