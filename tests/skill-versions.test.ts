@@ -84,3 +84,26 @@ test('按 id 前缀读版本走主键，不扫整类记录', async () => {
     .all('skill-rev', 'a:', 'a:\uffff') as { detail: string }[];
   expect(plan.map(row => row.detail).join(' ')).toMatch(/USING (?:INDEX|PRIMARY KEY|COVERING INDEX)/u);
 });
+
+test('技能可以设为“交办时也可用”：专业助手被交办时只带上这类技能，并能读取', async () => {
+  const { app, skill } = await setup();
+  const handoffSkill = app.skills.create({
+    name: '纪要写法', whenToUse: '整理会议纪要时', body: '1. 决策\n2. 待办', forHandoffs: true, requestId: 'c-handoff',
+  });
+  const meeting = app.bots.create({ name: '会议助手', purpose: '整理纪要' }, 'meeting').bot;
+  app.skills.setForBot(meeting.botId, [skill.skillId, handoffSkill.skillId], 0);
+  const lead = app.bots.list().find(bot => bot.isMain)!;
+  const parent = app.tasks.send(lead.botId, '让会议助手整理今天的会议纪要', 'handoff-skill');
+  const child = app.handoffs.admit(parent.taskId, { botId: meeting.botId, objective: '整理今天的会议纪要' });
+  expect(child.skillSnapshot?.map(item => item.name)).toEqual(['纪要写法']);
+  const { visibleToolNames } = await import('../src/tools/registry.js');
+  expect(visibleToolNames(child, { live: true, searchAvailable: false }, ['use_skill']).has('use_skill')).toBe(true);
+  const { buildConversationInstructions } = await import('../src/runtime/instructions.js');
+  const text = buildConversationInstructions({
+    live: true, allowedCreate: false, allowedRoutine: false, allowedDelegate: false, task: child, toolNames: ['use_skill'],
+  });
+  expect(text).toContain('纪要写法（skillId:');
+  expect(app.skills.update(handoffSkill.skillId, {
+    name: '纪要写法', whenToUse: '整理会议纪要时', body: '新的做法', forHandoffs: false,
+  }, 1).forHandoffs).toBeUndefined();
+});

@@ -3,7 +3,8 @@ import { writeFileSync } from 'node:fs';
 // playwright-core is not a project dependency: point DAILYBOT_E2E_PLAYWRIGHT at an installed copy (see README.md).
 const { chromium } = createRequire(import.meta.url)(process.env.DAILYBOT_E2E_PLAYWRIGHT ?? 'playwright-core');
 
-// R2-05: a skill's earlier versions are listed in its editor; restoring one saves it as the next version.
+// R2-05: a skill's earlier versions are listed in its editor; restoring one saves it as the next version; a skill
+// can also be allowed in handoffs.
 const out = process.argv[2];
 const base = process.env.DAILYBOT_E2E_BASE ?? 'http://127.0.0.1:4391';
 const json = { 'content-type': 'application/json' };
@@ -37,6 +38,15 @@ for (const [name, width] of [['desktop', 1280], ['wide', 1920], ['phone', 375]])
   const after = skills.skills.find(skill => skill.skillId === created.skillId);
   results[name] = { revision: after.revision, body: after.body, overflow, errors };
   if (after.revision !== 3 || after.body !== '1. 第一版做法' || overflow > 0 || errors.length) failures.push(name);
+  // The handoff scope: tick it in the editor, save, and the row says so.
+  await page.locator('.settings-row', { hasText: skillName }).locator('button:has-text("编辑")').click();
+  await page.locator('.skill-handoff input').check();
+  await page.screenshot({ path: `${out}/skill-handoff-${name}-20261022.png` });
+  await page.click('.skill-form button:has-text("保存技能")');
+  await page.locator('.settings-row', { hasText: skillName }).filter({ hasText: '交办时也可用' }).waitFor();
+  const saved = (await (await fetch(`${base}/api/skills`)).json()).skills.find(skill => skill.skillId === created.skillId);
+  results[name].forHandoffs = saved.forHandoffs === true;
+  if (!results[name].forHandoffs) failures.push(`${name}-handoff`);
 }
 await browser.close();
 writeFileSync(`${out}/skill-history-e2e-20261022.json`, `${JSON.stringify({ results, failures }, null, 2)}\n`);

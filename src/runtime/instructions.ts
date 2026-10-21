@@ -237,6 +237,7 @@ export function buildConversationInstructions(options: {
       RESULT_HONESTY_INSTRUCTION,
       // A handed-off assistant works with its own memories, conditions included, like in its own chat.
       ...memoryLines(task),
+      ...(toolNames.includes('use_skill') ? skillLines(task) : []),
     ];
     if (task.librarySnapshot && task.librarySnapshot.length > 0) {
       const summary = task.librarySnapshot

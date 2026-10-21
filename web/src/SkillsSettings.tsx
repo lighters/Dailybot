@@ -9,7 +9,8 @@ const INTRO =
   '技能是可以反复使用的做法，例如“项目晨报怎么写”。在助手详情里为每个助手启用需要的技能；' +
   '助手遇到符合适用场景的请求时会先读技能再照做。技能只说明怎么做，不给助手任何额外权限。';
 
-type Draft = SkillDraft;
+// forHandoffs is a setting of the saved skill, not part of a SKILL.md file.
+type Draft = SkillDraft & { forHandoffs?: boolean };
 const EMPTY: Draft = { name: '', whenToUse: '', body: '' };
 
 const savedAt = (iso: string) => new Date(iso).toLocaleString('zh-CN', {
@@ -84,6 +85,14 @@ function SkillForm({ initial, busy, onSave, onCancel }: {
           placeholder="步骤、要检查什么、输出成什么样"
           onChange={e => setDraft({ ...draft, body: e.target.value })}
         />
+      </label>
+      <label className="skill-handoff">
+        <input
+          type="checkbox"
+          checked={Boolean(draft.forHandoffs)}
+          onChange={e => setDraft({ ...draft, forHandoffs: e.target.checked })}
+        />
+        主助手把工作交给启用了这个技能的助手时，也可以用它
       </label>
       <div className="connector-form-actions">
         <button type="button" className="settings-button" disabled={busy} onClick={onCancel}>取消</button>
@@ -162,7 +171,7 @@ export function SkillsSettings() {
             {editing === skill.skillId ? (
               <>
                 <SkillForm
-                  initial={{ name: skill.name, whenToUse: skill.whenToUse, body: skill.body }}
+                  initial={{ name: skill.name, whenToUse: skill.whenToUse, body: skill.body, forHandoffs: skill.forHandoffs }}
                   busy={busy}
                   onCancel={() => setEditing(undefined)}
                   onSave={draft => void act(
@@ -184,7 +193,7 @@ export function SkillsSettings() {
               <>
                 <div className="settings-row-text">
                   <strong>{skill.name}</strong>
-                  <small>{skill.whenToUse} · 第 {skill.revision} 版</small>
+                  <small>{skill.whenToUse} · 第 {skill.revision} 版{skill.forHandoffs ? ' · 交办时也可用' : ''}</small>
                 </div>
                 <div className="settings-row-control">
                   <button

@@ -509,6 +509,7 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
     name: { type: 'string', minLength: 1, maxLength: SKILL_NAME_MAX },
     whenToUse: { type: 'string', minLength: 1, maxLength: SKILL_WHEN_MAX },
     body: { type: 'string', minLength: 1, maxLength: SKILL_BODY_MAX },
+    forHandoffs: { type: 'boolean' },
   };
   server.get('/api/skills', async () => ({ skills: app.skills.list() }));
   server.post<{ Body: SkillInput & { requestId: string } }>('/api/skills', { schema: { body: {

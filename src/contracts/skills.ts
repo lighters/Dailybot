@@ -5,6 +5,8 @@ export interface Skill {
   /** Shown to the model so it can tell when the skill applies; the body is read only on use. */
   whenToUse: string;
   body: string;
+  /** Also given to tasks handed to an assistant that enabled it (R2-05 scope); off unless the user turns it on. */
+  forHandoffs?: true;
   revision: number;
   status: 'active' | 'archived';
   createdAt: string;
