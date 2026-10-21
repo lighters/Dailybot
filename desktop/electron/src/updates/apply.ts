@@ -19,11 +19,13 @@ const SNAPSHOT_FAILED = '无法备份数据目录';
 const SAVE_APP_FAILED = '无法保存当前版本的应用';
 const INSTALL_FAILED = '无法替换应用';
 const HOST_NOT_RESTARTED = '。后台服务没有重新启动：';
+const VERSION_MISMATCH = '下载的版本与确认的版本不一致，请重新检查更新';
 
 export type DownloadEvent = { kind: 'chunk'; bytes: number; total: number | null } | { kind: 'received' };
 
 export interface Updater {
-  download(onEvent: (event: DownloadEvent) => void): { done: Promise<void>; abort(): void };
+  /** `done` resolves to the version the updater actually downloaded, which may differ from the accepted one. */
+  download(onEvent: (event: DownloadEvent) => void): { done: Promise<{ version: string }>; abort(): void };
   /**
    * Squirrel.Mac stages and verifies the update inside this call. Rejects when the updater reports an error after
    * it; on success the app quits, so the promise never settles.
@@ -58,8 +60,10 @@ function reasonOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-/** Resolves to null when the download completed and the bytes passed the signature check. */
-async function download(updater: Updater, progress: ApplyProgress): Promise<ApplyOutcome | null> {
+type DownloadResult = { kind: 'downloaded'; version: string } | ApplyOutcome;
+
+/** Resolves to the downloaded version when the download completed and the bytes passed the signature check. */
+async function download(updater: Updater, progress: ApplyProgress): Promise<DownloadResult> {
   progress.enter('download');
   let verifying = false;
   let leftAfterCancel = false;
@@ -77,8 +81,9 @@ async function download(updater: Updater, progress: ApplyProgress): Promise<Appl
     else if (!leave()) task.abort();
   });
   const stopListening = progress.onCancel(() => task.abort());
+  let version: string;
   try {
-    await task.done;
+    ({ version } = await task.done);
   } catch {
     if (progress.cancelAccepted() || leftAfterCancel) return { kind: 'cancelled' };
     return { kind: 'failed', message: failure(verifying ? SIGNATURE_FAILED : DOWNLOAD_FAILED) };
@@ -90,7 +95,7 @@ async function download(updater: Updater, progress: ApplyProgress): Promise<Appl
     task.abort();
     return { kind: 'cancelled' };
   }
-  return null;
+  return { kind: 'downloaded', version };
 }
 
 async function replaceApp(plan: ApplyPlan, updater: Updater, host: ApplyHost, progress: ApplyProgress): Promise<void> {
@@ -176,7 +181,11 @@ export async function applyUpdate(
   progress: ApplyProgress,
 ): Promise<ApplyOutcome> {
   const downloaded = await download(updater, progress);
-  const outcome = downloaded ?? (await installSteps(plan, updater, host, progress));
+  let outcome: ApplyOutcome;
+  if (downloaded.kind !== 'downloaded') outcome = downloaded;
+  // The marker names plan.target; a release published after the check must not be installed under that name.
+  else if (downloaded.version !== plan.target) outcome = { kind: 'failed', message: failure(VERSION_MISMATCH) };
+  else outcome = await installSteps(plan, updater, host, progress);
   if (outcome.kind === 'failed') {
     try {
       keepResult(plan.updatesRoot, { outcome: 'ApplyFailed', version: plan.target, message: outcome.message });

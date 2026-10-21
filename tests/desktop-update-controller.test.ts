@@ -85,7 +85,7 @@ function scriptedUpdater(): ScriptedUpdater {
       for (const bytes of [10, 10, 10, 10]) onEvent({ kind: 'chunk', bytes, total });
       if (updater.script === 'complete') onEvent({ kind: 'received' });
       return {
-        done: updater.script === 'complete' ? Promise.resolve() : Promise.reject(new Error('aborted')),
+        done: updater.script === 'complete' ? Promise.resolve({ version: NEW }) : Promise.reject(new Error('aborted')),
         abort: () => undefined,
       };
     },

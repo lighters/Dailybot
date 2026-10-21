@@ -1,7 +1,13 @@
 // The UpdateFeed and Updater ports on electron-updater's GitHub provider (private repository mode).
 // Not unit-tested because it imports electron; probes 1 and 2 and the task 16 acceptance cover it.
 import { net } from 'electron';
-import { CancellationToken, autoUpdater, type Logger, type ProgressInfo } from 'electron-updater';
+import {
+  CancellationToken,
+  autoUpdater,
+  type Logger,
+  type ProgressInfo,
+  type UpdateDownloadedEvent,
+} from 'electron-updater';
 import type { DownloadEvent, Updater } from './apply';
 import type { UpdateFeed } from './controller';
 import { FeedFailure, classifyStatus } from './feed';
@@ -15,6 +21,7 @@ const GITHUB_JSON = 'application/vnd.github+json';
 const CLIENT_NAME = 'Dailybot-desktop';
 const PREFLIGHT_TIMEOUT_MS = 30_000;
 const INSTALL_ERROR = 'the updater reported an error while installing';
+const NO_DOWNLOADED_VERSION = 'the updater did not report the downloaded version';
 
 /**
  * electron-updater wraps every failure of releases/latest as ERR_UPDATER_LATEST_VERSION_NOT_FOUND without the
@@ -64,6 +71,7 @@ export function electronUpdater(log: (line: string) => void): { feed: UpdateFeed
     download(onEvent: (event: DownloadEvent) => void) {
       const token = new CancellationToken();
       let received = false;
+      let downloadedVersion: string | null = null;
       const receive = (): void => {
         if (received) return;
         received = true;
@@ -73,14 +81,22 @@ export function electronUpdater(log: (line: string) => void): { feed: UpdateFeed
         onEvent({ kind: 'chunk', bytes: info.delta, total: info.total > 0 ? info.total : null });
         if (info.total > 0 && info.transferred === info.total) receive();
       };
+      // Emitted with the release's UpdateInfo before downloadUpdate resolves; it names what was really downloaded.
+      const onDownloaded = (info: UpdateDownloadedEvent): void => {
+        downloadedVersion = info.version;
+        receive();
+      };
       autoUpdater.on('download-progress', onProgress);
-      autoUpdater.on('update-downloaded', receive);
+      autoUpdater.on('update-downloaded', onDownloaded);
       const done = autoUpdater
         .downloadUpdate(token)
-        .then(() => undefined)
         .finally(() => {
           autoUpdater.off('download-progress', onProgress);
-          autoUpdater.off('update-downloaded', receive);
+          autoUpdater.off('update-downloaded', onDownloaded);
+        })
+        .then(() => {
+          if (downloadedVersion === null) throw new Error(NO_DOWNLOADED_VERSION);
+          return { version: downloadedVersion };
         });
       // Cancelling rejects downloadUpdate with a CancellationError, so `done` settles promptly.
       return { done, abort: () => token.cancel() };

@@ -22,6 +22,7 @@ const SIGNATURE_FAILED = '更新包签名校验未通过';
 const SNAPSHOT_FAILED = '无法备份数据目录';
 const INSTALL_FAILED = '无法替换应用';
 const HOST_NOT_RESTARTED = '。后台服务没有重新启动：';
+const VERSION_MISMATCH = '下载的版本与确认的版本不一致，请重新检查更新';
 
 let sandbox = '';
 
@@ -85,11 +86,13 @@ interface UpdaterOptions {
   installError?: Error;
   /** A real abort rejects the download; a stuck one is covered by the leaveDownload test. */
   abortRejects?: boolean;
+  /** The version the updater reports as downloaded; the accepted target unless set. */
+  downloadedVersion?: string;
 }
 
 function fakeUpdater(w: World, options: UpdaterOptions = {}): FakeUpdater {
   let listener: (event: DownloadEvent) => void = () => undefined;
-  let resolveDone: () => void = () => undefined;
+  let resolveDone: (downloaded: { version: string }) => void = () => undefined;
   let rejectDone: (error: Error) => void = () => undefined;
   let markStarted: () => void = () => undefined;
   const started = new Promise<void>((resolve) => {
@@ -104,12 +107,12 @@ function fakeUpdater(w: World, options: UpdaterOptions = {}): FakeUpdater {
     started,
     installing,
     emit: (event) => listener(event),
-    finish: () => resolveDone(),
+    finish: () => resolveDone({ version: options.downloadedVersion ?? TARGET }),
     fail: () => rejectDone(new Error('network')),
     download(onEvent) {
       w.steps.push(`download:${phaseOnDisk(w)}`);
       listener = onEvent;
-      const done = new Promise<void>((resolve, reject) => {
+      const done = new Promise<{ version: string }>((resolve, reject) => {
         resolveDone = resolve;
         rejectDone = reject;
       });
@@ -452,6 +455,24 @@ describe('applyUpdate', () => {
     const outcome = await run(w, fakeUpdater(w), host);
     expect(outcome).toEqual({ kind: 'failed', message: `${FAILED_PREFIX}无法写入更新记录` });
     expect(hostCalls).toBe(0);
+  });
+
+  it('fails before writing the marker when the downloaded version is not the accepted one', async () => {
+    const w = world();
+    let hostCalls = 0;
+    const host: ApplyHost = {
+      stop: async () => void (hostCalls += 1),
+      start: async () => void (hostCalls += 1),
+    };
+    const outcome = await run(w, fakeUpdater(w, { downloadedVersion: '0.20261020.1' }), host);
+    const message = `${FAILED_PREFIX}${VERSION_MISMATCH}`;
+    expect(outcome).toEqual({ kind: 'failed', message });
+    expect(hostCalls).toBe(0);
+    expect(w.steps).toEqual(['download:none']);
+    expect(readPending(w.updatesRoot)).toBeNull();
+    expect(existsSync(join(w.updatesRoot, 'snapshots'))).toBe(false);
+    expect(existsSync(join(w.updatesRoot, 'previous-app'))).toBe(false);
+    expect(readResult(w.updatesRoot)).toEqual({ outcome: 'ApplyFailed', version: TARGET, message });
   });
 
   it('keeps an apply failure as a result to show', async () => {
