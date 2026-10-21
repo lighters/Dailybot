@@ -1,7 +1,17 @@
 // The read-only GitHub token that lets the client find and download releases of the private repository.
 // It lives in a 0600 file in the updates directory, the same protection as the model keys in credentials.json.
 // Nothing here logs, returns in an error or prefills it.
-import { chmodSync, closeSync, fsyncSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeSync } from 'node:fs';
+import {
+  chmodSync,
+  closeSync,
+  fsyncSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
 
 const TOKEN_FILE = 'github-release-token';
@@ -29,7 +39,8 @@ function writeFile(path: string, updatesRoot: string, token: string): void {
   rmSync(temp, { force: true });
   const fd = openSync(temp, 'wx', FILE_MODE);
   try {
-    writeSync(fd, token);
+    // writeFileSync on a descriptor writes the whole token; writeSync may write only part of it.
+    writeFileSync(fd, token);
     fsyncSync(fd);
   } finally {
     closeSync(fd);

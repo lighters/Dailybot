@@ -14,6 +14,7 @@ import {
   statSync,
   symlinkSync,
   writeFileSync,
+  type Dirent,
 } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 
@@ -277,7 +278,7 @@ export function pruneSnapshots(root: string, keep: number): void {
   }
   // Compared by name: the marker's path may be spelled differently (another home path, `..`, a symlink).
   const protectedName = pending === null ? null : basename(pending.snapshot);
-  let entries;
+  let entries: Dirent[];
   try {
     entries = readdirSync(join(root, SNAPSHOTS_DIR), { withFileTypes: true });
   } catch {
