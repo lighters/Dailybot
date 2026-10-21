@@ -413,8 +413,9 @@ export class ProductStore {
     return { messages: rows.map(chatMessage), total: Number(n) };
   }
 
-  userMessageIds(taskId: string): string[] {
-    const rows = this.db.prepare("SELECT id FROM messages WHERE task_id = ? AND role = 'user' ORDER BY seq").all(taskId);
+  /** A task's own messages in one role, read through the (task_id, role) index instead of the whole chat. */
+  taskMessageIds(taskId: string, role: 'user' | 'assistant'): string[] {
+    const rows = this.db.prepare('SELECT id FROM messages WHERE task_id = ? AND role = ? ORDER BY seq').all(taskId, role);
     return (rows as { id: string }[]).map(row => row.id);
   }
 
