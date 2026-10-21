@@ -86,20 +86,43 @@ describe('decideStartup', () => {
 });
 
 describe('waitHealthy', () => {
-  it('gives up after the timeout and returns nothing when the host never answered', async () => {
+  function fakeClock(): { now: () => number; sleep: (ms: number) => Promise<void>; sleeps: number[]; advance: (ms: number) => void } {
+    let time = 0;
     const sleeps: number[] = [];
-    const sleep = async (ms: number): Promise<void> => {
-      sleeps.push(ms);
+    return {
+      now: () => time,
+      sleeps,
+      advance: (ms) => {
+        time += ms;
+      },
+      sleep: async (ms) => {
+        sleeps.push(ms);
+        time += ms;
+      },
     };
-    const probe = vi.fn(async () => null);
-    expect(await waitHealthy(probe, 1_000, sleep)).toBeNull();
-    expect(sleeps.every((ms) => ms <= 250)).toBe(true);
-    expect(sleeps.reduce((sum, ms) => sum + ms, 0)).toBe(1_000);
+  }
+
+  it('gives up after the timeout and returns nothing when the host never answered', async () => {
+    const clock = fakeClock();
+    expect(await waitHealthy(async () => null, 1_000, clock.sleep, clock.now)).toBeNull();
+    expect(clock.sleeps.every((ms) => ms <= 250)).toBe(true);
+    expect(clock.now()).toBe(1_000);
+  });
+
+  it('does not stretch the wait when each probe is slow', async () => {
+    const clock = fakeClock();
+    const probe = async (): Promise<null> => {
+      clock.advance(2_000);
+      return null;
+    };
+    expect(await waitHealthy(probe, 30_000, clock.sleep, clock.now)).toBeNull();
+    expect(clock.now()).toBeLessThanOrEqual(32_000);
   });
 
   it('returns the last unhealthy answer on timeout', async () => {
     const unhealthy = healthy({ ok: false });
-    expect(await waitHealthy(async () => unhealthy, 500, async () => {})).toEqual(unhealthy);
+    const clock = fakeClock();
+    expect(await waitHealthy(async () => unhealthy, 500, clock.sleep, clock.now)).toEqual(unhealthy);
   });
 
   it('returns as soon as the host reports ok', async () => {
@@ -108,14 +131,15 @@ describe('waitHealthy', () => {
       calls += 1;
       return healthy({ ok: calls >= 2 });
     };
-    expect(await waitHealthy(probe, 5_000, async () => {})).toEqual(healthy());
+    expect(await waitHealthy(probe, 5_000, async () => {}, () => 0)).toEqual(healthy());
     expect(calls).toBe(2);
   });
 
   it('ignores another install by letting the probe filter it out', async () => {
     const foreign = healthy({ instance: 'someone-else' });
     const probe = async (): Promise<HealthSummary | null> => (sameInstall(foreign.instance, 'ours') ? foreign : null);
-    expect(await waitHealthy(probe, 500, async () => {})).toBeNull();
+    const clock = fakeClock();
+    expect(await waitHealthy(probe, 500, clock.sleep, clock.now)).toBeNull();
   });
 });
 
@@ -225,6 +249,7 @@ describe('runStartup', () => {
       install: vi.fn(async () => ({ changed: true, imported: false, status: current })),
       start: vi.fn(async () => current),
     };
+    let time = 0;
     const quit = vi.fn();
     const recover = vi.fn(async () => recovered);
     const ports: StartupPorts = {
@@ -238,7 +263,10 @@ describe('runStartup', () => {
       setHostLabel: (label) => labels.push(label),
       quit,
       logDir: '/Users/x/Library/Logs/Dailybot',
-      sleep: async () => {},
+      sleep: async (ms) => {
+        time += ms;
+      },
+      now: () => time,
       ...overrides,
     };
     return { ports, states, labels, opened, ready, manager, quit, recover };
@@ -279,15 +307,16 @@ describe('runStartup', () => {
   });
 
   it('fails with the not-ready text when the host never answers within the start timeout', async () => {
-    const sleeps: number[] = [];
+    let time = 0;
     const run = harness(status(), {
       probe: async () => null,
       sleep: async (ms) => {
-        sleeps.push(ms);
+        time += ms;
       },
+      now: () => time,
     });
     await runStartup(PAYLOAD, run.ports);
-    expect(sleeps.reduce((sum, ms) => sum + ms, 0)).toBe(HOST_START_TIMEOUT_MS);
+    expect(time).toBe(HOST_START_TIMEOUT_MS);
     expect(run.states.at(-1)).toEqual({
       phase: 'failed',
       error: '宿主在 30 秒内没有就绪',

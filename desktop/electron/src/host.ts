@@ -87,22 +87,22 @@ const realSleep = (ms: number): Promise<void> => new Promise((resolve) => setTim
 
 /**
  * Polls until the host reports healthy; on timeout returns the last answer, if any, so callers can tell
- * "unhealthy" from "never answered". The timeout counts the waits requested, so a fake sleep runs it instantly.
+ * "unhealthy" from "never answered". The deadline is wall-clock, so slow probes do not stretch the wait.
  */
 export async function waitHealthy(
   probe: () => Promise<HealthSummary | null>,
   timeoutMs: number,
   sleep: (ms: number) => Promise<void> = realSleep,
+  now: () => number = Date.now,
 ): Promise<HealthSummary | null> {
-  let waited = 0;
+  const deadline = now() + timeoutMs;
   let last: HealthSummary | null = null;
   for (;;) {
     const summary = await probe();
     if (summary?.ok) return summary;
     if (summary) last = summary;
-    if (waited >= timeoutMs) return last;
-    const step = Math.min(HEALTH_POLL_INTERVAL_MS, timeoutMs - waited);
-    await sleep(step);
-    waited += step;
+    const remaining = deadline - now();
+    if (remaining <= 0) return last;
+    await sleep(Math.min(HEALTH_POLL_INTERVAL_MS, remaining));
   }
 }

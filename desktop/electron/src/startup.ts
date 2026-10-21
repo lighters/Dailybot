@@ -54,6 +54,8 @@ export interface StartupPorts {
   logDir: string;
   /** Replaces the real wait between health polls. */
   sleep?(ms: number): Promise<void>;
+  /** Replaces the clock the health deadline reads. */
+  now?(): number;
 }
 
 // The query tells the page it sits under the hidden title bar, so it keeps the top band free for the window controls.
@@ -67,7 +69,7 @@ class StartupFailure extends Error {}
 async function connect(ports: StartupPorts, port: number, instance: string): Promise<void> {
   ports.setState({ phase: 'starting', message: WAITING });
   // Another install's host on this port is never opened: it counts as no answer.
-  const answer = await waitHealthy(() => ports.probe(port, instance), HOST_START_TIMEOUT_MS, ports.sleep);
+  const answer = await waitHealthy(() => ports.probe(port, instance), HOST_START_TIMEOUT_MS, ports.sleep, ports.now);
   if (answer?.ok) {
     ports.openHost(port);
     ports.setState({ phase: 'ready' });
