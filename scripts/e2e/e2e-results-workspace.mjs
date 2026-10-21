@@ -71,7 +71,7 @@ try {
   app.tasks.finish(short.taskId, 'succeeded', '短结论：仍有一项待核，负责人和日期待核。');
   await server.listen({ host: '127.0.0.1', port: 0 });
   const origin = server.listeningOrigin;
-  browser = await chromium.launch();
+  browser = await chromium.launch({ executablePath: process.env.DAILYBOT_E2E_CHROME });
   const context = await browser.newContext({ viewport: { width: 1280, height: 820 }, acceptDownloads: true });
   const page = await context.newPage();
   const errors = [];
