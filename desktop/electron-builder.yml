@@ -13,7 +13,18 @@ files:
 extraResources:
   - from: payload/host
     to: host
+electronFuses:
+  runAsNode: false
+  enableNodeOptionsEnvironmentVariable: false
+  enableNodeCliInspectArguments: false
+  enableEmbeddedAsarIntegrityValidation: true
+  onlyLoadAppFromAsar: true
 mac:
+  # pnpm release overrides this with the certificate's SHA-1 hash (-c.mac.identity), so a reused name cannot match.
+  identity: Dailybot Local Signing
+  # Probe 1 on the Mac decides whether hardened runtime and an entitlements file are needed.
+  hardenedRuntime: false
+  notarize: false
   target:
     - target: dmg
       arch: arm64
