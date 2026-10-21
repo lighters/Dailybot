@@ -472,12 +472,13 @@ export class ProductStore {
       ) WHERE position = 1`)
       .all() as { bot_id: string; id: string; status: 'queued' | 'running'; prompt: string | null; created_at: string }[];
     const stepsOf = this.db.prepare(`SELECT json_extract(data, '$.label') AS label, status FROM records
-      WHERE kind='task-step' AND id LIKE ? ORDER BY json_extract(data, '$.startedAt') ASC`);
+      WHERE kind='task-step' AND id >= ? AND id < ? ORDER BY json_extract(data, '$.startedAt') ASC`);
     // A saved plan whose chat reply failed is not a failed task: the operation itself went through.
     for (const row of latest) activity[row.bot_id] = { running: 0, lastFailed: row.status === 'failed' && !row.saved };
     for (const row of running) activity[row.bot_id] = { ...(activity[row.bot_id] ?? { lastFailed: false }), running: Number(row.n) };
     for (const row of current) {
-      const steps = stepsOf.all(`${row.id}:%`) as { label: string; status: string }[];
+      // A key range, unlike LIKE, is served by the (kind, id) primary key (see listByIdPrefix).
+      const steps = stepsOf.all(`${row.id}:`, `${row.id}:\uffff`) as { label: string; status: string }[];
       // The step still running, else the last one that finished: the same reading as the chat's step list.
       const step = (steps.find(s => s.status === 'running') ?? steps.at(-1))?.label;
       activity[row.bot_id].current = {
