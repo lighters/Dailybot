@@ -20,5 +20,11 @@ for (const n of [1, 2, 3]) {
 }
 const stored = app.store.get<BotRoutine>('bot-routine', routine.id)!;
 app.workspace.tick(Date.parse(stored.nextRunAt!) + 1);
+// A plan due while today's live budget is spent: the scheduler keeps it running and only notes the wait. Faux never
+// spends live budget, so the note is written as the scheduler would write it.
+const waiting = app.workspace.createRoutine(bot.botId, {
+  name: '周报（合成）', prompt: '出本周周报', schedule: { kind: 'interval', intervalMinutes: 60 }, requestId: 'seed-waiting',
+});
+app.store.put('bot-routine', waiting.id, { ...app.store.get<BotRoutine>('bot-routine', waiting.id)!, lastError: '等待每日模型预算恢复' });
 console.log(JSON.stringify({ bot: bot.botId, routine: routine.id, paused: app.store.get<BotRoutine>('bot-routine', routine.id)!.paused }));
 await app.close();
