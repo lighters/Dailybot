@@ -1,8 +1,9 @@
 // Health checks and the ServiceManager the Electron main process drives directly, ported from
 // desktop/src-tauri/src/host.rs. The Tauri client ran the service CLI and parsed its JSON; here the manager is called.
 import { appendFileSync, mkdirSync } from 'node:fs';
-import { join } from 'node:path';
+import { isAbsolute, join } from 'node:path';
 import { ServiceError, ServiceManager, type ServiceDeps } from '../../../src/service/manager';
+import { SERVICE_LABEL } from '../../../src/service/paths';
 import { systemRunner } from '../../../src/service/launchctl';
 import { fetchHealth, portInUse } from '../../../src/service/run';
 import { NODE_RUNTIME_VERSION } from '../../../scripts/payload';
@@ -27,7 +28,44 @@ export interface HealthSummary {
   instance: string | null;
 }
 
-export function serviceManager(payloadRoot: string, home: string): ServiceManager {
+const ACCEPTANCE_HOME_FIELD = 'dailybotAcceptanceHome';
+const ACCEPTANCE_FEED_FIELD = 'dailybotAcceptanceFeed';
+const ACCEPTANCE_SERVICE_LABEL = 'com.dailybot.host.acceptance';
+const LOCAL_FEED = /^http:\/\/127\.0\.0\.1:\d+\/$/;
+const ACCEPTANCE_CONFIG_INVALID = 'the acceptance settings in the app package are invalid';
+
+export interface ShellIdentity {
+  home: string;
+  serviceLabel: string;
+  /** A local generic update feed; only an acceptance build has one, a release reads the private GitHub releases. */
+  feedUrl: string | null;
+}
+
+function field(appPackage: object, name: string): unknown {
+  return name in appPackage ? Reflect.get(appPackage, name) : undefined;
+}
+
+/**
+ * The home every per-user path hangs off, the launchd label and the update feed. An acceptance build carries an
+ * absolute `dailybotAcceptanceHome` (and optionally a local `dailybotAcceptanceFeed`) in its package.json, written
+ * by electron-builder's extraMetadata and covered by the asar integrity check. It then keeps data, updates, logs,
+ * profile and service definition there and uses its own label, because launchd labels are per user whatever HOME
+ * is, and LaunchServices relaunches the app after an update with the real HOME.
+ */
+export function shellIdentity(appPackage: unknown, realHome: string): ShellIdentity {
+  const pkg = typeof appPackage === 'object' && appPackage !== null ? appPackage : {};
+  const home = field(pkg, ACCEPTANCE_HOME_FIELD);
+  const feed = field(pkg, ACCEPTANCE_FEED_FIELD);
+  if (home === undefined) {
+    if (feed !== undefined) throw new Error(ACCEPTANCE_CONFIG_INVALID);
+    return { home: realHome, serviceLabel: SERVICE_LABEL, feedUrl: null };
+  }
+  if (typeof home !== 'string' || !isAbsolute(home)) throw new Error(ACCEPTANCE_CONFIG_INVALID);
+  if (feed !== undefined && (typeof feed !== 'string' || !LOCAL_FEED.test(feed))) throw new Error(ACCEPTANCE_CONFIG_INVALID);
+  return { home, serviceLabel: ACCEPTANCE_SERVICE_LABEL, feedUrl: typeof feed === 'string' ? feed : null };
+}
+
+export function serviceManager(payloadRoot: string, home: string, label: string): ServiceManager {
   const deps: ServiceDeps = {
     home,
     uid: process.getuid?.() ?? 0,
@@ -39,6 +77,7 @@ export function serviceManager(payloadRoot: string, home: string): ServiceManage
     fetchHealth,
     devDataDir: join(payloadRoot, DEV_DATA_DIR),
     freeGatewayUrl: process.env.DAILYBOT_FREE_GATEWAY_URL || undefined,
+    label,
   };
   return new ServiceManager(deps);
 }

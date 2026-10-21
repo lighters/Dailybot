@@ -44,14 +44,14 @@ function entry(key: string, value: string): string {
   return `  <key>${key}</key>\n  <string>${escapeXml(value)}</string>`;
 }
 
-export function buildPlist(config: ServiceConfig): string {
+export function buildPlist(config: ServiceConfig, label: string = SERVICE_LABEL): string {
   const host = config.lan ? LAN_HOST : LOCAL_HOST;
   const lines = [
     '<?xml version="1.0" encoding="UTF-8"?>',
     '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">',
     '<plist version="1.0">',
     '<dict>',
-    entry('Label', SERVICE_LABEL),
+    entry('Label', label),
     '  <key>ProgramArguments</key>',
     '  <array>',
     `    <string>${escapeXml(config.nodePath)}</string>`,

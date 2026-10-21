@@ -11,6 +11,7 @@ import {
   probeHealth,
   sameInstall,
   serviceManager,
+  shellIdentity,
   waitHealthy,
   type HealthSummary,
 } from '../desktop/electron/src/host';
@@ -206,6 +207,44 @@ describe('probeHealth', () => {
   });
 });
 
+describe('shellIdentity', () => {
+  // Squirrel.Mac and `open -n` relaunch through LaunchServices with the real HOME, so isolation is baked in.
+  it('runs a release build with the real home and the default service', () => {
+    expect(shellIdentity({ name: 'dailybot-desktop', version: '0.20261022.0' }, '/Users/x')).toEqual({
+      home: '/Users/x',
+      serviceLabel: 'com.dailybot.host',
+      feedUrl: null,
+    });
+  });
+
+  it('runs an acceptance build under its own home and launchd label', () => {
+    expect(shellIdentity({ dailybotAcceptanceHome: '/tmp/acceptance-home' }, '/Users/x')).toEqual({
+      home: '/tmp/acceptance-home',
+      serviceLabel: 'com.dailybot.host.acceptance',
+      feedUrl: null,
+    });
+  });
+
+  it('lets an acceptance build read updates from a local feed', () => {
+    const appPackage = { dailybotAcceptanceHome: '/tmp/a', dailybotAcceptanceFeed: 'http://127.0.0.1:47811/' };
+    expect(shellIdentity(appPackage, '/Users/x').feedUrl).toBe('http://127.0.0.1:47811/');
+  });
+
+  it('refuses an acceptance home that is not an absolute path', () => {
+    for (const value of ['', 'relative/home', 42, null]) {
+      expect(() => shellIdentity({ dailybotAcceptanceHome: value }, '/Users/x'), String(value)).toThrow();
+    }
+  });
+
+  it('refuses a feed outside an acceptance build or away from this Mac', () => {
+    expect(() => shellIdentity({ dailybotAcceptanceFeed: 'http://127.0.0.1:47811/' }, '/Users/x')).toThrow();
+    for (const feed of ['https://example.com/', 'http://127.0.0.1.example.com/', 'file:///tmp/', 42]) {
+      const appPackage = { dailybotAcceptanceHome: '/tmp/a', dailybotAcceptanceFeed: feed };
+      expect(() => shellIdentity(appPackage, '/Users/x'), String(feed)).toThrow();
+    }
+  });
+});
+
 describe('clientProfileDir', () => {
   // Electron's default userData is Application Support/<productName>, the host's default data directory.
   it('keeps the browser profile out of the host data directory and the update snapshots', () => {
@@ -266,7 +305,7 @@ describe('appendClientLog', () => {
 
 describe('serviceManager', () => {
   it('builds a ServiceManager for a payload root', () => {
-    expect(serviceManager(PAYLOAD, '/Users/x')).toBeInstanceOf(ServiceManager);
+    expect(serviceManager(PAYLOAD, '/Users/x', 'com.dailybot.host')).toBeInstanceOf(ServiceManager);
   });
 });
 

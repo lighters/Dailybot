@@ -1,7 +1,7 @@
 // The Electron main process: single instance, startup order and the wiring between the pure modules and Electron.
 // Ported from main.rs and the glue in startup.rs, updater.rs and notifications.rs.
 import { spawn, spawnSync } from 'node:child_process';
-import { realpathSync } from 'node:fs';
+import { readFileSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { Notification, app, dialog, ipcMain, session } from 'electron';
@@ -13,8 +13,10 @@ import {
   probeHealth,
   sameInstall,
   serviceManager,
+  shellIdentity,
   waitHealthy,
   type HealthSummary,
+  type ShellIdentity,
 } from './host';
 import { answerPromptArgs, commandAllowed, commandErrorText, saveTokenArgs } from './ipc';
 import { startNotifications, type Delivery, type NotificationDeps, type Notifier } from './notifications';
@@ -63,8 +65,22 @@ const CHECKING = '正在检查后台服务…';
 const RELAUNCH_FAILED_LOG = 'the previous version could not be opened';
 const UPDATE_ACTION_FAILED_LOG = 'an update action stopped with an unexpected error';
 const NOTIFICATION_SETTINGS_FAILED_LOG = 'the notification settings could not be opened';
+const APP_PACKAGE = 'package.json';
+const LAUNCH_FAILED_TITLE = 'Dailybot 无法启动';
+const ACCEPTANCE_CONFIG_INVALID = '这个验收构建的数据目录配置无效，请重新构建';
 
-const home = homedir();
+function identity(): ShellIdentity {
+  try {
+    return shellIdentity(JSON.parse(readFileSync(join(app.getAppPath(), APP_PACKAGE), 'utf8')), homedir());
+  } catch {
+    // Only an acceptance build made with a bad home gets here; a release build never sets the field.
+    dialog.showErrorBox(LAUNCH_FAILED_TITLE, ACCEPTANCE_CONFIG_INVALID);
+    app.exit(1);
+    throw new Error(ACCEPTANCE_CONFIG_INVALID);
+  }
+}
+
+const { home, serviceLabel, feedUrl } = identity();
 const logDir = join(home, LOG_DIR);
 // Callers pass fixed texts only, never an error's message.
 const log = (line: string): void => {
@@ -202,7 +218,7 @@ function start(): void {
   // Nothing the pages ask for (camera, notifications, location …) is granted through the web layer.
   session.defaultSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
   const root = payloadRoot();
-  const manager = root === null ? null : serviceManager(root, home);
+  const manager = root === null ? null : serviceManager(root, home, serviceLabel);
   const requireManager = (): ServiceManager => {
     if (manager === null) throw new ServiceError(PAYLOAD_MISSING);
     return manager;
@@ -255,7 +271,7 @@ function start(): void {
   const host = applyHost(requireManager);
   const progress = roots === null ? null : new ApplyProgress((state, text) => controller?.progressChanged(state, text));
   const controller = roots === null || progress === null ? null : new UpdateController({
-    ...electronUpdater(log),
+    ...electronUpdater(log, feedUrl),
     host,
     ui,
     progress,

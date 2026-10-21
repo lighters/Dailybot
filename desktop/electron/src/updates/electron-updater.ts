@@ -53,12 +53,20 @@ function quietLogger(log: (line: string) => void): Logger {
   };
 }
 
-export function electronUpdater(log: (line: string) => void): { feed: UpdateFeed; updater: Updater } {
+/** `localFeed` is an acceptance build's generic feed on this Mac; it needs no token and has no releases/latest. */
+export function electronUpdater(
+  log: (line: string) => void,
+  localFeed: string | null,
+): { feed: UpdateFeed; updater: Updater } {
   autoUpdater.logger = quietLogger(log);
   const feed: UpdateFeed = {
     async check(token) {
-      await checkLatestRelease(token);
-      autoUpdater.setFeedURL({ ...FEED, token });
+      if (localFeed === null) {
+        await checkLatestRelease(token);
+        autoUpdater.setFeedURL({ ...FEED, token });
+      } else {
+        autoUpdater.setFeedURL({ provider: 'generic', url: localFeed });
+      }
       autoUpdater.autoDownload = false;
       autoUpdater.autoInstallOnAppQuit = false;
       const result = await autoUpdater.checkForUpdates();
