@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { Deliverable } from '../../src/contracts/deliverable';
 import { api } from './api';
 import { MessageContent } from './MessageContent';
@@ -45,9 +45,10 @@ export function ResultReview({ result, onClose, onRevise }: Props) {
   }, [comparisonId, attempt]);
   const current = detail?.deliverable.id === result.id ? detail : undefined;
   const labels = versionLabels(current?.versions ?? []);
-  const changes = current && before?.id === comparisonId
+  // The dialog renders inside App, which re-renders on every streamed delta; the line comparison is quadratic.
+  const changes = useMemo(() => current && before?.id === comparisonId
     ? compareResultLines(before.response, current.response).filter(line => line.kind !== 'same')
-    : undefined;
+    : undefined, [current, before, comparisonId]);
   return (
     <div className="modal-backdrop result-review-backdrop">
       <section
