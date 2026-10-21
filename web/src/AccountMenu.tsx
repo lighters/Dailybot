@@ -2,7 +2,7 @@ import { useRef } from 'react';
 import type { ModelStatus } from './ModelStatusNote';
 import { Icon } from './icons';
 import { useDismiss } from './popover';
-import type { SettingsSectionId } from './SettingsDialog';
+import type { SettingsSectionId } from './settings-hash';
 
 type AccountMenuProps = {
   status: ModelStatus;

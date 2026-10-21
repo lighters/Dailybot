@@ -10,7 +10,6 @@ import { SkillsSettings } from './SkillsSettings';
 
 import type { SettingsSectionId } from './settings-hash';
 
-export { settingsHash, settingsSectionFromHash, type SettingsSectionId } from './settings-hash';
 export type SettingsSection = { id: SettingsSectionId; label: string; icon: IconName; Component: () => ReactElement };
 
 export const SETTINGS_SECTIONS: SettingsSection[] = [

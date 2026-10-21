@@ -7,7 +7,7 @@ import { Icon } from './icons';
 import type { ModelStatus } from './ModelStatusNote';
 import { presenceOf, presenceText, useNow } from './presence';
 import { PresenceTip, usePresenceTip } from './PresenceTip';
-import type { SettingsSectionId } from './SettingsDialog';
+import type { SettingsSectionId } from './settings-hash';
 
 type SidebarProps = {
   bots: BotDefinition[];

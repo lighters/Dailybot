@@ -6,7 +6,7 @@ import type { ConnectorCatalogEntry } from '../src/connectors/framework/service'
 import { grantLine } from '../web/src/BotConnectors';
 import { ConnectorSettingsView, connectorStatus } from '../web/src/ConnectorSettings';
 import { ProposalCard } from '../web/src/ProposalCard';
-import { settingsSectionFromHash } from '../web/src/SettingsDialog';
+import { settingsSectionFromHash } from '../web/src/settings-hash';
 
 const github: ConnectorCatalogEntry = {
   id: 'github', name: 'GitHub', description: '代码仓库', resourceLabel: '仓库',

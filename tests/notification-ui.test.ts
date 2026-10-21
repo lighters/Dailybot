@@ -5,7 +5,7 @@ import type { BotDefinition } from '../src/contracts/domain';
 import type { NotificationRecord } from '../src/notifications/service';
 import { RoutineEntry } from '../web/src/BotDetails';
 import { NotificationSettingsView } from '../web/src/NotificationSettings';
-import { settingsSectionFromHash } from '../web/src/SettingsDialog';
+import { settingsSectionFromHash } from '../web/src/settings-hash';
 import { Sidebar } from '../web/src/Sidebar';
 import { botFromOpenHash } from '../web/src/shell';
 import { clientLine, deliveryLabel } from '../web/src/notification-view';

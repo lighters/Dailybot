@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import type { ConnectorResource } from '../../src/connectors/framework/contract';
 import type { ConnectorCatalogEntry } from '../../src/connectors/framework/service';
 import { api } from './api';
-import { settingsHash } from './SettingsDialog';
+import { settingsHash } from './settings-hash';
 
 export function grantLine(entry: ConnectorCatalogEntry, granted: string[]): string {
   if (!entry.install) return '未连接';

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { SettingsDialog, SETTINGS_SECTIONS, settingsHash, settingsSectionFromHash } from '../web/src/SettingsDialog';
+import { SettingsDialog, SETTINGS_SECTIONS } from '../web/src/SettingsDialog';
+import { settingsHash, settingsSectionFromHash } from '../web/src/settings-hash';
 import { UpdatesSettings } from '../web/src/UpdatesSettings';
 
 describe('settings routing', () => {
