@@ -1,17 +1,6 @@
-.bot-details{
-  width:380px;
-  min-width:380px;
-  display:flex;
-  flex-direction:column;
-  background:var(--surface);
-  border-left:1px solid var(--line);
-  height:100%;
-  color:var(--text);
-  font-size:13px;
-}
-.bot-details button{font:inherit;cursor:pointer}
+.side-panel{color:var(--text);font-size:13px}
+.side-panel button{font:inherit;cursor:pointer}
 .details-section-heading>button{border:0;background:transparent;font-size:21px;color:var(--text-3);padding:0 4px}
-.details-scroll{overflow:auto;flex:1;min-height:0}
 .details-section{padding:21px 20px;border-bottom:1px solid var(--line)}
 .details-section h2{font-size:17px;letter-spacing:-.3px;margin:12px 0 8px}
 .details-section h3{font-size:12px;margin:0;font-weight:600}
@@ -52,11 +41,8 @@
 .details-error{font-size:12px;line-height:1.5;color:var(--danger-text);padding:12px;overflow-wrap:anywhere}
 .details-error button{display:block;margin-top:8px;background:var(--bg);border:1px solid var(--line);border-radius:5px;padding:5px 8px}
 .details-note-content{white-space:pre-wrap}
-.bot-details button:disabled{opacity:.4;cursor:default}
-.bot-details button:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
-@media(max-width:800px){
-  .bot-details{position:fixed;top:0;right:0;bottom:0;z-index:30;width:min(380px,100vw);box-shadow:-20px 0 80px #0002}
-}
+.side-panel button:disabled{opacity:.4;cursor:default}
+.side-panel button:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 .details-form select{
   width:100%;
   display:block;
@@ -190,8 +176,7 @@
 
 
 /* Side panel after Grok Bot: round buttons, a large avatar, a pill switch and cards of rows; forms live in sub-views. */
-.bot-details{background:var(--bg)}
-.panel-top{display:flex;align-items:center;justify-content:flex-end;gap:10px;padding:14px 14px 0;flex-shrink:0}
+.panel-top{display:flex;align-items:center;gap:10px;padding:14px 14px 0;flex-shrink:0}
 .panel-top-title{flex:1;font-size:16px;font-weight:600;color:var(--text)}
 .panel-round{width:40px;height:40px;border-radius:50%;display:grid;place-items:center}
 .panel-round{border:1px solid var(--line);background:var(--surface-2);color:var(--text)}
@@ -203,9 +188,6 @@
 .panel-role{font-size:12px;color:var(--text-3)}
 .panel-purpose{margin:2px 0 0;font-size:13px;line-height:1.6;color:var(--text-3)}
 .panel-purpose{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-.panel-tabs{display:flex;justify-content:center;gap:4px;margin:20px 0 6px}
-.panel-tabs button{padding:7px 16px;border-radius:999px;font-size:15px;color:var(--text-3)}
-.panel-tabs button[aria-pressed="true"]{background:var(--surface-3);color:var(--text)}
 .panel-group{display:flex;flex-direction:column;gap:10px;padding:12px 16px}
 .panel-group>h3,.panel-group-heading h3{margin:0 6px;font-size:15px;font-weight:500;color:var(--text-3)}
 .panel-group-heading{display:flex;align-items:center;justify-content:space-between}
@@ -231,7 +213,7 @@
 .panel-computer-dot{background:var(--fill-muted);border:3px solid var(--surface)}
 .panel-computer-dot.on{background:var(--accent)}
 .routine-delete{color:var(--danger-text)}
-.bot-details .details-section{padding:12px 22px;border-bottom:0}
+.side-panel .details-section{padding:12px 22px;border-bottom:0}
 .library-panel{gap:12px}
 .library-actions{display:flex;justify-content:flex-end;gap:6px}
 .library-actions button{display:flex;align-items:center;gap:5px;padding:5px 10px;border-radius:999px;font-size:13px;color:var(--text-3)}
@@ -246,14 +228,12 @@
 .library-row-text small{font-size:13px;color:var(--text-3)}
 .library-group .library-note{margin:0 14px 10px;padding:10px 12px;border-radius:12px;background:var(--surface-2)}
 .library-caption,.library-import-hint{text-align:left;font-size:12px;line-height:1.6}
-.bot-details>.details-scroll>.details-form{padding:8px 20px 24px}
-.bot-details>.details-scroll>.details-form label{font-size:13px}
-.bot-details>.details-scroll>.details-form input,.bot-details>.details-scroll>.details-form textarea,
-.bot-details>.details-scroll>.details-form select{font-size:15px;border-radius:12px}
-.bot-details>.details-scroll>.routine-last-run{margin:8px 20px 0}
-@media(max-width:420px){
-  .bot-details{width:100vw;min-width:0}
-}
+.panel-form>.details-form{padding:8px 20px 24px}
+.panel-form>.details-form label{font-size:13px}
+.panel-form>.details-form input,.panel-form>.details-form textarea,
+.panel-form>.details-form select{font-size:15px;border-radius:12px}
+.panel-form>.routine-last-run{margin:8px 20px 0}
+.panel-profile{padding-top:8px}
 
 /* Local command execution: chat cards, the Computer tab and its settings rows. */
 .command-card{margin-top:12px;border:1px solid var(--line-strong);border-radius:12px;padding:12px 14px;background:var(--surface);

@@ -20,7 +20,8 @@ function when(iso: string): string {
   });
 }
 
-/** Every result across Bots, newest first; opening one goes back to the chat message that produced it. */
+/** Every result across Bots, newest first; opening one goes back to the chat message that produced it.
+ * The panel it sits in is already titled 成果, so the list shows only its count. */
 export function ResultsPanel({
   deliverables, query, onQuery, onOpen, onReview, bots = [], filters, onFilter, onRefresh,
 }: ResultsPanelProps) {
@@ -28,8 +29,7 @@ export function ResultsPanel({
   const matches = (d: DeliverableListing) => d.title.toLocaleLowerCase().includes(needle) || d.botName.toLocaleLowerCase().includes(needle);
   const shown = needle ? deliverables.filter(matches) : deliverables;
   return (
-    <aside className="task-panel results-panel">
-      <h3>成果 <span>{shown.length}</span></h3>
+    <section className="task-panel results-panel">
       <input
         className="results-search"
         type="search"
@@ -51,7 +51,10 @@ export function ResultsPanel({
           <p>日期按上海时间，包含所选当天；最多显示最近 50 项匹配成果。</p>
         </div>
       )}
-      {onRefresh && <button className="results-refresh" onClick={onRefresh}>刷新成果</button>}
+      <div className="results-toolbar">
+        <span className="results-count">{shown.length} 项</span>
+        {onRefresh && <button className="results-refresh" onClick={onRefresh}>刷新成果</button>}
+      </div>
       {shown.length === 0
         ? (
           <div className="task-empty">
@@ -68,6 +71,6 @@ export function ResultsPanel({
             {onReview && <button className="result-review-link" onClick={() => onReview(d)}>预览与版本</button>}
           </article>
         ))}
-    </aside>
+    </section>
   );
 }

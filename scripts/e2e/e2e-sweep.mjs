@@ -46,7 +46,7 @@ for (const [name, viewport] of Object.entries(viewports)) {
     results[`${state}-${name}`] = await inspect(p);
   };
   await shot('chat');
-  for (const entry of ['成果', '计划', '资料', '记录']) {
+  for (const entry of ['成果', '计划', '资料', '详情']) {
     await p.click(`.header-entries button:has-text("${entry}")`);
     await shot(`entry-${entry}`);
     await p.goto(base);

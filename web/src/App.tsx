@@ -5,10 +5,12 @@ import type { TaskStep } from '../../src/contracts/events.js';
 import { api, readFreeModelOffer } from './api';
 import { BotCreate } from './BotCreate';
 import { BotProfile } from './BotProfile';
-import { TaskPanel } from './TaskPanel';
 import { settingsHash, settingsSectionFromHash, type SettingsSectionId } from './settings-hash';
 import { SettingsContext, type SettingsHooks } from './settings-context';
-import type { DetailsTab, RoutineDraft } from './BotDetails';
+import type { RoutineDraft } from './BotDetails';
+import { Header } from './Header';
+import { SidePanel } from './SidePanel';
+import type { PanelSection } from './panel';
 import { deliverableTitle, type Deliverable, type DeliverableListing } from '../../src/contracts/deliverable';
 import { ResultsPanel, type ResultFilters } from './ResultsPanel';
 import { ResultReview } from './ResultReview';
@@ -21,7 +23,7 @@ import { ErrorBanner, isConnectionError } from './ErrorBanner';
 import { coalesced, eventsTouch, subscribeProductEvents } from './events';
 import { Icon } from './icons';
 import { DelegationPicker, eligibleDelegationBots } from './Delegation';
-import { Avatar, ChatMessages, type Chat } from './ChatMessages';
+import { ChatMessages, type Chat } from './ChatMessages';
 import { taskOutcome, type PresentedTask } from './task-outcome';
 import { isNearBottom } from './chat-timeline';
 import { modelStatus, SimulationStrip } from './ModelStatusNote';
@@ -41,8 +43,6 @@ import type { CommandDecision } from '../../src/computer/capability.js';
 // Opened on demand, so they and the sections and panels they bring are not in the first download.
 const SettingsDialog = lazy(() => import('./SettingsDialog').then(module => ({ default: module.SettingsDialog })));
 const BotDetails = lazy(() => import('./BotDetails').then(module => ({ default: module.BotDetails })));
-
-type WorkTab = 'results' | 'inbox' | 'tasks';
 
 // A failed request leaves the results unread, which is what the sidebar keeps showing; the next look retries.
 function markBotSeen(botId: string) {
@@ -70,8 +70,8 @@ export function App() {
   const selectedRef = useRef(selected); selectedRef.current = selected;
   const [chat, setChat] = useState<Chat>(); const [creating, setCreating] = useState(false); const [editing, setEditing] = useState(false);
   const [showAll, setShowAll] = useState(false);
-  // The 工作 drawer: results across Bots, or this chat's work log; undefined while closed.
-  const [work, setWork] = useState<WorkTab>();
+  // The side panel beside the chat shows one section at a time; undefined while closed.
+  const [panel, setPanel] = useState<PanelSection>();
   const [mobileNav, setMobileNav] = useState(false);
   const [delegationOpen, setDelegationOpen] = useState(false);
   const [startersOpen, setStartersOpen] = useState(false);
@@ -92,8 +92,8 @@ export function App() {
   const [resultsQuery, setResultsQuery] = useState('');
   const [resultsFilter, setResultsFilter] = useState<ResultFilters>({ botId: '', from: '', to: '' });
   const resultsRequest = useRef(0);
-  const resultControls = useRef({ work, query: resultsQuery, filters: resultsFilter });
-  resultControls.current = { work, query: resultsQuery, filters: resultsFilter };
+  const resultControls = useRef({ panel, query: resultsQuery, filters: resultsFilter });
+  resultControls.current = { panel, query: resultsQuery, filters: resultsFilter };
   const [reviewResult, setReviewResult] = useState<Deliverable>();
   const [pendingOpen, setPendingOpen] = useState<{ botId: string; taskId: string }>();
   const [contextLoading, setContextLoading] = useState(false);
@@ -103,8 +103,6 @@ export function App() {
   const [routineDraft, setRoutineDraft] = useState<RoutineDraft & { taskId: string }>();
   const [importing, setImporting] = useState(false);
   const libraryInput = useRef<HTMLInputElement>(null);
-  const [detailsOpen, setDetailsOpen] = useState(false);
-  const [detailsTab, setDetailsTab] = useState<DetailsTab>('Details');
   const [settings, setSettings] = useState(() => settingsSectionFromHash(location.hash));
   // Empty until /api/status answers, so neither the connected nor the simulation UI is shown on a guess.
   const [mode, setMode] = useState('');
@@ -423,8 +421,7 @@ export function App() {
       name, prompt: task.prompt, taskId: task.taskId,
       source: { taskId: task.taskId, title: name, createdAt: task.createdAt, snapshotNotes: task.libraryContext?.length ?? 0 },
     });
-    setWork(undefined);
-    setDetailsTab('Details'); setDetailsOpen(true);
+    openPanel('plans');
   }
   // A file given in the chat is for the next message only; 保存为资料 moves it into the Library afterwards.
   async function addLibraryFile(file: File) {
@@ -477,8 +474,7 @@ export function App() {
     }
   }
   function reviseFrom(deliverable: Deliverable) {
-    setWork(undefined);
-    setDetailsOpen(false);
+    setPanel(undefined);
     if (deliverable.botId !== selected) switchBot(deliverable.botId);
     setRevision(deliverable);
   }
@@ -493,8 +489,8 @@ export function App() {
   // object, so the effect keys on the total, not the object.
   const unseenTotal = Object.values(unseen).reduce((sum, n) => sum + n, 0);
   useEffect(() => {
-    if (work === 'inbox') void loadInbox();
-  }, [unseenTotal, work]);
+    if (panel === 'plans') void loadInbox();
+  }, [unseenTotal, panel]);
   // The server returns the newest 50 matches; the query goes along so older results can be found by name.
   async function loadResults(query: string, filters: ResultFilters = resultsFilter) {
     const request = ++resultsRequest.current;
@@ -515,26 +511,24 @@ export function App() {
       setBotDeliverables(previous => ({ ...previous, [task.taskId]: deliverable }));
     }
     const latest = resultControls.current;
-    if (latest.work === 'results') await loadResults(latest.query, latest.filters);
+    if (latest.panel === 'results') await loadResults(latest.query, latest.filters);
   }
   function filterResults(filters: ResultFilters) {
     setResultsFilter(filters);
     void loadResults(resultsQuery, filters);
   }
-  function showWork(tab: WorkTab) {
-    setWork(tab); setDetailsOpen(false);
-    if (tab === 'results') void loadResults(resultsQuery);
+  // One panel beside the chat: a header entry opens its section, and pressing the open one closes it.
+  function openPanel(section: PanelSection) {
+    setPanel(section);
+    if (section === 'results') void loadResults(resultsQuery);
   }
-  // The header entries open one panel each; pressing the open one again closes it.
-  function toggleWork(tab: WorkTab) {
-    if (work === tab) setWork(undefined);
-    else showWork(tab);
+  function togglePanel(section: PanelSection) {
+    if (panel === section) closePanel();
+    else openPanel(section);
   }
-  function toggleDetails(tab: DetailsTab) {
-    const shown = detailsOpen && detailsTab === tab;
-    setDetailsTab(tab);
-    setDetailsOpen(!shown);
-    setWork(undefined);
+  function closePanel() {
+    setPanel(undefined);
+    setRoutineDraft(undefined);
   }
   function searchResults(query: string) {
     setResultsQuery(query);
@@ -543,7 +537,7 @@ export function App() {
   // Opening a result from the panel switches Bot first; the message is scrolled to once that chat is on screen.
   // A result or a plan run: both open the reply in its chat.
   function openResult(deliverable: { botId: string; taskId: string }) {
-    setWork(undefined);
+    setPanel(undefined);
     setPendingOpen({ botId: deliverable.botId, taskId: deliverable.taskId });
     if (deliverable.botId !== selected) switchBot(deliverable.botId);
   }
@@ -591,11 +585,10 @@ export function App() {
   function openTask(id: string) {
     const message = document.getElementById(`task-message-${id}-assistant`) ?? document.getElementById(`task-message-${id}-user`);
     if (!message) {
-      setDetailsOpen(false);
-      setWork('tasks');
+      openPanel('assistant');
       return;
     }
-    if (window.innerWidth <= MOBILE_MAX_WIDTH) setDetailsOpen(false);
+    if (window.innerWidth <= MOBILE_MAX_WIDTH) setPanel(undefined);
     message.scrollIntoView({ behavior: 'smooth', block: 'start' });
     message.focus({ preventScroll: true });
   }
@@ -648,7 +641,7 @@ export function App() {
   useEffect(() => {
     const escape = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
-      setMobileNav(false); setWork(undefined); setDetailsOpen(false); setDelegationOpen(false); setStartersOpen(false);
+      setMobileNav(false); setPanel(undefined); setDelegationOpen(false); setStartersOpen(false);
       setChooserOpen(false);
     };
     window.addEventListener('keydown', escape);
@@ -735,36 +728,8 @@ export function App() {
       onCreate={() => setCreating(true)}
       onOpenSettings={section => { setMobileNav(false); openSettings(section); }}
     />
-    <main className="workspace"><header className="chat-header">
-      <button className="mobile-menu icon-button" aria-label="打开 Bot 列表" onClick={() => setMobileNav(!mobileNav)}>
-        <Icon name="menu"/>
-      </button>
-      {current && (
-        <button className="bot-heading" onClick={() => toggleDetails('Details')} aria-expanded={detailsOpen}>
-          <Avatar bot={current}/>
-          <span className="bot-heading-text">
-            <strong>{current.name}</strong>
-            <small>{current.purpose}</small>
-          </span>
-          <Icon name="chevron"/>
-        </button>
-      )}
-      <div className="header-actions">
-        <nav className="header-entries" aria-label="工作入口">
-          <button aria-pressed={work === 'results' || work === 'inbox'} onClick={() => toggleWork('results')}>成果</button>
-          <button aria-pressed={detailsOpen && detailsTab === 'Details'} onClick={() => toggleDetails('Details')}>计划</button>
-          <button aria-pressed={detailsOpen && detailsTab === 'Library'} onClick={() => toggleDetails('Library')}>资料</button>
-          <button aria-pressed={work === 'tasks'} onClick={() => toggleWork('tasks')}>记录</button>
-        </nav>
-        <button
-          className="icon-button details-toggle"
-          title="助手详情"
-          aria-label="助手详情"
-          onClick={() => toggleDetails('Details')}
-          aria-pressed={detailsOpen}
-        ><Icon name="panel"/></button>
-      </div>
-    </header>
+    <main className="workspace">
+    <Header bot={current} section={panel} onSelect={togglePanel} onMenu={() => setMobileNav(!mobileNav)} />
     <div className="workspace-content"><section
       className="conversation"
       aria-label="独立 Bot 聊天"
@@ -789,7 +754,7 @@ export function App() {
             onDraft={insertDraft}
             onCreateBot={() => setCreating(true)}
             onOpenBot={switchBot}
-            onOpenRoutines={() => { setDetailsTab('Details'); setDetailsOpen(true); setWork(undefined); }}
+            onOpenRoutines={() => openPanel('plans')}
             onRetry={id => void retryReply(id)}
             onResend={content => void sendContent(content, true)}
             onRecall={current.status === 'active' ? setRecalling : undefined}
@@ -847,7 +812,7 @@ export function App() {
         {linkNeedsWeb(draft, webEnabled) && (
           <p className="composer-hint" role="status">
             这个助手还不能读取网页，消息里的链接不会被打开。
-            <button type="button" onClick={() => { setWork(undefined); setDetailsTab('Details'); setDetailsOpen(true); }}>去开启</button>
+            <button type="button" onClick={() => openPanel('assistant')}>去开启</button>
           </p>
         )}
         {revision && (
@@ -939,17 +904,17 @@ export function App() {
         </div>}
       </div>
     </section>
-    {work && (
-      <div className="task-drawer">
-        <button className="drawer-close icon-button" aria-label="关闭工作" onClick={() => setWork(undefined)}>
-          <Icon name="close"/>
-        </button>
-        <nav className="drawer-tabs" aria-label="工作">
-          <button aria-pressed={work === 'results'} onClick={() => showWork('results')}>成果</button>
-          <button aria-pressed={work === 'inbox'} onClick={() => showWork('inbox')}>计划结果</button>
-          <button aria-pressed={work === 'tasks'} onClick={() => showWork('tasks')}>工作记录</button>
-        </nav>
-        {work === 'results' ? (
+    {panel && (
+      <SidePanel
+        section={panel}
+        onClose={closePanel}
+        actions={panel === 'assistant' && current ? (
+          <button className="panel-round" aria-label="编辑助手" disabled={current.status !== 'active'} onClick={() => setEditing(true)}>
+            <Icon name="pen"/>
+          </button>
+        ) : undefined}
+      >
+        {panel === 'results' ? (
           <ResultsPanel
             deliverables={results}
             query={resultsQuery}
@@ -961,32 +926,23 @@ export function App() {
             onFilter={filterResults}
             onRefresh={() => void loadResults(resultsQuery)}
           />
-        ) : work === 'inbox' ? (
-          <InboxPanel items={inbox} bots={bots} onOpen={openResult} />
-        ) : (
-          <TaskPanel
-            tasks={chat?.tasks ?? []}
-            onRetry={id => void retryReply(id)}
-            retryingTaskId={retryingTaskId}
-            onCancel={id => void cancelTask(id)}
-          />
-        )}
-      </div>
-    )}
-    {detailsOpen && current && (
-      <Suspense fallback={null}>
-      <BotDetails
-        key={`${current.botId}:${routineDraft?.taskId ?? ''}`}
-        bot={current}
-        tasks={chat?.tasks ?? []}
-        routineDraft={routineDraft}
-        tab={detailsTab}
-        onTabChange={setDetailsTab}
-        onClose={() => { setDetailsOpen(false); setRoutineDraft(undefined); }}
-        onEdit={() => setEditing(true)}
-        onOpenTask={openTask}
-      />
-      </Suspense>
+        ) : current ? (
+          <Suspense fallback={null}>
+            <BotDetails
+              key={`${current.botId}:${routineDraft?.taskId ?? ''}`}
+              bot={current}
+              tasks={chat?.tasks ?? []}
+              section={panel}
+              routineDraft={routineDraft}
+              onOpenTask={openTask}
+              onCancelTask={id => void cancelTask(id)}
+              onRetryTask={id => void retryReply(id)}
+              retryingTaskId={retryingTaskId}
+            />
+            {panel === 'plans' && <InboxPanel items={inbox} bots={bots} onOpen={openResult} />}
+          </Suspense>
+        ) : null}
+      </SidePanel>
     )}
     </div>
     </main>

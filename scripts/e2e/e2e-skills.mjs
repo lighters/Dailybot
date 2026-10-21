@@ -29,7 +29,7 @@ results.settingsRow = await d.$eval('[role=dialog] .settings-row:has-text("项�
 await d.goto(base);
 await d.waitForSelector('.bot-item');
 await d.click('.bot-item[aria-label^="打开 会议助手"]');
-await d.click('.header-entries button:has-text("计划")');
+await d.click('.header-entries button:has-text("详情")');
 await d.waitForSelector('[aria-label="启用技能 项目晨报（合成）"]');
 await d.click('[aria-label="启用技能 项目晨报（合成）"]');
 await d.waitForSelector('[aria-label="启用技能 项目晨报（合成）"][aria-checked="true"]');
@@ -37,6 +37,8 @@ await d.$eval('[aria-label="启用技能 项目晨报（合成）"]', (e) => e.s
 await d.waitForTimeout(300);
 await d.screenshot({ path: `${out}/skills-bot-desktop-20261021.png` });
 // A plan can name the skill: the form offers it and the row says so.
+await d.click('.header-entries button:has-text("计划")');
+await d.waitForSelector('button[aria-label="添加例行任务"]');
 await d.click('button[aria-label="添加例行任务"]');
 await d.fill('.details-form label:has-text("名称") input', '每日晨报（合成）');
 await d.fill('.details-form label:has-text("任务内容") textarea', '出今天的项目晨报');

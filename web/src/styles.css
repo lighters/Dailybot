@@ -166,7 +166,6 @@ button:hover:not(:disabled){background-color:var(--surface-2)}
 .bot-heading-text{display:grid;min-width:0;text-align:left;line-height:1.3}
 .bot-heading-text strong,.bot-heading-text small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .bot-heading-text small{font-size:12px;color:var(--text-2);max-width:420px}
-.header-actions{display:flex;gap:4px;align-items:center}
 /* Work entries: what this assistant has, named in words instead of hidden behind two icons. */
 .header-entries{display:flex;gap:2px;padding:3px;border:1px solid var(--line);border-radius:12px;background:var(--surface-2)}
 .header-entries button{height:30px;padding:0 12px;border-radius:9px;font-size:13px;color:var(--text-2)}
@@ -295,13 +294,15 @@ button:hover:not(:disabled){background-color:var(--surface-2)}
 .composer-bottom>button:disabled{background:var(--surface-2);opacity:1;color:var(--text-3)}
 .mode-dot{width:4px;height:4px;border-radius:50%;background:var(--fill-muted)}
 .mode-dot.connected{background:var(--accent)}
-.task-drawer{position:relative;width:330px;flex-shrink:0;border-left:1px solid var(--line);overflow:auto;background:var(--bg)}
-.drawer-close{position:absolute;right:12px;top:10px;z-index:1}
-.drawer-tabs{display:flex;gap:4px;padding:14px 60px 0 16px}
-.drawer-tabs button{padding:7px 12px;border-radius:999px;font-size:13px;color:var(--text-2)}
-.drawer-tabs button[aria-pressed="true"]{background:var(--surface-2);color:var(--text);font-weight:600}
+/* The one panel beside the chat (Design.md 入口清单): in flow on desktop, a full-width overlay on phones. */
+.side-panel{position:relative;width:380px;flex-shrink:0;display:flex;flex-direction:column;min-height:0}
+.side-panel{border-left:1px solid var(--line);background:var(--bg)}
+.panel-scroll{overflow:auto;flex:1;min-height:0}
+.panel-title{flex:1;margin:0;font-size:16px;font-weight:600;color:var(--text)}
+.panel-subhead{display:flex;align-items:center;gap:10px;padding:8px 14px 0}
+.bot-heading[aria-pressed="true"]{background:var(--surface-2)}
 .task-panel{padding:27px 22px}
-.task-panel h3{font-size:13px;font-weight:600;margin:0 0 10px;display:flex;justify-content:space-between;padding-right:35px}
+.task-panel h3{font-size:13px;font-weight:600;margin:0 0 10px;display:flex;justify-content:space-between}
 .task-panel h3 span{color:var(--text-tertiary)}
 .task-empty{text-align:center;color:var(--text-3);margin-top:85px;font-size:12px;line-height:1.9}
 .task-empty>span{font-size:32px}
@@ -436,7 +437,7 @@ button:hover:not(:disabled){background-color:var(--surface-2)}
 @media(max-width:1100px){
   .messages{padding:25px}
   .composer-area{padding:15px 25px}
-  .task-drawer{width:300px}
+  .side-panel{width:340px}
   .welcome h1{font-size:27px}
 }
 @media(max-width:800px){
@@ -454,8 +455,6 @@ button:hover:not(:disabled){background-color:var(--surface-2)}
   .nav-scrim,.nav-scrim:hover:not(:disabled){background:#0000004d}
   .chat-header{height:56px;padding:0 8px 0 56px}
   .mobile-menu{display:grid;position:absolute;left:12px}
-  .header-actions{gap:0}
-  .details-toggle{display:none}
   .bot-heading{flex:1;max-width:none}
   .bot-heading strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .bot-heading-text small{display:none}
@@ -471,7 +470,7 @@ button:hover:not(:disabled){background-color:var(--surface-2)}
   .starter-actions button{font-size:13px;padding:10px 12px}
   .composer-area{padding:10px 13px 15px}
   .composer textarea{font-size:16px}
-  .task-drawer{position:fixed;right:0;top:56px;bottom:0;z-index:15;width:min(330px,94vw);box-shadow:-15px 0 50px #0001}
+  .side-panel{position:fixed;top:56px;right:0;bottom:0;z-index:15;width:100vw;box-shadow:-20px 0 80px #0002}
   .modal{padding:27px}
   .modal h2{font-size:22px}
 }
@@ -987,7 +986,7 @@ details.task-steps-timeline[open]>.task-steps-summary{margin-bottom:4px}
    prefers-reduced-motion above already turns every transition and animation off. */
 :root{--ease-out:cubic-bezier(.2,.8,.2,1);--shadow-pop:0 12px 32px #0000001f,0 2px 6px #00000010}
 .icon-button,.account-button,.composer-plus,.composer-bottom>button,.primary,.bot-item,.starter-actions button,
-.connect-card-actions button,.drawer-tabs button,.segmented button,.delegation-open{
+.connect-card-actions button,.segmented button,.delegation-open{
   transition:transform .14s var(--ease-out),background-color .14s,color .14s,box-shadow .14s;
 }
 .icon-button:active:not(:disabled),.account-button:active,.composer-plus:active:not(:disabled),.primary:active:not(:disabled),
@@ -999,7 +998,7 @@ details.task-steps-timeline[open]>.task-steps-summary{margin-bottom:4px}
 .account-menu{transform-origin:bottom left;animation:pop-in .16s var(--ease-out);box-shadow:var(--shadow-pop)}
 .composer-menu-list{transform-origin:bottom left;animation:pop-in .16s var(--ease-out);box-shadow:var(--shadow-pop)}
 .modal{animation:pop-in .2s var(--ease-out)}
-.task-drawer,.bot-details{animation:slide-in .2s var(--ease-out)}
+.side-panel{animation:slide-in .2s var(--ease-out)}
 .message{animation:rise-in .22s var(--ease-out)}
 /* Expanded rail (desktop): names next to avatars, like the phone drawer, so many assistants stay tellable apart. */
 @media(min-width:801px){
@@ -1065,10 +1064,9 @@ details.task-steps-timeline[open]>.task-steps-summary{margin-bottom:4px}
 :root[data-shell="desktop"]{--titlebar:28px}
 :root[data-shell="desktop"] .sidebar{padding-top:calc(20px + var(--titlebar))}
 :root[data-shell="desktop"] .chat-header{height:calc(56px + var(--titlebar));padding-top:var(--titlebar)}
-:root[data-shell="desktop"] .bot-details,:root[data-shell="desktop"] .task-drawer{padding-top:var(--titlebar)}
-:root[data-shell="desktop"] .drawer-close{top:calc(10px + var(--titlebar))}
+:root[data-shell="desktop"] .side-panel{padding-top:var(--titlebar)}
 @media(max-width:800px){
-  :root[data-shell="desktop"] .task-drawer{top:calc(56px + var(--titlebar));padding-top:0}
+  :root[data-shell="desktop"] .side-panel{top:calc(56px + var(--titlebar));padding-top:0}
 }
 
 /* Settings (Grok Bot's settings window): left nav, right pane of grouped cards; one row = title, hint, control. */
@@ -1237,6 +1235,8 @@ details.task-steps-timeline[open]>.task-steps-summary{margin-bottom:4px}
 .results-filters input,.results-filters select{background:var(--bg);color:var(--text);font:inherit;color-scheme:inherit}
 .results-filters p{grid-column:1/-1;font-size:12px;color:var(--text-3);margin:0}
 .results-refresh,.result-review-link{font-size:12px;color:var(--accent-text);padding:6px 0;text-align:left}
+.results-toolbar{display:flex;align-items:center;justify-content:space-between;margin:4px 0}
+.results-count{font-size:12px;color:var(--text-3)}
 .result-open{display:flex;flex-direction:column;gap:5px;text-align:left;width:100%}
 .result-review{width:min(1000px,calc(100vw - 32px));max-height:88dvh;overflow:auto;background:var(--bg);color:var(--text)}
 .result-review{border:1px solid var(--line-strong);border-radius:18px;padding:24px;box-shadow:var(--shadow-pop)}

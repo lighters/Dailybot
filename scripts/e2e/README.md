@@ -31,7 +31,7 @@ kill %1
 | `e2e-memory.mjs` | G10 可控记忆 | `memory-e2e-*.json` |
 | `e2e-notifications.mjs` | issue #11 计划结果通知（参数：宿主地址、botId、输出前缀） | 设置、左栏、计划卡截图与 JSON（stdout） |
 | `e2e-questions.mjs` | R2-08 提问卡（种子：`seed-questions.mts`，参数：桌面种子、输出目录、手机种子） | `question-card-*` 截图 |
-| `e2e-header.mjs` | 顶栏文字入口 | `header-*` 截图 |
+| `e2e-ia.mjs` | 入口清单规则：顶栏每个入口只开一个面板、标题与入口同名、没有图标入口和面板内页签、再点关闭；1280 / 1920 / 375 三个宽度（参数只有输出目录，失败退出码 1） | `ia-*` 截图与 `ia-e2e.json` |
 | `e2e-inbox.mjs` | R2-10 计划结果收件箱 | `inbox-*` 截图 |
 | `e2e-rail.mjs` | 可展开的助手栏 | `rail-*` 截图 |
 | `e2e-search-settings.mjs` | 联网搜索设置 | `search-settings-*` 截图 |
@@ -44,7 +44,7 @@ kill %1
 | `style-dump.mjs` | 12 种状态的计算样式（样式整理前后对比） | 传入的输出文件 |
 | `shots.mjs` | issue #4 方向稿截图（不需要宿主） | `outputs/directions/` |
 
-每个场景脚本第 1 个参数是 seed 打印的 JSON，第 2 个参数是输出目录。文件名里的日期是写死的（当晚的证据名），复跑会覆盖同名文件。
+每个场景脚本第 1 个参数是 seed 打印的 JSON，第 2 个参数是输出目录；`e2e-ia.mjs` 和 `e2e-sweep.mjs` 是界面改动的提交前检查（AGENTS.md「提交前检查」第 6 条），`e2e-ia.mjs` 只收输出目录，任一规则不满足退出码为 1。文件名里的日期是写死的（当晚的证据名），复跑会覆盖同名文件。
 
 ## 成果工作区补全（2026-10-20）
 

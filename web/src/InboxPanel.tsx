@@ -17,7 +17,7 @@ export function InboxPanel({ items, bots, onOpen }: InboxPanelProps) {
   const unread = items.filter(item => item.unread).length;
   const name = (botId: string) => bots.find(bot => bot.botId === botId)?.name ?? '助手';
   return (
-    <aside className="task-panel results-panel inbox-panel">
+    <section className="task-panel results-panel inbox-panel">
       <h3>计划结果 <span>{unread ? `${unread} 条未读` : `${items.length} 条`}</span></h3>
       {items.length === 0 ? (
         <div className="task-empty">
@@ -43,6 +43,6 @@ export function InboxPanel({ items, bots, onOpen }: InboxPanelProps) {
           </button>
         ))
       )}
-    </aside>
+    </section>
   );
 }

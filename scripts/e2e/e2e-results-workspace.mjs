@@ -123,7 +123,7 @@ try {
   const html = await readFile(filePath, 'utf8');
   assert.ok(html.includes('<table') && html.includes('周岚') && html.includes('模拟 Provider'));
 
-  await page.getByRole('button', { name: '工作：成果与工作记录' }).click();
+  await page.locator('.header-entries .header-entry', { hasText: '成果' }).click();
   await page.getByLabel('搜索成果').fill('验收周报');
   let releaseSave;
   const saveGate = new Promise(resolve => { releaseSave = resolve; });
@@ -141,7 +141,7 @@ try {
   await page.getByRole('dialog').getByRole('button', { name: '继续修改这一版' }).click();
   await page.waitForFunction(id => localStorage.getItem('dailybot.selected') === id, other.botId);
   await page.locator('.revision-chip').waitFor();
-  assert.equal(await page.locator('.task-drawer').count(), 0);
+  assert.equal(await page.locator('.side-panel').count(), 0);
   assert.deepEqual(errors, []);
   await verifyKilledHost();
   await writeFile(join(output, 'result-smoke.json'), JSON.stringify({

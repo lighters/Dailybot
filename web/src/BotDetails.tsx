@@ -13,6 +13,8 @@ import { LibraryPanel, type LibraryEntry } from './LibraryPanel';
 import { MemorySection } from './MemorySection';
 import { ComputerPanel } from './ComputerStatus';
 import { TaskOutcome, routineRunLabel } from './task-outcome';
+import { TaskPanel } from './TaskPanel';
+import type { PanelSection } from './panel';
 import { deliveryFailed, deliveryLabel, type Delivery } from './notification-view';
 
 type Schedule =
@@ -80,7 +82,6 @@ function scheduleLabel(routine: Routine) {
 
 // The host's own wording for a plan paused at its end date (src/bots/workspace.ts).
 const ROUTINE_ENDED_PREFIX = '已到截止日期';
-const TAB_LABELS = { Details: '概览', Library: '资料', Computer: '电脑' } as const;
 // Plans run on this computer's host, not in a cloud: say so where plans are listed and made (R5-07).
 const ROUTINES_RUN_HERE = '计划由这台电脑上的 Dailybot 执行，结果发回这个聊天。电脑睡眠、关机或 Dailybot 没在运行时不会执行，恢复后错过的只补跑一次。';
 const MAIN_ROLE = '接收你的目标，可以把明确的子任务交给专业助手，并汇总结果。';
@@ -150,24 +151,21 @@ const MATERIALS_LABELS: Record<RoutineMaterials, string> = { snapshot: '固定�
 function sourceLine(source: RoutineSource) {
   return `基于成果《${source.title}》 · ${MATERIALS_LABELS[source.materials]}`;
 }
+/** The assistant's own sections of the side panel; 成果 spans every assistant and lives in App. */
+export type AssistantSection = Extract<PanelSection, 'plans' | 'library' | 'assistant'>;
 type BotDetailsProps = {
   bot: BotDefinition;
   tasks: TaskRecord[];
-  onClose: () => void;
-  onEdit?: () => void;
+  section: AssistantSection;
   onOpenTask?: (id: string) => void;
+  onCancelTask: (id: string) => void;
+  onRetryTask?: (id: string) => void;
+  retryingTaskId?: string;
   routineDraft?: RoutineDraft;
-  /** The tab the header asked for; the panel keeps its own choice when none is given. */
-  tab?: DetailsTab;
-  onTabChange?: (tab: DetailsTab) => void;
 };
-export type DetailsTab = 'Details' | 'Library' | 'Computer';
 
 export function BotDetails(props: BotDetailsProps) {
-  const { bot, tasks, onClose, onOpenTask, routineDraft } = props;
-  const [ownTab, setOwnTab] = useState<DetailsTab>('Details');
-  const tab = props.tab ?? ownTab;
-  const setTab = (value: DetailsTab) => (props.onTabChange ?? setOwnTab)(value);
+  const { bot, tasks, section, onOpenTask, routineDraft } = props;
   const [capabilities, setCapabilities] = useState<BotCapabilities>();
   const [webSearchStatus, setWebSearchStatus] = useState<'configured' | 'unconfigured'>('unconfigured');
   const [data, setData] = useState<Details>();
@@ -366,17 +364,16 @@ export function BotDetails(props: BotDetailsProps) {
       <button onClick={() => void mutate(refresh)}>重新加载</button>
     </div>
   );
-  // Editing a plan replaces the panel, as in Grok Bot: the panel itself holds no forms.
-  if (addingRoutine) {
+  // Editing a plan replaces the plans list, as in Grok Bot: the list itself holds no forms.
+  if (section === 'plans' && addingRoutine) {
     const lastTask = editingRoutine?.lastTaskId ? tasks.find(task => task.taskId === editingRoutine.lastTaskId) : undefined;
     return (
-      <aside className="bot-details" aria-label={`${bot.name} 的例行任务`}>
-        <div className="panel-top">
-          <button className="panel-round" aria-label="返回概览" onClick={closeRoutine}><Icon name="back"/></button>
+      <>
+        <div className="panel-subhead">
+          <button className="panel-round" aria-label="返回计划" onClick={closeRoutine}><Icon name="back"/></button>
           <strong className="panel-top-title">{editingRoutine ? '编辑例行任务' : '添加例行任务'}</strong>
-          <button className="panel-round" aria-label="关闭详情" onClick={onClose}><Icon name="close"/></button>
         </div>
-        <div className="details-scroll">
+        <div className="panel-form">
           {errorBox}
           {editingRoutine?.lastTaskId && (
             <div className="routine-last-run">
@@ -556,37 +553,14 @@ export function BotDetails(props: BotDetailsProps) {
               </div>
             </form>
         </div>
-      </aside>
+      </>
     );
   }
   return (
-    <aside className="bot-details" aria-label={`${bot.name} 的详情`}>
-      <div className="panel-top">
-        <button className="panel-round" aria-label="编辑助手" disabled={!active || !props.onEdit} onClick={props.onEdit}>
-          <Icon name="pen"/>
-        </button>
-        <button className="panel-round" aria-label="关闭详情" onClick={onClose}><Icon name="close"/></button>
-      </div>
-      <div className="details-scroll">
-        <section className="panel-profile">
-          <div className="details-avatar" style={{ background: bot.color }}><Icon name="spark" /></div>
-          <strong className="panel-name">{bot.name}</strong>
-          <span className="panel-role">
-            {bot.isMain ? '主助手' : '专业助手'}
-            {bot.status !== 'active' && ` · ${bot.status === 'archived' ? '已归档' : '正在归档'}`}
-          </span>
-          <p className="panel-purpose" title={bot.purpose}>{bot.purpose}</p>
-        </section>
-        <nav className="panel-tabs" aria-label="助手详情">
-          {(['Details', 'Library', 'Computer'] as const).map(value => (
-            <button key={value} aria-pressed={tab === value} onClick={() => setTab(value)}>
-              {TAB_LABELS[value]}
-            </button>
-          ))}
-        </nav>
-        {errorBox}
-        {tab === 'Details' && (
-          <>
+    <>
+      {errorBox}
+      {section === 'plans' && (
+        <>
             <section className="panel-group">
               <div className="panel-group-heading">
                 <h3>例行任务</h3>
@@ -621,6 +595,20 @@ export function BotDetails(props: BotDetailsProps) {
               </div>
               {data && data.routines.length > 0 && <p className="details-caption routines-run-here">{ROUTINES_RUN_HERE}</p>}
             </section>
+        </>
+      )}
+      {section === 'library' && <LibraryPanel botId={bot.botId} entries={data?.library} active={active} onRefresh={refresh} />}
+      {section === 'assistant' && (
+        <>
+        <section className="panel-profile">
+          <div className="details-avatar" style={{ background: bot.color }}><Icon name="spark" /></div>
+          <strong className="panel-name">{bot.name}</strong>
+          <span className="panel-role">
+            {bot.isMain ? '主助手' : '专业助手'}
+            {bot.status !== 'active' && ` · ${bot.status === 'archived' ? '已归档' : '正在归档'}`}
+          </span>
+          <p className="panel-purpose" title={bot.purpose}>{bot.purpose}</p>
+        </section>
             <section className="panel-group">
               <h3>能力</h3>
               <div className="panel-card">
@@ -674,10 +662,6 @@ export function BotDetails(props: BotDetailsProps) {
               })
             }
           />
-          </>
-        )}
-        {tab === 'Library' && <LibraryPanel botId={bot.botId} entries={data?.library} active={active} onRefresh={refresh} />}
-        {tab === 'Computer' && (
           <section className="panel-group">
             <div className="panel-card panel-computer">
               <span className="panel-computer-art" aria-hidden="true">
@@ -709,9 +693,17 @@ export function BotDetails(props: BotDetailsProps) {
             <ComputerPanel />
             <p className="panel-caption">这是 Dailybot 所在的电脑；Bot 只能在这台电脑上运行命令，不能远程操作其他电脑。</p>
           </section>
-        )}
-      </div>
-    </aside>
+          <section className="panel-group panel-work-log">
+            <TaskPanel
+              tasks={tasks}
+              onCancel={props.onCancelTask}
+              onRetry={props.onRetryTask}
+              retryingTaskId={props.retryingTaskId}
+            />
+          </section>
+        </>
+      )}
+    </>
   );
 }
 

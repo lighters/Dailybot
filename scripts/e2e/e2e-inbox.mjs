@@ -21,14 +21,13 @@ for (const [name, viewport] of [['desktop', { width: 1280, height: 720 }], ['pho
   page.on('pageerror', e => errors.push(String(e)));
   await page.goto(base);
   await page.waitForSelector('.chat-header');
-  await page.locator('.header-entries button', { hasText: '成果' }).click();
-  await page.locator('.drawer-tabs button', { hasText: '计划结果' }).click();
+  await page.locator('.header-entries .header-entry', { hasText: '计划' }).click();
   await page.waitForSelector('.inbox-entry');
   const before = await page.locator('.inbox-entry').allInnerTexts();
   const unreadBefore = await unread(page);
   await page.screenshot({ path: join(outDir, `inbox-${name}-${stamp}.png`) });
   const hScroll = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-  // Open the newest unread run: the drawer closes and the chat scrolls to that reply.
+  // Open the newest unread run: the panel closes and the chat scrolls to that reply.
   // Loading the app opens Daily's chat, which already marks Daily's run read; the other run stays unread.
   const unreadEntries = page.locator('.inbox-entry.unread');
   const target = (await unreadEntries.count()) ? unreadEntries.first() : page.locator('.inbox-entry').last();
