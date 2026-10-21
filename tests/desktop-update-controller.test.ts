@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ApplyHost, DownloadEvent, Updater } from '../desktop/electron/src/updates/apply';
 import {
   UPDATE_CHECK_INTERVAL_MS,
@@ -13,6 +13,7 @@ import {
 import type { PromptInfo } from '../desktop/electron/src/updates/policy';
 import { ApplyProgress } from '../desktop/electron/src/updates/progress';
 import type { UpdateRoots } from '../desktop/electron/src/updates/recover';
+import { FeedFailure } from '../desktop/electron/src/updates/feed';
 import { keepResult, readResult, recordFailedVersion } from '../desktop/electron/src/updates/state';
 
 const CURRENT = '0.1';
@@ -50,6 +51,7 @@ function recordingUi(): RecordingUi {
     error: async (title, text) => {
       ui.calls.push(['error', title, text]);
     },
+    focusPrompt: () => ui.calls.push(['focusPrompt']),
     showProgress: () => {
       ui.calls.push(['showProgress']);
       ui.windowOpen = true;
@@ -61,13 +63,19 @@ function recordingUi(): RecordingUi {
 
 interface ScriptedUpdater extends Updater {
   installs: number;
+  /** Resolves once quitAndInstall was called; on success the app quits, so that call never settles. */
+  installed: Promise<void>;
   /** How the next download ends. */
   script: 'fail' | 'complete' | 'chunks';
 }
 
 function scriptedUpdater(): ScriptedUpdater {
+  let markInstalled: () => void = () => undefined;
   const updater: ScriptedUpdater = {
     installs: 0,
+    installed: new Promise<void>((resolve) => {
+      markInstalled = resolve;
+    }),
     script: 'fail',
     download(onEvent: (event: DownloadEvent) => void) {
       if (updater.script === 'fail') {
@@ -83,6 +91,8 @@ function scriptedUpdater(): ScriptedUpdater {
     },
     quitAndInstall() {
       updater.installs += 1;
+      markInstalled();
+      return new Promise<void>(() => undefined);
     },
   };
   return updater;
@@ -233,6 +243,46 @@ describe('update checks', () => {
     expect(ui.calls).toContainEqual(['setStatus', '更新令牌无效或已过期，请在更新设置中重新填写', false]);
   });
 
+  it('shows a rejected token from the release pre-flight as a token problem', async () => {
+    feed.check = async () => {
+      throw new FeedFailure('unauthorized', 401);
+    };
+    await controller.refresh(false);
+    expect(ui.calls).toEqual([
+      ['setStatus', '更新令牌无效或已过期，请在更新设置中重新填写', false],
+      ['notify', '更新令牌无效或已过期，请在更新设置中重新填写'],
+    ]);
+  });
+
+  it('shows an offline pre-flight as a connection problem, not as a missing release', async () => {
+    feed.check = async () => {
+      throw new FeedFailure('network', null);
+    };
+    await controller.refresh(false);
+    expect(ui.calls).toEqual([
+      ['setStatus', '无法连接 GitHub，稍后自动重试', false],
+      ['notify', '无法连接 GitHub，稍后自动重试'],
+    ]);
+    expect(JSON.stringify(ui.calls)).not.toContain('还没有发布的版本');
+  });
+
+  it('brings the open prompt forward instead of opening a second one', async () => {
+    let answer: (accepted: boolean) => void = () => undefined;
+    ui.ask = (info) => {
+      ui.calls.push(['ask', info.version]);
+      return new Promise<boolean>((resolve) => {
+        answer = resolve;
+      });
+    };
+    const first = controller.refresh(false);
+    await vi.waitFor(() => expect(named('ask')).toHaveLength(1));
+    await controller.openPrompt();
+    expect(named('ask')).toHaveLength(1);
+    expect(named('focusPrompt')).toHaveLength(1);
+    answer(false);
+    await first;
+  });
+
   it('waits UPDATE_CHECK_INTERVAL_MS between two scheduled checks and schedules only once', async () => {
     let checks = 0;
     feed.check = async () => {
@@ -327,11 +377,12 @@ describe('applying an accepted update', () => {
   it('installs through the updater after the data snapshot and leaves the host stopped', async () => {
     updater.script = 'complete';
     ui.answers = [true];
-    await controller.refresh(false);
+    void controller.refresh(false);
+    await updater.installed;
     expect(updater.installs).toBe(1);
     expect(hostSteps).toEqual(['stop']);
     expect(dataDirReads).toBe(1);
-    expect(progress.snapshot()?.stage).toBe('restart');
+    expect(progress.snapshot()?.stage).toBe('install');
   });
 });
 

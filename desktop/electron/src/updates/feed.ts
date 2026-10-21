@@ -17,6 +17,30 @@ const CODE_CATEGORIES = new Map<string, FeedError>([
   ['ERR_UPDATER_INVALID_VERSION', 'badManifest'],
 ]);
 
+// Fixed so that no URL, token or response body can ride along in the error.
+const FEED_FAILURE_MESSAGE = 'update feed check failed';
+const SUCCESS_MIN = 200;
+const SUCCESS_MAX = 299;
+const NOT_FOUND = 404;
+
+/** A failure of the release pre-flight request, already reduced to its category and status code. */
+export class FeedFailure extends Error {
+  constructor(
+    readonly category: FeedError,
+    readonly status: number | null,
+  ) {
+    super(FEED_FAILURE_MESSAGE);
+  }
+}
+
+/** The release request's status: null for success, ported from classify_status in feed.rs. */
+export function classifyStatus(code: number): FeedError | null {
+  if (code >= SUCCESS_MIN && code <= SUCCESS_MAX) return null;
+  if (UNAUTHORIZED_STATUSES.includes(code)) return 'unauthorized';
+  if (code === NOT_FOUND) return 'notFound';
+  return 'network';
+}
+
 export function statusMessage(error: FeedError): string {
   return STATUS_MESSAGES[error];
 }
@@ -38,6 +62,7 @@ function codeOf(error: unknown): string | null {
 
 /** Only the category and status code leave this function: messages and URLs may carry the token. */
 export function classifyUpdaterError(error: unknown): { category: FeedError; status: number | null } {
+  if (error instanceof FeedFailure) return { category: error.category, status: error.status };
   const status = statusCodeOf(error);
   if (status !== null && UNAUTHORIZED_STATUSES.includes(status)) return { category: 'unauthorized', status };
   const code = codeOf(error);

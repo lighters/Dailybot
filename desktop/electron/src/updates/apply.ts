@@ -24,7 +24,11 @@ export type DownloadEvent = { kind: 'chunk'; bytes: number; total: number | null
 
 export interface Updater {
   download(onEvent: (event: DownloadEvent) => void): { done: Promise<void>; abort(): void };
-  quitAndInstall(): void;
+  /**
+   * Squirrel.Mac stages and verifies the update inside this call. Rejects when the updater reports an error after
+   * it; on success the app quits, so the promise never settles.
+   */
+  quitAndInstall(): Promise<void>;
 }
 
 export interface ApplyHost {
@@ -107,7 +111,7 @@ async function replaceApp(plan: ApplyPlan, updater: Updater, host: ApplyHost, pr
   }
   progress.enter('install');
   try {
-    updater.quitAndInstall();
+    await updater.quitAndInstall();
   } catch {
     throw new StepFailed(INSTALL_FAILED);
   }
@@ -155,12 +159,16 @@ async function installSteps(
     return { kind: 'failed', message: await failAfterDownload(reason, plan, host) };
   }
   // The marker stays Prepared: the app quits inside quitAndInstall, and the next start decides from the version
-  // it runs (ResumeOld, Confirm or Rollback), so there is no process left to write Installed.
+  // it runs (ResumeOld, Confirm or Rollback), so there is no process left to write Installed. Only an Updater
+  // that resolves instead of quitting reaches this line.
   progress.enter('restart');
   return { kind: 'installing' };
 }
 
-/** Returns `installing` once quitAndInstall was called; `cancelled` and `failed` leave the old version running. */
+/**
+ * Does not return once quitAndInstall succeeds, because the app quits; `cancelled` and `failed` leave the old
+ * version running. `installing` is returned only by an Updater whose quitAndInstall resolves.
+ */
 export async function applyUpdate(
   plan: ApplyPlan,
   updater: Updater,

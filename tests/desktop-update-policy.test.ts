@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { classifyUpdaterError, shouldNotify, statusMessage } from '../desktop/electron/src/updates/feed';
+import {
+  FeedFailure,
+  classifyStatus,
+  classifyUpdaterError,
+  shouldNotify,
+  statusMessage,
+} from '../desktop/electron/src/updates/feed';
 import {
   failureDisplay,
   keptLineUse,
@@ -42,6 +48,28 @@ describe('update feed errors', () => {
     expect(classifyUpdaterError(new Error('boom'))).toEqual({ category: 'network', status: null });
     expect(classifyUpdaterError({ statusCode: '401' })).toEqual({ category: 'network', status: null });
     expect(classifyUpdaterError(null)).toEqual({ category: 'network', status: null });
+  });
+
+  it('classifies 401 and 403 release responses as unauthorized', () => {
+    expect(classifyStatus(401)).toBe('unauthorized');
+    expect(classifyStatus(403)).toBe('unauthorized');
+  });
+
+  it('classifies a 404 release response as not found', () => {
+    expect(classifyStatus(404)).toBe('notFound');
+  });
+
+  it('accepts 2xx release responses and treats other codes as network', () => {
+    expect(classifyStatus(200)).toBeNull();
+    expect(classifyStatus(502)).toBe('network');
+  });
+
+  it('passes a pre-flight failure through with its category and status and a fixed message', () => {
+    const failure = new FeedFailure('unauthorized', 401);
+    expect(classifyUpdaterError(failure)).toEqual({ category: 'unauthorized', status: 401 });
+    expect(classifyUpdaterError(new FeedFailure('network', null))).toEqual({ category: 'network', status: null });
+    expect(classifyUpdaterError(new FeedFailure('notFound', 404))).toEqual({ category: 'notFound', status: 404 });
+    expect(failure.message).toBe(new FeedFailure('network', null).message);
   });
 
   // Rows read from the installed electron-updater 6.8.10 / builder-util-runtime 9.7.0 sources, pending probe 2

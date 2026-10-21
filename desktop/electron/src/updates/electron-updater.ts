@@ -1,13 +1,42 @@
 // The UpdateFeed and Updater ports on electron-updater's GitHub provider (private repository mode).
 // Not unit-tested because it imports electron; probes 1 and 2 and the task 16 acceptance cover it.
+import { net } from 'electron';
 import { CancellationToken, autoUpdater, type Logger, type ProgressInfo } from 'electron-updater';
 import type { DownloadEvent, Updater } from './apply';
 import type { UpdateFeed } from './controller';
+import { FeedFailure, classifyStatus } from './feed';
 
 const FEED = { provider: 'github', owner: 'lighters', repo: 'Dailybot', private: true } as const;
 // electron-updater's messages carry asset URLs and its error lines the raw error, which may hold the token:
 // only this fixed line reaches the log.
 const INFO_LINE = 'electron-updater: info';
+const LATEST_RELEASE_URL = 'https://api.github.com/repos/lighters/Dailybot/releases/latest';
+const GITHUB_JSON = 'application/vnd.github+json';
+const CLIENT_NAME = 'Dailybot-desktop';
+const PREFLIGHT_TIMEOUT_MS = 30_000;
+const INSTALL_ERROR = 'the updater reported an error while installing';
+
+/**
+ * electron-updater wraps every failure of releases/latest as ERR_UPDATER_LATEST_VERSION_NOT_FOUND without the
+ * status code, so a rejected token or an offline machine would read as "no release". The same request is made
+ * here first and classified the way feed.rs did; the body is never read.
+ */
+async function checkLatestRelease(token: string): Promise<void> {
+  let status: number;
+  try {
+    const response = await net.fetch(LATEST_RELEASE_URL, {
+      headers: { Accept: GITHUB_JSON, Authorization: `Bearer ${token}`, 'User-Agent': CLIENT_NAME },
+      signal: AbortSignal.timeout(PREFLIGHT_TIMEOUT_MS),
+    });
+    status = response.status;
+    // Released unread so the connection is freed; a failed cancel loses nothing, the status is already known.
+    void response.body?.cancel().catch(() => undefined);
+  } catch {
+    throw new FeedFailure('network', null);
+  }
+  const category = classifyStatus(status);
+  if (category !== null) throw new FeedFailure(category, status);
+}
 
 function quietLogger(log: (line: string) => void): Logger {
   return {
@@ -21,6 +50,7 @@ export function electronUpdater(log: (line: string) => void): { feed: UpdateFeed
   autoUpdater.logger = quietLogger(log);
   const feed: UpdateFeed = {
     async check(token) {
+      await checkLatestRelease(token);
       autoUpdater.setFeedURL({ ...FEED, token });
       autoUpdater.autoDownload = false;
       autoUpdater.autoInstallOnAppQuit = false;
@@ -56,7 +86,12 @@ export function electronUpdater(log: (line: string) => void): { feed: UpdateFeed
       return { done, abort: () => token.cancel() };
     },
     quitAndInstall() {
-      autoUpdater.quitAndInstall();
+      // With autoInstallOnAppQuit off, Squirrel.Mac only fetches and verifies the update inside this call, so a
+      // signature or staging failure arrives afterwards as an 'error' event. The raw error is not passed on.
+      return new Promise<void>((_resolve, reject) => {
+        autoUpdater.once('error', () => reject(new Error(INSTALL_ERROR)));
+        autoUpdater.quitAndInstall();
+      });
     },
   };
   return { feed, updater };

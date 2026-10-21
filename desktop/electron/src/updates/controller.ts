@@ -41,6 +41,8 @@ export interface UpdateUi {
   ask(info: PromptInfo): Promise<boolean>;
   info(title: string, text: string): void;
   error(title: string, text: string): Promise<void>;
+  /** Brings the open update prompt to the front. */
+  focusPrompt(): void;
   showProgress(): void;
   progressVisible(): boolean;
 }
@@ -250,9 +252,12 @@ export class UpdateController {
 
   private async prompt(): Promise<void> {
     const update = this.available;
-    // A second request while the prompt is open does nothing. Rust also brought that window forward; UpdateUi
-    // has no call for it, so the open prompt is left to the window manager.
-    if (update === null || this.prompting) return;
+    if (update === null) return;
+    if (this.prompting) {
+      // A window, unlike an app-modal dialog, can sit behind others: bring it back instead of doing nothing.
+      this.deps.ui.focusPrompt();
+      return;
+    }
     this.prompting = true;
     try {
       const failedBefore = readFailedVersion(this.deps.roots.updatesRoot) === update.version;
@@ -279,7 +284,7 @@ export class UpdateController {
     }
   }
 
-  /** `installing` means quitAndInstall was called and the app is quitting into the new version. */
+  /** An accepted update that installs does not return here: the app quits inside quitAndInstall. */
   private async apply(update: AvailableUpdate): Promise<ApplyOutcome> {
     const { roots } = this.deps;
     let dataDir: string;

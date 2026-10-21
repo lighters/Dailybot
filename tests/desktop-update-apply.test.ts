@@ -77,6 +77,8 @@ interface FakeUpdater extends Updater {
   fail(): void;
   aborts: number;
   started: Promise<void>;
+  /** Resolves once quitAndInstall was called. */
+  installing: Promise<void>;
 }
 
 interface UpdaterOptions {
@@ -93,9 +95,14 @@ function fakeUpdater(w: World, options: UpdaterOptions = {}): FakeUpdater {
   const started = new Promise<void>((resolve) => {
     markStarted = resolve;
   });
+  let markInstalling: () => void = () => undefined;
+  const installing = new Promise<void>((resolve) => {
+    markInstalling = resolve;
+  });
   const fake: FakeUpdater = {
     aborts: 0,
     started,
+    installing,
     emit: (event) => listener(event),
     finish: () => resolveDone(),
     fail: () => rejectDone(new Error('network')),
@@ -121,7 +128,11 @@ function fakeUpdater(w: World, options: UpdaterOptions = {}): FakeUpdater {
       const saved = join(w.updatesRoot, 'previous-app', 'Dailybot.app', 'Contents', 'version');
       expect(existsSync(saved), 'the previous app is saved before installing').toBe(true);
       w.steps.push(`install:${phaseOnDisk(w)}`);
-      if (options.installError) throw options.installError;
+      markInstalling();
+      // Squirrel.Mac stages and verifies inside quitAndInstall and reports a failure afterwards; on success the app
+      // quits, so the promise never settles.
+      if (options.installError) return Promise.reject(options.installError);
+      return new Promise<void>(() => undefined);
     },
   };
   return fake;
@@ -158,6 +169,15 @@ async function run(w: World, updater: FakeUpdater, host: ApplyHost = fakeHost(w)
   const outcome = applyUpdate(w.plan, updater, host, w.progress);
   await completeDownload(updater);
   return outcome;
+}
+
+/** Runs an update that installs: applyUpdate never returns then, because the app quits inside quitAndInstall. */
+async function runUntilInstall(w: World, updater: FakeUpdater): Promise<{ outcome: Promise<ApplyOutcome> }> {
+  const outcome = applyUpdate(w.plan, updater, fakeHost(w), w.progress);
+  await completeDownload(updater);
+  await updater.installing;
+  // Wrapped: an async function returning the bare promise would wait for it.
+  return { outcome };
 }
 
 describe('ApplyProgress', () => {
@@ -258,8 +278,14 @@ describe('ApplyProgress', () => {
 describe('applyUpdate', () => {
   it('runs the steps in order and leaves the marker at Prepared for quitAndInstall', async () => {
     const w = world();
-    const outcome = await run(w, fakeUpdater(w));
-    expect(outcome).toEqual({ kind: 'installing' });
+    const { outcome } = await runUntilInstall(w, fakeUpdater(w));
+    let settled = false;
+    void outcome.then(() => {
+      settled = true;
+    });
+    // One macrotask lets every pending promise step run; a settled outcome would be seen by then.
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    expect(settled, 'the app quits inside quitAndInstall, so the update does not return').toBe(false);
     expect(w.steps).toEqual(['download:none', 'stop:Prepared', 'install:Prepared']);
     expect(readPending(w.updatesRoot)).toEqual({
       target: TARGET,
@@ -275,8 +301,8 @@ describe('applyUpdate', () => {
 
   it('reports each stage in order', async () => {
     const w = world();
-    await run(w, fakeUpdater(w));
-    expect(w.stages).toEqual(['prepare', 'download', 'verify', 'stopHost', 'backup', 'install', 'restart']);
+    await runUntilInstall(w, fakeUpdater(w));
+    expect(w.stages).toEqual(['prepare', 'download', 'verify', 'stopHost', 'backup', 'install']);
     expect(w.progress.snapshot()?.received).toBe(8);
     expect(w.progress.snapshot()?.total).toBe(8);
   });
@@ -284,7 +310,7 @@ describe('applyUpdate', () => {
   it('reports chunks then verify, and does not abort a finished download', async () => {
     const w = world();
     const updater = fakeUpdater(w);
-    await run(w, updater);
+    await runUntilInstall(w, updater);
     expect(updater.aborts).toBe(0);
     const download = w.states.filter((state) => state.stage === 'download').map((state) => state.received);
     expect(download).toEqual([0, 4, 8]);
@@ -387,6 +413,15 @@ describe('applyUpdate', () => {
     expect(outcome).toEqual({ kind: 'failed', message: `${FAILED_PREFIX}停止失败` });
     expect(w.steps).toEqual(['download:none', 'stop:Prepared', 'start:none']);
     expect(readPending(w.updatesRoot)).toBeNull();
+  });
+
+  it('restarts the host and keeps the snapshot when the updater reports an error after quitAndInstall', async () => {
+    const w = world();
+    const outcome = await run(w, fakeUpdater(w, { installError: new Error('code signature https://x?token=t') }));
+    expect(outcome).toEqual({ kind: 'failed', message: `${FAILED_PREFIX}${INSTALL_FAILED}` });
+    expect(w.steps).toEqual(['download:none', 'stop:Prepared', 'install:Prepared', 'start:none']);
+    expect(readPending(w.updatesRoot)).toBeNull();
+    expect(existsSync(join(snapshotPath(w.updatesRoot, TARGET, NOW), 'bots.sqlite'))).toBe(true);
   });
 
   it('keeps the snapshot and the running app when the install fails', async () => {
