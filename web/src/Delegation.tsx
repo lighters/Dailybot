@@ -15,34 +15,35 @@ export function delegationMessage(botName: string, objective: string): string {
   return `让「${botName}」负责：${objective.trim()}`;
 }
 
-export function delegationProgress(parent: TaskRecord, child?: TaskRecord): string {
+/** One card per assistant: its own state; only the last card mentions the main assistant's summary. */
+export function delegationProgress(parent: TaskRecord, child?: TaskRecord, last = true): string {
   if (!child)
     return parent.status === 'cancelled'
-      ? '协作已取消'
+      ? '已取消'
       : parent.status === 'failed'
-        ? '协作未完成，请查看工作记录'
-        : '任务已交接，正在同步进展';
-  if (child.status === 'cancelled') return '专业 Bot 任务已取消';
-  if (child.status === 'failed') return '专业 Bot 未完成任务，可打开独立聊天查看';
-  if (child.status === 'succeeded')
-    return parent.status === 'succeeded'
-      ? '专业 Bot 已完成 · 主助手已汇总'
-      : parent.status === 'failed' || parent.status === 'cancelled'
-        ? '专业 Bot 成果已保存'
-        : '专业 Bot 已完成 · 主助手正在汇总';
-  if (/等待恢复/.test(child.phase)) return '等待恢复协作';
-  return child.status === 'queued' ? '专业 Bot 等待执行' : child.recoveredAt ? '专业 Bot 正在恢复执行' : '专业 Bot 正在处理';
+        ? '没有完成'
+        : '已交出，正在同步进展';
+  if (child.status === 'cancelled') return '已取消';
+  if (child.status === 'failed') return '没有完成，可打开它的聊天查看';
+  if (child.status === 'succeeded') {
+    if (parent.status === 'failed' || parent.status === 'cancelled') return '已完成，成果已保存';
+    return parent.status !== 'succeeded' && last ? '已完成 · 主助手正在汇总' : '已完成';
+  }
+  if (/等待恢复/.test(child.phase)) return '等待恢复';
+  return child.status === 'queued' ? '等待开始' : child.recoveredAt ? '正在恢复' : '正在处理';
 }
 
 type DelegationCardProps = {
   task: TaskRecord;
   receipt: DelegationReceipt;
+  /** The last card under the message; earlier ones leave the summary to it. */
+  last?: boolean;
   child?: TaskRecord;
   color?: string;
   onOpenBot: (id: string) => void;
 };
 
-export function DelegationCard({ task, receipt, child, color, onOpenBot }: DelegationCardProps) {
+export function DelegationCard({ task, receipt, last, child, color, onOpenBot }: DelegationCardProps) {
   return (
     <section className="delegation-card" aria-label={`交给 ${receipt.botName} 的协作任务`}>
       <p className="delegation-marker">
@@ -55,7 +56,11 @@ export function DelegationCard({ task, receipt, child, color, onOpenBot }: Deleg
           <span className="delegation-dot" style={{ background: color && avatarColor(color) }} aria-hidden="true"/>
           {receipt.botName}
         </button>
-        <span role="status">· {delegationProgress(task, child)}</span>
+        <span role="status">
+          <span className="visually-hidden">{receipt.botName}</span>
+          <span aria-hidden="true">· </span>
+          {delegationProgress(task, child, last)}
+        </span>
       </p>
       {child?.status === 'succeeded' && child.response && (
         <details className="delegation-result">

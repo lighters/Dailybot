@@ -413,11 +413,12 @@ function MessageItem(props: ChatMessagesProps & { message: ChatMessage }) {
       {isUserTask && (
         <>
           <TaskLibrarySnapshot task={record} />
-          {taskDelegations(record).map(receipt => (
+          {taskDelegations(record).map((receipt, index, receipts) => (
             <DelegationCard
               key={receipt.childTaskId}
               task={record}
               receipt={receipt}
+              last={index === receipts.length - 1}
               child={chat.delegatedTasks?.find(child => child.taskId === receipt.childTaskId)}
               color={props.bots.find(candidate => candidate.botId === receipt.botId)?.color}
               onOpenBot={props.onOpenBot}

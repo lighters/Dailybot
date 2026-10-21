@@ -113,14 +113,21 @@ describe('main assistant delegation presentation', () => {
     });
     const child = task({ taskId: 'child', botId: specialist.botId, parentTaskId: 'parent', origin: 'delegation', phase: 'INTERNAL_STATE_JSON', history: [{ role: 'system', content: 'PRIVATE_HISTORY' }] });
     const html = renderToStaticMarkup(createElement(DelegationCard, { task: parent, receipt, child, onOpenBot() {} }));
-    expect(html).toContain('专业 Bot 正在处理');
+    expect(html).toContain('正在处理');
+    // The live region names whose state it is: several cards can sit under one message.
+    expect(html).toMatch(/role="status"><span class="visually-hidden">资料助手<\/span>/u);
     expect(html).toMatch(/已交给.*资料助手/u);
     expect(html).toContain('aria-label="打开 资料助手 的独立聊天"');
     for (const secret of ['INTERNAL_STATE_JSON', 'PRIVATE_HISTORY', 'PRIVATE_PURPOSE', 'secret-bot-id']) expect(html).not.toContain(secret);
-    expect(delegationProgress(parent, task({ status: 'queued' }))).toBe('专业 Bot 等待执行');
-    expect(delegationProgress(parent, task({ status: 'running', phase: '等待恢复执行' }))).toBe('等待恢复协作');
-    expect(delegationProgress(parent, task({ status: 'failed', error: 'model_error: secret' }))).toContain('未完成');
+    expect(delegationProgress(parent, task({ status: 'queued' }))).toBe('等待开始');
+    expect(delegationProgress(parent, task({ status: 'running', phase: '等待恢复执行' }))).toBe('等待恢复');
+    expect(delegationProgress(parent, task({ status: 'failed', error: 'model_error: secret' }))).toContain('没有完成');
     expect(delegationProgress(parent, task({ status: 'cancelled' }))).toContain('已取消');
+    // With several cards under one message, only the last one says the main assistant is summarising.
+    const running = task({ status: 'running' });
+    expect(delegationProgress(running, task({ status: 'succeeded' }), false)).toBe('已完成');
+    expect(delegationProgress(running, task({ status: 'succeeded' }), true)).toBe('已完成 · 主助手正在汇总');
+    expect(delegationProgress(task({ status: 'succeeded' }), task({ status: 'succeeded' }), true)).toBe('已完成');
   });
   it('keeps saved specialist results visible if parent summary fails and renders picker from draft', () => {
     const receipt = { childTaskId: 'child', botId: specialist.botId, botName: specialist.name };
