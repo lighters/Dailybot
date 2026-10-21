@@ -142,6 +142,9 @@ try {
   await page.waitForFunction(id => localStorage.getItem('dailybot.selected') === id, other.botId);
   await page.locator('.revision-chip').waitFor();
   assert.equal(await page.locator('.side-panel').count(), 0);
+  // The next step is to say what to change: the keyboard lands in the composer, not on the page.
+  await page.waitForTimeout(200);
+  assert.equal(await page.evaluate(() => document.activeElement?.id), 'chat-composer');
   assert.deepEqual(errors, []);
   await verifyKilledHost();
   await writeFile(join(output, 'result-smoke.json'), JSON.stringify({
