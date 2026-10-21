@@ -343,3 +343,11 @@ outputs/multi-delegation-20261021/*
 !outputs/multi-delegation-20261021/multi-delegation-e2e-20261021.json
 !outputs/multi-delegation-20261021/ia-e2e.json
 !outputs/multi-delegation-20261021/sweep-20261021.json
+!outputs/skill-editor-20261021/
+outputs/skill-editor-20261021/*
+!outputs/skill-editor-20261021/skill-editor-before-20261021.png
+!outputs/skill-editor-20261021/skill-editor-archive-other-20261021.png
+!outputs/skill-editor-20261021/skill-editor-conflict-20261021.png
+!outputs/skill-editor-20261021/skill-editor-e2e-20261021.json
+!outputs/skill-editor-20261021/ia-e2e.json
+!outputs/skill-editor-20261021/sweep-20261021.json

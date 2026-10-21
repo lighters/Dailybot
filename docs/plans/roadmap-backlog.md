@@ -253,7 +253,7 @@ interface TaskRecord {
 ### R3-02 · P0 · 依赖 R3-01、M1 Task 15 — 有界并行/顺序子任务
 
 - **目标**：一次最多 3 个子任务，支持并行或按顺序（后一个可读前一个结果）。
-- **状态（2026-10-22）**：顺序模式先落地（G10 B1，`d0fead8`），未依赖 R3-01：沿用同步等待的 `delegate_to_bot`，参数改为 `{ instruction; delegations[1..3] }`，前序结果以 `priorDelegations`（回复正文，≤6000 字）传给后续助手，未做 `BotResult.summary`/`evidenceRefs`。待做：真实模型两助手协作、为汇总预留请求、`mode: 'parallel'`、期限。见[验收](../operations/multi-delegation-acceptance.md)。
+- **状态（2026-10-22）**：顺序模式先落地（G10 B1，`d0fead8`），未依赖 R3-01：沿用同步等待的 `delegate_to_bot`，参数改为 `{ instruction; delegations[1..3] }`，前序结果以 `priorDelegations`（回复正文，≤6000 字）传给后续助手，未做 `BotResult.summary`/`evidenceRefs`。为主助手回复保留最后一次请求已做（`30291e8`）。待做：真实模型两助手协作、主助手提议交办（见 [2026-10-21 多助手协作调研](../research/2026-10-21-multi-agent-collaboration.md)）、`mode: 'parallel'`、期限。见[验收](../operations/multi-delegation-acceptance.md)。
 - **阻塞决策**：上限数值确认（默认 3）。
 - **合同草案**：`delegations.length ≤ 3`；`mode: 'parallel' | 'sequential'`；顺序模式下后续子任务输入只含前序 `BotResult.summary` 与 `evidenceRefs`，不含其聊天历史；子任务禁止递归委派。
 - **测试**：一个失败一个成功 → 父任务汇总为 partial；预算在第二个子任务中耗尽；期限到达后不再发起新请求，但已发请求结果仍记录。
