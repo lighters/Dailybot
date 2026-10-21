@@ -411,3 +411,11 @@ outputs/idle-requests-20261022/*
 !outputs/idle-requests-20261022/idle-requests-after.json
 !outputs/idle-requests-20261022/ia-e2e.json
 !outputs/idle-requests-20261022/sweep-20261021.json
+!outputs/skill-history-20261022/
+outputs/skill-history-20261022/*
+!outputs/skill-history-20261022/skill-history-desktop-20261022.png
+!outputs/skill-history-20261022/skill-history-wide-20261022.png
+!outputs/skill-history-20261022/skill-history-phone-20261022.png
+!outputs/skill-history-20261022/skill-history-e2e-20261022.json
+!outputs/skill-history-20261022/ia-e2e.json
+!outputs/skill-history-20261022/sweep-20261021.json
