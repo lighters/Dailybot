@@ -10,7 +10,7 @@ import {
 import type { Deliverable } from '../../src/contracts/deliverable';
 import type { TaskStep } from '../../src/contracts/events.js';
 import { dayKey, dayLabel } from './chat-timeline';
-import { DelegationCard } from './Delegation';
+import { DelegationCard, DelegationQueue } from './Delegation';
 import { MessageActions, quoteExcerpt } from './MessageActions';
 import { Icon } from './icons';
 import { avatarColor } from './avatar-color';
@@ -424,6 +424,7 @@ function MessageItem(props: ChatMessagesProps & { message: ChatMessage }) {
               onOpenBot={props.onOpenBot}
             />
           ))}
+          <DelegationQueue task={record} delegated={chat.delegatedTasks ?? []} />
         </>
       )}
       {message.role === 'assistant' && creation && (

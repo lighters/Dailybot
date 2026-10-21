@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { BotDefinition, DelegationReceipt, TaskRecord } from '../../src/contracts/domain';
+import { taskDelegations, type BotDefinition, type DelegationReceipt, type TaskRecord } from '../../src/contracts/domain';
 import { Icon } from './icons';
 import { avatarColor } from './avatar-color';
 import { MessageContent } from './MessageContent';
@@ -71,6 +71,20 @@ export function DelegationCard({ task, receipt, last, child, color, onOpenBot }:
       )}
     </section>
   );
+}
+
+const active = (status: TaskRecord['status']) => status === 'queued' || status === 'running';
+
+/** The assistants the request named that have not started: waiting their turn, or never started once it ended. */
+export function DelegationQueue({ task, delegated }: { task: TaskRecord; delegated: TaskRecord[] }) {
+  const started = new Set(taskDelegations(task).map(receipt => receipt.botId));
+  const waiting = (task.plannedDelegations ?? []).filter(planned => !started.has(planned.botId));
+  if (!waiting.length) return null;
+  const names = waiting.map(planned => planned.botName).join('、');
+  if (!active(task.status)) return <p className="delegation-queue">没有开始：{names}</p>;
+  // A running request whose next handoff was refused, or that the model chose to stop, is waiting on nobody.
+  const working = delegated.some(child => child.parentTaskId === task.taskId && active(child.status));
+  return working ? <p className="delegation-queue">接下来：{names} · 等前面的助手完成</p> : null;
 }
 
 export function DelegationPicker({

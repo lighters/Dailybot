@@ -106,7 +106,11 @@ export class HandoffService {
       this.store.db.prepare('INSERT INTO outbox VALUES(?,?,?)').run(taskId, taskId, 'pending');
       const delegations = [...taskDelegations(parent), { childTaskId: taskId, botId, botName: target.name }];
       // delegationResult keeps the first receipt for a rollback to a version that reads only that field.
-      this.tasks.patch(parentTaskId, { delegations, delegationResult: delegations[0], phase: `交给${target.name}执行` });
+      const plannedDelegations = parent.plannedDelegations
+        ?? selected.targets.map(({ candidate }) => ({ botId: candidate.botId, botName: candidate.name }));
+      this.tasks.patch(parentTaskId, {
+        delegations, delegationResult: delegations[0], plannedDelegations, phase: `交给${target.name}执行`,
+      });
       return child;
     });
     return this.tasks.get(admitted.taskId);

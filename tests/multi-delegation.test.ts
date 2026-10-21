@@ -315,3 +315,28 @@ test('撤回交给几个助手的那条消息：每个助手聊天里那句交�
     expect(app.tasks.get(child.taskId).messageRecalledAt).toBeDefined();
   }
 });
+
+test('第一个助手开始时，主任务记下整个顺序；卡片列出还在排队的助手', async () => {
+  const task = parent('让小研整理这次资料，再让小会准备会议提纲，最后让小核核对风险');
+  const first = handoffs.admit(task.taskId, { botId: researcher.botId, objective: '整理这次资料' });
+  expect(tasks.get(task.taskId).plannedDelegations).toEqual([
+    { botId: researcher.botId, botName: '小研' }, { botId: editor.botId, botName: '小会' }, { botId: checker.botId, botName: '小核' },
+  ]);
+  const { DelegationQueue } = await import('../web/src/Delegation');
+  const { createElement } = await import('react');
+  const { renderToStaticMarkup } = await import('react-dom/server');
+  const queue = (delegated = tasks.children(task.taskId)) =>
+    renderToStaticMarkup(createElement(DelegationQueue, { task: tasks.get(task.taskId), delegated }));
+  const running = queue();
+  expect(running).toContain('小会');
+  expect(running).toContain('小核');
+  expect(running).toContain('等前面的助手完成');
+  expect(running).not.toContain('小研');
+  settle(first.taskId, '资料要点');
+  // The main assistant is still working but nobody was handed the next part (refused, or it chose not to): no waiting claim.
+  store.put('task', task.taskId, { ...tasks.get(task.taskId), status: 'running' });
+  expect(queue()).toBe('');
+  tasks.finish(task.taskId, 'failed', undefined, '合成失败');
+  const ended = queue();
+  expect(ended).toContain('没有开始');
+});

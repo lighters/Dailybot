@@ -670,6 +670,7 @@ button:hover:not(:disabled){background-color:var(--surface-2)}
 .delegation-submit{font-size:11px}
 .delegation-submit:hover:not(:disabled){background:var(--accent)}
 .delegation-card{margin:10px 0 0;min-width:0;overflow-wrap:anywhere}
+.delegation-queue{margin:8px 0 0;font-size:var(--font-caption);color:var(--text-2);text-align:center;overflow-wrap:anywhere}
 .delegation-marker{
   display:flex;
   flex-wrap:wrap;
