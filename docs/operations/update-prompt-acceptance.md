@@ -19,12 +19,22 @@
 
 ## 验证
 
-- `pnpm check`：结果见合入说明；新增 `tests/release-notes.test.ts`（解析 index、只取新增页、纯文本无 markdown 与提交标题、无新页时的说明），`tests/navigation.test.ts` 断言无标题面板的 class。
+- `pnpm check`：通过（1425 项测试）；新增 `tests/release-notes.test.ts`（解析 index、只取新增页、纯文本无 markdown 与提交标题、无新页时的说明），`tests/navigation.test.ts` 断言无标题面板的 class。
 - `cargo test`（desktop/src-tauri）：127 项通过，含 `update_prompt` 的三项（解析说明与链接、旧 markdown 说明不显示提交标题也不接受外部链接、只提正数的任务数）。
 - 页面：Chromium 打开 `desktop/ui/prompt.html`，用替身 `__TAURI__` 注入信息：Return → `answer_update_prompt {accept:true}`，Esc → `false`，链接 → `open_update_notes`；浅 / 深色、带提示、无新功能四种截图。
 - 网页：隔离宿主 `?shell=desktop`，头像距面板顶部从 90px（手机 62px）变为 24px；`e2e-ia` 三宽度通过，`e2e-sweep` 通过。
 
 截图：[窗口浅色](../../outputs/update-prompt-20261021/prompt-plain-light.png) · [窗口深色带提示](../../outputs/update-prompt-20261021/prompt-notices-dark.png) · [无新功能](../../outputs/update-prompt-20261021/prompt-empty-light.png) · [右栏改前](../../outputs/update-prompt-20261021/panel-before-desktop-light.png) · [右栏改后](../../outputs/update-prompt-20261021/panel-after-desktop-light.png) · [1920](../../outputs/update-prompt-20261021/panel-after-wide-light.png) · [手机改前](../../outputs/update-prompt-20261021/panel-before-phone-dark.png) · [手机改后](../../outputs/update-prompt-20261021/panel-after-phone-dark.png)。
+
+## 独立审阅
+
+另一个代理只读审阅了分支（结论：修完再合）。已修：
+- 无标题面板的按钮只在身份卡位于最前时浮起；错误提示、子页和例行任务编辑保留按钮行（[子页](../../outputs/update-prompt-20261021/panel-subview-desktop-light.png)、[编辑](../../outputs/update-prompt-20261021/panel-editor-desktop-light.png)）。
+- 更新记录条目里的 `<code>` 与实体转成纯文字（原来 `2026-10-19-desktop-client` 这条会被静默跳过）；新增页面没进 index 时发布直接报错，不再写成“没有新的功能”。
+- 提示窗口在等待时，菜单栏“更新到 x”“检查更新”把它带到最前，而不是什么都不做。
+- 链接先解析：只接受 `https://github.com/lighters/Dailybot/…`，`..` 解析后再判断，带查询或片段的拒绝。
+- 恢复演练测试去掉了不可能失败的断言，测试后清理可能残留的命令进程组；能力描述行缩到 140 字以内；页面去掉重复的兜底文案。
+未改：标题里含“：”会被拆开（更新记录标题目前没有）。
 
 ## 三个问题
 
