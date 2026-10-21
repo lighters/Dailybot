@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { Skill } from '../../src/contracts/skills';
+import type { Skill, SkillRevision } from '../../src/contracts/skills';
 import { SKILL_BODY_MAX, SKILL_NAME_MAX, SKILL_WHEN_MAX, SKILLS_MAX } from '../../src/contracts/skills';
 import { api } from './api';
 import { newRequestId } from './request-id';
@@ -11,6 +11,38 @@ const INTRO =
 
 type Draft = SkillDraft;
 const EMPTY: Draft = { name: '', whenToUse: '', body: '' };
+
+const savedAt = (iso: string) => new Date(iso).toLocaleString('zh-CN', {
+  timeZone: 'Asia/Shanghai', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit',
+});
+
+/** Earlier versions of the skill being edited; restoring one saves its text as the next version. */
+export function SkillHistory({ revisions, current, busy, onRestore }: {
+  revisions: SkillRevision[] | undefined;
+  current: number;
+  busy: boolean;
+  onRestore: (revision: number) => void;
+}) {
+  const earlier = (revisions ?? []).filter(record => record.revision !== current);
+  if (!earlier.length) return null;
+  return (
+    <details className="skill-history">
+      <summary>历史版本（{earlier.length}）</summary>
+      <p className="skill-history-note">恢复会把那一版存成新的一版，表单里没保存的修改会放弃。</p>
+      <ul>
+        {earlier.map(record => (
+          <li key={record.revision}>
+            <span>第 {record.revision} 版 · {savedAt(record.savedAt)}</span>
+            <small>{record.body.slice(0, 60)}</small>
+            <button className="settings-button" disabled={busy} onClick={() => onRestore(record.revision)}>
+              恢复这一版
+            </button>
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
+}
 
 function SkillForm({ initial, busy, onSave, onCancel }: {
   initial: Draft;
@@ -67,6 +99,19 @@ export function SkillsSettings() {
   const [editing, setEditing] = useState<string>();
   // The version the editor was opened on: a list refresh while editing must not turn another device's edit into ours.
   const [openedRevision, setOpenedRevision] = useState<number>();
+  // Versions of the skill being edited, read when its editor opens.
+  const [history, setHistory] = useState<SkillRevision[]>();
+  useEffect(() => {
+    setHistory(undefined);
+    if (!editing || editing === 'new') return;
+    let current = true;
+    api<{ revisions: SkillRevision[] }>(`/api/skills/${editing}/revisions`)
+      .then(value => current && setHistory(value.revisions))
+      .catch(e => current && setError((e as Error).message));
+    return () => {
+      current = false;
+    };
+  }, [editing]);
   // Archiving cannot be undone yet, so it takes a second click.
   const [archiving, setArchiving] = useState<string>();
   // A SKILL.md only fills the new-skill form; the user reviews it before saving.
@@ -115,15 +160,26 @@ export function SkillsSettings() {
         {skills?.map(skill => (
           <div className="settings-row connector-row" key={skill.skillId}>
             {editing === skill.skillId ? (
-              <SkillForm
-                initial={{ name: skill.name, whenToUse: skill.whenToUse, body: skill.body }}
-                busy={busy}
-                onCancel={() => setEditing(undefined)}
-                onSave={draft => void act(
-                  () => api(`/api/skills/${skill.skillId}`, { ...draft, expectedRevision: openedRevision }, 'PATCH'),
-                  () => setEditing(undefined),
-                )}
-              />
+              <>
+                <SkillForm
+                  initial={{ name: skill.name, whenToUse: skill.whenToUse, body: skill.body }}
+                  busy={busy}
+                  onCancel={() => setEditing(undefined)}
+                  onSave={draft => void act(
+                    () => api(`/api/skills/${skill.skillId}`, { ...draft, expectedRevision: openedRevision }, 'PATCH'),
+                    () => setEditing(undefined),
+                  )}
+                />
+                <SkillHistory
+                  revisions={history}
+                  current={skill.revision}
+                  busy={busy}
+                  onRestore={revision => void act(
+                    () => api(`/api/skills/${skill.skillId}/restore`, { revision, expectedRevision: openedRevision }),
+                    () => setEditing(undefined),
+                  )}
+                />
+              </>
             ) : (
               <>
                 <div className="settings-row-text">

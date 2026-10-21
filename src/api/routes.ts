@@ -526,6 +526,15 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
     type: 'object', additionalProperties: false, required: ['expectedRevision'],
     properties: { expectedRevision: { type: 'integer', minimum: 1 } },
   } } }, async request => app.skills.archive(request.params.id, request.body.expectedRevision));
+  server.get<{ Params: { id: string } }>('/api/skills/:id/revisions', async request => ({
+    revisions: app.skills.revisions(request.params.id),
+  }));
+  server.post<{ Params: { id: string }; Body: { revision: number; expectedRevision: number } }>('/api/skills/:id/restore', {
+    schema: { body: {
+      type: 'object', additionalProperties: false, required: ['revision', 'expectedRevision'],
+      properties: { revision: { type: 'integer', minimum: 1 }, expectedRevision: { type: 'integer', minimum: 1 } },
+    } },
+  }, async request => app.skills.restore(request.params.id, request.body.revision, request.body.expectedRevision));
   server.get<{ Params: { id: string } }>('/api/bots/:id/skills', async request => app.skills.forBot(request.params.id));
   server.put<{ Params: { id: string }; Body: { skillIds: string[]; expectedRevision: number } }>('/api/bots/:id/skills', {
     schema: { body: {

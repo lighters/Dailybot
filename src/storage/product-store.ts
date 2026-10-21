@@ -186,6 +186,14 @@ export class ProductStore {
     );
   }
 
+  /** Records whose id starts with `prefix`, read through the (kind, id) primary key rather than the whole kind. */
+  listByIdPrefix<T>(kind: string, prefix: string): T[] {
+    // The range [prefix, prefix + U+FFFF) holds exactly the ids that start with the prefix.
+    const rows = this.db.prepare('SELECT data FROM records WHERE kind=? AND id >= ? AND id < ? ORDER BY id')
+      .all(kind, prefix, `${prefix}\uffff`) as { data: string }[];
+    return rows.map(r => JSON.parse(r.data) as T);
+  }
+
   listWhere<T>(
     kind: string,
     where: {

@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { AppError, text } from '../contracts/domain.js';
 import {
   BOT_SKILLS_MAX, SKILL_BODY_MAX, SKILL_NAME_MAX, SKILL_WHEN_MAX, SKILLS_MAX,
-  type BotSkills, type Skill, type SkillSnapshotItem,
+  type BotSkills, type Skill, type SkillRevision, type SkillSnapshotItem,
 } from '../contracts/skills.js';
 import type { TaskRecord } from '../contracts/domain.js';
 import type { ProductStore } from '../storage/product-store.js';
@@ -11,6 +11,8 @@ import type { BotService } from '../bots/service.js';
 const SKILL_KIND = 'skill';
 const BOT_SKILLS_KIND = 'bot-skills';
 const STALE = '技能已被修改，请刷新后再改';
+const REVISION_KIND = 'skill-rev';
+const REVISION_MISSING = '这个版本不存在';
 
 export interface SkillInput { name: string; whenToUse: string; body: string }
 
@@ -64,6 +66,29 @@ export class SkillService {
     };
   }
 
+  /** Keeps the text of one version; skills saved before versions were kept get their first record on the next edit. */
+  private keep(skill: Skill) {
+    const { skillId, revision, name, whenToUse, body } = skill;
+    const record: SkillRevision = { skillId, revision, name, whenToUse, body, savedAt: skill.updatedAt };
+    this.store.put(REVISION_KIND, `${skillId}:${revision}`, record);
+  }
+
+  /** Newest first. Only versions that changed the text are kept; archiving changes no text. */
+  revisions(skillId: string): SkillRevision[] {
+    this.get(skillId);
+    return this.store.listByIdPrefix<SkillRevision>(REVISION_KIND, `${skillId}:`)
+      .sort((a, b) => b.revision - a.revision);
+  }
+
+  /** Saves an earlier version's text as a new version; tasks keep the version they froze. */
+  restore(skillId: string, revision: number, expectedRevision: number): Skill {
+    // Version records never change, so reading one outside update()'s transaction is safe.
+    const record = this.store.get<SkillRevision>(REVISION_KIND, `${skillId}:${revision}`);
+    if (!record || record.skillId !== skillId) throw new AppError(REVISION_MISSING, 404);
+    const { name, whenToUse, body } = record;
+    return this.update(skillId, { name, whenToUse, body }, expectedRevision);
+  }
+
   private requireUniqueName(name: string, except?: string) {
     if (this.list().some(skill => skill.name === name && skill.skillId !== except)) throw new AppError('已有同名技能', 409);
   }
@@ -77,6 +102,7 @@ export class SkillService {
       const now = new Date().toISOString();
       const skill: Skill = { skillId: randomUUID(), ...fields, revision: 1, status: 'active', createdAt: now, updatedAt: now };
       this.store.put(SKILL_KIND, skill.skillId, skill);
+      this.keep(skill);
       return skill;
     });
   }
@@ -88,7 +114,9 @@ export class SkillService {
       const fields = this.validated(input);
       this.requireUniqueName(fields.name, skillId);
       const next: Skill = { ...skill, ...fields, revision: skill.revision + 1, updatedAt: new Date().toISOString() };
+      if (!this.store.get(REVISION_KIND, `${skillId}:${skill.revision}`)) this.keep(skill);
       this.store.put(SKILL_KIND, skillId, next);
+      this.keep(next);
       return next;
     });
   }

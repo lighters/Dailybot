@@ -10,6 +10,8 @@ export interface Skill {
   createdAt: string;
   updatedAt: string;
 }
+/** One saved version of a skill's text (R2-05); restoring it saves it again as a new version. */
+export interface SkillRevision { skillId: string; revision: number; name: string; whenToUse: string; body: string; savedAt: string }
 /** The skills one assistant may use. */
 export interface BotSkills { botId: string; skillIds: string[]; revision: number; updatedAt: string }
 /** What a task froze at admission: later edits never change a submitted task. */
