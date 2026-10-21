@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from 'vitest';
+import { afterEach, expect, test, vi } from 'vitest';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -89,6 +89,29 @@ test('a snippet never splits an emoji', () => {
   const [hit] = f.tasks.searchConversation(now.taskId, { query: '改期' }).hits;
   // A lone half of a pair does not survive a UTF-8 round trip.
   expect(Buffer.from(hit!.snippet, 'utf8').toString('utf8')).toBe(hit!.snippet);
+});
+
+test('a long chat is searched in the database: newest 8 and the full count, without loading every message', () => {
+  const f = setup();
+  for (let i = 0; i < 600; i++) f.say(i % 50 === 0 ? `Weekly sync 第 ${i} 次` : `闲聊 ${i}`, '好的', `long-${i}`);
+  f.say('完成率 50% 左右', '好的。', 'percent');
+  const now = f.tasks.send(f.bot.botId, '周会开过几次？', 'ask');
+  const read = vi.spyOn(f.store, 'chat');
+  const found = f.tasks.searchConversation(now.taskId, { query: 'weekly SYNC' });
+  expect(read).not.toHaveBeenCalled();
+  expect(found.total).toBe(12);
+  expect(found.hits.map(h => h.snippet)).toEqual([550, 500, 450, 400, 350, 300, 250, 200].map(n => `Weekly sync 第 ${n} 次`));
+  // Wildcards in what the model typed are plain characters.
+  expect(f.tasks.searchConversation(now.taskId, { query: '0%' }).total).toBe(1);
+  expect(f.tasks.searchConversation(now.taskId, { query: '1_0' }).total).toBe(0);
+});
+
+test('letters fold the same way in the message and the query, full-width and accented ones too', () => {
+  const f = setup();
+  f.say('ＡＰＩ 文档周五前给到 Äpfel 组', '好的。', 'wide');
+  const now = f.tasks.send(f.bot.botId, '文档什么时候给？', 'ask');
+  expect(f.tasks.searchConversation(now.taskId, { query: 'ａｐｉ äpfel' }).total).toBe(1);
+  expect(f.tasks.searchConversation(now.taskId, { query: 'ＡＰＩ ÄPFEL' }).total).toBe(1);
 });
 
 test('a date range narrows the search, and a bad date is refused in words', () => {

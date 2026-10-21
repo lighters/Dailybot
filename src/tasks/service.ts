@@ -393,17 +393,16 @@ export class TaskService {
     for (const day of [input.from, input.to]) {
       if (day !== undefined && !isShanghaiDay(day)) throw new AppError('日期应为有效的日期（YYYY-MM-DD）');
     }
-    const from = input.from ? untilEnds(input.from) - DAY_MS : -Infinity;
-    const to = input.to ? untilEnds(input.to) : Infinity;
-    const messages = withoutRecalled(this.chat(task.botId));
-    const asked = messages.find(m => m.taskId === taskId && m.role === 'user')?.seq;
-    const matches = messages
-      .filter(m => m.role !== 'system' && m.taskId !== taskId)
-      .filter(m => (asked === undefined ? m.createdAt < task.createdAt : (m.seq ?? 0) < asked))
-      .filter(m => Date.parse(m.createdAt) >= from && Date.parse(m.createdAt) < to)
-      .filter(m => terms.every(term => m.content.toLowerCase().includes(term)))
-      .reverse();
-    const hits = matches.slice(0, CONVERSATION_HITS).map((m): ConversationHit => {
+    const asked = this.store.requestSeq(taskId);
+    const { messages, total } = this.store.searchMessages(task.botId, {
+      before: asked === undefined ? { createdAt: task.createdAt } : { seq: asked },
+      excludeTaskId: taskId,
+      terms,
+      ...(input.from ? { from: new Date(untilEnds(input.from) - DAY_MS).toISOString() } : {}),
+      ...(input.to ? { to: new Date(untilEnds(input.to)).toISOString() } : {}),
+      limit: CONVERSATION_HITS,
+    });
+    const hits = messages.map((m): ConversationHit => {
       const origin = m.taskId ? this.store.get<TaskRecord>('task', m.taskId)?.origin : undefined;
       return {
         messageId: m.id, role: m.role === 'user' ? 'user' : 'assistant', createdAt: m.createdAt,
@@ -411,7 +410,7 @@ export class TaskService {
         ...(origin === 'routine' || origin === 'delegation' ? { source: origin } : {}),
       };
     });
-    return { hits, total: matches.length, ...(hits.length ? {} : { note: NO_CONVERSATION_HIT }) };
+    return { hits, total, ...(hits.length ? {} : { note: NO_CONVERSATION_HIT }) };
   }
 
   /**

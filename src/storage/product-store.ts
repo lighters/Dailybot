@@ -20,6 +20,8 @@ export class ProductStore {
 
   constructor(path: string, options?: ProductStoreOptions) {
     this.db = new DatabaseSync(path);
+    // SQLite's lower() folds ASCII only; search folds stored text exactly as it folds the query (ＡＰＩ, Ä).
+    this.db.function('fold', { deterministic: true }, (value: unknown) => String(value).toLowerCase());
     this.db.exec(`PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA busy_timeout=5000;
       CREATE TABLE IF NOT EXISTS records(kind TEXT NOT NULL,id TEXT NOT NULL,data TEXT NOT NULL,PRIMARY KEY(kind,id));
       CREATE TABLE IF NOT EXISTS requests(key TEXT PRIMARY KEY,fingerprint TEXT NOT NULL,result TEXT NOT NULL);
@@ -373,6 +375,50 @@ export class ProductStore {
   messageById(id: string): ChatMessage | undefined {
     const row = this.db.prepare('SELECT * FROM messages WHERE id=?').get(id) as MessageRow | undefined;
     return row && chatMessage(row);
+  }
+
+  /**
+   * Earlier chat for search_conversations, filtered here so a long chat is never loaded whole: one assistant, no
+   * system lines, nothing recalled (nor the rest of a recalled request), newest first. Terms are already folded
+   * with toLowerCase and match as plain text, so % and _ are not wildcards.
+   */
+  searchMessages(botId: string, filter: {
+    before: { seq: number } | { createdAt: string };
+    excludeTaskId: string;
+    terms: string[];
+    from?: string;
+    to?: string;
+    limit: number;
+  }): { messages: ChatMessage[]; total: number } {
+    const where = [
+      'bot_id = ?', "role != 'system'", 'recalled_at IS NULL',
+      `(task_id IS NULL OR (task_id != ? AND task_id NOT IN (
+        SELECT task_id FROM messages WHERE bot_id = ? AND recalled_at IS NOT NULL AND task_id IS NOT NULL)))`,
+      'seq' in filter.before ? 'seq < ?' : 'created_at < ?',
+      ...(filter.from ? ['created_at >= ?'] : []),
+      ...(filter.to ? ['created_at < ?'] : []),
+      ...filter.terms.map(() => 'instr(fold(content), ?) > 0'),
+    ].join(' AND ');
+    const params = [
+      botId, filter.excludeTaskId, botId,
+      'seq' in filter.before ? filter.before.seq : filter.before.createdAt,
+      ...(filter.from ? [filter.from] : []),
+      ...(filter.to ? [filter.to] : []),
+      ...filter.terms,
+    ];
+    const { n } = this.db.prepare(`SELECT COUNT(*) AS n FROM messages WHERE ${where}`).get(...params) as { n: number };
+    const rows = this.db
+      .prepare(`SELECT * FROM messages WHERE ${where} ORDER BY seq DESC LIMIT ?`)
+      .all(...params, filter.limit) as MessageRow[];
+    return { messages: rows.map(chatMessage), total: Number(n) };
+  }
+
+  /** Where a request's own message sits in its chat; undefined once it was recalled. */
+  requestSeq(taskId: string): number | undefined {
+    const row = this.db
+      .prepare("SELECT seq FROM messages WHERE task_id = ? AND role = 'user' AND recalled_at IS NULL")
+      .get(taskId) as { seq: number } | undefined;
+    return row?.seq;
   }
 
   chat(botId: string): ChatMessage[] {
