@@ -440,6 +440,14 @@ outputs/inbox-detail-20261022/*
 !outputs/skill-history-20261022/skill-handoff-phone-20261022.png
 !outputs/focus-20261022/
 !outputs/routine-failures-20261022/
+!outputs/inbox-upcoming-20261022/
+outputs/inbox-upcoming-20261022/*
+!outputs/inbox-upcoming-20261022/inbox-upcoming-desktop-20261022.png
+!outputs/inbox-upcoming-20261022/inbox-upcoming-wide-20261022.png
+!outputs/inbox-upcoming-20261022/inbox-upcoming-phone-20261022.png
+!outputs/inbox-upcoming-20261022/inbox-upcoming-e2e-20261022.json
+!outputs/inbox-upcoming-20261022/ia-e2e.json
+!outputs/inbox-upcoming-20261022/sweep-20261021.json
 !outputs/delegation-queue-20261022/
 outputs/delegation-queue-20261022/*
 !outputs/delegation-queue-20261022/delegation-queue-desktop-20261022.png
