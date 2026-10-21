@@ -333,4 +333,6 @@ outputs/update-prompt-20261021/*
 !outputs/update-prompt-20261021/panel-editor-desktop-light.png
 
 desktop/electron/app/build/
+# electron-builder writes an empty npm lock for the app package (it has no dependencies) on every build.
+desktop/electron/app/package-lock.json
 desktop/electron/dist/

@@ -5,22 +5,25 @@ const VERSION = '0.20261021.3';
 const ZIP_SHA512 = 'q1w2e3r4t5y6u7i8o9p0+/ZIPSHA==';
 const DMG_SHA512 = 'a1s2d3f4g5h6j7k8l9+/DMGSHA==';
 
+// The layout of the latest-mac.yml electron-builder 26.17.0 wrote for a `--publish never` build of 0.20261021.99 on
+// the Mac (2026-10-21), with the version and the zip sha512 as parameters.
 function latestMac(version: string, zipSha512: string): string {
   return [
     `version: ${version}`,
     'files:',
     `  - url: Dailybot-${version}-arm64-mac.zip`,
     `    sha512: ${zipSha512}`,
-    '    size: 104857600',
+    '    size: 163692773',
     `  - url: Dailybot-${version}-arm64.dmg`,
     `    sha512: ${DMG_SHA512}`,
-    '    size: 110100480',
+    '    size: 169768665',
     `path: Dailybot-${version}-arm64-mac.zip`,
     `sha512: ${zipSha512}`,
-    "releaseDate: '2026-10-21T04:00:00.000Z'",
-    'releaseNotes: |-',
+    'releaseNotes: |',
     '  本次更新',
-    '  · 这一版没有新的功能，只有修复和整理。',
+    '  · 验收构建：只用于 Mac 上的发布构建检查。',
+    `  完整更新记录：https://github.com/lighters/Dailybot/blob/v${version}/changes/index.html`,
+    "releaseDate: '2026-10-21T15:35:00.937Z'",
     '',
   ].join('\n');
 }

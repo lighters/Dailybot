@@ -6,6 +6,8 @@ directories:
   output: electron/dist
 files:
   - build/**
+  # main.cjs bundles everything it needs; without this the repository's production dependencies land in app.asar.
+  - "!node_modules{,/**/*}"
   - from: ../ui
     to: ui
   - from: ../icons
@@ -13,6 +15,8 @@ files:
 extraResources:
   - from: payload/host
     to: host
+# Without it a missing certificate only logs a warning and ships an unsigned app that Squirrel.Mac would reject.
+forceCodeSigning: true
 electronFuses:
   runAsNode: false
   enableNodeOptionsEnvironmentVariable: false
@@ -22,7 +26,7 @@ electronFuses:
 mac:
   # pnpm release overrides this with the certificate's SHA-1 hash (-c.mac.identity), so a reused name cannot match.
   identity: Dailybot Local Signing
-  # Probe 1 on the Mac decides whether hardened runtime and an entitlements file are needed.
+  # Probe 1 (2026-10-21): Squirrel.Mac accepts a self-signed update without hardened runtime or entitlements.
   hardenedRuntime: false
   notarize: false
   target:
