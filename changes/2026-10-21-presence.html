@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>助手在工作时，头像告诉你 · 2026-10-21</title>
+<style>
+  :root { --bg: #fbfaf7; --card: #fff; --text: #292b2e; --muted: #73767a; --line: #e7e5e0; --accent: #168a83; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #18191a; --card: #222425; --text: #ecebe8; --muted: #a2a5a8; --line: #34373a; --accent: #4fb8ae; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.75 -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 48px 16px 64px; }
+  .eyebrow { color: var(--accent); font-size: 13px; letter-spacing: .04em; }
+  h1 { font-size: 28px; line-height: 1.3; margin: 6px 0 8px; }
+  .lead { color: var(--muted); margin: 0 0 32px; }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 20px 22px; margin: 0 0 16px; }
+  h2 { font-size: 17px; margin: 0 0 6px; }
+  ul { margin: 8px 0 0; padding-left: 20px; }
+  figure { margin: 14px 0 0; }
+  figure img { width: 100%; display: block; border: 1px solid var(--line); border-radius: 10px; }
+  figcaption { font-size: 13px; color: var(--muted); margin-top: 4px; }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  @media (max-width: 600px) { .pair { grid-template-columns: 1fr; } }
+  .meta { font-size: 13px; color: var(--muted); }
+  a { color: var(--accent); }
+</style>
+</head>
+<body>
+<main>
+  <div class="eyebrow">Dailybot 更新 · 2026-10-21</div>
+  <h1>助手在工作时，头像告诉你</h1>
+  <p class="lead">输入框上方的状态带去掉了。助手工作时，顶栏和左栏的头像外多一圈会呼吸的环；把鼠标放上去，一句话告诉你它正在做哪一步、用了多久、后面还排着几件事。“停止”回到聊天里每项任务自己的那一行。</p>
+
+  <section>
+    <h2>改了什么</h2>
+    <ul>
+      <li>头像外的环：执行中是绿色、慢慢呼吸；排队中是灰色虚线、不动；系统开了“减少动态效果”时环保持实线不动。上次失败的琥珀点、没看的计划结果的圆点和原来一样。</li>
+      <li>悬停顶栏的名字或左栏的头像：第一行“Daily 正在读取资料”，第二行是请求的开头、已用时间、另外还有几项任务，以及“关掉页面也会继续”。左栏空闲的助手悬停只显示名字和职责。手机没有悬停，只看环。</li>
+      <li>聊天里每个排队或进行中的任务自己的那行写“正在处理”或“排队中 · 等前面的任务完成”，旁边是这项任务自己的“停止”；点了显示“正在停止…”。聊天里不再有跳动的秒数。</li>
+      <li>读屏：步骤变了才播报一次，不播报秒数；左栏按钮的名称里带着“正在做什么”。</li>
+    </ul>
+    <figure class="pair">
+      <div><img src="../outputs/status-band-desktop-20261021.png" alt="改动前：输入框上方两行状态带，各带停止"><figcaption>昨天（1280px）：输入框上方的状态带</figcaption></div>
+      <div><img src="../outputs/presence-app-20261021/presence-desktop-20261021.png" alt="改动后：头像外有环，任务自己的那行带停止"><figcaption>现在（1280px）：头像的环，停止在任务那行</figcaption></div>
+    </figure>
+    <figure class="pair">
+      <div><img src="../outputs/presence-app-20261021/presence-hover-desktop-20261021.png" alt="悬停顶栏名字：一句当前动作"><figcaption>悬停：一句当前动作</figcaption></div>
+      <div><img src="../outputs/presence-app-20261021/presence-phone-20261021.png" alt="手机上的环和任务行"><figcaption>375px：只看环，细节在聊天里</figcaption></div>
+    </figure>
+  </section>
+
+  <section>
+    <h2>为什么这样做</h2>
+    <ul>
+      <li>参考 Grok Bot：他们试过三个点、一句当前动作、完整日志，最后只留头像动态 + 悬停——界面越少要求你盯着，越像把事交给了一个人。</li>
+      <li>先出了静态稿和三个方案（<a href="../docs/design/directions/index.html">方向稿索引</a>），你选了“只留头像”；只做选定的内容，先在分支上验收。</li>
+    </ul>
+    <p class="meta">验收记录：<a href="../docs/operations/presence-acceptance.md">docs/operations/presence-acceptance.md</a>；截图来自隔离数据目录与模拟模型，不是真实对话。</p>
+  </section>
+</main>
+</body>
+</html>

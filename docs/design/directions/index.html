@@ -66,6 +66,17 @@
     <li>手机同一结构，顶栏只有菜单和名字；资料页在顶栏之下全宽。调研见 <a href="../../research/2026-10-21-navigation-references.md">navigation-references</a>。</li></ul>
     <p><a href="c-profile.html?state=profile">打开资料页</a> · <a href="c-profile.html?state=results">成果</a> · <a href="c-profile.html?state=closed">收起</a></p>
   </div>
+  <h2>方向 C 第二步 · 在场感（2026-10-21，用户选定方案 1「只留头像」，已实现）</h2>
+  <div class="def"><strong>主张：</strong>助手在工作时，头像告诉你；细节在悬停里，不靠输入框上方的常驻状态带。Grok Bot 试过三个点、一句当前动作、完整日志，最后只留头像动态 + 悬停（<a href="../../research/2026-10-21-navigation-references.md">调研</a>）。
+    <ul><li>头像外一圈 2px 的环：执行中是强调色、2.2 秒一次呼吸；排队是灰色虚线环、不动；系统“减少动态效果”时实环不动。上次失败的琥珀点、未看结果的强调色点保持现状。顶栏、左栏和助手详情的身份卡用同一个头像组件，一处会动处处会动。</li>
+    <li>悬停（电脑）：顶栏头像下方或左栏头像旁一条深色提示，第一行“Daily 正在生成晨报”（当前步骤的名字），第二行是请求的前几个字、已用时间、排队数和“关掉页面也会继续”。左栏其他助手也有，需要 <code>/api/bots</code> 的 activity 多带当前任务的步骤与开始时间。</li>
+    <li>三个方案只差“除了头像还显示什么”：<b>方案 1 只留头像</b>（状态带删除，“停止”回到聊天里任务自己的那行；推荐，也是 Grok Bot 的结论）；<b>方案 2 头像 + 一句话</b>（工作时顶栏职责行换成当前动作，手机也看得到）；<b>方案 3 头像 + 细状态行</b>（状态带瘦成输入框上方每项任务一行字和停止，始终在视野里）。</li></ul>
+    <p>打开：<a href="c2-presence.html?variant=avatar">方案 1</a> · <a href="c2-presence.html?variant=line">方案 2</a> · <a href="c2-presence.html?variant=slim">方案 3</a> · <a href="c2-presence.html?variant=avatar&amp;hover=header">悬停</a> · <a href="c2-presence.html?state=idle">空闲（与现在相同）</a> · <a href="c2-presence.html?view=board">状态对照板</a>。截图由 <code>scripts/e2e/shots-presence.mjs</code> 生成到 <code>outputs/presence-20261021/</code>。</p></div>
+  <h3>方案 1 · 只留头像（1280 / 悬停顶栏 / 悬停左栏）</h3><div class="row"><figure><img src="../../../outputs/presence-20261021/avatar-desktop.png" alt="方案 1 1280"><figcaption>1280×720：顶栏与左栏的环，停止在任务那行</figcaption></figure><figure><img src="../../../outputs/presence-20261021/avatar-hover-header-desktop.png" alt="方案 1 悬停顶栏"><figcaption>悬停顶栏头像</figcaption></figure><figure><img src="../../../outputs/presence-20261021/avatar-hover-rail-desktop.png" alt="方案 1 悬停左栏"><figcaption>悬停左栏的研究助手</figcaption></figure></div>
+  <h3>方案 1 · 手机 375 / 减少动态效果 / 1920</h3><div class="row"><figure><img src="../../../outputs/presence-20261021/avatar-phone.png" alt="方案 1 375"><figcaption>375 宽：只有环，细节在聊天里</figcaption></figure><figure><img src="../../../outputs/presence-20261021/avatar-reduced-motion-desktop.png" alt="方案 1 减少动态效果"><figcaption>减少动态效果：实环，不动</figcaption></figure><figure><img src="../../../outputs/presence-20261021/avatar-wide.png" alt="方案 1 1920"><figcaption>1920×1080</figcaption></figure></div>
+  <h3>方案 2 · 头像 + 一句话（1280 / 悬停 / 375）</h3><div class="row"><figure><img src="../../../outputs/presence-20261021/line-desktop.png" alt="方案 2 1280"><figcaption>1280×720：职责行换成当前动作</figcaption></figure><figure><img src="../../../outputs/presence-20261021/line-hover-header-desktop.png" alt="方案 2 悬停"><figcaption>悬停时多出请求和“关掉页面也会继续”</figcaption></figure><figure><img src="../../../outputs/presence-20261021/line-phone.png" alt="方案 2 375"><figcaption>375 宽：顶栏第二行</figcaption></figure></div>
+  <h3>方案 3 · 头像 + 细状态行（1280 / 375 / 空闲时与现在相同）</h3><div class="row"><figure><img src="../../../outputs/presence-20261021/slim-desktop.png" alt="方案 3 1280"><figcaption>1280×720：输入框上方一行字和停止</figcaption></figure><figure><img src="../../../outputs/presence-20261021/slim-phone.png" alt="方案 3 375"><figcaption>375 宽</figcaption></figure><figure><img src="../../../outputs/presence-20261021/idle-desktop.png" alt="空闲"><figcaption>空闲：三个方案都和现在一样</figcaption></figure></div>
+  <h3>头像状态对照板（放大 2.6 倍、三个方案的顶栏、悬停、停止、取舍）</h3><figure><img src="../../../outputs/presence-20261021/board.png" alt="头像状态对照板"></figure>
 </main>
 </body>
 </html>

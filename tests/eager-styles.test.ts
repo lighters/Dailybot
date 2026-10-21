@@ -7,7 +7,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 const dir = new URL('../web/src/', import.meta.url);
 const read = (name: string) => readFileSync(new URL(name, dir), 'utf8');
 const classesIn = (css: string) => new Set([...css.matchAll(/\.([a-z][\w-]*)/gu)].map(match => match[1]!));
-const CHAT_COMPONENTS = ['App.tsx', 'ChatMessages.tsx', 'CommandCard.tsx', 'Deliverable.tsx', 'StatusBand.tsx', 'QuestionCard.tsx'];
+const CHAT_COMPONENTS = ['App.tsx', 'ChatMessages.tsx', 'CommandCard.tsx', 'Deliverable.tsx', 'QuestionCard.tsx'];
 
 test('every class the chat uses is styled by a stylesheet the entry loads, not one that arrives with a lazy panel', () => {
   const eagerSheets = [...read('main.tsx').matchAll(/import '\.\/([\w-]+\.css)'/gu)].map(match => match[1]!);

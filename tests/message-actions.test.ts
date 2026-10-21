@@ -25,7 +25,7 @@ function render(messages: ChatMessage[], tasks: TaskRecord[], extra: Partial<Cha
   const props: ChatMessagesProps = {
     bot, bots: [bot], chat: { bot, messages, tasks }, taskSteps: {}, deltas: {},
     onDraft() {}, onCreateBot() {}, onOpenBot() {}, onOpenRoutines() {}, onRetry() {}, onResend() {}, onOpenModels() {},
-    async onConfirmProposal() {}, async onDismissProposal() {}, onRecall() {}, onReact() {}, onReply() {}, ...extra,
+    async onConfirmProposal() {}, async onDismissProposal() {}, onRecall() {}, onReact() {}, onReply() {}, onCancelTask() {}, ...extra,
   };
   return renderToStaticMarkup(createElement(ChatMessages, props));
 }

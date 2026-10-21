@@ -17,7 +17,6 @@ import { deliverableTitle, type Deliverable, type DeliverableListing } from '../
 import { ResultsPanel, type ResultFilters } from './ResultsPanel';
 import { ResultReview } from './ResultReview';
 import { InboxPanel } from './InboxPanel';
-import { StatusBand } from './StatusBand';
 import type { InboxItem } from '../../src/contracts/inbox';
 import { linkNeedsWeb } from './capability-view';
 import { Sidebar } from './Sidebar';
@@ -764,7 +763,13 @@ export function App() {
       onOpenResults={() => { setMobileNav(false); togglePanel('results'); }}
     />
     <main className="workspace">
-    <Header bot={current} section={panel} onOpenAssistant={() => togglePanel('assistant')} onMenu={() => setMobileNav(!mobileNav)} />
+    <Header
+      bot={current}
+      section={panel}
+      activity={current ? activity[current.botId] : undefined}
+      onOpenAssistant={() => togglePanel('assistant')}
+      onMenu={() => setMobileNav(!mobileNav)}
+    />
     <div className="workspace-content"><section
       className="conversation"
       aria-label="独立 Bot 聊天"
@@ -813,20 +818,13 @@ export function App() {
             computerLocal={computerLocal}
             onDecideCommand={decideCommand}
             onStopCommand={stopCommand}
+            cancellingTaskId={cancellingTaskId}
+            onCancelTask={id => void cancelTask(id)}
           />
         )}
         {!chat && <p className="muted loading">正在加载聊天…</p>}
       </div>
       <div className="composer-area">
-        {current && chat?.bot.botId === selected && (
-          <StatusBand
-            bot={current}
-            tasks={chat.tasks}
-            steps={taskSteps}
-            cancellingTaskId={cancellingTaskId}
-            onCancel={id => void cancelTask(id)}
-          />
-        )}
         {showJump && (
           <button className="jump-latest" onClick={scrollToLatest}>
             <span aria-hidden="true">↓</span> 回到最新消息
