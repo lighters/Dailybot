@@ -188,7 +188,17 @@ export function SkillsSettings() {
       </div>
       {editing !== 'new' && (skills?.length ?? 0) < SKILLS_MAX && (
         <div className="skill-add-actions">
-          <button className="settings-button" disabled={busy || !skills} onClick={() => setEditing('new')}>添加技能</button>
+          <button
+            className="settings-button"
+            disabled={busy || !skills}
+            onClick={() => {
+              // An import left behind by switching to another skill's editor is not this new skill.
+              setImported(undefined);
+              setEditing('new');
+            }}
+          >
+            添加技能
+          </button>
           <button className="settings-button" disabled={busy || !skills} onClick={() => fileInput.current?.click()}>
             从 SKILL.md 导入
           </button>
