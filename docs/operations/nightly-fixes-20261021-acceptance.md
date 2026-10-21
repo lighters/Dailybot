@@ -40,6 +40,10 @@
 - `pnpm check`：通过（代码规则、typecheck、Tests 1442 passed、构建）。
 - 技能编辑器：`e2e-skill-editor`、`e2e-ia`（3 个宽度，[ia-e2e.json](../../outputs/skill-editor-20261021/ia-e2e.json)）、`e2e-sweep`（[sweep-20261021.json](../../outputs/skill-editor-20261021/sweep-20261021.json)）在隔离宿主上通过。
 
+## 键盘
+
+`scripts/e2e/e2e-focus-new-controls.mjs`：计划页“现在运行一次”、技能表单“交办时也可用”复选框、“历史版本”展开，都能用 Tab 键到达并显示焦点环（[JSON](../../outputs/focus-20261022/focus-e2e-20261022.json)、[复选框截图](../../outputs/focus-20261022/focus-skill-handoff.png)）。
+
 ## 独立只读审阅
 
 - 撤回与确认卡（同一次审阅）：要求先修交办卡“发了一半再标失败”和整段缩进；已改为拆出 `apply()`、发送前检查全部内容；同时补上重试回复、卡片只读一次、各自停止。
