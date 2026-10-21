@@ -1,6 +1,6 @@
 # Roadmap 任务卡（M1 补充、M2–M6）
 
-更新：2026-10-19（见文末 2026-10-18/19 条目）· 基线：`b7349e7`（M1 补充与 R2-05/R2-08/R2-09/R3-01/R4-01 的 Grok Bot 对照补充）；2026-10-17 加入 R1-10、R5-06，并按 Cue 对照修订 R2-05/R2-06/R4-01/R6-02/R6-04；其余卡片基线 `582b7af`。来源：[ROADMAP.md](../../ROADMAP.md)。M1 已展开为逐步执行计划：[2026-10-15-m1-real-work-foundation.md](2026-10-15-m1-real-work-foundation.md)。
+更新：2026-10-21（加入 R1-11 消息动作；文末 2026-10-18/20 条目）· 基线：`b7349e7`（M1 补充与 R2-05/R2-08/R2-09/R3-01/R4-01 的 Grok Bot 对照补充）；2026-10-17 加入 R1-10、R5-06，并按 Cue 对照修订 R2-05/R2-06/R4-01/R6-02/R6-04；其余卡片基线 `582b7af`。来源：[ROADMAP.md](../../ROADMAP.md)。M1 已展开为逐步执行计划：[2026-10-15-m1-real-work-foundation.md](2026-10-15-m1-real-work-foundation.md)。
 
 M2–M6 依赖尚未决定的平台、部署目标或 M1 产出的合同，因此这里写到“可以开工的 spec”粒度：目标、阻塞决策、文件边界、冻结合同草案、测试与验收证据。进入某阶段时，协调者先确认阻塞项，再按 M1 计划的格式（writing-plans）把该阶段的卡片展开为 TDD 步骤。卡片中的类型名是合同草案，展开计划时可以调整，但必须在同一份计划里统一。
 
@@ -75,6 +75,42 @@ M2–M6 依赖尚未决定的平台、部署目标或 M1 产出的合同，因�
 - **验收证据**：一次用到搜索与抓取的真实任务，界面上两类用量分别显示，数值与账本一致。
 
 ---
+
+## M1 补充 · 消息动作（2026-10-21 Grok Bot 对照）
+
+来源：用户 2026-10-21 的 Grok Bot 截图——悬停 bot 消息时右侧出现 ☺ ↩ … 三个图标。不依赖外部平台，可与 M2 并行；2026-10-20 的“复制与撤回消息”（[撤回设计](../design/2026-10-20-message-recall-design.md)）是它的第一步。界面规则见 [Design.md「消息动作」](../../Design.md)。
+
+### R1-11 · P1 · 无依赖 — 消息动作：更多菜单、引用回复、表情回应
+
+**目标**：悬停（手机上点一下）一条消息时出现一行小图标：表情回应（😊）、回复（↩）、更多（…）。三件事按下面的顺序做，每一步都能单独合入与回退：
+
+| 步骤 | 范围 | 产品语义 | 状态 |
+|---|---|---|---|
+| a. 更多菜单 | 现有“复制 / 撤回”两个文字按钮并入 … 菜单；消息下方的文字按钮改为 Grok Bot 式的图标工具条 | 复制对任何有文字的消息可用；撤回只对你在聊天里亲手发出的消息可用，确认框、撤回后的显示、历史 / 摘要 / 提议卡 / 提问卡的处理全部沿用[撤回设计](../design/2026-10-20-message-recall-design.md)，不改语义 | 计划 |
+| b. 引用回复 | ↩ 把这条消息引用到输入框上方；发送时请求带 `quoteMessageId`；任务准入时冻结被引用消息的文字（`quote`），模型输入的背景 JSON 多一个 `quote` 字段，指令说明它是本轮请求针对的内容 | 被引用的文字是本次请求的上下文，不是新指令、不授予权限；交办出去的子任务不带引用（子任务不递归）；已撤回的消息不能被引用（409）；撤回一条消息时，引用了它的任务把引用文字清空并标记“引用的消息已撤回”；模拟回复复述引用的内容，用来做离线验收 | 计划 |
+| c. 表情回应 | 😊 打开一行固定表情（👍 ❤️ 😂 😮 🎉 🙏），选一个贴在消息下方；再点同一个取消，点别的替换 | 只保存和显示，不进入对话历史、摘要和模型输入，不触发任何任务；一条消息一个回应；系统提示和已撤回的消息不能回应；归档助手的聊天只保留复制 | 计划 |
+
+**阻塞决策**：无。
+
+**文件**：`web/src/MessageActions.tsx`（工具条、表情行、更多菜单）、`web/src/ChatMessages.tsx`（工具条位置、回应与引用的显示）、`web/src/App.tsx`（引用草稿、发送、回应请求）、`web/src/styles.css`；`src/contracts/domain.ts`（`ChatMessage.reaction`、`TaskRecord.quote`）、`src/contracts/events.ts`（`message.reacted`）、`src/storage/migrations.ts`（迁移 9）、`src/storage/product-store.ts`、`src/tasks/service.ts`（准入冻结引用、回应、撤回沿引用链）、`src/runtime/instructions.ts`（`quote` 进背景 JSON）、`src/runtime/pi-adapter.ts`（模拟回复）、`src/api/routes.ts`、`src/artifacts/chat-artifact.ts`（工作记录写引用）。
+
+**合同草案**：
+
+```ts
+interface ChatMessage { reaction?: string }   // 回应的表情，一条消息至多一个
+interface TaskRecord {
+  quote?: { messageId: string; role: 'user' | 'assistant'; content: string; truncated?: true; recalledAt?: string };
+}
+// POST /api/bots/:id/messages                      body 增加 quoteMessageId?: string（1–160 字符）
+// PUT  /api/bots/:id/messages/:messageId/reaction  body { emoji: '👍' | … | null }，null 取消；返回 { message }
+// 事件 message.reacted { messageId, emoji }
+```
+
+**数据与兼容**：迁移 8 → 9 只给 `messages` 加可空列 `reaction`；迁移前按现有流程自动备份；旧行为空表示没有回应。`TaskRecord.quote` 是可选 JSON 字段，旧任务没有它。旧版本程序忽略这两个字段（回滚后回应和引用不显示，数据不丢）；回滚用迁移前的备份恢复，或直接运行旧版本。
+
+**测试**：`tests/message-actions.test.ts`（静态渲染：三个按钮、撤回只在自己消息的“更多”里、回应与引用的显示、撤回后没有工具条）；`tests/message-reactions.test.ts`（设置 / 替换 / 取消、拒绝未知表情与系统 / 已撤回消息、事件、不进历史、迁移 9 不动旧消息、HTTP）；`tests/message-quote.test.ts`（冻结与截断、模型输入含引用、模拟回复复述、拒绝已撤回与其他助手的消息、撤回后清空引用文字、同一请求标识不同引用冲突、交办子任务不带引用、工作记录含引用、HTTP）。行为变化先写失败测试。
+
+**验收证据**：`scripts/e2e/e2e-message-actions.mjs` 在隔离宿主（Faux、端口 4391）上：桌面悬停、手机点按、回应、引用回复、复制，截图进 `outputs/message-actions-20261021/`；`e2e-ia.mjs` 与 `e2e-sweep.mjs` 不回退；1280 / 1920 / 375 截图亲自看过并在 `docs/operations/message-actions-acceptance.md` 回答「界面改动」三个问题；运行时、存储、HTTP 改动合入前独立只读审阅。
 
 ## M2 · 资料来源与会议成果闭环
 
