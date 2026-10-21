@@ -331,3 +331,15 @@ outputs/update-prompt-20261021/*
 !outputs/update-prompt-20261021/update-prompt-plain-light.png
 !outputs/update-prompt-20261021/panel-subview-desktop-light.png
 !outputs/update-prompt-20261021/panel-editor-desktop-light.png
+!outputs/multi-delegation-20261021/
+outputs/multi-delegation-20261021/*
+!outputs/multi-delegation-20261021/multi-delegation-before-desktop-20261021.png
+!outputs/multi-delegation-20261021/multi-delegation-desktop-20261021.png
+!outputs/multi-delegation-20261021/multi-delegation-desktop-open-20261021.png
+!outputs/multi-delegation-20261021/multi-delegation-wide-20261021.png
+!outputs/multi-delegation-20261021/multi-delegation-wide-open-20261021.png
+!outputs/multi-delegation-20261021/multi-delegation-mobile-20261021.png
+!outputs/multi-delegation-20261021/multi-delegation-mobile-open-20261021.png
+!outputs/multi-delegation-20261021/multi-delegation-e2e-20261021.json
+!outputs/multi-delegation-20261021/ia-e2e.json
+!outputs/multi-delegation-20261021/sweep-20261021.json

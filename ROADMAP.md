@@ -18,7 +18,7 @@
 | 自然语言 Routine | 已验证，中文句式有限 | 创建/修改/暂停/恢复/软删除；上海时区、每日/工作日/每周/多时间点/间隔/一次性；[Routine 验收](docs/operations/routine-budget-acceptance.md)。工具准入依赖中文关键词规则，换种说法或英文可能不触发，见下方代码分析。 |
 | 到点执行与恢复 | 已验证 | 运行中的单宿主自动调度、错过周期合并补跑、结果回传与稳定身份；[执行验收](docs/operations/routine-execution-acceptance.md)。从成果创建的计划绑定该成果与冻结/最新资料，执行不读之后的聊天；[来源绑定验收](docs/operations/issue6-routine-source-acceptance.md)（Faux）。不具备关闭宿主后持续运行能力。 |
 | Library 与成果 | 已验证 | UTF-8 文本导入、PDF/DOCX 文档导入（提取文字、保留原文件、可见截断）、版本编辑、冻结快照、原文与回复 Markdown 下载、跨助手成果面板与成果版本链（继续修改）；[最近验收](docs/operations/grokbot-iteration-acceptance.md)。任务只注入最近 6 条、每条 2000 字；没有检索、按页引用、扫描件 OCR、本次附件选择或完整来源核验流程；[文档导入验收](docs/operations/issue5-documents-acceptance.md)（Faux）。 |
-| 主助手协调专业 Bot | 已验证，范围有限 | 明确交办一个已有 Bot，独立子目标、共享预算/取消、结果汇总；真实 GPT-6.1 Sol 已验证。群聊和多目标汇总待接入。 |
+| 主助手协调专业 Bot | 已验证，范围有限 | 明确交办已有 Bot，独立子目标、共享预算/取消、结果汇总；真实 GPT-6.1 Sol 已验证（单个）。一句话最多 3 个、依次执行（R3-02 B1）已离线验证，真实模型两助手协作待做；群聊待接入。 |
 | 联网研究与只读工具 | 已验证（Faux / 本地宿主），真实搜索待验收 | 每 Bot web 开关、SSRF 防御 web_fetch、web_search；[M1 验收](docs/operations/m1-foundation-acceptance.md)。2026-10-21 起可在设置里连接 Tavily 或 Brave（用户自己的密钥，只在本机保存），没连接时模型不再承诺搜索；[联网搜索验收](docs/operations/web-search-acceptance.md)。真实服务需用户提供密钥后验收。 |
 | 天气查询 | 已验证（真实模型） | 所有能用工具的任务都有只读 `weather_forecast`（Open-Meteo，无需 Key，不受 web 开关影响），回答附来源；MiniMax 真实验收通过，追问城市只有离线证据；[天气验收](docs/operations/weather-tool-acceptance.md)。可配置搜索服务与命令执行另行设计。 |
 | 本机命令执行 | 已实现，待真实验收 | `run_command` 在宿主所在的 Mac 上运行 shell 命令；设置为始终允许 / 每次询问（默认）/ 关闭，确认卡只能在这台 Mac 上处理，高风险命令总要确认；每条命令写入 `command_runs` 审计表，强杀后标为“结果未知”且不重跑；Faux、SIGKILL 演练与浏览器渲染证据，真实模型未验证；[本机执行验收](docs/operations/local-computer-acceptance.md)。 |
@@ -184,7 +184,7 @@ flowchart LR
 **用户体验**：“让会议助手整理纪要，再请研究助手核对风险”，主助手展示各自进度、部分失败与最终汇总；用户可以继续进入单个 Bot 聊天。
 
 - **R3-01，P0**：把 `src/bots/delegation.ts` 的稳定 delegationId、deadline、角色/任务 revision、历史结果与 partial 汇总接到主宿主。统一父子身份、预算预留和取消，迁移旧单 Bot 任务仍可读取。交办改为异步：提交后返回 delegationId，用 `check_delegation` / `stop_delegation` 查询或停止，子任务结算事件唤醒父任务，替代工具内轮询。
-- **R3-02，P0**：明确目标的并行/顺序任务。先支持少量有界子任务；锁定共享预算、并发（复用 R1-06）与输入范围，不开启无限递归。期限只表示协调截止，不宣称已发送请求可被撤销。
+- **R3-02，P0**：**B1“顺序交办，最多 3 个”已验证（Faux / 强杀 / 浏览器，2026-10-22）**：一句话点名最多 3 个助手，按顺序执行，后一个拿到前面的结果作参考，每个一张卡，部分失败如实汇总；按助手的幂等键，强杀后不重复交办；见[验收](docs/operations/multi-delegation-acceptance.md)。真实模型两助手协作、为汇总预留请求、并行（B2）与异步交办（R3-01）未做。明确目标的并行/顺序任务。先支持少量有界子任务；锁定共享预算、并发（复用 R1-06）与输入范围，不开启无限递归。期限只表示协调截止，不宣称已发送请求可被撤销。
 - **R3-03，P1**：统一 WorkResult/Artifact schema 与版本入口，区分事实、建议、待核与历史成果；旧 revision 不覆盖新成果。主助手汇总的关键结论能定位原子结果和来源。
 - **R3-04，P2**：在上述协议稳定后增加多 Bot 会话界面与参与者管理；成员可见性不自动等于全部聊天/工具授权。
 
