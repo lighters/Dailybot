@@ -396,3 +396,11 @@ outputs/run-now-20261021/*
 !outputs/run-now-20261021/run-now-e2e-20261021.json
 !outputs/run-now-20261021/ia-e2e.json
 !outputs/run-now-20261021/sweep-20261021.json
+!outputs/details-12px-20261022/
+outputs/details-12px-20261022/*
+!outputs/details-12px-20261022/details-12px-plan-phone-before-after.png
+!outputs/details-12px-20261022/details-12px-details-phone-before-after.png
+!outputs/details-12px-20261022/command-card-phone-before-after.png
+!outputs/details-12px-20261022/command-card-sizes.json
+!outputs/details-12px-20261022/ia-e2e.json
+!outputs/details-12px-20261022/sweep-20261021.json

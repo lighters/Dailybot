@@ -19,6 +19,8 @@
 
 | `7cbd68f` | 新建或改过的计划要等到时间才看得到结果 | — | 计划编辑页“现在运行一次”：马上按已保存的设置跑一次，算作最近一次运行，下次时间不变；聊天写“手动运行 · 计划名 · 运行于 …”（[计划页](../../outputs/run-now-20261021/run-now-plan-desktop-20261021.png)、[手机](../../outputs/run-now-20261021/run-now-plan-phone-20261021.png)、[聊天](../../outputs/run-now-20261021/run-now-chat-desktop-20261021.png)，[JSON](../../outputs/run-now-20261021/run-now-e2e-20261021.json)）；一次性计划、上一次还没结束时不可用 |
 
+另有样式整理：助手详情（含计划、记忆、资料表单和聊天里的命令卡）的 32 处 11px 改为 12px（`--font-caption`），条目标题升到 13px；前后对照：[计划页](../../outputs/details-12px-20261022/details-12px-plan-phone-before-after.png)、[详情](../../outputs/details-12px-20261022/details-12px-details-phone-before-after.png)、[命令卡](../../outputs/details-12px-20261022/command-card-phone-before-after.png)（左改前、右改后）。
+
 另有 `3027344`（refactor）：七个工具 schema 的 `instruction` 长度限制改为引用 `INSTRUCTION_LIMITS`，行为不变。
 
 ## 验证
