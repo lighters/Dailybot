@@ -8,7 +8,9 @@ const page = new URL('../../docs/design/directions/c3-result-actions.html', impo
 const browser = await chromium.launch({ executablePath: process.env.DAILYBOT_E2E_CHROME });
 const shots = [];
 for (const variant of ['now', 'more', 'intent', 'hover']) {
-  for (const [name, width] of [['desktop', 1280], ['phone', 375]]) shots.push([`${variant}-${name}`, `?variant=${variant}`, width, 'light']);
+  for (const [name, width] of [['desktop', 1280], ['phone', 375]]) {
+    shots.push([`${variant}-${name}`, `?variant=${variant}`, width, 'light']);
+  }
 }
 shots.push(['more-menu-desktop', '?variant=more&menu=1', 1280, 'light']);
 shots.push(['more-menu-phone', '?variant=more&menu=1', 375, 'light']);
