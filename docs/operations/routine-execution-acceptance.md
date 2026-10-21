@@ -44,3 +44,14 @@
 - `outputs/routine-execution-desktop-20261013.png`、`outputs/routine-execution-mobile-20261013.png`：最终双端结果。
 
 复现真实恢复演练使用 `scripts/routine-live-host.ts --live <stage> <专用测试BotID>`。允许阶段afterRoutineAdmission、afterConversation、beforeProjection、afterModelResponseHeaders；这是专用演练入口，正常启动不安装停止屏障。先停原宿主，始终复用同一个数据目录；停在边界后SIGKILL，再正常启动。禁止把演练停机当成常规用户操作。
+
+## 连续失败自动暂停（2026-10-22）
+
+同一版本的计划连续 3 次没有完成（失败，或成功但回复为空），下一次到点时不再运行，计划暂停并写明“连续 3 次没有完成，计划已暂停；打开最近一次运行查看原因，处理后再恢复”。恢复或修改计划会让版本号加一，计数重新开始；被取消的运行不计入。做法参照 Cue 的定时任务（连续 3 次失败自动暂停），见[调研](../research/2026-10-22-scheduled-runs.md)。
+
+- 测试：`tests/routine-failures.test.ts`。两次失败后定时运行照常开始；第三次失败后下一次到点暂停、不开始新运行；恢复后再次运行。中间有一次成功或取消时不暂停。另有 `tests/notification-ui.test.ts`：暂停的计划显示它自己的原因，不再显示笼统的“上次运行未完成”。
+- 隔离宿主：`scripts/e2e/seed-routine-failures.mts` 预置一个连续失败 3 次的计划。`e2e-routine-failures.mjs` 在 1280、1920、375 三个宽度下，都在助手详情的计划行读到暂停原因，无横向滚动、无页面错误；证据在 `outputs/routine-failures-20261022/`。
+- 三个问题：没有新增控件，不会有两个控件去同一处。原因文字与计划状态（已暂停）一致。用的是同一套 `panel-row-warning` 样式，与截止日期、技能已归档的提示一致。
+- 限制：
+  - 夜里连续 3 次网络中断也会让计划暂停，与 Cue 一致；恢复只需打开开关。
+  - 暂停本身不另发通知，第三次“未完成”的通知已经发出。

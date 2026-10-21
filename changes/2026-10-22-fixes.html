@@ -121,6 +121,17 @@
     <p class="meta">验收记录：<a href="../docs/operations/nightly-fixes-20261021-acceptance.md">docs/operations/nightly-fixes-20261021-acceptance.md</a>；截图来自隔离数据目录与模拟模型。</p>
   </section>
   <section>
+    <h2>一直失败的计划会先停下</h2>
+    <ul>
+      <li>同一个计划连续 3 次没有完成（比如资料来源读不到了），下一次到点就不再运行，计划自动暂停，并在助手详情里写明原因和怎么恢复。</li>
+      <li>处理好后打开开关或修改计划，就重新开始计数；中间有一次成功或你手动取消的运行都不算连续失败。</li>
+    </ul>
+    <figure>
+      <img src="../outputs/routine-failures-20261022/routine-failures-phone-20261022.png" alt="助手详情里暂停的计划写明连续 3 次没有完成" style="max-width: 375px">
+      <figcaption>助手详情 → 计划（375 宽）</figcaption>
+    </figure>
+  </section>
+  <section>
     <h2>聊天长了也不变慢</h2>
     <ul>
       <li>助手查“我们以前聊过什么”时，直接在数据库里找，只取最新的 8 条，不再把整段聊天读出来再翻。</li>
