@@ -239,3 +239,19 @@ test('模型把同一个助手写了两次：整次交办被拒绝，不开始�
   expect(JSON.parse(toolResult)).toEqual({ rejected: true, reason: '同一个助手在一次交办里只能出现一次' });
   expect(app.tasks.children(request.taskId)).toEqual([]);
 });
+
+test('交办卡里某项内容无效时整张卡失败，前面的也不发', async () => {
+  app = await openApplication({ dataDir: join(dir, 'app'), delayMs: 60_000 });
+  const lead = app.bots.list().find(bot => bot.isMain)!;
+  const meeting = app.bots.create({ name: '会议助手', purpose: '整理会议纪要' }, 'bot-meeting').bot;
+  const research = app.bots.create({ name: '研究助手', purpose: '核对风险' }, 'bot-research').bot;
+  const request = app.tasks.send(lead.botId, '会议助手和研究助手分头看看这份材料', 'multi-invalid');
+  const card = app.proposals.create({
+    runId: request.runId, taskId: request.taskId, botId: lead.botId, tool: 'delegate_to_bot',
+    args: { delegations: [{ botId: meeting.botId, objective: '整理纪要' }, { botId: research.botId, objective: '' }] },
+    instruction: '会议助手和研究助手分头看看这份材料',
+    summary: '交给「会议助手」：整理纪要；交给「研究助手」：',
+  });
+  expect(app.proposals.confirm(card.proposalId, 'confirm-invalid')).toMatchObject({ status: 'failed' });
+  expect(app.tasks.list(meeting.botId)).toEqual([]);
+});

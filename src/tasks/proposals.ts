@@ -152,7 +152,19 @@ export class ProposalService {
       if (proposal.status === 'confirmed') return proposal;
       throw new AppError(`提议已处于 ${proposal.status} 状态，无法确认`, 409);
     }
+    try {
+      return this.apply(proposal);
+    } catch (err) {
+      // A card that can never apply (gone, conflicting, invalid) says why instead of staying pending; one whose
+      // assistant is archived can apply again once it is restored, so it waits.
+      const owner = this.bots?.list().find(bot => bot.botId === proposal.botId);
+      const waitsForRestore = owner !== undefined && owner.status !== 'active';
+      if (!(err instanceof AppError) || ![400, 404, 409].includes(err.statusCode) || waitsForRestore) throw err;
+      return this.fail(proposal, err.message);
+    }
+  }
 
+  private apply(proposal: ActionProposal): ActionProposal {
     // Writes to outside services are sent by the external action service, which records an intent first.
     if (proposal.tool === 'connector_write') throw new AppError('外部写入需通过外部动作确认', 409);
     let result: ActionProposal['result'];
@@ -262,6 +274,8 @@ export class ProposalService {
       const active = new Set(bots.list().filter(bot => bot.status === 'active').map(bot => bot.botId));
       const unavailable = targets.find(({ botId }) => !active.has(botId));
       if (unavailable) return this.fail(proposal, '有助手已归档或不存在，请重新发起交办');
+      // Every message is checked before the first is sent, so a card never fails after sending part of it.
+      for (const { objective } of targets) text(objective, '消息', 8000);
       // Confirmed handoffs are ordinary messages to each assistant: they run side by side, not one after another.
       const sent = targets.map(({ botId, objective }, index) => {
         const targetBot = bots.get(botId);
