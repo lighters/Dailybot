@@ -17,7 +17,7 @@ import { deliverableTitle, type Deliverable, type DeliverableListing } from '../
 import { ResultsPanel, type ResultFilters } from './ResultsPanel';
 import { ResultReview } from './ResultReview';
 import { InboxPanel } from './InboxPanel';
-import type { InboxItem } from '../../src/contracts/inbox';
+import type { InboxItem, UpcomingPlan } from '../../src/contracts/inbox';
 import { linkNeedsWeb } from './capability-view';
 import { Sidebar } from './Sidebar';
 import { ErrorBanner, isConnectionError } from './ErrorBanner';
@@ -90,6 +90,7 @@ export function App() {
   const [revision, setRevision] = useState<Deliverable>();
   const [results, setResults] = useState<DeliverableListing[]>([]);
   const [inbox, setInbox] = useState<InboxItem[]>([]);
+  const [upcoming, setUpcoming] = useState<UpcomingPlan[]>([]);
   const [resultsQuery, setResultsQuery] = useState('');
   const [resultsFilter, setResultsFilter] = useState<ResultFilters>({ botId: '', from: '', to: '' });
   const resultsRequest = useRef(0);
@@ -507,7 +508,10 @@ export function App() {
   }
   async function loadInbox() {
     try {
-      setInbox((await api<{ items: InboxItem[] }>('/api/inbox')).items);
+      const loaded = await api<{ items: InboxItem[]; upcoming: UpcomingPlan[] }>('/api/inbox');
+      setInbox(loaded.items);
+      // A host from before this list sends none.
+      setUpcoming(loaded.upcoming ?? []);
     } catch (e) {
       setError((e as Error).message);
     }
@@ -961,7 +965,7 @@ export function App() {
       >
         {panel === 'results' ? (
           <>
-          <InboxPanel items={inbox} bots={bots} onOpen={openResult} />
+          <InboxPanel items={inbox} upcoming={upcoming} bots={bots} onOpen={openResult} />
           <ResultsPanel
             deliverables={results}
             query={resultsQuery}

@@ -827,6 +827,13 @@ button:hover:not(:disabled){background-color:var(--surface-2)}
 /* Read by screen readers, not shown. */
 .visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .inbox-failed{color:var(--danger-text)}
+/* What runs next, above what ran: plain lines, not entries, so nothing here competes with the results. */
+.inbox-upcoming{padding:0 0 10px;border-bottom:1px solid var(--line)}
+.inbox-upcoming h4{margin:0 0 6px;font-size:var(--font-caption);font-weight:600;color:var(--text-secondary)}
+.inbox-upcoming ul{list-style:none;margin:0;padding:0;display:grid;gap:4px}
+.inbox-upcoming li{display:flex;justify-content:space-between;gap:12px;font-size:var(--font-caption);color:var(--text-secondary)}
+.inbox-upcoming li span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.inbox-upcoming time{flex-shrink:0;font-variant-numeric:tabular-nums}
 /* Question card: the bot is waiting on the user, so it reads as a request, not a status line. */
 .question-card{margin-top:12px;border:1px solid var(--accent-line);border-radius:var(--radius-m);background:var(--bg);
   padding:12px 14px;display:grid;gap:10px;box-shadow:var(--shadow-card)}

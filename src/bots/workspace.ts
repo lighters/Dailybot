@@ -3,6 +3,7 @@ import { LIBRARY_FULL_MESSAGE, LIBRARY_MAX_NOTES, LIBRARY_PREVIEW_CHARACTERS } f
 import { hostname } from 'node:os';
 import { AppError, text, type LibraryDocument, type RoutineSource, type TaskRecord } from '../contracts/domain.js';
 import type { Skill } from '../contracts/skills.js';
+import { UPCOMING_PLANS, type UpcomingPlan } from '../contracts/inbox.js';
 import { ProductStore } from '../storage/product-store.js';
 import type { TaskService } from '../tasks/service.js';
 import { describeSchedule, nextOccurrence, untilEnds, validateSchedule, type RoutineSchedule } from '../routines/schedule.js';
@@ -251,6 +252,19 @@ export class WorkspaceService {
     };
     this.store.put('bot-routine', id, next); return next;
   }
+  /** The next runs of every assistant's active plans, soonest first. */
+  upcomingPlans(): UpcomingPlan[] {
+    // Plans of every assistant are wanted, so the kind is read once and filtered here.
+    const plans = this.store.list<BotRoutine>('bot-routine');
+    // Looked up from the list rather than one by one, so a plan left behind by a missing assistant cannot fail the inbox.
+    const active = new Set(this.bots.list().filter(bot => bot.status === 'active').map(bot => bot.botId));
+    return plans
+      .filter(plan => !plan.deleted && !plan.paused && Number.isFinite(Date.parse(plan.nextRunAt ?? '')) && active.has(plan.botId))
+      .sort((a, b) => Date.parse(a.nextRunAt!) - Date.parse(b.nextRunAt!))
+      .slice(0, UPCOMING_PLANS)
+      .map(plan => ({ botId: plan.botId, routineId: plan.id, routineName: plan.name, at: plan.nextRunAt! }));
+  }
+
   /**
    * The plan's last runs at this revision all ended without a reply. Resuming or editing the plan bumps its revision,
    * so the count starts again; cancelled runs say nothing about whether the plan works and are skipped. Only the
