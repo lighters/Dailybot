@@ -404,3 +404,10 @@ outputs/details-12px-20261022/*
 !outputs/details-12px-20261022/command-card-sizes.json
 !outputs/details-12px-20261022/ia-e2e.json
 !outputs/details-12px-20261022/sweep-20261021.json
+!outputs/chat-12px-20261022/
+outputs/chat-12px-20261022/*
+!outputs/chat-12px-20261022/chat-12px-sweep-chat-desktop-before-after.png
+!outputs/chat-12px-20261022/chat-12px-sweep-chat-phone-before-after.png
+!outputs/chat-12px-20261022/chat-12px-multi-delegation-mobile-20261021-before-after.png
+!outputs/chat-12px-20261022/ia-e2e.json
+!outputs/chat-12px-20261022/sweep-20261021.json
