@@ -17,7 +17,7 @@ const d = await page({ width: 1280, height: 720 });
 await d.goto(base);
 await d.waitForSelector('.bot-item');
 // 1. Backfilled result from the seed: the results panel lists it across Bots.
-await d.click('button[title="成果"]');
+await d.click('.rail-results');
 await d.waitForSelector('.results-panel');
 results.panel = await d.$$eval('.result-entry', (els) => els.map((e) => e.textContent));
 await d.screenshot({ path: `${out}/results-panel-desktop-20261018.png` });
@@ -40,11 +40,13 @@ for (let i = 0; i < 40; i++) {
   if (run && run.status === 'succeeded') break;
   await d.waitForTimeout(500);
 }
+// /chat lists tasks without model-only contexts and note text (presentChatTask); the task itself has them.
+const runFull = run ? await (await fetch(`${base}/api/tasks/${run.taskId}`)).json() : undefined;
 results.task = {
   status: run?.status,
   revisionOf: run?.revisionOf,
-  sourceTask: run?.sourceContext?.taskId,
-  materials: run?.sourceContext?.materials,
+  sourceTask: runFull?.sourceContext?.taskId,
+  materials: runFull?.sourceContext?.materials,
 };
 const list = (await (await fetch(`${base}/api/deliverables`)).json()).deliverables;
 results.versions = list
@@ -55,14 +57,15 @@ results.chipAfterSend = (await d.$('.revision-chip')) === null;
 results.cardsWithVersion = await d.$$eval('.deliverable-version', (els) => els.map((e) => e.textContent));
 await d.screenshot({ path: `${out}/results-revision-desktop-20261018.png` });
 // 4. Search in the panel.
-await d.click('button[title="成果"]');
+await d.click('.rail-results');
 await d.waitForSelector('.results-search');
 await d.fill('.results-search', '不存在的');
 results.searchMiss = await d.$eval('.results-panel', (e) => e.textContent.includes('没有匹配的成果'));
 const m = await page({ width: 375, height: 812 });
 await m.goto(base);
 await m.waitForSelector('.bot-item');
-await m.click('button[title="成果"]');
+await m.click('.mobile-menu');
+await m.click('.rail-results');
 await m.waitForSelector('.results-panel');
 await m.waitForTimeout(300);
 await m.screenshot({ path: `${out}/results-panel-mobile-20261018.png` });

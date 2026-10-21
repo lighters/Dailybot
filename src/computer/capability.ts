@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import { existsSync, realpathSync } from 'node:fs';
 import { isAbsolute, join, normalize, resolve } from 'node:path';
 import { AppError, type TaskRecord } from '../contracts/domain.js';
@@ -10,10 +10,10 @@ import type { ExecutorPort } from './executor.js';
 import { flagCommand, type RiskPaths } from './risk.js';
 import { readComputerSettings, updateComputerSettings } from './settings.js';
 
-export const COMMANDS_PER_RUN = 8;
+const COMMANDS_PER_RUN = 8;
 export const UNATTENDED_APPROVAL_MS = 600_000;
-const COMMAND_MAX_LENGTH = 4_000;
-const REASON_MAX_LENGTH = 200;
+export const COMMAND_MAX_LENGTH = 4_000;
+export const REASON_MAX_LENGTH = 200;
 const CALL_NAME = 'computer.command';
 const ID_LENGTH = 22;
 /** Control, zero-width and bidi characters could hide part of a command from the person approving it. */
@@ -21,7 +21,7 @@ const INVISIBLE = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u200b-\u200f\u202a-\
 /** `ps` reports start times to the second; a recorded pid is ours only if it started this close to the row. */
 const PROCESS_START_TOLERANCE_MS = 2_000;
 
-export const COMMAND_ERRORS = {
+const COMMAND_ERRORS = {
   off: '本机执行已关闭，可在设置 → 电脑中打开',
   cwd: '工作目录必须在你的主目录内',
   limit: '本次任务的命令次数已用完',
@@ -46,7 +46,7 @@ export interface CommandToolResult {
   error?: string;
 }
 
-export interface ComputerDependencies {
+interface ComputerDependencies {
   store: ProductStore;
   tasks: { get(id: string): TaskRecord };
   executor: ExecutorPort;
@@ -155,7 +155,7 @@ export class ComputerCapability {
     const run = this.deps.store.transaction(() => {
       this.deps.store.db
         .prepare('INSERT INTO capability_calls(id, run_id, name, status, created_at) VALUES (?, ?, ?, ?, ?)')
-        .run(randomUUID(), task.runId, CALL_NAME, 'started', now.toISOString());
+        .run(id, task.runId, CALL_NAME, 'started', now.toISOString());
       return this.commands.insertOnce({
         id,
         taskId: task.taskId,
@@ -253,6 +253,7 @@ export class ComputerCapability {
 
   private changed(run: Pick<CommandRun, 'id' | 'botId' | 'taskId'>) {
     const current = this.commands.get(run.id);
+    if (current && TERMINAL_STATUSES.includes(current.status)) this.settleCall(current);
     this.deps.store.appendEvent({
       type: 'command.updated',
       botId: this.chatBotId(run),
@@ -299,7 +300,6 @@ export class ComputerCapability {
         output: result.startFailed ? COMMAND_ERRORS.startFailed : result.output,
         outputTruncated: result.outputTruncated,
       });
-      this.settleCall(run, status);
       this.changed(run);
     });
     this.queue = work.catch(() => undefined);
@@ -309,13 +309,22 @@ export class ComputerCapability {
     });
   }
 
-  private settleCall(run: CommandRun, status: CommandStatus) {
+  private settleCall(run: CommandRun) {
+    const status = run.status === 'succeeded' ? 'succeeded' : 'failed';
+    const own = this.deps.store.db.prepare('SELECT 1 FROM capability_calls WHERE id = ?').get(run.id);
+    if (own) {
+      this.deps.store.db.prepare("UPDATE capability_calls SET status = ? WHERE id = ? AND status = 'started'").run(status, run.id);
+      return;
+    }
+    // Rows written before calls took the command id carry a random id; settle the oldest such row of this run.
     this.deps.store.db
       .prepare(
         `UPDATE capability_calls SET status = ? WHERE id = (
-          SELECT id FROM capability_calls WHERE run_id = ? AND name = ? AND status = 'started' ORDER BY created_at LIMIT 1)`
+          SELECT id FROM capability_calls
+          WHERE run_id = ? AND name = ? AND status = 'started' AND id NOT IN (SELECT id FROM command_runs)
+          ORDER BY created_at LIMIT 1)`
       )
-      .run(status === 'succeeded' ? 'succeeded' : 'failed', run.runId, CALL_NAME);
+      .run(status, run.runId, CALL_NAME);
   }
 
   private cancel(id: string) {
@@ -391,7 +400,6 @@ export class ComputerCapability {
         }
       }
       if (this.commands.transition(run.id, ['running'], 'outcome_unknown', { finishedAt: new Date().toISOString() })) {
-        this.settleCall(run, 'outcome_unknown');
         this.changed(run);
       }
     }

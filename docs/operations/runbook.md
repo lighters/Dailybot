@@ -37,6 +37,13 @@
 
 OAuth 本地回调使用 `127.0.0.1:1455`，需保持该端口空闲。服务优先使用现有 HTTP/HTTPS 代理环境变量；macOS 未设置时读取已启用的系统代理，本机应用和回调流量直连，不修改系统配置。真实连接使用 SSE、90 秒超时与低推理强度。
 
+## 联网搜索
+
+- 设置 → 连接 → 联网搜索：选 Tavily 或 Brave Search，填自己的密钥，“验证并连接”会试搜一次（消耗 1 次额度）。只能在运行宿主的这台电脑上填写；密钥存在数据目录的 `search-credentials.json`（0600），接口不返回密钥。
+- 同一时间一个服务，连接另一个会替换当前的。断开或连接只影响**新的**对话；已经开始的任务保留开始时的工具，断开后它的搜索会返回不可用。
+- 每个任务最多 4 次搜索、8 次网页读取（`src/capabilities/web.ts`）；另有每日搜索上限，默认 50 次（上海时间自然日，0–1000 可在设置里改），已发出或中断的搜索都计入，没连接服务时被拒绝的不计入。
+- 用 `DAILYBOT_SEARCH_PROVIDER` 指定了搜索服务（例如开发用的 `faux`）时，设置里不接受密钥并写明原因。
+
 ## 持久化与恢复
 
 - `product.sqlite`：Bot、消息、Task、Outbox 和调用预算账本。
@@ -87,7 +94,7 @@ pnpm build
 pnpm service install            # 可加 --lan 监听 0.0.0.0；默认只监听 127.0.0.1
 ```
 
-`install` 依次检查：已运行 `pnpm build`、Node 24.19+、端口 4317 空闲（或已由本服务占用）、数据目录没有被其他宿主占用，然后写入服务定义并启动。已安装且配置相同时不做改动，配置不同时重写并重启。服务定义只包含 Node 路径、仓库路径、`DAILYBOT_DATA_DIR`、`DAILYBOT_PORT`、`DAILYBOT_BIND_HOST`，不含任何凭据。
+`install` 依次检查：已运行 `pnpm build`、Node 24.19+、可用端口、数据目录没有被其他宿主占用，然后写入服务定义并启动。端口优先沿用服务定义里已有的端口，否则用 4317；被占用时（例如同一台 Mac 上另一个 macOS 用户的 Dailybot）依次尝试 4319–4336（跳过 `pnpm dev` 的 4318），实际端口写入服务定义并由 `pnpm service status` 显示，桌面客户端按状态里的端口打开。已安装且配置相同时不做改动，配置不同时重写并重启。服务定义只包含 Node 路径、仓库路径、`DAILYBOT_DATA_DIR`、`DAILYBOT_PORT`、`DAILYBOT_BIND_HOST`，不含任何凭据。
 
 两份数据互相独立：
 
@@ -144,7 +151,8 @@ pnpm service restart
 
 ### 常见错误
 
-- 端口 4317 已被其他程序占用：停止手动运行的 `pnpm start` 或其他占用者后重试（`lsof -nP -iTCP:4317 -sTCP:LISTEN` 可查占用进程）。
+- `pnpm service status` 的问题里出现“这个端口上运行的是另一个 Dailybot”：端口上的宿主不属于这个安装（常见于同一台 Mac 的另一个用户），状态不会把它当成自己的，桌面客户端也不会打开它；再运行一次 `pnpm service install`（或重新打开客户端）会换到空闲端口。
+- 端口 4317–4336 都已被其他程序占用：停止手动运行的 `pnpm start` 或其他占用者后重试（`lsof -nP -iTCP:4317 -sTCP:LISTEN` 可查占用进程）。只有部分端口被占时，安装与启动会自动改用下一个空闲端口，并在输出里写明端口从几改为几。
 - Dailybot 数据目录已由另一个宿主占用：有别的 Dailybot 进程正在使用服务数据目录，先停止它；不要手工删除 `host-lock.sqlite`。
 - 请先停止正在使用 .dailybot 的 pnpm dev：复制开发数据时源目录被 `pnpm dev` 持有，停止后重试，或传 `--no-import`。
 - 服务定义中的路径已失效：升级或删除 Node、移动仓库目录后出现在 `status` 的“问题”中，在新位置重新运行 `pnpm service install`。
@@ -196,7 +204,7 @@ pnpm build && pnpm payload && pnpm tauri build
 
 ### 更新流程
 
-客户端启动时检查一次，之后每 6 小时检查一次；发现新版本弹出“更新 Dailybot”，选“稍后”只关闭自动弹窗，菜单栏仍可手动更新。选“立即更新”后依次：下载并校验签名 → 停止服务 → 复制数据目录快照 → 保存当前应用 → 替换应用并重启 → 新版本启动服务，60 秒内健康检查通过且版本等于目标版本才算成功。更新成功或回退完成后都只保留最近 3 份快照；`pending-update.json` 指向的快照任何时候都不会被清理，记录文件损坏时不清理任何快照。
+客户端启动时检查一次，之后每 6 小时检查一次；发现新版本打开应用内窗口“更新 Dailybot”（列出这一版新增的更新记录页，窗口打不开时退回系统对话框；说明由 `scripts/release/notes.ts` 从 `changes/index.html` 生成），选“稍后”只关闭自动弹窗，菜单栏仍可手动更新。选“立即更新”后依次：下载并校验签名 → 停止服务 → 复制数据目录快照 → 保存当前应用 → 替换应用并重启 → 新版本启动服务，60 秒内健康检查通过且版本等于目标版本才算成功。更新成功或回退完成后都只保留最近 3 份快照；`pending-update.json` 指向的快照任何时候都不会被清理，记录文件损坏时不清理任何快照。
 
 点“立即更新”后打开“更新 Dailybot”小窗口（应用内的本地页面，远端界面没有 IPC 权限），用进度条和逐行步骤显示：下载更新（x / y MB，百分比；服务器没有给出大小时显示已下载的 MB 和不定进度条）→ 校验签名 → 停止后台服务 → 备份数据 → 安装新版本 → 重新启动，完成的步骤打勾。菜单栏更新状态行同步显示“正在更新：下载 42%”等，点它可以重新打开这个窗口；关闭窗口不会中断更新。
 
@@ -260,12 +268,13 @@ pnpm build && pnpm payload && pnpm tauri build
 - 当前分支是 `main`，工作区干净，HEAD 已推送到 `origin/main`。
 - `gh` 已登录且能访问 `lighters/Dailybot`。
 - Keychain 中有发布签名私钥。
+- 本次发布含界面改动时，`scripts/e2e/e2e-ia.mjs` 与 `e2e-sweep.mjs` 已在隔离宿主上通过，三个宽度的截图已写入验收记录（AGENTS.md「界面改动」）。脚本不检查这一条，由发布者确认。
 
 ### 脚本做什么
 
 1. `pnpm check` 与 `cargo test`（`desktop/src-tauri`）。
 2. 按远端 tag 计算版本；`pnpm build`、`pnpm payload` 注入 `DAILYBOT_VERSION`；`pnpm tauri build` 生成 DMG、`Dailybot.app.tar.gz` 及 `.sig`。应用用 `security find-identity -v -p codesigning` 中名为“Dailybot Local Signing”的受信任证书签名；找不到时打印警告并退回 ad-hoc 签名，发布照常进行。
-3. 打 tag 并推送，创建草稿 Release（说明取自上次 tag 以来的提交标题和当日 `changes/` 页面链接），上传三个资产，再上传指向压缩包的 `latest.json`，最后发布。草稿不会被客户端看到，所以半完成的发布不会触发更新。
+3. 打 tag 并推送，创建草稿 Release（说明取自上次 tag 以来的提交标题和当日 `changes/` 页面链接），逐个上传三个资产（单个资产上传中断时只重传它，最多 3 次，`--clobber` 覆盖残留），再上传指向压缩包的 `latest.json`，最后发布。草稿不会被客户端看到，所以半完成的发布不会触发更新。
 4. 读回 `releases/latest`，核对资产齐全且远端 tag 指向发布时的 HEAD。
 
 发布过程出错时，只清理自己创建的草稿 Release 与 tag；Release 已是“已发布”或状态未知时不删除，请手动核对。
@@ -332,11 +341,30 @@ codesign -dvv /Applications/Dailybot.app
 
 Library 在新任务中提供最近六条资料，每条最多 2000 字，作为参考背景而非工具权限。删除资料不改变已经提交的任务快照。计划支持固定间隔（5 分钟至 30 天）、每天、工作日、指定星期、多时间点和一次性提醒；重启后错过的多个周期合并为一次待执行任务；通过稳定发生标识防止重复提交。归档时不再触发新计划，恢复时检查计划暂停状态。计划可在聊天中自然语言创建、查看、暂停、恢复、修改和软删除。当前仅支持上海时区，没有 Webhook 或桌面操作自动化；文件导入仅支持本地 UTF-8 文本。宿主持续运行且保持唤醒时才能定时触发。
 
+## 离线回归集（录制的真实模型回合）
+
+`tests/real-model-turns.test.ts` 把验收时真实模型实际发出的工具调用和回复用 Faux 回放，`pnpm test` 中运行，不发出模型请求。增加一条用例：
+
+1. 在验收用的隔离数据目录里找到该任务：`runtime.sqlite` 的 `entries` 表按 `conversation_id` 记录模型消息；工具调用在 `toolCall` 的 `name` 与 `arguments`，最终回复在 `text`。
+2. 在 `tests/fixtures/real-model-turns.json` 增加一项：`prompt` 为用户原话，`turns` 按顺序写 `{ "tool", "args" }` 或 `{ "text" }`；相对时间写 `{{in:2m}}`；资料或执行设置写在 `setup`。
+3. `expect` 只写用户可见或持久的结果：工具结果（executed / proposed / rejected）、步骤、提议卡、计划动作、是否成果、回复与指令里应有或不应有的文字。
+4. 只录合成资料；不录个人聊天、凭据或真实业务内容。
+
+## 连接器（GitHub / Gitee）
+
+- **连接**：设置 → 连接 → GitHub / Gitee → 连接，填入你在对方网站创建的个人令牌。令牌只能在运行 Dailybot 的这台电脑上填写（局域网设备会被拒绝），先经对方服务校验，通过后才保存到数据目录的 `connector-credentials.json`（0600），不出现在聊天、模型输入、日志和事件里。“断开”删除令牌、连接状态和所有助手的仓库授权。
+- **权限**：GitHub 用细粒度令牌，Metadata / Contents / Pull requests 只读，Issues 读写（只读时写入会被拒）；Gitee 勾选 `user_info`、`projects`、`pull_requests`、`issues`。权限不够时返回“令牌缺少这类数据的权限”，到对方网站补权限即可，不用重新连接。令牌失效（401）后状态变为“令牌已失效”，重新填写。
+- **授权仓库**：助手详情 → 工作应用 → 选择仓库。只能选令牌看得到的仓库；新任务提交时冻结授权，撤销后进行中的任务下一次读写也会被拒。换成另一个账号的令牌会清空旧授权。
+- **写入**：新建 issue、评论只会生成确认卡，点“确认发送”后才发送一次；卡上显示“已发送”和链接、发送失败原因，或“结果待核对”。结果不确定时不会自动重发：宿主启动时和点“核对结果”时按正文里的隐藏标记读回，确定没有发出去后（至少过 60 秒）才显示“未发送”。
+- **迁移环境**：连接器令牌与安装记录不随环境迁移，迁移后重新连接。
+
 ## 资料、交办与成果
 
 Library 可导入 `.txt/.md/.csv`，限 UTF-8、64 KiB 和 12,000 字内；导入后可以编辑版本、下载原文。任务保存提交时的资料版本，后续编辑/删除不改变旧任务。导入保留 BOM 与原有换行；二进制或无效 UTF-8 会被拒绝。
 
 在 Daily 主助手输入“让「会议助手」负责：根据资料整理待办”，或打开输入框上方“交给 Bot”，选择一个已有助手。名称必须唯一且仍有效；多行目标和约束保留。专业助手只收到当前目标和本次资料快照，不继承主助手旧聊天，不递归交办。卡片区分专业执行与主助手汇总，支持进入独立聊天查看结果。
+
+成果卡上的“存入资料”把成果存为这个助手的一条资料（`POST /api/bots/:id/library/from-result`，重复保存不产生副本）。助手要写资料时只能生成“资料草稿”卡（`library_write`），用户点“保存到资料”才写入；更新以任务资料快照的版本为基准，用户期间改过就不覆盖。设置 → 技能维护账号级技能库，助手详情里逐个启用；任务提交时冻结已启用技能，模型用 `use_skill` 读全文。验收：[成果存入资料](result-to-library-acceptance.md)、[资料草稿](library-draft-acceptance.md)、[技能](skills-acceptance.md)。
 
 父子任务共享主任务的请求预算，主助手最后汇总也计入；取消主任务会取消其活动子任务。重启沿用原父子身份。已成功回复可以下载 Markdown，附原始输入快照；下载不调用模型。失败/未完成的任务返回 409，不生成虚假成果。材料本身不是所有模型结论已经核验的证明。
 
@@ -363,6 +391,35 @@ macOS 代理模式下，Pi OAuth 刷新端点也沿用现有系统 curl 传输�
 计划操作提交与聊天回复是独立结果。任务存在 `routineResult` 就显示“计划操作已保存”；回复失败同时显示“聊天回复失败”及原因。点击“重试聊天回复”只根据原回执生成确认文字，创建一个工具集合为空的新持久任务，使用当前模型和预算，不重复修改计划。重复点击合并为同一个待执行任务。原任务的历史失败保留，`replyStatus` 展示补回结果。预算耗尽时先在模型连接面板调整预算；已有计划保存结果不会撤销。
 
 连接诊断仅保存白名单故障代码、连接/流阶段与任务 ID，不保存凭据或响应原文。部分流中断不能保证网络可用，可安全使用回复恢复入口。
+
+## 计划结果的系统通知
+
+计划每次执行结束（完成或失败，取消不算），宿主在同一事务里记一条通知（`records` 表 `notification` 类，id `routine:<taskId>`），Mac 客户端每 5 秒经本机接口领取并用 macOS 通知中心弹出，标题是“助手 · 计划名”，正文是回复前 120 字。点击通知打开 Dailybot 并进入那个助手的聊天。设计见 [计划结果的系统通知](../design/2026-10-20-routine-notifications-design.md)，验收见 [routine-notifications-acceptance.md](routine-notifications-acceptance.md)。
+
+- **四种状态分开记**：计划已保存（Details 的计划卡）、本次已执行（聊天与工作记录）、系统通知（等待客户端 / 已发出 / 未发出 / 可能未发出 / 没有弹出）、是否已查看。计划卡显示“上次结果：…”，设置 → 通知列出最近 5 条。
+- **已查看**：页面可见且有焦点时打开那个助手的聊天（电脑或手机）、在打开的聊天里点击或按键，或点击通知，都算已查看。窗口隐藏时不算。有未查看结果的助手在左栏头像右上角有圆点。
+- **权限**：第一次有结果要弹或点“发送测试通知”时 macOS 才询问。被拒绝时结果记为“未发出（系统通知已关闭）”，只在应用内显示未读；设置 → 通知可打开系统设置。
+- **至多一次**：领取后 2 分钟没有回报（客户端崩溃）记为“可能未发出”，不再重弹；客户端重启不会重复弹出。
+
+| 情况 | 计划 | 系统通知 |
+|---|---|---|
+| 关闭窗口（客户端留在菜单栏） | 照常执行 | 照常弹出 |
+| 退出客户端，后台服务仍运行 | 照常执行，结果进聊天 | 等待客户端；12 小时内重开时补发（超过 3 条合并成一条），更久的只显示未读 |
+| 电脑睡眠或关机 | 不执行；唤醒后错过的只补跑一次 | 补跑的结果弹一次 |
+| 只用手机或浏览器 | 照常执行 | 没有系统通知，只显示未读 |
+| 正在看这个助手的聊天时结果到达 | 照常执行 | 已查看，不再弹出 |
+
+局域网模式下，`/api/notifications/` 下的接口对本机 loopback 请求免配对（客户端没有浏览器 Cookie），写操作仍要同源 `Origin`；手机不能领取或回报。
+
+验收时不要打开会接管 `com.dailybot.host` 的正式客户端。调试构建可设 `DAILYBOT_CLIENT_ATTACH_PORT=<端口>` 连接一个已经运行的隔离宿主，不碰后台服务、不检查更新；配合另一个 bundle id 构建，通知权限也与正式应用分开：
+
+```sh
+DAILYBOT_DATA_DIR=<临时目录> DAILYBOT_PORT=4399 pnpm start
+pnpm tauri build --debug --bundles app --config '{"identifier":"com.dailybot.desktop.acceptance","productName":"Dailybot Acceptance","bundle":{"createUpdaterArtifacts":false}}'
+DAILYBOT_CLIENT_ATTACH_PORT=4399 "desktop/src-tauri/target/debug/bundle/macos/Dailybot Acceptance.app/Contents/MacOS/dailybot-desktop"
+```
+
+未打包运行的二进制没有 bundle id，不能使用通知，设置页显示“不支持系统通知”。
 
 ## Routine 自动执行与恢复
 
@@ -451,3 +508,36 @@ sqlite3 "$GATEWAY_DATA_DIR/gateway.sqlite" ".backup '/var/backups/dailybot-gatew
 - `DELETE /api/models/free`：断开并清除本机令牌，网关不可达时同样可以断开。
 
 免费模型只在自动选型的其他候选都不可用时作为最后兜底。当日用户额度用完后，路由在上海自然日内不再选它；网关暂停或全局额度用完时，路由 15 分钟后重试。验收状态见 [免费模型验收记录](free-model-acceptance.md)，网关尚未部署。
+
+## 聊天接口的体积（2026-10-21）
+
+`GET /api/bots/:id/chat` 列出任务时不带模型才用的上下文（上一版成果、对话摘要、计划与交办上下文、记忆），每篇冻结资料只带标题、版本、截断标记，正文为空并标 `omitted: true`；完整任务用 `GET /api/tasks/:id`。100 个任务、每个 6 篇资料的聊天从每次刷新约 1.49 MB 降到约 0.29 MB。取证脚本要读这些字段时先找到任务，再读 `/api/tasks/:id`。
+
+## 成果选择与导出（2026-10-21）
+
+普通成功回复可保存为成果，也可取消并恢复。取消保留原记录与版本关联，启动回填不会重新展示被取消的成果。
+索引 JSON 新增可选 `excluded`，旧记录缺省为可见；无 SQL schema 迁移。备份/恢复仍需停宿主后复制整个数据目录。
+回退旧代码不需要改库，但旧界面会忽略 `excluded` 而再次列出已取消成果；如需严格恢复旧时点，使用升级前备份。
+新增接口沿用当前工作区 owner 检查，并非多账号登录实现：
+
+- `POST /api/tasks/:id/deliverable`，正文 `{ "saved": true/false }`。只允许成功的普通非撤回回复。
+- `GET /api/deliverables?q=&botId=&from=&to=`，日期为上海自然日，包含两端，先筛选后取 50 项。
+- `GET /api/deliverables/:id` 返回成果、同根且可见的版本元数据与该任务全文。
+
+隔离浏览器检查（先构建；不使用个人数据或真实模型）：
+
+```sh
+pw-local --project /absolute/path/to/Dailybot info
+DAILYBOT_E2E_PLAYWRIGHT=$(pw-local --project /absolute/path/to/Dailybot module-path) \
+  pw-local --project /absolute/path/to/Dailybot node scripts/e2e/e2e-results-workspace.mjs /tmp/dailybot-results-evidence
+```
+
+HTML 下载保留表格与来源文字，使用浏览器打印可另存 PDF；尚无原生 DOCX/PDF 生成。
+
+## 设计 token（2026-10-21）
+
+颜色、字号、间距、圆角、阴影、动效时长的唯一来源是 `web/src/styles.css` 顶部到 `tokens:end` 标记为止的 token 块；规范与 HIG 对照见 [Dailybot 设计系统](https://claude.ai/artifact/FaErZsofzc6EPbvd8nXGeT)（源文件 `docs/design/design-system/project/`，用 Artifact 工具以 `root: docs/design/design-system` 重新发布）。
+
+- 改 token 后运行 `pnpm tokens`：把 token 块原样写到 `desktop/ui/tokens.css`（Mac 客户端三个本地页面 `<link>` 它，深色跟随系统）。`tests/design-tokens.test.ts` 核对这份副本、`docs/design/design-system/project/tokens.json` 的每个值，以及网页样式表里用到的每个 `var(--…)` 都有定义；副本过期时 `pnpm check` 失败。
+- 改 token 或组件样式的截图证据：先 `pnpm build`，在隔离宿主上改前改后各跑一次 `node scripts/e2e/shots-tokens.mjs <目录>`（环境变量见 `scripts/e2e/README.md`），用 `compare -metric AE 前 后 diff.png` 逐像素比对；只改 token 引用时网页截图只允许时间戳不同。
+- 组件的视觉调整按设计系统逐个开 PR，每个先出对比稿，不在 token 提交里顺手改值。

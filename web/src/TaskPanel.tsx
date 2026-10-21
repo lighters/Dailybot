@@ -14,7 +14,7 @@ export function TaskPanel({
   retryingTaskId?: string;
 }) {
   return (
-    <aside className="task-panel">
+    <section className="task-panel">
       <h3>
         工作记录 <span>{tasks.length}</span>
       </h3>
@@ -67,6 +67,6 @@ export function TaskPanel({
           </article>
         ))
       )}
-    </aside>
+    </section>
   );
 }

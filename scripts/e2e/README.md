@@ -29,7 +29,30 @@ kill %1
 | `e2e-attach.mjs` | issue #5 仅本次附件 | `attachments-e2e-*.json` |
 | `e2e-results.mjs` | issue #7 成果面板与版本 | `results-e2e-*.json` |
 | `e2e-memory.mjs` | G10 可控记忆 | `memory-e2e-*.json` |
+| `e2e-notifications.mjs` | issue #11 计划结果通知（参数：宿主地址、botId、输出前缀） | 设置、左栏、计划卡截图与 JSON（stdout） |
+| `e2e-questions.mjs` | R2-08 提问卡（种子：`seed-questions.mts`，参数：桌面种子、输出目录、手机种子） | `question-card-*` 截图 |
+| `e2e-ia.mjs` | 入口清单规则：顶栏只有助手身份，名字开助手详情、左栏“成果”开成果，面板一次一种内容、无页签、一个关闭、子页能返回、再点关闭；1280 / 1920 / 375 三个宽度（参数只有输出目录，失败退出码 1） | `ia-*` 截图与 `ia-e2e.json` |
+| `e2e-inbox.mjs` | R2-10 计划结果收件箱 | `inbox-*` 截图 |
+| `e2e-rail.mjs` | 可展开的助手栏 | `rail-*` 截图 |
+| `e2e-search-settings.mjs` | 联网搜索设置 | `search-settings-*` 截图 |
+| `e2e-presence.mjs` | 在场感：工作时顶栏与左栏头像的环、悬停的一句当前动作、聊天里任务自己的停止、减少动态效果时环不动（宿主：`slow-host.mts`，参数只有输出目录；1280 / 1920 / 375） | `presence-*` 截图与 JSON |
+| `e2e-result-library.mjs` | R2-09 成果存入资料 | `result-library-*` 截图与 JSON |
+| `e2e-library-draft.mjs` | R2-09 助手写资料草稿（种子：`seed-library-draft.mts`） | `library-draft-*` 截图与 JSON |
+| `e2e-skills.mjs` | R2-05 技能：设置里添加、助手详情里启用、下一条任务冻结 | `skills-*` 截图与 JSON |
+| `e2e-skill-draft.mjs` | R2-05 技能草稿卡确认、从 SKILL.md 导入（种子：`seed-skill-draft.mts`） | `skill-draft-*`、`skill-import-*` 截图与 JSON |
+| `e2e-sweep.mjs` | 全部主要界面在桌面与 375px 下的截图，检查横向滚动、小于 11px 的文字、露出的原生文件框和控制台错误 | `sweep-*` 截图与 `sweep-20261021.json` |
+| `e2e-message-actions.mjs` | R1-11 消息动作：桌面悬停、1920 宽度、手机点按后的工具条位置，表情回应、引用回复（输入框条、发出的气泡、任务冻结的引用、模拟回复复述）、更多菜单（复制、撤回只在自己的消息上）、键盘（聚焦显示、Enter 开菜单、Escape 还焦点）；任一规则不满足退出码 1 | `message-actions-*` 截图与 `message-actions-e2e-20261021.json` |
 | `style-dump.mjs` | 12 种状态的计算样式（样式整理前后对比） | 传入的输出文件 |
 | `shots.mjs` | issue #4 方向稿截图（不需要宿主） | `outputs/directions/` |
+| `shots-presence.mjs` | 方向 C 第二步（在场感）方向稿截图：三个方案、1280 / 375 / 1920、悬停、减少动态效果、状态对照板（不需要宿主） | `outputs/presence-20261021/` |
+| `shots-palette.mjs` | 配色方向稿（`docs/design/directions/palette.html`）截图：现状与 A / B / C 三个方案，各有聊天与“色板 + 对比度 + 控件”两页，浅色与深色（不需要宿主；参数只有输出目录） | `outputs/palette-20261021/` |
+| `shots-tokens.mjs` | 设计 token 证据：隔离宿主上的聊天、助手详情、设置在 1280 / 1920 / 375 的浅色与深色截图，以及 Mac 客户端三个本地页（`desktop/ui`，直接从文件系统打开）的浅色与深色；改 token 前后各跑一次比对（参数只有输出目录） | `app-*`、`shell-*` 截图与 `tokens-shots.json` |
 
-每个场景脚本第 1 个参数是 seed 打印的 JSON，第 2 个参数是输出目录。文件名里的日期是写死的（当晚的证据名），复跑会覆盖同名文件。
+每个场景脚本第 1 个参数是 seed 打印的 JSON，第 2 个参数是输出目录；`e2e-ia.mjs` 和 `e2e-sweep.mjs` 是界面改动的提交前检查（AGENTS.md「提交前检查」第 6 条），`e2e-ia.mjs` 只收输出目录，任一规则不满足退出码为 1。文件名里的日期是写死的（当晚的证据名），复跑会覆盖同名文件。
+
+## 成果工作区补全（2026-10-20）
+
+`scripts/e2e/e2e-results-workspace.mjs` 自建临时宿主与数据，不依赖上述 seed 或端口。
+先 `pnpm build`，再按 [runbook 的 pw-local 命令](../../docs/operations/runbook.md#成果选择与导出pr-待合入2026-10-20) 运行。
+使用 Playwright 管理的隔离 Chromium；不设置 `DAILYBOT_E2E_CHROME`，不使用日常 Chrome 的可执行文件或登录资料。
+覆盖手动保存、取消、候选确认、版本对比、HTML 下载、手机布局、焦点、延迟请求、跨助手修改及 SIGKILL 后取消状态。

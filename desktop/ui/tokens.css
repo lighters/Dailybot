@@ -1,0 +1,151 @@
+/* Generated from web/src/styles.css by `pnpm tokens`. Edit the tokens there, never here. */
+/* Design tokens: the one source for the web app, the Mac client's local pages and the design system
+   (docs/design/design-system, published at https://claude.ai/artifact/FaErZsofzc6EPbvd8nXGeT). Everything down to the
+   tokens:end marker is copied verbatim into desktop/ui/tokens.css by `pnpm tokens`; tests/design-tokens.test.ts keeps
+   that copy and the design system's tokens.json equal to this block, so a value changes here and nowhere else. */
+:root{
+  color-scheme:light;
+  /* Color: palette B「薄荷」, chosen 2026-10-21 from docs/design/directions/palette.html. Text tokens read on --bg,
+     --surface and --surface-2; the accent, warn and danger text tokens also on their soft fills. --accent is the mint
+     behind buttons and the user's bubble, with the dark --on-accent on it; --accent-strong is the deeper mint that keeps
+     3:1 on white for rings, switch tracks, dots, focus rings and selected borders. --ink is the dark fill of the hover
+     tip, with --on-ink on it. */
+  --bg:#ffffff;
+  --surface:#f3faf8;
+  --surface-2:#e5f4f0;
+  --surface-3:#d0e9e3;
+  --fill-muted:#9cb4ad;
+  --line:#dbeae6;
+  --line-strong:#b5d1ca;
+  --text:#10221f;
+  --text-2:#3e5551;
+  --text-3:#58706b;
+  --ink:#0b2f2a;
+  --on-ink:#ffffff;
+  --on-accent:#0b2f2a;
+  --accent:#36d6bf;
+  --accent-strong:#139a8c;
+  --accent-text:#0a7a6c;
+  --accent-soft:#dff8f3;
+  --accent-line:#a9eade;
+  --warn:#ffb020;
+  --warn-text:#8a4b00;
+  --warn-soft:#fff4dc;
+  --warn-line:#ffdf9e;
+  --danger:#ff5a4e;
+  --danger-text:#c62828;
+  --danger-soft:#ffecea;
+  --danger-line:#ffc4bf;
+  --text-secondary:var(--text-2);
+  --text-tertiary:var(--text-3);
+  --muted:var(--text-3);
+  /* Type: six sizes and three line heights. 11px is not in the scale; captions move to 12px as components are revised. */
+  --font-caption:12px;
+  --font-footnote:13px;
+  --font-body:14px;
+  --font-headline:16px;
+  --font-title:20px;
+  --font-display:28px;
+  --leading-title:1.3;
+  --leading-ui:1.5;
+  --leading-reading:1.65;
+  /* Space: multiples of 4. */
+  --space-1:4px;
+  --space-2:8px;
+  --space-3:12px;
+  --space-4:16px;
+  --space-5:20px;
+  --space-6:24px;
+  --space-8:32px;
+  /* Radius: code and small marks xs, inputs and chips s, cards in the chat m, panel and settings cards l, bubbles and
+     dialogs xl, the composer 2xl. */
+  --radius-xs:4px;
+  --radius-s:8px;
+  --radius-m:12px;
+  --radius-l:16px;
+  --radius-xl:20px;
+  --radius-2xl:28px;
+  --radius-pill:999px;
+  --radius-circle:50%;
+  /* Shadow: a card at rest, a popover or menu, a modal. */
+  --shadow-card:0 1px 2px #0000000a;
+  --shadow-pop:0 12px 32px #0000001f,0 2px 6px #00000010;
+  --shadow-modal:0 25px 80px #0002;
+  /* Motion: one easing, three durations; the presence ring breathes at --duration-breathe. */
+  --ease-out:cubic-bezier(.2,.8,.2,1);
+  --duration-fast:.12s;
+  --duration-base:.16s;
+  --duration-slow:.2s;
+  --duration-breathe:2.2s;
+  /* Controls: inline icon buttons s, toolbar buttons m, the rail and account buttons l (the touch minimum). */
+  --control-s:28px;
+  --control-m:36px;
+  --control-l:44px;
+  /* Layout. */
+  --rail:72px;
+  --chat-width:760px;
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+  color:var(--text);
+  background:var(--bg);
+  font-synthesis:none;
+}
+/* Dark follows the system unless the account menu pins an appearance (data-theme on <html>). The two blocks hold the
+   same values: CSS cannot share one block between a media query and an attribute selector. */
+@media(prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    color-scheme:dark;
+    --bg:#15201e;
+    --surface:#0f1917;
+    --surface-2:#1f2e2b;
+    --surface-3:#2b3f3b;
+    --fill-muted:#5f7a74;
+    --line:#27403b;
+    --line-strong:#3b5a53;
+    --text:#ecfaf6;
+    --text-2:#c4dcd6;
+    --text-3:#93b0a9;
+    --ink:#2a4a44;
+    --on-accent:#06201c;
+    --accent:#3fe0c8;
+    --accent-strong:#3fe0c8;
+    --accent-text:#74ecd9;
+    --accent-soft:#143a34;
+    --accent-line:#1f6a5e;
+    --warn:#ffb020;
+    --warn-text:#ffcf6a;
+    --warn-soft:#3a2a0c;
+    --warn-line:#5c4314;
+    --danger:#ff6b5b;
+    --danger-text:#ffa196;
+    --danger-soft:#3f1d1b;
+    --danger-line:#66302c;
+  }
+}
+:root[data-theme="dark"]{
+  color-scheme:dark;
+  --bg:#15201e;
+  --surface:#0f1917;
+  --surface-2:#1f2e2b;
+  --surface-3:#2b3f3b;
+  --fill-muted:#5f7a74;
+  --line:#27403b;
+  --line-strong:#3b5a53;
+  --text:#ecfaf6;
+  --text-2:#c4dcd6;
+  --text-3:#93b0a9;
+  --ink:#2a4a44;
+  --on-accent:#06201c;
+  --accent:#3fe0c8;
+  --accent-strong:#3fe0c8;
+  --accent-text:#74ecd9;
+  --accent-soft:#143a34;
+  --accent-line:#1f6a5e;
+  --warn:#ffb020;
+  --warn-text:#ffcf6a;
+  --warn-soft:#3a2a0c;
+  --warn-line:#5c4314;
+  --danger:#ff6b5b;
+  --danger-text:#ffa196;
+  --danger-soft:#3f1d1b;
+  --danger-line:#66302c;
+}

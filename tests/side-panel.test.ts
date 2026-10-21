@@ -15,14 +15,13 @@ const routine = {
 };
 
 describe('side panel', () => {
-  it('has round edit and close buttons and no share action, since there is no assistant export', () => {
-    const html = renderToStaticMarkup(createElement(BotDetails, { bot, tasks: [], onClose() {}, onEdit() {} }));
-    expect(html).toContain('aria-label="编辑助手"');
-    expect(html).toContain('aria-label="关闭详情"');
+  it('ends the assistant page with 最近运行 and offers no share or settings action, which live elsewhere', () => {
+    const html = renderToStaticMarkup(createElement(BotDetails, { bot, tasks: [], onCancelTask() {} }));
     expect(html).not.toContain('分享');
-    // The work log lives in the 工作 drawer and the assistant's settings in its editor, not in the panel.
-    expect(html).not.toContain('工作记录');
+    // The assistant's settings live in its editor; the full work log sits behind 最近运行 (Design.md 入口清单).
     expect(html).not.toContain('助手设置');
+    expect(html).toContain('最近运行');
+    expect(html.lastIndexOf('>最近运行<')).toBeGreaterThan(html.lastIndexOf('>能力<'));
   });
 
   it('shows each routine as a row with a switch that pauses or resumes it', () => {
@@ -36,12 +35,12 @@ describe('side panel', () => {
     expect(paused).toContain('已暂停');
   });
 
-  it('opens a draft from a result in the routine editor instead of the overview', () => {
+  it('opens a draft from a result in the routine editor instead of the page', () => {
     const draft = { name: '周会纪要', prompt: '整理成待办' };
-    const html = renderToStaticMarkup(createElement(BotDetails, { bot, tasks: [], onClose() {}, routineDraft: draft }));
+    const html = renderToStaticMarkup(createElement(BotDetails, { bot, tasks: [], onCancelTask() {}, routineDraft: draft }));
     expect(html).toContain('添加例行任务');
-    expect(html).toContain('aria-label="返回概览"');
-    expect(html).not.toContain('aria-label="编辑助手"');
+    expect(html).toContain('aria-label="返回详情"');
+    expect(html).not.toContain('aria-label="添加例行任务"');
   });
 });
 

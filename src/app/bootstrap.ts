@@ -4,7 +4,13 @@ import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { tryAcquireHostLock } from './host-lock.js';
 import { readBuildInfo } from './build-info.js';
-import { computeHealth } from './health.js';
+import { computeHealth, instanceId } from './health.js';
+import { FileCredentials } from '../models/credentials.js';
+import type { ConnectorPlugin } from '../connectors/framework/contract.js';
+import type { ConnectorFetch } from '../connectors/framework/http.js';
+import { CONNECTOR_CREDENTIALS_FILE, ConnectorService } from '../connectors/framework/service.js';
+import { ExternalActionService } from '../connectors/framework/actions.js';
+import { CONNECTOR_PLUGINS } from '../connectors/plugins/index.js';
 import { ProductStore } from '../storage/product-store.js';
 import { BotService } from '../bots/service.js';
 import { TaskService } from '../tasks/service.js';
@@ -18,16 +24,20 @@ import { LibraryService } from '../bots/library.js';
 import { DeliverableService } from '../tasks/deliverables.js';
 import { HandoffService } from '../tasks/handoff.js';
 import { ProposalService } from '../tasks/proposals.js';
+import { QuestionService } from '../tasks/questions.js';
+import { SkillService } from '../skills/service.js';
 import { MemoryService } from '../bots/memory.js';
 import { BotCapabilityService } from '../bots/capabilities.js';
 import { WebCapability } from '../capabilities/web.js';
 import { searchProviderFromEnv, type SearchProvider } from '../connectors/search.js';
+import { SEARCH_CREDENTIALS_FILE, WebSearchService, type SearchFetch } from '../connectors/web-search.js';
 import { WeatherCapability } from '../capabilities/weather.js';
 import type { WeatherFetch } from '../connectors/weather.js';
 import { SummaryService } from '../bots/summary.js';
 import { ComputerCapability } from '../computer/capability.js';
 import { LocalExecutor } from '../computer/executor.js';
 import type { Provider } from '@earendil-works/pi-ai';
+import { NotificationService } from '../notifications/service.js';
 
 export interface AppOptions {
   dataDir: string;
@@ -35,6 +45,7 @@ export interface AppOptions {
   maxRequests?: number;
   testHooks?: TestHooks;
   searchProvider?: SearchProvider;
+  searchFetch?: SearchFetch;
   /** Test-only replacement for the Open-Meteo HTTP client. */
   weatherFetch?: WeatherFetch;
   /** Test-only fake model providers, registered and routed like the built-in ones. */
@@ -45,12 +56,17 @@ export interface AppOptions {
   computerHome?: string;
   /** Built-in free model gateway; defaults to DAILYBOT_FREE_GATEWAY_URL, and an untrusted value leaves it unconfigured. */
   freeGatewayUrl?: string;
+  /** Test-only connector plugins in place of the built-in ones. */
+  connectorPlugins?: readonly ConnectorPlugin[];
+  /** Test-only replacement for the connectors' HTTP client. */
+  connectorFetch?: ConnectorFetch;
 }
 
 const LOGIN_SHELL = '/bin/zsh';
 const UPDATES_DIR = join('Library', 'Application Support', 'Dailybot Updates');
 export async function openApplication(options: AppOptions) {
   const dir = resolve(options.dataDir); await mkdir(dir, { recursive: true, mode: 0o700 });
+  const hostInstance = instanceId(dir);
   const lock = tryAcquireHostLock(dir);
   if (!lock) throw new Error('Dailybot 数据目录已由另一个宿主占用');
   const startedAt = new Date();
@@ -88,12 +104,24 @@ export async function openApplication(options: AppOptions) {
     deliverables.backfill(tasks.list());
     const handoffs = new HandoffService(store, tasks, bots, capabilities, task => router.route(task));
     const memory = new MemoryService(store, bots);
-    const proposals = new ProposalService(store, bots, workspace, tasks, memory);
+    const skills = new SkillService(store, bots);
+    const proposals = new ProposalService(store, bots, workspace, tasks, memory, library, skills);
     tasks.setProposalService(proposals);
+    const questions = new QuestionService(store, tasks);
+    const connectorPlugins = options.connectorPlugins ?? CONNECTOR_PLUGINS;
+    const connectorSecrets = new FileCredentials(join(dir, CONNECTOR_CREDENTIALS_FILE), '连接器凭据无法读取');
+    const connectors = new ConnectorService(store, connectorSecrets, connectorPlugins, options.connectorFetch ?? fetch);
+    const externalActions = new ExternalActionService(store, connectors);
     const summaries = new SummaryService(store, tasks, bots);
     tasks.setSummaryService(summaries);
-    const searchProvider =
-      options.searchProvider ?? searchProviderFromEnv(process.env);
+    const fixedSearch = options.searchProvider ?? searchProviderFromEnv(process.env);
+    const webSearch = new WebSearchService(
+      join(dir, SEARCH_CREDENTIALS_FILE),
+      options.searchFetch ?? fetch,
+      fixedSearch !== undefined
+    );
+    await webSearch.load();
+    const searchProvider = fixedSearch ?? webSearch;
     const web = new WebCapability(
       store,
       tasks,
@@ -126,8 +154,12 @@ export async function openApplication(options: AppOptions) {
       searchProvider,
       health,
       new WeatherCapability(store, tasks, options.weatherFetch),
-      computer
+      computer,
+      { plugins: connectorPlugins, service: connectors },
+      questions
     );
+    // A write interrupted by the last shutdown may have landed: reconcile it by reading back, never resend.
+    externalActions.startRecovery();
     // Repair cancellation before allowing another run to resume the shared Pi scheduler.
     for (const task of tasks.list().filter(t => t.cancellationPending)) {
       await runtime.cancel(task.runId); tasks.settleCancel(task.taskId);
@@ -143,6 +175,8 @@ export async function openApplication(options: AppOptions) {
     return {
       dataDir: dir,
       store: product,
+      connectors,
+      externalActions,
       bots,
       tasks,
       models,
@@ -152,19 +186,29 @@ export async function openApplication(options: AppOptions) {
       library,
       deliverables,
       memory,
+      skills,
       handoffs,
       proposals,
+      questions,
       capabilities,
       web,
       searchProvider,
+      webSearch,
       summaries,
       computer,
+      notifications: new NotificationService(product),
       runtime: pi,
       dispatcher,
       onDelta: (listener: (delta: { taskId: string; text: string }) => void) =>
         pi.onDelta(listener),
       activeDeltas: () => pi.activeDeltas(),
       cancelTask: (id: string) => dispatcher.cancel(id),
+      // The recall already saved the cancellation intent; the dispatcher stops the run and settles it.
+      recallMessage: async (botId: string, messageId: string) => {
+        const result = tasks.recall(botId, messageId);
+        if (result.cancel && result.task) await dispatcher.cancel(result.task.taskId);
+        return { message: result.message, task: result.task && tasks.get(result.task.taskId) };
+      },
       archiveBot,
       waitForTask: (id: string, timeoutMs?: number) =>
         dispatcher.wait(id, timeoutMs),
@@ -177,6 +221,7 @@ export async function openApplication(options: AppOptions) {
         version: buildInfo,
         routineTickAt: workspace.lastTickAt,
         dispatcherTickAt: dispatcher.lastTickAt,
+        instance: hostInstance,
       }),
       metrics: () => ({
         modelRequests: product.calls(),
@@ -191,6 +236,8 @@ export async function openApplication(options: AppOptions) {
         workspace.close();
         await models.close();
         await dispatcher.close();
+        // Recovery writes to the store; let it finish before the store closes.
+        await externalActions.whenRecovered();
         product.close();
         lock.release();
       },

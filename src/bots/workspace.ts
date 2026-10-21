@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { LIBRARY_FULL_MESSAGE, LIBRARY_MAX_NOTES, LIBRARY_PREVIEW_CHARACTERS } from '../contracts/library-context.js';
 import { hostname } from 'node:os';
 import { AppError, text, type LibraryDocument, type RoutineSource, type TaskRecord } from '../contracts/domain.js';
+import type { Skill } from '../contracts/skills.js';
 import { ProductStore } from '../storage/product-store.js';
 import type { TaskService } from '../tasks/service.js';
 import { describeSchedule, nextOccurrence, validateSchedule, type RoutineSchedule } from '../routines/schedule.js';
@@ -13,6 +14,50 @@ export interface BotRoutine {
   id: string; botId: string; name: string; prompt: string; intervalMinutes?: number; schedule?: RoutineSchedule; revision: number;
   paused: boolean; deleted?: boolean; nextRunAt?: string; lastTaskId?: string; lastError?: string; createdAt?: string; updatedAt?: string;
   source?: RoutineSource;
+  /** Last day the plan runs, Shanghai date YYYY-MM-DD inclusive; after it the plan pauses itself (R2-11). */
+  until?: string;
+  /** Remind only when a run finds a change; runs with nothing new are kept but do not notify. */
+  notifyOnlyOnChange?: boolean;
+  /** The skill every run follows (R2-05); frozen into each run even if not enabled for the assistant. */
+  skillId?: string;
+}
+const UNTIL_PATTERN = /^\d{4}-\d{2}-\d{2}$/u;
+const SHANGHAI_OFFSET = '+08:00';
+const DAY_MS = 86_400_000;
+const shanghaiDate = (ms: number) => new Date(ms + 8 * 3_600_000).toISOString().slice(0, 10);
+/** The instant the end date is over: midnight after it, Shanghai time. */
+export const untilEnds = (until: string) => Date.parse(`${until}T00:00:00${SHANGHAI_OFFSET}`) + DAY_MS;
+const routineEnded = (until: string) => `已到截止日期 ${until}，计划已自动暂停`;
+const ONCE_HAS_NO_END = '一次性计划只运行一次，不需要截止日期';
+const SKILL_GONE = '计划指定的技能已归档或不存在，计划已暂停；请换一个技能或去掉后再恢复';
+function validatedSkill(store: ProductStore, value: unknown): string | undefined {
+  if (value === undefined || value === null) return undefined;
+  if (typeof value !== 'string' || store.get<Skill>('skill', value)?.status !== 'active') throw new AppError('技能不存在或已归档', 404);
+  return value;
+}
+const skillActive = (store: ProductStore, skillId: string) => store.get<Skill>('skill', skillId)?.status === 'active';
+const untilNote = (routine: BotRoutine) =>
+  `${routine.until ? ` · 截止 ${routine.until}` : ''}${routine.notifyOnlyOnChange ? ' · 有变化才提醒' : ''}`;
+// The model's edit carries only what the user asked to change; an empty end date removes it.
+function routinePatch(args: RoutineArguments): RoutinePatch {
+  return {
+    ...(args.name !== undefined ? { name: args.name } : {}),
+    ...(args.prompt !== undefined ? { prompt: args.prompt } : {}),
+    ...(args.schedule !== undefined ? { schedule: args.schedule } : {}),
+    ...(args.until !== undefined ? { until: args.until || null } : {}),
+    ...(args.notifyOnlyOnChange !== undefined ? { notifyOnlyOnChange: args.notifyOnlyOnChange } : {}),
+  };
+}
+/** A YYYY-MM-DD Shanghai day; a round trip through Date rejects 2026-02-30 and the like, which the pattern lets through. */
+export function isShanghaiDay(value: unknown): value is string {
+  return typeof value === 'string' && UNTIL_PATTERN.test(value) && Number.isFinite(untilEnds(value)) &&
+    shanghaiDate(untilEnds(value) - DAY_MS) === value;
+}
+function validatedUntil(value: unknown): string | undefined {
+  if (value === undefined || value === null) return undefined;
+  if (!isShanghaiDay(value)) throw new AppError('截止日期应为有效的日期（YYYY-MM-DD）');
+  if (value < shanghaiDate(Date.now())) throw new AppError('截止日期不能早于今天');
+  return value;
 }
 export const ROUTINE_SOURCE_MISSING = '来源成果不存在或未完成，计划无法按它执行';
 /** The result a plan was made from must still be this Bot's finished, non-empty reply. */
@@ -27,18 +72,31 @@ function validatedSource(store: ProductStore, botId: string, source: RoutineSour
   if (source === undefined) return undefined;
   if (!source || typeof source !== 'object' || !['snapshot', 'latest'].includes(source.materials)) throw new AppError('来源设置无效');
   const taskId = text(source.taskId, '来源任务', 160); const title = text(source.title, '来源名称', 60);
-  resolveRoutineSource(store, botId, { taskId, materials: source.materials, title });
+  const task = resolveRoutineSource(store, botId, { taskId, materials: source.materials, title });
+  // A plan already bound keeps running without the request; a new one may not start from a recalled request.
+  if (task.messageRecalledAt) throw new AppError('这条成果的请求已撤回，不能据此设置例行任务', 409);
   return { taskId, materials: source.materials, title };
 }
 export interface LibraryNote {
   id: string; botId: string; title: string; content: string; createdAt: string; revision?: number; updatedAt?: string; fileName?: string;
   document?: LibraryDocument;
+  /** Saved from a result (R2-09): which reply and which version it was. */
+  fromResult?: { taskId: string; version: number };
 }
 export type RoutineAction = 'create' | 'list' | 'pause' | 'resume' | 'update' | 'delete';
-export interface RoutineArguments { action: RoutineAction; routineId?: string; name?: string; prompt?: string; schedule?: RoutineSchedule; expectedRevision?: number }
+export interface RoutineArguments {
+  action: RoutineAction; routineId?: string; name?: string; prompt?: string; schedule?: RoutineSchedule; expectedRevision?: number;
+  until?: string;
+  notifyOnlyOnChange?: boolean;
+  /** A skill by its name, as users say it; an empty string removes the plan's skill. */
+  skillName?: string;
+}
 export interface RoutineReceipt { action: RoutineAction; routineId?: string; summary: string; routine?: BotRoutine; list?: BotRoutine[] }
 /** `source: null` releases a plan from the result it was made from. */
-type RoutinePatch = { name?: string; prompt?: string; schedule?: RoutineSchedule; source?: RoutineSource | null };
+type RoutinePatch = {
+  name?: string; prompt?: string; schedule?: RoutineSchedule; source?: RoutineSource | null; until?: string | null;
+  notifyOnlyOnChange?: boolean; skillId?: string | null;
+};
 /** Product schedule/knowledge ownership stays outside Pi; admitted runs recover through Pi. */
 export class WorkspaceService {
   lastTickAt: Date | null = null;
@@ -55,6 +113,24 @@ export class WorkspaceService {
       .listWhere<BotRoutine>('bot-routine', { botId })
       .filter(x => !x.deleted)
       .map(x => this.normalized(x));
+  }
+  /** The end date, reminder and skill a receipt names. */
+  private planNote(routine: BotRoutine): string {
+    const skill = routine.skillId ? this.store.get<Skill>('skill', routine.skillId) : undefined;
+    return `${untilNote(routine)}${skill ? ` · 按技能《${skill.name}》` : ''}`;
+  }
+  private createSkill(skillName?: string): { skillId?: string } {
+    const { skillId } = this.skillArgs(skillName);
+    return skillId ? { skillId } : {};
+  }
+  /** The model names a skill as the user does; an empty name removes the plan's skill. */
+  private skillArgs(skillName?: string): { skillId?: string | null } {
+    if (skillName === undefined) return {};
+    const name = skillName.trim();
+    if (!name) return { skillId: null };
+    const skill = this.store.list<Skill>('skill').find(item => item.status === 'active' && item.name === name);
+    if (!skill) throw new AppError(`没有名为《${name}》的技能`, 404);
+    return { skillId: skill.skillId };
   }
   private routine(botId: string, id: string): BotRoutine {
     this.bots.get(botId); const record = this.store.get<BotRoutine>('bot-routine', id);
@@ -87,40 +163,66 @@ export class WorkspaceService {
   }
   private createInternal(
     botId: string,
-    input: { name: string; prompt: string; schedule?: RoutineSchedule; intervalMinutes?: number; source?: RoutineSource }
+    input: {
+      name: string; prompt: string; schedule?: RoutineSchedule; intervalMinutes?: number; source?: RoutineSource; until?: string;
+      notifyOnlyOnChange?: boolean; skillId?: string;
+    }
   ) {
     this.requireActive(botId); if (this.list(botId).length >= 100) throw new AppError('每位助手最多保留 100 项计划，请先删除不再需要的计划'); const name = text(input.name, '计划名称', 60); const prompt = text(input.prompt, '任务内容', 8000);
     const schedule = this.preparedSchedule(input.schedule ?? { kind: 'interval', intervalMinutes: input.intervalMinutes });
     const source = validatedSource(this.store, botId, input.source);
+    const until = validatedUntil(input.until);
+    if (until && schedule.kind === 'once') throw new AppError(ONCE_HAS_NO_END);
+    const skillId = validatedSkill(this.store, input.skillId);
     const now = new Date().toISOString();
     const record: BotRoutine = { id: randomUUID(), botId, name, prompt, schedule, revision: 1,
       ...(schedule.kind === 'interval' ? { intervalMinutes: schedule.intervalMinutes } : {}), paused: false,
-      ...(source ? { source } : {}),
+      ...(source ? { source } : {}), ...(until ? { until } : {}),
+      ...(input.notifyOnlyOnChange === true ? { notifyOnlyOnChange: true } : {}), ...(skillId ? { skillId } : {}),
       nextRunAt: nextOccurrence(schedule, Date.now()), createdAt: now, updatedAt: now };
     this.store.put('bot-routine', record.id, record); return record;
   }
   createRoutine(
     botId: string,
-    input: { name: string; prompt: string; intervalMinutes?: number; schedule?: RoutineSchedule; requestId: string; source?: RoutineSource }
+    input: {
+      name: string; prompt: string; intervalMinutes?: number; schedule?: RoutineSchedule; requestId: string; source?: RoutineSource;
+      until?: string; notifyOnlyOnChange?: boolean; skillId?: string; skillName?: string;
+    }
   ) {
     text(input.requestId, '请求标识', 160);
     // Validation and wall-clock checks happen only for the original operation, never its replay.
     const signature = {
       botId, name: input.name, prompt: input.prompt, schedule: input.schedule, minutes: input.intervalMinutes, source: input.source,
+      ...(input.until !== undefined ? { until: input.until } : {}),
+      ...(input.notifyOnlyOnChange !== undefined ? { notifyOnlyOnChange: input.notifyOnlyOnChange } : {}),
+      ...(input.skillId !== undefined ? { skillId: input.skillId } : {}),
+      ...(input.skillName !== undefined ? { skillName: input.skillName } : {}),
     };
-    return this.store.once(`routine:${input.requestId}`, JSON.stringify(signature), () => this.createInternal(botId, input));
+    // A name resolves inside the once: a replay after the skill was renamed or archived returns the plan it made.
+    return this.store.once(`routine:${input.requestId}`, JSON.stringify(signature), () =>
+      this.createInternal(botId, { ...input, ...(input.skillName !== undefined ? this.createSkill(input.skillName) : {}) }));
   }
   private updateInternal(botId: string, id: string, patch: RoutinePatch, expectedRevision: number) {
     this.requireActive(botId); const record = this.routine(botId, id);
     if (!Number.isInteger(expectedRevision) || record.revision !== expectedRevision) throw new AppError('计划版本已更新，请重新读取后再修改', 409);
-    const editable = ['name', 'prompt', 'schedule', 'source'];
+    const editable = ['name', 'prompt', 'schedule', 'source', 'until', 'notifyOnlyOnChange', 'skillId'];
     if (!patch || !Object.keys(patch).length || Object.keys(patch).some(key => !editable.includes(key))) throw new AppError('计划修改内容无效');
     const schedule = 'schedule' in patch ? this.preparedSchedule(patch.schedule) : record.schedule!;
     const source = 'source' in patch ? validatedSource(this.store, botId, patch.source ?? undefined) : record.source;
+    // An unchanged end date is kept as it is: renaming a plan that already ended must not fail on its old date.
+    const until = !('until' in patch) || patch.until === record.until ? record.until : validatedUntil(patch.until);
+    if (until && schedule.kind === 'once') throw new AppError(ONCE_HAS_NO_END);
     const kept: BotRoutine = { ...record };
     delete kept.source;
+    delete kept.until;
+    const onlyChanges = 'notifyOnlyOnChange' in patch ? patch.notifyOnlyOnChange === true : record.notifyOnlyOnChange === true;
+    delete kept.notifyOnlyOnChange;
+    // An unchanged skill is kept as it is, so a plan paused for an archived skill can still be renamed.
+    const skillId = !('skillId' in patch) || patch.skillId === record.skillId ? record.skillId : validatedSkill(this.store, patch.skillId);
+    delete kept.skillId;
     const next: BotRoutine = { ...kept, ...(patch.name !== undefined ? { name: text(patch.name, '计划名称', 60) } : {}),
       ...(patch.prompt !== undefined ? { prompt: text(patch.prompt, '任务内容', 8000) } : {}), schedule, ...(source ? { source } : {}),
+      ...(until ? { until } : {}), ...(onlyChanges ? { notifyOnlyOnChange: true } : {}), ...(skillId ? { skillId } : {}),
       intervalMinutes: schedule.kind === 'interval' ? schedule.intervalMinutes : undefined,
       ...(patch.schedule ? { nextRunAt: nextOccurrence(schedule, Date.now()) } : {}), revision: record.revision + 1, updatedAt: new Date().toISOString() };
     this.store.put('bot-routine', id, next); return next;
@@ -130,6 +232,10 @@ export class WorkspaceService {
     const record = this.routine(botId, id); if (typeof paused !== 'boolean') throw new AppError('计划状态无效');
     if (!paused) this.requireActive(botId);
     if (record.paused === paused) return record;
+    if (!paused && record.until && Date.now() >= untilEnds(record.until)) {
+      throw new AppError('计划已过截止日期，请先修改或去掉截止日期再恢复', 409);
+    }
+    if (!paused && record.skillId && !skillActive(this.store, record.skillId)) throw new AppError(SKILL_GONE, 409);
     const nextRunAt = paused ? record.nextRunAt : nextOccurrence(record.schedule!, Date.now());
     if (!paused && !nextRunAt) throw new AppError('一次性任务时间已过，请修改时间后再恢复');
     const next = { ...record, paused, nextRunAt, revision: record.revision + 1, updatedAt: new Date().toISOString() };
@@ -151,24 +257,23 @@ export class WorkspaceService {
         name: args.name!,
         prompt: args.prompt!,
         schedule: args.schedule,
+        ...(args.until !== undefined ? { until: args.until } : {}),
+        ...(args.notifyOnlyOnChange !== undefined ? { notifyOnlyOnChange: args.notifyOnlyOnChange } : {}),
+        ...(args.skillName !== undefined ? { skillName: args.skillName } : {}),
         requestId,
       });
       return {
         routineId: routine.id,
-        summary: `已创建「${routine.name}」：${describeSchedule(routine.schedule!)}`,
+        summary: `已创建「${routine.name}」：${describeSchedule(routine.schedule!)}${this.planNote(routine)}`,
       };
     }
     if (args.action === 'update') {
       const routineId = text(args.routineId, '计划标识', 160);
-      const patch = {
-        ...(args.name !== undefined ? { name: args.name } : {}),
-        ...(args.prompt !== undefined ? { prompt: args.prompt } : {}),
-        ...(args.schedule !== undefined ? { schedule: args.schedule } : {}),
-      };
+      const patch = { ...routinePatch(args), ...this.skillArgs(args.skillName) };
       const routine = this.updateRoutine(botId, routineId, patch, args.expectedRevision!);
       return {
         routineId,
-        summary: `已修改「${routine.name}」：${describeSchedule(routine.schedule!)}`,
+        summary: `已修改「${routine.name}」：${describeSchedule(routine.schedule!)}${this.planNote(routine)}`,
       };
     }
     if (args.action === 'pause' || args.action === 'resume') {
@@ -198,8 +303,15 @@ export class WorkspaceService {
       let receipt: RoutineReceipt;
       if (args.action === 'list') { const list = this.list(bot.botId); receipt = { action: 'list', list, summary: list.length ? list.map(r => `「${r.name}」：${describeSchedule(r.schedule!)} · ${r.paused ? '已暂停' : '运行中'}`).join('\n') : '当前没有计划' }; }
       else if (args.action === 'create') {
-        const routine = this.createInternal(bot.botId, { name: args.name!, prompt: args.prompt!, schedule: args.schedule });
-        receipt = { action: 'create', routineId: routine.id, routine, summary: `已创建「${routine.name}」：${describeSchedule(routine.schedule!)}` };
+        const routine = this.createInternal(bot.botId, {
+          name: args.name!, prompt: args.prompt!, schedule: args.schedule, ...(args.until !== undefined ? { until: args.until } : {}),
+          ...(args.notifyOnlyOnChange !== undefined ? { notifyOnlyOnChange: args.notifyOnlyOnChange } : {}),
+          ...this.createSkill(args.skillName),
+        });
+        receipt = {
+          action: 'create', routineId: routine.id, routine,
+          summary: `已创建「${routine.name}」：${describeSchedule(routine.schedule!)}${this.planNote(routine)}`,
+        };
       } else {
         const routineId = text(args.routineId, '计划标识', 160); const record = this.routine(bot.botId, routineId);
         const context = task.routineContext;
@@ -218,11 +330,18 @@ export class WorkspaceService {
         }
         if ((candidate.revision ?? 1) !== record.revision) throw new AppError('计划版本已更新，请重新读取后再操作', 409);
         let routine: BotRoutine;
-        if (args.action === 'update') { const patch = { ...(args.name !== undefined ? { name: args.name } : {}), ...(args.prompt !== undefined ? { prompt: args.prompt } : {}), ...(args.schedule !== undefined ? { schedule: args.schedule } : {}) }; routine = this.updateInternal(bot.botId, routineId, patch, args.expectedRevision!); }
+        if (args.action === 'update') {
+          const patch = { ...routinePatch(args), ...this.skillArgs(args.skillName) };
+          routine = this.updateInternal(bot.botId, routineId, patch, args.expectedRevision!);
+        }
         else if (args.action === 'pause' || args.action === 'resume') routine = this.stateInternal(bot.botId, routineId, args.action === 'pause');
         else if (args.action === 'delete') routine = this.deleteInternal(bot.botId, routineId);
         else throw new AppError('计划操作无效');
-        receipt = { action: args.action, routineId, routine, summary: `已${{ update: '修改', pause: '暂停', resume: '恢复', delete: '删除' }[args.action]}「${routine.name}」${args.action === 'update' ? `：${describeSchedule(routine.schedule!)} · ${routine.paused ? '已暂停' : '运行中'}` : ''}` };
+        const verb = { update: '修改', pause: '暂停', resume: '恢复', delete: '删除' }[args.action];
+        const detail = args.action === 'update'
+          ? `：${describeSchedule(routine.schedule!)} · ${routine.paused ? '已暂停' : '运行中'}${this.planNote(routine)}`
+          : '';
+        receipt = { action: args.action, routineId, routine, summary: `已${verb}「${routine.name}」${detail}` };
       }
       this.tasks.patch(taskId, { routineResult: { action: receipt.action, routineId: receipt.routineId, summary: receipt.summary } } as Partial<TaskRecord>);
       return receipt;
@@ -250,7 +369,23 @@ export class WorkspaceService {
   tick(now = Date.now()) {
     this.lastTickAt = new Date();
     for (const stored of this.store.list<BotRoutine>('bot-routine')) {
+      // A run that fell due on the last day still gets its catch-up run; only a run due after the end date is dropped.
+      const runsAfterEnd = !stored.nextRunAt || Date.parse(stored.nextRunAt) >= untilEnds(stored.until ?? '');
+      if (!stored.deleted && !stored.paused && stored.until && now >= untilEnds(stored.until) && runsAfterEnd) {
+        this.store.put('bot-routine', stored.id, {
+          ...stored, paused: true, lastError: routineEnded(stored.until), revision: stored.revision + 1,
+          updatedAt: new Date().toISOString(),
+        });
+        continue;
+      }
       if (stored.deleted || stored.paused || !stored.nextRunAt || !Number.isFinite(Date.parse(stored.nextRunAt)) || Date.parse(stored.nextRunAt) > now || this.bots.get(stored.botId).status !== 'active') continue;
+      // A run that cannot follow its skill would quietly do something else, so the plan stops and says why.
+      if (stored.skillId && !skillActive(this.store, stored.skillId)) {
+        this.store.put('bot-routine', stored.id, {
+          ...stored, paused: true, lastError: SKILL_GONE, revision: stored.revision + 1, updatedAt: new Date().toISOString(),
+        });
+        continue;
+      }
       const routine = this.normalized(stored);
       const legacyLive = readLegacySelection(this.store)?.mode === 'chatgpt';
       const dailyLimit = readBudgetSettings(this.store).dailyLiveRequests;
@@ -264,8 +399,11 @@ export class WorkspaceService {
         const advance = (task: TaskRecord) => {
           const current = this.routine(routine.botId, routine.id);
           if (current.revision !== routine.revision || current.paused || current.nextRunAt !== routine.nextRunAt) return;
-          this.store.put('bot-routine', routine.id, { ...current, lastTaskId: task.taskId, lastError: undefined,
-            paused: nextRunAt === undefined, nextRunAt, updatedAt: new Date().toISOString() });
+          // The last run before the end date pauses the plan at once, rather than at the next midnight.
+          const ended = current.until !== undefined && nextRunAt !== undefined && Date.parse(nextRunAt) >= untilEnds(current.until);
+          this.store.put('bot-routine', routine.id, { ...current, lastTaskId: task.taskId,
+            lastError: ended ? routineEnded(current.until!) : undefined,
+            paused: nextRunAt === undefined || ended, nextRunAt, updatedAt: new Date().toISOString() });
         };
         // Revision scopes the occurrence so updates/pause-resume cannot reuse a stale admission.
         const task = this.tasks.send(routine.botId, routine.prompt, `routine:${routine.id}:v${routine.revision}:${routine.nextRunAt}`, {
@@ -277,6 +415,7 @@ export class WorkspaceService {
           origin: 'routine',
           routineExecution: {
             routineId: routine.id, routineName: routine.name, scheduledAt: routine.nextRunAt!, revision: routine.revision,
+            ...(routine.notifyOnlyOnChange ? { onlyChanges: true } : {}), ...(routine.skillId ? { skillId: routine.skillId } : {}),
           },
           onAdmitted: advance,
         });
@@ -284,7 +423,12 @@ export class WorkspaceService {
         // cursor using the original once result; never admit a second task for that due time.
         const current = this.routine(routine.botId, routine.id);
         if (current.revision === routine.revision && !current.paused && current.nextRunAt === routine.nextRunAt) this.store.transaction(() => {
-          if (!this.tasks.get(task.taskId).routineExecution) this.tasks.patch(task.taskId, { routineExecution: { routineId: routine.id, routineName: routine.name, scheduledAt: routine.nextRunAt!, revision: routine.revision } });
+          if (!this.tasks.get(task.taskId).routineExecution) {
+            this.tasks.patch(task.taskId, { routineExecution: {
+              routineId: routine.id, routineName: routine.name, scheduledAt: routine.nextRunAt!, revision: routine.revision,
+              ...(routine.notifyOnlyOnChange ? { onlyChanges: true } : {}), ...(routine.skillId ? { skillId: routine.skillId } : {}),
+            } });
+          }
           advance(task);
         });
         this.hooks.afterRoutineAdmission?.(task.taskId);

@@ -42,6 +42,13 @@ describe('result card in chat', () => {
     expect(html).toContain('/api/tasks/t%2F1/artifact');
   });
 
+  it('downloads the deliverable under its own name and keeps the work record separate', () => {
+    const html = renderToStaticMarkup(createElement(DeliverableCard, { task: task(MINUTES) }));
+    expect(html).toContain('download="周会纪要-20261018.md"');
+    expect(html).toContain('/api/tasks/t%2F1/record');
+    expect(html).toContain('导出工作记录');
+  });
+
   it('shows no result card on a confirmation that a plan was saved', () => {
     // Found on real data: a saved-routine confirmation lists its schedule as bullets but already has a plan receipt.
     const confirmation = '已创建定时计划「会议准备」。\n\n- **时间**：工作日 18:45\n- **内容**：提醒准备议程\n- **方式**：在本聊天回复';
@@ -64,12 +71,15 @@ describe('schedule from a result', () => {
 
   it('opens the routine form pre-filled from the result, with where results go and when it cannot run', () => {
     const draft = { name: '周会纪要', prompt: '把下面的会议记录整理成待办' };
-    const props = { bot: { ...bot, status: 'active' as const }, tasks: [], onClose() {}, routineDraft: draft };
+    const props = {
+      bot: { ...bot, status: 'active' as const }, tasks: [], onCancelTask() {}, routineDraft: draft,
+    };
     const html = renderToStaticMarkup(createElement(BotDetails, props));
     expect(html).toContain('value="周会纪要"');
     expect(html).toContain('把下面的会议记录整理成待办</textarea>');
-    expect(html).toContain('结果会发回这个聊天');
-    expect(html).toContain('电脑睡眠或关机时不会运行');
+    expect(html).toContain('计划由这台电脑上的 Dailybot 执行，结果发回这个聊天');
+    expect(html).toContain('电脑睡眠、关机或 Dailybot 没在运行时不会执行');
+    expect(html).toContain('恢复后错过的只补跑一次');
   });
 
   it('shows which result the plan is bound to and lets the user choose frozen or latest material', () => {
@@ -77,7 +87,9 @@ describe('schedule from a result', () => {
       name: '项目晨报', prompt: '把期限改为10月23日，其余保持上一版',
       source: { taskId: 't1', title: '项目晨报', createdAt: '2026-10-18T09:17:00Z', snapshotNotes: 2 },
     };
-    const props = { bot: { ...bot, status: 'active' as const }, tasks: [], onClose() {}, routineDraft: draft };
+    const props = {
+      bot: { ...bot, status: 'active' as const }, tasks: [], onCancelTask() {}, routineDraft: draft,
+    };
     const html = renderToStaticMarkup(createElement(BotDetails, props));
     expect(html).toContain('基于成果《项目晨报》');
     expect(html).toContain('10月18日 17:17');
@@ -106,4 +118,10 @@ describe('routine entries bound to a result', () => {
     }));
     expect(latest).toContain('每次读取最新资料');
   });
+});
+
+it('a short reply with a horizontal rule is a chat turn, while a real table is still a deliverable', () => {
+  expect(isDeliverable('已生成待确认的记忆卡：\n\n---\n\n点确认后我会记住。')).toBe(false);
+  expect(isDeliverable('| 名称 | 状态 |\n|---|---|\n| 晨报 | 运行中 |')).toBe(true);
+  expect(isDeliverable('名称 | 状态\n--- | ---\n晨报 | 运行中')).toBe(true);
 });

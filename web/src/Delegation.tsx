@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { BotDefinition, TaskRecord } from '../../src/contracts/domain';
 import { Icon } from './icons';
+import { avatarColor } from './avatar-color';
 import { MessageContent } from './MessageContent';
 import { TaskArtifactLink } from './TaskArtifacts';
 
@@ -47,7 +48,7 @@ export function DelegationCard({ task, child, color, onOpenBot }: DelegationCard
           aria-label={`打开 ${receipt.botName} 的独立聊天`}
           onClick={() => onOpenBot(receipt.botId)}
         >
-          <span className="delegation-dot" style={{ background: color }} aria-hidden="true"/>
+          <span className="delegation-dot" style={{ background: color && avatarColor(color) }} aria-hidden="true"/>
           {receipt.botName}
         </button>
         <span role="status">· {delegationProgress(task, child)}</span>

@@ -46,6 +46,8 @@ pub struct ServiceStatus {
     pub payload_root: Option<String>,
     pub health_ok: bool,
     pub version: Option<String>,
+    /// Which install this service's host serves; absent from CLIs that predate it.
+    pub instance: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -88,6 +90,8 @@ pub struct HealthSummary {
     pub version: String,
     /// Unfinished tasks; a host from before this field existed reports none, which means unknown, not zero.
     pub active_tasks: Option<u64>,
+    /// Which install answered; absent from hosts that predate it.
+    pub instance: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -119,6 +123,8 @@ struct RawStatus {
     payload_root: Option<String>,
     version: Option<RawVersion>,
     health: Option<RawHealthOk>,
+    #[serde(default)]
+    instance: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -138,6 +144,8 @@ struct RawHealth {
     version: Option<RawVersion>,
     #[serde(default)]
     active_tasks: Option<u64>,
+    #[serde(default)]
+    instance: Option<String>,
 }
 
 impl From<RawStatus> for ServiceStatus {
@@ -152,6 +160,7 @@ impl From<RawStatus> for ServiceStatus {
             payload_root: raw.payload_root,
             health_ok: raw.health.is_some_and(|health| health.ok),
             version: raw.version.map(|version| version.version),
+            instance: raw.instance,
         }
     }
 }
@@ -243,7 +252,22 @@ fn parse_health_response(response: &str) -> Option<HealthSummary> {
         ok: health.ok,
         version,
         active_tasks: health.active_tasks,
+        instance: health.instance,
     })
+}
+
+/// Ports are machine-wide, so the host on this install's port may be another macOS user's. A host is ours unless
+/// both sides name an install and the names differ; a host or CLI from before instances existed is trusted as before.
+pub fn same_install(found: Option<&str>, expected: Option<&str>) -> bool {
+    match (found, expected) {
+        (Some(found), Some(expected)) => found == expected,
+        _ => true,
+    }
+}
+
+/// Like `probe_health`, but another install's host counts as no answer, so it is never opened as ours.
+pub fn probe_own_health(port: u16, expected: Option<&str>) -> Option<HealthSummary> {
+    probe_health(port).filter(|summary| same_install(summary.instance.as_deref(), expected))
 }
 
 /// Asks the local host for `/api/health`; any connection or format problem counts as "no answer".
@@ -344,6 +368,7 @@ mod tests {
             payload_root: payload_root.map(str::to_string),
             health_ok: running,
             version: None,
+            instance: None,
         }
     }
 
@@ -362,6 +387,7 @@ mod tests {
                 payload_root: Some(PAYLOAD.to_string()),
                 health_ok: true,
                 version: Some("0.20261019.0".to_string()),
+                instance: None,
             }
         );
     }
@@ -477,6 +503,7 @@ mod tests {
                 ok,
                 version: "dev".to_string(),
                 active_tasks: None,
+                instance: None,
             })
         });
         assert_eq!(
@@ -485,6 +512,7 @@ mod tests {
                 ok: true,
                 version: "dev".to_string(),
                 active_tasks: None,
+                instance: None,
             })
         );
         assert_eq!(calls.get(), 2);
@@ -498,6 +526,7 @@ mod tests {
             ok: false,
             version: "0.20261019.1".to_string(),
             active_tasks: Some(2),
+            instance: None,
         };
         assert_eq!(parse_health_response(response), Some(expected));
     }
@@ -511,6 +540,7 @@ mod tests {
                 ok: true,
                 version: "dev".to_string(),
                 active_tasks: None,
+                instance: None,
             })
         );
     }
@@ -528,5 +558,42 @@ mod tests {
         let json = r#"{"ok":true,"removed":true,"dataDir":"/d/personal env","logDir":"/l"}"#;
         let reply = parse_reply::<UninstallReply>(json).expect("valid reply");
         assert_eq!(reply.data_dir, "/d/personal env");
+    }
+
+    #[test]
+    fn another_installs_host_is_not_ours_but_an_older_host_or_cli_still_is() {
+        assert!(same_install(Some("abc"), Some("abc")));
+        assert!(!same_install(Some("someone-else"), Some("abc")));
+        assert!(same_install(None, Some("abc")));
+        assert!(same_install(Some("abc"), None));
+    }
+
+    #[test]
+    fn health_and_status_carry_the_install_instance() {
+        let response = "HTTP/1.0 200 OK\r\n\r\n{\"ok\":true,\"version\":null,\"instance\":\"abc\"}";
+        assert_eq!(
+            parse_health_response(response).and_then(|h| h.instance),
+            Some("abc".to_string())
+        );
+        let json = r#"{"ok":true,"status":{"installed":true,"running":true,"pid":1,"lastExitCode":null,
+            "port":4319,"dataDir":"/d","instance":"abc","lan":false,"source":"app","payloadRoot":null,"version":null,
+            "builtVersion":null,"restartNeeded":false,"health":null,"logs":{"stdout":"a","stderr":"b"},"problems":[]}}"#;
+        let parsed = parse_status(json).expect("valid status");
+        assert_eq!(parsed.instance.as_deref(), Some("abc"));
+        assert_eq!(parsed.port, 4319);
+    }
+
+    #[test]
+    fn waiting_for_our_host_ignores_another_installs_healthy_host() {
+        let foreign = HealthSummary {
+            ok: true,
+            version: "dev".to_string(),
+            active_tasks: None,
+            instance: Some("someone-else".to_string()),
+        };
+        let result = wait_healthy(4317, Duration::from_millis(200), |_| {
+            Some(foreign.clone()).filter(|summary| same_install(summary.instance.as_deref(), Some("ours")))
+        });
+        assert_eq!(result, None);
     }
 }

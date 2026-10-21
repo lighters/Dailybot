@@ -65,3 +65,11 @@ test('archives cancel pending work, restore does not start work, main assistant 
   expect(app.bots.get(bot.botId).status).toBe('active');
   await expect(app.archiveBot(app.bots.list().find((b: any) => b.isMain)!.botId)).rejects.toThrow(/主助手/);
 });
+
+test('a new bot starts with an empty chat; the welcome introduces it, not a stored greeting', async () => {
+  app = await openApplication({ dataDir: dir, delayMs: 5 });
+  const bot = app.bots.create({ name: '周报助手', purpose: '汇总本周进展' }, 'empty-chat').bot;
+  expect(app.tasks.chat(bot.botId)).toEqual([]);
+  const task = app.tasks.send(bot.botId, '你好', 'empty-chat-1');
+  expect(task.history).toEqual([]);
+});

@@ -12,9 +12,21 @@ export function sidebarNames(bots: readonly BotDefinition[]): Record<string, str
   return names;
 }
 
-export function botStatus(activity?: BotActivity): { tone: 'running' | 'failed'; label: string } | undefined {
-  if (!activity) return undefined;
-  if (activity.running > 0) return { tone: 'running', label: '正在处理' };
-  if (activity.lastFailed) return { tone: 'failed', label: '上次任务失败' };
-  return undefined;
+/** The rail's dot: a past failure, only while the Bot is idle; work in progress is the avatar's ring instead. */
+export function botStatus(activity?: BotActivity): { tone: 'failed'; label: string } | undefined {
+  if (!activity || activity.running > 0 || !activity.lastFailed) return undefined;
+  return { tone: 'failed', label: '上次任务失败' };
 }
+
+/** The rail's search: by shown name or role, ignoring case and spaces; the main assistant always stays. */
+export function matchingBots<T extends Pick<BotDefinition, 'botId' | 'name' | 'purpose' | 'isMain'>>(
+  bots: readonly T[],
+  names: Record<string, string>,
+  query: string
+): T[] {
+  const needle = query.replace(/\s+/gu, '').toLocaleLowerCase();
+  if (!needle) return [...bots];
+  const has = (text: string) => text.replace(/\s+/gu, '').toLocaleLowerCase().includes(needle);
+  return bots.filter(bot => bot.isMain || has(names[bot.botId] ?? bot.name) || has(bot.purpose));
+}
+

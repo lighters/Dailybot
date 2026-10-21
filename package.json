@@ -23,6 +23,7 @@
     "service": "node --import tsx scripts/service.ts",
     "payload": "node --import tsx scripts/package-payload.ts",
     "release": "node --import tsx scripts/release.ts",
+    "tokens": "node --import tsx scripts/sync-tokens.ts",
     "tauri": "tauri"
   },
   "dependencies": {

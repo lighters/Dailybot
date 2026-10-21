@@ -61,3 +61,7 @@ export async function readLibraryFile(file: File): Promise<LibraryImport> {
   if (kind) return { fileName: file.name, kind, bytes: base64(bytes) };
   return decodeLibraryFile(file.name, bytes);
 }
+
+export const ACCEPTED_FILES =
+  '.txt,.md,.csv,.pdf,.docx,text/plain,text/markdown,text/csv,application/pdf,' +
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document';

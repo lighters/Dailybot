@@ -13,7 +13,7 @@ describe('capability list', () => {
       '读取你给出的网页': 'off',
       '搜索网页': 'missing',
       '例行任务': 'available',
-      '日历、文档、邮件等工作应用': 'missing',
+      '日历、文档、邮件': 'missing',
       '操作电脑和浏览器': 'missing',
     });
     expect(off['交给专业 Bot']).toBeUndefined();

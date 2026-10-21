@@ -76,6 +76,16 @@ test('LAN is explicit and rejects public host configuration', () => {
   expect(() => new DeviceAccess({ dataDir: '/tmp', bindHost: '0.0.0.0' })).toThrow('ALLOWED_HOSTS');
   expect(() => new DeviceAccess({ dataDir: '/tmp', bindHost: '0.0.0.0', allowedHosts: ['example.com'] })).toThrow('私网');
 });
+test('in LAN mode the Mac client reaches only the notification delivery routes without pairing', async () => {
+  await setup();
+  const mac = { host: 'localhost:4317', origin: 'http://localhost:4317' };
+  const report = await server.inject({ method: 'PUT', url: '/api/notifications/client', headers: mac, payload: { permission: 'granted' } });
+  expect(report.statusCode).toBe(200);
+  expect((await server.inject({ url: '/api/bots', headers: mac })).statusCode).toBe(401);
+  const lan = { host, origin };
+  const fromLanHost = await server.inject({ method: 'POST', url: '/api/notifications/claim', headers: lan, payload: {} });
+  expect(fromLanHost.statusCode).toBe(401);
+});
 test('invite pairs localhost and exposes code only to actual loopback peer plus loopback host', async () => {
   const secret = await setup();
   for (const [peer, target] of [['192.168.1.20', 'localhost:4317'], ['127.0.0.1', host]]) {

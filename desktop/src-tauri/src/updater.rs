@@ -18,7 +18,7 @@ use tauri_plugin_updater::{Error as UpdaterError, Update, Updater, UpdaterExt};
 use time::OffsetDateTime;
 
 use crate::feed::{latest_manifest_url, should_notify, status_message, FeedError};
-use crate::host::{decide_startup, probe_health, wait_healthy, HealthSummary, HostCli, StartupDecision};
+use crate::host::{decide_startup, probe_own_health, wait_healthy, HealthSummary, HostCli, StartupDecision};
 use crate::progress::{self, AppProgress, ProgressSink, Stage};
 use crate::startup::{log_dir, payload_root};
 use crate::update_state::{
@@ -27,7 +27,7 @@ use crate::update_state::{
     save_previous_app, snapshot_data_dir, snapshot_path, write_pending, write_result, Outcome, Pending, Phase,
     StartupAction, UpdateResult, UPDATE_SNAPSHOT_KEEP,
 };
-use crate::{token, tray};
+use crate::{token, tray, update_prompt};
 
 const UPDATE_CHECK_INTERVAL_MS: u64 = 6 * 60 * 60 * 1000;
 const UPDATE_CONFIRM_TIMEOUT_MS: u64 = 60_000;
@@ -96,9 +96,10 @@ trait Host {
     /// Returns once the host has exited, or fails if it is still running.
     fn stop(&self) -> Result<(), String>;
     fn start(&self) -> Result<(), String>;
-    /// Installs or starts the service so it runs this app's payload; returns its port.
-    fn bring_up(&self) -> Result<u16, String>;
-    fn wait_healthy(&self, port: u16, timeout: Duration) -> Option<HealthSummary>;
+    /// Installs or starts the service so it runs this app's payload; returns its port and install instance.
+    fn bring_up(&self) -> Result<(u16, Option<String>), String>;
+    /// Another install's host on the port counts as no answer.
+    fn wait_healthy(&self, port: u16, instance: Option<&str>, timeout: Duration) -> Option<HealthSummary>;
 }
 
 /// The signed update package.
@@ -355,7 +356,10 @@ fn recover(host: &impl Host, roots: &Roots, running: &str, now: &str, notice: &d
 fn confirm(host: &impl Host, roots: &Roots, pending: Pending, now: &str, notice: &dyn Fn(RecoveryNotice)) -> Recovery {
     notice(RecoveryNotice::Confirming);
     let timeout = Duration::from_millis(UPDATE_CONFIRM_TIMEOUT_MS);
-    let health = host.bring_up().ok().and_then(|port| host.wait_healthy(port, timeout));
+    let health = host
+        .bring_up()
+        .ok()
+        .and_then(|(port, instance)| host.wait_healthy(port, instance.as_deref(), timeout));
     if !health.is_some_and(|health| health.ok && health.version == pending.target) {
         return roll_back(host, roots, pending, now, notice);
     }
@@ -526,24 +530,24 @@ impl Host for CliHost {
         self.cli.start().map(|_| ()).map_err(|error| error.to_string())
     }
 
-    fn bring_up(&self) -> Result<u16, String> {
+    fn bring_up(&self) -> Result<(u16, Option<String>), String> {
         let status = self.cli.status().map_err(|error| error.to_string())?;
-        let port = match decide_startup(Some(&status), &self.payload_root) {
-            StartupDecision::Ready => status.port,
-            StartupDecision::Start => self.cli.start().map_err(|error| error.to_string())?.port,
+        let serving = match decide_startup(Some(&status), &self.payload_root) {
+            StartupDecision::Ready => status,
+            StartupDecision::Start => self.cli.start().map_err(|error| error.to_string())?,
             StartupDecision::Install { data_dir, lan } => {
                 let installed = self.cli.install(data_dir.as_deref(), lan);
-                installed.map_err(|error| error.to_string())?.port
+                installed.map_err(|error| error.to_string())?
             }
             StartupDecision::ConfirmTakeover { .. } | StartupDecision::NeedsMove => {
                 return Err(NOT_OURS.to_string());
             }
         };
-        Ok(port)
+        Ok((serving.port, serving.instance))
     }
 
-    fn wait_healthy(&self, port: u16, timeout: Duration) -> Option<HealthSummary> {
-        wait_healthy(port, timeout, probe_health)
+    fn wait_healthy(&self, port: u16, instance: Option<&str>, timeout: Duration) -> Option<HealthSummary> {
+        wait_healthy(port, timeout, |port| probe_own_health(port, instance))
     }
 }
 
@@ -961,7 +965,7 @@ fn refresh(app: &AppHandle, manual: bool) {
 fn active_tasks(app: &AppHandle) -> Option<u64> {
     let root = payload_root(app).ok()?;
     let status = HostCli::bundled(&root).status().ok()?;
-    probe_health(status.port)?.active_tasks
+    probe_own_health(status.port, status.instance.as_deref())?.active_tasks
 }
 
 fn report_apply_failure(app: &AppHandle, label: &str, error: &str) {
@@ -997,24 +1001,24 @@ fn prompt(app: &AppHandle) {
         return;
     };
     if updates.prompting.swap(true, Ordering::SeqCst) {
+        // A window, unlike the old app-modal dialog, can sit behind others: bring it back instead of doing nothing.
+        update_prompt::focus(app);
         return;
     }
     let failed_before = last_failed_version().as_deref() == Some(update.version.as_str());
-    let message = prompt_message(
-        &update.version,
-        update.body.as_deref(),
-        active_tasks(app),
-        failed_before,
-    );
-    let accepted = app
-        .dialog()
-        .message(message)
-        .title(PROMPT_TITLE)
-        .buttons(MessageDialogButtons::OkCancelCustom(
-            PROMPT_ACCEPT.to_string(),
-            PROMPT_LATER.to_string(),
-        ))
-        .blocking_show();
+    let active = active_tasks(app);
+    let current = app.package_info().version.to_string();
+    let window = update_prompt::info(&update.version, &current, update.body.as_deref(), active, failed_before);
+    let accepted = update_prompt::ask(app, window).unwrap_or_else(|| {
+        app.dialog()
+            .message(prompt_message(&update.version, update.body.as_deref(), active, failed_before))
+            .title(PROMPT_TITLE)
+            .buttons(MessageDialogButtons::OkCancelCustom(
+                PROMPT_ACCEPT.to_string(),
+                PROMPT_LATER.to_string(),
+            ))
+            .blocking_show()
+    });
     if accepted {
         let label = format!("{AVAILABLE_PREFIX}{}", update.version);
         progress::begin(app, &update.version);
@@ -1093,13 +1097,14 @@ mod tests {
             Ok(())
         }
 
-        fn bring_up(&self) -> Result<u16, String> {
+        fn bring_up(&self) -> Result<(u16, Option<String>), String> {
             self.record("bring_up");
-            Ok(4317)
+            Ok((4317, Some("ours".to_string())))
         }
 
-        fn wait_healthy(&self, port: u16, timeout: Duration) -> Option<HealthSummary> {
+        fn wait_healthy(&self, port: u16, instance: Option<&str>, timeout: Duration) -> Option<HealthSummary> {
             assert_eq!(port, 4317);
+            assert_eq!(instance, Some("ours"));
             assert_eq!(timeout, Duration::from_millis(UPDATE_CONFIRM_TIMEOUT_MS));
             self.record("wait_healthy");
             self.script.health.clone()
@@ -1217,6 +1222,7 @@ mod tests {
             ok: true,
             version: version.to_string(),
             active_tasks: None,
+            instance: None,
         })
     }
 

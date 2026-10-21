@@ -11,3 +11,17 @@ test.each([
 test.each(['如何创建一个定时计划？','不要创建定时任务','润色：“每天9点帮我准备会议”','创建一个例行任务，只给方案','每天9点需要安排会议吗？','你好','请总结这段计划','暂停当前任务',
  '这个计划可以暂停吗？','为什么这个计划被删除了？','不要停止这个计划','帮我润色：“每天9点帮我准备会议”','帮我总结这段计划：每天9点帮我整理摘要'])(
  'does not admit discussion %s', prompt => expect(routineIntent(prompt)).toBeUndefined());
+
+test.each([
+  ['请创建一次性提醒，名称 test-once：从现在起2分钟后，在本聊天提醒“test-蓝鲸到点”。只运行一次，不要修改其他计划，不要发到任何外部工作应用。', 'create'],
+  ['【验收，合成测试】请创建一次性提醒：2分钟后提醒我喝水，不要修改其他计划', 'create'],
+  ['暂停晨报计划，不要删除它', 'pause'],
+])('a negated clause is not the action asked for: %s', (prompt, action) => expect(routineIntent(prompt)).toBe(action));
+
+test.each([
+  ['把两个计划分别改成8点和9点', 'update'],
+  ['不要暂停计划，删除它', 'delete'],
+  ['计划先不要删除，暂停它', 'pause'],
+  ['别暂停，把计划改成每天9点', 'update'],
+])('a negation stops at its own clause and does not match inside other words: %s', (prompt, action) =>
+  expect(routineIntent(prompt)).toBe(action));

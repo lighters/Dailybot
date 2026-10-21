@@ -190,6 +190,7 @@ describe('gateway store', () => {
     expect(first.reserve(userId)).toEqual({ callId: expect.any(String) });
     first.close();
     const second = open();
+    second.recoverInterrupted();
     expect(second.reserve(userId)).toEqual({ callId: expect.any(String) });
     expect(second.reserve(userId)).toEqual({ callId: expect.any(String) });
     expect(second.usageOf(userId).used).toBe(4);

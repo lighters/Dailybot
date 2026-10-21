@@ -30,7 +30,28 @@ objc2-app-kit = { version = "=0.3.2", default-features = false, features = [
   "NSView",
   "NSWindow",
 ] }
-objc2-foundation = { version = "=0.3.2", default-features = false, features = ["std", "NSGeometry"] }
+objc2-foundation = { version = "=0.3.2", default-features = false, features = [
+  "std",
+  "NSBundle",
+  "NSError",
+  "NSGeometry",
+  "NSString",
+] }
+# System notifications with a real permission state and click handling; already in the tree through Tauri.
+block2 = "=0.6.2"
+objc2-user-notifications = { version = "=0.3.2", default-features = false, features = [
+  "std",
+  "bitflags",
+  "block2",
+  "UNNotification",
+  "UNNotificationContent",
+  "UNNotificationRequest",
+  "UNNotificationResponse",
+  "UNNotificationSettings",
+  "UNNotificationSound",
+  "UNNotificationTrigger",
+  "UNUserNotificationCenter",
+] }
 
 [dev-dependencies]
 tempfile = "=3.27.0"

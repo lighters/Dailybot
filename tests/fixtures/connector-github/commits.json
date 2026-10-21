@@ -1,0 +1,20 @@
+[
+  {
+    "sha": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678",
+    "html_url": "https://github.com/acme/widgets/commit/a1b2c3d4e5f60718293a4b5c6d7e8f9012345678",
+    "author": { "login": "bob" },
+    "commit": {
+      "message": "fix: reverse the spin\n\nThe motor was wired the other way round.",
+      "author": { "name": "Bob Example", "date": "2026-10-18T07:00:00Z" }
+    }
+  },
+  {
+    "sha": "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c",
+    "html_url": "https://github.com/acme/widgets/commit/0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c",
+    "author": null,
+    "commit": {
+      "message": "docs: describe the widget",
+      "author": { "name": "Carol Example", "date": "2026-10-17T07:00:00Z" }
+    }
+  }
+]

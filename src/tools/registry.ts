@@ -1,0 +1,126 @@
+import type { ConnectorPlugin } from '../connectors/framework/contract.js';
+import { CONNECTOR_PLUGINS } from '../connectors/plugins/index.js';
+import type { TaskRecord } from '../contracts/domain.js';
+
+/**
+ * What a tool can change. `internal_write` changes Dailybot's own records (Bots, plans, proposals, memory) and goes
+ * through the action guard; `local_exec` changes the user's machine and goes through the computer approval cards;
+ * `external_send` writes to an outside service and only ever creates a card that the external action protocol sends.
+ */
+type ToolEffect = 'read' | 'internal_write' | 'local_exec' | 'external_send';
+type ToolOrigin = 'chat' | 'routine' | 'delegation';
+
+export interface ToolSpec {
+  name: string;
+  /** Shown on the task's step list. */
+  label: string;
+  effect: ToolEffect;
+  /** Task origins that may see the tool; reply retries and summaries never get tools. */
+  origins: readonly ToolOrigin[];
+  /** Only the main assistant creates Bots and hands work to them. */
+  mainOnly?: boolean;
+  /** Real-world tools stay out of simulation; the simulation tool stays out of real runs. */
+  runs: 'live' | 'offline' | 'any';
+  /**
+   * `web`: the Bot's web capability is on; `search`: that, plus a configured search provider; `chat`: the task reads
+   * the chat (a revision of a result works on that result, so it does not search the chat either); `skills`: the task
+   * froze at least one skill.
+   */
+  needs?: 'web' | 'search' | 'chat' | 'skills';
+  /** A connector tool: visible only when the task's frozen grants include this connector. */
+  connector?: string;
+  connectorName?: string;
+}
+
+const ANY_ORIGIN: readonly ToolOrigin[] = ['chat', 'routine', 'delegation'];
+const USER_CHAT: readonly ToolOrigin[] = ['chat'];
+
+export const TOOL_SPECS: readonly ToolSpec[] = [
+  { name: 'simulate_work', label: '模拟处理', effect: 'read', origins: ANY_ORIGIN, runs: 'offline' },
+  { name: 'create_bot', label: '创建 Bot', effect: 'internal_write', origins: USER_CHAT, mainOnly: true, runs: 'any' },
+  { name: 'manage_routine', label: '管理计划', effect: 'internal_write', origins: USER_CHAT, runs: 'any' },
+  {
+    name: 'delegate_to_bot',
+    label: '交给专业 Bot',
+    effect: 'internal_write',
+    origins: USER_CHAT,
+    mainOnly: true,
+    runs: 'any',
+  },
+  { name: 'library_search', label: '检索资料', effect: 'read', origins: ANY_ORIGIN, runs: 'any' },
+  { name: 'library_read', label: '读取资料', effect: 'read', origins: ANY_ORIGIN, runs: 'any' },
+  { name: 'search_conversations', label: '查找以前的聊天', effect: 'read', origins: USER_CHAT, runs: 'any', needs: 'chat' },
+  { name: 'web_fetch', label: '读取网页', effect: 'read', origins: ANY_ORIGIN, runs: 'any', needs: 'web' },
+  { name: 'web_search', label: '联网搜索', effect: 'read', origins: ANY_ORIGIN, runs: 'any', needs: 'search' },
+  { name: 'weather_forecast', label: '查询天气', effect: 'read', origins: ANY_ORIGIN, runs: 'live' },
+  { name: 'run_command', label: '运行命令', effect: 'local_exec', origins: ANY_ORIGIN, runs: 'live' },
+  { name: 'propose_memory', label: '提议记忆', effect: 'internal_write', origins: USER_CHAT, runs: 'live' },
+  { name: 'ask_user', label: '向你提问', effect: 'internal_write', origins: USER_CHAT, runs: 'live' },
+  { name: 'use_skill', label: '读取技能', effect: 'read', origins: ['chat', 'routine'], runs: 'any', needs: 'skills' },
+  { name: 'library_write', label: '写资料草稿', effect: 'internal_write', origins: USER_CHAT, runs: 'live' },
+  { name: 'propose_skill', label: '写技能草稿', effect: 'internal_write', origins: USER_CHAT, runs: 'live' },
+];
+
+function connectorToolSpecs(plugins: readonly ConnectorPlugin[]): ToolSpec[] {
+  return plugins.flatMap(({ manifest, readTools, writeTools }) => [
+    ...readTools.map((tool): ToolSpec => ({
+      name: tool.name, label: tool.label, effect: 'read', origins: ANY_ORIGIN, runs: 'any',
+      connector: manifest.id, connectorName: manifest.name,
+    })),
+    ...writeTools.map((tool): ToolSpec => ({
+      name: tool.name, label: tool.label, effect: 'external_send', origins: USER_CHAT, runs: 'any',
+      connector: manifest.id, connectorName: manifest.name,
+    })),
+  ]);
+}
+
+/** The built-in tools plus the built-in connectors' tools; tests pass their own plugins instead. */
+export function allToolSpecs(plugins: readonly ConnectorPlugin[] = CONNECTOR_PLUGINS): ToolSpec[] {
+  return [...TOOL_SPECS, ...connectorToolSpecs(plugins)];
+}
+
+const LABELS = new Map(allToolSpecs().map(spec => [spec.name, spec.label]));
+
+/** Every tool handed to Pi must be registered here; an unknown one stops the host from starting. */
+export function assertRegistered(names: readonly string[], specs: readonly ToolSpec[] = allToolSpecs()): void {
+  const known = new Set(specs.map(spec => spec.name));
+  const unknown = names.filter(name => !known.has(name));
+  if (unknown.length) throw new Error(`未登记的工具：${unknown.join('、')}`);
+}
+
+export function toolLabel(name: string): string {
+  return LABELS.get(name) ?? name;
+}
+
+function originOf(task: TaskRecord): ToolOrigin | undefined {
+  if (task.origin === 'reply' || task.origin === 'summary') return undefined;
+  return task.origin ?? 'chat';
+}
+
+/** The tools this task may see, out of the ones the host has. */
+export function visibleToolNames(
+  task: TaskRecord,
+  context: { live: boolean; searchAvailable: boolean },
+  available: readonly string[],
+  specs: readonly ToolSpec[] = allToolSpecs()
+): Set<string> {
+  const origin = originOf(task);
+  const web = Boolean(task.capabilities?.web);
+  const byName = new Map(specs.map(spec => [spec.name, spec]));
+  const visible = available.filter(name => {
+    const spec = byName.get(name);
+    if (!spec || !origin || !spec.origins.includes(origin)) return false;
+    if (spec.mainOnly && !task.botSnapshot.isMain) return false;
+    if (spec.runs === 'live' && !context.live) return false;
+    if (spec.runs === 'offline' && context.live) return false;
+    if (spec.connector && !task.connectorGrants?.some(g => g.connectorId === spec.connector && g.resources.length)) {
+      return false;
+    }
+    if (spec.needs === 'web') return web;
+    if (spec.needs === 'search') return web && context.searchAvailable;
+    if (spec.needs === 'chat') return !task.sourceContext;
+    if (spec.needs === 'skills') return Boolean(task.skillSnapshot?.length);
+    return true;
+  });
+  return new Set(visible);
+}

@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>方向 C · 助手资料页</title>
+<style>
+  /* Tokens follow the running app (web/src/styles.css), so this page shows structure, not a new palette. */
+  :root{
+    --bg:#fff;--surface:#f7f7f8;--surface-2:#efeff1;--line:#ededed;--text:#292b2e;--text-2:#55585c;--text-3:#8a8d91;
+    --accent:#168a83;--accent-soft:#e6f3f1;--warn-bg:#fff7eb;--warn-text:#8a4b1f;--warn-line:#f0d9b8;
+    --font:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Helvetica Neue",sans-serif;
+    --r:12px;--r-l:16px;--shadow:0 1px 2px rgb(0 0 0 / 6%);
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{margin:0;font:14px/1.7 var(--font);color:var(--text);background:var(--bg);-webkit-font-smoothing:antialiased}
+  button{font:inherit;color:inherit;cursor:pointer;border:0;background:none;padding:0}
+  svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+  .app{display:flex;height:100vh;height:100dvh;overflow:hidden}
+
+  /* Left rail: assistants, then the global items (新建、成果、展开、账户) at the bottom, as before. */
+  .rail{width:72px;flex-shrink:0;display:flex;flex-direction:column;align-items:center;padding:14px 0 12px;gap:6px;background:var(--surface);border-right:1px solid var(--line)}
+  .bot{width:52px;height:52px;border-radius:16px;display:grid;place-items:center;position:relative}
+  .bot.active{background:#e4e4e7}
+  .av{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;color:#fff;background:var(--c)}
+  .av svg{width:16px;height:16px;stroke-width:2.4}
+  .bot .dot{position:absolute;top:9px;right:9px;width:8px;height:8px;border-radius:50%;background:var(--accent);border:2px solid var(--surface)}
+  .rail-sep{width:28px;border-top:1px solid #dcdcdf;margin:4px 0}
+  .rail-foot{margin-top:auto;display:flex;flex-direction:column;align-items:center;gap:6px}
+  .rail-btn{width:40px;height:40px;border-radius:10px;display:grid;place-items:center;color:var(--text-2);position:relative}
+  .rail-btn.on{background:#e4e4e7;color:var(--text)}
+  .rail-btn .dot{position:absolute;top:7px;right:7px;width:8px;height:8px;border-radius:50%;background:var(--accent);border:2px solid var(--surface)}
+  .account{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:#e4e4e7;color:var(--text-2);position:relative;margin-top:4px}
+  .account .dot{position:absolute;top:2px;right:2px;width:8px;height:8px;border-radius:50%;background:#e0a23a;border:2px solid var(--surface)}
+
+  /* Chat column: the header asks nothing of the user; the name is the one way into the assistant's page. */
+  .main{flex:1;min-width:0;display:flex;flex-direction:column}
+  .head{height:56px;display:flex;align-items:center;padding:0 16px 0 20px;gap:8px;flex-shrink:0}
+  .menu{display:none;width:40px;height:40px;border-radius:10px;place-items:center;color:var(--text-2)}
+  .who{display:flex;align-items:center;gap:10px;padding:4px 10px 4px 4px;border-radius:12px;max-width:520px;text-align:left}
+  .who:hover,.who.on{background:var(--surface)}
+  .who-txt{display:flex;flex-direction:column;min-width:0;line-height:1.3}
+  .who strong{font-size:15px}
+  .who small{font-size:12px;color:var(--text-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .who .chev{color:var(--text-3);width:16px;height:16px}
+  .thread{flex:1;overflow:auto;padding:12px 24px 0;display:flex;flex-direction:column;align-items:center}
+  .col{width:100%;max-width:760px;display:flex;flex-direction:column;gap:14px}
+  .day{align-self:center;font-size:12px;color:var(--text-3);margin:4px 0}
+  .me{align-self:flex-end;max-width:72%;background:#1f2124;color:#fff;padding:9px 16px;border-radius:18px 18px 4px 18px}
+  .me-meta{align-self:flex-end;font-size:11px;color:var(--text-3)}
+  .bot-msg{align-self:flex-start;max-width:72%;background:var(--surface);padding:10px 16px;border-radius:18px 18px 18px 4px;color:var(--text)}
+  .bot-msg p{margin:0}
+  .bot-msg+.bot-msg{margin-top:-6px}
+  .card{align-self:flex-start;width:min(100%,560px);background:#fff;border:1px solid var(--line);border-radius:var(--r-l);padding:16px 20px 0;box-shadow:var(--shadow)}
+  .card h4{margin:0 0 6px;font-size:16px}
+  .card ul{margin:0 0 4px;padding-left:18px;color:var(--text-2)}
+  .card-foot{display:flex;align-items:center;gap:14px;padding:10px 0 12px;margin-top:8px;border-top:1px solid var(--line);font-size:12px;color:var(--text-3)}
+  .card-foot b{color:var(--text-2);font-weight:500}
+  .card-foot .acts{margin-left:auto;display:flex;gap:12px;color:var(--accent)}
+  .composer-wrap{padding:8px 24px 18px;display:flex;justify-content:center}
+  .composer{width:100%;max-width:760px;border:1px solid var(--line);border-radius:22px;background:#fff;display:flex;align-items:center;gap:8px;padding:8px 8px 8px 12px;box-shadow:var(--shadow)}
+  .composer .plus,.composer .send{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;color:var(--text-2)}
+  .composer .send{background:var(--surface-2);margin-left:auto}
+  .composer span{color:var(--text-3)}
+
+  /* The one side sheet. It is either this assistant's page (from the name) or 成果 (from the rail). */
+  .sheet{display:none;width:360px;flex-shrink:0;flex-direction:column;min-height:0;border-left:1px solid var(--line);background:var(--bg)}
+  body[data-state="profile"] .sheet-profile,body[data-state="results"] .sheet-results{display:flex}
+  .sheet-top{display:flex;align-items:center;gap:8px;padding:12px 12px 0 18px;flex-shrink:0}
+  .sheet-top h2{margin:0;font-size:16px;flex:1}
+  .round{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;color:var(--text-2);border:1px solid var(--line);background:var(--surface)}
+  .round.first{margin-left:auto}
+  .scroll{overflow:auto;flex:1;min-height:0;padding:4px 16px 24px;display:flex;flex-direction:column;gap:14px}
+  .profile{display:flex;flex-direction:column;align-items:center;text-align:center;padding:2px 12px 6px;gap:2px}
+  .profile .av{width:72px;height:72px;margin-bottom:8px}
+  .profile .av svg{width:30px;height:30px}
+  .profile strong{font-size:19px}
+  .profile .role{font-size:12px;color:var(--text-3)}
+  .profile p{margin:4px 0 0;font-size:13px;color:var(--text-2);line-height:1.6}
+  .group h3{display:flex;align-items:center;margin:0 6px 6px;font-size:13px;font-weight:500;color:var(--text-3)}
+  .group h3 .more{margin-left:auto;font-size:12px;color:var(--accent);font-weight:400}
+  .group h3 .count{margin-left:auto;font-size:12px;font-weight:400}
+  .box{background:var(--surface);border-radius:14px;overflow:hidden}
+  .row{display:flex;align-items:center;gap:12px;padding:10px 14px;min-height:48px}
+  .row+.row{border-top:1px solid #e6e6e8}
+  .row .txt{display:flex;flex-direction:column;min-width:0;flex:1;line-height:1.35}
+  .row .txt strong{font-weight:500;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .row .txt small{font-size:12px;color:var(--text-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .row .tag{font-size:11px;color:var(--text-3)}
+  .row .tag.ok{color:var(--accent)}
+  .row .tag.warn{color:var(--warn-text)}
+  .row .chev{color:#b5b7ba;width:16px;height:16px}
+  .tile{width:30px;height:36px;border-radius:7px;background:#e4e4e7;color:var(--text-2);font-size:10px;font-weight:700;display:grid;place-items:end center;padding-bottom:3px;flex-shrink:0}
+  .switch{width:38px;height:22px;border-radius:11px;background:#d4d4d8;position:relative;flex-shrink:0}
+  .switch::after{content:"";position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgb(0 0 0 / 25%)}
+  .switch.on{background:var(--accent)}
+  .switch.on::after{left:18px}
+  .unread{width:8px;height:8px;border-radius:50%;background:var(--accent);flex-shrink:0}
+  .search{display:flex;align-items:center;gap:8px;height:38px;padding:0 12px;border:1px solid var(--line);border-radius:10px;color:var(--text-3);font-size:13px}
+  .search svg{width:16px;height:16px}
+
+  /* Phone: the rail becomes a menu; the sheet sits under the same header, full width. */
+  @media (max-width:800px){
+    .rail{display:none}
+    .menu{display:grid}
+    .head{padding:0 8px}
+    .who small{display:none}
+    .who strong{font-size:16px}
+    .thread{padding:8px 14px 0}
+    .me,.bot-msg{max-width:88%}
+    .composer-wrap{padding:8px 12px 14px}
+    .sheet{position:fixed;top:56px;left:0;right:0;bottom:0;width:auto;border-left:0;z-index:5}
+  }
+</style>
+</head>
+<body data-state="profile">
+<div class="app">
+  <aside class="rail" aria-label="助手列表">
+    <button class="bot active" aria-label="打开 Daily"><span class="av" style="--c:#b06a3b"><svg viewBox="0 0 24 24"><path d="M8 5 5 19M16 5l-3 14"/></svg></span></button>
+    <div class="rail-sep"></div>
+    <button class="bot" aria-label="打开 会议助手"><span class="av" style="--c:#4b8a6e"><svg viewBox="0 0 24 24"><path d="M8 5 5 19M16 5l-3 14"/></svg></span><i class="dot"></i></button>
+    <button class="bot" aria-label="打开 研究助手"><span class="av" style="--c:#7a5fb8"><svg viewBox="0 0 24 24"><path d="M8 5 5 19M16 5l-3 14"/></svg></span></button>
+    <button class="bot" aria-label="打开 周报助手"><span class="av" style="--c:#5b7fa6"><svg viewBox="0 0 24 24"><path d="M8 5 5 19M16 5l-3 14"/></svg></span></button>
+    <div class="rail-foot">
+      <button class="rail-btn" aria-label="新建助手"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+      <button class="rail-btn results" aria-label="成果与计划结果"><svg viewBox="0 0 24 24"><path d="M4 8h16v12H4zM3 4h18v4H3zM9 12h6"/></svg><i class="dot"></i></button>
+      <button class="rail-btn" aria-label="展开助手列表"><svg viewBox="0 0 24 24"><path d="M4 4h16v16H4zM15 4v16"/></svg></button>
+      <button class="account" aria-label="账户"><svg viewBox="0 0 24 24"><path d="M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8M4.5 20a7.5 7.5 0 0 1 15 0"/></svg><i class="dot"></i></button>
+    </div>
+  </aside>
+
+  <main class="main">
+    <header class="head">
+      <button class="menu" aria-label="打开助手列表"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
+      <button class="who" aria-label="查看 Daily 的资料">
+        <span class="av" style="--c:#b06a3b"><svg viewBox="0 0 24 24"><path d="M8 5 5 19M16 5l-3 14"/></svg></span>
+        <span class="who-txt"><strong>Daily</strong><small>你的主助手，接收目标、整理工作并协调专业 Bot</small></span>
+        <svg class="chev" viewBox="0 0 24 24"><path d="m8 10 4 4 4-4"/></svg>
+      </button>
+    </header>
+    <section class="thread">
+      <div class="col">
+        <span class="day">今天</span>
+        <span class="me-meta">你 · 09:12</span>
+        <div class="me">请总结【项目周报】里的三个重点</div>
+        <div class="bot-msg"><p>看完了这周的周报，三个重点如下。</p></div>
+        <article class="card">
+          <h4>项目周报 · 三个重点</h4>
+          <ul>
+            <li>合成接口联调提前两天完成，风险项从 4 个降到 1 个。</li>
+            <li>验收周报第 2 版已交周岚确认，期限 11 月 3 日。</li>
+            <li>来源整理还差 2 篇资料，研究助手周四前补齐。</li>
+          </ul>
+          <div class="card-foot"><b>成果 · 第 1 版</b><span>412 字</span><span class="acts"><span>复制</span><span>下载</span><span>继续修改</span></span></div>
+        </article>
+        <span class="me-meta">你 · 09:20</span>
+        <div class="me">每个工作日 9 点按这个方式出一份晨报</div>
+        <div class="bot-msg"><p>好，已经安排好：<b>项目晨报</b>，工作日 09:00，下次是明天 09:00。结果会发回这个聊天。</p></div>
+      </div>
+    </section>
+    <div class="composer-wrap">
+      <div class="composer"><span class="plus"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></span><span>给 Daily 交代一件事…</span><span class="send"><svg viewBox="0 0 24 24"><path d="M12 19V5m-6 6 6-6 6 6"/></svg></span></div>
+    </div>
+  </main>
+
+  <aside class="sheet sheet-profile" aria-label="Daily 的资料">
+    <div class="sheet-top">
+      <button class="round first" aria-label="编辑助手"><svg viewBox="0 0 24 24"><path d="m4 16 12-12 4 4L8 20H4zM13 7l4 4"/></svg></button>
+      <button class="round" aria-label="关闭"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></svg></button>
+    </div>
+    <div class="scroll">
+      <div class="profile">
+        <span class="av" style="--c:#b06a3b"><svg viewBox="0 0 24 24"><path d="M8 5 5 19M16 5l-3 14"/></svg></span>
+        <strong>Daily</strong><span class="role">主助手</span>
+        <p>你的主助手，接收目标、整理工作并协调专业 Bot</p>
+      </div>
+      <section class="group">
+        <h3>计划<span class="more">添加</span></h3>
+        <div class="box">
+          <div class="row"><div class="txt"><strong>项目晨报</strong><small>工作日 09:00 · 下次 明天 09:00</small></div><span class="switch on"></span></div>
+          <div class="row"><div class="txt"><strong>周报整理</strong><small>每周五 16:00 · 按技能《项目周报》</small></div><span class="switch on"></span></div>
+        </div>
+      </section>
+      <section class="group">
+        <h3>资料<span class="more">全部 12 ›</span></h3>
+        <div class="box">
+          <div class="row"><span class="tile">PDF</span><div class="txt"><strong>项目周报 第 42 周</strong><small>今天 · 第 2 版</small></div></div>
+          <div class="row"><span class="tile">MD</span><div class="txt"><strong>10-20 周会纪要</strong><small>本周</small></div></div>
+          <div class="row"><span class="tile">笔记</span><div class="txt"><strong>团队名单与分工</strong><small>更早</small></div></div>
+        </div>
+      </section>
+      <section class="group">
+        <h3>能力</h3>
+        <div class="box">
+          <div class="row"><div class="txt"><strong>允许读取公开网页</strong><small>打开消息里的链接</small></div><span class="switch"></span></div>
+          <div class="row"><div class="txt"><strong>技能</strong><small>项目周报、会议纪要</small></div><svg class="chev" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></div>
+          <div class="row"><div class="txt"><strong>记忆</strong><small>3 条</small></div><svg class="chev" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></div>
+          <div class="row"><div class="txt"><strong>电脑</strong><small>这台 Mac · 已连接 · 没有排队</small></div><svg class="chev" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></div>
+        </div>
+      </section>
+      <section class="group">
+        <h3>最近运行<span class="more">全部 ›</span></h3>
+        <div class="box">
+          <div class="row"><div class="txt"><strong>总结项目周报的三个重点</strong><small>09:12 · 已完成</small></div><span class="tag ok">成果</span></div>
+          <div class="row"><div class="txt"><strong>整理合成资料的来源</strong><small>昨天 · 交给研究助手</small></div><span class="tag">进行中</span></div>
+          <div class="row"><div class="txt"><strong>创建合成验收助手</strong><small>昨天 · 回复失败</small></div><span class="tag warn">重试</span></div>
+        </div>
+      </section>
+    </div>
+  </aside>
+
+  <aside class="sheet sheet-results" aria-label="成果">
+    <div class="sheet-top">
+      <h2>成果</h2>
+      <button class="round" aria-label="关闭"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></svg></button>
+    </div>
+    <div class="scroll">
+      <div class="search"><svg viewBox="0 0 24 24"><path d="M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13M16 16l5 5"/></svg>按名称或助手搜索</div>
+      <section class="group">
+        <h3>计划结果<span class="count">2 条未读</span></h3>
+        <div class="box">
+          <div class="row"><span class="unread"></span><div class="txt"><strong>研究助手 · 来源核对</strong><small>（合成）本周新增 2 篇来源，1 篇待核 · 08:31</small></div></div>
+          <div class="row"><span class="unread"></span><div class="txt"><strong>会议助手 · 会议回顾</strong><small>（合成）3 个行动项，2 个缺负责人 · 08:31</small></div></div>
+        </div>
+      </section>
+      <section class="group">
+        <h3>已保存<span class="count">12</span></h3>
+        <div class="box">
+          <div class="row"><div class="txt"><strong>项目周报 · 三个重点</strong><small>Daily · 第 1 版 · 今天 09:12</small></div><svg class="chev" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></div>
+          <div class="row"><div class="txt"><strong>验收周报 第 2 版</strong><small>周报助手 · 第 2 版 · 昨天</small></div><svg class="chev" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></div>
+          <div class="row"><div class="txt"><strong>来源整理</strong><small>研究助手 · 第 1 版 · 10/19</small></div><svg class="chev" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></div>
+          <div class="row"><div class="txt"><strong>周会纪要待办</strong><small>会议助手 · 第 3 版 · 10/18</small></div><svg class="chev" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></div>
+        </div>
+      </section>
+    </div>
+  </aside>
+</div>
+<script>
+  // ?state=closed|profile|results picks which sheet is open; the header and rail mark the open one.
+  const state = new URLSearchParams(location.search).get('state') || 'profile';
+  document.body.dataset.state = state;
+  document.querySelector('.who').classList.toggle('on', state === 'profile');
+  document.querySelector('.rail-btn.results').classList.toggle('on', state === 'results');
+</script>
+</body>
+</html>

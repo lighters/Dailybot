@@ -1,10 +1,21 @@
+import type { SkillSnapshotItem } from './skills.js';
 import type { RoutineSchedule } from '../routines/schedule.js';
 import type { FallbackReason } from '../models/routing/failures.js';
 import type { ModelRoute, Tier } from '../models/routing/policy.js';
+import type { UserAnswers } from './questions.js';
 export type BotStatus = 'active' | 'archiving' | 'archived';
 export type TaskStatus = 'queued' | 'running' | 'succeeded' | 'failed' | 'cancelled';
-/** Per-Bot work state for the sidebar: tasks still queued or running, and whether the latest task failed. */
-export interface BotActivity { running: number; lastFailed: boolean }
+/** The task a Bot is on now: its oldest running task, else its oldest queued one. */
+export interface CurrentTask {
+  taskId: string;
+  status: 'queued' | 'running';
+  prompt: string;
+  createdAt: string;
+  /** Label of the step still running, else of the last one that finished; absent before the first tool call. */
+  step?: string;
+}
+/** Per-Bot work state for the rail and header: queued or running tasks, the one it is on, and whether the latest failed. */
+export interface BotActivity { running: number; lastFailed: boolean; current?: CurrentTask }
 /** Outcome of the most recent real (non-simulated) model run, read from the request ledger. */
 export interface LiveOutcome { state: 'ok' | 'pending' | 'failed'; at: string; reason?: string }
 export interface ModelSelection { mode: 'simulation' | 'chatgpt'; providerId: string; modelId: string }
@@ -16,6 +27,14 @@ export interface BotDefinition {
 export interface ChatMessage {
   id: string; seq?: number; botId: string; role: 'user' | 'assistant' | 'system'; content: string;
   taskId?: string; createdAt: string;
+  /** Set once the user recalls the message; its text is no longer returned or sent to a model. */
+  recalledAt?: string;
+  /** The user's one emoji reaction (表情回应); shown under the message, never handed to a model. */
+  reaction?: string;
+}
+/** The message a request replies to (回复), frozen at admission; its text leaves with the recalled message. */
+export interface MessageQuote {
+  messageId: string; role: 'user' | 'assistant'; content: string; truncated?: true; recalledAt?: string;
 }
 export type RoutineMaterials = 'snapshot' | 'latest';
 /** Which result a plan repeats and whether it reads the material frozen with it or the Bot's current library. */
@@ -26,6 +45,10 @@ export interface TaskRecord {
   status: TaskStatus; response?: string; error?: string; conversationId?: string;
   phase: string; maxRequests: number; delayMs: number; createdAt: string; updatedAt: string;
   cancellationPending?: boolean;
+  /** The user recalled the chat message this task answers. */
+  messageRecalledAt?: string;
+  /** 回复: the quoted message this request was said to; context for this request only, never for a subtask. */
+  quote?: MessageQuote;
   createdBotId?: string;
   model?: ModelSelection;
   modelRoute?: ModelRoute;
@@ -40,18 +63,34 @@ export interface TaskRecord {
     id: string; title: string; content: string; revision?: number; fileName?: string; truncated?: boolean;
     /** Given with this message only; never part of the Bot's Library. */
     attachment?: boolean;
+    /** Chat listings leave the text out (content is empty); GET /api/tasks/:id has it. */
+    omitted?: true;
   }[];
   origin?: 'chat' | 'routine' | 'reply' | 'delegation' | 'summary';
   parentTaskId?: string;
   delegationContext?: { botId: string; name: string; purpose: string; profileVersion: number }[];
   delegationResult?: { childTaskId: string; botId: string; botName: string };
-  routineExecution?: { routineId: string; routineName: string; scheduledAt: string; revision: number };
+  routineExecution?: {
+    routineId: string; routineName: string; scheduledAt: string; revision: number;
+    /** The plan reminds only when the result changed (R2-06 monitoring). */
+    onlyChanges?: boolean;
+    /** The skill the plan follows; its frozen copy is in skillSnapshot. */
+    skillId?: string;
+  };
+  /** Skills enabled for the assistant, frozen at admission (R2-05); the model reads a body through use_skill. */
+  skillSnapshot?: SkillSnapshotItem[];
+  /** A watching plan's previous result, frozen at admission so the run compares against it, not whatever chat survives. */
+  previousRun?: { taskId: string; response: string };
   /** A plan made from a result runs on that result; frozen at admission so later chat cannot change it. */
   sourceContext?: { taskId: string; prompt: string; response: string; createdAt: string; materials: RoutineMaterials };
   /** The result (deliverable id) this message continues from. */
   revisionOf?: string;
   /** The Bot's confirmed memories as they were when the task was admitted. */
   memoryContext?: { id: string; content: string; revision: number }[];
+  /** Answers to the bot's question card; data for the model, never the request the guard binds to. */
+  userAnswers?: UserAnswers;
+  /** The question card this task asked; once set, the task takes no further action (see WAITING_FOR_ANSWER). */
+  questionId?: string;
   recoveredAt?: string;
   replyRetryOf?: string;
   replyRetryTaskId?: string;
@@ -62,6 +101,8 @@ export interface TaskRecord {
   proposalIds?: string[];
   librarySnapshot?: { noteId: string; revision: number; title: string; length: number }[];
   capabilities?: { web: boolean };
+  /** Connector repositories this task may read or propose writes to, frozen at admission. */
+  connectorGrants?: { connectorId: string; resources: string[] }[];
   summarySnapshot?: {
     version: number;
     content: string;
@@ -106,12 +147,14 @@ export interface ActionProposal {
   runId: string;
   taskId: string;
   botId: string;
-  tool: 'create_bot' | 'manage_routine' | 'delegate_to_bot' | 'remember';
+  tool: 'create_bot' | 'manage_routine' | 'delegate_to_bot' | 'remember' | 'connector_write' | 'library_write' | 'create_skill';
   args: Record<string, unknown>;
   instruction: string;
   summary: string;
   status: 'pending' | 'confirmed' | 'dismissed' | 'expired' | 'failed';
-  result?: { summary: string; botId?: string; routineId?: string; taskId?: string };
+  result?: { summary: string; botId?: string; routineId?: string; taskId?: string; url?: string };
+  /** For connector_write: the external action created when the card was confirmed. */
+  actionId?: string;
   error?: string;
   createdAt: string;
   updatedAt: string;

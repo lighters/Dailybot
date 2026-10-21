@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { AppError, text, type BotDefinition, type CreateBotInput, type TaskRecord } from '../contracts/domain.js';
 import { ProductStore } from '../storage/product-store.js';
 import { templates } from './templates.js';
+import { BOT_COLORS } from './colors.js';
 import { explicitBotCreation } from './creation-intent.js';
 
 export class BotService {
@@ -31,9 +32,10 @@ export class BotService {
     const now = new Date().toISOString(); const id = randomUUID();
     const bot: BotDefinition = { botId: id, ownerId: 'local-owner', ...profile, profileVersion: 1,
       status: 'active', pinned: false, hidden: false, isMain: false,
-      color: color ?? ['#b07860', '#6a9c87', '#8874bf', '#688caa'][this.list().length % 4], createdAt: now, updatedAt: now };
+      color: color ?? BOT_COLORS[this.list().length % BOT_COLORS.length], createdAt: now, updatedAt: now };
+    // No greeting message: the empty chat's welcome already introduces the Bot, and a stored greeting was shown
+    // twice and sent to the model as history.
     this.store.put('bot', id, bot);
-    this.store.message(id, 'assistant', `我是${bot.name}。告诉我你想完成什么，我们从这里开始。`);
     return { bot, chatId: id };
   }
   createForTask(taskId: string, input: CreateBotInput) {

@@ -50,6 +50,20 @@ describe('gateway admin cli', () => {
     expect(withStore(store => store.readSettings().perUserDaily)).toBe(7);
   });
 
+  it('an admin command leaves the live gateway reservations pending', () => {
+    expect(run('invite', 'Ann')).toBe(0);
+    const live = new GatewayStore(join(dir, 'gateway.sqlite'));
+    try {
+      const userId = live.listUsers()[0]?.userId ?? '';
+      expect(live.reserve(userId)).toMatchObject({ callId: expect.any(String) });
+      expect(live.reserve(userId)).toMatchObject({ callId: expect.any(String) });
+      expect(run('users')).toBe(0);
+      expect(live.reserve(userId)).toBe('concurrency_limited');
+    } finally {
+      live.close();
+    }
+  });
+
   it('pause makes reserve return service_paused', () => {
     expect(run('invite', 'Ann')).toBe(0);
     const userId = withStore(store => store.listUsers()[0]?.userId ?? '');

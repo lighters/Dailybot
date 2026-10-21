@@ -288,11 +288,24 @@ export class ProductStore {
         taskId,
         data: { status: val.status },
       });
+    } else if (kind === 'user-question') {
+      this.appendEvent({
+        type: 'question.updated',
+        botId,
+        taskId,
+        data: { status: val.status },
+      });
     } else if (kind === 'task-step') {
       this.appendEvent({
         type: 'step.updated',
         taskId,
         data: { toolCallId: val.toolCallId, status: val.status },
+      });
+    } else if (kind === 'notification' || kind === 'notification-client') {
+      this.appendEvent({
+        type: 'notification.updated',
+        botId,
+        data: { id, status: val.status },
       });
     } else if (kind === 'settings' || kind === 'bot-capability') {
       this.appendEvent({
@@ -331,49 +344,34 @@ export class ProductStore {
     });
   }
 
+  /** Keeps the first recall time, so recalling twice reports the same moment. */
+  recallMessage(id: string, botId: string, taskId: string | undefined, at: string): string {
+    const changed = this.db.prepare('UPDATE messages SET recalled_at=? WHERE id=? AND recalled_at IS NULL').run(at, id);
+    if (Number(changed.changes) > 0) this.appendEvent({ type: 'message.recalled', botId, taskId, data: { messageId: id } });
+    const row = this.db.prepare('SELECT recalled_at FROM messages WHERE id=?').get(id) as { recalled_at: string };
+    return row.recalled_at;
+  }
+
+  /** 表情回应 replaces the message's one reaction; null clears it. */
+  reactToMessage(id: string, botId: string, taskId: string | undefined, emoji: string | null) {
+    this.db.prepare('UPDATE messages SET reaction=? WHERE id=?').run(emoji, id);
+    this.appendEvent({ type: 'message.reacted', botId, taskId, data: { messageId: id, emoji } });
+  }
+
+  messageById(id: string): ChatMessage | undefined {
+    const row = this.db.prepare('SELECT * FROM messages WHERE id=?').get(id) as MessageRow | undefined;
+    return row && chatMessage(row);
+  }
+
   chat(botId: string): ChatMessage[] {
-    return (
-      this.db.prepare('SELECT * FROM messages WHERE bot_id=? ORDER BY seq').all(botId) as {
-        seq: number;
-        id: string;
-        bot_id: string;
-        role: ChatMessage['role'];
-        content: string;
-        task_id: string | null;
-        created_at: string;
-      }[]
-    ).map(r => ({
-      seq: r.seq,
-      id: r.id,
-      botId: r.bot_id,
-      role: r.role,
-      content: r.content,
-      ...(r.task_id ? { taskId: r.task_id } : {}),
-      createdAt: r.created_at,
-    }));
+    return (this.db.prepare('SELECT * FROM messages WHERE bot_id=? ORDER BY seq').all(botId) as MessageRow[]).map(chatMessage);
   }
 
   chatPage(botId: string, limit: number): ChatMessage[] {
     const rows = this.db
       .prepare('SELECT * FROM messages WHERE bot_id=? ORDER BY seq DESC LIMIT ?')
-      .all(botId, limit) as {
-      seq: number;
-      id: string;
-      bot_id: string;
-      role: ChatMessage['role'];
-      content: string;
-      task_id: string | null;
-      created_at: string;
-    }[];
-    return rows.reverse().map(r => ({
-      seq: r.seq,
-      id: r.id,
-      botId: r.bot_id,
-      role: r.role,
-      content: r.content,
-      ...(r.task_id ? { taskId: r.task_id } : {}),
-      createdAt: r.created_at,
-    }));
+      .all(botId, limit) as MessageRow[];
+    return rows.reverse().map(chatMessage);
   }
 
   calls(runId?: string): number {
@@ -400,9 +398,29 @@ export class ProductStore {
         FROM records WHERE kind='task'
       ) WHERE position = 1`)
       .all() as { bot_id: string; status: string; saved: number }[];
+    // The task a Bot is on: its oldest running task, else its oldest queued one, for the avatar ring and hover sentence.
+    const current = this.db
+      .prepare(`SELECT bot_id, id, status, prompt, created_at FROM (
+        SELECT bot_id, id, status, json_extract(data, '$.prompt') AS prompt, json_extract(data, '$.createdAt') AS created_at,
+          row_number() OVER (
+            PARTITION BY bot_id ORDER BY status = 'running' DESC, json_extract(data, '$.createdAt') ASC, rowid ASC
+          ) AS position
+        FROM records WHERE kind='task' AND status IN ('queued','running')
+      ) WHERE position = 1`)
+      .all() as { bot_id: string; id: string; status: 'queued' | 'running'; prompt: string | null; created_at: string }[];
+    const stepsOf = this.db.prepare(`SELECT json_extract(data, '$.label') AS label, status FROM records
+      WHERE kind='task-step' AND id LIKE ? ORDER BY json_extract(data, '$.startedAt') ASC`);
     // A saved plan whose chat reply failed is not a failed task: the operation itself went through.
     for (const row of latest) activity[row.bot_id] = { running: 0, lastFailed: row.status === 'failed' && !row.saved };
     for (const row of running) activity[row.bot_id] = { ...(activity[row.bot_id] ?? { lastFailed: false }), running: Number(row.n) };
+    for (const row of current) {
+      const steps = stepsOf.all(`${row.id}:%`) as { label: string; status: string }[];
+      // The step still running, else the last one that finished: the same reading as the chat's step list.
+      const step = (steps.find(s => s.status === 'running') ?? steps.at(-1))?.label;
+      activity[row.bot_id].current = {
+        taskId: row.id, status: row.status, prompt: row.prompt ?? '', createdAt: row.created_at, ...(step ? { step } : {}),
+      };
+    }
     return activity;
   }
 
@@ -443,4 +461,31 @@ export class ProductStore {
       (this.db.prepare("SELECT count(*) AS n FROM calls WHERE provider<>'faux'").get() as { n: number }).n
     );
   }
+}
+
+type MessageRow = {
+  seq: number;
+  id: string;
+  bot_id: string;
+  role: ChatMessage['role'];
+  content: string;
+  task_id: string | null;
+  created_at: string;
+  recalled_at: string | null;
+  reaction: string | null;
+};
+
+// A recalled message keeps its row (its task still holds the request) but never hands its text out again.
+function chatMessage(r: MessageRow): ChatMessage {
+  return {
+    seq: r.seq,
+    id: r.id,
+    botId: r.bot_id,
+    role: r.role,
+    content: r.recalled_at ? '' : r.content,
+    ...(r.task_id ? { taskId: r.task_id } : {}),
+    createdAt: r.created_at,
+    ...(r.recalled_at ? { recalledAt: r.recalled_at } : {}),
+    ...(r.reaction ? { reaction: r.reaction } : {}),
+  };
 }

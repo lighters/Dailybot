@@ -131,7 +131,9 @@ async function execute(args: ParsedArgs, manager: ServiceManager): Promise<{ pay
       const result = await manager.install({ lan: args.lan, importChoice: args.importChoice, dataDir: args.dataDir });
       const head = result.changed ? '服务已安装并启动' : '服务已是最新配置，无需改动';
       const imported = result.imported ? ['已复制开发数据到服务数据目录', CREDENTIALS_WARNING] : [];
-      return { payload: result, text: [head, ...imported, ...statusLines(result.status)] };
+      // Bookmarks and paired phones keep the old address, so a port change is said out loud.
+      const moved = result.previousPort === undefined ? [] : [`端口已从 ${result.previousPort} 改为 ${result.status.port}`];
+      return { payload: result, text: [head, ...moved, ...imported, ...statusLines(result.status)] };
     }
     case 'uninstall': {
       const result = await manager.uninstall();

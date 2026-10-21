@@ -8,7 +8,9 @@ const POLL_MS = 20;
 const ZERO_COST = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
 const [mode, home, execution] = process.argv.slice(2) as ['seed' | 'recover', string, ExecutionMode];
 const dataDir = join(home, 'app');
-const COMMAND = `sleep 3; echo done >> ${join(home, 'ran')}`;
+// Long enough to outlast the recovery worker's start even under a loaded full test run; the test asserts the orphan
+// is gone, so the command never gets to write.
+const COMMAND = `sleep 30; echo done >> ${join(home, 'ran')}`;
 
 const fake = fauxProvider({
   provider: 'fake-r',

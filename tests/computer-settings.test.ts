@@ -51,5 +51,5 @@ test('migration 7 creates command_runs', () => {
   const store = setup();
   const columns = (store.db.prepare('PRAGMA table_info(command_runs)').all() as { name: string }[]).map(c => c.name);
   expect(columns).toEqual(expect.arrayContaining(['status', 'expires_at', 'pid', 'output_truncated', 'flagged']));
-  expect(store.schemaVersion()).toBe(7);
+  expect(store.schemaVersion()).toBeGreaterThanOrEqual(7);
 });

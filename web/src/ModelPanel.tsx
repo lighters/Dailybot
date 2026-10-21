@@ -14,14 +14,14 @@ import { useSettingsHooks } from './settings-context';
 type Tier = keyof typeof TIER_LABELS;
 type Candidate = { providerId: string; modelId: string };
 type ConnectionStatus = 'disconnected' | 'connected' | 'needs_reauth';
-export type ConnectionInfo = {
+type ConnectionInfo = {
   providerId: string;
   name: string;
   authTypes: { type: 'oauth' | 'api_key'; name: string; subscription: boolean }[];
   status: ConnectionStatus;
   connectedType?: 'oauth' | 'api_key';
 };
-export type LoginInfo = { status: string; url?: string; message?: string; host?: string; providerId?: string };
+type LoginInfo = { status: string; url?: string; message?: string; host?: string; providerId?: string };
 type ModelState = {
   connections: ConnectionInfo[];
   routing: Partial<Record<Tier, Candidate>>;
@@ -63,16 +63,16 @@ const FREE_SERVICE_LABELS: Record<Extract<FreeUsage, { available: true }>['servi
   paused: '服务暂停',
 };
 
-function ApiKeyForm({ name, busy, onSubmit }: { name: string; busy: boolean; onSubmit: (key: string) => Promise<void> }) {
+function ApiKeyForm({ name, busy, onSubmit }: { name: string; busy: boolean; onSubmit: (key: string) => Promise<boolean> }) {
   const [key, setKey] = useState('');
   return (
     <form
       className="api-key-form"
       onSubmit={e => {
         e.preventDefault();
-        const value = key;
-        setKey('');
-        void onSubmit(value);
+        void onSubmit(key).then(saved => {
+          if (saved) setKey('');
+        });
       }}
     >
       <label>
@@ -84,7 +84,12 @@ function ApiKeyForm({ name, busy, onSubmit }: { name: string; busy: boolean; onS
   );
 }
 
-function PendingLogin(props: { login: LoginInfo; busy: boolean; onCallback: (callbackUrl: string) => void; onCancel: () => void }) {
+function PendingLogin(props: {
+  login: LoginInfo;
+  busy: boolean;
+  onCallback: (callbackUrl: string) => Promise<boolean>;
+  onCancel: () => void;
+}) {
   const [callbackUrl, setCallbackUrl] = useState('');
   const { login } = props;
   return (
@@ -105,8 +110,9 @@ function PendingLogin(props: { login: LoginInfo; busy: boolean; onCallback: (cal
         <button
           disabled={!callbackUrl || props.busy}
           onClick={() => {
-            props.onCallback(callbackUrl);
-            setCallbackUrl('');
+            void props.onCallback(callbackUrl).then(saved => {
+              if (saved) setCallbackUrl('');
+            });
           }}
         >
           完成回调
@@ -124,9 +130,9 @@ export function ConnectionRow(props: {
   busy: boolean;
   login: LoginInfo;
   onLogin: () => void;
-  onApiKey: (key: string) => Promise<void>;
+  onApiKey: (key: string) => Promise<boolean>;
   onDisconnect: () => void;
-  onCallback: (callbackUrl: string) => void;
+  onCallback: (callbackUrl: string) => Promise<boolean>;
   onCancel: () => void;
 }) {
   const { connection, login } = props;
@@ -446,11 +452,9 @@ export function UsageSettings() {
                 busy={busy}
                 login={state.login}
                 onLogin={() => void action(`${connectionUrl(connection.providerId)}/login`, { type: 'oauth' })}
-                onApiKey={async key => {
-                  await action(`${connectionUrl(connection.providerId)}/api-key`, { key });
-                }}
+                onApiKey={key => action(`${connectionUrl(connection.providerId)}/api-key`, { key })}
                 onDisconnect={() => void action(connectionUrl(connection.providerId), undefined, 'DELETE')}
-                onCallback={callbackUrl => void action(`${connectionUrl(connection.providerId)}/login/callback`, { callbackUrl })}
+                onCallback={callbackUrl => action(`${connectionUrl(connection.providerId)}/login/callback`, { callbackUrl })}
                 onCancel={() => void action(`${connectionUrl(connection.providerId)}/login/cancel`, {})}
               />
             ))}

@@ -17,9 +17,9 @@ async function page(viewport) {
 const d = await page({ width: 1280, height: 720 });
 await d.goto(base);
 await d.waitForSelector('.bot-item');
-await d.click('.bot-item >> text=研究助手');
-await d.waitForSelector('.details-tabs');
-await d.click('.details-tabs >> text=资料');
+await d.click('.bot-item[aria-label^="打开 研究助手"]');
+await d.click('.bot-heading');
+await d.click('.panel-group-heading:has(h3:has-text("资料")) .panel-more');
 await d.waitForSelector('.library-panel .library-file-input', { state: 'attached' });
 results.hint = await d.$eval('.library-import-hint', (e) => e.textContent.trim());
 // 1. A text PDF through the Library tab.
@@ -27,6 +27,8 @@ await d.setInputFiles('.library-panel .library-file-input', F + 'sample.pdf');
 await d.waitForSelector('.library-import-preview');
 results.pdfPreview = await d.$eval('.library-import-preview', (e) => e.textContent);
 await d.click('.library-import-preview button.details-primary');
+// The Library lists notes as rows; a row opens to the full card.
+await d.click('.library-row:has-text("sample.pdf")');
 await d.waitForSelector('.library-document');
 await d.waitForTimeout(300);
 results.pdfCard = {
@@ -46,10 +48,11 @@ await d.click('.library-import-preview button:has-text("取消")');
 await d.setInputFiles('.library-panel .library-file-input', F + 'sample.docx');
 await d.waitForSelector('.library-import-preview');
 await d.click('.library-import-preview button.details-primary');
-await d.waitForFunction(() => document.querySelectorAll('.library-document').length >= 2, null, { timeout: 10000 });
+results.pdfPreviewText = await d.$eval('.details-note-content', (e) => e.textContent.slice(0, 40));
+await d.click('.library-row:has-text("sample.docx")');
+await d.waitForFunction(() => document.querySelector('.library-document')?.textContent.includes('Word'), null, { timeout: 10000 });
 results.docxCard = await d.$$eval('.library-document', (els) => els.map((e) => e.textContent));
 results.contextLine = await d.$eval('.library-context-line', (e) => e.textContent);
-results.pdfPreviewText = await d.$eval('.details-note-content', (e) => e.textContent.slice(0, 40));
 // 4. The original file downloads as the same bytes.
 const details = await (await fetch(`${base}/api/bots/${seed.research}/details`)).json();
 const pdfNote = details.library.find((n) => n.document?.kind === 'pdf');
@@ -70,9 +73,11 @@ for (let i = 0; i < 40; i++) {
   if (run && run.status === 'succeeded') break;
   await d.waitForTimeout(500);
 }
+// /chat lists tasks without model-only contexts and note text (presentChatTask); the task itself has them.
+const runFull = run ? await (await fetch(`${base}/api/tasks/${run.taskId}`)).json() : undefined;
 results.task = {
   status: run?.status,
-  library: run?.libraryContext?.map((n) => ({ title: n.title, chars: n.content.length, truncated: n.truncated })),
+  library: runFull?.libraryContext?.map((n) => ({ title: n.title, chars: n.content.length, truncated: n.truncated })),
   snapshot: run?.librarySnapshot,
 };
 // 6. Editing a document note loads the full text, not the preview.
@@ -85,10 +90,10 @@ const m = await page({ width: 375, height: 812 });
 await m.goto(base);
 await m.waitForSelector('.bot-item');
 await m.click('.mobile-menu');
-await m.click('.bot-item >> text=研究助手');
+await m.click('.bot-item[aria-label^="打开 研究助手"]');
 await m.click('.bot-heading');
-await m.waitForSelector('.details-tabs');
-await m.click('.details-tabs >> text=资料');
+await m.click('.panel-group-heading:has(h3:has-text("资料")) .panel-more');
+await m.click('.library-row:has-text("sample.pdf")');
 await m.waitForSelector('.library-document');
 await m.waitForTimeout(300);
 await m.screenshot({ path: `${out}/library-document-mobile-20261018.png` });

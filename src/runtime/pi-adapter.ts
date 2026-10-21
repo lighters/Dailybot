@@ -34,13 +34,37 @@ import { fauxDelegationArgs } from '../bots/delegation-intent.js';
 import { decideAction, type GuardedAction } from '../bots/action-guard.js';
 import { ProposalService, proposalSummary } from '../tasks/proposals.js';
 import { buildConversationInstructions, buildModelInput } from './instructions.js';
+import { visibleReplyText } from './reply-text.js';
 import { createLibraryTools } from '../tools/library-tools.js';
+import { createConversationTool } from '../tools/conversation-tool.js';
+import { createSkillTool } from '../tools/skill-tool.js';
+import { SKILL_NAME_MAX } from '../contracts/skills.js';
+import { createSkillProposalTool } from '../tools/skill-proposal-tool.js';
 import { createWebTools } from '../tools/web-tools.js';
 import { createWeatherTool } from '../tools/weather-tool.js';
 import { createMemoryTool } from '../tools/memory-tool.js';
+import { createLibraryWriteTool } from '../tools/library-write-tool.js';
+import { createQuestionTool } from '../tools/question-tool.js';
+import type { QuestionService } from '../tasks/questions.js';
+import { WAITING_FOR_ANSWER } from '../contracts/questions.js';
+import { loopGuardHook } from './loop-guard.js';
+
+// What a first-time user sees before a model is connected: not a result, what was asked, and how to make it real.
+const simulatedReplyHead = (bot: string) => `（模拟回复）${bot}现在是模拟模式，没有调用真实模型，所以这不是真实结果。`;
+const SIMULATED_REPLY_NEXT =
+  '连接一个模型后，我会真正处理这件事：读你给的资料、查需要的信息，给出带来源的结果。在左下角账户菜单 → 模型里连接。';
+
+function waitingForAnswer() {
+  return { content: [{ type: 'text' as const, text: JSON.stringify({ rejected: true, reason: WAITING_FOR_ANSWER }) }] };
+}
 import type { WeatherCapability } from '../capabilities/weather.js';
 import { createComputerTool } from '../tools/computer-tool.js';
 import type { ComputerCapability } from '../computer/capability.js';
+import { readComputerSettings } from '../computer/settings.js';
+import { allToolSpecs, assertRegistered, visibleToolNames, type ToolSpec } from '../tools/registry.js';
+import type { ConnectorPlugin } from '../connectors/framework/contract.js';
+import type { ConnectorService } from '../connectors/framework/service.js';
+import { createConnectorTools } from '../connectors/framework/tools.js';
 import type { WebCapability } from '../capabilities/web.js';
 import type { SearchProvider } from '../connectors/search.js';
 
@@ -96,7 +120,8 @@ export class PiAdapter implements RuntimePort {
     private hooks: TestHooks,
     private toolSet: ToolRegistration[],
     private store: ProductStore,
-    private hasSearchProvider = false
+    private searchAvailable: () => boolean,
+    private toolSpecs: readonly ToolSpec[]
   ) {}
   static async open(
     path: string,
@@ -112,7 +137,9 @@ export class PiAdapter implements RuntimePort {
     searchProvider?: SearchProvider,
     health?: ModelHealth,
     weather?: WeatherCapability,
-    computer?: ComputerCapability
+    computer?: ComputerCapability,
+    connectors?: { plugins: readonly ConnectorPlugin[]; service: ConnectorService },
+    questions?: QuestionService
   ) {
     const faux = fauxProvider(
       hooks.tokensPerSecond ? { tokensPerSecond: hooks.tokensPerSecond } : undefined
@@ -223,7 +250,6 @@ export class PiAdapter implements RuntimePort {
           )
         );
       }
-      const previous = t.history.filter(m => m.role === 'user').at(-1)?.content;
       const source = t.sourceContext;
       const sourceTime = source
         ? new Date(source.createdAt).toLocaleString('zh-CN', {
@@ -233,15 +259,19 @@ export class PiAdapter implements RuntimePort {
       const materials = source?.materials === 'snapshot' ? '当时的快照' : '最新资料';
       const memories = t.memoryContext ?? [];
       const remembered = memories.length ? `已参考 ${memories.length} 条记忆：${memories.map(m => m.content).join('；')}\n\n` : '';
+      const answered = t.userAnswers
+        ? `已收到你在提问卡里的回答：${t.userAnswers.items.map(i => `${i.prompt} ${i.answer}`).join('；')}\n\n`
+        : '';
       // A rework keeps the previous version's body, so the simulated reply is a result in its own right.
       const basis = source ? `基于 ${sourceTime} 的上一版成果重做（资料：${materials}）：\n\n${source.response}\n\n` : '';
+      const asked = `你交代的是：${t.prompt}\n\n`;
+      // Repeating the quote is the offline evidence that a reply's quoted message reached the model.
+      const quoted = t.quote
+        ? `你引用了${t.quote.role === 'user' ? '你自己' : t.botSnapshot.name}说过的：` +
+          `${t.quote.recalledAt ? '（消息已撤回）' : t.quote.content.slice(0, 200)}\n\n`
+        : '';
       return fauxAssistantMessage(
-        fauxText(
-          `我是${t.botSnapshot.name}。\n\n模拟模式 · 未调用真实模型或外部工具。\n\n` +
-            `我的职责：${t.botSnapshot.purpose}\n\n收到你的任务：${t.prompt}\n\n${basis}${remembered}` +
-            `${previous ? `本 Bot 上一条用户消息：${previous}\n\n` : ''}` +
-            '已跑通任务接收、持久化与回复流程。真实分析和工具执行将在后续接入。'
-        )
+        fauxText(`${simulatedReplyHead(t.botSnapshot.name)}\n\n${asked}${quoted}${basis}${answered}${remembered}${SIMULATED_REPLY_NEXT}`)
       );
     };
     const budget = connectedModels?.budget ?? new RequestBudget(store, hooks);
@@ -281,6 +311,8 @@ export class PiAdapter implements RuntimePort {
       execute: async (args, api, ctx) => {
         const runId = await runIdFor(api, ctx);
         const task = tasks.get(runId);
+        // A replay of a Bot already created for this task still lands on it; anything new waits for the answer.
+        if (task.questionId && !task.createdBotId) return waitingForAnswer();
         const decision = decideAction('create_bot', task.prompt, args.instruction);
         if (decision.kind === 'reject') {
           return {
@@ -345,6 +377,18 @@ export class PiAdapter implements RuntimePort {
         ),
         routineId: Type.Optional(Type.String()),
         expectedRevision: Type.Optional(Type.Integer({ minimum: 1 })),
+        until: Type.Optional(
+          Type.String({
+            maxLength: 10,
+            description: '最后一天执行的日期 YYYY-MM-DD（上海时间，含当天）；过了这天计划自动暂停。修改时传空字符串表示去掉截止日期',
+          })
+        ),
+        notifyOnlyOnChange: Type.Optional(
+          Type.Boolean({ description: '只在结果有变化时提醒用户（例如“有新 issue 再告诉我”）；没有变化的运行仍保存在聊天里' })
+        ),
+        skillName: Type.Optional(
+          Type.String({ maxLength: SKILL_NAME_MAX, description: '用户要求按某个技能执行时填技能名称；修改时传空字符串表示不再指定技能' })
+        ),
         name: Type.Optional(Type.String({ minLength: 1, maxLength: 60 })),
         prompt: Type.Optional(Type.String({ minLength: 1, maxLength: 8000 })),
         schedule: Type.Optional(
@@ -375,6 +419,7 @@ export class PiAdapter implements RuntimePort {
         if (!workspace) throw new Error('Routine service unavailable');
         const runId = await runIdFor(api, ctx);
         const task = tasks.get(runId);
+        if (task.questionId && !task.routineResult) return waitingForAnswer();
         const guardedAction = `routine.${args.action}` as const;
         const decision = decideAction(guardedAction, task.prompt, args.instruction);
         if (decision.kind === 'reject') {
@@ -435,6 +480,7 @@ export class PiAdapter implements RuntimePort {
       execute: async (args, api, ctx) => {
         const runId = await runIdFor(api, ctx);
         const task = tasks.get(runId);
+        if (task.questionId && !task.delegationResult) return waitingForAnswer();
         const decision = decideAction('delegate', task.prompt, args.instruction);
         if (decision.kind === 'reject') {
           return {
@@ -499,21 +545,31 @@ export class PiAdapter implements RuntimePort {
     const libraryTools = createLibraryTools({ tasks, store });
     const webTools = web ? createWebTools({ web }) : [];
     const weatherTools = weather ? [createWeatherTool({ weather })] : [];
-    const computerTools = computer ? [createComputerTool({ computer })] : [];
+    const computerTools = computer
+      ? [createComputerTool({ computer, waiting: runId => tasks.get(runId).questionId !== undefined })]
+      : [];
     const toolSet = [
       simulate,
       create,
       routine,
       delegate,
       ...libraryTools,
+      createConversationTool({ tasks }),
+      createSkillTool({ tasks }),
       ...webTools,
       ...weatherTools,
       ...computerTools,
       createMemoryTool({ proposals }),
+      createLibraryWriteTool({ proposals }),
+      createSkillProposalTool({ proposals }),
+      ...(questions ? [createQuestionTool({ questions })] : []),
+      ...(connectors ? createConnectorTools({ plugins: connectors.plugins, connectors: connectors.service, tasks, proposals }) : []),
     ];
+    const toolSpecs = allToolSpecs(connectors?.plugins ?? []);
+    assertRegistered(toolSet.map(tool => tool.name), toolSpecs);
     const registry = createRegistry();
     registry.install(
-      defineExtension({ name: 'dailybot.simulation', tools: toolSet })
+      defineExtension({ name: 'dailybot.simulation', tools: toolSet, hooks: [loopGuardHook(store)] })
     );
     const harness = await Harness.open(
       await openNodeSqliteStorage(path),
@@ -542,7 +598,9 @@ export class PiAdapter implements RuntimePort {
       hooks,
       toolSet,
       store,
-      Boolean(searchProvider)
+      // Search can be connected while the host runs, so each run asks.
+      () => Boolean(searchProvider) && searchProvider?.available?.() !== false,
+      toolSpecs
     );
   }
   private modelFor(task: TaskRecord) {
@@ -556,43 +614,38 @@ export class PiAdapter implements RuntimePort {
       if (index.runs[task.runId]) return index.runs[task.runId] as ConversationId;
       const child = await tx.createConversation({ ownership: { kind: 'ownerless' } });
       const live = isLiveTask(task);
-      const userOrigin = !task.origin || task.origin === 'chat';
-      const allowedCreate = userOrigin && task.botSnapshot.isMain;
-      const allowedRoutine = userOrigin;
-      const allowedDelegate = userOrigin && task.botSnapshot.isMain;
-      const tools =
-        task.origin === 'reply' || task.origin === 'summary'
-          ? []
-          : this.toolSet.filter(t => {
-              if (t.name === 'create_bot') return allowedCreate;
-              if (t.name === 'manage_routine') return allowedRoutine;
-              if (t.name === 'delegate_to_bot') return allowedDelegate;
-              if (t.name === 'library_search' || t.name === 'library_read') {
-                return true;
-              }
-              if (t.name === 'web_fetch') {
-                return Boolean(task.capabilities?.web);
-              }
-              if (t.name === 'web_search') {
-                return Boolean(this.hasSearchProvider && task.capabilities?.web);
-              }
-              // Weather calls a real external service, so offline simulation runs never see it.
-              if (t.name === 'weather_forecast') return live;
-              // Commands change the user's real machine, so offline simulation runs never see them either.
-              if (t.name === 'run_command') return live;
-              if (t.name === 'propose_memory') return userOrigin && live;
-              return !live;
-            });
+      // Asked once, so the tools and the instructions agree even if search is connected meanwhile.
+      const searchAvailable = this.searchAvailable();
+      const visible = visibleToolNames(
+        task,
+        { live, searchAvailable },
+        this.toolSet.map(t => t.name),
+        this.toolSpecs
+      );
+      const tools = this.toolSet.filter(t => visible.has(t.name));
+      // The instructions describe exactly the tools the model was given.
+      const allowedCreate = visible.has('create_bot');
+      const allowedRoutine = visible.has('manage_routine');
+      const allowedDelegate = visible.has('delegate_to_bot');
       const instructions = buildConversationInstructions({
         task,
         live,
         allowedCreate,
         allowedRoutine,
         allowedDelegate,
-        hasSearchProvider: this.hasSearchProvider,
+        hasSearchProvider: searchAvailable,
         hasWeather: tools.some(t => t.name === 'weather_forecast'),
         hasComputer: tools.some(t => t.name === 'run_command'),
+        computerMode: readComputerSettings(this.store).execution,
         hasMemoryProposal: tools.some(t => t.name === 'propose_memory'),
+        hasQuestion: tools.some(t => t.name === 'ask_user'),
+        // Grants for a connector that is no longer built in are dropped rather than described.
+        connectors: (task.connectorGrants ?? []).flatMap(grant => {
+          const specs = this.toolSpecs.filter(spec => spec.connector === grant.connectorId);
+          if (!specs.length) return [];
+          const canWrite = specs.some(spec => spec.effect === 'external_send' && visible.has(spec.name));
+          return [{ name: specs[0].connectorName ?? grant.connectorId, resources: grant.resources, canWrite }];
+        }),
         toolNames: tools.map(t => t.name),
       });
       await configure(tx, child.id, {
@@ -613,7 +666,9 @@ export class PiAdapter implements RuntimePort {
       task.taskId,
       watcher,
       step => {
-        this.store.put('task-step', `${task.taskId}:${step.toolCallId}`, step);
+        // Connector tools come from plugins, so the label is looked up in this host's own specs.
+        const label = this.toolSpecs.find(spec => spec.name === step.toolName)?.label ?? step.label;
+        this.store.put('task-step', `${task.taskId}:${step.toolCallId}`, { ...step, label });
       },
       delta => {
         this.broadcastDelta(delta);
@@ -634,7 +689,8 @@ export class PiAdapter implements RuntimePort {
     let response = ''; let error = '';
     if (settled.status === 'done' && settled.type === 'input') {
       const entry = await conversation.commit(tx => tx.entry(AssistantEntry, settled.answer), context);
-      response = entry?.model?.flatMap(m => m.role === 'assistant' ? m.content.filter(c => c.type === 'text').map(c => c.text) : []).join('\n') ?? '';
+      const text = entry?.model?.flatMap(m => m.role === 'assistant' ? m.content.filter(c => c.type === 'text').map(c => c.text) : []);
+      response = visibleReplyText(text?.join('\n') ?? '');
       if (!response) error = '模型回复为空';
     } else {
       const detail = settled.detail;

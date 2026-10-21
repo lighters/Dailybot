@@ -4,10 +4,10 @@ import { dirname } from 'node:path';
 import { randomUUID } from 'node:crypto';
 export class FileCredentials implements CredentialStore {
   private chain: Promise<unknown> = Promise.resolve();
-  constructor(private path: string) {}
+  constructor(private path: string, private unreadable = '模型授权存储无法读取') {}
   private async load(): Promise<Record<string, Credential>> {
     try { return JSON.parse(await readFile(this.path, 'utf8')); }
-    catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') return {}; throw new Error('模型授权存储无法读取'); }
+    catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') return {}; throw new Error(this.unreadable); }
   }
   private serial<T>(fn: () => Promise<T>): Promise<T> { const next = this.chain.then(fn); this.chain = next.catch(() => {}); return next; }
   private async save(data: Record<string, Credential>) {

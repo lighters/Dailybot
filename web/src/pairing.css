@@ -4,7 +4,7 @@
   max-width:420px;
   background:var(--bg);
   border:1px solid var(--line);
-  border-radius:28px;
+  border-radius:var(--radius-2xl);
   padding:40px 36px 28px;
   box-shadow:0 12px 48px #24333206;
 }
@@ -64,11 +64,11 @@
   color:var(--text-3);
 }
 .pairing-form input:focus{
-  border-color:var(--accent);
+  border-color:var(--accent-strong);
   background:var(--bg);
 }
 .pairing-form input:focus-visible,.pairing-submit:focus-visible{
-  outline:3px solid #168a8340;
+  outline:2px solid var(--accent-strong);
   outline-offset:3px;
 }
 .pairing-form input[aria-invalid=true]{
@@ -99,7 +99,7 @@
   padding:14px 16px;
   min-height:50px;
   background:var(--accent);
-  color:white;
+  color:var(--on-accent);
   border:0;
   border-radius:14px;
   font-size:14px;
@@ -118,7 +118,7 @@
   margin-left:2px;
   font-size:17px;
 }
-.pairing-footnote{font-size:10px;color:var(--text-3);text-align:center;margin:22px 0 0}
+.pairing-footnote{font-size:11px;color:var(--text-3);text-align:center;margin:22px 0 0}
 .pairing-connection>p[role=status]{display:flex;align-items:center;gap:9px;font-size:13px;color:var(--text-3);line-height:1.8;margin:22px 0}
 .pairing-spinner{display:inline-block;width:14px;height:14px;border-radius:50%}
 .pairing-spinner{border:1.5px solid currentColor;border-right-color:transparent}

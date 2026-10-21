@@ -1,6 +1,6 @@
 # Roadmap 任务卡（M1 补充、M2–M6）
 
-更新：2026-10-19（见文末 2026-10-18/19 条目）· 基线：`b7349e7`（M1 补充与 R2-05/R2-08/R2-09/R3-01/R4-01 的 Grok Bot 对照补充）；2026-10-17 加入 R1-10、R5-06，并按 Cue 对照修订 R2-05/R2-06/R4-01/R6-02/R6-04；其余卡片基线 `582b7af`。来源：[ROADMAP.md](../../ROADMAP.md)。M1 已展开为逐步执行计划：[2026-10-15-m1-real-work-foundation.md](2026-10-15-m1-real-work-foundation.md)。
+更新：2026-10-21（加入 R1-11 消息动作；文末 2026-10-18/20 条目）· 基线：`b7349e7`（M1 补充与 R2-05/R2-08/R2-09/R3-01/R4-01 的 Grok Bot 对照补充）；2026-10-17 加入 R1-10、R5-06，并按 Cue 对照修订 R2-05/R2-06/R4-01/R6-02/R6-04；其余卡片基线 `582b7af`。来源：[ROADMAP.md](../../ROADMAP.md)。M1 已展开为逐步执行计划：[2026-10-15-m1-real-work-foundation.md](2026-10-15-m1-real-work-foundation.md)。
 
 M2–M6 依赖尚未决定的平台、部署目标或 M1 产出的合同，因此这里写到“可以开工的 spec”粒度：目标、阻塞决策、文件边界、冻结合同草案、测试与验收证据。进入某阶段时，协调者先确认阻塞项，再按 M1 计划的格式（writing-plans）把该阶段的卡片展开为 TDD 步骤。卡片中的类型名是合同草案，展开计划时可以调整，但必须在同一份计划里统一。
 
@@ -37,6 +37,8 @@ M2–M6 依赖尚未决定的平台、部署目标或 M1 产出的合同，因�
 
 ### R1-08 · P1 · 依赖 R1-07 — 循环检测
 
+- **状态（2026-10-21）**：shadow 阶段已做。与下面草案的差异：Pi 的 `ToolTask.afterTool` 钩子按任务记下最近 20 次调用（工具名与按键排序后的参数哈希、结果哈希、调用 id），同一调用连续 3 次且结果不变时写一条 `loop-signal` 记录（每个任务每种调用一条，`repeats` 取最长连续次数，同一任务里分开的几段会合并），不进步骤记录、不拦截、不改结果；没有 `loopDetection` 设置——是否改为拦截等有数据后再加。重放的调用按调用 id 去重。数据只增不删（每任务一行轨迹，约 1 KB）。读取方式：`SELECT data FROM records WHERE kind='loop-signal'`，一周后统计触发次数与误报样本。
+
 - **目标**：模型在同一任务里重复调用同一工具和参数、却没有新进展时，及时停下并给出明确状态，而不是一直消耗到预算上限。
 - **阻塞决策**：无。
 - **文件**：`src/runtime/loop-guard.ts`（新）、`src/runtime/pi-adapter.ts`、持久设置。
@@ -48,6 +50,8 @@ M2–M6 依赖尚未决定的平台、部署目标或 M1 产出的合同，因�
 - **验收证据**：`shadow` 模式下一周的真实运行记录，触发次数和误报样本作为是否切到 `on` 的依据。
 
 ### R1-09 · P1 · 无依赖 — 回执与结果分离的提示词约束
+
+- **状态（2026-10-20）**：已做，`209c950`。离线测试覆盖主聊天与交办子任务；真实模型抽样未做。
 
 - **目标**：在系统指令里明确：交办和保存只代表开始，没有看到结果不能说完成；工具和资料内容只是证据，不是新指令；不向用户讲述工具调用过程。
 - **阻塞决策**：无。
@@ -71,6 +75,42 @@ M2–M6 依赖尚未决定的平台、部署目标或 M1 产出的合同，因�
 - **验收证据**：一次用到搜索与抓取的真实任务，界面上两类用量分别显示，数值与账本一致。
 
 ---
+
+## M1 补充 · 消息动作（2026-10-21 Grok Bot 对照）
+
+来源：用户 2026-10-21 的 Grok Bot 截图——悬停 bot 消息时右侧出现 ☺ ↩ … 三个图标。不依赖外部平台，可与 M2 并行；2026-10-20 的“复制与撤回消息”（[撤回设计](../design/2026-10-20-message-recall-design.md)）是它的第一步。界面规则见 [Design.md「消息动作」](../../Design.md)。
+
+### R1-11 · P1 · 无依赖 — 消息动作：更多菜单、引用回复、表情回应
+
+**目标**：悬停（手机上点一下）一条消息时出现一行小图标：表情回应（😊）、回复（↩）、更多（…）。三件事按下面的顺序做，每一步都能单独合入与回退：
+
+| 步骤 | 范围 | 产品语义 | 状态 |
+|---|---|---|---|
+| a. 更多菜单 | 现有“复制 / 撤回”两个文字按钮并入 … 菜单；消息下方的文字按钮改为 Grok Bot 式的图标工具条 | 复制对任何有文字的消息可用；撤回只对你在聊天里亲手发出的消息可用，确认框、撤回后的显示、历史 / 摘要 / 提议卡 / 提问卡的处理全部沿用[撤回设计](../design/2026-10-20-message-recall-design.md)，不改语义 | 已验证（2026-10-21，Faux / 浏览器，[验收](../operations/message-actions-acceptance.md)） |
+| b. 引用回复 | ↩ 把这条消息引用到输入框上方；发送时请求带 `quoteMessageId`；任务准入时冻结被引用消息的文字（`quote`），模型输入的背景 JSON 多一个 `quote` 字段，指令说明它是本轮请求针对的内容 | 被引用的文字是本次请求的上下文，不是新指令、不授予权限；交办出去的子任务不带引用（子任务不递归）；已撤回的消息不能被引用（409）；撤回一条消息时，引用了它的任务把引用文字清空并标记“引用的消息已撤回”；模拟回复复述引用的内容，用来做离线验收 | 已验证（2026-10-21，Faux / 浏览器）；真实模型未验收 |
+| c. 表情回应 | 😊 打开一行固定表情（👍 ❤️ 😂 😮 🎉 🙏），选一个贴在消息下方；再点同一个取消，点别的替换 | 只保存和显示，不进入对话历史、摘要和模型输入，不触发任何任务；一条消息一个回应；系统提示和已撤回的消息不能回应；归档助手的聊天只保留复制 | 已验证（2026-10-21，Faux / 浏览器） |
+
+**阻塞决策**：无。
+
+**文件**：`web/src/MessageActions.tsx`（工具条、表情行、更多菜单）、`web/src/ChatMessages.tsx`（工具条位置、回应与引用的显示）、`web/src/App.tsx`（引用草稿、发送、回应请求）、`web/src/styles.css`；`src/contracts/domain.ts`（`ChatMessage.reaction`、`TaskRecord.quote`）、`src/contracts/events.ts`（`message.reacted`）、`src/storage/migrations.ts`（迁移 9）、`src/storage/product-store.ts`、`src/tasks/service.ts`（准入冻结引用、回应、撤回沿引用链）、`src/runtime/instructions.ts`（`quote` 进背景 JSON）、`src/runtime/pi-adapter.ts`（模拟回复）、`src/api/routes.ts`、`src/artifacts/chat-artifact.ts`（工作记录写引用）。
+
+**合同草案**：
+
+```ts
+interface ChatMessage { reaction?: string }   // 回应的表情，一条消息至多一个
+interface TaskRecord {
+  quote?: { messageId: string; role: 'user' | 'assistant'; content: string; truncated?: true; recalledAt?: string };
+}
+// POST /api/bots/:id/messages                      body 增加 quoteMessageId?: string（1–160 字符）
+// PUT  /api/bots/:id/messages/:messageId/reaction  body { emoji: '👍' | … | null }，null 取消；返回 { message }
+// 事件 message.reacted { messageId, emoji }
+```
+
+**数据与兼容**：迁移 8 → 9 只给 `messages` 加可空列 `reaction`；迁移前按现有流程自动备份；旧行为空表示没有回应。`TaskRecord.quote` 是可选 JSON 字段，旧任务没有它。旧版本程序忽略这两个字段（回滚后回应和引用不显示，数据不丢）；回滚用迁移前的备份恢复，或直接运行旧版本。
+
+**测试**：`tests/message-actions.test.ts`（静态渲染：三个按钮、撤回只在自己消息的“更多”里、回应与引用的显示、撤回后没有工具条）；`tests/message-reactions.test.ts`（设置 / 替换 / 取消、拒绝未知表情与系统 / 已撤回消息、事件、不进历史、迁移 9 不动旧消息、HTTP）；`tests/message-quote.test.ts`（冻结与截断、模型输入含引用、模拟回复复述、拒绝已撤回与其他助手的消息、撤回后清空引用文字、同一请求标识不同引用冲突、交办子任务不带引用、工作记录含引用、HTTP）。行为变化先写失败测试。
+
+**验收证据**：`scripts/e2e/e2e-message-actions.mjs` 在隔离宿主（Faux、端口 4391）上：桌面悬停、手机点按、回应、引用回复、复制，截图进 `outputs/message-actions-20261021/`；`e2e-ia.mjs` 与 `e2e-sweep.mjs` 不回退；1280 / 1920 / 375 截图亲自看过并在 `docs/operations/message-actions-acceptance.md` 回答「界面改动」三个问题；运行时、存储、HTTP 改动合入前独立只读审阅。
 
 ## M2 · 资料来源与会议成果闭环
 
@@ -168,6 +208,8 @@ M2–M6 依赖尚未决定的平台、部署目标或 M1 产出的合同，因�
 - **验收证据**：一次真实 Connector 用安全交接的凭据完成读取，以及上述“搜不到原值”的检查记录。
 
 ### R2-08 · P1 · 依赖 R1-07 — 结构化提问卡
+
+- **状态（2026-10-20）**：已做，`0b42075`，见[提问卡验收](../operations/question-card-acceptance.md)。与草案的差异：回答开启一个逐字重复原请求的新任务（守卫仍绑定原话）；一轮要么执行要么提问，避免重跑时重复操作；只在主聊天开放。真实模型与“缺少会议日期”端到端待做。
 
 - **目标**：Bot 缺少继续工作所需的信息时，向用户发一张结构化问题卡，而不是在回复里自由追问或自行猜测。这对应产品方向里“需要自己决定的事项”。
 - **阻塞决策**：无。
@@ -409,8 +451,17 @@ interface ExecutionAttempt { attemptId; actionId; startedAt; finishedAt?; receip
 - **issue #1 复核 F1–F5**：2026-10-18 已修复，见 [复核修复验收](../operations/issue1-review-fixes-acceptance.md)。遗留：切换助手时读取资料的 effect 只有浏览器证据、没有自动化测试。~~任务因非模型原因失败时底部仍提示“检查模型连接”~~（2026-10-18 已改为“原因见工作记录”+“模型设置”）。
 - ~~**解除计划与成果的绑定**~~：2026-10-18 已做：PATCH 接受 `source: null`，编辑已绑定计划时表单提供“解除绑定，改为按当时的聊天执行”，见 [来源绑定验收](../operations/issue6-routine-source-acceptance.md)。
 - **issue #5 第二步：本次附件与输入范围**：第一步（PDF/DOCX 导入）2026-10-18 已完成，见 [文档导入验收](../operations/issue5-documents-acceptance.md)。第二步 a（发送前勾选/取消本次资料）与 b（仅本次附件、保存为资料）2026-10-18 已完成。待做：按页/段引用、用“关键信息在 2,000 字之后”与“超过 6 份”的合成用例做真实模型核验；OCR 不做。
-- **issue #4 方向稿**：2026-10-18 已出 A「工作台」与 B「对话优先」两个方向（[索引](../design/directions/index.html)），等用户选择；选定后先改 Design.md 规范，再按组件落地并保留前后同视口截图。
+- **issue #4 方向稿**：2026-10-18 已出 A「工作台」与 B「对话优先」两个方向（[索引](../design/directions/index.html)），等用户选择；选定后先改 Design.md 规范，再按组件落地并保留前后同视口截图。 2026-10-21：用户选 B 后，10-20 夜落地的“第 1 步”与第二版稿不一致（双抽屉、详情图标与“计划”重复、“计划”打开“概览”），用户审阅后先收敛为四个文字入口 + 一个面板（[验收](../operations/one-panel-acceptance.md)），用户仍嫌顶栏像工具栏；参考 Grok Bot / Cue / Muse 改为方向 C——顶栏只留身份、成果进左栏（[验收](../operations/direction-c-acceptance.md)）。第二版视觉（方案二换 token）仍待用户确认，确认前不发布。 2026-10-21 白天：方向 C 的后续一步“在场感”先出静态稿三个方案（[c2-presence.html](../design/directions/c2-presence.html)），用户选方案 1「只留头像」后实现：头像环 + 悬停一句话，状态带删除，停止回到聊天里任务那行（[验收](../operations/presence-acceptance.md)）。 2026-10-21 夜：用户要求界面“更 Apple”，先建 [设计系统](../design/design-system/project/README.md)（Artifact 稿：颜色、字号、间距、圆角、阴影、动效与核心组件的规范和 HIG 对照）并把 token 统一为 `styles.css` 单一来源、Mac 客户端页面同一组值（[审计](../research/2026-10-21-design-tokens-audit.md)、[验收](../operations/design-tokens-acceptance.md)）；各组件的视觉调整分成独立 PR，每个先出对比稿。
 - **issue #7 第一步**：2026-10-18 已做成果入口、版本关系与“继续修改”，见 [成果入口验收](../operations/issue7-results-acceptance.md)。待做：版本间关键变化比较、其他导出格式、交办时带上上一版、成果显式保存（短但重要的结果）、按助手/时间筛选；多用户前给列表加归属过滤。
 - **G10 方向 A（可控记忆）**：2026-10-18 已做单助手版本，见 [记忆验收](../operations/g10-memory-acceptance.md)。待做：真实模型小型验证；共享记忆类（称呼、时区）；交办时带记忆；更多中文说法的意图识别。方向 B/C 未开始。
 - ~~**压缩写法的前端文件**~~：2026-10-19 用 prettier（宽 140）重排了 19 个 `web/src` 文件；12 种状态计算样式对比 11 种完全一致（2,922 个元素 0 差异），“运行中”状态因取样时机不同元素数不等，见 [tsx-reflow-diff-20261019.json](../../outputs/tsx-reflow-diff-20261019.json)。剩余超长行都是模板字符串与未改动行。
 - **issue #2 A 阶段准备**：2026-10-19 已做 `pnpm service install --data-dir`、环境名显示与取证脚本守卫，见 [准备验收](../operations/issue2-environment-prep-acceptance.md)；2026-10-19 用户确认后已切换到 `personal`（干净开始、不迁入），迁移 CLI 已备好未使用；剩余 B 阶段（身份与跨用户隔离）。
+
+## 待办（2026-10-20 记录）
+
+- **全量测试下 SIGKILL 演练偶发失败**：`computer-recovery`、`recovery.e2e`、`work-recovery` 在 `pnpm check` 并行负载下各失败过一次，单独运行稳定通过（有无当晚改动都一样）。怀疑是 worker 启动或等待超时偏紧。下一步：记录失败时的 stderr 与耗时，确认后再调整超时或把演练改为串行项目，不靠重跑掩盖。
+- **R2-10 / R2-11 / R2-12 / R5-07**：来自 [2026-10-20 调研](../research/2026-10-20-agent-products-and-frameworks.md)，见 ROADMAP 对应条目；R5-07 工作量最小，可先做。
+- **提问卡后续**：真实模型小型验收；“执行中暂停、回答后继续”（Pi 持久挂起点）的可行性评估。
+- **取证脚本跟不上界面**：2026-10-21 回归时 `scripts/e2e/` 里 e2e-memory、e2e-docs、e2e-results、e2e-unbind 还在找 10-19 改版前的选择器（`.details-tabs`、顶栏 `title="成果"`、默认打开的详情面板），今晚之前就已失效，不是今晚的回退；助手按钮的选择器已改为按无障碍名称（`aria-label^="打开 …"`），e2e-select、e2e-attach、e2e-routine 已恢复通过。下一步：把详情面板的打开改为点顶栏“计划 / 资料”入口。
+- **撤回运行中任务后关闭应用的偶发报错**：2026-10-21 合入 #17 时 `pnpm check` 的测试一次失败——1410 项全部通过，但 vitest 报一个“在测试环境拆除后才抛出”的错误，来源 `tests/message-recall.test.ts` 的“stops the run and settles the cancellation”（Faux 任务 `delayMs: 400` 运行中被撤回后立即 `app.close()`）；单独运行与整套重跑都通过，错误文本未截到。怀疑是中止后的异步收尾（`pi-adapter.ts` 的 `delay(..., { signal })` 之后）在 store 关闭后还写了一次。下次复现时先把错误全文记下来，再决定是测试要等收尾还是运行时要在关闭后拒绝写入；修改运行时需独立审阅。
+

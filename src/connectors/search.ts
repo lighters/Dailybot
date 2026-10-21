@@ -6,6 +6,8 @@ export interface SearchHit {
 
 export interface SearchProvider {
   readonly id: string;
+  /** A provider that can be connected and disconnected while the host runs says whether it is usable now. */
+  available?(): boolean;
   search(
     query: string,
     options: { limit: number; signal?: AbortSignal }

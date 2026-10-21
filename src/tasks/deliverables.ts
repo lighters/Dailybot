@@ -4,6 +4,21 @@ import type { ProductStore } from '../storage/product-store.js';
 
 const DELIVERABLE_MISSING = '成果不存在或不属于这个助手';
 const LIST_LIMIT = 50;
+const SHANGHAI_OFFSET = '+08:00';
+const SHANGHAI_OFFSET_MS = 8 * 60 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+export interface DeliverableFilters { botId?: string; from?: string; to?: string }
+
+function dayBoundary(day: string | undefined): number | undefined {
+  if (day === undefined) return undefined;
+  const timestamp = Date.parse(`${day}T00:00:00${SHANGHAI_OFFSET}`);
+  if (!/^\d{4}-\d{2}-\d{2}$/u.test(day) || !Number.isFinite(timestamp) ||
+    new Date(timestamp + SHANGHAI_OFFSET_MS).toISOString().slice(0, 10) !== day) {
+    throw new AppError('日期需为有效的 YYYY-MM-DD', 400);
+  }
+  return timestamp;
+}
 
 /** Results projected from finished tasks; the task stays the source of the text, this index adds versions and lookup. */
 export class DeliverableService {
@@ -40,22 +55,57 @@ export class DeliverableService {
   }
 
   /** Newest first; the query matches the title or the name of the Bot it belongs to (`botNames`). */
-  list(query = '', botNames: ReadonlyMap<string, string> = new Map()): Deliverable[] {
+  list(
+    query = '', botNames: ReadonlyMap<string, string> = new Map(), filters: DeliverableFilters = {},
+    visible: (deliverable: Deliverable) => boolean = () => true,
+  ): Deliverable[] {
+    const from = dayBoundary(filters.from);
+    const to = dayBoundary(filters.to);
+    if (from !== undefined && to !== undefined && from > to) throw new AppError('开始日期不能晚于结束日期', 400);
     const needle = query.trim().toLocaleLowerCase();
     const matches = (d: Deliverable) =>
       d.title.toLocaleLowerCase().includes(needle) || (botNames.get(d.botId) ?? '').toLocaleLowerCase().includes(needle);
     return this.store.list<Deliverable>('deliverable')
+      .filter(d => !d.excluded && visible(d))
+      .filter(d => !filters.botId || d.botId === filters.botId)
+      .filter(d => from === undefined || Date.parse(d.createdAt) >= from)
+      .filter(d => to === undefined || Date.parse(d.createdAt) < to + DAY_MS)
       .filter(d => !needle || matches(d))
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
       .slice(0, LIST_LIMIT);
   }
 
+  /** Selection never deletes the record: existing revisions and provenance keep resolving to the same id. */
+  setSaved(task: TaskRecord, saved: boolean): Deliverable {
+    const response = task.response;
+    if (task.status !== 'succeeded' || !response?.trim() || task.messageRecalledAt || task.routineResult ||
+      task.origin === 'summary' || task.origin === 'delegation') {
+      throw new AppError('仅能保存已完成的普通回复为成果', 409);
+    }
+    return this.store.transaction(() => {
+      const existing = this.forTask(task.taskId) ?? this.create(task, response);
+      const deliverable: Deliverable = { ...existing, excluded: !saved };
+      this.store.put('deliverable', deliverable.id, deliverable);
+      this.store.appendEvent({
+        type: 'task.updated', botId: task.botId, taskId: task.taskId,
+        data: { deliverableId: deliverable.id, saved },
+      });
+      return deliverable;
+    });
+  }
+
   /** Called when a task finished with a reply; plan confirmations and summaries are not results. */
   record(task: TaskRecord, response: string): Deliverable | undefined {
-    if (task.routineResult || task.origin === 'summary' || task.origin === 'delegation' || !isDeliverable(response)) return undefined;
+    if (task.messageRecalledAt || task.routineResult || task.origin === 'summary' || task.origin === 'delegation' ||
+      !isDeliverable(response)) return undefined;
     const id = deliverableId(task.taskId);
     const existing = this.get(id);
     if (existing) return existing;
+    return this.create(task, response);
+  }
+
+  private create(task: TaskRecord, response: string): Deliverable {
+    const id = deliverableId(task.taskId);
     const previous = task.revisionOf ? this.get(task.revisionOf) : undefined;
     const deliverable: Deliverable = {
       id, botId: task.botId, taskId: task.taskId, title: deliverableTitle(response),

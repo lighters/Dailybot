@@ -7,7 +7,7 @@ const MODE_STATE = { always: '可执行 · 始终允许', ask: '可执行 · 每
 const OFF_NOTE = '本机执行已关闭，可在设置 → 电脑中打开';
 const PREVIEW_LENGTH = 80;
 
-export type ComputerStatusViewProps = {
+type ComputerStatusViewProps = {
   data: ComputerData;
   onStop: (id: string) => Promise<void>;
 };

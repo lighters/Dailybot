@@ -1,4 +1,5 @@
 import { AppError, isLiveTask, type TaskRecord } from '../contracts/domain.js';
+import { deliverableFileName, deliverableTitle } from '../contracts/deliverable.js';
 
 const SIMULATED_MODEL_LINE = '模拟 Provider：未进行真实专业分析';
 const SNAPSHOT_DISCLAIMER = '这些是本次执行收到的参考材料，不代表每个模型结论均经过来源核验。';
@@ -7,6 +8,22 @@ const SNAPSHOT_DISCLAIMER = '这些是本次执行收到的参考材料，不代
 function modelLine(task: TaskRecord): string {
   if (!isLiveTask(task)) return SIMULATED_MODEL_LINE;
   return `模型：${task.modelUsage?.modelId ?? task.model?.modelId ?? '未记录'}`;
+}
+
+/** The deliverable itself, named after its title, version and day; the work record is a separate download. */
+export function deliverableDownload(task: TaskRecord, version: number): { fileName: string; content: string } {
+  if (task.status !== 'succeeded' || !task.response) throw new AppError('任务尚无已保存的完整结果', 409);
+  const fileName = deliverableFileName(deliverableTitle(task.response), version, new Date(task.updatedAt));
+  // A Faux reply reads like real work; the file must not travel without saying it is simulated.
+  const notice = isLiveTask(task) ? '' : `> ${SIMULATED_MODEL_LINE}\n\n`;
+  return { fileName, content: `${notice}${task.response.trimEnd()}\n` };
+}
+
+// 回复: the message this request was said to is an admitted input; a recalled one leaves only the note.
+function quotedSection(task: TaskRecord): string[] {
+  if (!task.quote) return [];
+  if (task.quote.recalledAt) return ['## 引用的消息', '（消息已撤回）'];
+  return ['## 引用的消息', `${task.quote.role === 'user' ? '你' : task.botSnapshot.name}：\n\n${task.quote.content}`];
 }
 
 /** A download of the persisted reply and admitted input snapshots, not a claim of verified facts. */
@@ -21,12 +38,18 @@ export function chatArtifact(task: TaskRecord): { fileName: string; content: str
     `任务ID：${task.taskId}`,
     `保存时间：${task.updatedAt}`,
     modelLine(task),
+    ...quotedSection(task),
     '## 已保存回复',
     task.response,
     '## 本次输入资料快照',
     SNAPSHOT_DISCLAIMER,
     source.length ? source.join('\n\n') : '本次没有附带 Library 资料。',
   ];
-  return { fileName: `dailybot-${task.taskId}.md`, content: `${sections.join('\n\n')}\n` };
+  return { fileName: `工作记录-${task.taskId.slice(0, 8)}.md`, content: `${sections.join('\n\n')}\n` };
 }
-export function attachment(fileName: string) { return `attachment; filename="dailybot-download.txt"; filename*=UTF-8''${encodeURIComponent(fileName).replace(/['()*]/gu, c => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)}`; }
+// The ASCII fallback keeps the real extension, so a client that ignores filename* still opens the right app.
+export function attachment(fileName: string) {
+  const extension = /\.[a-z0-9]{1,8}$/iu.exec(fileName)?.[0] ?? '';
+  const encoded = encodeURIComponent(fileName).replace(/['()*]/gu, c => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
+  return `attachment; filename="dailybot-download${extension}"; filename*=UTF-8''${encoded}`;
+}

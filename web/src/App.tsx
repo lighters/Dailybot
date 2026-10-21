@@ -1,36 +1,60 @@
 import { newRequestId } from './request-id';
-import { useCallback, useEffect, useRef, useState } from 'react';
-import type { BotActivity, BotAttachment, BotCapabilities, BotDefinition, LiveOutcome, TaskRecord } from '../../src/contracts/domain';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type {
+  BotActivity, BotAttachment, BotCapabilities, BotDefinition, ChatMessage, LiveOutcome, TaskRecord,
+} from '../../src/contracts/domain';
 import type { TaskStep } from '../../src/contracts/events.js';
 import { api, readFreeModelOffer } from './api';
 import { BotCreate } from './BotCreate';
 import { BotProfile } from './BotProfile';
-import { TaskPanel } from './TaskPanel';
-import { SettingsDialog, settingsHash, settingsSectionFromHash, type SettingsSectionId } from './SettingsDialog';
+import { settingsHash, settingsSectionFromHash, type SettingsSectionId } from './settings-hash';
 import { SettingsContext, type SettingsHooks } from './settings-context';
-import { BotDetails, type RoutineDraft } from './BotDetails';
+import type { RoutineDraft } from './BotDetails';
+import { Header } from './Header';
+import { SidePanel } from './SidePanel';
+import type { PanelSection } from './panel';
 import { deliverableTitle, type Deliverable, type DeliverableListing } from '../../src/contracts/deliverable';
-import { ResultsPanel } from './ResultsPanel';
+import { ResultsPanel, type ResultFilters } from './ResultsPanel';
+import { ResultReview } from './ResultReview';
+import { InboxPanel } from './InboxPanel';
+import type { InboxItem } from '../../src/contracts/inbox';
 import { linkNeedsWeb } from './capability-view';
 import { Sidebar } from './Sidebar';
 import { ErrorBanner, isConnectionError } from './ErrorBanner';
-import { eventsTouch, subscribeProductEvents } from './events';
+import { coalesced, eventsTouch, subscribeProductEvents } from './events';
 import { Icon } from './icons';
 import { DelegationPicker, eligibleDelegationBots } from './Delegation';
-import { Avatar, ChatMessages, type Chat } from './ChatMessages';
+import { ChatMessages, type Chat } from './ChatMessages';
 import { taskOutcome, type PresentedTask } from './task-outcome';
 import { isNearBottom } from './chat-timeline';
 import { modelStatus, SimulationStrip } from './ModelStatusNote';
 import { firstPlaceholder, startersFor } from './starters';
 import { LibraryContextLine, type ContextNote } from './LibraryContextLine';
-import { readLibraryFile } from './library-import';
-import { ACCEPTED_FILES } from './LibraryPanel';
+import { ACCEPTED_FILES, readLibraryFile } from './library-import';
 import { LIBRARY_CONTEXT_NOTES, selectContextNotes } from '../../src/contracts/library-context';
 import { LibraryChooser } from './LibraryChooser';
 import { AttachmentChips } from './AttachmentChips';
 import { ComposerMenu } from './ComposerMenu';
+import { ComposerQuote, RecallDialog } from './MessageActions';
+import { ChatFind } from './ChatFind';
 import { applyTheme, readTheme, saveTheme } from './theme';
+import { botFromOpenHash } from './shell';
 import type { CommandDecision } from '../../src/computer/capability.js';
+
+// Opened on demand, so they and the sections and panels they bring are not in the first download.
+const SettingsDialog = lazy(() => import('./SettingsDialog').then(module => ({ default: module.SettingsDialog })));
+const BotDetails = lazy(() => import('./BotDetails').then(module => ({ default: module.BotDetails })));
+
+// A failed request leaves the results unread, which is what the sidebar keeps showing; the next look retries.
+function markBotSeen(botId: string) {
+  void api(`/api/bots/${encodeURIComponent(botId)}/notifications/seen`, {}).catch(() => undefined);
+}
+
+type BotList = {
+  bots: BotDefinition[];
+  activity?: Record<string, BotActivity>;
+  unseen?: Record<string, number>;
+};
 
 /** Routine names are limited to 60 characters by the routine form and API. */
 const ROUTINE_NAME_MAX = 60;
@@ -43,11 +67,12 @@ const MOBILE_MAX_WIDTH = 800;
 export function App() {
   const [bots, setBots] = useState<BotDefinition[]>([]);
   const [selected, setSelected] = useState(localStorage.getItem('dailybot.selected') ?? '');
+  const [finding, setFinding] = useState(false);
   const selectedRef = useRef(selected); selectedRef.current = selected;
   const [chat, setChat] = useState<Chat>(); const [creating, setCreating] = useState(false); const [editing, setEditing] = useState(false);
   const [showAll, setShowAll] = useState(false);
-  // The 工作 drawer: results across Bots, or this chat's work log; undefined while closed.
-  const [work, setWork] = useState<'results' | 'tasks'>();
+  // The side panel beside the chat shows one section at a time; undefined while closed.
+  const [panel, setPanel] = useState<PanelSection>();
   const [mobileNav, setMobileNav] = useState(false);
   const [delegationOpen, setDelegationOpen] = useState(false);
   const [startersOpen, setStartersOpen] = useState(false);
@@ -55,6 +80,7 @@ export function App() {
   const [theme, setTheme] = useState(readTheme);
   const closePlus = useCallback(() => setPlusOpen(false), []);
   const [library, setLibrary] = useState<ContextNote[]>([]);
+  const savedResults = useMemo(() => new Set(library.flatMap(note => note.fromResult ? [note.fromResult.taskId] : [])), [library]);
   // undefined = the default (newest six); an array is the user's explicit choice for the next message only.
   const [selectedNoteIds, setSelectedNoteIds] = useState<string[]>();
   const [chooserOpen, setChooserOpen] = useState(false);
@@ -63,15 +89,21 @@ export function App() {
   // 继续修改: the result the next message reworks.
   const [revision, setRevision] = useState<Deliverable>();
   const [results, setResults] = useState<DeliverableListing[]>([]);
+  const [inbox, setInbox] = useState<InboxItem[]>([]);
   const [resultsQuery, setResultsQuery] = useState('');
+  const [resultsFilter, setResultsFilter] = useState<ResultFilters>({ botId: '', from: '', to: '' });
+  const resultsRequest = useRef(0);
+  const resultControls = useRef({ panel, query: resultsQuery, filters: resultsFilter });
+  resultControls.current = { panel, query: resultsQuery, filters: resultsFilter };
+  const [reviewResult, setReviewResult] = useState<Deliverable>();
   const [pendingOpen, setPendingOpen] = useState<{ botId: string; taskId: string }>();
   const [contextLoading, setContextLoading] = useState(false);
   const [activity, setActivity] = useState<Record<string, BotActivity>>({});
+  const [unseen, setUnseen] = useState<Record<string, number>>({});
   const [webEnabled, setWebEnabled] = useState(true);
   const [routineDraft, setRoutineDraft] = useState<RoutineDraft & { taskId: string }>();
   const [importing, setImporting] = useState(false);
   const libraryInput = useRef<HTMLInputElement>(null);
-  const [detailsOpen, setDetailsOpen] = useState(false);
   const [settings, setSettings] = useState(() => settingsSectionFromHash(location.hash));
   // Empty until /api/status answers, so neither the connected nor the simulation UI is shown on a guess.
   const [mode, setMode] = useState('');
@@ -110,6 +142,11 @@ export function App() {
   const following = useRef(true);
   const [showJump, setShowJump] = useState(false);
   const [cancellingTaskId, setCancellingTaskId] = useState<string>();
+  // The message waiting for the user to confirm its recall.
+  const [recalling, setRecalling] = useState<string>();
+  const [recallBusy, setRecallBusy] = useState(false);
+  // The message the next send replies to (回复); shown above the composer until sent or dropped.
+  const [replyTo, setReplyTo] = useState<ChatMessage>();
   const [liveOutcome, setLiveOutcome] = useState<LiveOutcome>();
 
   const loadTaskSteps = useCallback(async (taskId: string) => {
@@ -135,19 +172,20 @@ export function App() {
   }, []);
   const refreshActivity = useCallback(async () => {
     try {
-      const next = await api<{ bots: BotDefinition[]; activity?: Record<string, BotActivity> }>('/api/bots');
-      setBots(next.bots); setActivity(next.activity ?? {});
+      const next = await api<BotList>('/api/bots');
+      setBots(next.bots); setActivity(next.activity ?? {}); setUnseen(next.unseen ?? {});
     } catch (e) {
       setError((e as Error).message);
     }
   }, []);
-  const refresh = useCallback(async (initial = false) => {
+  // withContext: also re-read the assistant's library, results, capabilities and attachments.
+  const refresh = useCallback(async (initial = false, withContext = true) => {
     try {
       const [next, status] = await Promise.all([
-        api<{ bots: BotDefinition[]; activity?: Record<string, BotActivity> }>('/api/bots'),
+        api<BotList>('/api/bots'),
         api<{ modelRequests: number; mode: string; lastLiveOutcome?: LiveOutcome }>('/api/status'),
       ]);
-      setBots(next.bots); setActivity(next.activity ?? {});
+      setBots(next.bots); setActivity(next.activity ?? {}); setUnseen(next.unseen ?? {});
       setMode(status.mode); setLiveOutcome(status.lastLiveOutcome);
       setError(previous => isConnectionError(previous) ? '' : previous);
       let id = selectedRef.current;
@@ -156,7 +194,7 @@ export function App() {
         if (id) { selectedRef.current = id; setSelected(id); setError(''); }
       }
       if (id) {
-        void loadBotContext(id).catch(e => setError((e as Error).message));
+        if (withContext) void loadBotContext(id).catch(e => setError((e as Error).message));
         const value = await api<Chat>(`/api/bots/${id}/chat`);
         const navigation = localStorage.getItem('dailybot.navigation');
         if (navigation) {
@@ -189,6 +227,24 @@ export function App() {
     void refresh(true);
     resetTimer(false);
 
+    // A task's run sends many events in a few seconds; each burst shares one reload instead of one reload per batch.
+    // Steps and progress of a running task change nothing in the assistant's context; only these events can.
+    let contextChanged = false;
+    const reload = coalesced(() => {
+      const withContext = contextChanged;
+      contextChanged = false;
+      return refresh(false, withContext);
+    });
+    const reloadActivity = coalesced(() => refreshActivity());
+    const stepLoaders = new Map<string, () => void>();
+    const reloadSteps = (taskId: string) => {
+      let load = stepLoaders.get(taskId);
+      if (!load) {
+        load = coalesced(() => loadTaskSteps(taskId));
+        stepLoaders.set(taskId, load);
+      }
+      load();
+    };
     const unsubscribe = subscribeProductEvents({
       onDelta(delta) {
         if (!active) return;
@@ -200,7 +256,12 @@ export function App() {
         let shouldRefreshActivity = false;
         for (const e of events) {
           if (e.taskId && (e.type === 'step.updated' || e.type === 'task.updated')) {
-            void loadTaskSteps(e.taskId);
+            reloadSteps(e.taskId);
+          }
+          if (e.type === 'message.recalled' && typeof e.data.messageId === 'string') dropQuoteOf(e.data.messageId);
+          const settled = e.type === 'task.updated' && ['succeeded', 'failed', 'cancelled'].includes(String(e.data?.status));
+          if (settled || e.type === 'library.updated' || e.type === 'bot.updated' || e.type === 'settings.updated') {
+            contextChanged = true;
           }
           if (e.taskId && e.type === 'task.updated') {
             const data = e.data as { status?: string } | undefined;
@@ -219,15 +280,13 @@ export function App() {
             e.type === 'settings.updated'
           ) {
             shouldRefresh = true;
-          } else if (e.type === 'task.updated') {
-            // Another Bot's task only changes its sidebar status, so refetch just the Bot list.
+          } else if (e.type === 'task.updated' || e.type === 'notification.updated') {
+            // Another Bot's task or plan result only changes its sidebar status, so refetch just the Bot list.
             shouldRefreshActivity = true;
           }
         }
-        if (shouldRefreshActivity && !shouldRefresh) void refreshActivity();
-        if (shouldRefresh) {
-          void refresh();
-        }
+        if (shouldRefreshActivity && !shouldRefresh) reloadActivity();
+        if (shouldRefresh) reload();
       },
       onReset() {
         if (!active) return;
@@ -260,6 +319,7 @@ export function App() {
     localStorage.setItem('dailybot.selected', selected);
     setChat(undefined);
     setDelegationOpen(false);
+    setReplyTo(undefined);
     setDraft(localStorage.getItem(`dailybot.draft.${selected}`) ?? '');
     if (selected) {
       const id = selected;
@@ -296,14 +356,54 @@ export function App() {
   }, [chat?.messages.length, runningCount, deltas, taskSteps, scrollToLatest]);
   useEffect(() => {
     following.current = true; setStartersOpen(false); setLibrary([]); setWebEnabled(true); setRoutineDraft(undefined);
-    setSelectedNoteIds(undefined); setChooserOpen(false); setAttachments([]); setRevision(undefined);
+    setSelectedNoteIds(undefined); setChooserOpen(false); setAttachments([]);
+    setRevision(previous => previous?.botId === selected ? previous : undefined);
   }, [selected]);
+  useEffect(() => {
+    if (!revision || revision.botId !== selected) return;
+    const frame = requestAnimationFrame(() => composerInput.current?.focus());
+    return () => cancelAnimationFrame(frame);
+  }, [revision, selected]);
   function onMessagesScroll() {
     const box = messagesBox.current;
     if (!box) return;
     following.current = isNearBottom(box);
     if (following.current) setShowJump(false);
   }
+  async function recallMessage() {
+    if (!recalling || !current) return;
+    setRecallBusy(true);
+    setError('');
+    try {
+      await api(`/api/bots/${current.botId}/messages/${recalling}/recall`, {});
+      setRecalling(undefined);
+      dropQuoteOf(recalling);
+      await refresh();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setRecallBusy(false);
+    }
+  }
+  const cancelRecall = useCallback(() => setRecalling(undefined), []);
+  async function reactToMessage(messageId: string, emoji: string | null) {
+    if (!current) return;
+    setError('');
+    try {
+      await api(`/api/bots/${current.botId}/messages/${messageId}/reaction`, { emoji }, 'PUT');
+      await refresh();
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }
+  function replyToMessage(message: ChatMessage) {
+    setReplyTo(message);
+    composerInput.current?.focus();
+  }
+  // A recalled message cannot be quoted any more, so a reply waiting on it leaves the composer.
+  const dropQuoteOf = useCallback((messageId: string) => {
+    setReplyTo(previous => (previous?.id === messageId ? undefined : previous));
+  }, []);
   async function cancelTask(id: string) {
     if (cancellingTaskId) return;
     setCancellingTaskId(id);
@@ -345,8 +445,7 @@ export function App() {
       name, prompt: task.prompt, taskId: task.taskId,
       source: { taskId: task.taskId, title: name, createdAt: task.createdAt, snapshotNotes: task.libraryContext?.length ?? 0 },
     });
-    setWork(undefined);
-    setDetailsOpen(true);
+    openPanel('assistant');
   }
   // A file given in the chat is for the next message only; 保存为资料 moves it into the Library afterwards.
   async function addLibraryFile(file: File) {
@@ -388,30 +487,84 @@ export function App() {
     }
   }
   function switchBot(id: string) { setSelected(id); setMobileNav(false); setError(''); }
-  function reviseFrom(deliverable: Deliverable) {
-    setRevision(deliverable);
-    composerInput.current?.focus();
-  }
-  // The server returns the newest 50 matches; the query goes along so older results can be found by name.
-  async function loadResults(query: string) {
+  async function saveToLibrary(task: TaskRecord) {
+    const id = task.botId;
+    setError('');
     try {
-      const value = await api<{ deliverables: DeliverableListing[] }>(`/api/deliverables?q=${encodeURIComponent(query.trim())}`);
-      setResults(value.deliverables);
+      await api(`/api/bots/${id}/library/from-result`, { taskId: task.taskId });
+      await loadBotContext(id);
     } catch (e) {
       setError((e as Error).message);
     }
   }
-  function showWork(tab: 'results' | 'tasks') {
-    setWork(tab); setDetailsOpen(false);
-    if (tab === 'results') void loadResults(resultsQuery);
+  function reviseFrom(deliverable: Deliverable) {
+    setPanel(undefined);
+    if (deliverable.botId !== selected) switchBot(deliverable.botId);
+    setRevision(deliverable);
+  }
+  async function loadInbox() {
+    try {
+      setInbox((await api<{ items: InboxItem[] }>('/api/inbox')).items);
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }
+  // A new plan result raises the unread total; an open inbox follows it. Polls hand back a new but equal
+  // object, so the effect keys on the total, not the object.
+  const unseenTotal = Object.values(unseen).reduce((sum, n) => sum + n, 0);
+  useEffect(() => {
+    if (panel === 'results') void loadInbox();
+  }, [unseenTotal, panel]);
+  // The server returns the newest 50 matches; the query goes along so older results can be found by name.
+  async function loadResults(query: string, filters: ResultFilters = resultsFilter) {
+    const request = ++resultsRequest.current;
+    try {
+      const params = new URLSearchParams({ q: query.trim() });
+      for (const [key, value] of Object.entries(filters)) if (value) params.set(key, value);
+      const value = await api<{ deliverables: DeliverableListing[] }>(`/api/deliverables?${params}`);
+      if (request === resultsRequest.current) setResults(value.deliverables);
+    } catch (e) {
+      if (request === resultsRequest.current) setError((e as Error).message);
+    }
+  }
+  async function saveResult(task: TaskRecord, saved: boolean) {
+    const { deliverable } = await api<{ deliverable: Deliverable }>(
+      `/api/tasks/${encodeURIComponent(task.taskId)}/deliverable`, { saved },
+    );
+    if (selectedRef.current === task.botId) {
+      setBotDeliverables(previous => ({ ...previous, [task.taskId]: deliverable }));
+    }
+    const latest = resultControls.current;
+    if (latest.panel === 'results') await loadResults(latest.query, latest.filters);
+  }
+  function filterResults(filters: ResultFilters) {
+    setResultsFilter(filters);
+    void loadResults(resultsQuery, filters);
+  }
+  // One panel beside the chat: a header entry opens its section, and pressing the open one closes it.
+  function openPanel(section: PanelSection) {
+    setPanel(section);
+    if (section === 'results') {
+      void loadResults(resultsQuery);
+      void loadInbox();
+    }
+  }
+  function togglePanel(section: PanelSection) {
+    if (panel === section) closePanel();
+    else openPanel(section);
+  }
+  function closePanel() {
+    setPanel(undefined);
+    setRoutineDraft(undefined);
   }
   function searchResults(query: string) {
     setResultsQuery(query);
     void loadResults(query);
   }
   // Opening a result from the panel switches Bot first; the message is scrolled to once that chat is on screen.
-  function openResult(deliverable: DeliverableListing) {
-    setWork(undefined);
+  // A result or a plan run: both open the reply in its chat.
+  function openResult(deliverable: { botId: string; taskId: string }) {
+    setPanel(undefined);
     setPendingOpen({ botId: deliverable.botId, taskId: deliverable.taskId });
     if (deliverable.botId !== selected) switchBot(deliverable.botId);
   }
@@ -419,19 +572,22 @@ export function App() {
     if (!pendingOpen || chat?.bot.botId !== pendingOpen.botId) return;
     const message = document.getElementById(`task-message-${pendingOpen.taskId}-assistant`);
     if (!message) return;
-    message.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    // A long result is read from its title; centring it opened the panel mid-text.
+    message.scrollIntoView({ behavior: 'smooth', block: 'start' });
     message.focus({ preventScroll: true });
     setPendingOpen(undefined);
   }, [chat, pendingOpen]);
   async function send(event: React.FormEvent) {
-    event.preventDefault(); await sendContent(draft);
+    event.preventDefault(); await sendContent(draft, false, replyTo);
   }
-  async function sendContent(value: string, stayOnMain = false): Promise<boolean> {
+  // Only the composer's own send carries the quote; 重新发送 and hand-overs repeat their text without it.
+  async function sendContent(value: string, stayOnMain = false, quote?: ChatMessage): Promise<boolean> {
     if (!value.trim() || sending || !current || firstPlaceholder(value)) return false;
     const id = current.botId; const content = value.trim();
-    // The same text with a different material choice is a different request, so it must not replay the first one.
+    // The same text with a different material choice or quote is a different request, so it must not replay the first one.
     const attachmentIds = attachments.map(a => a.id);
-    const fingerprint = `${id}:${content}:${selectedNoteIds?.join(',') ?? '*'}:${attachmentIds.join(',')}:${revision?.id ?? ''}`;
+    const fingerprint =
+      `${id}:${content}:${selectedNoteIds?.join(',') ?? '*'}:${attachmentIds.join(',')}:${revision?.id ?? ''}:${quote?.id ?? ''}`;
     const key = `dailybot.pending.${id}`; const saved = localStorage.getItem(key);
     if (saved) messageRequest.current = JSON.parse(saved);
     if (messageRequest.current.fingerprint !== fingerprint) messageRequest.current = { fingerprint, id: newRequestId() };
@@ -442,6 +598,7 @@ export function App() {
         content, requestId: messageRequest.current.id, ...(selectedNoteIds ? { noteIds: selectedNoteIds } : {}),
         ...(attachmentIds.length ? { attachmentIds } : {}),
         ...(revision ? { revisionOf: revision.id } : {}),
+        ...(quote ? { quoteMessageId: quote.id } : {}),
       });
       if (current.isMain && !stayOnMain) {
         localStorage.setItem('dailybot.navigation', JSON.stringify({ taskId: result.taskId, originBotId: id }));
@@ -449,6 +606,7 @@ export function App() {
       localStorage.removeItem(key); localStorage.removeItem(`dailybot.draft.${id}`);
       if (selectedRef.current === id) {
         setDraft(''); setSelectedNoteIds(undefined); setChooserOpen(false); setAttachments([]); setRevision(undefined);
+        if (quote) setReplyTo(undefined);
       }
       messageRequest.current = { fingerprint: '', id: newRequestId() };
       await refresh();
@@ -458,12 +616,11 @@ export function App() {
   function openTask(id: string) {
     const message = document.getElementById(`task-message-${id}-assistant`) ?? document.getElementById(`task-message-${id}-user`);
     if (!message) {
-      setDetailsOpen(false);
-      setWork('tasks');
+      openPanel('assistant');
       return;
     }
-    if (window.innerWidth <= MOBILE_MAX_WIDTH) setDetailsOpen(false);
-    message.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    if (window.innerWidth <= MOBILE_MAX_WIDTH) setPanel(undefined);
+    message.scrollIntoView({ behavior: 'smooth', block: 'start' });
     message.focus({ preventScroll: true });
   }
   async function retryReply(id: string) {
@@ -515,17 +672,63 @@ export function App() {
   useEffect(() => {
     const escape = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
-      setMobileNav(false); setWork(undefined); setDetailsOpen(false); setDelegationOpen(false); setStartersOpen(false);
+      setMobileNav(false); setPanel(undefined); setDelegationOpen(false); setStartersOpen(false);
       setChooserOpen(false);
     };
     window.addEventListener('keydown', escape);
     return () => window.removeEventListener('keydown', escape);
   }, []);
   useEffect(() => {
-    const follow = () => setSettings(settingsSectionFromHash(location.hash));
+    // ⌘F / Ctrl+F finds in the open chat instead of the page; the find bar handles Escape itself.
+    const openFind = (event: KeyboardEvent) => {
+      if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== 'f' || event.isComposing) return;
+      // Without a chat on screen there is nothing to search; leave the browser's own find alone.
+      if (!messagesBox.current?.isConnected) return;
+      event.preventDefault();
+      setFinding(true);
+    };
+    window.addEventListener('keydown', openFind);
+    return () => window.removeEventListener('keydown', openFind);
+  }, []);
+  useEffect(() => {
+    const follow = () => {
+      // A clicked system notification opens its chat; the hash is cleared so the next click changes it again.
+      const opened = botFromOpenHash(location.hash);
+      if (!opened) {
+        setSettings(settingsSectionFromHash(location.hash));
+        return;
+      }
+      history.replaceState(null, '', location.pathname + location.search);
+      setSettings(undefined);
+      switchBot(opened);
+      // The click on the notification is the reader seeing it; the client window may not report focus yet.
+      markBotSeen(opened);
+    };
+    follow();
     window.addEventListener('hashchange', follow);
     return () => window.removeEventListener('hashchange', follow);
   }, []);
+  const selectedUnseen = unseen[selected] ?? 0;
+  useEffect(() => {
+    if (!selected || selectedUnseen === 0) return;
+    // Only a reader looking at this chat has seen its results; a hidden or background window must not swallow them.
+    // The Mac client's web view can report no focus while it is in front, so touching the page also counts.
+    const markSeen = () => {
+      if (document.visibilityState === 'visible' && document.hasFocus()) markBotSeen(selected);
+    };
+    const touched = () => markBotSeen(selected);
+    markSeen();
+    window.addEventListener('focus', markSeen);
+    document.addEventListener('visibilitychange', markSeen);
+    window.addEventListener('pointerdown', touched);
+    window.addEventListener('keydown', touched);
+    return () => {
+      window.removeEventListener('focus', markSeen);
+      document.removeEventListener('visibilitychange', markSeen);
+      window.removeEventListener('pointerdown', touched);
+      window.removeEventListener('keydown', touched);
+    };
+  }, [selected, selectedUnseen]);
   function openSettings(section: SettingsSectionId) {
     location.hash = settingsHash(section);
   }
@@ -547,6 +750,7 @@ export function App() {
     <Sidebar
       bots={bots}
       activity={activity}
+      unseen={unseen}
       selected={selected}
       open={mobileNav}
       showAll={showAll}
@@ -554,33 +758,18 @@ export function App() {
       onSelect={switchBot}
       onCreate={() => setCreating(true)}
       onOpenSettings={section => { setMobileNav(false); openSettings(section); }}
+      resultsOpen={panel === 'results'}
+      unreadResults={unseenTotal}
+      onOpenResults={() => { setMobileNav(false); togglePanel('results'); }}
     />
-    <main className="workspace"><header className="chat-header">
-      <button className="mobile-menu icon-button" aria-label="打开 Bot 列表" onClick={() => setMobileNav(!mobileNav)}>
-        <Icon name="menu"/>
-      </button>
-      {current && (
-        <button className="bot-heading" onClick={() => { setDetailsOpen(!detailsOpen); setWork(undefined); }} aria-expanded={detailsOpen}>
-          <Avatar bot={current}/><strong>{current.name}</strong><Icon name="chevron"/>
-        </button>
-      )}
-      <div className="header-actions">
-        <button
-          className={`icon-button ${work ? 'active' : ''}`}
-          title="工作"
-          aria-label="工作：成果与工作记录"
-          onClick={() => work ? setWork(undefined) : showWork('results')}
-          aria-pressed={Boolean(work)}
-        ><Icon name="list"/></button>
-        <button
-          className="icon-button details-toggle"
-          title="助手详情"
-          aria-label="助手详情"
-          onClick={() => { setDetailsOpen(!detailsOpen); setWork(undefined); }}
-          aria-pressed={detailsOpen}
-        ><Icon name="panel"/></button>
-      </div>
-    </header>
+    <main className="workspace">
+    <Header
+      bot={current}
+      section={panel}
+      activity={current ? activity[current.botId] : undefined}
+      onOpenAssistant={() => togglePanel('assistant')}
+      onMenu={() => setMobileNav(!mobileNav)}
+    />
     <div className="workspace-content"><section
       className="conversation"
       aria-label="独立 Bot 聊天"
@@ -592,6 +781,7 @@ export function App() {
         void addLibraryFile(file);
       }}
     >
+      {finding && <ChatFind key={selected} container={messagesBox} onClose={() => setFinding(false)} />}
       <div className="messages" aria-live="polite" ref={messagesBox} onScroll={onMessagesScroll}>
         {current && chat?.bot.botId === selected && (
           <ChatMessages
@@ -601,14 +791,15 @@ export function App() {
             taskSteps={taskSteps}
             deltas={deltas}
             retryingTaskId={retryingTaskId}
-            cancellingTaskId={cancellingTaskId}
             onDraft={insertDraft}
             onCreateBot={() => setCreating(true)}
             onOpenBot={switchBot}
-            onOpenRoutines={() => { setDetailsOpen(true); setWork(undefined); }}
+            onOpenRoutines={() => openPanel('assistant')}
             onRetry={id => void retryReply(id)}
-            onCancel={id => void cancelTask(id)}
             onResend={content => void sendContent(content, true)}
+            onRecall={current.status === 'active' ? setRecalling : undefined}
+            onReact={current.status === 'active' ? (id, emoji) => void reactToMessage(id, emoji) : undefined}
+            onReply={current.status === 'active' ? replyToMessage : undefined}
             onOpenModels={() => openSettings('usage')}
             mode={mode}
             offerFreeModel={offerFreeModel}
@@ -616,12 +807,19 @@ export function App() {
             onHideConnectCard={() => setConnectPromptHidden(true)}
             onScheduleFrom={current.status === 'active' ? scheduleFrom : undefined}
             deliverables={botDeliverables}
+            onReviewResult={setReviewResult}
+            onSaveResult={current.status === 'active' ? saveResult : undefined}
             onRevise={current.status === 'active' ? reviseFrom : undefined}
+            savedResults={savedResults}
+            onSaveToLibrary={current.status === 'active' ? task => void saveToLibrary(task) : undefined}
             onConfirmProposal={handleConfirmProposal}
             onDismissProposal={handleDismissProposal}
+            onQuestionSettled={refresh}
             computerLocal={computerLocal}
             onDecideCommand={decideCommand}
             onStopCommand={stopCommand}
+            cancellingTaskId={cancellingTaskId}
+            onCancelTask={id => void cancelTask(id)}
           />
         )}
         {!chat && <p className="muted loading">正在加载聊天…</p>}
@@ -649,7 +847,7 @@ export function App() {
         {linkNeedsWeb(draft, webEnabled) && (
           <p className="composer-hint" role="status">
             这个助手还不能读取网页，消息里的链接不会被打开。
-            <button type="button" onClick={() => { setWork(undefined); setDetailsOpen(true); }}>去开启</button>
+            <button type="button" onClick={() => openPanel('assistant')}>去开启</button>
           </p>
         )}
         {revision && (
@@ -707,6 +905,13 @@ export function App() {
             offerFreeModel={offerFreeModel}
             onConnect={() => openSettings('usage')}
           />
+          {replyTo && (
+            <ComposerQuote
+              author={replyTo.role === 'user' ? '你' : current?.name ?? '助手'}
+              content={replyTo.content}
+              onCancel={() => setReplyTo(undefined)}
+            />
+          )}
           <form className="composer" onSubmit={send}>
             <ComposerMenu
               isMain={current?.isMain ?? false}
@@ -741,37 +946,46 @@ export function App() {
         </div>}
       </div>
     </section>
-    {work && (
-      <div className="task-drawer">
-        <button className="drawer-close icon-button" aria-label="关闭工作" onClick={() => setWork(undefined)}>
-          <Icon name="close"/>
-        </button>
-        <nav className="drawer-tabs" aria-label="工作">
-          <button aria-pressed={work === 'results'} onClick={() => showWork('results')}>成果</button>
-          <button aria-pressed={work === 'tasks'} onClick={() => showWork('tasks')}>工作记录</button>
-        </nav>
-        {work === 'results' ? (
-          <ResultsPanel deliverables={results} query={resultsQuery} onQuery={searchResults} onOpen={openResult} />
-        ) : (
-          <TaskPanel
-            tasks={chat?.tasks ?? []}
-            onRetry={id => void retryReply(id)}
-            retryingTaskId={retryingTaskId}
-            onCancel={id => void cancelTask(id)}
+    {panel && (
+      <SidePanel
+        section={panel}
+        onClose={closePanel}
+        actions={panel === 'assistant' && current ? (
+          <button className="panel-round" aria-label="编辑助手" disabled={current.status !== 'active'} onClick={() => setEditing(true)}>
+            <Icon name="pen"/>
+          </button>
+        ) : undefined}
+      >
+        {panel === 'results' ? (
+          <>
+          <InboxPanel items={inbox} bots={bots} onOpen={openResult} />
+          <ResultsPanel
+            deliverables={results}
+            query={resultsQuery}
+            onQuery={searchResults}
+            onOpen={openResult}
+            onReview={setReviewResult}
+            bots={bots}
+            filters={resultsFilter}
+            onFilter={filterResults}
+            onRefresh={() => void loadResults(resultsQuery)}
           />
-        )}
-      </div>
-    )}
-    {detailsOpen && current && (
-      <BotDetails
-        key={`${current.botId}:${routineDraft?.taskId ?? ''}`}
-        bot={current}
-        tasks={chat?.tasks ?? []}
-        routineDraft={routineDraft}
-        onClose={() => { setDetailsOpen(false); setRoutineDraft(undefined); }}
-        onEdit={() => setEditing(true)}
-        onOpenTask={openTask}
-      />
+          </>
+        ) : current ? (
+          <Suspense fallback={null}>
+            <BotDetails
+              key={`${current.botId}:${routineDraft?.taskId ?? ''}`}
+              bot={current}
+              tasks={chat?.tasks ?? []}
+              routineDraft={routineDraft}
+              onOpenTask={openTask}
+              onCancelTask={id => void cancelTask(id)}
+              onRetryTask={id => void retryReply(id)}
+              retryingTaskId={retryingTaskId}
+            />
+          </Suspense>
+        ) : null}
+      </SidePanel>
     )}
     </div>
     </main>
@@ -781,9 +995,15 @@ export function App() {
     {editing && current && (
       <BotProfile key={`${current.botId}:${current.profileVersion}`} bot={current} onClose={() => setEditing(false)} onUpdated={onUpdated}/>
     )}
+    {recalling && <RecallDialog busy={recallBusy} onConfirm={() => void recallMessage()} onCancel={cancelRecall}/>}
+    {reviewResult && (
+      <ResultReview result={reviewResult} onClose={() => setReviewResult(undefined)} onRevise={reviseFrom}/>
+    )}
     {settings && (
       <SettingsContext.Provider value={settingsHooks}>
-        <SettingsDialog section={settings} onSection={openSettings} onClose={closeSettings}/>
+        <Suspense fallback={null}>
+          <SettingsDialog section={settings} onSection={openSettings} onClose={closeSettings}/>
+        </Suspense>
       </SettingsContext.Provider>
     )}
   </div>;

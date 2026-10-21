@@ -1,0 +1,63 @@
+<!-- @dsCard height=288 -->
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Dailybot</title>
+<style>
+  html,body{margin:0;height:100%}
+  body{background:var(--bg);color:var(--text);font-family:var(--font-sans);overflow:hidden}
+  .cover{position:relative;height:288px;overflow:hidden}
+  .art{position:absolute;top:0;left:480px;width:480px;height:288px;overflow:hidden}
+  .art svg{display:block;width:496px;height:288px}
+  .accent{fill:var(--accent)}
+  .ink{fill:var(--ink)}
+  .tint{fill:var(--accent-line)}
+  .warn{fill:var(--warn)}
+  .blk{rx:var(--radius-l)}
+  .small{rx:var(--radius-s)}
+  .disc{fill:var(--bg)}
+  .ring{fill:none;stroke:var(--accent-strong);stroke-width:2}
+  .words{position:absolute;left:var(--space-6);bottom:var(--space-6);max-width:440px}
+  .name{margin:0;font-size:72px;line-height:.92;font-weight:650;letter-spacing:-.02em;color:var(--text)}
+  .tag{margin:var(--space-2) 0 0 4px;font-size:14px;line-height:20px;color:var(--text-3)}
+</style>
+</head>
+<body>
+<div class="cover">
+<div class="art" aria-hidden="true">
+<svg viewBox="0 0 496 288" width="496" height="288">
+<!--
+  blocks      accent 176×232 bled off the top (the brand colour, largest) · ink 288 wide bleeding off the right edge
+              (the user's bubble and the send button) · accent-line 288×72 bleeding off the bottom-right (the tint) ·
+              warn 56×24 once (it only ever means "last run failed") — about 40% of 960×288
+  arrangement one tall accent slab, an ink slab beside it, bottoms on one line space-4 above the tint band; gutters space-4
+  pattern     presence rings, from "助手在工作时，头像外一圈环是唯一会动的东西": twelve 20px discs cut from the ground with a
+              2px accent ring, at a space-5 ×2 pitch over the ink slab; three more drift onto the accent slab
+  scales      sides in space-2 multiples; gutters space-4; pitch 40 = space-5 ×2; corners radius-l, the warn block radius-s
+-->
+<rect class="accent blk" x="16" y="-16" width="176" height="232" rx="16"/>
+<rect class="ink blk" x="208" y="48" width="304" height="168" rx="16"/>
+<rect class="tint blk" x="208" y="232" width="304" height="72" rx="16"/>
+<rect class="warn small" x="16" y="232" width="56" height="24" rx="8"/>
+<g class="disc">
+<circle cx="256" cy="96" r="10"/><circle cx="296" cy="96" r="10"/><circle cx="336" cy="96" r="10"/><circle cx="376" cy="96" r="10"/>
+<circle cx="256" cy="136" r="10"/><circle cx="296" cy="136" r="10"/><circle cx="336" cy="136" r="10"/><circle cx="376" cy="136" r="10"/>
+<circle cx="256" cy="176" r="10"/><circle cx="296" cy="176" r="10"/><circle cx="336" cy="176" r="10"/><circle cx="376" cy="176" r="10"/>
+<circle cx="64" cy="56" r="10"/><circle cx="104" cy="96" r="10"/><circle cx="144" cy="136" r="10"/>
+</g>
+<g class="ring">
+<circle cx="256" cy="96" r="14"/><circle cx="296" cy="96" r="14"/><circle cx="336" cy="96" r="14"/><circle cx="376" cy="96" r="14"/>
+<circle cx="256" cy="136" r="14"/><circle cx="296" cy="136" r="14"/><circle cx="336" cy="136" r="14"/><circle cx="376" cy="136" r="14"/>
+<circle cx="256" cy="176" r="14"/><circle cx="296" cy="176" r="14"/><circle cx="336" cy="176" r="14"/><circle cx="376" cy="176" r="14"/>
+<circle cx="64" cy="56" r="14" style="stroke:var(--bg)"/><circle cx="104" cy="96" r="14" style="stroke:var(--bg)"/><circle cx="144" cy="136" r="14" style="stroke:var(--bg)"/>
+</g>
+</svg>
+</div>
+<div class="words">
+<h1 class="name">Dailybot</h1>
+<p class="tag">助手承担得越多，界面问得越少。</p>
+</div>
+</div>
+</body>
+</html>

@@ -1,13 +1,17 @@
 export type ProductEventType =
   | 'task.updated'
   | 'message.created'
+  | 'message.recalled'
+  | 'message.reacted'
   | 'bot.updated'
   | 'routine.updated'
   | 'library.updated'
   | 'proposal.updated'
+  | 'question.updated'
   | 'step.updated'
   | 'settings.updated'
-  | 'command.updated';
+  | 'command.updated'
+  | 'notification.updated';
 
 export interface ProductEvent {
   seq: number;
