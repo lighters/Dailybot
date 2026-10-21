@@ -17,6 +17,7 @@ import type { ApplyHost } from './updates/apply';
 import { UpdateController, type UpdateUi } from './updates/controller';
 import { electronUpdater } from './updates/electron-updater';
 import { statusMessage } from './updates/feed';
+import { updatesEnabled } from './updates/enabled';
 import { ApplyProgress } from './updates/progress';
 import {
   noticeMessage,
@@ -44,6 +45,7 @@ const PAYLOAD_MISSING = '找不到应用内的宿主文件，请重新安装 Dai
 const STOP_INCOMPLETE = '后台服务没有停止';
 const NOT_OURS = '后台服务没有由本应用托管';
 const TOKEN_SET = '自动更新：已设置令牌';
+const NOT_IN_BUNDLE = '只有从“应用程序”打开的 Dailybot 才能更新';
 const TAKEOVER_TITLE = '由客户端托管宿主';
 const TAKEOVER_MESSAGE = '后台服务目前由仓库托管。将改由客户端托管宿主，数据目录与局域网设置保持不变。';
 const TAKEOVER_ACCEPT = '由客户端托管';
@@ -83,6 +85,10 @@ function appBundle(executable: string): string | null {
 async function ownHealth(port: number, instance: string | null): Promise<HealthSummary | null> {
   const found = await probeHealth(port);
   return found !== null && sameInstall(found.instance, instance) ? found : null;
+}
+
+function tokenStatus(): string {
+  return tokenConfigured(updatesRoot) ? TOKEN_SET : statusMessage('noToken');
 }
 
 function notifyText(text: string): void {
@@ -191,26 +197,29 @@ function start(): void {
     return manager;
   };
   const bundle = appBundle(process.execPath);
-  // Outside an app bundle electron-updater reports no update (the app is not packed), so apply never reads `bundle`.
-  const roots: UpdateRoots = { updatesRoot, bundle: bundle ?? '', logDir };
+  // Without these roots nothing update-related runs: no check, no token read, no update records touched.
+  const roots: UpdateRoots | null = updatesEnabled(app.isPackaged, bundle) ? { updatesRoot, bundle, logDir } : null;
   const uiRoot = shellDir('ui');
   const ignoreFailure = (): void => log(UPDATE_ACTION_FAILED_LOG);
   let hostState: HostState =
     root === null ? { phase: 'failed', error: PAYLOAD_MISSING, logDir } : { phase: 'starting', message: CHECKING };
   let startupBusy = false;
 
-  const checkNow = (): void => void controller.refresh(true).catch(ignoreFailure);
+  const checkNow = (): void => {
+    if (controller === null) tray.setUpdateStatus(NOT_IN_BUNDLE, false);
+    else void controller.refresh(true).catch(ignoreFailure);
+  };
   const actions: MenuActions = {
     open: () => windows.showMain(),
     logs: () => openLogs(logDir),
-    updateStatus: () => void controller.openPrompt().catch(ignoreFailure),
+    updateStatus: () => void controller?.openPrompt().catch(ignoreFailure),
     checkUpdates: checkNow,
     updateSettings: () => windows.openSettings(),
     webSettings: () => windows.openWebSettings(),
     uninstall: () => void uninstall(requireManager),
     quit: () => app.quit(),
   };
-  const tray = new ShellTray(actions, shellDir('icons'), tokenConfigured(updatesRoot) ? TOKEN_SET : statusMessage('noToken'));
+  const tray = new ShellTray(actions, shellDir('icons'), roots === null ? NOT_IN_BUNDLE : tokenStatus());
   installAppMenu(actions);
   if (root === null) tray.setHostLabel('failed');
 
@@ -232,12 +241,10 @@ function start(): void {
     showProgress: () => windows.showProgress(),
     progressVisible: () => windows.progressVisible(),
   };
-  const progress = new ApplyProgress((state, text) => controller.progressChanged(state, text));
   const host = applyHost(requireManager);
-  const { feed, updater } = electronUpdater(log);
-  const controller = new UpdateController({
-    feed,
-    updater,
+  const progress = roots === null ? null : new ApplyProgress((state, text) => controller?.progressChanged(state, text));
+  const controller = roots === null || progress === null ? null : new UpdateController({
+    ...electronUpdater(log),
     host,
     ui,
     progress,
@@ -268,16 +275,16 @@ function start(): void {
         return tokenConfigured(updatesRoot);
       case 'save_token':
         saveToken(updatesRoot, saveTokenArgs(args));
-        controller.refreshTokenStatus();
+        controller?.refreshTokenStatus();
         return true;
       case 'clear_token':
         clearToken(updatesRoot);
-        controller.refreshTokenStatus();
+        controller?.refreshTokenStatus();
         return tokenConfigured(updatesRoot);
       case 'update_progress':
-        return progress.snapshot();
+        return progress?.snapshot() ?? null;
       case 'cancel_update':
-        return controller.cancel();
+        return controller?.cancel() ?? false;
       case 'update_prompt':
         return windows.promptInfo;
       case 'answer_update_prompt':
@@ -304,7 +311,7 @@ function start(): void {
 
   const windows = new ShellWindows({
     clientAction: runClientAction,
-    focused: () => void controller.showResult().catch(ignoreFailure),
+    focused: () => void controller?.showResult().catch(ignoreFailure),
     log,
   });
   app.on('second-instance', () => windows.showMain());
@@ -326,14 +333,13 @@ function start(): void {
   };
 
   const recover = async (notice: (message: string) => void): Promise<boolean> => {
-    // Only an app the updater installed (packaged, inside a bundle) has an update to settle.
-    const updateRoots = app.isPackaged && bundle !== null ? roots : null;
+    // `roots` is null unless the updater installed this app; then there is no update to settle.
     const stepNotice = (step: RecoveryNotice): void => notice(noticeMessage(step));
     const reviving = recoverHost(requireManager, root ?? '', host.stop);
     const now = timestamp(new Date());
-    const recovery = await recoverAtStart(updateRoots, reviving, app.getVersion(), now, stepNotice, relauncher);
+    const recovery = await recoverAtStart(roots, reviving, app.getVersion(), now, stepNotice, relauncher);
     if (recovery.kind === 'relaunch') return false;
-    if (updateRoots !== null) {
+    if (controller !== null) {
       // Also picks up a result an earlier run never got to show.
       controller.showResultLine();
       if (windows.anyFocused()) void controller.showResult().catch(ignoreFailure);
@@ -348,7 +354,7 @@ function start(): void {
     }
     if (recovery.message !== null) ui.notify(recovery.message);
     // Checks start once an update is settled, before the host is up (startup.rs).
-    controller.schedule((run, ms) => setTimeout(run, ms));
+    controller?.schedule((run, ms) => setTimeout(run, ms));
     return true;
   };
 
