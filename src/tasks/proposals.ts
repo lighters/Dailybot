@@ -18,7 +18,7 @@ import type { SkillInput, SkillService } from '../skills/service.js';
 import { SKILL_BODY_MAX, SKILL_NAME_MAX, SKILL_WHEN_MAX } from '../contracts/skills.js';
 import { instructionBound, repeatsQuote } from '../bots/action-guard.js';
 import { WAITING_FOR_ANSWER } from '../contracts/questions.js';
-import { LIBRARY_NOTE_CHARACTERS, LIBRARY_TITLE_CHARACTERS } from '../contracts/library-context.js';
+import { LIBRARY_FULL_MESSAGE, LIBRARY_NOTE_CHARACTERS, LIBRARY_TITLE_CHARACTERS } from '../contracts/library-context.js';
 import type { LibraryRevisionRecord } from '../contracts/domain.js';
 import { MEMORY_FULL_MESSAGE, MEMORY_MAX_CHARACTERS, MEMORY_MAX_ENTRIES } from '../contracts/memory.js';
 
@@ -110,6 +110,7 @@ function proposedDelegations(args: Record<string, unknown>): { botId: string; ob
 }
 
 const TASK_STOPPED = '任务已停止或请求已撤回，不能再提出操作';
+const USER_CAN_FREE: ReadonlySet<string> = new Set([MEMORY_FULL_MESSAGE, LIBRARY_FULL_MESSAGE]);
 
 export class ProposalService {
   constructor(
@@ -159,7 +160,9 @@ export class ProposalService {
       // assistant is archived can apply again once it is restored, so it waits.
       const owner = this.bots?.list().find(bot => bot.botId === proposal.botId);
       const waitsForRestore = owner !== undefined && owner.status !== 'active';
-      if (!(err instanceof AppError) || ![400, 404, 409].includes(err.statusCode) || waitsForRestore) throw err;
+      // A full memory or Library frees up when the user deletes something; the card waits for that too.
+      const waitsForSpace = err instanceof AppError && USER_CAN_FREE.has(err.message);
+      if (!(err instanceof AppError) || ![400, 404, 409].includes(err.statusCode) || waitsForRestore || waitsForSpace) throw err;
       return this.fail(proposal, err.message);
     }
   }
