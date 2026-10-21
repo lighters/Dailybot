@@ -75,12 +75,14 @@ export function DelegationCard({ task, receipt, last, child, color, onOpenBot }:
 
 const active = (status: TaskRecord['status']) => status === 'queued' || status === 'running';
 
-/** The assistants the request named that have not started: waiting their turn, or never started once it ended. */
+/** The assistants the request named that have not started: waiting their turn, or never started when it failed. */
 export function DelegationQueue({ task, delegated }: { task: TaskRecord; delegated: TaskRecord[] }) {
   const started = new Set(taskDelegations(task).map(receipt => receipt.botId));
   const waiting = (task.plannedDelegations ?? []).filter(planned => !started.has(planned.botId));
   if (!waiting.length) return null;
   const names = waiting.map(planned => planned.botName).join('、');
+  // A request that succeeded with fewer handoffs was the model's choice, and its reply says so.
+  if (task.status === 'succeeded') return null;
   if (!active(task.status)) return <p className="delegation-queue">没有开始：{names}</p>;
   // A running request whose next handoff was refused, or that the model chose to stop, is waiting on nobody.
   const working = delegated.some(child => child.parentTaskId === task.taskId && active(child.status));

@@ -336,6 +336,10 @@ test('第一个助手开始时，主任务记下整个顺序；卡片列出还�
   // The main assistant is still working but nobody was handed the next part (refused, or it chose not to): no waiting claim.
   store.put('task', task.taskId, { ...tasks.get(task.taskId), status: 'running' });
   expect(queue()).toBe('');
+  // A request that succeeded with fewer handoffs was the model's choice, and its reply says so: not a failure line.
+  store.put('task', task.taskId, { ...tasks.get(task.taskId), status: 'succeeded' });
+  expect(queue()).toBe('');
+  store.put('task', task.taskId, { ...tasks.get(task.taskId), status: 'running' });
   tasks.finish(task.taskId, 'failed', undefined, '合成失败');
   const ended = queue();
   expect(ended).toContain('没有开始');
