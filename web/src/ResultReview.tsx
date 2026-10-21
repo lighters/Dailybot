@@ -18,10 +18,9 @@ export function ResultReview({ result, onClose, onRevise }: Props) {
   const [attempt, setAttempt] = useState(0);
   const dialog = useRef<HTMLElement>(null);
   useInertOutside(dialog);
+  // useInertOutside gives focus back to the opener on close.
   useEffect(() => {
-    const previous = document.activeElement;
     dialog.current?.focus();
-    return () => { if (previous instanceof HTMLElement) previous.focus(); };
   }, []);
   useEffect(() => {
     let active = true;

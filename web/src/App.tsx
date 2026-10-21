@@ -679,6 +679,8 @@ export function App() {
   useEffect(() => {
     const escape = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
+      // An open dialog takes this Escape for itself; the panel and menus behind it stay as they were.
+      if (document.querySelector('[aria-modal="true"]')) return;
       setMobileNav(false); setPanel(undefined); setDelegationOpen(false); setStartersOpen(false);
       setChooserOpen(false);
     };

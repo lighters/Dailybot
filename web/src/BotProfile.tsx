@@ -57,6 +57,8 @@ export function BotProfile({
         aria-modal="true"
         aria-labelledby="profile-title"
         onKeyDown={e => {
+          // Stopped here so the app's own Escape (closing the panel behind) does not fire as well.
+          if (e.key === 'Escape') e.stopPropagation();
           if (e.key === 'Escape' && !busy) onClose();
         }}
       >

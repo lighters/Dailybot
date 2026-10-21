@@ -55,6 +55,8 @@ export function BotCreate({ onCreated, onClose }: { onCreated: (bot: BotDefiniti
         aria-modal="true"
         aria-labelledby="create-title"
         onKeyDown={e => {
+          // Stopped here so the app's own Escape (closing the panel behind) does not fire as well.
+          if (e.key === 'Escape') e.stopPropagation();
           if (e.key === 'Escape' && !busy) onClose();
         }}
       >
