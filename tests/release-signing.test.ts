@@ -12,7 +12,8 @@ import {
 const HASH = '0123456789ABCDEF0123456789ABCDEF01234567';
 const DAY_MS = 24 * 60 * 60 * 1000;
 // Throwaway self-signed public certificate (openssl req -x509 -subj "/CN=Dailybot Test"); no private key is stored.
-const TEST_PEM = readFileSync(new URL('./fixtures/release-signing-cert.pem', import.meta.url), 'utf8');
+// It is PEM text named .crt, because .gitignore excludes *.pem to keep key material out of the repository.
+const TEST_PEM = readFileSync(new URL('./fixtures/release-signing-cert.crt', import.meta.url), 'utf8');
 const TEST_PEM_EXPIRY = new Date('2036-10-18T13:53:12Z');
 
 test('signingIdentityHash returns the hash of the Dailybot identity', () => {
