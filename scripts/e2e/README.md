@@ -42,6 +42,14 @@ kill %1
 | `e2e-skill-draft.mjs` | R2-05 技能草稿卡确认、从 SKILL.md 导入（种子：`seed-skill-draft.mts`） | `skill-draft-*`、`skill-import-*` 截图与 JSON |
 | `e2e-sweep.mjs` | 全部主要界面在桌面与 375px 下的截图，检查横向滚动、小于 11px 的文字、露出的原生文件框和控制台错误 | `sweep-*` 截图与 `sweep-20261021.json` |
 | `e2e-message-actions.mjs` | R1-11 消息动作：桌面悬停、1920 宽度、手机点按后的工具条位置，表情回应、引用回复（输入框条、发出的气泡、任务冻结的引用、模拟回复复述）、更多菜单（复制、撤回只在自己的消息上）、键盘（聚焦显示、Enter 开菜单、Escape 还焦点）；任一规则不满足退出码 1 | `message-actions-*` 截图与 `message-actions-e2e-20261021.json` |
+| `e2e-multi-delegation.mjs` | G10 B1：一句话交给两个助手，聊天里每个助手一张卡、按顺序执行；1280 / 1920 / 375（参数：种子 JSON、输出目录；`DAILYBOT_E2E_BASE` 可改宿主） | `multi-delegation-*` 截图与 JSON |
+| `e2e-skill-editor.mjs` | 技能编辑：归档别的技能不丢草稿、另一台设备改过时保存被拒、导入的草稿不会在下一次“添加技能”里重现（参数只有输出目录） | `skill-editor-*` 截图与 JSON |
+| `e2e-search-problem.mjs` | 设置 → 连接 → 联网搜索的“上次搜索失败”：拦截 `GET /api/search` 注入失败状态（无真实密钥，只证明渲染） | `search-problem-*` 截图与 JSON |
+| `e2e-routine-preview.mjs` | 计划表单“接下来三次运行”，输入不完整时不显示 | `routine-preview-*` 截图与 JSON |
+| `e2e-memory-when.mjs` | 记忆的“什么时候用”：添加、保存后显示“适用：…”（参数：种子 JSON、输出目录） | `memory-when-*` 截图与 JSON |
+| `e2e-routine-run-now.mjs` | 计划“现在运行一次”：计划页按钮、聊天里“手动运行 · 计划名”、下次时间不变（参数：种子 JSON、输出目录） | `run-now-*` 截图与 JSON |
+| `shots-command-card.mts` | 聊天命令卡分别套用某个 git 版本与工作区的样式表截图（`node --import tsx`，参数：git 版本、输出目录；不需要宿主） | `command-card-*` 截图与字号 JSON |
+| `shots-result-actions.mjs` | 方向 C 第三步“成果卡动作收敛”方向稿截图：现在与三个方案、菜单展开、对照板浅色与深色（不需要宿主） | `outputs/result-actions-20261022/` |
 | `style-dump.mjs` | 12 种状态的计算样式（样式整理前后对比） | 传入的输出文件 |
 | `shots.mjs` | issue #4 方向稿截图（不需要宿主） | `outputs/directions/` |
 | `shots-presence.mjs` | 方向 C 第二步（在场感）方向稿截图：三个方案、1280 / 375 / 1920、悬停、减少动态效果、状态对照板（不需要宿主） | `outputs/presence-20261021/` |

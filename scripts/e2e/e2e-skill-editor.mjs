@@ -45,8 +45,22 @@ await page.click('.skill-form button:has-text("保存技能")');
 await page.waitForSelector('[role=alert], .error, .settings-error', { timeout: 5000 }).catch(() => undefined);
 const afterSave = (await (await fetch(`${base}/api/skills`)).json()).skills.find(skill => skill.skillId === target.skillId);
 await page.screenshot({ path: `${out}/skill-editor-conflict-20261021.png` });
+// An imported SKILL.md left by switching to another skill's editor must not come back on the next 添加技能.
+await page.reload();
+await page.waitForSelector('.skill-add-actions');
+await page.setInputFiles('.skill-add-actions input[type=file]', {
+  name: 'SKILL.md',
+  mimeType: 'text/markdown',
+  buffer: Buffer.from(`---\nname: 导入的技能${marker}\ndescription: 合成\n---\n1. 合成步骤\n`),
+});
+await page.waitForSelector('.skill-form');
+await editing.locator('button:has-text("编辑")').click();
+await page.click('.skill-form button:has-text("取消")');
+await page.click('.skill-add-actions button:has-text("添加技能")');
+const freshName = await page.inputValue('.skill-form label:has-text("名称") input');
 await browser.close();
 const result = {
+  freshAfterImport: freshName === '',
   draftKept: kept === draft,
   kept,
   otherDeviceSaved: elsewhere.ok,
@@ -54,4 +68,4 @@ const result = {
 };
 writeFileSync(`${out}/skill-editor-e2e-20261021.json`, `${JSON.stringify(result, null, 2)}\n`);
 console.log(JSON.stringify(result));
-if (!result.draftKept || !result.otherDeviceSaved || !result.conflictKeptOtherEdit) process.exit(1);
+if (!result.draftKept || !result.otherDeviceSaved || !result.conflictKeptOtherEdit || !result.freshAfterImport) process.exit(1);

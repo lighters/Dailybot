@@ -1214,6 +1214,16 @@ details.task-steps-timeline[open]>.task-steps-summary{margin-bottom:4px}
 .connector-form-actions{display:flex;justify-content:flex-end;gap:8px}
 .skill-form textarea{padding:8px 12px;border:1px solid var(--line-strong);border-radius:10px}
 .skill-form textarea{background:var(--bg);color:var(--text);font:inherit;resize:vertical}
+/* A checkbox row inside the form, whose other labels stack their text above the field. */
+.connector-form label.skill-handoff{flex-direction:row;align-items:flex-start;gap:8px}
+.skill-handoff input{margin-top:3px;flex-shrink:0;accent-color:var(--accent-text)}
+.skill-history{flex-basis:100%;font-size:var(--font-footnote);color:var(--text-2)}
+.skill-history summary{cursor:pointer;color:var(--accent-text);width:fit-content}
+.skill-history-note{margin:var(--space-2) 0 0;font-size:var(--font-caption);color:var(--text-3)}
+.skill-history ul{list-style:none;margin:var(--space-2) 0 0;padding:0;display:grid;gap:var(--space-2)}
+.skill-history li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px var(--space-3);align-items:center}
+.skill-history li small{color:var(--text-3);font-size:var(--font-caption);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.skill-history li button{grid-column:2;grid-row:1/3}
 .skill-add-actions{display:flex;gap:8px;flex-wrap:wrap}
 .skill-add-actions .settings-button{flex:1}
 .settings-button.danger{border-color:var(--danger-line);background:var(--danger-soft);color:var(--danger-text)}

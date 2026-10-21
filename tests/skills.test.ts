@@ -61,7 +61,7 @@ test('names are unique, edits need the current revision, and an assistant enable
   expect(() => app.skills.setForBot(bot.botId, [skill.skillId], 5)).toThrow('已被修改');
 });
 
-test('the prompt lists only name and when to use; use_skill reads the frozen text; delegated tasks get no skills', async () => {
+test('the prompt lists only name and when to use; use_skill reads the frozen text; handoffs get only allowed skills', async () => {
   const app = await setup();
   const bot = app.bots.create({ name: '会议助手', purpose: '整理会议' }, 'b1').bot;
   const skill = app.skills.create({ ...STANDUP, requestId: 's1' });
@@ -71,7 +71,9 @@ test('the prompt lists only name and when to use; use_skill reads the frozen tex
   const context = { live: true, searchAvailable: false };
   expect(visibleToolNames(task, context, names).has('use_skill')).toBe(true);
   expect(visibleToolNames({ ...task, skillSnapshot: undefined }, context, names).size).toBe(0);
-  expect(visibleToolNames({ ...task, origin: 'delegation' }, context, names).size).toBe(0);
+  // A handoff sees use_skill only when it froze skills allowed in handoffs (by default none).
+  expect(visibleToolNames({ ...task, origin: 'delegation', skillSnapshot: undefined }, context, names).size).toBe(0);
+  expect(visibleToolNames({ ...task, origin: 'delegation' }, context, names).has('use_skill')).toBe(true);
   const text = buildConversationInstructions({
     task, live: true, allowedCreate: false, allowedRoutine: false, allowedDelegate: false, toolNames: names,
   });

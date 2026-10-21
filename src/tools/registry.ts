@@ -56,7 +56,7 @@ export const TOOL_SPECS: readonly ToolSpec[] = [
   { name: 'run_command', label: '运行命令', effect: 'local_exec', origins: ANY_ORIGIN, runs: 'live' },
   { name: 'propose_memory', label: '提议记忆', effect: 'internal_write', origins: USER_CHAT, runs: 'live' },
   { name: 'ask_user', label: '向你提问', effect: 'internal_write', origins: USER_CHAT, runs: 'live' },
-  { name: 'use_skill', label: '读取技能', effect: 'read', origins: ['chat', 'routine'], runs: 'any', needs: 'skills' },
+  { name: 'use_skill', label: '读取技能', effect: 'read', origins: ANY_ORIGIN, runs: 'any', needs: 'skills' },
   { name: 'library_write', label: '写资料草稿', effect: 'internal_write', origins: USER_CHAT, runs: 'live' },
   { name: 'propose_skill', label: '写技能草稿', effect: 'internal_write', origins: USER_CHAT, runs: 'live' },
 ];

@@ -82,9 +82,15 @@
   font-size:var(--font-caption);
   color:var(--text-3);
 }
-.routine-last-run>button{font-size:var(--font-caption);border-color:var(--accent-line);color:var(--accent-text)}
-.routine-last-run>button:first-of-type{margin-left:auto}
+/* The two actions wrap together, kept to the right, rather than one by one. */
+.routine-last-run-actions{display:flex;flex-wrap:wrap;gap:4px 12px;margin-left:auto}
+.routine-last-run-actions>button{font-size:var(--font-caption);border-color:var(--accent-line);color:var(--accent-text)}
 .routine-last-run .task-outcome{font-size:var(--font-caption)}
+.routine-runs{margin:0 0 11px;font-size:var(--font-caption);color:var(--text-3)}
+.routine-runs summary{cursor:pointer;color:var(--accent-text);width:fit-content}
+.routine-runs ul{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:6px}
+.routine-runs li{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px}
+.routine-runs li>button{margin-left:auto;font-size:var(--font-caption);color:var(--accent-text)}
 .details-entry .routine-execution{margin:9px 0 6px}
 .library-file-input{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden;pointer-events:none}
 .library-import-hint{font-size:var(--font-caption);margin:7px 0 15px}
@@ -246,6 +252,7 @@ button.panel-link{width:100%}
 .panel-form>.details-form input,.panel-form>.details-form textarea,
 .panel-form>.details-form select{font-size:15px;border-radius:var(--radius-m)}
 .panel-form>.routine-last-run{margin:8px 20px 0}
+.panel-form>.routine-runs{margin:8px 20px 0}
 /* The assistant page has no title, so its edit and close float over the identity card instead of taking a row. Only
    over the card: an error box, a sub-view or the routine editor keeps the row, so nothing slides under the buttons. */
 .side-panel.untitled:has(.panel-scroll>.panel-profile:first-child)>.panel-top{position:absolute;top:0;right:0;z-index:1}

@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { AppError, text } from '../contracts/domain.js';
 import {
   BOT_SKILLS_MAX, SKILL_BODY_MAX, SKILL_NAME_MAX, SKILL_WHEN_MAX, SKILLS_MAX,
-  type BotSkills, type Skill, type SkillSnapshotItem,
+  type BotSkills, type Skill, type SkillRevision, type SkillSnapshotItem,
 } from '../contracts/skills.js';
 import type { TaskRecord } from '../contracts/domain.js';
 import type { ProductStore } from '../storage/product-store.js';
@@ -11,15 +11,17 @@ import type { BotService } from '../bots/service.js';
 const SKILL_KIND = 'skill';
 const BOT_SKILLS_KIND = 'bot-skills';
 const STALE = '技能已被修改，请刷新后再改';
+const REVISION_KIND = 'skill-rev';
+const REVISION_MISSING = '这个版本不存在';
 
-export interface SkillInput { name: string; whenToUse: string; body: string }
+export interface SkillInput { name: string; whenToUse: string; body: string; forHandoffs?: boolean }
 
-/** The active skills an assistant has enabled, frozen into a task at admission. */
-function enabledSkills(store: ProductStore, botId: string): SkillSnapshotItem[] {
+/** The active skills an assistant has enabled, frozen into a task at admission; a handoff gets only those allowed there. */
+function enabledSkills(store: ProductStore, botId: string, handoff = false): SkillSnapshotItem[] {
   const ids = store.get<BotSkills>(BOT_SKILLS_KIND, botId)?.skillIds ?? [];
   return ids.flatMap(id => {
     const skill = store.get<Skill>(SKILL_KIND, id);
-    if (!skill || skill.status !== 'active') return [];
+    if (!skill || skill.status !== 'active' || (handoff && !skill.forHandoffs)) return [];
     return [{ skillId: skill.skillId, revision: skill.revision, name: skill.name, whenToUse: skill.whenToUse, body: skill.body }];
   });
 }
@@ -34,6 +36,11 @@ export function frozenSkills(store: ProductStore, botId: string, planSkillId?: s
   return [...enabled, { skillId, revision, name, whenToUse, body }];
 }
 
+/** What a task handed to this assistant freezes: its enabled skills that allow handoffs. */
+export function handoffSkills(store: ProductStore, botId: string): SkillSnapshotItem[] {
+  return enabledSkills(store, botId, true);
+}
+
 /** A skill as this task froze it; a skill not enabled when the task was submitted is not readable. */
 export function readSkill(task: TaskRecord, skillId: string): SkillSnapshotItem {
   const skill = task.skillSnapshot?.find(item => item.skillId === skillId);
@@ -45,7 +52,7 @@ export class SkillService {
   constructor(private store: ProductStore, private bots: BotService) {}
 
   list(): Skill[] {
-    return this.store.list<Skill>(SKILL_KIND).filter(skill => skill.status === 'active');
+    return this.store.listWhere<Skill>(SKILL_KIND, { status: ['active'] });
   }
 
   get(skillId: string): Skill {
@@ -54,14 +61,39 @@ export class SkillService {
     return skill;
   }
 
-  private validated(input: SkillInput): SkillInput {
+  private validated(input: SkillInput): Pick<Skill, 'name' | 'whenToUse' | 'body' | 'forHandoffs'> {
     // Name and when-to-use become one line each in the model's skill list.
     const oneLine = (value: string) => value.replace(/\s+/gu, ' ').trim();
     return {
       name: oneLine(text(input?.name, '技能名称', SKILL_NAME_MAX)),
       whenToUse: oneLine(text(input?.whenToUse, '适用场景', SKILL_WHEN_MAX)),
       body: text(input?.body, '技能内容', SKILL_BODY_MAX),
+      ...(input?.forHandoffs === true ? { forHandoffs: true } : {}),
     };
+  }
+
+  /** Keeps the text of one version; skills saved before versions were kept get their first record on the next edit. */
+  private keep(skill: Skill) {
+    const { skillId, revision, name, whenToUse, body } = skill;
+    const record: SkillRevision = { skillId, revision, name, whenToUse, body, savedAt: skill.updatedAt };
+    this.store.put(REVISION_KIND, `${skillId}:${revision}`, record);
+  }
+
+  /** Newest first. Only versions that changed the text are kept; archiving changes no text. */
+  revisions(skillId: string): SkillRevision[] {
+    this.get(skillId);
+    return this.store.listByIdPrefix<SkillRevision>(REVISION_KIND, `${skillId}:`)
+      .sort((a, b) => b.revision - a.revision);
+  }
+
+  /** Saves an earlier version's text as a new version; tasks keep the version they froze. */
+  restore(skillId: string, revision: number, expectedRevision: number): Skill {
+    // Version records never change, so reading one outside update()'s transaction is safe.
+    const record = this.store.get<SkillRevision>(REVISION_KIND, `${skillId}:${revision}`);
+    if (!record || record.skillId !== skillId) throw new AppError(REVISION_MISSING, 404);
+    const { name, whenToUse, body } = record;
+    // Restoring brings back the text; where the skill may be used is today's choice.
+    return this.update(skillId, { name, whenToUse, body, forHandoffs: this.get(skillId).forHandoffs }, expectedRevision);
   }
 
   private requireUniqueName(name: string, except?: string) {
@@ -77,6 +109,7 @@ export class SkillService {
       const now = new Date().toISOString();
       const skill: Skill = { skillId: randomUUID(), ...fields, revision: 1, status: 'active', createdAt: now, updatedAt: now };
       this.store.put(SKILL_KIND, skill.skillId, skill);
+      this.keep(skill);
       return skill;
     });
   }
@@ -87,8 +120,11 @@ export class SkillService {
       if (skill.revision !== expectedRevision) throw new AppError(STALE, 409);
       const fields = this.validated(input);
       this.requireUniqueName(fields.name, skillId);
-      const next: Skill = { ...skill, ...fields, revision: skill.revision + 1, updatedAt: new Date().toISOString() };
+      const { forHandoffs: _previous, ...kept } = skill;
+      const next: Skill = { ...kept, ...fields, revision: skill.revision + 1, updatedAt: new Date().toISOString() };
+      if (!this.store.get(REVISION_KIND, `${skillId}:${skill.revision}`)) this.keep(skill);
       this.store.put(SKILL_KIND, skillId, next);
+      this.keep(next);
       return next;
     });
   }

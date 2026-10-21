@@ -4,7 +4,8 @@ import type { SearchHit, SearchProvider } from './search.js';
 
 export const SEARCH_CREDENTIALS_FILE = 'search-credentials.json';
 const SEARCH_TIMEOUT_MS = 15_000;
-const KEY_MAX = 300;
+/** The longest key the settings form and the API accept. */
+export const SEARCH_KEY_MAX = 300;
 const SNIPPET_MAX = 500;
 const TITLE_MAX = 200;
 /** One search spent when connecting, so a wrong key is caught on the form rather than in a chat. */
@@ -134,7 +135,7 @@ export class WebSearchService implements SearchProvider {
     if (this.overridden) return Promise.reject(new AppError(OVERRIDDEN, 409));
     const chosen = SEARCH_PROVIDERS.find(p => p.id === provider);
     if (!chosen) return Promise.reject(new AppError('不支持的搜索服务'));
-    const key = text(rawKey, '密钥', KEY_MAX);
+    const key = text(rawKey, '密钥', SEARCH_KEY_MAX);
     return this.serial(async () => {
       await this.query(chosen.id, key, VERIFY_QUERY, 1);
       // The new key is written first: a failure after this point leaves it usable, never no key at all.

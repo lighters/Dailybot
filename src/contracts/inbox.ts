@@ -11,5 +11,9 @@ export interface InboxItem {
   unread: boolean;
   /** A watching plan's run that found nothing new; it did not notify. */
   unchanged?: boolean;
+  /** 运行一次: the user started it; the rest ran on schedule. */
+  manual?: true;
+  /** How many materials the run was given (frozen at admission). */
+  materials: number;
   createdAt: string;
 }

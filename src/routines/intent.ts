@@ -1,4 +1,5 @@
 import { blockedByGuard } from '../bots/action-guard.js';
+import { ZH_NEGATION_WORDS } from '../bots/negation.js';
 
 export type RoutineAction = 'create' | 'list' | 'pause' | 'resume' | 'update' | 'delete';
 export function singleRoutineReference(prompt:string):boolean {
@@ -14,7 +15,7 @@ export function routineIntent(prompt: string): RoutineAction | undefined {
   return action;
 }
 
-const NEGATED_CLAUSE = /(?:不要|(?<![分特区级个])别|不必|无需|先不|不需要|不用|禁止|暂不)[^。，,；;！!？?\n]*/gu;
+const NEGATED_CLAUSE = new RegExp(`${ZH_NEGATION_WORDS}[^。，,；;！!？?\\n]*`, 'gu');
 
 function detectRoutineAction(prompt: string): RoutineAction | undefined {
   const value = prompt.trim();

@@ -152,7 +152,8 @@ export class ProductStore {
   remove(kind: string, id: string): void {
     const existing = this.get<Record<string, unknown>>(kind, id);
     this.db.prepare('DELETE FROM records WHERE kind=? AND id=?').run(kind, id);
-    if (kind === 'bot-library' && existing) {
+    // A discarded attachment changes what the next message carries, so other devices reload it like the Library.
+    if ((kind === 'bot-library' || kind === 'bot-attachment') && existing) {
       const botId = typeof existing.botId === 'string' ? existing.botId : undefined;
       this.appendEvent({
         type: 'library.updated',
@@ -183,6 +184,14 @@ export class ProductStore {
     return (this.db.prepare('SELECT data FROM records WHERE kind=? ORDER BY rowid').all(kind) as { data: string }[]).map(
       r => JSON.parse(r.data) as T
     );
+  }
+
+  /** Records whose id starts with `prefix`, read through the (kind, id) primary key rather than the whole kind. */
+  listByIdPrefix<T>(kind: string, prefix: string): T[] {
+    // The range [prefix, prefix + U+FFFF) holds exactly the ids that start with the prefix.
+    const rows = this.db.prepare('SELECT data FROM records WHERE kind=? AND id >= ? AND id < ? ORDER BY id')
+      .all(kind, prefix, `${prefix}\uffff`) as { data: string }[];
+    return rows.map(r => JSON.parse(r.data) as T);
   }
 
   listWhere<T>(
@@ -282,6 +291,8 @@ export class ProductStore {
         botId,
         data: { id, title: val.title, revision: val.revision },
       });
+    } else if (kind === 'bot-attachment') {
+      this.appendEvent({ type: 'library.updated', botId, data: { id, attachment: true } });
     } else if (kind === 'action-proposal') {
       this.appendEvent({
         type: 'proposal.updated',

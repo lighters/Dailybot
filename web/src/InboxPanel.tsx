@@ -12,6 +12,12 @@ function when(iso: string): string {
   });
 }
 
+/** When it ran, whether by hand or on schedule, and with how many materials. */
+function runLine(item: InboxItem): string {
+  const materials = item.materials ? ` · ${item.materials} 篇资料` : '';
+  return `${when(item.createdAt)} · ${item.manual ? '手动' : '定时'}${materials}`;
+}
+
 /** Every plan run across assistants, newest first; opening one goes to the reply in that chat and marks it read. */
 export function InboxPanel({ items, bots, onOpen }: InboxPanelProps) {
   const unread = items.filter(item => item.unread).length;
@@ -39,7 +45,7 @@ export function InboxPanel({ items, bots, onOpen }: InboxPanelProps) {
             <span className={item.status === 'failed' ? 'inbox-failed' : undefined}>
               {item.status === 'failed' ? '未完成，打开聊天查看原因' : item.unchanged ? `无变化，未提醒 · ${item.preview}` : item.preview}
             </span>
-            <span>{when(item.createdAt)}</span>
+            <span>{runLine(item)}</span>
           </button>
         ))
       )}

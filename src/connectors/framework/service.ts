@@ -16,7 +16,7 @@ const CONNECTOR_INSTALL = 'connector-install';
 const CONNECTOR_GRANT = 'connector-grant';
 /** How many resource pages a grant check reads before giving up on finding a repository. */
 const GRANT_CHECK_PAGES = 10;
-const MAX_GRANTED_RESOURCES = 50;
+export const MAX_GRANTED_RESOURCES = 50;
 
 interface ConnectorInstall {
   connectorId: string;

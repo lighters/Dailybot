@@ -65,7 +65,7 @@ test('plan runs from every assistant are listed newest first and stay unread unt
 test('the inbox panel marks unread runs, names failed ones and explains an empty inbox', () => {
   const item = (fields: Partial<InboxItem>): InboxItem => ({
     taskId: 't', botId: 'b', routineName: '项目晨报', status: 'succeeded', preview: '今天有 2 项变化',
-    unread: false, createdAt: '2026-10-20T01:00:00.000Z', ...fields,
+    unread: false, materials: 0, createdAt: '2026-10-20T01:00:00.000Z', ...fields,
   });
   const bots = [{ botId: 'b', name: 'Daily' }];
   const html = renderToStaticMarkup(createElement(InboxPanel, {
@@ -94,4 +94,24 @@ test('a run that ended without a reply shows as not done, as its notification di
   app.tasks.patch(task.taskId, { status: 'succeeded' });
   const [item] = app.notifications.inbox();
   expect(item).toMatchObject({ taskId: task.taskId, status: 'failed', preview: '' });
+});
+
+test('each inbox entry says how the run started and what materials it had', async () => {
+  app = await openApplication({ dataDir: join(dir, 'app'), delayMs: 1 });
+  const meeting = app.bots.create({ name: '会议助手', purpose: '纪要' }, 'inbox-detail').bot;
+  app.workspace.addLibrary(meeting.botId, { title: '会议记录', content: '合成记录', requestId: 'note-1' });
+  const scheduled = await runPlan(app, meeting, '周会纪要');
+  const routineId = scheduled.routineExecution!.routineId;
+  const manual = app.workspace.runRoutineNow(meeting.botId, routineId, 'detail-manual');
+  await app.waitForTask(manual.taskId, WAIT_MS);
+
+  const items = app.notifications.inbox();
+  expect(items.find(item => item.taskId === manual.taskId)).toMatchObject({ manual: true, materials: 1 });
+  expect(items.find(item => item.taskId === scheduled.taskId)).toMatchObject({ materials: 1 });
+  expect(items.find(item => item.taskId === scheduled.taskId)?.manual).toBeUndefined();
+  const html = renderToStaticMarkup(createElement(InboxPanel, {
+    items, bots: [{ botId: meeting.botId, name: '会议助手' }], onOpen() {},
+  }));
+  expect(html).toContain('手动 · 1 篇资料');
+  expect(html).toContain('定时 · 1 篇资料');
 });

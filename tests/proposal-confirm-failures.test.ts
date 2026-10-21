@@ -54,3 +54,18 @@ test('助手已归档时卡片保持待确认，恢复后可以确认', async ()
   app.bots.restore(bot.botId);
   expect(app.proposals.confirm(proposal.proposalId, 'c2').status).toBe('confirmed');
 });
+
+test('记忆已满时“记住”卡片保持待确认，删掉一条后可以确认', async () => {
+  const { app, bot } = await setup();
+  const { MEMORY_MAX_ENTRIES } = await import('../src/contracts/memory.js');
+  for (let i = 0; i < MEMORY_MAX_ENTRIES; i++) app.memory.add(bot.botId, { content: `记忆 ${i}`, requestId: `full-${i}` });
+  const task = app.tasks.send(bot.botId, '记住我周一开周会', 'remember-full');
+  const card = app.proposals.create({
+    runId: task.runId, taskId: task.taskId, botId: bot.botId, tool: 'remember', args: { content: '周一开周会' },
+    instruction: '记住我周一开周会', summary: '记住：周一开周会',
+  });
+  expect(() => app.proposals.confirm(card.proposalId, 'c1')).toThrow('最多保留');
+  expect(app.proposals.get(card.proposalId).status).toBe('pending');
+  app.memory.remove(bot.botId, app.memory.list(bot.botId)[0].id);
+  expect(app.proposals.confirm(card.proposalId, 'c2').status).toBe('confirmed');
+});

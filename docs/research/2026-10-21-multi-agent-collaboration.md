@@ -8,7 +8,7 @@
 
 ### Grok Bot（x.ai/bot）
 
-- **官方（已有调研）**：Bot 内部有 MessageSubagent / CheckSubagent / StopSubagent / WakeParent 一组工具：主 Agent 发出子任务后不等，子任务结束再唤醒主 Agent（见 [2026-10-16 调研](2026-10-16-grokbot-architecture-and-gap.md) 第 74 行）。今晚 x.ai/bot 页面抓取失败（连接被关闭），没有新增官方信息。
+- **官方（已有调研）**：Bot 内部有 MessageSubagent / CheckSubagent / StopSubagent / WakeParent 一组工具：主 Agent 发出子任务后不等，子任务结束再唤醒主 Agent（见 [2026-10-16 调研](2026-10-16-grokbot-architecture-and-gap.md) 第 74 行）。今晚 x.ai/bot 两次抓取都失败（连接被关闭；之后返回 403，页面拒绝自动抓取），没有新增官方信息，以下关于 Grok Bot 的新内容均为“未确认”。
 - **观察**：xAI 另有模型层面的“Grok 4.20 Multi-Agent”（4 或 16 个内部 Agent 并行、互相辩论），编排在 xAI 服务器内部完成，不向调用方暴露分工参数（[OpenRouter](https://openrouter.ai/x-ai/grok-4.20-multi-agent)、[apiyi 文档](https://docs.apiyi.com/en/api-capabilities/grok/multi-agent)）。这是模型推理方式，不是“用户交给几个助手”的产品体验。
 - **推断**：Grok Bot 的用户侧体验是“交代给一个 Bot，它自己拆分”，用户不直接排兵布阵。
 

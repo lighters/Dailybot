@@ -7,6 +7,7 @@ import { TaskService } from './service.js';
 import type { ModelRoute } from '../models/routing/policy.js';
 import { SUMMARY_RESERVED_REQUESTS, familyCalls } from '../runtime/budget.js';
 import { frozenMemory } from '../contracts/memory.js';
+import { handoffSkills } from '../skills/service.js';
 import type { BotCapabilityService } from '../bots/capabilities.js';
 
 /** Enough of an earlier assistant's answer for the next one to build on; the main assistant sees it in full. */
@@ -76,6 +77,8 @@ export class HandoffService {
         throw new AppError('这次请求的模型调用预算不够再交给一个助手', 409);
       }
       const now = new Date().toISOString(), taskId = randomUUID();
+      // Only the specialist's own skills that the user allowed in handoffs; frozen like its memories.
+      const skills = handoffSkills(this.store, botId);
       const caps = this.capabilities
         ? this.capabilities.get(botId)
         : (this.store.get<{ web?: boolean }>('bot-capability', botId) ?? {
@@ -91,6 +94,7 @@ export class HandoffService {
         // The specialist works with its own confirmed memories, never with the main assistant's.
         memoryContext: this.store.listWhere<BotMemory>('bot-memory', { botId }).map(frozenMemory),
         capabilities,
+        ...(skills.length ? { skillSnapshot: skills } : {}),
         ...(earlier.length ? { priorDelegations: earlier.map(priorResult) } : {}),
         maxRequests: parent.maxRequests, delayMs: parent.delayMs, createdAt: now, updatedAt: now,
       };

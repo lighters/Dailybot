@@ -100,3 +100,15 @@ test('通过接口添加和修改条件；记忆列表写出“写周报时”',
   }));
   expect(html).toContain('写周报时');
 });
+
+test('交给专业助手的任务也带着它自己记忆的使用条件', () => {
+  const { bot, memory, tasks } = setup();
+  memory.add(bot.botId, { content: '周报用英文', when: '写周报时', requestId: 'm1' });
+  const task = tasks.send(bot.botId, '整理会议纪要', 't-delegated');
+  const delegated = { ...task, origin: 'delegation' as const, parentTaskId: 'parent' };
+  const text = buildConversationInstructions({
+    live: true, allowedCreate: false, allowedRoutine: false, allowedDelegate: false, task: delegated, toolNames: [],
+  });
+  expect(text).toContain('memoryContext 是用户确认过的长期记忆');
+  expect(text).toContain('带 when 的记忆只在本轮请求符合 when 描述的情况时使用');
+});

@@ -16,6 +16,8 @@ import { QUOTE_LISTING_CHARACTERS, REACTION_EMOJIS } from '../contracts/message-
 import { QUESTION_ANSWER_MAX, QUESTION_MAX_ITEMS } from '../contracts/questions.js';
 import { searchUsage, updateSearchBudget } from '../capabilities/web.js';
 import { SEARCH_DAILY_MAX } from '../contracts/search.js';
+import { SEARCH_KEY_MAX } from '../connectors/web-search.js';
+import { MAX_GRANTED_RESOURCES } from '../connectors/framework/service.js';
 import { hostname } from 'node:os';
 import { readComputerSettings, updateComputerSettings } from '../computer/settings.js';
 import type { CommandDecision } from '../computer/capability.js';
@@ -393,7 +395,7 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
   server.put<{ Body: { provider: string; key: string } }>('/api/search', {
     schema: { body: {
       type: 'object', additionalProperties: false, required: ['provider', 'key'],
-      properties: { provider: { type: 'string', maxLength: 40 }, key: { type: 'string', minLength: 1, maxLength: 300 } },
+      properties: { provider: { type: 'string', maxLength: 40 }, key: { type: 'string', minLength: 1, maxLength: SEARCH_KEY_MAX } },
     } },
   }, async request => {
     // Like connector tokens, a search key is typed on the host itself, never sent from a paired phone.
@@ -431,7 +433,9 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
     '/api/bots/:id/connectors/:connectorId',
     { schema: { body: {
       type: 'object', additionalProperties: false, required: ['resources'],
-      properties: { resources: { type: 'array', maxItems: 50, items: { type: 'string', minLength: 3, maxLength: 200 } } },
+      properties: {
+        resources: { type: 'array', maxItems: MAX_GRANTED_RESOURCES, items: { type: 'string', minLength: 3, maxLength: 200 } },
+      },
     } } },
     async request => {
       app.bots.get(request.params.id);
@@ -505,6 +509,7 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
     name: { type: 'string', minLength: 1, maxLength: SKILL_NAME_MAX },
     whenToUse: { type: 'string', minLength: 1, maxLength: SKILL_WHEN_MAX },
     body: { type: 'string', minLength: 1, maxLength: SKILL_BODY_MAX },
+    forHandoffs: { type: 'boolean' },
   };
   server.get('/api/skills', async () => ({ skills: app.skills.list() }));
   server.post<{ Body: SkillInput & { requestId: string } }>('/api/skills', { schema: { body: {
@@ -522,6 +527,15 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
     type: 'object', additionalProperties: false, required: ['expectedRevision'],
     properties: { expectedRevision: { type: 'integer', minimum: 1 } },
   } } }, async request => app.skills.archive(request.params.id, request.body.expectedRevision));
+  server.get<{ Params: { id: string } }>('/api/skills/:id/revisions', async request => ({
+    revisions: app.skills.revisions(request.params.id),
+  }));
+  server.post<{ Params: { id: string }; Body: { revision: number; expectedRevision: number } }>('/api/skills/:id/restore', {
+    schema: { body: {
+      type: 'object', additionalProperties: false, required: ['revision', 'expectedRevision'],
+      properties: { revision: { type: 'integer', minimum: 1 }, expectedRevision: { type: 'integer', minimum: 1 } },
+    } },
+  }, async request => app.skills.restore(request.params.id, request.body.revision, request.body.expectedRevision));
   server.get<{ Params: { id: string } }>('/api/bots/:id/skills', async request => app.skills.forBot(request.params.id));
   server.put<{ Params: { id: string }; Body: { skillIds: string[]; expectedRevision: number } }>('/api/bots/:id/skills', {
     schema: { body: {

@@ -95,3 +95,43 @@ test('上一次运行还没结束时拒绝再运行；同一个请求重试拿�
   expect(() => app.workspace.runRoutineNow(bot.botId, routine.id, 'busy-2')).toThrow('还没结束');
   expect(app.workspace.runRoutineNow(bot.botId, routine.id, 'busy-1').taskId).toBe(first.taskId);
 });
+
+test('计划页的更早运行：不重复最近一次，新的在前，写明手动或定时', async () => {
+  const { createElement } = await import('react');
+  const { renderToStaticMarkup } = await import('react-dom/server');
+  const { RoutineRuns } = await import('../web/src/BotDetails');
+  const { app, bot, routine } = await setup(60_000);
+  const manual = app.workspace.runRoutineNow(bot.botId, routine.id, 'runs-1');
+  const one = renderToStaticMarkup(createElement(RoutineRuns, { routineId: routine.id, latestTaskId: manual.taskId, tasks: [manual] }));
+  expect(one).toBe('');
+  const scheduled = {
+    ...manual, taskId: 'scheduled', createdAt: '2020-01-01T01:00:00.000Z',
+    routineExecution: { ...manual.routineExecution!, manual: undefined, scheduledAt: '2020-01-01T01:00:00.000Z' },
+  };
+  const older = { ...scheduled, taskId: 'older', createdAt: '2019-12-31T01:00:00.000Z',
+    routineExecution: { ...scheduled.routineExecution, manual: true as const } };
+  const html = renderToStaticMarkup(createElement(RoutineRuns, {
+    routineId: routine.id, latestTaskId: manual.taskId, tasks: [older, scheduled, manual],
+  }));
+  expect(html).toContain('更早的运行（最近 2 次）');
+  expect(html.indexOf('定时')).toBeLessThan(html.indexOf('手动'));
+});
+
+test('“有变化才提醒”的对比基准：最近一次还没结束时，用这个计划最近一次成功的结果', async () => {
+  const { app, bot } = await setup(60_000);
+  const watching = app.workspace.createRoutine(bot.botId, {
+    name: '盯价格', prompt: '看看价格有没有变化', schedule: SCHEDULE, requestId: 'watch', notifyOnlyOnChange: true,
+  });
+  const older = app.workspace.runRoutineNow(bot.botId, watching.id, 'watch-0');
+  app.tasks.finish(older.taskId, 'succeeded', '价格 90');
+  const done = app.workspace.runRoutineNow(bot.botId, watching.id, 'watch-1');
+  app.tasks.finish(done.taskId, 'succeeded', '价格 100');
+  const running = app.workspace.runRoutineNow(bot.botId, watching.id, 'watch-2');
+  expect(['queued', 'running']).toContain(app.tasks.get(running.taskId).status);
+  // The next run, scheduled or not, compares against 价格 100 rather than having no baseline.
+  const next = app.tasks.send(bot.botId, '看看价格有没有变化', 'watch-next', {
+    origin: 'routine',
+    routineExecution: { routineId: watching.id, routineName: '盯价格', scheduledAt: new Date().toISOString(), revision: 1, onlyChanges: true },
+  });
+  expect(next.previousRun).toEqual({ taskId: done.taskId, response: '价格 100' });
+});
