@@ -17,18 +17,19 @@ for (const [name, width, height] of [['desktop', 1280, 720], ['phone', 375, 812]
     localStorage.setItem('dailybot.onboarding.completed', 'true');
     localStorage.setItem('dailybot.selected', main);
   }, seed.main);
+  // The third entry is the control that opened the dialog, where focus goes back on close (none for a hash link).
   const dialogs = [
     ['create', async () => {
       if (name === 'phone') await page.click('.mobile-menu');
       await page.click('.new-bot');
-    }],
-    ['settings', async () => page.goto(`${base}/#settings/general`)],
+    }, '新建助手'],
+    ['settings', async () => page.goto(`${base}/#settings/general`), undefined],
     ['profile', async () => {
       await page.click('.bot-heading');
       await page.click('[aria-label^="编辑"]');
-    }],
+    }, 'opener-edit'],
   ];
-  for (const [dialog, open] of dialogs) {
+  for (const [dialog, open, opener] of dialogs) {
     await page.goto(base);
     await page.waitForSelector('.bot-item', { state: 'attached' });
     await open();
@@ -48,8 +49,10 @@ for (const [name, width, height] of [['desktop', 1280, 720], ['phone', 375, 812]
     await page.keyboard.press('Escape');
     await page.waitForSelector('[aria-modal=true]', { state: 'detached' });
     const restored = await page.evaluate(() => document.querySelectorAll('[inert]').length === 0);
-    results[`${dialog}-${name}`] = { escaped: [...escaped], restored };
-    if (escaped.size || !restored) failures.push(`${dialog}-${name}`);
+    const focus = await page.evaluate(() => document.activeElement?.getAttribute('aria-label') ?? document.activeElement?.tagName);
+    const returned = opener === undefined || (opener === 'opener-edit' ? focus?.startsWith('编辑') : focus === opener);
+    results[`${dialog}-${name}`] = { escaped: [...escaped], restored, focus };
+    if (escaped.size || !restored || !returned) failures.push(`${dialog}-${name}`);
   }
 }
 await browser.close();
