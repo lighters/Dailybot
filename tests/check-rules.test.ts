@@ -84,3 +84,10 @@ test('parseAddedLines maps unified=0 hunks to new-file line numbers', () => {
   expect(added.has('src/gone.ts')).toBe(false);
   expect([...added.get('web/src/资料 面板.tsx')!]).toEqual([1]);
 });
+
+test('a numeric limit in a changed tool schema line is flagged; constants and other folders are not', () => {
+  const lines = ['query: Type.String({ maxLength: 200 }),', 'query: Type.String({ maxLength: QUERY_MAX }),'];
+  expect(rules([file('src/tools/a.ts', lines, [1, 2])])).toEqual(['no-literal-limit@src/tools/a.ts:1']);
+  expect(rules([file('src/tools/a.ts', lines, [2])])).toEqual([]);
+  expect(rules([file('src/api/routes.ts', [lines[0]], [1])])).toEqual([]);
+});

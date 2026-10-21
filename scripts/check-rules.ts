@@ -2,12 +2,15 @@
 export const MAX_LINE_LENGTH = 140;
 
 export interface SourceFile { path: string; content: string; changedLines: ReadonlySet<number> }
-export type Rule = 'line-length' | 'no-any' | 'no-ts-suppression' | 'no-console-log' | 'no-focused-test' | 'no-list-filter';
+export type Rule = 'line-length' | 'no-any' | 'no-ts-suppression' | 'no-console-log' | 'no-focused-test' | 'no-list-filter'
+  | 'no-literal-limit';
 export interface Violation { path: string; line: number; rule: Rule; message: string }
 
 const LENGTH_CHECKED = /\.(?:ts|tsx|css|js|mjs)$/u;
 const PRODUCT_SOURCE = /^(?:src|web\/src)\/.+\.tsx?$/u;
 const TEST_SOURCE = /^tests\/.+\.tsx?$/u;
+// Where model tool schemas are declared; their limits must be the constants the guards check.
+const TOOL_SCHEMA_SOURCE = /^src\/(?:tools|runtime|connectors)\/.+\.ts$/u;
 // The server entry prints its listening address once; that is user-facing output, not debugging.
 const CONSOLE_LOG_ALLOWED = new Set(['src/app/server.ts']);
 
@@ -25,6 +28,10 @@ const lineRules: { rule: Rule; applies: (path: string) => boolean; pattern: RegE
   { rule: 'no-list-filter', applies: path => PRODUCT_SOURCE.test(path), pattern: /\.list<[^>]+>\([^)]*\)\s*\.filter\(/u,
     message: '按 Bot、状态或父任务读取用 listWhere，按 id 前缀用 listByIdPrefix；确实要全表时先读一次再在循环外过滤',
     changedOnly: true },
+  // Recurring (lessons-learned 工具参数 schema 引用守卫用的常量): a schema limit typed as a number drifts from its guard.
+  { rule: 'no-literal-limit', applies: path => TOOL_SCHEMA_SOURCE.test(path),
+    pattern: /\b(?:maxLength|minLength|maximum|minimum|maxItems):\s*\d/u,
+    message: '工具 schema 的长度和数量上限引用守卫导出的常量，不要另写数字', changedOnly: true },
   { rule: 'no-focused-test', applies: path => TEST_SOURCE.test(path), pattern: /\b(?:test|it|describe)\.(?:only|skip)\s*\(/u,
     message: '不提交 .only / .skip 测试' },
 ];
