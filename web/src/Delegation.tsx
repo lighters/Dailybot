@@ -59,7 +59,7 @@ export function DelegationCard({ task, receipt, child, color, onOpenBot }: Deleg
       </p>
       {child?.status === 'succeeded' && child.response && (
         <details className="delegation-result">
-          <summary>查看专业 Bot 成果</summary>
+          <summary>查看 {receipt.botName} 的成果</summary>
           <MessageContent content={child.response} />
           <TaskArtifactLink task={child} />
         </details>

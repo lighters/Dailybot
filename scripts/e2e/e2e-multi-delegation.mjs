@@ -59,7 +59,8 @@ for (const [name, viewport] of viewports) {
   await view.p.goto(base);
   await view.p.waitForSelector('.delegation-card');
   const cards = view.p.locator('.delegation-card');
-  await cards.last().scrollIntoViewIfNeeded();
+  // The first shot keeps the request and both cards in view.
+  await view.p.locator(`.message:has-text("${marker}")`).first().evaluate(node => node.scrollIntoView({ block: 'start' }));
   await view.p.waitForTimeout(300);
   const labels = await cards.evaluateAll(nodes => nodes.map(node => node.getAttribute('aria-label')));
   const overflow = await view.p.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
