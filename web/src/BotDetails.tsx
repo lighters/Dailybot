@@ -613,15 +613,16 @@ export function BotDetails(props: BotDetailsProps) {
           <MemorySection
             memories={data?.memories ?? []}
             disabled={!active || busy || !data}
-            onAdd={content =>
+            onAdd={(content, when) =>
               mutate(async () => {
-                await api(`/api/bots/${bot.botId}/memories`, { content, requestId: newRequestId() });
+                await api(`/api/bots/${bot.botId}/memories`, { content, when, requestId: newRequestId() });
                 await refresh();
               })
             }
-            onEdit={(memory, content) =>
+            onEdit={(memory, content, when) =>
               mutate(async () => {
-                await api(`/api/bots/${bot.botId}/memories/${memory.id}`, { expectedRevision: memory.revision, content }, 'PATCH');
+                const patch = { expectedRevision: memory.revision, content, when };
+                await api(`/api/bots/${bot.botId}/memories/${memory.id}`, patch, 'PATCH');
                 await refresh();
               })
             }

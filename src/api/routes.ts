@@ -11,7 +11,7 @@ import { templates } from '../bots/templates.js';
 import { DeviceAccess, type DeviceOptions } from '../devices/access.js';
 import { chatArtifact, attachment, deliverableDownload } from '../artifacts/chat-artifact.js';
 import { LIBRARY_CONTEXT_NOTES, LIBRARY_MAX_NOTES } from '../contracts/library-context.js';
-import { MEMORY_MAX_CHARACTERS } from '../contracts/memory.js';
+import { MEMORY_MAX_CHARACTERS, MEMORY_WHEN_MAX } from '../contracts/memory.js';
 import { QUOTE_LISTING_CHARACTERS, REACTION_EMOJIS } from '../contracts/message-actions.js';
 import { QUESTION_ANSWER_MAX, QUESTION_MAX_ITEMS } from '../contracts/questions.js';
 import { searchUsage, updateSearchBudget } from '../capabilities/web.js';
@@ -474,23 +474,31 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
   }));
   server.post<{
     Params: { id: string };
-    Body: { content: string; requestId: string };
+    Body: { content: string; when?: string; requestId: string };
   }>('/api/bots/:id/memories', { schema: { body: {
     type: 'object', additionalProperties: false, required: ['content', 'requestId'],
-    properties: { content: { type: 'string', minLength: 1, maxLength: MEMORY_MAX_CHARACTERS }, requestId },
+    properties: {
+      content: { type: 'string', minLength: 1, maxLength: MEMORY_MAX_CHARACTERS },
+      when: { type: 'string', maxLength: MEMORY_WHEN_MAX },
+      requestId,
+    },
   } } }, async (request, reply) => reply.code(201).send(app.memory.add(request.params.id, request.body)));
   server.patch<{
     Params: { id: string; memoryId: string };
-    Body: { expectedRevision: number; content: string };
+    Body: { expectedRevision: number; content: string; when?: string };
   }>('/api/bots/:id/memories/:memoryId', {
     schema: { body: {
       type: 'object', additionalProperties: false, required: ['expectedRevision', 'content'],
       properties: {
         expectedRevision: { type: 'integer', minimum: 1 },
         content: { type: 'string', minLength: 1, maxLength: MEMORY_MAX_CHARACTERS },
+        when: { type: 'string', maxLength: MEMORY_WHEN_MAX },
       },
     } },
-  }, async request => app.memory.update(request.params.id, request.params.memoryId, request.body.expectedRevision, request.body.content));
+  }, async request => {
+    const { expectedRevision, content, when } = request.body;
+    return app.memory.update(request.params.id, request.params.memoryId, expectedRevision, content, when);
+  });
   server.delete<{ Params: { id: string; memoryId: string } }>('/api/bots/:id/memories/:memoryId', async request =>
     app.memory.remove(request.params.id, request.params.memoryId));
   const skillFields = {

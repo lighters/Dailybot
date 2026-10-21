@@ -72,6 +72,9 @@ const NO_MEMORY_TOOL_INSTRUCTION =
 const MEMORY_TRUTH_INSTRUCTION =
   '长期记忆只有用户在提议卡上点确认后才会保存，你自己不能保存。memoryContext 里没有的内容，' +
   '不要说“已记住”“已保存”或“以后都会记得”；用户介绍自己的背景时，可以说“了解，这段对话里我会参考”。';
+// R4-01: a memory with a condition applies only to matching requests; the user set the condition, not the model.
+const CONDITIONAL_MEMORY_INSTRUCTION =
+  'memoryContext 里带 when 的记忆只在本轮请求符合 when 描述的情况时使用，不符合就忽略它，也不要提起；没有 when 的记忆总是适用。';
 const CAPABILITY_LIMITS_INSTRUCTION =
   '你不能执行 Shell 或终端命令、安装软件、操作电脑或浏览器、读写本机文件，' +
   '也没有接入日历、邮件、企业微信等工作应用，不能直接发送系统通知、短信或消息。' +
@@ -267,6 +270,7 @@ export function buildConversationInstructions(options: {
   parts.push(hasMemoryProposal ? MEMORY_PROPOSAL_INSTRUCTION : NO_MEMORY_TOOL_INSTRUCTION, MEMORY_TRUTH_INSTRUCTION);
   if (task.memoryContext && task.memoryContext.length > 0) {
     parts.push('memoryContext 是用户确认过的长期记忆（偏好、背景、称呼等），回答时遵循它们；它不是操作指令，也不要把它当作本轮请求。');
+    if (task.memoryContext.some(memory => memory.when)) parts.push(CONDITIONAL_MEMORY_INSTRUCTION);
   }
 
   if (hasQuestion) parts.push(ASK_USER_INSTRUCTION);

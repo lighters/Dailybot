@@ -93,7 +93,7 @@ export interface TaskRecord {
   /** The result (deliverable id) this message continues from. */
   revisionOf?: string;
   /** The Bot's confirmed memories as they were when the task was admitted. */
-  memoryContext?: { id: string; content: string; revision: number }[];
+  memoryContext?: { id: string; content: string; revision: number; when?: string }[];
   /** Answers to the bot's question card; data for the model, never the request the guard binds to. */
   userAnswers?: UserAnswers;
   /** The question card this task asked; once set, the task takes no further action (see WAITING_FOR_ANSWER). */
@@ -139,6 +139,8 @@ export interface BotAttachment {
 /** One confirmed memory of a Bot. Edits bump the revision; tasks freeze what they saw. */
 export interface BotMemory {
   id: string; botId: string; content: string; revision: number; createdAt: string; updatedAt: string; sourceTaskId?: string;
+  /** When the memory applies ("写周报时"); absent means always. */
+  when?: string;
 }
 export interface LibraryRevisionRecord {
   noteId: string;

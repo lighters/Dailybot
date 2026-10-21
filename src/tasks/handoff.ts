@@ -6,6 +6,7 @@ import { namedDelegation } from '../bots/delegation-intent.js';
 import { TaskService } from './service.js';
 import type { ModelRoute } from '../models/routing/policy.js';
 import { SUMMARY_RESERVED_REQUESTS, familyCalls } from '../runtime/budget.js';
+import { frozenMemory } from '../contracts/memory.js';
 import type { BotCapabilityService } from '../bots/capabilities.js';
 
 /** Enough of an earlier assistant's answer for the next one to build on; the main assistant sees it in full. */
@@ -88,8 +89,7 @@ export class HandoffService {
         libraryContext: structuredClone(parent.libraryContext ?? []),
         librarySnapshot: structuredClone(parent.librarySnapshot ?? []),
         // The specialist works with its own confirmed memories, never with the main assistant's.
-        memoryContext: this.store.listWhere<BotMemory>('bot-memory', { botId })
-          .map(m => ({ id: m.id, content: m.content, revision: m.revision })),
+        memoryContext: this.store.listWhere<BotMemory>('bot-memory', { botId }).map(frozenMemory),
         capabilities,
         ...(earlier.length ? { priorDelegations: earlier.map(priorResult) } : {}),
         maxRequests: parent.maxRequests, delayMs: parent.delayMs, createdAt: now, updatedAt: now,

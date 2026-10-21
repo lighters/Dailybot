@@ -32,7 +32,7 @@ import { frozenConnectorGrants } from '../connectors/framework/service.js';
 import type { SummaryService } from '../bots/summary.js';
 import type { DeliverableService } from './deliverables.js';
 import type { ProposalService } from './proposals.js';
-import { MEMORY_MAX_CHARACTERS, memoryIntent } from '../contracts/memory.js';
+import { MEMORY_MAX_CHARACTERS, frozenMemory, memoryIntent } from '../contracts/memory.js';
 import { QUESTION_KIND, type UserAnswers, type UserQuestion } from '../contracts/questions.js';
 
 const CONVERSATION_HITS = 8;
@@ -246,7 +246,7 @@ export class TaskService {
       // Frozen like the material: a memory edited later must not change what an admitted task saw.
       const memoryContext = origin === 'summary'
         ? undefined
-        : this.store.listWhere<BotMemory>('bot-memory', { botId }).map(m => ({ id: m.id, content: m.content, revision: m.revision }));
+        : this.store.listWhere<BotMemory>('bot-memory', { botId }).map(frozenMemory);
       const task: TaskRecord = {
         taskId,
         runId: taskId,
