@@ -30,7 +30,11 @@ export async function recoveryDrill(stages = ['afterConversation', 'afterAdmissi
       assert.equal(result.task.taskId, boundary.taskId);
       assert.equal(result.task.status, 'succeeded'); assert.equal(result.mappings, stage==='afterHandoffAdmitted'?2:1); assert.equal(result.replies, 1);
       assert.equal(result.metrics.modelRequests, stage==='afterHandoffAdmitted'?3:2, 'tool-phase recovery must not repeat committed model calls');
-      if(stage==='afterHandoffAdmitted'){assert.equal(result.children.length,1);assert.equal(result.children[0].taskId,result.task.delegationResult.childTaskId);assert.equal(result.children[0].status,'succeeded');assert.deepEqual(result.childReplies,[1]);}
+      if(stage==='afterHandoffAdmitted'){
+        assert.equal(result.children.length,1);
+        assert.equal(result.children[0].taskId,result.task.delegations[0].childTaskId);
+        assert.equal(result.children[0].status,'succeeded');assert.deepEqual(result.childReplies,[1]);
+      }
       if (stage === 'afterBotCreated') { assert.equal(result.createdBots, 1); assert.ok(result.task.createdBotId); }
       if (stage === 'afterRoutineChanged') { assert.equal(result.routines.length,1); assert.equal(result.routines[0].id,result.task.routineResult.routineId); }
       const again = worker('recover', dir, stage); const repeated = await message(again, 'recovered'); await stopped(again);

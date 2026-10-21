@@ -81,17 +81,11 @@ export function proposalSummary(
   }
 
   if (tool === 'delegate_to_bot') {
-    const bot = bots.find(
-      b => b.botId === args.botId || b.name === args.botName
-    );
-    const targetName =
-      bot?.name ??
-      (typeof args.botName === 'string' ? args.botName : '专业 Bot');
-    const obj =
-      typeof args.objective === 'string'
-        ? args.objective.slice(0, 60)
-        : '';
-    return `交给「${targetName}」：${obj}`;
+    const parts = proposedDelegations(args).map(({ botId, objective }) => {
+      const name = bots.find(b => b.botId === botId)?.name ?? '专业 Bot';
+      return `交给「${name}」：${objective.slice(0, 60)}`;
+    });
+    return parts.join('；') || '交给专业 Bot';
   }
 
   if (tool === 'remember') return `记住：${typeof args.content === 'string' ? args.content : ''}`;
@@ -103,6 +97,16 @@ export function proposalSummary(
     return libraryDraftSummary(args.title, update);
   }
   return '待确认操作';
+}
+
+/** Cards made before G10 B1 hold one botId/objective; newer ones hold the delegations list. */
+function proposedDelegations(args: Record<string, unknown>): { botId: string; objective: string }[] {
+  const list = Array.isArray(args.delegations) ? args.delegations : [args];
+  return list.flatMap(item => {
+    if (!item || typeof item !== 'object') return [];
+    const { botId, objective } = item as Record<string, unknown>;
+    return typeof botId === 'string' ? [{ botId, objective: typeof objective === 'string' ? objective : '' }] : [];
+  });
 }
 
 const TASK_STOPPED = '任务已停止或请求已撤回，不能再提出操作';
@@ -251,22 +255,24 @@ export class ProposalService {
         result = { summary: `已存为资料《${created.title}》` };
       }
     } else if (proposal.tool === 'delegate_to_bot') {
-      if (!this.tasks || !this.bots) throw new AppError('交接服务不可用', 500);
-      const botId = proposal.args.botId as string;
-      const objective =
-        typeof proposal.args.objective === 'string'
-          ? proposal.args.objective
-          : '';
-      const targetBot = this.bots.get(botId);
-      const child = this.tasks.send(
-        botId,
-        objective,
-        `proposal-delegate:${proposal.proposalId}`
-      );
+      const { tasks, bots } = this;
+      if (!tasks || !bots) throw new AppError('交接服务不可用', 500);
+      const targets = proposedDelegations(proposal.args);
+      // Checked before sending any: a card that can never be sent in full fails instead of half-sending.
+      const active = new Set(bots.list().filter(bot => bot.status === 'active').map(bot => bot.botId));
+      const unavailable = targets.find(({ botId }) => !active.has(botId));
+      if (unavailable) return this.fail(proposal, '有助手已归档或不存在，请重新发起交办');
+      // Confirmed handoffs are ordinary messages to each assistant: they run side by side, not one after another.
+      const sent = targets.map(({ botId, objective }, index) => {
+        const targetBot = bots.get(botId);
+        // The first keeps the key cards made before G10 B1 used, so confirming one of those again is a replay.
+        const key = index === 0 ? `proposal-delegate:${proposal.proposalId}` : `proposal-delegate:${proposal.proposalId}:${index}`;
+        return { bot: targetBot, task: tasks.send(botId, objective, key) };
+      });
       result = {
-        summary: `已交给「${targetBot.name}」`,
-        taskId: child.taskId,
-        botId: targetBot.botId,
+        summary: `已交给${sent.map(({ bot }) => `「${bot.name}」`).join('、')}`,
+        taskId: sent[0]?.task.taskId,
+        botId: sent[0]?.bot.botId,
       };
     }
 

@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { AppError, text, type ActionProposal, type TaskRecord } from '../contracts/domain.js';
+import { AppError, taskDelegations, text, type ActionProposal, type TaskRecord } from '../contracts/domain.js';
 import {
   QUESTION_ANSWER_MAX,
   QUESTION_ID_MAX,
@@ -190,7 +190,7 @@ export class QuestionService {
 
   /** Bots, plans, hand-offs, cards and commands are bound to this task; re-running the request would repeat them. */
   private acted(task: TaskRecord): boolean {
-    if (task.createdBotId || task.routineResult || task.delegationResult) return true;
+    if (task.createdBotId || task.routineResult || taskDelegations(task).length) return true;
     const cards = (task.proposalIds ?? []).map(id => this.store.get<ActionProposal>('action-proposal', id));
     // An explicit 记住 makes its card at admission; the follow-up never makes it again, so it does not count.
     if (cards.some(card => card && card.tool !== 'remember')) return true;

@@ -10,8 +10,11 @@ test('main chat hands frozen input to one existing Bot; exposes progress and dow
  const parent=app.tasks.send(main.botId,'让「迭代会议助手」负责：根据资料整理待办','handoff');
  app.library.update(main.botId,note.id,1,{title:'新的纪要',content:'王红负责审查。'});
  await app.waitForTask(parent.taskId);
- const saved=app.tasks.get(parent.taskId);expect(saved.status).toBe('succeeded');expect(saved.delegationResult?.botId).toBe(bot.botId);
- const child=app.tasks.get(saved.delegationResult!.childTaskId);expect(child.status).toBe('succeeded');expect(child.history).toEqual([]);expect(child.libraryContext).toMatchObject([{revision:1,content:'李明负责测试，截止10月16日。'}]);expect(child.parentTaskId).toBe(parent.taskId);
+ const saved=app.tasks.get(parent.taskId);expect(saved.status).toBe('succeeded');expect(saved.delegations?.[0]?.botId).toBe(bot.botId);
+ const child=app.tasks.get(saved.delegations![0].childTaskId);
+ expect(child.status).toBe('succeeded');expect(child.history).toEqual([]);
+ expect(child.libraryContext).toMatchObject([{revision:1,content:'李明负责测试，截止10月16日。'}]);
+ expect(child.parentTaskId).toBe(parent.taskId);
  expect(app.metrics().modelRequests).toBe(3);
  const server=await createHttpServer(app);try{
   const chat=(await server.inject(`/api/bots/${main.botId}/chat`)).json();expect(chat.delegatedTasks.map((t:any)=>t.taskId)).toEqual([child.taskId]);
@@ -31,7 +34,9 @@ test('main chat hands frozen input to one existing Bot; exposes progress and dow
 });
 test('parent and specialist share the same ceiling, including the final parent reply',async()=>{
  const main=await setup(2);app.bots.create({name:'预算助手',purpose:'预算'},'bot');const parent=app.tasks.send(main.botId,'让「预算助手」负责：整理工作','request');await app.waitForTask(parent.taskId);
- const saved=app.tasks.get(parent.taskId);expect(saved.status).toBe('failed');expect(saved.error).toMatch(/预算/);expect(app.metrics().modelRequests).toBe(2);expect(app.tasks.get(saved.delegationResult!.childTaskId).status).toBe('succeeded');
+ const saved=app.tasks.get(parent.taskId);expect(saved.status).toBe('failed');expect(saved.error).toMatch(/预算/);
+ expect(app.metrics().modelRequests).toBe(2);
+ expect(app.tasks.get(saved.delegations![0].childTaskId).status).toBe('succeeded');
 });
 test('artifact rejects missing or unfinished replies without generating content',async()=>{
  const main=await setup();const task=app.tasks.send(main.botId,'工作','input');expect(()=>chatArtifact(task)).toThrow(/完整结果/);
@@ -47,13 +52,14 @@ test('library HTTP scope, revision conflicts and content snapshots are enforced'
 test('delegation can carry negative output constraints without losing the explicit handoff',()=>{
  const delegationContext=[{botId:'bot',name:'小研',purpose:'研究',profileVersion:1}];
  expect(delegationIntent('让小研整理资料，不要编造负责人')).toBe(true);
- expect(namedDelegation({prompt:'让小研根据资料整理待办',delegationContext})).toMatchObject({candidate:{botId:'bot'},objective:'根据资料整理待办'});
+ expect(namedDelegation({prompt:'让小研根据资料整理待办',delegationContext}))
+  .toMatchObject({targets:[{candidate:{botId:'bot'},objective:'根据资料整理待办'}]});
  expect(delegationIntent('不要让小研整理资料')).toBe(false);
 });
 
 test('quoted explicit target supports question objectives and Bot names containing operation keywords',()=>{
  const delegationContext=[{botId:'bot',name:'取消恢复助手',purpose:'恢复',profileVersion:1}];
- expect(namedDelegation({prompt:'让「取消恢复助手」负责：分析如果暂停推广会怎样？',delegationContext})).toMatchObject({candidate:{botId:'bot'}});
+ expect(namedDelegation({prompt:'让「取消恢复助手」负责：分析如果暂停推广会怎样？',delegationContext})).toMatchObject({targets:[{candidate:{botId:'bot'}}]});
  expect(delegationIntent('让小研整理这次资料，但不要真的委派')).toBe(false);
 });
 test('multiline handoff goals preserve their constraints and questions',()=>{
@@ -61,7 +67,7 @@ test('multiline handoff goals preserve their constraints and questions',()=>{
  for(const objective of ['整理资料\n不要编造负责人','分析以下问题：\n如果暂停推广会怎样？']){
   const prompt=`让「小研」负责：${objective}`;
   expect(delegationIntent(prompt)).toBe(true);
-  expect(namedDelegation({prompt,delegationContext})).toMatchObject({candidate:{botId:'bot'},objective});
+  expect(namedDelegation({prompt,delegationContext})).toMatchObject({targets:[{candidate:{botId:'bot'},objective}]});
  }
 });
 test('specialist objective is bound to the actual current user request, not model-added history',async()=>{

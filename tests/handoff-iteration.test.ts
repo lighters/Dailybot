@@ -7,7 +7,7 @@ import { BotService } from '../src/bots/service.js';
 import { TaskService } from '../src/tasks/service.js';
 import { HandoffService } from '../src/tasks/handoff.js';
 import { delegationIntent, fauxDelegationArgs } from '../src/bots/delegation-intent.js';
-import { AppError, type BotDefinition, type TaskRecord } from '../src/contracts/domain.js';
+import { AppError, taskDelegations, type BotDefinition, type TaskRecord } from '../src/contracts/domain.js';
 
 let dir: string, store: ProductStore, bots: BotService, tasks: TaskService, handoffs: HandoffService;
 let main: BotDefinition, researcher: BotDefinition, editor: BotDefinition;
@@ -56,19 +56,21 @@ test.each([
 
 test('faux fixture resolves only the current explicit unique name', () => {
   const task = parent();
-  expect(fauxDelegationArgs(task)).toEqual({ botId: researcher.botId, objective: '整理这次资料' });
-  expect(fauxDelegationArgs({ ...task, prompt: '请小会负责准备会议提纲' })).toEqual({ botId: editor.botId, objective: '准备会议提纲' });
+  expect(fauxDelegationArgs(task)).toEqual({ delegations: [{ botId: researcher.botId, objective: '整理这次资料' }] });
+  expect(fauxDelegationArgs({ ...task, prompt: '请小会负责准备会议提纲' })).toEqual({ delegations: [{ botId: editor.botId, objective: '准备会议提纲' }] });
   expect(fauxDelegationArgs({ ...task, prompt: '继续', history: [{ role: 'user', content: task.prompt }] })).toBeUndefined();
   expect(fauxDelegationArgs({ ...task, prompt: '让未知助手整理这次资料' })).toHaveProperty('question');
   expect(fauxDelegationArgs({ ...task, prompt: '让小研二号整理这次资料' })).toHaveProperty('question');
   expect(fauxDelegationArgs({ ...task, delegationContext: [...task.delegationContext!, { ...task.delegationContext![0], botId: 'duplicate' }] })).toHaveProperty('question');
-  expect(fauxDelegationArgs({ ...task, prompt: '让小研整理这次资料，再交给小会准备会议' })).toHaveProperty('question');
+  expect(fauxDelegationArgs({ ...task, prompt: '让小研整理这次资料，再交给小会准备会议' })).toEqual({ delegations: [
+    { botId: researcher.botId, objective: '整理这次资料' }, { botId: editor.botId, objective: '准备会议' },
+  ] });
 });
 
 test.each(['「小研」', '“小研”', '"小研"'])('balanced target quotes are explicit authority: %s', name => {
   const task = parent(`让${name}负责：根据资料整理待办。`);
   expect(delegationIntent(task.prompt)).toBe(true);
-  expect(fauxDelegationArgs(task)).toEqual({ botId: researcher.botId, objective: '根据资料整理待办。' });
+  expect(fauxDelegationArgs(task)).toEqual({ delegations: [{ botId: researcher.botId, objective: '根据资料整理待办。' }] });
   expect(handoffs.admit(task.taskId, { botId: researcher.botId, objective: '根据资料整理待办。' }).botId).toBe(researcher.botId);
   expect(fauxDelegationArgs({ ...task, prompt: '让「小研整理待办' })).toHaveProperty('question');
   expect(fauxDelegationArgs({ ...task, prompt: '“让小研负责：根据资料整理待办。”' })).toBeUndefined();
@@ -87,7 +89,7 @@ test('child admission freezes only parent materials and model with empty indepen
     libraryContext: [{ id: 'source-v2', title: '本次资料', content: '提交时的原文', revision: 2, fileName: 'source.md', truncated: true }] });
   expect(child.runId).toBe(child.taskId);
   expect(child.botSnapshot).toEqual(researcher);
-  expect(tasks.get(task.taskId).delegationResult).toEqual({ childTaskId: child.taskId, botId: researcher.botId, botName: '小研' });
+  expect(taskDelegations(tasks.get(task.taskId))).toEqual([{ childTaskId: child.taskId, botId: researcher.botId, botName: '小研' }]);
   expect(store.chat(researcher.botId).filter(message => message.taskId === child.taskId)).toMatchObject([{ role: 'user', content: '整理这次资料' }]);
   expect(store.db.prepare('SELECT state FROM outbox WHERE run_id=?').get(child.runId)).toEqual({ state: 'pending' });
   task.libraryContext![0].content = '本地引用修改';
@@ -108,7 +110,7 @@ test('one parent replays the saved child identity and current result after resta
   expect(handoffs.children(task.taskId)).toHaveLength(1);
   expect(store.chat(researcher.botId).filter(message => message.taskId === child.taskId && message.role === 'user')).toHaveLength(1);
   errorCode(() => handoffs.admit(task.taskId, { ...args, objective: '重放改变的目标' }), 409);
-  errorCode(() => handoffs.admit(task.taskId, { botId: editor.botId, objective: args.objective }), 409);
+  errorCode(() => handoffs.admit(task.taskId, { botId: editor.botId, objective: args.objective }), 403);
 });
 
 test('admission rolls child, user message, outbox and parent receipt back together', () => {
@@ -116,7 +118,7 @@ test('admission rolls child, user message, outbox and parent receipt back togeth
   store.db.exec("CREATE TRIGGER reject_handoff BEFORE INSERT ON requests WHEN NEW.key LIKE 'handoff:%' BEGIN SELECT RAISE(ABORT, 'fixture storage failure'); END");
   expect(() => handoffs.admit(task.taskId, { botId: researcher.botId, objective: '整理这次资料' })).toThrow('fixture storage failure');
   expect(handoffs.children(task.taskId)).toHaveLength(0);
-  expect(tasks.get(task.taskId).delegationResult).toBeUndefined();
+  expect(taskDelegations(tasks.get(task.taskId))).toEqual([]);
   expect(store.chat(researcher.botId).filter(message => message.role === 'user')).toHaveLength(0);
   expect(store.db.prepare('SELECT count(*) AS n FROM outbox').get()).toEqual({ n: 1 });
   store.db.exec('DROP TRIGGER reject_handoff');
@@ -131,7 +133,7 @@ test('named target authority rejects wrong, unknown and duplicate targets withou
   const duplicate = bots.create({ name: '小研' }, 'duplicate').bot;
   const ambiguous = parent(undefined, { delegationContext: [researcher, duplicate].map(({ botId, name, purpose, profileVersion }) => ({ botId, name, purpose, profileVersion })) });
   errorCode(() => handoffs.admit(ambiguous.taskId, { botId: researcher.botId, objective: '整理这次资料' }), 409);
-  const multiple = parent('让小研整理这次资料，再交给小会准备会议');
+  const multiple = parent('让小研整理这次资料，再让小研核对来源');
   errorCode(() => handoffs.admit(multiple.taskId, { botId: researcher.botId, objective: '整理这次资料' }), 409);
   expect(tasks.list().some(record => record.origin === 'delegation')).toBe(false);
 });

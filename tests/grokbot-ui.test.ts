@@ -106,9 +106,13 @@ describe('main assistant delegation presentation', () => {
     expect(delegationMessage('资料助手', '  总结这次材料  ')).toBe('让「资料助手」负责：总结这次材料');
   });
   it('shows persisted child progress and opens independent chat without exposing internal task state', () => {
-    const parent = task({ delegationResult: { childTaskId: 'child', botId: specialist.botId, botName: specialist.name }, delegationContext: [{ botId: 'secret-bot-id', name: '内部候选', purpose: 'PRIVATE_PURPOSE', profileVersion: 8 }] });
+    const receipt = { childTaskId: 'child', botId: specialist.botId, botName: specialist.name };
+    const parent = task({
+      delegations: [receipt],
+      delegationContext: [{ botId: 'secret-bot-id', name: '内部候选', purpose: 'PRIVATE_PURPOSE', profileVersion: 8 }],
+    });
     const child = task({ taskId: 'child', botId: specialist.botId, parentTaskId: 'parent', origin: 'delegation', phase: 'INTERNAL_STATE_JSON', history: [{ role: 'system', content: 'PRIVATE_HISTORY' }] });
-    const html = renderToStaticMarkup(createElement(DelegationCard, { task: parent, child, onOpenBot() {} }));
+    const html = renderToStaticMarkup(createElement(DelegationCard, { task: parent, receipt, child, onOpenBot() {} }));
     expect(html).toContain('专业 Bot 正在处理');
     expect(html).toMatch(/已交给.*资料助手/u);
     expect(html).toContain('aria-label="打开 资料助手 的独立聊天"');
@@ -119,9 +123,10 @@ describe('main assistant delegation presentation', () => {
     expect(delegationProgress(parent, task({ status: 'cancelled' }))).toContain('已取消');
   });
   it('keeps saved specialist results visible if parent summary fails and renders picker from draft', () => {
-    const parent = task({ status: 'failed', delegationResult: { childTaskId: 'child', botId: specialist.botId, botName: specialist.name } });
+    const receipt = { childTaskId: 'child', botId: specialist.botId, botName: specialist.name };
+    const parent = task({ status: 'failed', delegations: [receipt] });
     const child = task({ taskId: 'child', status: 'succeeded', response: '# 已整理\n材料摘要' });
-    const html = renderToStaticMarkup(createElement(DelegationCard, { task: parent, child, onOpenBot() {} }));
+    const html = renderToStaticMarkup(createElement(DelegationCard, { task: parent, receipt, child, onOpenBot() {} }));
     expect(html).toContain('成果已保存'); expect(html).toContain('材料摘要'); expect(html).toContain('/api/tasks/child/artifact'); expect(html).not.toContain('主助手已汇总');
     const picker = renderToStaticMarkup(createElement(DelegationPicker, { bots: [specialist], draft: '整理材料目标', busy: false, async onSend() { return true; }, onClose() {} }));
     expect(picker).toContain('整理材料目标'); expect(picker).toContain('资料助手'); expect(picker).toContain('aria-label="交给专业 Bot"'); expect(picker).toContain('只分享本轮资料快照，不发送整段聊天');

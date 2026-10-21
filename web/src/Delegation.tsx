@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { BotDefinition, TaskRecord } from '../../src/contracts/domain';
+import type { BotDefinition, DelegationReceipt, TaskRecord } from '../../src/contracts/domain';
 import { Icon } from './icons';
 import { avatarColor } from './avatar-color';
 import { MessageContent } from './MessageContent';
@@ -34,11 +34,15 @@ export function delegationProgress(parent: TaskRecord, child?: TaskRecord): stri
   return child.status === 'queued' ? '专业 Bot 等待执行' : child.recoveredAt ? '专业 Bot 正在恢复执行' : '专业 Bot 正在处理';
 }
 
-type DelegationCardProps = { task: TaskRecord; child?: TaskRecord; color?: string; onOpenBot: (id: string) => void };
+type DelegationCardProps = {
+  task: TaskRecord;
+  receipt: DelegationReceipt;
+  child?: TaskRecord;
+  color?: string;
+  onOpenBot: (id: string) => void;
+};
 
-export function DelegationCard({ task, child, color, onOpenBot }: DelegationCardProps) {
-  const receipt = task.delegationResult;
-  if (!receipt) return null;
+export function DelegationCard({ task, receipt, child, color, onOpenBot }: DelegationCardProps) {
   return (
     <section className="delegation-card" aria-label={`交给 ${receipt.botName} 的协作任务`}>
       <p className="delegation-marker">

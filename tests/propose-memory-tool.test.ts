@@ -173,7 +173,7 @@ test('propose_memory is offered in user chats only', async () => {
   handle.appendResponses([
     capture(seen, '好的'),
     capture(seen, '好的'),
-    call('delegate_to_bot', { botId: specialist.botId, objective: '整理今天的重点', instruction: delegate }, 'd1'),
+    call('delegate_to_bot', { delegations: [{ botId: specialist.botId, objective: '整理今天的重点' }], instruction: delegate }, 'd1'),
     capture(seen, '小研已整理'),
     fauxAssistantMessage(fauxText('小研已回复')),
     capture(seen, '已补充回复'),

@@ -172,7 +172,7 @@ test('a delegated specialist gets weather_forecast and the weather rule', async 
     fauxAssistantMessage(
       fauxToolCall(
         'delegate_to_bot',
-        { botId: specialist.botId, objective: '查询明天上海天气', instruction: prompt },
+        { delegations: [{ botId: specialist.botId, objective: '查询明天上海天气' }], instruction: prompt },
         { id: 'd1' }
       ),
       { stopReason: 'toolUse' }

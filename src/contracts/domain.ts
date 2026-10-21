@@ -39,6 +39,8 @@ export interface MessageQuote {
 export type RoutineMaterials = 'snapshot' | 'latest';
 /** Which result a plan repeats and whether it reads the material frozen with it or the Bot's current library. */
 export interface RoutineSource { taskId: string; materials: RoutineMaterials; title: string }
+export type DelegationReceipt = { childTaskId: string; botId: string; botName: string };
+
 export interface TaskRecord {
   taskId: string; runId: string; botId: string; revision: number; prompt: string;
   botSnapshot: BotDefinition; history: { role: string; content: string }[];
@@ -69,7 +71,12 @@ export interface TaskRecord {
   origin?: 'chat' | 'routine' | 'reply' | 'delegation' | 'summary';
   parentTaskId?: string;
   delegationContext?: { botId: string; name: string; purpose: string; profileVersion: number }[];
-  delegationResult?: { childTaskId: string; botId: string; botName: string };
+  /** Assistants this request was handed to, in the order they ran (G10 B1). */
+  delegations?: DelegationReceipt[];
+  /** The first receipt, as versions before G10 B1 read it; this version reads delegations through taskDelegations(). */
+  delegationResult?: DelegationReceipt;
+  /** For a handoff: what the assistants before it in the same request returned, frozen at admission. */
+  priorDelegations?: { botName: string; status: TaskRecord['status']; response?: string; truncated?: true }[];
   routineExecution?: {
     routineId: string; routineName: string; scheduledAt: string; revision: number;
     /** The plan reminds only when the result changed (R2-06 monitoring). */
@@ -160,6 +167,11 @@ export interface ActionProposal {
   updatedAt: string;
 }
 export interface CreateBotInput { name?: string; purpose?: string; templateId?: string }
+/** Records saved before G10 B1 hold one receipt in delegationResult; newer ones hold the list. */
+export function taskDelegations(task: Pick<TaskRecord, 'delegations' | 'delegationResult'>): DelegationReceipt[] {
+  return task.delegations ?? (task.delegationResult ? [task.delegationResult] : []);
+}
+
 export class AppError extends Error {
   constructor(message: string, public statusCode = 400) { super(message); }
 }

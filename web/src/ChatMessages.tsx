@@ -1,5 +1,12 @@
 import { Fragment } from 'react';
-import type { ActionProposal, BotDefinition, ChatMessage, MessageQuote, TaskRecord } from '../../src/contracts/domain';
+import {
+  taskDelegations,
+  type ActionProposal,
+  type BotDefinition,
+  type ChatMessage,
+  type MessageQuote,
+  type TaskRecord,
+} from '../../src/contracts/domain';
 import type { Deliverable } from '../../src/contracts/deliverable';
 import type { TaskStep } from '../../src/contracts/events.js';
 import { dayKey, dayLabel } from './chat-timeline';
@@ -230,14 +237,14 @@ function SavedOperationNotice({ task, bots, onOpenBot }: { task: PresentedTask }
   }
   return (
     <div className="failed-task-notice" role="status">
-      <p>任务已交给 {task.delegationResult?.botName}，只是汇总回复没有生成。{reason}</p>
+      <p>任务已交给 {taskDelegations(task).map(receipt => receipt.botName).join('、')}，只是汇总回复没有生成。{reason}</p>
     </div>
   );
 }
 
 // Saved plans keep their own receipt and retry button on the reply message.
 function sideEffectSaved(task: PresentedTask): boolean {
-  return Boolean(task.createdBotId || task.delegationResult);
+  return Boolean(task.createdBotId || taskDelegations(task).length);
 }
 
 function hasReply(chat: Chat, taskId: string): boolean {
@@ -406,12 +413,16 @@ function MessageItem(props: ChatMessagesProps & { message: ChatMessage }) {
       {isUserTask && (
         <>
           <TaskLibrarySnapshot task={record} />
-          <DelegationCard
-            task={record}
-            child={chat.delegatedTasks?.find(child => child.taskId === record.delegationResult?.childTaskId)}
-            color={props.bots.find(candidate => candidate.botId === record.delegationResult?.botId)?.color}
-            onOpenBot={props.onOpenBot}
-          />
+          {taskDelegations(record).map(receipt => (
+            <DelegationCard
+              key={receipt.childTaskId}
+              task={record}
+              receipt={receipt}
+              child={chat.delegatedTasks?.find(child => child.taskId === receipt.childTaskId)}
+              color={props.bots.find(candidate => candidate.botId === receipt.botId)?.color}
+              onOpenBot={props.onOpenBot}
+            />
+          ))}
         </>
       )}
       {message.role === 'assistant' && creation && (

@@ -17,7 +17,7 @@ import {
 import { openNodeSqliteStorage } from '@earendil-works/pi-durable/storage/sqlite/node';
 import { ProductStore } from '../storage/product-store.js';
 import { TaskService } from '../tasks/service.js';
-import { isLiveTask, type TaskRecord } from '../contracts/domain.js';
+import { AppError, isLiveTask, taskDelegations, type TaskRecord } from '../contracts/domain.js';
 import { RunIndex, RunResult } from './pi-docs.js';
 import { runIdFor } from './run-scope.js';
 import { projectSteps } from './step-projection.js';
@@ -30,7 +30,7 @@ import type { ModelHealth } from '../models/routing/health.js';
 import { WorkspaceService } from '../bots/workspace.js';
 import { fauxRoutineArgs } from '../routines/faux.js';
 import { HandoffService } from '../tasks/handoff.js';
-import { fauxDelegationArgs } from '../bots/delegation-intent.js';
+import { MAX_DELEGATIONS, fauxDelegationArgs } from '../bots/delegation-intent.js';
 import { decideAction, type GuardedAction } from '../bots/action-guard.js';
 import { ProposalService, proposalSummary } from '../tasks/proposals.js';
 import { buildConversationInstructions, buildModelInput } from './instructions.js';
@@ -169,14 +169,10 @@ export class PiAdapter implements RuntimePort {
         const delegation = fauxDelegationArgs(t);
         if (delegation && 'question' in delegation) return fauxAssistantMessage(fauxText(delegation.question));
         if (delegation) {
-          const instruction =
-            'instruction' in delegation && typeof delegation.instruction === 'string'
-              ? delegation.instruction
-              : t.prompt;
           return fauxAssistantMessage(
             fauxToolCall(
               'delegate_to_bot',
-              { ...delegation, instruction },
+              { ...delegation, instruction: t.prompt },
               { id: `handoff:${t.runId}` }
             ),
             { stopReason: 'toolUse' }
@@ -227,15 +223,13 @@ export class PiAdapter implements RuntimePort {
       }
       const createdId = tasks.get(t.taskId).createdBotId;
       const receipt = tasks.get(t.taskId).routineResult;
-      const handoff = tasks.get(t.taskId).delegationResult;
-      if (handoff) {
-        const child = tasks.get(handoff.childTaskId);
-        return fauxAssistantMessage(
-          fauxText(
-            `${handoff.botName}的执行状态：${child.status}。\n\n` +
-              `${child.response ?? child.error ?? '任务未完成'}\n\n模拟 Provider · 仅验证本地交接流程。`
-          )
-        );
+      const handoffs = taskDelegations(tasks.get(t.taskId));
+      if (handoffs.length) {
+        const parts = handoffs.map(handoff => {
+          const child = tasks.get(handoff.childTaskId);
+          return `${handoff.botName}的执行状态：${child.status}。\n\n${child.response ?? child.error ?? '任务未完成'}`;
+        });
+        return fauxAssistantMessage(fauxText(`${parts.join('\n\n')}\n\n模拟 Provider · 仅验证本地交接流程。`));
       }
       if (receipt) {
         return fauxAssistantMessage(
@@ -466,11 +460,17 @@ export class PiAdapter implements RuntimePort {
     const delegate = defineTool({
       name: 'delegate_to_bot',
       description:
-        '仅当主助手本轮用户明确交给一位已有专业Bot时使用。根据delegationContext选择明确点名的Bot，传入具体工作目标，并必须逐字引用本轮指令；一个任务最多一位，不递归、不创建新Bot。工具等待子Bot结果，失败须如实报告。',
+        `仅当主助手本轮用户明确交给已有专业Bot时使用。按用户点名的顺序在delegations里列出每位Bot（最多${MAX_DELEGATIONS}位）和交给它的具体目标，` +
+        '并必须逐字引用本轮指令；它们依次执行，后一位能看到前面的结果。不递归、不创建新Bot。工具等待全部结果，失败须如实报告。',
       replay: 'safe',
       parameters: Type.Object({
-        botId: Type.String(),
-        objective: Type.String({ minLength: 1, maxLength: 8000 }),
+        delegations: Type.Array(
+          Type.Object({
+            botId: Type.String(),
+            objective: Type.String({ minLength: 1, maxLength: 8000 }),
+          }),
+          { minItems: 1, maxItems: MAX_DELEGATIONS }
+        ),
         instruction: Type.String({
           minLength: 2,
           maxLength: 500,
@@ -480,7 +480,7 @@ export class PiAdapter implements RuntimePort {
       execute: async (args, api, ctx) => {
         const runId = await runIdFor(api, ctx);
         const task = tasks.get(runId);
-        if (task.questionId && !task.delegationResult) return waitingForAnswer();
+        if (task.questionId && !taskDelegations(task).length) return waitingForAnswer();
         const decision = decideAction('delegate', task.prompt, args.instruction);
         if (decision.kind === 'reject') {
           return {
@@ -516,27 +516,45 @@ export class PiAdapter implements RuntimePort {
             ],
           };
         }
-        const child = handoffs.admit(runId, args);
-        await hooks.afterHandoffAdmitted?.(runId);
-        const current = await tasks.waitForSettled(
-          child.taskId,
-          ctx.abortSignal
-        );
-        if (tasks.get(runId).status === 'cancelled') {
-          throw new Error('主任务已取消');
+        const botIds = args.delegations.map(delegation => delegation.botId);
+        if (new Set(botIds).size !== botIds.length) {
+          const reason = '同一个助手在一次交办里只能出现一次';
+          return { content: [{ type: 'text' as const, text: JSON.stringify({ rejected: true, reason }) }] };
         }
+        // One after another: each child is admitted only once the one before it has settled.
+        const results: Record<string, unknown>[] = [];
+        for (const delegation of args.delegations) {
+          let child: TaskRecord;
+          try {
+            child = handoffs.admit(runId, delegation);
+          } catch (error) {
+            const parent = tasks.get(runId);
+            // A stopped request still ends the run; only a refused handoff becomes a result the model reports.
+            if (!(error instanceof AppError) || parent.status === 'cancelled' || parent.cancellationPending) throw error;
+            // The ones before it keep their results; the ones after it never start.
+            results.push({ botId: delegation.botId, status: 'rejected', error: error.message });
+            break;
+          }
+          await hooks.afterHandoffAdmitted?.(runId);
+          const current = await tasks.waitForSettled(child.taskId, ctx.abortSignal);
+          if (tasks.get(runId).status === 'cancelled') {
+            throw new Error('主任务已取消');
+          }
+          results.push({
+            childTaskId: current.taskId,
+            botId: current.botId,
+            botName: current.botSnapshot.name,
+            status: current.status,
+            response: current.response,
+            error: current.error,
+          });
+        }
+        const skipped = args.delegations.slice(results.length).map(delegation => delegation.botId);
         return {
           content: [
             {
               type: 'text' as const,
-              text: JSON.stringify({
-                childTaskId: current.taskId,
-                botId: current.botId,
-                botName: current.botSnapshot.name,
-                status: current.status,
-                response: current.response,
-                error: current.error,
-              }),
+              text: JSON.stringify({ results, ...(skipped.length ? { notStarted: skipped } : {}) }),
             },
           ],
         };
