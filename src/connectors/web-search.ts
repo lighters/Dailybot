@@ -47,7 +47,7 @@ function plain(value: unknown, max: number): string {
   return text.replace(/\s+/gu, ' ').trim().slice(0, max);
 }
 
-function hit(title: unknown, url: unknown, snippet: unknown): SearchHit | undefined {
+export function hit(title: unknown, url: unknown, snippet: unknown): SearchHit | undefined {
   const link = str(url);
   if (!/^https?:\/\//u.test(link)) return undefined;
   return { title: plain(title, TITLE_MAX) || link, url: link, snippet: plain(snippet, SNIPPET_MAX) };

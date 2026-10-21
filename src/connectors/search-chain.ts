@@ -1,0 +1,245 @@
+import type { Credential } from '@earendil-works/pi-ai';
+import { AppError } from '../contracts/domain.js';
+import type { SearchHit, SearchProvider } from './search.js';
+import { hit, type SearchFetch, type WebSearchService } from './web-search.js';
+
+export type ChainProviderId = 'user' | 'minimax' | 'zhipu' | 'exa';
+export interface SearchOutcome {
+  state: 'ok' | 'failed';
+  provider: ChainProviderId;
+  at: string;
+}
+
+const BUILTIN_SEARCH_TIMEOUT_MS = 10_000;
+/** A provider that just failed is skipped for a while, so one research turn does not wait on it again and again. */
+const SEARCH_PROVIDER_COOLDOWN_MS = 600_000;
+const ZHIPU_QUERY_MAX = 70;
+const FAILED = '搜索服务暂时不可用';
+
+const NAMES: Record<ChainProviderId, string> = {
+  user: '你填写的搜索服务',
+  minimax: 'MiniMax（已连接的模型账号）',
+  zhipu: '智谱（已连接的模型账号）',
+  exa: 'Exa 公共搜索（免费，境外服务）',
+};
+
+// Each model account searches on its own vendor's host; the first connected one in this order is used.
+const MINIMAX_ACCOUNTS = [
+  { credential: 'minimax-cn', url: 'https://api.minimaxi.com/v1/coding_plan/search' },
+  { credential: 'minimax', url: 'https://api.minimax.io/v1/coding_plan/search' },
+] as const;
+const ZHIPU_ACCOUNTS = [
+  { credential: 'zai-coding-cn', url: 'https://open.bigmodel.cn/api/paas/v4/web_search' },
+  { credential: 'zai', url: 'https://api.z.ai/api/paas/v4/web_search' },
+] as const;
+const EXA_URL = 'https://mcp.exa.ai/mcp';
+
+interface Account {
+  url: string;
+  token: string;
+}
+
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
+
+function tokenOf(credential: Credential | undefined): string | undefined {
+  if (!credential) return undefined;
+  const token = credential.type === 'api_key' ? credential.key : credential.access;
+  return token ? token : undefined;
+}
+
+/** The provider failed; the message is fixed so no key or vendor text reaches the model, logs or status. */
+class ProviderFailure extends Error {
+  constructor() {
+    super(FAILED);
+  }
+}
+
+async function readJson(response: Response): Promise<unknown> {
+  if (!response.ok) throw new ProviderFailure();
+  try {
+    return await response.json();
+  } catch {
+    throw new ProviderFailure();
+  }
+}
+
+function parseMiniMax(body: unknown): SearchHit[] {
+  if (!isRecord(body)) throw new ProviderFailure();
+  const status = isRecord(body.base_resp) ? body.base_resp.status_code : undefined;
+  if (status !== 0) throw new ProviderFailure();
+  const list = Array.isArray(body.organic) ? body.organic : [];
+  return list.flatMap(item => {
+    const found = isRecord(item) ? hit(item.title, item.link, item.snippet) : undefined;
+    return found ? [found] : [];
+  });
+}
+
+function parseZhipu(body: unknown): SearchHit[] {
+  if (!isRecord(body) || !Array.isArray(body.search_result)) throw new ProviderFailure();
+  return body.search_result.flatMap(item => {
+    const found = isRecord(item) ? hit(item.title, item.link, item.content) : undefined;
+    return found ? [found] : [];
+  });
+}
+
+/** Exa answers MCP over SSE or plain JSON; its one text block lists records split by `---`. */
+async function parseExa(response: Response): Promise<SearchHit[]> {
+  if (!response.ok) throw new ProviderFailure();
+  const raw = await response.text();
+  const dataLine = raw.split('\n').find(line => line.startsWith('data:'));
+  let message: unknown;
+  try {
+    message = JSON.parse(dataLine ? dataLine.slice('data:'.length) : raw);
+  } catch {
+    throw new ProviderFailure();
+  }
+  const result = isRecord(message) && isRecord(message.result) ? message.result : undefined;
+  if (!result || result.isError === true || !Array.isArray(result.content)) throw new ProviderFailure();
+  const text = result.content
+    .map(part => (isRecord(part) && typeof part.text === 'string' ? part.text : ''))
+    .join('\n');
+  return text.split(/\n---\n/u).flatMap(record => {
+    const title = /^Title: (.*)$/mu.exec(record)?.[1];
+    const url = /^URL: (.*)$/mu.exec(record)?.[1];
+    const body = record.split(/^Highlights:\s*$/mu)[1] ?? record.split(/^Text:\s*$/mu)[1] ?? '';
+    const found = hit(title, url?.trim(), body);
+    return found ? [found] : [];
+  });
+}
+
+/**
+ * The search behind `web_search` when the host has no fixed provider: the user's own key first, then the search that
+ * comes with a connected model account, then Exa's free public service. Credentials are Dailybot's own and are read
+ * for each search, so connecting or disconnecting a model takes effect without a restart.
+ */
+export class SearchChain implements SearchProvider {
+  readonly id = 'chain';
+  private readonly fetcher: SearchFetch;
+  private readonly now: () => number;
+  private readonly failedAt = new Map<ChainProviderId, number>();
+  private outcome: SearchOutcome | undefined;
+
+  constructor(
+    private readonly deps: {
+      user: Pick<WebSearchService, 'available' | 'search'>;
+      credentials: { read(provider: string): Promise<Credential | undefined> };
+      fetch?: SearchFetch;
+      now?: () => number;
+    }
+  ) {
+    this.fetcher = deps.fetch ?? fetch;
+    this.now = deps.now ?? Date.now;
+  }
+
+  available(): boolean {
+    return true;
+  }
+
+  lastOutcome(): SearchOutcome | undefined {
+    return this.outcome;
+  }
+
+  async active(): Promise<{ provider: ChainProviderId; name: string }> {
+    for (const provider of await this.usable()) {
+      if (!this.coolingDown(provider)) return { provider, name: NAMES[provider] };
+    }
+    return { provider: 'exa', name: NAMES.exa };
+  }
+
+  async search(query: string, options: { limit: number; signal?: AbortSignal }): Promise<SearchHit[]> {
+    for (const provider of await this.usable()) {
+      if (this.coolingDown(provider)) continue;
+      try {
+        const hits = await this.run(provider, query, options);
+        this.record('ok', provider);
+        return hits.slice(0, options.limit);
+      } catch {
+        if (options.signal?.aborted) throw new AppError(FAILED, 502);
+        this.record('failed', provider);
+        this.failedAt.set(provider, this.now());
+      }
+    }
+    throw new AppError(FAILED, 502);
+  }
+
+  private record(state: SearchOutcome['state'], provider: ChainProviderId): void {
+    this.outcome = { state, provider, at: new Date(this.now()).toISOString() };
+  }
+
+  private coolingDown(provider: ChainProviderId): boolean {
+    const at = this.failedAt.get(provider);
+    return at !== undefined && this.now() - at < SEARCH_PROVIDER_COOLDOWN_MS;
+  }
+
+  private async account(
+    candidates: readonly { credential: string; url: string }[]
+  ): Promise<Account | undefined> {
+    for (const candidate of candidates) {
+      const token = tokenOf(await this.deps.credentials.read(candidate.credential));
+      if (token) return { url: candidate.url, token };
+    }
+    return undefined;
+  }
+
+  private async usable(): Promise<ChainProviderId[]> {
+    const order: ChainProviderId[] = [];
+    if (this.deps.user.available()) order.push('user');
+    if (await this.account(MINIMAX_ACCOUNTS)) order.push('minimax');
+    if (await this.account(ZHIPU_ACCOUNTS)) order.push('zhipu');
+    order.push('exa');
+    return order;
+  }
+
+  private signal(signal?: AbortSignal): AbortSignal {
+    const timeout = AbortSignal.timeout(BUILTIN_SEARCH_TIMEOUT_MS);
+    return signal ? AbortSignal.any([signal, timeout]) : timeout;
+  }
+
+  private async post(url: string, headers: Record<string, string>, body: unknown, signal?: AbortSignal) {
+    try {
+      return await this.fetcher(url, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', ...headers },
+        body: JSON.stringify(body),
+        signal: this.signal(signal),
+      });
+    } catch {
+      throw new ProviderFailure();
+    }
+  }
+
+  private async run(
+    provider: ChainProviderId,
+    query: string,
+    options: { limit: number; signal?: AbortSignal }
+  ): Promise<SearchHit[]> {
+    if (provider === 'user') return this.deps.user.search(query, options);
+    if (provider === 'exa') {
+      const response = await this.post(
+        EXA_URL,
+        { accept: 'application/json, text/event-stream' },
+        {
+          jsonrpc: '2.0',
+          id: 1,
+          method: 'tools/call',
+          params: { name: 'web_search_exa', arguments: { query, numResults: options.limit } },
+        },
+        options.signal
+      );
+      return parseExa(response);
+    }
+    const account = await this.account(provider === 'minimax' ? MINIMAX_ACCOUNTS : ZHIPU_ACCOUNTS);
+    if (!account) throw new ProviderFailure();
+    const auth = { authorization: `Bearer ${account.token}` };
+    if (provider === 'minimax') {
+      return parseMiniMax(await readJson(await this.post(account.url, auth, { q: query }, options.signal)));
+    }
+    const body = {
+      search_query: query.slice(0, ZHIPU_QUERY_MAX),
+      search_engine: 'search_std',
+      search_intent: false,
+      count: options.limit,
+    };
+    return parseZhipu(await readJson(await this.post(account.url, auth, body, options.signal)));
+  }
+}
