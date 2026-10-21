@@ -1,5 +1,4 @@
 // The update prompt: shows what the shell found and sends back the answer. Closing the window counts as "稍后".
-const NO_HIGHLIGHTS = '这一版没有新的功能，只有修复和整理。';
 const SUB_STOPS = '更新时后台服务会短暂停止';
 
 const invoke = window.__TAURI__.core.invoke;
@@ -16,8 +15,9 @@ function item(highlight) {
 function render(info) {
   byId('title').textContent = `Dailybot ${info.version} 可以更新`;
   byId('sub').textContent = `当前 ${info.current} · ${SUB_STOPS}`;
-  const list = info.highlights.length ? info.highlights : [{ title: NO_HIGHLIGHTS, summary: '' }];
-  byId('highlights').replaceChildren(...list.map(item));
+  // The release always writes at least one line; notes in an older shape have none, and then the list is left out.
+  byId('notes-heading').hidden = !info.highlights.length;
+  byId('highlights').replaceChildren(...info.highlights.map(item));
   byId('more').hidden = !info.changesUrl;
   byId('failed').hidden = !info.failedBefore;
   const tasks = byId('tasks');

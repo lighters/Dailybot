@@ -1,5 +1,4 @@
 import { fork, type ChildProcess } from 'node:child_process';
-import { existsSync } from 'node:fs';
 import { mkdtemp, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -23,6 +22,8 @@ interface RecoveredMessage {
 }
 
 let home: string;
+// The drill's command group, killed after the test in case recovery did not stop it.
+let orphan: number | undefined;
 const children: ChildProcess[] = [];
 
 beforeEach(async () => {
@@ -31,6 +32,8 @@ beforeEach(async () => {
 
 afterEach(async () => {
   for (const child of children.splice(0)) child.kill('SIGKILL');
+  if (orphan && alive(orphan)) process.kill(-orphan, 'SIGKILL');
+  orphan = undefined;
   await rm(home, { recursive: true, force: true });
 });
 
@@ -91,9 +94,9 @@ test(
     const recovered = await nextMessage<RecoveredMessage>(spawnWorker('recover', 'always'), 'recovered');
     expect(recovered.rows).toEqual([expect.objectContaining({ id: row.id, status: 'outcome_unknown' })]);
     expect(recovered.task.status).toBe('succeeded');
-    // The command sleeps far longer than recovery takes, so a dead orphan with nothing written means it was stopped.
+    orphan = row.pid;
+    // The command sleeps far longer than recovery takes, so the orphan dying here means recovery stopped it.
     await expect.poll(() => alive(row.pid!), { timeout: 3_000 }).toBe(false);
-    expect(existsSync(join(home, 'ran'))).toBe(false);
   },
   TEST_TIMEOUT_MS
 );

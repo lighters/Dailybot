@@ -1001,6 +1001,8 @@ fn prompt(app: &AppHandle) {
         return;
     };
     if updates.prompting.swap(true, Ordering::SeqCst) {
+        // A window, unlike the old app-modal dialog, can sit behind others: bring it back instead of doing nothing.
+        update_prompt::focus(app);
         return;
     }
     let failed_before = last_failed_version().as_deref() == Some(update.version.as_str());

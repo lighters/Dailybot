@@ -8,7 +8,7 @@ use std::sync::mpsc::{self, Sender};
 use std::sync::{Mutex, MutexGuard};
 
 use serde::Serialize;
-use tauri::{AppHandle, Manager, State, WebviewUrl, WebviewWindowBuilder};
+use tauri::{AppHandle, Manager, State, Url, WebviewUrl, WebviewWindowBuilder};
 
 pub const PROMPT_WINDOW: &str = "update-prompt";
 const PROMPT_PAGE: &str = "prompt.html";
@@ -18,8 +18,9 @@ const WINDOW_HEIGHT: f64 = 440.0;
 const BULLET: &str = "· ";
 const TITLE_SEPARATOR: char = '：';
 const CHANGES_LINK_LABEL: &str = "完整更新记录：";
-// Only the repository's own change pages open from the window; the notes come from a release, not from the user.
-const NOTES_URL_PREFIX: &str = "https://github.com/lighters/Dailybot/";
+// Only the repository's own pages open from the window: the release body is not covered by the update signature.
+const NOTES_HOST: &str = "github.com";
+const NOTES_PATH_PREFIX: &str = "/lighters/Dailybot/";
 const OPEN_COMMAND: &str = "/usr/bin/open";
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -63,10 +64,21 @@ pub fn read_notes(body: Option<&str>) -> (Vec<Highlight>, Option<String>) {
                 summary: summary.trim().to_string(),
             });
         } else if let Some(url) = line.strip_prefix(CHANGES_LINK_LABEL) {
-            link = Some(url.trim().to_string()).filter(|url| url.starts_with(NOTES_URL_PREFIX));
+            link = own_page(url.trim());
         }
     }
     (highlights, link)
+}
+
+/// The parsed path has its dot segments resolved, so `/lighters/Dailybot/../../x` is judged as `/x`.
+fn own_page(url: &str) -> Option<String> {
+    let parsed = Url::parse(url).ok()?;
+    let own = parsed.scheme() == "https"
+        && parsed.host_str() == Some(NOTES_HOST)
+        && parsed.path().starts_with(NOTES_PATH_PREFIX)
+        && parsed.query().is_none()
+        && parsed.fragment().is_none();
+    own.then(|| parsed.to_string())
 }
 
 pub fn info(version: &str, current: &str, notes: Option<&str>, active_tasks: Option<u64>, failed_before: bool) -> PromptInfo {
@@ -114,6 +126,17 @@ pub fn ask(app: &AppHandle, prompt: PromptInfo) -> Option<bool> {
     *lock(&state.answer) = None;
     close(app);
     accepted
+}
+
+/// Brings an open prompt to the front; the tray's update entry lands here while the prompt is waiting.
+pub fn focus(app: &AppHandle) {
+    let handle = app.clone();
+    let _ = app.run_on_main_thread(move || {
+        if let Some(window) = handle.get_webview_window(PROMPT_WINDOW) {
+            let _ = window.show();
+            let _ = window.set_focus();
+        }
+    });
 }
 
 /// The page's buttons and the window's close button both end up here; only the first answer counts.
@@ -175,6 +198,14 @@ mod tests {
     fn older_markdown_notes_show_no_commit_subjects_and_no_foreign_link() {
         let old = "## 本次更新\n\n- feat(web): something\n\n完整更新记录：[https://evil.example/x](https://evil.example/x)\n";
         assert_eq!(read_notes(Some(old)), (Vec::new(), None));
+        for foreign in [
+            "https://github.com/lighters/Dailybot.evil.com/x",
+            "https://github.com/lighters/Dailybot/../../attacker/x",
+            "http://github.com/lighters/Dailybot/x",
+            "https://github.com/lighters/Dailybot/x?next=https://evil.example",
+        ] {
+            assert_eq!(read_notes(Some(&format!("{CHANGES_LINK_LABEL}{foreign}"))).1, None, "{foreign}");
+        }
         assert_eq!(read_notes(None), (Vec::new(), None));
     }
 

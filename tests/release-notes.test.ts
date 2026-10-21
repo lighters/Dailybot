@@ -35,6 +35,15 @@ test('releaseHighlights keeps only the pages added since the last release, in in
   ]);
 });
 
+test('entry text with markup or entities becomes plain words', () => {
+  const html = '<a href="2026-10-19-x.html">桌面 &amp; 发布</a>\n      <p>运行 <code>pnpm release</code> 发布。</p>';
+  expect(changeEntries(html)).toEqual([{ file: '2026-10-19-x.html', title: '桌面 & 发布', summary: '运行 pnpm release 发布。' }]);
+});
+
+test('an added page missing from the index stops the release instead of being dropped', () => {
+  expect(() => releaseHighlights(changeEntries(INDEX), ['changes/2026-10-22-new.html'])).toThrow('2026-10-22-new.html');
+});
+
 test('releaseNotes is plain text a native dialog can show: no markdown, no commit subjects', () => {
   const text = releaseNotes(releaseHighlights(changeEntries(INDEX), ['changes/2026-10-21-presence.html']), 'https://x/changes/index.html');
   expect(text).toBe('本次更新\n· 助手在工作时，头像告诉你：工作中的头像外有一圈会呼吸的环。\n完整更新记录：https://x/changes/index.html\n');

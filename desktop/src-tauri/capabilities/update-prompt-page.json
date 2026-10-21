@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "update-prompt-page",
-  "description": "Update prompt window only: read what the update brings, answer it, and open its changes page. The remote host page gets no IPC access.",
+  "description": "Update prompt window only: read the offer, answer it, open its changes page. No IPC for the host page.",
   "windows": ["update-prompt"],
   "permissions": ["allow-update-prompt", "allow-answer-update-prompt", "allow-open-update-notes"]
 }
