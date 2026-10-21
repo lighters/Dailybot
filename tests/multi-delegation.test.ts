@@ -297,3 +297,21 @@ test('没有明确点名时，同一个助手写了两次也直接拒绝，不�
   expect(JSON.parse(toolResult)).toMatchObject({ rejected: true });
   expect(app.proposals.listForTask(request.taskId)).toEqual([]);
 });
+
+test('撤回交给几个助手的那条消息：每个助手聊天里那句交代也一起撤回', async () => {
+  app = await openApplication({ dataDir: join(dir, 'app'), delayMs: 1 });
+  const lead = app.bots.list().find(bot => bot.isMain)!;
+  const meeting = app.bots.create({ name: '会议助手', purpose: '整理会议纪要' }, 'bot-meeting').bot;
+  const research = app.bots.create({ name: '研究助手', purpose: '核对风险' }, 'bot-research').bot;
+  const request = app.tasks.send(lead.botId, '让会议助手整理今天的私密纪要，再让研究助手核对其中的风险', 'recall-multi');
+  await app.waitForTask(request.taskId, 15_000);
+  const children = app.tasks.children(request.taskId);
+  expect(children).toHaveLength(2);
+  const original = app.tasks.chat(lead.botId).find(m => m.taskId === request.taskId && m.role === 'user')!;
+  await app.recallMessage(lead.botId, original.id);
+  for (const [bot, child] of [[meeting, children[0]], [research, children[1]]] as const) {
+    const said = app.tasks.chat(bot.botId).find(m => m.taskId === child.taskId && m.role === 'user');
+    expect(said?.recalledAt).toBeDefined();
+    expect(app.tasks.get(child.taskId).messageRecalledAt).toBeDefined();
+  }
+});

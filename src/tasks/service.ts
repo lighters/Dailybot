@@ -562,6 +562,18 @@ export class TaskService {
           }
           this.recallTask(derived, recalledAt, recalledIds);
         }
+        // Each assistant the request was handed to holds the user's words as its own first message.
+        for (const parent of [task, ...this.derivedTasks(task)]) {
+          for (const child of this.children(parent.taskId).filter(record => record.origin === 'delegation')) {
+            const childIds = new Set<string>();
+            for (const own of this.store.chat(child.botId).filter(m => m.taskId === child.taskId && m.role === 'user')) {
+              this.store.recallMessage(own.id, child.botId, child.taskId, recalledAt);
+              childIds.add(own.id);
+            }
+            this.recallTask(child, recalledAt, childIds);
+            this.scrubQuotes(child.botId, childIds, recalledAt);
+          }
+        }
       }
       this.scrubQuotes(botId, recalledIds, recalledAt);
       return {
