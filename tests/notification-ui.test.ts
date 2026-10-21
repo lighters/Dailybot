@@ -148,6 +148,14 @@ describe('notification settings', () => {
     expect(html).toContain('还没有通知');
   });
 
+  it('offers the system settings when the client cannot read the permission', () => {
+    const html = renderToStaticMarkup(createElement(NotificationSettingsView, {
+      ...base, status: { client: { permission: 'unknown', connected: true }, recent: [] },
+    }));
+    expect(html).toContain('客户端读不到 macOS 的通知权限');
+    expect(html).toContain('href="dailybot-client://notification-settings"');
+  });
+
   it('in a browser explains that only the Mac client shows notifications and offers no client link', () => {
     const html = renderToStaticMarkup(createElement(NotificationSettingsView, {
       ...base, desktop: false, status: { client: { permission: 'denied', connected: true }, recent: [] },
