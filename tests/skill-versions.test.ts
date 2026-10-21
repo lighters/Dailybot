@@ -107,3 +107,13 @@ test('技能可以设为“交办时也可用”：专业助手被交办时只�
     name: '纪要写法', whenToUse: '整理会议纪要时', body: '新的做法', forHandoffs: false,
   }, 1).forHandoffs).toBeUndefined();
 });
+
+test('修改技能时没带“交办时也可用”（旧版页面或接口调用），保留原来的设置；明确取消才去掉', async () => {
+  const { app } = await setup();
+  const skill = app.skills.create({
+    name: '纪要写法', whenToUse: '整理会议纪要时', body: '1. 决策', forHandoffs: true, requestId: 'c-keep',
+  });
+  const edited = app.skills.update(skill.skillId, { name: '纪要写法', whenToUse: '整理会议纪要时', body: '1. 决策\n2. 待办' }, 1);
+  expect(edited.forHandoffs).toBe(true);
+  expect(app.skills.update(skill.skillId, { ...edited, forHandoffs: false }, 2).forHandoffs).toBeUndefined();
+});

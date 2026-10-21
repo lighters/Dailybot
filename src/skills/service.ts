@@ -120,8 +120,13 @@ export class SkillService {
       if (skill.revision !== expectedRevision) throw new AppError(STALE, 409);
       const fields = this.validated(input);
       this.requireUniqueName(fields.name, skillId);
-      const { forHandoffs: _previous, ...kept } = skill;
-      const next: Skill = { ...kept, ...fields, revision: skill.revision + 1, updatedAt: new Date().toISOString() };
+      const { forHandoffs: previous, ...kept } = skill;
+      // Left out (an older page, a bare API call) keeps the setting; only an explicit false turns it off.
+      const forHandoffs = input?.forHandoffs === undefined ? previous : fields.forHandoffs;
+      const next: Skill = {
+        ...kept, ...fields, ...(forHandoffs ? { forHandoffs } : {}), revision: skill.revision + 1,
+        updatedAt: new Date().toISOString(),
+      };
       if (!this.store.get(REVISION_KIND, `${skillId}:${skill.revision}`)) this.keep(skill);
       this.store.put(SKILL_KIND, skillId, next);
       this.keep(next);
