@@ -170,7 +170,11 @@ export async function applyUpdate(
   const downloaded = await download(updater, progress);
   const outcome = downloaded ?? (await installSteps(plan, updater, host, progress));
   if (outcome.kind === 'failed') {
-    keepResult(plan.updatesRoot, { outcome: 'ApplyFailed', version: plan.target, message: outcome.message });
+    try {
+      keepResult(plan.updatesRoot, { outcome: 'ApplyFailed', version: plan.target, message: outcome.message });
+    } catch {
+      // best effort, as in Rust: the outcome still reaches the page, and the raw fs error carries a local path
+    }
   }
   return outcome;
 }

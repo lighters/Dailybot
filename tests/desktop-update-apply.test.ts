@@ -64,7 +64,11 @@ function world(): World {
 }
 
 function phaseOnDisk(w: World): string {
-  return readPending(w.updatesRoot)?.phase ?? 'none';
+  try {
+    return readPending(w.updatesRoot)?.phase ?? 'none';
+  } catch {
+    return 'unreadable';
+  }
 }
 
 interface FakeUpdater extends Updater {
@@ -400,6 +404,19 @@ describe('applyUpdate', () => {
     const host = fakeHost(w, { stopError: new Error('停止失败'), startError: new Error('端口被占用') });
     const outcome = await run(w, fakeUpdater(w), host);
     expect(outcome).toEqual({ kind: 'failed', message: `${FAILED_PREFIX}停止失败${HOST_NOT_RESTARTED}端口被占用` });
+  });
+
+  it('still returns the marker failure when the updates folder cannot be written', async () => {
+    const w = world();
+    writeFileSync(w.updatesRoot, 'a file where the folder should be');
+    let hostCalls = 0;
+    const host: ApplyHost = {
+      stop: async () => void (hostCalls += 1),
+      start: async () => void (hostCalls += 1),
+    };
+    const outcome = await run(w, fakeUpdater(w), host);
+    expect(outcome).toEqual({ kind: 'failed', message: `${FAILED_PREFIX}无法写入更新记录` });
+    expect(hostCalls).toBe(0);
   });
 
   it('keeps an apply failure as a result to show', async () => {
