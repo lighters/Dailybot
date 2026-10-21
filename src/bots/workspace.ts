@@ -28,6 +28,8 @@ const shanghaiDate = (ms: number) => new Date(ms + 8 * 3_600_000).toISOString().
 const routineEnded = (until: string) => `已到截止日期 ${until}，计划已自动暂停`;
 const ONCE_HAS_NO_END = '一次性计划只运行一次，不需要截止日期';
 const SKILL_GONE = '计划指定的技能已归档或不存在，计划已暂停；请换一个技能或去掉后再恢复';
+// Shown on the plan while it waits; the plan page reads it as 等待可用预算 (web/src/task-outcome.ts).
+const BUDGET_WAIT = '等待每日模型预算恢复';
 const FAILURES_BEFORE_PAUSE = 3;
 // A plan's latest runs are among its assistant's latest tasks; a run older than these never decides a pause.
 const RECENT_TASKS_SCANNED = 200;
@@ -472,7 +474,7 @@ export class WorkspaceService {
       }
       if (this.liveBudgetSpent(now)) {
         // Keep the original occurrence due: restored budget admits one coalesced run.
-        if (stored.lastError !== '等待每日模型预算恢复') this.store.put('bot-routine', stored.id, { ...stored, lastError: '等待每日模型预算恢复' });
+        if (stored.lastError !== BUDGET_WAIT) this.store.put('bot-routine', stored.id, { ...stored, lastError: BUDGET_WAIT });
         continue;
       }
       try {

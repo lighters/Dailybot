@@ -146,6 +146,15 @@ type RoutineEntryProps = {
   skillName?: string | null;
 };
 
+/** What the plan last said about itself, worded for its current state. */
+function routineNote(r: Routine, lastError: string, runLabel: string): string {
+  // A due plan that is not paused waits for budget and then runs once for what it missed.
+  if (runLabel === '等待可用预算') return r.paused ? '预算暂不可用，调整预算后恢复此计划' : '今天的模型预算已用完，预算恢复后会补跑一次';
+  if (lastError.startsWith(ROUTINE_ENDED_PREFIX)) return `${lastError}；修改截止日期后可以恢复`;
+  // A plan that paused itself says why and what to do; a running plan's failed run is in its chat.
+  return r.paused ? lastError : '上次运行未完成，可在工作记录中查看';
+}
+
 export function RoutineEntry({ routine: r, lastTask, delivery, disabled, onToggle, onEdit, skillName }: RoutineEntryProps) {
   const runLabel = routineRunLabel(r, lastTask);
   const onceStarted = r.schedule?.kind === 'once' && Boolean(lastTask);
@@ -164,19 +173,7 @@ export function RoutineEntry({ routine: r, lastTask, delivery, disabled, onToggl
             上次结果：{deliveryLabel(delivery)}
           </small>
         )}
-        {r.lastError && (
-          <small className="panel-row-warning">
-            {runLabel === '等待可用预算'
-              // A due plan that is not paused waits for budget and then runs once for what it missed.
-              ? r.paused ? '预算暂不可用，调整预算后恢复此计划' : '今天的模型预算已用完，预算恢复后会补跑一次'
-              : r.lastError.startsWith(ROUTINE_ENDED_PREFIX)
-                ? `${r.lastError}；修改截止日期后可以恢复`
-                // A plan that paused itself says why and what to do; a running plan's failed run is in its chat.
-                : r.paused
-                  ? r.lastError
-                  : '上次运行未完成，可在工作记录中查看'}
-          </small>
-        )}
+        {r.lastError && <small className="panel-row-warning">{routineNote(r, r.lastError, runLabel)}</small>}
       </button>
       {!onceStarted && (
         <button
