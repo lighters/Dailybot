@@ -40,6 +40,11 @@ function draftText(proposal: ActionProposal): string | undefined {
   return undefined;
 }
 
+// A confirmed card sends each part as its own message at once (docs/plans/2026-10-22-confirmed-handoff-order.md);
+// only a request that names them in order runs them one after another.
+const SIDE_BY_SIDE_NOTE =
+  '确认后会同时交给这些助手，它们彼此看不到对方的结果。如果有先后依赖，可以直接按先后点名，例如“让会议助手……，再让研究助手……”。';
+
 const STATUS_LABELS: Record<ActionProposal['status'], string> = {
   pending: '待确认',
   confirmed: '已确认',
@@ -71,6 +76,8 @@ export function ProposalCard({
   const write = proposal.tool === 'connector_write' ? connectorPreview(proposal) : undefined;
   // The user reads the whole draft before it becomes a note.
   const draft = draftText(proposal);
+  const sideBySide = proposal.tool === 'delegate_to_bot'
+    && Array.isArray(proposal.args.delegations) && proposal.args.delegations.length > 1;
 
   const handleReconcile = async () => {
     if (!proposal.actionId || submitting) return;
@@ -143,6 +150,7 @@ export function ProposalCard({
           // Scrollable, so it takes focus for keyboard scrolling.
           <pre className="proposal-preview" tabIndex={0} aria-label="草稿内容">{draft}</pre>
         )}
+        {sideBySide && proposal.status === 'pending' && <p className="proposal-instruction">{SIDE_BY_SIDE_NOTE}</p>}
         {proposal.instruction && (
           <p className="proposal-instruction">
             来自指令：“{proposal.instruction}”

@@ -344,3 +344,23 @@ test('第一个助手开始时，主任务记下整个顺序；卡片列出还�
   const ended = queue();
   expect(ended).toContain('没有开始');
 });
+
+test('交给几个助手的确认卡写明确认后同时交出、彼此看不到结果；只交给一个时不写', async () => {
+  const { ProposalCard } = await import('../web/src/ProposalCard');
+  const { createElement } = await import('react');
+  const { renderToStaticMarkup } = await import('react-dom/server');
+  const card = (delegations: { botId: string; objective: string }[]) => renderToStaticMarkup(createElement(ProposalCard, {
+    proposal: {
+      proposalId: 'p', runId: 'r', taskId: 't', botId: 'main', tool: 'delegate_to_bot', args: { delegations },
+      instruction: '', summary: '交给小研、小会', status: 'pending', createdAt: '2026-10-22T00:00:00Z', updatedAt: '2026-10-22T00:00:00Z',
+    },
+    onConfirm: async () => {},
+    onDismiss: async () => {},
+  }));
+  const two = card([{ botId: 'a', objective: '整理资料' }, { botId: 'b', objective: '准备提纲' }]);
+  expect(two).toContain('同时交给');
+  // The example the note gives must be one the parser hands off in order.
+  const example = /“(让[^”]+)”/u.exec(two.replace(/&quot;/gu, '"'))![1]!.replace('会议助手……', '小研整理资料').replace('研究助手……', '小会准备提纲');
+  expect(namedDelegation(parent(example))).toMatchObject({ targets: [{ candidate: { name: '小研' } }, { candidate: { name: '小会' } }] });
+  expect(card([{ botId: 'a', objective: '整理资料' }])).not.toContain('同时交给');
+});
