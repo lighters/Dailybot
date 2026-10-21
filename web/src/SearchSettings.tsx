@@ -105,7 +105,11 @@ export function SearchSettingsView(props: SearchSettingsViewProps) {
             <div className="settings-row connector-row" key={provider.id}>
               <div className="settings-row-text">
                 <strong>{provider.name}</strong>
-                <small>{connected ? '已连接，助手搜索时使用它' : provider.note}</small>
+                {connected && state.problem ? (
+                  <small className="settings-warning">已连接，但上次搜索失败：{state.problem}</small>
+                ) : (
+                  <small>{connected ? '已连接，助手搜索时使用它' : provider.note}</small>
+                )}
               </div>
               {editing !== provider.id && (
                 <div className="settings-row-control">

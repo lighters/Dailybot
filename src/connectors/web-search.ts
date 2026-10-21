@@ -35,6 +35,9 @@ const OVERRIDDEN = '这台宿主用环境变量指定了搜索服务，设置里
 const REJECTED_KEY = '搜索服务拒绝了这个密钥（密钥无效或已过期）';
 const QUOTA = '搜索服务额度已用完，请稍后再试或在服务商处查看用量';
 const FAILED = '搜索服务暂时不可用';
+// Said in a chat, where the user did not just type the key: point to where it is fixed.
+const FIX_KEY = '。请在设置 → 连接 → 联网搜索里更换密钥';
+const FIX_QUOTA = '。也可以在设置 → 连接 → 联网搜索里换一个搜索服务';
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
 const str = (value: unknown): string => (typeof value === 'string' ? value : '');
@@ -84,6 +87,11 @@ function request(provider: SearchProviderId, key: string, query: string, limit: 
 export class WebSearchService implements SearchProvider {
   private readonly secrets: FileCredentials;
   private current: SearchProviderId | undefined;
+  // The last search's key or quota problem, shown beside "已连接" until a search works again. Kept in memory: after
+  // a restart the next search finds it again.
+  private problem: string | undefined;
+  // Bumped by connect and disconnect, so a search still running on the old key cannot mark the new one.
+  private generation = 0;
   // Connect and disconnect touch several entries of one file; running them one at a time keeps it consistent.
   private changes: Promise<unknown> = Promise.resolve();
 
@@ -118,6 +126,7 @@ export class WebSearchService implements SearchProvider {
       providers: SEARCH_PROVIDERS,
       current: provider ? { provider: provider.id, name: provider.name } : null,
       overridden: this.overridden,
+      ...(provider && this.problem ? { problem: this.problem } : {}),
     };
   }
 
@@ -131,6 +140,8 @@ export class WebSearchService implements SearchProvider {
       // The new key is written first: a failure after this point leaves it usable, never no key at all.
       await this.secrets.modify(chosen.id, async () => ({ type: 'api_key', key }));
       this.current = chosen.id;
+      this.problem = undefined;
+      this.generation++;
       for (const other of SEARCH_PROVIDERS.filter(p => p.id !== chosen.id)) await this.secrets.delete(other.id);
     });
   }
@@ -138,6 +149,8 @@ export class WebSearchService implements SearchProvider {
   disconnect(): Promise<void> {
     return this.serial(async () => {
       this.current = undefined;
+      this.problem = undefined;
+      this.generation++;
       for (const provider of SEARCH_PROVIDERS) await this.secrets.delete(provider.id);
     });
   }
@@ -146,7 +159,17 @@ export class WebSearchService implements SearchProvider {
     const provider = this.current;
     const stored = provider ? await this.secrets.read(provider) : undefined;
     if (!provider || stored?.type !== 'api_key' || !stored.key) throw new Error(UNAVAILABLE);
-    return this.query(provider, stored.key, query, options.limit, options.signal);
+    const generation = this.generation;
+    try {
+      const hits = await this.query(provider, stored.key, query, options.limit, options.signal);
+      if (generation === this.generation) this.problem = undefined;
+      return hits;
+    } catch (error) {
+      // Only what the user must act on is kept and reworded; a network blip stays a plain failure.
+      if (!(error instanceof AppError) || (error.message !== REJECTED_KEY && error.message !== QUOTA)) throw error;
+      if (generation === this.generation) this.problem = error.message;
+      throw new AppError(`${error.message}${error.message === QUOTA ? FIX_QUOTA : FIX_KEY}`, error.statusCode);
+    }
   }
 
   private async query(

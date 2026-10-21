@@ -158,6 +158,14 @@ test('the settings card lists both services, offers the key form, and says when 
   expect(withUsage).toContain('今天已搜索 3 / 50 次');
   expect(withUsage).toContain('aria-label="每日联网搜索上限"');
   expect(connected).toContain('断开');
+  const failing = renderToStaticMarkup(createElement(SearchSettingsView, {
+    ...base, state: {
+      providers: SEARCH_PROVIDERS, current: { provider: 'tavily', name: 'Tavily' }, overridden: false,
+      problem: '搜索服务拒绝了这个密钥（密钥无效或已过期）',
+    },
+  }));
+  expect(failing).toContain('上次搜索失败：搜索服务拒绝了这个密钥');
+  expect(failing).not.toContain('已连接，助手搜索时使用它');
 });
 
 test('Brave answers a wrong key with 422, read as a rejected key; a host with a fixed provider refuses a key', async () => {
@@ -209,4 +217,59 @@ test('a search with no service connected is refused without using up the daily l
   const task = app.tasks.send(main.botId, '查眼科学会', 'none-1');
   await expect(web.invoke('web.search', { query: '眼科' }, task.runId)).rejects.toThrow();
   expect(todaySearches(app.store)).toBe(0);
+});
+
+test('a key rejected or out of quota during a search is reported with what to do, and shown in settings until it works', async () => {
+  const service = new WebSearchService(join(dir, SEARCH_CREDENTIALS_FILE), fetcher);
+  await service.connect('tavily', KEY);
+  reply = () => json({ detail: 'unauthorized' }, 401);
+  await expect(service.search('眼科', { limit: 1 })).rejects.toThrow('设置 → 连接 → 联网搜索里更换密钥');
+  expect(service.describe().problem).toContain('拒绝了这个密钥');
+  reply = () => json({ detail: 'limit' }, 432);
+  await expect(service.search('眼科', { limit: 1 })).rejects.toThrow('换一个搜索服务');
+  expect(service.describe().problem).toContain('额度已用完');
+  reply = () => json({ results: [] });
+  await service.search('眼科', { limit: 1 });
+  expect(service.describe().problem).toBeUndefined();
+});
+
+test('the assistant is told why a search failed when the key is rejected, not just that search is unavailable', async () => {
+  const { WebCapability } = await import('../src/capabilities/web.js');
+  app = await openApplication({ dataDir: join(dir, 'app'), delayMs: 1, searchFetch: fetcher });
+  const main = app.bots.list().find(bot => bot.isMain)!;
+  app.capabilities.update(main.botId, app.capabilities.get(main.botId).revision, { web: true });
+  await app.webSearch.connect('tavily', KEY);
+  reply = () => json({ detail: 'unauthorized' }, 401);
+  const web = new WebCapability(app.store, app.tasks, app.bots, app.capabilities, undefined, app.webSearch);
+  const task = app.tasks.send(main.botId, '查眼科学会', 'rejected-1');
+  await expect(web.invoke('web.search', { query: '眼科' }, task.runId)).rejects.toThrow('拒绝了这个密钥');
+  reply = () => {
+    throw new TypeError('fetch failed');
+  };
+  await expect(web.invoke('web.search', { query: '眼科' }, task.runId)).rejects.toThrow('Capability unavailable');
+  const rows = app.store.db.prepare("SELECT status FROM capability_calls WHERE run_id = ? AND name = 'web.search'").all(task.runId);
+  expect(rows).toEqual([{ status: 'failed' }, { status: 'failed' }]);
+});
+
+test('a search still running on the old key does not mark a newly connected key as failing', async () => {
+  let release = () => {};
+  const held = new Promise<void>(resolve => {
+    release = resolve;
+  });
+  // The old key is rejected, the new one works; the old key's search answers only after the reconnect.
+  const byKey: SearchFetch = async (_input, init) => {
+    const old = new Headers(init?.headers).get('authorization') === `Bearer ${KEY}`;
+    if (!old) return json({ results: [] });
+    await held;
+    return json({ detail: 'unauthorized' }, 401);
+  };
+  const service = new WebSearchService(join(dir, SEARCH_CREDENTIALS_FILE), byKey);
+  reply = () => json({ results: [] });
+  await new WebSearchService(join(dir, SEARCH_CREDENTIALS_FILE), fetcher).connect('tavily', KEY);
+  await service.load();
+  const old = service.search('眼科', { limit: 1 });
+  await service.connect('tavily', 'tvly-new-key');
+  release();
+  await expect(old).rejects.toThrow('拒绝了这个密钥');
+  expect(service.describe().problem).toBeUndefined();
 });
