@@ -385,3 +385,14 @@ outputs/memory-when-20261021/*
 !outputs/memory-when-20261021/memory-when-e2e-20261021.json
 !outputs/memory-when-20261021/ia-e2e.json
 !outputs/memory-when-20261021/sweep-20261021.json
+!outputs/run-now-20261021/
+outputs/run-now-20261021/*
+!outputs/run-now-20261021/run-now-plan-desktop-20261021.png
+!outputs/run-now-20261021/run-now-chat-desktop-20261021.png
+!outputs/run-now-20261021/run-now-plan-wide-20261021.png
+!outputs/run-now-20261021/run-now-chat-wide-20261021.png
+!outputs/run-now-20261021/run-now-plan-phone-20261021.png
+!outputs/run-now-20261021/run-now-chat-phone-20261021.png
+!outputs/run-now-20261021/run-now-e2e-20261021.json
+!outputs/run-now-20261021/ia-e2e.json
+!outputs/run-now-20261021/sweep-20261021.json
