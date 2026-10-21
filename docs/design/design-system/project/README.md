@@ -27,20 +27,25 @@ Dailybot 是对标 Grok Bot 的个人工作助手：用自然语言创建助手�
 | `surface-3` | secondarySystemFill | 开关关闭的轨道、进度轨道 |
 | `line` / `line-strong` | separator / opaqueSeparator | 分隔线与边框 / 要更清楚的边框 |
 | `text` / `text-2` / `text-3` | label / secondaryLabel / tertiaryLabel | 主文字 / 说明 / 时间与标签 |
-| `accent` / `accent-text` | accentColor（tint） | 主按钮、开关开启、工作中的环、未读点 / 文字按钮与链接 |
-| `ink` / `on-accent` | （Dailybot 自有） | 用户气泡、发送按钮、悬停提示的深色填充 / 填充上的文字 |
+| `accent` / `on-accent` | accentColor（tint） | 薄荷：主按钮、用户的消息气泡、发送按钮 / 上面的深绿文字 |
+| `accent-strong` | （Dailybot 自有） | 深一度的薄荷，白底上 3:1：工作中的环、开关开启、未读点、焦点圈、选中描边 |
+| `accent-text` | tint 文字 | 文字按钮、链接、“计划操作已保存” |
+| `ink` / `on-ink` | （Dailybot 自有） | 悬停提示的深色填充 / 上面的白字；助手头像上的白色 spark |
 | `warn` 一组 / `danger` 一组 | systemOrange / systemRed | 只在状态点、提示条、失败卡里 |
+
+配色是 2026-10-21 用户在 [三个方案](../../directions/palette.html) 里选定的 B「薄荷」：亮薄荷做强调色、上面放深色字，用户气泡也是薄荷，面与线带薄荷；深色模式是带薄荷的深绿灰。
 
 规则：
 
 - 文字只用 `text`、`text-2`、`text-3`；`text-3` 不小于 `caption`（12px）。
-- 任何 `accent` 或 `ink` 填充上的文字和图标一律 `on-accent`，不写 `#fff`。开关的滑块是唯一例外：两种主题都是白色，和系统开关一样。
+- `accent` 填充上的文字和图标一律 `on-accent`（深绿），`ink` 填充与助手头像上一律 `on-ink`（白）；不写 `#fff`。开关的滑块是唯一例外：两种主题都是白色，和系统开关一样。
+- `accent` 太亮，不能做文字、细线或细环：文字用 `accent-text`，环、开关轨道、未读点、焦点圈、选中描边用 `accent-strong`（白底上 3.1:1）。
 - 一屏只有一个 `accent` 填充的主按钮；链接和文字按钮用 `accent-text`。
 - 警示与错误各自成组：`warn-text` 配 `warn-soft` 与 `warn-line`，`danger-text` 配 `danger-soft` 与 `danger-line`，不混用（现状 `.error-banner` 在 `warn-soft` 上写 `danger-text`，`.pairing-error` 用 `warn-line` 包 `danger-soft`，待改）。
-- `warn` 与 `danger` 只做小面积填充：状态点、环；不做按钮底色——白字在 `warn` 上只有 3.4:1（现状失败卡的“重新发送”待改为 `warn-soft` 底 + `warn-text`）。
+- `warn` 与 `danger` 只做小面积填充：状态点、环；不做按钮底色，上面不放字——失败卡的“重新发送”是 `warn-soft` 底 + `warn-text`。
 - 深色由系统或账户菜单决定（`<html data-theme>`），两套值都在 token 里；组件规则不写深色分支，不写只在一种主题下可读的字面颜色。
 
-对比度（WCAG 2，浅色 / 深色）：`text` 在 `bg` 16:1 / 15:1；`text-2` 在 `bg` 8.7:1 / 11:1；`text-3` 在 `bg` 5.1:1 / 6.5:1，在 `surface-2` 4.6:1 / 5.6:1；`accent-text` 在 `bg` 6.2:1 / 9.6:1，在 `accent-soft` 5.6:1 / 8.5:1；`on-accent` 在 `accent` 5.0:1 / 4.9:1，在 `ink` 16:1 / 11:1；`warn-text` 在 `warn-soft` 6.4:1 / 8.9:1；`danger-text` 在 `bg` 6.1:1 / 7.8:1。
+对比度（WCAG 2，浅色 / 深色）：`text` 在 `bg` 16.5:1 / 15.6:1；`text-2` 在 `bg` 8.0:1 / 11.6:1；`text-3` 在 `bg` 5.3:1 / 7.2:1，在 `surface-2` 4.7:1 / 6.1:1；`accent-text` 在 `bg` 5.2:1 / 11.7:1，在 `accent-soft` 4.7:1 / 8.8:1；`on-accent` 在 `accent` 7.9:1 / 10.3:1；`on-ink` 在 `ink` 17:1 / 9.7:1；`accent-strong` 在 `bg` 3.1:1 / 10.1:1；`warn-text` 在 `warn-soft` 6.2:1 / 9.5:1；`danger-text` 在 `danger-soft` 4.9:1 / 7.7:1。
 
 ## 字号
 
@@ -96,7 +101,9 @@ Dailybot 是对标 Grok Bot 的个人工作助手：用自然语言创建助手�
 
 ## 图标
 
-本地 SVG，24 的 viewBox，1.7 描边、圆头圆角，颜色跟随 `currentColor`；头像里的两道斜线（spark）和“更多”用 3 描边。尺寸跟随控件：14（芯片）、15（菜单）、16（行末箭头）、18（圆按钮）。不用表情做图标。全套 29 个见「Icons」预览。头像是圆形色块 + 白色 spark，每个助手一种颜色，顶栏 24、左栏 40、身份卡 88。
+本地 SVG，24 的 viewBox，1.7 描边、圆头圆角，颜色跟随 `currentColor`；头像里的两道斜线（spark）和“更多”用 3 描边。尺寸跟随控件：14（芯片）、15（菜单）、16（行末箭头）、18（圆按钮）。不用表情做图标。全套 29 个见「Icons」预览。
+
+头像是圆形色块 + `on-ink` 的白色 spark，顶栏 24、左栏 40、身份卡 88。新助手按顺序领一种头像色（`src/bots/colors.ts`）：橙 `#ee6a1f`、绿 `#18a35a`、紫 `#8b5cf6`、蓝 `#2f7df6`、玫红 `#e8457f`、青蓝 `#0e9fb5`，饱和、中等明度，白色 spark 在上面都不低于 3:1；不用薄荷做头像色，免得和工作中的环混在一起。2026-10-21 之前创建的助手保留记录里的旧色，界面上按 `web/src/avatar-color.ts` 的对照画成这组里的同类色（棕 → 橙、鼠尾草 → 绿、薰衣草 → 紫、钢蓝 → 蓝）。
 
 ## 状态
 
@@ -107,16 +114,16 @@ Dailybot 是对标 Grok Bot 的个人工作助手：用自然语言创建助手�
 | 焦点 | 2px `accent` 外圈，offset 3px；输入框外壳改为柔和外圈 |
 | 禁用 | `opacity: .4`，不改颜色 |
 | 选中 | 背景 `surface-2`（左栏、顶栏身份）或 `surface-3`（设置导航） |
-| 工作中 / 排队 | 头像外 `accent` 呼吸环 / `fill-muted` 虚线环 |
-| 失败 / 未读 | 头像角上 `warn` 点 / `accent` 点 |
+| 工作中 / 排队 | 头像外 `accent-strong` 呼吸环 / `fill-muted` 虚线环 |
+| 失败 / 未读 | 头像角上 `warn` 点 / `accent-strong` 点 |
 
 ## 组件
 
 | 组件 | 一句规则 |
 | --- | --- |
 | Button | 三级：主（`accent` 填充 + `on-accent`）、次（`bg` + `line-strong` 边框）、文字（无底 `accent-text`）；一律胶囊，36 高，小号 28 |
-| RoundButton | 圆按钮三档 28 / 36 / 44：灰（`surface-2`）、深（`ink`，只给发送）、透明（左栏） |
-| Switch | 44 × 26 胶囊，`surface-3` 关 / `accent` 开，白色滑块 |
+| RoundButton | 圆按钮三档 28 / 36 / 44：灰（`surface-2`）、薄荷（`accent`，只给发送）、透明（左栏） |
+| Switch | 44 × 26 胶囊，`surface-3` 关 / `accent-strong` 开，白色滑块 |
 | Segmented | `surface-2` 轨道，选中段 `bg` + `shadow-card` |
 | Card | `surface` + `line` + `radius-l` 的卡片，里面是 44 高的行：标题 `body`、第二行 `footnote text-3`、右侧控件或箭头 |
 | Panel | 380 宽的右栏：顶部一行圆按钮，身份卡，然后是分组卡片；子页顶部是圆形返回 |
@@ -127,5 +134,5 @@ Dailybot 是对标 Grok Bot 的个人工作助手：用自然语言创建助手�
 
 ## 落地状态（2026-10-21）
 
-- 已落地：token 块是 `styles.css` 的唯一来源，Mac 客户端的三个本地页面改用同一份 token（含深色）；顶栏、左栏、消息气泡、输入框、菜单、弹窗、设置、开关、分段、面板卡片与行、聊天里的卡引用了颜色、字号、圆角、阴影、时长 token。
-- 待逐组件迁移（各开 PR，先出对比稿）：11px 与 15px 文字；按钮的方角与多种主色；弹窗与设置对话框的圆角、内边距与阴影；`.error-banner` 与 `.pairing-error` 的颜色组；失败卡的 `warn` 填充按钮；`scheduled-message` 焦点圈仍是旧强调色 `#168a8333`；遮罩与查找高亮的字面颜色。
+- 已落地：token 块是 `styles.css` 的唯一来源，Mac 客户端的三个本地页面改用同一份 token（含深色）；顶栏、左栏、消息气泡、输入框、菜单、弹窗、设置、开关、分段、面板卡片与行、聊天里的卡引用了颜色、字号、圆角、阴影、时长 token。配色 B「薄荷」已落地：主按钮、用户气泡、发送按钮是 `accent` + `on-accent`，环、开关、未读点、焦点圈是 `accent-strong`，链接与文字按钮是 `accent-text`，失败卡的“重新发送”改为 `warn-soft` + `warn-text`；助手头像换成六种饱和色。
+- 待逐组件迁移（各开 PR，先出对比稿）：11px 与 15px 文字；按钮的方角；弹窗与设置对话框的圆角、内边距与阴影；`.error-banner` 与 `.pairing-error` 的颜色组；遮罩与查找高亮的字面颜色。

@@ -12,8 +12,8 @@
   "docs": { "readme": "project/README.md", "sections": [] },
   "lastChange": {
     "by": "Miracle",
-    "at": "2026-10-21T05:32:00Z",
+    "at": "2026-10-21T06:05:00Z",
     "via": "Claude Code",
-    "note": "首版：token 来自 web/src/styles.css，组件规范对照 Apple HIG，源文件在仓库 docs/design/design-system；静态预览只需声明命名空间的 bundle.js。"
+    "note": "配色换成用户选定的 B「薄荷」：新 token on-ink 与 accent-strong，环、开关、焦点圈用 accent-strong；助手头像色换成六种饱和色。"
   }
 }

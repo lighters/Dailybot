@@ -54,3 +54,42 @@ node scripts/e2e/shots-tokens.mjs outputs/design-tokens-20261021
 - 设计系统的组件预览是按目标规范手写的静态示例，不是从应用代码渲染；Artifact 默认私有，分享前别人打不开链接。
 - 没有另一个代理或人工的只读审阅（AGENTS.md「界面改动」合入前要求）；合入前请按入口清单与上面三个问题审一遍。
 - 未合入 `main`、未发布。
+
+## 第二步：配色 B「薄荷」与头像色（2026-10-21 夜）
+
+### 起因与决定
+
+用户看过设计系统后反馈“整体配色有些暗，系统显得暗沉，明度更高一些，更有活力更活泼，色彩饱和度更高一些”，随后补充“Bot 的头像也更活力一些”。配色是用户保留的决定，所以先做一页对比稿 [palette.html](../design/directions/palette.html)：现状与 A 清透（同色相提亮）、B 薄荷（亮薄荷配深色字）、C 活力蓝（换色相），浅色与深色，页面自己算 WCAG 对比度；截成对照板（[聊天](../../outputs/palette-20261021/board-chat.png)、[色板与控件](../../outputs/palette-20261021/board-controls.png)）发给用户，用户选定 B。
+
+### 改动
+
+- `web/src/styles.css` token 块换成 B 的值（两种主题）；新增 `--on-ink`（深色提示与头像上的白字）和 `--accent-strong`（白底上 3:1 的深一度薄荷）；`--on-accent` 改为深绿，`--ink` 只剩悬停提示的填充。规则改指向：用户气泡、发送按钮、`.primary`、`.settings-button.primary`、`.auth-link` 用 `accent` + `on-accent`；头像环、开关轨道、未读点与运行点、焦点圈、选中描边、版本对比的新增标记用 `accent-strong`；链接、文字按钮、流式指示用 `accent-text`；失败卡的“重新发送”改为 `warn-soft` + `warn-text`（亮琥珀上放白字只有 2:1）；两处旧强调色 `#168a83` 的焦点圈改为 token。
+- 助手头像：`src/bots/colors.ts` 给新助手六种饱和色（橙 `#ee6a1f`、绿 `#18a35a`、紫 `#8b5cf6`、蓝 `#2f7df6`、玫红 `#e8457f`、青蓝 `#0e9fb5`，白色 spark 在上面 ≥ 3:1），模板取其中两种；已有助手的记录不动，`web/src/avatar-color.ts` 把旧的四种色画成同类新色（`tests/avatar-color.test.ts`）。
+- `desktop/ui/tokens.css` 重新生成；三个页面的焦点圈用 `accent-strong`，更新步骤的 ✓ 用 `accent-text`。
+- 设计系统（第 4 版）：tokens.json、README 的颜色规则与对比度表、头像色说明、RoundButton 与 Switch 的说明、各预览里的环 / 开关 / 焦点圈 / 发送按钮。Design.md 的视觉规则表与头像规则、方向稿索引同步。
+
+### 可复现验证
+
+同上一节的命令，输出目录换成 `outputs/palette-app-20261021`。
+
+### 结果
+
+- `pnpm check`：通过（代码规则、typecheck、Test Files 158、Tests 1422 passed、构建）。第一轮里 5 个 SIGKILL 恢复演练（`computer-recovery`、`recovery.e2e`、`work-recovery`）超时，是因为同时在跑浏览器取证争抢 CPU；三个文件单独重跑、以及空闲机器上的整轮都通过，与本次改动无关。
+- `e2e-ia.mjs`：1280 / 1920 / 375 全部通过，[ia-e2e.json](../../outputs/palette-app-20261021/ia-e2e.json) 的 `failures` 为空。
+- `e2e-sweep.mjs`：24 个状态无横向滚动、无小于 11px 的文字、无露出的文件框、无控制台错误，[sweep-20261021.json](../../outputs/palette-app-20261021/sweep-20261021.json)。
+- `shots-tokens.mjs`：19 张截图，[tokens-shots.json](../../outputs/palette-app-20261021/tokens-shots.json)；三个本地页面的 `pageerror` 仍是浏览器里没有 `window.__TAURI__`。
+- 设计系统第 4 版在页面上看过：封面换成薄荷与深绿的色块，Colors 分区与各预览随 token 更新。
+
+### 三个问题
+
+看过 [1280 聊天](../../outputs/palette-app-20261021/app-chat-desktop-light.png)、[1920 聊天](../../outputs/palette-app-20261021/app-chat-wide-light.png)、[375 聊天](../../outputs/palette-app-20261021/app-chat-phone-light.png)、[1280 深色助手详情](../../outputs/palette-app-20261021/app-assistant-desktop-dark.png)、[1280 设置](../../outputs/palette-app-20261021/app-settings-desktop-light.png)，以及本地页面 [更新设置](../../outputs/palette-app-20261021/shell-settings-light.png)、[启动（深色）](../../outputs/palette-app-20261021/shell-index-dark.png)：
+
+1. 有没有两个控件去同一个地方：没有。配色不增减控件；`e2e-ia` 三个宽度核对了入口清单。
+2. 控件名字和它打开的东西是否一致：一致，未动。
+3. 同一屏有没有两套样式的面板或按钮：新配色没有带来新的不一致——薄荷气泡与薄荷发送按钮是同一组 token；发送按钮在输入框为空时是灰色、有内容时是薄荷，这是状态不是两套样式；四个助手头像（橙、绿、紫、蓝）和薄荷的工作环、未读点能分开。看图仍能看到上一节记过的那处：失败卡里的“重新发送”（琥珀边框 + 琥珀字）和旁边两个灰边次按钮是两种边框，留给按钮 PR 统一成小号主 / 次按钮。深色里面板卡片与页面底色的层次比改前清楚（`surface` 比 `bg` 深一级）。
+
+### 限制
+
+- 对比稿里的“现状”列保留改前的值，是历史记录；`docs/design/directions/c-profile.html`、`c2-presence.html` 等更早的方向稿仍用旧颜色，不回头改。
+- 桌面壳截图仍来自 Chromium 打开文件，未构建 Tauri 客户端。
+- 已有助手的头像色是读取时映射，不是迁移；改回只需删掉对照表。

@@ -302,3 +302,12 @@ outputs/design-tokens-20261021/*
 !outputs/palette-20261021/
 outputs/palette-20261021/*
 !outputs/palette-20261021/*.png
+!outputs/palette-app-20261021/
+outputs/palette-app-20261021/*
+!outputs/palette-app-20261021/ia-e2e.json
+!outputs/palette-app-20261021/sweep-20261021.json
+!outputs/palette-app-20261021/tokens-shots.json
+!outputs/palette-app-20261021/app-chat-*.png
+!outputs/palette-app-20261021/app-assistant-desktop-*.png
+!outputs/palette-app-20261021/app-settings-desktop-*.png
+!outputs/palette-app-20261021/shell-*.png
