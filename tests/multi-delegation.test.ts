@@ -81,6 +81,22 @@ test('超过上限、重复点名或后半句没有点名时先问，不交办',
   expect(namedDelegation(parent('让小研整理资料，再让小会不要准备提纲'))).toHaveProperty('question');
   // A quoted sentence inside the objective is not a second handoff.
   expect(namedDelegation(parent('让小研翻译：他说，让小会核对资料'))).toEqual({ question: expect.stringContaining('冒号或引号') });
+  // The picker's own format puts a colon right after the name; that one is not part of the work.
+  expect(namedDelegation(parent('让「小研」负责：整理资料，再让「小会」负责：准备提纲'))).toEqual({
+    targets: [
+      { candidate: expect.objectContaining({ botId: researcher.botId }), objective: '整理资料' },
+      { candidate: expect.objectContaining({ botId: editor.botId }), objective: '准备提纲' },
+    ],
+  });
+  expect(namedDelegation(parent('让小研整理“周报”，再让小会准备提纲'))).toHaveProperty('question');
+  // A reported sentence or any quote style before the joiner: ask rather than split it into a second handoff.
+  for (const prompt of [
+    '让小研：他说，让小会核对资料',
+    '让小研负责：转述他说，让小会核对资料',
+    '让小研翻译「他说，让小会核对资料」',
+    '让小研翻译『他说，让小会核对资料』',
+    '让小研翻译‘他说，让小会核对资料’',
+  ]) expect(namedDelegation(parent(prompt))).toEqual({ question: expect.stringContaining('分不清') });
 });
 
 test('按用户点名的顺序逐个交办，前一个结束后下一个才能开始', () => {

@@ -30,6 +30,9 @@ const NEXT_DELEGATION = new RegExp(
 );
 const LEADING_VERB = new RegExp(`^${DELEGATION_VERB}\\s*`, 'u');
 const UNCLEAR_TARGET = '请明确每个已有 Bot 的完整名称和要交给它的任务。';
+// Before a joiner, a colon, a quote mark of whatever style or a closing speech verb may start a quoted sentence.
+const QUOTED_OR_REPORTED = /[：:“”"「」『』‘’']|(?:说|道|讲|问|告诉|转告)$/u;
+const QUOTED_CHAIN = '这句话里有冒号或引号，我分不清是要交给几个助手。请分开写，例如：让A整理纪要，再让B核对风险。';
 
 function matchTarget(kind: Command['kind'], body: string, candidates: Candidate[]): DelegationTarget | { question: string } {
   const matches: DelegationTarget[] = [];
@@ -65,10 +68,6 @@ export function namedDelegation(task: Pick<TaskRecord, 'prompt' | 'delegationCon
   const command = currentCommand(task.prompt);
   if (!command) return;
   const parts = command.body.split(NEXT_DELEGATION).map(part => part.trim()).filter(Boolean);
-  // "翻译：他说，让审核助手核对" quotes a sentence; splitting it would turn the quote into a second handoff.
-  if (parts.length > 1 && parts.slice(0, -1).some(part => /[：:“”"]/u.test(part))) {
-    return { question: '这句话里有冒号或引号，我分不清是要交给几个助手。请分开写，例如：让A整理纪要，再让B核对风险。' };
-  }
   if (parts.length > MAX_DELEGATIONS) return { question: `一次最多交给 ${MAX_DELEGATIONS} 个助手，请拆成几次发送。` };
   const targets: DelegationTarget[] = [];
   for (const [index, part] of parts.entries()) {
@@ -76,6 +75,9 @@ export function namedDelegation(task: Pick<TaskRecord, 'prompt' | 'delegationCon
       ? matchTarget(command.kind, part, task.delegationContext ?? [])
       : matchTarget('direct', part.replace(LEADING_VERB, ''), task.delegationContext ?? []);
     if ('question' in target) return target;
+    // "翻译：他说，让审核助手核对" quotes a sentence; splitting it would turn the quote into a second handoff. The
+    // colon right after a name ("让「A」负责：…") is outside the objective, so it does not count.
+    if (index < parts.length - 1 && QUOTED_OR_REPORTED.test(target.objective)) return { question: QUOTED_CHAIN };
     if (targets.some(other => other.candidate.botId === target.candidate.botId)) {
       return { question: '同一个助手一次只交一项，请把它要做的事写在一起。' };
     }
