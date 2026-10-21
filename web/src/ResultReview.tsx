@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { Deliverable } from '../../src/contracts/deliverable';
 import { api } from './api';
 import { MessageContent } from './MessageContent';
 import { compareResultLines } from './result-diff';
 import { versionLabels } from './ResultsPanel';
-import { useInertOutside } from './modal';
+import { useModal } from './modal';
 
 type ResultDetail = { deliverable: Deliverable; versions: Deliverable[]; response: string };
 type Props = { result: Deliverable; onClose: () => void; onRevise: (result: Deliverable) => void };
@@ -16,8 +16,7 @@ export function ResultReview({ result, onClose, onRevise }: Props) {
   const [before, setBefore] = useState<{ id: string; response: string }>();
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
-  const dialog = useRef<HTMLElement>(null);
-  useInertOutside(dialog);
+  const dialog = useModal();
   // useInertOutside gives focus back to the opener on close.
   useEffect(() => {
     dialog.current?.focus();

@@ -1,12 +1,11 @@
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { api } from './api';
 import { loadCreation, saveCreation, clearCreation, editCreation } from './create-intent';
 import type { BotDefinition } from '../../src/contracts/domain';
-import { useInertOutside } from './modal';
+import { useModal } from './modal';
 
 export function BotCreate({ onCreated, onClose }: { onCreated: (bot: BotDefinition) => void; onClose: () => void }) {
-  const modal = useRef<HTMLElement>(null);
-  useInertOutside(modal);
+  const modal = useModal();
   const [intent, setIntent] = useState(() => loadCreation(localStorage));
   const { name, purpose } = intent;
   const [error, setError] = useState('');
@@ -55,9 +54,10 @@ export function BotCreate({ onCreated, onClose }: { onCreated: (bot: BotDefiniti
         aria-modal="true"
         aria-labelledby="create-title"
         onKeyDown={e => {
+          if (e.key !== 'Escape') return;
           // Stopped here so the app's own Escape (closing the panel behind) does not fire as well.
-          if (e.key === 'Escape') e.stopPropagation();
-          if (e.key === 'Escape' && !busy) onClose();
+          e.stopPropagation();
+          if (!busy) onClose();
         }}
       >
         <button className="close" aria-label="关闭创建窗口" onClick={onClose} disabled={busy}>

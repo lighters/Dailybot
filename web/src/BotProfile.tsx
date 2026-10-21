@@ -2,7 +2,7 @@ import { newRequestId } from './request-id';
 import { useRef, useState } from 'react';
 import { api } from './api';
 import type { BotDefinition } from '../../src/contracts/domain';
-import { useInertOutside } from './modal';
+import { useModal } from './modal';
 export function BotProfile({
   bot,
   onUpdated,
@@ -17,8 +17,7 @@ export function BotProfile({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const copyId = useRef(newRequestId());
-  const modal = useRef<HTMLElement>(null);
-  useInertOutside(modal);
+  const modal = useModal();
   async function mutate(action: string) {
     setBusy(true);
     setError('');
@@ -57,9 +56,10 @@ export function BotProfile({
         aria-modal="true"
         aria-labelledby="profile-title"
         onKeyDown={e => {
+          if (e.key !== 'Escape') return;
           // Stopped here so the app's own Escape (closing the panel behind) does not fire as well.
-          if (e.key === 'Escape') e.stopPropagation();
-          if (e.key === 'Escape' && !busy) onClose();
+          e.stopPropagation();
+          if (!busy) onClose();
         }}
       >
         <button className="close" aria-label="关闭设置" onClick={onClose} disabled={busy}>

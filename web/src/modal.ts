@@ -1,4 +1,4 @@
-import { useEffect, useState, type RefObject } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 
 // How many open dialogs need each element inert, so the first of two dialogs to close leaves the page under the
 // second as it is. Elements that were inert before any dialog opened are never counted or touched.
@@ -8,7 +8,8 @@ const holds = new Map<Element, number>();
  * While a modal dialog is open, everything outside it is inert: Tab, clicks and screen readers stay in the dialog,
  * as aria-modal promises but browsers do not enforce. On close, focus goes back to the control that opened it.
  */
-export function useInertOutside(ref: RefObject<HTMLElement | null>) {
+export function useModal<T extends HTMLElement = HTMLElement>(): RefObject<T | null> {
+  const ref = useRef<T>(null);
   // Read on the first render, before the dialog's own autofocus moves focus inside it.
   const [opener] = useState(() => (typeof document === 'undefined' ? null : document.activeElement));
   useEffect(() => {
@@ -37,4 +38,5 @@ export function useInertOutside(ref: RefObject<HTMLElement | null>) {
       if (opener instanceof HTMLElement && opener.isConnected && !opener.closest('[inert]')) opener.focus();
     };
   }, [ref, opener]);
+  return ref;
 }

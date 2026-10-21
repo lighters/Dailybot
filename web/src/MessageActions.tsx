@@ -3,7 +3,7 @@ import { REACTION_EMOJIS } from '../../src/contracts/message-actions';
 import { Icon } from './icons';
 import { useDismiss } from './popover';
 import { copyText, type CopyState } from './TaskArtifacts';
-import { useInertOutside } from './modal';
+import { useModal } from './modal';
 
 const COPY_FEEDBACK_MS = 1500;
 const COPY_FEEDBACK: Record<CopyState, string> = { idle: '', copied: '已复制', failed: '复制失败，请长按选中' };
@@ -165,8 +165,7 @@ export function ComposerQuote({ author, content, onCancel }: ComposerQuoteProps)
 type RecallDialogProps = { busy: boolean; onConfirm: () => void; onCancel: () => void };
 
 export function RecallDialog({ busy, onConfirm, onCancel }: RecallDialogProps) {
-  const modal = useRef<HTMLElement>(null);
-  useInertOutside(modal);
+  const modal = useModal();
   useEffect(() => {
     const escape = (event: KeyboardEvent) => {
       if (event.key === 'Escape') onCancel();

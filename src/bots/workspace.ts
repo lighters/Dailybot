@@ -272,6 +272,13 @@ export class WorkspaceService {
    * so the count starts again; cancelled runs say nothing about whether the plan works and are skipped. Only the
    * assistant's latest tasks are looked at, so a plan on a very busy assistant may run longer before pausing.
    */
+  /** The plan stops itself and says why; a new revision so no admission made before the pause can still run. */
+  private pauseWith(stored: BotRoutine, reason: string) {
+    this.store.put('bot-routine', stored.id, {
+      ...stored, paused: true, lastError: reason, revision: (stored.revision ?? 1) + 1, updatedAt: new Date().toISOString(),
+    });
+  }
+
   private lastRunFailed(routine: BotRoutine): boolean {
     const last = routine.lastTaskId ? this.store.get<TaskRecord>('task', routine.lastTaskId) : undefined;
     return last?.status === 'failed' || (last?.status === 'succeeded' && !last.response?.trim());
@@ -456,27 +463,19 @@ export class WorkspaceService {
       // A run that fell due on the last day still gets its catch-up run; only a run due after the end date is dropped.
       const runsAfterEnd = !stored.nextRunAt || Date.parse(stored.nextRunAt) >= untilEnds(stored.until ?? '');
       if (!stored.deleted && !stored.paused && stored.until && now >= untilEnds(stored.until) && runsAfterEnd) {
-        this.store.put('bot-routine', stored.id, {
-          ...stored, paused: true, lastError: routineEnded(stored.until), revision: stored.revision + 1,
-          updatedAt: new Date().toISOString(),
-        });
+        this.pauseWith(stored, routineEnded(stored.until));
         continue;
       }
       // Checked on every tick, not only when a run falls due, so a daily plan stops right after its third failure; the
       // scan runs only when the plan's latest run failed.
       if (!stored.deleted && !stored.paused && this.lastRunFailed(stored) && this.failedInARow(this.normalized(stored))) {
-        this.store.put('bot-routine', stored.id, {
-          ...stored, paused: true, lastError: KEEPS_FAILING, revision: (stored.revision ?? 1) + 1,
-          updatedAt: new Date().toISOString(),
-        });
+        this.pauseWith(stored, KEEPS_FAILING);
         continue;
       }
       if (stored.deleted || stored.paused || !stored.nextRunAt || !Number.isFinite(Date.parse(stored.nextRunAt)) || Date.parse(stored.nextRunAt) > now || this.bots.get(stored.botId).status !== 'active') continue;
       // A run that cannot follow its skill would quietly do something else, so the plan stops and says why.
       if (stored.skillId && !skillActive(this.store, stored.skillId)) {
-        this.store.put('bot-routine', stored.id, {
-          ...stored, paused: true, lastError: SKILL_GONE, revision: stored.revision + 1, updatedAt: new Date().toISOString(),
-        });
+        this.pauseWith(stored, SKILL_GONE);
         continue;
       }
       const routine = this.normalized(stored);
