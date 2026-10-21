@@ -84,6 +84,7 @@ function scheduleLabel(routine: Routine) {
 // The host's own wording for a plan paused at its end date (src/bots/workspace.ts).
 const ROUTINE_ENDED_PREFIX = '已到截止日期';
 const PREVIEW_RUNS = 3;
+const RUN_NOW_HINT = '按已保存的设置马上做一次，结果发回聊天；不改变下次运行时间';
 // With the weekday: "工作日 09:00" reads clearer as 10/22周四 than as a bare date.
 const upcomingTime = (iso: string) => new Date(iso).toLocaleString('zh-CN', {
   timeZone: 'Asia/Shanghai', month: 'numeric', day: 'numeric', weekday: 'short', hour: '2-digit', minute: '2-digit',
@@ -386,6 +387,7 @@ export function BotDetails(props: BotDetailsProps) {
   // Editing a plan replaces the page, as in Grok Bot: the page itself holds no forms.
   if (addingRoutine) {
     const lastTask = editingRoutine?.lastTaskId ? tasks.find(task => task.taskId === editingRoutine.lastTaskId) : undefined;
+    const lastRunning = lastTask !== undefined && ['queued', 'running'].includes(lastTask.status);
     return (
       <>
         <div className="panel-subhead">
@@ -394,13 +396,30 @@ export function BotDetails(props: BotDetailsProps) {
         </div>
         <div className="panel-form">
           {errorBox}
-          {editingRoutine?.lastTaskId && (
+          {editingRoutine && (
             <div className="routine-last-run">
-              <span>最近运行</span>
+              <span>{editingRoutine.lastTaskId ? '最近运行' : '还没有运行过'}</span>
               {lastTask && <TaskOutcome task={lastTask} />}
-              <button disabled={!onOpenTask} onClick={() => onOpenTask?.(editingRoutine.lastTaskId!)}>
-                查看运行结果
-              </button>
+              {editingRoutine.lastTaskId && (
+                <button disabled={!onOpenTask} onClick={() => onOpenTask?.(editingRoutine.lastTaskId!)}>
+                  查看运行结果
+                </button>
+              )}
+              {editingRoutine.schedule?.kind !== 'once' && (
+                <button
+                  disabled={!active || busy || lastRunning}
+                  title={RUN_NOW_HINT}
+                  onClick={() => void mutate(async () => {
+                    const run = await api<TaskRecord>(`/api/bots/${bot.botId}/routines/${editingRoutine.id}/run`, {
+                      requestId: newRequestId(),
+                    });
+                    setEditingRoutine(current => current && { ...current, lastTaskId: run.taskId });
+                    await refresh();
+                  })}
+                >
+                  现在运行一次
+                </button>
+              )}
             </div>
           )}
             <form

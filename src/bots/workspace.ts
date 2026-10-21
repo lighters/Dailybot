@@ -27,6 +27,12 @@ const shanghaiDate = (ms: number) => new Date(ms + 8 * 3_600_000).toISOString().
 const routineEnded = (until: string) => `已到截止日期 ${until}，计划已自动暂停`;
 const ONCE_HAS_NO_END = '一次性计划只运行一次，不需要截止日期';
 const SKILL_GONE = '计划指定的技能已归档或不存在，计划已暂停；请换一个技能或去掉后再恢复';
+const RUN_NOW_SKILL_GONE = '计划指定的技能已归档或不存在，请换一个技能或去掉后再运行';
+const RUN_NOW_BUDGET = '今天的真实模型请求已用到上限，计划没有运行';
+// A one-time plan's latest run is its one run; a manual run would read as that run having happened.
+const RUN_NOW_ONCE = '一次性计划会在设定的时间运行，不能提前手动运行';
+// Two runs side by side would leave the next "有变化才提醒" run without a finished result to compare against.
+const RUN_NOW_BUSY = '这个计划上一次运行还没结束，结束后再运行';
 function validatedSkill(store: ProductStore, value: unknown): string | undefined {
   if (value === undefined || value === null) return undefined;
   if (typeof value !== 'string' || store.get<Skill>('skill', value)?.status !== 'active') throw new AppError('技能不存在或已归档', 404);
@@ -237,6 +243,40 @@ export class WorkspaceService {
     if (!paused && !nextRunAt) throw new AppError('一次性任务时间已过，请修改时间后再恢复');
     const next = { ...record, paused, nextRunAt, revision: record.revision + 1, updatedAt: new Date().toISOString() };
     this.store.put('bot-routine', id, next); return next;
+  }
+  /**
+   * 运行一次: the plan's task, admitted now through the same path as a due run (skill, source, change baseline), and
+   * kept as the plan's latest run. The schedule, its revision and a pause are left as they are.
+   */
+  runRoutineNow(botId: string, id: string, requestId: string): TaskRecord {
+    const request = text(requestId, '请求标识', 160);
+    const routine = this.routine(botId, id);
+    return this.tasks.send(botId, routine.prompt, `routine-now:${routine.id}:${request}`, {
+      // Checked at first admission only, so a retry of an admitted request gets that task back.
+      guard: () => {
+        this.requireActive(botId);
+        if (routine.schedule?.kind === 'once') throw new AppError(RUN_NOW_ONCE, 409);
+        if (routine.skillId && !skillActive(this.store, routine.skillId)) throw new AppError(RUN_NOW_SKILL_GONE, 409);
+        const last = routine.lastTaskId ? this.store.get<TaskRecord>('task', routine.lastTaskId) : undefined;
+        if (last && ['queued', 'running'].includes(last.status)) throw new AppError(RUN_NOW_BUSY, 409);
+        const live = this.isLive() || readLegacySelection(this.store)?.mode === 'chatgpt';
+        if (live && todayLiveCalls(this.store, Date.now()) >= readBudgetSettings(this.store).dailyLiveRequests) {
+          throw new AppError(RUN_NOW_BUDGET, 429);
+        }
+      },
+      origin: 'routine',
+      routineExecution: {
+        routineId: routine.id, routineName: routine.name, scheduledAt: new Date().toISOString(), revision: routine.revision,
+        manual: true,
+        ...(routine.notifyOnlyOnChange ? { onlyChanges: true } : {}), ...(routine.skillId ? { skillId: routine.skillId } : {}),
+      },
+      onAdmitted: task => {
+        const stored = this.store.get<BotRoutine>('bot-routine', routine.id);
+        if (stored && !stored.deleted) {
+          this.store.put('bot-routine', routine.id, { ...stored, lastTaskId: task.taskId, updatedAt: new Date().toISOString() });
+        }
+      },
+    });
   }
   setRoutine(botId: string, id: string, paused: boolean) { return this.store.transaction(() => this.stateInternal(botId, id, paused)); }
   private deleteInternal(botId: string, id: string, expectedRevision?: number) {

@@ -80,7 +80,8 @@
   font-size:11px;
   color:var(--text-3);
 }
-.routine-last-run>button{font-size:11px;margin-left:auto;border-color:var(--accent-line);color:var(--accent-text)}
+.routine-last-run>button{font-size:11px;border-color:var(--accent-line);color:var(--accent-text)}
+.routine-last-run>button:first-of-type{margin-left:auto}
 .routine-last-run .task-outcome{font-size:11px}
 .details-entry .routine-execution{margin:9px 0 6px}
 .library-file-input{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden;pointer-events:none}

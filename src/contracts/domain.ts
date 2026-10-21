@@ -83,6 +83,8 @@ export interface TaskRecord {
     onlyChanges?: boolean;
     /** The skill the plan follows; its frozen copy is in skillSnapshot. */
     skillId?: string;
+    /** 运行一次: the user ran it now; the schedule did not move. */
+    manual?: true;
   };
   /** Skills enabled for the assistant, frozen at admission (R2-05); the model reads a body through use_skill. */
   skillSnapshot?: SkillSnapshotItem[];

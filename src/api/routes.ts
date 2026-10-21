@@ -576,6 +576,12 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
       skillId: { type: 'string', minLength: 1, maxLength: SKILL_ID_MAX },
     },
   } } }, async (request, reply) => reply.code(201).send(app.workspace.createRoutine(request.params.id, request.body)));
+  server.post<{ Params: { id: string; routineId: string }; Body: { requestId: string } }>('/api/bots/:id/routines/:routineId/run', {
+    schema: { body: { type: 'object', additionalProperties: false, required: ['requestId'], properties: { requestId } } },
+  }, async (request, reply) => {
+    const task = app.workspace.runRoutineNow(request.params.id, request.params.routineId, request.body.requestId);
+    return reply.code(202).send(presentTask(task));
+  });
   server.post<{ Params: { id: string; routineId: string }; Body: { paused: boolean } }>('/api/bots/:id/routines/:routineId/state', { schema: { body: {
     type: 'object', additionalProperties: false, required: ['paused'], properties: { paused: { type: 'boolean' } },
   } } }, async request => app.workspace.setRoutine(request.params.id, request.params.routineId, request.body.paused));

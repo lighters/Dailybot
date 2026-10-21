@@ -1,7 +1,7 @@
 import { createElement } from 'react';
 import type { TaskRecord } from '../../src/contracts/domain';
 export type PresentedTask = TaskRecord & {
-  routineExecution?: { routineId: string; routineName: string; scheduledAt: string; revision: number };
+  routineExecution?: { routineId: string; routineName: string; scheduledAt: string; revision: number; manual?: true };
   recoveredAt?: string;
   replyStatus?: 'retrying' | 'succeeded' | 'failed';
   replyRetryOf?: string;
@@ -71,7 +71,9 @@ export function taskDisplayPrompt(task: PresentedTask): string {
 }
 
 export function scheduledExecutionLabel(task: PresentedTask): string | undefined {
-  return task.origin === 'routine' || task.routineExecution ? `定时任务 · ${task.routineExecution?.routineName ?? '例行任务'}` : undefined;
+  if (task.origin !== 'routine' && !task.routineExecution) return undefined;
+  const name = task.routineExecution?.routineName ?? '例行任务';
+  return task.routineExecution?.manual ? `手动运行 · ${name}` : `定时任务 · ${name}`;
 }
 function scheduledLabel(iso: string): string {
   return new Date(iso).toLocaleString('zh-CN', {
@@ -91,7 +93,7 @@ export function RoutineExecution({ task, showLabel = true }: { task: PresentedTa
       createElement(
         'time',
         { dateTime: execution.scheduledAt },
-        `计划执行 ${scheduledLabel(execution.scheduledAt)} · 上海时间`,
+        `${execution.manual ? '运行于' : '计划执行'} ${scheduledLabel(execution.scheduledAt)} · 上海时间`,
       ),
     task.recoveredAt && createElement('span', { className: 'routine-recovered' }, '重启后已恢复'),
   );
