@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>右栏只有一个面板 · 2026-10-21</title>
+<title>顶栏只留助手身份 · 2026-10-21</title>
 <style>
   :root { --bg: #fbfaf7; --card: #fff; --text: #292b2e; --muted: #73767a; --line: #e7e5e0; --accent: #168a83; }
   @media (prefers-color-scheme: dark) {
@@ -30,29 +30,28 @@
 <body>
 <main>
   <div class="eyebrow">Dailybot 更新 · 2026-10-21</div>
-  <h1>右栏只有一个面板</h1>
-  <p class="lead">顶栏右侧是四个入口：成果、计划、资料、详情。点哪个，右栏就显示哪个；再点一次收起。没有第二个抽屉，面板里也没有第二层页签。</p>
+  <h1>顶栏只留助手身份</h1>
+  <p class="lead">聊天顶栏只有助手的头像、名字和职责，像一张联系人名片：点它打开这个助手的详情页。成果和计划结果搬到左栏。右栏只有一个面板，没有抽屉，也没有页签。</p>
 
   <section>
     <h2>改了什么</h2>
     <ul>
-      <li>去掉顶栏的详情图标——它和“计划”打开的是同一个面板。助手名称仍然可以点开“详情”。</li>
-      <li>“记录”入口去掉：工作记录并入“详情”最下方；“计划结果”收件箱放在“计划”里的例行任务下面。</li>
-      <li>“计划”打开的面板就叫“计划”（原来叫“概览”）；“资料”“成果”“详情”也都与面板标题同名。</li>
-      <li>“详情”里的“电脑”状态并入同一页，不再是页签；编辑助手的按钮只在“详情”右上。</li>
-      <li>手机上面板在顶栏之下全宽显示，顶栏入口仍可见，可以直接切换。</li>
+      <li>顶栏不再有任何按钮：昨天的“成果 / 计划 / 资料 / 记录”入口和详情图标都去掉了。</li>
+      <li>点名字打开“助手详情”，一页看完：计划（例行任务开关）→ 资料（最近 3 条）→ 能力（读网页开关、可用能力、技能、连接、记忆、电脑）→ 最近运行。长列表点“全部”或那一行进子页，左上有返回。</li>
+      <li>成果和计划结果是所有助手共用的，放在左栏“新建助手”下面的“成果”里；有没看的计划结果时图标带圆点。</li>
+      <li>手机上顶栏只有菜单和名字；详情页在顶栏之下全宽显示，“成果”在菜单里。</li>
     </ul>
     <figure class="pair">
-      <div><img src="../outputs/one-panel-20261021/header-before-desktop.png" alt="改动前的顶栏：四个文字入口旁还有一个详情图标"><figcaption>改动前（1280px）：文字入口旁多一个详情图标</figcaption></div>
-      <div><img src="../outputs/one-panel-20261021/header-after-desktop.png" alt="改动后的顶栏：成果、计划、资料、详情四个入口"><figcaption>改动后（1280px）：四个入口，没有图标</figcaption></div>
+      <div><img src="../outputs/one-panel-20261021/header-before-desktop.png" alt="改动前的顶栏：四个文字入口旁还有一个详情图标"><figcaption>昨天（1280px）：文字入口旁多一个详情图标</figcaption></div>
+      <div><img src="../outputs/direction-c-20261021/ia-header-desktop.png" alt="改动后的顶栏：只有助手头像、名字和职责"><figcaption>现在（1280px）：只有助手身份</figcaption></div>
     </figure>
     <figure class="pair">
-      <div><img src="../outputs/one-panel-20261021/panel-before-计划-desktop.png" alt="改动前点“计划”打开的是带概览/资料/电脑页签的详情面板"><figcaption>改动前：点“计划”打开“概览”页签</figcaption></div>
-      <div><img src="../outputs/one-panel-20261021/ia-计划-desktop.png" alt="改动后点“计划”打开标题为“计划”的面板：例行任务和计划结果"><figcaption>改动后：面板标题就是“计划”</figcaption></div>
+      <div><img src="../outputs/direction-c-20261021/ia-助手详情-desktop.png" alt="点名字打开的助手详情页"><figcaption>点名字：助手详情一页</figcaption></div>
+      <div><img src="../outputs/direction-c-20261021/ia-成果-desktop.png" alt="左栏“成果”打开的面板：计划结果和已保存的成果"><figcaption>左栏“成果”：计划结果 + 已保存</figcaption></div>
     </figure>
     <figure class="pair">
-      <div><img src="../outputs/one-panel-20261021/ia-详情-desktop.png" alt="改动后的详情面板"><figcaption>改动后：“详情”含能力、技能、记忆、电脑与工作记录</figcaption></div>
-      <div><img src="../outputs/one-panel-20261021/ia-计划-phone.png" alt="手机上的计划面板"><figcaption>375px：面板在顶栏之下</figcaption></div>
+      <div><img src="../outputs/direction-c-20261021/ia-记忆-desktop.png" alt="记忆子页，左上有返回"><figcaption>子页：记忆，左上返回详情</figcaption></div>
+      <div><img src="../outputs/direction-c-20261021/ia-助手详情-phone.png" alt="手机上的助手详情"><figcaption>375px：助手详情</figcaption></div>
     </figure>
   </section>
 
@@ -62,8 +61,9 @@
       <li>10-20 夜间把新入口加到顶栏时保留了旧图标和旧抽屉，自动检查只测“点了有没有打开”，没有人看整屏。</li>
       <li>现在入口和面板是同一份清单，并有三条规则：一个去处只有一个入口、入口名等于面板标题、右栏只有一个面板。单元测试与浏览器检查都按这份清单核对，不通过不能提交。</li>
       <li>每次界面改动要在 1280 / 1920 / 375 三个宽度看截图并写进验收记录；等你确认视觉的改版只做在分支上，不发布。</li>
+      <li>白天先收敛成四个文字入口，你仍觉得顶栏像工具栏；参考 Grok Bot、Cue、Muse 之后改成现在的样子：顶栏只留身份，成果进左栏。</li>
     </ul>
-    <p class="meta">验收记录：<a href="../docs/operations/one-panel-acceptance.md">docs/operations/one-panel-acceptance.md</a>；截图来自隔离数据目录与模拟模型，不是真实对话。</p>
+    <p class="meta">验收记录：<a href="../docs/operations/direction-c-acceptance.md">docs/operations/direction-c-acceptance.md</a>（前一版 <a href="../docs/operations/one-panel-acceptance.md">one-panel-acceptance.md</a>）；截图来自隔离数据目录与模拟模型，不是真实对话。</p>
   </section>
 </main>
 </body>

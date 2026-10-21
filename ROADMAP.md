@@ -28,7 +28,7 @@
 | 复制与撤回消息 | 已验证（浏览器渲染、Faux） | 你发出的消息可撤回（停止进行中的任务，之后的历史与摘要不再包含它和它的回复，已执行操作不撤销），消息可复制；[验收](docs/operations/message-recall-acceptance.md)。 |
 | 设置与助手侧栏 | 已验证（浏览器渲染） | 参考 Grok Bot 的设置窗口（通用 / 电脑 / 用量与预算 / 更新）与助手侧栏（卡片行、例行任务开关、资料按时间分组、电脑状态）；[验收](docs/operations/side-panel-settings-acceptance.md)。客户端 ⌘, 与更新链接未在已安装客户端上操作。 |
 | 对话优先界面与深色 | 已验证（浏览器渲染） | 无入门弹窗、模型状态三处、账户菜单、单一输入框、深色与动效；[改版验收](docs/operations/ui-redesign-acceptance.md)。Mac 客户端与实体手机未操作。 |
-| 单一右栏与入口清单 | 已验证（浏览器渲染） | 顶栏“成果 / 计划 / 资料 / 详情”四个入口对应右栏唯一面板的四个区块，入口名即面板标题，面板内无页签；工作记录并入详情底部。规则见 Design.md「入口清单」，`tests/navigation.test.ts` 与 `scripts/e2e/e2e-ia.mjs` 核对；[验收](docs/operations/one-panel-acceptance.md)。第二版视觉待用户确认。 |
+| 单一右栏与入口清单 | 已验证（浏览器渲染） | 方向 C：顶栏只有助手身份，点名字打开一页式“助手详情”（计划、资料、能力、最近运行，长列表进子页）；跨助手的“成果 + 计划结果”在左栏，与新建 / 展开 / 账户并列；右栏只有一个面板、无页签。规则见 Design.md「入口清单」，`tests/navigation.test.ts` 与 `scripts/e2e/e2e-ia.mjs` 核对；[验收](docs/operations/direction-c-acceptance.md)（前一版 [单一面板验收](docs/operations/one-panel-acceptance.md)）。第二版视觉 token 待用户确认。 |
 | 多 Bot、证据与结构化成果 | 离线扩展 | `openWorkApplication` 的 Gateway/Evidence、Delegation、Meeting/Artifact；[离线验收](docs/operations/parallel-work.md)。主宿主使用 `openApplication`，不能把两条路径混为已接通。 |
 | 登录并操作应用 | 部分验证：GitHub / Gitee 连接器 | 内置连接器插件框架：个人令牌（只在本机填写、与模型授权分开保存）、按助手授权仓库、读取 issue/PR/提交，新建 issue 与评论必须经确认卡并按外部动作协议发送（意图先存、标记读回、结果不确定不重发）；GitHub 真实模型读写已验收，Gitee 只有离线证据；[连接器验收](docs/operations/connector-plugins-acceptance.md)。日历、文档、邮件、飞书、企业微信、Notion 未接入。 |
 | 向用户提问 | 已验证（Faux / 浏览器） | 助手缺信息时发提问卡（选择题 / 填空），回答后按原请求继续，回答只作数据、不授权；一轮要么执行要么提问；停止/撤回即失效，强杀后不重复出卡；[提问卡验收](docs/operations/question-card-acceptance.md)。真实模型待验收。 |
