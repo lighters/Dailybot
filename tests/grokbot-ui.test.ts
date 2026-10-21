@@ -129,7 +129,8 @@ describe('main assistant delegation presentation', () => {
     const html = renderToStaticMarkup(createElement(DelegationCard, { task: parent, receipt, child, onOpenBot() {} }));
     expect(html).toContain('成果已保存'); expect(html).toContain('材料摘要');
     // Several cards sit under one message, so each disclosure names its assistant.
-    expect(html).toContain(`查看 ${specialist.name} 的成果`); expect(html).toContain('/api/tasks/child/artifact'); expect(html).not.toContain('主助手已汇总');
+    expect(html).toContain(`查看 ${specialist.name} 的成果`);
+    expect(html).toContain('/api/tasks/child/artifact'); expect(html).not.toContain('主助手已汇总');
     const picker = renderToStaticMarkup(createElement(DelegationPicker, { bots: [specialist], draft: '整理材料目标', busy: false, async onSend() { return true; }, onClose() {} }));
     expect(picker).toContain('整理材料目标'); expect(picker).toContain('资料助手'); expect(picker).toContain('aria-label="交给专业 Bot"'); expect(picker).toContain('只分享本轮资料快照，不发送整段聊天');
   });
