@@ -298,7 +298,25 @@ export function pruneSnapshots(root: string, keep: number): void {
   }
 }
 
+/**
+ * Electron's fs presents an app bundle's app.asar as a directory; copying or removing a bundle must see the plain
+ * file, or the copy recurses into the archive and fails. A no-op outside Electron (the unit tests).
+ */
+function withoutAsar<T>(action: () => T): T {
+  const previous = process.noAsar;
+  process.noAsar = true;
+  try {
+    return action();
+  } finally {
+    process.noAsar = previous;
+  }
+}
+
 export function savePreviousApp(bundle: string, root: string): void {
+  withoutAsar(() => copyPreviousApp(bundle, root));
+}
+
+function copyPreviousApp(bundle: string, root: string): void {
   const folder = join(root, PREVIOUS_APP_DIR);
   mkdirSync(folder, { recursive: true });
   const partial = join(folder, `${PARTIAL_PREFIX}${APP_BUNDLE}`);
@@ -327,6 +345,10 @@ function attempt(action: () => void): boolean {
  * renames, so a failed copy leaves the current bundle untouched. The saved copy stays for a manual restore.
  */
 export function restorePreviousApp(root: string, bundle: string, now: string): void {
+  withoutAsar(() => swapInPreviousApp(root, bundle, now));
+}
+
+function swapInPreviousApp(root: string, bundle: string, now: string): void {
   const saved = join(root, PREVIOUS_APP_DIR, APP_BUNDLE);
   if (!existsSync(saved) || !statSync(saved).isDirectory()) {
     throw new Error('no saved previous app to restore');
