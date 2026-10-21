@@ -488,6 +488,8 @@ button:hover:not(:disabled){background-color:var(--surface-2)}
 .simulation-strip>span:nth-child(2){flex:1}
 .simulation-strip .mode-dot{width:7px;height:7px;flex-shrink:0}
 .simulation-strip button{font-size:var(--font-footnote);font-weight:600;color:var(--warn-text)}
+/* WCAG 2.5.8: at least 24px to tap; the negative margin keeps the strip's height. */
+.simulation-strip button{min-height:24px;margin:-2px 0}
 .archived-notice{font-size:12px;color:var(--text-3);padding:20px;background:var(--surface-2);border-radius:12px;line-height:1.8}
 .archived-notice button{margin-left:10px;text-decoration:underline}
 .mobile-menu{display:none}
