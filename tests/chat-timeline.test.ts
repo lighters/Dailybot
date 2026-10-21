@@ -150,6 +150,13 @@ describe('failed task after a resend', () => {
     expect(html).not.toContain('编辑后重发');
     const other = task({ taskId: 'other', status: 'succeeded', prompt: '别的事', createdAt: '2026-10-17T01:05:00Z' });
     expect(render([asked], [failed, other])).toContain('编辑后重发');
+    // A plan's next run carries the same words but was not sent by the user: the older failure just says it did not
+    // finish, and only the newest failure keeps the buttons.
+    const nextRun = task({ taskId: 'next', status: 'succeeded', prompt: '整理会议纪要', createdAt: '2026-10-17T02:00:00Z', origin: 'routine' });
+    const planned = render([asked], [failed, nextRun]);
+    expect(planned).toContain('这次没有完成。');
+    expect(planned).not.toContain('已重新发送');
+    expect(planned).not.toContain('编辑后重发');
   });
 });
 
