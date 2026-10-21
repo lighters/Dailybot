@@ -5,12 +5,12 @@ import { join } from 'node:path';
 const { chromium } = createRequire(import.meta.url)(process.env.DAILYBOT_E2E_PLAYWRIGHT ?? 'playwright-core');
 
 // Design-token evidence: the app on a seeded isolated host at 1280 / 1920 / 375 in light and dark (chat, the assistant
-// page, settings), and the Mac client's three local pages (desktop/ui) in light and dark straight from the file system.
+// page, settings), and the Mac client's three local pages (desktop/electron/ui) in light and dark straight from the file system.
 // Run it on the build before and after a token change and compare the files: the web shots must not differ.
 // Usage: node scripts/e2e/shots-tokens.mjs <out dir>
 const outDir = process.argv[2];
 const base = process.env.DAILYBOT_E2E_BASE ?? 'http://127.0.0.1:4391';
-const uiDir = new URL('../../desktop/ui/', import.meta.url);
+const uiDir = new URL('../../desktop/electron/ui/', import.meta.url);
 mkdirSync(outDir, { recursive: true });
 const browser = await chromium.launch({ executablePath: process.env.DAILYBOT_E2E_CHROME });
 const report = { base, shots: [], errors: {} };

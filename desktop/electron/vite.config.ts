@@ -7,7 +7,7 @@ export default defineConfig({
     emptyOutDir: true,
     target: 'node24',
     rollupOptions: {
-      input: { main: 'desktop/electron/src/main.ts' },
+      input: { main: 'desktop/electron/src/main.ts', preload: 'desktop/electron/src/preload.ts' },
       external: ['electron'],
       output: { format: 'cjs', entryFileNames: '[name].cjs' },
     },

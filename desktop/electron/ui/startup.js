@@ -10,7 +10,7 @@ const TITLES = {
 const LOGS_PREFIX = '日志目录：';
 const UNREACHABLE = '无法读取启动状态';
 
-const invoke = window.__TAURI__.core.invoke;
+const invoke = window.dailybotShell.invoke;
 const byId = (id) => document.getElementById(id);
 
 function show(id, text) {

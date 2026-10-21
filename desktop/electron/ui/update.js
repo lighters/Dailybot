@@ -25,7 +25,7 @@ const NOTE_CANCELLING = '正在取消，下载会在片刻内停止…';
 const NOTE_CANCEL_REFUSED = '下载刚好完成，已开始校验，不能再取消。';
 const UNREACHABLE = '无法读取更新进度';
 
-const invoke = window.__TAURI__.core.invoke;
+const invoke = window.dailybotShell.invoke;
 const byId = (id) => document.getElementById(id);
 // The shell's answer to the last cancel press: 'accepted', 'refused' or null.
 let cancelAnswer = null;

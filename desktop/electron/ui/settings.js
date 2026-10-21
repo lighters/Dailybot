@@ -4,7 +4,7 @@ const NOT_CONFIGURED = '未设置';
 const READ_FAILED = '无法读取令牌状态';
 const EMPTY_TOKEN = '请先粘贴令牌';
 
-const invoke = window.__TAURI__.core.invoke;
+const invoke = window.dailybotShell.invoke;
 const byId = (id) => document.getElementById(id);
 
 function render(configured) {

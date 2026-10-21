@@ -1,7 +1,7 @@
 // The update prompt: shows what the shell found and sends back the answer. Closing the window counts as "稍后".
 const SUB_STOPS = '更新时后台服务会短暂停止';
 
-const invoke = window.__TAURI__.core.invoke;
+const invoke = window.dailybotShell.invoke;
 const byId = (id) => document.getElementById(id);
 
 function item(highlight) {
