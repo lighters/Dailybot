@@ -3,6 +3,7 @@ import { AppError, taskDelegations, text, type ActionProposal, type TaskRecord }
 import {
   QUESTION_ANSWER_MAX,
   QUESTION_ID_MAX,
+  QUESTION_KIND,
   QUESTION_MAX_ITEMS,
   QUESTION_MAX_OPTIONS,
   QUESTION_OPTION_MAX,
@@ -16,7 +17,6 @@ import {
 import type { ProductStore } from '../storage/product-store.js';
 import type { TaskService } from './service.js';
 
-export const QUESTION_KIND = 'user-question';
 const KIND = QUESTION_KIND;
 // Secrets go through the masked settings forms, never through a card whose answer lands in the chat.
 const SECRET_REQUEST = /密码|密钥|口令|验证码|令牌|token|api ?key|secret|password/iu;

@@ -4,6 +4,7 @@ import { dirname, join } from 'node:path';
 import type { BotActivity, ChatMessage, LiveOutcome } from '../contracts/domain.js';
 import { AppError } from '../contracts/domain.js';
 import type { ProductEvent, ProductEventType } from '../contracts/events.js';
+import { QUESTION_KIND } from '../contracts/questions.js';
 import { migrateProductStore, type MigrationStep } from './migrations.js';
 
 export interface ProductStoreOptions {
@@ -288,7 +289,7 @@ export class ProductStore {
         taskId,
         data: { status: val.status },
       });
-    } else if (kind === 'user-question') {
+    } else if (kind === QUESTION_KIND) {
       this.appendEvent({
         type: 'question.updated',
         botId,

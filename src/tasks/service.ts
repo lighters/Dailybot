@@ -32,9 +32,8 @@ import type { SummaryService } from '../bots/summary.js';
 import type { DeliverableService } from './deliverables.js';
 import type { ProposalService } from './proposals.js';
 import { MEMORY_MAX_CHARACTERS, memoryIntent } from '../contracts/memory.js';
-import type { UserAnswers, UserQuestion } from '../contracts/questions.js';
+import { QUESTION_KIND, type UserAnswers, type UserQuestion } from '../contracts/questions.js';
 
-const QUESTION_KIND = 'user-question';
 const CONVERSATION_HITS = 8;
 const SNIPPET_BEFORE = 60;
 const SNIPPET_AFTER = 140;

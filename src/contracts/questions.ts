@@ -1,4 +1,6 @@
 /** A question card: the bot asks for something it needs before it can go on, the user answers in the card. */
+/** The record kind of a question card; storage also uses it to publish card events. */
+export const QUESTION_KIND = 'user-question';
 export const QUESTION_MAX_ITEMS = 3;
 export const QUESTION_MAX_OPTIONS = 6;
 export const QUESTION_TITLE_MAX = 60;
