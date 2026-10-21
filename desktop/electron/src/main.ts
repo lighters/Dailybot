@@ -8,7 +8,7 @@ import { Notification, app, dialog, ipcMain, session } from 'electron';
 import { ServiceError, type ServiceManager } from '../../../src/service/manager';
 import { NOTIFICATION_SETTINGS_URL, type ClientAction } from './client-links';
 import { hostErrorText, probeHealth, sameInstall, serviceManager, waitHealthy, type HealthSummary } from './host';
-import { answerPromptArgs, commandAllowed, saveTokenArgs } from './ipc';
+import { answerPromptArgs, commandAllowed, commandErrorText, saveTokenArgs } from './ipc';
 import { startNotifications, type Delivery, type NotificationDeps, type Notifier } from './notifications';
 import { decideStartup, runStartup, type HostState, type StartupPorts } from './startup';
 import { clearToken, loadToken, saveToken, tokenConfigured } from './token';
@@ -51,7 +51,6 @@ const TAKEOVER_MESSAGE = '后台服务目前由仓库托管。将改由客户端
 const TAKEOVER_ACCEPT = '由客户端托管';
 const TAKEOVER_DECLINE = '退出';
 const NOT_ALLOWED = '不允许的命令';
-const COMMAND_FAILED = '命令没有完成';
 const CHECKING = '正在检查后台服务…';
 const RELAUNCH_FAILED_LOG = 'the previous version could not be opened';
 const UPDATE_ACTION_FAILED_LOG = 'an update action stopped with an unexpected error';
@@ -297,15 +296,15 @@ function start(): void {
         throw new Error(NOT_ALLOWED);
     }
   };
-  // The sender is checked before anything runs. Command errors come back as values so the page shows their
-  // text as it did under Tauri, without Electron's "Error invoking remote method" wrapper.
+  // The sender is checked before anything runs. Command errors come back as values so the page shows the shell's
+  // fixed text without Electron's "Error invoking remote method" wrapper; other errors read as a fixed retry line.
   ipcMain.handle(CHANNEL, async (event, command: unknown, args: unknown) => {
     const sender = event.senderFrame?.url ?? '';
     if (typeof command !== 'string' || !commandAllowed(command, sender, uiRoot)) throw new Error(NOT_ALLOWED);
     try {
       return { ok: true, value: await runCommand(command, args) };
     } catch (error) {
-      return { ok: false, error: error instanceof Error ? error.message : COMMAND_FAILED };
+      return { ok: false, error: commandErrorText(error) };
     }
   });
 

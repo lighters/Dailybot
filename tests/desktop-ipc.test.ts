@@ -1,7 +1,15 @@
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { PAGE_COMMANDS, answerPromptArgs, commandAllowed, saveTokenArgs, type LocalPage } from '../desktop/electron/src/ipc';
+import {
+  PAGE_COMMANDS,
+  answerPromptArgs,
+  commandAllowed,
+  commandErrorText,
+  saveTokenArgs,
+  type LocalPage,
+} from '../desktop/electron/src/ipc';
+import { EMPTY_TOKEN, WRITE_FAILED } from '../desktop/electron/src/token';
 
 const uiRoot = '/Applications/Dailybot.app/Contents/Resources/app.asar/ui';
 const pageUrl = (page: string, root = uiRoot): string => pathToFileURL(join(root, page)).href;
@@ -55,5 +63,27 @@ describe('command arguments', () => {
     expect(answerPromptArgs({ accept: false })).toBe(false);
     expect(() => answerPromptArgs({ accept: 'yes' })).toThrow();
     expect(() => answerPromptArgs(undefined)).toThrow();
+  });
+});
+
+describe('command error text', () => {
+  const GENERIC = '操作没有完成，请重试';
+
+  it("passes on only the shell's own fixed messages", () => {
+    expect(commandErrorText(new Error(EMPTY_TOKEN))).toBe(EMPTY_TOKEN);
+    expect(commandErrorText(new Error(WRITE_FAILED))).toBe(WRITE_FAILED);
+    let badArguments: unknown = null;
+    try {
+      saveTokenArgs(null);
+    } catch (error) {
+      badArguments = error;
+    }
+    expect(commandErrorText(badArguments)).toBe('命令参数无效');
+  });
+
+  it('replaces any other error with the fixed retry text', () => {
+    expect(commandErrorText(new Error("EACCES: permission denied, open '/Users/x/Library/token'"))).toBe(GENERIC);
+    expect(commandErrorText('a thrown string')).toBe(GENERIC);
+    expect(commandErrorText(undefined)).toBe(GENERIC);
   });
 });

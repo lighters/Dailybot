@@ -2,6 +2,7 @@
 // no preload, so this is the second fence: a command is served only to the one local page that needs it.
 import { basename, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { EMPTY_TOKEN, WRITE_FAILED } from './token';
 
 export type LocalPage = 'index.html' | 'settings.html' | 'update.html' | 'prompt.html';
 
@@ -14,6 +15,9 @@ export const PAGE_COMMANDS: Record<LocalPage, readonly string[]> = {
 
 const FILE_PROTOCOL = 'file:';
 const BAD_ARGUMENTS = '命令参数无效';
+const COMMAND_FAILED = '操作没有完成，请重试';
+// Written by the shell itself and safe to show; any other error may carry a local path or the token.
+const SHOWN_ERRORS: ReadonlySet<string> = new Set([EMPTY_TOKEN, WRITE_FAILED, BAD_ARGUMENTS]);
 
 function isLocalPage(name: string): name is LocalPage {
   return Object.hasOwn(PAGE_COMMANDS, name);
@@ -46,4 +50,9 @@ export function saveTokenArgs(args: unknown): string {
 export function answerPromptArgs(args: unknown): boolean {
   if (!isRecord(args) || typeof args.accept !== 'boolean') throw new Error(BAD_ARGUMENTS);
   return args.accept;
+}
+
+/** The text a local page gets for a failed command. */
+export function commandErrorText(error: unknown): string {
+  return error instanceof Error && SHOWN_ERRORS.has(error.message) ? error.message : COMMAND_FAILED;
 }
