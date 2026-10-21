@@ -1,5 +1,5 @@
 // The update flow on the running app: check the release feed, keep the status line, prompt, apply and report.
-// Ported from refresh/prompt/report_apply_failure/show_result in desktop/src-tauri/src/updater.rs; windows, tray
+// Ported from refresh/prompt/report_apply_failure/show_result in the removed Tauri shell's updater.rs; windows, tray
 // and dialogs sit behind the UpdateUi port.
 import { hostErrorText } from '../host';
 import { applyUpdate, type ApplyHost, type ApplyOutcome, type ApplyPlan, type Updater } from './apply';

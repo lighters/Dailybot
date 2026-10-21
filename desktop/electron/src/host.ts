@@ -1,5 +1,5 @@
 // Health checks and the ServiceManager the Electron main process drives directly, ported from
-// desktop/src-tauri/src/host.rs. The Tauri client ran the service CLI and parsed its JSON; here the manager is called.
+// the removed Tauri shell's host.rs. The Tauri client ran the service CLI and parsed its JSON; here the manager is called.
 import { appendFileSync, mkdirSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 import { ServiceError, ServiceManager, type ServiceDeps } from '../../../src/service/manager';

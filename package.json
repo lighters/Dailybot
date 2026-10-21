@@ -24,7 +24,6 @@
     "payload": "node --import tsx scripts/package-payload.ts",
     "release": "node --import tsx scripts/release.ts",
     "tokens": "node --import tsx scripts/sync-tokens.ts",
-    "tauri": "tauri",
     "desktop:build": "vite build -c desktop/electron/vite.config.ts",
     "desktop:dev": "pnpm desktop:build && electron desktop/electron/app"
   },

@@ -1,4 +1,4 @@
-// Menu bar entry and app menu, ported from desktop/src-tauri/src/tray.rs: host state, version, update status and
+// Menu bar entry and app menu, ported from the removed Tauri shell's tray.rs: host state, version, update status and
 // checks, logs, uninstalling the background service and quitting. The update entries are also in the app menu,
 // since a menu bar icon can sit behind the notch. Quitting only closes the client; the launchd host keeps running.
 import { spawn } from 'node:child_process';

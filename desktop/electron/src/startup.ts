@@ -1,4 +1,4 @@
-// The startup decision and flow, ported from desktop/src-tauri/src/startup.rs and decide_startup in host.rs.
+// The startup decision and flow, ported from the removed Tauri shell's startup.rs and decide_startup in host.rs.
 // Everything the flow touches (service manager, dialogs, windows, tray) arrives through StartupPorts.
 import { join } from 'node:path';
 import type { ServiceManager, ServiceStatus } from '../../../src/service/manager';

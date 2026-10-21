@@ -1,4 +1,4 @@
-// File-system side of the update flow, ported from desktop/src-tauri/src/update_state.rs: data snapshots,
+// File-system side of the update flow, ported from the removed Tauri shell's update_state.rs: data snapshots,
 // the previous-app copy, the pending-update marker and the decision taken when the app starts after an update.
 // File names and JSON fields must stay identical to the Tauri client so either can take over the other's records.
 import {

@@ -1,4 +1,4 @@
-// Delivers plan results from the local host as system notifications, ported from desktop/src-tauri/src/notifications.rs.
+// Delivers plan results from the local host as system notifications, ported from the removed Tauri shell's notifications.rs.
 // The host keeps the facts (pending, sent, failed, seen); this side reports, claims, shows and answers. The host hands
 // a claim out once, so a crash between showing and answering can lose the answer but never repeats a notification.
 import type { HealthSummary } from './host';

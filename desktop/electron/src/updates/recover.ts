@@ -1,5 +1,5 @@
 // Startup confirmation and rollback of an installed update, ported from recover/confirm/roll_back in
-// desktop/src-tauri/src/updater.rs. Records written by the Tauri client are taken over unchanged.
+// the removed Tauri shell's updater.rs. Records written by the Tauri client are taken over unchanged.
 import { join } from 'node:path';
 import {
   RestoreError,
