@@ -2,6 +2,7 @@ import { newRequestId } from './request-id';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { BotCapabilities, BotDefinition, BotMemory, RoutineMaterials, RoutineSource, TaskRecord } from '../../src/contracts/domain';
 import { api } from './api';
+import { upcomingRuns } from '../../src/routines/schedule';
 import { CAPABILITY_STATE_LABELS, capabilityList } from './capability-view';
 import { BotConnectors } from './BotConnectors';
 import { BotSkills } from './BotSkills';
@@ -82,6 +83,11 @@ function scheduleLabel(routine: Routine) {
 
 // The host's own wording for a plan paused at its end date (src/bots/workspace.ts).
 const ROUTINE_ENDED_PREFIX = '已到截止日期';
+const PREVIEW_RUNS = 3;
+// With the weekday: "工作日 09:00" reads clearer as 10/22周四 than as a bare date.
+const upcomingTime = (iso: string) => new Date(iso).toLocaleString('zh-CN', {
+  timeZone: 'Asia/Shanghai', month: 'numeric', day: 'numeric', weekday: 'short', hour: '2-digit', minute: '2-digit',
+});
 // Plans run on this computer's host, not in a cloud: say so where plans are listed and made (R5-07).
 const ROUTINES_RUN_HERE = '计划由这台电脑上的 Dailybot 执行，结果发回这个聊天。电脑睡眠、关机或 Dailybot 没在运行时不会执行，恢复后错过的只补跑一次。';
 const MAIN_ROLE = '接收你的目标，可以把明确的子任务交给专业助手，并汇总结果。';
@@ -348,6 +354,15 @@ export function BotDetails(props: BotDetailsProps) {
     if (!days.length) throw new Error('至少选择一周中的一天');
     return { kind: 'calendar', timeZone: 'Asia/Shanghai', weekdays: days, times };
   }
+  // What the form would save, as the next few run times; nothing while the schedule fields are incomplete.
+  function previewRuns(): string[] {
+    try {
+      return upcomingRuns(routineSchedule(), Date.now(), PREVIEW_RUNS, scheduleMode === 'once' ? undefined : until || undefined);
+    } catch {
+      return [];
+    }
+  }
+  const upcoming = addingRoutine || editingRoutine ? previewRuns() : [];
   const active = bot.status === 'active';
   const running = tasks.filter(task => ['queued', 'running'].includes(task.status)).length;
   function closeRoutine() {
@@ -484,6 +499,14 @@ export function BotDetails(props: BotDetailsProps) {
                     </fieldset>
                   )}
                 </>
+              )}
+              {upcoming.length > 0 && (
+                <p className="routine-preview">
+                  接下来：
+                  {upcoming.map((run, index) => (
+                    <span key={run}>{index > 0 && '、'}<span className="routine-preview-run">{upcomingTime(run)}</span></span>
+                  ))}
+                </p>
               )}
               {((skills?.length ?? 0) > 0 || planSkill) && (
                 <label>

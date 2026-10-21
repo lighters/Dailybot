@@ -21,7 +21,8 @@ import {
 import { QUOTE_MAX_CHARACTERS, isReactionEmoji } from '../contracts/message-actions.js';
 import type { ModelRoute } from '../models/routing/policy.js';
 import { readBudgetSettings } from '../models/budget-settings.js';
-import { isShanghaiDay, resolveRoutineSource, untilEnds, type BotRoutine } from '../bots/workspace.js';
+import { isShanghaiDay, resolveRoutineSource, type BotRoutine } from '../bots/workspace.js';
+import { untilEnds } from '../routines/schedule.js';
 import { recordRoutineResult } from '../notifications/service.js';
 import type { TaskStep } from '../contracts/events.js';
 import { listTaskSteps } from './steps.js';

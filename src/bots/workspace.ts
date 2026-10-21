@@ -5,7 +5,7 @@ import { AppError, text, type LibraryDocument, type RoutineSource, type TaskReco
 import type { Skill } from '../contracts/skills.js';
 import { ProductStore } from '../storage/product-store.js';
 import type { TaskService } from '../tasks/service.js';
-import { describeSchedule, nextOccurrence, validateSchedule, type RoutineSchedule } from '../routines/schedule.js';
+import { describeSchedule, nextOccurrence, untilEnds, validateSchedule, type RoutineSchedule } from '../routines/schedule.js';
 import { routineIntent, singleRoutineReference } from '../routines/intent.js';
 import { readBudgetSettings, readLegacySelection, todayLiveCalls } from '../models/budget-settings.js';
 import { BotService } from './service.js';
@@ -22,11 +22,8 @@ export interface BotRoutine {
   skillId?: string;
 }
 const UNTIL_PATTERN = /^\d{4}-\d{2}-\d{2}$/u;
-const SHANGHAI_OFFSET = '+08:00';
 const DAY_MS = 86_400_000;
 const shanghaiDate = (ms: number) => new Date(ms + 8 * 3_600_000).toISOString().slice(0, 10);
-/** The instant the end date is over: midnight after it, Shanghai time. */
-export const untilEnds = (until: string) => Date.parse(`${until}T00:00:00${SHANGHAI_OFFSET}`) + DAY_MS;
 const routineEnded = (until: string) => `已到截止日期 ${until}，计划已自动暂停`;
 const ONCE_HAS_NO_END = '一次性计划只运行一次，不需要截止日期';
 const SKILL_GONE = '计划指定的技能已归档或不存在，计划已暂停；请换一个技能或去掉后再恢复';
