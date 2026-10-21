@@ -8,7 +8,7 @@ const SHANGHAI_OFFSET = '+08:00';
 const SHANGHAI_OFFSET_MS = 8 * 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-export interface DeliverableFilters { botId?: string; from?: string; to?: string }
+interface DeliverableFilters { botId?: string; from?: string; to?: string }
 
 function dayBoundary(day: string | undefined): number | undefined {
   if (day === undefined) return undefined;
