@@ -1,4 +1,5 @@
 import type { InboxItem } from '../../src/contracts/inbox';
+import { shanghaiTime } from './shanghai-time';
 
 type InboxPanelProps = {
   items: InboxItem[];
@@ -6,16 +7,10 @@ type InboxPanelProps = {
   onOpen: (item: InboxItem) => void;
 };
 
-function when(iso: string): string {
-  return new Date(iso).toLocaleString('zh-CN', {
-    timeZone: 'Asia/Shanghai', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit',
-  });
-}
-
 /** When it ran, whether by hand or on schedule, and with how many materials. */
 function runLine(item: InboxItem): string {
   const materials = item.materials ? ` · ${item.materials} 篇资料` : '';
-  return `${when(item.createdAt)} · ${item.manual ? '手动' : '定时'}${materials}`;
+  return `${shanghaiTime(item.createdAt)} · ${item.manual ? '手动' : '定时'}${materials}`;
 }
 
 /** Every plan run across assistants, newest first; opening one goes to the reply in that chat and marks it read. */

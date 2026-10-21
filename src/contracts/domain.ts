@@ -173,6 +173,9 @@ export interface ActionProposal {
   updatedAt: string;
 }
 export interface CreateBotInput { name?: string; purpose?: string; templateId?: string }
+/** The longest part of a request one assistant is handed. */
+export const HANDOFF_OBJECTIVE_MAX = 8000;
+
 /** Records saved before G10 B1 hold one receipt in delegationResult; newer ones hold the list. */
 export function taskDelegations(task: Pick<TaskRecord, 'delegations' | 'delegationResult'>): DelegationReceipt[] {
   return task.delegations ?? (task.delegationResult ? [task.delegationResult] : []);

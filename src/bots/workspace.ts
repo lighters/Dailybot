@@ -244,6 +244,12 @@ export class WorkspaceService {
     const next = { ...record, paused, nextRunAt, revision: record.revision + 1, updatedAt: new Date().toISOString() };
     this.store.put('bot-routine', id, next); return next;
   }
+  /** A live model (or the older ChatGPT selection) has used today's request limit; simulation never runs out. */
+  private liveBudgetSpent(now: number): boolean {
+    const live = this.isLive() || readLegacySelection(this.store)?.mode === 'chatgpt';
+    return live && todayLiveCalls(this.store, now) >= readBudgetSettings(this.store).dailyLiveRequests;
+  }
+
   /**
    * 运行一次: the plan's task, admitted now through the same path as a due run (skill, source, change baseline), and
    * kept as the plan's latest run. The schedule, its revision and a pause are left as they are.
@@ -259,10 +265,7 @@ export class WorkspaceService {
         if (routine.skillId && !skillActive(this.store, routine.skillId)) throw new AppError(RUN_NOW_SKILL_GONE, 409);
         const last = routine.lastTaskId ? this.store.get<TaskRecord>('task', routine.lastTaskId) : undefined;
         if (last && ['queued', 'running'].includes(last.status)) throw new AppError(RUN_NOW_BUSY, 409);
-        const live = this.isLive() || readLegacySelection(this.store)?.mode === 'chatgpt';
-        if (live && todayLiveCalls(this.store, Date.now()) >= readBudgetSettings(this.store).dailyLiveRequests) {
-          throw new AppError(RUN_NOW_BUDGET, 429);
-        }
+        if (this.liveBudgetSpent(Date.now())) throw new AppError(RUN_NOW_BUDGET, 429);
       },
       origin: 'routine',
       routineExecution: {
@@ -424,9 +427,7 @@ export class WorkspaceService {
         continue;
       }
       const routine = this.normalized(stored);
-      const legacyLive = readLegacySelection(this.store)?.mode === 'chatgpt';
-      const dailyLimit = readBudgetSettings(this.store).dailyLiveRequests;
-      if ((this.isLive() || legacyLive) && todayLiveCalls(this.store, now) >= dailyLimit) {
+      if (this.liveBudgetSpent(now)) {
         // Keep the original occurrence due: restored budget admits one coalesced run.
         if (stored.lastError !== '等待每日模型预算恢复') this.store.put('bot-routine', stored.id, { ...stored, lastError: '等待每日模型预算恢复' });
         continue;

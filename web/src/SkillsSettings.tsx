@@ -4,6 +4,7 @@ import { SKILL_BODY_MAX, SKILL_NAME_MAX, SKILL_WHEN_MAX, SKILLS_MAX } from '../.
 import { api } from './api';
 import { newRequestId } from './request-id';
 import { parseSkillFile, SKILL_FILE_MAX_BYTES, type SkillDraft } from './skill-import';
+import { shanghaiTime } from './shanghai-time';
 
 const INTRO =
   '技能是可以反复使用的做法，例如“项目晨报怎么写”。在助手详情里为每个助手启用需要的技能；' +
@@ -12,13 +13,11 @@ const INTRO =
 // forHandoffs is a setting of the saved skill, not part of a SKILL.md file.
 type Draft = SkillDraft & { forHandoffs?: boolean };
 const EMPTY: Draft = { name: '', whenToUse: '', body: '' };
-
-const savedAt = (iso: string) => new Date(iso).toLocaleString('zh-CN', {
-  timeZone: 'Asia/Shanghai', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit',
-});
+// Enough of an old version to recognise it; the full text is what restoring brings back.
+const REVISION_PREVIEW_CHARACTERS = 60;
 
 /** Earlier versions of the skill being edited; restoring one saves its text as the next version. */
-export function SkillHistory({ revisions, current, busy, onRestore }: {
+function SkillHistory({ revisions, current, busy, onRestore }: {
   revisions: SkillRevision[] | undefined;
   current: number;
   busy: boolean;
@@ -33,8 +32,8 @@ export function SkillHistory({ revisions, current, busy, onRestore }: {
       <ul>
         {earlier.map(record => (
           <li key={record.revision}>
-            <span>第 {record.revision} 版 · {savedAt(record.savedAt)}</span>
-            <small>{record.body.slice(0, 60)}</small>
+            <span>第 {record.revision} 版 · {shanghaiTime(record.savedAt)}</span>
+            <small>{record.body.slice(0, REVISION_PREVIEW_CHARACTERS)}</small>
             <button className="settings-button" disabled={busy} onClick={() => onRestore(record.revision)}>
               恢复这一版
             </button>

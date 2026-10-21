@@ -17,6 +17,7 @@ import { ComputerPanel } from './ComputerStatus';
 import { TaskOutcome, routineRunLabel, taskDisplayPrompt } from './task-outcome';
 import { TaskPanel } from './TaskPanel';
 import { deliveryFailed, deliveryLabel, type Delivery } from './notification-view';
+import { shanghaiTime } from './shanghai-time';
 
 type Schedule =
   | { kind: 'interval'; intervalMinutes: number }
@@ -851,7 +852,7 @@ export function BotDetails(props: BotDetailsProps) {
               >
                 <span className="panel-row-main">
                   <span className="panel-row-title">{taskDisplayPrompt(task)}</span>
-                  <small>{runTime(task.createdAt)} · <TaskOutcome task={task} /></small>
+                  <small>{shanghaiTime(task.createdAt)} · <TaskOutcome task={task} /></small>
                 </span>
                 <span aria-hidden="true">›</span>
               </button>
@@ -872,9 +873,6 @@ function computerState(data: Details | undefined, running: number): string {
 
 const changedOn = (note: LibraryEntry) => new Date(note.updatedAt ?? note.createdAt).toLocaleDateString('zh-CN', {
   timeZone: 'Asia/Shanghai', month: 'numeric', day: 'numeric',
-});
-const runTime = (iso: string) => new Date(iso).toLocaleString('zh-CN', {
-  timeZone: 'Asia/Shanghai', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit',
 });
 
 /** A row of the assistant page that opens one of its sub-views. */
