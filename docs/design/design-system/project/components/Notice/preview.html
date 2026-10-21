@@ -1,0 +1,32 @@
+<!-- @dsCard group="反馈" height=240 width=560 subtitle="警示 · 错误 · 提示 · 中性" -->
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Notice — 预览</title>
+<style>
+  body{margin:0;padding:var(--space-4);background:var(--bg);color:var(--text);font-family:var(--font-sans)}
+  .stack{display:flex;flex-direction:column;gap:var(--space-3);max-width:520px}
+  .notice{display:flex;align-items:center;gap:var(--space-2);padding:var(--space-2) var(--space-3);border:1px solid;border-radius:var(--radius-m)}
+  .notice span{flex:1}
+  .notice button{border:0;background:transparent;padding:0 var(--space-1);font:inherit;font-weight:600;color:inherit;cursor:pointer}
+  .dot{width:7px;height:7px;border-radius:var(--radius-circle);flex-shrink:0}
+  .warn{background:var(--warn-soft);border-color:var(--warn-line);color:var(--warn-text)}
+  .warn .dot{background:var(--warn)}
+  .danger{background:var(--danger-soft);border-color:var(--danger-line);color:var(--danger-text)}
+  .danger .dot{background:var(--danger)}
+  .info{background:var(--accent-soft);border-color:var(--accent-line);color:var(--accent-text)}
+  .info .dot{background:var(--accent-strong)}
+  .neutral{background:var(--surface-2);border-color:var(--line);color:var(--text-2)}
+  .neutral .dot{background:var(--fill-muted)}
+</style>
+</head>
+<body>
+<div class="stack">
+  <div class="notice warn footnote" role="status"><i class="dot"></i><span>模拟模式 · 回复不是真实模型</span><button>连接模型</button></div>
+  <div class="notice danger footnote" role="alert"><i class="dot"></i><span>已连接的模型都没能完成这次回复，请检查模型连接。</span><button>检查模型连接</button></div>
+  <div class="notice info footnote" role="status"><i class="dot"></i><span>计划操作已保存：项目晨报，工作日 09:00。</span></div>
+  <div class="notice neutral footnote"><i class="dot"></i><span>这个助手已归档，聊天只能查看。</span><button>取消归档</button></div>
+</div>
+</body>
+</html>

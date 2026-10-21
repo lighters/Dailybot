@@ -77,6 +77,15 @@
   <h3>方案 2 · 头像 + 一句话（1280 / 悬停 / 375）</h3><div class="row"><figure><img src="../../../outputs/presence-20261021/line-desktop.png" alt="方案 2 1280"><figcaption>1280×720：职责行换成当前动作</figcaption></figure><figure><img src="../../../outputs/presence-20261021/line-hover-header-desktop.png" alt="方案 2 悬停"><figcaption>悬停时多出请求和“关掉页面也会继续”</figcaption></figure><figure><img src="../../../outputs/presence-20261021/line-phone.png" alt="方案 2 375"><figcaption>375 宽：顶栏第二行</figcaption></figure></div>
   <h3>方案 3 · 头像 + 细状态行（1280 / 375 / 空闲时与现在相同）</h3><div class="row"><figure><img src="../../../outputs/presence-20261021/slim-desktop.png" alt="方案 3 1280"><figcaption>1280×720：输入框上方一行字和停止</figcaption></figure><figure><img src="../../../outputs/presence-20261021/slim-phone.png" alt="方案 3 375"><figcaption>375 宽</figcaption></figure><figure><img src="../../../outputs/presence-20261021/idle-desktop.png" alt="空闲"><figcaption>空闲：三个方案都和现在一样</figcaption></figure></div>
   <h3>头像状态对照板（放大 2.6 倍、三个方案的顶栏、悬停、停止、取舍）</h3><figure><img src="../../../outputs/presence-20261021/board.png" alt="头像状态对照板"></figure>
+
+  <h2>配色方向（2026-10-21 夜，用户反馈“整体偏暗，要更亮、更有活力、饱和度更高”；用户选定 B「薄荷」，已落到 token）</h2>
+  <div class="def"><strong>主张：</strong>token 的名字不变，只换值；三个方案都在同一页上用同一组界面比较，并自动算出 WCAG 对比度（文字 4.5:1，开关与环 3:1）。
+    <ul><li><b>A · 清透</b>：同一个青色，面与线带一点薄荷，用户气泡与发送改成青色；开关、环、圆点这些不放字的填充用更亮的 <code>accent-bright</code>（新角色）。改动最小。</li>
+    <li><b>B · 薄荷</b>：亮薄荷做强调色、上面放深色字（<code>on-accent</code> 变成深色），用户气泡也是薄荷；开关与环用深一度的薄荷以满足 3:1。最活泼。</li>
+    <li><b>C · 活力蓝</b>：换色相，鲜亮的蓝做强调色（白字仍 ≥ 4.5:1），珊瑚色做警示；离开现在的青色品牌。</li></ul>
+    <p>打开：<a href="palette.html?palette=current">现状</a> · <a href="palette.html?palette=a">A</a> · <a href="palette.html?palette=b">B</a> · <a href="palette.html?palette=c">C</a>；加 <code>&amp;theme=dark</code> 看深色，<code>&amp;view=controls</code> 看色板、对比度表与设置控件。截图由 <code>scripts/e2e/shots-palette.mjs</code> 生成到 <code>outputs/palette-20261021/</code>。</p></div>
+  <h3>聊天 · 现状 / A / B / C，浅色与深色（1280×720）</h3><figure><img src="../../../outputs/palette-20261021/board-chat.png" alt="配色对照板：聊天"></figure>
+  <h3>色板、对比度与控件 · 现状 / A / B / C，浅色与深色</h3><figure><img src="../../../outputs/palette-20261021/board-controls.png" alt="配色对照板：色板与控件"></figure>
 </main>
 </body>
 </html>

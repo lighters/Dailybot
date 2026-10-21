@@ -533,3 +533,11 @@ DAILYBOT_E2E_PLAYWRIGHT=$(pw-local --project /absolute/path/to/Dailybot module-p
 ```
 
 HTML 下载保留表格与来源文字，使用浏览器打印可另存 PDF；尚无原生 DOCX/PDF 生成。
+
+## 设计 token（2026-10-21）
+
+颜色、字号、间距、圆角、阴影、动效时长的唯一来源是 `web/src/styles.css` 顶部到 `tokens:end` 标记为止的 token 块；规范与 HIG 对照见 [Dailybot 设计系统](https://claude.ai/artifact/FaErZsofzc6EPbvd8nXGeT)（源文件 `docs/design/design-system/project/`，用 Artifact 工具以 `root: docs/design/design-system` 重新发布）。
+
+- 改 token 后运行 `pnpm tokens`：把 token 块原样写到 `desktop/ui/tokens.css`（Mac 客户端三个本地页面 `<link>` 它，深色跟随系统）。`tests/design-tokens.test.ts` 核对这份副本、`docs/design/design-system/project/tokens.json` 的每个值，以及网页样式表里用到的每个 `var(--…)` 都有定义；副本过期时 `pnpm check` 失败。
+- 改 token 或组件样式的截图证据：先 `pnpm build`，在隔离宿主上改前改后各跑一次 `node scripts/e2e/shots-tokens.mjs <目录>`（环境变量见 `scripts/e2e/README.md`），用 `compare -metric AE 前 后 diff.png` 逐像素比对；只改 token 引用时网页截图只允许时间戳不同。
+- 组件的视觉调整按设计系统逐个开 PR，每个先出对比稿，不在 token 提交里顺手改值。

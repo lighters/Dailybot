@@ -1,0 +1,31 @@
+<!-- @dsCard group="控件" height=96 subtitle="关 · 开 · 禁用" -->
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Switch — 预览</title>
+<style>
+  body{margin:0;padding:var(--space-4);background:var(--bg);color:var(--text);font-family:var(--font-sans)}
+  .row{display:flex;align-items:center;gap:var(--space-6)}
+  .item{display:flex;align-items:center;gap:var(--space-3)}
+  .switch{position:relative;width:44px;height:26px;flex-shrink:0;border:0;padding:0;border-radius:var(--radius-pill);
+    background:var(--surface-3);cursor:pointer;transition:background-color var(--duration-base)}
+  .switch::after{content:"";position:absolute;left:3px;top:3px;width:20px;height:20px;border-radius:var(--radius-circle);
+    background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.2);transition:transform var(--duration-base) var(--ease-out)}
+  .switch[aria-checked="true"]{background:var(--accent-strong)}
+  .switch[aria-checked="true"]::after{transform:translateX(18px)}
+  .switch:hover:not(:disabled){background:var(--line-strong)}
+  .switch[aria-checked="true"]:hover:not(:disabled){background:var(--accent-strong)}
+  .switch:disabled{opacity:.4;cursor:default}
+  .switch:focus-visible{outline:2px solid var(--accent-strong);outline-offset:3px}
+  .label{color:var(--text)}
+</style>
+</head>
+<body>
+<div class="row">
+  <div class="item"><button class="switch" role="switch" aria-checked="false" aria-label="允许读取公开网页"></button><span class="label body">允许读取公开网页</span></div>
+  <div class="item"><button class="switch" role="switch" aria-checked="true" aria-label="项目晨报"></button><span class="label body">项目晨报</span></div>
+  <div class="item"><button class="switch" role="switch" aria-checked="true" aria-label="正在暂停" disabled></button><span class="label body">正在暂停…</span></div>
+</div>
+</body>
+</html>

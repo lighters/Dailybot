@@ -1,0 +1,42 @@
+<!-- @dsCard group="容器" height=420 width=560 subtitle="弹窗：标题、两个字段、按钮行" -->
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Dialog — 预览</title>
+<style>
+  body{margin:0;padding:var(--space-4);background:var(--surface-2);color:var(--text);font-family:var(--font-sans)}
+  .modal{width:480px;max-width:100%;background:var(--bg);border:1px solid var(--line);border-radius:var(--radius-xl);
+    box-shadow:var(--shadow-modal);padding:var(--space-8);position:relative;display:flex;flex-direction:column;gap:var(--space-4)}
+  .close{position:absolute;right:var(--space-4);top:var(--space-4);display:grid;place-items:center;width:var(--control-m);
+    height:var(--control-m);border:0;border-radius:var(--radius-circle);background:var(--surface-2);color:var(--text-2);cursor:pointer}
+  .close svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round}
+  h2{margin:0;font-weight:600}
+  .lead{margin:calc(-1 * var(--space-2)) 0 0;color:var(--text-2)}
+  label{display:flex;flex-direction:column;gap:6px;color:var(--text-2)}
+  input,textarea{width:100%;box-sizing:border-box;border:1px solid var(--line);border-radius:var(--radius-s);background:var(--bg);color:var(--text);
+    font:inherit;padding:0 var(--space-3)}
+  input{height:36px}
+  textarea{min-height:84px;padding:var(--space-2) var(--space-3);resize:vertical;line-height:1.65}
+  input::placeholder,textarea::placeholder{color:var(--text-3)}
+  input:focus,textarea:focus{outline:none;border-color:var(--accent-strong);box-shadow:0 0 0 2px var(--accent-line)}
+  .actions{display:flex;justify-content:flex-end;align-items:center;gap:var(--space-3);margin-top:var(--space-2)}
+  .btn{display:inline-flex;align-items:center;height:var(--control-m);padding:0 var(--space-5);border:0;border-radius:var(--radius-pill);
+    background:var(--accent);color:var(--on-accent);font:inherit;font-weight:600;cursor:pointer}
+  .btn.text{background:transparent;color:var(--accent-text);font-weight:500;padding:0 var(--space-1)}
+</style>
+</head>
+<body>
+<div class="modal" role="dialog" aria-labelledby="t">
+  <button class="close" aria-label="关闭"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></svg></button>
+  <h2 id="t" class="title">新建助手</h2>
+  <p class="lead footnote">写名字或职责就能开始；外部账号与模型授权之后再说。</p>
+  <label class="caption">名字<input class="body" value="研究助手"></label>
+  <label class="caption">职责<textarea class="body" placeholder="整理项目资料、提取来源与待核问题"></textarea></label>
+  <div class="actions">
+    <button class="btn text footnote">取消</button>
+    <button class="btn footnote">创建助手</button>
+  </div>
+</div>
+</body>
+</html>

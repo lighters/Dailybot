@@ -1,0 +1,35 @@
+<!-- @dsCard group="控件" height=96 subtitle="图标段与文字段" -->
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Segmented — 预览</title>
+<style>
+  body{margin:0;padding:var(--space-4);background:var(--bg);color:var(--text);font-family:var(--font-sans)}
+  .row{display:flex;align-items:center;gap:var(--space-6)}
+  .segmented{display:inline-flex;gap:2px;padding:3px;border-radius:var(--radius-pill);background:var(--surface-2)}
+  .segmented button{width:30px;height:26px;padding:0;border:0;border-radius:var(--radius-pill);display:grid;place-items:center;
+    background:transparent;color:var(--text-3);font:inherit;cursor:pointer;transition:transform var(--duration-base) var(--ease-out)}
+  .segmented button:hover{color:var(--text-2)}
+  .segmented button:active{transform:scale(.95)}
+  .segmented button[aria-pressed="true"]{background:var(--bg);color:var(--text);box-shadow:var(--shadow-card)}
+  .segmented button svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+  .segmented.text button{width:auto;padding:0 var(--space-3)}
+  .segmented button:focus-visible{outline:2px solid var(--accent-strong);outline-offset:2px}
+</style>
+</head>
+<body>
+<div class="row">
+  <div class="segmented" role="group" aria-label="外观">
+    <button aria-pressed="true" aria-label="跟随系统"><svg viewBox="0 0 24 24"><path d="M3 5h18v11H3zM9 20h6M12 16v4"/></svg></button>
+    <button aria-label="浅色"><svg viewBox="0 0 24 24"><path d="M12 4v2M12 18v2M4 12h2M18 12h2M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8"/></svg></button>
+    <button aria-label="深色"><svg viewBox="0 0 24 24"><path d="M15 3a9 9 0 1 0 6 15.5A7 7 0 0 1 15 3"/></svg></button>
+  </div>
+  <div class="segmented text footnote" role="group" aria-label="执行模式">
+    <button aria-pressed="true">逐条确认</button>
+    <button>只读自动</button>
+    <button>关闭</button>
+  </div>
+</div>
+</body>
+</html>
