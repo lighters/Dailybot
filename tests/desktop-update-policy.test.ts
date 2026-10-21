@@ -43,6 +43,30 @@ describe('update feed errors', () => {
     expect(classifyUpdaterError({ statusCode: '401' })).toEqual({ category: 'network', status: null });
     expect(classifyUpdaterError(null)).toEqual({ category: 'network', status: null });
   });
+
+  // Rows read from the installed electron-updater 6.8.10 / builder-util-runtime 9.7.0 sources, pending probe 2
+  // confirmation on a Mac (only rows found in the source are listed):
+  // - statusCode: builder-util-runtime/out/httpExecutor.js:74-79 (HttpError sets statusCode and code HTTP_ERROR_<n>)
+  // - ERR_UPDATER_LATEST_VERSION_NOT_FOUND: electron-updater/out/providers/PrivateGitHubProvider.js:74
+  // - ERR_UPDATER_CHANNEL_FILE_NOT_FOUND: electron-updater/out/providers/PrivateGitHubProvider.js:29 and :38
+  // - ERR_UPDATER_INVALID_UPDATE_INFO: electron-updater/out/providers/Provider.js:93 and :100
+  // - ERR_UPDATER_INVALID_VERSION: electron-updater/out/AppUpdater.js:342 (and :215 for the running app's version)
+  it('reduces electron-updater errors to the five feed categories', () => {
+    const rows: Array<[{ code?: string; statusCode?: number }, ReturnType<typeof classifyUpdaterError>]> = [
+      [{ statusCode: 401, code: 'HTTP_ERROR_401' }, { category: 'unauthorized', status: 401 }],
+      [{ statusCode: 403, code: 'HTTP_ERROR_403' }, { category: 'unauthorized', status: 403 }],
+      [{ statusCode: 500, code: 'HTTP_ERROR_500' }, { category: 'network', status: 500 }],
+      [{ code: 'ERR_UPDATER_LATEST_VERSION_NOT_FOUND' }, { category: 'notFound', status: null }],
+      [{ code: 'ERR_UPDATER_CHANNEL_FILE_NOT_FOUND' }, { category: 'badManifest', status: null }],
+      [{ code: 'ERR_UPDATER_INVALID_UPDATE_INFO' }, { category: 'badManifest', status: null }],
+      [{ code: 'ERR_UPDATER_INVALID_VERSION' }, { category: 'badManifest', status: null }],
+      [{ code: 'ECONNREFUSED' }, { category: 'network', status: null }],
+      [{ code: 'constructor' }, { category: 'network', status: null }],
+    ];
+    for (const [error, expected] of rows) {
+      expect(classifyUpdaterError(Object.assign(new Error('raw'), error)), JSON.stringify(error)).toEqual(expected);
+    }
+  });
 });
 
 describe('update result lines', () => {
