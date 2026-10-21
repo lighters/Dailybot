@@ -268,6 +268,7 @@ pnpm build && pnpm payload && pnpm tauri build
 - 当前分支是 `main`，工作区干净，HEAD 已推送到 `origin/main`。
 - `gh` 已登录且能访问 `lighters/Dailybot`。
 - Keychain 中有发布签名私钥。
+- 本次发布含界面改动时，`scripts/e2e/e2e-ia.mjs` 与 `e2e-sweep.mjs` 已在隔离宿主上通过，三个宽度的截图已写入验收记录（AGENTS.md「界面改动」）。脚本不检查这一条，由发布者确认。
 
 ### 脚本做什么
 

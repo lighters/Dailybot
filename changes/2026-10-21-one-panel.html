@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>右栏只有一个面板 · 2026-10-21</title>
+<style>
+  :root { --bg: #fbfaf7; --card: #fff; --text: #292b2e; --muted: #73767a; --line: #e7e5e0; --accent: #168a83; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #18191a; --card: #222425; --text: #ecebe8; --muted: #a2a5a8; --line: #34373a; --accent: #4fb8ae; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.75 -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 48px 16px 64px; }
+  .eyebrow { color: var(--accent); font-size: 13px; letter-spacing: .04em; }
+  h1 { font-size: 28px; line-height: 1.3; margin: 6px 0 8px; }
+  .lead { color: var(--muted); margin: 0 0 32px; }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 20px 22px; margin: 0 0 16px; }
+  h2 { font-size: 17px; margin: 0 0 6px; }
+  ul { margin: 8px 0 0; padding-left: 20px; }
+  figure { margin: 14px 0 0; }
+  figure img { width: 100%; display: block; border: 1px solid var(--line); border-radius: 10px; }
+  figcaption { font-size: 13px; color: var(--muted); margin-top: 4px; }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  @media (max-width: 600px) { .pair { grid-template-columns: 1fr; } }
+  .meta { font-size: 13px; color: var(--muted); }
+  a { color: var(--accent); }
+</style>
+</head>
+<body>
+<main>
+  <div class="eyebrow">Dailybot 更新 · 2026-10-21</div>
+  <h1>右栏只有一个面板</h1>
+  <p class="lead">顶栏右侧是四个入口：成果、计划、资料、详情。点哪个，右栏就显示哪个；再点一次收起。没有第二个抽屉，面板里也没有第二层页签。</p>
+
+  <section>
+    <h2>改了什么</h2>
+    <ul>
+      <li>去掉顶栏的详情图标——它和“计划”打开的是同一个面板。助手名称仍然可以点开“详情”。</li>
+      <li>“记录”入口去掉：工作记录并入“详情”最下方；“计划结果”收件箱放在“计划”里的例行任务下面。</li>
+      <li>“计划”打开的面板就叫“计划”（原来叫“概览”）；“资料”“成果”“详情”也都与面板标题同名。</li>
+      <li>“详情”里的“电脑”状态并入同一页，不再是页签；编辑助手的按钮只在“详情”右上。</li>
+      <li>手机上面板在顶栏之下全宽显示，顶栏入口仍可见，可以直接切换。</li>
+    </ul>
+    <figure class="pair">
+      <div><img src="../outputs/one-panel-20261021/header-before-desktop.png" alt="改动前的顶栏：四个文字入口旁还有一个详情图标"><figcaption>改动前（1280px）：文字入口旁多一个详情图标</figcaption></div>
+      <div><img src="../outputs/one-panel-20261021/header-after-desktop.png" alt="改动后的顶栏：成果、计划、资料、详情四个入口"><figcaption>改动后（1280px）：四个入口，没有图标</figcaption></div>
+    </figure>
+    <figure class="pair">
+      <div><img src="../outputs/one-panel-20261021/panel-before-计划-desktop.png" alt="改动前点“计划”打开的是带概览/资料/电脑页签的详情面板"><figcaption>改动前：点“计划”打开“概览”页签</figcaption></div>
+      <div><img src="../outputs/one-panel-20261021/ia-计划-desktop.png" alt="改动后点“计划”打开标题为“计划”的面板：例行任务和计划结果"><figcaption>改动后：面板标题就是“计划”</figcaption></div>
+    </figure>
+    <figure class="pair">
+      <div><img src="../outputs/one-panel-20261021/ia-详情-desktop.png" alt="改动后的详情面板"><figcaption>改动后：“详情”含能力、技能、记忆、电脑与工作记录</figcaption></div>
+      <div><img src="../outputs/one-panel-20261021/ia-计划-phone.png" alt="手机上的计划面板"><figcaption>375px：面板在顶栏之下</figcaption></div>
+    </figure>
+  </section>
+
+  <section>
+    <h2>为什么会漏掉，之后怎么防</h2>
+    <ul>
+      <li>10-20 夜间把新入口加到顶栏时保留了旧图标和旧抽屉，自动检查只测“点了有没有打开”，没有人看整屏。</li>
+      <li>现在入口和面板是同一份清单，并有三条规则：一个去处只有一个入口、入口名等于面板标题、右栏只有一个面板。单元测试与浏览器检查都按这份清单核对，不通过不能提交。</li>
+      <li>每次界面改动要在 1280 / 1920 / 375 三个宽度看截图并写进验收记录；等你确认视觉的改版只做在分支上，不发布。</li>
+    </ul>
+    <p class="meta">验收记录：<a href="../docs/operations/one-panel-acceptance.md">docs/operations/one-panel-acceptance.md</a>；截图来自隔离数据目录与模拟模型，不是真实对话。</p>
+  </section>
+</main>
+</body>
+</html>
