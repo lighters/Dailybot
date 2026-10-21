@@ -281,3 +281,11 @@ outputs/message-actions-20261021/*
 !outputs/presence-20261021/
 outputs/presence-20261021/*
 !outputs/presence-20261021/*.png
+!outputs/presence-app-20261021/
+outputs/presence-app-20261021/*
+!outputs/presence-app-20261021/presence-*.png
+!outputs/presence-app-20261021/presence-e2e-20261021.json
+!outputs/presence-app-20261021/ia-header-*.png
+!outputs/presence-app-20261021/ia-e2e.json
+!outputs/presence-app-20261021/sweep-chat-*.png
+!outputs/presence-app-20261021/sweep-20261021.json

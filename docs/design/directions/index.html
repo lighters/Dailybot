@@ -66,7 +66,7 @@
     <li>手机同一结构，顶栏只有菜单和名字；资料页在顶栏之下全宽。调研见 <a href="../../research/2026-10-21-navigation-references.md">navigation-references</a>。</li></ul>
     <p><a href="c-profile.html?state=profile">打开资料页</a> · <a href="c-profile.html?state=results">成果</a> · <a href="c-profile.html?state=closed">收起</a></p>
   </div>
-  <h2>方向 C 第二步 · 在场感（2026-10-21，待用户选）</h2>
+  <h2>方向 C 第二步 · 在场感（2026-10-21，用户选定方案 1「只留头像」，已实现）</h2>
   <div class="def"><strong>主张：</strong>助手在工作时，头像告诉你；细节在悬停里，不靠输入框上方的常驻状态带。Grok Bot 试过三个点、一句当前动作、完整日志，最后只留头像动态 + 悬停（<a href="../../research/2026-10-21-navigation-references.md">调研</a>）。
     <ul><li>头像外一圈 2px 的环：执行中是强调色、2.2 秒一次呼吸；排队是灰色虚线环、不动；系统“减少动态效果”时实环不动。上次失败的琥珀点、未看结果的强调色点保持现状。顶栏、左栏和助手详情的身份卡用同一个头像组件，一处会动处处会动。</li>
     <li>悬停（电脑）：顶栏头像下方或左栏头像旁一条深色提示，第一行“Daily 正在生成晨报”（当前步骤的名字），第二行是请求的前几个字、已用时间、排队数和“关掉页面也会继续”。左栏其他助手也有，需要 <code>/api/bots</code> 的 activity 多带当前任务的步骤与开始时间。</li>
