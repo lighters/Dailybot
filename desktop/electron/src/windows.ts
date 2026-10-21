@@ -308,6 +308,10 @@ export class ShellWindows {
       if (decision.kind === 'clientAction') this.hooks.clientAction(decision.action);
       else this.openExternal(event.url);
     });
+    // A server redirect skips will-navigate; one that leaves the host is stopped rather than loaded in the window.
+    contents.on('will-redirect', (event) => {
+      if (navigationDecision(event.url, this.hostOrigin).kind !== 'inApp') event.preventDefault();
+    });
     contents.setWindowOpenHandler(({ url }) => {
       const decision = navigationDecision(url, this.hostOrigin);
       if (decision.kind === 'clientAction') this.hooks.clientAction(decision.action);

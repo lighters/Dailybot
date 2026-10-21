@@ -4,7 +4,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { readFileSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { Notification, app, dialog, ipcMain, session } from 'electron';
+import { Notification, app, autoUpdater as nativeUpdater, dialog, ipcMain, session } from 'electron';
 import { ServiceError, type ServiceManager } from '../../../src/service/manager';
 import { NOTIFICATION_SETTINGS_URL, type ClientAction } from './client-links';
 import {
@@ -344,6 +344,9 @@ function start(): void {
   app.on('second-instance', () => windows.showMain());
   app.on('activate', () => windows.showMain());
   app.on('before-quit', () => windows.markQuitting());
+  // quitAndInstall closes every window before before-quit fires; hide-on-close would cancel each close and the
+  // install would never run, leaving the host stopped. Squirrel emits this only once the update is staged.
+  nativeUpdater.on('before-quit-for-update', () => windows.markQuitting());
 
   // The lock goes before the previous app opens; a failed open takes it back so this run stays the only one.
   let lockReleased = false;
