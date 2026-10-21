@@ -95,3 +95,24 @@ test('上一次运行还没结束时拒绝再运行；同一个请求重试拿�
   expect(() => app.workspace.runRoutineNow(bot.botId, routine.id, 'busy-2')).toThrow('还没结束');
   expect(app.workspace.runRoutineNow(bot.botId, routine.id, 'busy-1').taskId).toBe(first.taskId);
 });
+
+test('计划页的更早运行：不重复最近一次，新的在前，写明手动或定时', async () => {
+  const { createElement } = await import('react');
+  const { renderToStaticMarkup } = await import('react-dom/server');
+  const { RoutineRuns } = await import('../web/src/BotDetails');
+  const { app, bot, routine } = await setup(60_000);
+  const manual = app.workspace.runRoutineNow(bot.botId, routine.id, 'runs-1');
+  const one = renderToStaticMarkup(createElement(RoutineRuns, { routineId: routine.id, latestTaskId: manual.taskId, tasks: [manual] }));
+  expect(one).toBe('');
+  const scheduled = {
+    ...manual, taskId: 'scheduled', createdAt: '2020-01-01T01:00:00.000Z',
+    routineExecution: { ...manual.routineExecution!, manual: undefined, scheduledAt: '2020-01-01T01:00:00.000Z' },
+  };
+  const older = { ...scheduled, taskId: 'older', createdAt: '2019-12-31T01:00:00.000Z',
+    routineExecution: { ...scheduled.routineExecution, manual: true as const } };
+  const html = renderToStaticMarkup(createElement(RoutineRuns, {
+    routineId: routine.id, latestTaskId: manual.taskId, tasks: [older, scheduled, manual],
+  }));
+  expect(html).toContain('更早的运行（最近 2 次）');
+  expect(html.indexOf('定时')).toBeLessThan(html.indexOf('手动'));
+});
