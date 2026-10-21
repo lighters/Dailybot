@@ -68,6 +68,11 @@ import { createConnectorTools } from '../connectors/framework/tools.js';
 import type { WebCapability } from '../capabilities/web.js';
 import type { SearchProvider } from '../connectors/search.js';
 
+// 模拟模式 is what a user sees before connecting a model, so the summary speaks their language.
+const FAUX_HANDOFF_STATUS: Record<TaskRecord['status'], string> = {
+  queued: '还没开始', running: '还在进行', succeeded: '已完成', failed: '没有完成', cancelled: '已停止',
+};
+
 export interface TestHooks {
   afterModelResponseHeaders?: (runId: string) => void | Promise<void>;
   afterRoutineAdmission?: (runId: string) => void;
@@ -227,7 +232,7 @@ export class PiAdapter implements RuntimePort {
       if (handoffs.length) {
         const parts = handoffs.map(handoff => {
           const child = tasks.get(handoff.childTaskId);
-          return `${handoff.botName}的执行状态：${child.status}。\n\n${child.response ?? child.error ?? '任务未完成'}`;
+          return `**${handoff.botName}**：${FAUX_HANDOFF_STATUS[child.status]}\n\n${child.response ?? child.error ?? '任务未完成'}`;
         });
         return fauxAssistantMessage(fauxText(`${parts.join('\n\n')}\n\n模拟 Provider · 仅验证本地交接流程。`));
       }
