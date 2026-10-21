@@ -65,6 +65,8 @@ function SkillForm({ initial, busy, onSave, onCancel }: {
 export function SkillsSettings() {
   const [skills, setSkills] = useState<Skill[]>();
   const [editing, setEditing] = useState<string>();
+  // The version the editor was opened on: a list refresh while editing must not turn another device's edit into ours.
+  const [openedRevision, setOpenedRevision] = useState<number>();
   // Archiving cannot be undone yet, so it takes a second click.
   const [archiving, setArchiving] = useState<string>();
   // A SKILL.md only fills the new-skill form; the user reviews it before saving.
@@ -89,14 +91,13 @@ export function SkillsSettings() {
   useEffect(() => {
     load().catch(e => setError((e as Error).message));
   }, []);
-  const act = async (run: () => Promise<unknown>) => {
+  // Only the operation that owns a piece of state clears it: archiving one skill keeps another's unsaved edit.
+  const act = async (run: () => Promise<unknown>, done: () => void) => {
     setBusy(true);
     setError('');
     try {
       await run();
-      setEditing(undefined);
-      setArchiving(undefined);
-      setImported(undefined);
+      done();
       await load();
     } catch (e) {
       setError((e as Error).message);
@@ -118,8 +119,10 @@ export function SkillsSettings() {
                 initial={{ name: skill.name, whenToUse: skill.whenToUse, body: skill.body }}
                 busy={busy}
                 onCancel={() => setEditing(undefined)}
-                onSave={draft => void act(() =>
-                  api(`/api/skills/${skill.skillId}`, { ...draft, expectedRevision: skill.revision }, 'PATCH'))}
+                onSave={draft => void act(
+                  () => api(`/api/skills/${skill.skillId}`, { ...draft, expectedRevision: openedRevision }, 'PATCH'),
+                  () => setEditing(undefined),
+                )}
               />
             ) : (
               <>
@@ -128,12 +131,25 @@ export function SkillsSettings() {
                   <small>{skill.whenToUse} · 第 {skill.revision} 版</small>
                 </div>
                 <div className="settings-row-control">
-                  <button className="settings-button" disabled={busy} onClick={() => setEditing(skill.skillId)}>编辑</button>
+                  <button
+                    className="settings-button"
+                    disabled={busy}
+                    onClick={() => {
+                      setEditing(skill.skillId);
+                      setOpenedRevision(skill.revision);
+                      setArchiving(undefined);
+                    }}
+                  >
+                    编辑
+                  </button>
                   {archiving === skill.skillId ? (
                     <button
                       className="settings-button danger"
                       disabled={busy}
-                      onClick={() => void act(() => api(`/api/skills/${skill.skillId}/archive`, { expectedRevision: skill.revision }))}
+                      onClick={() => void act(
+                        () => api(`/api/skills/${skill.skillId}/archive`, { expectedRevision: skill.revision }),
+                        () => setArchiving(undefined),
+                      )}
                     >
                       确认归档（不可恢复）
                     </button>
@@ -162,7 +178,10 @@ export function SkillsSettings() {
                 setEditing(undefined);
                 setImported(undefined);
               }}
-              onSave={draft => void act(() => api('/api/skills', { ...draft, requestId: newRequestId() }))}
+              onSave={draft => void act(() => api('/api/skills', { ...draft, requestId: newRequestId() }), () => {
+                setEditing(undefined);
+                setImported(undefined);
+              })}
             />
           </div>
         )}
