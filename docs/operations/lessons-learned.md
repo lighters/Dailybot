@@ -88,7 +88,7 @@
 
 ## 2026-10-19 · 桌面客户端与每日发布
 
-- **updater 插件没有公钥就起不来**。`plugins.updater` 缺失时 Tauri 传 `null`，`pubkey` 是必填字段，应用直接启动失败。公钥填入前，配置里放 `"pubkey": ""` 并保持 `createUpdaterArtifacts: false`，更新会在签名校验处安全失败；真正的公钥和 `true` 要一起改。用 `Config` 解析 `tauri.conf.json` 的测试守住这一点。
+- （Tauri 时期）**updater 插件没有公钥就起不来**。`plugins.updater` 缺失时 Tauri 传 `null`，`pubkey` 是必填字段，应用直接启动失败。公钥填入前，配置里放 `"pubkey": ""` 并保持 `createUpdaterArtifacts: false`，更新会在签名校验处安全失败；真正的公钥和 `true` 要一起改。用 `Config` 解析 `tauri.conf.json` 的测试守住这一点。
 - **launchd 标签是全局的**。`com.dailybot.host` 全机只有一个，任何一次打开应用或运行 `service install` 都会碰到用户正在用的宿主，验证时没有“再起一份”的选项。开发代理不要打开构建出的应用；真实验收先记录原服务配置（`--data-dir`、`--lan`），结束后用 `pnpm service install --no-import` 恢复。
 - **pnpm 10 的 `deploy` 需要 workspace**，单包仓库用不了。宿主载荷改为复制 `dist/`，在暂存目录 `pnpm install --prod --frozen-lockfile --ignore-scripts --config.node-linker=hoisted`，再整体改名替换，失败不留半成品。
 - **载荷体积主要来自 pi-ai 的各家 SDK**。载荷 272 MB（Node 约 120 MB，`node_modules` 155 MB，openai、@google、@anthropic-ai 各 11–27 MB），DMG 约 68 MB，每次更新都要下载约 70 MB。新增依赖前先看对载荷的影响。
@@ -97,7 +97,7 @@
 - **恢复数据要先复制到临时目录再换位**。直接覆盖活数据目录时，复制失败会同时丢掉现场；先复制到 `.restoring-<时间>`，再把现场移到 `failed-<时间>`，换位失败时移回去。
 - **发布清理只删自己创建的东西**。发布失败的清理依据每一步是否真的成功（`PublishProgress`），并先读回 Release 状态：已发布或未知时不删。已存在的 tag 绝不删除。
 - **长私钥不要走交互密码提示**。`security add-generic-password` 不带值的 `-w` 会经交互提示读取，可能截断几百字符的私钥；改用 `-w "$(cat 密钥文件)"` 存入后比对长度（期间同一用户的进程列表可见）。`tauri build` 只经子进程环境变量拿到私钥，同一用户的进程在构建期间仍可能读到，这是已接受的限制。
-- **没有 `beforeBuildCommand` 是有意的**。有了它，`tauri build` 会重新执行 `pnpm build`，丢掉 `pnpm release` 注入的 `DAILYBOT_VERSION`。开发构建要手动先 `pnpm build && pnpm payload`。
+- （Tauri 时期）**没有 `beforeBuildCommand` 是有意的**。有了它，`tauri build` 会重新执行 `pnpm build`，丢掉 `pnpm release` 注入的 `DAILYBOT_VERSION`。开发构建要手动先 `pnpm build && pnpm payload`。
 
 ## 2026-10-19 · 自动选型的代际比较
 
@@ -118,7 +118,7 @@
 
 ## 2026-10-19 · 设置窗口与助手侧栏
 
-- **远程页面要客户端做事，用链接加导航钩子，不用 IPC**。`data-tauri-drag-region` 和任何 `invoke` 都需要给远程页面开权限；拖动改用原生透明视图，⌘, 用 `eval` 改地址哈希，更新动作用 `dailybot-client://` 链接由 `on_navigation` 拦下。能力文件保持不变。
+- （Tauri 时期）**远程页面要客户端做事，用链接加导航钩子，不用 IPC**。`data-tauri-drag-region` 和任何 `invoke` 都需要给远程页面开权限；拖动改用原生透明视图，⌘, 用 `eval` 改地址哈希，更新动作用 `dailybot-client://` 链接由 `on_navigation` 拦下。能力文件保持不变。
 - **颜色迁移只认十六进制会漏掉 `white` 这类颜色名**。深色下资料卡的按钮变成白底；迁移脚本要同时处理颜色关键字。
 - **应用内浏览器截图常停在动画中途**。截图前多等一会儿或连拍两次；无头 Chrome 用 `--force-prefers-reduced-motion`。
 
@@ -139,9 +139,9 @@
 
 ## 2026-10-20 · 计划结果系统通知（#11）
 
-- **`tauri-plugin-notification` 在 macOS 上永远报告“已授权”**。真实权限和点击回调要直接用 UserNotifications（`objc2-user-notifications`，Tauri 已带入）。未打包的二进制没有 bundle id，调用会抛异常，先检查 `NSBundle.mainBundle.bundleIdentifier`。
+- （Tauri 时期）**`tauri-plugin-notification` 在 macOS 上永远报告“已授权”**。真实权限和点击回调要直接用 UserNotifications（`objc2-user-notifications`，Tauri 已带入）。未打包的二进制没有 bundle id，调用会抛异常，先检查 `NSBundle.mainBundle.bundleIdentifier`。
 - **验收客户端不能连正式后台服务**。客户端启动就管理全机唯一的 `com.dailybot.host`；调试构建用 `DAILYBOT_CLIENT_ATTACH_PORT` 连接隔离宿主，再用另一个 bundle id 构建，系统通知权限也与正式应用分开。
-- **WKWebView 被通知唤到前台时不一定报告焦点**。按 `document.hasFocus()` 标记已查看在 Chrome 里通过，在客户端里点击通知后一直未读。凡是依赖焦点或可见性的逻辑，要在真实客户端里验证；用户的明确动作（点击通知、在页面里点按）直接作为信号。
+- （Tauri 时期）**WKWebView 被通知唤到前台时不一定报告焦点**。按 `document.hasFocus()` 标记已查看在 Chrome 里通过，在客户端里点击通知后一直未读。凡是依赖焦点或可见性的逻辑，要在真实客户端里验证；用户的明确动作（点击通知、在页面里点按）直接作为信号。
 - **问用户“看到横幅了吗”之前先想时序**。横幅几秒就消失，提问时通知早已发出，用户回答“没看到”。改为让用户查看通知中心，它会保留通知。
 - **用户截图可能带着私人内容**。通知中心截图里有其他应用的私人消息，只裁切 Dailybot 条目入库，原图不进仓库。
 - **这台机器上的进程都截不了屏**（没有屏幕录制权限，`screencapture` 失败），系统横幅只能请用户截图；应用内状态用 headless Chromium 脚本取证。
@@ -151,7 +151,7 @@
 - **路径规则要按命令实际所在目录判断**。危险命令清单最初只比较绝对路径，`rm -rf ~/`（多一个斜杠）和 `cat .ssh/id_rsa`（相对默认工作目录）都漏过了，而它们恰好是清单要拦的典型写法。凡是按路径判断的规则，先把每个词按工作目录解析并去掉末尾斜杠，测试表里同时放 `~`、`~/`、`.`、`./`、相对路径几种写法。
 - **子进程的 `close` 可能永远不来**。`close` 要等所有持有输出管道的进程退出，`sleep 600 &` 或 `setsid` 的孙进程会让它一直挂着；而命令是排队执行的，一条挂住全部堵住。以 shell 的 `exit` 为准，之后只再读一小段输出。
 - **系统命令的输出会随 locale 变化**。`ps -o lstart=` 在中文环境下输出“一 10月/19 …”，`Date.parse` 得到 NaN，恢复时就不会结束孤儿进程。解析系统命令输出时固定 `LC_ALL=C`，演练也在中文 locale 下跑一遍。
-- **桌面 webview 不一定支持 `window.confirm`**。Tauri 2 的 wry 0.57 没有实现 JS 确认面板，确认框在客户端里不会出现。需要用户确认的操作一律做成页面内的确认。
+- （Tauri 时期）**桌面 webview 不一定支持 `window.confirm`**。Tauri 2 的 wry 0.57 没有实现 JS 确认面板，确认框在客户端里不会出现。需要用户确认的操作一律做成页面内的确认。
 - **确认卡本身就是安全边界**。滚动框、空行和不可见字符都能让用户看不到真正要执行的内容。等待确认的卡显示完整命令和行数，并拒绝控制字符、零宽字符与双向控制字符。
 
 ## 2026-10-20 · 内置免费模型
@@ -236,6 +236,16 @@
 - **“不改行为”的样式整理要用截图逐像素比对**。改 token 前后在同一隔离宿主上跑同一份截图脚本（`scripts/e2e/shots-tokens.mjs`），`compare -metric AE` 只允许时间戳那几十个像素不同；设置与手机面板为 0。这比看一遍计算样式便宜，也能顺手拿到深色模式的证据。
 - **先定规模再定深度**。token 全量铺到每个 11px 和 7px 圆角上会是三百行机械改动，和并行的两个 PR 都冲突；本次只定义 token、把入口清单上的核心组件接上、其余按组件开 PR（每个先出对比稿），把剩下的字面值列在设计系统的「落地状态」里。
 - **配色这类用户保留的决定，用一页带对比度表的方案稿一次选定**。用户看完设计系统说“偏暗、要更活泼”，我没有直接改值，而是做了现状 + 三个方案（同色相提亮 / 薄荷深字亮底 / 换色相）的一页稿，页面自己算 WCAG 对比度（文字 4.5:1、环与开关 3:1），截成对照板发给用户，一轮选定 B。亮薄荷做强调色时白字过不了 4.5:1，所以字改深色、环与开关另给一个深一度的 `accent-strong`；这些取舍写在方案稿里比事后解释省事。
+
+## 2026-10-21 夜 · Electron 外壳在 Mac 上的探针
+
+- **Electron 默认的 `userData` 就是宿主的数据目录**。`userData` 默认是 `~/Library/Application Support/<productName>`，产品名叫 Dailybot 时正好是宿主的默认数据目录：Cookies、缓存会进快照、被回滚覆盖。外壳在申请单实例锁之前 `app.setPath('userData', …)`，改到 `Dailybot Client`。凡是换外壳或改产品名，先查这些默认路径落在哪里。
+- **临时 HOME 隔离不了 launchd 服务**。`gui/<uid>/<label>` 每个用户只有一个，与 HOME 无关，临时 HOME 下的外壳安装服务时照样会停掉正在运行的正式宿主。Electron 的 `userData` 等路径也不看 HOME 环境变量，Squirrel.Mac 与 `open -n` 还会以真实 HOME 重启应用。验收隔离必须写进包里（`dailybotAcceptanceHome` 与独立标签），不能靠启动时的环境变量。
+- **electron-builder 会把仓库根目录的生产依赖打进 `app.asar`**。即使应用目录的 `package.json` 没有依赖，它也收集了根目录 `node_modules`（12,686 个条目）。主进程已打成单文件时，`files` 里排除 `node_modules`。打包后用 `@electron/asar` 列一遍内容再发布。
+- **electron-builder 找不到签名证书只警告、不失败**。不设 `forceCodeSigning` 时会产出未签名的应用，Squirrel.Mac 会拒绝它，所有已装客户端都更新不了。
+- **`autoInstallOnAppQuit=false` 时 Squirrel 在 `quitAndInstall` 里才校验签名**。`update-downloaded` 只代表 sha512 通过；签名身份不符的错误在调用 `quitAndInstall` 之后才以 `error` 事件到达，此时宿主已停、快照已做，必须走安装失败路径重启宿主。
+- **pnpm 可能不跑 `electron` 的安装脚本**。`onlyBuiltDependencies` 已列出，store 里的包仍可能被当作已构建，`node_modules/electron/dist` 缺失；手动执行 `node node_modules/electron/install.js`。
+- **没有辅助功能权限时合成的鼠标事件会被静默丢弃**。自动验证拖动之类的系统行为前，先用一个必然会响应的对照（普通标题栏窗口）确认事件真的送达，否则“拖不动”可能只是事件没投递。
 
 ## 反复出现的问题（每日审阅维护）
 

@@ -101,6 +101,7 @@ desktop/
   - `setWindowOpenHandler` 把外部链接交给系统浏览器，不在应用里打开新窗口。
   - `session.setPermissionRequestHandler` 拒绝所有权限请求。
 - **标题栏**：`titleBarStyle: 'hiddenInset'`。网页在 `?shell=desktop` 下本来就让顶部 28px 不放控件，现在再在这条区域渲染一个设了 `app-region: drag` 的空白元素，用来替换原生透明视图。双击缩放由系统处理。这是网页侧的界面改动，按第 9.4 节验收。
+- **Chromium 配置**：`userData` 改为 `~/Library/Application Support/Dailybot Client`。Electron 默认的 `Application Support/Dailybot` 正是宿主的默认数据目录，配置会进入更新快照并被回滚覆盖。
 - **窗口行为**：⌘, 用 `webContents.executeJavaScript("location.hash = '#settings/general'")` 打开网页设置；关闭主窗口只隐藏；Dock 图标重新打开时显示窗口；`app.requestSingleInstanceLock()` 保证只有一个客户端实例，第二个实例启动时显示已有窗口后退出。
 - **本地页面**：从 asar 内的文件加载，CSP 与现在相同（`default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'`）。preload 用 `contextBridge` 暴露与现在同名的 10 个命令：`host_state`、`retry_startup`、`token_configured`、`save_token`、`clear_token`、`update_progress`、`cancel_update`、`update_prompt`、`answer_update_prompt`、`open_update_notes`。`ipcMain.handle` 检查 `event.senderFrame.url` 是否为对应本地页面，不是就拒绝。
 - **Electron fuses**（electron-builder `electronFuses`）：关闭 `RunAsNode`、`EnableNodeOptionsEnvironmentVariable`、`EnableNodeCliInspectArguments`；开启 `EnableEmbeddedAsarIntegrityValidation`、`OnlyLoadAppFromAsar`。
@@ -131,8 +132,8 @@ desktop/
 
 1. 用户点“立即更新”后，调用 `autoUpdater.downloadUpdate(cancellationToken)`，同时打开“更新 Dailybot”进度窗口。进度来自 `download-progress` 事件（已下载字节数与总长度；总长度未知时显示不定进度条）。
 2. 只有下载期间可以取消。“下载结束”与“接受取消”在同一把锁下判断：取消要么生效，要么被拒绝并在窗口里说明，不会接受后又丢失。
-3. 收到 `update-downloaded` 时，electron-updater 已经按 `latest-mac.yml` 校验过 sha512，Squirrel.Mac 已经暂存新版本并核对过签名身份。从这一步起不能再取消，之后的步骤与原设计 §5.3 第 2–5 步相同：写 `pending-update.json`、`service stop`、快照数据目录、把当前应用复制到 `previous-app`。
-4. 调用 `autoUpdater.quitAndInstall()`，由 ShipIt 替换应用并重新启动。Tauri 版是在自己换完包之后才把 `pending-update.json` 的 `phase` 改为 `Installed`；Electron 版在退出前无法知道替换是否成功，所以调用 `quitAndInstall()` 时 `phase` 保持 `Prepared`。新版本启动后，按现有的 `on_startup` 规则（运行的版本等于目标版本即确认，与 `phase` 无关）进入确认。
+3. 收到 `update-downloaded` 时，electron-updater 只按 `latest-mac.yml` 校验过 sha512；`autoInstallOnAppQuit` 关闭时 Squirrel.Mac 这时还没有取包，要到 `quitAndInstall()` 里才取包、核对签名身份并暂存（2026-10-21 探针 1 确认）。从这一步起不能再取消，之后的步骤与原设计 §5.3 第 2–5 步相同：写 `pending-update.json`、`service stop`、快照数据目录、把当前应用复制到 `previous-app`。
+4. 调用 `autoUpdater.quitAndInstall()`，由 ShipIt 替换应用并重新启动。签名身份不符时 Squirrel 在退出前报 `error`，应用继续运行：按安装失败处理，清除记录、重启宿主、记 `ApplyFailed`，快照保留。Tauri 版是在自己换完包之后才把 `pending-update.json` 的 `phase` 改为 `Installed`；Electron 版在退出前无法知道替换是否成功，所以调用 `quitAndInstall()` 时 `phase` 保持 `Prepared`。新版本启动后，按现有的 `on_startup` 规则（运行的版本等于目标版本即确认，与 `phase` 无关）进入确认。
 
 第 3 步中任一步失败：删除 `pending-update.json`，重新启动服务，提示失败原因；快照保留。
 
@@ -146,7 +147,7 @@ desktop/
 
 ### 4.5 新增的失败方式：ShipIt 替换失败
 
-`quitAndInstall()` 之后如果 ShipIt 替换失败，应用已经退出且不会自动重启，宿主一直停到用户再次打开应用；这段时间 Routine 不运行。旧版本再次启动时，`pending-update.json` 处于 `Prepared`，而运行的是旧版本，于是走现有的 `ResumeOld` 分支：删除记录，正常启动宿主，菜单栏更新状态行显示“上次更新没有完成，继续使用 x”。不恢复快照，因为新版本从未运行，数据没有被它写过。这不是新规则，Tauri 版在换包前崩溃时走的也是这一支；变化只在于 ShipIt 的失败一定会落到这里。这一点写入第 11 节限制，并在第 9.3 节验收。
+`quitAndInstall()` 之后如果 ShipIt 替换失败，应用已经退出且不会自动重启，宿主一直停到用户再次打开应用；这段时间 Routine 不运行。旧版本再次启动时，`pending-update.json` 处于 `Prepared`，而运行的是旧版本，于是走现有的 `ResumeOld` 分支：删除记录，正常启动宿主，并发出通知“上次更新没有完成，继续使用 x”（与 Rust 版相同；菜单栏状态行之后会被下一次检查覆盖，不是常驻状态）。不恢复快照，因为新版本从未运行，数据没有被它写过。这不是新规则，Tauri 版在换包前崩溃时走的也是这一支；变化只在于 ShipIt 的失败一定会落到这里。这一点写入第 11 节限制，并在第 9.3 节验收。
 
 ### 4.6 信任根的变化
 
@@ -212,12 +213,12 @@ desktop/
 
 ### 9.3 真实验收（记录在 `docs/operations/electron-shell-acceptance.md`）
 
-使用独立的临时数据目录，方法与[桌面客户端验收](../operations/desktop-client-acceptance.md)相同，不使用用户的正式数据：
+使用验收构建，不使用用户的正式数据，也不停用户正在运行的宿主。launchd 标签每个用户只有一个，与 HOME 无关；Squirrel.Mac 与 `open -n` 又以真实 HOME 重启应用，所以隔离写在验收包的 `package.json` 里：`dailybotAcceptanceHome`（数据、更新记录、日志、Chromium 配置与服务定义都放在这里，服务标签改为 `com.dailybot.host.acceptance`）和可选的 `dailybotAcceptanceFeed`（本机 generic 更新源）。做法见 [runbook 验收构建](../operations/runbook.md#验收构建)：
 
 1. 全新安装：从 `.dmg` 安装并首次放行后，窗口显示界面；`pnpm service status` 显示服务指向应用、版本号正确。
 2. Electron 版之间的更新：先后发布两个版本，客户端检查到新版本，更新后 `/api/health` 报告新版本，数据完整，快照目录多一份。
 3. 回滚：发布一个故意启动失败的测试版本（只用于验收的临时 tag），确认客户端回到上一版本、数据恢复；验收后删除这个测试 Release。
-4. ShipIt 替换失败：用一个签名身份不同的包或只读的安装位置让替换失败，确认再次打开应用后按第 4.5 节处理。
+4. 安装失败的两种情形：签名身份不同的包在退出前被 Squirrel 拒绝，旧版本继续运行、宿主重启、记 `ApplyFailed`（第 4.3 节第 4 步）；只读的安装位置让 ShipIt 在退出后失败，再次打开应用时收到通知“上次更新没有完成，继续使用 x”（第 4.5 节）。
 5. 令牌缺失、令牌错误、断网时，客户端显示对应分类，其他功能正常。
 6. 更新中途强杀客户端：重新打开后，根据 `pending-update.json` 继续确认或回滚。
 7. 关闭窗口、退出应用后，Routine 照常运行。
