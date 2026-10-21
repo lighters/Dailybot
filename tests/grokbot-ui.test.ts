@@ -337,6 +337,12 @@ describe('first-launch prompt to connect a model', () => {
     // Before /api/status answers the mode is unknown; a connected user must not see a flash of the prompt.
     expect(strip('')).toBe('');
   });
+
+  it('leaves the connect button to the welcome card while that card shows one', () => {
+    const html = renderToStaticMarkup(createElement(SimulationStrip, { mode: 'simulation', cardOffersConnect: true, onConnect: () => {} }));
+    expect(html).toContain('模拟模式 · 回复不是真实模型');
+    expect(html).not.toContain('<button');
+  });
 });
 
 describe('account menu', () => {

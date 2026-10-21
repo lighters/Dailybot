@@ -29,16 +29,22 @@ export function connectLabel(offerFreeModel = false): string {
   return offerFreeModel ? '输入邀请码' : '连接模型';
 }
 
-type SimulationStripProps = { mode: string; offerFreeModel?: boolean; onConnect: () => void };
+type SimulationStripProps = {
+  mode: string;
+  offerFreeModel?: boolean;
+  /** The welcome card above already offers the same button; one way there is enough. */
+  cardOffersConnect?: boolean;
+  onConnect: () => void;
+};
 
 // An empty mode means /api/status has not answered yet; only a reported simulation shows the strip.
-export function SimulationStrip({ mode, offerFreeModel, onConnect }: SimulationStripProps) {
+export function SimulationStrip({ mode, offerFreeModel, cardOffersConnect, onConnect }: SimulationStripProps) {
   if (mode !== 'simulation') return null;
   return (
     <div className="simulation-strip" role="status">
       <span className="mode-dot simulation" aria-hidden="true"/>
       <span>模拟模式 · 回复不是真实模型</span>
-      <button type="button" onClick={onConnect}>{connectLabel(offerFreeModel)}</button>
+      {!cardOffersConnect && <button type="button" onClick={onConnect}>{connectLabel(offerFreeModel)}</button>}
     </div>
   );
 }

@@ -910,6 +910,11 @@ export function App() {
           <SimulationStrip
             mode={mode}
             offerFreeModel={offerFreeModel}
+            // Same condition as the welcome card's connect button in ChatMessages, which shows only the selected chat.
+            cardOffersConnect={
+              Boolean(current?.isMain) && chat?.bot.botId === selected && !connectPromptHidden
+                && !chat.messages.some(message => message.role === 'user')
+            }
             onConnect={() => openSettings('usage')}
           />
           {replyTo && (
