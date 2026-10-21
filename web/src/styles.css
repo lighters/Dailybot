@@ -1199,6 +1199,8 @@ details.task-steps-timeline[open]>.task-steps-summary{margin-bottom:4px}
 .settings-state{font-size:var(--font-footnote);color:var(--text-3)}
 .settings-state.on{color:var(--accent-text)}
 .settings-note{margin:0 4px;font-size:var(--font-footnote);color:var(--text-3)}
+/* A loading or empty line inside a card sits where a row would, not squeezed against the card's edge. */
+.settings-card>.settings-note{margin:0;padding:13px 18px}
 .connector-row{flex-wrap:wrap}
 .connector-form{flex-basis:100%;display:flex;flex-direction:column;gap:10px}
 .connector-form label{display:flex;flex-direction:column;gap:6px;font-size:13px;color:var(--text-2)}
@@ -1260,6 +1262,8 @@ details.task-steps-timeline[open]>.task-steps-summary{margin-bottom:4px}
   .settings-pane{padding:16px}
   .settings-row{flex-wrap:wrap}
   .settings-row-text{flex:1 1 200px}
+  /* Wrapped under its label, the search box takes the row instead of a stub of it. */
+  .settings-search input{width:100%}
   .settings-backdrop{padding:0}
 }
 :root[data-shell="desktop"] .settings-dialog{margin-top:var(--titlebar)}
