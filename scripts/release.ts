@@ -20,6 +20,7 @@ import { type ReleaseEnv, preflightProblems } from './release/preflight.js';
 import { SIGNING_IDENTITY_NAME, findCertificateExpiry, findSigningIdentity } from './release/signing.js';
 import { uploadEach } from './release/upload.js';
 import { nextVersion } from './release/version.js';
+import { missingPayloadParts } from './payload.js';
 
 const REPO = 'lighters/Dailybot';
 const REPO_URL = `https://github.com/${REPO}`;
@@ -30,6 +31,7 @@ const BUILDER_PROJECT_DIR = 'desktop';
 const DIST_DIR = 'desktop/electron/dist';
 const APP_PARENT_DIR = `${DIST_DIR}/mac-arm64`;
 const APP_BUNDLE = 'Dailybot.app';
+const PACKAGED_HOST = join(APP_PARENT_DIR, APP_BUNDLE, 'Contents', 'Resources', 'host');
 const archivePath = join(DIST_DIR, BRIDGE_ARCHIVE);
 const signaturePath = join(DIST_DIR, BRIDGE_SIGNATURE);
 
@@ -273,6 +275,8 @@ function release(input: PublishInput, identity: string): boolean {
   packageApp(input.version, identity, input.notesFile);
   if (input.bridge) packageBridge();
   const missing = builtAssets(input.version, input.bridge).filter((path) => !existsSync(path));
+  // electron-builder can drop files from extraResources without an error; an app whose host cannot start must not ship.
+  missing.push(...missingPayloadParts(PACKAGED_HOST, existsSync).map((part) => join(PACKAGED_HOST, part)));
   if (missing.length > 0) {
     console.error(`构建产物缺失，未做任何远端操作：\n${missing.join('\n')}`);
     return false;

@@ -13,8 +13,12 @@ files:
   - from: ../icons
     to: icons
 extraResources:
-  - from: payload/host
-    to: host
+  # Copied from the parent: electron-builder's copy filter always drops a node_modules at the root of `from`
+  # (app-builder-lib util/filter.js), which would leave the host without its dependencies.
+  - from: payload
+    to: .
+    filter:
+      - "host/**/*"
 # Without it a missing certificate only logs a warning and ships an unsigned app that Squirrel.Mac would reject.
 forceCodeSigning: true
 electronFuses:
