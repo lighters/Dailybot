@@ -3,6 +3,7 @@ import { REACTION_EMOJIS } from '../../src/contracts/message-actions';
 import { Icon } from './icons';
 import { useDismiss } from './popover';
 import { copyText, type CopyState } from './TaskArtifacts';
+import { useInertOutside } from './modal';
 
 const COPY_FEEDBACK_MS = 1500;
 const COPY_FEEDBACK: Record<CopyState, string> = { idle: '', copied: '已复制', failed: '复制失败，请长按选中' };
@@ -164,6 +165,8 @@ export function ComposerQuote({ author, content, onCancel }: ComposerQuoteProps)
 type RecallDialogProps = { busy: boolean; onConfirm: () => void; onCancel: () => void };
 
 export function RecallDialog({ busy, onConfirm, onCancel }: RecallDialogProps) {
+  const modal = useRef<HTMLElement>(null);
+  useInertOutside(modal);
   useEffect(() => {
     const escape = (event: KeyboardEvent) => {
       if (event.key === 'Escape') onCancel();
@@ -173,7 +176,7 @@ export function RecallDialog({ busy, onConfirm, onCancel }: RecallDialogProps) {
   }, [onCancel]);
   return (
     <div className="modal-backdrop">
-      <section className="recall-dialog" role="alertdialog" aria-modal="true" aria-labelledby="recall-title">
+      <section ref={modal} className="recall-dialog" role="alertdialog" aria-modal="true" aria-labelledby="recall-title">
         <h2 id="recall-title">撤回这条消息？</h2>
         <ul>
           {RECALL_POINTS.map(point => <li key={point}>{point}</li>)}

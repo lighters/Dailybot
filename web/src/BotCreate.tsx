@@ -1,9 +1,12 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { api } from './api';
 import { loadCreation, saveCreation, clearCreation, editCreation } from './create-intent';
 import type { BotDefinition } from '../../src/contracts/domain';
+import { useInertOutside } from './modal';
 
 export function BotCreate({ onCreated, onClose }: { onCreated: (bot: BotDefinition) => void; onClose: () => void }) {
+  const modal = useRef<HTMLElement>(null);
+  useInertOutside(modal);
   const [intent, setIntent] = useState(() => loadCreation(localStorage));
   const { name, purpose } = intent;
   const [error, setError] = useState('');
@@ -46,6 +49,7 @@ export function BotCreate({ onCreated, onClose }: { onCreated: (bot: BotDefiniti
       }}
     >
       <section
+        ref={modal}
         className="modal"
         role="dialog"
         aria-modal="true"

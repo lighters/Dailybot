@@ -2,6 +2,7 @@ import { newRequestId } from './request-id';
 import { useRef, useState } from 'react';
 import { api } from './api';
 import type { BotDefinition } from '../../src/contracts/domain';
+import { useInertOutside } from './modal';
 export function BotProfile({
   bot,
   onUpdated,
@@ -16,6 +17,8 @@ export function BotProfile({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const copyId = useRef(newRequestId());
+  const modal = useRef<HTMLElement>(null);
+  useInertOutside(modal);
   async function mutate(action: string) {
     setBusy(true);
     setError('');
@@ -48,6 +51,7 @@ export function BotProfile({
   return (
     <div className="modal-backdrop">
       <section
+        ref={modal}
         className="modal"
         role="dialog"
         aria-modal="true"

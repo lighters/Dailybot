@@ -4,6 +4,7 @@ import { api } from './api';
 import { MessageContent } from './MessageContent';
 import { compareResultLines } from './result-diff';
 import { versionLabels } from './ResultsPanel';
+import { useInertOutside } from './modal';
 
 type ResultDetail = { deliverable: Deliverable; versions: Deliverable[]; response: string };
 type Props = { result: Deliverable; onClose: () => void; onRevise: (result: Deliverable) => void };
@@ -16,6 +17,7 @@ export function ResultReview({ result, onClose, onRevise }: Props) {
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
   const dialog = useRef<HTMLElement>(null);
+  useInertOutside(dialog);
   useEffect(() => {
     const previous = document.activeElement;
     dialog.current?.focus();
