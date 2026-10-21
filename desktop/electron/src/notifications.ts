@@ -10,6 +10,8 @@ const CLIENT_PATH = '/api/notifications/client';
 const CLAIM_PATH = '/api/notifications/claim';
 const ACK_PATH = '/api/notifications/ack';
 const SYSTEM_ERROR = 'system-error';
+// The error itself is not logged: it may carry the host URL or notification text.
+const ROUND_FAILED_LOG = 'a notification round stopped with an unexpected error';
 
 /** Electron cannot read the macOS notification permission, so a packaged shell reports `unknown`. */
 export type ShellPermission = 'unknown' | 'unsupported';
@@ -35,6 +37,9 @@ export interface NotificationDeps {
   notifier: Notifier;
   onClick(botId: string | null): void;
   probe(port: number, instance: string | null): Promise<HealthSummary | null>;
+  log(line: string): void;
+  /** Replaces the real wait between rounds. */
+  sleep?(ms: number): Promise<void>;
 }
 
 export function nextStep(pending: number, permission: ShellPermission): 'wait' | 'deliver' {
@@ -131,10 +136,16 @@ function sleep(ms: number): Promise<void> {
 export function startNotifications(port: number, instance: string | null, deps: NotificationDeps): void {
   if (started) return;
   started = true;
+  const wait = deps.sleep ?? sleep;
   void (async () => {
     for (;;) {
-      if (await deps.probe(port, instance)) await deliverRound(port, deps.permission, deps.notifier, deps.onClick);
-      await sleep(POLL_INTERVAL_MS);
+      // One failed round must not end delivery for the rest of the run.
+      try {
+        if (await deps.probe(port, instance)) await deliverRound(port, deps.permission, deps.notifier, deps.onClick);
+      } catch {
+        deps.log(ROUND_FAILED_LOG);
+      }
+      await wait(POLL_INTERVAL_MS);
     }
   })();
 }

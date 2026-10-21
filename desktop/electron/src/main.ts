@@ -362,6 +362,7 @@ function start(): void {
     notifier,
     onClick: (botId) => windows.openChat(botId),
     probe: ownHealth,
+    log,
   };
   const ports = (service: ServiceManager): StartupPorts => ({
     manager: service,

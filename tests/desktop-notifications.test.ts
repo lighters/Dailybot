@@ -6,6 +6,7 @@ import {
   deliverRound,
   nextStep,
   openChatScript,
+  startNotifications,
   type ClaimItem,
   type Delivery,
   type Notifier,
@@ -224,5 +225,71 @@ describe('requests to a real server', () => {
     expect(seen).toHaveLength(1);
     expect(seen[0].origin).toBe(`http://127.0.0.1:${port}`);
     expect(seen[0]['content-type']).toBe('application/json');
+  });
+});
+
+describe('startNotifications', () => {
+  let server: Server | undefined;
+  afterEach(() => {
+    server?.close();
+    server = undefined;
+  });
+
+  it('keeps polling after a round whose probe or notifier rejected', async () => {
+    const acks: string[] = [];
+    server = createServer((request, response) => {
+      let body = '';
+      request.on('data', (chunk: Buffer) => {
+        body += chunk.toString();
+      });
+      request.on('end', () => {
+        response.setHeader('content-type', 'application/json');
+        if (request.url === '/api/notifications/client') response.end('{"pending":1}');
+        else if (request.url === '/api/notifications/claim') response.end(JSON.stringify({ items: [item()] }));
+        else {
+          acks.push(body);
+          response.end('{}');
+        }
+      });
+    });
+    await new Promise<void>(resolve => server?.listen(0, '127.0.0.1', resolve));
+    const { port } = server.address() as AddressInfo;
+    let probes = 0;
+    let shows = 0;
+    let sleeps = 0;
+    let finish: () => void = () => undefined;
+    const finished = new Promise<void>(resolve => {
+      finish = resolve;
+    });
+    const logs: string[] = [];
+    startNotifications(port, 'ours', {
+      permission: 'unknown',
+      notifier: {
+        async show() {
+          shows += 1;
+          if (shows === 1) throw new Error('the system refused');
+          return 'sent';
+        },
+      },
+      onClick: noClick,
+      async probe() {
+        probes += 1;
+        if (probes === 1) throw new Error('probe failed');
+        return { ok: true, version: 'dev', activeTasks: 0, instance: 'ours' };
+      },
+      log: line => logs.push(line),
+      sleep() {
+        sleeps += 1;
+        if (sleeps < 3) return Promise.resolve();
+        finish();
+        return new Promise<void>(() => undefined);
+      },
+    });
+    await finished;
+    expect(probes).toBe(3);
+    expect(shows).toBe(2);
+    expect(acks).toEqual([JSON.stringify({ ids: ['routine:t1'], result: 'sent' })]);
+    const roundFailed = 'a notification round stopped with an unexpected error';
+    expect(logs).toEqual([roundFailed, roundFailed]);
   });
 });
