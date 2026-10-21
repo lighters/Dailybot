@@ -1,0 +1,9 @@
+Command: codesign --verify --deep --strict /Applications/Grok Bot.app
+Result: exit 1
+/Applications/Grok Bot.app: invalid signature (code or signature have been modified)
+In architecture: arm64
+
+Command: codesign --verify --deep --strict /Applications/Cue.app
+Result: exit 1
+/Applications/Cue.app: invalid signature (code or signature have been modified)
+In architecture: arm64
