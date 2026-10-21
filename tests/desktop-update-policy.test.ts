@@ -72,8 +72,9 @@ describe('update feed errors', () => {
     expect(failure.message).toBe(new FeedFailure('network', null).message);
   });
 
-  // Rows read from the installed electron-updater 6.8.10 / builder-util-runtime 9.7.0 sources, pending probe 2
-  // confirmation on a Mac (only rows found in the source are listed):
+  // Rows read from the installed electron-updater 6.8.10 / builder-util-runtime 9.7.0 sources and confirmed by
+  // probe 2 on a Mac. 401/403/500 and network failures are caught by the release pre-flight first; behind it the
+  // updater reports them all as ERR_UPDATER_LATEST_VERSION_NOT_FOUND. Only rows found in the source are listed:
   // - statusCode: builder-util-runtime/out/httpExecutor.js:74-79 (HttpError sets statusCode and code HTTP_ERROR_<n>)
   // - ERR_UPDATER_LATEST_VERSION_NOT_FOUND: electron-updater/out/providers/PrivateGitHubProvider.js:74
   // - ERR_UPDATER_CHANNEL_FILE_NOT_FOUND: electron-updater/out/providers/PrivateGitHubProvider.js:29 and :38
@@ -94,6 +95,17 @@ describe('update feed errors', () => {
     for (const [error, expected] of rows) {
       expect(classifyUpdaterError(Object.assign(new Error('raw'), error)), JSON.stringify(error)).toEqual(expected);
     }
+  });
+
+  // Probe 2 on the Mac: an unparseable latest-mac.yml rejects checkForUpdates with js-yaml's YAMLException
+  // (name and constructor "YAMLException", no code, no statusCode).
+  it('classifies an unparseable latest-mac.yml as a bad manifest', () => {
+    const yamlError = Object.assign(new Error('incomplete explicit mapping pair'), { name: 'YAMLException' });
+    expect(classifyUpdaterError(yamlError)).toEqual({ category: 'badManifest', status: null });
+    expect(classifyUpdaterError(Object.assign(new Error('raw'), { name: 'TypeError' }))).toEqual({
+      category: 'network',
+      status: null,
+    });
   });
 });
 

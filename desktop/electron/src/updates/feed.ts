@@ -16,6 +16,8 @@ const CODE_CATEGORIES = new Map<string, FeedError>([
   ['ERR_UPDATER_INVALID_UPDATE_INFO', 'badManifest'],
   ['ERR_UPDATER_INVALID_VERSION', 'badManifest'],
 ]);
+// js-yaml rejects an unparseable latest-mac.yml with this error name and no code (probe 2).
+const YAML_ERROR_NAME = 'YAMLException';
 
 // Fixed so that no URL, token or response body can ride along in the error.
 const FEED_FAILURE_MESSAGE = 'update feed check failed';
@@ -65,6 +67,7 @@ export function classifyUpdaterError(error: unknown): { category: FeedError; sta
   if (error instanceof FeedFailure) return { category: error.category, status: error.status };
   const status = statusCodeOf(error);
   if (status !== null && UNAUTHORIZED_STATUSES.includes(status)) return { category: 'unauthorized', status };
+  if (error instanceof Error && error.name === YAML_ERROR_NAME) return { category: 'badManifest', status };
   const code = codeOf(error);
   return { category: (code === null ? undefined : CODE_CATEGORIES.get(code)) ?? 'network', status };
 }
