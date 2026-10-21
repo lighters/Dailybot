@@ -4,32 +4,37 @@
    that copy and the design system's tokens.json equal to this block, so a value changes here and nowhere else. */
 :root{
   color-scheme:light;
-  /* Color. Text tokens read on --bg, --surface and --surface-2; the accent, warn and danger text tokens also on their
-     soft fills. --ink is the dark fill behind the user's bubble and primary buttons; --on-accent is the text on a fill. */
-  --bg:#fff;
-  --surface:#f7f7f8;
-  --surface-2:#f2f2f4;
-  --surface-3:#e4e4e8;
-  --fill-muted:#b4b4ba;
-  --line:#e6e6e9;
-  --line-strong:#c7c7cc;
-  --text:#1d1d1f;
-  --text-2:#4a4a50;
-  --text-3:#6e6e73;
-  --ink:#1d1d1f;
-  --on-accent:#fff;
-  --accent:#137a72;
-  --accent-text:#106b65;
-  --accent-soft:#eef6f4;
-  --accent-line:#d3e6e1;
-  --warn:#c0773f;
+  /* Color: palette B「薄荷」, chosen 2026-10-21 from docs/design/directions/palette.html. Text tokens read on --bg,
+     --surface and --surface-2; the accent, warn and danger text tokens also on their soft fills. --accent is the mint
+     behind buttons and the user's bubble, with the dark --on-accent on it; --accent-strong is the deeper mint that keeps
+     3:1 on white for rings, switch tracks, dots, focus rings and selected borders. --ink is the dark fill of the hover
+     tip, with --on-ink on it. */
+  --bg:#ffffff;
+  --surface:#f3faf8;
+  --surface-2:#e5f4f0;
+  --surface-3:#d0e9e3;
+  --fill-muted:#9cb4ad;
+  --line:#dbeae6;
+  --line-strong:#b5d1ca;
+  --text:#10221f;
+  --text-2:#3e5551;
+  --text-3:#58706b;
+  --ink:#0b2f2a;
+  --on-ink:#ffffff;
+  --on-accent:#0b2f2a;
+  --accent:#36d6bf;
+  --accent-strong:#139a8c;
+  --accent-text:#0a7a6c;
+  --accent-soft:#dff8f3;
+  --accent-line:#a9eade;
+  --warn:#ffb020;
   --warn-text:#8a4b00;
-  --warn-soft:#fdf6ec;
-  --warn-line:#f0dfc6;
-  --danger:#c2410c;
-  --danger-text:#b42318;
-  --danger-soft:#fff4f2;
-  --danger-line:#f5d0ca;
+  --warn-soft:#fff4dc;
+  --warn-line:#ffdf9e;
+  --danger:#ff5a4e;
+  --danger-text:#c62828;
+  --danger-soft:#ffecea;
+  --danger-line:#ffc4bf;
   --text-secondary:var(--text-2);
   --text-tertiary:var(--text-3);
   --muted:var(--text-3);
@@ -88,56 +93,60 @@
 @media(prefers-color-scheme:dark){
   :root:not([data-theme="light"]){
     color-scheme:dark;
-    --bg:#141415;
-    --surface:#0f0f10;
-    --surface-2:#1f1f22;
-    --surface-3:#2c2c31;
-    --fill-muted:#5a5a60;
-    --line:#2e2e33;
-    --line-strong:#45454c;
-    --text:#ececef;
-    --text-2:#c7c7cc;
-    --text-3:#9a9aa1;
-    --ink:#3a3a40;
-    --accent:#17786f;
-    --accent-text:#6fd6ca;
-    --accent-soft:#132d2a;
-    --accent-line:#24524c;
-    --warn:#a8641f;
-    --warn-text:#f0b35a;
-    --warn-soft:#2e230f;
-    --warn-line:#4a3615;
-    --danger:#f07a5f;
-    --danger-text:#ff9a8a;
-    --danger-soft:#35181a;
-    --danger-line:#5a2a2a;
+    --bg:#15201e;
+    --surface:#0f1917;
+    --surface-2:#1f2e2b;
+    --surface-3:#2b3f3b;
+    --fill-muted:#5f7a74;
+    --line:#27403b;
+    --line-strong:#3b5a53;
+    --text:#ecfaf6;
+    --text-2:#c4dcd6;
+    --text-3:#93b0a9;
+    --ink:#2a4a44;
+    --on-accent:#06201c;
+    --accent:#3fe0c8;
+    --accent-strong:#3fe0c8;
+    --accent-text:#74ecd9;
+    --accent-soft:#143a34;
+    --accent-line:#1f6a5e;
+    --warn:#ffb020;
+    --warn-text:#ffcf6a;
+    --warn-soft:#3a2a0c;
+    --warn-line:#5c4314;
+    --danger:#ff6b5b;
+    --danger-text:#ffa196;
+    --danger-soft:#3f1d1b;
+    --danger-line:#66302c;
   }
 }
 :root[data-theme="dark"]{
   color-scheme:dark;
-  --bg:#141415;
-  --surface:#0f0f10;
-  --surface-2:#1f1f22;
-  --surface-3:#2c2c31;
-  --fill-muted:#5a5a60;
-  --line:#2e2e33;
-  --line-strong:#45454c;
-  --text:#ececef;
-  --text-2:#c7c7cc;
-  --text-3:#9a9aa1;
-  --ink:#3a3a40;
-  --accent:#17786f;
-  --accent-text:#6fd6ca;
-  --accent-soft:#132d2a;
-  --accent-line:#24524c;
-  --warn:#a8641f;
-  --warn-text:#f0b35a;
-  --warn-soft:#2e230f;
-  --warn-line:#4a3615;
-  --danger:#f07a5f;
-  --danger-text:#ff9a8a;
-  --danger-soft:#35181a;
-  --danger-line:#5a2a2a;
+  --bg:#15201e;
+  --surface:#0f1917;
+  --surface-2:#1f2e2b;
+  --surface-3:#2b3f3b;
+  --fill-muted:#5f7a74;
+  --line:#27403b;
+  --line-strong:#3b5a53;
+  --text:#ecfaf6;
+  --text-2:#c4dcd6;
+  --text-3:#93b0a9;
+  --ink:#2a4a44;
+  --on-accent:#06201c;
+  --accent:#3fe0c8;
+  --accent-strong:#3fe0c8;
+  --accent-text:#74ecd9;
+  --accent-soft:#143a34;
+  --accent-line:#1f6a5e;
+  --warn:#ffb020;
+  --warn-text:#ffcf6a;
+  --warn-soft:#3a2a0c;
+  --warn-line:#5c4314;
+  --danger:#ff6b5b;
+  --danger-text:#ffa196;
+  --danger-soft:#3f1d1b;
+  --danger-line:#66302c;
 }
 /* tokens:end — scripts/sync-tokens.ts copies everything above this line; rules below belong to the web app alone. */
 body{background:var(--bg)}
@@ -146,7 +155,7 @@ body{margin:0}
 button,input,textarea,select{font:inherit}
 button{cursor:pointer;border:0;background:transparent;color:inherit}
 button:disabled{cursor:default;opacity:.4}
-button:focus-visible,input:focus-visible,textarea:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+button:focus-visible,input:focus-visible,textarea:focus-visible,a:focus-visible{outline:2px solid var(--accent-strong);outline-offset:3px}
 button:hover:not(:disabled){background-color:var(--surface-2)}
 .app-shell{display:flex;height:100dvh;overflow:hidden}
 .skip-link{position:fixed;top:-100px;left:90px;z-index:100;background:var(--bg);padding:12px;color:var(--accent-text)}
@@ -166,7 +175,7 @@ button:hover:not(:disabled){background-color:var(--surface-2)}
 .bot-item{width:52px;height:52px;flex-shrink:0;border-radius:var(--radius-l);display:grid;place-items:center;position:relative}
 .bot-item.selected{background:var(--surface-2)}
 .avatar{width:34px;height:34px;border-radius:var(--radius-circle);display:inline-grid;place-items:center;flex-shrink:0}
-.avatar{color:var(--on-accent)}
+.avatar{color:var(--on-ink)}
 .bot-item .avatar{width:40px;height:40px}
 .avatar.big{width:57px;height:57px}
 .avatar.big svg{width:28px;height:28px}
@@ -174,7 +183,7 @@ button:hover:not(:disabled){background-color:var(--surface-2)}
    work, breathing while a task runs, dashed and still while one waits its turn. Nothing else moves. */
 .avatar{position:relative}
 .avatar::after{content:"";position:absolute;inset:-4px;border-radius:50%;border:2px solid transparent;pointer-events:none}
-.avatar.running::after{border-color:var(--accent);opacity:.9;animation:breathe var(--duration-breathe) ease-in-out infinite}
+.avatar.running::after{border-color:var(--accent-strong);opacity:.9;animation:breathe var(--duration-breathe) ease-in-out infinite}
 .avatar.queued::after{border-color:var(--fill-muted);border-style:dashed}
 .bot-heading .avatar::after{inset:-3px}
 @keyframes breathe{0%,100%{opacity:.35;transform:scale(.96)}50%{opacity:.9;transform:scale(1.04)}}
@@ -182,7 +191,7 @@ button:hover:not(:disabled){background-color:var(--surface-2)}
 @media(prefers-reduced-motion:reduce){.avatar.running::after{animation:none}}
 /* The hover sentence: fixed to the viewport so the rail's scrolling list cannot clip it; touch screens have no hover. */
 .presence-tip{position:fixed;z-index:40;max-width:320px;width:max-content;padding:7px 10px;border-radius:var(--radius-s)}
-.presence-tip{background:var(--ink);color:var(--on-accent);box-shadow:var(--shadow-pop);pointer-events:none}
+.presence-tip{background:var(--ink);color:var(--on-ink);box-shadow:var(--shadow-pop);pointer-events:none}
 .presence-tip{font-size:var(--font-caption);line-height:var(--leading-ui)}
 .presence-tip b{display:block;font-weight:600}
 .presence-tip span{display:block;color:#c9c9cf}
@@ -302,7 +311,8 @@ button:hover:not(:disabled){background-color:var(--surface-2)}
 }
 .message.user{margin-left:auto;max-width:78%}
 .message.user .message-label{justify-content:flex-end;margin-right:8px}
-.message.user .message-body{margin-left:auto;background:var(--ink);color:var(--on-accent);border-radius:var(--radius-xl);padding:10px 16px}
+.message.user .message-body{margin-left:auto;background:var(--accent);color:var(--on-accent);padding:10px 16px}
+.message.user .message-body{border-radius:var(--radius-xl)}
 .message.user .message-body a{color:inherit;text-decoration:underline}
 .message.system{color:var(--text-3)}
 .markdown-content p{margin:0 0 10px;white-space:pre-wrap}
@@ -334,7 +344,7 @@ button:hover:not(:disabled){background-color:var(--surface-2)}
   line-height:1.6;
 }
 .markdown-content pre code{background:none;padding:0}
-.markdown-content a{color:var(--accent);text-underline-offset:3px}
+.markdown-content a{color:var(--accent-text);text-underline-offset:3px}
 .markdown-heading{font-size:15px;font-weight:650;margin:15px 0 7px}
 /* A real scale: a result's title reads as a title, its sections as sections, never smaller than the text. */
 .markdown-heading.level-1{font-size:20px;line-height:1.35;letter-spacing:-.01em;margin:4px 0 12px}
@@ -361,11 +371,11 @@ button:hover:not(:disabled){background-color:var(--surface-2)}
 }
 .composer textarea::placeholder{color:var(--text-3)}
 .composer-bottom{display:flex;align-items:center;justify-content:space-between}
-.composer-bottom>button{border-radius:var(--radius-circle);background:var(--ink);color:var(--on-accent);display:grid;place-items:center}
-.composer-bottom>button:hover:not(:disabled){background:var(--ink)}
+.composer-bottom>button{border-radius:var(--radius-circle);background:var(--accent);color:var(--on-accent);display:grid;place-items:center}
+.composer-bottom>button:hover:not(:disabled){background:var(--accent)}
 .composer-bottom>button:disabled{background:var(--surface-2);opacity:1;color:var(--text-3)}
 .mode-dot{width:4px;height:4px;border-radius:50%;background:var(--fill-muted)}
-.mode-dot.connected{background:var(--accent)}
+.mode-dot.connected{background:var(--accent-strong)}
 /* The one panel beside the chat (Design.md 入口清单): in flow on desktop, a full-width overlay on phones. */
 .side-panel{position:relative;width:380px;flex-shrink:0;display:flex;flex-direction:column;min-height:0}
 .side-panel{border-left:1px solid var(--line);background:var(--bg)}
@@ -386,7 +396,7 @@ button:hover:not(:disabled){background-color:var(--surface-2)}
 .status.failed{color:var(--danger-text)}
 .task-entry details{font-size:11px;color:var(--text-3);margin-top:15px;overflow-wrap:anywhere}
 .task-entry details div{line-height:1.8;margin-top:8px}
-.text-button{padding:10px 0 0;color:var(--accent)}
+.text-button{padding:10px 0 0;color:var(--accent-text)}
 .mobile-menu{display:none}
 .loading{font-size:12px}
 .nav-scrim{display:none}
@@ -438,7 +448,7 @@ button:hover:not(:disabled){background-color:var(--surface-2)}
 }
 .modal textarea{resize:vertical;min-height:87px;line-height:1.7}
 .modal input::placeholder,.modal textarea::placeholder{color:var(--text-3)}
-.primary{padding:12px 17px;background:var(--ink);color:var(--on-accent);border-radius:9px;font-size:var(--font-footnote)}
+.primary{padding:12px 17px;background:var(--accent);color:var(--on-accent);border-radius:9px;font-size:var(--font-footnote)}
 .wide{width:100%;margin-top:23px}
 .template-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:15px;font-size:11px;color:var(--text-3)}
 .template-row button{padding:6px 9px;border-radius:6px;background:var(--surface-2);color:var(--text-3)}
@@ -484,7 +494,7 @@ button:hover:not(:disabled){background-color:var(--surface-2)}
 .connection-summary p{margin:8px 0 0}
 .auth-link{
   display:block;
-  background:var(--ink);
+  background:var(--accent);
   color:var(--on-accent);
   text-align:center;
   border-radius:9px;
@@ -618,7 +628,7 @@ button:hover:not(:disabled){background-color:var(--surface-2)}
 .scheduled-message.user{margin-left:0;max-width:100%}
 .scheduled-message.user .message-label{justify-content:flex-start;color:var(--text-3);margin-right:0}
 .scheduled-message.user .message-body{margin-left:0;background:var(--accent-soft);border-color:var(--accent-line);color:var(--text)}
-.scheduled-message:focus{outline:2px solid #168a8333;outline-offset:8px;border-radius:16px}
+.scheduled-message:focus{outline:2px solid var(--accent-line);outline-offset:8px;border-radius:16px}
 .scheduled-chat-context .routine-execution{margin:0 0 4px}
 .scheduled-chat-context .task-outcome{font-size:11px}
 .delegation-picker{
@@ -733,7 +743,7 @@ button:hover:not(:disabled){background-color:var(--surface-2)}
   border-radius:8px;
   background:var(--surface);
 }
-.markdown-table-scroll:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.markdown-table-scroll:focus-visible{outline:2px solid var(--accent-strong);outline-offset:3px}
 .markdown-table-scroll table{width:100%;border-collapse:collapse;font-size:12px;line-height:1.7}
 .markdown-table-scroll th,.markdown-table-scroll td{
   text-align:left;
@@ -760,7 +770,7 @@ button:hover:not(:disabled){background-color:var(--surface-2)}
 .task-step-item{background:var(--surface-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .step-indicator{display:inline-grid;place-items:center;width:16px;height:16px;flex-shrink:0}
 .step-dot{display:inline-block;width:6px;height:6px;border-radius:50%}
-.step-dot.running{background:var(--accent);animation:pulse 1.2s ease-in-out infinite}
+.step-dot.running{background:var(--accent-strong);animation:pulse 1.2s ease-in-out infinite}
 .step-dot.succeeded{color:var(--accent-text);font-size:11px;font-weight:bold;width:auto;height:auto}
 .step-label{font-size:12px;color:var(--text-2);overflow:hidden;text-overflow:ellipsis}
 .running-task-card{margin-bottom:15px}
@@ -810,7 +820,7 @@ button:hover:not(:disabled){background-color:var(--surface-2)}
 @media(max-width:700px){.message.with-result .message-body{padding:16px 16px 12px}}
 /* Plan results inbox: unread runs carry a dot; a failed run says so instead of a preview. */
 .inbox-entry strong{display:flex;align-items:center;gap:6px}
-.inbox-dot{width:8px;height:8px;border-radius:50%;background:var(--accent);flex-shrink:0}
+.inbox-dot{width:8px;height:8px;border-radius:50%;background:var(--accent-strong);flex-shrink:0}
 .inbox-entry>span{overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 /* Read by screen readers, not shown. */
 .visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
@@ -834,12 +844,12 @@ button:hover:not(:disabled){background-color:var(--surface-2)}
   color:var(--text);font-size:13px;cursor:pointer}
 .question-option:hover{border-color:var(--accent-line)}
 .question-option input{position:absolute;opacity:0;width:1px;height:1px;margin:0;pointer-events:none}
-.question-option:has(input:focus-visible){outline:2px solid var(--accent);outline-offset:2px}
-.question-option.selected{border-color:var(--accent);background:var(--accent-soft);color:var(--accent-text);font-weight:600}
+.question-option:has(input:focus-visible){outline:2px solid var(--accent-strong);outline-offset:2px}
+.question-option.selected{border-color:var(--accent-strong);background:var(--accent-soft);color:var(--accent-text);font-weight:600}
 .question-text{width:100%;box-sizing:border-box;resize:vertical;min-height:52px;padding:8px 10px;
   font:inherit;font-size:13px;line-height:1.5;
   color:var(--text);background:var(--bg);border:1px solid var(--line);border-radius:8px}
-.question-text:focus{border-color:var(--accent);outline:none}
+.question-text:focus{border-color:var(--accent-strong);outline:none}
 .question-actions{display:flex;align-items:center;gap:8px}
 .question-submit{padding:7px 16px;background:var(--accent);color:var(--on-accent);border:none;border-radius:var(--radius-s);
   font-size:var(--font-footnote);font-weight:500;cursor:pointer}
@@ -849,7 +859,7 @@ button:hover:not(:disabled){background-color:var(--surface-2)}
 .question-note{font-size:12px;color:var(--text-2);margin:0}
 .question-error{font-size:12px;color:var(--danger-text);margin:0}
 .streaming-message{margin:10px 0 14px;opacity:.95}
-.streaming-indicator{font-size:11px;color:var(--accent);margin-left:8px}
+.streaming-indicator{font-size:11px;color:var(--accent-text);margin-left:8px}
 .model-usage-badge{display:inline-block;
   margin:4px 0;
   padding:0 6px;
@@ -949,8 +959,8 @@ details.task-steps-timeline[open]>.task-steps-summary{margin-bottom:4px}
   background:var(--bg);
   color:var(--warn-text);
 }
-.failed-task-actions button:first-child{background:var(--warn);border-color:var(--warn-text);color:#fff}
-.failed-task-actions button:first-child:hover:not(:disabled){background:var(--warn)}
+.failed-task-actions button:first-child{background:var(--warn-soft);border-color:var(--warn-text);color:var(--warn-text);font-weight:600}
+.failed-task-actions button:first-child:hover:not(:disabled){background:var(--warn-soft)}
 .mode-dot.failed{background:var(--warn)}
 .starter-chips{display:flex;flex-wrap:wrap;gap:6px;margin:0 4px 9px}
 .starter-chips button{
@@ -979,9 +989,9 @@ details.task-steps-timeline[open]>.task-steps-summary{margin-bottom:4px}
 .bot-status{position:absolute;right:6px;top:6px;width:7px;height:7px;border-radius:50%;border:1px solid var(--surface)}
 .bot-status.failed{background:var(--warn)}
 .bot-unread{position:absolute;right:6px;top:6px;width:7px;height:7px;border-radius:50%;border:1px solid var(--surface)}
-.bot-unread{background:var(--accent)}
+.bot-unread{background:var(--accent-strong)}
 .rail-unread{position:absolute;right:8px;top:8px;width:7px;height:7px;border-radius:50%}
-.rail-unread{background:var(--accent);border:1px solid var(--surface)}
+.rail-unread{background:var(--accent-strong);border:1px solid var(--surface)}
 .sidebar.expanded .rail-unread{position:static;margin-left:auto}
 .library-context-adjust{
   margin-left:8px;
@@ -1084,7 +1094,7 @@ details.task-steps-timeline[open]>.task-steps-summary{margin-bottom:4px}
 }
 .rail-search{margin:0 2px 6px;height:34px;padding:0 12px;border:1px solid var(--line);border-radius:10px;
   background:var(--bg);color:var(--text);font:inherit;font-size:13px}
-.rail-search:focus{border-color:var(--accent);outline:none}
+.rail-search:focus{border-color:var(--accent-strong);outline:none}
 .rail-empty{order:2;font-size:12px;color:var(--text-2);margin:6px 10px}
 @media(max-width:800px){.rail-toggle,.rail-label{display:none}}
 @media(prefers-reduced-motion:reduce){.sidebar{transition:none}}
@@ -1192,7 +1202,7 @@ details.task-steps-timeline[open]>.task-steps-summary{margin-bottom:4px}
 .skill-add-actions{display:flex;gap:8px;flex-wrap:wrap}
 .skill-add-actions .settings-button{flex:1}
 .settings-button.danger{border-color:var(--danger-line);background:var(--danger-soft);color:var(--danger-text)}
-.settings-button.primary{background:var(--ink);color:var(--on-accent);border-color:var(--ink)}
+.settings-button.primary{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
 .settings-button:disabled{opacity:.5}
 .connector-picker{flex-basis:100%;display:flex;flex-direction:column;gap:10px;margin-top:8px}
 .connector-picker-list{display:flex;flex-direction:column;gap:6px;max-height:260px;overflow:auto}
@@ -1220,10 +1230,10 @@ details.task-steps-timeline[open]>.task-steps-summary{margin-bottom:4px}
   box-shadow:0 1px 3px #00000033;
   transition:transform var(--duration-base) var(--ease-out);
 }
-.switch[aria-checked="true"]{background:var(--accent)}
+.switch[aria-checked="true"]{background:var(--accent-strong)}
 .switch[aria-checked="true"]::after{transform:translateX(18px)}
 .switch:hover:not(:disabled){background:var(--line-strong)}
-.switch[aria-checked="true"]:hover:not(:disabled){background:var(--accent)}
+.switch[aria-checked="true"]:hover:not(:disabled){background:var(--accent-strong)}
 @media(max-width:800px){
   .settings-dialog{width:100vw;height:100dvh;border:0;border-radius:0;flex-direction:column}
   .settings-nav{width:auto;flex-direction:row;gap:6px;padding:12px 16px;overflow-x:auto;border-right:0;border-bottom:1px solid var(--line)}
@@ -1391,7 +1401,7 @@ button.message-quote:hover{background:#ffffff33}
 .result-diff>p{font-size:13px;color:var(--text-2);margin-bottom:14px}
 .result-diff h3{font-size:16px}
 .result-diff-line{display:grid;grid-template-columns:42px minmax(0,1fr);gap:10px;padding:9px 12px;border-bottom:1px solid var(--line)}
-.result-diff-line.added{background:var(--accent-soft);border-left:3px solid var(--accent)}
+.result-diff-line.added{background:var(--accent-soft);border-left:3px solid var(--accent-strong)}
 .result-diff-line.removed{background:var(--danger-soft);border-left:3px solid var(--danger-text)}
 .result-diff-line>span{font-size:12px;font-weight:600;padding-top:2px}
 .result-diff-line pre{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.7 ui-monospace,monospace}

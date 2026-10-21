@@ -6,6 +6,7 @@ import { dayKey, dayLabel } from './chat-timeline';
 import { DelegationCard } from './Delegation';
 import { MessageActions, quoteExcerpt } from './MessageActions';
 import { Icon } from './icons';
+import { avatarColor } from './avatar-color';
 import { startersFor } from './starters';
 import { MessageContent } from './MessageContent';
 import { connectLabel } from './ModelStatusNote';
@@ -125,7 +126,7 @@ type AvatarProps = { bot: BotDefinition; big?: boolean; presence?: Presence };
 /** The Bot's mark; while it works, the ring around it says so (Design.md 在场感). */
 export function Avatar({ bot, big = false, presence }: AvatarProps) {
   const className = ['avatar', big ? 'big' : '', presence ?? ''].filter(Boolean).join(' ');
-  return <span className={className} style={{ background: bot.color }}><Icon name="spark"/></span>;
+  return <span className={className} style={{ background: avatarColor(bot.color) }}><Icon name="spark"/></span>;
 }
 
 const CONNECT_CARD_COPY = '现在还没有连接模型，回复会来自模拟模式，不是真实结果。连接任意一个模型账号后，Dailybot 会为每件事自动选用合适的模型。';

@@ -5,32 +5,37 @@
    that copy and the design system's tokens.json equal to this block, so a value changes here and nowhere else. */
 :root{
   color-scheme:light;
-  /* Color. Text tokens read on --bg, --surface and --surface-2; the accent, warn and danger text tokens also on their
-     soft fills. --ink is the dark fill behind the user's bubble and primary buttons; --on-accent is the text on a fill. */
-  --bg:#fff;
-  --surface:#f7f7f8;
-  --surface-2:#f2f2f4;
-  --surface-3:#e4e4e8;
-  --fill-muted:#b4b4ba;
-  --line:#e6e6e9;
-  --line-strong:#c7c7cc;
-  --text:#1d1d1f;
-  --text-2:#4a4a50;
-  --text-3:#6e6e73;
-  --ink:#1d1d1f;
-  --on-accent:#fff;
-  --accent:#137a72;
-  --accent-text:#106b65;
-  --accent-soft:#eef6f4;
-  --accent-line:#d3e6e1;
-  --warn:#c0773f;
+  /* Color: palette B「薄荷」, chosen 2026-10-21 from docs/design/directions/palette.html. Text tokens read on --bg,
+     --surface and --surface-2; the accent, warn and danger text tokens also on their soft fills. --accent is the mint
+     behind buttons and the user's bubble, with the dark --on-accent on it; --accent-strong is the deeper mint that keeps
+     3:1 on white for rings, switch tracks, dots, focus rings and selected borders. --ink is the dark fill of the hover
+     tip, with --on-ink on it. */
+  --bg:#ffffff;
+  --surface:#f3faf8;
+  --surface-2:#e5f4f0;
+  --surface-3:#d0e9e3;
+  --fill-muted:#9cb4ad;
+  --line:#dbeae6;
+  --line-strong:#b5d1ca;
+  --text:#10221f;
+  --text-2:#3e5551;
+  --text-3:#58706b;
+  --ink:#0b2f2a;
+  --on-ink:#ffffff;
+  --on-accent:#0b2f2a;
+  --accent:#36d6bf;
+  --accent-strong:#139a8c;
+  --accent-text:#0a7a6c;
+  --accent-soft:#dff8f3;
+  --accent-line:#a9eade;
+  --warn:#ffb020;
   --warn-text:#8a4b00;
-  --warn-soft:#fdf6ec;
-  --warn-line:#f0dfc6;
-  --danger:#c2410c;
-  --danger-text:#b42318;
-  --danger-soft:#fff4f2;
-  --danger-line:#f5d0ca;
+  --warn-soft:#fff4dc;
+  --warn-line:#ffdf9e;
+  --danger:#ff5a4e;
+  --danger-text:#c62828;
+  --danger-soft:#ffecea;
+  --danger-line:#ffc4bf;
   --text-secondary:var(--text-2);
   --text-tertiary:var(--text-3);
   --muted:var(--text-3);
@@ -89,54 +94,58 @@
 @media(prefers-color-scheme:dark){
   :root:not([data-theme="light"]){
     color-scheme:dark;
-    --bg:#141415;
-    --surface:#0f0f10;
-    --surface-2:#1f1f22;
-    --surface-3:#2c2c31;
-    --fill-muted:#5a5a60;
-    --line:#2e2e33;
-    --line-strong:#45454c;
-    --text:#ececef;
-    --text-2:#c7c7cc;
-    --text-3:#9a9aa1;
-    --ink:#3a3a40;
-    --accent:#17786f;
-    --accent-text:#6fd6ca;
-    --accent-soft:#132d2a;
-    --accent-line:#24524c;
-    --warn:#a8641f;
-    --warn-text:#f0b35a;
-    --warn-soft:#2e230f;
-    --warn-line:#4a3615;
-    --danger:#f07a5f;
-    --danger-text:#ff9a8a;
-    --danger-soft:#35181a;
-    --danger-line:#5a2a2a;
+    --bg:#15201e;
+    --surface:#0f1917;
+    --surface-2:#1f2e2b;
+    --surface-3:#2b3f3b;
+    --fill-muted:#5f7a74;
+    --line:#27403b;
+    --line-strong:#3b5a53;
+    --text:#ecfaf6;
+    --text-2:#c4dcd6;
+    --text-3:#93b0a9;
+    --ink:#2a4a44;
+    --on-accent:#06201c;
+    --accent:#3fe0c8;
+    --accent-strong:#3fe0c8;
+    --accent-text:#74ecd9;
+    --accent-soft:#143a34;
+    --accent-line:#1f6a5e;
+    --warn:#ffb020;
+    --warn-text:#ffcf6a;
+    --warn-soft:#3a2a0c;
+    --warn-line:#5c4314;
+    --danger:#ff6b5b;
+    --danger-text:#ffa196;
+    --danger-soft:#3f1d1b;
+    --danger-line:#66302c;
   }
 }
 :root[data-theme="dark"]{
   color-scheme:dark;
-  --bg:#141415;
-  --surface:#0f0f10;
-  --surface-2:#1f1f22;
-  --surface-3:#2c2c31;
-  --fill-muted:#5a5a60;
-  --line:#2e2e33;
-  --line-strong:#45454c;
-  --text:#ececef;
-  --text-2:#c7c7cc;
-  --text-3:#9a9aa1;
-  --ink:#3a3a40;
-  --accent:#17786f;
-  --accent-text:#6fd6ca;
-  --accent-soft:#132d2a;
-  --accent-line:#24524c;
-  --warn:#a8641f;
-  --warn-text:#f0b35a;
-  --warn-soft:#2e230f;
-  --warn-line:#4a3615;
-  --danger:#f07a5f;
-  --danger-text:#ff9a8a;
-  --danger-soft:#35181a;
-  --danger-line:#5a2a2a;
+  --bg:#15201e;
+  --surface:#0f1917;
+  --surface-2:#1f2e2b;
+  --surface-3:#2b3f3b;
+  --fill-muted:#5f7a74;
+  --line:#27403b;
+  --line-strong:#3b5a53;
+  --text:#ecfaf6;
+  --text-2:#c4dcd6;
+  --text-3:#93b0a9;
+  --ink:#2a4a44;
+  --on-accent:#06201c;
+  --accent:#3fe0c8;
+  --accent-strong:#3fe0c8;
+  --accent-text:#74ecd9;
+  --accent-soft:#143a34;
+  --accent-line:#1f6a5e;
+  --warn:#ffb020;
+  --warn-text:#ffcf6a;
+  --warn-soft:#3a2a0c;
+  --warn-line:#5c4314;
+  --danger:#ff6b5b;
+  --danger-text:#ffa196;
+  --danger-soft:#3f1d1b;
+  --danger-line:#66302c;
 }

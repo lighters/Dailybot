@@ -64,11 +64,11 @@
   color:var(--text-3);
 }
 .pairing-form input:focus{
-  border-color:var(--accent);
+  border-color:var(--accent-strong);
   background:var(--bg);
 }
 .pairing-form input:focus-visible,.pairing-submit:focus-visible{
-  outline:3px solid #168a8340;
+  outline:2px solid var(--accent-strong);
   outline-offset:3px;
 }
 .pairing-form input[aria-invalid=true]{

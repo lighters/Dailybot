@@ -9,6 +9,7 @@ import type { Skill } from '../../src/contracts/skills';
 import { isConnectionError } from './ErrorBanner';
 import { eventsTouch, subscribeProductEvents } from './events';
 import { Icon } from './icons';
+import { avatarColor } from './avatar-color';
 import { LibraryPanel, fileKind, type LibraryEntry } from './LibraryPanel';
 import { MemorySection } from './MemorySection';
 import { ComputerPanel } from './ComputerStatus';
@@ -656,7 +657,7 @@ export function BotDetails(props: BotDetailsProps) {
     <>
       {errorBox}
       <section className="panel-profile">
-          <div className="details-avatar" style={{ background: bot.color }}><Icon name="spark" /></div>
+          <div className="details-avatar" style={{ background: avatarColor(bot.color) }}><Icon name="spark" /></div>
           <strong className="panel-name">{bot.name}</strong>
           <span className="panel-role">
             {bot.isMain ? '主助手' : '专业助手'}
