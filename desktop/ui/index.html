@@ -4,17 +4,8 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Dailybot</title>
+    <link rel="stylesheet" href="tokens.css" />
     <style>
-      :root {
-        --text: #292b2e;
-        --muted: #6b6f75;
-        --line: #ededed;
-        --track: #e3e5e8;
-        --surface: #fbfbfb;
-        --accent: #168a83;
-        --error: #b42318;
-        color-scheme: light;
-      }
       * {
         box-sizing: border-box;
       }
@@ -23,42 +14,41 @@
         min-height: 100vh;
         display: grid;
         place-items: center;
-        padding: 16px;
-        background: #ffffff;
+        padding: var(--space-4);
+        background: var(--bg);
         color: var(--text);
-        font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif;
       }
       main {
         width: min(440px, 100%);
-        padding: 32px 28px;
+        padding: var(--space-8) var(--space-6);
         border: 1px solid var(--line);
-        border-radius: 16px;
+        border-radius: var(--radius-l);
         background: var(--surface);
         text-align: center;
       }
       h1 {
-        margin: 0 0 12px;
-        font-size: 20px;
+        margin: 0 0 var(--space-3);
+        font-size: var(--font-title);
       }
       p {
-        margin: 8px 0;
+        margin: var(--space-2) 0;
         line-height: 1.6;
         overflow-wrap: anywhere;
       }
       .muted {
-        color: var(--muted);
-        font-size: 13px;
+        color: var(--text-3);
+        font-size: var(--font-footnote);
       }
       .error {
-        color: var(--error);
+        color: var(--danger-text);
       }
       .spinner {
         width: 28px;
         height: 28px;
-        margin: 0 auto 16px;
+        margin: 0 auto var(--space-4);
         border: 3px solid var(--line);
         border-top-color: var(--accent);
-        border-radius: 50%;
+        border-radius: var(--radius-circle);
         animation: spin 0.9s linear infinite;
       }
       @keyframes spin {
@@ -69,10 +59,10 @@
       .bar {
         position: relative;
         height: 6px;
-        margin: 0 0 20px;
+        margin: 0 0 var(--space-5);
         overflow: hidden;
-        border-radius: 999px;
-        background: var(--track);
+        border-radius: var(--radius-pill);
+        background: var(--surface-3);
       }
       .bar-fill {
         position: absolute;
@@ -102,18 +92,19 @@
         }
       }
       button {
-        margin-top: 16px;
-        padding: 10px 24px;
+        margin-top: var(--space-4);
+        padding: 10px var(--space-6);
         border: 0;
-        border-radius: 999px;
+        border-radius: var(--radius-pill);
         background: var(--accent);
-        color: #ffffff;
-        font-size: 15px;
+        color: var(--on-accent);
+        font: inherit;
+        font-size: var(--font-body);
         cursor: pointer;
       }
       button:focus-visible {
-        outline: 2px solid var(--text);
-        outline-offset: 2px;
+        outline: 2px solid var(--accent);
+        outline-offset: 3px;
       }
       [hidden] {
         display: none;

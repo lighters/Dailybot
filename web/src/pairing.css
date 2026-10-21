@@ -4,7 +4,7 @@
   max-width:420px;
   background:var(--bg);
   border:1px solid var(--line);
-  border-radius:28px;
+  border-radius:var(--radius-2xl);
   padding:40px 36px 28px;
   box-shadow:0 12px 48px #24333206;
 }
@@ -99,7 +99,7 @@
   padding:14px 16px;
   min-height:50px;
   background:var(--accent);
-  color:white;
+  color:var(--on-accent);
   border:0;
   border-radius:14px;
   font-size:14px;

@@ -4,76 +4,72 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>更新设置</title>
+    <link rel="stylesheet" href="tokens.css" />
     <style>
-      :root {
-        --text: #292b2e;
-        --muted: #6b6f75;
-        --line: #ededed;
-        --accent: #168a83;
-        --error: #b42318;
-        color-scheme: light;
-      }
       * {
         box-sizing: border-box;
       }
       body {
         margin: 0;
-        padding: 24px;
-        background: #ffffff;
+        padding: var(--space-6);
+        background: var(--bg);
         color: var(--text);
-        font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif;
       }
       h1 {
-        margin: 0 0 8px;
-        font-size: 18px;
+        margin: 0 0 var(--space-2);
+        font-size: var(--font-title);
       }
       p {
-        margin: 8px 0;
+        margin: var(--space-2) 0;
         line-height: 1.6;
         overflow-wrap: anywhere;
       }
       .muted {
-        color: var(--muted);
-        font-size: 13px;
+        color: var(--text-3);
+        font-size: var(--font-footnote);
       }
       .error {
-        color: var(--error);
+        color: var(--danger-text);
       }
       label {
         display: block;
-        margin-top: 16px;
-        font-size: 14px;
+        margin-top: var(--space-4);
+        font-size: var(--font-body);
       }
       input {
         width: 100%;
         margin-top: 6px;
-        padding: 9px 12px;
+        padding: 9px var(--space-3);
         border: 1px solid var(--line);
-        border-radius: 8px;
-        font-size: 14px;
+        border-radius: var(--radius-s);
+        background: var(--bg);
+        color: var(--text);
+        font: inherit;
+        font-size: var(--font-body);
       }
       input:focus-visible,
       button:focus-visible {
-        outline: 2px solid var(--text);
-        outline-offset: 2px;
+        outline: 2px solid var(--accent);
+        outline-offset: 3px;
       }
       .actions {
         display: flex;
-        gap: 12px;
-        margin-top: 16px;
+        gap: var(--space-3);
+        margin-top: var(--space-4);
       }
       button {
         padding: 9px 22px;
         border: 0;
-        border-radius: 999px;
+        border-radius: var(--radius-pill);
         background: var(--accent);
-        color: #ffffff;
-        font-size: 14px;
+        color: var(--on-accent);
+        font: inherit;
+        font-size: var(--font-body);
         cursor: pointer;
       }
       button.secondary {
         border: 1px solid var(--line);
-        background: #ffffff;
+        background: var(--bg);
         color: var(--text);
       }
       [hidden] {
