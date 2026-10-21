@@ -41,7 +41,7 @@ Grok Bot 内置 Grok 与 Opus 的模型连接，用户不用配置。Dailybot �
 - 价格分界是 `src/models/routing/policy.ts` 中的命名常量：`ECONOMY_MAX_OUTPUT_PRICE = 2`、`FAST_MAX_OUTPUT_PRICE = 15`、`STRONG_MAX_OUTPUT_PRICE = 80`。
 - 价格超过 $80 的模型不自动选用。
 - 没有价格信息（`cost` 缺失或输入、输出价格都为 0）的模型：`reasoning = true` 归入 `strong`，否则归入 `fast`。
-- 选型策略整体有版本号 `ROUTING_POLICY_VERSION`（当前为 6：2026-10-17 加入拒绝模型 24 小时观察期与 provider 分散，随后加入多次拒绝后只信任已回复过的模型；2026-10-19 加入同系列代际比较，见 3.3 第 4 步；2026-10-20 加入内置免费模型兜底，见 3.3 第 9 步），写入每个任务的路由记录，便于以后调整规则后对账。已冻结的路由不按新版本重排。
+- 选型策略整体有版本号 `ROUTING_POLICY_VERSION`（当前为 7：2026-10-21 去掉“开启网页读取就用 strong”，见下方第 4 条；版本 6 及以前：2026-10-17 加入拒绝模型 24 小时观察期与 provider 分散，随后加入多次拒绝后只信任已回复过的模型；2026-10-19 加入同系列代际比较，见 3.3 第 4 步；2026-10-20 加入内置免费模型兜底，见 3.3 第 9 步），写入每个任务的路由记录，便于以后调整规则后对账。已冻结的路由不按新版本重排。
 
 ### 3.2 任务归类 `classifyTask(task): Tier`
 
@@ -50,8 +50,9 @@ Grok Bot 内置 Grok 与 Opus 的模型连接，用户不用配置。Dailybot �
 1. `origin` 为 `summary` 或 `reply` → `economy`
 2. `origin` 为 `delegation` → `strong`
 3. 主助手的 `chat` 任务，且 `delegationIntent(prompt)` 为真、`delegationContext` 非空 → `strong`
-4. 任务冻结的 `capabilities.web` 为真 → `strong`
-5. 其他 → `fast`
+4. 其他 → `fast`
+
+（2026-10-21 起，策略版本 7）网页读取默认开启后，原来的“任务冻结的 `capabilities.web` 为真 → `strong`”会让每次聊天都用强力档，已删除，见 [联网研究设计](2026-10-20-web-research-design.md)。
 
 提交后还有一条升档规则：估算的输入长度（提示 + 历史 + 摘要 + 资料快照目录，按 1 token ≈ 2 个中文字符或 4 个英文字符粗算）超过 `fast` 首选候选的 `contextWindow` 的 70% 时，改为 `strong`。
 

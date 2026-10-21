@@ -1,6 +1,6 @@
 # 开箱即用的联网研究设计
 
-日期：2026-10-20 · 状态：设计已确认，待实施 · 基线：`f9e5b0f` · 关联：[ROADMAP.md](../../ROADMAP.md) R1-04 / R1-10 / R2-07、[搜索服务调研](../research/2026-10-20-search-providers.md)、[内置免费模型设计](2026-10-19-built-in-free-model-design.md)、[AGENTS.md](../../AGENTS.md)
+日期：2026-10-20 · 状态：已实施（离线验证；真实模型与真实搜索待验收，见[验收记录](../operations/web-research-acceptance.md)）。实施时 main 已有用户自填密钥的搜索（Tavily / Brave），因此顺序改为“用户密钥 → MiniMax → 智谱 → Exa”，取代第 1 节“付费 Key 以后再加” · 基线：`f9e5b0f` · 关联：[ROADMAP.md](../../ROADMAP.md) R1-04 / R1-10 / R2-07、[搜索服务调研](../research/2026-10-20-search-providers.md)、[内置免费模型设计](2026-10-19-built-in-free-model-design.md)、[AGENTS.md](../../AGENTS.md)
 
 ## 1. 背景与目标
 
