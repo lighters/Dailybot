@@ -33,7 +33,7 @@ test('旧库升级到 10 保留已有调用记录；回到上一版仍能打开'
   legacy.close();
   const upgraded = new ProductStore(path);
   try {
-    expect(upgraded.schemaVersion()).toBe(10);
+    expect(upgraded.schemaVersion()).toBe(productMigrations.at(-1)!.to);
     expect(upgraded.db.prepare('SELECT COUNT(*) AS n FROM capability_calls').get()).toEqual({ n: 1 });
   } finally {
     upgraded.close();
