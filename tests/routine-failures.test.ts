@@ -36,7 +36,8 @@ test('连续 3 次没有完成的计划自动暂停并写明原因；恢复后�
   expect(app.tasks.get(third).routineExecution?.manual).toBeUndefined();
   app.tasks.finish(third, 'failed', undefined, '合成失败');
 
-  app.workspace.tick(Date.parse(stored().nextRunAt!) + 1);
+  // The next tick pauses it at once, not only when the next run falls due (a day later for a daily plan).
+  app.workspace.tick(Date.parse(stored().nextRunAt!) - 60_000);
   expect(stored()).toMatchObject({ paused: true, lastTaskId: third });
   expect(stored().lastError).toContain('连续 3 次没有完成');
 

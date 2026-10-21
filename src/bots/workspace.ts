@@ -272,6 +272,11 @@ export class WorkspaceService {
    * so the count starts again; cancelled runs say nothing about whether the plan works and are skipped. Only the
    * assistant's latest tasks are looked at, so a plan on a very busy assistant may run longer before pausing.
    */
+  private lastRunFailed(routine: BotRoutine): boolean {
+    const last = routine.lastTaskId ? this.store.get<TaskRecord>('task', routine.lastTaskId) : undefined;
+    return last?.status === 'failed' || (last?.status === 'succeeded' && !last.response?.trim());
+  }
+
   private failedInARow(routine: BotRoutine): boolean {
     const runs = this.store
       .listWhere<TaskRecord>('task', {
@@ -457,6 +462,15 @@ export class WorkspaceService {
         });
         continue;
       }
+      // Checked on every tick, not only when a run falls due, so a daily plan stops right after its third failure; the
+      // scan runs only when the plan's latest run failed.
+      if (!stored.deleted && !stored.paused && this.lastRunFailed(stored) && this.failedInARow(this.normalized(stored))) {
+        this.store.put('bot-routine', stored.id, {
+          ...stored, paused: true, lastError: KEEPS_FAILING, revision: (stored.revision ?? 1) + 1,
+          updatedAt: new Date().toISOString(),
+        });
+        continue;
+      }
       if (stored.deleted || stored.paused || !stored.nextRunAt || !Number.isFinite(Date.parse(stored.nextRunAt)) || Date.parse(stored.nextRunAt) > now || this.bots.get(stored.botId).status !== 'active') continue;
       // A run that cannot follow its skill would quietly do something else, so the plan stops and says why.
       if (stored.skillId && !skillActive(this.store, stored.skillId)) {
@@ -466,12 +480,6 @@ export class WorkspaceService {
         continue;
       }
       const routine = this.normalized(stored);
-      if (this.failedInARow(routine)) {
-        this.store.put('bot-routine', stored.id, {
-          ...stored, paused: true, lastError: KEEPS_FAILING, revision: routine.revision + 1, updatedAt: new Date().toISOString(),
-        });
-        continue;
-      }
       if (this.liveBudgetSpent(now)) {
         // Keep the original occurrence due: restored budget admits one coalesced run.
         if (stored.lastError !== BUDGET_WAIT) this.store.put('bot-routine', stored.id, { ...stored, lastError: BUDGET_WAIT });
