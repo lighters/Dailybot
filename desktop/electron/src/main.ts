@@ -7,7 +7,15 @@ import { dirname, join } from 'node:path';
 import { Notification, app, dialog, ipcMain, session } from 'electron';
 import { ServiceError, type ServiceManager } from '../../../src/service/manager';
 import { NOTIFICATION_SETTINGS_URL, type ClientAction } from './client-links';
-import { hostErrorText, probeHealth, sameInstall, serviceManager, waitHealthy, type HealthSummary } from './host';
+import {
+  appendClientLog,
+  hostErrorText,
+  probeHealth,
+  sameInstall,
+  serviceManager,
+  waitHealthy,
+  type HealthSummary,
+} from './host';
 import { answerPromptArgs, commandAllowed, commandErrorText, saveTokenArgs } from './ipc';
 import { startNotifications, type Delivery, type NotificationDeps, type Notifier } from './notifications';
 import { decideStartup, runStartup, type HostState, type StartupPorts } from './startup';
@@ -56,9 +64,13 @@ const RELAUNCH_FAILED_LOG = 'the previous version could not be opened';
 const UPDATE_ACTION_FAILED_LOG = 'an update action stopped with an unexpected error';
 const NOTIFICATION_SETTINGS_FAILED_LOG = 'the notification settings could not be opened';
 
-const log = (line: string): void => console.error(line);
 const home = homedir();
 const logDir = join(home, LOG_DIR);
+// Callers pass fixed texts only, never an error's message.
+const log = (line: string): void => {
+  console.error(line);
+  appendClientLog(logDir, line, new Date());
+};
 const updatesRoot = join(home, UPDATES_DIR);
 
 /** Packaged, the payload is always Resources/host, canonicalized as ServiceManager stores it. */

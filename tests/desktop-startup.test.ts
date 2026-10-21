@@ -1,8 +1,12 @@
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ServiceError, ServiceManager, type ServiceStatus } from '../src/service/manager';
 import {
+  appendClientLog,
   hostErrorText,
   probeHealth,
   sameInstall,
@@ -218,6 +222,31 @@ describe('hostErrorText', () => {
   it('hides anything else behind the unreadable-result text', () => {
     expect(hostErrorText(new Error('ENOENT /Users/x/secret'))).toBe('后台服务程序返回了无法识别的结果');
     expect(hostErrorText('boom')).toBe('后台服务程序返回了无法识别的结果');
+  });
+});
+
+describe('appendClientLog', () => {
+  let sandbox = '';
+  afterEach(() => {
+    if (sandbox !== '') rmSync(sandbox, { recursive: true, force: true });
+    sandbox = '';
+  });
+
+  it('creates the log folder and appends time-stamped lines to client.log', () => {
+    sandbox = mkdtempSync(join(tmpdir(), 'dailybot-client-log-'));
+    const logDir = join(sandbox, 'Library', 'Logs', 'Dailybot');
+    appendClientLog(logDir, 'first line', new Date(Date.UTC(2026, 9, 21, 8, 0, 0)));
+    appendClientLog(logDir, 'second line', new Date(Date.UTC(2026, 9, 21, 8, 0, 1)));
+    expect(readFileSync(join(logDir, 'client.log'), 'utf8')).toBe(
+      '2026-10-21T08:00:00.000Z first line\n2026-10-21T08:00:01.000Z second line\n',
+    );
+  });
+
+  it('never throws when the log cannot be written', () => {
+    sandbox = mkdtempSync(join(tmpdir(), 'dailybot-client-log-'));
+    const blocked = join(sandbox, 'a file');
+    writeFileSync(blocked, 'not a folder');
+    expect(() => appendClientLog(blocked, 'line', new Date())).not.toThrow();
   });
 });
 

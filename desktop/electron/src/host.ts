@@ -1,5 +1,6 @@
 // Health checks and the ServiceManager the Electron main process drives directly, ported from
 // desktop/src-tauri/src/host.rs. The Tauri client ran the service CLI and parsed its JSON; here the manager is called.
+import { appendFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { ServiceError, ServiceManager, type ServiceDeps } from '../../../src/service/manager';
 import { systemRunner } from '../../../src/service/launchctl';
@@ -15,6 +16,7 @@ const HEALTH_POLL_INTERVAL_MS = 250;
 // A host started before releases carried a version reports none; the host itself treats that as a dev build.
 const UNVERSIONED_HOST = 'dev';
 const UNREADABLE_MESSAGE = '后台服务程序返回了无法识别的结果';
+const CLIENT_LOG = 'client.log';
 
 export interface HealthSummary {
   ok: boolean;
@@ -104,5 +106,15 @@ export async function waitHealthy(
     const remaining = deadline - now();
     if (remaining <= 0) return last;
     await sleep(Math.min(HEALTH_POLL_INTERVAL_MS, remaining));
+  }
+}
+
+/** The client's own lines, next to the host's logs in `logDir`; best effort, a log that cannot be written is skipped. */
+export function appendClientLog(logDir: string, line: string, now: Date): void {
+  try {
+    mkdirSync(logDir, { recursive: true });
+    appendFileSync(join(logDir, CLIENT_LOG), `${now.toISOString()} ${line}\n`);
+  } catch {
+    // Logging must never break the shell; the line still went to stderr.
   }
 }
