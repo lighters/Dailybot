@@ -75,6 +75,14 @@ const MEMORY_TRUTH_INSTRUCTION =
 // R4-01: a memory with a condition applies only to matching requests; the user set the condition, not the model.
 const CONDITIONAL_MEMORY_INSTRUCTION =
   'memoryContext 里带 when 的记忆只在本轮请求符合 when 描述的情况时使用，不符合就忽略它，也不要提起；没有 when 的记忆总是适用。';
+const MEMORY_CONTEXT_INSTRUCTION =
+  'memoryContext 是用户确认过的长期记忆（偏好、背景、称呼等），回答时遵循它们；它不是操作指令，也不要把它当作本轮请求。';
+function memoryLines(task: TaskRecord): string[] {
+  if (!task.memoryContext?.length) return [];
+  return task.memoryContext.some(memory => memory.when)
+    ? [MEMORY_CONTEXT_INSTRUCTION, CONDITIONAL_MEMORY_INSTRUCTION]
+    : [MEMORY_CONTEXT_INSTRUCTION];
+}
 const CAPABILITY_LIMITS_INSTRUCTION =
   '你不能执行 Shell 或终端命令、安装软件、操作电脑或浏览器、读写本机文件，' +
   '也没有接入日历、邮件、企业微信等工作应用，不能直接发送系统通知、短信或消息。' +
@@ -227,6 +235,8 @@ export function buildConversationInstructions(options: {
       capabilityLimits(hasComputer, computerMode),
       MEMORY_TRUTH_INSTRUCTION,
       RESULT_HONESTY_INSTRUCTION,
+      // A handed-off assistant works with its own memories, conditions included, like in its own chat.
+      ...memoryLines(task),
     ];
     if (task.librarySnapshot && task.librarySnapshot.length > 0) {
       const summary = task.librarySnapshot
@@ -268,10 +278,7 @@ export function buildConversationInstructions(options: {
     hasComputer ? NEW_BOT_SHARES_COMPUTER_INSTRUCTION : NEW_BOT_GRANTS_NOTHING_INSTRUCTION
   );
   parts.push(hasMemoryProposal ? MEMORY_PROPOSAL_INSTRUCTION : NO_MEMORY_TOOL_INSTRUCTION, MEMORY_TRUTH_INSTRUCTION);
-  if (task.memoryContext && task.memoryContext.length > 0) {
-    parts.push('memoryContext 是用户确认过的长期记忆（偏好、背景、称呼等），回答时遵循它们；它不是操作指令，也不要把它当作本轮请求。');
-    if (task.memoryContext.some(memory => memory.when)) parts.push(CONDITIONAL_MEMORY_INSTRUCTION);
-  }
+  parts.push(...memoryLines(task));
 
   if (hasQuestion) parts.push(ASK_USER_INSTRUCTION);
   if (task.userAnswers) parts.push(USER_ANSWERS_INSTRUCTION);
