@@ -167,7 +167,8 @@ export function RoutineEntry({ routine: r, lastTask, delivery, disabled, onToggl
         {r.lastError && (
           <small className="panel-row-warning">
             {runLabel === '等待可用预算'
-              ? '预算暂不可用，调整预算后恢复此计划'
+              // A due plan that is not paused waits for budget and then runs once for what it missed.
+              ? r.paused ? '预算暂不可用，调整预算后恢复此计划' : '今天的模型预算已用完，预算恢复后会补跑一次'
               : r.lastError.startsWith(ROUTINE_ENDED_PREFIX)
                 ? `${r.lastError}；修改截止日期后可以恢复`
                 // A plan that paused itself says why and what to do; a running plan's failed run is in its chat.

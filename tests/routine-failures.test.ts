@@ -41,6 +41,8 @@ test('连续 3 次没有完成的计划自动暂停并写明原因；恢复后�
   expect(stored().lastError).toContain('连续 3 次没有完成');
 
   app.workspace.setRoutine(bot.botId, routine.id, false);
+  // Resuming starts afresh: the old reason no longer describes the plan.
+  expect(stored().lastError).toBeUndefined();
   app.workspace.tick(Date.parse(stored().nextRunAt!) + 1);
   expect(stored().paused).toBe(false);
   expect(stored().lastTaskId).not.toBe(third);

@@ -67,6 +67,17 @@ describe('notification states', () => {
     expect(html).not.toContain('上次运行未完成');
   });
 
+  it('a plan waiting for budget says it will run once budget is back, not that its last run failed', () => {
+    const routine = {
+      id: 'r4', name: '项目晨报', prompt: '出晨报', paused: false, revision: 2, scheduleLabel: '每天 09:00',
+      lastError: '等待每日模型预算恢复',
+    };
+    const html = renderToStaticMarkup(createElement(RoutineEntry, { routine, disabled: false, onToggle() {}, onEdit() {} }));
+    expect(html).toContain('等待可用预算');
+    expect(html).toContain('预算恢复后会补跑一次');
+    expect(html).not.toContain('上次运行未完成');
+  });
+
   it('marks a Bot with unread plan results in the sidebar', () => {
     const props = {
       bots: [bot], activity: {}, selected: '', open: false, showAll: false,

@@ -245,7 +245,10 @@ export class WorkspaceService {
     if (!paused && record.skillId && !skillActive(this.store, record.skillId)) throw new AppError(SKILL_GONE, 409);
     const nextRunAt = paused ? record.nextRunAt : nextOccurrence(record.schedule!, Date.now());
     if (!paused && !nextRunAt) throw new AppError('一次性任务时间已过，请修改时间后再恢复');
-    const next = { ...record, paused, nextRunAt, revision: record.revision + 1, updatedAt: new Date().toISOString() };
+    // The user's own pause or resume replaces whatever the plan last said about itself (budget wait, auto-pause).
+    const next = {
+      ...record, paused, nextRunAt, lastError: undefined, revision: record.revision + 1, updatedAt: new Date().toISOString(),
+    };
     this.store.put('bot-routine', id, next); return next;
   }
   /**

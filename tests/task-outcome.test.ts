@@ -50,6 +50,8 @@ describe('independent plan operation and chat reply presentation', () => {
   expect(untouched).not.toContain('重启后已恢复');
   expect(taskOutcome(task({ ...base, status: 'running', phase: 'Pi Durable 执行中', recoveredAt: '2026-10-14T01:01:00Z' })).replyLabel).toBe('恢复执行中');
   expect(routineRunLabel({ paused: true, lastError: '每日真实请求预算已用完' })).toBe('等待可用预算');
+  // The scheduler keeps a due plan running and only notes the wait; the note clears once the plan runs.
+  expect(routineRunLabel({ paused: false, lastError: '等待每日模型预算恢复' })).toBe('等待可用预算');
  });
  it('maps known failures to safe, useful guidance without leaking raw provider errors', () => {
   expect(friendlyTaskError(task({ modelFailure: { kind: 'budget' } }))).toContain('预算');

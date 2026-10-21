@@ -110,6 +110,6 @@ export function routineRunLabel(
           ? '恢复执行中'
           : '本次执行中';
   }
-  if (routine.paused && /budget|预算|额度|请求上限|今日真实|每日真实/i.test(routine.lastError ?? '')) return '等待可用预算';
+  if (/budget|预算|额度|请求上限|今日真实|每日真实/i.test(routine.lastError ?? '')) return '等待可用预算';
   return routine.paused ? '已暂停' : '';
 }
