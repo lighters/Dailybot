@@ -59,6 +59,38 @@ await page.keyboard.press('Enter');
 await page.waitForTimeout(200);
 results.pickerClose = await focused();
 if (!results.pickerClose.label?.startsWith('添加资料')) failures.push('pickerClose');
+// The right panel opened from its entry (Design.md 入口清单) takes the keyboard, and Escape gives it back to the entry.
+for (const [panel, entry] of [['assistant', '.bot-heading'], ['results', '.rail-results']]) {
+  await page.goto(base);
+  await page.waitForSelector('.bot-item');
+  await page.focus(entry);
+  await page.keyboard.press('Enter');
+  await page.waitForSelector('.side-panel');
+  await page.waitForTimeout(200);
+  const inside = await page.evaluate(() => Boolean(document.activeElement?.closest('.side-panel')));
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('.side-panel', { state: 'detached' });
+  const back = await page.evaluate(selector => document.activeElement?.matches(selector) ?? false, entry);
+  results[`panel-${panel}`] = { inside, back };
+  if (!inside || !back) failures.push(`panel-${panel}`);
+}
+// On a phone 成果 opens from the drawer, which closes behind it: closing the panel lands on the heading, not in the
+// off-screen drawer.
+const phone = await (await browser.newContext({ viewport: { width: 375, height: 812 } })).newPage();
+await phone.addInitScript(main => {
+  localStorage.setItem('dailybot.onboarding.completed', 'true');
+  localStorage.setItem('dailybot.selected', main);
+}, seed.main);
+await phone.goto(base);
+await phone.waitForSelector('.bot-item', { state: 'attached' });
+await phone.click('.mobile-menu');
+await phone.click('.rail-results');
+await phone.waitForSelector('.side-panel');
+await phone.waitForTimeout(400);
+await phone.keyboard.press('Escape');
+await phone.waitForSelector('.side-panel', { state: 'detached' });
+results.phonePanel = await phone.evaluate(() => document.activeElement?.className);
+if (!String(results.phonePanel).includes('bot-heading')) failures.push('phonePanel');
 await browser.close();
 writeFileSync(`${out}/menu-keyboard-e2e-20261022.json`, `${JSON.stringify({ results, failures }, null, 2)}\n`);
 console.log(JSON.stringify({ results, failures }));
