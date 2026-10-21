@@ -1,0 +1,40 @@
+<!-- @dsCard group="操作" height=120 subtitle="28 · 36 · 44，灰 / 深 / 透明" -->
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>RoundButton — 预览</title>
+<style>
+  body{margin:0;padding:var(--space-4);background:var(--bg);color:var(--text);font-family:var(--font-sans)}
+  .row{display:flex;align-items:center;gap:var(--space-4)}
+  .rb{display:grid;place-items:center;width:var(--control-m);height:var(--control-m);border:0;border-radius:var(--radius-circle);
+    background:var(--surface-2);color:var(--text-2);cursor:pointer;position:relative;
+    transition:transform var(--duration-base) var(--ease-out),background-color var(--duration-base)}
+  .rb:active{transform:scale(.95)}
+  .rb svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+  .rb.s{width:var(--control-s);height:var(--control-s)}
+  .rb.s svg{width:15px;height:15px}
+  .rb.l{width:var(--control-l);height:var(--control-l)}
+  .rb.ink{background:var(--ink);color:var(--on-accent)}
+  .rb.ghost{background:transparent}
+  .rb.ghost:hover,.rb.ghost[aria-pressed="true"]{background:var(--surface-2);color:var(--text)}
+  .rb .dot{position:absolute;right:0;top:0;width:12px;height:12px;border-radius:var(--radius-circle);border:2px solid var(--surface)}
+  .rb .dot.unread{background:var(--accent)}
+  .rb .dot.failed{background:var(--warn)}
+  .rb:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+  .note{color:var(--text-3)}
+</style>
+</head>
+<body>
+<div class="row">
+  <button class="rb s ghost" aria-label="表情回应"><svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M9 10h.01M15 10h.01M8.5 14.5a4.5 4.5 0 0 0 7 0"/></svg></button>
+  <button class="rb s ghost" aria-label="更多" aria-pressed="true"><svg viewBox="0 0 24 24" style="stroke-width:3"><path d="M6 12h.01M12 12h.01M18 12h.01"/></svg></button>
+  <button class="rb" aria-label="编辑助手"><svg viewBox="0 0 24 24"><path d="m4 16 12-12 4 4L8 20H4zM13 7l4 4"/></svg></button>
+  <button class="rb" aria-label="关闭"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></svg></button>
+  <button class="rb ink" aria-label="发送"><svg viewBox="0 0 24 24"><path d="M12 19V5m-6 6 6-6 6 6"/></svg></button>
+  <button class="rb l ghost" aria-label="成果，有未看的计划结果"><svg viewBox="0 0 24 24"><path d="M4 8h16v12H4zM3 4h18v4H3zM9 12h6"/></svg><span class="dot unread"></span></button>
+  <button class="rb l" aria-label="账户，模拟模式"><svg viewBox="0 0 24 24"><path d="M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8M4.5 20a7.5 7.5 0 0 1 15 0"/></svg><span class="dot failed"></span></button>
+  <span class="note caption">28 行内 · 36 工具 · 44 左栏</span>
+</div>
+</body>
+</html>

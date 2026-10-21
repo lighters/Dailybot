@@ -1,0 +1,33 @@
+<!-- @dsCard group="反馈" height=220 width=560 subtitle="面板级空态与卡片里的一行" -->
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>EmptyState — 预览</title>
+<style>
+  body{margin:0;padding:var(--space-4);background:var(--bg);color:var(--text);font-family:var(--font-sans)}
+  .row{display:grid;grid-template-columns:1fr 1fr;gap:var(--space-4);align-items:start}
+  .empty{display:flex;flex-direction:column;align-items:center;text-align:center;gap:var(--space-1);padding:var(--space-6)}
+  .empty svg{width:28px;height:28px;color:var(--text-3);fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;
+    margin-bottom:var(--space-1)}
+  .empty strong{font-weight:500;color:var(--text-2)}
+  .empty small{color:var(--text-3)}
+  .empty button{border:0;background:transparent;padding:var(--space-1);color:var(--accent-text);font:inherit;font-weight:500;cursor:pointer}
+  .card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-l);padding:var(--space-1) 0}
+  .line{padding:var(--space-3) var(--space-4);color:var(--text-3)}
+  .line b{display:block;font-weight:500;color:var(--text-2)}
+</style>
+</head>
+<body>
+<div class="row">
+  <div class="empty">
+    <svg viewBox="0 0 24 24"><path d="M4 8h16v12H4zM3 4h18v4H3zM9 12h6"/></svg>
+    <strong class="footnote">还没有成果</strong>
+    <small class="caption">像一份文档的回复会出现在这里；短回复和确认不算。</small>
+  </div>
+  <div class="card">
+    <div class="line footnote"><b>还没有计划</b>在聊天里说“每个工作日 9 点……”，或点右上的 +。</div>
+  </div>
+</div>
+</body>
+</html>

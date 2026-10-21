@@ -1,0 +1,67 @@
+<!-- @dsCard group="容器" height=520 width=420 subtitle="助手详情：顶行圆按钮、身份卡、分组卡片" -->
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Panel — 预览</title>
+<style>
+  body{margin:0;padding:var(--space-4);background:var(--surface-2);color:var(--text);font-family:var(--font-sans)}
+  .panel{width:380px;height:488px;display:flex;flex-direction:column;background:var(--bg);border:1px solid var(--line);
+    border-radius:var(--radius-l);overflow:hidden}
+  .top{display:flex;align-items:center;justify-content:flex-end;gap:var(--space-2);height:56px;padding:0 var(--space-3);flex-shrink:0}
+  .rb{display:grid;place-items:center;width:var(--control-m);height:var(--control-m);border:0;border-radius:var(--radius-circle);
+    background:var(--surface-2);color:var(--text-2);cursor:pointer}
+  .rb svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+  .scroll{flex:1;min-height:0;overflow:auto;padding:0 var(--space-4) var(--space-6);display:flex;flex-direction:column;gap:var(--space-5)}
+  .profile{display:flex;flex-direction:column;align-items:center;text-align:center;gap:2px;padding:0 28px}
+  .avatar{position:relative;width:88px;height:88px;border-radius:var(--radius-circle);background:#b06a3b;color:var(--on-accent);
+    display:grid;place-items:center;margin-bottom:var(--space-2)}
+  .avatar::after{content:"";position:absolute;inset:-4px;border-radius:var(--radius-circle);border:2px solid var(--accent);opacity:.9}
+  .avatar svg{width:40px;height:40px;fill:none;stroke:currentColor;stroke-width:3;stroke-linecap:round}
+  .name{font-weight:600}
+  .role{color:var(--text-3)}
+  .purpose{margin:2px 0 0;color:var(--text-3);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .group{display:flex;flex-direction:column;gap:var(--space-2)}
+  .heading{display:flex;align-items:center;justify-content:space-between;margin:0 6px;color:var(--text-3);font-weight:500}
+  .heading span{color:var(--accent-text)}
+  .card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-l);padding:var(--space-1) 0;overflow:hidden}
+  .row{display:flex;align-items:center;gap:var(--space-3);min-height:44px;padding:10px var(--space-4)}
+  .row+.row{border-top:1px solid var(--line)}
+  .text{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+  .text small{color:var(--text-3)}
+  .chev{width:16px;height:16px;color:var(--text-3);fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+  .switch{position:relative;width:44px;height:26px;flex-shrink:0;border-radius:var(--radius-pill);background:var(--accent)}
+  .switch::after{content:"";position:absolute;left:3px;top:3px;width:20px;height:20px;border-radius:var(--radius-circle);background:#fff;
+    box-shadow:0 1px 3px rgba(0,0,0,.2);transform:translateX(18px)}
+</style>
+</head>
+<body>
+<aside class="panel" aria-label="Daily 的资料">
+  <div class="top">
+    <button class="rb" aria-label="编辑助手"><svg viewBox="0 0 24 24"><path d="m4 16 12-12 4 4L8 20H4zM13 7l4 4"/></svg></button>
+    <button class="rb" aria-label="关闭"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></svg></button>
+  </div>
+  <div class="scroll">
+    <div class="profile">
+      <span class="avatar"><svg viewBox="0 0 24 24"><path d="M8 5 5 19M16 5l-3 14"/></svg></span>
+      <strong class="name title">Daily</strong>
+      <span class="role caption">主助手</span>
+      <p class="purpose footnote">你的主助手，接收目标、整理工作并协调专业助手</p>
+    </div>
+    <section class="group">
+      <div class="heading footnote">计划<span>添加</span></div>
+      <div class="card">
+        <div class="row"><div class="text"><span class="body">项目晨报</span><small class="footnote">工作日 09:00 · 下次 明天 09:00</small></div><span class="switch"></span></div>
+      </div>
+    </section>
+    <section class="group">
+      <div class="heading footnote">能力</div>
+      <div class="card">
+        <div class="row"><div class="text"><span class="body">允许读取公开网页</span><small class="footnote">打开消息里的链接</small></div><span class="switch" style="background:var(--surface-3)"></span></div>
+        <div class="row"><div class="text"><span class="body">记忆</span><small class="footnote">3 条</small></div><svg class="chev" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></div>
+      </div>
+    </section>
+  </div>
+</aside>
+</body>
+</html>

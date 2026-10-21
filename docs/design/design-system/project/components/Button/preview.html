@@ -1,0 +1,41 @@
+<!-- @dsCard group="操作" height=160 subtitle="主 · 次 · 文字，36 高与 28 高" -->
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Button — 预览</title>
+<style>
+  body{margin:0;padding:var(--space-4);background:var(--bg);color:var(--text);font-family:var(--font-sans)}
+  .row{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-3);margin-bottom:var(--space-3)}
+  .row:last-child{margin-bottom:0}
+  .btn{display:inline-flex;align-items:center;justify-content:center;height:var(--control-m);padding:0 var(--space-5);border:0;
+    border-radius:var(--radius-pill);background:var(--accent);color:var(--on-accent);font:inherit;font-weight:600;cursor:pointer;
+    transition:transform var(--duration-base) var(--ease-out),background-color var(--duration-base)}
+  .btn:active{transform:scale(.95)}
+  .btn.secondary{background:var(--bg);color:var(--text);border:1px solid var(--line-strong);font-weight:400;padding:0 var(--space-4)}
+  .btn.secondary:hover{background:var(--surface-2)}
+  .btn.text{background:transparent;color:var(--accent-text);font-weight:500;padding:0 var(--space-1)}
+  .btn.text:hover{background:var(--surface-2)}
+  .btn.text.danger{color:var(--danger-text)}
+  .btn.small{height:var(--control-s);padding:0 var(--space-3)}
+  .btn:disabled{opacity:.4;cursor:default}
+  .btn:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+  .note{color:var(--text-3)}
+</style>
+</head>
+<body>
+<div class="row">
+  <button class="btn footnote">连接模型</button>
+  <button class="btn secondary footnote">先用模拟模式看看</button>
+  <button class="btn text footnote">查看完整更新记录</button>
+  <button class="btn text danger footnote">撤回</button>
+  <button class="btn footnote" disabled>正在停止…</button>
+</div>
+<div class="row">
+  <button class="btn small footnote">确认执行</button>
+  <button class="btn small secondary footnote">放弃</button>
+  <button class="btn small text footnote">复制全文</button>
+  <span class="note caption">卡片里的小号：28 高，同一个胶囊</span>
+</div>
+</body>
+</html>
