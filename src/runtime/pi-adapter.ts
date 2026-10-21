@@ -483,6 +483,12 @@ export class PiAdapter implements RuntimePort {
         const runId = await runIdFor(api, ctx);
         const task = tasks.get(runId);
         if (task.questionId && !taskDelegations(task).length) return waitingForAnswer();
+        // Checked before a card is made too: a card naming one assistant twice would send it two messages.
+        const botIds = args.delegations.map(delegation => delegation.botId);
+        if (new Set(botIds).size !== botIds.length) {
+          const reason = '同一个助手在一次交办里只能出现一次';
+          return { content: [{ type: 'text' as const, text: JSON.stringify({ rejected: true, reason }) }] };
+        }
         const decision = decideAction('delegate', task.prompt, args.instruction);
         if (decision.kind === 'reject') {
           return {
@@ -517,11 +523,6 @@ export class PiAdapter implements RuntimePort {
               },
             ],
           };
-        }
-        const botIds = args.delegations.map(delegation => delegation.botId);
-        if (new Set(botIds).size !== botIds.length) {
-          const reason = '同一个助手在一次交办里只能出现一次';
-          return { content: [{ type: 'text' as const, text: JSON.stringify({ rejected: true, reason }) }] };
         }
         // One after another: each child is admitted only once the one before it has settled.
         const results: Record<string, unknown>[] = [];
