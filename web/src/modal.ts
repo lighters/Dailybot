@@ -10,8 +10,13 @@ const holds = new Map<Element, number>();
  */
 export function useModal<T extends HTMLElement = HTMLElement>(): RefObject<T | null> {
   const ref = useRef<T>(null);
-  // Read on the first render, before the dialog's own autofocus moves focus inside it.
-  const [opener] = useState(() => (typeof document === 'undefined' ? null : document.activeElement));
+  // Read on the first render, before the dialog's own autofocus moves focus inside it. A menu item goes away with its
+  // menu, so a dialog opened from one returns focus to the menu's button.
+  const [opener] = useState(() => {
+    if (typeof document === 'undefined') return null;
+    const active = document.activeElement;
+    return active?.closest('[role="menu"]')?.parentElement?.querySelector('[aria-haspopup]') ?? active;
+  });
   useEffect(() => {
     const dialog = ref.current;
     if (!dialog) return;

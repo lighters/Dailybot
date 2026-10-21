@@ -5,7 +5,16 @@ export function useDismiss(root: RefObject<HTMLElement | null>, open: boolean, o
   // A menu button's items take focus when it opens, so the keyboard reaches them wherever they sit in the page. Only on
   // opening: the parent's onClose changes on every render, and re-running this would pull focus back to the first item.
   useEffect(() => {
-    if (open) root.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
+    if (!open) return;
+    const menu = root.current;
+    menu?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
+    // A chosen item leaves with the menu and focus falls to the page; hand it to the menu's button instead. Focus the
+    // user moved elsewhere, or that a dialog took for itself, is left where it is.
+    return () => {
+      if (!document.activeElement || document.activeElement === document.body) {
+        menu?.querySelector<HTMLElement>('[aria-haspopup]')?.focus();
+      }
+    };
   }, [root, open]);
   useEffect(() => {
     if (!open) return;

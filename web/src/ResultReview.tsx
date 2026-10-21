@@ -17,7 +17,7 @@ export function ResultReview({ result, onClose, onRevise }: Props) {
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
   const dialog = useModal();
-  // useInertOutside gives focus back to the opener on close.
+  // useModal gives focus back to the opener on close.
   useEffect(() => {
     dialog.current?.focus();
   }, []);

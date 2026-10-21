@@ -28,6 +28,14 @@ for (const [name, width, height] of [['desktop', 1280, 720], ['phone', 375, 812]
       await page.click('.bot-heading');
       await page.click('[aria-label^="编辑"]');
     }, 'opener-edit'],
+    // Opened from a menu item that goes away with the menu: focus returns to the menu's button, and Escape leaves
+    // the assistant panel behind the dialog open.
+    ['settings-from-menu', async () => {
+      if (name !== 'phone') await page.click('.bot-heading');
+      if (name === 'phone') await page.click('.mobile-menu');
+      await page.click('[aria-label^="账户与设置"]');
+      await page.click('.account-menu [role="menuitem"]:has-text("设置")');
+    }, 'opener-account'],
   ];
   for (const [dialog, open, opener] of dialogs) {
     await page.goto(base);
@@ -50,9 +58,11 @@ for (const [name, width, height] of [['desktop', 1280, 720], ['phone', 375, 812]
     await page.waitForSelector('[aria-modal=true]', { state: 'detached' });
     const restored = await page.evaluate(() => document.querySelectorAll('[inert]').length === 0);
     const focus = await page.evaluate(() => document.activeElement?.getAttribute('aria-label') ?? document.activeElement?.tagName);
-    const returned = opener === undefined || (opener === 'opener-edit' ? focus?.startsWith('编辑') : focus === opener);
-    results[`${dialog}-${name}`] = { escaped: [...escaped], restored, focus };
-    if (escaped.size || !restored || !returned) failures.push(`${dialog}-${name}`);
+    const returned = opener === undefined
+      || (opener === 'opener-edit' ? focus?.startsWith('编辑') : opener === 'opener-account' ? focus?.startsWith('账户与设置') : focus === opener);
+    const panelKept = dialog !== 'settings-from-menu' || name === 'phone' || await page.locator('[aria-label="编辑助手"]').count() === 1;
+    results[`${dialog}-${name}`] = { escaped: [...escaped], restored, focus, panelKept };
+    if (escaped.size || !restored || !returned || !panelKept) failures.push(`${dialog}-${name}`);
   }
 }
 await browser.close();
