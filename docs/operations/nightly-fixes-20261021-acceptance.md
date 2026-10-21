@@ -88,3 +88,16 @@
 - 失败测试：`scripts/e2e/e2e-dialog-focus.mjs` 改动前在 1280 和 375 下，三个弹窗都能 Tab 出去；改动后没有，关闭后不留 `inert`（`outputs/dialog-focus-20261022/`）。
 - 回归：`e2e-message-actions`（撤回弹窗）、`e2e-results`（成果对比）、`e2e-skill-editor`、`e2e-focus-new-controls`、`e2e-ia`、`e2e-sweep` 通过。
 - 独立只读审阅：无阻断问题；按意见加了每个元素的计数。随后补上：关闭任何弹窗后焦点回到打开它的按钮；在“新建助手”“编辑助手”里按 Escape 不再同时关掉后面的面板（以前会连同“编辑助手”按钮一起关掉）。`e2e-dialog-focus.mjs` 现在也核对焦点回到“新建助手”“编辑助手”，改动前失败。
+
+## 菜单的键盘焦点（2026-10-22，`bdc56d2`）
+
+键盘走查时发现两个问题：
+
+- 输入框的 + 菜单和账户菜单打开后，焦点没有移进菜单。账户菜单的选项在页面里排在按钮前面，所以从按钮按 Tab 会直接离开菜单。
+- 在菜单项上按 Escape，菜单关了，焦点却落到页面上。
+
+现在菜单打开时焦点移到第一项，按 Escape 回到打开它的按钮。只在打开的那一刻移动焦点，重新渲染不会把焦点拉回第一项。消息上的“更多操作”菜单原本就这样做，没有改。
+
+- 失败测试：`scripts/e2e/e2e-menu-keyboard.mjs`，改动前两个菜单都失败（`outputs/menu-keyboard-20261022/`）。
+- 回归：`e2e-message-actions`、`e2e-focus-new-controls`、`e2e-dialog-focus`、`e2e-rail`、`e2e-ia`、`e2e-sweep`。
+- 未改：从顶栏打开“助手详情”后，焦点仍停在聊天里。面板不是弹窗，打开时是否要移动焦点，要和设计稿的面板规则一起定，记入待办。

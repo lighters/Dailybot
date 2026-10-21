@@ -49,6 +49,7 @@ kill %1
 | `e2e-first-run.mjs` | 空数据目录的第一屏只有一个“连接模型”，点“先用模拟模式看看”后仍是一个（参数：输出目录；宿主用全新的空数据目录，不预置种子） | `first-run-*` 截图与 JSON |
 | `e2e-handoff-card.mjs` | 交给几个助手的确认卡写明“确认后会同时交给这些助手”（种子：`seed-handoff-card.mts`，写入后再启动宿主） | `handoff-card-*` 截图与 JSON |
 | `e2e-dialog-focus.mjs` | 新建助手、设置、编辑助手三个弹窗打开时，Tab 到不了后面的页面，关闭后页面恢复可用、焦点回到打开它的按钮；1280 / 375 | `dialog-focus-e2e-*.json` |
+| `e2e-menu-keyboard.mjs` | 用键盘打开输入框的 + 菜单和账户菜单时，焦点在第一项；按 Escape 后回到菜单按钮 | `menu-keyboard-e2e-*.json` |
 | `e2e-skill-editor.mjs` | 技能编辑：归档别的技能不丢草稿、另一台设备改过时保存被拒、导入的草稿不会在下一次“添加技能”里重现（参数只有输出目录） | `skill-editor-*` 截图与 JSON |
 | `e2e-search-problem.mjs` | 设置 → 连接 → 联网搜索的“上次搜索失败”：拦截 `GET /api/search` 注入失败状态（无真实密钥，只证明渲染） | `search-problem-*` 截图与 JSON |
 | `e2e-routine-preview.mjs` | 计划表单“接下来三次运行”，输入不完整时不显示 | `routine-preview-*` 截图与 JSON |
