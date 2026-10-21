@@ -351,3 +351,8 @@ outputs/skill-editor-20261021/*
 !outputs/skill-editor-20261021/skill-editor-e2e-20261021.json
 !outputs/skill-editor-20261021/ia-e2e.json
 !outputs/skill-editor-20261021/sweep-20261021.json
+!outputs/issue-7-20261021/
+outputs/issue-7-20261021/*
+!outputs/issue-7-20261021/result-smoke.json
+!outputs/issue-7-20261021/result-versions-desktop.png
+!outputs/issue-7-20261021/result-versions-mobile.png
