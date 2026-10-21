@@ -366,3 +366,11 @@ outputs/search-problem-20261021/*
 !outputs/search-problem-20261021/search-problem-e2e-20261021.json
 !outputs/search-problem-20261021/ia-e2e.json
 !outputs/search-problem-20261021/sweep-20261021.json
+!outputs/routine-preview-20261021/
+outputs/routine-preview-20261021/*
+!outputs/routine-preview-20261021/routine-preview-desktop-20261021.png
+!outputs/routine-preview-20261021/routine-preview-wide-20261021.png
+!outputs/routine-preview-20261021/routine-preview-phone-20261021.png
+!outputs/routine-preview-20261021/routine-preview-e2e-20261021.json
+!outputs/routine-preview-20261021/ia-e2e.json
+!outputs/routine-preview-20261021/sweep-20261021.json

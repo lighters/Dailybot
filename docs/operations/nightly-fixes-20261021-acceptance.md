@@ -13,6 +13,8 @@
 | `09fd632` | 成果版本下拉每项末尾带 6 位任务 id 片段 | 复核 #7 时看到 | 改为“第 1 版 · 10/21 23:00”；同一分钟的两个分支自动加秒数、再加序号（`tests/result-version-labels.test.ts`） |
 | `69c2e04` | 模拟模式下交办汇总写英文状态（`succeeded`） | 多助手截图 | 改为“会议助手：已完成” |
 
+| `d59738b` | 设置计划时看不到它实际什么时候跑（R2-06 预览的一部分） | — | 表单显示接下来三次运行，到截止日期为止，输入不完整时不显示；`tests/routine-upcoming.test.ts`、`scripts/e2e/e2e-routine-preview.mjs`（[1280](../../outputs/routine-preview-20261021/routine-preview-desktop-20261021.png)、[1920](../../outputs/routine-preview-20261021/routine-preview-wide-20261021.png)、[375](../../outputs/routine-preview-20261021/routine-preview-phone-20261021.png)）；固定间隔的计划从现在算，保存后从保存时算，可能早几分钟 |
+
 另有 `3027344`（refactor）：七个工具 schema 的 `instruction` 长度限制改为引用 `INSTRUCTION_LIMITS`，行为不变。
 
 ## 验证
