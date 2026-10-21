@@ -21,7 +21,11 @@ const REASON_LABELS: Record<NonNullable<NotificationRecord['reason']>, string> =
 };
 
 /** One line per run: whether the system notification went out, and whether the result was read. */
-export function deliveryLabel(delivery: Delivery): string {
+export function deliveryLabel(shown: Delivery): string {
+  // A result read before the client came for it is skipped as seen on the client's next poll; say so now.
+  const delivery: Delivery = shown.status === 'pending' && shown.seenAt && shown.reason === undefined && shown.kind !== 'test'
+    ? { ...shown, status: 'skipped', reason: 'seen' }
+    : shown;
   const reason = delivery.reason ? `（${REASON_LABELS[delivery.reason]}）` : '';
   // An unchanged run is marked seen by the host, not by the user, so it claims neither.
   const seen = delivery.kind === 'test' || delivery.reason === 'unchanged' ? '' : delivery.seenAt ? ' · 已查看' : ' · 未查看';
