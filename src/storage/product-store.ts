@@ -152,7 +152,8 @@ export class ProductStore {
   remove(kind: string, id: string): void {
     const existing = this.get<Record<string, unknown>>(kind, id);
     this.db.prepare('DELETE FROM records WHERE kind=? AND id=?').run(kind, id);
-    if (kind === 'bot-library' && existing) {
+    // A discarded attachment changes what the next message carries, so other devices reload it like the Library.
+    if ((kind === 'bot-library' || kind === 'bot-attachment') && existing) {
       const botId = typeof existing.botId === 'string' ? existing.botId : undefined;
       this.appendEvent({
         type: 'library.updated',
@@ -282,6 +283,8 @@ export class ProductStore {
         botId,
         data: { id, title: val.title, revision: val.revision },
       });
+    } else if (kind === 'bot-attachment') {
+      this.appendEvent({ type: 'library.updated', botId, data: { id, attachment: true } });
     } else if (kind === 'action-proposal') {
       this.appendEvent({
         type: 'proposal.updated',
