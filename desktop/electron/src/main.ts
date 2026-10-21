@@ -209,7 +209,7 @@ function start(): void {
   };
   const bundle = appBundle(process.execPath);
   // Without these roots nothing update-related runs: no check, no token read, no update records touched.
-  const roots: UpdateRoots | null = updatesEnabled(app.isPackaged, bundle) ? { updatesRoot, bundle, logDir } : null;
+  const roots: UpdateRoots | null = updatesEnabled(app.isPackaged, bundle, root) ? { updatesRoot, bundle, logDir } : null;
   const uiRoot = shellDir('ui');
   const ignoreFailure = (): void => log(UPDATE_ACTION_FAILED_LOG);
   let hostState: HostState =

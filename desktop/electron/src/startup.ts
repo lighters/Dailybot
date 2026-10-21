@@ -26,9 +26,13 @@ export type StartupDecision =
   | { kind: 'confirmTakeover'; dataDir: string; lan: boolean }
   | { kind: 'needsMove' };
 
+/** Running from the disk image or a translocated copy would point launchd at a path that disappears. */
+export function needsMove(payloadRoot: string): boolean {
+  return payloadRoot.startsWith(DMG_MOUNT_PREFIX) || payloadRoot.includes(TRANSLOCATION_MARKER);
+}
+
 export function decideStartup(status: ServiceStatus | null, payloadRoot: string): StartupDecision {
-  // Running from the disk image or a translocated copy would point launchd at a path that disappears.
-  if (payloadRoot.startsWith(DMG_MOUNT_PREFIX) || payloadRoot.includes(TRANSLOCATION_MARKER)) return { kind: 'needsMove' };
+  if (needsMove(payloadRoot)) return { kind: 'needsMove' };
   if (!status?.installed) return { kind: 'install', dataDir: null, lan: false };
   if (status.source === 'repo') return { kind: 'confirmTakeover', dataDir: status.dataDir, lan: status.lan };
   if (status.payloadRoot === payloadRoot) return { kind: status.running ? 'ready' : 'start' };
