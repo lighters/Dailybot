@@ -224,3 +224,9 @@ test('status text shows who owns the service', async () => {
   const appText = await run(['status'], bundled);
   expect(appText.text).toContain('托管方：客户端');
 });
+
+test('--force is accepted by restart only', async () => {
+  expect((await run(['stop', '--force'])).code).toBe(2);
+  expect((await run(['start', '--force'])).code).toBe(2);
+  expect((await run(['status', '--force'])).code).toBe(2);
+});

@@ -543,3 +543,20 @@ test('start moves a stopped service off a port that something else took', async 
   expect(started.port).toBe(4319);
   expect(readFileSync(servicePaths(home).plist, 'utf8')).toContain('<string>4319</string>');
 });
+
+test('restart refuses while the host has work queued or running, unless forced; stop still works for the updater', async () => {
+  const manager = new ServiceManager(deps());
+  await manager.install(lanOff);
+  health = { ...healthWith(BUILD.commit), activeTasks: 2 };
+  const before = mutating().length;
+  await expect(manager.restart()).rejects.toThrow('2 项任务');
+  expect(mutating().length).toBe(before);
+  await manager.restart({ force: true });
+  expect(mutating().at(-1)?.[0]).toBe('kickstart');
+  health = healthWith(BUILD.commit);
+  await manager.restart();
+  expect(mutating().at(-1)?.[0]).toBe('kickstart');
+  health = { ...healthWith(BUILD.commit), activeTasks: 1 };
+  await manager.stop();
+  expect(mutating().at(-1)?.[0]).toBe('bootout');
+});

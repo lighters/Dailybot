@@ -38,6 +38,10 @@ const CHOOSE_IMPORT = '请使用 --import-dev-data 或 --no-import 明确选择'
 const DEV_RUNNING = '请先停止正在使用 .dailybot 的 pnpm dev';
 const NOT_INSTALLED = '服务未安装';
 const NOT_INSTALLED_HINT = '服务未安装，请先运行 pnpm service install';
+// Queued work resumes after a restart, but a reply cut off mid-stream loses its partial text and may be requested again,
+// which spends budget a second time.
+const busyHost = (active: number) =>
+  `宿主上还有 ${active} 项任务在排队或运行，重启会打断它们。等它们完成后再试；任务一直不结束时加 --force。`;
 const STALE_PATHS = '服务定义中的路径已失效，请重新运行 pnpm service install';
 const NOT_STOPPED = '服务未能停止，请稍后重试';
 const LAUNCHCTL_FAILED = 'launchctl 执行失败';
@@ -182,16 +186,27 @@ export class ServiceManager {
     return this.status();
   }
 
+  // Not guarded: the desktop updater stops the host before replacing it and again to roll back.
   async stop(): Promise<ServiceStatus> {
     if ((await this.launchdState()).loaded) await this.bootoutAndWait();
     return this.status();
   }
 
-  async restart(): Promise<ServiceStatus> {
+  async restart(options: { force?: boolean } = {}): Promise<ServiceStatus> {
     if (!(await this.launchdState()).loaded) throw new ServiceError(NOT_INSTALLED);
+    if (!options.force) await this.requireIdle();
     this.rotateLogs();
     await this.run('kickstart');
     return this.status();
+  }
+
+  /**
+   * A host that does not answer (stopped, hung, or too old to report its work) is treated as idle: the guard is a
+   * courtesy for a manual restart, not a lock.
+   */
+  private async requireIdle() {
+    const active = (await this.status()).health?.activeTasks ?? 0;
+    if (active > 0) throw new ServiceError(busyHost(active));
   }
 
   async status(): Promise<ServiceStatus> {
