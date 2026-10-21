@@ -47,7 +47,7 @@ export class SkillService {
   constructor(private store: ProductStore, private bots: BotService) {}
 
   list(): Skill[] {
-    return this.store.list<Skill>(SKILL_KIND).filter(skill => skill.status === 'active');
+    return this.store.listWhere<Skill>(SKILL_KIND, { status: ['active'] });
   }
 
   get(skillId: string): Skill {
