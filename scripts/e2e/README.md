@@ -44,6 +44,7 @@ kill %1
 | `e2e-message-actions.mjs` | R1-11 消息动作：桌面悬停、1920 宽度、手机点按后的工具条位置，表情回应、引用回复（输入框条、发出的气泡、任务冻结的引用、模拟回复复述）、更多菜单（复制、撤回只在自己的消息上）、键盘（聚焦显示、Enter 开菜单、Escape 还焦点）；任一规则不满足退出码 1 | `message-actions-*` 截图与 `message-actions-e2e-20261021.json` |
 | `style-dump.mjs` | 12 种状态的计算样式（样式整理前后对比） | 传入的输出文件 |
 | `shots.mjs` | issue #4 方向稿截图（不需要宿主） | `outputs/directions/` |
+| `shots-presence.mjs` | 方向 C 第二步（在场感）方向稿截图：三个方案、1280 / 375 / 1920、悬停、减少动态效果、状态对照板（不需要宿主） | `outputs/presence-20261021/` |
 
 每个场景脚本第 1 个参数是 seed 打印的 JSON，第 2 个参数是输出目录；`e2e-ia.mjs` 和 `e2e-sweep.mjs` 是界面改动的提交前检查（AGENTS.md「提交前检查」第 6 条），`e2e-ia.mjs` 只收输出目录，任一规则不满足退出码为 1。文件名里的日期是写死的（当晚的证据名），复跑会覆盖同名文件。
 

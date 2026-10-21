@@ -278,3 +278,6 @@ outputs/message-actions-20261021/*
 !outputs/message-actions-20261021/message-actions-*
 !outputs/message-actions-20261021/ia-e2e.json
 !outputs/message-actions-20261021/sweep-20261021.json
+!outputs/presence-20261021/
+outputs/presence-20261021/*
+!outputs/presence-20261021/*.png
