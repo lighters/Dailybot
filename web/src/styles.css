@@ -1136,9 +1136,18 @@ details.task-steps-timeline[open]>.task-steps-summary{margin-bottom:4px}
 /* Connect card: a nested bezel, as in Rare UI's cards. */
 .connect-card{box-shadow:var(--shadow-card),inset 0 0 0 4px var(--bg);border-color:var(--line)}
 
-/* Mac client (?shell=desktop): the title bar is hidden and a native strip over the top band drags the window,
+/* Mac client (?shell=desktop): the title bar is hidden and an empty strip in the page (.titlebar-drag) drags the window,
    so nothing clickable sits in that band. The rail runs behind the window controls; browsers never set this. */
 :root[data-shell="desktop"]{--titlebar:28px}
+/* Below every popover and panel (lowest is 12); the system handles the drag, so it must receive pointer events. */
+:root[data-shell="desktop"] .titlebar-drag{
+  position:fixed;
+  inset:0 0 auto 0;
+  height:var(--titlebar);
+  z-index:10;
+  app-region:drag;
+  -webkit-app-region:drag;
+}
 :root[data-shell="desktop"] .sidebar{padding-top:calc(20px + var(--titlebar))}
 :root[data-shell="desktop"] .chat-header{height:calc(56px + var(--titlebar));padding-top:var(--titlebar)}
 @media(max-width:800px){

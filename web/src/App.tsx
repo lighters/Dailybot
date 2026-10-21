@@ -745,6 +745,7 @@ export function App() {
   };
   const delegationBots = current ? eligibleDelegationBots(current, bots) : [];
   return <div className="app-shell">
+    {document.documentElement.dataset.shell === 'desktop' && <div className="titlebar-drag" aria-hidden="true"/>}
     <a className="skip-link" href="#chat-composer">跳到消息输入</a>
     {mobileNav && <button className="nav-scrim" aria-label="关闭 Bot 列表" onClick={() => setMobileNav(false)}/>}
     <Sidebar
