@@ -104,9 +104,16 @@ export function electronUpdater(log: (line: string) => void): { feed: UpdateFeed
     quitAndInstall() {
       // With autoInstallOnAppQuit off, Squirrel.Mac only fetches and verifies the update inside this call, so a
       // signature or staging failure arrives afterwards as an 'error' event. The raw error is not passed on.
+      // Registered only now so an earlier error is never read as an install failure; a synchronous throw removes it.
       return new Promise<void>((_resolve, reject) => {
-        autoUpdater.once('error', () => reject(new Error(INSTALL_ERROR)));
-        autoUpdater.quitAndInstall();
+        const onError = (): void => reject(new Error(INSTALL_ERROR));
+        autoUpdater.once('error', onError);
+        try {
+          autoUpdater.quitAndInstall();
+        } catch {
+          autoUpdater.off('error', onError);
+          reject(new Error(INSTALL_ERROR));
+        }
       });
     },
   };

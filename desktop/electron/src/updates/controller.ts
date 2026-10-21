@@ -97,6 +97,11 @@ export class UpdateController {
 
   /** `manual` is the tray's "检查更新": it also answers when there is nothing new, and prompts even after "稍后". */
   async refresh(manual: boolean): Promise<void> {
+    // A check during an install could replace the release it downloads; "检查更新" then answers with the window.
+    if (this.deps.progress.active()) {
+      if (manual) this.deps.ui.showProgress();
+      return;
+    }
     if (manual) this.setStatus(CHECKING, false);
     const result = await this.check();
     if (result.kind === 'available') await this.found(result.update, manual);
@@ -225,7 +230,7 @@ export class UpdateController {
     if (manual) this.deps.ui.info(CHECK_TITLE, message);
   }
 
-  /** Checks keep running during an update; they must not overwrite the line that shows its progress. */
+  /** A check that was already running when an update began must not overwrite the line that shows its progress. */
   private setStatus(text: string, actionable: boolean): void {
     if (!this.deps.progress.active()) this.deps.ui.setStatus(text, actionable);
   }

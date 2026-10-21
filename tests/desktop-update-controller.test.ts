@@ -347,6 +347,22 @@ describe('applying an accepted update', () => {
     expect(named('setStatus')).toHaveLength(1);
   });
 
+  it('does not check while an update runs; a manual check reopens the progress window instead', async () => {
+    progress.begin(NEW);
+    let checks = 0;
+    feed = {
+      check: async () => {
+        checks += 1;
+        return found;
+      },
+    };
+    await controller.refresh(false);
+    expect(ui.calls).toEqual([['setStatus', '正在更新：准备', true]]);
+    await controller.refresh(true);
+    expect(checks).toBe(0);
+    expect(ui.calls).toEqual([['setStatus', '正在更新：准备', true], ['showProgress']]);
+  });
+
   it('mirrors the progress on the status line once per distinct text and offers the update again after a cancel', async () => {
     updater.script = 'chunks';
     ui.answers = [true];
