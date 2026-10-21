@@ -6,7 +6,7 @@ export type Rule = 'line-length' | 'no-any' | 'no-ts-suppression' | 'no-console-
 export interface Violation { path: string; line: number; rule: Rule; message: string }
 
 const LENGTH_CHECKED = /\.(?:ts|tsx|css|js|mjs)$/u;
-const PRODUCT_SOURCE = /^(?:src|web\/src)\/.+\.tsx?$/u;
+const PRODUCT_SOURCE = /^(?:src|web\/src|desktop\/electron\/src)\/.+\.tsx?$/u;
 const TEST_SOURCE = /^tests\/.+\.tsx?$/u;
 // The server entry prints its listening address once; that is user-facing output, not debugging.
 const CONSOLE_LOG_ALLOWED = new Set(['src/app/server.ts']);

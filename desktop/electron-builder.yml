@@ -1,0 +1,26 @@
+appId: com.dailybot.desktop
+productName: Dailybot
+electronVersion: 44.7.0
+directories:
+  app: electron/app
+  output: electron/dist
+files:
+  - build/**
+  - from: ../ui
+    to: ui
+  - from: ../icons
+    to: icons
+extraResources:
+  - from: payload/host
+    to: host
+mac:
+  target:
+    - target: dmg
+      arch: arm64
+    - target: zip
+      arch: arm64
+publish:
+  provider: github
+  owner: lighters
+  repo: Dailybot
+  private: true

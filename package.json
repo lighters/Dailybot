@@ -24,7 +24,9 @@
     "payload": "node --import tsx scripts/package-payload.ts",
     "release": "node --import tsx scripts/release.ts",
     "tokens": "node --import tsx scripts/sync-tokens.ts",
-    "tauri": "tauri"
+    "tauri": "tauri",
+    "desktop:build": "vite build -c desktop/electron/vite.config.ts",
+    "desktop:dev": "pnpm desktop:build && electron desktop/electron/app"
   },
   "dependencies": {
     "@earendil-works/chord": "1.1.0",
@@ -45,12 +47,18 @@
     "typescript": "5.9.3",
     "tsx": "4.20.6",
     "vite": "7.1.9",
-    "vitest": "3.2.4"
+    "vitest": "3.2.4",
+    "electron": "44.7.0",
+    "electron-builder": "26.17.0",
+    "electron-updater": "6.8.10"
   },
   "pnpm": {
     "overrides": {
       "@earendil-works/chord": "1.1.0",
       "@earendil-works/pi-ai": "1.1.0"
-    }
+    },
+    "onlyBuiltDependencies": [
+      "electron"
+    ]
   }
 }

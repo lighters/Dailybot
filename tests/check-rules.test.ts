@@ -72,3 +72,7 @@ test('parseAddedLines maps unified=0 hunks to new-file line numbers', () => {
   expect(added.has('src/gone.ts')).toBe(false);
   expect([...added.get('web/src/资料 面板.tsx')!]).toEqual([1]);
 });
+
+test('applies product source rules to the desktop shell', () => {
+  expect(rules([file('desktop/electron/src/x.ts', ['const a: any = 1;'])])).toEqual(['no-any@desktop/electron/src/x.ts:1']);
+});
