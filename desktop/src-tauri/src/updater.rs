@@ -27,7 +27,7 @@ use crate::update_state::{
     save_previous_app, snapshot_data_dir, snapshot_path, write_pending, write_result, Outcome, Pending, Phase,
     StartupAction, UpdateResult, UPDATE_SNAPSHOT_KEEP,
 };
-use crate::{token, tray};
+use crate::{token, tray, update_prompt};
 
 const UPDATE_CHECK_INTERVAL_MS: u64 = 6 * 60 * 60 * 1000;
 const UPDATE_CONFIRM_TIMEOUT_MS: u64 = 60_000;
@@ -1001,24 +1001,24 @@ fn prompt(app: &AppHandle) {
         return;
     };
     if updates.prompting.swap(true, Ordering::SeqCst) {
+        // A window, unlike the old app-modal dialog, can sit behind others: bring it back instead of doing nothing.
+        update_prompt::focus(app);
         return;
     }
     let failed_before = last_failed_version().as_deref() == Some(update.version.as_str());
-    let message = prompt_message(
-        &update.version,
-        update.body.as_deref(),
-        active_tasks(app),
-        failed_before,
-    );
-    let accepted = app
-        .dialog()
-        .message(message)
-        .title(PROMPT_TITLE)
-        .buttons(MessageDialogButtons::OkCancelCustom(
-            PROMPT_ACCEPT.to_string(),
-            PROMPT_LATER.to_string(),
-        ))
-        .blocking_show();
+    let active = active_tasks(app);
+    let current = app.package_info().version.to_string();
+    let window = update_prompt::info(&update.version, &current, update.body.as_deref(), active, failed_before);
+    let accepted = update_prompt::ask(app, window).unwrap_or_else(|| {
+        app.dialog()
+            .message(prompt_message(&update.version, update.body.as_deref(), active, failed_before))
+            .title(PROMPT_TITLE)
+            .buttons(MessageDialogButtons::OkCancelCustom(
+                PROMPT_ACCEPT.to_string(),
+                PROMPT_LATER.to_string(),
+            ))
+            .blocking_show()
+    });
     if accepted {
         let label = format!("{AVAILABLE_PREFIX}{}", update.version);
         progress::begin(app, &update.version);

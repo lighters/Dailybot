@@ -7,6 +7,9 @@ const COMMANDS: &[&str] = &[
     "clear_token",
     "update_progress",
     "cancel_update",
+    "update_prompt",
+    "answer_update_prompt",
+    "open_update_notes",
 ];
 
 fn main() {

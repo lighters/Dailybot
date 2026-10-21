@@ -14,7 +14,7 @@ type SidePanelProps = {
 export function SidePanel({ section, onClose, actions, children }: SidePanelProps) {
   const { title, titled } = panelSection(section);
   return (
-    <aside className="side-panel" aria-label={title}>
+    <aside className={titled ? 'side-panel' : 'side-panel untitled'} aria-label={title}>
       <div className="panel-top">
         {titled && <h2 className="panel-title">{title}</h2>}
         {actions}

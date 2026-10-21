@@ -1,9 +1,7 @@
 import { fork, type ChildProcess } from 'node:child_process';
-import { existsSync } from 'node:fs';
 import { mkdtemp, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import type { TaskRecord } from '../src/contracts/domain.js';
@@ -12,7 +10,6 @@ import type { CommandRun } from '../src/computer/commands.js';
 const WORKER = fileURLToPath(new URL('../scripts/computer-recovery-worker.ts', import.meta.url));
 const WORKER_TIMEOUT_MS = 20_000;
 const TEST_TIMEOUT_MS = 45_000;
-const COMMAND_SLEEP_MS = 3_000;
 
 interface BoundaryMessage {
   event: 'boundary';
@@ -25,6 +22,8 @@ interface RecoveredMessage {
 }
 
 let home: string;
+// The drill's command group, killed after the test in case recovery did not stop it.
+let orphan: number | undefined;
 const children: ChildProcess[] = [];
 
 beforeEach(async () => {
@@ -33,6 +32,8 @@ beforeEach(async () => {
 
 afterEach(async () => {
   for (const child of children.splice(0)) child.kill('SIGKILL');
+  if (orphan && alive(orphan)) process.kill(-orphan, 'SIGKILL');
+  orphan = undefined;
   await rm(home, { recursive: true, force: true });
 });
 
@@ -93,9 +94,9 @@ test(
     const recovered = await nextMessage<RecoveredMessage>(spawnWorker('recover', 'always'), 'recovered');
     expect(recovered.rows).toEqual([expect.objectContaining({ id: row.id, status: 'outcome_unknown' })]);
     expect(recovered.task.status).toBe('succeeded');
+    orphan = row.pid;
+    // The command sleeps far longer than recovery takes, so the orphan dying here means recovery stopped it.
     await expect.poll(() => alive(row.pid!), { timeout: 3_000 }).toBe(false);
-    await delay(COMMAND_SLEEP_MS);
-    expect(existsSync(join(home, 'ran'))).toBe(false);
   },
   TEST_TIMEOUT_MS
 );

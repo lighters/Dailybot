@@ -8,6 +8,7 @@ mod startup;
 mod titlebar;
 mod token;
 mod tray;
+mod update_prompt;
 mod update_state;
 mod updater;
 #[cfg(target_os = "macos")]
@@ -67,6 +68,7 @@ fn main() -> ExitCode {
         .manage(startup::Startup::default())
         .manage(updater::Updates::default())
         .manage(progress::Progress::default())
+        .manage(update_prompt::UpdatePrompt::default())
         .menu(tray::app_menu)
         .invoke_handler(tauri::generate_handler![
             startup::host_state,
@@ -75,7 +77,10 @@ fn main() -> ExitCode {
             token::save_token,
             token::clear_token,
             progress::update_progress,
-            progress::cancel_update
+            progress::cancel_update,
+            update_prompt::update_prompt,
+            update_prompt::answer_update_prompt,
+            update_prompt::open_update_notes
         ])
         .setup(|app| {
             #[cfg(target_os = "macos")]
@@ -90,6 +95,10 @@ fn main() -> ExitCode {
         .on_window_event(|window, event| {
             // Closing only hides the window: the client stays in the menu bar and the host keeps running.
             match event {
+                // The update prompt is the exception: closing it answers "稍后" and the window goes away.
+                WindowEvent::CloseRequested { .. } if window.label() == update_prompt::PROMPT_WINDOW => {
+                    update_prompt::answer(window.app_handle(), false);
+                }
                 WindowEvent::CloseRequested { api, .. } => {
                     api.prevent_close();
                     let _ = window.hide();

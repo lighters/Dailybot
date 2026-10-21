@@ -238,7 +238,10 @@ button.panel-link{width:100%}
 .panel-form>.details-form input,.panel-form>.details-form textarea,
 .panel-form>.details-form select{font-size:15px;border-radius:var(--radius-m)}
 .panel-form>.routine-last-run{margin:8px 20px 0}
-.panel-profile{padding-top:8px}
+/* The assistant page has no title, so its edit and close float over the identity card instead of taking a row. Only
+   over the card: an error box, a sub-view or the routine editor keeps the row, so nothing slides under the buttons. */
+.side-panel.untitled:has(.panel-scroll>.panel-profile:first-child)>.panel-top{position:absolute;top:0;right:0;z-index:1}
+.side-panel.untitled .panel-scroll>.panel-profile:first-child{padding-top:var(--space-6)}
 
 /* Local command execution: chat cards, the Computer tab and its settings rows. */
 .command-card{margin-top:12px;border:1px solid var(--line-strong);border-radius:var(--radius-m);padding:12px 14px;

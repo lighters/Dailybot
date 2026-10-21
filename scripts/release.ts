@@ -1,10 +1,10 @@
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { type CleanupAction, type PublishProgress, type ReleaseState, cleanupActions } from './release/cleanup.js';
 import { buildManifest } from './release/manifest.js';
-import { latestChangesPage, releaseNotes } from './release/notes.js';
+import { changeEntries, releaseHighlights, releaseNotes } from './release/notes.js';
 import { type ReleaseEnv, preflightProblems } from './release/preflight.js';
 import { SIGNING_IDENTITY_NAME, findSigningIdentity } from './release/signing.js';
 import { uploadEach } from './release/upload.js';
@@ -19,7 +19,6 @@ const BUNDLE_DIR = 'desktop/src-tauri/target/release/bundle';
 const UPDATER_ARCHIVE = 'Dailybot.app.tar.gz';
 const UPDATER_SIGNATURE = `${UPDATER_ARCHIVE}.sig`;
 const MANIFEST_NAME = 'latest.json';
-const NOTES_FALLBACK_COUNT = 20;
 const TAURI_CONFIG = 'desktop/src-tauri/tauri.conf.json';
 const AD_HOC_IDENTITY = '-';
 const AD_HOC_WARNING =
@@ -131,10 +130,12 @@ function packageApp(version: string): void {
   runVisible('pnpm', ['tauri', 'build', '--config', JSON.stringify(config)], signed);
 }
 
-function commitSubjects(): string[] {
+// The change pages added since the last tag are what this release brings; the first release lists none.
+function addedChangePages(): string[] {
   const lastTag = capture('git', ['tag', '--list', 'v0.*', '--sort=-v:refname']).split('\n')[0] ?? '';
-  const range = lastTag === '' ? ['-n', String(NOTES_FALLBACK_COUNT)] : [`${lastTag}..HEAD`];
-  return capture('git', ['log', ...range, '--pretty=%s']).split('\n').filter((line) => line !== '');
+  if (lastTag === '') return [];
+  const added = capture('git', ['diff', '--name-only', '--diff-filter=A', `${lastTag}..HEAD`, '--', 'changes']);
+  return added.split('\n').filter((line) => line !== '');
 }
 
 function findRelease(tag: string): ReleaseRecord {
@@ -151,8 +152,8 @@ function uploadAsset(tag: string, asset: string): boolean {
 }
 
 function publish(version: string, tag: string, headSha: string, scratch: string, now: Date, progress: PublishProgress): void {
-  const page = latestChangesPage(readdirSync('changes'), now);
-  const notes = releaseNotes(commitSubjects(), page === null ? null : `${REPO_URL}/blob/${tag}/${page}`);
+  const highlights = releaseHighlights(changeEntries(readFileSync('changes/index.html', 'utf8')), addedChangePages());
+  const notes = releaseNotes(highlights, `${REPO_URL}/blob/${tag}/changes/index.html`);
   const notesFile = join(scratch, 'notes.md');
   writeFileSync(notesFile, notes);
 
