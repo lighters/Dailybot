@@ -57,6 +57,16 @@ describe('notification states', () => {
     expect(html).not.toContain('上次运行未完成');
   });
 
+  it('a plan that paused itself shows the reason it gave, not a generic failure line', () => {
+    const reason = '连续 3 次没有完成，计划已暂停；打开最近一次运行查看原因，处理后再恢复';
+    const routine = {
+      id: 'r3', name: '项目晨报', prompt: '出晨报', paused: true, revision: 5, scheduleLabel: '每天 09:00', lastError: reason,
+    };
+    const html = renderToStaticMarkup(createElement(RoutineEntry, { routine, disabled: false, onToggle() {}, onEdit() {} }));
+    expect(html).toContain(reason);
+    expect(html).not.toContain('上次运行未完成');
+  });
+
   it('marks a Bot with unread plan results in the sidebar', () => {
     const props = {
       bots: [bot], activity: {}, selected: '', open: false, showAll: false,

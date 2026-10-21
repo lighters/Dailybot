@@ -170,7 +170,10 @@ export function RoutineEntry({ routine: r, lastTask, delivery, disabled, onToggl
               ? '预算暂不可用，调整预算后恢复此计划'
               : r.lastError.startsWith(ROUTINE_ENDED_PREFIX)
                 ? `${r.lastError}；修改截止日期后可以恢复`
-                : '上次运行未完成，可在工作记录中查看'}
+                // A plan that paused itself says why and what to do; a running plan's failed run is in its chat.
+                : r.paused
+                  ? r.lastError
+                  : '上次运行未完成，可在工作记录中查看'}
           </small>
         )}
       </button>

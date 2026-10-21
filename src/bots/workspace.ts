@@ -27,6 +27,10 @@ const shanghaiDate = (ms: number) => new Date(ms + 8 * 3_600_000).toISOString().
 const routineEnded = (until: string) => `已到截止日期 ${until}，计划已自动暂停`;
 const ONCE_HAS_NO_END = '一次性计划只运行一次，不需要截止日期';
 const SKILL_GONE = '计划指定的技能已归档或不存在，计划已暂停；请换一个技能或去掉后再恢复';
+const FAILURES_BEFORE_PAUSE = 3;
+// A plan's latest runs are among its assistant's latest tasks; a run older than these never decides a pause.
+const RECENT_TASKS_SCANNED = 200;
+const KEEPS_FAILING = `连续 ${FAILURES_BEFORE_PAUSE} 次没有完成，计划已暂停；打开最近一次运行查看原因，处理后再恢复`;
 const RUN_NOW_SKILL_GONE = '计划指定的技能已归档或不存在，请换一个技能或去掉后再运行';
 const RUN_NOW_BUDGET = '今天的真实模型请求已用到上限，计划没有运行';
 // A one-time plan's latest run is its one run; a manual run would read as that run having happened.
@@ -244,6 +248,22 @@ export class WorkspaceService {
     const next = { ...record, paused, nextRunAt, revision: record.revision + 1, updatedAt: new Date().toISOString() };
     this.store.put('bot-routine', id, next); return next;
   }
+  /**
+   * The plan's last runs at this revision all ended without a reply. Resuming or editing the plan bumps its revision,
+   * so the count starts again; cancelled runs say nothing about whether the plan works and are skipped. Only the
+   * assistant's latest tasks are looked at, so a plan on a very busy assistant may run longer before pausing.
+   */
+  private failedInARow(routine: BotRoutine): boolean {
+    const runs = this.store
+      .listWhere<TaskRecord>('task', {
+        botId: routine.botId, status: ['succeeded', 'failed'], order: 'desc', limit: RECENT_TASKS_SCANNED,
+      })
+      .filter(task => task.routineExecution?.routineId === routine.id && task.routineExecution.revision === routine.revision)
+      .slice(-FAILURES_BEFORE_PAUSE);
+    // An empty reply counts as not done, as in the inbox and the notification.
+    return runs.length === FAILURES_BEFORE_PAUSE && runs.every(task => task.status === 'failed' || !task.response?.trim());
+  }
+
   /** A live model (or the older ChatGPT selection) has used today's request limit; simulation never runs out. */
   private liveBudgetSpent(now: number): boolean {
     const live = this.isLive() || readLegacySelection(this.store)?.mode === 'chatgpt';
@@ -427,6 +447,12 @@ export class WorkspaceService {
         continue;
       }
       const routine = this.normalized(stored);
+      if (this.failedInARow(routine)) {
+        this.store.put('bot-routine', stored.id, {
+          ...stored, paused: true, lastError: KEEPS_FAILING, revision: routine.revision + 1, updatedAt: new Date().toISOString(),
+        });
+        continue;
+      }
       if (this.liveBudgetSpent(now)) {
         // Keep the original occurrence due: restored budget admits one coalesced run.
         if (stored.lastError !== '等待每日模型预算恢复') this.store.put('bot-routine', stored.id, { ...stored, lastError: '等待每日模型预算恢复' });
