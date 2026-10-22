@@ -110,23 +110,31 @@ electron-updater 把 releases/latest 的所有失败都包装成 `ERR_UPDATER_LA
 - Electron 窗口（`hiddenInset`、`?shell=desktop`）用 `capturePage` 截 1280、1920、380 三个宽度的聊天页与设置页，并亲自看过：三个宽度都没有横向滚动，都有 28px 的 `.titlebar-drag`。这台 Mac 屏幕宽 1470pt，1920 的窗口被系统压到 1470，1920 宽以浏览器端 `e2e-ia` 的截图为准。`capturePage` 只截网页，不含原生交通灯按钮。
 - 三个问题：没有两个控件去同一个地方（左栏的助手、新建、成果、面板、账户各一个入口，顶栏只有助手身份）；控件名字和它打开的东西一致（设置左栏项名与右侧标题一致）；同一屏上没有两套样式的面板或按钮。入口清单没有变化。
 
-### 需要人工确认
+### 人工确认（2026-10-22，用户在验收包上操作）
 
-本机没有给本进程辅助功能和录屏权限，下面这些要真人操作或看一眼：
+用户在 Mac 上逐项确认，结论为通过：
 
-- 拖动条：主窗口顶部能拖动、双击能缩放；**启动页覆盖层**（`desktop/electron/ui/index.html` 没有 `app-region` 规则）显示期间窗口能否拖动；原生交通灯与页面内容不重叠。
-- 菜单栏十项、应用菜单的“检查更新/更新设置…/设置…（⌘,）”、关窗后从 Dock 恢复、聊天里的外部链接用系统浏览器打开。
-- 点击系统通知打开对应聊天；更新结果对话框（回到前台时弹出）。
-- 第 5 项令牌错误与断网的菜单栏状态行。
+- 拖动条：主窗口顶部能拖动、双击能缩放与还原、交通灯不压页面内容、顶栏可点；启动页阶段的拖动（启动页只显示几秒）也包括在内。
+- 菜单栏各项（宿主状态、版本、更新状态、打开 Dailybot、打开日志目录、检查更新、更新设置…、卸载后台服务…、退出），应用菜单的“检查更新/更新设置…/设置…”，⌘, 打开设置，关窗后从 Dock 恢复。
+- 点系统通知把窗口带出来。
+- 外部链接（第 5 节验收项）：`[文字](网址)` 在系统浏览器打开。用户指出直接贴的网址点不了，原因是网页本来就只识别 Markdown 链接写法（浏览器里一样），与外壳无关，另在分支 `feat/autolink-urls` 处理。
 
 ### 其他观察
 
 - 外壳启动时宿主已在运行的情况下，`client.log` 会记一行“a window page did not load”，而主窗口正常显示宿主页面、启动页覆盖层也已移除。推测是覆盖层的启动页还没加载完就被关闭，`loadFile` 被中止；未进一步定位。
-- 正式宿主 `com.dailybot.host` 在验收期间重启过两次（02:26:54、约 02:29:18，退出码 0），第二次发生时我只在读状态。验收没有操作这个标签（验收包用 `com.dailybot.host.acceptance`，宿主自身的接口不控制 launchd），原因未查明；正式数据目录没有被读写，重启后健康，版本仍是 0.20261021.4。
+- 正式宿主 `com.dailybot.host` 在验收期间重启过两次（02:26:54、约 02:29:18，退出码 0），第二次发生时我只在读状态。验收没有操作这个标签（验收包用 `com.dailybot.host.acceptance`，宿主自身的接口不控制 launchd）；正式数据目录没有被读写。之后发现已装的 Tauri 客户端在这段时间里应用内更新到了当晚发布的 `v0.20261022.0`，这很可能就是重启的原因。
 - 验收产物（`desktop/acc-*`、验收目录 `/Users/example/Dev/Dailybot-acceptance`）保留以便人工复查，没有提交。验收服务已 `bootout`。
+
+## 合入与首次迁移桥发布（2026-10-22）
+
+- 用户确认后在独立工作树合入 `main`：`2b977d7`（`e578f96` 快进）。4 处冲突都是两边各自新增，两边都保留（`.gitignore`、`changes/index.html`、`lessons-learned.md`、`tests/check-rules.test.ts`）。合入后代码规则、typecheck、build、`desktop:build` 通过；全量测试在其他程序造成的负载 80–215 下有计时敏感的 SIGKILL 演练超时，单独重跑通过。
+- 在单独克隆的干净仓库里运行 `pnpm release`：发布前 `pnpm check` 184 个测试文件全部通过；发布 `v0.20261022.1`，tag 指向 `2b977d7`，7 个资产齐全：`Dailybot-0.20261022.1-arm64.dmg`（197 MB）、`-mac.zip`（197 MB）与 `.blockmap`、`latest-mac.yml`、迁移桥的 `Dailybot.app.tar.gz`（197 MB）、`.sig`、`latest.json`。
+
+| # | 项目 | 结论 | 证据 |
+|---|---|---|---|
+| 9 | Tauri 客户端经迁移桥升级 | ✅ 通过 | 用户在已装的 Tauri 版 0.20261022.0 里“检查更新 → 立即更新”。之后：`/Applications/Dailybot.app` 是 Electron 版 0.20261022.1（可执行文件 `Dailybot`），`Authority=Dailybot Local Signing`，指定要求 `identifier "com.dailybot.desktop" and certificate leaf = H"d711d46e…"`，`codesign --verify --deep --strict` 通过；`com.dailybot.host` 运行应用内的 Node，宿主 0.20261022.1 健康；数据目录仍是 `Dailybot/personal`，其中没有浏览器文件，Chromium 配置在 `Dailybot Client`；`pending-update.json` 已清除、`update-result.json` 已显示并删除；新快照 `pre-0.20261022.1-…`，`previous-app` 为 Tauri 版 0.20261022.0；令牌文件仍为 0600，升级后经 GitHub 的首次检查没有失败；通知客户端已连接、权限 `unknown` |
 
 ## 尚未验证
 
-- 上面“需要人工确认”的各项。
-- 第 4 项中 ShipIt 在退出后失败的情形；第 5 项中经过 GitHub 的令牌错误与断网。
-- 第 9 项（Tauri 客户端经迁移桥升级）按计划在合入后的第一次 `pnpm release` 时验收。
+- 第 4 项中 ShipIt 在退出后失败的情形；第 5 项中经过 GitHub 的令牌错误与断网（分类由探针 2 覆盖）。
+- 迁移桥在 2026-11-04 之后删除（ROADMAP R5-06a）。
