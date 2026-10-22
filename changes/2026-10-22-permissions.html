@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>权限一览与按链接授权 · 2026-10-22</title>
+<style>
+  :root { --bg: #fbfaf7; --card: #fff; --text: #292b2e; --muted: #73767a; --line: #e7e5e0; --accent: #168a83; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #18191a; --card: #222425; --text: #ecebe8; --muted: #a2a5a8; --line: #34373a; --accent: #4fb8ae; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.75 -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 48px 16px 64px; }
+  .eyebrow { color: var(--accent); font-size: 13px; letter-spacing: .04em; }
+  h1 { font-size: 28px; line-height: 1.3; margin: 6px 0 8px; }
+  .lead { color: var(--muted); margin: 0 0 32px; }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 20px 22px; margin: 0 0 16px; }
+  h2 { font-size: 17px; margin: 0 0 6px; }
+  ul { margin: 8px 0 0; padding-left: 20px; }
+  figure { margin: 14px 0 0; }
+  figure img { width: 100%; display: block; border: 1px solid var(--line); border-radius: 10px; }
+  figcaption { font-size: 13px; color: var(--muted); margin-top: 4px; }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  @media (max-width: 600px) { .pair { grid-template-columns: 1fr; } }
+  .meta { font-size: 13px; color: var(--muted); }
+  a { color: var(--accent); }
+</style>
+</head>
+<body>
+<main>
+  <div class="eyebrow">Dailybot 更新 · 2026-10-22</div>
+  <h1>权限一览与按链接授权</h1>
+  <p class="lead">设置里多了“权限”，一页看清每个助手现在能做什么，用不着的直接撤销；给助手选文档或群时，可以粘贴链接加入。</p>
+
+  <section>
+    <h2>设置 → 权限</h2>
+    <ul>
+      <li>按助手分组列出：读取公开网页与联网搜索、各个工作应用里授权的仓库 / 群 / 页面 / 邮箱文件夹、启用的技能，以及这台电脑上的命令执行。</li>
+      <li>每一项都能撤销。工作应用和电脑的撤销立即生效，正在进行的任务也不能再用，所以会先问一次；读网页和技能从下一次任务起不再带上。</li>
+      <li>这一页只看和撤销，不在这里新开权限：授予仍在“助手详情 → 能力”和“设置 → 电脑”，一个去处只有一个入口。</li>
+      <li>撤销后焦点移到下一项，并读出“已撤销：……”。在另一处同时改过授权时会提示刷新，不会把刚撤销的又加回去。</li>
+    </ul>
+    <figure class="pair">
+      <div><img src="../outputs/connectors-20261022/before-1280.png" alt="改前：设置里没有权限分区"><figcaption>改前：设置里没有“权限”</figcaption></div>
+      <div><img src="../outputs/permissions-20261022/permissions-desktop.png" alt="改后：设置 → 权限按助手列出每项授权和撤销按钮"><figcaption>改后：按助手列出，每项一个“撤销”</figcaption></div>
+    </figure>
+    <figure class="pair">
+      <div><img src="../outputs/permissions-20261022/permissions-confirm-desktop.png" alt="撤销工作应用授权前的确认框"><figcaption>撤销工作应用授权前先确认，写明去哪里重新授权</figcaption></div>
+      <div><img src="../outputs/permissions-20261022/permissions-phone.png" alt="手机宽度下的权限页"><figcaption>手机上“权限”标签会滚到可见处</figcaption></div>
+    </figure>
+  </section>
+
+  <section>
+    <h2>按链接或名字加入</h2>
+    <ul>
+      <li>助手详情 → 能力 → 连接里选择内容时，下面多了一个输入框：飞书里通过“添加文档应用”共享的文档不在列表里，现在粘贴文档链接即可加入；企业微信群（大渊）输入准确的群名。</li>
+      <li>Dailybot 会先用你的连接读一次，确认真的打得开才加入列表；仍要点“保存”才授权。打不开时原因写在输入框下面，输入的内容保留。</li>
+      <li>带用户名密码的链接、别的网站的链接不会被采纳；错误提示不回显你粘贴的内容。</li>
+    </ul>
+    <figure>
+      <img src="../outputs/grant-by-link-20261022/grant-by-link-added-desktop.png" alt="粘贴飞书文档链接后加入列表并勾选">
+      <figcaption>粘贴共享文档的链接后，它出现在列表最上面并已勾选，等你保存</figcaption>
+    </figure>
+  </section>
+
+  <section>
+    <h2>企业微信群摘要（大渊）</h2>
+    <ul>
+      <li>在设置里连接“企业微信群（大渊）”后，助手可以读你授权的群的近期摘要。群名和群消息会发送到 WorkBuddy 云端，由它生成摘要，内容不保证逐字。</li>
+      <li>能不能找到群是按它的搜索摘要判断的，名字相近的群可能被当成同一个；为避免越过授权，今晚没有提供“在群里搜索”。</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>还没做到</h2>
+    <ul>
+      <li>都只在模拟服务上验证过，真实账号验收等你在设置页填好凭据。</li>
+      <li>授权列表里显示的是编号或群名，还不是每项的标题。</li>
+    </ul>
+    <p class="meta">提交：权限 ab3caf5（合并 feat/permissions-overview）；按链接授权 e1f0646；大渊 92d1f49。验收记录：docs/operations/2026-10-22-permissions-acceptance.md、2026-10-22-grant-by-link-acceptance.md、wecom-connector-acceptance.md。</p>
+  </section>
+</main>
+</body>
+</html>
