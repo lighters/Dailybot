@@ -960,7 +960,7 @@ button:hover:not(:disabled){background-color:var(--surface-2)}
   .task-artifact-copy{min-height:36px}
 }
 .task-stopped-note{margin:6px 4px 0 auto;width:fit-content;font-size:var(--font-caption);color:var(--text-2)}
-.step-duration{padding-left:4px;flex-shrink:0;font:11px ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--text-3)}
+.step-duration{padding-left:4px;flex-shrink:0;font:var(--font-caption) ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--text-3)}
 .task-steps-summary{display:flex;align-items:center;gap:8px;cursor:pointer;color:var(--text-2);list-style:none}
 .task-steps-summary::-webkit-details-marker{display:none}
 .task-steps-summary::before{content:"›";display:inline-block;width:10px;color:var(--text-2);transition:transform .15s}
