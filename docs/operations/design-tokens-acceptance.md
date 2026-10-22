@@ -98,7 +98,7 @@ node scripts/e2e/shots-tokens.mjs outputs/design-tokens-20261021
 
 ### 改动
 
-- `web/src/styles.css` 里聊天元信息、任务结果、回执、提议与提问卡、快照、附件、成果等 57 条规则从 11px 改为 `--font-caption`（12px）；合入 main 后补上新加的步骤耗时 `.step-duration`。配对页 `pairing.css` 是独立组件，按 Design.md 逐组件迁移，本次不动。
+- `web/src/styles.css` 里聊天元信息、任务结果、回执、提议与提问卡、快照、附件、成果等 58 处从 11px 改为 `--font-caption`（12px）；合入 main 后补上新加的步骤耗时 `.step-duration`。配对页 `pairing.css` 是独立组件，按 Design.md 逐组件迁移，本次不动。
 
 ### 结果
 

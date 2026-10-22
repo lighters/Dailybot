@@ -38,7 +38,7 @@
   --text-secondary:var(--text-2);
   --text-tertiary:var(--text-3);
   --muted:var(--text-3);
-  /* Type: six sizes and three line heights. 11px is not in the scale; captions move to 12px as components are revised. */
+  /* Type: six sizes and three line heights. 11px is not in the scale; only the pairing page still uses it. */
   --font-caption:12px;
   --font-footnote:13px;
   --font-body:14px;
