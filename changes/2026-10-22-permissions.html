@@ -73,12 +73,25 @@
   </section>
 
   <section>
+    <h2>企业微信在设置里扫码登录</h2>
+    <ul>
+      <li>以前要在终端里带着一串目录变量运行登录命令；现在在设置 → 连接 → 企业微信里点“扫码登录”，二维码直接出现在表单里，用企业微信扫完自动验证并连上。</li>
+      <li>二维码只在这台电脑的设置页显示，不进聊天、不发给模型；最长等 5 分钟，可以随时取消。</li>
+      <li>仍想用终端登录的，展开“用终端登录”能看到要运行的命令。</li>
+    </ul>
+    <figure>
+      <img src="../outputs/qr-login-20261022/qr-login-waiting-1280.png" alt="企业微信连接表单里显示登录二维码">
+      <figcaption>等待扫码（截图来自模拟程序生成的二维码）</figcaption>
+    </figure>
+  </section>
+
+  <section>
     <h2>还没做到</h2>
     <ul>
       <li>都只在模拟服务上验证过，真实账号验收等你在设置页填好凭据。</li>
       <li>授权列表里显示的是编号或群名，还不是每项的标题。</li>
     </ul>
-    <p class="meta">提交：权限 ab3caf5（合并 feat/permissions-overview）；按链接授权 e1f0646；大渊 92d1f49。验收记录：docs/operations/2026-10-22-permissions-acceptance.md、2026-10-22-grant-by-link-acceptance.md、wecom-connector-acceptance.md。</p>
+    <p class="meta">提交：权限 ab3caf5（合并 feat/permissions-overview）；按链接授权 e1f0646；大渊 92d1f49；扫码登录 547a4ab。验收记录：docs/operations/2026-10-22-permissions-acceptance.md、2026-10-22-grant-by-link-acceptance.md、wecom-connector-acceptance.md。</p>
   </section>
 </main>
 </body>
