@@ -64,13 +64,37 @@ describe('connector settings', () => {
       connectors: [wecom], editing: 'wecom', busy: false, error: '',
       onEdit: noop, onInstall: noop, onUninstall: noop, login: IDLE, onLogin: noop, onCancelLogin: noop,
     }));
-    expect(html).toContain('扫码登录');
-    expect(html).toContain('验证并连接');
-    expect(html).toContain('/data/connector-state/wecom');
+    expect(html).toContain('>扫码登录<');
+    // The terminal route is folded away, and the state directory appears once, inside its command.
+    expect(html).toMatch(/<details[^>]*><summary>用终端登录<\/summary>/);
     expect(html).toContain('WECOM_CLI_CONFIG_DIR=/data/connector-state/wecom wecom-cli auth init');
+    expect(html.match(/\/data\/connector-state\/wecom/g)).toHaveLength(1);
+    // Checking a terminal login is named as such, not as a second way to connect.
+    expect(html).toContain('已在终端登录，验证');
+    expect(html).not.toContain('验证并连接');
     expect(html).not.toContain('<img');
     // One 取消, which closes the form.
     expect(html.match(/>取消</g)).toHaveLength(1);
+  });
+
+  it('keeps a token connector’s button as 验证并连接', () => {
+    const html = renderToStaticMarkup(createElement(ConnectorSettingsView, {
+      connectors: [github], editing: 'github', busy: false, error: '',
+      onEdit: noop, onInstall: noop, onUninstall: noop, login: IDLE, onLogin: noop, onCancelLogin: noop,
+    }));
+    expect(html).toContain('验证并连接');
+    expect(html).not.toContain('扫码登录');
+  });
+
+  it('while the login is being checked 取消 stays focusable but inactive, and a note says why a login ended', () => {
+    const verifying: LoginView = { state: 'verifying', qr: false, qrVersion: 1 };
+    const html = renderToStaticMarkup(createElement(ConnectorSettingsView, {
+      connectors: [wecom], editing: 'wecom', busy: false, error: '', notice: '已取消企业微信的扫码登录',
+      onEdit: noop, onInstall: noop, onUninstall: noop, login: verifying, onLogin: noop, onCancelLogin: noop,
+    }));
+    expect(html).toMatch(/<button[^>]*aria-disabled="true"[^>]*>取消<\/button>/);
+    expect(html).not.toMatch(/<button[^>]*disabled=""[^>]*>取消<\/button>/);
+    expect(html).toContain('已取消企业微信的扫码登录');
   });
 
   it('while waiting for the scan shows the QR with alt text, a status line and one 取消 that ends the login', () => {

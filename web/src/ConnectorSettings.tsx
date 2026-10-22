@@ -11,6 +11,11 @@ const NEEDS_REAUTH = '密钥已失效或权限不足，请重新填写';
 /** How often the form reads the QR login's progress from the host. */
 const LOGIN_REFRESH_MS = 1000;
 const IDLE_LOGIN: LoginView = { state: 'idle', qr: false, qrVersion: 0 };
+/** After this many failed reads in a row the form stops asking and says so once. */
+const LOGIN_READ_FAILURES = 4;
+const LOGIN_READ_FAILED = '读取扫码状态失败；请关闭后重新打开设置查看是否已连接';
+/** For a QR-login connector, the submit button only checks a login made in a terminal. */
+const TERMINAL_VERIFY = '已在终端登录，验证';
 
 export function connectorStatus(entry: ConnectorCatalogEntry): { text: string; warn: boolean } {
   if (!entry.install) return { text: '未连接', warn: false };
@@ -51,6 +56,8 @@ type ConnectorSettingsViewProps = {
   editing?: string;
   busy: boolean;
   error: string;
+  /** Why a login ended without the reader asking for it here (opening another connector's form). */
+  notice?: string;
   /** The QR login of the connector being edited. */
   login: LoginView;
   onEdit: (id?: string) => void;
@@ -121,10 +128,13 @@ function TokenForm({ entry, busy, login, onCancel, onSubmit, onLogin, onCancelLo
         {entry.scopesHint}{' '}
         <a href={entry.tokenUrl} target="_blank" rel="noreferrer">{paths ? '查看安装说明' : '去获取密钥'}</a>
       </small>
-      {paths?.stateDir && !running && (
-        <small className="connector-login-paths">
-          登录保存在 <code>{paths.stateDir}</code>。也可以在终端运行 <code>{paths.terminal}</code>，扫码后再点“验证并连接”。
-        </small>
+      {paths?.terminal && !running && (
+        <details className="connector-terminal">
+          <summary>用终端登录</summary>
+          <small>
+            在终端运行 <code>{paths.terminal}</code>，扫码确认后点“{TERMINAL_VERIFY}”。登录保存在这条命令里的目录，只属于 Dailybot。
+          </small>
+        </details>
       )}
       {paths && login.state !== 'idle' && <LoginProgress entry={entry} login={login} />}
       <div className="connector-form-actions">
@@ -135,8 +145,11 @@ function TokenForm({ entry, busy, login, onCancel, onSubmit, onLogin, onCancelLo
             type="button"
             className="settings-button"
             data-focus-fallback="form"
-            disabled={login.state === 'verifying'}
-            onClick={onCancelLogin}
+            // While the login is being checked it is too late to cancel; aria-disabled (not disabled) keeps focus here.
+            aria-disabled={login.state === 'verifying' ? true : undefined}
+            onClick={() => {
+              if (login.state !== 'verifying') onCancelLogin();
+            }}
           >
             取消
           </button>
@@ -155,7 +168,7 @@ function TokenForm({ entry, busy, login, onCancel, onSubmit, onLogin, onCancelLo
               </button>
             )}
             <button type="submit" className={paths ? 'settings-button' : 'settings-button primary'} disabled={!ready || busy}>
-              {busy ? '正在验证…' : '验证并连接'}
+              {busy ? '正在验证…' : paths ? TERMINAL_VERIFY : '验证并连接'}
             </button>
           </>
         )}
@@ -165,9 +178,20 @@ function TokenForm({ entry, busy, login, onCancel, onSubmit, onLogin, onCancelLo
 }
 
 export function ConnectorSettingsView(props: ConnectorSettingsViewProps) {
-  const { connectors, editing, busy, error, login, onEdit, onInstall, onUninstall, onLogin, onCancelLogin } = props;
+  const { connectors, editing, busy, error, notice, login, onEdit, onInstall, onUninstall, onLogin, onCancelLogin } = props;
+  const section = useRef<HTMLElement>(null);
+  const opened = useRef(editing);
+  // A form that closes under the reader (connected, or a QR login saved) takes focus with it; like a closing menu,
+  // focus goes back to the row's own button that opened it, never to the first button on the page.
+  useEffect(() => {
+    const closed = opened.current;
+    opened.current = editing;
+    if (!closed || editing === closed) return;
+    if (document.activeElement && document.activeElement !== document.body) return;
+    section.current?.querySelector<HTMLElement>(`[data-connector-edit="${closed}"]`)?.focus();
+  }, [editing, connectors]);
   return (
-    <section className="settings-group">
+    <section className="settings-group" ref={section}>
       <h3>工作应用</h3>
       <p className="settings-note">{INTRO}</p>
       <div className="settings-card">
@@ -184,7 +208,12 @@ export function ConnectorSettingsView(props: ConnectorSettingsViewProps) {
                   {entry.install && (
                     <button className="settings-button" disabled={busy} onClick={() => onUninstall(entry.id)}>断开</button>
                   )}
-                  <button className="settings-button" disabled={busy} onClick={() => onEdit(entry.id)}>
+                  <button
+                    className="settings-button"
+                    data-connector-edit={entry.id}
+                    disabled={busy}
+                    onClick={() => onEdit(entry.id)}
+                  >
                     {entry.install ? '重新填写' : '连接'}
                   </button>
                 </div>
@@ -205,6 +234,7 @@ export function ConnectorSettingsView(props: ConnectorSettingsViewProps) {
         })}
       </div>
       <p className="settings-note">{WRITE_NOTE}</p>
+      {notice && <p className="settings-note" role="status">{notice}</p>}
       {error && <p className="error" role="alert">{error}</p>}
     </section>
   );
@@ -220,6 +250,7 @@ export function ConnectorSettings() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [login, setLogin] = useState<{ id: string; view: LoginView }>();
+  const [notice, setNotice] = useState('');
   const refresh = useCallback(async () => {
     try {
       setConnectors((await api<{ connectors: ConnectorCatalogEntry[] }>('/api/connectors')).connectors);
@@ -234,16 +265,25 @@ export function ConnectorSettings() {
   const running = login && loginRunning(login.view) ? login.id : undefined;
   useEffect(() => {
     if (!running) return;
-    const timer = setInterval(() => {
+    let failures = 0;
+    let timer: ReturnType<typeof setTimeout>;
+    // Each failed read doubles the wait; after a few in a row the form stops asking and says so once.
+    const read = () => {
       api<LoginView>(`/api/connectors/${running}/login`).then(view => {
+        failures = 0;
         setLogin({ id: running, view });
         if (view.state === 'done') {
           setEditing(undefined);
           void refresh();
-        }
-      }, (e: Error) => setError(e.message));
-    }, LOGIN_REFRESH_MS);
-    return () => clearInterval(timer);
+        } else if (loginRunning(view)) timer = setTimeout(read, LOGIN_REFRESH_MS);
+      }, () => {
+        failures += 1;
+        if (failures >= LOGIN_READ_FAILURES) setError(LOGIN_READ_FAILED);
+        else timer = setTimeout(read, LOGIN_REFRESH_MS * 2 ** failures);
+      });
+    };
+    timer = setTimeout(read, LOGIN_REFRESH_MS);
+    return () => clearTimeout(timer);
   }, [running, refresh]);
   // A login left waiting would keep its program running for minutes after the form is gone.
   const pending = useRef<string | undefined>(undefined);
@@ -283,10 +323,20 @@ export function ConnectorSettings() {
       editing={editing}
       busy={busy}
       error={error}
+      notice={notice}
       login={login && login.id === editing ? login.view : IDLE_LOGIN}
       onEdit={id => {
+        setNotice('');
+        // Only one form is open: opening another connector's ends a login still waiting, and says so.
+        if (running && id !== running) {
+          const name = connectors.find(entry => entry.id === running)?.name ?? '';
+          void api(`/api/connectors/${running}/login`, undefined, 'DELETE').then(
+            () => setNotice(`已取消${name}的扫码登录`),
+            (e: Error) => setError(e.message)
+          );
+        }
         setEditing(id);
-        if (!running) setLogin(undefined);
+        setLogin(undefined);
       }}
       onInstall={(id, fields) => void run(() => api(`/api/connectors/${id}/install`, { fields }), () => setEditing(undefined))}
       onUninstall={id => void run(() => api(`/api/connectors/${id}`, undefined, 'DELETE'))}

@@ -1266,6 +1266,8 @@ details.task-steps-timeline[open]>.task-steps-summary{margin-bottom:4px}
 .connector-form input{padding:8px 12px;border:1px solid var(--line-strong);border-radius:10px;background:var(--bg);color:var(--text)}
 .connector-form small{font-size:12px;color:var(--text-3)}
 .connector-form-actions{display:flex;justify-content:flex-end;gap:8px}
+.connector-terminal summary{width:fit-content;cursor:pointer;font-size:var(--font-footnote);color:var(--accent-text)}
+.connector-terminal small{display:block;margin-top:var(--space-2)}
 .connector-form small code{font-size:var(--font-caption);overflow-wrap:anywhere;color:var(--text-2)}
 /* The QR stays black on white in dark mode too, so a phone can read it. */
 .connector-login-qr{align-self:center;width:216px;height:216px;padding:8px;background:#fff;border:1px solid var(--line)}
