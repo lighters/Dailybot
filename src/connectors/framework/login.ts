@@ -7,9 +7,9 @@ import { startProcess, type ProcessTarget } from './process.js';
 /** The longest a QR login may wait for the scan; wecom-cli and dayuan-lite both wait 5 minutes themselves. */
 export const LOGIN_TIMEOUT_MS = 5 * 60_000;
 /** How often the session looks for the QR image the program writes. */
-export const LOGIN_POLL_MS = 500;
+const LOGIN_POLL_MS = 500;
 /** A QR PNG is a few KiB; anything larger is not served. */
-export const LOGIN_QR_BYTES = 512 * 1024;
+const LOGIN_QR_BYTES = 512 * 1024;
 /** The file name, inside the connector's state directory, the program is told to write its QR to. */
 export const LOGIN_QR_FILE = 'login-qr.png';
 
@@ -31,7 +31,7 @@ export interface LoginView {
   expiresAt?: string;
 }
 
-export interface LoginRun {
+interface LoginRun {
   /** Where the program runs; the session adds its own signal and timeout. */
   target: ProcessTarget;
   args: readonly string[];

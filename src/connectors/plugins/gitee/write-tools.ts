@@ -3,12 +3,15 @@ import {
   asArray,
   asRecord,
   asString,
+  CLOCK_SKEW_MS,
   ConnectorError,
   type ConnectorHttp,
   type ConnectorReceipt,
   type ConnectorWriteTool,
   markerComment,
+  NO_RECEIPT,
   type QueryValue,
+  withMarker,
 } from '../../framework/contract.js';
 import { GITEE_WEB, ISSUE_NUMBER_PARAMETER, login, REPO_PARAMETER, repoPath } from './shared.js';
 
@@ -17,15 +20,6 @@ const BODY_MAX_CHARACTERS = 20_000;
 /** Gitee's per_page maximum; reconcile reads at most RECONCILE_PAGES of them before giving up. */
 const RECONCILE_PAGE_SIZE = 100;
 const RECONCILE_PAGES = 3;
-const NO_RECEIPT = '已发送，但没有收到可用的回执，需要核对';
-
-function withMarker(body: string, marker: string): string {
-  return `${body}\n\n${markerComment(marker)}`;
-}
-
-// `since` comes from our clock but Gitee filters and stamps with its own; a margin keeps a host running ahead from
-// filtering out the very item it is looking for and calling it absent.
-const CLOCK_SKEW_MS = 5 * 60_000;
 
 function withMargin(since: string): string {
   return new Date(Date.parse(since) - CLOCK_SKEW_MS).toISOString();

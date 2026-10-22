@@ -1,5 +1,6 @@
 import { AppError, text } from '../contracts/domain.js';
 import { FileCredentials } from '../models/credentials.js';
+import { isRecord } from './framework/contract.js';
 import type { SearchHit, SearchProvider } from './search.js';
 
 export const SEARCH_CREDENTIALS_FILE = 'search-credentials.json';
@@ -60,7 +61,6 @@ const FIXABLE: readonly string[] = [REJECTED_KEY, QUOTA, BALANCE];
 const FIX_KEY = '。请在设置 → 连接 → 联网搜索里更换密钥';
 const FIX_QUOTA = '。也可以在设置 → 连接 → 联网搜索里换一个搜索服务';
 
-const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
 const str = (value: unknown): string => (typeof value === 'string' ? value : '');
 
 const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'", nbsp: ' ' };

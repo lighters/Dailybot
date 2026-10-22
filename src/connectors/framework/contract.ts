@@ -28,14 +28,14 @@ interface AuthBase {
 }
 
 /** A token the user pastes; the framework sends it as-is. */
-export interface TokenAuth extends AuthBase {
+interface TokenAuth extends AuthBase {
   kind: 'token';
   /** The form field that holds the token. */
   tokenField: string;
   placement: TokenPlacement;
 }
 
-export interface ExchangedToken {
+interface ExchangedToken {
   token: string;
   expiresInSeconds: number;
 }
@@ -58,7 +58,7 @@ export interface AppCredentialsAuth extends AuthBase {
 }
 
 /** No secret: the framework runs the plugin's program, which keeps its own login in a Dailybot-owned directory. */
-export interface LocalProcessAuth extends AuthBase {
+interface LocalProcessAuth extends AuthBase {
   kind: 'local_process';
 }
 
@@ -104,14 +104,14 @@ export interface ConnectorManifest extends ManifestBase {
 }
 
 /** A mail server reached over IMAP with implicit TLS; host, port and user come from the install form. */
-export interface ImapConnectorManifest extends ManifestBase {
+interface ImapConnectorManifest extends ManifestBase {
   /** tokenField holds the password; it is sent only by the framework's LOGIN. */
   auth: Omit<TokenAuth, 'placement'>;
   imap: { hostField: string; portField: string; userField: string };
 }
 
 /** A program on this computer, started without a shell and with its own state directory. */
-export interface ProcessConnectorManifest extends ManifestBase {
+interface ProcessConnectorManifest extends ManifestBase {
   auth: LocalProcessAuth;
   process: {
     /** An absolute path, or a name looked up on the host's PATH. */
@@ -199,14 +199,27 @@ export interface ProcessOutput {
 }
 
 /** The plugin's program, run with an argument array (never a shell). */
-export interface ConnectorProcess {
+export interface ConnectorProcessRuns {
   /** Run once and collect the output. A missing program, timeout or oversized output throws 'unavailable'. */
   run(args: readonly string[], options?: { stdin?: string }): Promise<ProcessOutput>;
   /** Start the program as a stdio MCP server, call one tool and stop it; returns the call's `result`. */
   callMcpTool(args: readonly string[], tool: string, input: Record<string, unknown>): Promise<unknown>;
 }
 
-export interface ConnectorWriteProcess extends ConnectorProcess {
+/** What read tools, listResources and checkResource get. */
+export interface ConnectorProcess extends ConnectorProcessRuns {
+  /**
+   * Read a text file the program wrote during the run that returned `from` (e.g. a long body it saved instead of
+   * printing) and delete it. Only a regular file with one link, below the state directory's tmp (the program's
+   * TMPDIR), modified since that run started and no larger than PROCESS_OUTPUT_FILE_BYTES, is read; anything else
+   * throws a readable ConnectorError. `from` must be an output this client's own `run` returned. Pass only a path
+   * the program printed, never one from the model. The text is cut to CONNECTOR_BODY_CHARACTERS.
+   */
+  readOutputFile(path: string, from: ProcessOutput): Promise<{ text: string; truncated: boolean }>;
+}
+
+/** Writes and their reconcile get the program but not readOutputFile. */
+export interface ConnectorWriteProcess extends ConnectorProcessRuns {
   /** Run once for a write. Once started, a timeout, kill or oversized output throws 'uncertain'. */
   runOnce(args: readonly string[], options?: { stdin?: string }): Promise<ProcessOutput>;
   /**
@@ -369,7 +382,7 @@ export interface ImapConnectorPlugin extends PluginShape<ImapConnectorManifest, 
 export interface ProcessConnectorPlugin extends PluginShape<ProcessConnectorManifest, ConnectorProcess> {
   transport: 'process';
   readTools: readonly ConnectorReadTool<TSchema, { process: ConnectorProcess }>[];
-  writeTools: readonly ConnectorWriteTool<TSchema, { process: ConnectorWriteProcess }, { process: ConnectorProcess }>[];
+  writeTools: readonly ConnectorWriteTool<TSchema, { process: ConnectorWriteProcess }, { process: ConnectorProcessRuns }>[];
 }
 
 /** Any plugin; the framework branches on `transport`. */
@@ -406,7 +419,7 @@ export function resourceWritable(plugin: AnyConnectorPlugin, id: string): boolea
   return tools.some(tool => resourceFits(plugin, tool, id));
 }
 
-export interface EditableField {
+interface EditableField {
   name: string;
   minLength: number;
   maxLength: number;
@@ -440,8 +453,12 @@ export const CONNECTOR_COMMENT_LIMIT = 20;
 export const CONNECTOR_BODY_CHARACTERS = 4000;
 
 // Narrowing helpers: API bodies arrive as unknown and are checked field by field at this boundary.
+export function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
 export function asRecord(value: unknown): Record<string, unknown> {
-  return value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
+  return isRecord(value) ? value : {};
 }
 
 export function asArray(value: unknown): unknown[] {
@@ -466,3 +483,17 @@ export function clip(text: string, limit = CONNECTOR_BODY_CHARACTERS): [string, 
 export function markerComment(marker: string): string {
   return `<!-- ${marker} -->`;
 }
+
+/** A Markdown body with its marker appended. */
+export function withMarker(body: string, marker: string): string {
+  return `${body}\n\n${markerComment(marker)}`;
+}
+
+/**
+ * A reconcile's `since` is the host's clock, but services filter and stamp with their own; widening the window by
+ * this margin keeps a host running ahead from filtering out its own write and calling it absent.
+ */
+export const CLOCK_SKEW_MS = 5 * 60_000;
+
+/** The write landed but the answer is unreadable: only a read-back can tell what was created. */
+export const NO_RECEIPT = '已发送，但没有收到可用的回执，需要核对';

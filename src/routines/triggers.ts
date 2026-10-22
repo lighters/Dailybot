@@ -93,7 +93,7 @@ export function mailMatches(trigger: MailTrigger, mail: MailHeaders): boolean {
   return !(trigger.subject && !has(mail.subject, trigger.subject));
 }
 
-export const mailEventId = (account: string, mailbox: string, uidValidity: number, uid: number) =>
+const mailEventId = (account: string, mailbox: string, uidValidity: number, uid: number) =>
   `${account}:${mailbox}:${uidValidity}:${uid}`;
 
 interface MailTriggerHooks {

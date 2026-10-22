@@ -1,5 +1,6 @@
 import type { Credential } from '@earendil-works/pi-ai';
 import { AppError } from '../contracts/domain.js';
+import { isRecord } from './framework/contract.js';
 import type { SearchHit, SearchProvider } from './search.js';
 import { hit, type SearchFetch, type WebSearchService } from './web-search.js';
 
@@ -44,8 +45,6 @@ interface Account {
   url: string;
   token: string;
 }
-
-const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
 
 function tokenOf(credential: Credential | undefined): string | undefined {
   if (!credential) return undefined;

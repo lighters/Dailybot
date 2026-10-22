@@ -60,7 +60,7 @@ const PAGE_FALLBACK_CALL = 'web.fetch.deepseek';
 type ReadPage = PublicPage & { readBy?: 'deepseek' };
 
 /** Reads a page through the user's search provider when the direct read cannot. */
-export interface PageReader {
+interface PageReader {
   canReadPages(): boolean;
   readPage(url: string, signal?: AbortSignal): Promise<{ title: string; text: string }>;
 }

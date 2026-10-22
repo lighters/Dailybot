@@ -13,12 +13,12 @@ import { MAIL_HEADER_CHARACTERS, messageParts } from './structure.js';
 
 const DEFAULT_LIST_LIMIT = 10;
 /** Search words are matched as substrings; a few hundred characters is far more than a sender or subject needs. */
-export const MAIL_SEARCH_TEXT_CHARACTERS = 200;
+const MAIL_SEARCH_TEXT_CHARACTERS = 200;
 export const MAIL_MAILBOX_CHARACTERS = 300;
 /** YYYY-MM-DD. */
-export const MAIL_DATE_CHARACTERS = 10;
+const MAIL_DATE_CHARACTERS = 10;
 /** IMAP UIDs are unsigned 32-bit numbers. */
-export const MAIL_UID_MAXIMUM = 4_294_967_295;
+const MAIL_UID_MAXIMUM = 4_294_967_295;
 /** At most this much of a body part is fetched: enough for the shown characters even as base64 HTML. */
 const BODY_FETCH_BYTES = 256 * 1024;
 const SUMMARY_HEADERS = 'FROM TO CC SUBJECT DATE';

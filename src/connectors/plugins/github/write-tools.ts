@@ -3,8 +3,10 @@ import {
   asArray,
   asRecord,
   asString,
+  CLOCK_SKEW_MS,
   ConnectorError,
   markerComment,
+  withMarker,
   type ConnectorHttp,
   type ConnectorReceipt,
   type ConnectorWritePreview,
@@ -16,14 +18,8 @@ const TITLE_CHARACTERS = 256;
 const BODY_CHARACTERS = 20_000;
 const RECONCILE_PAGE_SIZE = 100;
 const RECONCILE_PAGES = 3;
-// `since` is our clock; GitHub stamps with its own. Widening the comment filter keeps a skewed clock from hiding the write.
-const CLOCK_SKEW_MS = 5 * 60_000;
 
 const BODY = Type.String({ minLength: 1, maxLength: BODY_CHARACTERS, description: '正文，支持 Markdown' });
-
-function withMarker(body: string, marker: string): string {
-  return `${body}\n\n${markerComment(marker)}`;
-}
 
 function hasMarker(value: unknown, marker: string): boolean {
   return asString(asRecord(value).body).includes(markerComment(marker));

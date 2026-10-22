@@ -12,6 +12,7 @@ import {
   resourceWritable,
   type AppCredentialsAuth,
   type ConnectorAccount,
+  type ConnectorErrorKind,
   type ConnectorImap,
   type ConnectorManifest,
   type AnyConnectorPlugin,
@@ -26,7 +27,7 @@ import {
 import { connectorFailure, createConnectorHttp, createRefreshingHttp, type ConnectorFetch } from './http.js';
 import { connectTls, withImapSession, type SocketConnect } from './imap.js';
 import { LOGIN_QR_FILE, LoginSession, type LoginView } from './login.js';
-import { createConnectorProcess, type ProcessTarget } from './process.js';
+import { createConnectorProcess, PROCESS_TMP_DIR, type ProcessTarget } from './process.js';
 
 export const CONNECTOR_CREDENTIALS_FILE = 'connector-credentials.json';
 /** Under the data directory: one private directory per local-process connector, for its own login state. */
@@ -40,7 +41,8 @@ export const MAX_GRANTED_RESOURCES = 50;
 export const GRANT_TITLE_CHARACTERS = 100;
 /** An exchanged app token is replaced this long before it expires, so no request goes out with a dying token. */
 export const APP_TOKEN_REFRESH_MARGIN_MS = 5 * 60_000;
-const SETTING_CHARACTERS = 500;
+/** One connection form field; the install and login routes cap every field, the token included, at this. */
+export const SETTING_CHARACTERS = 500;
 const MAX_PORT = 65_535;
 const HOST = /^[A-Za-z0-9.:-]+$/u;
 const DEFAULT_PATH = '/usr/bin:/bin:/usr/sbin:/sbin';
@@ -126,7 +128,7 @@ function quoted(word: string): string {
   return /^[A-Za-z0-9_./:=-]+$/u.test(word) ? word : `'${word.replaceAll("'", "'\\''")}'`;
 }
 
-export interface ConnectorServiceOptions {
+interface ConnectorServiceOptions {
   /** Parent of the local-process connectors' state directories; required only when such a plugin is used. */
   stateDir?: string;
   /** How IMAP connects; tests pass a plain socket to a fake server. */
@@ -199,6 +201,9 @@ function exchangeFailure(error: unknown): ConnectorError {
   if (error instanceof ConnectorError && error.kind !== 'uncertain') return error;
   return connectorFailure('unavailable');
 }
+
+// What a resource check can say about one resource; anything else is about the connection.
+const REFUSALS: ReadonlySet<ConnectorErrorKind> = new Set(['forbidden', 'not_found', 'invalid']);
 
 /** Installs, secrets and per-Bot grants for the built-in connector plugins. Secrets never leave this service. */
 export class ConnectorService {
@@ -558,7 +563,7 @@ export class ConnectorService {
    */
   private async processTarget(plugin: ProcessConnectorPlugin, credentials: Credentials, signal?: AbortSignal): Promise<ProcessTarget> {
     const stateDir = this.stateDirFor(plugin.manifest.id);
-    const tmp = join(stateDir, 'tmp');
+    const tmp = join(stateDir, PROCESS_TMP_DIR);
     await mkdir(tmp, { recursive: true, mode: 0o700 });
     await chmod(stateDir, 0o700);
     const { command, commandField, stateEnv } = plugin.manifest.process;
@@ -575,15 +580,17 @@ export class ConnectorService {
   private async bindProcess(plugin: ProcessConnectorPlugin, credentials: Credentials, signal?: AbortSignal): Promise<ConnectorConnection> {
     const client = createConnectorProcess(await this.processTarget(plugin, credentials, signal));
     const { settings } = credentials;
-    const read = { run: client.run, callMcpTool: client.callMcpTool };
+    const runs = { run: client.run, callMcpTool: client.callMcpTool };
+    const read = { ...runs, readOutputFile: client.readOutputFile };
+    const write = { ...runs, runOnce: client.runOnce, callMcpToolOnce: client.callMcpToolOnce };
     return {
       verify: () => plugin.verify(read),
       listResources: page => plugin.listResources(read, page),
       checkResource: async input => plugin.checkResource?.(read, input),
       read: (tool, args, repo) => named(plugin.readTools, tool).execute(args, { process: read, repo }),
-      send: (tool, args, repo, marker) => named(plugin.writeTools, tool).send(args, { process: client, repo, marker }),
+      send: (tool, args, repo, marker) => named(plugin.writeTools, tool).send(args, { process: write, repo, marker }),
       reconcile: (tool, args, repo, marker, since) =>
-        named(plugin.writeTools, tool).reconcile(args, { process: read, repo, marker, since, settings }),
+        named(plugin.writeTools, tool).reconcile(args, { process: runs, repo, marker, since, settings }),
     };
   }
 
@@ -698,7 +705,11 @@ export class ConnectorService {
     return resource;
   }
 
-  /** The ids the plugin's check does not resolve to exactly themselves; only an expired login stops the whole save. */
+  /**
+   * The ids the plugin's check does not resolve to exactly themselves. Only an answer about the resource itself
+   * (refused, missing, malformed) counts against one id; an expired login, an outage or a rate limit stops the whole
+   * save with its own reason, so a passing failure never reads as "cannot open".
+   */
   private async unopened(
     plugin: AnyConnectorPlugin,
     connection: ConnectorConnection,
@@ -708,7 +719,7 @@ export class ConnectorService {
     const opened: ConnectorResource[] = [];
     for (const resource of ids) {
       const found = await connection.checkResource(resource).catch(error => {
-        if (error instanceof ConnectorError && error.kind !== 'needs_reauth') return undefined;
+        if (error instanceof ConnectorError && REFUSALS.has(error.kind)) return undefined;
         return this.fail(plugin.manifest.id, error);
       });
       if (found?.id !== resource || !qualified(plugin, found.id)) refused.push(resource);

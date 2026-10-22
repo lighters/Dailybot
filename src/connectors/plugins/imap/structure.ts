@@ -5,7 +5,7 @@ import { decodeHeaderWords, decodeUnlabelled } from './encoding.js';
 /** A header value or attachment name is cut to this many characters. */
 export const MAIL_HEADER_CHARACTERS = 300;
 
-export interface TextPart {
+interface TextPart {
   /** The FETCH section: TEXT for a single-part message, otherwise the part number (1.1). */
   section: string;
   html: boolean;
@@ -15,7 +15,7 @@ export interface TextPart {
   size: number;
 }
 
-export interface MessageParts {
+interface MessageParts {
   text: TextPart | undefined;
   attachments: string[];
 }

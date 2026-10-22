@@ -1,3 +1,5 @@
+import { isRecord } from './framework/contract.js';
+
 const WEATHER_TIMEOUT_MS = 8000;
 export const WEATHER_SOURCE = { name: 'Open-Meteo', url: 'https://open-meteo.com/' } as const;
 
@@ -76,10 +78,6 @@ export type WeatherFetch = (url: string, init: { signal: AbortSignal }) => Promi
 
 export function describeWeatherCode(code: number): string {
   return WMO_TEXT[code] ?? '未知天气';
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 function isNumber(value: unknown): value is number {

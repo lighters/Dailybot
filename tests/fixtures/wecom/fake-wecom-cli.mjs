@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // A stand-in for the official wecom-cli. It reads its scenario from scenario.json in WECOM_CLI_CONFIG_DIR and
 // appends every call to calls.jsonl there, so a test can set behaviour and check what was run.
-import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, isAbsolute, join } from 'node:path';
 import { writeFakeQr } from '../fake-qr.mjs';
 
 const dir = process.env.WECOM_CLI_CONFIG_DIR ?? '';
@@ -41,8 +41,20 @@ function authInit() {
   }, 100);
 }
 
+/**
+ * A long body saved to a file, as the CLI does: `saves: { file, text, times }` writes `text` repeated `times` to
+ * `file` (relative to the config directory), and every "$FILE" in the response becomes that absolute path.
+ */
+function printSaved({ saves, ...response }) {
+  const file = isAbsolute(saves.file) ? saves.file : join(dir, saves.file);
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, saves.text.repeat(saves.times ?? 1));
+  process.stdout.write(JSON.stringify(response).replaceAll('"$FILE"', JSON.stringify(file)));
+}
+
 const override = scenario.responses?.[command];
 if (command.startsWith('auth init')) authInit();
+else if (override?.saves) printSaved(override);
 else if (override?.hang) setInterval(() => undefined, 1000);
 else if (override?.error) fail(override.error.type, override.error.code, override.error.message);
 else if (override?.raw !== undefined) {

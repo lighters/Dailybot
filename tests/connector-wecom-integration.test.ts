@@ -129,6 +129,25 @@ describe('WeCom connector end to end', () => {
     await server.close();
   });
 
+  it('a long doc the CLI saves under its state directory reaches the model through the host, and the file is gone', async () => {
+    const handle = fake();
+    handle.appendResponses([call('wecom_read_doc', { page: 'page:doc_1' }), say('读完了')]);
+    const { application, server, main, stateDir } = await open(handle);
+    expect((await installWecom(server)).statusCode).toBe(200);
+    const grant = { method: 'PUT' as const, url: `/api/bots/${main.botId}/connectors/wecom`, payload: { resources: ['page:doc_1'] } };
+    expect((await server.inject(grant)).statusCode).toBe(200);
+    const saves = { file: 'tmp/doc_1.md', text: '写在文件里的长正文' };
+    const doc = { name: '长文', url: 'https://doc.weixin.qq.com/doc/doc_1', file_path: '$FILE', saves };
+    await writeFile(join(stateDir('wecom'), 'scenario.json'), JSON.stringify({ responses: { 'doc contents get': doc } }));
+
+    const task = application.tasks.send(main.botId, '读一下长文', `we-${seq++}`);
+    await application.waitForTask(task.taskId, WAIT_MS);
+    expect(results[0]).toContain('写在文件里的长正文');
+    expect(results[0]).not.toContain(stateDir('wecom'));
+    await expect(readFile(join(stateDir('wecom'), 'tmp', 'doc_1.md'))).rejects.toThrow();
+    await server.close();
+  });
+
   it('logs in from Settings with the QR the CLI writes, served only to this computer, then saves the install', async () => {
     const { application, server, stateDir } = await open(fake());
     await mkdir(stateDir('wecom'), { recursive: true });

@@ -3,19 +3,18 @@ import {
   asArray,
   asRecord,
   asString,
+  CLOCK_SKEW_MS,
   ConnectorError,
   CONNECTOR_BODY_CHARACTERS,
   type ConnectorReceipt,
   type ConnectorWriteTool,
+  NO_RECEIPT,
 } from '../../framework/contract.js';
 import { CHAT_PARAMETER, chatId, feishuData } from './shared.js';
 
-const NO_RECEIPT = '已发送，但没有收到可用的回执，需要核对';
 /** im/v1/messages lists at most 50 per page; reconcile reads at most RECONCILE_PAGES of them. */
 const RECONCILE_PAGE_SIZE = 50;
 const RECONCILE_PAGES = 3;
-// `since` is our clock, create_time is Feishu's: a margin keeps a host running ahead from missing its own message.
-const CLOCK_SKEW_MS = 5 * 60_000;
 const REWRITTEN = /<at\b/iu;
 
 /** Opens the chat in the Feishu client; the API gives no link to a single message. */

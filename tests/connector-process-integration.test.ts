@@ -86,6 +86,8 @@ describe('local-process connector end to end', () => {
 
     expect(results[0]).toContain(JSON.stringify(join(dataDir, 'connector-state', 'local')));
     expect(results[0]).toContain('"args":["chat:1"]');
+    // The program's temporary files go to the only directory readOutputFile reads from.
+    expect(results[0]).toContain(`"TMPDIR":${JSON.stringify(join(dataDir, 'connector-state', 'local', 'tmp'))}`);
     expect(results[1]).toContain('没有授权给当前助手');
     // A grant of one kind never authorises another kind that happens to share the id.
     expect(results[2]).toContain('没有授权给当前助手');
