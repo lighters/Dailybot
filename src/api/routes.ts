@@ -546,15 +546,16 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
       },
     } },
   }, async request => app.skills.setForBot(request.params.id, request.body.skillIds, request.body.expectedRevision));
-  const ownedTask = (id: string) => {
+  const workspaceOwner = () => app.bots.list().find(bot => bot.isMain)?.ownerId;
+  const ownedTask = (id: string, owner = workspaceOwner()) => {
     const task = app.tasks.get(id);
-    const owner = app.bots.list().find(bot => bot.isMain)?.ownerId;
     if (task.botSnapshot.ownerId !== owner) throw new AppError('成果不属于当前工作区', 403);
     return task;
   };
-  const visibleDeliverable = (deliverable: { botId: string; taskId: string }) => {
+  // The owner is read once per request: a list checks every candidate result against it.
+  const visibleDeliverable = (owner = workspaceOwner()) => (deliverable: { botId: string; taskId: string }) => {
     try {
-      const task = ownedTask(deliverable.taskId);
+      const task = ownedTask(deliverable.taskId, owner);
       return task.botId === deliverable.botId && !task.messageRecalledAt;
     } catch (error) {
       if (error instanceof AppError && (error.statusCode === 403 || error.statusCode === 404)) return false;
@@ -571,16 +572,17 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
     } },
   }, async request => {
     const names = new Map(app.bots.list().map(bot => [bot.botId, bot.name]));
-    const deliverables = app.deliverables.list(request.query.q, names, request.query, visibleDeliverable);
+    const deliverables = app.deliverables.list(request.query.q, names, request.query, visibleDeliverable());
     return { deliverables: deliverables.map(d => ({ ...d, botName: names.get(d.botId) ?? '已删除的助手' })) };
   });
   server.get<{ Params: { id: string } }>('/api/deliverables/:id', async request => {
     const deliverable = app.deliverables.get(request.params.id);
     if (!deliverable) throw new AppError('成果不存在', 404);
-    const task = ownedTask(deliverable.taskId);
+    const owner = workspaceOwner();
+    const task = ownedTask(deliverable.taskId, owner);
     if (task.botId !== deliverable.botId || task.messageRecalledAt) throw new AppError('成果不存在', 404);
     return {
-      deliverable, versions: app.deliverables.versions(deliverable.id).filter(visibleDeliverable), response: task.response ?? '',
+      deliverable, versions: app.deliverables.versions(deliverable.id).filter(visibleDeliverable(owner)), response: task.response ?? '',
     };
   });
   server.post<{ Params: { id: string }; Body: Parameters<Application['workspace']['createRoutine']>[1] }>('/api/bots/:id/routines', { schema: { body: {

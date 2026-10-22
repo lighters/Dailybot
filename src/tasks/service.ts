@@ -556,13 +556,14 @@ export class TaskService {
         this.recallTask(task, recalledAt, recalledIds);
         // An answered card's follow-up repeats this request word for word, and a reply retry answers it; both go
         // with it, as do their own follow-ups.
-        for (const derived of this.derivedTasks(task)) {
+        const derivedTasks = this.derivedTasks(task);
+        for (const derived of derivedTasks) {
           if (['queued', 'running'].includes(derived.status)) alsoStop.push(derived.taskId);
           this.recallUserMessages(botId, derived.taskId, recalledAt, recalledIds);
           this.recallTask(derived, recalledAt, recalledIds);
         }
         // Each assistant the request was handed to holds the user's words as its own first message.
-        for (const parent of [task, ...this.derivedTasks(task)]) {
+        for (const parent of [task, ...derivedTasks]) {
           for (const child of this.children(parent.taskId).filter(record => record.origin === 'delegation')) {
             const childIds = new Set<string>();
             this.recallUserMessages(child.botId, child.taskId, recalledAt, childIds);
@@ -581,7 +582,7 @@ export class TaskService {
     });
   }
   private recallUserMessages(botId: string, taskId: string, recalledAt: string, recalledIds: Set<string>) {
-    for (const id of this.store.userMessageIds(taskId)) {
+    for (const id of this.store.taskMessageIds(taskId, 'user')) {
       this.store.recallMessage(id, botId, taskId, recalledAt);
       recalledIds.add(id);
     }
@@ -593,9 +594,7 @@ export class TaskService {
     this.scrubProposals(task);
     this.retireQuestions(task, true);
     // The reply to a recalled request leaves the model's history with it, so quotes of that reply go too.
-    for (const reply of this.store.chat(task.botId).filter(m => m.taskId === task.taskId && m.role === 'assistant')) {
-      recalledIds.add(reply.id);
-    }
+    for (const id of this.store.taskMessageIds(task.taskId, 'assistant')) recalledIds.add(id);
   }
   /** Tasks started from this one: answers to its question cards, its reply retry, and theirs in turn. */
   private derivedTasks(task: TaskRecord): TaskRecord[] {
