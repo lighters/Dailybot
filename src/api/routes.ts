@@ -18,7 +18,7 @@ import { searchUsage, updateSearchBudget } from '../capabilities/web.js';
 import { SEARCH_DAILY_MAX } from '../contracts/search.js';
 import { SEARCH_KEY_MAX } from '../connectors/web-search.js';
 import { RESOURCE_INPUT_CHARACTERS } from '../connectors/framework/contract.js';
-import { MAX_GRANTED_RESOURCES } from '../connectors/framework/service.js';
+import { MAX_GRANTED_RESOURCES, SETTING_CHARACTERS } from '../connectors/framework/service.js';
 import { MAIL_MAILBOX_CHARACTERS } from '../connectors/plugins/imap/read-tools.js';
 import { MAIL_TRIGGER_FILTER_CHARACTERS, MAIL_TRIGGER_SOURCE } from '../routines/mail-trigger.js';
 import { permissionOverview } from '../bots/permissions.js';
@@ -453,10 +453,11 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
     await app.webSearch.disconnect();
     return { ...(await searchState(app)), usage: searchUsage(app.store) };
   });
+  const connectionFields = { type: 'object', additionalProperties: { type: 'string', maxLength: SETTING_CHARACTERS }, maxProperties: 10 };
   server.post<{ Params: { id: string }; Body: { fields: Record<string, string> } }>('/api/connectors/:id/install', {
     schema: { body: {
       type: 'object', additionalProperties: false, required: ['fields'],
-      properties: { fields: { type: 'object', additionalProperties: { type: 'string', maxLength: 500 }, maxProperties: 10 } },
+      properties: { fields: connectionFields },
     } },
   }, async request => {
     // A token is typed on the host itself, never sent from a paired phone or another computer.
@@ -468,7 +469,7 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
   server.post<{ Params: { id: string }; Body: { fields: Record<string, string> } }>('/api/connectors/:id/login', {
     schema: { body: {
       type: 'object', additionalProperties: false, required: ['fields'],
-      properties: { fields: { type: 'object', additionalProperties: { type: 'string', maxLength: 500 }, maxProperties: 10 } },
+      properties: { fields: connectionFields },
     } },
   }, async request => {
     if (!devices.local(request)) throw new AppError(LOGIN_LOCAL_ONLY, 403);

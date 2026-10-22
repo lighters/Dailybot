@@ -40,7 +40,8 @@ export const MAX_GRANTED_RESOURCES = 50;
 export const GRANT_TITLE_CHARACTERS = 100;
 /** An exchanged app token is replaced this long before it expires, so no request goes out with a dying token. */
 export const APP_TOKEN_REFRESH_MARGIN_MS = 5 * 60_000;
-const SETTING_CHARACTERS = 500;
+/** One connection form field; the install and login routes cap every field, the token included, at this. */
+export const SETTING_CHARACTERS = 500;
 const MAX_PORT = 65_535;
 const HOST = /^[A-Za-z0-9.:-]+$/u;
 const DEFAULT_PATH = '/usr/bin:/bin:/usr/sbin:/sbin';
