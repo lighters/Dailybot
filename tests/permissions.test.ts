@@ -74,6 +74,31 @@ test('lists each active assistant\'s grants from the existing records, main firs
   expect(html).not.toContain('旧助手');
 });
 
+test('names each granted resource by the title saved with it, and by its id when it has none', () => {
+  const html = renderToStaticMarkup(createElement(PermissionsView, {
+    overview: {
+      bots: [{
+        botId: 'b1', name: '会议助手', isMain: false, web: { on: false, revision: 0 },
+        connectors: [{
+          connectorId: 'feishu', name: '飞书', resourceLabel: '群或文档', status: 'connected',
+          resources: ['chat:oc_1', 'chat:oc_2'], titles: { 'chat:oc_1': '群 · 项目周会群' }, writable: ['chat:oc_1'],
+        }],
+        skills: { revision: 0, items: [] },
+      }],
+      computer: { execution: 'off', local: true },
+    },
+    busy: undefined, status: '', error: '', onRevoke() {},
+  }));
+  expect(html).toContain('<strong>飞书：群 · 项目周会群</strong>');
+  expect(html).toContain('<strong>飞书：chat:oc_2</strong>');
+  expect(html).not.toContain('飞书：chat:oc_1');
+  expect(html).toContain('aria-label="撤销会议助手的飞书群或文档“群 · 项目周会群”"');
+  // Each item says what it allows: oc_2 has no write tool in this view, so it is only readable. A title that already
+  // names its kind (群 · …) is not followed by the resource label again.
+  expect(html).toContain('<strong>飞书：群 · 项目周会群</strong><small>可读写，发送前先确认</small>');
+  expect(html).toContain('<strong>飞书：chat:oc_2</strong><small>群或文档 · 可读取</small>');
+});
+
 test('a revoke in 权限 shows in the assistant\'s own reads and is absent from the next task\'s frozen grants', async () => {
   const { app, main, inject, overview } = await setup();
   await inject('POST', '/api/connectors/demo/install', { fields: { token: DEMO_TOKEN } });
@@ -91,7 +116,7 @@ test('a revoke in 权限 shows in the assistant\'s own reads and is absent from 
   const repo = await inject('PUT', `/api/bots/${main.botId}/connectors/demo`, {
     resources: ['acme/gears'], expected: seen.connectors[0]!.resources,
   });
-  expect(repo.body).toEqual({ resources: ['acme/gears'] });
+  expect(repo.body).toEqual({ resources: ['acme/gears'], titles: { 'acme/gears': 'acme/gears' }, writable: ['acme/gears'] });
   const skills = await inject('PUT', `/api/bots/${main.botId}/skills`, { skillIds: [], expectedRevision: seen.skills.revision });
   expect(skills.status).toBe(200);
 

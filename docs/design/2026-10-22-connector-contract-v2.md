@@ -26,6 +26,7 @@ resource.kind: 'repository' | 'chat' | 'page' | 'mailbox' | 'account'   // 工�
 
 - 表单里 `tokenField`（App Secret）进凭据文件 `connector-credentials.json`，其余非敏感字段（App ID）作为 `settings` 存进安装记录。
 - 插件提供 `exchange(fields, http)`：`http` 只能访问 `apiBase` 同源、不带任何凭据；返回 `{ token, expiresInSeconds }`。拒绝时抛 `needs_reauth`。
+- 写入工具的 `reconcile` 上下文另有 `settings`：这个连接的非敏感表单字段（飞书即 App ID，不含 Secret），让读回能分清本连接发出的内容和别人的（R2-18，2026-10-23）。框架总会传入；插件拿不到需要的设置时应返回 `undefined`（不确定），不能判为 `absent`。
 - 框架把换到的令牌只缓存在内存里；距过期不足 `APP_TOKEN_REFRESH_MARGIN_MS`（5 分钟）先换新；读请求遇到 401 换一次再重试一次，再 401 就标记需要重新连接；写入不重发，401 直接按 v1 规则记为未发送并标记需要重新连接（靠提前换新避免写入时令牌过期）。换令牌失败一律视为不可用，不算“结果不确定”。
 
 ### local_process（企业微信：企微 CLI、dayuan-lite）
@@ -77,6 +78,16 @@ resource.kind: 'repository' | 'chat' | 'page' | 'mailbox' | 'account'   // 工�
 - 保存授权（`setGrant`）对列表里找不到、且这个助手还没有授权的 id 再调一次 `checkResource`，只有解析结果的 id 与它完全相同才授权；所以存下的永远是规范 id，粘贴的链接本身不会进授权表，新加入的资源在检查之后被撤走访问时保存会被拒（已授权的不重复检查，读取时仍以服务的实际答复为准）。一个 id 被拒不会中断其余检查，报错一次列出所有打不开的 id；只有登录失效（`needs_reauth`）会立即停止。同一个连接器同一时间只有一次保存在检查，第二次返回 409“上一次保存正在检查”。没有实现 `checkResource` 的插件行为不变（检查接口返回“只能从列表里选择”，409）。
 - 飞书：`https://*.feishu.cn/docx/<27 位 id>` 链接、`page:<id>` 或裸 id 用 `GET /docx/v1/documents/:id` 证明能读，得到 `page:<id>`；`oc_…` 或 `chat:oc_…` 用 `GET /im/v1/chats/:id` 证明机器人在群里，得到 `chat:oc_…`。其他域名（包括 `acme.feishu.cn.evil.com` 这类仿冒域名）、带用户名或密码的链接、`http:`、知识库（`/wiki/`）链接和格式不对的 id 不发请求，直接是 `undefined`；国际版 Lark（`larksuite.com`）的链接还不认；不存在是 `undefined`；被拒时说明要“添加文档应用”或把机器人拉进群。
 
+### 授权列表写名称（2026-10-23，R2-18）
+
+授权表原来只存 id，助手详情 → 连接和设置 → 权限只能写 `chat:oc_…`、`page:doxcn…` 这类原始 id。
+
+- 保存授权时，新加入的每个 id 带上这一次列表（`listResources`）或检查（`checkResource`）给出的 `name`，按 `GRANT_TITLE_CHARACTERS`（100 字）截断，存进 `connector-grant` 记录的可选 `titles`（id → 名称）。已经授权的 id 不重新检查；但这次保存为新 id 读到的列表里如果也有它，就换成列表里现在的名称（补上旧授权没有的名称、跟上改名），否则沿用上次存的名称；只是缩小授权时什么都不读，名称不变。撤销一项时它的名称一起去掉。名称只取宿主自己读到的结果，不接受请求里传来的名称。有的连接器的 id 是自由文字（企微大渊的群名），所以读取存下的名称只认自身属性（`Object.hasOwn`），`constructor`、`toString`、`__proto__` 这类 id 不会读到原型上的东西（测试覆盖）。
+- 名称只用于显示：授权检查、冻结进任务的授权（`frozenConnectorGrants`）、工具调用都只看 `resources` 里的 id 和服务的实际答复；任务里冻结的授权不带名称。
+- 接口：`GET /api/bots/:id/connectors/:connectorId` 与保存的 `PUT` 都返回 `{ resources, titles }`；`GET /api/permissions` 的每个连接器多 `titles`。界面写 `titles[id]`，没有就写 id。
+- 名称是保存时的快照：群或文档之后改名，页面仍写旧名，直到下一次加入新项的保存读到新名称，或重新授权这一项。
+- 可读写还是可读取按资源种类判断（`resourceWritable(plugin, id)`：有写入工具的 `resource` 种类与这个 id 相符）。接口在 `titles` 旁另给 `writable`（已授权 id 中可写的那些），由宿主按插件算出、不存储；目录项的 `writable` 仍表示“这个连接器有没有写入工具”。飞书的群可读写、文档只读。
+
 ## 账号类资源（2026-10-23，R2-18）
 
 会议、日程、通讯录属于连接的账号整体，不属于某个群、页面或邮箱文件夹。资源种类多了 `account`，工具参数名也是 `account`；它和其他种类同一套规则：多类资源的插件里写成 `account:<id>`，授权只接受这个前缀，账号类工具也只接受 `account:` 开头的 id（授权了 `mailbox:me` 不能拿来读会议）。企微 CLI 把账号数据分成三项，在列表里与群、文档、邮箱并列，按助手分别勾选：`account:meetings`（我的会议，含纪要与待办）、`account:calendar`（我的日程）、`account:contacts`（通讯录，按姓名查人）。框架只按 `account:` 前缀匹配种类，所以每个账号类工具在调用程序之前自己核对授权的是不是它那一项（不是就给出可读的“没有授权”），授权了日程不能读会议或通讯录。合同本身只加了一个枚举值和参数名，授权存储与检查逻辑不变。
@@ -102,6 +113,7 @@ resource.kind: 'repository' | 'chat' | 'page' | 'mailbox' | 'account'   // 工�
 - 只增加可选字段：`connector-install` 记录多了可选 `settings`；v1 记录没有它，照常读取（测试覆盖）。GitHub/Gitee 安装时没有非敏感字段，写出的记录形状与 v1 完全相同。
 - 凭据文件格式不变（仍是 `{ type: 'api_key', key }`）。新增目录 `connector-state/` 只在使用本机程序连接器时创建。
 - 不需要迁移、备份或回滚步骤；回退到 v1 代码时，多出的 `settings` 字段被忽略，v2 专属插件不在 v1 的插件列表里，其安装记录不会被使用。
+- `connector-grant` 记录多了可选 `titles`（2026-10-23）：之前保存的授权没有它，照常读取，页面写 id（测试覆盖）；不做迁移，旧授权在下一次加入新项时也只给新项补名称。回退到之前的代码时 `titles` 被忽略，授权本身不受影响。
 
 ## 审阅重点
 

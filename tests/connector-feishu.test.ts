@@ -3,6 +3,7 @@ import {
   CONNECTOR_BODY_CHARACTERS,
   ConnectorError,
   resourceFits,
+  resourceWritable,
   type ConnectorHttp,
   type ConnectorReadTool,
   type ConnectorWriteTool,
@@ -100,6 +101,9 @@ describe('feishu connector plugin', () => {
     expect(resourceFits(feishuPlugin, readTool('feishu_read_doc'), CHAT)).toBe(false);
     expect(resourceFits(feishuPlugin, readTool('feishu_read_messages'), PAGE)).toBe(false);
     expect(resourceFits(feishuPlugin, readTool('feishu_read_doc'), PAGE)).toBe(true);
+    // Only chats have a write tool, so a granted document is read-only although the connector can send.
+    expect(resourceWritable(feishuPlugin, CHAT)).toBe(true);
+    expect(resourceWritable(feishuPlugin, PAGE)).toBe(false);
   });
 
   it('exchanges the app id and secret for a tenant token without any credential attached', async () => {
@@ -400,6 +404,8 @@ function writeTool(): ConnectorWriteTool {
   return tool;
 }
 
+/** The connected app's non-secret settings, as the framework hands them to reconcile. */
+const APP = { app_id: 'cli_1' };
 const appText = (id: string, time: number, text: string, extra: Record<string, unknown> = {}) =>
   message(id, String(time), 'text', { text }, { sender: { id: 'cli_1', id_type: 'app_id', sender_type: 'app' }, ...extra });
 
@@ -456,13 +462,14 @@ describe('feishu send message', () => {
             appText('om_old', Date.parse(SINCE) - 10 * 60_000, '周会改到周三'),
             message('om_user', String(AFTER), 'text', { text: '周会改到周三' }),
             appText('om_other', AFTER, '别的消息'),
+            appText('om_other_bot', AFTER, '周会改到周三', { sender: { id: 'cli_other', id_type: 'app_id', sender_type: 'app' } }),
             appText('om_recalled', AFTER, '周会改到周三', { deleted: true }),
             appText('om_hit', AFTER + 1000, '周会改到周三 '),
           ],
           has_more: false,
         }),
     });
-    const found = await writeTool().reconcile(SEND_ARGS, { http, repo: 'chat:oc_1', marker: MARKER, since: SINCE });
+    const found = await writeTool().reconcile(SEND_ARGS, { http, repo: 'chat:oc_1', marker: MARKER, since: SINCE, settings: APP });
     expect(found).toEqual({ id: 'om_hit', url: CHAT_LINK });
     const query = Object.fromEntries(seen[0].url.searchParams);
     expect(query).toMatchObject({ container_id: 'oc_1', sort_type: 'ByCreateTimeAsc', page_size: '50' });
@@ -470,7 +477,7 @@ describe('feishu send message', () => {
   });
 
   it('reports absent only when the listing ended, and unknown past the read cap', async () => {
-    const context = { repo: 'chat:oc_1', marker: MARKER, since: SINCE };
+    const context = { repo: 'chat:oc_1', marker: MARKER, since: SINCE, settings: APP };
     const ended = feishu({ 'GET /im/v1/messages': () => ok({ items: [appText('om_1', AFTER, '别的')], has_more: false }) });
     expect(await writeTool().reconcile(SEND_ARGS, { http: ended.http, ...context })).toBe('absent');
     const endless = feishu({
@@ -484,5 +491,11 @@ describe('feishu send message', () => {
     const mention = { chat: 'chat:oc_1', text: '<at user_id="all">所有人</at> 周会改到周三' };
     expect(await writeTool().reconcile(mention, { http: ended.http, ...context })).toBeUndefined();
     expect(endless.seen.map(request => request.url.searchParams.get('page_token'))).toEqual([null, '1', '2']);
+  });
+
+  it('without the connected app id cannot tell its own message from another bot\'s, so it never says absent', async () => {
+    const { http, seen } = feishu({ 'GET /im/v1/messages': () => ok({ items: [appText('om_1', AFTER, '周会改到周三')], has_more: false }) });
+    expect(await writeTool().reconcile(SEND_ARGS, { http, repo: 'chat:oc_1', marker: MARKER, since: SINCE })).toBeUndefined();
+    expect(seen).toHaveLength(0);
   });
 });
