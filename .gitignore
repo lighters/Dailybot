@@ -506,3 +506,6 @@ outputs/group-chat-20261022/*
 !outputs/group-chat-20261022/group-chat-b-375.png
 !outputs/group-chat-20261022/group-chat-c-1280.png
 !outputs/group-chat-20261022/group-chat-c-375.png
+!outputs/deepseek-search-20261022/
+outputs/deepseek-search-20261022/*
+!outputs/deepseek-search-20261022/*.png

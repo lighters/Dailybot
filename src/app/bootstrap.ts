@@ -136,7 +136,8 @@ export async function openApplication(options: AppOptions) {
       bots,
       capabilities,
       options.pageFetch,
-      searchProvider
+      searchProvider,
+      webSearch
     );
     const home = realpathSync(options.computerHome ?? homedir());
     const computer = new ComputerCapability({
