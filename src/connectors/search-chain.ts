@@ -20,8 +20,8 @@ const UNREACHABLE =
   '现在无法联网搜索：没有连接 MiniMax 或智谱模型账号，Exa 公共搜索也连不上。' +
   '可以在设置 → 连接里连接 MiniMax 或智谱模型账号，或者确认这台电脑能访问外网。';
 const ALL_FAILED = '搜索服务暂时都不可用，请稍后再试。';
-// WebSearchService's status codes for a rejected key and an exhausted quota.
-const USER_FIXABLE: readonly number[] = [400, 429];
+// WebSearchService's status codes for a rejected key, an exhausted quota and an empty balance.
+const USER_FIXABLE: readonly number[] = [400, 402, 429];
 
 const NAMES: Record<Exclude<ChainProviderId, 'user'>, string> = {
   minimax: 'MiniMax（已连接的模型账号）',

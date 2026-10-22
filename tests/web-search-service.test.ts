@@ -87,7 +87,7 @@ test('over HTTP: the key is set only from this computer, never echoed, and web_s
   const server = await createHttpServer(app);
   const before = (await server.inject({ method: 'GET', url: '/api/search' })).json();
   expect(before.current).toBeNull();
-  expect(before.providers.map((p: { id: string }) => p.id)).toEqual(['tavily', 'brave']);
+  expect(before.providers.map((p: { id: string }) => p.id)).toEqual(['tavily', 'brave', 'deepseek']);
   // Without a key, search still works through the built-in chain (no model account here, so Exa).
   expect((await server.inject({ method: 'GET', url: '/api/status' })).json().webSearch).toMatchObject({
     state: 'available',

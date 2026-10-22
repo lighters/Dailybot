@@ -157,17 +157,52 @@ export interface FetchPageOptions {
   allowedAddresses?: string[];
 }
 
-export async function fetchPublicPage(
-  url: string,
-  options: FetchPageOptions = {}
-): Promise<{
+export interface PublicPage {
   finalUrl: string;
   status: number;
   contentType: string;
   title: string;
   text: string;
   truncated: boolean;
-}> {
+}
+
+/** The most page text handed to the model, however the page was read. */
+const PAGE_TEXT_MAX = 8000;
+// Statuses a site uses to turn away automated readers; another reader may still get the page.
+const REFUSED_STATUS: readonly number[] = [403, 406, 429, 451, 503];
+// An HTML page with less text than this is almost always a shell that renders with scripts.
+const RENDERED_TEXT_MIN = 200;
+
+export function cutPageText(raw: string): { text: string; truncated: boolean } {
+  return raw.length > PAGE_TEXT_MAX ? { text: raw.slice(0, PAGE_TEXT_MAX), truncated: true } : { text: raw, truncated: false };
+}
+
+/**
+ * The address another reader (DeepSeek Fetch) may try when the direct read was refused or got a page that needs
+ * scripts. It is the address the direct read ended on, so every hop to it already passed the private-address check;
+ * a link carrying a user name or password is never handed on.
+ */
+export function fallbackAddress(page: PublicPage): string | undefined {
+  const refused = REFUSED_STATUS.includes(page.status);
+  const needsScripts = page.status < 400
+    && page.contentType.toLowerCase().includes('text/html')
+    && page.text.trim().length < RENDERED_TEXT_MIN;
+  if (!refused && !needsScripts) return undefined;
+  let parsed: URL;
+  try {
+    parsed = new URL(page.finalUrl);
+  } catch {
+    return undefined;
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return undefined;
+  if (parsed.username || parsed.password) return undefined;
+  return page.finalUrl;
+}
+
+export async function fetchPublicPage(
+  url: string,
+  options: FetchPageOptions = {}
+): Promise<PublicPage> {
   const maxBytes = options.maxBytes ?? 2_000_000;
   const maxRedirects = options.maxRedirects ?? 3;
   const lookupFn = options.lookup ?? dns.lookup;
@@ -305,12 +340,7 @@ export async function fetchPublicPage(
       rawText = res.body;
     }
 
-    let text = rawText;
-    let truncated = false;
-    if (rawText.length > 8000) {
-      text = rawText.slice(0, 8000);
-      truncated = true;
-    }
+    const { text, truncated } = cutPageText(rawText);
 
     return {
       finalUrl: currentUrl,

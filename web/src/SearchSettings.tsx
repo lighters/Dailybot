@@ -14,6 +14,7 @@ type SearchState = ReturnType<WebSearchService['describe']> & {
 const INTRO =
   '开启了“读取公开网页”的助手不填密钥也能联网搜索：先用已连接的 MiniMax 或智谱模型账号，没有时用 Exa 公共搜索。' +
   '也可以填自己的搜索服务密钥，填了就优先用它；密钥只保存在这台电脑上，不会发给模型。' +
+  '填 DeepSeek 密钥时，直接读不了的网页（被拒绝或需要脚本渲染）也会交给 DeepSeek 读取，同样计入每日上限。' +
   '用模型账号搜索会占用该账号的套餐额度，部分服务可能按次计费。';
 const USER_KEY_FAILED = '你填写的密钥上次搜索失败，暂时改用其他服务；可以检查或更换密钥。';
 const LAST_SEARCH_FAILED = '上次搜索没有成功，下次会自动换用其他服务。';

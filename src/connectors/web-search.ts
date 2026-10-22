@@ -14,12 +14,16 @@ const URL_MAX = 2000;
 const VERIFY_QUERY = 'Dailybot';
 
 export type SearchFetch = (input: string, init?: RequestInit) => Promise<Response>;
-type SearchProviderId = 'tavily' | 'brave';
+type SearchProviderId = 'tavily' | 'brave' | 'deepseek';
 
-/** What the settings form lists; both have a free tier, and neither key comes with Dailybot. */
+const DEEPSEEK_NOTE =
+  '与 DeepSeek 模型 API 同一个密钥，按成功次数计费；搜索词和直接读不了的网页地址会发送给 DeepSeek';
+
+/** What the settings form lists; none of these keys comes with Dailybot. */
 export const SEARCH_PROVIDERS: readonly { id: SearchProviderId; name: string; keyUrl: string; note: string }[] = [
   { id: 'tavily', name: 'Tavily', keyUrl: 'https://app.tavily.com/', note: '为 AI 助手设计的搜索接口，有免费额度' },
   { id: 'brave', name: 'Brave Search', keyUrl: 'https://api-dashboard.search.brave.com/', note: '独立网页索引，有免费额度' },
+  { id: 'deepseek', name: 'DeepSeek', keyUrl: 'https://platform.deepseek.com/api_keys', note: DEEPSEEK_NOTE },
 ];
 
 // Status codes each provider uses; anything else that is not 2xx reads as temporarily unavailable.
@@ -27,17 +31,31 @@ const REJECTED_STATUS: Record<SearchProviderId, readonly number[]> = {
   tavily: [401, 403],
   // Brave answers a wrong subscription token with 422.
   brave: [401, 403, 422],
+  deepseek: [401],
 };
 const QUOTA_STATUS: Record<SearchProviderId, readonly number[]> = {
   // Tavily: 432 plan limit, 433 pay-as-you-go limit.
   tavily: [429, 432, 433],
   brave: [429],
+  // DeepSeek's 429 is its per-second rate limit, not a used-up quota, so it stays a temporary failure.
+  deepseek: [],
 };
+const BALANCE_STATUS: Record<SearchProviderId, readonly number[]> = { tavily: [], brave: [], deepseek: [402] };
+const DEEPSEEK_SEARCH_URL = 'https://api.deepseek.com/v1/tools/search';
+const DEEPSEEK_FETCH_URL = 'https://api.deepseek.com/v1/tools/fetch';
+const DEEPSEEK_QUERY_MAX = 128;
+// DeepSeek reads the page itself, which takes longer than a search.
+const PAGE_READ_TIMEOUT_MS = 30_000;
+// The same bound as a direct read; DeepSeek's answer is otherwise unbounded.
+const PAGE_ANSWER_MAX_BYTES = 2_000_000;
 const UNAVAILABLE = '未连接搜索服务';
 const OVERRIDDEN = '这台宿主用环境变量指定了搜索服务，设置里的密钥不会被使用';
 const REJECTED_KEY = '搜索服务拒绝了这个密钥（密钥无效或已过期）';
 const QUOTA = '搜索服务额度已用完，请稍后再试或在服务商处查看用量';
+const BALANCE = '搜索服务账户余额不足，请在服务商处充值后再试';
 const FAILED = '搜索服务暂时不可用';
+// What the user must act on; these are kept for settings and reworded for the chat. Anything else is a plain failure.
+const FIXABLE: readonly string[] = [REJECTED_KEY, QUOTA, BALANCE];
 // Said in a chat, where the user did not just type the key: point to where it is fixed.
 const FIX_KEY = '。请在设置 → 连接 → 联网搜索里更换密钥';
 const FIX_QUOTA = '。也可以在设置 → 连接 → 联网搜索里换一个搜索服务';
@@ -61,23 +79,32 @@ export function hit(title: unknown, url: unknown, snippet: unknown): SearchHit |
 
 /** A search provider's answer, narrowed at the boundary: only http(s) links, text fields only. */
 function parseHits(provider: SearchProviderId, body: unknown): SearchHit[] {
-  const list = provider === 'tavily'
-    ? (isRecord(body) && Array.isArray(body.results) ? body.results : [])
-    : (isRecord(body) && isRecord(body.web) && Array.isArray(body.web.results) ? body.web.results : []);
+  const list = provider === 'brave'
+    ? (isRecord(body) && isRecord(body.web) && Array.isArray(body.web.results) ? body.web.results : [])
+    : (isRecord(body) && Array.isArray(body.results) ? body.results : []);
   return list.flatMap(item => {
     if (!isRecord(item)) return [];
-    const found = provider === 'tavily' ? hit(item.title, item.url, item.content) : hit(item.title, item.url, item.description);
+    const snippet = provider === 'tavily'
+      ? item.content
+      : provider === 'brave'
+        ? item.description
+        // DeepSeek's `summary` is the longer text written for a model; `snippet` is for display.
+        : str(item.summary) || item.snippet;
+    const found = hit(item.title, item.url, snippet);
     return found ? [found] : [];
   });
 }
 
+const bearer = (key: string, body: unknown): RequestInit => ({
+  method: 'POST',
+  headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' },
+  body: JSON.stringify(body),
+});
+
 function request(provider: SearchProviderId, key: string, query: string, limit: number): [string, RequestInit] {
-  if (provider === 'tavily') {
-    return ['https://api.tavily.com/search', {
-      method: 'POST',
-      headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' },
-      body: JSON.stringify({ query, max_results: limit }),
-    }];
+  if (provider === 'tavily') return ['https://api.tavily.com/search', bearer(key, { query, max_results: limit })];
+  if (provider === 'deepseek') {
+    return [DEEPSEEK_SEARCH_URL, bearer(key, { query: query.slice(0, DEEPSEEK_QUERY_MAX), count: limit })];
   }
   const url = `https://api.search.brave.com/res/v1/web/search?q=${encodeURIComponent(query)}&count=${limit}`;
   return [url, { method: 'GET', headers: { 'x-subscription-token': key, accept: 'application/json' } }];
@@ -164,19 +191,48 @@ export class WebSearchService implements SearchProvider {
   }
 
   async search(query: string, options: { limit: number; signal?: AbortSignal }): Promise<SearchHit[]> {
+    return this.withKey((provider, key) => this.query(provider, key, query, options.limit, options.signal));
+  }
+
+  /** Only DeepSeek reads pages, and only when its key is the one in use. */
+  canReadPages(): boolean {
+    return !this.overridden && this.current === 'deepseek';
+  }
+
+  /** DeepSeek Fetch: the page as Markdown. The caller has already checked that the address is public. */
+  async readPage(url: string, signal?: AbortSignal): Promise<{ title: string; text: string }> {
+    if (!this.canReadPages()) throw new AppError(UNAVAILABLE, 502);
+    return this.withKey(async (provider, key) => {
+      const fetchRequest: [string, RequestInit] = [DEEPSEEK_FETCH_URL, bearer(key, { url })];
+      const response = await this.send(provider, fetchRequest, PAGE_READ_TIMEOUT_MS, signal);
+      let body: unknown;
+      try {
+        const raw = await response.text();
+        body = Buffer.byteLength(raw, 'utf8') > PAGE_ANSWER_MAX_BYTES ? undefined : JSON.parse(raw);
+      } catch {
+        throw new AppError(FAILED, 502);
+      }
+      const text = isRecord(body) ? str(body.content) : '';
+      if (!text.trim()) throw new AppError(FAILED, 502);
+      return { title: isRecord(body) ? plain(body.title, TITLE_MAX) : '', text };
+    });
+  }
+
+  /** Runs one call on the connected key, keeping a problem the user must fix for settings until a call works. */
+  private async withKey<T>(call: (provider: SearchProviderId, key: string) => Promise<T>): Promise<T> {
     const provider = this.current;
     const stored = provider ? await this.secrets.read(provider) : undefined;
     if (!provider || stored?.type !== 'api_key' || !stored.key) throw new Error(UNAVAILABLE);
     const generation = this.generation;
     try {
-      const hits = await this.query(provider, stored.key, query, options.limit, options.signal);
+      const result = await call(provider, stored.key);
       if (generation === this.generation) this.problem = undefined;
-      return hits;
+      return result;
     } catch (error) {
       // Only what the user must act on is kept and reworded; a network blip stays a plain failure.
-      if (!(error instanceof AppError) || (error.message !== REJECTED_KEY && error.message !== QUOTA)) throw error;
+      if (!(error instanceof AppError) || !FIXABLE.includes(error.message)) throw error;
       if (generation === this.generation) this.problem = error.message;
-      throw new AppError(`${error.message}${error.message === QUOTA ? FIX_QUOTA : FIX_KEY}`, error.statusCode);
+      throw new AppError(`${error.message}${error.message === REJECTED_KEY ? FIX_KEY : FIX_QUOTA}`, error.statusCode);
     }
   }
 
@@ -187,8 +243,22 @@ export class WebSearchService implements SearchProvider {
     limit: number,
     signal?: AbortSignal
   ): Promise<SearchHit[]> {
-    const [url, init] = request(provider, key, query, limit);
-    const timeout = AbortSignal.timeout(SEARCH_TIMEOUT_MS);
+    const response = await this.send(provider, request(provider, key, query, limit), SEARCH_TIMEOUT_MS, signal);
+    try {
+      return parseHits(provider, await response.json()).slice(0, limit);
+    } catch {
+      throw new AppError(FAILED, 502);
+    }
+  }
+
+  /** One request; a status the user can act on becomes its own message, every other failure the generic one. */
+  private async send(
+    provider: SearchProviderId,
+    [url, init]: [string, RequestInit],
+    timeoutMs: number,
+    signal?: AbortSignal
+  ): Promise<Response> {
+    const timeout = AbortSignal.timeout(timeoutMs);
     let response: Response;
     try {
       response = await this.fetcher(url, { ...init, signal: signal ? AbortSignal.any([signal, timeout]) : timeout });
@@ -197,11 +267,8 @@ export class WebSearchService implements SearchProvider {
     }
     if (REJECTED_STATUS[provider].includes(response.status)) throw new AppError(REJECTED_KEY, 400);
     if (QUOTA_STATUS[provider].includes(response.status)) throw new AppError(QUOTA, 429);
+    if (BALANCE_STATUS[provider].includes(response.status)) throw new AppError(BALANCE, 402);
     if (!response.ok) throw new AppError(FAILED, 502);
-    try {
-      return parseHits(provider, await response.json()).slice(0, limit);
-    } catch {
-      throw new AppError(FAILED, 502);
-    }
+    return response;
   }
 }

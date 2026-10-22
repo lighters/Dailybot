@@ -5,7 +5,7 @@ import type { ProductStore } from '../storage/product-store.js';
 import type { TaskService } from '../tasks/service.js';
 import type { BotService } from '../bots/service.js';
 import type { BotCapabilityService } from '../bots/capabilities.js';
-import { fetchPublicPage } from '../connectors/web-fetch.js';
+import { cutPageText, fallbackAddress, fetchPublicPage, type PublicPage } from '../connectors/web-fetch.js';
 import type { SearchProvider } from '../connectors/search.js';
 import { AppError } from '../contracts/domain.js';
 import { SEARCH_DAILY_DEFAULT, SEARCH_DAILY_MAX } from '../contracts/search.js';
@@ -52,12 +52,24 @@ export function updateSearchBudget(store: ProductStore, input: unknown): SearchB
   return budget;
 }
 
-/** Searches started today (Shanghai day), whatever their outcome: a failed or cancelled one may still have been billed. */
+// A page DeepSeek read after the direct read failed: billed by the search provider, so it counts like a search.
+const PAGE_FALLBACK_CALL = 'web.fetch.deepseek';
+
+/** Reads a page through the user's search provider when the direct read cannot. */
+export interface PageReader {
+  canReadPages(): boolean;
+  readPage(url: string, signal?: AbortSignal): Promise<{ title: string; text: string }>;
+}
+
+/**
+ * Search-provider calls started today (Shanghai day) — searches and fallback page reads — whatever their outcome:
+ * a failed or cancelled one may still have been billed.
+ */
 export function todaySearches(store: ProductStore, now = Date.now()): number {
   const { start, end } = shanghaiDayWindow(now);
   const row = store.db
-    .prepare("SELECT COUNT(*) AS n FROM capability_calls WHERE name = 'web.search' AND created_at >= ? AND created_at < ?")
-    .get(start, end) as { n: number };
+    .prepare('SELECT COUNT(*) AS n FROM capability_calls WHERE name IN (?, ?) AND created_at >= ? AND created_at < ?')
+    .get('web.search', PAGE_FALLBACK_CALL, start, end) as { n: number };
   return Number(row.n);
 }
 
@@ -77,8 +89,34 @@ export class WebCapability implements WebCapabilityPort {
     private bots: BotService,
     private capabilities: BotCapabilityService,
     private fetcher: typeof fetchPublicPage = fetchPublicPage,
-    private searchProvider?: SearchProvider
+    private searchProvider?: SearchProvider,
+    private pageReader?: PageReader
   ) {}
+
+  /**
+   * A refused or script-only page is read again through the user's search provider, within today's search limit.
+   * Any failure there keeps what the direct read got: the fallback can only add to it.
+   */
+  private async readElsewhere(page: PublicPage, runId: string, signal?: AbortSignal): Promise<PublicPage> {
+    const address = fallbackAddress(page);
+    if (!address || !this.pageReader?.canReadPages() || signal?.aborted) return page;
+    if (todaySearches(this.store) >= readSearchBudget(this.store).dailyLimit) return page;
+    const callId = randomUUID();
+    this.store.db
+      .prepare('INSERT INTO capability_calls(id, run_id, name, status, created_at) VALUES (?, ?, ?, ?, ?)')
+      .run(callId, runId, PAGE_FALLBACK_CALL, 'started', new Date().toISOString());
+    const finish = (status: 'failed' | 'succeeded') =>
+      this.store.db.prepare('UPDATE capability_calls SET status = ? WHERE id = ?').run(status, callId);
+    try {
+      const read = await this.pageReader.readPage(address, signal);
+      finish('succeeded');
+      return { ...page, status: 200, contentType: 'text/markdown', title: read.title, ...cutPageText(read.text) };
+    } catch {
+      // The reason (a rejected key, an empty balance) is kept by the provider for settings.
+      finish('failed');
+      return page;
+    }
+  }
 
   async invoke(
     name: 'web.fetch' | 'web.search',
@@ -144,7 +182,7 @@ export class WebCapability implements WebCapabilityPort {
 
       let page;
       try {
-        page = await this.fetcher(url, { signal });
+        page = await this.readElsewhere(await this.fetcher(url, { signal }), runId, signal);
       } catch {
         this.store.db
           .prepare('UPDATE capability_calls SET status = ? WHERE id = ?')
