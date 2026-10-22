@@ -296,3 +296,10 @@
 - 2026-10-21 reviewed-through: 85e17fa374650e9ecbb63efff65f4fae58f5aa0c · 审阅 201 个提交 · 修复 9 项 · PR https://github.com/lighters/Dailybot/pull/16
 - 2026-10-21 备注：云端审阅环境是浅克隆，`d14ea2e..origin/main` 会因缺少历史而错算范围；先 `git fetch --unshallow origin main`，再用 `git merge-base --is-ancestor <上次 sha> origin/main` 确认起点。
 - 2026-10-22 reviewed-through: 92ccd36216b7464e99c3ff5bfb0402fa8512bfab · 审阅 178 个提交 · 修复 5 项 · PR https://github.com/lighters/Dailybot/pull/20
+
+## 2026-10-22 下午 · 联网搜索复审、12px 与成果卡
+
+- **审阅里的“小改动”也要跑完整检查**。12px 分支按审阅意见只改了 `styles.css` token 块里的一行注释，只跑了 `pnpm check --style-only` 就合入；`desktop/electron/ui/tokens.css` 由这个块生成，`design-tokens.test` 在 main 上失败了约 40 分钟，直到下一次合并跑全量才发现。改 token 块（包括注释）后跑 `pnpm tokens`，合入前一律跑完整 `pnpm check`。
+- **截图要等开关和动画落定**。助手详情的 1920 截图在能力读回前拍下，开关是读取中的禁用关闭态，看起来像“默认关闭”；成果卡菜单第一次截图在淡入动画中，像是半透明。等 `aria-checked` 读回、等动画时长后再拍。
+- **同一宿主上连跑会改数据的 e2e 脚本要注意顺序**。`e2e-unbind` 在跑过 `e2e-routine` 的宿主上超时，换新种子单独跑通过；失败先确认是不是前一个脚本改了数据。
+- **换密钥这类“身份变化”要让缓存跟着失效**。搜索链的冷却和“上次结果”按提供方缓存，用户换了密钥仍沿用旧密钥的失败；用服务自带的版本号（`revision()`）判断，飞行中的旧请求也按开始时的版本丢弃。

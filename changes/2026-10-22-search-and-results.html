@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>不填密钥也能联网搜索，成果卡更清爽 · 2026-10-22</title>
+<style>
+  :root { --bg: #fbfaf7; --card: #fff; --text: #292b2e; --muted: #73767a; --line: #e7e5e0; --accent: #168a83; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #18191a; --card: #222425; --text: #ecebe8; --muted: #a2a5a8; --line: #34373a; --accent: #4fb8ae; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.75 -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 48px 16px 64px; }
+  .eyebrow { color: var(--accent); font-size: 13px; letter-spacing: .04em; }
+  h1 { font-size: 28px; line-height: 1.3; margin: 6px 0 8px; }
+  .lead { color: var(--muted); margin: 0 0 32px; }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 20px 22px; margin: 0 0 16px; }
+  h2 { font-size: 17px; margin: 0 0 6px; }
+  ul { margin: 8px 0 0; padding-left: 20px; }
+  figure { margin: 14px 0 0; }
+  figure img { width: 100%; display: block; border: 1px solid var(--line); border-radius: 10px; }
+  figcaption { font-size: 13px; color: var(--muted); margin-top: 4px; }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  @media (max-width: 600px) { .pair { grid-template-columns: 1fr; } }
+  .meta { font-size: 13px; color: var(--muted); }
+  a { color: var(--accent); }
+</style>
+</head>
+<body>
+<main>
+  <div class="eyebrow">Dailybot 更新 · 2026-10-22</div>
+  <h1>不填密钥也能联网搜索，成果卡更清爽</h1>
+  <p class="lead">助手不用你先申请搜索密钥就能查网页；成果卡底部只留最常用的两个动作；聊天里最小的字从 11px 调到 12px。</p>
+  <section>
+    <h2>联网搜索开箱即用</h2>
+    <ul>
+      <li>开启“允许读取公开网页”的助手（新助手默认开启，可在助手详情关掉）会先用你已连接的 MiniMax 或智谱模型账号搜索，没有时用免费的 Exa 公共搜索。填了自己的 Tavily 或 Brave 密钥时优先用它。</li>
+      <li>某个服务失败，会在 10 分钟内先跳过它，换下一个；更换或断开你的密钥后，立刻按新密钥重新开始。</li>
+      <li>全部失败时，如果原因是你的密钥被拒或额度用完，助手会直接这样告诉你；设置里只显示一条失败说明。</li>
+      <li>没有连接模型账号也没有填密钥时，搜索词会发给境外的 Exa；设置里写明“搜索词会发送给它”。</li>
+    </ul>
+    <figure>
+      <img src="../outputs/web-research-20261022/search-failure-desktop.png" alt="设置里的联网搜索：密钥被拒的原因写在行内，下方只有一条失败说明">
+      <figcaption>设置 → 连接 → 联网搜索（失败状态为模拟数据）</figcaption>
+    </figure>
+    <p class="meta">验收记录：<a href="../docs/operations/web-research-acceptance.md">web-research-acceptance.md</a>。真实模型与真实搜索的验收还没做，等你在自己的环境里连接后进行。</p>
+  </section>
+  <section>
+    <h2>成果卡：两个主动作 + 更多</h2>
+    <ul>
+      <li>卡片底部左边是“成果候选 · 字数”，旁边是“保存为成果”；右边只有“复制”“继续修改”和“更多 ⋯”。</li>
+      <li>下载 Markdown、下载文档（HTML，可打印成 PDF）、存入资料、按此方式定时做、预览与版本、导出工作记录都在“更多”里；原来的“取消成果”改叫“不算成果”，也在“更多”里。</li>
+    </ul>
+    <figure class="pair">
+      <div><img src="../outputs/result-actions-20261022/app-card-menu-1280.png" alt="电脑上成果卡打开了更多菜单"><figcaption>电脑</figcaption></div>
+      <div><img src="../outputs/result-actions-20261022/app-card-menu-375.png" alt="手机上成果卡打开了更多菜单"><figcaption>手机</figcaption></div>
+    </figure>
+    <p class="meta">验收记录：<a href="../docs/operations/result-actions-acceptance.md">result-actions-acceptance.md</a>；方向稿 <a href="../docs/design/directions/c3-result-actions.html">c3 方案 1</a>。</p>
+  </section>
+  <section>
+    <h2>聊天里的小字统一到 12px</h2>
+    <ul>
+      <li>时间、交办行、失败卡说明、回执、附件和成果信息原来是 11px，现在都是 12px；版式不变。只有配对页还留着 11px，之后单独处理。</li>
+    </ul>
+    <figure>
+      <img src="../outputs/chat-12px-20261022/chat-12px-sweep-chat-desktop-before-after.png" alt="聊天页改前改后对照，左边 11px，右边 12px">
+      <figcaption>左：改前；右：改后</figcaption>
+    </figure>
+    <p class="meta">验收记录：<a href="../docs/operations/design-tokens-acceptance.md">design-tokens-acceptance.md</a>。截图来自隔离数据目录与模拟模型。</p>
+  </section>
+</main>
+</body>
+</html>
