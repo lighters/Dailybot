@@ -12,7 +12,7 @@ import {
 
 /** Mails copied into one run; more in the same poll are counted in the snapshot, not dropped silently. */
 export const MAIL_TRIGGER_MAX_MAILS = 10;
-/** New mails whose headers one poll checks; a larger burst is counted as unscanned. */
+/** New mails whose headers one poll checks; the rest of a larger burst waits for the next poll. */
 const MAIL_TRIGGER_SCAN_LIMIT = 200;
 /** A dry run checks this many of the folder's latest mails. */
 const MAIL_DRY_RUN_COUNT = 20;
@@ -32,11 +32,17 @@ export interface MailCursorRecord extends MailCursor {
   lastPollError?: string;
 }
 
-/** Recorded with the run's admission, so the same mail never starts a second run. */
+/**
+ * Recorded with the run's admission, so the same mail never starts a second run of that plan; stored under
+ * `<routineId>:<eventId>` because two plans may watch one folder. Kept until the cursor has moved past the run after
+ * it (see putCursor): by then no check can read that mail again.
+ */
 interface MailEventRecord {
   eventId: string;
   routineId: string;
   taskId: string;
+  uidValidity: number;
+  uid: number;
 }
 
 interface MailDryRun {
@@ -49,6 +55,11 @@ const grantGone = (mailbox: string) => `邮箱文件夹「${mailbox}」已不再
 const POLL_FAILED = '这次没能检查邮箱，5 分钟后再试';
 const ALREADY_ADMITTED = '这些邮件已经触发过计划';
 const PLAN_CHANGED = '计划已变更，忽略过期的邮件触发';
+// Read as 等待可用预算 by the plan row (web/src/task-outcome.ts matches 预算).
+export const MAIL_BUDGET_WAIT = '今天的模型预算已用完，新邮件会在预算恢复后一起处理';
+const BUDGET_SPENT = '今天的模型预算已用完';
+/** Mail sessions open at once from the host tick: plans share one mailbox account, and servers limit connections. */
+const MAIL_POLLS_AT_ONCE = 1;
 
 const optionalFilter = (value: unknown, label: string) =>
   value === undefined || value === null || value === '' ? undefined : text(value, label, MAIL_TRIGGER_FILTER_CHARACTERS);
@@ -99,6 +110,9 @@ interface MailTriggerHooks {
  */
 export class MailTriggerService {
   private polling = new Set<string>();
+  private started = new Set<Promise<unknown>>();
+  private closed = false;
+  private stop = new AbortController();
   private lastPoll = new Map<string, number>();
 
   constructor(
@@ -111,12 +125,18 @@ export class MailTriggerService {
 
   /** Starts each due plan's poll without waiting; a plan whose poll is still out is skipped. */
   tick(routines: readonly BotRoutine[], now: number): void {
+    if (this.closed) return;
     for (const routine of routines) {
+      if (this.polling.size >= MAIL_POLLS_AT_ONCE) return;
       if (!this.eligible(routine) || this.polling.has(routine.id)) continue;
       if (now - (this.lastPoll.get(routine.id) ?? -Infinity) < MAIL_POLL_INTERVAL_MS) continue;
       this.lastPoll.set(routine.id, now);
       // A failure no check foresaw is shown on the plan and retried at the next interval, never left unhandled.
-      void this.poll(routine.id).catch(() => this.noteFailure(routine.id));
+      const started = this.poll(routine.id).catch(() => {
+        if (!this.closed) this.noteFailure(routine.id);
+      });
+      this.started.add(started);
+      void started.finally(() => this.started.delete(started));
     }
   }
 
@@ -160,7 +180,10 @@ export class MailTriggerService {
     // A run still going takes the next mails with it later: the cursor stays, so they coalesce into one run.
     const last = routine.lastTaskId ? this.store.get<TaskRecord>('task', routine.lastTaskId) : undefined;
     if (last && ['queued', 'running'].includes(last.status)) return undefined;
-    if (this.budgetSpent(Date.now())) return undefined;
+    if (this.budgetSpent(Date.now())) {
+      this.waitForBudget(routine);
+      return undefined;
+    }
     const reason = this.blocked(routine);
     if (reason) {
       this.pause(routine, reason);
@@ -178,25 +201,28 @@ export class MailTriggerService {
     const saved = this.cursorFor(routine);
     let polled: { account: string; result: MailPollResult };
     try {
-      polled = await this.connectors.mailSession(MAIL_TRIGGER_SOURCE, (mail, imap) => mail.poll(imap, {
+      polled = await this.connectors.mailSession(MAIL_TRIGGER_SOURCE, (mail, imap, account) => mail.poll(imap, {
         mailbox: routine.trigger.mailbox,
-        cursor: saved,
+        // A different mailbox account behind the same connector is a new folder: start from its current end.
+        cursor: saved?.account === account ? saved : undefined,
         matches: mail => mailMatches(routine.trigger, mail),
         maxMessages: MAIL_TRIGGER_MAX_MAILS,
         scanLimit: MAIL_TRIGGER_SCAN_LIMIT,
-      }));
+      }), this.stop.signal);
     } catch (error) {
+      if (this.closed) return undefined;
       if (error instanceof ConnectorError && error.kind === 'needs_reauth') this.pause(routine, NEEDS_RECONNECT);
       else this.noteFailure(routine.id);
       return undefined;
     }
+    // The host is closing: what was read is read again by the next host, from the same cursor.
+    if (this.closed) return undefined;
     this.hooks.afterMailPoll?.(routine.id);
     const { account, result } = polled;
-    // A different mailbox account behind the same connector is a new folder: start again from its current end.
-    if (saved && saved.account !== account) return this.saveCursor(routine, account, result, false);
     const { mailbox } = routine.trigger;
     const ids = new Map(result.matchedUids.map(uid => [uid, mailEventId(account, mailbox, result.cursor.uidValidity, uid)]));
-    const fresh = result.matchedUids.filter(uid => !this.store.get<MailEventRecord>(MAIL_EVENT, ids.get(uid)!));
+    const recorded = (uid: number) => this.store.get<MailEventRecord>(MAIL_EVENT, `${routine.id}:${ids.get(uid)}`);
+    const fresh = result.matchedUids.filter(uid => !recorded(uid));
     if (!fresh.length) return this.saveCursor(routine, account, result, result.reset);
     const eventIds = fresh.map(uid => ids.get(uid)!);
     const mails = result.mails.filter(mail => fresh.includes(mail.uid)).map(({ uid: _uid, ...mail }) => mail);
@@ -205,7 +231,8 @@ export class MailTriggerService {
     const task = this.admit(routine, `mail:${routine.id}:v${routine.revision}:${digest}`, {
       guard: () => {
         if (!this.current(routine)) throw new AppError(PLAN_CHANGED, 409);
-        if (eventIds.some(id => this.store.get<MailEventRecord>(MAIL_EVENT, id))) throw new AppError(ALREADY_ADMITTED, 409);
+        if (fresh.some(recorded)) throw new AppError(ALREADY_ADMITTED, 409);
+        if (this.budgetSpent(Date.now())) throw new AppError(BUDGET_SPENT, 409);
       },
       origin: 'routine',
       routineExecution: {
@@ -215,12 +242,17 @@ export class MailTriggerService {
       },
       mailSnapshot: { mailbox: routine.trigger.mailbox, mails, omitted: fresh.length - mails.length, unscanned: result.unscanned },
       onAdmitted: admitted => {
-        for (const eventId of eventIds) {
-          this.store.put(MAIL_EVENT, eventId, { eventId, routineId: routine.id, taskId: admitted.taskId } satisfies MailEventRecord);
-        }
+        const { uidValidity } = result.cursor;
+        fresh.forEach((uid, index) => {
+          const eventId = eventIds[index];
+          const record: MailEventRecord = { eventId, routineId: routine.id, taskId: admitted.taskId, uidValidity, uid };
+          this.store.put(MAIL_EVENT, `${routine.id}:${eventId}`, record);
+        });
         this.putCursor(routine, account, result, false);
         const latest = this.store.get<BotRoutine>('bot-routine', routine.id)!;
-        this.store.put('bot-routine', routine.id, { ...latest, lastTaskId: admitted.taskId, updatedAt: now });
+        this.store.put('bot-routine', routine.id, {
+          ...latest, lastTaskId: admitted.taskId, lastError: undefined, updatedAt: now,
+        });
       },
     });
     if (task) this.hooks.afterMailAdmission?.(task.taskId);
@@ -238,9 +270,19 @@ export class MailTriggerService {
       return this.tasks.send(routine.botId, routine.prompt, requestId, options);
     } catch (error) {
       if (!(error instanceof AppError)) throw error;
-      if (error.message !== PLAN_CHANGED && error.message !== ALREADY_ADMITTED) this.pause(routine, error.message);
+      if (error.message === BUDGET_SPENT) this.waitForBudget(routine);
+      else if (error.message !== PLAN_CHANGED && error.message !== ALREADY_ADMITTED) this.pause(routine, error.message);
       return undefined;
     }
+  }
+
+  /** The mail stays in the folder past the cursor; the plan says why it has not run yet. */
+  private waitForBudget(routine: BotRoutine): void {
+    this.store.transaction(() => {
+      const latest = this.store.get<BotRoutine>('bot-routine', routine.id);
+      if (!latest || !this.current(routine) || latest.lastError === MAIL_BUDGET_WAIT) return;
+      this.store.put('bot-routine', routine.id, { ...latest, lastError: MAIL_BUDGET_WAIT });
+    });
   }
 
   /** Only a plan that has been checked before has a cursor to carry the note; a first check simply runs again. */
@@ -252,6 +294,11 @@ export class MailTriggerService {
   private putCursor(routine: BotRoutine & { trigger: MailTrigger }, account: string, result: MailPollResult, reset: boolean) {
     const previous = this.cursorFor(routine);
     const resetAt = reset ? new Date().toISOString() : previous?.resetAt;
+    // Below the cursor this check started from, no later check can read a mail again: cursor and ids commit together.
+    for (const event of this.store.listByIdPrefix<MailEventRecord>(MAIL_EVENT, `${routine.id}:`)) {
+      const stale = event.uidValidity !== result.cursor.uidValidity || (previous !== undefined && event.uid < previous.uidNext);
+      if (stale) this.store.remove(MAIL_EVENT, `${routine.id}:${event.eventId}`);
+    }
     const record: MailCursorRecord = {
       routineId: routine.id, account, mailbox: routine.trigger.mailbox, ...result.cursor, checkedAt: new Date().toISOString(),
       ...(resetAt ? { resetAt } : {}),
@@ -294,6 +341,13 @@ export class MailTriggerService {
       ...(saved.resetAt ? { resetAt: saved.resetAt } : {}),
       ...(saved.lastPollError ? { lastPollError: saved.lastPollError } : {}),
     };
+  }
+
+  /** Before the store closes: no new checks, and the ones out finish without writing. */
+  async close(): Promise<void> {
+    this.closed = true;
+    this.stop.abort();
+    await Promise.all(this.started);
   }
 
   /** Mail that arrived while the plan was paused or pointed elsewhere does not run it later. */

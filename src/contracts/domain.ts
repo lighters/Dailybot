@@ -92,7 +92,7 @@ export interface TaskRecord {
   };
   /**
    * The new mail that started a plan run, frozen at admission. Other people wrote it: it is data for the plan's own
-   * prompt, never an instruction. `omitted` matched but were not copied; `unscanned` arrived but were not checked.
+   * prompt, never an instruction. `omitted` matched but were not copied; `unscanned` arrived but wait for the next check.
    */
   mailSnapshot?: {
     mailbox: string;

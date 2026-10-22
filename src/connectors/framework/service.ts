@@ -615,14 +615,15 @@ export class ConnectorService {
    */
   async mailSession<T>(
     id: string,
-    use: (mail: NonNullable<ImapConnectorPlugin['mail']>, imap: ConnectorImap) => Promise<T>
+    use: (mail: NonNullable<ImapConnectorPlugin['mail']>, imap: ConnectorImap, account: string) => Promise<T>,
+    signal?: AbortSignal
   ): Promise<{ account: string; result: T }> {
     const plugin = this.plugin(id);
     const mail = plugin.transport === 'imap' ? plugin.mail : undefined;
     if (plugin.transport !== 'imap' || !mail) throw new AppError(NO_MAIL_EVENTS, 409);
-    const target = this.imapTarget(plugin, await this.saved(plugin));
+    const target = this.imapTarget(plugin, await this.saved(plugin), signal);
     try {
-      return { account: target.user, result: await withImapSession(target, imap => use(mail, imap)) };
+      return { account: target.user, result: await withImapSession(target, imap => use(mail, imap, target.user)) };
     } catch (error) {
       if (error instanceof ConnectorError && error.kind === 'needs_reauth') this.markNeedsReauth(id);
       throw error;

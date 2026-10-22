@@ -304,7 +304,8 @@ export class WorkspaceService {
     // Looked up from the list rather than one by one, so a plan left behind by a missing assistant cannot fail the inbox.
     const active = new Set(this.bots.list().filter(bot => bot.status === 'active').map(bot => bot.botId));
     return plans
-      .filter(plan => !plan.deleted && !plan.paused && Number.isFinite(Date.parse(plan.nextRunAt ?? '')) && active.has(plan.botId))
+      .filter(plan => !plan.deleted && !plan.paused && !plan.trigger)
+      .filter(plan => Number.isFinite(Date.parse(plan.nextRunAt ?? '')) && active.has(plan.botId))
       .sort((a, b) => Date.parse(a.nextRunAt!) - Date.parse(b.nextRunAt!))
       .slice(0, UPCOMING_PLANS)
       .map(plan => ({ botId: plan.botId, routineId: plan.id, routineName: plan.name, at: plan.nextRunAt! }));
@@ -541,6 +542,8 @@ export class WorkspaceService {
         this.pauseWith(stored, KEEPS_FAILING);
         continue;
       }
+      // A mail plan runs on mail only, even if an older host left it a nextRunAt (see BotRoutine.trigger).
+      if (stored.trigger) continue;
       if (stored.deleted || stored.paused || !stored.nextRunAt || !Number.isFinite(Date.parse(stored.nextRunAt)) || Date.parse(stored.nextRunAt) > now || this.bots.get(stored.botId).status !== 'active') continue;
       // A run that cannot follow its skill would quietly do something else, so the plan stops and says why.
       if (stored.skillId && !skillActive(this.store, stored.skillId)) {

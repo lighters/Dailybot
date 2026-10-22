@@ -338,7 +338,7 @@ export interface MailPollInput {
   matches: (mail: MailHeaders) => boolean;
   /** Bodies read for at most this many matching mails; the rest are counted. */
   maxMessages: number;
-  /** Headers checked for at most this many new mails; the rest are counted and skipped. */
+  /** Headers checked for at most this many new mails; the rest wait for the next poll. */
   scanLimit: number;
 }
 
@@ -349,7 +349,7 @@ export interface MailPollResult {
   /** Every new mail that matched, oldest first; `mails` has the bodies of the first few. */
   matchedUids: number[];
   mails: PolledMail[];
-  /** New mails past scanLimit, whose headers were not checked. */
+  /** New mails past scanLimit: not checked yet, left above the cursor for the next poll. */
   unscanned: number;
 }
 

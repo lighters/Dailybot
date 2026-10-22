@@ -73,11 +73,14 @@ export async function pollMail(imap: ConnectorImap, input: MailPollInput): Promi
   // `n:*` always names the last message, even one below n, so the range is checked again here.
   const raw = await imap.command([`UID SEARCH UID ${from}:*`]);
   const fresh = searchedUids(raw).filter(uid => uid >= from).sort((a, b) => a - b);
+  const scanned = fresh.slice(0, input.scanLimit);
+  // Mail past the scan limit stays above the cursor, so the next check reads it.
   const cursor: MailCursor = {
     uidValidity: folder.uidValidity,
-    uidNext: Math.max(from, folder.uidNext ?? 0, (fresh.at(-1) ?? 0) + 1),
+    uidNext: scanned.length < fresh.length
+      ? (scanned.at(-1) ?? from) + 1
+      : Math.max(from, folder.uidNext ?? 0, (fresh.at(-1) ?? 0) + 1),
   };
-  const scanned = fresh.slice(0, input.scanLimit);
   const matching = (await headersOf(imap, scanned)).filter(mail => input.matches(mail));
   const mails: PolledMail[] = [];
   for (const mail of matching.slice(0, input.maxMessages)) mails.push(await body(imap, input.mailbox, mail));

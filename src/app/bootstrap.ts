@@ -253,6 +253,7 @@ export async function openApplication(options: AppOptions) {
         if (closed) return;
         closed = true;
         workspace.close();
+        await workspace.mailTriggers?.close();
         await models.close();
         await dispatcher.close();
         // Recovery writes to the store; let it finish before the store closes.

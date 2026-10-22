@@ -16,6 +16,7 @@ import { createHttpServer } from '../src/api/routes.js';
 import type { BotDefinition, TaskRecord } from '../src/contracts/domain.js';
 import type { BotRoutine } from '../src/bots/workspace.js';
 import {
+  MailTriggerService,
   MAIL_CURSOR,
   MAIL_EVENT,
   MAIL_TRIGGER_MAX_MAILS,
@@ -420,5 +421,103 @@ describe('mail trigger · tools offered to a mail run', () => {
     const scheduled = visibleToolNames({ ...task, mailSnapshot: undefined }, context, names);
     expect(scheduled.has('web_fetch')).toBe(true);
     expect(scheduled.has('run_command')).toBe(true);
+  });
+});
+
+describe('mail trigger · review follow-ups', () => {
+  const second = (application: Application, botId: string, name: string) =>
+    application.workspace.createRoutine(botId, {
+      name, prompt: PROMPT, requestId: `mail-routine-${name}`, trigger: { source: 'imap', mailbox: 'INBOX', to: '+minutes' },
+    });
+
+  it('a different account behind the connector starts from the folder end even with the same UIDVALIDITY', async () => {
+    const { application, bot, routine } = await setup();
+    await poll(application, routine.id);
+    arrive(2);
+    const cursor = application.store.get<MailCursorRecord>(MAIL_CURSOR, routine.id)!;
+    application.store.put(MAIL_CURSOR, routine.id, { ...cursor, account: 'someone-else@example.com' });
+    expect(await poll(application, routine.id)).toBeUndefined();
+    expect(routineTasks(application, bot.botId)).toHaveLength(0);
+    expect(application.store.get<MailCursorRecord>(MAIL_CURSOR, routine.id)).toMatchObject({ account: USER, uidNext: 3 });
+  });
+
+  it('mail past the scan limit is left for the next check, never skipped', async () => {
+    const { application, routine } = await setup();
+    await poll(application, routine.id);
+    arrive(201);
+    const first = (await poll(application, routine.id))!;
+    expect(first.mailSnapshot?.unscanned).toBe(1);
+    expect(application.store.get<MailCursorRecord>(MAIL_CURSOR, routine.id)?.uidNext).toBe(201);
+    await application.waitForTask(first.taskId, WAIT_MS);
+    const next = (await poll(application, routine.id))!;
+    expect(next.mailSnapshot?.mails.map(m => m.subject)).toEqual(['周会纪要 201']);
+  });
+
+  it('two plans on the same folder each run once for the same mail', async () => {
+    const { application, bot, routine } = await setup();
+    const other = second(application, bot.botId, '另一份纪要');
+    await poll(application, routine.id);
+    await poll(application, other.id);
+    arrive(1);
+    expect(await poll(application, routine.id)).toBeTruthy();
+    expect(await poll(application, other.id)).toBeTruthy();
+    expect(await poll(application, other.id)).toBeUndefined();
+  });
+
+  it('the host tick opens one mail session at a time', async () => {
+    const { application, bot, routine } = await setup();
+    const other = second(application, bot.botId, '另一份纪要');
+    const now = Date.now();
+    application.workspace.tick(now);
+    await expect.poll(() => application.store.get(MAIL_CURSOR, routine.id)).toBeTruthy();
+    expect(application.store.get(MAIL_CURSOR, other.id)).toBeUndefined();
+    application.workspace.tick(now + 1000);
+    await expect.poll(() => application.store.get(MAIL_CURSOR, other.id)).toBeTruthy();
+  });
+
+  it('a mail plan with a leftover nextRunAt (edited on an older host) never runs on that time', async () => {
+    const { application, bot, routine } = await setup();
+    application.store.put('bot-routine', routine.id, { ...stored(application, routine.id), nextRunAt: '2026-01-01T00:00:00.000Z' });
+    application.workspace.tick(Date.now());
+    expect(routineTasks(application, bot.botId)).toHaveLength(0);
+    expect(application.workspace.upcomingPlans()).toHaveLength(0);
+  });
+
+  it('a spent budget leaves the mail waiting with a note, and is checked again at admission', async () => {
+    let spent = false;
+    let spendDuringPoll = false;
+    const { application, bot, routine } = await setup();
+    const triggers = new MailTriggerService(application.store, application.tasks, application.connectors, () => spent, {
+      afterMailPoll: () => { if (spendDuringPoll) spent = true; },
+    });
+    await triggers.poll(routine.id);
+    arrive(1);
+    spent = true;
+    const before = logins();
+    expect(await triggers.poll(routine.id)).toBeUndefined();
+    expect(logins()).toBe(before);
+    expect(stored(application, routine.id).lastError).toContain('预算');
+    expect(stored(application, routine.id).paused).toBe(false);
+    spent = false;
+    spendDuringPoll = true;
+    expect(await triggers.poll(routine.id)).toBeUndefined();
+    expect(routineTasks(application, bot.botId)).toHaveLength(0);
+    expect(application.store.get<MailCursorRecord>(MAIL_CURSOR, routine.id)?.uidNext).toBe(1);
+    spent = false;
+    spendDuringPoll = false;
+    expect(await triggers.poll(routine.id)).toBeTruthy();
+    expect(stored(application, routine.id).lastError).toBeUndefined();
+  });
+
+  it('keeps mail ids only as far back as the cursor before the last run', async () => {
+    const { application, routine } = await setup();
+    await poll(application, routine.id);
+    arrive(2);
+    const first = (await poll(application, routine.id))!;
+    expect(application.store.list(MAIL_EVENT)).toHaveLength(2);
+    await application.waitForTask(first.taskId, WAIT_MS);
+    arrive(1);
+    await poll(application, routine.id);
+    expect(application.store.list(MAIL_EVENT)).toHaveLength(1);
   });
 });
