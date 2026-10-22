@@ -15,6 +15,7 @@ import { openApplication, type Application } from '../src/app/bootstrap.js';
 import { createHttpServer } from '../src/api/routes.js';
 import type { BotDefinition, TaskRecord } from '../src/contracts/domain.js';
 import { EXTERNAL_ACTION, RECONCILE_SETTLE_MS, type ExternalAction } from '../src/connectors/framework/actions.js';
+import { RESOURCE_INPUT_CHARACTERS } from '../src/connectors/framework/contract.js';
 import { DEMO_TOKEN, demoPlugin, DemoService } from './fixtures/demo-connector.js';
 
 const WAIT_MS = 10_000;
@@ -337,5 +338,23 @@ describe('connectors end to end', () => {
     expect(task.connectorGrants).toBeUndefined();
     expect(await readFile(join(dir, 'app', 'connector-credentials.json'), 'utf8')).not.toContain(DEMO_TOKEN);
     await granted.server.close();
+  });
+
+  it('checks a pasted link before it can be granted, and refuses one the token cannot open', async () => {
+    const application = await open(fake());
+    const { server, main } = await installAndGrant(application);
+    const check = (input: string) =>
+      server.inject({ method: 'POST', url: '/api/connectors/demo/resources/check', payload: { input } });
+    const found = await check('https://demo.test/acme/hidden');
+    expect(found.statusCode, found.body).toBe(200);
+    expect(found.json()).toEqual({ resource: expect.objectContaining({ id: 'acme/hidden', name: 'acme/hidden' }) });
+    const missing = await check('https://demo.test/acme/secret');
+    expect([missing.statusCode, missing.json().error]).toEqual([400, '令牌访问不到：https://demo.test/acme/secret']);
+    expect((await check('x'.repeat(RESOURCE_INPUT_CHARACTERS + 1))).statusCode).toBe(400);
+    const grant = await server.inject({
+      method: 'PUT', url: `/api/bots/${main.botId}/connectors/demo`, payload: { resources: ['acme/widgets', 'acme/hidden'] },
+    });
+    expect(grant.json()).toEqual({ resources: ['acme/widgets', 'acme/hidden'] });
+    await server.close();
   });
 });

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import type { ConnectorResource } from '../../src/connectors/framework/contract';
+import { RESOURCE_INPUT_CHARACTERS, type ConnectorResource } from '../../src/connectors/framework/contract';
 import type { ConnectorCatalogEntry } from '../../src/connectors/framework/service';
 import { api } from './api';
 import { settingsHash } from './settings-hash';
@@ -10,7 +10,7 @@ export function grantLine(entry: ConnectorCatalogEntry, granted: string[]): stri
   return granted.length ? `可读写 ${granted.length} 个${entry.resourceLabel}：${granted.join('、')}` : `未授权任何${entry.resourceLabel}`;
 }
 
-function ResourcePicker({ botId, entry, granted, onSaved, onCancel }: {
+export function ResourcePicker({ botId, entry, granted, onSaved, onCancel }: {
   botId: string;
   entry: ConnectorCatalogEntry;
   granted: string[];
@@ -23,6 +23,9 @@ function ResourcePicker({ botId, entry, granted, onSaved, onCancel }: {
   const [chosen, setChosen] = useState(new Set(granted));
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState('');
+  const [pasted, setPasted] = useState('');
+  const [checking, setChecking] = useState(false);
+  const [pasteError, setPasteError] = useState('');
 
   const load = useCallback(async (next: number) => {
     setBusy(true);
@@ -46,6 +49,25 @@ function ResourcePicker({ botId, entry, granted, onSaved, onCancel }: {
     if (next.has(id)) next.delete(id);
     else next.add(id);
     setChosen(next);
+  };
+  // The host opens the pasted link with the connection first; only then is it listed and ticked, still unsaved.
+  const add = async () => {
+    setChecking(true);
+    setPasteError('');
+    try {
+      const { resource } = await api<{ resource: ConnectorResource }>(
+        `/api/connectors/${entry.id}/resources/check`,
+        { input: pasted },
+        'POST'
+      );
+      setItems(current => (current.some(item => item.id === resource.id) ? current : [resource, ...current]));
+      setChosen(current => new Set(current).add(resource.id));
+      setPasted('');
+    } catch (e) {
+      setPasteError((e as Error).message);
+    } finally {
+      setChecking(false);
+    }
   };
   // Saving waits for the host: it checks every repository against the token before granting it.
   const save = async () => {
@@ -75,6 +97,23 @@ function ResourcePicker({ botId, entry, granted, onSaved, onCancel }: {
           <button type="button" className="settings-button" disabled={busy} onClick={() => void load(page + 1)}>加载更多</button>
         )}
       </div>
+      <form
+        className="connector-picker-paste"
+        onSubmit={event => {
+          event.preventDefault();
+          void add();
+        }}
+      >
+        <input
+          aria-label={`粘贴${entry.resourceLabel}的链接或 ID`}
+          placeholder="粘贴链接或 ID"
+          value={pasted}
+          maxLength={RESOURCE_INPUT_CHARACTERS}
+          onChange={event => setPasted(event.target.value)}
+        />
+        <button type="submit" className="settings-button" disabled={checking || !pasted.trim()}>添加</button>
+      </form>
+      {pasteError && <p className="error" role="alert">{pasteError}</p>}
       {error && <p className="error" role="alert">{error}</p>}
       <div className="connector-form-actions">
         <button type="button" className="settings-button" onClick={onCancel}>取消</button>

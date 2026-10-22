@@ -6,6 +6,7 @@ import type { FileCredentials } from '../../models/credentials.js';
 import type { ProductStore } from '../../storage/product-store.js';
 import {
   ConnectorError,
+  RESOURCE_INPUT_CHARACTERS,
   resourceKinds,
   type AppCredentialsAuth,
   type ConnectorAccount,
@@ -85,12 +86,20 @@ interface Credentials {
 export interface ConnectorConnection {
   verify(): Promise<ConnectorAccount>;
   listResources(page: number): Promise<{ items: ConnectorResource[]; hasMore: boolean }>;
+  /** undefined when the plugin has no checkResource, or the input is not a resource it can open. */
+  checkResource(input: string): Promise<ConnectorResource | undefined>;
   read(tool: string, args: unknown, repo: string): Promise<ConnectorToolResult>;
   send(tool: string, args: unknown, repo: string, marker: string): Promise<ConnectorReceipt>;
   reconcile(tool: string, args: unknown, repo: string, marker: string, since: string): Promise<ConnectorReceipt | 'absent' | undefined>;
 }
 
 const grantId = (botId: string, connectorId: string) => `${botId}:${connectorId}`;
+
+/** Several kinds share one grant list, so each id must say which kind it is (see resourceFits). */
+function qualified(plugin: AnyConnectorPlugin, id: string): boolean {
+  const kinds = resourceKinds(plugin);
+  return kinds.length === 1 || kinds.some(kind => id.startsWith(`${kind}:`));
+}
 
 function named<T extends { name: string }>(tools: readonly T[], name: string): T {
   const tool = tools.find(t => t.name === name);
@@ -304,6 +313,7 @@ export class ConnectorService {
     return {
       verify: () => plugin.verify(read),
       listResources: page => plugin.listResources(read, page),
+      checkResource: async input => plugin.checkResource?.(read, input),
       read: (tool, args, repo) => named(plugin.readTools, tool).execute(args, { http: read, repo }),
       send: (tool, args, repo, marker) => named(plugin.writeTools, tool).send(args, { http, repo, marker }),
       reconcile: (tool, args, repo, marker, since) =>
@@ -329,6 +339,7 @@ export class ConnectorService {
         login: `${target.user} · ${target.host}`,
       }),
       listResources: page => withImapSession(target, imap => plugin.listResources(imap, page)),
+      checkResource: input => withImapSession(target, async imap => plugin.checkResource?.(imap, input)),
       read: (tool, args, repo) => withImapSession(target, imap => named(plugin.readTools, tool).execute(args, { imap, repo })),
       send: noWrite,
       reconcile: noWrite,
@@ -366,6 +377,7 @@ export class ConnectorService {
     return {
       verify: () => plugin.verify(read),
       listResources: page => plugin.listResources(read, page),
+      checkResource: async input => plugin.checkResource?.(read, input),
       read: (tool, args, repo) => named(plugin.readTools, tool).execute(args, { process: read, repo }),
       send: (tool, args, repo, marker) => named(plugin.writeTools, tool).send(args, { process: client, repo, marker }),
       reconcile: (tool, args, repo, marker, since) =>
@@ -421,14 +433,39 @@ export class ConnectorService {
     return this.store.get<ConnectorGrant>(CONNECTOR_GRANT, grantId(botId, id))?.resources ?? [];
   }
 
-  /** Only resources the connection can actually see may be granted; an empty list revokes access. */
+  /** A pasted link or id, resolved to a resource the connection can open now; the picker then grants its id. */
+  async checkResource(id: string, input: string): Promise<ConnectorResource> {
+    const plugin = this.plugin(id);
+    const text = input.trim();
+    if (!text) throw new AppError('请粘贴链接或 ID');
+    if (text.length > RESOURCE_INPUT_CHARACTERS) throw new AppError(`链接或 ID 超过 ${RESOURCE_INPUT_CHARACTERS} 字`);
+    const { name, resource: kind } = plugin.manifest;
+    if (!plugin.checkResource) throw new AppError(`${name}的${kind.label}只能从列表里选择`, 409);
+    const connection = await this.connection(id).catch(toAppError);
+    const resource = await this.checked(plugin, connection, text);
+    if (!resource) throw new AppError(`令牌访问不到：${text}`);
+    return resource;
+  }
+
+  private async checked(
+    plugin: AnyConnectorPlugin,
+    connection: ConnectorConnection,
+    input: string
+  ): Promise<ConnectorResource | undefined> {
+    const resource = await connection.checkResource(input).catch(error => this.fail(plugin.manifest.id, error));
+    return resource && qualified(plugin, resource.id) ? resource : undefined;
+  }
+
+  /**
+   * Only resources the connection can actually see may be granted; an empty list revokes access. An id the list
+   * does not show is granted only when the plugin's check resolves it to exactly that id.
+   */
   async setGrant(botId: string, id: string, resources: readonly string[]): Promise<string[]> {
     const plugin = this.plugin(id);
     const wanted = [...new Set(resources)];
     if (wanted.length > MAX_GRANTED_RESOURCES) throw new AppError(`最多选择 ${MAX_GRANTED_RESOURCES} 个${plugin.manifest.resource.label}`);
-    const kinds = resourceKinds(plugin);
-    // Several kinds share one grant list, so each id must say which kind it is (see resourceFits).
-    if (kinds.length > 1 && !wanted.every(id => kinds.some(kind => id.startsWith(`${kind}:`)))) {
+    if (!wanted.every(resource => qualified(plugin, resource))) {
+      const kinds = resourceKinds(plugin);
       throw new AppError(`${plugin.manifest.resource.label}应以 ${kinds.map(kind => `${kind}:`).join('、')} 开头`);
     }
     if (wanted.length) {
@@ -438,6 +475,11 @@ export class ConnectorService {
         const result = await connection.listResources(page).catch(error => this.fail(id, error));
         for (const item of result.items) missing.delete(item.id);
         if (!result.hasMore) break;
+      }
+      if (plugin.checkResource) {
+        for (const resource of [...missing]) {
+          if ((await this.checked(plugin, connection, resource))?.id === resource) missing.delete(resource);
+        }
       }
       if (missing.size) throw new AppError(`令牌访问不到：${[...missing].join('、')}`);
     }

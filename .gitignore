@@ -567,3 +567,16 @@ outputs/ui-night-20261022/*
 !outputs/ui-night-20261022/after-plan-row.png
 !outputs/ui-night-20261022/after-plan-edit.png
 !outputs/ui-night-20261022/after-profile.png
+!outputs/grant-by-link-20261022/
+outputs/grant-by-link-20261022/*
+!outputs/grant-by-link-20261022/grant-by-link-e2e.json
+!outputs/grant-by-link-20261022/grant-by-link-picker-desktop.png
+!outputs/grant-by-link-20261022/grant-by-link-picker-wide.png
+!outputs/grant-by-link-20261022/grant-by-link-picker-phone.png
+!outputs/grant-by-link-20261022/grant-by-link-refused-desktop.png
+!outputs/grant-by-link-20261022/grant-by-link-refused-wide.png
+!outputs/grant-by-link-20261022/grant-by-link-refused-phone.png
+!outputs/grant-by-link-20261022/grant-by-link-added-desktop.png
+!outputs/grant-by-link-20261022/grant-by-link-added-wide.png
+!outputs/grant-by-link-20261022/grant-by-link-added-phone.png
+!outputs/grant-by-link-20261022/ia-e2e.json

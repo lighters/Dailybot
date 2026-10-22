@@ -257,6 +257,62 @@ describe('connector contract v2 · local process', () => {
   });
 });
 
+describe('connector contract v2 · grant by link or id', () => {
+  const SHARED = { id: 'oc_2', name: '共享来的群', private: true, url: 'https://open.app.test/chat/oc_2' };
+  const clients: object[] = [];
+  // oc_2 is not in the app's chat list but the connection can open it, like a Feishu document shared to the app.
+  const linkPlugin: ConnectorPlugin = {
+    ...appPlugin,
+    checkResource: async (http, input) => {
+      clients.push(http);
+      await http.getJson('/me');
+      return input === 'oc_2' || input === SHARED.url ? SHARED : undefined;
+    },
+  };
+  const open = (plugin: AnyConnectorPlugin) => new ConnectorService(store, secrets, [plugin], new AppService().fetch);
+
+  it('resolves a pasted link to the canonical id and grants it although the list does not show it', async () => {
+    clients.length = 0;
+    const connectors = open(linkPlugin);
+    await connectors.install('app', { app_id: 'cli_1', app_secret: APP_SECRET });
+    expect(await connectors.checkResource('app', `  ${SHARED.url} `)).toEqual(SHARED);
+    expect(await connectors.setGrant('bot-1', 'app', ['oc_1', 'oc_2'])).toEqual(['oc_1', 'oc_2']);
+    expect(connectors.grant('bot-1', 'app')).toEqual(['oc_1', 'oc_2']);
+    // The grant stores what the check resolved to, never the link itself.
+    await expect(connectors.setGrant('bot-1', 'app', [SHARED.url])).rejects.toThrow('令牌访问不到');
+    // The check gets the read-only client: it cannot send.
+    expect(clients.every(client => !('sendJson' in client))).toBe(true);
+  });
+
+  it('refuses what the connection cannot open, and saves nothing', async () => {
+    const connectors = open(linkPlugin);
+    await connectors.install('app', { app_id: 'cli_1', app_secret: APP_SECRET });
+    await expect(connectors.checkResource('app', 'oc_9')).rejects.toThrow('令牌访问不到：oc_9');
+    await expect(connectors.setGrant('bot-1', 'app', ['oc_1', 'oc_9'])).rejects.toThrow('令牌访问不到：oc_9');
+    expect(connectors.grant('bot-1', 'app')).toEqual([]);
+    await expect(connectors.checkResource('app', ' ')).rejects.toThrow('请粘贴链接或 ID');
+  });
+
+  it('a plugin without checkResource still grants only what it lists', async () => {
+    const connectors = open(appPlugin);
+    await connectors.install('app', { app_id: 'cli_1', app_secret: APP_SECRET });
+    await expect(connectors.checkResource('app', 'oc_2')).rejects.toThrow('只能从列表里选择');
+    await expect(connectors.setGrant('bot-1', 'app', ['oc_2'])).rejects.toThrow('令牌访问不到：oc_2');
+    expect(await connectors.setGrant('bot-1', 'app', ['oc_1'])).toEqual(['oc_1']);
+  });
+
+  it('with several kinds, a checked resource must still be a <kind>:<id>', async () => {
+    const checked = { ...processPlugin, checkResource: async (_client: unknown, input: string) =>
+      ['page:9', '9'].includes(input) ? { id: input, name: '共享来的文档', private: true, url: '' } : undefined };
+    const connectors = new ConnectorService(store, secrets, [checked], fetch, { stateDir: join(dir, 'connector-state') });
+    await connectors.install('local', {});
+    await expect(connectors.checkResource('local', '9')).rejects.toThrow('令牌访问不到：9');
+    await expect(connectors.setGrant('bot-1', 'local', ['9'])).rejects.toThrow('chat:、page:');
+    expect(await connectors.checkResource('local', 'page:9')).toMatchObject({ id: 'page:9' });
+    expect(await connectors.setGrant('bot-1', 'local', ['chat:1', 'page:9'])).toEqual(['chat:1', 'page:9']);
+  });
+});
+
 describe('connector contract v2 · imap', () => {
   let server: FakeImap;
   afterEach(() => server.close());

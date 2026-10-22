@@ -9,7 +9,16 @@ import {
   type ConnectorResource,
 } from '../../framework/contract.js';
 import { feishuReadTools } from './read-tools.js';
-import { CHAT_PREFIX, feishuBody, feishuData, feishuErrorKind, PAGE_PREFIX } from './shared.js';
+import {
+  CHAT_PREFIX,
+  chatId,
+  documentId,
+  feishuBody,
+  feishuData,
+  feishuErrorKind,
+  isResourceId,
+  PAGE_PREFIX,
+} from './shared.js';
 import { feishuWriteTools } from './write-tools.js';
 
 /** im/v1/chats allows at most 100 per page. */
@@ -27,6 +36,11 @@ const SCOPES_HINT = [
 ].join('');
 
 const DISABLED = '飞书应用尚未在企业内启用或已被停用，请在飞书管理后台启用后再连接';
+const CHAT_REFUSED = '飞书拒绝了：机器人不在这个群里，或应用缺少 im:chat:readonly 权限。请先把应用的机器人拉进群';
+const DOC_REFUSED = [
+  '飞书拒绝了：应用打不开这篇文档。请在文档右上角“…→ 更多 → 添加文档应用”里加入本应用，',
+  '并确认应用已开通 docx:document:readonly',
+].join('');
 const BAD_SECRET = 'App ID 或 App Secret 不正确，或应用已停用，请核对后重新填写';
 
 function chatResource(value: unknown): ConnectorResource {
@@ -54,6 +68,41 @@ async function rootDocuments(http: ConnectorHttp): Promise<ConnectorResource[]> 
       private: true,
       url: asString(file.url),
     }));
+}
+
+const LINK = /^[a-z][a-z0-9+.-]*:\/\//iu;
+const FEISHU_HOST = /(^|\.)feishu\.cn$/u;
+const DOCX_PATH = /^\/docx\/([A-Za-z0-9]{27})\/?$/u;
+
+interface Pasted {
+  id: string;
+  url: string;
+}
+
+/** A docx link copied from feishu.cn, or a `page:` / `chat:` id, a bare docx token or a bare `oc_` chat id. */
+function pasted(input: string): Pasted | undefined {
+  if (LINK.test(input)) {
+    if (!URL.canParse(input)) return undefined;
+    const url = new URL(input);
+    const token = DOCX_PATH.exec(url.pathname)?.[1];
+    if (url.protocol !== 'https:' || !FEISHU_HOST.test(url.hostname) || !token) return undefined;
+    return { id: `${PAGE_PREFIX}${token}`, url: `https://${url.hostname}/docx/${token}` };
+  }
+  const qualified = input.startsWith(CHAT_PREFIX) || input.startsWith(PAGE_PREFIX);
+  const id = qualified ? input : `${input.startsWith('oc_') ? CHAT_PREFIX : PAGE_PREFIX}${input}`;
+  return isResourceId(id) ? { id, url: '' } : undefined;
+}
+
+// Opening the chat or document is the access check: it fails for a chat the bot is not in or a document the app
+// was not added to, and those refusals carry the readable reason from shared.ts.
+async function openPasted(http: ConnectorHttp, { id, url }: Pasted): Promise<ConnectorResource> {
+  if (id.startsWith(CHAT_PREFIX)) {
+    const chat = feishuData(await http.getJson(`/im/v1/chats/${encodeURIComponent(chatId(id))}`));
+    return chatResource({ ...chat, chat_id: chatId(id) });
+  }
+  const data = feishuData(await http.getJson(`/docx/v1/documents/${encodeURIComponent(documentId(id))}`));
+  const title = asString(asRecord(data.document).title);
+  return { id, name: `文档 · ${title || documentId(id)}`, private: true, url };
 }
 
 /** Feishu pages by cursor, the framework by number: page n walks the cursor from the start. */
@@ -119,6 +168,19 @@ export const feishuPlugin: ConnectorPlugin = {
     const chats = await chatPage(http, page);
     if (page !== 1) return chats;
     return { items: [...(await rootDocuments(http)), ...chats.items], hasMore: chats.hasMore };
+  },
+
+  async checkResource(http, input) {
+    const target = pasted(input);
+    if (!target) return undefined;
+    try {
+      return await openPasted(http, target);
+    } catch (error) {
+      if (!(error instanceof ConnectorError) || (error.kind !== 'not_found' && error.kind !== 'forbidden')) throw error;
+      if (error.kind === 'not_found') return undefined;
+      // A refused HTTP reply only says "forbidden"; here it is known what was refused and how to fix it.
+      throw new ConnectorError('forbidden', target.id.startsWith(CHAT_PREFIX) ? CHAT_REFUSED : DOC_REFUSED);
+    }
   },
 
   readTools: feishuReadTools,

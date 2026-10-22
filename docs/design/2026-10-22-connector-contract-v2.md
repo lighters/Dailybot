@@ -51,6 +51,16 @@ resource.kind: 'repository' | 'chat' | 'page' | 'mailbox'   // 工具参数名 =
 
 飞书把大多数失败放在 HTTP 400 的正文 `code` 里。清单可选的 `errorKind(status, body)` 在失败回复时读正文，返回失败类别（例如令牌过期 → `needs_reauth`，限流 → `rate_limited`），返回 undefined 时仍按状态码判断；正文读不出来也按状态码。由它判成 `needs_reauth` 的读取同样换新令牌重试一次。对写入，它只应把文档写明“已拒绝、未执行”的代码判成确定失败；写入遇到 5xx 时框架只采纳它给的 `rate_limited`，其他一律按 `uncertain` 核对。它不会被 2xx 回复调用：2xx 正文里的错误码由插件自己检查。`sendJson` 可带查询参数（飞书发消息要 `receive_id_type=chat_id`），路径仍受 `apiBase` 约束。
 
+## 按链接或 ID 授权（2026-10-22，R2-18）
+
+授权原来只接受 `listResources` 列得出的 id；飞书通过“添加文档应用”共享来的文档不在应用云空间根目录，列不出来，也就授权不了。插件可以另外实现可选的 `checkResource(client, input)`：
+
+- 输入是用户粘贴的链接或 ID（去掉首尾空白，最长 `RESOURCE_INPUT_CHARACTERS` = 500 字，超出在发请求前拒绝）。插件拿到与读工具相同的只读客户端，必须用一次读取证明这个连接现在打得开它，返回 `ConnectorResource`；不是它的资源或不存在时返回 `undefined`；服务拒绝且能说清原因时可抛出带可读原因的 `ConnectorError`。
+- 返回的 `id` 就是要授权的规范 id，与列表里的 id 同一规则：多类资源的插件必须是 `<kind>:<id>`，不带种类的结果按“访问不到”处理。
+- 设置里的选择框（助手详情 → 连接 → 选择…）多一行“粘贴链接或 ID”与“添加”。宿主接口 `POST /api/connectors/:id/resources/check`（`{ input }`，只读，用 POST 是为了不把链接放进 URL 和日志）先检查，通过后这一项加进列表并勾选，仍要点“保存”才授权。与列出资源、保存授权一样不限本机：它不涉及令牌。
+- 保存授权（`setGrant`）对列表里找不到的 id 再调一次 `checkResource`，只有解析结果的 id 与它完全相同才授权；所以存下的永远是规范 id，粘贴的链接本身不会进授权表，检查之后被撤走访问的资源在保存时也会被拒。没有实现 `checkResource` 的插件行为不变（检查接口返回“只能从列表里选择”，409）。
+- 飞书：`https://*.feishu.cn/docx/<27 位 id>` 链接、`page:<id>` 或裸 id 用 `GET /docx/v1/documents/:id` 证明能读，得到 `page:<id>`；`oc_…` 或 `chat:oc_…` 用 `GET /im/v1/chats/:id` 证明机器人在群里，得到 `chat:oc_…`。其他域名、`http:`、知识库（`/wiki/`）链接和格式不对的 id 不发请求，直接是 `undefined`；不存在是 `undefined`；被拒时说明要“添加文档应用”或把机器人拉进群。
+
 ## C1–C4 各用哪些
 
 | 项 | 用到的合同 |
@@ -78,3 +88,4 @@ resource.kind: 'repository' | 'chat' | 'page' | 'mailbox'   // 工具参数名 =
 - `exchange` 是插件代码中唯一能看到密钥的地方；IMAP 密码与 HTTP 令牌插件都看不到。
 - 本机程序的环境隔离只覆盖环境变量与默认目录，不是文件系统沙箱。
 - `runOnce` 启动后任何异常都记为 `uncertain`，不会被当作“未发送”。
+- `checkResource` 只拿到只读客户端；授权表只存与解析结果完全相同的规范 id，保存时重新检查一次。
