@@ -22,6 +22,20 @@ export function emptyListNote(entry: ConnectorCatalogEntry): string {
   return entry.pastable ? `${note}，可以在下面填写后加入` : note;
 }
 
+/**
+ * The picker's rows. A granted item the list cannot show (added by pasting, or a group dayuan cannot list) comes
+ * first, in grant order, so it can be unticked; grants store only ids, so it shows its id until a check in this
+ * picker finds its title.
+ */
+export function pickerRows(
+  items: readonly ConnectorResource[],
+  granted: readonly string[],
+  titles: Readonly<Record<string, string>>
+): ConnectorResource[] {
+  const unlisted = granted.filter(id => !items.some(item => item.id === id));
+  return [...unlisted.map(id => ({ id, name: titles[id] ?? id, private: false, url: '' })), ...items];
+}
+
 export function ResourcePicker({ botId, entry, granted, onSaved, onCancel }: {
   botId: string;
   entry: ConnectorCatalogEntry;
@@ -38,6 +52,7 @@ export function ResourcePicker({ botId, entry, granted, onSaved, onCancel }: {
   const [pasted, setPasted] = useState('');
   const [checking, setChecking] = useState(false);
   const [pasteError, setPasteError] = useState('');
+  const [titles, setTitles] = useState<Record<string, string>>({});
   const pasteErrorId = useId();
 
   const load = useCallback(async (next: number) => {
@@ -73,7 +88,9 @@ export function ResourcePicker({ botId, entry, granted, onSaved, onCancel }: {
         { input: pasted },
         'POST'
       );
-      setItems(current => (current.some(item => item.id === resource.id) ? current : [resource, ...current]));
+      // An already granted item keeps its row and only gains the title the check found.
+      if (granted.includes(resource.id)) setTitles(current => ({ ...current, [resource.id]: resource.name }));
+      else setItems(current => (current.some(item => item.id === resource.id) ? current : [resource, ...current]));
       setChosen(current => new Set(current).add(resource.id));
       setPasted('');
     } catch (e) {
@@ -100,9 +117,7 @@ export function ResourcePicker({ botId, entry, granted, onSaved, onCancel }: {
     }
   };
 
-  // A grant added by pasting (or a group dayuan cannot list) is not in the list; show it so it can be unticked.
-  const unlisted = granted.filter(id => !items.some(item => item.id === id));
-  const shown = [...unlisted.map(id => ({ id, name: id, private: false, url: '' })), ...items];
+  const shown = pickerRows(items, granted, titles);
 
   return (
     <div className="connector-picker">

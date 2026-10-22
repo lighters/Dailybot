@@ -3,7 +3,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { ActionProposal } from '../src/contracts/domain';
 import type { ConnectorCatalogEntry } from '../src/connectors/framework/service';
-import { emptyListNote, grantLine, ResourcePicker } from '../web/src/BotConnectors';
+import { emptyListNote, grantLine, pickerRows, ResourcePicker } from '../web/src/BotConnectors';
 import { ConnectorSettingsView, connectorStatus } from '../web/src/ConnectorSettings';
 import { ProposalCard } from '../web/src/ProposalCard';
 import { settingsSectionFromHash } from '../web/src/settings-hash';
@@ -78,6 +78,16 @@ describe('bot connector grants', () => {
       botId: 'b1', entry: dayuan, granted: ['项目讨论群'], onSaved: noop, onCancel: noop,
     }));
     expect(html).toMatch(/<input type="checkbox" checked=""\/><span>项目讨论群<\/span>/u);
+  });
+
+  it('keeps unlisted granted items first and in place, with a title once a check has found one', () => {
+    const listed = [{ id: 'acme/widgets', name: 'acme/widgets', private: true, url: '' }];
+    const rows = pickerRows(listed, ['page:a', 'page:b'], { 'page:b': '周报' });
+    expect(rows.map(row => [row.id, row.name])).toEqual([
+      ['page:a', 'page:a'],
+      ['page:b', '周报'],
+      ['acme/widgets', 'acme/widgets'],
+    ]);
   });
 
   it('uses the connector\'s own paste hint, defaulting to a link or id', () => {
