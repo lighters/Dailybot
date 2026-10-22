@@ -82,5 +82,43 @@ else if (command === 'message aibot sessions list') {
   });
 } else if (command === 'mail get') {
   print({ mail_list: [{ subject: '周会纪要', content: '决定：周五发布', sender: { name: '李四', email: 'li@x.com' }, errcode: 0 }] });
+} else if (command === 'meeting list') {
+  print({
+    has_more: false,
+    created_meetings: [{
+      meeting_id: 'mt1', subject: '周会', begin_time: '2026-10-22 10:00:00', end_time: '2026-10-22 11:00:00', attendee_count: 6,
+    }],
+    attended_meetings: [{
+      meeting_id: 'mt2', subject: '评审', begin_time: '2026-10-22 14:00:00', end_time: '2026-10-22 15:00:00', creator_name: '李四',
+    }],
+  });
+} else if (command === 'meeting get') {
+  print({
+    meetings: [{
+      meeting_id: 'mt1', subject: '周会', begin_time: '2026-10-22 10:00:00', end_time: '2026-10-22 11:00:00', meeting_status: 'end',
+      attendees: [{ userid: 'wo1', name: 'zhangsan(张三)', is_attended: true }],
+      has_note_permission: true, notes: [{ note_content: '决定周五发布', todo_content: '张三准备发布说明' }],
+      note_url: 'https://meeting.example/n', record_url: 'https://meeting.example/r',
+    }],
+  });
+} else if (command === 'calendar schedules list') {
+  print({
+    schedule_list: [{
+      schedule_id: 's1', subject: '站会', begin_time: '2026-10-23 09:30:00', end_time: '2026-10-23 09:45:00',
+      attendees: [{ userid: 'wo1', name: 'zhangsan(张三)' }], location: '3 楼', creator_name: '张三', is_all_day: false,
+    }],
+  });
+} else if (command === 'calendar schedules get') {
+  print({
+    schedule_list: [{
+      schedule_id: 's1', subject: '站会', description: '同步进度', begin_time: '2026-10-23 09:30:00', end_time: '2026-10-23 09:45:00',
+    }],
+  });
+} else if (command === 'contact users search') {
+  print({
+    users: [{ userid: 'zhangsan', name: '张三', alias: 'San', email: 'san@x.com', position: '负责人', departments: ['研发部/平台组'] }],
+    users_count: 1,
+    hint: '',
+  });
 } else if (command === 'message aibot send') print({ errcode: 0, errmsg: 'ok' });
 else fail('UsageError', 893201, `unknown command ${command}`);

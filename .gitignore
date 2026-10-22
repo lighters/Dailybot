@@ -518,6 +518,15 @@ outputs/wecom-dayuan-20261023/*
 !outputs/wecom-dayuan-20261023/dayuan-picker.json
 !outputs/wecom-dayuan-20261023/ia-e2e.json
 !outputs/wecom-dayuan-20261023/sweep-20261021.json
+!outputs/wecom-account-20261023/
+outputs/wecom-account-20261023/*
+!outputs/wecom-account-20261023/account-picker-desktop.png
+!outputs/wecom-account-20261023/account-picker-phone.png
+!outputs/wecom-account-20261023/account-granted-desktop.png
+!outputs/wecom-account-20261023/account-granted-phone.png
+!outputs/wecom-account-20261023/account-picker.json
+!outputs/wecom-account-20261023/ia-e2e.json
+!outputs/wecom-account-20261023/sweep-20261021.json
 
 desktop/electron/app/build/
 # electron-builder writes an empty lock for the app package (it has no dependencies) on every build: npm's or pnpm's,
@@ -653,3 +662,13 @@ outputs/edit-before-send-20261023/*
 !outputs/edit-before-send-20261023/edit-wide-6-screen.png
 !outputs/edit-before-send-20261023/ia-e2e.json
 !outputs/edit-before-send-20261023/sweep-20261021.json
+!outputs/grant-titles-20261023/
+outputs/grant-titles-20261023/*
+!outputs/grant-titles-20261023/permissions-desktop.png
+!outputs/grant-titles-20261023/permissions-phone.png
+!outputs/grant-titles-20261023/permissions-e2e.json
+!outputs/grant-titles-20261023/grant-by-link-saved-desktop.png
+!outputs/grant-titles-20261023/grant-by-link-saved-phone.png
+!outputs/grant-titles-20261023/grant-by-link-e2e.json
+!outputs/grant-titles-20261023/permissions-phone-end.png
+!outputs/grant-titles-20261023/permissions-mixed-details-phone.png

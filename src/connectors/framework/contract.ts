@@ -62,14 +62,18 @@ export interface LocalProcessAuth extends AuthBase {
   kind: 'local_process';
 }
 
-/** What a Bot is granted. The tool argument that names it is RESOURCE_PARAMETERS[kind]. */
-export type ConnectorResourceKind = 'repository' | 'chat' | 'page' | 'mailbox';
+/**
+ * What a Bot is granted. The tool argument that names it is RESOURCE_PARAMETERS[kind]. `account` is data that
+ * belongs to the connected account as a whole (meetings, calendar, contacts), granted as one item such as `account:me`.
+ */
+export type ConnectorResourceKind = 'repository' | 'chat' | 'page' | 'mailbox' | 'account';
 
 export const RESOURCE_PARAMETERS: Readonly<Record<ConnectorResourceKind, string>> = {
   repository: 'repo',
   chat: 'chat',
   page: 'page',
   mailbox: 'mailbox',
+  account: 'account',
 };
 
 interface ManifestBase {
@@ -278,10 +282,12 @@ export interface ConnectorWriteTool<
    * Return the receipt when found; 'absent' only when the listing provably covers everything created since `since`
    * (e.g. the oldest item returned is older, or the list ended); undefined when that cannot be shown.
    * A wrong 'absent' invites a duplicate send, so when in doubt return undefined.
+   * `settings` are the connection's non-secret form fields (e.g. Feishu's app_id), so a read-back can tell the
+   * connection's own items from others'; the framework always passes them (a direct call in a test may not).
    */
   reconcile(
     args: Static<S>,
-    context: ReadContext<C> & { marker: string; since: string }
+    context: ReadContext<C> & { marker: string; since: string; settings?: Readonly<Record<string, string>> }
   ): Promise<ConnectorReceipt | 'absent' | undefined>;
 }
 
@@ -344,6 +350,12 @@ export function resourceKinds(plugin: AnyConnectorPlugin): ConnectorResourceKind
  */
 export function resourceFits(plugin: AnyConnectorPlugin, tool: ResourceNamer, id: string): boolean {
   return resourceKinds(plugin).length === 1 || id.startsWith(`${toolKind(plugin, tool)}:`);
+}
+
+/** Whether some write tool may name this granted id; a connector that writes to chats may only read its pages. */
+export function resourceWritable(plugin: AnyConnectorPlugin, id: string): boolean {
+  const tools: readonly ResourceNamer[] = plugin.writeTools;
+  return tools.some(tool => resourceFits(plugin, tool, id));
 }
 
 export interface EditableField {

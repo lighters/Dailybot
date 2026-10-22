@@ -29,10 +29,12 @@ function receipt(chat: string, message: Record<string, unknown>): ConnectorRecei
   return { id, url: chatLink(chat) };
 }
 
-// Feishu may trim surrounding whitespace, so the read-back is compared trimmed.
-function sameText(message: Record<string, unknown>, text: string): boolean {
+// Feishu may trim surrounding whitespace, so the read-back is compared trimmed. The message list gives an app
+// sender's id as its app_id (sender.id_type app_id), so another bot in the group is never taken for this app.
+function sameText(message: Record<string, unknown>, text: string, appId: string): boolean {
   if (message.msg_type !== 'text' || message.deleted === true) return false;
-  if (asString(asRecord(message.sender).sender_type) !== 'app') return false;
+  const sender = asRecord(message.sender);
+  if (asString(sender.sender_type) !== 'app' || asString(sender.id) !== appId) return false;
   try {
     return asString(asRecord(JSON.parse(asString(asRecord(message.body).content))).text).trim() === text.trim();
   } catch {
@@ -50,7 +52,7 @@ const sendMessage: ConnectorWriteTool<typeof SEND_MESSAGE> = {
   label: '发送飞书群消息',
   description:
     '以应用机器人的身份向已授权的飞书群发送一条纯文本消息，群里所有人可见。不会直接发送：先生成确认卡，用户确认后才发送。' +
-    '结果不确定时只按“本应用发出、正文相同、时间在发送之后”读回核对，不会重发；同一时段另发过一条相同正文时可能被认作这一条',
+    '结果不确定时只按“本应用发出、正文相同、时间在发送之后”读回核对，不会重发；同一时段本应用另发过一条相同正文时可能被认作这一条',
   effect: 'external_send',
   resource: 'chat',
   editable: 'text',
@@ -73,9 +75,12 @@ const sendMessage: ConnectorWriteTool<typeof SEND_MESSAGE> = {
     if (sent.code !== 0) throw new ConnectorError('uncertain', NO_RECEIPT);
     return receipt(id, asRecord(sent.data));
   },
-  async reconcile(args, { http, repo, since }) {
+  async reconcile(args, { http, repo, since, settings }) {
     const id = chatId(repo);
-    // The marker cannot be hidden in a chat message, so the match is by sender type, exact text and time.
+    // Without the connected app id our message cannot be told from another bot's, so nothing can be proved.
+    const appId = settings?.app_id;
+    if (!appId) return undefined;
+    // The marker cannot be hidden in a chat message, so the match is by this app as sender, exact text and time.
     const after = Date.parse(since) - CLOCK_SKEW_MS;
     let pageToken: string | undefined;
     for (let page = 1; page <= RECONCILE_PAGES; page++) {
@@ -91,7 +96,7 @@ const sendMessage: ConnectorWriteTool<typeof SEND_MESSAGE> = {
       );
       const found = asArray(data.items)
         .map(asRecord)
-        .find(message => Number(asString(message.create_time)) >= after && sameText(message, args.text));
+        .find(message => Number(asString(message.create_time)) >= after && sameText(message, args.text, appId));
       if (found) return receipt(id, found);
       pageToken = asString(data.page_token);
       // Feishu rewrites <at …> tags when it stores a message, so no exact match there proves nothing.

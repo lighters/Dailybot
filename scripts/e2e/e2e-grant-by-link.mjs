@@ -18,6 +18,7 @@ const REFUSED = [
   '并确认应用已开通 docx:document:readonly',
 ].join('');
 const CHECK_DELAY_MS = 800;
+const SHARED_TITLE = '文档 · 共享来的周报';
 // Under the phone breakpoint a smaller field makes iOS Safari zoom the page on focus.
 const PHONE_INPUT_PX = '16px';
 const LISTED = [
@@ -41,7 +42,15 @@ async function stub(page, checks) {
     const connectors = real.connectors.map(entry => (entry.id === 'feishu' ? { ...entry, install } : entry));
     await route.fulfill({ json: { connectors } });
   });
-  await page.route('**/api/bots/*/connectors/feishu', route => route.fulfill({ json: { resources: [] } }));
+  // Saving answers like routes.ts: the grant with the title stored next to each id, and which ids a write tool may
+  // name (Feishu sends to chats only, so documents are read-only).
+  await page.route('**/api/bots/*/connectors/feishu', async route => {
+    if (route.request().method() !== 'PUT') return route.fulfill({ json: { resources: [], titles: {}, writable: [] } });
+    const { resources } = route.request().postDataJSON();
+    const titles = Object.fromEntries(resources.filter(id => id === `page:${DOC}`).map(id => [id, SHARED_TITLE]));
+    const writable = resources.filter(id => id.startsWith('chat:'));
+    await route.fulfill({ json: { resources, titles, writable } });
+  });
   await page.route('**/api/connectors/feishu/resources?page=1', route =>
     route.fulfill({ json: { items: LISTED, hasMore: false } }));
   await page.route('**/api/connectors/feishu/resources/check', async route => {
@@ -50,7 +59,7 @@ async function stub(page, checks) {
     if (input.trim() === GOOD) {
       // Slow enough to see the busy state: 检查中… and 保存 disabled.
       await new Promise(resolve => setTimeout(resolve, CHECK_DELAY_MS));
-      await route.fulfill({ json: { resource: { id: `page:${DOC}`, name: '文档 · 共享来的周报', private: true, url: GOOD } } });
+      await route.fulfill({ json: { resource: { id: `page:${DOC}`, name: SHARED_TITLE, private: true, url: GOOD } } });
     } else {
       await route.fulfill({ status: 400, json: { error: REFUSED } });
     }
@@ -106,7 +115,7 @@ for (const [name, viewport] of VIEWPORTS) {
   run.busy = { disabled: await busy.isDisabled(), saveDisabled: await picker.getByRole('button', { name: '保存' }).isDisabled() };
   if (!run.busy.disabled || !run.busy.saveDisabled) fail(name, 'busy-while-checking', run.busy);
   await page.screenshot({ path: join(outDir, `grant-by-link-checking-${name}.png`) });
-  const added = page.getByRole('checkbox', { name: '文档 · 共享来的周报' });
+  const added = page.getByRole('checkbox', { name: SHARED_TITLE });
   await added.waitFor();
   run.added = {
     checked: await added.isChecked(),
@@ -121,6 +130,23 @@ for (const [name, viewport] of VIEWPORTS) {
   if (run.horizontalScroll) fail(name, 'no-horizontal-scroll', true);
   if (errors.length) fail(name, 'no-page-errors', errors);
   await page.screenshot({ path: join(outDir, `grant-by-link-added-${name}.png`) });
+
+  // Saved: the row names the document by its title, and reopening the picker shows the unlisted grant the same way.
+  await picker.getByRole('button', { name: '保存' }).click();
+  await picker.waitFor({ state: 'detached' });
+  const row = page.locator('.connector-row', { hasText: '飞书' });
+  run.savedLine = (await row.locator('small').innerText()).trim();
+  if (!run.savedLine.includes(SHARED_TITLE) || run.savedLine.includes(DOC)) fail(name, 'saved-line-shows-title', run.savedLine);
+  // A document has no write tool: the line says 可读取 although Feishu can send to chats.
+  if (!run.savedLine.startsWith('可读取')) fail(name, 'document-is-read-only', run.savedLine);
+  await page.getByRole('button', { name: '选择群或文档' }).click();
+  const reopened = page.getByRole('checkbox', { name: SHARED_TITLE });
+  await reopened.waitFor();
+  await page.getByRole('checkbox', { name: LISTED[0].name }).waitFor();
+  const labels = await page.locator('.connector-picker-list label').allInnerTexts();
+  run.reopened = { checked: await reopened.isChecked(), labels };
+  if (!run.reopened.checked || labels.some(label => label.includes(DOC))) fail(name, 'reopened-shows-title', run.reopened);
+  await page.screenshot({ path: join(outDir, `grant-by-link-saved-${name}.png`) });
   report.viewports.push(run);
   await ctx.close();
 }
