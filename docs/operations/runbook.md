@@ -219,9 +219,9 @@ pnpm exec electron-builder --projectDir desktop --mac --arm64 --publish never \
 
 ### 从 Tauri 版升级（迁移桥，至 2026-11-04）
 
-已装的 Tauri 版只认 `latest.json` 与 minisign 签名。迁移桥期间每次 `pnpm release` 额外上传 `Dailybot.app.tar.gz`（Electron 版 `.app`）、它的 `.sig` 和 `latest.json`，Tauri 版照旧应用内更新：快照、保存 `previous-app`、换包，再用 `open -n` 打开 Electron 版；Electron 版接手同一份 `pending-update.json` 完成确认，确认失败就回滚到 `previous-app` 里的 Tauri 版。
+已装的 Tauri 版只认 `latest.json` 与 minisign 签名。迁移桥期间用 `pnpm release --bridge` 发布时额外上传 `Dailybot.app.tar.gz`（Electron 版 `.app`）、它的 `.sig` 和 `latest.json`，Tauri 版照旧应用内更新：快照、保存 `previous-app`、换包，再用 `open -n` 打开 Electron 版；Electron 版接手同一份 `pending-update.json` 完成确认，确认失败就回滚到 `previous-app` 里的 Tauri 版。
 
-2026-11-04 之后不再上传这三个文件；还停在 Tauri 版的客户端需要手动下载 `.dmg` 安装（数据目录不受影响）。Tauri 版把令牌只存在钥匙串、从未迁移到文件的（极少见），升级后菜单栏显示“自动更新未设置”，重新在“更新设置…”里粘贴即可。
+2026-10-22 起默认不上传这三个文件（这台 Mac 已是 Electron 版）；还有 Tauri 版要升级时在 11-04 前加 `--bridge` 发一次，之后只能手动下载 `.dmg` 安装（数据目录不受影响）。注意 Tauri 版读的是 `releases/latest`，所以要让它升级，带桥的版本必须是最新的那一个。Tauri 版把令牌只存在钥匙串、从未迁移到文件的（极少见），升级后菜单栏显示“自动更新未设置”，重新在“更新设置…”里粘贴即可。
 
 **Electron 版连启动都失败时**（没有程序能执行回滚）：退出所有 Dailybot，用 `~/Library/Application Support/Dailybot Updates/previous-app/Dailybot.app` 替换 `/Applications/Dailybot.app`，再按下文“回退与‘回退未完成’”的第 3 步核对数据，然后打开 Dailybot。
 
@@ -306,7 +306,12 @@ Electron 版不读取钥匙串；早期 Tauri 版存在钥匙串里的旧条目�
 
 ## 发布
 
-每个迭代结束，代码已提交到 `main` 并推送后，在仓库运行 `pnpm release`。版本号为 `0.YYYYMMDD.N`（日期按 Asia/Shanghai，同日 N 递增），tag 为 `v0.YYYYMMDD.N`，只由本机发布。
+每个迭代结束，代码已提交到 `main` 并推送后，在仓库运行 `pnpm release`。默认只上传应用内更新需要的 `.zip`、`.zip.blockmap` 与 `latest-mac.yml`；两个可选参数各加一个与 `.zip` 差不多大（约 180 MB）的上传：
+
+- `pnpm release --dmg`：同时上传 `.dmg`，给新电脑首次安装用。需要发给新机器时再加；没加的版本在 Release 页没有 `.dmg`，首次安装用最近一个带 `.dmg` 的版本，装好后会自动更新到最新。
+- `pnpm release --bridge`：同时上传迁移桥（见上文“从 Tauri 版升级”），只在还有 Tauri 版客户端要升级时加；2026-11-04 之后加这个参数会被拒绝。
+
+上传是发布里最慢的一步（2026-10-22 实测约 150 KB/s，三个大文件近一小时）。版本号为 `0.YYYYMMDD.N`（日期按 Asia/Shanghai，同日 N 递增），tag 为 `v0.YYYYMMDD.N`，只由本机发布。
 
 ### 前置条件
 
@@ -315,16 +320,16 @@ Electron 版不读取钥匙串；早期 Tauri 版存在钥匙串里的旧条目�
 - 当前分支是 `main`，工作区干净，HEAD 已推送到 `origin/main`。
 - `gh` 已登录且能访问 `lighters/Dailybot`。
 - 钥匙串里有代码签名证书“Dailybot Local Signing”，且 30 天内不过期。找不到证书时**停止发布**，不再退回 ad-hoc 签名：Squirrel.Mac 只接受与已装应用同一签名身份的更新，一个签名不同的版本会让所有已装客户端更新失败。
-- 迁移桥期间（至 2026-11-04），钥匙串中有 minisign 签名私钥（只用来给迁移桥压缩包签名）。
+- 加了 `--bridge` 时：还在迁移桥期内（至 2026-11-04），且钥匙串中有 minisign 签名私钥（只用来给迁移桥压缩包签名）。
 - 本次发布含界面改动时，`scripts/e2e/e2e-ia.mjs` 与 `e2e-sweep.mjs` 已在隔离宿主上通过，三个宽度的截图已写入验收记录（AGENTS.md「界面改动」）。脚本不检查这一条，由发布者确认。
 
 ### 脚本做什么
 
 1. `pnpm check`。
 2. 按远端 tag 计算版本；`pnpm build`、`pnpm payload` 注入 `DAILYBOT_VERSION`；从 `changes/` 生成更新说明，写进 electron-builder 的 `releaseInfo.releaseNotesFile`（私有仓库模式的 electron-updater 读不到 Release 正文，说明随 `latest-mac.yml` 发出）；`pnpm desktop:build` 后 `electron-builder --mac --arm64 --publish never`，用证书的 SHA-1 签名，生成 `Dailybot-<版本>-arm64.dmg`、`Dailybot-<版本>-arm64-mac.zip`、`.zip.blockmap` 与 `latest-mac.yml`。`electron-builder.yml` 设了 `forceCodeSigning`，签名失败时构建失败而不是产出未签名的应用。
-3. 迁移桥期间再把 `mac-arm64/Dailybot.app` 打成 `Dailybot.app.tar.gz`（`COPYFILE_DISABLE=1`），用 `tauri signer sign` 生成 `.sig`。
-4. 打 tag 并推送，创建草稿 Release，逐个上传资产（单个资产上传中断时只重传它，最多 3 次，`--clobber` 覆盖残留）；迁移桥期间再上传指向压缩包的 `latest.json`；最后发布。草稿不会被客户端看到，所以半完成的发布不会触发更新。
-5. 读回 `releases/latest`，核对资产齐全、`latest-mac.yml` 的版本与 `.zip` 的 sha512 与本地一致，且远端 tag 指向发布时的 HEAD。
+3. 加了 `--bridge` 时再把 `mac-arm64/Dailybot.app` 打成 `Dailybot.app.tar.gz`（`COPYFILE_DISABLE=1`），用 `tauri signer sign` 生成 `.sig`。
+4. 打 tag 并推送，创建草稿 Release，逐个上传资产（`.dmg` 只在加了 `--dmg` 时上传；单个资产上传中断时只重传它，最多 3 次，`--clobber` 覆盖残留）；加了 `--bridge` 时再上传指向压缩包的 `latest.json`；最后发布。`.dmg` 无论如何都会构建（约一分钟），只是不一定上传。草稿不会被客户端看到，所以半完成的发布不会触发更新。
+5. 读回 `releases/latest`，核对本次应有的资产齐全、`latest-mac.yml` 的版本与 `.zip` 的 sha512 与本地一致，且远端 tag 指向发布时的 HEAD。
 
 发布过程出错时，只清理自己创建的草稿 Release 与 tag；Release 已是“已发布”或状态未知时不删除，请手动核对。
 

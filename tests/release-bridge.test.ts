@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { BRIDGE_END, bridgeActive, expectedAssets, latestMacMatches } from '../scripts/release/bridge.js';
+import { BRIDGE_END, bridgeActive, expectedAssets, latestMacMatches, releaseOptions } from '../scripts/release/bridge.js';
 
 const VERSION = '0.20261021.3';
 const ZIP_SHA512 = 'q1w2e3r4t5y6u7i8o9p0+/ZIPSHA==';
@@ -34,15 +34,20 @@ test('the bridge runs through 2026-11-04 Shanghai time and stops on 11-05', () =
   expect(bridgeActive(new Date('2026-11-04T16:00:00Z'))).toBe(false);
 });
 
-test('expectedAssets lists the Electron assets and, during the bridge, the Tauri updater assets', () => {
-  const electron = [
-    `Dailybot-${VERSION}-arm64.dmg`,
-    `Dailybot-${VERSION}-arm64-mac.zip`,
-    `Dailybot-${VERSION}-arm64-mac.zip.blockmap`,
-    'latest-mac.yml',
-  ];
-  expect(expectedAssets(VERSION, false)).toEqual(electron);
-  expect(expectedAssets(VERSION, true)).toEqual([...electron, 'Dailybot.app.tar.gz', 'Dailybot.app.tar.gz.sig', 'latest.json']);
+test('expectedAssets lists the update assets, and the DMG and Tauri bridge assets only when asked', () => {
+  const update = [`Dailybot-${VERSION}-arm64-mac.zip`, `Dailybot-${VERSION}-arm64-mac.zip.blockmap`, 'latest-mac.yml'];
+  const dmg = `Dailybot-${VERSION}-arm64.dmg`;
+  const bridge = ['Dailybot.app.tar.gz', 'Dailybot.app.tar.gz.sig', 'latest.json'];
+  expect(expectedAssets(VERSION, { dmg: false, bridge: false })).toEqual(update);
+  expect(expectedAssets(VERSION, { dmg: true, bridge: false })).toEqual([dmg, ...update]);
+  expect(expectedAssets(VERSION, { dmg: false, bridge: true })).toEqual([...update, ...bridge]);
+});
+
+test('releaseOptions reads --dmg and --bridge and refuses anything else', () => {
+  expect(releaseOptions([])).toEqual({ dmg: false, bridge: false });
+  expect(releaseOptions(['--dmg'])).toEqual({ dmg: true, bridge: false });
+  expect(releaseOptions(['--bridge', '--dmg'])).toEqual({ dmg: true, bridge: true });
+  expect(() => releaseOptions(['--dmgs'])).toThrow('未知参数 --dmgs（可用：--dmg、--bridge）');
 });
 
 test('latestMacMatches accepts the version and zip sha512 electron-builder wrote', () => {
