@@ -1,0 +1,106 @@
+import {
+  asArray,
+  asNumber,
+  asRecord,
+  asString,
+  clip,
+  ConnectorError,
+  type ConnectorProcess,
+  type ProcessOutput,
+} from '../../framework/contract.js';
+
+/** wecom-cli's own error codes (lib, transport, bin, fallback); anything else is the WeCom backend's. */
+const CLI_CODES = { min: 893_000, max: 893_999 };
+/**
+ * The documented expired-token code. The CLI catches it, refreshes with its saved bot credentials and replays the
+ * request once (transport/backend.rs), so seeing it here means the request was refused and the login is gone.
+ */
+const TOKEN_EXPIRED = 853_004;
+/** The backend's "system busy": the request may still have been processed. */
+const SYSTEM_BUSY = -1;
+const USAGE_EXIT_CODE = 2;
+const USAGE = '企业微信 CLI 不接受这些参数';
+/** Names, subjects, titles and search fields; longer ones are cut so a listing cannot flood the context. */
+export const WECOM_FIELD_CHARACTERS = 200;
+
+/** A short text field from the CLI's output, cut to WECOM_FIELD_CHARACTERS. */
+export function field(value: unknown): string {
+  return clip(asString(value), WECOM_FIELD_CHARACTERS)[0];
+}
+
+export const WECOM_LOGIN_HINT = [
+  '企业微信 CLI 还没有授权。扫码登录需要在终端里等待，设置页还不能代办：',
+  '请在终端运行 WECOM_CLI_CONFIG_DIR="<Dailybot 数据目录>/connector-state/wecom" wecom-cli auth init，',
+  '用企业微信扫码确认后，再回到这里点连接。',
+].join('');
+
+function cliCode(code: number | undefined): boolean {
+  return code === undefined || (code >= CLI_CODES.min && code <= CLI_CODES.max);
+}
+
+function parse(stdout: string): Record<string, unknown> | undefined {
+  try {
+    const value: unknown = JSON.parse(stdout);
+    return value && typeof value === 'object' && !Array.isArray(value) ? asRecord(value) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * A backend errcode. For a write only the expired token is a documented refusal; WeCom publishes no list of codes
+ * that guarantee nothing was sent, so any other code, -1 (busy) included, may have acted and is uncertain.
+ */
+function backendFailure(code: number, write: boolean): ConnectorError {
+  if (code === TOKEN_EXPIRED) return new ConnectorError('needs_reauth', WECOM_LOGIN_HINT);
+  if (write) return new ConnectorError('uncertain', `企业微信返回错误（代码 ${code}），消息可能已经发出`);
+  if (code === SYSTEM_BUSY) return new ConnectorError('unavailable', '企业微信系统繁忙，请稍后再试');
+  return new ConnectorError('invalid', `企业微信返回错误（代码 ${code}）`);
+}
+
+/**
+ * Turns one CLI run into its JSON body or a readable error. The CLI prints `{ error: { type, code, message } }` on
+ * stdout; its message may echo request details, so only the code is passed on. For a write, once the program has
+ * run, only a refusal that provably happened before sending (usage, a missing login, an expired token) is definite.
+ */
+export function cliResult(output: ProcessOutput, write = false): Record<string, unknown> {
+  const body = parse(output.stdout);
+  if (output.exitCode === USAGE_EXIT_CODE) throw new ConnectorError('invalid', USAGE);
+  if (!body) throw new ConnectorError(write ? 'uncertain' : 'unavailable', '企业微信 CLI 没有返回可读的结果');
+  if (body.error !== undefined) {
+    const error = asRecord(body.error);
+    const code = asNumber(error.code);
+    // AuthError is raised before any request when there is no token to send.
+    if (asString(error.type) === 'AuthError') throw new ConnectorError('needs_reauth', WECOM_LOGIN_HINT);
+    if (asString(error.type) === 'UsageError') throw new ConnectorError('invalid', USAGE);
+    if (cliCode(code)) throw new ConnectorError(write ? 'uncertain' : 'unavailable', '企业微信 CLI 暂时不可用，请稍后再试');
+    throw backendFailure(code ?? 0, write);
+  }
+  const errcode = asNumber(body.errcode);
+  if (errcode !== undefined && errcode !== 0) throw backendFailure(errcode, write);
+  if (output.exitCode !== 0) throw new ConnectorError(write ? 'uncertain' : 'unavailable', '企业微信 CLI 运行失败，请稍后再试');
+  return body;
+}
+
+/** The argument list for one method: `wecom-cli <service> [resource...] <method> --json '<body>'`. */
+export function cliArgs(method: readonly string[], body?: Record<string, unknown>): string[] {
+  return body ? [...method, '--json', JSON.stringify(body)] : [...method];
+}
+
+export async function readCli(
+  program: ConnectorProcess,
+  method: readonly string[],
+  body?: Record<string, unknown>
+): Promise<Record<string, unknown>> {
+  return cliResult(await program.run(cliArgs(method, body)));
+}
+
+/** The sessions the bot may currently send to (recent ones only, newest first). */
+export async function recentSessions(program: ConnectorProcess): Promise<Record<string, unknown>[]> {
+  return asArray((await readCli(program, ['message', 'aibot', 'sessions', 'list'])).sessions).map(asRecord);
+}
+
+/** The id after a `<kind>:` prefix; the framework has already checked the prefix against the grant. */
+export function resourceId(repo: string): string {
+  return repo.slice(repo.indexOf(':') + 1);
+}

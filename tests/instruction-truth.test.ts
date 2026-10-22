@@ -229,3 +229,13 @@ test('the model is told how to give a plan an end date', () => {
   const text = buildConversationInstructions({ ...BASE, task, toolNames: ['manage_routine'] });
   expect(text).toContain('用 until 传最后执行的那一天');
 });
+
+test('connector rules cover chats, pages and mailboxes, not only repositories', () => {
+  const task = chatTask('看看周会群最近说了什么');
+  const connectors = [{ name: '飞书', resources: ['chat:oc_1'], canWrite: true }];
+  const text = buildConversationInstructions({ ...BASE, task, connectors, toolNames: [] });
+  for (const word of ['群', '页面', '邮箱', '仓库']) expect(text).toContain(word);
+  expect(text).toContain('助手详情 → 能力');
+  expect(text).not.toContain('别的仓库读不到');
+  expect(text).not.toContain('新建 issue 或评论时');
+});

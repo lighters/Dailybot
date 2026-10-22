@@ -238,6 +238,28 @@ button:hover:not(:disabled){background-color:var(--surface-2)}
 .account-menu-status{font-size:var(--font-caption);color:var(--text-secondary);max-width:150px;text-align:right}
 .account-menu-status.simulation{color:var(--warn-text)}
 .account-menu-status.failed{color:var(--danger-text)}
+/* An assistant's right-click menu: the account menu's look, fixed at the pointer above the phone drawer (z 30). */
+.rail-menu{
+  position:fixed;
+  z-index:50;
+  width:200px;
+  padding:6px;
+  display:flex;
+  flex-direction:column;
+  background:var(--bg);
+  border:1px solid var(--line);
+  border-radius:var(--radius-l);
+  box-shadow:var(--shadow-pop);
+  animation:pop-in var(--duration-base) var(--ease-out);
+  transform-origin:top left;
+}
+.rail-menu button{display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:10px;text-align:left}
+.rail-menu button{font-size:var(--font-body);color:var(--text)}
+.rail-menu svg{width:18px;height:18px;flex-shrink:0}
+.rail-menu .rail-menu-danger{color:var(--danger-text)}
+.confirm-dialog{z-index:45}
+/* A long press opens the assistant's menu, not the system's link and text callout. */
+.bot-item{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 .workspace{min-width:0;flex:1;display:flex;flex-direction:column}
 .chat-header{position:relative;height:56px;display:flex;align-items:center;justify-content:space-between;flex-shrink:0}
 .chat-header{padding:0 16px 0 20px}
@@ -459,6 +481,7 @@ button:hover:not(:disabled){background-color:var(--surface-2)}
 .template-row button{padding:6px 9px;border-radius:6px;background:var(--surface-2);color:var(--text-3)}
 .profile-actions{display:flex;gap:9px;flex-wrap:wrap;margin-top:20px}
 .profile-actions button{padding:8px 10px;border:1px solid var(--line);border-radius:7px;font-size:var(--font-caption)}
+.profile-actions .profile-danger{color:var(--danger-text)}
 .muted{color:var(--muted)}
 .small{font-size:var(--font-caption)!important;line-height:1.8}
 .center{text-align:center}

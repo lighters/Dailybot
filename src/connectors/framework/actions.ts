@@ -7,9 +7,8 @@ import {
   ConnectorError,
   type ConnectorErrorKind,
   type ConnectorReceipt,
-  type ConnectorWriteTool,
 } from './contract.js';
-import { frozenConnectorGrants, type ConnectorService } from './service.js';
+import { frozenConnectorGrants, type ConnectorConnection, type ConnectorService } from './service.js';
 
 export const EXTERNAL_ACTION = 'external-action';
 const PROPOSAL = 'action-proposal';
@@ -42,6 +41,7 @@ const SENDING = '正在发送';
 /** How long after a send a listing that lacks the marker is trusted to mean "not created". */
 export const RECONCILE_SETTLE_MS = 60_000;
 const DEFINITE: ReadonlySet<ConnectorErrorKind> = new Set(['needs_reauth', 'forbidden', 'not_found', 'invalid', 'rate_limited']);
+const NOT_PREPARED = '连接器没有准备好，这次没有发送；请稍后再试，或在设置 → 连接里重新连接';
 const NOT_SENT = '核对后确认没有发送成功，可以让助手重新发起';
 
 interface ConnectorWriteArgs {
@@ -73,10 +73,9 @@ export class ExternalActionService {
     return this.store.get<ExternalAction>(EXTERNAL_ACTION, actionId);
   }
 
-  private writeTool(connectorId: string, name: string): ConnectorWriteTool {
-    const tool = this.connectors.plugin(connectorId).writeTools.find(t => t.name === name);
-    if (!tool) throw new AppError('这个连接器没有该写入操作', 409);
-    return tool;
+  private assertWriteTool(connectorId: string, name: string): void {
+    const tools: readonly { name: string }[] = this.connectors.plugin(connectorId).writeTools;
+    if (!tools.some(t => t.name === name)) throw new AppError('这个连接器没有该写入操作', 409);
   }
 
   private save(action: ExternalAction, patch: Partial<ExternalAction>): ExternalAction {
@@ -107,7 +106,7 @@ export class ExternalActionService {
    * Claims the card and saves the intent in one synchronous transaction, before any await: two confirms racing,
    * or a dismiss or recall landing meanwhile, can never both get past this point.
    */
-  private claim(proposalId: string): { done: ActionProposal } | { action: ExternalAction; tool: ConnectorWriteTool } {
+  private claim(proposalId: string): { done: ActionProposal } | { action: ExternalAction } {
     return this.store.transaction(() => {
       const proposal = this.store.get<ActionProposal>(PROPOSAL, proposalId);
       if (!proposal) throw new AppError('提议不存在', 404);
@@ -117,7 +116,7 @@ export class ExternalActionService {
         throw new AppError(`提议已处于 ${proposal.status} 状态，无法确认`, 409);
       }
       const write = writeArgs(proposal);
-      const tool = this.writeTool(write.connectorId, write.tool);
+      this.assertWriteTool(write.connectorId, write.tool);
       // A grant revoked or a connector removed after the card was shown stops the send.
       const granted = frozenConnectorGrants(this.store, proposal.botId)
         .some(g => g.connectorId === write.connectorId && g.resources.includes(write.repo));
@@ -141,7 +140,7 @@ export class ExternalActionService {
       this.store.put(EXTERNAL_ACTION, actionId, action);
       const sending: ActionProposal = { ...proposal, status: 'confirmed', actionId, result: { summary: SENDING }, updatedAt: now };
       this.store.put(PROPOSAL, proposalId, sending);
-      return { action, tool };
+      return { action };
     });
   }
 
@@ -151,9 +150,19 @@ export class ExternalActionService {
     const claimed = this.claim(proposalId);
     if ('done' in claimed) return claimed.done;
     let action = claimed.action;
+    let connection: ConnectorConnection;
     try {
-      const http = await this.connectors.http(action.connectorId);
-      const receipt = await claimed.tool.send(action.args, { http, repo: action.repo, marker: action.marker });
+      connection = await this.connectors.connection(action.connectorId);
+    } catch (error) {
+      // Nothing went out: the connection (token, program directory) could not even be prepared.
+      if (error instanceof ConnectorError && error.kind === 'needs_reauth') this.connectors.markNeedsReauth(action.connectorId);
+      const readable = error instanceof ConnectorError || error instanceof AppError;
+      action = this.save(action, { status: 'failed', error: readable ? error.message : NOT_PREPARED });
+      this.settleCard(action);
+      return this.store.get<ActionProposal>(PROPOSAL, proposalId) ?? this.missing();
+    }
+    try {
+      const receipt = await connection.send(action.tool, action.args, action.repo, action.marker);
       action = this.save(action, { status: 'succeeded', receipt });
     } catch (error) {
       // Only a refusal the service stated (or no usable token) proves nothing was created; anything else may have.
@@ -196,9 +205,8 @@ export class ExternalActionService {
 
   private async readBack(action: ExternalAction): Promise<ExternalAction> {
     try {
-      const tool = this.writeTool(action.connectorId, action.tool);
-      const http = await this.connectors.http(action.connectorId);
-      const found = await tool.reconcile(action.args, { http, repo: action.repo, marker: action.marker, since: action.createdAt });
+      const { connectorId, tool, args, repo, marker, createdAt } = action;
+      const found = await this.connectors.reconcile(connectorId, tool, args, repo, marker, createdAt);
       // Lists can lag a write, so "not there" right after the send is not believed.
       const settled = Date.now() - Date.parse(action.createdAt) >= RECONCILE_SETTLE_MS;
       if (found && found !== 'absent') return this.save(action, { status: 'succeeded', receipt: found, error: undefined });

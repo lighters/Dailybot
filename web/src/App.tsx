@@ -7,6 +7,8 @@ import type { TaskStep } from '../../src/contracts/events.js';
 import { api, readFreeModelOffer } from './api';
 import { BotCreate } from './BotCreate';
 import { BotProfile } from './BotProfile';
+import type { RailAction } from './bot-list';
+import { ArchiveBotDialog } from './RailMenu';
 import { settingsHash, settingsSectionFromHash, type SettingsSectionId } from './settings-hash';
 import { SettingsContext, type SettingsHooks } from './settings-context';
 import type { RoutineDraft } from './BotDetails';
@@ -19,7 +21,8 @@ import { ResultReview } from './ResultReview';
 import { InboxPanel } from './InboxPanel';
 import type { InboxItem, UpcomingPlan } from '../../src/contracts/inbox';
 import { linkNeedsWeb } from './capability-view';
-import { Sidebar } from './Sidebar';
+import { Sidebar, useRailExpanded } from './Sidebar';
+import { onMac, shortcutFor } from '../../src/contracts/shortcuts';
 import { ErrorBanner, isConnectionError } from './ErrorBanner';
 import { coalesced, eventsTouch, subscribeProductEvents } from './events';
 import { Icon } from './icons';
@@ -78,6 +81,10 @@ export function App() {
   const selectedRef = useRef(selected); selectedRef.current = selected;
   const [chat, setChat] = useState<Chat>(); const [creating, setCreating] = useState(false); const [editing, setEditing] = useState(false);
   const [showAll, setShowAll] = useState(false);
+  // The assistant waiting for the user to confirm its archive, from the rail menu or 编辑助手.
+  const [archiving, setArchiving] = useState<BotDefinition>();
+  const [archiveBusy, setArchiveBusy] = useState(false);
+  const [archiveError, setArchiveError] = useState('');
   // The side panel beside the chat shows one section at a time; undefined while closed.
   const [panel, setPanel] = useState<PanelSection>();
   const [mobileNav, setMobileNav] = useState(false);
@@ -146,6 +153,10 @@ export function App() {
   const composerInput = useRef<HTMLTextAreaElement>(null);
   const messageRequest = useRef({ fingerprint: '', id: newRequestId() });
   const messagesBox = useRef<HTMLDivElement>(null);
+  const [railExpanded, setRailExpanded] = useRailExpanded();
+  const railExpandedNow = useRef(railExpanded);
+  railExpandedNow.current = railExpanded;
+  const railSearch = useRef<HTMLInputElement>(null);
   // Follow new content only while the reader is at the bottom, so reading history is not interrupted.
   const following = useRef(true);
   const [showJump, setShowJump] = useState(false);
@@ -731,6 +742,52 @@ export function App() {
     }
   }
   function onUpdated(bot: BotDefinition) { setEditing(false); switchBot(bot.botId); void refresh(); }
+  // The rail menu and 编辑助手 share these actions: archive asks first, and an open chat that leaves the rail gives way
+  // to the main assistant. A failure is told where the reader is: in the archive dialog, in 编辑助手 when it asked
+  // (its backdrop covers the banner), or above the composer.
+  function botAction(bot: BotDefinition, action: Exclude<RailAction, 'copy-link'>, report?: (message: string) => void) {
+    if (action === 'archive') {
+      setArchiveError('');
+      setArchiving(bot);
+      return;
+    }
+    void runBotAction(bot, action, report ?? (message => {
+      setError(message);
+      // The phone drawer would cover the error.
+      setMobileNav(false);
+    }));
+  }
+  async function confirmArchive(bot: BotDefinition) {
+    setArchiveBusy(true);
+    const done = await runBotAction(bot, 'archive', setArchiveError);
+    setArchiveBusy(false);
+    if (done) setArchiving(undefined);
+  }
+  async function runBotAction(
+    bot: BotDefinition,
+    action: Exclude<RailAction, 'copy-link'>,
+    report: (message: string) => void,
+  ): Promise<boolean> {
+    setError('');
+    try {
+      const path = `/api/bots/${encodeURIComponent(bot.botId)}`;
+      const patch = {
+        pin: { pinned: true }, unpin: { pinned: false }, hide: { hidden: true }, show: { hidden: false },
+      } as const;
+      const updated = action === 'archive' || action === 'restore'
+        ? await api<BotDefinition>(`${path}/${action}`, {})
+        : await api<BotDefinition>(path, { expectedProfileVersion: bot.profileVersion, patch: patch[action] }, 'PATCH');
+      const leaves = !showAll && (updated.hidden || updated.status !== 'active');
+      const main = bots.find(candidate => candidate.isMain);
+      if (leaves && selectedRef.current === bot.botId && main) switchBot(main.botId);
+      setEditing(false);
+      await refresh();
+      return true;
+    } catch (e) {
+      report((e as Error).message);
+      return false;
+    }
+  }
   useEffect(() => {
     const escape = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
@@ -747,17 +804,38 @@ export function App() {
     return () => window.removeEventListener('keydown', escape);
   }, []);
   useEffect(() => {
-    // ⌘F / Ctrl+F finds in the open chat instead of the page; the find bar handles Escape itself.
-    const openFind = (event: KeyboardEvent) => {
-      if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== 'f' || event.isComposing) return;
+    // Design.md 快捷键; the Mac client's menu replays the same key presses (src/contracts/shortcuts.ts).
+    const mac = onMac();
+    const onShortcut = (event: KeyboardEvent) => {
+      const action = shortcutFor(event, mac);
+      // An open dialog or menu keeps the keyboard; the page behind a dialog is inert.
+      if (!action || document.querySelector('[aria-modal="true"], [role="menu"]:not([hidden])')) return;
       // Without a chat on screen there is nothing to search; leave the browser's own find alone.
-      if (!messagesBox.current?.isConnected) return;
+      if (action === 'find-in-chat' && !messagesBox.current?.isConnected) return;
       event.preventDefault();
-      setFinding(true);
+      const phone = window.innerWidth <= MOBILE_MAX_WIDTH;
+      if (action === 'find-in-chat') {
+        // The find bar handles Escape itself.
+        setFinding(true);
+      } else if (action === 'toggle-sidebar') {
+        if (phone) setMobileNav(open => !open);
+        else setRailExpanded(!railExpandedNow.current);
+      } else if (action === 'search-assistants') {
+        // The search shows where names do: the expanded rail, or the phone drawer.
+        if (phone) setMobileNav(true);
+        else setRailExpanded(true);
+        requestAnimationFrame(() => railSearch.current?.focus());
+      } else if (action === 'new-assistant') {
+        setMobileNav(false);
+        setCreating(true);
+      } else {
+        setMobileNav(false);
+        openSettings('general');
+      }
     };
-    window.addEventListener('keydown', openFind);
-    return () => window.removeEventListener('keydown', openFind);
-  }, []);
+    window.addEventListener('keydown', onShortcut);
+    return () => window.removeEventListener('keydown', onShortcut);
+  }, [setRailExpanded]);
   useEffect(() => {
     const follow = () => {
       // A clicked system notification opens its chat; the hash is cleared so the next click changes it again.
@@ -832,6 +910,11 @@ export function App() {
       resultsOpen={panel === 'results'}
       unreadResults={unseenTotal}
       onOpenResults={() => { setMobileNav(false); togglePanel('results'); }}
+      onBotAction={botAction}
+      expanded={railExpanded}
+      onToggleExpanded={() => setRailExpanded(!railExpanded)}
+      searchRef={railSearch}
+      mac={onMac()}
     />
     <main className="workspace">
     <Header
@@ -1127,7 +1210,22 @@ export function App() {
       />
     )}
     {editing && current && (
-      <BotProfile key={`${current.botId}:${current.profileVersion}`} bot={current} onClose={() => setEditing(false)} onUpdated={onUpdated}/>
+      <BotProfile
+        key={`${current.botId}:${current.profileVersion}`}
+        bot={current}
+        onClose={() => setEditing(false)}
+        onUpdated={onUpdated}
+        onAction={botAction}
+      />
+    )}
+    {archiving && (
+      <ArchiveBotDialog
+        name={archiving.name}
+        busy={archiveBusy}
+        error={archiveError}
+        onConfirm={() => void confirmArchive(archiving)}
+        onCancel={() => setArchiving(undefined)}
+      />
     )}
     {recalling && <RecallDialog busy={recallBusy} onConfirm={() => void recallMessage()} onCancel={cancelRecall}/>}
     {reviewResult && (

@@ -6,9 +6,9 @@ import { tryAcquireHostLock } from './host-lock.js';
 import { readBuildInfo } from './build-info.js';
 import { computeHealth, instanceId } from './health.js';
 import { FileCredentials } from '../models/credentials.js';
-import type { ConnectorPlugin } from '../connectors/framework/contract.js';
+import type { AnyConnectorPlugin } from '../connectors/framework/contract.js';
 import type { ConnectorFetch } from '../connectors/framework/http.js';
-import { CONNECTOR_CREDENTIALS_FILE, ConnectorService } from '../connectors/framework/service.js';
+import { CONNECTOR_CREDENTIALS_FILE, CONNECTOR_STATE_DIR, ConnectorService } from '../connectors/framework/service.js';
 import { ExternalActionService } from '../connectors/framework/actions.js';
 import { CONNECTOR_PLUGINS } from '../connectors/plugins/index.js';
 import { ProductStore } from '../storage/product-store.js';
@@ -62,7 +62,7 @@ export interface AppOptions {
   /** Built-in free model gateway; defaults to DAILYBOT_FREE_GATEWAY_URL, and an untrusted value leaves it unconfigured. */
   freeGatewayUrl?: string;
   /** Test-only connector plugins in place of the built-in ones. */
-  connectorPlugins?: readonly ConnectorPlugin[];
+  connectorPlugins?: readonly AnyConnectorPlugin[];
   /** Test-only replacement for the connectors' HTTP client. */
   connectorFetch?: ConnectorFetch;
 }
@@ -117,7 +117,9 @@ export async function openApplication(options: AppOptions) {
     const questions = new QuestionService(store, tasks);
     const connectorPlugins = options.connectorPlugins ?? CONNECTOR_PLUGINS;
     const connectorSecrets = new FileCredentials(join(dir, CONNECTOR_CREDENTIALS_FILE), '连接器凭据无法读取');
-    const connectors = new ConnectorService(store, connectorSecrets, connectorPlugins, options.connectorFetch ?? fetch);
+    const connectors = new ConnectorService(store, connectorSecrets, connectorPlugins, options.connectorFetch ?? fetch, {
+      stateDir: join(dir, CONNECTOR_STATE_DIR),
+    });
     const externalActions = new ExternalActionService(store, connectors);
     const summaries = new SummaryService(store, tasks, bots);
     tasks.setSummaryService(summaries);
@@ -139,7 +141,8 @@ export async function openApplication(options: AppOptions) {
       bots,
       capabilities,
       options.pageFetch,
-      searchProvider
+      searchProvider,
+      webSearch
     );
     const home = realpathSync(options.computerHome ?? homedir());
     const computer = new ComputerCapability({

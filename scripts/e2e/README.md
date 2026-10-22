@@ -36,12 +36,12 @@ kill %1
 | `e2e-rail.mjs` | 可展开的助手栏 | `rail-*` 截图 |
 | `e2e-search-settings.mjs` | 联网搜索设置 | `search-settings-*` 截图 |
 | `e2e-presence.mjs` | 在场感：工作时顶栏与左栏头像的环、悬停的一句当前动作、聊天里任务自己的停止、减少动态效果时环不动（宿主：`slow-host.mts`，参数只有输出目录；1280 / 1920 / 375） | `presence-*` 截图与 JSON |
-| `e2e-result-library.mjs` | R2-09 成果存入资料 | `result-library-*` 截图与 JSON |
+| `e2e-result-library.mjs` | R2-09 成果存入资料；存入后“更多”菜单的方向键跳过不可用的“已存入资料”（不满足时退出码 1；会改数据，放在 e2e-inbox-detail、e2e-select 之后） | `result-library-*` 截图与 JSON |
 | `e2e-library-draft.mjs` | R2-09 助手写资料草稿（种子：`seed-library-draft.mts`） | `library-draft-*` 截图与 JSON |
 | `e2e-skills.mjs` | R2-05 技能：设置里添加、助手详情里启用、下一条任务冻结 | `skills-*` 截图与 JSON |
 | `e2e-skill-draft.mjs` | R2-05 技能草稿卡确认、从 SKILL.md 导入（种子：`seed-skill-draft.mts`） | `skill-draft-*`、`skill-import-*` 截图与 JSON |
 | `e2e-sweep.mjs` | 全部主要界面在桌面与 375px 下的截图，检查横向滚动、小于 11px 的文字、露出的原生文件框和控制台错误；群聊：@ 列表、@ 两位、停止正在输入的第一位、群聊详情、新建菜单与“新建群聊”对话框（宿主用 `slow-host.mts <目录> 1500 3`，回复慢到能停下第一位；`DAILYBOT_E2E_BASE` 可改宿主） | `sweep-*` 截图与 `sweep-20261021.json` |
-| `e2e-message-actions.mjs` | R1-11 消息动作：桌面悬停、1920 宽度、手机点按后的工具条位置，表情回应、引用回复（输入框条、发出的气泡、任务冻结的引用、模拟回复复述）、更多菜单（复制、撤回只在自己的消息上）、键盘（聚焦显示、Enter 开菜单、Escape 还焦点）；任一规则不满足退出码 1 | `message-actions-*` 截图与 `message-actions-e2e-20261021.json` |
+| `e2e-message-actions.mjs` | R1-11 消息动作：桌面悬停、1920 宽度、手机点按后的工具条位置，表情回应、引用回复（输入框条、发出的气泡、任务冻结的引用、模拟回复复述）、更多菜单（复制、撤回只在自己的消息上）、键盘（聚焦显示、Enter 开菜单、Escape 还焦点）、表情菜单的方向键与 Escape；任一规则不满足退出码 1 | `message-actions-*` 截图与 `message-actions-e2e-20261021.json` |
 | `e2e-multi-delegation.mjs` | G10 B1：一句话交给两个助手，聊天里每个助手一张卡、按顺序执行；1280 / 1920 / 375（参数：种子 JSON、输出目录；`DAILYBOT_E2E_BASE` 可改宿主） | `multi-delegation-*` 截图与 JSON |
 | `e2e-delegation-queue.mjs` | G10 B1：点名三个助手、第一个完成后请求结束，卡片下写“没有开始：小会、小核”（种子：`seed-delegation-queue.mts`，写入后再启动宿主） | `delegation-queue-*` 截图与 JSON |
 | `e2e-routine-failures.mjs` | R2-06：连续 3 次没有完成的计划自动暂停，助手详情的计划行写明原因（种子：`seed-routine-failures.mts`，写入后再启动宿主） | `routine-failures-*` 截图与 JSON |
@@ -49,11 +49,14 @@ kill %1
 | `e2e-first-run.mjs` | 空数据目录的第一屏只有一个“连接模型”，点“先用模拟模式看看”后仍是一个（参数：输出目录；宿主用全新的空数据目录，不预置种子） | `first-run-*` 截图与 JSON |
 | `e2e-handoff-card.mjs` | 交给几个助手的确认卡写明“确认后会同时交给这些助手”（种子：`seed-handoff-card.mts`，写入后再启动宿主） | `handoff-card-*` 截图与 JSON |
 | `e2e-dialog-focus.mjs` | 新建助手、设置、编辑助手三个弹窗打开时，Tab 到不了后面的页面，关闭后页面恢复可用、焦点回到打开它的按钮；1280 / 375 | `dialog-focus-e2e-*.json` |
+| `e2e-avatar-menu.mjs` | 左栏头像右键菜单：右键 / Shift+F10 / 手机长按打开，菜单项、Esc 还焦点、复制链接、置顶、隐藏、归档先确认、“编辑助手”里置顶失败写在它自己里面；1280 / 1920 / 375；会改数据，放在最后跑（参数：种子 JSON、输出目录；失败退出码 1） | `avatar-menu-*` 截图与 JSON |
 | `e2e-menu-keyboard.mjs` | 用键盘打开输入框的 + 菜单和账户菜单时，焦点在第一项；按 Escape 后回到菜单按钮 | `menu-keyboard-e2e-*.json` |
 | `e2e-skill-editor.mjs` | 技能编辑：归档别的技能不丢草稿、另一台设备改过时保存被拒、导入的草稿不会在下一次“添加技能”里重现（参数只有输出目录） | `skill-editor-*` 截图与 JSON |
 | `e2e-search-problem.mjs` | 设置 → 连接 → 联网搜索的“上次搜索失败”：拦截 `GET /api/search` 注入失败状态（无真实密钥，只证明渲染） | `search-problem-*` 截图与 JSON |
 | `e2e-routine-preview.mjs` | 计划表单“接下来三次运行”，输入不完整时不显示 | `routine-preview-*` 截图与 JSON |
 | `e2e-memory-when.mjs` | 记忆的“什么时候用”：添加、保存后显示“适用：…”（参数：种子 JSON、输出目录） | `memory-when-*` 截图与 JSON |
+| `e2e-shortcuts.mjs` | Design.md 快捷键：⌘B 展开 / 收起助手列表（手机开关抽屉）、⌘K 聚焦搜索、⌘N 新建助手、⌘F 查找、⌘, 设置；输入法组字（`isComposing`、keyCode 229）、Mac 上的 Ctrl+B 和弹窗或菜单打开时、按住不放的重复都不响应；1280 / 1920 / 375，浅色与深色（参数只有输出目录；失败退出码 1） | `shortcuts-*` 截图与 `shortcuts-e2e.json` |
+| `e2e-routine-delete.mjs` | 计划行的“删除”：页面内确认写明已运行的结果保留、Escape 只关确认框并把焦点还给“删除”、编辑页的删除打开同一个确认框、删除后计划消失而运行留下；1280 / 1920 / 375；会改数据（参数：种子 JSON、输出目录；`DAILYBOT_E2E_COLOR_SCHEME=dark` 走深色；失败退出码 1） | `routine-delete-*` 截图与 JSON |
 | `e2e-routine-run-now.mjs` | 计划“现在运行一次”：计划页按钮、聊天里“手动运行 · 计划名”、下次时间不变（参数：种子 JSON、输出目录） | `run-now-*` 截图与 JSON |
 | `shots-command-card.mts` | 聊天命令卡分别套用某个 git 版本与工作区的样式表截图（`node --import tsx`，参数：git 版本、输出目录；不需要宿主） | `command-card-*` 截图与字号 JSON |
 | `shots-result-actions.mjs` | 方向 C 第三步“成果卡动作收敛”方向稿截图：现在与三个方案、菜单展开、对照板浅色与深色（不需要宿主） | `outputs/result-actions-20261022/` |

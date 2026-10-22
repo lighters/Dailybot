@@ -25,11 +25,13 @@ describe('side panel', () => {
   });
 
   it('shows each routine as a row with a switch that pauses or resumes it', () => {
-    const running = renderToStaticMarkup(createElement(RoutineEntry, { routine, disabled: false, onToggle() {}, onEdit() {} }));
+    const running = renderToStaticMarkup(createElement(RoutineEntry, {
+      routine, disabled: false, onToggle() {}, onEdit() {}, onDelete() {},
+    }));
     expect(running).toContain('每周五 16:00');
     expect(running).toMatch(/role="switch" aria-checked="true" aria-label="暂停 整理周报"/u);
     const paused = renderToStaticMarkup(createElement(RoutineEntry, {
-      routine: { ...routine, paused: true }, disabled: false, onToggle() {}, onEdit() {},
+      routine: { ...routine, paused: true }, disabled: false, onToggle() {}, onEdit() {}, onDelete() {},
     }));
     expect(paused).toMatch(/aria-checked="false" aria-label="恢复 整理周报"/u);
     expect(paused).toContain('已暂停');
@@ -38,9 +40,9 @@ describe('side panel', () => {
   it('opens a draft from a result in the routine editor instead of the page', () => {
     const draft = { name: '周会纪要', prompt: '整理成待办' };
     const html = renderToStaticMarkup(createElement(BotDetails, { bot, tasks: [], onCancelTask() {}, routineDraft: draft }));
-    expect(html).toContain('添加例行任务');
+    expect(html).toContain('添加计划');
     expect(html).toContain('aria-label="返回详情"');
-    expect(html).not.toContain('aria-label="添加例行任务"');
+    expect(html).not.toContain('aria-label="添加计划"');
   });
 });
 

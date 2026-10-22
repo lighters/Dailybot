@@ -6,6 +6,9 @@ import { mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Menu, Tray, app, dialog, nativeImage, type MenuItemConstructorOptions } from 'electron';
 import type { ServiceManager } from '../../../src/service/manager';
+import {
+  CHECK_UPDATES_LABEL, MENU_CHECK_UPDATES, MENU_UPDATE_SETTINGS, UPDATE_SETTINGS_LABEL, appMenuTemplate, type MenuActions,
+} from './app-menu';
 import { hostErrorText, type HealthSummary } from './host';
 
 const TRAY_ICON = 'tray-template.png';
@@ -17,9 +20,6 @@ const OPEN_COMMAND = '/usr/bin/open';
 const MENU_STATUS = 'status';
 const MENU_VERSION = 'version';
 const MENU_UPDATE_STATUS = 'update-status';
-const MENU_CHECK_UPDATES = 'check-updates';
-const MENU_UPDATE_SETTINGS = 'update-settings';
-const MENU_SETTINGS = 'settings';
 const MENU_OPEN = 'open';
 const MENU_LOGS = 'logs';
 const MENU_UNINSTALL = 'uninstall';
@@ -27,10 +27,6 @@ const MENU_QUIT = 'quit';
 
 const TOOLTIP = 'Dailybot';
 const VERSION_PREFIX = '版本 ';
-const CHECK_UPDATES_LABEL = '检查更新';
-const UPDATE_SETTINGS_LABEL = '更新设置…';
-const SETTINGS_LABEL = '设置…';
-const SETTINGS_SHORTCUT = 'CmdOrCtrl+,';
 const OPEN_LABEL = '打开 Dailybot';
 const LOGS_LABEL = '打开日志目录';
 const UNINSTALL_LABEL = '卸载后台服务…';
@@ -52,45 +48,8 @@ const HOST_LABELS: Record<HostLabel, string> = {
   failed: '宿主：异常',
 };
 
-export interface MenuActions {
-  open(): void;
-  logs(): void;
-  /** The "更新到 <版本>" entry. */
-  updateStatus(): void;
-  checkUpdates(): void;
-  updateSettings(): void;
-  /** ⌘, : the host page's own settings. */
-  webSettings(): void;
-  uninstall(): void;
-  quit(): void;
-}
-
-/** The default macOS menu with 检查更新, 更新设置… and 设置… (⌘,) right after "About Dailybot". */
 export function installAppMenu(actions: MenuActions): void {
-  const template: MenuItemConstructorOptions[] = [
-    {
-      role: 'appMenu',
-      submenu: [
-        { role: 'about' },
-        { id: MENU_CHECK_UPDATES, label: CHECK_UPDATES_LABEL, click: actions.checkUpdates },
-        { id: MENU_UPDATE_SETTINGS, label: UPDATE_SETTINGS_LABEL, click: actions.updateSettings },
-        { id: MENU_SETTINGS, label: SETTINGS_LABEL, accelerator: SETTINGS_SHORTCUT, click: actions.webSettings },
-        { type: 'separator' },
-        { role: 'services' },
-        { type: 'separator' },
-        { role: 'hide' },
-        { role: 'hideOthers' },
-        { role: 'unhide' },
-        { type: 'separator' },
-        { role: 'quit' },
-      ],
-    },
-    { role: 'fileMenu' },
-    { role: 'editMenu' },
-    { label: 'View', submenu: [{ role: 'togglefullscreen' }] },
-    { role: 'windowMenu' },
-  ];
-  Menu.setApplicationMenu(Menu.buildFromTemplate(template));
+  Menu.setApplicationMenu(Menu.buildFromTemplate(appMenuTemplate(actions)));
 }
 
 /**

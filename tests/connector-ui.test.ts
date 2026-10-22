@@ -32,8 +32,19 @@ describe('connector settings', () => {
     }));
     expect(html).toContain('type="password"');
     expect(html).toContain('autoComplete="off"');
-    expect(html).toContain('去创建令牌');
+    expect(html).toContain('去获取密钥');
     expect(html).toContain('Issues 读写');
+  });
+
+  it('words the shared copy for every kind of app, not only code repositories', () => {
+    const notion: ConnectorCatalogEntry = { ...connected, id: 'notion', name: 'Notion', resourceLabel: '页面' };
+    const html = renderToStaticMarkup(createElement(ConnectorSettingsView, {
+      connectors: [connected, notion], busy: false, error: '',
+      onEdit: noop, onInstall: noop, onUninstall: noop,
+    }));
+    for (const word of ['能读写哪些仓库', 'issue', '更换令牌']) expect(html).not.toContain(word);
+    expect(html).toContain('重新填写');
+    expect(connectorStatus({ ...connected, install: { ...connected.install!, status: 'needs_reauth' } }).text).not.toContain('令牌');
   });
 
   it('is reachable as its own settings section', () => {

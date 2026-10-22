@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>连上飞书、企业微信、Notion 和邮箱 · 2026-10-22</title>
+<style>
+  :root { --bg: #fbfaf7; --card: #fff; --text: #292b2e; --muted: #73767a; --line: #e7e5e0; --accent: #168a83; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #18191a; --card: #222425; --text: #ecebe8; --muted: #a2a5a8; --line: #34373a; --accent: #4fb8ae; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.75 -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 48px 16px 64px; }
+  .eyebrow { color: var(--accent); font-size: 13px; letter-spacing: .04em; }
+  h1 { font-size: 28px; line-height: 1.3; margin: 6px 0 8px; }
+  .lead { color: var(--muted); margin: 0 0 32px; }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 20px 22px; margin: 0 0 16px; }
+  h2 { font-size: 17px; margin: 0 0 6px; }
+  ul { margin: 8px 0 0; padding-left: 20px; }
+  table { width: 100%; border-collapse: collapse; margin: 10px 0 0; font-size: 14px; }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 500; }
+  figure { margin: 14px 0 0; }
+  figure img { width: 100%; display: block; border: 1px solid var(--line); border-radius: 10px; }
+  figcaption { font-size: 13px; color: var(--muted); margin-top: 4px; }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  @media (max-width: 600px) { .pair { grid-template-columns: 1fr; } }
+  .meta { font-size: 13px; color: var(--muted); }
+  a { color: var(--accent); }
+</style>
+</head>
+<body>
+<main>
+  <div class="eyebrow">Dailybot 更新 · 2026-10-22</div>
+  <h1>连上飞书、企业微信、Notion 和邮箱</h1>
+  <p class="lead">设置 → 连接里多了四个工作应用。连上之后，在助手详情里选好它能用哪些群、文档或邮箱文件夹，助手就能去读；要发消息或新建页面时，先给你一张确认卡。</p>
+
+  <section>
+    <h2>能做什么</h2>
+    <table>
+      <tr><th>应用</th><th>助手能读</th><th>确认后能写</th><th>你需要准备</th></tr>
+      <tr><td>飞书</td><td>机器人所在的群（最近消息）、应用能看到的云文档</td><td>往授权的群发一条文字消息</td><td>自建应用的 App ID 与 App Secret，开通读群消息、读文档、以机器人身份发消息的权限</td></tr>
+      <tr><td>企业微信</td><td>在线文档、表格、邮件（通过企业微信官方命令行工具 wecom-cli）</td><td>往机器人最近联系过的会话发消息</td><td>本机装好 wecom-cli，按设置页的提示在终端扫码授权</td></tr>
+      <tr><td>Notion</td><td>共享给集成的页面、子页面和其中的数据库</td><td>在授权页面下新建子页面、在页面末尾追加文字</td><td>Notion 内部集成密钥，并把测试页面连接到这个集成</td></tr>
+      <tr><td>邮箱（IMAP）</td><td>文件夹列表、按发件人 / 主题 / 日期 / 未读搜索、读正文（附件只列名字）</td><td>不能写，不会把邮件标成已读</td><td>IMAP 服务器、账号和授权码（QQ、163 等）或应用专用密码（Gmail）</td></tr>
+    </table>
+    <figure class="pair">
+      <div><img src="../outputs/connectors-20261022/before-1280.png" alt="改前：工作应用只有 GitHub 和 Gitee，文字说的是仓库和 issue"><figcaption>改前：只有 GitHub、Gitee，文字只讲仓库和 issue</figcaption></div>
+      <div><img src="../outputs/connectors-20261022/after-1280.png" alt="改后：工作应用列出 GitHub、Gitee、飞书、企业微信、Notion、邮箱"><figcaption>改后：六个应用，文字讲“仓库、群、页面或邮箱文件夹”</figcaption></div>
+    </figure>
+    <figure>
+      <img src="../outputs/connectors-20261022/after-375.png" alt="手机宽度下的连接设置" style="max-width: 320px">
+      <figcaption>手机宽度（375）下同样一行一个应用，没有横向滚动</figcaption>
+    </figure>
+  </section>
+
+  <section>
+    <h2>安全上怎么处理</h2>
+    <ul>
+      <li>密钥只在设置页的遮蔽框里填写，存在这台电脑上，不进聊天、不发给模型；飞书的 App Secret 只用来换短期令牌。</li>
+      <li>助手只能用你在助手详情里选中的群、页面或文件夹；授权了一个群，不能拿来读同编号的文档。</li>
+      <li>发送前一定先出确认卡。结果拿不准时（例如网络断在发送途中）先回头查有没有发出去，不会盲目再发一次。飞书消息里带 @ 时查不准，会一直显示“待核对”，不会当成没发。</li>
+      <li>邮件、群消息和文档内容是别人写的数据，助手不会把里面的话当成给它的指令。</li>
+      <li>企业微信的登录状态放在 Dailybot 自己的目录里，不读你电脑上其他应用已有的登录。</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>联网搜索：可以填 DeepSeek 密钥</h2>
+    <ul>
+      <li>设置 → 连接 → 联网搜索多了 DeepSeek，与 DeepSeek 模型 API 用同一个密钥，按官方说明自 11 月 1 日起按成功次数计费（5 元 / 1000 次）。</li>
+      <li>填了 DeepSeek 密钥后，直接读不了的网页（被网站拒绝、需要脚本渲染）会交给 DeepSeek 读取，同样计入每日上限；带参数的链接（可能含登录令牌）不会发出去。</li>
+    </ul>
+    <figure>
+      <img src="../outputs/deepseek-search-20261022/search-settings-1280.png" alt="联网搜索设置里的 DeepSeek 一行">
+      <figcaption>DeepSeek 与 Tavily、Brave 并列，写明搜索词和读不了的网页地址会发给它</figcaption>
+    </figure>
+  </section>
+
+  <section>
+    <h2>资料版本找不到时，不再拿新版本顶替</h2>
+    <p>任务开始时会记下当时用的资料版本。以前那个版本的存档丢了，助手会读到资料的最新内容却以为是旧版本；现在会明确说“这个版本已不可用”，回答里说明无法核对。</p>
+  </section>
+
+  <section>
+    <h2>还没做到</h2>
+    <ul>
+      <li>今晚没有真实账号，四个应用都只在模拟服务上验证过；真实验收等你在设置页填好凭据。</li>
+      <li>企业微信要在终端扫码，设置页还不能直接显示二维码；会议、日程、通讯录还读不了。</li>
+      <li>飞书里通过“添加文档应用”共享的文档、dayuan-lite 的群，现在还授权不了（需要按链接授权，已列入计划）。</li>
+      <li>邮箱只读，不能发信。</li>
+    </ul>
+    <p class="meta">提交：连接器合同 5974516、01cabf2、96fdb8c、908ed33、99449cf；Notion aab663c；邮箱 480ba75；飞书 aedf629；企业微信 03eacd1；DeepSeek aefe766；资料版本 30d231d。各应用的验收记录在 docs/operations/ 下。</p>
+  </section>
+</main>
+</body>
+</html>

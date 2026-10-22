@@ -5,11 +5,11 @@ import type { BotDefinition } from '../../src/contracts/domain';
 import { useModal } from './modal';
 
 export function BotCreate({ onCreated, onClose }: { onCreated: (bot: BotDefinition) => void; onClose: () => void }) {
-  const modal = useModal();
   const [intent, setIntent] = useState(() => loadCreation(localStorage));
   const { name, purpose } = intent;
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const modal = useModal(busy ? undefined : onClose);
   function edit(field: 'name' | 'purpose', value: string) {
     setIntent(current => {
       const next = editCreation(current, field, value);
@@ -53,12 +53,6 @@ export function BotCreate({ onCreated, onClose }: { onCreated: (bot: BotDefiniti
         role="dialog"
         aria-modal="true"
         aria-labelledby="create-title"
-        onKeyDown={e => {
-          if (e.key !== 'Escape') return;
-          // Stopped here so the app's own Escape (closing the panel behind) does not fire as well.
-          e.stopPropagation();
-          if (!busy) onClose();
-        }}
       >
         <button className="close" aria-label="关闭创建窗口" onClick={onClose} disabled={busy}>
           ×

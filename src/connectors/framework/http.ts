@@ -8,8 +8,8 @@ import {
 
 export type ConnectorFetch = (input: string, init?: RequestInit) => Promise<Response>;
 
-const CONNECTOR_TIMEOUT_MS = 15_000;
-const CONNECTOR_RESPONSE_BYTES = 1024 * 1024;
+export const CONNECTOR_TIMEOUT_MS = 15_000;
+export const CONNECTOR_RESPONSE_BYTES = 1024 * 1024;
 
 const STATUS_KINDS: Readonly<Record<number, ConnectorErrorKind>> = {
   400: 'invalid',
@@ -20,9 +20,11 @@ const STATUS_KINDS: Readonly<Record<number, ConnectorErrorKind>> = {
   422: 'invalid',
   429: 'rate_limited',
 };
+// Set by the framework itself; a manifest header must not replace the token, the body type or the target host.
+const RESERVED_HEADERS = new Set(['authorization', 'content-type', 'accept', 'host']);
 const MESSAGES: Readonly<Record<ConnectorErrorKind, string>> = {
   needs_reauth: '令牌无效或已过期，请在设置 → 连接里重新填写',
-  forbidden: '服务拒绝了：令牌缺少这类数据的权限（例如 Issues），请在令牌设置里补上；Dailybot 里的仓库授权不受影响',
+  forbidden: '服务拒绝了：这个连接缺少访问这类数据的权限，请在对应应用的令牌或应用权限设置里补上；Dailybot 里给助手的授权不受影响',
   not_found: '没有找到这个仓库或条目，或令牌看不到它',
   rate_limited: '请求太频繁，服务暂时限流，请稍后再试',
   invalid: '服务拒绝了这次请求的内容',
@@ -30,7 +32,8 @@ const MESSAGES: Readonly<Record<ConnectorErrorKind, string>> = {
   uncertain: '发送结果不确定：请求可能已经生效，需要核对',
 };
 
-function fail(kind: ConnectorErrorKind): ConnectorError {
+/** The framework's readable message for each kind. */
+export function connectorFailure(kind: ConnectorErrorKind): ConnectorError {
   return new ConnectorError(kind, MESSAGES[kind]);
 }
 
@@ -53,37 +56,66 @@ function resolve(manifest: ConnectorManifest, path: string): URL {
   return url;
 }
 
+// postJson reports every failure as "not sent", so it must never reach an endpoint that changes anything.
+function isQueryPath(manifest: ConnectorManifest, path: string): boolean {
+  const parts = path.split('/');
+  return (manifest.queryPaths ?? []).some(pattern => {
+    const expected = pattern.split('/');
+    return expected.length === parts.length && expected.every((part, i) => (part === '*' ? parts[i] !== '' : part === parts[i]));
+  });
+}
+
+async function bodyKind(
+  errorKind: NonNullable<ConnectorManifest['errorKind']>,
+  response: Response
+): Promise<ConnectorErrorKind | undefined> {
+  try {
+    return errorKind(response.status, await readJson(response));
+  } catch {
+    return undefined;
+  }
+}
+
 async function readJson(response: Response): Promise<unknown> {
   const declared = Number(response.headers.get('content-length') ?? '0');
-  if (declared > CONNECTOR_RESPONSE_BYTES) throw fail('unavailable');
-  if (!/json/iu.test(response.headers.get('content-type') ?? '')) throw fail('unavailable');
+  if (declared > CONNECTOR_RESPONSE_BYTES) throw connectorFailure('unavailable');
+  if (!/json/iu.test(response.headers.get('content-type') ?? '')) throw connectorFailure('unavailable');
   const bytes = await response.arrayBuffer();
-  if (bytes.byteLength > CONNECTOR_RESPONSE_BYTES) throw fail('unavailable');
+  if (bytes.byteLength > CONNECTOR_RESPONSE_BYTES) throw connectorFailure('unavailable');
   try {
     return JSON.parse(new TextDecoder().decode(bytes));
   } catch {
-    throw fail('unavailable');
+    throw connectorFailure('unavailable');
   }
 }
 
 /**
  * The only network access a plugin gets. The token is added here and never handed to plugin code; requests stay on
- * the manifest's origin and redirects are not followed, so the token cannot be sent anywhere else.
+ * the manifest's origin and redirects are not followed, so the token cannot be sent anywhere else. Without a token
+ * (an app-credentials exchange) nothing is attached.
  */
-export function createConnectorHttp(manifest: ConnectorManifest, token: string, fetcher: ConnectorFetch): ConnectorWriteHttp {
+export function createConnectorHttp(
+  manifest: ConnectorManifest,
+  token: string | undefined,
+  fetcher: ConnectorFetch
+): ConnectorWriteHttp {
   if (new URL(manifest.apiBase).protocol !== 'https:') throw new Error(`连接器 ${manifest.id} 的地址必须是 https`);
   const placement = manifest.auth.placement;
+  const fixed = Object.entries(manifest.headers ?? {});
+  const tokenHeader = placement.kind === 'header' ? placement.name.toLowerCase() : undefined;
+  const reserved = fixed.find(([name]) => RESERVED_HEADERS.has(name.toLowerCase()) || name.toLowerCase() === tokenHeader);
+  if (reserved) throw new Error(`连接器 ${manifest.id} 不能设置请求头 ${reserved[0]}`);
 
-  async function request(method: string, path: string, query: Record<string, QueryValue>, body?: string) {
+  async function request(method: string, path: string, query: Record<string, QueryValue>, body?: string, write = method !== 'GET') {
     const url = resolve(manifest, path);
     for (const [key, value] of Object.entries(query)) {
       if (value !== undefined) url.searchParams.set(key, String(value));
     }
     const headers = new Headers({ accept: 'application/json', 'user-agent': 'Dailybot' });
-    if (placement.kind === 'header') headers.set(placement.name, `${placement.prefix}${token}`);
-    else url.searchParams.set(placement.name, token);
+    for (const [name, value] of fixed) headers.set(name, value);
+    if (token !== undefined && placement.kind === 'header') headers.set(placement.name, `${placement.prefix}${token}`);
+    else if (token !== undefined) url.searchParams.set(placement.name, token);
     if (body !== undefined) headers.set('content-type', 'application/json');
-    const write = method !== 'GET';
     let response: Response;
     try {
       response = await fetcher(url.toString(), {
@@ -95,7 +127,7 @@ export function createConnectorHttp(manifest: ConnectorManifest, token: string, 
       });
     } catch {
       // A write whose connection broke may still have been applied on the other side.
-      throw fail(write ? 'uncertain' : 'unavailable');
+      throw connectorFailure(write ? 'uncertain' : 'unavailable');
     }
     if (response.ok) {
       if (!write) return readJson(response);
@@ -103,17 +135,50 @@ export function createConnectorHttp(manifest: ConnectorManifest, token: string, 
       try {
         return await readJson(response);
       } catch {
-        throw fail('uncertain');
+        throw connectorFailure('uncertain');
       }
     }
-    const kind = STATUS_KINDS[response.status];
-    if (kind) throw fail(kind);
-    if (write && response.status >= 500) throw fail('uncertain');
-    throw fail('unavailable');
+    const claimed = manifest.errorKind && await bodyKind(manifest.errorKind, response);
+    // A 5xx write may have landed whatever its body says; only a rate limit is a definite refusal there.
+    const trusted = write && response.status >= 500 && claimed !== 'rate_limited' ? undefined : claimed;
+    const kind = trusted ?? STATUS_KINDS[response.status];
+    if (kind) throw connectorFailure(kind);
+    if (write && response.status >= 500) throw connectorFailure('uncertain');
+    throw connectorFailure('unavailable');
   }
 
   return {
     getJson: (path, query = {}) => request('GET', path, query),
-    sendJson: (method, path, body) => request(method, path, {}, JSON.stringify(body)),
+    postJson: async (path, body) => {
+      if (!isQueryPath(manifest, path)) throw new ConnectorError('invalid', '连接器请求的路径无效');
+      return request('POST', path, {}, JSON.stringify(body), false);
+    },
+    sendJson: (method, path, body, query = {}) => request(method, path, query, JSON.stringify(body)),
+  };
+}
+
+/**
+ * For app credentials: `token(fresh)` supplies the exchanged token. A read refused with 401 asks for a fresh token
+ * and goes once more; a write is never sent twice, so its 401 stands and the connection needs re-entry.
+ */
+export function createRefreshingHttp(
+  manifest: ConnectorManifest,
+  token: (fresh: boolean) => Promise<string>,
+  fetcher: ConnectorFetch
+): ConnectorWriteHttp {
+  async function read(call: (http: ConnectorWriteHttp) => Promise<unknown>): Promise<unknown> {
+    const current = await token(false);
+    try {
+      return await call(createConnectorHttp(manifest, current, fetcher));
+    } catch (error) {
+      if (!(error instanceof ConnectorError) || error.kind !== 'needs_reauth') throw error;
+      return call(createConnectorHttp(manifest, await token(true), fetcher));
+    }
+  }
+  return {
+    getJson: (path, query) => read(http => http.getJson(path, query)),
+    postJson: (path, body) => read(http => http.postJson(path, body)),
+    sendJson: async (method, path, body, query) =>
+      createConnectorHttp(manifest, await token(false), fetcher).sendJson(method, path, body, query),
   };
 }

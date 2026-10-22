@@ -27,6 +27,13 @@ const SAVED = '.deliverable-card [role="menuitem"]:has-text("已存入资料")';
 await d.waitForSelector(SAVED, { state: 'attached' });
 results.cardActions = await d.$eval('.deliverable-card .task-artifact-actions', (e) => e.textContent);
 await d.screenshot({ path: `${out}/result-library-saved-desktop-20261021.png` });
+// The keyboard steps over the disabled 已存入资料: from 下载文档 the next stop is the item after it.
+await d.click('.deliverable-card [aria-haspopup="menu"]');
+await d.locator('.deliverable-card .more-menu:not([hidden]) [role="menuitem"]', { hasText: '下载文档' }).focus();
+await d.keyboard.press('ArrowDown');
+results.afterDownload = await d.evaluate(() => document.activeElement?.textContent);
+await d.keyboard.press('Escape');
+const stepsOverDisabled = Boolean(results.afterDownload) && !/^(下载文档|已存入资料)/u.test(results.afterDownload);
 await d.click('.bot-heading');
 await d.click('.panel-group-heading:has(h3:has-text("资料")) .panel-more');
 await d.waitForSelector('.library-row:has-text("项目晨报")');
@@ -58,3 +65,4 @@ results.phone = {
 writeFileSync(`${out}/result-library-e2e-20261021.json`, JSON.stringify(results, null, 2));
 console.log(JSON.stringify(results, null, 1));
 await browser.close();
+if (!stepsOverDisabled) process.exit(1);
