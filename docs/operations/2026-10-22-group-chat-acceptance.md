@@ -103,6 +103,16 @@ DAILYBOT_E2E_COLOR_SCHEME=dark node scripts/e2e/e2e-sweep.mjs x <临时目录>  
 - `e2e-dialog-focus.mjs` 退出码 0。
 - 确认卡：[卡片待确认](../../outputs/group-chat-impl-20261022/card-pending-desktop.png)、[确认后](../../outputs/group-chat-impl-20261022/card-confirmed-desktop.png)——发出的消息标签是“你确认的交办”，卡片写“已在群里交给「研究助手」”。截图已刷新。
 
+### 第三轮：再次合并 `main`（38425ac）
+
+| 提交 | 内容 |
+| --- | --- |
+| `441f6b1` | 合并 `main`（飞书 / 企业微信 / 大圆 / Notion / IMAP 连接器、按链接授权、设置 → 权限、扫码登录、`useFocusRescue` 就近回退、`composing()` 的 Escape 防护、触屏回退、死代码清理）。保留 main 的钩子语义与“新建”菜单的决定；`FOCUS_FALLBACK` 不再导出，选中的群条目和助手条目一样直接写 `data-focus-fallback`；e2e-ia 的群规则排在 main 的“权限”规则之前 |
+| `dc86ef1` | 群输入框的按键收进 `composerKey()`：输入法组字时（`isComposing` 或 keyCode 229）Escape、Enter 都不处理，组字确认候选词不会关掉 @ 列表或发出消息；群对话框本来就用 `useModal(onEscape)`，已有同样的防护 |
+
+- `pnpm check --base main`（一次）：通过——代码规则、typecheck、Test Files 212 passed、Tests 2080 passed、构建。
+- 新数据目录的隔离宿主（slow-host，端口 4394，用完已停）：`e2e-ia.mjs`、`e2e-sweep.mjs`（浅色与深色）、`e2e-shortcuts.mjs`、`e2e-dialog-focus.mjs` 退出码都是 0；扫描无横向滚动、小字、文件框或控制台错误；群聊流程同上；确认卡截图重拍，标签仍是“你确认的交办”。受影响的截图（ia-*、sweep-group-*、新建菜单与对话框、深色群聊详情、确认卡）已刷新并看过：合并后左栏、群对话、群聊详情与新建菜单的样子没有变化，“新建助手”一项仍写“⌘N”。
+
 ## 三个问题（AGENTS.md「界面改动」）
 
 第二轮截图逐张看过：新建菜单里“新建助手”一项写“⌘N”、按钮本身只写“新建”，不重复入口；确认卡发出的消息与你打的字用不同标签区分（气泡样式相同，靠标签区分，是否另换样式留给用户看图决定）。以下是第一轮的答案，第二轮仍成立。
