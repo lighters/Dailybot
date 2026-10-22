@@ -29,6 +29,8 @@ import { ModelService } from '../models/service.js';
 import type { ModelHealth } from '../models/routing/health.js';
 import { WorkspaceService } from '../bots/workspace.js';
 import { fauxRoutineArgs } from '../routines/faux.js';
+import { MAIL_TRIGGER_FILTER_CHARACTERS } from '../routines/mail-trigger.js';
+import { MAIL_MAILBOX_CHARACTERS } from '../connectors/plugins/imap/read-tools.js';
 import { HandoffService } from '../tasks/handoff.js';
 import { MAX_DELEGATIONS, fauxDelegationArgs } from '../bots/delegation-intent.js';
 import { INSTRUCTION_LIMITS, decideAction, type GuardedAction } from '../bots/action-guard.js';
@@ -53,6 +55,8 @@ import { loopGuardHook } from './loop-guard.js';
 const simulatedReplyHead = (bot: string) => `（模拟回复）${bot}现在是模拟模式，没有调用真实模型，所以这不是真实结果。`;
 const SIMULATED_REPLY_NEXT =
   '连接一个模型后，我会真正处理这件事：读你给的资料、查需要的信息，给出带来源的结果。在左下角账户菜单 → 模型里连接。';
+const MAIL_TRIGGER_ARGUMENT =
+  '用户要“新邮件一到就…”时传它（新建或修改时都可以），不再传 schedule；条件都要满足。修改时传 schedule 表示改回按时间运行';
 
 function waitingForAnswer() {
   return { content: [{ type: 'text' as const, text: JSON.stringify({ rejected: true, reason: WAITING_FOR_ANSWER }) }] };
@@ -411,6 +415,18 @@ export class PiAdapter implements RuntimePort {
             Type.Object({ kind: Type.Literal('once'), at: Type.String() }),
           ])
         ),
+        trigger: Type.Optional(
+          Type.Object({
+            mailbox: Type.String({
+              minLength: 1, maxLength: MAIL_MAILBOX_CHARACTERS, description: '已授权给当前助手的邮箱文件夹名，例如 INBOX',
+            }),
+            to: Type.Optional(Type.String({
+              maxLength: MAIL_TRIGGER_FILTER_CHARACTERS, description: '收件人地址或 +标签（如 +minutes 只匹配 me+minutes@…）',
+            })),
+            from: Type.Optional(Type.String({ maxLength: MAIL_TRIGGER_FILTER_CHARACTERS, description: '发件人包含的文字' })),
+            subject: Type.Optional(Type.String({ maxLength: MAIL_TRIGGER_FILTER_CHARACTERS, description: '主题包含的文字' })),
+          }, { description: MAIL_TRIGGER_ARGUMENT }),
+        ),
         instruction: Type.String({
           ...INSTRUCTION_LIMITS,
           description: '逐字摘自本轮用户消息中要求此动作的原文',
@@ -422,7 +438,13 @@ export class PiAdapter implements RuntimePort {
         const task = tasks.get(runId);
         if (task.questionId && !task.routineResult) return waitingForAnswer();
         const guardedAction = `routine.${args.action}` as const;
-        const decision = decideAction(guardedAction, task.prompt, args.instruction);
+        const decided = decideAction(guardedAction, task.prompt, args.instruction);
+        const unready = decided.kind === 'reject' ? undefined : workspace.mailTriggerProblem(task.botId, args);
+        // Starting or stopping to watch a mailbox others write into is always shown on a card first, however explicit.
+        const mailChange = args.trigger !== undefined || workspace.leavesMail(task.botId, args);
+        const decision = unready
+          ? { kind: 'reject' as const, reason: unready }
+          : mailChange && decided.kind === 'execute' ? { kind: 'propose' as const } : decided;
         if (decision.kind === 'reject') {
           return {
             content: [
@@ -434,7 +456,7 @@ export class PiAdapter implements RuntimePort {
           };
         }
         if (decision.kind === 'propose') {
-          const summary = proposalSummary('manage_routine', args, bots.list());
+          const summary = proposalSummary('manage_routine', args, bots.list(), task.routineContext);
           const proposal = proposals.create({
             runId,
             taskId: task.taskId,

@@ -17,11 +17,22 @@ export interface MailTrigger {
 
 export const mailFolderName = (mailbox: string) => (mailbox.toUpperCase() === 'INBOX' ? '收件箱' : mailbox);
 
-export function describeMailTrigger(trigger: MailTrigger): string {
-  const filters = [
+type MailFilters = Pick<MailTrigger, 'to' | 'from' | 'subject'>;
+
+const mailFilters = (trigger: MailFilters): string[] =>
+  [
     trigger.to && `收件人 ${trigger.to}`,
     trigger.from && `发件人含“${trigger.from}”`,
     trigger.subject && `主题含“${trigger.subject}”`,
-  ].filter(Boolean);
+  ].filter((part): part is string => Boolean(part));
+
+export function describeMailTrigger(trigger: MailTrigger): string {
+  const filters = mailFilters(trigger);
   return `等邮件：${mailFolderName(trigger.mailbox)}${filters.length ? ` · ${filters.join(' · ')}` : ''}`;
+}
+
+/** The confirmation card's words for a plan that waits for mail (the model's arguments, before validation). */
+export function describeMailTriggerCard(trigger: MailFilters & { mailbox: string }): string {
+  const filters = mailFilters(trigger);
+  return `新邮件到达时 · 文件夹：${mailFolderName(trigger.mailbox)} · 条件：${filters.length ? filters.join('、') : '任何新邮件'}`;
 }

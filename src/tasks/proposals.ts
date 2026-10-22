@@ -10,6 +10,7 @@ import {
 import { ProductStore } from '../storage/product-store.js';
 import type { RoutineSchedule } from '../routines/schedule.js';
 import { describeSchedule } from '../routines/schedule.js';
+import { describeMailTriggerCard } from '../routines/mail-trigger.js';
 import type { BotService } from '../bots/service.js';
 import type { LibraryNote, WorkspaceService, RoutineArguments } from '../bots/workspace.js';
 import type { TaskService } from './service.js';
@@ -43,7 +44,9 @@ export type MemoryProposalResult =
 export function proposalSummary(
   tool: ActionProposal['tool'],
   args: Record<string, unknown>,
-  bots: BotDefinition[]
+  bots: BotDefinition[],
+  /** The plans the task read, so a card names the plan rather than its id. */
+  routines: readonly { id: string; name: string; trigger?: unknown }[] = []
 ): string {
   if (tool === 'create_bot') {
     const name = typeof args.name === 'string' ? args.name.trim() : '新 Bot';
@@ -56,13 +59,16 @@ export function proposalSummary(
       typeof args.name === 'string'
         ? args.name.trim()
         : typeof args.routineId === 'string'
-          ? args.routineId.trim()
+          ? routines.find(routine => routine.id === args.routineId)?.name ?? args.routineId.trim()
           : '未命名计划';
 
+    const mail = proposedMailTrigger(args.trigger);
     if (action === 'create') {
-      const scheduleDesc = args.schedule
-        ? describeSchedule(args.schedule as RoutineSchedule)
-        : '';
+      const scheduleDesc = mail
+        ? describeMailTriggerCard(mail)
+        : args.schedule
+          ? describeSchedule(args.schedule as RoutineSchedule)
+          : '';
       const until = (typeof args.until === 'string' && args.until ? ` · 截止 ${args.until}` : '') +
         (args.notifyOnlyOnChange === true ? ' · 有变化才提醒' : '') +
         (typeof args.skillName === 'string' && args.skillName.trim() ? ` · 按技能《${args.skillName.trim()}》` : '');
@@ -75,7 +81,11 @@ export function proposalSummary(
     if (action === 'delete') return `删除计划「${name}」`;
     if (action === 'update') {
       const skill = typeof args.skillName !== 'string' ? '' : args.skillName.trim() ? ` · 按技能《${args.skillName.trim()}》` : ' · 不再按技能';
-      return `修改计划「${name}」${skill}`;
+      const leavesMail = !mail && args.schedule !== undefined && routines.find(routine => routine.id === args.routineId)?.trigger;
+      const when = mail
+        ? ` · 改为${describeMailTriggerCard(mail)}`
+        : leavesMail ? ` · 改为按时间运行（不再等邮件）：${describeSchedule(args.schedule as RoutineSchedule)}` : '';
+      return `修改计划「${name}」${when}${skill}`;
     }
     if (action === 'list') return '查看例行任务';
     return `管理计划「${name}」`;
@@ -98,6 +108,23 @@ export function proposalSummary(
     return libraryDraftSummary(args.title, update);
   }
   return '待确认操作';
+}
+
+/** The folder and filters a card shows, as the model gave them; the workspace validates them on confirm. */
+function proposedMailTrigger(value: unknown): RoutineArguments['trigger'] {
+  if (!value || typeof value !== 'object') return undefined;
+  const { mailbox, to, from, subject } = value as Record<string, unknown>;
+  const optional = (field: unknown) => (typeof field === 'string' && field.trim() ? field.trim() : undefined);
+  const folder = optional(mailbox);
+  return folder ? { mailbox: folder, to: optional(to), from: optional(from), subject: optional(subject) } : undefined;
+}
+
+/** A card's stored trigger, narrowed as the card showed it; one that cannot be read fails the card, not the plan. */
+function confirmedMailTrigger(value: unknown): RoutineArguments['trigger'] {
+  if (value === undefined) return undefined;
+  const trigger = proposedMailTrigger(value);
+  if (!trigger) throw new AppError('邮件触发设置无效');
+  return trigger;
 }
 
 /** Cards made before G10 B1 hold one botId/objective; newer ones hold the delegations list. */
@@ -220,6 +247,7 @@ export class ProposalService {
           until: typeof proposal.args.until === 'string' ? proposal.args.until : undefined,
           notifyOnlyOnChange: typeof proposal.args.notifyOnlyOnChange === 'boolean' ? proposal.args.notifyOnlyOnChange : undefined,
           skillName: typeof proposal.args.skillName === 'string' ? proposal.args.skillName : undefined,
+          trigger: confirmedMailTrigger(proposal.args.trigger),
         },
         `proposal-routine:${proposal.proposalId}`
       );
