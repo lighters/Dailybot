@@ -168,6 +168,7 @@ export class SearchChain implements SearchProvider {
 
   async search(query: string, options: { limit: number; signal?: AbortSignal }): Promise<SearchHit[]> {
     this.syncUser();
+    const revision = this.userRevision;
     const usable = await this.usable();
     // The user's own key problem (rejected or out of quota) is the one thing the user can fix, so it wins over the
     // generic message when nothing else answers either.
@@ -180,6 +181,8 @@ export class SearchChain implements SearchProvider {
         return hits.slice(0, options.limit);
       } catch (error) {
         if (options.signal?.aborted) throw new AppError(FAILED, 502);
+        // The key was replaced while this search ran: its failure says nothing about the new key.
+        if (provider === 'user' && this.deps.user.revision() !== revision) continue;
         if (provider === 'user' && error instanceof AppError && USER_FIXABLE.includes(error.statusCode)) {
           userProblem = error;
         }

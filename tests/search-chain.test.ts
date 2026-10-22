@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -124,6 +124,26 @@ describe('SearchChain', () => {
     await user.disconnect();
     expect(searcher.failing()).toEqual([]);
     expect(searcher.lastOutcome()).toBeUndefined();
+  });
+
+  it("an old key's failure that lands after a reconnect does not cool down the new key", async () => {
+    const user = new WebSearchService(join(dir, 'search-credentials.json'), fetcher);
+    await user.connect('tavily', 'tv-key');
+    let failOld!: () => void;
+    overrides['api.tavily.com'] = () => new Promise(resolve => {
+      failOld = () => resolve(json({}, 401));
+    });
+    const searcher = chain(user);
+    const inFlight = searcher.search('q', { limit: 5 });
+    await vi.waitFor(() => expect(failOld).toBeDefined());
+    const release = failOld;
+    delete overrides['api.tavily.com'];
+    await user.connect('tavily', 'tv-key-2');
+    expect(searcher.failing()).toEqual([]);
+    release();
+    await inFlight;
+    expect(searcher.failing()).toEqual([]);
+    expect(searcher.lastOutcome()).toMatchObject({ state: 'ok', provider: 'exa' });
   });
 
   it("when everything fails, the user's key problem is the error so the user knows what to fix", async () => {
