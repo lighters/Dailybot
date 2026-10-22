@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { expect, test } from 'vitest';
 import { ProductStore } from '../src/storage/product-store.js';
 import type { TaskRecord } from '../src/contracts/domain.js';
+import { WORKER_MESSAGE_TIMEOUT_MS } from '../scripts/worker-deadline.js';
 
 type Boundary = { event: 'boundary'; stage: 'afterCancelIntent'; parentTaskId: string; childTaskId: string };
 type Evidence = {
@@ -28,7 +29,10 @@ function message<T extends Boundary | Evidence>(child: ChildProcess, event: T['e
     const received = (value: unknown) => { if (value && typeof value === 'object' && 'event' in value && value.event === event) { cleanup(); resolve(value as T); } };
     const failed = (error: Error) => { cleanup(); reject(error); };
     const exited = (code: number | null, signal: NodeJS.Signals | null) => failed(new Error(`Cancellation worker exited ${code ?? signal} before ${event}: ${stderr}`));
-    const timer = setTimeout(() => { child.kill('SIGKILL'); failed(new Error(`Cancellation recovery timed out waiting for ${event}: ${stderr}`)); }, 12000);
+    const timer = setTimeout(() => {
+      child.kill('SIGKILL');
+      failed(new Error(`Cancellation recovery timed out waiting for ${event}: ${stderr}`));
+    }, WORKER_MESSAGE_TIMEOUT_MS);
     child.stderr?.on('data', capture); child.on('message', received); child.once('error', failed); child.once('exit', exited);
   });
 }
@@ -92,4 +96,4 @@ test('SIGKILL after atomic family cancellation settles both original tasks witho
     for (const child of workers) if (child.exitCode === null && child.signalCode === null) { child.kill('SIGKILL'); await stopped(child); }
     await rm(dir, { recursive: true, force: true });
   }
-}, 40000);
+});

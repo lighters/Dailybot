@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
+import { WORKER_MESSAGE_TIMEOUT_MS } from './worker-deadline.js';
 
 function worker(mode: string, dir: string, stage: string) {
   return fork(fileURLToPath(new URL('./recovery-worker.ts', import.meta.url)), [mode, dir, stage], { execArgv: ['--import', 'tsx'], stdio: ['ignore', 'pipe', 'pipe', 'ipc'] });
@@ -11,7 +12,10 @@ function worker(mode: string, dir: string, stage: string) {
 async function message(child: ReturnType<typeof worker>, event: string): Promise<any> {
   return new Promise((resolve, reject) => {
     let stderr = ''; let received = false; child.stderr?.on('data', d => { stderr += d; });
-    const timer = setTimeout(() => { child.kill('SIGKILL'); reject(new Error(`Recovery worker timeout: ${stderr}`)); }, 15000);
+    const timer = setTimeout(() => {
+      child.kill('SIGKILL');
+      reject(new Error(`Recovery worker timeout: ${stderr}`));
+    }, WORKER_MESSAGE_TIMEOUT_MS);
     child.on('message', (m: any) => { if (m.event === event) { received = true; clearTimeout(timer); resolve(m); } });
     child.on('error', e => { clearTimeout(timer); reject(e); });
     child.on('exit', code => { clearTimeout(timer); if (!received) reject(new Error(`Recovery worker exited ${code} before ${event}: ${stderr}`)); });

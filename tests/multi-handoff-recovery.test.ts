@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { expect, test } from 'vitest';
 import { ProductStore } from '../src/storage/product-store.js';
 import type { TaskRecord } from '../src/contracts/domain.js';
+import { WORKER_MESSAGE_TIMEOUT_MS } from '../scripts/worker-deadline.js';
 
 type Boundary = { event: 'boundary'; parentTaskId: string; childTaskIds: string[] };
 type Evidence = {
@@ -50,7 +51,7 @@ function message<T extends Boundary | Evidence>(child: ChildProcess, event: T['e
       cleanup();
       child.kill('SIGKILL');
       reject(new Error(`Timed out waiting for ${event}: ${stderr}`));
-    }, 15000);
+    }, WORKER_MESSAGE_TIMEOUT_MS);
     child.stderr?.on('data', capture);
     child.on('message', received);
     child.once('exit', exited);
@@ -97,4 +98,4 @@ test('第二个助手交办后强杀宿主，恢复时沿用两个原任务，�
     for (const child of workers) if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL');
     await rm(dir, { recursive: true, force: true });
   }
-}, 40000);
+});

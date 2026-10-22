@@ -6,10 +6,9 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import type { TaskRecord } from '../src/contracts/domain.js';
 import type { UserQuestion } from '../src/contracts/questions.js';
+import { WORKER_MESSAGE_TIMEOUT_MS } from '../scripts/worker-deadline.js';
 
 const WORKER = fileURLToPath(new URL('../scripts/question-recovery-worker.ts', import.meta.url));
-const WORKER_TIMEOUT_MS = 20_000;
-const TEST_TIMEOUT_MS = 45_000;
 
 let dir: string;
 const children: ChildProcess[] = [];
@@ -35,7 +34,7 @@ function nextMessage<T extends { event: string }>(child: ChildProcess, event: T[
     child.stderr?.on('data', (chunk: Buffer) => {
       stderr += chunk.toString();
     });
-    const timer = setTimeout(() => reject(new Error(`worker timeout waiting for ${event}: ${stderr}`)), WORKER_TIMEOUT_MS);
+    const timer = setTimeout(() => reject(new Error(`worker timeout waiting for ${event}: ${stderr}`)), WORKER_MESSAGE_TIMEOUT_MS);
     child.on('message', (message: T) => {
       if (message.event !== event) return;
       clearTimeout(timer);
@@ -60,4 +59,4 @@ test('SIGKILL after the card is saved but before the tool result: the replay lan
   expect(recovered.task.questionId).toBe(recovered.cards[0].questionId);
   expect(recovered.task.status).toBe('succeeded');
   expect(JSON.parse(recovered.toolResult)).toEqual({ asked: true, questionId: recovered.cards[0].questionId });
-}, TEST_TIMEOUT_MS);
+});

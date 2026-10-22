@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import { migrateProductStore, productMigrations } from '../src/storage/migrations.js';
 import { ProductStore } from '../src/storage/product-store.js';
+import { WORKER_MESSAGE_TIMEOUT_MS } from '../scripts/worker-deadline.js';
 
 let dir: string;
 let dbPath: string;
@@ -165,7 +166,7 @@ test(
       const timer = setTimeout(() => {
         child.kill('SIGKILL');
         reject(new Error('Migration worker timeout waiting for in-step'));
-      }, 15000);
+      }, WORKER_MESSAGE_TIMEOUT_MS);
 
       child.on('message', (msg: unknown) => {
         if (typeof msg === 'object' && msg !== null && 'event' in msg && msg.event === 'in-step') {
