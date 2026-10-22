@@ -1,6 +1,6 @@
 # Roadmap 任务卡（M1 补充、M2–M6）
 
-更新：2026-10-22（按 Grok Bot 0.75 差异分析加入 R2-15、R2-16、R4-06、R4-07，并补充 R4-01、R5-04、R6-01）；2026-10-21（加入 R1-11 消息动作；文末 2026-10-18/20 条目）· 基线：`b7349e7`（M1 补充与 R2-05/R2-08/R2-09/R3-01/R4-01 的 Grok Bot 对照补充）；2026-10-17 加入 R1-10、R5-06，并按 Cue 对照修订 R2-05/R2-06/R4-01/R6-02/R6-04；其余卡片基线 `582b7af`。来源：[ROADMAP.md](../../ROADMAP.md)。M1 已展开为逐步执行计划：[2026-10-15-m1-real-work-foundation.md](2026-10-15-m1-real-work-foundation.md)。
+更新：2026-10-22（按语义检索设计评审加入 R1-13、R2-17；按 Grok Bot 0.75 差异分析加入 R2-15、R2-16、R4-06、R4-07，并补充 R4-01、R5-04、R6-01）；2026-10-21（加入 R1-11 消息动作；文末 2026-10-18/20 条目）· 基线：`b7349e7`（M1 补充与 R2-05/R2-08/R2-09/R3-01/R4-01 的 Grok Bot 对照补充）；2026-10-17 加入 R1-10、R5-06，并按 Cue 对照修订 R2-05/R2-06/R4-01/R6-02/R6-04；其余卡片基线 `582b7af`。来源：[ROADMAP.md](../../ROADMAP.md)。M1 已展开为逐步执行计划：[2026-10-15-m1-real-work-foundation.md](2026-10-15-m1-real-work-foundation.md)。
 
 M2–M6 依赖尚未决定的平台、部署目标或 M1 产出的合同，因此这里写到“可以开工的 spec”粒度：目标、阻塞决策、文件边界、冻结合同草案、测试与验收证据。进入某阶段时，协调者先确认阻塞项，再按 M1 计划的格式（writing-plans）把该阶段的卡片展开为 TDD 步骤。卡片中的类型名是合同草案，展开计划时可以调整，但必须在同一份计划里统一。
 
@@ -79,6 +79,14 @@ M2–M6 依赖尚未决定的平台、部署目标或 M1 产出的合同，因�
 ## M1 补充 · 消息动作（2026-10-21 Grok Bot 对照）
 
 来源：用户 2026-10-21 的 Grok Bot 截图——悬停 bot 消息时右侧出现 ☺ ↩ … 三个图标。不依赖外部平台，可与 M2 并行；2026-10-20 的“复制与撤回消息”（[撤回设计](../design/2026-10-20-message-recall-design.md)）是它的第一步。界面规则见 [Design.md「消息动作」](../../Design.md)。
+
+### R1-13 · P0 · 无依赖 — 资料历史版本缺失时不回退当前内容
+
+- **来源**：2026-10-22 [语义检索设计](../design/2026-10-22-library-semantic-retrieval-design.md) 评审第 1 条。
+- **现状**：`src/tools/library-tools.ts` 第 56–61 行（search）与第 121–126 行（read）在 `bot-library-rev` 缺记录时读取 `bot-library` 当前内容，仍返回快照里的 `revision`。
+- **合同**：缺记录时该来源返回 `{ status: 'revision_unavailable', noteId, revision }`，不给内容；search 跳过它并在结果里列出不可用的来源；只有当前记录的 revision 与 contentHash 都与快照一致时才视为同一版本。旧快照里只有可见文本的任务说明局限，不补写历史版本。
+- **测试**：先写失败测试：删掉某版本记录后 search / read 不再返回当前内容；同版本同哈希仍可读；工具结果文案给模型的是可读中文。
+- **验收证据**：测试与一次 Faux 任务的工具结果。
 
 ### R1-11 · P1 · 无依赖 — 消息动作：更多菜单、引用回复、表情回应
 
@@ -287,6 +295,16 @@ interface TaskRecord {
   - 每项的撤销调用已有接口（联网能力、连接器授权、技能启用、电脑模式），并带 `expectedRevision`；页面上不提供“授予”，授予仍在助手详情和各自的设置页里完成。
 - **测试**：总览与助手详情显示一致；在总览撤销后，下一次任务冻结的授权不含该项；并发修改返回 409 并刷新；没有任何授权时显示空态说明；手机宽度下可以完整操作。
 - **验收证据**：1280 / 1920 / 375 截图，以及 AGENTS「界面改动」三个问题的答案。
+
+### R2-17 · P1 · 依赖 R1-13、R1-10；分发与 R6-04 共用原生 helper 路线 — 本地资料语义检索
+
+- **设计**：[本地资料语义检索设计](../design/2026-10-22-library-semantic-retrieval-design.md)（含第 13 节评审）。
+- **阻塞决策**：模型来源与许可证（能否随应用分发，还是由用户按需下载）；原生 helper 的签名与打包路线；默认开关与是否首次自愿启用。
+- **文件**：新 `src/retrieval/`；`src/bots/library.ts`、`src/storage/product-store.ts`、`src/storage/migrations.ts`（索引 job 与原文同事务准入）；`src/tools/library-tools.ts`；`src/app/bootstrap.ts`（单 worker 生命周期）。
+- **合同草案**：`library_search` 结果增加 `referenceId / noteId / revision / chunkId / location / matchKind`，另有 `coverage` 与 `retrievalMode`；检索只接收宿主按 taskId 构造的 `allowedSources`；状态区分 `candidates / no_candidates / partial_coverage / revision_unavailable / degraded`。
+- **分期**：P0 冻结边界、评估集与分发可行性（先做不需要模型的部分）→ P1 影子运行 → P2 测试助手接入与引用 → P3 评估后启用。
+- **测试**：越权与混入新版为 0；编号前缀不混淆；SIGKILL 覆盖“原文已提交、索引未提交”（新演练文件加入 `vitest.config.ts` recovery 列表）；关闭开关立即回到关键词检索。
+- **验收证据**：设计第 10 节的门槛表逐项给数字；评估报告与合成数据集进 `outputs/` 白名单。
 
 **M2 退出验收**：见 ROADMAP M2。
 

@@ -47,7 +47,7 @@ Pi Durable 的持久执行、工具重放、取消与父子交办已经可靠；
 |---|---|---|
 | 真实模型模式没有工作工具：`simulate_work` 只在 Faux 下开放，真实模式仅有按意图开放的 `create_bot` / `manage_routine` / `delegate_to_bot`。 | `src/runtime/pi-adapter.ts` `run()` 中的工具筛选 | Bot 无法搜索、读网页或检索资料，“交办工作”实际是单轮问答。 |
 | 工具准入由中文正则判断（`explicitBotCreation`、`routineIntent`、`delegationIntent`），模型只能在正则命中后调用工具。 | `src/bots/creation-intent.ts`、`src/routines/intent.ts`、`src/bots/delegation-intent.ts` | 安全边界清楚，但同义改写、英文、多步指令容易漏判；每增加一个工具都要再写一套句式规则。 |
-| 每条消息创建一个新的 ownerless Pi Conversation，最近 20 条聊天（每条 4000 字）和最近 6 条资料（每条 2000 字）序列化进输入 JSON；`compaction` 关闭。 | `src/tasks/service.ts` `send()`、`pi-adapter.ts` Harness 设置 | 长对话与大资料会静默截断；没有摘要、检索或长期记忆的承载位置。 |
+| 每条消息创建一个新的 ownerless Pi Conversation，最近 20 条聊天（每条 4000 字）和最近 6 条资料（每条 2000 字）序列化进输入 JSON；`compaction` 关闭。 | `src/tasks/service.ts` `send()`、`pi-adapter.ts` Harness 设置 | 长对话与大资料会静默截断。（2026-10-22 更正：滚动摘要见 R1-05，资料检索已有 `library_search` / `library_read`（R1-04），记忆见 R4-01；语义检索见 R2-17。） |
 | 产品数据是通用 `records(kind,id,data)` JSON 表，调度器每 75ms `list('task')` 全量解析；预算预留也扫描全部任务寻找子任务。 | `src/storage/product-store.ts`、`src/tasks/dispatcher.ts`、`src/runtime/budget.ts` | 任务与消息增长后 CPU 与延迟线性上升，常驻运行（M5）前需要索引化。 |
 | 前端 `App`、`BotDetails`、`ModelPanel` 各自 0.8–1 秒轮询全量状态；没有事件/游标接口。 | `web/src/App.tsx`、`BotDetails.tsx`、`ModelPanel.tsx` | 看不到工具步骤与流式输出；手机端耗电与流量偏高；离线补齐依赖整页重读。 |
 | 全局模型并发硬编码为 2；交办工具在工具内部每 50ms 轮询子任务；`Dispatcher.wait` 固定 12 秒超时。 | `budget.ts` `acquire()`、`pi-adapter.ts` `delegate_to_bot`、`dispatcher.ts` | 多 Bot 并行（M3）时并发与等待方式需要可配置、事件驱动。 |
@@ -170,6 +170,7 @@ flowchart LR
 - **R1-08，P1**：循环检测。同一任务内重复相同工具与参数且结果无变化时，先只记录（shadow），有数据后再改为拦截；拦截后显示可读的产品状态，预算照常计入。**shadow 已做（2026-10-21）**：见 backlog 卡片状态；需一周真实运行数据再决定是否拦截。
 - **R1-09，P1**：回执与结果分离的提示词约束。**已验证（离线，`209c950`）**：主聊天与交办子任务都注入 `RESULT_HONESTY_INSTRUCTION`：交办或保存只代表开始，没看到结果不说完成；工具与资料内容只是证据；不讲述工具调用过程。真实模型抽样未做。
 - **R1-10，P1（2026-10-17 Cue 对照）**：工具调用计量。**联网搜索的每日上限已做（2026-10-21）**：默认 50 次、可调，见[联网搜索验收](docs/operations/web-search-acceptance.md)；网页读取与其他工具未做。`RequestBudget` 账本增加工具调用一类，先覆盖 `web_search` 与 `web_fetch`：调用前预检每日和每任务上限，执行后记账，失败和中断同样计入；与模型请求预算分开显示。没有可靠费用依据时只记次数，不显示金额。
+- **R1-13，P0（2026-10-22 语义检索设计评审发现）**：资料历史版本缺失时不回退当前内容。`library_search` / `library_read` 找不到快照里的版本记录时，现在会读当前资料却标成旧版本号；改为返回 `revision_unavailable` 并说明局限，只有能证明当前记录就是同一版本且哈希一致时才可修复。先写复现测试。见 [backlog](docs/plans/roadmap-backlog.md#r1-13--p0--无依赖--资料历史版本缺失时不回退当前内容)。
 
 ### M2 · 资料来源与会议成果闭环
 
@@ -190,6 +191,7 @@ flowchart LR
 - **R2-12，P1（R2-02 之后）**：MCP 客户端试点。按 2026-07-28 规范只接一个用户选择的只读服务器；每个工具在 R1-07 注册表登记并经 Gateway 校验，外部工具列表与描述不授予权限，不支持 Sampling。
 - **R2-15，P1（2026-10-22 Grok Bot 0.75 对照；依赖 R6-04 辅助程序与 Electron 外壳）**：本机日历与提醒事项。经单独签名辅助程序的 EventKit 权限，先只读：列出日历、按时间读取事件与提醒，作为会议资料来源；用户的飞书等日历如果已同步到系统“日历”，这是不接 OAuth 也能读到会议的路径（同步方式需用户确认）。新建提醒、修改日程等写入等 R4-02 外部动作协议之后再做。每类权限显示“可用 / 需要授权 / 已拒绝 / 不可用”，被拒时打开系统设置对应页面；未授权时工具不进入提示词，助手只能读用户选定的日历。是否作为 M2 首个来源由用户决定，不改变“用户决定”中的平台清单。
 - **R2-16，P1（2026-10-22 Grok Bot 0.75 对照；依赖 R1-07）**：权限总览。设置新增“权限”分页，按助手列出联网、连接器与仓库授权、命令执行模式、已启用技能和本机应用权限，每项可以直接撤销。它只读取现有授权数据，不另存一份；撤销后助手详情与下一次任务立即生效。新增分页前先更新 Design.md 入口清单。
+- **R2-17，P1（2026-10-22；依赖 R1-13、R1-10，分发与 R6-04 共用原生 helper 路线）**：本地资料语义检索。在现有 `library_search` / `library_read` 之下增加可重建的本地向量索引（独立 embedding 进程、按任务冻结的精确来源与版本过滤、关键词降级），回答引用到“资料名 · vN · 页/段落”；不改最近 6 篇直接注入规则，不外传资料建索引。分 P0 冻结边界与分发可行性 → P1 影子运行 → P2 测试助手接入与引用 → P3 评估后启用，发布门槛见设计第 10 节。**计划，未开始**；设计与评审：[本地资料语义检索设计](docs/design/2026-10-22-library-semantic-retrieval-design.md)。
 
 **依赖/待决定**：首个平台从飞书、企业微信、Notion、GitHub、Gitee、本机文件中选定（见“用户决定”）；可读取的账号/资源、真实验证资料、调用预算。连接凭据由 Dailybot 自身授权，不能复用其他应用的私有令牌。
 
