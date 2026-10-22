@@ -185,6 +185,7 @@ const sendMessage: ConnectorWriteTool<typeof sendParameters, { process: Connecto
   label: '发送企业微信消息',
   description: '以企业微信机器人身份向一个已授权的会话发送 Markdown 消息；企业微信只允许发给机器人最近有往来的会话。',
   effect: 'external_send',
+  editable: 'text',
   parameters: sendParameters,
   preview: args => ({ target: args.chat, title: '发送企业微信消息', body: args.text }),
   async send(args, { process: program, repo }) {

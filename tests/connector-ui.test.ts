@@ -252,4 +252,23 @@ describe('connector write card', () => {
     const failed = render({ ...card, status: 'failed', error: '令牌没有这项权限，或仓库不允许访问' });
     expect(failed).toContain('令牌没有这项权限');
   });
+
+  it('offers 编辑 only on a card whose connector lets the body be edited; older cards stay as they were', () => {
+    const editable = render({ ...card, args: { ...card.args, edit: { minLength: 1, maxLength: 20000 } } });
+    expect(editable).toMatch(/确认发送<\/button><button[^>]*>编辑<\/button><button[^>]*>取消<\/button>/u);
+    expect(render(card)).not.toContain('>编辑<');
+  });
+
+  it('after an edited send says so and marks the changed lines against the draft', () => {
+    const html = render({
+      ...card, status: 'confirmed', actionId: 'a1',
+      edit: { draftText: '已在 1.4.2 修复\n请验证', finalText: '已在 1.4.3 修复\n请验证' },
+      result: { summary: '已按你的修改发送：GitHub · acme/widgets #12：评论 #12', url: 'https://github.com/acme/widgets/issues/12' },
+    });
+    expect(html).toContain('已按你的修改发送');
+    expect(html).toContain('与助手的草稿相比');
+    expect(html).toMatch(/proposal-diff-line removed"><span class="visually-hidden">删除：<\/span>已在 1\.4\.2 修复/u);
+    expect(html).toMatch(/proposal-diff-line added"><span class="visually-hidden">新增：<\/span>已在 1\.4\.3 修复/u);
+    expect(html).toContain('<div class="proposal-diff-line same">请验证</div>');
+  });
 });

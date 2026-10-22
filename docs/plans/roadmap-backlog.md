@@ -468,6 +468,8 @@ interface ExecutionAttempt { attemptId; actionId; startedAt; finishedAt?; receip
 
 来自 [2026-10-23 产品更新调研](../research/2026-10-23-product-updates.md)。
 
+- **状态（2026-10-23）**：已在分支 `feat/card-expiry` 实现并通过完整检查与 e2e，**暂不合入**：现在所有会生成确认卡的工具都只在用户自己的聊天里可用，计划、交办都产生不了确认卡，合入后这项设置不会起任何作用（AGENTS.md：不提供没有实际作用的控件）。等计划或触发器可以产生确认卡时（R2-19 之后），先请审阅再合入；默认 60 分钟仍待用户决定。
+
 - **来源**：本调研 §1.1（Grok 文档：无人在场时产生的审批约 10 分钟过期）。
 - **目标**：计划、触发器或交办子任务在用户不在场时产生的确认卡，超过 `UNATTENDED_CONFIRM_TTL_MS` 未处理就失效，绝不在过期后发送；用户当面发起的卡不受影响。
 - **阻塞决策**：时长（Grok 为约 10 分钟；Dailybot 依赖 Mac 通知把用户叫回来，可以更长，需要用户定）。
@@ -487,6 +489,7 @@ interface ExecutionAttempt { attemptId; actionId; startedAt; finishedAt?; receip
 - **合同草案**：`POST /api/proposals/:id/confirm` 接受可选的 `editedText`（与原参数同一长度上限常量）；意图里同时保存 `draftText` 与 `finalText`，读回核对用 `finalText`；改过的卡在聊天里显示“已按你的修改发送”。模型的后续上下文里带上最终发送的文字，标明来自用户修改。
 - **测试**：改后发送的内容等于改后的文字；超长被拒；结果不确定时读回按改后的文字核对；未改时行为与现在一致。
 - **验收证据**：模拟服务上收到的正文；1280 / 375 两个宽度的截图。
+- **状态**：离线已验证（2026-10-23，演示连接器 + 假服务 / Faux / 浏览器），见[先改再发验收](../operations/2026-10-23-edit-before-send-acceptance.md)。与草案的差异：可改参数由写入工具的 `editable` 声明，上限读该参数自己的 schema；改动保存在外部动作（`draftText` / `finalText`）和提议卡（`edit`）上；对比按行。真实连接器未验收。
 
 ---
 
