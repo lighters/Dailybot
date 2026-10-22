@@ -157,7 +157,8 @@ async function callMcpTool(
     // Requests and notifications from the server carry a method; only responses to our two ids matter.
     if ('method' in message) return;
     if (message.error !== undefined) return refuse(failed('invalid'));
-    if (message.id === MCP_INITIALIZE_ID) {
+    // A second initialize answer (a buggy or replaying server) must not send the call again: for a write, twice.
+    if (message.id === MCP_INITIALIZE_ID && !called) {
       session.send(`${JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' })}\n`);
       const call = { jsonrpc: '2.0', id: MCP_CALL_ID, method: 'tools/call', params: { name: tool, arguments: input } };
       called = true;

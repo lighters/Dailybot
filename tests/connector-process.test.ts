@@ -117,6 +117,12 @@ describe('connector process', () => {
     expect((await failure(program.callMcpTool([PROGRAM, 'mcp'], 'refuse', {}))).kind).toBe('invalid');
   });
 
+  it('an MCP write is sent once even when the server answers initialize twice', async () => {
+    const calls = join(dir, 'calls.log');
+    await createConnectorProcess(target()).callMcpToolOnce([PROGRAM, 'mcp', calls], 'send_message', { chat: 'c1' });
+    expect(await readFile(calls, 'utf8')).toBe('send_message\n');
+  });
+
   it('an MCP write that errors after the call was sent is uncertain; one that never started is unavailable', async () => {
     const program = createConnectorProcess(target());
     const sent = await program.callMcpToolOnce([PROGRAM, 'mcp'], 'send_message', { chat: 'c1' });
