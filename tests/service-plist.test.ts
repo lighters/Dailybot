@@ -30,6 +30,13 @@ test('servicePaths places files under the given home', () => {
   expect(paths.stderrLog).toBe('/Users/a/Library/Logs/Dailybot/host.err.log');
 });
 
+test('an acceptance label gets its own definition file and Label', () => {
+  const label = 'com.dailybot.host.acceptance';
+  expect(servicePaths('/Users/a', label).plist).toBe(`/Users/a/Library/LaunchAgents/${label}.plist`);
+  expect(buildPlist(config(), label)).toContain(`<key>Label</key>\n  <string>${label}</string>`);
+  expect(buildPlist(config())).toContain('<key>Label</key>\n  <string>com.dailybot.host</string>');
+});
+
 test('plist matches snapshot for local-only install', () => {
   expect(buildPlist(config())).toMatchSnapshot();
 });

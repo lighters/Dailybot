@@ -37,6 +37,10 @@ describe('notification states', () => {
     expect(clientLine(undefined).text).toContain('结果在聊天里显示为未读');
     expect(clientLine({ permission: 'denied', connected: true }).text).toContain('只会在聊天里显示为未读');
     expect(clientLine({ permission: 'granted', connected: true })).toMatchObject({ warn: false });
+    expect(clientLine({ permission: 'unknown', connected: true })).toEqual({
+      text: '客户端读不到 macOS 的通知权限。计划结果会交给系统弹出；如果一直没看到通知，请在系统设置里检查 Dailybot 的通知。',
+      warn: false,
+    });
   });
 
   it('shows the plan card with its last delivery', () => {
@@ -165,6 +169,14 @@ describe('notification settings', () => {
     expect(html).toContain('系统通知已关闭');
     expect(html).toContain('href="dailybot-client://notification-settings"');
     expect(html).toContain('还没有通知');
+  });
+
+  it('offers the system settings when the client cannot read the permission', () => {
+    const html = renderToStaticMarkup(createElement(NotificationSettingsView, {
+      ...base, status: { client: { permission: 'unknown', connected: true }, recent: [] },
+    }));
+    expect(html).toContain('客户端读不到 macOS 的通知权限');
+    expect(html).toContain('href="dailybot-client://notification-settings"');
   });
 
   it('in a browser explains that only the Mac client shows notifications and offers no client link', () => {

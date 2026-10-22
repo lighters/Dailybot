@@ -211,7 +211,8 @@ flowchart LR
 - **R5-03，P0**：数据库备份/恢复演练、升级迁移、版本回滚、关闭/排空与健康检查；不复制活动 SQLite 主文件作为完整备份。
 - **R5-04，P1 / M5b**：基于 R1-02 事件流的可重连进度/结果推送与去重通知；客户端断网重连补齐状态，安静计划无变化时不反复通知。先接一个明确选定的渠道；外部通知不作为本机后台服务的退出条件。
 - **R5-05，P1 / M5b**：实体手机验收，验证后台返回、重复点击、网络切换、配对撤销、Routine 结果和下载。先验证实际选定的访问范围，再按需要考虑 PWA/原生客户端。
-- **R5-06，P1 / M5a**：macOS 桌面端应用，依赖 R5-01 与 R5-03。外壳在 Tauri 2 与 Electron 中选型，结论写成决策记录，同时决定 R6-04 的桌面外壳。应用只托管 R5-01 的 launchd 宿主（安装、启停、健康状态），不另起宿主，也不直接打开数据库；正式数据目录固定为 `~/Library/Application Support/Dailybot/`，开发目录 `.dailybot/` 只在用户选择后复制导入。窗口复用现有 Web 界面；菜单栏显示宿主状态、待处理事项和运行中的任务；本机通知基于事件流，按游标去重。自动更新先备份再迁移，失败可以回滚。用开发者 ID 签名并公证后以 DMG 分发，不上 Mac App Store，也不申请 R6-04 才需要的系统权限。关闭窗口或退出应用都不影响 Routine 运行。 **状态：第一阶段已实现，待真实验收**（Tauri 2 外壳、ad-hoc 签名的 DMG、带快照回退的自动更新与每日 `pnpm release`；不含公证与通知事件流；设计：[桌面客户端与每日发布设计](docs/design/2026-10-19-desktop-client-release-design.md)，操作：[runbook 桌面客户端与发布](docs/operations/runbook.md#桌面客户端)；验收：安装、更新与回退已通过，令牌异常、强杀恢复与退出后 Routine 未验证，见[验收记录](docs/operations/desktop-client-acceptance.md)）。
+- **R5-06，P1 / M5a**：macOS 桌面端应用，依赖 R5-01 与 R5-03。外壳在 Tauri 2 与 Electron 中选型，结论写成决策记录，同时决定 R6-04 的桌面外壳。应用只托管 R5-01 的 launchd 宿主（安装、启停、健康状态），不另起宿主，也不直接打开数据库；正式数据目录固定为 `~/Library/Application Support/Dailybot/`，开发目录 `.dailybot/` 只在用户选择后复制导入。窗口复用现有 Web 界面；菜单栏显示宿主状态、待处理事项和运行中的任务；本机通知基于事件流，按游标去重。自动更新先备份再迁移，失败可以回滚。用开发者 ID 签名并公证后以 DMG 分发，不上 Mac App Store，也不申请 R6-04 才需要的系统权限。关闭窗口或退出应用都不影响 Routine 运行。 **状态：第一阶段已实现，待真实验收**（Tauri 2 外壳、ad-hoc 签名的 DMG、带快照回退的自动更新与每日 `pnpm release`；不含公证与通知事件流；设计：[桌面客户端与每日发布设计](docs/design/2026-10-19-desktop-client-release-design.md)，操作：[runbook 桌面客户端与发布](docs/operations/runbook.md#桌面客户端)；验收：安装、更新与回退已通过，令牌异常、强杀恢复与退出后 Routine 未验证，见[验收记录](docs/operations/desktop-client-acceptance.md)）。**外壳改为 Electron（2026-10-21，分支 `main-gtt5m8`，未合入）**：Electron 44 + electron-builder + electron-updater，自签证书签名，已装 Tauri 版经迁移桥在应用内升级；探针与发布构建已在 Mac 上通过，端到端验收进行中（设计：[Electron 外壳设计](docs/design/2026-10-21-electron-shell-design.md)，验收：[electron-shell-acceptance](docs/operations/electron-shell-acceptance.md)）。
+- **R5-06a，P2，计划**：2026-11-04 之后删除 Tauri 迁移桥（`latest.json`、`Dailybot.app.tar.gz` 与 `.sig` 的生成、`@tauri-apps/cli` 依赖、minisign 私钥的前置检查），单独一个 `chore` 提交；仍停在 Tauri 版的客户端改为手动安装 `.dmg`。
 - **R5-07，P1 / M5a（2026-10-20 调研）**：执行位置与错过行为说明。**第一步已做（2026-10-20）**：例行任务列表下方与计划表单写明在这台电脑执行、睡眠/关机/未运行时不执行、错过只补跑一次；Computer 页与“上一次结果”尚未加。计划卡片、计划表单与 Computer 页写明“在这台电脑上的 Dailybot 运行；电脑睡眠或 Dailybot 未运行时不执行，恢复后错过的只补跑一次”，并显示下一次执行时间与上一次结果。
 
 **依赖/待决定**：M5a 确定本机安装方式与备份位置；R5-06 另需确定外壳技术与 Apple 开发者账号（没有账号时只交付未签名的本地构建，并注明限制）；M5b 再确定独立机器/区域、域名与访问方式、通知目标及预算。部署、账号开放和外部通知分别按具体授权执行。
@@ -223,6 +224,8 @@ flowchart LR
 ### M6 · 共享 Computer 与工作流学习
 
 **用户体验**：用户在受控电脑环境登录应用，Bot 依授权完成操作；可把一次示范转换成可检查、可版本化的流程，之后作为 Routine 执行。
+
+**完整设计入口（2026-10-21，未实施）**：[整合 Grok Bot 与 Cue 的完整电脑能力方案](docs/design/2026-10-21-computer-platform-design.md)。覆盖设备桥、多应用 GUI、文件/Shell/受控浏览器、脚本批处理、人工与远程接管、录制到 Skill/Routine，以及权限、恢复和发行。P0–P4 为分批实施与验收顺序，不将最终范围缩为 TextEdit 示例；本段不改变下列已有能力状态。
 
 - **R6-01，P1**：选择受控浏览器/桌面执行环境，用户级共享电脑与 Bot 级最小上下文；对共享浏览器/文件使用资源租约，避免同时操作同一个页面。Computer 展示当前会话、接管/停止和真实执行状态。
 - **R6-02，P1**：通过 Connector/Gateway 适配受控操作能力，支持敏感步骤交给用户；登录、验证码、写入/发送不能由页面内容自授权限。电脑操作采用“观察 → 计划 → 批量执行 → 验证”的循环，可以用受限脚本一次完成多步，每次执行有调用次数上限；开始 GUI 输入前先告知会接管屏幕并取得同意，用户取消或撤销后立即停止，不重试授权。

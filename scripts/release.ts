@@ -1,36 +1,39 @@
 import { execFileSync, spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { homedir, tmpdir } from 'node:os';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import {
+  BRIDGE_ARCHIVE,
+  BRIDGE_MANIFEST,
+  BRIDGE_SIGNATURE,
+  LATEST_MAC,
+  bridgeActive,
+  expectedAssets,
+  latestMacMatches,
+  macZipName,
+} from './release/bridge.js';
 import { type CleanupAction, type PublishProgress, type ReleaseState, cleanupActions } from './release/cleanup.js';
 import { buildManifest } from './release/manifest.js';
 import { changeEntries, releaseHighlights, releaseNotes } from './release/notes.js';
 import { type ReleaseEnv, preflightProblems } from './release/preflight.js';
-import { SIGNING_IDENTITY_NAME, findSigningIdentity } from './release/signing.js';
+import { SIGNING_IDENTITY_NAME, findCertificateExpiry, findSigningIdentity } from './release/signing.js';
 import { uploadEach } from './release/upload.js';
 import { nextVersion } from './release/version.js';
+import { missingPayloadParts } from './payload.js';
 
 const REPO = 'lighters/Dailybot';
 const REPO_URL = `https://github.com/${REPO}`;
 const KEYCHAIN_SERVICE = 'com.dailybot.release';
 const KEYCHAIN_ACCOUNT = 'tauri-signing-key';
-const CARGO_MANIFEST = 'desktop/src-tauri/Cargo.toml';
-const BUNDLE_DIR = 'desktop/src-tauri/target/release/bundle';
-const UPDATER_ARCHIVE = 'Dailybot.app.tar.gz';
-const UPDATER_SIGNATURE = `${UPDATER_ARCHIVE}.sig`;
-const MANIFEST_NAME = 'latest.json';
-const TAURI_CONFIG = 'desktop/src-tauri/tauri.conf.json';
-const AD_HOC_IDENTITY = '-';
-const AD_HOC_WARNING =
-  `未找到受信任的代码签名证书“${SIGNING_IDENTITY_NAME}”，改用 ad-hoc 签名；` +
-  '每个新版本首次读取更新令牌时会再次弹出钥匙串授权（见 runbook“一次性设置：代码签名证书”）';
-// rustup installs here without editing shell profiles, so children find cargo even when PATH lacks it.
-const CARGO_BIN = join(homedir(), '.cargo', 'bin');
-process.env.PATH = `${CARGO_BIN}:${process.env.PATH ?? ''}`;
-const dmgName = (version: string): string => `Dailybot_${version}_aarch64.dmg`;
-const dmgPath = (version: string): string => `${BUNDLE_DIR}/dmg/${dmgName(version)}`;
-const archivePath = `${BUNDLE_DIR}/macos/${UPDATER_ARCHIVE}`;
-const signaturePath = `${BUNDLE_DIR}/macos/${UPDATER_SIGNATURE}`;
+// electron-builder.yml lives in desktop/ and resolves its directories from there.
+const BUILDER_PROJECT_DIR = 'desktop';
+const DIST_DIR = 'desktop/electron/dist';
+const APP_PARENT_DIR = `${DIST_DIR}/mac-arm64`;
+const APP_BUNDLE = 'Dailybot.app';
+const PACKAGED_HOST = join(APP_PARENT_DIR, APP_BUNDLE, 'Contents', 'Resources', 'host');
+const archivePath = join(DIST_DIR, BRIDGE_ARCHIVE);
+const signaturePath = join(DIST_DIR, BRIDGE_SIGNATURE);
 
 interface ReleaseAsset {
   name: string;
@@ -56,25 +59,20 @@ function runVisible(command: string, args: string[], env?: NodeJS.ProcessEnv): v
   execFileSync(command, args, { stdio: 'inherit', env });
 }
 
-interface TauriConfig {
-  bundle?: { createUpdaterArtifacts?: unknown };
-  plugins?: { updater?: { pubkey?: unknown } };
+function signingIdentity(): string | null {
+  return findSigningIdentity(() => capture('security', ['find-identity', '-v', '-p', 'codesigning']));
 }
 
-// An unreadable config counts as "not configured", so preflight reports it instead of a stack trace.
-function updaterConfigured(): boolean {
-  let config: TauriConfig;
-  try {
-    config = JSON.parse(readFileSync(TAURI_CONFIG, 'utf8'));
-  } catch {
-    return false;
-  }
-  const pubkey = config.plugins?.updater?.pubkey;
-  return typeof pubkey === 'string' && pubkey !== '' && config.bundle?.createUpdaterArtifacts === true;
+// The expiry must come from the certificate that signs the app, so it is matched by the identity's hash.
+function signingCertificateExpiry(identityHash: string | null): Date | null {
+  if (identityHash === null) return null;
+  const listPems = (): string => capture('security', ['find-certificate', '-a', '-c', SIGNING_IDENTITY_NAME, '-p']);
+  return findCertificateExpiry(identityHash, listPems);
 }
 
-function collectEnv(): ReleaseEnv {
+function collectEnv(now: Date): ReleaseEnv {
   const remote = capture('git', ['ls-remote', 'origin', 'refs/heads/main']).split(/\s+/)[0] ?? '';
+  const identity = signingIdentity();
   return {
     branch: capture('git', ['rev-parse', '--abbrev-ref', 'HEAD']),
     dirty: capture('git', ['status', '--porcelain']) !== '',
@@ -82,17 +80,14 @@ function collectEnv(): ReleaseEnv {
     remoteSha: remote,
     ghReady: succeeds('gh', ['auth', 'status']) && succeeds('gh', ['repo', 'view', REPO]),
     signingKeyPresent: succeeds('security', ['find-generic-password', '-s', KEYCHAIN_SERVICE, '-a', KEYCHAIN_ACCOUNT]),
-    updaterConfigured: updaterConfigured(),
+    signingIdentity: identity,
+    certificateExpiry: signingCertificateExpiry(identity),
+    now,
   };
 }
 
 function runChecks(): void {
   runVisible('pnpm', ['check']);
-}
-
-// The Tauri crate bundles desktop/payload/host as a resource, so its tests need the payload in place.
-function runDesktopTests(): void {
-  runVisible('cargo', ['test', '--manifest-path', CARGO_MANIFEST]);
 }
 
 function readSigningKey(): string {
@@ -105,29 +100,50 @@ function buildHost(version: string): void {
   runVisible('pnpm', ['payload'], versioned);
 }
 
-// Keychain access is granted to the app's designated requirement; a stable certificate keeps it across versions.
-function appSigningIdentity(): string {
-  const hash = findSigningIdentity(() => capture('security', ['find-identity', '-v', '-p', 'codesigning']));
-  if (hash === null) {
-    console.warn(AD_HOC_WARNING);
-    return AD_HOC_IDENTITY;
-  }
-  console.log(`使用代码签名证书“${SIGNING_IDENTITY_NAME}”（${hash}）`);
-  return hash;
+// Squirrel.Mac accepts an update only when it carries the installed app's designated requirement, so every
+// release is signed with the same certificate; preflight already stopped the release if it is missing.
+function packageApp(version: string, identity: string, notesFile: string): void {
+  // A stale artifact from an earlier build would otherwise pass the artifact check.
+  rmSync(DIST_DIR, { recursive: true, force: true });
+  console.log(`使用代码签名证书“${SIGNING_IDENTITY_NAME}”（${identity}）`);
+  runVisible('pnpm', ['desktop:build']);
+  runVisible('pnpm', [
+    'exec',
+    'electron-builder',
+    '--projectDir',
+    BUILDER_PROJECT_DIR,
+    '--mac',
+    '--arm64',
+    '--publish',
+    'never',
+    `-c.extraMetadata.version=${version}`,
+    `-c.mac.identity=${identity}`,
+    // The private GitHub provider of electron-updater never reads the Release body; latest-mac.yml carries the notes.
+    `-c.releaseInfo.releaseNotesFile=${notesFile}`,
+  ]);
 }
 
-function packageApp(version: string): void {
-  // A stale updater archive from an earlier build would otherwise pass the artifact check.
-  rmSync(BUNDLE_DIR, { recursive: true, force: true });
-  const config = { version, bundle: { macOS: { signingIdentity: appSigningIdentity() } } };
-  const signed = {
-    ...process.env,
-    TAURI_SIGNING_PRIVATE_KEY: readSigningKey(),
-    TAURI_SIGNING_PRIVATE_KEY_PASSWORD: '',
-    // CI makes Tauri pass --skip-jenkins to bundle_dmg.sh; its Finder AppleScript can hang for half an hour.
-    CI: 'true',
-  };
-  runVisible('pnpm', ['tauri', 'build', '--config', JSON.stringify(config)], signed);
+// Installed Tauri clients expect Dailybot.app/ at the archive root and a minisign signature beside it.
+function packageBridge(): void {
+  runVisible('tar', ['-czf', archivePath, '-C', APP_PARENT_DIR, APP_BUNDLE], { ...process.env, COPYFILE_DISABLE: '1' });
+  const signer = { ...process.env, TAURI_SIGNING_PRIVATE_KEY: readSigningKey(), TAURI_SIGNING_PRIVATE_KEY_PASSWORD: '' };
+  runVisible('pnpm', ['exec', 'tauri', 'signer', 'sign', archivePath], signer);
+}
+
+function composeNotes(tag: string): string {
+  const highlights = releaseHighlights(changeEntries(readFileSync('changes/index.html', 'utf8')), addedChangePages());
+  return releaseNotes(highlights, `${REPO_URL}/blob/${tag}/changes/index.html`);
+}
+
+// latest.json is written into the scratch directory after upload, because it points at the uploaded archive's API URL.
+function builtAssets(version: string, bridge: boolean): string[] {
+  return expectedAssets(version, bridge)
+    .filter(name => name !== BRIDGE_MANIFEST)
+    .map(name => join(DIST_DIR, name));
+}
+
+function zipSha512(version: string): string {
+  return createHash('sha512').update(readFileSync(join(DIST_DIR, macZipName(version)))).digest('base64');
 }
 
 // The change pages added since the last tag are what this release brings; the first release lists none.
@@ -151,32 +167,41 @@ function uploadAsset(tag: string, asset: string): boolean {
   return result.status === 0;
 }
 
-function publish(version: string, tag: string, headSha: string, scratch: string, now: Date, progress: PublishProgress): void {
-  const highlights = releaseHighlights(changeEntries(readFileSync('changes/index.html', 'utf8')), addedChangePages());
-  const notes = releaseNotes(highlights, `${REPO_URL}/blob/${tag}/changes/index.html`);
-  const notesFile = join(scratch, 'notes.md');
-  writeFileSync(notesFile, notes);
+interface PublishInput {
+  version: string;
+  tag: string;
+  headSha: string;
+  notes: string;
+  notesFile: string;
+  bridge: boolean;
+  scratch: string;
+  now: Date;
+}
 
+function publish(input: PublishInput, progress: PublishProgress): void {
+  const { version, tag, headSha, notes, notesFile, scratch, now } = input;
   runVisible('git', ['tag', tag, headSha]);
   progress.tagCreated = true;
   runVisible('git', ['push', 'origin', `refs/tags/${tag}`]);
   progress.tagPushed = true;
   runVisible('gh', ['release', 'create', tag, '--repo', REPO, '--draft', '--title', tag, '--notes-file', notesFile]);
   progress.releaseCreated = true;
-  uploadEach([dmgPath(version), archivePath, signaturePath], asset => uploadAsset(tag, asset));
+  uploadEach(builtAssets(version, input.bridge), asset => uploadAsset(tag, asset));
 
-  const archiveAsset = findRelease(tag).assets.find((asset) => asset.name === UPDATER_ARCHIVE);
-  if (archiveAsset === undefined) throw new Error(`Release 中缺少 ${UPDATER_ARCHIVE}`);
-  const manifestFile = join(scratch, MANIFEST_NAME);
-  const manifest = buildManifest({
-    version,
-    notes,
-    pubDate: now.toISOString(),
-    assetApiUrl: archiveAsset.url,
-    signature: readFileSync(signaturePath, 'utf8').trim(),
-  });
-  writeFileSync(manifestFile, manifest);
-  uploadEach([manifestFile], asset => uploadAsset(tag, asset));
+  if (input.bridge) {
+    const archiveAsset = findRelease(tag).assets.find((asset) => asset.name === BRIDGE_ARCHIVE);
+    if (archiveAsset === undefined) throw new Error(`Release 中缺少 ${BRIDGE_ARCHIVE}`);
+    const manifestFile = join(scratch, BRIDGE_MANIFEST);
+    const manifest = buildManifest({
+      version,
+      notes,
+      pubDate: now.toISOString(),
+      assetApiUrl: archiveAsset.url,
+      signature: readFileSync(signaturePath, 'utf8').trim(),
+    });
+    writeFileSync(manifestFile, manifest);
+    uploadEach([manifestFile], asset => uploadAsset(tag, asset));
+  }
   runVisible('gh', ['release', 'edit', tag, '--repo', REPO, '--draft=false']);
 }
 
@@ -222,60 +247,89 @@ function cleanupFailedRelease(tag: string, progress: PublishProgress): boolean {
   return state === 'published';
 }
 
-function verify(version: string, tag: string, headSha: string): string[] {
+function verify(input: PublishInput): string[] {
+  const { version, tag, headSha, scratch } = input;
   const differences: string[] = [];
   const latest: ReleaseRecord = JSON.parse(capture('gh', ['api', `repos/${REPO}/releases/latest`]));
   if (latest.tag_name !== tag) differences.push(`最新 Release 是 ${latest.tag_name}，应为 ${tag}`);
   const names = latest.assets.map((asset) => asset.name);
-  for (const expected of [dmgName(version), UPDATER_ARCHIVE, UPDATER_SIGNATURE, MANIFEST_NAME]) {
+  for (const expected of expectedAssets(version, input.bridge)) {
     if (!names.includes(expected)) differences.push(`Release 缺少资产 ${expected}`);
+  }
+  if (names.includes(LATEST_MAC)) {
+    const download = ['release', 'download', tag, '--repo', REPO, '--pattern', LATEST_MAC, '--dir', scratch];
+    if (!succeeds('gh', download)) differences.push(`无法下载 ${LATEST_MAC}`);
+    else if (!latestMacMatches(readFileSync(join(scratch, LATEST_MAC), 'utf8'), version, zipSha512(version))) {
+      differences.push(`${LATEST_MAC} 的版本或 ${macZipName(version)} 的 sha512 与本次构建不符`);
+    }
   }
   const remoteTag = capture('git', ['ls-remote', 'origin', `refs/tags/${tag}`]).split(/\s+/)[0] ?? '';
   if (remoteTag !== headSha) differences.push(`远端 tag 指向 ${remoteTag || '（不存在）'}，本地 HEAD 是 ${headSha}`);
   return differences;
 }
 
+/** Builds, publishes and verifies the release; returns false when it failed and the caller should exit non-zero. */
+function release(input: PublishInput, identity: string): boolean {
+  writeFileSync(input.notesFile, input.notes);
+  buildHost(input.version);
+  packageApp(input.version, identity, input.notesFile);
+  if (input.bridge) packageBridge();
+  const missing = builtAssets(input.version, input.bridge).filter((path) => !existsSync(path));
+  // electron-builder can drop files from extraResources without an error; an app whose host cannot start must not ship.
+  missing.push(...missingPayloadParts(PACKAGED_HOST, existsSync).map((part) => join(PACKAGED_HOST, part)));
+  if (missing.length > 0) {
+    console.error(`构建产物缺失，未做任何远端操作：\n${missing.join('\n')}`);
+    return false;
+  }
+
+  const progress: PublishProgress = { tagCreated: false, tagPushed: false, releaseCreated: false };
+  try {
+    publish(input, progress);
+  } catch (error) {
+    console.error(`发布失败：${error instanceof Error ? error.message : String(error)}`);
+    if (!cleanupFailedRelease(input.tag, progress)) return false;
+  }
+
+  const differences = verify(input);
+  for (const difference of differences) console.error(difference);
+  return differences.length === 0;
+}
+
 function main(): void {
-  const env = collectEnv();
+  const now = new Date();
+  const env = collectEnv(now);
   const problems = preflightProblems(env);
-  if (problems.length > 0) {
+  // A null identity is already among the problems; checking it here also narrows the type for packaging.
+  if (problems.length > 0 || env.signingIdentity === null) {
     for (const problem of problems) console.error(problem);
     process.exit(1);
   }
   runChecks();
 
-  const now = new Date();
   const version = nextVersion(now, capture('git', ['ls-remote', '--tags', '--refs', 'origin', 'v0.*']).split('\n').map(tagName));
   const tag = `v${version}`;
   console.log(`发布 ${tag}`);
-  buildHost(version);
-  runDesktopTests();
-  packageApp(version);
-  const missing = [dmgPath(version), archivePath, signaturePath].filter((path) => !existsSync(path));
-  if (missing.length > 0) {
-    console.error(`构建产物缺失，未做任何远端操作：\n${missing.join('\n')}`);
-    process.exit(1);
-  }
-
+  // Notes are needed before packaging, because electron-builder writes them into latest-mac.yml.
+  const notes = composeNotes(tag);
   const scratch = mkdtempSync(join(tmpdir(), 'dailybot-release-'));
-  const progress: PublishProgress = { tagCreated: false, tagPushed: false, releaseCreated: false };
-  let failed = false;
+  const input: PublishInput = {
+    version,
+    tag,
+    headSha: env.headSha,
+    notes,
+    notesFile: join(scratch, 'notes.md'),
+    bridge: bridgeActive(now),
+    scratch,
+    now,
+  };
+  let succeeded = false;
   try {
-    publish(version, tag, env.headSha, scratch, now, progress);
-  } catch (error) {
-    console.error(`发布失败：${error instanceof Error ? error.message : String(error)}`);
-    failed = !cleanupFailedRelease(tag, progress);
+    succeeded = release(input, env.signingIdentity);
   } finally {
     rmSync(scratch, { recursive: true, force: true });
   }
-  // Exiting inside catch would skip finally and leave the scratch notes and manifest behind.
-  if (failed) process.exit(1);
-
-  const differences = verify(version, tag, env.headSha);
-  if (differences.length > 0) {
-    for (const difference of differences) console.error(difference);
-    process.exit(1);
-  }
+  // Exiting inside try would skip finally and leave the scratch notes, manifest and latest-mac.yml behind.
+  if (!succeeded) process.exit(1);
   console.log(`已发布 ${REPO_URL}/releases/tag/${tag}`);
 }
 

@@ -20,7 +20,7 @@ type NotificationSettingsViewProps = {
 
 export function NotificationSettingsView({ status, desktop, testing, error, onTest }: NotificationSettingsViewProps) {
   const line = clientLine(status.client);
-  const denied = status.client?.connected && status.client.permission === 'denied';
+  const needsSystemSettings = status.client?.connected && (status.client.permission === 'denied' || status.client.permission === 'unknown');
   return (
     <>
       <section className="settings-group">
@@ -31,7 +31,7 @@ export function NotificationSettingsView({ status, desktop, testing, error, onTe
               <strong>macOS 通知权限</strong>
               <small className={line.warn ? 'settings-warning' : undefined}>{line.text}</small>
             </div>
-            {desktop && denied && (
+            {desktop && needsSystemSettings && (
               <div className="settings-row-control">
                 <a className="settings-button" href="dailybot-client://notification-settings">打开系统设置</a>
               </div>

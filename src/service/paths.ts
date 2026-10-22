@@ -33,11 +33,11 @@ export function stableNodePath(
   return candidates.find((path) => exists(path) && realpath(path) === target) ?? execPath;
 }
 
-export function servicePaths(home: string): ServicePaths {
+export function servicePaths(home: string, label: string = SERVICE_LABEL): ServicePaths {
   const library = join(home, 'Library');
   const logDir = join(library, 'Logs', 'Dailybot');
   return {
-    plist: join(library, 'LaunchAgents', `${SERVICE_LABEL}.plist`),
+    plist: join(library, 'LaunchAgents', `${label}.plist`),
     dataDir: join(library, 'Application Support', 'Dailybot'),
     logDir,
     stdoutLog: join(logDir, 'host.log'),

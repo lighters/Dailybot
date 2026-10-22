@@ -115,6 +115,20 @@ test('install writes the plist, bootstraps and creates a 0700 data dir and a log
   expect(existsSync(paths.logDir)).toBe(true);
 });
 
+test('an acceptance label installs its own definition and never targets the default service', async () => {
+  const label = 'com.dailybot.host.acceptance';
+  const manager = new ServiceManager(deps({ label }));
+  await manager.install(lanOff);
+  await manager.stop();
+  await manager.status();
+  const paths = servicePaths(home, label);
+  expect(readFileSync(paths.plist, 'utf8')).toContain(`<string>${label}</string>`);
+  expect(existsSync(servicePaths(home).plist)).toBe(false);
+  expect(calls.length).toBeGreaterThan(0);
+  for (const args of calls) expect(args).not.toContain(TARGET);
+  expect(calls.flat()).toContain(`gui/501/${label}`);
+});
+
 test('repeated install with the same config changes nothing', async () => {
   const manager = new ServiceManager(deps());
   await manager.install(lanOff);

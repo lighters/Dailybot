@@ -1,5 +1,15 @@
 import { expect, test } from 'vitest';
-import { preflightProblems, type ReleaseEnv } from '../scripts/release/preflight.js';
+import {
+  PROBLEM_CERT_EXPIRING,
+  PROBLEM_SIGNING_CERT,
+  PROBLEM_SIGNING_KEY,
+  preflightProblems,
+  type ReleaseEnv,
+} from '../scripts/release/preflight.js';
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const NOW = new Date('2026-10-21T04:00:00Z');
+const AFTER_BRIDGE = new Date('2026-11-05T04:00:00Z');
 
 const ready: ReleaseEnv = {
   branch: 'main',
@@ -8,7 +18,9 @@ const ready: ReleaseEnv = {
   remoteSha: 'abc',
   ghReady: true,
   signingKeyPresent: true,
-  updaterConfigured: true,
+  signingIdentity: '0123456789ABCDEF0123456789ABCDEF01234567',
+  certificateExpiry: new Date(NOW.getTime() + 365 * DAY_MS),
+  now: NOW,
 };
 
 test('preflight passes when every condition is met', () => {
@@ -31,12 +43,37 @@ test('preflight reports an unusable gh', () => {
   expect(preflightProblems({ ...ready, ghReady: false })).toEqual(['gh 未登录或无法访问仓库']);
 });
 
-test('preflight reports a missing signing key', () => {
-  expect(preflightProblems({ ...ready, signingKeyPresent: false })).toEqual(['Keychain 中没有发布签名私钥']);
+test('preflight stops when the signing identity is missing instead of falling back to ad-hoc', () => {
+  expect(preflightProblems({ ...ready, signingIdentity: null })).toEqual([PROBLEM_SIGNING_CERT]);
+  expect(PROBLEM_SIGNING_CERT).toBe(
+    '找不到代码签名证书“Dailybot Local Signing”，已停止发布（见 runbook“一次性设置：代码签名证书”）',
+  );
 });
 
-test('preflight reports an unconfigured updater', () => {
-  expect(preflightProblems({ ...ready, updaterConfigured: false })).toEqual([
-    '更新签名公钥未配置（tauri.conf.json 的 plugins.updater.pubkey 为空或 createUpdaterArtifacts 未开启）',
-  ]);
+test('preflight reports the signing certificate once when its expiry cannot be read', () => {
+  expect(preflightProblems({ ...ready, certificateExpiry: null })).toEqual([PROBLEM_SIGNING_CERT]);
+  expect(preflightProblems({ ...ready, signingIdentity: null, certificateExpiry: null })).toEqual([PROBLEM_SIGNING_CERT]);
+});
+
+test('preflight reports a certificate that expires in 29 days but not one that expires in 31', () => {
+  const in29 = new Date(NOW.getTime() + 29 * DAY_MS);
+  const in31 = new Date(NOW.getTime() + 31 * DAY_MS);
+  expect(preflightProblems({ ...ready, certificateExpiry: in29 })).toEqual([PROBLEM_CERT_EXPIRING]);
+  expect(preflightProblems({ ...ready, certificateExpiry: in31 })).toEqual([]);
+  expect(PROBLEM_CERT_EXPIRING).toBe('代码签名证书将在 30 天内过期，请先续期，否则已装客户端无法更新');
+});
+
+test('preflight requires the minisign key while the Tauri bridge is active', () => {
+  expect(preflightProblems({ ...ready, signingKeyPresent: false })).toEqual([PROBLEM_SIGNING_KEY]);
+  expect(PROBLEM_SIGNING_KEY).toBe('Keychain 中没有发布签名私钥');
+});
+
+test('preflight no longer requires the minisign key from 2026-11-05 Shanghai time', () => {
+  const later = { ...ready, now: AFTER_BRIDGE, certificateExpiry: new Date(AFTER_BRIDGE.getTime() + 365 * DAY_MS) };
+  expect(preflightProblems({ ...later, signingKeyPresent: false })).toEqual([]);
+});
+
+test('preflight no longer checks the Tauri updater config', async () => {
+  const preflight: Record<string, unknown> = await import('../scripts/release/preflight.js');
+  expect(preflight).not.toHaveProperty('PROBLEM_UPDATER');
 });
