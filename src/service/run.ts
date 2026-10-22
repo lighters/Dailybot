@@ -13,7 +13,7 @@ const ALL_INTERFACES = '0.0.0.0';
 const HEALTH_TIMEOUT_MS = 2_000;
 
 // A wildcard listener and a loopback-only listener conflict differently, so probe both.
-async function portInUse(port: number): Promise<boolean> {
+export async function portInUse(port: number): Promise<boolean> {
   return (await hostInUse(port, LOOPBACK)) || (await hostInUse(port, ALL_INTERFACES));
 }
 
@@ -33,7 +33,7 @@ function hostInUse(port: number, host: string): Promise<boolean> {
   });
 }
 
-async function fetchHealth(port: number): Promise<HealthReport | null> {
+export async function fetchHealth(port: number): Promise<HealthReport | null> {
   try {
     const response = await fetch(`http://${LOOPBACK}:${port}/api/health`, { signal: AbortSignal.timeout(HEALTH_TIMEOUT_MS) });
     if (response.status !== 200) return null;

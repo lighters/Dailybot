@@ -88,7 +88,7 @@
 
 ## 2026-10-19 · 桌面客户端与每日发布
 
-- **updater 插件没有公钥就起不来**。`plugins.updater` 缺失时 Tauri 传 `null`，`pubkey` 是必填字段，应用直接启动失败。公钥填入前，配置里放 `"pubkey": ""` 并保持 `createUpdaterArtifacts: false`，更新会在签名校验处安全失败；真正的公钥和 `true` 要一起改。用 `Config` 解析 `tauri.conf.json` 的测试守住这一点。
+- （Tauri 时期）**updater 插件没有公钥就起不来**。`plugins.updater` 缺失时 Tauri 传 `null`，`pubkey` 是必填字段，应用直接启动失败。公钥填入前，配置里放 `"pubkey": ""` 并保持 `createUpdaterArtifacts: false`，更新会在签名校验处安全失败；真正的公钥和 `true` 要一起改。用 `Config` 解析 `tauri.conf.json` 的测试守住这一点。
 - **launchd 标签是全局的**。`com.dailybot.host` 全机只有一个，任何一次打开应用或运行 `service install` 都会碰到用户正在用的宿主，验证时没有“再起一份”的选项。开发代理不要打开构建出的应用；真实验收先记录原服务配置（`--data-dir`、`--lan`），结束后用 `pnpm service install --no-import` 恢复。
 - **pnpm 10 的 `deploy` 需要 workspace**，单包仓库用不了。宿主载荷改为复制 `dist/`，在暂存目录 `pnpm install --prod --frozen-lockfile --ignore-scripts --config.node-linker=hoisted`，再整体改名替换，失败不留半成品。
 - **载荷体积主要来自 pi-ai 的各家 SDK**。载荷 272 MB（Node 约 120 MB，`node_modules` 155 MB，openai、@google、@anthropic-ai 各 11–27 MB），DMG 约 68 MB，每次更新都要下载约 70 MB。新增依赖前先看对载荷的影响。
@@ -97,7 +97,7 @@
 - **恢复数据要先复制到临时目录再换位**。直接覆盖活数据目录时，复制失败会同时丢掉现场；先复制到 `.restoring-<时间>`，再把现场移到 `failed-<时间>`，换位失败时移回去。
 - **发布清理只删自己创建的东西**。发布失败的清理依据每一步是否真的成功（`PublishProgress`），并先读回 Release 状态：已发布或未知时不删。已存在的 tag 绝不删除。
 - **长私钥不要走交互密码提示**。`security add-generic-password` 不带值的 `-w` 会经交互提示读取，可能截断几百字符的私钥；改用 `-w "$(cat 密钥文件)"` 存入后比对长度（期间同一用户的进程列表可见）。`tauri build` 只经子进程环境变量拿到私钥，同一用户的进程在构建期间仍可能读到，这是已接受的限制。
-- **没有 `beforeBuildCommand` 是有意的**。有了它，`tauri build` 会重新执行 `pnpm build`，丢掉 `pnpm release` 注入的 `DAILYBOT_VERSION`。开发构建要手动先 `pnpm build && pnpm payload`。
+- （Tauri 时期）**没有 `beforeBuildCommand` 是有意的**。有了它，`tauri build` 会重新执行 `pnpm build`，丢掉 `pnpm release` 注入的 `DAILYBOT_VERSION`。开发构建要手动先 `pnpm build && pnpm payload`。
 
 ## 2026-10-19 · 自动选型的代际比较
 
@@ -118,7 +118,7 @@
 
 ## 2026-10-19 · 设置窗口与助手侧栏
 
-- **远程页面要客户端做事，用链接加导航钩子，不用 IPC**。`data-tauri-drag-region` 和任何 `invoke` 都需要给远程页面开权限；拖动改用原生透明视图，⌘, 用 `eval` 改地址哈希，更新动作用 `dailybot-client://` 链接由 `on_navigation` 拦下。能力文件保持不变。
+- （Tauri 时期）**远程页面要客户端做事，用链接加导航钩子，不用 IPC**。`data-tauri-drag-region` 和任何 `invoke` 都需要给远程页面开权限；拖动改用原生透明视图，⌘, 用 `eval` 改地址哈希，更新动作用 `dailybot-client://` 链接由 `on_navigation` 拦下。能力文件保持不变。
 - **颜色迁移只认十六进制会漏掉 `white` 这类颜色名**。深色下资料卡的按钮变成白底；迁移脚本要同时处理颜色关键字。
 - **应用内浏览器截图常停在动画中途**。截图前多等一会儿或连拍两次；无头 Chrome 用 `--force-prefers-reduced-motion`。
 
@@ -139,9 +139,9 @@
 
 ## 2026-10-20 · 计划结果系统通知（#11）
 
-- **`tauri-plugin-notification` 在 macOS 上永远报告“已授权”**。真实权限和点击回调要直接用 UserNotifications（`objc2-user-notifications`，Tauri 已带入）。未打包的二进制没有 bundle id，调用会抛异常，先检查 `NSBundle.mainBundle.bundleIdentifier`。
+- （Tauri 时期）**`tauri-plugin-notification` 在 macOS 上永远报告“已授权”**。真实权限和点击回调要直接用 UserNotifications（`objc2-user-notifications`，Tauri 已带入）。未打包的二进制没有 bundle id，调用会抛异常，先检查 `NSBundle.mainBundle.bundleIdentifier`。
 - **验收客户端不能连正式后台服务**。客户端启动就管理全机唯一的 `com.dailybot.host`；调试构建用 `DAILYBOT_CLIENT_ATTACH_PORT` 连接隔离宿主，再用另一个 bundle id 构建，系统通知权限也与正式应用分开。
-- **WKWebView 被通知唤到前台时不一定报告焦点**。按 `document.hasFocus()` 标记已查看在 Chrome 里通过，在客户端里点击通知后一直未读。凡是依赖焦点或可见性的逻辑，要在真实客户端里验证；用户的明确动作（点击通知、在页面里点按）直接作为信号。
+- （Tauri 时期）**WKWebView 被通知唤到前台时不一定报告焦点**。按 `document.hasFocus()` 标记已查看在 Chrome 里通过，在客户端里点击通知后一直未读。凡是依赖焦点或可见性的逻辑，要在真实客户端里验证；用户的明确动作（点击通知、在页面里点按）直接作为信号。
 - **问用户“看到横幅了吗”之前先想时序**。横幅几秒就消失，提问时通知早已发出，用户回答“没看到”。改为让用户查看通知中心，它会保留通知。
 - **用户截图可能带着私人内容**。通知中心截图里有其他应用的私人消息，只裁切 Dailybot 条目入库，原图不进仓库。
 - **这台机器上的进程都截不了屏**（没有屏幕录制权限，`screencapture` 失败），系统横幅只能请用户截图；应用内状态用 headless Chromium 脚本取证。
@@ -151,7 +151,7 @@
 - **路径规则要按命令实际所在目录判断**。危险命令清单最初只比较绝对路径，`rm -rf ~/`（多一个斜杠）和 `cat .ssh/id_rsa`（相对默认工作目录）都漏过了，而它们恰好是清单要拦的典型写法。凡是按路径判断的规则，先把每个词按工作目录解析并去掉末尾斜杠，测试表里同时放 `~`、`~/`、`.`、`./`、相对路径几种写法。
 - **子进程的 `close` 可能永远不来**。`close` 要等所有持有输出管道的进程退出，`sleep 600 &` 或 `setsid` 的孙进程会让它一直挂着；而命令是排队执行的，一条挂住全部堵住。以 shell 的 `exit` 为准，之后只再读一小段输出。
 - **系统命令的输出会随 locale 变化**。`ps -o lstart=` 在中文环境下输出“一 10月/19 …”，`Date.parse` 得到 NaN，恢复时就不会结束孤儿进程。解析系统命令输出时固定 `LC_ALL=C`，演练也在中文 locale 下跑一遍。
-- **桌面 webview 不一定支持 `window.confirm`**。Tauri 2 的 wry 0.57 没有实现 JS 确认面板，确认框在客户端里不会出现。需要用户确认的操作一律做成页面内的确认。
+- （Tauri 时期）**桌面 webview 不一定支持 `window.confirm`**。Tauri 2 的 wry 0.57 没有实现 JS 确认面板，确认框在客户端里不会出现。需要用户确认的操作一律做成页面内的确认。
 - **确认卡本身就是安全边界**。滚动框、空行和不可见字符都能让用户看不到真正要执行的内容。等待确认的卡显示完整命令和行数，并拒绝控制字符、零宽字符与双向控制字符。
 
 ## 2026-10-20 · 内置免费模型
@@ -201,7 +201,7 @@
 - **测试名里的英文撇号会截断单引号字符串**，整个测试文件“no tests”而不是报错。测试名用中文或避免撇号，并留意 vitest 的“no tests”输出。
 - **按需加载组件时，它带走的样式表可能还被首屏用着**。`BotDetails` 改为 `React.lazy` 后，`details.css` 跟着进了按需加载的 chunk；聊天里隐藏的文件框和命令卡也用这份样式，于是打开详情前文件框显示成原生“Choose File”按钮。构建、类型检查和单元测试都发现不了，是看手机截图发现的。拆包后用截图检查首屏，并有测试核对聊天组件用到的类都来自入口加载的样式表。
 - **由 id 推导出的记录被删除后再建，要接着已有的版本号**。资料的版本行以 `id:版本` 为键、删除资料时保留（旧任务快照按它读）；“存入资料”删后再存若从第 1 版开始，就会改写旧任务冻结的内容（审阅复现）。派生 id 的记录重建前先看旧版本行。
-- **空闲检查要查对数据目录**。正式数据在 `~/Library/Application Support/Dailybot/personal/`，上一级的 `product.sqlite` 打不开时命令报错但 `restart` 仍执行了。把“没有运行中的任务”写成重启的前置条件（`[ "$N" = "0" ] && restart`），而不是并列的两条命令。
+- **空闲检查要查对数据目录**。正式数据在 `~/Library/Application Support/Dailybot/personal/`，上一级的 `product.sqlite` 打不开时命令报错但 `restart` 仍执行了。把“没有运行中的任务”写成重启的前置条件（`[ "$N" = "0" ] && restart`），而不是并列的两条命令。2026-10-22 夜同一错误再犯一次（查了上一级目录、`restart` 照常执行，事后核对没有任务被打断）：只写进经验不够，于是让 `pnpm service restart` 自己向宿主查询排队与运行中的任务，有任务就拒绝，`--force` 才强制。
 - **审阅意见里“上一次结果在聊天里”这类假设要核对上下文实际有没有**。从成果建的计划 history 为空，提示词却让模型“和本聊天里上一次结果对比”；改为提交时把上一次结果冻结进任务，才能对比，也能测试。
 - **确认卡在确认时失败，要变成“失败 + 原因”，不能留在待确认**。`store.once` 不缓存抛出的错误，同名技能、资料已删、资料已满这类确认时才发现的冲突，若只抛异常，卡片会永远停在待确认、每次重试都同样失败（两轮审阅都抓到）。可重试的（助手已归档）保持待确认，不可能成功的写成 `failed`。
 - **“写入后、标记前”崩溃的重试，要能认出自己的写入**。资料草稿先写资料、再把卡改为已确认；重试时资料版本已经加一，若按“版本变了就是冲突”处理，会把自己的写入报成用户改过。比较版本号的同时比较内容。
@@ -241,20 +241,52 @@
 
 - **默认值一改，要逐个看钉住旧默认的测试**。网页读取默认开启后 13 个测试失败：多数在测“关闭时”，改成先显式关闭，保留原意；一个是真问题（凭据文件读不出时状态接口报错）。不要一次性把断言改成新值。
 - **截图要对着文案读**。“每次搜索都占用你在服务商的额度”“打开消息里的链接”在新行为下都不再准确，只有看三个宽度的截图时才发现，单元测试不会提示。
+## 2026-10-21 夜 · 多助手交办与几处待修
+
+- **`cmd | grep … && git commit` 会在检查失败时照样提交**。`pnpm check 2>&1 | grep -E "…" && git commit` 的退出码来自 grep：检查报了行长度错误，grep 匹配到输出就返回 0，`68bd75b` 因此带着违规的一行提交了（随后用 `style:` 提交补正，没有改写历史）。以后先把检查结果存进变量再判断：`pnpm check > log 2>&1; RC=$?; [ "$RC" = 0 ] && git commit`，不要用管道把检查和提交串起来。同一夜又犯一次（`e3f95bb`）：这次退出码存进了变量也打印了，但 `git commit` 前没有 `[ "$RC" = 0 ] &&`，用 `;` 串着照样提交。存变量不够，提交那一句必须以它为条件。
+- **按“已有子任务”判断“已经交办过”，放开数量时要换成按目标的幂等键**。单个交办用 `handoff:<父任务>` 一个请求键加“已有子任务就拒绝”；一次交给 3 个助手时，重放必须按助手找回各自的子任务，所以改为 `handoff:<父任务>:<助手>`，并在键里查不到时再按助手查已存的子任务（兼容旧键）。强杀演练要杀在第二个助手准入之后，才能证明第一个不会重复。
+- **编辑器跨刷新存活后，提交的版本号必须是打开时的**。技能编辑器原来每次成功操作都关闭，碰巧保证了 `expectedRevision` 总是新鲜的；修掉“归档别的技能会丢草稿”后，编辑器会跨列表刷新存活，若仍用渲染时的 `skill.revision` 提交，就会把另一台设备的修改静默覆盖（界面审阅抓到）。修“状态被意外清空”时，要同时检查原来依赖这次清空的不变量。
+- **去掉看不懂的标识前，先确认它是不是唯一区分项**。版本下拉末尾的 `taskId` 片段看着像噪音，但同一版本号可能有两个分支，它是唯一能区分的字段；直接删掉会让两项一模一样（界面审阅抓到）。换成用户能懂的区分（冲突时才加秒数，再冲突加序号），并测试同一分钟两个分支。
+- **另一个会话可能同时在同一 checkout 里写文件**。今晚开工时工作区已有别的会话留下的设计文档和 ROADMAP 段落，夜里又出现新的调研文件和 ROADMAP 新段落。不提交、不移动、不丢弃别人的改动：只暂存自己的行（`git hash-object -w` + `git update-index --cacheinfo` 把“HEAD + 我的修改”放进暂存区），构建版本号需要干净工作区时，先把这些文件逐字节备份到 scratchpad、构建后立即还原并比对校验和。
+
+- **存下的 `modelFailure.kind` 不是用户能看的“原因”**。给计划结果加失败原因时直接映射了 `modelFailure.kind`：取消的运行在预算层被记成 `timeout`，免费额度、预算的提示又由聊天按错误文字判断，于是收件箱会写“模型响应超时”而聊天写“今日免费额度已用完”。失败原因只在一个地方（聊天的失败提示）生成；其他地方要么复用它，要么只写“打开聊天查看原因”。
+- **新列表容易和旁边的按钮重复同一个去处**。计划页的“更早的运行”第一版把最近一次也列进去，它的“查看”和上面“查看运行结果”打开同一次运行——是自己看截图时发现的。加列表前先问：上面已经有入口的那一项要不要排除。
+
+## 2026-10-22 后半夜 · 键盘、第一屏与计划失败
+
+- **`aria-modal="true"` 浏览器并不执行**。五个弹窗都标了它，Tab 照样走到后面的左栏和输入框，读屏也读得到后面的页面。之前的焦点检查只确认弹窗里的控件能拿到焦点，从没按 Tab 往外走过。做法：弹窗打开时把它以外的页面设为 `inert`，关闭时还原，并把焦点还给打开它的按钮（`useModal()`）。测试要从弹窗里连按 Tab，确认到不了后面的控件，关闭后页面不留 `inert`（`e2e-dialog-focus.mjs`）。
+- **React 的按键处理会在事件冒泡到 `window` 之前就把状态同步刷新到 DOM**。在 `window` 的 keydown 里查“页面上有没有弹窗”，查到时弹窗已经被关掉了，于是 Escape 关了弹窗还顺带关了后面的面板。用 `onKeyDown` 处理 Escape 的弹窗要 `stopPropagation()`；自己在 `window` 上监听的弹窗，DOM 还在，查得到。
+- **菜单打开时要把焦点移进去，但只在打开的那一刻**。把聚焦写进依赖 `onClose` 的 effect，而父组件每次渲染都传一个新的 `onClose`，焦点就会被反复拉回第一项。聚焦单独放一个只依赖 `open` 的 effect。
+- **界面上教用户“这样说”的例句，要拿解析器跑一遍**。交办卡上第一版例句写“先让…，再让…”，可解析器不认开头的“先”，用户照着说反而不会按顺序交办（独立 UI 审阅发现）。现在测试把卡上的例句原样交给 `namedDelegation` 核对。
+- **用空数据目录按首次使用者走一遍，能看到种子数据看不到的问题**。e2e-ia 用的是预置数据，第一屏欢迎卡片上的“连接模型”和提示条上的“连接模型”同时出现，它从没覆盖到。现在有 `e2e-first-run.mjs`，用全新数据目录跑。
+- **跑 E2E 前先看它要哪些参数**。今晚三次把种子 JSON 传给只要输出目录的脚本（`e2e-skill-editor`、`e2e-rail` 等），或用错了种子（F1–F5 要 `seed.mts` 的数据），得到的是假失败，差点被当成回归。发布前的整体回归里又遇到两次：`e2e-presence` 需要 `slow-host.mts` 起的慢速宿主；`e2e-select` 和 `e2e-inbox-detail` 跟在别的脚本后面跑会因为资料数量变了而失败，单独跑都通过。先看脚本开头的说明和 `process.argv`，以及 `scripts/e2e/README.md`（已补充这些情况）。
+- **只有用户的操作才清除计划的“原因”**。计划等待预算时不暂停，只记下原因；一开始用户恢复计划时没有清掉旧原因，新加的“预算恢复后会补跑一次”就会出现在已经重新排期的计划上（独立 UI 审阅发现）。改一个状态的显示文字前，先看清这个状态由谁写、由谁清。
+
+## 2026-10-21 夜 · Electron 外壳在 Mac 上的探针
+
+- **Electron 默认的 `userData` 就是宿主的数据目录**。`userData` 默认是 `~/Library/Application Support/<productName>`，产品名叫 Dailybot 时正好是宿主的默认数据目录：Cookies、缓存会进快照、被回滚覆盖。外壳在申请单实例锁之前 `app.setPath('userData', …)`，改到 `Dailybot Client`。凡是换外壳或改产品名，先查这些默认路径落在哪里。
+- **临时 HOME 隔离不了 launchd 服务**。`gui/<uid>/<label>` 每个用户只有一个，与 HOME 无关，临时 HOME 下的外壳安装服务时照样会停掉正在运行的正式宿主。Electron 的 `userData` 等路径也不看 HOME 环境变量，Squirrel.Mac 与 `open -n` 还会以真实 HOME 重启应用。验收隔离必须写进包里（`dailybotAcceptanceHome` 与独立标签），不能靠启动时的环境变量。
+- **electron-builder 会把仓库根目录的生产依赖打进 `app.asar`**。即使应用目录的 `package.json` 没有依赖，它也收集了根目录 `node_modules`（12,686 个条目）。主进程已打成单文件时，`files` 里排除 `node_modules`。打包后用 `@electron/asar` 列一遍内容再发布。
+- **electron-builder 找不到签名证书只警告、不失败**。不设 `forceCodeSigning` 时会产出未签名的应用，Squirrel.Mac 会拒绝它，所有已装客户端都更新不了。
+- **`autoInstallOnAppQuit=false` 时 Squirrel 在 `quitAndInstall` 里才校验签名**。`update-downloaded` 只代表 sha512 通过；签名身份不符的错误在调用 `quitAndInstall` 之后才以 `error` 事件到达，此时宿主已停、快照已做，必须走安装失败路径重启宿主。
+- **pnpm 可能不跑 `electron` 的安装脚本**。`onlyBuiltDependencies` 已列出，store 里的包仍可能被当作已构建，`node_modules/electron/dist` 缺失；手动执行 `node node_modules/electron/install.js`。
+- **没有辅助功能权限时合成的鼠标事件会被静默丢弃**。自动验证拖动之类的系统行为前，先用一个必然会响应的对照（普通标题栏窗口）确认事件真的送达，否则“拖不动”可能只是事件没投递。
 
 ## 反复出现的问题（每日审阅维护）
 
-- **表单只在保存成功后关闭或清空**（首次 2026-10-19，出现 5 次，最近 fc8cfc6）现象：记忆的添加与编辑表单 `void onAdd(draft); setDraft(undefined)`，上限、断网或冲突时输入直接丢失；模型 API key 和手动 OAuth 回调框也在结果返回前清空（2026-10-21 修复）。技能库的 `act()` 在任一操作成功后都关闭编辑器，归档另一条技能也会丢掉正在编辑的草稿（待修）。原因：把“已提交”当成“已保存”，或把一个面板共用的成功回调当成“这次编辑完成”。以后怎么做：回调返回是否成功（`action()`/`mutate()` 已返回 boolean），`.then(saved => saved && 关闭)`；只有拥有编辑器的那个操作才关闭它。检查方法：`grep -rn "void on[A-Z][a-zA-Z]*(.*);" web/src` 后看下一行是否立即重置状态；`grep -n "setEditing(undefined)" web/src/*.tsx` 看是否写在共用的成功路径里。
+- **表单只在保存成功后关闭或清空**（首次 2026-10-19，出现 5 次，最近 fc8cfc6）现象：记忆的添加与编辑表单 `void onAdd(draft); setDraft(undefined)`，上限、断网或冲突时输入直接丢失；模型 API key 和手动 OAuth 回调框也在结果返回前清空（2026-10-21 修复）。技能库的 `act()` 在任一操作成功后都关闭编辑器，归档另一条技能也会丢掉正在编辑的草稿（2026-10-21 夜 `83e1189` 修复；编辑器因此会跨刷新存活，同时改为提交打开时的版本号，见下一条）。原因：把“已提交”当成“已保存”，或把一个面板共用的成功回调当成“这次编辑完成”。以后怎么做：回调返回是否成功（`action()`/`mutate()` 已返回 boolean），`.then(saved => saved && 关闭)`；只有拥有编辑器的那个操作才关闭它。检查方法：`grep -rn "void on[A-Z][a-zA-Z]*(.*);" web/src` 后看下一行是否立即重置状态；`grep -n "setEditing(undefined)" web/src/*.tsx` 看是否写在共用的成功路径里。
 - **编辑器提交打开时的版本号，不取最新渲染的版本号**（首次 2026-10-19，出现 1 次，最近 062825f）现象：编辑期间详情被事件刷新，`expectedRevision` 跟着变新，另一台设备的修改被静默覆盖。原因：编辑状态只存了 id 和文字。以后怎么做：打开编辑器时把 `revision` 存进编辑状态并用它提交；浏览器里用“打开编辑器 → API 改一次 → 提交”验证会得到 409。检查方法：`grep -rn "expectedRevision" web/src`，确认值来自编辑状态。
-- **按 Bot 或状态取记录用 `listWhere`，不要 `store.list()` 全表再过滤**（首次 2026-10-19，出现 4 次，最近 470a843）现象：成果版本链和迁移计划每次都读、解析整类记录（迁移还按 Bot 数重复读）；外部写入的启动恢复读出全部动作再挑未结算的；技能列表也全表读再按状态过滤。原因：`list()` 写起来顺手。以后怎么做：`bot_id`/`status`/`parent_task_id` 是带索引的生成列，用 `listWhere`；必须全表时在循环外读一次。检查方法：`grep -rn "store.list<" src | grep filter`。
+- **按 Bot 或状态取记录用 `listWhere`，不要 `store.list()` 全表再过滤**（首次 2026-10-19，出现 6 次，最近 f91599b）现象：成果版本链和迁移计划每次都读、解析整类记录（迁移还按 Bot 数重复读）；外部写入的启动恢复读出全部动作再挑未结算的；技能列表也全表读再按状态过滤；2026-10-22 审阅：成果列表按助手筛选时仍读出全部成果再过滤，且对每条先查任务再筛日期和文字（f91599b 改为 `listWhere` 并把查任务放到最后、凑满一页即停）；撤回时 `scrubQuotes` 按助手读全部任务、首页“即将运行”读全部计划（待决）。原因：`list()` 写起来顺手，且没有检查拦它（2026-10-22 夜新增 `no-list-filter` 规则，只查新增与改动的行；技能列表改为 `listWhere`，技能版本用 `listByIdPrefix`）。以后怎么做：`bot_id`/`status`/`parent_task_id` 是带索引的生成列，用 `listWhere`；必须全表时在循环外读一次。检查方法：`grep -rn "store.list<" src | grep filter`。
 - **事务里消费的记录若有磁盘文件，要有事务外的清理路径**（首次 2026-10-19，出现 1 次，最近 fdcb44f）现象：发送消息在准入事务里删除附件记录，原文件（最多 8 MiB）永远留在 `library-files/`。原因：事务内不能安全删文件，又没有补偿。以后怎么做：新增“记录 + 文件”时同时写清删除、消费、迁移三条路径谁删文件；现在由宿主启动时 `sweepAttachments()` 删除无人引用的原文件。检查方法：`grep -rn "writeFileSync\|copyFileSync" src`，逐个确认对应的删除路径。
-- **不为测试或“可能有用”保留导出与再导出**（首次 2026-10-19，出现 5 次，最近 a32cd7f）现象：`Deliverable.tsx` 再导出合同函数只为一个测试，`documentKind` 导出无人使用；天气常量与面板内部类型也被导出却无人导入；2026-10-21 一次清掉 35 个只在本模块使用的导出（电脑、通知、连接器、网关、注册表、web 卡片 props）。`SettingsDialog.tsx` 仍为测试再导出 hash 函数（待修）。原因：搬代码时顺手保留旧入口，新模块“先导出再说”。以后怎么做：测试直接从定义处导入；新增导出前确认有第二个使用者。检查方法：对新导出名 `grep -rnw "<名称>" src web/src tests scripts`，只出现在定义文件即为多余。
-- **工具参数 schema 引用守卫用的常量，不另写数字**（首次 2026-10-20，出现 5 次，最近 ad04400）现象：`weather_forecast` 与 `propose_memory` 的 `maxLength`/`maximum` 写成字面量；`run_command` 的命令与理由长度、电脑设置的超时上下限、`search_conversations` 的检索词长度各写一份（2026-10-21 修复）。`instruction` 的 `maxLength: 500` 仍在 6 个工具 schema 里各写一遍，路由 schema 也重复服务层的 `KEY_MAX`、`MAX_GRANTED_RESOURCES`（待修）。原因：schema、表单和守卫分在不同文件里写。以后怎么做：把限制常量从守卫模块导出，schema、web 表单和描述文字都引用它。检查方法：`grep -rn "maxLength: [0-9]\|maximum: [0-9]\|maxItems: [0-9]" src/tools src/api src/connectors src/runtime`。
+- **不为测试或“可能有用”保留导出与再导出**（首次 2026-10-19，出现 10 次，最近 da420cf）现象：`Deliverable.tsx` 再导出合同函数只为一个测试，`documentKind` 导出无人使用；天气常量与面板内部类型也被导出却无人导入；2026-10-21 一次清掉 35 个只在本模块使用的导出（电脑、通知、连接器、网关、注册表、web 卡片 props）。`SettingsDialog.tsx` 为测试再导出 hash 函数（2026-10-21 夜 `c97b80b` 删除，改为直接从 `settings-hash` 导入）；2026-10-22 审阅又发现 5 个只在本模块使用的导出类型（`PanelSectionSpec`、`ResultLine`、`DeliverableFilters`、`ReactionEmoji`、`DelegationTarget`）。原因：搬代码时顺手保留旧入口，新模块“先导出再说”。以后怎么做：测试直接从定义处导入；新增导出前确认有第二个使用者。检查方法：对新导出名 `grep -rnw "<名称>" src web/src tests scripts`，只出现在定义文件即为多余。
+- **工具参数 schema 引用守卫用的常量，不另写数字**（首次 2026-10-20，出现 5 次，最近 ad04400）现象：`weather_forecast` 与 `propose_memory` 的 `maxLength`/`maximum` 写成字面量；`run_command` 的命令与理由长度、电脑设置的超时上下限、`search_conversations` 的检索词长度各写一份（2026-10-21 修复）。`instruction` 的长度限制在 7 个工具 schema 里各写一遍（2026-10-21 夜 `3027344` 改为 `INSTRUCTION_LIMITS`）；路由 schema 重复服务层的 `KEY_MAX`、`MAX_GRANTED_RESOURCES`（2026-10-22 夜改为引用服务层常量）。原因：schema、表单和守卫分在不同文件里写（2026-10-22 夜新增 `no-literal-limit` 规则，检查工具 schema 新增的数字上限）。以后怎么做：把限制常量从守卫模块导出，schema、web 表单和描述文字都引用它。检查方法：`grep -rn "maxLength: [0-9]\|maximum: [0-9]\|maxItems: [0-9]" src/tools src/api src/connectors src/runtime`。
 - **改版删掉标记时，同一提交删掉对应的 import、样式和图标**（首次 2026-10-20，出现 4 次，最近 0ef62dc）现象：侧栏与设置改版后留下 6 个未用 import、20 个无人引用的 CSS 类和 3 个未用图标；详情改版删掉 `.details-profile` 后留下 `.details-edit` 规则，`settings`/`history` 图标也无人使用。原因：只删了 JSX，`tsc` 不报未用 import，CSS 无人检查。以后怎么做：删除区块后对它用过的类名、组件、图标逐个 grep；新增 CSS 类时确认已有标记使用。检查方法：对 CSS 选择器里的类名执行 `grep -rnw --include='*.tsx' --include='*.ts' <类名> web/src tests`，0 次即为死样式。
-- **确认卡在确认时才失败的分支，统一转成 `failed`，不要只抛异常**（首次 2026-10-20，出现 2 次，最近 85e17fa）现象：`create_skill` 已把 409 写成失败，但 `manage_routine` 的技能已删、截止日期已过，`library_write` 的资料已满、内容校验失败仍直接抛错，卡片停在待确认，每次重试同样失败（2026-10-21 审阅发现，待修）。原因：每个新确认分支各写各的 try/catch。以后怎么做：在 `ProposalService.confirm` 外层统一处理：确定不会再成功的 `AppError`（400/404/409）写 `fail()`，可恢复的（助手已归档）保持待确认。检查方法：`grep -n "throw new AppError\|return this.fail" src/tasks/proposals.ts`，逐个确认确认路径里的抛错是否可重试。
-- **撤回和取消要沿派生链走，不能只看一个任务 id**（首次 2026-10-20，出现 2 次，最近 0b42075）现象：撤回消息先漏掉了提议卡和冻结 history（2e7ffa1 修复）；提问卡回答后再撤回原消息，回答任务原样复制的 `prompt` 仍出现在聊天接口、摘要和对话检索里，排队中的回答任务也照常执行（2026-10-21 审阅发现，待修）。原因：派生任务（回答、重跑）复制了原请求的文字，却没有指回原任务。以后怎么做：新增“复制原请求再执行”的功能时，同时在 `recall()` 和取消路径里处理派生任务，并补一条“撤回原消息”的测试。检查方法：`grep -rn "origin.prompt\|prompt: .*\.prompt" src/tasks`，确认每个派生点都在 `recall()` 里有对应处理。
-- **捕获外部错误后要留下可行动的原因，不要都变成“暂时不可用”**（首次 2026-10-21，出现 2 次，最近 85e17fa）现象：外部写入核对时令牌已失效（401）被 `catch {}` 吞掉，卡片一直显示“正在核对”，不提示重新连接；联网搜索的 key 被拒或额度用完也只返回 `unavailable()`，设置里仍显示已连接（待修）。原因：边界处只区分“成功/失败”。以后怎么做：把需要用户动作的错误（需要重新授权、key 被拒、额度用完）转成对应的产品状态，其余才降级为不可用。检查方法：`grep -rn "catch {\|catch(() => undefined)" src/connectors src/capabilities`，逐个确认是否丢掉了需要用户处理的错误。
-- **同一个词表或常量只定义一处**（首次 2026-10-21，出现 4 次，最近 85e17fa）现象：否定词表在 `action-guard.ts` 和 `routines/intent.ts` 各写一份；`'user-question'`、`DAY_MS`、`oneLine` 在两个模块重复；GitHub 与 Gitee 插件复制了标记、时钟偏差、分页和仓库名解析，Gitee 的 issue 正文因此少了 `minLength: 1`；免费网关错误名在 5 处写成无类型字符串（待修）。原因：第二处实现靠复制第一处。以后怎么做：第二次需要时就抽到定义处导出并引用；插件共用的逻辑放进 `connectors/framework/`。检查方法：对新常量的值 `grep -rn "<字面量>" src`，出现两处以上即合并。
+- **确认卡在确认时才失败的分支，统一转成 `failed`，不要只抛异常**（首次 2026-10-20，出现 2 次，最近 85e17fa）现象：`create_skill` 已把 409 写成失败，但 `manage_routine` 的技能已删、截止日期已过，`library_write` 的资料已满、内容校验失败仍直接抛错，卡片停在待确认，每次重试同样失败（2026-10-21 夜 `ee3c891` 在 `confirm` 外层统一处理）。原因：每个新确认分支各写各的 try/catch。以后怎么做：在 `ProposalService.confirm` 外层统一处理：确定不会再成功的 `AppError`（400/404/409）写 `fail()`，可恢复的（助手已归档）保持待确认。检查方法：`grep -n "throw new AppError\|return this.fail" src/tasks/proposals.ts`，逐个确认确认路径里的抛错是否可重试。
+- **撤回和取消要沿派生链走，不能只看一个任务 id**（首次 2026-10-20，出现 2 次，最近 0b42075）现象：撤回消息先漏掉了提议卡和冻结 history（2e7ffa1 修复）；提问卡回答后再撤回原消息，回答任务原样复制的 `prompt` 仍出现在聊天接口、摘要和对话检索里，排队中的回答任务也照常执行（2026-10-21 夜 `5dd5a3d` 修复：撤回沿回答任务与重试回复的派生链走）。原因：派生任务（回答、重跑）复制了原请求的文字，却没有指回原任务。以后怎么做：新增“复制原请求再执行”的功能时，同时在 `recall()` 和取消路径里处理派生任务，并补一条“撤回原消息”的测试。检查方法：`grep -rn "origin.prompt\|prompt: .*\.prompt" src/tasks`，确认每个派生点都在 `recall()` 里有对应处理。
+- **捕获外部错误后要留下可行动的原因，不要都变成“暂时不可用”**（首次 2026-10-21，出现 2 次，最近 85e17fa）现象：外部写入核对时令牌已失效（401）被 `catch {}` 吞掉，卡片一直显示“正在核对”，不提示重新连接；联网搜索的 key 被拒或额度用完也只返回 `unavailable()`，设置里仍显示已连接（2026-10-21 夜 `ad2bc7b` 修复：可读原因传给助手，设置显示上次失败）。原因：边界处只区分“成功/失败”。以后怎么做：把需要用户动作的错误（需要重新授权、key 被拒、额度用完）转成对应的产品状态，其余才降级为不可用。检查方法：`grep -rn "catch {\|catch(() => undefined)" src/connectors src/capabilities`，逐个确认是否丢掉了需要用户处理的错误。
+- **同一个词表或常量只定义一处**（首次 2026-10-21，出现 5 次，最近 d0fead8）现象：否定词表在 `action-guard.ts` 和 `routines/intent.ts` 各写一份（2026-10-22 夜收进 `bots/negation.ts`）；`'user-question'`（2026-10-21 夜 `7d71914` 收进 `contracts/questions.ts`）、`DAY_MS`、`oneLine` 在两个模块重复；GitHub 与 Gitee 插件复制了标记、时钟偏差、分页和仓库名解析，Gitee 的 issue 正文因此少了 `minLength: 1`；免费网关错误名在 5 处写成无类型字符串（待修）；`HANDOFF_OBJECTIVE_MAX = 8000` 新增后，`TaskService.send` 仍写字面量 `8000`，而 `proposals.ts` 预检正依赖两者相等（待决）。原因：第二处实现靠复制第一处。以后怎么做：第二次需要时就抽到定义处导出并引用；插件共用的逻辑放进 `connectors/framework/`。检查方法：对新常量的值 `grep -rn "<字面量>" src`，出现两处以上即合并。
+- **按 id 前缀取记录用键范围（`listByIdPrefix`），不要 `id LIKE 'x:%'`**（首次 2026-10-22，出现 2 次，最近 2147549）现象：`botActivity`（每次 `GET /api/bots`、每个忙碌助手一次）和 `listTaskSteps` 用 `LIKE` 找任务步骤，SQLite 只能用上 `kind=?`，每次解码全部历史步骤。原因：`records` 主键没有 NOCASE 排序规则，`LIKE` 不走 `(kind, id)` 索引；而且 `LIKE` 不区分大小写、把 id 里的 `_` 当通配符。以后怎么做：按前缀取整条记录用 `listByIdPrefix`；只要部分列时写 `id >= ? AND id < ?`，上界为 `前缀 + '\uffff'`。检查方法：`grep -rn "id LIKE" src`；用 `EXPLAIN QUERY PLAN` 确认出现 `id>? AND id<?`。
+- **弹窗和菜单的 Escape、焦点归还只写一处**（首次 2026-10-22，出现 5 次，最近 00af6a1）现象：焦点归还在 `useModal` 和 `SidePanel` 各写一份，`.composer-plus` 在 `App.tsx` 硬编码两次；弹窗的 Escape 有“window 监听”和“`onKeyDown` + `stopPropagation`”两种写法；`ResultReview` 另有自己的 Tab 循环；`useDismiss` 关菜单时不阻止冒泡，Escape 会连同侧栏一起关掉，`MessageActions` 只好自己再拦一次（均待决）。原因：每次修一个焦点问题都在出问题的组件里就地补。以后怎么做：先扩展 `modal.ts` / `popover.ts` 的共用 hook，再让组件调用；新弹窗不自己写 Escape 和焦点代码。检查方法：`grep -rn "key === 'Escape'\|isConnected" web/src`，出现在共用 hook 之外即为重复。
 
 ## 每日审阅记录
 
@@ -262,3 +294,4 @@
 - 2026-10-20 reviewed-through: d14ea2e1b651dc7f78d3cc09ce753d47d775516e · 审阅 69 个提交 · 修复 8 项 · PR https://github.com/lighters/Dailybot/pull/13
 - 2026-10-21 reviewed-through: 85e17fa374650e9ecbb63efff65f4fae58f5aa0c · 审阅 201 个提交 · 修复 9 项 · PR https://github.com/lighters/Dailybot/pull/16
 - 2026-10-21 备注：云端审阅环境是浅克隆，`d14ea2e..origin/main` 会因缺少历史而错算范围；先 `git fetch --unshallow origin main`，再用 `git merge-base --is-ancestor <上次 sha> origin/main` 确认起点。
+- 2026-10-22 reviewed-through: 92ccd36216b7464e99c3ff5bfb0402fa8512bfab · 审阅 178 个提交 · 修复 5 项 · PR https://github.com/lighters/Dailybot/pull/20

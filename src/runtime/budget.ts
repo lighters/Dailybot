@@ -25,6 +25,17 @@ import type { ModelHealth } from '../models/routing/health.js';
 import { MAX_ROUTE_CANDIDATES, type RouteCandidate, type Tier } from '../models/routing/policy.js';
 
 export const ROUTER_PROVIDER_ID = 'dailybot';
+/**
+ * Requests of a parent's shared ceiling that specialists may not use: the main assistant still has to reply. It keeps
+ * one attempt; if that candidate fails, a fallback candidate still meets the ceiling.
+ */
+export const SUMMARY_RESERVED_REQUESTS = 1;
+/** Shared requests of a family so far (the parent and all its handoffs); the ceiling is the parent's maxRequests. */
+export function familyCalls(store: ProductStore, parent: TaskRecord): number {
+  const children = store.listWhere<TaskRecord>('task', { parentTaskId: parent.taskId });
+  const family = [...new Set([parent.runId, ...children.map(t => t.runId)])];
+  return family.reduce((count, id) => count + store.calls(id), 0);
+}
 export const ROUTER_CONTEXT_WINDOW = 128_000;
 export const ALL_CANDIDATES_FAILED_MESSAGE = '所有可用模型暂时不可用，请检查模型连接';
 export const FREE_QUOTA_MESSAGE = '今日免费额度已用完，可连接自己的模型';
@@ -152,10 +163,11 @@ export class RequestBudget {
       if (this.store.calls(runId) >= task.maxRequests) throw new Error('模型调用预算已用完');
       const parent = task.parentTaskId ? this.store.get<TaskRecord>('task', task.parentTaskId) : task;
       if (!parent || parent.parentTaskId || parent.status === 'cancelled' || (task.parentTaskId && !['queued','running'].includes(parent.status))) throw new Error('主任务已结束，不再发起专业 Bot 请求');
-      const parentId = parent.taskId ?? runId;
-      const children = this.store.listWhere<TaskRecord>('task', { parentTaskId: parentId });
-      const family = [...new Set([parent.runId ?? runId, ...children.map(t => t.runId)])];
-      if (family.reduce((count, id) => count + this.store.calls(id), 0) >= parent.maxRequests) throw new Error('主助手与专业 Bot 的共享模型调用预算已用完');
+      const used = familyCalls(this.store, parent);
+      if (used >= parent.maxRequests) throw new Error('主助手与专业 Bot 的共享模型调用预算已用完');
+      if (task.parentTaskId && used >= parent.maxRequests - SUMMARY_RESERVED_REQUESTS) {
+        throw new Error('共享模型调用预算只剩主助手回复所需的一次，这个助手不再发起请求');
+      }
       const budget = readBudgetSettings(this.store);
       const now = new Date();
       if (provider !== 'faux' && todayLiveCalls(this.store, now.getTime()) >= budget.dailyLiveRequests) {

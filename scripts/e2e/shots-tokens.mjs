@@ -5,12 +5,12 @@ import { join } from 'node:path';
 const { chromium } = createRequire(import.meta.url)(process.env.DAILYBOT_E2E_PLAYWRIGHT ?? 'playwright-core');
 
 // Design-token evidence: the app on a seeded isolated host at 1280 / 1920 / 375 in light and dark (chat, the assistant
-// page, settings), and the Mac client's three local pages (desktop/ui) in light and dark straight from the file system.
+// page, settings), and the Mac client's three local pages (desktop/electron/ui) in light and dark straight from the file system.
 // Run it on the build before and after a token change and compare the files: the web shots must not differ.
 // Usage: node scripts/e2e/shots-tokens.mjs <out dir>
 const outDir = process.argv[2];
 const base = process.env.DAILYBOT_E2E_BASE ?? 'http://127.0.0.1:4391';
-const uiDir = new URL('../../desktop/ui/', import.meta.url);
+const uiDir = new URL('../../desktop/electron/ui/', import.meta.url);
 mkdirSync(outDir, { recursive: true });
 const browser = await chromium.launch({ executablePath: process.env.DAILYBOT_E2E_CHROME });
 const report = { base, shots: [], errors: {} };
@@ -21,7 +21,7 @@ const APP = [
   ['phone', { width: 375, height: 812 }, SCHEMES],
 ];
 const DESKTOP_PAGES = ['index', 'settings', 'update'];
-// The settings window is 460×380 and the update window 440×400 (desktop/src-tauri): one size close to both.
+// The settings window is 460×380 and the update window 440×400 (desktop/electron/src/windows.ts): one size close to both.
 const DESKTOP_WINDOW = { width: 460, height: 400 };
 
 async function shoot(ctx, name, url, ready, more) {
@@ -56,7 +56,7 @@ for (const [width, viewport, schemes] of APP) {
   }
 }
 
-// The shell pages poll window.__TAURI__, which a browser does not have: their scripts fail, the static page still renders.
+// The shell pages call window.dailybotShell, which a browser does not have: their scripts fail, the static page still renders.
 for (const scheme of SCHEMES) {
   const ctx = await browser.newContext({ viewport: DESKTOP_WINDOW, colorScheme: scheme, deviceScaleFactor: 1 });
   for (const name of DESKTOP_PAGES) await shoot(ctx, `shell-${name}-${scheme}`, new URL(`${name}.html`, uiDir).href, 'main');

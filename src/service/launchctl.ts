@@ -6,9 +6,14 @@ const MAX_OUTPUT_BYTES = 8 * 1024 * 1024;
 
 export type LaunchctlAction = 'bootstrap' | 'bootout' | 'kickstart' | 'print';
 
-export function launchctlArgs(action: LaunchctlAction, uid: number, plistPath: string): string[] {
+export function launchctlArgs(
+  action: LaunchctlAction,
+  uid: number,
+  plistPath: string,
+  label: string = SERVICE_LABEL,
+): string[] {
   const domain = `gui/${uid}`;
-  const target = `${domain}/${SERVICE_LABEL}`;
+  const target = `${domain}/${label}`;
   switch (action) {
     case 'bootstrap':
       return ['bootstrap', domain, plistPath];

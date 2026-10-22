@@ -1,18 +1,66 @@
 import type { ReactNode } from 'react';
+
+// ASCII URL characters only, so Chinese text written right after an address is not swallowed by it.
+const BARE_URL = /https?:\/\/[A-Za-z0-9\-._~:/?#[\]@!$&'()*+,;=%]+/gi;
+const TRAILING_PUNCTUATION = new Set(['.', ',', ';', ':', '!', '?', "'", '"', '*']);
+// A closing bracket the address did not open belongs to the sentence, e.g. "（https://…）" or "[https://…]".
+const OPENERS: Record<string, string> = { ')': '(', ']': '[' };
+// A host starts with a letter or digit, or "[" for an IPv6 address.
+const HAS_HOST = /^https?:\/\/[A-Za-z0-9[]/i;
+
+function webLink(key: string, href: string, label: string): ReactNode {
+  return (
+    <a key={key} href={href} target="_blank" rel="noopener noreferrer">
+      {label}
+    </a>
+  );
+}
+
+/**
+ * Sentence punctuation and a closing bracket the address did not open stay outside the link. One backward pass
+ * with the brackets counted once, because this runs on every render of a streaming reply.
+ */
+function trimUrl(candidate: string): string {
+  const counts = new Map<string, number>();
+  for (const character of candidate) counts.set(character, (counts.get(character) ?? 0) + 1);
+  let end = candidate.length;
+  while (end > 0) {
+    const last = candidate[end - 1] ?? '';
+    const opener = OPENERS[last];
+    const unmatched = opener !== undefined && (counts.get(last) ?? 0) > (counts.get(opener) ?? 0);
+    if (!TRAILING_PUNCTUATION.has(last) && !unmatched) break;
+    if (unmatched) counts.set(last, (counts.get(last) ?? 0) - 1);
+    end -= 1;
+  }
+  return candidate.slice(0, end);
+}
+
+/** Pasted http(s) addresses become links; everything else stays plain text. */
+function autolink(text: string, key: number): ReactNode[] {
+  const parts: ReactNode[] = [];
+  let last = 0;
+  for (const match of text.matchAll(BARE_URL)) {
+    const url = trimUrl(match[0]);
+    if (!HAS_HOST.test(url)) continue;
+    if (match.index > last) parts.push(text.slice(last, match.index));
+    parts.push(webLink(`${key}-${match.index}`, url, url));
+    last = match.index + url.length;
+  }
+  if (last < text.length) parts.push(text.slice(last));
+  return parts;
+}
+
 // React escapes all text. Links only accept web/mail protocols, never raw HTML.
 function inline(text: string): ReactNode[] {
   const tokens = text.split(/(\*\*[^*\n]+\*\*|`[^`\n]+`|\[[^\]\n]+\]\([^\s)]+\))/g);
-  return tokens.map((token, i) => {
+  return tokens.flatMap((token, i) => {
     if (token.startsWith('**') && token.endsWith('**')) return <strong key={i}>{token.slice(2, -2)}</strong>;
     if (token.startsWith('`') && token.endsWith('`')) return <code key={i}>{token.slice(1, -1)}</code>;
     const link = token.match(/^\[([^\]]+)\]\(([^)]+)\)$/);
-    if (link && /^(https?:\/\/|mailto:)/i.test(link[2]))
-      return (
-        <a key={i} href={link[2]} target="_blank" rel="noopener noreferrer">
-          {link[1]}
-        </a>
-      );
-    return token;
+    if (link && /^(https?:\/\/|mailto:)/i.test(link[2])) return webLink(String(i), link[2], link[1]);
+    // A Markdown link to a refused protocol stays as written rather than linking a mix of its label and target.
+    if (link) return token;
+    return autolink(token, i);
   });
 }
 

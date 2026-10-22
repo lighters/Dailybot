@@ -11,11 +11,13 @@ import { templates } from '../bots/templates.js';
 import { DeviceAccess, type DeviceOptions } from '../devices/access.js';
 import { chatArtifact, attachment, deliverableDownload } from '../artifacts/chat-artifact.js';
 import { LIBRARY_CONTEXT_NOTES, LIBRARY_MAX_NOTES } from '../contracts/library-context.js';
-import { MEMORY_MAX_CHARACTERS } from '../contracts/memory.js';
+import { MEMORY_MAX_CHARACTERS, MEMORY_WHEN_MAX } from '../contracts/memory.js';
 import { QUOTE_LISTING_CHARACTERS, REACTION_EMOJIS } from '../contracts/message-actions.js';
 import { QUESTION_ANSWER_MAX, QUESTION_MAX_ITEMS } from '../contracts/questions.js';
 import { searchUsage, updateSearchBudget } from '../capabilities/web.js';
 import { SEARCH_DAILY_MAX } from '../contracts/search.js';
+import { SEARCH_KEY_MAX } from '../connectors/web-search.js';
+import { MAX_GRANTED_RESOURCES } from '../connectors/framework/service.js';
 import { hostname } from 'node:os';
 import { readComputerSettings, updateComputerSettings } from '../computer/settings.js';
 import type { CommandDecision } from '../computer/capability.js';
@@ -228,7 +230,7 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
     return { ok: true };
   });
   server.post('/api/notifications/test', async () => app.notifications.createTest());
-  server.get('/api/inbox', async () => ({ items: app.notifications.inbox() }));
+  server.get('/api/inbox', async () => ({ items: app.notifications.inbox(), upcoming: app.workspace.upcomingPlans() }));
   server.post<{ Params: { id: string } }>('/api/bots/:id/notifications/seen', async request => {
     app.bots.get(request.params.id);
     app.notifications.markSeen(request.params.id);
@@ -419,7 +421,7 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
   server.put<{ Body: { provider: string; key: string } }>('/api/search', {
     schema: { body: {
       type: 'object', additionalProperties: false, required: ['provider', 'key'],
-      properties: { provider: { type: 'string', maxLength: 40 }, key: { type: 'string', minLength: 1, maxLength: 300 } },
+      properties: { provider: { type: 'string', maxLength: 40 }, key: { type: 'string', minLength: 1, maxLength: SEARCH_KEY_MAX } },
     } },
   }, async request => {
     // Like connector tokens, a search key is typed on the host itself, never sent from a paired phone.
@@ -457,7 +459,9 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
     '/api/bots/:id/connectors/:connectorId',
     { schema: { body: {
       type: 'object', additionalProperties: false, required: ['resources'],
-      properties: { resources: { type: 'array', maxItems: 50, items: { type: 'string', minLength: 3, maxLength: 200 } } },
+      properties: {
+        resources: { type: 'array', maxItems: MAX_GRANTED_RESOURCES, items: { type: 'string', minLength: 3, maxLength: 200 } },
+      },
     } } },
     async request => {
       app.bots.get(request.params.id);
@@ -500,29 +504,38 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
   }));
   server.post<{
     Params: { id: string };
-    Body: { content: string; requestId: string };
+    Body: { content: string; when?: string; requestId: string };
   }>('/api/bots/:id/memories', { schema: { body: {
     type: 'object', additionalProperties: false, required: ['content', 'requestId'],
-    properties: { content: { type: 'string', minLength: 1, maxLength: MEMORY_MAX_CHARACTERS }, requestId },
+    properties: {
+      content: { type: 'string', minLength: 1, maxLength: MEMORY_MAX_CHARACTERS },
+      when: { type: 'string', maxLength: MEMORY_WHEN_MAX },
+      requestId,
+    },
   } } }, async (request, reply) => reply.code(201).send(app.memory.add(request.params.id, request.body)));
   server.patch<{
     Params: { id: string; memoryId: string };
-    Body: { expectedRevision: number; content: string };
+    Body: { expectedRevision: number; content: string; when?: string };
   }>('/api/bots/:id/memories/:memoryId', {
     schema: { body: {
       type: 'object', additionalProperties: false, required: ['expectedRevision', 'content'],
       properties: {
         expectedRevision: { type: 'integer', minimum: 1 },
         content: { type: 'string', minLength: 1, maxLength: MEMORY_MAX_CHARACTERS },
+        when: { type: 'string', maxLength: MEMORY_WHEN_MAX },
       },
     } },
-  }, async request => app.memory.update(request.params.id, request.params.memoryId, request.body.expectedRevision, request.body.content));
+  }, async request => {
+    const { expectedRevision, content, when } = request.body;
+    return app.memory.update(request.params.id, request.params.memoryId, expectedRevision, content, when);
+  });
   server.delete<{ Params: { id: string; memoryId: string } }>('/api/bots/:id/memories/:memoryId', async request =>
     app.memory.remove(request.params.id, request.params.memoryId));
   const skillFields = {
     name: { type: 'string', minLength: 1, maxLength: SKILL_NAME_MAX },
     whenToUse: { type: 'string', minLength: 1, maxLength: SKILL_WHEN_MAX },
     body: { type: 'string', minLength: 1, maxLength: SKILL_BODY_MAX },
+    forHandoffs: { type: 'boolean' },
   };
   server.get('/api/skills', async () => ({ skills: app.skills.list() }));
   server.post<{ Body: SkillInput & { requestId: string } }>('/api/skills', { schema: { body: {
@@ -540,6 +553,15 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
     type: 'object', additionalProperties: false, required: ['expectedRevision'],
     properties: { expectedRevision: { type: 'integer', minimum: 1 } },
   } } }, async request => app.skills.archive(request.params.id, request.body.expectedRevision));
+  server.get<{ Params: { id: string } }>('/api/skills/:id/revisions', async request => ({
+    revisions: app.skills.revisions(request.params.id),
+  }));
+  server.post<{ Params: { id: string }; Body: { revision: number; expectedRevision: number } }>('/api/skills/:id/restore', {
+    schema: { body: {
+      type: 'object', additionalProperties: false, required: ['revision', 'expectedRevision'],
+      properties: { revision: { type: 'integer', minimum: 1 }, expectedRevision: { type: 'integer', minimum: 1 } },
+    } },
+  }, async request => app.skills.restore(request.params.id, request.body.revision, request.body.expectedRevision));
   server.get<{ Params: { id: string } }>('/api/bots/:id/skills', async request => app.skills.forBot(request.params.id));
   server.put<{ Params: { id: string }; Body: { skillIds: string[]; expectedRevision: number } }>('/api/bots/:id/skills', {
     schema: { body: {
@@ -550,15 +572,16 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
       },
     } },
   }, async request => app.skills.setForBot(request.params.id, request.body.skillIds, request.body.expectedRevision));
-  const ownedTask = (id: string) => {
+  const workspaceOwner = () => app.bots.list().find(bot => bot.isMain)?.ownerId;
+  const ownedTask = (id: string, owner = workspaceOwner()) => {
     const task = app.tasks.get(id);
-    const owner = app.bots.list().find(bot => bot.isMain)?.ownerId;
     if (task.botSnapshot.ownerId !== owner) throw new AppError('成果不属于当前工作区', 403);
     return task;
   };
-  const visibleDeliverable = (deliverable: { botId: string; taskId: string }) => {
+  // The owner is read once per request: a list checks every candidate result against it.
+  const visibleDeliverable = (owner = workspaceOwner()) => (deliverable: { botId: string; taskId: string }) => {
     try {
-      const task = ownedTask(deliverable.taskId);
+      const task = ownedTask(deliverable.taskId, owner);
       return task.botId === deliverable.botId && !task.messageRecalledAt;
     } catch (error) {
       if (error instanceof AppError && (error.statusCode === 403 || error.statusCode === 404)) return false;
@@ -575,16 +598,17 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
     } },
   }, async request => {
     const names = new Map(app.bots.list().map(bot => [bot.botId, bot.name]));
-    const deliverables = app.deliverables.list(request.query.q, names, request.query, visibleDeliverable);
+    const deliverables = app.deliverables.list(request.query.q, names, request.query, visibleDeliverable());
     return { deliverables: deliverables.map(d => ({ ...d, botName: names.get(d.botId) ?? '已删除的助手' })) };
   });
   server.get<{ Params: { id: string } }>('/api/deliverables/:id', async request => {
     const deliverable = app.deliverables.get(request.params.id);
     if (!deliverable) throw new AppError('成果不存在', 404);
-    const task = ownedTask(deliverable.taskId);
+    const owner = workspaceOwner();
+    const task = ownedTask(deliverable.taskId, owner);
     if (task.botId !== deliverable.botId || task.messageRecalledAt) throw new AppError('成果不存在', 404);
     return {
-      deliverable, versions: app.deliverables.versions(deliverable.id).filter(visibleDeliverable), response: task.response ?? '',
+      deliverable, versions: app.deliverables.versions(deliverable.id).filter(visibleDeliverable(owner)), response: task.response ?? '',
     };
   });
   server.post<{ Params: { id: string }; Body: Parameters<Application['workspace']['createRoutine']>[1] }>('/api/bots/:id/routines', { schema: { body: {
@@ -594,6 +618,12 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
       skillId: { type: 'string', minLength: 1, maxLength: SKILL_ID_MAX },
     },
   } } }, async (request, reply) => reply.code(201).send(app.workspace.createRoutine(request.params.id, request.body)));
+  server.post<{ Params: { id: string; routineId: string }; Body: { requestId: string } }>('/api/bots/:id/routines/:routineId/run', {
+    schema: { body: { type: 'object', additionalProperties: false, required: ['requestId'], properties: { requestId } } },
+  }, async (request, reply) => {
+    const task = app.workspace.runRoutineNow(request.params.id, request.params.routineId, request.body.requestId);
+    return reply.code(202).send(presentTask(task));
+  });
   server.post<{ Params: { id: string; routineId: string }; Body: { paused: boolean } }>('/api/bots/:id/routines/:routineId/state', { schema: { body: {
     type: 'object', additionalProperties: false, required: ['paused'], properties: { paused: { type: 'boolean' } },
   } } }, async request => app.workspace.setRoutine(request.params.id, request.params.routineId, request.body.paused));

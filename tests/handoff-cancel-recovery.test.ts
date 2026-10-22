@@ -55,7 +55,9 @@ test('SIGKILL after atomic family cancellation settles both original tasks witho
     try {
       const persisted = product.list<TaskRecord>('task'); expect(persisted).toHaveLength(2);
       const parent = persisted.find(task => task.taskId === boundary.parentTaskId)!, child = persisted.find(task => task.taskId === boundary.childTaskId)!;
-      expect(parent).toMatchObject({ status: 'cancelled', cancellationPending: true, delegationResult: { childTaskId: child.taskId, botId: child.botId } });
+      expect(parent).toMatchObject({
+        status: 'cancelled', cancellationPending: true, delegations: [{ childTaskId: child.taskId, botId: child.botId }],
+      });
       expect(child).toMatchObject({ status: 'cancelled', cancellationPending: true, parentTaskId: parent.taskId, origin: 'delegation', history: [] });
       expect(product.db.prepare('SELECT run_id,task_id,state FROM outbox ORDER BY rowid').all()).toEqual([
         { run_id: parent.runId, task_id: parent.taskId, state: 'cancel_pending' }, { run_id: child.runId, task_id: child.taskId, state: 'cancel_pending' },

@@ -168,6 +168,14 @@ test('more pending results than the group threshold are shown as one summary', (
   expect(all(f.store).every(r => r.status === 'sent')).toBe(true);
 });
 
+test('the unknown permission is saved and read back, and an older granted record still reads', () => {
+  const f = setup();
+  expect(f.notifications.reportClient('unknown')).toEqual({ pending: 0 });
+  expect(f.notifications.status().client).toMatchObject({ permission: 'unknown', connected: true });
+  f.store.put('notification-client', 'mac', { permission: 'granted', updatedAt: new Date(0).toISOString() });
+  expect(f.notifications.status().client).toMatchObject({ permission: 'granted' });
+});
+
 test('a denied permission records the failure and keeps the result unread in the app', () => {
   const f = setup();
   const run = f.runRoutine();
@@ -255,6 +263,8 @@ test('the Mac client loop over HTTP: report, test, claim, answer, read back', as
   const status = app.notifications.status();
   expect(status.client).toMatchObject({ permission: 'granted', connected: true });
   expect(status.recent[0]).toMatchObject({ kind: 'test', status: 'sent' });
+  const unknown = await server.inject({ method: 'PUT', url: '/api/notifications/client', payload: { permission: 'unknown' }, ...mac });
+  expect(unknown.statusCode).toBe(200);
   const bad = await server.inject({ method: 'PUT', url: '/api/notifications/client', payload: { permission: 'maybe' }, ...mac });
   expect(bad.statusCode).toBe(400);
   const badAck = await server.inject({ method: 'POST', url: '/api/notifications/ack', payload: { ids: [], result: 'sent' }, ...mac });

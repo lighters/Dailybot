@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { openApplication, type Application } from '../src/app/bootstrap.js';
 import type { TestHooks } from '../src/runtime/pi-adapter.js';
+import { taskDelegations } from '../src/contracts/domain.js';
 
 const [mode, dataDir, expectedParentTaskId] = process.argv.slice(2);
 if (mode !== 'seed' && mode !== 'recover') throw new Error('Expected seed or recover mode');
@@ -22,8 +23,9 @@ const hooks: TestHooks = mode === 'seed' ? {
   },
   afterCancelIntent: async parentTaskId => {
     const parent = app.tasks.get(parentTaskId);
-    if (!parent.delegationResult || parent.origin === 'delegation') throw new Error('Expected cancellation of the admitted parent');
-    await send({ event: 'boundary', stage: 'afterCancelIntent', parentTaskId, childTaskId: parent.delegationResult.childTaskId });
+    const [receipt] = taskDelegations(parent);
+    if (!receipt || parent.origin === 'delegation') throw new Error('Expected cancellation of the admitted parent');
+    await send({ event: 'boundary', stage: 'afterCancelIntent', parentTaskId, childTaskId: receipt.childTaskId });
     // Freeze the whole host before asynchronous conversation cancellation or dispatcher ticks can continue.
     process.kill(process.pid, 'SIGSTOP');
     await new Promise<void>(() => {});
@@ -39,7 +41,8 @@ try {
     app.tasks.send(main.botId, '让「恢复验证助手」负责：整理会议待办', 'cancel-recovery-parent');
   } else {
     const parent = app.tasks.get(expectedParentTaskId);
-    if (!parent.delegationResult) throw new Error('Missing saved handoff identity');
+    const [receipt] = taskDelegations(parent);
+    if (!receipt) throw new Error('Missing saved handoff identity');
     // Let multiple normal dispatcher ticks pass: cancelled children must never be scheduled again.
     await delay(300);
     const tasks = app.tasks.list(), taskIds = new Set(tasks.map(task => task.taskId));
@@ -47,7 +50,7 @@ try {
     const calls = product.prepare('SELECT id,run_id,status,provider FROM calls ORDER BY rowid').all();
     const outbox = product.prepare('SELECT run_id,task_id,state FROM outbox ORDER BY rowid').all();
     product.close();
-    const evidence = { event: 'recovered', parentTaskId: parent.taskId, childTaskId: parent.delegationResult.childTaskId, tasks, calls, outbox,
+    const evidence = { event: 'recovered', parentTaskId: parent.taskId, childTaskId: receipt.childTaskId, tasks, calls, outbox,
       messages: tasks.flatMap(task => app.tasks.chat(task.botId).filter(entry => entry.taskId === task.taskId && taskIds.has(entry.taskId))
         .map(({ taskId, role, content }) => ({ taskId, role, content }))),
       metrics: app.metrics(), mappings: await app.runtime.mappingCount() };

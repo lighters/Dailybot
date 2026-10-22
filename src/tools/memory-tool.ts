@@ -1,5 +1,6 @@
 import { Type } from '@earendil-works/pi-ai';
 import { defineTool, type ToolRegistration } from '@earendil-works/pi-durable';
+import { INSTRUCTION_LIMITS } from '../bots/action-guard.js';
 import { AppError } from '../contracts/domain.js';
 import { MEMORY_MAX_CHARACTERS } from '../contracts/memory.js';
 import type { ProposalService } from '../tasks/proposals.js';
@@ -19,8 +20,7 @@ export function createMemoryTool(options: { proposals: ProposalService }): ToolR
         description: '要记住的内容，用用户的说法',
       }),
       instruction: Type.String({
-        minLength: 2,
-        maxLength: 500,
+        ...INSTRUCTION_LIMITS,
         description: '逐字摘自本轮用户消息中说出这条事实的原文',
       }),
     }),

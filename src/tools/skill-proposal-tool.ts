@@ -1,5 +1,6 @@
 import { Type } from '@earendil-works/pi-ai';
 import { defineTool, type ToolRegistration } from '@earendil-works/pi-durable';
+import { INSTRUCTION_LIMITS } from '../bots/action-guard.js';
 import { AppError } from '../contracts/domain.js';
 import { SKILL_BODY_MAX, SKILL_NAME_MAX, SKILL_WHEN_MAX } from '../contracts/skills.js';
 import type { ProposalService } from '../tasks/proposals.js';
@@ -16,7 +17,7 @@ export function createSkillProposalTool(options: { proposals: ProposalService })
     description: DESCRIPTION,
     replay: 'safe',
     parameters: Type.Object({
-      instruction: Type.String({ minLength: 2, maxLength: 500, description: '逐字摘自本轮用户消息中要求保存技能的原文' }),
+      instruction: Type.String({ ...INSTRUCTION_LIMITS, description: '逐字摘自本轮用户消息中要求保存技能的原文' }),
       name: Type.String({ minLength: 1, maxLength: SKILL_NAME_MAX }),
       whenToUse: Type.String({ minLength: 1, maxLength: SKILL_WHEN_MAX, description: '一句话：什么请求适用这个技能' }),
       body: Type.String({ minLength: 1, maxLength: SKILL_BODY_MAX, description: '步骤、要检查什么、输出成什么样' }),

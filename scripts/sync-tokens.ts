@@ -2,12 +2,12 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
 /**
- * Design tokens are declared once, at the top of web/src/styles.css. The Mac client's local pages (desktop/ui) are
- * static files Tauri serves from their own directory, so they cannot import that stylesheet: `pnpm tokens` copies the
- * token section into desktop/ui/tokens.css, and tests/design-tokens.test.ts fails when the copy is stale.
+ * Design tokens are declared once, at the top of web/src/styles.css. The Mac client's local pages (desktop/electron/ui) are
+ * static files the shell loads from their own directory, so they cannot import that stylesheet: `pnpm tokens` copies the
+ * token section into desktop/electron/ui/tokens.css, and tests/design-tokens.test.ts fails when the copy is stale.
  */
 export const TOKENS_SOURCE = 'web/src/styles.css';
-export const DESKTOP_TOKENS = 'desktop/ui/tokens.css';
+export const DESKTOP_TOKENS = 'desktop/electron/ui/tokens.css';
 export const END_MARKER = '/* tokens:end';
 const DARK_SELECTOR = ':root[data-theme="dark"]{';
 const SYSTEM_DARK_SELECTOR = ':root:not([data-theme="light"]){';

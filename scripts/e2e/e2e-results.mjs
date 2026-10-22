@@ -30,6 +30,13 @@ results.focused = await d.evaluate(() => document.activeElement?.id ?? '');
 // 3. 继续修改 → chip → send → the new reply is version 2.
 await d.click('.deliverable-card button:has-text("继续修改")');
 await d.waitForSelector('.revision-chip');
+// The next step is to say what to change, so the keyboard lands in the composer.
+await d.waitForTimeout(200);
+results.reviseFocus = await d.evaluate(() => document.activeElement?.id ?? '');
+if (results.reviseFocus !== 'chat-composer') {
+  console.error(`继续修改 left focus on "${results.reviseFocus}", not the composer`);
+  process.exitCode = 1;
+}
 results.chip = await d.$eval('.revision-chip', (e) => e.textContent);
 await d.fill('#chat-composer', '合成检查：把导出按钮期限改为 10 月 23 日，其余保持上一版，输出完整晨报。');
 await d.click('.composer-bottom > button');

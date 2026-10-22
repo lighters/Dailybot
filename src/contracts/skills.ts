@@ -5,11 +5,15 @@ export interface Skill {
   /** Shown to the model so it can tell when the skill applies; the body is read only on use. */
   whenToUse: string;
   body: string;
+  /** Also given to tasks handed to an assistant that enabled it (R2-05 scope); off unless the user turns it on. */
+  forHandoffs?: true;
   revision: number;
   status: 'active' | 'archived';
   createdAt: string;
   updatedAt: string;
 }
+/** One saved version of a skill's text (R2-05); restoring it saves it again as a new version. */
+export interface SkillRevision { skillId: string; revision: number; name: string; whenToUse: string; body: string; savedAt: string }
 /** The skills one assistant may use. */
 export interface BotSkills { botId: string; skillIds: string[]; revision: number; updatedAt: string }
 /** What a task froze at admission: later edits never change a submitted task. */

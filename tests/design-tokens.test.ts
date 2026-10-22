@@ -7,7 +7,7 @@ import { DESKTOP_TOKENS, TOKENS_SOURCE, desktopTokens, parseTokens, tokenSection
 const css = readFileSync(TOKENS_SOURCE, 'utf8');
 const tokens = parseTokens(css);
 const WEB_STYLESHEETS = ['web/src/styles.css', 'web/src/details.css', 'web/src/pairing.css'];
-const DESKTOP_PAGES = ['desktop/ui/index.html', 'desktop/ui/settings.html', 'desktop/ui/update.html'];
+const DESKTOP_PAGES = ['desktop/electron/ui/index.html', 'desktop/electron/ui/settings.html', 'desktop/electron/ui/update.html'];
 const DESIGN_SYSTEM_TOKENS = 'docs/design/design-system/project/tokens.json';
 // Declared under :root[data-shell="desktop"] for the Mac client's title bar; a layout fact, not a design token.
 const LOCAL_PROPERTIES = new Set(['--titlebar']);

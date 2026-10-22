@@ -71,7 +71,7 @@ try {
   app.tasks.finish(short.taskId, 'succeeded', '短结论：仍有一项待核，负责人和日期待核。');
   await server.listen({ host: '127.0.0.1', port: 0 });
   const origin = server.listeningOrigin;
-  browser = await chromium.launch();
+  browser = await chromium.launch({ executablePath: process.env.DAILYBOT_E2E_CHROME });
   const context = await browser.newContext({ viewport: { width: 1280, height: 820 }, acceptDownloads: true });
   const page = await context.newPage();
   const errors = [];
@@ -142,6 +142,9 @@ try {
   await page.waitForFunction(id => localStorage.getItem('dailybot.selected') === id, other.botId);
   await page.locator('.revision-chip').waitFor();
   assert.equal(await page.locator('.side-panel').count(), 0);
+  // The next step is to say what to change: the keyboard lands in the composer, not on the page.
+  await page.waitForTimeout(200);
+  assert.equal(await page.evaluate(() => document.activeElement?.id), 'chat-composer');
   assert.deepEqual(errors, []);
   await verifyKilledHost();
   await writeFile(join(output, 'result-smoke.json'), JSON.stringify({

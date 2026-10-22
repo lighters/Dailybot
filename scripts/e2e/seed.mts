@@ -31,7 +31,7 @@ const child = tasks.send(research.botId, '整理合成资料的来源', 'seed-ch
 tasks.finish(child.taskId, 'succeeded', '## 来源整理\n\n- 来源 A：合成\n- 来源 B：合成\n- 来源 C：合成');
 const parent = tasks.send(main.botId, '让「研究助手」负责：整理合成资料的来源', 'seed-parent');
 tasks.patch(parent.taskId, {
-  delegationResult: { childTaskId: child.taskId, botId: research.botId, botName: research.name },
+  delegations: [{ childTaskId: child.taskId, botId: research.botId, botName: research.name }],
 });
 tasks.finish(parent.taskId, 'failed', undefined, 'Connection error.', {
   kind: 'network',

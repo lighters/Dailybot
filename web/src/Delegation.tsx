@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { BotDefinition, TaskRecord } from '../../src/contracts/domain';
+import { taskDelegations, type BotDefinition, type DelegationReceipt, type TaskRecord } from '../../src/contracts/domain';
 import { Icon } from './icons';
 import { avatarColor } from './avatar-color';
 import { MessageContent } from './MessageContent';
@@ -15,30 +15,35 @@ export function delegationMessage(botName: string, objective: string): string {
   return `让「${botName}」负责：${objective.trim()}`;
 }
 
-export function delegationProgress(parent: TaskRecord, child?: TaskRecord): string {
+/** One card per assistant: its own state; only the last card mentions the main assistant's summary. */
+export function delegationProgress(parent: TaskRecord, child?: TaskRecord, last = true): string {
   if (!child)
     return parent.status === 'cancelled'
-      ? '协作已取消'
+      ? '已取消'
       : parent.status === 'failed'
-        ? '协作未完成，请查看工作记录'
-        : '任务已交接，正在同步进展';
-  if (child.status === 'cancelled') return '专业 Bot 任务已取消';
-  if (child.status === 'failed') return '专业 Bot 未完成任务，可打开独立聊天查看';
-  if (child.status === 'succeeded')
-    return parent.status === 'succeeded'
-      ? '专业 Bot 已完成 · 主助手已汇总'
-      : parent.status === 'failed' || parent.status === 'cancelled'
-        ? '专业 Bot 成果已保存'
-        : '专业 Bot 已完成 · 主助手正在汇总';
-  if (/等待恢复/.test(child.phase)) return '等待恢复协作';
-  return child.status === 'queued' ? '专业 Bot 等待执行' : child.recoveredAt ? '专业 Bot 正在恢复执行' : '专业 Bot 正在处理';
+        ? '没有完成'
+        : '已交出，正在同步进展';
+  if (child.status === 'cancelled') return '已取消';
+  if (child.status === 'failed') return '没有完成，可打开它的聊天查看';
+  if (child.status === 'succeeded') {
+    if (parent.status === 'failed' || parent.status === 'cancelled') return '已完成，成果已保存';
+    return parent.status !== 'succeeded' && last ? '已完成 · 主助手正在汇总' : '已完成';
+  }
+  if (/等待恢复/.test(child.phase)) return '等待恢复';
+  return child.status === 'queued' ? '等待开始' : child.recoveredAt ? '正在恢复' : '正在处理';
 }
 
-type DelegationCardProps = { task: TaskRecord; child?: TaskRecord; color?: string; onOpenBot: (id: string) => void };
+type DelegationCardProps = {
+  task: TaskRecord;
+  receipt: DelegationReceipt;
+  /** The last card under the message; earlier ones leave the summary to it. */
+  last?: boolean;
+  child?: TaskRecord;
+  color?: string;
+  onOpenBot: (id: string) => void;
+};
 
-export function DelegationCard({ task, child, color, onOpenBot }: DelegationCardProps) {
-  const receipt = task.delegationResult;
-  if (!receipt) return null;
+export function DelegationCard({ task, receipt, last, child, color, onOpenBot }: DelegationCardProps) {
   return (
     <section className="delegation-card" aria-label={`交给 ${receipt.botName} 的协作任务`}>
       <p className="delegation-marker">
@@ -51,17 +56,37 @@ export function DelegationCard({ task, child, color, onOpenBot }: DelegationCard
           <span className="delegation-dot" style={{ background: color && avatarColor(color) }} aria-hidden="true"/>
           {receipt.botName}
         </button>
-        <span role="status">· {delegationProgress(task, child)}</span>
+        <span role="status">
+          <span className="visually-hidden">{receipt.botName}</span>
+          <span aria-hidden="true">· </span>
+          {delegationProgress(task, child, last)}
+        </span>
       </p>
       {child?.status === 'succeeded' && child.response && (
         <details className="delegation-result">
-          <summary>查看专业 Bot 成果</summary>
+          <summary>查看 {receipt.botName} 的成果</summary>
           <MessageContent content={child.response} />
           <TaskArtifactLink task={child} />
         </details>
       )}
     </section>
   );
+}
+
+const active = (status: TaskRecord['status']) => status === 'queued' || status === 'running';
+
+/** The assistants the request named that have not started: waiting their turn, or never started when it failed. */
+export function DelegationQueue({ task, delegated }: { task: TaskRecord; delegated: TaskRecord[] }) {
+  const started = new Set(taskDelegations(task).map(receipt => receipt.botId));
+  const waiting = (task.plannedDelegations ?? []).filter(planned => !started.has(planned.botId));
+  if (!waiting.length) return null;
+  const names = waiting.map(planned => planned.botName).join('、');
+  // A request that succeeded with fewer handoffs was the model's choice, and its reply says so.
+  if (task.status === 'succeeded') return null;
+  if (!active(task.status)) return <p className="delegation-queue">没有开始：{names}</p>;
+  // A running request whose next handoff was refused, or that the model chose to stop, is waiting on nobody.
+  const working = delegated.some(child => child.parentTaskId === task.taskId && active(child.status));
+  return working ? <p className="delegation-queue">接下来：{names} · 等前面的助手完成</p> : null;
 }
 
 export function DelegationPicker({
@@ -88,7 +113,7 @@ export function DelegationPicker({
   return (
     <form
       className="delegation-picker"
-      aria-label="交给专业 Bot"
+      aria-label="交给助手"
       onSubmit={e => {
         e.preventDefault();
         if (selected && objective.trim() && message.length <= 8000)
@@ -98,16 +123,18 @@ export function DelegationPicker({
       }}
     >
       <div className="delegation-picker-heading">
-        <strong>交给专业 Bot</strong>
-        <button type="button" aria-label="关闭协作选择" onClick={onClose} disabled={busy}>
+        <strong>交给助手</strong>
+        {/* With no specialist yet there is no field, so the keyboard starts here. */}
+        <button type="button" aria-label="关闭协作选择" autoFocus={!bots.length} onClick={onClose} disabled={busy}>
           <Icon name="close" />
         </button>
       </div>
       {bots.length ? (
         <>
           <label>
-            负责的 Bot
-            <select value={botId} disabled={busy} onChange={e => setBotId(e.target.value)}>
+            负责的助手
+            {/* Opened from the + menu: the keyboard starts here rather than back on the + button. */}
+            <select autoFocus value={botId} disabled={busy} onChange={e => setBotId(e.target.value)}>
               {bots.map(bot => (
                 <option key={bot.botId} value={bot.botId}>
                   {bot.name}
@@ -139,11 +166,11 @@ export function DelegationPicker({
             </p>
           )}
           <button className="delegation-submit" disabled={busy || !selected || !objective.trim() || message.length > 8000}>
-            {busy ? '正在交接…' : '交给 Bot'}
+            {busy ? '正在交接…' : '交给助手'}
           </button>
         </>
       ) : (
-        <p className="delegation-empty">先创建一位专业 Bot，再把任务交给它。</p>
+        <p className="delegation-empty">先创建一位专业助手，再把任务交给它。</p>
       )}
     </form>
   );

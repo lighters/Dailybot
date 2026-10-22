@@ -50,6 +50,20 @@ export function nextOccurrence(value: RoutineSchedule, afterMs: number): string 
   }
   throw new AppError('无法计算下次计划时间');
 }
+/** The instant an end date (YYYY-MM-DD, last day included) is over: midnight after it, Shanghai time. */
+export const untilEnds = (until: string) => Date.parse(`${until}T00:00:00+08:00`) + DAY;
+/** The next few runs after `fromMs`, stopping at the end date; what the plan form previews before saving. */
+export function upcomingRuns(value: RoutineSchedule, fromMs: number, count: number, until?: string): string[] {
+  const end = until ? untilEnds(until) : Infinity;
+  const runs: string[] = [];
+  for (let after = fromMs; runs.length < count;) {
+    const next = nextOccurrence(value, after);
+    if (!next || Date.parse(next) >= end) break;
+    runs.push(next);
+    after = Date.parse(next);
+  }
+  return runs;
+}
 export function describeSchedule(value: RoutineSchedule): string {
   const schedule = validateSchedule(value);
   if (schedule.kind === 'interval') return `每 ${schedule.intervalMinutes} 分钟`;

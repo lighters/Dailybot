@@ -1,8 +1,9 @@
 import { createHash } from 'node:crypto';
-import { AppError, text, type ActionProposal, type TaskRecord } from '../contracts/domain.js';
+import { AppError, taskDelegations, text, type ActionProposal, type TaskRecord } from '../contracts/domain.js';
 import {
   QUESTION_ANSWER_MAX,
   QUESTION_ID_MAX,
+  QUESTION_KIND,
   QUESTION_MAX_ITEMS,
   QUESTION_MAX_OPTIONS,
   QUESTION_OPTION_MAX,
@@ -16,8 +17,6 @@ import {
 import type { ProductStore } from '../storage/product-store.js';
 import type { TaskService } from './service.js';
 
-export const QUESTION_KIND = 'user-question';
-const KIND = QUESTION_KIND;
 // Secrets go through the masked settings forms, never through a card whose answer lands in the chat.
 const SECRET_REQUEST = /密码|密钥|口令|验证码|令牌|token|api ?key|secret|password/iu;
 const SECRET_REJECTED = '提问卡不能用来索要密码、密钥或验证码；需要授权时请让用户到设置里连接';
@@ -88,7 +87,7 @@ export class QuestionService {
 
     const hash = createHash('sha256').update(`${taskId}:${JSON.stringify({ title, items })}`).digest('hex');
     const questionId = `question_${hash.slice(0, 24)}`;
-    const own = this.store.listWhere<UserQuestion>(KIND, { botId: task.botId }).filter(q => q.taskId === taskId);
+    const own = this.store.listWhere<UserQuestion>(QUESTION_KIND, { botId: task.botId }).filter(q => q.taskId === taskId);
     const replayed = own.find(q => q.questionId === questionId);
     if (replayed) return replayed.status === 'pending' ? { asked: true, questionId } : { rejected: true, reason: HANDLED };
     if (own.length > 0) return { rejected: true, reason: ONE_PER_TASK };
@@ -108,20 +107,20 @@ export class QuestionService {
     };
     // The card and the task's own marker are saved together, so no action tool can slip in between.
     this.store.transaction(() => {
-      this.store.put(KIND, questionId, question);
+      this.store.put(QUESTION_KIND, questionId, question);
       this.store.put('task', taskId, { ...this.store.get<TaskRecord>('task', taskId), questionId });
     });
     return { asked: true, questionId };
   }
 
   get(questionId: string): UserQuestion {
-    const question = this.store.get<UserQuestion>(KIND, questionId);
+    const question = this.store.get<UserQuestion>(QUESTION_KIND, questionId);
     if (!question) throw new AppError('提问卡不存在', 404);
     return this.effective(question);
   }
 
   listForBot(botId: string): UserQuestion[] {
-    return this.store.listWhere<UserQuestion>(KIND, { botId }).map(q => this.effective(q));
+    return this.store.listWhere<UserQuestion>(QUESTION_KIND, { botId }).map(q => this.effective(q));
   }
 
   /**
@@ -150,7 +149,7 @@ export class QuestionService {
       },
       onAdmitted: admitted => {
         const current = this.get(questionId);
-        this.store.put(KIND, questionId, {
+        this.store.put(QUESTION_KIND, questionId, {
           ...current,
           status: 'answered',
           answers: Object.fromEntries(question.questions.map((item, i) => [item.id, userAnswers.items[i].answer])),
@@ -174,7 +173,7 @@ export class QuestionService {
         revision: question.revision + 1,
         updatedAt: new Date().toISOString(),
       };
-      this.store.put(KIND, questionId, updated);
+      this.store.put(QUESTION_KIND, questionId, updated);
       return updated;
     });
   }
@@ -190,7 +189,7 @@ export class QuestionService {
 
   /** Bots, plans, hand-offs, cards and commands are bound to this task; re-running the request would repeat them. */
   private acted(task: TaskRecord): boolean {
-    if (task.createdBotId || task.routineResult || task.delegationResult) return true;
+    if (task.createdBotId || task.routineResult || taskDelegations(task).length) return true;
     const cards = (task.proposalIds ?? []).map(id => this.store.get<ActionProposal>('action-proposal', id));
     // An explicit 记住 makes its card at admission; the follow-up never makes it again, so it does not count.
     if (cards.some(card => card && card.tool !== 'remember')) return true;

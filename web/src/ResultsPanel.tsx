@@ -1,4 +1,5 @@
 import type { DeliverableListing } from '../../src/contracts/deliverable';
+import { shanghaiTime } from './shanghai-time';
 
 export type ResultFilters = { botId: string; from: string; to: string };
 
@@ -14,10 +15,21 @@ type ResultsPanelProps = {
   onRefresh?: () => void;
 };
 
-function when(iso: string): string {
-  return new Date(iso).toLocaleString('zh-CN', {
-    timeZone: 'Asia/Shanghai', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit',
-  });
+type VersionEntry = { id: string; version: number; createdAt: string };
+
+/**
+ * Option labels for a result's versions. Two replies can continue the same version, so two branches can share a
+ * number and minute; those get seconds, and an ordinal if even that is the same.
+ */
+export function versionLabels(versions: readonly VersionEntry[]): Map<string, string> {
+  const label = (v: VersionEntry, seconds: boolean) => `第 ${v.version} 版 · ${shanghaiTime(v.createdAt, seconds)}`;
+  const count = (labels: string[], value: string) => labels.filter(other => other === value).length;
+  const short = versions.map(v => label(v, false));
+  const precise = versions.map((v, i) => (count(short, short[i]) > 1 ? label(v, true) : short[i]));
+  return new Map(versions.map((v, i) => {
+    const same = precise.slice(0, i + 1).filter(other => other === precise[i]).length;
+    return [v.id, count(precise, precise[i]) > 1 ? `${precise[i]} · 第 ${same} 份` : precise[i]];
+  }));
 }
 
 /** Every result across Bots, newest first; opening one goes back to the chat message that produced it.
@@ -64,7 +76,7 @@ export function ResultsPanel({
           <article key={d.id} className="result-entry">
             <button className="result-open" onClick={() => onOpen(d)}>
               <strong>{d.title}</strong>
-              <span>{d.botName} · 第 {d.version} 版 · {when(d.createdAt)} · {d.excluded === false ? '已保存' : '候选'}</span>
+              <span>{d.botName} · 第 {d.version} 版 · {shanghaiTime(d.createdAt)} · {d.excluded === false ? '已保存' : '候选'}</span>
             </button>
             {onReview && <button className="result-review-link" onClick={() => onReview(d)}>预览与版本</button>}
           </article>

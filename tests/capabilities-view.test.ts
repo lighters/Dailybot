@@ -17,13 +17,13 @@ describe('capability list', () => {
       '日历、文档、邮件': 'missing',
       '操作电脑和浏览器': 'missing',
     });
-    expect(off['交给专业 Bot']).toBeUndefined();
+    expect(off['交给助手']).toBeUndefined();
 
     const on = capabilityList({ web: true, webSearch: exa, isMain: true });
     expect(states(on)['读取你给出的网页']).toBe('available');
     expect(states(on)['搜索网页']).toBe('available');
     expect(on.find(item => item.label === '搜索网页')?.note).toBe('使用 Exa 公共搜索（免费，境外服务，需要能访问外网）');
-    expect(states(on)['交给专业 Bot']).toBe('available');
+    expect(states(on)['交给助手']).toBe('available');
 
     const failed = capabilityList({ web: true, webSearch: { ...exa, lastFailed: true }, isMain: false });
     expect(failed.find(item => item.label === '搜索网页')?.note).toBe(

@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <!-- Source of icon.icns (direction A, 2026-10-22): mint body on the macOS 824 px icon grid, white bubble, // mark. -->
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="#36d6bf"/>
+  <path d="M512 270c-150 0-262 98-262 226 0 70 33 132 88 174l-26 92c-4 14 11 25 23 17l108-70c22 5 45 8 69 8 150 0 262-98 262-221S662 270 512 270z" fill="#ffffff"/>
+  <rect x="402" y="390" width="70" height="210" rx="35" transform="rotate(22 437 495)" fill="#0b2f2a"/>
+  <rect x="532" y="390" width="70" height="210" rx="35" transform="rotate(22 567 495)" fill="#0b2f2a"/>
+</svg>

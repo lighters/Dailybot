@@ -3,7 +3,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import { findViolations, parseAddedLines, type SourceFile } from './check-rules.js';
 
 const USAGE = '用法：pnpm check [--base <git-ref>] [--style-only]';
-const SCANNED_ROOTS = ['src', 'web/src', 'tests', 'scripts'];
+const SCANNED_ROOTS = ['src', 'web/src', 'desktop/electron/src', 'tests', 'scripts'];
 const TEXT_SOURCE = /\.(?:ts|tsx|css|js|mjs)$/u;
 
 function parseArgs(argv: string[]): { base: string; styleOnly: boolean } {
@@ -54,7 +54,7 @@ for (const v of violations) console.log(`${v.path}:${v.line}  [${v.rule}] ${v.me
 console.log(violations.length ? `\n✗ 代码规则：${violations.length} 处问题（对比 ${base}）` : `✓ 代码规则通过（对比 ${base}）`);
 if (violations.length) process.exit(1);
 if (!styleOnly) {
-  for (const script of ['typecheck', 'test', 'build']) {
+  for (const script of ['typecheck', 'test', 'build', 'desktop:build']) {
     if (!run(script)) {
       console.log(`\n✗ pnpm ${script} 失败`);
       process.exit(1);

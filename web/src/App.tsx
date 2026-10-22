@@ -17,7 +17,7 @@ import { deliverableTitle, type Deliverable, type DeliverableListing } from '../
 import { ResultsPanel, type ResultFilters } from './ResultsPanel';
 import { ResultReview } from './ResultReview';
 import { InboxPanel } from './InboxPanel';
-import type { InboxItem } from '../../src/contracts/inbox';
+import type { InboxItem, UpcomingPlan } from '../../src/contracts/inbox';
 import { linkNeedsWeb } from './capability-view';
 import { Sidebar } from './Sidebar';
 import { ErrorBanner, isConnectionError } from './ErrorBanner';
@@ -90,6 +90,7 @@ export function App() {
   const [revision, setRevision] = useState<Deliverable>();
   const [results, setResults] = useState<DeliverableListing[]>([]);
   const [inbox, setInbox] = useState<InboxItem[]>([]);
+  const [upcoming, setUpcoming] = useState<UpcomingPlan[]>([]);
   const [resultsQuery, setResultsQuery] = useState('');
   const [resultsFilter, setResultsFilter] = useState<ResultFilters>({ botId: '', from: '', to: '' });
   const resultsRequest = useRef(0);
@@ -219,8 +220,9 @@ export function App() {
     const resetTimer = (connected: boolean) => {
       if (timer) window.clearInterval(timer);
       const intervalMs = connected ? 30000 : 800;
+      // While the event stream is connected, context changes arrive as events; the safety poll re-reads only the chat.
       timer = window.setInterval(() => {
-        if (!document.hidden) void refresh();
+        if (!document.hidden) void refresh(false, !connected);
       }, intervalMs);
     };
 
@@ -260,7 +262,9 @@ export function App() {
           }
           if (e.type === 'message.recalled' && typeof e.data.messageId === 'string') dropQuoteOf(e.data.messageId);
           const settled = e.type === 'task.updated' && ['succeeded', 'failed', 'cancelled'].includes(String(e.data?.status));
-          if (settled || e.type === 'library.updated' || e.type === 'bot.updated' || e.type === 'settings.updated') {
+          // Saving or unsaving a result elsewhere arrives as a task update that carries the deliverable.
+          const resultSaved = e.type === 'task.updated' && typeof e.data?.deliverableId === 'string';
+          if (settled || resultSaved || e.type === 'library.updated' || e.type === 'bot.updated' || e.type === 'settings.updated') {
             contextChanged = true;
           }
           if (e.taskId && e.type === 'task.updated') {
@@ -504,7 +508,10 @@ export function App() {
   }
   async function loadInbox() {
     try {
-      setInbox((await api<{ items: InboxItem[] }>('/api/inbox')).items);
+      const loaded = await api<{ items: InboxItem[]; upcoming: UpcomingPlan[] }>('/api/inbox');
+      setInbox(loaded.items);
+      // A host from before this list sends none.
+      setUpcoming(loaded.upcoming ?? []);
     } catch (e) {
       setError((e as Error).message);
     }
@@ -672,6 +679,12 @@ export function App() {
   useEffect(() => {
     const escape = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
+      // An open dialog takes this Escape for itself; the panel and menus behind it stay as they were.
+      if (document.querySelector('[aria-modal="true"]')) return;
+      // The + menu's tools go away with this Escape; the keyboard goes back to the + that opened them.
+      if (document.activeElement?.closest('.delegation-picker, .starter-chips')) {
+        document.querySelector<HTMLElement>('.composer-plus')?.focus();
+      }
       setMobileNav(false); setPanel(undefined); setDelegationOpen(false); setStartersOpen(false);
       setChooserOpen(false);
     };
@@ -745,6 +758,7 @@ export function App() {
   };
   const delegationBots = current ? eligibleDelegationBots(current, bots) : [];
   return <div className="app-shell">
+    {document.documentElement.dataset.shell === 'desktop' && <div className="titlebar-drag" aria-hidden="true"/>}
     <a className="skip-link" href="#chat-composer">跳到消息输入</a>
     {mobileNav && <button className="nav-scrim" aria-label="关闭 Bot 列表" onClick={() => setMobileNav(false)}/>}
     <Sidebar
@@ -876,8 +890,9 @@ export function App() {
         )}
         {startersOpen && current?.status === 'active' && (
           <div className="starter-chips" aria-label="常用任务">
-            {startersFor(current).map(starter => (
-              <button key={starter.label} onClick={() => { insertDraft(starter.draft); setStartersOpen(false); }}>
+            {startersFor(current).map((starter, index) => (
+              // Opened from the + menu: the keyboard starts on the first task rather than back on the + button.
+              <button key={starter.label} autoFocus={index === 0} onClick={() => { insertDraft(starter.draft); setStartersOpen(false); }}>
                 <Icon name={starter.icon}/>{starter.label}
               </button>
             ))}
@@ -889,7 +904,11 @@ export function App() {
             draft={draft}
             busy={sending}
             onSend={content => sendContent(content, true)}
-            onClose={() => setDelegationOpen(false)}
+            onClose={() => {
+              setDelegationOpen(false);
+              // The form goes away; the keyboard goes back to the + that opened it.
+              document.querySelector<HTMLElement>('.composer-plus')?.focus();
+            }}
           />
         )}
         {error && (
@@ -903,6 +922,11 @@ export function App() {
           <SimulationStrip
             mode={mode}
             offerFreeModel={offerFreeModel}
+            // Same condition as the welcome card's connect button in ChatMessages, which shows only the selected chat.
+            cardOffersConnect={
+              Boolean(current?.isMain) && chat?.bot.botId === selected && !connectPromptHidden
+                && !chat.messages.some(message => message.role === 'user')
+            }
             onConnect={() => openSettings('usage')}
           />
           {replyTo && (
@@ -958,7 +982,7 @@ export function App() {
       >
         {panel === 'results' ? (
           <>
-          <InboxPanel items={inbox} bots={bots} onOpen={openResult} />
+          <InboxPanel items={inbox} upcoming={upcoming} bots={bots} onOpen={openResult} />
           <ResultsPanel
             deliverables={results}
             query={resultsQuery}

@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>一句话交给几个助手 · 2026-10-22</title>
+<style>
+  :root { --bg: #fbfaf7; --card: #fff; --text: #292b2e; --muted: #73767a; --line: #e7e5e0; --accent: #168a83; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #18191a; --card: #222425; --text: #ecebe8; --muted: #a2a5a8; --line: #34373a; --accent: #4fb8ae; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.75 -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 48px 16px 64px; }
+  .eyebrow { color: var(--accent); font-size: 13px; letter-spacing: .04em; }
+  h1 { font-size: 28px; line-height: 1.3; margin: 6px 0 8px; }
+  .lead { color: var(--muted); margin: 0 0 32px; }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 20px 22px; margin: 0 0 16px; }
+  h2 { font-size: 17px; margin: 0 0 6px; }
+  ul { margin: 8px 0 0; padding-left: 20px; }
+  figure { margin: 14px 0 0; }
+  figure img { width: 100%; display: block; border: 1px solid var(--line); border-radius: 10px; }
+  figcaption { font-size: 13px; color: var(--muted); margin-top: 4px; }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  @media (max-width: 600px) { .pair { grid-template-columns: 1fr; } }
+  .meta { font-size: 13px; color: var(--muted); }
+  a { color: var(--accent); }
+</style>
+</head>
+<body>
+<main>
+  <div class="eyebrow">Dailybot 更新 · 2026-10-22</div>
+  <h1>一句话交给几个助手</h1>
+  <p class="lead">对 Daily 说“让会议助手整理纪要，再让研究助手核对风险”，它会先交给会议助手，做完再交给研究助手，最后把两份结果一起告诉你。</p>
+  <section>
+    <h2>改了什么</h2>
+    <ul>
+      <li>一句话里最多点名 3 个助手，按你说的顺序一个接一个做；后面的助手能看到前面助手的结果。</li>
+      <li>聊天里每个助手一张卡，各自显示进度，可以展开结果或打开它的聊天。</li>
+      <li>某个助手没做成，前面的结果照样留着，Daily 会写明哪个没完成。</li>
+      <li>Daily 提议交给几个助手、等你确认的卡片，会写明“确认后会同时交给这些助手，它们彼此看不到对方的结果”，并告诉你怎么说才能按顺序交办。</li>
+      <li>还没轮到的助手也看得见：卡片下写“接下来：…… · 等前面的助手完成”；请求失败或被停止时写“没有开始：……”。</li>
+      <li>说得不清楚时 Daily 先问：超过 3 个、同一个助手点了两次、某一段没说交给谁，或者句子里有引用的话。</li>
+    </ul>
+    <figure class="pair">
+      <div><img src="../outputs/multi-delegation-20261021/multi-delegation-before-desktop-20261021.png" alt="改动前：Daily 回复本次只能交给一个 Bot"><figcaption>以前：只能交给一个助手</figcaption></div>
+      <div><img src="../outputs/multi-delegation-20261021/multi-delegation-wide-open-20261021.png" alt="改动后：两张交办卡和汇总"><figcaption>现在：两张卡，最后一起汇总</figcaption></div>
+    </figure>
+    <figure>
+      <img src="../outputs/multi-delegation-20261021/multi-delegation-mobile-open-20261021.png" alt="手机上的两张交办卡" style="max-width: 375px">
+      <figcaption>手机（375 宽）</figcaption>
+    </figure>
+    <p class="meta">限制：几个助手共用这次请求的调用上限；还没用真实模型跑过两助手协作。验收记录：<a href="../docs/operations/multi-delegation-acceptance.md">docs/operations/multi-delegation-acceptance.md</a>；截图来自隔离数据目录与模拟模型。</p>
+  </section>
+</main>
+</body>
+</html>

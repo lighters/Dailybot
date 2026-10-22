@@ -1,8 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { Deliverable } from '../../src/contracts/deliverable';
 import { api } from './api';
 import { MessageContent } from './MessageContent';
 import { compareResultLines } from './result-diff';
+import { versionLabels } from './ResultsPanel';
+import { useModal } from './modal';
 
 type ResultDetail = { deliverable: Deliverable; versions: Deliverable[]; response: string };
 type Props = { result: Deliverable; onClose: () => void; onRevise: (result: Deliverable) => void };
@@ -14,11 +16,10 @@ export function ResultReview({ result, onClose, onRevise }: Props) {
   const [before, setBefore] = useState<{ id: string; response: string }>();
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
-  const dialog = useRef<HTMLElement>(null);
+  const dialog = useModal();
+  // useModal gives focus back to the opener on close.
   useEffect(() => {
-    const previous = document.activeElement;
     dialog.current?.focus();
-    return () => { if (previous instanceof HTMLElement) previous.focus(); };
   }, []);
   useEffect(() => {
     let active = true;
@@ -43,9 +44,11 @@ export function ResultReview({ result, onClose, onRevise }: Props) {
     return () => { active = false; };
   }, [comparisonId, attempt]);
   const current = detail?.deliverable.id === result.id ? detail : undefined;
-  const changes = current && before?.id === comparisonId
+  const labels = versionLabels(current?.versions ?? []);
+  // The dialog renders inside App, which re-renders on every streamed delta; the line comparison is quadratic.
+  const changes = useMemo(() => current && before?.id === comparisonId
     ? compareResultLines(before.response, current.response).filter(line => line.kind !== 'same')
-    : undefined;
+    : undefined, [current, before, comparisonId]);
   return (
     <div className="modal-backdrop result-review-backdrop">
       <section
@@ -85,9 +88,7 @@ export function ResultReview({ result, onClose, onRevise }: Props) {
                 <select value={comparisonId} onChange={e => { setError(''); setComparisonId(e.target.value); }}>
                   <option value="">不对比</option>
                   {current.versions.filter(v => v.id !== result.id).map(v => (
-                    <option key={v.id} value={v.id}>
-                      第 {v.version} 版 · {new Date(v.createdAt).toLocaleString('zh-CN')} · {v.taskId.slice(-6)}
-                    </option>
+                    <option key={v.id} value={v.id}>{labels.get(v.id)}</option>
                   ))}
                 </select>
               </label>

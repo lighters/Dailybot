@@ -1,4 +1,4 @@
-export type ResultLine = { kind: 'same' | 'added' | 'removed'; text: string };
+type ResultLine = { kind: 'same' | 'added' | 'removed'; text: string };
 const MAX_COMPARISON_CELLS = 1_000_000;
 
 /** A textual comparison, never a model interpretation of changed facts. Bound memory for very long documents. */

@@ -99,7 +99,7 @@ describe('reacting to a message', () => {
     legacy.db.close();
     const upgraded = new ProductStore(path);
     try {
-      expect(upgraded.schemaVersion()).toBe(9);
+      expect(upgraded.schemaVersion()).toBe(productMigrations.at(-1)!.to);
       const columns = (upgraded.db.prepare('PRAGMA table_info(messages)').all() as { name: string }[]).map(c => c.name);
       expect(columns).toContain('reaction');
       const old = upgraded.chat(legacyBot).find(m => m.content === '旧消息');

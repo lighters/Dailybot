@@ -4,7 +4,7 @@
  */
 export type PanelSection = 'assistant' | 'results';
 
-export interface PanelSectionSpec {
+interface PanelSectionSpec {
   id: PanelSection;
   title: string;
   /** Whether the panel shows the title; the assistant page is headed by its own identity card instead. */

@@ -155,6 +155,20 @@ export const productMigrations: readonly MigrationStep[] = [
       db.exec('ALTER TABLE messages ADD COLUMN reaction TEXT');
     },
   },
+  {
+    to: 10,
+    // The daily search limit counts calls by name and time before every search.
+    up(db: DatabaseSync) {
+      db.exec('CREATE INDEX IF NOT EXISTS idx_capability_calls_name_created ON capability_calls(name, created_at)');
+    },
+  },
+  {
+    to: 11,
+    // A chat, its newest page and chat search read one assistant's messages by seq.
+    up(db: DatabaseSync) {
+      db.exec('CREATE INDEX IF NOT EXISTS idx_messages_bot_seq ON messages(bot_id, seq)');
+    },
+  },
 ];
 
 function formatTimestamp(date: Date): string {

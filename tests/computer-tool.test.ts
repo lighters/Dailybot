@@ -157,7 +157,7 @@ test('a delegated specialist gets run_command and the computer rule', async () =
   handle.appendResponses([
     async () =>
       fauxAssistantMessage(
-        fauxToolCall('delegate_to_bot', { botId: specialist.botId, objective: '看看 node 版本' }, { id: 'd1' }),
+        fauxToolCall('delegate_to_bot', { delegations: [{ botId: specialist.botId, objective: '看看 node 版本' }] }, { id: 'd1' }),
         { stopReason: 'toolUse' }
       ),
     capture(seen, '子任务完成'),

@@ -9,7 +9,7 @@ import { openApplication, type Application } from '../src/app/bootstrap.js';
 import { createHttpServer } from '../src/api/routes.js';
 import type { BotDefinition, TaskRecord } from '../src/contracts/domain.js';
 import type { BotRoutine } from '../src/bots/workspace.js';
-import type { InboxItem } from '../src/contracts/inbox.js';
+import type { InboxItem, UpcomingPlan } from '../src/contracts/inbox.js';
 import { InboxPanel } from '../web/src/InboxPanel';
 
 // R2-10: every plan run lands in one inbox across assistants, newest first, unread until its chat is opened.
@@ -65,11 +65,12 @@ test('plan runs from every assistant are listed newest first and stay unread unt
 test('the inbox panel marks unread runs, names failed ones and explains an empty inbox', () => {
   const item = (fields: Partial<InboxItem>): InboxItem => ({
     taskId: 't', botId: 'b', routineName: '项目晨报', status: 'succeeded', preview: '今天有 2 项变化',
-    unread: false, createdAt: '2026-10-20T01:00:00.000Z', ...fields,
+    unread: false, materials: 0, createdAt: '2026-10-20T01:00:00.000Z', ...fields,
   });
   const bots = [{ botId: 'b', name: 'Daily' }];
   const html = renderToStaticMarkup(createElement(InboxPanel, {
     items: [item({ taskId: 't1', unread: true }), item({ taskId: 't2', status: 'failed', preview: '' })],
+    upcoming: [],
     bots,
     onOpen() {},
   }));
@@ -78,7 +79,7 @@ test('the inbox panel marks unread runs, names failed ones and explains an empty
   expect(html).toContain('Daily · 项目晨报');
   expect(html).toContain('今天有 2 项变化');
   expect(html).toContain('未完成');
-  const empty = renderToStaticMarkup(createElement(InboxPanel, { items: [], bots, onOpen() {} }));
+  const empty = renderToStaticMarkup(createElement(InboxPanel, { items: [], upcoming: [], bots, onOpen() {} }));
   expect(empty).toContain('还没有计划运行过');
 });
 
@@ -94,4 +95,62 @@ test('a run that ended without a reply shows as not done, as its notification di
   app.tasks.patch(task.taskId, { status: 'succeeded' });
   const [item] = app.notifications.inbox();
   expect(item).toMatchObject({ taskId: task.taskId, status: 'failed', preview: '' });
+});
+
+test('each inbox entry says how the run started and what materials it had', async () => {
+  app = await openApplication({ dataDir: join(dir, 'app'), delayMs: 1 });
+  const meeting = app.bots.create({ name: '会议助手', purpose: '纪要' }, 'inbox-detail').bot;
+  app.workspace.addLibrary(meeting.botId, { title: '会议记录', content: '合成记录', requestId: 'note-1' });
+  const scheduled = await runPlan(app, meeting, '周会纪要');
+  const routineId = scheduled.routineExecution!.routineId;
+  const manual = app.workspace.runRoutineNow(meeting.botId, routineId, 'detail-manual');
+  await app.waitForTask(manual.taskId, WAIT_MS);
+
+  const items = app.notifications.inbox();
+  expect(items.find(item => item.taskId === manual.taskId)).toMatchObject({ manual: true, materials: 1 });
+  expect(items.find(item => item.taskId === scheduled.taskId)).toMatchObject({ materials: 1 });
+  expect(items.find(item => item.taskId === scheduled.taskId)?.manual).toBeUndefined();
+  const html = renderToStaticMarkup(createElement(InboxPanel, {
+    items, upcoming: [], bots: [{ botId: meeting.botId, name: '会议助手' }], onOpen() {},
+  }));
+  expect(html).toContain('手动 · 1 篇资料');
+  expect(html).toContain('定时 · 1 篇资料');
+});
+
+test('计划结果先列出接下来要跑的计划：跨助手按时间排，最多 3 个，不含已暂停的', async () => {
+  app = await openApplication({ dataDir: join(dir, 'app'), delayMs: 60_000 });
+  http = await createHttpServer(app);
+  const main = app.bots.list().find(bot => bot.isMain) as BotDefinition;
+  const meeting = app.bots.create({ name: '会议助手', purpose: '纪要' }, 'upcoming-bot').bot;
+  const plan = (botId: string, name: string, minutes: number) => app!.workspace.createRoutine(botId, {
+    name, prompt: `${name}：合成`, schedule: { kind: 'interval', intervalMinutes: minutes }, requestId: `up-${name}`,
+  });
+  plan(main.botId, '每两小时', 120);
+  plan(meeting.botId, '每半小时', 30);
+  plan(main.botId, '每小时', 60);
+  plan(meeting.botId, '每三小时', 180);
+  const paused = plan(meeting.botId, '暂停的', 10);
+  app.workspace.setRoutine(meeting.botId, paused.id, true);
+  // An archived assistant's plans do not run, and must not break the list either.
+  const archived = app.bots.create({ name: '旧助手', purpose: '归档' }, 'upcoming-archived').bot;
+  plan(archived.botId, '归档的', 5);
+  app.bots.finishArchive(archived.botId);
+
+  const body = (await http.inject({ method: 'GET', url: '/api/inbox' })).json() as { upcoming: UpcomingPlan[] };
+  expect(body.upcoming.map(item => item.routineName)).toEqual(['每半小时', '每小时', '每两小时']);
+  expect(body.upcoming[0]).toMatchObject({ botId: meeting.botId });
+
+  const html = renderToStaticMarkup(createElement(InboxPanel, {
+    items: [], upcoming: body.upcoming, bots: [{ botId: meeting.botId, name: '会议助手' }, { botId: main.botId, name: 'Daily' }],
+    onOpen() {},
+  }));
+  expect(html).toContain('接下来');
+  expect(html).toContain('会议助手 · 每半小时');
+  // A run already due (the Mac slept, or today's budget ran out) is waiting to run, not scheduled for the past.
+  const due = renderToStaticMarkup(createElement(InboxPanel, {
+    items: [], upcoming: [{ ...body.upcoming[0]!, at: '2020-01-01T00:00:00.000Z' }], bots: [], onOpen() {},
+  }));
+  expect(due).toContain('已到时间，等待运行');
+  const none = renderToStaticMarkup(createElement(InboxPanel, { items: [], upcoming: [], bots: [], onOpen() {} }));
+  expect(none).not.toContain('接下来');
 });

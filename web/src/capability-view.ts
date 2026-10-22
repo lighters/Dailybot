@@ -24,7 +24,7 @@ export function capabilityList({ web, webSearch, isMain }: CapabilityInput): Cap
     { label: '读取你给出的网页', state: web ? 'available' : 'off', note: '只读公开网页' },
     search,
     { label: '例行任务', state: 'available', note: '在这台电脑运行时按时执行' },
-    ...(isMain ? [{ label: '交给专业 Bot', state: 'available' as const, note: '把目标交给已有助手' }] : []),
+    ...(isMain ? [{ label: '交给助手', state: 'available' as const, note: '把目标交给已有助手' }] : []),
     { label: '日历、文档、邮件', state: 'missing', note: '可以把内容粘贴或作为资料添加' },
     { label: '操作电脑和浏览器', state: 'missing', note: '需要你自己操作后把结果发给助手' },
   ];

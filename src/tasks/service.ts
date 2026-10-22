@@ -22,7 +22,8 @@ import {
 import { QUOTE_MAX_CHARACTERS, isReactionEmoji } from '../contracts/message-actions.js';
 import type { ModelRoute } from '../models/routing/policy.js';
 import { readBudgetSettings } from '../models/budget-settings.js';
-import { isShanghaiDay, resolveRoutineSource, untilEnds, type BotRoutine } from '../bots/workspace.js';
+import { isShanghaiDay, resolveRoutineSource, type BotRoutine } from '../bots/workspace.js';
+import { untilEnds } from '../routines/schedule.js';
 import { recordRoutineResult } from '../notifications/service.js';
 import type { TaskStep } from '../contracts/events.js';
 import { listTaskSteps } from './steps.js';
@@ -32,13 +33,14 @@ import { frozenConnectorGrants } from '../connectors/framework/service.js';
 import type { SummaryService } from '../bots/summary.js';
 import type { DeliverableService } from './deliverables.js';
 import type { ProposalService } from './proposals.js';
-import { MEMORY_MAX_CHARACTERS, memoryIntent } from '../contracts/memory.js';
-import type { UserAnswers, UserQuestion } from '../contracts/questions.js';
+import { MEMORY_MAX_CHARACTERS, frozenMemory, memoryIntent } from '../contracts/memory.js';
+import { QUESTION_KIND, type UserAnswers, type UserQuestion } from '../contracts/questions.js';
 
-const QUESTION_KIND = 'user-question';
 const CONVERSATION_HITS = 8;
 const SNIPPET_BEFORE = 60;
 const SNIPPET_AFTER = 140;
+// How far back a watching plan looks for its last success when its last run did not finish.
+const BASELINE_SCAN_TASKS = 200;
 const DAY_MS = 86_400_000;
 const NO_CONVERSATION_HIT = '这个助手以前的聊天里没有找到相关内容；请如实告诉用户没有记录，不要猜测。';
 const CONVERSATION_SEARCH_CHAT_ONLY = '只能在用户的聊天里检索以前的聊天';
@@ -247,7 +249,7 @@ export class TaskService {
       // Frozen like the material: a memory edited later must not change what an admitted task saw.
       const memoryContext = origin === 'summary'
         ? undefined
-        : this.store.listWhere<BotMemory>('bot-memory', { botId }).map(m => ({ id: m.id, content: m.content, revision: m.revision }));
+        : this.store.listWhere<BotMemory>('bot-memory', { botId }).map(frozenMemory);
       const task: TaskRecord = {
         taskId,
         runId: taskId,
@@ -392,17 +394,16 @@ export class TaskService {
     for (const day of [input.from, input.to]) {
       if (day !== undefined && !isShanghaiDay(day)) throw new AppError('日期应为有效的日期（YYYY-MM-DD）');
     }
-    const from = input.from ? untilEnds(input.from) - DAY_MS : -Infinity;
-    const to = input.to ? untilEnds(input.to) : Infinity;
-    const messages = withoutRecalled(this.chat(task.botId));
-    const asked = messages.find(m => m.taskId === taskId && m.role === 'user')?.seq;
-    const matches = messages
-      .filter(m => m.role !== 'system' && m.taskId !== taskId)
-      .filter(m => (asked === undefined ? m.createdAt < task.createdAt : (m.seq ?? 0) < asked))
-      .filter(m => Date.parse(m.createdAt) >= from && Date.parse(m.createdAt) < to)
-      .filter(m => terms.every(term => m.content.toLowerCase().includes(term)))
-      .reverse();
-    const hits = matches.slice(0, CONVERSATION_HITS).map((m): ConversationHit => {
+    const asked = this.store.requestSeq(taskId);
+    const { messages, total } = this.store.searchMessages(task.botId, {
+      before: asked === undefined ? { createdAt: task.createdAt } : { seq: asked },
+      excludeTaskId: taskId,
+      terms,
+      ...(input.from ? { from: new Date(untilEnds(input.from) - DAY_MS).toISOString() } : {}),
+      ...(input.to ? { to: new Date(untilEnds(input.to)).toISOString() } : {}),
+      limit: CONVERSATION_HITS,
+    });
+    const hits = messages.map((m): ConversationHit => {
       const origin = m.taskId ? this.store.get<TaskRecord>('task', m.taskId)?.origin : undefined;
       return {
         messageId: m.id, role: m.role === 'user' ? 'user' : 'assistant', createdAt: m.createdAt,
@@ -410,15 +411,25 @@ export class TaskService {
         ...(origin === 'routine' || origin === 'delegation' ? { source: origin } : {}),
       };
     });
-    return { hits, total: matches.length, ...(hits.length ? {} : { note: NO_CONVERSATION_HIT }) };
+    return { hits, total, ...(hits.length ? {} : { note: NO_CONVERSATION_HIT }) };
   }
 
-  /** The last successful reply of a plan; plans made from a result have no chat history to compare against. */
+  /**
+   * The plan's latest finished result. Usually its last run; when that one is still going or failed (a 运行一次
+   * beside a scheduled run), the newest earlier success, so a watching plan never loses its baseline.
+   */
   private previousRun(routineId: string): TaskRecord['previousRun'] {
-    const lastTaskId = this.store.get<BotRoutine>('bot-routine', routineId)?.lastTaskId;
-    const last = lastTaskId ? this.store.get<TaskRecord>('task', lastTaskId) : undefined;
-    if (!last || last.status !== 'succeeded' || !last.response) return undefined;
-    return { taskId: last.taskId, response: last.response.slice(0, PREVIOUS_RUN_CHARACTERS) };
+    const routine = this.store.get<BotRoutine>('bot-routine', routineId);
+    if (!routine) return undefined;
+    const last = routine.lastTaskId ? this.store.get<TaskRecord>('task', routine.lastTaskId) : undefined;
+    const succeeded = last?.status === 'succeeded' && last.response
+      ? last
+      // The newest successes of the assistant, still in creation order, so the newest match is the last one.
+      : this.store.listWhere<TaskRecord>('task', {
+        botId: routine.botId, status: ['succeeded'], order: 'desc', limit: BASELINE_SCAN_TASKS,
+      }).findLast(task => task.routineExecution?.routineId === routineId && task.response);
+    if (!succeeded?.response) return undefined;
+    return { taskId: succeeded.taskId, response: succeeded.response.slice(0, PREVIOUS_RUN_CHARACTERS) };
   }
 
   finish(id: string, status: TaskStatus, response?: string, error?: string, modelFailure?: TaskRecord['modelFailure']) {
@@ -529,7 +540,7 @@ export class TaskService {
    * Recalls a message the user typed. The recall and, for a task still in progress, its cancellation intent are
    * saved together; the caller then lets the dispatcher stop the run. Nothing the task already did is undone.
    */
-  recall(botId: string, messageId: string): { message: ChatMessage; task?: TaskRecord; cancel: boolean } {
+  recall(botId: string, messageId: string): { message: ChatMessage; task?: TaskRecord; cancel: boolean; alsoStop: string[] } {
     return this.store.transaction(() => {
       const message = this.store.messageById(messageId);
       if (!message || message.botId !== botId) throw new AppError('消息不存在', 404);
@@ -540,21 +551,68 @@ export class TaskService {
       }
       const recalledAt = this.store.recallMessage(messageId, botId, task?.taskId, new Date().toISOString());
       const cancel = Boolean(task && ['queued', 'running'].includes(task.status));
+      const recalledIds = new Set([messageId]);
+      const alsoStop: string[] = [];
       if (task) {
-        if (!task.messageRecalledAt) this.patch(task.taskId, { messageRecalledAt: recalledAt });
-        if (cancel) this.markCancelling(task.taskId);
-        this.scrubProposals(task);
-        this.retireQuestions(task, true);
+        this.recallTask(task, recalledAt, recalledIds);
+        // An answered card's follow-up repeats this request word for word, and a reply retry answers it; both go
+        // with it, as do their own follow-ups.
+        const derivedTasks = this.derivedTasks(task);
+        for (const derived of derivedTasks) {
+          if (['queued', 'running'].includes(derived.status)) alsoStop.push(derived.taskId);
+          this.recallUserMessages(botId, derived.taskId, recalledAt, recalledIds);
+          this.recallTask(derived, recalledAt, recalledIds);
+        }
+        // Each assistant the request was handed to holds the user's words as its own first message.
+        for (const parent of [task, ...derivedTasks]) {
+          for (const child of this.children(parent.taskId).filter(record => record.origin === 'delegation')) {
+            const childIds = new Set<string>();
+            this.recallUserMessages(child.botId, child.taskId, recalledAt, childIds);
+            this.recallTask(child, recalledAt, childIds);
+            this.scrubQuotes(child.botId, childIds, recalledAt);
+          }
+        }
       }
-      // The reply to a recalled request leaves the model's history with it, so quotes of that reply go too.
-      const replies = task ? this.store.chat(botId).filter(m => m.taskId === task.taskId && m.role === 'assistant') : [];
-      this.scrubQuotes(botId, new Set([messageId, ...replies.map(m => m.id)]), recalledAt);
+      this.scrubQuotes(botId, recalledIds, recalledAt);
       return {
         message: { ...message, content: '', recalledAt },
         ...(task ? { task: this.get(task.taskId) } : {}),
         cancel,
+        alsoStop,
       };
     });
+  }
+  private recallUserMessages(botId: string, taskId: string, recalledAt: string, recalledIds: Set<string>) {
+    for (const id of this.store.taskMessageIds(taskId, 'user')) {
+      this.store.recallMessage(id, botId, taskId, recalledAt);
+      recalledIds.add(id);
+    }
+  }
+
+  private recallTask(task: TaskRecord, recalledAt: string, recalledIds: Set<string>) {
+    if (!task.messageRecalledAt) this.patch(task.taskId, { messageRecalledAt: recalledAt });
+    if (['queued', 'running'].includes(task.status)) this.markCancelling(task.taskId);
+    this.scrubProposals(task);
+    this.retireQuestions(task, true);
+    // The reply to a recalled request leaves the model's history with it, so quotes of that reply go too.
+    for (const id of this.store.taskMessageIds(task.taskId, 'assistant')) recalledIds.add(id);
+  }
+  /** Tasks started from this one: answers to its question cards, its reply retry, and theirs in turn. */
+  private derivedTasks(task: TaskRecord): TaskRecord[] {
+    const cards = this.store.listWhere<UserQuestion>(QUESTION_KIND, { botId: task.botId });
+    const found = new Map<string, TaskRecord>();
+    const queue = [task];
+    for (let current = queue.shift(); current; current = queue.shift()) {
+      const ids = cards.filter(card => card.taskId === current?.taskId).map(card => card.answerTaskId);
+      if (current.replyRetryTaskId) ids.push(current.replyRetryTaskId);
+      for (const id of ids) {
+        const derived = id && !found.has(id) ? this.store.get<TaskRecord>('task', id) : undefined;
+        if (!derived) continue;
+        found.set(derived.taskId, derived);
+        queue.push(derived);
+      }
+    }
+    return [...found.values()];
   }
   /** 回复 froze the recalled text into every task that quoted it; they lose it with the message, in the same transaction. */
   private scrubQuotes(botId: string, messageIds: Set<string>, recalledAt: string) {

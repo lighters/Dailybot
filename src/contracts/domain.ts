@@ -39,6 +39,8 @@ export interface MessageQuote {
 export type RoutineMaterials = 'snapshot' | 'latest';
 /** Which result a plan repeats and whether it reads the material frozen with it or the Bot's current library. */
 export interface RoutineSource { taskId: string; materials: RoutineMaterials; title: string }
+export type DelegationReceipt = { childTaskId: string; botId: string; botName: string };
+
 export interface TaskRecord {
   taskId: string; runId: string; botId: string; revision: number; prompt: string;
   botSnapshot: BotDefinition; history: { role: string; content: string }[];
@@ -69,13 +71,22 @@ export interface TaskRecord {
   origin?: 'chat' | 'routine' | 'reply' | 'delegation' | 'summary';
   parentTaskId?: string;
   delegationContext?: { botId: string; name: string; purpose: string; profileVersion: number }[];
-  delegationResult?: { childTaskId: string; botId: string; botName: string };
+  /** Assistants this request was handed to, in the order they ran (G10 B1). */
+  delegations?: DelegationReceipt[];
+  /** Everyone the request names, in order, recorded when the first is handed the work; the rest wait their turn. */
+  plannedDelegations?: { botId: string; botName: string }[];
+  /** The first receipt, as versions before G10 B1 read it; this version reads delegations through taskDelegations(). */
+  delegationResult?: DelegationReceipt;
+  /** For a handoff: what the assistants before it in the same request returned, frozen at admission. */
+  priorDelegations?: { botName: string; status: TaskRecord['status']; response?: string; truncated?: true }[];
   routineExecution?: {
     routineId: string; routineName: string; scheduledAt: string; revision: number;
     /** The plan reminds only when the result changed (R2-06 monitoring). */
     onlyChanges?: boolean;
     /** The skill the plan follows; its frozen copy is in skillSnapshot. */
     skillId?: string;
+    /** 运行一次: the user ran it now; the schedule did not move. */
+    manual?: true;
   };
   /** Skills enabled for the assistant, frozen at admission (R2-05); the model reads a body through use_skill. */
   skillSnapshot?: SkillSnapshotItem[];
@@ -86,7 +97,7 @@ export interface TaskRecord {
   /** The result (deliverable id) this message continues from. */
   revisionOf?: string;
   /** The Bot's confirmed memories as they were when the task was admitted. */
-  memoryContext?: { id: string; content: string; revision: number }[];
+  memoryContext?: { id: string; content: string; revision: number; when?: string }[];
   /** Answers to the bot's question card; data for the model, never the request the guard binds to. */
   userAnswers?: UserAnswers;
   /** The question card this task asked; once set, the task takes no further action (see WAITING_FOR_ANSWER). */
@@ -132,6 +143,8 @@ export interface BotAttachment {
 /** One confirmed memory of a Bot. Edits bump the revision; tasks freeze what they saw. */
 export interface BotMemory {
   id: string; botId: string; content: string; revision: number; createdAt: string; updatedAt: string; sourceTaskId?: string;
+  /** When the memory applies ("写周报时"); absent means always. */
+  when?: string;
 }
 export interface LibraryRevisionRecord {
   noteId: string;
@@ -160,6 +173,14 @@ export interface ActionProposal {
   updatedAt: string;
 }
 export interface CreateBotInput { name?: string; purpose?: string; templateId?: string }
+/** The longest part of a request one assistant is handed. */
+export const HANDOFF_OBJECTIVE_MAX = 8000;
+
+/** Records saved before G10 B1 hold one receipt in delegationResult; newer ones hold the list. */
+export function taskDelegations(task: Pick<TaskRecord, 'delegations' | 'delegationResult'>): DelegationReceipt[] {
+  return task.delegations ?? (task.delegationResult ? [task.delegationResult] : []);
+}
+
 export class AppError extends Error {
   constructor(message: string, public statusCode = 400) { super(message); }
 }

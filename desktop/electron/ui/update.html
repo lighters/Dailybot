@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>更新 Dailybot</title>
+    <link rel="stylesheet" href="tokens.css" />
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        padding: var(--space-6);
+        background: var(--bg);
+        color: var(--text);
+      }
+      h1 {
+        margin: 0 0 var(--space-4);
+        font-size: var(--font-title);
+      }
+      p {
+        margin: var(--space-2) 0;
+        line-height: 1.6;
+        overflow-wrap: anywhere;
+      }
+      .muted {
+        color: var(--text-3);
+        font-size: var(--font-footnote);
+      }
+      .error {
+        color: var(--danger-text);
+      }
+      .bar {
+        position: relative;
+        height: 6px;
+        overflow: hidden;
+        border-radius: var(--radius-pill);
+        background: var(--surface-3);
+      }
+      .bar-fill {
+        width: 0;
+        height: 100%;
+        border-radius: inherit;
+        background: var(--accent);
+        transition: width var(--duration-slow) ease-out;
+      }
+      .bar.indeterminate .bar-fill {
+        position: absolute;
+        width: 35%;
+        animation: slide 1.2s ease-in-out infinite;
+      }
+      .bar.failed .bar-fill {
+        background: var(--danger-text);
+      }
+      @keyframes slide {
+        from {
+          left: -35%;
+        }
+        to {
+          left: 100%;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .bar.indeterminate .bar-fill {
+          left: 0;
+          width: 100%;
+          opacity: 0.5;
+          animation: none;
+        }
+      }
+      ol {
+        margin: var(--space-5) 0 0;
+        padding: 0;
+        list-style: none;
+      }
+      li {
+        display: flex;
+        gap: 10px;
+        align-items: baseline;
+        padding: 5px 0;
+        font-size: var(--font-body);
+        color: var(--text-3);
+      }
+      li .mark {
+        flex: 0 0 16px;
+        text-align: center;
+      }
+      li.done,
+      li.active {
+        color: var(--text);
+      }
+      li.done .mark {
+        color: var(--accent-text);
+      }
+      li.active {
+        font-weight: 600;
+      }
+      li.failed,
+      li.failed .mark {
+        color: var(--danger-text);
+      }
+      button {
+        margin-top: var(--space-4);
+        padding: 9px 22px;
+        border: 1px solid var(--line);
+        border-radius: var(--radius-pill);
+        background: var(--bg);
+        color: var(--text);
+        font: inherit;
+        font-size: var(--font-body);
+        cursor: pointer;
+      }
+      button:focus-visible {
+        outline: 2px solid var(--accent-strong);
+        outline-offset: 3px;
+      }
+      [hidden] {
+        display: none;
+      }
+    </style>
+    <script src="update.js" defer></script>
+  </head>
+  <body>
+    <main>
+      <h1 id="title">正在更新 Dailybot</h1>
+      <div class="bar indeterminate" id="bar" role="progressbar" aria-labelledby="title">
+        <div class="bar-fill" id="fill"></div>
+      </div>
+      <ol id="steps" aria-live="polite"></ol>
+      <p class="error" id="error" role="alert" hidden></p>
+      <p class="muted" id="note"></p>
+      <button type="button" id="cancel" hidden>取消更新</button>
+    </main>
+  </body>
+</html>

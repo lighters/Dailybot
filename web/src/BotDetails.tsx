@@ -2,6 +2,7 @@ import { newRequestId } from './request-id';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { BotCapabilities, BotDefinition, BotMemory, RoutineMaterials, RoutineSource, TaskRecord } from '../../src/contracts/domain';
 import { api } from './api';
+import { upcomingRuns } from '../../src/routines/schedule';
 import { CAPABILITY_STATE_LABELS, capabilityList, type WebSearchStatus } from './capability-view';
 import { BotConnectors } from './BotConnectors';
 import { BotSkills } from './BotSkills';
@@ -16,6 +17,7 @@ import { ComputerPanel } from './ComputerStatus';
 import { TaskOutcome, routineRunLabel, taskDisplayPrompt } from './task-outcome';
 import { TaskPanel } from './TaskPanel';
 import { deliveryFailed, deliveryLabel, type Delivery } from './notification-view';
+import { shanghaiTime } from './shanghai-time';
 
 type Schedule =
   | { kind: 'interval'; intervalMinutes: number }
@@ -82,6 +84,45 @@ function scheduleLabel(routine: Routine) {
 
 // The host's own wording for a plan paused at its end date (src/bots/workspace.ts).
 const ROUTINE_ENDED_PREFIX = '已到截止日期';
+const PREVIEW_RUNS = 3;
+const RUN_HISTORY = 10;
+
+/**
+ * A plan's earlier runs in the loaded chat, newest first: when, scheduled or by hand, how it went (R2-10). The latest
+ * run is the one the 最近运行 box above already opens, so it is left out here.
+ */
+export function RoutineRuns({ routineId, latestTaskId, tasks, onOpenTask }: {
+  routineId: string;
+  latestTaskId?: string;
+  tasks: TaskRecord[];
+  onOpenTask?: (id: string) => void;
+}) {
+  const runs = tasks
+    .filter(task => task.routineExecution?.routineId === routineId && task.taskId !== latestTaskId)
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+    .slice(0, RUN_HISTORY);
+  if (!runs.length) return null;
+  return (
+    <details className="routine-runs">
+      <summary>更早的运行（最近 {runs.length} 次）</summary>
+      <ul>
+        {runs.map(task => (
+          <li key={task.taskId}>
+            <span>{upcomingTime(task.routineExecution?.scheduledAt ?? task.createdAt)}</span>
+            <span>{task.routineExecution?.manual ? '手动' : '定时'}</span>
+            <TaskOutcome task={task} />
+            <button disabled={!onOpenTask} onClick={() => onOpenTask?.(task.taskId)}>查看</button>
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
+}
+const RUN_NOW_HINT = '按已保存的设置马上做一次，结果发回聊天；不改变下次运行时间';
+// With the weekday: "工作日 09:00" reads clearer as 10/22周四 than as a bare date.
+const upcomingTime = (iso: string) => new Date(iso).toLocaleString('zh-CN', {
+  timeZone: 'Asia/Shanghai', month: 'numeric', day: 'numeric', weekday: 'short', hour: '2-digit', minute: '2-digit',
+});
 // Plans run on this computer's host, not in a cloud: say so where plans are listed and made (R5-07).
 const ROUTINES_RUN_HERE = '计划由这台电脑上的 Dailybot 执行，结果发回这个聊天。电脑睡眠、关机或 Dailybot 没在运行时不会执行，恢复后错过的只补跑一次。';
 const MAIN_ROLE = '接收你的目标，可以把明确的子任务交给专业助手，并汇总结果。';
@@ -105,6 +146,15 @@ type RoutineEntryProps = {
   skillName?: string | null;
 };
 
+/** What the plan last said about itself, worded for its current state. */
+function routineNote(r: Routine, lastError: string, runLabel: string): string {
+  // A due plan that is not paused waits for budget and then runs once for what it missed.
+  if (runLabel === '等待可用预算') return r.paused ? '预算暂不可用，调整预算后恢复此计划' : '今天的模型预算已用完，预算恢复后会补跑一次';
+  if (lastError.startsWith(ROUTINE_ENDED_PREFIX)) return `${lastError}；修改截止日期后可以恢复`;
+  // A plan that paused itself says why and what to do; a running plan's failed run is in its chat.
+  return r.paused ? lastError : '上次运行未完成，可在工作记录中查看';
+}
+
 export function RoutineEntry({ routine: r, lastTask, delivery, disabled, onToggle, onEdit, skillName }: RoutineEntryProps) {
   const runLabel = routineRunLabel(r, lastTask);
   const onceStarted = r.schedule?.kind === 'once' && Boolean(lastTask);
@@ -123,15 +173,7 @@ export function RoutineEntry({ routine: r, lastTask, delivery, disabled, onToggl
             上次结果：{deliveryLabel(delivery)}
           </small>
         )}
-        {r.lastError && (
-          <small className="panel-row-warning">
-            {runLabel === '等待可用预算'
-              ? '预算暂不可用，调整预算后恢复此计划'
-              : r.lastError.startsWith(ROUTINE_ENDED_PREFIX)
-                ? `${r.lastError}；修改截止日期后可以恢复`
-                : '上次运行未完成，可在工作记录中查看'}
-          </small>
-        )}
+        {r.lastError && <small className="panel-row-warning">{routineNote(r, r.lastError, runLabel)}</small>}
       </button>
       {!onceStarted && (
         <button
@@ -351,6 +393,15 @@ export function BotDetails(props: BotDetailsProps) {
     if (!days.length) throw new Error('至少选择一周中的一天');
     return { kind: 'calendar', timeZone: 'Asia/Shanghai', weekdays: days, times };
   }
+  // What the form would save, as the next few run times; nothing while the schedule fields are incomplete.
+  function previewRuns(): string[] {
+    try {
+      return upcomingRuns(routineSchedule(), Date.now(), PREVIEW_RUNS, scheduleMode === 'once' ? undefined : until || undefined);
+    } catch {
+      return [];
+    }
+  }
+  const upcoming = addingRoutine || editingRoutine ? previewRuns() : [];
   const active = bot.status === 'active';
   const running = tasks.filter(task => ['queued', 'running'].includes(task.status)).length;
   function closeRoutine() {
@@ -374,6 +425,7 @@ export function BotDetails(props: BotDetailsProps) {
   // Editing a plan replaces the page, as in Grok Bot: the page itself holds no forms.
   if (addingRoutine) {
     const lastTask = editingRoutine?.lastTaskId ? tasks.find(task => task.taskId === editingRoutine.lastTaskId) : undefined;
+    const lastRunning = lastTask !== undefined && ['queued', 'running'].includes(lastTask.status);
     return (
       <>
         <div className="panel-subhead">
@@ -382,14 +434,41 @@ export function BotDetails(props: BotDetailsProps) {
         </div>
         <div className="panel-form">
           {errorBox}
-          {editingRoutine?.lastTaskId && (
+          {editingRoutine && (
             <div className="routine-last-run">
-              <span>最近运行</span>
+              <span>{editingRoutine.lastTaskId ? '最近运行' : '还没有运行过'}</span>
               {lastTask && <TaskOutcome task={lastTask} />}
-              <button disabled={!onOpenTask} onClick={() => onOpenTask?.(editingRoutine.lastTaskId!)}>
-                查看运行结果
-              </button>
+              <span className="routine-last-run-actions">
+                {editingRoutine.lastTaskId && (
+                  <button disabled={!onOpenTask} onClick={() => onOpenTask?.(editingRoutine.lastTaskId!)}>
+                    查看运行结果
+                  </button>
+                )}
+                {editingRoutine.schedule?.kind !== 'once' && (
+                  <button
+                    disabled={!active || busy || lastRunning}
+                    title={RUN_NOW_HINT}
+                    onClick={() => void mutate(async () => {
+                      const run = await api<TaskRecord>(`/api/bots/${bot.botId}/routines/${editingRoutine.id}/run`, {
+                        requestId: newRequestId(),
+                      });
+                      setEditingRoutine(current => current && { ...current, lastTaskId: run.taskId });
+                      await refresh();
+                    })}
+                  >
+                    现在运行一次
+                  </button>
+                )}
+              </span>
             </div>
+          )}
+          {editingRoutine && (
+            <RoutineRuns
+              routineId={editingRoutine.id}
+              latestTaskId={editingRoutine.lastTaskId}
+              tasks={tasks}
+              onOpenTask={onOpenTask}
+            />
           )}
             <form
               className="details-form"
@@ -487,6 +566,14 @@ export function BotDetails(props: BotDetailsProps) {
                     </fieldset>
                   )}
                 </>
+              )}
+              {upcoming.length > 0 && (
+                <p className="routine-preview">
+                  接下来：
+                  {upcoming.map((run, index) => (
+                    <span key={run}>{index > 0 && '、'}<span className="routine-preview-run">{upcomingTime(run)}</span></span>
+                  ))}
+                </p>
               )}
               {((skills?.length ?? 0) > 0 || planSkill) && (
                 <label>
@@ -593,15 +680,16 @@ export function BotDetails(props: BotDetailsProps) {
           <MemorySection
             memories={data?.memories ?? []}
             disabled={!active || busy || !data}
-            onAdd={content =>
+            onAdd={(content, when) =>
               mutate(async () => {
-                await api(`/api/bots/${bot.botId}/memories`, { content, requestId: newRequestId() });
+                await api(`/api/bots/${bot.botId}/memories`, { content, when, requestId: newRequestId() });
                 await refresh();
               })
             }
-            onEdit={(memory, content) =>
+            onEdit={(memory, content, when) =>
               mutate(async () => {
-                await api(`/api/bots/${bot.botId}/memories/${memory.id}`, { expectedRevision: memory.revision, content }, 'PATCH');
+                const patch = { expectedRevision: memory.revision, content, when };
+                await api(`/api/bots/${bot.botId}/memories/${memory.id}`, patch, 'PATCH');
                 await refresh();
               })
             }
@@ -768,7 +856,7 @@ export function BotDetails(props: BotDetailsProps) {
               >
                 <span className="panel-row-main">
                   <span className="panel-row-title">{taskDisplayPrompt(task)}</span>
-                  <small>{runTime(task.createdAt)} · <TaskOutcome task={task} /></small>
+                  <small>{shanghaiTime(task.createdAt)} · <TaskOutcome task={task} /></small>
                 </span>
                 <span aria-hidden="true">›</span>
               </button>
@@ -789,9 +877,6 @@ function computerState(data: Details | undefined, running: number): string {
 
 const changedOn = (note: LibraryEntry) => new Date(note.updatedAt ?? note.createdAt).toLocaleDateString('zh-CN', {
   timeZone: 'Asia/Shanghai', month: 'numeric', day: 'numeric',
-});
-const runTime = (iso: string) => new Date(iso).toLocaleString('zh-CN', {
-  timeZone: 'Asia/Shanghai', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit',
 });
 
 /** A row of the assistant page that opens one of its sub-views. */

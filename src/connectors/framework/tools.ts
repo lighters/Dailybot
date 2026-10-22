@@ -1,7 +1,7 @@
 import { Type } from '@earendil-works/pi-ai';
 import { WAITING_FOR_ANSWER } from '../../contracts/questions.js';
 import { defineTool, type ToolRegistration } from '@earendil-works/pi-durable';
-import { decideAction } from '../../bots/action-guard.js';
+import { INSTRUCTION_LIMITS, decideAction } from '../../bots/action-guard.js';
 import type { TaskRecord } from '../../contracts/domain.js';
 import { runIdFor, type RunScopeApi } from '../../runtime/run-scope.js';
 import type { ProposalService } from '../../tasks/proposals.js';
@@ -29,7 +29,7 @@ function withInstruction(tool: ConnectorWriteTool) {
   if (!Type.IsObject(tool.parameters)) throw new Error(`连接器写入工具 ${tool.name} 的参数必须是对象`);
   return Type.Object({
     ...tool.parameters.properties,
-    instruction: Type.String({ minLength: 2, maxLength: 500, description: '逐字摘自本轮用户消息中要求这次写入的原文' }),
+    instruction: Type.String({ ...INSTRUCTION_LIMITS, description: '逐字摘自本轮用户消息中要求这次写入的原文' }),
   });
 }
 

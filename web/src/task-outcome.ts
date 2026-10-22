@@ -1,7 +1,8 @@
 import { createElement } from 'react';
 import type { TaskRecord } from '../../src/contracts/domain';
+import { shanghaiTime } from './shanghai-time';
 export type PresentedTask = TaskRecord & {
-  routineExecution?: { routineId: string; routineName: string; scheduledAt: string; revision: number };
+  routineExecution?: { routineId: string; routineName: string; scheduledAt: string; revision: number; manual?: true };
   recoveredAt?: string;
   replyStatus?: 'retrying' | 'succeeded' | 'failed';
   replyRetryOf?: string;
@@ -71,12 +72,9 @@ export function taskDisplayPrompt(task: PresentedTask): string {
 }
 
 export function scheduledExecutionLabel(task: PresentedTask): string | undefined {
-  return task.origin === 'routine' || task.routineExecution ? `定时任务 · ${task.routineExecution?.routineName ?? '例行任务'}` : undefined;
-}
-function scheduledLabel(iso: string): string {
-  return new Date(iso).toLocaleString('zh-CN', {
-    timeZone: 'Asia/Shanghai', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit',
-  });
+  if (task.origin !== 'routine' && !task.routineExecution) return undefined;
+  const name = task.routineExecution?.routineName ?? '例行任务';
+  return task.routineExecution?.manual ? `手动运行 · ${name}` : `定时任务 · ${name}`;
 }
 
 export function RoutineExecution({ task, showLabel = true }: { task: PresentedTask; showLabel?: boolean }) {
@@ -91,7 +89,7 @@ export function RoutineExecution({ task, showLabel = true }: { task: PresentedTa
       createElement(
         'time',
         { dateTime: execution.scheduledAt },
-        `计划执行 ${scheduledLabel(execution.scheduledAt)} · 上海时间`,
+        `${execution.manual ? '运行于' : '计划执行'} ${shanghaiTime(execution.scheduledAt)} · 上海时间`,
       ),
     task.recoveredAt && createElement('span', { className: 'routine-recovered' }, '重启后已恢复'),
   );
@@ -112,6 +110,6 @@ export function routineRunLabel(
           ? '恢复执行中'
           : '本次执行中';
   }
-  if (routine.paused && /budget|预算|额度|请求上限|今日真实|每日真实/i.test(routine.lastError ?? '')) return '等待可用预算';
+  if (/budget|预算|额度|请求上限|今日真实|每日真实/i.test(routine.lastError ?? '')) return '等待可用预算';
   return routine.paused ? '已暂停' : '';
 }

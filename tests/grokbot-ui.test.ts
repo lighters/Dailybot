@@ -106,25 +106,51 @@ describe('main assistant delegation presentation', () => {
     expect(delegationMessage('资料助手', '  总结这次材料  ')).toBe('让「资料助手」负责：总结这次材料');
   });
   it('shows persisted child progress and opens independent chat without exposing internal task state', () => {
-    const parent = task({ delegationResult: { childTaskId: 'child', botId: specialist.botId, botName: specialist.name }, delegationContext: [{ botId: 'secret-bot-id', name: '内部候选', purpose: 'PRIVATE_PURPOSE', profileVersion: 8 }] });
+    const receipt = { childTaskId: 'child', botId: specialist.botId, botName: specialist.name };
+    const parent = task({
+      delegations: [receipt],
+      delegationContext: [{ botId: 'secret-bot-id', name: '内部候选', purpose: 'PRIVATE_PURPOSE', profileVersion: 8 }],
+    });
     const child = task({ taskId: 'child', botId: specialist.botId, parentTaskId: 'parent', origin: 'delegation', phase: 'INTERNAL_STATE_JSON', history: [{ role: 'system', content: 'PRIVATE_HISTORY' }] });
-    const html = renderToStaticMarkup(createElement(DelegationCard, { task: parent, child, onOpenBot() {} }));
-    expect(html).toContain('专业 Bot 正在处理');
+    const html = renderToStaticMarkup(createElement(DelegationCard, { task: parent, receipt, child, onOpenBot() {} }));
+    expect(html).toContain('正在处理');
+    // The live region names whose state it is: several cards can sit under one message.
+    expect(html).toMatch(/role="status"><span class="visually-hidden">资料助手<\/span>/u);
     expect(html).toMatch(/已交给.*资料助手/u);
     expect(html).toContain('aria-label="打开 资料助手 的独立聊天"');
     for (const secret of ['INTERNAL_STATE_JSON', 'PRIVATE_HISTORY', 'PRIVATE_PURPOSE', 'secret-bot-id']) expect(html).not.toContain(secret);
-    expect(delegationProgress(parent, task({ status: 'queued' }))).toBe('专业 Bot 等待执行');
-    expect(delegationProgress(parent, task({ status: 'running', phase: '等待恢复执行' }))).toBe('等待恢复协作');
-    expect(delegationProgress(parent, task({ status: 'failed', error: 'model_error: secret' }))).toContain('未完成');
+    expect(delegationProgress(parent, task({ status: 'queued' }))).toBe('等待开始');
+    expect(delegationProgress(parent, task({ status: 'running', phase: '等待恢复执行' }))).toBe('等待恢复');
+    expect(delegationProgress(parent, task({ status: 'failed', error: 'model_error: secret' }))).toContain('没有完成');
     expect(delegationProgress(parent, task({ status: 'cancelled' }))).toContain('已取消');
+    // With several cards under one message, only the last one says the main assistant is summarising.
+    const running = task({ status: 'running' });
+    expect(delegationProgress(running, task({ status: 'succeeded' }), false)).toBe('已完成');
+    expect(delegationProgress(running, task({ status: 'succeeded' }), true)).toBe('已完成 · 主助手正在汇总');
+    expect(delegationProgress(task({ status: 'succeeded' }), task({ status: 'succeeded' }), true)).toBe('已完成');
   });
   it('keeps saved specialist results visible if parent summary fails and renders picker from draft', () => {
-    const parent = task({ status: 'failed', delegationResult: { childTaskId: 'child', botId: specialist.botId, botName: specialist.name } });
+    const receipt = { childTaskId: 'child', botId: specialist.botId, botName: specialist.name };
+    const parent = task({ status: 'failed', delegations: [receipt] });
     const child = task({ taskId: 'child', status: 'succeeded', response: '# 已整理\n材料摘要' });
-    const html = renderToStaticMarkup(createElement(DelegationCard, { task: parent, child, onOpenBot() {} }));
-    expect(html).toContain('成果已保存'); expect(html).toContain('材料摘要'); expect(html).toContain('/api/tasks/child/artifact'); expect(html).not.toContain('主助手已汇总');
+    const html = renderToStaticMarkup(createElement(DelegationCard, { task: parent, receipt, child, onOpenBot() {} }));
+    expect(html).toContain('成果已保存'); expect(html).toContain('材料摘要');
+    // Several cards sit under one message, so each disclosure names its assistant.
+    expect(html).toContain(`查看 ${specialist.name} 的成果`);
+    expect(html).toContain('/api/tasks/child/artifact'); expect(html).not.toContain('主助手已汇总');
     const picker = renderToStaticMarkup(createElement(DelegationPicker, { bots: [specialist], draft: '整理材料目标', busy: false, async onSend() { return true; }, onClose() {} }));
-    expect(picker).toContain('整理材料目标'); expect(picker).toContain('资料助手'); expect(picker).toContain('aria-label="交给专业 Bot"'); expect(picker).toContain('只分享本轮资料快照，不发送整段聊天');
+    expect(picker).toContain('整理材料目标'); expect(picker).toContain('资料助手');
+    expect(picker).toContain('aria-label="交给助手"');
+    // Named as the + menu item that opens it, and the keyboard lands in it.
+    expect(picker).toContain('<strong>交给助手</strong>');
+    expect(picker).not.toContain('交给 Bot');
+    // With no specialist yet there is no field: the keyboard lands on the close button instead of the page.
+    const empty = renderToStaticMarkup(createElement(DelegationPicker, {
+      bots: [], draft: '', busy: false, async onSend() { return true; }, onClose() {},
+    }));
+    expect(empty).toMatch(/<button[^>]*aria-label="关闭协作选择"[^>]*autofocus=""|<button[^>]*autofocus=""[^>]*aria-label="关闭协作选择"/u);
+    expect(picker).toContain('autofocus=""');
+    expect(picker).toContain('只分享本轮资料快照，不发送整段聊天');
   });
   it('explains name ambiguity while keeping the natural language handoff contract', () => {
     const duplicate = { ...specialist, botId: 'second-specialist', name: ` ${specialist.name} ` };
@@ -321,6 +347,12 @@ describe('first-launch prompt to connect a model', () => {
     expect(strip('live')).toBe('');
     // Before /api/status answers the mode is unknown; a connected user must not see a flash of the prompt.
     expect(strip('')).toBe('');
+  });
+
+  it('leaves the connect button to the welcome card while that card shows one', () => {
+    const html = renderToStaticMarkup(createElement(SimulationStrip, { mode: 'simulation', cardOffersConnect: true, onConnect: () => {} }));
+    expect(html).toContain('模拟模式 · 回复不是真实模型');
+    expect(html).not.toContain('<button');
   });
 });
 
