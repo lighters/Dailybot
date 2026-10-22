@@ -126,7 +126,9 @@ const routineSourceSchema = {
 };
 // Tasks leave the host without their frozen history (no client reads it, and it may quote a recalled message);
 // a task whose message was recalled also leaves without its request text.
-function presentTask(task: TaskRecord): TaskRecord {
+// The frozen group record is what the model read; like history it stays in the task and is never handed out again, so
+// a message recalled later does not come back through an older task.
+function presentTask({ groupTranscript: _read, ...task }: TaskRecord): TaskRecord {
   if (!task.messageRecalledAt) return { ...task, history: [] };
   // A recalled answer is the user's words too; it goes with the prompt.
   const { userAnswers: _recalled, ...rest } = task;

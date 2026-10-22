@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { AppError, text, type BotDefinition, type ChatMessage, type TaskRecord } from '../contracts/domain.js';
 import {
-  GROUP_BUSY, GROUP_KIND, GROUP_MEMBER_MAX, GROUP_NAME_MAX, GROUP_TRANSCRIPT_MESSAGE_MAX, GROUP_TRANSCRIPT_MESSAGES,
+  CONFIRMED_CARD_SPEAKER, GROUP_BUSY, GROUP_KIND, GROUP_MEMBER_MAX, GROUP_NAME_MAX, GROUP_TRANSCRIPT_MESSAGE_MAX, GROUP_TRANSCRIPT_MESSAGES,
   GROUP_TRANSCRIPT_TOTAL_MAX, groupConversationId,
   type GroupChat, type GroupListing, type GroupMemberSnapshot, type GroupTranscriptEntry,
 } from '../contracts/group-chat.js';
@@ -22,6 +22,8 @@ export interface GroupSendInput {
   mentions?: unknown;
   clientRequestId: unknown;
   quoteMessageId?: string;
+  /** The hand-off card whose confirmation posts this message. */
+  cardId?: string;
 }
 
 function idList(value: unknown, field: string): string[] {
@@ -170,6 +172,7 @@ export class GroupChatService {
       group: {
         groupId,
         mentions,
+        ...(input.cardId ? { cardId: input.cardId } : {}),
         admit: () => {
           const current = this.active(groupId);
           if (this.inProgress(groupId)) throw new AppError(GROUP_BUSY, 409);
@@ -199,7 +202,8 @@ export class GroupChatService {
       if (room <= 0) break;
       const one = cut(message.content, Math.min(GROUP_TRANSCRIPT_MESSAGE_MAX, room));
       room -= Array.from(one.content).length;
-      const speaker = message.role === 'user' ? USER_SPEAKER : task?.botSnapshot.name ?? '助手';
+      const speaker = message.role === 'assistant' ? task?.botSnapshot.name ?? '助手'
+        : task?.groupCardId ? CONFIRMED_CARD_SPEAKER : USER_SPEAKER;
       entries.unshift({ speaker, role: message.role === 'user' ? 'user' : 'assistant', createdAt: message.createdAt, ...one });
     }
     return entries;

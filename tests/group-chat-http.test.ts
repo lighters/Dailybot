@@ -47,6 +47,8 @@ test('建群、@ 两位发消息、读群对话：群里的事不出现在主助
   expect(chat.messages.filter((m: { role: string }) => m.role !== 'system')).toHaveLength(4);
   expect(chat.tasks).toHaveLength(1);
   expect(chat.tasks[0].groupTranscript).toBeUndefined();
+  // The frozen record is never handed out again, so a message recalled later cannot come back through it.
+  expect((await server.inject(`/api/tasks/${chat.tasks[0].taskId}`)).json().groupTranscript).toBeUndefined();
   expect(chat.delegatedTasks.map((t: { botId: string }) => t.botId)).toEqual([meeting.botId, research.botId]);
   expect(chat.members.map((bot: { name: string }) => bot.name)).toEqual(['会议助手', '研究助手']);
   const runs = (await server.inject(`/api/groups/${group.groupId}/runs`)).json().runs;

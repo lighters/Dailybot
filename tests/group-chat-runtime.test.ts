@@ -162,3 +162,52 @@ test('撤回的群消息连同成员的回复都不进入之后的群记录', as
   const next = a.groups.send(group.groupId, { content: '第二件事', clientRequestId: 'm-2' });
   expect(next.groupTranscript).toEqual([]);
 });
+
+async function finishedPlain(a: Application, requestId: string): Promise<TaskRecord> {
+  const task = a.groups.send(group.groupId, { content: '大家看看', clientRequestId: requestId });
+  return a.waitForTask(task.taskId, 15_000);
+}
+function groupCard(a: Application, task: TaskRecord, delegations: { botId: string; objective: string }[]) {
+  return a.proposals.create({
+    runId: task.runId, taskId: task.taskId, botId: host.botId, tool: 'delegate_to_bot', args: { delegations },
+    instruction: '大家看看', summary: '交给群里的成员',
+  });
+}
+
+test('确认的交办在群里标明来源：任务记下卡片，群记录里的说话人不是你的原话', async () => {
+  const a = await open();
+  const card = groupCard(a, await finishedPlain(a, 'm-1'), [{ botId: research.botId, objective: '核对来源' }]);
+  const posted = a.tasks.get(a.proposals.confirm(card.proposalId, 'c-1').result!.taskId!);
+  expect(posted).toMatchObject({ groupCardId: card.proposalId, prompt: '核对来源' });
+  await a.waitForTask(posted.taskId, 15_000);
+  const next = a.groups.send(group.groupId, { content: '然后呢', clientRequestId: 'm-2' });
+  expect(next.groupTranscript?.find(entry => entry.content === '核对来源')?.speaker).toBe('你确认的交办');
+});
+
+test('交办卡的目标合起来超过群消息上限，或成员已被移出：卡片失败并写明原因，不发消息', async () => {
+  const a = await open();
+  const task = await finishedPlain(a, 'm-1');
+  const long = groupCard(a, task, [
+    { botId: meeting.botId, objective: '纪'.repeat(4500) }, { botId: research.botId, objective: '核'.repeat(4500) },
+  ]);
+  expect(a.proposals.confirm(long.proposalId, 'c-1')).toMatchObject({ status: 'failed', error: expect.stringContaining('太长') });
+  const removed = groupCard(a, task, [{ botId: research.botId, objective: '核对来源' }]);
+  a.groups.update(group.groupId, { memberBotIds: [meeting.botId], expectedRevision: 1 });
+  const failed = a.proposals.confirm(removed.proposalId, 'c-2');
+  expect(failed).toMatchObject({ status: 'failed', error: expect.stringContaining('不在群里') });
+  expect(a.groups.runs(group.groupId).filter(run => run.origin === 'group')).toHaveLength(1);
+});
+
+test('撤回一条群消息时，后来引用了它的成员回复的消息也失去引用文字', async () => {
+  const a = await open();
+  const first = a.groups.send(group.groupId, { content: '第一件事', mentions: [meeting.botId], clientRequestId: 'm-1' });
+  await a.waitForTask(first.taskId, 15_000);
+  const conversation = groupConversationId(group.groupId);
+  const reply = a.store.chat(conversation).find(m => m.role === 'assistant' && m.taskId !== first.taskId)!;
+  const quoting = a.groups.send(group.groupId, { content: '接着说', clientRequestId: 'm-2', quoteMessageId: reply.id });
+  expect(quoting.quote?.content).not.toBe('');
+  await a.waitForTask(quoting.taskId, 15_000);
+  const [mine] = a.store.chat(conversation).filter(m => m.taskId === first.taskId && m.role === 'user');
+  await a.recallMessage(host.botId, mine.id, conversation);
+  expect(a.tasks.get(quoting.taskId).quote).toMatchObject({ content: '', recalledAt: expect.any(String) });
+});

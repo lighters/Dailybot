@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import type { ActionProposal, BotDefinition, ChatMessage, TaskRecord } from '../../src/contracts/domain';
-import { GROUP_MEMBER_MAX, type GroupListing } from '../../src/contracts/group-chat';
+import { CONFIRMED_CARD_SPEAKER, GROUP_MEMBER_MAX, type GroupListing } from '../../src/contracts/group-chat';
 import { api } from './api';
 import { Avatar } from './ChatMessages';
 import { dayKey, dayLabel, isNearBottom } from './chat-timeline';
@@ -317,7 +317,11 @@ export function GroupConversation({ listing, tick, onChanged, onError, banner, s
                   </p>
                 ) : (
                   <article className="message user" id={record ? `task-message-${record.taskId}-user` : undefined} tabIndex={-1}>
-                    <div className="message-label">你<time dateTime={message.createdAt}>{time(message.createdAt)}</time></div>
+                    <div className="message-label">
+                      {/* Posted by confirming the host's card: the card's words, not something the user typed. */}
+                      {record?.groupCardId ? CONFIRMED_CARD_SPEAKER : '你'}
+                      <time dateTime={message.createdAt}>{time(message.createdAt)}</time>
+                    </div>
                     <div className="message-bubble">
                       <div className="message-body">
                         {record?.quote && !record.quote.recalledAt && (

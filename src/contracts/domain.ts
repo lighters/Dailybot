@@ -75,6 +75,8 @@ export interface TaskRecord {
   groupId?: string;
   /** The group's revision when the message was sent. */
   groupRevision?: number;
+  /** A group message posted by confirming the host's hand-off card: that card, not words the user typed. */
+  groupCardId?: string;
   /** The members @-mentioned, in order: the only authorization a group message gives for a handoff. */
   groupMentions?: string[];
   /** The group's members as the message saw them. */

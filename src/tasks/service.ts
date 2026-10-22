@@ -79,6 +79,8 @@ export interface SendOptions {
 export interface GroupSend {
   groupId: string;
   mentions: string[];
+  /** Posted by confirming this hand-off card. */
+  cardId?: string;
   admit: () => { revision: number; members: GroupMemberSnapshot[]; transcript: GroupTranscriptEntry[] };
 }
 
@@ -137,7 +139,7 @@ export class TaskService {
       ...(revisionOf ? { revisionOf } : {}),
       ...(answers ? { answers: answers.userAnswers } : {}),
       ...(quoteMessageId ? { quoteMessageId } : {}),
-      ...(group ? { groupId: group.groupId, mentions: group.mentions } : {}),
+      ...(group ? { groupId: group.groupId, mentions: group.mentions, ...(group.cardId ? { cardId: group.cardId } : {}) } : {}),
     };
     const conversation = group ? groupConversationId(group.groupId) : botId;
     const key = group ? `group-send:${group.groupId}:${requestId}` : `message:${requestId}`;
@@ -309,6 +311,7 @@ export class TaskService {
         ...(group && frozenGroup ? {
           groupId: group.groupId, groupRevision: frozenGroup.revision, groupMentions: [...group.mentions],
           groupMembers: frozenGroup.members, groupTranscript: frozenGroup.transcript,
+          ...(group.cardId ? { groupCardId: group.cardId } : {}),
         } : {}),
       };
       this.freezeModel(task);
@@ -600,6 +603,8 @@ export class TaskService {
             this.recallUserMessages(child.botId, child.taskId, recalledAt, childIds);
             this.recallTask(child, recalledAt, childIds);
             this.scrubQuotes(child.botId, childIds, recalledAt);
+            // In a group the member's reply is quoted by later group messages, which are the host's tasks.
+            if (child.groupId) this.scrubQuotes(botId, childIds, recalledAt);
           }
         }
       }

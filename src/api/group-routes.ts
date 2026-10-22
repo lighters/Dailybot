@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import type { Application } from '../app/bootstrap.js';
 import { AppError, type TaskRecord } from '../contracts/domain.js';
-import { GROUP_MEMBER_MAX, GROUP_NAME_MAX, groupConversationId } from '../contracts/group-chat.js';
+import { GROUP_MEMBER_MAX, GROUP_MESSAGE_MAX, GROUP_NAME_MAX, groupConversationId } from '../contracts/group-chat.js';
 
 const ID = { type: 'string', minLength: 1, maxLength: 160 } as const;
 const MEMBERS = { type: 'array', minItems: 1, maxItems: GROUP_MEMBER_MAX, items: ID } as const;
@@ -81,7 +81,7 @@ export function registerGroupRoutes(
     Body: { content: string; requestId: string; mentions?: string[]; quoteMessageId?: string };
   }>('/api/groups/:id/messages', { schema: { body: {
     type: 'object', additionalProperties: false, required: ['content', 'requestId'], properties: {
-      content: { type: 'string', minLength: 1, maxLength: 8000 }, requestId: ID, mentions: MENTIONS, quoteMessageId: ID,
+      content: { type: 'string', minLength: 1, maxLength: GROUP_MESSAGE_MAX }, requestId: ID, mentions: MENTIONS, quoteMessageId: ID,
     },
   } } }, async (request, reply) => {
     const { content, requestId, mentions, quoteMessageId } = request.body;

@@ -6,6 +6,8 @@ export const GROUP_REVISION_KIND = 'group-chat-rev';
 /** Specialists in one group, besides the main assistant who hosts it; the same cap as one message's handoffs. */
 export const GROUP_MEMBER_MAX = MAX_DELEGATIONS;
 export const GROUP_NAME_MAX = 40;
+/** The longest message a group takes, as a chat message does. */
+export const GROUP_MESSAGE_MAX = 8000;
 /** What every member of one message reads of the group: the newest messages before it, each and in all cut. */
 export const GROUP_TRANSCRIPT_MESSAGES = 20;
 export const GROUP_TRANSCRIPT_MESSAGE_MAX = 2000;
@@ -15,6 +17,8 @@ export const GROUP_TRANSCRIPT_TOTAL_MAX = 8000;
  * no closing line, while the task keeps the reply for the work record.
  */
 export const NO_CLOSING_MARK = '【无需收尾】';
+/** How the group record names a message the user posted by confirming a card, so it never reads as their words. */
+export const CONFIRMED_CARD_SPEAKER = '你确认的交办';
 /** One message of a group at a time; a hand-off card confirmed meanwhile waits rather than failing. */
 export const GROUP_BUSY = '群里还有助手在回复，停止或等它完成后再发';
 
