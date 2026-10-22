@@ -56,6 +56,15 @@ function resolve(manifest: ConnectorManifest, path: string): URL {
   return url;
 }
 
+// postJson reports every failure as "not sent", so it must never reach an endpoint that changes anything.
+function isQueryPath(manifest: ConnectorManifest, path: string): boolean {
+  const parts = path.split('/');
+  return (manifest.queryPaths ?? []).some(pattern => {
+    const expected = pattern.split('/');
+    return expected.length === parts.length && expected.every((part, i) => (part === '*' ? parts[i] !== '' : part === parts[i]));
+  });
+}
+
 async function readJson(response: Response): Promise<unknown> {
   const declared = Number(response.headers.get('content-length') ?? '0');
   if (declared > CONNECTOR_RESPONSE_BYTES) throw connectorFailure('unavailable');
@@ -82,7 +91,8 @@ export function createConnectorHttp(
   if (new URL(manifest.apiBase).protocol !== 'https:') throw new Error(`连接器 ${manifest.id} 的地址必须是 https`);
   const placement = manifest.auth.placement;
   const fixed = Object.entries(manifest.headers ?? {});
-  const reserved = fixed.find(([name]) => RESERVED_HEADERS.has(name.toLowerCase()));
+  const tokenHeader = placement.kind === 'header' ? placement.name.toLowerCase() : undefined;
+  const reserved = fixed.find(([name]) => RESERVED_HEADERS.has(name.toLowerCase()) || name.toLowerCase() === tokenHeader);
   if (reserved) throw new Error(`连接器 ${manifest.id} 不能设置请求头 ${reserved[0]}`);
 
   async function request(method: string, path: string, query: Record<string, QueryValue>, body?: string, write = method !== 'GET') {
@@ -125,7 +135,10 @@ export function createConnectorHttp(
 
   return {
     getJson: (path, query = {}) => request('GET', path, query),
-    postJson: (path, body) => request('POST', path, {}, JSON.stringify(body), false),
+    postJson: async (path, body) => {
+      if (!isQueryPath(manifest, path)) throw new ConnectorError('invalid', '连接器请求的路径无效');
+      return request('POST', path, {}, JSON.stringify(body), false);
+    },
     sendJson: (method, path, body) => request(method, path, {}, JSON.stringify(body)),
   };
 }
