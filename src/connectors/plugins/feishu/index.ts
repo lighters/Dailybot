@@ -9,7 +9,8 @@ import {
   type ConnectorResource,
 } from '../../framework/contract.js';
 import { feishuReadTools } from './read-tools.js';
-import { CHAT_PREFIX, feishuBody, feishuData, PAGE_PREFIX } from './shared.js';
+import { CHAT_PREFIX, feishuBody, feishuData, feishuErrorKind, PAGE_PREFIX } from './shared.js';
+import { feishuWriteTools } from './write-tools.js';
 
 /** im/v1/chats allows at most 100 per page. */
 const CHAT_PAGE_SIZE = 100;
@@ -20,9 +21,9 @@ const SCOPES_HINT = [
   '在飞书开发者后台创建企业自建应用，复制“凭证与基础信息”里的 App ID 和 App Secret；',
   '在“添加应用能力”里启用机器人，在“权限管理”里开通：',
   'im:chat:readonly（获取群信息）、im:message:readonly 与 im:message.group_msg（读取群里的全部消息）、',
-  'docx:document:readonly（读取新版文档）、drive:drive:readonly（列出应用云空间里的文档），然后创建版本并发布。',
-  '把机器人拉进要读的群；要读的文档请在文档右上角“…→ 更多 → 添加文档应用”里加入本应用。',
-  '目前只读取，不会向群里发消息。',
+  'docx:document:readonly（读取新版文档）、drive:drive:readonly（列出应用云空间里的文档）；',
+  '要让助手经你确认后往群里发消息，再开通 im:message:send_as_bot。然后创建版本并发布。',
+  '把机器人拉进要用的群；要读的文档请在文档右上角“…→ 更多 → 添加文档应用”里加入本应用。',
 ].join('');
 
 const DISABLED = '飞书应用尚未在企业内启用或已被停用，请在飞书管理后台启用后再连接';
@@ -72,9 +73,10 @@ export const feishuPlugin: ConnectorPlugin = {
   manifest: {
     id: 'feishu',
     name: '飞书',
-    description: '读取已授权飞书群的消息和群信息、已授权的新版文档；目前只读取，不发送消息',
+    description: '读取已授权飞书群的消息和群信息、已授权的新版文档；经你确认后以机器人身份往群里发消息',
     version: 1,
     apiBase: 'https://open.feishu.cn/open-apis',
+    errorKind: feishuErrorKind,
     auth: {
       kind: 'app_credentials',
       fields: [
@@ -117,5 +119,5 @@ export const feishuPlugin: ConnectorPlugin = {
   },
 
   readTools: feishuReadTools,
-  writeTools: [],
+  writeTools: feishuWriteTools,
 };

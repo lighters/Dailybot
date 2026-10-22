@@ -10,7 +10,7 @@
 - 框架在过期前 5 分钟换新，正好落在“返回新令牌”的窗口里。**推断**
 - 请求头 `Authorization: Bearer <tenant_access_token>`。**官方说明**
 - 错误信封：大多数接口失败时 HTTP 状态为 400，body 里 `code` 非 0；例如文档 raw_content 页写明限流是“HTTP 400 + 99991400”，发消息页所有业务错误都是 400。**官方说明**
-- 令牌失效（99991663）、缺少权限（99991672）具体用哪个 HTTP 状态，通用错误码页没写。**未确认**；社区常见是 400。这意味着框架当前按状态码映射时，失效令牌在读取中会被当作 `invalid`、不触发换新（见下文“需要协调者”）。
+- 令牌失效（99991663）、缺少权限（99991672）具体用哪个 HTTP 状态，通用错误码页没写。**未确认**；社区常见是 400。插件的 `errorKind` 按 body `code` 分类，不依赖状态码（见下文“协调者决定”）。
 
 ## 读取
 
@@ -25,18 +25,19 @@
 | 应用云空间根目录 | `GET /drive/v1/files`（不带 `folder_token`），根目录不分页；返回 `files[].{token, name, type, url}` | `drive:drive:readonly` 等 | 官方说明；用租户令牌时列出的是“应用自己的云空间”是**推断** |
 | 富文本 `post` 读回时的 content 形状（`title` + `content` 段落数组，无语言层） | — | — | 推断 |
 
-## 写入（本次未实现）
+## 写入（`feishu_send_message`）
 
 - 发群消息：`POST /im/v1/messages?receive_id_type=chat_id`，body `{ receive_id, msg_type: 'text', content: '{"text":"…"}', uuid }`；`receive_id_type` 是**必填查询参数**；`uuid` ≤50 字符，一小时内同一 uuid 至多成功一次；权限 `im:message:send_as_bot`；每群 5 QPS；错误码都以 HTTP 400 返回（230002 机器人不在群、230020 限频、230049 正在发送中等）。**官方说明**（[文档](https://open.feishu.cn/document/server-docs/im-v1/message/create)）
 - 读回核对：列消息返回的 `sender` 只有 `id`（`id_type=app_id`）和 `sender_type`，不返回 `uuid`。**官方说明**；所以核对只能按“本应用发出 + 正文相同 + 时间不早于发送”匹配。
 - 飞书消息没有隐藏注释，合同要求的 marker 放进正文就会被群成员看到。
+- 回执链接：接口不返回单条消息的网页链接；用 AppLink `https://applink.feishu.cn/client/chat/open?openChatId=oc_…` 打开该群。官方能查到的是 JS `enterChat` 接受 `openChatId`、AppLink 示例用 `openId`；AppLink 是否接受 `openChatId` **未确认**，真实验收时要点一次。
 
-## 需要协调者（框架/合同）
+## 协调者决定（2026-10-22）
 
-1. `ConnectorWriteHttp.sendJson` 需要能带查询参数（`receive_id_type=chat_id`）。没有它，发消息无法实现；旧版 `message/v4/send` 已提示迁移，不用。
-2. HTTP 非 2xx 时插件看不到 body：飞书把失效令牌、缺权限、限流都放在 400 + `code` 里，框架一律映射为 `invalid`，读取不会换新令牌，也不会把连接标成“需要重新连接”。需要一个插件钩子（例如清单上的 `errorKind(status, body)`），让插件按 `code` 映射。插件已对 2xx 带非 0 `code` 的情况做了映射。
-3. 授权检查只认 `listResources` 列出的 id；通过“添加文档应用”共享给应用的文档不在应用根目录里，列不出来，也就无法授权。需要一个按 id 校验单个资源的钩子（插件用 `GET /docx/v1/documents/:id` 证明能访问），或让用户在授权时填文档链接。
-4. 写入 marker：飞书消息里的 marker 会显示出来。需要协调者决定：允许飞书写入按“本应用 + 正文 + 时间”核对（可能把另一条相同正文认作本条），还是在正文末尾显示一个短标记。
+1. 框架加了 `sendJson(…, query)`，发消息用它带 `receive_id_type=chat_id`；旧版 `message/v4/send` 已提示迁移，不用。
+2. 框架加了清单 `errorKind(status, body)`，插件按 body `code` 分类非 2xx 回复；读取遇到 `needs_reauth` 时框架换一次令牌再试；5xx 写入只认限流，其余仍为不确定。
+3. 写入核对采用 (a)：按“应用发出 + 正文相同 + 时间不早于发送（减时钟余量）”匹配，接受可能把另一条相同正文认作本条的风险，写进验收记录与工具描述。
+4. “添加文档应用”共享来的文档无法授权，今晚不做，记为限制（需要按 id 校验单个资源的钩子）。
 
 ## 未做
 

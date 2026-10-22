@@ -4,6 +4,7 @@ import {
   ConnectorError,
   resourceFits,
   type ConnectorReadTool,
+  type ConnectorWriteTool,
 } from '../src/connectors/framework/contract.js';
 import { createConnectorHttp, type ConnectorFetch } from '../src/connectors/framework/http.js';
 import { feishuPlugin } from '../src/connectors/plugins/feishu/index.js';
@@ -37,7 +38,8 @@ function feishu(routes: Record<string, Route>, token: string | null = TOKEN) {
     seen.push(request);
     const route = routes[`${method} ${url.pathname.replace(/^\/open-apis/u, '')}`];
     if (route === undefined) return json({ code: 1254000, msg: 'not found' }, 404);
-    return json(route(request));
+    const answer = route(request);
+    return answer instanceof Response ? answer : json(answer);
   };
   return { http: createConnectorHttp(feishuPlugin.manifest, token ?? undefined, fetch), seen };
 }
@@ -83,7 +85,9 @@ describe('feishu connector plugin', () => {
     expect(manifest.auth.fields.filter(field => field.sensitive).map(field => field.key)).toEqual(['app_secret']);
     expect(manifest.auth.fields.map(field => field.key)).toEqual(['app_id', 'app_secret']);
     expect(manifest.auth.scopesHint).toContain('im:message.group_msg');
-    expect(feishuPlugin.writeTools).toEqual([]);
+    expect(feishuPlugin.writeTools.map(tool => tool.name)).toEqual(['feishu_send_message']);
+    expect(feishuPlugin.writeTools[0].resource).toBe('chat');
+    expect(manifest.auth.scopesHint).toContain('im:message:send_as_bot');
     expect(readTool('feishu_get_chat').resource).toBe('chat');
     expect(readTool('feishu_read_messages').resource).toBe('chat');
     expect(readTool('feishu_read_doc').resource).toBe('page');
@@ -304,5 +308,117 @@ describe('feishu connector plugin', () => {
     const error = await failure(readTool('feishu_read_doc').execute({ page: 'page:abc' }, { http, repo: 'page:abc' }));
     expect(error.kind).toBe('invalid');
     expect(seen).toHaveLength(0);
+  });
+
+  it('classifies HTTP 400 replies by their body code, falling back to the status for unknown codes', async () => {
+    const cases: [number, string][] = [
+      [99991663, 'needs_reauth'],
+      [99991672, 'forbidden'],
+      [230002, 'forbidden'],
+      [99991400, 'rate_limited'],
+      [1770002, 'not_found'],
+      [1770001, 'invalid'],
+    ];
+    for (const [code, kind] of cases) {
+      const { http } = feishu({ 'GET /im/v1/chats/oc_1': () => json({ code, msg: 'refused' }, 400) });
+      const error = await failure(readTool('feishu_get_chat').execute({ chat: 'chat:oc_1' }, { http, repo: 'chat:oc_1' }));
+      expect([code, error.kind]).toEqual([code, kind]);
+    }
+  });
+});
+
+const SEND_ARGS = { chat: 'chat:oc_1', text: '周会改到周三' };
+const MARKER = 'dailybot:3f2a9c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b';
+const SINCE = '2026-10-22T12:00:00.000Z';
+const AFTER = Date.parse(SINCE) + 1000;
+const CHAT_LINK = 'https://applink.feishu.cn/client/chat/open?openChatId=oc_1';
+
+function writeTool(): ConnectorWriteTool {
+  const tool = feishuPlugin.writeTools.find(candidate => candidate.name === 'feishu_send_message');
+  if (!tool) throw new Error('missing feishu_send_message');
+  return tool;
+}
+
+const appText = (id: string, time: number, text: string, extra: Record<string, unknown> = {}) =>
+  message(id, String(time), 'text', { text }, { sender: { id: 'cli_1', id_type: 'app_id', sender_type: 'app' }, ...extra });
+
+describe('feishu send message', () => {
+  it('previews the chat and text without any request', () => {
+    expect(writeTool().preview(SEND_ARGS)).toEqual({
+      target: 'chat:oc_1',
+      title: '发送飞书群消息',
+      body: '周会改到周三',
+      details: ['以应用机器人的身份发送，群里所有人可见'],
+    });
+    expect(writeTool().description).toContain('相同正文');
+  });
+
+  it('sends a text message to the chat id with the marker as uuid and returns the message receipt', async () => {
+    const { http, seen } = feishu({ 'POST /im/v1/messages': () => ok({ message_id: 'om_new', chat_id: 'oc_1' }) });
+    const receipt = await writeTool().send(SEND_ARGS, { http, repo: 'chat:oc_1', marker: MARKER });
+    expect(receipt).toEqual({ id: 'om_new', url: CHAT_LINK });
+    expect(seen[0].url.searchParams.get('receive_id_type')).toBe('chat_id');
+    expect(seen[0].body).toEqual({
+      receive_id: 'oc_1',
+      msg_type: 'text',
+      content: JSON.stringify({ text: '周会改到周三' }),
+      uuid: MARKER,
+    });
+    expect(MARKER.length).toBeLessThanOrEqual(50);
+  });
+
+  it('a 400 refusal is definite, a 5xx or an in-flight duplicate stays uncertain', async () => {
+    const send = (status: number, code: number) => {
+      const { http } = feishu({ 'POST /im/v1/messages': () => json({ code, msg: 'x' }, status) });
+      return failure(writeTool().send(SEND_ARGS, { http, repo: 'chat:oc_1', marker: MARKER }));
+    };
+    expect((await send(400, 230002)).kind).toBe('forbidden');
+    expect((await send(400, 99991663)).kind).toBe('needs_reauth');
+    expect((await send(400, 230049)).kind).toBe('uncertain');
+    expect((await send(500, 230002)).kind).toBe('uncertain');
+    expect((await send(500, 99991400)).kind).toBe('rate_limited');
+  });
+
+  it('a 2xx reply without a message id or with an error code is uncertain', async () => {
+    for (const reply of [ok({}), { code: 230002, msg: 'Bot is not in the chat' }]) {
+      const { http } = feishu({ 'POST /im/v1/messages': () => reply });
+      const error = await failure(writeTool().send(SEND_ARGS, { http, repo: 'chat:oc_1', marker: MARKER }));
+      expect(error.kind).toBe('uncertain');
+    }
+  });
+
+  it('reconciles by app sender, exact text and time, reading oldest first from a margin before since', async () => {
+    const { http, seen } = feishu({
+      'GET /im/v1/messages': () =>
+        ok({
+          items: [
+            appText('om_old', Date.parse(SINCE) - 10 * 60_000, '周会改到周三'),
+            message('om_user', String(AFTER), 'text', { text: '周会改到周三' }),
+            appText('om_other', AFTER, '别的消息'),
+            appText('om_recalled', AFTER, '周会改到周三', { deleted: true }),
+            appText('om_hit', AFTER + 1000, '周会改到周三 '),
+          ],
+          has_more: false,
+        }),
+    });
+    const found = await writeTool().reconcile(SEND_ARGS, { http, repo: 'chat:oc_1', marker: MARKER, since: SINCE });
+    expect(found).toEqual({ id: 'om_hit', url: CHAT_LINK });
+    const query = Object.fromEntries(seen[0].url.searchParams);
+    expect(query).toMatchObject({ container_id: 'oc_1', sort_type: 'ByCreateTimeAsc', page_size: '50' });
+    expect(Number(query.start_time)).toBe((Date.parse(SINCE) - 5 * 60_000) / 1000);
+  });
+
+  it('reports absent only when the listing ended, and unknown past the read cap', async () => {
+    const context = { repo: 'chat:oc_1', marker: MARKER, since: SINCE };
+    const ended = feishu({ 'GET /im/v1/messages': () => ok({ items: [appText('om_1', AFTER, '别的')], has_more: false }) });
+    expect(await writeTool().reconcile(SEND_ARGS, { http: ended.http, ...context })).toBe('absent');
+    const endless = feishu({
+      'GET /im/v1/messages': request => {
+        const next = Number(request.url.searchParams.get('page_token') ?? '0') + 1;
+        return ok({ items: [appText(`om_${next}`, AFTER, '别的')], has_more: true, page_token: String(next) });
+      },
+    });
+    expect(await writeTool().reconcile(SEND_ARGS, { http: endless.http, ...context })).toBeUndefined();
+    expect(endless.seen.map(request => request.url.searchParams.get('page_token'))).toEqual([null, '1', '2']);
   });
 });

@@ -20,6 +20,7 @@ const ok = (data: unknown) => json({ code: 0, msg: 'success', data });
 class FakeFeishu {
   exchanges = 0;
   revokeNext = false;
+  sent: Record<string, unknown>[] = [];
   hosts = new Set<string>();
   fetch: ConnectorFetch = async (input, init) => {
     const url = new URL(input);
@@ -34,13 +35,18 @@ class FakeFeishu {
     const auth = new Headers(init?.headers).get('authorization');
     if (auth !== `Bearer t-${this.exchanges}` || this.revokeNext) {
       this.revokeNext = false;
-      return json({ code: 99991663, msg: 'Invalid access token' }, 401);
+      // Feishu answers a dead token with HTTP 400 and the code in the body.
+      return json({ code: 99991663, msg: 'Invalid access token' }, 400);
     }
     if (path === '/bot/v3/info') {
       return json({ code: 0, msg: 'ok', bot: { app_name: '周报助手', open_id: 'ou_bot', activate_status: 2 } });
     }
     if (path === '/im/v1/chats') return ok({ items: [{ chat_id: 'oc_1', name: '周会群' }], has_more: false });
     if (path === '/drive/v1/files') return ok({ files: [{ token: DOC_ID, name: '周报', type: 'docx', url: '' }] });
+    if (path === '/im/v1/messages' && init?.method === 'POST') {
+      this.sent.push(asRecord(JSON.parse(String(init.body))));
+      return ok({ message_id: 'om_sent', chat_id: 'oc_1' });
+    }
     if (path === '/im/v1/messages') {
       const content = JSON.stringify({ text: '早' });
       const item = { message_id: 'om_1', msg_type: 'text', create_time: '1761097000000', body: { content }, sender: {} };
@@ -99,7 +105,7 @@ describe('feishu connector through the connector service', () => {
     expect(result.items).toEqual([expect.objectContaining({ id: 'om_1', text: '早' })]);
   });
 
-  it('a read refused with 401 exchanges a fresh token once and retries', async () => {
+  it('a read refused as an invalid token (HTTP 400, code 99991663) exchanges a fresh token once and retries', async () => {
     const feishu = new FakeFeishu();
     const connectors = new ConnectorService(store, secrets, [feishuPlugin], feishu.fetch);
     await connectors.install('feishu', { app_id: APP_ID, app_secret: APP_SECRET });
@@ -107,5 +113,15 @@ describe('feishu connector through the connector service', () => {
     const result = await connectors.read('feishu', 'feishu_read_messages', { chat: 'chat:oc_1' }, 'chat:oc_1');
     expect(result.items).toHaveLength(1);
     expect(feishu.exchanges).toBe(2);
+  });
+
+  it('sends through the saved connection with the exchanged token and the marker as uuid', async () => {
+    const feishu = new FakeFeishu();
+    const connectors = new ConnectorService(store, secrets, [feishuPlugin], feishu.fetch);
+    await connectors.install('feishu', { app_id: APP_ID, app_secret: APP_SECRET });
+    const connection = await connectors.connection('feishu');
+    const receipt = await connection.send('feishu_send_message', { chat: 'chat:oc_1', text: '收到' }, 'chat:oc_1', 'dailybot:a1');
+    expect(receipt.id).toBe('om_sent');
+    expect(feishu.sent).toEqual([{ receive_id: 'oc_1', msg_type: 'text', content: '{"text":"收到"}', uuid: 'dailybot:a1' }]);
   });
 });

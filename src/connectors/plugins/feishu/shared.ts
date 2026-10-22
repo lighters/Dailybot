@@ -2,17 +2,26 @@ import { Type } from '@earendil-works/pi-ai';
 import { asNumber, asRecord, ConnectorError, type ConnectorErrorKind } from '../../framework/contract.js';
 import { connectorFailure } from '../../framework/http.js';
 
-// open.feishu.cn reports most failures as a non-zero `code` in the body; these are the ones with a clear meaning.
+// open.feishu.cn reports most failures as a non-zero `code` in the body, usually with HTTP 400; these are the codes
+// with a clear meaning. Anything else falls back to the HTTP status.
 const CODE_KINDS: Readonly<Record<number, ConnectorErrorKind>> = {
   99991661: 'needs_reauth',
   99991663: 'needs_reauth',
   99991664: 'needs_reauth',
+  10014: 'needs_reauth',
   99991672: 'forbidden',
+  1770032: 'forbidden',
+  230002: 'forbidden',
+  230027: 'forbidden',
+  230035: 'forbidden',
+  232011: 'forbidden',
   99991400: 'rate_limited',
   230020: 'rate_limited',
-  1770032: 'forbidden',
   1770002: 'not_found',
   1770003: 'not_found',
+  232009: 'not_found',
+  // "Already being sent" under the same uuid: an earlier attempt may still land, so the outcome is open.
+  230049: 'uncertain',
 };
 
 const NOT_IN_CHAT = '机器人不在这个群里，或这个群已解散：请先把应用的机器人拉进群';
@@ -24,15 +33,28 @@ const CODE_MESSAGES: Readonly<Record<number, string>> = {
   1770032: '飞书拒绝了：应用没有这篇文档的访问权限，请在文档右上角“…→ 更多 → 添加文档应用”里加入本应用',
 };
 
-/** Unwraps Feishu's `{ code, msg, data }` envelope; a non-zero code becomes a readable ConnectorError. */
+function codeOf(body: unknown): number | undefined {
+  return asNumber(asRecord(body).code);
+}
+
+/** The manifest's errorKind: classifies a failed (non-2xx) reply by its body code. */
+export function feishuErrorKind(_status: number, body: unknown): ConnectorErrorKind | undefined {
+  const code = codeOf(body);
+  return code === undefined ? undefined : CODE_KINDS[code];
+}
+
+/**
+ * Unwraps Feishu's `{ code, msg, data }` envelope of a 2xx reply (errorKind never sees those); a non-zero code
+ * becomes a readable ConnectorError.
+ */
 export function feishuBody(body: unknown): Record<string, unknown> {
   const envelope = asRecord(body);
-  const code = asNumber(envelope.code);
+  const code = codeOf(envelope);
   if (code === 0) return envelope;
   // msg is Feishu's own text and may echo request values, so it is never passed on.
+  const kind = (code === undefined ? undefined : CODE_KINDS[code]) ?? 'invalid';
   const message = code === undefined ? undefined : CODE_MESSAGES[code];
-  if (message) throw new ConnectorError('forbidden', message);
-  throw connectorFailure((code === undefined ? undefined : CODE_KINDS[code]) ?? 'invalid');
+  throw message ? new ConnectorError(kind, message) : connectorFailure(kind);
 }
 
 export function feishuData(body: unknown): Record<string, unknown> {

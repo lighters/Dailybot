@@ -1,4 +1,4 @@
-# 飞书连接器验收（C1，只读）
+# 飞书连接器验收（C1）
 
 日期：2026-10-22 · 实现：`src/connectors/plugins/feishu/` · 调研：[飞书连接器调研](../research/2026-10-22-feishu-connector.md)
 
@@ -6,6 +6,7 @@
 
 - 鉴权：企业自建应用的 App ID（存为安装设置）+ App Secret（只进 `connector-credentials.json`），框架用插件的 `exchange` 换 `tenant_access_token`，只缓存在内存。
 - 资源：群 `chat:oc_…`、新版文档 `page:<27 位 id>`，共用一张授权表；读群的工具拿不到 `page:` 资源，反之亦然。
+- 失败分类：飞书多数失败是 HTTP 400 + body `code`。清单的 `errorKind` 按 code 分类（99991661/63/64、10014 → 需要重新连接，读取时框架先换一次令牌；99991672、1770032、230002、232011 等 → 无权限；99991400、230020 → 限流；1770002/3、232009 → 不存在；230049“同一 uuid 正在发送” → 结果不确定）；未知 code 按 HTTP 状态。2xx 里 code 非 0 由插件自己按同一张表处理。
 - 读取工具：
 
 | 工具 | 资源 | 参数 | 返回 |
@@ -14,32 +15,46 @@
 | `feishu_read_messages` | chat | `chat`，可选 `since`（ISO 8601）、`limit`（1–`CONNECTOR_LIST_LIMIT`，默认 20） | 最近消息按时间先后：id、时间、发送方类型（user/app）、消息类型、文字（text 与 post 取文字，其他只写类型，撤回写“[已撤回]”，超长截断） |
 | `feishu_read_doc` | page | `page` | 标题、版本号、纯文本（截断） |
 
-- 写入：**未实现**（`writeTools` 为空，设置页说明“目前只读取”）。原因与所需的框架改动见调研“需要协调者”。
+- 写入工具 `feishu_send_message`（资源 chat；参数 `chat`、`text` 1–`CONNECTOR_BODY_CHARACTERS` 字，外加框架要求的 `instruction`）：
+  - 只生成确认卡（目标群、正文、“以应用机器人的身份发送，群里所有人可见”），确认后才发送一次：`POST /im/v1/messages?receive_id_type=chat_id`，body `{ receive_id, msg_type: 'text', content, uuid: marker }`。
+  - 回执 id 是 `message_id`；链接是打开该群的 AppLink（`applink.feishu.cn/client/chat/open?openChatId=…`，参数名未在官方文档里确认，见调研）。
+  - 400 拒绝视为确定没发；5xx、断连、读不了的回复、230049、2xx 却带非 0 code 或没有 `message_id`，都视为结果不确定，走读回核对。
+
+### 读回核对与已知风险
+
+飞书消息里没有隐藏注释，marker 放进正文会被群成员看到，所以按协调者决定 (a) 核对：
+
+- 从 `since` 往前 5 分钟（时钟偏差余量）起按时间正序读该群消息（每页 50，最多 3 页）。
+- 找到“发送方是应用（`sender_type=app`）、文本消息、未撤回、正文去掉首尾空白后与这次完全相同、创建时间不早于 `since` 减余量”的一条，就认作这次发送。
+- 列表读完（`has_more=false`）仍没有才判为“未发送”；读到上限仍没读完就保持“不确定”。
+- **风险**：同一时段里另有一条相同正文由应用发出（另一张确认卡、群里的其他机器人、同一应用的其他集成），会被认作这一条，于是一条实际没发出的消息被记为“已发送”。工具描述里也写明了这一点。另外，如果飞书改写了正文（例如 @ 标记），读回对不上会被判为“未发送”。
+- `uuid` 让飞书在 1 小时内对同一 uuid 至多成功一次，但 Dailybot 从不因此盲目重发：不确定时只读回核对。
 
 ## 证据
 
 | 项 | 方式 | 结果 |
 | --- | --- | --- |
-| 插件行为 | `pnpm vitest run tests/connector-feishu.test.ts`（假飞书服务，无网络） | 17 通过 |
-| 经 ConnectorService 安装、授权、读取、401 换新 | `pnpm vitest run tests/connector-feishu-service.test.ts`（临时目录、假服务） | 4 通过 |
-| 相关连接器测试 | `pnpm vitest run tests/connector-*.test.ts tests/instruction-truth.test.ts` | 15 个文件、184 通过 |
+| 插件行为 | `pnpm vitest run tests/connector-feishu.test.ts`（假飞书服务，无网络） | 24 通过；去掉 `errorKind` 时 400 分类的 2 个测试失败 |
+| 经 ConnectorService 安装、授权、读取、400+99991663 换新、发送 | `pnpm vitest run tests/connector-feishu-service.test.ts`（临时目录、假服务） | 5 通过 |
+| 相关测试 | `pnpm vitest run tests/connector-*.test.ts tests/instruction-truth.test.ts tests/morning-report-scenario.test.ts` | 15 个文件、185 通过 |
 | 类型与代码规则 | `pnpm typecheck`、`pnpm check --style-only` | 通过 |
-| 设置 → 连接 表单 | 隔离宿主（空数据目录，端口 4401），1280 与 375 截图：[1280](../../outputs/feishu-connector-20261022/feishu-connect-1280.png)、[375](../../outputs/feishu-connector-20261022/feishu-connect-375.png)、[JSON](../../outputs/feishu-connector-20261022/feishu-connect-e2e.json) | 两个字段渲染正确，App Secret 是密码框，无横向滚动、无页面错误 |
+| 设置 → 连接 表单 | 隔离宿主（空数据目录，端口 4401），`pnpm build` 后 1280 与 375 截图：[1280](../../outputs/feishu-connector-20261022/feishu-connect-1280.png)、[375](../../outputs/feishu-connector-20261022/feishu-connect-375.png)、[JSON](../../outputs/feishu-connector-20261022/feishu-connect-e2e.json) | 两个字段，App Secret 是密码框；无横向滚动、无页面错误 |
 
-看图结论：通用表单可以渲染；但共享文案仍写着 GitHub 的说法——简介“选择它能读写哪些仓库”、底部“助手要新建 issue 或评论时…”、链接“去创建令牌”、按钮“更换令牌”。这些在 `web/src/ConnectorSettings.tsx`，不属于本插件，已报告协调者。
+看图结论（合并 main 上的共享文案修正之后）：同一屏没有两个去同一处的控件；“连接”打开的就是飞书的填写表单，链接写“去获取密钥”；表单与上下的 Gitee、联网搜索卡片是同一套样式。
 
 ## 没有真实凭据
 
 今晚没有真实飞书应用，以上全部是假服务上的证据，不能说明真实租户可用。真实验收需要用户提供：
 
 1. 一个企业自建应用的 App ID 与 App Secret（在设置 → 连接 → 飞书里填写，不经过聊天）。
-2. 应用已启用机器人，并开通 `im:chat:readonly`、`im:message:readonly`、`im:message.group_msg`、`docx:document:readonly`、`drive:drive:readonly`，已发布版本。
-3. 一个测试群（机器人已在群里，有几条测试消息）和一篇测试新版文档（已“添加文档应用”）。
-4. 验收步骤：连接 → 助手详情授权该群 → 让助手“总结测试群最近的消息”→ 回答引用真实消息；授权文档后让助手读取文档；然后在飞书后台重置 App Secret，确认读取失败后状态变为需要重新连接（当前已知会显示“服务拒绝了这次请求的内容”，见调研第 2 条）。
+2. 应用已启用机器人，并开通 `im:chat:readonly`、`im:message:readonly`、`im:message.group_msg`、`docx:document:readonly`、`drive:drive:readonly`、`im:message:send_as_bot`，已发布版本。
+3. 一个测试群（机器人已在群里，有几条测试消息）和一篇在应用云空间根目录里的测试新版文档。
+4. 验收步骤：连接 → 助手详情授权该群和文档 → 让助手“总结测试群最近的消息”、读取文档，回答引用真实内容 → 让助手往测试群发一句话，确认卡确认后群里出现一条，卡片显示已发送 → 在飞书后台重置 App Secret，确认读取失败后连接显示需要重新连接。
 
 ## 已知限制
 
-- 失效令牌/缺权限/限流以 HTTP 400 返回时，提示是通用的“服务拒绝了这次请求的内容”，且不会自动换新令牌（框架钩子未提供）。
-- 只能授权应用云空间根目录里的文档；“添加文档应用”共享来的文档列不出来，无法授权（框架钩子未提供）。
+- 只能授权应用云空间根目录里的文档；通过“添加文档应用”共享来的文档不在根目录，列不出来，也就无法授权（按 id 校验单个资源的钩子未做，协调者记入待办）。
+- 读回核对的误认风险见上文。
 - `listResources` 第 n 页需从头走 n 次游标（每页 100 个群）；授权检查最多 10 页。
-- 账号显示为机器人的 `open_id`（稳定，用于判断换了应用）。
+- 账号显示为机器人的 `open_id`（稳定，用于判断是否换了应用）。
+- 非 2xx 失败只给出框架的通用说明（例如“缺少访问这类数据的权限”），“机器人不在这个群里”这类具体提示只在 2xx 带非 0 code 时出现。
