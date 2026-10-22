@@ -7,6 +7,7 @@ import type { ToolRegistration } from '@earendil-works/pi-durable';
 import { openApplication, type Application } from '../src/app/bootstrap.js';
 import { searchLibrary } from '../src/bots/library-search.js';
 import { createLibraryTools } from '../src/tools/library-tools.js';
+import { buildModelInput } from '../src/runtime/instructions.js';
 import type { LibraryNote } from '../src/bots/workspace.js';
 import type { LibraryRevisionRecord } from '../src/contracts/domain.js';
 
@@ -317,6 +318,17 @@ test('search over a snapshot whose every source is unavailable returns no result
   expect((parsed.unavailable as { noteId: string }[]).map(u => u.noteId).sort()).toEqual([first.id, second.id].sort());
   expect(parsed.message).toContain('《甲资料》v1');
   expect(parsed.message).toContain('《乙资料》v1');
+});
+
+test('the model input carries the snapshot without its content hashes', () => {
+  const main = app.bots.list().find(b => b.isMain)!;
+  app.workspace.addLibrary(main.botId, { title: '输入资料', content: '输入正文。', requestId: 'req-lib-input' });
+  const task = app.tasks.send(main.botId, '看输入资料', 'req-task-input');
+
+  const input = buildModelInput(app.tasks.get(task.taskId));
+  expect(input).not.toContain('contentHash');
+  expect(input).toContain('"librarySnapshot":[{"noteId"');
+  expect(app.tasks.get(task.taskId).librarySnapshot?.[0]?.contentHash).toMatch(/^[0-9a-f]{64}$/);
 });
 
 test('a snapshot frozen without a content hash does not fall back to the current note', async () => {

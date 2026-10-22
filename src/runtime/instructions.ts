@@ -31,6 +31,12 @@ export function buildModelInput(task: TaskRecord): string {
   for (const field of MODEL_CONTEXT_FIELDS) {
     if (task[field] !== undefined) background[field] = task[field];
   }
+  // The content hash only lets the library tools verify the frozen version; the model has no use for it.
+  if (task.librarySnapshot) {
+    background.librarySnapshot = task.librarySnapshot.map(({ noteId, revision, title, length }) => ({
+      noteId, revision, title, length,
+    }));
+  }
   return `${JSON.stringify(background)}\n\n${CURRENT_REQUEST_LABEL}\n${task.prompt}`;
 }
 // Stated outright: a stale "once 不支持" in history otherwise wins over the schema the model rarely re-reads.
