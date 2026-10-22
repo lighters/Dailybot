@@ -1,0 +1,131 @@
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import type { Context } from '@earendil-works/pi-ai';
+import {
+  fauxAssistantMessage,
+  fauxProvider,
+  fauxText,
+  fauxToolCall,
+  type FauxProviderHandle,
+  type FauxResponseFactory,
+} from '@earendil-works/pi-ai/providers/faux';
+import { openApplication, type Application } from '../src/app/bootstrap.js';
+import { createHttpServer } from '../src/api/routes.js';
+import type { BotDefinition } from '../src/contracts/domain.js';
+import { EXTERNAL_ACTION, type ExternalAction } from '../src/connectors/framework/actions.js';
+import { wecomCliPlugin } from '../src/connectors/plugins/wecom/index.js';
+
+const FAKE_CLI = fileURLToPath(new URL('./fixtures/wecom/fake-wecom-cli.mjs', import.meta.url));
+const WAIT_MS = 10_000;
+const SEND_PROMPT = '在项目群发消息：明天停会';
+const ZERO_COST = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
+
+let dir: string;
+let app: Application | undefined;
+let seq = 0;
+const results: string[] = [];
+
+beforeEach(async () => {
+  dir = await mkdtemp(join(tmpdir(), 'dailybot-wecom-e2e-'));
+  results.length = 0;
+});
+
+afterEach(async () => {
+  await app?.close();
+  app = undefined;
+  await rm(dir, { recursive: true, force: true });
+});
+
+function turn(message: ReturnType<typeof fauxAssistantMessage>): FauxResponseFactory {
+  return async (context: Context) => {
+    const last = context.messages.at(-1);
+    if (last?.role === 'toolResult') results.push(last.content.map(p => (p.type === 'text' ? p.text : '')).join(''));
+    return message;
+  };
+}
+const call = (name: string, args: Parameters<typeof fauxToolCall>[1]) =>
+  turn(fauxAssistantMessage(fauxToolCall(name, args, { id: `w-${seq++}` }), { stopReason: 'toolUse' }));
+const say = (text: string) => turn(fauxAssistantMessage(fauxText(text)));
+
+function fake(): FauxProviderHandle {
+  return fauxProvider({
+    provider: 'fake-w',
+    models: [{ id: 'm1', reasoning: false, contextWindow: 128_000, cost: { ...ZERO_COST, input: 1, output: 1 } }],
+  });
+}
+
+async function open(handle: FauxProviderHandle) {
+  const dataDir = join(dir, 'app');
+  const plugins = [wecomCliPlugin];
+  app = await openApplication({ dataDir, delayMs: 1, testProviders: [handle.provider], connectorPlugins: plugins });
+  const server = await createHttpServer(app);
+  const main = app.bots.list().find(bot => bot.isMain) as BotDefinition;
+  return { application: app, server, main, stateDir: (id: string) => join(dataDir, 'connector-state', id) };
+}
+
+function installWecom(server: Awaited<ReturnType<typeof createHttpServer>>) {
+  return server.inject({ method: 'POST', url: '/api/connectors/wecom/install', payload: { fields: { program: FAKE_CLI } } });
+}
+
+async function sendCalls(stateDir: string): Promise<string[]> {
+  const text = await readFile(join(stateDir, 'calls.jsonl'), 'utf8').catch(() => '');
+  return text.trim().split('\n').filter(Boolean).map(line => JSON.parse(line).command);
+}
+
+describe('WeCom connector end to end', () => {
+  it('an unauthorized wecom-cli install is refused with the scan-in instructions and saves nothing', async () => {
+    const { server, stateDir } = await open(fake());
+    await mkdir(stateDir('wecom'), { recursive: true });
+    await writeFile(join(stateDir('wecom'), 'scenario.json'), JSON.stringify({ auth: 'unauthorized' }));
+    const install = await installWecom(server);
+    expect(install.statusCode).toBe(401);
+    expect(install.json().error).toContain('wecom-cli auth init');
+    const catalog = await server.inject({ method: 'GET', url: '/api/connectors' });
+    const entries: { id: string; install?: unknown }[] = catalog.json().connectors;
+    expect(entries.find(entry => entry.id === 'wecom')).toMatchObject({ id: 'wecom' });
+    expect(entries.find(entry => entry.id === 'wecom')?.install).toBeUndefined();
+    await server.close();
+  });
+
+  it('reads a granted doc, and sends to a granted chat only after the card is confirmed, once', async () => {
+    const handle = fake();
+    handle.appendResponses([
+      call('wecom_read_doc', { page: 'page:doc_1' }),
+      // A granted page id is not a chat: the send tool only takes its own kind.
+      call('wecom_send_message', { chat: 'page:doc_1', text: '明天停会', instruction: SEND_PROMPT }),
+      call('wecom_send_message', { chat: 'chat:wr_group_1', text: '明天停会', instruction: SEND_PROMPT }),
+      say('已生成确认卡'),
+    ]);
+    const { application, server, main, stateDir } = await open(handle);
+    const install = await installWecom(server);
+    expect(install.statusCode, install.body).toBe(200);
+    const grant = await server.inject({
+      method: 'PUT',
+      url: `/api/bots/${main.botId}/connectors/wecom`,
+      payload: { resources: ['chat:wr_group_1', 'page:doc_1'] },
+    });
+    expect(grant.statusCode, grant.body).toBe(200);
+
+    const task = application.tasks.send(main.botId, SEND_PROMPT, `we-${seq++}`);
+    await application.waitForTask(task.taskId, WAIT_MS);
+    expect(results[0]).toContain('本周完成：接入企业微信');
+    expect(results[1]).toContain('没有授权给当前助手');
+    expect(await sendCalls(stateDir('wecom'))).not.toContain('message aibot send');
+
+    const cards = application.proposals.listForTask(task.taskId);
+    expect(cards).toHaveLength(1);
+    const [card] = cards;
+    expect(card).toMatchObject({ tool: 'connector_write', status: 'pending' });
+    const confirm = () => server.inject({ method: 'POST', url: `/api/proposals/${card.proposalId}/confirm`, payload: { requestId: 'r1' } });
+    expect((await confirm()).json()).toMatchObject({ status: 'confirmed' });
+    expect((await confirm()).statusCode).toBe(200);
+    expect((await sendCalls(stateDir('wecom'))).filter(command => command === 'message aibot send')).toHaveLength(1);
+    // WeCom returns no message id: the receipt is empty but still a recorded success.
+    const actions = application.store.list<ExternalAction>(EXTERNAL_ACTION);
+    expect(actions.map(action => [action.status, action.receipt])).toEqual([['succeeded', { id: '', url: '' }]]);
+    await server.close();
+  });
+});
