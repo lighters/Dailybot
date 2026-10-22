@@ -5,10 +5,9 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import type { ExternalAction } from '../src/connectors/framework/actions.js';
+import { WORKER_MESSAGE_TIMEOUT_MS } from '../scripts/worker-deadline.js';
 
 const WORKER = fileURLToPath(new URL('../scripts/connector-write-worker.ts', import.meta.url));
-const WORKER_TIMEOUT_MS = 20_000;
-const TEST_TIMEOUT_MS = 45_000;
 
 interface RecoveredMessage {
   event: 'recovered';
@@ -40,7 +39,7 @@ function nextMessage<T extends { event: string }>(child: ChildProcess, event: T[
     child.stderr?.on('data', (chunk: Buffer) => {
       stderr += chunk.toString();
     });
-    const timer = setTimeout(() => reject(new Error(`worker timeout waiting for ${event}: ${stderr}`)), WORKER_TIMEOUT_MS);
+    const timer = setTimeout(() => reject(new Error(`worker timeout waiting for ${event}: ${stderr}`)), WORKER_MESSAGE_TIMEOUT_MS);
     child.on('message', (message: T) => {
       if (message.event !== event) return;
       clearTimeout(timer);
@@ -67,11 +66,11 @@ test('a host killed after the comment landed finds it by its marker and does not
   expect(actions).toEqual([expect.objectContaining({ status: 'succeeded', receipt: expect.objectContaining({ id: '1' }) })]);
   expect(posts).toBe(0);
   expect(JSON.parse(await readFile(join(dir, 'remote-comments.json'), 'utf8'))).toHaveLength(1);
-}, TEST_TIMEOUT_MS);
+});
 
 test('a host killed before the comment landed keeps the outcome unknown instead of declaring it unsent', async () => {
   await killAtPost('send-lost');
   const { actions, posts } = await recover();
   expect(actions).toEqual([expect.objectContaining({ status: 'outcome_unknown' })]);
   expect(posts).toBe(0);
-}, TEST_TIMEOUT_MS);
+});

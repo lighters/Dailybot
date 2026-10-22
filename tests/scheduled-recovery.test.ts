@@ -9,6 +9,7 @@ import type { TaskRecord } from '../src/contracts/domain.js';
 import type { BotRoutine } from '../src/bots/workspace.js';
 import { BotService } from '../src/bots/service.js';
 import { TaskService } from '../src/tasks/service.js';
+import { WORKER_MESSAGE_TIMEOUT_MS } from '../scripts/worker-deadline.js';
 
 function worker(mode: string, dir: string, stage: string, taskId = '') {
   return fork(fileURLToPath(new URL('../scripts/scheduled-recovery-worker.ts', import.meta.url)), [mode, dir, stage, taskId], {
@@ -19,7 +20,10 @@ async function message(child: ChildProcess, event: string): Promise<any> {
   return new Promise((resolve, reject) => {
     let stderr = '', received = false;
     child.stderr?.on('data', data => { stderr += data; });
-    const timer = setTimeout(() => { child.kill('SIGKILL'); reject(new Error(`Scheduled recovery timeout waiting for ${event}: ${stderr}`)); }, 15000);
+    const timer = setTimeout(() => {
+      child.kill('SIGKILL');
+      reject(new Error(`Scheduled recovery timeout waiting for ${event}: ${stderr}`));
+    }, WORKER_MESSAGE_TIMEOUT_MS);
     child.on('message', (m: any) => { if (m.event === event) { received = true; clearTimeout(timer); resolve(m); } });
     child.on('error', error => { clearTimeout(timer); reject(error); });
     child.on('exit', (code, signal) => { clearTimeout(timer); if (!received) reject(new Error(`Worker exited ${code ?? signal} before ${event}: ${stderr}`)); });
@@ -64,7 +68,7 @@ for (const stage of ['afterRoutineAdmission', 'beforeProjection']) {
       for (const child of children) if (child.exitCode === null && child.signalCode === null) { child.kill('SIGKILL'); await stopped(child); }
       await rm(dir, { recursive: true, force: true });
     }
-  }, 45000);
+  });
 }
 test('cursor failure rolls back task, message, outbox and occurrence request together', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'dailybot-scheduled-atomic-')), store = new ProductStore(join(dir, 'product.sqlite'));
@@ -114,4 +118,4 @@ test('legacy admitted task with an unadvanced due cursor is repaired using its o
     for (const child of children) if (child.exitCode === null && child.signalCode === null) { child.kill('SIGKILL'); await stopped(child); }
     await rm(dir, { recursive: true, force: true });
   }
-}, 30000);
+});

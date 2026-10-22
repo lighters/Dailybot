@@ -3,12 +3,13 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { expect, it } from 'vitest';
+import { WORKER_MESSAGE_TIMEOUT_MS } from '../scripts/worker-deadline.js';
 
 function worker(mode: string, dataDir: string) {
   const child = fork(resolve('scripts/work-recovery-worker.ts'), [mode, dataDir], { execArgv: ['--import', 'tsx'], stdio: ['ignore', 'pipe', 'pipe', 'ipc'] });
   let errors = ''; child.stderr?.on('data', chunk => { errors += String(chunk); });
   return { child, message: new Promise<Record<string, any>>((accept, reject) => {
-    const timer = setTimeout(() => reject(new Error(`Worker timeout: ${errors}`)), 10_000);
+    const timer = setTimeout(() => reject(new Error(`Worker timeout: ${errors}`)), WORKER_MESSAGE_TIMEOUT_MS);
     child.once('message', message => { clearTimeout(timer); accept(message as Record<string, any>); });
     child.once('error', error => { clearTimeout(timer); reject(error); });
     child.once('exit', code => { clearTimeout(timer); if (code) reject(new Error(`Worker exit ${code}: ${errors}`)); });

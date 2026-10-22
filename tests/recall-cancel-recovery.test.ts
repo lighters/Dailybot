@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { expect, test } from 'vitest';
 import type { ChatMessage, TaskRecord } from '../src/contracts/domain.js';
 import { ProductStore } from '../src/storage/product-store.js';
+import { WORKER_MESSAGE_TIMEOUT_MS } from '../scripts/worker-deadline.js';
 
 type Boundary = { event: 'boundary'; taskId: string };
 type Evidence = { event: 'recovered'; task: TaskRecord; messages: ChatMessage[]; metrics: { modelRequests: number } };
@@ -22,7 +23,7 @@ function message<T extends Boundary | Evidence>(child: ChildProcess, event: T['e
     const timer = setTimeout(() => {
       child.kill('SIGKILL');
       reject(new Error(`Recall drill timed out waiting for ${event}: ${stderr}`));
-    }, 12000);
+    }, WORKER_MESSAGE_TIMEOUT_MS);
     child.stderr?.on('data', data => { stderr = (stderr + data).slice(-8000); });
     child.on('message', value => {
       if (value && typeof value === 'object' && 'event' in value && value.event === event) {
@@ -73,4 +74,4 @@ test('SIGKILL after a recall commits settles the task as cancelled and never run
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
-}, 30000);
+});

@@ -6,10 +6,9 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import type { TaskRecord } from '../src/contracts/domain.js';
 import type { CommandRun } from '../src/computer/commands.js';
+import { WORKER_MESSAGE_TIMEOUT_MS } from '../scripts/worker-deadline.js';
 
 const WORKER = fileURLToPath(new URL('../scripts/computer-recovery-worker.ts', import.meta.url));
-const WORKER_TIMEOUT_MS = 20_000;
-const TEST_TIMEOUT_MS = 45_000;
 
 interface BoundaryMessage {
   event: 'boundary';
@@ -54,7 +53,7 @@ function nextMessage<T extends { event: string }>(child: ChildProcess, event: T[
     child.stderr?.on('data', (chunk: Buffer) => {
       stderr += chunk.toString();
     });
-    const timer = setTimeout(() => reject(new Error(`worker timeout waiting for ${event}: ${stderr}`)), WORKER_TIMEOUT_MS);
+    const timer = setTimeout(() => reject(new Error(`worker timeout waiting for ${event}: ${stderr}`)), WORKER_MESSAGE_TIMEOUT_MS);
     child.on('message', (message: T) => {
       if (message.event !== event) return;
       clearTimeout(timer);
@@ -97,8 +96,7 @@ test(
     orphan = row.pid;
     // The command sleeps far longer than recovery takes, so the orphan dying here means recovery stopped it.
     await expect.poll(() => alive(row.pid!), { timeout: 3_000 }).toBe(false);
-  },
-  TEST_TIMEOUT_MS
+  }
 );
 
 test(
@@ -110,6 +108,5 @@ test(
     const recovered = await nextMessage<RecoveredMessage>(spawnWorker('recover', 'ask'), 'recovered');
     expect(recovered.rows).toEqual([expect.objectContaining({ id: row.id, status: 'expired' })]);
     expect(recovered.task.status).toBe('succeeded');
-  },
-  TEST_TIMEOUT_MS
+  }
 );
