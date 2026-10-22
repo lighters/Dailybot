@@ -269,6 +269,11 @@ describe('connector http for services that put errors in the body or ids in the 
     const refused = fake(() => json({ code: 99991400 }, 400));
     expect((await failure(createConnectorHttp(coded(), TOKEN, refused.fetch).sendJson('POST', '/im/v1/messages', {}))).kind)
       .toBe('rate_limited');
+    // A 5xx write may have landed whatever its body claims; only rate limiting stays a definite refusal.
+    const claimed = fake(() => json({ code: 1 }, 500));
+    const claiming: ConnectorManifest = { ...coded(), errorKind: () => 'invalid' };
+    expect((await failure(createConnectorHttp(claiming, TOKEN, claimed.fetch).sendJson('POST', '/im/v1/messages', {}))).kind)
+      .toBe('uncertain');
     const broken = fake(() => new Response('<html>', { status: 502, headers: { 'content-type': 'text/html' } }));
     expect((await failure(createConnectorHttp(coded(), TOKEN, broken.fetch).sendJson('POST', '/im/v1/messages', {}))).kind)
       .toBe('uncertain');

@@ -138,7 +138,10 @@ export function createConnectorHttp(
         throw connectorFailure('uncertain');
       }
     }
-    const kind = (manifest.errorKind && await bodyKind(manifest.errorKind, response)) ?? STATUS_KINDS[response.status];
+    const claimed = manifest.errorKind && await bodyKind(manifest.errorKind, response);
+    // A 5xx write may have landed whatever its body says; only a rate limit is a definite refusal there.
+    const trusted = write && response.status >= 500 && claimed !== 'rate_limited' ? undefined : claimed;
+    const kind = trusted ?? STATUS_KINDS[response.status];
     if (kind) throw connectorFailure(kind);
     if (write && response.status >= 500) throw connectorFailure('uncertain');
     throw connectorFailure('unavailable');

@@ -49,7 +49,7 @@ resource.kind: 'repository' | 'chat' | 'page' | 'mailbox'   // 工具参数名 =
 
 清单的 `headers` 是服务要求每个请求都带的固定值（例如 Notion 的 `Notion-Version`），只能写在代码里的清单中；`authorization`、`content-type`、`accept`、`host` 不能设置，创建客户端时就拒绝。`postJson` 用于服务只提供 POST 形式的查询（Notion 的搜索与数据源查询），只能发往清单 `queryPaths` 列出的路径（`*` 代表一段路径，相对 `apiBase`，例如 `/data_sources/*/query`），其他路径在发出前拒绝；与令牌请求头同名的固定请求头也会被拒绝。它不改动任何东西，失败一律是 `unavailable`，不会是 `uncertain`；遇到 401 与 `getJson` 一样换新令牌重试一次。读工具和 `listResources` 拿到的客户端只有这两个方法，写入仍只走 `sendJson`。
 
-飞书把大多数失败放在 HTTP 400 的正文 `code` 里。清单可选的 `errorKind(status, body)` 在失败回复时读正文，返回失败类别（例如令牌过期 → `needs_reauth`，限流 → `rate_limited`），返回 undefined 时仍按状态码判断；正文读不出来也按状态码。由它判成 `needs_reauth` 的读取同样换新令牌重试一次。对写入，它只应把文档写明“已拒绝、未执行”的代码判成确定失败；5xx 且它不认识时仍是 `uncertain`。`sendJson` 可带查询参数（飞书发消息要 `receive_id_type=chat_id`），路径仍受 `apiBase` 约束。
+飞书把大多数失败放在 HTTP 400 的正文 `code` 里。清单可选的 `errorKind(status, body)` 在失败回复时读正文，返回失败类别（例如令牌过期 → `needs_reauth`，限流 → `rate_limited`），返回 undefined 时仍按状态码判断；正文读不出来也按状态码。由它判成 `needs_reauth` 的读取同样换新令牌重试一次。对写入，它只应把文档写明“已拒绝、未执行”的代码判成确定失败；写入遇到 5xx 时框架只采纳它给的 `rate_limited`，其他一律按 `uncertain` 核对。它不会被 2xx 回复调用：2xx 正文里的错误码由插件自己检查。`sendJson` 可带查询参数（飞书发消息要 `receive_id_type=chat_id`），路径仍受 `apiBase` 约束。
 
 ## C1–C4 各用哪些
 
