@@ -163,6 +163,7 @@ describe('connector http with an exchanged token', () => {
 
 describe('connector http for services with fixed headers and read-only POST queries', () => {
   const versioned = (headers: Record<string, string>): ConnectorManifest => ({ ...manifest(BEARER), headers });
+  const querying = (): ConnectorManifest => ({ ...manifest(BEARER), queryPaths: ['/search', '/data_sources/*/query'] });
 
   it('sends the manifest headers on every request, alongside the token', async () => {
     const { fetch, seen } = fake(() => json({}));
@@ -183,13 +184,32 @@ describe('connector http for services with fixed headers and read-only POST quer
     }
   });
 
+  it('refuses a manifest header that shares its name with the token header', () => {
+    const { fetch } = fake(() => json({}));
+    const keyed: ConnectorManifest = { ...versioned({ 'x-api-key': 'x' }), auth: { ...manifest(BEARER).auth, placement: {
+      kind: 'header', name: 'X-Api-Key', prefix: '' } } };
+    expect(() => createConnectorHttp(keyed, TOKEN, fetch)).toThrow();
+  });
+
+  it('a POST query goes only to paths the manifest lists as queries', async () => {
+    const { fetch, seen } = fake(() => json({}));
+    const http = createConnectorHttp(querying(), TOKEN, fetch);
+    await http.postJson('/data_sources/ds1/query', {});
+    expect(seen).toHaveLength(1);
+    for (const path of ['/pages', '/data_sources/ds1/query/extra', '/data_sources//query', '/blocks/b1/children']) {
+      expect((await failure(http.postJson(path, {}))).kind).toBe('invalid');
+    }
+    expect((await failure(createConnectorHttp(manifest(BEARER), TOKEN, fetch).postJson('/search', {}))).kind).toBe('invalid');
+    expect(seen).toHaveLength(1);
+  });
+
   it('a read-only POST query fails as unavailable, never as uncertain', async () => {
     const { fetch, seen } = fake(() => json({}, 503));
-    const http = createConnectorHttp(manifest(BEARER), TOKEN, fetch);
+    const http = createConnectorHttp(querying(), TOKEN, fetch);
     expect((await failure(http.postJson('/search', { query: 'x' }))).kind).toBe('unavailable');
     expect(seen[0].init?.method).toBe('POST');
     expect(seen[0].init?.body).toBe(JSON.stringify({ query: 'x' }));
-    const dropped = createConnectorHttp(manifest(BEARER), TOKEN, async () => {
+    const dropped = createConnectorHttp(querying(), TOKEN, async () => {
       throw new TypeError('socket hang up');
     });
     expect((await failure(dropped.postJson('/search', {}))).kind).toBe('unavailable');
@@ -198,7 +218,7 @@ describe('connector http for services with fixed headers and read-only POST quer
   it('a read-only POST query refused with 401 is retried once with a fresh token', async () => {
     const tokens: boolean[] = [];
     const { fetch, seen } = fake(() => json({}, 401));
-    const http = createRefreshingHttp(manifest(BEARER), async fresh => {
+    const http = createRefreshingHttp(querying(), async fresh => {
       tokens.push(fresh);
       return `t-${tokens.length}`;
     }, fetch);

@@ -47,7 +47,7 @@ resource.kind: 'repository' | 'chat' | 'page' | 'mailbox'   // 工具参数名 =
 - 问候是 `PREAUTH`（服务器未经 LOGIN 就认定了身份）时直接拒绝、不发送 LOGIN：无法确认是用户填写的账号。
 - 错误：LOGIN 被拒 → `needs_reauth`（消息不含密码）；其他 NO/BAD → `invalid`；连接失败、超时（15 秒/命令）、单条响应超过 1 MiB、取消 → `unavailable`。
 
-清单的 `headers` 是服务要求每个请求都带的固定值（例如 Notion 的 `Notion-Version`），只能写在代码里的清单中；`authorization`、`content-type`、`accept`、`host` 不能设置，创建客户端时就拒绝。`postJson` 用于服务只提供 POST 形式的查询（Notion 的搜索与数据源查询）：它不改动任何东西，失败一律是 `unavailable`，不会是 `uncertain`；遇到 401 与 `getJson` 一样换新令牌重试一次。读工具和 `listResources` 拿到的客户端只有这两个方法，写入仍只走 `sendJson`。
+清单的 `headers` 是服务要求每个请求都带的固定值（例如 Notion 的 `Notion-Version`），只能写在代码里的清单中；`authorization`、`content-type`、`accept`、`host` 不能设置，创建客户端时就拒绝。`postJson` 用于服务只提供 POST 形式的查询（Notion 的搜索与数据源查询），只能发往清单 `queryPaths` 列出的路径（`*` 代表一段路径，相对 `apiBase`，例如 `/data_sources/*/query`），其他路径在发出前拒绝；与令牌请求头同名的固定请求头也会被拒绝。它不改动任何东西，失败一律是 `unavailable`，不会是 `uncertain`；遇到 401 与 `getJson` 一样换新令牌重试一次。读工具和 `listResources` 拿到的客户端只有这两个方法，写入仍只走 `sendJson`。
 
 ## C1–C4 各用哪些
 

@@ -89,6 +89,8 @@ export interface ConnectorManifest extends ManifestBase {
   auth: TokenAuth | AppCredentialsAuth;
   /** Fixed headers the service requires on every request (e.g. Notion-Version); never auth, body type or host. */
   headers?: Readonly<Record<string, string>>;
+  /** The only paths postJson may reach (a `*` stands for one path segment); the service's documented query endpoints. */
+  queryPaths?: readonly string[];
 }
 
 /** A mail server reached over IMAP with implicit TLS; host, port and user come from the install form. */
