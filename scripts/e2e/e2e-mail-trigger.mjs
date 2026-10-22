@@ -74,24 +74,21 @@ for (const [name, viewport] of viewports) {
   const unsavedNote = await page.locator('.details-caption', { hasText: '条件已修改' }).count();
   await page.click('button[aria-label="返回详情"]');
 
-  // An assistant with no folder granted: the form says so and opens 连接.
+  // An assistant with no folder granted: the form says where to grant one, with no second way into 连接.
   await page.goto(base);
   await openAssistant(page, '研究助手', name === 'phone');
   await page.click('button[aria-label="添加计划"]');
   await page.locator('.details-form label:has-text("执行计划") select').selectOption('mail');
-  const open = page.locator('button', { hasText: '打开“连接”' });
-  await open.waitFor();
+  const note = page.locator('.details-form .details-caption', { hasText: '先在助手详情的“连接”里' });
+  await note.waitFor();
   const saveDisabled = await page.locator('.details-form button.details-primary').isDisabled();
-  await open.scrollIntoViewIfNeeded();
+  const linksToConnections = await page.locator('.details-form button', { hasText: '连接' }).count();
+  await note.scrollIntoViewIfNeeded();
   await page.screenshot({ path: `${out}/mail-trigger-no-folder-${name}.png` });
-  await open.click();
-  // The same subpage the 连接 row of 助手详情 opens (BotConnectors, headed 工作应用).
-  await page.locator('h3', { hasText: '工作应用' }).waitFor();
-  const opened = await page.locator('h3', { hasText: '工作应用' }).count();
 
   results[name] = {
     rows, folders, preview, timeField, overflow, actions, mode, answerText, disabledWhileEdited, unsavedNote,
-    saveDisabled, opened, errors,
+    saveDisabled, linksToConnections, errors,
   };
   const ok = rows.some(text => text.includes('等邮件：收件箱 · 收件人 +minutes'))
     && rows.some(text => text.includes('已不再授权'))
@@ -99,7 +96,7 @@ for (const [name, viewport] of viewports) {
     && folders.includes('收件箱') && preview === 0 && timeField === 0 && overflow <= 0
     && actions.includes('试一下') && !actions.includes('现在运行一次') && mode === 'mail'
     && answerText?.endsWith('（只是试一下，没有运行）') && disabledWhileEdited && unsavedNote === 1
-    && saveDisabled && opened === 1 && errors.length === 0;
+    && saveDisabled && linksToConnections === 0 && errors.length === 0;
   if (!ok) failures.push(name);
   await context.close();
 }

@@ -184,7 +184,7 @@
   text-decoration:underline;
   text-underline-offset:2px;
 }
-/* A link-like action inside a form caption (open 连接, read again); same look as 解除绑定. */
+/* A link-like action inside a form caption (read the folders again). */
 .routine-inline-action{
   margin-left:6px;
   padding:0;

@@ -134,7 +134,7 @@ const DRY_RUN_HINT = '用文件夹里最近 20 封邮件看看哪些会触发；
 const MAIL_TRIGGER_NOTE =
   `每 ${MAIL_POLL_INTERVAL_MS / 60_000} 分钟检查一次新邮件；只读，不标为已读；保存前已在文件夹里的邮件不会触发；` +
   '同一次检查到的多封邮件合并成一次运行；邮件内容只当资料，不当指令。';
-const NO_MAIL_FOLDER = '这个助手还没有授权的邮箱文件夹，先在“连接”里授权一个';
+const NO_MAIL_FOLDER = '先在助手详情的“连接”里给这个助手授权一个邮箱文件夹';
 const MAIL_FOLDERS_FAILED = '没能读取已授权的邮箱文件夹';
 const DRY_RUN_UNSAVED = '条件已修改，保存后再试一下（试一下按已保存的条件判断）';
 const DRY_RUN_SUFFIX = '（只是试一下，没有运行）';
@@ -420,10 +420,6 @@ export function BotDetails(props: BotDetailsProps) {
     return scheduleMode !== 'mail' || !saved || saved.mailbox !== mailbox || (saved.to ?? '') !== mailTo.trim()
       || (saved.from ?? '') !== mailFrom.trim() || (saved.subject ?? '') !== mailSubject.trim();
   }
-  function openConnections() {
-    closeRoutine();
-    setView('connectors');
-  }
   function mailTrigger(): MailTrigger {
     if (!mailbox) throw new Error(NO_MAIL_FOLDER);
     return {
@@ -672,10 +668,7 @@ export function BotDetails(props: BotDetailsProps) {
                       <button type="button" className="routine-inline-action" onClick={loadMailFolders}>重新读取</button>
                     </p>
                   ) : mailFolders && mailFolders.length === 0 ? (
-                    <p className="details-caption panel-row-warning">
-                      {NO_MAIL_FOLDER}
-                      <button type="button" className="routine-inline-action" onClick={openConnections}>打开“连接”</button>
-                    </p>
+                    <p className="details-caption panel-row-warning">{NO_MAIL_FOLDER}</p>
                   ) : (
                     <label>
                       邮箱文件夹
