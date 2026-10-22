@@ -15,7 +15,13 @@ export const NOTION_PAGE_SIZE = 100;
 const ANCESTOR_DEPTH = 6;
 export const NOT_UNDER_GRANT = '这个页面或数据库不在已授权的页面之下，请让用户在助手详情里授权它所在的页面';
 
+/** A dashed UUID; an id without dashes is shorter. */
+export const NOTION_ID_CHARACTERS = 36;
+/** Search matches titles, so a longer query only wastes the request. */
+export const NOTION_QUERY_CHARACTERS = 200;
+
 export const PAGE_PARAMETER = Type.String({
+  maxLength: NOTION_ID_CHARACTERS,
   description: '已授权页面的 id，与授权列表里的写法一致（带连字符的 UUID）',
 });
 

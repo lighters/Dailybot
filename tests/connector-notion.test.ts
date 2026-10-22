@@ -7,6 +7,7 @@ import {
 } from '../src/connectors/framework/contract.js';
 import { createConnectorHttp, type ConnectorFetch } from '../src/connectors/framework/http.js';
 import { NOTION_VERSION, notionPlugin } from '../src/connectors/plugins/notion/index.js';
+import { NOTION_ID_CHARACTERS, NOTION_QUERY_CHARACTERS } from '../src/connectors/plugins/notion/shared.js';
 
 const ROOT = '11111111-1111-4111-8111-111111111111';
 const CHILD = '22222222-2222-4222-8222-222222222222';
@@ -196,6 +197,8 @@ describe('notion plugin read tools', () => {
       expect.objectContaining({ kind: 'database', id: DATABASE, title: '任务表' }),
     ]);
     expect(JSON.stringify(result.items)).not.toContain('别人的页面');
+    // A result was left out, so the list is not everything the search matched.
+    expect(result.truncated).toBe(true);
     expect(calls[0].body).toMatchObject({ query: '周报' });
     // The child was already seen in the results, so the grandchild costs no parent read.
     expect(calls.filter(call => call.path === `/v1/pages/${CHILD}`)).toHaveLength(0);
@@ -281,6 +284,8 @@ describe('notion plugin read tools', () => {
     const { http, calls } = notion({
       [`GET /v1/databases/${DATABASE}`]: { body: { object: 'database', id: DATABASE, parent: underRoot,
         title: rich('任务表'), data_sources: [{ id: DATA_SOURCE, name: '任务表' }] } },
+      [`GET /v1/data_sources/${DATA_SOURCE}`]: { body: { object: 'data_source', id: DATA_SOURCE,
+        parent: { type: 'database_id', database_id: DATABASE } } },
       [`POST /v1/data_sources/${DATA_SOURCE}/query`]: { body: list([row], 'more') },
     });
     const result = await readTool('notion_query_database').execute(
@@ -306,6 +311,30 @@ describe('notion plugin read tools', () => {
     const error = await failure(readTool('notion_query_database').execute({ page: ROOT, database: DATABASE }, { http, repo: ROOT }));
     expect(error.kind).toBe('forbidden');
     expect(calls.some(call => call.method === 'POST')).toBe(false);
+  });
+
+  it('refuses a data source the database lists but that belongs to another database', async () => {
+    const { http, calls } = notion({
+      [`GET /v1/databases/${DATABASE}`]: { body: { object: 'database', id: DATABASE, parent: underRoot,
+        data_sources: [{ id: DATA_SOURCE }] } },
+      [`GET /v1/data_sources/${DATA_SOURCE}`]: { body: { object: 'data_source', id: DATA_SOURCE,
+        parent: { type: 'database_id', database_id: OUTSIDE } } },
+    });
+    const error = await failure(readTool('notion_query_database').execute({ page: ROOT, database: DATABASE }, { http, repo: ROOT }));
+    expect(error.kind).toBe('forbidden');
+    expect(calls.some(call => call.method === 'POST')).toBe(false);
+  });
+
+  it('bounds the length of every free-text and id parameter', () => {
+    const schema = (name: string, key: string) => {
+      const parameters = readTool(name).parameters as { properties: Record<string, { maxLength?: number }> };
+      return parameters.properties[key].maxLength;
+    };
+    expect(NOTION_ID_CHARACTERS).toBe(36);
+    expect(schema('notion_search', 'query')).toBe(NOTION_QUERY_CHARACTERS);
+    expect(schema('notion_search', 'page')).toBe(NOTION_ID_CHARACTERS);
+    expect(schema('notion_read_page', 'subpage')).toBe(NOTION_ID_CHARACTERS);
+    expect(schema('notion_query_database', 'database')).toBe(NOTION_ID_CHARACTERS);
   });
 });
 
@@ -362,6 +391,17 @@ describe('notion plugin write tools', () => {
     const children = (calls[0].body as { children: unknown[] }).children;
     expect(children).toHaveLength(100);
     expect(JSON.stringify(children)).toContain('段落 149');
+  });
+
+  it('splits rich text by UTF-16 length without breaking an emoji in half', async () => {
+    const { http, calls } = notion({ [`PATCH /v1/blocks/${ROOT}/children`]: { body: list([paragraph('nb1', 'x')]) } });
+    await writeTool('notion_append_text').send({ page: ROOT, body: `a${'😀'.repeat(1500)}` }, { http, repo: ROOT, marker: MARKER });
+    type Paragraph = { paragraph: { rich_text: { text: { content: string } }[] } };
+    const first = (calls[0].body as { children: Paragraph[] }).children[0];
+    const parts = first.paragraph.rich_text.map(part => part.text.content);
+    expect(parts.map(part => part.length)).toEqual([1999, 1002]);
+    expect(parts.join('')).toBe(`a${'😀'.repeat(1500)}`);
+    expect(parts.every(part => !/[\uD800-\uDBFF]$/u.test(part))).toBe(true);
   });
 
   it('treats an accepted write without a usable receipt as uncertain', async () => {

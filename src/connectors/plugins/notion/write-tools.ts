@@ -12,7 +12,7 @@ import { blockChildren, notionId, PAGE_PARAMETER, plainText, webUrl } from './sh
 
 const TITLE_CHARACTERS = 200;
 const BODY_CHARACTERS = 20_000;
-/** Notion's limit for one rich text item. */
+/** Notion's limit for one rich text item, in UTF-16 units. */
 const RICH_TEXT_CHARACTERS = 2000;
 /** Notion takes at most 100 blocks per request; the last one carries the marker. */
 const BODY_BLOCKS = 99;
@@ -26,11 +26,17 @@ const CLOCK_SKEW_MS = 5 * 60_000;
 const BODY = Type.String({ minLength: 1, maxLength: BODY_CHARACTERS, description: '正文，纯文字；空行分段' });
 
 function paragraph(text: string) {
-  const characters = Array.from(text);
+  // Notion counts UTF-16 units; whole code points are kept together so an emoji is never cut in half.
   const parts: string[] = [];
-  for (let start = 0; start < characters.length; start += RICH_TEXT_CHARACTERS) {
-    parts.push(characters.slice(start, start + RICH_TEXT_CHARACTERS).join(''));
+  let current = '';
+  for (const character of text) {
+    if (current.length + character.length > RICH_TEXT_CHARACTERS) {
+      parts.push(current);
+      current = '';
+    }
+    current += character;
   }
+  if (current) parts.push(current);
   return {
     object: 'block',
     type: 'paragraph',

@@ -7,12 +7,16 @@ import {
   clip,
   CONNECTOR_BODY_CHARACTERS,
   CONNECTOR_LIST_LIMIT,
+  ConnectorError,
   type ConnectorReadTool,
 } from '../../framework/contract.js';
 import {
   assertWithinGrantedPage,
   blockChildren,
   isNotionId,
+  NOT_UNDER_GRANT,
+  NOTION_ID_CHARACTERS,
+  NOTION_QUERY_CHARACTERS,
   notionId,
   PAGE_PARAMETER,
   plainText,
@@ -37,7 +41,7 @@ function bounded(value: number | undefined): number {
 
 const searchParameters = Type.Object({
   page: PAGE_PARAMETER,
-  query: Type.Optional(Type.String({ description: '按标题匹配的文字；省略时列出最近编辑的条目' })),
+  query: Type.Optional(Type.String({ maxLength: NOTION_QUERY_CHARACTERS, description: '按标题匹配的文字；省略时列出最近编辑的条目' })),
   limit: LIMIT,
 });
 
@@ -59,19 +63,28 @@ const search: ConnectorReadTool<typeof searchParameters> = {
     const results = asArray(reply.results);
     const verdicts = new Map<string, boolean>();
     const items = [];
+    let dropped = false;
+    let checked = 0;
     for (const value of results) {
       if (items.length >= limit) break;
+      checked += 1;
       const result = asRecord(value);
       const source = asString(result.object) === 'data_source';
       const parent = asRecord(result.parent);
       // A data source is shown as its database: that is the id the query tool and the page text use.
       const raw = source ? asString(parent.database_id) : asString(result.id);
-      if (!isNotionId(raw)) continue;
+      if (!isNotionId(raw)) {
+        dropped = true;
+        continue;
+      }
       const id = notionId(raw);
       const inside = !source && id === root ? true : await withinGrantedPage(http, parent, root, verdicts);
       // Remembered so this page's own sub pages further down the results cost no parent read.
       if (!source) verdicts.set(id, inside);
-      if (!inside) continue;
+      if (!inside) {
+        dropped = true;
+        continue;
+      }
       items.push({
         kind: source ? 'database' : 'page',
         id,
@@ -80,7 +93,9 @@ const search: ConnectorReadTool<typeof searchParameters> = {
         lastEditedAt: asString(result.last_edited_time),
       });
     }
-    return { items, urls: items.map(item => item.url), truncated: reply.has_more === true || results.length > limit };
+    // Results left out, or not checked before the limit was reached, mean the list is not all the search matched.
+    const truncated = reply.has_more === true || dropped || checked < results.length;
+    return { items, urls: items.map(item => item.url), truncated };
   },
 };
 
@@ -124,7 +139,7 @@ function blockLine(value: unknown): string {
 
 const readPageParameters = Type.Object({
   page: PAGE_PARAMETER,
-  subpage: Type.Optional(Type.String({ description: '要读的子页面 id（在已授权页面之下）；省略时读已授权页面本身' })),
+  subpage: Type.Optional(Type.String({ maxLength: NOTION_ID_CHARACTERS, description: '要读的子页面 id（在已授权页面之下）；省略时读已授权页面本身' })),
 });
 
 const readPage: ConnectorReadTool<typeof readPageParameters> = {
@@ -137,6 +152,8 @@ const readPage: ConnectorReadTool<typeof readPageParameters> = {
     const root = notionId(repo);
     const target = args.subpage ? notionId(args.subpage) : root;
     const page = asRecord(await http.getJson(`/pages/${target}`));
+    // Checked, then read: a page moved out in between is read once more. Notion offers no conditional read, and the
+    // window is one request long; the same holds for the database check below.
     if (target !== root) await assertWithinGrantedPage(http, page.parent, root);
     const lines: string[] = [];
     const children: { kind: string; id: string; title: string }[] = [];
@@ -214,7 +231,7 @@ function propertyText(value: unknown): string | undefined {
 
 const queryParameters = Type.Object({
   page: PAGE_PARAMETER,
-  database: Type.String({ description: '数据库 id：已授权页面里的数据库，可从读取页面或搜索的结果里取得' }),
+  database: Type.String({ maxLength: NOTION_ID_CHARACTERS, description: '数据库 id：已授权页面里的数据库，可从读取页面或搜索的结果里取得' }),
   limit: LIMIT,
 });
 
@@ -226,11 +243,15 @@ const queryDatabase: ConnectorReadTool<typeof queryParameters> = {
   parameters: queryParameters,
   async execute(args, { http, repo }) {
     const root = notionId(repo);
-    const database = asRecord(await http.getJson(`/databases/${notionId(args.database)}`));
+    const databaseId = notionId(args.database);
+    const database = asRecord(await http.getJson(`/databases/${databaseId}`));
     await assertWithinGrantedPage(http, database.parent, root);
     const sources = asArray(database.data_sources);
     const source = asString(asRecord(sources[0]).id);
     if (!source) return { items: [], urls: [], truncated: false };
+    // The listing alone is not trusted: the data source itself must say it belongs to the database just checked.
+    const owner = asString(asRecord(asRecord(await http.getJson(`/data_sources/${notionId(source)}`)).parent).database_id);
+    if (!isNotionId(owner) || notionId(owner) !== databaseId) throw new ConnectorError('forbidden', NOT_UNDER_GRANT);
     const limit = bounded(args.limit);
     const body = { page_size: limit, sorts: [{ timestamp: 'last_edited_time', direction: 'descending' }] };
     const reply = asRecord(await http.postJson(`/data_sources/${notionId(source)}/query`, body));
