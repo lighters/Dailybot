@@ -22,6 +22,8 @@ const USAGE_EXIT_CODE = 2;
 const USAGE = '企业微信 CLI 不接受这些参数';
 /** Names, subjects, titles and search fields; longer ones are cut so a listing cannot flood the context. */
 export const WECOM_FIELD_CHARACTERS = 200;
+/** The CLI's `YYYY-MM-DD HH:mm:ss` time, in WeCom server time; the groups are its six parts. */
+export const WECOM_TIME = /^([0-9]{4})-([0-9]{2})-([0-9]{2}) ([0-9]{2}):([0-9]{2}):([0-9]{2})$/u;
 
 /** A short text field from the CLI's output, cut to WECOM_FIELD_CHARACTERS. */
 export function field(value: unknown): string {

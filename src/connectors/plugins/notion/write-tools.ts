@@ -2,6 +2,7 @@ import { Type } from '@earendil-works/pi-ai';
 import {
   asRecord,
   asString,
+  CLOCK_SKEW_MS,
   ConnectorError,
   markerComment,
   type ConnectorHttp,
@@ -20,8 +21,6 @@ const BODY_BLOCKS = 99;
 const RECONCILE_PAGES = 10;
 /** Sub pages created since the send whose content a read-back opens. */
 const RECONCILE_CANDIDATES = 10;
-// Notion stamps created_time with its own clock, rounded to the minute; widening the window keeps the write in view.
-const CLOCK_SKEW_MS = 5 * 60_000;
 
 const BODY = Type.String({ minLength: 1, maxLength: BODY_CHARACTERS, description: '正文，纯文字；空行分段' });
 

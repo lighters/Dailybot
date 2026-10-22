@@ -466,3 +466,17 @@ export function clip(text: string, limit = CONNECTOR_BODY_CHARACTERS): [string, 
 export function markerComment(marker: string): string {
   return `<!-- ${marker} -->`;
 }
+
+/** A Markdown body with its marker appended. */
+export function withMarker(body: string, marker: string): string {
+  return `${body}\n\n${markerComment(marker)}`;
+}
+
+/**
+ * A reconcile's `since` is the host's clock, but services filter and stamp with their own; widening the window by
+ * this margin keeps a host running ahead from filtering out its own write and calling it absent.
+ */
+export const CLOCK_SKEW_MS = 5 * 60_000;
+
+/** The write landed but the answer is unreadable: only a read-back can tell what was created. */
+export const NO_RECEIPT = '已发送，但没有收到可用的回执，需要核对';
