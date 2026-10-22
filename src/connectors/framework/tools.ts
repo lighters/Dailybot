@@ -1,4 +1,4 @@
-import { Type } from '@earendil-works/pi-ai';
+import { Type, type TSchema } from '@earendil-works/pi-ai';
 import { WAITING_FOR_ANSWER } from '../../contracts/questions.js';
 import { defineTool, type ToolRegistration } from '@earendil-works/pi-durable';
 import { INSTRUCTION_LIMITS, decideAction } from '../../bots/action-guard.js';
@@ -6,7 +6,15 @@ import type { TaskRecord } from '../../contracts/domain.js';
 import { runIdFor, type RunScopeApi } from '../../runtime/run-scope.js';
 import type { ProposalService } from '../../tasks/proposals.js';
 import type { TaskService } from '../../tasks/service.js';
-import { asRecord, asString, ConnectorError, type ConnectorPlugin, type ConnectorWriteTool } from './contract.js';
+import {
+  asRecord,
+  asString,
+  ConnectorError,
+  resourceFits,
+  resourceParameter,
+  type AnyConnectorPlugin,
+  type ConnectorResourceKind,
+} from './contract.js';
 import type { ConnectorService } from './service.js';
 
 /** One request rarely needs more; a model looping on writes stops here instead of flooding the chat with cards. */
@@ -18,14 +26,22 @@ function reply(value: unknown, isError = false) {
 }
 
 // Frozen at admission so later edits cannot widen a task, and checked again now so a revocation narrows it at once.
-function grantedRepo(task: TaskRecord, connectors: ConnectorService, connectorId: string, args: unknown): string | undefined {
-  const repo = asString(asRecord(args).repo);
+function grantedRepo(
+  task: TaskRecord,
+  connectors: ConnectorService,
+  plugin: AnyConnectorPlugin,
+  tool: { resource?: ConnectorResourceKind },
+  args: unknown
+): string | undefined {
+  const connectorId = plugin.manifest.id;
+  const repo = asString(asRecord(args)[resourceParameter(plugin, tool)]);
+  if (!resourceFits(plugin, tool, repo)) return undefined;
   const frozen = task.connectorGrants?.find(g => g.connectorId === connectorId)?.resources.includes(repo);
   return frozen && connectors.grantedNow(task.botId, connectorId, repo) ? repo : undefined;
 }
 
 // The model must quote the user's request for a write, like every other guarded tool.
-function withInstruction(tool: ConnectorWriteTool) {
+function withInstruction(tool: { name: string; parameters: TSchema }) {
   if (!Type.IsObject(tool.parameters)) throw new Error(`连接器写入工具 ${tool.name} 的参数必须是对象`);
   return Type.Object({
     ...tool.parameters.properties,
@@ -35,7 +51,7 @@ function withInstruction(tool: ConnectorWriteTool) {
 
 /** Pi tools for every plugin. Visibility is decided by the tool registry from the task's frozen grants. */
 export function createConnectorTools(options: {
-  plugins: readonly ConnectorPlugin[];
+  plugins: readonly AnyConnectorPlugin[];
   connectors: ConnectorService;
   tasks: TaskService;
   proposals: ProposalService;
@@ -52,11 +68,10 @@ export function createConnectorTools(options: {
         parameters: tool.parameters,
         execute: async (args, api, ctx) => {
           const task = tasks.get(await runIdFor(api as RunScopeApi, ctx));
-          const repo = grantedRepo(task, connectors, connectorId, args);
+          const repo = grantedRepo(task, connectors, plugin, tool, args);
           if (!repo) return reply({ error: NOT_GRANTED }, true);
           try {
-            const http = await connectors.http(connectorId);
-            const result = await tool.execute(args, { http: { getJson: http.getJson }, repo });
+            const result = await connectors.read(connectorId, tool.name, args, repo, ctx.abortSignal);
             return reply({ connector: plugin.manifest.name, repo, ...result });
           } catch (error) {
             if (error instanceof ConnectorError && error.kind === 'needs_reauth') connectors.markNeedsReauth(connectorId);
@@ -80,7 +95,7 @@ export function createConnectorTools(options: {
           const { instruction, ...rest } = asRecord(args);
           const decision = decideAction('connector.write', task.prompt, asString(instruction));
           if (decision.kind === 'reject') return reply({ rejected: true, reason: decision.reason });
-          const repo = grantedRepo(task, connectors, connectorId, rest);
+          const repo = grantedRepo(task, connectors, plugin, tool, rest);
           if (!repo) return reply({ rejected: true, reason: NOT_GRANTED });
           const preview = tool.preview(rest);
           const summary = `${plugin.manifest.name} · ${preview.target}：${preview.title}`;

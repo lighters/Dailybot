@@ -62,7 +62,7 @@ import { createComputerTool } from '../tools/computer-tool.js';
 import type { ComputerCapability } from '../computer/capability.js';
 import { readComputerSettings } from '../computer/settings.js';
 import { allToolSpecs, assertRegistered, visibleToolNames, type ToolSpec } from '../tools/registry.js';
-import type { ConnectorPlugin } from '../connectors/framework/contract.js';
+import type { AnyConnectorPlugin } from '../connectors/framework/contract.js';
 import type { ConnectorService } from '../connectors/framework/service.js';
 import { createConnectorTools } from '../connectors/framework/tools.js';
 import type { WebCapability } from '../capabilities/web.js';
@@ -143,7 +143,7 @@ export class PiAdapter implements RuntimePort {
     health?: ModelHealth,
     weather?: WeatherCapability,
     computer?: ComputerCapability,
-    connectors?: { plugins: readonly ConnectorPlugin[]; service: ConnectorService },
+    connectors?: { plugins: readonly AnyConnectorPlugin[]; service: ConnectorService },
     questions?: QuestionService
   ) {
     const faux = fauxProvider(

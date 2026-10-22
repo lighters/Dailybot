@@ -1,14 +1,16 @@
 import type { Static, TSchema } from '@earendil-works/pi-ai';
 
 /**
- * The contract every connector plugin implements. Plugins never see the user's token: they reach the service
- * only through the ConnectorHttp the framework hands them, which adds the credential and refuses other hosts.
+ * The contract every connector plugin implements (v2, see docs/design/2026-10-22-connector-contract-v2.md).
+ * Plugins never see the user's token: they reach the service only through the client the framework hands them
+ * (HTTP, IMAP or a local process), which adds the credential, keeps to the declared target and enforces limits.
  */
 
 interface FormField {
   key: string;
   label: string;
   placeholder?: string;
+  /** At most one field is sensitive: the auth's tokenField. It goes to the credential file; the rest to the install. */
   sensitive: boolean;
   required: boolean;
 }
@@ -18,24 +20,93 @@ type TokenPlacement =
   | { kind: 'header'; name: string; prefix: string }
   | { kind: 'query'; name: string };
 
-export interface ConnectorManifest {
+interface AuthBase {
+  fields: readonly FormField[];
+  /** Where the user gets the token, app or program. */
+  tokenUrl: string;
+  scopesHint: string;
+}
+
+/** A token the user pastes; the framework sends it as-is. */
+export interface TokenAuth extends AuthBase {
+  kind: 'token';
+  /** The form field that holds the token. */
+  tokenField: string;
+  placement: TokenPlacement;
+}
+
+export interface ExchangedToken {
+  token: string;
+  expiresInSeconds: number;
+}
+
+/**
+ * An app id and secret the framework trades for a short-lived token, cached in memory and exchanged again shortly
+ * before it expires or once after a 401. The secret is saved like a token; the other fields are kept as settings.
+ */
+export interface AppCredentialsAuth extends AuthBase {
+  kind: 'app_credentials';
+  /** The form field that holds the app secret. */
+  tokenField: string;
+  /** How the exchanged token is attached. */
+  placement: TokenPlacement;
+  /**
+   * The only plugin code that sees the secret: it must not log it or put it in an error. `http` carries no
+   * credential. A refused id or secret throws ConnectorError('needs_reauth').
+   */
+  exchange(fields: Readonly<Record<string, string>>, http: ConnectorWriteHttp): Promise<ExchangedToken>;
+}
+
+/** No secret: the framework runs the plugin's program, which keeps its own login in a Dailybot-owned directory. */
+export interface LocalProcessAuth extends AuthBase {
+  kind: 'local_process';
+}
+
+/** What a Bot is granted. The tool argument that names it is RESOURCE_PARAMETERS[kind]. */
+export type ConnectorResourceKind = 'repository' | 'chat' | 'page' | 'mailbox';
+
+export const RESOURCE_PARAMETERS: Readonly<Record<ConnectorResourceKind, string>> = {
+  repository: 'repo',
+  chat: 'chat',
+  page: 'page',
+  mailbox: 'mailbox',
+};
+
+interface ManifestBase {
   id: string;
   name: string;
   description: string;
   /** Raised when what the plugin stores or needs changes; installs made under an older version must re-verify. */
   version: number;
+  /** Resource ids of different kinds share one grant list, so a plugin with several kinds keeps their ids distinct. */
+  resource: { kind: ConnectorResourceKind; label: string };
+}
+
+/** An HTTPS service (GitHub, Gitee, Feishu, Notion). */
+export interface ConnectorManifest extends ManifestBase {
   /** https only; every request path is resolved against it. */
   apiBase: string;
-  auth: {
-    kind: 'token';
-    fields: readonly FormField[];
-    /** The form field that holds the token. */
-    tokenField: string;
-    placement: TokenPlacement;
-    tokenUrl: string;
-    scopesHint: string;
+  auth: TokenAuth | AppCredentialsAuth;
+}
+
+/** A mail server reached over IMAP with implicit TLS; host, port and user come from the install form. */
+export interface ImapConnectorManifest extends ManifestBase {
+  /** tokenField holds the password; it is sent only by the framework's LOGIN. */
+  auth: Omit<TokenAuth, 'placement'>;
+  imap: { hostField: string; portField: string; userField: string };
+}
+
+/** A program on this computer, started without a shell and with its own state directory. */
+export interface ProcessConnectorManifest extends ManifestBase {
+  auth: LocalProcessAuth;
+  process: {
+    /** An absolute path, or a name looked up on the host's PATH. */
+    command: string;
+    /** An optional form field where the user gives the program's absolute path instead. */
+    commandField?: string;
+    /** Environment variables set to the connector's state directory, e.g. DAYUAN_STATE_DIR. */
+    stateEnv: readonly string[];
   };
-  resource: { kind: 'repository'; label: string };
 }
 
 export interface ConnectorAccount {
@@ -80,6 +151,43 @@ export interface ConnectorWriteHttp extends ConnectorHttp {
   sendJson(method: 'POST' | 'PATCH', path: string, body: Record<string, unknown>): Promise<unknown>;
 }
 
+export type ImapPart = string | { literal: string };
+
+/** An authenticated IMAP session for one call; the framework logs in first and logs out afterwards. */
+export interface ConnectorImap {
+  /**
+   * Send one tagged command and return the raw bytes of its untagged responses. Strings must not contain CR or LF;
+   * text from the model goes in a literal. NO and BAD throw ConnectorError('invalid').
+   */
+  command(parts: readonly ImapPart[]): Promise<Buffer>;
+}
+
+export interface ProcessOutput {
+  /** null when the program was ended by a signal. */
+  exitCode: number | null;
+  stdout: string;
+  /** Cut to the framework's limit; may hold the program's own messages, so do not pass it on unread. */
+  stderr: string;
+}
+
+/** The plugin's program, run with an argument array (never a shell). */
+export interface ConnectorProcess {
+  /** Run once and collect the output. A missing program, timeout or oversized output throws 'unavailable'. */
+  run(args: readonly string[], options?: { stdin?: string }): Promise<ProcessOutput>;
+  /** Start the program as a stdio MCP server, call one tool and stop it; returns the call's `result`. */
+  callMcpTool(args: readonly string[], tool: string, input: Record<string, unknown>): Promise<unknown>;
+}
+
+export interface ConnectorWriteProcess extends ConnectorProcess {
+  /** Run once for a write. Once started, a timeout, kill or oversized output throws 'uncertain'. */
+  runOnce(args: readonly string[], options?: { stdin?: string }): Promise<ProcessOutput>;
+  /**
+   * One MCP tool call that writes. Once the call is sent, a JSON-RPC error, an `isError` result, a timeout or an
+   * exit throws 'uncertain' (reconciled, never resent); before that, the program is just unavailable.
+   */
+  callMcpToolOnce(args: readonly string[], tool: string, input: Record<string, unknown>): Promise<unknown>;
+}
+
 export interface ConnectorToolResult {
   items: unknown[];
   /** Links the reply can cite. */
@@ -88,14 +196,22 @@ export interface ConnectorToolResult {
   truncated: boolean;
 }
 
-export interface ConnectorReadTool<S extends TSchema = TSchema> {
+/**
+ * What a tool call gets: its transport's client and the granted resource id. `repo` is the v1 name of the resource
+ * id and is kept for every kind, because it is also the name saved in write cards and external actions.
+ */
+type ReadContext<C> = C & { repo: string };
+
+export interface ConnectorReadTool<S extends TSchema = TSchema, C = { http: ConnectorHttp }> {
   name: string;
   label: string;
   description: string;
   effect: 'read';
-  /** Must include a `repo` string property (owner/name). */
+  /** Which granted resource the call names; defaults to the manifest's kind. */
+  resource?: ConnectorResourceKind;
+  /** Must include the resource's string property, RESOURCE_PARAMETERS[kind] (`repo` for repositories). */
   parameters: S;
-  execute(args: Static<S>, context: { http: ConnectorHttp; repo: string }): Promise<ConnectorToolResult>;
+  execute(args: Static<S>, context: ReadContext<C>): Promise<ConnectorToolResult>;
 }
 
 export interface ConnectorReceipt {
@@ -111,17 +227,23 @@ export interface ConnectorWritePreview {
   details?: string[];
 }
 
-export interface ConnectorWriteTool<S extends TSchema = TSchema> {
+export interface ConnectorWriteTool<
+  S extends TSchema = TSchema,
+  W = { http: ConnectorWriteHttp },
+  C = { http: ConnectorHttp },
+> {
   name: string;
   label: string;
   description: string;
   effect: 'external_send';
-  /** Must include a `repo` string property (owner/name). */
+  /** Which granted resource the call names; defaults to the manifest's kind. */
+  resource?: ConnectorResourceKind;
+  /** Must include the resource's string property, RESOURCE_PARAMETERS[kind] (`repo` for repositories). */
   parameters: S;
   /** What the confirmation card shows. No network access. */
   preview(args: Static<S>): ConnectorWritePreview;
   /** Send once. `marker` must end up in the created body so reconcile can find it. */
-  send(args: Static<S>, context: { http: ConnectorWriteHttp; repo: string; marker: string }): Promise<ConnectorReceipt>;
+  send(args: Static<S>, context: ReadContext<W> & { marker: string }): Promise<ConnectorReceipt>;
   /**
    * After an uncertain send, look for the marker among items created since `since` (ISO time the send was saved).
    * Return the receipt when found; 'absent' only when the listing provably covers everything created since `since`
@@ -130,16 +252,62 @@ export interface ConnectorWriteTool<S extends TSchema = TSchema> {
    */
   reconcile(
     args: Static<S>,
-    context: { http: ConnectorHttp; repo: string; marker: string; since: string }
+    context: ReadContext<C> & { marker: string; since: string }
   ): Promise<ConnectorReceipt | 'absent' | undefined>;
 }
 
-export interface ConnectorPlugin {
-  manifest: ConnectorManifest;
-  verify(http: ConnectorHttp): Promise<ConnectorAccount>;
-  listResources(http: ConnectorHttp, page: number): Promise<{ items: ConnectorResource[]; hasMore: boolean }>;
+interface PluginShape<M, C> {
+  manifest: M;
+  verify(client: C): Promise<ConnectorAccount>;
+  listResources(client: C, page: number): Promise<{ items: ConnectorResource[]; hasMore: boolean }>;
+}
+
+/** An HTTPS plugin, the v1 shape: no `transport` means HTTPS. */
+export interface ConnectorPlugin extends PluginShape<ConnectorManifest, ConnectorHttp> {
+  transport?: 'https';
   readTools: readonly ConnectorReadTool[];
   writeTools: readonly ConnectorWriteTool[];
+}
+
+/** Read-only: sending mail is not part of the contract. */
+export interface ImapConnectorPlugin extends PluginShape<ImapConnectorManifest, ConnectorImap> {
+  transport: 'imap';
+  readTools: readonly ConnectorReadTool<TSchema, { imap: ConnectorImap }>[];
+  writeTools: readonly [];
+}
+
+export interface ProcessConnectorPlugin extends PluginShape<ProcessConnectorManifest, ConnectorProcess> {
+  transport: 'process';
+  readTools: readonly ConnectorReadTool<TSchema, { process: ConnectorProcess }>[];
+  writeTools: readonly ConnectorWriteTool<TSchema, { process: ConnectorWriteProcess }, { process: ConnectorProcess }>[];
+}
+
+/** Any plugin; the framework branches on `transport`. */
+export type AnyConnectorPlugin = ConnectorPlugin | ImapConnectorPlugin | ProcessConnectorPlugin;
+
+type ResourceNamer = { resource?: ConnectorResourceKind };
+
+function toolKind(plugin: AnyConnectorPlugin, tool: ResourceNamer): ConnectorResourceKind {
+  return tool.resource ?? plugin.manifest.resource.kind;
+}
+
+/** The argument a tool's call names its resource with. */
+export function resourceParameter(plugin: AnyConnectorPlugin, tool: ResourceNamer): string {
+  return RESOURCE_PARAMETERS[toolKind(plugin, tool)];
+}
+
+/** Every kind the plugin's manifest and tools name. */
+export function resourceKinds(plugin: AnyConnectorPlugin): ConnectorResourceKind[] {
+  const tools: readonly ResourceNamer[] = [...plugin.readTools, ...plugin.writeTools];
+  return [...new Set([plugin.manifest.resource.kind, ...tools.map(tool => toolKind(plugin, tool))])];
+}
+
+/**
+ * With more than one kind, resource ids are `<kind>:<id>` and a tool only accepts its own kind, so a granted chat
+ * never authorises a page that happens to share its id. A single-kind plugin keeps plain ids (v1 repositories).
+ */
+export function resourceFits(plugin: AnyConnectorPlugin, tool: ResourceNamer, id: string): boolean {
+  return resourceKinds(plugin).length === 1 || id.startsWith(`${toolKind(plugin, tool)}:`);
 }
 
 /** Limits every tool result shares, so one call cannot flood the model context. */

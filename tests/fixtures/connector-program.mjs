@@ -1,0 +1,63 @@
+// A stand-in for a connector's local program (WeCom CLI, dayuan-lite); the first argument picks its behaviour.
+import { spawn } from 'node:child_process';
+import { writeFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { createInterface } from 'node:readline';
+
+const [mode, ...rest] = process.argv.slice(2);
+
+function readStdin() {
+  return new Promise(resolve => {
+    let text = '';
+    process.stdin.setEncoding('utf8');
+    process.stdin.on('data', chunk => {
+      text += chunk;
+    });
+    process.stdin.on('end', () => resolve(text));
+  });
+}
+
+function mcp() {
+  const send = message => process.stdout.write(`${JSON.stringify(message)}\n`);
+  const lines = createInterface({ input: process.stdin });
+  lines.on('line', line => {
+    const message = JSON.parse(line);
+    if (message.method === 'initialize') {
+      process.stdout.write('not json, a stray log line\n');
+      // A server request that reuses id 2 must not be taken for the tool's answer.
+      send({ jsonrpc: '2.0', id: 2, method: 'roots/list' });
+      send({ jsonrpc: '2.0', id: message.id, result: { protocolVersion: message.params.protocolVersion, capabilities: {} } });
+    } else if (message.method === 'tools/call') {
+      if (message.params.name === 'tool_error') {
+        send({ jsonrpc: '2.0', id: message.id, result: { isError: true, content: [{ type: 'text', text: 'failed' }] } });
+      } else if (message.params.name === 'refuse') send({ jsonrpc: '2.0', id: message.id, error: { code: -32602, message: 'no' } });
+      else send({ jsonrpc: '2.0', id: message.id, result: { content: [{ type: 'text', text: JSON.stringify(message.params) }] } });
+    }
+  });
+}
+
+if (mode === 'env') {
+  const stdin = rest.includes('--stdin') ? await readStdin() : '';
+  const env = {
+    HOME: process.env.HOME,
+    TMPDIR: process.env.TMPDIR,
+    DAYUAN_STATE_DIR: process.env.DAYUAN_STATE_DIR,
+    LEAKED: process.env.DAILYBOT_TEST_LEAK,
+  };
+  process.stdout.write(JSON.stringify({ cwd: process.cwd(), args: rest, stdin, env }));
+} else if (mode === 'fail') {
+  process.stderr.write('not logged in');
+  process.exit(3);
+} else if (mode === 'hang') {
+  // Records its pid so a test can check it was killed.
+  writeFileSync(rest[0], String(process.pid));
+  setInterval(() => undefined, 1000);
+} else if (mode === 'parent') {
+  // Starts a grandchild that hangs, then hangs too: killing only this process would leave the grandchild running.
+  spawn(process.execPath, [fileURLToPath(import.meta.url), 'hang', rest[0]], { stdio: 'ignore' });
+  setInterval(() => undefined, 1000);
+} else if (mode === 'flood') {
+  process.stdout.write('x'.repeat(2 * 1024 * 1024));
+} else if (mode === 'mcp') {
+  mcp();
+}

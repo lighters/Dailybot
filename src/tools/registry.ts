@@ -1,4 +1,4 @@
-import type { ConnectorPlugin } from '../connectors/framework/contract.js';
+import type { AnyConnectorPlugin } from '../connectors/framework/contract.js';
 import { CONNECTOR_PLUGINS } from '../connectors/plugins/index.js';
 import type { TaskRecord } from '../contracts/domain.js';
 
@@ -61,7 +61,7 @@ export const TOOL_SPECS: readonly ToolSpec[] = [
   { name: 'propose_skill', label: '写技能草稿', effect: 'internal_write', origins: USER_CHAT, runs: 'live' },
 ];
 
-function connectorToolSpecs(plugins: readonly ConnectorPlugin[]): ToolSpec[] {
+function connectorToolSpecs(plugins: readonly AnyConnectorPlugin[]): ToolSpec[] {
   return plugins.flatMap(({ manifest, readTools, writeTools }) => [
     ...readTools.map((tool): ToolSpec => ({
       name: tool.name, label: tool.label, effect: 'read', origins: ANY_ORIGIN, runs: 'any',
@@ -75,7 +75,7 @@ function connectorToolSpecs(plugins: readonly ConnectorPlugin[]): ToolSpec[] {
 }
 
 /** The built-in tools plus the built-in connectors' tools; tests pass their own plugins instead. */
-export function allToolSpecs(plugins: readonly ConnectorPlugin[] = CONNECTOR_PLUGINS): ToolSpec[] {
+export function allToolSpecs(plugins: readonly AnyConnectorPlugin[] = CONNECTOR_PLUGINS): ToolSpec[] {
   return [...TOOL_SPECS, ...connectorToolSpecs(plugins)];
 }
 

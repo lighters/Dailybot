@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ConnectorError, type ConnectorManifest } from '../src/connectors/framework/contract.js';
-import { createConnectorHttp, type ConnectorFetch } from '../src/connectors/framework/http.js';
+import { createConnectorHttp, createRefreshingHttp, type ConnectorFetch } from '../src/connectors/framework/http.js';
 
 const TOKEN = 'tok-secret-123';
 
@@ -84,6 +84,13 @@ describe('connector http', () => {
     }
   });
 
+  it('words a refusal for any connector, not only GitHub repositories', async () => {
+    const { fetch } = fake(() => json({}, 403));
+    const error = await failure(createConnectorHttp(manifest(BEARER), TOKEN, fetch).getJson('/user'));
+    expect(error.message).toContain('权限');
+    for (const word of ['Issues', '仓库']) expect(error.message).not.toContain(word);
+  });
+
   it('treats a failed or interrupted write as uncertain, and a refused one as definite', async () => {
     const http5 = createConnectorHttp(manifest(BEARER), TOKEN, fake(() => json({}, 502)).fetch);
     expect((await failure(http5.sendJson('POST', '/repos/a/b/issues', { title: 't' }))).kind).toBe('uncertain');
@@ -126,5 +133,30 @@ describe('connector http edge cases', () => {
     const html = fake(() => new Response('<html>ok</html>', { status: 201, headers: { 'content-type': 'text/html' } }));
     const http = createConnectorHttp(manifest(BEARER), TOKEN, html.fetch);
     expect((await failure(http.sendJson('POST', '/repos/a/b/issues', {}))).kind).toBe('uncertain');
+  });
+});
+
+describe('connector http with an exchanged token', () => {
+  function refreshing() {
+    const tokens: boolean[] = [];
+    const { fetch, seen } = fake(() => json({}, 401));
+    const token = async (fresh: boolean) => {
+      tokens.push(fresh);
+      return `t-${tokens.length}`;
+    };
+    return { http: createRefreshingHttp(manifest(BEARER), token, fetch), seen, tokens };
+  }
+
+  it('a read refused with 401 is retried once with a fresh token', async () => {
+    const { http, seen, tokens } = refreshing();
+    expect((await failure(http.getJson('/user'))).kind).toBe('needs_reauth');
+    expect(seen).toHaveLength(2);
+    expect(tokens).toEqual([false, true]);
+  });
+
+  it('a write refused with 401 is not sent again', async () => {
+    const { http, seen } = refreshing();
+    expect((await failure(http.sendJson('POST', '/repos/a/b/issues', {}))).kind).toBe('needs_reauth');
+    expect(seen).toHaveLength(1);
   });
 });

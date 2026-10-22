@@ -1,28 +1,50 @@
+import { chmod, mkdir, rm } from 'node:fs/promises';
+import { isAbsolute, join } from 'node:path';
 import { AppError } from '../../contracts/domain.js';
 import type { FileCredentials } from '../../models/credentials.js';
 import type { ProductStore } from '../../storage/product-store.js';
 import {
   ConnectorError,
+  resourceKinds,
+  type AppCredentialsAuth,
   type ConnectorAccount,
   type ConnectorManifest,
+  type AnyConnectorPlugin,
   type ConnectorPlugin,
+  type ConnectorReceipt,
   type ConnectorResource,
+  type ConnectorToolResult,
   type ConnectorWriteHttp,
+  type ImapConnectorPlugin,
+  type ProcessConnectorPlugin,
 } from './contract.js';
-import { createConnectorHttp, type ConnectorFetch } from './http.js';
+import { connectorFailure, createConnectorHttp, createRefreshingHttp, type ConnectorFetch } from './http.js';
+import { connectTls, withImapSession, type SocketConnect } from './imap.js';
+import { createConnectorProcess, type ProcessTarget } from './process.js';
 
 export const CONNECTOR_CREDENTIALS_FILE = 'connector-credentials.json';
+/** Under the data directory: one private directory per local-process connector, for its own login state. */
+export const CONNECTOR_STATE_DIR = 'connector-state';
 const CONNECTOR_INSTALL = 'connector-install';
 const CONNECTOR_GRANT = 'connector-grant';
 /** How many resource pages a grant check reads before giving up on finding a repository. */
 const GRANT_CHECK_PAGES = 10;
 export const MAX_GRANTED_RESOURCES = 50;
+/** An exchanged app token is replaced this long before it expires, so no request goes out with a dying token. */
+export const APP_TOKEN_REFRESH_MARGIN_MS = 5 * 60_000;
+const SETTING_CHARACTERS = 500;
+const MAX_PORT = 65_535;
+const HOST = /^[A-Za-z0-9.:-]+$/u;
+const DEFAULT_PATH = '/usr/bin:/bin:/usr/sbin:/sbin';
+const NO_WRITE_TOOL = '这个连接器没有该写入操作';
 
 interface ConnectorInstall {
   connectorId: string;
   account: ConnectorAccount;
   status: 'connected' | 'needs_reauth';
   manifestVersion: number;
+  /** v2, optional: the form's non-secret fields (app id, mail host, program path). v1 installs have none. */
+  settings?: Record<string, string>;
   installedAt: string;
   updatedAt: string;
 }
@@ -45,7 +67,35 @@ export interface ConnectorCatalogEntry {
   install?: Pick<ConnectorInstall, 'account' | 'status' | 'installedAt'>;
 }
 
+export interface ConnectorServiceOptions {
+  /** Parent of the local-process connectors' state directories; required only when such a plugin is used. */
+  stateDir?: string;
+  /** How IMAP connects; tests pass a plain socket to a fake server. */
+  connectSocket?: SocketConnect;
+  now?: () => number;
+}
+
+interface Credentials {
+  secret: string | undefined;
+  settings: Readonly<Record<string, string>>;
+}
+
+/** One transport's client, bound to a plugin; IMAP opens its session per call. */
+export interface ConnectorConnection {
+  verify(): Promise<ConnectorAccount>;
+  listResources(page: number): Promise<{ items: ConnectorResource[]; hasMore: boolean }>;
+  read(tool: string, args: unknown, repo: string): Promise<ConnectorToolResult>;
+  send(tool: string, args: unknown, repo: string, marker: string): Promise<ConnectorReceipt>;
+  reconcile(tool: string, args: unknown, repo: string, marker: string, since: string): Promise<ConnectorReceipt | 'absent' | undefined>;
+}
+
 const grantId = (botId: string, connectorId: string) => `${botId}:${connectorId}`;
+
+function named<T extends { name: string }>(tools: readonly T[], name: string): T {
+  const tool = tools.find(t => t.name === name);
+  if (!tool) throw new AppError(NO_WRITE_TOOL, 409);
+  return tool;
+}
 
 /** What a newly admitted task may use; frozen like capabilities so later edits do not widen a running task. */
 export function frozenConnectorGrants(store: ProductStore, botId: string): { connectorId: string; resources: string[] }[] {
@@ -56,6 +106,17 @@ export function frozenConnectorGrants(store: ProductStore, botId: string): { con
     .map(grant => ({ connectorId: grant.connectorId, resources: [...grant.resources] }));
 }
 
+/**
+ * Only the token field goes to the credential file; any other field is saved in the install record as plain text.
+ * A plugin that marks another field sensitive would have that secret stored in the clear, so it is not loaded.
+ */
+function assertOneSecret(plugin: AnyConnectorPlugin): void {
+  const auth = plugin.manifest.auth;
+  const secretField = auth.kind === 'local_process' ? undefined : auth.tokenField;
+  const stray = auth.fields.find(field => field.sensitive && field.key !== secretField);
+  if (stray) throw new Error(`连接器 ${plugin.manifest.id} 的敏感字段 ${stray.label} 不是它唯一的令牌字段`);
+}
+
 function toAppError(error: unknown): never {
   if (error instanceof ConnectorError) {
     throw new AppError(error.message, error.kind === 'needs_reauth' ? 401 : error.kind === 'unavailable' ? 502 : 400);
@@ -63,20 +124,31 @@ function toAppError(error: unknown): never {
   throw error;
 }
 
-/** Installs, tokens and per-Bot grants for the built-in connector plugins. Tokens never leave this service. */
+// An exchange is never a write: whatever else went wrong, the service is simply not usable right now.
+function exchangeFailure(error: unknown): ConnectorError {
+  if (error instanceof ConnectorError && error.kind !== 'uncertain') return error;
+  return connectorFailure('unavailable');
+}
+
+/** Installs, secrets and per-Bot grants for the built-in connector plugins. Secrets never leave this service. */
 export class ConnectorService {
-  private plugins: Map<string, ConnectorPlugin>;
+  private plugins: Map<string, AnyConnectorPlugin>;
+  private appTokens = new Map<string, { token: string; expiresAt: number }>();
+  private now: () => number;
 
   constructor(
     private store: ProductStore,
     private secrets: FileCredentials,
-    plugins: readonly ConnectorPlugin[],
-    private fetcher: ConnectorFetch
+    plugins: readonly AnyConnectorPlugin[],
+    private fetcher: ConnectorFetch,
+    private options: ConnectorServiceOptions = {}
   ) {
+    for (const plugin of plugins) assertOneSecret(plugin);
     this.plugins = new Map(plugins.map(plugin => [plugin.manifest.id, plugin]));
+    this.now = options.now ?? Date.now;
   }
 
-  plugin(id: string): ConnectorPlugin {
+  plugin(id: string): AnyConnectorPlugin {
     const plugin = this.plugins.get(id);
     if (!plugin) throw new AppError('没有这个连接器', 404);
     return plugin;
@@ -102,16 +174,51 @@ export class ConnectorService {
     });
   }
 
-  /** Checks the token with the service first; nothing is saved unless it is accepted. */
+  /** Splits the form into the one secret and plain settings, and checks what each transport needs. */
+  private formValues(plugin: AnyConnectorPlugin, fields: Record<string, unknown>): Credentials {
+    const auth = plugin.manifest.auth;
+    const secretField = auth.kind === 'local_process' ? undefined : auth.tokenField;
+    const raw = (key: string) => (typeof fields[key] === 'string' ? String(fields[key]).trim() : '');
+    const secret = secretField ? raw(secretField) : undefined;
+    if (secretField && !secret) throw new AppError('请填写令牌');
+    const settings: Record<string, string> = {};
+    for (const field of auth.fields) {
+      if (field.key === secretField) continue;
+      const value = raw(field.key);
+      if (field.required && !value) throw new AppError(`请填写${field.label}`);
+      if (value.length > SETTING_CHARACTERS) throw new AppError(`${field.label}超过 ${SETTING_CHARACTERS} 字`);
+      if (value) settings[field.key] = value;
+    }
+    if (plugin.transport === 'imap') {
+      const port = Number(settings[plugin.manifest.imap.portField]);
+      if (!Number.isInteger(port) || port < 1 || port > MAX_PORT) throw new AppError('端口应为 1–65535 的整数');
+      if (!HOST.test(settings[plugin.manifest.imap.hostField] ?? '')) throw new AppError('邮箱服务器地址无效');
+    }
+    if (plugin.transport === 'process') {
+      const field = plugin.manifest.process.commandField;
+      const command = field ? settings[field] : undefined;
+      if (command !== undefined && !isAbsolute(command)) throw new AppError('程序路径应为以 / 开头的完整路径');
+    }
+    return { secret, settings };
+  }
+
+  /** Checks the credentials with the service first; nothing is saved unless they are accepted. */
   async install(id: string, fields: Record<string, unknown>): Promise<ConnectorAccount> {
     const plugin = this.plugin(id);
-    const raw = fields[plugin.manifest.auth.tokenField];
-    const token = typeof raw === 'string' ? raw.trim() : '';
-    if (!token) throw new AppError('请填写令牌');
-    const account = await plugin.verify(createConnectorHttp(plugin.manifest, token, this.fetcher)).catch(toAppError);
-    await this.secrets.modify(id, async () => ({ type: 'api_key', key: token }));
-    const now = new Date().toISOString();
+    const credentials = this.formValues(plugin, fields);
+    this.appTokens.delete(id);
     const previous = this.installed(id);
+    const account = await this.bind(plugin, credentials).then(connection => connection.verify()).catch(async error => {
+      this.appTokens.delete(id);
+      // A first install that failed must not leave a directory behind; a re-check keeps the working login.
+      if (!previous && plugin.transport === 'process' && this.options.stateDir) {
+        await rm(this.stateDirFor(id), { recursive: true, force: true });
+      }
+      return toAppError(error);
+    });
+    const secret = credentials.secret;
+    if (secret !== undefined) await this.secrets.modify(id, async () => ({ type: 'api_key', key: secret }));
+    const now = new Date().toISOString();
     // Grants were checked against the old account's access; a different account starts with none.
     if (previous && previous.account.login !== account.login) this.removeGrants(id);
     const install: ConnectorInstall = {
@@ -119,6 +226,7 @@ export class ConnectorService {
       account,
       status: 'connected',
       manifestVersion: plugin.manifest.version,
+      ...(Object.keys(credentials.settings).length ? { settings: { ...credentials.settings } } : {}),
       installedAt: previous?.installedAt ?? now,
       updatedAt: now,
     };
@@ -127,8 +235,13 @@ export class ConnectorService {
   }
 
   async uninstall(id: string): Promise<void> {
-    this.plugin(id);
+    const plugin = this.plugin(id);
     await this.secrets.delete(id);
+    this.appTokens.delete(id);
+    // The program's own login lives here; removing the connection removes it too.
+    if (plugin.transport === 'process' && this.options.stateDir) {
+      await rm(this.stateDirFor(id), { recursive: true, force: true });
+    }
     this.store.transaction(() => {
       this.store.remove(CONNECTOR_INSTALL, id);
       this.removeGrants(id);
@@ -147,28 +260,152 @@ export class ConnectorService {
   }
 
   markNeedsReauth(id: string): void {
+    this.appTokens.delete(id);
     const install = this.installed(id);
     if (!install || install.status === 'needs_reauth') return;
     const next: ConnectorInstall = { ...install, status: 'needs_reauth', updatedAt: new Date().toISOString() };
     this.store.put(CONNECTOR_INSTALL, id, next);
   }
 
-  /** The framework's http client for an installed connector; plugin code receives it but never the token. */
-  async http(id: string): Promise<ConnectorWriteHttp> {
-    const plugin = this.plugin(id);
-    const install = this.installed(id);
-    const credential = await this.secrets.read(id);
-    const token = credential?.type === 'api_key' ? credential.key : undefined;
-    if (!install || install.status !== 'connected' || !token) {
+  private async saved(plugin: AnyConnectorPlugin): Promise<Credentials> {
+    const install = this.installed(plugin.manifest.id);
+    const credential = await this.secrets.read(plugin.manifest.id);
+    const secret = credential?.type === 'api_key' ? credential.key : undefined;
+    const needsSecret = plugin.manifest.auth.kind !== 'local_process';
+    if (!install || install.status !== 'connected' || (needsSecret && !secret)) {
       throw new ConnectorError('needs_reauth', `${plugin.manifest.name} 未连接或令牌已失效，请在设置 → 连接里重新填写`);
     }
-    return createConnectorHttp(plugin.manifest, token, this.fetcher);
+    return { secret, settings: install.settings ?? {} };
+  }
+
+  /** The saved connection bound to its transport; plugin code receives the client but never the secret. */
+  async connection(id: string, signal?: AbortSignal): Promise<ConnectorConnection> {
+    const plugin = this.plugin(id);
+    return this.bind(plugin, await this.saved(plugin), signal);
+  }
+
+  private async bind(plugin: AnyConnectorPlugin, credentials: Credentials, signal?: AbortSignal): Promise<ConnectorConnection> {
+    if (plugin.transport === 'imap') return this.bindImap(plugin, credentials, signal);
+    if (plugin.transport === 'process') return this.bindProcess(plugin, credentials, signal);
+    return this.bindHttp(plugin, credentials);
+  }
+
+  private bindHttp(plugin: ConnectorPlugin, credentials: Credentials): ConnectorConnection {
+    const auth = plugin.manifest.auth;
+    const http: ConnectorWriteHttp = auth.kind === 'app_credentials'
+      ? createRefreshingHttp(plugin.manifest, fresh => this.appToken(plugin, auth, credentials, fresh), this.fetcher)
+      : createConnectorHttp(plugin.manifest, credentials.secret, this.fetcher);
+    // Read tools get a client that cannot send.
+    const read = { getJson: http.getJson };
+    return {
+      verify: () => plugin.verify(read),
+      listResources: page => plugin.listResources(read, page),
+      read: (tool, args, repo) => named(plugin.readTools, tool).execute(args, { http: read, repo }),
+      send: (tool, args, repo, marker) => named(plugin.writeTools, tool).send(args, { http, repo, marker }),
+      reconcile: (tool, args, repo, marker, since) =>
+        named(plugin.writeTools, tool).reconcile(args, { http: read, repo, marker, since }),
+    };
+  }
+
+  private bindImap(plugin: ImapConnectorPlugin, credentials: Credentials, signal?: AbortSignal): ConnectorConnection {
+    const { hostField, portField, userField } = plugin.manifest.imap;
+    const target = {
+      host: credentials.settings[hostField] ?? '',
+      port: Number(credentials.settings[portField]),
+      user: credentials.settings[userField] ?? '',
+      password: credentials.secret ?? '',
+      connect: this.options.connectSocket ?? connectTls,
+      signal,
+    };
+    const noWrite = () => Promise.reject(new AppError(NO_WRITE_TOOL, 409));
+    return {
+      verify: () => withImapSession(target, imap => plugin.verify(imap)),
+      listResources: page => withImapSession(target, imap => plugin.listResources(imap, page)),
+      read: (tool, args, repo) => withImapSession(target, imap => named(plugin.readTools, tool).execute(args, { imap, repo })),
+      send: noWrite,
+      reconcile: noWrite,
+    };
+  }
+
+  private stateDirFor(id: string): string {
+    if (!this.options.stateDir) throw new AppError('本机程序连接器没有可用的状态目录', 500);
+    return join(this.options.stateDir, id);
+  }
+
+  /**
+   * The program runs in a private directory under Dailybot's data, which is also its HOME, so it keeps its own
+   * login there and does not pick up another app's. Only PATH and LANG come from the host's environment.
+   */
+  private async processTarget(plugin: ProcessConnectorPlugin, credentials: Credentials, signal?: AbortSignal): Promise<ProcessTarget> {
+    const stateDir = this.stateDirFor(plugin.manifest.id);
+    const tmp = join(stateDir, 'tmp');
+    await mkdir(tmp, { recursive: true, mode: 0o700 });
+    await chmod(stateDir, 0o700);
+    const { command, commandField, stateEnv } = plugin.manifest.process;
+    const env: Record<string, string> = {
+      PATH: process.env.PATH ?? DEFAULT_PATH,
+      LANG: process.env.LANG ?? 'en_US.UTF-8',
+      HOME: stateDir,
+      TMPDIR: tmp,
+    };
+    for (const name of stateEnv) env[name] = stateDir;
+    return { command: (commandField && credentials.settings[commandField]) || command, cwd: stateDir, env, signal };
+  }
+
+  private async bindProcess(plugin: ProcessConnectorPlugin, credentials: Credentials, signal?: AbortSignal): Promise<ConnectorConnection> {
+    const client = createConnectorProcess(await this.processTarget(plugin, credentials, signal));
+    const read = { run: client.run, callMcpTool: client.callMcpTool };
+    return {
+      verify: () => plugin.verify(read),
+      listResources: page => plugin.listResources(read, page),
+      read: (tool, args, repo) => named(plugin.readTools, tool).execute(args, { process: read, repo }),
+      send: (tool, args, repo, marker) => named(plugin.writeTools, tool).send(args, { process: client, repo, marker }),
+      reconcile: (tool, args, repo, marker, since) =>
+        named(plugin.writeTools, tool).reconcile(args, { process: read, repo, marker, since }),
+    };
+  }
+
+  /** The cached exchanged token, or a new one when it is close to expiry or the service just refused it. */
+  private async appToken(
+    plugin: ConnectorPlugin,
+    auth: AppCredentialsAuth,
+    credentials: Credentials,
+    fresh: boolean
+  ): Promise<string> {
+    const id = plugin.manifest.id;
+    const cached = this.appTokens.get(id);
+    if (!fresh && cached && cached.expiresAt - this.now() > APP_TOKEN_REFRESH_MARGIN_MS) return cached.token;
+    this.appTokens.delete(id);
+    const fields = { ...credentials.settings, [auth.tokenField]: credentials.secret ?? '' };
+    const exchanged = await auth.exchange(fields, createConnectorHttp(plugin.manifest, undefined, this.fetcher))
+      .catch(error => {
+        throw exchangeFailure(error);
+      });
+    const lifetime = exchanged.expiresInSeconds;
+    if (!exchanged.token || !Number.isFinite(lifetime) || lifetime <= 0) throw connectorFailure('unavailable');
+    this.appTokens.set(id, { token: exchanged.token, expiresAt: this.now() + lifetime * 1000 });
+    return exchanged.token;
+  }
+
+  /** Run one read tool against a granted resource; `signal` cancels a process or IMAP call. */
+  async read(id: string, tool: string, args: unknown, repo: string, signal?: AbortSignal): Promise<ConnectorToolResult> {
+    return (await this.connection(id, signal)).read(tool, args, repo);
+  }
+
+  async reconcile(
+    id: string,
+    tool: string,
+    args: unknown,
+    repo: string,
+    marker: string,
+    since: string
+  ): Promise<ConnectorReceipt | 'absent' | undefined> {
+    return (await this.connection(id)).reconcile(tool, args, repo, marker, since);
   }
 
   async resources(id: string, page: number): Promise<{ items: ConnectorResource[]; hasMore: boolean }> {
-    const plugin = this.plugin(id);
-    const http = await this.http(id).catch(toAppError);
-    return plugin.listResources(http, page).catch(error => this.fail(id, error));
+    const connection = await this.connection(id).catch(toAppError);
+    return connection.listResources(page).catch(error => this.fail(id, error));
   }
 
   grant(botId: string, id: string): string[] {
@@ -176,16 +413,21 @@ export class ConnectorService {
     return this.store.get<ConnectorGrant>(CONNECTOR_GRANT, grantId(botId, id))?.resources ?? [];
   }
 
-  /** Only repositories the token can actually see may be granted; an empty list revokes access. */
+  /** Only resources the connection can actually see may be granted; an empty list revokes access. */
   async setGrant(botId: string, id: string, resources: readonly string[]): Promise<string[]> {
     const plugin = this.plugin(id);
     const wanted = [...new Set(resources)];
     if (wanted.length > MAX_GRANTED_RESOURCES) throw new AppError(`最多选择 ${MAX_GRANTED_RESOURCES} 个${plugin.manifest.resource.label}`);
+    const kinds = resourceKinds(plugin);
+    // Several kinds share one grant list, so each id must say which kind it is (see resourceFits).
+    if (kinds.length > 1 && !wanted.every(id => kinds.some(kind => id.startsWith(`${kind}:`)))) {
+      throw new AppError(`${plugin.manifest.resource.label}应以 ${kinds.map(kind => `${kind}:`).join('、')} 开头`);
+    }
     if (wanted.length) {
-      const http = await this.http(id).catch(toAppError);
+      const connection = await this.connection(id).catch(toAppError);
       const missing = new Set(wanted);
       for (let page = 1; page <= GRANT_CHECK_PAGES && missing.size; page++) {
-        const result = await plugin.listResources(http, page).catch(error => this.fail(id, error));
+        const result = await connection.listResources(page).catch(error => this.fail(id, error));
         for (const item of result.items) missing.delete(item.id);
         if (!result.hasMore) break;
       }
