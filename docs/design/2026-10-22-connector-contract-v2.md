@@ -46,7 +46,10 @@ resource.kind: 'repository' | 'chat' | 'page' | 'mailbox'   // 工具参数名 =
 - 清单可选 `process.login: { args, qrArgs(qrFile) }`：`args` 是终端里的登录命令（企微 CLI 为 `auth init`），也用来拼设置页的终端提示；`qrArgs` 是设置页另加的参数，必须让程序不交互、不开浏览器、把二维码写成 PNG 到 `qrFile`（企微 CLI：`--noninteractive --no-browser --output-qrcode <PATH>`，见其 `docs/cli-reference.md`）。`qrFile` 由框架给出：状态目录下的 `login-qr.png`。
 - 启动方式与其他调用相同（参数数组、`shell: false`、独立进程组、同样的环境与状态目录），没有 stdin。会话最长 `LOGIN_TIMEOUT_MS`（5 分钟，与两个程序自己的等待一致）；取消、超时、卸载连接器、宿主关闭都 SIGKILL 整组，程序自己退出时也会清掉它留下的子进程。
 - 状态：`starting`（已启动，还没有二维码）→ `waiting_for_scan`（二维码可用）→ `verifying`（程序以 0 退出，正按 `install` 的流程验证并保存）→ `done`；或 `failed`（非 0 退出、找不到程序、超时、验证不通过，带可读原因，不转述程序输出）/ `cancelled`。`verifying` 时取消已来不及，接口返回当前状态。
-- 每个连接器同时最多一个会话（并发启动也只成功一个，其余 409）。会话只在内存里：宿主重启后状态读为 `idle`，已保存的安装不受影响。首次登录失败或取消时，删除本次会话新建的状态目录；目录原本就在（用户在终端登录过）则保留。
+- 5 分钟的等待和二维码轮询在程序真正启动（`spawn` 事件）后才开始；`spawn()` 直接抛错或找不到程序都成为可读的 `failed`，不是接口 500。程序路径不能含控制字符（NUL、换行等），在任何进程启动前以 400 拒绝。
+- 启动、取消与卸载按连接器排队，一次一个：卸载或宿主关闭遇到正在准备的登录时，先等它启动、再结束它、等它收尾，然后才删状态目录。宿主关闭后不再接受新的登录（503）。
+- 每个连接器同时最多一个会话（并发启动也只成功一个，其余 409）。会话只在内存里：宿主重启后状态读为 `idle`，已保存的安装不受影响；宿主启动时删除上次留下的 `login-qr.png`。宿主被强杀时，独立进程组里的登录程序不会随之退出，可能继续等完它自己的 5 分钟（期间扫码仍可能让它在状态目录里登录成功，下次“验证”或使用时生效）。
+- 重新登录在现用的状态目录里进行：程序可能在用户扫码确认的那一刻就替换了原来的登录，之后再取消也不会恢复旧登录。首次登录失败或取消时，删除本次会话新建的状态目录；目录原本就在（用户在终端登录过）则保留。
 - 二维码：每 `LOGIN_POLL_MS`（500 毫秒）`lstat` 一次 `qrFile`，只读普通文件（不跟随符号链接，`O_NOFOLLOW` 打开）、不超过 `LOGIN_QR_BYTES`（512 KiB）、以 PNG 签名开头且以 IEND 结尾；文件更新时 `qrVersion` 加一。会话结束即丢弃内存中的图并删除文件。框架不读状态目录里的任何其他文件。
 - HTTP（全部只接受本机请求，与安装相同）：`POST /api/connectors/:id/login`（正文同安装表单）、`GET /api/connectors/:id/login`、`DELETE /api/connectors/:id/login`、`GET /api/connectors/:id/login/qr`（`image/png`，`no-store`、`nosniff`、`default-src 'none'`；没有图时 404）。`GET /api/connectors` 只对本机请求返回 `login.stateDir` 与 `login.terminal`（真实状态目录与等价终端命令），局域网设备只看到 `login: {}`。
 
