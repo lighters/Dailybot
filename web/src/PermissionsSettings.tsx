@@ -20,7 +20,7 @@ export type Revoke =
   | { kind: 'computer' };
 
 /** Names the row being revoked, so that row can say 正在撤销… while every revoke waits for it to finish. */
-export function revokeKey(item: Revoke): string {
+function revokeKey(item: Revoke): string {
   if (item.kind === 'computer') return COMPUTER_GROUP;
   if (item.kind === 'web') return `${item.bot.botId}:web`;
   if (item.kind === 'skill') return `${item.bot.botId}:skill:${item.skillId}`;

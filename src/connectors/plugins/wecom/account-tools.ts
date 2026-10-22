@@ -17,7 +17,7 @@ import { field, readCli, WECOM_FIELD_CHARACTERS, WECOM_TIME } from './shared.js'
  * Account-wide data is granted per area, so an assistant can have the calendar without the directory. Commands and
  * fields follow the official wecom-cli skills (wecomcli-meeting, wecomcli-calendar, wecomcli-contact).
  */
-export const WECOM_ACCOUNT_RESOURCES = {
+const WECOM_ACCOUNT_RESOURCES = {
   meetings: { id: 'account:meetings', name: '我的会议（含纪要与待办）' },
   calendar: { id: 'account:calendar', name: '我的日程' },
   contacts: { id: 'account:contacts', name: '通讯录（按姓名查人）' },
@@ -25,7 +25,7 @@ export const WECOM_ACCOUNT_RESOURCES = {
 type Area = keyof typeof WECOM_ACCOUNT_RESOURCES;
 
 /** meeting get and schedules get take at most 10 ids per call (wecomcli-meeting). */
-export const WECOM_DETAIL_IDS = 10;
+const WECOM_DETAIL_IDS = 10;
 /** People returned per contact search; the directory is searched by name, never listed. */
 export const WECOM_CONTACT_LIMIT = 10;
 /** Keywords per contact search, fewer than the CLI's 10 so one call cannot sweep the directory. */

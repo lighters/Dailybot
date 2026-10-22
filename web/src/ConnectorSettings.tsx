@@ -30,7 +30,7 @@ function shanghaiClock(iso: string): string {
 }
 
 /** The status line under the QR; empty when no login has run in this form. */
-export function loginStatus(name: string, login: LoginView): string {
+function loginStatus(name: string, login: LoginView): string {
   switch (login.state) {
     case 'starting':
       return '正在启动登录程序，稍等二维码出现…';

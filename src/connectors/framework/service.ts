@@ -126,7 +126,7 @@ function quoted(word: string): string {
   return /^[A-Za-z0-9_./:=-]+$/u.test(word) ? word : `'${word.replaceAll("'", "'\\''")}'`;
 }
 
-export interface ConnectorServiceOptions {
+interface ConnectorServiceOptions {
   /** Parent of the local-process connectors' state directories; required only when such a plugin is used. */
   stateDir?: string;
   /** How IMAP connects; tests pass a plain socket to a fake server. */

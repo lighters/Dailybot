@@ -16,7 +16,7 @@ import {
 import { cliArgs, cliResult, field, readCli, recentSessions, resourceId, WECOM_FIELD_CHARACTERS, WECOM_TIME } from './shared.js';
 
 /** The CLI's documented caps: 10 search keywords (OR), and mails read per call kept small for the context. */
-export const WECOM_KEYWORD_LIMIT = 10;
+const WECOM_KEYWORD_LIMIT = 10;
 export const WECOM_MAIL_READ_LIMIT = 10;
 const DEFAULT_MAIL_LIMIT = 10;
 const A1_RANGE = '^[A-Z]{1,3}[0-9]{1,7}(:[A-Z]{1,3}[0-9]{1,7})?$';

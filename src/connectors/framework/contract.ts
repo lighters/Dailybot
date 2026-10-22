@@ -28,14 +28,14 @@ interface AuthBase {
 }
 
 /** A token the user pastes; the framework sends it as-is. */
-export interface TokenAuth extends AuthBase {
+interface TokenAuth extends AuthBase {
   kind: 'token';
   /** The form field that holds the token. */
   tokenField: string;
   placement: TokenPlacement;
 }
 
-export interface ExchangedToken {
+interface ExchangedToken {
   token: string;
   expiresInSeconds: number;
 }
@@ -58,7 +58,7 @@ export interface AppCredentialsAuth extends AuthBase {
 }
 
 /** No secret: the framework runs the plugin's program, which keeps its own login in a Dailybot-owned directory. */
-export interface LocalProcessAuth extends AuthBase {
+interface LocalProcessAuth extends AuthBase {
   kind: 'local_process';
 }
 
@@ -104,14 +104,14 @@ export interface ConnectorManifest extends ManifestBase {
 }
 
 /** A mail server reached over IMAP with implicit TLS; host, port and user come from the install form. */
-export interface ImapConnectorManifest extends ManifestBase {
+interface ImapConnectorManifest extends ManifestBase {
   /** tokenField holds the password; it is sent only by the framework's LOGIN. */
   auth: Omit<TokenAuth, 'placement'>;
   imap: { hostField: string; portField: string; userField: string };
 }
 
 /** A program on this computer, started without a shell and with its own state directory. */
-export interface ProcessConnectorManifest extends ManifestBase {
+interface ProcessConnectorManifest extends ManifestBase {
   auth: LocalProcessAuth;
   process: {
     /** An absolute path, or a name looked up on the host's PATH. */
@@ -406,7 +406,7 @@ export function resourceWritable(plugin: AnyConnectorPlugin, id: string): boolea
   return tools.some(tool => resourceFits(plugin, tool, id));
 }
 
-export interface EditableField {
+interface EditableField {
   name: string;
   minLength: number;
   maxLength: number;
