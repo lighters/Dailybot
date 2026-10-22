@@ -27,6 +27,7 @@ import { untilEnds } from '../routines/schedule.js';
 import { recordRoutineResult } from '../notifications/service.js';
 import type { TaskStep } from '../contracts/events.js';
 import { listTaskSteps } from './steps.js';
+import { contentHash } from '../evidence/service.js';
 import { frozenSkills } from '../skills/service.js';
 import type { BotCapabilityService } from '../bots/capabilities.js';
 import { frozenConnectorGrants } from '../connectors/framework/service.js';
@@ -176,6 +177,7 @@ export class TaskService {
         revision: n.revision ?? 1,
         title: n.title,
         length: n.content.length,
+        contentHash: contentHash(n.content),
       }));
       // Attachments are consumed here: the task's snapshot is their only remaining home.
       const attachments = [...new Set(attachmentIds ?? [])].map(id => {
@@ -189,6 +191,7 @@ export class TaskService {
       for (const attachment of attachments) this.store.remove('bot-attachment', attachment.id);
       const snapshotEntry = (n: { id: string; revision?: number; title: string; content: string }) => ({
         noteId: n.id, revision: n.revision ?? 1, title: n.title, length: n.content.length,
+        contentHash: contentHash(n.content),
       });
       if (!frozen) librarySnapshot.push(...attachments.map(snapshotEntry));
       const contextEntry = (n: { id: string; title: string; content: string; revision?: number; fileName?: string }) => ({
