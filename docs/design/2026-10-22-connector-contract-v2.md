@@ -26,6 +26,7 @@ resource.kind: 'repository' | 'chat' | 'page' | 'mailbox'   // 工具参数名 =
 
 - 表单里 `tokenField`（App Secret）进凭据文件 `connector-credentials.json`，其余非敏感字段（App ID）作为 `settings` 存进安装记录。
 - 插件提供 `exchange(fields, http)`：`http` 只能访问 `apiBase` 同源、不带任何凭据；返回 `{ token, expiresInSeconds }`。拒绝时抛 `needs_reauth`。
+- 写入工具的 `reconcile` 上下文另有 `settings`：这个连接的非敏感表单字段（飞书即 App ID，不含 Secret），让读回能分清本连接发出的内容和别人的（R2-18，2026-10-23）。框架总会传入；插件拿不到需要的设置时应返回 `undefined`（不确定），不能判为 `absent`。
 - 框架把换到的令牌只缓存在内存里；距过期不足 `APP_TOKEN_REFRESH_MARGIN_MS`（5 分钟）先换新；读请求遇到 401 换一次再重试一次，再 401 就标记需要重新连接；写入不重发，401 直接按 v1 规则记为未发送并标记需要重新连接（靠提前换新避免写入时令牌过期）。换令牌失败一律视为不可用，不算“结果不确定”。
 
 ### local_process（企业微信：企微 CLI、dayuan-lite）

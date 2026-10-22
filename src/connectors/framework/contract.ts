@@ -273,10 +273,12 @@ export interface ConnectorWriteTool<
    * Return the receipt when found; 'absent' only when the listing provably covers everything created since `since`
    * (e.g. the oldest item returned is older, or the list ended); undefined when that cannot be shown.
    * A wrong 'absent' invites a duplicate send, so when in doubt return undefined.
+   * `settings` are the connection's non-secret form fields (e.g. Feishu's app_id), so a read-back can tell the
+   * connection's own items from others'; the framework always passes them (a direct call in a test may not).
    */
   reconcile(
     args: Static<S>,
-    context: ReadContext<C> & { marker: string; since: string }
+    context: ReadContext<C> & { marker: string; since: string; settings?: Readonly<Record<string, string>> }
   ): Promise<ConnectorReceipt | 'absent' | undefined>;
 }
 

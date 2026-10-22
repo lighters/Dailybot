@@ -498,6 +498,7 @@ export class ConnectorService {
   }
 
   private bindHttp(plugin: ConnectorPlugin, credentials: Credentials): ConnectorConnection {
+    const { settings } = credentials;
     const auth = plugin.manifest.auth;
     const http: ConnectorWriteHttp = auth.kind === 'app_credentials'
       ? createRefreshingHttp(plugin.manifest, fresh => this.appToken(plugin, auth, credentials, fresh), this.fetcher)
@@ -511,7 +512,7 @@ export class ConnectorService {
       read: (tool, args, repo) => named(plugin.readTools, tool).execute(args, { http: read, repo }),
       send: (tool, args, repo, marker) => named(plugin.writeTools, tool).send(args, { http, repo, marker }),
       reconcile: (tool, args, repo, marker, since) =>
-        named(plugin.writeTools, tool).reconcile(args, { http: read, repo, marker, since }),
+        named(plugin.writeTools, tool).reconcile(args, { http: read, repo, marker, since, settings }),
     };
   }
 
@@ -567,6 +568,7 @@ export class ConnectorService {
 
   private async bindProcess(plugin: ProcessConnectorPlugin, credentials: Credentials, signal?: AbortSignal): Promise<ConnectorConnection> {
     const client = createConnectorProcess(await this.processTarget(plugin, credentials, signal));
+    const { settings } = credentials;
     const read = { run: client.run, callMcpTool: client.callMcpTool };
     return {
       verify: () => plugin.verify(read),
@@ -575,7 +577,7 @@ export class ConnectorService {
       read: (tool, args, repo) => named(plugin.readTools, tool).execute(args, { process: read, repo }),
       send: (tool, args, repo, marker) => named(plugin.writeTools, tool).send(args, { process: client, repo, marker }),
       reconcile: (tool, args, repo, marker, since) =>
-        named(plugin.writeTools, tool).reconcile(args, { process: read, repo, marker, since }),
+        named(plugin.writeTools, tool).reconcile(args, { process: read, repo, marker, since, settings }),
     };
   }
 
