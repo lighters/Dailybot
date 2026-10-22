@@ -117,6 +117,8 @@ export interface TestHooks {
   afterCancelIntent?: (runId: string) => void | Promise<void>;
   afterBotCreated?: (runId: string) => void | Promise<void>;
   afterRoutineChanged?: (runId: string) => void | Promise<void>;
+  /** A simulated request was reserved and is about to answer: the drills stop a host mid-request here. */
+  beforeFauxReply?: (runId: string) => void | Promise<void>;
   tokensPerSecond?: number;
 }
 const context = BACKGROUND_CONTEXT;
@@ -185,6 +187,7 @@ export class PiAdapter implements RuntimePort {
     const respond: FauxResponseFactory = async (transcript, options) => {
       await delay(10, undefined, { signal: options?.signal });
       const t = payload(transcript, store);
+      await hooks.beforeFauxReply?.(t.runId);
       if (t.origin === 'reply') {
         return fauxAssistantMessage(
           fauxText(`${t.routineResult?.summary ?? '计划操作已保存'}\n\n已补充回复，计划不会重复执行。`)

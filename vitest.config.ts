@@ -6,6 +6,7 @@ import { DRILL_TEST_TIMEOUT_MS } from './scripts/worker-deadline.js';
 const RECOVERY_DRILLS = [
   'tests/computer-recovery.test.ts',
   'tests/connector-write-recovery.test.ts',
+  'tests/group-chat-recovery.test.ts',
   'tests/handoff-cancel-recovery.test.ts',
   'tests/multi-handoff-recovery.test.ts',
   'tests/question-recovery.test.ts',
