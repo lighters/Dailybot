@@ -1109,7 +1109,13 @@ details.task-steps-timeline[open]>.task-steps-summary{margin-bottom:4px}
   background:var(--bg);color:var(--text);font:inherit;font-size:13px}
 .rail-search:focus{border-color:var(--accent-strong);outline:none}
 .rail-empty{order:2;font-size:12px;color:var(--text-2);margin:6px 10px}
-@media(max-width:800px){.rail-toggle,.rail-label{display:none}}
+@media(max-width:800px){
+  .rail-toggle{display:none}
+  .sidebar.open .rail-button:not(.rail-toggle){width:auto;height:44px;border-radius:12px;display:flex;align-items:center;gap:12px;
+    padding:0 12px;font-size:14px}
+  .sidebar.open .rail-unread{position:static;margin-left:auto}
+  .sidebar.open .new-bot{margin-left:0}
+}
 @media(prefers-reduced-motion:reduce){.sidebar{transition:none}}
 /* Rail: a pill marks the open assistant; avatars lift slightly under the pointer. Names and work show in the fixed
    presence tip, which the scrolling list cannot clip. */
@@ -1149,9 +1155,18 @@ details.task-steps-timeline[open]>.task-steps-summary{margin-bottom:4px}
 /* Connect card: a nested bezel, as in Rare UI's cards. */
 .connect-card{box-shadow:var(--shadow-card),inset 0 0 0 4px var(--bg);border-color:var(--line)}
 
-/* Mac client (?shell=desktop): the title bar is hidden and a native strip over the top band drags the window,
+/* Mac client (?shell=desktop): the title bar is hidden and an empty strip in the page (.titlebar-drag) drags the window,
    so nothing clickable sits in that band. The rail runs behind the window controls; browsers never set this. */
 :root[data-shell="desktop"]{--titlebar:28px}
+/* Below every popover and panel (lowest is 12); the system handles the drag, so it must receive pointer events. */
+:root[data-shell="desktop"] .titlebar-drag{
+  position:fixed;
+  inset:0 0 auto 0;
+  height:var(--titlebar);
+  z-index:10;
+  app-region:drag;
+  -webkit-app-region:drag;
+}
 :root[data-shell="desktop"] .sidebar{padding-top:calc(20px + var(--titlebar))}
 :root[data-shell="desktop"] .chat-header{height:calc(56px + var(--titlebar));padding-top:var(--titlebar)}
 @media(max-width:800px){

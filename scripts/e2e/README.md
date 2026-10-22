@@ -61,7 +61,7 @@ kill %1
 | `shots.mjs` | issue #4 方向稿截图（不需要宿主） | `outputs/directions/` |
 | `shots-presence.mjs` | 方向 C 第二步（在场感）方向稿截图：三个方案、1280 / 375 / 1920、悬停、减少动态效果、状态对照板（不需要宿主） | `outputs/presence-20261021/` |
 | `shots-palette.mjs` | 配色方向稿（`docs/design/directions/palette.html`）截图：现状与 A / B / C 三个方案，各有聊天与“色板 + 对比度 + 控件”两页，浅色与深色（不需要宿主；参数只有输出目录） | `outputs/palette-20261021/` |
-| `shots-tokens.mjs` | 设计 token 证据：隔离宿主上的聊天、助手详情、设置在 1280 / 1920 / 375 的浅色与深色截图，以及 Mac 客户端三个本地页（`desktop/ui`，直接从文件系统打开）的浅色与深色；改 token 前后各跑一次比对（参数只有输出目录） | `app-*`、`shell-*` 截图与 `tokens-shots.json` |
+| `shots-tokens.mjs` | 设计 token 证据：隔离宿主上的聊天、助手详情、设置在 1280 / 1920 / 375 的浅色与深色截图，以及 Mac 客户端三个本地页（`desktop/electron/ui`，直接从文件系统打开）的浅色与深色；改 token 前后各跑一次比对（参数只有输出目录） | `app-*`、`shell-*` 截图与 `tokens-shots.json` |
 
 在同一个宿主上连续跑多个脚本时：`e2e-select` 和 `e2e-inbox-detail` 会核对种子刚写入时的资料数量，要放在会添加资料的脚本之前，或者单独起一个宿主跑；`e2e-presence` 要用 `slow-host.mts` 起的慢速宿主，普通宿主上任务结束得太快，没法停止其中一个。
 

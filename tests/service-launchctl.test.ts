@@ -34,6 +34,13 @@ afterEach(async () => {
   await rm(dir, { recursive: true, force: true });
 });
 
+test('launchctl args target an acceptance label instead of the default service', () => {
+  const label = 'com.dailybot.host.acceptance';
+  expect(launchctlArgs('bootout', 501, PLIST, label)).toEqual(['bootout', `gui/501/${label}`]);
+  expect(launchctlArgs('kickstart', 501, PLIST, label)).toEqual(['kickstart', '-k', `gui/501/${label}`]);
+  expect(launchctlArgs('print', 501, PLIST, label)).toEqual(['print', `gui/501/${label}`]);
+});
+
 test('launchctl args per action', () => {
   expect(launchctlArgs('bootstrap', 501, PLIST)).toEqual(['bootstrap', 'gui/501', PLIST]);
   expect(launchctlArgs('bootout', 501, PLIST)).toEqual(['bootout', 'gui/501/com.dailybot.host']);

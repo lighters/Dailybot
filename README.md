@@ -45,14 +45,14 @@ pnpm dev:web      # 另一个终端：前端（Vite）
 
 ```sh
 pnpm check                                         # 代码规则 + typecheck + test + build
-pnpm build && pnpm payload && pnpm tauri build     # 构建 macOS 客户端（.app / .dmg）
+pnpm build && pnpm payload && pnpm desktop:build  # 再按运行说明用 electron-builder 打 macOS 客户端
 ```
 
 不经客户端常驻运行：`pnpm build` 后 `pnpm service install`，见[本机后台服务](docs/operations/runbook.md#本机后台服务)。
 
 ## 发布
 
-每个迭代合入 `main` 并推送后，在本机运行 `pnpm release` 发布当日版本（版本号 `0.YYYYMMDD.N`）：检查 → 构建 → 签名 → 草稿 Release → 逐个上传（断线时单独重传）→ `latest.json` → 发布 → 读回核对。中途失败只清理本次创建的草稿与 tag。前置条件，以及一次性的签名密钥和代码签名证书设置，见[运行说明 · 发布](docs/operations/runbook.md#发布)。
+每个迭代合入 `main` 并推送后，在本机运行 `pnpm release` 发布当日版本（版本号 `0.YYYYMMDD.N`）：检查 → 构建 → 签名 → 草稿 Release → 逐个上传（断线时单独重传，迁移桥期间另有 `latest.json`）→ 发布 → 读回核对。中途失败只清理本次创建的草稿与 tag。前置条件，以及一次性的签名密钥和代码签名证书设置，见[运行说明 · 发布](docs/operations/runbook.md#发布)。
 
 ## 项目文档
 

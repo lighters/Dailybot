@@ -1,0 +1,580 @@
+[
+  {
+    "id": "G01",
+    "extracted_file": "/tmp/rea-app-comparison/grok/package.json",
+    "asar_member": "package.json",
+    "sha256": "497dd60592ac74dd6691adedcd4b82c125c227ac13b1777547550d5782bab5e3",
+    "hits": [
+      {
+        "term": "@anysphere/agent",
+        "line": 13,
+        "utf8_byte_offset": 317
+      },
+      {
+        "term": "@anysphere/agent",
+        "line": 14,
+        "utf8_byte_offset": 356
+      },
+      {
+        "term": "@anysphere/agent",
+        "line": 15,
+        "utf8_byte_offset": 402
+      },
+      {
+        "term": "@anysphere/agent",
+        "line": 16,
+        "utf8_byte_offset": 446
+      },
+      {
+        "term": "@anysphere/agent",
+        "line": 17,
+        "utf8_byte_offset": 490
+      },
+      {
+        "term": "@anysphere/local-exec",
+        "line": 42,
+        "utf8_byte_offset": 1677
+      },
+      {
+        "term": "@connectrpc/connect",
+        "line": 62,
+        "utf8_byte_offset": 2561
+      },
+      {
+        "term": "@connectrpc/connect",
+        "line": 63,
+        "utf8_byte_offset": 2598
+      },
+      {
+        "term": "@stylexjs/stylex",
+        "line": 80,
+        "utf8_byte_offset": 3236
+      }
+    ]
+  },
+  {
+    "id": "G02",
+    "extracted_file": "/tmp/rea-app-comparison/grok/dist/local-exec-daemon/main.cjs",
+    "asar_member": "dist/local-exec-daemon/main.cjs",
+    "sha256": "c4bd2ab327beadf0680ce1071170b38dbbad7de0f4400bf6520f97028b83be52",
+    "hits": [
+      {
+        "term": "watchGrokBotUserComputerRequests",
+        "line": 788,
+        "utf8_byte_offset": 3415899
+      },
+      {
+        "term": "watchGrokBotUserComputerRequests",
+        "line": 790,
+        "utf8_byte_offset": 3487910
+      },
+      {
+        "term": "pollGrokBotUserComputerRequests",
+        "line": 788,
+        "utf8_byte_offset": 3416007
+      },
+      {
+        "term": "pollGrokBotUserComputerRequests",
+        "line": 790,
+        "utf8_byte_offset": 3489800
+      },
+      {
+        "term": "submitGrokBotUserComputerResponses",
+        "line": 788,
+        "utf8_byte_offset": 3416103
+      },
+      {
+        "term": "submitGrokBotUserComputerResponses",
+        "line": 790,
+        "utf8_byte_offset": 3483362
+      },
+      {
+        "term": "submitGrokBotUserComputerResponses",
+        "line": 790,
+        "utf8_byte_offset": 3493605
+      },
+      {
+        "term": "submitGrokBotUserComputerResponses",
+        "line": 790,
+        "utf8_byte_offset": 3494859
+      }
+    ]
+  },
+  {
+    "id": "G03",
+    "extracted_file": "/tmp/rea-app-comparison/grok/dist/local-exec-daemon/main.cjs",
+    "asar_member": "dist/local-exec-daemon/main.cjs",
+    "sha256": "c4bd2ab327beadf0680ce1071170b38dbbad7de0f4400bf6520f97028b83be52",
+    "hits": [
+      {
+        "term": "--mcp-stdio",
+        "line": 778,
+        "utf8_byte_offset": 2959046
+      },
+      {
+        "term": "--conversation-id",
+        "line": 778,
+        "utf8_byte_offset": 2959060
+      },
+      {
+        "term": "protocolVersion:wpr",
+        "line": 778,
+        "utf8_byte_offset": 2959466
+      },
+      {
+        "term": "jsonrpc:\"2.0\"",
+        "line": 778,
+        "utf8_byte_offset": 2958536
+      },
+      {
+        "term": "jsonrpc:\"2.0\"",
+        "line": 778,
+        "utf8_byte_offset": 2958646
+      },
+      {
+        "term": "jsonrpc:\"2.0\"",
+        "line": 778,
+        "utf8_byte_offset": 2959691
+      }
+    ]
+  },
+  {
+    "id": "G04",
+    "extracted_file": "/tmp/rea-app-comparison/grok/dist/local-exec-daemon/main.cjs",
+    "asar_member": "dist/local-exec-daemon/main.cjs",
+    "sha256": "c4bd2ab327beadf0680ce1071170b38dbbad7de0f4400bf6520f97028b83be52",
+    "hits": [
+      {
+        "term": "Computer use drives one app at a time",
+        "line": 651,
+        "utf8_byte_offset": 2044646
+      },
+      {
+        "term": "Grok Bot never drives a terminal",
+        "line": 651,
+        "utf8_byte_offset": 2045092
+      },
+      {
+        "term": "decideAppUse",
+        "line": 651,
+        "utf8_byte_offset": 2046397
+      },
+      {
+        "term": "decideAppUse",
+        "line": 777,
+        "utf8_byte_offset": 2943133
+      },
+      {
+        "term": "decideAppUse",
+        "line": 777,
+        "utf8_byte_offset": 2943154
+      },
+      {
+        "term": "decideAppUse",
+        "line": 777,
+        "utf8_byte_offset": 2943248
+      },
+      {
+        "term": "decideAppUse",
+        "line": 777,
+        "utf8_byte_offset": 2949754
+      },
+      {
+        "term": "target_id",
+        "line": 651,
+        "utf8_byte_offset": 2044726
+      },
+      {
+        "term": "target_id",
+        "line": 651,
+        "utf8_byte_offset": 2044931
+      },
+      {
+        "term": "target_id",
+        "line": 651,
+        "utf8_byte_offset": 2047845
+      },
+      {
+        "term": "target_id",
+        "line": 652,
+        "utf8_byte_offset": 2048855
+      }
+    ]
+  },
+  {
+    "id": "G05",
+    "extracted_file": "/tmp/rea-app-comparison/grok/dist/local-exec-daemon/main.cjs",
+    "asar_member": "dist/local-exec-daemon/main.cjs",
+    "sha256": "c4bd2ab327beadf0680ce1071170b38dbbad7de0f4400bf6520f97028b83be52",
+    "hits": [
+      {
+        "term": "the action may have run",
+        "line": 777,
+        "utf8_byte_offset": 2947557
+      },
+      {
+        "term": "notifications/cancelled",
+        "line": 642,
+        "utf8_byte_offset": 1783882
+      },
+      {
+        "term": "notifications/cancelled",
+        "line": 778,
+        "utf8_byte_offset": 2958668
+      },
+      {
+        "term": "standingGrantsPath",
+        "line": 650,
+        "utf8_byte_offset": 1985170
+      },
+      {
+        "term": "standingGrantsPath",
+        "line": 790,
+        "utf8_byte_offset": 3503893
+      },
+      {
+        "term": "standingGrantsPath",
+        "line": 790,
+        "utf8_byte_offset": 3504885
+      },
+      {
+        "term": "readGate:",
+        "line": 790,
+        "utf8_byte_offset": 3505789
+      }
+    ]
+  },
+  {
+    "id": "G06",
+    "extracted_file": "/tmp/rea-app-comparison/grok/dist/local-exec-daemon/main.cjs",
+    "asar_member": "dist/local-exec-daemon/main.cjs",
+    "sha256": "c4bd2ab327beadf0680ce1071170b38dbbad7de0f4400bf6520f97028b83be52",
+    "hits": [
+      {
+        "term": "Cursor Computer Use",
+        "line": 755,
+        "utf8_byte_offset": 2787648
+      },
+      {
+        "term": "local-cua sidecar",
+        "line": 754,
+        "utf8_byte_offset": 2783764
+      },
+      {
+        "term": "local-cua sidecar",
+        "line": 754,
+        "utf8_byte_offset": 2783928
+      },
+      {
+        "term": "local-cua sidecar",
+        "line": 754,
+        "utf8_byte_offset": 2784426
+      },
+      {
+        "term": "local-cua sidecar",
+        "line": 754,
+        "utf8_byte_offset": 2785616
+      },
+      {
+        "term": "local-cua sidecar",
+        "line": 754,
+        "utf8_byte_offset": 2785776
+      },
+      {
+        "term": "rpcSocketPath",
+        "line": 754,
+        "utf8_byte_offset": 2777614
+      },
+      {
+        "term": "rpcSocketPath",
+        "line": 754,
+        "utf8_byte_offset": 2779057
+      },
+      {
+        "term": "rpcSocketPath",
+        "line": 754,
+        "utf8_byte_offset": 2779203
+      },
+      {
+        "term": "rpcSocketPath",
+        "line": 754,
+        "utf8_byte_offset": 2786174
+      }
+    ]
+  },
+  {
+    "id": "C01",
+    "extracted_file": "/tmp/rea-app-comparison/cue/dist/main.cjs",
+    "asar_member": "dist/main.cjs",
+    "sha256": "35ebf5dc5a0b6ca1736e2ebcece552db655e06adfb78cddf8904c0d4ca01a450",
+    "hits": [
+      {
+        "term": "async start(token, generation)",
+        "line": 42788,
+        "utf8_byte_offset": 2735964
+      },
+      {
+        "term": "async exchangeToken(loginToken)",
+        "line": 42869,
+        "utf8_byte_offset": 2739472
+      },
+      {
+        "term": "MANUS_OPERATOR_SOCKET_URL",
+        "line": 42985,
+        "utf8_byte_offset": 2743850
+      },
+      {
+        "term": "MANUS_OPERATOR_LOCAL_API_FD",
+        "line": 42581,
+        "utf8_byte_offset": 2729288
+      }
+    ]
+  },
+  {
+    "id": "C02",
+    "extracted_file": "/tmp/rea-app-comparison/cue/dist/main.cjs",
+    "asar_member": "dist/main.cjs",
+    "sha256": "35ebf5dc5a0b6ca1736e2ebcece552db655e06adfb78cddf8904c0d4ca01a450",
+    "hits": [
+      {
+        "term": "async prepareComputerUse(configDirectory)",
+        "line": 42903,
+        "utf8_byte_offset": 2740757
+      },
+      {
+        "term": "mcp_servers.json",
+        "line": 42930,
+        "utf8_byte_offset": 2741709
+      },
+      {
+        "term": "resolveDarwinSocketPath",
+        "line": 41810,
+        "utf8_byte_offset": 2702597
+      },
+      {
+        "term": "resolveDarwinSocketPath",
+        "line": 41863,
+        "utf8_byte_offset": 2704596
+      },
+      {
+        "term": "--socket",
+        "line": 41830,
+        "utf8_byte_offset": 2703351
+      },
+      {
+        "term": "--socket",
+        "line": 42120,
+        "utf8_byte_offset": 2714429
+      }
+    ]
+  },
+  {
+    "id": "C03",
+    "extracted_file": "/tmp/rea-app-comparison/cue/dist/main.cjs",
+    "asar_member": "dist/main.cjs",
+    "sha256": "35ebf5dc5a0b6ca1736e2ebcece552db655e06adfb78cddf8904c0d4ca01a450",
+    "hits": [
+      {
+        "term": "ScreenLiveRustProcess",
+        "line": 37050,
+        "utf8_byte_offset": 2530309
+      },
+      {
+        "term": "ScreenLiveRustProcess",
+        "line": 37099,
+        "utf8_byte_offset": 2531728
+      },
+      {
+        "term": "ScreenLiveRustProcess",
+        "line": 37099,
+        "utf8_byte_offset": 2531759
+      },
+      {
+        "term": "ScreenLiveRustProcess",
+        "line": 37169,
+        "utf8_byte_offset": 2533857
+      },
+      {
+        "term": "ScreenLiveRustProcess",
+        "line": 38936,
+        "utf8_byte_offset": 2595135
+      },
+      {
+        "term": "ScreenLiveBridgeServer",
+        "line": 41050,
+        "utf8_byte_offset": 2672637
+      },
+      {
+        "term": "ScreenLiveBridgeServer",
+        "line": 41257,
+        "utf8_byte_offset": 2680376
+      },
+      {
+        "term": "MANUS_SCREENLIVE_BRIDGE_TOKEN",
+        "line": 43001,
+        "utf8_byte_offset": 2744704
+      },
+      {
+        "term": "livekit.cloud",
+        "line": 39932,
+        "utf8_byte_offset": 2629850
+      }
+    ]
+  },
+  {
+    "id": "C04",
+    "extracted_file": "/tmp/rea-app-comparison/cue/dist/main.cjs",
+    "asar_member": "dist/main.cjs",
+    "sha256": "35ebf5dc5a0b6ca1736e2ebcece552db655e06adfb78cddf8904c0d4ca01a450",
+    "hits": [
+      {
+        "term": "DARWIN_TEAM_ID",
+        "line": 41297,
+        "utf8_byte_offset": 2681868
+      },
+      {
+        "term": "DARWIN_TEAM_ID",
+        "line": 41313,
+        "utf8_byte_offset": 2682501
+      },
+      {
+        "term": "DARWIN_TEAM_ID",
+        "line": 41315,
+        "utf8_byte_offset": 2682678
+      },
+      {
+        "term": "DARWIN_TEAM_ID",
+        "line": 41388,
+        "utf8_byte_offset": 2685744
+      },
+      {
+        "term": "ALLOWED_DARWIN",
+        "line": 41310,
+        "utf8_byte_offset": 2682345
+      },
+      {
+        "term": "ALLOWED_DARWIN",
+        "line": 41318,
+        "utf8_byte_offset": 2682761
+      },
+      {
+        "term": "chmodSync(socketPath, 384)",
+        "line": 41120,
+        "utf8_byte_offset": 2675332
+      },
+      {
+        "term": "safeMode",
+        "line": 97,
+        "utf8_byte_offset": 3866
+      },
+      {
+        "term": "safeMode",
+        "line": 97,
+        "utf8_byte_offset": 3888
+      },
+      {
+        "term": "safeMode",
+        "line": 98,
+        "utf8_byte_offset": 3928
+      },
+      {
+        "term": "safeMode",
+        "line": 630,
+        "utf8_byte_offset": 29444
+      },
+      {
+        "term": "safeMode",
+        "line": 630,
+        "utf8_byte_offset": 29466
+      }
+    ]
+  },
+  {
+    "id": "C05",
+    "extracted_file": "/tmp/rea-app-comparison/cue/dist/main.cjs",
+    "asar_member": "dist/main.cjs",
+    "sha256": "35ebf5dc5a0b6ca1736e2ebcece552db655e06adfb78cddf8904c0d4ca01a450",
+    "hits": [
+      {
+        "term": "skillRecordingClient",
+        "line": 41988,
+        "utf8_byte_offset": 2710095
+      },
+      {
+        "term": "skillRecordingClient",
+        "line": 42566,
+        "utf8_byte_offset": 2728632
+      },
+      {
+        "term": "skillRecordingClient",
+        "line": 42660,
+        "utf8_byte_offset": 2731388
+      },
+      {
+        "term": "skillRecordingClient",
+        "line": 42772,
+        "utf8_byte_offset": 2735513
+      },
+      {
+        "term": "skillRecordingClient",
+        "line": 42906,
+        "utf8_byte_offset": 2740911
+      },
+      {
+        "term": "SkillRecording",
+        "line": 37363,
+        "utf8_byte_offset": 2540061
+      },
+      {
+        "term": "SkillRecording",
+        "line": 37522,
+        "utf8_byte_offset": 2546019
+      },
+      {
+        "term": "SkillRecording",
+        "line": 42001,
+        "utf8_byte_offset": 2710637
+      },
+      {
+        "term": "SkillRecording",
+        "line": 42024,
+        "utf8_byte_offset": 2711103
+      },
+      {
+        "term": "SkillRecording",
+        "line": 42027,
+        "utf8_byte_offset": 2711259
+      },
+      {
+        "term": "nodeIntegration: false",
+        "line": 28226,
+        "utf8_byte_offset": 2233676
+      },
+      {
+        "term": "nodeIntegration: false",
+        "line": 28321,
+        "utf8_byte_offset": 2236751
+      },
+      {
+        "term": "nodeIntegration: false",
+        "line": 43284,
+        "utf8_byte_offset": 2755405
+      },
+      {
+        "term": "contextIsolation: true",
+        "line": 28227,
+        "utf8_byte_offset": 2233706
+      },
+      {
+        "term": "contextIsolation: true",
+        "line": 28322,
+        "utf8_byte_offset": 2236783
+      },
+      {
+        "term": "contextIsolation: true",
+        "line": 43285,
+        "utf8_byte_offset": 2755437
+      }
+    ]
+  }
+]

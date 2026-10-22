@@ -107,6 +107,8 @@ export function Sidebar(props: SidebarProps) {
   const now = useNow(Object.values(activity).some(entry => Boolean(entry.current)), props.now);
   // Names are shown in the expanded rail and in the phone drawer, so that is where they can be searched.
   const searchable = expanded || props.open;
+  // The phone drawer is as wide as the expanded rail, so its actions are named like the assistants above them.
+  const labelled = expanded || props.open;
   const shown = matchingBots(visibleBots(bots, showAll), names, searchable ? query : '');
   const toggle = () => {
     setExpanded(!expanded);
@@ -143,7 +145,7 @@ export function Sidebar(props: SidebarProps) {
         ))}
       </div>
       <button className="rail-button new-bot" title="新建助手" aria-label="新建助手" onClick={props.onCreate}>
-        <Icon name="plus"/>{expanded && <span className="rail-label">新建助手</span>}
+        <Icon name="plus"/>{labelled && <span className="rail-label">新建助手</span>}
       </button>
       <button
         className="rail-button rail-results"
@@ -152,7 +154,7 @@ export function Sidebar(props: SidebarProps) {
         aria-pressed={props.resultsOpen}
         onClick={props.onOpenResults}
       >
-        <Icon name="archive"/>{expanded && <span className="rail-label">成果</span>}
+        <Icon name="archive"/>{labelled && <span className="rail-label">成果</span>}
         {props.unreadResults > 0 && <span className="rail-unread" aria-hidden="true"/>}
       </button>
       <button

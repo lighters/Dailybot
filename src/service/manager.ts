@@ -16,7 +16,7 @@ import { instanceId, type HealthReport } from '../app/health.js';
 import { tryAcquireHostLock } from '../app/host-lock.js';
 import { launchctlArgs, parseLaunchctlPrint, type LaunchdState, type ServiceRunner } from './launchctl.js';
 import { rotateLog, tailLines } from './logs.js';
-import { DEV_PORT, MIN_NODE_VERSION, SERVICE_PORT, SERVICE_PORT_RANGE, servicePaths } from './paths.js';
+import { DEV_PORT, MIN_NODE_VERSION, SERVICE_LABEL, SERVICE_PORT, SERVICE_PORT_RANGE, servicePaths } from './paths.js';
 import { buildPlist, parsePlistConfig, type ServiceConfig } from './plist.js';
 
 const SERVER_ENTRY = join('dist', 'server', 'app', 'server.js');
@@ -59,6 +59,8 @@ export interface ServiceDeps {
   devDataDir: string;
   /** DAILYBOT_FREE_GATEWAY_URL of the installing shell, carried into the launchd environment. */
   freeGatewayUrl?: string;
+  /** launchd labels are per user whatever HOME is, so an acceptance build needs its own to leave the real host alone. */
+  label?: string;
   sleep?(ms: number): Promise<void>;
 }
 
@@ -128,8 +130,11 @@ function isEmptyDir(path: string): boolean {
 export class ServiceManager {
   private readonly paths;
 
+  private readonly label: string;
+
   constructor(private readonly deps: ServiceDeps) {
-    this.paths = servicePaths(deps.home);
+    this.label = deps.label ?? SERVICE_LABEL;
+    this.paths = servicePaths(deps.home, this.label);
   }
 
   async install(
@@ -277,11 +282,13 @@ export class ServiceManager {
   }
 
   private async launchdState(): Promise<LaunchdState> {
-    return parseLaunchctlPrint(await this.deps.runner.launchctl(launchctlArgs('print', this.deps.uid, this.paths.plist)));
+    return parseLaunchctlPrint(
+      await this.deps.runner.launchctl(launchctlArgs('print', this.deps.uid, this.paths.plist, this.label)),
+    );
   }
 
   private async run(action: 'bootstrap' | 'bootout' | 'kickstart'): Promise<void> {
-    const result = await this.deps.runner.launchctl(launchctlArgs(action, this.deps.uid, this.paths.plist));
+    const result = await this.deps.runner.launchctl(launchctlArgs(action, this.deps.uid, this.paths.plist, this.label));
     if (result.code !== 0) throw new ServiceError(`${LAUNCHCTL_FAILED}（${action}）：${result.stderr.trim()}`);
   }
 
@@ -353,7 +360,7 @@ export class ServiceManager {
     chmodSync(config.dataDir, PRIVATE_DIR_MODE);
     mkdirSync(this.paths.logDir, { recursive: true });
     mkdirSync(dirname(this.paths.plist), { recursive: true });
-    writeFileSync(this.paths.plist, buildPlist(config));
+    writeFileSync(this.paths.plist, buildPlist(config, this.label));
     this.rotateLogs();
   }
 }

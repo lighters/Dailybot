@@ -1,0 +1,26 @@
+[
+  {
+    "app": "grok",
+    "path": "/Applications/Grok Bot.app/Contents/Info.plist",
+    "bytes": 4328,
+    "sha256": "ef46aa830355fe6e0efa77a6ceb067fdd05d5bcb1647b11b381d9327535be397"
+  },
+  {
+    "app": "grok",
+    "path": "/Applications/Grok Bot.app/Contents/Resources/app.asar",
+    "bytes": 47552785,
+    "sha256": "2dd8dde660f466a2f305bbdbff14bf3256fd0489a64b4044da629dbbe0a493bf"
+  },
+  {
+    "app": "cue",
+    "path": "/Applications/Cue.app/Contents/Info.plist",
+    "bytes": 4399,
+    "sha256": "bfb0f382517df4840c6776ecfea2a0acbf1301f48be4a75f8e521b0e8a03f413"
+  },
+  {
+    "app": "cue",
+    "path": "/Applications/Cue.app/Contents/Resources/app.asar",
+    "bytes": 99782552,
+    "sha256": "b982983f59cb3bf2b6f387696619e30d0de2d4a05e63a0b40e7142ec48853ed5"
+  }
+]

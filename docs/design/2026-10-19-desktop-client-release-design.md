@@ -2,6 +2,8 @@
 
 日期：2026-10-19 · 状态：已实施（待真实验收） · 基线：`6ecaf67` · 关联：[ROADMAP.md](../../ROADMAP.md) R5-06、[本机后台服务设计](2026-10-17-local-host-service-design.md)、[AGENTS.md](../../AGENTS.md)
 
+> 2026-10-21 起外壳改为 Electron：本文中与 Tauri 相关的部分（§1 决定 1、§3.2、§5.1 的 `latest.json` 与 minisign、§5.3 第 1、6 步、§6 第 3 步的 `tauri build`）已被 [Electron 外壳设计](2026-10-21-electron-shell-design.md) 取代，其余部分继续有效。
+
 ## 1. 目标
 
 1. **开箱即用的客户端**：从 Release 下载 `.dmg`，拖进“应用程序”打开即可使用；不需要安装 Node、pnpm，也不需要构建。客户端支持应用内升级。
