@@ -13,3 +13,8 @@ export function botFromOpenHash(hash: string): string | undefined {
   const id = hash.slice(OPEN_PREFIX.length);
   return BOT_ID.test(id) ? id : undefined;
 }
+
+/** A link that opens this assistant's chat on this host; the Mac client's `?shell=` marker is left behind. */
+export function botLink(location: Pick<Location, 'origin' | 'pathname'>, botId: string): string {
+  return `${location.origin}${location.pathname}${OPEN_PREFIX}${botId}`;
+}

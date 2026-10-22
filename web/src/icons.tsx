@@ -4,6 +4,8 @@ type Name =
   | 'spark'
   | 'plus'
   | 'archive'
+  | 'pin'
+  | 'hide'
   | 'menu'
   | 'chevron'
   | 'panel'
@@ -37,6 +39,9 @@ const paths: Record<Name, string> = {
   ban: 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16M6.3 6.3l11.4 11.4',
   plus: 'M12 5v14M5 12h14',
   archive: 'M4 8h16v12H4zM3 4h18v4H3zM9 12h6',
+  pin: 'M9 4h6l-1 6 3 3H7l3-3zM12 13v7',
+  hide: 'M3 3l18 18M10.6 6.1A9 9 0 0 1 12 6c5 0 9 6 9 6a15 15 0 0 1-3 3.4'
+    + 'M6.6 6.6C4.3 8.1 3 12 3 12s4 6 9 6a8 8 0 0 0 4-1M9.9 9.9a3 3 0 0 0 4.2 4.2',
   menu: 'M4 6h16M4 12h16M4 18h16',
   chevron: 'm8 10 4 4 4-4',
   panel: 'M4 4h16v16H4zM15 4v16',

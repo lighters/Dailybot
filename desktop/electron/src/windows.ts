@@ -13,6 +13,7 @@ import {
   type WebContents,
   type WebPreferences,
 } from 'electron';
+import { shortcutScript, type ShortcutAction } from '../../../src/contracts/shortcuts';
 import type { ClientAction } from './client-links';
 import { navigationDecision } from './navigation';
 import { openChatScript } from './notifications';
@@ -163,6 +164,12 @@ export class ShellWindows {
   openWebSettings(): void {
     this.showMain();
     if (this.onHostPage()) this.runOnHostPage(OPEN_WEB_SETTINGS);
+  }
+
+  /** A page shortcut chosen from the menu; the startup page has none of these controls. */
+  runShortcut(action: ShortcutAction): void {
+    this.showMain();
+    if (this.onHostPage()) this.runOnHostPage(shortcutScript(action));
   }
 
   openSettings(): void {

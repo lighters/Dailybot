@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { REACTION_EMOJIS } from '../../src/contracts/message-actions';
+import { ConfirmDialog } from './ConfirmDialog';
 import { Icon } from './icons';
 import { useDismiss } from './popover';
 import { copyText, type CopyState } from './TaskArtifacts';
-import { useModal } from './modal';
 
 const COPY_FEEDBACK_MS = 1500;
 const COPY_FEEDBACK: Record<CopyState, string> = { idle: '', copied: '已复制', failed: '复制失败，请长按选中' };
@@ -164,29 +164,6 @@ export function ComposerQuote({ author, content, onCancel }: ComposerQuoteProps)
 
 type RecallDialogProps = { busy: boolean; onConfirm: () => void; onCancel: () => void };
 
-export function RecallDialog({ busy, onConfirm, onCancel }: RecallDialogProps) {
-  const modal = useModal();
-  useEffect(() => {
-    const escape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onCancel();
-    };
-    window.addEventListener('keydown', escape);
-    return () => window.removeEventListener('keydown', escape);
-  }, [onCancel]);
-  return (
-    <div className="modal-backdrop">
-      <section ref={modal} className="recall-dialog" role="alertdialog" aria-modal="true" aria-labelledby="recall-title">
-        <h2 id="recall-title">撤回这条消息？</h2>
-        <ul>
-          {RECALL_POINTS.map(point => <li key={point}>{point}</li>)}
-        </ul>
-        <div className="recall-actions">
-          <button type="button" onClick={onCancel} disabled={busy}>取消</button>
-          <button type="button" className="recall-confirm" onClick={onConfirm} disabled={busy} autoFocus>
-            {busy ? '正在撤回…' : '撤回'}
-          </button>
-        </div>
-      </section>
-    </div>
-  );
+export function RecallDialog(props: RecallDialogProps) {
+  return <ConfirmDialog title="撤回这条消息？" points={RECALL_POINTS} confirmLabel="撤回" busyLabel="正在撤回…" {...props}/>;
 }

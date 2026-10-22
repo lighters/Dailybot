@@ -39,8 +39,8 @@ await d.waitForTimeout(300);
 await d.screenshot({ path: `${out}/skills-bot-desktop-20261021.png` });
 // A plan can name the skill: the form offers it and the row says so.
 await d.click('[aria-label="返回详情"]');
-await d.waitForSelector('button[aria-label="添加例行任务"]');
-await d.click('button[aria-label="添加例行任务"]');
+await d.waitForSelector('button[aria-label="添加计划"]');
+await d.click('button[aria-label="添加计划"]');
 await d.fill('.details-form label:has-text("名称") input', '每日晨报（合成）');
 await d.fill('.details-form label:has-text("任务内容") textarea', '出今天的项目晨报');
 await d.selectOption('.details-form label:has-text("按技能执行") select', { label: '项目晨报（合成）' });

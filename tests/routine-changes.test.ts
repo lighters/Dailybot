@@ -79,7 +79,7 @@ test('the run is told how to report no change, and the plan row says it only rem
   expect(text).toContain('第一行只写“【无变化】”');
   const row = renderToStaticMarkup(createElement(RoutineEntry, {
     routine: { id: 'r', name: '新 issue', prompt: 'x', paused: false, revision: 1, scheduleLabel: '每 60 分钟', notifyOnlyOnChange: true },
-    disabled: false, onToggle() {}, onEdit() {},
+    disabled: false, onToggle() {}, onEdit() {}, onDelete() {},
   }));
   expect(row).toContain('有变化才提醒');
 });
