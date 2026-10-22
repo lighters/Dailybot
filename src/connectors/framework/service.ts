@@ -202,10 +202,10 @@ function exchangeFailure(error: unknown): ConnectorError {
   return connectorFailure('unavailable');
 }
 
-/** Installs, secrets and per-Bot grants for the built-in connector plugins. Secrets never leave this service. */
 // What a resource check can say about one resource; anything else is about the connection.
 const REFUSALS: ReadonlySet<ConnectorErrorKind> = new Set(['forbidden', 'not_found', 'invalid']);
 
+/** Installs, secrets and per-Bot grants for the built-in connector plugins. Secrets never leave this service. */
 export class ConnectorService {
   private plugins: Map<string, AnyConnectorPlugin>;
   private appTokens = new Map<string, { token: string; expiresAt: number }>();
