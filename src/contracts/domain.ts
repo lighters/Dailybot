@@ -110,7 +110,8 @@ export interface TaskRecord {
   routineContext?: { id: string; name: string; prompt: string; revision: number; schedule: RoutineSchedule; paused: boolean }[];
   routineResult?: { action: string; routineId?: string; summary: string };
   proposalIds?: string[];
-  librarySnapshot?: { noteId: string; revision: number; title: string; length: number }[];
+  /** `contentHash` is absent on snapshots frozen before R1-13; those never fall back to the current note. */
+  librarySnapshot?: { noteId: string; revision: number; title: string; length: number; contentHash?: string }[];
   capabilities?: { web: boolean };
   /** Connector repositories this task may read or propose writes to, frozen at admission. */
   connectorGrants?: { connectorId: string; resources: string[] }[];

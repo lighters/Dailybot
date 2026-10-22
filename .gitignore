@@ -495,3 +495,6 @@ outputs/web-research-20261022/*
 !outputs/web-research-20261022/assistant-details-1920.png
 !outputs/web-research-20261022/capabilities-1920.png
 !outputs/web-research-20261022/capabilities-375.png
+!outputs/r1-13-20261022/
+outputs/r1-13-20261022/*
+!outputs/r1-13-20261022/faux-task-tool-results.json

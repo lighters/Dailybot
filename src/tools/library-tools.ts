@@ -4,8 +4,39 @@ import type { TaskService } from '../tasks/service.js';
 import type { ProductStore } from '../storage/product-store.js';
 import { runIdFor, type RunScopeApi } from '../runtime/run-scope.js';
 import { searchLibrary } from '../bots/library-search.js';
-import type { LibraryRevisionRecord } from '../contracts/domain.js';
+import type { LibraryRevisionRecord, TaskRecord } from '../contracts/domain.js';
 import type { LibraryNote } from '../bots/workspace.js';
+import { contentHash } from '../evidence/service.js';
+
+type SnapshotItem = NonNullable<TaskRecord['librarySnapshot']>[number];
+type RevisionUnavailable = { status: 'revision_unavailable'; noteId: string; revision: number };
+type FrozenVersion = { status: 'available'; title: string; content: string } | RevisionUnavailable;
+
+const readUnavailableMessage = (title: string, revision: number): string =>
+  `资料《${title}》v${revision} 的历史版本已不可用，无法读取本任务冻结时的内容；` +
+  '不要用其他版本代替，回答时说明这份资料无法核对。';
+const searchUnavailableMessage = (titles: string[]): string =>
+  `以下资料的历史版本已不可用，本次检索未包含：${titles.join('、')}。不要用其他版本代替，回答时说明这些资料无法核对。`;
+
+/**
+ * The task must see exactly the version frozen at admission. Writing a note at an unchanged revision
+ * overwrites its archive row, so the archive is trusted only when its hash matches too (snapshots from
+ * before R1-13 carry no hash and keep trusting it). The current note stands in for a missing archive only
+ * when both its revision and its content hash match; anything else would pass newer text off under the
+ * old revision label.
+ */
+function frozenVersion(store: ProductStore, item: SnapshotItem): FrozenVersion {
+  const rev = store.get<LibraryRevisionRecord>('bot-library-rev', `${item.noteId}:${item.revision}`);
+  const archived = rev !== undefined && (item.contentHash === undefined || contentHash(rev.content) === item.contentHash);
+  if (rev && archived) return { status: 'available', title: rev.title, content: rev.content };
+  const current = store.get<LibraryNote>('bot-library', item.noteId);
+  const same = current !== undefined
+    && item.contentHash !== undefined
+    && (current.revision ?? 1) === item.revision
+    && contentHash(current.content) === item.contentHash;
+  if (same) return { status: 'available', title: current.title, content: current.content };
+  return { status: 'revision_unavailable', noteId: item.noteId, revision: item.revision };
+}
 
 export function createLibraryTools(options: {
   tasks: TaskService;
@@ -40,34 +71,28 @@ export function createLibraryTools(options: {
         };
       }
 
-      const docs = snapshot.map(item => {
-        const rev = store.get<LibraryRevisionRecord>(
-          'bot-library-rev',
-          `${item.noteId}:${item.revision}`
-        );
-        if (rev) {
-          return {
-            noteId: item.noteId,
-            revision: item.revision,
-            title: rev.title,
-            content: rev.content,
-          };
+      const docs: { noteId: string; revision: number; title: string; content: string }[] = [];
+      const unavailable: RevisionUnavailable[] = [];
+      const unavailableTitles: string[] = [];
+      for (const item of snapshot) {
+        const version = frozenVersion(store, item);
+        if (version.status === 'revision_unavailable') {
+          unavailable.push(version);
+          unavailableTitles.push(`《${item.title}》v${item.revision}`);
+        } else {
+          docs.push({ noteId: item.noteId, revision: item.revision, title: version.title, content: version.content });
         }
-        const current = store.get<LibraryNote>('bot-library', item.noteId);
-        return {
-          noteId: item.noteId,
-          revision: item.revision,
-          title: item.title,
-          content: current?.content ?? '',
-        };
-      });
+      }
 
       const results = searchLibrary(docs, args.query);
+      const output = unavailable.length === 0
+        ? { results }
+        : { results, unavailable, message: searchUnavailableMessage(unavailableTitles) };
       return {
         content: [
           {
             type: 'text' as const,
-            text: JSON.stringify({ results }),
+            text: JSON.stringify(output),
           },
         ],
       };
@@ -114,16 +139,20 @@ export function createLibraryTools(options: {
         };
       }
 
-      const rev = store.get<LibraryRevisionRecord>(
-        'bot-library-rev',
-        `${item.noteId}:${item.revision}`
-      );
-      const current = !rev
-        ? store.get<LibraryNote>('bot-library', item.noteId)
-        : undefined;
+      const version = frozenVersion(store, item);
+      if (version.status === 'revision_unavailable') {
+        return {
+          content: [
+            {
+              type: 'text' as const,
+              text: JSON.stringify({ ...version, message: readUnavailableMessage(item.title, item.revision) }),
+            },
+          ],
+        };
+      }
 
-      const title = rev?.title ?? item.title;
-      const fullContent = rev?.content ?? current?.content ?? '';
+      const title = version.title;
+      const fullContent = version.content;
       const totalLength = fullContent.length;
       const offset = Math.max(0, args.offset ?? 0);
       const len = Math.min(4000, Math.max(1, args.length ?? 4000));
