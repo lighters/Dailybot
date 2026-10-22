@@ -113,6 +113,16 @@ DAILYBOT_E2E_COLOR_SCHEME=dark node scripts/e2e/e2e-sweep.mjs x <临时目录>  
 - `pnpm check --base main`（一次）：通过——代码规则、typecheck、Test Files 212 passed、Tests 2080 passed、构建。
 - 新数据目录的隔离宿主（slow-host，端口 4394，用完已停）：`e2e-ia.mjs`、`e2e-sweep.mjs`（浅色与深色）、`e2e-shortcuts.mjs`、`e2e-dialog-focus.mjs` 退出码都是 0；扫描无横向滚动、小字、文件框或控制台错误；群聊流程同上；确认卡截图重拍，标签仍是“你确认的交办”。受影响的截图（ia-*、sweep-group-*、新建菜单与对话框、深色群聊详情、确认卡）已刷新并看过：合并后左栏、群对话、群聊详情与新建菜单的样子没有变化，“新建助手”一项仍写“⌘N”。
 
+### 第四轮：再次合并 `main`（8a2cfa8）
+
+| 提交 | 内容 |
+| --- | --- |
+| `99fbd61` | 合并 `main`（连接器卡片发送前可改正文、授权标题、企业微信账号资源、邮件触发的计划与 `manage_routine` 的触发器、注册表 `outbound` 标记与 `mailSnapshot` 工具规则、带改写记录的 history）。`web_fetch`、`web_search`、`weather_forecast` 保留群的允许清单并带上 main 的 `outbound`；邮件规则独立，群任务不带邮件；群消息仍没有 history（也不带改写记录）；聊天列表同时去掉冻结群记录与邮件快照。确认接口新增的 `editedText` 只用于发送到外部应用的卡，群里的交办卡不受影响（截图里交办卡没有“修改”） |
+| `570757a` | 与 main 的确认处理一致：卡被拒时把错误留在卡上（重新抛出），群对话无论成败都重新读取，服务端刚标为失败的卡（太长、成员已移出）不会一直显示待确认 |
+
+- `pnpm check --base main`（一次）：通过——代码规则、typecheck、Test Files 218 passed、Tests 2167 passed、构建。
+- 新数据目录的隔离宿主（slow-host，端口 4394，用完已停）：`e2e-ia.mjs`、`e2e-sweep.mjs`（浅色与深色）、`e2e-shortcuts.mjs`、`e2e-dialog-focus.mjs` 退出码都是 0；扫描无横向滚动、小字、文件框或控制台错误；群聊流程同上（第一位“已停止”，研究助手与 Daily 回复）。受影响的截图（ia-*、sweep-group-*、新建菜单与对话框、深色群聊详情、两张确认卡）已重拍并看过，与上一轮一致；确认卡发出的消息标签仍是“你确认的交办”。
+
 ## 三个问题（AGENTS.md「界面改动」）
 
 第二轮截图逐张看过：新建菜单里“新建助手”一项写“⌘N”、按钮本身只写“新建”，不重复入口；确认卡发出的消息与你打的字用不同标签区分（气泡样式相同，靠标签区分，是否另换样式留给用户看图决定）。以下是第一轮的答案，第二轮仍成立。
