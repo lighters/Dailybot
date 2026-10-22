@@ -134,6 +134,10 @@ electron-updater 把 releases/latest 的所有失败都包装成 `ERR_UPDATER_LA
 |---|---|---|---|
 | 9 | Tauri 客户端经迁移桥升级 | ✅ 通过 | 用户在已装的 Tauri 版 0.20261022.0 里“检查更新 → 立即更新”。之后：`/Applications/Dailybot.app` 是 Electron 版 0.20261022.1（可执行文件 `Dailybot`），`Authority=Dailybot Local Signing`，指定要求 `identifier "com.dailybot.desktop" and certificate leaf = H"d711d46e…"`，`codesign --verify --deep --strict` 通过；`com.dailybot.host` 运行应用内的 Node，宿主 0.20261022.1 健康；数据目录仍是 `Dailybot/personal`，其中没有浏览器文件，Chromium 配置在 `Dailybot Client`；`pending-update.json` 已清除、`update-result.json` 已显示并删除；新快照 `pre-0.20261022.1-…`，`previous-app` 为 Tauri 版 0.20261022.0；令牌文件仍为 0600，升级后经 GitHub 的首次检查没有失败；通知客户端已连接、权限 `unknown` |
 
+### 第一次经 GitHub 的 Electron 版之间更新（2026-10-22）
+
+发布 `v0.20261022.2`（菜单栏图标改为 18pt、网址自动链接、PR #20）后，用户在客户端“检查更新 → 立即更新”。之后应用与宿主都是 0.20261022.2，`Authority=Dailybot Local Signing`，深度校验通过；更新记录已清除、结果已显示；新快照 `pre-0.20261022.2-…`，快照只保留最近 3 份（`pre-0.20261021.4-…` 已清理），`previous-app` 为 0.20261022.1；助手与通知客户端正常。这是第 2 项在真实私有 GitHub 源上的复验。
+
 ## 尚未验证
 
 - 第 4 项中 ShipIt 在退出后失败的情形；第 5 项中经过 GitHub 的令牌错误与断网（分类由探针 2 覆盖）。
