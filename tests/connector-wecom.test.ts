@@ -1,0 +1,193 @@
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { ConnectorError, type ConnectorWriteProcess } from '../src/connectors/framework/contract.js';
+import { createConnectorProcess } from '../src/connectors/framework/process.js';
+import { wecomCliPlugin } from '../src/connectors/plugins/wecom/cli.js';
+
+const FAKE_CLI = fileURLToPath(new URL('./fixtures/wecom/fake-wecom-cli.mjs', import.meta.url));
+
+let dir: string;
+
+beforeEach(async () => {
+  dir = await mkdtemp(join(tmpdir(), 'dailybot-wecom-cli-'));
+});
+
+afterEach(async () => {
+  await rm(dir, { recursive: true, force: true });
+});
+
+function program(timeoutMs?: number): ConnectorWriteProcess {
+  const env = { PATH: process.env.PATH ?? '', HOME: dir, WECOM_CLI_CONFIG_DIR: dir };
+  return createConnectorProcess({ command: FAKE_CLI, cwd: dir, env, ...(timeoutMs ? { timeoutMs } : {}) });
+}
+
+async function scenario(value: Record<string, unknown>) {
+  await writeFile(join(dir, 'scenario.json'), JSON.stringify(value));
+}
+
+async function calls(): Promise<{ command: string; body?: Record<string, unknown> }[]> {
+  const text = await readFile(join(dir, 'calls.jsonl'), 'utf8').catch(() => '');
+  return text.trim().split('\n').filter(Boolean).map(line => JSON.parse(line));
+}
+
+const readDoc = () =>
+  readTool('wecom_read_doc').execute({ page: 'page:doc_1' }, { process: program(), repo: 'page:doc_1' }).catch(e => e);
+
+function readTool(name: string) {
+  const tool = wecomCliPlugin.readTools.find(t => t.name === name);
+  if (!tool) throw new Error(`missing ${name}`);
+  return tool;
+}
+
+const sendTool = () => {
+  const [tool] = wecomCliPlugin.writeTools;
+  return tool;
+};
+
+describe('WeCom CLI connector', () => {
+  it('keeps its login in the state directory the framework gives it', () => {
+    expect(wecomCliPlugin.manifest.process.stateEnv).toEqual(['WECOM_CLI_CONFIG_DIR']);
+    expect(wecomCliPlugin.manifest.auth.kind).toBe('local_process');
+  });
+
+  it('an unauthorized CLI is a readable needs-authorization state that says how to scan in', async () => {
+    await scenario({ auth: 'unauthorized' });
+    const error = await wecomCliPlugin.verify(program()).catch(e => e);
+    expect(error).toBeInstanceOf(ConnectorError);
+    expect(error.kind).toBe('needs_reauth');
+    expect(error.message).toContain('wecom-cli auth init');
+    expect((await calls()).map(c => c.command)).toEqual(['auth show']);
+  });
+
+  it('an authorized CLI verifies with the authorized person as the account', async () => {
+    expect(await wecomCliPlugin.verify(program())).toEqual({ login: 'zhangsan', name: '张三' });
+  });
+
+  it('lists recent sessions as chats, the mailbox, and recent online docs and sheets as pages', async () => {
+    const { items, hasMore } = await wecomCliPlugin.listResources(program(), 1);
+    expect(items.map(item => item.id)).toEqual(['chat:wr_group_1', 'chat:zhangsan', 'mailbox:me', 'page:doc_1', 'page:sheet_1']);
+    expect(items[0]).toMatchObject({ name: '项目群（群聊）', private: true });
+    expect(items[3]).toMatchObject({ name: '周报', url: 'https://doc.weixin.qq.com/doc/doc_1' });
+    expect(hasMore).toBe(false);
+  });
+
+  it('reads a granted doc by its docid and keeps the text as data', async () => {
+    const result = await readTool('wecom_read_doc').execute({ page: 'page:doc_1' }, { process: program(), repo: 'page:doc_1' });
+    expect(result.items).toEqual([{ name: '周报', url: 'https://doc.weixin.qq.com/doc/doc_1', content: '本周完成：接入企业微信' }]);
+    expect(result.urls).toEqual(['https://doc.weixin.qq.com/doc/doc_1']);
+    expect((await calls()).at(-1)).toMatchObject({ command: 'doc contents get', body: { docid: 'doc_1', content_type: 'text' } });
+  });
+
+  it('a long doc the CLI wrote to a file is reported as not readable here instead of a local path', async () => {
+    await scenario({ responses: { 'doc contents get': { name: '长文', url: 'u', file_path: '/x/long.md' } } });
+    const result = await readTool('wecom_read_doc').execute({ page: 'page:doc_1' }, { process: program(), repo: 'page:doc_1' });
+    expect(JSON.stringify(result.items)).not.toContain('/x/long.md');
+    expect(JSON.stringify(result.items)).toContain('正文较长');
+    expect(result.truncated).toBe(true);
+  });
+
+  it('a sheet without a named sub-sheet lists its sub-sheets; with one it reads the range as CSV', async () => {
+    const tool = readTool('wecom_read_sheet');
+    const sheets = await tool.execute({ page: 'page:sheet_1' }, { process: program(), repo: 'page:sheet_1' });
+    expect(sheets.items).toEqual([{ sheets: [{ sheet_id: 's1', title: '排期', range: 'A1:C20' }] }]);
+    const cells = await tool.execute({ page: 'page:sheet_1', sheet: 's1', range: 'A1:B2' }, { process: program(), repo: 'page:sheet_1' });
+    expect(cells.items).toEqual([{ csv: '任务,负责人\n接入,张三', range: 'A1:B2' }]);
+    const last = (await calls()).at(-1);
+    expect(last).toMatchObject({ command: 'sheet cells get', body: { docid: 'sheet_1', sheet: 's1', range: 'A1:B2', csv: true } });
+  });
+
+  it('searches mail with the given conditions and reads mails by id', async () => {
+    const search = readTool('wecom_search_mail');
+    const found = await search.execute(
+      { mailbox: 'mailbox:me', keywords: ['周会'], begin_time: '2026-10-15 00:00:00', limit: 5 },
+      { process: program(), repo: 'mailbox:me' }
+    );
+    expect(found.items).toEqual([{ mail_id: 'm1', subject: '周会纪要', send_time: '2026-10-21 10:00:00', sender: '李四 <li@x.com>' }]);
+    expect((await calls()).at(-1)?.body).toEqual({ keywords: ['周会'], begin_time: '2026-10-15 00:00:00', limit: 5 });
+    const read = await readTool('wecom_read_mail').execute(
+      { mailbox: 'mailbox:me', mail_ids: ['m1'] },
+      { process: program(), repo: 'mailbox:me' }
+    );
+    expect(read.items).toEqual([{ subject: '周会纪要', sender: '李四 <li@x.com>', content: '决定：周五发布' }]);
+  });
+
+  it('a mail search with no condition is refused before the CLI runs', async () => {
+    const error = await readTool('wecom_search_mail')
+      .execute({ mailbox: 'mailbox:me' }, { process: program(), repo: 'mailbox:me' })
+      .catch(e => e);
+    expect(error).toMatchObject({ kind: 'invalid' });
+    expect(await calls()).toEqual([]);
+  });
+
+  it('maps the CLI error JSON to readable states without passing its message on', async () => {
+    await scenario({ responses: { 'doc contents get': { error: { type: 'AuthError', code: 853004, message: 'token secret-x' } } } });
+    const auth = await readDoc();
+    expect(auth).toMatchObject({ kind: 'needs_reauth' });
+    expect(auth.message).not.toContain('secret-x');
+
+    await scenario({ responses: { 'doc contents get': { errcode: 851014, errmsg: 'no permission secret-y' } } });
+    const business = await readDoc();
+    expect(business).toMatchObject({ kind: 'invalid' });
+    expect(business.message).toContain('851014');
+    expect(business.message).not.toContain('secret-y');
+
+    await scenario({ responses: { 'doc contents get': { raw: 'not json', exitCode: 0 } } });
+    const garbled = await readDoc();
+    expect(garbled).toMatchObject({ kind: 'unavailable' });
+  });
+
+  it('sends Markdown to a chat it finds again in this run\'s session list', async () => {
+    const tool = sendTool();
+    expect(tool.preview({ chat: 'chat:wr_group_1', text: '明天停会' })).toMatchObject({ target: 'chat:wr_group_1', body: '明天停会' });
+    const context = { process: program(), repo: 'chat:wr_group_1', marker: 'm' };
+    const receipt = await tool.send({ chat: 'chat:wr_group_1', text: '明天停会' }, context);
+    expect(receipt).toEqual({ id: '', url: '' });
+    const sent = (await calls()).filter(c => c.command === 'message aibot send');
+    expect(sent).toEqual([expect.objectContaining({
+      body: { chat_id: 'wr_group_1', msg_type: 'markdown', markdown: { content: '明天停会' } },
+    })]);
+  });
+
+  it('a chat no longer among the recent sessions is a definite failure and nothing is sent', async () => {
+    const error = await sendTool()
+      .send({ chat: 'chat:wr_old', text: '你好' }, { process: program(), repo: 'chat:wr_old', marker: 'm' })
+      .catch(e => e);
+    expect(error).toMatchObject({ kind: 'invalid' });
+    expect((await calls()).map(c => c.command)).toEqual(['message aibot sessions list']);
+  });
+
+  it('a send that hangs after it started is uncertain, and reconcile never claims it was not sent', async () => {
+    await scenario({ responses: { 'message aibot send': { hang: true } } });
+    const error = await sendTool()
+      .send({ chat: 'chat:wr_group_1', text: '你好' }, { process: program(1500), repo: 'chat:wr_group_1', marker: 'm' })
+      .catch(e => e);
+    expect(error).toMatchObject({ kind: 'uncertain' });
+    const found = await sendTool().reconcile(
+      { chat: 'chat:wr_group_1', text: '你好' },
+      { process: program(), repo: 'chat:wr_group_1', marker: 'm', since: new Date().toISOString() }
+    );
+    expect(found).toBeUndefined();
+    expect((await calls()).filter(c => c.command === 'message aibot send')).toHaveLength(1);
+  });
+
+  it('a send the WeCom backend refused with an errcode is a definite failure', async () => {
+    await scenario({ responses: { 'message aibot send': { errcode: 40_058, errmsg: 'invalid chat' } } });
+    const error = await sendTool()
+      .send({ chat: 'chat:wr_group_1', text: '你好' }, { process: program(), repo: 'chat:wr_group_1', marker: 'm' })
+      .catch(e => e);
+    expect(error).toMatchObject({ kind: 'invalid' });
+    expect(error.message).toContain('40058');
+  });
+
+  it('a send refused with an error JSON after it started is uncertain too, never retried', async () => {
+    await scenario({ responses: { 'message aibot send': { error: { type: 'TransportError', code: 893101, message: 'reset' } } } });
+    const error = await sendTool()
+      .send({ chat: 'chat:wr_group_1', text: '你好' }, { process: program(), repo: 'chat:wr_group_1', marker: 'm' })
+      .catch(e => e);
+    expect(error).toMatchObject({ kind: 'uncertain' });
+    expect((await calls()).filter(c => c.command === 'message aibot send')).toHaveLength(1);
+  });
+});
