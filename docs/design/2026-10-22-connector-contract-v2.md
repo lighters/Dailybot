@@ -16,7 +16,7 @@ resource.kind: 'repository' | 'chat' | 'page' | 'mailbox'   // 工具参数名 =
 
 | transport | 清单 | 插件拿到的客户端 | 写入 |
 | --- | --- | --- | --- |
-| 省略（HTTPS） | `apiBase` + `TokenAuth` 或 `AppCredentialsAuth` | `ConnectorHttp` / `ConnectorWriteHttp`（v1 不变） | 有 |
+| 省略（HTTPS） | `apiBase` + `TokenAuth` 或 `AppCredentialsAuth`，可选 `headers`（固定请求头） | `ConnectorHttp`（`getJson`、只读的 `postJson`）/ `ConnectorWriteHttp`（另有 `sendJson`） | 有 |
 | `'imap'` | `auth`（kind `token`，tokenField 为密码）+ `imap: { hostField, portField, userField }` | `ConnectorImap.command(parts)` | 无 |
 | `'process'` | `auth`（kind `local_process`）+ `process: { command, commandField?, stateEnv }` | `ConnectorProcess.run / callMcpTool`，写入另有 `runOnce / callMcpToolOnce` | 有 |
 
@@ -47,13 +47,15 @@ resource.kind: 'repository' | 'chat' | 'page' | 'mailbox'   // 工具参数名 =
 - 问候是 `PREAUTH`（服务器未经 LOGIN 就认定了身份）时直接拒绝、不发送 LOGIN：无法确认是用户填写的账号。
 - 错误：LOGIN 被拒 → `needs_reauth`（消息不含密码）；其他 NO/BAD → `invalid`；连接失败、超时（15 秒/命令）、单条响应超过 1 MiB、取消 → `unavailable`。
 
+清单的 `headers` 是服务要求每个请求都带的固定值（例如 Notion 的 `Notion-Version`），只能写在代码里的清单中；`authorization`、`content-type`、`accept`、`host` 不能设置，创建客户端时就拒绝。`postJson` 用于服务只提供 POST 形式的查询（Notion 的搜索与数据源查询）：它不改动任何东西，失败一律是 `unavailable`，不会是 `uncertain`；遇到 401 与 `getJson` 一样换新令牌重试一次。读工具和 `listResources` 拿到的客户端只有这两个方法，写入仍只走 `sendJson`。
+
 ## C1–C4 各用哪些
 
 | 项 | 用到的合同 |
 | --- | --- |
 | C1 飞书 | HTTPS + `app_credentials`（`exchange` 调 tenant_access_token 接口）；资源 `chat`（群）和 `page`（云文档），工具用 `resource` 区分，id 写成 `chat:…`、`page:…`；写入沿用 v1 确认卡 + marker 核对 |
 | C2 企业微信 | `transport: 'process'` + `local_process`；企微 CLI 用 `run`/`runOnce`，dayuan-lite 用 `callMcpTool`（若有 MCP 写入用 `callMcpToolOnce`）；`stateEnv` 设 `DAYUAN_STATE_DIR` 等；资源 `chat` 及 CLI 需要的种类 |
-| C3 Notion | HTTPS + `token`（Internal integration token），资源 `page`；写入沿用 v1 |
+| C3 Notion | HTTPS + `token`（Internal integration token），`headers` 带 `Notion-Version`，搜索与数据源查询用 `postJson`；资源 `page`；写入沿用 v1 |
 | C4 IMAP | `transport: 'imap'`，资源 `mailbox`（文件夹），只读 |
 
 ## 有意不做

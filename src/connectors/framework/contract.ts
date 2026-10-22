@@ -87,6 +87,8 @@ export interface ConnectorManifest extends ManifestBase {
   /** https only; every request path is resolved against it. */
   apiBase: string;
   auth: TokenAuth | AppCredentialsAuth;
+  /** Fixed headers the service requires on every request (e.g. Notion-Version); never auth, body type or host. */
+  headers?: Readonly<Record<string, string>>;
 }
 
 /** A mail server reached over IMAP with implicit TLS; host, port and user come from the install form. */
@@ -144,6 +146,8 @@ export type QueryValue = string | number | boolean | undefined;
 export interface ConnectorHttp {
   /** GET a path under the manifest's apiBase and return the parsed JSON body. */
   getJson(path: string, query?: Record<string, QueryValue>): Promise<unknown>;
+  /** A query the service only offers as POST (e.g. a search); it changes nothing, so failures are never uncertain. */
+  postJson(path: string, body: Record<string, unknown>): Promise<unknown>;
 }
 
 export interface ConnectorWriteHttp extends ConnectorHttp {
