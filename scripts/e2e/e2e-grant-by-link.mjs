@@ -17,6 +17,9 @@ const REFUSED = [
   '飞书拒绝了：应用打不开这篇文档。请在文档右上角“…→ 更多 → 添加文档应用”里加入本应用，',
   '并确认应用已开通 docx:document:readonly',
 ].join('');
+const CHECK_DELAY_MS = 800;
+// Under the phone breakpoint a smaller field makes iOS Safari zoom the page on focus.
+const PHONE_INPUT_PX = '16px';
 const LISTED = [
   { id: 'chat:oc_1', name: '群 · 周会群', private: true, url: '' },
   { id: 'page:doxcnRootRootRootRootRootRo', name: '文档 · 应用云空间里的周报', private: true, url: '' },
@@ -45,6 +48,8 @@ async function stub(page, checks) {
     const { input } = route.request().postDataJSON();
     checks.push(input);
     if (input.trim() === GOOD) {
+      // Slow enough to see the busy state: 检查中… and 保存 disabled.
+      await new Promise(resolve => setTimeout(resolve, CHECK_DELAY_MS));
       await route.fulfill({ json: { resource: { id: `page:${DOC}`, name: '文档 · 共享来的周报', private: true, url: GOOD } } });
     } else {
       await route.fulfill({ status: 400, json: { error: REFUSED } });
@@ -71,22 +76,36 @@ for (const [name, viewport] of VIEWPORTS) {
   await input.waitFor();
   const run = { name, viewport, errors, checks };
   if ((await picker.count()) !== 1) fail(name, 'one-picker', await picker.count());
+  run.inputFontSize = await input.evaluate(node => getComputedStyle(node).fontSize);
+  if (name === 'phone' && run.inputFontSize !== PHONE_INPUT_PX) fail(name, 'phone-input-16px', run.inputFontSize);
   await picker.scrollIntoViewIfNeeded();
   await page.screenshot({ path: join(outDir, `grant-by-link-picker-${name}.png`) });
 
   // A link the app cannot open: the reason is shown under the input and the input keeps what was pasted.
   await input.fill(BAD);
-  await picker.getByRole('button', { name: '添加', exact: true }).click();
+  await picker.getByRole('button', { name: '加入列表' }).click();
   const alert = page.locator('.connector-picker [role="alert"]');
   await alert.waitFor();
-  run.refused = { alert: (await alert.innerText()).trim(), kept: await input.inputValue() };
+  run.refused = {
+    alert: (await alert.innerText()).trim(),
+    kept: await input.inputValue(),
+    describedBy: (await input.getAttribute('aria-describedby')) === (await alert.getAttribute('id')),
+  };
+  if (!run.refused.describedBy) fail(name, 'error-described-by', run.refused);
   if (!run.refused.alert.includes('添加文档应用')) fail(name, 'refusal-shown', run.refused.alert);
   if (run.refused.kept !== BAD) fail(name, 'input-kept-on-failure', run.refused.kept);
   await page.screenshot({ path: join(outDir, `grant-by-link-refused-${name}.png`) });
 
   // A link it can open: listed first and ticked, the input cleared, the error gone, nothing saved yet.
   await input.fill(`  ${GOOD} `);
-  await picker.getByRole('button', { name: '添加', exact: true }).click();
+  run.errorClearedOnEdit = (await alert.count()) === 0;
+  if (!run.errorClearedOnEdit) fail(name, 'error-cleared-on-edit', true);
+  await picker.getByRole('button', { name: '加入列表' }).click();
+  const busy = picker.getByRole('button', { name: '检查中…' });
+  await busy.waitFor();
+  run.busy = { disabled: await busy.isDisabled(), saveDisabled: await picker.getByRole('button', { name: '保存' }).isDisabled() };
+  if (!run.busy.disabled || !run.busy.saveDisabled) fail(name, 'busy-while-checking', run.busy);
+  await page.screenshot({ path: join(outDir, `grant-by-link-checking-${name}.png`) });
   const added = page.getByRole('checkbox', { name: '文档 · 共享来的周报' });
   await added.waitFor();
   run.added = {

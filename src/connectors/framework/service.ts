@@ -144,6 +144,8 @@ function exchangeFailure(error: unknown): ConnectorError {
 export class ConnectorService {
   private plugins: Map<string, AnyConnectorPlugin>;
   private appTokens = new Map<string, { token: string; expiresAt: number }>();
+  /** Connectors with a grant save still checking, so repeated saves cannot pile up requests to the service. */
+  private checking = new Set<string>();
   private now: () => number;
 
   constructor(
@@ -442,23 +444,35 @@ export class ConnectorService {
     const { name, resource: kind } = plugin.manifest;
     if (!plugin.checkResource) throw new AppError(`${name}的${kind.label}只能从列表里选择`, 409);
     const connection = await this.connection(id).catch(toAppError);
-    const resource = await this.checked(plugin, connection, text);
-    if (!resource) throw new AppError(`令牌访问不到：${text}`);
+    const resource = await connection.checkResource(text).catch(error => this.fail(id, error));
+    // The pasted text may hold a share token or other query values, so the refusal does not repeat it.
+    if (!resource || !qualified(plugin, resource.id)) {
+      throw new AppError(`访问不到这个${kind.label}：链接或 ID 不对，或这个连接没有权限`);
+    }
     return resource;
   }
 
-  private async checked(
+  /** The ids the plugin's check does not resolve to exactly themselves; only an expired login stops the whole save. */
+  private async unopened(
     plugin: AnyConnectorPlugin,
     connection: ConnectorConnection,
-    input: string
-  ): Promise<ConnectorResource | undefined> {
-    const resource = await connection.checkResource(input).catch(error => this.fail(plugin.manifest.id, error));
-    return resource && qualified(plugin, resource.id) ? resource : undefined;
+    ids: readonly string[]
+  ): Promise<string[]> {
+    const refused: string[] = [];
+    for (const resource of ids) {
+      const found = await connection.checkResource(resource).catch(error => {
+        if (error instanceof ConnectorError && error.kind !== 'needs_reauth') return undefined;
+        return this.fail(plugin.manifest.id, error);
+      });
+      if (found?.id !== resource || !qualified(plugin, found.id)) refused.push(resource);
+    }
+    return refused;
   }
 
   /**
    * Only resources the connection can actually see may be granted; an empty list revokes access. An id the list
-   * does not show is granted only when the plugin's check resolves it to exactly that id.
+   * does not show is granted only when the plugin's check resolves it to exactly that id; ids this Bot already has
+   * are not checked again.
    */
   async setGrant(botId: string, id: string, resources: readonly string[]): Promise<string[]> {
     const plugin = this.plugin(id);
@@ -469,23 +483,34 @@ export class ConnectorService {
       throw new AppError(`${plugin.manifest.resource.label}应以 ${kinds.map(kind => `${kind}:`).join('、')} 开头`);
     }
     if (wanted.length) {
-      const connection = await this.connection(id).catch(toAppError);
-      const missing = new Set(wanted);
-      for (let page = 1; page <= GRANT_CHECK_PAGES && missing.size; page++) {
-        const result = await connection.listResources(page).catch(error => this.fail(id, error));
-        for (const item of result.items) missing.delete(item.id);
-        if (!result.hasMore) break;
+      if (this.checking.has(id)) throw new AppError('上一次保存正在检查，请稍候再试', 409);
+      this.checking.add(id);
+      try {
+        await this.assertOpenable(plugin, botId, wanted);
+      } finally {
+        this.checking.delete(id);
       }
-      if (plugin.checkResource) {
-        for (const resource of [...missing]) {
-          if ((await this.checked(plugin, connection, resource))?.id === resource) missing.delete(resource);
-        }
-      }
-      if (missing.size) throw new AppError(`令牌访问不到：${[...missing].join('、')}`);
     }
     const grant: ConnectorGrant = { botId, connectorId: id, resources: wanted, updatedAt: new Date().toISOString() };
     this.store.put(CONNECTOR_GRANT, grantId(botId, id), grant);
     return wanted;
+  }
+
+  private async assertOpenable(plugin: AnyConnectorPlugin, botId: string, wanted: readonly string[]): Promise<void> {
+    const id = plugin.manifest.id;
+    const connection = await this.connection(id).catch(toAppError);
+    const missing = new Set(wanted);
+    for (let page = 1; page <= GRANT_CHECK_PAGES && missing.size; page++) {
+      const result = await connection.listResources(page).catch(error => this.fail(id, error));
+      for (const item of result.items) missing.delete(item.id);
+      if (!result.hasMore) break;
+    }
+    let refused = [...missing];
+    if (plugin.checkResource) {
+      const granted = new Set(this.grant(botId, id));
+      refused = await this.unopened(plugin, connection, refused.filter(resource => !granted.has(resource)));
+    }
+    if (refused.length) throw new AppError(`令牌访问不到：${refused.join('、')}`);
   }
 
   /** A 401 at any point means the saved token no longer works: record it so nothing keeps using it. */

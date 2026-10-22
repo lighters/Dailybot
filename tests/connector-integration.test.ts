@@ -349,7 +349,7 @@ describe('connectors end to end', () => {
     expect(found.statusCode, found.body).toBe(200);
     expect(found.json()).toEqual({ resource: expect.objectContaining({ id: 'acme/hidden', name: 'acme/hidden' }) });
     const missing = await check('https://demo.test/acme/secret');
-    expect([missing.statusCode, missing.json().error]).toEqual([400, '令牌访问不到：https://demo.test/acme/secret']);
+    expect([missing.statusCode, missing.json().error]).toEqual([400, '访问不到这个仓库：链接或 ID 不对，或这个连接没有权限']);
     expect((await check('x'.repeat(RESOURCE_INPUT_CHARACTERS + 1))).statusCode).toBe(400);
     const grant = await server.inject({
       method: 'PUT', url: `/api/bots/${main.botId}/connectors/demo`, payload: { resources: ['acme/widgets', 'acme/hidden'] },

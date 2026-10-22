@@ -66,7 +66,7 @@ describe('bot connector grants', () => {
     expect(html.match(/class="connector-picker"/gu)).toHaveLength(1);
     expect(html).toContain('aria-label="粘贴仓库的链接或 ID"');
     expect(html).toContain('placeholder="粘贴链接或 ID"');
-    expect(html).toContain('>添加</button>');
+    expect(html).toContain('>加入列表</button>');
     expect(html).toContain('>保存</button>');
   });
 });

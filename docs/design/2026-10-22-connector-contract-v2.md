@@ -57,9 +57,10 @@ resource.kind: 'repository' | 'chat' | 'page' | 'mailbox'   // 工具参数名 =
 
 - 输入是用户粘贴的链接或 ID（去掉首尾空白，最长 `RESOURCE_INPUT_CHARACTERS` = 500 字，超出在发请求前拒绝）。插件拿到与读工具相同的只读客户端，必须用一次读取证明这个连接现在打得开它，返回 `ConnectorResource`；不是它的资源或不存在时返回 `undefined`；服务拒绝且能说清原因时可抛出带可读原因的 `ConnectorError`。
 - 返回的 `id` 就是要授权的规范 id，与列表里的 id 同一规则：多类资源的插件必须是 `<kind>:<id>`，不带种类的结果按“访问不到”处理。
-- 设置里的选择框（助手详情 → 连接 → 选择…）多一行“粘贴链接或 ID”与“添加”。宿主接口 `POST /api/connectors/:id/resources/check`（`{ input }`，只读，用 POST 是为了不把链接放进 URL 和日志）先检查，通过后这一项加进列表并勾选，仍要点“保存”才授权。与列出资源、保存授权一样不限本机：它不涉及令牌。
-- 保存授权（`setGrant`）对列表里找不到的 id 再调一次 `checkResource`，只有解析结果的 id 与它完全相同才授权；所以存下的永远是规范 id，粘贴的链接本身不会进授权表，检查之后被撤走访问的资源在保存时也会被拒。没有实现 `checkResource` 的插件行为不变（检查接口返回“只能从列表里选择”，409）。
-- 飞书：`https://*.feishu.cn/docx/<27 位 id>` 链接、`page:<id>` 或裸 id 用 `GET /docx/v1/documents/:id` 证明能读，得到 `page:<id>`；`oc_…` 或 `chat:oc_…` 用 `GET /im/v1/chats/:id` 证明机器人在群里，得到 `chat:oc_…`。其他域名、`http:`、知识库（`/wiki/`）链接和格式不对的 id 不发请求，直接是 `undefined`；不存在是 `undefined`；被拒时说明要“添加文档应用”或把机器人拉进群。
+- 设置里的选择框（助手详情 → 连接 → 选择…）多一行“粘贴链接或 ID”与“加入列表”。宿主接口 `POST /api/connectors/:id/resources/check`（`{ input }`，只读，用 POST 是为了不把链接放进 URL 和日志）先检查，通过后这一项加进列表并勾选，仍要点“保存”才授权。与列出资源、保存授权一样不限本机：它不涉及令牌。
+- 检查失败的原因不回显粘贴的原文（它可能带分享令牌或查询参数），只写“访问不到这个…：链接或 ID 不对，或这个连接没有权限”，或插件给出的可读原因。
+- 保存授权（`setGrant`）对列表里找不到、且这个助手还没有授权的 id 再调一次 `checkResource`，只有解析结果的 id 与它完全相同才授权；所以存下的永远是规范 id，粘贴的链接本身不会进授权表，新加入的资源在检查之后被撤走访问时保存会被拒（已授权的不重复检查，读取时仍以服务的实际答复为准）。一个 id 被拒不会中断其余检查，报错一次列出所有打不开的 id；只有登录失效（`needs_reauth`）会立即停止。同一个连接器同一时间只有一次保存在检查，第二次返回 409“上一次保存正在检查”。没有实现 `checkResource` 的插件行为不变（检查接口返回“只能从列表里选择”，409）。
+- 飞书：`https://*.feishu.cn/docx/<27 位 id>` 链接、`page:<id>` 或裸 id 用 `GET /docx/v1/documents/:id` 证明能读，得到 `page:<id>`；`oc_…` 或 `chat:oc_…` 用 `GET /im/v1/chats/:id` 证明机器人在群里，得到 `chat:oc_…`。其他域名（包括 `acme.feishu.cn.evil.com` 这类仿冒域名）、带用户名或密码的链接、`http:`、知识库（`/wiki/`）链接和格式不对的 id 不发请求，直接是 `undefined`；国际版 Lark（`larksuite.com`）的链接还不认；不存在是 `undefined`；被拒时说明要“添加文档应用”或把机器人拉进群。
 
 ## C1–C4 各用哪些
 

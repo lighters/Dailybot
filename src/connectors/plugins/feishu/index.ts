@@ -85,7 +85,9 @@ function pasted(input: string): Pasted | undefined {
     if (!URL.canParse(input)) return undefined;
     const url = new URL(input);
     const token = DOCX_PATH.exec(url.pathname)?.[1];
-    if (url.protocol !== 'https:' || !FEISHU_HOST.test(url.hostname) || !token) return undefined;
+    // A link with a user name or password is not one Feishu's share button produces.
+    const plain = url.protocol === 'https:' && !url.username && !url.password;
+    if (!plain || !FEISHU_HOST.test(url.hostname) || !token) return undefined;
     return { id: `${PAGE_PREFIX}${token}`, url: `https://${url.hostname}/docx/${token}` };
   }
   const qualified = input.startsWith(CHAT_PREFIX) || input.startsWith(PAGE_PREFIX);

@@ -287,7 +287,10 @@ describe('connector contract v2 · grant by link or id', () => {
   it('refuses what the connection cannot open, and saves nothing', async () => {
     const connectors = open(linkPlugin);
     await connectors.install('app', { app_id: 'cli_1', app_secret: APP_SECRET });
-    await expect(connectors.checkResource('app', 'oc_9')).rejects.toThrow('令牌访问不到：oc_9');
+    // The pasted text may carry a share token in its query, so the refusal never repeats it.
+    const pasted = 'https://open.app.test/chat/oc_9?share_token=s3cret';
+    await expect(connectors.checkResource('app', pasted)).rejects.toThrow('访问不到这个群');
+    await expect(connectors.checkResource('app', pasted)).rejects.not.toThrow('s3cret');
     await expect(connectors.setGrant('bot-1', 'app', ['oc_1', 'oc_9'])).rejects.toThrow('令牌访问不到：oc_9');
     expect(connectors.grant('bot-1', 'app')).toEqual([]);
     await expect(connectors.checkResource('app', ' ')).rejects.toThrow('请粘贴链接或 ID');
@@ -306,10 +309,52 @@ describe('connector contract v2 · grant by link or id', () => {
       ['page:9', '9'].includes(input) ? { id: input, name: '共享来的文档', private: true, url: '' } : undefined };
     const connectors = new ConnectorService(store, secrets, [checked], fetch, { stateDir: join(dir, 'connector-state') });
     await connectors.install('local', {});
-    await expect(connectors.checkResource('local', '9')).rejects.toThrow('令牌访问不到：9');
+    await expect(connectors.checkResource('local', '9')).rejects.toThrow('访问不到这个群');
     await expect(connectors.setGrant('bot-1', 'local', ['9'])).rejects.toThrow('chat:、page:');
     expect(await connectors.checkResource('local', 'page:9')).toMatchObject({ id: 'page:9' });
     expect(await connectors.setGrant('bot-1', 'local', ['chat:1', 'page:9'])).toEqual(['chat:1', 'page:9']);
+  });
+
+  it('saving checks only ids it has not granted yet, and names every one it cannot open', async () => {
+    const asked: string[] = [];
+    const counting: ConnectorPlugin = {
+      ...appPlugin,
+      checkResource: async (_http, input) => {
+        asked.push(input);
+        if (input === 'oc_x') throw new ConnectorError('forbidden', '机器人不在这个群里');
+        return input === 'oc_2' ? SHARED : undefined;
+      },
+    };
+    const connectors = open(counting);
+    await connectors.install('app', { app_id: 'cli_1', app_secret: APP_SECRET });
+    await connectors.setGrant('bot-1', 'app', ['oc_2']);
+    expect(asked).toEqual(['oc_2']);
+    expect(await connectors.setGrant('bot-1', 'app', ['oc_2', 'oc_1'])).toEqual(['oc_2', 'oc_1']);
+    expect(asked).toEqual(['oc_2']);
+    // One refusal does not hide the others: every id that cannot be opened is listed, and nothing is saved.
+    await expect(connectors.setGrant('bot-1', 'app', ['oc_2', 'oc_x', 'oc_9'])).rejects.toThrow('令牌访问不到：oc_x、oc_9');
+    expect(connectors.grant('bot-1', 'app')).toEqual(['oc_2', 'oc_1']);
+  });
+
+  it('refuses a second save for the same connection while one is still checking', async () => {
+    let release = () => {};
+    const gate = new Promise<void>(resolve => {
+      release = resolve;
+    });
+    const slow: ConnectorPlugin = {
+      ...appPlugin,
+      checkResource: async (_http, input) => {
+        await gate;
+        return input === 'oc_2' ? SHARED : undefined;
+      },
+    };
+    const connectors = open(slow);
+    await connectors.install('app', { app_id: 'cli_1', app_secret: APP_SECRET });
+    const first = connectors.setGrant('bot-1', 'app', ['oc_2']);
+    await expect(connectors.setGrant('bot-2', 'app', ['oc_2'])).rejects.toThrow('正在检查');
+    release();
+    expect(await first).toEqual(['oc_2']);
+    expect(await connectors.setGrant('bot-2', 'app', ['oc_1'])).toEqual(['oc_1']);
   });
 });
 

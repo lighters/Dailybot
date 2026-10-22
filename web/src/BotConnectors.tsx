@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useId, useState } from 'react';
 import { RESOURCE_INPUT_CHARACTERS, type ConnectorResource } from '../../src/connectors/framework/contract';
 import type { ConnectorCatalogEntry } from '../../src/connectors/framework/service';
 import { api } from './api';
@@ -26,6 +26,7 @@ export function ResourcePicker({ botId, entry, granted, onSaved, onCancel }: {
   const [pasted, setPasted] = useState('');
   const [checking, setChecking] = useState(false);
   const [pasteError, setPasteError] = useState('');
+  const pasteErrorId = useId();
 
   const load = useCallback(async (next: number) => {
     setBusy(true);
@@ -109,15 +110,23 @@ export function ResourcePicker({ botId, entry, granted, onSaved, onCancel }: {
           placeholder="粘贴链接或 ID"
           value={pasted}
           maxLength={RESOURCE_INPUT_CHARACTERS}
-          onChange={event => setPasted(event.target.value)}
+          aria-describedby={pasteError ? pasteErrorId : undefined}
+          onChange={event => {
+            setPasted(event.target.value);
+            setPasteError('');
+          }}
         />
-        <button type="submit" className="settings-button" disabled={checking || !pasted.trim()}>添加</button>
+        <button type="submit" className="settings-button" disabled={checking || !pasted.trim()}>
+          {checking ? '检查中…' : '加入列表'}
+        </button>
       </form>
-      {pasteError && <p className="error" role="alert">{pasteError}</p>}
+      {pasteError && <p className="error" id={pasteErrorId} role="alert">{pasteError}</p>}
       {error && <p className="error" role="alert">{error}</p>}
       <div className="connector-form-actions">
         <button type="button" className="settings-button" onClick={onCancel}>取消</button>
-        <button type="button" className="settings-button primary" disabled={busy} onClick={() => void save()}>保存</button>
+        <button type="button" className="settings-button primary" disabled={busy || checking} onClick={() => void save()}>
+          保存
+        </button>
       </div>
     </div>
   );
