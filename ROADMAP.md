@@ -14,7 +14,7 @@
 
 | 对照能力 | Dailybot 当前状态 | 实际范围及证据 |
 |---|---|---|
-| 按需创建 Bot、独立聊天 | 已验证 | 表单与主助手自然语言创建，职责/角色版本、置顶/归档；[基础验收](docs/operations/foundation-acceptance.md)。 |
+| 按需创建 Bot、独立聊天 | 已验证 | 表单与主助手自然语言创建，职责/角色版本、置顶/归档；[基础验收](docs/operations/foundation-acceptance.md)。左栏头像右键菜单（置顶、复制链接、隐藏、确认后归档；分支 `feat/avatar-menu`，待审阅，[验收](docs/operations/avatar-menu-acceptance-20261022.md)）。 |
 | 自然语言 Routine | 已验证，中文句式有限 | 创建/修改/暂停/恢复/软删除；上海时区、每日/工作日/每周/多时间点/间隔/一次性；[Routine 验收](docs/operations/routine-budget-acceptance.md)。工具准入依赖中文关键词规则，换种说法或英文可能不触发，见下方代码分析。 |
 | 到点执行与恢复 | 已验证 | 运行中的单宿主自动调度、错过周期合并补跑、结果回传与稳定身份；[执行验收](docs/operations/routine-execution-acceptance.md)。从成果创建的计划绑定该成果与冻结/最新资料，执行不读之后的聊天；[来源绑定验收](docs/operations/issue6-routine-source-acceptance.md)（Faux）。不具备关闭宿主后持续运行能力。 |
 | Library 与成果 | 已验证 | UTF-8 文本导入、PDF/DOCX 文档导入（提取文字、保留原文件、可见截断）、版本编辑、冻结快照、原文与回复 Markdown 下载、跨助手成果面板与成果版本链（继续修改）；[最近验收](docs/operations/grokbot-iteration-acceptance.md)。任务只注入最近 6 条、每条 2000 字；没有检索、按页引用、扫描件 OCR、本次附件选择或完整来源核验流程；[文档导入验收](docs/operations/issue5-documents-acceptance.md)（Faux）。 |

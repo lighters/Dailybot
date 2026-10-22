@@ -3,13 +3,18 @@ import { useRef, useState } from 'react';
 import { api } from './api';
 import type { BotDefinition } from '../../src/contracts/domain';
 import { useModal } from './modal';
+import { railMenuItems, type RailAction } from './bot-list';
 export function BotProfile({
   bot,
   onUpdated,
+  onAction,
   onClose,
 }: {
   bot: BotDefinition;
   onUpdated: (bot: BotDefinition) => void;
+  /** Pin, hide and archive go through the rail menu's action, so both places ask and land the same way; a failure
+   * comes back here, since this dialog covers the banner above the composer. */
+  onAction: (bot: BotDefinition, action: Exclude<RailAction, 'copy-link'>, report: (message: string) => void) => void;
   onClose: () => void;
 }) {
   const [name, setName] = useState(bot.name);
@@ -30,17 +35,7 @@ export function BotProfile({
             'PATCH',
           ),
         );
-      else if (action === 'duplicate')
-        onUpdated((await api<{ bot: BotDefinition }>(`/api/bots/${bot.botId}/duplicate`, { requestId: copyId.current })).bot);
-      else if (action === 'hide' || action === 'pin')
-        onUpdated(
-          await api<BotDefinition>(
-            `/api/bots/${bot.botId}`,
-            { expectedProfileVersion: bot.profileVersion, patch: action === 'hide' ? { hidden: !bot.hidden } : { pinned: !bot.pinned } },
-            'PATCH',
-          ),
-        );
-      else onUpdated(await api<BotDefinition>(`/api/bots/${bot.botId}/${action}`, {}));
+      else onUpdated((await api<{ bot: BotDefinition }>(`/api/bots/${bot.botId}/duplicate`, { requestId: copyId.current })).bot);
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -103,26 +98,21 @@ export function BotProfile({
         </form>
         <div className="profile-actions">
           <button disabled={busy} onClick={() => void mutate('duplicate')}>
-            复制 Bot
+            复制助手
           </button>
-          {bot.status === 'active' && (
-            <>
-              <button disabled={busy} onClick={() => void mutate('pin')}>
-                {bot.pinned ? '取消置顶' : '置顶'}
-              </button>
-              <button disabled={busy} onClick={() => void mutate('hide')}>
-                {bot.hidden ? '显示 Bot' : '隐藏 Bot'}
-              </button>
-            </>
-          )}
-          {!bot.isMain && (
+          {railMenuItems(bot, false).map(({ action, label, danger }) => action !== 'copy-link' && (
             <button
-              disabled={busy || bot.status === 'archiving'}
-              onClick={() => void mutate(bot.status === 'archived' ? 'restore' : 'archive')}
+              key={action}
+              className={danger ? 'profile-danger' : undefined}
+              disabled={busy}
+              onClick={() => {
+                setError('');
+                onAction(bot, action, setError);
+              }}
             >
-              {bot.status === 'archived' ? '恢复 Bot' : '归档 Bot'}
+              {label}
             </button>
-          )}
+          ))}
         </div>
         <p className="small muted">隐藏仅调整列表；归档会停止接收新任务并取消当前执行。聊天记录保留。</p>
       </section>

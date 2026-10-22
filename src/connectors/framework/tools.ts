@@ -19,7 +19,7 @@ import type { ConnectorService } from './service.js';
 
 /** One request rarely needs more; a model looping on writes stops here instead of flooding the chat with cards. */
 const MAX_PENDING_WRITES = 3;
-const NOT_GRANTED = '这个仓库没有授权给当前助手；请在助手详情 → 能力里选择仓库';
+const notGranted = (label: string): string => `这个${label}没有授权给当前助手；请在助手详情 → 能力里选择${label}`;
 
 function reply(value: unknown, isError = false) {
   return { content: [{ type: 'text' as const, text: JSON.stringify(value) }], isError };
@@ -69,7 +69,7 @@ export function createConnectorTools(options: {
         execute: async (args, api, ctx) => {
           const task = tasks.get(await runIdFor(api as RunScopeApi, ctx));
           const repo = grantedRepo(task, connectors, plugin, tool, args);
-          if (!repo) return reply({ error: NOT_GRANTED }, true);
+          if (!repo) return reply({ error: notGranted(plugin.manifest.resource.label) }, true);
           try {
             const result = await connectors.read(connectorId, tool.name, args, repo, ctx.abortSignal);
             return reply({ connector: plugin.manifest.name, repo, ...result });
@@ -96,7 +96,7 @@ export function createConnectorTools(options: {
           const decision = decideAction('connector.write', task.prompt, asString(instruction));
           if (decision.kind === 'reject') return reply({ rejected: true, reason: decision.reason });
           const repo = grantedRepo(task, connectors, plugin, tool, rest);
-          if (!repo) return reply({ rejected: true, reason: NOT_GRANTED });
+          if (!repo) return reply({ rejected: true, reason: notGranted(plugin.manifest.resource.label) });
           const preview = tool.preview(rest);
           const summary = `${plugin.manifest.name} · ${preview.target}：${preview.title}`;
           const cardArgs = { connectorId, tool: tool.name, repo, args: rest, preview };

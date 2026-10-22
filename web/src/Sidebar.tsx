@@ -1,12 +1,17 @@
-import { Fragment, useState } from 'react';
+import {
+  Fragment, useCallback, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent, type RefObject,
+} from 'react';
+import { createPortal } from 'react-dom';
 import type { BotActivity, BotDefinition } from '../../src/contracts/domain';
+import { shortcutKeys, type ShortcutAction } from '../../src/contracts/shortcuts';
 import { AccountMenu } from './AccountMenu';
-import { botStatus, matchingBots, sidebarNames } from './bot-list';
+import { botStatus, matchingBots, sidebarNames, type RailAction } from './bot-list';
 import { Avatar } from './ChatMessages';
 import { Icon } from './icons';
 import type { ModelStatus } from './ModelStatusNote';
 import { presenceOf, presenceText, useNow } from './presence';
 import { PresenceTip, usePresenceTip } from './PresenceTip';
+import { RailMenu, type MenuPoint } from './RailMenu';
 import type { SettingsSectionId } from './settings-hash';
 
 type SidebarProps = {
@@ -27,7 +32,22 @@ type SidebarProps = {
   resultsOpen: boolean;
   unreadResults: number;
   onOpenResults: () => void;
+  /** Pin, hide, archive (asked first) or restore; shared with 编辑助手, which reports its own failure. */
+  onBotAction: (bot: BotDefinition, action: Exclude<RailAction, 'copy-link'>) => void;
+  /** The desktop rail shows names; owned by the app so ⌘B can toggle it too (useRailExpanded). */
+  expanded: boolean;
+  onToggleExpanded: () => void;
+  /** ⌘K focuses the search. */
+  searchRef: RefObject<HTMLInputElement | null>;
+  /** Shortcut hints read ⌘ on a Mac and Ctrl elsewhere. */
+  mac: boolean;
 };
+
+// Held this long, a touch opens the menu, as a right-click does with a mouse.
+const LONG_PRESS_MS = 500;
+// A finger that moves further than this is scrolling the list, not holding an assistant.
+const LONG_PRESS_SLOP = 10;
+const LONG_PRESS_GAP = 4;
 
 const RAIL_KEY = 'dailybot.rail';
 
@@ -48,6 +68,16 @@ function storeExpanded(expanded: boolean) {
   }
 }
 
+/** Whether the desktop rail shows names, remembered per browser; the rail's button and ⌘B both toggle it. */
+export function useRailExpanded(): [boolean, (expanded: boolean) => void] {
+  const [expanded, setExpanded] = useState(storedExpanded);
+  const change = useCallback((next: boolean) => {
+    setExpanded(next);
+    storeExpanded(next);
+  }, []);
+  return [expanded, change];
+}
+
 // Main assistant first, then pinned Bots; hidden and archived ones only when asked for.
 function visibleBots(bots: readonly BotDefinition[], showAll: boolean): BotDefinition[] {
   return bots
@@ -62,18 +92,69 @@ type RailBotProps = {
   unread: number;
   selected: boolean;
   now: Date;
+  menuOpen: boolean;
   onSelect: () => void;
+  onMenu: (point: MenuPoint, opener: HTMLElement) => void;
 };
+
+/** Right-click, the context-menu key or Shift+F10, and a long press on touch all open the assistant's menu. */
+function useMenuTrigger(onMenu: (point: MenuPoint, opener: HTMLElement) => void) {
+  const press = useRef<{ timer: number; x: number; y: number }>(undefined);
+  // A long press that opened the menu must not also select the assistant when the finger lifts.
+  const swallowClick = useRef(false);
+  const cancel = () => {
+    if (press.current) window.clearTimeout(press.current.timer);
+    press.current = undefined;
+  };
+  return {
+    swallowClick,
+    handlers: {
+      onContextMenu: (event: MouseEvent<HTMLElement>) => {
+        event.preventDefault();
+        cancel();
+        onMenu({ x: event.clientX, y: event.clientY }, event.currentTarget);
+      },
+      onKeyDown: (event: KeyboardEvent<HTMLElement>) => {
+        // A long press that no click followed (iOS) must not swallow the next Enter.
+        swallowClick.current = false;
+        if (event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10')) return;
+        event.preventDefault();
+        const box = event.currentTarget.getBoundingClientRect();
+        onMenu({ x: box.right, y: box.top }, event.currentTarget);
+      },
+      onPointerDown: (event: PointerEvent<HTMLElement>) => {
+        swallowClick.current = false;
+        if (event.pointerType !== 'touch') return;
+        const { clientX: x, clientY: y } = event;
+        const item = event.currentTarget;
+        const timer = window.setTimeout(() => {
+          press.current = undefined;
+          swallowClick.current = true;
+          // Under the held assistant rather than under the finger, so its name stays in sight.
+          onMenu({ x, y: item.getBoundingClientRect().bottom + LONG_PRESS_GAP }, item);
+        }, LONG_PRESS_MS);
+        press.current = { timer, x, y };
+      },
+      onPointerMove: (event: PointerEvent) => {
+        const at = press.current;
+        if (at && Math.hypot(event.clientX - at.x, event.clientY - at.y) > LONG_PRESS_SLOP) cancel();
+      },
+      onPointerUp: cancel,
+      onPointerCancel: cancel,
+    },
+  };
+}
 
 /**
  * One assistant in the rail. Its avatar wears the presence ring while it works; hovering or focusing shows the
  * name and what it is on, which also form the accessible name (Design.md 在场感).
  */
-function RailBot({ bot, name, activity, unread, selected, now, onSelect }: RailBotProps) {
+function RailBot({ bot, name, activity, unread, selected, now, menuOpen, onSelect, onMenu }: RailBotProps) {
   const presence = presenceOf(activity);
   const text = presenceText(name, activity, now);
   const status = botStatus(activity);
   const tip = usePresenceTip<HTMLButtonElement>();
+  const trigger = useMenuTrigger(onMenu);
   const described = [text?.headline ?? name, status?.label, unread ? `${unread} 条未查看的计划结果` : '']
     .filter(Boolean)
     .join('，');
@@ -82,46 +163,57 @@ function RailBot({ bot, name, activity, unread, selected, now, onSelect }: RailB
     <>
       <button
         className={`bot-item ${selected ? 'selected' : ''}`}
-        onClick={onSelect}
+        data-bot-id={bot.botId}
+        onClick={() => {
+          if (!trigger.swallowClick.current) onSelect();
+          trigger.swallowClick.current = false;
+        }}
         aria-label={`打开 ${described}`}
         aria-current={selected ? 'page' : undefined}
+        aria-keyshortcuts="Shift+F10"
         ref={tip.ref}
         {...tip.handlers}
+        {...trigger.handlers}
       >
         <Avatar bot={bot} presence={presence}/><span className="bot-item-text">{name}</span>
         {bot.pinned && <span className="pin" aria-label="已置顶"/>}
         {status && <span className={`bot-status ${status.tone}`} aria-hidden="true"/>}
         {unread > 0 && !status && <span className="bot-unread" aria-hidden="true"/>}
       </button>
-      {tip.anchor && <PresenceTip anchor={tip.anchor} side="right" headline={text?.headline ?? name} detail={detail}/>}
+      {tip.anchor && !menuOpen && <PresenceTip anchor={tip.anchor} side="right" headline={text?.headline ?? name} detail={detail}/>}
     </>
   );
 }
 
 export function Sidebar(props: SidebarProps) {
-  const { bots, activity, unseen, selected, showAll } = props;
+  const { bots, activity, unseen, selected, showAll, expanded } = props;
   const names = sidebarNames(bots);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [expanded, setExpanded] = useState(storedExpanded);
   const [query, setQuery] = useState('');
+  const [menu, setMenu] = useState<{ botId: string; point: MenuPoint; opener: HTMLElement }>();
+  const menuBot = menu && bots.find(bot => bot.botId === menu.botId);
+  const closeMenu = useCallback(() => setMenu(undefined), []);
+  function act(bot: BotDefinition, action: RailAction) {
+    closeMenu();
+    if (action !== 'copy-link') props.onBotAction(bot, action);
+  }
   const now = useNow(Object.values(activity).some(entry => Boolean(entry.current)), props.now);
   // Names are shown in the expanded rail and in the phone drawer, so that is where they can be searched.
   const searchable = expanded || props.open;
   // The phone drawer is as wide as the expanded rail, so its actions are named like the assistants above them.
   const labelled = expanded || props.open;
   const shown = matchingBots(visibleBots(bots, showAll), names, searchable ? query : '');
-  const toggle = () => {
-    setExpanded(!expanded);
-    storeExpanded(!expanded);
-  };
+  const keys = (action: ShortcutAction) => shortcutKeys(action, props.mac);
   return (
     <nav className={`sidebar ${props.open ? 'open' : ''} ${expanded ? 'expanded' : ''}`} aria-label="Bot 列表">
       {searchable && (
         <input
+          ref={props.searchRef}
           className="rail-search"
           type="search"
           placeholder="搜索助手"
           aria-label="搜索助手"
+          aria-keyshortcuts={keys('search-assistants').aria}
           value={query}
           onChange={event => setQuery(event.target.value)}
         />
@@ -137,14 +229,22 @@ export function Sidebar(props: SidebarProps) {
               unread={unseen[bot.botId] ?? 0}
               selected={selected === bot.botId}
               now={now}
+              menuOpen={menu?.botId === bot.botId}
               onSelect={() => props.onSelect(bot.botId)}
+              onMenu={(point, opener) => setMenu({ botId: bot.botId, point, opener })}
             />
             {/* The main assistant sits apart from the specialists, as in Grok Bot and Cue. */}
             {bot.isMain && index < list.length - 1 && <hr className="rail-divider"/>}
           </Fragment>
         ))}
       </div>
-      <button className="rail-button new-bot" title="新建助手" aria-label="新建助手" onClick={props.onCreate}>
+      <button
+        className="rail-button new-bot"
+        title={`新建助手（${keys('new-assistant').hint}）`}
+        aria-label="新建助手"
+        aria-keyshortcuts={keys('new-assistant').aria}
+        onClick={props.onCreate}
+      >
         <Icon name="plus"/>{labelled && <span className="rail-label">新建助手</span>}
       </button>
       <button
@@ -159,10 +259,11 @@ export function Sidebar(props: SidebarProps) {
       </button>
       <button
         className="rail-button rail-toggle"
-        title={expanded ? '收起助手列表' : '展开助手列表，显示完整名称'}
+        title={`${expanded ? '收起助手列表' : '展开助手列表，显示完整名称'}（${keys('toggle-sidebar').hint}）`}
         aria-label={expanded ? '收起助手列表' : '展开助手列表'}
+        aria-keyshortcuts={keys('toggle-sidebar').aria}
         aria-pressed={expanded}
-        onClick={toggle}
+        onClick={props.onToggleExpanded}
       >
         <Icon name="panel"/>{expanded && <span className="rail-label">收起</span>}
       </button>
@@ -173,6 +274,20 @@ export function Sidebar(props: SidebarProps) {
         onClose={() => setMenuOpen(false)}
         onOpenSettings={props.onOpenSettings}
       />
+      {/* On the body: the phone drawer slides with a transform, which would carry anything fixed inside it. */}
+      {menu && menuBot && createPortal(
+        <RailMenu
+          key={menu.botId}
+          bot={menuBot}
+          name={names[menuBot.botId] ?? menuBot.name}
+          point={menu.point}
+          canCopy={Boolean(globalThis.navigator?.clipboard)}
+          opener={menu.opener}
+          onAction={action => act(menuBot, action)}
+          onClose={closeMenu}
+        />,
+        document.body,
+      )}
     </nav>
   );
 }

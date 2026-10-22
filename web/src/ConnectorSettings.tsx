@@ -3,9 +3,9 @@ import type { ConnectorCatalogEntry } from '../../src/connectors/framework/servi
 import { api } from './api';
 import { SearchSettings } from './SearchSettings';
 
-const INTRO = '连接后，可以在每个助手的详情里选择它能读写哪些仓库。令牌只保存在这台电脑上，不会发给模型。';
-const WRITE_NOTE = '助手要新建 issue 或评论时，都会先生成确认卡，你确认后才发送。';
-const NEEDS_REAUTH = '令牌已失效或权限不足，请重新填写';
+const INTRO = '连接后，可以在每个助手的详情里选择它能用哪些内容，例如仓库、群、页面或邮箱文件夹。密钥只保存在这台电脑上，不会发给模型。';
+const WRITE_NOTE = '助手要在这些应用里发送或新建内容时，都会先生成确认卡，你确认后才发送。';
+const NEEDS_REAUTH = '密钥已失效或权限不足，请重新填写';
 
 export function connectorStatus(entry: ConnectorCatalogEntry): { text: string; warn: boolean } {
   if (!entry.install) return { text: '未连接', warn: false };
@@ -54,7 +54,7 @@ function TokenForm({ entry, busy, onCancel, onSubmit }: {
       ))}
       <small>
         {entry.scopesHint}{' '}
-        <a href={entry.tokenUrl} target="_blank" rel="noreferrer">去创建令牌</a>
+        <a href={entry.tokenUrl} target="_blank" rel="noreferrer">去获取密钥</a>
       </small>
       <div className="connector-form-actions">
         <button type="button" className="settings-button" onClick={onCancel}>取消</button>
@@ -87,7 +87,7 @@ export function ConnectorSettingsView(props: ConnectorSettingsViewProps) {
                     <button className="settings-button" disabled={busy} onClick={() => onUninstall(entry.id)}>断开</button>
                   )}
                   <button className="settings-button" disabled={busy} onClick={() => onEdit(entry.id)}>
-                    {entry.install ? '更换令牌' : '连接'}
+                    {entry.install ? '重新填写' : '连接'}
                   </button>
                 </div>
               )}

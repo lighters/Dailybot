@@ -232,7 +232,10 @@ button.panel-link{width:100%}
 .panel-computer-dot{position:absolute;right:2px;bottom:2px;width:14px;height:14px;border-radius:50%}
 .panel-computer-dot{background:var(--fill-muted);border:3px solid var(--surface)}
 .panel-computer-dot.on{background:var(--accent-strong)}
-.routine-delete{color:var(--danger-text)}
+.routine-form-actions>button.routine-delete{color:var(--danger-text)}
+.routine-row-delete{flex-shrink:0;min-height:32px;padding:0 10px;border-radius:var(--radius-pill)}
+.routine-row-delete{font-size:var(--font-footnote);color:var(--danger-text)}
+.routine-row-delete:hover:not(:disabled){background:var(--danger-soft)}
 .side-panel .details-section{padding:12px 22px;border-bottom:0}
 .library-panel{gap:12px}
 .library-actions{display:flex;justify-content:flex-end;gap:6px}
