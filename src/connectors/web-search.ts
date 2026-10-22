@@ -17,7 +17,7 @@ export type SearchFetch = (input: string, init?: RequestInit) => Promise<Respons
 type SearchProviderId = 'tavily' | 'brave' | 'deepseek';
 
 const DEEPSEEK_NOTE =
-  '与 DeepSeek 模型 API 同一个密钥，按成功次数计费；搜索词和直接读不了的网页地址会发送给 DeepSeek';
+  '与 DeepSeek 模型 API 同一个密钥，按成功次数计费；搜索词和直接读不了的网页地址会发送给 DeepSeek（带参数的链接不发送）';
 
 /** What the settings form lists; none of these keys comes with Dailybot. */
 export const SEARCH_PROVIDERS: readonly { id: SearchProviderId; name: string; keyUrl: string; note: string }[] = [
@@ -93,6 +93,25 @@ function parseHits(provider: SearchProviderId, body: unknown): SearchHit[] {
     const found = hit(item.title, item.url, snippet);
     return found ? [found] : [];
   });
+}
+
+/** The body as text, stopping as soon as it passes `maxBytes` rather than after downloading all of it. */
+async function readCapped(response: Response, maxBytes: number): Promise<string> {
+  if (!response.body) return '';
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let bytes = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    bytes += value.byteLength;
+    if (bytes > maxBytes) {
+      await reader.cancel();
+      throw new AppError(FAILED, 502);
+    }
+    chunks.push(value);
+  }
+  return Buffer.concat(chunks).toString('utf8');
 }
 
 const bearer = (key: string, body: unknown): RequestInit => ({
@@ -203,12 +222,15 @@ export class WebSearchService implements SearchProvider {
   async readPage(url: string, signal?: AbortSignal): Promise<{ title: string; text: string }> {
     if (!this.canReadPages()) throw new AppError(UNAVAILABLE, 502);
     return this.withKey(async (provider, key) => {
+      // The key may have been replaced since the check above; only a DeepSeek key may be sent to DeepSeek.
+      if (provider !== 'deepseek') throw new AppError(UNAVAILABLE, 502);
       const fetchRequest: [string, RequestInit] = [DEEPSEEK_FETCH_URL, bearer(key, { url })];
       const response = await this.send(provider, fetchRequest, PAGE_READ_TIMEOUT_MS, signal);
+      const contentType = response.headers.get('content-type') ?? '';
+      if (!contentType.toLowerCase().includes('application/json')) throw new AppError(FAILED, 502);
       let body: unknown;
       try {
-        const raw = await response.text();
-        body = Buffer.byteLength(raw, 'utf8') > PAGE_ANSWER_MAX_BYTES ? undefined : JSON.parse(raw);
+        body = JSON.parse(await readCapped(response, PAGE_ANSWER_MAX_BYTES));
       } catch {
         throw new AppError(FAILED, 502);
       }

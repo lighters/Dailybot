@@ -1,10 +1,12 @@
 import { mkdtemp, rm } from 'node:fs/promises';
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import { openApplication, type Application } from '../src/app/bootstrap.js';
-import { WebCapability, todaySearches, updateSearchBudget } from '../src/capabilities/web.js';
-import type { PublicPage } from '../src/connectors/web-fetch.js';
+import { WebCapability, todaySearches, updateSearchBudget, type WebEvidence } from '../src/capabilities/web.js';
+import { fetchPublicPage, type FetchPageOptions, type PublicPage } from '../src/connectors/web-fetch.js';
 import { SearchChain } from '../src/connectors/search-chain.js';
 import { WebSearchService, SEARCH_CREDENTIALS_FILE, type SearchFetch } from '../src/connectors/web-search.js';
 
@@ -145,7 +147,7 @@ test('DeepSeek reads a page only with a DeepSeek key, and keeps a rejected key v
   expect(fixed.canReadPages()).toBe(false);
 });
 
-async function openWithDeepSeek(direct: PublicPage) {
+async function openWithDeepSeek(direct: PublicPage | typeof fetchPublicPage) {
   app = await openApplication({ dataDir: join(dir, 'app'), delayMs: 1, searchFetch: fetcher });
   const main = app.bots.list().find(bot => bot.isMain)!;
   app.capabilities.update(main.botId, app.capabilities.get(main.botId).revision, { web: true });
@@ -157,9 +159,9 @@ async function openWithDeepSeek(direct: PublicPage) {
     app.tasks,
     app.bots,
     app.capabilities,
-    async url => {
+    async (url, options) => {
       directCalls.push(url);
-      return direct;
+      return typeof direct === 'function' ? direct(url, options) : direct;
     },
     app.webSearch,
     app.webSearch
@@ -182,20 +184,97 @@ test('web_fetch falls back to DeepSeek when the site refuses the direct read, an
     truncated: false,
   });
   expect(result.evidenceRefs).toHaveLength(1);
+  // The model and the saved evidence both say who read the page.
+  expect(result.value).toMatchObject({ readBy: 'deepseek' });
+  const evidence = app!.store.get<WebEvidence>('web-evidence', result.evidenceRefs[0]);
+  expect(evidence?.readBy).toBe('deepseek');
   expect(todaySearches(app!.store)).toBe(1);
 });
 
-test('a page that needs scripts to render falls back; a readable page never reaches DeepSeek', async () => {
-  const shell = await openWithDeepSeek(page({ text: '请启用 JavaScript' }));
-  expect((await shell.read()).value).toMatchObject({ title: 'DeepSeek 读到的标题' });
+async function reopen(): Promise<void> {
   await app!.close();
   app = undefined;
   await rm(join(dir, 'app'), { recursive: true, force: true });
+}
+
+test('a script-rendered shell falls back; a readable or plain short page never reaches DeepSeek', async () => {
+  const shell = await openWithDeepSeek(page({ text: '请启用 JavaScript', scripted: true }));
+  expect((await shell.read()).value).toMatchObject({ title: 'DeepSeek 读到的标题' });
+  await reopen();
 
   const readable = await openWithDeepSeek(page());
-  expect((await readable.read()).value).toMatchObject({ title: '原页面' });
+  const direct = (await readable.read()).value;
+  expect(direct).toMatchObject({ title: '原页面' });
+  expect(direct).not.toHaveProperty('readBy');
+  await reopen();
+
+  // A short page without scripts is just short: sending it would cost a call for nothing.
+  const short = await openWithDeepSeek(page({ text: '短页面', scripted: false }));
+  expect((await short.read()).value).toMatchObject({ title: '原页面' });
+  await reopen();
+
+  const noContent = await openWithDeepSeek(page({ status: 204, text: '', scripted: true }));
+  expect((await noContent.read()).value).toMatchObject({ title: '原页面' });
   expect(requests).toEqual([]);
   expect(todaySearches(app!.store)).toBe(0);
+});
+
+test('a link with a query string or fragment never leaves for DeepSeek', async () => {
+  for (const finalUrl of ['https://example.org/a?token=secret', 'https://example.org/a#access_token=secret']) {
+    const signed = await openWithDeepSeek(page({ status: 403, finalUrl, text: 'Denied' }));
+    expect((await signed.read()).value).toMatchObject({ text: 'Denied' });
+    expect(requests).toEqual([]);
+    await reopen();
+  }
+});
+
+test('against a real local server: a refused page falls back, a redirect to a private address never does', async () => {
+  const server = http.createServer((req, res) => {
+    if (req.url === '/refused') {
+      res.writeHead(403, { 'content-type': 'text/html' });
+      res.end('<title>Denied</title>Access denied');
+    } else {
+      res.writeHead(302, { location: `http://internal.test:${port}/secret` });
+      res.end();
+    }
+  });
+  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', () => resolve()));
+  const port = (server.address() as AddressInfo).port;
+  // The public name resolves to the test server; the redirect target resolves to a private address.
+  const lookup = ((host: string, _options: unknown, callback: (error: Error | null, result: unknown) => void) => {
+    callback(null, [{ address: host === 'public.test' ? '127.0.0.1' : '10.0.0.5', family: 4 }]);
+  }) as unknown as typeof import('node:dns').lookup;
+  const direct = (url: string, options?: FetchPageOptions) =>
+    fetchPublicPage(url, { ...options, lookup, allowedPorts: [port], allowedAddresses: ['127.0.0.1'] });
+  try {
+    const { read } = await openWithDeepSeek(direct);
+    expect((await read(`http://public.test:${port}/refused`)).value).toMatchObject({ readBy: 'deepseek' });
+    expect(requests.map(r => r.url)).toEqual([FETCH_URL]);
+    await expect(read(`http://public.test:${port}/redirect`)).rejects.toThrow();
+    expect(requests.map(r => r.url)).toEqual([FETCH_URL]);
+  } finally {
+    await new Promise<void>(resolve => server.close(() => resolve()));
+  }
+});
+
+test('a DeepSeek answer is read with a running byte count and must be JSON', async () => {
+  const service = new WebSearchService(join(dir, SEARCH_CREDENTIALS_FILE), fetcher);
+  await service.connect('deepseek', KEY);
+  let pulled = 0;
+  const chunk = new Uint8Array(64 * 1024).fill(0x61);
+  reply = () => new Response(new ReadableStream<Uint8Array>({
+    pull(controller) {
+      pulled += chunk.length;
+      if (pulled > 10_000_000) controller.close();
+      else controller.enqueue(chunk);
+    },
+  }), { headers: { 'content-type': 'application/json' } });
+  await expect(service.readPage('https://example.org/big')).rejects.toThrow('暂时不可用');
+  // Reading stops soon after 2 MB instead of downloading all 10 MB first.
+  expect(pulled).toBeLessThan(3_000_000);
+
+  reply = () => new Response(JSON.stringify({ title: 't', content: 'c' }), { headers: { 'content-type': 'text/html' } });
+  await expect(service.readPage('https://example.org/html')).rejects.toThrow('暂时不可用');
 });
 
 test('DeepSeek text is cut to the same length as a direct read', async () => {
@@ -212,16 +291,12 @@ test('no fallback at the daily limit, for a link with a password, or when DeepSe
   expect((await limited.read()).value).toMatchObject({ title: 'Denied', text: 'Access denied' });
   expect(requests).toEqual([]);
   updateSearchBudget(app!.store, { dailyLimit: 50 });
-  await app!.close();
-  app = undefined;
-  await rm(join(dir, 'app'), { recursive: true, force: true });
+  await reopen();
 
   const secret = await openWithDeepSeek(page({ status: 403, finalUrl: 'https://user:pw@example.org/a', text: 'Denied' }));
   expect((await secret.read()).value).toMatchObject({ text: 'Denied' });
   expect(requests).toEqual([]);
-  await app!.close();
-  app = undefined;
-  await rm(join(dir, 'app'), { recursive: true, force: true });
+  await reopen();
 
   reply = url => (url === SEARCH_URL ? json(searchAnswer) : json({ error: { message: 'blocked', type: 'x', code: 'x' } }, 404));
   const failing = await openWithDeepSeek(page({ status: 403, text: 'Access denied', title: 'Denied' }));
@@ -244,7 +319,7 @@ test('the settings card lists DeepSeek and says what is sent to it', async () =>
   const state = { providers: SEARCH_PROVIDERS, current: null, overridden: false, active: null, lastOutcome: null };
   const html = renderToStaticMarkup(createElement(SearchSettingsView, { ...base, state }));
   expect(html).toContain('DeepSeek');
-  expect(html).toContain('搜索词和直接读不了的网页地址会发送给 DeepSeek');
+  expect(html).toContain('搜索词和直接读不了的网页地址会发送给 DeepSeek（带参数的链接不发送）');
   const form = renderToStaticMarkup(createElement(SearchSettingsView, { ...base, editing: 'deepseek', state }));
   expect(form).toContain('https://platform.deepseek.com/api_keys');
 });

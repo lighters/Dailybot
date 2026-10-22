@@ -21,6 +21,8 @@ export interface WebEvidence {
   hash: string;
   excerpt: string;
   readAt: string;
+  /** Set when the user's search provider read the page because the direct read could not. */
+  readBy?: 'deepseek';
 }
 
 export interface WebCapabilityPort {
@@ -54,6 +56,8 @@ export function updateSearchBudget(store: ProductStore, input: unknown): SearchB
 
 // A page DeepSeek read after the direct read failed: billed by the search provider, so it counts like a search.
 const PAGE_FALLBACK_CALL = 'web.fetch.deepseek';
+
+type ReadPage = PublicPage & { readBy?: 'deepseek' };
 
 /** Reads a page through the user's search provider when the direct read cannot. */
 export interface PageReader {
@@ -97,7 +101,7 @@ export class WebCapability implements WebCapabilityPort {
    * A refused or script-only page is read again through the user's search provider, within today's search limit.
    * Any failure there keeps what the direct read got: the fallback can only add to it.
    */
-  private async readElsewhere(page: PublicPage, runId: string, signal?: AbortSignal): Promise<PublicPage> {
+  private async readElsewhere(page: PublicPage, runId: string, signal?: AbortSignal): Promise<ReadPage> {
     const address = fallbackAddress(page);
     if (!address || !this.pageReader?.canReadPages() || signal?.aborted) return page;
     if (todaySearches(this.store) >= readSearchBudget(this.store).dailyLimit) return page;
@@ -110,7 +114,8 @@ export class WebCapability implements WebCapabilityPort {
     try {
       const read = await this.pageReader.readPage(address, signal);
       finish('succeeded');
-      return { ...page, status: 200, contentType: 'text/markdown', title: read.title, ...cutPageText(read.text) };
+      const text = cutPageText(read.text);
+      return { ...page, status: 200, contentType: 'text/markdown', title: read.title, ...text, readBy: 'deepseek' };
     } catch {
       // The reason (a rejected key, an empty balance) is kept by the provider for settings.
       finish('failed');
@@ -211,6 +216,7 @@ export class WebCapability implements WebCapabilityPort {
         hash,
         excerpt: page.text.slice(0, 300),
         readAt: new Date().toISOString(),
+        ...(page.readBy ? { readBy: page.readBy } : {}),
       };
       this.store.put('web-evidence', evidenceId, evidence);
 
@@ -221,6 +227,7 @@ export class WebCapability implements WebCapabilityPort {
           title: page.title,
           text: page.text,
           truncated: page.truncated,
+          ...(page.readBy ? { readBy: page.readBy } : {}),
         },
         evidenceRefs: [evidenceId],
       };

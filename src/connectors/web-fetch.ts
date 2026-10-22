@@ -164,14 +164,17 @@ export interface PublicPage {
   title: string;
   text: string;
   truncated: boolean;
+  /** The HTML carried a script or noscript element, the sign of a page that renders in the browser. */
+  scripted?: boolean;
 }
 
 /** The most page text handed to the model, however the page was read. */
 const PAGE_TEXT_MAX = 8000;
 // Statuses a site uses to turn away automated readers; another reader may still get the page.
 const REFUSED_STATUS: readonly number[] = [403, 406, 429, 451, 503];
-// An HTML page with less text than this is almost always a shell that renders with scripts.
+// A scripted HTML page with less text than this is almost always a shell that renders in the browser.
 const RENDERED_TEXT_MIN = 200;
+const SCRIPT_TAG = /<(script|noscript)\b/iu;
 
 export function cutPageText(raw: string): { text: string; truncated: boolean } {
   return raw.length > PAGE_TEXT_MAX ? { text: raw.slice(0, PAGE_TEXT_MAX), truncated: true } : { text: raw, truncated: false };
@@ -179,12 +182,14 @@ export function cutPageText(raw: string): { text: string; truncated: boolean } {
 
 /**
  * The address another reader (DeepSeek Fetch) may try when the direct read was refused or got a page that needs
- * scripts. It is the address the direct read ended on, so every hop to it already passed the private-address check;
- * a link carrying a user name or password is never handed on.
+ * scripts. It is the address the direct read ended on, so every hop to it already passed the private-address check.
+ * A link carrying a user name, password, query string or fragment is never handed on: those often hold a signed
+ * token or a session that must not leave this computer.
  */
 export function fallbackAddress(page: PublicPage): string | undefined {
   const refused = REFUSED_STATUS.includes(page.status);
-  const needsScripts = page.status < 400
+  const needsScripts = page.status >= 200 && page.status < 300 && page.status !== 204
+    && page.scripted === true
     && page.contentType.toLowerCase().includes('text/html')
     && page.text.trim().length < RENDERED_TEXT_MIN;
   if (!refused && !needsScripts) return undefined;
@@ -195,7 +200,7 @@ export function fallbackAddress(page: PublicPage): string | undefined {
     return undefined;
   }
   if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return undefined;
-  if (parsed.username || parsed.password) return undefined;
+  if (parsed.username || parsed.password || parsed.search || parsed.hash) return undefined;
   return page.finalUrl;
 }
 
@@ -331,10 +336,12 @@ export async function fetchPublicPage(
     const contentType = res.headers['content-type'] || '';
     let title = '';
     let rawText = '';
+    let scripted = false;
     if (contentType.toLowerCase().includes('text/html')) {
       const parsedHtml = htmlToText(res.body);
       title = parsedHtml.title;
       rawText = parsedHtml.text;
+      scripted = SCRIPT_TAG.test(res.body);
     } else {
       title = '';
       rawText = res.body;
@@ -349,6 +356,7 @@ export async function fetchPublicPage(
       title,
       text,
       truncated,
+      scripted,
     };
   }
 }
