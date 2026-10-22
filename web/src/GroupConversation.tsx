@@ -293,10 +293,15 @@ export function GroupConversation({ listing, tick, onChanged, onError, banner, s
       setRecallBusy(false);
     }
   }
+  // As in an assistant's chat: a refused card shows its error on the card (rethrown), and the group reloads either way,
+  // since a card that failed on the server has changed too.
   async function decide(proposalId: string, action: 'confirm' | 'dismiss') {
-    await api(`/api/proposals/${encodeURIComponent(proposalId)}/${action}`, action === 'confirm' ? { requestId: newRequestId() } : {});
-    await load();
-    onChanged();
+    try {
+      await api(`/api/proposals/${encodeURIComponent(proposalId)}/${action}`, action === 'confirm' ? { requestId: newRequestId() } : {});
+    } finally {
+      await load();
+      onChanged();
+    }
   }
 
   const visible = view.messages;
