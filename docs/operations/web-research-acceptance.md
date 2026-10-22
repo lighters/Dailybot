@@ -29,7 +29,8 @@
 - `e2e-sweep.mjs`：各状态无横向滚动、无小字、无控制台错误，[sweep-20261021.json](../../outputs/web-research-20261022/sweep-20261021.json)。
 - 看过 [1280 连接设置](../../outputs/web-research-20261022/connections-1280.png)、[375 连接设置](../../outputs/web-research-20261022/connections-375.png)、[1920 助手详情](../../outputs/web-research-20261022/assistant-details-1920.png)。
 - 失败状态：隔离宿主没有密钥，用浏览器拦截 `GET /api/search`，改成“你的密钥被拒、Exa 也失败”后截图：[1280](../../outputs/web-research-20261022/search-failure-desktop.png)、[375](../../outputs/web-research-20261022/search-failure-phone.png)。行内写被拒原因，下方只有一条失败说明。
-- 1920 截图里“允许读取公开网页”显示为关：截图时能力还没读回，开关在读取中是禁用的关闭态；读回后为开（`aria-checked=true`，宿主返回 `web: true`）。这是已有的读取中样式，不是默认值问题。
+- 第一次 1920 截图在能力读回前拍下，开关是读取中的禁用关闭态；重拍时等开关读回为开（`aria-checked=true`，宿主返回 `web: true`）：[1920 助手详情](../../outputs/web-research-20261022/assistant-details-1920.png)，以及“可用能力”子页 [1920](../../outputs/web-research-20261022/capabilities-1920.png)、[375](../../outputs/web-research-20261022/capabilities-375.png)，“搜索网页”一行写明使用 Exa 公共搜索。
+- `sweep-20261021.json` 的日期是脚本写死的文件名，内容是本次（2026-10-22）运行。
 
 ## 独立审阅
 
@@ -50,6 +51,7 @@
 - 设置里同一次失败可能出现两条说明：现在只显示一条，优先说你的密钥。
 - `web_search` 把任何 AppError 原文交给模型：保留（AppError 按约定是可读中文，凭据读取失败也值得说明），并用测试钉住原始异常文字不会外传。
 - AGENTS.md 的例外写明没有账号或密钥时搜索词默认发给境外的 Exa。
+- 范围复审（批准）补充的一处竞态：旧密钥的搜索在换密钥后才失败时，会给新密钥记上冷却。现在搜索开始时记下密钥版本，版本变了就不记这次失败（有测试）。
 
 ## 真实模型与真实搜索
 
