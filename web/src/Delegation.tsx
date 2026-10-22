@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type Ref } from 'react';
 import { taskDelegations, type BotDefinition, type DelegationReceipt, type TaskRecord } from '../../src/contracts/domain';
 import { Icon } from './icons';
 import { avatarColor } from './avatar-color';
@@ -90,12 +90,14 @@ export function DelegationQueue({ task, delegated }: { task: TaskRecord; delegat
 }
 
 export function DelegationPicker({
+  ref,
   bots,
   draft,
   busy,
   onSend,
   onClose,
 }: {
+  ref?: Ref<HTMLFormElement>;
   bots: BotDefinition[];
   draft: string;
   busy: boolean;
@@ -112,6 +114,7 @@ export function DelegationPicker({
       .length > 1;
   return (
     <form
+      ref={ref}
       className="delegation-picker"
       aria-label="交给助手"
       onSubmit={e => {

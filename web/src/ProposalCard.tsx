@@ -3,7 +3,7 @@ import type { ActionProposal } from '../../src/contracts/domain.js';
 import { Icon } from './icons.js';
 import { api } from './api.js';
 import { compareResultLines } from './result-diff.js';
-import { composing } from '../../src/contracts/shortcuts';
+import { escapeField } from './modal.js';
 
 const TOOL_LABELS: Record<ActionProposal['tool'], string> = {
   create_bot: '创建 Bot 提议',
@@ -243,10 +243,8 @@ export function ProposalCard({
               disabled={submitting}
               onChange={event => setEditing(event.target.value)}
               onKeyDown={event => {
-                // Escape leaves the edit, not the page's panels; while an input method composes it is the method's.
-                if (event.key !== 'Escape' || composing(event.nativeEvent) || submitting) return;
-                event.stopPropagation();
-                stopEditing();
+                // Escape leaves the edit, not the page's panels.
+                if (!submitting) escapeField(event, stopEditing);
               }}
             />
             <p id={counterId} className={problem ? 'proposal-edit-count invalid' : 'proposal-edit-count'}>

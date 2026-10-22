@@ -79,6 +79,16 @@ for (const [name, width, height, colorScheme] of runs) {
     await page.keyboard.press('Enter');
     await field.waitFor();
     await field.fill('改了一半');
+    // An Escape that ends an input method's composition belongs to the input method: the edit stays.
+    await page.evaluate(() => {
+      const target = document.activeElement ?? document.body;
+      target.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true, isComposing: true }));
+      const ime = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+      Object.defineProperty(ime, 'keyCode', { get: () => 229 });
+      target.dispatchEvent(ime);
+    });
+    await page.waitForTimeout(150);
+    check(name, '输入法组字时的 Escape 不结束编辑', (await field.count()) === 1 && (await field.inputValue()) === '改了一半');
     await page.keyboard.press('Escape');
     await page.waitForTimeout(150);
     check(name, 'Escape 结束编辑、焦点回到 编辑', (await field.count()) === 0 && (await active(page)) === 'button:编辑', await active(page));

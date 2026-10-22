@@ -1,5 +1,25 @@
-import { useEffect, useRef, useState, type RefObject } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from 'react';
 import { composing } from '../../src/contracts/shortcuts';
+
+/**
+ * An Escape the page acts on. One that ends an input method's composition (新建助手, the find bar, a card's editor)
+ * belongs to the input method and closes nothing. Every Escape handler goes through this.
+ */
+export function isEscape(event: { key: string; isComposing?: boolean; keyCode?: number }): boolean {
+  return event.key === 'Escape' && !composing(event);
+}
+
+/**
+ * A field's own Escape (聊天内查找, the edit in a confirmation card) ends what the field belongs to and goes no further:
+ * React handles it before the window, so the panel or drawer behind stays. Returns whether it was taken.
+ */
+export function escapeField(event: ReactKeyboardEvent, close: () => void): boolean {
+  if (!isEscape(event.nativeEvent)) return false;
+  event.preventDefault();
+  event.stopPropagation();
+  close();
+  return true;
+}
 
 // How many open dialogs need each element inert, so the first of two dialogs to close leaves the page under the
 // second as it is. Elements that were inert before any dialog opened are never counted or touched.
@@ -100,6 +120,33 @@ export function useFocusRescue(container: RefObject<HTMLElement | null>): void {
   });
 }
 
+/** Parts of the page opened from a menu item, and the control that opened the menu: focus goes back to it on Escape. */
+export type EscapeReturn = { from: readonly RefObject<HTMLElement | null>[]; to: RefObject<HTMLElement | null> };
+
+/**
+ * Escape for the page itself, the last layer: it closes the panel, the phone drawer and what the composer's + opened.
+ * The layers above take it first: an open menu stops it on the document (useDismiss), a field on its own keydown
+ * (escapeField), and while a dialog is open it is the dialog's. When focus is in one of `back.from`, which go away
+ * with this Escape, it goes to `back.to` first.
+ */
+export function usePageEscape(onEscape: () => void, back?: EscapeReturn): void {
+  const escape = useRef(onEscape);
+  escape.current = onEscape;
+  const returns = useRef(back);
+  returns.current = back;
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (!isEscape(event) || open.length > 0) return;
+      const active = document.activeElement;
+      const parts = returns.current;
+      if (active && parts?.from.some(part => part.current?.contains(active))) parts.to.current?.focus();
+      escape.current();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+}
+
 /**
  * While a modal dialog is open, everything outside it is inert: Tab, clicks and screen readers stay in the dialog,
  * as aria-modal promises but browsers do not enforce. On close, focus goes back to the control that opened it.
@@ -136,8 +183,7 @@ export function useModal<T extends HTMLElement = HTMLElement>(onEscape?: () => v
     open.push(dialog);
     // On the window, so Escape works wherever focus is, even on the page body after a click on the backdrop.
     const onKey = (event: KeyboardEvent) => {
-      // An Escape that ends an input method's composition (新建助手, 编辑助手) belongs to the input method.
-      if (event.key !== 'Escape' || composing(event) || open.at(-1) !== dialog || !escape.current) return;
+      if (!isEscape(event) || open.at(-1) !== dialog || !escape.current) return;
       event.stopImmediatePropagation();
       escape.current();
     };
