@@ -56,7 +56,9 @@ afterEach(async () => {
   await rm(dir, { recursive: true, force: true });
 });
 
-function arrive(count: number, mail: Partial<{ from: string; to: string; subject: string; body: string }> = {}) {
+type Arriving = Partial<{ from: string; to: string; subject: string; body: string; headers: readonly string[] }>;
+
+function arrive(count: number, mail: Arriving = {}) {
   for (let i = 0; i < count; i++) {
     const uid = nextUid++;
     inbox.push(triggerMail(uid, {
@@ -64,6 +66,7 @@ function arrive(count: number, mail: Partial<{ from: string; to: string; subject
       to: mail.to ?? TAGGED,
       subject: mail.subject ?? `周会纪要 ${uid}`,
       body: mail.body ?? `第 ${uid} 封：周四例会改到三楼。`,
+      headers: mail.headers,
     }));
   }
 }
@@ -109,6 +112,88 @@ describe('mail trigger · filters', () => {
     expect(mailMatches({ ...base, to: '+minutes' }, { ...mail, to: 'me@example.com' })).toBe(false);
     expect(mailMatches({ ...base, from: 'WANG@', subject: '纪要' }, mail)).toBe(true);
     expect(mailMatches({ ...base, from: 'wang@', subject: '日报' }, mail)).toBe(false);
+  });
+
+  it('also matches the delivery headers, keeping the whole-alias rule for a +tag', () => {
+    const base = { source: 'imap', mailbox: 'INBOX' } as const;
+    const bcc = { ...mail, to: 'team@lists.example.com' };
+    expect(mailMatches({ ...base, to: '+minutes' }, { ...bcc, deliveredTo: 'me+minutes@example.com' })).toBe(true);
+    expect(mailMatches({ ...base, to: '+min' }, { ...bcc, deliveredTo: 'me+minutes@example.com' })).toBe(false);
+    expect(mailMatches({ ...base, to: '+minutes' }, { ...bcc, deliveredTo: 'me+daily@example.com' })).toBe(false);
+    expect(mailMatches({ ...base, to: 'me@example' }, { ...bcc, deliveredTo: 'me@example.com' })).toBe(true);
+    expect(mailMatches({ ...base, to: '+minutes' }, bcc)).toBe(false);
+  });
+});
+
+describe('mail trigger · delivery headers (Bcc, forwarding, lists)', () => {
+  const bcc = { to: 'Team <team@lists.example.com>' };
+
+  async function polled(mail: Arriving) {
+    const { application, bot, routine } = await setup();
+    await poll(application, routine.id);
+    arrive(1, { ...bcc, ...mail });
+    const task = await poll(application, routine.id);
+    return { application, bot, routine, task };
+  }
+
+  it('a Bcc copy delivered to me+minutes@ runs the plan, read with BODY.PEEK of the delivery headers', async () => {
+    const { task } = await polled({ headers: ['Delivered-To: me+minutes@example.com'] });
+    expect(task?.mailSnapshot?.mails).toHaveLength(1);
+    // The snapshot keeps its shape: delivery headers decide the match only.
+    expect(Object.keys(task!.mailSnapshot!.mails[0]).sort()).toEqual(['body', 'date', 'from', 'subject', 'to', 'truncated']);
+    const fetches = server.received.map(command => command.line).filter(line => / UID FETCH /u.test(line));
+    expect(fetches.some(line => /BODY\.PEEK\[HEADER\.FIELDS \([^)]*DELIVERED-TO X-ORIGINAL-TO\)\]/u.test(line))).toBe(true);
+    expect(fetches.every(line => !/BODY\[/u.test(line))).toBe(true);
+    expect(inbox[0].flags).toEqual([]);
+  });
+
+  it('X-Original-To from a forwarding rule runs the plan', async () => {
+    expect((await polled({ headers: ['X-Original-To: me+minutes@example.com'] })).task).toBeDefined();
+  });
+
+  it('a folded Delivered-To is read as one value', async () => {
+    expect((await polled({ headers: ['Delivered-To:', ' me+minutes@example.com'] })).task).toBeDefined();
+  });
+
+  it('any hop of a forwarding chain counts: a second Delivered-To with the alias runs the plan', async () => {
+    const headers = ['Delivered-To: me@example.com', 'Delivered-To: me+minutes@example.com'];
+    expect((await polled({ headers })).task).toBeDefined();
+  });
+
+  it('a different alias in the delivery headers runs nothing, and the cursor moves on', async () => {
+    const { application, bot, routine, task } = await polled({
+      headers: ['Delivered-To: me+daily@example.com', 'X-Original-To: me+min@example.com'],
+    });
+    expect(task).toBeUndefined();
+    expect(routineTasks(application, bot.botId)).toHaveLength(0);
+    expect(application.store.get<MailCursorRecord>(MAIL_CURSOR, routine.id)?.uidNext).toBe(2);
+  });
+
+  it('look-alike or smuggled headers do not count as delivery headers', async () => {
+    const { task } = await polled({
+      // An encoded word that decodes to a line break stays inside its own field.
+      subject: '周会\r\nDelivered-To: me+minutes@example.com',
+      headers: [
+        'X-Delivered-To: me+minutes@example.com',
+        'Delivered-To-Copy: me+minutes@example.com',
+        'X-Note: folded',
+        ' Delivered-To: me+minutes@example.com',
+        'Delivered-To me+minutes@example.com',
+      ],
+    });
+    expect(task).toBeUndefined();
+  });
+
+  it('To and Cc still match as before when there are no delivery headers', async () => {
+    const { application, bot, routine } = await setup();
+    await poll(application, routine.id);
+    arrive(1, { to: 'Me <me+minutes@example.com>' });
+    arrive(1, { to: 'me@example.com', headers: ['Cc: me+minutes@example.com'] });
+    arrive(1, { to: 'me@example.com' });
+    const task = await poll(application, routine.id);
+    expect(task?.mailSnapshot?.mails.map(m => m.subject)).toEqual(['周会纪要 1', '周会纪要 2']);
+    expect(task?.mailSnapshot?.mails[1].cc).toBe('me+minutes@example.com');
+    expect(routineTasks(application, bot.botId)).toHaveLength(1);
   });
 });
 
