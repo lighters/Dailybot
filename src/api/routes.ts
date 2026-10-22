@@ -86,6 +86,7 @@ const REDEEM_BODY_SCHEMA = {
 const requestId = { type: 'string', minLength: 1, maxLength: 160 };
 const RECENT_COMMANDS = 5;
 const LOCAL_ONLY = '请在这台电脑上操作';
+const LOGIN_LOCAL_ONLY = '扫码登录只能在运行 Dailybot 的这台电脑上进行';
 const DECISION_BODY_SCHEMA = {
   type: 'object',
   required: ['decision'],
@@ -411,7 +412,8 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
   );
   server.post<{ Params: { id: string } }>('/api/external-actions/:id/reconcile', async request =>
     app.externalActions.reconcile(request.params.id));
-  server.get('/api/connectors', async () => ({ connectors: app.connectors.catalog() }));
+  // Local paths (the state directory) are only shown to this computer's own Settings.
+  server.get('/api/connectors', async request => ({ connectors: app.connectors.catalog(devices.local(request)) }));
   server.get('/api/search', async () => ({ ...(await searchState(app)), usage: searchUsage(app.store) }));
   server.put<{ Body: { dailyLimit: number } }>('/api/search/budget', {
     schema: { body: {
@@ -446,6 +448,36 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
     // A token is typed on the host itself, never sent from a paired phone or another computer.
     if (!devices.local(request)) throw new AppError('请在运行 Dailybot 的这台电脑上填写令牌', 403);
     return { account: await app.connectors.install(request.params.id, request.body.fields) };
+  });
+  // A QR login runs a program on this computer and shows a code that signs it in: only this computer may start,
+  // watch or cancel it, and the QR is never sent anywhere else.
+  server.post<{ Params: { id: string }; Body: { fields: Record<string, string> } }>('/api/connectors/:id/login', {
+    schema: { body: {
+      type: 'object', additionalProperties: false, required: ['fields'],
+      properties: { fields: { type: 'object', additionalProperties: { type: 'string', maxLength: 500 }, maxProperties: 10 } },
+    } },
+  }, async request => {
+    if (!devices.local(request)) throw new AppError(LOGIN_LOCAL_ONLY, 403);
+    return app.connectors.startLogin(request.params.id, request.body.fields);
+  });
+  server.get<{ Params: { id: string } }>('/api/connectors/:id/login', async request => {
+    if (!devices.local(request)) throw new AppError(LOGIN_LOCAL_ONLY, 403);
+    return app.connectors.loginView(request.params.id);
+  });
+  server.get<{ Params: { id: string } }>('/api/connectors/:id/login/qr', async (request, reply) => {
+    if (!devices.local(request)) throw new AppError(LOGIN_LOCAL_ONLY, 403);
+    const image = app.connectors.loginQr(request.params.id);
+    if (!image) throw new AppError('还没有二维码', 404);
+    return reply
+      .header('content-type', 'image/png')
+      .header('cache-control', 'no-store')
+      .header('x-content-type-options', 'nosniff')
+      .header('content-security-policy', "default-src 'none'")
+      .send(image);
+  });
+  server.delete<{ Params: { id: string } }>('/api/connectors/:id/login', async request => {
+    if (!devices.local(request)) throw new AppError(LOGIN_LOCAL_ONLY, 403);
+    return app.connectors.cancelLogin(request.params.id);
   });
   server.delete<{ Params: { id: string } }>('/api/connectors/:id', async request => {
     await app.connectors.uninstall(request.params.id);

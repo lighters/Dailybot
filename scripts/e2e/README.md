@@ -59,6 +59,7 @@ kill %1
 | `e2e-memory-when.mjs` | 记忆的“什么时候用”：添加、保存后显示“适用：…”（参数：种子 JSON、输出目录） | `memory-when-*` 截图与 JSON |
 | `e2e-shortcuts.mjs` | Design.md 快捷键：⌘B 展开 / 收起助手列表（手机开关抽屉）、⌘K 聚焦搜索、⌘N 新建助手、⌘F 查找、⌘, 设置；输入法组字（`isComposing`、keyCode 229）、Mac 上的 Ctrl+B 和弹窗或菜单打开时、按住不放的重复都不响应；1280 / 1920 / 375，浅色与深色（参数只有输出目录；失败退出码 1） | `shortcuts-*` 截图与 `shortcuts-e2e.json` |
 | `e2e-routine-delete.mjs` | 计划行的“删除”：页面内确认写明已运行的结果保留、Escape 只关确认框并把焦点还给“删除”、编辑页的删除打开同一个确认框、删除后计划消失而运行留下；1280 / 1920 / 375；会改数据（参数：种子 JSON、输出目录；`DAILYBOT_E2E_COLOR_SCHEME=dark` 走深色；失败退出码 1） | `routine-delete-*` 截图与 JSON |
+| `e2e-qr-login.mjs` | R2-18 设置 → 连接 → 企业微信 → 扫码登录，用假 wecom-cli（`tests/fixtures/wecom/fake-wecom-cli.mjs`）：“用终端登录”折叠且目录只出现一次、二维码与状态行、等待时只有一个“取消”、焦点移到“取消”、手机上取消后焦点回到“扫码登录”、等待时打开另一个连接器的表单会取消登录并提示、深色模式二维码白底、桌面写入 `scanned` 后显示已连接且焦点回到该行；375 / 1920 / 1280 与深色 1280（宿主数据目录需先有 `connector-state/wecom/scenario.json` 内容 `{"auth":"unauthorized"}`；参数：输出目录、该状态目录、假程序路径；会改数据，放在 e2e-ia、e2e-sweep 之后；失败退出码 1） | `qr-login-*` 截图与 `qr-login-e2e.json` |
 | `e2e-routine-run-now.mjs` | 计划“现在运行一次”：计划页按钮、聊天里“手动运行 · 计划名”、下次时间不变（参数：种子 JSON、输出目录） | `run-now-*` 截图与 JSON |
 | `shots-command-card.mts` | 聊天命令卡分别套用某个 git 版本与工作区的样式表截图（`node --import tsx`，参数：git 版本、输出目录；不需要宿主） | `command-card-*` 截图与字号 JSON |
 | `shots-result-actions.mjs` | 方向 C 第三步“成果卡动作收敛”方向稿截图：现在与三个方案、菜单展开、对照板浅色与深色（不需要宿主） | `outputs/result-actions-20261022/` |

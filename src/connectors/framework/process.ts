@@ -35,7 +35,7 @@ interface Launched {
 function launch(
   target: ProcessTarget,
   args: readonly string[],
-  options: { input?: string; interactive?: boolean; write: boolean; onStdout?: (text: string) => void }
+  options: { input?: string; interactive?: boolean; write: boolean; onStdout?: (text: string) => void; onSpawn?: () => void }
 ): Launched {
   if (args.some(arg => arg.includes('\0'))) throw connectorFailure('invalid');
   const piped = options.input !== undefined || options.interactive === true;
@@ -80,6 +80,7 @@ function launch(
     if (target.signal?.aborted) settle(failed());
     child.once('spawn', () => {
       started = true;
+      options.onSpawn?.();
     });
     child.once('error', error => {
       const missing = (error as NodeJS.ErrnoException).code === 'ENOENT' && !started;
@@ -177,6 +178,19 @@ async function callMcpTool(
   } finally {
     session.stop();
   }
+}
+
+/**
+ * A long-running program the framework itself watches (a QR login): no stdin, ended by `stop()`, the target's
+ * signal or its timeout. Whatever it started is killed with it, and when it exits on its own.
+ */
+export function startProcess(
+  target: ProcessTarget,
+  args: readonly string[],
+  onSpawn: () => void
+): Pick<Launched, 'output' | 'stop'> {
+  const { output, stop } = launch(target, args, { write: false, onSpawn });
+  return { output, stop };
 }
 
 /** The process client a plugin gets; the target (program, directory, environment) is fixed by the framework. */

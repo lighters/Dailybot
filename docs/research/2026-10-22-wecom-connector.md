@@ -12,6 +12,7 @@
 | --- | --- | --- |
 | 安装 | `npm install -g @wecom/cli`，需要 Node.js ≥ 18；命令名 `wecom-cli`（`bin/wecom.js`，Node 启动平台二进制） | 官方说明 |
 | 授权方式 | `wecom-cli auth init`：默认扫码绑定一个“智能机器人”，扫码等待最长 5 分钟；`--noninteractive` 非交互扫码，`--manual` 手填 Bot ID/Secret | 官方说明 |
+| 非交互扫码 | `auth init` 的 `--noninteractive`（跳过选择直接扫码）、`--no-browser`（不自动开浏览器）、`--output-qrcode <PATH>`（二维码输出为 PNG，相对路径按当前目录）；没有 TTY 时自动走扫码。退出码只有通用的 0/1/2，扫码过程的输出未写明 | 官方说明（`docs/cli-reference.md`，2026-10-22 补查；本机 1.3.4 二进制里也有这三个参数名） |
 | 授权状态 | `wecom-cli auth show --status` 只输出 `authorized` / `unauthorized` | 官方说明 |
 | 凭据位置 | 配置目录默认 `~/.config/wecom`，可用 `WECOM_CLI_CONFIG_DIR` 覆盖；`credentials.enc`（AES-256-GCM），密钥在系统 keyring 或 `<config_dir>/.encryption_key` | 官方说明 |
 | keyring 是否按目录隔离 | keyring 用户名取配置目录路径的 SHA-256，所以不同目录互不覆盖 | 推断（`auth/crypto/keystore.rs`） |
@@ -50,7 +51,7 @@
 
 ## 3. 与合同 v2 的差距
 
-1. **扫码登录是长时间交互**：两种通道都要在终端里等最多 5 分钟扫码，合同 v2 明确不做这种程序。今晚的做法是在设置页显示“需要授权”和终端命令，让用户手动对 Dailybot 的状态目录登录。
+1. **扫码登录是长时间交互**：两种通道都要在终端里等最多 5 分钟扫码。已由 R2-18 的扫码登录会话补上（企微 CLI 已接入，见[扫码登录验收](../operations/2026-10-22-qr-login-acceptance.md)）；dayuan-lite 的 `dayuan login` 在上表里只见 `--open`（开浏览器）与 `--wait`，未确认有写二维码文件的参数，合入时需另查并定 `qrArgs`。
 2. **dayuan 不能列出群**：`listResources` 无法实现，而授权检查要求资源出现在列表里，所以大渊的群现在不能授权给助手；因此今晚只上线官方 CLI 连接器，大渊插件留在分支 `worktree-agent-a871c8a1918b0f433`，等按名称授权。
 3. **账号级数据没有对应的资源种类**：会议、日程、通讯录不属于某个群、文档或邮箱；合同只有 `repository | chat | page | mailbox`。
 4. **长正文落盘**：wecom-cli 把较长的文档或邮件正文写成本机文件，插件只拿得到进程输出，读不到文件。

@@ -116,6 +116,13 @@ export interface ProcessConnectorManifest extends ManifestBase {
     commandField?: string;
     /** Environment variables set to the connector's state directory, e.g. DAYUAN_STATE_DIR. */
     stateEnv: readonly string[];
+    /** The program's own QR login, which Settings can run as a cancellable session (see login.ts). */
+    login?: {
+      /** The login command as typed in a terminal, e.g. ['auth', 'init']; also shown as the terminal fallback. */
+      args: readonly string[];
+      /** What Settings adds: no prompts, no browser, and the QR written as a PNG to `qrFile` (an absolute path). */
+      qrArgs(qrFile: string): readonly string[];
+    };
   };
 }
 

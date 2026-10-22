@@ -39,6 +39,20 @@ resource.kind: 'repository' | 'chat' | 'page' | 'mailbox'   // 工具参数名 =
 - 错误：找不到程序 → `unavailable`（可读提示）；超时/超限/取消 → 读为 `unavailable`，写入（`runOnce`）一旦启动即为 `uncertain`，走 v1 的读回核对；非 0 退出码原样交给插件判断（例如映射为 `needs_reauth`）。
 - 卸载连接器时删除这个状态目录。
 
+### 扫码登录会话（R2-18，2026-10-22）
+
+实现在 `src/connectors/framework/login.ts`，接线在 `service.ts`（`startLogin`、`loginView`、`loginQr`、`cancelLogin`、`close`）。
+
+- 清单可选 `process.login: { args, qrArgs(qrFile) }`：`args` 是终端里的登录命令（企微 CLI 为 `auth init`），也用来拼设置页的终端提示；`qrArgs` 是设置页另加的参数，必须让程序不交互、不开浏览器、把二维码写成 PNG 到 `qrFile`（企微 CLI：`--noninteractive --no-browser --output-qrcode <PATH>`，见其 `docs/cli-reference.md`）。`qrFile` 由框架给出：状态目录下的 `login-qr.png`。
+- 启动方式与其他调用相同（参数数组、`shell: false`、独立进程组、同样的环境与状态目录），没有 stdin。会话最长 `LOGIN_TIMEOUT_MS`（5 分钟，与两个程序自己的等待一致）；取消、超时、卸载连接器、宿主关闭都 SIGKILL 整组，程序自己退出时也会清掉它留下的子进程。
+- 状态：`starting`（已启动，还没有二维码）→ `waiting_for_scan`（二维码可用）→ `verifying`（程序以 0 退出，正按 `install` 的流程验证并保存）→ `done`；或 `failed`（非 0 退出、找不到程序、超时、验证不通过，带可读原因，不转述程序输出）/ `cancelled`。`verifying` 时取消已来不及，接口返回当前状态。
+- 5 分钟的等待和二维码轮询在程序真正启动（`spawn` 事件）后才开始；`spawn()` 直接抛错或找不到程序都成为可读的 `failed`，不是接口 500。程序路径不能含控制字符（NUL、换行等），在任何进程启动前以 400 拒绝。
+- 启动、取消与卸载按连接器排队，一次一个：卸载或宿主关闭遇到正在准备的登录时，先等它启动、再结束它、等它收尾，然后才删状态目录。宿主关闭后不再接受新的登录（503）。
+- 每个连接器同时最多一个会话（并发启动也只成功一个，其余 409）。会话只在内存里：宿主重启后状态读为 `idle`，已保存的安装不受影响；宿主启动时删除上次留下的 `login-qr.png`。宿主被强杀时，独立进程组里的登录程序不会随之退出，可能继续等完它自己的 5 分钟（期间扫码仍可能让它在状态目录里登录成功，下次“验证”或使用时生效）。
+- 重新登录在现用的状态目录里进行：程序可能在用户扫码确认的那一刻就替换了原来的登录，之后再取消也不会恢复旧登录。首次登录失败或取消时，删除本次会话新建的状态目录；目录原本就在（用户在终端登录过）则保留。
+- 二维码：每 `LOGIN_POLL_MS`（500 毫秒）`lstat` 一次 `qrFile`，只读普通文件（不跟随符号链接，`O_NOFOLLOW` 打开）、不超过 `LOGIN_QR_BYTES`（512 KiB）、以 PNG 签名开头且以 IEND 结尾；文件更新时 `qrVersion` 加一。会话结束即丢弃内存中的图并删除文件。框架不读状态目录里的任何其他文件。
+- HTTP（全部只接受本机请求，与安装相同）：`POST /api/connectors/:id/login`（正文同安装表单）、`GET /api/connectors/:id/login`、`DELETE /api/connectors/:id/login`、`GET /api/connectors/:id/login/qr`（`image/png`，`no-store`、`nosniff`、`default-src 'none'`；没有图时 404）。`GET /api/connectors` 只对本机请求返回 `login.stateDir` 与 `login.terminal`（真实状态目录与等价终端命令），局域网设备只看到 `login: {}`。
+
 ### IMAP（邮件）
 
 - 只走隐式 TLS（993 类端口），校验证书、最低 TLS 1.2，不提供明文或 STARTTLS。
@@ -75,7 +89,7 @@ resource.kind: 'repository' | 'chat' | 'page' | 'mailbox'   // 工具参数名 =
 ## 有意不做
 
 - 不做 OAuth 跳转、令牌落盘缓存、换令牌并发去重（并发时多换一次无害）。
-- 不做交互式/长时间运行的本机程序（例如扫码登录要一直等待的命令）：C2 若需要，先交协调者扩展合同。
+- 交互式/长时间运行的本机程序只支持上面的扫码登录会话（R2-18）；工具调用仍是一次性运行。
 - 不发邮件（SMTP）；IMAP 插件的 `writeTools` 类型上就是空。
 - 不按资源种类分表存授权（种类写在 id 前缀里）；目录项 `ConnectorResource` 不另带种类字段。
 
