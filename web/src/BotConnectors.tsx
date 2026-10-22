@@ -16,6 +16,26 @@ export function grantLine(entry: ConnectorCatalogEntry, granted: string[]): stri
   return `${grantVerb(entry.writable)} ${granted.length} 个${entry.resourceLabel}：${granted.join('、')}`;
 }
 
+/** Some connectors list nothing (dayuan) or not everything (shared Feishu docs); none of this is about a token. */
+export function emptyListNote(entry: ConnectorCatalogEntry): string {
+  const note = `列表里没有可选的${entry.resourceLabel}`;
+  return entry.pastable ? `${note}，可以在下面填写后加入` : note;
+}
+
+/**
+ * The picker's rows. A granted item the list cannot show (added by pasting, or a group dayuan cannot list) comes
+ * first, in grant order, so it can be unticked; grants store only ids, so it shows its id until a check in this
+ * picker finds its title.
+ */
+export function pickerRows(
+  items: readonly ConnectorResource[],
+  granted: readonly string[],
+  titles: Readonly<Record<string, string>>
+): ConnectorResource[] {
+  const unlisted = granted.filter(id => !items.some(item => item.id === id));
+  return [...unlisted.map(id => ({ id, name: titles[id] ?? id, private: false, url: '' })), ...items];
+}
+
 export function ResourcePicker({ botId, entry, granted, onSaved, onCancel }: {
   botId: string;
   entry: ConnectorCatalogEntry;
@@ -32,6 +52,7 @@ export function ResourcePicker({ botId, entry, granted, onSaved, onCancel }: {
   const [pasted, setPasted] = useState('');
   const [checking, setChecking] = useState(false);
   const [pasteError, setPasteError] = useState('');
+  const [titles, setTitles] = useState<Record<string, string>>({});
   const pasteErrorId = useId();
 
   const load = useCallback(async (next: number) => {
@@ -67,7 +88,9 @@ export function ResourcePicker({ botId, entry, granted, onSaved, onCancel }: {
         { input: pasted },
         'POST'
       );
-      setItems(current => (current.some(item => item.id === resource.id) ? current : [resource, ...current]));
+      // An already granted item keeps its row and only gains the title the check found.
+      if (granted.includes(resource.id)) setTitles(current => ({ ...current, [resource.id]: resource.name }));
+      else setItems(current => (current.some(item => item.id === resource.id) ? current : [resource, ...current]));
       setChosen(current => new Set(current).add(resource.id));
       setPasted('');
     } catch (e) {
@@ -94,17 +117,19 @@ export function ResourcePicker({ botId, entry, granted, onSaved, onCancel }: {
     }
   };
 
+  const shown = pickerRows(items, granted, titles);
+
   return (
     <div className="connector-picker">
       <div className="connector-picker-list">
-        {items.map(item => (
+        {shown.map(item => (
           <label key={item.id}>
             <input type="checkbox" checked={chosen.has(item.id)} onChange={() => toggle(item.id)} />
             <span>{item.name}</span>
             {item.private && <small>私有</small>}
           </label>
         ))}
-        {!busy && items.length === 0 && !error && <small>令牌能访问的{entry.resourceLabel}为空</small>}
+        {!busy && shown.length === 0 && !error && <small>{emptyListNote(entry)}</small>}
         {hasMore && (
           <button type="button" className="settings-button" disabled={busy} onClick={() => void load(page + 1)}>加载更多</button>
         )}
@@ -117,8 +142,8 @@ export function ResourcePicker({ botId, entry, granted, onSaved, onCancel }: {
         }}
       >
         <input
-          aria-label={`粘贴${entry.resourceLabel}的链接或 ID`}
-          placeholder="粘贴链接或 ID"
+          aria-label={entry.pasteHint ?? `粘贴${entry.resourceLabel}的链接或 ID`}
+          placeholder={entry.pasteHint ?? '粘贴链接或 ID'}
           value={pasted}
           maxLength={RESOURCE_INPUT_CHARACTERS}
           aria-describedby={pasteError ? pasteErrorId : undefined}

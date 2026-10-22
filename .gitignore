@@ -493,6 +493,21 @@ outputs/wecom-connector-20261022/*
 !outputs/wecom-connector-20261022/wecom-form-phone.png
 !outputs/wecom-connector-20261022/wecom-needs-auth-desktop.png
 !outputs/wecom-connector-20261022/wecom-needs-auth-phone.png
+!outputs/wecom-dayuan-20261023/
+outputs/wecom-dayuan-20261023/*
+!outputs/wecom-dayuan-20261023/dayuan-settings-row-desktop.png
+!outputs/wecom-dayuan-20261023/dayuan-settings-row-phone.png
+!outputs/wecom-dayuan-20261023/dayuan-picker-empty-desktop.png
+!outputs/wecom-dayuan-20261023/dayuan-picker-empty-phone.png
+!outputs/wecom-dayuan-20261023/dayuan-picker-refused-desktop.png
+!outputs/wecom-dayuan-20261023/dayuan-picker-refused-phone.png
+!outputs/wecom-dayuan-20261023/dayuan-picker-added-desktop.png
+!outputs/wecom-dayuan-20261023/dayuan-picker-added-phone.png
+!outputs/wecom-dayuan-20261023/dayuan-granted-desktop.png
+!outputs/wecom-dayuan-20261023/dayuan-granted-phone.png
+!outputs/wecom-dayuan-20261023/dayuan-picker.json
+!outputs/wecom-dayuan-20261023/ia-e2e.json
+!outputs/wecom-dayuan-20261023/sweep-20261021.json
 
 desktop/electron/app/build/
 # electron-builder writes an empty lock for the app package (it has no dependencies) on every build: npm's or pnpm's,

@@ -84,6 +84,9 @@ export interface ConnectorCatalogEntry {
   scopesHint: string;
   resourceLabel: string;
   writable: boolean;
+  /** Whether typed or pasted input can be checked and added (checkResource). */
+  pastable: boolean;
+  pasteHint?: string;
   install?: Pick<ConnectorInstall, 'account' | 'status' | 'installedAt'>;
 }
 
@@ -189,8 +192,9 @@ export class ConnectorService {
   }
 
   catalog(): ConnectorCatalogEntry[] {
-    return [...this.plugins.values()].map(({ manifest, writeTools }) => {
+    return [...this.plugins.values()].map(({ manifest, writeTools, checkResource }) => {
       const install = this.installed(manifest.id);
+      const pasteHint = manifest.resource.pasteHint;
       return {
         id: manifest.id,
         name: manifest.name,
@@ -200,6 +204,8 @@ export class ConnectorService {
         scopesHint: manifest.auth.scopesHint,
         resourceLabel: manifest.resource.label,
         writable: writeTools.length > 0,
+        pastable: checkResource !== undefined,
+        ...(pasteHint ? { pasteHint } : {}),
         ...(install ? { install: { account: install.account, status: install.status, installedAt: install.installedAt } } : {}),
       };
     });
