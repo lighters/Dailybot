@@ -2,13 +2,15 @@
 // checks, logs, uninstalling the background service and quitting. The update entries are also in the app menu,
 // since a menu bar icon can sit behind the notch. Quitting only closes the client; the launchd host keeps running.
 import { spawn } from 'node:child_process';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Menu, Tray, app, dialog, nativeImage, type MenuItemConstructorOptions } from 'electron';
 import type { ServiceManager } from '../../../src/service/manager';
 import { hostErrorText, type HealthSummary } from './host';
 
 const TRAY_ICON = 'tray-template.png';
+// The file is 36 px for Retina menu bars; read as 2x it shows at 18 pt like the other menu bar icons.
+const TRAY_ICON_SCALE = 2;
 const HOST_REFRESH_INTERVAL_MS = 15_000;
 const OPEN_COMMAND = '/usr/bin/open';
 
@@ -108,7 +110,7 @@ export class ShellTray {
     updateText: string,
   ) {
     this.updateText = updateText;
-    const icon = nativeImage.createFromPath(join(iconsDir, TRAY_ICON));
+    const icon = nativeImage.createFromBuffer(readFileSync(join(iconsDir, TRAY_ICON)), { scaleFactor: TRAY_ICON_SCALE });
     // Black on transparent: macOS tints a template image to match the menu bar.
     icon.setTemplateImage(true);
     this.tray = new Tray(icon);
