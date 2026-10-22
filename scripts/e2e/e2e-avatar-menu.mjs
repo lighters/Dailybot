@@ -84,6 +84,25 @@ check('pin', (await railIds(page))[1] === before.at(-1), await railIds(page));
 await bot(page, before.at(-1)).click({ button: 'right' });
 check('unpin-offered', (await items(page))[0] === '取消置顶', await items(page));
 await page.keyboard.press('Escape');
+// Focus that already left the rail is not pulled back into it when an avatar it once sat on goes away later
+// (hidden from another device): the page keeps the focus where the reader left it.
+const patchHidden = async hidden => {
+  const listed = (await (await fetch(`${base}/api/bots`)).json()).bots.find(entry => entry.botId === seed.research);
+  await fetch(`${base}/api/bots/${seed.research}`, {
+    method: 'PATCH', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ expectedProfileVersion: listed.profileVersion, patch: { hidden } }),
+  });
+};
+await bot(page, seed.research).focus();
+await page.locator('#chat-composer').focus();
+await page.evaluate(() => document.activeElement instanceof HTMLElement && document.activeElement.blur());
+await patchHidden(true);
+await bot(page, seed.research).waitFor({ state: 'detached' });
+await page.waitForTimeout(300);
+const leftAlone = await page.evaluate(() => document.activeElement === document.body);
+check('focus-left-rail-stays', leftAlone, await page.evaluate(() => document.activeElement?.getAttribute('aria-label')));
+await patchHidden(false);
+await bot(page, seed.research).waitFor();
 // Hide takes the open chat with it; the main assistant's chat takes its place.
 await bot(page, seed.research).click();
 await bot(page, seed.research).click({ button: 'right' });
@@ -164,6 +183,18 @@ await phone.page.keyboard.press('Escape');
 await phone.page.waitForSelector('[role="alertdialog"]', { state: 'detached' });
 await phone.page.waitForTimeout(300);
 check('phone-dialog-escape-keeps-drawer', await phone.page.locator('.sidebar.open').count() === 1, true);
+// Archived from 编辑助手 with the drawer closed: the button that opened the confirmation is gone, and focus lands on
+// the composer on screen, not on the rail item hidden off screen.
+await bot(phone.page, seed.created).click();
+await phone.page.waitForSelector('.sidebar.open', { state: 'detached' });
+await phone.page.click('.bot-heading');
+await phone.page.locator('[aria-label="编辑助手"]').click();
+await phone.page.locator('.profile-actions button', { hasText: /^归档$/u }).click();
+await phone.page.locator('[role="alertdialog"] .recall-confirm').click();
+await phone.page.waitForSelector('[aria-modal="true"]', { state: 'detached' });
+await phone.page.waitForTimeout(400);
+const phoneFocus = await phone.page.evaluate(() => document.activeElement?.id || document.activeElement?.className);
+check('phone-archive-focus-on-screen', phoneFocus === 'chat-composer', phoneFocus);
 check('phone-errors', phone.errors.length === 0, phone.errors);
 
 await browser.close();

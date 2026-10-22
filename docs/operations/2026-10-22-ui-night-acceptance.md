@@ -119,3 +119,19 @@
 | `pnpm build` 后在 4391：e2e-ia、e2e-sweep、e2e-shortcuts、e2e-dialog-focus、e2e-menu-keyboard、e2e-message-actions、e2e-routine-delete、e2e-avatar-menu；另一个宿主上 e2e-inbox-detail、e2e-results、e2e-result-library | 全部退出码 0 |
 
 看过的截图：`avatar-menu-profile-error.png`（标题“编辑助手”）、消息表情菜单（`message-actions-reaction-menu-desktop`）、e2e-ia 三个宽度。三个问题：没有新增控件或去处；“编辑助手”现在标题与入口同名，关闭不再与设置重名；样式没有变化。
+
+## 第三次审阅后的焦点修改（分支 fix/focus-followup）
+
+1. **离开左栏的焦点不再被拉回。** `useFocusRescue` 在焦点移到容器外的元素时（`focusout` 带着容器外的 `relatedTarget`）忘掉上次的位置；元素被移除时没有新目标，不清。e2e-avatar-menu 新加：焦点从头像移到输入框再失焦，之后这个头像被别处隐藏，焦点不被拉进左栏。旧构建失败。
+2. **落点就近。** `focusBack` 不再一律去左栏：打开者离开页面时，从它原来的祖先往外找最近、在屏幕上的 `data-focus-fallback`（左栏当前助手、聊天输入框）。聊天也用 `useFocusRescue`：撤回消息后，焦点先回到“更多”，消息随后被移除，再落到输入框。e2e-message-actions 最后撤回一条自己的消息，旧构建焦点在 body，新构建在输入框。
+3. **设置打开时焦点在当前分区。** e2e-dialog-focus 对四种弹窗都检查打开后焦点在弹窗里；从链接打开的设置原来不满足。
+4. **组字中的 Escape 不关东西。** `composing()`（`isComposing` 或 keyCode 229）放在 `src/contracts/shortcuts.ts`，快捷键、`useModal`、`useDismiss` 和页面自己的 Escape（关面板、抽屉）都用它。单元测试先失败；e2e-dialog-focus（四种弹窗）与 e2e-menu-keyboard（+ 菜单、账户菜单）在旧构建上失败。
+5. **手机抽屉收起时不把焦点送到屏幕外的左栏。** 落点要求在屏幕上；手机上从“编辑助手”归档后焦点在输入框（e2e-avatar-menu 新加，旧构建失败）。
+
+| 检查 | 结果 |
+|---|---|
+| 相关单元测试（11 个文件） | 140 项通过 |
+| `pnpm typecheck`、`pnpm check --style-only` | 通过 |
+| `pnpm build` 后在 4391：e2e-ia、e2e-sweep、e2e-dialog-focus、e2e-menu-keyboard、e2e-shortcuts、e2e-routine-delete、e2e-message-actions；另起宿主 e2e-avatar-menu | 全部退出码 0 |
+
+看过设置弹窗截图：打开时“通用”带焦点圈。三个问题：没有新增控件、名字、样式。

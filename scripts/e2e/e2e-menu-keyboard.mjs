@@ -27,6 +27,13 @@ for (const [menu, trigger] of [['composer', '添加资料、常用任务或交�
   await page.keyboard.press('Enter');
   await page.waitForTimeout(200);
   const opened = await focused();
+  // An Escape that ends an input method's composition leaves the menu open.
+  await page.evaluate(() => {
+    const ime = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true, isComposing: true });
+    (document.activeElement ?? document.body).dispatchEvent(ime);
+  });
+  results[`${menu}-ime`] = await page.locator('[role="menu"]:not([hidden])').count();
+  if (results[`${menu}-ime`] !== 1) failures.push(`${menu}-ime`);
   await page.keyboard.press('Escape');
   await page.waitForTimeout(200);
   const closed = await focused();

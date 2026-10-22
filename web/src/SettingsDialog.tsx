@@ -37,6 +37,8 @@ export function SettingsDialog({ section, onSection, onClose }: SettingsDialogPr
             <button
               key={item.id}
               aria-current={item.id === current.id ? 'page' : undefined}
+              // Opening moves focus into the dialog, also when a link opened it and nothing had focus.
+              autoFocus={item.id === current.id}
               onClick={() => onSection(item.id)}
             >
               <Icon name={item.icon}/>{item.label}

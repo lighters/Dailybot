@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
+import { composing } from '../../src/contracts/shortcuts';
 
 // How many open dialogs need each element inert, so the first of two dialogs to close leaves the page under the
 // second as it is. Elements that were inert before any dialog opened are never counted or touched.
@@ -9,25 +10,51 @@ const open: Element[] = [];
 /** The control that opened each open menu (popover.ts), for a dialog opened from one of its items. */
 export const menuOpeners = new WeakMap<Element, HTMLElement>();
 
-/** Marks where focus goes when the control it should return to has left the page (the rail's open assistant). */
-export const FOCUS_FALLBACK = 'data-focus-fallback';
+/**
+ * Marks where focus can go when the control it should return to has left the page: the assistant open in the rail
+ * and the chat's composer. The one nearest to where the control was, and on screen, is used (focusBack).
+ */
+const FOCUS_FALLBACK = 'data-focus-fallback';
 
 function usable(element: Element | null | undefined): element is HTMLElement {
   return element instanceof HTMLElement && element.isConnected && !element.closest('[inert]');
 }
 
+// The phone drawer slides off screen rather than hiding, so an item in the closed drawer is still focusable.
+function onScreen(element: Element): boolean {
+  const box = element.getBoundingClientRect();
+  return box.width > 0 && box.right > 0 && box.left < window.innerWidth && box.bottom > 0 && box.top < window.innerHeight;
+}
+
+/** `element` and its ancestors, read while it is on the page, to find what was near it after it has gone. */
+export function ancestry(element: Element | null | undefined): Element[] {
+  const path: Element[] = [];
+  for (let node = element ?? null; node; node = node.parentElement) path.push(node);
+  return path;
+}
+
 /**
- * Focus goes back to `element`. If it has left the page (an assistant archived or hidden from its own menu), focus
- * goes to the marked fallback rather than falling to the page body.
+ * Focus goes back to `element`. If it has left the page (an assistant archived or hidden from its own menu, a
+ * recalled message), focus goes to the fallback nearest to where it was (`near`: its ancestry while on the page):
+ * the composer under a chat message, the open assistant in the rail; never the page body or an item off screen.
  */
-export function focusBack(element: Element | null | undefined): void {
-  const target = usable(element) ? element : document.querySelector(`[${FOCUS_FALLBACK}]`);
-  if (usable(target)) target.focus();
+export function focusBack(element: Element | null | undefined, near: readonly Element[] = []): void {
+  if (usable(element)) {
+    element.focus();
+    return;
+  }
+  for (const scope of [...near.filter(node => node.isConnected), document.documentElement]) {
+    const target = Array.from(scope.querySelectorAll(`[${FOCUS_FALLBACK}]`)).find(item => usable(item) && onScreen(item));
+    if (usable(target)) {
+      target.focus();
+      return;
+    }
+  }
 }
 
 /**
  * Inside `container`, focus that was on an element which then left the page (removed after a later refresh) moves to
- * the fallback. Runs after each render of the container's owner.
+ * the nearest fallback. Focus the reader moved out of the container is theirs: it is not pulled back in.
  */
 export function useFocusRescue(container: RefObject<HTMLElement | null>): void {
   const last = useRef<Element | null>(null);
@@ -37,15 +64,23 @@ export function useFocusRescue(container: RefObject<HTMLElement | null>): void {
     const track = (event: FocusEvent) => {
       last.current = event.target instanceof Element ? event.target : null;
     };
+    // Only a move to somewhere else on the page clears it; an element removed while focused reports no new target.
+    const leave = (event: FocusEvent) => {
+      if (event.relatedTarget instanceof Element && !box.contains(event.relatedTarget)) last.current = null;
+    };
     box.addEventListener('focusin', track);
-    return () => box.removeEventListener('focusin', track);
+    box.addEventListener('focusout', leave);
+    return () => {
+      box.removeEventListener('focusin', track);
+      box.removeEventListener('focusout', leave);
+    };
   }, [container]);
   // A passive effect, so a closing menu (useDismiss's cleanup runs first) hands focus back to its own button before this.
   useEffect(() => {
     const lost = last.current !== null && !last.current.isConnected;
     if (!lost || (document.activeElement && document.activeElement !== document.body)) return;
     last.current = null;
-    focusBack(null);
+    focusBack(null, ancestry(container.current));
   });
 }
 
@@ -68,6 +103,7 @@ export function useModal<T extends HTMLElement = HTMLElement>(onEscape?: () => v
     if (!menu) return active;
     return menuOpeners.get(menu) ?? menu.parentElement?.querySelector('[aria-haspopup]') ?? active;
   });
+  const [near] = useState(() => ancestry(opener));
   useEffect(() => {
     const dialog = ref.current;
     if (!dialog) return;
@@ -84,7 +120,8 @@ export function useModal<T extends HTMLElement = HTMLElement>(onEscape?: () => v
     open.push(dialog);
     // On the window, so Escape works wherever focus is, even on the page body after a click on the backdrop.
     const onKey = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || open.at(-1) !== dialog || !escape.current) return;
+      // An Escape that ends an input method's composition (新建助手, 编辑助手) belongs to the input method.
+      if (event.key !== 'Escape' || composing(event) || open.at(-1) !== dialog || !escape.current) return;
       event.stopImmediatePropagation();
       escape.current();
     };
@@ -101,8 +138,8 @@ export function useModal<T extends HTMLElement = HTMLElement>(onEscape?: () => v
           element.removeAttribute('inert');
         }
       }
-      focusBack(opener);
+      focusBack(opener, near);
     };
-  }, [ref, opener]);
+  }, [ref, opener, near]);
   return ref;
 }

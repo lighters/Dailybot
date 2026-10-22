@@ -1,5 +1,6 @@
 import { useEffect, useRef, type RefObject } from 'react';
-import { focusBack, menuOpeners } from './modal';
+import { composing } from '../../src/contracts/shortcuts';
+import { ancestry, focusBack, menuOpeners } from './modal';
 
 // Radio and checkbox items (the emoji picker) are items too.
 const ITEMS = '[role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"]';
@@ -37,6 +38,7 @@ export function useDismiss(
     const box = root.current;
     if (!box) return;
     const button = from.current ?? box.querySelector<HTMLElement>('[aria-haspopup]');
+    const near = ancestry(button);
     const menu = box.matches('[role="menu"]') ? box : box.querySelector('[role="menu"]');
     if (menu && button) menuOpeners.set(menu, button);
     // Items that can take focus now: not in a closed (hidden) menu, not disabled (已存入资料, or while busy).
@@ -56,10 +58,11 @@ export function useDismiss(
       if (!box.contains(event.target as Node)) close.current();
     };
     const escape = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
+      // An Escape that ends an input method's composition belongs to the input method.
+      if (event.key !== 'Escape' || composing(event)) return;
       event.stopPropagation();
       // Focus on an item that is about to go goes back to what opened the menu.
-      if (box.contains(document.activeElement)) focusBack(button);
+      if (box.contains(document.activeElement)) focusBack(button, near);
       close.current();
     };
     box.addEventListener('keydown', keys);
@@ -72,7 +75,7 @@ export function useDismiss(
       // A chosen item leaves with the menu (or is hidden with it) and focus falls to the page; hand it back. Focus
       // the user moved elsewhere, or that a dialog took for itself, is left where it is.
       const active = document.activeElement;
-      if (!active || active === document.body || (menu?.contains(active) ?? false)) focusBack(button);
+      if (!active || active === document.body || (menu?.contains(active) ?? false)) focusBack(button, near);
     };
   }, [root, open]);
 }
