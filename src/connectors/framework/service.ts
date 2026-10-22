@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import { chmod, mkdir, rm } from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
 import { AppError } from '../../contracts/domain.js';
@@ -208,10 +209,13 @@ export class ConnectorService {
     const credentials = this.formValues(plugin, fields);
     this.appTokens.delete(id);
     const previous = this.installed(id);
+    // The user may have logged the program in from a terminal before connecting; that directory is theirs to keep.
+    const ownsStateDir = !previous && plugin.transport === 'process' && this.options.stateDir !== undefined
+      && !existsSync(this.stateDirFor(id));
     const account = await this.bind(plugin, credentials).then(connection => connection.verify()).catch(async error => {
       this.appTokens.delete(id);
-      // A first install that failed must not leave a directory behind; a re-check keeps the working login.
-      if (!previous && plugin.transport === 'process' && this.options.stateDir) {
+      // A first install that failed must not leave behind a directory it created; a re-check keeps the working login.
+      if (ownsStateDir) {
         await rm(this.stateDirFor(id), { recursive: true, force: true });
       }
       return toAppError(error);
