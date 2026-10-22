@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>群聊方向 C · 圆桌自主发言</title>
+<link rel="stylesheet" href="../../../desktop/electron/ui/tokens.css">
+<link rel="stylesheet" href="group-chat.css">
+</head>
+<body>
+<!-- Synthetic content only. Grok Bot style: every member reads each message and decides whether to speak; members may
+     hand work to each other for a bounded number of rounds. Shown for comparison; not recommended. -->
+<div class="app">
+  <nav class="rail" aria-label="助手和群聊">
+    <button class="rail-btn" aria-label="Daily（主助手）"><span class="av main-c">D</span><span class="lbl">Daily · 主助手</span></button>
+    <hr>
+    <button class="rail-btn" aria-label="会议助手 正在输入"><span class="av c1 ring">会</span><span class="lbl">会议助手 · 在发布准备群里输入</span></button>
+    <button class="rail-btn" aria-label="研究助手"><span class="av c3">研</span><span class="lbl">研究助手</span></button>
+    <button class="rail-btn" aria-label="周报助手"><span class="av c4">周</span><span class="lbl">周报助手</span></button>
+    <hr>
+    <button class="rail-btn" aria-current="true" aria-label="群聊：发布准备群">
+      <span class="grp"><i class="c1"></i><i class="c3"></i><i class="c4"></i><i style="background:var(--surface-3)"></i></span>
+      <span class="lbl">发布准备群 · 3 位成员</span></button>
+    <button class="rail-btn" aria-label="新建"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span class="lbl">新建（助手 / 群聊）</span></button>
+    <button class="rail-btn rail-results" aria-label="成果"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h10"/></svg><span class="lbl">成果</span></button>
+    <span class="grow"></span>
+    <button class="rail-btn" aria-label="账户"><span class="av s" style="background:var(--surface-3);color:var(--text)">我</span></button>
+  </nav>
+
+  <section class="main">
+    <header class="head">
+      <button class="menu" aria-label="菜单"><svg class="chev" style="width:18px;height:18px" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+      <button class="heading bot-heading" aria-pressed="false" aria-label="发布准备群，打开群聊详情">
+        <span class="grp s"><i class="c1"></i><i class="c3"></i><i class="c4"></i><i style="background:var(--surface-3)"></i></span>
+        <span class="t"><span class="n">发布准备群</span><span class="r">会议助手、研究助手、周报助手 · 成员自己决定谁回答</span></span>
+        <svg class="chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>
+      </button>
+    </header>
+
+    <div class="thread"><div class="col">
+      <div class="notice" role="status">群聊里每条消息都由每位成员分别读一遍，用量比单独聊天多；大多数工作和一位助手聊就够了。</div>
+      <div class="day">今天</div>
+
+      <div class="me">整理今天发布会的纪要和待办，顺便看看有什么风险</div>
+      <div class="order">第 1 轮 · 最多 2 轮 · 本条最多 9 次模型请求</div>
+
+      <div class="say"><span class="av c3">研</span><div class="body">
+        <p class="who"><b>研究助手</b><span>21:02</span></p>
+        <div class="bubble"><p>我先看风险：“10 月 23 日”没写年份，上线通知没有负责人。</p></div>
+      </div></div>
+      <div class="relay">研究助手 → 会议助手：请在纪要里补上通知负责人</div>
+      <div class="sys">周报助手 这轮没有发言</div>
+
+      <div class="say"><span class="av c1 ring">会</span><div class="body">
+        <p class="who"><b>会议助手</b><span>第 2 轮 · 回应研究助手</span></p>
+        <div class="working" role="status"><span>正在输入…</span><span class="grow"></span><button class="stop">停止</button></div>
+      </div></div>
+      <div class="pending">第 2 轮是最后一轮；之后等你发话。</div>
+    </div></div>
+
+    <div class="composer">
+      <div class="box"><button class="plus" aria-label="添加"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+        <div class="field"><span class="ph">给群里发消息；@ 某位成员时只有它回答</span></div>
+        <button class="send" aria-label="发送"><svg viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button></div>
+      <p class="hint">没有 @ 时 3 位成员都会读这条消息，各自决定是否回答；成员之间可以互相转交，最多 2 轮。</p>
+    </div>
+  </section>
+</div>
+<span class="label">方向 C · 圆桌自主发言（不推荐）</span>
+</body>
+</html>

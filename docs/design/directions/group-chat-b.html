@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>群聊方向 B · 点名接力</title>
+<link rel="stylesheet" href="../../../desktop/electron/ui/tokens.css">
+<link rel="stylesheet" href="group-chat.css">
+</head>
+<body>
+<!-- Synthetic content only. No host: only the members you @ reply, in the order you named them. ?picker=0 hides the @ list. -->
+<div class="app">
+  <nav class="rail" aria-label="助手和群聊">
+    <button class="rail-btn" aria-label="Daily（主助手）"><span class="av main-c">D</span><span class="lbl">Daily · 主助手</span></button>
+    <hr>
+    <button class="rail-btn" aria-label="会议助手"><span class="av c1">会</span><span class="lbl">会议助手</span></button>
+    <button class="rail-btn" aria-label="研究助手"><span class="av c3">研</span><span class="lbl">研究助手</span></button>
+    <button class="rail-btn" aria-label="周报助手"><span class="av c4">周</span><span class="lbl">周报助手</span></button>
+    <hr>
+    <button class="rail-btn" aria-current="true" aria-label="群聊：发布准备群">
+      <span class="grp"><i class="c1"></i><i class="c3"></i><i style="background:var(--surface-3)"></i><i style="background:var(--surface-3)"></i></span>
+      <span class="lbl">发布准备群 · 2 位成员</span></button>
+    <button class="rail-btn" aria-label="新建"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span class="lbl">新建（助手 / 群聊）</span></button>
+    <button class="rail-btn rail-results" aria-label="成果"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h10"/></svg><span class="lbl">成果</span></button>
+    <span class="grow"></span>
+    <button class="rail-btn" aria-label="账户"><span class="av s" style="background:var(--surface-3);color:var(--text)">我</span></button>
+  </nav>
+
+  <section class="main">
+    <header class="head">
+      <button class="menu" aria-label="菜单"><svg class="chev" style="width:18px;height:18px" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+      <button class="heading bot-heading" aria-pressed="false" aria-label="发布准备群，打开群聊详情">
+        <span class="grp s"><i class="c1"></i><i class="c3"></i><i style="background:var(--surface-3)"></i><i style="background:var(--surface-3)"></i></span>
+        <span class="t"><span class="n">发布准备群</span><span class="r">会议助手、研究助手 · 只有被 @ 的成员回复</span></span>
+        <svg class="chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>
+      </button>
+    </header>
+
+    <div class="thread"><div class="col">
+      <div class="sys">你创建了群聊「发布准备群」· 成员：会议助手、研究助手 · 没有主持人</div>
+      <div class="day">今天</div>
+
+      <div class="me"><span class="mention">@会议助手</span> 整理今天发布会的纪要和待办，<span class="mention">@研究助手</span> 再核对其中的风险</div>
+      <div class="order">按你点名的顺序：会议助手 → 研究助手</div>
+
+      <div class="say"><span class="av c1">会</span><div class="body">
+        <p class="who"><b>会议助手</b><span>21:02</span></p>
+        <div class="bubble"><p>纪要（合成）：</p><ul><li>帮助页周一上线（林宁）</li><li>导出按钮修复 10 月 23 日（周岚）</li><li>上线通知负责人：待核</li></ul></div>
+      </div></div>
+      <div class="say"><span class="av c3">研</span><div class="body">
+        <p class="who"><b>研究助手</b><span>参考了会议助手的纪要 · 21:03</span></p>
+        <div class="bubble"><p>风险：上线通知没有负责人；“10 月 23 日”没有写年份，按今年理解（待核）。</p></div>
+      </div></div>
+
+      <div class="me">明天谁去发上线通知？</div>
+      <div class="sys notice" role="status">这条消息没有 @ 任何成员，没有发出。群里没有主持人，请 @ 一位成员；想让 Daily 安排，请回到 Daily 的聊天。</div>
+    </div></div>
+
+    <div class="composer">
+      <div class="picker" role="listbox" aria-label="提及群里的成员">
+        <div class="k">群里的成员 · 一次最多 3 位</div>
+        <button class="hl" role="option" aria-selected="true"><span class="av xs c3">研</span><span>研究助手<small>核对来源与待核项</small></span></button>
+        <button role="option"><span class="av xs c1">会</span><span>会议助手<small>整理纪要与行动项</small></span></button>
+      </div>
+      <div class="box"><button class="plus" aria-label="添加"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+        <div class="field"><span class="ph">先 @ 一位成员，再写要它做什么</span></div>
+        <button class="send" disabled aria-label="发送（先 @ 一位成员）"><svg viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button></div>
+      <p class="hint">每位被 @ 的成员各用至少 1 次模型请求；没有汇总，结果就是各自的回复。</p>
+    </div>
+  </section>
+</div>
+<span class="label">方向 B · 点名接力（无主持）</span>
+<script>
+  if (new URLSearchParams(location.search).get('picker') === '0') document.querySelector('.picker').remove();
+</script>
+</body>
+</html>

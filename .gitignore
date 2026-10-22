@@ -498,3 +498,11 @@ outputs/web-research-20261022/*
 !outputs/r1-13-20261022/
 outputs/r1-13-20261022/*
 !outputs/r1-13-20261022/faux-task-tool-results.json
+!outputs/group-chat-20261022/
+outputs/group-chat-20261022/*
+!outputs/group-chat-20261022/group-chat-a-1280.png
+!outputs/group-chat-20261022/group-chat-a-375.png
+!outputs/group-chat-20261022/group-chat-b-1280.png
+!outputs/group-chat-20261022/group-chat-b-375.png
+!outputs/group-chat-20261022/group-chat-c-1280.png
+!outputs/group-chat-20261022/group-chat-c-375.png
