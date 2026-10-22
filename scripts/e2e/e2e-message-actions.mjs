@@ -194,6 +194,21 @@ await last.waitForTimeout(500);
 const afterRecall = await last.evaluate(() => document.activeElement?.id || document.activeElement?.tagName);
 check('recall-focus-composer', afterRecall === 'chat-composer', afterRecall);
 await last.context().close();
+// On a touch screen the same recall lands on the conversation, not the composer, so no keyboard pops up.
+const touch = await open({ width: 375, height: 812 }, { hasTouch: true, isMobile: true });
+const touchRecalled = touch.locator('.message.user').last();
+await touchRecalled.locator('.message-body').tap();
+await touchRecalled.getByRole('button', { name: '更多操作' }).tap();
+await touchRecalled.getByRole('menuitem', { name: '撤回这条消息' }).tap();
+await touch.getByRole('alertdialog').getByRole('button', { name: '撤回' }).tap();
+await touch.getByRole('alertdialog').waitFor({ state: 'detached' });
+await touch.waitForTimeout(500);
+const touchFocus = await touch.evaluate(() => ({
+  coarse: matchMedia('(pointer: coarse)').matches,
+  target: document.activeElement?.id || document.activeElement?.className,
+}));
+check('touch-recall-focus-not-editable', touchFocus.coarse && touchFocus.target === 'conversation', touchFocus);
+await touch.context().close();
 
 await browser.close();
 const failures = report.checks.filter(c => !c.ok);

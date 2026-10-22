@@ -873,6 +873,8 @@ export function App() {
     />
     <div className="workspace-content"><section
       className="conversation"
+      tabIndex={-1}
+      data-focus-fallback="touch"
       aria-label="独立 Bot 聊天"
       onDragOver={event => { if (event.dataTransfer.types.includes('Files')) event.preventDefault(); }}
       onDrop={event => {
@@ -1037,7 +1039,7 @@ export function App() {
           <textarea
             ref={composerInput}
             id="chat-composer"
-            data-focus-fallback=""
+            data-focus-fallback="pointer"
             aria-label="交代任务"
             placeholder={current ? `给 ${current.name} 交代一件事…` : '交代一件事…'}
             value={draft}

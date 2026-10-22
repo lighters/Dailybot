@@ -11,10 +11,17 @@ const open: Element[] = [];
 export const menuOpeners = new WeakMap<Element, HTMLElement>();
 
 /**
- * Marks where focus can go when the control it should return to has left the page: the assistant open in the rail
- * and the chat's composer. The one nearest to where the control was, and on screen, is used (focusBack).
+ * Marks where focus can go when the control it should return to has left the page: the assistant open in the rail,
+ * and in the chat the composer (value "pointer") or, on a touch screen, the conversation itself (value "touch"), since
+ * focusing a text field there pops up the on-screen keyboard. The one nearest to where the control was, and on screen,
+ * is used (focusBack).
  */
 const FOCUS_FALLBACK = 'data-focus-fallback';
+
+function fallbacks(): string {
+  const skip = window.matchMedia('(pointer: coarse)').matches ? 'pointer' : 'touch';
+  return `[${FOCUS_FALLBACK}]:not([${FOCUS_FALLBACK}="${skip}"])`;
+}
 
 function usable(element: Element | null | undefined): element is HTMLElement {
   return element instanceof HTMLElement && element.isConnected && !element.closest('[inert]');
@@ -36,15 +43,17 @@ export function ancestry(element: Element | null | undefined): Element[] {
 /**
  * Focus goes back to `element`. If it has left the page (an assistant archived or hidden from its own menu, a
  * recalled message), focus goes to the fallback nearest to where it was (`near`: its ancestry while on the page):
- * the composer under a chat message, the open assistant in the rail; never the page body or an item off screen.
+ * the composer (or the conversation on a touch screen) for a chat message, the open assistant in the rail; never the
+ * page body or an item off screen.
  */
 export function focusBack(element: Element | null | undefined, near: readonly Element[] = []): void {
   if (usable(element)) {
     element.focus();
     return;
   }
+  const selector = fallbacks();
   for (const scope of [...near.filter(node => node.isConnected), document.documentElement]) {
-    const target = Array.from(scope.querySelectorAll(`[${FOCUS_FALLBACK}]`)).find(item => usable(item) && onScreen(item));
+    const target = Array.from(scope.querySelectorAll(selector)).find(item => usable(item) && onScreen(item));
     if (usable(target)) {
       target.focus();
       return;
@@ -64,9 +73,16 @@ export function useFocusRescue(container: RefObject<HTMLElement | null>): void {
     const track = (event: FocusEvent) => {
       last.current = event.target instanceof Element ? event.target : null;
     };
-    // Only a move to somewhere else on the page clears it; an element removed while focused reports no new target.
+    // Focus that moved out of the container, or to nothing (a click on a blank part of the page), is the reader's.
+    // A browser may also report focus leaving an element that is being removed; that one is kept, so the rescue
+    // below still runs, and is told apart by still being on the page once the removal is done.
     const leave = (event: FocusEvent) => {
-      if (event.relatedTarget instanceof Element && !box.contains(event.relatedTarget)) last.current = null;
+      const next = event.relatedTarget;
+      if (next instanceof Node && box.contains(next)) return;
+      const left = event.target;
+      queueMicrotask(() => {
+        if (left instanceof Element && left.isConnected && last.current === left) last.current = null;
+      });
     };
     box.addEventListener('focusin', track);
     box.addEventListener('focusout', leave);
