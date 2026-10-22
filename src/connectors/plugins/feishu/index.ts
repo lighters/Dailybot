@@ -63,7 +63,10 @@ async function chatPage(http: ConnectorHttp, page: number): Promise<{ items: Con
     const query = { page_size: CHAT_PAGE_SIZE, sort_type: 'ByCreateTimeAsc', page_token: token };
     const data = feishuData(await http.getJson('/im/v1/chats', query));
     const hasMore = data.has_more === true && asString(data.page_token) !== '';
-    if (current === page) return { items: asArray(data.items).map(chatResource), hasMore };
+    if (current === page) {
+      const items = asArray(data.items).filter(value => asString(asRecord(value).chat_id) !== '');
+      return { items: items.map(chatResource), hasMore };
+    }
     if (!hasMore) return { items: [], hasMore: false };
     token = asString(data.page_token);
   }

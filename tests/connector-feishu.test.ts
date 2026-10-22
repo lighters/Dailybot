@@ -200,6 +200,14 @@ describe('feishu connector plugin', () => {
     expect(await feishuPlugin.listResources(http, 4)).toEqual({ items: [], hasMore: false });
   });
 
+  it('leaves out chats without a chat id', async () => {
+    const { http } = feishu({
+      'GET /im/v1/chats': () => ok({ items: [{ name: '无 id' }, ...chats(1, 1)], has_more: false }),
+      'GET /drive/v1/files': () => ok({ files: [], has_more: false }),
+    });
+    expect((await feishuPlugin.listResources(http, 1)).items.map(item => item.id)).toEqual(['chat:oc_1']);
+  });
+
   it('still lists chats when the app has no drive scope', async () => {
     const { http } = feishu({
       'GET /im/v1/chats': () => ok({ items: chats(1, 1), has_more: false }),
@@ -419,6 +427,9 @@ describe('feishu send message', () => {
       },
     });
     expect(await writeTool().reconcile(SEND_ARGS, { http: endless.http, ...context })).toBeUndefined();
+    // Feishu rewrites <at …> tags, so a missing exact match proves nothing for such a text.
+    const mention = { chat: 'chat:oc_1', text: '<at user_id="all">所有人</at> 周会改到周三' };
+    expect(await writeTool().reconcile(mention, { http: ended.http, ...context })).toBeUndefined();
     expect(endless.seen.map(request => request.url.searchParams.get('page_token'))).toEqual([null, '1', '2']);
   });
 });

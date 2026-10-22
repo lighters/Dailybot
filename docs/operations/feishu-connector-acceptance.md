@@ -27,14 +27,16 @@
 - 从 `since` 往前 5 分钟（时钟偏差余量）起按时间正序读该群消息（每页 50，最多 3 页）。
 - 找到“发送方是应用（`sender_type=app`）、文本消息、未撤回、正文去掉首尾空白后与这次完全相同、创建时间不早于 `since` 减余量”的一条，就认作这次发送。
 - 列表读完（`has_more=false`）仍没有才判为“未发送”；读到上限仍没读完就保持“不确定”。
-- **风险**：同一时段里另有一条相同正文由应用发出（另一张确认卡、群里的其他机器人、同一应用的其他集成），会被认作这一条，于是一条实际没发出的消息被记为“已发送”。工具描述里也写明了这一点。另外，如果飞书改写了正文（例如 @ 标记），读回对不上会被判为“未发送”。
+- **风险**：同一时段里另有一条相同正文由应用发出（另一张确认卡、群里的其他机器人、同一应用的其他集成），会被认作这一条，于是一条实际没发出的消息被记为“已发送”。工具描述里也写明了这一点。
+- 飞书会改写含 `<at …>` 标记的正文，读回对不上不能证明没发：这类正文读完列表仍没找到时保持“不确定”，不判为“未发送”。其他未知的改写仍可能让核对误判为“未发送”。
+- 后续（待办 R2-18）：消息列表里应用发送方的 `sender.id` 是应用的 App ID（`id_type=app_id`），不是机器人的 `open_id`；把 App ID 交给核对后可只匹配本应用发出的消息，排除群里其他机器人。
 - `uuid` 让飞书在 1 小时内对同一 uuid 至多成功一次，但 Dailybot 从不因此盲目重发：不确定时只读回核对。
 
 ## 证据
 
 | 项 | 方式 | 结果 |
 | --- | --- | --- |
-| 插件行为 | `pnpm vitest run tests/connector-feishu.test.ts`（假飞书服务，无网络） | 24 通过；去掉 `errorKind` 时 400 分类的 2 个测试失败 |
+| 插件行为 | `pnpm vitest run tests/connector-feishu.test.ts`（假飞书服务，无网络） | 25 通过；去掉 `errorKind` 时 400 分类的 2 个测试失败 |
 | 经 ConnectorService 安装、授权、读取、400+99991663 换新、发送 | `pnpm vitest run tests/connector-feishu-service.test.ts`（临时目录、假服务） | 5 通过 |
 | 相关测试 | `pnpm vitest run tests/connector-*.test.ts tests/instruction-truth.test.ts tests/morning-report-scenario.test.ts` | 15 个文件、185 通过 |
 | 类型与代码规则 | `pnpm typecheck`、`pnpm check --style-only` | 通过 |

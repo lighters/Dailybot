@@ -16,6 +16,7 @@ const RECONCILE_PAGE_SIZE = 50;
 const RECONCILE_PAGES = 3;
 // `since` is our clock, create_time is Feishu's: a margin keeps a host running ahead from missing its own message.
 const CLOCK_SKEW_MS = 5 * 60_000;
+const REWRITTEN = /<at\b/iu;
 
 /** Opens the chat in the Feishu client; the API gives no link to a single message. */
 function chatLink(id: string): string {
@@ -92,7 +93,8 @@ const sendMessage: ConnectorWriteTool<typeof SEND_MESSAGE> = {
         .find(message => Number(asString(message.create_time)) >= after && sameText(message, args.text));
       if (found) return receipt(id, found);
       pageToken = asString(data.page_token);
-      if (data.has_more !== true) return 'absent';
+      // Feishu rewrites <at …> tags when it stores a message, so no exact match there proves nothing.
+      if (data.has_more !== true) return REWRITTEN.test(args.text) ? undefined : 'absent';
       if (!pageToken) return undefined;
     }
     return undefined;
