@@ -1,7 +1,9 @@
-import { useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import type { ActionProposal } from '../../src/contracts/domain.js';
 import { Icon } from './icons.js';
 import { api } from './api.js';
+import { compareResultLines } from './result-diff.js';
+import { composing } from '../../src/contracts/shortcuts';
 
 const TOOL_LABELS: Record<ActionProposal['tool'], string> = {
   create_bot: '创建 Bot 提议',
@@ -13,14 +15,59 @@ const TOOL_LABELS: Record<ActionProposal['tool'], string> = {
   create_skill: '技能草稿',
 };
 
+function record(value: unknown): Record<string, unknown> | undefined {
+  return value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : undefined;
+}
+
+interface ConnectorPreview {
+  details: string[];
+  body: string;
+  /** The body's limits when the connector lets the user rewrite it on the card (R4-09); cards made before have none. */
+  edit?: { minLength: number; maxLength: number };
+}
+
 /** What a connector write will send, as saved on the card when it was proposed: extra lines, then the body. */
-function connectorPreview(proposal: ActionProposal): string {
-  const preview = proposal.args.preview;
-  if (!preview || typeof preview !== 'object' || Array.isArray(preview)) return '';
-  const value = preview as Record<string, unknown>;
+function connectorPreview(proposal: ActionProposal): ConnectorPreview {
+  const value = record(proposal.args.preview) ?? {};
   const details = Array.isArray(value.details) ? value.details.filter((line): line is string => typeof line === 'string') : [];
   const body = typeof value.body === 'string' ? value.body : '';
+  const edit = record(proposal.args.edit);
+  const limits = edit && typeof edit.maxLength === 'number'
+    ? { minLength: typeof edit.minLength === 'number' ? edit.minLength : 0, maxLength: edit.maxLength }
+    : undefined;
+  return { details, body, edit: limits };
+}
+
+function previewText({ details, body }: ConnectorPreview): string {
   return [...details, ...(details.length ? [''] : []), body].join('\n');
+}
+
+/** Measured like the server and the schema measure it: trimmed, in characters. */
+function editLength(textValue: string): number {
+  return Array.from(textValue.trim()).length;
+}
+
+function editProblem(length: number, limits: { minLength: number; maxLength: number }): string {
+  if (length > limits.maxLength) return '超过上限，发送前请删减';
+  if (length < limits.minLength) return '正文不能为空';
+  return '';
+}
+
+const DIFF_LABELS = { added: '新增', removed: '删除' } as const;
+
+/** The user's edit against the model's draft, line by line, the same comparison the result versions use. */
+function EditDiff({ draftText, finalText }: { draftText: string; finalText: string }) {
+  return (
+    <div className="proposal-diff" tabIndex={0} aria-label="与助手的草稿相比的修改">
+      <p className="proposal-diff-note">与助手的草稿相比</p>
+      {compareResultLines(draftText, finalText).map((line, index) => (
+        <div className={`proposal-diff-line ${line.kind}`} key={index}>
+          {line.kind !== 'same' && <span className="visually-hidden">{DIFF_LABELS[line.kind]}：</span>}
+          {line.text || '\u00a0'}
+        </div>
+      ))}
+    </div>
+  );
 }
 
 function confirmLabel(tool: ActionProposal['tool'], sends: boolean): string {
@@ -55,7 +102,8 @@ const STATUS_LABELS: Record<ActionProposal['status'], string> = {
 
 interface ProposalCardProps {
   proposal: ActionProposal;
-  onConfirm: (proposalId: string) => Promise<void>;
+  /** Rejects when the confirm was refused, so an edit in progress stays on the card. */
+  onConfirm: (proposalId: string, editedText?: string) => Promise<void>;
   onDismiss: (proposalId: string) => Promise<void>;
   onOpenBot?: (botId: string) => void;
   busy?: boolean;
@@ -74,6 +122,16 @@ export function ProposalCard({
   const [checked, setChecked] = useState<ActionProposal>();
   const proposal = checked && checked.updatedAt >= shown.updatedAt ? checked : shown;
   const write = proposal.tool === 'connector_write' ? connectorPreview(proposal) : undefined;
+  // The text being edited; undefined while the card shows the draft.
+  const [editing, setEditing] = useState<string>();
+  const editRef = useRef<HTMLTextAreaElement>(null);
+  const editButtonRef = useRef<HTMLButtonElement>(null);
+  const cardRef = useRef<HTMLElement>(null);
+  const counterId = useId();
+  // A card settled elsewhere (another device, a recall) while being edited closes the editor.
+  const editorOpen = editing !== undefined && shown.status === 'pending';
+  const length = editorOpen ? editLength(editing) : 0;
+  const problem = write?.edit && editorOpen ? editProblem(length, write.edit) : '';
   // The user reads the whole draft before it becomes a note.
   const draft = draftText(proposal);
   const sideBySide = proposal.tool === 'delegate_to_bot'
@@ -93,11 +151,15 @@ export function ProposalCard({
   };
 
   const handleConfirm = async () => {
-    if (submitting || busy) return;
+    if (submitting || busy || problem) return;
     setSubmitting(true);
     setError('');
     try {
-      await onConfirm(proposal.proposalId);
+      await onConfirm(proposal.proposalId, editing);
+      const edited = editing !== undefined;
+      setEditing(undefined);
+      // The editor and its buttons are gone; the card itself, now saying what was sent, takes the focus.
+      if (edited) requestAnimationFrame(() => cardRef.current?.focus());
     } catch (e) {
       setError(e instanceof Error ? e.message : '确认失败，请重试');
     } finally {
@@ -118,6 +180,19 @@ export function ProposalCard({
     }
   };
 
+  const startEditing = () => {
+    setError('');
+    setEditing(write?.body ?? '');
+    requestAnimationFrame(() => editRef.current?.focus());
+  };
+
+  const stopEditing = () => {
+    setError('');
+    setEditing(undefined);
+    // The button that opened the editor is back once the textarea is gone.
+    requestAnimationFrame(() => editButtonRef.current?.focus());
+  };
+
   const isPending = proposal.status === 'pending';
   const isConfirmed = proposal.status === 'confirmed';
   const isDismissed = proposal.status === 'dismissed';
@@ -130,6 +205,8 @@ export function ProposalCard({
 
   return (
     <article
+      ref={cardRef}
+      tabIndex={-1}
       className={`proposal-card ${statusClass}`}
       aria-label={`${toolLabel} · ${statusLabel}`}
     >
@@ -145,7 +222,38 @@ export function ProposalCard({
 
       <div className="proposal-card-body">
         <strong className="proposal-summary">{proposal.summary}</strong>
-        {write && <pre className="proposal-preview">{write}</pre>}
+        {write && !editorOpen && !proposal.edit && <pre className="proposal-preview">{previewText(write)}</pre>}
+        {write && !editorOpen && proposal.edit && (
+          <>
+            {write.details.length > 0 && <pre className="proposal-preview">{write.details.join('\n')}</pre>}
+            <EditDiff draftText={proposal.edit.draftText} finalText={proposal.edit.finalText} />
+          </>
+        )}
+        {write?.edit && editorOpen && (
+          <div className="proposal-edit">
+            {write.details.length > 0 && <pre className="proposal-preview">{write.details.join('\n')}</pre>}
+            <textarea
+              ref={editRef}
+              className="proposal-edit-text"
+              aria-label="修改要发送的正文"
+              aria-describedby={counterId}
+              aria-invalid={problem ? true : undefined}
+              rows={6}
+              value={editing}
+              disabled={submitting}
+              onChange={event => setEditing(event.target.value)}
+              onKeyDown={event => {
+                // Escape leaves the edit, not the page's panels; while an input method composes it is the method's.
+                if (event.key !== 'Escape' || composing(event.nativeEvent) || submitting) return;
+                event.stopPropagation();
+                stopEditing();
+              }}
+            />
+            <p id={counterId} className={problem ? 'proposal-edit-count invalid' : 'proposal-edit-count'}>
+              {`已写 ${length} / 上限 ${write.edit.maxLength} 字`}{problem && ` · ${problem}`}
+            </p>
+          </div>
+        )}
         {draft !== undefined && (
           // Scrollable, so it takes focus for keyboard scrolling.
           <pre className="proposal-preview" tabIndex={0} aria-label="草稿内容">{draft}</pre>
@@ -163,19 +271,36 @@ export function ProposalCard({
           <button
             type="button"
             className="proposal-btn-confirm"
-            disabled={submitting || busy}
+            disabled={submitting || busy || Boolean(problem)}
             onClick={() => void handleConfirm()}
           >
             {submitting ? '正在执行…' : confirmLabel(proposal.tool, write !== undefined)}
           </button>
-          <button
-            type="button"
-            className="proposal-btn-dismiss"
-            disabled={submitting || busy}
-            onClick={() => void handleDismiss()}
-          >
-            取消
-          </button>
+          {write?.edit && !editorOpen && (
+            <button
+              ref={editButtonRef}
+              type="button"
+              className="proposal-btn-dismiss"
+              disabled={submitting || busy}
+              onClick={startEditing}
+            >
+              编辑
+            </button>
+          )}
+          {!editorOpen ? (
+            <button
+              type="button"
+              className="proposal-btn-dismiss"
+              disabled={submitting || busy}
+              onClick={() => void handleDismiss()}
+            >
+              取消
+            </button>
+          ) : (
+            <button type="button" className="proposal-btn-dismiss" disabled={submitting} onClick={stopEditing}>
+              取消修改
+            </button>
+          )}
         </footer>
       )}
 
@@ -212,7 +337,7 @@ export function ProposalCard({
       )}
 
       {proposal.status === 'failed' && proposal.error && <p className="proposal-error">{proposal.error}</p>}
-      {error && <p className="proposal-error">{error}</p>}
+      {error && <p className="proposal-error" role="alert">{error}</p>}
     </article>
   );
 }

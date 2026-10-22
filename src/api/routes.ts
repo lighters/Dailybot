@@ -392,7 +392,7 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
       hasMore,
     };
   });
-  server.post<{ Params: { id: string }; Body: { requestId: string } }>(
+  server.post<{ Params: { id: string }; Body: { requestId: string; editedText?: string } }>(
     '/api/proposals/:id/confirm',
     {
       schema: {
@@ -400,14 +400,19 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
           type: 'object',
           additionalProperties: false,
           required: ['requestId'],
-          properties: { requestId },
+          // The edit's length is checked against the write tool's own limit when the card is claimed.
+          properties: { requestId, editedText: { type: 'string' } },
         },
       },
     },
     async request => {
+      const { requestId: confirmRequest, editedText } = request.body;
       const proposal = app.proposals.get(request.params.id);
-      if (proposal.tool === 'connector_write') return app.externalActions.confirm(request.params.id, request.body.requestId);
-      return app.proposals.confirm(request.params.id, request.body.requestId);
+      if (proposal.tool === 'connector_write') {
+        return app.externalActions.confirm(request.params.id, confirmRequest, editedText);
+      }
+      if (editedText !== undefined) throw new AppError('只有发送到外部应用的确认卡可以修改正文', 400);
+      return app.proposals.confirm(request.params.id, confirmRequest);
     }
   );
   server.post<{ Params: { id: string } }>('/api/external-actions/:id/reconcile', async request =>

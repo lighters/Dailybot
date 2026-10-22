@@ -169,6 +169,8 @@ export interface ActionProposal {
   result?: { summary: string; botId?: string; routineId?: string; taskId?: string; url?: string };
   /** For connector_write: the external action created when the card was confirmed. */
   actionId?: string;
+  /** For connector_write: the text the model drafted and the text sent after the user changed it on the card. */
+  edit?: { draftText: string; finalText: string };
   error?: string;
   createdAt: string;
   updatedAt: string;
