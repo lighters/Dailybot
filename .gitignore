@@ -523,6 +523,9 @@ outputs/deepseek-search-20261022/*
 outputs/notion-connector-20261022/*
 !outputs/notion-connector-20261022/*.png
 !outputs/notion-connector-20261022/notion-connect-e2e.json
+!outputs/imap-connector-20261022/
+outputs/imap-connector-20261022/*
+!outputs/imap-connector-20261022/*.png
 !outputs/ui-night-20261022/
 outputs/ui-night-20261022/*
 !outputs/ui-night-20261022/ia-e2e.json
