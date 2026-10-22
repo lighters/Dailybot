@@ -169,6 +169,18 @@ export const productMigrations: readonly MigrationStep[] = [
       db.exec('CREATE INDEX IF NOT EXISTS idx_messages_bot_seq ON messages(bot_id, seq)');
     },
   },
+  {
+    to: 12,
+    // A group's messages and their member replies are read by group. The column is generated from the record, so
+    // nothing is backfilled, and an older binary that ignores it keeps reading and writing records.
+    up(db: DatabaseSync) {
+      db.exec(`
+        ALTER TABLE records ADD COLUMN group_id TEXT
+          GENERATED ALWAYS AS (json_extract(data,'$.groupId')) VIRTUAL;
+        CREATE INDEX IF NOT EXISTS records_kind_group ON records(kind, group_id);
+      `);
+    },
+  },
 ];
 
 function formatTimestamp(date: Date): string {

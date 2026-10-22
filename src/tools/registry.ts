@@ -8,7 +8,7 @@ import type { TaskRecord } from '../contracts/domain.js';
  * `external_send` writes to an outside service and only ever creates a card that the external action protocol sends.
  */
 type ToolEffect = 'read' | 'internal_write' | 'local_exec' | 'external_send';
-type ToolOrigin = 'chat' | 'routine' | 'delegation';
+type ToolOrigin = 'chat' | 'routine' | 'delegation' | 'group';
 
 export interface ToolSpec {
   name: string;
