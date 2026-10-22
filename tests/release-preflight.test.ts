@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest';
 import {
+  PROBLEM_BRIDGE_ENDED,
   PROBLEM_CERT_EXPIRING,
   PROBLEM_SIGNING_CERT,
   PROBLEM_SIGNING_KEY,
@@ -18,6 +19,7 @@ const ready: ReleaseEnv = {
   remoteSha: 'abc',
   ghReady: true,
   signingKeyPresent: true,
+  bridge: false,
   signingIdentity: '0123456789ABCDEF0123456789ABCDEF01234567',
   certificateExpiry: new Date(NOW.getTime() + 365 * DAY_MS),
   now: NOW,
@@ -63,14 +65,17 @@ test('preflight reports a certificate that expires in 29 days but not one that e
   expect(PROBLEM_CERT_EXPIRING).toBe('代码签名证书将在 30 天内过期，请先续期，否则已装客户端无法更新');
 });
 
-test('preflight requires the minisign key while the Tauri bridge is active', () => {
-  expect(preflightProblems({ ...ready, signingKeyPresent: false })).toEqual([PROBLEM_SIGNING_KEY]);
+test('preflight needs the minisign key only when the Tauri bridge is requested', () => {
+  expect(preflightProblems({ ...ready, signingKeyPresent: false })).toEqual([]);
+  expect(preflightProblems({ ...ready, bridge: true, signingKeyPresent: false })).toEqual([PROBLEM_SIGNING_KEY]);
   expect(PROBLEM_SIGNING_KEY).toBe('Keychain 中没有发布签名私钥');
 });
 
-test('preflight no longer requires the minisign key from 2026-11-05 Shanghai time', () => {
+test('preflight refuses the Tauri bridge from 2026-11-05 Shanghai time', () => {
   const later = { ...ready, now: AFTER_BRIDGE, certificateExpiry: new Date(AFTER_BRIDGE.getTime() + 365 * DAY_MS) };
-  expect(preflightProblems({ ...later, signingKeyPresent: false })).toEqual([]);
+  expect(preflightProblems(later)).toEqual([]);
+  expect(preflightProblems({ ...later, bridge: true })).toEqual([PROBLEM_BRIDGE_ENDED]);
+  expect(PROBLEM_BRIDGE_ENDED).toBe('Tauri 过渡期已在 2026-11-04 结束，不能再加 --bridge');
 });
 
 test('preflight no longer checks the Tauri updater config', async () => {

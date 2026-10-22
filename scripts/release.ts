@@ -8,8 +8,9 @@ import {
   BRIDGE_MANIFEST,
   BRIDGE_SIGNATURE,
   LATEST_MAC,
-  bridgeActive,
   expectedAssets,
+  releaseOptions,
+  type ReleaseOptions,
   latestMacMatches,
   macZipName,
 } from './release/bridge.js';
@@ -70,7 +71,7 @@ function signingCertificateExpiry(identityHash: string | null): Date | null {
   return findCertificateExpiry(identityHash, listPems);
 }
 
-function collectEnv(now: Date): ReleaseEnv {
+function collectEnv(now: Date, options: ReleaseOptions): ReleaseEnv {
   const remote = capture('git', ['ls-remote', 'origin', 'refs/heads/main']).split(/\s+/)[0] ?? '';
   const identity = signingIdentity();
   return {
@@ -80,6 +81,7 @@ function collectEnv(now: Date): ReleaseEnv {
     remoteSha: remote,
     ghReady: succeeds('gh', ['auth', 'status']) && succeeds('gh', ['repo', 'view', REPO]),
     signingKeyPresent: succeeds('security', ['find-generic-password', '-s', KEYCHAIN_SERVICE, '-a', KEYCHAIN_ACCOUNT]),
+    bridge: options.bridge,
     signingIdentity: identity,
     certificateExpiry: signingCertificateExpiry(identity),
     now,
@@ -136,8 +138,8 @@ function composeNotes(tag: string): string {
 }
 
 // latest.json is written into the scratch directory after upload, because it points at the uploaded archive's API URL.
-function builtAssets(version: string, bridge: boolean): string[] {
-  return expectedAssets(version, bridge)
+function builtAssets(version: string, options: ReleaseOptions): string[] {
+  return expectedAssets(version, options)
     .filter(name => name !== BRIDGE_MANIFEST)
     .map(name => join(DIST_DIR, name));
 }
@@ -173,7 +175,7 @@ interface PublishInput {
   headSha: string;
   notes: string;
   notesFile: string;
-  bridge: boolean;
+  options: ReleaseOptions;
   scratch: string;
   now: Date;
 }
@@ -186,9 +188,9 @@ function publish(input: PublishInput, progress: PublishProgress): void {
   progress.tagPushed = true;
   runVisible('gh', ['release', 'create', tag, '--repo', REPO, '--draft', '--title', tag, '--notes-file', notesFile]);
   progress.releaseCreated = true;
-  uploadEach(builtAssets(version, input.bridge), asset => uploadAsset(tag, asset));
+  uploadEach(builtAssets(version, input.options), asset => uploadAsset(tag, asset));
 
-  if (input.bridge) {
+  if (input.options.bridge) {
     const archiveAsset = findRelease(tag).assets.find((asset) => asset.name === BRIDGE_ARCHIVE);
     if (archiveAsset === undefined) throw new Error(`Release 中缺少 ${BRIDGE_ARCHIVE}`);
     const manifestFile = join(scratch, BRIDGE_MANIFEST);
@@ -253,7 +255,7 @@ function verify(input: PublishInput): string[] {
   const latest: ReleaseRecord = JSON.parse(capture('gh', ['api', `repos/${REPO}/releases/latest`]));
   if (latest.tag_name !== tag) differences.push(`最新 Release 是 ${latest.tag_name}，应为 ${tag}`);
   const names = latest.assets.map((asset) => asset.name);
-  for (const expected of expectedAssets(version, input.bridge)) {
+  for (const expected of expectedAssets(version, input.options)) {
     if (!names.includes(expected)) differences.push(`Release 缺少资产 ${expected}`);
   }
   if (names.includes(LATEST_MAC)) {
@@ -273,8 +275,8 @@ function release(input: PublishInput, identity: string): boolean {
   writeFileSync(input.notesFile, input.notes);
   buildHost(input.version);
   packageApp(input.version, identity, input.notesFile);
-  if (input.bridge) packageBridge();
-  const missing = builtAssets(input.version, input.bridge).filter((path) => !existsSync(path));
+  if (input.options.bridge) packageBridge();
+  const missing = builtAssets(input.version, input.options).filter((path) => !existsSync(path));
   // electron-builder can drop files from extraResources without an error; an app whose host cannot start must not ship.
   missing.push(...missingPayloadParts(PACKAGED_HOST, existsSync).map((part) => join(PACKAGED_HOST, part)));
   if (missing.length > 0) {
@@ -297,7 +299,14 @@ function release(input: PublishInput, identity: string): boolean {
 
 function main(): void {
   const now = new Date();
-  const env = collectEnv(now);
+  let options: ReleaseOptions;
+  try {
+    options = releaseOptions(process.argv.slice(2));
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error));
+    process.exit(1);
+  }
+  const env = collectEnv(now, options);
   const problems = preflightProblems(env);
   // A null identity is already among the problems; checking it here also narrows the type for packaging.
   if (problems.length > 0 || env.signingIdentity === null) {
@@ -318,7 +327,7 @@ function main(): void {
     headSha: env.headSha,
     notes,
     notesFile: join(scratch, 'notes.md'),
-    bridge: bridgeActive(now),
+    options,
     scratch,
     now,
   };

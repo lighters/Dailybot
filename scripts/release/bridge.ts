@@ -16,10 +16,32 @@ export function bridgeActive(now: Date): boolean {
   return shanghaiDate(now) <= BRIDGE_END;
 }
 
-export function expectedAssets(version: string, bridge: boolean): string[] {
+/**
+ * What a release uploads beyond the update itself. Installed clients update from the zip alone, so the DMG (first
+ * installs) and the Tauri bridge are opt-in: each is about as large as the zip, and uploads are the slow part.
+ */
+export interface ReleaseOptions {
+  dmg: boolean;
+  bridge: boolean;
+}
+
+const RELEASE_FLAGS: Record<string, keyof ReleaseOptions> = { '--dmg': 'dmg', '--bridge': 'bridge' };
+
+export function releaseOptions(argv: readonly string[]): ReleaseOptions {
+  const options: ReleaseOptions = { dmg: false, bridge: false };
+  for (const arg of argv) {
+    const flag = RELEASE_FLAGS[arg];
+    if (flag === undefined) throw new Error(`未知参数 ${arg}（可用：--dmg、--bridge）`);
+    options[flag] = true;
+  }
+  return options;
+}
+
+export function expectedAssets(version: string, options: ReleaseOptions): string[] {
   const zip = macZipName(version);
-  const electron = [dmgName(version), zip, `${zip}.blockmap`, LATEST_MAC];
-  return bridge ? [...electron, BRIDGE_ARCHIVE, BRIDGE_SIGNATURE, BRIDGE_MANIFEST] : electron;
+  const update = [zip, `${zip}.blockmap`, LATEST_MAC];
+  const withDmg = options.dmg ? [dmgName(version), ...update] : update;
+  return options.bridge ? [...withDmg, BRIDGE_ARCHIVE, BRIDGE_SIGNATURE, BRIDGE_MANIFEST] : withDmg;
 }
 
 function scalar(raw: string): string {
