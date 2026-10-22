@@ -2,6 +2,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { RoutineEntry } from '../web/src/BotDetails';
+import { MAIL_BUDGET_WAIT } from '../src/routines/triggers.js';
 
 const PROMPT = '把新到的会议邮件整理成纪要';
 describe('mail trigger · plan row', () => {
@@ -36,5 +37,13 @@ describe('mail trigger · plan row', () => {
     } as Parameters<typeof RoutineEntry>[0]));
     expect(paused).toContain('已不再授权');
     expect(paused).toContain('已暂停');
+  });
+
+  it('says the mail waits for budget, not that a missed run will be made up', () => {
+    const row = renderToStaticMarkup(createElement(RoutineEntry, {
+      routine: { ...plan, lastError: MAIL_BUDGET_WAIT }, disabled: false, onToggle: noop, onEdit: noop, onDelete: noop,
+    } as Parameters<typeof RoutineEntry>[0]));
+    expect(row).toContain(MAIL_BUDGET_WAIT);
+    expect(row).not.toContain('补跑');
   });
 });

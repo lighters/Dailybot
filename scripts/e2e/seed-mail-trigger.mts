@@ -3,6 +3,7 @@ import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { BotService } from '../../src/bots/service.js';
 import { CONNECTOR_CREDENTIALS_FILE } from '../../src/connectors/framework/service.js';
+import { nextOccurrence, type RoutineSchedule } from '../../src/routines/schedule.js';
 import { ProductStore } from '../../src/storage/product-store.js';
 
 // R2-19 evidence: a synthetic IMAP install that points at a closed local port (polls fail and are retried, nothing
@@ -15,6 +16,8 @@ if (!dir || resolve(dir).startsWith(join(homedir(), 'Library', 'Application Supp
 const store = new ProductStore(join(dir, 'product.sqlite'));
 const bots = new BotService(store);
 const meeting = bots.create({ name: '会议助手', purpose: '帮助准备会议、整理纪要和行动项' }, 'seed-meeting').bot;
+// No folder granted: the plan form's empty state. Same request as seed.mts, so both seeds can share a data directory.
+const research = bots.create({ name: '研究助手', purpose: '整理项目资料、提取来源与待核问题' }, 'seed-research').bot;
 const now = new Date().toISOString();
 const user = 'synthetic@example.test';
 store.put('connector-install', 'imap', {
@@ -37,9 +40,9 @@ routine('seed-mail-client', {
   schedule: { kind: 'once', at: now }, trigger: { source: 'imap', mailbox: 'Archive', from: 'client.example' },
   paused: true, revision: 2, lastError: '邮箱文件夹「Archive」已不再授权给这个助手，计划已暂停；重新授权后再恢复',
 });
+const standup: RoutineSchedule = { kind: 'calendar', timeZone: 'Asia/Shanghai', weekdays: [1, 2, 3, 4, 5], times: ['09:30'] };
 routine('seed-standup', {
-  name: '每日站会', prompt: '准备站会要点', schedule: { kind: 'calendar', timeZone: 'Asia/Shanghai', weekdays: [1, 2, 3, 4, 5], times: ['09:30'] },
-  nextRunAt: new Date(Date.now() + 3_600_000).toISOString(),
+  name: '每日站会', prompt: '准备站会要点', schedule: standup, nextRunAt: nextOccurrence(standup, Date.now()),
 });
-console.log(JSON.stringify({ meeting: meeting.botId }));
+console.log(JSON.stringify({ meeting: meeting.botId, research: research.botId }));
 store.close();
