@@ -469,6 +469,8 @@ outputs/autolink-20261022/*
 !outputs/autolink-20261022/sweep-20261021.json
 
 desktop/electron/app/build/
-# electron-builder writes an empty npm lock for the app package (it has no dependencies) on every build.
+# electron-builder writes an empty lock for the app package (it has no dependencies) on every build: npm's or pnpm's,
+# depending on which package manager it detects. A leftover one would fail pnpm release's clean-tree check.
 desktop/electron/app/package-lock.json
+desktop/electron/app/pnpm-lock.yaml
 desktop/electron/dist/
