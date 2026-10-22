@@ -30,6 +30,8 @@ export interface ToolSpec {
   /** A connector tool: visible only when the task's frozen grants include this connector. */
   connector?: string;
   connectorName?: string;
+  /** Sends text the model chose to a host outside Dailybot and the user's granted connectors. */
+  outbound?: true;
 }
 
 const ANY_ORIGIN: readonly ToolOrigin[] = ['chat', 'routine', 'delegation'];
@@ -50,9 +52,9 @@ export const TOOL_SPECS: readonly ToolSpec[] = [
   { name: 'library_search', label: '检索资料', effect: 'read', origins: ANY_ORIGIN, runs: 'any' },
   { name: 'library_read', label: '读取资料', effect: 'read', origins: ANY_ORIGIN, runs: 'any' },
   { name: 'search_conversations', label: '查找以前的聊天', effect: 'read', origins: USER_CHAT, runs: 'any', needs: 'chat' },
-  { name: 'web_fetch', label: '读取网页', effect: 'read', origins: ANY_ORIGIN, runs: 'any', needs: 'web' },
-  { name: 'web_search', label: '联网搜索', effect: 'read', origins: ANY_ORIGIN, runs: 'any', needs: 'search' },
-  { name: 'weather_forecast', label: '查询天气', effect: 'read', origins: ANY_ORIGIN, runs: 'live' },
+  { name: 'web_fetch', label: '读取网页', effect: 'read', origins: ANY_ORIGIN, runs: 'any', needs: 'web', outbound: true },
+  { name: 'web_search', label: '联网搜索', effect: 'read', origins: ANY_ORIGIN, runs: 'any', needs: 'search', outbound: true },
+  { name: 'weather_forecast', label: '查询天气', effect: 'read', origins: ANY_ORIGIN, runs: 'live', outbound: true },
   { name: 'run_command', label: '运行命令', effect: 'local_exec', origins: ANY_ORIGIN, runs: 'live' },
   { name: 'propose_memory', label: '提议记忆', effect: 'internal_write', origins: USER_CHAT, runs: 'live' },
   { name: 'ask_user', label: '向你提问', effect: 'internal_write', origins: USER_CHAT, runs: 'live' },
@@ -111,6 +113,9 @@ export function visibleToolNames(
     const spec = byName.get(name);
     if (!spec || !origin || !spec.origins.includes(origin)) return false;
     if (spec.mainOnly && !task.botSnapshot.isMain) return false;
+    // Anyone who can mail the user can start a mail-triggered run (R2-19), so it only reads: no command, no write,
+    // and nothing that could carry the assistant's materials to a host the mail names.
+    if (task.mailSnapshot && (spec.effect !== 'read' || spec.outbound)) return false;
     if (spec.runs === 'live' && !context.live) return false;
     if (spec.runs === 'offline' && context.live) return false;
     if (spec.connector && !task.connectorGrants?.some(g => g.connectorId === spec.connector && g.resources.length)) {
