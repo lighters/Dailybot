@@ -4,12 +4,16 @@ import type { ConnectorCatalogEntry } from '../../src/connectors/framework/servi
 import { api } from './api';
 import { settingsHash } from './settings-hash';
 
+/** One word for what a grant allows, used by 助手详情 → 连接 and 设置 → 权限 alike. */
+export function grantVerb(writable: boolean): string {
+  return writable ? '可读写' : '可读取';
+}
+
 export function grantLine(entry: ConnectorCatalogEntry, granted: string[]): string {
   if (!entry.install) return '未连接';
   if (entry.install.status === 'needs_reauth') return '令牌已失效，请在设置 → 连接里重新填写';
   if (!granted.length) return `未授权任何${entry.resourceLabel}`;
-  const access = entry.writes ? '可读写' : '可读取';
-  return `${access} ${granted.length} 个${entry.resourceLabel}：${granted.join('、')}`;
+  return `${grantVerb(entry.writable)} ${granted.length} 个${entry.resourceLabel}：${granted.join('、')}`;
 }
 
 /** Some connectors list nothing (dayuan) or not everything (shared Feishu docs); none of this is about a token. */
@@ -78,12 +82,17 @@ export function ResourcePicker({ botId, entry, granted, onSaved, onCancel }: {
       setChecking(false);
     }
   };
-  // Saving waits for the host: it checks every repository against the token before granting it.
+  // Saving waits for the host: it checks each newly chosen repository against the token before granting it. It sends
+  // the grant this picker opened with, so a change made meanwhile elsewhere (Settings → 权限) is refused, not lost.
   const save = async () => {
     setBusy(true);
     setError('');
     try {
-      const saved = await api<{ resources: string[] }>(`/api/bots/${botId}/connectors/${entry.id}`, { resources: [...chosen] }, 'PUT');
+      const saved = await api<{ resources: string[] }>(
+        `/api/bots/${botId}/connectors/${entry.id}`,
+        { resources: [...chosen], expected: granted },
+        'PUT'
+      );
       onSaved(saved.resources);
     } catch (e) {
       setError((e as Error).message);

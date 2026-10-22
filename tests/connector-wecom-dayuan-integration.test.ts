@@ -93,7 +93,7 @@ describe('dayuan-lite connector end to end', () => {
     expect(listed.json()).toEqual({ items: [], hasMore: false });
     const catalog = await server.inject({ method: 'GET', url: '/api/connectors' });
     expect(catalog.json().connectors).toEqual([
-      expect.objectContaining({ id: 'wecom-dayuan', writes: false, pastable: true, pasteHint: '输入群名' }),
+      expect.objectContaining({ id: 'wecom-dayuan', writable: false, pastable: true, pasteHint: '输入群名' }),
     ]);
 
     const check = (input: string) =>

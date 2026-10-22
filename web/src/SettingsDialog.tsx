@@ -1,4 +1,4 @@
-import type { ReactElement } from 'react';
+import { useEffect, useRef, type ReactElement } from 'react';
 import { ComputerSettings } from './ComputerSettings';
 import { GeneralSettings } from './GeneralSettings';
 import { Icon, type IconName } from './icons';
@@ -7,6 +7,7 @@ import { UpdatesSection } from './UpdatesSettings';
 import { NotificationSettings } from './NotificationSettings';
 import { ConnectorSettings } from './ConnectorSettings';
 import { SkillsSettings } from './SkillsSettings';
+import { PermissionsSettings } from './PermissionsSettings';
 
 import type { SettingsSectionId } from './settings-hash';
 import { useModal } from './modal';
@@ -18,6 +19,7 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
   { id: 'skills', label: '技能', icon: 'list', Component: SkillsSettings },
   { id: 'computer', label: '电脑', icon: 'computer', Component: ComputerSettings },
   { id: 'connections', label: '连接', icon: 'link', Component: ConnectorSettings },
+  { id: 'permissions', label: '权限', icon: 'shield', Component: PermissionsSettings },
   { id: 'notifications', label: '通知', icon: 'bell', Component: NotificationSettings },
   { id: 'usage', label: '用量与预算', icon: 'bars', Component: UsageSettings },
   { id: 'updates', label: '更新', icon: 'download', Component: UpdatesSection },
@@ -28,10 +30,15 @@ type SettingsDialogProps = { section: SettingsSectionId; onSection: (id: Setting
 export function SettingsDialog({ section, onSection, onClose }: SettingsDialogProps) {
   const current = SETTINGS_SECTIONS.find(item => item.id === section) ?? SETTINGS_SECTIONS[0];
   const modal = useModal(onClose);
+  const nav = useRef<HTMLElement>(null);
+  // On a phone the sections are one row of pills that scrolls sideways; keep the open one in view.
+  useEffect(() => {
+    nav.current?.querySelector('[aria-current="page"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [current.id]);
   return (
     <div className="modal-backdrop settings-backdrop">
       <section ref={modal} className="settings-dialog" role="dialog" aria-modal="true" aria-labelledby="settings-section-title">
-        <nav className="settings-nav" aria-label="设置分区">
+        <nav ref={nav} className="settings-nav" aria-label="设置分区">
           <p className="settings-nav-title">设置</p>
           {SETTINGS_SECTIONS.map(item => (
             <button

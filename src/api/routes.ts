@@ -19,6 +19,7 @@ import { SEARCH_DAILY_MAX } from '../contracts/search.js';
 import { SEARCH_KEY_MAX } from '../connectors/web-search.js';
 import { RESOURCE_INPUT_CHARACTERS } from '../connectors/framework/contract.js';
 import { MAX_GRANTED_RESOURCES } from '../connectors/framework/service.js';
+import { permissionOverview } from '../bots/permissions.js';
 import { hostname } from 'node:os';
 import { readComputerSettings, updateComputerSettings } from '../computer/settings.js';
 import type { CommandDecision } from '../computer/capability.js';
@@ -465,19 +466,22 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
     app.bots.get(request.params.id);
     return { resources: app.connectors.grant(request.params.id, request.params.connectorId) };
   });
-  server.put<{ Params: { id: string; connectorId: string }; Body: { resources: string[] } }>(
+  const grantList = { type: 'array', maxItems: MAX_GRANTED_RESOURCES, items: { type: 'string', minLength: 3, maxLength: 200 } };
+  server.put<{ Params: { id: string; connectorId: string }; Body: { resources: string[]; expected?: string[] } }>(
     '/api/bots/:id/connectors/:connectorId',
     { schema: { body: {
       type: 'object', additionalProperties: false, required: ['resources'],
-      properties: {
-        resources: { type: 'array', maxItems: MAX_GRANTED_RESOURCES, items: { type: 'string', minLength: 3, maxLength: 200 } },
-      },
+      // expected: the grant the caller last saw (Settings → 权限 sends it); a different current grant is a 409.
+      properties: { resources: grantList, expected: grantList },
     } } },
     async request => {
-      app.bots.get(request.params.id);
-      return { resources: await app.connectors.setGrant(request.params.id, request.params.connectorId, request.body.resources) };
+      const { id, connectorId } = request.params;
+      app.bots.get(id);
+      return { resources: await app.connectors.setGrant(id, connectorId, request.body.resources, request.body.expected) };
     }
   );
+  server.get('/api/permissions', async request =>
+    permissionOverview(app, { execution: readComputerSettings(app.store).execution, local: devices.local(request) }));
   server.post<{
     Params: { id: string };
     Body: { answers: Record<string, string>; expectedRevision: number; requestId: string };
