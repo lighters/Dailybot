@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm, stat } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { connect as connectTcp } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -233,6 +233,16 @@ describe('connector contract v2 · local process', () => {
     await connectors.install('local', {});
     await expect(connectors.install('local', { program: join(dir, 'missing-program') })).rejects.toThrow('找不到连接器程序');
     expect((await stat(stateDir)).isDirectory()).toBe(true);
+  });
+
+  it('a first install whose check fails keeps a state directory the user already logged in to', async () => {
+    const connectors = open();
+    const stateDir = join(dir, 'connector-state', 'local');
+    // The user logs the program in from a terminal before connecting it, so the login is already there.
+    await mkdir(stateDir, { recursive: true });
+    await writeFile(join(stateDir, 'login.json'), '{}');
+    await expect(connectors.install('local', { program: join(dir, 'missing-program') })).rejects.toThrow('找不到连接器程序');
+    expect((await stat(join(stateDir, 'login.json'))).isFile()).toBe(true);
   });
 
   it('a plugin with several resource kinds may only grant ids qualified as <kind>:<id>', async () => {
