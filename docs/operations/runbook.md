@@ -172,22 +172,54 @@ pnpm service restart
 
 ## 桌面客户端
 
-macOS（Apple Silicon）客户端 Dailybot.app 是 Tauri 外壳：窗口打开本机宿主的 Web 界面，菜单栏显示宿主状态；后台服务仍是 launchd 的 `com.dailybot.host`，客户端只安装、检查和更新它，不另起宿主，也不直接打开数据库。关闭窗口或退出应用不影响 Routine 运行。设计见 [桌面客户端与每日发布设计](../design/2026-10-19-desktop-client-release-design.md)；真实验收尚未完成，下列行为以设计和单元测试为准，验收结果记入 `desktop-client-acceptance.md`（尚未创建）。
+macOS（Apple Silicon）客户端 Dailybot.app 是 Electron 外壳：窗口打开本机宿主的 Web 界面，菜单栏显示宿主状态；后台服务仍是 launchd 的 `com.dailybot.host`，客户端只安装、检查和更新它，不另起宿主，也不直接打开数据库。关闭窗口或退出应用不影响 Routine 运行。设计见 [Electron 外壳设计](../design/2026-10-21-electron-shell-design.md)（取代 [桌面客户端与每日发布设计](../design/2026-10-19-desktop-client-release-design.md) 中与 Tauri 相关的部分），验收见 [electron-shell-acceptance.md](electron-shell-acceptance.md)。
+
+外壳自己的 Chromium 配置（Cookies、本地存储、缓存）在 `~/Library/Application Support/Dailybot Client`，不在宿主数据目录里，所以不会进入更新快照。
 
 ### 从源码构建（开发）
 
 ```sh
 pnpm install --frozen-lockfile
-pnpm build && pnpm payload && pnpm tauri build
+pnpm build && pnpm payload && pnpm desktop:build
+pnpm exec electron-builder --projectDir desktop --mac --arm64 --dir --publish never
 ```
 
-`pnpm payload` 下载并校验 Node 24.19.0（`desktop/.cache/`），把 `dist/` 和生产依赖装入 `desktop/payload/host`（约 270 MB，主要是 pi-ai 的各家 SDK）。`tauri.conf.json` 刻意没有 `beforeBuildCommand`：版本号只由 `pnpm release` 通过 `DAILYBOT_VERSION` 注入构建，开发构建显示 `dev`。产物在 `desktop/src-tauri/target/release/bundle/`。
+`pnpm payload` 下载并校验 Node 24.19.0（`desktop/.cache/`），把 `dist/` 和生产依赖装入 `desktop/payload/host`。`pnpm desktop:build` 用 Vite 把主进程（含 electron-updater）打成单文件 `desktop/electron/app/build/main.cjs`。版本号只由 `pnpm release` 通过 `DAILYBOT_VERSION` 注入，开发构建显示 `dev`。产物在 `desktop/electron/dist/mac-arm64/`。
+
+`pnpm install` 偶尔不运行 `electron` 的安装脚本（`node_modules/electron/dist` 缺失，启动报“Electron failed to install correctly”），这时执行 `node node_modules/electron/install.js`。
+
+**不要让开发或验收中的外壳托管宿主**：`com.dailybot.host` 这个 launchd 标签每个用户只有一个，与 HOME 无关，临时 HOME 挡不住外壳停掉正在运行的正式宿主。`pnpm desktop:dev` 不设 `DAILYBOT_DESKTOP_PAYLOAD` 时只显示“找不到应用内的宿主文件”，不碰服务；不要设置它。需要外壳真正安装、停止、更新宿主时，用下面的验收构建。
+
+### 验收构建
+
+验收包把隔离写死在打包后的 `package.json` 里（受 asar 完整性校验保护），因为 Squirrel.Mac 更新后、回滚时的 `open -n` 都经 LaunchServices 以真实 HOME 重启应用：
+
+```sh
+DAILYBOT_VERSION=<版本> pnpm build && DAILYBOT_VERSION=<版本> pnpm payload && pnpm desktop:build
+pnpm exec electron-builder --projectDir desktop --mac --arm64 --publish never \
+  -c.extraMetadata.version=<版本> -c.appId=com.dailybot.desktop.acceptance -c.productName="Dailybot Acceptance" \
+  -c.extraMetadata.name=dailybot-acceptance -c.extraMetadata.dailybotAcceptanceHome=<绝对路径> \
+  -c.extraMetadata.dailybotAcceptanceFeed=http://127.0.0.1:<端口>/ -c.directories.output=<输出目录>
+```
+
+- `dailybotAcceptanceHome`：数据目录、`Dailybot Updates`、日志、Chromium 配置和服务定义都放在这里；服务标签改为 `com.dailybot.host.acceptance`，端口与正式宿主冲突时自动顺延。
+- `dailybotAcceptanceFeed`（可选，只接受 `http://127.0.0.1:<端口>/`）：更新改读本机 generic 源（放 `.zip` 与 `latest-mac.yml`），不访问 GitHub。令牌文件仍要存在（内容任意），否则显示“自动更新未设置”。
+- 设置无效时外壳弹出“这个验收构建的数据目录配置无效”并退出。正式包两个字段都没有。
+- 验收结束：`launchctl bootout gui/$(id -u)/com.dailybot.host.acceptance`，再删除验收目录与 `~/Library/Caches/com.dailybot.desktop.acceptance.ShipIt`、`~/Library/Caches/dailybot-acceptance-updater`。
 
 ### 安装与首次打开
 
-1. 打开 Release 里的 `Dailybot_<版本>_aarch64.dmg`，把 Dailybot 拖到“应用程序”。
-2. 应用由本机自签名证书签名（证书缺失时退回 ad-hoc 签名），没有公证。首次打开被 macOS 拦截时，在“系统设置 → 隐私与安全性”点“仍要打开”。
-3. 直接从 DMG 或被 macOS 临时挂载（路径含 `/Volumes/` 或 `AppTranslocation`）运行时，客户端只显示“请先把 Dailybot 拖到“应用程序”再打开”，不会安装服务。
+1. 打开 Release 里的 `Dailybot-<版本>-arm64.dmg`，把 Dailybot 拖到“应用程序”。
+2. 应用由本机自签名证书“Dailybot Local Signing”签名，没有公证。首次打开被 macOS 拦截时，在“系统设置 → 隐私与安全性”点“仍要打开”。
+3. 直接从 DMG 或被 macOS 临时挂载（路径含 `/Volumes/` 或 `AppTranslocation`）运行时，客户端只显示“请先把 Dailybot 拖到“应用程序”再打开”，不会安装服务，也不检查更新。
+
+### 从 Tauri 版升级（迁移桥，至 2026-11-04）
+
+已装的 Tauri 版只认 `latest.json` 与 minisign 签名。迁移桥期间每次 `pnpm release` 额外上传 `Dailybot.app.tar.gz`（Electron 版 `.app`）、它的 `.sig` 和 `latest.json`，Tauri 版照旧应用内更新：快照、保存 `previous-app`、换包，再用 `open -n` 打开 Electron 版；Electron 版接手同一份 `pending-update.json` 完成确认，确认失败就回滚到 `previous-app` 里的 Tauri 版。
+
+2026-11-04 之后不再上传这三个文件；还停在 Tauri 版的客户端需要手动下载 `.dmg` 安装（数据目录不受影响）。Tauri 版把令牌只存在钥匙串、从未迁移到文件的（极少见），升级后菜单栏显示“自动更新未设置”，重新在“更新设置…”里粘贴即可。
+
+**Electron 版连启动都失败时**（没有程序能执行回滚）：退出所有 Dailybot，用 `~/Library/Application Support/Dailybot Updates/previous-app/Dailybot.app` 替换 `/Applications/Dailybot.app`，再按下文“回退与‘回退未完成’”的第 3 步核对数据，然后打开 Dailybot。
 
 ### 接管已有服务
 
@@ -207,21 +239,22 @@ pnpm build && pnpm payload && pnpm tauri build
 
 仓库是私有的，客户端需要一枚 GitHub fine-grained token 才能读 Release：只选 `lighters/Dailybot` 仓库，权限只给 Contents 只读。由你在“更新设置…”里粘贴，保存为 `~/Library/Application Support/Dailybot Updates/github-release-token`（文件 0600，目录 0700，先写临时文件再改名），与 `credentials.json` 中模型密钥的保护方式相同；令牌不写入日志，界面也不回显。
 
-不用钥匙串的原因：钥匙串的“始终允许”除了指定要求，还按分区 ID 记录应用；没有 Apple 团队 ID 的应用（ad-hoc 或本机自签名证书）分区 ID 退化为 `cdhash`，每个新版本都不同，所以即使用固定证书签名，每次更新后读取令牌仍会弹授权（2026-10-19 复验 `.2 → .3` 确认）。
+每次检查先带令牌请求 `releases/latest` 并按状态分类（401/403 令牌无效、404 还没有发布、其他或连接失败为无法连接 GitHub），通过后再交给 electron-updater 读取 `latest-mac.yml`；Release 里没有或解析不了 `latest-mac.yml` 时显示“更新信息格式错误”。下载 `.zip` 时 GitHub 会重定向到另一个主机，`Authorization` 在跨主机重定向时被去掉（2026-10-21 探针确认）。
 
-早期版本把令牌存在钥匙串（服务 `com.dailybot.desktop`，账户 `github-release-token`）。新版本只在真正检查更新、且令牌文件不存在时读取这一条目一次（这时可能弹一次授权），写入文件后删除钥匙串条目；写入失败时这次检查照常使用钥匙串中的令牌。读取被拒绝或迁移失败时，客户端记下 `keychain-token-failed`（同一目录，空文件），之后的自动检查不再读取钥匙串、菜单栏显示“自动更新未设置”，只有手动“检查更新”会再试一次；迁移成功、保存或清除令牌后删除这个记录。迁移前菜单栏只查询条目是否存在，不读取内容、不弹窗；查询出错时显示“自动更新未设置”。
+Electron 版不读取钥匙串；早期 Tauri 版存在钥匙串里的旧条目（服务 `com.dailybot.desktop`，账户 `github-release-token`）可以在“钥匙串访问”里删除。
 
-撤销令牌：在 GitHub“Settings → Developer settings → Fine-grained tokens”中删除它，再在“更新设置…”里点清除（删除令牌文件和可能残留的钥匙串条目），或手动 `rm ~/Library/Application\ Support/Dailybot\ Updates/github-release-token`。令牌缺失、过期或网络不通时，菜单栏更新状态行显示原因（缺令牌只在菜单栏显示，其他类别同一原因只通知一次）。保存令牌不会立刻触发检查，点“检查更新”即可。
+撤销令牌：在 GitHub“Settings → Developer settings → Fine-grained tokens”中删除它，再在“更新设置…”里点清除，或手动 `rm ~/Library/Application\ Support/Dailybot\ Updates/github-release-token`。令牌缺失、过期或网络不通时，菜单栏更新状态行显示原因（缺令牌只在菜单栏显示，其他类别同一原因只通知一次）。保存令牌不会立刻触发检查，点“检查更新”即可。
 
 ### 更新流程
 
-客户端启动时检查一次，之后每 6 小时检查一次；发现新版本打开应用内窗口“更新 Dailybot”（列出这一版新增的更新记录页，窗口打不开时退回系统对话框；说明由 `scripts/release/notes.ts` 从 `changes/index.html` 生成），选“稍后”只关闭自动弹窗，菜单栏仍可手动更新。选“立即更新”后依次：下载并校验签名 → 停止服务 → 复制数据目录快照 → 保存当前应用 → 替换应用并重启 → 新版本启动服务，60 秒内健康检查通过且版本等于目标版本才算成功。更新成功或回退完成后都只保留最近 3 份快照；`pending-update.json` 指向的快照任何时候都不会被清理，记录文件损坏时不清理任何快照。
+客户端启动时检查一次，之后每 6 小时检查一次；发现新版本打开应用内窗口“更新 Dailybot”（列出这一版新增的更新记录页，窗口打不开时退回系统对话框；说明由 `scripts/release/notes.ts` 从 `changes/index.html` 生成），选“稍后”只关闭自动弹窗，菜单栏仍可手动更新。选“立即更新”后依次：下载并校验完整性（`latest-mac.yml` 里的 sha512）→ 停止服务 → 复制数据目录快照 → 保存当前应用 → 退出并由 Squirrel.Mac 核对签名身份、替换应用、重启 → 新版本启动服务，60 秒内健康检查通过且版本等于目标版本才算成功。更新成功或回退完成后都只保留最近 3 份快照；`pending-update.json` 指向的快照任何时候都不会被清理，记录文件损坏时不清理任何快照。
 
 点“立即更新”后打开“更新 Dailybot”小窗口（应用内的本地页面，远端界面没有 IPC 权限），用进度条和逐行步骤显示：下载更新（x / y MB，百分比；服务器没有给出大小时显示已下载的 MB 和不定进度条）→ 校验签名 → 停止后台服务 → 备份数据 → 安装新版本 → 重新启动，完成的步骤打勾。菜单栏更新状态行同步显示“正在更新：下载 42%”等，点它可以重新打开这个窗口；关闭窗口不会中断更新。
 
 - 开始下载前先确认应用位置和后台服务（不是列出的步骤）；这里失败只显示原因，不会把“下载更新”标成失败。
 - 只有下载期间可以“取消更新”：窗口会说明取消已接受（“正在取消…”）或因下载刚好完成而被拒绝；下载任务被中止，没有写入更新记录、快照或保存的旧应用，后台服务也没有停止，菜单栏恢复“更新到 x”。校验签名开始后不能取消；停止后台服务之后窗口说明更新必须完成或自动回退，因为中途停止会让服务、应用和数据不一致。
-- 任一步骤失败时，窗口在该步骤标红并显示原因（下载失败与签名校验未通过分开说明），结果照常记入 `update-result.json` 和菜单栏状态行；窗口可见时视为已经看到，不再弹结果对话框，窗口被关闭时改由对话框显示，不会出现两次。
+- 窗口里第二步仍写作“校验签名”，实际是 electron-updater 的 sha512 完整性校验；签名身份由 Squirrel.Mac 在“安装新版本”时核对，不符时安装失败、清除记录、重启后台服务，旧版本继续运行。
+- 任一步骤失败时，窗口在该步骤标红并显示原因，结果照常记入 `update-result.json` 和菜单栏状态行；窗口可见时视为已经看到，不再弹结果对话框，窗口被关闭时改由对话框显示，不会出现两次。
 - 重新启动后，启动页显示“正在确认新版本…（最多 60 秒）”和同样的进度条，确认后显示结果对话框；确认失败时先显示“更新失败，正在回退…”，回退后的旧版本再显示结果对话框。
 
 回退过的版本记在 `failed-version`。之后的自动检查不再弹窗或通知这个版本，菜单栏更新状态显示“<版本> 上次更新失败，不再自动提示；可以用“检查更新”重试”。手动“检查更新”仍会弹出更新对话框，并注明“这个版本上次更新失败并已回退”，可以有意再试一次；再次失败会再次回退。手动检查后选了“稍后”，本次运行内的自动检查保留菜单栏的“更新到 <版本>”入口，只是不再弹窗。发布了更新的版本后，自动检查照常提示新版本；某个版本更新成功后，指向它的记录被清除。
@@ -247,9 +280,8 @@ pnpm build && pnpm payload && pnpm tauri build
 | 最近一次回退的目标版本 | `failed-version` |
 | GitHub 更新令牌（0600） | `github-release-token` |
 | 尚未显示的更新结果 | `update-result.json` |
-| 钥匙串旧令牌读取或迁移失败 | `keychain-token-failed` |
 
-任一步骤在替换应用之前失败，会清除记录、重新启动服务并提示“更新失败：…”，数据不变。
+任一步骤在替换应用之前失败，会清除记录、重新启动服务并提示“更新失败：…”，数据不变。Squirrel.Mac 替换失败后应用会退出且不自动重启，后台服务一直停着，直到再次打开 Dailybot：这时更新记录还停在 `Prepared`，旧版本会删除记录、启动服务并通知“上次更新没有完成，继续使用 x”。
 
 ### 回退与“回退未完成”
 
@@ -278,48 +310,38 @@ pnpm build && pnpm payload && pnpm tauri build
 
 - 当前分支是 `main`，工作区干净，HEAD 已推送到 `origin/main`。
 - `gh` 已登录且能访问 `lighters/Dailybot`。
-- Keychain 中有发布签名私钥。
+- 钥匙串里有代码签名证书“Dailybot Local Signing”，且 30 天内不过期。找不到证书时**停止发布**，不再退回 ad-hoc 签名：Squirrel.Mac 只接受与已装应用同一签名身份的更新，一个签名不同的版本会让所有已装客户端更新失败。
+- 迁移桥期间（至 2026-11-04），钥匙串中有 minisign 签名私钥（只用来给迁移桥压缩包签名）。
 - 本次发布含界面改动时，`scripts/e2e/e2e-ia.mjs` 与 `e2e-sweep.mjs` 已在隔离宿主上通过，三个宽度的截图已写入验收记录（AGENTS.md「界面改动」）。脚本不检查这一条，由发布者确认。
 
 ### 脚本做什么
 
-1. `pnpm check` 与 `cargo test`（`desktop/src-tauri`）。
-2. 按远端 tag 计算版本；`pnpm build`、`pnpm payload` 注入 `DAILYBOT_VERSION`；`pnpm tauri build` 生成 DMG、`Dailybot.app.tar.gz` 及 `.sig`。应用用 `security find-identity -v -p codesigning` 中名为“Dailybot Local Signing”的受信任证书签名；找不到时打印警告并退回 ad-hoc 签名，发布照常进行。
-3. 打 tag 并推送，创建草稿 Release（说明取自上次 tag 以来的提交标题和当日 `changes/` 页面链接），逐个上传三个资产（单个资产上传中断时只重传它，最多 3 次，`--clobber` 覆盖残留），再上传指向压缩包的 `latest.json`，最后发布。草稿不会被客户端看到，所以半完成的发布不会触发更新。
-4. 读回 `releases/latest`，核对资产齐全且远端 tag 指向发布时的 HEAD。
+1. `pnpm check`。
+2. 按远端 tag 计算版本；`pnpm build`、`pnpm payload` 注入 `DAILYBOT_VERSION`；从 `changes/` 生成更新说明，写进 electron-builder 的 `releaseInfo.releaseNotesFile`（私有仓库模式的 electron-updater 读不到 Release 正文，说明随 `latest-mac.yml` 发出）；`pnpm desktop:build` 后 `electron-builder --mac --arm64 --publish never`，用证书的 SHA-1 签名，生成 `Dailybot-<版本>-arm64.dmg`、`Dailybot-<版本>-arm64-mac.zip`、`.zip.blockmap` 与 `latest-mac.yml`。`electron-builder.yml` 设了 `forceCodeSigning`，签名失败时构建失败而不是产出未签名的应用。
+3. 迁移桥期间再把 `mac-arm64/Dailybot.app` 打成 `Dailybot.app.tar.gz`（`COPYFILE_DISABLE=1`），用 `tauri signer sign` 生成 `.sig`。
+4. 打 tag 并推送，创建草稿 Release，逐个上传资产（单个资产上传中断时只重传它，最多 3 次，`--clobber` 覆盖残留）；迁移桥期间再上传指向压缩包的 `latest.json`；最后发布。草稿不会被客户端看到，所以半完成的发布不会触发更新。
+5. 读回 `releases/latest`，核对资产齐全、`latest-mac.yml` 的版本与 `.zip` 的 sha512 与本地一致，且远端 tag 指向发布时的 HEAD。
 
 发布过程出错时，只清理自己创建的草稿 Release 与 tag；Release 已是“已发布”或状态未知时不删除，请手动核对。
 
-### 一次性设置：更新签名密钥
+### 一次性设置：迁移桥的 minisign 私钥（至 2026-11-04）
 
-由用户自己完成，开发代理不输入也不读取私钥：
-
-```sh
-pnpm tauri signer generate -p "" -w ~/.tauri/dailybot-updater.key
-```
-
-- 密码留空。私钥文件备份到只有你能访问的位置（密码管理器或加密磁盘），之后删除明文文件。
-- 密钥以空密码生成，`pnpm release` 构建时也传空密码。
-- 存入 Keychain（交互提示可能截断几百字符的私钥，因此用命令替换）：
-  `security add-generic-password -U -s com.dailybot.release -a tauri-signing-key -w "$(cat ~/.tauri/dailybot-updater.key)"`。命令运行期间私钥会短暂出现在同一用户的进程列表中。
-- 核对长度一致（两个数字必须相同）：
-  `security find-generic-password -s com.dailybot.release -a tauri-signing-key -w | tr -d '\n' | wc -c` 与 `tr -d '\n' < ~/.tauri/dailybot-updater.key | wc -c`。
-- 核对通过后先备份私钥文件，再 `rm ~/.tauri/dailybot-updater.key`。
-- 公钥（`~/.tauri/dailybot-updater.key.pub` 的完整内容）写入 `desktop/src-tauri/tauri.conf.json` 的 `plugins.updater.pubkey`，并把 `bundle.createUpdaterArtifacts` 改为 `true`，再提交（已于 2026-10-19 完成，公钥 ID `A766B1E033DDC34C`）。`pubkey` 为空或 `createUpdaterArtifacts` 不是 `true` 时，`pnpm release` 的前置检查会拒绝发布。
-- 私钥丢失：已安装的客户端无法验证新版本。重新生成密钥、更新公钥并发布后，用户需要手动下载新 DMG 重新安装。
-- 构建期间私钥通过环境变量传给 `tauri build` 子进程，同一用户下的其他进程在这段时间内可能读到它；发布时不要运行不可信程序。
+2026-10-19 生成，空密码，存在钥匙串（服务 `com.dailybot.release`，账户 `tauri-signing-key`），公钥 ID `A766B1E033DDC34C`（已装 Tauri 版内置这把公钥）。开发代理不输入也不读取私钥。只在迁移桥期间用于 `tauri signer sign`，私钥通过环境变量传给这个子进程，同一用户下的其他进程在这段时间内可能读到它；发布时不要运行不可信程序。迁移桥结束后不再需要，可以从钥匙串删除（备份另行保管）。
 
 ### 一次性设置：代码签名证书
 
-ad-hoc 签名的“指定要求”（designated requirement）是 `cdhash H"…"`，每次构建都不同。用一张固定的本机自签名证书签名后，指定要求变为 `identifier "com.dailybot.desktop" and certificate leaf = H"…"`，跨版本不变。这不足以让钥匙串的“始终允许”跨版本有效（没有团队 ID 时分区 ID 仍是 `cdhash`），所以更新令牌已改为文件保存，见“更新设置与令牌”；证书仍用于让应用身份跨版本保持一致。
+更新的可信与否依赖这张证书：Squirrel.Mac 只接受与已装应用指定要求（designated requirement）相同的更新，即 `identifier "com.dailybot.desktop" and certificate leaf = H"…"`。证书和私钥要像签名私钥一样备份；丢失或过期后，已装客户端无法再接受新版本，只能手动下载 `.dmg` 重装。
 
 证书由用户自己创建，开发代理不创建也不导出它：
 
 1. 打开“钥匙串访问”，菜单“钥匙串访问 → 证书助理 → 创建证书…”。
 2. 名称填 `Dailybot Local Signing`，身份类型“自签名根证书”，证书类型“代码签名”，创建到“登录”钥匙串。
 3. 在“登录 → 我的证书”中双击这张证书，展开“信任”，把“代码签名”设为“始终信任”，关闭窗口并输入登录密码确认。
-4. 核对：`security find-identity -v -p codesigning` 列出 `"Dailybot Local Signing"`。没有列出时 `pnpm release` 会退回 ad-hoc 签名。
+4. 核对：`security find-identity -v -p codesigning` 列出 `"Dailybot Local Signing"`。
 5. 第一次用这张证书构建时，`codesign` 会请求使用证书私钥，选“始终允许”。
+6. 备份：在“钥匙串访问”里右键证书“导出…”为带密码的 `.p12`，放到只有你能访问的位置。
+
+续期：`pnpm release` 在证书 30 天内过期时拒绝发布。续期必须保持同一张证书的身份不变才能让已装客户端继续更新——自签证书无法“续期”出相同的叶证书哈希，因此请在过期前创建新证书，并安排一次手动重装（发布一个用新证书签名的版本后，用户手动下载 `.dmg` 安装）。
 
 核对两次构建的指定要求相同：
 
@@ -328,7 +350,7 @@ codesign -d -r- /Applications/Dailybot.app
 codesign -dvv /Applications/Dailybot.app
 ```
 
-第一条应显示 `certificate leaf = H"…"` 且哈希在两个版本间相同；第二条的 `Authority` 应为 `Dailybot Local Signing`，不再是 `Signature=adhoc`。证书只在本机有效，换电脑或证书丢失后重新创建即可；它不能代替 Apple 公证，首次打开仍需“仍要打开”。
+第一条应显示 `certificate leaf = H"…"` 且哈希在两个版本间相同；第二条的 `Authority` 应为 `Dailybot Local Signing`。证书只在本机有效，它不能代替 Apple 公证，首次打开仍需“仍要打开”。
 
 ## 本机执行（在这台电脑上运行命令）
 
@@ -426,15 +448,9 @@ macOS 代理模式下，Pi OAuth 刷新端点也沿用现有系统 curl 传输�
 
 局域网模式下，`/api/notifications/` 下的接口对本机 loopback 请求免配对（客户端没有浏览器 Cookie），写操作仍要同源 `Origin`；手机不能领取或回报。
 
-验收时不要打开会接管 `com.dailybot.host` 的正式客户端。调试构建可设 `DAILYBOT_CLIENT_ATTACH_PORT=<端口>` 连接一个已经运行的隔离宿主，不碰后台服务、不检查更新；配合另一个 bundle id 构建，通知权限也与正式应用分开：
+验收时不要打开会接管 `com.dailybot.host` 的正式客户端，改用上文“验收构建”：它有自己的 bundle id，通知权限与正式应用分开。
 
-```sh
-DAILYBOT_DATA_DIR=<临时目录> DAILYBOT_PORT=4399 pnpm start
-pnpm tauri build --debug --bundles app --config '{"identifier":"com.dailybot.desktop.acceptance","productName":"Dailybot Acceptance","bundle":{"createUpdaterArtifacts":false}}'
-DAILYBOT_CLIENT_ATTACH_PORT=4399 "desktop/src-tauri/target/debug/bundle/macos/Dailybot Acceptance.app/Contents/MacOS/dailybot-desktop"
-```
-
-未打包运行的二进制没有 bundle id，不能使用通知，设置页显示“不支持系统通知”。
+Electron 读不到 macOS 的通知授权状态，客户端上报 `unknown`，设置页说明“客户端读不到 macOS 的通知权限”并保留“打开系统设置”；通知被关闭时 macOS 静默丢弃，记录仍是“系统通知已发出”。客户端重启前发出的通知，点击后只打开主窗口，不会跳到对应聊天。未打包运行（`pnpm desktop:dev`）时上报“不支持系统通知”。
 
 ## Routine 自动执行与恢复
 

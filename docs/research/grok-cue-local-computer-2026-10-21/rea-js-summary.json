@@ -1,0 +1,503 @@
+[
+  {
+    "projection_note": "Derived summary, not complete canonical REA Evidence.",
+    "app": "grok",
+    "cli_status": "provider_timeout",
+    "evidence_id": "ev_f2105f7ba9c1b95576ad693497f85391225809845cfcc6fed94a95728981aa64",
+    "full_output_path": "/tmp/rea-app-comparison/rea-grok-js-final.json",
+    "full_output_sha256": "911ff8c435ba27d4b006e6c4d544bda58d990a2bbee63aa270427380e48551e0",
+    "root_artifact_sha256": "2dd8dde660f466a2f305bbdbff14bf3256fd0489a64b4044da629dbbe0a493bf",
+    "statistics": {
+      "relevant_files": 709,
+      "nested_asar_containers": 0,
+      "text_bytes_read": 3770871,
+      "invalid_utf8_files": 0,
+      "parsed_javascript_files": 1,
+      "skipped_javascript_files": 1,
+      "visited_ast_nodes": 897181,
+      "findings": 568,
+      "modules": 0,
+      "parse_failures": 0
+    },
+    "electron_summary": {
+      "browser_windows": 0,
+      "explicit_web_preferences": 0,
+      "preload_entrypoints": 0,
+      "context_bridge_apis": 0,
+      "exposed_api_members": 0,
+      "ipc": {
+        "operations": 0,
+        "literal_channels": 0,
+        "dynamic_channel_operations": 0,
+        "renderer_transmissions": 0,
+        "renderer_listeners": 0,
+        "main_handlers": 0,
+        "paired_renderer_transmissions": 0,
+        "ambiguous_renderer_transmissions": 0,
+        "unpaired_literal_renderer_transmissions": 0
+      },
+      "sender_validation_observations": 0,
+      "utility_processes": 0,
+      "resolved_utility_entrypoints": 0,
+      "native_addon_bindings": 0,
+      "resolved_native_addon_bindings": 0
+    },
+    "integrity_contradictions": [
+      {
+        "contradiction_id": "ic_dacfded7c5360e379259410626bcf4c4481a48f24d3cd0af701c11203a09a859",
+        "occurrence_id": "occ_fb9dc59bc9ff5eaa7f0c645c8aa2bb66c340f18abae4ba44ab07786cc9871d4b",
+        "parent_artifact_id": "art_e7c9398c572db577266d07984dc569e8af080d97798c2454ff560aa2881ac25e",
+        "logical_path": "dist/deps/cursor-proclist/build/Release/cursor_proclist.node",
+        "declared_sha256": "d926beb05b31182ce49139997a3f0ed5171083a5409a740a98e183a9d37b4776",
+        "observed_sha256": "73b95e3123ff9f6fdbebb3d30d24db10a77b95808af01d3495f02c697b429138",
+        "entry_kind": "file",
+        "unpacked": true,
+        "trust": "observed-untrusted",
+        "provenance": "container-integrity-metadata-versus-observed-bytes",
+        "limitations": [
+          "Observed bytes contradict declared integrity metadata and cannot support equivalence."
+        ]
+      },
+      {
+        "contradiction_id": "ic_5bbc29d7bc4d9350991c6fb205f604cc25ff69ef11409163576daac8bc6554ae",
+        "occurrence_id": "occ_15281241fecd6b73a021d4cd2b046b965050392ab893192f66bb0ec3c79ab837",
+        "parent_artifact_id": "art_39021b48a1e914a97aa8f769d51f071ab89bdc5264034170c0ada5afecd9ea5c",
+        "logical_path": "dist/deps/sand-card-text-recognition/build/Release/sand_card_text_recognition.node",
+        "declared_sha256": "dd164c0999ce510908a1218af2fd44e7cfa1527928930cc8eddc7c7dae7e729b",
+        "observed_sha256": "a5a1dee2fded325278d3a95f14cf43df3fe7977531496534cf069107f594b928",
+        "entry_kind": "file",
+        "unpacked": true,
+        "trust": "observed-untrusted",
+        "provenance": "container-integrity-metadata-versus-observed-bytes",
+        "limitations": [
+          "Observed bytes contradict declared integrity metadata and cannot support equivalence."
+        ]
+      },
+      {
+        "contradiction_id": "ic_cc5c2b9e463fbbfd9e0a170a565c138c622aaec3132ea0e8da3e9136dba167ad",
+        "occurrence_id": "occ_82b20071588654bf36664429af35b5d4bc8dd760673a259a3f77455886bbbac5",
+        "parent_artifact_id": "art_2c7a26672eef9c5ea3e3572268581813700e6384158b1ab29ae7706daf2e8e1b",
+        "logical_path": "dist/deps/sand-devicecheck/build/Release/sand_devicecheck.node",
+        "declared_sha256": "f381edf3bac9fc8eedcbe586c8caaf08cce1af2f8702fc1cb3ee040dd22ca526",
+        "observed_sha256": "182b61ec02d1cfc727e61c2323b5c5f0235d7a5977c7aa592de643ef123a0de5",
+        "entry_kind": "file",
+        "unpacked": true,
+        "trust": "observed-untrusted",
+        "provenance": "container-integrity-metadata-versus-observed-bytes",
+        "limitations": [
+          "Observed bytes contradict declared integrity metadata and cannot support equivalence."
+        ]
+      },
+      {
+        "contradiction_id": "ic_a37d07c8190bd87bf735c12da2d21655ccf75333a0b045c992b770bd9420b1c3",
+        "occurrence_id": "occ_c04e46b9af9b87d3e13a0103a145a24a50fdd9e0af48a4a516ea555327a286f7",
+        "parent_artifact_id": "art_2fc64e008087c9d478ede6d13484e3b938d527cfd73871ac90a9ad2d397f97f4",
+        "logical_path": "dist/deps/sand-notification-settings/build/Release/sand_notification_settings.node",
+        "declared_sha256": "b6556c917633b58dc39a959f5d12bf522851d79bb9f2dfbab57a34f99ec4c283",
+        "observed_sha256": "0bd4bdf3624e8f18092205f3b66036df73509c0352e2606b4d84e9b77a44be17",
+        "entry_kind": "file",
+        "unpacked": true,
+        "trust": "observed-untrusted",
+        "provenance": "container-integrity-metadata-versus-observed-bytes",
+        "limitations": [
+          "Observed bytes contradict declared integrity metadata and cannot support equivalence."
+        ]
+      },
+      {
+        "contradiction_id": "ic_bca3205112a0ff3130294edc4d0842ee031c7ca2ee0b41f5e0475bf5945605be",
+        "occurrence_id": "occ_5392a36999b4cb22855be9f4fe57c6b242fa388dfd7c69ac7dbbaa3ab106f490",
+        "parent_artifact_id": "art_a09e326c19851f91a2e06fd839220a08a6b479a21cfba5db8b207b92b35dcc63",
+        "logical_path": "dist/deps/sand-window-capture/build/Release/sand_window_capture.node",
+        "declared_sha256": "4dc8996929d95656292b48c8920fdb83e8af29bf30c4cd0fa3326e519e40ea4c",
+        "observed_sha256": "0895359154f30312fcfe91513afd3cc5c6a97a2850c71e902655d32f21b70403",
+        "entry_kind": "file",
+        "unpacked": true,
+        "trust": "observed-untrusted",
+        "provenance": "container-integrity-metadata-versus-observed-bytes",
+        "limitations": [
+          "Observed bytes contradict declared integrity metadata and cannot support equivalence."
+        ]
+      },
+      {
+        "contradiction_id": "ic_baadac656746535e241abe8e08ca91e36366bd85e8944e0427fa093751079986",
+        "occurrence_id": "occ_342e72a8c81ffa5415a598023ed31e5d45f1a532bd84ef822e23ebdb24a152a7",
+        "parent_artifact_id": "art_b86759f509651b18028b69a0c9c3fc35573ea73c4f9f556087fd19938e0893e7",
+        "logical_path": "dist/deps/tree-sitter-bash/prebuilds/darwin-arm64/tree-sitter-bash.node",
+        "declared_sha256": "90f07fa27a6139735465ea7b44ce6fc804c12cb6b64662492f9716fb8cb053fb",
+        "observed_sha256": "f38650a04e56986f38b0c0da7989de88dfb87a1079dd6d41aaffeeac5fd28e37",
+        "entry_kind": "file",
+        "unpacked": true,
+        "trust": "observed-untrusted",
+        "provenance": "container-integrity-metadata-versus-observed-bytes",
+        "limitations": [
+          "Observed bytes contradict declared integrity metadata and cannot support equivalence."
+        ]
+      },
+      {
+        "contradiction_id": "ic_25f9f1344cb686dfb3c1d8cf5f4ffda690f68c995af964c3cf2c8ee6615b4672",
+        "occurrence_id": "occ_fbe4ce919c417703e29a2bc1f0e078364550052cc4602849c2b0fde7fa783af8",
+        "parent_artifact_id": "art_a3de48e2d929f158eb0893d8b216c3b69014ac70d7b780303485fb8689f28aca",
+        "logical_path": "dist/deps/tree-sitter/build/Release/tree_sitter_runtime_binding.node",
+        "declared_sha256": "21f014d3c080b1c5f91127815132c4aed013c04c46f69ef8a5daf831200a46d3",
+        "observed_sha256": "bb86a8b054c7630435800c357a4e3355e66d88208726a328d3f7f92c7a589a69",
+        "entry_kind": "file",
+        "unpacked": true,
+        "trust": "observed-untrusted",
+        "provenance": "container-integrity-metadata-versus-observed-bytes",
+        "limitations": [
+          "Observed bytes contradict declared integrity metadata and cannot support equivalence."
+        ]
+      },
+      {
+        "contradiction_id": "ic_b6ae67dad362343ef8069d308b070948b75233d501925e45bdf5c1740bf204c2",
+        "occurrence_id": "occ_7d80d33281e71f4ee777cc1166706f63007188852ce552db52a3a796fb8ea554",
+        "parent_artifact_id": "art_ab1de006f59a00df511822b53a63ccd6b8aaa3efbeb644495f149cea2ff83dd9",
+        "logical_path": "dist/native/sand-op-launcher",
+        "declared_sha256": "83e5fd816931a693053098f6db2d089370e09756520f394c15f1a0d22d89f15b",
+        "observed_sha256": "30ab40998d5671c089627359f3ffe2868d9ccbdd9f7e14b75e0700cd99f24217",
+        "entry_kind": "file",
+        "unpacked": true,
+        "trust": "observed-untrusted",
+        "provenance": "container-integrity-metadata-versus-observed-bytes",
+        "limitations": [
+          "Observed bytes contradict declared integrity metadata and cannot support equivalence."
+        ]
+      },
+      {
+        "contradiction_id": "ic_c626558cfce23bc39ea84e25ab7ad7037290428d0686c0553a099f72ee457baf",
+        "occurrence_id": "occ_651d430fd0e760ce6f8d59645fa8aecbed01c090a050dcfe8f713d8610fe21d6",
+        "parent_artifact_id": "art_ab1de006f59a00df511822b53a63ccd6b8aaa3efbeb644495f149cea2ff83dd9",
+        "logical_path": "dist/native/sand-webauthn-signer",
+        "declared_sha256": "b9f44846dbbfca6557d222b051cd21e4f658e87a189cc9657a9bbbb9ee93e62f",
+        "observed_sha256": "3ad08df2e6125aaa1ac0285ba710f99a2c71ccb59b2c10fced4adcd99ff62274",
+        "entry_kind": "file",
+        "unpacked": true,
+        "trust": "observed-untrusted",
+        "provenance": "container-integrity-metadata-versus-observed-bytes",
+        "limitations": [
+          "Observed bytes contradict declared integrity metadata and cannot support equivalence."
+        ]
+      }
+    ],
+    "source_selection": {
+      "requested_paths": [
+        "dist/local-exec-daemon/main.cjs",
+        "dist/electron-preload/preload.cjs"
+      ],
+      "unselected_files": 707
+    },
+    "limitations": [
+      "Artifact integrity metadata contradicts observed bytes at dist/deps/cursor-proclist/build/Release/cursor_proclist.node; the observed bytes are untrusted.",
+      "Artifact integrity metadata contradicts observed bytes at dist/deps/sand-card-text-recognition/build/Release/sand_card_text_recognition.node; the observed bytes are untrusted.",
+      "Artifact integrity metadata contradicts observed bytes at dist/deps/sand-devicecheck/build/Release/sand_devicecheck.node; the observed bytes are untrusted.",
+      "Artifact integrity metadata contradicts observed bytes at dist/deps/sand-notification-settings/build/Release/sand_notification_settings.node; the observed bytes are untrusted.",
+      "Artifact integrity metadata contradicts observed bytes at dist/deps/sand-window-capture/build/Release/sand_window_capture.node; the observed bytes are untrusted.",
+      "Artifact integrity metadata contradicts observed bytes at dist/deps/tree-sitter-bash/prebuilds/darwin-arm64/tree-sitter-bash.node; the observed bytes are untrusted.",
+      "Artifact integrity metadata contradicts observed bytes at dist/deps/tree-sitter/build/Release/tree_sitter_runtime_binding.node; the observed bytes are untrusted.",
+      "Artifact integrity metadata contradicts observed bytes at dist/native/sand-op-launcher; the observed bytes are untrusted.",
+      "Artifact integrity metadata contradicts observed bytes at dist/native/sand-webauthn-signer; the observed bytes are untrusted.",
+      "Caller-selected source analysis leaves 707 inventoried files outside analysis scope. Inventory identity covers the complete artifact; relationships through unselected sources remain unknown.",
+      "CommonJS and ESM binding relationships were recovered from inert syntax and resolved only within the inventoried artifact container.",
+      "Graph coverage is incomplete; unavailable facts remain explicit and must not be read as absence.",
+      "JavaScript and HTML were parsed as inert text; bundle bootstrap code was never executed.",
+      "Source analysis was interrupted: Analysis operation timed out after 90000ms: analyze_javascript_application",
+      "Static imports, entrypoints, workers, endpoints, and storage relationships do not prove runtime execution.",
+      "Static paths and relationships may remain unresolved when expressions are dynamic or obfuscated.",
+      "Webpack/Rspack factories were recovered from AST literals; REA did not invoke push handlers or bundle bootstrap code.",
+      "dist/local-exec-daemon/main.cjs: Analysis operation timed out after 90000ms: analyze_javascript_application"
+    ],
+    "semantic_coverage": {
+      "status": "partial",
+      "truncated": true,
+      "limits": [
+        {
+          "name": "javascript_analysis_worker_timeout_ms",
+          "value": 90000,
+          "unit": "milliseconds"
+        },
+        {
+          "name": "semantic_graph_file_unknown_ceiling",
+          "value": 20000,
+          "unit": "items"
+        },
+        {
+          "name": "semantic_graph_unknown_ceiling",
+          "value": 3000,
+          "unit": "items"
+        }
+      ],
+      "omitted_unknown_occurrences": [
+        {
+          "family": "boundary",
+          "reason": "incomplete-module",
+          "occurrences": 436
+        },
+        {
+          "family": "call-flow",
+          "reason": "incomplete-module",
+          "occurrences": 436
+        },
+        {
+          "family": "child-process",
+          "reason": "incomplete-module",
+          "occurrences": 436
+        },
+        {
+          "family": "closure",
+          "reason": "incomplete-module",
+          "occurrences": 436
+        },
+        {
+          "family": "configuration",
+          "reason": "incomplete-module",
+          "occurrences": 436
+        },
+        {
+          "family": "data-flow",
+          "reason": "incomplete-module",
+          "occurrences": 436
+        },
+        {
+          "family": "event",
+          "reason": "incomplete-module",
+          "occurrences": 436
+        },
+        {
+          "family": "object-flow",
+          "reason": "incomplete-module",
+          "occurrences": 436
+        },
+        {
+          "family": "promise-ownership",
+          "reason": "incomplete-module",
+          "occurrences": 436
+        },
+        {
+          "family": "request",
+          "reason": "incomplete-module",
+          "occurrences": 436
+        },
+        {
+          "family": "resource-lifecycle",
+          "reason": "incomplete-module",
+          "occurrences": 436
+        },
+        {
+          "family": "timer",
+          "reason": "incomplete-module",
+          "occurrences": 436
+        }
+      ]
+    }
+  },
+  {
+    "projection_note": "Derived summary, not complete canonical REA Evidence.",
+    "app": "cue",
+    "cli_status": "success",
+    "evidence_id": "ev_4be524930feeb388e3f820cbc34cec6d2328d96a296361b1d35782b7d412439f",
+    "full_output_path": "/tmp/rea-app-comparison/rea-cue-js-final.json",
+    "full_output_sha256": "766de66d2ce410ebe7665f1df2bfaa3b5d3c46840d4b22239ff7e8b53b25188c",
+    "root_artifact_sha256": "b982983f59cb3bf2b6f387696619e30d0de2d4a05e63a0b40e7142ec48853ed5",
+    "statistics": {
+      "relevant_files": 722,
+      "nested_asar_containers": 0,
+      "text_bytes_read": 2831562,
+      "invalid_utf8_files": 0,
+      "parsed_javascript_files": 2,
+      "skipped_javascript_files": 0,
+      "visited_ast_nodes": 232334,
+      "findings": 896,
+      "modules": 205,
+      "parse_failures": 0
+    },
+    "electron_summary": {
+      "browser_windows": 2,
+      "explicit_web_preferences": 7,
+      "preload_entrypoints": 0,
+      "context_bridge_apis": 6,
+      "exposed_api_members": 20,
+      "ipc": {
+        "operations": 150,
+        "literal_channels": 76,
+        "dynamic_channel_operations": 1,
+        "renderer_transmissions": 64,
+        "renderer_listeners": 31,
+        "main_handlers": 55,
+        "paired_renderer_transmissions": 56,
+        "ambiguous_renderer_transmissions": 0,
+        "unpaired_literal_renderer_transmissions": 8
+      },
+      "sender_validation_observations": 1,
+      "utility_processes": 0,
+      "resolved_utility_entrypoints": 0,
+      "native_addon_bindings": 0,
+      "resolved_native_addon_bindings": 0
+    },
+    "integrity_contradictions": [
+      {
+        "contradiction_id": "ic_28400dd2e9409cfe64f4277a69b88cbfd8f4883b0b1fe5384eae6cee0deea636",
+        "occurrence_id": "occ_779568363a4fd971aade3c52513e6ae63463fd3d716131f5ba7dd5e47cd8f8bf",
+        "parent_artifact_id": "art_0db469f2dc0b2e43cbe14fc16b4b144ec302bf5d038ea578da7bd4f8314e425e",
+        "logical_path": "dist/native/darwin-arm64.node",
+        "declared_sha256": "98e0e8acd01c632fe5615243e1296af0372826f8783b18fc31c506f73c47459c",
+        "observed_sha256": "4414916f34483a3e1833f25ac0b0e3b7ca1971e9629690ab0bce02f0b23bdd01",
+        "entry_kind": "file",
+        "unpacked": true,
+        "trust": "observed-untrusted",
+        "provenance": "container-integrity-metadata-versus-observed-bytes",
+        "limitations": [
+          "Observed bytes contradict declared integrity metadata and cannot support equivalence."
+        ]
+      }
+    ],
+    "source_selection": {
+      "requested_paths": [
+        "dist/main.cjs",
+        "dist/preload.cjs"
+      ],
+      "unselected_files": 720
+    },
+    "limitations": [
+      "Artifact integrity metadata contradicts observed bytes at dist/native/darwin-arm64.node; the observed bytes are untrusted.",
+      "Caller-selected source analysis leaves 720 inventoried files outside analysis scope. Inventory identity covers the complete artifact; relationships through unselected sources remain unknown.",
+      "CommonJS and ESM binding relationships were recovered from inert syntax and resolved only within the inventoried artifact container.",
+      "Dynamic IPC channel expressions remain unresolved and are never paired by textual similarity.",
+      "Electron API identity follows proven lexical module aliases and structurally verified module-namespace interop. Other reassignments, dynamic selections, and visibly overwritten namespace members are unresolved; missing findings do not establish absence. Arbitrary call side effects and runtime registration are not evaluated.",
+      "Electron relationships are derived from inert syntax; runtime registration, reachability, defaults, and enforcement remain unproven.",
+      "Graph coverage is incomplete; unavailable facts remain explicit and must not be read as absence.",
+      "JavaScript and HTML were parsed as inert text; bundle bootstrap code was never executed.",
+      "Sender, frame, URL, and origin checks are observations only; REA does not claim that they enforce a complete authorization policy.",
+      "Static imports, entrypoints, workers, endpoints, and storage relationships do not prove runtime execution.",
+      "Static paths and relationships may remain unresolved when expressions are dynamic or obfuscated.",
+      "Webpack/Rspack factories were recovered from AST literals; REA did not invoke push handlers or bundle bootstrap code."
+    ],
+    "semantic_coverage": {
+      "status": "partial",
+      "truncated": true,
+      "limits": [
+        {
+          "name": "semantic_graph_file_node_ceiling",
+          "value": 3000,
+          "unit": "items"
+        },
+        {
+          "name": "semantic_graph_file_unknown_ceiling",
+          "value": 20000,
+          "unit": "items"
+        },
+        {
+          "name": "semantic_graph_node_ceiling",
+          "value": 5000,
+          "unit": "items"
+        },
+        {
+          "name": "semantic_graph_unknown_ceiling",
+          "value": 3000,
+          "unit": "items"
+        }
+      ],
+      "omitted_unknown_occurrences": [
+        {
+          "family": "boundary",
+          "reason": "incomplete-module",
+          "occurrences": 684
+        },
+        {
+          "family": "call-flow",
+          "reason": "dynamic-call",
+          "occurrences": 12427
+        },
+        {
+          "family": "call-flow",
+          "reason": "incomplete-module",
+          "occurrences": 684
+        },
+        {
+          "family": "child-process",
+          "reason": "ambiguous-target",
+          "occurrences": 2
+        },
+        {
+          "family": "child-process",
+          "reason": "incomplete-module",
+          "occurrences": 684
+        },
+        {
+          "family": "closure",
+          "reason": "incomplete-module",
+          "occurrences": 684
+        },
+        {
+          "family": "configuration",
+          "reason": "incomplete-module",
+          "occurrences": 684
+        },
+        {
+          "family": "data-flow",
+          "reason": "incomplete-module",
+          "occurrences": 684
+        },
+        {
+          "family": "data-flow",
+          "reason": "unknown-value",
+          "occurrences": 97
+        },
+        {
+          "family": "event",
+          "reason": "ambiguous-target",
+          "occurrences": 30
+        },
+        {
+          "family": "event",
+          "reason": "incomplete-module",
+          "occurrences": 684
+        },
+        {
+          "family": "object-flow",
+          "reason": "ambiguous-target",
+          "occurrences": 20864
+        },
+        {
+          "family": "object-flow",
+          "reason": "dynamic-property",
+          "occurrences": 1004
+        },
+        {
+          "family": "object-flow",
+          "reason": "incomplete-module",
+          "occurrences": 684
+        },
+        {
+          "family": "promise-ownership",
+          "reason": "ambiguous-target",
+          "occurrences": 9
+        },
+        {
+          "family": "promise-ownership",
+          "reason": "incomplete-module",
+          "occurrences": 684
+        },
+        {
+          "family": "request",
+          "reason": "incomplete-module",
+          "occurrences": 684
+        },
+        {
+          "family": "resource-lifecycle",
+          "reason": "incomplete-module",
+          "occurrences": 684
+        },
+        {
+          "family": "timer",
+          "reason": "ambiguous-target",
+          "occurrences": 42
+        },
+        {
+          "family": "timer",
+          "reason": "incomplete-module",
+          "occurrences": 684
+        }
+      ]
+    }
+  }
+]

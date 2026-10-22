@@ -26,7 +26,7 @@ const DEFAULT_ROUTINE_NAME = '计划';
 
 const NOTIFICATION_STATUSES = ['pending', 'sending', 'sent', 'failed', 'unknown', 'skipped'] as const;
 export type NotificationStatus = (typeof NOTIFICATION_STATUSES)[number];
-export const CLIENT_PERMISSIONS = ['granted', 'denied', 'not-determined', 'unsupported'] as const;
+export const CLIENT_PERMISSIONS = ['granted', 'denied', 'not-determined', 'unsupported', 'unknown'] as const;
 export type ClientPermission = (typeof CLIENT_PERMISSIONS)[number];
 export const FAILURE_REASONS = ['permission-denied', 'system-error'] as const;
 export type FailureReason = (typeof FAILURE_REASONS)[number];

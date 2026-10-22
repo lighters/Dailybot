@@ -7,7 +7,7 @@ export type Rule = 'line-length' | 'no-any' | 'no-ts-suppression' | 'no-console-
 export interface Violation { path: string; line: number; rule: Rule; message: string }
 
 const LENGTH_CHECKED = /\.(?:ts|tsx|css|js|mjs)$/u;
-const PRODUCT_SOURCE = /^(?:src|web\/src)\/.+\.tsx?$/u;
+const PRODUCT_SOURCE = /^(?:src|web\/src|desktop\/electron\/src)\/.+\.tsx?$/u;
 const TEST_SOURCE = /^tests\/.+\.tsx?$/u;
 // Where model tool schemas are declared; their limits must be the constants the guards check.
 const TOOL_SCHEMA_SOURCE = /^src\/(?:tools|runtime|connectors)\/.+\.ts$/u;
