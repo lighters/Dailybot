@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>删除计划、快捷键与右键菜单 · 2026-10-22</title>
+<style>
+  :root { --bg: #fbfaf7; --card: #fff; --text: #292b2e; --muted: #73767a; --line: #e7e5e0; --accent: #168a83; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #18191a; --card: #222425; --text: #ecebe8; --muted: #a2a5a8; --line: #34373a; --accent: #4fb8ae; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.75 -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 48px 16px 64px; }
+  .eyebrow { color: var(--accent); font-size: 13px; letter-spacing: .04em; }
+  h1 { font-size: 28px; line-height: 1.3; margin: 6px 0 8px; }
+  .lead { color: var(--muted); margin: 0 0 32px; }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 20px 22px; margin: 0 0 16px; }
+  h2 { font-size: 17px; margin: 0 0 6px; }
+  ul { margin: 8px 0 0; padding-left: 20px; }
+  table { width: 100%; border-collapse: collapse; margin: 10px 0 0; font-size: 14px; }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 500; }
+  kbd { font: 13px ui-monospace, SFMono-Regular, Menlo, monospace; border: 1px solid var(--line); border-radius: 5px; padding: 0 5px; }
+  figure { margin: 14px 0 0; }
+  figure img { width: 100%; display: block; border: 1px solid var(--line); border-radius: 10px; }
+  figcaption { font-size: 13px; color: var(--muted); margin-top: 4px; }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  @media (max-width: 600px) { .pair { grid-template-columns: 1fr; } }
+  .meta { font-size: 13px; color: var(--muted); }
+  a { color: var(--accent); }
+</style>
+</head>
+<body>
+<main>
+  <div class="eyebrow">Dailybot 更新 · 2026-10-22</div>
+  <h1>删除计划、快捷键与右键菜单</h1>
+  <p class="lead">计划可以直接在列表里删除，常用操作有了键盘快捷键，右键菜单和“编辑助手”用同样的名字和颜色。</p>
+
+  <section>
+    <h2>在计划列表里删除</h2>
+    <ul>
+      <li>以前要点进计划，翻到最下面才能删除，而且点了就删，不会先问。</li>
+      <li>现在助手详情的“计划”里，每个计划的开关旁边有红色的“删除”。编辑页底部的按钮改叫“删除计划”，也是红字。</li>
+      <li>两处都会先问一次：以后不会再按时运行；已经运行过的结果会保留，仍在聊天和成果里。</li>
+      <li>确认框打开时先停在“取消”，顺手按下的回车不会删掉计划。删除失败时，原因写在确认框里。</li>
+      <li>编辑页的名字统一成“编辑计划”“添加计划”“保存计划”，与助手详情里的“计划”一致。</li>
+    </ul>
+    <figure class="pair">
+      <div><img src="../outputs/ui-night-20261022/before-plan-row.png" alt="改前：计划行只有开关"><figcaption>改前：计划行只有开关</figcaption></div>
+      <div><img src="../outputs/ui-night-20261022/after-plan-row.png" alt="改后：计划行开关旁有红色的删除"><figcaption>改后：开关旁有“删除”</figcaption></div>
+    </figure>
+    <figure class="pair">
+      <div><img src="../outputs/ui-night-20261022/before-plan-edit.png" alt="改前：编辑页底部灰色的删除这个例行任务"><figcaption>改前：编辑页底部，点了就删</figcaption></div>
+      <div><img src="../outputs/ui-night-20261022/after-plan-edit.png" alt="改后：编辑页底部红色的删除计划"><figcaption>改后：“删除计划”，先确认</figcaption></div>
+    </figure>
+    <figure>
+      <img src="../outputs/ui-night-20261022/routine-delete-dialog-desktop-light.png" alt="删除计划的确认框，焦点在取消">
+      <figcaption>确认框写明运行过的结果会保留，焦点先在“取消”</figcaption>
+    </figure>
+  </section>
+
+  <section>
+    <h2>键盘快捷键</h2>
+    <p>参照 Grok Bot 的习惯。Mac 上用 <kbd>⌘</kbd>，其他电脑用 <kbd>Ctrl</kbd>；Mac 客户端的菜单里能看到同样的名字和按键。</p>
+    <table>
+      <thead><tr><th>按键</th><th>做什么</th></tr></thead>
+      <tbody>
+        <tr><td><kbd>⌘N</kbd></td><td>新建助手</td></tr>
+        <tr><td><kbd>⌘K</kbd></td><td>搜索助手：展开助手列表，光标放进搜索框（手机打开抽屉）</td></tr>
+        <tr><td><kbd>⌘B</kbd></td><td>展开或收起助手列表（手机打开或收起抽屉）</td></tr>
+        <tr><td><kbd>⌘F</kbd></td><td>在聊天中查找</td></tr>
+        <tr><td><kbd>⌘,</kbd></td><td>打开设置</td></tr>
+      </tbody>
+    </table>
+    <ul>
+      <li>用中文输入法打字时不会误触；按住不放只算一次；弹窗或菜单打开时不响应。</li>
+      <li>浏览器自己占用了 <kbd>⌘N</kbd> 和 <kbd>⌘,</kbd>，这两个只在 Mac 客户端里有效。</li>
+    </ul>
+    <figure class="pair">
+      <div><img src="../outputs/ui-night-20261022/shortcuts-search-desktop.png" alt="按下 ⌘K 后助手列表展开，光标在搜索框"><figcaption>⌘K：搜索助手（1280）</figcaption></div>
+      <div><img src="../outputs/ui-night-20261022/shortcuts-drawer-phone.png" alt="手机上按 ⌘B 打开抽屉"><figcaption>⌘B：手机上打开抽屉（375）</figcaption></div>
+    </figure>
+  </section>
+
+  <section>
+    <h2>右键菜单与“编辑助手”</h2>
+    <ul>
+      <li>左栏右键助手头像的菜单（<a href="2026-10-22-avatar-menu.html">今天早些时候上线</a>）里，方向键在各项间移动，Esc 只关菜单，手机抽屉留着。账户菜单和输入框的 + 菜单也一样。</li>
+      <li>“编辑助手”里的按钮与右键菜单同名：“复制 Bot”改叫“复制助手”，“归档”和菜单里一样用红字。</li>
+      <li>在“编辑助手”里置顶或隐藏失败时，原因写在“编辑助手”里，不再藏在它后面的错误条里。</li>
+      <li>撤回消息、归档助手、删除计划是同一种确认框。</li>
+    </ul>
+    <figure class="pair">
+      <div><img src="../outputs/ui-night-20261022/before-profile.png" alt="改前：复制 Bot、隐藏 Bot、归档 Bot，归档是黑字"><figcaption>改前</figcaption></div>
+      <div><img src="../outputs/ui-night-20261022/after-profile.png" alt="改后：复制助手、从列表隐藏、红字的归档"><figcaption>改后</figcaption></div>
+    </figure>
+    <p class="meta">验收记录：<a href="../docs/operations/2026-10-22-ui-night-acceptance.md">docs/operations/2026-10-22-ui-night-acceptance.md</a>；截图来自隔离数据目录与模拟模型。</p>
+  </section>
+</main>
+</body>
+</html>
