@@ -259,7 +259,8 @@ describe('connector contract v2 · imap', () => {
     });
     const fields = { host: '127.0.0.1', port, user: 'me@example.com', password: PASSWORD };
     await expect(connectors.install('mail', { ...fields, port: '99999' })).rejects.toThrow('端口');
-    expect(await connectors.install('mail', fields)).toEqual({ login: '* SEARCH 4 7' });
+    // The account shown and compared on reconnect is the mailbox the user typed, so another mailbox drops old grants.
+    expect(await connectors.install('mail', fields)).toEqual({ login: 'me@example.com · 127.0.0.1' });
     expect(store.get('connector-install', 'mail')).toMatchObject({ settings: { host: '127.0.0.1', port, user: 'me@example.com' } });
     expect(JSON.stringify(store.list('connector-install'))).not.toContain(PASSWORD);
     await expect((await connectors.connection('mail')).send('anything', {}, 'INBOX', 'm')).rejects.toThrow('没有该写入操作');
