@@ -335,6 +335,20 @@ describe('connector contract v2 · grant by link or id', () => {
     expect(Object.entries(connectors.grantView('bot-1', 'app').titles)).toEqual([['constructor', '群 constructor']]);
   });
 
+  it('a check that fails for a passing reason stops the save with that reason, not as a refusal', async () => {
+    const busy: ConnectorPlugin = {
+      ...appPlugin,
+      checkResource: async () => {
+        throw new ConnectorError('rate_limited', '请求太频繁，服务暂时限流，请稍后再试');
+      },
+    };
+    const connectors = open(busy);
+    await connectors.install('app', { app_id: 'cli_1', app_secret: APP_SECRET });
+    await expect(connectors.setGrant('bot-1', 'app', ['oc_1', 'oc_9'])).rejects.toThrow('稍后再试');
+    await expect(connectors.setGrant('bot-1', 'app', ['oc_1', 'oc_9'])).rejects.not.toThrow('令牌访问不到');
+    expect(connectors.grant('bot-1', 'app')).toEqual([]);
+  });
+
   it('refuses what the connection cannot open, and saves nothing', async () => {
     const connectors = open(linkPlugin);
     await connectors.install('app', { app_id: 'cli_1', app_secret: APP_SECRET });

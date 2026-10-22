@@ -12,6 +12,7 @@ import {
   resourceWritable,
   type AppCredentialsAuth,
   type ConnectorAccount,
+  type ConnectorErrorKind,
   type ConnectorImap,
   type ConnectorManifest,
   type AnyConnectorPlugin,
@@ -202,6 +203,9 @@ function exchangeFailure(error: unknown): ConnectorError {
 }
 
 /** Installs, secrets and per-Bot grants for the built-in connector plugins. Secrets never leave this service. */
+// What a resource check can say about one resource; anything else is about the connection.
+const REFUSALS: ReadonlySet<ConnectorErrorKind> = new Set(['forbidden', 'not_found', 'invalid']);
+
 export class ConnectorService {
   private plugins: Map<string, AnyConnectorPlugin>;
   private appTokens = new Map<string, { token: string; expiresAt: number }>();
@@ -699,7 +703,11 @@ export class ConnectorService {
     return resource;
   }
 
-  /** The ids the plugin's check does not resolve to exactly themselves; only an expired login stops the whole save. */
+  /**
+   * The ids the plugin's check does not resolve to exactly themselves. Only an answer about the resource itself
+   * (refused, missing, malformed) counts against one id; an expired login, an outage or a rate limit stops the whole
+   * save with its own reason, so a passing failure never reads as "cannot open".
+   */
   private async unopened(
     plugin: AnyConnectorPlugin,
     connection: ConnectorConnection,
@@ -709,7 +717,7 @@ export class ConnectorService {
     const opened: ConnectorResource[] = [];
     for (const resource of ids) {
       const found = await connection.checkResource(resource).catch(error => {
-        if (error instanceof ConnectorError && error.kind !== 'needs_reauth') return undefined;
+        if (error instanceof ConnectorError && REFUSALS.has(error.kind)) return undefined;
         return this.fail(plugin.manifest.id, error);
       });
       if (found?.id !== resource || !qualified(plugin, found.id)) refused.push(resource);
