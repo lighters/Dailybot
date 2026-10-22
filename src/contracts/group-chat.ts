@@ -15,6 +15,8 @@ export const GROUP_TRANSCRIPT_TOTAL_MAX = 8000;
  * no closing line, while the task keeps the reply for the work record.
  */
 export const NO_CLOSING_MARK = '【无需收尾】';
+/** One message of a group at a time; a hand-off card confirmed meanwhile waits rather than failing. */
+export const GROUP_BUSY = '群里还有助手在回复，停止或等它完成后再发';
 
 export interface GroupChat {
   groupId: string;

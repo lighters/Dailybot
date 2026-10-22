@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { AppError, text, type BotDefinition, type ChatMessage, type TaskRecord } from '../contracts/domain.js';
 import {
-  GROUP_KIND, GROUP_MEMBER_MAX, GROUP_NAME_MAX, GROUP_TRANSCRIPT_MESSAGE_MAX, GROUP_TRANSCRIPT_MESSAGES,
+  GROUP_BUSY, GROUP_KIND, GROUP_MEMBER_MAX, GROUP_NAME_MAX, GROUP_TRANSCRIPT_MESSAGE_MAX, GROUP_TRANSCRIPT_MESSAGES,
   GROUP_TRANSCRIPT_TOTAL_MAX, groupConversationId,
   type GroupChat, type GroupListing, type GroupMemberSnapshot, type GroupTranscriptEntry,
 } from '../contracts/group-chat.js';
@@ -9,7 +9,6 @@ import type { ProductStore } from '../storage/product-store.js';
 import type { BotService } from '../bots/service.js';
 import type { TaskService } from './service.js';
 
-const BUSY = '群里还有助手在回复，停止或等它完成后再发';
 const BUSY_CHANGE = '群里还有消息在进行，先停止再改成员或归档';
 const ARCHIVED = '群聊已归档';
 /** Recalled messages and system lines are skipped, so the page read is wider than what is kept. */
@@ -173,7 +172,7 @@ export class GroupChatService {
         mentions,
         admit: () => {
           const current = this.active(groupId);
-          if (this.inProgress(groupId)) throw new AppError(BUSY, 409);
+          if (this.inProgress(groupId)) throw new AppError(GROUP_BUSY, 409);
           const outside = mentions.find(id => !current.memberBotIds.includes(id));
           if (outside) throw new AppError('只能 @ 本群的成员', 403);
           const members = current.memberBotIds.map((id): GroupMemberSnapshot => {
@@ -189,18 +188,18 @@ export class GroupChatService {
   /** The newest messages before this one, as every member of the message reads them. */
   private transcript(groupId: string): GroupTranscriptEntry[] {
     const page = this.store.chatPage(groupConversationId(groupId), TRANSCRIPT_SCAN);
-    const recalledTasks = new Set(page.flatMap(m => (m.recalledAt && m.taskId ? [m.taskId] : [])));
-    const said = page.filter(m => m.role !== 'system' && !m.recalledAt && !(m.taskId && recalledTasks.has(m.taskId)))
+    // A recalled message takes its replies with it: the host's and every member's task carries the recall time.
+    const said = page
+      .map(message => ({ message, task: message.taskId ? this.store.get<TaskRecord>('task', message.taskId) : undefined }))
+      .filter(({ message, task }) => message.role !== 'system' && !message.recalledAt && !task?.messageRecalledAt)
       .slice(-GROUP_TRANSCRIPT_MESSAGES);
     const entries: GroupTranscriptEntry[] = [];
     let room = GROUP_TRANSCRIPT_TOTAL_MAX;
-    for (const message of [...said].reverse()) {
+    for (const { message, task } of [...said].reverse()) {
       if (room <= 0) break;
       const one = cut(message.content, Math.min(GROUP_TRANSCRIPT_MESSAGE_MAX, room));
       room -= Array.from(one.content).length;
-      const speaker = message.role === 'user'
-        ? USER_SPEAKER
-        : (message.taskId && this.store.get<TaskRecord>('task', message.taskId)?.botSnapshot.name) || '助手';
+      const speaker = message.role === 'user' ? USER_SPEAKER : task?.botSnapshot.name ?? '助手';
       entries.unshift({ speaker, role: message.role === 'user' ? 'user' : 'assistant', createdAt: message.createdAt, ...one });
     }
     return entries;

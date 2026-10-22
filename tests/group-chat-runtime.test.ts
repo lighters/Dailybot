@@ -139,3 +139,26 @@ test('归档的群不能再交给成员；准入时核对群仍在', async () =>
   expect(a.groups.archive(group.groupId).status).toBe('archived');
   expect(() => a.handoffs.admit(parent.taskId, { botId: meeting.botId, objective: 'x' })).toThrow();
 });
+
+test('群里还有消息在进行时确认提议卡：卡保持待确认，消息结束后再确认才发出', async () => {
+  const a = await open();
+  const named = a.groups.send(group.groupId, { content: '让研究助手检查以前谁发过通知', clientRequestId: 'm-1' });
+  await a.waitForTask(named.taskId, 15_000);
+  const [card] = a.proposals.listForBot(host.botId).filter(p => p.taskId === named.taskId);
+  const busy = a.groups.send(group.groupId, { content: '慢一点', clientRequestId: 'm-2' });
+  expect(() => a.proposals.confirm(card.proposalId, 'confirm-busy')).toThrow('还有助手在回复');
+  expect(a.proposals.get(card.proposalId).status).toBe('pending');
+  await a.waitForTask(busy.taskId, 15_000);
+  expect(a.proposals.confirm(card.proposalId, 'confirm-later').status).toBe('confirmed');
+});
+
+test('撤回的群消息连同成员的回复都不进入之后的群记录', async () => {
+  const a = await open();
+  const first = a.groups.send(group.groupId, { content: '第一件事', mentions: [meeting.botId], clientRequestId: 'm-1' });
+  await a.waitForTask(first.taskId, 15_000);
+  const conversation = groupConversationId(group.groupId);
+  const [mine] = a.store.chat(conversation).filter(m => m.taskId === first.taskId && m.role === 'user');
+  await a.recallMessage(host.botId, mine.id, conversation);
+  const next = a.groups.send(group.groupId, { content: '第二件事', clientRequestId: 'm-2' });
+  expect(next.groupTranscript).toEqual([]);
+});

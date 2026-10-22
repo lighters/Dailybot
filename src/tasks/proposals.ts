@@ -21,6 +21,7 @@ import { instructionBound, repeatsQuote } from '../bots/action-guard.js';
 import { WAITING_FOR_ANSWER } from '../contracts/questions.js';
 import { LIBRARY_FULL_MESSAGE, LIBRARY_NOTE_CHARACTERS, LIBRARY_TITLE_CHARACTERS } from '../contracts/library-context.js';
 import type { LibraryRevisionRecord } from '../contracts/domain.js';
+import { GROUP_BUSY } from '../contracts/group-chat.js';
 import { MEMORY_FULL_MESSAGE, MEMORY_MAX_CHARACTERS, MEMORY_MAX_ENTRIES } from '../contracts/memory.js';
 
 const LIBRARY_CHANGED = '资料已被修改，草稿没有覆盖；请让助手按最新版本重写';
@@ -111,7 +112,8 @@ function proposedDelegations(args: Record<string, unknown>): { botId: string; ob
 }
 
 const TASK_STOPPED = '任务已停止或请求已撤回，不能再提出操作';
-const USER_CAN_FREE: ReadonlySet<string> = new Set([MEMORY_FULL_MESSAGE, LIBRARY_FULL_MESSAGE]);
+// A group frees up when its current message ends, so a hand-off card confirmed meanwhile waits too.
+const USER_CAN_FREE: ReadonlySet<string> = new Set([MEMORY_FULL_MESSAGE, LIBRARY_FULL_MESSAGE, GROUP_BUSY]);
 
 /** Posts a confirmed hand-off back into the group it was proposed in, as a message that @-mentions the members. */
 type GroupSender = (groupId: string, input: { content: string; mentions: string[]; clientRequestId: string }) => TaskRecord;
