@@ -186,4 +186,25 @@ describe('WeCom connector end to end', () => {
     expect(application.connectors.installed('wecom')).toMatchObject({ status: 'connected', settings: { program: FAKE_CLI } });
     await server.close();
   });
+
+  it('reads meetings only with the account granted, and a mailbox grant does not stand in for it', async () => {
+    const handle = fake();
+    const window = { begin_time: '2026-10-22 00:00:00', end_time: '2026-10-23 23:59:59' };
+    handle.appendResponses([
+      call('wecom_list_meetings', { account: 'mailbox:me', ...window }),
+      call('wecom_list_meetings', { account: 'account:me', ...window }),
+      say('好的'),
+    ]);
+    const { application, server, main } = await open(handle);
+    expect((await installWecom(server)).statusCode).toBe(200);
+    const grant = (resources: string[]) =>
+      server.inject({ method: 'PUT', url: `/api/bots/${main.botId}/connectors/wecom`, payload: { resources } });
+    expect((await grant(['mailbox:me', 'account:me'])).statusCode).toBe(200);
+
+    const task = application.tasks.send(main.botId, '我今天有哪些会', `we-${seq++}`);
+    await application.waitForTask(task.taskId, WAIT_MS);
+    expect(results[0]).toContain('没有授权给当前助手');
+    expect(results[1]).toContain('周会');
+    await server.close();
+  });
 });
