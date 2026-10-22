@@ -187,7 +187,7 @@ function RoutineReceipt({ task, onOpenRoutines }: { task: PresentedTask; onOpenR
       <span>
         <strong>{task.routineResult?.summary}</strong>
         <TaskOutcome task={task} />
-        <small>查看例行任务</small>
+        <small>查看计划</small>
       </span>
       <Icon name="chevron" />
     </button>

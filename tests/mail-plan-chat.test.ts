@@ -223,3 +223,18 @@ describe('mail-triggered runs cannot make or change plans', () => {
     }
   });
 });
+
+it('a plan proposal card is labelled 计划提议, matching the 计划 wording elsewhere', async () => {
+  const { createElement } = await import('react');
+  const { renderToStaticMarkup } = await import('react-dom/server');
+  const { ProposalCard } = await import('../web/src/ProposalCard');
+  const card = renderToStaticMarkup(createElement(ProposalCard, {
+    proposal: {
+      proposalId: 'p', runId: 'r', taskId: 't', botId: 'b', tool: 'manage_routine', args: {}, instruction: '每天九点',
+      summary: '创建计划「日报」', status: 'pending', createdAt: '2026-10-23T00:00:00Z', updatedAt: '2026-10-23T00:00:00Z',
+    },
+    async onConfirm() {}, async onDismiss() {},
+  }));
+  expect(card).toContain('计划提议');
+  expect(card).not.toContain('例行任务');
+});

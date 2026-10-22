@@ -10,7 +10,7 @@ const COPY_FEEDBACK: Record<CopyState, string> = { idle: '', copied: '已复制'
 const RECALL_POINTS = [
   '之后的回复不再参考这条消息和它的回复；撤回前已生成的对话摘要不会重写。',
   '还在进行的任务会停止。',
-  '已经执行的操作不会撤销，例如保存的例行任务、确认的记忆、运行过的命令，以及交给其他助手的工作和交给它的说明。',
+  '已经执行的操作不会撤销，例如保存的计划、确认的记忆、运行过的命令，以及交给其他助手的工作和交给它的说明。',
   '已经发给模型的内容无法收回。',
 ];
 /** How much of a quoted message the composer strip and the bubble show; the task keeps the whole text. */
