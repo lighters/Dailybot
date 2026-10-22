@@ -1,12 +1,14 @@
-import { Fragment, useState } from 'react';
+import { Fragment, useCallback, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react';
+import { createPortal } from 'react-dom';
 import type { BotActivity, BotDefinition } from '../../src/contracts/domain';
 import { AccountMenu } from './AccountMenu';
-import { botStatus, matchingBots, sidebarNames } from './bot-list';
+import { botStatus, matchingBots, sidebarNames, type RailAction } from './bot-list';
 import { Avatar } from './ChatMessages';
 import { Icon } from './icons';
 import type { ModelStatus } from './ModelStatusNote';
 import { presenceOf, presenceText, useNow } from './presence';
 import { PresenceTip, usePresenceTip } from './PresenceTip';
+import { ArchiveBotDialog, RailMenu, type MenuPoint } from './RailMenu';
 import type { SettingsSectionId } from './settings-hash';
 
 type SidebarProps = {
@@ -27,7 +29,14 @@ type SidebarProps = {
   resultsOpen: boolean;
   unreadResults: number;
   onOpenResults: () => void;
+  /** Runs a rail menu action against the host; it reports its own failure, so the promise always settles. */
+  onBotAction: (bot: BotDefinition, action: Exclude<RailAction, 'copy-link'>) => Promise<void>;
 };
+
+// Held this long, a touch opens the menu, as a right-click does with a mouse.
+const LONG_PRESS_MS = 500;
+// A finger that moves further than this is scrolling the list, not holding an assistant.
+const LONG_PRESS_SLOP = 10;
 
 const RAIL_KEY = 'dailybot.rail';
 
@@ -62,18 +71,65 @@ type RailBotProps = {
   unread: number;
   selected: boolean;
   now: Date;
+  menuOpen: boolean;
   onSelect: () => void;
+  onMenu: (point: MenuPoint) => void;
 };
+
+/** Right-click, the context-menu key or Shift+F10, and a long press on touch all open the assistant's menu. */
+function useMenuTrigger(onMenu: (point: MenuPoint) => void) {
+  const press = useRef<{ timer: number; x: number; y: number }>(undefined);
+  // A long press that opened the menu must not also select the assistant when the finger lifts.
+  const swallowClick = useRef(false);
+  const cancel = () => {
+    if (press.current) window.clearTimeout(press.current.timer);
+    press.current = undefined;
+  };
+  return {
+    swallowClick,
+    handlers: {
+      onContextMenu: (event: MouseEvent) => {
+        event.preventDefault();
+        cancel();
+        onMenu({ x: event.clientX, y: event.clientY });
+      },
+      onKeyDown: (event: KeyboardEvent<HTMLElement>) => {
+        if (event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10')) return;
+        event.preventDefault();
+        const box = event.currentTarget.getBoundingClientRect();
+        onMenu({ x: box.right, y: box.top });
+      },
+      onPointerDown: (event: PointerEvent) => {
+        swallowClick.current = false;
+        if (event.pointerType !== 'touch') return;
+        const { clientX: x, clientY: y } = event;
+        const timer = window.setTimeout(() => {
+          press.current = undefined;
+          swallowClick.current = true;
+          onMenu({ x, y });
+        }, LONG_PRESS_MS);
+        press.current = { timer, x, y };
+      },
+      onPointerMove: (event: PointerEvent) => {
+        const at = press.current;
+        if (at && Math.hypot(event.clientX - at.x, event.clientY - at.y) > LONG_PRESS_SLOP) cancel();
+      },
+      onPointerUp: cancel,
+      onPointerCancel: cancel,
+    },
+  };
+}
 
 /**
  * One assistant in the rail. Its avatar wears the presence ring while it works; hovering or focusing shows the
  * name and what it is on, which also form the accessible name (Design.md 在场感).
  */
-function RailBot({ bot, name, activity, unread, selected, now, onSelect }: RailBotProps) {
+function RailBot({ bot, name, activity, unread, selected, now, menuOpen, onSelect, onMenu }: RailBotProps) {
   const presence = presenceOf(activity);
   const text = presenceText(name, activity, now);
   const status = botStatus(activity);
   const tip = usePresenceTip<HTMLButtonElement>();
+  const trigger = useMenuTrigger(onMenu);
   const described = [text?.headline ?? name, status?.label, unread ? `${unread} 条未查看的计划结果` : '']
     .filter(Boolean)
     .join('，');
@@ -82,18 +138,24 @@ function RailBot({ bot, name, activity, unread, selected, now, onSelect }: RailB
     <>
       <button
         className={`bot-item ${selected ? 'selected' : ''}`}
-        onClick={onSelect}
+        data-bot-id={bot.botId}
+        onClick={() => {
+          if (!trigger.swallowClick.current) onSelect();
+          trigger.swallowClick.current = false;
+        }}
         aria-label={`打开 ${described}`}
         aria-current={selected ? 'page' : undefined}
+        aria-keyshortcuts="Shift+F10"
         ref={tip.ref}
         {...tip.handlers}
+        {...trigger.handlers}
       >
         <Avatar bot={bot} presence={presence}/><span className="bot-item-text">{name}</span>
         {bot.pinned && <span className="pin" aria-label="已置顶"/>}
         {status && <span className={`bot-status ${status.tone}`} aria-hidden="true"/>}
         {unread > 0 && !status && <span className="bot-unread" aria-hidden="true"/>}
       </button>
-      {tip.anchor && <PresenceTip anchor={tip.anchor} side="right" headline={text?.headline ?? name} detail={detail}/>}
+      {tip.anchor && !menuOpen && <PresenceTip anchor={tip.anchor} side="right" headline={text?.headline ?? name} detail={detail}/>}
     </>
   );
 }
@@ -104,6 +166,35 @@ export function Sidebar(props: SidebarProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [expanded, setExpanded] = useState(storedExpanded);
   const [query, setQuery] = useState('');
+  const [menu, setMenu] = useState<{ botId: string; point: MenuPoint }>();
+  const [archiving, setArchiving] = useState<BotDefinition>();
+  const [busy, setBusy] = useState(false);
+  const menuBot = menu && bots.find(bot => bot.botId === menu.botId);
+  // The keyboard goes back to the assistant whose menu or dialog just closed.
+  const focusBot = (botId: string) =>
+    document.querySelector<HTMLElement>(`.bot-item[data-bot-id="${CSS.escape(botId)}"]`)?.focus();
+  const openMenu = useRef(menu);
+  openMenu.current = menu;
+  const closeMenu = useCallback(() => {
+    if (openMenu.current) focusBot(openMenu.current.botId);
+    setMenu(undefined);
+  }, []);
+  async function act(bot: BotDefinition, action: RailAction) {
+    closeMenu();
+    if (action === 'copy-link') return;
+    if (action === 'archive') {
+      setArchiving(bot);
+      return;
+    }
+    await props.onBotAction(bot, action);
+  }
+  async function archive(bot: BotDefinition) {
+    setBusy(true);
+    await props.onBotAction(bot, 'archive');
+    setBusy(false);
+    setArchiving(undefined);
+    focusBot(bot.botId);
+  }
   const now = useNow(Object.values(activity).some(entry => Boolean(entry.current)), props.now);
   // Names are shown in the expanded rail and in the phone drawer, so that is where they can be searched.
   const searchable = expanded || props.open;
@@ -137,7 +228,9 @@ export function Sidebar(props: SidebarProps) {
               unread={unseen[bot.botId] ?? 0}
               selected={selected === bot.botId}
               now={now}
+              menuOpen={menu?.botId === bot.botId}
               onSelect={() => props.onSelect(bot.botId)}
+              onMenu={point => setMenu({ botId: bot.botId, point })}
             />
             {/* The main assistant sits apart from the specialists, as in Grok Bot and Cue. */}
             {bot.isMain && index < list.length - 1 && <hr className="rail-divider"/>}
@@ -173,6 +266,31 @@ export function Sidebar(props: SidebarProps) {
         onClose={() => setMenuOpen(false)}
         onOpenSettings={props.onOpenSettings}
       />
+      {/* On the body: the phone drawer slides with a transform, which would carry anything fixed inside it. */}
+      {menu && menuBot && createPortal(
+        <RailMenu
+          key={menu.botId}
+          bot={menuBot}
+          name={names[menuBot.botId] ?? menuBot.name}
+          point={menu.point}
+          canCopy={Boolean(globalThis.navigator?.clipboard)}
+          onAction={action => void act(menuBot, action)}
+          onClose={closeMenu}
+        />,
+        document.body,
+      )}
+      {archiving && createPortal(
+        <ArchiveBotDialog
+          name={names[archiving.botId] ?? archiving.name}
+          busy={busy}
+          onConfirm={() => void archive(archiving)}
+          onCancel={() => {
+            setArchiving(undefined);
+            focusBot(archiving.botId);
+          }}
+        />,
+        document.body,
+      )}
     </nav>
   );
 }

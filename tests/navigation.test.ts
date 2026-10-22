@@ -19,7 +19,7 @@ const text = (button: string) => button.replace(/<[^>]+>/gu, '').trim();
 const rail = (extra: object = {}) => renderToStaticMarkup(createElement(Sidebar, {
   bots: [bot], activity: {}, unseen: {}, selected: 'main', open: false, showAll: false,
   status: { text: '模拟模式', tone: 'simulation' as const }, onSelect: noop, onCreate: noop, onOpenSettings: noop,
-  resultsOpen: false, unreadResults: 0, onOpenResults: noop, ...extra,
+  resultsOpen: false, unreadResults: 0, onOpenResults: noop, onBotAction: async () => {}, ...extra,
 }));
 const page = (extra: object = {}) =>
   renderToStaticMarkup(createElement(BotDetails, { bot, tasks: [], onCancelTask: noop, ...extra }));

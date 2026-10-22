@@ -1,0 +1,131 @@
+import { createRequire } from 'node:module';
+import { writeFileSync } from 'node:fs';
+// playwright-core is not a project dependency: point DAILYBOT_E2E_PLAYWRIGHT at an installed copy (see README.md).
+const { chromium } = createRequire(import.meta.url)(process.env.DAILYBOT_E2E_PLAYWRIGHT ?? 'playwright-core');
+
+// The rail avatar's right-click menu (after Grok Bot's): right-click, Shift+F10 and a long press on touch open it,
+// Escape gives the keyboard back, and pin, hide and archive (asked in the page) change the rail. Changes data, so it
+// runs last on its host. Usage: node e2e-avatar-menu.mjs <seed JSON> <out dir>; exits 1 when a rule fails.
+const seed = JSON.parse(process.argv[2]);
+const out = process.argv[3];
+const base = process.env.DAILYBOT_E2E_BASE ?? 'http://127.0.0.1:4391';
+const browser = await chromium.launch({ executablePath: process.env.DAILYBOT_E2E_CHROME });
+const results = {};
+const failures = [];
+const check = (rule, ok, detail) => {
+  results[rule] = detail;
+  if (!ok) failures.push(rule);
+};
+
+async function open(viewport, extra = {}) {
+  const context = await browser.newContext({ viewport, colorScheme: 'light', deviceScaleFactor: 1, ...extra });
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: base });
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', error => errors.push(String(error)));
+  await page.addInitScript(main => {
+    localStorage.setItem('dailybot.onboarding.completed', 'true');
+    localStorage.setItem('dailybot.selected', main);
+  }, seed.main);
+  await page.goto(base);
+  await page.waitForSelector('.bot-item', { state: 'attached' });
+  return { page, errors };
+}
+const bot = (page, botId) => page.locator(`.bot-item[data-bot-id="${botId}"]`);
+const items = page => page.locator('.rail-menu [role="menuitem"]').allTextContents();
+const railIds = page => page.locator('.bot-item').evaluateAll(nodes => nodes.map(node => node.dataset.botId));
+const focusedBot = page => page.evaluate(() => document.activeElement?.getAttribute('data-bot-id'));
+const inside = page => page.locator('.rail-menu').evaluate(menu => {
+  const box = menu.getBoundingClientRect();
+  return box.left >= 0 && box.top >= 0 && box.right <= innerWidth && box.bottom <= innerHeight;
+});
+
+for (const [name, viewport] of [['desktop', { width: 1280, height: 720 }], ['wide', { width: 1920, height: 1000 }]]) {
+  const { page, errors } = await open(viewport);
+  await bot(page, seed.meeting).click({ button: 'right' });
+  await page.waitForSelector('.rail-menu');
+  check(`${name}-items`, (await items(page)).join('|') === '置顶|复制链接|从列表隐藏|归档', await items(page));
+  check(`${name}-inside`, await inside(page), true);
+  check(`${name}-focus`, await page.evaluate(() => document.activeElement?.getAttribute('role')) === 'menuitem', 'menuitem');
+  const menus = await page.locator('[role="menu"]:visible').count();
+  check(`${name}-one-menu`, menus === 1, menus);
+  await page.screenshot({ path: `${out}/avatar-menu-${name}.png` });
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('.rail-menu', { state: 'detached' });
+  check(`${name}-escape`, await focusedBot(page) === seed.meeting, await focusedBot(page));
+  check(`${name}-errors`, errors.length === 0, errors);
+  await page.context().close();
+}
+
+const { page, errors } = await open({ width: 1280, height: 720 });
+// Keyboard: Shift+F10 on the focused avatar, arrows move through the items.
+await bot(page, seed.research).focus();
+await page.keyboard.press('Shift+F10');
+await page.waitForSelector('.rail-menu');
+await page.keyboard.press('ArrowDown');
+const second = await page.evaluate(() => document.activeElement?.textContent);
+check('keyboard-arrow', second === '复制链接', second);
+await page.keyboard.press('Escape');
+// The main assistant offers only the link, which copies the #open/ address of this host.
+await bot(page, seed.main).click({ button: 'right' });
+check('main-items', (await items(page)).join('|') === '复制链接', await items(page));
+await page.locator('.rail-menu [role="menuitem"]').first().click();
+await page.locator('.rail-menu', { hasText: '已复制链接' }).waitFor({ timeout: 2000 }).catch(() => {});
+const copied = await page.locator('.rail-menu').textContent();
+const clipboard = await page.evaluate(() => navigator.clipboard.readText());
+check('copy-link', copied === '已复制链接' && clipboard === `${base}/#open/${seed.main}`, { copied, clipboard });
+await page.waitForSelector('.rail-menu', { state: 'detached' });
+// Pin moves the assistant up to just under the main one.
+const before = await railIds(page);
+await bot(page, before.at(-1)).click({ button: 'right' });
+await page.locator('.rail-menu [role="menuitem"]', { hasText: '置顶' }).click();
+await page.waitForFunction(id => document.querySelectorAll('.bot-item')[1]?.dataset.botId === id, before.at(-1));
+check('pin', (await railIds(page))[1] === before.at(-1), await railIds(page));
+await bot(page, before.at(-1)).click({ button: 'right' });
+check('unpin-offered', (await items(page))[0] === '取消置顶', await items(page));
+await page.keyboard.press('Escape');
+// Hide takes the open chat with it; the main assistant's chat takes its place.
+await bot(page, seed.research).click();
+await bot(page, seed.research).click({ button: 'right' });
+await page.locator('.rail-menu [role="menuitem"]', { hasText: '从列表隐藏' }).click();
+await bot(page, seed.research).waitFor({ state: 'detached' });
+const heading = await page.locator('.bot-heading strong').textContent();
+check('hide', !(await railIds(page)).includes(seed.research) && heading?.includes('Daily'), heading);
+// Archive asks in the page first; cancelling leaves the assistant where it was.
+await bot(page, seed.meeting).click({ button: 'right' });
+await page.locator('.rail-menu .rail-menu-danger').click();
+await page.waitForSelector('[role="alertdialog"]');
+await page.screenshot({ path: `${out}/avatar-menu-archive-dialog.png` });
+const dialogText = await page.locator('[role="alertdialog"] h2').textContent();
+await page.locator('[role="alertdialog"] button', { hasText: '取消' }).click();
+check('archive-cancel', (await railIds(page)).includes(seed.meeting) && dialogText === '归档“会议助手”？', dialogText);
+await bot(page, seed.meeting).click({ button: 'right' });
+await page.locator('.rail-menu .rail-menu-danger').click();
+await page.locator('[role="alertdialog"] .recall-confirm').click();
+await bot(page, seed.meeting).waitFor({ state: 'detached' });
+check('archive', !(await railIds(page)).includes(seed.meeting), await railIds(page));
+check('desktop-actions-errors', errors.length === 0, errors);
+await page.context().close();
+
+// Phone: a long press in the drawer opens the menu over it; Escape closes the menu and leaves the drawer open.
+const phone = await open({ width: 375, height: 812 }, { hasTouch: true, isMobile: true });
+await phone.page.click('.mobile-menu');
+await phone.page.waitForSelector('.sidebar.open');
+await phone.page.waitForTimeout(400);
+const target = await bot(phone.page, seed.main).boundingBox();
+const at = { x: target.x + 30, y: target.y + target.height / 2 };
+await bot(phone.page, seed.main).dispatchEvent('pointerdown', { pointerType: 'touch', clientX: at.x, clientY: at.y, isPrimary: true });
+await phone.page.waitForSelector('.rail-menu', { timeout: 2000 });
+await bot(phone.page, seed.main).dispatchEvent('pointerup', { pointerType: 'touch', clientX: at.x, clientY: at.y, isPrimary: true });
+check('phone-long-press', await phone.page.locator('.rail-menu').isVisible(), await items(phone.page));
+check('phone-inside', await inside(phone.page), true);
+await phone.page.screenshot({ path: `${out}/avatar-menu-phone.png` });
+await phone.page.keyboard.press('Escape');
+await phone.page.waitForSelector('.rail-menu', { state: 'detached' });
+check('phone-drawer-stays', await phone.page.locator('.sidebar.open').count() === 1, true);
+check('phone-errors', phone.errors.length === 0, phone.errors);
+
+await browser.close();
+writeFileSync(`${out}/avatar-menu-e2e-20261022.json`, `${JSON.stringify({ results, failures }, null, 2)}\n`);
+console.log(JSON.stringify({ results, failures }));
+if (failures.length) process.exit(1);

@@ -7,6 +7,7 @@ import type { TaskStep } from '../../src/contracts/events.js';
 import { api, readFreeModelOffer } from './api';
 import { BotCreate } from './BotCreate';
 import { BotProfile } from './BotProfile';
+import type { RailAction } from './bot-list';
 import { settingsHash, settingsSectionFromHash, type SettingsSectionId } from './settings-hash';
 import { SettingsContext, type SettingsHooks } from './settings-context';
 import type { RoutineDraft } from './BotDetails';
@@ -676,6 +677,25 @@ export function App() {
     }
   }
   function onUpdated(bot: BotDefinition) { setEditing(false); switchBot(bot.botId); void refresh(); }
+  // The rail menu's calls are the ones 编辑助手 makes; an open chat that leaves the rail gives way to the main assistant.
+  async function railAction(bot: BotDefinition, action: Exclude<RailAction, 'copy-link'>) {
+    setError('');
+    try {
+      const path = `/api/bots/${encodeURIComponent(bot.botId)}`;
+      const patch = {
+        pin: { pinned: true }, unpin: { pinned: false }, hide: { hidden: true }, show: { hidden: false },
+      } as const;
+      const updated = action === 'archive' || action === 'restore'
+        ? await api<BotDefinition>(`${path}/${action}`, {})
+        : await api<BotDefinition>(path, { expectedProfileVersion: bot.profileVersion, patch: patch[action] }, 'PATCH');
+      const leaves = !showAll && (updated.hidden || updated.status !== 'active');
+      const main = bots.find(candidate => candidate.isMain);
+      if (leaves && selectedRef.current === bot.botId && main) switchBot(main.botId);
+      await refresh();
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }
   useEffect(() => {
     const escape = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
@@ -775,6 +795,7 @@ export function App() {
       resultsOpen={panel === 'results'}
       unreadResults={unseenTotal}
       onOpenResults={() => { setMobileNav(false); togglePanel('results'); }}
+      onBotAction={railAction}
     />
     <main className="workspace">
     <Header

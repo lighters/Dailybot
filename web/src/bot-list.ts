@@ -30,3 +30,24 @@ export function matchingBots<T extends Pick<BotDefinition, 'botId' | 'name' | 'p
   return bots.filter(bot => bot.isMain || has(names[bot.botId] ?? bot.name) || has(bot.purpose));
 }
 
+
+export type RailAction = 'pin' | 'unpin' | 'copy-link' | 'hide' | 'show' | 'archive' | 'restore';
+export interface RailMenuItem { action: RailAction; label: string; danger?: true }
+
+/**
+ * The avatar's right-click menu, after Grok Bot's, holding only what the host can do: pin, hide and archive are the
+ * same calls as 编辑助手, and the link is the `#open/` one notifications use. The main assistant always leads the rail
+ * and cannot be hidden or archived; one being archived takes no changes until it is done.
+ */
+export function railMenuItems(bot: BotDefinition, canCopy: boolean): RailMenuItem[] {
+  const active = bot.status === 'active';
+  const own = !bot.isMain;
+  const items: (RailMenuItem | false)[] = [
+    own && active && (bot.pinned ? { action: 'unpin', label: '取消置顶' } : { action: 'pin', label: '置顶' }),
+    canCopy && { action: 'copy-link', label: '复制链接' },
+    own && active && (bot.hidden ? { action: 'show', label: '在列表中显示' } : { action: 'hide', label: '从列表隐藏' }),
+    own && active && { action: 'archive', label: '归档', danger: true },
+    own && bot.status === 'archived' && { action: 'restore', label: '恢复' },
+  ];
+  return items.filter(item => item !== false);
+}

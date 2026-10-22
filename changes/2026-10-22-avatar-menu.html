@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>右键助手头像 · 2026-10-22</title>
+<style>
+  :root { --bg: #fbfaf7; --card: #fff; --text: #292b2e; --muted: #73767a; --line: #e7e5e0; --accent: #168a83; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #18191a; --card: #222425; --text: #ecebe8; --muted: #a2a5a8; --line: #34373a; --accent: #4fb8ae; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.75 -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 48px 16px 64px; }
+  .eyebrow { color: var(--accent); font-size: 13px; letter-spacing: .04em; }
+  h1 { font-size: 28px; line-height: 1.3; margin: 6px 0 8px; }
+  .lead { color: var(--muted); margin: 0 0 32px; }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 20px 22px; margin: 0 0 16px; }
+  h2 { font-size: 17px; margin: 0 0 6px; }
+  ul { margin: 8px 0 0; padding-left: 20px; }
+  figure { margin: 14px 0 0; }
+  figure img { width: 100%; display: block; border: 1px solid var(--line); border-radius: 10px; }
+  figcaption { font-size: 13px; color: var(--muted); margin-top: 4px; }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  @media (max-width: 600px) { .pair { grid-template-columns: 1fr; } }
+  .meta { font-size: 13px; color: var(--muted); }
+  a { color: var(--accent); }
+</style>
+</head>
+<body>
+<main>
+  <div class="eyebrow">Dailybot 更新 · 2026-10-22</div>
+  <h1>右键助手头像</h1>
+  <p class="lead">像 Grok Bot 一样，在左栏右键一个助手的头像，就能置顶、复制链接、从列表隐藏或归档它。</p>
+  <section>
+    <h2>改了什么</h2>
+    <ul>
+      <li>右键头像打开菜单；键盘用菜单键或 Shift+F10，方向键在各项间移动，Esc 关闭；手机在抽屉里长按头像。</li>
+      <li>置顶把助手排到主助手下面，再右键可以取消置顶。</li>
+      <li>复制链接：在这台电脑的浏览器里打开链接，直接进到这个助手的聊天。</li>
+      <li>从列表隐藏只是不在左栏显示；设置里的“显示隐藏与归档的助手”打开后可以再显示。</li>
+      <li>归档用红字，点了先问一次：归档会停止接收新任务、取消正在进行的任务，聊天记录保留，之后可以恢复。</li>
+      <li>主助手总在最上面，菜单里只有“复制链接”。</li>
+      <li>Grok Bot 菜单里的“移到”“标为未读”“删除”暂时没有：Dailybot 还没有分组，未读点只来自计划结果，助手也只能归档、不能删除。</li>
+    </ul>
+    <figure class="pair">
+      <div><img src="../outputs/avatar-menu-20261022/avatar-menu-desktop.png" alt="电脑上右键会议助手的头像，弹出四项菜单"><figcaption>电脑（1280）</figcaption></div>
+      <div><img src="../outputs/avatar-menu-20261022/avatar-menu-archive-dialog.png" alt="归档前的确认窗口"><figcaption>归档前先确认</figcaption></div>
+    </figure>
+    <figure class="pair">
+      <div><img src="../outputs/avatar-menu-20261022/avatar-menu-phone.png" alt="手机抽屉里长按主助手，弹出菜单"><figcaption>手机长按（375）</figcaption></div>
+      <div><img src="../outputs/avatar-menu-20261022/avatar-menu-wide.png" alt="1920 宽度下的菜单"><figcaption>1920 宽度</figcaption></div>
+    </figure>
+    <p class="meta">验收记录：<a href="../docs/operations/avatar-menu-acceptance-20261022.md">docs/operations/avatar-menu-acceptance-20261022.md</a>；截图来自隔离数据目录与模拟模型。</p>
+  </section>
+</main>
+</body>
+</html>

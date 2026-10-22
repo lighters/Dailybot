@@ -328,6 +328,15 @@ outputs/update-prompt-20261021/*
 !outputs/update-prompt-20261021/update-prompt-plain-light.png
 !outputs/update-prompt-20261021/panel-subview-desktop-light.png
 !outputs/update-prompt-20261021/panel-editor-desktop-light.png
+!outputs/avatar-menu-20261022/
+outputs/avatar-menu-20261022/*
+!outputs/avatar-menu-20261022/avatar-menu-desktop.png
+!outputs/avatar-menu-20261022/avatar-menu-wide.png
+!outputs/avatar-menu-20261022/avatar-menu-phone.png
+!outputs/avatar-menu-20261022/avatar-menu-archive-dialog.png
+!outputs/avatar-menu-20261022/avatar-menu-e2e-20261022.json
+!outputs/avatar-menu-20261022/ia-e2e.json
+!outputs/avatar-menu-20261022/sweep-20261021.json
 !outputs/multi-delegation-20261021/
 outputs/multi-delegation-20261021/*
 !outputs/multi-delegation-20261021/multi-delegation-before-desktop-20261021.png
