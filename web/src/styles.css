@@ -1285,6 +1285,11 @@ details.task-steps-timeline[open]>.task-steps-summary{margin-bottom:4px}
 .connector-picker-list{display:flex;flex-direction:column;gap:6px;max-height:260px;overflow:auto}
 .connector-picker-list label{display:flex;align-items:center;gap:8px;font-size:13px}
 .connector-picker-list small{color:var(--text-3)}
+.connector-picker-paste{display:flex;gap:8px}
+.connector-picker-paste input{flex:1;min-width:0;padding:8px 12px;border:1px solid var(--line-strong);border-radius:10px;
+  background:var(--bg);color:var(--text);font-size:13px}
+/* At 16px iOS Safari does not zoom the page when the field takes focus. */
+@media(max-width:800px){.connector-picker-paste input{font-size:16px}}
 .settings-row-text small.settings-warning{color:var(--warn-text)}
 .settings-invite{flex-direction:column;align-items:flex-start;gap:6px;font-size:14px}
 .settings-invite p{margin:0}
