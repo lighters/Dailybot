@@ -91,6 +91,10 @@ await page.locator('.rail-menu [role="menuitem"]', { hasText: '从列表隐藏' 
 await bot(page, seed.research).waitFor({ state: 'detached' });
 const heading = await page.locator('.bot-heading strong').textContent();
 check('hide', !(await railIds(page)).includes(seed.research) && heading?.includes('Daily'), heading);
+// The hidden avatar was where focus would return; it goes to the assistant now open in the rail instead.
+await page.waitForTimeout(300);
+const afterHide = await page.evaluate(() => document.activeElement?.getAttribute('aria-current') === 'page');
+check('hide-focus', afterHide, await page.evaluate(() => document.activeElement?.tagName));
 // Archive asks in the page first; cancelling leaves the assistant where it was.
 await bot(page, seed.meeting).click({ button: 'right' });
 await page.locator('.rail-menu .rail-menu-danger').click();
@@ -105,6 +109,9 @@ await page.locator('.rail-menu .rail-menu-danger').click();
 await page.locator('[role="alertdialog"] .recall-confirm').click();
 await bot(page, seed.meeting).waitFor({ state: 'detached' });
 check('archive', !(await railIds(page)).includes(seed.meeting), await railIds(page));
+await page.waitForTimeout(300);
+const afterArchive = await page.evaluate(() => document.activeElement?.getAttribute('aria-current') === 'page');
+check('archive-focus', afterArchive, await page.evaluate(() => document.activeElement?.tagName));
 // 编辑助手 holds the same actions under the same names, and its 归档 asks first as well.
 await bot(page, seed.created).click();
 await page.locator('.bot-heading').click();

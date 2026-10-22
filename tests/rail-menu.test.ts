@@ -97,6 +97,14 @@ describe('编辑助手 actions', () => {
     expect(actions({ ...writer, status: 'archived' })).toEqual(['复制助手', '恢复']);
   });
 
+  it('is titled 编辑助手 like the control that opens it, and its close says so', () => {
+    const html = renderToStaticMarkup(createElement(BotProfile, { bot: writer, onUpdated: noop, onAction: noop, onClose: noop }));
+    expect(html).toMatch(/<h2 id="profile-title">编辑助手<\/h2>/u);
+    expect(html).toContain('aria-label="关闭编辑助手"');
+    expect(html).not.toContain('的工作方式');
+    expect(html).not.toContain('关闭设置');
+  });
+
   it('marks archive as the danger action, as the menu does', () => {
     const html = renderToStaticMarkup(createElement(BotProfile, { bot: writer, onUpdated: noop, onAction: noop, onClose: noop }));
     expect(html).toMatch(/<button[^>]*class="[^"]*danger[^"]*"[^>]*>归档<\/button>/u);

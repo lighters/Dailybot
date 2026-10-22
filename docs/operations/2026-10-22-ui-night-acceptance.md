@@ -101,3 +101,21 @@
 改完“删除计划”后看编辑页截图，同一屏上标题和保存还写“编辑例行任务”“保存例行任务”，删除却叫“删除计划”；“删除计划”还是灰字（`.routine-form-actions>button:not(.details-primary)` 的灰色比 `.routine-delete` 的红色更具体，红色从没生效过）。这一页与助手详情的计划区统一叫“计划”：编辑计划 / 添加计划 / 保存计划、+ 的读屏名“添加计划”、空态“还没有计划”；删除计划改成红字，与行上的“删除”一致。聊天、能力列表等别处的“例行任务”不在这一屏，没有改。相关测试（navigation、side-panel）与 e2e（routine-preview、skills 的选择器）一起改；重跑 e2e-ia、e2e-sweep、e2e-routine-delete、e2e-routine-preview、e2e-skills，全部退出码 0。
 
 改前 / 改后对照（同一份合成数据，1280）：`before-plan-row.png` / `after-plan-row.png`、`before-plan-edit.png` / `after-plan-edit.png`、`before-profile.png` / `after-profile.png`。改前的图来自 main f90f028 的构建（`git archive` 到临时目录后构建，build-info 一步因不是 git 目录失败，不影响页面）。
+
+## 第二次只读审阅后的修改（分支 fix/menu-keyboard-followup，main 58a20e5 之后）
+
+1. **方向键跳过不可用的项。** 成果卡“更多”里的“已存入资料”、保存中的“不算成果”是 disabled，原来方向键会停在它前面不动；现在 `useDismiss` 只在可用、可见的项之间走，打开时也聚焦第一个可用项。e2e-result-library 在“下载文档”上按 ↓，旧构建停在“下载文档”，新构建到“按此方式定时做”。
+2. **消息工具条的两个菜单完全交给 `useDismiss`。** 去掉组件自己的 Escape 与聚焦；表情、更多各自一个根（各自的按钮），所以菜单的打开者记对了，焦点回到对应按钮。`menuitemradio`（表情）也算菜单项，←→↑↓ 都能走。e2e-message-actions 新加一项：旧构建上 ↓ 不动（三次都是 👍），新构建 👍→❤️、↑↑ 到 🙏、Escape 回到“表情回应”。
+3. **设置、新建助手、编辑助手、成果预览的 Escape 也走 `useModal(onEscape)`。** `useModal` 改在 window 上监听，只有最上面的弹窗响应（编辑助手上开着归档确认时，Escape 只关确认）；弹窗里开着的菜单先拿到 Escape。
+4. **打开者已离开页面时焦点不再掉到 body。** 左栏当前打开的助手带 `data-focus-fallback`；`focusBack` 在打开者不可用时去那里；`useFocusRescue`（左栏）在焦点所在的头像刷新后被移除时也去那里。审阅建议“下一个或主助手”，这里用“当前打开的助手”：隐藏或归档正在看的助手后它就是主助手。e2e-avatar-menu 新加“隐藏后”“归档后”焦点在 `aria-current="page"` 的头像上，旧构建两项都失败。第一版用 layout effect 抢在菜单收起之前，把账户菜单打开的设置的焦点也带走了（e2e-dialog-focus 抓到），改为普通 effect。
+5. **Design.md 的旧说法。** 入口清单与“助手侧栏”里的“例行任务开关”“例行任务编辑视图”改为计划的说法；“从成果到例行任务”里的表单改叫“添加计划”。
+6. **编辑助手的标题与关闭。** 标题由“X 的工作方式”改为“编辑助手”，与打开它的按钮同名；关闭按钮读屏名“关闭编辑助手”（原来是“关闭设置”，与设置弹窗重名）。单元测试先失败。
+
+| 检查 | 结果 |
+|---|---|
+| 相关单元测试（rail-menu、message-actions、navigation、settings、side-panel、shortcuts、routine-delete、notification-ui、presence、deliverable、grokbot-ui） | 139 项通过 |
+| `pnpm typecheck`、`pnpm check --style-only` | 通过 |
+| 旧构建上的新 e2e 检查 | avatar-menu（hide-focus、archive-focus）、message-actions（emoji-menu-keyboard）、result-library（跳过不可用项）都失败 |
+| `pnpm build` 后在 4391：e2e-ia、e2e-sweep、e2e-shortcuts、e2e-dialog-focus、e2e-menu-keyboard、e2e-message-actions、e2e-routine-delete、e2e-avatar-menu；另一个宿主上 e2e-inbox-detail、e2e-results、e2e-result-library | 全部退出码 0 |
+
+看过的截图：`avatar-menu-profile-error.png`（标题“编辑助手”）、消息表情菜单（`message-actions-reaction-menu-desktop`）、e2e-ia 三个宽度。三个问题：没有新增控件或去处；“编辑助手”现在标题与入口同名，关闭不再与设置重名；样式没有变化。

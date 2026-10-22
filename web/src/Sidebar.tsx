@@ -8,6 +8,7 @@ import { AccountMenu } from './AccountMenu';
 import { botStatus, matchingBots, sidebarNames, type RailAction } from './bot-list';
 import { Avatar } from './ChatMessages';
 import { Icon } from './icons';
+import { FOCUS_FALLBACK, useFocusRescue } from './modal';
 import type { ModelStatus } from './ModelStatusNote';
 import { presenceOf, presenceText, useNow } from './presence';
 import { PresenceTip, usePresenceTip } from './PresenceTip';
@@ -170,6 +171,7 @@ function RailBot({ bot, name, activity, unread, selected, now, menuOpen, onSelec
         }}
         aria-label={`打开 ${described}`}
         aria-current={selected ? 'page' : undefined}
+        {...(selected ? { [FOCUS_FALLBACK]: '' } : {})}
         aria-keyshortcuts="Shift+F10"
         ref={tip.ref}
         {...tip.handlers}
@@ -191,6 +193,9 @@ export function Sidebar(props: SidebarProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [menu, setMenu] = useState<{ botId: string; point: MenuPoint; opener: HTMLElement }>();
+  const nav = useRef<HTMLElement>(null);
+  // An assistant hidden or archived from its own menu leaves the rail after the refresh; focus goes to the open one.
+  useFocusRescue(nav);
   const menuBot = menu && bots.find(bot => bot.botId === menu.botId);
   const closeMenu = useCallback(() => setMenu(undefined), []);
   function act(bot: BotDefinition, action: RailAction) {
@@ -205,7 +210,7 @@ export function Sidebar(props: SidebarProps) {
   const shown = matchingBots(visibleBots(bots, showAll), names, searchable ? query : '');
   const keys = (action: ShortcutAction) => shortcutKeys(action, props.mac);
   return (
-    <nav className={`sidebar ${props.open ? 'open' : ''} ${expanded ? 'expanded' : ''}`} aria-label="Bot 列表">
+    <nav ref={nav} className={`sidebar ${props.open ? 'open' : ''} ${expanded ? 'expanded' : ''}`} aria-label="Bot 列表">
       {searchable && (
         <input
           ref={props.searchRef}

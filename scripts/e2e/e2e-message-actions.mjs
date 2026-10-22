@@ -127,6 +127,23 @@ await desktop.keyboard.press('Escape');
 await desktop.waitForTimeout(200);
 check('escape-returns-focus-to-opener', (await activeLabel()) === '更多操作');
 check('escape-hides-menu', (await reply.locator('.more-menu:visible').count()) === 0);
+// The emoji menu is a menu of menuitemradio items: the first emoji takes focus, arrows move, Escape goes back to 表情.
+const activeText = () => desktop.evaluate(() => document.activeElement?.textContent);
+const emojis = await reply.getByRole('menuitemradio', { includeHidden: true }).allTextContents();
+await reply.getByRole('button', { name: '表情回应' }).focus();
+await desktop.keyboard.press('Enter');
+await desktop.waitForTimeout(200);
+const firstEmoji = await activeText();
+await desktop.keyboard.press('ArrowDown');
+const secondEmoji = await activeText();
+await desktop.keyboard.press('ArrowUp');
+await desktop.keyboard.press('ArrowUp');
+const lastEmoji = await activeText();
+await desktop.keyboard.press('Escape');
+await desktop.waitForTimeout(200);
+const backToReact = await activeLabel();
+check('emoji-menu-keyboard', firstEmoji === emojis[0] && secondEmoji === emojis[1] && lastEmoji === emojis.at(-1)
+  && backToReact === '表情回应', { emojis, firstEmoji, secondEmoji, lastEmoji, backToReact });
 report.desktopHorizontalScroll = await desktop.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 check('desktop-no-horizontal-scroll', report.desktopHorizontalScroll === 0);
 await desktop.context().close();

@@ -22,7 +22,7 @@ export function BotProfile({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const copyId = useRef(newRequestId());
-  const modal = useModal();
+  const modal = useModal(busy ? undefined : onClose);
   async function mutate(action: string) {
     setBusy(true);
     setError('');
@@ -50,17 +50,11 @@ export function BotProfile({
         role="dialog"
         aria-modal="true"
         aria-labelledby="profile-title"
-        onKeyDown={e => {
-          if (e.key !== 'Escape') return;
-          // Stopped here so the app's own Escape (closing the panel behind) does not fire as well.
-          e.stopPropagation();
-          if (!busy) onClose();
-        }}
       >
-        <button className="close" aria-label="关闭设置" onClick={onClose} disabled={busy}>
+        <button className="close" aria-label="关闭编辑助手" onClick={onClose} disabled={busy}>
           ×
         </button>
-        <h2 id="profile-title">{bot.name} 的工作方式</h2>
+        <h2 id="profile-title">编辑助手</h2>
         <form
           onSubmit={e => {
             e.preventDefault();

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { REACTION_EMOJIS } from '../../src/contracts/message-actions';
 import { ConfirmDialog } from './ConfirmDialog';
 import { Icon } from './icons';
@@ -42,29 +42,16 @@ type MessageActionsProps = {
  */
 export function MessageActions({ content, reaction, onReact, onReply, onRecall }: MessageActionsProps) {
   const root = useRef<HTMLDivElement>(null);
-  const reactButton = useRef<HTMLButtonElement>(null);
-  const moreButton = useRef<HTMLButtonElement>(null);
+  const reactRoot = useRef<HTMLDivElement>(null);
+  const moreRoot = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState<Popover>();
   const [feedback, setFeedback] = useState<CopyState>('idle');
-  useDismiss(root, open !== undefined, () => setOpen(undefined));
-  // Opening a menu moves focus into it, so the toolbar (shown on focus-within) stays while the menu is used.
-  useEffect(() => {
-    if (!open) return;
-    const first = root.current?.querySelector<HTMLButtonElement>('.action-menu:not([hidden]) button');
-    first?.focus();
-  }, [open]);
-  function close(opener: Popover) {
-    setOpen(undefined);
-    (opener === 'reactions' ? reactButton : moreButton).current?.focus();
-  }
-  function onMenuKey(event: React.KeyboardEvent, opener: Popover) {
-    if (event.key !== 'Escape') return;
-    event.preventDefault();
-    event.stopPropagation();
-    close(opener);
-  }
+  const close = useCallback(() => setOpen(undefined), []);
+  // Each menu with its own button: focus starts on its first item and comes back to that button on close.
+  useDismiss(reactRoot, open === 'reactions', close);
+  useDismiss(moreRoot, open === 'more', close);
   async function copy() {
-    close('more');
+    close();
     setFeedback(await copyText(navigator.clipboard, content));
     window.setTimeout(() => setFeedback('idle'), COPY_FEEDBACK_MS);
   }
@@ -76,14 +63,13 @@ export function MessageActions({ content, reaction, onReact, onReply, onRecall }
   return (
     <div className="message-actions" role="toolbar" aria-label="消息操作" ref={root} onBlur={onBlur}>
       {onReact && (
-        <div className="action-popover">
+        <div className="action-popover" ref={reactRoot}>
           <button
             type="button"
             className="message-action"
             aria-label="表情回应"
             aria-haspopup="menu"
             aria-expanded={open === 'reactions'}
-            ref={reactButton}
             onClick={() => setOpen(open === 'reactions' ? undefined : 'reactions')}
           >
             <Icon name="smile"/>
@@ -93,7 +79,6 @@ export function MessageActions({ content, reaction, onReact, onReply, onRecall }
             role="menu"
             aria-label="选择表情"
             hidden={open !== 'reactions'}
-            onKeyDown={event => onMenuKey(event, 'reactions')}
           >
             {REACTION_EMOJIS.map(emoji => (
               <button
@@ -101,7 +86,7 @@ export function MessageActions({ content, reaction, onReact, onReply, onRecall }
                 type="button"
                 role="menuitemradio"
                 aria-checked={reaction === emoji}
-                onClick={() => { close('reactions'); onReact(reaction === emoji ? null : emoji); }}
+                onClick={() => { close(); onReact(reaction === emoji ? null : emoji); }}
               >{emoji}</button>
             ))}
           </div>
@@ -112,14 +97,13 @@ export function MessageActions({ content, reaction, onReact, onReply, onRecall }
           <Icon name="undo"/>
         </button>
       )}
-      <div className="action-popover">
+      <div className="action-popover" ref={moreRoot}>
         <button
           type="button"
           className="message-action"
           aria-label="更多操作"
           aria-haspopup="menu"
           aria-expanded={open === 'more'}
-          ref={moreButton}
           onClick={() => setOpen(open === 'more' ? undefined : 'more')}
         >
           <Icon name="more"/>
@@ -129,13 +113,12 @@ export function MessageActions({ content, reaction, onReact, onReply, onRecall }
           role="menu"
           aria-label="更多"
           hidden={open !== 'more'}
-          onKeyDown={event => onMenuKey(event, 'more')}
         >
           <button type="button" role="menuitem" aria-label="复制这条消息" onClick={() => void copy()}>
             <Icon name="copy"/>复制
           </button>
           {onRecall && (
-            <button type="button" role="menuitem" aria-label="撤回这条消息" onClick={() => { close('more'); onRecall(); }}>
+            <button type="button" role="menuitem" aria-label="撤回这条消息" onClick={() => { close(); onRecall(); }}>
               <Icon name="ban"/>撤回
             </button>
           )}
