@@ -350,6 +350,11 @@ export class MailTriggerService {
     await Promise.all(this.started);
   }
 
+  /** The folder is granted to the assistant right now. */
+  granted(botId: string, mailbox: string): boolean {
+    return this.connectors.grantedNow(botId, MAIL_TRIGGER_SOURCE, mailbox);
+  }
+
   /** Mail that arrived while the plan was paused or pointed elsewhere does not run it later. */
   forget(routineId: string): void {
     this.store.remove(MAIL_CURSOR, routineId);

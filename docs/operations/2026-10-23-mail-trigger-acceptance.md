@@ -58,9 +58,32 @@
 - “每日站会 · 下次 10月23日 02:54”是种子把 `nextRunAt` 写成“现在 + 1 小时”造成的，不是缺陷；种子改用 `nextOccurrence`，现在显示 09:30。
 - 新截图：`mail-trigger-dry-run-*`、`mail-trigger-no-folder-*`、`mail-trigger-editor-save-*`（1280 / 1920 / 375），本人看过；三个问题的答案见上。
 
+## 在聊天里创建和修改邮件计划（同日第三轮）
+
+- `manage_routine` 多一个可选参数 `trigger { mailbox, to?, from?, subject? }`，与 `schedule` 二选一（两个都给时拒绝）。确认后走 `WorkspaceService.applyRoutineAction` → `createRoutine` / `updateRoutine` → `validateMailTrigger`，与表单是同一条路径，存下的 `BotRoutine.trigger` 形状相同（`source` 由宿主补上，模型不能填）。
+- 文件夹授权检查两次：提议时（`mailTriggerProblem`，没有授权就不出卡，模型收到原因）和确认时（`applyRoutineAction` 再查一次，没有授权时 409，卡片失败并写原因）。邮件触发总是出确认卡：即使守卫判断可以直接执行，带 `trigger` 的调用也改为提议。
+- 改回按时间运行：修改时只给 `schedule`（不带 `trigger`）就清掉邮件触发，计算 `nextRunAt`；这条与改时间一样，用户说得明确时直接执行。
+- 确认卡的文字：`proposalSummary` 用 `describeMailTriggerCard`；修改卡里的计划名从任务读到的 `routineContext` 取，不再显示计划 id（以前暂停、恢复、修改卡在模型没给名字时会显示 id）。
+- `routineContext` 里的邮件计划不再带那个只给旧版本看的一次性时间表，而是带 `trigger` 和 `when: "等邮件：收件箱 · 收件人 +minutes"`；指令里加了一段说明（`MAIL_PLAN_INSTRUCTION`）。
+- 邮件触发的运行不能建或改计划：它的来源是 `routine`，`manage_routine` 只给用户自己的聊天（`USER_CHAT`），而且带 `mailSnapshot` 的任务只拿到不出站的读工具；工作区的 `executeForTask` 对非聊天来源返回 403。
+
+| 文件 | 内容 | 结果 |
+|---|---|---|
+| `tests/mail-plan-chat.test.ts` | 一句话出卡（新邮件到达时 · 文件夹：收件箱 · 条件：收件人 +minutes）、确认后计划的 `trigger` 与表单相同、没有 `nextRunAt`、不能现在运行一次；没授权的文件夹（Archive）不出卡、回复写去哪授权；出卡后撤权再确认，卡片失败并写原因、没有计划；定时 → 邮件（经卡）→ 定时（直接执行，`nextRunAt` 恢复）；`routineContext` 与模型输入写“等邮件”、不带 schedule；邮件触发的运行看不到 `manage_routine`、`executeForTask` 拒绝 | 6 项通过 |
+
+`pnpm check --base main` 通过（代码规则、typecheck、211 个文件 / 2126 项测试、build）。
+
+界面：没有新控件，确认卡沿用“例行任务提议”。隔离宿主 4412（`seed.mts` + `seed-mail-trigger.mts`，Faux），脚本 `scripts/e2e/e2e-mail-plan-chat.mjs`，截图在 `outputs/mail-plan-chat-20261023/`：待确认、已确认、确认前撤权失败三种状态各 1280 / 375。同一宿主上 `e2e-ia.mjs`（3 个宽度）与 `e2e-sweep.mjs` 通过（无横向滚动、无小于 11px 的字、无控制台错误）。
+
+截图本人看过，三个问题：
+
+1. **有没有两个控件去同一个地方？** 没有。卡上只有“确认执行”“取消”；失败时只有原因文字，指向助手详情的“连接”，没有另放去那里的按钮。
+2. **控件名字和它打开的东西是否一致？** 一致。“确认执行”保存的就是卡上写的文件夹和条件，回执“等邮件：收件箱 · 收件人 +minutes”与计划行的文字相同。
+3. **同一屏上有没有两套样式的面板或按钮？** 没有。与其他例行任务提议同一张卡、同一套状态徽标（待确认 / 已确认 / 失败）和错误文字样式。
+
 ## 没有验证的
 
 - 真实邮箱上的一次触发运行（需要用户填好凭据，见 R2-19 验收证据第二条）；真实模型下的注入表现（这里是假模型故意去调写入工具）。
 - 密送（Bcc）、`Delivered-To` 等 To/Cc 之外的头不参与 `+标签` 匹配。
 - 运行中途 IMAP 断开等网络故障只在单元层面覆盖（`lastPollError`），没有在隔离宿主上演示。
-- 聊天里用一句话创建邮件计划（`manage_routine` 还不认识邮件触发），目前只能用表单。
+- 聊天里创建邮件计划只用 Faux 模型验证（假模型按固定规则从句子里取文件夹和 `+标签`）；真实模型能否从“发到我邮箱 +minutes 的”取对参数没有验证。

@@ -691,3 +691,12 @@ outputs/mail-trigger-20261023/*
 !outputs/mail-trigger-20261023/mail-trigger-no-folder-desktop.png
 !outputs/mail-trigger-20261023/mail-trigger-no-folder-wide.png
 !outputs/mail-trigger-20261023/mail-trigger-no-folder-phone.png
+!outputs/mail-plan-chat-20261023/
+outputs/mail-plan-chat-20261023/*
+!outputs/mail-plan-chat-20261023/mail-plan-card-pending-desktop.png
+!outputs/mail-plan-chat-20261023/mail-plan-card-pending-phone.png
+!outputs/mail-plan-chat-20261023/mail-plan-card-confirmed-desktop.png
+!outputs/mail-plan-chat-20261023/mail-plan-card-confirmed-phone.png
+!outputs/mail-plan-chat-20261023/mail-plan-card-revoked-desktop.png
+!outputs/mail-plan-chat-20261023/mail-plan-card-revoked-phone.png
+!outputs/mail-plan-chat-20261023/mail-plan-chat-e2e.json

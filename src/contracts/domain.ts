@@ -1,5 +1,6 @@
 import type { SkillSnapshotItem } from './skills.js';
 import type { RoutineSchedule } from '../routines/schedule.js';
+import type { MailTrigger } from '../routines/mail-trigger.js';
 import type { FallbackReason } from '../models/routing/failures.js';
 import type { ModelRoute, Tier } from '../models/routing/policy.js';
 import type { UserAnswers } from './questions.js';
@@ -119,7 +120,11 @@ export interface TaskRecord {
   replyRetryTaskId?: string;
   replyStatus?: 'retrying' | 'succeeded' | 'failed';
   modelFailure?: { kind: 'network' | 'budget' | 'timeout' | 'provider' | 'interrupted'; code?: string; stage?: string };
-  routineContext?: { id: string; name: string; prompt: string; revision: number; schedule: RoutineSchedule; paused: boolean }[];
+  /** A mail plan (R2-19) carries its trigger and `when` (等邮件：…) instead of a schedule. */
+  routineContext?: {
+    id: string; name: string; prompt: string; revision: number; schedule?: RoutineSchedule; trigger?: MailTrigger; when?: string;
+    paused: boolean;
+  }[];
   routineResult?: { action: string; routineId?: string; summary: string };
   proposalIds?: string[];
   /** `contentHash` is absent on snapshots frozen before R1-13; those never fall back to the current note. */

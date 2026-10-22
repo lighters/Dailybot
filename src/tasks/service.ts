@@ -22,7 +22,7 @@ import {
 import { QUOTE_MAX_CHARACTERS, isReactionEmoji } from '../contracts/message-actions.js';
 import type { ModelRoute } from '../models/routing/policy.js';
 import { readBudgetSettings } from '../models/budget-settings.js';
-import { isShanghaiDay, resolveRoutineSource, type BotRoutine } from '../bots/workspace.js';
+import { describePlan, isShanghaiDay, resolveRoutineSource, type BotRoutine } from '../bots/workspace.js';
 import { untilEnds } from '../routines/schedule.js';
 import { recordRoutineResult } from '../notifications/service.js';
 import type { TaskStep } from '../contracts/events.js';
@@ -246,7 +246,10 @@ export class TaskService {
           name: routine.name,
           prompt: routine.prompt,
           revision: routine.revision ?? 1,
-          schedule: routine.schedule ?? { kind: 'interval', intervalMinutes: routine.intervalMinutes! },
+          // A mail plan's one-time schedule is only what older hosts read (see BotRoutine.trigger), not when it runs.
+          ...(routine.trigger
+            ? { trigger: routine.trigger, when: describePlan(routine) }
+            : { schedule: routine.schedule ?? { kind: 'interval', intervalMinutes: routine.intervalMinutes! } }),
           paused: routine.paused,
         }));
       const caps = this.capabilities

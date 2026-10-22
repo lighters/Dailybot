@@ -11,7 +11,7 @@ import type { TaskService } from '../tasks/service.js';
 import { describeSchedule, nextOccurrence, untilEnds, validateSchedule, type RoutineSchedule } from '../routines/schedule.js';
 import { routineIntent, singleRoutineReference } from '../routines/intent.js';
 import { MailTriggerService, validateMailTrigger } from '../routines/triggers.js';
-import { describeMailTrigger, type MailTrigger } from '../routines/mail-trigger.js';
+import { describeMailTrigger, mailFolderName, MAIL_TRIGGER_SOURCE, type MailTrigger } from '../routines/mail-trigger.js';
 import type { ConnectorService } from '../connectors/framework/service.js';
 import { readBudgetSettings, readLegacySelection, todayLiveCalls } from '../models/budget-settings.js';
 import { BotService } from './service.js';
@@ -65,12 +65,21 @@ function validatedSkill(store: ProductStore, value: unknown): string | undefined
 const skillActive = (store: ProductStore, skillId: string) => store.get<Skill>('skill', skillId)?.status === 'active';
 const untilNote = (routine: BotRoutine) =>
   `${routine.until ? ` · 截止 ${routine.until}` : ''}${routine.notifyOnlyOnChange ? ' · 有变化才提醒' : ''}`;
-// The model's edit carries only what the user asked to change; an empty end date removes it.
+const mailFolderNotGranted = (mailbox: string) =>
+  `邮箱文件夹「${mailFolderName(mailbox)}」没有授权给这个助手，计划没有保存；请先在助手详情的“连接”里授权这个文件夹`;
+const MAIL_OR_SCHEDULE = '一个计划要么按时间运行，要么在新邮件到达时运行，不能同时设置';
+const MAIL_ONLY_CREATE_OR_UPDATE = '只有新建或修改计划时才能设置新邮件触发';
+const MAIL_UNAVAILABLE = '邮件触发暂不可用';
+/** The model names the folder and filters; the source is the host's to say, as in the plan form. */
+const chatTrigger = (trigger: NonNullable<RoutineArguments['trigger']>) => ({ ...trigger, source: MAIL_TRIGGER_SOURCE });
+// The model's edit carries only what the user asked to change; an empty end date removes it. A new schedule without a
+// trigger returns a mail-triggered plan to running at set times.
 function routinePatch(args: RoutineArguments): RoutinePatch {
   return {
     ...(args.name !== undefined ? { name: args.name } : {}),
     ...(args.prompt !== undefined ? { prompt: args.prompt } : {}),
     ...(args.schedule !== undefined ? { schedule: args.schedule } : {}),
+    ...(args.trigger !== undefined ? { trigger: chatTrigger(args.trigger) } : args.schedule !== undefined ? { trigger: null } : {}),
     ...(args.until !== undefined ? { until: args.until || null } : {}),
     ...(args.notifyOnlyOnChange !== undefined ? { notifyOnlyOnChange: args.notifyOnlyOnChange } : {}),
   };
@@ -117,6 +126,8 @@ export interface RoutineArguments {
   notifyOnlyOnChange?: boolean;
   /** A skill by its name, as users say it; an empty string removes the plan's skill. */
   skillName?: string;
+  /** Run when new mail arrives in one of this assistant's granted folders (R2-19), instead of a schedule. */
+  trigger?: Omit<MailTrigger, 'source'>;
 }
 export interface RoutineReceipt { action: RoutineAction; routineId?: string; summary: string; routine?: BotRoutine; list?: BotRoutine[] }
 /** `source: null` releases a plan from the result it was made from. */
@@ -176,6 +187,28 @@ export class WorkspaceService {
     const schedule = validateSchedule(input);
     if (schedule.kind === 'once' && Date.parse(schedule.at) <= Date.now()) throw new AppError('一次性任务时间必须在未来');
     return schedule;
+  }
+  /**
+   * Why a plan change asked for in chat cannot watch the folder it names, if it cannot. Checked when the card is
+   * proposed and again when it is confirmed: a folder granted then may have been revoked since.
+   */
+  mailTriggerProblem(botId: string, args: RoutineArguments): string | undefined {
+    if (args.trigger === undefined) return undefined;
+    if (args.action !== 'create' && args.action !== 'update') return MAIL_ONLY_CREATE_OR_UPDATE;
+    if (args.schedule !== undefined) return MAIL_OR_SCHEDULE;
+    let trigger: MailTrigger;
+    try {
+      trigger = validateMailTrigger(chatTrigger(args.trigger));
+    } catch (error) {
+      if (error instanceof AppError) return error.message;
+      throw error;
+    }
+    if (!this.mailTriggers) return MAIL_UNAVAILABLE;
+    return this.mailTriggers.granted(botId, trigger.mailbox) ? undefined : mailFolderNotGranted(trigger.mailbox);
+  }
+  private requireMailTrigger(botId: string, args: RoutineArguments) {
+    const problem = this.mailTriggerProblem(botId, args);
+    if (problem) throw new AppError(problem, 409);
   }
   details(botId: string, computer?: Record<string, unknown>) {
     this.bots.get(botId);
@@ -402,11 +435,13 @@ export class WorkspaceService {
     args: RoutineArguments,
     requestId: string
   ): { routineId?: string; summary: string } {
+    this.requireMailTrigger(botId, args);
     if (args.action === 'create') {
       const routine = this.createRoutine(botId, {
         name: args.name!,
         prompt: args.prompt!,
         schedule: args.schedule,
+        ...(args.trigger !== undefined ? { trigger: chatTrigger(args.trigger) } : {}),
         ...(args.until !== undefined ? { until: args.until } : {}),
         ...(args.notifyOnlyOnChange !== undefined ? { notifyOnlyOnChange: args.notifyOnlyOnChange } : {}),
         ...(args.skillName !== undefined ? { skillName: args.skillName } : {}),
@@ -450,6 +485,7 @@ export class WorkspaceService {
       const task = this.tasks.get(taskId); const bot = this.bots.get(task.botId);
       if (!['queued', 'running'].includes(task.status) || task.cancellationPending || bot.status !== 'active' || task.botSnapshot.ownerId !== bot.ownerId) throw new AppError('任务已停止或助手不可用', 409);
       if ((task.origin && task.origin !== 'chat') || routineIntent(task.prompt) !== args.action) throw new AppError('用户未授权这项计划操作', 403);
+      this.requireMailTrigger(bot.botId, args);
       let receipt: RoutineReceipt;
       if (args.action === 'list') {
         const list = this.list(bot.botId);
@@ -459,6 +495,7 @@ export class WorkspaceService {
       else if (args.action === 'create') {
         const routine = this.createInternal(bot.botId, {
           name: args.name!, prompt: args.prompt!, schedule: args.schedule, ...(args.until !== undefined ? { until: args.until } : {}),
+          ...(args.trigger !== undefined ? { trigger: chatTrigger(args.trigger) } : {}),
           ...(args.notifyOnlyOnChange !== undefined ? { notifyOnlyOnChange: args.notifyOnlyOnChange } : {}),
           ...this.createSkill(args.skillName),
         });
