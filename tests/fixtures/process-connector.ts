@@ -1,6 +1,6 @@
 import { fileURLToPath } from 'node:url';
 import { Type } from '@earendil-works/pi-ai';
-import { asRecord, asString, type ProcessConnectorPlugin } from '../../src/connectors/framework/contract.js';
+import { asRecord, asString, ConnectorError, type ProcessConnectorPlugin } from '../../src/connectors/framework/contract.js';
 
 /** A tiny node script standing in for a connector's local program. */
 export const PROGRAM = fileURLToPath(new URL('./connector-program.mjs', import.meta.url));
@@ -65,4 +65,20 @@ export const processPlugin: ProcessConnectorPlugin = {
     },
     reconcile: async () => undefined,
   }],
+};
+
+/** The same program with a QR login (PROGRAM login); it is verified by the `authorized` file the login writes. */
+export const loginPlugin: ProcessConnectorPlugin = {
+  ...processPlugin,
+  manifest: {
+    ...processPlugin.manifest,
+    id: 'scan',
+    name: 'Scan',
+    process: { ...processPlugin.manifest.process, login: { args: [PROGRAM, 'login'], qrArgs: qrFile => [qrFile] } },
+  },
+  verify: async program => {
+    const output = await program.run([PROGRAM, 'authorized']);
+    if (output.stdout !== 'yes') throw new ConnectorError('needs_reauth', 'Scan 还没有登录');
+    return { login: 'scanned-user' };
+  },
 };

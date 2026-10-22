@@ -67,7 +67,7 @@ describe('WeCom CLI connector', () => {
     const error = await wecomCliPlugin.verify(program()).catch(e => e);
     expect(error).toBeInstanceOf(ConnectorError);
     expect(error.kind).toBe('needs_reauth');
-    expect(error.message).toContain('wecom-cli auth init');
+    expect(error.message).toContain('扫码登录');
     expect((await calls()).map(c => c.command)).toEqual(['auth show']);
   });
 

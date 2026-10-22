@@ -21,6 +21,7 @@ import {
 } from './contract.js';
 import { connectorFailure, createConnectorHttp, createRefreshingHttp, type ConnectorFetch } from './http.js';
 import { connectTls, withImapSession, type SocketConnect } from './imap.js';
+import { LOGIN_QR_FILE, LoginSession, type LoginView } from './login.js';
 import { createConnectorProcess, type ProcessTarget } from './process.js';
 
 export const CONNECTOR_CREDENTIALS_FILE = 'connector-credentials.json';
@@ -66,6 +67,23 @@ export interface ConnectorCatalogEntry {
   scopesHint: string;
   resourceLabel: string;
   install?: Pick<ConnectorInstall, 'account' | 'status' | 'installedAt'>;
+  /** A local program with a QR login Settings can run. */
+  login?: {
+    /** Only for requests from this computer: the program's real state directory and the terminal fallback. */
+    stateDir?: string;
+    terminal?: string;
+  };
+}
+
+type LoginCommand = NonNullable<ProcessConnectorPlugin['manifest']['process']['login']>;
+
+const IDLE_LOGIN: LoginView = { state: 'idle', qr: false, qrVersion: 0 };
+const NO_LOGIN = '这个连接器不能在设置页扫码登录';
+const LOGIN_RUNNING = '已经在等待扫码；请先取消这一次';
+
+/** A shell-quoted word for the terminal fallback the user copies; the session itself never uses a shell. */
+function quoted(word: string): string {
+  return /^[A-Za-z0-9_./:=-]+$/u.test(word) ? word : `'${word.replaceAll("'", "'\\''")}'`;
 }
 
 export interface ConnectorServiceOptions {
@@ -74,6 +92,9 @@ export interface ConnectorServiceOptions {
   /** How IMAP connects; tests pass a plain socket to a fake server. */
   connectSocket?: SocketConnect;
   now?: () => number;
+  /** Tests shorten the QR login's wait and polling. */
+  loginTimeoutMs?: number;
+  loginPollMs?: number;
 }
 
 interface Credentials {
@@ -135,6 +156,9 @@ function exchangeFailure(error: unknown): ConnectorError {
 export class ConnectorService {
   private plugins: Map<string, AnyConnectorPlugin>;
   private appTokens = new Map<string, { token: string; expiresAt: number }>();
+  /** At most one QR login per connector, kept only in memory: a host restart ends it (the program dies with it). */
+  private logins = new Map<string, LoginSession>();
+  private startingLogins = new Set<string>();
   private now: () => number;
 
   constructor(
@@ -159,10 +183,16 @@ export class ConnectorService {
     return this.store.get<ConnectorInstall>(CONNECTOR_INSTALL, id);
   }
 
-  catalog(): ConnectorCatalogEntry[] {
-    return [...this.plugins.values()].map(({ manifest }) => {
+  /** `local` adds what only this computer's own Settings may see: local paths. */
+  catalog(local = false): ConnectorCatalogEntry[] {
+    return [...this.plugins.values()].map(plugin => {
+      const { manifest } = plugin;
       const install = this.installed(manifest.id);
+      const login = plugin.transport === 'process' && plugin.manifest.process.login
+        ? { login: local && this.options.stateDir ? this.loginPaths(plugin) : {} }
+        : {};
       return {
+        ...login,
         id: manifest.id,
         name: manifest.name,
         description: manifest.description,
@@ -238,8 +268,102 @@ export class ConnectorService {
     return account;
   }
 
+  private loginPaths(plugin: ProcessConnectorPlugin): { stateDir: string; terminal: string } {
+    const stateDir = this.stateDirFor(plugin.manifest.id);
+    const { command, stateEnv, login } = plugin.manifest.process;
+    const words = [...stateEnv.map(name => `${name}=${quoted(stateDir)}`), ...[command, ...(login?.args ?? [])].map(quoted)];
+    return { stateDir, terminal: words.join(' ') };
+  }
+
+  private loginPlugin(id: string): { plugin: ProcessConnectorPlugin; login: LoginCommand } {
+    const plugin = this.plugin(id);
+    const login = plugin.transport === 'process' ? plugin.manifest.process.login : undefined;
+    if (plugin.transport !== 'process' || !login) throw new AppError(NO_LOGIN, 409);
+    return { plugin, login };
+  }
+
+  /**
+   * Starts the program's QR login in the connector's state directory. When it exits 0 the login is checked and the
+   * install saved exactly as `install` does; a failed or cancelled first login removes the directory it created.
+   */
+  async startLogin(id: string, fields: Record<string, unknown>): Promise<LoginView> {
+    const { plugin, login } = this.loginPlugin(id);
+    if (this.logins.get(id)?.active() || this.startingLogins.has(id)) throw new AppError(LOGIN_RUNNING, 409);
+    const credentials = this.formValues(plugin, fields);
+    // Two requests at once must not both pass the check above while the directory is being prepared.
+    this.startingLogins.add(id);
+    try {
+      this.logins.set(id, await this.launchLogin(plugin, login, credentials, fields));
+    } finally {
+      this.startingLogins.delete(id);
+    }
+    return this.loginView(id);
+  }
+
+  private async launchLogin(
+    plugin: ProcessConnectorPlugin,
+    login: LoginCommand,
+    credentials: Credentials,
+    fields: Record<string, unknown>
+  ): Promise<LoginSession> {
+    const id = plugin.manifest.id;
+    const stateDir = this.stateDirFor(id);
+    const createdDir = !this.installed(id) && !existsSync(stateDir);
+    const target = await this.processTarget(plugin, credentials);
+    const qrFile = join(stateDir, LOGIN_QR_FILE);
+    await rm(qrFile, { force: true });
+    return new LoginSession({
+      target,
+      args: [...login.args, ...login.qrArgs(qrFile)],
+      qrFile,
+      complete: async () => {
+        await this.install(id, fields);
+      },
+      discard: async () => {
+        if (createdDir && !this.installed(id)) await rm(stateDir, { recursive: true, force: true });
+      },
+      timeoutMs: this.options.loginTimeoutMs,
+      pollMs: this.options.loginPollMs,
+      now: this.now,
+    });
+  }
+
+  loginView(id: string): LoginView {
+    this.loginPlugin(id);
+    return this.logins.get(id)?.view() ?? IDLE_LOGIN;
+  }
+
+  /** The QR the running login wrote, only while it waits for the scan. */
+  loginQr(id: string): Buffer | undefined {
+    this.loginPlugin(id);
+    return this.logins.get(id)?.image();
+  }
+
+  async cancelLogin(id: string): Promise<LoginView> {
+    this.loginPlugin(id);
+    const session = this.logins.get(id);
+    if (!session) return IDLE_LOGIN;
+    session.stop('cancel');
+    // Once the program has exited and the login is being checked, cancel is too late; report that state.
+    if (session.view().state !== 'verifying') await session.finished;
+    return session.view();
+  }
+
+  /** Ends every QR login with the host, so no login program outlives it. */
+  async close(): Promise<void> {
+    const sessions = [...this.logins.values()];
+    for (const session of sessions) session.stop('cancel');
+    await Promise.all(sessions.map(session => session.finished));
+  }
+
   async uninstall(id: string): Promise<void> {
     const plugin = this.plugin(id);
+    const session = this.logins.get(id);
+    if (session) {
+      session.stop('cancel');
+      await session.finished;
+      this.logins.delete(id);
+    }
     await this.secrets.delete(id);
     this.appTokens.delete(id);
     // The program's own login lives here; removing the connection removes it too.

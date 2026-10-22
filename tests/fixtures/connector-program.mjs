@@ -1,8 +1,10 @@
 // A stand-in for a connector's local program (WeCom CLI, dayuan-lite); the first argument picks its behaviour.
 import { spawn } from 'node:child_process';
-import { writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createInterface } from 'node:readline';
+import { fakeQrPng, writeFakeQr } from './fake-qr.mjs';
 
 const [mode, ...rest] = process.argv.slice(2);
 
@@ -36,6 +38,47 @@ function mcp() {
   });
 }
 
+/**
+ * A QR login like wecom-cli auth init: writes the QR to `qrFile`, waits for the test to create `scanned` in HOME (the
+ * state directory), then signs in. HOME/login-scenario picks a misbehaviour; login.pid records the pid.
+ */
+function login(qrFile) {
+  const home = process.env.HOME ?? '';
+  const scenarioFile = join(home, 'login-scenario');
+  const scenario = existsSync(scenarioFile) ? readFileSync(scenarioFile, 'utf8').trim() : 'ok';
+  writeFileSync(join(home, 'login.pid'), String(process.pid));
+  process.stderr.write('正在生成二维码\n');
+  const hang = () => setInterval(() => undefined, 1000);
+  if (scenario === 'noqr') return hang();
+  if (scenario === 'symlink') {
+    // Points the QR path at another file: the session must not serve it.
+    writeFileSync(join(home, 'other.png'), fakeQrPng(9));
+    symlinkSync(join(home, 'other.png'), qrFile);
+    return hang();
+  }
+  if (scenario === 'big') {
+    writeFileSync(qrFile, Buffer.concat([fakeQrPng(1).subarray(0, 8), Buffer.alloc(600 * 1024)]));
+    return hang();
+  }
+  writeFakeQr(qrFile, 1);
+  if (scenario === 'refresh') {
+    setTimeout(() => writeFakeQr(qrFile, 2), 300);
+    return hang();
+  }
+  if (scenario === 'hang') {
+    spawn(process.execPath, [fileURLToPath(import.meta.url), 'hang', join(home, 'grandchild.pid')], { stdio: 'ignore' });
+    return hang();
+  }
+  const waiting = setInterval(() => {
+    if (!existsSync(join(home, 'scanned'))) return;
+    clearInterval(waiting);
+    if (scenario === 'fail') process.exit(1);
+    if (scenario !== 'unverified') writeFileSync(join(home, 'authorized'), 'yes');
+    process.stderr.write('扫码成功\n');
+    process.exit(0);
+  }, 50);
+}
+
 if (mode === 'env') {
   const stdin = rest.includes('--stdin') ? await readStdin() : '';
   const env = {
@@ -60,4 +103,8 @@ if (mode === 'env') {
   process.stdout.write('x'.repeat(2 * 1024 * 1024));
 } else if (mode === 'mcp') {
   mcp();
+} else if (mode === 'login') {
+  login(rest[0]);
+} else if (mode === 'authorized') {
+  process.stdout.write(existsSync(join(process.env.HOME ?? '', 'authorized')) ? 'yes' : 'no');
 }

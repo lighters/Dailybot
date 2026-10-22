@@ -179,6 +179,15 @@ async function callMcpTool(
   }
 }
 
+/**
+ * A long-running program the framework itself watches (a QR login): no stdin, ended by `stop()`, the target's
+ * signal or its timeout. Whatever it started is killed with it, and when it exits on its own.
+ */
+export function startProcess(target: ProcessTarget, args: readonly string[]): Pick<Launched, 'output' | 'stop'> {
+  const { output, stop } = launch(target, args, { write: false });
+  return { output, stop };
+}
+
 /** The process client a plugin gets; the target (program, directory, environment) is fixed by the framework. */
 export function createConnectorProcess(target: ProcessTarget): ConnectorWriteProcess {
   return {

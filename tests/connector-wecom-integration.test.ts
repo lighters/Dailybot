@@ -82,7 +82,7 @@ describe('WeCom connector end to end', () => {
     await writeFile(join(stateDir('wecom'), 'scenario.json'), JSON.stringify({ auth: 'unauthorized' }));
     const install = await installWecom(server);
     expect(install.statusCode).toBe(401);
-    expect(install.json().error).toContain('wecom-cli auth init');
+    expect(install.json().error).toContain('扫码登录');
     const catalog = await server.inject({ method: 'GET', url: '/api/connectors' });
     const entries: { id: string; install?: unknown }[] = catalog.json().connectors;
     expect(entries.find(entry => entry.id === 'wecom')).toMatchObject({ id: 'wecom' });
@@ -126,6 +126,64 @@ describe('WeCom connector end to end', () => {
     // WeCom returns no message id: the receipt is empty but still a recorded success.
     const actions = application.store.list<ExternalAction>(EXTERNAL_ACTION);
     expect(actions.map(action => [action.status, action.receipt])).toEqual([['succeeded', { id: '', url: '' }]]);
+    await server.close();
+  });
+
+  it('logs in from Settings with the QR the CLI writes, served only to this computer, then saves the install', async () => {
+    const { application, server, stateDir } = await open(fake());
+    await mkdir(stateDir('wecom'), { recursive: true });
+    await writeFile(join(stateDir('wecom'), 'scenario.json'), JSON.stringify({ auth: 'unauthorized' }));
+    const login = '/api/connectors/wecom/login';
+    const start = { method: 'POST' as const, url: login, payload: { fields: { program: FAKE_CLI } } };
+    const routes = [start, { method: 'GET' as const, url: login }, { method: 'GET' as const, url: `${login}/qr` }];
+
+    // A paired phone on the LAN reaches the API, but not the login, the QR or the state directory's path.
+    const dataDir = join(dir, 'app');
+    const lan = await createHttpServer(application, { dataDir, bindHost: '0.0.0.0', allowedHosts: ['192.168.1.8'] });
+    const { secret } = JSON.parse(await readFile(join(dataDir, 'device-pairing.json'), 'utf8')) as { secret: string };
+    const headers = { host: '192.168.1.8:4317', origin: 'http://192.168.1.8:4317' };
+    const pair = { method: 'POST' as const, url: '/api/devices/pair', headers, payload: { secret } };
+    const paired = await lan.inject({ ...pair, remoteAddress: '192.168.1.20' });
+    const phone = { remoteAddress: '192.168.1.20', headers: { ...headers, cookie: String(paired.headers['set-cookie']).split(';')[0] } };
+    for (const route of [...routes, { method: 'DELETE' as const, url: login }]) {
+      const reply = await lan.inject({ ...route, ...phone });
+      expect(reply.statusCode).toBe(403);
+      expect(reply.json().error).toContain('这台电脑上');
+    }
+    const remote = await lan.inject({ method: 'GET', url: '/api/connectors', ...phone });
+    expect(remote.statusCode, remote.body).toBe(200);
+    expect(remote.body).not.toContain(stateDir('wecom'));
+    await lan.close();
+    const local: { id: string; login?: unknown }[] = (await server.inject({ method: 'GET', url: '/api/connectors' })).json().connectors;
+    expect(local.find(entry => entry.id === 'wecom')?.login).toEqual({
+      stateDir: stateDir('wecom'),
+      terminal: `WECOM_CLI_CONFIG_DIR=${stateDir('wecom')} wecom-cli auth init`,
+    });
+
+    const started = await server.inject(start);
+    expect(started.statusCode, started.body).toBe(200);
+    expect((await server.inject(start)).statusCode).toBe(409);
+    const view = async () => (await server.inject({ method: 'GET', url: login })).json();
+    const until = async (state: string) => {
+      const deadline = Date.now() + WAIT_MS;
+      while ((await view()).state !== state && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 50));
+    };
+    await until('waiting_for_scan');
+    const qr = await server.inject({ method: 'GET', url: `${login}/qr` });
+    expect(qr.statusCode).toBe(200);
+    expect(qr.headers).toMatchObject({ 'content-type': 'image/png', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
+    expect(qr.rawPayload.subarray(1, 4).toString('ascii')).toBe('PNG');
+    const calls = (await readFile(join(stateDir('wecom'), 'calls.jsonl'), 'utf8')).trim().split('\n');
+    const qrFile = join(stateDir('wecom'), 'login-qr.png');
+    expect(calls.map(line => JSON.parse(line).args)).toContainEqual(
+      ['auth', 'init', '--noninteractive', '--no-browser', '--output-qrcode', qrFile]
+    );
+
+    await writeFile(join(stateDir('wecom'), 'scanned'), '');
+    await until('done');
+    expect(await view()).toMatchObject({ state: 'done', qr: false });
+    expect((await server.inject({ method: 'GET', url: `${login}/qr` })).statusCode).toBe(404);
+    expect(application.connectors.installed('wecom')).toMatchObject({ status: 'connected', settings: { program: FAKE_CLI } });
     await server.close();
   });
 });

@@ -66,7 +66,17 @@ export const wecomCliPlugin: ProcessConnectorPlugin = {
       tokenUrl: 'https://github.com/WecomTeam/wecom-cli',
       scopesHint: SCOPES_HINT,
     },
-    process: { command: 'wecom-cli', commandField: 'program', stateEnv: ['WECOM_CLI_CONFIG_DIR'] },
+    process: {
+      command: 'wecom-cli',
+      commandField: 'program',
+      stateEnv: ['WECOM_CLI_CONFIG_DIR'],
+      // docs/cli-reference.md: --noninteractive skips the method prompt and uses the QR, --no-browser keeps it from
+      // opening a browser, --output-qrcode <PATH> writes the QR as a PNG. The CLI itself waits 5 minutes for the scan.
+      login: {
+        args: ['auth', 'init'],
+        qrArgs: qrFile => ['--noninteractive', '--no-browser', '--output-qrcode', qrFile],
+      },
+    },
     resource: { kind: 'chat', label: '会话、文档或邮箱' },
   },
   async verify(program) {
