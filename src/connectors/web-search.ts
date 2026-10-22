@@ -8,6 +8,8 @@ const SEARCH_TIMEOUT_MS = 15_000;
 export const SEARCH_KEY_MAX = 300;
 const SNIPPET_MAX = 500;
 const TITLE_MAX = 200;
+// The same bound web_fetch accepts, so every hit can be read.
+const URL_MAX = 2000;
 /** One search spent when connecting, so a wrong key is caught on the form rather than in a chat. */
 const VERIFY_QUERY = 'Dailybot';
 
@@ -51,9 +53,9 @@ function plain(value: unknown, max: number): string {
   return text.replace(/\s+/gu, ' ').trim().slice(0, max);
 }
 
-function hit(title: unknown, url: unknown, snippet: unknown): SearchHit | undefined {
+export function hit(title: unknown, url: unknown, snippet: unknown): SearchHit | undefined {
   const link = str(url);
-  if (!/^https?:\/\//u.test(link)) return undefined;
+  if (!/^https?:\/\//u.test(link) || link.length > URL_MAX) return undefined;
   return { title: plain(title, TITLE_MAX) || link, url: link, snippet: plain(snippet, SNIPPET_MAX) };
 }
 
@@ -113,6 +115,11 @@ export class WebSearchService implements SearchProvider {
 
   available(): boolean {
     return this.current !== undefined;
+  }
+
+  /** Changes whenever the key is connected or removed, so callers can drop what they learned about the old one. */
+  revision(): number {
+    return this.generation;
   }
 
   /** Reads which provider is connected; called once at startup. */

@@ -29,6 +29,32 @@ import {
 } from '../notifications/service.js';
 
 const API_KEY_MAX_LENGTH = 4096;
+
+/** What actually serves `web_search` right now; the settings and details views show this, not a guess. */
+async function searchStatus(app: Application) {
+  const provider = app.searchProvider;
+  if (!provider || provider.available?.() === false) return { state: 'unavailable' as const };
+  if (!app.searchChain) return { state: 'available' as const, provider: provider.id };
+  const active = await app.searchChain.active();
+  const lastOutcome = app.searchChain.lastOutcome();
+  const failing = app.searchChain.failing();
+  return {
+    state: 'available' as const,
+    ...active,
+    ...(lastOutcome ? { lastOutcome } : {}),
+    ...(failing.length ? { failing } : {}),
+  };
+}
+
+async function searchState(app: Application) {
+  const active = app.searchChain ? await app.searchChain.active() : null;
+  return {
+    ...app.webSearch.describe(),
+    active,
+    lastOutcome: app.searchChain?.lastOutcome() ?? null,
+    failing: app.searchChain?.failing() ?? [],
+  };
+}
 const CALLBACK_URL_MAX_LENGTH = 8000;
 const LOGIN_BODY_SCHEMA = {
   type: 'object',
@@ -216,7 +242,7 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
     mode: app.models.router.connected() ? 'live' : 'simulation',
     environment: basename(app.dataDir),
     runtime: 'Pi Durable 1.1.0',
-    webSearch: app.searchProvider && app.searchProvider.available?.() !== false ? app.searchProvider.id : 'unconfigured',
+    webSearch: await searchStatus(app),
     ...app.metrics(),
   }));
   server.get('/api/models', async () => app.models.status());
@@ -382,7 +408,7 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
   server.post<{ Params: { id: string } }>('/api/external-actions/:id/reconcile', async request =>
     app.externalActions.reconcile(request.params.id));
   server.get('/api/connectors', async () => ({ connectors: app.connectors.catalog() }));
-  server.get('/api/search', async () => ({ ...app.webSearch.describe(), usage: searchUsage(app.store) }));
+  server.get('/api/search', async () => ({ ...(await searchState(app)), usage: searchUsage(app.store) }));
   server.put<{ Body: { dailyLimit: number } }>('/api/search/budget', {
     schema: { body: {
       type: 'object', additionalProperties: false, required: ['dailyLimit'],
@@ -390,7 +416,7 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
     } },
   }, async request => {
     updateSearchBudget(app.store, request.body);
-    return { ...app.webSearch.describe(), usage: searchUsage(app.store) };
+    return { ...(await searchState(app)), usage: searchUsage(app.store) };
   });
   server.put<{ Body: { provider: string; key: string } }>('/api/search', {
     schema: { body: {
@@ -401,11 +427,11 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
     // Like connector tokens, a search key is typed on the host itself, never sent from a paired phone.
     if (!devices.local(request)) throw new AppError('请在运行 Dailybot 的这台电脑上填写密钥', 403);
     await app.webSearch.connect(request.body.provider, request.body.key);
-    return { ...app.webSearch.describe(), usage: searchUsage(app.store) };
+    return { ...(await searchState(app)), usage: searchUsage(app.store) };
   });
   server.delete('/api/search', async () => {
     await app.webSearch.disconnect();
-    return { ...app.webSearch.describe(), usage: searchUsage(app.store) };
+    return { ...(await searchState(app)), usage: searchUsage(app.store) };
   });
   server.post<{ Params: { id: string }; Body: { fields: Record<string, string> } }>('/api/connectors/:id/install', {
     schema: { body: {

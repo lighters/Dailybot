@@ -12,6 +12,7 @@ import { BotService } from '../src/bots/service.js';
 import { TaskService } from '../src/tasks/service.js';
 import { BotCapabilityService } from '../src/bots/capabilities.js';
 import { WebCapability } from '../src/capabilities/web.js';
+import { AppError } from '../src/contracts/domain.js';
 
 describe('search provider and web_search capability', () => {
   let tempDir: string;
@@ -65,7 +66,8 @@ describe('search provider and web_search capability', () => {
       ],
     });
 
-    // 1. Without provider
+    // 1. Without provider (web switched off by the user, so step 2 also covers web off)
+    caps.update(bot.botId, 0, { web: false });
     const taskRecord1 = tasks.send(bot.botId, 'search node', 'req-send-1');
     const webCapNoProvider = new WebCapability(store, tasks, bots, caps);
     await expect(
@@ -86,7 +88,7 @@ describe('search provider and web_search capability', () => {
     ).rejects.toThrow();
 
     // 3. Enable web
-    caps.update(bot.botId, 0, { web: true });
+    caps.update(bot.botId, 1, { web: true });
     const taskRecord2 = tasks.send(bot.botId, 'search with web', 'req-send-2');
     const res = await webCap.invoke('web.search', { query: 'node' }, taskRecord2.runId);
     expect(res.evidenceRefs).toEqual([]);
@@ -95,10 +97,34 @@ describe('search provider and web_search capability', () => {
     expect(hits[0].title).toBe('Node 24');
 
     // 4. Revoke web mid-task
-    caps.update(bot.botId, 1, { web: false });
+    caps.update(bot.botId, 2, { web: false });
     await expect(
       webCap.invoke('web.search', { query: 'node' }, taskRecord2.runId)
     ).rejects.toThrow();
+  });
+
+  it("passes the search service's own message on, but never a raw error's text", async () => {
+    const store = new ProductStore(join(tempDir, 'product.sqlite'));
+    const bots = new BotService(store);
+    const caps = new BotCapabilityService(store, bots);
+    const { bot } = bots.create({ name: 'SearchBot', purpose: 'Research' }, 'req-1');
+    caps.update(bot.botId, 0, { web: true });
+    const tasks = new TaskService(store, bots, 10, 0, undefined, caps);
+    const task = tasks.send(bot.botId, 'search', 'req-send');
+    let failure: Error = new AppError('搜索服务暂时都不可用，请稍后再试。', 502);
+    const provider = {
+      id: 'failing',
+      search: async (): Promise<SearchHit[]> => {
+        throw failure;
+      },
+    };
+    const webCap = new WebCapability(store, tasks, bots, caps, undefined, provider);
+
+    await expect(webCap.invoke('web.search', { query: 'q' }, task.runId)).rejects.toThrow(
+      '搜索服务暂时都不可用，请稍后再试。'
+    );
+    failure = new Error('vendor said: key sk-123 is invalid');
+    await expect(webCap.invoke('web.search', { query: 'q' }, task.runId)).rejects.toThrow('Capability unavailable');
   });
 
   it('enforces per-task cap of 4 calls for web.search', async () => {
@@ -133,7 +159,7 @@ describe('search provider and web_search capability', () => {
     ).rejects.toThrow();
   });
 
-  it('GET /api/status exposes webSearch provider id or unconfigured', async () => {
+  it('GET /api/status reports the built-in chain or the host-fixed provider', async () => {
     const { openApplication } = await import('../src/app/bootstrap.js');
     const { createHttpServer } = await import('../src/api/routes.js');
 
@@ -148,7 +174,7 @@ describe('search provider and web_search capability', () => {
       url: '/api/status',
     });
     expect(resWithout.statusCode).toBe(200);
-    expect(resWithout.json().webSearch).toBe('unconfigured');
+    expect(resWithout.json().webSearch).toMatchObject({ state: 'available', provider: 'exa' });
     await serverWithout.close();
     await appWithout.close();
 
@@ -164,7 +190,7 @@ describe('search provider and web_search capability', () => {
       url: '/api/status',
     });
     expect(resWith.statusCode).toBe(200);
-    expect(resWith.json().webSearch).toBe('faux');
+    expect(resWith.json().webSearch).toEqual({ state: 'available', provider: 'faux' });
     await serverWith.close();
     await appWith.close();
   });

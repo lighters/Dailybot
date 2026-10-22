@@ -88,12 +88,20 @@ test('over HTTP: the key is set only from this computer, never echoed, and web_s
   const before = (await server.inject({ method: 'GET', url: '/api/search' })).json();
   expect(before.current).toBeNull();
   expect(before.providers.map((p: { id: string }) => p.id)).toEqual(['tavily', 'brave']);
-  expect((await server.inject({ method: 'GET', url: '/api/status' })).json().webSearch).toBe('unconfigured');
+  // Without a key, search still works through the built-in chain (no model account here, so Exa).
+  expect((await server.inject({ method: 'GET', url: '/api/status' })).json().webSearch).toMatchObject({
+    state: 'available',
+    provider: 'exa',
+  });
 
   const connected = await server.inject({ method: 'PUT', url: '/api/search', payload: { provider: 'tavily', key: KEY } });
   expect(connected.statusCode, connected.body).toBe(200);
   expect(connected.json().current).toMatchObject({ provider: 'tavily', name: 'Tavily' });
-  expect((await server.inject({ method: 'GET', url: '/api/status' })).json().webSearch).toBe('tavily');
+  expect((await server.inject({ method: 'GET', url: '/api/status' })).json().webSearch).toMatchObject({
+    state: 'available',
+    provider: 'user',
+    name: 'Tavily（你填写的密钥）',
+  });
   for (const body of [connected.body, (await server.inject({ method: 'GET', url: '/api/search' })).body]) {
     expect(body).not.toContain(KEY);
   }
@@ -106,7 +114,7 @@ test('over HTTP: the key is set only from this computer, never echoed, and web_s
   await server.close();
 });
 
-test('once a key is connected, a live run of a bot with web reading on is given web_search', async () => {
+test('a live run with web reading on is given web_search before and after a key is connected', async () => {
   const { fauxAssistantMessage, fauxProvider, fauxText } = await import('@earendil-works/pi-ai/providers/faux');
   const zero = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
   const handle = fauxProvider({
@@ -127,35 +135,62 @@ test('once a key is connected, a live run of a bot with web reading on is given 
   await app.webSearch.connect('tavily', KEY);
   const after = app.tasks.send(main.botId, '再查一下眼科学会', 'ws-2');
   await app.waitForTask(after.taskId, 10_000);
-  expect(tools[0]).not.toContain('web_search');
+  expect(tools[0]).toContain('web_search');
   expect(tools[1]).toContain('web_search');
 });
 
-test('the settings card lists both services, offers the key form, and says when nothing is connected', async () => {
+test('the settings card lists both services, offers the key form, and names the built-in search in use', async () => {
   const { createElement } = await import('react');
   const { renderToStaticMarkup } = await import('react-dom/server');
   const { SearchSettingsView } = await import('../web/src/SearchSettings');
   const { SEARCH_PROVIDERS } = await import('../src/connectors/web-search.js');
   const base = { busy: false, error: '', onEdit() {}, onConnect() {}, onDisconnect() {}, onLimit() {} };
-  const empty = { providers: SEARCH_PROVIDERS, current: null, overridden: false };
+  const exa = { provider: 'exa' as const, name: 'Exa 公共搜索（免费，境外服务，需要能访问外网）' };
+  const empty = { providers: SEARCH_PROVIDERS, current: null, overridden: false, active: exa, lastOutcome: null };
   const none = renderToStaticMarkup(createElement(SearchSettingsView, { ...base, state: empty }));
   expect(none).toContain('联网搜索');
   expect(none).toContain('Tavily');
   expect(none).toContain('Brave Search');
-  expect(none).toContain('还没有连接搜索服务');
+  expect(none).toContain('现在使用：Exa 公共搜索（免费，境外服务，需要能访问外网）');
+  expect(none).toContain('搜索词会发送给它');
+  expect(none).not.toContain('只能读取你给出的网页链接');
+  const failed = renderToStaticMarkup(createElement(SearchSettingsView, {
+    ...base,
+    state: { ...empty, lastOutcome: { state: 'failed', provider: 'exa', at: '2026-10-21T01:00:00.000Z' } },
+  }));
+  expect(failed).toContain('上次搜索没有成功');
+  const userFailed = renderToStaticMarkup(createElement(SearchSettingsView, {
+    ...base,
+    state: { ...empty, current: { provider: 'tavily', name: 'Tavily' }, failing: ['user'] },
+  }));
+  expect(userFailed).toContain('你填写的密钥上次搜索失败');
+  const allFailed = renderToStaticMarkup(createElement(SearchSettingsView, {
+    ...base,
+    state: {
+      ...empty,
+      current: { provider: 'tavily', name: 'Tavily' },
+      failing: ['user', 'exa'],
+      lastOutcome: { state: 'failed', provider: 'exa', at: '2026-10-21T01:00:00.000Z' },
+    },
+  }));
+  expect(allFailed).toContain('你填写的密钥上次搜索失败');
+  expect(allFailed).not.toContain('上次搜索没有成功');
+  expect(none).toContain('可能按次计费');
   const form = renderToStaticMarkup(createElement(SearchSettingsView, {
-    ...base, editing: 'tavily', state: { providers: SEARCH_PROVIDERS, current: null, overridden: false },
+    ...base, editing: 'tavily', state: empty,
   }));
   expect(form).toContain('type="password"');
   expect(form).toContain('去申请密钥');
   const connected = renderToStaticMarkup(createElement(SearchSettingsView, {
-    ...base, state: { providers: SEARCH_PROVIDERS, current: { provider: 'brave', name: 'Brave Search' }, overridden: false },
+    ...base, state: { ...empty, current: { provider: 'brave', name: 'Brave Search' } },
   }));
   expect(connected).toContain('已连接，助手搜索时使用它');
   const withUsage = renderToStaticMarkup(createElement(SearchSettingsView, {
     ...base, state: { ...empty, usage: { today: 3, dailyLimit: 50 } },
   }));
   expect(withUsage).toContain('今天已搜索 3 / 50 次');
+  expect(withUsage).toContain('用你的密钥或模型账号搜索时，也会占用那边的额度');
+  expect(withUsage).not.toContain('每次搜索都占用你在服务商的额度');
   expect(withUsage).toContain('aria-label="每日联网搜索上限"');
   expect(connected).toContain('断开');
   const failing = renderToStaticMarkup(createElement(SearchSettingsView, {
@@ -246,7 +281,7 @@ test('the assistant is told why a search failed when the key is rejected, not ju
   reply = () => {
     throw new TypeError('fetch failed');
   };
-  await expect(web.invoke('web.search', { query: '眼科' }, task.runId)).rejects.toThrow('Capability unavailable');
+  await expect(web.invoke('web.search', { query: '眼科' }, task.runId)).rejects.toThrow('搜索服务暂时不可用');
   const rows = app.store.db.prepare("SELECT status FROM capability_calls WHERE run_id = ? AND name = 'web.search'").all(task.runId);
   expect(rows).toEqual([{ status: 'failed' }, { status: 'failed' }]);
 });

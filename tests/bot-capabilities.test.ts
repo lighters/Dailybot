@@ -21,10 +21,10 @@ afterEach(async () => {
   }
 });
 
-test('default web capability is false for newly created bots', () => {
+test('default web capability is on for newly created bots', () => {
   const main = app.bots.list().find(b => b.isMain)!;
   const mainCaps = app.capabilities.get(main.botId);
-  expect(mainCaps.web).toBe(false);
+  expect(mainCaps.web).toBe(true);
   expect(mainCaps.revision).toBe(0);
 
   const custom = app.bots.create(
@@ -32,7 +32,7 @@ test('default web capability is false for newly created bots', () => {
     'req-create-spec'
   ).bot;
   const customCaps = app.capabilities.get(custom.botId);
-  expect(customCaps.web).toBe(false);
+  expect(customCaps.web).toBe(true);
   expect(customCaps.revision).toBe(0);
 });
 
@@ -80,11 +80,12 @@ test('delegated child task uses child bot own capability setting', () => {
   // Enable web on main assistant
   app.capabilities.update(main.botId, 0, { web: true });
 
-  // Create specialist bot with default capability (web: false)
+  // The specialist's own switch is turned off, while the main assistant's stays on
   const specialist = app.bots.create(
     { name: '离线分析助手', purpose: '分析内部数据' },
     'req-spec-offline'
   ).bot;
+  app.capabilities.update(specialist.botId, 0, { web: false });
   expect(app.capabilities.get(specialist.botId).web).toBe(false);
 
   const parentTask = app.tasks.send(
@@ -105,14 +106,14 @@ test('delegated child task uses child bot own capability setting', () => {
 
 test('newly created bot does not inherit main assistant capabilities', () => {
   const main = app.bots.list().find(b => b.isMain)!;
-  app.capabilities.update(main.botId, 0, { web: true });
-  expect(app.capabilities.get(main.botId).web).toBe(true);
+  app.capabilities.update(main.botId, 0, { web: false });
+  expect(app.capabilities.get(main.botId).web).toBe(false);
 
   const newBot = app.bots.create(
     { name: '新助手', purpose: '通用' },
     'req-new-bot'
   ).bot;
-  expect(app.capabilities.get(newBot.botId).web).toBe(false);
+  expect(app.capabilities.get(newBot.botId).web).toBe(true);
 });
 
 test('HTTP GET and PATCH endpoints work for bot capabilities and status includes webSearch', async () => {
@@ -121,22 +122,22 @@ test('HTTP GET and PATCH endpoints work for bot capabilities and status includes
   try {
     const statusRes = await server.inject('/api/status');
     expect(statusRes.statusCode).toBe(200);
-    expect(statusRes.json<{ webSearch: string }>().webSearch).toBe('unconfigured');
+    expect(statusRes.json<{ webSearch: { state: string } }>().webSearch.state).toBe('available');
 
     const getRes = await server.inject(`/api/bots/${main.botId}/capabilities`);
     expect(getRes.statusCode).toBe(200);
     const caps = getRes.json<{ web: boolean; revision: number }>();
-    expect(caps.web).toBe(false);
+    expect(caps.web).toBe(true);
     expect(caps.revision).toBe(0);
 
     const patchRes = await server.inject({
       method: 'PATCH',
       url: `/api/bots/${main.botId}/capabilities`,
-      payload: { expectedRevision: 0, patch: { web: true } },
+      payload: { expectedRevision: 0, patch: { web: false } },
     });
     expect(patchRes.statusCode).toBe(200);
     const updated = patchRes.json<{ web: boolean; revision: number }>();
-    expect(updated.web).toBe(true);
+    expect(updated.web).toBe(false);
     expect(updated.revision).toBe(1);
   } finally {
     await server.close();

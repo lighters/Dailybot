@@ -6,7 +6,7 @@
 - `pnpm install --frozen-lockfile` 安装，`pnpm build` 构建，`pnpm start` 启动正式构建。
 - 默认地址 `http://127.0.0.1:4317`，监听本机；可按 [跨设备说明](device-access.md) 启用私网配对，不支持公网部署。
 - 数据目录默认 `.dailybot/`；`DAILYBOT_DATA_DIR` 可指定独立目录。后台服务用 `pnpm service install --data-dir <绝对路径> --no-import` 切到另一个数据目录（例如干净的个人环境），`pnpm service status` 与详情“运行设备”页的“环境”显示目录名；之后不带 `--data-dir` 再次 `install` 会切回默认目录，不会提示。`DAILYBOT_PORT` 可指定端口，改变端口时需同步 API origin allowlist。`pnpm dev` 后端默认 4318（`pnpm start` 与后台服务为 4317），`DAILYBOT_PORT` 始终优先；Vite 代理默认指向 4318。
-- 搜索服务配置：`DAILYBOT_SEARCH_PROVIDER`（`faux` / `serpapi` / `bing`）；真实提供方需配置 `DAILYBOT_SEARCH_API_KEY`；未配置时 `web_search` 工具自动对模型屏蔽。
+- 搜索服务：默认不需要配置，见下方“联网搜索”。`DAILYBOT_SEARCH_PROVIDER=faux` 只用于离线开发和测试，设置后固定使用它。
 - 天气查询：使用真实模型、能用工具的任务（主助手、专业 Bot、交办子任务、Routine）都有只读工具 `weather_forecast`，数据来自 [Open-Meteo](https://open-meteo.com/)，无需 Key 或配置，不受 Bot 的 web 开关影响。每次运行最多查询 4 次，记录在 `capability_calls`（`weather.forecast`）。Open-Meteo 是境外服务，跟随上面的代理设置；网络不通时 Bot 回答“天气服务暂时不可用”。没有给城市时先用该助手记忆里的城市，记忆里也没有才追问。设计见 [天气查询工具设计](../design/2026-10-19-weather-tool-design.md)。
 - 计划“现在运行一次”：`POST /api/bots/:id/routines/:routineId/run {requestId}`。按已保存的设置（技能、来源、有变化才提醒的上一次结果）马上提交一次计划任务，算作计划的最近一次运行；下次运行时间、版本和暂停状态不变；也会进入“计划结果”并照常通知。一次性计划、助手已归档、技能已归档、上一次运行还没结束、今日真实模型请求已到上限时拒绝（只在首次提交时检查，同一请求标识重试拿回原任务）。
 - 技能“交办时也可用”（`forHandoffs`）：默认关闭。打开后，主助手把工作交给启用了这个技能的专业助手时，交办任务冻结这类技能并可用 `use_skill` 读取；没打开的技能交办时看不到。
@@ -33,7 +33,7 @@
 1. 点击侧栏“连接模型”，在“模型连接”面板的 provider 列表里选择账号。支持订阅授权的 provider 点击“用订阅登录”，打开授权页面并完成授权；仅支持 API key 的点击“填写 API key”。具体授权方式以 Pi 对该 provider 提供的为准。
 2. 以 Dailybot 显示的连接状态为准（已连接 / 需要重新连接）。浏览器回调页成功只说明收到授权码。“断开”会同时清除该 provider 的健康记录。
 3. 连接后不再选择模型：Dailybot 按任务类型归入 `strong` / `fast` / `economy` 三档，并在提交任务时冻结最多 3 个候选；流开始前候选失败会按序降级，每次尝试计入预算。已开始的任务保留冻结的路由。没有任何连接时使用模拟模式。
-4. 档位规则（价格分界、归类规则、不适合聊天的模型排除名单、策略版本 `ROUTING_POLICY_VERSION`，当前为 5）在 `src/models/routing/policy.ts`，设计见 [model-auto-routing-design](../design/2026-10-16-model-auto-routing-design.md)。调整规则属于代码改动，需要对应测试。价格只在不同 provider 之间近似代表能力；同一 provider 的同系列里，`strong` 优先新一代、非速度变体的模型（例如只连 MiniMax 时，强力为 `MiniMax-M3`，快速为 `MiniMax-M2.7-highspeed`，经济为 `MiniMax-M3`）。连接页“当前自动选用”按当前目录即时计算；已提交任务保留提交时冻结的候选。
+4. 档位规则（价格分界、归类规则、不适合聊天的模型排除名单、策略版本 `ROUTING_POLICY_VERSION`，当前为 7）在 `src/models/routing/policy.ts`，设计见 [model-auto-routing-design](../design/2026-10-16-model-auto-routing-design.md)。调整规则属于代码改动，需要对应测试。价格只在不同 provider 之间近似代表能力；同一 provider 的同系列里，`strong` 优先新一代、非速度变体的模型（例如只连 MiniMax 时，强力为 `MiniMax-M3`，快速为 `MiniMax-M2.7-highspeed`，经济为 `MiniMax-M3`）。连接页“当前自动选用”按当前目录即时计算；已提交任务保留提交时冻结的候选。
 
 使用 Pi 1.1.0 各 Provider 的原生授权，不读取 Codex 或其他应用的凭据，也不读取环境 API Key。OAuth 令牌和手动填写的 API key 都保存在应用数据目录的 `credentials.json`，权限 0600，不进入产品库、事件或日志；备份整个目录会包含此文件，请按凭据管理备份，勿提交或分享。
 
@@ -43,6 +43,10 @@ OAuth 本地回调使用 `127.0.0.1:1455`，需保持该端口空闲。服务优
 
 ## 联网搜索
 
+- 不填密钥也能搜索（2026-10-21 起）。每次搜索按顺序选第一个可用的服务：你在设置里填的 Tavily / Brave 密钥 → 已连接的 MiniMax 模型账号（`minimax-cn` 走 `api.minimaxi.com`，`minimax` 走 `api.minimax.io`，接口 `/v1/coding_plan/search`，占用该账号套餐额度）→ 已连接的智谱账号（`zai-coding-cn` / `zai`，`/api/paas/v4/web_search` 的 `search_std`）→ Exa 公共搜索（`mcp.exa.ai`，免费、限频、境外服务，没有代理的国内网络可能连不上）。实现见 `src/connectors/search-chain.ts`。
+- 某个服务失败后 10 分钟内跳过它，直接用下一个；全部失败时助手说明“搜索服务暂时不可用”。设置 → 连接 → 联网搜索和助手详情的“可用能力”写明当前使用哪一个，以及上次搜索是否失败。搜索词会发送给当时使用的服务。
+- 模型账号的密钥只放在发往该厂商自己搜索接口的请求头里，不进入日志、事件、工具结果或状态接口。智谱搜索没有做过真实验证。
+- 助手默认开启“允许读取公开网页”（没有保存过设置的助手都算开启）；用户关掉的保持关闭。开启网页读取不再让聊天改用强力档（选型策略版本 7）。
 - 设置 → 连接 → 联网搜索：选 Tavily 或 Brave Search，填自己的密钥，“验证并连接”会试搜一次（消耗 1 次额度）。只能在运行宿主的这台电脑上填写；密钥存在数据目录的 `search-credentials.json`（0600），接口不返回密钥。
 - 同一时间一个服务，连接另一个会替换当前的。断开或连接只影响**新的**对话；已经开始的任务保留开始时的工具，断开后它的搜索会返回不可用。
 - 每个任务最多 4 次搜索、8 次网页读取（`src/capabilities/web.ts`）；另有每日搜索上限，默认 50 次（上海时间自然日，0–1000 可在设置里改），已发出或中断的搜索都计入，没连接服务时被拒绝的不计入。

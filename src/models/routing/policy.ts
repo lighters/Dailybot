@@ -47,7 +47,7 @@ export const REFUSALS_BEFORE_DISTRUST = 3;
 export const MAX_ROUTE_CANDIDATES = 3;
 // Leaves a slot for another provider, so one provider's refusals cannot use up every attempt.
 export const MAX_CANDIDATES_PER_PROVIDER = 2;
-export const ROUTING_POLICY_VERSION = 6;
+export const ROUTING_POLICY_VERSION = 7;
 
 const CJK_CHARS_PER_TOKEN = 2;
 const DATED_SUFFIX_PATTERN = /-(?:\d{8}|\d{4}-\d{2}-\d{2})$/u;
@@ -116,7 +116,6 @@ export function classifyTask(task: TaskRecord): Tier {
   if (task.origin === 'delegation') return 'strong';
   const isMainHandoff = (task.origin ?? 'chat') === 'chat' && task.botSnapshot.isMain && delegationIntent(task.prompt);
   if (isMainHandoff && (task.delegationContext?.length ?? 0) > 0) return 'strong';
-  if (task.capabilities?.web) return 'strong';
   return 'fast';
 }
 

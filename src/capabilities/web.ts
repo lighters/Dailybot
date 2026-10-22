@@ -216,8 +216,8 @@ export class WebCapability implements WebCapabilityPort {
         this.store.db
           .prepare('UPDATE capability_calls SET status = ? WHERE id = ?')
           .run('failed', callId);
-        // A rejected key or used-up quota needs the user; the assistant passes that on instead of "unavailable".
-        if (error instanceof AppError && [400, 429].includes(error.statusCode)) throw error;
+        // Search services fail with fixed Chinese copy (never a key), which tells the user what to fix.
+        if (error instanceof AppError) throw error;
         return unavailable();
       }
 

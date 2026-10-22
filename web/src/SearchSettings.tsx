@@ -1,13 +1,22 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { WebSearchService } from '../../src/connectors/web-search';
+import type { ChainProviderId, SearchOutcome } from '../../src/connectors/search-chain';
 import { api } from './api';
 import { SEARCH_DAILY_MAX } from '../../src/contracts/search';
 
-type SearchState = ReturnType<WebSearchService['describe']> & { usage?: { today: number; dailyLimit: number } };
+type SearchState = ReturnType<WebSearchService['describe']> & {
+  usage?: { today: number; dailyLimit: number };
+  active?: { provider: ChainProviderId; name: string } | null;
+  lastOutcome?: SearchOutcome | null;
+  failing?: ChainProviderId[];
+};
 
 const INTRO =
-  '连接后，开启了“读取公开网页”的助手可以联网搜索，回答附上来源链接。' +
-  '需要你自己在服务商处申请密钥（都有免费额度）；密钥只保存在这台电脑上，不会发给模型。';
+  '开启了“读取公开网页”的助手不填密钥也能联网搜索：先用已连接的 MiniMax 或智谱模型账号，没有时用 Exa 公共搜索。' +
+  '也可以填自己的搜索服务密钥，填了就优先用它；密钥只保存在这台电脑上，不会发给模型。' +
+  '用模型账号搜索会占用该账号的套餐额度，部分服务可能按次计费。';
+const USER_KEY_FAILED = '你填写的密钥上次搜索失败，暂时改用其他服务；可以检查或更换密钥。';
+const LAST_SEARCH_FAILED = '上次搜索没有成功，下次会自动换用其他服务。';
 
 type SearchSettingsViewProps = {
   state?: SearchState;
@@ -39,7 +48,7 @@ function DailyLimit({ usage, busy, onLimit }: {
     >
       <div className="settings-row-text">
         <strong>每日上限</strong>
-        <small>今天已搜索 {usage.today} / {usage.dailyLimit} 次；每次搜索都占用你在服务商的额度</small>
+        <small>今天已搜索 {usage.today} / {usage.dailyLimit} 次；用你的密钥或模型账号搜索时，也会占用那边的额度</small>
       </div>
       <div className="settings-row-control">
         <input
@@ -93,6 +102,12 @@ export function SearchSettingsView(props: SearchSettingsViewProps) {
   const { state, editing, busy, error, onEdit, onConnect, onDisconnect, onLimit } = props;
   // One form at a time, and none when the host was started with a fixed provider.
   const locked = busy || editing !== undefined || Boolean(state?.overridden);
+  // One note about the last failure: the user's own key is the more useful thing to point at.
+  const failureNote = state?.failing?.includes('user')
+    ? USER_KEY_FAILED
+    : state?.lastOutcome?.state === 'failed'
+      ? LAST_SEARCH_FAILED
+      : undefined;
   return (
     <section className="settings-group">
       <h3>联网搜索</h3>
@@ -136,9 +151,10 @@ export function SearchSettingsView(props: SearchSettingsViewProps) {
         {state?.usage && <DailyLimit key={state.usage.dailyLimit} usage={state.usage} busy={busy} onLimit={onLimit} />}
       </div>
       {state?.overridden && <p className="settings-note">这台宿主启动时用环境变量指定了搜索服务，这里的设置不会生效。</p>}
-      {state && !state.current && !state.overridden && (
-        <p className="settings-note">现在还没有连接搜索服务，助手只能读取你给出的网页链接。</p>
+      {state?.active && !state.overridden && (
+        <p className="settings-note">现在使用：{state.active.name}。搜索词会发送给它。</p>
       )}
+      {failureNote && !state?.overridden && <p className="settings-note">{failureNote}</p>}
       {state?.current && <p className="settings-note">同一时间只用一个搜索服务；连接另一个会替换当前的。</p>}
       {error && <p className="error" role="alert">{error}</p>}
     </section>

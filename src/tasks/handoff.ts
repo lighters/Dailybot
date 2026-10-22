@@ -1,3 +1,4 @@
+import { WEB_READING_DEFAULT } from '../bots/capabilities.js';
 import { randomUUID } from 'node:crypto';
 import { AppError, HANDOFF_OBJECTIVE_MAX, taskDelegations, text, type TaskRecord, type BotMemory } from '../contracts/domain.js';
 import { ProductStore } from '../storage/product-store.js';
@@ -82,7 +83,7 @@ export class HandoffService {
       const caps = this.capabilities
         ? this.capabilities.get(botId)
         : (this.store.get<{ web?: boolean }>('bot-capability', botId) ?? {
-            web: false,
+            web: WEB_READING_DEFAULT,
           });
       const capabilities = { web: Boolean(caps.web) };
       const child: TaskRecord = {

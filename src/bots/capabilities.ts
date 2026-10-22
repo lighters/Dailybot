@@ -2,6 +2,9 @@ import { AppError, type BotCapabilities } from '../contracts/domain.js';
 import type { ProductStore } from '../storage/product-store.js';
 import type { BotService } from './service.js';
 
+/** Reading public pages (and searching) is on until the user turns it off; AGENTS.md records this exception. */
+export const WEB_READING_DEFAULT = true;
+
 export class BotCapabilityService {
   constructor(
     private store: ProductStore,
@@ -12,9 +15,10 @@ export class BotCapabilityService {
     this.bots.get(botId);
     const stored = this.store.get<BotCapabilities>('bot-capability', botId);
     if (!stored) {
+      // An explicit off is stored and kept; only a Bot without a record gets the default.
       return {
         botId,
-        web: false,
+        web: WEB_READING_DEFAULT,
         revision: 0,
         updatedAt: '',
       };

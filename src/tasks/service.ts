@@ -1,3 +1,4 @@
+import { WEB_READING_DEFAULT } from '../bots/capabilities.js';
 import { randomUUID } from 'node:crypto';
 import {
   LIBRARY_CONTEXT_CHARACTERS, LIBRARY_CONTEXT_NOTES, LIBRARY_MAX_NOTES, LIBRARY_SELECTION_MESSAGE, selectContextNotes,
@@ -241,7 +242,7 @@ export class TaskService {
       const caps = this.capabilities
         ? this.capabilities.get(botId)
         : (this.store.get<{ web?: boolean }>('bot-capability', botId) ?? {
-            web: false,
+            web: WEB_READING_DEFAULT,
           });
       const capabilities = { web: Boolean(caps.web) };
       const connectorGrants = origin === 'summary' ? [] : frozenConnectorGrants(this.store, botId);
