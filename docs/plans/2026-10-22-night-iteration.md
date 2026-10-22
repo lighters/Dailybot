@@ -12,6 +12,7 @@
 | 4 | 助手右键菜单 | 已在 `feat/avatar-menu` 做完（右键菜单、编辑助手合并、e2e 与验收记录），没合入，落后 main 51 个提交 |
 | 5 | 计划可以删除 | 接口与按钮都有，但只在“编辑计划”页最下面的“删除这个例行任务”；计划列表、计划结果里找不到 |
 | 6 | 助手群聊 | 没有；需要先用 REA 看 Grok Bot 的做法 |
+| 7 | R1-13 资料历史版本缺失不回退（用户 19:30 追加） | 已确认的缺陷：`src/tools/library-tools.ts` 第 56–61、121–126 行在版本记录缺失时读当前内容却标旧版本号；合同与测试要求见 [backlog R1-13](roadmap-backlog.md#r1-13--p0--无依赖--资料历史版本缺失时不回退当前内容) |
 
 ## 安排
 
@@ -27,13 +28,14 @@ AGENTS.md 要求“避免一次铺开多个 Connector”。用户今晚明确要
 | **C3 · Notion** | Internal integration token；搜索与读取已共享的页面/数据库；写入：新建页面或追加块（确认卡） | `src/connectors/plugins/notion/` | C0 |
 | **C4 · 邮件 IMAP** | 主机/端口/账号/应用专用密码；列文件夹、按条件搜索、读邮件正文（只读，TLS 必须）；发信（SMTP）不在今晚范围。需要新依赖时写明必要性与替代方案 | `src/connectors/plugins/imap/` | C0 |
 | **D · 助手群聊** | 用户选定今晚实现。D1（约 01:00 前）：REA 分析 `/Applications/Grok Bot.app`（沿用 `docs/research/grok-cue-local-computer-2026-10-21/` 的方法）：数据模型、谁在什么时候发言、@ 与轮次、上下文隔离与共享、预算与取消、界面，写调研与设计文档，出 2–3 个方向稿并选推荐方向。D2：按推荐方向实现——群聊对象与成员、按轮次的发言调度（复用主助手交办与 `RequestBudget`，不另起 agent loop）、每条发言冻结输入、取消与恢复（SIGKILL 演练）、界面。运行时与存储改动做独立只读审阅。**AGENTS.md 规定等你确认视觉方向的改版不合入 main**：D2 留在分支 `feat/group-chat` 上，早上你看方向稿和截图后再决定合入 | `docs/research/`、`docs/design/`、群聊新模块与界面（与 A 的文件不重叠，入口清单改动由协调者统一） | D1 → D2 |
+| **E · R1-13 资料版本缺失** | 先写失败测试（删掉某版本记录后 search / read 不再返回当前内容；同版本同哈希仍可读），再按 backlog 合同返回 `revision_unavailable`；改了工具结果，合入前做独立只读审阅 | `src/tools/library-tools.ts`、对应测试 | 无 |
 
 并发：A、B、C0、D 同时开工；C0 合入后 C1–C4 并行。为避免今天下午那种负载下 SIGKILL 测试超时，子代理只跑与自己相关的测试，完整 `pnpm check` 由协调者在合入时跑，同一时间最多两个完整检查。
 
 ## 合入与发布
 
 - 每项合入前：`pnpm check`、界面项跑 e2e-ia / e2e-sweep 和三宽度截图并回答三个问题、运行时/权限/HTTP 改动（B、C0–C4）做独立只读审阅。
-- 合入顺序：A①（右键菜单）→ B → C0 → C1–C4 → A②③；D 的调研与设计文档合入，实现留在 `feat/group-chat` 等你确认。
+- 合入顺序：A①（右键菜单）→ E（R1-13，改动小，先合）→ B → C0 → C1–C4 → A②③；D 的调研与设计文档合入，实现留在 `feat/group-chat` 等你确认。
 - 收尾：更新 ROADMAP、changes 页面与 lessons-learned，`pnpm release` 一次（默认只传更新包）。
 
 ## 需要用户提供（不在聊天里给密钥）
