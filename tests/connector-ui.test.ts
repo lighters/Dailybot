@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { ActionProposal } from '../src/contracts/domain';
+import type { LoginView } from '../src/connectors/framework/login';
 import type { ConnectorCatalogEntry } from '../src/connectors/framework/service';
 import { grantLine } from '../web/src/BotConnectors';
 import { ConnectorSettingsView, connectorStatus } from '../web/src/ConnectorSettings';
@@ -17,6 +18,16 @@ const connected: ConnectorCatalogEntry = {
   ...github, install: { account: { login: 'octo' }, status: 'connected', installedAt: '2026-10-20T00:00:00Z' },
 };
 const noop = () => {};
+const IDLE: LoginView = { state: 'idle', qr: false, qrVersion: 0 };
+const wecom: ConnectorCatalogEntry = {
+  id: 'wecom', name: '企业微信', description: '企业微信 CLI', resourceLabel: '会话、文档或邮箱',
+  fields: [{ key: 'program', label: 'wecom-cli 程序路径（可选）', sensitive: false, required: false }],
+  tokenUrl: 'https://github.com/WecomTeam/wecom-cli', scopesHint: '需要先安装官方企业微信 CLI。',
+  login: {
+    stateDir: '/data/connector-state/wecom',
+    terminal: 'WECOM_CLI_CONFIG_DIR=/data/connector-state/wecom wecom-cli auth init',
+  },
+};
 
 describe('connector settings', () => {
   it('says whether each connector is connected, and to whom', () => {
@@ -28,7 +39,7 @@ describe('connector settings', () => {
   it('asks for the token in a masked field with where to create it', () => {
     const html = renderToStaticMarkup(createElement(ConnectorSettingsView, {
       connectors: [github], editing: 'github', busy: false, error: '',
-      onEdit: noop, onInstall: noop, onUninstall: noop,
+      onEdit: noop, onInstall: noop, onUninstall: noop, login: IDLE, onLogin: noop, onCancelLogin: noop,
     }));
     expect(html).toContain('type="password"');
     expect(html).toContain('autoComplete="off"');
@@ -40,11 +51,51 @@ describe('connector settings', () => {
     const notion: ConnectorCatalogEntry = { ...connected, id: 'notion', name: 'Notion', resourceLabel: '页面' };
     const html = renderToStaticMarkup(createElement(ConnectorSettingsView, {
       connectors: [connected, notion], busy: false, error: '',
-      onEdit: noop, onInstall: noop, onUninstall: noop,
+      onEdit: noop, onInstall: noop, onUninstall: noop, login: IDLE, onLogin: noop, onCancelLogin: noop,
     }));
     for (const word of ['能读写哪些仓库', 'issue', '更换令牌']) expect(html).not.toContain(word);
     expect(html).toContain('重新填写');
     expect(connectorStatus({ ...connected, install: { ...connected.install!, status: 'needs_reauth' } }).text).not.toContain('令牌');
+  });
+
+  it('offers a QR login for a local program, with its real state directory and the terminal fallback', () => {
+    const html = renderToStaticMarkup(createElement(ConnectorSettingsView, {
+      connectors: [wecom], editing: 'wecom', busy: false, error: '',
+      onEdit: noop, onInstall: noop, onUninstall: noop, login: IDLE, onLogin: noop, onCancelLogin: noop,
+    }));
+    expect(html).toContain('扫码登录');
+    expect(html).toContain('验证并连接');
+    expect(html).toContain('/data/connector-state/wecom');
+    expect(html).toContain('WECOM_CLI_CONFIG_DIR=/data/connector-state/wecom wecom-cli auth init');
+    expect(html).not.toContain('<img');
+    // One 取消, which closes the form.
+    expect(html.match(/>取消</g)).toHaveLength(1);
+  });
+
+  it('while waiting for the scan shows the QR with alt text, a status line and one 取消 that ends the login', () => {
+    const waiting: LoginView = { state: 'waiting_for_scan', qr: true, qrVersion: 2, expiresAt: '2026-10-22T16:05:00.000Z' };
+    const html = renderToStaticMarkup(createElement(ConnectorSettingsView, {
+      connectors: [wecom], editing: 'wecom', busy: false, error: '',
+      onEdit: noop, onInstall: noop, onUninstall: noop, login: waiting, onLogin: noop, onCancelLogin: noop,
+    }));
+    expect(html).toContain('src="/api/connectors/wecom/login/qr?v=2"');
+    expect(html).toMatch(/alt="企业微信登录二维码[^"]+"/);
+    expect(html).toContain('role="status"');
+    expect(html).toContain('请用手机上的企业微信扫码');
+    expect(html).toContain('00:05 前有效');
+    expect(html.match(/>取消</g)).toHaveLength(1);
+    for (const word of ['验证并连接', '>扫码登录<']) expect(html).not.toContain(word);
+  });
+
+  it('says why a login ended and offers it again', () => {
+    const failed: LoginView = { state: 'failed', message: '等待扫码超过 5 分钟，已停止，请重新开始', qr: false, qrVersion: 1 };
+    const html = renderToStaticMarkup(createElement(ConnectorSettingsView, {
+      connectors: [wecom], editing: 'wecom', busy: false, error: '',
+      onEdit: noop, onInstall: noop, onUninstall: noop, login: failed, onLogin: noop, onCancelLogin: noop,
+    }));
+    expect(html).toContain('等待扫码超过 5 分钟');
+    expect(html).toContain('扫码登录');
+    expect(html).not.toContain('<img');
   });
 
   it('is reachable as its own settings section', () => {
