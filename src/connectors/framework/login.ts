@@ -1,7 +1,7 @@
 import { constants } from 'node:fs';
 import { lstat, open, rm } from 'node:fs/promises';
 import { AppError } from '../../contracts/domain.js';
-import { ConnectorError } from './contract.js';
+import { ConnectorError, type ProcessOutput } from './contract.js';
 import { startProcess, type ProcessTarget } from './process.js';
 
 /** The longest a QR login may wait for the scan; wecom-cli and dayuan-lite both wait 5 minutes themselves. */
@@ -83,22 +83,32 @@ export class LoginSession {
   private reason: 'cancel' | 'timeout' | undefined;
   private polling = false;
   private readonly controller = new AbortController();
-  private readonly expiresAt: number;
-  private readonly timer: NodeJS.Timeout;
-  private readonly poller: NodeJS.Timeout;
+  private expiresAt: number | undefined;
+  private timer: NodeJS.Timeout | undefined;
+  private poller: NodeJS.Timeout | undefined;
   /** Settles when the session has ended and cleaned up. */
   readonly finished: Promise<void>;
 
   constructor(private run: LoginRun) {
     const timeoutMs = run.timeoutMs ?? LOGIN_TIMEOUT_MS;
-    this.expiresAt = (run.now ?? Date.now)() + timeoutMs;
-    this.timer = setTimeout(() => this.stop('timeout'), timeoutMs);
-    this.poller = setInterval(() => void this.poll(), run.pollMs ?? LOGIN_POLL_MS);
     // The session's own timer ends the login; the process timeout is only a backstop should that timer not fire.
     const target = { ...run.target, signal: this.controller.signal, timeoutMs: timeoutMs * 2 };
-    const program = startProcess(target, run.args);
-    this.finished = program.output.then(
-      output => (output.exitCode === 0 && !this.reason ? this.verify() : this.end(this.failure(output.exitCode))),
+    // The wait and the QR polling start once the program is running; a program that never starts has neither.
+    const watch = () => {
+      if (this.state !== 'starting' || this.reason) return;
+      this.expiresAt = (run.now ?? Date.now)() + timeoutMs;
+      this.timer = setTimeout(() => this.stop('timeout'), timeoutMs);
+      this.poller = setInterval(() => void this.poll(), run.pollMs ?? LOGIN_POLL_MS);
+    };
+    let output: Promise<ProcessOutput>;
+    try {
+      output = startProcess(target, run.args, watch).output;
+    } catch (error) {
+      // spawn() itself refused (e.g. an unusable path): the same readable failure as one that exits at once.
+      output = Promise.reject(error);
+    }
+    this.finished = output.then(
+      result => (result.exitCode === 0 && !this.reason ? this.verify() : this.end(this.failure(result.exitCode))),
       (error: unknown) => this.end(this.failure(undefined, error))
     );
   }
@@ -113,7 +123,7 @@ export class LoginSession {
       ...(this.message ? { message: this.message } : {}),
       qr: this.qr !== undefined,
       qrVersion: this.qrVersion,
-      ...(this.active() ? { expiresAt: new Date(this.expiresAt).toISOString() } : {}),
+      ...(this.active() && this.expiresAt ? { expiresAt: new Date(this.expiresAt).toISOString() } : {}),
     };
   }
 

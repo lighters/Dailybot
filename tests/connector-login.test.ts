@@ -67,9 +67,10 @@ describe('connector QR login session', () => {
     expect(connectors.loginView('scan')).toEqual({ state: 'idle', qr: false, qrVersion: 0 });
     const started = await connectors.startLogin('scan', {});
     expect(started.state).toBe('starting');
-    expect(Date.parse(started.expiresAt ?? '')).toBeGreaterThan(Date.now());
     await until(() => state() === 'waiting_for_scan', 'the QR');
     const view = connectors.loginView('scan');
+    // The 5-minute wait counts from when the program started.
+    expect(Date.parse(view.expiresAt ?? '')).toBeGreaterThan(Date.now());
     expect(view.qr).toBe(true);
     const qr = connectors.loginQr('scan');
     expect(qr?.subarray(1, 4).toString('ascii')).toBe('PNG');
@@ -190,6 +191,50 @@ describe('connector QR login session', () => {
     await until(() => !alive(pid), 'the program to end');
     connectors = open();
     expect(connectors.loginView('scan')).toEqual({ state: 'idle', qr: false, qrVersion: 0 });
+  });
+
+  it('a program that cannot start is a readable failure, not a server error', async () => {
+    const view = await connectors.startLogin('scan', { program: join(dir, 'missing-program') });
+    expect(view.state).toBe('starting');
+    await until(ended, 'the failure');
+    expect(connectors.loginView('scan')).toMatchObject({ state: 'failed' });
+    expect(connectors.loginView('scan').message).toContain('找不到连接器程序');
+    expect(connectors.loginView('scan').expiresAt).toBeUndefined();
+  });
+
+  it('refuses a program path with a control character before anything runs', async () => {
+    for (const program of ['/bin/ls\0x', '/bin/l\ns']) {
+      await expect(connectors.startLogin('scan', { program })).rejects.toMatchObject({ statusCode: 400 });
+    }
+    expect(state()).toBe('idle');
+    expect(existsSync(stateDir())).toBe(false);
+  });
+
+  it('closing the host while a login is starting leaves no program running and refuses new logins', async () => {
+    await scenario('noqr');
+    const starting = connectors.startLogin('scan', {});
+    await connectors.close();
+    await starting.catch(() => undefined);
+    await new Promise(resolve => setTimeout(resolve, 500));
+    const pidFile = join(stateDir(), 'login.pid');
+    if (existsSync(pidFile)) expect(alive(Number(await readFile(pidFile, 'utf8')))).toBe(false);
+    await expect(connectors.startLogin('scan', {})).rejects.toMatchObject({ statusCode: 503 });
+  });
+
+  it('removing the connection while a login is starting waits for it, then removes the directory', async () => {
+    const starting = connectors.startLogin('scan', {});
+    await connectors.uninstall('scan');
+    await starting.catch(() => undefined);
+    expect(existsSync(stateDir())).toBe(false);
+    expect(['idle', 'cancelled']).toContain(state());
+  });
+
+  it('removes a QR left behind by a host that stopped abruptly', async () => {
+    await mkdir(stateDir(), { recursive: true });
+    await writeFile(join(stateDir(), 'login-qr.png'), 'stale');
+    await connectors.close();
+    connectors = open();
+    expect(existsSync(join(stateDir(), 'login-qr.png'))).toBe(false);
   });
 
   it('refuses a connector without a login command, and shows real paths only to this computer', async () => {

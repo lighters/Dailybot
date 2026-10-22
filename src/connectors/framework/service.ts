@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs';
+import { existsSync, rmSync } from 'node:fs';
 import { chmod, mkdir, rm } from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
 import { AppError } from '../../contracts/domain.js';
@@ -102,6 +102,8 @@ type LoginCommand = NonNullable<ProcessConnectorPlugin['manifest']['process']['l
 const IDLE_LOGIN: LoginView = { state: 'idle', qr: false, qrVersion: 0 };
 const NO_LOGIN = '这个连接器不能在设置页扫码登录';
 const LOGIN_RUNNING = '已经在等待扫码；请先取消这一次';
+const HOST_CLOSING = 'Dailybot 正在退出，请重新打开后再扫码登录';
+const CONTROL_CHARACTER = /[\u0000-\u001f\u007f]/u;
 
 /** A shell-quoted word for the terminal fallback the user copies; the session itself never uses a shell. */
 function quoted(word: string): string {
@@ -188,7 +190,9 @@ export class ConnectorService {
   private appTokens = new Map<string, { token: string; expiresAt: number }>();
   /** At most one QR login per connector, kept only in memory: a host restart ends it (the program dies with it). */
   private logins = new Map<string, LoginSession>();
-  private startingLogins = new Set<string>();
+  /** Per connector, the last login step (start, cancel, uninstall) in line; see serial(). */
+  private loginQueue = new Map<string, Promise<void>>();
+  private closed = false;
   /** Connectors with a grant save still checking, so repeated saves cannot pile up requests to the service. */
   private checking = new Set<string>();
   private now: () => number;
@@ -203,6 +207,15 @@ export class ConnectorService {
     for (const plugin of plugins) assertOneSecret(plugin);
     this.plugins = new Map(plugins.map(plugin => [plugin.manifest.id, plugin]));
     this.now = options.now ?? Date.now;
+    // A host that stopped abruptly left its last QR behind; it must not be served or scanned later. (Its detached
+    // login program may still be waiting out its own 5 minutes; see the QR login acceptance record.)
+    if (options.stateDir) {
+      for (const plugin of plugins) {
+        if (plugin.transport === 'process' && plugin.manifest.process.login) {
+          rmSync(join(options.stateDir, plugin.manifest.id, LOGIN_QR_FILE), { force: true });
+        }
+      }
+    }
   }
 
   plugin(id: string): AnyConnectorPlugin {
@@ -265,6 +278,7 @@ export class ConnectorService {
       const field = plugin.manifest.process.commandField;
       const command = field ? settings[field] : undefined;
       if (command !== undefined && !isAbsolute(command)) throw new AppError('程序路径应为以 / 开头的完整路径');
+      if (command !== undefined && CONTROL_CHARACTER.test(command)) throw new AppError('程序路径里不能有控制字符');
     }
     return { secret, settings };
   }
@@ -324,16 +338,25 @@ export class ConnectorService {
    */
   async startLogin(id: string, fields: Record<string, unknown>): Promise<LoginView> {
     const { plugin, login } = this.loginPlugin(id);
-    if (this.logins.get(id)?.active() || this.startingLogins.has(id)) throw new AppError(LOGIN_RUNNING, 409);
     const credentials = this.formValues(plugin, fields);
-    // Two requests at once must not both pass the check above while the directory is being prepared.
-    this.startingLogins.add(id);
-    try {
+    return this.serial(id, async () => {
+      if (this.closed) throw new AppError(HOST_CLOSING, 503);
+      if (this.logins.get(id)?.active()) throw new AppError(LOGIN_RUNNING, 409);
       this.logins.set(id, await this.launchLogin(plugin, login, credentials, fields));
-    } finally {
-      this.startingLogins.delete(id);
-    }
-    return this.loginView(id);
+      return this.loginView(id);
+    });
+  }
+
+  /**
+   * Starting, cancelling a login and removing the connection run one at a time per connector, so a close or uninstall
+   * that arrives while a login is still being prepared waits for it (and then ends it) instead of racing the state
+   * directory or leaving a program running.
+   */
+  private serial<T>(id: string, task: () => Promise<T>): Promise<T> {
+    // The queue only orders the steps; each caller still gets its own task's error.
+    const next = (this.loginQueue.get(id) ?? Promise.resolve()).then(task, task);
+    this.loginQueue.set(id, next.then(() => undefined, () => undefined));
+    return next;
   }
 
   private async launchLogin(
@@ -377,16 +400,20 @@ export class ConnectorService {
 
   async cancelLogin(id: string): Promise<LoginView> {
     this.loginPlugin(id);
-    const session = this.logins.get(id);
-    if (!session) return IDLE_LOGIN;
-    session.stop('cancel');
-    // Once the program has exited and the login is being checked, cancel is too late; report that state.
-    if (session.view().state !== 'verifying') await session.finished;
-    return session.view();
+    return this.serial(id, async () => {
+      const session = this.logins.get(id);
+      if (!session) return IDLE_LOGIN;
+      session.stop('cancel');
+      // Once the program has exited and the login is being checked, cancel is too late; report that state.
+      if (session.view().state !== 'verifying') await session.finished;
+      return session.view();
+    });
   }
 
-  /** Ends every QR login with the host, so no login program outlives it. */
+  /** Ends every QR login with the host, so no login program outlives it; no new login starts afterwards. */
   async close(): Promise<void> {
+    this.closed = true;
+    await Promise.all([...this.loginQueue.values()]);
     const sessions = [...this.logins.values()];
     for (const session of sessions) session.stop('cancel');
     await Promise.all(sessions.map(session => session.finished));
@@ -394,12 +421,14 @@ export class ConnectorService {
 
   async uninstall(id: string): Promise<void> {
     const plugin = this.plugin(id);
-    const session = this.logins.get(id);
-    if (session) {
+    // After any login being started has started, it is ended and has finished before its directory is removed.
+    await this.serial(id, async () => {
+      const session = this.logins.get(id);
+      if (!session) return;
       session.stop('cancel');
       await session.finished;
       this.logins.delete(id);
-    }
+    });
     await this.secrets.delete(id);
     this.appTokens.delete(id);
     // The program's own login lives here; removing the connection removes it too.
