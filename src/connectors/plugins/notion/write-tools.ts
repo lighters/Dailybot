@@ -98,6 +98,7 @@ const createPage: ConnectorWriteTool<typeof createPageParameters> = {
   label: '新建 Notion 子页面',
   description: '在已授权页面下新建一个子页面，写入标题和文字段落。先生成确认卡，用户确认后才发送。',
   effect: 'external_send',
+  editable: 'body',
   parameters: createPageParameters,
   preview(args) {
     return preview(args.page, `新建子页面：${args.title}`, args.body);
@@ -136,6 +137,7 @@ const appendText: ConnectorWriteTool<typeof appendParameters> = {
   label: '在 Notion 页面追加文字',
   description: '在已授权页面的末尾追加文字段落。先生成确认卡，用户确认后才发送。',
   effect: 'external_send',
+  editable: 'body',
   parameters: appendParameters,
   preview(args) {
     return preview(args.page, '在页面末尾追加文字', args.body);

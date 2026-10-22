@@ -14,7 +14,12 @@ import type { ConnectorFetch } from '../../src/connectors/framework/http.js';
 export const DEMO_TOKEN = 'demo-token-xyz';
 export const DEMO_REPOS = ['acme/widgets', 'acme/gears', 'acme/bolts'];
 
-const demoSchema = Type.Object({ repo: Type.String(), number: Type.Integer(), body: Type.String() });
+/** The body limit of both demo writes; an edit on the card is held to it too. */
+export const DEMO_BODY_CHARACTERS = 200;
+const demoBody = Type.String({ minLength: 1, maxLength: DEMO_BODY_CHARACTERS });
+const demoSchema = Type.Object({ repo: Type.String(), number: Type.Integer(), body: demoBody });
+const noteSchema = Type.Object({ repo: Type.String(), body: demoBody });
+const NOTE_PATH = (repo: string) => `/repos/${repo}/issues/1/comments`;
 
 export const demoPlugin: ConnectorPlugin = {
   manifest: {
@@ -69,6 +74,7 @@ export const demoPlugin: ConnectorPlugin = {
     label: '评论',
     description: '在问题下评论',
     effect: 'external_send',
+    editable: 'body',
     parameters: demoSchema,
     preview: args => {
       const value = asRecord(args);
@@ -88,6 +94,33 @@ export const demoPlugin: ConnectorPlugin = {
       // The fake lists every comment, so not finding the marker proves it was not created.
       return found ? { id: asString(found.id), url: asString(found.url) } : 'absent';
     },
+  }, {
+    // Like a chat message: no marker in the text, so a read-back can only match the exact text that was sent.
+    name: 'demo_note',
+    label: '留言',
+    description: '发一条不带标记的留言',
+    effect: 'external_send',
+    editable: 'body',
+    parameters: noteSchema,
+    preview: args => ({ target: asString(asRecord(args).repo), title: '留言', body: asString(asRecord(args).body) }),
+    send: async (args, { http, repo }) => {
+      const created = asRecord(await http.sendJson('POST', NOTE_PATH(repo), { body: asString(asRecord(args).body) }));
+      return { id: asString(created.id), url: asString(created.url) };
+    },
+    reconcile: async (args, { http, repo }) => {
+      const comments = asArray(await http.getJson(NOTE_PATH(repo))).map(asRecord);
+      const found = comments.find(comment => asString(comment.body) === asString(asRecord(args).body));
+      return found ? { id: asString(found.id), url: asString(found.url) } : 'absent';
+    },
+  }, {
+    name: 'demo_label',
+    label: '加标签',
+    description: '给问题加标签；没有正文，卡片不能修改',
+    effect: 'external_send',
+    parameters: Type.Object({ repo: Type.String(), label: Type.String() }),
+    preview: args => ({ target: asString(asRecord(args).repo), title: '加标签', body: asString(asRecord(args).label) }),
+    send: async () => ({ id: 'label', url: 'https://demo.test/label' }),
+    reconcile: async () => undefined,
   }],
 };
 

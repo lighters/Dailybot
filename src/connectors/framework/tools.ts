@@ -10,6 +10,7 @@ import {
   asRecord,
   asString,
   ConnectorError,
+  editableField,
   resourceFits,
   resourceParameter,
   type AnyConnectorPlugin,
@@ -81,6 +82,8 @@ export function createConnectorTools(options: {
       }));
     }
     for (const tool of plugin.writeTools) {
+      // Resolved at startup, so a plugin that names an unbounded or missing parameter fails before any card exists.
+      const editable = editableField(tool);
       registrations.push(defineTool({
         name: tool.name,
         description: `${tool.description}（只会生成确认卡，用户确认后才发送）`,
@@ -99,7 +102,8 @@ export function createConnectorTools(options: {
           if (!repo) return reply({ rejected: true, reason: notGranted(plugin.manifest.resource.label) });
           const preview = tool.preview(rest);
           const summary = `${plugin.manifest.name} · ${preview.target}：${preview.title}`;
-          const cardArgs = { connectorId, tool: tool.name, repo, args: rest, preview };
+          const edit = editable && { minLength: editable.minLength, maxLength: editable.maxLength };
+          const cardArgs = { connectorId, tool: tool.name, repo, args: rest, preview, ...(edit ? { edit } : {}) };
           const pending = proposals.listForTask(task.taskId).filter(p => p.tool === 'connector_write' && p.status === 'pending');
           // A replayed call lands on its own card, so it is not counted against the cap.
           const replay = pending.some(p => JSON.stringify(p.args) === JSON.stringify(cardArgs));

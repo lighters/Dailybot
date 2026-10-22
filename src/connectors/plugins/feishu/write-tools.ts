@@ -53,6 +53,7 @@ const sendMessage: ConnectorWriteTool<typeof SEND_MESSAGE> = {
     '结果不确定时只按“本应用发出、正文相同、时间在发送之后”读回核对，不会重发；同一时段另发过一条相同正文时可能被认作这一条',
   effect: 'external_send',
   resource: 'chat',
+  editable: 'text',
   parameters: SEND_MESSAGE,
   preview(args) {
     return {

@@ -264,6 +264,11 @@ export interface ConnectorWriteTool<
   resource?: ConnectorResourceKind;
   /** Must include the resource's string property, RESOURCE_PARAMETERS[kind] (`repo` for repositories). */
   parameters: S;
+  /**
+   * The one string parameter the user may rewrite on the card before confirming (the message or body, which the
+   * preview shows as `body`). Its schema's maxLength is the limit for the edit too. Omitted: the card is not editable.
+   */
+  editable?: string;
   /** What the confirmation card shows. No network access. */
   preview(args: Static<S>): ConnectorWritePreview;
   /** Send once. `marker` must end up in the created body so reconcile can find it. */
@@ -339,6 +344,31 @@ export function resourceKinds(plugin: AnyConnectorPlugin): ConnectorResourceKind
  */
 export function resourceFits(plugin: AnyConnectorPlugin, tool: ResourceNamer, id: string): boolean {
   return resourceKinds(plugin).length === 1 || id.startsWith(`${toolKind(plugin, tool)}:`);
+}
+
+export interface EditableField {
+  name: string;
+  minLength: number;
+  maxLength: number;
+}
+
+/**
+ * The parameter a write tool lets the user rewrite, with the limits read from its own schema so the card, the
+ * confirm endpoint and the model's tool call share one constant. A declaration that names no bounded string is a
+ * plugin bug and throws.
+ */
+/** What editableField reads from a write tool, whatever its transport. */
+export type EditableTool = { name: string; editable?: string; parameters: TSchema };
+
+export function editableField(tool: EditableTool): EditableField | undefined {
+  if (!tool.editable) return undefined;
+  const properties = asRecord(asRecord(tool.parameters).properties);
+  const schema = asRecord(properties[tool.editable]);
+  const maxLength = asNumber(schema.maxLength);
+  if (schema.type !== 'string' || maxLength === undefined) {
+    throw new Error(`连接器写入工具 ${tool.name} 的可编辑参数 ${tool.editable} 必须是有长度上限的文本`);
+  }
+  return { name: tool.editable, minLength: asNumber(schema.minLength) ?? 0, maxLength };
 }
 
 /** A pasted link or id to check (checkResource); longer input is refused before any request. */

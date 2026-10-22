@@ -5,8 +5,10 @@ import {
   asRecord,
   asString,
   ConnectorError,
+  editableField,
   type ConnectorErrorKind,
   type ConnectorReceipt,
+  type EditableTool,
 } from './contract.js';
 import { frozenConnectorGrants, type ConnectorConnection, type ConnectorService } from './service.js';
 
@@ -29,6 +31,9 @@ export interface ExternalAction {
   repo: string;
   args: Record<string, unknown>;
   marker: string;
+  /** Set only when the user changed the editable text on the card; `args` then already carries finalText. */
+  draftText?: string;
+  finalText?: string;
   status: ExternalActionStatus;
   receipt?: ConnectorReceipt;
   error?: string;
@@ -43,6 +48,8 @@ export const RECONCILE_SETTLE_MS = 60_000;
 const DEFINITE: ReadonlySet<ConnectorErrorKind> = new Set(['needs_reauth', 'forbidden', 'not_found', 'invalid', 'rate_limited']);
 const NOT_PREPARED = '连接器没有准备好，这次没有发送；请稍后再试，或在设置 → 连接里重新连接';
 const NOT_SENT = '核对后确认没有发送成功，可以让助手重新发起';
+const NOT_EDITABLE = '这个操作没有可以修改的正文，没有发送';
+const EDITED_TEXT = '修改后的正文';
 
 interface ConnectorWriteArgs {
   connectorId: string;
@@ -73,9 +80,25 @@ export class ExternalActionService {
     return this.store.get<ExternalAction>(EXTERNAL_ACTION, actionId);
   }
 
-  private assertWriteTool(connectorId: string, name: string): void {
-    const tools: readonly { name: string }[] = this.connectors.plugin(connectorId).writeTools;
-    if (!tools.some(t => t.name === name)) throw new AppError('这个连接器没有该写入操作', 409);
+  private writeTool(connectorId: string, name: string): EditableTool {
+    const tools: readonly EditableTool[] = this.connectors.plugin(connectorId).writeTools;
+    const tool = tools.find(t => t.name === name);
+    if (!tool) throw new AppError('这个连接器没有该写入操作', 409);
+    return tool;
+  }
+
+  /**
+   * The user's edit, held to the same limit as the model's draft. An edit equal to the draft is no edit, so an
+   * unchanged card stays exactly as it was before R4-09.
+   */
+  private applyEdit(tool: EditableTool, args: Record<string, unknown>, editedText: string | undefined) {
+    if (editedText === undefined) return { args };
+    const field = editableField(tool);
+    if (!field) throw new AppError(NOT_EDITABLE, 409);
+    const finalText = text(editedText, EDITED_TEXT, field.maxLength, field.minLength > 0);
+    const draftText = asString(args[field.name]);
+    if (finalText === draftText || finalText === draftText.trim()) return { args };
+    return { args: { ...args, [field.name]: finalText }, edit: { draftText, finalText } };
   }
 
   private save(action: ExternalAction, patch: Partial<ExternalAction>): ExternalAction {
@@ -90,7 +113,8 @@ export class ExternalActionService {
     const next: ActionProposal = { ...proposal, updatedAt: new Date().toISOString() };
     if (action.status === 'succeeded' && action.receipt) {
       next.status = 'confirmed';
-      next.result = { summary: `已发送：${proposal.summary}`, url: action.receipt.url };
+      const sent = action.finalText === undefined ? '已发送' : '已按你的修改发送';
+      next.result = { summary: `${sent}：${proposal.summary}`, url: action.receipt.url };
       delete next.error;
     } else if (action.status === 'failed' || action.status === 'not_sent') {
       next.status = 'failed';
@@ -106,7 +130,7 @@ export class ExternalActionService {
    * Claims the card and saves the intent in one synchronous transaction, before any await: two confirms racing,
    * or a dismiss or recall landing meanwhile, can never both get past this point.
    */
-  private claim(proposalId: string): { done: ActionProposal } | { action: ExternalAction } {
+  private claim(proposalId: string, editedText?: string): { done: ActionProposal } | { action: ExternalAction } {
     return this.store.transaction(() => {
       const proposal = this.store.get<ActionProposal>(PROPOSAL, proposalId);
       if (!proposal) throw new AppError('提议不存在', 404);
@@ -116,7 +140,7 @@ export class ExternalActionService {
         throw new AppError(`提议已处于 ${proposal.status} 状态，无法确认`, 409);
       }
       const write = writeArgs(proposal);
-      this.assertWriteTool(write.connectorId, write.tool);
+      const { args, edit } = this.applyEdit(this.writeTool(write.connectorId, write.tool), write.args, editedText);
       // A grant revoked or a connector removed after the card was shown stops the send.
       const granted = frozenConnectorGrants(this.store, proposal.botId)
         .some(g => g.connectorId === write.connectorId && g.resources.includes(write.repo));
@@ -131,23 +155,31 @@ export class ExternalActionService {
         connectorId: write.connectorId,
         tool: write.tool,
         repo: write.repo,
-        args: write.args,
+        args,
         marker: `dailybot:${actionId}`,
+        ...edit,
         status: 'sending',
         createdAt: now,
         updatedAt: now,
       };
       this.store.put(EXTERNAL_ACTION, actionId, action);
-      const sending: ActionProposal = { ...proposal, status: 'confirmed', actionId, result: { summary: SENDING }, updatedAt: now };
+      const sending: ActionProposal = {
+        ...proposal,
+        status: 'confirmed',
+        actionId,
+        ...(edit ? { edit } : {}),
+        result: { summary: SENDING },
+        updatedAt: now,
+      };
       this.store.put(PROPOSAL, proposalId, sending);
       return { action };
     });
   }
 
-  /** Confirming the card is the user's authorisation for exactly this content, sent once. */
-  async confirm(proposalId: string, requestId: string): Promise<ActionProposal> {
+  /** Confirming the card is the user's authorisation for exactly this content (with their edit, if any), sent once. */
+  async confirm(proposalId: string, requestId: string, editedText?: string): Promise<ActionProposal> {
     text(requestId, '请求标识', 160);
-    const claimed = this.claim(proposalId);
+    const claimed = this.claim(proposalId, editedText);
     if ('done' in claimed) return claimed.done;
     let action = claimed.action;
     let connection: ConnectorConnection;
