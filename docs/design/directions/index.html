@@ -94,6 +94,15 @@
     <p>打开：<a href="palette.html?palette=current">现状</a> · <a href="palette.html?palette=a">A</a> · <a href="palette.html?palette=b">B</a> · <a href="palette.html?palette=c">C</a>；加 <code>&amp;theme=dark</code> 看深色，<code>&amp;view=controls</code> 看色板、对比度表与设置控件。截图由 <code>scripts/e2e/shots-palette.mjs</code> 生成到 <code>outputs/palette-20261021/</code>。</p></div>
   <h3>聊天 · 现状 / A / B / C，浅色与深色（1280×720）</h3><figure><img src="../../../outputs/palette-20261021/board-chat.png" alt="配色对照板：聊天"></figure>
   <h3>色板、对比度与控件 · 现状 / A / B / C，浅色与深色</h3><figure><img src="../../../outputs/palette-20261021/board-controls.png" alt="配色对照板：色板与控件"></figure>
+
+  <h2>助手群聊（2026-10-22，静态稿，待你选）</h2>
+  <div class="def"><strong>问题：</strong>几个助手在同一个对话里各说各的，谁先说、谁看得到什么、花多少请求要一眼看懂。调研见 <a href="../../research/2026-10-22-group-chat.md">group-chat 调研</a>，方案见 <a href="../2026-10-22-group-chat-design.md">group-chat 设计</a>。
+    <ul><li><b>A · 主助手主持</b>（推荐）：Daily 是固定成员；你 @ 谁，谁按点名顺序回复，后面的看得到前面的；没有 @ 时只有 Daily 回答，它可以提议交给某位成员，由你确认。复用现在的交办与请求预算。</li>
+    <li><b>B · 点名接力</b>：没有主持人，只有被 @ 的成员回复；没有 @ 的消息不发出。最省请求，但没有汇总，而且要另写一套调度。</li>
+    <li><b>C · 圆桌自主发言</b>：Grok Bot 的做法，每位成员读每条消息、自己决定是否回答，成员之间可以转交，最多 2 轮。每条消息的请求数随成员数翻倍，Grok Bot 自己也在试“劝退群聊”的提示。</li></ul>
+    <p>打开：<a href="group-chat-a.html">A</a>（<a href="group-chat-a.html?panel=0&amp;state=running">成员回复中，收起群聊详情</a>）· <a href="group-chat-b.html">B</a> · <a href="group-chat-c.html">C</a>。颜色引用 <code>desktop/electron/ui/tokens.css</code>，深浅色跟随系统。截图在 <code>outputs/group-chat-20261022/</code>。</p></div>
+  <h3>1280 宽</h3><div class="row"><figure><img src="../../../outputs/group-chat-20261022/group-chat-a-1280.png" alt="方向 A 1280"><figcaption>A · 主助手主持，群聊详情打开</figcaption></figure><figure><img src="../../../outputs/group-chat-20261022/group-chat-b-1280.png" alt="方向 B 1280"><figcaption>B · 点名接力</figcaption></figure><figure><img src="../../../outputs/group-chat-20261022/group-chat-c-1280.png" alt="方向 C 1280"><figcaption>C · 圆桌自主发言</figcaption></figure></div>
+  <h3>手机 375</h3><div class="row"><figure><img src="../../../outputs/group-chat-20261022/group-chat-a-375.png" alt="方向 A 375"><figcaption>A</figcaption></figure><figure><img src="../../../outputs/group-chat-20261022/group-chat-b-375.png" alt="方向 B 375"><figcaption>B</figcaption></figure><figure><img src="../../../outputs/group-chat-20261022/group-chat-c-375.png" alt="方向 C 375"><figcaption>C</figcaption></figure></div>
 </main>
 </body>
 </html>
