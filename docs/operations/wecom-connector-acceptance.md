@@ -14,7 +14,7 @@
 | 程序 | `wecom-cli`（可在设置页填写完整路径） |
 | 资源 | `chat:<chat_id>`（机器人最近的会话）、`page:<docid>`（最近查看的在线文档/表格）、`mailbox:me` |
 
-第三方 dayuan-lite（企业微信群摘要）也做了插件，但它不能列出群，现在的授权流程无法把群授权给助手，上线只会是一个用不了的连接按钮，所以留在分支 `worktree-agent-a871c8a1918b0f433`（提交 2d4cb09），等“按名称授权”到位再合入。
+第三方 dayuan-lite（企业微信群摘要）在“按链接或 ID 授权”合入后接上，见下文「企业微信群（大渊）」。
 
 ### 工具
 
@@ -77,3 +77,55 @@
 - 写入不重发；不确定的结果不会被核对成“未发送”；会话列表在发送前重新读取，不信任记住的 chat_id。
 - 写入只把用法错误、`AuthError` 与 853004 当作明确未发送，其余后台 errcode（含 -1）都是结果不确定（独立审阅后收紧）。
 - 名称、标题、子表字段裁剪到 `WECOM_FIELD_CHARACTERS`，邮件一次最多 `WECOM_MAIL_READ_LIMIT` 封，子表最多 `CONNECTOR_LIST_LIMIT` 个且只保留 `sheet_id`/`title`/`range`。
+
+## 企业微信群（大渊）
+
+日期：2026-10-23。第三方 [dayuan-lite](https://github.com/lighters/dayuan-lite)（与腾讯、企业微信、WorkBuddy 无隶属关系，接口不是公开承诺稳定的 API）。**没有真实账号；本机虽装有 `dayuan`，验收中没有运行它，全部证据来自假程序 `tests/fixtures/wecom/fake-dayuan.mjs`。**
+
+| 项 | 值 |
+| --- | --- |
+| id | `wecom-dayuan` |
+| 程序 | `dayuan serve`（stdio MCP；可在设置页填 `dayuan` 的完整路径） |
+| 状态变量 | `DAYUAN_STATE_DIR` → `<数据目录>/connector-state/wecom-dayuan/` |
+| 资源 | `chat:<群名>`：大渊没有群 id，精确群名就是 id |
+| 写入 | 无 |
+
+### 授权：粘贴群名
+
+- 大渊不能列出群，`listResources` 返回空列表（不运行程序）。选择框里粘贴精确群名（或 `chat:<群名>`），点“加入列表”。
+- `checkResource` 用一次只读的群搜索（MCP `dayuan_read_start`，`operation: search_groups`，`query` 为群名，`limit` 1，等待 `DAYUAN_WAIT_SECONDS`）证明能找到：完成的摘要里必须出现这个群名，且没有“没有找到 / 未找到 / 不存在 / 没有权限 / 无法访问”等说法，才返回 `chat:<群名>`。
+- request_id 按“群名 + 当天日期”固定（`grp-<哈希>-<YYYYMMDD>`）：保存授权时框架再检查一次，续的是同一个远端搜索，不会重复提交；搜索还没完成时返回可读的“请过半分钟再点一次”，而不是拒绝。
+- 链接（`http(s):`）、空名、超过 `DAYUAN_TEXT_CHARACTERS` 字或带控制字符的输入不运行程序，直接“访问不到”。
+- **这是大渊能给的最好证明，不是严格证明**：摘要是远端生成的文字。同名或名字互相包含的群（例如“项目讨论群”与“项目讨论群（二期）”）无法从摘要里可靠区分，所以没有做“歧义 → 要求填 id”（大渊没有 id 可填）；读取时由大渊自己解析群名，它的说明是“同名或歧义返回候选”，候选会出现在返回的摘要里。
+
+### 工具
+
+| 工具 | 读/写 | MCP 调用 | 说明 |
+| --- | --- | --- | --- |
+| `dayuan_read_chat` | 读 | `dayuan_read_start`（`read_chat`） | `since`/`until` 成对带时区，`limit` ≤ `CONNECTOR_LIST_LIMIT` |
+| `dayuan_search_chat` | 读 | `dayuan_read_start`（`search_messages`） | `query` ≤ `DAYUAN_TEXT_CHARACTERS` |
+| `dayuan_chat_result` | 读 | `dayuan_read_result` | 只接受带本群哈希前缀的 request_id |
+
+说明与结果都写明“远端摘要，不保证逐字原文”；结果带 `verbatim: false` 和固定的限制说明，不转发上游自带的文字；错误只给经过 `^[A-Z0-9_]{1,80}$` 校验的错误码。
+
+### 验证
+
+| 命令 | 结果 |
+| --- | --- |
+| `vitest run tests/connector-wecom-dayuan.test.ts`（13） | 通过 |
+| `vitest run tests/connector-wecom-dayuan-integration.test.ts`（2：未登录安装被拒并给出扫码命令；粘贴群名检查、找不到的群被拒、保存授权、模型读取得到摘要） | 通过 |
+| `vitest run tests/connector-*.test.ts`、navigation、instruction-truth（21 个文件） | 通过 |
+| `tsc --noEmit`、`pnpm check --style-only`、构建 | 通过 |
+| `e2e-ia.mjs`、`e2e-sweep.mjs`（隔离宿主 4402，`DAILYBOT_E2E_BASE`） | 通过（ia `ok: true`，sweep 无横向滚动、无过小文字、无控制台错误） |
+
+截图在 `outputs/wecom-dayuan-20261023/`：设置里的连接行、助手详情 → 工作应用 → 选择群（空列表、找不到时的原因、加入后勾选、保存后的授权行），1280 与 375。
+
+1. 有没有两个控件去同一个地方：没有。设置一行一个“连接 / 断开 / 重新填写”，助手详情一行一个“选择群”。
+2. 控件名字和它打开的东西是否一致：按钮一致；但选择框里有三处通用文案对大渊不贴切（共享 web 文件，本任务不改）：空列表写“令牌能访问的群为空”（大渊没有令牌，也不是没有群）；输入框占位写“粘贴链接或 ID”（大渊要的是群名）；保存后的授权行写“可读写 1 个群：chat:项目讨论群”（大渊只读，且显示的是 id 而不是名字）。
+3. 同一屏是否有两套样式：没有，沿用通用选择框。
+
+### 已知限制
+
+- 扫码登录仍要在终端完成：`DAYUAN_STATE_DIR="<数据目录>/connector-state/wecom-dayuan" dayuan login --open --wait 300`（待办 R2-18）。
+- `verify` 只读本地 `dayuan_status`（有没有保存的登录），不代表远端仍接受；远端失效会在检查或读取时报“需要重新连接”。
+- Pi 重放读工具会用新的随机 request_id 再提交一次只读查询（多一次远端请求，不写入）。
