@@ -21,8 +21,8 @@ import {
   recentSessions,
   resourceId,
   WECOM_FIELD_CHARACTERS,
-  WECOM_TIME,
   wecomDataNote,
+  wecomTime,
 } from './shared.js';
 
 /** The CLI's documented caps: 10 search keywords (OR), and mails read per call kept small for the context. */
@@ -35,8 +35,7 @@ const DATA_NOTE = wecomDataNote('名称、标题和链接');
 
 const PAGE = Type.String({ description: '已授权的在线文档或表格，格式 page:<docid>' });
 const MAILBOX = Type.String({ description: '已授权的邮箱，固定为 mailbox:me' });
-const TIME = (label: string) =>
-  Type.Optional(Type.String({ pattern: WECOM_TIME.source, description: `${label}，格式 YYYY-MM-DD HH:mm:ss（企业微信服务器时间）` }));
+const TIME = (label: string) => wecomTime(label, '（企业微信服务器时间）');
 const FIELD = (description: string) => Type.Optional(Type.String({ minLength: 1, maxLength: WECOM_FIELD_CHARACTERS, description }));
 
 function person(value: unknown): string {

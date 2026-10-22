@@ -11,7 +11,7 @@ import {
   type ConnectorReadTool,
   type ConnectorResource,
 } from '../../framework/contract.js';
-import { field, readCli, WECOM_FIELD_CHARACTERS, WECOM_TIME, wecomDataNote } from './shared.js';
+import { field, readCli, WECOM_FIELD_CHARACTERS, WECOM_TIME, wecomDataNote, wecomTime } from './shared.js';
 
 /**
  * Account-wide data is granted per area, so an assistant can have the calendar without the directory. Commands and
@@ -48,10 +48,7 @@ const LATIN_ONLY = /^[A-Za-z]+$/u;
 const DATA_NOTE = wecomDataNote('名称和标题');
 
 const ACCOUNT = (area: Area) => Type.String({ description: `已授权的范围，固定为 ${WECOM_ACCOUNT_RESOURCES[area].id}` });
-const TIME = (label: string) => Type.Optional(Type.String({
-  pattern: WECOM_TIME.source,
-  description: `${label}，格式 YYYY-MM-DD HH:mm:ss，与另一端成对给出，跨度不超过 ${WECOM_WINDOW_DAYS} 天`,
-}));
+const TIME = (label: string) => wecomTime(label, `，与另一端成对给出，跨度不超过 ${WECOM_WINDOW_DAYS} 天`);
 const IDS = (description: string) => Type.Array(Type.String({ minLength: 1, maxLength: WECOM_FIELD_CHARACTERS }), {
   minItems: 1,
   maxItems: WECOM_DETAIL_IDS,
