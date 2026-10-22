@@ -593,6 +593,7 @@ outputs/permissions-20261022/*
 !outputs/permissions-20261022/permissions-desktop-dark.png
 !outputs/permissions-20261022/permissions-desktop-dark-end.png
 !outputs/permissions-20261022/permissions-revoked-desktop.png
+!outputs/permissions-20261022/permissions-confirm-desktop.png
 !outputs/permissions-20261022/permissions-revoked-details-desktop.png
 !outputs/permissions-20261022/ia-e2e.json
 !outputs/permissions-20261022/ia-权限-desktop.png

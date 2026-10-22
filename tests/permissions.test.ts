@@ -61,9 +61,15 @@ test('lists each active assistant\'s grants from the existing records, main firs
   });
   expect(result.computer).toEqual({ execution: 'ask', local: true });
   // The page shows what the API returned, nothing it could not revoke.
-  const html = renderToStaticMarkup(createElement(PermissionsView, { overview: result, busy: undefined, error: '', onRevoke() {} }));
+  const html = renderToStaticMarkup(createElement(PermissionsView, {
+    overview: result, busy: undefined, status: '已撤销：Daily 的读取公开网页与联网搜索', error: '', onRevoke() {},
+  }));
   expect(html).toContain('没有授予任何权限');
   expect(html).toContain('Demo：acme/widgets');
+  // Same words as 助手详情 → 连接 (可读写 for a connector that can send, 可读取 for a read-only one).
+  expect(html).toContain('仓库 · 可读写，发送前先确认');
+  expect(html).toMatch(/role="status" aria-live="polite"[^>]*>已撤销：Daily 的读取公开网页与联网搜索</u);
+  expect(html).toContain('连接器与电脑的撤销立即生效');
   expect(html).toContain('aria-label="撤销写作助手的技能“周报”"');
   expect(html).not.toContain('旧助手');
 });

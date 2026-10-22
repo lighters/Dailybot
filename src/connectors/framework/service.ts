@@ -51,6 +51,8 @@ export interface ConnectorGrantView {
   connectorId: string;
   name: string;
   resourceLabel: string;
+  /** False for a read-only connector (no write tools): the pages then say 可读取 rather than 可读写. */
+  writable: boolean;
   status: 'connected' | 'needs_reauth';
   resources: string[];
 }
@@ -81,6 +83,7 @@ export interface ConnectorCatalogEntry {
   tokenUrl: string;
   scopesHint: string;
   resourceLabel: string;
+  writable: boolean;
   install?: Pick<ConnectorInstall, 'account' | 'status' | 'installedAt'>;
 }
 
@@ -186,7 +189,7 @@ export class ConnectorService {
   }
 
   catalog(): ConnectorCatalogEntry[] {
-    return [...this.plugins.values()].map(({ manifest }) => {
+    return [...this.plugins.values()].map(({ manifest, writeTools }) => {
       const install = this.installed(manifest.id);
       return {
         id: manifest.id,
@@ -196,6 +199,7 @@ export class ConnectorService {
         tokenUrl: manifest.auth.tokenUrl,
         scopesHint: manifest.auth.scopesHint,
         resourceLabel: manifest.resource.label,
+        writable: writeTools.length > 0,
         ...(install ? { install: { account: install.account, status: install.status, installedAt: install.installedAt } } : {}),
       };
     });
@@ -457,7 +461,10 @@ export class ConnectorService {
       const install = this.installed(grant.connectorId);
       if (!plugin || !install || !grant.resources.length) return [];
       const { name, resource } = plugin.manifest;
-      return [{ connectorId: grant.connectorId, name, resourceLabel: resource.label, status: install.status, resources: grant.resources }];
+      const writable = plugin.writeTools.length > 0;
+      return [{
+        connectorId: grant.connectorId, name, resourceLabel: resource.label, writable, status: install.status, resources: grant.resources,
+      }];
     });
   }
 
@@ -520,8 +527,11 @@ export class ConnectorService {
         this.checking.delete(id);
       }
     }
-    // Checked after the await and right before the write, so nothing can change the grant in between.
-    if (expected && !sameSet(expected, this.grant(botId, id))) throw new AppError(STALE_GRANT, 409);
+    // Checked after the await and right before the write, so nothing can change the grant in between. A resource
+    // revoked while this save was checking would otherwise come back without ever being checked.
+    const current = this.grant(botId, id);
+    const unchecked = wanted.some(resource => before.has(resource) && !current.includes(resource));
+    if (unchecked || (expected && !sameSet(expected, current))) throw new AppError(STALE_GRANT, 409);
     const grant: ConnectorGrant = { botId, connectorId: id, resources: wanted, updatedAt: new Date().toISOString() };
     this.store.put(CONNECTOR_GRANT, grantId(botId, id), grant);
     return wanted;

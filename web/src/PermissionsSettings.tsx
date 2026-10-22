@@ -1,45 +1,67 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { BotPermissions, PermissionOverview } from '../../src/bots/permissions';
-import { api } from './api';
+import type { ConnectorGrantView } from '../../src/connectors/framework/service';
+import { api, ApiError } from './api';
+import { grantVerb } from './BotConnectors';
 import { MODE_LABELS } from './ComputerSettings';
+import { ConfirmDialog } from './ConfirmDialog';
 
 // Overview and revoke only: granting stays in 助手详情 → 能力 and 设置 → 电脑 (Design.md 入口清单, 设置分区).
 const INTRO = '这里列出每个助手现在能做什么。要授予新的权限，在助手详情 → 能力里打开。';
-const EFFECT = '撤销后立即生效：助手详情随之更新，下一次任务不再带上这一项。';
+const EFFECT = '连接器与电脑的撤销立即生效，正在进行的任务也不能再用；读网页与技能从下一次任务起不再带上。';
 const WEB_TITLE = '读取公开网页与联网搜索';
 const COMPUTER_TITLE = '在这台电脑上执行命令';
+const COMPUTER_GROUP = 'computer';
 
 export type Revoke =
   | { kind: 'web'; bot: BotPermissions }
-  | { kind: 'connector'; bot: BotPermissions; connectorId: string; resource: string }
-  | { kind: 'skill'; bot: BotPermissions; skillId: string }
+  | { kind: 'connector'; bot: BotPermissions; connector: ConnectorGrantView; resource: string }
+  | { kind: 'skill'; bot: BotPermissions; skillId: string; name: string }
   | { kind: 'computer' };
 
-/** One key per item, so only the row being revoked is disabled while its request runs. */
+/** Names the row being revoked, so that row can say 正在撤销… while every revoke waits for it to finish. */
 export function revokeKey(item: Revoke): string {
-  if (item.kind === 'computer') return 'computer';
+  if (item.kind === 'computer') return COMPUTER_GROUP;
   if (item.kind === 'web') return `${item.bot.botId}:web`;
   if (item.kind === 'skill') return `${item.bot.botId}:skill:${item.skillId}`;
-  return `${item.bot.botId}:${item.connectorId}:${item.resource}`;
+  return `${item.bot.botId}:${item.connector.connectorId}:${item.resource}`;
 }
+
+/** "Daily 的技能“周报”" for text on screen; the button's spoken name runs it together (gap ''). */
+function describe(item: Revoke, gap = ' '): string {
+  if (item.kind === 'computer') return COMPUTER_TITLE;
+  const owner = `${item.bot.name}${gap}的`;
+  if (item.kind === 'web') return `${owner}${WEB_TITLE}`;
+  if (item.kind === 'skill') return `${owner}技能“${item.name}”`;
+  return `${owner}${item.connector.name}${item.connector.resourceLabel}“${item.resource}”`;
+}
+
+const confirmable = (item: Revoke) => item.kind === 'connector' || item.kind === 'computer';
+const groupOf = (item: Revoke) => (item.kind === 'computer' ? COMPUTER_GROUP : item.bot.botId);
 
 type RowProps = {
   title: string;
   note: string;
-  label: string;
   action: string;
   item: Revoke;
   busy?: string;
   onRevoke: (item: Revoke) => void;
 };
 
-function Row({ title, note, label, action, item, busy, onRevoke }: RowProps) {
+function Row({ title, note, action, item, busy, onRevoke }: RowProps) {
+  const key = revokeKey(item);
   return (
     <div className="settings-row">
       <div className="settings-row-text"><strong>{title}</strong><small>{note}</small></div>
       <div className="settings-row-control">
-        <button className="settings-button" aria-label={label} disabled={busy !== undefined} onClick={() => onRevoke(item)}>
-          {busy === revokeKey(item) ? '正在撤销…' : action}
+        <button
+          className="settings-button"
+          data-revoke={key}
+          aria-label={`${action}${describe(item, '')}`}
+          disabled={busy !== undefined}
+          onClick={() => onRevoke(item)}
+        >
+          {busy === key ? `正在${action}…` : action}
         </button>
       </div>
     </div>
@@ -50,19 +72,11 @@ function BotGroup({ bot, busy, onRevoke }: { bot: BotPermissions; busy?: string;
   const resources = bot.connectors.flatMap(connector => connector.resources.map(resource => ({ connector, resource })));
   const empty = !bot.web.on && !resources.length && !bot.skills.items.length;
   return (
-    <section className="settings-group">
-      <h3>{bot.name}</h3>
+    <section className="settings-group" data-group={bot.botId}>
+      <h3 tabIndex={-1}>{bot.name}</h3>
       <div className="settings-card">
         {bot.web.on && (
-          <Row
-            title={WEB_TITLE}
-            note="只读，不登录任何网站"
-            label={`撤销${bot.name}的${WEB_TITLE}`}
-            action="撤销"
-            item={{ kind: 'web', bot }}
-            busy={busy}
-            onRevoke={onRevoke}
-          />
+          <Row title={WEB_TITLE} note="只读，不登录任何网站" action="撤销" item={{ kind: 'web', bot }} busy={busy} onRevoke={onRevoke}/>
         )}
         {resources.map(({ connector, resource }) => (
           <Row
@@ -70,10 +84,9 @@ function BotGroup({ bot, busy, onRevoke }: { bot: BotPermissions; busy?: string;
             title={`${connector.name}：${resource}`}
             note={connector.status === 'needs_reauth'
               ? `${connector.resourceLabel} · 令牌已失效，撤销仍会生效`
-              : `${connector.resourceLabel} · 可读取，发送前先确认`}
-            label={`撤销${bot.name}的${connector.name}${connector.resourceLabel}“${resource}”`}
+              : `${connector.resourceLabel} · ${grantVerb(connector.writable)}${connector.writable ? '，发送前先确认' : ''}`}
             action="撤销"
-            item={{ kind: 'connector', bot, connectorId: connector.connectorId, resource }}
+            item={{ kind: 'connector', bot, connector, resource }}
             busy={busy}
             onRevoke={onRevoke}
           />
@@ -83,9 +96,8 @@ function BotGroup({ bot, busy, onRevoke }: { bot: BotPermissions; busy?: string;
             key={skill.skillId}
             title={`技能：${skill.name}`}
             note="按这项做法工作"
-            label={`撤销${bot.name}的技能“${skill.name}”`}
             action="撤销"
-            item={{ kind: 'skill', bot, skillId: skill.skillId }}
+            item={{ kind: 'skill', bot, skillId: skill.skillId, name: skill.name }}
             busy={busy}
             onRevoke={onRevoke}
           />
@@ -96,23 +108,30 @@ function BotGroup({ bot, busy, onRevoke }: { bot: BotPermissions; busy?: string;
   );
 }
 
-type PermissionsViewProps = { overview: PermissionOverview; busy?: string; error: string; onRevoke: (item: Revoke) => void };
+type PermissionsViewProps = {
+  overview: PermissionOverview;
+  busy?: string;
+  /** The last revoke's outcome, read out politely; it stays on screen until the next one. */
+  status: string;
+  error: string;
+  onRevoke: (item: Revoke) => void;
+};
 
-export function PermissionsView({ overview, busy, error, onRevoke }: PermissionsViewProps) {
+export function PermissionsView({ overview, busy, status, error, onRevoke }: PermissionsViewProps) {
   const { execution, local } = overview.computer;
   return (
     <>
       <p className="settings-note">{INTRO}{EFFECT}</p>
+      <p className={status ? 'settings-note' : 'visually-hidden'} role="status" aria-live="polite">{status}</p>
       {error && <p className="error" role="alert">{error}</p>}
       {overview.bots.map(bot => <BotGroup key={bot.botId} bot={bot} busy={busy} onRevoke={onRevoke}/>)}
-      <section className="settings-group">
-        <h3>这台电脑</h3>
+      <section className="settings-group" data-group={COMPUTER_GROUP}>
+        <h3 tabIndex={-1}>这台电脑</h3>
         <div className="settings-card">
           {execution !== 'off' && local ? (
             <Row
               title={COMPUTER_TITLE}
               note={`${MODE_LABELS[execution]} · 对所有助手生效`}
-              label={`关闭${COMPUTER_TITLE}`}
               action="关闭"
               item={{ kind: 'computer' }}
               busy={busy}
@@ -143,16 +162,38 @@ function send(item: Revoke): Promise<unknown> {
     const skillIds = bot.skills.items.map(skill => skill.skillId).filter(id => id !== item.skillId);
     return api(`/api/bots/${bot.botId}/skills`, { skillIds, expectedRevision: bot.skills.revision }, 'PUT');
   }
-  const expected = bot.connectors.find(connector => connector.connectorId === item.connectorId)?.resources ?? [];
+  const expected = item.connector.resources;
   const resources = expected.filter(resource => resource !== item.resource);
-  return api(`/api/bots/${bot.botId}/connectors/${item.connectorId}`, { resources, expected }, 'PUT');
+  return api(`/api/bots/${bot.botId}/connectors/${item.connector.connectorId}`, { resources, expected }, 'PUT');
+}
+
+// Connector and computer revokes reach running work at once, so they ask first and say how to grant again.
+function confirmText(item: Revoke): { title: string; points: string[]; action: string } {
+  if (item.kind === 'computer') {
+    return {
+      title: '关闭在这台电脑上执行命令？',
+      points: ['所有助手都不能再在这台电脑上运行命令，正在等待确认的命令也不会执行。', '要重新开启，在设置 → 电脑里修改执行方式。'],
+      action: '关闭',
+    };
+  }
+  return {
+    title: `撤销${describe(item)}？`,
+    points: ['立即生效：正在进行和以后的任务都不能再读取或向它发送。', '要再次授权，在助手详情 → 能力 → 连接里选择。'],
+    action: '撤销',
+  };
 }
 
 /** Settings → 权限. No props: it reads /api/permissions and revokes through each grant's own endpoint. */
 export function PermissionsSettings() {
   const [overview, setOverview] = useState<PermissionOverview>();
   const [busy, setBusy] = useState<string>();
+  const [status, setStatus] = useState('');
   const [error, setError] = useState('');
+  const [confirming, setConfirming] = useState<Revoke>();
+  const [confirmError, setConfirmError] = useState('');
+  const root = useRef<HTMLDivElement>(null);
+  // Where focus goes once the revoked row is gone: the row that took its place, else its group's heading.
+  const focusNext = useRef<{ group: string; index: number } | undefined>(undefined);
   const load = useCallback(async () => {
     try {
       setOverview(await api<PermissionOverview>('/api/permissions', undefined, 'GET'));
@@ -163,17 +204,67 @@ export function PermissionsSettings() {
   useEffect(() => {
     void load();
   }, [load]);
-  const onRevoke = async (item: Revoke) => {
-    setBusy(revokeKey(item));
+  useEffect(() => {
+    const target = focusNext.current;
+    const group = target && root.current?.querySelector<HTMLElement>(`[data-group="${target.group}"]`);
+    if (!target || !group) return;
+    focusNext.current = undefined;
+    const rows = group.querySelectorAll<HTMLButtonElement>('button[data-revoke]');
+    (rows[target.index] ?? rows[target.index - 1] ?? group.querySelector<HTMLElement>('h3'))?.focus();
+  }, [overview]);
+
+  const run = async (item: Revoke) => {
+    const key = revokeKey(item);
+    const group = groupOf(item);
+    const rows = [...(root.current?.querySelectorAll<HTMLButtonElement>(`[data-group="${group}"] button[data-revoke]`) ?? [])];
+    setBusy(key);
     setError('');
+    setConfirmError('');
     try {
       await send(item);
+      setStatus(`${item.kind === 'computer' ? '已关闭' : '已撤销'}：${describe(item)}`);
+      setConfirming(undefined);
+      focusNext.current = { group, index: Math.max(0, rows.findIndex(row => row.dataset.revoke === key)) };
     } catch (e) {
-      setError(e instanceof Error ? e.message : '撤销失败，请重试');
+      const message = e instanceof Error ? e.message : '撤销失败，请重试';
+      // A 409 means the page was stale: the dialog closes and the page shows the reason over the fresh overview.
+      const stale = e instanceof ApiError && e.status === 409;
+      if (confirmable(item) && !stale) {
+        setConfirmError(message);
+      } else {
+        setConfirming(undefined);
+        setError(message);
+      }
     }
     await load();
     setBusy(undefined);
   };
+  const onRevoke = (item: Revoke) => {
+    if (confirmable(item)) {
+      setConfirmError('');
+      setConfirming(item);
+    } else {
+      void run(item);
+    }
+  };
+
   if (!overview) return <p className="settings-note" role="status">{error || '正在读取权限…'}</p>;
-  return <PermissionsView overview={overview} busy={busy} error={error} onRevoke={item => void onRevoke(item)}/>;
+  const ask = confirming && confirmText(confirming);
+  return (
+    <div ref={root} className="permissions-settings">
+      <PermissionsView overview={overview} busy={busy} status={status} error={error} onRevoke={onRevoke}/>
+      {confirming && ask && (
+        <ConfirmDialog
+          title={ask.title}
+          points={ask.points}
+          confirmLabel={ask.action}
+          busyLabel={`正在${ask.action}…`}
+          busy={busy !== undefined}
+          error={confirmError}
+          onConfirm={() => void run(confirming)}
+          onCancel={() => setConfirming(undefined)}
+        />
+      )}
+    </div>
+  );
 }

@@ -61,12 +61,14 @@ describe('settings sections are one list', () => {
       overview: {
         bots: [{
           botId: 'main', name: 'Daily', isMain: true, web: { on: true, revision: 2 },
-          connectors: [{ connectorId: 'demo', name: 'Demo', resourceLabel: '仓库', status: 'connected', resources: ['acme/widgets'] }],
+          connectors: [{
+            connectorId: 'demo', name: 'Demo', resourceLabel: '仓库', writable: true, status: 'connected', resources: ['acme/widgets'],
+          }],
           skills: { revision: 1, items: [{ skillId: 's1', name: '周报' }] },
         }],
         computer: { execution: 'ask', local: true },
       },
-      busy: undefined, error: '', onRevoke: noop,
+      busy: undefined, status: '', error: '', onRevoke: noop,
     }));
     const labels = buttons(html).map(button => text(button));
     expect(labels).toEqual(['撤销', '撤销', '撤销', '关闭']);

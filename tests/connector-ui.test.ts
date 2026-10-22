@@ -9,7 +9,7 @@ import { ProposalCard } from '../web/src/ProposalCard';
 import { settingsSectionFromHash } from '../web/src/settings-hash';
 
 const github: ConnectorCatalogEntry = {
-  id: 'github', name: 'GitHub', description: '代码仓库', resourceLabel: '仓库',
+  id: 'github', name: 'GitHub', description: '代码仓库', resourceLabel: '仓库', writable: true,
   fields: [{ key: 'token', label: '个人访问令牌', sensitive: true, required: true }],
   tokenUrl: 'https://github.com/settings/personal-access-tokens/new', scopesHint: 'Issues 读写',
 };
@@ -57,6 +57,7 @@ describe('bot connector grants', () => {
     expect(grantLine(github, [])).toBe('未连接');
     expect(grantLine(connected, [])).toBe('未授权任何仓库');
     expect(grantLine(connected, ['acme/widgets', 'acme/gears'])).toBe('可读写 2 个仓库：acme/widgets、acme/gears');
+    expect(grantLine({ ...connected, writable: false }, ['INBOX'])).toBe('可读取 1 个仓库：INBOX');
   });
 
   it('lets the picker take a pasted link or id, inside the same picker', () => {

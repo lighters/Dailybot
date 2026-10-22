@@ -1,4 +1,4 @@
-import type { ReactElement } from 'react';
+import { useEffect, useRef, type ReactElement } from 'react';
 import { ComputerSettings } from './ComputerSettings';
 import { GeneralSettings } from './GeneralSettings';
 import { Icon, type IconName } from './icons';
@@ -30,10 +30,15 @@ type SettingsDialogProps = { section: SettingsSectionId; onSection: (id: Setting
 export function SettingsDialog({ section, onSection, onClose }: SettingsDialogProps) {
   const current = SETTINGS_SECTIONS.find(item => item.id === section) ?? SETTINGS_SECTIONS[0];
   const modal = useModal(onClose);
+  const nav = useRef<HTMLElement>(null);
+  // On a phone the sections are one row of pills that scrolls sideways; keep the open one in view.
+  useEffect(() => {
+    nav.current?.querySelector('[aria-current="page"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [current.id]);
   return (
     <div className="modal-backdrop settings-backdrop">
       <section ref={modal} className="settings-dialog" role="dialog" aria-modal="true" aria-labelledby="settings-section-title">
-        <nav className="settings-nav" aria-label="设置分区">
+        <nav ref={nav} className="settings-nav" aria-label="设置分区">
           <p className="settings-nav-title">设置</p>
           {SETTINGS_SECTIONS.map(item => (
             <button

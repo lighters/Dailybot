@@ -1233,6 +1233,8 @@ details.task-steps-timeline[open]>.task-steps-summary{margin-bottom:4px}
 .settings-nav button svg{width:17px;height:17px}
 .settings-nav button[aria-current="page"]{background:var(--surface-3);color:var(--text)}
 .settings-pane{flex:1;min-width:0;overflow:auto;padding:20px 28px 28px;display:flex;flex-direction:column;gap:var(--space-5)}
+/* Settings → 权限 wraps its groups only to find rows for focus; they stay direct items of the pane's column. */
+.permissions-settings{display:contents}
 .settings-pane-header{display:flex;align-items:center;justify-content:space-between}
 .settings-pane-header h2{margin:0;font-size:22px;font-weight:600}
 .settings-close{width:var(--control-m);height:var(--control-m);border-radius:var(--radius-circle);display:grid;place-items:center}

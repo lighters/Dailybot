@@ -116,7 +116,14 @@ for (const [name, viewport] of VIEWPORTS) {
   if (grantControls) fail(name, 'permissions-has-no-grant-control', grantControls);
   const actions = (await page.locator('.settings-pane button:not(.settings-close)').allInnerTexts()).map(t => t.trim());
   if (actions.some(t => t !== '撤销' && t !== '关闭')) fail(name, 'permissions-only-revokes', actions);
-  run.permissions = { navLabels, actions };
+  // The open section's pill is fully on screen, also in the phone's sideways-scrolling row.
+  const pill = await page.locator('.settings-nav [aria-current="page"]').evaluate(el => {
+    const box = el.getBoundingClientRect();
+    const row = el.parentElement.getBoundingClientRect();
+    return { left: box.left, right: box.right, rowLeft: Math.max(0, row.left), rowRight: Math.min(innerWidth, row.right) };
+  });
+  if (pill.left < pill.rowLeft - 1 || pill.right > pill.rowRight + 1) fail(name, 'open-section-in-view', pill);
+  run.permissions = { navLabels, actions, pill };
   await page.screenshot({ path: join(outDir, `ia-权限-${name}.png`) });
   await page.locator('.settings-close').click();
 

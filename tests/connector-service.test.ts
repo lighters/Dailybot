@@ -76,13 +76,30 @@ describe('connector service', () => {
     expect(await service.setGrant('bot-1', 'demo', ['acme/gears'], ['acme/gears', 'acme/widgets'])).toEqual(['acme/gears']);
   });
 
+  it('refuses a save whose unchecked resources a concurrent revoke removed while it was checking', async () => {
+    const service = open();
+    await service.install('demo', { token: TOKEN });
+    await service.setGrant('bot-1', 'demo', ['acme/widgets']);
+    let release = () => {};
+    const gate = new Promise<void>(resolve => { release = resolve; });
+    const slow: ConnectorFetch = async (input, init) => {
+      if (new URL(input).pathname === '/user/repos') await gate;
+      return demoFetch()(input, init);
+    };
+    const checking = open(slow).setGrant('bot-1', 'demo', ['acme/widgets', 'acme/gears']);
+    expect(await service.setGrant('bot-1', 'demo', [])).toEqual([]);
+    release();
+    await expect(checking).rejects.toMatchObject({ statusCode: 409 });
+    expect(service.grant('bot-1', 'demo')).toEqual([]);
+  });
+
   it('lists one Bot\'s grants with the connector name and state, leaving out empty ones', async () => {
     const service = open();
     await service.install('demo', { token: TOKEN });
     await service.setGrant('bot-1', 'demo', ['acme/widgets']);
     await service.setGrant('bot-2', 'demo', []);
     expect(service.grantsFor('bot-1')).toEqual([
-      { connectorId: 'demo', name: 'Demo', resourceLabel: '仓库', status: 'connected', resources: ['acme/widgets'] },
+      { connectorId: 'demo', name: 'Demo', resourceLabel: '仓库', writable: true, status: 'connected', resources: ['acme/widgets'] },
     ]);
     expect(service.grantsFor('bot-2')).toEqual([]);
   });

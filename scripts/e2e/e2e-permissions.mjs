@@ -59,11 +59,33 @@ await openPermissions(page);
 const revoke = page.getByRole('button', { name: 'Daily的GitHub仓库“acme/handbook”', exact: false });
 if ((await revoke.count()) !== 1) fail('revoke', 'one-revoke-per-item', await revoke.count());
 await revoke.click();
+// A connector revoke reaches running work at once, so it asks first: focus on 取消, says how to grant again.
+const dialog = page.locator('[role="alertdialog"]');
+await dialog.waitFor();
+const asked = { text: await dialog.innerText(), focused: await page.evaluate(() => document.activeElement?.textContent) };
+if (asked.focused !== '取消' || !asked.text.includes('助手详情 → 能力 → 连接')) fail('revoke', 'connector-revoke-asks-first', asked);
+await page.screenshot({ path: join(outDir, 'permissions-confirm-desktop.png') });
+await dialog.getByRole('button', { name: '撤销' }).click();
 await page.waitForFunction(() =>
   ![...document.querySelectorAll('.settings-pane strong')].some(el => el.textContent === 'GitHub：acme/handbook'));
 const alerts = await page.locator('.settings-pane [role="alert"]').allInnerTexts();
 if (alerts.length) fail('revoke', 'revoke-without-error', alerts);
+// Focus moves to the row that took the revoked one's place, and the outcome is announced politely.
+const after = async () => page.evaluate(() => ({
+  focused: document.activeElement?.getAttribute('aria-label') ?? document.activeElement?.textContent,
+  status: document.querySelector('.settings-pane [role="status"]')?.textContent,
+}));
+const connectorDone = await after();
+if (connectorDone.focused !== '撤销Daily的技能“项目周报”' || !connectorDone.status?.startsWith('已撤销：Daily 的GitHub')) {
+  fail('revoke', 'focus-next-and-announce', connectorDone);
+}
 await page.screenshot({ path: join(outDir, 'permissions-revoked-desktop.png') });
+// Web reading is frozen per task, so it is revoked at once without asking, and says so.
+await page.getByRole('button', { name: '撤销Daily的读取公开网页与联网搜索' }).click();
+await page.waitForFunction(() => document.querySelector('.settings-pane [role="status"]')?.textContent?.includes('读取公开网页'));
+const webDone = await after();
+if (await dialog.count() || webDone.focused !== '撤销Daily的GitHub仓库“acme/widgets”') fail('revoke', 'web-revoke-immediate', webDone);
+report.focus = { asked, connectorDone, webDone };
 const api = await page.evaluate(async id => (await (await fetch(`/api/bots/${id}/connectors/github`)).json()).resources, seed.main);
 if (JSON.stringify(api) !== JSON.stringify(['acme/widgets'])) fail('revoke', 'grant-narrowed', api);
 await page.locator('.settings-close').click();
