@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
 import { findOffsets, stepMatch } from './chat-find';
+import { composing } from '../../src/contracts/shortcuts';
 import { Icon } from './icons';
 
 const ALL_MATCHES = 'chat-find';
@@ -75,8 +76,8 @@ export function ChatFind({ container, onClose }: ChatFindProps) {
 
   const step = (direction: 1 | -1) => setCurrent(index => stepMatch(index, ranges.length, direction));
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    // Enter while a Chinese input method is composing picks a candidate; it must not jump.
-    if (event.nativeEvent.isComposing) return;
+    // Enter or Escape while a Chinese input method is composing belongs to it: it must not jump or close.
+    if (composing(event.nativeEvent)) return;
     if (event.key === 'Enter') { event.preventDefault(); step(event.shiftKey ? -1 : 1); }
     if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); onClose(); }
   };

@@ -103,6 +103,17 @@ const leftAlone = await page.evaluate(() => document.activeElement === document.
 check('focus-left-rail-stays', leftAlone, await page.evaluate(() => document.activeElement?.getAttribute('aria-label')));
 await patchHidden(false);
 await bot(page, seed.research).waitFor();
+// The same when focus left the rail for nothing: a click on a blank part of the header puts it on the page body.
+await bot(page, seed.research).focus();
+await page.mouse.click(1000, 28);
+const clickedToBody = await page.evaluate(() => document.activeElement === document.body);
+await patchHidden(true);
+await bot(page, seed.research).waitFor({ state: 'detached' });
+await page.waitForTimeout(300);
+const leftAloneAfterClick = await page.evaluate(() => document.activeElement === document.body);
+check('focus-clicked-away-stays', clickedToBody && leftAloneAfterClick, { clickedToBody, leftAloneAfterClick });
+await patchHidden(false);
+await bot(page, seed.research).waitFor();
 // Hide takes the open chat with it; the main assistant's chat takes its place.
 await bot(page, seed.research).click();
 await bot(page, seed.research).click({ button: 'right' });
@@ -193,8 +204,12 @@ await phone.page.locator('.profile-actions button', { hasText: /^归档$/u }).cl
 await phone.page.locator('[role="alertdialog"] .recall-confirm').click();
 await phone.page.waitForSelector('[aria-modal="true"]', { state: 'detached' });
 await phone.page.waitForTimeout(400);
-const phoneFocus = await phone.page.evaluate(() => document.activeElement?.id || document.activeElement?.className);
-check('phone-archive-focus-on-screen', phoneFocus === 'chat-composer', phoneFocus);
+// On a touch screen the landing is the conversation, not the composer: focusing a text field would pop the keyboard.
+const phoneFocus = await phone.page.evaluate(() => ({
+  coarse: matchMedia('(pointer: coarse)').matches,
+  target: document.activeElement?.id || document.activeElement?.className,
+}));
+check('phone-archive-focus-not-editable', phoneFocus.coarse && phoneFocus.target === 'conversation', phoneFocus);
 check('phone-errors', phone.errors.length === 0, phone.errors);
 
 await browser.close();

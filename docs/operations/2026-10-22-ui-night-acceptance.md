@@ -135,3 +135,16 @@
 | `pnpm build` 后在 4391：e2e-ia、e2e-sweep、e2e-dialog-focus、e2e-menu-keyboard、e2e-shortcuts、e2e-routine-delete、e2e-message-actions；另起宿主 e2e-avatar-menu | 全部退出码 0 |
 
 看过设置弹窗截图：打开时“通用”带焦点圈。三个问题：没有新增控件、名字、样式。
+
+## 触屏上的焦点落点（分支 fix/touch-focus-fallback）
+
+1. **触屏上不把焦点落到输入框。** 撤回消息、从“编辑助手”归档后，落点原来是聊天输入框，触屏上会弹出键盘。落点改为分两种：输入框 `data-focus-fallback="pointer"`，聊天区（`.conversation`，`tabIndex=-1`，不显示焦点框）`data-focus-fallback="touch"`；`focusBack` 按 `(pointer: coarse)` 只取其一。e2e：375 触屏下撤回（e2e-message-actions）与归档（e2e-avatar-menu），焦点在聊天区；main 构建上两项都落在输入框（失败）。桌面撤回仍落在输入框。
+2. **点空白处离开左栏也算离开。** `useFocusRescue` 在焦点离开容器而没有新目标（点了页面空白处）时也忘掉上次位置；浏览器对“正在被移除的元素”报告的离开不算，用移除完成后它是否还在页面上区分。e2e-avatar-menu 新加：聚焦头像、点顶栏空白处、之后这个头像被别处隐藏，焦点留在 body；main 构建上被拉回左栏（失败）。
+3. **聊天内查找的 Escape 也看组字**（`composing()`，原来只看 `isComposing`，漏了 keyCode 229）。
+
+| 检查 | 结果 |
+|---|---|
+| 相关单元测试 | 102 项通过 |
+| `pnpm typecheck`、`pnpm check --style-only` | 通过 |
+| main 构建（`git archive` 到临时目录）上的新 e2e 检查 | e2e-avatar-menu 两项失败（focus-clicked-away-stays、phone-archive-focus-not-editable）；e2e-message-actions 的 touch-recall-focus-not-editable 失败 |
+| `pnpm build` 后在 4391：e2e-ia、e2e-sweep、e2e-dialog-focus、e2e-menu-keyboard、e2e-message-actions（最后）；另起宿主 e2e-avatar-menu | 全部退出码 0 |
