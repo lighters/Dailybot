@@ -18,12 +18,11 @@ import type { BotRoutine } from '../src/bots/workspace.js';
 import {
   MAIL_CURSOR,
   MAIL_EVENT,
-  MAIL_POLL_INTERVAL_MS,
   MAIL_TRIGGER_MAX_MAILS,
   mailMatches,
   type MailCursorRecord,
-  type MailTrigger,
 } from '../src/routines/triggers.js';
+import { MAIL_POLL_INTERVAL_MS, type MailTrigger } from '../src/routines/mail-trigger.js';
 import { nextOccurrence, validateSchedule } from '../src/routines/schedule.js';
 import { FakeMailServer, PASSWORD, USER, type FakeMessage } from './fixtures/imap/fake-mail-server.js';
 import { LIST_LINES } from './fixtures/imap/messages.js';
@@ -189,6 +188,31 @@ describe('mail trigger · polling', () => {
     await application.waitForTask(first.taskId, WAIT_MS);
     const second = (await poll(application, routine.id))!;
     expect(second.mailSnapshot?.mails).toHaveLength(2);
+  });
+
+  it('a plan edited while its folder was read admits nothing, and the next check runs that mail once', async () => {
+    let edit: (() => void) | undefined;
+    const { application, bot, routine } = await setup({ to: '+minutes' }, {
+      testHooks: { afterMailPoll: () => { edit?.(); edit = undefined; } },
+    });
+    await poll(application, routine.id);
+    arrive(1);
+    edit = () => application.workspace.updateRoutine(bot.botId, routine.id, { name: '会议纪要（新）' }, 1);
+    expect(await poll(application, routine.id)).toBeUndefined();
+    expect(routineTasks(application, bot.botId)).toHaveLength(0);
+    expect(application.store.get<MailCursorRecord>(MAIL_CURSOR, routine.id)?.uidNext).toBe(1);
+    const task = (await poll(application, routine.id))!;
+    expect(task.routineExecution).toMatchObject({ routineName: '会议纪要（新）', revision: 2 });
+  });
+
+  it('a check that cannot reach the server is noted on the plan, which keeps running', async () => {
+    const { application, bot, routine } = await setup();
+    await poll(application, routine.id);
+    await server.close();
+    expect(await poll(application, routine.id)).toBeUndefined();
+    expect(stored(application, routine.id).paused).toBe(false);
+    const row = application.workspace.details(bot.botId).routines[0] as BotRoutine & { mailStatus?: { lastPollError?: string } };
+    expect(row.mailStatus?.lastPollError).toContain('没能检查邮箱');
   });
 
   it('polls each plan at most once per interval from the host tick', async () => {

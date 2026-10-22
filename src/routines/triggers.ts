@@ -4,32 +4,21 @@ import { ConnectorError, type MailCursor, type MailHeaders, type MailPollResult 
 import type { ConnectorService } from '../connectors/framework/service.js';
 import { MAIL_MAILBOX_CHARACTERS } from '../connectors/plugins/imap/read-tools.js';
 import type { ProductStore } from '../storage/product-store.js';
-import type { TaskService } from '../tasks/service.js';
+import type { SendOptions, TaskService } from '../tasks/service.js';
 import type { BotRoutine } from '../bots/workspace.js';
+import {
+  MAIL_POLL_INTERVAL_MS, MAIL_TRIGGER_FILTER_CHARACTERS, MAIL_TRIGGER_SOURCE, type MailTrigger,
+} from './mail-trigger.js';
 
-/** The only event source so far (R2-19): new mail in a folder granted to the plan's assistant. */
-export const MAIL_TRIGGER_SOURCE = 'imap';
-/** Not below a plan's shortest interval (5 minutes), as in Grok Bot; one poll per plan per interval. */
-export const MAIL_POLL_INTERVAL_MS = 5 * 60_000;
 /** Mails copied into one run; more in the same poll are counted in the snapshot, not dropped silently. */
 export const MAIL_TRIGGER_MAX_MAILS = 10;
 /** New mails whose headers one poll checks; a larger burst is counted as unscanned. */
-export const MAIL_TRIGGER_SCAN_LIMIT = 200;
-export const MAIL_TRIGGER_FILTER_CHARACTERS = 200;
+const MAIL_TRIGGER_SCAN_LIMIT = 200;
 /** A dry run checks this many of the folder's latest mails. */
-export const MAIL_DRY_RUN_COUNT = 20;
+const MAIL_DRY_RUN_COUNT = 20;
 
 export const MAIL_CURSOR = 'mail-trigger-cursor';
 export const MAIL_EVENT = 'mail-trigger-event';
-
-export interface MailTrigger {
-  source: typeof MAIL_TRIGGER_SOURCE;
-  mailbox: string;
-  /** An address the mail was sent to (To or Cc); `+tag` matches only that plus alias. */
-  to?: string;
-  from?: string;
-  subject?: string;
-}
 
 /** Per plan: where its folder's new mail starts, and what the last check found. */
 export interface MailCursorRecord extends MailCursor {
@@ -44,13 +33,13 @@ export interface MailCursorRecord extends MailCursor {
 }
 
 /** Recorded with the run's admission, so the same mail never starts a second run. */
-export interface MailEventRecord {
+interface MailEventRecord {
   eventId: string;
   routineId: string;
   taskId: string;
 }
 
-export interface MailDryRun {
+interface MailDryRun {
   checked: number;
   matches: Omit<MailHeaders, 'uid'>[];
 }
@@ -93,16 +82,6 @@ export function mailMatches(trigger: MailTrigger, mail: MailHeaders): boolean {
   return !(trigger.subject && !has(mail.subject, trigger.subject));
 }
 
-export function describeMailTrigger(trigger: MailTrigger): string {
-  const folder = trigger.mailbox.toUpperCase() === 'INBOX' ? '收件箱' : trigger.mailbox;
-  const filters = [
-    trigger.to && `收件人 ${trigger.to}`,
-    trigger.from && `发件人含“${trigger.from}”`,
-    trigger.subject && `主题含“${trigger.subject}”`,
-  ].filter(Boolean);
-  return `等邮件：${folder}${filters.length ? ` · ${filters.join(' · ')}` : ''}`;
-}
-
 export const mailEventId = (account: string, mailbox: string, uidValidity: number, uid: number) =>
   `${account}:${mailbox}:${uidValidity}:${uid}`;
 
@@ -136,7 +115,8 @@ export class MailTriggerService {
       if (!this.eligible(routine) || this.polling.has(routine.id)) continue;
       if (now - (this.lastPoll.get(routine.id) ?? -Infinity) < MAIL_POLL_INTERVAL_MS) continue;
       this.lastPoll.set(routine.id, now);
-      void this.poll(routine.id);
+      // A failure no check foresaw is shown on the plan and retried at the next interval, never left unhandled.
+      void this.poll(routine.id).catch(() => this.noteFailure(routine.id));
     }
   }
 
@@ -207,7 +187,7 @@ export class MailTriggerService {
       }));
     } catch (error) {
       if (error instanceof ConnectorError && error.kind === 'needs_reauth') this.pause(routine, NEEDS_RECONNECT);
-      else if (saved) this.store.put(MAIL_CURSOR, routine.id, { ...saved, lastPollError: POLL_FAILED });
+      else this.noteFailure(routine.id);
       return undefined;
     }
     this.hooks.afterMailPoll?.(routine.id);
@@ -222,7 +202,7 @@ export class MailTriggerService {
     const mails = result.mails.filter(mail => fresh.includes(mail.uid)).map(({ uid: _uid, ...mail }) => mail);
     const digest = createHash('sha256').update(eventIds.join('\n')).digest('hex').slice(0, 32);
     const now = new Date().toISOString();
-    const task = this.tasks.send(routine.botId, routine.prompt, `mail:${routine.id}:v${routine.revision}:${digest}`, {
+    const task = this.admit(routine, `mail:${routine.id}:v${routine.revision}:${digest}`, {
       guard: () => {
         if (!this.current(routine)) throw new AppError(PLAN_CHANGED, 409);
         if (eventIds.some(id => this.store.get<MailEventRecord>(MAIL_EVENT, id))) throw new AppError(ALREADY_ADMITTED, 409);
@@ -243,8 +223,30 @@ export class MailTriggerService {
         this.store.put('bot-routine', routine.id, { ...latest, lastTaskId: admitted.taskId, updatedAt: now });
       },
     });
-    this.hooks.afterMailAdmission?.(task.taskId);
+    if (task) this.hooks.afterMailAdmission?.(task.taskId);
     return task;
+  }
+
+  /**
+   * The plan changed while its folder was read, or the same mail was taken by another check: nothing is admitted
+   * and the cursor stays, so the next check reads the mail again under the plan as it is then. Any other refusal
+   * (its source result gone, say) would refuse every later mail too, so the plan stops and says why, as a due
+   * scheduled run does.
+   */
+  private admit(routine: BotRoutine, requestId: string, options: SendOptions): TaskRecord | undefined {
+    try {
+      return this.tasks.send(routine.botId, routine.prompt, requestId, options);
+    } catch (error) {
+      if (!(error instanceof AppError)) throw error;
+      if (error.message !== PLAN_CHANGED && error.message !== ALREADY_ADMITTED) this.pause(routine, error.message);
+      return undefined;
+    }
+  }
+
+  /** Only a plan that has been checked before has a cursor to carry the note; a first check simply runs again. */
+  private noteFailure(routineId: string): void {
+    const saved = this.store.get<MailCursorRecord>(MAIL_CURSOR, routineId);
+    if (saved) this.store.put(MAIL_CURSOR, routineId, { ...saved, lastPollError: POLL_FAILED });
   }
 
   private putCursor(routine: BotRoutine & { trigger: MailTrigger }, account: string, result: MailPollResult, reset: boolean) {

@@ -20,7 +20,7 @@ import { SEARCH_KEY_MAX } from '../connectors/web-search.js';
 import { RESOURCE_INPUT_CHARACTERS } from '../connectors/framework/contract.js';
 import { MAX_GRANTED_RESOURCES } from '../connectors/framework/service.js';
 import { MAIL_MAILBOX_CHARACTERS } from '../connectors/plugins/imap/read-tools.js';
-import { MAIL_TRIGGER_FILTER_CHARACTERS, MAIL_TRIGGER_SOURCE } from '../routines/triggers.js';
+import { MAIL_TRIGGER_FILTER_CHARACTERS, MAIL_TRIGGER_SOURCE } from '../routines/mail-trigger.js';
 import { permissionOverview } from '../bots/permissions.js';
 import { hostname } from 'node:os';
 import { readComputerSettings, updateComputerSettings } from '../computer/settings.js';
