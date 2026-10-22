@@ -105,6 +105,7 @@ export class DeliverableService {
   /** Called when a task finished with a reply; plan confirmations and summaries are not results. */
   record(task: TaskRecord, response: string): Deliverable | undefined {
     if (task.messageRecalledAt || task.routineResult || task.origin === 'summary' || task.origin === 'delegation' ||
+      task.origin === 'group' ||
       !isDeliverable(response)) return undefined;
     const id = deliverableId(task.taskId);
     const existing = this.get(id);

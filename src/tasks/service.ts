@@ -36,6 +36,9 @@ import type { DeliverableService } from './deliverables.js';
 import type { ProposalService } from './proposals.js';
 import { MEMORY_MAX_CHARACTERS, frozenMemory, memoryIntent } from '../contracts/memory.js';
 import { QUESTION_KIND, type UserAnswers, type UserQuestion } from '../contracts/questions.js';
+import {
+  NO_CLOSING_MARK, conversationOf, groupConversationId, type GroupMemberSnapshot, type GroupTranscriptEntry,
+} from '../contracts/group-chat.js';
 
 const CONVERSATION_HITS = 8;
 const SNIPPET_BEFORE = 60;
@@ -68,6 +71,15 @@ export interface SendOptions {
   answers?: { userAnswers: UserAnswers; display: string };
   /** 回复: the message this one is said to; its text is frozen into the task as `quote`. */
   quoteMessageId?: string;
+  /** A message to a group its host answers: kept in the group's conversation, keyed by group and request. */
+  group?: GroupSend;
+}
+
+/** What a group message freezes; `admit` runs inside the admission transaction, so its checks and reads are atomic. */
+export interface GroupSend {
+  groupId: string;
+  mentions: string[];
+  admit: () => { revision: number; members: GroupMemberSnapshot[]; transcript: GroupTranscriptEntry[] };
 }
 
 const RECALLED_PROPOSAL = '已随撤回取消';
@@ -105,7 +117,8 @@ export class TaskService {
   }
 
   send(botId: string, prompt: string, requestId: string, options: SendOptions = {}) {
-    const { guard, origin = 'chat', routineExecution, onAdmitted, revisionOf, answers, quoteMessageId } = options;
+    const { guard, routineExecution, onAdmitted, revisionOf, answers, quoteMessageId, group } = options;
+    const origin = group ? 'group' : options.origin ?? 'chat';
     if (revisionOf !== undefined) text(revisionOf, '成果引用', 160);
     if (quoteMessageId !== undefined) text(quoteMessageId, '引用的消息', 160);
     const maxPromptLength = origin === 'summary' ? 24000 : 8000;
@@ -124,13 +137,17 @@ export class TaskService {
       ...(revisionOf ? { revisionOf } : {}),
       ...(answers ? { answers: answers.userAnswers } : {}),
       ...(quoteMessageId ? { quoteMessageId } : {}),
+      ...(group ? { groupId: group.groupId, mentions: group.mentions } : {}),
     };
-    const admitted = this.store.once(`message:${requestId}`, JSON.stringify(signature), () => {
+    const conversation = group ? groupConversationId(group.groupId) : botId;
+    const key = group ? `group-send:${group.groupId}:${requestId}` : `message:${requestId}`;
+    const admitted = this.store.once(key, JSON.stringify(signature), () => {
       guard?.();
       if (bot.status !== 'active') throw new AppError('Bot 已归档或正在归档', 409);
+      const frozenGroup = group?.admit();
       const taskId = randomUUID();
       const now = new Date().toISOString();
-      const quote = quoteMessageId ? this.frozenQuote(botId, quoteMessageId) : undefined;
+      const quote = quoteMessageId ? this.frozenQuote(conversation, quoteMessageId) : undefined;
       // A plan made from a result repeats that result, so it never reads the chat or its summary.
       const routineSource = origin === 'routine' && routineExecution
         ? this.store.get<BotRoutine>('bot-routine', routineExecution.routineId)?.source
@@ -142,8 +159,9 @@ export class TaskService {
       const latestSummary =
         this.summaryService?.getLatest(botId) ??
         this.store.get<BotSummary>('bot-summary-latest', botId);
+      // A group message reads the group's own frozen record instead of the host's chat with the user.
       const summarySnapshot =
-        origin !== 'summary' && !sourceTask && latestSummary
+        origin !== 'summary' && !group && !sourceTask && latestSummary
           ? {
               version: latestSummary.version,
               content: latestSummary.content,
@@ -156,7 +174,7 @@ export class TaskService {
             .filter(m => (m.seq ?? 0) > summarySnapshot.throughSeq)
             .slice(-10)
         : allMessages.slice(-20);
-      const history = sourceTask ? [] : filteredMessages.map(m => ({
+      const history = sourceTask || group ? [] : filteredMessages.map(m => ({
         role: m.role,
         content: m.content.slice(0, 4000),
       }));
@@ -224,8 +242,9 @@ export class TaskService {
             materials: 'latest' as const,
           }
         : undefined;
-      const delegationContext =
-        bot.isMain && origin === 'chat'
+      const delegationContext = frozenGroup
+        ? frozenGroup.members.map(({ botId: id, name, purpose, profileVersion }) => ({ botId: id, name, purpose, profileVersion }))
+        : bot.isMain && origin === 'chat'
           ? this.bots
               .list()
               .filter(b => b.ownerId === bot.ownerId && b.status === 'active' && b.botId !== botId)
@@ -248,7 +267,7 @@ export class TaskService {
             web: WEB_READING_DEFAULT,
           });
       const capabilities = { web: Boolean(caps.web) };
-      const connectorGrants = origin === 'summary' ? [] : frozenConnectorGrants(this.store, botId);
+      const connectorGrants = origin === 'summary' || group ? [] : frozenConnectorGrants(this.store, botId);
       // Frozen like the material: a memory edited later must not change what an admitted task saw.
       const memoryContext = origin === 'summary'
         ? undefined
@@ -287,11 +306,15 @@ export class TaskService {
         ...(memoryContext ? { memoryContext } : {}),
         ...(answers ? { userAnswers: answers.userAnswers } : {}),
         ...(quote ? { quote } : {}),
+        ...(group && frozenGroup ? {
+          groupId: group.groupId, groupRevision: frozenGroup.revision, groupMentions: [...group.mentions],
+          groupMembers: frozenGroup.members, groupTranscript: frozenGroup.transcript,
+        } : {}),
       };
       this.freezeModel(task);
       this.store.put('task', taskId, task);
       if (origin !== 'summary') {
-        this.store.message(botId, 'user', answers?.display ?? prompt, taskId);
+        this.store.message(conversation, 'user', answers?.display ?? prompt, taskId);
       }
       this.store.db.prepare('INSERT INTO outbox VALUES(?,?,?)').run(taskId, taskId, 'pending');
       onAdmitted?.(task);
@@ -454,8 +477,10 @@ export class TaskService {
           : '执行失败',
       });
       this.settleReply(current, status === 'succeeded' ? 'succeeded' : 'failed', error, modelFailure ?? current.modelFailure);
-      if (response && current.origin !== 'summary') {
-        this.store.message(current.botId, 'assistant', response, id);
+      // The host's closing line is left out of the group when it says none is needed; the task keeps the reply.
+      const quietClosing = current.origin === 'group' && response?.trimStart().startsWith(NO_CLOSING_MARK);
+      if (response && current.origin !== 'summary' && !quietClosing) {
+        this.store.message(conversationOf(current), 'assistant', response, id);
       }
       if (status === 'succeeded' && response) this.deliverableService?.record(this.get(id), response);
       recordRoutineResult(this.store, current, status, response);
@@ -626,9 +651,9 @@ export class TaskService {
     }
   }
   /** 回复: the quoted text is frozen at admission, so a later edit, recall or page cut cannot change what the model read. */
-  private frozenQuote(botId: string, messageId: string): MessageQuote {
+  private frozenQuote(conversation: string, messageId: string): MessageQuote {
     const quoted = this.store.messageById(messageId);
-    if (!quoted || quoted.botId !== botId) throw new AppError('引用的消息不存在', 404);
+    if (!quoted || quoted.botId !== conversation) throw new AppError('引用的消息不存在', 404);
     if (quoted.recalledAt) throw new AppError('引用的消息已撤回，不能引用', 409);
     if (quoted.role === 'system') throw new AppError('只能引用聊天里的消息', 409);
     const request = quoted.taskId ? this.store.get<TaskRecord>('task', quoted.taskId) : undefined;
