@@ -440,8 +440,12 @@ export const CONNECTOR_COMMENT_LIMIT = 20;
 export const CONNECTOR_BODY_CHARACTERS = 4000;
 
 // Narrowing helpers: API bodies arrive as unknown and are checked field by field at this boundary.
+export function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
 export function asRecord(value: unknown): Record<string, unknown> {
-  return value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
+  return isRecord(value) ? value : {};
 }
 
 export function asArray(value: unknown): unknown[] {
