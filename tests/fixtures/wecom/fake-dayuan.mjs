@@ -18,7 +18,7 @@ function answer(name, args) {
   // A group search summarises the groups it found; the remote only knows the groups in scenario.groups.
   const groups = scenario.groups ?? ['项目讨论群'];
   const found = groups.includes(args.query) ? `找到 1 个群：${args.query}（12 人）` : `没有找到名为“${args.query}”的群`;
-  const summary = args.operation === 'search_groups' ? found : `${args.operation ?? 'result'}：项目群讨论了发布时间`;
+  const summary = args.operation === 'search_groups' ? (scenario.groupText ?? found) :`${args.operation ?? 'result'}：项目群讨论了发布时间`;
   return text({
     request_id: args.request_id,
     state,

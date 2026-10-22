@@ -2,7 +2,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ConnectorError, type ConnectorProcess } from '../src/connectors/framework/contract.js';
 import { createConnectorProcess } from '../src/connectors/framework/process.js';
 import { DAYUAN_TEXT_CHARACTERS, DAYUAN_WAIT_SECONDS, dayuanPlugin } from '../src/connectors/plugins/wecom/dayuan.js';
@@ -96,6 +96,49 @@ describe('dayuan-lite connector', () => {
     expect(await check(program(), NAME).catch(e => e)).toMatchObject({ kind: 'not_found' });
   });
 
+  const notFound = [
+    '没有找到名为“项目讨论群”的群',
+    '未能找到与“项目讨论群”匹配的群聊。',
+    '没能找到项目讨论群，请确认群名。',
+    '查无此群：项目讨论群',
+    '关键词“项目讨论群”没有匹配的群。',
+    '共找到 0 个群（关键词：项目讨论群）',
+    '找到0个与项目讨论群相关的群',
+    'No group named 项目讨论群 was found.',
+    '项目讨论群: not found',
+    '你不在“项目讨论群”中，无权查看。',
+    '暂无与项目讨论群相关的群聊',
+  ];
+  for (const text of notFound) {
+    it(`a not-found summary is refused: ${text}`, async () => {
+      await scenario({ groupText: text });
+      expect(await dayuanPlugin.checkResource?.(program(), NAME).catch(e => e)).toMatchObject({ kind: 'not_found' });
+    });
+  }
+
+  const found = [
+    '找到 1 个群：项目讨论群（12 人）',
+    '匹配到群聊「项目讨论群」，最近一条消息在昨天。',
+    '1. 项目讨论群 — 成员 8 人',
+  ];
+  for (const text of found) {
+    it(`a summary naming the group is accepted: ${text}`, async () => {
+      await scenario({ groupText: text });
+      expect(await dayuanPlugin.checkResource?.(program(), NAME)).toMatchObject({ id: NAME });
+    });
+  }
+
+  it('dates the check id in Shanghai time, so a search after midnight there is a new one', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-10-22T17:30:00Z'));
+    try {
+      await dayuanPlugin.checkResource?.(program(), NAME);
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(String((await calls())[0].call.arguments.request_id)).toMatch(/-20261023$/u);
+  });
+
   it('links, empty or over-long names never reach dayuan', async () => {
     const check = dayuanPlugin.checkResource;
     if (!check) throw new Error('dayuan must check pasted groups');
@@ -137,13 +180,12 @@ describe('dayuan-lite connector', () => {
     expect(JSON.stringify(result.items)).toContain('不保证逐字原文');
   });
 
-  it('searches within a granted chat and requires a keyword', async () => {
-    const missing = await tool('dayuan_search_chat').execute({ chat: CHAT, query: ' ' }, context()).catch(e => e);
-    expect(missing).toMatchObject({ kind: 'invalid' });
-    await tool('dayuan_search_chat').execute({ chat: CHAT, query: '会议安排' }, context());
-    expect((await calls()).map(c => c.call.arguments)).toEqual([
-      expect.objectContaining({ operation: 'search_messages', chat: NAME, query: '会议安排' }),
-    ]);
+  it('has no free-text search tool: a query goes to a remote agent that resolves groups itself', () => {
+    expect(dayuanPlugin.readTools.map(read => read.name)).toEqual(['dayuan_read_chat', 'dayuan_chat_result']);
+  });
+
+  it('says plainly that group names and messages go to the WorkBuddy cloud', () => {
+    expect(dayuanPlugin.manifest.auth.scopesHint).toContain('群名和群消息会发送到 WorkBuddy 云端，由它生成摘要');
   });
 
   it('a task still running returns its request id, and the result tool continues it for the same chat only', async () => {

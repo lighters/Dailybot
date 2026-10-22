@@ -36,13 +36,21 @@ const LOGIN_HINT = [
 const NO_SUCH_GROUP = '大渊没有找到这个群：请填写准确的群名（找没找到是按大渊的搜索摘要判断的）。';
 const STILL_SEARCHING ='大渊还在查找这个群，请过半分钟再点一次“加入列表”。';
 /** Words a group-search summary uses when it did not find the group; the name alone in it proves nothing then. */
-const NOT_FOUND = /没有找到|未找到|找不到|不存在|没有权限|无权|无法访问/u;
+const NOT_FOUND = new RegExp([
+  '没有找到', '未找到', '未能找到', '没能找到', '找不到', '查无', '不存在', '没有匹配', '无匹配', '未匹配', '暂无',
+  '没有权限', '无权', '无法访问', '不在',
+  // "0 个" but not "10 个"
+  '(?<![0-9])0\\s*个',
+  'not\\s+found', 'no\\s+(?:such\\s+|matching\\s+)?groups?', '(?<![0-9])0\\s+groups?', 'was\\s+not\\s+found',
+].join('|'), 'iu');
 const CHECK_HASH_LENGTH = 24;
+const CHECK_TIME_ZONE = 'Asia/Shanghai';
 const CONTROL = /[\u0000-\u001f\u007f]/u;
 const SCOPES_HINT = [
   'dayuan-lite 是第三方开源连接器（与腾讯、企业微信、WorkBuddy 无隶属关系），所用接口不是公开承诺稳定的 API。',
   '安装：pipx install git+https://github.com/lighters/dayuan-lite.git，需要 Python 3.9 以上。',
-  '授权经 WorkBuddy 云端扫码完成；Dailybot 只读取已授权的群，返回的是远端生成的摘要，不保证逐字原文。',
+  '授权经 WorkBuddy 云端扫码完成。群名和群消息会发送到 WorkBuddy 云端，由它生成摘要；',
+  'Dailybot 只读取已授权的群，返回的是远端生成的摘要，不保证逐字原文。',
   '大渊不能列出群：在助手详情里输入准确的群名来授权。能不能找到是按大渊的搜索摘要判断的，名字相近的群也可能被当成这个群。',
 ].join('');
 
@@ -143,7 +151,8 @@ async function startQuery(program: ConnectorProcess, repo: string, query: Record
  * (dayuan keeps a finished one), and a search still running is picked up again instead of submitted twice.
  */
 function checkRequestId(name: string, now: Date): string {
-  const day = now.toISOString().slice(0, 10).replaceAll('-', '');
+  // The user's day, not UTC's: in Shanghai a new day starts at 16:00 UTC.
+  const day = new Intl.DateTimeFormat('en-CA', { timeZone: CHECK_TIME_ZONE }).format(now).replaceAll('-', '');
   return `grp-${createHash('sha256').update(name).digest('hex').slice(0, CHECK_HASH_LENGTH)}-${day}`;
 }
 
@@ -184,34 +193,9 @@ const readChat: ConnectorReadTool<typeof readChatParameters, { process: Connecto
   },
 };
 
-const searchChatParameters = Type.Object({
-  chat: CHAT,
-  query: Type.String({ minLength: 1, maxLength: DAYUAN_TEXT_CHARACTERS, description: '要在群里搜索的关键词' }),
-  since: TIME('开始时间'),
-  until: TIME('结束时间'),
-  limit: LIMIT,
-});
-
-const searchChat: ConnectorReadTool<typeof searchChatParameters, { process: ConnectorProcess }> = {
-  name: 'dayuan_search_chat',
-  label: '在企业微信群里搜索（大渊）',
-  description: [
-    '通过大渊在一个已授权企业微信群里按关键词查找消息，返回远端整理的摘要（不保证逐字原文、条数或完整性）。',
-    '任务未完成时返回 requestId，用 dayuan_chat_result 继续查询。',
-  ].join(''),
-  effect: 'read',
-  parameters: searchChatParameters,
-  async execute(args, { process: program, repo }) {
-    const keyword = args.query.trim();
-    if (!keyword) throw new ConnectorError('invalid', '请给出要搜索的关键词');
-    const query = { operation: 'search_messages', query: keyword, ...timeRange(args), limit: args.limit ?? DEFAULT_LIMIT };
-    return startQuery(program, repo, query);
-  },
-};
-
 const resultParameters = Type.Object({
   chat: CHAT,
-  request_id: Type.String({ pattern: REQUEST_ID.source, description: 'dayuan_read_chat 或 dayuan_search_chat 返回的 requestId' }),
+  request_id: Type.String({ pattern: REQUEST_ID.source, description: 'dayuan_read_chat 返回的 requestId' }),
 });
 
 const chatResult: ConnectorReadTool<typeof resultParameters, { process: ConnectorProcess }> = {
@@ -236,7 +220,7 @@ export const dayuanPlugin: ProcessConnectorPlugin = {
   manifest: {
     id: 'wecom-dayuan',
     name: '企业微信群（大渊）',
-    description: '通过第三方 dayuan-lite 读取已授权企业微信群的消息摘要并在群内搜索；返回远端摘要，不保证逐字原文。',
+    description: '通过第三方 dayuan-lite 读取已授权企业微信群的消息摘要；群名和群消息由 WorkBuddy 云端生成摘要，不保证逐字原文。',
     version: 1,
     auth: {
       kind: 'local_process',
@@ -262,6 +246,8 @@ export const dayuanPlugin: ProcessConnectorPlugin = {
   // dayuan has no group list; groups are added by pasting their exact name (checkResource).
   listResources: async () => ({ items: [], hasMore: false }),
   checkResource: checkGroup,
-  readTools: [readChat, searchChat, chatResult] as readonly ProcessRead[],
+  // No in-group keyword search: its free-text query goes to a remote agent that resolves groups itself, so it could
+  // reach groups outside the grant. It returns once results can be bound to the granted group.
+  readTools: [readChat, chatResult] as readonly ProcessRead[],
   writeTools: [],
 };
