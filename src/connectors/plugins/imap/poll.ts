@@ -10,10 +10,12 @@ import {
 } from '../../framework/contract.js';
 import { encodeMailboxName } from './encoding.js';
 import { quoted } from './protocol.js';
-import { fetched, header, headerItem, parseHeaders, readMessage, searchedUids } from './read-tools.js';
+import { fetched, header, headerItem, joinedHeader, parseHeaders, readMessage, searchedUids } from './read-tools.js';
 
 const NO_UIDVALIDITY = '邮箱服务器没有给出这个文件夹的 UIDVALIDITY，无法判断哪些是新邮件';
-const HEADERS = 'FROM TO CC SUBJECT DATE';
+/** Where the server says it delivered the mail: Bcc, forwarding rules and mailing lists leave To/Cc without the user. */
+const DELIVERY_HEADERS = ['delivered-to', 'x-original-to'];
+const HEADERS = `FROM TO CC SUBJECT DATE ${DELIVERY_HEADERS.join(' ').toUpperCase()}`;
 
 /** `* OK [UIDVALIDITY 3]` and the like: status codes the response parser skips as text. */
 function statusCode(raw: Buffer, name: string): number | undefined {
@@ -39,13 +41,16 @@ async function headersOf(imap: ConnectorImap, uids: readonly number[]): Promise<
   const raw = await imap.command([`UID FETCH ${uids.join(',')} (UID BODY.PEEK[HEADER.FIELDS (${HEADERS})])`]);
   return fetched(raw)
     .map(items => {
-      const fields = parseHeaders(headerItem(items));
+      const block = headerItem(items);
+      const fields = parseHeaders(block);
       const cc = header(fields, 'cc');
+      const deliveredTo = joinedHeader(block, DELIVERY_HEADERS);
       return {
         uid: Number(items.get('UID')),
         from: header(fields, 'from'),
         to: header(fields, 'to'),
         ...(cc ? { cc } : {}),
+        ...(deliveredTo ? { deliveredTo } : {}),
         subject: header(fields, 'subject'),
         date: header(fields, 'date'),
       };

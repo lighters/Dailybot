@@ -4,7 +4,7 @@
 
 ## 做了什么
 
-- 计划多一种“什么时候运行”：`BotRoutine.trigger = { source: 'imap', mailbox, to?, from?, subject? }`。文件夹必须已授权给计划所属的助手；条件全部满足才算匹配，`to` 查 To 与 Cc，写成 `+标签` 时只匹配完整的 plus 别名（`+min` 不匹配 `me+minutes@`）。
+- 计划多一种“什么时候运行”：`BotRoutine.trigger = { source: 'imap', mailbox, to?, from?, subject? }`。文件夹必须已授权给计划所属的助手；条件全部满足才算匹配，`to` 查 To、Cc 以及投递头 `Delivered-To` / `X-Original-To`（第四轮），写成 `+标签` 时只匹配完整的 plus 别名（`+min` 不匹配 `me+minutes@`）。
 - 轮询：`WorkspaceService.tick`（宿主唯一的计划调度）调用 `MailTriggerService.tick`，每个计划每 `MAIL_POLL_INTERVAL_MS`（5 分钟）最多检查一次，一次检查没结束不会再起一次。只用 `EXAMINE`、`UID SEARCH`、`UID FETCH … BODY.PEEK[…]`。
 - 游标：每个计划一条 `mail-trigger-cursor`（UIDVALIDITY + UIDNEXT + 账号 + 文件夹）。第一次检查、恢复、换文件夹都从文件夹当前末尾开始；UIDVALIDITY 变化时只写 `resetAt`，不补跑旧邮件。
 - 去重与原子性：运行的准入（任务、聊天消息、Outbox）、每封邮件一条 `mail-trigger-event`（事件 id 为 `<账号>:<文件夹>:<UIDVALIDITY>:<UID>`，记录键前面再加计划 id，两个计划看同一个文件夹时各自运行一次）和前移后的游标在同一个 `store.once` 事务里提交。请求标识由这批事件 id 的摘要决定，准入守卫在事务内再查一次事件 id。
@@ -83,9 +83,26 @@
 2. **控件名字和它打开的东西是否一致？** 一致。“确认执行”保存的就是卡上写的文件夹和条件，回执“等邮件：收件箱 · 收件人 +minutes”与计划行的文字相同。
 3. **同一屏上有没有两套样式的面板或按钮？** 没有。与其他例行任务提议同一张卡、同一套状态徽标（待确认 / 已确认 / 失败）和错误文字样式。
 
+## 投递头参与收件人匹配（同日第四轮）
+
+原先的缺口：密送（Bcc）、转发规则和邮件列表送来的邮件，To/Cc 里没有 `me+minutes@…`，计划不会触发。
+
+- 读头时多取 `DELIVERED-TO X-ORIGINAL-TO`，与 FROM / TO / CC / SUBJECT / DATE 在同一个 `UID FETCH … BODY.PEEK[HEADER.FIELDS (…)]` 里，只读头、不读正文、不标已读。
+- 两个头的每一处出现都算（转发链每一跳各加一行 `Delivered-To`），合在一起按其他头的上限（`MAIL_HEADER_CHARACTERS`，300 字）截断，解码方式相同（`read-tools.ts` 的 `headerFields`：先合并折行，再按行拆字段，最后解码 encoded word）。
+- 收件人条件对 To、Cc、投递头一起判断；`+标签` 仍只匹配完整别名（投递头里是 `me+daily@` 时 `+minutes` 不触发，`+min` 不匹配 `me+minutes@`）。
+- 投递头只用来判断是否匹配：不进 `mailSnapshot`，也不在“试一下”的结果里，快照与接口形状不变。
+- 发件人自己也能写 `Delivered-To`，但他同样能直接写 To，所以这不扩大谁能触发计划；条件本来就是“收件人”而不是身份校验。
+
+| 文件 | 内容 | 结果 |
+|---|---|---|
+| `tests/mail-trigger.test.ts` | 过滤：投递头参与匹配、`+min` / 其他别名不匹配、没有投递头时不变；模拟服务：To 是列表地址、`Delivered-To: me+minutes@…` 的密送邮件触发一次，FETCH 行带 `DELIVERED-TO X-ORIGINAL-TO` 且只有 `BODY.PEEK`，邮件仍未读，快照字段不变；`X-Original-To` 触发；折行的 `Delivered-To` 触发；转发链第二个 `Delivered-To` 触发；投递头是别的别名时不运行、游标前移；**头注入**：`X-Delivered-To`、`Delivered-To-Copy`、续行里的 `Delivered-To:`、没有冒号的行、主题 encoded word 解码出换行加 `Delivered-To:`，都不算投递头（模拟服务对 HEADER.FIELDS 返回整个头块，相当于不按字段过滤的宽松服务器）；To 与 Cc 的匹配不变 | 新增 8 项，全文件 35 项通过 |
+
+`pnpm check` 通过（代码规则、typecheck、build）：211 个文件 / 2155 项。
+
+界面没有改动：收件人标签的文字仍写得通（“收件人地址”），Design.md「新邮件触发计划」只补一句说明。
+
 ## 没有验证的
 
 - 真实邮箱上的一次触发运行（需要用户填好凭据，见 R2-19 验收证据第二条）；真实模型下的注入表现（这里是假模型故意去调写入工具）。
-- 密送（Bcc）、`Delivered-To` 等 To/Cc 之外的头不参与 `+标签` 匹配。
 - 运行中途 IMAP 断开等网络故障只在单元层面覆盖（`lastPollError`），没有在隔离宿主上演示。
 - 聊天里创建邮件计划只用 Faux 模型验证（假模型按固定规则从句子里取文件夹和 `+标签`）；真实模型能否从“发到我邮箱 +minutes 的”取对参数没有验证。

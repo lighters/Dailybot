@@ -38,18 +38,31 @@ export function header(fields: Map<string, string>, name: string): string {
   return clip(fields.get(name) ?? '', MAIL_HEADER_CHARACTERS)[0];
 }
 
-/** Header block → lower-case name → decoded value; folded lines are joined first. */
+/**
+ * Header block → [lower-case name, decoded value] in order; folded lines are joined first, so a continuation
+ * line is never read as a field of its own, and encoded words are decoded only after the split.
+ */
+function headerFields(raw: ImapValue | undefined): [string, string][] {
+  if (typeof raw !== 'string') return [];
+  const text = decodeUnlabelled(Buffer.from(raw, 'latin1')).replace(/\r?\n[ \t]+/gu, ' ');
+  return text.split(/\r?\n/u).flatMap((line): [string, string][] => {
+    const colon = line.indexOf(':');
+    if (colon <= 0) return [];
+    return [[line.slice(0, colon).trim().toLowerCase(), decodeHeaderWords(line.slice(colon + 1).trim())]];
+  });
+}
+
+/** Header block → lower-case name → decoded value of its first occurrence. */
 export function parseHeaders(raw: ImapValue | undefined): Map<string, string> {
   const fields = new Map<string, string>();
-  if (typeof raw !== 'string') return fields;
-  const text = decodeUnlabelled(Buffer.from(raw, 'latin1')).replace(/\r?\n[ \t]+/gu, ' ');
-  for (const line of text.split(/\r?\n/u)) {
-    const colon = line.indexOf(':');
-    if (colon <= 0) continue;
-    const name = line.slice(0, colon).trim().toLowerCase();
-    if (!fields.has(name)) fields.set(name, decodeHeaderWords(line.slice(colon + 1).trim()));
-  }
+  for (const [name, value] of headerFields(raw)) if (!fields.has(name)) fields.set(name, value);
   return fields;
+}
+
+/** Every occurrence of the named fields, joined and cut like any header: each delivery hop adds its own line. */
+export function joinedHeader(raw: ImapValue | undefined, names: readonly string[]): string {
+  const values = headerFields(raw).filter(([name, value]) => names.includes(name) && value).map(([, value]) => value);
+  return clip(values.join(', '), MAIL_HEADER_CHARACTERS)[0];
 }
 
 /**

@@ -335,6 +335,8 @@ export interface MailHeaders {
   from: string;
   to: string;
   cc?: string;
+  /** Delivered-To and X-Original-To, every occurrence: for matching only, never copied into a run. */
+  deliveredTo?: string;
   subject: string;
   date: string;
 }
