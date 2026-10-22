@@ -179,7 +179,7 @@ export function RoutineEntry(props: RoutineEntryProps) {
         )}
         {r.lastError && <small className="panel-row-warning">{routineNote(r, r.lastError, runLabel)}</small>}
       </button>
-      <button type="button" className="routine-row-delete" disabled={disabled} aria-label={`删除 ${r.name}`} onClick={onDelete}>
+      <button type="button" className="routine-row-delete" disabled={disabled} aria-label={`删除计划“${r.name}”`} onClick={onDelete}>
         删除
       </button>
       {!onceStarted && (
@@ -203,7 +203,7 @@ type DeleteRoutineDialogProps = { name: string; busy: boolean; error?: string; o
 
 export function DeleteRoutineDialog({ name, ...rest }: DeleteRoutineDialogProps) {
   return (
-    <ConfirmDialog title={`删除“${name}”？`} points={DELETE_ROUTINE_POINTS} confirmLabel="删除" busyLabel="正在删除…" {...rest}/>
+    <ConfirmDialog title={`删除计划“${name}”？`} points={DELETE_ROUTINE_POINTS} confirmLabel="删除" busyLabel="正在删除…" {...rest}/>
   );
 }
 
@@ -685,7 +685,7 @@ export function BotDetails(props: BotDetailsProps) {
                 </button>
                 {editingRoutine && (
                   <button type="button" className="routine-delete" disabled={busy} onClick={() => askDelete(editingRoutine)}>
-                    删除这个例行任务
+                    删除计划
                   </button>
                 )}
               </div>

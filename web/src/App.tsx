@@ -688,18 +688,19 @@ export function App() {
   }
   function onUpdated(bot: BotDefinition) { setEditing(false); switchBot(bot.botId); void refresh(); }
   // The rail menu and 编辑助手 share these actions: archive asks first, and an open chat that leaves the rail gives way
-  // to the main assistant. A failure is told where the reader is: in the archive dialog, or above the composer.
-  function botAction(bot: BotDefinition, action: Exclude<RailAction, 'copy-link'>) {
+  // to the main assistant. A failure is told where the reader is: in the archive dialog, in 编辑助手 when it asked
+  // (its backdrop covers the banner), or above the composer.
+  function botAction(bot: BotDefinition, action: Exclude<RailAction, 'copy-link'>, report?: (message: string) => void) {
     if (action === 'archive') {
       setArchiveError('');
       setArchiving(bot);
       return;
     }
-    void runBotAction(bot, action, message => {
+    void runBotAction(bot, action, report ?? (message => {
       setError(message);
       // The phone drawer would cover the error.
       setMobileNav(false);
-    });
+    }));
   }
   async function confirmArchive(bot: BotDefinition) {
     setArchiveBusy(true);
@@ -752,8 +753,8 @@ export function App() {
     const mac = onMac();
     const onShortcut = (event: KeyboardEvent) => {
       const action = shortcutFor(event, mac);
-      // An open dialog keeps the keyboard; the page behind it is inert.
-      if (!action || document.querySelector('[aria-modal="true"]')) return;
+      // An open dialog or menu keeps the keyboard; the page behind a dialog is inert.
+      if (!action || document.querySelector('[aria-modal="true"], [role="menu"]:not([hidden])')) return;
       // Without a chat on screen there is nothing to search; leave the browser's own find alone.
       if (action === 'find-in-chat' && !messagesBox.current?.isConnected) return;
       event.preventDefault();

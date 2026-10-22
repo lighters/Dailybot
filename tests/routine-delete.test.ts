@@ -17,7 +17,7 @@ describe('routine row delete', () => {
     const row = renderToStaticMarkup(createElement(RoutineEntry, {
       routine: plan, disabled: false, onToggle: noop, onEdit: noop, onDelete: noop,
     }));
-    expect(row).toContain('aria-label="删除 晨报"');
+    expect(row).toContain('aria-label="删除计划“晨报”"');
     expect(row).toContain('role="switch"');
   });
 
@@ -28,14 +28,14 @@ describe('routine row delete', () => {
       disabled: false, onToggle: noop, onEdit: noop, onDelete: noop,
     } as Parameters<typeof RoutineEntry>[0]));
     expect(row).not.toContain('role="switch"');
-    expect(row).toContain('aria-label="删除 晨报"');
+    expect(row).toContain('aria-label="删除计划“晨报”"');
   });
 
   it('is disabled with the rest of the row while a change is saving', () => {
     const row = renderToStaticMarkup(createElement(RoutineEntry, {
       routine: plan, disabled: true, onToggle: noop, onEdit: noop, onDelete: noop,
     }));
-    expect(row).toMatch(/<button[^>]*disabled=""[^>]*aria-label="删除 晨报"|<button[^>]*aria-label="删除 晨报"[^>]*disabled=""/u);
+    expect(row).toMatch(/<button[^>]*disabled=""[^>]*aria-label="删除计划“晨报”"|<button[^>]*aria-label="删除计划“晨报”"[^>]*disabled=""/u);
   });
 });
 
@@ -45,10 +45,18 @@ describe('delete confirmation', () => {
       name: '晨报', busy: false, onConfirm: noop, onCancel: noop,
     }));
     expect(html.match(/role="alertdialog"/gu)).toHaveLength(1);
-    expect(html).toContain('删除“晨报”？');
+    expect(html).toContain('删除计划“晨报”？');
     expect(html).toContain('已经运行过的结果会保留');
     expect(html).toContain('>取消<');
     expect(html).toContain('>删除<');
+  });
+
+  it('starts on 取消, so an Enter pressed out of habit does not delete', () => {
+    const html = renderToStaticMarkup(createElement(DeleteRoutineDialog, {
+      name: '晨报', busy: false, onConfirm: noop, onCancel: noop,
+    }));
+    expect(html).toMatch(/<button[^>]*autofocus=""[^>]*>取消<\/button>/u);
+    expect(html).not.toMatch(/<button[^>]*autofocus=""[^>]*>删除<\/button>/u);
   });
 
   it('shows a failed delete in the dialog and keeps it open', () => {

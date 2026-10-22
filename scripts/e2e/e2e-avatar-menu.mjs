@@ -114,10 +114,22 @@ await page.waitForTimeout(400);
 await page.screenshot({ path: `${out}/avatar-menu-profile.png` });
 await page.locator('.profile-actions button', { hasText: /^归档$/u }).click({ timeout: 3000 }).catch(() => {});
 const modalAsks = await page.locator('[role="alertdialog"]').isVisible().catch(() => false);
-const sameNames = /^复制 Bot\|(取消)?置顶\|从列表隐藏\|归档$/u.test(profileActions.join('|'));
+const sameNames = /^复制助手\|(取消)?置顶\|从列表隐藏\|归档$/u.test(profileActions.join('|'));
 check('profile-same-actions', sameNames && modalAsks, { profileActions, modalAsks });
 if (modalAsks) await page.locator('[role="alertdialog"] button', { hasText: '取消' }).click();
-else await page.keyboard.press('Escape');
+// A failed pin from 编辑助手 is told inside it, not on the banner its backdrop covers.
+const PIN_FAILURE = '合成失败：置顶没有改变';
+await page.route(`**/api/bots/${seed.created}`, route => route.request().method() === 'PATCH'
+  ? route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: PIN_FAILURE }) })
+  : route.continue());
+await page.locator('.profile-actions button', { hasText: /^(取消)?置顶$/u }).click();
+const profileError = page.locator('[aria-labelledby="profile-title"] [role="alert"]', { hasText: PIN_FAILURE });
+const shownInProfile = await profileError.waitFor({ timeout: 3000 }).then(() => true, () => false);
+const bannerOutside = await page.locator(`text=${PIN_FAILURE}`).count();
+await page.screenshot({ path: `${out}/avatar-menu-profile-error.png` });
+check('profile-error-inside', shownInProfile && bannerOutside === 1, { shownInProfile, bannerOutside });
+await page.unroute(`**/api/bots/${seed.created}`);
+await page.keyboard.press('Escape');
 check('desktop-actions-errors', errors.length === 0, errors);
 await page.context().close();
 

@@ -54,7 +54,7 @@ describe('assistant link', () => {
 describe('rail menu', () => {
   it('is one labelled menu of menuitems at the given point, the danger item styled apart', () => {
     const html = renderToStaticMarkup(createElement(RailMenu, {
-      bot: writer, name: '周报', point: { x: 40, y: 120 }, canCopy: true, onAction: noop, onClose: noop,
+      bot: writer, name: '周报', point: { x: 40, y: 120 }, canCopy: true, opener: null, onAction: noop, onClose: noop,
     }));
     expect(html.match(/role="menu"/gu)).toHaveLength(1);
     expect(html).toContain('aria-label="周报 的操作"');
@@ -92,12 +92,18 @@ describe('编辑助手 actions', () => {
   };
 
   it('names pin, hide and archive as the menu does', () => {
-    expect(actions(writer)).toEqual(['复制 Bot', '置顶', '从列表隐藏', '归档']);
-    expect(actions({ ...writer, pinned: true, hidden: true })).toEqual(['复制 Bot', '取消置顶', '在列表中显示', '归档']);
-    expect(actions({ ...writer, status: 'archived' })).toEqual(['复制 Bot', '恢复']);
+    expect(actions(writer)).toEqual(['复制助手', '置顶', '从列表隐藏', '归档']);
+    expect(actions({ ...writer, pinned: true, hidden: true })).toEqual(['复制助手', '取消置顶', '在列表中显示', '归档']);
+    expect(actions({ ...writer, status: 'archived' })).toEqual(['复制助手', '恢复']);
+  });
+
+  it('marks archive as the danger action, as the menu does', () => {
+    const html = renderToStaticMarkup(createElement(BotProfile, { bot: writer, onUpdated: noop, onAction: noop, onClose: noop }));
+    expect(html).toMatch(/<button[^>]*class="[^"]*danger[^"]*"[^>]*>归档<\/button>/u);
+    expect(html).not.toMatch(/<button[^>]*class="[^"]*danger[^"]*"[^>]*>置顶<\/button>/u);
   });
 
   it('offers the main assistant no pin, hide or archive, as the menu does', () => {
-    expect(actions(main)).toEqual(['复制 Bot']);
+    expect(actions(main)).toEqual(['复制助手']);
   });
 });

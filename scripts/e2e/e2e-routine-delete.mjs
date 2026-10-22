@@ -5,7 +5,7 @@ const { chromium } = createRequire(import.meta.url)(process.env.DAILYBOT_E2E_PLA
 
 // Deleting a plan from its row: the row's 删除 asks in the page, says the runs already made stay, Escape keeps the
 // panel and gives focus back, and after 删除 the plan is gone while its run is still there. The edit page's
-// 删除这个例行任务 opens the same dialog. Changes data. Usage: node e2e-routine-delete.mjs <seed JSON> <out dir>
+// 删除计划 opens the same dialog. Changes data. Usage: node e2e-routine-delete.mjs <seed JSON> <out dir>
 const seed = JSON.parse(process.argv[2]);
 const out = process.argv[3];
 const base = process.env.DAILYBOT_E2E_BASE ?? 'http://127.0.0.1:4391';
@@ -40,7 +40,7 @@ for (const [name, viewport] of viewports) {
   await page.click('.bot-item[aria-label^="打开 会议助手"]');
   await page.click('.bot-heading');
   const row = page.locator('.panel-row', { hasText: planName });
-  const remove = row.getByRole('button', { name: `删除 ${planName}` });
+  const remove = row.getByRole('button', { name: `删除计划“${planName}”` });
   await remove.waitFor();
   await page.screenshot({ path: `${out}/routine-delete-row-${name}-${scheme}.png` });
 
@@ -50,7 +50,7 @@ for (const [name, viewport] of viewports) {
   const dialog = page.getByRole('alertdialog');
   await dialog.waitFor();
   const text = await dialog.textContent();
-  const confirmFocused = await page.evaluate(() => document.activeElement?.textContent === '删除');
+  const cancelFocused = await page.evaluate(() => document.activeElement?.textContent === '取消');
   await page.screenshot({ path: `${out}/routine-delete-dialog-${name}-${scheme}.png` });
   await page.keyboard.press('Escape');
   await dialog.waitFor({ state: 'detached' });
@@ -61,12 +61,12 @@ for (const [name, viewport] of viewports) {
 
   // The edit page's own delete opens the same dialog.
   await row.locator('.panel-row-main').click();
-  await page.locator('.routine-delete').click();
+  await page.getByRole('button', { name: '删除计划', exact: true }).click();
   const sameFromEdit = (await page.getByRole('alertdialog').textContent()) === text;
   await page.getByRole('alertdialog').getByRole('button', { name: '取消' }).click();
   await page.getByRole('button', { name: '返回详情' }).click();
 
-  await row.getByRole('button', { name: `删除 ${planName}` }).click();
+  await row.getByRole('button', { name: `删除计划“${planName}”` }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: '删除' }).click();
   await page.getByRole('alertdialog').waitFor({ state: 'detached' });
   await row.waitFor({ state: 'detached' });
@@ -75,9 +75,9 @@ for (const [name, viewport] of viewports) {
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   await page.screenshot({ path: `${out}/routine-delete-after-${name}-${scheme}.png` });
   await context.close();
-  const ok = text.includes(`删除“${planName}”？`) && text.includes('已经运行过的结果会保留') && confirmFocused && panelStays
+  const ok = text.includes(`删除计划“${planName}”？`) && text.includes('已经运行过的结果会保留') && cancelFocused && panelStays
     && focusBack && focusRing && sameFromEdit && gone && runKept && overflow <= 0 && !errors.length;
-  results[name] = { text, confirmFocused, panelStays, focusBack, focusRing, sameFromEdit, gone, runKept, overflow, errors };
+  results[name] = { text, cancelFocused, panelStays, focusBack, focusRing, sameFromEdit, gone, runKept, overflow, errors };
   if (!ok) failures.push(name);
 }
 await browser.close();

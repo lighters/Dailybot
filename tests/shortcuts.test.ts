@@ -39,6 +39,10 @@ describe('shortcut keys', () => {
     expect(shortcutFor(command('b', { altKey: true }), true)).toBeUndefined();
   });
 
+  it('acts once for a held key, not on every repeat', () => {
+    expect(shortcutFor(command('b', { repeat: true }), true)).toBeUndefined();
+  });
+
   it('does nothing while an input method is composing', () => {
     expect(shortcutFor(command('b', { isComposing: true }), true)).toBeUndefined();
     expect(shortcutFor(command('b', { keyCode: 229 }), true)).toBeUndefined();

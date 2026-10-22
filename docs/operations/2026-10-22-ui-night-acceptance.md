@@ -18,9 +18,9 @@
 
 ## ② 计划行上的删除
 
-之前删除计划只在“编辑例行任务”子页最下面。现在助手详情 → 计划的每一行在开关左边有一个红字“删除”（读屏名“删除 某计划”，一次性计划已运行、没有开关时也有）。它和编辑页的“删除这个例行任务”打开同一个页面内确认框：
+之前删除计划只在“编辑例行任务”子页最下面。现在助手详情 → 计划的每一行在开关左边有一个红字“删除”（读屏名“删除计划“某计划””，一次性计划已运行、没有开关时也有）。它和编辑页的“删除计划”打开同一个页面内确认框：
 
-> 删除“某计划”？
+> 删除计划“某计划”？
 > · 以后不会再按时运行。
 > · 已经运行过的结果会保留，仍在聊天和成果里。
 
@@ -35,14 +35,14 @@
 | `pnpm typecheck`、`pnpm check --style-only` | 通过 |
 | `e2e-ia.mjs`、`e2e-sweep.mjs` | 退出码 0 |
 | 归档确认改用共用组件后重跑 `e2e-avatar-menu.mjs`、`e2e-dialog-focus.mjs` | 退出码 0；归档确认框截图与改动前一致 |
-| `e2e-routine-delete.mjs` 浅色、深色 | 退出码 0；三个宽度都满足：确认文字、确认键得到焦点、Escape 后面板在且焦点回到“删除”且有焦点圈、编辑页打开同一个确认、删除后计划不在而运行任务仍可读、无横向滚动、无页面错误 |
+| `e2e-routine-delete.mjs` 浅色、深色 | 退出码 0；三个宽度都满足：确认文字、“取消”得到焦点（审阅后由确认键改为取消）、Escape 后面板在且焦点回到“删除”且有焦点圈、编辑页打开同一个确认、删除后计划不在而运行任务仍可读、无横向滚动、无页面错误 |
 
 截图（自己看过）：`routine-delete-row-desktop-light.png`、`routine-delete-row-wide-light.png`、`routine-delete-row-phone-light.png`、`routine-delete-row-desktop-dark.png`、`routine-delete-dialog-desktop-light.png`、`routine-delete-dialog-phone-dark.png`、`routine-delete-focus-wide-light.png`。
 
 三个问题：
 
-1. 有没有两个控件去同一个地方？没有。计划行的“删除”和编辑页的“删除这个例行任务”是同一个动作，不在同一屏上；行主体仍只开编辑页，开关仍只暂停 / 恢复。
-2. 控件名字和它打开的东西是否一致？一致。“删除”打开的确认框标题是“删除“某计划”？”，确认键也叫“删除”。
+1. 有没有两个控件去同一个地方？没有。计划行的“删除”和编辑页的“删除计划”是同一个动作，不在同一屏上；行主体仍只开编辑页，开关仍只暂停 / 恢复。
+2. 控件名字和它打开的东西是否一致？一致。“删除”打开的确认框标题是“删除计划“某计划”？”，确认键也叫“删除”。
 3. 同一屏上有没有两套样式的面板或按钮？没有。确认框与归档、撤回同一个组件；行上的红字“删除”与资料卡、记忆卡的“删除”同色同字号。
 
 另：375 宽无横向滚动（e2e 量了 `scrollWidth - clientWidth = 0`）；键盘可操作（Tab 到“删除”、Enter 打开、Escape 关）；焦点圈可见（截图 `routine-delete-focus-wide-light.png`）。
@@ -75,3 +75,23 @@
 3. 同一屏上有没有两套样式的面板或按钮？没有。快捷键不新增任何可见控件，只在提示文字里加了按键。
 
 另：375 宽无横向滚动；所有动作都能只用键盘完成；搜索框得到焦点时有焦点圈（`shortcuts-search-phone-dark.png`）。
+
+## 独立界面审阅后的修改
+
+审阅结论是“改完可合入”，按六条逐一改：
+
+1. **键盘行为只在共用钩子里写一份。** 菜单的 Escape（只关菜单、不再冒泡到页面去关抽屉或面板）、方向键 / Home / End、关闭后焦点回到打开它的控件，都移进 `web/src/popover.ts` 的 `useDismiss`；弹窗的 Escape 移进 `web/src/modal.ts` 的 `useModal(onEscape)`，“焦点回到仍在页面上、没被弹窗盖住的控件”也在这里（`focusBack`）。`RailMenu` 不再自己处理按键（原来 Escape 会被它和 `useDismiss` 各处理一次），`Sidebar` 不再按 id 找头像还焦点：打开菜单时把头像本身交给菜单。从菜单项打开的弹窗按 `menuOpeners` 找回菜单的打开者。附带的变化：账户菜单、+ 菜单、成果卡“更多”也有了方向键，Escape 只关菜单（手机上不再连抽屉一起关）。`git diff f90f028 -- web/src` 新增行里的 `'Escape'`、`isConnected`、方向键与 `.focus()` 只在这两个钩子里，另有 `App.tsx` 原样搬过来的 ⌘F 判断和 ⌘K 聚焦搜索框。
+2. **“编辑助手”里置顶 / 隐藏失败写在它自己里面。** 原来写在输入框上方的错误条，被“编辑助手”的遮罩挡住。`botAction` 多一个可选的回报函数，“编辑助手”传自己的 `setError`。e2e 拦截 PATCH 造失败，确认错误在对话框里、页面上只出现一次（`avatar-menu-profile-error.png`）。
+3. **撤回消息也用 `ConfirmDialog`。** 归档助手、删除计划、撤回消息是同一个组件。
+4. **确认框先停在“取消”。** 三个确认框都是；单元测试查 `autofocus`，e2e 查打开后的焦点。
+5. **快捷键：按住不放只算一次（`event.repeat`），菜单打开时不响应。** 单元测试与 e2e 各加一项（账户菜单打开时按 ⌘B，助手列表不动）。
+6. **名字与样式。** “编辑助手”里的“归档”与右键菜单一样红字；“复制 Bot”改为“复制助手”。计划的删除统一叫“删除计划”：行上的按钮仍写“删除”，读屏名“删除计划“某计划””；编辑页按钮“删除计划”；确认框标题“删除计划“某计划”？”。
+
+| 检查 | 结果 |
+|---|---|
+| 先改的测试 | `rail-menu`（复制助手、归档红字）、`routine-delete`（新名字、先停在取消）、`shortcuts`（repeat）在改代码前失败 8 项（`message-actions` 新加的“撤回停在取消”没有在旧代码上单独跑，旧组件的 autoFocus 在“撤回”）；e2e `shortcuts`（repeat）、`routine-delete`（新名字）、`avatar-menu`（“编辑助手”里的错误）在旧构建上失败 |
+| 相关单元测试（shortcuts、rail-menu、routine-delete、message-actions、navigation、notification-ui、presence、side-panel、deliverable、routine-changes） | 101 项通过 |
+| `pnpm typecheck`、`pnpm check --style-only` | 通过 |
+| `pnpm build` 后在 4391 隔离宿主上：e2e-ia、e2e-sweep、e2e-shortcuts、e2e-routine-delete（浅、深）、e2e-dialog-focus、e2e-menu-keyboard、e2e-message-actions、e2e-avatar-menu | 全部退出码 0，`failures: []` |
+
+重新截的图都看过：`routine-delete-*`（标题“删除计划“…”？”，焦点圈在“取消”）、`shortcuts-*`（没有变化）、`avatar-menu-profile-error.png`（错误在“编辑助手”里，“归档”红字，“复制助手”）。三个问题的回答不变：没有新增去处；名字现在三处一致（删除计划）；确认框三处同一个组件，“编辑助手”与右键菜单的危险动作同一种红字。

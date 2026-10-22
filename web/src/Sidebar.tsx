@@ -94,11 +94,11 @@ type RailBotProps = {
   now: Date;
   menuOpen: boolean;
   onSelect: () => void;
-  onMenu: (point: MenuPoint) => void;
+  onMenu: (point: MenuPoint, opener: HTMLElement) => void;
 };
 
 /** Right-click, the context-menu key or Shift+F10, and a long press on touch all open the assistant's menu. */
-function useMenuTrigger(onMenu: (point: MenuPoint) => void) {
+function useMenuTrigger(onMenu: (point: MenuPoint, opener: HTMLElement) => void) {
   const press = useRef<{ timer: number; x: number; y: number }>(undefined);
   // A long press that opened the menu must not also select the assistant when the finger lifts.
   const swallowClick = useRef(false);
@@ -109,10 +109,10 @@ function useMenuTrigger(onMenu: (point: MenuPoint) => void) {
   return {
     swallowClick,
     handlers: {
-      onContextMenu: (event: MouseEvent) => {
+      onContextMenu: (event: MouseEvent<HTMLElement>) => {
         event.preventDefault();
         cancel();
-        onMenu({ x: event.clientX, y: event.clientY });
+        onMenu({ x: event.clientX, y: event.clientY }, event.currentTarget);
       },
       onKeyDown: (event: KeyboardEvent<HTMLElement>) => {
         // A long press that no click followed (iOS) must not swallow the next Enter.
@@ -120,7 +120,7 @@ function useMenuTrigger(onMenu: (point: MenuPoint) => void) {
         if (event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10')) return;
         event.preventDefault();
         const box = event.currentTarget.getBoundingClientRect();
-        onMenu({ x: box.right, y: box.top });
+        onMenu({ x: box.right, y: box.top }, event.currentTarget);
       },
       onPointerDown: (event: PointerEvent<HTMLElement>) => {
         swallowClick.current = false;
@@ -131,7 +131,7 @@ function useMenuTrigger(onMenu: (point: MenuPoint) => void) {
           press.current = undefined;
           swallowClick.current = true;
           // Under the held assistant rather than under the finger, so its name stays in sight.
-          onMenu({ x, y: item.getBoundingClientRect().bottom + LONG_PRESS_GAP });
+          onMenu({ x, y: item.getBoundingClientRect().bottom + LONG_PRESS_GAP }, item);
         }, LONG_PRESS_MS);
         press.current = { timer, x, y };
       },
@@ -190,17 +190,9 @@ export function Sidebar(props: SidebarProps) {
   const names = sidebarNames(bots);
   const [menuOpen, setMenuOpen] = useState(false);
   const [query, setQuery] = useState('');
-  const [menu, setMenu] = useState<{ botId: string; point: MenuPoint }>();
+  const [menu, setMenu] = useState<{ botId: string; point: MenuPoint; opener: HTMLElement }>();
   const menuBot = menu && bots.find(bot => bot.botId === menu.botId);
-  // The keyboard goes back to the assistant whose menu just closed; the archive dialog opened from it returns there too.
-  const focusBot = (botId: string) =>
-    document.querySelector<HTMLElement>(`.bot-item[data-bot-id="${CSS.escape(botId)}"]`)?.focus();
-  const openMenu = useRef(menu);
-  openMenu.current = menu;
-  const closeMenu = useCallback(() => {
-    if (openMenu.current) focusBot(openMenu.current.botId);
-    setMenu(undefined);
-  }, []);
+  const closeMenu = useCallback(() => setMenu(undefined), []);
   function act(bot: BotDefinition, action: RailAction) {
     closeMenu();
     if (action !== 'copy-link') props.onBotAction(bot, action);
@@ -239,7 +231,7 @@ export function Sidebar(props: SidebarProps) {
               now={now}
               menuOpen={menu?.botId === bot.botId}
               onSelect={() => props.onSelect(bot.botId)}
-              onMenu={point => setMenu({ botId: bot.botId, point })}
+              onMenu={(point, opener) => setMenu({ botId: bot.botId, point, opener })}
             />
             {/* The main assistant sits apart from the specialists, as in Grok Bot and Cue. */}
             {bot.isMain && index < list.length - 1 && <hr className="rail-divider"/>}
@@ -290,6 +282,7 @@ export function Sidebar(props: SidebarProps) {
           name={names[menuBot.botId] ?? menuBot.name}
           point={menu.point}
           canCopy={Boolean(globalThis.navigator?.clipboard)}
+          opener={menu.opener}
           onAction={action => act(menuBot, action)}
           onClose={closeMenu}
         />,

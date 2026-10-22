@@ -69,6 +69,18 @@ for (const [name, viewport, scheme] of [
   await composing(page, { key: 'b', keyCode: 229 });
   await page.keyboard.press('Control+B');
   check(`${name}-ime-and-ctrl`, !(await expanded(page)), { expanded: await expanded(page) });
+  // A held key repeats; only the first press counts.
+  await composing(page, { key: 'b', repeat: true });
+  check(`${name}-repeat`, !(await expanded(page)), { expanded: await expanded(page) });
+  // An open menu keeps the keyboard, as a dialog does.
+  const beforeMenu = await expanded(page);
+  await page.locator('.account [aria-haspopup]').click();
+  await page.locator('.account-menu').waitFor();
+  await page.keyboard.press('Meta+B');
+  const underMenu = await expanded(page);
+  await page.keyboard.press('Escape');
+  await page.locator('.account-menu').waitFor({ state: 'detached' });
+  check(`${name}-menu-open`, underMenu === beforeMenu, { beforeMenu, underMenu });
 
   await page.keyboard.press('Meta+K');
   await page.waitForFunction(() => document.activeElement?.classList.contains('rail-search'));

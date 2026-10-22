@@ -28,6 +28,7 @@ export interface KeyPress {
   altKey: boolean;
   isComposing?: boolean;
   keyCode?: number;
+  repeat?: boolean;
 }
 
 // Some browsers report a key that an input method takes as keyCode 229 without setting isComposing.
@@ -39,11 +40,11 @@ export function accelerator(shortcut: Shortcut): string {
 }
 
 /**
- * The action a key press asks for. While an input method composes, its keys are its own. On a Mac only ⌘ counts:
- * Ctrl+B and Ctrl+F move the caret in text fields there.
+ * The action a key press asks for, once per press: a held key's repeats do nothing. While an input method composes,
+ * its keys are its own. On a Mac only ⌘ counts: Ctrl+B and Ctrl+F move the caret in text fields there.
  */
 export function shortcutFor(event: KeyPress, mac: boolean): ShortcutAction | undefined {
-  if (event.isComposing || event.keyCode === IME_KEY_CODE) return undefined;
+  if (event.repeat || event.isComposing || event.keyCode === IME_KEY_CODE) return undefined;
   const command = mac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
   if (!command || event.shiftKey || event.altKey) return undefined;
   return SHORTCUTS.find(shortcut => shortcut.key === event.key.toLowerCase())?.action;

@@ -12,8 +12,9 @@ export function BotProfile({
 }: {
   bot: BotDefinition;
   onUpdated: (bot: BotDefinition) => void;
-  /** Pin, hide and archive go through the rail menu's action, so both places ask and land the same way. */
-  onAction: (bot: BotDefinition, action: Exclude<RailAction, 'copy-link'>) => void;
+  /** Pin, hide and archive go through the rail menu's action, so both places ask and land the same way; a failure
+   * comes back here, since this dialog covers the banner above the composer. */
+  onAction: (bot: BotDefinition, action: Exclude<RailAction, 'copy-link'>, report: (message: string) => void) => void;
   onClose: () => void;
 }) {
   const [name, setName] = useState(bot.name);
@@ -97,10 +98,18 @@ export function BotProfile({
         </form>
         <div className="profile-actions">
           <button disabled={busy} onClick={() => void mutate('duplicate')}>
-            复制 Bot
+            复制助手
           </button>
-          {railMenuItems(bot, false).map(({ action, label }) => action !== 'copy-link' && (
-            <button key={action} disabled={busy} onClick={() => onAction(bot, action)}>
+          {railMenuItems(bot, false).map(({ action, label, danger }) => action !== 'copy-link' && (
+            <button
+              key={action}
+              className={danger ? 'profile-danger' : undefined}
+              disabled={busy}
+              onClick={() => {
+                setError('');
+                onAction(bot, action, setError);
+              }}
+            >
               {label}
             </button>
           ))}

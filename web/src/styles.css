@@ -481,6 +481,7 @@ button:hover:not(:disabled){background-color:var(--surface-2)}
 .template-row button{padding:6px 9px;border-radius:6px;background:var(--surface-2);color:var(--text-3)}
 .profile-actions{display:flex;gap:9px;flex-wrap:wrap;margin-top:20px}
 .profile-actions button{padding:8px 10px;border:1px solid var(--line);border-radius:7px;font-size:var(--font-caption)}
+.profile-actions .profile-danger{color:var(--danger-text)}
 .muted{color:var(--muted)}
 .small{font-size:var(--font-caption)!important;line-height:1.8}
 .center{text-align:center}
