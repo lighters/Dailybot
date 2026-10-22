@@ -9,6 +9,7 @@ import { ConnectorSettings } from './ConnectorSettings';
 import { SkillsSettings } from './SkillsSettings';
 
 import type { SettingsSectionId } from './settings-hash';
+import { useModal } from './modal';
 
 export type SettingsSection = { id: SettingsSectionId; label: string; icon: IconName; Component: () => ReactElement };
 
@@ -26,6 +27,7 @@ type SettingsDialogProps = { section: SettingsSectionId; onSection: (id: Setting
 
 export function SettingsDialog({ section, onSection, onClose }: SettingsDialogProps) {
   const current = SETTINGS_SECTIONS.find(item => item.id === section) ?? SETTINGS_SECTIONS[0];
+  const modal = useModal();
   useEffect(() => {
     const escape = (event: KeyboardEvent) => {
       if (event.key === 'Escape') onClose();
@@ -35,7 +37,7 @@ export function SettingsDialog({ section, onSection, onClose }: SettingsDialogPr
   }, [onClose]);
   return (
     <div className="modal-backdrop settings-backdrop">
-      <section className="settings-dialog" role="dialog" aria-modal="true" aria-labelledby="settings-section-title">
+      <section ref={modal} className="settings-dialog" role="dialog" aria-modal="true" aria-labelledby="settings-section-title">
         <nav className="settings-nav" aria-label="设置分区">
           <p className="settings-nav-title">设置</p>
           {SETTINGS_SECTIONS.map(item => (

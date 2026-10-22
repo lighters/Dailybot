@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { BotDefinition, DelegationReceipt, TaskRecord } from '../../src/contracts/domain';
+import { taskDelegations, type BotDefinition, type DelegationReceipt, type TaskRecord } from '../../src/contracts/domain';
 import { Icon } from './icons';
 import { avatarColor } from './avatar-color';
 import { MessageContent } from './MessageContent';
@@ -73,6 +73,22 @@ export function DelegationCard({ task, receipt, last, child, color, onOpenBot }:
   );
 }
 
+const active = (status: TaskRecord['status']) => status === 'queued' || status === 'running';
+
+/** The assistants the request named that have not started: waiting their turn, or never started when it failed. */
+export function DelegationQueue({ task, delegated }: { task: TaskRecord; delegated: TaskRecord[] }) {
+  const started = new Set(taskDelegations(task).map(receipt => receipt.botId));
+  const waiting = (task.plannedDelegations ?? []).filter(planned => !started.has(planned.botId));
+  if (!waiting.length) return null;
+  const names = waiting.map(planned => planned.botName).join('、');
+  // A request that succeeded with fewer handoffs was the model's choice, and its reply says so.
+  if (task.status === 'succeeded') return null;
+  if (!active(task.status)) return <p className="delegation-queue">没有开始：{names}</p>;
+  // A running request whose next handoff was refused, or that the model chose to stop, is waiting on nobody.
+  const working = delegated.some(child => child.parentTaskId === task.taskId && active(child.status));
+  return working ? <p className="delegation-queue">接下来：{names} · 等前面的助手完成</p> : null;
+}
+
 export function DelegationPicker({
   bots,
   draft,
@@ -97,7 +113,7 @@ export function DelegationPicker({
   return (
     <form
       className="delegation-picker"
-      aria-label="交给专业 Bot"
+      aria-label="交给助手"
       onSubmit={e => {
         e.preventDefault();
         if (selected && objective.trim() && message.length <= 8000)
@@ -107,16 +123,18 @@ export function DelegationPicker({
       }}
     >
       <div className="delegation-picker-heading">
-        <strong>交给专业 Bot</strong>
-        <button type="button" aria-label="关闭协作选择" onClick={onClose} disabled={busy}>
+        <strong>交给助手</strong>
+        {/* With no specialist yet there is no field, so the keyboard starts here. */}
+        <button type="button" aria-label="关闭协作选择" autoFocus={!bots.length} onClick={onClose} disabled={busy}>
           <Icon name="close" />
         </button>
       </div>
       {bots.length ? (
         <>
           <label>
-            负责的 Bot
-            <select value={botId} disabled={busy} onChange={e => setBotId(e.target.value)}>
+            负责的助手
+            {/* Opened from the + menu: the keyboard starts here rather than back on the + button. */}
+            <select autoFocus value={botId} disabled={busy} onChange={e => setBotId(e.target.value)}>
               {bots.map(bot => (
                 <option key={bot.botId} value={bot.botId}>
                   {bot.name}
@@ -148,11 +166,11 @@ export function DelegationPicker({
             </p>
           )}
           <button className="delegation-submit" disabled={busy || !selected || !objective.trim() || message.length > 8000}>
-            {busy ? '正在交接…' : '交给 Bot'}
+            {busy ? '正在交接…' : '交给助手'}
           </button>
         </>
       ) : (
-        <p className="delegation-empty">先创建一位专业 Bot，再把任务交给它。</p>
+        <p className="delegation-empty">先创建一位专业助手，再把任务交给它。</p>
       )}
     </form>
   );

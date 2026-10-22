@@ -1,6 +1,6 @@
 /** The fixed set a message can be reacted with (R1-11); the route schema, the service and the picker all read it. */
 export const REACTION_EMOJIS = ['👍', '❤️', '😂', '😮', '🎉', '🙏'] as const;
-export type ReactionEmoji = (typeof REACTION_EMOJIS)[number];
+type ReactionEmoji = (typeof REACTION_EMOJIS)[number];
 export function isReactionEmoji(value: string): value is ReactionEmoji {
   return (REACTION_EMOJIS as readonly string[]).includes(value);
 }

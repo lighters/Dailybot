@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>聊天里的网址可以直接点开 · 2026-10-22</title>
+<style>
+  :root { --bg: #fbfaf7; --card: #fff; --text: #292b2e; --muted: #73767a; --line: #e7e5e0; --accent: #168a83; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #18191a; --card: #222425; --text: #ecebe8; --muted: #a2a5a8; --line: #34373a; --accent: #4fb8ae; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.75 -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 48px 16px 64px; }
+  .eyebrow { color: var(--accent); font-size: 13px; letter-spacing: .04em; }
+  h1 { font-size: 28px; line-height: 1.3; margin: 6px 0 8px; }
+  .lead { color: var(--muted); margin: 0 0 32px; }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 20px 22px; margin: 0 0 16px; }
+  h2 { font-size: 17px; margin: 0 0 6px; }
+  ul { margin: 8px 0 0; padding-left: 20px; }
+  figure { margin: 14px 0 0; }
+  figure img { width: 100%; display: block; border: 1px solid var(--line); border-radius: 10px; }
+  figcaption { font-size: 13px; color: var(--muted); margin-top: 4px; }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  @media (max-width: 600px) { .pair { grid-template-columns: 1fr; } }
+  .meta { font-size: 13px; color: var(--muted); }
+  a { color: var(--accent); }
+</style>
+</head>
+<body>
+<main>
+  <div class="eyebrow">Dailybot 更新 · 2026-10-22</div>
+  <h1>聊天里的网址可以直接点开</h1>
+  <p class="lead">在聊天里直接贴一个网址，它会变成链接，点一下就在浏览器里打开；不用再写成 Markdown 的链接格式。</p>
+  <section>
+    <h2>改了什么</h2>
+    <ul>
+      <li>你发的消息和助手的回复里，以 http:// 或 https:// 开头的网址都会变成可以点的链接，在新窗口（Mac 客户端里是系统浏览器）打开。</li>
+      <li>句末的标点、括号和紧跟着的中文不会被算进网址，点开的就是网址本身。</li>
+      <li>代码里的网址保持原样；不带 http:// 的写法（例如 github.com/x）还不会变成链接。</li>
+    </ul>
+    <figure class="pair">
+      <div><img src="../outputs/autolink-20261022/autolink-chat-desktop.png" alt="电脑上，消息里的两个网址都变成了链接"><figcaption>电脑</figcaption></div>
+      <div><img src="../outputs/autolink-20261022/autolink-chat-phone.png" alt="手机上，消息里的两个网址都变成了链接"><figcaption>手机</figcaption></div>
+    </figure>
+    <p class="meta">验收记录：<a href="../docs/operations/autolink-acceptance.md">docs/operations/autolink-acceptance.md</a>；截图来自隔离数据目录与模拟模型。</p>
+  </section>
+</main>
+</body>
+</html>

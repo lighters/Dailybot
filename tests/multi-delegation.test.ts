@@ -315,3 +315,52 @@ test('撤回交给几个助手的那条消息：每个助手聊天里那句交�
     expect(app.tasks.get(child.taskId).messageRecalledAt).toBeDefined();
   }
 });
+
+test('第一个助手开始时，主任务记下整个顺序；卡片列出还在排队的助手', async () => {
+  const task = parent('让小研整理这次资料，再让小会准备会议提纲，最后让小核核对风险');
+  const first = handoffs.admit(task.taskId, { botId: researcher.botId, objective: '整理这次资料' });
+  expect(tasks.get(task.taskId).plannedDelegations).toEqual([
+    { botId: researcher.botId, botName: '小研' }, { botId: editor.botId, botName: '小会' }, { botId: checker.botId, botName: '小核' },
+  ]);
+  const { DelegationQueue } = await import('../web/src/Delegation');
+  const { createElement } = await import('react');
+  const { renderToStaticMarkup } = await import('react-dom/server');
+  const queue = (delegated = tasks.children(task.taskId)) =>
+    renderToStaticMarkup(createElement(DelegationQueue, { task: tasks.get(task.taskId), delegated }));
+  const running = queue();
+  expect(running).toContain('小会');
+  expect(running).toContain('小核');
+  expect(running).toContain('等前面的助手完成');
+  expect(running).not.toContain('小研');
+  settle(first.taskId, '资料要点');
+  // The main assistant is still working but nobody was handed the next part (refused, or it chose not to): no waiting claim.
+  store.put('task', task.taskId, { ...tasks.get(task.taskId), status: 'running' });
+  expect(queue()).toBe('');
+  // A request that succeeded with fewer handoffs was the model's choice, and its reply says so: not a failure line.
+  store.put('task', task.taskId, { ...tasks.get(task.taskId), status: 'succeeded' });
+  expect(queue()).toBe('');
+  store.put('task', task.taskId, { ...tasks.get(task.taskId), status: 'running' });
+  tasks.finish(task.taskId, 'failed', undefined, '合成失败');
+  const ended = queue();
+  expect(ended).toContain('没有开始');
+});
+
+test('交给几个助手的确认卡写明确认后同时交出、彼此看不到结果；只交给一个时不写', async () => {
+  const { ProposalCard } = await import('../web/src/ProposalCard');
+  const { createElement } = await import('react');
+  const { renderToStaticMarkup } = await import('react-dom/server');
+  const card = (delegations: { botId: string; objective: string }[]) => renderToStaticMarkup(createElement(ProposalCard, {
+    proposal: {
+      proposalId: 'p', runId: 'r', taskId: 't', botId: 'main', tool: 'delegate_to_bot', args: { delegations },
+      instruction: '', summary: '交给小研、小会', status: 'pending', createdAt: '2026-10-22T00:00:00Z', updatedAt: '2026-10-22T00:00:00Z',
+    },
+    onConfirm: async () => {},
+    onDismiss: async () => {},
+  }));
+  const two = card([{ botId: 'a', objective: '整理资料' }, { botId: 'b', objective: '准备提纲' }]);
+  expect(two).toContain('同时交给');
+  // The example the note gives must be one the parser hands off in order.
+  const example = /“(让[^”]+)”/u.exec(two.replace(/&quot;/gu, '"'))![1]!.replace('会议助手……', '小研整理资料').replace('研究助手……', '小会准备提纲');
+  expect(namedDelegation(parent(example))).toMatchObject({ targets: [{ candidate: { name: '小研' } }, { candidate: { name: '小会' } }] });
+  expect(card([{ botId: 'a', objective: '整理资料' }])).not.toContain('同时交给');
+});

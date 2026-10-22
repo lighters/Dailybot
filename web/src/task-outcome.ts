@@ -1,5 +1,6 @@
 import { createElement } from 'react';
 import type { TaskRecord } from '../../src/contracts/domain';
+import { shanghaiTime } from './shanghai-time';
 export type PresentedTask = TaskRecord & {
   routineExecution?: { routineId: string; routineName: string; scheduledAt: string; revision: number; manual?: true };
   recoveredAt?: string;
@@ -75,11 +76,6 @@ export function scheduledExecutionLabel(task: PresentedTask): string | undefined
   const name = task.routineExecution?.routineName ?? '例行任务';
   return task.routineExecution?.manual ? `手动运行 · ${name}` : `定时任务 · ${name}`;
 }
-function scheduledLabel(iso: string): string {
-  return new Date(iso).toLocaleString('zh-CN', {
-    timeZone: 'Asia/Shanghai', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit',
-  });
-}
 
 export function RoutineExecution({ task, showLabel = true }: { task: PresentedTask; showLabel?: boolean }) {
   const execution = task.routineExecution;
@@ -93,7 +89,7 @@ export function RoutineExecution({ task, showLabel = true }: { task: PresentedTa
       createElement(
         'time',
         { dateTime: execution.scheduledAt },
-        `${execution.manual ? '运行于' : '计划执行'} ${scheduledLabel(execution.scheduledAt)} · 上海时间`,
+        `${execution.manual ? '运行于' : '计划执行'} ${shanghaiTime(execution.scheduledAt)} · 上海时间`,
       ),
     task.recoveredAt && createElement('span', { className: 'routine-recovered' }, '重启后已恢复'),
   );
@@ -114,6 +110,6 @@ export function routineRunLabel(
           ? '恢复执行中'
           : '本次执行中';
   }
-  if (routine.paused && /budget|预算|额度|请求上限|今日真实|每日真实/i.test(routine.lastError ?? '')) return '等待可用预算';
+  if (/budget|预算|额度|请求上限|今日真实|每日真实/i.test(routine.lastError ?? '')) return '等待可用预算';
   return routine.paused ? '已暂停' : '';
 }

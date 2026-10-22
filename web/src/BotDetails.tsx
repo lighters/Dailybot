@@ -17,6 +17,7 @@ import { ComputerPanel } from './ComputerStatus';
 import { TaskOutcome, routineRunLabel, taskDisplayPrompt } from './task-outcome';
 import { TaskPanel } from './TaskPanel';
 import { deliveryFailed, deliveryLabel, type Delivery } from './notification-view';
+import { shanghaiTime } from './shanghai-time';
 
 type Schedule =
   | { kind: 'interval'; intervalMinutes: number }
@@ -145,6 +146,15 @@ type RoutineEntryProps = {
   skillName?: string | null;
 };
 
+/** What the plan last said about itself, worded for its current state. */
+function routineNote(r: Routine, lastError: string, runLabel: string): string {
+  // A due plan that is not paused waits for budget and then runs once for what it missed.
+  if (runLabel === '等待可用预算') return r.paused ? '预算暂不可用，调整预算后恢复此计划' : '今天的模型预算已用完，预算恢复后会补跑一次';
+  if (lastError.startsWith(ROUTINE_ENDED_PREFIX)) return `${lastError}；修改截止日期后可以恢复`;
+  // A plan that paused itself says why and what to do; a running plan's failed run is in its chat.
+  return r.paused ? lastError : '上次运行未完成，可在工作记录中查看';
+}
+
 export function RoutineEntry({ routine: r, lastTask, delivery, disabled, onToggle, onEdit, skillName }: RoutineEntryProps) {
   const runLabel = routineRunLabel(r, lastTask);
   const onceStarted = r.schedule?.kind === 'once' && Boolean(lastTask);
@@ -163,15 +173,7 @@ export function RoutineEntry({ routine: r, lastTask, delivery, disabled, onToggl
             上次结果：{deliveryLabel(delivery)}
           </small>
         )}
-        {r.lastError && (
-          <small className="panel-row-warning">
-            {runLabel === '等待可用预算'
-              ? '预算暂不可用，调整预算后恢复此计划'
-              : r.lastError.startsWith(ROUTINE_ENDED_PREFIX)
-                ? `${r.lastError}；修改截止日期后可以恢复`
-                : '上次运行未完成，可在工作记录中查看'}
-          </small>
-        )}
+        {r.lastError && <small className="panel-row-warning">{routineNote(r, r.lastError, runLabel)}</small>}
       </button>
       {!onceStarted && (
         <button
@@ -851,7 +853,7 @@ export function BotDetails(props: BotDetailsProps) {
               >
                 <span className="panel-row-main">
                   <span className="panel-row-title">{taskDisplayPrompt(task)}</span>
-                  <small>{runTime(task.createdAt)} · <TaskOutcome task={task} /></small>
+                  <small>{shanghaiTime(task.createdAt)} · <TaskOutcome task={task} /></small>
                 </span>
                 <span aria-hidden="true">›</span>
               </button>
@@ -872,9 +874,6 @@ function computerState(data: Details | undefined, running: number): string {
 
 const changedOn = (note: LibraryEntry) => new Date(note.updatedAt ?? note.createdAt).toLocaleDateString('zh-CN', {
   timeZone: 'Asia/Shanghai', month: 'numeric', day: 'numeric',
-});
-const runTime = (iso: string) => new Date(iso).toLocaleString('zh-CN', {
-  timeZone: 'Asia/Shanghai', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit',
 });
 
 /** A row of the assistant page that opens one of its sub-views. */

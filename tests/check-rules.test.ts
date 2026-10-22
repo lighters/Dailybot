@@ -96,3 +96,7 @@ test('a numeric limit in a changed tool schema line is flagged; constants and ot
   expect(rules([file('src/tools/a.ts', lines, [2])])).toEqual([]);
   expect(rules([file('src/api/routes.ts', [lines[0]], [1])])).toEqual([]);
 });
+
+test('applies product source rules to the desktop shell', () => {
+  expect(rules([file('desktop/electron/src/x.ts', ['const a: any = 1;'])])).toEqual(['no-any@desktop/electron/src/x.ts:1']);
+});

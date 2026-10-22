@@ -73,6 +73,8 @@ export interface TaskRecord {
   delegationContext?: { botId: string; name: string; purpose: string; profileVersion: number }[];
   /** Assistants this request was handed to, in the order they ran (G10 B1). */
   delegations?: DelegationReceipt[];
+  /** Everyone the request names, in order, recorded when the first is handed the work; the rest wait their turn. */
+  plannedDelegations?: { botId: string; botName: string }[];
   /** The first receipt, as versions before G10 B1 read it; this version reads delegations through taskDelegations(). */
   delegationResult?: DelegationReceipt;
   /** For a handoff: what the assistants before it in the same request returned, frozen at admission. */
@@ -171,6 +173,9 @@ export interface ActionProposal {
   updatedAt: string;
 }
 export interface CreateBotInput { name?: string; purpose?: string; templateId?: string }
+/** The longest part of a request one assistant is handed. */
+export const HANDOFF_OBJECTIVE_MAX = 8000;
+
 /** Records saved before G10 B1 hold one receipt in delegationResult; newer ones hold the list. */
 export function taskDelegations(task: Pick<TaskRecord, 'delegations' | 'delegationResult'>): DelegationReceipt[] {
   return task.delegations ?? (task.delegationResult ? [task.delegationResult] : []);

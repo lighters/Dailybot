@@ -26,7 +26,7 @@ const DEFAULT_ROUTINE_NAME = '计划';
 
 const NOTIFICATION_STATUSES = ['pending', 'sending', 'sent', 'failed', 'unknown', 'skipped'] as const;
 export type NotificationStatus = (typeof NOTIFICATION_STATUSES)[number];
-export const CLIENT_PERMISSIONS = ['granted', 'denied', 'not-determined', 'unsupported'] as const;
+export const CLIENT_PERMISSIONS = ['granted', 'denied', 'not-determined', 'unsupported', 'unknown'] as const;
 export type ClientPermission = (typeof CLIENT_PERMISSIONS)[number];
 export const FAILURE_REASONS = ['permission-denied', 'system-error'] as const;
 export type FailureReason = (typeof FAILURE_REASONS)[number];
@@ -192,11 +192,11 @@ export class NotificationService {
         botId: record.botId,
         routineName: task.routineExecution?.routineName ?? DEFAULT_ROUTINE_NAME,
         status,
+        // The cause of a failed run stays in its chat notice, which knows more than the stored failure kind.
         preview: status === 'succeeded' ? record.body : '',
         unread: !record.seenAt,
         ...(record.reason === 'unchanged' ? { unchanged: true } : {}),
         ...(task.routineExecution?.manual ? { manual: true as const } : {}),
-        // The cause of a failed run stays in its chat notice, which knows more than the stored failure kind.
         materials: task.libraryContext?.length ?? 0,
         createdAt: record.createdAt,
       } satisfies InboxItem];

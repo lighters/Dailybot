@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { Deliverable } from '../../src/contracts/deliverable';
 import { api } from './api';
 import { MessageContent } from './MessageContent';
 import { compareResultLines } from './result-diff';
 import { versionLabels } from './ResultsPanel';
+import { useModal } from './modal';
 
 type ResultDetail = { deliverable: Deliverable; versions: Deliverable[]; response: string };
 type Props = { result: Deliverable; onClose: () => void; onRevise: (result: Deliverable) => void };
@@ -15,11 +16,10 @@ export function ResultReview({ result, onClose, onRevise }: Props) {
   const [before, setBefore] = useState<{ id: string; response: string }>();
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
-  const dialog = useRef<HTMLElement>(null);
+  const dialog = useModal();
+  // useModal gives focus back to the opener on close.
   useEffect(() => {
-    const previous = document.activeElement;
     dialog.current?.focus();
-    return () => { if (previous instanceof HTMLElement) previous.focus(); };
   }, []);
   useEffect(() => {
     let active = true;
@@ -45,9 +45,10 @@ export function ResultReview({ result, onClose, onRevise }: Props) {
   }, [comparisonId, attempt]);
   const current = detail?.deliverable.id === result.id ? detail : undefined;
   const labels = versionLabels(current?.versions ?? []);
-  const changes = current && before?.id === comparisonId
+  // The dialog renders inside App, which re-renders on every streamed delta; the line comparison is quadratic.
+  const changes = useMemo(() => current && before?.id === comparisonId
     ? compareResultLines(before.response, current.response).filter(line => line.kind !== 'same')
-    : undefined;
+    : undefined, [current, before, comparisonId]);
   return (
     <div className="modal-backdrop result-review-backdrop">
       <section

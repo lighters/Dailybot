@@ -115,6 +115,20 @@ test('install writes the plist, bootstraps and creates a 0700 data dir and a log
   expect(existsSync(paths.logDir)).toBe(true);
 });
 
+test('an acceptance label installs its own definition and never targets the default service', async () => {
+  const label = 'com.dailybot.host.acceptance';
+  const manager = new ServiceManager(deps({ label }));
+  await manager.install(lanOff);
+  await manager.stop();
+  await manager.status();
+  const paths = servicePaths(home, label);
+  expect(readFileSync(paths.plist, 'utf8')).toContain(`<string>${label}</string>`);
+  expect(existsSync(servicePaths(home).plist)).toBe(false);
+  expect(calls.length).toBeGreaterThan(0);
+  for (const args of calls) expect(args).not.toContain(TARGET);
+  expect(calls.flat()).toContain(`gui/501/${label}`);
+});
+
 test('repeated install with the same config changes nothing', async () => {
   const manager = new ServiceManager(deps());
   await manager.install(lanOff);
@@ -542,4 +556,21 @@ test('start moves a stopped service off a port that something else took', async 
   const started = await manager.start();
   expect(started.port).toBe(4319);
   expect(readFileSync(servicePaths(home).plist, 'utf8')).toContain('<string>4319</string>');
+});
+
+test('restart refuses while the host has work queued or running, unless forced; stop still works for the updater', async () => {
+  const manager = new ServiceManager(deps());
+  await manager.install(lanOff);
+  health = { ...healthWith(BUILD.commit), activeTasks: 2 };
+  const before = mutating().length;
+  await expect(manager.restart()).rejects.toThrow('2 项任务');
+  expect(mutating().length).toBe(before);
+  await manager.restart({ force: true });
+  expect(mutating().at(-1)?.[0]).toBe('kickstart');
+  health = healthWith(BUILD.commit);
+  await manager.restart();
+  expect(mutating().at(-1)?.[0]).toBe('kickstart');
+  health = { ...healthWith(BUILD.commit), activeTasks: 1 };
+  await manager.stop();
+  expect(mutating().at(-1)?.[0]).toBe('bootout');
 });

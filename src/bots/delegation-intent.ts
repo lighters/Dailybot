@@ -3,7 +3,7 @@ import { blockedByGuard } from './action-guard.js';
 
 type Candidate = NonNullable<TaskRecord['delegationContext']>[number];
 type Command = { kind: 'direct' | 'responsible'; body: string };
-export type DelegationTarget = { candidate: Candidate; objective: string };
+type DelegationTarget = { candidate: Candidate; objective: string };
 export type DelegationSelection = { targets: DelegationTarget[] } | { question: string };
 /** G10 B1: one request names at most this many assistants; they run one after another. */
 export const MAX_DELEGATIONS = 3;

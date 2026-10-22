@@ -139,7 +139,18 @@ describe('main assistant delegation presentation', () => {
     expect(html).toContain(`查看 ${specialist.name} 的成果`);
     expect(html).toContain('/api/tasks/child/artifact'); expect(html).not.toContain('主助手已汇总');
     const picker = renderToStaticMarkup(createElement(DelegationPicker, { bots: [specialist], draft: '整理材料目标', busy: false, async onSend() { return true; }, onClose() {} }));
-    expect(picker).toContain('整理材料目标'); expect(picker).toContain('资料助手'); expect(picker).toContain('aria-label="交给专业 Bot"'); expect(picker).toContain('只分享本轮资料快照，不发送整段聊天');
+    expect(picker).toContain('整理材料目标'); expect(picker).toContain('资料助手');
+    expect(picker).toContain('aria-label="交给助手"');
+    // Named as the + menu item that opens it, and the keyboard lands in it.
+    expect(picker).toContain('<strong>交给助手</strong>');
+    expect(picker).not.toContain('交给 Bot');
+    // With no specialist yet there is no field: the keyboard lands on the close button instead of the page.
+    const empty = renderToStaticMarkup(createElement(DelegationPicker, {
+      bots: [], draft: '', busy: false, async onSend() { return true; }, onClose() {},
+    }));
+    expect(empty).toMatch(/<button[^>]*aria-label="关闭协作选择"[^>]*autofocus=""|<button[^>]*autofocus=""[^>]*aria-label="关闭协作选择"/u);
+    expect(picker).toContain('autofocus=""');
+    expect(picker).toContain('只分享本轮资料快照，不发送整段聊天');
   });
   it('explains name ambiguity while keeping the natural language handoff contract', () => {
     const duplicate = { ...specialist, botId: 'second-specialist', name: ` ${specialist.name} ` };
@@ -336,6 +347,12 @@ describe('first-launch prompt to connect a model', () => {
     expect(strip('live')).toBe('');
     // Before /api/status answers the mode is unknown; a connected user must not see a flash of the prompt.
     expect(strip('')).toBe('');
+  });
+
+  it('leaves the connect button to the welcome card while that card shows one', () => {
+    const html = renderToStaticMarkup(createElement(SimulationStrip, { mode: 'simulation', cardOffersConnect: true, onConnect: () => {} }));
+    expect(html).toContain('模拟模式 · 回复不是真实模型');
+    expect(html).not.toContain('<button');
   });
 });
 

@@ -20,6 +20,8 @@ export class ProductStore {
 
   constructor(path: string, options?: ProductStoreOptions) {
     this.db = new DatabaseSync(path);
+    // SQLite's lower() folds ASCII only; search folds stored text exactly as it folds the query (ＡＰＩ, Ä).
+    this.db.function('fold', { deterministic: true }, (value: unknown) => String(value).toLowerCase());
     this.db.exec(`PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA busy_timeout=5000;
       CREATE TABLE IF NOT EXISTS records(kind TEXT NOT NULL,id TEXT NOT NULL,data TEXT NOT NULL,PRIMARY KEY(kind,id));
       CREATE TABLE IF NOT EXISTS requests(key TEXT PRIMARY KEY,fingerprint TEXT NOT NULL,result TEXT NOT NULL);
@@ -375,6 +377,56 @@ export class ProductStore {
     return row && chatMessage(row);
   }
 
+  /**
+   * Earlier chat for search_conversations, filtered here so a long chat is never loaded whole: one assistant, no
+   * system lines, nothing recalled (nor the rest of a recalled request), newest first. Terms are already folded
+   * with toLowerCase and match as plain text, so % and _ are not wildcards.
+   */
+  searchMessages(botId: string, filter: {
+    before: { seq: number } | { createdAt: string };
+    excludeTaskId: string;
+    terms: string[];
+    from?: string;
+    to?: string;
+    limit: number;
+  }): { messages: ChatMessage[]; total: number } {
+    const where = [
+      'bot_id = ?', "role != 'system'", 'recalled_at IS NULL',
+      `(task_id IS NULL OR (task_id != ? AND task_id NOT IN (
+        SELECT task_id FROM messages WHERE bot_id = ? AND recalled_at IS NOT NULL AND task_id IS NOT NULL)))`,
+      'seq' in filter.before ? 'seq < ?' : 'created_at < ?',
+      ...(filter.from ? ['created_at >= ?'] : []),
+      ...(filter.to ? ['created_at < ?'] : []),
+      ...filter.terms.map(() => 'instr(fold(content), ?) > 0'),
+    ].join(' AND ');
+    const params = [
+      botId, filter.excludeTaskId, botId,
+      'seq' in filter.before ? filter.before.seq : filter.before.createdAt,
+      ...(filter.from ? [filter.from] : []),
+      ...(filter.to ? [filter.to] : []),
+      ...filter.terms,
+    ];
+    const { n } = this.db.prepare(`SELECT COUNT(*) AS n FROM messages WHERE ${where}`).get(...params) as { n: number };
+    const rows = this.db
+      .prepare(`SELECT * FROM messages WHERE ${where} ORDER BY seq DESC LIMIT ?`)
+      .all(...params, filter.limit) as MessageRow[];
+    return { messages: rows.map(chatMessage), total: Number(n) };
+  }
+
+  /** A task's own messages in one role, read through the (task_id, role) index instead of the whole chat. */
+  taskMessageIds(taskId: string, role: 'user' | 'assistant'): string[] {
+    const rows = this.db.prepare('SELECT id FROM messages WHERE task_id = ? AND role = ? ORDER BY seq').all(taskId, role);
+    return (rows as { id: string }[]).map(row => row.id);
+  }
+
+  /** Where a request's own message sits in its chat; undefined once it was recalled. */
+  requestSeq(taskId: string): number | undefined {
+    const row = this.db
+      .prepare("SELECT seq FROM messages WHERE task_id = ? AND role = 'user' AND recalled_at IS NULL")
+      .get(taskId) as { seq: number } | undefined;
+    return row?.seq;
+  }
+
   chat(botId: string): ChatMessage[] {
     return (this.db.prepare('SELECT * FROM messages WHERE bot_id=? ORDER BY seq').all(botId) as MessageRow[]).map(chatMessage);
   }
@@ -421,12 +473,13 @@ export class ProductStore {
       ) WHERE position = 1`)
       .all() as { bot_id: string; id: string; status: 'queued' | 'running'; prompt: string | null; created_at: string }[];
     const stepsOf = this.db.prepare(`SELECT json_extract(data, '$.label') AS label, status FROM records
-      WHERE kind='task-step' AND id LIKE ? ORDER BY json_extract(data, '$.startedAt') ASC`);
+      WHERE kind='task-step' AND id >= ? AND id < ? ORDER BY json_extract(data, '$.startedAt') ASC`);
     // A saved plan whose chat reply failed is not a failed task: the operation itself went through.
     for (const row of latest) activity[row.bot_id] = { running: 0, lastFailed: row.status === 'failed' && !row.saved };
     for (const row of running) activity[row.bot_id] = { ...(activity[row.bot_id] ?? { lastFailed: false }), running: Number(row.n) };
     for (const row of current) {
-      const steps = stepsOf.all(`${row.id}:%`) as { label: string; status: string }[];
+      // A key range, unlike LIKE, is served by the (kind, id) primary key (see listByIdPrefix).
+      const steps = stepsOf.all(`${row.id}:`, `${row.id}:\uffff`) as { label: string; status: string }[];
       // The step still running, else the last one that finished: the same reading as the chat's step list.
       const step = (steps.find(s => s.status === 'running') ?? steps.at(-1))?.label;
       activity[row.bot_id].current = {

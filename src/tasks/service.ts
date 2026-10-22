@@ -38,6 +38,8 @@ import { QUESTION_KIND, type UserAnswers, type UserQuestion } from '../contracts
 const CONVERSATION_HITS = 8;
 const SNIPPET_BEFORE = 60;
 const SNIPPET_AFTER = 140;
+// How far back a watching plan looks for its last success when its last run did not finish.
+const BASELINE_SCAN_TASKS = 200;
 const DAY_MS = 86_400_000;
 const NO_CONVERSATION_HIT = '这个助手以前的聊天里没有找到相关内容；请如实告诉用户没有记录，不要猜测。';
 const CONVERSATION_SEARCH_CHAT_ONLY = '只能在用户的聊天里检索以前的聊天';
@@ -391,17 +393,16 @@ export class TaskService {
     for (const day of [input.from, input.to]) {
       if (day !== undefined && !isShanghaiDay(day)) throw new AppError('日期应为有效的日期（YYYY-MM-DD）');
     }
-    const from = input.from ? untilEnds(input.from) - DAY_MS : -Infinity;
-    const to = input.to ? untilEnds(input.to) : Infinity;
-    const messages = withoutRecalled(this.chat(task.botId));
-    const asked = messages.find(m => m.taskId === taskId && m.role === 'user')?.seq;
-    const matches = messages
-      .filter(m => m.role !== 'system' && m.taskId !== taskId)
-      .filter(m => (asked === undefined ? m.createdAt < task.createdAt : (m.seq ?? 0) < asked))
-      .filter(m => Date.parse(m.createdAt) >= from && Date.parse(m.createdAt) < to)
-      .filter(m => terms.every(term => m.content.toLowerCase().includes(term)))
-      .reverse();
-    const hits = matches.slice(0, CONVERSATION_HITS).map((m): ConversationHit => {
+    const asked = this.store.requestSeq(taskId);
+    const { messages, total } = this.store.searchMessages(task.botId, {
+      before: asked === undefined ? { createdAt: task.createdAt } : { seq: asked },
+      excludeTaskId: taskId,
+      terms,
+      ...(input.from ? { from: new Date(untilEnds(input.from) - DAY_MS).toISOString() } : {}),
+      ...(input.to ? { to: new Date(untilEnds(input.to)).toISOString() } : {}),
+      limit: CONVERSATION_HITS,
+    });
+    const hits = messages.map((m): ConversationHit => {
       const origin = m.taskId ? this.store.get<TaskRecord>('task', m.taskId)?.origin : undefined;
       return {
         messageId: m.id, role: m.role === 'user' ? 'user' : 'assistant', createdAt: m.createdAt,
@@ -409,7 +410,7 @@ export class TaskService {
         ...(origin === 'routine' || origin === 'delegation' ? { source: origin } : {}),
       };
     });
-    return { hits, total: matches.length, ...(hits.length ? {} : { note: NO_CONVERSATION_HIT }) };
+    return { hits, total, ...(hits.length ? {} : { note: NO_CONVERSATION_HIT }) };
   }
 
   /**
@@ -422,9 +423,10 @@ export class TaskService {
     const last = routine.lastTaskId ? this.store.get<TaskRecord>('task', routine.lastTaskId) : undefined;
     const succeeded = last?.status === 'succeeded' && last.response
       ? last
-      // listWhere returns creation order, so the newest success is the last match.
-      : this.store.listWhere<TaskRecord>('task', { botId: routine.botId, status: ['succeeded'] })
-        .findLast(task => task.routineExecution?.routineId === routineId && task.response);
+      // The newest successes of the assistant, still in creation order, so the newest match is the last one.
+      : this.store.listWhere<TaskRecord>('task', {
+        botId: routine.botId, status: ['succeeded'], order: 'desc', limit: BASELINE_SCAN_TASKS,
+      }).findLast(task => task.routineExecution?.routineId === routineId && task.response);
     if (!succeeded?.response) return undefined;
     return { taskId: succeeded.taskId, response: succeeded.response.slice(0, PREVIOUS_RUN_CHARACTERS) };
   }
@@ -554,22 +556,17 @@ export class TaskService {
         this.recallTask(task, recalledAt, recalledIds);
         // An answered card's follow-up repeats this request word for word, and a reply retry answers it; both go
         // with it, as do their own follow-ups.
-        for (const derived of this.derivedTasks(task)) {
+        const derivedTasks = this.derivedTasks(task);
+        for (const derived of derivedTasks) {
           if (['queued', 'running'].includes(derived.status)) alsoStop.push(derived.taskId);
-          for (const own of this.store.chat(botId).filter(m => m.taskId === derived.taskId && m.role === 'user')) {
-            this.store.recallMessage(own.id, botId, derived.taskId, recalledAt);
-            recalledIds.add(own.id);
-          }
+          this.recallUserMessages(botId, derived.taskId, recalledAt, recalledIds);
           this.recallTask(derived, recalledAt, recalledIds);
         }
         // Each assistant the request was handed to holds the user's words as its own first message.
-        for (const parent of [task, ...this.derivedTasks(task)]) {
+        for (const parent of [task, ...derivedTasks]) {
           for (const child of this.children(parent.taskId).filter(record => record.origin === 'delegation')) {
             const childIds = new Set<string>();
-            for (const own of this.store.chat(child.botId).filter(m => m.taskId === child.taskId && m.role === 'user')) {
-              this.store.recallMessage(own.id, child.botId, child.taskId, recalledAt);
-              childIds.add(own.id);
-            }
+            this.recallUserMessages(child.botId, child.taskId, recalledAt, childIds);
             this.recallTask(child, recalledAt, childIds);
             this.scrubQuotes(child.botId, childIds, recalledAt);
           }
@@ -584,15 +581,20 @@ export class TaskService {
       };
     });
   }
+  private recallUserMessages(botId: string, taskId: string, recalledAt: string, recalledIds: Set<string>) {
+    for (const id of this.store.taskMessageIds(taskId, 'user')) {
+      this.store.recallMessage(id, botId, taskId, recalledAt);
+      recalledIds.add(id);
+    }
+  }
+
   private recallTask(task: TaskRecord, recalledAt: string, recalledIds: Set<string>) {
     if (!task.messageRecalledAt) this.patch(task.taskId, { messageRecalledAt: recalledAt });
     if (['queued', 'running'].includes(task.status)) this.markCancelling(task.taskId);
     this.scrubProposals(task);
     this.retireQuestions(task, true);
     // The reply to a recalled request leaves the model's history with it, so quotes of that reply go too.
-    for (const reply of this.store.chat(task.botId).filter(m => m.taskId === task.taskId && m.role === 'assistant')) {
-      recalledIds.add(reply.id);
-    }
+    for (const id of this.store.taskMessageIds(task.taskId, 'assistant')) recalledIds.add(id);
   }
   /** Tasks started from this one: answers to its question cards, its reply retry, and theirs in turn. */
   private derivedTasks(task: TaskRecord): TaskRecord[] {

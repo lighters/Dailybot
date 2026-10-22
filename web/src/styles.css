@@ -381,6 +381,8 @@ button:hover:not(:disabled){background-color:var(--surface-2)}
 .mode-dot.connected{background:var(--accent-strong)}
 /* The one panel beside the chat (Design.md 入口清单): in flow on desktop, a full-width overlay on phones. */
 .side-panel{position:relative;width:380px;flex-shrink:0;display:flex;flex-direction:column;min-height:0}
+/* Focus lands on the panel when it opens so the keyboard follows it; the panel itself is not a control. */
+.side-panel:focus{outline:none}
 .side-panel{border-left:1px solid var(--line);background:var(--bg)}
 .panel-scroll{overflow:auto;flex:1;min-height:0}
 .panel-title{flex:1;margin:0;font-size:16px;font-weight:600;color:var(--text)}
@@ -489,6 +491,8 @@ button:hover:not(:disabled){background-color:var(--surface-2)}
 .simulation-strip>span:nth-child(2){flex:1}
 .simulation-strip .mode-dot{width:7px;height:7px;flex-shrink:0}
 .simulation-strip button{font-size:var(--font-footnote);font-weight:600;color:var(--warn-text)}
+/* WCAG 2.5.8: at least 24px to tap; the negative margin keeps the strip's height. */
+.simulation-strip button{min-height:24px;margin:-2px 0}
 .archived-notice{font-size:12px;color:var(--text-3);padding:20px;background:var(--surface-2);border-radius:12px;line-height:1.8}
 .archived-notice button{margin-left:10px;text-decoration:underline}
 .mobile-menu{display:none}
@@ -676,6 +680,7 @@ button:hover:not(:disabled){background-color:var(--surface-2)}
 .delegation-submit{font-size:var(--font-caption)}
 .delegation-submit:hover:not(:disabled){background:var(--accent)}
 .delegation-card{margin:10px 0 0;min-width:0;overflow-wrap:anywhere}
+.delegation-queue{margin:8px 0 0;font-size:var(--font-caption);color:var(--text-2);text-align:center;overflow-wrap:anywhere}
 .delegation-marker{
   display:flex;
   flex-wrap:wrap;
@@ -835,6 +840,13 @@ button:hover:not(:disabled){background-color:var(--surface-2)}
 /* Read by screen readers, not shown. */
 .visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .inbox-failed{color:var(--danger-text)}
+/* What runs next, above what ran: plain lines, not entries, so nothing here competes with the results. */
+.inbox-upcoming{padding:0 0 10px;border-bottom:1px solid var(--line)}
+.inbox-upcoming h4{margin:0 0 6px;font-size:var(--font-caption);font-weight:600;color:var(--text-secondary)}
+.inbox-upcoming ul{list-style:none;margin:0;padding:0;display:grid;gap:4px}
+.inbox-upcoming li{display:flex;justify-content:space-between;gap:12px;font-size:var(--font-caption);color:var(--text-secondary)}
+.inbox-upcoming li span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.inbox-upcoming time{flex-shrink:0;font-variant-numeric:tabular-nums}
 /* Question card: the bot is waiting on the user, so it reads as a request, not a status line. */
 .question-card{margin-top:12px;border:1px solid var(--accent-line);border-radius:var(--radius-m);background:var(--bg);
   padding:12px 14px;display:grid;gap:10px;box-shadow:var(--shadow-card)}
@@ -1112,7 +1124,13 @@ details.task-steps-timeline[open]>.task-steps-summary{margin-bottom:4px}
   background:var(--bg);color:var(--text);font:inherit;font-size:13px}
 .rail-search:focus{border-color:var(--accent-strong);outline:none}
 .rail-empty{order:2;font-size:12px;color:var(--text-2);margin:6px 10px}
-@media(max-width:800px){.rail-toggle,.rail-label{display:none}}
+@media(max-width:800px){
+  .rail-toggle{display:none}
+  .sidebar.open .rail-button:not(.rail-toggle){width:auto;height:44px;border-radius:12px;display:flex;align-items:center;gap:12px;
+    padding:0 12px;font-size:14px}
+  .sidebar.open .rail-unread{position:static;margin-left:auto}
+  .sidebar.open .new-bot{margin-left:0}
+}
 @media(prefers-reduced-motion:reduce){.sidebar{transition:none}}
 /* Rail: a pill marks the open assistant; avatars lift slightly under the pointer. Names and work show in the fixed
    presence tip, which the scrolling list cannot clip. */
@@ -1152,9 +1170,18 @@ details.task-steps-timeline[open]>.task-steps-summary{margin-bottom:4px}
 /* Connect card: a nested bezel, as in Rare UI's cards. */
 .connect-card{box-shadow:var(--shadow-card),inset 0 0 0 4px var(--bg);border-color:var(--line)}
 
-/* Mac client (?shell=desktop): the title bar is hidden and a native strip over the top band drags the window,
+/* Mac client (?shell=desktop): the title bar is hidden and an empty strip in the page (.titlebar-drag) drags the window,
    so nothing clickable sits in that band. The rail runs behind the window controls; browsers never set this. */
 :root[data-shell="desktop"]{--titlebar:28px}
+/* Below every popover and panel (lowest is 12); the system handles the drag, so it must receive pointer events. */
+:root[data-shell="desktop"] .titlebar-drag{
+  position:fixed;
+  inset:0 0 auto 0;
+  height:var(--titlebar);
+  z-index:10;
+  app-region:drag;
+  -webkit-app-region:drag;
+}
 :root[data-shell="desktop"] .sidebar{padding-top:calc(20px + var(--titlebar))}
 :root[data-shell="desktop"] .chat-header{height:calc(56px + var(--titlebar));padding-top:var(--titlebar)}
 @media(max-width:800px){
@@ -1206,6 +1233,8 @@ details.task-steps-timeline[open]>.task-steps-summary{margin-bottom:4px}
 .settings-state{font-size:var(--font-footnote);color:var(--text-3)}
 .settings-state.on{color:var(--accent-text)}
 .settings-note{margin:0 4px;font-size:var(--font-footnote);color:var(--text-3)}
+/* A loading or empty line inside a card sits where a row would, not squeezed against the card's edge. */
+.settings-card>.settings-note{margin:0;padding:13px 18px}
 .connector-row{flex-wrap:wrap}
 .connector-form{flex-basis:100%;display:flex;flex-direction:column;gap:10px}
 .connector-form label{display:flex;flex-direction:column;gap:6px;font-size:13px;color:var(--text-2)}
@@ -1267,6 +1296,8 @@ details.task-steps-timeline[open]>.task-steps-summary{margin-bottom:4px}
   .settings-pane{padding:16px}
   .settings-row{flex-wrap:wrap}
   .settings-row-text{flex:1 1 200px}
+  /* Wrapped under its label, the search box takes the row instead of a stub of it. */
+  .settings-search input{width:100%}
   .settings-backdrop{padding:0}
 }
 :root[data-shell="desktop"] .settings-dialog{margin-top:var(--titlebar)}

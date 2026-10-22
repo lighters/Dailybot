@@ -17,7 +17,7 @@ import {
 import { openNodeSqliteStorage } from '@earendil-works/pi-durable/storage/sqlite/node';
 import { ProductStore } from '../storage/product-store.js';
 import { TaskService } from '../tasks/service.js';
-import { AppError, isLiveTask, taskDelegations, type TaskRecord } from '../contracts/domain.js';
+import { AppError, HANDOFF_OBJECTIVE_MAX, isLiveTask, taskDelegations, type TaskRecord } from '../contracts/domain.js';
 import { RunIndex, RunResult } from './pi-docs.js';
 import { runIdFor } from './run-scope.js';
 import { projectSteps } from './step-projection.js';
@@ -470,7 +470,7 @@ export class PiAdapter implements RuntimePort {
         delegations: Type.Array(
           Type.Object({
             botId: Type.String(),
-            objective: Type.String({ minLength: 1, maxLength: 8000 }),
+            objective: Type.String({ minLength: 1, maxLength: HANDOFF_OBJECTIVE_MAX }),
           }),
           { minItems: 1, maxItems: MAX_DELEGATIONS }
         ),

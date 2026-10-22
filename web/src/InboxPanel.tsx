@@ -1,30 +1,42 @@
-import type { InboxItem } from '../../src/contracts/inbox';
+import type { InboxItem, UpcomingPlan } from '../../src/contracts/inbox';
+import { shanghaiTime } from './shanghai-time';
 
 type InboxPanelProps = {
   items: InboxItem[];
+  upcoming: UpcomingPlan[];
   bots: { botId: string; name: string }[];
   onOpen: (item: InboxItem) => void;
 };
 
-function when(iso: string): string {
-  return new Date(iso).toLocaleString('zh-CN', {
-    timeZone: 'Asia/Shanghai', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit',
-  });
-}
+// A run already due waits for the Mac to wake, the host to start, or today's budget; it is not scheduled in the past.
+const DUE = '已到时间，等待运行';
 
 /** When it ran, whether by hand or on schedule, and with how many materials. */
 function runLine(item: InboxItem): string {
   const materials = item.materials ? ` · ${item.materials} 篇资料` : '';
-  return `${when(item.createdAt)} · ${item.manual ? '手动' : '定时'}${materials}`;
+  return `${shanghaiTime(item.createdAt)} · ${item.manual ? '手动' : '定时'}${materials}`;
 }
 
 /** Every plan run across assistants, newest first; opening one goes to the reply in that chat and marks it read. */
-export function InboxPanel({ items, bots, onOpen }: InboxPanelProps) {
+export function InboxPanel({ items, upcoming, bots, onOpen }: InboxPanelProps) {
   const unread = items.filter(item => item.unread).length;
   const name = (botId: string) => bots.find(bot => bot.botId === botId)?.name ?? '助手';
   return (
     <section className="task-panel results-panel inbox-panel">
       <h3>计划结果 <span>{unread ? `${unread} 条未读` : `${items.length} 条`}</span></h3>
+      {upcoming.length > 0 && (
+        <section className="inbox-upcoming" aria-label="接下来要运行的计划">
+          <h4>接下来</h4>
+          <ul>
+            {upcoming.map(plan => (
+              <li key={plan.routineId}>
+                <span>{name(plan.botId)} · {plan.routineName}</span>
+                <time dateTime={plan.at}>{Date.parse(plan.at) <= Date.now() ? DUE : shanghaiTime(plan.at)}</time>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       {items.length === 0 ? (
         <div className="task-empty">
           <span>◷</span>

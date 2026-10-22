@@ -16,7 +16,7 @@ import { instanceId, type HealthReport } from '../app/health.js';
 import { tryAcquireHostLock } from '../app/host-lock.js';
 import { launchctlArgs, parseLaunchctlPrint, type LaunchdState, type ServiceRunner } from './launchctl.js';
 import { rotateLog, tailLines } from './logs.js';
-import { DEV_PORT, MIN_NODE_VERSION, SERVICE_PORT, SERVICE_PORT_RANGE, servicePaths } from './paths.js';
+import { DEV_PORT, MIN_NODE_VERSION, SERVICE_LABEL, SERVICE_PORT, SERVICE_PORT_RANGE, servicePaths } from './paths.js';
 import { buildPlist, parsePlistConfig, type ServiceConfig } from './plist.js';
 
 const SERVER_ENTRY = join('dist', 'server', 'app', 'server.js');
@@ -38,6 +38,10 @@ const CHOOSE_IMPORT = '请使用 --import-dev-data 或 --no-import 明确选择'
 const DEV_RUNNING = '请先停止正在使用 .dailybot 的 pnpm dev';
 const NOT_INSTALLED = '服务未安装';
 const NOT_INSTALLED_HINT = '服务未安装，请先运行 pnpm service install';
+// Queued work resumes after a restart, but a reply cut off mid-stream loses its partial text and may be requested again,
+// which spends budget a second time.
+const busyHost = (active: number) =>
+  `宿主上还有 ${active} 项任务在排队或运行，重启会打断它们。等它们完成后再试；任务一直不结束时加 --force。`;
 const STALE_PATHS = '服务定义中的路径已失效，请重新运行 pnpm service install';
 const NOT_STOPPED = '服务未能停止，请稍后重试';
 const LAUNCHCTL_FAILED = 'launchctl 执行失败';
@@ -55,6 +59,8 @@ export interface ServiceDeps {
   devDataDir: string;
   /** DAILYBOT_FREE_GATEWAY_URL of the installing shell, carried into the launchd environment. */
   freeGatewayUrl?: string;
+  /** launchd labels are per user whatever HOME is, so an acceptance build needs its own to leave the real host alone. */
+  label?: string;
   sleep?(ms: number): Promise<void>;
 }
 
@@ -124,8 +130,11 @@ function isEmptyDir(path: string): boolean {
 export class ServiceManager {
   private readonly paths;
 
+  private readonly label: string;
+
   constructor(private readonly deps: ServiceDeps) {
-    this.paths = servicePaths(deps.home);
+    this.label = deps.label ?? SERVICE_LABEL;
+    this.paths = servicePaths(deps.home, this.label);
   }
 
   async install(
@@ -182,16 +191,27 @@ export class ServiceManager {
     return this.status();
   }
 
+  // Not guarded: the desktop updater stops the host before replacing it and again to roll back.
   async stop(): Promise<ServiceStatus> {
     if ((await this.launchdState()).loaded) await this.bootoutAndWait();
     return this.status();
   }
 
-  async restart(): Promise<ServiceStatus> {
+  async restart(options: { force?: boolean } = {}): Promise<ServiceStatus> {
     if (!(await this.launchdState()).loaded) throw new ServiceError(NOT_INSTALLED);
+    if (!options.force) await this.requireIdle();
     this.rotateLogs();
     await this.run('kickstart');
     return this.status();
+  }
+
+  /**
+   * A host that does not answer (stopped, hung, or too old to report its work) is treated as idle: the guard is a
+   * courtesy for a manual restart, not a lock.
+   */
+  private async requireIdle() {
+    const active = (await this.status()).health?.activeTasks ?? 0;
+    if (active > 0) throw new ServiceError(busyHost(active));
   }
 
   async status(): Promise<ServiceStatus> {
@@ -262,11 +282,13 @@ export class ServiceManager {
   }
 
   private async launchdState(): Promise<LaunchdState> {
-    return parseLaunchctlPrint(await this.deps.runner.launchctl(launchctlArgs('print', this.deps.uid, this.paths.plist)));
+    return parseLaunchctlPrint(
+      await this.deps.runner.launchctl(launchctlArgs('print', this.deps.uid, this.paths.plist, this.label)),
+    );
   }
 
   private async run(action: 'bootstrap' | 'bootout' | 'kickstart'): Promise<void> {
-    const result = await this.deps.runner.launchctl(launchctlArgs(action, this.deps.uid, this.paths.plist));
+    const result = await this.deps.runner.launchctl(launchctlArgs(action, this.deps.uid, this.paths.plist, this.label));
     if (result.code !== 0) throw new ServiceError(`${LAUNCHCTL_FAILED}（${action}）：${result.stderr.trim()}`);
   }
 
@@ -338,7 +360,7 @@ export class ServiceManager {
     chmodSync(config.dataDir, PRIVATE_DIR_MODE);
     mkdirSync(this.paths.logDir, { recursive: true });
     mkdirSync(dirname(this.paths.plist), { recursive: true });
-    writeFileSync(this.paths.plist, buildPlist(config));
+    writeFileSync(this.paths.plist, buildPlist(config, this.label));
     this.rotateLogs();
   }
 }

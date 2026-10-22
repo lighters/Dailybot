@@ -10,7 +10,7 @@ import {
 import type { Deliverable } from '../../src/contracts/deliverable';
 import type { TaskStep } from '../../src/contracts/events.js';
 import { dayKey, dayLabel } from './chat-timeline';
-import { DelegationCard } from './Delegation';
+import { DelegationCard, DelegationQueue } from './Delegation';
 import { MessageActions, quoteExcerpt } from './MessageActions';
 import { Icon } from './icons';
 import { avatarColor } from './avatar-color';
@@ -194,17 +194,20 @@ function RoutineReceipt({ task, onOpenRoutines }: { task: PresentedTask; onOpenR
   );
 }
 
-type FailedTaskNoticeProps = { task: PresentedTask; resent: boolean } & Pick<ChatMessagesProps, 'onDraft' | 'onResend' | 'onOpenModels'>;
+type FailedTaskNoticeProps = { task: PresentedTask; supersededBy?: TaskRecord }
+  & Pick<ChatMessagesProps, 'onDraft' | 'onResend' | 'onOpenModels'>;
 
-// 重新发送 creates a new task with the same text; once one exists the old card stops offering to send it again.
-function wasResent(chat: Chat, failed: TaskRecord): boolean {
-  return chat.tasks.some(t => t.taskId !== failed.taskId && t.prompt === failed.prompt && t.createdAt > failed.createdAt);
+// 重新发送 creates a new chat task with the same text, and a plan's next run repeats its words; once a later one
+// exists the old card stops offering to send it again, so a screen holds one set of recovery buttons.
+function supersededBy(chat: Chat, failed: TaskRecord): TaskRecord | undefined {
+  return chat.tasks.find(t => t.taskId !== failed.taskId && t.prompt === failed.prompt && t.createdAt > failed.createdAt);
 }
 
 // A failed chat task has no reply message, so without this card the failure is only visible in the work log.
-function FailedTaskNotice({ task, resent, onDraft, onResend, onOpenModels }: FailedTaskNoticeProps) {
-  if (resent) {
-    return <p className="task-stopped-note">这次没有完成，已重新发送。</p>;
+function FailedTaskNotice({ task, supersededBy: later, onDraft, onResend, onOpenModels }: FailedTaskNoticeProps) {
+  // Only a chat message was sent again by the user; a plan's next run came on its own.
+  if (later) {
+    return <p className="task-stopped-note">{later.origin === 'routine' ? '这次没有完成。' : '这次没有完成，已重新发送。'}</p>;
   }
   return (
     <div className="failed-task-notice" role="status">
@@ -400,7 +403,7 @@ function MessageItem(props: ChatMessagesProps & { message: ChatMessage }) {
           : (
             <FailedTaskNotice
               task={record}
-              resent={wasResent(chat, record)}
+              supersededBy={supersededBy(chat, record)}
               onDraft={props.onDraft}
               onResend={props.onResend}
               onOpenModels={props.onOpenModels}
@@ -424,6 +427,7 @@ function MessageItem(props: ChatMessagesProps & { message: ChatMessage }) {
               onOpenBot={props.onOpenBot}
             />
           ))}
+          <DelegationQueue task={record} delegated={chat.delegatedTasks ?? []} />
         </>
       )}
       {message.role === 'assistant' && creation && (

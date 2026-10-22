@@ -16,7 +16,7 @@ const USAGE = [
   '用法：pnpm service <命令> [选项]',
   '  install [--lan] [--import-dev-data | --no-import] [--data-dir <绝对路径>]  安装并启动后台服务',
   '  uninstall                                          卸载服务（保留数据与日志）',
-  '  start | stop | restart                             启动、停止、重启服务',
+  '  start | stop | restart [--force]                   启动、停止、重启服务（restart 遇到运行中的任务需 --force）',
   '  status                                             查看服务状态',
   '  logs [--lines N]                                   查看日志末尾（默认 50 行）',
   '全局选项：--json 以 JSON 输出',
@@ -38,6 +38,7 @@ interface ParsedArgs {
   lan: boolean;
   importChoice: ImportChoice;
   lines: number;
+  force: boolean;
   dataDir?: string;
 }
 
@@ -46,12 +47,16 @@ const COMMANDS = ['install', 'uninstall', 'start', 'stop', 'restart', 'status', 
 function parseArgs(argv: string[]): ParsedArgs {
   const [command, ...rest] = argv;
   if (command === undefined || !COMMANDS.includes(command)) throw new UsageError();
-  const parsed: ParsedArgs = { command, json: false, lan: false, importChoice: 'ask', lines: DEFAULT_LOG_LINES };
+  const parsed: ParsedArgs = {
+    command, json: false, lan: false, importChoice: 'ask', lines: DEFAULT_LOG_LINES, force: false,
+  };
   let importFlag: ImportChoice | undefined;
   for (let index = 0; index < rest.length; index += 1) {
     const arg = rest[index];
     if (arg === '--json') {
       parsed.json = true;
+    } else if (arg === '--force' && command === 'restart') {
+      parsed.force = true;
     } else if (arg === '--lan' && command === 'install') {
       parsed.lan = true;
     } else if ((arg === '--import-dev-data' || arg === '--no-import') && command === 'install') {
@@ -142,9 +147,12 @@ async function execute(args: ParsedArgs, manager: ServiceManager): Promise<{ pay
       return { payload: result, text: [head, ...kept] };
     }
     case 'start':
-    case 'stop':
-    case 'restart': {
+    case 'stop': {
       const status = await manager[args.command]();
+      return { payload: { status }, text: statusLines(status) };
+    }
+    case 'restart': {
+      const status = await manager.restart({ force: args.force });
       return { payload: { status }, text: statusLines(status) };
     }
     case 'logs': {

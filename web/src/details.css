@@ -86,7 +86,7 @@
 .routine-last-run-actions{display:flex;flex-wrap:wrap;gap:4px 12px;margin-left:auto}
 .routine-last-run-actions>button{font-size:var(--font-caption);border-color:var(--accent-line);color:var(--accent-text)}
 .routine-last-run .task-outcome{font-size:var(--font-caption)}
-.routine-runs{margin:0 0 11px;font-size:var(--font-caption);color:var(--text-3)}
+.routine-runs{font-size:var(--font-caption);color:var(--text-3)}
 .routine-runs summary{cursor:pointer;color:var(--accent-text);width:fit-content}
 .routine-runs ul{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:6px}
 .routine-runs li{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px}
@@ -208,6 +208,8 @@
 .panel-group-heading button{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;color:var(--text-3)}
 .panel-group-heading svg{width:16px;height:16px}
 .panel-group-heading .panel-more{width:auto;height:auto;border-radius:0;padding:0 4px;font-size:13px;color:var(--accent-text)}
+/* WCAG 2.5.8: at least 24px to tap; the negative margin keeps the heading's height. */
+.panel-group-heading .panel-more{display:inline-flex;align-items:center;min-height:24px;margin:-3px 0}
 button.panel-link{width:100%}
 .panel-card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-l);padding:var(--space-1) 0}
 .panel-card{overflow:hidden}

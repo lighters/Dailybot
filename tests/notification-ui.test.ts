@@ -25,6 +25,8 @@ describe('notification states', () => {
     expect(deliveryLabel({ status: 'failed', reason: 'permission-denied', seenAt: 'x' }))
       .toBe('系统通知未发出（系统通知已关闭） · 已查看');
     expect(deliveryLabel({ status: 'pending' })).toBe('等待 Mac 客户端发出通知 · 未查看');
+    // Read before the client came for it: it will not be shown, so it does not say it is waiting to be.
+    expect(deliveryLabel({ status: 'pending', seenAt: 'x' })).toBe('没有弹出通知（已在应用里看到） · 已查看');
     expect(deliveryLabel({ status: 'skipped', reason: 'stale' })).toContain('客户端离开超过 12 小时');
     // A test notification has no chat to read, so it has no read state.
     expect(deliveryLabel({ kind: 'test', status: 'sent' })).toBe('系统通知已发出');
@@ -35,6 +37,10 @@ describe('notification states', () => {
     expect(clientLine(undefined).text).toContain('结果在聊天里显示为未读');
     expect(clientLine({ permission: 'denied', connected: true }).text).toContain('只会在聊天里显示为未读');
     expect(clientLine({ permission: 'granted', connected: true })).toMatchObject({ warn: false });
+    expect(clientLine({ permission: 'unknown', connected: true })).toEqual({
+      text: '客户端读不到 macOS 的通知权限。计划结果会交给系统弹出；如果一直没看到通知，请在系统设置里检查 Dailybot 的通知。',
+      warn: false,
+    });
   });
 
   it('shows the plan card with its last delivery', () => {
@@ -54,6 +60,27 @@ describe('notification states', () => {
     const html = renderToStaticMarkup(createElement(RoutineEntry, { routine, disabled: false, onToggle() {}, onEdit() {} }));
     expect(html).toContain('截止 2026-10-31');
     expect(html).toContain('已到截止日期 2026-10-31，计划已自动暂停；修改截止日期后可以恢复');
+    expect(html).not.toContain('上次运行未完成');
+  });
+
+  it('a plan that paused itself shows the reason it gave, not a generic failure line', () => {
+    const reason = '连续 3 次没有完成，计划已暂停；打开最近一次运行查看原因，处理后再恢复';
+    const routine = {
+      id: 'r3', name: '项目晨报', prompt: '出晨报', paused: true, revision: 5, scheduleLabel: '每天 09:00', lastError: reason,
+    };
+    const html = renderToStaticMarkup(createElement(RoutineEntry, { routine, disabled: false, onToggle() {}, onEdit() {} }));
+    expect(html).toContain(reason);
+    expect(html).not.toContain('上次运行未完成');
+  });
+
+  it('a plan waiting for budget says it will run once budget is back, not that its last run failed', () => {
+    const routine = {
+      id: 'r4', name: '项目晨报', prompt: '出晨报', paused: false, revision: 2, scheduleLabel: '每天 09:00',
+      lastError: '等待每日模型预算恢复',
+    };
+    const html = renderToStaticMarkup(createElement(RoutineEntry, { routine, disabled: false, onToggle() {}, onEdit() {} }));
+    expect(html).toContain('等待可用预算');
+    expect(html).toContain('预算恢复后会补跑一次');
     expect(html).not.toContain('上次运行未完成');
   });
 
@@ -142,6 +169,14 @@ describe('notification settings', () => {
     expect(html).toContain('系统通知已关闭');
     expect(html).toContain('href="dailybot-client://notification-settings"');
     expect(html).toContain('还没有通知');
+  });
+
+  it('offers the system settings when the client cannot read the permission', () => {
+    const html = renderToStaticMarkup(createElement(NotificationSettingsView, {
+      ...base, status: { client: { permission: 'unknown', connected: true }, recent: [] },
+    }));
+    expect(html).toContain('客户端读不到 macOS 的通知权限');
+    expect(html).toContain('href="dailybot-client://notification-settings"');
   });
 
   it('in a browser explains that only the Mac client shows notifications and offers no client link', () => {

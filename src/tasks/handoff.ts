@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { AppError, taskDelegations, text, type TaskRecord, type BotMemory } from '../contracts/domain.js';
+import { AppError, HANDOFF_OBJECTIVE_MAX, taskDelegations, text, type TaskRecord, type BotMemory } from '../contracts/domain.js';
 import { ProductStore } from '../storage/product-store.js';
 import { BotService } from '../bots/service.js';
 import { namedDelegation } from '../bots/delegation-intent.js';
@@ -43,7 +43,7 @@ export class HandoffService {
 
   admit(parentTaskId: string, args: { botId: string; objective: string }): TaskRecord {
     const botId = text(args.botId, 'Bot 标识', 160);
-    const objective = text(args.objective, '交接任务', 8000);
+    const objective = text(args.objective, '交接任务', HANDOFF_OBJECTIVE_MAX);
     // Cancellation must block even a saved replay. Target configuration checks belong only to first admission.
     this.parent(parentTaskId);
     // One key per named assistant: a replay after a crash finds each saved child instead of handing off again.
@@ -106,7 +106,11 @@ export class HandoffService {
       this.store.db.prepare('INSERT INTO outbox VALUES(?,?,?)').run(taskId, taskId, 'pending');
       const delegations = [...taskDelegations(parent), { childTaskId: taskId, botId, botName: target.name }];
       // delegationResult keeps the first receipt for a rollback to a version that reads only that field.
-      this.tasks.patch(parentTaskId, { delegations, delegationResult: delegations[0], phase: `交给${target.name}执行` });
+      const plannedDelegations = parent.plannedDelegations
+        ?? selected.targets.map(({ candidate }) => ({ botId: candidate.botId, botName: candidate.name }));
+      this.tasks.patch(parentTaskId, {
+        delegations, delegationResult: delegations[0], plannedDelegations, phase: `交给${target.name}执行`,
+      });
       return child;
     });
     return this.tasks.get(admitted.taskId);

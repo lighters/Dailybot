@@ -17,3 +17,14 @@ export interface InboxItem {
   materials: number;
   createdAt: string;
 }
+
+/** How many of the coming runs the inbox lists: enough to see the next few, not a calendar. */
+export const UPCOMING_PLANS = 3;
+
+/** A plan's next run, across assistants, so the inbox shows what is coming as well as what ran. */
+export interface UpcomingPlan {
+  botId: string;
+  routineId: string;
+  routineName: string;
+  at: string;
+}

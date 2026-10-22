@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import {
   AppError,
+  HANDOFF_OBJECTIVE_MAX,
   text,
   type ActionProposal,
   type BotDefinition,
@@ -278,7 +279,7 @@ export class ProposalService {
       const unavailable = targets.find(({ botId }) => !active.has(botId));
       if (unavailable) return this.fail(proposal, '有助手已归档或不存在，请重新发起交办');
       // Every message is checked before the first is sent, so a card never fails after sending part of it.
-      for (const { objective } of targets) text(objective, '消息', 8000);
+      for (const { objective } of targets) text(objective, '消息', HANDOFF_OBJECTIVE_MAX);
       // Confirmed handoffs are ordinary messages to each assistant: they run side by side, not one after another.
       const sent = targets.map(({ botId, objective }, index) => {
         const targetBot = bots.get(botId);
