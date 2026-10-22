@@ -525,6 +525,9 @@ outputs/group-chat-20261022/*
 !outputs/deepseek-search-20261022/
 outputs/deepseek-search-20261022/*
 !outputs/deepseek-search-20261022/*.png
+!outputs/connectors-20261022/
+outputs/connectors-20261022/*
+!outputs/connectors-20261022/*.png
 !outputs/notion-connector-20261022/
 outputs/notion-connector-20261022/*
 !outputs/notion-connector-20261022/*.png
