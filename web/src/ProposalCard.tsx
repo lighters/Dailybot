@@ -53,7 +53,7 @@ const STATUS_LABELS: Record<ActionProposal['status'], string> = {
   failed: '失败',
 };
 
-export interface ProposalCardProps {
+interface ProposalCardProps {
   proposal: ActionProposal;
   onConfirm: (proposalId: string) => Promise<void>;
   onDismiss: (proposalId: string) => Promise<void>;

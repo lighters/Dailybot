@@ -1,7 +1,7 @@
 import type { BotDefinition } from '../../src/contracts/domain';
 
-export type StarterIcon = 'check' | 'calendar' | 'search' | 'arrow';
-export interface Starter { label: string; icon: StarterIcon; draft: string }
+type StarterIcon = 'check' | 'calendar' | 'search' | 'arrow';
+interface Starter { label: string; icon: StarterIcon; draft: string }
 
 const MEETING_STARTERS: Starter[] = [
   {
