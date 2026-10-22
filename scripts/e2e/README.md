@@ -55,6 +55,7 @@ kill %1
 | `e2e-skill-editor.mjs` | 技能编辑：归档别的技能不丢草稿、另一台设备改过时保存被拒、导入的草稿不会在下一次“添加技能”里重现（参数只有输出目录） | `skill-editor-*` 截图与 JSON |
 | `e2e-search-problem.mjs` | 设置 → 连接 → 联网搜索的“上次搜索失败”：拦截 `GET /api/search` 注入失败状态（无真实密钥，只证明渲染） | `search-problem-*` 截图与 JSON |
 | `e2e-grant-by-link.mjs` | R2-18 助手详情 → 连接 → 选择框里“粘贴链接或 ID”与“加入列表”：打不开时原因写在输入框下（`aria-describedby` 关联）、输入保留，改动输入后原因消失；打得开时加进列表并勾选、输入清空；保存后授权行写文档名称且是“可读取”（文档没有写入工具）、再打开选择框时这一项也写名称而不是 id；拦截 `/api/connectors` 等接口假装飞书已连接（无真实应用，只证明界面）；1280 / 1920 / 375（参数只有输出目录；失败退出码 1） | `grant-by-link-*` 截图与 JSON |
+| `e2e-mail-trigger.mjs` | R2-19 计划表单“新邮件到达时”与等邮件的计划行：文件夹只列已授权的、没有时间预览、编辑页只有“试一下”没有“现在运行一次”、撤权暂停的原因写在行内；1280 / 1920 / 375（种子：`seed-mail-trigger.mts`，写入后再启动宿主；参数只有输出目录；默认宿主 4410；失败退出码 1） | `mail-trigger-*` 截图与 `mail-trigger-e2e.json` |
 | `e2e-routine-preview.mjs` | 计划表单“接下来三次运行”，输入不完整时不显示 | `routine-preview-*` 截图与 JSON |
 | `e2e-memory-when.mjs` | 记忆的“什么时候用”：添加、保存后显示“适用：…”（参数：种子 JSON、输出目录） | `memory-when-*` 截图与 JSON |
 | `e2e-shortcuts.mjs` | Design.md 快捷键：⌘B 展开 / 收起助手列表（手机开关抽屉）、⌘K 聚焦搜索、⌘N 新建助手、⌘F 查找、⌘, 设置；输入法组字（`isComposing`、keyCode 229）、Mac 上的 Ctrl+B 和弹窗或菜单打开时、按住不放的重复都不响应；1280 / 1920 / 375，浅色与深色（参数只有输出目录；失败退出码 1） | `shortcuts-*` 截图与 `shortcuts-e2e.json` |
