@@ -24,7 +24,7 @@
 | `e2e-ia.mjs`（`DAILYBOT_E2E_BASE=http://127.0.0.1:4409`，`seed.mts` 种子，`dist` 宿主） | 退出码 0，`ok: true`，3 个宽度（`ia-e2e.json`） |
 | `e2e-sweep.mjs`（同一宿主） | 退出码 0，没有横向滚动、过小文字、露出的文件框和控制台错误（`sweep-20261021.json`） |
 | `pnpm typecheck`、`pnpm check --style-only`、`pnpm build` | 通过 |
-| `pnpm check`（全部） | 见交付说明 |
+| `pnpm check --base ebc1d22`（两个功能提交） | 通过：代码规则、typecheck、206 个测试文件 2052 个测试（含连接器写入的 SIGKILL 演练）、build |
 
 e2e 只用键盘完成编辑流程：聚焦“编辑”按 Enter → 焦点在文本框 → Tab 到“确认发送”按 Enter。另核对：超过 200 字时写“超过上限 200 字”且按钮禁用；取消修改后焦点回到“编辑”、显示原草稿；撤销仓库授权后确认被拒（“不再授权”），编辑框与改动保留，恢复授权后再发送成功；发送后编辑框消失、焦点在卡片上；对比里删掉的行含 1.4.2、加上的行含 1.4.3。
 
