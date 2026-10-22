@@ -103,6 +103,39 @@ describe('SearchChain', () => {
     expect((await searcher.active()).provider).toBe('minimax');
   });
 
+  it("forgets the old key's failure and cooldown when the key is replaced or removed", async () => {
+    const user = new WebSearchService(join(dir, 'search-credentials.json'), fetcher);
+    await user.connect('tavily', 'tv-key');
+    overrides['api.tavily.com'] = () => json({}, 401);
+    const searcher = chain(user);
+    await searcher.search('q', { limit: 5 });
+    expect(searcher.failing()).toEqual(['user']);
+
+    delete overrides['api.tavily.com'];
+    await user.connect('tavily', 'tv-key-2');
+    expect(searcher.failing()).toEqual([]);
+    expect(searcher.lastOutcome()).toBeUndefined();
+    calls = [];
+    expect((await searcher.search('q', { limit: 5 }))[0].title).toBe('Tavily hit');
+    expect(hosts()).toEqual(['api.tavily.com']);
+
+    overrides['api.tavily.com'] = () => json({}, 401);
+    await searcher.search('q', { limit: 5 });
+    await user.disconnect();
+    expect(searcher.failing()).toEqual([]);
+    expect(searcher.lastOutcome()).toBeUndefined();
+  });
+
+  it("when everything fails, the user's key problem is the error so the user knows what to fix", async () => {
+    const user = new WebSearchService(join(dir, 'search-credentials.json'), fetcher);
+    await user.connect('tavily', 'tv-key');
+    overrides['api.tavily.com'] = () => json({}, 401);
+    overrides['mcp.exa.ai'] = () => json({}, 503);
+    await expect(chain(user).search('q', { limit: 5 })).rejects.toThrow(
+      '搜索服务拒绝了这个密钥（密钥无效或已过期）。请在设置 → 连接 → 联网搜索里更换密钥'
+    );
+  });
+
   it('uses minimax-cn with the connected key', async () => {
     creds['minimax-cn'] = { type: 'api_key', key: KEY };
     const hits = await chain().search('DeepSeek V4.1 Flash', { limit: 5 });

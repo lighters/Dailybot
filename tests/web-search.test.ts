@@ -12,6 +12,7 @@ import { BotService } from '../src/bots/service.js';
 import { TaskService } from '../src/tasks/service.js';
 import { BotCapabilityService } from '../src/bots/capabilities.js';
 import { WebCapability } from '../src/capabilities/web.js';
+import { AppError } from '../src/contracts/domain.js';
 
 describe('search provider and web_search capability', () => {
   let tempDir: string;
@@ -100,6 +101,30 @@ describe('search provider and web_search capability', () => {
     await expect(
       webCap.invoke('web.search', { query: 'node' }, taskRecord2.runId)
     ).rejects.toThrow();
+  });
+
+  it("passes the search service's own message on, but never a raw error's text", async () => {
+    const store = new ProductStore(join(tempDir, 'product.sqlite'));
+    const bots = new BotService(store);
+    const caps = new BotCapabilityService(store, bots);
+    const { bot } = bots.create({ name: 'SearchBot', purpose: 'Research' }, 'req-1');
+    caps.update(bot.botId, 0, { web: true });
+    const tasks = new TaskService(store, bots, 10, 0, undefined, caps);
+    const task = tasks.send(bot.botId, 'search', 'req-send');
+    let failure: Error = new AppError('搜索服务暂时都不可用，请稍后再试。', 502);
+    const provider = {
+      id: 'failing',
+      search: async (): Promise<SearchHit[]> => {
+        throw failure;
+      },
+    };
+    const webCap = new WebCapability(store, tasks, bots, caps, undefined, provider);
+
+    await expect(webCap.invoke('web.search', { query: 'q' }, task.runId)).rejects.toThrow(
+      '搜索服务暂时都不可用，请稍后再试。'
+    );
+    failure = new Error('vendor said: key sk-123 is invalid');
+    await expect(webCap.invoke('web.search', { query: 'q' }, task.runId)).rejects.toThrow('Capability unavailable');
   });
 
   it('enforces per-task cap of 4 calls for web.search', async () => {

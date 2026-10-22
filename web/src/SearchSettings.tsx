@@ -15,6 +15,8 @@ const INTRO =
   '开启了“读取公开网页”的助手不填密钥也能联网搜索：先用已连接的 MiniMax 或智谱模型账号，没有时用 Exa 公共搜索。' +
   '也可以填自己的搜索服务密钥，填了就优先用它；密钥只保存在这台电脑上，不会发给模型。' +
   '用模型账号搜索会占用该账号的套餐额度，部分服务可能按次计费。';
+const USER_KEY_FAILED = '你填写的密钥上次搜索失败，暂时改用其他服务；可以检查或更换密钥。';
+const LAST_SEARCH_FAILED = '上次搜索没有成功，下次会自动换用其他服务。';
 
 type SearchSettingsViewProps = {
   state?: SearchState;
@@ -100,6 +102,12 @@ export function SearchSettingsView(props: SearchSettingsViewProps) {
   const { state, editing, busy, error, onEdit, onConnect, onDisconnect, onLimit } = props;
   // One form at a time, and none when the host was started with a fixed provider.
   const locked = busy || editing !== undefined || Boolean(state?.overridden);
+  // One note about the last failure: the user's own key is the more useful thing to point at.
+  const failureNote = state?.failing?.includes('user')
+    ? USER_KEY_FAILED
+    : state?.lastOutcome?.state === 'failed'
+      ? LAST_SEARCH_FAILED
+      : undefined;
   return (
     <section className="settings-group">
       <h3>联网搜索</h3>
@@ -146,12 +154,7 @@ export function SearchSettingsView(props: SearchSettingsViewProps) {
       {state?.active && !state.overridden && (
         <p className="settings-note">现在使用：{state.active.name}。搜索词会发送给它。</p>
       )}
-      {state?.failing?.includes('user') && !state.overridden && (
-        <p className="settings-note">你填写的密钥上次搜索失败，暂时改用其他服务；可以检查或更换密钥。</p>
-      )}
-      {state?.lastOutcome?.state === 'failed' && !state.overridden && (
-        <p className="settings-note">上次搜索没有成功，下次会自动换用其他服务。</p>
-      )}
+      {failureNote && !state?.overridden && <p className="settings-note">{failureNote}</p>}
       {state?.current && <p className="settings-note">同一时间只用一个搜索服务；连接另一个会替换当前的。</p>}
       {error && <p className="error" role="alert">{error}</p>}
     </section>

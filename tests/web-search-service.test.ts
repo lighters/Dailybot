@@ -164,6 +164,17 @@ test('the settings card lists both services, offers the key form, and names the 
     state: { ...empty, current: { provider: 'tavily', name: 'Tavily' }, failing: ['user'] },
   }));
   expect(userFailed).toContain('你填写的密钥上次搜索失败');
+  const allFailed = renderToStaticMarkup(createElement(SearchSettingsView, {
+    ...base,
+    state: {
+      ...empty,
+      current: { provider: 'tavily', name: 'Tavily' },
+      failing: ['user', 'exa'],
+      lastOutcome: { state: 'failed', provider: 'exa', at: '2026-10-21T01:00:00.000Z' },
+    },
+  }));
+  expect(allFailed).toContain('你填写的密钥上次搜索失败');
+  expect(allFailed).not.toContain('上次搜索没有成功');
   expect(none).toContain('可能按次计费');
   const form = renderToStaticMarkup(createElement(SearchSettingsView, {
     ...base, editing: 'tavily', state: empty,

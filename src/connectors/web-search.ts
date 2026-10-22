@@ -117,6 +117,11 @@ export class WebSearchService implements SearchProvider {
     return this.current !== undefined;
   }
 
+  /** Changes whenever the key is connected or removed, so callers can drop what they learned about the old one. */
+  revision(): number {
+    return this.generation;
+  }
+
   /** Reads which provider is connected; called once at startup. */
   async load(): Promise<void> {
     const stored = await this.secrets.list();

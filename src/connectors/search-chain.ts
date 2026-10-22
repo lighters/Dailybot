@@ -20,6 +20,8 @@ const UNREACHABLE =
   '现在无法联网搜索：没有连接 MiniMax 或智谱模型账号，Exa 公共搜索也连不上。' +
   '可以在设置 → 连接里连接 MiniMax 或智谱模型账号，或者确认这台电脑能访问外网。';
 const ALL_FAILED = '搜索服务暂时都不可用，请稍后再试。';
+// WebSearchService's status codes for a rejected key and an exhausted quota.
+const USER_FIXABLE: readonly number[] = [400, 429];
 
 const NAMES: Record<Exclude<ChainProviderId, 'user'>, string> = {
   minimax: 'MiniMax（已连接的模型账号）',
@@ -122,10 +124,11 @@ export class SearchChain implements SearchProvider {
   private readonly now: () => number;
   private readonly failedAt = new Map<ChainProviderId, number>();
   private outcome: SearchOutcome | undefined;
+  private userRevision = 0;
 
   constructor(
     private readonly deps: {
-      user: Pick<WebSearchService, 'available' | 'search' | 'describe'>;
+      user: Pick<WebSearchService, 'available' | 'search' | 'describe' | 'revision'>;
       credentials: { read(provider: string): Promise<Credential | undefined> };
       fetch?: SearchFetch;
       now?: () => number;
@@ -133,6 +136,7 @@ export class SearchChain implements SearchProvider {
   ) {
     this.fetcher = deps.fetch ?? fetch;
     this.now = deps.now ?? Date.now;
+    this.userRevision = deps.user.revision();
   }
 
   available(): boolean {
@@ -140,16 +144,19 @@ export class SearchChain implements SearchProvider {
   }
 
   lastOutcome(): SearchOutcome | undefined {
+    this.syncUser();
     return this.outcome;
   }
 
   /** Providers skipped right now because they failed recently, in chain order. */
   failing(): ChainProviderId[] {
+    this.syncUser();
     const order: ChainProviderId[] = ['user', 'minimax', 'zhipu', 'exa'];
     return order.filter(provider => this.coolingDown(provider));
   }
 
   async active(): Promise<{ provider: ChainProviderId; name: string }> {
+    this.syncUser();
     for (const provider of await this.usable()) {
       if (this.coolingDown(provider)) continue;
       if (provider !== 'user') return { provider, name: NAMES[provider] };
@@ -160,20 +167,37 @@ export class SearchChain implements SearchProvider {
   }
 
   async search(query: string, options: { limit: number; signal?: AbortSignal }): Promise<SearchHit[]> {
+    this.syncUser();
     const usable = await this.usable();
+    // The user's own key problem (rejected or out of quota) is the one thing the user can fix, so it wins over the
+    // generic message when nothing else answers either.
+    let userProblem: AppError | undefined;
     for (const provider of usable) {
       if (this.coolingDown(provider)) continue;
       try {
         const hits = await this.run(provider, query, options);
         this.record('ok', provider);
         return hits.slice(0, options.limit);
-      } catch {
+      } catch (error) {
         if (options.signal?.aborted) throw new AppError(FAILED, 502);
+        if (provider === 'user' && error instanceof AppError && USER_FIXABLE.includes(error.statusCode)) {
+          userProblem = error;
+        }
         this.record('failed', provider);
         this.failedAt.set(provider, this.now());
       }
     }
+    if (userProblem) throw userProblem;
     throw new AppError(usable.length === 1 ? UNREACHABLE : ALL_FAILED, 502);
+  }
+
+  /** A new or removed key starts clean: the old key's failure and cooldown say nothing about it. */
+  private syncUser(): void {
+    const revision = this.deps.user.revision();
+    if (revision === this.userRevision) return;
+    this.userRevision = revision;
+    this.failedAt.delete('user');
+    this.outcome = undefined;
   }
 
   private record(state: SearchOutcome['state'], provider: ChainProviderId): void {
