@@ -296,7 +296,7 @@ export class ConnectorService {
       ? createRefreshingHttp(plugin.manifest, fresh => this.appToken(plugin, auth, credentials, fresh), this.fetcher)
       : createConnectorHttp(plugin.manifest, credentials.secret, this.fetcher);
     // Read tools get a client that cannot send.
-    const read = { getJson: http.getJson };
+    const read = { getJson: http.getJson, postJson: http.postJson };
     return {
       verify: () => plugin.verify(read),
       listResources: page => plugin.listResources(read, page),

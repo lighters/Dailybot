@@ -160,3 +160,50 @@ describe('connector http with an exchanged token', () => {
     expect(seen).toHaveLength(1);
   });
 });
+
+describe('connector http for services with fixed headers and read-only POST queries', () => {
+  const versioned = (headers: Record<string, string>): ConnectorManifest => ({ ...manifest(BEARER), headers });
+
+  it('sends the manifest headers on every request, alongside the token', async () => {
+    const { fetch, seen } = fake(() => json({}));
+    const http = createConnectorHttp(versioned({ 'Notion-Version': '2026-03-11' }), TOKEN, fetch);
+    await http.getJson('/users/me');
+    await http.sendJson('PATCH', '/blocks/b1/children', {});
+    for (const request of seen) {
+      const headers = new Headers(request.init?.headers);
+      expect(headers.get('Notion-Version')).toBe('2026-03-11');
+      expect(headers.get('Authorization')).toBe(`Bearer ${TOKEN}`);
+    }
+  });
+
+  it('refuses manifest headers that would replace the token, the body type or the host', () => {
+    const { fetch } = fake(() => json({}));
+    for (const name of ['Authorization', 'content-type', 'Accept', 'host']) {
+      expect(() => createConnectorHttp(versioned({ [name]: 'x' }), TOKEN, fetch)).toThrow();
+    }
+  });
+
+  it('a read-only POST query fails as unavailable, never as uncertain', async () => {
+    const { fetch, seen } = fake(() => json({}, 503));
+    const http = createConnectorHttp(manifest(BEARER), TOKEN, fetch);
+    expect((await failure(http.postJson('/search', { query: 'x' }))).kind).toBe('unavailable');
+    expect(seen[0].init?.method).toBe('POST');
+    expect(seen[0].init?.body).toBe(JSON.stringify({ query: 'x' }));
+    const dropped = createConnectorHttp(manifest(BEARER), TOKEN, async () => {
+      throw new TypeError('socket hang up');
+    });
+    expect((await failure(dropped.postJson('/search', {}))).kind).toBe('unavailable');
+  });
+
+  it('a read-only POST query refused with 401 is retried once with a fresh token', async () => {
+    const tokens: boolean[] = [];
+    const { fetch, seen } = fake(() => json({}, 401));
+    const http = createRefreshingHttp(manifest(BEARER), async fresh => {
+      tokens.push(fresh);
+      return `t-${tokens.length}`;
+    }, fetch);
+    expect((await failure(http.postJson('/search', {}))).kind).toBe('needs_reauth');
+    expect(seen).toHaveLength(2);
+    expect(tokens).toEqual([false, true]);
+  });
+});
