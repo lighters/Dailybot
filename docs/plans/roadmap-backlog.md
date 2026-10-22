@@ -87,7 +87,7 @@ M2–M6 依赖尚未决定的平台、部署目标或 M1 产出的合同，因�
 - **合同**：缺记录时该来源返回 `{ status: 'revision_unavailable', noteId, revision }`，不给内容；search 跳过它并在结果里列出不可用的来源；只有当前记录的 revision 与 contentHash 都与快照一致时才视为同一版本。旧快照里只有可见文本的任务说明局限，不补写历史版本。
 - **测试**：先写失败测试：删掉某版本记录后 search / read 不再返回当前内容；同版本同哈希仍可读；工具结果文案给模型的是可读中文。
 - **验收证据**：测试与一次 Faux 任务的工具结果。
-- **状态**：已实现（2026-10-22）：快照新增 `contentHash`，`tests/library-tools.test.ts` 覆盖缺版本、同版本同哈希、原地改写与无哈希旧快照；Faux 任务的工具结果待集成时补。
+- **状态**：已验证（2026-10-22，单元测试 / Faux）：快照新增 `contentHash`（不进模型输入），归档与当前记录都须哈希一致才可读；`tests/library-tools.test.ts` 覆盖缺版本、同版本同哈希、原地改写（含归档被同版本覆盖）、附件归档缺失、全部来源不可用与无哈希旧快照；Faux 任务工具结果见 [outputs/r1-13-20261022/faux-task-tool-results.json](../../outputs/r1-13-20261022/faux-task-tool-results.json)，说明见 [runbook](../operations/runbook.md#资料交办与成果)。真实模型未验收。
 
 ### R1-11 · P1 · 无依赖 — 消息动作：更多菜单、引用回复、表情回应
 
