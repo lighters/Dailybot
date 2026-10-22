@@ -428,7 +428,14 @@ macOS 代理模式下，Pi OAuth 刷新端点也沿用现有系统 curl 传输�
 - 成员只看到：你在群里的原话、这个群之前最近 20 条消息（每条最多 2000 字、合计 8000 字）、主持的资料快照与前面成员的结果；看不到你和它们的单聊、别的群和别的助手的记忆。群里的事不写进任何助手的单聊。
 - 预算：@ 两位每条消息至少 4 次请求（主持交办 1 + 成员 2 + 收尾 1），共用这条消息的请求上限；不够交给下一位时那位“没有开始”，主持仍收尾。
 - 数据：群在 `records` 的 `group-chat`（每次改名或成员留一份 `group-chat-rev`），群消息在 `messages`，`bot_id` 为 `group:<群 id>`；群消息是主持的任务（`origin: group`），成员回复是子任务（`origin: delegation`，带 `groupId`）。迁移 12 在升级前写 `backups/product-v11-*.sqlite`。
-- 恢复：强杀后按原父子身份继续（K1–K5 演练见[验收](2026-10-22-group-chat-acceptance.md)）。回滚到上一版前先确认没有进行中的群消息，否则旧版本会把它当主助手单聊执行；完整回到 11 版要用 `backups/product-v11-*.sqlite` 覆盖（命令见验收记录“回滚”）。
+- 恢复：强杀后按原父子身份继续（K1–K5 演练见[验收](2026-10-22-group-chat-acceptance.md)）。
+- **回滚前必做**：停止宿主后检查没有进行中的群任务（主持与成员都算），结果必须是 0，否则先启动当前版本在群里停止，或改用备份恢复：
+
+  ```sh
+  sqlite3 <数据目录>/product.sqlite "SELECT count(*) FROM records WHERE kind='task' AND group_id IS NOT NULL AND status IN ('queued','running')"
+  ```
+
+  旧版本会把排队的群任务当主助手单聊执行。完整回到 11 版要用 `backups/product-v11-*.sqlite` 覆盖（命令见验收记录“回滚”）。
 
 ## 聊天管理 Routine
 

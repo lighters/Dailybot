@@ -591,3 +591,5 @@ outputs/group-chat-impl-20261022/*
 !outputs/group-chat-impl-20261022/sweep-new-group-dialog-phone.png
 !outputs/group-chat-impl-20261022/dark-group-details-desktop.png
 !outputs/group-chat-impl-20261022/dark-sweep.json
+!outputs/group-chat-impl-20261022/card-pending-desktop.png
+!outputs/group-chat-impl-20261022/card-confirmed-desktop.png
