@@ -8,7 +8,7 @@ import { Icon } from './icons';
 import type { ModelStatus } from './ModelStatusNote';
 import { presenceOf, presenceText, useNow } from './presence';
 import { PresenceTip, usePresenceTip } from './PresenceTip';
-import { ArchiveBotDialog, RailMenu, type MenuPoint } from './RailMenu';
+import { RailMenu, type MenuPoint } from './RailMenu';
 import type { SettingsSectionId } from './settings-hash';
 
 type SidebarProps = {
@@ -29,14 +29,15 @@ type SidebarProps = {
   resultsOpen: boolean;
   unreadResults: number;
   onOpenResults: () => void;
-  /** Runs a rail menu action against the host; it reports its own failure, so the promise always settles. */
-  onBotAction: (bot: BotDefinition, action: Exclude<RailAction, 'copy-link'>) => Promise<void>;
+  /** Pin, hide, archive (asked first) or restore; shared with 编辑助手, which reports its own failure. */
+  onBotAction: (bot: BotDefinition, action: Exclude<RailAction, 'copy-link'>) => void;
 };
 
 // Held this long, a touch opens the menu, as a right-click does with a mouse.
 const LONG_PRESS_MS = 500;
 // A finger that moves further than this is scrolling the list, not holding an assistant.
 const LONG_PRESS_SLOP = 10;
+const LONG_PRESS_GAP = 4;
 
 const RAIL_KEY = 'dailybot.rail';
 
@@ -94,19 +95,23 @@ function useMenuTrigger(onMenu: (point: MenuPoint) => void) {
         onMenu({ x: event.clientX, y: event.clientY });
       },
       onKeyDown: (event: KeyboardEvent<HTMLElement>) => {
+        // A long press that no click followed (iOS) must not swallow the next Enter.
+        swallowClick.current = false;
         if (event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10')) return;
         event.preventDefault();
         const box = event.currentTarget.getBoundingClientRect();
         onMenu({ x: box.right, y: box.top });
       },
-      onPointerDown: (event: PointerEvent) => {
+      onPointerDown: (event: PointerEvent<HTMLElement>) => {
         swallowClick.current = false;
         if (event.pointerType !== 'touch') return;
         const { clientX: x, clientY: y } = event;
+        const item = event.currentTarget;
         const timer = window.setTimeout(() => {
           press.current = undefined;
           swallowClick.current = true;
-          onMenu({ x, y });
+          // Under the held assistant rather than under the finger, so its name stays in sight.
+          onMenu({ x, y: item.getBoundingClientRect().bottom + LONG_PRESS_GAP });
         }, LONG_PRESS_MS);
         press.current = { timer, x, y };
       },
@@ -167,10 +172,8 @@ export function Sidebar(props: SidebarProps) {
   const [expanded, setExpanded] = useState(storedExpanded);
   const [query, setQuery] = useState('');
   const [menu, setMenu] = useState<{ botId: string; point: MenuPoint }>();
-  const [archiving, setArchiving] = useState<BotDefinition>();
-  const [busy, setBusy] = useState(false);
   const menuBot = menu && bots.find(bot => bot.botId === menu.botId);
-  // The keyboard goes back to the assistant whose menu or dialog just closed.
+  // The keyboard goes back to the assistant whose menu just closed; the archive dialog opened from it returns there too.
   const focusBot = (botId: string) =>
     document.querySelector<HTMLElement>(`.bot-item[data-bot-id="${CSS.escape(botId)}"]`)?.focus();
   const openMenu = useRef(menu);
@@ -179,21 +182,9 @@ export function Sidebar(props: SidebarProps) {
     if (openMenu.current) focusBot(openMenu.current.botId);
     setMenu(undefined);
   }, []);
-  async function act(bot: BotDefinition, action: RailAction) {
+  function act(bot: BotDefinition, action: RailAction) {
     closeMenu();
-    if (action === 'copy-link') return;
-    if (action === 'archive') {
-      setArchiving(bot);
-      return;
-    }
-    await props.onBotAction(bot, action);
-  }
-  async function archive(bot: BotDefinition) {
-    setBusy(true);
-    await props.onBotAction(bot, 'archive');
-    setBusy(false);
-    setArchiving(undefined);
-    focusBot(bot.botId);
+    if (action !== 'copy-link') props.onBotAction(bot, action);
   }
   const now = useNow(Object.values(activity).some(entry => Boolean(entry.current)), props.now);
   // Names are shown in the expanded rail and in the phone drawer, so that is where they can be searched.
@@ -274,20 +265,8 @@ export function Sidebar(props: SidebarProps) {
           name={names[menuBot.botId] ?? menuBot.name}
           point={menu.point}
           canCopy={Boolean(globalThis.navigator?.clipboard)}
-          onAction={action => void act(menuBot, action)}
+          onAction={action => act(menuBot, action)}
           onClose={closeMenu}
-        />,
-        document.body,
-      )}
-      {archiving && createPortal(
-        <ArchiveBotDialog
-          name={names[archiving.botId] ?? archiving.name}
-          busy={busy}
-          onConfirm={() => void archive(archiving)}
-          onCancel={() => {
-            setArchiving(undefined);
-            focusBot(archiving.botId);
-          }}
         />,
         document.body,
       )}

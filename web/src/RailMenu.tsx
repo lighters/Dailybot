@@ -41,6 +41,11 @@ export function RailMenu({ bot, name, point, canCopy, onAction, onClose }: RailM
       y: Math.max(EDGE, Math.min(point.y, window.innerHeight - box.height - EDGE)),
     });
   }, [point]);
+  // Placed once at the pointer; a window that changes size would leave it over the wrong place.
+  useEffect(() => {
+    window.addEventListener('resize', onClose);
+    return () => window.removeEventListener('resize', onClose);
+  }, [onClose]);
   useEffect(() => {
     if (copy === 'idle') return;
     const timer = window.setTimeout(onClose, COPY_FEEDBACK_MS);
@@ -89,10 +94,10 @@ export function RailMenu({ bot, name, point, canCopy, onAction, onClose }: RailM
   );
 }
 
-type ArchiveBotDialogProps = { name: string; busy: boolean; onConfirm: () => void; onCancel: () => void };
+type ArchiveBotDialogProps = { name: string; busy: boolean; error?: string; onConfirm: () => void; onCancel: () => void };
 
 /** Asked in the page: desktop web views may not show window.confirm. Styled as the recall dialog, its only sibling. */
-export function ArchiveBotDialog({ name, busy, onConfirm, onCancel }: ArchiveBotDialogProps) {
+export function ArchiveBotDialog({ name, busy, error, onConfirm, onCancel }: ArchiveBotDialogProps) {
   const modal = useModal();
   return (
     <div className="modal-backdrop rail-dialog">
@@ -103,7 +108,10 @@ export function ArchiveBotDialog({ name, busy, onConfirm, onCancel }: ArchiveBot
         aria-modal="true"
         aria-labelledby="archive-title"
         onKeyDown={event => {
-          if (event.key === 'Escape' && !busy) onCancel();
+          if (event.key !== 'Escape') return;
+          // Stopped here so the app's own Escape does not also close the phone drawer or the panel behind.
+          event.stopPropagation();
+          if (!busy) onCancel();
         }}
       >
         <h2 id="archive-title">归档“{name}”？</h2>
@@ -111,6 +119,7 @@ export function ArchiveBotDialog({ name, busy, onConfirm, onCancel }: ArchiveBot
           <li>它会停止接收新任务，正在进行的任务会被取消。</li>
           <li>聊天记录保留；在设置里打开“显示隐藏与归档的助手”后可以恢复。</li>
         </ul>
+        {error && <p role="alert" className="error">{error}</p>}
         <div className="recall-actions">
           <button type="button" onClick={onCancel} disabled={busy}>取消</button>
           <button type="button" className="recall-confirm" onClick={onConfirm} disabled={busy} autoFocus>

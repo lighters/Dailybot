@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import type { BotDefinition } from '../src/contracts/domain';
 import { railMenuItems } from '../web/src/bot-list';
 import { ArchiveBotDialog, RailMenu } from '../web/src/RailMenu';
+import { BotProfile } from '../web/src/BotProfile';
 import { botLink } from '../web/src/shell';
 
 const main: BotDefinition = {
@@ -70,5 +71,33 @@ describe('rail menu', () => {
     expect(html).toContain('>取消<');
     expect(html).toContain('class="recall-confirm"');
     expect(html).toContain('>归档<');
+    expect(html).not.toContain('role="alert"');
+  });
+
+  it('keeps a failed archive in the dialog, where the reader is looking', () => {
+    const html = renderToStaticMarkup(createElement(ArchiveBotDialog, {
+      name: '周报', busy: false, error: '网络中断', onConfirm: noop, onCancel: noop,
+    }));
+    expect(html).toContain('role="alert"');
+    expect(html).toContain('网络中断');
+  });
+});
+
+// 编辑助手 holds the same actions as the menu (review 2026-10-22): same names, same gating, one code path.
+describe('编辑助手 actions', () => {
+  const actions = (bot: BotDefinition) => {
+    const html = renderToStaticMarkup(createElement(BotProfile, { bot, onUpdated: noop, onAction: noop, onClose: noop }));
+    const section = html.slice(html.indexOf('profile-actions'));
+    return (section.match(/<button[^>]*>.*?<\/button>/gu) ?? []).map(button => button.replace(/<[^>]+>/gu, '').trim());
+  };
+
+  it('names pin, hide and archive as the menu does', () => {
+    expect(actions(writer)).toEqual(['复制 Bot', '置顶', '从列表隐藏', '归档']);
+    expect(actions({ ...writer, pinned: true, hidden: true })).toEqual(['复制 Bot', '取消置顶', '在列表中显示', '归档']);
+    expect(actions({ ...writer, status: 'archived' })).toEqual(['复制 Bot', '恢复']);
+  });
+
+  it('offers the main assistant no pin, hide or archive, as the menu does', () => {
+    expect(actions(main)).toEqual(['复制 Bot']);
   });
 });

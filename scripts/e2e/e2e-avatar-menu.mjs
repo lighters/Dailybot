@@ -95,6 +95,7 @@ check('hide', !(await railIds(page)).includes(seed.research) && heading?.include
 await bot(page, seed.meeting).click({ button: 'right' });
 await page.locator('.rail-menu .rail-menu-danger').click();
 await page.waitForSelector('[role="alertdialog"]');
+await page.waitForTimeout(400);
 await page.screenshot({ path: `${out}/avatar-menu-archive-dialog.png` });
 const dialogText = await page.locator('[role="alertdialog"] h2').textContent();
 await page.locator('[role="alertdialog"] button', { hasText: '取消' }).click();
@@ -104,6 +105,19 @@ await page.locator('.rail-menu .rail-menu-danger').click();
 await page.locator('[role="alertdialog"] .recall-confirm').click();
 await bot(page, seed.meeting).waitFor({ state: 'detached' });
 check('archive', !(await railIds(page)).includes(seed.meeting), await railIds(page));
+// 编辑助手 holds the same actions under the same names, and its 归档 asks first as well.
+await bot(page, seed.created).click();
+await page.locator('.bot-heading').click();
+await page.locator('[aria-label="编辑助手"]').click();
+const profileActions = await page.locator('.profile-actions button').allTextContents();
+await page.waitForTimeout(400);
+await page.screenshot({ path: `${out}/avatar-menu-profile.png` });
+await page.locator('.profile-actions button', { hasText: /^归档$/u }).click({ timeout: 3000 }).catch(() => {});
+const modalAsks = await page.locator('[role="alertdialog"]').isVisible().catch(() => false);
+const sameNames = /^复制 Bot\|(取消)?置顶\|从列表隐藏\|归档$/u.test(profileActions.join('|'));
+check('profile-same-actions', sameNames && modalAsks, { profileActions, modalAsks });
+if (modalAsks) await page.locator('[role="alertdialog"] button', { hasText: '取消' }).click();
+else await page.keyboard.press('Escape');
 check('desktop-actions-errors', errors.length === 0, errors);
 await page.context().close();
 
@@ -123,6 +137,14 @@ await phone.page.screenshot({ path: `${out}/avatar-menu-phone.png` });
 await phone.page.keyboard.press('Escape');
 await phone.page.waitForSelector('.rail-menu', { state: 'detached' });
 check('phone-drawer-stays', await phone.page.locator('.sidebar.open').count() === 1, true);
+// Escape in the archive dialog closes only the dialog: the drawer behind it stays open.
+await bot(phone.page, seed.created).click({ button: 'right' });
+await phone.page.locator('.rail-menu .rail-menu-danger').click();
+await phone.page.waitForSelector('[role="alertdialog"]');
+await phone.page.keyboard.press('Escape');
+await phone.page.waitForSelector('[role="alertdialog"]', { state: 'detached' });
+await phone.page.waitForTimeout(300);
+check('phone-dialog-escape-keeps-drawer', await phone.page.locator('.sidebar.open').count() === 1, true);
 check('phone-errors', phone.errors.length === 0, phone.errors);
 
 await browser.close();

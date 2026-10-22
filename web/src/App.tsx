@@ -8,6 +8,7 @@ import { api, readFreeModelOffer } from './api';
 import { BotCreate } from './BotCreate';
 import { BotProfile } from './BotProfile';
 import type { RailAction } from './bot-list';
+import { ArchiveBotDialog } from './RailMenu';
 import { settingsHash, settingsSectionFromHash, type SettingsSectionId } from './settings-hash';
 import { SettingsContext, type SettingsHooks } from './settings-context';
 import type { RoutineDraft } from './BotDetails';
@@ -72,6 +73,10 @@ export function App() {
   const selectedRef = useRef(selected); selectedRef.current = selected;
   const [chat, setChat] = useState<Chat>(); const [creating, setCreating] = useState(false); const [editing, setEditing] = useState(false);
   const [showAll, setShowAll] = useState(false);
+  // The assistant waiting for the user to confirm its archive, from the rail menu or 编辑助手.
+  const [archiving, setArchiving] = useState<BotDefinition>();
+  const [archiveBusy, setArchiveBusy] = useState(false);
+  const [archiveError, setArchiveError] = useState('');
   // The side panel beside the chat shows one section at a time; undefined while closed.
   const [panel, setPanel] = useState<PanelSection>();
   const [mobileNav, setMobileNav] = useState(false);
@@ -677,8 +682,31 @@ export function App() {
     }
   }
   function onUpdated(bot: BotDefinition) { setEditing(false); switchBot(bot.botId); void refresh(); }
-  // The rail menu's calls are the ones 编辑助手 makes; an open chat that leaves the rail gives way to the main assistant.
-  async function railAction(bot: BotDefinition, action: Exclude<RailAction, 'copy-link'>) {
+  // The rail menu and 编辑助手 share these actions: archive asks first, and an open chat that leaves the rail gives way
+  // to the main assistant. A failure is told where the reader is: in the archive dialog, or above the composer.
+  function botAction(bot: BotDefinition, action: Exclude<RailAction, 'copy-link'>) {
+    if (action === 'archive') {
+      setArchiveError('');
+      setArchiving(bot);
+      return;
+    }
+    void runBotAction(bot, action, message => {
+      setError(message);
+      // The phone drawer would cover the error.
+      setMobileNav(false);
+    });
+  }
+  async function confirmArchive(bot: BotDefinition) {
+    setArchiveBusy(true);
+    const done = await runBotAction(bot, 'archive', setArchiveError);
+    setArchiveBusy(false);
+    if (done) setArchiving(undefined);
+  }
+  async function runBotAction(
+    bot: BotDefinition,
+    action: Exclude<RailAction, 'copy-link'>,
+    report: (message: string) => void,
+  ): Promise<boolean> {
     setError('');
     try {
       const path = `/api/bots/${encodeURIComponent(bot.botId)}`;
@@ -691,9 +719,12 @@ export function App() {
       const leaves = !showAll && (updated.hidden || updated.status !== 'active');
       const main = bots.find(candidate => candidate.isMain);
       if (leaves && selectedRef.current === bot.botId && main) switchBot(main.botId);
+      setEditing(false);
       await refresh();
+      return true;
     } catch (e) {
-      setError((e as Error).message);
+      report((e as Error).message);
+      return false;
     }
   }
   useEffect(() => {
@@ -795,7 +826,7 @@ export function App() {
       resultsOpen={panel === 'results'}
       unreadResults={unseenTotal}
       onOpenResults={() => { setMobileNav(false); togglePanel('results'); }}
-      onBotAction={railAction}
+      onBotAction={botAction}
     />
     <main className="workspace">
     <Header
@@ -1038,7 +1069,22 @@ export function App() {
       <BotCreate onClose={() => setCreating(false)} onCreated={bot => { setCreating(false); switchBot(bot.botId); void refresh(); }}/>
     )}
     {editing && current && (
-      <BotProfile key={`${current.botId}:${current.profileVersion}`} bot={current} onClose={() => setEditing(false)} onUpdated={onUpdated}/>
+      <BotProfile
+        key={`${current.botId}:${current.profileVersion}`}
+        bot={current}
+        onClose={() => setEditing(false)}
+        onUpdated={onUpdated}
+        onAction={botAction}
+      />
+    )}
+    {archiving && (
+      <ArchiveBotDialog
+        name={archiving.name}
+        busy={archiveBusy}
+        error={archiveError}
+        onConfirm={() => void confirmArchive(archiving)}
+        onCancel={() => setArchiving(undefined)}
+      />
     )}
     {recalling && <RecallDialog busy={recallBusy} onConfirm={() => void recallMessage()} onCancel={cancelRecall}/>}
     {reviewResult && (
