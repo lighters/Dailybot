@@ -505,3 +505,16 @@ outputs/web-research-20261022/*
 !outputs/web-research-20261022/assistant-details-1920.png
 !outputs/web-research-20261022/capabilities-1920.png
 !outputs/web-research-20261022/capabilities-375.png
+!outputs/ui-night-20261022/
+outputs/ui-night-20261022/*
+!outputs/ui-night-20261022/ia-e2e.json
+!outputs/ui-night-20261022/sweep-20261021.json
+!outputs/ui-night-20261022/routine-delete-e2e-light.json
+!outputs/ui-night-20261022/routine-delete-e2e-dark.json
+!outputs/ui-night-20261022/routine-delete-row-desktop-light.png
+!outputs/ui-night-20261022/routine-delete-row-wide-light.png
+!outputs/ui-night-20261022/routine-delete-row-phone-light.png
+!outputs/ui-night-20261022/routine-delete-row-desktop-dark.png
+!outputs/ui-night-20261022/routine-delete-dialog-desktop-light.png
+!outputs/ui-night-20261022/routine-delete-dialog-phone-dark.png
+!outputs/ui-night-20261022/routine-delete-focus-wide-light.png

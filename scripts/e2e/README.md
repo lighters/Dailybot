@@ -55,6 +55,7 @@ kill %1
 | `e2e-search-problem.mjs` | 设置 → 连接 → 联网搜索的“上次搜索失败”：拦截 `GET /api/search` 注入失败状态（无真实密钥，只证明渲染） | `search-problem-*` 截图与 JSON |
 | `e2e-routine-preview.mjs` | 计划表单“接下来三次运行”，输入不完整时不显示 | `routine-preview-*` 截图与 JSON |
 | `e2e-memory-when.mjs` | 记忆的“什么时候用”：添加、保存后显示“适用：…”（参数：种子 JSON、输出目录） | `memory-when-*` 截图与 JSON |
+| `e2e-routine-delete.mjs` | 计划行的“删除”：页面内确认写明已运行的结果保留、Escape 只关确认框并把焦点还给“删除”、编辑页的删除打开同一个确认框、删除后计划消失而运行留下；1280 / 1920 / 375；会改数据（参数：种子 JSON、输出目录；`DAILYBOT_E2E_COLOR_SCHEME=dark` 走深色；失败退出码 1） | `routine-delete-*` 截图与 JSON |
 | `e2e-routine-run-now.mjs` | 计划“现在运行一次”：计划页按钮、聊天里“手动运行 · 计划名”、下次时间不变（参数：种子 JSON、输出目录） | `run-now-*` 截图与 JSON |
 | `shots-command-card.mts` | 聊天命令卡分别套用某个 git 版本与工作区的样式表截图（`node --import tsx`，参数：git 版本、输出目录；不需要宿主） | `command-card-*` 截图与字号 JSON |
 | `shots-result-actions.mjs` | 方向 C 第三步“成果卡动作收敛”方向稿截图：现在与三个方案、菜单展开、对照板浅色与深色（不需要宿主） | `outputs/result-actions-20261022/` |

@@ -46,7 +46,7 @@ describe('notification states', () => {
   it('shows the plan card with its last delivery', () => {
     const routine = { id: 'r1', name: '下班提醒', prompt: '提醒我下班', paused: false, revision: 1, scheduleLabel: '每天 18:00' };
     const html = renderToStaticMarkup(createElement(RoutineEntry, {
-      routine, delivery: { status: 'failed', reason: 'permission-denied' }, disabled: false, onToggle() {}, onEdit() {},
+      routine, delivery: { status: 'failed', reason: 'permission-denied' }, disabled: false, onToggle() {}, onEdit() {}, onDelete() {},
     }));
     expect(html).toContain('上次结果：系统通知未发出（系统通知已关闭） · 未查看');
     expect(html).toContain('panel-row-warning');
@@ -57,7 +57,7 @@ describe('notification states', () => {
       id: 'r2', name: '日报提醒', prompt: '提醒我写日报', paused: true, revision: 3, scheduleLabel: '每天 18:00', until: '2026-10-31',
       lastError: '已到截止日期 2026-10-31，计划已自动暂停',
     };
-    const html = renderToStaticMarkup(createElement(RoutineEntry, { routine, disabled: false, onToggle() {}, onEdit() {} }));
+    const html = renderToStaticMarkup(createElement(RoutineEntry, { routine, disabled: false, onToggle() {}, onEdit() {}, onDelete() {} }));
     expect(html).toContain('截止 2026-10-31');
     expect(html).toContain('已到截止日期 2026-10-31，计划已自动暂停；修改截止日期后可以恢复');
     expect(html).not.toContain('上次运行未完成');
@@ -68,7 +68,7 @@ describe('notification states', () => {
     const routine = {
       id: 'r3', name: '项目晨报', prompt: '出晨报', paused: true, revision: 5, scheduleLabel: '每天 09:00', lastError: reason,
     };
-    const html = renderToStaticMarkup(createElement(RoutineEntry, { routine, disabled: false, onToggle() {}, onEdit() {} }));
+    const html = renderToStaticMarkup(createElement(RoutineEntry, { routine, disabled: false, onToggle() {}, onEdit() {}, onDelete() {} }));
     expect(html).toContain(reason);
     expect(html).not.toContain('上次运行未完成');
   });
@@ -78,7 +78,7 @@ describe('notification states', () => {
       id: 'r4', name: '项目晨报', prompt: '出晨报', paused: false, revision: 2, scheduleLabel: '每天 09:00',
       lastError: '等待每日模型预算恢复',
     };
-    const html = renderToStaticMarkup(createElement(RoutineEntry, { routine, disabled: false, onToggle() {}, onEdit() {} }));
+    const html = renderToStaticMarkup(createElement(RoutineEntry, { routine, disabled: false, onToggle() {}, onEdit() {}, onDelete() {} }));
     expect(html).toContain('等待可用预算');
     expect(html).toContain('预算恢复后会补跑一次');
     expect(html).not.toContain('上次运行未完成');

@@ -1,8 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import type { BotDefinition } from '../../src/contracts/domain';
 import { railMenuItems, type RailAction } from './bot-list';
+import { ConfirmDialog } from './ConfirmDialog';
 import { Icon, type IconName } from './icons';
-import { useModal } from './modal';
 import { useDismiss } from './popover';
 import { botLink } from './shell';
 import { copyText, type CopyState } from './TaskArtifacts';
@@ -96,37 +96,13 @@ export function RailMenu({ bot, name, point, canCopy, onAction, onClose }: RailM
 
 type ArchiveBotDialogProps = { name: string; busy: boolean; error?: string; onConfirm: () => void; onCancel: () => void };
 
-/** Asked in the page: desktop web views may not show window.confirm. Styled as the recall dialog, its only sibling. */
-export function ArchiveBotDialog({ name, busy, error, onConfirm, onCancel }: ArchiveBotDialogProps) {
-  const modal = useModal();
+const ARCHIVE_POINTS = [
+  '它会停止接收新任务，正在进行的任务会被取消。',
+  '聊天记录保留；在设置里打开“显示隐藏与归档的助手”后可以恢复。',
+];
+
+export function ArchiveBotDialog({ name, ...rest }: ArchiveBotDialogProps) {
   return (
-    <div className="modal-backdrop rail-dialog">
-      <section
-        ref={modal}
-        className="recall-dialog"
-        role="alertdialog"
-        aria-modal="true"
-        aria-labelledby="archive-title"
-        onKeyDown={event => {
-          if (event.key !== 'Escape') return;
-          // Stopped here so the app's own Escape does not also close the phone drawer or the panel behind.
-          event.stopPropagation();
-          if (!busy) onCancel();
-        }}
-      >
-        <h2 id="archive-title">归档“{name}”？</h2>
-        <ul>
-          <li>它会停止接收新任务，正在进行的任务会被取消。</li>
-          <li>聊天记录保留；在设置里打开“显示隐藏与归档的助手”后可以恢复。</li>
-        </ul>
-        {error && <p role="alert" className="error">{error}</p>}
-        <div className="recall-actions">
-          <button type="button" onClick={onCancel} disabled={busy}>取消</button>
-          <button type="button" className="recall-confirm" onClick={onConfirm} disabled={busy} autoFocus>
-            {busy ? '正在归档…' : '归档'}
-          </button>
-        </div>
-      </section>
-    </div>
+    <ConfirmDialog title={`归档“${name}”？`} points={ARCHIVE_POINTS} confirmLabel="归档" busyLabel="正在归档…" {...rest}/>
   );
 }

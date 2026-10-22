@@ -1,11 +1,13 @@
 import { newRequestId } from './request-id';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import type { BotCapabilities, BotDefinition, BotMemory, RoutineMaterials, RoutineSource, TaskRecord } from '../../src/contracts/domain';
 import { api } from './api';
 import { upcomingRuns } from '../../src/routines/schedule';
 import { CAPABILITY_STATE_LABELS, capabilityList, type WebSearchStatus } from './capability-view';
 import { BotConnectors } from './BotConnectors';
 import { BotSkills } from './BotSkills';
+import { ConfirmDialog } from './ConfirmDialog';
 import type { Skill } from '../../src/contracts/skills';
 import { isConnectionError } from './ErrorBanner';
 import { eventsTouch, subscribeProductEvents } from './events';
@@ -142,6 +144,7 @@ type RoutineEntryProps = {
   disabled: boolean;
   onToggle: () => void;
   onEdit: () => void;
+  onDelete: () => void;
   /** The name of the plan's skill; null once it is archived, undefined while the list is not read. */
   skillName?: string | null;
 };
@@ -155,7 +158,8 @@ function routineNote(r: Routine, lastError: string, runLabel: string): string {
   return r.paused ? lastError : '上次运行未完成，可在工作记录中查看';
 }
 
-export function RoutineEntry({ routine: r, lastTask, delivery, disabled, onToggle, onEdit, skillName }: RoutineEntryProps) {
+export function RoutineEntry(props: RoutineEntryProps) {
+  const { routine: r, lastTask, delivery, disabled, onToggle, onEdit, onDelete, skillName } = props;
   const runLabel = routineRunLabel(r, lastTask);
   const onceStarted = r.schedule?.kind === 'once' && Boolean(lastTask);
   const state = runLabel || (r.paused ? '已暂停' : `下次 ${date(r.nextRunAt)}`);
@@ -175,6 +179,9 @@ export function RoutineEntry({ routine: r, lastTask, delivery, disabled, onToggl
         )}
         {r.lastError && <small className="panel-row-warning">{routineNote(r, r.lastError, runLabel)}</small>}
       </button>
+      <button type="button" className="routine-row-delete" disabled={disabled} aria-label={`删除 ${r.name}`} onClick={onDelete}>
+        删除
+      </button>
       {!onceStarted && (
         <button
           className="switch"
@@ -186,6 +193,17 @@ export function RoutineEntry({ routine: r, lastTask, delivery, disabled, onToggl
         />
       )}
     </div>
+  );
+}
+
+// A deleted plan is only marked deleted; the runs it made are tasks of their own and stay in the chat and 成果.
+const DELETE_ROUTINE_POINTS = ['以后不会再按时运行。', '已经运行过的结果会保留，仍在聊天和成果里。'];
+
+type DeleteRoutineDialogProps = { name: string; busy: boolean; error?: string; onConfirm: () => void; onCancel: () => void };
+
+export function DeleteRoutineDialog({ name, ...rest }: DeleteRoutineDialogProps) {
+  return (
+    <ConfirmDialog title={`删除“${name}”？`} points={DELETE_ROUTINE_POINTS} confirmLabel="删除" busyLabel="正在删除…" {...rest}/>
   );
 }
 
@@ -227,6 +245,8 @@ export function BotDetails(props: BotDetailsProps) {
   const [draftSource, setDraftSource] = useState(routineDraft?.source);
   const [interval, setIntervalMinutes] = useState(1440);
   const [editingRoutine, setEditingRoutine] = useState<Routine>();
+  const [deleting, setDeleting] = useState<Routine>();
+  const [deleteError, setDeleteError] = useState('');
   const [scheduleMode, setScheduleMode] = useState<'interval' | 'daily' | 'workdays' | 'weekly' | 'once'>('daily');
   const [scheduleTime, setScheduleTime] = useState('09:00');
   const [weekdays, setWeekdays] = useState<number[]>([1]);
@@ -409,13 +429,37 @@ export function BotDetails(props: BotDetailsProps) {
     setEditingRoutine(undefined);
     setError('');
   }
-  function deleteRoutine(r: Routine) {
-    void mutate(async () => {
-      await api(`/api/bots/${bot.botId}/routines/${r.id}`, { expectedRevision: r.revision ?? 1 }, 'DELETE');
-      closeRoutine();
-      await refresh();
-    });
+  function askDelete(r: Routine) {
+    setDeleteError('');
+    setDeleting(r);
   }
+  // A failed delete stays in the dialog with its reason, where the reader is looking.
+  async function confirmDelete(r: Routine) {
+    setBusy(true);
+    setDeleteError('');
+    try {
+      await api(`/api/bots/${bot.botId}/routines/${r.id}`, { expectedRevision: r.revision ?? 1 }, 'DELETE');
+    } catch (e) {
+      setDeleteError((e as Error).message);
+      return;
+    } finally {
+      setBusy(false);
+    }
+    setDeleting(undefined);
+    if (editingRoutine?.id === r.id) closeRoutine();
+    void refresh().catch(e => setError((e as Error).message));
+  }
+  // At the body: on a phone the panel is a fixed layer under the header, and a dialog inside it could not cover it.
+  const deleteDialog = deleting && createPortal(
+    <DeleteRoutineDialog
+      name={deleting.name}
+      busy={busy}
+      error={deleteError || undefined}
+      onConfirm={() => void confirmDelete(deleting)}
+      onCancel={() => setDeleting(undefined)}
+    />,
+    document.body,
+  );
   const errorBox = error && (
     <div className="details-error" role="alert">
       {error}
@@ -640,13 +684,14 @@ export function BotDetails(props: BotDetailsProps) {
                   取消
                 </button>
                 {editingRoutine && (
-                  <button type="button" className="routine-delete" disabled={busy} onClick={() => deleteRoutine(editingRoutine)}>
+                  <button type="button" className="routine-delete" disabled={busy} onClick={() => askDelete(editingRoutine)}>
                     删除这个例行任务
                   </button>
                 )}
               </div>
             </form>
         </div>
+        {deleteDialog}
       </>
     );
   }
@@ -784,6 +829,7 @@ export function BotDetails(props: BotDetailsProps) {
                         })
                       }
                       onEdit={() => openRoutine(r)}
+                      onDelete={() => askDelete(r)}
                     />
                   ))
                 )}
@@ -864,6 +910,7 @@ export function BotDetails(props: BotDetailsProps) {
           )}
         </div>
       </section>
+      {deleteDialog}
     </>
   );
 }

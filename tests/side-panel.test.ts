@@ -25,11 +25,13 @@ describe('side panel', () => {
   });
 
   it('shows each routine as a row with a switch that pauses or resumes it', () => {
-    const running = renderToStaticMarkup(createElement(RoutineEntry, { routine, disabled: false, onToggle() {}, onEdit() {} }));
+    const running = renderToStaticMarkup(createElement(RoutineEntry, {
+      routine, disabled: false, onToggle() {}, onEdit() {}, onDelete() {},
+    }));
     expect(running).toContain('每周五 16:00');
     expect(running).toMatch(/role="switch" aria-checked="true" aria-label="暂停 整理周报"/u);
     const paused = renderToStaticMarkup(createElement(RoutineEntry, {
-      routine: { ...routine, paused: true }, disabled: false, onToggle() {}, onEdit() {},
+      routine: { ...routine, paused: true }, disabled: false, onToggle() {}, onEdit() {}, onDelete() {},
     }));
     expect(paused).toMatch(/aria-checked="false" aria-label="恢复 整理周报"/u);
     expect(paused).toContain('已暂停');

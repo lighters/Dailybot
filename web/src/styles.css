@@ -257,7 +257,7 @@ button:hover:not(:disabled){background-color:var(--surface-2)}
 .rail-menu button{font-size:var(--font-body);color:var(--text)}
 .rail-menu svg{width:18px;height:18px;flex-shrink:0}
 .rail-menu .rail-menu-danger{color:var(--danger-text)}
-.rail-dialog{z-index:45}
+.confirm-dialog{z-index:45}
 /* A long press opens the assistant's menu, not the system's link and text callout. */
 .bot-item{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 .workspace{min-width:0;flex:1;display:flex;flex-direction:column}
