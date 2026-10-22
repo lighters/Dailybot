@@ -144,6 +144,8 @@ function presentChatTask(task: TaskRecord): TaskRecord {
   return {
     ...rest,
     libraryContext: rest.libraryContext?.map(note => ({ ...note, content: '', omitted: true as const })),
+    // The hash only lets the library tools verify the frozen version; the chat never reads it.
+    librarySnapshot: rest.librarySnapshot?.map(({ contentHash: _h, ...note }) => note),
     // The bubble shows an excerpt of the quote; the whole text stays on GET /api/tasks/:id and in the work record.
     ...(rest.quote ? { quote: { ...rest.quote, content: rest.quote.content.slice(0, QUOTE_LISTING_CHARACTERS) } } : {}),
   };
