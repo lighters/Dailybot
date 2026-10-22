@@ -474,7 +474,7 @@ export function BotDetails(props: BotDetailsProps) {
       <>
         <div className="panel-subhead">
           <button className="panel-round" aria-label="返回详情" onClick={closeRoutine}><Icon name="back"/></button>
-          <strong className="panel-top-title">{editingRoutine ? '编辑例行任务' : '添加例行任务'}</strong>
+          <strong className="panel-top-title">{editingRoutine ? '编辑计划' : '添加计划'}</strong>
         </div>
         <div className="panel-form">
           {errorBox}
@@ -678,7 +678,7 @@ export function BotDetails(props: BotDetailsProps) {
               <p className="details-caption">{ROUTINES_RUN_HERE}</p>
               <div className="routine-form-actions">
                 <button className="details-primary" disabled={busy}>
-                  {editingRoutine ? '保存例行任务' : '添加例行任务'}
+                  {editingRoutine ? '保存计划' : '添加计划'}
                 </button>
                 <button type="button" disabled={busy} onClick={closeRoutine}>
                   取消
@@ -804,7 +804,7 @@ export function BotDetails(props: BotDetailsProps) {
       <section className="panel-group">
         <div className="panel-group-heading">
           <h3>计划</h3>
-          <button aria-label="添加例行任务" disabled={!active || busy} onClick={() => openRoutine()}>
+          <button aria-label="添加计划" disabled={!active || busy} onClick={() => openRoutine()}>
             <Icon name="plus"/>
           </button>
         </div>
@@ -812,7 +812,7 @@ export function BotDetails(props: BotDetailsProps) {
                 {!data ? (
                   <p className="details-empty">正在加载…</p>
                 ) : data.routines.length === 0 ? (
-                  <p className="details-empty">还没有例行任务。点 + 添加，或在聊天里说“每天 9 点……”。</p>
+                  <p className="details-empty">还没有计划。点 + 添加，或在聊天里说“每天 9 点……”。</p>
                 ) : (
                   data.routines.map(r => (
                     <RoutineEntry

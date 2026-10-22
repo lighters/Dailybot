@@ -40,9 +40,9 @@ describe('side panel', () => {
   it('opens a draft from a result in the routine editor instead of the page', () => {
     const draft = { name: '周会纪要', prompt: '整理成待办' };
     const html = renderToStaticMarkup(createElement(BotDetails, { bot, tasks: [], onCancelTask() {}, routineDraft: draft }));
-    expect(html).toContain('添加例行任务');
+    expect(html).toContain('添加计划');
     expect(html).toContain('aria-label="返回详情"');
-    expect(html).not.toContain('aria-label="添加例行任务"');
+    expect(html).not.toContain('aria-label="添加计划"');
   });
 });
 

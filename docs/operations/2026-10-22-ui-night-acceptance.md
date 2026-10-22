@@ -18,7 +18,7 @@
 
 ## ② 计划行上的删除
 
-之前删除计划只在“编辑例行任务”子页最下面。现在助手详情 → 计划的每一行在开关左边有一个红字“删除”（读屏名“删除计划“某计划””，一次性计划已运行、没有开关时也有）。它和编辑页的“删除计划”打开同一个页面内确认框：
+之前删除计划只在“编辑例行任务”子页（审阅后改名“编辑计划”）最下面。现在助手详情 → 计划的每一行在开关左边有一个红字“删除”（读屏名“删除计划“某计划””，一次性计划已运行、没有开关时也有）。它和编辑页的“删除计划”打开同一个页面内确认框：
 
 > 删除计划“某计划”？
 > · 以后不会再按时运行。
@@ -95,3 +95,9 @@
 | `pnpm build` 后在 4391 隔离宿主上：e2e-ia、e2e-sweep、e2e-shortcuts、e2e-routine-delete（浅、深）、e2e-dialog-focus、e2e-menu-keyboard、e2e-message-actions、e2e-avatar-menu | 全部退出码 0，`failures: []` |
 
 重新截的图都看过：`routine-delete-*`（标题“删除计划“…”？”，焦点圈在“取消”）、`shortcuts-*`（没有变化）、`avatar-menu-profile-error.png`（错误在“编辑助手”里，“归档”红字，“复制助手”）。三个问题的回答不变：没有新增去处；名字现在三处一致（删除计划）；确认框三处同一个组件，“编辑助手”与右键菜单的危险动作同一种红字。
+
+### 同一屏上的名字（审阅后第二个提交）
+
+改完“删除计划”后看编辑页截图，同一屏上标题和保存还写“编辑例行任务”“保存例行任务”，删除却叫“删除计划”；“删除计划”还是灰字（`.routine-form-actions>button:not(.details-primary)` 的灰色比 `.routine-delete` 的红色更具体，红色从没生效过）。这一页与助手详情的计划区统一叫“计划”：编辑计划 / 添加计划 / 保存计划、+ 的读屏名“添加计划”、空态“还没有计划”；删除计划改成红字，与行上的“删除”一致。聊天、能力列表等别处的“例行任务”不在这一屏，没有改。相关测试（navigation、side-panel）与 e2e（routine-preview、skills 的选择器）一起改；重跑 e2e-ia、e2e-sweep、e2e-routine-delete、e2e-routine-preview、e2e-skills，全部退出码 0。
+
+改前 / 改后对照（同一份合成数据，1280）：`before-plan-row.png` / `after-plan-row.png`、`before-plan-edit.png` / `after-plan-edit.png`、`before-profile.png` / `after-profile.png`。改前的图来自 main f90f028 的构建（`git archive` 到临时目录后构建，build-info 一步因不是 git 目录失败，不影响页面）。

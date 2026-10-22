@@ -23,7 +23,7 @@ for (const [name, viewport] of viewports) {
   if (name === 'phone') await page.click('.mobile-menu');
   await page.click('.bot-item[aria-label^="打开 会议助手"]');
   await page.click('.bot-heading');
-  await page.click('button[aria-label="添加例行任务"]');
+  await page.click('button[aria-label="添加计划"]');
   const form = page.locator('.details-form');
   await form.locator('label:has-text("执行计划") select').selectOption('workdays');
   await form.locator('label:has-text("执行时间") input').fill('09:00');
