@@ -1442,6 +1442,8 @@ button.message-quote:hover{background:#ffffff33}
 
 /* Find in chat (⌘F) */
 .conversation{position:relative}
+/* Focus lands here only when what had it left the chat on a touch screen; it is not a control. */
+.conversation:focus{outline:none}
 .chat-find{
   position:absolute;top:10px;right:16px;z-index:20;display:flex;align-items:center;gap:4px;
   padding:6px 6px 6px 12px;border:1px solid var(--line);border-radius:999px;background:var(--surface);

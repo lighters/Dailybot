@@ -9,6 +9,7 @@ import { BotCreate } from './BotCreate';
 import { BotProfile } from './BotProfile';
 import type { RailAction } from './bot-list';
 import { ArchiveBotDialog } from './RailMenu';
+import { useFocusRescue } from './modal';
 import { settingsHash, settingsSectionFromHash, type SettingsSectionId } from './settings-hash';
 import { SettingsContext, type SettingsHooks } from './settings-context';
 import type { RoutineDraft } from './BotDetails';
@@ -22,7 +23,7 @@ import { InboxPanel } from './InboxPanel';
 import type { InboxItem, UpcomingPlan } from '../../src/contracts/inbox';
 import { linkNeedsWeb } from './capability-view';
 import { Sidebar, useRailExpanded } from './Sidebar';
-import { onMac, shortcutFor } from '../../src/contracts/shortcuts';
+import { composing, onMac, shortcutFor } from '../../src/contracts/shortcuts';
 import { ErrorBanner, isConnectionError } from './ErrorBanner';
 import { coalesced, eventsTouch, subscribeProductEvents } from './events';
 import { Icon } from './icons';
@@ -146,6 +147,8 @@ export function App() {
   const composerInput = useRef<HTMLTextAreaElement>(null);
   const messageRequest = useRef({ fingerprint: '', id: newRequestId() });
   const messagesBox = useRef<HTMLDivElement>(null);
+  // A message that leaves the chat with focus on it (recalled) hands focus to the composer below.
+  useFocusRescue(messagesBox);
   const [railExpanded, setRailExpanded] = useRailExpanded();
   const railExpandedNow = useRef(railExpanded);
   railExpandedNow.current = railExpanded;
@@ -735,7 +738,8 @@ export function App() {
   }
   useEffect(() => {
     const escape = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
+      // An Escape that ends an input method's composition in the composer belongs to the input method.
+      if (event.key !== 'Escape' || composing(event)) return;
       // An open dialog takes this Escape for itself; the panel and menus behind it stay as they were.
       if (document.querySelector('[aria-modal="true"]')) return;
       // The + menu's tools go away with this Escape; the keyboard goes back to the + that opened them.
@@ -869,6 +873,8 @@ export function App() {
     />
     <div className="workspace-content"><section
       className="conversation"
+      tabIndex={-1}
+      data-focus-fallback="touch"
       aria-label="独立 Bot 聊天"
       onDragOver={event => { if (event.dataTransfer.types.includes('Files')) event.preventDefault(); }}
       onDrop={event => {
@@ -1033,6 +1039,7 @@ export function App() {
           <textarea
             ref={composerInput}
             id="chat-composer"
+            data-focus-fallback="pointer"
             aria-label="交代任务"
             placeholder={current ? `给 ${current.name} 交代一件事…` : '交代一件事…'}
             value={draft}

@@ -2,7 +2,7 @@
 const CHAT_TIME_ZONE = 'Asia/Shanghai';
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** Distance from the bottom within which the chat keeps following new content. */
-export const NEAR_BOTTOM_PX = 80;
+const NEAR_BOTTOM_PX = 80;
 
 const dayParts = new Intl.DateTimeFormat('en-CA', { timeZone: CHAT_TIME_ZONE, year: 'numeric', month: 'numeric', day: 'numeric' });
 

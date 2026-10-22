@@ -8,7 +8,7 @@ import { AccountMenu } from './AccountMenu';
 import { botStatus, matchingBots, sidebarNames, type RailAction } from './bot-list';
 import { Avatar } from './ChatMessages';
 import { Icon } from './icons';
-import { FOCUS_FALLBACK, useFocusRescue } from './modal';
+import { useFocusRescue } from './modal';
 import type { ModelStatus } from './ModelStatusNote';
 import { presenceOf, presenceText, useNow } from './presence';
 import { PresenceTip, usePresenceTip } from './PresenceTip';
@@ -171,7 +171,7 @@ function RailBot({ bot, name, activity, unread, selected, now, menuOpen, onSelec
         }}
         aria-label={`打开 ${described}`}
         aria-current={selected ? 'page' : undefined}
-        {...(selected ? { [FOCUS_FALLBACK]: '' } : {})}
+        data-focus-fallback={selected ? '' : undefined}
         aria-keyshortcuts="Shift+F10"
         ref={tip.ref}
         {...tip.handlers}

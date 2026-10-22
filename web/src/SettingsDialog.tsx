@@ -11,7 +11,7 @@ import { SkillsSettings } from './SkillsSettings';
 import type { SettingsSectionId } from './settings-hash';
 import { useModal } from './modal';
 
-export type SettingsSection = { id: SettingsSectionId; label: string; icon: IconName; Component: () => ReactElement };
+type SettingsSection = { id: SettingsSectionId; label: string; icon: IconName; Component: () => ReactElement };
 
 export const SETTINGS_SECTIONS: SettingsSection[] = [
   { id: 'general', label: '通用', icon: 'sliders', Component: GeneralSettings },
@@ -37,6 +37,8 @@ export function SettingsDialog({ section, onSection, onClose }: SettingsDialogPr
             <button
               key={item.id}
               aria-current={item.id === current.id ? 'page' : undefined}
+              // Opening moves focus into the dialog, also when a link opened it and nothing had focus.
+              autoFocus={item.id === current.id}
               onClick={() => onSection(item.id)}
             >
               <Icon name={item.icon}/>{item.label}

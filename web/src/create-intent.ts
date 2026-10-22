@@ -1,5 +1,5 @@
 import { newRequestId } from './request-id';
-export interface CreationIntent { name: string; purpose: string; requestId: string; submitted: boolean }
+interface CreationIntent { name: string; purpose: string; requestId: string; submitted: boolean }
 type Storage = Pick<globalThis.Storage, 'getItem' | 'setItem' | 'removeItem'>;
 const key = 'dailybot.creation';
 export function loadCreation(storage: Storage): CreationIntent {
