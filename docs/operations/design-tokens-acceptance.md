@@ -93,3 +93,24 @@ node scripts/e2e/shots-tokens.mjs outputs/design-tokens-20261021
 - 对比稿里的“现状”列保留改前的值，是历史记录；`docs/design/directions/c-profile.html`、`c2-presence.html` 等更早的方向稿仍用旧颜色，不回头改。
 - 桌面壳截图仍来自 Chromium 打开文件，未构建 Tauri 客户端。
 - 已有助手的头像色是读取时映射，不是迁移；改回只需删掉对照表。
+
+## 2026-10-22 · 聊天与共用文字统一到 12px
+
+### 改动
+
+- `web/src/styles.css` 里聊天元信息、任务结果、回执、提议与提问卡、快照、附件、成果等 58 处从 11px 改为 `--font-caption`（12px）；合入 main 后补上新加的步骤耗时 `.step-duration`。配对页 `pairing.css` 是独立组件，按 Design.md 逐组件迁移，本次不动。
+
+### 结果
+
+- `pnpm check`：通过（Tests 1728 passed）。
+- `e2e-ia.mjs`：1280 / 1920 / 375 通过，[ia-e2e.json](../../outputs/chat-12px-20261022/ia-e2e.json) 的 `failures` 为空。
+- `e2e-sweep.mjs`：无横向滚动、`smallText` 为空、无露出的文件框、无控制台错误，[sweep-20261021.json](../../outputs/chat-12px-20261022/sweep-20261021.json)。
+- 改前改后对照：[1280 聊天](../../outputs/chat-12px-20261022/chat-12px-sweep-chat-desktop-before-after.png)、[375 聊天](../../outputs/chat-12px-20261022/chat-12px-sweep-chat-phone-before-after.png)。
+
+### 三个问题
+
+看过合入 main 后的 [1280 聊天](../../outputs/chat-12px-20261022/merged-chat-1280.png)、[375 聊天](../../outputs/chat-12px-20261022/merged-chat-375.png)、[1920 聊天与成果面板](../../outputs/chat-12px-20261022/merged-results-1920.png)：
+
+1. 有没有两个控件去同一个地方：没有。只改字号，不增减控件。
+2. 控件名字和它打开的东西是否一致：一致，未动。
+3. 同一屏有没有两套样式的面板或按钮：没有新增。时间、交办行、失败卡说明和按钮文字都是 12px，375 宽度下失败卡的三个按钮仍在一行。
