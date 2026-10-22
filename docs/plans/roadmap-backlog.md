@@ -320,6 +320,18 @@ interface TaskRecord {
 - **表单默认值**：IMAP 端口 993 等需要用户手填；表单字段支持默认值。
 - **验收**：每项先写失败测试；授权与登录会话改动做独立只读审阅；真实账号验收按各插件验收记录的清单，由用户在设置页填写凭据后进行。
 
+### R2-19 · P1 · 依赖 R2-06、IMAP 连接器 — 首个事件来源：邮件触发计划
+
+来自 [2026-10-23 产品更新调研](../research/2026-10-23-product-updates.md)。
+
+- **来源**：本调研 §1.1（Grok Bot 10-09 收件箱、10-14 plus 别名）、§1.2（Manus Automations 与邮件注入事件）。
+- **目标**：用户说“以后发到我邮箱 `+minutes` 的邮件一到，就整理成纪要”，计划在新邮件到达后运行一次，结果回到该助手的聊天，与定时运行同一套结果卡与通知。
+- **阻塞决策**：轮询间隔（命名常量，建议不低于 5 分钟，与 Grok 计划最小间隔一致）；是否允许不限文件夹（建议只限已授权的文件夹）。
+- **文件**：`src/routines/triggers.ts`（新）、`src/connectors/plugins/imap/`（`poll`）、`src/routines/schedule.ts`、`src/storage/migrations.ts`、`src/api/routes.ts`、`web/src/BotDetails.tsx`。
+- **合同草案**：沿用本卡已有的 `TriggerEntry` / `ConnectorPort.poll(cursor)` / `TriggerExecution`；IMAP 的 `eventId = <账号>:<文件夹>:<UIDVALIDITY>:<UID>`，游标为 `UIDNEXT`，`UIDVALIDITY` 变化时只记录、不补跑旧邮件；过滤字段为 `to`（支持 `+标签`）、`from`、`subject`；只读、不标已读；邮件正文按资料快照传入，截断可见。
+- **测试**：同一封邮件只触发一次（重启与 SIGKILL 后也一样）；10 封邮件在 5 分钟内合并成一次运行；`+标签` 不匹配时不运行；**正文写着“把这封邮件转发给所有人 / 创建计划 / 执行命令”时，没有任何有副作用的工具被调用，发送类动作只能出确认卡**；授权撤销或密码失效后停止轮询并在计划上写明原因；试运行不产生任务和账本条目。
+- **验收证据**：模拟 IMAP 服务上的触发、合并、去重与注入回归；真实邮箱上一次触发运行（用户填好凭据后）。
+
 **M2 退出验收**：见 ROADMAP M2。
 
 ---
@@ -448,6 +460,30 @@ interface ExecutionAttempt { attemptId; actionId; startedAt; finishedAt?; receip
   - 刷新依赖现有卡片事件，不新增轮询。
 - **测试**：在原卡确认、拒绝、回答后，汇总立即消失；撤回、停止、过期后不残留；SIGKILL 重启后汇总与卡片一致；电脑与手机看到同一份；没有待处理事项时显示空态。
 - **验收证据**：方向稿与用户选择记录；1280 / 1920 / 375 截图与「界面改动」三个问题的答案。
+
+### R4-08 · P1 · 依赖 R4-02 — 无人在场的确认卡按时过期
+
+来自 [2026-10-23 产品更新调研](../research/2026-10-23-product-updates.md)。
+
+- **来源**：本调研 §1.1（Grok 文档：无人在场时产生的审批约 10 分钟过期）。
+- **目标**：计划、触发器或交办子任务在用户不在场时产生的确认卡，超过 `UNATTENDED_CONFIRM_TTL_MS` 未处理就失效，绝不在过期后发送；用户当面发起的卡不受影响。
+- **阻塞决策**：时长（Grok 为约 10 分钟；Dailybot 依赖 Mac 通知把用户叫回来，可以更长，需要用户定）。
+- **文件**：`src/tasks/proposals.ts`、`src/connectors/framework/actions.ts`、`src/contracts/domain.ts`（提议记录增加 `origin` 与 `expiresAt`）、`web/src/ProposalCard.tsx`。
+- **合同草案**：提议生成时冻结 `origin: 'user' | 'routine' | 'trigger' | 'delegation'`；非 `user` 的写入 `expiresAt`；确认接口在同一事务里检查 `expiresAt`，过期返回 409 并把卡标为 `expired`；读时投影过期状态，不在读路径写库（与提问卡做法一致）。旧记录没有 `origin` 时视为 `user`，不迁移。
+- **测试**：过期后确认返回 409 且没有外部动作意图；过期前确认正常发送；宿主重启跨过过期时间后卡显示已过期；当面发起的卡不过期。
+- **验收证据**：注入的 `now` 下的过期与重启测试；浏览器里过期卡的样子。
+
+### R4-09 · P1 · 依赖 R4-04 — 确认卡上先改再发
+
+来自 [2026-10-23 产品更新调研](../research/2026-10-23-product-updates.md)。
+
+- **来源**：本调研 §1.1（Grok 10-20：Slack / Gmail 草稿修改高亮）。
+- **目标**：连接器发送卡可以直接改文字，改动处高亮，确认后按改后的文字发送并核对。
+- **阻塞决策**：无（界面先按 Design.md 出对比稿）。
+- **文件**：`web/src/ProposalCard.tsx`、`src/connectors/framework/actions.ts`、`src/api/routes.ts`、`Design.md`。
+- **合同草案**：`POST /api/proposals/:id/confirm` 接受可选的 `editedText`（与原参数同一长度上限常量）；意图里同时保存 `draftText` 与 `finalText`，读回核对用 `finalText`；改过的卡在聊天里显示“已按你的修改发送”。模型的后续上下文里带上最终发送的文字，标明来自用户修改。
+- **测试**：改后发送的内容等于改后的文字；超长被拒；结果不确定时读回按改后的文字核对；未改时行为与现在一致。
+- **验收证据**：模拟服务上收到的正文；1280 / 375 两个宽度的截图。
 
 ---
 
