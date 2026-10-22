@@ -23,7 +23,7 @@ AGENTS.md 要求“避免一次铺开多个 Connector”。用户今晚明确要
 | **B · DeepSeek 搜索与读取** | DeepSeek 作为“你填写的密钥”的第三个搜索服务（设置 → 联网搜索），搜索链里排在用户密钥位；有 DeepSeek 密钥时，`web_fetch` 直连失败（被拒、需要渲染）再用 DeepSeek Fetch 兜底，仍受 SSRF 与长度上限约束；计入每日搜索上限；按官方文档核对字段、错误码与计费 | `src/connectors/web-search.ts`、`search-chain.ts`、`web-fetch.ts`、`web/src/SearchSettings.tsx` | 无 |
 | **C0 · 协调者：连接器合同 v2** | `contract.ts` 增加：`auth.kind: 'token' | 'app_credentials' | 'local_process'`（框架换取并缓存短期令牌，过期自动刷新；本机进程型由框架启动、限定状态目录）、资源类型 `chat`/`page`/`mailbox`、非 HTTP 传输（IMAP、stdio MCP）；GitHub/Gitee 不变并通过原测试；独立只读审阅（权限与凭据边界） | `src/connectors/framework/*`、`plugins/index.ts` | 先于 C1–C4 |
 | **C1 · 飞书** | 自建应用 app_id/app_secret；列出机器人所在群、读最近消息、读云文档；写入：发群消息（确认卡） | `src/connectors/plugins/feishu/` | C0 |
-| **C2 · 企业微信** | 用户选定：通过 [dayuan-lite](https://github.com/lighters/dayuan-lite)（Python 标准库 CLI / stdio MCP，经 WorkBuddy 云端扫码授权，调用企微 CLI 只读接口）接入。Dailybot 以自己的数据目录作 `DAYUAN_STATE_DIR`、在设置页发起扫码授权，不读用户其他应用的授权；按 R2-12 只接这一个 MCP 服务器，工具逐个登记注册表并经 Gateway。读：查群、读会话（远端摘要，不保证逐字）、会话内搜索、文档、会议、日程、邮件正文。写：查清企微 CLI 是否支持发消息，支持则走确认卡，不支持就写明今晚不做。接口非公开承诺，失败显示可读状态 | `src/connectors/plugins/wecom/` | C0 |
+| **C2 · 企业微信** | 用户选定两条通道：**企微 CLI** 负责文档、会议、通讯录、日程、邮件、表格等读取，以及发送消息等写入（写入走确认卡）；**[dayuan-lite](https://github.com/lighters/dayuan-lite)**（Python 标准库 CLI / stdio MCP，经 WorkBuddy 云端扫码授权）只负责查群、读群消息与群内搜索（远端摘要，不保证逐字）。两者都作为本机进程由框架启动，用 Dailybot 自己的数据目录作状态目录（`DAYUAN_STATE_DIR` 等），在设置页发起授权，不读用户其他应用的授权；工具逐个登记注册表并经 Gateway。先调研企微 CLI 的安装、授权方式与命令（官方说明优先，没把握写“未确认”）。接口非公开承诺的部分失败时显示可读状态 | `src/connectors/plugins/wecom/` | C0 |
 | **C3 · Notion** | Internal integration token；搜索与读取已共享的页面/数据库；写入：新建页面或追加块（确认卡） | `src/connectors/plugins/notion/` | C0 |
 | **C4 · 邮件 IMAP** | 主机/端口/账号/应用专用密码；列文件夹、按条件搜索、读邮件正文（只读，TLS 必须）；发信（SMTP）不在今晚范围。需要新依赖时写明必要性与替代方案 | `src/connectors/plugins/imap/` | C0 |
 | **D · 助手群聊** | 用户选定今晚实现。D1（约 01:00 前）：REA 分析 `/Applications/Grok Bot.app`（沿用 `docs/research/grok-cue-local-computer-2026-10-21/` 的方法）：数据模型、谁在什么时候发言、@ 与轮次、上下文隔离与共享、预算与取消、界面，写调研与设计文档，出 2–3 个方向稿并选推荐方向。D2：按推荐方向实现——群聊对象与成员、按轮次的发言调度（复用主助手交办与 `RequestBudget`，不另起 agent loop）、每条发言冻结输入、取消与恢复（SIGKILL 演练）、界面。运行时与存储改动做独立只读审阅。**AGENTS.md 规定等你确认视觉方向的改版不合入 main**：D2 留在分支 `feat/group-chat` 上，早上你看方向稿和截图后再决定合入 | `docs/research/`、`docs/design/`、群聊新模块与界面（与 A 的文件不重叠，入口清单改动由协调者统一） | D1 → D2 |
@@ -42,6 +42,6 @@ AGENTS.md 要求“避免一次铺开多个 Connector”。用户今晚明确要
 
 - DeepSeek API 密钥（设置 → 连接 → 联网搜索）。
 - 飞书：自建应用的 App ID / App Secret，开通的权限范围，机器人加入的测试群。
-- 企业微信：本机有 Python 3.9+；在 Dailybot 设置里点连接后用企业微信扫码授权（dayuan-lite 流程）。
+- 企业微信：本机装好企微 CLI 并说明它的授权方式；本机有 Python 3.9+，在 Dailybot 设置里点连接后用企业微信扫码授权 dayuan-lite（只读群消息）。
 - Notion：Internal integration token，并把测试页面共享给这个 integration。
 - 邮件：邮箱服务商（QQ / 163 / Gmail / 企业邮箱）、IMAP 地址与应用专用密码。
