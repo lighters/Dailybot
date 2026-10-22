@@ -140,7 +140,9 @@ for (const [name, width, height, colorScheme] of runs) {
     // is re-read from the host.
     const other = page.locator('.proposal-card', { hasText: '修复说明（合成）' });
     await other.scrollIntoViewIfNeeded();
-    await fetch(`${base}/api/proposals/${seed.libraryCard}/dismiss`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+    await fetch(`${base}/api/proposals/${seed.libraryCard}/dismiss`, {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}',
+    });
     await other.getByRole('button', { name: '保存到资料' }).click();
     const alert = other.getByRole('alert');
     await alert.waitFor();
