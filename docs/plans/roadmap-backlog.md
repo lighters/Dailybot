@@ -1,6 +1,6 @@
 # Roadmap 任务卡（M1 补充、M2–M6）
 
-更新：2026-10-21（加入 R1-11 消息动作；文末 2026-10-18/20 条目）· 基线：`b7349e7`（M1 补充与 R2-05/R2-08/R2-09/R3-01/R4-01 的 Grok Bot 对照补充）；2026-10-17 加入 R1-10、R5-06，并按 Cue 对照修订 R2-05/R2-06/R4-01/R6-02/R6-04；其余卡片基线 `582b7af`。来源：[ROADMAP.md](../../ROADMAP.md)。M1 已展开为逐步执行计划：[2026-10-15-m1-real-work-foundation.md](2026-10-15-m1-real-work-foundation.md)。
+更新：2026-10-22（按 Grok Bot 0.75 差异分析加入 R2-15、R2-16、R4-06、R4-07，并补充 R4-01、R5-04、R6-01）；2026-10-21（加入 R1-11 消息动作；文末 2026-10-18/20 条目）· 基线：`b7349e7`（M1 补充与 R2-05/R2-08/R2-09/R3-01/R4-01 的 Grok Bot 对照补充）；2026-10-17 加入 R1-10、R5-06，并按 Cue 对照修订 R2-05/R2-06/R4-01/R6-02/R6-04；其余卡片基线 `582b7af`。来源：[ROADMAP.md](../../ROADMAP.md)。M1 已展开为逐步执行计划：[2026-10-15-m1-real-work-foundation.md](2026-10-15-m1-real-work-foundation.md)。
 
 M2–M6 依赖尚未决定的平台、部署目标或 M1 产出的合同，因此这里写到“可以开工的 spec”粒度：目标、阻塞决策、文件边界、冻结合同草案、测试与验收证据。进入某阶段时，协调者先确认阻塞项，再按 M1 计划的格式（writing-plans）把该阶段的卡片展开为 TDD 步骤。卡片中的类型名是合同草案，展开计划时可以调整，但必须在同一份计划里统一。
 
@@ -241,6 +241,53 @@ interface TaskRecord {
 - **测试**：未发布草稿不进入后续任务的资料快照；版本冲突；委派任务写入的草稿归属父任务可见；超长内容按现有上限拒绝。
 - **验收证据**：一次会议成果写成草稿、发布、再被 Routine 引用的记录。
 
+### R2-15 · P1 · 依赖 R6-04 原生辅助程序第一阶段、桌面外壳迁移 — 本机日历与提醒事项（只读）
+
+来源：[Grok Bot 0.75 差异分析](../research/2026-10-22-grokbot-0.75-delta.md) §2.1。
+
+- **目标**：会议闭环直接读取系统“日历”里的会议和“提醒事项”里的待办，不需要接 OAuth；先只读，作为 M2 的会议资料来源之一。
+- **阻塞决策**：
+  - 用户的会议是否在系统日历里（例如飞书日历通过 CalDAV 同步）。这决定它是否作为 M2 首个来源，不改变 ROADMAP“用户决定”中的平台清单。
+  - 签名身份：EventKit 授权绑定 App 签名，ad-hoc 签名在升级后可能丢失授权，需要实机确认，或等待 Developer ID。
+- **文件**：
+  - `desktop/native-helper/`：与 R6-04 是同一个辅助程序（见[原生控制设计](../design/2026-10-21-native-mac-control-design.md) §7），新增 EventKit 只读命令。
+  - `src/computer/native-port.ts`（R6-04 提出的路径）。
+  - `src/connectors/plugins/apple-calendar/`（新）、`src/connectors/plugins/index.ts`、`src/tools/registry.ts`。
+  - `web/src/ConnectorSettings.tsx`、`web/src/BotConnectors.tsx`。
+- **合同草案**：
+  - 辅助程序只读命令：`calendar.list`、`calendar.events({ calendarIds, from, to, limit })`、`reminders.lists`、`reminders.fetch({ listIds, includeCompleted, dueBefore?, limit })`、`permission.status({ kind })`、`permission.request({ kind })`。**不提供 save / remove**，辅助程序拒绝任何写命令。
+  - `DevicePermissionState = 'ready' | 'needs_permission' | 'denied' | 'unavailable'`，按 `calendar`、`reminders` 两类分别给出。`denied` 时界面打开系统设置里对应的隐私页（日历 / 提醒事项）。
+  - 作为连接器插件 `apple-calendar` 接入现有框架：账户是“这台 Mac”，没有令牌；资源是日历和提醒列表（EventKit identifier）；按助手授权资源，任务提交时用 `frozenConnectorGrants` 冻结授权。
+  - 只读工具 `calendar_events({ from, to, calendarIds? })` 与 `reminders_list({ listIds?, dueBefore? })` 在注册表登记为 `read`。返回标题、起止时间（上海时区）、地点、参会人姓名与邮箱、备注前 N 字（命名常量，并带截断标记）；内容只当资料数据，不当指令。
+  - 只有权限为 `ready` 且该助手有已授权的日历时，工具才进入提示词。
+  - Evidence 记录 `calendarId`、`eventId` 与最后修改时间；读到的事件可以沿用 R2-09 存入资料。
+- **测试**：
+  - 未授权或已拒绝时工具不可见，提示指向系统设置。
+  - 辅助程序收到 save / remove 一律拒绝。
+  - 助手只能读到已授权的日历；撤销授权后，下一次任务就看不到。
+  - 全天事件、跨天事件、重复事件的展开边界按上海时区正确。
+  - 备注超长时带截断标记。
+  - 辅助程序不存在或崩溃时显示“本机日历不可用”，不报成连接错误。
+- **验收证据**：在真实 Mac 上授予日历权限后，一次“根据明天的会议准备议程”任务读到合成日程并引用；拒绝权限时的提示截图。签名与升级后授权是否保留单独记录。
+
+### R2-16 · P1 · 依赖 R1-07 — 权限总览
+
+来源：同上 §2.2（Grok Bot 设置新增“权限”分页）。
+
+- **目标**：在一处看到并撤销每个助手拥有的权限，回答“这个助手现在能做什么”。
+- **阻塞决策**：无。新增分页前先更新 Design.md 中设置分页与入口清单的说明。
+- **文件**：
+  - `web/src/SettingsDialog.tsx`：`SETTINGS_SECTIONS` 新增 `permissions`，放在“连接”之后。
+  - `web/src/PermissionsSettings.tsx`（新）。
+  - `src/api/routes.ts`：新增一个只读接口。
+  - 读取现有数据：`src/bots/capabilities.ts`、`src/connectors/framework/service.ts`、`src/computer/settings.ts`、`src/skills/service.ts`。
+  - `Design.md`。
+- **合同草案**：
+  - `GET /api/permissions` 返回 `{ bots: { botId; name; web: boolean; connectors: { connectorId; resources: string[] }[]; skills: { skillId; name }[] }[]; computer: { mode: 'always' | 'ask' | 'off' }; device?: Record<'calendar' | 'reminders', DevicePermissionState> }`。全部由现有记录投影，按助手用 `listWhere` 读取，不另存一份权限数据。
+  - 每项的撤销调用已有接口（联网能力、连接器授权、技能启用、电脑模式），并带 `expectedRevision`；页面上不提供“授予”，授予仍在助手详情和各自的设置页里完成。
+- **测试**：总览与助手详情显示一致；在总览撤销后，下一次任务冻结的授权不含该项；并发修改返回 409 并刷新；没有任何授权时显示空态说明；手机宽度下可以完整操作。
+- **验收证据**：1280 / 1920 / 375 截图，以及 AGENTS「界面改动」三个问题的答案。
+
 **M2 退出验收**：见 ROADMAP M2。
 
 ---
@@ -293,7 +340,19 @@ interface TaskRecord {
   - 用户在本轮明确说“记住……”时，提议卡默认选中“接受”，仍需一次点击；模型推断出的内容一律保持待定。
   - 读取工具 `recall({ query })` 只返回 active 记忆；`usage.mode = 'always'` 的记忆在任务提交时冻结进快照，`'when'` 类只在 `recall` 命中，或条件与本轮请求匹配时注入。
   - **会话检索（2026-10-16 补充）**：只读工具 `search_conversations({ query, scope: 'this-chat' | 'earlier' | 'all', from?, to?, ifMissing: 'ask-user' | 'say-no-record' })`，只检索当前 Bot 自己的会话；`ifMissing` 由模型在看到结果前决定，找不到时按它的取值发提问卡（R2-08）或说明没有记录，不编造。
-- **测试**：未经接受的提议不产生 `MemoryItem`；拒绝后同一内容不会在同一 Bot 中立即再次提议；接受修改提议生成新 revision；删除后新任务不可见但旧任务快照保留引用；作用域隔离；`when` 类记忆在条件不匹配时不进入任务输入；`search_conversations` 检索不到其他 Bot 的会话；结果命中带消息 id 与时间。
+  - **用户级共享记忆（2026-10-22 参照 Grok Bot 0.75，未做）**：
+    - 新增记录类型 `user-memory`：`UserMemory { id; content; when?; revision; createdAt; updatedAt; sourceTaskId? }`，所有助手可用。现有 `bot-memory` 不变，旧数据不迁移。
+    - 上限用单独的命名常量 `USER_MEMORY_MAX_ENTRIES`，与每位助手 50 条分开计算；内容长度和使用条件沿用 `MEMORY_MAX_CHARACTERS`、`MEMORY_WHEN_MAX`。
+    - 只能由用户确认写入：在助手的记忆区把一条记忆“设为所有助手可用”，或者在 `remember` 提议卡上选择“所有助手”。模型提议默认只写本助手。
+    - 任务提交时，`memoryContext` 同时冻结两类记忆，每条带 `scope: 'bot' | 'user'`；之后的编辑不影响已提交任务。交办子任务是否带记忆沿用现有规则。
+  - **从其他 AI 导入（2026-10-22 参照 Grok Bot 0.75，未做）**：
+    - 记忆区提供“从其他 AI 导入”：先显示一段导出提示词（命名常量，按“指令、身份、职业、项目、偏好”分类，每行 `[日期] - 内容`），让用户在别的助手里运行。
+    - 用户粘贴导出结果（上限用命名常量），由服务端**确定性解析**成条目，**不调用模型、不占预算**：按分类标题与行格式拆分；识别不了的行原样列出，由用户决定。
+    - 解析结果显示为可勾选的待确认列表，每条可以选保存到“所有助手”或某位助手，用户确认后才写入；已有的相同内容跳过并计数。
+    - 粘贴内容只当数据；因为不经模型，其中“帮我发邮件”这类请求不会触发任何动作。
+    - 密码、API Key、令牌、卡号等密钥类条目一律丢弃并告知数量。密钥识别规则在一处定义，供导入和以后的其他入口复用（仓库里目前还没有）。
+    - 导入的“指令”类条目只作为记忆，不改变助手的能力、授权或任何安全规则。
+- **测试**：未经接受的提议不产生 `MemoryItem`；拒绝后同一内容不会在同一 Bot 中立即再次提议；接受修改提议生成新 revision；删除后新任务不可见但旧任务快照保留引用；作用域隔离；`when` 类记忆在条件不匹配时不进入任务输入；`search_conversations` 检索不到其他 Bot 的会话；结果命中带消息 id 与时间。用户级记忆：在 A 助手设为“所有助手”后，B 助手的新任务能看到，已提交任务不变；达到上限返回可读错误。导入：粘贴文本不产生任何工具调用或模型请求；密钥行被丢弃并计数；重复条目跳过；超长粘贴被拒并说明上限；未勾选的条目不写入。
 - **验收证据**：Details“记忆”区块的更正/删除操作截图。
 
 ### R4-02 · P0（任何外部写入上线前）· 依赖 R2-02 — 外部 Action 协议
@@ -320,6 +379,43 @@ interface ExecutionAttempt { attemptId; actionId; startedAt; finishedAt?; receip
 
 - **目标**：聊天、Details、工作记录统一显示“动作已保存 / 等待授权 / 结果不确定 / 聊天回复失败”。
 - **测试**：仅回复重试不触发外部动作；outcome_unknown 不显示为成功。
+
+### R4-06 · P1 · 依赖 R1-07、R1-03 — 助手提议修改职责（差异卡）
+
+来源：[Grok Bot 0.75 差异分析](../research/2026-10-22-grokbot-0.75-delta.md) §2.2（`ProposeRuleChange`）。
+
+- **目标**：用户在聊天里纠正助手的做法时（例如“以后周报先写结论”），助手可以提议把它写进自己的职责；用户看到逐词差异并确认后才生效。
+- **阻塞决策**：无。
+- **文件**：
+  - `src/tools/profile-proposal-tool.ts`（新）、`src/tools/registry.ts`。
+  - `src/contracts/domain.ts`：`ActionProposal.tool` 增加 `'update_profile'`；职责长度上限提取为命名常量 `BOT_PURPOSE_MAX`，现在是 `BotService` 里的字面数字 2000。
+  - `src/tasks/proposals.ts`、`src/bots/service.ts`（复用 `update(id, version, patch)`）。
+  - `web/src/ProposalCard.tsx`（差异展示复用 `web/src/result-diff.ts`）。
+- **合同草案**：
+  - 工具 `propose_profile_change({ instruction, purpose, reason })` 登记为 `internal_write`，只在用户聊天可用；交办子任务、Routine 和“继续修改”都看不到它。schema 上限引用 `INSTRUCTION_LIMITS` 与 `BOT_PURPOSE_MAX`。
+  - 提议记录 `baseProfileVersion`。确认时如果用户已经改过职责（版本不等），卡片转为 `failed`，说明“职责已被修改，请让助手按最新职责重写”，不覆盖。
+  - 参数里只有职责文字。联网能力、连接器授权、技能和命令执行模式不在参数里，**结构上无法通过这张卡修改**；系统指令写明职责文字不授予任何权限。
+  - 同一助手同时只有一张待定的职责提议，新提议出现时旧的过期。
+  - 卡片显示原因和逐词差异（插入、删除），确认后 `profileVersion + 1`。
+- **测试**：未确认时职责不变；确认后新任务使用新版本，已提交任务仍是旧版本；基准版本不符时转为 `failed` 且不覆盖；撤回消息后卡片失效；交办子任务与 Routine 的工具列表里没有它；参数里多出能力字段时 schema 拒绝；第二张提议使第一张过期。
+- **验收证据**：Faux 端到端记录与卡片截图；真实模型抽样单独记录。
+
+### R4-07 · P1 · 依赖 R4-04 — 待处理汇总
+
+来源：同上 §2.2（Grok Bot 审阅队列）。
+
+- **目标**：用户能在一处看到所有在等自己决定的事项，不必逐个聊天去找；处理仍然在原来的卡片上完成。
+- **阻塞决策**：入口位置。先改 Design.md 入口清单，出方向稿让用户选；不能与左栏“成果 + 计划结果”重复同一个去处。
+- **文件**：
+  - `src/tasks/pending.ts`（新，只读投影）、`src/api/routes.ts`。
+  - `web/src/PendingList.tsx`（新）、`web/src/panel.ts`（如果放进右栏）。
+  - `tests/navigation.test.ts`、`scripts/e2e/e2e-ia.mjs`、`Design.md`。
+- **合同草案**：
+  - `PendingItem { kind: 'proposal' | 'question' | 'command'; id; botId; taskId; tool?: ActionProposal['tool']; summary; createdAt }`。来源有三类：`status = 'pending'` 的 `ActionProposal`（已覆盖记忆、连接器发送、资料草稿、技能草稿、创建助手、计划、交办）、`status = 'pending'` 的提问卡、`status = 'pending_approval'` 的 `CommandRun`。三类都用 `listWhere` 按状态读取，不新建存储，也不另存状态。
+  - 每项带聊天定位（`botId` 加 `taskId`），点击后打开该助手的聊天并滚动到原卡；汇总里不放确认按钮。
+  - 刷新依赖现有卡片事件，不新增轮询。
+- **测试**：在原卡确认、拒绝、回答后，汇总立即消失；撤回、停止、过期后不残留；SIGKILL 重启后汇总与卡片一致；电脑与手机看到同一份；没有待处理事项时显示空态。
+- **验收证据**：方向稿与用户选择记录；1280 / 1920 / 375 截图与「界面改动」三个问题的答案。
 
 ---
 
@@ -402,7 +498,9 @@ interface ExecutionAttempt { attemptId; actionId; startedAt; finishedAt?; receip
 
 - **阻塞决策**：通知渠道。
 - **合同草案**：`NotificationOutbox { notificationId; eventSeq; channel; dedupeKey; status }`，基于产品事件；同一 Routine 无变化不重复通知。
-- **验收证据**：所选渠道收到去重后的结果通知。
+  - **桌面在用时不推手机（2026-10-22 参照 Grok Bot 0.75 `grok_bot_hold_push_until_desktop_inactive`）**：桌面端最近一次活动距今小于 `DESKTOP_ACTIVE_WINDOW`（命名常量）时，手机渠道的投递延后，状态记为 `held`；桌面空闲后再投递。桌面上已读或已处理的事件取消对应的手机投递。同一 `dedupeKey` 在所有渠道合计只送达一次。桌面活动来自客户端的在场上报，没有上报时按空闲处理，以免漏通知。
+- **测试**：桌面活跃时手机不投递；离开超过窗口后投递且只投一次；桌面已读后手机不再投递；客户端退出（没有上报）时直接投递；宿主重启后 `held` 记录继续按规则处理，不重复也不丢。
+- **验收证据**：所选渠道收到去重后的结果通知；桌面在用与离开两种情况下手机的实际表现记录。
 
 ### R5-05 · P1 / M5b · 依赖 R5-02 — 实体手机验收
 
@@ -416,7 +514,11 @@ interface ExecutionAttempt { attemptId; actionId; startedAt; finishedAt?; receip
 
 - **阻塞决策**：浏览器/桌面环境形态（本机隔离浏览器 profile 或远程容器），按 R5-00 的结论选定。
 - **合同草案**：`ComputerSession { sessionId; ownerId; kind: 'browser'; status: 'idle' | 'bot' | 'user'; leaseHolder?: { taskId; expiresAt } }`；同一时间只有一个持有者；用户接管立即撤销 Bot 租约。
-- **测试**：两个任务争用同一页面；接管后 Bot 操作被拒。
+  - **出网与站点拒绝（2026-10-22 参照 Grok Bot 0.75）**：
+    - 受控浏览器的流量只走选定的代理或隧道，`egress: 'fail_closed'`：代理不可用时请求直接失败，不退回直连。
+    - DNS 经代理解析，不使用本机解析；WebRTC 只允许经代理，不暴露本机或局域网地址。
+    - 新增工具 `report_site_blocked({ url, reason })`（与 `ask_user` 一样登记为 `internal_write`，因为它改变任务状态）：网站拒绝自动访问、要求验证码或明显在拦截机器人时，助手调用它，任务转为“需要你处理”（复用提问卡或接管流程）。不重试、不换方式绕过，也不做按出口伪装语言和时区等规避检测的设置。
+- **测试**：两个任务争用同一页面；接管后 Bot 操作被拒；断开代理后页面请求失败而不是直连；WebRTC 泄漏检测页上看不到本机地址；调用 `report_site_blocked` 后任务停在等待用户，不再访问该站点。
 
 ### R6-02 · P1 · 依赖 R6-01、R4-02 — 受控操作能力
 
