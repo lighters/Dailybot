@@ -148,3 +148,16 @@
 | `pnpm typecheck`、`pnpm check --style-only` | 通过 |
 | main 构建（`git archive` 到临时目录）上的新 e2e 检查 | e2e-avatar-menu 两项失败（focus-clicked-away-stays、phone-archive-focus-not-editable）；e2e-message-actions 的 touch-recall-focus-not-editable 失败 |
 | `pnpm build` 后在 4391：e2e-ia、e2e-sweep、e2e-dialog-focus、e2e-menu-keyboard、e2e-message-actions（最后）；另起宿主 e2e-avatar-menu | 全部退出码 0 |
+
+## 无用样式与导出清理（分支 style/dead-css-sweep，不改行为）
+
+- **CSS**：对 `web/src/*.css` 每个选择器里的类名，在 `web`、`src`、`tests`、`scripts` 的源码里按完整类名查找（`-` 算类名的一部分）。只找到 7 个没人写出的类：`status-*` 六个与 `level-2` 由 `status-${…}`、`level-${…}` 拼出（命令卡、提问卡、Markdown 标题），保留；真正无人使用的只有 `.library-note-content`（资料正文用的是 `.details-note-content`），删掉这一条。
+- **导出**：`web/src` 里只在定义文件中出现的 13 个导出去掉 `export`（`ProposalCardProps`、`SettingsSection`、`RailMenuItem`、`CapabilityState`、`CapabilityItem`、`NEAR_BOTTOM_PX`、`CreationIntent`、`EventHandlers`、`LIBRARY_FILE_BYTES`、`LIBRARY_FILE_CHARACTERS`、`LibraryTextImport`、`StarterIcon`、`Starter`），都在本文件里用到，定义保留。图标表里没有无人使用的图标。Polish 一节没有无用规则，未动。
+- **style-dump.mjs 更新**：旧脚本点的是早已删掉的“详情页签”，跑不起来。改为 13 种不依赖模型运行时序的状态（聊天、成果、助手详情各有浅色与深色；资料正文、成果面板、设置“通用”“用量”；手机聊天、成果、详情），每个可见元素多记边框色、内边距、最大高度、溢出与 display，并在减少动态效果下取（第一次比对时开关正在过渡，背景色不同）。
+
+| 检查 | 结果 |
+|---|---|
+| style-dump：main 7c61470 的构建 vs 本分支，同一种子、各起隔离宿主 | 13 种状态、2,959 个元素、0 处不同（`outputs/ui-night-20261022/css-sweep-diff.json`） |
+| e2e-ia、e2e-sweep（本分支） | 退出码 0 |
+| e2e-sweep 截图逐像素比对（浅色、深色，1280 与 375 的聊天、详情、成果、设置） | 设置两页、浅色聊天与成果为 0；其余几十到几百个像素，都在消息时间（两次种子相差一分钟）和开关滑块（截图时正在过渡）上，已放大核对 |
+| `pnpm typecheck`、`pnpm check --style-only` | 通过 |

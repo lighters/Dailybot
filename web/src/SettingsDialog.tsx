@@ -11,7 +11,7 @@ import { SkillsSettings } from './SkillsSettings';
 import type { SettingsSectionId } from './settings-hash';
 import { useModal } from './modal';
 
-export type SettingsSection = { id: SettingsSectionId; label: string; icon: IconName; Component: () => ReactElement };
+type SettingsSection = { id: SettingsSectionId; label: string; icon: IconName; Component: () => ReactElement };
 
 export const SETTINGS_SECTIONS: SettingsSection[] = [
   { id: 'general', label: '通用', icon: 'sliders', Component: GeneralSettings },

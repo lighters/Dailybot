@@ -1,8 +1,8 @@
 import { LIBRARY_DOCUMENT_BYTES } from '../../src/contracts/library-context';
 
-export const LIBRARY_FILE_BYTES = 64 * 1024;
-export const LIBRARY_FILE_CHARACTERS = 12000;
-export type LibraryTextImport = { fileName: string; content: string };
+const LIBRARY_FILE_BYTES = 64 * 1024;
+const LIBRARY_FILE_CHARACTERS = 12000;
+type LibraryTextImport = { fileName: string; content: string };
 /** PDF and Word files are parsed by the server; the browser only checks the type and size. */
 export type LibraryDocumentImport = { fileName: string; kind: 'pdf' | 'docx'; bytes: string };
 export type LibraryImport = LibraryTextImport | LibraryDocumentImport;

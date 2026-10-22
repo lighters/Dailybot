@@ -1,6 +1,6 @@
 import type { ProductEvent, ProductEventType } from '../../src/contracts/events.js';
 
-export interface EventHandlers {
+interface EventHandlers {
   onEvents(events: ProductEvent[]): void;
   onReset(): void;
   onConnection(connected: boolean): void;

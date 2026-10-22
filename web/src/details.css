@@ -101,7 +101,6 @@
 .library-note strong{overflow-wrap:anywhere;min-width:0}
 .library-source{display:block;margin-top:6px;overflow-wrap:anywhere}
 .library-document{display:block;margin-top:4px;color:var(--accent-text)}
-.library-note-content{max-height:190px;overflow:auto;scrollbar-width:thin}
 .library-note-actions,.library-form-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:10px}
 .library-note-actions a{
   border:1px solid var(--line);
