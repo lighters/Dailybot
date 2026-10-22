@@ -474,3 +474,12 @@ desktop/electron/app/build/
 desktop/electron/app/package-lock.json
 desktop/electron/app/pnpm-lock.yaml
 desktop/electron/dist/
+!outputs/web-research-20261022/
+outputs/web-research-20261022/*
+!outputs/web-research-20261022/ia-e2e.json
+!outputs/web-research-20261022/sweep-20261021.json
+!outputs/web-research-20261022/search-failure-desktop.png
+!outputs/web-research-20261022/search-failure-phone.png
+!outputs/web-research-20261022/connections-1280.png
+!outputs/web-research-20261022/connections-375.png
+!outputs/web-research-20261022/assistant-details-1920.png
