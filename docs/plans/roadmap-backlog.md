@@ -484,6 +484,7 @@ interface ExecutionAttempt { attemptId; actionId; startedAt; finishedAt?; receip
 - **合同草案**：`POST /api/proposals/:id/confirm` 接受可选的 `editedText`（与原参数同一长度上限常量）；意图里同时保存 `draftText` 与 `finalText`，读回核对用 `finalText`；改过的卡在聊天里显示“已按你的修改发送”。模型的后续上下文里带上最终发送的文字，标明来自用户修改。
 - **测试**：改后发送的内容等于改后的文字；超长被拒；结果不确定时读回按改后的文字核对；未改时行为与现在一致。
 - **验收证据**：模拟服务上收到的正文；1280 / 375 两个宽度的截图。
+- **状态**：离线已验证（2026-10-23，演示连接器 + 假服务 / Faux / 浏览器），见[先改再发验收](../operations/2026-10-23-edit-before-send-acceptance.md)。与草案的差异：可改参数由写入工具的 `editable` 声明，上限读该参数自己的 schema；改动保存在外部动作（`draftText` / `finalText`）和提议卡（`edit`）上；对比按行。真实连接器未验收。
 
 ---
 

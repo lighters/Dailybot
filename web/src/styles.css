@@ -851,6 +851,25 @@ button:hover:not(:disabled){background-color:var(--surface-2)}
   color:var(--accent-text);font-size:var(--font-caption);cursor:pointer;width:fit-content;}
 .proposal-dismissed-note{font-size:var(--font-caption);color:var(--text-3);margin-top:2px}
 .proposal-error{font-size:var(--font-caption);color:var(--danger-text);margin:4px 0 0}
+.proposal-card:focus{outline:none}
+.proposal-card:focus-visible{outline:2px solid var(--accent-strong);outline-offset:2px}
+.proposal-btn-confirm:disabled{opacity:.5;cursor:not-allowed}
+/* R4-09: the body rewritten on the card, and the user's changes against the draft (same tokens as result-diff-line). */
+.proposal-edit{display:grid;gap:4px;margin-top:6px}
+.proposal-edit-text{width:100%;box-sizing:border-box;resize:vertical;min-height:120px;max-height:320px;padding:8px 10px;
+  font:inherit;font-size:13px;line-height:1.5;color:var(--text);background:var(--bg);
+  border:1px solid var(--line);border-radius:8px}
+.proposal-edit-text:focus{border-color:var(--accent-strong);outline:none}
+.proposal-edit-count{font-size:var(--font-caption);color:var(--text-3);margin:0}
+.proposal-edit-count.invalid{color:var(--danger-text)}
+.proposal-diff{margin:6px 0 0;padding:6px 0;max-height:260px;overflow:auto;font-size:12px;line-height:1.5;
+  background:var(--surface-2);border:1px solid var(--line);border-radius:8px}
+.proposal-diff:focus-visible{outline:2px solid var(--accent-strong);outline-offset:2px}
+.proposal-diff-note{margin:0;padding:0 10px 4px;font-size:var(--font-caption);color:var(--text-3)}
+.proposal-diff-line{padding:1px 10px 1px 10px;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--text)}
+.proposal-diff-line.added{background:var(--accent-soft);border-left:3px solid var(--accent-strong);padding-left:7px}
+.proposal-diff-line.removed{background:var(--danger-soft);color:var(--danger-text);text-decoration:line-through}
+@media(max-width:800px){.proposal-edit-text{font-size:16px}}
 /* A result reply reads as a document (direction B): a white sheet with its action strip joined underneath. */
 .message.with-result .message-body{max-width:none;background:var(--bg);border:1px solid var(--line);border-bottom:0;
   border-radius:16px 16px 0 0;padding:20px 22px 16px}

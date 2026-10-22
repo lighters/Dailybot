@@ -671,15 +671,13 @@ export function App() {
     await api(`/api/computer/commands/${encodeURIComponent(id)}/stop`, {});
     await refresh();
   }
-  async function handleConfirmProposal(proposalId: string) {
-    try {
-      await api(`/api/proposals/${encodeURIComponent(proposalId)}/confirm`, {
-        requestId: newRequestId(),
-      });
-      await refresh();
-    } catch (e) {
-      setError((e as Error).message);
-    }
+  // A refusal is shown on the card itself, which keeps an edit in progress (R4-09).
+  async function handleConfirmProposal(proposalId: string, editedText?: string) {
+    await api(`/api/proposals/${encodeURIComponent(proposalId)}/confirm`, {
+      requestId: newRequestId(),
+      ...(editedText === undefined ? {} : { editedText }),
+    });
+    await refresh();
   }
   async function handleDismissProposal(proposalId: string) {
     try {
