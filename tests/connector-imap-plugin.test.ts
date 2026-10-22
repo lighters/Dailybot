@@ -40,6 +40,12 @@ describe('imap plugin · encodings', () => {
     expect(decodeHeaderWords('plain subject')).toBe('plain subject');
   });
 
+  it('decodes a character split across two adjacent encoded words', () => {
+    const bytes = Buffer.from('你好', 'utf8');
+    const [head, tail] = [bytes.subarray(0, 2), bytes.subarray(2)].map(part => part.toString('base64'));
+    expect(decodeHeaderWords(`=?UTF-8?B?${head}?= =?utf-8?B?${tail}?=`)).toBe('你好');
+  });
+
   it('decodes base64 and quoted-printable bodies; an unknown charset falls back to UTF-8', () => {
     const gbk = Buffer.from(Buffer.from('c4e3bac3', 'hex').toString('base64'));
     expect(decodeBody(gbk, 'BASE64', 'gb2312')).toBe('你好');

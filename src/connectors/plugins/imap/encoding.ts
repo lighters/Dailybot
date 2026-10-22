@@ -4,6 +4,7 @@
  */
 
 const ENCODED_WORD = /=\?([^?\s]+)\?([BbQq])\?([^?\s]*)\?=/gu;
+const ENCODED_RUN = /(?:=\?[^?\s]+\?[BbQq]\?[^?\s]*\?=)+/gu;
 const BETWEEN_WORDS = /(\?=)\s+(=\?)/gu;
 const PRINTABLE = /[\x20-\x7e]/u;
 
@@ -46,11 +47,20 @@ function quotedPrintable(text: string, header: boolean): Buffer {
   return Buffer.from(bytes);
 }
 
-/** RFC 2047 encoded words; whitespace between two adjacent words is not part of the text. */
+/**
+ * RFC 2047 encoded words; whitespace between two adjacent words is not part of the text. Some mailers split a
+ * multi-byte character across two words, so adjacent words in one charset are decoded as one byte run.
+ */
 export function decodeHeaderWords(value: string): string {
-  return value.replace(BETWEEN_WORDS, '$1$2').replace(ENCODED_WORD, (_match, charset: string, kind: string, text: string) => {
-    const bytes = kind.toUpperCase() === 'B' ? Buffer.from(text, 'base64') : quotedPrintable(text, true);
-    return decodeCharset(bytes, charset);
+  return value.replace(BETWEEN_WORDS, '$1$2').replace(ENCODED_RUN, run => {
+    const groups: { charset: string; bytes: Buffer[] }[] = [];
+    for (const [, charset, kind, text] of run.matchAll(ENCODED_WORD)) {
+      const bytes = kind.toUpperCase() === 'B' ? Buffer.from(text, 'base64') : quotedPrintable(text, true);
+      const last = groups.at(-1);
+      if (last?.charset.toLowerCase() === charset.toLowerCase()) last.bytes.push(bytes);
+      else groups.push({ charset, bytes: [bytes] });
+    }
+    return groups.map(group => decodeCharset(Buffer.concat(group.bytes), group.charset)).join('');
   });
 }
 
