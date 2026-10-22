@@ -103,6 +103,30 @@ for (const [name, viewport] of VIEWPORTS) {
   await page.waitForSelector('.side-panel .panel-profile');
   await page.locator('.side-panel [aria-label="关闭面板"]').click();
 
+  // Rule 5 (设置分区, R2-16): 权限 is overview and revoke. Its section is named once, and it holds no grant control
+  // (switch, picker, checkbox) and no link elsewhere: granting has its one place in 助手详情 → 能力 and 设置 → 电脑.
+  await page.goto(`${base}/#settings/permissions`);
+  await page.waitForSelector('.settings-pane h3');
+  const navLabels = (await page.locator('.settings-nav button').allInnerTexts()).map(t => t.trim());
+  if (new Set(navLabels).size !== navLabels.length) fail(name, 'settings-sections-unique', navLabels);
+  const current = (await page.locator('.settings-nav [aria-current="page"]').allInnerTexts()).map(t => t.trim());
+  const paneTitle = (await page.locator('.settings-pane h2').allInnerTexts()).map(t => t.trim());
+  if (current.join() !== '权限' || paneTitle.join() !== '权限') fail(name, 'permissions-named-once', { current, paneTitle });
+  const grantControls = await page.locator('.settings-pane :is([role="switch"], select, input, a)').count();
+  if (grantControls) fail(name, 'permissions-has-no-grant-control', grantControls);
+  const actions = (await page.locator('.settings-pane button:not(.settings-close)').allInnerTexts()).map(t => t.trim());
+  if (actions.some(t => t !== '撤销' && t !== '关闭')) fail(name, 'permissions-only-revokes', actions);
+  // The open section's pill is fully on screen, also in the phone's sideways-scrolling row.
+  const pill = await page.locator('.settings-nav [aria-current="page"]').evaluate(el => {
+    const box = el.getBoundingClientRect();
+    const row = el.parentElement.getBoundingClientRect();
+    return { left: box.left, right: box.right, rowLeft: Math.max(0, row.left), rowRight: Math.min(innerWidth, row.right) };
+  });
+  if (pill.left < pill.rowLeft - 1 || pill.right > pill.rowRight + 1) fail(name, 'open-section-in-view', pill);
+  run.permissions = { navLabels, actions, pill };
+  await page.screenshot({ path: join(outDir, `ia-权限-${name}.png`) });
+  await page.locator('.settings-close').click();
+
   // Rule 4: no horizontal scroll, header text at least 12px, no page errors.
   run.hScroll = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   run.minFont = await page.evaluate(() =>

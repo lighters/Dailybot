@@ -39,6 +39,23 @@ const MAX_PORT = 65_535;
 const HOST = /^[A-Za-z0-9.:-]+$/u;
 const DEFAULT_PATH = '/usr/bin:/bin:/usr/sbin:/sbin';
 const NO_WRITE_TOOL = '这个连接器没有该写入操作';
+const STALE_GRANT = '授权已在别处修改，请刷新后再改';
+
+const sameSet = (a: readonly string[], b: readonly string[]) => {
+  const left = new Set(a);
+  const right = new Set(b);
+  return left.size === right.size && [...left].every(item => right.has(item));
+};
+
+export interface ConnectorGrantView {
+  connectorId: string;
+  name: string;
+  resourceLabel: string;
+  /** False for a read-only connector (no write tools): the pages then say 可读取 rather than 可读写. */
+  writable: boolean;
+  status: 'connected' | 'needs_reauth';
+  resources: string[];
+}
 
 interface ConnectorInstall {
   connectorId: string;
@@ -66,6 +83,7 @@ export interface ConnectorCatalogEntry {
   tokenUrl: string;
   scopesHint: string;
   resourceLabel: string;
+  writable: boolean;
   install?: Pick<ConnectorInstall, 'account' | 'status' | 'installedAt'>;
 }
 
@@ -171,7 +189,7 @@ export class ConnectorService {
   }
 
   catalog(): ConnectorCatalogEntry[] {
-    return [...this.plugins.values()].map(({ manifest }) => {
+    return [...this.plugins.values()].map(({ manifest, writeTools }) => {
       const install = this.installed(manifest.id);
       return {
         id: manifest.id,
@@ -181,6 +199,7 @@ export class ConnectorService {
         tokenUrl: manifest.auth.tokenUrl,
         scopesHint: manifest.auth.scopesHint,
         resourceLabel: manifest.resource.label,
+        writable: writeTools.length > 0,
         ...(install ? { install: { account: install.account, status: install.status, installedAt: install.installedAt } } : {}),
       };
     });
@@ -435,6 +454,20 @@ export class ConnectorService {
     return this.store.get<ConnectorGrant>(CONNECTOR_GRANT, grantId(botId, id))?.resources ?? [];
   }
 
+  /** Settings → 权限: what this Bot is granted right now, with names to show; empty and uninstalled grants are left out. */
+  grantsFor(botId: string): ConnectorGrantView[] {
+    return this.store.listWhere<ConnectorGrant>(CONNECTOR_GRANT, { botId }).flatMap(grant => {
+      const plugin = this.plugins.get(grant.connectorId);
+      const install = this.installed(grant.connectorId);
+      if (!plugin || !install || !grant.resources.length) return [];
+      const { name, resource } = plugin.manifest;
+      const writable = plugin.writeTools.length > 0;
+      return [{
+        connectorId: grant.connectorId, name, resourceLabel: resource.label, writable, status: install.status, resources: grant.resources,
+      }];
+    });
+  }
+
   /** A pasted link or id, resolved to a resource the connection can open now; the picker then grants its id. */
   async checkResource(id: string, input: string): Promise<ConnectorResource> {
     const plugin = this.plugin(id);
@@ -472,25 +505,33 @@ export class ConnectorService {
   /**
    * Only resources the connection can actually see may be granted; an empty list revokes access. An id the list
    * does not show is granted only when the plugin's check resolves it to exactly that id; ids this Bot already has
-   * are not checked again.
+   * are not checked again, so narrowing a grant works while the service is down or the token has lapsed.
+   * `expected`, when given, is the grant the caller last saw: a different current grant is refused rather than lost.
    */
-  async setGrant(botId: string, id: string, resources: readonly string[]): Promise<string[]> {
+  async setGrant(botId: string, id: string, resources: readonly string[], expected?: readonly string[]): Promise<string[]> {
     const plugin = this.plugin(id);
     const wanted = [...new Set(resources)];
+    const before = new Set(this.grant(botId, id));
     if (wanted.length > MAX_GRANTED_RESOURCES) throw new AppError(`最多选择 ${MAX_GRANTED_RESOURCES} 个${plugin.manifest.resource.label}`);
     if (!wanted.every(resource => qualified(plugin, resource))) {
       const kinds = resourceKinds(plugin);
       throw new AppError(`${plugin.manifest.resource.label}应以 ${kinds.map(kind => `${kind}:`).join('、')} 开头`);
     }
-    if (wanted.length) {
+    const added = wanted.filter(resource => !before.has(resource));
+    if (added.length) {
       if (this.checking.has(id)) throw new AppError('上一次保存正在检查，请稍候再试', 409);
       this.checking.add(id);
       try {
-        await this.assertOpenable(plugin, botId, wanted);
+        await this.assertOpenable(plugin, botId, added);
       } finally {
         this.checking.delete(id);
       }
     }
+    // Checked after the await and right before the write, so nothing can change the grant in between. A resource
+    // revoked while this save was checking would otherwise come back without ever being checked.
+    const current = this.grant(botId, id);
+    const unchecked = wanted.some(resource => before.has(resource) && !current.includes(resource));
+    if (unchecked || (expected && !sameSet(expected, current))) throw new AppError(STALE_GRANT, 409);
     const grant: ConnectorGrant = { botId, connectorId: id, resources: wanted, updatedAt: new Date().toISOString() };
     this.store.put(CONNECTOR_GRANT, grantId(botId, id), grant);
     return wanted;

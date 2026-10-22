@@ -31,7 +31,7 @@ kill %1
 | `e2e-memory.mjs` | G10 可控记忆 | `memory-e2e-*.json` |
 | `e2e-notifications.mjs` | issue #11 计划结果通知（参数：宿主地址、botId、输出前缀） | 设置、左栏、计划卡截图与 JSON（stdout） |
 | `e2e-questions.mjs` | R2-08 提问卡（种子：`seed-questions.mts`，参数：桌面种子、输出目录、手机种子） | `question-card-*` 截图 |
-| `e2e-ia.mjs` | 入口清单规则：顶栏只有助手身份，名字开助手详情、左栏“成果”开成果，面板一次一种内容、无页签、一个关闭、子页能返回、再点关闭；1280 / 1920 / 375 三个宽度（参数只有输出目录，失败退出码 1） | `ia-*` 截图与 `ia-e2e.json` |
+| `e2e-ia.mjs` | 入口清单规则：顶栏只有助手身份，名字开助手详情、左栏“成果”开成果，面板一次一种内容、无页签、一个关闭、子页能返回、再点关闭；设置 → 权限只命名一次、没有授予控件、按钮只有撤销 / 关闭；1280 / 1920 / 375 三个宽度（参数只有输出目录，失败退出码 1） | `ia-*` 截图与 `ia-e2e.json` |
 | `e2e-inbox.mjs` | R2-10 计划结果收件箱 | `inbox-*` 截图 |
 | `e2e-rail.mjs` | 可展开的助手栏 | `rail-*` 截图 |
 | `e2e-search-settings.mjs` | 联网搜索设置 | `search-settings-*` 截图 |
@@ -40,6 +40,7 @@ kill %1
 | `e2e-library-draft.mjs` | R2-09 助手写资料草稿（种子：`seed-library-draft.mts`） | `library-draft-*` 截图与 JSON |
 | `e2e-skills.mjs` | R2-05 技能：设置里添加、助手详情里启用、下一条任务冻结 | `skills-*` 截图与 JSON |
 | `e2e-skill-draft.mjs` | R2-05 技能草稿卡确认、从 SKILL.md 导入（种子：`seed-skill-draft.mts`） | `skill-draft-*`、`skill-import-*` 截图与 JSON |
+| `e2e-permissions.mjs` | R2-16 设置 → 权限：每个助手一组、合成授权都列出、没有授权的助手写明、无横向滚动；1280 / 1920 / 375 浅色与 1280 深色；撤销一个仓库后接口与助手详情 → 连接一致（种子：`seed-permissions.mts`，写入后再启动宿主；参数：种子 JSON、输出目录；会改数据；失败退出码 1） | `permissions-*` 截图与 `permissions-e2e.json` |
 | `e2e-sweep.mjs` | 全部主要界面在桌面与 375px 下的截图，检查横向滚动、小于 11px 的文字、露出的原生文件框和控制台错误 | `sweep-*` 截图与 `sweep-20261021.json` |
 | `e2e-message-actions.mjs` | R1-11 消息动作：桌面悬停、1920 宽度、手机点按后的工具条位置，表情回应、引用回复（输入框条、发出的气泡、任务冻结的引用、模拟回复复述）、更多菜单（复制、撤回只在自己的消息上）、键盘（聚焦显示、Enter 开菜单、Escape 还焦点）、表情菜单的方向键与 Escape、最后撤回一条自己的消息后焦点落在输入框（会改数据，放在同一宿主的最后，e2e-avatar-menu 另起宿主）；任一规则不满足退出码 1 | `message-actions-*` 截图与 `message-actions-e2e-20261021.json` |
 | `e2e-multi-delegation.mjs` | G10 B1：一句话交给两个助手，聊天里每个助手一张卡、按顺序执行；1280 / 1920 / 375（参数：种子 JSON、输出目录；`DAILYBOT_E2E_BASE` 可改宿主） | `multi-delegation-*` 截图与 JSON |
