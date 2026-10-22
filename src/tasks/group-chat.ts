@@ -139,7 +139,7 @@ export class GroupChatService {
       .find(task => task.origin === 'group');
   }
 
-  tasks(groupId: string): TaskRecord[] {
+  runs(groupId: string): TaskRecord[] {
     this.get(groupId);
     return this.store.listWhere<TaskRecord>('task', { groupId });
   }
