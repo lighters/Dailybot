@@ -33,6 +33,8 @@ mac:
   # Probe 1 (2026-10-21): Squirrel.Mac accepts a self-signed update without hardened runtime or entitlements.
   hardenedRuntime: false
   notarize: false
+  # Made from icons/app-icon.svg; without it electron-builder ships Electron's default icon.
+  icon: electron/icons/icon.icns
   target:
     - target: dmg
       arch: arm64
