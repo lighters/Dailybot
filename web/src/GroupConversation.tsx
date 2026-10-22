@@ -1,6 +1,7 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import type { ActionProposal, BotDefinition, ChatMessage, TaskRecord } from '../../src/contracts/domain';
 import { CONFIRMED_CARD_SPEAKER, GROUP_MEMBER_MAX, type GroupListing } from '../../src/contracts/group-chat';
+import { composing } from '../../src/contracts/shortcuts';
 import { api } from './api';
 import { Avatar } from './ChatMessages';
 import { dayKey, dayLabel, isNearBottom } from './chat-timeline';
@@ -48,6 +49,24 @@ function storedDraft(key: string): string {
   } catch {
     return '';
   }
+}
+
+type ComposerKey = { key: string; shiftKey: boolean; isComposing?: boolean; keyCode?: number };
+
+/**
+ * What a key does in the group composer. The @ list is a combobox (WAI-ARIA APG): focus stays in the text field, so
+ * its keys are handled here rather than by the shared useDismiss, whose menus move focus to their items. Keys pressed
+ * while an input method composes belong to it (the shared composing() guard), Escape and Enter included.
+ */
+export function composerKey(event: ComposerKey, listOpen: boolean): 'next' | 'previous' | 'choose' | 'close' | 'send' | undefined {
+  if (composing(event)) return undefined;
+  if (listOpen) {
+    if (event.key === 'ArrowDown') return 'next';
+    if (event.key === 'ArrowUp') return 'previous';
+    if (event.key === 'Enter' || event.key === 'Tab') return 'choose';
+    if (event.key === 'Escape') return 'close';
+  }
+  return event.key === 'Enter' && !event.shiftKey ? 'send' : undefined;
 }
 
 /** Mentions in the order they appear in the text; a picked member whose @name was deleted is no longer asked. */
@@ -194,31 +213,26 @@ export function GroupConversation({ listing, tick, onChanged, onError, banner, s
     caretAt.current = before.length;
   }
   function onKey(event: KeyboardEvent<HTMLTextAreaElement>) {
-    if (picker && options.length) {
-      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-        event.preventDefault();
-        const step = event.key === 'ArrowDown' ? 1 : options.length - 1;
-        setPicker({ ...picker, index: (picker.index + step) % options.length });
-        return;
-      }
-      if ((event.key === 'Enter' || event.key === 'Tab') && !event.nativeEvent.isComposing) {
-        event.preventDefault();
-        choose(options[Math.min(picker.index, options.length - 1)]);
-        return;
-      }
-    }
-    if (picker && event.key === 'Escape') {
-      // Kept here rather than in the shared useDismiss: that hook is for menus whose items take focus, while this is a
-      // combobox (WAI-ARIA APG) whose focus stays in the text field. The list goes away; the app's own Escape (closing
-      // the panel) is not for this key press.
+    const action = composerKey(
+      { key: event.key, shiftKey: event.shiftKey, isComposing: event.nativeEvent.isComposing, keyCode: event.nativeEvent.keyCode },
+      Boolean(picker && options.length),
+    );
+    if (!action) return;
+    event.preventDefault();
+    if (action === 'send') {
+      void send();
+    } else if (!picker) {
+      return;
+    } else if (action === 'close') {
+      // The app's own Escape (closing the panel) is not for this key press.
       event.stopPropagation();
       event.nativeEvent.stopImmediatePropagation();
       setPicker(undefined);
-      return;
-    }
-    if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
-      event.preventDefault();
-      void send();
+    } else if (action === 'choose') {
+      choose(options[Math.min(picker.index, options.length - 1)]);
+    } else {
+      const step = action === 'next' ? 1 : options.length - 1;
+      setPicker({ ...picker, index: (picker.index + step) % options.length });
     }
   }
   async function send() {
