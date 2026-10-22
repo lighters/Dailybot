@@ -6,7 +6,7 @@
 
 ## 结论
 
-现有合同 v2 还不能实现 Notion 插件，缺两处框架能力（见“需要的合同变更”）。插件代码在合同补上之前不开工，以免写出无法发出真实请求、或者靠类型绕行的代码。
+最初的合同 v2 缺两处框架能力（见“需要的合同变更”）。协调者已补上：清单 `headers`（01cabf2）与只能访问 `queryPaths` 的只读 `postJson`（01cabf2、96fdb8c）。插件按下面的方案实现，验收见 [Notion 连接器验收](../operations/notion-connector-acceptance.md)。
 
 ## API 事实
 
