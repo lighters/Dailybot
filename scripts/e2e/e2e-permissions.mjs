@@ -43,6 +43,9 @@ for (const [name, viewport, colorScheme] of RUNS) {
   // A grant saved with a title shows it instead of the raw id; one saved before titles were kept shows its id.
   if (!rows.includes('GitHub：acme/handbook') || !rows.includes('飞书：群 · 项目周会群')) fail(name, 'grants-listed', rows);
   if (rows.some(row => row.includes('oc_synthetic_weekly'))) fail(name, 'title-not-raw-id', rows);
+  // Writability is per item: the Feishu chat can be sent to; the mailbox only read.
+  const notes = (await page.locator('.settings-pane .settings-row small').allInnerTexts()).map(t => t.trim());
+  if (!notes.includes('群或文档 · 可读写，发送前先确认')) fail(name, 'chat-writable', notes);
   if (empty !== 1) fail(name, 'empty-assistant-says-so', empty);
   if (hScroll > 0) fail(name, 'horizontal-scroll', hScroll);
   await page.screenshot({ path: join(outDir, `permissions-${name}.png`) });

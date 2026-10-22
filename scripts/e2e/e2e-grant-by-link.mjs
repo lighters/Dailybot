@@ -42,12 +42,14 @@ async function stub(page, checks) {
     const connectors = real.connectors.map(entry => (entry.id === 'feishu' ? { ...entry, install } : entry));
     await route.fulfill({ json: { connectors } });
   });
-  // Saving answers like routes.ts: the grant with the title stored next to each id.
+  // Saving answers like routes.ts: the grant with the title stored next to each id, and which ids a write tool may
+  // name (Feishu sends to chats only, so documents are read-only).
   await page.route('**/api/bots/*/connectors/feishu', async route => {
-    if (route.request().method() !== 'PUT') return route.fulfill({ json: { resources: [], titles: {} } });
+    if (route.request().method() !== 'PUT') return route.fulfill({ json: { resources: [], titles: {}, writable: [] } });
     const { resources } = route.request().postDataJSON();
     const titles = Object.fromEntries(resources.filter(id => id === `page:${DOC}`).map(id => [id, SHARED_TITLE]));
-    await route.fulfill({ json: { resources, titles } });
+    const writable = resources.filter(id => id.startsWith('chat:'));
+    await route.fulfill({ json: { resources, titles, writable } });
   });
   await page.route('**/api/connectors/feishu/resources?page=1', route =>
     route.fulfill({ json: { items: LISTED, hasMore: false } }));
@@ -135,6 +137,8 @@ for (const [name, viewport] of VIEWPORTS) {
   const row = page.locator('.connector-row', { hasText: '飞书' });
   run.savedLine = (await row.locator('small').innerText()).trim();
   if (!run.savedLine.includes(SHARED_TITLE) || run.savedLine.includes(DOC)) fail(name, 'saved-line-shows-title', run.savedLine);
+  // A document has no write tool: the line says 可读取 although Feishu can send to chats.
+  if (!run.savedLine.startsWith('可读取')) fail(name, 'document-is-read-only', run.savedLine);
   await page.getByRole('button', { name: '选择群或文档' }).click();
   const reopened = page.getByRole('checkbox', { name: SHARED_TITLE });
   await reopened.waitFor();

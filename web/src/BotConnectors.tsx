@@ -14,16 +14,22 @@ export function grantTitle(titles: Readonly<Record<string, string>>, id: string)
   return titles[id] ?? id;
 }
 
-export function grantLine(
-  entry: ConnectorCatalogEntry,
-  granted: string[],
-  titles: Readonly<Record<string, string>> = {}
-): string {
+/**
+ * Writability is per resource kind (Feishu sends to chats but only reads documents): one verb when every item
+ * allows the same, otherwise each item says its own.
+ */
+export function grantLine(entry: ConnectorCatalogEntry, { resources, titles, writable }: GrantedResources): string {
   if (!entry.install) return '未连接';
   if (entry.install.status === 'needs_reauth') return '令牌已失效，请在设置 → 连接里重新填写';
-  if (!granted.length) return `未授权任何${entry.resourceLabel}`;
-  const names = granted.map(id => grantTitle(titles, id));
-  return `${grantVerb(entry.writable)} ${granted.length} 个${entry.resourceLabel}：${names.join('、')}`;
+  if (!resources.length) return `未授权任何${entry.resourceLabel}`;
+  const count = `${resources.length} 个${entry.resourceLabel}`;
+  const canWrite = (id: string) => writable.includes(id);
+  if (resources.every(canWrite) || !resources.some(canWrite)) {
+    const names = resources.map(id => grantTitle(titles, id));
+    return `${grantVerb(canWrite(resources[0]))} ${count}：${names.join('、')}`;
+  }
+  const names = resources.map(id => `${grantTitle(titles, id)}（${grantVerb(canWrite(id))}）`);
+  return `已授权 ${count}：${names.join('、')}`;
 }
 
 /** Some connectors list nothing (dayuan) or not everything (shared Feishu docs); none of this is about a token. */
@@ -206,13 +212,13 @@ export function BotConnectors({ botId, disabled }: { botId: string; disabled: bo
       <h3>工作应用</h3>
       <div className="panel-card">
         {connectors.map(entry => {
-          const { resources: granted, titles } = grants[entry.id] ?? { resources: [], titles: {} };
+          const grant = grants[entry.id] ?? { resources: [], titles: {}, writable: [] };
           const usable = entry.install?.status === 'connected';
           return (
             <div className="panel-row connector-row" key={entry.id}>
               <span className="panel-row-main">
                 <span className="panel-row-title">{entry.name}</span>
-                <small>{grantLine(entry, granted, titles)}</small>
+                <small>{grantLine(entry, grant)}</small>
               </span>
               {usable && picking !== entry.id && (
                 <button className="settings-button" disabled={disabled} onClick={() => setPicking(entry.id)}>
@@ -224,8 +230,8 @@ export function BotConnectors({ botId, disabled }: { botId: string; disabled: bo
                 <ResourcePicker
                   botId={botId}
                   entry={entry}
-                  granted={granted}
-                  grantedTitles={titles}
+                  granted={grant.resources}
+                  grantedTitles={grant.titles}
                   onCancel={() => setPicking(undefined)}
                   onSaved={grant => {
                     setGrants({ ...grants, [entry.id]: grant });

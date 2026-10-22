@@ -130,16 +130,25 @@ describe('connector settings', () => {
 
 describe('bot connector grants', () => {
   it('describes what the assistant may use', () => {
-    expect(grantLine(github, [])).toBe('未连接');
-    expect(grantLine(connected, [])).toBe('未授权任何仓库');
-    expect(grantLine(connected, ['acme/widgets', 'acme/gears'])).toBe('可读写 2 个仓库：acme/widgets、acme/gears');
-    expect(grantLine({ ...connected, writable: false }, ['INBOX'])).toBe('可读取 1 个仓库：INBOX');
+    const repos = ['acme/widgets', 'acme/gears'];
+    expect(grantLine(github, { resources: [], titles: {}, writable: [] })).toBe('未连接');
+    expect(grantLine(connected, { resources: [], titles: {}, writable: [] })).toBe('未授权任何仓库');
+    expect(grantLine(connected, { resources: repos, titles: {}, writable: repos })).toBe('可读写 2 个仓库：acme/widgets、acme/gears');
+    expect(grantLine(connected, { resources: ['INBOX'], titles: {}, writable: [] })).toBe('可读取 1 个仓库：INBOX');
   });
 
   it('names granted items by their saved titles, falling back to the id for grants saved without one', () => {
     const feishu: ConnectorCatalogEntry = { ...connected, resourceLabel: '群或文档' };
-    expect(grantLine(feishu, ['chat:oc_1', 'page:a'], { 'chat:oc_1': '群 · 周会群' }))
-      .toBe('可读写 2 个群或文档：群 · 周会群、page:a');
+    const grant = { resources: ['chat:oc_1', 'chat:oc_2'], titles: { 'chat:oc_1': '群 · 周会群' }, writable: ['chat:oc_1', 'chat:oc_2'] };
+    expect(grantLine(feishu, grant)).toBe('可读写 2 个群或文档：群 · 周会群、chat:oc_2');
+  });
+
+  it('says per item what it allows when a connector can write to some kinds only', () => {
+    const feishu: ConnectorCatalogEntry = { ...connected, resourceLabel: '群或文档' };
+    const titles = { 'chat:oc_1': '群 · 周会群', 'page:a': '文档 · 周报' };
+    const grant = { resources: ['chat:oc_1', 'page:a'], titles, writable: ['chat:oc_1'] };
+    expect(grantLine(feishu, grant)).toBe('已授权 2 个群或文档：群 · 周会群（可读写）、文档 · 周报（可读取）');
+    expect(grantLine(feishu, { ...grant, resources: ['page:a'] })).toBe('可读取 1 个群或文档：文档 · 周报');
   });
 
   it('shows an unlisted granted item by its saved title when the picker opens', () => {
@@ -153,7 +162,7 @@ describe('bot connector grants', () => {
 
   it('says 可读取 for a connector without write tools', () => {
     const readOnly: ConnectorCatalogEntry = { ...connected, resourceLabel: '群', writable: false };
-    expect(grantLine(readOnly, ['项目讨论群'])).toBe('可读取 1 个群：项目讨论群');
+    expect(grantLine(readOnly, { resources: ['项目讨论群'], titles: {}, writable: [] })).toBe('可读取 1 个群：项目讨论群');
   });
 
   it('words an empty list without tokens, and points to pasting when the connector can check pasted input', () => {

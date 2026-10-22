@@ -3,6 +3,7 @@ import {
   CONNECTOR_BODY_CHARACTERS,
   ConnectorError,
   resourceFits,
+  resourceWritable,
   type ConnectorHttp,
   type ConnectorReadTool,
   type ConnectorWriteTool,
@@ -100,6 +101,9 @@ describe('feishu connector plugin', () => {
     expect(resourceFits(feishuPlugin, readTool('feishu_read_doc'), CHAT)).toBe(false);
     expect(resourceFits(feishuPlugin, readTool('feishu_read_messages'), PAGE)).toBe(false);
     expect(resourceFits(feishuPlugin, readTool('feishu_read_doc'), PAGE)).toBe(true);
+    // Only chats have a write tool, so a granted document is read-only although the connector can send.
+    expect(resourceWritable(feishuPlugin, CHAT)).toBe(true);
+    expect(resourceWritable(feishuPlugin, PAGE)).toBe(false);
   });
 
   it('exchanges the app id and secret for a tenant token without any credential attached', async () => {

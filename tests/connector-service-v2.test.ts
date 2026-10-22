@@ -331,6 +331,9 @@ describe('connector contract v2 · grant by link or id', () => {
     await expect(connectors.setGrant('bot-1', 'local', ['9'])).rejects.toThrow('chat:、page:');
     expect(await connectors.checkResource('local', 'page:9')).toMatchObject({ id: 'page:9' });
     expect(await connectors.setGrant('bot-1', 'local', ['chat:1', 'page:9'])).toEqual(['chat:1', 'page:9']);
+    // Writability is per kind: the write tool names chats, so the granted page is read-only.
+    expect(connectors.grantView('bot-1', 'local').writable).toEqual(['chat:1']);
+    expect(connectors.grantsFor('bot-1')[0].writable).toEqual(['chat:1']);
   });
 
   it('saving checks only ids it has not granted yet, and names every one it cannot open', async () => {

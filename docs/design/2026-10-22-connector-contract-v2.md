@@ -85,6 +85,7 @@ resource.kind: 'repository' | 'chat' | 'page' | 'mailbox'   // 工具参数名 =
 - 名称只用于显示：授权检查、冻结进任务的授权（`frozenConnectorGrants`）、工具调用都只看 `resources` 里的 id 和服务的实际答复；任务里冻结的授权不带名称。
 - 接口：`GET /api/bots/:id/connectors/:connectorId` 与保存的 `PUT` 都返回 `{ resources, titles }`；`GET /api/permissions` 的每个连接器多 `titles`。界面写 `titles[id]`，没有就写 id。
 - 名称是授权那一刻的快照：群或文档之后改名，页面仍写旧名，直到重新授权这一项。
+- 可读写还是可读取按资源种类判断（`resourceWritable(plugin, id)`：有写入工具的 `resource` 种类与这个 id 相符）。接口在 `titles` 旁另给 `writable`（已授权 id 中可写的那些），由宿主按插件算出、不存储；目录项的 `writable` 仍表示“这个连接器有没有写入工具”。飞书的群可读写、文档只读。
 
 ## C1–C4 各用哪些
 

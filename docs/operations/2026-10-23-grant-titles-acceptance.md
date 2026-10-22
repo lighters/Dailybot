@@ -8,6 +8,7 @@
 - 名称只用于显示：授权检查、冻结进任务的授权和工具调用都只看 `resources` 里的 id；任务冻结的授权里没有名称（`tests/permissions.test.ts` 断言 `connectorGrants` 不变）。
 - 接口：`GET` 与 `PUT /api/bots/:id/connectors/:connectorId` 返回 `{ resources, titles }`；`GET /api/permissions` 的每个连接器多 `titles`。
 - 界面：助手详情 → 连接的授权行（“可读写 1 个群或文档：文档 · 共享来的周报”）、选择框里列表没有的已授权项、设置 → 权限的行标题、读屏名与撤销确认框都写名称；没有名称的写 id。
+- 可读写按资源种类（协调者追加，同一分支第二个提交）：`resourceWritable(plugin, id)` 判断有没有写入工具能指向这一项；`grantView` / `grantsFor` 在 `titles` 旁返回 `writable`（可写的已授权 id，宿主计算、不存储）。助手详情的授权行全部相同时写一个词，混合时每项后注“（可读写）/（可读取）”；权限页每行按自己写。飞书授权的文档现在写“可读取”。
 - 旧数据：不迁移。之前保存的授权没有 `titles`，照常读取，页面写 id；之后再加入新项时只给新项记名称。回退到之前的代码时 `titles` 被忽略，授权不受影响。
 
 ## 验证
@@ -18,9 +19,10 @@
 | `tests/connector-service.test.ts`：`grantsFor` 带 `titles`；直接写入一条没有 `titles` 的旧记录，`grantView` / `grantsFor` 读出 `titles: {}`，冻结授权不变 | 先失败后通过 |
 | `tests/connector-integration.test.ts`：经 HTTP 保存与读取授权都返回 `{ resources, titles }` | 先失败后通过 |
 | `tests/connector-ui.test.ts`：授权行写名称、没有名称的写 id；选择框打开时，列表里没有的已授权项写保存的名称 | 先失败后通过 |
-| `tests/permissions.test.ts`：权限页行标题与读屏名写名称，没有名称的写 id | 先失败后通过 |
-| `scripts/e2e/e2e-permissions.mjs`（隔离宿主 4408，种子 `seed-permissions.mts`：飞书一项带名称，GitHub 两项是没有名称的旧记录） | 退出码 0，4 次运行；行里有“飞书：群 · 项目周会群”，没有任何行含 `oc_synthetic_weekly`；GitHub 写 id；撤销流程照旧 |
-| `scripts/e2e/e2e-grant-by-link.mjs`（隔离宿主 4408，拦截接口假装飞书已连接） | 退出码 0，`failures: []`；三个宽度保存后授权行都是“可读写 1 个群或文档：文档 · 共享来的周报”，再打开选择框第一项写名称且勾选，没有 label 含文档 id |
+| `tests/permissions.test.ts`：权限页行标题与读屏名写名称，没有名称的写 id；每行按自己写可读写 / 可读取 | 先失败后通过 |
+| 可读写按种类：`tests/connector-feishu.test.ts`（飞书群可写、文档不可写）、`tests/connector-service-v2.test.ts`（群与文档两类的本机程序连接器，`writable` 只含群）、`tests/connector-ui.test.ts`（混合时逐项标注、全部只读时写可读取） | 先失败后通过 |
+| `scripts/e2e/e2e-permissions.mjs`（隔离宿主 4408，种子 `seed-permissions.mts`：飞书一项带名称，GitHub 两项是没有名称的旧记录） | 退出码 0，4 次运行；行里有“飞书：群 · 项目周会群”，没有任何行含 `oc_synthetic_weekly`；飞书群一行写“群或文档 · 可读写，发送前先确认”；GitHub 写 id；撤销流程照旧 |
+| `scripts/e2e/e2e-grant-by-link.mjs`（隔离宿主 4408，拦截接口假装飞书已连接） | 退出码 0，`failures: []`；三个宽度保存后授权行都是“可读取 1 个群或文档：文档 · 共享来的周报”（文档没有写入工具），再打开选择框第一项写名称且勾选，没有 label 含文档 id |
 | `e2e-ia.mjs`、`e2e-sweep.mjs`（`DAILYBOT_E2E_BASE=http://127.0.0.1:4408`，种子 `seed.mts`） | 都退出码 0；sweep 没有横向滚动、过小文字、露出的文件框和控制台错误 |
 | `pnpm typecheck`、`pnpm check --style-only`、`pnpm build` | 通过 |
 
@@ -39,5 +41,6 @@
 ## 审阅要点
 
 - 名称来自宿主读到的列表或检查结果，不是请求体；接口 schema 不变，`PUT` 仍只收 `resources` 与 `expected`。
+- `writable` 只决定页面上的词，不参与授权；写入仍走确认卡与工具自身的种类检查（`resourceFits`）。
 - 名称不进入授权判断：`grantedNow`、`frozenConnectorGrants`、`setGrant` 的 409 比较都只用 id。
 - 名称是授权时的快照，群或文档之后改名不会自动更新。

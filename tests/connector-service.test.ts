@@ -99,8 +99,8 @@ describe('connector service', () => {
     await service.setGrant('bot-1', 'demo', ['acme/widgets']);
     await service.setGrant('bot-2', 'demo', []);
     expect(service.grantsFor('bot-1')).toEqual([{
-      connectorId: 'demo', name: 'Demo', resourceLabel: '仓库', writable: true, status: 'connected',
-      resources: ['acme/widgets'], titles: { 'acme/widgets': 'acme/widgets' },
+      connectorId: 'demo', name: 'Demo', resourceLabel: '仓库', status: 'connected',
+      resources: ['acme/widgets'], titles: { 'acme/widgets': 'acme/widgets' }, writable: ['acme/widgets'],
     }]);
     expect(service.grantsFor('bot-2')).toEqual([]);
   });
@@ -110,7 +110,7 @@ describe('connector service', () => {
     await service.install('demo', { token: TOKEN });
     const updatedAt = new Date().toISOString();
     store.put('connector-grant', 'bot-1:demo', { botId: 'bot-1', connectorId: 'demo', resources: ['acme/widgets'], updatedAt });
-    expect(service.grantView('bot-1', 'demo')).toEqual({ resources: ['acme/widgets'], titles: {} });
+    expect(service.grantView('bot-1', 'demo')).toEqual({ resources: ['acme/widgets'], titles: {}, writable: ['acme/widgets'] });
     expect(service.grantsFor('bot-1')[0]).toMatchObject({ resources: ['acme/widgets'], titles: {} });
     expect(frozenConnectorGrants(store, 'bot-1')).toEqual([{ connectorId: 'demo', resources: ['acme/widgets'] }]);
   });

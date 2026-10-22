@@ -9,6 +9,7 @@ import {
   ConnectorError,
   RESOURCE_INPUT_CHARACTERS,
   resourceKinds,
+  resourceWritable,
   type AppCredentialsAuth,
   type ConnectorAccount,
   type ConnectorManifest,
@@ -51,21 +52,19 @@ const sameSet = (a: readonly string[], b: readonly string[]) => {
   return left.size === right.size && [...left].every(item => right.has(item));
 };
 
-export interface ConnectorGrantView {
-  connectorId: string;
-  name: string;
-  resourceLabel: string;
-  /** False for a read-only connector (no write tools): the pages then say 可读取 rather than 可读写. */
-  writable: boolean;
-  status: 'connected' | 'needs_reauth';
+export interface GrantedResources {
   resources: string[];
   /** Display only; an id without one (granted before titles were kept) is shown as itself. */
   titles: Record<string, string>;
+  /** The granted ids some write tool may name; the pages say 可读写 for these and 可读取 for the rest. */
+  writable: string[];
 }
 
-export interface GrantedResources {
-  resources: string[];
-  titles: Record<string, string>;
+export interface ConnectorGrantView extends GrantedResources {
+  connectorId: string;
+  name: string;
+  resourceLabel: string;
+  status: 'connected' | 'needs_reauth';
 }
 
 interface ConnectorInstall {
@@ -629,9 +628,11 @@ export class ConnectorService {
 
   /** The grant with the titles saved alongside it, for 助手详情 → 连接. */
   grantView(botId: string, id: string): GrantedResources {
-    this.plugin(id);
+    const plugin = this.plugin(id);
     const grant = this.store.get<ConnectorGrant>(CONNECTOR_GRANT, grantId(botId, id));
-    return { resources: grant?.resources ?? [], titles: { ...grant?.titles } };
+    const resources = grant?.resources ?? [];
+    const writable = resources.filter(resource => resourceWritable(plugin, resource));
+    return { resources, titles: { ...grant?.titles }, writable };
   }
 
   /** Settings → 权限: what this Bot is granted right now, with names to show; empty and uninstalled grants are left out. */
@@ -641,15 +642,12 @@ export class ConnectorService {
       const install = this.installed(grant.connectorId);
       if (!plugin || !install || !grant.resources.length) return [];
       const { name, resource } = plugin.manifest;
-      const writable = plugin.writeTools.length > 0;
       return [{
+        ...this.grantView(botId, grant.connectorId),
         connectorId: grant.connectorId,
         name,
         resourceLabel: resource.label,
-        writable,
         status: install.status,
-        resources: grant.resources,
-        titles: { ...grant.titles },
       }];
     });
   }

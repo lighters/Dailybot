@@ -79,6 +79,12 @@ function Row({ title, note, action, item, busy, onRevoke }: RowProps) {
   );
 }
 
+// Per item: a connector that sends to chats may still only read its documents.
+function writeNote(connector: ConnectorGrantView, resource: string): string {
+  const writable = connector.writable.includes(resource);
+  return `${connector.resourceLabel} · ${grantVerb(writable)}${writable ? '，发送前先确认' : ''}`;
+}
+
 function BotGroup({ bot, busy, onRevoke }: { bot: BotPermissions; busy?: string; onRevoke: (item: Revoke) => void }) {
   const resources = bot.connectors.flatMap(connector => connector.resources.map(resource => ({ connector, resource })));
   const empty = !bot.web.on && !resources.length && !bot.skills.items.length;
@@ -95,7 +101,7 @@ function BotGroup({ bot, busy, onRevoke }: { bot: BotPermissions; busy?: string;
             title={`${connector.name}：${grantTitle(connector.titles, resource)}`}
             note={connector.status === 'needs_reauth'
               ? `${connector.resourceLabel} · 令牌已失效，撤销仍会生效`
-              : `${connector.resourceLabel} · ${grantVerb(connector.writable)}${connector.writable ? '，发送前先确认' : ''}`}
+              : writeNote(connector, resource)}
             action="撤销"
             item={{ kind: 'connector', bot, connector, resource }}
             busy={busy}

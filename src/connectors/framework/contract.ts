@@ -341,6 +341,12 @@ export function resourceFits(plugin: AnyConnectorPlugin, tool: ResourceNamer, id
   return resourceKinds(plugin).length === 1 || id.startsWith(`${toolKind(plugin, tool)}:`);
 }
 
+/** Whether some write tool may name this granted id; a connector that writes to chats may only read its pages. */
+export function resourceWritable(plugin: AnyConnectorPlugin, id: string): boolean {
+  const tools: readonly ResourceNamer[] = plugin.writeTools;
+  return tools.some(tool => resourceFits(plugin, tool, id));
+}
+
 /** A pasted link or id to check (checkResource); longer input is refused before any request. */
 export const RESOURCE_INPUT_CHARACTERS = 500;
 
