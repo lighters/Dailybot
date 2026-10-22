@@ -662,7 +662,12 @@ export function BotDetails(props: BotDetailsProps) {
                   )}
                   <label>
                     收件人（可选，可写 +标签）
-                    <input value={mailTo} maxLength={MAIL_TRIGGER_FILTER_CHARACTERS} placeholder="+minutes" onChange={e => setMailTo(e.target.value)} />
+                    <input
+                      value={mailTo}
+                      maxLength={MAIL_TRIGGER_FILTER_CHARACTERS}
+                      placeholder="+minutes"
+                      onChange={e => setMailTo(e.target.value)}
+                    />
                   </label>
                   <label>
                     发件人包含（可选）
