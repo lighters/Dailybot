@@ -34,6 +34,10 @@ function day(imapDate: string): string {
 /** A scripted read-only IMAP server over plain TCP: LOGIN, LIST, EXAMINE, UID SEARCH, UID FETCH, LOGOUT. */
 export class FakeMailServer {
   received: ReceivedCommand[] = [];
+  /** A test changes it to act as a rebuilt folder. */
+  uidValidity = 1;
+  /** A test sets it to make LOGIN fail, as a revoked app password does. */
+  refuseLogin = false;
   private server: Server;
 
   constructor(
@@ -100,7 +104,7 @@ export class FakeMailServer {
   private answer(socket: Socket, { line, literals }: ReceivedCommand): void {
     const [tag, verb, sub] = line.split(' ');
     if (verb === 'LOGIN') {
-      const ok = line === `${tag} LOGIN "${USER}" "${PASSWORD}"`;
+      const ok = !this.refuseLogin && line === `${tag} LOGIN "${USER}" "${PASSWORD}"`;
       socket.write(ok ? `${tag} OK logged in\r\n` : `${tag} NO [AUTHENTICATIONFAILED] bad\r\n`);
     } else if (verb === 'LIST') {
       socket.write(`${this.listLines.map(item => `${item}\r\n`).join('')}${tag} OK listed\r\n`);
@@ -112,7 +116,11 @@ export class FakeMailServer {
         return;
       }
       this.selected = messages;
-      socket.write(`* ${messages.length} EXISTS\r\n* OK [UIDVALIDITY 1] ok (not "quoted\r\n${tag} OK [READ-ONLY] done\r\n`);
+      const uidNext = Math.max(0, ...messages.map(m => m.uid)) + 1;
+      socket.write(
+        `* ${messages.length} EXISTS\r\n* OK [UIDVALIDITY ${this.uidValidity}] ok (not "quoted\r\n` +
+          `* OK [UIDNEXT ${uidNext}] predicted\r\n${tag} OK [READ-ONLY] done\r\n`
+      );
     } else if (verb === 'UID' && sub === 'SEARCH') {
       const uids = this.search(line.split(' ').slice(3), literals);
       socket.write(`* SEARCH${uids.map(uid => ` ${uid}`).join('')}\r\n${tag} OK searched\r\n`);
@@ -132,6 +140,12 @@ export class FakeMailServer {
     for (let i = 0; i < tokens.length; i++) {
       const token = tokens[i];
       if (token === 'CHARSET') i++;
+      else if (token === 'UID') {
+        // n:* names the last message even when every UID is below n (RFC 3501 6.4.8).
+        const low = Number((tokens[++i] ?? '').split(':')[0]);
+        const above = matches.filter(m => m.uid >= low);
+        matches = above.length ? above : matches.slice(-1);
+      }
       else if (token === 'UNSEEN') matches = matches.filter(m => !m.flags.includes('\\Seen'));
       else if (token === 'SINCE') matches = matches.filter(m => m.day >= day(tokens[++i] ?? ''));
       else if (token === 'FROM' || token === 'SUBJECT') {

@@ -76,6 +76,10 @@ const FAUX_HANDOFF_STATUS: Record<TaskRecord['status'], string> = {
 export interface TestHooks {
   afterModelResponseHeaders?: (runId: string) => void | Promise<void>;
   afterRoutineAdmission?: (runId: string) => void;
+  /** A mail-triggered plan read its folder; nothing from that poll is saved yet. */
+  afterMailPoll?: (routineId: string) => void;
+  /** A mail-triggered run, its mail ids and the plan's folder cursor are saved. */
+  afterMailAdmission?: (runId: string) => void;
   afterHandoffAdmitted?: (runId: string) => void | Promise<void>;
   afterConversation?: (runId: string) => void | Promise<void>;
   afterAdmission?: (runId: string) => void | Promise<void>;
