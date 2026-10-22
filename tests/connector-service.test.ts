@@ -57,6 +57,36 @@ describe('connector service', () => {
     expect(frozenConnectorGrants(store, 'bot-2')).toEqual([]);
   });
 
+  it('narrows a grant without asking the service, so a revoke works while it is down', async () => {
+    await open().install('demo', { token: TOKEN });
+    await open().setGrant('bot-1', 'demo', ['acme/widgets', 'acme/gears']);
+    const down = open(demoFetch(502));
+    expect(await down.setGrant('bot-1', 'demo', ['acme/gears'])).toEqual(['acme/gears']);
+    await expect(down.setGrant('bot-1', 'demo', ['acme/gears', 'acme/bolts'])).rejects.toThrow();
+    expect(frozenConnectorGrants(store, 'bot-1')).toEqual([{ connectorId: 'demo', resources: ['acme/gears'] }]);
+  });
+
+  it('refuses a change made from a stale list, so a revoke cannot drop a grant added elsewhere', async () => {
+    const service = open();
+    await service.install('demo', { token: TOKEN });
+    await service.setGrant('bot-1', 'demo', ['acme/widgets']);
+    await service.setGrant('bot-1', 'demo', ['acme/widgets', 'acme/gears']);
+    await expect(service.setGrant('bot-1', 'demo', [], ['acme/widgets'])).rejects.toMatchObject({ statusCode: 409 });
+    expect(service.grant('bot-1', 'demo')).toEqual(['acme/widgets', 'acme/gears']);
+    expect(await service.setGrant('bot-1', 'demo', ['acme/gears'], ['acme/gears', 'acme/widgets'])).toEqual(['acme/gears']);
+  });
+
+  it('lists one Bot\'s grants with the connector name and state, leaving out empty ones', async () => {
+    const service = open();
+    await service.install('demo', { token: TOKEN });
+    await service.setGrant('bot-1', 'demo', ['acme/widgets']);
+    await service.setGrant('bot-2', 'demo', []);
+    expect(service.grantsFor('bot-1')).toEqual([
+      { connectorId: 'demo', name: 'Demo', resourceLabel: '仓库', status: 'connected', resources: ['acme/widgets'] },
+    ]);
+    expect(service.grantsFor('bot-2')).toEqual([]);
+  });
+
   it('uninstalling removes the token, the install and every grant', async () => {
     const service = open();
     await service.install('demo', { token: TOKEN });

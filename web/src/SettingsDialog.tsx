@@ -7,6 +7,7 @@ import { UpdatesSection } from './UpdatesSettings';
 import { NotificationSettings } from './NotificationSettings';
 import { ConnectorSettings } from './ConnectorSettings';
 import { SkillsSettings } from './SkillsSettings';
+import { PermissionsSettings } from './PermissionsSettings';
 
 import type { SettingsSectionId } from './settings-hash';
 import { useModal } from './modal';
@@ -18,6 +19,7 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
   { id: 'skills', label: '技能', icon: 'list', Component: SkillsSettings },
   { id: 'computer', label: '电脑', icon: 'computer', Component: ComputerSettings },
   { id: 'connections', label: '连接', icon: 'link', Component: ConnectorSettings },
+  { id: 'permissions', label: '权限', icon: 'shield', Component: PermissionsSettings },
   { id: 'notifications', label: '通知', icon: 'bell', Component: NotificationSettings },
   { id: 'usage', label: '用量与预算', icon: 'bars', Component: UsageSettings },
   { id: 'updates', label: '更新', icon: 'download', Component: UpdatesSection },

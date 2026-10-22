@@ -38,6 +38,21 @@ const MAX_PORT = 65_535;
 const HOST = /^[A-Za-z0-9.:-]+$/u;
 const DEFAULT_PATH = '/usr/bin:/bin:/usr/sbin:/sbin';
 const NO_WRITE_TOOL = '这个连接器没有该写入操作';
+const STALE_GRANT = '授权已在别处修改，请刷新后再改';
+
+const sameSet = (a: readonly string[], b: readonly string[]) => {
+  const left = new Set(a);
+  const right = new Set(b);
+  return left.size === right.size && [...left].every(item => right.has(item));
+};
+
+export interface ConnectorGrantView {
+  connectorId: string;
+  name: string;
+  resourceLabel: string;
+  status: 'connected' | 'needs_reauth';
+  resources: string[];
+}
 
 interface ConnectorInstall {
   connectorId: string;
@@ -421,19 +436,36 @@ export class ConnectorService {
     return this.store.get<ConnectorGrant>(CONNECTOR_GRANT, grantId(botId, id))?.resources ?? [];
   }
 
-  /** Only resources the connection can actually see may be granted; an empty list revokes access. */
-  async setGrant(botId: string, id: string, resources: readonly string[]): Promise<string[]> {
+  /** Settings → 权限: what this Bot is granted right now, with names to show; empty and uninstalled grants are left out. */
+  grantsFor(botId: string): ConnectorGrantView[] {
+    return this.store.listWhere<ConnectorGrant>(CONNECTOR_GRANT, { botId }).flatMap(grant => {
+      const plugin = this.plugins.get(grant.connectorId);
+      const install = this.installed(grant.connectorId);
+      if (!plugin || !install || !grant.resources.length) return [];
+      const { name, resource } = plugin.manifest;
+      return [{ connectorId: grant.connectorId, name, resourceLabel: resource.label, status: install.status, resources: grant.resources }];
+    });
+  }
+
+  /**
+   * Only resources the connection can actually see may be granted; an empty list revokes access. Resources already
+   * granted are not checked again, so narrowing a grant works while the service is down or the token has lapsed.
+   * `expected`, when given, is the grant the caller last saw: a different current grant is refused rather than lost.
+   */
+  async setGrant(botId: string, id: string, resources: readonly string[], expected?: readonly string[]): Promise<string[]> {
     const plugin = this.plugin(id);
     const wanted = [...new Set(resources)];
+    const before = new Set(this.grant(botId, id));
     if (wanted.length > MAX_GRANTED_RESOURCES) throw new AppError(`最多选择 ${MAX_GRANTED_RESOURCES} 个${plugin.manifest.resource.label}`);
     const kinds = resourceKinds(plugin);
     // Several kinds share one grant list, so each id must say which kind it is (see resourceFits).
     if (kinds.length > 1 && !wanted.every(id => kinds.some(kind => id.startsWith(`${kind}:`)))) {
       throw new AppError(`${plugin.manifest.resource.label}应以 ${kinds.map(kind => `${kind}:`).join('、')} 开头`);
     }
-    if (wanted.length) {
+    const added = wanted.filter(resource => !before.has(resource));
+    if (added.length) {
       const connection = await this.connection(id).catch(toAppError);
-      const missing = new Set(wanted);
+      const missing = new Set(added);
       for (let page = 1; page <= GRANT_CHECK_PAGES && missing.size; page++) {
         const result = await connection.listResources(page).catch(error => this.fail(id, error));
         for (const item of result.items) missing.delete(item.id);
@@ -441,6 +473,8 @@ export class ConnectorService {
       }
       if (missing.size) throw new AppError(`令牌访问不到：${[...missing].join('、')}`);
     }
+    // Checked after the await and right before the write, so nothing can change the grant in between.
+    if (expected && !sameSet(expected, this.grant(botId, id))) throw new AppError(STALE_GRANT, 409);
     const grant: ConnectorGrant = { botId, connectorId: id, resources: wanted, updatedAt: new Date().toISOString() };
     this.store.put(CONNECTOR_GRANT, grantId(botId, id), grant);
     return wanted;
