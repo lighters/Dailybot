@@ -78,21 +78,27 @@ try {
   page.on('pageerror', error => errors.push(error.message));
   await page.goto(origin);
   const message = page.locator(`#task-message-${short.taskId}-assistant`);
+  // The card keeps 复制 and 继续修改 in sight; the other actions are in its 更多 menu.
+  const fromMenu = async (scope, name, options = {}) => {
+    await scope.getByRole('button', { name: '更多', exact: true }).click(options);
+    await scope.getByRole('menuitem', { name, exact: true }).click(options);
+  };
+  const status = (scope, kind) => scope.locator('.deliverable-status', { hasText: new RegExp(`^${kind} ·`, 'u') });
   await message.getByRole('button', { name: '保存为成果', exact: true }).click();
-  await message.getByRole('button', { name: '取消成果', exact: true }).waitFor();
-  await message.getByRole('button', { name: '取消成果', exact: true }).click();
+  await status(message, '成果').waitFor();
+  await fromMenu(message, '不算成果');
   await message.getByRole('button', { name: '保存为成果', exact: true }).waitFor();
   await page.reload();
   await message.getByRole('button', { name: '保存为成果', exact: true }).waitFor();
   assert.equal(app.deliverables.forTask(short.taskId).excluded, true);
   await message.getByRole('button', { name: '保存为成果', exact: true }).click();
-  await message.getByRole('button', { name: '取消成果', exact: true }).waitFor();
+  await status(message, '成果').waitFor();
 
   const v2 = page.locator(`#task-message-${second.taskId}-assistant`);
-  await v2.getByText('成果候选', { exact: true }).waitFor();
+  await status(v2, '成果候选').waitFor();
   await v2.getByRole('button', { name: '保存为成果', exact: true }).click();
-  await v2.getByText('成果', { exact: true }).waitFor();
-  await v2.getByRole('button', { name: '预览与版本' }).click();
+  await status(v2, '成果').waitFor();
+  await fromMenu(v2, '预览与版本');
   const modal = page.getByRole('dialog', { name: '验收周报' });
   await modal.getByText('| 周岚 | 11月3日 |', { exact: true }).waitFor();
   assert.equal(await modal.getByLabel('对比版本').locator('option').count(), 2);
@@ -115,7 +121,7 @@ try {
   await page.setViewportSize({ width: 1280, height: 820 });
   await modal.getByRole('button', { name: '关闭成果预览' }).click();
   const downloaded = page.waitForEvent('download');
-  await v2.getByRole('button', { name: '下载文档 HTML' }).click();
+  await fromMenu(v2, '下载文档（HTML，可打印成 PDF）');
   const file = await downloaded;
   assert.match(file.suggestedFilename(), /验收周报-第2版-\d{8}\.html/u);
   const filePath = join(output, file.suggestedFilename());
@@ -131,7 +137,7 @@ try {
     await saveGate;
     await route.continue();
   });
-  await message.getByRole('button', { name: '取消成果', exact: true }).click({ force: true });
+  await fromMenu(message, '不算成果', { force: true });
   await page.locator('.results-filters select').selectOption(other.botId);
   releaseSave();
   await message.getByRole('button', { name: '保存为成果', exact: true }).waitFor();

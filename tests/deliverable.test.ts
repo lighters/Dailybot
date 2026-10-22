@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { BotDefinition, TaskRecord } from '../src/contracts/domain';
-import { deliverableTitle, isDeliverable } from '../src/contracts/deliverable';
+import { deliverableTitle, isDeliverable, type Deliverable } from '../src/contracts/deliverable';
 import { DeliverableCard } from '../web/src/Deliverable';
 import { BotDetails } from '../web/src/BotDetails';
 
@@ -38,7 +38,7 @@ describe('result card in chat', () => {
     const html = renderToStaticMarkup(createElement(DeliverableCard, { task: task(MINUTES) }));
     expect(html).toContain('周会纪要');
     expect(html).toContain(`${MINUTES.length} 字`);
-    expect(html).toContain('复制全文');
+    expect(html).toContain('>复制<');
     expect(html).toContain('/api/tasks/t%2F1/artifact');
   });
 
@@ -47,6 +47,53 @@ describe('result card in chat', () => {
     expect(html).toContain('download="周会纪要-20261018.md"');
     expect(html).toContain('/api/tasks/t%2F1/record');
     expect(html).toContain('导出工作记录');
+  });
+
+  // Direction C step 3, option 1 (docs/design/directions/c3-result-actions.html): two actions and 更多.
+  const DELIVERABLE: Deliverable = { id: 'dlv:t/1', botId: 'b', taskId: 't/1', title: '周会纪要', version: 1, rootId: 'dlv:t/1',
+    createdAt: '2026-10-18T00:00:00Z' };
+  const ALL_ACTIONS = {
+    onSchedule() {}, onRevise() {}, onReview() {}, onSaveToLibrary() {}, onSave: async () => {},
+  };
+  const card = (deliverable = DELIVERABLE) => renderToStaticMarkup(createElement(DeliverableCard, {
+    task: task(MINUTES), deliverable, ...ALL_ACTIONS,
+  }));
+  const footer = (html: string) => html.slice(0, html.indexOf('role="menu"'));
+  const menu = (html: string) => html.slice(html.indexOf('role="menu"'));
+
+  it('keeps 复制 and 继续修改 in the footer and puts the rest under 更多', () => {
+    const html = card();
+    expect(footer(html)).toContain(`成果候选 · ${MINUTES.length} 字`);
+    expect(footer(html)).toContain('>复制<');
+    expect(footer(html)).toMatch(/class="[^"]*primary[^"]*"[^>]*>继续修改</u);
+    expect(footer(html)).toMatch(/aria-haspopup="menu"[^>]*>更多/u);
+    const moved = [
+      '下载 Markdown', '下载文档（HTML，可打印成 PDF）', '存入资料', '按此方式定时做', '预览与版本', '导出工作记录',
+    ];
+    for (const action of moved) {
+      expect(footer(html)).not.toContain(action);
+      expect(menu(html)).toContain(action);
+    }
+    expect(html).toMatch(/<div[^>]*role="menu"[^>]*hidden/u);
+  });
+
+  it('offers 保存为成果 beside a candidate and 不算成果 only in the menu', () => {
+    const candidate = card();
+    expect(footer(candidate)).toContain('>保存为成果<');
+    expect(menu(candidate)).toContain('不算成果');
+    expect(candidate).not.toContain('取消成果');
+    const saved = card({ ...DELIVERABLE, excluded: false });
+    expect(footer(saved)).toContain(`成果 · ${MINUTES.length} 字`);
+    expect(saved).not.toContain('保存为成果');
+    expect(menu(saved)).toContain('不算成果');
+  });
+
+  it('names each action once', () => {
+    const html = card();
+    const actions = ['继续修改', '预览与版本', '存入资料', '按此方式定时做', '导出工作记录', '不算成果'];
+    for (const action of actions) {
+      expect(html.split(`>${action}<`).length - 1).toBe(1);
+    }
   });
 
   it('shows no result card on a confirmation that a plan was saved', () => {

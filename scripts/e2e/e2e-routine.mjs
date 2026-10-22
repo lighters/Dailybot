@@ -18,7 +18,8 @@ await d.goto(base);
 await d.waitForSelector('.bot-item');
 await d.click('.bot-item[aria-label^="打开 会议助手"]');
 await d.waitForSelector('.deliverable-card');
-await d.click('.deliverable-card >> text=按此方式定时做');
+await d.click('.deliverable-card [aria-haspopup="menu"]');
+await d.click('.deliverable-card [role="menuitem"]:has-text("按此方式定时做")');
 await d.waitForSelector('.routine-source-choice');
 results.form = {
   legend: await d.$eval('.routine-source-choice legend', (e) => e.textContent),
@@ -90,7 +91,8 @@ await m.waitForSelector('.bot-item');
 await m.click('.mobile-menu');
 await m.click('.bot-item[aria-label^="打开 会议助手"]');
 await m.waitForSelector('.deliverable-card');
-await m.click('.deliverable-card >> text=按此方式定时做');
+await m.click('.deliverable-card [aria-haspopup="menu"]');
+await m.click('.deliverable-card [role="menuitem"]:has-text("按此方式定时做")');
 await m.waitForSelector('.routine-source-choice');
 await m.screenshot({ path: `${out}/routine-source-form-mobile-20261018.png` });
 results.mobile = { horizontalScroll: await m.evaluate(() => document.documentElement.scrollWidth > window.innerWidth) };
