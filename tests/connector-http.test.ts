@@ -227,3 +227,55 @@ describe('connector http for services with fixed headers and read-only POST quer
     expect(tokens).toEqual([false, true]);
   });
 });
+
+describe('connector http for services that put errors in the body or ids in the query', () => {
+  // Feishu answers most failures with HTTP 400 and a numeric code in the body.
+  const coded = (): ConnectorManifest => ({
+    ...manifest(BEARER),
+    errorKind: (_status, body) => {
+      const code = typeof body === 'object' && body !== null && 'code' in body ? body.code : undefined;
+      if (code === 99991663) return 'needs_reauth';
+      if (code === 99991400) return 'rate_limited';
+      return undefined;
+    },
+  });
+
+  it('a write can carry query parameters, still under the api base', async () => {
+    const { fetch, seen } = fake(() => json({ ok: true }));
+    await createConnectorHttp(manifest(BEARER), TOKEN, fetch).sendJson('POST', '/im/v1/messages', { a: 1 }, { receive_id_type: 'chat_id' });
+    expect(seen[0].url).toBe('https://api.example.com/v5/im/v1/messages?receive_id_type=chat_id');
+  });
+
+  it('lets the manifest read the kind of a failure from the reply body', async () => {
+    const { fetch } = fake(() => json({ code: 99991400, msg: 'too many' }, 400));
+    expect((await failure(createConnectorHttp(coded(), TOKEN, fetch).getJson('/im/v1/chats'))).kind).toBe('rate_limited');
+    const plain = fake(() => json({ code: 1 }, 400));
+    expect((await failure(createConnectorHttp(coded(), TOKEN, plain.fetch).getJson('/im/v1/chats'))).kind).toBe('invalid');
+  });
+
+  it('a read whose body says the token expired gets a fresh token once', async () => {
+    const tokens: boolean[] = [];
+    const { fetch, seen } = fake(() => json({ code: 99991663 }, 400));
+    const http = createRefreshingHttp(coded(), async fresh => {
+      tokens.push(fresh);
+      return `t-${tokens.length}`;
+    }, fetch);
+    expect((await failure(http.getJson('/im/v1/chats'))).kind).toBe('needs_reauth');
+    expect(seen).toHaveLength(2);
+    expect(tokens).toEqual([false, true]);
+  });
+
+  it('a write refused with a coded 400 is a definite failure, and an unreadable 5xx body stays uncertain', async () => {
+    const refused = fake(() => json({ code: 99991400 }, 400));
+    expect((await failure(createConnectorHttp(coded(), TOKEN, refused.fetch).sendJson('POST', '/im/v1/messages', {}))).kind)
+      .toBe('rate_limited');
+    // A 5xx write may have landed whatever its body claims; only rate limiting stays a definite refusal.
+    const claimed = fake(() => json({ code: 1 }, 500));
+    const claiming: ConnectorManifest = { ...coded(), errorKind: () => 'invalid' };
+    expect((await failure(createConnectorHttp(claiming, TOKEN, claimed.fetch).sendJson('POST', '/im/v1/messages', {}))).kind)
+      .toBe('uncertain');
+    const broken = fake(() => new Response('<html>', { status: 502, headers: { 'content-type': 'text/html' } }));
+    expect((await failure(createConnectorHttp(coded(), TOKEN, broken.fetch).sendJson('POST', '/im/v1/messages', {}))).kind)
+      .toBe('uncertain');
+  });
+});

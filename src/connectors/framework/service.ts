@@ -319,7 +319,11 @@ export class ConnectorService {
     };
     const noWrite = () => Promise.reject(new AppError(NO_WRITE_TOOL, 409));
     return {
-      verify: () => withImapSession(target, imap => plugin.verify(imap)),
+      // The plugin cannot see the form; the account is the mailbox typed there, so a different one drops old grants.
+      verify: async () => ({
+        ...(await withImapSession(target, imap => plugin.verify(imap))),
+        login: `${target.user} · ${target.host}`,
+      }),
       listResources: page => withImapSession(target, imap => plugin.listResources(imap, page)),
       read: (tool, args, repo) => withImapSession(target, imap => named(plugin.readTools, tool).execute(args, { imap, repo })),
       send: noWrite,

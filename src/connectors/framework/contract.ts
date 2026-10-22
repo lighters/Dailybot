@@ -91,6 +91,11 @@ export interface ConnectorManifest extends ManifestBase {
   headers?: Readonly<Record<string, string>>;
   /** The only paths postJson may reach (a `*` stands for one path segment); the service's documented query endpoints. */
   queryPaths?: readonly string[];
+  /**
+   * Services such as Feishu answer most failures with HTTP 400 and a code in the body. Given a failed reply's status
+   * and JSON body, returns its kind, or undefined to fall back to the status.
+   */
+  errorKind?: (status: number, body: unknown) => ConnectorErrorKind | undefined;
 }
 
 /** A mail server reached over IMAP with implicit TLS; host, port and user come from the install form. */
@@ -154,7 +159,12 @@ export interface ConnectorHttp {
 
 export interface ConnectorWriteHttp extends ConnectorHttp {
   /** Send once. Timeouts, dropped connections and 5xx throw ConnectorError('uncertain'): the write may have landed. */
-  sendJson(method: 'POST' | 'PATCH', path: string, body: Record<string, unknown>): Promise<unknown>;
+  sendJson(
+    method: 'POST' | 'PATCH',
+    path: string,
+    body: Record<string, unknown>,
+    query?: Record<string, QueryValue>
+  ): Promise<unknown>;
 }
 
 export type ImapPart = string | { literal: string };
