@@ -17,7 +17,9 @@
 | keyring 是否按目录隔离 | keyring 用户名取配置目录路径的 SHA-256，所以不同目录互不覆盖 | 推断（`auth/crypto/keystore.rs`） |
 | 命令模型 | `wecom-cli <service> [resource...] <method> --json '<body>'`；服务目录在线下发（缓存 60 秒） | 官方说明 |
 | 输出与错误 | stdout 为 JSON；退出码 0 成功、1 运行时错误、2 用法错误；错误为 `{ error: { type, code, message } }`，CLI 自身码 893000–893999，后台 errcode 原样透传；日志走 stderr | 官方说明 |
-| 令牌失效码 | 853004（`WECOM_CLI_ACCESS_TOKEN` 说明里出现）；853005 | 853004 官方说明，853005 推断（dayuan-lite 源码） |
+| 令牌失效码 | 853004（`WECOM_CLI_ACCESS_TOKEN` 说明里出现）；853005 | 853004 官方说明，853005 未确认（只见于 dayuan-lite 源码） |
+| 853004 时的行为 | 用已保存的机器人凭据静默换令牌并重放原请求一次；刷新失败或重放仍失败才返回 853004 | 推断（`transport/backend.rs`、`auth/session.rs`） |
+| `AuthError` | 893201，没有令牌时在发出请求之前报错 | 推断（`error.rs`、`transport/backend.rs`） |
 | 身份 | `wecom-cli identity whoami` 返回机器人或授权人身份；返回字段 | 命令官方说明，字段未确认 |
 | 会话列表 | `message aibot sessions list` → `sessions[].chat_id / chat_name / chat_type / last_msg_time`，只含机器人最近有往来的会话 | 官方说明 |
 | 发消息（写） | `message aibot send --json {chat_id, msg_type:"markdown", markdown:{content}}`，content ≤ 20480 字节；chat_id 必须取自本次 sessions list | 官方说明 |

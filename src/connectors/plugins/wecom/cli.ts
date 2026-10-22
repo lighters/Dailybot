@@ -8,7 +8,7 @@ import {
   type ProcessConnectorPlugin,
 } from '../../framework/contract.js';
 import { wecomReadTools, wecomWriteTools } from './cli-tools.js';
-import { readCli, recentSessions, WECOM_LOGIN_HINT } from './shared.js';
+import { field, readCli, recentSessions, WECOM_LOGIN_HINT } from './shared.js';
 
 const FILE_PAGE_SIZE = 50;
 /** Recent files the read tools can open: online docs (`word`) and online sheets. */
@@ -23,7 +23,7 @@ const SCOPES_HINT = [
 
 function chatResource(session: Record<string, unknown>): ConnectorResource {
   const type = asString(session.chat_type) === 'group' ? '群聊' : '单聊';
-  return { id: `chat:${asString(session.chat_id)}`, name: `${asString(session.chat_name)}（${type}）`, private: true, url: '' };
+  return { id: `chat:${asString(session.chat_id)}`, name: `${field(session.chat_name)}（${type}）`, private: true, url: '' };
 }
 
 /** Recent files page by page; the CLI pages by cursor, so page n walks the cursors from the start. */
@@ -40,7 +40,7 @@ async function recentPages(program: ConnectorProcess, page: number) {
     .filter(file => PAGE_TYPES.has(asString(file.type)) && asString(file.docid))
     .map(file => ({
       id: `page:${asString(file.docid)}`,
-      name: asString(file.file_name),
+      name: field(file.file_name),
       private: true,
       url: asString(file.doc_url),
     }));

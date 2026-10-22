@@ -13,12 +13,11 @@ import {
   type ConnectorWriteProcess,
   type ConnectorWriteTool,
 } from '../../framework/contract.js';
-import { cliArgs, cliResult, readCli, recentSessions, resourceId } from './shared.js';
+import { cliArgs, cliResult, field, readCli, recentSessions, resourceId, WECOM_FIELD_CHARACTERS } from './shared.js';
 
 /** The CLI's documented caps: 10 search keywords (OR), and mails read per call kept small for the context. */
 export const WECOM_KEYWORD_LIMIT = 10;
 export const WECOM_MAIL_READ_LIMIT = 10;
-export const WECOM_FIELD_CHARACTERS = 200;
 const DEFAULT_MAIL_LIMIT = 10;
 const A1_RANGE = '^[A-Z]{1,3}[0-9]{1,7}(:[A-Z]{1,3}[0-9]{1,7})?$';
 const WECOM_TIME = '^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}$';
@@ -33,8 +32,8 @@ const FIELD = (description: string) => Type.Optional(Type.String({ minLength: 1,
 
 function person(value: unknown): string {
   const record = asRecord(value);
-  const name = asString(record.name);
-  const email = asString(record.email);
+  const name = field(record.name);
+  const email = field(record.email);
   return name && email ? `${name} <${email}>` : name || email;
 }
 
@@ -61,7 +60,7 @@ const readDoc: ConnectorReadTool<typeof readDocParameters, { process: ConnectorP
     const data = await readCli(program, ['doc', 'contents', 'get'], { docid: resourceId(repo), content_type: args.format ?? 'text' });
     const [content, truncated] = bodyText(data);
     const url = asString(data.url);
-    return { items: [{ name: asString(data.name), url, content }], urls: url ? [url] : [], truncated };
+    return { items: [{ name: field(data.name), url, content }], urls: url ? [url] : [], truncated };
   },
 };
 
@@ -83,7 +82,12 @@ const readSheet: ConnectorReadTool<typeof readSheetParameters, { process: Connec
     if (!args.sheet) {
       const data = await readCli(program, ['sheet', 'workbook', 'get'], { docid });
       const sheets = asArray(data.sheets);
-      return { items: [{ sheets: sheets.slice(0, CONNECTOR_LIST_LIMIT) }], urls: [], truncated: sheets.length > CONNECTOR_LIST_LIMIT };
+      // The workbook fields are not documented beyond these three; nothing else is passed on.
+      const listed = sheets.slice(0, CONNECTOR_LIST_LIMIT).map(value => {
+        const sheet = asRecord(value);
+        return { sheet_id: field(sheet.sheet_id), title: field(sheet.title), range: field(sheet.range) };
+      });
+      return { items: [{ sheets: listed }], urls: [], truncated: sheets.length > CONNECTOR_LIST_LIMIT };
     }
     if (!args.range) throw new ConnectorError('invalid', '读取子表时请给出范围，例如 A1:D20');
     const data = await readCli(program, ['sheet', 'cells', 'get'], { docid, sheet: args.sheet, range: args.range, csv: true });
@@ -127,9 +131,10 @@ const searchMail: ConnectorReadTool<typeof searchMailParameters, { process: Conn
     const items = asArray(data.mails).slice(0, limit).map(value => {
       const mail = asRecord(value);
       return {
+        // An id is passed back unchanged, never cut.
         mail_id: asString(mail.mail_id),
-        subject: asString(mail.subject),
-        send_time: asString(mail.send_time),
+        subject: field(mail.subject),
+        send_time: field(mail.send_time),
         sender: person(mail.sender),
       };
     });
@@ -155,15 +160,16 @@ const readMail: ConnectorReadTool<typeof readMailParameters, { process: Connecto
   parameters: readMailParameters,
   async execute(args, { process: program }) {
     const data = await readCli(program, ['mail', 'get'], { mail_ids: args.mail_ids });
-    let truncated = false;
-    const items = asArray(data.mail_list).map(value => {
+    const mails = asArray(data.mail_list);
+    let truncated = mails.length > WECOM_MAIL_READ_LIMIT;
+    const items = mails.slice(0, WECOM_MAIL_READ_LIMIT).map(value => {
       const mail = asRecord(value);
       const errcode = asNumber(mail.errcode);
       if (errcode) return { error: `这封邮件读取失败（代码 ${errcode}）` };
       const [content, clipped] = bodyText(mail);
       truncated ||= clipped;
-      const to = asArray(mail.to).map(person).filter(Boolean);
-      return { subject: asString(mail.subject), sender: person(mail.sender), ...(to.length ? { to } : {}), content };
+      const to = asArray(mail.to).slice(0, CONNECTOR_LIST_LIMIT).map(person).filter(Boolean);
+      return { subject: field(mail.subject), sender: person(mail.sender), ...(to.length ? { to } : {}), content };
     });
     return { items, urls: [], truncated };
   },

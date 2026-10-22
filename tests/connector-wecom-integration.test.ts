@@ -94,6 +94,8 @@ describe('WeCom connector end to end', () => {
     const handle = fake();
     handle.appendResponses([
       call('wecom_read_doc', { page: 'page:doc_1' }),
+      // A granted page id is not a chat: the send tool only takes its own kind.
+      call('wecom_send_message', { chat: 'page:doc_1', text: '明天停会', instruction: SEND_PROMPT }),
       call('wecom_send_message', { chat: 'chat:wr_group_1', text: '明天停会', instruction: SEND_PROMPT }),
       say('已生成确认卡'),
     ]);
@@ -110,15 +112,20 @@ describe('WeCom connector end to end', () => {
     const task = application.tasks.send(main.botId, SEND_PROMPT, `we-${seq++}`);
     await application.waitForTask(task.taskId, WAIT_MS);
     expect(results[0]).toContain('本周完成：接入企业微信');
+    expect(results[1]).toContain('没有授权给当前助手');
     expect(await sendCalls(stateDir('wecom'))).not.toContain('message aibot send');
 
-    const [card] = application.proposals.listForTask(task.taskId);
+    const cards = application.proposals.listForTask(task.taskId);
+    expect(cards).toHaveLength(1);
+    const [card] = cards;
     expect(card).toMatchObject({ tool: 'connector_write', status: 'pending' });
     const confirm = () => server.inject({ method: 'POST', url: `/api/proposals/${card.proposalId}/confirm`, payload: { requestId: 'r1' } });
     expect((await confirm()).json()).toMatchObject({ status: 'confirmed' });
     expect((await confirm()).statusCode).toBe(200);
     expect((await sendCalls(stateDir('wecom'))).filter(command => command === 'message aibot send')).toHaveLength(1);
-    expect(application.store.list<ExternalAction>(EXTERNAL_ACTION).map(action => action.status)).toEqual(['succeeded']);
+    // WeCom returns no message id: the receipt is empty but still a recorded success.
+    const actions = application.store.list<ExternalAction>(EXTERNAL_ACTION);
+    expect(actions.map(action => [action.status, action.receipt])).toEqual([['succeeded', { id: '', url: '' }]]);
     await server.close();
   });
 });

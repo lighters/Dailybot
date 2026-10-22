@@ -3,9 +3,18 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { ConnectorError, type ConnectorWriteProcess } from '../src/connectors/framework/contract.js';
+import {
+  asArray,
+  asRecord,
+  asString,
+  CONNECTOR_LIST_LIMIT,
+  ConnectorError,
+  type ConnectorWriteProcess,
+} from '../src/connectors/framework/contract.js';
 import { createConnectorProcess } from '../src/connectors/framework/process.js';
 import { wecomCliPlugin } from '../src/connectors/plugins/wecom/cli.js';
+import { WECOM_MAIL_READ_LIMIT } from '../src/connectors/plugins/wecom/cli-tools.js';
+import { WECOM_FIELD_CHARACTERS } from '../src/connectors/plugins/wecom/shared.js';
 
 const FAKE_CLI = fileURLToPath(new URL('./fixtures/wecom/fake-wecom-cli.mjs', import.meta.url));
 
@@ -28,7 +37,7 @@ async function scenario(value: Record<string, unknown>) {
   await writeFile(join(dir, 'scenario.json'), JSON.stringify(value));
 }
 
-async function calls(): Promise<{ command: string; body?: Record<string, unknown> }[]> {
+async function calls(): Promise<{ command: string; body?: Record<string, unknown>; args: string[] }[]> {
   const text = await readFile(join(dir, 'calls.jsonl'), 'utf8').catch(() => '');
   return text.trim().split('\n').filter(Boolean).map(line => JSON.parse(line));
 }
@@ -173,13 +182,70 @@ describe('WeCom CLI connector', () => {
     expect((await calls()).filter(c => c.command === 'message aibot send')).toHaveLength(1);
   });
 
-  it('a send the WeCom backend refused with an errcode is a definite failure', async () => {
-    await scenario({ responses: { 'message aibot send': { errcode: 40_058, errmsg: 'invalid chat' } } });
-    const error = await sendTool()
-      .send({ chat: 'chat:wr_group_1', text: '你好' }, { process: program(), repo: 'chat:wr_group_1', marker: 'm' })
-      .catch(e => e);
-    expect(error).toMatchObject({ kind: 'invalid' });
-    expect(error.message).toContain('40058');
+  const sendOutcomes: [string, Record<string, unknown>, 'invalid' | 'needs_reauth' | 'uncertain'][] = [
+    ['a usage error (exit 2) never reached WeCom', { raw: '{"error":{"type":"UsageError","code":893201}}', exitCode: 2 }, 'invalid'],
+    ['no credential is refused before sending', { error: { type: 'AuthError', code: 893_201, message: 'login' } }, 'needs_reauth'],
+    ['853004 after the CLI\'s own refresh-and-replay is a rejection', { errcode: 853_004, errmsg: 'expired' }, 'needs_reauth'],
+    ['853005 is not documented, so it stays uncertain', { errcode: 853_005, errmsg: 'x' }, 'uncertain'],
+    ['-1 (system busy) may have acted', { errcode: -1, errmsg: 'busy' }, 'uncertain'],
+    ['an undocumented backend errcode may have acted', { errcode: 40_058, errmsg: 'invalid chat' }, 'uncertain'],
+  ];
+
+  for (const [name, response, kind] of sendOutcomes) {
+    it(`send outcome: ${name} → ${kind}`, async () => {
+      await scenario({ responses: { 'message aibot send': response } });
+      const error = await sendTool()
+        .send({ chat: 'chat:wr_group_1', text: '你好' }, { process: program(), repo: 'chat:wr_group_1', marker: 'm' })
+        .catch(e => e);
+      expect(error).toMatchObject({ kind });
+      expect((await calls()).filter(c => c.command === 'message aibot send')).toHaveLength(1);
+    });
+  }
+
+  it('a read refused with -1 (system busy) is unavailable, not a definite refusal', async () => {
+    await scenario({ responses: { 'doc contents get': { errcode: -1, errmsg: 'busy' } } });
+    expect(await readDoc()).toMatchObject({ kind: 'unavailable' });
+  });
+
+  it('passes text and ids starting with "-" only inside the --json value, never as flags', async () => {
+    const context = { process: program(), repo: 'chat:wr_group_1', marker: 'm' };
+    await sendTool().send({ chat: 'chat:wr_group_1', text: '--help' }, context);
+    await readTool('wecom_read_doc').execute({ page: 'page:-x' }, { process: program(), repo: 'page:-x' });
+    const runs = (await calls()).filter(c => c.command !== 'message aibot sessions list');
+    const sendBody = { chat_id: 'wr_group_1', msg_type: 'markdown', markdown: { content: '--help' } };
+    expect(runs.map(c => c.args)).toEqual([
+      ['message', 'aibot', 'send', '--json', JSON.stringify(sendBody)],
+      ['doc', 'contents', 'get', '--json', JSON.stringify({ docid: '-x', content_type: 'text' })],
+    ]);
+  });
+
+  it('clips names, subjects and sheets, and reads at most the mail limit', async () => {
+    const long = '名'.repeat(WECOM_FIELD_CHARACTERS + 50);
+    const many = Array.from({ length: WECOM_MAIL_READ_LIMIT + 5 }, () => ({ subject: long, content: 'x', errcode: 0 }));
+    const sheets = Array.from({ length: CONNECTOR_LIST_LIMIT + 3 }, (_, i) => ({ sheet_id: `s${i}`, title: long, range: 'A1', extra: 1 }));
+    await scenario({
+      responses: {
+        'mail get': { mail_list: many },
+        'sheet workbook get': { sheets },
+        'doc contents get': { name: long, url: 'u', content: 'c' },
+        'message aibot sessions list': { sessions: [{ chat_id: 'c1', chat_name: long, chat_type: 'group' }] },
+      },
+    });
+    const mailbox = { process: program(), repo: 'mailbox:me' };
+    const mails = await readTool('wecom_read_mail').execute({ mailbox: 'mailbox:me', mail_ids: ['m1'] }, mailbox);
+    expect(mails.items).toHaveLength(WECOM_MAIL_READ_LIMIT);
+    expect(mails.truncated).toBe(true);
+    expect(Array.from(asString(asRecord(mails.items[0]).subject))).toHaveLength(WECOM_FIELD_CHARACTERS + 1);
+    const listed = await readTool('wecom_read_sheet').execute({ page: 'page:s' }, { process: program(), repo: 'page:s' });
+    const listedSheets = asArray(asRecord(listed.items[0]).sheets).map(asRecord);
+    expect(Object.keys(listedSheets[0])).toEqual(['sheet_id', 'title', 'range']);
+    expect(Array.from(asString(listedSheets[0].title))).toHaveLength(WECOM_FIELD_CHARACTERS + 1);
+    expect(listedSheets).toHaveLength(CONNECTOR_LIST_LIMIT);
+    expect(listed.truncated).toBe(true);
+    const doc = await readDoc();
+    expect(Array.from(asString(asRecord(doc.items[0]).name))).toHaveLength(WECOM_FIELD_CHARACTERS + 1);
+    const { items } = await wecomCliPlugin.listResources(program(), 1);
+    expect(Array.from(items[0].name)).toHaveLength(WECOM_FIELD_CHARACTERS + 1 + '（群聊）'.length);
   });
 
   it('a send refused with an error JSON after it started is uncertain too, never retried', async () => {
