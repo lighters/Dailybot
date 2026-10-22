@@ -11,7 +11,7 @@ type ConnectorPlugin = /* v1 形状，transport 省略即 HTTPS */;
 type AnyConnectorPlugin = ConnectorPlugin | ImapConnectorPlugin | ProcessConnectorPlugin; // 按 plugin.transport 分支
 
 auth.kind: 'token' | 'app_credentials' | 'local_process'
-resource.kind: 'repository' | 'chat' | 'page' | 'mailbox'   // 工具参数名 = RESOURCE_PARAMETERS[kind]：repo/chat/page/mailbox
+resource.kind: 'repository' | 'chat' | 'page' | 'mailbox' | 'account'   // 工具参数名 = RESOURCE_PARAMETERS[kind]：repo/chat/page/mailbox/account
 ```
 
 | transport | 清单 | 插件拿到的客户端 | 写入 |
@@ -76,6 +76,10 @@ resource.kind: 'repository' | 'chat' | 'page' | 'mailbox'   // 工具参数名 =
 - 检查失败的原因不回显粘贴的原文（它可能带分享令牌或查询参数），只写“访问不到这个…：链接或 ID 不对，或这个连接没有权限”，或插件给出的可读原因。
 - 保存授权（`setGrant`）对列表里找不到、且这个助手还没有授权的 id 再调一次 `checkResource`，只有解析结果的 id 与它完全相同才授权；所以存下的永远是规范 id，粘贴的链接本身不会进授权表，新加入的资源在检查之后被撤走访问时保存会被拒（已授权的不重复检查，读取时仍以服务的实际答复为准）。一个 id 被拒不会中断其余检查，报错一次列出所有打不开的 id；只有登录失效（`needs_reauth`）会立即停止。同一个连接器同一时间只有一次保存在检查，第二次返回 409“上一次保存正在检查”。没有实现 `checkResource` 的插件行为不变（检查接口返回“只能从列表里选择”，409）。
 - 飞书：`https://*.feishu.cn/docx/<27 位 id>` 链接、`page:<id>` 或裸 id 用 `GET /docx/v1/documents/:id` 证明能读，得到 `page:<id>`；`oc_…` 或 `chat:oc_…` 用 `GET /im/v1/chats/:id` 证明机器人在群里，得到 `chat:oc_…`。其他域名（包括 `acme.feishu.cn.evil.com` 这类仿冒域名）、带用户名或密码的链接、`http:`、知识库（`/wiki/`）链接和格式不对的 id 不发请求，直接是 `undefined`；国际版 Lark（`larksuite.com`）的链接还不认；不存在是 `undefined`；被拒时说明要“添加文档应用”或把机器人拉进群。
+
+## 账号类资源（2026-10-23，R2-18）
+
+会议、日程、通讯录属于连接的账号整体，不属于某个群、页面或邮箱文件夹。资源种类多了 `account`，工具参数名也是 `account`；它和其他种类同一套规则：多类资源的插件里写成 `account:<id>`，授权只接受这个前缀，账号类工具也只接受 `account:` 开头的 id（授权了 `mailbox:me` 不能拿来读会议）。企微 CLI 把账号数据分成三项，在列表里与群、文档、邮箱并列，按助手分别勾选：`account:meetings`（我的会议，含纪要与待办）、`account:calendar`（我的日程）、`account:contacts`（通讯录，按姓名查人）。框架只按 `account:` 前缀匹配种类，所以每个账号类工具在调用程序之前自己核对授权的是不是它那一项（不是就给出可读的“没有授权”），授权了日程不能读会议或通讯录。合同本身只加了一个枚举值和参数名，授权存储与检查逻辑不变。
 
 ## C1–C4 各用哪些
 

@@ -62,14 +62,18 @@ export interface LocalProcessAuth extends AuthBase {
   kind: 'local_process';
 }
 
-/** What a Bot is granted. The tool argument that names it is RESOURCE_PARAMETERS[kind]. */
-export type ConnectorResourceKind = 'repository' | 'chat' | 'page' | 'mailbox';
+/**
+ * What a Bot is granted. The tool argument that names it is RESOURCE_PARAMETERS[kind]. `account` is data that
+ * belongs to the connected account as a whole (meetings, calendar, contacts), granted as one item such as `account:me`.
+ */
+export type ConnectorResourceKind = 'repository' | 'chat' | 'page' | 'mailbox' | 'account';
 
 export const RESOURCE_PARAMETERS: Readonly<Record<ConnectorResourceKind, string>> = {
   repository: 'repo',
   chat: 'chat',
   page: 'page',
   mailbox: 'mailbox',
+  account: 'account',
 };
 
 interface ManifestBase {
