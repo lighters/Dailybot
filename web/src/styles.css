@@ -942,8 +942,6 @@ button:hover:not(:disabled){background-color:var(--surface-2)}
 .jump-latest{box-shadow:0 4px 14px #0000001a}
 .task-artifact-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}
 .task-artifact-actions .task-artifact-link{margin-top:0}
-.task-artifact-record{margin-left:auto;font-size:12px;color:var(--text-3);text-decoration:none}
-.task-artifact-record:hover{color:var(--text-2);text-decoration:underline}
 .deliverable-download-note{margin:8px 0 0;font-size:12px;color:var(--text-3)}
 .task-artifact-copy{
   border:1px solid var(--line);
@@ -954,8 +952,8 @@ button:hover:not(:disabled){background-color:var(--surface-2)}
   font-size:var(--font-caption);
 }
 .task-artifact-copy:hover{background:var(--accent-soft)}
-.deliverable-saved{padding:7px 10px;color:var(--text-2);font-size:var(--font-caption)}
-.deliverable-saved::before{content:"✓ "}
+.task-artifact-copy.primary{border-color:var(--accent);background:var(--accent);color:var(--on-accent)}
+.task-artifact-copy.primary:hover{background:var(--accent-strong);border-color:var(--accent-strong)}
 @media(max-width:800px){
   .task-artifact-copy{min-height:36px}
 }
@@ -1002,14 +1000,20 @@ details.task-steps-timeline[open]>.task-steps-summary{margin-bottom:4px}
 .deliverable-card{margin-top:10px;max-width:min(100%,520px);padding:10px 12px;border:1px solid var(--accent-line)}
 .deliverable-card{border-radius:var(--radius-m)}
 .deliverable-card{background:var(--accent-soft)}
-.deliverable-heading{display:flex;align-items:baseline;gap:8px;min-width:0;font-size:13px;color:var(--text)}
-.deliverable-heading strong{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
-.deliverable-kind{
-  flex-shrink:0;padding:1px 6px;border-radius:5px;background:var(--accent-soft);color:var(--accent-text);
-  font-size:var(--font-caption);
+/* Option 1 of c3-result-actions.html: status and 保存为成果 on the left, 复制 / 继续修改 / 更多 on the right. */
+.deliverable-foot{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.deliverable-status{color:var(--accent-text);font-size:var(--font-caption)}
+.deliverable-save{padding:7px 4px;color:var(--text-2);font-size:var(--font-caption)}
+.deliverable-save:hover{color:var(--text);text-decoration:underline}
+.deliverable-foot .task-artifact-actions{margin:0 0 0 auto}
+.deliverable-more .action-menu{left:auto;right:0;min-width:220px;transform-origin:bottom right}
+.deliverable-more .more-menu a{
+  display:flex;padding:7px 10px;border-radius:8px;font-size:13px;color:var(--text);text-decoration:none;white-space:nowrap;
 }
-.deliverable-size{flex-shrink:0;margin-left:auto;color:var(--text-2);font-size:var(--font-caption)}
-.deliverable-card .task-artifact-actions{margin-top:8px}
+.deliverable-more .more-menu a:hover{background:var(--surface-2)}
+.deliverable-more .more-menu button:disabled{color:var(--text-3);cursor:default;background:none}
+.deliverable-more .more-menu hr{width:100%;margin:4px 0;border:0;border-top:1px solid var(--line)}
+.deliverable-more .more-menu .danger{color:var(--danger-text)}
 .composer-hint button{margin-left:6px;color:var(--warn-text);text-decoration:underline;text-underline-offset:2px;font-size:12px}
 .bot-status{position:absolute;right:6px;top:6px;width:7px;height:7px;border-radius:50%;border:1px solid var(--surface)}
 .bot-status.failed{background:var(--warn)}
@@ -1063,10 +1067,6 @@ details.task-steps-timeline[open]>.task-steps-summary{margin-bottom:4px}
   .attachment-chips button{min-height:32px}
 }
 .attachment-chips button:last-child{color:var(--warn-text)}
-.deliverable-version{
-  flex-shrink:0;padding:1px 6px;border-radius:5px;background:var(--surface-2);color:var(--accent-text);
-  font-size:var(--font-caption);
-}
 .revision-chip{
   display:flex;
   align-items:center;

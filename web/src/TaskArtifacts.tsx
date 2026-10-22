@@ -17,7 +17,7 @@ export async function copyText(clipboard: Pick<Clipboard, 'writeText'> | undefin
   }
 }
 
-export function CopyResultButton({ text }: { text: string }) {
+export function CopyResultButton({ text, idleLabel }: { text: string; idleLabel?: string }) {
   const [state, setState] = useState<CopyState>('idle');
   async function copy() {
     setState(await copyText(navigator.clipboard, text));
@@ -25,7 +25,7 @@ export function CopyResultButton({ text }: { text: string }) {
   }
   return (
     <button type="button" className="task-artifact-copy" onClick={() => void copy()} aria-live="polite">
-      {COPY_LABELS[state]}
+      {state === 'idle' && idleLabel ? idleLabel : COPY_LABELS[state]}
     </button>
   );
 }

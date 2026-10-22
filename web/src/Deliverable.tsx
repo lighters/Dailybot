@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { isLiveTask, type TaskRecord } from '../../src/contracts/domain';
 import { deliverableFileName, deliverableTitle, isDeliverable, type Deliverable } from '../../src/contracts/deliverable';
+import { useDismiss } from './popover';
 import { CopyResultButton } from './TaskArtifacts';
 
 // The page cannot see whether or where the browser saved the file, so the note only names it.
@@ -38,6 +39,10 @@ export function DeliverableCard(props: DeliverableCardProps) {
   const [downloaded, setDownloaded] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRoot = useRef<HTMLDivElement>(null);
+  const closeMenu = useCallback(() => setMenuOpen(false), []);
+  useDismiss(menuRoot, menuOpen, closeMenu);
   const response = task.response;
   // A saved-plan confirmation already has its plan receipt; it is not a result to hand over.
   if (!resultCandidate(task) || !response) return null;
@@ -81,46 +86,80 @@ export function DeliverableCard(props: DeliverableCardProps) {
       setError('文档下载未能开始，请重试或下载 Markdown。');
     }
   }
+  const kind = deliverable?.excluded === false ? '成果' : '成果候选';
+  const version = deliverable && deliverable.version > 1 ? ` · 第 ${deliverable.version} 版` : '';
+  function choose(action: () => void) {
+    setMenuOpen(false);
+    action();
+  }
   return (
     <div className="deliverable-card">
-      <div className="deliverable-heading">
-        <span className="deliverable-kind">{deliverable?.excluded === false ? '成果' : '成果候选'}</span>
+      <div className="deliverable-foot">
         {/* The reply above opens with the same title, so the strip under it does not repeat it on screen. */}
         <strong className="visually-hidden">{title}</strong>
-        {deliverable && deliverable.version > 1 && <span className="deliverable-version">第 {deliverable.version} 版</span>}
-        <span className="deliverable-size">{response.length} 字</span>
-      </div>
-      <div className="task-artifact-actions">
-        <CopyResultButton text={response} />
-        <a className="task-artifact-link" href={`${taskPath}/artifact`} download={fileName} onClick={() => setDownloaded(fileName)}>
-          下载 Markdown <span aria-hidden="true">↓</span>
-        </a>
-        <button type="button" className="task-artifact-copy" onClick={() => void downloadHtml()}>下载文档 HTML</button>
-        {deliverable && onReview && (
-          <button type="button" className="task-artifact-copy" onClick={() => onReview(deliverable)}>预览与版本</button>
-        )}
-        {deliverable && onRevise && (
-          <button type="button" className="task-artifact-copy" onClick={() => onRevise(deliverable)}>继续修改</button>
-        )}
-        {savedToLibrary ? (
-          <span className="deliverable-saved">已存入资料</span>
-        ) : deliverable && onSaveToLibrary && (
-          <button type="button" className="task-artifact-copy" onClick={() => onSaveToLibrary(task)}>存入资料</button>
-        )}
-        {onSchedule && (
-          <button type="button" className="task-artifact-copy" onClick={() => onSchedule(task)}>按此方式定时做</button>
-        )}
+        <span className="deliverable-status">{kind}{version} · {response.length} 字</span>
         {onSave && deliverable?.excluded !== false && (
-          <button type="button" className="task-artifact-record" disabled={busy} onClick={() => void setSaved(true)}>
+          <button type="button" className="deliverable-save" disabled={busy} onClick={() => void setSaved(true)}>
             {busy ? '正在保存…' : '保存为成果'}
           </button>
         )}
-        {onSave && (
-          <button type="button" className="task-artifact-record" disabled={busy} onClick={() => void setSaved(false)}>
-            {busy ? '正在移除…' : '取消成果'}
-          </button>
-        )}
-        <a className="task-artifact-record" href={`${taskPath}/record`} download>导出工作记录</a>
+        <div className="task-artifact-actions">
+          <CopyResultButton text={response} idleLabel="复制" />
+          {deliverable && onRevise && (
+            <button type="button" className="task-artifact-copy primary" onClick={() => onRevise(deliverable)}>继续修改</button>
+          )}
+          <div className="action-popover deliverable-more" ref={menuRoot}>
+            <button
+              type="button"
+              className="task-artifact-copy"
+              aria-haspopup="menu"
+              aria-expanded={menuOpen}
+              onClick={() => setMenuOpen(!menuOpen)}
+            >
+              更多 <span aria-hidden="true">⋯</span>
+            </button>
+            <div className="action-menu more-menu" role="menu" aria-label="成果的更多操作" hidden={!menuOpen}>
+              <a
+                role="menuitem"
+                href={`${taskPath}/artifact`}
+                download={fileName}
+                onClick={() => choose(() => setDownloaded(fileName))}
+              >
+                下载 Markdown
+              </a>
+              <button type="button" role="menuitem" onClick={() => choose(() => void downloadHtml())}>
+                下载文档（HTML，可打印成 PDF）
+              </button>
+              {savedToLibrary ? (
+                <button type="button" role="menuitem" disabled>已存入资料</button>
+              ) : deliverable && onSaveToLibrary && (
+                <button type="button" role="menuitem" onClick={() => choose(() => onSaveToLibrary(task))}>存入资料</button>
+              )}
+              {onSchedule && (
+                <button type="button" role="menuitem" onClick={() => choose(() => onSchedule(task))}>按此方式定时做</button>
+              )}
+              <hr />
+              {deliverable && onReview && (
+                <button type="button" role="menuitem" onClick={() => choose(() => onReview(deliverable))}>预览与版本</button>
+              )}
+              <a role="menuitem" href={`${taskPath}/record`} download onClick={() => setMenuOpen(false)}>导出工作记录</a>
+              {onSave && (
+                <>
+                  <hr />
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="danger"
+                    disabled={busy}
+                    onClick={() => choose(() => void setSaved(false))}
+                  >
+                    不算成果
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
+        </div>
       </div>
       {error && <p role="alert">{error}</p>}
       {downloaded && <p className="deliverable-download-note" role="status">{DOWNLOAD_STARTED(downloaded)}</p>}

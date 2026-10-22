@@ -39,7 +39,7 @@ const AUDIT = `(() => {
     rows.push({ cls, text: el.textContent.trim().slice(0, 24), px, fg, bg, ratio: rounded, pass: ratio >= (large ? 3 : 4.5) });
   }
   const small = rows.filter(r => r.px < 11);
-  const watched = /deliverable-size|step-duration|task-steps-last|failed-task|library-context/;
+  const watched = /deliverable-status|step-duration|task-steps-last|failed-task|library-context/;
   const samples = rows.filter(r => watched.test(r.cls));
   return { texts: rows.length, failing: rows.filter(r => !r.pass), under11: small.length, under11List: small, samples };
 })()`;

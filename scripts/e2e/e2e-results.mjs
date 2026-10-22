@@ -61,7 +61,8 @@ results.versions = list
   .map((d) => ({ title: d.title, version: d.version, previous: Boolean(d.previousId) }));
 await d.waitForTimeout(600);
 results.chipAfterSend = (await d.$('.revision-chip')) === null;
-results.cardsWithVersion = await d.$$eval('.deliverable-version', (els) => els.map((e) => e.textContent));
+results.cardsWithVersion = await d.$$eval('.deliverable-status', (els) =>
+  els.map((e) => e.textContent).filter((text) => text.includes('版')));
 await d.screenshot({ path: `${out}/results-revision-desktop-20261018.png` });
 // 4. Search in the panel.
 await d.click('.rail-results');

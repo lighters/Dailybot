@@ -19,10 +19,12 @@ await d.goto(base);
 await d.waitForSelector('.bot-item');
 await d.click('.rail-results');
 await d.click('.result-entry:has-text("项目晨报")');
-await d.waitForSelector('.deliverable-card button:has-text("存入资料")');
+await d.waitForSelector('.deliverable-card [aria-haspopup="menu"]');
 await d.screenshot({ path: `${out}/result-library-before-desktop-20261021.png` });
-await d.click('.deliverable-card button:has-text("存入资料")');
-await d.waitForSelector('.deliverable-saved');
+await d.click('.deliverable-card [aria-haspopup="menu"]');
+await d.click('.deliverable-card [role="menuitem"]:has-text("存入资料")');
+const SAVED = '.deliverable-card [role="menuitem"]:has-text("已存入资料")';
+await d.waitForSelector(SAVED, { state: 'attached' });
 results.cardActions = await d.$eval('.deliverable-card .task-artifact-actions', (e) => e.textContent);
 await d.screenshot({ path: `${out}/result-library-saved-desktop-20261021.png` });
 await d.click('.bot-heading');
@@ -43,13 +45,13 @@ await m.goto(base);
 await m.waitForSelector('.bot-item');
 await m.click('.mobile-menu');
 await m.click('.bot-item[aria-label^="打开 会议助手"]');
-await m.waitForSelector('.deliverable-saved');
+await m.waitForSelector(SAVED, { state: 'attached' });
 await m.$eval('.deliverable-card', (e) => e.scrollIntoView({ block: 'center' }));
 await m.waitForTimeout(300);
 await m.screenshot({ path: `${out}/result-library-saved-phone-20261021.png` });
 results.phone = {
   horizontalScroll: await m.evaluate(() => document.documentElement.scrollWidth > window.innerWidth),
-  savedFont: await m.$eval('.deliverable-saved', (e) => getComputedStyle(e).fontSize),
+  savedFont: await m.$eval(SAVED, (e) => getComputedStyle(e).fontSize),
   // Before any panel has opened, the chat's file input stays hidden (its style must not wait for the details chunk).
   fileInputWidth: await m.$eval('.library-file-input', (e) => e.getBoundingClientRect().width),
 };
