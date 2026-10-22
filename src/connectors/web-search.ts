@@ -1,6 +1,7 @@
 import { AppError, text } from '../contracts/domain.js';
 import { FileCredentials } from '../models/credentials.js';
 import { isRecord } from './framework/contract.js';
+import { PAGE_MAX_BYTES, PAGE_URL_CHARACTERS } from './web-fetch.js';
 import type { SearchHit, SearchProvider } from './search.js';
 
 export const SEARCH_CREDENTIALS_FILE = 'search-credentials.json';
@@ -9,8 +10,6 @@ const SEARCH_TIMEOUT_MS = 15_000;
 export const SEARCH_KEY_MAX = 300;
 const SNIPPET_MAX = 500;
 const TITLE_MAX = 200;
-// The same bound web_fetch accepts, so every hit can be read.
-const URL_MAX = 2000;
 /** One search spent when connecting, so a wrong key is caught on the form rather than in a chat. */
 const VERIFY_QUERY = 'Dailybot';
 
@@ -47,8 +46,6 @@ const DEEPSEEK_FETCH_URL = 'https://api.deepseek.com/v1/tools/fetch';
 const DEEPSEEK_QUERY_MAX = 128;
 // DeepSeek reads the page itself, which takes longer than a search.
 const PAGE_READ_TIMEOUT_MS = 30_000;
-// The same bound as a direct read; DeepSeek's answer is otherwise unbounded.
-const PAGE_ANSWER_MAX_BYTES = 2_000_000;
 const UNAVAILABLE = '未连接搜索服务';
 const OVERRIDDEN = '这台宿主用环境变量指定了搜索服务，设置里的密钥不会被使用';
 const REJECTED_KEY = '搜索服务拒绝了这个密钥（密钥无效或已过期）';
@@ -73,7 +70,7 @@ function plain(value: unknown, max: number): string {
 
 export function hit(title: unknown, url: unknown, snippet: unknown): SearchHit | undefined {
   const link = str(url);
-  if (!/^https?:\/\//u.test(link) || link.length > URL_MAX) return undefined;
+  if (!/^https?:\/\//u.test(link) || link.length > PAGE_URL_CHARACTERS) return undefined;
   return { title: plain(title, TITLE_MAX) || link, url: link, snippet: plain(snippet, SNIPPET_MAX) };
 }
 
@@ -230,7 +227,7 @@ export class WebSearchService implements SearchProvider {
       if (!contentType.toLowerCase().includes('application/json')) throw new AppError(FAILED, 502);
       let body: unknown;
       try {
-        body = JSON.parse(await readCapped(response, PAGE_ANSWER_MAX_BYTES));
+        body = JSON.parse(await readCapped(response, PAGE_MAX_BYTES));
       } catch {
         throw new AppError(FAILED, 502);
       }

@@ -169,6 +169,10 @@ export interface PublicPage {
 }
 
 /** The most page text handed to the model, however the page was read. */
+/** The longest address web_fetch accepts; search hits use the same bound so every hit can be read. */
+export const PAGE_URL_CHARACTERS = 2000;
+/** A page body read beyond this is refused, whether fetched directly or through a provider's answer. */
+export const PAGE_MAX_BYTES = 2_000_000;
 const PAGE_TEXT_MAX = 8000;
 // Statuses a site uses to turn away automated readers; another reader may still get the page.
 const REFUSED_STATUS: readonly number[] = [403, 406, 429, 451, 503];
@@ -208,7 +212,7 @@ export async function fetchPublicPage(
   url: string,
   options: FetchPageOptions = {}
 ): Promise<PublicPage> {
-  const maxBytes = options.maxBytes ?? 2_000_000;
+  const maxBytes = options.maxBytes ?? PAGE_MAX_BYTES;
   const maxRedirects = options.maxRedirects ?? 3;
   const lookupFn = options.lookup ?? dns.lookup;
   const signal = options.signal;
