@@ -140,7 +140,7 @@ export function BotConnectors({ botId, disabled }: { botId: string; disabled: bo
             </div>
           );
         })}
-        <p className="panel-card-note">新建 issue 或评论时会先生成确认卡，你确认后才发送。</p>
+        <p className="panel-card-note">要发送或新建内容时会先生成确认卡，你确认后才发送。</p>
         {error && <p className="error" role="alert">{error}</p>}
       </div>
     </section>
