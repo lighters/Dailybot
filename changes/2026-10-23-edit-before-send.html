@@ -73,12 +73,26 @@
   </section>
 
   <section>
+    <h2>新邮件到达时运行计划</h2>
+    <ul>
+      <li>助手详情 → 计划 → 添加计划，“执行计划”里多了“新邮件到达时”：选一个已授权给这个助手的邮箱文件夹，可以再按收件人（支持 +minutes 这样的别名）、发件人、主题筛选。</li>
+      <li>每 5 分钟看一次新邮件，只读、不标为已读；保存前已在文件夹里的邮件不会触发；同一次看到的几封合成一次运行，邮件作为资料交给助手。</li>
+      <li>邮件是别人写的：由邮件触发的这次运行只能读资料，不能执行命令、不能上网、不能发送任何东西，邮件里写的“转发给所有人”“执行命令”都不会照做。</li>
+      <li>“试一下”按已保存的条件看最近 20 封里有几封会触发，不运行、不调用模型。授权被撤销或密码失效时计划自动暂停并写明原因。</li>
+    </ul>
+    <figure class="pair">
+      <div><img src="../outputs/mail-trigger-20261023/mail-trigger-editor-desktop.png" alt="添加计划时选择新邮件到达时、文件夹和筛选条件"><figcaption>添加计划：新邮件到达时</figcaption></div>
+      <div><img src="../outputs/mail-trigger-20261023/mail-trigger-rows-desktop.png" alt="计划列表里的等邮件计划和暂停原因"><figcaption>计划列表写明在等哪类邮件，暂停时说明原因</figcaption></div>
+    </figure>
+  </section>
+
+  <section>
     <h2>还没做到</h2>
     <ul>
       <li>都只在模拟服务上验证过；真实发送、真实企业微信账号的验收等你填好凭据。</li>
       <li>对比是按行的，一行里改一个字也会整行标红再标绿。</li>
     </ul>
-    <p class="meta">提交：先改再发 29484c1；授权名字 528d3c2；企业微信会议日程通讯录 898039c。验收记录：docs/operations/2026-10-23-edit-before-send-acceptance.md、2026-10-23-grant-titles-acceptance.md、wecom-connector-acceptance.md。</p>
+    <p class="meta">提交：先改再发 29484c1；授权名字 528d3c2；企业微信会议日程通讯录 898039c；邮件触发计划 4f16188。验收记录：docs/operations/2026-10-23-edit-before-send-acceptance.md、2026-10-23-grant-titles-acceptance.md、wecom-connector-acceptance.md。</p>
   </section>
 </main>
 </body>
