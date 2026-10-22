@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { createElement } from 'react';
+import { createElement, createRef } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { BotActivity, BotDefinition } from '../src/contracts/domain';
 import { Header } from '../web/src/Header';
@@ -35,6 +35,7 @@ const rail = (bots: BotDefinition[], activity: Record<string, BotActivity>) => r
   bots, activity, unseen: {}, selected: 'main', open: false, showAll: false, now: NOW,
   status: { text: '模拟模式', tone: 'simulation' as const }, onSelect: noop, onCreate: noop, onOpenSettings: noop,
   resultsOpen: false, unreadResults: 0, onOpenResults: noop, onBotAction: async () => {},
+  expanded: false, onToggleExpanded() {}, searchRef: createRef<HTMLInputElement>(), mac: true,
 }));
 
 describe('header presence', () => {

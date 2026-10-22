@@ -21,7 +21,8 @@ import { ResultReview } from './ResultReview';
 import { InboxPanel } from './InboxPanel';
 import type { InboxItem, UpcomingPlan } from '../../src/contracts/inbox';
 import { linkNeedsWeb } from './capability-view';
-import { Sidebar } from './Sidebar';
+import { Sidebar, useRailExpanded } from './Sidebar';
+import { onMac, shortcutFor } from '../../src/contracts/shortcuts';
 import { ErrorBanner, isConnectionError } from './ErrorBanner';
 import { coalesced, eventsTouch, subscribeProductEvents } from './events';
 import { Icon } from './icons';
@@ -145,6 +146,10 @@ export function App() {
   const composerInput = useRef<HTMLTextAreaElement>(null);
   const messageRequest = useRef({ fingerprint: '', id: newRequestId() });
   const messagesBox = useRef<HTMLDivElement>(null);
+  const [railExpanded, setRailExpanded] = useRailExpanded();
+  const railExpandedNow = useRef(railExpanded);
+  railExpandedNow.current = railExpanded;
+  const railSearch = useRef<HTMLInputElement>(null);
   // Follow new content only while the reader is at the bottom, so reading history is not interrupted.
   const following = useRef(true);
   const [showJump, setShowJump] = useState(false);
@@ -743,17 +748,38 @@ export function App() {
     return () => window.removeEventListener('keydown', escape);
   }, []);
   useEffect(() => {
-    // ⌘F / Ctrl+F finds in the open chat instead of the page; the find bar handles Escape itself.
-    const openFind = (event: KeyboardEvent) => {
-      if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== 'f' || event.isComposing) return;
+    // Design.md 快捷键; the Mac client's menu replays the same key presses (src/contracts/shortcuts.ts).
+    const mac = onMac();
+    const onShortcut = (event: KeyboardEvent) => {
+      const action = shortcutFor(event, mac);
+      // An open dialog keeps the keyboard; the page behind it is inert.
+      if (!action || document.querySelector('[aria-modal="true"]')) return;
       // Without a chat on screen there is nothing to search; leave the browser's own find alone.
-      if (!messagesBox.current?.isConnected) return;
+      if (action === 'find-in-chat' && !messagesBox.current?.isConnected) return;
       event.preventDefault();
-      setFinding(true);
+      const phone = window.innerWidth <= MOBILE_MAX_WIDTH;
+      if (action === 'find-in-chat') {
+        // The find bar handles Escape itself.
+        setFinding(true);
+      } else if (action === 'toggle-sidebar') {
+        if (phone) setMobileNav(open => !open);
+        else setRailExpanded(!railExpandedNow.current);
+      } else if (action === 'search-assistants') {
+        // The search shows where names do: the expanded rail, or the phone drawer.
+        if (phone) setMobileNav(true);
+        else setRailExpanded(true);
+        requestAnimationFrame(() => railSearch.current?.focus());
+      } else if (action === 'new-assistant') {
+        setMobileNav(false);
+        setCreating(true);
+      } else {
+        setMobileNav(false);
+        openSettings('general');
+      }
     };
-    window.addEventListener('keydown', openFind);
-    return () => window.removeEventListener('keydown', openFind);
-  }, []);
+    window.addEventListener('keydown', onShortcut);
+    return () => window.removeEventListener('keydown', onShortcut);
+  }, [setRailExpanded]);
   useEffect(() => {
     const follow = () => {
       // A clicked system notification opens its chat; the hash is cleared so the next click changes it again.
@@ -827,6 +853,10 @@ export function App() {
       unreadResults={unseenTotal}
       onOpenResults={() => { setMobileNav(false); togglePanel('results'); }}
       onBotAction={botAction}
+      expanded={railExpanded}
+      onToggleExpanded={() => setRailExpanded(!railExpanded)}
+      searchRef={railSearch}
+      mac={onMac()}
     />
     <main className="workspace">
     <Header

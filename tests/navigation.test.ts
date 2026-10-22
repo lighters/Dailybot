@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { createElement } from 'react';
+import { createElement, createRef } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { BotDefinition } from '../src/contracts/domain';
 import { PANEL_SECTIONS } from '../web/src/panel';
@@ -19,7 +19,8 @@ const text = (button: string) => button.replace(/<[^>]+>/gu, '').trim();
 const rail = (extra: object = {}) => renderToStaticMarkup(createElement(Sidebar, {
   bots: [bot], activity: {}, unseen: {}, selected: 'main', open: false, showAll: false,
   status: { text: '模拟模式', tone: 'simulation' as const }, onSelect: noop, onCreate: noop, onOpenSettings: noop,
-  resultsOpen: false, unreadResults: 0, onOpenResults: noop, onBotAction: async () => {}, ...extra,
+  resultsOpen: false, unreadResults: 0, onOpenResults: noop, onBotAction: async () => {},
+  expanded: false, onToggleExpanded() {}, searchRef: createRef<HTMLInputElement>(), mac: true, ...extra,
 }));
 const page = (extra: object = {}) =>
   renderToStaticMarkup(createElement(BotDetails, { bot, tasks: [], onCancelTask: noop, ...extra }));

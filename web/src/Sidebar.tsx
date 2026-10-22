@@ -1,6 +1,9 @@
-import { Fragment, useCallback, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react';
+import {
+  Fragment, useCallback, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent, type RefObject,
+} from 'react';
 import { createPortal } from 'react-dom';
 import type { BotActivity, BotDefinition } from '../../src/contracts/domain';
+import { shortcutKeys, type ShortcutAction } from '../../src/contracts/shortcuts';
 import { AccountMenu } from './AccountMenu';
 import { botStatus, matchingBots, sidebarNames, type RailAction } from './bot-list';
 import { Avatar } from './ChatMessages';
@@ -31,6 +34,13 @@ type SidebarProps = {
   onOpenResults: () => void;
   /** Pin, hide, archive (asked first) or restore; shared with 编辑助手, which reports its own failure. */
   onBotAction: (bot: BotDefinition, action: Exclude<RailAction, 'copy-link'>) => void;
+  /** The desktop rail shows names; owned by the app so ⌘B can toggle it too (useRailExpanded). */
+  expanded: boolean;
+  onToggleExpanded: () => void;
+  /** ⌘K focuses the search. */
+  searchRef: RefObject<HTMLInputElement | null>;
+  /** Shortcut hints read ⌘ on a Mac and Ctrl elsewhere. */
+  mac: boolean;
 };
 
 // Held this long, a touch opens the menu, as a right-click does with a mouse.
@@ -56,6 +66,16 @@ function storeExpanded(expanded: boolean) {
   } catch {
     // Not remembered; the rail still toggles for this visit.
   }
+}
+
+/** Whether the desktop rail shows names, remembered per browser; the rail's button and ⌘B both toggle it. */
+export function useRailExpanded(): [boolean, (expanded: boolean) => void] {
+  const [expanded, setExpanded] = useState(storedExpanded);
+  const change = useCallback((next: boolean) => {
+    setExpanded(next);
+    storeExpanded(next);
+  }, []);
+  return [expanded, change];
 }
 
 // Main assistant first, then pinned Bots; hidden and archived ones only when asked for.
@@ -166,10 +186,9 @@ function RailBot({ bot, name, activity, unread, selected, now, menuOpen, onSelec
 }
 
 export function Sidebar(props: SidebarProps) {
-  const { bots, activity, unseen, selected, showAll } = props;
+  const { bots, activity, unseen, selected, showAll, expanded } = props;
   const names = sidebarNames(bots);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [expanded, setExpanded] = useState(storedExpanded);
   const [query, setQuery] = useState('');
   const [menu, setMenu] = useState<{ botId: string; point: MenuPoint }>();
   const menuBot = menu && bots.find(bot => bot.botId === menu.botId);
@@ -192,18 +211,17 @@ export function Sidebar(props: SidebarProps) {
   // The phone drawer is as wide as the expanded rail, so its actions are named like the assistants above them.
   const labelled = expanded || props.open;
   const shown = matchingBots(visibleBots(bots, showAll), names, searchable ? query : '');
-  const toggle = () => {
-    setExpanded(!expanded);
-    storeExpanded(!expanded);
-  };
+  const keys = (action: ShortcutAction) => shortcutKeys(action, props.mac);
   return (
     <nav className={`sidebar ${props.open ? 'open' : ''} ${expanded ? 'expanded' : ''}`} aria-label="Bot 列表">
       {searchable && (
         <input
+          ref={props.searchRef}
           className="rail-search"
           type="search"
           placeholder="搜索助手"
           aria-label="搜索助手"
+          aria-keyshortcuts={keys('search-assistants').aria}
           value={query}
           onChange={event => setQuery(event.target.value)}
         />
@@ -228,7 +246,13 @@ export function Sidebar(props: SidebarProps) {
           </Fragment>
         ))}
       </div>
-      <button className="rail-button new-bot" title="新建助手" aria-label="新建助手" onClick={props.onCreate}>
+      <button
+        className="rail-button new-bot"
+        title={`新建助手（${keys('new-assistant').hint}）`}
+        aria-label="新建助手"
+        aria-keyshortcuts={keys('new-assistant').aria}
+        onClick={props.onCreate}
+      >
         <Icon name="plus"/>{labelled && <span className="rail-label">新建助手</span>}
       </button>
       <button
@@ -243,10 +267,11 @@ export function Sidebar(props: SidebarProps) {
       </button>
       <button
         className="rail-button rail-toggle"
-        title={expanded ? '收起助手列表' : '展开助手列表，显示完整名称'}
+        title={`${expanded ? '收起助手列表' : '展开助手列表，显示完整名称'}（${keys('toggle-sidebar').hint}）`}
         aria-label={expanded ? '收起助手列表' : '展开助手列表'}
+        aria-keyshortcuts={keys('toggle-sidebar').aria}
         aria-pressed={expanded}
-        onClick={toggle}
+        onClick={props.onToggleExpanded}
       >
         <Icon name="panel"/>{expanded && <span className="rail-label">收起</span>}
       </button>

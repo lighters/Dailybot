@@ -1,0 +1,135 @@
+import { createRequire } from 'node:module';
+import { writeFileSync } from 'node:fs';
+// playwright-core is not a project dependency: point DAILYBOT_E2E_PLAYWRIGHT at an installed copy (see README.md).
+const { chromium } = createRequire(import.meta.url)(process.env.DAILYBOT_E2E_PLAYWRIGHT ?? 'playwright-core');
+
+// Design.md 快捷键 in the page: ⌘B toggles the rail (the drawer on a phone), ⌘K opens it and focuses its search,
+// ⌘N opens 新建助手, ⌘F the chat's find bar, ⌘, settings. Nothing fires while an input method composes or a
+// dialog is open, and Ctrl+B is left to text fields on a Mac. Headless Chromium hands ⌘N and ⌘, to the page;
+// a desktop Chrome or Safari keeps them (Design.md). Usage: node e2e-shortcuts.mjs <out dir>; exits 1 on a failure.
+const out = process.argv[2];
+const base = process.env.DAILYBOT_E2E_BASE ?? 'http://127.0.0.1:4391';
+const browser = await chromium.launch({ executablePath: process.env.DAILYBOT_E2E_CHROME });
+const results = {};
+const failures = [];
+const check = (rule, ok, detail) => {
+  results[rule] = detail;
+  if (!ok) failures.push(rule);
+};
+// The page decides Mac or not from the user agent; pin it so the run does not depend on the machine.
+const MAC_AGENT = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140 Safari/537.36';
+const SETTLE_MS = 400;
+
+async function open(viewport, colorScheme) {
+  const context = await browser.newContext({ viewport, colorScheme, deviceScaleFactor: 1, userAgent: MAC_AGENT });
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', error => errors.push(String(error)));
+  await page.addInitScript(() => {
+    if (!sessionStorage.getItem('e2e-started')) {
+      localStorage.setItem('dailybot.onboarding.completed', 'true');
+      localStorage.removeItem('dailybot.rail');
+      sessionStorage.setItem('e2e-started', '1');
+    }
+  });
+  await page.goto(base);
+  await page.locator('.bot-item').first().waitFor();
+  return { context, page, errors };
+}
+const expanded = page => page.locator('nav.sidebar').evaluate(nav => nav.classList.contains('expanded'));
+const drawerOpen = page => page.locator('nav.sidebar').evaluate(nav => nav.classList.contains('open'));
+const overflow = page => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+// What an input method sends while composing: the page must leave these alone.
+const composing = (page, init) => page.evaluate(({ keyCode, ...event }) => {
+  const press = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, metaKey: true, ...event });
+  // keyCode is not part of KeyboardEventInit; an input method's 229 is set on the event itself.
+  if (keyCode !== undefined) Object.defineProperty(press, 'keyCode', { get: () => keyCode });
+  window.dispatchEvent(press);
+}, init);
+
+for (const [name, viewport, scheme] of [
+  ['desktop', { width: 1280, height: 720 }, 'light'],
+  ['wide', { width: 1920, height: 1080 }, 'light'],
+  ['desktop-dark', { width: 1280, height: 720 }, 'dark'],
+]) {
+  const { context, page, errors } = await open(viewport, scheme);
+  await page.locator('#chat-composer').click();
+  const before = await expanded(page);
+  await page.keyboard.press('Meta+B');
+  const afterB = await expanded(page);
+  const remembered = await page.evaluate(() => localStorage.getItem('dailybot.rail'));
+  const composerKept = await page.locator('#chat-composer').inputValue();
+  await page.waitForTimeout(SETTLE_MS);
+  await page.screenshot({ path: `${out}/shortcuts-rail-${name}.png` });
+  await page.keyboard.press('Meta+B');
+  check(`${name}-cmd-b`, !before && afterB && remembered === 'expanded' && !(await expanded(page)) && composerKept === '',
+    { before, afterB, remembered, afterSecond: await expanded(page), composerKept });
+
+  await composing(page, { key: 'b', isComposing: true });
+  await composing(page, { key: 'b', keyCode: 229 });
+  await page.keyboard.press('Control+B');
+  check(`${name}-ime-and-ctrl`, !(await expanded(page)), { expanded: await expanded(page) });
+
+  await page.keyboard.press('Meta+K');
+  await page.waitForFunction(() => document.activeElement?.classList.contains('rail-search'));
+  check(`${name}-cmd-k`, await expanded(page), { expanded: await expanded(page) });
+  await page.screenshot({ path: `${out}/shortcuts-search-${name}.png` });
+  await page.keyboard.press('Meta+B');
+
+  await page.keyboard.press('Meta+N');
+  const create = page.locator('[aria-modal="true"][aria-labelledby="create-title"]');
+  await create.waitFor();
+  await page.keyboard.press('Meta+B');
+  const ignoredUnderDialog = !(await expanded(page));
+  await page.keyboard.press('Escape');
+  await create.waitFor({ state: 'detached' });
+  check(`${name}-cmd-n`, ignoredUnderDialog, { ignoredUnderDialog });
+
+  await page.keyboard.press('Meta+F');
+  const find = page.locator('.chat-find');
+  await find.waitFor();
+  const findFocused = await page.evaluate(() => document.activeElement?.getAttribute('aria-label') === '查找内容');
+  await page.keyboard.press('Escape');
+  check(`${name}-cmd-f`, findFocused, { findFocused });
+
+  await page.keyboard.press('Meta+,');
+  await page.locator('.settings-dialog').waitFor();
+  const hash = await page.evaluate(() => location.hash);
+  await page.keyboard.press('Escape');
+  await page.locator('.settings-dialog').waitFor({ state: 'detached' });
+  check(`${name}-cmd-comma`, hash === '#settings/general', { hash });
+
+  const hints = await page.evaluate(() => ({
+    toggle: document.querySelector('.rail-toggle')?.getAttribute('aria-keyshortcuts'),
+    create: document.querySelector('.new-bot')?.getAttribute('aria-keyshortcuts'),
+  }));
+  check(`${name}-hints`, hints.toggle === 'Meta+B' && hints.create === 'Meta+N', hints);
+  const scroll = await overflow(page);
+  check(`${name}-page`, scroll <= 0 && !errors.length, { overflow: scroll, errors });
+  await context.close();
+}
+
+for (const [name, scheme] of [['phone', 'light'], ['phone-dark', 'dark']]) {
+  const { context, page, errors } = await open({ width: 375, height: 812 }, scheme);
+  await page.keyboard.press('Meta+B');
+  const opened = await drawerOpen(page);
+  // The drawer slides in; the picture waits for it to settle.
+  await page.waitForTimeout(SETTLE_MS);
+  await page.screenshot({ path: `${out}/shortcuts-drawer-${name}.png` });
+  await page.keyboard.press('Meta+B');
+  const closed = !(await drawerOpen(page));
+  await page.keyboard.press('Meta+K');
+  await page.waitForFunction(() => document.activeElement?.classList.contains('rail-search'));
+  const searchInDrawer = await drawerOpen(page);
+  await page.waitForTimeout(SETTLE_MS);
+  await page.screenshot({ path: `${out}/shortcuts-search-${name}.png` });
+  const scroll = await overflow(page);
+  check(`${name}-drawer`, opened && closed && searchInDrawer && scroll <= 0 && !errors.length,
+    { opened, closed, searchInDrawer, overflow: scroll, errors });
+  await context.close();
+}
+
+await browser.close();
+writeFileSync(`${out}/shortcuts-e2e.json`, `${JSON.stringify({ results, failures }, null, 2)}\n`);
+console.log(JSON.stringify({ results, failures }));
+if (failures.length) process.exit(1);
