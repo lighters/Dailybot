@@ -6,6 +6,7 @@ import { existsSync } from 'node:fs';
 import { basename, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Application } from '../app/bootstrap.js';
+import { registerGroupRoutes } from './group-routes.js';
 import { AppError, type CreateBotInput, type BotDefinition, type TaskRecord } from '../contracts/domain.js';
 import { templates } from '../bots/templates.js';
 import { DeviceAccess, type DeviceOptions } from '../devices/access.js';
@@ -139,7 +140,7 @@ function presentTask(task: TaskRecord): TaskRecord {
 function presentChatTask(task: TaskRecord): TaskRecord {
   const {
     sourceContext: _s, summarySnapshot: _m, routineContext: _r, delegationContext: _d, memoryContext: _c, previousRun: _p,
-    skillSnapshot: _k, ...rest
+    skillSnapshot: _k, groupTranscript: _g, ...rest
   } = presentTask(task);
   return {
     ...rest,
@@ -361,7 +362,8 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
     const messages = hasMore ? paged.slice(paged.length - limit) : paged;
 
     const messageTaskIds = new Set(messages.flatMap(m => (m.taskId ? [m.taskId] : [])));
-    const activeTasks = app.tasks.active().filter(t => t.botId === botId);
+    // A group message is the host's task too, but it lives in the group's conversation.
+    const activeTasks = app.tasks.active().filter(t => t.botId === botId && !t.groupId);
     const activeTaskIds = new Set(activeTasks.map(t => t.taskId));
     const tasks = [...activeTasks];
     for (const taskId of messageTaskIds) {
@@ -375,7 +377,9 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
       }
     }
     const delegatedTasks = tasks.flatMap(t => app.tasks.children(t.taskId));
-    const proposals = app.proposals.listForBot(botId);
+    // Cards the host made in a group are shown in that group.
+    const proposals = app.proposals.listForBot(botId)
+      .filter(proposal => !app.store.get<TaskRecord>('task', proposal.taskId)?.groupId);
     const questions = app.questions.listForBot(botId);
     const commands = app.computer.commands.listForTasks([...tasks, ...delegatedTasks].map(t => t.taskId));
     return {
@@ -389,6 +393,7 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
       hasMore,
     };
   });
+  registerGroupRoutes(server, app, { task: presentTask, chatTask: presentChatTask });
   server.post<{ Params: { id: string }; Body: { requestId: string } }>(
     '/api/proposals/:id/confirm',
     {

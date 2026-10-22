@@ -217,8 +217,8 @@ export async function openApplication(options: AppOptions) {
       activeDeltas: () => pi.activeDeltas(),
       cancelTask: (id: string) => dispatcher.cancel(id),
       // The recall already saved the cancellation intent; the dispatcher stops the run and settles it.
-      recallMessage: async (botId: string, messageId: string) => {
-        const result = tasks.recall(botId, messageId);
+      recallMessage: async (botId: string, messageId: string, conversation = botId) => {
+        const result = tasks.recall(botId, messageId, conversation);
         if (result.cancel && result.task) await dispatcher.cancel(result.task.taskId);
         // Each stop is already saved; one that throws must not keep the others running until a restart.
         await Promise.allSettled(result.alsoStop.map(taskId => dispatcher.cancel(taskId)));

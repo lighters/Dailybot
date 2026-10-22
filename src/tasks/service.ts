@@ -568,16 +568,18 @@ export class TaskService {
    * Recalls a message the user typed. The recall and, for a task still in progress, its cancellation intent are
    * saved together; the caller then lets the dispatcher stop the run. Nothing the task already did is undone.
    */
-  recall(botId: string, messageId: string): { message: ChatMessage; task?: TaskRecord; cancel: boolean; alsoStop: string[] } {
+  recall(
+    botId: string, messageId: string, conversation = botId,
+  ): { message: ChatMessage; task?: TaskRecord; cancel: boolean; alsoStop: string[] } {
     return this.store.transaction(() => {
       const message = this.store.messageById(messageId);
-      if (!message || message.botId !== botId) throw new AppError('消息不存在', 404);
+      if (!message || message.botId !== conversation) throw new AppError('消息不存在', 404);
       if (this.bots.get(botId).status !== 'active') throw new AppError('Bot 已归档，不能撤回消息', 409);
       const task = message.taskId ? this.get(message.taskId) : undefined;
-      if (message.role !== 'user' || (task && (task.origin ?? 'chat') !== 'chat')) {
+      if (message.role !== 'user' || (task && !['chat', 'group'].includes(task.origin ?? 'chat'))) {
         throw new AppError('只能撤回你自己发出的消息', 409);
       }
-      const recalledAt = this.store.recallMessage(messageId, botId, task?.taskId, new Date().toISOString());
+      const recalledAt = this.store.recallMessage(messageId, conversation, task?.taskId, new Date().toISOString());
       const cancel = Boolean(task && ['queued', 'running'].includes(task.status));
       const recalledIds = new Set([messageId]);
       const alsoStop: string[] = [];
@@ -588,7 +590,7 @@ export class TaskService {
         const derivedTasks = this.derivedTasks(task);
         for (const derived of derivedTasks) {
           if (['queued', 'running'].includes(derived.status)) alsoStop.push(derived.taskId);
-          this.recallUserMessages(botId, derived.taskId, recalledAt, recalledIds);
+          this.recallUserMessages(conversation, derived.taskId, recalledAt, recalledIds);
           this.recallTask(derived, recalledAt, recalledIds);
         }
         // Each assistant the request was handed to holds the user's words as its own first message.
