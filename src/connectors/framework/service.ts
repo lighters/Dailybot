@@ -12,6 +12,7 @@ import {
   resourceWritable,
   type AppCredentialsAuth,
   type ConnectorAccount,
+  type ConnectorImap,
   type ConnectorManifest,
   type AnyConnectorPlugin,
   type ConnectorPlugin,
@@ -44,6 +45,7 @@ const MAX_PORT = 65_535;
 const HOST = /^[A-Za-z0-9.:-]+$/u;
 const DEFAULT_PATH = '/usr/bin:/bin:/usr/sbin:/sbin';
 const NO_WRITE_TOOL = '这个连接器没有该写入操作';
+const NO_MAIL_EVENTS = '这个连接器不能按新邮件触发计划';
 const STALE_GRANT = '授权已在别处修改，请刷新后再改';
 
 const sameSet = (a: readonly string[], b: readonly string[]) => {
@@ -516,9 +518,9 @@ export class ConnectorService {
     };
   }
 
-  private bindImap(plugin: ImapConnectorPlugin, credentials: Credentials, signal?: AbortSignal): ConnectorConnection {
+  private imapTarget(plugin: ImapConnectorPlugin, credentials: Credentials, signal?: AbortSignal) {
     const { hostField, portField, userField } = plugin.manifest.imap;
-    const target = {
+    return {
       host: credentials.settings[hostField] ?? '',
       port: Number(credentials.settings[portField]),
       user: credentials.settings[userField] ?? '',
@@ -526,6 +528,10 @@ export class ConnectorService {
       connect: this.options.connectSocket ?? connectTls,
       signal,
     };
+  }
+
+  private bindImap(plugin: ImapConnectorPlugin, credentials: Credentials, signal?: AbortSignal): ConnectorConnection {
+    const target = this.imapTarget(plugin, credentials, signal);
     const noWrite = () => Promise.reject(new AppError(NO_WRITE_TOOL, 409));
     return {
       // The plugin cannot see the form; the account is the mailbox typed there, so a different one drops old grants.
@@ -601,6 +607,27 @@ export class ConnectorService {
     if (!exchanged.token || !Number.isFinite(lifetime) || lifetime <= 0) throw connectorFailure('unavailable');
     this.appTokens.set(id, { token: exchanged.token, expiresAt: this.now() + lifetime * 1000 });
     return exchanged.token;
+  }
+
+  /**
+   * One read-only mail session for a plan trigger; `account` is the mailbox typed in the form, so an event id names
+   * which mailbox it came from. A refused login marks the connection for re-entry, like a tool call.
+   */
+  async mailSession<T>(
+    id: string,
+    use: (mail: NonNullable<ImapConnectorPlugin['mail']>, imap: ConnectorImap, account: string) => Promise<T>,
+    signal?: AbortSignal
+  ): Promise<{ account: string; result: T }> {
+    const plugin = this.plugin(id);
+    const mail = plugin.transport === 'imap' ? plugin.mail : undefined;
+    if (plugin.transport !== 'imap' || !mail) throw new AppError(NO_MAIL_EVENTS, 409);
+    const target = this.imapTarget(plugin, await this.saved(plugin), signal);
+    try {
+      return { account: target.user, result: await withImapSession(target, imap => use(mail, imap, target.user)) };
+    } catch (error) {
+      if (error instanceof ConnectorError && error.kind === 'needs_reauth') this.markNeedsReauth(id);
+      throw error;
+    }
   }
 
   /** Run one read tool against a granted resource; `signal` cancels a process or IMAP call. */

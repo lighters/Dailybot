@@ -19,6 +19,8 @@ import { SEARCH_DAILY_MAX } from '../contracts/search.js';
 import { SEARCH_KEY_MAX } from '../connectors/web-search.js';
 import { RESOURCE_INPUT_CHARACTERS } from '../connectors/framework/contract.js';
 import { MAX_GRANTED_RESOURCES } from '../connectors/framework/service.js';
+import { MAIL_MAILBOX_CHARACTERS } from '../connectors/plugins/imap/read-tools.js';
+import { MAIL_TRIGGER_FILTER_CHARACTERS, MAIL_TRIGGER_SOURCE } from '../routines/mail-trigger.js';
 import { permissionOverview } from '../bots/permissions.js';
 import { hostname } from 'node:os';
 import { readComputerSettings, updateComputerSettings } from '../computer/settings.js';
@@ -118,6 +120,13 @@ const ACK_SCHEMA = {
 };
 type AckBody = { ids: string[]; result: 'sent' | 'failed'; reason?: FailureReason };
 const ROUTINE_UNTIL_SCHEMA = { type: 'string', minLength: 10, maxLength: 10 };
+const mailFilter = { type: 'string', maxLength: MAIL_TRIGGER_FILTER_CHARACTERS };
+const mailTriggerSchema = {
+  type: 'object', additionalProperties: false, required: ['source', 'mailbox'], properties: {
+    source: { type: 'string', enum: [MAIL_TRIGGER_SOURCE] }, mailbox: { type: 'string', minLength: 1, maxLength: MAIL_MAILBOX_CHARACTERS },
+    to: mailFilter, from: mailFilter, subject: mailFilter,
+  },
+};
 const routineSourceSchema = {
   type: 'object', additionalProperties: false, required: ['taskId', 'materials', 'title'],
   properties: {
@@ -142,7 +151,7 @@ function presentTask(task: TaskRecord): TaskRecord {
 function presentChatTask(task: TaskRecord): TaskRecord {
   const {
     sourceContext: _s, summarySnapshot: _m, routineContext: _r, delegationContext: _d, memoryContext: _c, previousRun: _p,
-    skillSnapshot: _k, ...rest
+    skillSnapshot: _k, mailSnapshot: _ml, ...rest
   } = presentTask(task);
   return {
     ...rest,
@@ -667,9 +676,12 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
     type: 'object', additionalProperties: false, required: ['name', 'prompt', 'requestId'], properties: {
       name: { type: 'string', minLength: 1, maxLength: 60 }, prompt: { type: 'string', minLength: 1, maxLength: 8000 }, intervalMinutes: { type: 'integer', minimum: 5, maximum: 43200 }, schedule:{type:'object'}, requestId,
       source: routineSourceSchema, until: ROUTINE_UNTIL_SCHEMA, notifyOnlyOnChange: { type: 'boolean' },
-      skillId: { type: 'string', minLength: 1, maxLength: SKILL_ID_MAX },
+      skillId: { type: 'string', minLength: 1, maxLength: SKILL_ID_MAX }, trigger: mailTriggerSchema,
     },
   } } }, async (request, reply) => reply.code(201).send(app.workspace.createRoutine(request.params.id, request.body)));
+  // Matches the folder's latest mails against the plan's filters; no task, no model request, no saved state.
+  server.post<{ Params: { id: string; routineId: string } }>('/api/bots/:id/routines/:routineId/dry-run', async request =>
+    app.workspace.dryRunRoutine(request.params.id, request.params.routineId));
   server.post<{ Params: { id: string; routineId: string }; Body: { requestId: string } }>('/api/bots/:id/routines/:routineId/run', {
     schema: { body: { type: 'object', additionalProperties: false, required: ['requestId'], properties: { requestId } } },
   }, async (request, reply) => {
@@ -690,6 +702,7 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
         schedule: { type: 'object' }, source: { anyOf: [routineSourceSchema, { type: 'null' }] },
         until: { anyOf: [ROUTINE_UNTIL_SCHEMA, { type: 'null' }] }, notifyOnlyOnChange: { type: 'boolean' },
         skillId: { anyOf: [{ type: 'string', minLength: 1, maxLength: SKILL_ID_MAX }, { type: 'null' }] },
+        trigger: { anyOf: [mailTriggerSchema, { type: 'null' }] },
       } },
     },
   } } }, async request =>

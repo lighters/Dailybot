@@ -8,6 +8,7 @@ import { computeHealth, instanceId } from './health.js';
 import { FileCredentials } from '../models/credentials.js';
 import type { AnyConnectorPlugin } from '../connectors/framework/contract.js';
 import type { ConnectorFetch } from '../connectors/framework/http.js';
+import type { SocketConnect } from '../connectors/framework/imap.js';
 import { CONNECTOR_CREDENTIALS_FILE, CONNECTOR_STATE_DIR, ConnectorService } from '../connectors/framework/service.js';
 import { ExternalActionService } from '../connectors/framework/actions.js';
 import { CONNECTOR_PLUGINS } from '../connectors/plugins/index.js';
@@ -64,6 +65,8 @@ export interface AppOptions {
   connectorPlugins?: readonly AnyConnectorPlugin[];
   /** Test-only replacement for the connectors' HTTP client. */
   connectorFetch?: ConnectorFetch;
+  /** Test-only plain socket to a fake IMAP server in place of TLS. */
+  connectorSocket?: SocketConnect;
 }
 
 const LOGIN_SHELL = '/bin/zsh';
@@ -116,7 +119,9 @@ export async function openApplication(options: AppOptions) {
     const connectorSecrets = new FileCredentials(join(dir, CONNECTOR_CREDENTIALS_FILE), '连接器凭据无法读取');
     const connectors = new ConnectorService(store, connectorSecrets, connectorPlugins, options.connectorFetch ?? fetch, {
       stateDir: join(dir, CONNECTOR_STATE_DIR),
+      ...(options.connectorSocket ? { connectSocket: options.connectorSocket } : {}),
     });
+    workspace.enableMailTriggers(connectors);
     const externalActions = new ExternalActionService(store, connectors);
     const summaries = new SummaryService(store, tasks, bots);
     tasks.setSummaryService(summaries);
@@ -248,6 +253,7 @@ export async function openApplication(options: AppOptions) {
         if (closed) return;
         closed = true;
         workspace.close();
+        await workspace.mailTriggers?.close();
         await models.close();
         await dispatcher.close();
         // Recovery writes to the store; let it finish before the store closes.

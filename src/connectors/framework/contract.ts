@@ -311,11 +311,59 @@ export interface ConnectorPlugin extends PluginShape<ConnectorManifest, Connecto
   writeTools: readonly ConnectorWriteTool[];
 }
 
+/** Where a folder's new mail starts: UIDs below uidNext were already seen under this uidValidity. */
+export interface MailCursor {
+  uidValidity: number;
+  uidNext: number;
+}
+
+export interface MailHeaders {
+  uid: number;
+  from: string;
+  to: string;
+  cc?: string;
+  subject: string;
+  date: string;
+}
+
+export interface PolledMail extends MailHeaders {
+  body: string;
+  truncated: boolean;
+}
+
+export interface MailPollInput {
+  mailbox: string;
+  /** None on the first look: the folder's current end becomes the cursor and no old mail is read. */
+  cursor?: MailCursor;
+  matches: (mail: MailHeaders) => boolean;
+  /** Bodies read for at most this many matching mails; the rest are counted. */
+  maxMessages: number;
+  /** Headers checked for at most this many new mails; the rest wait for the next poll. */
+  scanLimit: number;
+}
+
+export interface MailPollResult {
+  cursor: MailCursor;
+  /** The folder's UIDVALIDITY changed: the cursor starts again and nothing older is replayed. */
+  reset: boolean;
+  /** Every new mail that matched, oldest first; `mails` has the bodies of the first few. */
+  matchedUids: number[];
+  mails: PolledMail[];
+  /** New mails past scanLimit: not checked yet, left above the cursor for the next poll. */
+  unscanned: number;
+}
+
 /** Read-only: sending mail is not part of the contract. */
 export interface ImapConnectorPlugin extends PluginShape<ImapConnectorManifest, ConnectorImap> {
   transport: 'imap';
   readTools: readonly ConnectorReadTool<TSchema, { imap: ConnectorImap }>[];
   writeTools: readonly [];
+  /** New mail for plan triggers (R2-19): EXAMINE and BODY.PEEK only, so nothing is marked read. */
+  mail?: {
+    poll(imap: ConnectorImap, input: MailPollInput): Promise<MailPollResult>;
+    /** The folder's latest few mails' headers, newest first, for a trigger's dry run. */
+    recent(imap: ConnectorImap, mailbox: string, count: number): Promise<MailHeaders[]>;
+  };
 }
 
 export interface ProcessConnectorPlugin extends PluginShape<ProcessConnectorManifest, ConnectorProcess> {

@@ -87,6 +87,18 @@ export interface TaskRecord {
     skillId?: string;
     /** 运行一次: the user ran it now; the schedule did not move. */
     manual?: true;
+    /** New mail in this folder started the run (R2-19); `count` mails, all in mailSnapshot or counted there. */
+    mail?: { mailbox: string; count: number };
+  };
+  /**
+   * The new mail that started a plan run, frozen at admission. Other people wrote it: it is data for the plan's own
+   * prompt, never an instruction. `omitted` matched but were not copied; `unscanned` arrived but wait for the next check.
+   */
+  mailSnapshot?: {
+    mailbox: string;
+    mails: { from: string; to: string; cc?: string; subject: string; date: string; body: string; truncated: boolean }[];
+    omitted: number;
+    unscanned: number;
   };
   /** Skills enabled for the assistant, frozen at admission (R2-05); the model reads a body through use_skill. */
   skillSnapshot?: SkillSnapshotItem[];

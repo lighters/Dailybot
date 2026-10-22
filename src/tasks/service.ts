@@ -72,6 +72,8 @@ export interface SendOptions {
   answers?: { userAnswers: UserAnswers; display: string };
   /** 回复: the message this one is said to; its text is frozen into the task as `quote`. */
   quoteMessageId?: string;
+  /** A mail-triggered plan run: the new mail, frozen into the task as data. */
+  mailSnapshot?: TaskRecord['mailSnapshot'];
 }
 
 const RECALLED_PROPOSAL = '已随撤回取消';
@@ -109,7 +111,7 @@ export class TaskService {
   }
 
   send(botId: string, prompt: string, requestId: string, options: SendOptions = {}) {
-    const { guard, origin = 'chat', routineExecution, onAdmitted, revisionOf, answers, quoteMessageId } = options;
+    const { guard, origin = 'chat', routineExecution, onAdmitted, revisionOf, answers, quoteMessageId, mailSnapshot } = options;
     if (revisionOf !== undefined) text(revisionOf, '成果引用', 160);
     if (quoteMessageId !== undefined) text(quoteMessageId, '引用的消息', 160);
     const maxPromptLength = origin === 'summary' ? 24000 : 8000;
@@ -287,6 +289,7 @@ export class TaskService {
         ...(routineExecution ? { routineExecution } : {}),
         ...(sourceContext ? { sourceContext } : {}),
         ...(previousRun ? { previousRun } : {}),
+        ...(mailSnapshot ? { mailSnapshot } : {}),
         ...(skillSnapshot.length ? { skillSnapshot } : {}),
         ...(revisionOf ? { revisionOf } : {}),
         ...(memoryContext ? { memoryContext } : {}),

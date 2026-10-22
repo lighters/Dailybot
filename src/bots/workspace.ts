@@ -10,6 +10,9 @@ import { ProductStore } from '../storage/product-store.js';
 import type { TaskService } from '../tasks/service.js';
 import { describeSchedule, nextOccurrence, untilEnds, validateSchedule, type RoutineSchedule } from '../routines/schedule.js';
 import { routineIntent, singleRoutineReference } from '../routines/intent.js';
+import { MailTriggerService, validateMailTrigger } from '../routines/triggers.js';
+import { describeMailTrigger, type MailTrigger } from '../routines/mail-trigger.js';
+import type { ConnectorService } from '../connectors/framework/service.js';
 import { readBudgetSettings, readLegacySelection, todayLiveCalls } from '../models/budget-settings.js';
 import { BotService } from './service.js';
 import type { TestHooks } from '../runtime/pi-adapter.js';
@@ -23,6 +26,11 @@ export interface BotRoutine {
   notifyOnlyOnChange?: boolean;
   /** The skill every run follows (R2-05); frozen into each run even if not enabled for the assistant. */
   skillId?: string;
+  /**
+   * Runs when new mail arrives instead of at set times (R2-19). Such a plan keeps a one-time schedule at its creation
+   * time and no nextRunAt, so an older host reads it as a one-time plan already past: never run, never resumed.
+   */
+  trigger?: MailTrigger;
 }
 const UNTIL_PATTERN = /^\d{4}-\d{2}-\d{2}$/u;
 const DAY_MS = 86_400_000;
@@ -42,6 +50,13 @@ const RUN_NOW_BUDGET = '今天的真实模型请求已用到上限，计划没�
 const RUN_NOW_ONCE = '一次性计划会在设定的时间运行，不能提前手动运行';
 // Two runs side by side would leave the next "有变化才提醒" run without a finished result to compare against.
 const RUN_NOW_BUSY = '这个计划上一次运行还没结束，结束后再运行';
+const RUN_NOW_MAIL = '这个计划在新邮件到达时运行；想看哪些邮件会触发，请用“试一下”';
+const MAIL_NEEDS_SCHEDULE = '不再按新邮件触发时，请设置执行时间';
+/** The inert schedule a mail-triggered plan carries; see BotRoutine.trigger. */
+const mailPlaceholder = (at: string): RoutineSchedule => ({ kind: 'once', at });
+/** How a plan says when it runs: its folder and filters, or its schedule. */
+export const describePlan = (routine: BotRoutine) =>
+  routine.trigger ? describeMailTrigger(routine.trigger) : describeSchedule(routine.schedule!);
 function validatedSkill(store: ProductStore, value: unknown): string | undefined {
   if (value === undefined || value === null) return undefined;
   if (typeof value !== 'string' || store.get<Skill>('skill', value)?.status !== 'active') throw new AppError('技能不存在或已归档', 404);
@@ -108,6 +123,8 @@ export interface RoutineReceipt { action: RoutineAction; routineId?: string; sum
 type RoutinePatch = {
   name?: string; prompt?: string; schedule?: RoutineSchedule; source?: RoutineSource | null; until?: string | null;
   notifyOnlyOnChange?: boolean; skillId?: string | null;
+  /** `null` returns a mail-triggered plan to a schedule, which the patch must then carry. */
+  trigger?: unknown;
 };
 /** Product schedule/knowledge ownership stays outside Pi; admitted runs recover through Pi. */
 export class WorkspaceService {
@@ -116,6 +133,8 @@ export class WorkspaceService {
   // checks once more).
   private failuresChecked = new Map<string, string>();
   private timer: ReturnType<typeof setInterval>;
+  /** Set once the connectors exist (see enableMailTriggers); polled from this class's one tick. */
+  mailTriggers?: MailTriggerService;
   constructor(private store: ProductStore, private tasks: TaskService, private bots: BotService, private hooks: TestHooks = {},
     private isLive: () => boolean = () => false) {
     this.timer = setInterval(() => this.tick(), 1000); this.timer.unref();
@@ -161,7 +180,10 @@ export class WorkspaceService {
   details(botId: string, computer?: Record<string, unknown>) {
     this.bots.get(botId);
     return {
-      routines: this.list(botId),
+      routines: this.list(botId).map(routine => {
+        const mailStatus = routine.trigger ? this.mailTriggers?.status(routine.id) : undefined;
+        return mailStatus ? { ...routine, mailStatus } : routine;
+      }),
       // Document notes can hold 60,000 characters; lists carry a preview and the single-note read has the rest.
       library: this.store.listWhere<LibraryNote>('bot-library', { botId }).map(note =>
         note.document ? { ...note, content: note.content.slice(0, LIBRARY_PREVIEW_CHARACTERS) } : note
@@ -180,34 +202,38 @@ export class WorkspaceService {
     botId: string,
     input: {
       name: string; prompt: string; schedule?: RoutineSchedule; intervalMinutes?: number; source?: RoutineSource; until?: string;
-      notifyOnlyOnChange?: boolean; skillId?: string;
+      notifyOnlyOnChange?: boolean; skillId?: string; trigger?: unknown;
     }
   ) {
     this.requireActive(botId); if (this.list(botId).length >= 100) throw new AppError('每位助手最多保留 100 项计划，请先删除不再需要的计划'); const name = text(input.name, '计划名称', 60); const prompt = text(input.prompt, '任务内容', 8000);
-    const schedule = this.preparedSchedule(input.schedule ?? { kind: 'interval', intervalMinutes: input.intervalMinutes });
+    const now = new Date().toISOString();
+    const trigger = input.trigger === undefined ? undefined : validateMailTrigger(input.trigger);
+    const schedule = trigger
+      ? mailPlaceholder(now)
+      : this.preparedSchedule(input.schedule ?? { kind: 'interval', intervalMinutes: input.intervalMinutes });
     const source = validatedSource(this.store, botId, input.source);
     const until = validatedUntil(input.until);
-    if (until && schedule.kind === 'once') throw new AppError(ONCE_HAS_NO_END);
+    if (until && !trigger && schedule.kind === 'once') throw new AppError(ONCE_HAS_NO_END);
     const skillId = validatedSkill(this.store, input.skillId);
-    const now = new Date().toISOString();
     const record: BotRoutine = { id: randomUUID(), botId, name, prompt, schedule, revision: 1,
       ...(schedule.kind === 'interval' ? { intervalMinutes: schedule.intervalMinutes } : {}), paused: false,
       ...(source ? { source } : {}), ...(until ? { until } : {}),
       ...(input.notifyOnlyOnChange === true ? { notifyOnlyOnChange: true } : {}), ...(skillId ? { skillId } : {}),
-      nextRunAt: nextOccurrence(schedule, Date.now()), createdAt: now, updatedAt: now };
+      ...(trigger ? { trigger } : { nextRunAt: nextOccurrence(schedule, Date.now()) }), createdAt: now, updatedAt: now };
     this.store.put('bot-routine', record.id, record); return record;
   }
   createRoutine(
     botId: string,
     input: {
       name: string; prompt: string; intervalMinutes?: number; schedule?: RoutineSchedule; requestId: string; source?: RoutineSource;
-      until?: string; notifyOnlyOnChange?: boolean; skillId?: string; skillName?: string;
+      until?: string; notifyOnlyOnChange?: boolean; skillId?: string; skillName?: string; trigger?: unknown;
     }
   ) {
     text(input.requestId, '请求标识', 160);
     // Validation and wall-clock checks happen only for the original operation, never its replay.
     const signature = {
       botId, name: input.name, prompt: input.prompt, schedule: input.schedule, minutes: input.intervalMinutes, source: input.source,
+      ...(input.trigger !== undefined ? { trigger: input.trigger } : {}),
       ...(input.until !== undefined ? { until: input.until } : {}),
       ...(input.notifyOnlyOnChange !== undefined ? { notifyOnlyOnChange: input.notifyOnlyOnChange } : {}),
       ...(input.skillId !== undefined ? { skillId: input.skillId } : {}),
@@ -220,16 +246,24 @@ export class WorkspaceService {
   private updateInternal(botId: string, id: string, patch: RoutinePatch, expectedRevision: number) {
     this.requireActive(botId); const record = this.routine(botId, id);
     if (!Number.isInteger(expectedRevision) || record.revision !== expectedRevision) throw new AppError('计划版本已更新，请重新读取后再修改', 409);
-    const editable = ['name', 'prompt', 'schedule', 'source', 'until', 'notifyOnlyOnChange', 'skillId'];
+    const editable = ['name', 'prompt', 'schedule', 'source', 'until', 'notifyOnlyOnChange', 'skillId', 'trigger'];
     if (!patch || !Object.keys(patch).length || Object.keys(patch).some(key => !editable.includes(key))) throw new AppError('计划修改内容无效');
-    const schedule = 'schedule' in patch ? this.preparedSchedule(patch.schedule) : record.schedule!;
+    const trigger = 'trigger' in patch ? (patch.trigger ? validateMailTrigger(patch.trigger) : undefined) : record.trigger;
+    if (record.trigger && !trigger && !patch.schedule) throw new AppError(MAIL_NEEDS_SCHEDULE);
+    const schedule = trigger
+      ? (record.trigger ? record.schedule! : mailPlaceholder(new Date().toISOString()))
+      : 'schedule' in patch ? this.preparedSchedule(patch.schedule) : record.schedule!;
     const source = 'source' in patch ? validatedSource(this.store, botId, patch.source ?? undefined) : record.source;
     // An unchanged end date is kept as it is: renaming a plan that already ended must not fail on its old date.
     const until = !('until' in patch) || patch.until === record.until ? record.until : validatedUntil(patch.until);
-    if (until && schedule.kind === 'once') throw new AppError(ONCE_HAS_NO_END);
+    if (until && !trigger && schedule.kind === 'once') throw new AppError(ONCE_HAS_NO_END);
+    // A plan watching another folder, or none, starts again from that folder's current end.
+    if (trigger?.mailbox !== record.trigger?.mailbox) this.mailTriggers?.forget(id);
     const kept: BotRoutine = { ...record };
     delete kept.source;
     delete kept.until;
+    delete kept.trigger;
+    if (trigger) delete kept.nextRunAt;
     const onlyChanges = 'notifyOnlyOnChange' in patch ? patch.notifyOnlyOnChange === true : record.notifyOnlyOnChange === true;
     delete kept.notifyOnlyOnChange;
     // An unchanged skill is kept as it is, so a plan paused for an archived skill can still be renamed.
@@ -239,7 +273,9 @@ export class WorkspaceService {
       ...(patch.prompt !== undefined ? { prompt: text(patch.prompt, '任务内容', 8000) } : {}), schedule, ...(source ? { source } : {}),
       ...(until ? { until } : {}), ...(onlyChanges ? { notifyOnlyOnChange: true } : {}), ...(skillId ? { skillId } : {}),
       intervalMinutes: schedule.kind === 'interval' ? schedule.intervalMinutes : undefined,
-      ...(patch.schedule ? { nextRunAt: nextOccurrence(schedule, Date.now()) } : {}), revision: record.revision + 1, updatedAt: new Date().toISOString() };
+      ...(trigger ? { trigger } : {}),
+      ...(patch.schedule && !trigger ? { nextRunAt: nextOccurrence(schedule, Date.now()) } : {}),
+      revision: record.revision + 1, updatedAt: new Date().toISOString() };
     this.store.put('bot-routine', id, next); return next;
   }
   updateRoutine(botId: string, id: string, patch: RoutinePatch, expectedRevision: number) { return this.store.transaction(() => this.updateInternal(botId, id, patch, expectedRevision)); }
@@ -251,8 +287,10 @@ export class WorkspaceService {
       throw new AppError('计划已过截止日期，请先修改或去掉截止日期再恢复', 409);
     }
     if (!paused && record.skillId && !skillActive(this.store, record.skillId)) throw new AppError(SKILL_GONE, 409);
-    const nextRunAt = paused ? record.nextRunAt : nextOccurrence(record.schedule!, Date.now());
-    if (!paused && !nextRunAt) throw new AppError('一次性任务时间已过，请修改时间后再恢复');
+    const nextRunAt = paused || record.trigger ? record.nextRunAt : nextOccurrence(record.schedule!, Date.now());
+    if (!paused && !nextRunAt && !record.trigger) throw new AppError('一次性任务时间已过，请修改时间后再恢复');
+    // Mail that arrived while paused (or while the grant was gone) does not run the plan after it resumes.
+    if (!paused && record.trigger) this.mailTriggers?.forget(id);
     // The user's own pause or resume replaces whatever the plan last said about itself (budget wait, auto-pause).
     const next = {
       ...record, paused, nextRunAt, lastError: undefined, revision: record.revision + 1, updatedAt: new Date().toISOString(),
@@ -266,7 +304,8 @@ export class WorkspaceService {
     // Looked up from the list rather than one by one, so a plan left behind by a missing assistant cannot fail the inbox.
     const active = new Set(this.bots.list().filter(bot => bot.status === 'active').map(bot => bot.botId));
     return plans
-      .filter(plan => !plan.deleted && !plan.paused && Number.isFinite(Date.parse(plan.nextRunAt ?? '')) && active.has(plan.botId))
+      .filter(plan => !plan.deleted && !plan.paused && !plan.trigger)
+      .filter(plan => Number.isFinite(Date.parse(plan.nextRunAt ?? '')) && active.has(plan.botId))
       .sort((a, b) => Date.parse(a.nextRunAt!) - Date.parse(b.nextRunAt!))
       .slice(0, UPCOMING_PLANS)
       .map(plan => ({ botId: plan.botId, routineId: plan.id, routineName: plan.name, at: plan.nextRunAt! }));
@@ -325,6 +364,7 @@ export class WorkspaceService {
       // Checked at first admission only, so a retry of an admitted request gets that task back.
       guard: () => {
         this.requireActive(botId);
+        if (routine.trigger) throw new AppError(RUN_NOW_MAIL, 409);
         if (routine.schedule?.kind === 'once') throw new AppError(RUN_NOW_ONCE, 409);
         if (routine.skillId && !skillActive(this.store, routine.skillId)) throw new AppError(RUN_NOW_SKILL_GONE, 409);
         const last = routine.lastTaskId ? this.store.get<TaskRecord>('task', routine.lastTaskId) : undefined;
@@ -344,6 +384,12 @@ export class WorkspaceService {
         }
       },
     });
+  }
+  /** 试一下: which of the folder's latest mails would start the plan; nothing is saved or run. */
+  async dryRunRoutine(botId: string, id: string) {
+    const routine = this.routine(botId, id);
+    if (!this.mailTriggers) throw new AppError('邮件触发暂不可用', 503);
+    return this.mailTriggers.dryRun(routine);
   }
   setRoutine(botId: string, id: string, paused: boolean) { return this.store.transaction(() => this.stateInternal(botId, id, paused)); }
   private deleteInternal(botId: string, id: string, expectedRevision?: number) {
@@ -368,7 +414,7 @@ export class WorkspaceService {
       });
       return {
         routineId: routine.id,
-        summary: `已创建「${routine.name}」：${describeSchedule(routine.schedule!)}${this.planNote(routine)}`,
+        summary: `已创建「${routine.name}」：${describePlan(routine)}${this.planNote(routine)}`,
       };
     }
     if (args.action === 'update') {
@@ -377,7 +423,7 @@ export class WorkspaceService {
       const routine = this.updateRoutine(botId, routineId, patch, args.expectedRevision!);
       return {
         routineId,
-        summary: `已修改「${routine.name}」：${describeSchedule(routine.schedule!)}${this.planNote(routine)}`,
+        summary: `已修改「${routine.name}」：${describePlan(routine)}${this.planNote(routine)}`,
       };
     }
     if (args.action === 'pause' || args.action === 'resume') {
@@ -405,7 +451,11 @@ export class WorkspaceService {
       if (!['queued', 'running'].includes(task.status) || task.cancellationPending || bot.status !== 'active' || task.botSnapshot.ownerId !== bot.ownerId) throw new AppError('任务已停止或助手不可用', 409);
       if ((task.origin && task.origin !== 'chat') || routineIntent(task.prompt) !== args.action) throw new AppError('用户未授权这项计划操作', 403);
       let receipt: RoutineReceipt;
-      if (args.action === 'list') { const list = this.list(bot.botId); receipt = { action: 'list', list, summary: list.length ? list.map(r => `「${r.name}」：${describeSchedule(r.schedule!)} · ${r.paused ? '已暂停' : '运行中'}`).join('\n') : '当前没有计划' }; }
+      if (args.action === 'list') {
+        const list = this.list(bot.botId);
+        const lines = list.map(r => `「${r.name}」：${describePlan(r)} · ${r.paused ? '已暂停' : '运行中'}`);
+        receipt = { action: 'list', list, summary: list.length ? lines.join('\n') : '当前没有计划' };
+      }
       else if (args.action === 'create') {
         const routine = this.createInternal(bot.botId, {
           name: args.name!, prompt: args.prompt!, schedule: args.schedule, ...(args.until !== undefined ? { until: args.until } : {}),
@@ -414,7 +464,7 @@ export class WorkspaceService {
         });
         receipt = {
           action: 'create', routineId: routine.id, routine,
-          summary: `已创建「${routine.name}」：${describeSchedule(routine.schedule!)}${this.planNote(routine)}`,
+          summary: `已创建「${routine.name}」：${describePlan(routine)}${this.planNote(routine)}`,
         };
       } else {
         const routineId = text(args.routineId, '计划标识', 160); const record = this.routine(bot.botId, routineId);
@@ -443,7 +493,7 @@ export class WorkspaceService {
         else throw new AppError('计划操作无效');
         const verb = { update: '修改', pause: '暂停', resume: '恢复', delete: '删除' }[args.action];
         const detail = args.action === 'update'
-          ? `：${describeSchedule(routine.schedule!)} · ${routine.paused ? '已暂停' : '运行中'}${this.planNote(routine)}`
+          ? `：${describePlan(routine)} · ${routine.paused ? '已暂停' : '运行中'}${this.planNote(routine)}`
           : '';
         receipt = { action: args.action, routineId, routine, summary: `已${verb}「${routine.name}」${detail}` };
       }
@@ -470,9 +520,14 @@ export class WorkspaceService {
       return note;
     });
   }
+  enableMailTriggers(connectors: ConnectorService) {
+    this.mailTriggers = new MailTriggerService(this.store, this.tasks, connectors, now => this.liveBudgetSpent(now), this.hooks);
+  }
   tick(now = Date.now()) {
     this.lastTickAt = new Date();
-    for (const stored of this.store.list<BotRoutine>('bot-routine')) {
+    const routines = this.store.list<BotRoutine>('bot-routine');
+    this.mailTriggers?.tick(routines, now);
+    for (const stored of routines) {
       // A run that fell due on the last day still gets its catch-up run; only a run due after the end date is dropped.
       const runsAfterEnd = !stored.nextRunAt || Date.parse(stored.nextRunAt) >= untilEnds(stored.until ?? '');
       if (!stored.deleted && !stored.paused && stored.until && now >= untilEnds(stored.until) && runsAfterEnd) {
@@ -487,6 +542,8 @@ export class WorkspaceService {
         this.pauseWith(stored, KEEPS_FAILING);
         continue;
       }
+      // A mail plan runs on mail only, even if an older host left it a nextRunAt (see BotRoutine.trigger).
+      if (stored.trigger) continue;
       if (stored.deleted || stored.paused || !stored.nextRunAt || !Number.isFinite(Date.parse(stored.nextRunAt)) || Date.parse(stored.nextRunAt) > now || this.bots.get(stored.botId).status !== 'active') continue;
       // A run that cannot follow its skill would quietly do something else, so the plan stops and says why.
       if (stored.skillId && !skillActive(this.store, stored.skillId)) {

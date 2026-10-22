@@ -184,6 +184,15 @@
   text-decoration:underline;
   text-underline-offset:2px;
 }
+/* A link-like action inside a form caption (read the folders again). */
+.routine-inline-action{
+  margin-left:6px;
+  padding:0;
+  font-size:inherit;
+  color:var(--accent-text);
+  text-decoration:underline;
+  text-underline-offset:2px;
+}
 .memory-entry p{font-size:12px;line-height:1.7;overflow-wrap:anywhere;margin:0 0 4px}
 .memory-form textarea{min-height:64px}
 
@@ -257,6 +266,7 @@ button.panel-link{width:100%}
 .panel-form>.details-form select{font-size:15px;border-radius:var(--radius-m)}
 .panel-form>.routine-last-run{margin:8px 20px 0}
 .panel-form>.routine-runs{margin:8px 20px 0}
+.panel-form>.routine-dry-run{margin:8px 20px 0}
 /* The assistant page has no title, so its edit and close float over the identity card instead of taking a row. Only
    over the card: an error box, a sub-view or the routine editor keeps the row, so nothing slides under the buttons. */
 .side-panel.untitled:has(.panel-scroll>.panel-profile:first-child)>.panel-top{position:absolute;top:0;right:0;z-index:1}

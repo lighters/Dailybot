@@ -34,12 +34,12 @@ const MAILBOX = Type.String({
 });
 const UID = Type.Integer({ minimum: 1, maximum: MAIL_UID_MAXIMUM, description: '邮件编号（uid），来自 mail_search_messages 的结果' });
 
-function header(fields: Map<string, string>, name: string): string {
+export function header(fields: Map<string, string>, name: string): string {
   return clip(fields.get(name) ?? '', MAIL_HEADER_CHARACTERS)[0];
 }
 
 /** Header block → lower-case name → decoded value; folded lines are joined first. */
-function parseHeaders(raw: ImapValue | undefined): Map<string, string> {
+export function parseHeaders(raw: ImapValue | undefined): Map<string, string> {
   const fields = new Map<string, string>();
   if (typeof raw !== 'string') return fields;
   const text = decodeUnlabelled(Buffer.from(raw, 'latin1')).replace(/\r?\n[ \t]+/gu, ' ');
@@ -61,7 +61,7 @@ function sectionItem(items: Map<string, ImapValue>, prefix: string): ImapValue |
   return undefined;
 }
 
-function headerItem(items: Map<string, ImapValue>): ImapValue | undefined {
+export function headerItem(items: Map<string, ImapValue>): ImapValue | undefined {
   return sectionItem(items, 'BODY[HEADER.FIELDS');
 }
 
@@ -74,14 +74,14 @@ async function examine(imap: ConnectorImap, mailbox: string): Promise<void> {
   await imap.command(['EXAMINE ', quoted(encodeMailboxName(mailbox))]);
 }
 
-function searchedUids(raw: Buffer): number[] {
+export function searchedUids(raw: Buffer): number[] {
   return parseResponses(raw)
     .filter(response => typeof response[0] === 'string' && response[0].toUpperCase() === 'SEARCH')
     .flatMap(response => response.slice(1).map(Number))
     .filter(uid => Number.isInteger(uid) && uid > 0);
 }
 
-function fetched(raw: Buffer): Map<string, ImapValue>[] {
+export function fetched(raw: Buffer): Map<string, ImapValue>[] {
   return parseResponses(raw).map(fetchItems).filter(items => items.has('UID'));
 }
 
@@ -153,7 +153,7 @@ const searchMessages: ConnectorReadTool<typeof searchParameters, { imap: Connect
 
 const readParameters = Type.Object({ mailbox: MAILBOX, uid: UID });
 
-const readMessage: ConnectorReadTool<typeof readParameters, { imap: ConnectorImap }> = {
+export const readMessage: ConnectorReadTool<typeof readParameters, { imap: ConnectorImap }> = {
   name: 'mail_read_message',
   label: '读取邮件',
   description:
