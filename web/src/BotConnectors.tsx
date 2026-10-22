@@ -7,7 +7,15 @@ import { settingsHash } from './settings-hash';
 export function grantLine(entry: ConnectorCatalogEntry, granted: string[]): string {
   if (!entry.install) return '未连接';
   if (entry.install.status === 'needs_reauth') return '令牌已失效，请在设置 → 连接里重新填写';
-  return granted.length ? `可读写 ${granted.length} 个${entry.resourceLabel}：${granted.join('、')}` : `未授权任何${entry.resourceLabel}`;
+  if (!granted.length) return `未授权任何${entry.resourceLabel}`;
+  const access = entry.writes ? '可读写' : '可读取';
+  return `${access} ${granted.length} 个${entry.resourceLabel}：${granted.join('、')}`;
+}
+
+/** Some connectors list nothing (dayuan) or not everything (shared Feishu docs); none of this is about a token. */
+export function emptyListNote(entry: ConnectorCatalogEntry): string {
+  const note = `列表里没有可选的${entry.resourceLabel}`;
+  return entry.pastable ? `${note}，可以在下面填写后加入` : note;
 }
 
 export function ResourcePicker({ botId, entry, granted, onSaved, onCancel }: {
@@ -83,17 +91,21 @@ export function ResourcePicker({ botId, entry, granted, onSaved, onCancel }: {
     }
   };
 
+  // A grant added by pasting (or a group dayuan cannot list) is not in the list; show it so it can be unticked.
+  const unlisted = granted.filter(id => !items.some(item => item.id === id));
+  const shown = [...unlisted.map(id => ({ id, name: id, private: false, url: '' })), ...items];
+
   return (
     <div className="connector-picker">
       <div className="connector-picker-list">
-        {items.map(item => (
+        {shown.map(item => (
           <label key={item.id}>
             <input type="checkbox" checked={chosen.has(item.id)} onChange={() => toggle(item.id)} />
             <span>{item.name}</span>
             {item.private && <small>私有</small>}
           </label>
         ))}
-        {!busy && items.length === 0 && !error && <small>令牌能访问的{entry.resourceLabel}为空</small>}
+        {!busy && shown.length === 0 && !error && <small>{emptyListNote(entry)}</small>}
         {hasMore && (
           <button type="button" className="settings-button" disabled={busy} onClick={() => void load(page + 1)}>加载更多</button>
         )}
@@ -106,8 +118,8 @@ export function ResourcePicker({ botId, entry, granted, onSaved, onCancel }: {
         }}
       >
         <input
-          aria-label={`粘贴${entry.resourceLabel}的链接或 ID`}
-          placeholder="粘贴链接或 ID"
+          aria-label={entry.pasteHint ?? `粘贴${entry.resourceLabel}的链接或 ID`}
+          placeholder={entry.pasteHint ?? '粘贴链接或 ID'}
           value={pasted}
           maxLength={RESOURCE_INPUT_CHARACTERS}
           aria-describedby={pasteError ? pasteErrorId : undefined}

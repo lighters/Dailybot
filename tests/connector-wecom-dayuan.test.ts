@@ -9,8 +9,8 @@ import { DAYUAN_TEXT_CHARACTERS, DAYUAN_WAIT_SECONDS, dayuanPlugin } from '../sr
 
 const FAKE_DAYUAN = fileURLToPath(new URL('./fixtures/wecom/fake-dayuan.mjs', import.meta.url));
 const NAME = '项目讨论群';
-/** dayuan has no group ids: the exact group name is the id, prefixed with its kind. */
-const CHAT = `chat:${NAME}`;
+/** dayuan has no group ids and one resource kind: the exact group name is the granted id, unprefixed. */
+const CHAT = NAME;
 
 let dir: string;
 
@@ -69,7 +69,7 @@ describe('dayuan-lite connector', () => {
     expect(await calls()).toEqual([]);
   });
 
-  it('checks a pasted exact group name with one group search and grants it as chat:<name>', async () => {
+  it('checks a pasted exact group name with one group search and grants the name itself', async () => {
     const check = dayuanPlugin.checkResource;
     if (!check) throw new Error('dayuan must check pasted groups');
     expect(await check(program(), NAME)).toEqual({ id: CHAT, name: NAME, private: true, url: '' });
@@ -84,18 +84,22 @@ describe('dayuan-lite connector', () => {
     expect(String(searches[0].request_id)).toMatch(/^grp-[0-9a-f]{24}-[0-9]{8}$/u);
   });
 
-  it('a group the search does not find, or a summary that only says it is missing, is not granted', async () => {
+  it('a group the search does not find, or a summary that only says it is missing, is refused with a readable reason', async () => {
     const check = dayuanPlugin.checkResource;
     if (!check) throw new Error('dayuan must check pasted groups');
-    expect(await check(program(), '不存在的群')).toBeUndefined();
+    const missing = await check(program(), '不存在的群').catch(e => e);
+    expect(missing).toMatchObject({ kind: 'not_found' });
+    expect(missing.message).toContain('准确的群名');
+    expect(missing.message).toContain('搜索摘要');
+    expect(missing.message).not.toContain('不存在的群');
     await scenario({ groups: ['项目讨论群（二期）'] });
-    expect(await check(program(), NAME)).toBeUndefined();
+    expect(await check(program(), NAME).catch(e => e)).toMatchObject({ kind: 'not_found' });
   });
 
   it('links, empty or over-long names never reach dayuan', async () => {
     const check = dayuanPlugin.checkResource;
     if (!check) throw new Error('dayuan must check pasted groups');
-    for (const input of ['https://work.weixin.qq.com/x', 'chat:', '群\n名', '群'.repeat(DAYUAN_TEXT_CHARACTERS + 1)]) {
+    for (const input of ['https://work.weixin.qq.com/x', '   ', '群\n名', '群'.repeat(DAYUAN_TEXT_CHARACTERS + 1)]) {
       expect(await check(program(), input)).toBeUndefined();
     }
     expect(await calls()).toEqual([]);
@@ -158,7 +162,7 @@ describe('dayuan-lite connector', () => {
     });
 
     const other = await tool('dayuan_chat_result')
-      .execute({ chat: 'chat:别的群', request_id: pending.requestId }, { process: program(), repo: 'chat:别的群' })
+      .execute({ chat: '别的群', request_id: pending.requestId }, { process: program(), repo: '别的群' })
       .catch(e => e);
     expect(other).toMatchObject({ kind: 'invalid' });
     expect(await calls()).toHaveLength(2);

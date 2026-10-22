@@ -66,6 +66,11 @@ export interface ConnectorCatalogEntry {
   tokenUrl: string;
   scopesHint: string;
   resourceLabel: string;
+  /** Whether the plugin has write tools, so a grant reads as 可读写 rather than 可读取. */
+  writes: boolean;
+  /** Whether typed or pasted input can be checked and added (checkResource). */
+  pastable: boolean;
+  pasteHint?: string;
   install?: Pick<ConnectorInstall, 'account' | 'status' | 'installedAt'>;
 }
 
@@ -171,8 +176,10 @@ export class ConnectorService {
   }
 
   catalog(): ConnectorCatalogEntry[] {
-    return [...this.plugins.values()].map(({ manifest }) => {
+    return [...this.plugins.values()].map(plugin => {
+      const { manifest } = plugin;
       const install = this.installed(manifest.id);
+      const pasteHint = manifest.resource.pasteHint;
       return {
         id: manifest.id,
         name: manifest.name,
@@ -181,6 +188,9 @@ export class ConnectorService {
         tokenUrl: manifest.auth.tokenUrl,
         scopesHint: manifest.auth.scopesHint,
         resourceLabel: manifest.resource.label,
+        writes: plugin.writeTools.length > 0,
+        pastable: plugin.checkResource !== undefined,
+        ...(pasteHint ? { pasteHint } : {}),
         ...(install ? { install: { account: install.account, status: install.status, installedAt: install.installedAt } } : {}),
       };
     });

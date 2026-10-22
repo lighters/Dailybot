@@ -55,6 +55,7 @@ resource.kind: 'repository' | 'chat' | 'page' | 'mailbox'   // 工具参数名 =
 
 授权原来只接受 `listResources` 列得出的 id；飞书通过“添加文档应用”共享来的文档不在应用云空间根目录，列不出来，也就授权不了。插件可以另外实现可选的 `checkResource(client, input)`：
 
+- 清单可选 `resource.pasteHint` 给选择框的占位文字（默认“粘贴链接或 ID”，大渊为“输入群名”）；目录项另带 `writes`（有写入工具）与 `pastable`（实现了 `checkResource`），界面据此写“可读写 / 可读取”和空列表提示。
 - 输入是用户粘贴的链接或 ID（去掉首尾空白，最长 `RESOURCE_INPUT_CHARACTERS` = 500 字，超出在发请求前拒绝）。插件拿到与读工具相同的只读客户端，必须用一次读取证明这个连接现在打得开它，返回 `ConnectorResource`；不是它的资源或不存在时返回 `undefined`；服务拒绝且能说清原因时可抛出带可读原因的 `ConnectorError`。
 - 返回的 `id` 就是要授权的规范 id，与列表里的 id 同一规则：多类资源的插件必须是 `<kind>:<id>`，不带种类的结果按“访问不到”处理。
 - 设置里的选择框（助手详情 → 连接 → 选择…）多一行“粘贴链接或 ID”与“加入列表”。宿主接口 `POST /api/connectors/:id/resources/check`（`{ input }`，只读，用 POST 是为了不把链接放进 URL 和日志）先检查，通过后这一项加进列表并勾选，仍要点“保存”才授权。与列出资源、保存授权一样不限本机：它不涉及令牌。

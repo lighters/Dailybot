@@ -79,7 +79,8 @@ interface ManifestBase {
   /** Raised when what the plugin stores or needs changes; installs made under an older version must re-verify. */
   version: number;
   /** Resource ids of different kinds share one grant list, so a plugin with several kinds keeps their ids distinct. */
-  resource: { kind: ConnectorResourceKind; label: string };
+  /** pasteHint: what the picker asks for when checkResource takes typed input; defaults to a link or id. */
+  resource: { kind: ConnectorResourceKind; label: string; pasteHint?: string };
 }
 
 /** An HTTPS service (GitHub, Gitee, Feishu, Notion). */

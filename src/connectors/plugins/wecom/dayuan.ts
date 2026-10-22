@@ -33,7 +33,8 @@ const LOGIN_HINT = [
   '请在终端运行 DAYUAN_STATE_DIR="<Dailybot 数据目录>/connector-state/wecom-dayuan" dayuan login --open --wait 300，',
   '用企业微信扫码确认后，再回到这里点连接。',
 ].join('');
-const STILL_SEARCHING = '大渊还在查找这个群，请过半分钟再点一次“加入列表”。';
+const NO_SUCH_GROUP = '大渊没有找到这个群：请填写准确的群名（找没找到是按大渊的搜索摘要判断的）。';
+const STILL_SEARCHING ='大渊还在查找这个群，请过半分钟再点一次“加入列表”。';
 /** Words a group-search summary uses when it did not find the group; the name alone in it proves nothing then. */
 const NOT_FOUND = /没有找到|未找到|找不到|不存在|没有权限|无权|无法访问/u;
 const CHECK_HASH_LENGTH = 24;
@@ -42,6 +43,7 @@ const SCOPES_HINT = [
   'dayuan-lite 是第三方开源连接器（与腾讯、企业微信、WorkBuddy 无隶属关系），所用接口不是公开承诺稳定的 API。',
   '安装：pipx install git+https://github.com/lighters/dayuan-lite.git，需要 Python 3.9 以上。',
   '授权经 WorkBuddy 云端扫码完成；Dailybot 只读取已授权的群，返回的是远端生成的摘要，不保证逐字原文。',
+  '大渊不能列出群：在助手详情里输入准确的群名来授权。能不能找到是按大渊的搜索摘要判断的，名字相近的群也可能被当成这个群。',
 ].join('');
 
 const REAUTH_CODES = new Set([
@@ -114,7 +116,7 @@ function taskView(value: Record<string, unknown>) {
   return { items: [item], urls: [], truncated };
 }
 
-const CHAT = Type.String({ description: '已授权的群，格式 chat:<群名>' });
+const CHAT = Type.String({ description: '已授权的群名（原样填写）' });
 const TIME = (label: string) =>
   Type.Optional(Type.String({ description: `${label}，带时区的 ISO 8601 时间，例如 2026-10-15T00:00:00+08:00；since 与 until 要成对给出` }));
 const LIMIT = Type.Optional(Type.Integer({
@@ -130,13 +132,9 @@ function timeRange(args: { since?: string; until?: string }) {
   return args.since && args.until ? { since: args.since, until: args.until } : {};
 }
 
-/** The group name a granted `chat:<name>` id stands for; dayuan has no group ids, only names. */
-function groupName(repo: string): string {
-  return repo.startsWith('chat:') ? repo.slice('chat:'.length) : repo;
-}
-
+// dayuan has no group ids and this plugin one resource kind, so the granted id is the exact group name itself.
 async function startQuery(program: ConnectorProcess, repo: string, query: Record<string, unknown>) {
-  const input = { request_id: newRequestId(repo), chat: groupName(repo), ...query, wait_seconds: DAYUAN_WAIT_SECONDS };
+  const input = { request_id: newRequestId(repo), chat: repo, ...query, wait_seconds: DAYUAN_WAIT_SECONDS };
   return taskView(await callDayuan(program, 'dayuan_read_start', input));
 }
 
@@ -150,12 +148,12 @@ function checkRequestId(name: string, now: Date): string {
 }
 
 /**
- * A pasted exact group name (or a saved `chat:<name>`) is granted only when dayuan's read-only group search finds
- * it: the finished summary must name the group and must not say it was not found. The summary is remote prose,
- * so this is the best proof dayuan allows; reads still go through dayuan, which answers for the group it resolves.
+ * A typed exact group name is granted only when dayuan's read-only group search finds it: the finished summary must
+ * name the group and must not say it was not found. The summary is remote prose, so this is a best effort, not a
+ * proof: a group whose name contains the typed one can pass. Reads go through dayuan, which resolves the name itself.
  */
 async function checkGroup(program: ConnectorProcess, input: string): Promise<ConnectorResource | undefined> {
-  const name = groupName(input.trim()).trim();
+  const name = input.trim();
   const plausible = name && Array.from(name).length <= DAYUAN_TEXT_CHARACTERS && !CONTROL.test(name) && !/^https?:/iu.test(name);
   if (!plausible) return undefined;
   const query = { request_id: checkRequestId(name, new Date()), operation: 'search_groups', query: name, limit: 1 };
@@ -164,8 +162,9 @@ async function checkGroup(program: ConnectorProcess, input: string): Promise<Con
   if (state === 'auth_required') throw new ConnectorError('needs_reauth', LOGIN_HINT);
   if (state === 'submitted' || state === 'working') throw new ConnectorError('unavailable', STILL_SEARCHING);
   const summary = asString(result.text);
-  if (state !== 'completed' || !summary.includes(name) || NOT_FOUND.test(summary)) return undefined;
-  return { id: `chat:${name}`, name, private: true, url: '' };
+  if (state !== 'completed') return undefined;
+  if (!summary.includes(name) || NOT_FOUND.test(summary)) throw new ConnectorError('not_found', NO_SUCH_GROUP);
+  return { id: name, name, private: true, url: '' };
 }
 
 const readChatParameters = Type.Object({ chat: CHAT, since: TIME('开始时间'), until: TIME('结束时间'), limit: LIMIT });
@@ -252,7 +251,7 @@ export const dayuanPlugin: ProcessConnectorPlugin = {
       scopesHint: SCOPES_HINT,
     },
     process: { command: 'dayuan', commandField: 'program', stateEnv: ['DAYUAN_STATE_DIR'] },
-    resource: { kind: 'chat', label: '群' },
+    resource: { kind: 'chat', label: '群', pasteHint: '输入群名' },
   },
   async verify(program) {
     // Local only: says a login is saved, not that the remote still accepts it; reads report that separately.

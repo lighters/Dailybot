@@ -81,7 +81,7 @@ describe('dayuan-lite connector end to end', () => {
 
   it('a pasted group name is checked, granted as chat:<name>, and read as a remote summary', async () => {
     const handle = fake();
-    handle.appendResponses([call('dayuan_read_chat', { chat: 'chat:项目讨论群' }), say('好的')]);
+    handle.appendResponses([call('dayuan_read_chat', { chat: '项目讨论群' }), say('好的')]);
     const { application, server, main } = await open(handle);
     const install = await server.inject({
       method: 'POST',
@@ -91,20 +91,24 @@ describe('dayuan-lite connector end to end', () => {
     expect(install.statusCode, install.body).toBe(200);
     const listed = await server.inject({ method: 'GET', url: '/api/connectors/wecom-dayuan/resources?page=1' });
     expect(listed.json()).toEqual({ items: [], hasMore: false });
+    const catalog = await server.inject({ method: 'GET', url: '/api/connectors' });
+    expect(catalog.json().connectors).toEqual([
+      expect.objectContaining({ id: 'wecom-dayuan', writes: false, pastable: true, pasteHint: '输入群名' }),
+    ]);
 
     const check = (input: string) =>
       server.inject({ method: 'POST', url: '/api/connectors/wecom-dayuan/resources/check', payload: { input } });
     const found = await check('项目讨论群');
     expect(found.statusCode, found.body).toBe(200);
-    expect(found.json().resource).toMatchObject({ id: 'chat:项目讨论群', name: '项目讨论群' });
+    expect(found.json().resource).toMatchObject({ id: '项目讨论群', name: '项目讨论群' });
     const missing = await check('不存在的群');
     expect(missing.statusCode).toBe(400);
-    expect(missing.json().error).toContain('访问不到这个群');
+    expect(missing.json().error).toContain('大渊没有找到这个群');
 
     const grant = (resources: string[]) =>
       server.inject({ method: 'PUT', url: `/api/bots/${main.botId}/connectors/wecom-dayuan`, payload: { resources } });
-    expect((await grant(['chat:不存在的群'])).statusCode).toBe(400);
-    const granted = await grant(['chat:项目讨论群']);
+    expect((await grant(['不存在的群'])).statusCode).toBe(400);
+    const granted = await grant(['项目讨论群']);
     expect(granted.statusCode, granted.body).toBe(200);
 
     const task = application.tasks.send(main.botId, '看看项目讨论群最近在聊什么', `dy-${seq++}`);
