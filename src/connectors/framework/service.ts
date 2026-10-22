@@ -721,19 +721,20 @@ export class ConnectorService {
     const current = this.grant(botId, id);
     const unchecked = wanted.some(resource => before.has(resource) && !current.includes(resource));
     if (unchecked || (expected && !sameSet(expected, current))) throw new AppError(STALE_GRANT, 409);
-    // Kept ids keep the title they were granted with; new ones take what the list or check just showed.
+    // Any id this save saw in the host's own list or check takes that (current) name; others keep their saved one.
+    // Ids are free text for some connectors (a WeCom group name), so a saved title is read only as an own property.
     const previous = this.grantView(botId, id).titles;
-    const titles: Record<string, string> = {};
-    for (const resource of wanted) {
-      const title = (found.get(resource) ?? previous[resource] ?? '').trim();
-      if (title) titles[resource] = clip(title, GRANT_TITLE_CHARACTERS)[0];
-    }
+    const titles = Object.fromEntries(wanted.flatMap(resource => {
+      const saved = Object.hasOwn(previous, resource) ? previous[resource] : undefined;
+      const title = (found.get(resource) || saved || '').trim();
+      return title ? [[resource, clip(title, GRANT_TITLE_CHARACTERS)[0]] as const] : [];
+    }));
     const grant: ConnectorGrant = { botId, connectorId: id, resources: wanted, titles, updatedAt: new Date().toISOString() };
     this.store.put(CONNECTOR_GRANT, grantId(botId, id), grant);
     return wanted;
   }
 
-  /** Throws unless every wanted id is listed or opens; returns the resources found, for their titles. */
+  /** Throws unless every wanted id is listed or opens; returns every resource it read, for their titles. */
   private async assertOpenable(
     plugin: AnyConnectorPlugin,
     botId: string,
@@ -745,9 +746,9 @@ export class ConnectorService {
     const found: ConnectorResource[] = [];
     for (let page = 1; page <= GRANT_CHECK_PAGES && missing.size; page++) {
       const result = await connection.listResources(page).catch(error => this.fail(id, error));
-      for (const item of result.items) {
-        if (missing.delete(item.id)) found.push(item);
-      }
+      // Every listed item is kept, not only the missing ones, so kept grants get their current names too.
+      found.push(...result.items);
+      for (const item of result.items) missing.delete(item.id);
       if (!result.hasMore) break;
     }
     let refused = [...missing];

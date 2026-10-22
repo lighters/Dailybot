@@ -82,10 +82,10 @@ resource.kind: 'repository' | 'chat' | 'page' | 'mailbox' | 'account'   // 工�
 
 授权表原来只存 id，助手详情 → 连接和设置 → 权限只能写 `chat:oc_…`、`page:doxcn…` 这类原始 id。
 
-- 保存授权时，新加入的每个 id 带上这一次列表（`listResources`）或检查（`checkResource`）给出的 `name`，按 `GRANT_TITLE_CHARACTERS`（100 字）截断，存进 `connector-grant` 记录的可选 `titles`（id → 名称）。已经授权的 id 不重新检查，沿用上次存的名称；撤销一项时它的名称一起去掉。名称只取宿主自己读到的结果，不接受请求里传来的名称。
+- 保存授权时，新加入的每个 id 带上这一次列表（`listResources`）或检查（`checkResource`）给出的 `name`，按 `GRANT_TITLE_CHARACTERS`（100 字）截断，存进 `connector-grant` 记录的可选 `titles`（id → 名称）。已经授权的 id 不重新检查；但这次保存为新 id 读到的列表里如果也有它，就换成列表里现在的名称（补上旧授权没有的名称、跟上改名），否则沿用上次存的名称；只是缩小授权时什么都不读，名称不变。撤销一项时它的名称一起去掉。名称只取宿主自己读到的结果，不接受请求里传来的名称。有的连接器的 id 是自由文字（企微大渊的群名），所以读取存下的名称只认自身属性（`Object.hasOwn`），`constructor`、`toString`、`__proto__` 这类 id 不会读到原型上的东西（测试覆盖）。
 - 名称只用于显示：授权检查、冻结进任务的授权（`frozenConnectorGrants`）、工具调用都只看 `resources` 里的 id 和服务的实际答复；任务里冻结的授权不带名称。
 - 接口：`GET /api/bots/:id/connectors/:connectorId` 与保存的 `PUT` 都返回 `{ resources, titles }`；`GET /api/permissions` 的每个连接器多 `titles`。界面写 `titles[id]`，没有就写 id。
-- 名称是授权那一刻的快照：群或文档之后改名，页面仍写旧名，直到重新授权这一项。
+- 名称是保存时的快照：群或文档之后改名，页面仍写旧名，直到下一次加入新项的保存读到新名称，或重新授权这一项。
 - 可读写还是可读取按资源种类判断（`resourceWritable(plugin, id)`：有写入工具的 `resource` 种类与这个 id 相符）。接口在 `titles` 旁另给 `writable`（已授权 id 中可写的那些），由宿主按插件算出、不存储；目录项的 `writable` 仍表示“这个连接器有没有写入工具”。飞书的群可读写、文档只读。
 
 ## 账号类资源（2026-10-23，R2-18）

@@ -302,6 +302,39 @@ describe('connector contract v2 · grant by link or id', () => {
     expect(down.grantsFor('bot-1')[0].titles).toEqual({ oc_2: titles.oc_2 });
   });
 
+  it('refreshes kept ids\' titles from the list a save already reads: an untitled or renamed grant gets the current name', async () => {
+    const connectors = open(linkPlugin);
+    await connectors.install('app', { app_id: 'cli_1', app_secret: APP_SECRET });
+    const updatedAt = new Date().toISOString();
+    store.put('connector-grant', 'bot-1:app', { botId: 'bot-1', connectorId: 'app', resources: ['oc_1'], updatedAt });
+    await connectors.setGrant('bot-1', 'app', ['oc_1', 'oc_2']);
+    expect(connectors.grantView('bot-1', 'app').titles).toEqual({ oc_1: '周会群', oc_2: SHARED.name });
+    const titles = { oc_1: '旧名' };
+    store.put('connector-grant', 'bot-2:app', { botId: 'bot-2', connectorId: 'app', resources: ['oc_1'], titles, updatedAt });
+    await connectors.setGrant('bot-2', 'app', ['oc_1', 'oc_2']);
+    expect(connectors.grantView('bot-2', 'app').titles.oc_1).toBe('周会群');
+  });
+
+  it('treats ids named like object properties as plain ids, never reading a title off the prototype', async () => {
+    const names = ['constructor', 'toString', '__proto__'];
+    const plain: ConnectorPlugin = {
+      ...appPlugin,
+      checkResource: async (_http, input) =>
+        (names.includes(input) ? { id: input, name: `群 ${input}`, private: true, url: '' } : undefined),
+    };
+    const connectors = open(plain);
+    await connectors.install('app', { app_id: 'cli_1', app_secret: APP_SECRET });
+    const updatedAt = new Date().toISOString();
+    store.put('connector-grant', 'bot-1:app', { botId: 'bot-1', connectorId: 'app', resources: ['toString'], updatedAt });
+    expect(await connectors.setGrant('bot-1', 'app', names)).toEqual(names);
+    const { titles } = connectors.grantView('bot-1', 'app');
+    expect(Object.entries(titles)).toEqual([['constructor', '群 constructor'], ['__proto__', '群 __proto__']]);
+    expect(Object.getPrototypeOf(titles)).toBe(Object.prototype);
+    // Narrowing reads only saved titles: toString has none of its own, so it stays untitled.
+    expect(await connectors.setGrant('bot-1', 'app', ['toString', 'constructor'])).toEqual(['toString', 'constructor']);
+    expect(Object.entries(connectors.grantView('bot-1', 'app').titles)).toEqual([['constructor', '群 constructor']]);
+  });
+
   it('refuses what the connection cannot open, and saves nothing', async () => {
     const connectors = open(linkPlugin);
     await connectors.install('app', { app_id: 'cli_1', app_secret: APP_SECRET });
