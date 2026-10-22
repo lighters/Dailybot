@@ -16,11 +16,12 @@ type GroupDialogProps = {
 
 /** 新建群聊 picks 1–3 specialists (the main assistant hosts every group); 编辑群聊 renames it. */
 export function GroupDialog({ bots, group, onDone, onClose }: GroupDialogProps) {
-  const modal = useModal();
   const [name, setName] = useState(group?.name ?? '');
   const [members, setMembers] = useState<string[]>([]);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  // Escape closes it through the shared dialog hook, like 新建助手; not while saving.
+  const modal = useModal(busy ? undefined : onClose);
   // One id per dialog: a retried create finds the group the first attempt made.
   const requestId = useRef(newRequestId());
   const specialists = bots.filter(bot => !bot.isMain && bot.status === 'active');
@@ -56,11 +57,6 @@ export function GroupDialog({ bots, group, onDone, onClose }: GroupDialogProps) 
         role="dialog"
         aria-modal="true"
         aria-labelledby="group-dialog-title"
-        onKeyDown={e => {
-          if (e.key !== 'Escape') return;
-          e.stopPropagation();
-          if (!busy) onClose();
-        }}
       >
         <button className="close" aria-label={`关闭${title}窗口`} onClick={onClose} disabled={busy}>×</button>
         <h2 id="group-dialog-title">{title}</h2>

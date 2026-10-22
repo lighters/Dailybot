@@ -9,6 +9,7 @@ import { RailNewMenu, Sidebar } from '../web/src/Sidebar';
 import { SidePanel } from '../web/src/SidePanel';
 import { BotDetails } from '../web/src/BotDetails';
 import { GroupDetails } from '../web/src/GroupDetails';
+import { GroupConversation } from '../web/src/GroupConversation';
 import type { GroupChat } from '../src/contracts/group-chat';
 
 const bot: BotDefinition = {
@@ -152,6 +153,8 @@ describe('group chat entries', () => {
     expect(items).toHaveLength(1);
     expect(items[0]).toContain('aria-label="打开群聊 发布准备群，2 位成员"');
     expect(items[0]).toContain('aria-current="page"');
+    // The open group is where focus goes when the control it should return to has left the rail.
+    expect(items[0]).toContain('data-focus-fallback=""');
     expect(html.indexOf('group-item')).toBeGreaterThan(html.indexOf('打开 会议助手'));
     const create = buttons(html).filter(button => button.includes('rail-new'));
     expect(create).toHaveLength(1);
@@ -179,5 +182,18 @@ describe('group chat entries', () => {
     expect(html).toContain('aria-label="移出 会议助手"');
     expect(html).not.toContain('<nav');
     expect(html).not.toContain('aria-label="返回详情"');
+  });
+});
+
+describe('group composer', () => {
+  it('is a combobox over the @ list, collapsed until @ is typed', () => {
+    const html = renderToStaticMarkup(createElement(GroupConversation, {
+      listing: groupView, tick: 0, onChanged: noop, onError: noop,
+    }));
+    const field = /<textarea[^>]*>/u.exec(html)?.[0] ?? '';
+    expect(field).toContain('role="combobox"');
+    expect(field).toContain('aria-expanded="false"');
+    expect(field).toContain('aria-autocomplete="list"');
+    expect(html).not.toContain('role="listbox"');
   });
 });

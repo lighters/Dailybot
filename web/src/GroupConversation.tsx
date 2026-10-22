@@ -41,6 +41,15 @@ type GroupConversationProps = {
 const time = (iso: string) => new Date(iso).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Shanghai' });
 const active = (task: TaskRecord) => task.status === 'queued' || task.status === 'running';
 
+// A per-viewer convenience: storage may be unavailable (private window, server rendering), and then the draft is empty.
+function storedDraft(key: string): string {
+  try {
+    return globalThis.localStorage?.getItem(key) ?? '';
+  } catch {
+    return '';
+  }
+}
+
 /** Mentions in the order they appear in the text; a picked member whose @name was deleted is no longer asked. */
 export function mentionsIn(content: string, picked: readonly BotDefinition[]): string[] {
   return picked
@@ -115,7 +124,7 @@ export function GroupConversation({ listing, tick, onChanged, onError, banner, s
   const groupId = listing.group.groupId;
   const draftKey = `dailybot.draft.group:${groupId}`;
   const [chat, setChat] = useState<GroupChatPayload>();
-  const [draft, setDraft] = useState(() => localStorage.getItem(draftKey) ?? '');
+  const [draft, setDraft] = useState(() => storedDraft(draftKey));
   const [picked, setPicked] = useState<BotDefinition[]>([]);
   const [picker, setPicker] = useState<{ query: string; index: number }>();
   const [sending, setSending] = useState(false);
@@ -199,7 +208,9 @@ export function GroupConversation({ listing, tick, onChanged, onError, banner, s
       }
     }
     if (picker && event.key === 'Escape') {
-      // The list goes away; the app's own Escape (closing the panel) is not for this key press.
+      // Kept here rather than in the shared useDismiss: that hook is for menus whose items take focus, while this is a
+      // combobox (WAI-ARIA APG) whose focus stays in the text field. The list goes away; the app's own Escape (closing
+      // the panel) is not for this key press.
       event.stopPropagation();
       event.nativeEvent.stopImmediatePropagation();
       setPicker(undefined);
@@ -407,6 +418,7 @@ export function GroupConversation({ listing, tick, onChanged, onError, banner, s
                     key={bot.botId}
                     id={`mention-${bot.botId}`}
                     role="option"
+                    tabIndex={-1}
                     aria-selected={index === picker.index}
                     className={index === picker.index ? 'active' : undefined}
                     onMouseDown={event => event.preventDefault()}
@@ -426,7 +438,9 @@ export function GroupConversation({ listing, tick, onChanged, onError, banner, s
                 ref={input}
                 id="chat-composer"
                 aria-label="给群聊发消息"
+                role="combobox"
                 aria-autocomplete="list"
+                aria-expanded={Boolean(picker && options.length)}
                 aria-controls={picker && options.length ? 'mention-list' : undefined}
                 aria-activedescendant={picker && options[picker.index] ? `mention-${options[picker.index].botId}` : undefined}
                 placeholder={current ? `等${answering[0] ?? host.name}回复完再发` : `给 ${group.name} 发消息，输入 @ 点名成员`}
