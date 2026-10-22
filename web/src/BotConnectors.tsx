@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useState } from 'react';
 import { RESOURCE_INPUT_CHARACTERS, type ConnectorResource } from '../../src/connectors/framework/contract';
-import type { ConnectorCatalogEntry } from '../../src/connectors/framework/service';
+import type { ConnectorCatalogEntry, GrantedResources } from '../../src/connectors/framework/service';
 import { api } from './api';
 import { settingsHash } from './settings-hash';
 
@@ -9,11 +9,21 @@ export function grantVerb(writable: boolean): string {
   return writable ? '可读写' : '可读取';
 }
 
-export function grantLine(entry: ConnectorCatalogEntry, granted: string[]): string {
+/** A granted id's saved title; grants saved before titles were kept show the id itself. */
+export function grantTitle(titles: Readonly<Record<string, string>>, id: string): string {
+  return titles[id] ?? id;
+}
+
+export function grantLine(
+  entry: ConnectorCatalogEntry,
+  granted: string[],
+  titles: Readonly<Record<string, string>> = {}
+): string {
   if (!entry.install) return '未连接';
   if (entry.install.status === 'needs_reauth') return '令牌已失效，请在设置 → 连接里重新填写';
   if (!granted.length) return `未授权任何${entry.resourceLabel}`;
-  return `${grantVerb(entry.writable)} ${granted.length} 个${entry.resourceLabel}：${granted.join('、')}`;
+  const names = granted.map(id => grantTitle(titles, id));
+  return `${grantVerb(entry.writable)} ${granted.length} 个${entry.resourceLabel}：${names.join('、')}`;
 }
 
 /** Some connectors list nothing (dayuan) or not everything (shared Feishu docs); none of this is about a token. */
@@ -24,8 +34,8 @@ export function emptyListNote(entry: ConnectorCatalogEntry): string {
 
 /**
  * The picker's rows. A granted item the list cannot show (added by pasting, or a group dayuan cannot list) comes
- * first, in grant order, so it can be unticked; grants store only ids, so it shows its id until a check in this
- * picker finds its title.
+ * first, in grant order, so it can be unticked; it shows the title saved with the grant, or a newer one a check in
+ * this picker found, else its id.
  */
 export function pickerRows(
   items: readonly ConnectorResource[],
@@ -33,14 +43,15 @@ export function pickerRows(
   titles: Readonly<Record<string, string>>
 ): ConnectorResource[] {
   const unlisted = granted.filter(id => !items.some(item => item.id === id));
-  return [...unlisted.map(id => ({ id, name: titles[id] ?? id, private: false, url: '' })), ...items];
+  return [...unlisted.map(id => ({ id, name: grantTitle(titles, id), private: false, url: '' })), ...items];
 }
 
-export function ResourcePicker({ botId, entry, granted, onSaved, onCancel }: {
+export function ResourcePicker({ botId, entry, granted, grantedTitles, onSaved, onCancel }: {
   botId: string;
   entry: ConnectorCatalogEntry;
   granted: string[];
-  onSaved: (resources: string[]) => void;
+  grantedTitles: Readonly<Record<string, string>>;
+  onSaved: (grant: GrantedResources) => void;
   onCancel: () => void;
 }) {
   const [items, setItems] = useState<ConnectorResource[]>([]);
@@ -52,7 +63,7 @@ export function ResourcePicker({ botId, entry, granted, onSaved, onCancel }: {
   const [pasted, setPasted] = useState('');
   const [checking, setChecking] = useState(false);
   const [pasteError, setPasteError] = useState('');
-  const [titles, setTitles] = useState<Record<string, string>>({});
+  const [titles, setTitles] = useState<Record<string, string>>({ ...grantedTitles });
   const pasteErrorId = useId();
 
   const load = useCallback(async (next: number) => {
@@ -105,12 +116,12 @@ export function ResourcePicker({ botId, entry, granted, onSaved, onCancel }: {
     setBusy(true);
     setError('');
     try {
-      const saved = await api<{ resources: string[] }>(
+      const saved = await api<GrantedResources>(
         `/api/bots/${botId}/connectors/${entry.id}`,
         { resources: [...chosen], expected: granted },
         'PUT'
       );
-      onSaved(saved.resources);
+      onSaved(saved);
     } catch (e) {
       setError((e as Error).message);
       setBusy(false);
@@ -171,7 +182,7 @@ export function ResourcePicker({ botId, entry, granted, onSaved, onCancel }: {
 /** Bot details → 工作应用: which repositories this assistant may read and propose writes to. */
 export function BotConnectors({ botId, disabled }: { botId: string; disabled: boolean }) {
   const [connectors, setConnectors] = useState<ConnectorCatalogEntry[]>([]);
-  const [grants, setGrants] = useState<Record<string, string[]>>({});
+  const [grants, setGrants] = useState<Record<string, GrantedResources>>({});
   const [picking, setPicking] = useState<string>();
   const [error, setError] = useState('');
 
@@ -179,7 +190,7 @@ export function BotConnectors({ botId, disabled }: { botId: string; disabled: bo
     try {
       const catalog = (await api<{ connectors: ConnectorCatalogEntry[] }>('/api/connectors')).connectors;
       const pairs = await Promise.all(catalog.filter(c => c.install).map(async c =>
-        [c.id, (await api<{ resources: string[] }>(`/api/bots/${botId}/connectors/${c.id}`)).resources] as const));
+        [c.id, await api<GrantedResources>(`/api/bots/${botId}/connectors/${c.id}`)] as const));
       setConnectors(catalog);
       setGrants(Object.fromEntries(pairs));
     } catch (e) {
@@ -195,13 +206,13 @@ export function BotConnectors({ botId, disabled }: { botId: string; disabled: bo
       <h3>工作应用</h3>
       <div className="panel-card">
         {connectors.map(entry => {
-          const granted = grants[entry.id] ?? [];
+          const { resources: granted, titles } = grants[entry.id] ?? { resources: [], titles: {} };
           const usable = entry.install?.status === 'connected';
           return (
             <div className="panel-row connector-row" key={entry.id}>
               <span className="panel-row-main">
                 <span className="panel-row-title">{entry.name}</span>
-                <small>{grantLine(entry, granted)}</small>
+                <small>{grantLine(entry, granted, titles)}</small>
               </span>
               {usable && picking !== entry.id && (
                 <button className="settings-button" disabled={disabled} onClick={() => setPicking(entry.id)}>
@@ -214,9 +225,10 @@ export function BotConnectors({ botId, disabled }: { botId: string; disabled: bo
                   botId={botId}
                   entry={entry}
                   granted={granted}
+                  grantedTitles={titles}
                   onCancel={() => setPicking(undefined)}
-                  onSaved={resources => {
-                    setGrants({ ...grants, [entry.id]: resources });
+                  onSaved={grant => {
+                    setGrants({ ...grants, [entry.id]: grant });
                     setPicking(undefined);
                   }}
                 />

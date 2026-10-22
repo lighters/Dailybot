@@ -496,7 +496,7 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
   }, async request => ({ resource: await app.connectors.checkResource(request.params.id, request.body.input) }));
   server.get<{ Params: { id: string; connectorId: string } }>('/api/bots/:id/connectors/:connectorId', async request => {
     app.bots.get(request.params.id);
-    return { resources: app.connectors.grant(request.params.id, request.params.connectorId) };
+    return app.connectors.grantView(request.params.id, request.params.connectorId);
   });
   const grantList = { type: 'array', maxItems: MAX_GRANTED_RESOURCES, items: { type: 'string', minLength: 3, maxLength: 200 } };
   server.put<{ Params: { id: string; connectorId: string }; Body: { resources: string[]; expected?: string[] } }>(
@@ -509,7 +509,8 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
     async request => {
       const { id, connectorId } = request.params;
       app.bots.get(id);
-      return { resources: await app.connectors.setGrant(id, connectorId, request.body.resources, request.body.expected) };
+      await app.connectors.setGrant(id, connectorId, request.body.resources, request.body.expected);
+      return app.connectors.grantView(id, connectorId);
     }
   );
   server.get('/api/permissions', async request =>

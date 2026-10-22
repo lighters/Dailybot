@@ -1,0 +1,43 @@
+# 授权列表写名称验收（R2-18）
+
+日期：2026-10-23 夜间 · 分支 `worktree-agent-a0ae9ef055d85e7b8`（未合入、未推送） · 设计见 [连接器合同 v2「授权列表写名称」](../design/2026-10-22-connector-contract-v2.md#授权列表写名称2026-10-23r2-18)
+
+## 做了什么
+
+- 存储：`connector-grant` 记录多一个可选的 `titles`（id → 名称）。`setGrant` 在保存时给新加入的 id 记下这一次列表或检查给出的 `name`，按 `GRANT_TITLE_CHARACTERS`（100 字）截断；已授权的 id 沿用上次的名称，撤销一项时它的名称一起去掉。名称只取宿主自己读到的结果，接口不接受请求里传来的名称。
+- 名称只用于显示：授权检查、冻结进任务的授权和工具调用都只看 `resources` 里的 id；任务冻结的授权里没有名称（`tests/permissions.test.ts` 断言 `connectorGrants` 不变）。
+- 接口：`GET` 与 `PUT /api/bots/:id/connectors/:connectorId` 返回 `{ resources, titles }`；`GET /api/permissions` 的每个连接器多 `titles`。
+- 界面：助手详情 → 连接的授权行（“可读写 1 个群或文档：文档 · 共享来的周报”）、选择框里列表没有的已授权项、设置 → 权限的行标题、读屏名与撤销确认框都写名称；没有名称的写 id。
+- 旧数据：不迁移。之前保存的授权没有 `titles`，照常读取，页面写 id；之后再加入新项时只给新项记名称。回退到之前的代码时 `titles` 被忽略，授权不受影响。
+
+## 验证
+
+| 证据 | 结果 |
+| --- | --- |
+| `tests/connector-service-v2.test.ts`「keeps the listed or checked title…」：列表给的名称与检查给的名称都存下、超长名称截到 100 字加“…”、服务不可用时缩小授权仍保留剩下那项的名称、去掉的一项名称也去掉、`grantsFor` 带同样的名称 | 先失败后通过 |
+| `tests/connector-service.test.ts`：`grantsFor` 带 `titles`；直接写入一条没有 `titles` 的旧记录，`grantView` / `grantsFor` 读出 `titles: {}`，冻结授权不变 | 先失败后通过 |
+| `tests/connector-integration.test.ts`：经 HTTP 保存与读取授权都返回 `{ resources, titles }` | 先失败后通过 |
+| `tests/connector-ui.test.ts`：授权行写名称、没有名称的写 id；选择框打开时，列表里没有的已授权项写保存的名称 | 先失败后通过 |
+| `tests/permissions.test.ts`：权限页行标题与读屏名写名称，没有名称的写 id | 先失败后通过 |
+| `scripts/e2e/e2e-permissions.mjs`（隔离宿主 4408，种子 `seed-permissions.mts`：飞书一项带名称，GitHub 两项是没有名称的旧记录） | 退出码 0，4 次运行；行里有“飞书：群 · 项目周会群”，没有任何行含 `oc_synthetic_weekly`；GitHub 写 id；撤销流程照旧 |
+| `scripts/e2e/e2e-grant-by-link.mjs`（隔离宿主 4408，拦截接口假装飞书已连接） | 退出码 0，`failures: []`；三个宽度保存后授权行都是“可读写 1 个群或文档：文档 · 共享来的周报”，再打开选择框第一项写名称且勾选，没有 label 含文档 id |
+| `e2e-ia.mjs`、`e2e-sweep.mjs`（`DAILYBOT_E2E_BASE=http://127.0.0.1:4408`，种子 `seed.mts`） | 都退出码 0；sweep 没有横向滚动、过小文字、露出的文件框和控制台错误 |
+| `pnpm typecheck`、`pnpm check --style-only`、`pnpm build` | 通过 |
+
+浏览器：`playwright-core`（`~/.npm/_npx` 里的副本）+ 本机 Google Chrome 的无头模式，全新临时配置。宿主数据目录都在会话临时目录，不碰用户数据目录与 4317。
+
+没有真实飞书应用验收：需要用户连接飞书后授权一个群和一篇文档，确认两处页面写的是群名与文档标题。
+
+## 截图与「界面改动」三个问题
+
+`outputs/grant-titles-20261023/`：`permissions-{desktop,phone}.png`（设置 → 权限，1280 / 375）、`grant-by-link-saved-{desktop,phone}.png`（保存后再打开选择框，1280 / 375），以及两份 e2e JSON。本人看过这四张图。
+
+1. **有没有两个控件去同一个地方？** 没有。这次只改文字，没有新增控件或入口；e2e-ia 通过。
+2. **控件名字和它打开的东西是否一致？** 一致。权限页每行“撤销”的读屏名现在写名称（“撤销会议助手的飞书群或文档“群 · 项目周会群””），与行标题一致；选择框的勾选项名称与授权行写的是同一个名称。
+3. **同一屏上有没有两套样式的面板或按钮？** 没有。名称沿用原来显示 id 的同一处文字样式；375 宽度下“飞书：群 · 项目周会群”一行放得下，选择框三项对齐，无横向滚动。
+
+## 审阅要点
+
+- 名称来自宿主读到的列表或检查结果，不是请求体；接口 schema 不变，`PUT` 仍只收 `resources` 与 `expected`。
+- 名称不进入授权判断：`grantedNow`、`frozenConnectorGrants`、`setGrant` 的 409 比较都只用 id。
+- 名称是授权时的快照，群或文档之后改名不会自动更新。

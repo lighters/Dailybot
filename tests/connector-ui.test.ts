@@ -136,6 +136,21 @@ describe('bot connector grants', () => {
     expect(grantLine({ ...connected, writable: false }, ['INBOX'])).toBe('可读取 1 个仓库：INBOX');
   });
 
+  it('names granted items by their saved titles, falling back to the id for grants saved without one', () => {
+    const feishu: ConnectorCatalogEntry = { ...connected, resourceLabel: '群或文档' };
+    expect(grantLine(feishu, ['chat:oc_1', 'page:a'], { 'chat:oc_1': '群 · 周会群' }))
+      .toBe('可读写 2 个群或文档：群 · 周会群、page:a');
+  });
+
+  it('shows an unlisted granted item by its saved title when the picker opens', () => {
+    const html = renderToStaticMarkup(createElement(ResourcePicker, {
+      botId: 'b1', entry: { ...connected, pastable: true }, granted: ['page:a'], grantedTitles: { 'page:a': '文档 · 周报' },
+      onSaved: noop, onCancel: noop,
+    }));
+    expect(html).toMatch(/<input type="checkbox" checked=""\/><span>文档 · 周报<\/span>/u);
+    expect(html).not.toContain('<span>page:a</span>');
+  });
+
   it('says 可读取 for a connector without write tools', () => {
     const readOnly: ConnectorCatalogEntry = { ...connected, resourceLabel: '群', writable: false };
     expect(grantLine(readOnly, ['项目讨论群'])).toBe('可读取 1 个群：项目讨论群');
@@ -150,7 +165,7 @@ describe('bot connector grants', () => {
   it('keeps an already granted item the list does not show, so it can be unticked', () => {
     const dayuan: ConnectorCatalogEntry = { ...connected, resourceLabel: '群', pastable: true };
     const html = renderToStaticMarkup(createElement(ResourcePicker, {
-      botId: 'b1', entry: dayuan, granted: ['项目讨论群'], onSaved: noop, onCancel: noop,
+      botId: 'b1', entry: dayuan, granted: ['项目讨论群'], grantedTitles: {}, onSaved: noop, onCancel: noop,
     }));
     expect(html).toMatch(/<input type="checkbox" checked=""\/><span>项目讨论群<\/span>/u);
   });
@@ -168,7 +183,7 @@ describe('bot connector grants', () => {
   it('uses the connector\'s own paste hint, defaulting to a link or id', () => {
     const dayuan: ConnectorCatalogEntry = { ...connected, resourceLabel: '群', pastable: true, pasteHint: '输入群名' };
     const html = renderToStaticMarkup(createElement(ResourcePicker, {
-      botId: 'b1', entry: dayuan, granted: [], onSaved: noop, onCancel: noop,
+      botId: 'b1', entry: dayuan, granted: [], grantedTitles: {}, onSaved: noop, onCancel: noop,
     }));
     expect(html).toContain('placeholder="输入群名"');
     expect(html).toContain('aria-label="输入群名"');
@@ -176,7 +191,7 @@ describe('bot connector grants', () => {
 
   it('lets the picker take a pasted link or id, inside the same picker', () => {
     const html = renderToStaticMarkup(createElement(ResourcePicker, {
-      botId: 'b1', entry: connected, granted: [], onSaved: noop, onCancel: noop,
+      botId: 'b1', entry: connected, granted: [], grantedTitles: {}, onSaved: noop, onCancel: noop,
     }));
     expect(html.match(/class="connector-picker"/gu)).toHaveLength(1);
     expect(html).toContain('aria-label="粘贴仓库的链接或 ID"');

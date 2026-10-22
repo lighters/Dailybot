@@ -354,7 +354,10 @@ describe('connectors end to end', () => {
     const grant = await server.inject({
       method: 'PUT', url: `/api/bots/${main.botId}/connectors/demo`, payload: { resources: ['acme/widgets', 'acme/hidden'] },
     });
-    expect(grant.json()).toEqual({ resources: ['acme/widgets', 'acme/hidden'] });
+    const titles = { 'acme/widgets': 'acme/widgets', 'acme/hidden': 'acme/hidden' };
+    expect(grant.json()).toEqual({ resources: ['acme/widgets', 'acme/hidden'], titles });
+    const read = await server.inject({ method: 'GET', url: `/api/bots/${main.botId}/connectors/demo` });
+    expect(read.json()).toEqual({ resources: ['acme/widgets', 'acme/hidden'], titles });
     await server.close();
   });
 });

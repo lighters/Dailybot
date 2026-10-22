@@ -77,6 +77,15 @@ resource.kind: 'repository' | 'chat' | 'page' | 'mailbox'   // 工具参数名 =
 - 保存授权（`setGrant`）对列表里找不到、且这个助手还没有授权的 id 再调一次 `checkResource`，只有解析结果的 id 与它完全相同才授权；所以存下的永远是规范 id，粘贴的链接本身不会进授权表，新加入的资源在检查之后被撤走访问时保存会被拒（已授权的不重复检查，读取时仍以服务的实际答复为准）。一个 id 被拒不会中断其余检查，报错一次列出所有打不开的 id；只有登录失效（`needs_reauth`）会立即停止。同一个连接器同一时间只有一次保存在检查，第二次返回 409“上一次保存正在检查”。没有实现 `checkResource` 的插件行为不变（检查接口返回“只能从列表里选择”，409）。
 - 飞书：`https://*.feishu.cn/docx/<27 位 id>` 链接、`page:<id>` 或裸 id 用 `GET /docx/v1/documents/:id` 证明能读，得到 `page:<id>`；`oc_…` 或 `chat:oc_…` 用 `GET /im/v1/chats/:id` 证明机器人在群里，得到 `chat:oc_…`。其他域名（包括 `acme.feishu.cn.evil.com` 这类仿冒域名）、带用户名或密码的链接、`http:`、知识库（`/wiki/`）链接和格式不对的 id 不发请求，直接是 `undefined`；国际版 Lark（`larksuite.com`）的链接还不认；不存在是 `undefined`；被拒时说明要“添加文档应用”或把机器人拉进群。
 
+### 授权列表写名称（2026-10-23，R2-18）
+
+授权表原来只存 id，助手详情 → 连接和设置 → 权限只能写 `chat:oc_…`、`page:doxcn…` 这类原始 id。
+
+- 保存授权时，新加入的每个 id 带上这一次列表（`listResources`）或检查（`checkResource`）给出的 `name`，按 `GRANT_TITLE_CHARACTERS`（100 字）截断，存进 `connector-grant` 记录的可选 `titles`（id → 名称）。已经授权的 id 不重新检查，沿用上次存的名称；撤销一项时它的名称一起去掉。名称只取宿主自己读到的结果，不接受请求里传来的名称。
+- 名称只用于显示：授权检查、冻结进任务的授权（`frozenConnectorGrants`）、工具调用都只看 `resources` 里的 id 和服务的实际答复；任务里冻结的授权不带名称。
+- 接口：`GET /api/bots/:id/connectors/:connectorId` 与保存的 `PUT` 都返回 `{ resources, titles }`；`GET /api/permissions` 的每个连接器多 `titles`。界面写 `titles[id]`，没有就写 id。
+- 名称是授权那一刻的快照：群或文档之后改名，页面仍写旧名，直到重新授权这一项。
+
 ## C1–C4 各用哪些
 
 | 项 | 用到的合同 |
@@ -98,6 +107,7 @@ resource.kind: 'repository' | 'chat' | 'page' | 'mailbox'   // 工具参数名 =
 - 只增加可选字段：`connector-install` 记录多了可选 `settings`；v1 记录没有它，照常读取（测试覆盖）。GitHub/Gitee 安装时没有非敏感字段，写出的记录形状与 v1 完全相同。
 - 凭据文件格式不变（仍是 `{ type: 'api_key', key }`）。新增目录 `connector-state/` 只在使用本机程序连接器时创建。
 - 不需要迁移、备份或回滚步骤；回退到 v1 代码时，多出的 `settings` 字段被忽略，v2 专属插件不在 v1 的插件列表里，其安装记录不会被使用。
+- `connector-grant` 记录多了可选 `titles`（2026-10-23）：之前保存的授权没有它，照常读取，页面写 id（测试覆盖）；不做迁移，旧授权在下一次加入新项时也只给新项补名称。回退到之前的代码时 `titles` 被忽略，授权本身不受影响。
 
 ## 审阅重点
 

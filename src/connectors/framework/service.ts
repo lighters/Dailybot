@@ -5,6 +5,7 @@ import { AppError } from '../../contracts/domain.js';
 import type { FileCredentials } from '../../models/credentials.js';
 import type { ProductStore } from '../../storage/product-store.js';
 import {
+  clip,
   ConnectorError,
   RESOURCE_INPUT_CHARACTERS,
   resourceKinds,
@@ -33,6 +34,8 @@ const CONNECTOR_GRANT = 'connector-grant';
 /** How many resource pages a grant check reads before giving up on finding a repository. */
 const GRANT_CHECK_PAGES = 10;
 export const MAX_GRANTED_RESOURCES = 50;
+/** A granted resource's title, kept for display only; longer names are cut. */
+export const GRANT_TITLE_CHARACTERS = 100;
 /** An exchanged app token is replaced this long before it expires, so no request goes out with a dying token. */
 export const APP_TOKEN_REFRESH_MARGIN_MS = 5 * 60_000;
 const SETTING_CHARACTERS = 500;
@@ -56,6 +59,13 @@ export interface ConnectorGrantView {
   writable: boolean;
   status: 'connected' | 'needs_reauth';
   resources: string[];
+  /** Display only; an id without one (granted before titles were kept) is shown as itself. */
+  titles: Record<string, string>;
+}
+
+export interface GrantedResources {
+  resources: string[];
+  titles: Record<string, string>;
 }
 
 interface ConnectorInstall {
@@ -73,6 +83,11 @@ interface ConnectorGrant {
   botId: string;
   connectorId: string;
   resources: string[];
+  /**
+   * Optional, added 2026-10-23: each id's title as the list or check showed it when granted. Display only: access is
+   * decided by `resources` and the service's own answer, never by a title. Older records have none.
+   */
+  titles?: Record<string, string>;
   updatedAt: string;
 }
 
@@ -609,8 +624,14 @@ export class ConnectorService {
   }
 
   grant(botId: string, id: string): string[] {
+    return this.grantView(botId, id).resources;
+  }
+
+  /** The grant with the titles saved alongside it, for 助手详情 → 连接. */
+  grantView(botId: string, id: string): GrantedResources {
     this.plugin(id);
-    return this.store.get<ConnectorGrant>(CONNECTOR_GRANT, grantId(botId, id))?.resources ?? [];
+    const grant = this.store.get<ConnectorGrant>(CONNECTOR_GRANT, grantId(botId, id));
+    return { resources: grant?.resources ?? [], titles: { ...grant?.titles } };
   }
 
   /** Settings → 权限: what this Bot is granted right now, with names to show; empty and uninstalled grants are left out. */
@@ -622,7 +643,13 @@ export class ConnectorService {
       const { name, resource } = plugin.manifest;
       const writable = plugin.writeTools.length > 0;
       return [{
-        connectorId: grant.connectorId, name, resourceLabel: resource.label, writable, status: install.status, resources: grant.resources,
+        connectorId: grant.connectorId,
+        name,
+        resourceLabel: resource.label,
+        writable,
+        status: install.status,
+        resources: grant.resources,
+        titles: { ...grant.titles },
       }];
     });
   }
@@ -649,16 +676,18 @@ export class ConnectorService {
     plugin: AnyConnectorPlugin,
     connection: ConnectorConnection,
     ids: readonly string[]
-  ): Promise<string[]> {
+  ): Promise<{ refused: string[]; opened: ConnectorResource[] }> {
     const refused: string[] = [];
+    const opened: ConnectorResource[] = [];
     for (const resource of ids) {
       const found = await connection.checkResource(resource).catch(error => {
         if (error instanceof ConnectorError && error.kind !== 'needs_reauth') return undefined;
         return this.fail(plugin.manifest.id, error);
       });
       if (found?.id !== resource || !qualified(plugin, found.id)) refused.push(resource);
+      else opened.push(found);
     }
-    return refused;
+    return { refused, opened };
   }
 
   /**
@@ -677,11 +706,12 @@ export class ConnectorService {
       throw new AppError(`${plugin.manifest.resource.label}应以 ${kinds.map(kind => `${kind}:`).join('、')} 开头`);
     }
     const added = wanted.filter(resource => !before.has(resource));
+    const found = new Map<string, string>();
     if (added.length) {
       if (this.checking.has(id)) throw new AppError('上一次保存正在检查，请稍候再试', 409);
       this.checking.add(id);
       try {
-        await this.assertOpenable(plugin, botId, added);
+        for (const resource of await this.assertOpenable(plugin, botId, added)) found.set(resource.id, resource.name);
       } finally {
         this.checking.delete(id);
       }
@@ -691,26 +721,44 @@ export class ConnectorService {
     const current = this.grant(botId, id);
     const unchecked = wanted.some(resource => before.has(resource) && !current.includes(resource));
     if (unchecked || (expected && !sameSet(expected, current))) throw new AppError(STALE_GRANT, 409);
-    const grant: ConnectorGrant = { botId, connectorId: id, resources: wanted, updatedAt: new Date().toISOString() };
+    // Kept ids keep the title they were granted with; new ones take what the list or check just showed.
+    const previous = this.grantView(botId, id).titles;
+    const titles: Record<string, string> = {};
+    for (const resource of wanted) {
+      const title = (found.get(resource) ?? previous[resource] ?? '').trim();
+      if (title) titles[resource] = clip(title, GRANT_TITLE_CHARACTERS)[0];
+    }
+    const grant: ConnectorGrant = { botId, connectorId: id, resources: wanted, titles, updatedAt: new Date().toISOString() };
     this.store.put(CONNECTOR_GRANT, grantId(botId, id), grant);
     return wanted;
   }
 
-  private async assertOpenable(plugin: AnyConnectorPlugin, botId: string, wanted: readonly string[]): Promise<void> {
+  /** Throws unless every wanted id is listed or opens; returns the resources found, for their titles. */
+  private async assertOpenable(
+    plugin: AnyConnectorPlugin,
+    botId: string,
+    wanted: readonly string[]
+  ): Promise<ConnectorResource[]> {
     const id = plugin.manifest.id;
     const connection = await this.connection(id).catch(toAppError);
     const missing = new Set(wanted);
+    const found: ConnectorResource[] = [];
     for (let page = 1; page <= GRANT_CHECK_PAGES && missing.size; page++) {
       const result = await connection.listResources(page).catch(error => this.fail(id, error));
-      for (const item of result.items) missing.delete(item.id);
+      for (const item of result.items) {
+        if (missing.delete(item.id)) found.push(item);
+      }
       if (!result.hasMore) break;
     }
     let refused = [...missing];
     if (plugin.checkResource) {
       const granted = new Set(this.grant(botId, id));
-      refused = await this.unopened(plugin, connection, refused.filter(resource => !granted.has(resource)));
+      const checked = await this.unopened(plugin, connection, refused.filter(resource => !granted.has(resource)));
+      refused = checked.refused;
+      found.push(...checked.opened);
     }
     if (refused.length) throw new AppError(`令牌访问不到：${refused.join('、')}`);
+    return found;
   }
 
   /** A 401 at any point means the saved token no longer works: record it so nothing keeps using it. */

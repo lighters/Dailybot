@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { BotPermissions, PermissionOverview } from '../../src/bots/permissions';
 import type { ConnectorGrantView } from '../../src/connectors/framework/service';
 import { api, ApiError } from './api';
-import { grantVerb } from './BotConnectors';
+import { grantTitle, grantVerb } from './BotConnectors';
 import { MODE_LABELS } from './ComputerSettings';
 import { ConfirmDialog } from './ConfirmDialog';
 
@@ -43,7 +43,8 @@ function describe(item: Revoke, gap = ' '): string {
   const owner = [item.bot.name, '的'];
   if (item.kind === 'web') return join([...owner, WEB_TITLE], gap);
   if (item.kind === 'skill') return join([...owner, `技能“${item.name}”`], gap);
-  return join([...owner, item.connector.name, `${item.connector.resourceLabel}“${item.resource}”`], gap);
+  const title = grantTitle(item.connector.titles, item.resource);
+  return join([...owner, item.connector.name, `${item.connector.resourceLabel}“${title}”`], gap);
 }
 
 const confirmable = (item: Revoke) => item.kind === 'connector' || item.kind === 'computer';
@@ -91,7 +92,7 @@ function BotGroup({ bot, busy, onRevoke }: { bot: BotPermissions; busy?: string;
         {resources.map(({ connector, resource }) => (
           <Row
             key={`${connector.connectorId}:${resource}`}
-            title={`${connector.name}：${resource}`}
+            title={`${connector.name}：${grantTitle(connector.titles, resource)}`}
             note={connector.status === 'needs_reauth'
               ? `${connector.resourceLabel} · 令牌已失效，撤销仍会生效`
               : `${connector.resourceLabel} · ${grantVerb(connector.writable)}${connector.writable ? '，发送前先确认' : ''}`}

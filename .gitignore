@@ -630,3 +630,11 @@ outputs/permissions-20261022/*
 !outputs/grant-by-link-20261022/grant-by-link-checking-desktop.png
 !outputs/grant-by-link-20261022/grant-by-link-checking-wide.png
 !outputs/grant-by-link-20261022/grant-by-link-checking-phone.png
+!outputs/grant-titles-20261023/
+outputs/grant-titles-20261023/*
+!outputs/grant-titles-20261023/permissions-desktop.png
+!outputs/grant-titles-20261023/permissions-phone.png
+!outputs/grant-titles-20261023/permissions-e2e.json
+!outputs/grant-titles-20261023/grant-by-link-saved-desktop.png
+!outputs/grant-titles-20261023/grant-by-link-saved-phone.png
+!outputs/grant-titles-20261023/grant-by-link-e2e.json

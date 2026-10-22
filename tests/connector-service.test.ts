@@ -98,10 +98,21 @@ describe('connector service', () => {
     await service.install('demo', { token: TOKEN });
     await service.setGrant('bot-1', 'demo', ['acme/widgets']);
     await service.setGrant('bot-2', 'demo', []);
-    expect(service.grantsFor('bot-1')).toEqual([
-      { connectorId: 'demo', name: 'Demo', resourceLabel: '仓库', writable: true, status: 'connected', resources: ['acme/widgets'] },
-    ]);
+    expect(service.grantsFor('bot-1')).toEqual([{
+      connectorId: 'demo', name: 'Demo', resourceLabel: '仓库', writable: true, status: 'connected',
+      resources: ['acme/widgets'], titles: { 'acme/widgets': 'acme/widgets' },
+    }]);
     expect(service.grantsFor('bot-2')).toEqual([]);
+  });
+
+  it('reads a grant saved before titles existed, with no titles, so pages fall back to the id', async () => {
+    const service = open();
+    await service.install('demo', { token: TOKEN });
+    const updatedAt = new Date().toISOString();
+    store.put('connector-grant', 'bot-1:demo', { botId: 'bot-1', connectorId: 'demo', resources: ['acme/widgets'], updatedAt });
+    expect(service.grantView('bot-1', 'demo')).toEqual({ resources: ['acme/widgets'], titles: {} });
+    expect(service.grantsFor('bot-1')[0]).toMatchObject({ resources: ['acme/widgets'], titles: {} });
+    expect(frozenConnectorGrants(store, 'bot-1')).toEqual([{ connectorId: 'demo', resources: ['acme/widgets'] }]);
   });
 
   it('uninstalling removes the token, the install and every grant', async () => {

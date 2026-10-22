@@ -40,7 +40,9 @@ for (const [name, viewport, colorScheme] of RUNS) {
   const hScroll = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   report.runs.push({ name, viewport, colorScheme, groups, rows, empty, hScroll, errors });
   if (groups.join(' ') !== 'Daily 会议助手 研究助手 这台电脑') fail(name, 'one-group-per-assistant-main-first', groups);
-  if (!rows.includes('GitHub：acme/handbook') || !rows.includes('飞书：chat:oc_synthetic_weekly')) fail(name, 'grants-listed', rows);
+  // A grant saved with a title shows it instead of the raw id; one saved before titles were kept shows its id.
+  if (!rows.includes('GitHub：acme/handbook') || !rows.includes('飞书：群 · 项目周会群')) fail(name, 'grants-listed', rows);
+  if (rows.some(row => row.includes('oc_synthetic_weekly'))) fail(name, 'title-not-raw-id', rows);
   if (empty !== 1) fail(name, 'empty-assistant-says-so', empty);
   if (hScroll > 0) fail(name, 'horizontal-scroll', hScroll);
   await page.screenshot({ path: join(outDir, `permissions-${name}.png`) });
