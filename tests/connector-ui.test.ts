@@ -2,21 +2,33 @@ import { describe, expect, it } from 'vitest';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { ActionProposal } from '../src/contracts/domain';
+import type { LoginView } from '../src/connectors/framework/login';
 import type { ConnectorCatalogEntry } from '../src/connectors/framework/service';
-import { grantLine } from '../web/src/BotConnectors';
+import { emptyListNote, grantLine, pickerRows, ResourcePicker } from '../web/src/BotConnectors';
 import { ConnectorSettingsView, connectorStatus } from '../web/src/ConnectorSettings';
 import { ProposalCard } from '../web/src/ProposalCard';
 import { settingsSectionFromHash } from '../web/src/settings-hash';
 
 const github: ConnectorCatalogEntry = {
-  id: 'github', name: 'GitHub', description: '代码仓库', resourceLabel: '仓库',
+  id: 'github', name: 'GitHub', description: '代码仓库', resourceLabel: '仓库', writable: true,
   fields: [{ key: 'token', label: '个人访问令牌', sensitive: true, required: true }],
   tokenUrl: 'https://github.com/settings/personal-access-tokens/new', scopesHint: 'Issues 读写',
+  pastable: false,
 };
 const connected: ConnectorCatalogEntry = {
   ...github, install: { account: { login: 'octo' }, status: 'connected', installedAt: '2026-10-20T00:00:00Z' },
 };
 const noop = () => {};
+const IDLE: LoginView = { state: 'idle', qr: false, qrVersion: 0 };
+const wecom: ConnectorCatalogEntry = {
+  id: 'wecom', name: '企业微信', description: '企业微信 CLI', resourceLabel: '会话、文档或邮箱',
+  fields: [{ key: 'program', label: 'wecom-cli 程序路径（可选）', sensitive: false, required: false }],
+  tokenUrl: 'https://github.com/WecomTeam/wecom-cli', scopesHint: '需要先安装官方企业微信 CLI。', writable: true, pastable: false,
+  login: {
+    stateDir: '/data/connector-state/wecom',
+    terminal: 'WECOM_CLI_CONFIG_DIR=/data/connector-state/wecom wecom-cli auth init',
+  },
+};
 
 describe('connector settings', () => {
   it('says whether each connector is connected, and to whom', () => {
@@ -28,7 +40,7 @@ describe('connector settings', () => {
   it('asks for the token in a masked field with where to create it', () => {
     const html = renderToStaticMarkup(createElement(ConnectorSettingsView, {
       connectors: [github], editing: 'github', busy: false, error: '',
-      onEdit: noop, onInstall: noop, onUninstall: noop,
+      onEdit: noop, onInstall: noop, onUninstall: noop, login: IDLE, onLogin: noop, onCancelLogin: noop,
     }));
     expect(html).toContain('type="password"');
     expect(html).toContain('autoComplete="off"');
@@ -40,11 +52,75 @@ describe('connector settings', () => {
     const notion: ConnectorCatalogEntry = { ...connected, id: 'notion', name: 'Notion', resourceLabel: '页面' };
     const html = renderToStaticMarkup(createElement(ConnectorSettingsView, {
       connectors: [connected, notion], busy: false, error: '',
-      onEdit: noop, onInstall: noop, onUninstall: noop,
+      onEdit: noop, onInstall: noop, onUninstall: noop, login: IDLE, onLogin: noop, onCancelLogin: noop,
     }));
     for (const word of ['能读写哪些仓库', 'issue', '更换令牌']) expect(html).not.toContain(word);
     expect(html).toContain('重新填写');
     expect(connectorStatus({ ...connected, install: { ...connected.install!, status: 'needs_reauth' } }).text).not.toContain('令牌');
+  });
+
+  it('offers a QR login for a local program, with its real state directory and the terminal fallback', () => {
+    const html = renderToStaticMarkup(createElement(ConnectorSettingsView, {
+      connectors: [wecom], editing: 'wecom', busy: false, error: '',
+      onEdit: noop, onInstall: noop, onUninstall: noop, login: IDLE, onLogin: noop, onCancelLogin: noop,
+    }));
+    expect(html).toContain('>扫码登录<');
+    // The terminal route is folded away, and the state directory appears once, inside its command.
+    expect(html).toMatch(/<details[^>]*><summary>用终端登录<\/summary>/);
+    expect(html).toContain('WECOM_CLI_CONFIG_DIR=/data/connector-state/wecom wecom-cli auth init');
+    expect(html.match(/\/data\/connector-state\/wecom/g)).toHaveLength(1);
+    // Checking a terminal login is named as such, not as a second way to connect.
+    expect(html).toContain('已在终端登录，验证');
+    expect(html).not.toContain('验证并连接');
+    expect(html).not.toContain('<img');
+    // One 取消, which closes the form.
+    expect(html.match(/>取消</g)).toHaveLength(1);
+  });
+
+  it('keeps a token connector’s button as 验证并连接', () => {
+    const html = renderToStaticMarkup(createElement(ConnectorSettingsView, {
+      connectors: [github], editing: 'github', busy: false, error: '',
+      onEdit: noop, onInstall: noop, onUninstall: noop, login: IDLE, onLogin: noop, onCancelLogin: noop,
+    }));
+    expect(html).toContain('验证并连接');
+    expect(html).not.toContain('扫码登录');
+  });
+
+  it('while the login is being checked 取消 stays focusable but inactive, and a note says why a login ended', () => {
+    const verifying: LoginView = { state: 'verifying', qr: false, qrVersion: 1 };
+    const html = renderToStaticMarkup(createElement(ConnectorSettingsView, {
+      connectors: [wecom], editing: 'wecom', busy: false, error: '', notice: '已取消企业微信的扫码登录',
+      onEdit: noop, onInstall: noop, onUninstall: noop, login: verifying, onLogin: noop, onCancelLogin: noop,
+    }));
+    expect(html).toMatch(/<button[^>]*aria-disabled="true"[^>]*>取消<\/button>/);
+    expect(html).not.toMatch(/<button[^>]*disabled=""[^>]*>取消<\/button>/);
+    expect(html).toContain('已取消企业微信的扫码登录');
+  });
+
+  it('while waiting for the scan shows the QR with alt text, a status line and one 取消 that ends the login', () => {
+    const waiting: LoginView = { state: 'waiting_for_scan', qr: true, qrVersion: 2, expiresAt: '2026-10-22T16:05:00.000Z' };
+    const html = renderToStaticMarkup(createElement(ConnectorSettingsView, {
+      connectors: [wecom], editing: 'wecom', busy: false, error: '',
+      onEdit: noop, onInstall: noop, onUninstall: noop, login: waiting, onLogin: noop, onCancelLogin: noop,
+    }));
+    expect(html).toContain('src="/api/connectors/wecom/login/qr?v=2"');
+    expect(html).toMatch(/alt="企业微信登录二维码[^"]+"/);
+    expect(html).toContain('role="status"');
+    expect(html).toContain('请用手机上的企业微信扫码');
+    expect(html).toContain('00:05 前有效');
+    expect(html.match(/>取消</g)).toHaveLength(1);
+    for (const word of ['验证并连接', '>扫码登录<']) expect(html).not.toContain(word);
+  });
+
+  it('says why a login ended and offers it again', () => {
+    const failed: LoginView = { state: 'failed', message: '等待扫码超过 5 分钟，已停止，请重新开始', qr: false, qrVersion: 1 };
+    const html = renderToStaticMarkup(createElement(ConnectorSettingsView, {
+      connectors: [wecom], editing: 'wecom', busy: false, error: '',
+      onEdit: noop, onInstall: noop, onUninstall: noop, login: failed, onLogin: noop, onCancelLogin: noop,
+    }));
+    expect(html).toContain('等待扫码超过 5 分钟');
+    expect(html).toContain('扫码登录');
+    expect(html).not.toContain('<img');
   });
 
   it('is reachable as its own settings section', () => {
@@ -57,6 +133,56 @@ describe('bot connector grants', () => {
     expect(grantLine(github, [])).toBe('未连接');
     expect(grantLine(connected, [])).toBe('未授权任何仓库');
     expect(grantLine(connected, ['acme/widgets', 'acme/gears'])).toBe('可读写 2 个仓库：acme/widgets、acme/gears');
+    expect(grantLine({ ...connected, writable: false }, ['INBOX'])).toBe('可读取 1 个仓库：INBOX');
+  });
+
+  it('says 可读取 for a connector without write tools', () => {
+    const readOnly: ConnectorCatalogEntry = { ...connected, resourceLabel: '群', writable: false };
+    expect(grantLine(readOnly, ['项目讨论群'])).toBe('可读取 1 个群：项目讨论群');
+  });
+
+  it('words an empty list without tokens, and points to pasting when the connector can check pasted input', () => {
+    expect(emptyListNote(connected)).toBe('列表里没有可选的仓库');
+    expect(emptyListNote({ ...connected, pastable: true, resourceLabel: '群' })).toBe('列表里没有可选的群，可以在下面填写后加入');
+    for (const entry of [connected, { ...connected, pastable: true }]) expect(emptyListNote(entry)).not.toContain('令牌');
+  });
+
+  it('keeps an already granted item the list does not show, so it can be unticked', () => {
+    const dayuan: ConnectorCatalogEntry = { ...connected, resourceLabel: '群', pastable: true };
+    const html = renderToStaticMarkup(createElement(ResourcePicker, {
+      botId: 'b1', entry: dayuan, granted: ['项目讨论群'], onSaved: noop, onCancel: noop,
+    }));
+    expect(html).toMatch(/<input type="checkbox" checked=""\/><span>项目讨论群<\/span>/u);
+  });
+
+  it('keeps unlisted granted items first and in place, with a title once a check has found one', () => {
+    const listed = [{ id: 'acme/widgets', name: 'acme/widgets', private: true, url: '' }];
+    const rows = pickerRows(listed, ['page:a', 'page:b'], { 'page:b': '周报' });
+    expect(rows.map(row => [row.id, row.name])).toEqual([
+      ['page:a', 'page:a'],
+      ['page:b', '周报'],
+      ['acme/widgets', 'acme/widgets'],
+    ]);
+  });
+
+  it('uses the connector\'s own paste hint, defaulting to a link or id', () => {
+    const dayuan: ConnectorCatalogEntry = { ...connected, resourceLabel: '群', pastable: true, pasteHint: '输入群名' };
+    const html = renderToStaticMarkup(createElement(ResourcePicker, {
+      botId: 'b1', entry: dayuan, granted: [], onSaved: noop, onCancel: noop,
+    }));
+    expect(html).toContain('placeholder="输入群名"');
+    expect(html).toContain('aria-label="输入群名"');
+  });
+
+  it('lets the picker take a pasted link or id, inside the same picker', () => {
+    const html = renderToStaticMarkup(createElement(ResourcePicker, {
+      botId: 'b1', entry: connected, granted: [], onSaved: noop, onCancel: noop,
+    }));
+    expect(html.match(/class="connector-picker"/gu)).toHaveLength(1);
+    expect(html).toContain('aria-label="粘贴仓库的链接或 ID"');
+    expect(html).toContain('placeholder="粘贴链接或 ID"');
+    expect(html).toContain('>加入列表</button>');
+    expect(html).toContain('>保存</button>');
   });
 });
 

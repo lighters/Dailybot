@@ -1233,6 +1233,8 @@ details.task-steps-timeline[open]>.task-steps-summary{margin-bottom:4px}
 .settings-nav button svg{width:17px;height:17px}
 .settings-nav button[aria-current="page"]{background:var(--surface-3);color:var(--text)}
 .settings-pane{flex:1;min-width:0;overflow:auto;padding:20px 28px 28px;display:flex;flex-direction:column;gap:var(--space-5)}
+/* Settings → 权限 wraps its groups only to find rows for focus; they stay direct items of the pane's column. */
+.permissions-settings{display:contents}
 .settings-pane-header{display:flex;align-items:center;justify-content:space-between}
 .settings-pane-header h2{margin:0;font-size:22px;font-weight:600}
 .settings-close{width:var(--control-m);height:var(--control-m);border-radius:var(--radius-circle);display:grid;place-items:center}
@@ -1263,7 +1265,15 @@ details.task-steps-timeline[open]>.task-steps-summary{margin-bottom:4px}
 .connector-form label{display:flex;flex-direction:column;gap:6px;font-size:13px;color:var(--text-2)}
 .connector-form input{padding:8px 12px;border:1px solid var(--line-strong);border-radius:10px;background:var(--bg);color:var(--text)}
 .connector-form small{font-size:12px;color:var(--text-3)}
+.connector-form small a{color:var(--accent-text);text-underline-offset:3px}
 .connector-form-actions{display:flex;justify-content:flex-end;gap:8px}
+.connector-terminal summary{width:fit-content;cursor:pointer;font-size:var(--font-footnote);color:var(--accent-text)}
+.connector-terminal small{display:block;margin-top:var(--space-2)}
+.connector-form small code{font-size:var(--font-caption);overflow-wrap:anywhere;color:var(--text-2)}
+/* The QR stays black on white in dark mode too, so a phone can read it. */
+.connector-login-qr{align-self:center;width:216px;height:216px;padding:8px;background:#fff;border:1px solid var(--line)}
+.connector-login-qr{border-radius:var(--radius-m);image-rendering:pixelated}
+.connector-login-status{margin:0;font-size:var(--font-footnote);color:var(--text-2)}
 .skill-form textarea{padding:8px 12px;border:1px solid var(--line-strong);border-radius:10px}
 .skill-form textarea{background:var(--bg);color:var(--text);font:inherit;resize:vertical}
 /* A checkbox row inside the form, whose other labels stack their text above the field. */
@@ -1285,6 +1295,11 @@ details.task-steps-timeline[open]>.task-steps-summary{margin-bottom:4px}
 .connector-picker-list{display:flex;flex-direction:column;gap:6px;max-height:260px;overflow:auto}
 .connector-picker-list label{display:flex;align-items:center;gap:8px;font-size:13px}
 .connector-picker-list small{color:var(--text-3)}
+.connector-picker-paste{display:flex;gap:8px}
+.connector-picker-paste input{flex:1;min-width:0;padding:8px 12px;border:1px solid var(--line-strong);border-radius:10px;
+  background:var(--bg);color:var(--text);font-size:13px}
+/* At 16px iOS Safari does not zoom the page when the field takes focus. */
+@media(max-width:800px){.connector-picker-paste input{font-size:16px}}
 .settings-row-text small.settings-warning{color:var(--warn-text)}
 .settings-invite{flex-direction:column;align-items:flex-start;gap:6px;font-size:14px}
 .settings-invite p{margin:0}
@@ -1439,6 +1454,8 @@ button.message-quote:hover{background:#ffffff33}
 
 /* Find in chat (⌘F) */
 .conversation{position:relative}
+/* Focus lands here only when what had it left the chat on a touch screen; it is not a control. */
+.conversation:focus{outline:none}
 .chat-find{
   position:absolute;top:10px;right:16px;z-index:20;display:flex;align-items:center;gap:4px;
   padding:6px 6px 6px 12px;border:1px solid var(--line);border-radius:999px;background:var(--surface);

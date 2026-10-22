@@ -1,5 +1,5 @@
-export type CapabilityState = 'available' | 'off' | 'missing';
-export interface CapabilityItem { label: string; state: CapabilityState; note: string }
+type CapabilityState = 'available' | 'off' | 'missing';
+interface CapabilityItem { label: string; state: CapabilityState; note: string }
 export const CAPABILITY_STATE_LABELS: Record<CapabilityState, string> = { available: '可用', off: '需开启', missing: '未接入' };
 
 export type WebSearchStatus = { state: 'available' | 'unavailable'; name?: string; lastFailed?: boolean };

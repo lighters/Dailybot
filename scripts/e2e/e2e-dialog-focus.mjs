@@ -43,6 +43,19 @@ for (const [name, width, height] of [['desktop', 1280, 720], ['phone', 375, 812]
     await page.waitForSelector('.bot-item', { state: 'attached' });
     await open();
     await page.waitForSelector('[aria-modal=true]');
+    await page.waitForTimeout(100);
+    // Opening moves focus into the dialog, whatever opened it (settings also opens from a link).
+    const focusedInside = await page.evaluate(() => Boolean(document.activeElement?.closest('[aria-modal=true]')));
+    // Escape that ends an input method's composition belongs to the input method, not the dialog.
+    await page.evaluate(() => {
+      const target = document.activeElement ?? document.body;
+      const composing = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true, isComposing: true });
+      target.dispatchEvent(composing);
+      const ime = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+      Object.defineProperty(ime, 'keyCode', { get: () => 229 });
+      target.dispatchEvent(ime);
+    });
+    const keptWhileComposing = await page.locator('[aria-modal=true]').count() === 1;
     const escaped = new Set();
     for (let i = 0; i < 30; i++) {
       await page.keyboard.press('Tab');
@@ -62,8 +75,10 @@ for (const [name, width, height] of [['desktop', 1280, 720], ['phone', 375, 812]
     const returned = opener === undefined
       || (opener === 'opener-edit' ? focus?.startsWith('编辑') : opener === 'opener-account' ? focus?.startsWith('账户与设置') : focus === opener);
     const panelKept = dialog !== 'settings-from-menu' || name === 'phone' || await page.locator('[aria-label="编辑助手"]').count() === 1;
-    results[`${dialog}-${name}`] = { escaped: [...escaped], restored, focus, panelKept };
-    if (escaped.size || !restored || !returned || !panelKept) failures.push(`${dialog}-${name}`);
+    results[`${dialog}-${name}`] = { escaped: [...escaped], restored, focus, panelKept, focusedInside, keptWhileComposing };
+    if (escaped.size || !restored || !returned || !panelKept || !focusedInside || !keptWhileComposing) {
+      failures.push(`${dialog}-${name}`);
+    }
   }
 }
 await browser.close();

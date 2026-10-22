@@ -4,6 +4,7 @@ import {
   asNumber,
   asRecord,
   asString,
+  ConnectorError,
   markerComment,
   type ConnectorPlugin,
 } from '../../src/connectors/framework/contract.js';
@@ -39,6 +40,18 @@ export const demoPlugin: ConnectorPlugin = {
       return { id: repo, name: repo, private: false, url: `https://demo.test/${repo}` };
     });
     return { items, hasMore: false };
+  },
+  // A repository outside the list (acme/hidden) that the token can still open, given by link or by name.
+  checkResource: async (http, input) => {
+    const repo = input.replace(/^https:\/\/demo\.test\//u, '');
+    if (!/^[a-z]+\/[a-z]+$/u.test(repo)) return undefined;
+    try {
+      const found = asString(asRecord(await http.getJson(`/repos/${repo}`)).full_name);
+      return { id: found, name: found, private: true, url: `https://demo.test/${found}` };
+    } catch (error) {
+      if (error instanceof ConnectorError && error.kind === 'not_found') return undefined;
+      throw error;
+    }
   },
   readTools: [{
     name: 'demo_list_issues',
@@ -94,6 +107,7 @@ export class DemoService {
     if (this.status !== 200) return reply({ message: 'error' });
     if (url.pathname === '/user') return reply({ login: 'octo' });
     if (url.pathname === '/user/repos') return reply(DEMO_REPOS.map(full_name => ({ full_name })));
+    if (url.pathname === '/repos/acme/hidden') return reply({ full_name: 'acme/hidden' });
     if (/^\/repos\/[^/]+\/[^/]+\/issues$/u.test(url.pathname)) {
       return reply([{ number: 1, title: '登录页白屏', url: 'https://demo.test/acme/widgets/issues/1' }]);
     }

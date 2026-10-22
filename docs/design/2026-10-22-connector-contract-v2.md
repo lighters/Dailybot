@@ -39,6 +39,20 @@ resource.kind: 'repository' | 'chat' | 'page' | 'mailbox'   // 工具参数名 =
 - 错误：找不到程序 → `unavailable`（可读提示）；超时/超限/取消 → 读为 `unavailable`，写入（`runOnce`）一旦启动即为 `uncertain`，走 v1 的读回核对；非 0 退出码原样交给插件判断（例如映射为 `needs_reauth`）。
 - 卸载连接器时删除这个状态目录。
 
+### 扫码登录会话（R2-18，2026-10-22）
+
+实现在 `src/connectors/framework/login.ts`，接线在 `service.ts`（`startLogin`、`loginView`、`loginQr`、`cancelLogin`、`close`）。
+
+- 清单可选 `process.login: { args, qrArgs(qrFile) }`：`args` 是终端里的登录命令（企微 CLI 为 `auth init`），也用来拼设置页的终端提示；`qrArgs` 是设置页另加的参数，必须让程序不交互、不开浏览器、把二维码写成 PNG 到 `qrFile`（企微 CLI：`--noninteractive --no-browser --output-qrcode <PATH>`，见其 `docs/cli-reference.md`）。`qrFile` 由框架给出：状态目录下的 `login-qr.png`。
+- 启动方式与其他调用相同（参数数组、`shell: false`、独立进程组、同样的环境与状态目录），没有 stdin。会话最长 `LOGIN_TIMEOUT_MS`（5 分钟，与两个程序自己的等待一致）；取消、超时、卸载连接器、宿主关闭都 SIGKILL 整组，程序自己退出时也会清掉它留下的子进程。
+- 状态：`starting`（已启动，还没有二维码）→ `waiting_for_scan`（二维码可用）→ `verifying`（程序以 0 退出，正按 `install` 的流程验证并保存）→ `done`；或 `failed`（非 0 退出、找不到程序、超时、验证不通过，带可读原因，不转述程序输出）/ `cancelled`。`verifying` 时取消已来不及，接口返回当前状态。
+- 5 分钟的等待和二维码轮询在程序真正启动（`spawn` 事件）后才开始；`spawn()` 直接抛错或找不到程序都成为可读的 `failed`，不是接口 500。程序路径不能含控制字符（NUL、换行等），在任何进程启动前以 400 拒绝。
+- 启动、取消与卸载按连接器排队，一次一个：卸载或宿主关闭遇到正在准备的登录时，先等它启动、再结束它、等它收尾，然后才删状态目录。宿主关闭后不再接受新的登录（503）。
+- 每个连接器同时最多一个会话（并发启动也只成功一个，其余 409）。会话只在内存里：宿主重启后状态读为 `idle`，已保存的安装不受影响；宿主启动时删除上次留下的 `login-qr.png`。宿主被强杀时，独立进程组里的登录程序不会随之退出，可能继续等完它自己的 5 分钟（期间扫码仍可能让它在状态目录里登录成功，下次“验证”或使用时生效）。
+- 重新登录在现用的状态目录里进行：程序可能在用户扫码确认的那一刻就替换了原来的登录，之后再取消也不会恢复旧登录。首次登录失败或取消时，删除本次会话新建的状态目录；目录原本就在（用户在终端登录过）则保留。
+- 二维码：每 `LOGIN_POLL_MS`（500 毫秒）`lstat` 一次 `qrFile`，只读普通文件（不跟随符号链接，`O_NOFOLLOW` 打开）、不超过 `LOGIN_QR_BYTES`（512 KiB）、以 PNG 签名开头且以 IEND 结尾；文件更新时 `qrVersion` 加一。会话结束即丢弃内存中的图并删除文件。框架不读状态目录里的任何其他文件。
+- HTTP（全部只接受本机请求，与安装相同）：`POST /api/connectors/:id/login`（正文同安装表单）、`GET /api/connectors/:id/login`、`DELETE /api/connectors/:id/login`、`GET /api/connectors/:id/login/qr`（`image/png`，`no-store`、`nosniff`、`default-src 'none'`；没有图时 404）。`GET /api/connectors` 只对本机请求返回 `login.stateDir` 与 `login.terminal`（真实状态目录与等价终端命令），局域网设备只看到 `login: {}`。
+
 ### IMAP（邮件）
 
 - 只走隐式 TLS（993 类端口），校验证书、最低 TLS 1.2，不提供明文或 STARTTLS。
@@ -50,6 +64,18 @@ resource.kind: 'repository' | 'chat' | 'page' | 'mailbox'   // 工具参数名 =
 清单的 `headers` 是服务要求每个请求都带的固定值（例如 Notion 的 `Notion-Version`），只能写在代码里的清单中；`authorization`、`content-type`、`accept`、`host` 不能设置，创建客户端时就拒绝。`postJson` 用于服务只提供 POST 形式的查询（Notion 的搜索与数据源查询），只能发往清单 `queryPaths` 列出的路径（`*` 代表一段路径，相对 `apiBase`，例如 `/data_sources/*/query`），其他路径在发出前拒绝；与令牌请求头同名的固定请求头也会被拒绝。它不改动任何东西，失败一律是 `unavailable`，不会是 `uncertain`；遇到 401 与 `getJson` 一样换新令牌重试一次。读工具和 `listResources` 拿到的客户端只有这两个方法，写入仍只走 `sendJson`。
 
 飞书把大多数失败放在 HTTP 400 的正文 `code` 里。清单可选的 `errorKind(status, body)` 在失败回复时读正文，返回失败类别（例如令牌过期 → `needs_reauth`，限流 → `rate_limited`），返回 undefined 时仍按状态码判断；正文读不出来也按状态码。由它判成 `needs_reauth` 的读取同样换新令牌重试一次。对写入，它只应把文档写明“已拒绝、未执行”的代码判成确定失败；写入遇到 5xx 时框架只采纳它给的 `rate_limited`，其他一律按 `uncertain` 核对。它不会被 2xx 回复调用：2xx 正文里的错误码由插件自己检查。`sendJson` 可带查询参数（飞书发消息要 `receive_id_type=chat_id`），路径仍受 `apiBase` 约束。
+
+## 按链接或 ID 授权（2026-10-22，R2-18）
+
+授权原来只接受 `listResources` 列得出的 id；飞书通过“添加文档应用”共享来的文档不在应用云空间根目录，列不出来，也就授权不了。插件可以另外实现可选的 `checkResource(client, input)`：
+
+- 清单可选 `resource.pasteHint` 给选择框的占位文字（默认“粘贴链接或 ID”，大渊为“输入群名”）；目录项另带 `writes`（有写入工具）与 `pastable`（实现了 `checkResource`），界面据此写“可读写 / 可读取”和空列表提示。
+- 输入是用户粘贴的链接或 ID（去掉首尾空白，最长 `RESOURCE_INPUT_CHARACTERS` = 500 字，超出在发请求前拒绝）。插件拿到与读工具相同的只读客户端，必须用一次读取证明这个连接现在打得开它，返回 `ConnectorResource`；不是它的资源或不存在时返回 `undefined`；服务拒绝且能说清原因时可抛出带可读原因的 `ConnectorError`。
+- 返回的 `id` 就是要授权的规范 id，与列表里的 id 同一规则：多类资源的插件必须是 `<kind>:<id>`，不带种类的结果按“访问不到”处理。
+- 设置里的选择框（助手详情 → 连接 → 选择…）多一行“粘贴链接或 ID”与“加入列表”。宿主接口 `POST /api/connectors/:id/resources/check`（`{ input }`，只读，用 POST 是为了不把链接放进 URL 和日志）先检查，通过后这一项加进列表并勾选，仍要点“保存”才授权。与列出资源、保存授权一样不限本机：它不涉及令牌。
+- 检查失败的原因不回显粘贴的原文（它可能带分享令牌或查询参数），只写“访问不到这个…：链接或 ID 不对，或这个连接没有权限”，或插件给出的可读原因。
+- 保存授权（`setGrant`）对列表里找不到、且这个助手还没有授权的 id 再调一次 `checkResource`，只有解析结果的 id 与它完全相同才授权；所以存下的永远是规范 id，粘贴的链接本身不会进授权表，新加入的资源在检查之后被撤走访问时保存会被拒（已授权的不重复检查，读取时仍以服务的实际答复为准）。一个 id 被拒不会中断其余检查，报错一次列出所有打不开的 id；只有登录失效（`needs_reauth`）会立即停止。同一个连接器同一时间只有一次保存在检查，第二次返回 409“上一次保存正在检查”。没有实现 `checkResource` 的插件行为不变（检查接口返回“只能从列表里选择”，409）。
+- 飞书：`https://*.feishu.cn/docx/<27 位 id>` 链接、`page:<id>` 或裸 id 用 `GET /docx/v1/documents/:id` 证明能读，得到 `page:<id>`；`oc_…` 或 `chat:oc_…` 用 `GET /im/v1/chats/:id` 证明机器人在群里，得到 `chat:oc_…`。其他域名（包括 `acme.feishu.cn.evil.com` 这类仿冒域名）、带用户名或密码的链接、`http:`、知识库（`/wiki/`）链接和格式不对的 id 不发请求，直接是 `undefined`；国际版 Lark（`larksuite.com`）的链接还不认；不存在是 `undefined`；被拒时说明要“添加文档应用”或把机器人拉进群。
 
 ## C1–C4 各用哪些
 
@@ -63,7 +89,7 @@ resource.kind: 'repository' | 'chat' | 'page' | 'mailbox'   // 工具参数名 =
 ## 有意不做
 
 - 不做 OAuth 跳转、令牌落盘缓存、换令牌并发去重（并发时多换一次无害）。
-- 不做交互式/长时间运行的本机程序（例如扫码登录要一直等待的命令）：C2 若需要，先交协调者扩展合同。
+- 交互式/长时间运行的本机程序只支持上面的扫码登录会话（R2-18）；工具调用仍是一次性运行。
 - 不发邮件（SMTP）；IMAP 插件的 `writeTools` 类型上就是空。
 - 不按资源种类分表存授权（种类写在 id 前缀里）；目录项 `ConnectorResource` 不另带种类字段。
 
@@ -78,3 +104,4 @@ resource.kind: 'repository' | 'chat' | 'page' | 'mailbox'   // 工具参数名 =
 - `exchange` 是插件代码中唯一能看到密钥的地方；IMAP 密码与 HTTP 令牌插件都看不到。
 - 本机程序的环境隔离只覆盖环境变量与默认目录，不是文件系统沙箱。
 - `runOnce` 启动后任何异常都记为 `uncertain`，不会被当作“未发送”。
+- `checkResource` 只拿到只读客户端；授权表只存与解析结果完全相同的规范 id，保存时重新检查一次。

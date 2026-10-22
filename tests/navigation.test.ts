@@ -11,6 +11,8 @@ import { BotDetails } from '../web/src/BotDetails';
 import { GroupDetails } from '../web/src/GroupDetails';
 import { GroupConversation } from '../web/src/GroupConversation';
 import type { GroupChat } from '../src/contracts/group-chat';
+import { SETTINGS_SECTIONS } from '../web/src/SettingsDialog';
+import { PermissionsView } from '../web/src/PermissionsSettings';
 
 const bot: BotDefinition = {
   botId: 'main', ownerId: 'o', name: 'Daily', purpose: '你的主助手', profileVersion: 1, status: 'active', pinned: false,
@@ -45,6 +47,37 @@ describe('panel sections are one list', () => {
       expect(inventory).toContain(`| ${section.title} |`);
       expect(inventory).toContain(`\`${section.entry}\``);
     }
+  });
+});
+
+describe('settings sections are one list', () => {
+  it('matches the 设置分区 table in Design.md, in order', () => {
+    const design = readFileSync('Design.md', 'utf8');
+    const inventory = design.slice(design.indexOf('| 设置分区 | 用途 |'), design.indexOf('## 电脑和手机'));
+    const rows = [...inventory.matchAll(/^\| ([^|]+) \| /gmu)].map(match => match[1]!.trim()).slice(1);
+    expect(rows).toEqual(SETTINGS_SECTIONS.map(section => section.label));
+  });
+
+  // 权限 is the overview and the place to revoke; granting stays in 助手详情 → 能力, so it opens nothing else.
+  it('keeps 权限 free of grant controls and of a second way into the assistant page', () => {
+    const html = renderToStaticMarkup(createElement(PermissionsView, {
+      overview: {
+        bots: [{
+          botId: 'main', name: 'Daily', isMain: true, web: { on: true, revision: 2 },
+          connectors: [{
+            connectorId: 'demo', name: 'Demo', resourceLabel: '仓库', writable: true, status: 'connected', resources: ['acme/widgets'],
+          }],
+          skills: { revision: 1, items: [{ skillId: 's1', name: '周报' }] },
+        }],
+        computer: { execution: 'ask', local: true },
+      },
+      busy: undefined, status: '', error: '', onRevoke: noop,
+    }));
+    const labels = buttons(html).map(button => text(button));
+    expect(labels).toEqual(['撤销', '撤销', '撤销', '关闭']);
+    expect(html).not.toContain('role="switch"');
+    expect(html).not.toContain('<a ');
+    expect(html).not.toContain('bot-heading');
   });
 });
 

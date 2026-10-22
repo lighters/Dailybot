@@ -32,7 +32,7 @@ export function matchingBots<T extends Pick<BotDefinition, 'botId' | 'name' | 'p
 
 
 export type RailAction = 'pin' | 'unpin' | 'copy-link' | 'hide' | 'show' | 'archive' | 'restore';
-export interface RailMenuItem { action: RailAction; label: string; danger?: true }
+interface RailMenuItem { action: RailAction; label: string; danger?: true }
 
 /**
  * The avatar's right-click menu, after Grok Bot's, holding only what the host can do: pin, hide and archive are the

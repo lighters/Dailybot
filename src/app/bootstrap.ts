@@ -256,6 +256,8 @@ export async function openApplication(options: AppOptions) {
         await dispatcher.close();
         // Recovery writes to the store; let it finish before the store closes.
         await externalActions.whenRecovered();
+        // A QR login's program must not outlive the host, and its session ends by writing to the store.
+        await connectors.close();
         product.close();
         lock.release();
       },

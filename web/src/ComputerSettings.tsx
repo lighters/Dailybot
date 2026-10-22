@@ -17,7 +17,7 @@ export type ComputerData = Settings & {
   recent: CommandRun[];
 };
 
-const MODE_LABELS: Record<ExecutionMode, string> = { always: '始终允许', ask: '每次询问', off: '关闭' };
+export const MODE_LABELS: Record<ExecutionMode, string> = { always: '始终允许', ask: '每次询问', off: '关闭' };
 
 export function useComputer() {
   const [data, setData] = useState<ComputerData>();

@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 // A stand-in for the official wecom-cli. It reads its scenario from scenario.json in WECOM_CLI_CONFIG_DIR and
 // appends every call to calls.jsonl there, so a test can set behaviour and check what was run.
-import { appendFileSync, existsSync, readFileSync } from 'node:fs';
+import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { writeFakeQr } from '../fake-qr.mjs';
 
 const dir = process.env.WECOM_CLI_CONFIG_DIR ?? '';
 const scenarioFile = join(dir, 'scenario.json');
@@ -19,8 +20,30 @@ const fail = (type, code, message) => {
   process.exit(1);
 };
 
+/**
+ * `auth init` as Settings runs it (docs/cli-reference.md): no prompts, no browser, the QR written as a PNG to the
+ * --output-qrcode path. It waits for a `scanned` file in the config directory (the test or e2e "scans"), then
+ * records the login in scenario.json and exits 0.
+ */
+function authInit() {
+  const qrIndex = args.indexOf('--output-qrcode');
+  if (!args.includes('--noninteractive') || !args.includes('--no-browser') || qrIndex < 0) {
+    fail('UsageError', 893002, 'auth init needs a terminal');
+  }
+  writeFakeQr(args[qrIndex + 1], 1);
+  process.stderr.write('请使用企业微信扫描二维码\n');
+  const waiting = setInterval(() => {
+    if (!existsSync(join(dir, 'scanned'))) return;
+    clearInterval(waiting);
+    writeFileSync(scenarioFile, JSON.stringify({ ...scenario, auth: 'authorized' }));
+    process.stderr.write('auth init completed\n');
+    process.exit(0);
+  }, 100);
+}
+
 const override = scenario.responses?.[command];
-if (override?.hang) setInterval(() => undefined, 1000);
+if (command.startsWith('auth init')) authInit();
+else if (override?.hang) setInterval(() => undefined, 1000);
 else if (override?.error) fail(override.error.type, override.error.code, override.error.message);
 else if (override?.raw !== undefined) {
   process.stdout.write(override.raw);

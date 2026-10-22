@@ -79,7 +79,8 @@ interface ManifestBase {
   /** Raised when what the plugin stores or needs changes; installs made under an older version must re-verify. */
   version: number;
   /** Resource ids of different kinds share one grant list, so a plugin with several kinds keeps their ids distinct. */
-  resource: { kind: ConnectorResourceKind; label: string };
+  /** pasteHint: what the picker asks for when checkResource takes typed input; defaults to a link or id. */
+  resource: { kind: ConnectorResourceKind; label: string; pasteHint?: string };
 }
 
 /** An HTTPS service (GitHub, Gitee, Feishu, Notion). */
@@ -115,6 +116,13 @@ export interface ProcessConnectorManifest extends ManifestBase {
     commandField?: string;
     /** Environment variables set to the connector's state directory, e.g. DAYUAN_STATE_DIR. */
     stateEnv: readonly string[];
+    /** The program's own QR login, which Settings can run as a cancellable session (see login.ts). */
+    login?: {
+      /** The login command as typed in a terminal, e.g. ['auth', 'init']; also shown as the terminal fallback. */
+      args: readonly string[];
+      /** What Settings adds: no prompts, no browser, and the QR written as a PNG to `qrFile` (an absolute path). */
+      qrArgs(qrFile: string): readonly string[];
+    };
   };
 }
 
@@ -276,6 +284,13 @@ interface PluginShape<M, C> {
   manifest: M;
   verify(client: C): Promise<ConnectorAccount>;
   listResources(client: C, page: number): Promise<{ items: ConnectorResource[]; hasMore: boolean }>;
+  /**
+   * Optional: turns a pasted link or id into a resource the connection can open right now, for resources the list
+   * cannot show (a Feishu document shared to the app). It must prove access with a read, and returns undefined for
+   * input that is not one of its resources or does not exist; a refusal with a readable reason may throw instead.
+   * The returned id is what gets granted, so it follows the same `<kind>:<id>` rule as listed ids.
+   */
+  checkResource?(client: C, input: string): Promise<ConnectorResource | undefined>;
 }
 
 /** An HTTPS plugin, the v1 shape: no `transport` means HTTPS. */
@@ -325,6 +340,9 @@ export function resourceKinds(plugin: AnyConnectorPlugin): ConnectorResourceKind
 export function resourceFits(plugin: AnyConnectorPlugin, tool: ResourceNamer, id: string): boolean {
   return resourceKinds(plugin).length === 1 || id.startsWith(`${toolKind(plugin, tool)}:`);
 }
+
+/** A pasted link or id to check (checkResource); longer input is refused before any request. */
+export const RESOURCE_INPUT_CHARACTERS = 500;
 
 /** Limits every tool result shares, so one call cannot flood the model context. */
 export const CONNECTOR_LIST_LIMIT = 30;

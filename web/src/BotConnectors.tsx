@@ -1,16 +1,42 @@
-import { useCallback, useEffect, useState } from 'react';
-import type { ConnectorResource } from '../../src/connectors/framework/contract';
+import { useCallback, useEffect, useId, useState } from 'react';
+import { RESOURCE_INPUT_CHARACTERS, type ConnectorResource } from '../../src/connectors/framework/contract';
 import type { ConnectorCatalogEntry } from '../../src/connectors/framework/service';
 import { api } from './api';
 import { settingsHash } from './settings-hash';
 
+/** One word for what a grant allows, used by 助手详情 → 连接 and 设置 → 权限 alike. */
+export function grantVerb(writable: boolean): string {
+  return writable ? '可读写' : '可读取';
+}
+
 export function grantLine(entry: ConnectorCatalogEntry, granted: string[]): string {
   if (!entry.install) return '未连接';
   if (entry.install.status === 'needs_reauth') return '令牌已失效，请在设置 → 连接里重新填写';
-  return granted.length ? `可读写 ${granted.length} 个${entry.resourceLabel}：${granted.join('、')}` : `未授权任何${entry.resourceLabel}`;
+  if (!granted.length) return `未授权任何${entry.resourceLabel}`;
+  return `${grantVerb(entry.writable)} ${granted.length} 个${entry.resourceLabel}：${granted.join('、')}`;
 }
 
-function ResourcePicker({ botId, entry, granted, onSaved, onCancel }: {
+/** Some connectors list nothing (dayuan) or not everything (shared Feishu docs); none of this is about a token. */
+export function emptyListNote(entry: ConnectorCatalogEntry): string {
+  const note = `列表里没有可选的${entry.resourceLabel}`;
+  return entry.pastable ? `${note}，可以在下面填写后加入` : note;
+}
+
+/**
+ * The picker's rows. A granted item the list cannot show (added by pasting, or a group dayuan cannot list) comes
+ * first, in grant order, so it can be unticked; grants store only ids, so it shows its id until a check in this
+ * picker finds its title.
+ */
+export function pickerRows(
+  items: readonly ConnectorResource[],
+  granted: readonly string[],
+  titles: Readonly<Record<string, string>>
+): ConnectorResource[] {
+  const unlisted = granted.filter(id => !items.some(item => item.id === id));
+  return [...unlisted.map(id => ({ id, name: titles[id] ?? id, private: false, url: '' })), ...items];
+}
+
+export function ResourcePicker({ botId, entry, granted, onSaved, onCancel }: {
   botId: string;
   entry: ConnectorCatalogEntry;
   granted: string[];
@@ -23,6 +49,11 @@ function ResourcePicker({ botId, entry, granted, onSaved, onCancel }: {
   const [chosen, setChosen] = useState(new Set(granted));
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState('');
+  const [pasted, setPasted] = useState('');
+  const [checking, setChecking] = useState(false);
+  const [pasteError, setPasteError] = useState('');
+  const [titles, setTitles] = useState<Record<string, string>>({});
+  const pasteErrorId = useId();
 
   const load = useCallback(async (next: number) => {
     setBusy(true);
@@ -47,12 +78,38 @@ function ResourcePicker({ botId, entry, granted, onSaved, onCancel }: {
     else next.add(id);
     setChosen(next);
   };
-  // Saving waits for the host: it checks every repository against the token before granting it.
+  // The host opens the pasted link with the connection first; only then is it listed and ticked, still unsaved.
+  const add = async () => {
+    setChecking(true);
+    setPasteError('');
+    try {
+      const { resource } = await api<{ resource: ConnectorResource }>(
+        `/api/connectors/${entry.id}/resources/check`,
+        { input: pasted },
+        'POST'
+      );
+      // An already granted item keeps its row and only gains the title the check found.
+      if (granted.includes(resource.id)) setTitles(current => ({ ...current, [resource.id]: resource.name }));
+      else setItems(current => (current.some(item => item.id === resource.id) ? current : [resource, ...current]));
+      setChosen(current => new Set(current).add(resource.id));
+      setPasted('');
+    } catch (e) {
+      setPasteError((e as Error).message);
+    } finally {
+      setChecking(false);
+    }
+  };
+  // Saving waits for the host: it checks each newly chosen repository against the token before granting it. It sends
+  // the grant this picker opened with, so a change made meanwhile elsewhere (Settings → 权限) is refused, not lost.
   const save = async () => {
     setBusy(true);
     setError('');
     try {
-      const saved = await api<{ resources: string[] }>(`/api/bots/${botId}/connectors/${entry.id}`, { resources: [...chosen] }, 'PUT');
+      const saved = await api<{ resources: string[] }>(
+        `/api/bots/${botId}/connectors/${entry.id}`,
+        { resources: [...chosen], expected: granted },
+        'PUT'
+      );
       onSaved(saved.resources);
     } catch (e) {
       setError((e as Error).message);
@@ -60,25 +117,52 @@ function ResourcePicker({ botId, entry, granted, onSaved, onCancel }: {
     }
   };
 
+  const shown = pickerRows(items, granted, titles);
+
   return (
     <div className="connector-picker">
       <div className="connector-picker-list">
-        {items.map(item => (
+        {shown.map(item => (
           <label key={item.id}>
             <input type="checkbox" checked={chosen.has(item.id)} onChange={() => toggle(item.id)} />
             <span>{item.name}</span>
             {item.private && <small>私有</small>}
           </label>
         ))}
-        {!busy && items.length === 0 && !error && <small>令牌能访问的{entry.resourceLabel}为空</small>}
+        {!busy && shown.length === 0 && !error && <small>{emptyListNote(entry)}</small>}
         {hasMore && (
           <button type="button" className="settings-button" disabled={busy} onClick={() => void load(page + 1)}>加载更多</button>
         )}
       </div>
+      <form
+        className="connector-picker-paste"
+        onSubmit={event => {
+          event.preventDefault();
+          void add();
+        }}
+      >
+        <input
+          aria-label={entry.pasteHint ?? `粘贴${entry.resourceLabel}的链接或 ID`}
+          placeholder={entry.pasteHint ?? '粘贴链接或 ID'}
+          value={pasted}
+          maxLength={RESOURCE_INPUT_CHARACTERS}
+          aria-describedby={pasteError ? pasteErrorId : undefined}
+          onChange={event => {
+            setPasted(event.target.value);
+            setPasteError('');
+          }}
+        />
+        <button type="submit" className="settings-button" disabled={checking || !pasted.trim()}>
+          {checking ? '检查中…' : '加入列表'}
+        </button>
+      </form>
+      {pasteError && <p className="error" id={pasteErrorId} role="alert">{pasteError}</p>}
       {error && <p className="error" role="alert">{error}</p>}
       <div className="connector-form-actions">
         <button type="button" className="settings-button" onClick={onCancel}>取消</button>
-        <button type="button" className="settings-button primary" disabled={busy} onClick={() => void save()}>保存</button>
+        <button type="button" className="settings-button primary" disabled={busy || checking} onClick={() => void save()}>
+          保存
+        </button>
       </div>
     </div>
   );

@@ -28,11 +28,7 @@ export function field(value: unknown): string {
   return clip(asString(value), WECOM_FIELD_CHARACTERS)[0];
 }
 
-export const WECOM_LOGIN_HINT = [
-  '企业微信 CLI 还没有授权。扫码登录需要在终端里等待，设置页还不能代办：',
-  '请在终端运行 WECOM_CLI_CONFIG_DIR="<Dailybot 数据目录>/connector-state/wecom" wecom-cli auth init，',
-  '用企业微信扫码确认后，再回到这里点连接。',
-].join('');
+export const WECOM_LOGIN_HINT = '企业微信 CLI 还没有授权：请在设置 → 连接里点“扫码登录”，用企业微信扫码确认。';
 
 function cliCode(code: number | undefined): boolean {
   return code === undefined || (code >= CLI_CODES.min && code <= CLI_CODES.max);

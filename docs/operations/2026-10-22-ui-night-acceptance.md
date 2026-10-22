@@ -119,3 +119,45 @@
 | `pnpm build` 后在 4391：e2e-ia、e2e-sweep、e2e-shortcuts、e2e-dialog-focus、e2e-menu-keyboard、e2e-message-actions、e2e-routine-delete、e2e-avatar-menu；另一个宿主上 e2e-inbox-detail、e2e-results、e2e-result-library | 全部退出码 0 |
 
 看过的截图：`avatar-menu-profile-error.png`（标题“编辑助手”）、消息表情菜单（`message-actions-reaction-menu-desktop`）、e2e-ia 三个宽度。三个问题：没有新增控件或去处；“编辑助手”现在标题与入口同名，关闭不再与设置重名；样式没有变化。
+
+## 第三次审阅后的焦点修改（分支 fix/focus-followup）
+
+1. **离开左栏的焦点不再被拉回。** `useFocusRescue` 在焦点移到容器外的元素时（`focusout` 带着容器外的 `relatedTarget`）忘掉上次的位置；元素被移除时没有新目标，不清。e2e-avatar-menu 新加：焦点从头像移到输入框再失焦，之后这个头像被别处隐藏，焦点不被拉进左栏。旧构建失败。
+2. **落点就近。** `focusBack` 不再一律去左栏：打开者离开页面时，从它原来的祖先往外找最近、在屏幕上的 `data-focus-fallback`（左栏当前助手、聊天输入框）。聊天也用 `useFocusRescue`：撤回消息后，焦点先回到“更多”，消息随后被移除，再落到输入框。e2e-message-actions 最后撤回一条自己的消息，旧构建焦点在 body，新构建在输入框。
+3. **设置打开时焦点在当前分区。** e2e-dialog-focus 对四种弹窗都检查打开后焦点在弹窗里；从链接打开的设置原来不满足。
+4. **组字中的 Escape 不关东西。** `composing()`（`isComposing` 或 keyCode 229）放在 `src/contracts/shortcuts.ts`，快捷键、`useModal`、`useDismiss` 和页面自己的 Escape（关面板、抽屉）都用它。单元测试先失败；e2e-dialog-focus（四种弹窗）与 e2e-menu-keyboard（+ 菜单、账户菜单）在旧构建上失败。
+5. **手机抽屉收起时不把焦点送到屏幕外的左栏。** 落点要求在屏幕上；手机上从“编辑助手”归档后焦点在输入框（e2e-avatar-menu 新加，旧构建失败）。
+
+| 检查 | 结果 |
+|---|---|
+| 相关单元测试（11 个文件） | 140 项通过 |
+| `pnpm typecheck`、`pnpm check --style-only` | 通过 |
+| `pnpm build` 后在 4391：e2e-ia、e2e-sweep、e2e-dialog-focus、e2e-menu-keyboard、e2e-shortcuts、e2e-routine-delete、e2e-message-actions；另起宿主 e2e-avatar-menu | 全部退出码 0 |
+
+看过设置弹窗截图：打开时“通用”带焦点圈。三个问题：没有新增控件、名字、样式。
+
+## 触屏上的焦点落点（分支 fix/touch-focus-fallback）
+
+1. **触屏上不把焦点落到输入框。** 撤回消息、从“编辑助手”归档后，落点原来是聊天输入框，触屏上会弹出键盘。落点改为分两种：输入框 `data-focus-fallback="pointer"`，聊天区（`.conversation`，`tabIndex=-1`，不显示焦点框）`data-focus-fallback="touch"`；`focusBack` 按 `(pointer: coarse)` 只取其一。e2e：375 触屏下撤回（e2e-message-actions）与归档（e2e-avatar-menu），焦点在聊天区；main 构建上两项都落在输入框（失败）。桌面撤回仍落在输入框。
+2. **点空白处离开左栏也算离开。** `useFocusRescue` 在焦点离开容器而没有新目标（点了页面空白处）时也忘掉上次位置；浏览器对“正在被移除的元素”报告的离开不算，用移除完成后它是否还在页面上区分。e2e-avatar-menu 新加：聚焦头像、点顶栏空白处、之后这个头像被别处隐藏，焦点留在 body；main 构建上被拉回左栏（失败）。
+3. **聊天内查找的 Escape 也看组字**（`composing()`，原来只看 `isComposing`，漏了 keyCode 229）。
+
+| 检查 | 结果 |
+|---|---|
+| 相关单元测试 | 102 项通过 |
+| `pnpm typecheck`、`pnpm check --style-only` | 通过 |
+| main 构建（`git archive` 到临时目录）上的新 e2e 检查 | e2e-avatar-menu 两项失败（focus-clicked-away-stays、phone-archive-focus-not-editable）；e2e-message-actions 的 touch-recall-focus-not-editable 失败 |
+| `pnpm build` 后在 4391：e2e-ia、e2e-sweep、e2e-dialog-focus、e2e-menu-keyboard、e2e-message-actions（最后）；另起宿主 e2e-avatar-menu | 全部退出码 0 |
+
+## 无用样式与导出清理（分支 style/dead-css-sweep，不改行为）
+
+- **CSS**：对 `web/src/*.css` 每个选择器里的类名，在 `web`、`src`、`tests`、`scripts` 的源码里按完整类名查找（`-` 算类名的一部分）。只找到 7 个没人写出的类：`status-*` 六个与 `level-2` 由 `status-${…}`、`level-${…}` 拼出（命令卡、提问卡、Markdown 标题），保留；真正无人使用的只有 `.library-note-content`（资料正文用的是 `.details-note-content`），删掉这一条。
+- **导出**：`web/src` 里只在定义文件中出现的 13 个导出去掉 `export`（`ProposalCardProps`、`SettingsSection`、`RailMenuItem`、`CapabilityState`、`CapabilityItem`、`NEAR_BOTTOM_PX`、`CreationIntent`、`EventHandlers`、`LIBRARY_FILE_BYTES`、`LIBRARY_FILE_CHARACTERS`、`LibraryTextImport`、`StarterIcon`、`Starter`），都在本文件里用到，定义保留。图标表里没有无人使用的图标。Polish 一节没有无用规则，未动。
+- **style-dump.mjs 更新**：旧脚本点的是早已删掉的“详情页签”，跑不起来。改为 13 种不依赖模型运行时序的状态（聊天、成果、助手详情各有浅色与深色；资料正文、成果面板、设置“通用”“用量”；手机聊天、成果、详情），每个可见元素多记边框色、内边距、最大高度、溢出与 display，并在减少动态效果下取（第一次比对时开关正在过渡，背景色不同）。
+
+| 检查 | 结果 |
+|---|---|
+| style-dump：main 7c61470 的构建 vs 本分支，同一种子、各起隔离宿主 | 13 种状态、2,959 个元素、0 处不同（`outputs/ui-night-20261022/css-sweep-diff.json`） |
+| e2e-ia、e2e-sweep（本分支） | 退出码 0 |
+| e2e-sweep 截图逐像素比对（浅色、深色，1280 与 375 的聊天、详情、成果、设置） | 设置两页、浅色聊天与成果为 0；其余几十到几百个像素，都在消息时间（两次种子相差一分钟）和开关滑块（截图时正在过渡）上，已放大核对 |
+| `pnpm typecheck`、`pnpm check --style-only` | 通过 |

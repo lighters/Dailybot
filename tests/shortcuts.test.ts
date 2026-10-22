@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import type { MenuItemConstructorOptions } from 'electron';
 import { appMenuTemplate, type MenuActions } from '../desktop/electron/src/app-menu';
 import {
-  SHORTCUTS, accelerator, shortcutFor, shortcutKeys, shortcutScript, type KeyPress, type ShortcutAction,
+  SHORTCUTS, accelerator, composing, shortcutFor, shortcutKeys, shortcutScript, type KeyPress, type ShortcutAction,
 } from '../src/contracts/shortcuts';
 import { RailNewMenu, Sidebar } from '../web/src/Sidebar';
 
@@ -41,6 +41,12 @@ describe('shortcut keys', () => {
 
   it('acts once for a held key, not on every repeat', () => {
     expect(shortcutFor(command('b', { repeat: true }), true)).toBeUndefined();
+  });
+
+  it('tells a key an input method is composing, so Escape there ends the composition and closes nothing', () => {
+    expect(composing({ isComposing: true })).toBe(true);
+    expect(composing({ keyCode: 229 })).toBe(true);
+    expect(composing({ isComposing: false, keyCode: 27 })).toBe(false);
   });
 
   it('does nothing while an input method is composing', () => {

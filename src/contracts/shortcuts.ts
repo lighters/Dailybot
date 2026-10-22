@@ -34,6 +34,11 @@ export interface KeyPress {
 // Some browsers report a key that an input method takes as keyCode 229 without setting isComposing.
 const IME_KEY_CODE = 229;
 
+/** Whether an input method is composing with this key: Escape or Enter then ends the composition, nothing else. */
+export function composing(event: { isComposing?: boolean; keyCode?: number }): boolean {
+  return Boolean(event.isComposing) || event.keyCode === IME_KEY_CODE;
+}
+
 /** Electron's name for the key, as the menu shows it. */
 export function accelerator(shortcut: Shortcut): string {
   return `CmdOrCtrl+${shortcut.key.toUpperCase()}`;
@@ -44,7 +49,7 @@ export function accelerator(shortcut: Shortcut): string {
  * its keys are its own. On a Mac only ⌘ counts: Ctrl+B and Ctrl+F move the caret in text fields there.
  */
 export function shortcutFor(event: KeyPress, mac: boolean): ShortcutAction | undefined {
-  if (event.repeat || event.isComposing || event.keyCode === IME_KEY_CODE) return undefined;
+  if (event.repeat || composing(event)) return undefined;
   const command = mac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
   if (!command || event.shiftKey || event.altKey) return undefined;
   return SHORTCUTS.find(shortcut => shortcut.key === event.key.toLowerCase())?.action;

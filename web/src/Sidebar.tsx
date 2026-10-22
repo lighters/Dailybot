@@ -10,7 +10,7 @@ import { AccountMenu } from './AccountMenu';
 import { botStatus, matchingBots, sidebarNames, type RailAction } from './bot-list';
 import { Avatar } from './ChatMessages';
 import { Icon } from './icons';
-import { FOCUS_FALLBACK, useFocusRescue } from './modal';
+import { useFocusRescue } from './modal';
 import { useDismiss } from './popover';
 import type { ModelStatus } from './ModelStatusNote';
 import { presenceOf, presenceText, useNow } from './presence';
@@ -177,7 +177,7 @@ function RailBot({ bot, name, activity, unread, selected, now, menuOpen, onSelec
         }}
         aria-label={`打开 ${described}`}
         aria-current={selected ? 'page' : undefined}
-        {...(selected ? { [FOCUS_FALLBACK]: '' } : {})}
+        data-focus-fallback={selected ? '' : undefined}
         aria-keyshortcuts="Shift+F10"
         ref={tip.ref}
         {...tip.handlers}
@@ -259,7 +259,7 @@ function RailGroup({ listing, selected, onSelect }: RailGroupProps) {
       title={`${listing.group.name} · ${count} 位成员`}
       aria-label={`打开群聊 ${listing.group.name}，${count} 位成员${busy}`}
       aria-current={selected ? 'page' : undefined}
-      {...(selected ? { [FOCUS_FALLBACK]: '' } : {})}
+      data-focus-fallback={selected ? '' : undefined}
     >
       <GroupMark listing={listing} busy={listing.busy}/>
       <span className="bot-item-text">{listing.group.name}</span>
