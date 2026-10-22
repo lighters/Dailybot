@@ -38,7 +38,7 @@ function person(value: unknown): string {
 
 /**
  * A body the CLI either returned inline or, when long, saved to a file and returned as `file_path`. The file is read
- * through the framework (state directory only, written by this run, size-capped) and deleted; a file it refuses
+ * through the framework (the state directory's tmp only, written by this run, size-capped) and deleted; a refusal
  * becomes a readable note instead of failing the whole call.
  */
 async function bodyText(program: ConnectorProcess, record: Record<string, unknown>): Promise<[string, boolean]> {

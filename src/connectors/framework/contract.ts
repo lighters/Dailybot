@@ -206,7 +206,7 @@ export interface ConnectorProcess {
   callMcpTool(args: readonly string[], tool: string, input: Record<string, unknown>): Promise<unknown>;
   /**
    * Read a text file the program just wrote (e.g. a long body it saved instead of printing) and delete it. Only a
-   * regular file inside the connector's state directory, written since this client last started the program and no
+   * regular file below the state directory's tmp (the program's TMPDIR), written since this client last started it and no
    * larger than PROCESS_OUTPUT_FILE_BYTES, is read; anything else throws a readable ConnectorError. Pass only a path
    * the program printed, never one from the model. The text is cut to CONNECTOR_BODY_CHARACTERS.
    */

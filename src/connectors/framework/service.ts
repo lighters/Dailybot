@@ -27,7 +27,7 @@ import {
 import { connectorFailure, createConnectorHttp, createRefreshingHttp, type ConnectorFetch } from './http.js';
 import { connectTls, withImapSession, type SocketConnect } from './imap.js';
 import { LOGIN_QR_FILE, LoginSession, type LoginView } from './login.js';
-import { createConnectorProcess, type ProcessTarget } from './process.js';
+import { createConnectorProcess, PROCESS_TMP_DIR, type ProcessTarget } from './process.js';
 
 export const CONNECTOR_CREDENTIALS_FILE = 'connector-credentials.json';
 /** Under the data directory: one private directory per local-process connector, for its own login state. */
@@ -563,7 +563,7 @@ export class ConnectorService {
    */
   private async processTarget(plugin: ProcessConnectorPlugin, credentials: Credentials, signal?: AbortSignal): Promise<ProcessTarget> {
     const stateDir = this.stateDirFor(plugin.manifest.id);
-    const tmp = join(stateDir, 'tmp');
+    const tmp = join(stateDir, PROCESS_TMP_DIR);
     await mkdir(tmp, { recursive: true, mode: 0o700 });
     await chmod(stateDir, 0o700);
     const { command, commandField, stateEnv } = plugin.manifest.process;

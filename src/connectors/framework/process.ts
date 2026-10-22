@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
 import { constants } from 'node:fs';
 import { lstat, open, realpath, unlink } from 'node:fs/promises';
-import { isAbsolute, relative, resolve, sep } from 'node:path';
+import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { StringDecoder } from 'node:string_decoder';
 import {
   asRecord,
@@ -14,6 +14,8 @@ import {
 import { CONNECTOR_RESPONSE_BYTES, connectorFailure } from './http.js';
 
 export const PROCESS_TIMEOUT_MS = 30_000;
+/** The program's TMPDIR, under its state directory: the only place readOutputFile reads from. */
+export const PROCESS_TMP_DIR = 'tmp';
 /** The largest file readOutputFile reads; a larger one is refused unread (only its first few KiB would be used). */
 export const PROCESS_OUTPUT_FILE_BYTES = 256 * 1024;
 // Some filesystems keep modification times to the whole second, so the start is rounded down to one.
@@ -215,21 +217,28 @@ function within(root: string, file: string): boolean {
 }
 
 /**
- * The program's temporary output in `root` (the state directory), read once and deleted. The path comes from the
- * program's output; it is checked by name and again after resolving links, and the file is opened without following
- * a link and must still be the file that was checked. Only a file that passed those checks is deleted.
+ * The program's temporary output under `<stateDir>/tmp` (its TMPDIR), read once and deleted. The rest of the state
+ * directory holds the program's own login and settings, which it may rewrite during a run, so they are never read or
+ * deleted. The path comes from the program's output; it is checked by name and again after resolving links, and the
+ * file is opened without following a link and must still be the file that was checked. Only a file that passed those
+ * checks is deleted.
  */
-async function readOutputFile(root: string, path: string, since: number | undefined): Promise<{ text: string; truncated: boolean }> {
+async function readOutputFile(
+  stateDir: string,
+  path: string,
+  since: number | undefined
+): Promise<{ text: string; truncated: boolean }> {
   const refuse = (message: string) => new ConnectorError('invalid', message);
   if (!path || path.includes('\0') || path.split(/[\\/]/u).includes('..')) throw refuse(OUTPUT_FILE.outside);
-  const file = resolve(root, path);
-  if (!within(root, file)) throw refuse(OUTPUT_FILE.outside);
+  const tmp = join(stateDir, PROCESS_TMP_DIR);
+  const file = resolve(stateDir, path);
+  if (!within(tmp, file)) throw refuse(OUTPUT_FILE.outside);
   const info = await lstat(file).catch(() => undefined);
   if (!info) throw new ConnectorError('unavailable', OUTPUT_FILE.missing);
   if (!info.isFile()) throw refuse(OUTPUT_FILE.notFile);
-  // A parent directory may itself be a link out of the state directory.
-  const [realRoot, realFile] = await Promise.all([realpath(root), realpath(file)]);
-  if (!within(realRoot, realFile)) throw refuse(OUTPUT_FILE.outside);
+  // tmp or a directory below it may itself be a link out of the state directory.
+  const [realState, realTmp, realFile] = await Promise.all([realpath(stateDir), realpath(tmp), realpath(file)]);
+  if (!within(realState, realTmp) || !within(realTmp, realFile)) throw refuse(OUTPUT_FILE.outside);
   // A file from before this run (the program's own settings or login, or an earlier output) is not its answer.
   if (since === undefined || info.mtimeMs < Math.floor(since / MTIME_GRANULARITY_MS) * MTIME_GRANULARITY_MS) {
     throw refuse(OUTPUT_FILE.stale);
@@ -260,7 +269,7 @@ async function readOutputFile(root: string, path: string, since: number | undefi
 
 /**
  * The process client a plugin gets; the target (program, directory, environment) is fixed by the framework. Its
- * `cwd` is the connector's state directory, the only place readOutputFile reads from.
+ * `cwd` is the connector's state directory; readOutputFile reads only below its PROCESS_TMP_DIR.
  */
 export function createConnectorProcess(target: ProcessTarget): ConnectorWriteProcess & ConnectorProcess {
   let lastStart: number | undefined;
