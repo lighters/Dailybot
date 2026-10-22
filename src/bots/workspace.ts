@@ -432,7 +432,7 @@ export class WorkspaceService {
   /** 试一下: which of the folder's latest mails would start the plan; nothing is saved or run. */
   async dryRunRoutine(botId: string, id: string) {
     const routine = this.routine(botId, id);
-    if (!this.mailTriggers) throw new AppError('邮件触发暂不可用', 503);
+    if (!this.mailTriggers) throw new AppError(MAIL_UNAVAILABLE, 503);
     return this.mailTriggers.dryRun(routine);
   }
   setRoutine(botId: string, id: string, paused: boolean) { return this.store.transaction(() => this.stateInternal(botId, id, paused)); }
