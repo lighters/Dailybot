@@ -59,7 +59,16 @@ for (const name of CARDS) {
   });
   cards[name] = proposal.proposalId;
 }
+// A card of another kind, for the refusal check: the script dismisses it behind the page's back, then confirms.
+const draftPrompt = '把修复说明整理好存到资料里（合成验收 · 拒绝）';
+const draftTask = app.tasks.send(main.botId, draftPrompt, 'edit-host-refused');
+await app.waitForTask(draftTask.taskId, 10_000);
+const draft = app.proposals.proposeLibraryWrite(draftTask.taskId, {
+  instruction: '把修复说明整理好存到资料里',
+  title: '修复说明（合成）',
+  content: '登录页白屏已在 1.4.3 修复。',
+});
 const server = await createHttpServer(app, { dataDir: join(dir, 'app') });
 await server.listen({ host: '127.0.0.1', port: Number(process.env.DAILYBOT_PORT ?? 4409) });
-writeFileSync(join(dir, 'seed.json'), JSON.stringify({ main: main.botId, cards, draft: DRAFT, remote }));
+writeFileSync(join(dir, 'seed.json'), JSON.stringify({ main: main.botId, cards, draft: DRAFT, remote, libraryCard: 'proposalId' in draft ? draft.proposalId : '' }));
 process.on('SIGTERM', () => void server.close().then(() => app.close()));

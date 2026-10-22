@@ -44,6 +44,10 @@ for (const [name, width, height, colorScheme] of runs) {
   const buttons = await card.locator('footer button').allInnerTexts();
   check(name, '待确认的卡依次是 确认发送 / 编辑 / 取消', JSON.stringify(buttons) === JSON.stringify(['确认发送', '编辑', '取消']), buttons);
   await card.screenshot({ path: `${out}/edit-${name}-1-pending.png` });
+  const previewFont = await card.locator('.proposal-preview').evaluate((element, phone) => {
+    const style = getComputedStyle(element);
+    return phone ? style.fontFamily : `${style.fontFamily} ${style.fontSize}`;
+  }, name === 'phone');
 
   // Keyboard only: 编辑 opens the editor with the focus in it.
   await card.getByRole('button', { name: '编辑' }).focus();
@@ -62,7 +66,8 @@ for (const [name, width, height, colorScheme] of runs) {
     await field.fill('长'.repeat(LIMIT + 1));
     const count = await card.locator('.proposal-edit-count').innerText();
     const disabled = await card.getByRole('button', { name: '确认发送' }).isDisabled();
-    check(name, '超过上限时说明原因且不能发送', count.includes(`超过上限 ${LIMIT} 字`) && disabled, count);
+    const expected = `已写 ${LIMIT + 1} / 上限 ${LIMIT} 字 · 超过上限，发送前请删减`;
+    check(name, '超过上限时保留计数、说明原因且不能发送', count === expected && disabled, count);
     await card.screenshot({ path: `${out}/edit-${name}-2-over-limit.png` });
     // 取消修改 returns to the draft and gives the focus back to 编辑.
     await card.getByRole('button', { name: '取消修改' }).focus();
@@ -70,10 +75,25 @@ for (const [name, width, height, colorScheme] of runs) {
     await page.waitForTimeout(150);
     check(name, '取消修改后焦点回到 编辑', (await active(page)) === 'button:编辑', await active(page));
     check(name, '取消修改后显示原草稿', (await card.locator('.proposal-preview').innerText()).includes('1.4.2'));
+    // Escape in the field leaves the edit (and only the edit), like 取消修改.
     await page.keyboard.press('Enter');
     await field.waitFor();
+    await field.fill('改了一半');
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(150);
+    check(name, 'Escape 结束编辑、焦点回到 编辑', (await field.count()) === 0 && (await active(page)) === 'button:编辑', await active(page));
+    await page.keyboard.press('Enter');
+    await field.waitFor();
+    check(name, '再次编辑从草稿开始', (await field.inputValue()) === seed.draft);
   }
 
+  // The phone field is 16px on purpose (no iOS zoom on focus), so there only the family must match.
+  const fontOf = locator => locator.evaluate((element, phone) => {
+    const style = getComputedStyle(element);
+    return phone ? style.fontFamily : `${style.fontFamily} ${style.fontSize}`;
+  }, name === 'phone');
+  results[name].fieldFont = await fontOf(field);
+  check(name, '草稿预览与文本框同一字体', previewFont === results[name].fieldFont, [previewFont, results[name].fieldFont]);
   await field.fill(EDITED);
   const count = await card.locator('.proposal-edit-count').innerText();
   check(name, '计数写已写与上限', count === `已写 ${EDITED.trim().length} / 上限 ${LIMIT} 字`, count);
@@ -104,10 +124,30 @@ for (const [name, width, height, colorScheme] of runs) {
   const added = await card.locator('.proposal-diff-line.added').allInnerTexts();
   check(name, '对比标出删掉的行', removed.some(line => line.includes('1.4.2')), removed);
   check(name, '对比标出加上的行', added.some(line => line.includes('1.4.3')), added);
-  const background = await card.locator('.proposal-diff-line.added').first().evaluate(element => getComputedStyle(element).backgroundColor);
-  results[name].addedBackground = background;
+  const colors = await card.locator('.proposal-diff-line.added').first().evaluate(element => ({
+    added: getComputedStyle(element).backgroundColor,
+    box: getComputedStyle(element.parentElement).backgroundColor,
+  }));
+  results[name].diffColors = colors;
+  check(name, '新增行与对比框底色不同', colors.added !== colors.box, colors);
+  const diffFont = await fontOf(card.locator('.proposal-diff-line').first());
+  check(name, '草稿、文本框与对比同一字体', diffFont === results[name].fieldFont, [diffFont, results[name].fieldFont]);
   await card.screenshot({ path: `${out}/edit-${name}-5-sent.png` });
   await page.screenshot({ path: `${out}/edit-${name}-6-screen.png` });
+
+  if (name === 'desktop' && seed.libraryCard) {
+    // Another kind of card, refused because it was settled elsewhere: the reason shows on the card and the card
+    // is re-read from the host.
+    const other = page.locator('.proposal-card', { hasText: '修复说明（合成）' });
+    await other.scrollIntoViewIfNeeded();
+    await fetch(`${base}/api/proposals/${seed.libraryCard}/dismiss`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+    await other.getByRole('button', { name: '保存到资料' }).click();
+    const alert = other.getByRole('alert');
+    await alert.waitFor();
+    await other.locator('.proposal-dismissed-note').waitFor();
+    check(name, '其他卡被拒时原因写在卡里并刷新为已取消', (await alert.innerText()).length > 0, await alert.innerText());
+    await other.screenshot({ path: `${out}/edit-${name}-7-other-refused.png` });
+  }
 
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   check(name, '没有横向滚动', overflow <= 0, overflow);

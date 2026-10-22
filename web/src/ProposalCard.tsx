@@ -3,6 +3,7 @@ import type { ActionProposal } from '../../src/contracts/domain.js';
 import { Icon } from './icons.js';
 import { api } from './api.js';
 import { compareResultLines } from './result-diff.js';
+import { composing } from '../../src/contracts/shortcuts';
 
 const TOOL_LABELS: Record<ActionProposal['tool'], string> = {
   create_bot: '创建 Bot 提议',
@@ -41,11 +42,14 @@ function previewText({ details, body }: ConnectorPreview): string {
   return [...details, ...(details.length ? [''] : []), body].join('\n');
 }
 
-/** Measured like the server measures the edit: trimmed, in UTF-16 units. */
-function editProblem(textValue: string, limits: { minLength: number; maxLength: number }): string {
-  const length = textValue.trim().length;
-  if (length > limits.maxLength) return `超过上限 ${limits.maxLength} 字，发送前请删减`;
-  if (limits.minLength > 0 && length === 0) return '正文不能为空';
+/** Measured like the server and the schema measure it: trimmed, in characters. */
+function editLength(textValue: string): number {
+  return Array.from(textValue.trim()).length;
+}
+
+function editProblem(length: number, limits: { minLength: number; maxLength: number }): string {
+  if (length > limits.maxLength) return '超过上限，发送前请删减';
+  if (length < limits.minLength) return '正文不能为空';
   return '';
 }
 
@@ -126,7 +130,8 @@ export function ProposalCard({
   const counterId = useId();
   // A card settled elsewhere (another device, a recall) while being edited closes the editor.
   const editorOpen = editing !== undefined && shown.status === 'pending';
-  const problem = write?.edit && editorOpen ? editProblem(editing, write.edit) : '';
+  const length = editorOpen ? editLength(editing) : 0;
+  const problem = write?.edit && editorOpen ? editProblem(length, write.edit) : '';
   // The user reads the whole draft before it becomes a note.
   const draft = draftText(proposal);
   const sideBySide = proposal.tool === 'delegate_to_bot'
@@ -237,9 +242,15 @@ export function ProposalCard({
               value={editing}
               disabled={submitting}
               onChange={event => setEditing(event.target.value)}
+              onKeyDown={event => {
+                // Escape leaves the edit, not the page's panels; while an input method composes it is the method's.
+                if (event.key !== 'Escape' || composing(event.nativeEvent) || submitting) return;
+                event.stopPropagation();
+                stopEditing();
+              }}
             />
             <p id={counterId} className={problem ? 'proposal-edit-count invalid' : 'proposal-edit-count'}>
-              {problem || `已写 ${editing.trim().length} / 上限 ${write.edit.maxLength} 字`}
+              {`已写 ${length} / 上限 ${write.edit.maxLength} 字`}{problem && ` · ${problem}`}
             </p>
           </div>
         )}
