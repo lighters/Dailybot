@@ -270,7 +270,7 @@ test('the assistant is told why a search failed when the key is rejected, not ju
   reply = () => {
     throw new TypeError('fetch failed');
   };
-  await expect(web.invoke('web.search', { query: '眼科' }, task.runId)).rejects.toThrow('Capability unavailable');
+  await expect(web.invoke('web.search', { query: '眼科' }, task.runId)).rejects.toThrow('搜索服务暂时不可用');
   const rows = app.store.db.prepare("SELECT status FROM capability_calls WHERE run_id = ? AND name = 'web.search'").all(task.runId);
   expect(rows).toEqual([{ status: 'failed' }, { status: 'failed' }]);
 });
