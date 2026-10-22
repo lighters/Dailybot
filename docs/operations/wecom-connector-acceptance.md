@@ -20,7 +20,7 @@
 
 | 工具 | 读/写 | 资源参数 | 命令 | 主要参数与上限 |
 | --- | --- | --- | --- | --- |
-| `wecom_read_doc` | 读 | `page` | `doc contents get` | `format` text/markdown；正文截到 `CONNECTOR_BODY_CHARACTERS` |
+| `wecom_read_doc` | 读 | `page` | `doc contents get` | `format` text/markdown；正文截到 `CONNECTOR_BODY_CHARACTERS`；长正文的 `file_path` 经 `readOutputFile` 读取 |
 | `wecom_read_sheet` | 读 | `page` | 无 `sheet`：`sheet workbook get`；有：`sheet cells get`（csv） | `range` 必须是大写 A1 区域 |
 | `wecom_search_mail` | 读 | `mailbox` | `mail search` | 关键词 ≤ `WECOM_KEYWORD_LIMIT`，条件至少一个，`limit` ≤ `CONNECTOR_LIST_LIMIT` |
 | `wecom_read_mail` | 读 | `mailbox` | `mail get` | `mail_ids` ≤ `WECOM_MAIL_READ_LIMIT`；逐封检查 errcode |
@@ -58,7 +58,10 @@
 1. ~~扫码登录要在终端完成~~：**已在设置页完成（R2-18，2026-10-22）**，见[扫码登录验收](2026-10-22-qr-login-acceptance.md)。连接表单里点“扫码登录”，宿主运行 `wecom-cli auth init --noninteractive --no-browser --output-qrcode <状态目录>/login-qr.png`，表单显示二维码，扫码后自动验证并保存；只用假程序验证过，真实 CLI 的二维码与退出行为仍待用户验收。
 2. ~~提示里看不到真实状态目录~~：**已完成**：本机打开的设置页写出真实状态目录和等价的终端命令（局域网设备看不到路径）。
 3. ~~会议、日程、通讯录未接入~~：**已接入只读工具（2026-10-23）**，见下文「会议、日程与通讯录」。
-4. **长正文读不到**：CLI 对较长的文档或邮件正文返回本机文件路径，插件读不到文件，工具返回“正文较长，读不到”并标记截断。
+4. ~~长正文读不到~~：**已收窄（R2-18，2026-10-23，只用假程序验证）**：CLI 对较长的文档或邮件正文返回 `file_path` 时，`wecom_read_doc` 与 `wecom_read_mail` 用框架的 `readOutputFile` 读它（见[合同 v2 · 读取程序写出的文件](../design/2026-10-22-connector-contract-v2.md#读取程序写出的文件r2-182026-10-23)）：只读状态目录下 `tmp/`（CLI 的 `TMPDIR`）里这次运行写出的普通文件、不超过 256 KiB，正文截到 `CONNECTOR_BODY_CHARACTERS`，读完即删除；状态目录里 CLI 自己的登录与配置即使刚被改写也不读、不删。文件不在 `tmp/` 里、是符号链接或有其他硬链接、过大、不是产生这个输出的那次运行写的，或读取途中消失，正文位置写“正文较长……但没有读到：原因”并标记截断，不给出路径。仍未确认：
+   - 字段名：文档的 `file_path` 来自调研时的官方说明；邮件沿用同一个字段名，**没有官方依据**（本机 wecom-cli 二进制的字符串里有 `file_path`，只看了字符串，没有运行它）。
+   - 写到哪里：CLI 的 `TMPDIR` 是状态目录下的 `tmp/`，但它实际把文件写在哪个目录**没有确认**；如果写在 `tmp/` 以外（包括状态目录的其他位置或工作目录），工具退回到可读的说明“不在这个连接器自己的目录里”，不会读到正文。真实验收时必须核对这一点，必要时再定参数（二进制里还能看到 `output_dir` 字样，用法未确认）。
+   - 证据：`tests/connector-wecom.test.ts`（长文档读取、截断并删除；目录外的文件不读、原样保留且不泄露路径；长邮件正文）、`tests/connector-wecom-integration.test.ts`（经宿主与假模型读到文件正文，文件被删除）。
 5. **确认卡上的目标是 `chat:<chat_id>`，不是会话名**：`preview` 只拿到工具参数，不能联网，而模型自报的会话名不可信。要显示会话名，需要框架用授权时保存的资源名称渲染确认卡。
 6. 首次安装失败时删除状态目录的问题已在 main 修复（99449cf：只删除本次安装新建的目录）。
 

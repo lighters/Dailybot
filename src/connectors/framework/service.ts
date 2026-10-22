@@ -27,7 +27,7 @@ import {
 import { connectorFailure, createConnectorHttp, createRefreshingHttp, type ConnectorFetch } from './http.js';
 import { connectTls, withImapSession, type SocketConnect } from './imap.js';
 import { LOGIN_QR_FILE, LoginSession, type LoginView } from './login.js';
-import { createConnectorProcess, type ProcessTarget } from './process.js';
+import { createConnectorProcess, PROCESS_TMP_DIR, type ProcessTarget } from './process.js';
 
 export const CONNECTOR_CREDENTIALS_FILE = 'connector-credentials.json';
 /** Under the data directory: one private directory per local-process connector, for its own login state. */
@@ -563,7 +563,7 @@ export class ConnectorService {
    */
   private async processTarget(plugin: ProcessConnectorPlugin, credentials: Credentials, signal?: AbortSignal): Promise<ProcessTarget> {
     const stateDir = this.stateDirFor(plugin.manifest.id);
-    const tmp = join(stateDir, 'tmp');
+    const tmp = join(stateDir, PROCESS_TMP_DIR);
     await mkdir(tmp, { recursive: true, mode: 0o700 });
     await chmod(stateDir, 0o700);
     const { command, commandField, stateEnv } = plugin.manifest.process;
@@ -580,15 +580,17 @@ export class ConnectorService {
   private async bindProcess(plugin: ProcessConnectorPlugin, credentials: Credentials, signal?: AbortSignal): Promise<ConnectorConnection> {
     const client = createConnectorProcess(await this.processTarget(plugin, credentials, signal));
     const { settings } = credentials;
-    const read = { run: client.run, callMcpTool: client.callMcpTool };
+    const runs = { run: client.run, callMcpTool: client.callMcpTool };
+    const read = { ...runs, readOutputFile: client.readOutputFile };
+    const write = { ...runs, runOnce: client.runOnce, callMcpToolOnce: client.callMcpToolOnce };
     return {
       verify: () => plugin.verify(read),
       listResources: page => plugin.listResources(read, page),
       checkResource: async input => plugin.checkResource?.(read, input),
       read: (tool, args, repo) => named(plugin.readTools, tool).execute(args, { process: read, repo }),
-      send: (tool, args, repo, marker) => named(plugin.writeTools, tool).send(args, { process: client, repo, marker }),
+      send: (tool, args, repo, marker) => named(plugin.writeTools, tool).send(args, { process: write, repo, marker }),
       reconcile: (tool, args, repo, marker, since) =>
-        named(plugin.writeTools, tool).reconcile(args, { process: read, repo, marker, since, settings }),
+        named(plugin.writeTools, tool).reconcile(args, { process: runs, repo, marker, since, settings }),
     };
   }
 

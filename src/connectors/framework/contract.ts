@@ -199,14 +199,27 @@ export interface ProcessOutput {
 }
 
 /** The plugin's program, run with an argument array (never a shell). */
-export interface ConnectorProcess {
+export interface ConnectorProcessRuns {
   /** Run once and collect the output. A missing program, timeout or oversized output throws 'unavailable'. */
   run(args: readonly string[], options?: { stdin?: string }): Promise<ProcessOutput>;
   /** Start the program as a stdio MCP server, call one tool and stop it; returns the call's `result`. */
   callMcpTool(args: readonly string[], tool: string, input: Record<string, unknown>): Promise<unknown>;
 }
 
-export interface ConnectorWriteProcess extends ConnectorProcess {
+/** What read tools, listResources and checkResource get. */
+export interface ConnectorProcess extends ConnectorProcessRuns {
+  /**
+   * Read a text file the program wrote during the run that returned `from` (e.g. a long body it saved instead of
+   * printing) and delete it. Only a regular file with one link, below the state directory's tmp (the program's
+   * TMPDIR), modified since that run started and no larger than PROCESS_OUTPUT_FILE_BYTES, is read; anything else
+   * throws a readable ConnectorError. `from` must be an output this client's own `run` returned. Pass only a path
+   * the program printed, never one from the model. The text is cut to CONNECTOR_BODY_CHARACTERS.
+   */
+  readOutputFile(path: string, from: ProcessOutput): Promise<{ text: string; truncated: boolean }>;
+}
+
+/** Writes and their reconcile get the program but not readOutputFile. */
+export interface ConnectorWriteProcess extends ConnectorProcessRuns {
   /** Run once for a write. Once started, a timeout, kill or oversized output throws 'uncertain'. */
   runOnce(args: readonly string[], options?: { stdin?: string }): Promise<ProcessOutput>;
   /**
@@ -369,7 +382,7 @@ export interface ImapConnectorPlugin extends PluginShape<ImapConnectorManifest, 
 export interface ProcessConnectorPlugin extends PluginShape<ProcessConnectorManifest, ConnectorProcess> {
   transport: 'process';
   readTools: readonly ConnectorReadTool<TSchema, { process: ConnectorProcess }>[];
-  writeTools: readonly ConnectorWriteTool<TSchema, { process: ConnectorWriteProcess }, { process: ConnectorProcess }>[];
+  writeTools: readonly ConnectorWriteTool<TSchema, { process: ConnectorWriteProcess }, { process: ConnectorProcessRuns }>[];
 }
 
 /** Any plugin; the framework branches on `transport`. */

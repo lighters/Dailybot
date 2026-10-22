@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -7,9 +8,9 @@ import {
   asArray,
   asRecord,
   asString,
+  CONNECTOR_BODY_CHARACTERS,
   CONNECTOR_LIST_LIMIT,
   ConnectorError,
-  type ConnectorWriteProcess,
 } from '../src/connectors/framework/contract.js';
 import { createConnectorProcess } from '../src/connectors/framework/process.js';
 import { wecomCliPlugin } from '../src/connectors/plugins/wecom/cli.js';
@@ -28,7 +29,7 @@ afterEach(async () => {
   await rm(dir, { recursive: true, force: true });
 });
 
-function program(timeoutMs?: number): ConnectorWriteProcess {
+function program(timeoutMs?: number): ReturnType<typeof createConnectorProcess> {
   const env = { PATH: process.env.PATH ?? '', HOME: dir, WECOM_CLI_CONFIG_DIR: dir };
   return createConnectorProcess({ command: FAKE_CLI, cwd: dir, env, ...(timeoutMs ? { timeoutMs } : {}) });
 }
@@ -94,12 +95,55 @@ describe('WeCom CLI connector', () => {
     expect((await calls()).at(-1)).toMatchObject({ command: 'doc contents get', body: { docid: 'doc_1', content_type: 'text' } });
   });
 
-  it('a long doc the CLI wrote to a file is reported as not readable here instead of a local path', async () => {
-    await scenario({ responses: { 'doc contents get': { name: '长文', url: 'u', file_path: '/x/long.md' } } });
+  it('a long doc the CLI saved to a file in its state directory is read from it, cut, and the file removed', async () => {
+    const saves = { file: 'tmp/doc_1.md', text: '长文正文', times: CONNECTOR_BODY_CHARACTERS };
+    await scenario({ responses: { 'doc contents get': { name: '长文', url: 'u', file_path: '$FILE', saves } } });
     const result = await readTool('wecom_read_doc').execute({ page: 'page:doc_1' }, { process: program(), repo: 'page:doc_1' });
-    expect(JSON.stringify(result.items)).not.toContain('/x/long.md');
-    expect(JSON.stringify(result.items)).toContain('正文较长');
+    const [item] = result.items as { content: string }[];
+    expect(item.content.startsWith('长文正文长文正文')).toBe(true);
+    expect(Array.from(item.content)).toHaveLength(CONNECTOR_BODY_CHARACTERS + 1);
     expect(result.truncated).toBe(true);
+    expect(existsSync(join(dir, 'tmp', 'doc_1.md'))).toBe(false);
+  });
+
+  it('a doc file outside the state directory is not read: the body says so readably, without the path', async () => {
+    const outside = await mkdtemp(join(tmpdir(), 'dailybot-wecom-outside-'));
+    try {
+      const saves = { file: join(outside, 'long.md'), text: 'secret' };
+      await scenario({ responses: { 'doc contents get': { name: '长文', url: 'u', file_path: '$FILE', saves } } });
+      const result = await readTool('wecom_read_doc').execute({ page: 'page:doc_1' }, { process: program(), repo: 'page:doc_1' });
+      const shown = JSON.stringify(result.items);
+      expect(shown).toContain('正文较长');
+      expect(shown).toContain('不在这个连接器自己的目录里');
+      expect(shown).not.toContain(outside);
+      expect(shown).not.toContain('secret');
+      expect(result.truncated).toBe(true);
+      expect(await readFile(join(outside, 'long.md'), 'utf8')).toBe('secret');
+    } finally {
+      await rm(outside, { recursive: true, force: true });
+    }
+  });
+
+  it('a long mail body saved to a file is read from it', async () => {
+    const saves = { file: 'tmp/m1.txt', text: '完整的邮件正文' };
+    const mail = { subject: '周会纪要', sender: { name: '李四', email: 'li@x.com' }, errcode: 0, file_path: '$FILE' };
+    await scenario({ responses: { 'mail get': { mail_list: [mail], saves } } });
+    const read = await readTool('wecom_read_mail')
+      .execute({ mailbox: 'mailbox:me', mail_ids: ['m1'] }, { process: program(), repo: 'mailbox:me' });
+    expect(read.items).toEqual([{ subject: '周会纪要', sender: '李四 <li@x.com>', content: '完整的邮件正文' }]);
+    expect(read.truncated).toBe(false);
+    expect(existsSync(join(dir, 'tmp', 'm1.txt'))).toBe(false);
+  });
+
+  it('two mails naming the same body file still answer: one gets the body, a vanished file is a readable note', async () => {
+    const saves = { file: 'tmp/m1.txt', text: '完整的邮件正文' };
+    const mail = { subject: '周会纪要', errcode: 0, file_path: '$FILE' };
+    await scenario({ responses: { 'mail get': { mail_list: [mail, mail], saves } } });
+    const read = await readTool('wecom_read_mail')
+      .execute({ mailbox: 'mailbox:me', mail_ids: ['m1', 'm2'] }, { process: program(), repo: 'mailbox:me' });
+    const contents = (read.items as { content: string }[]).map(item => item.content);
+    expect(contents).toContain('完整的邮件正文');
+    for (const content of contents) expect(content === '完整的邮件正文' || content.includes('没有读到')).toBe(true);
   });
 
   it('a sheet without a named sub-sheet lists its sub-sheets; with one it reads the range as CSV', async () => {

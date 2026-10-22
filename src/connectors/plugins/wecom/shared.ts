@@ -6,7 +6,7 @@ import {
   asString,
   clip,
   ConnectorError,
-  type ConnectorProcess,
+  type ConnectorProcessRuns,
   type ProcessOutput,
 } from '../../framework/contract.js';
 
@@ -97,7 +97,7 @@ export function cliArgs(method: readonly string[], body?: Record<string, unknown
 }
 
 export async function readCli(
-  program: ConnectorProcess,
+  program: ConnectorProcessRuns,
   method: readonly string[],
   body?: Record<string, unknown>
 ): Promise<Record<string, unknown>> {
@@ -105,7 +105,7 @@ export async function readCli(
 }
 
 /** The sessions the bot may currently send to (recent ones only, newest first). */
-export async function recentSessions(program: ConnectorProcess): Promise<Record<string, unknown>[]> {
+export async function recentSessions(program: ConnectorProcessRuns): Promise<Record<string, unknown>[]> {
   return asArray((await readCli(program, ['message', 'aibot', 'sessions', 'list'])).sessions).map(asRecord);
 }
 
