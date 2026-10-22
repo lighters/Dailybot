@@ -593,8 +593,14 @@ export class WorkspaceService {
         this.pauseWith(stored, KEEPS_FAILING);
         continue;
       }
-      // A mail plan runs on mail only, even if an older host left it a nextRunAt (see BotRoutine.trigger).
-      if (stored.trigger) continue;
+      // A mail plan runs on mail only, even if an older host left it a nextRunAt (see BotRoutine.trigger). It still
+      // stops when its skill is gone; the revision this bumps makes a check already reading its folder admit nothing.
+      if (stored.trigger) {
+        if (!stored.deleted && !stored.paused && stored.skillId && !skillActive(this.store, stored.skillId)) {
+          this.pauseWith(stored, SKILL_GONE);
+        }
+        continue;
+      }
       if (stored.deleted || stored.paused || !stored.nextRunAt || !Number.isFinite(Date.parse(stored.nextRunAt)) || Date.parse(stored.nextRunAt) > now || this.bots.get(stored.botId).status !== 'active') continue;
       // A run that cannot follow its skill would quietly do something else, so the plan stops and says why.
       if (stored.skillId && !skillActive(this.store, stored.skillId)) {

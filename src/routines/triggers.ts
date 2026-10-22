@@ -233,6 +233,9 @@ export class MailTriggerService {
     const task = this.admit(routine, `mail:${routine.id}:v${routine.revision}:${digest}`, {
       guard: () => {
         if (!this.current(routine)) throw new AppError(PLAN_CHANGED, 409);
+        // A grant revoked while the folder was read does not bump the plan's revision; check it again here.
+        const reason = this.blocked(routine);
+        if (reason) throw new AppError(reason, 409);
         if (fresh.some(recorded)) throw new AppError(ALREADY_ADMITTED, 409);
         if (this.budgetSpent(Date.now())) throw new AppError(BUDGET_SPENT, 409);
       },
