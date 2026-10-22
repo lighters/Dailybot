@@ -63,3 +63,34 @@ describe('bare web addresses in messages', () => {
     expect(render('https://')).toBe(block('<p>https://</p>'));
   });
 });
+
+describe('bare web addresses after review', () => {
+  const block = (html: string) => `<div class="markdown-content">${html}</div>`;
+  const link = (url: string) => `<a href="${url}" target="_blank" rel="noopener noreferrer">${url}</a>`;
+
+  it('leaves an unmatched closing square bracket and a trailing asterisk outside the link', () => {
+    expect(render('参考 [https://example.com]')).toBe(block(`<p>参考 [${link('https://example.com')}]</p>`));
+    expect(render('http://[::1]:4317/a')).toBe(block(`<p>${link('http://[::1]:4317/a')}</p>`));
+    expect(render('见 https://x.com/a*')).toBe(block(`<p>见 ${link('https://x.com/a')}*</p>`));
+  });
+
+  it('accepts uppercase schemes like Markdown links do', () => {
+    expect(render('HTTP://EXAMPLE.COM')).toBe(block(`<p>${link('HTTP://EXAMPLE.COM')}</p>`));
+  });
+
+  it('does not merge a Markdown link with a refused protocol into one web link', () => {
+    expect(render('[https://good.com](ftp://x)')).toBe(block('<p>[https://good.com](ftp://x)</p>'));
+  });
+
+  it('does not link an address without a host', () => {
+    expect(render('https://@ 和 https://.')).not.toContain('<a');
+  });
+
+  it('stays fast on long runs of punctuation after an address', () => {
+    const started = performance.now();
+    render(`https://x/${'.'.repeat(50_000)}a`);
+    render(`https://x/${')'.repeat(20_000)}`);
+    render(`https://x/${').'.repeat(20_000)}`);
+    expect(performance.now() - started).toBeLessThan(500);
+  });
+});
