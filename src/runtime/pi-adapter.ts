@@ -440,10 +440,11 @@ export class PiAdapter implements RuntimePort {
         const guardedAction = `routine.${args.action}` as const;
         const decided = decideAction(guardedAction, task.prompt, args.instruction);
         const unready = decided.kind === 'reject' ? undefined : workspace.mailTriggerProblem(task.botId, args);
-        // Watching a mailbox others write into is always shown on a card first, however explicit the request.
+        // Starting or stopping to watch a mailbox others write into is always shown on a card first, however explicit.
+        const mailChange = args.trigger !== undefined || workspace.leavesMail(task.botId, args);
         const decision = unready
           ? { kind: 'reject' as const, reason: unready }
-          : args.trigger && decided.kind === 'execute' ? { kind: 'propose' as const } : decided;
+          : mailChange && decided.kind === 'execute' ? { kind: 'propose' as const } : decided;
         if (decision.kind === 'reject') {
           return {
             content: [

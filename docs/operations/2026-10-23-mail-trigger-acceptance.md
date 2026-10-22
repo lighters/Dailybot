@@ -62,16 +62,18 @@
 
 - `manage_routine` 多一个可选参数 `trigger { mailbox, to?, from?, subject? }`，与 `schedule` 二选一（两个都给时拒绝）。确认后走 `WorkspaceService.applyRoutineAction` → `createRoutine` / `updateRoutine` → `validateMailTrigger`，与表单是同一条路径，存下的 `BotRoutine.trigger` 形状相同（`source` 由宿主补上，模型不能填）。
 - 文件夹授权检查两次：提议时（`mailTriggerProblem`，没有授权就不出卡，模型收到原因）和确认时（`applyRoutineAction` 再查一次，没有授权时 409，卡片失败并写原因）。邮件触发总是出确认卡：即使守卫判断可以直接执行，带 `trigger` 的调用也改为提议。
-- 改回按时间运行：修改时只给 `schedule`（不带 `trigger`）就清掉邮件触发，计算 `nextRunAt`；这条与改时间一样，用户说得明确时直接执行。
+- 改回按时间运行：修改时只给 `schedule`（不带 `trigger`）就清掉邮件触发，计算 `nextRunAt`。这一步也总是出卡（“改为按时间运行（不再等邮件）：…”），`executeForTask` 遇到设置或清掉邮件触发的修改一律拒绝（409），所以改名时模型顺带重复一个时间也不会悄悄停止等邮件。
+- 确认时的授权检查放在 `createRoutine` 的 `store.once` 里面（修改则在同一个事务里）：宿主保存了计划、还没把卡标为已确认就退出，重新确认时按 once 返回已保存的计划，卡片为已确认，即使授权在这之间被撤销。
+- 卡上的文件夹与条件先去掉首尾空白，与保存下来的一致；确认时卡里存的 `trigger` 用同一个函数收窄，读不出来时卡片失败（“邮件触发设置无效”），不再直接转型。
 - 确认卡的文字：`proposalSummary` 用 `describeMailTriggerCard`；修改卡里的计划名从任务读到的 `routineContext` 取，不再显示计划 id（以前暂停、恢复、修改卡在模型没给名字时会显示 id）。
 - `routineContext` 里的邮件计划不再带那个只给旧版本看的一次性时间表，而是带 `trigger` 和 `when: "等邮件：收件箱 · 收件人 +minutes"`；指令里加了一段说明（`MAIL_PLAN_INSTRUCTION`）。
 - 邮件触发的运行不能建或改计划：它的来源是 `routine`，`manage_routine` 只给用户自己的聊天（`USER_CHAT`），而且带 `mailSnapshot` 的任务只拿到不出站的读工具；工作区的 `executeForTask` 对非聊天来源返回 403。
 
 | 文件 | 内容 | 结果 |
 |---|---|---|
-| `tests/mail-plan-chat.test.ts` | 一句话出卡（新邮件到达时 · 文件夹：收件箱 · 条件：收件人 +minutes）、确认后计划的 `trigger` 与表单相同、没有 `nextRunAt`、不能现在运行一次；没授权的文件夹（Archive）不出卡、回复写去哪授权；出卡后撤权再确认，卡片失败并写原因、没有计划；定时 → 邮件（经卡）→ 定时（直接执行，`nextRunAt` 恢复）；`routineContext` 与模型输入写“等邮件”、不带 schedule；邮件触发的运行看不到 `manage_routine`、`executeForTask` 拒绝 | 6 项通过 |
+| `tests/mail-plan-chat.test.ts` | 审阅后加：重复确认已保存的卡（中间撤权）仍为已确认、只有一个计划；改名时重复时间不会直接把邮件计划改成定时；卡上文件夹去空白；邮件 → 定时也出卡。原有：一句话出卡（新邮件到达时 · 文件夹：收件箱 · 条件：收件人 +minutes）、确认后计划的 `trigger` 与表单相同、没有 `nextRunAt`、不能现在运行一次；没授权的文件夹（Archive）不出卡、回复写去哪授权；出卡后撤权再确认，卡片失败并写原因、没有计划；定时 → 邮件（经卡）→ 定时（经卡，`nextRunAt` 恢复）；`routineContext` 与模型输入写“等邮件”、不带 schedule；邮件触发的运行看不到 `manage_routine`、`executeForTask` 拒绝 | 9 项通过 |
 
-`pnpm check --base main` 通过（代码规则、typecheck、211 个文件 / 2126 项测试、build）。
+`pnpm check --base main` 通过（代码规则、typecheck、build）：第一轮 211 个文件 / 2126 项，审阅修改后 211 个文件 / 2129 项。
 
 界面：没有新控件，确认卡沿用“例行任务提议”。隔离宿主 4412（`seed.mts` + `seed-mail-trigger.mts`，Faux），脚本 `scripts/e2e/e2e-mail-plan-chat.mjs`，截图在 `outputs/mail-plan-chat-20261023/`：待确认、已确认、确认前撤权失败三种状态各 1280 / 375。同一宿主上 `e2e-ia.mjs`（3 个宽度）与 `e2e-sweep.mjs` 通过（无横向滚动、无小于 11px 的字、无控制台错误）。
 

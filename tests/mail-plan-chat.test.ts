@@ -11,6 +11,7 @@ import { BotService } from '../src/bots/service.js';
 import { TaskService } from '../src/tasks/service.js';
 import { WorkspaceService } from '../src/bots/workspace.js';
 import { buildModelInput } from '../src/runtime/instructions.js';
+import { proposalSummary } from '../src/tasks/proposals.js';
 import { allToolSpecs, visibleToolNames } from '../src/tools/registry.js';
 import { FakeMailServer, PASSWORD, USER } from './fixtures/imap/fake-mail-server.js';
 import { LIST_LINES } from './fixtures/imap/messages.js';
@@ -119,12 +120,55 @@ describe('mail plan from chat', () => {
     expect(mailed.trigger).toEqual({ source: 'imap', mailbox: 'INBOX', to: '+daily' });
     expect(mailed.nextRunAt).toBeUndefined();
 
+    // Leaving mail for a schedule is a card too, however plainly asked, and says so.
     const back = await say(application, bot, '把日报计划改成每天9点', 'to-schedule');
-    expect(back.routineResult?.summary).toContain('每天 09:00');
+    expect(back.routineResult).toBeUndefined();
+    expect(back.proposalIds).toHaveLength(1);
+    const backCard = application.proposals.get(back.proposalIds![0]);
+    expect(backCard.summary).toContain('修改计划「日报」 · 改为按时间运行（不再等邮件）：每天 09:00');
+    expect(application.store.get<BotRoutine>('bot-routine', daily.id)!.trigger).toBeDefined();
+    expect(application.proposals.confirm(backCard.proposalId, 'confirm-to-schedule').status).toBe('confirmed');
     const scheduled = application.store.get<BotRoutine>('bot-routine', daily.id)!;
     expect(scheduled.trigger).toBeUndefined();
     expect(scheduled.schedule).toMatchObject({ kind: 'calendar', times: ['09:00'] });
     expect(scheduled.nextRunAt).toBeDefined();
+  });
+
+  it('re-confirming a card whose plan was already saved ends confirmed, even after the folder is revoked', async () => {
+    const { application, bot } = await setup();
+    const task = await say(application, bot, ASK_MAIL_PLAN, 'ask-replay');
+    const proposal = application.proposals.get(task.proposalIds![0]);
+    // A host that died after saving the plan but before marking the card: the same request was already applied.
+    application.workspace.applyRoutineAction(bot.botId, {
+      action: 'create', name: '邮件纪要', prompt: '整理成纪要', trigger: { mailbox: 'INBOX', to: '+minutes' },
+    }, `proposal-routine:${proposal.proposalId}`);
+    await application.connectors.setGrant(bot.botId, 'imap', []);
+    const confirmed = application.proposals.confirm(proposal.proposalId, 'confirm-replay');
+    expect(confirmed.status).toBe('confirmed');
+    expect(plans(application, bot.botId)).toHaveLength(1);
+  });
+
+  it('does not switch a mail plan to a schedule without a card', async () => {
+    const { application, bot } = await setup();
+    const plan = application.workspace.createRoutine(bot.botId, {
+      name: '会议纪要', prompt: '整理成纪要', requestId: 'mail-plan',
+      trigger: { source: 'imap', mailbox: 'INBOX', to: '+minutes' },
+    });
+    // A rename that repeats a schedule, executed directly, must not quietly stop waiting for mail.
+    const rename = application.tasks.send(bot.botId, '修改会议纪要计划，名字改为周会纪要', 'rename');
+    expect(() => application.workspace.executeForTask(rename.taskId, {
+      action: 'update', routineId: plan.id, expectedRevision: plan.revision, name: '周会纪要',
+      schedule: { kind: 'interval', intervalMinutes: 60 },
+    })).toThrow('确认卡');
+    expect(application.store.get<BotRoutine>('bot-routine', plan.id)!.trigger).toBeDefined();
+    await application.waitForTask(rename.taskId);
+  });
+
+  it('names the trimmed folder on the card, as the plan will store it', () => {
+    const summary = proposalSummary('manage_routine', {
+      action: 'create', name: '纪要', trigger: { mailbox: '  INBOX  ', to: ' +minutes ' },
+    }, []);
+    expect(summary).toContain('文件夹：收件箱 · 条件：收件人 +minutes');
   });
 
   it('shows a mail plan in routineContext as waiting for mail, not its inert one-time schedule', async () => {

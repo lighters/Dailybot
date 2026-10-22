@@ -70,6 +70,7 @@ const mailFolderNotGranted = (mailbox: string) =>
 const MAIL_OR_SCHEDULE = '一个计划要么按时间运行，要么在新邮件到达时运行，不能同时设置';
 const MAIL_ONLY_CREATE_OR_UPDATE = '只有新建或修改计划时才能设置新邮件触发';
 const MAIL_UNAVAILABLE = '邮件触发暂不可用';
+const MAIL_NEEDS_CARD = '设置或取消新邮件触发需要用户先在确认卡上确认';
 /** The model names the folder and filters; the source is the host's to say, as in the plan form. */
 const chatTrigger = (trigger: NonNullable<RoutineArguments['trigger']>) => ({ ...trigger, source: MAIL_TRIGGER_SOURCE });
 // The model's edit carries only what the user asked to change; an empty end date removes it. A new schedule without a
@@ -210,6 +211,12 @@ export class WorkspaceService {
     const problem = this.mailTriggerProblem(botId, args);
     if (problem) throw new AppError(problem, 409);
   }
+  /** An edit that gives a mail plan a schedule stops it waiting for mail; the user sees that on a card first. */
+  leavesMail(botId: string, args: RoutineArguments): boolean {
+    if (args.action !== 'update' || args.schedule === undefined || args.trigger !== undefined || !args.routineId) return false;
+    const record = this.store.get<BotRoutine>('bot-routine', args.routineId);
+    return record?.botId === botId && record.trigger !== undefined;
+  }
   details(botId: string, computer?: Record<string, unknown>) {
     this.bots.get(botId);
     return {
@@ -260,7 +267,9 @@ export class WorkspaceService {
     input: {
       name: string; prompt: string; intervalMinutes?: number; schedule?: RoutineSchedule; requestId: string; source?: RoutineSource;
       until?: string; notifyOnlyOnChange?: boolean; skillId?: string; skillName?: string; trigger?: unknown;
-    }
+    },
+    /** Checked inside the once, so a replay of a plan already made returns it whatever changed since. */
+    admit: () => void = () => undefined
   ) {
     text(input.requestId, '请求标识', 160);
     // Validation and wall-clock checks happen only for the original operation, never its replay.
@@ -273,8 +282,10 @@ export class WorkspaceService {
       ...(input.skillName !== undefined ? { skillName: input.skillName } : {}),
     };
     // A name resolves inside the once: a replay after the skill was renamed or archived returns the plan it made.
-    return this.store.once(`routine:${input.requestId}`, JSON.stringify(signature), () =>
-      this.createInternal(botId, { ...input, ...(input.skillName !== undefined ? this.createSkill(input.skillName) : {}) }));
+    return this.store.once(`routine:${input.requestId}`, JSON.stringify(signature), () => {
+      admit();
+      return this.createInternal(botId, { ...input, ...(input.skillName !== undefined ? this.createSkill(input.skillName) : {}) });
+    });
   }
   private updateInternal(botId: string, id: string, patch: RoutinePatch, expectedRevision: number) {
     this.requireActive(botId); const record = this.routine(botId, id);
@@ -435,7 +446,7 @@ export class WorkspaceService {
     args: RoutineArguments,
     requestId: string
   ): { routineId?: string; summary: string } {
-    this.requireMailTrigger(botId, args);
+    // The folder must be granted when the card is confirmed; a replay of a confirmation already applied is not re-checked.
     if (args.action === 'create') {
       const routine = this.createRoutine(botId, {
         name: args.name!,
@@ -446,7 +457,7 @@ export class WorkspaceService {
         ...(args.notifyOnlyOnChange !== undefined ? { notifyOnlyOnChange: args.notifyOnlyOnChange } : {}),
         ...(args.skillName !== undefined ? { skillName: args.skillName } : {}),
         requestId,
-      });
+      }, () => this.requireMailTrigger(botId, args));
       return {
         routineId: routine.id,
         summary: `已创建「${routine.name}」：${describePlan(routine)}${this.planNote(routine)}`,
@@ -455,7 +466,10 @@ export class WorkspaceService {
     if (args.action === 'update') {
       const routineId = text(args.routineId, '计划标识', 160);
       const patch = { ...routinePatch(args), ...this.skillArgs(args.skillName) };
-      const routine = this.updateRoutine(botId, routineId, patch, args.expectedRevision!);
+      const routine = this.store.transaction(() => {
+        this.requireMailTrigger(botId, args);
+        return this.updateInternal(botId, routineId, patch, args.expectedRevision!);
+      });
       return {
         routineId,
         summary: `已修改「${routine.name}」：${describePlan(routine)}${this.planNote(routine)}`,
@@ -485,7 +499,8 @@ export class WorkspaceService {
       const task = this.tasks.get(taskId); const bot = this.bots.get(task.botId);
       if (!['queued', 'running'].includes(task.status) || task.cancellationPending || bot.status !== 'active' || task.botSnapshot.ownerId !== bot.ownerId) throw new AppError('任务已停止或助手不可用', 409);
       if ((task.origin && task.origin !== 'chat') || routineIntent(task.prompt) !== args.action) throw new AppError('用户未授权这项计划操作', 403);
-      this.requireMailTrigger(bot.botId, args);
+      // Watching a mailbox, or no longer watching it, is only ever changed through a confirmation card.
+      if (args.trigger !== undefined || this.leavesMail(bot.botId, args)) throw new AppError(MAIL_NEEDS_CARD, 409);
       let receipt: RoutineReceipt;
       if (args.action === 'list') {
         const list = this.list(bot.botId);
@@ -495,7 +510,6 @@ export class WorkspaceService {
       else if (args.action === 'create') {
         const routine = this.createInternal(bot.botId, {
           name: args.name!, prompt: args.prompt!, schedule: args.schedule, ...(args.until !== undefined ? { until: args.until } : {}),
-          ...(args.trigger !== undefined ? { trigger: chatTrigger(args.trigger) } : {}),
           ...(args.notifyOnlyOnChange !== undefined ? { notifyOnlyOnChange: args.notifyOnlyOnChange } : {}),
           ...this.createSkill(args.skillName),
         });
