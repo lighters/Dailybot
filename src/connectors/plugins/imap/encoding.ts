@@ -23,7 +23,9 @@ function decodeCharset(bytes: Uint8Array, charset: string): string {
 /** Bytes with no declared charset: UTF-8 when valid, otherwise GB18030, the usual raw 8-bit header in Chinese mail. */
 export function decodeUnlabelled(bytes: Uint8Array): string {
   try {
-    return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+    // A body is fetched up to a byte cap that can end inside a character; streaming drops that partial tail
+    // instead of failing the whole check and reading valid UTF-8 as GB18030.
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes, { stream: true });
   } catch {
     return new TextDecoder('gb18030').decode(bytes);
   }

@@ -47,6 +47,12 @@ describe('imap plugin · encodings', () => {
     expect(decodeBody(Buffer.from('héllo', 'utf8'), '8bit', 'x-no-such-charset')).toBe('héllo');
   });
 
+  it('reads an unlabelled UTF-8 body cut inside a character as UTF-8, not GB18030', () => {
+    const cut = Buffer.from('会议纪要：周四', 'utf8').subarray(0, -1);
+    expect(decodeBody(cut, '8bit', undefined)).toBe('会议纪要：周');
+    expect(decodeBody(Buffer.from('c4e3bac3', 'hex'), '8bit', undefined)).toBe('你好');
+  });
+
   it('turns HTML into text without scripts or styles', () => {
     const text = htmlToText('<style>p{}</style><script>x()</script><p>A &amp; B</p><br>&#20320;&#x597D;&nbsp;!');
     expect(text).toBe('A & B\n\n你好 !');
