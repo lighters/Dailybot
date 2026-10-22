@@ -1,4 +1,5 @@
 import { MAX_DELEGATIONS } from '../bots/delegation-intent.js';
+import type { BotDefinition } from './domain.js';
 
 export const GROUP_KIND = 'group-chat';
 export const GROUP_REVISION_KIND = 'group-chat-rev';
@@ -64,4 +65,13 @@ export function groupConversationId(groupId: string): string {
 /** Where a task's messages go: its group's conversation, else its own assistant's chat. */
 export function conversationOf(task: { botId: string; groupId?: string }): string {
   return task.groupId ? groupConversationId(task.groupId) : task.botId;
+}
+
+/** A group as the rail, the header and 群聊详情 show it: who hosts it, who is in it, and whether a message is going. */
+export interface GroupListing {
+  group: GroupChat;
+  host: BotDefinition;
+  members: BotDefinition[];
+  /** A message of the group is still being answered. */
+  busy?: boolean;
 }

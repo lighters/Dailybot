@@ -3,7 +3,7 @@ import { AppError, text, type BotDefinition, type ChatMessage, type TaskRecord }
 import {
   GROUP_KIND, GROUP_MEMBER_MAX, GROUP_NAME_MAX, GROUP_TRANSCRIPT_MESSAGE_MAX, GROUP_TRANSCRIPT_MESSAGES,
   GROUP_TRANSCRIPT_TOTAL_MAX, groupConversationId,
-  type GroupChat, type GroupMemberSnapshot, type GroupTranscriptEntry,
+  type GroupChat, type GroupListing, type GroupMemberSnapshot, type GroupTranscriptEntry,
 } from '../contracts/group-chat.js';
 import type { ProductStore } from '../storage/product-store.js';
 import type { BotService } from '../bots/service.js';
@@ -42,6 +42,15 @@ export class GroupChatService {
 
   list(): GroupChat[] {
     return this.store.list<GroupChat>(GROUP_KIND);
+  }
+
+  listing(group: GroupChat): GroupListing {
+    return {
+      group,
+      host: this.bots.get(group.hostBotId),
+      members: group.memberBotIds.map(id => this.bots.get(id)),
+      busy: this.inProgress(group.groupId) !== undefined,
+    };
   }
 
   get(groupId: string): GroupChat {

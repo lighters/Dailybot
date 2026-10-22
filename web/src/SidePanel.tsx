@@ -30,7 +30,7 @@ export function SidePanel({ section, onClose, actions, children }: SidePanelProp
     };
     const target = opener instanceof HTMLElement && opener.isConnected && !opener.closest('[inert]') && onScreen(opener)
       ? opener
-      : document.querySelector<HTMLElement>('.bot-heading');
+      : document.querySelector<HTMLElement>('.bot-heading, .group-heading');
     target?.focus({ preventScroll: true });
   }, [opener]);
   return (

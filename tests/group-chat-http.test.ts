@@ -30,7 +30,9 @@ test('建群、@ 两位发消息、读群对话：群里的事不出现在主助
   });
   expect(created.statusCode).toBe(201);
   const group = created.json();
-  expect((await server.inject('/api/groups')).json().groups).toHaveLength(1);
+  const listed = (await server.inject('/api/groups')).json().groups;
+  expect(listed.map((item: { group: { groupId: string } }) => item.group.groupId)).toEqual([group.groupId]);
+  expect(listed[0].host.isMain).toBe(true);
   const sent = await server.inject({
     method: 'POST', url: `/api/groups/${group.groupId}/messages`,
     payload: { content: '整理并核对', requestId: 'm-1', mentions: [meeting.botId, research.botId] },

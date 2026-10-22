@@ -5,7 +5,7 @@ import { writeFileSync } from 'node:fs';
 // A visual sweep of the real app on a seeded isolated host (seed.mts): every main surface at desktop and phone width,
 // with the checks a unit test cannot make. Unit tests missed an unstyled native file input after a chunk split.
 const out = process.argv[3];
-const base = 'http://127.0.0.1:4391';
+const base = process.env.DAILYBOT_E2E_BASE ?? 'http://127.0.0.1:4391';
 const browser = await chromium.launch({ executablePath: process.env.DAILYBOT_E2E_CHROME });
 const viewports = { desktop: { width: 1280, height: 720 }, phone: { width: 375, height: 812 } };
 const MIN_FONT_PX = 11;
@@ -27,6 +27,59 @@ async function inspect(p) {
       visibleFileInputs: [...document.querySelectorAll('input[type=file]')].filter(visible).length,
     };
   }, MIN_FONT_PX);
+}
+
+// Group chat (direction A): the seed has no group, so one is made from the first two specialists over the host's API.
+const specialists = (await (await fetch(`${base}/api/bots`)).json()).bots.filter(bot => !bot.isMain && bot.status === 'active');
+if (!(await (await fetch(`${base}/api/groups`)).json()).groups.length) {
+  await fetch(`${base}/api/groups`, {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ requestId: 'e2e-sweep-group', name: '发布准备群', memberBotIds: specialists.slice(0, 2).map(bot => bot.botId) }),
+  });
+}
+
+/**
+ * 建群 → @ 两位 → 停止一位 → 群详情 (design §10). The @ goes through the list with the keyboard; the first member is
+ * stopped while it types (the slow host streams replies slowly), the second still replies.
+ */
+async function groupFlow(p, name, shot) {
+  if (name === 'phone') await p.click('.mobile-menu');
+  await p.click('.group-item');
+  await p.waitForSelector('.group-heading');
+  await shot('group-chat');
+  const input = p.locator('#chat-composer');
+  const listed = await (await fetch(`${base}/api/groups`)).json();
+  const [first, second] = listed.groups[0].members;
+  await input.click();
+  await input.type(`请 @${first.name.slice(0, 1)}`);
+  await p.waitForSelector('.mention-picker [role="option"]');
+  await shot('group-mention');
+  await p.keyboard.press('Enter');
+  await input.type(`整理今天的纪要，@${second.name.slice(0, 1)}`);
+  await p.keyboard.press('Enter');
+  await input.type(`再核对风险（${name}）`);
+  await p.keyboard.press('Enter');
+  const typing = p.locator('.group-working', { hasText: '正在输入' }).first();
+  await typing.waitFor({ timeout: 60000 });
+  await shot('group-typing');
+  await p.locator(`[aria-label="停止 ${first.name}"]`).click();
+  await p.waitForSelector('.group-busy', { state: 'detached', timeout: 120000 });
+  await shot('group-done');
+  const flow = await p.evaluate(() => ({
+    stopped: [...document.querySelectorAll('.group-working')].map(el => el.textContent.trim()),
+    speakers: [...document.querySelectorAll('.group-message .group-who strong')].map(el => el.textContent.trim()),
+  }));
+  await p.click('.group-heading');
+  await p.waitForSelector('.side-panel .panel-profile');
+  await shot('group-details');
+  await p.click('.side-panel [aria-label="关闭面板"]');
+  if (name === 'phone') await p.click('.mobile-menu');
+  await p.click('.rail-new');
+  await shot('new-menu');
+  await p.click('.rail-new-menu [role="menuitem"]:has-text("新建群聊")');
+  await p.waitForSelector('[role=dialog]');
+  await shot('new-group-dialog');
+  return flow;
 }
 
 const results = {};
@@ -70,6 +123,9 @@ for (const [name, viewport] of Object.entries(viewports)) {
     await p.click('.mobile-menu');
     await shot('menu');
   }
+  await p.goto(base);
+  await p.waitForSelector('.bot-item', { state: 'attached' });
+  results[`group-flow-${name}`] = await groupFlow(p, name, shot);
   results[`errors-${name}`] = errors;
   await ctx.close();
 }

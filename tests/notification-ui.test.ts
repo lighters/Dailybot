@@ -87,7 +87,7 @@ describe('notification states', () => {
   it('marks a Bot with unread plan results in the sidebar', () => {
     const props = {
       bots: [bot], activity: {}, selected: '', open: false, showAll: false,
-      status: { text: '模拟模式', tone: 'simulation' as const }, onSelect() {}, onCreate() {}, onOpenSettings() {},
+      status: { text: '模拟模式', tone: 'simulation' as const }, onSelect() {}, onCreate() {}, onCreateGroup() {}, onOpenSettings() {},
       resultsOpen: false, unreadResults: 0, onOpenResults() {},
     };
     const unread = renderToStaticMarkup(createElement(Sidebar, { ...props, unseen: { b1: 2 } }));
@@ -100,7 +100,7 @@ describe('notification states', () => {
   it('starts with a collapsed rail and offers to expand it for full names', () => {
     const props = {
       bots: [bot], activity: {}, unseen: {}, selected: '', open: false, showAll: false,
-      status: { text: '模拟模式', tone: 'simulation' as const }, onSelect() {}, onCreate() {}, onOpenSettings() {},
+      status: { text: '模拟模式', tone: 'simulation' as const }, onSelect() {}, onCreate() {}, onCreateGroup() {}, onOpenSettings() {},
       resultsOpen: false, unreadResults: 0, onOpenResults() {},
     };
     const html = renderToStaticMarkup(createElement(Sidebar, props));
@@ -128,7 +128,7 @@ describe('notification states', () => {
   it('shows the assistant search where names are shown: the phone drawer', () => {
     const props = {
       bots: [bot], activity: {}, unseen: {}, selected: '', showAll: false,
-      status: { text: '模拟模式', tone: 'simulation' as const }, onSelect() {}, onCreate() {}, onOpenSettings() {},
+      status: { text: '模拟模式', tone: 'simulation' as const }, onSelect() {}, onCreate() {}, onCreateGroup() {}, onOpenSettings() {},
       resultsOpen: false, unreadResults: 0, onOpenResults() {},
     };
     expect(renderToStaticMarkup(createElement(Sidebar, { ...props, open: true }))).toContain('aria-label="搜索助手"');

@@ -59,13 +59,18 @@ export interface ProposalCardProps {
   onDismiss: (proposalId: string) => Promise<void>;
   onOpenBot?: (botId: string) => void;
   busy?: boolean;
+  /** Made by a group's host: confirming @-mentions the members in the group instead of messaging them apart. */
+  inGroup?: boolean;
 }
+
+const IN_GROUP_NOTE = '确认后会在群里 @ 这些助手，按顺序各自回复，后面的能看到前面的回复。';
 
 export function ProposalCard({
   onConfirm,
   onDismiss,
   onOpenBot,
   busy = false,
+  inGroup = false,
   proposal: shown,
 }: ProposalCardProps) {
   const [submitting, setSubmitting] = useState(false);
@@ -150,7 +155,8 @@ export function ProposalCard({
           // Scrollable, so it takes focus for keyboard scrolling.
           <pre className="proposal-preview" tabIndex={0} aria-label="草稿内容">{draft}</pre>
         )}
-        {sideBySide && proposal.status === 'pending' && <p className="proposal-instruction">{SIDE_BY_SIDE_NOTE}</p>}
+        {inGroup && isPending && <p className="proposal-instruction">{IN_GROUP_NOTE}</p>}
+        {!inGroup && sideBySide && proposal.status === 'pending' && <p className="proposal-instruction">{SIDE_BY_SIDE_NOTE}</p>}
         {proposal.instruction && (
           <p className="proposal-instruction">
             来自指令：“{proposal.instruction}”

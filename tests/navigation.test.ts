@@ -5,9 +5,11 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import type { BotDefinition } from '../src/contracts/domain';
 import { PANEL_SECTIONS } from '../web/src/panel';
 import { Header } from '../web/src/Header';
-import { Sidebar } from '../web/src/Sidebar';
+import { RailNewMenu, Sidebar } from '../web/src/Sidebar';
 import { SidePanel } from '../web/src/SidePanel';
 import { BotDetails } from '../web/src/BotDetails';
+import { GroupDetails } from '../web/src/GroupDetails';
+import type { GroupChat } from '../src/contracts/group-chat';
 
 const bot: BotDefinition = {
   botId: 'main', ownerId: 'o', name: 'Daily', purpose: '你的主助手', profileVersion: 1, status: 'active', pinned: false,
@@ -18,7 +20,7 @@ const buttons = (html: string) => html.match(/<button[^>]*>.*?<\/button>/gu) ?? 
 const text = (button: string) => button.replace(/<[^>]+>/gu, '').trim();
 const rail = (extra: object = {}) => renderToStaticMarkup(createElement(Sidebar, {
   bots: [bot], activity: {}, unseen: {}, selected: 'main', open: false, showAll: false,
-  status: { text: '模拟模式', tone: 'simulation' as const }, onSelect: noop, onCreate: noop, onOpenSettings: noop,
+  status: { text: '模拟模式', tone: 'simulation' as const }, onSelect: noop, onCreate: noop, onCreateGroup: noop, onOpenSettings: noop,
   resultsOpen: false, unreadResults: 0, onOpenResults: noop, ...extra,
 }));
 const page = (extra: object = {}) =>
@@ -118,5 +120,63 @@ describe('assistant page', () => {
     expect(html).toContain('添加例行任务');
     expect(html).toContain('aria-label="返回详情"');
     expect(html).not.toContain('aria-label="添加例行任务"');
+  });
+});
+
+// Group chat direction A (2026-10-22): a group's name heads its conversation and opens 群聊详情; the rail lists the
+// group once after the assistants; 新建 is one control whose menu holds 新建助手 and 新建群聊.
+const member: BotDefinition = { ...bot, botId: 'm1', name: '会议助手', purpose: '整理纪要', isMain: false, color: '#e36f2c' };
+const group: GroupChat = {
+  groupId: 'g1', ownerId: 'o', name: '发布准备群', hostBotId: 'main', memberBotIds: ['m1'], status: 'active', revision: 1,
+  createdAt: '2026-10-22T00:00:00Z', updatedAt: '2026-10-22T00:00:00Z',
+};
+const groupView = { group, host: bot, members: [member] };
+
+describe('group chat entries', () => {
+  it('heads a group conversation with the group name only, which opens 群聊详情', () => {
+    const html = renderToStaticMarkup(createElement(Header, { group: groupView, onOpenGroup: noop, onOpenAssistant: noop, onMenu: noop }));
+    expect(buttons(html).map(button => /aria-label="([^"]+)"/u.exec(button)?.[1] ?? 'heading')).toEqual(['打开 Bot 列表', 'heading']);
+    expect(html).toContain('class="group-heading"');
+    expect(html).not.toContain('class="bot-heading"');
+    expect(text(buttons(html)[1]!)).toContain('发布准备群');
+    const open = renderToStaticMarkup(createElement(Header, {
+      group: groupView, section: 'group', onOpenGroup: noop, onOpenAssistant: noop, onMenu: noop,
+    }));
+    expect(open).toContain('aria-pressed="true"');
+  });
+
+  it('lists each group once after the assistants, and 新建 is one menu button', () => {
+    const html = rail({ bots: [bot, member], groups: [groupView], selected: 'group:g1' });
+    const items = buttons(html).filter(button => button.includes('group-item'));
+    expect(items).toHaveLength(1);
+    expect(items[0]).toContain('aria-label="打开群聊 发布准备群，2 位成员"');
+    expect(items[0]).toContain('aria-current="page"');
+    expect(html.indexOf('group-item')).toBeGreaterThan(html.indexOf('打开 会议助手'));
+    const create = buttons(html).filter(button => button.includes('rail-new'));
+    expect(create).toHaveLength(1);
+    expect(create[0]).toContain('aria-haspopup="menu"');
+    expect(create[0]).toContain('aria-label="新建"');
+    expect(html).not.toContain('new-bot');
+    const menu = renderToStaticMarkup(createElement(RailNewMenu, { onCreateBot: noop, onCreateGroup: noop }));
+    expect(menu.match(/role="menuitem"/gu)).toHaveLength(2);
+    expect(menu).toContain('新建助手');
+    expect(menu).toContain('新建群聊');
+  });
+
+  it('is one untitled panel headed by the group identity, in a fixed order with no tab bar', () => {
+    const panel = renderToStaticMarkup(createElement(SidePanel, { section: 'group', onClose: noop, children: createElement('p') }));
+    expect(panel).toContain('aria-label="群聊详情"');
+    expect(panel).not.toContain('<h2');
+    const html = renderToStaticMarkup(createElement(GroupDetails, {
+      view: groupView, bots: [bot, member], runs: [], busy: false, onChange: noop, onArchive: noop, onOpenTask: noop,
+    }));
+    expect(html).toContain('<strong class="panel-name">发布准备群</strong>');
+    const order = ['panel-profile', '>成员<', '>谁在什么时候说话<', '>最近运行<', '归档群聊'].map(mark => html.indexOf(mark));
+    expect(order.every(index => index >= 0)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+    expect(html).toContain('添加助手');
+    expect(html).toContain('aria-label="移出 会议助手"');
+    expect(html).not.toContain('<nav');
+    expect(html).not.toContain('aria-label="返回详情"');
   });
 });

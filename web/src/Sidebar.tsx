@@ -1,5 +1,8 @@
-import { Fragment, useState } from 'react';
+import { Fragment, useRef, useState } from 'react';
 import type { BotActivity, BotDefinition } from '../../src/contracts/domain';
+import type { GroupListing } from '../../src/contracts/group-chat';
+import { GroupMark } from './GroupMark';
+import { useDismiss } from './popover';
 import { AccountMenu } from './AccountMenu';
 import { botStatus, matchingBots, sidebarNames } from './bot-list';
 import { Avatar } from './ChatMessages';
@@ -22,6 +25,9 @@ type SidebarProps = {
   now?: Date;
   onSelect: (botId: string) => void;
   onCreate: () => void;
+  /** Groups follow the assistants; a group is selected as `group:<groupId>`. */
+  groups?: GroupListing[];
+  onCreateGroup: () => void;
   onOpenSettings: (section: SettingsSectionId) => void;
   /** 成果 spans every assistant, so its entry is a global rail item (Design.md 入口清单). */
   resultsOpen: boolean;
@@ -98,6 +104,72 @@ function RailBot({ bot, name, activity, unread, selected, now, onSelect }: RailB
   );
 }
 
+type MenuItemProps = { icon: 'bot' | 'users'; label: string; hint: string; onClick: () => void };
+
+function NewMenuItem({ icon, label, hint, onClick }: MenuItemProps) {
+  return (
+    <button type="button" role="menuitem" onClick={onClick}>
+      <Icon name={icon}/>
+      <span className="menu-text"><strong>{label}</strong><small>{hint}</small></span>
+    </button>
+  );
+}
+
+/** 新建's two destinations: one control in the rail, one item for each (Design.md 入口清单). */
+export function RailNewMenu({ onCreateBot, onCreateGroup }: { onCreateBot: () => void; onCreateGroup: () => void }) {
+  return (
+    <div className="composer-menu-list rail-new-menu" role="menu" aria-label="新建">
+      <NewMenuItem icon="bot" label="新建助手" hint="名字或职责即可开始" onClick={onCreateBot}/>
+      <NewMenuItem icon="users" label="新建群聊" hint="把几位助手拉进一个对话" onClick={onCreateGroup}/>
+    </div>
+  );
+}
+
+function RailNew({ labelled, onCreateBot, onCreateGroup }: { labelled: boolean; onCreateBot: () => void; onCreateGroup: () => void }) {
+  const [open, setOpen] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  useDismiss(root, open, () => setOpen(false));
+  const choose = (action: () => void) => () => {
+    setOpen(false);
+    action();
+  };
+  return (
+    <div className="rail-new-root" ref={root}>
+      <button
+        className="rail-button rail-new"
+        title="新建助手或群聊"
+        aria-label="新建"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+      >
+        <Icon name="plus"/>{labelled && <span className="rail-label">新建</span>}
+      </button>
+      {open && <RailNewMenu onCreateBot={choose(onCreateBot)} onCreateGroup={choose(onCreateGroup)}/>}
+    </div>
+  );
+}
+
+type RailGroupProps = { listing: GroupListing; selected: boolean; onSelect: () => void };
+
+/** One group in the rail: its 2×2 mark, ringed while a message is being answered; named like the assistants. */
+function RailGroup({ listing, selected, onSelect }: RailGroupProps) {
+  const count = listing.members.length + 1;
+  const busy = listing.busy ? '，有助手正在回复' : '';
+  return (
+    <button
+      className={`bot-item group-item ${selected ? 'selected' : ''}`}
+      onClick={onSelect}
+      title={`${listing.group.name} · ${count} 位成员`}
+      aria-label={`打开群聊 ${listing.group.name}，${count} 位成员${busy}`}
+      aria-current={selected ? 'page' : undefined}
+    >
+      <GroupMark listing={listing} busy={listing.busy}/>
+      <span className="bot-item-text">{listing.group.name}</span>
+    </button>
+  );
+}
+
 export function Sidebar(props: SidebarProps) {
   const { bots, activity, unseen, selected, showAll } = props;
   const names = sidebarNames(bots);
@@ -110,6 +182,9 @@ export function Sidebar(props: SidebarProps) {
   // The phone drawer is as wide as the expanded rail, so its actions are named like the assistants above them.
   const labelled = expanded || props.open;
   const shown = matchingBots(visibleBots(bots, showAll), names, searchable ? query : '');
+  // Archived groups keep their messages but leave the rail, like archived assistants unless all are shown.
+  const groups = (props.groups ?? []).filter(listing => showAll || listing.group.status === 'active')
+    .filter(listing => !searchable || !query.trim() || listing.group.name.includes(query.trim()));
   const toggle = () => {
     setExpanded(!expanded);
     storeExpanded(!expanded);
@@ -143,10 +218,17 @@ export function Sidebar(props: SidebarProps) {
             {bot.isMain && index < list.length - 1 && <hr className="rail-divider"/>}
           </Fragment>
         ))}
+        {groups.length > 0 && <hr className="rail-divider"/>}
+        {groups.map(listing => (
+          <RailGroup
+            key={listing.group.groupId}
+            listing={listing}
+            selected={selected === `group:${listing.group.groupId}`}
+            onSelect={() => props.onSelect(`group:${listing.group.groupId}`)}
+          />
+        ))}
       </div>
-      <button className="rail-button new-bot" title="新建助手" aria-label="新建助手" onClick={props.onCreate}>
-        <Icon name="plus"/>{labelled && <span className="rail-label">新建助手</span>}
-      </button>
+      <RailNew labelled={labelled} onCreateBot={props.onCreate} onCreateGroup={props.onCreateGroup}/>
       <button
         className="rail-button rail-results"
         title="成果与计划结果"

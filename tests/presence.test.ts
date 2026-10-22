@@ -33,7 +33,7 @@ const header = (activity?: BotActivity) =>
   renderToStaticMarkup(createElement(Header, { bot: daily, activity, now: NOW, onOpenAssistant: noop, onMenu: noop }));
 const rail = (bots: BotDefinition[], activity: Record<string, BotActivity>) => renderToStaticMarkup(createElement(Sidebar, {
   bots, activity, unseen: {}, selected: 'main', open: false, showAll: false, now: NOW,
-  status: { text: '模拟模式', tone: 'simulation' as const }, onSelect: noop, onCreate: noop, onOpenSettings: noop,
+  status: { text: '模拟模式', tone: 'simulation' as const }, onSelect: noop, onCreate: noop, onCreateGroup: noop, onOpenSettings: noop,
   resultsOpen: false, unreadResults: 0, onOpenResults: noop,
 }));
 

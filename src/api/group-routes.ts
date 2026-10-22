@@ -30,7 +30,7 @@ export function registerGroupRoutes(
   app: Application,
   present: { task: (task: TaskRecord) => TaskRecord; chatTask: (task: TaskRecord) => TaskRecord },
 ) {
-  server.get('/api/groups', async () => ({ groups: app.groups.list() }));
+  server.get('/api/groups', async () => ({ groups: app.groups.list().map(group => app.groups.listing(group)) }));
   server.post<{ Body: { requestId: string; name?: string; memberBotIds: string[] } }>('/api/groups', { schema: { body: {
     type: 'object', additionalProperties: false, required: ['requestId', 'memberBotIds'],
     properties: { requestId: ID, name: NAME, memberBotIds: MEMBERS },
@@ -61,9 +61,7 @@ export function registerGroupRoutes(
     const parentIds = new Set(parents.map(parent => parent.taskId));
     const proposals = app.proposals.listForBot(group.hostBotId).filter(proposal => parentIds.has(proposal.taskId));
     return {
-      group,
-      host: app.bots.get(group.hostBotId),
-      members: group.memberBotIds.map(id => app.bots.get(id)),
+      ...app.groups.listing(group),
       messages,
       tasks: parents.map(present.chatTask),
       delegatedTasks: members.map(present.chatTask),
