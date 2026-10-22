@@ -9,9 +9,11 @@ import {
   CONNECTOR_LIST_LIMIT,
   ConnectorError,
   type ConnectorProcess,
+  type ConnectorProcessRuns,
   type ConnectorReadTool,
   type ConnectorWriteProcess,
   type ConnectorWriteTool,
+  type ProcessOutput,
 } from '../../framework/contract.js';
 import { cliArgs, cliResult, field, readCli, recentSessions, resourceId, WECOM_FIELD_CHARACTERS, WECOM_TIME } from './shared.js';
 
@@ -41,13 +43,17 @@ function person(value: unknown): string {
  * through the framework (the state directory's tmp only, written by this run, size-capped) and deleted; a refusal
  * becomes a readable note instead of failing the whole call.
  */
-async function bodyText(program: ConnectorProcess, record: Record<string, unknown>): Promise<[string, boolean]> {
+async function bodyText(
+  program: ConnectorProcess,
+  output: ProcessOutput,
+  record: Record<string, unknown>
+): Promise<[string, boolean]> {
   const content = asString(record.content);
   if (content) return clip(content);
   const file = asString(record.file_path);
   if (!file) return ['', false];
   try {
-    const saved = await program.readOutputFile(file);
+    const saved = await program.readOutputFile(file, output);
     return [saved.text, saved.truncated];
   } catch (error) {
     if (!(error instanceof ConnectorError)) throw error;
@@ -68,8 +74,10 @@ const readDoc: ConnectorReadTool<typeof readDocParameters, { process: ConnectorP
   resource: 'page',
   parameters: readDocParameters,
   async execute(args, { process: program, repo }) {
-    const data = await readCli(program, ['doc', 'contents', 'get'], { docid: resourceId(repo), content_type: args.format ?? 'text' });
-    const [content, truncated] = await bodyText(program, data);
+    const body = { docid: resourceId(repo), content_type: args.format ?? 'text' };
+    const output = await program.run(cliArgs(['doc', 'contents', 'get'], body));
+    const data = cliResult(output);
+    const [content, truncated] = await bodyText(program, output, data);
     const url = asString(data.url);
     return { items: [{ name: field(data.name), url, content }], urls: url ? [url] : [], truncated };
   },
@@ -170,14 +178,15 @@ const readMail: ConnectorReadTool<typeof readMailParameters, { process: Connecto
   resource: 'mailbox',
   parameters: readMailParameters,
   async execute(args, { process: program }) {
-    const data = await readCli(program, ['mail', 'get'], { mail_ids: args.mail_ids });
+    const output = await program.run(cliArgs(['mail', 'get'], { mail_ids: args.mail_ids }));
+    const data = cliResult(output);
     const mails = asArray(data.mail_list);
     let truncated = mails.length > WECOM_MAIL_READ_LIMIT;
     const items = await Promise.all(mails.slice(0, WECOM_MAIL_READ_LIMIT).map(async value => {
       const mail = asRecord(value);
       const errcode = asNumber(mail.errcode);
       if (errcode) return { error: `这封邮件读取失败（代码 ${errcode}）` };
-      const [content, clipped] = await bodyText(program, mail);
+      const [content, clipped] = await bodyText(program, output, mail);
       truncated ||= clipped;
       const to = asArray(mail.to).slice(0, CONNECTOR_LIST_LIMIT).map(person).filter(Boolean);
       return { subject: field(mail.subject), sender: person(mail.sender), ...(to.length ? { to } : {}), content };
@@ -191,7 +200,7 @@ const sendParameters = Type.Object({
   text: Type.String({ minLength: 1, maxLength: CONNECTOR_BODY_CHARACTERS, description: '消息内容，按 Markdown 发送' }),
 });
 
-const sendMessage: ConnectorWriteTool<typeof sendParameters, { process: ConnectorWriteProcess }, { process: ConnectorProcess }> = {
+const sendMessage: ConnectorWriteTool<typeof sendParameters, { process: ConnectorWriteProcess }, { process: ConnectorProcessRuns }> = {
   name: 'wecom_send_message',
   label: '发送企业微信消息',
   description: '以企业微信机器人身份向一个已授权的会话发送 Markdown 消息；企业微信只允许发给机器人最近有往来的会话。',
@@ -214,7 +223,7 @@ const sendMessage: ConnectorWriteTool<typeof sendParameters, { process: Connecto
 };
 
 type ProcessRead = ConnectorReadTool<TSchema, { process: ConnectorProcess }>;
-type ProcessWrite = ConnectorWriteTool<TSchema, { process: ConnectorWriteProcess }, { process: ConnectorProcess }>;
+type ProcessWrite = ConnectorWriteTool<TSchema, { process: ConnectorWriteProcess }, { process: ConnectorProcessRuns }>;
 
 export const wecomReadTools: readonly ProcessRead[] = [readDoc, readSheet, searchMail, readMail];
 export const wecomWriteTools: readonly ProcessWrite[] = [sendMessage];

@@ -135,6 +135,17 @@ describe('WeCom CLI connector', () => {
     expect(existsSync(join(dir, 'tmp', 'm1.txt'))).toBe(false);
   });
 
+  it('two mails naming the same body file still answer: one gets the body, a vanished file is a readable note', async () => {
+    const saves = { file: 'tmp/m1.txt', text: '完整的邮件正文' };
+    const mail = { subject: '周会纪要', errcode: 0, file_path: '$FILE' };
+    await scenario({ responses: { 'mail get': { mail_list: [mail, mail], saves } } });
+    const read = await readTool('wecom_read_mail')
+      .execute({ mailbox: 'mailbox:me', mail_ids: ['m1', 'm2'] }, { process: program(), repo: 'mailbox:me' });
+    const contents = (read.items as { content: string }[]).map(item => item.content);
+    expect(contents).toContain('完整的邮件正文');
+    for (const content of contents) expect(content === '完整的邮件正文' || content.includes('没有读到')).toBe(true);
+  });
+
   it('a sheet without a named sub-sheet lists its sub-sheets; with one it reads the range as CSV', async () => {
     const tool = readTool('wecom_read_sheet');
     const sheets = await tool.execute({ page: 'page:sheet_1' }, { process: program(), repo: 'page:sheet_1' });

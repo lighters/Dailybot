@@ -18,7 +18,7 @@ resource.kind: 'repository' | 'chat' | 'page' | 'mailbox' | 'account'   // 工�
 | --- | --- | --- | --- |
 | 省略（HTTPS） | `apiBase` + `TokenAuth` 或 `AppCredentialsAuth`，可选 `headers`（固定请求头） | `ConnectorHttp`（`getJson`、只读的 `postJson`）/ `ConnectorWriteHttp`（另有 `sendJson`） | 有 |
 | `'imap'` | `auth`（kind `token`，tokenField 为密码）+ `imap: { hostField, portField, userField }` | `ConnectorImap.command(parts)` | 无 |
-| `'process'` | `auth`（kind `local_process`）+ `process: { command, commandField?, stateEnv }` | `ConnectorProcess.run / callMcpTool / readOutputFile`，写入另有 `runOnce / callMcpToolOnce`（没有 `readOutputFile`） | 有 |
+| `'process'` | `auth`（kind `local_process`）+ `process: { command, commandField?, stateEnv }` | `ConnectorProcess.run / callMcpTool / readOutputFile`，写入另有 `runOnce / callMcpToolOnce`；写入与 `reconcile` 都没有 `readOutputFile` | 有 |
 
 工具上下文仍是 `{ <client>, repo }`：`repo` 是 v1 对“已授权资源 id”的叫法，写入确认卡和 `external-action` 记录都以这个名字持久化，所以各种资源都沿用它。工具可用可选字段 `resource` 指定自己引用哪类资源（默认取清单的 `resource.kind`），授权检查读取对应参数（例如 `chat`）。一个插件有多类资源时共用一张授权表，框架要求资源 id 写成 `<kind>:<id>`（例如 `chat:oc_1`、`page:doc_1`）：授权只接受这种形式，工具也只接受自己那一类前缀的 id，所以授权了某个群不能拿来读同 id 的文档。只有一类资源的插件（GitHub、Gitee）仍用原样 id。
 
@@ -56,16 +56,17 @@ resource.kind: 'repository' | 'chat' | 'page' | 'mailbox' | 'account'   // 工�
 
 ### 读取程序写出的文件（R2-18，2026-10-23）
 
-有的程序把较长的结果写成本机文件、只在输出里给路径（企微 CLI 的长文档与长邮件正文，返回 `file_path`）。读客户端多一个 `readOutputFile(path)`，实现在 `process.ts`：
+有的程序把较长的结果写成本机文件、只在输出里给路径（企微 CLI 的长文档与长邮件正文，返回 `file_path`）。读客户端多一个 `readOutputFile(path, from)`，实现在 `process.ts`：
 
-- 只给读工具、`listResources`、`checkResource` 与 `reconcile` 拿到的只读客户端；写入的 `send` 拿到的客户端没有它（`ConnectorWriteProcess` 类型上也没有）。路径只能取自程序的输出，工具参数里不能有路径。
+- 只给读工具、`listResources` 与 `checkResource` 拿到的客户端（`ConnectorProcess`）；写入的 `send`（`ConnectorWriteProcess`）和 `reconcile`（`ConnectorProcessRuns`）拿到的客户端在类型上和运行时都没有它（2026-10-23 独立审阅后去掉了 `reconcile` 的）。路径只能取自程序的输出，工具参数里不能有路径。
+- `from` 是写出这个文件的那次 `run` 返回的输出对象：客户端按对象记下每次 `run` 的开始时间（`WeakMap`），新鲜度只和这一次比，之后的读或写运行不会改变它。不是这个客户端的 `run` 返回的对象（伪造的或别的客户端的）没有开始时间，一律按“不是这次运行写出的”拒绝。
 - 只读状态目录下 `tmp/`（`PROCESS_TMP_DIR`，即程序的 `TMPDIR`，宿主每次调用前按 0700 建好）里或其下各层的文件。状态目录其余部分放着程序自己的登录与配置，程序可能在这次运行中改写它们（例如换新令牌），所以无论多新都不读、不删（2026-10-23 协调者决定）。相对路径按状态目录（进程的 `cwd`）解析；路径里有 `..` 一段就拒绝（即使绕回目录内）；按名字检查一次，解析全部符号链接后（`realpath`）再检查一次：`tmp` 本身必须仍在状态目录里，文件必须在 `tmp` 里，覆盖 `tmp` 或其下目录是链接的情况。
-- 只读普通文件：`lstat` 不是普通文件（符号链接、目录等）就拒绝；以 `O_NOFOLLOW | O_NONBLOCK` 打开，打开后的 `fstat` 必须仍是普通文件、且设备号与 inode 与检查时相同，否则拒绝。
-- 只读这次运行写出的：修改时间不早于这个客户端最近一次启动程序的时间（向下取整到秒，兼容只记到秒的文件系统）；这个客户端还没启动过程序时一律拒绝。这样 `tmp` 里上一次的输出读不到。每次工具调用都新建客户端。
+- 只读只有一个链接的普通文件：`lstat` 不是普通文件（符号链接、目录等）或链接数不是 1（硬链接可能就是别处的文件）就拒绝；以 `O_NOFOLLOW | O_NONBLOCK` 打开，打开后的 `fstat` 必须仍是普通文件、链接数为 1、且设备号与 inode 与检查时相同，否则拒绝。检查途中文件消失或某一步出错（`realpath`、打开、读取）都转成可读的拒绝（不存在为 `unavailable`），不会抛出别的异常，所以一封邮件的文件读不到不会让整次读邮件失败。
+- 只读那次运行写出的：修改时间不早于 `from` 那次 `run` 的开始时间（向下取整到秒，兼容只记到秒的文件系统）。这样 `tmp` 里上一次的输出读不到。每次工具调用都新建客户端。
 - 大小不超过 `PROCESS_OUTPUT_FILE_BYTES`（256 KiB），超过时不读；按 UTF-8 解码（非法字节换成替换字符），截到 `CONNECTOR_BODY_CHARACTERS` 并返回 `{ text, truncated }`。
-- 通过了位置、类型与时间检查的文件，读完（或因超过大小而不读）后都删除：它是程序的临时输出，不在状态目录里留存私有正文。只删 `tmp` 里的文件；没通过这些检查的文件不动。
+- 删除：只有打开后证实是检查过的那个文件（inode 比对与链接数通过）才删，读完或因超过大小而不读都删：它是程序的临时输出，不在状态目录里留存私有正文。删除前再 `lstat` 一次并重新解析路径，必须仍是同一设备号与 inode、仍在真实的 `tmp` 里，才 `unlink`；否则留着。没通过检查的文件不动。删除失败不影响读取结果。
 - 拒绝是带可读原因的 `ConnectorError`（`invalid`；文件不存在为 `unavailable`），原因不含路径。企微插件把它写进正文位置（“正文较长……但没有读到：原因”），并标记截断，不让整个调用失败。
-- 证据：`tests/connector-process.test.ts`（「reading a file the program wrote」：`tmp` 内读取并删除、相对路径与截断、本次运行写出但在 `tmp` 外的 `token.json` 与 `config/auth.json` 被拒且保留、`tmp` 本身是链接、目录外、`..`、符号链接与链接的父目录、目录、超过大小、旧文件与尚未运行）、`tests/connector-process-integration.test.ts`（程序看到的 `TMPDIR` 就是状态目录下的 `tmp`）、`tests/connector-wecom.test.ts` 与 `tests/connector-wecom-integration.test.ts`（经宿主读到文件正文、文件被删除）。
+- 证据：`tests/connector-process.test.ts`（「reading a file the program wrote」：`tmp` 内读取并删除、相对路径与截断、本次运行写出但在 `tmp` 外的 `token.json` 与 `config/auth.json` 被拒且保留、`tmp` 本身是链接、目录外、`..`、符号链接与链接的父目录、目录、硬链接被拒且两个名字都保留、超过大小、旧文件、伪造的或别的客户端的输出被拒而之后的写入运行不影响、同一文件并发读取只出现可读拒绝）、`tests/connector-process-integration.test.ts`（程序看到的 `TMPDIR` 就是状态目录下的 `tmp`）、`tests/connector-wecom.test.ts` 与 `tests/connector-wecom-integration.test.ts`（经宿主读到文件正文、文件被删除）。
 
 ### IMAP（邮件）
 
@@ -132,6 +133,6 @@ resource.kind: 'repository' | 'chat' | 'page' | 'mailbox' | 'account'   // 工�
 
 - `exchange` 是插件代码中唯一能看到密钥的地方；IMAP 密码与 HTTP 令牌插件都看不到。
 - 本机程序的环境隔离只覆盖环境变量与默认目录，不是文件系统沙箱。
-- `readOutputFile` 只读状态目录下 `tmp/` 里这次运行写出的普通文件，程序的登录与配置不在可读范围；检查与打开之间、检查与删除之间存在竞争窗口，打开时用 `O_NOFOLLOW` 与 inode 比对防住换文件，但删除按路径进行，父目录在这期间被换成链接时可能删到目录外的同名文件（只有状态目录里的程序自己能这样做，而它本来就能删这些文件）。
+- `readOutputFile` 只读状态目录下 `tmp/` 里这次运行写出的普通文件，程序的登录与配置不在可读范围；检查与打开之间的换文件由 `O_NOFOLLOW`、inode 比对与链接数防住；删除前重新核对 inode 与真实路径，但核对与 `unlink` 之间仍有极短的窗口，父目录恰好在这之间被换成链接时仍可能删到目录外的同名文件（只有以同一用户运行的程序能这样做，而它本来就能删这些文件）。这个窗口没有测试：需要在两次系统调用之间注入换目录，现有测试手段做不到。
 - `runOnce` 启动后任何异常都记为 `uncertain`，不会被当作“未发送”。
 - `checkResource` 只拿到只读客户端；授权表只存与解析结果完全相同的规范 id，保存时重新检查一次。

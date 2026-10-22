@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import { mkdir, mkdtemp, readFile, rm, symlink, utimes, writeFile } from 'node:fs/promises';
+import { link, mkdir, mkdtemp, readFile, rm, symlink, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -145,9 +145,12 @@ describe('reading a file the program wrote', () => {
     await rm(outside, { recursive: true, force: true });
   });
 
-  async function written(program: ReturnType<typeof createConnectorProcess>, file: string, text = '正文', times = 1) {
+  type Client = ReturnType<typeof createConnectorProcess>;
+
+  /** One run that saves a file, like wecom-cli saving a long body; the output names the run for readOutputFile. */
+  async function written(program: Client, file: string, text = '正文', times = 1) {
     const output = await program.run([PROGRAM, 'write', file, text, String(times)]);
-    return JSON.parse(output.stdout).file_path as string;
+    return { file: JSON.parse(output.stdout).file_path as string, output };
   }
 
   async function refusal(promise: Promise<unknown>): Promise<ConnectorError> {
@@ -161,16 +164,16 @@ describe('reading a file the program wrote', () => {
 
   it('reads a file the program just wrote in the state directory\'s tmp once, then deletes it', async () => {
     const program = createConnectorProcess(target());
-    const file = await written(program, join(dir, 'tmp', 'body.md'), '本周完成：接入企业微信');
-    expect(await program.readOutputFile(file)).toEqual({ text: '本周完成：接入企业微信', truncated: false });
+    const { file, output } = await written(program, join(dir, 'tmp', 'body.md'), '本周完成：接入企业微信');
+    expect(await program.readOutputFile(file, output)).toEqual({ text: '本周完成：接入企业微信', truncated: false });
     expect(existsSync(file)).toBe(false);
-    expect((await refusal(program.readOutputFile(file))).kind).toBe('unavailable');
+    expect((await refusal(program.readOutputFile(file, output))).kind).toBe('unavailable');
   });
 
   it('a path relative to the state directory is read there, below tmp, and long text is cut', async () => {
     const program = createConnectorProcess(target());
-    await written(program, join(dir, 'tmp', 'docs', 'long.txt'), '字', CONNECTOR_BODY_CHARACTERS + 10);
-    const { text, truncated } = await program.readOutputFile('tmp/docs/long.txt');
+    const { output } = await written(program, join(dir, 'tmp', 'docs', 'long.txt'), '字', CONNECTOR_BODY_CHARACTERS + 10);
+    const { text, truncated } = await program.readOutputFile('tmp/docs/long.txt', output);
     expect(truncated).toBe(true);
     expect(Array.from(text)).toHaveLength(CONNECTOR_BODY_CHARACTERS + 1);
   });
@@ -179,67 +182,101 @@ describe('reading a file the program wrote', () => {
     const program = createConnectorProcess(target());
     const token = await written(program, join(dir, 'token.json'), '{"token":"t"}');
     const nested = await written(program, join(dir, 'config', 'auth.json'), '{"token":"t"}');
-    expect((await refusal(program.readOutputFile(token))).message).toContain('不在');
-    expect((await refusal(program.readOutputFile(nested))).kind).toBe('invalid');
-    expect(await readFile(token, 'utf8')).toBe('{"token":"t"}');
-    expect(await readFile(nested, 'utf8')).toBe('{"token":"t"}');
+    expect((await refusal(program.readOutputFile(token.file, token.output))).message).toContain('不在');
+    expect((await refusal(program.readOutputFile(nested.file, nested.output))).kind).toBe('invalid');
+    expect(await readFile(token.file, 'utf8')).toBe('{"token":"t"}');
+    expect(await readFile(nested.file, 'utf8')).toBe('{"token":"t"}');
   });
 
   it('refuses everything when tmp itself is a link out of the state directory', async () => {
     const program = createConnectorProcess(target());
     await symlink(outside, join(dir, 'tmp'));
-    const file = await written(program, join(outside, 'body.md'), 'secret');
-    expect((await refusal(program.readOutputFile(join(dir, 'tmp', 'body.md')))).message).toContain('不在');
+    const { file, output } = await written(program, join(outside, 'body.md'), 'secret');
+    expect((await refusal(program.readOutputFile(join(dir, 'tmp', 'body.md'), output))).message).toContain('不在');
     expect(await readFile(file, 'utf8')).toBe('secret');
   });
 
   it('refuses a file outside the state directory and leaves it alone', async () => {
     const program = createConnectorProcess(target());
-    const file = await written(program, join(outside, 'secret.txt'), 'secret');
-    expect((await refusal(program.readOutputFile(file))).kind).toBe('invalid');
+    const { file, output } = await written(program, join(outside, 'secret.txt'), 'secret');
+    expect((await refusal(program.readOutputFile(file, output))).kind).toBe('invalid');
     expect(await readFile(file, 'utf8')).toBe('secret');
   });
 
   it('refuses any path with .., even one that would land back inside', async () => {
     const program = createConnectorProcess(target());
     await written(program, join(dir, 'tmp', 'body.md'));
-    await written(program, join(outside, 'secret.txt'), 'secret');
-    expect((await refusal(program.readOutputFile(`${dir}/tmp/../tmp/body.md`))).kind).toBe('invalid');
-    expect((await refusal(program.readOutputFile(`${dir}/../${basename(outside)}/secret.txt`))).kind).toBe('invalid');
+    const { output } = await written(program, join(outside, 'secret.txt'), 'secret');
+    expect((await refusal(program.readOutputFile(`${dir}/tmp/../tmp/body.md`, output))).kind).toBe('invalid');
+    expect((await refusal(program.readOutputFile(`${dir}/../${basename(outside)}/secret.txt`, output))).kind).toBe('invalid');
     expect(existsSync(join(dir, 'tmp', 'body.md'))).toBe(true);
     expect(existsSync(join(outside, 'secret.txt'))).toBe(true);
   });
 
   it('refuses a symlink, a file under a linked directory and a directory', async () => {
     const program = createConnectorProcess(target());
-    const secret = await written(program, join(outside, 'secret.txt'), 'secret');
+    const { file: secret, output } = await written(program, join(outside, 'secret.txt'), 'secret');
     await mkdir(join(dir, 'tmp', 'folder'), { recursive: true });
     await symlink(secret, join(dir, 'tmp', 'body.md'));
     await symlink(outside, join(dir, 'tmp', 'linked'));
-    expect((await refusal(program.readOutputFile(join(dir, 'tmp', 'body.md')))).message).toContain('不是普通文件');
-    expect((await refusal(program.readOutputFile(join(dir, 'tmp', 'linked', 'secret.txt')))).message).toContain('不在');
-    expect((await refusal(program.readOutputFile(join(dir, 'tmp', 'folder')))).kind).toBe('invalid');
+    expect((await refusal(program.readOutputFile(join(dir, 'tmp', 'body.md'), output))).message).toContain('不是普通文件');
+    expect((await refusal(program.readOutputFile(join(dir, 'tmp', 'linked', 'secret.txt'), output))).message).toContain('不在');
+    expect((await refusal(program.readOutputFile(join(dir, 'tmp', 'folder'), output))).kind).toBe('invalid');
+    expect(existsSync(join(dir, 'tmp', 'body.md'))).toBe(true);
+    expect(await readFile(secret, 'utf8')).toBe('secret');
+  });
+
+  it('refuses a hard link to another file, and deletes neither name', async () => {
+    const program = createConnectorProcess(target());
+    const { file: secret, output } = await written(program, join(outside, 'secret.txt'), 'secret');
+    await mkdir(join(dir, 'tmp'));
+    await link(secret, join(dir, 'tmp', 'body.md'));
+    expect((await refusal(program.readOutputFile(join(dir, 'tmp', 'body.md'), output))).message).toContain('不是普通文件');
     expect(existsSync(join(dir, 'tmp', 'body.md'))).toBe(true);
     expect(await readFile(secret, 'utf8')).toBe('secret');
   });
 
   it('refuses a file over the size limit unread and does not keep it', async () => {
     const program = createConnectorProcess(target());
-    const file = await written(program, join(dir, 'tmp', 'big.txt'), 'x', PROCESS_OUTPUT_FILE_BYTES + 1);
-    expect((await refusal(program.readOutputFile(file))).message).toContain(`${PROCESS_OUTPUT_FILE_BYTES / 1024} KiB`);
+    const { file, output } = await written(program, join(dir, 'tmp', 'big.txt'), 'x', PROCESS_OUTPUT_FILE_BYTES + 1);
+    expect((await refusal(program.readOutputFile(file, output))).message).toContain(`${PROCESS_OUTPUT_FILE_BYTES / 1024} KiB`);
     expect(existsSync(file)).toBe(false);
   });
 
-  it('refuses a file from before this run, and any file before the program has run, and keeps it', async () => {
+  it('refuses a file from before the run it is read for, and keeps it', async () => {
     const program = createConnectorProcess(target());
     const old = join(dir, 'tmp', 'earlier.md');
     await mkdir(join(dir, 'tmp'));
     await writeFile(old, '上一次的输出');
-    expect((await refusal(program.readOutputFile(old))).message).toContain('不是这次运行');
     const hourAgo = new Date(Date.now() - 3_600_000);
     await utimes(old, hourAgo, hourAgo);
-    await written(program, join(dir, 'tmp', 'body.md'));
-    expect((await refusal(program.readOutputFile(old))).message).toContain('不是这次运行');
+    const { output } = await written(program, join(dir, 'tmp', 'body.md'));
+    expect((await refusal(program.readOutputFile(old, output))).message).toContain('不是这次运行');
     expect(await readFile(old, 'utf8')).toBe('上一次的输出');
+  });
+
+  it('only an output this client\'s own run returned names a run: anything else is refused and the file kept', async () => {
+    const program = createConnectorProcess(target());
+    const other = createConnectorProcess(target());
+    const { file, output } = await written(program, join(dir, 'tmp', 'body.md'));
+    const forged = { exitCode: 0, stdout: output.stdout, stderr: '' };
+    expect((await refusal(program.readOutputFile(file, forged))).message).toContain('不是这次运行');
+    expect((await refusal(other.readOutputFile(file, output))).message).toContain('不是这次运行');
+    expect(existsSync(file)).toBe(true);
+    // A later run, a write included, does not move the run this output came from.
+    await program.runOnce([PROGRAM, 'env']);
+    expect((await program.readOutputFile(file, output)).text).toBe('正文');
+  });
+
+  it('a file that vanishes mid-read is a readable refusal, so two reads of one file never throw anything else', async () => {
+    const program = createConnectorProcess(target());
+    const { file, output } = await written(program, join(dir, 'tmp', 'body.md'));
+    const reads = await Promise.allSettled([program.readOutputFile(file, output), program.readOutputFile(file, output)]);
+    for (const read of reads) {
+      if (read.status === 'rejected') expect(read.reason).toBeInstanceOf(ConnectorError);
+      else expect(read.value.text).toBe('正文');
+    }
+    expect(reads.some(read => read.status === 'fulfilled')).toBe(true);
+    expect(existsSync(file)).toBe(false);
   });
 });
