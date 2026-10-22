@@ -68,7 +68,7 @@ kill %1
 
 在同一个宿主上连续跑多个脚本时：`e2e-select` 和 `e2e-inbox-detail` 会核对种子刚写入时的资料数量，要放在会添加资料的脚本之前，或者单独起一个宿主跑；`e2e-presence` 要用 `slow-host.mts` 起的慢速宿主，普通宿主上任务结束得太快，没法停止其中一个。
 
-`e2e-sweep.mjs` 默认浅色；设 `DAILYBOT_E2E_COLOR_SCHEME=dark` 用深色再走一遍（截图供人工查看，门槛仍是浅色那次）。
+`e2e-sweep.mjs` 默认连 4391，设 `DAILYBOT_E2E_BASE` 可改宿主（几个代理并行时各用自己的端口）；默认浅色；设 `DAILYBOT_E2E_COLOR_SCHEME=dark` 用深色再走一遍（截图供人工查看，门槛仍是浅色那次）。
 
 每个场景脚本第 1 个参数是 seed 打印的 JSON，第 2 个参数是输出目录；`e2e-ia.mjs` 和 `e2e-sweep.mjs` 是界面改动的提交前检查（AGENTS.md「提交前检查」第 6 条），`e2e-ia.mjs` 只收输出目录，任一规则不满足退出码为 1。文件名里的日期是写死的（当晚的证据名），复跑会覆盖同名文件。
 

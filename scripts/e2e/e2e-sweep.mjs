@@ -5,7 +5,7 @@ import { writeFileSync } from 'node:fs';
 // A visual sweep of the real app on a seeded isolated host (seed.mts): every main surface at desktop and phone width,
 // with the checks a unit test cannot make. Unit tests missed an unstyled native file input after a chunk split.
 const out = process.argv[3];
-const base = 'http://127.0.0.1:4391';
+const base = process.env.DAILYBOT_E2E_BASE ?? 'http://127.0.0.1:4391';
 const browser = await chromium.launch({ executablePath: process.env.DAILYBOT_E2E_CHROME });
 const viewports = { desktop: { width: 1280, height: 720 }, phone: { width: 375, height: 812 } };
 const MIN_FONT_PX = 11;
