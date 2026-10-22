@@ -64,6 +64,8 @@ const dialog = page.locator('[role="alertdialog"]');
 await dialog.waitFor();
 const asked = { text: await dialog.innerText(), focused: await page.evaluate(() => document.activeElement?.textContent) };
 if (asked.focused !== '取消' || !asked.text.includes('助手详情 → 能力 → 连接')) fail('revoke', 'connector-revoke-asks-first', asked);
+// Latin names are set off from Chinese with a space in visible text.
+if (!asked.text.includes('撤销 Daily 的 GitHub 仓库“acme/handbook”？')) fail('revoke', 'title-spacing', asked);
 await page.screenshot({ path: join(outDir, 'permissions-confirm-desktop.png') });
 await dialog.getByRole('button', { name: '撤销' }).click();
 await page.waitForFunction(() =>
@@ -76,7 +78,7 @@ const after = async () => page.evaluate(() => ({
   status: document.querySelector('.settings-pane [role="status"]')?.textContent,
 }));
 const connectorDone = await after();
-if (connectorDone.focused !== '撤销Daily的技能“项目周报”' || !connectorDone.status?.startsWith('已撤销：Daily 的GitHub')) {
+if (connectorDone.focused !== '撤销Daily的技能“项目周报”' || !connectorDone.status?.startsWith('已撤销：Daily 的 GitHub 仓库')) {
   fail('revoke', 'focus-next-and-announce', connectorDone);
 }
 await page.screenshot({ path: join(outDir, 'permissions-revoked-desktop.png') });

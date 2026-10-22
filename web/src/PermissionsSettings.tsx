@@ -28,12 +28,22 @@ export function revokeKey(item: Revoke): string {
 }
 
 /** "Daily 的技能“周报”" for text on screen; the button's spoken name runs it together (gap ''). */
+// Visible text sets Latin words off from Chinese with a space; accessible names stay unspaced.
+const LATIN_EDGE = /[A-Za-z0-9]/u;
+
+function join(parts: readonly string[], gap: string): string {
+  return parts.reduce((text, part) => {
+    const edge = LATIN_EDGE.test(text.slice(-1)) || LATIN_EDGE.test(part.charAt(0));
+    return text && part && edge ? `${text}${gap}${part}` : `${text}${part}`;
+  }, '');
+}
+
 function describe(item: Revoke, gap = ' '): string {
   if (item.kind === 'computer') return COMPUTER_TITLE;
-  const owner = `${item.bot.name}${gap}的`;
-  if (item.kind === 'web') return `${owner}${WEB_TITLE}`;
-  if (item.kind === 'skill') return `${owner}技能“${item.name}”`;
-  return `${owner}${item.connector.name}${item.connector.resourceLabel}“${item.resource}”`;
+  const owner = [item.bot.name, '的'];
+  if (item.kind === 'web') return join([...owner, WEB_TITLE], gap);
+  if (item.kind === 'skill') return join([...owner, `技能“${item.name}”`], gap);
+  return join([...owner, item.connector.name, `${item.connector.resourceLabel}“${item.resource}”`], gap);
 }
 
 const confirmable = (item: Revoke) => item.kind === 'connector' || item.kind === 'computer';
@@ -177,7 +187,7 @@ function confirmText(item: Revoke): { title: string; points: string[]; action: s
     };
   }
   return {
-    title: `撤销${describe(item)}？`,
+    title: `${join(['撤销', describe(item)], ' ')}？`,
     points: ['立即生效：正在进行和以后的任务都不能再读取或向它发送。', '要再次授权，在助手详情 → 能力 → 连接里选择。'],
     action: '撤销',
   };
