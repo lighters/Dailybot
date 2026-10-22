@@ -31,3 +31,35 @@ describe('safe Markdown result tables', () => {
   expect(html).toContain('[危险](javascript:alert(1))');
  });
 });
+
+describe('bare web addresses in messages', () => {
+  const block = (html: string) => `<div class="markdown-content">${html}</div>`;
+  const link = (url: string) => `<a href="${url}" target="_blank" rel="noopener noreferrer">${url}</a>`;
+
+  it('turns a pasted http or https address into a link that opens outside the app', () => {
+    expect(render('看看 https://github.com/lighters/Dailybot')).toBe(block(`<p>看看 ${link('https://github.com/lighters/Dailybot')}</p>`));
+    expect(render('http://example.com/a?b=1&c=2#d')).toBe(block(`<p>${link('http://example.com/a?b=1&amp;c=2#d')}</p>`));
+  });
+
+  it('leaves out trailing punctuation, following Chinese text and an unmatched closing bracket', () => {
+    expect(render('地址是 https://github.com。')).toBe(block(`<p>地址是 ${link('https://github.com')}。</p>`));
+    expect(render('见 https://example.com/x, 然后')).toBe(block(`<p>见 ${link('https://example.com/x')}, 然后</p>`));
+    expect(render('https://github.com看一下')).toBe(block(`<p>${link('https://github.com')}看一下</p>`));
+    expect(render('（https://example.com/a）')).toBe(block(`<p>（${link('https://example.com/a')}）</p>`));
+    expect(render('(see https://example.com/a)')).toBe(block(`<p>(see ${link('https://example.com/a')})</p>`));
+    expect(render('https://en.wikipedia.org/wiki/Foo_(bar)')).toBe(block(`<p>${link('https://en.wikipedia.org/wiki/Foo_(bar)')}</p>`));
+  });
+
+  it('links addresses in list items and table cells', () => {
+    expect(render('- https://example.com/one')).toContain(link('https://example.com/one'));
+    expect(render('| 来源 |\n| --- |\n| https://example.com/t |')).toContain(link('https://example.com/t'));
+  });
+
+  it('keeps code, other protocols and Markdown links as they were', () => {
+    expect(render('`https://example.com/code`')).toBe(block('<p><code>https://example.com/code</code></p>'));
+    expect(render('javascript:alert(1) ftp://example.com file:///etc/passwd')).not.toContain('<a');
+    const markdownLink = '<a href="https://github.com" target="_blank" rel="noopener noreferrer">GitHub</a>';
+    expect(render('[GitHub](https://github.com)')).toBe(block(`<p>${markdownLink}</p>`));
+    expect(render('https://')).toBe(block('<p>https://</p>'));
+  });
+});

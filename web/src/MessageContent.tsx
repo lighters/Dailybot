@@ -1,18 +1,51 @@
 import type { ReactNode } from 'react';
+
+// ASCII URL characters only, so Chinese text written right after an address is not swallowed by it.
+const BARE_URL = /https?:\/\/[A-Za-z0-9\-._~:/?#[\]@!$&'()*+,;=%]+/g;
+const TRAILING_PUNCTUATION = /[.,;:!?'"]+$/;
+const HAS_HOST = /^https?:\/\/[^/?#]/;
+
+function webLink(key: string, href: string, label: string): ReactNode {
+  return (
+    <a key={key} href={href} target="_blank" rel="noopener noreferrer">
+      {label}
+    </a>
+  );
+}
+
+/** Sentence punctuation and a closing bracket the address did not open stay outside the link. */
+function trimUrl(candidate: string): string {
+  let url = candidate.replace(TRAILING_PUNCTUATION, '');
+  while (url.endsWith(')') && url.split('(').length < url.split(')').length) {
+    url = url.slice(0, -1).replace(TRAILING_PUNCTUATION, '');
+  }
+  return url;
+}
+
+/** Pasted http(s) addresses become links; everything else stays plain text. */
+function autolink(text: string, key: number): ReactNode[] {
+  const parts: ReactNode[] = [];
+  let last = 0;
+  for (const match of text.matchAll(BARE_URL)) {
+    const url = trimUrl(match[0]);
+    if (!HAS_HOST.test(url)) continue;
+    if (match.index > last) parts.push(text.slice(last, match.index));
+    parts.push(webLink(`${key}-${match.index}`, url, url));
+    last = match.index + url.length;
+  }
+  if (last < text.length) parts.push(text.slice(last));
+  return parts;
+}
+
 // React escapes all text. Links only accept web/mail protocols, never raw HTML.
 function inline(text: string): ReactNode[] {
   const tokens = text.split(/(\*\*[^*\n]+\*\*|`[^`\n]+`|\[[^\]\n]+\]\([^\s)]+\))/g);
-  return tokens.map((token, i) => {
+  return tokens.flatMap((token, i) => {
     if (token.startsWith('**') && token.endsWith('**')) return <strong key={i}>{token.slice(2, -2)}</strong>;
     if (token.startsWith('`') && token.endsWith('`')) return <code key={i}>{token.slice(1, -1)}</code>;
     const link = token.match(/^\[([^\]]+)\]\(([^)]+)\)$/);
-    if (link && /^(https?:\/\/|mailto:)/i.test(link[2]))
-      return (
-        <a key={i} href={link[2]} target="_blank" rel="noopener noreferrer">
-          {link[1]}
-        </a>
-      );
-    return token;
+    if (link && /^(https?:\/\/|mailto:)/i.test(link[2])) return webLink(String(i), link[2], link[1]);
+    return autolink(token, i);
   });
 }
 
