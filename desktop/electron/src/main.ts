@@ -22,7 +22,8 @@ import { answerPromptArgs, commandAllowed, commandErrorText, saveTokenArgs } fro
 import { startNotifications, type Delivery, type NotificationDeps, type Notifier } from './notifications';
 import { clientProfileDir, decideStartup, runStartup, type HostState, type StartupPorts } from './startup';
 import { clearToken, loadToken, saveToken, tokenConfigured } from './token';
-import { ShellTray, installAppMenu, openLogs, uninstall, type MenuActions } from './tray';
+import type { MenuActions } from './app-menu';
+import { ShellTray, installAppMenu, openLogs, uninstall } from './tray';
 import type { ApplyHost } from './updates/apply';
 import { UpdateController, type UpdateUi } from './updates/controller';
 import { electronUpdater } from './updates/electron-updater';
@@ -243,6 +244,7 @@ function start(): void {
     checkUpdates: checkNow,
     updateSettings: () => windows.openSettings(),
     webSettings: () => windows.openWebSettings(),
+    shortcut: action => windows.runShortcut(action),
     uninstall: () => void uninstall(requireManager),
     quit: () => app.quit(),
   };

@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { createElement } from 'react';
+import { createElement, createRef } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { BotDefinition } from '../src/contracts/domain';
 import { PANEL_SECTIONS } from '../web/src/panel';
@@ -19,7 +19,8 @@ const text = (button: string) => button.replace(/<[^>]+>/gu, '').trim();
 const rail = (extra: object = {}) => renderToStaticMarkup(createElement(Sidebar, {
   bots: [bot], activity: {}, unseen: {}, selected: 'main', open: false, showAll: false,
   status: { text: '模拟模式', tone: 'simulation' as const }, onSelect: noop, onCreate: noop, onOpenSettings: noop,
-  resultsOpen: false, unreadResults: 0, onOpenResults: noop, ...extra,
+  resultsOpen: false, unreadResults: 0, onOpenResults: noop, onBotAction: async () => {},
+  expanded: false, onToggleExpanded() {}, searchRef: createRef<HTMLInputElement>(), mac: true, ...extra,
 }));
 const page = (extra: object = {}) =>
   renderToStaticMarkup(createElement(BotDetails, { bot, tasks: [], onCancelTask: noop, ...extra }));
@@ -104,7 +105,7 @@ describe('assistant page', () => {
     const order = ['panel-profile', '>计划<', '>资料<', '>能力<', '>最近运行<'].map(mark => html.indexOf(mark));
     expect(order.every(index => index >= 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
-    expect(html).toContain('aria-label="添加例行任务"');
+    expect(html).toContain('aria-label="添加计划"');
     expect(html).not.toContain('<nav');
     expect(html).not.toContain('<aside');
     expect(html).not.toContain('aria-label="返回详情"');
@@ -115,8 +116,8 @@ describe('assistant page', () => {
 
   it('opens a result draft in the plan editor, which returns to the page', () => {
     const html = page({ routineDraft: { name: '周会纪要', prompt: '整理成待办' } });
-    expect(html).toContain('添加例行任务');
+    expect(html).toContain('添加计划');
     expect(html).toContain('aria-label="返回详情"');
-    expect(html).not.toContain('aria-label="添加例行任务"');
+    expect(html).not.toContain('aria-label="添加计划"');
   });
 });

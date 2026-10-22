@@ -255,14 +255,21 @@ describe('connector contract v2 · imap', () => {
     server = new FakeImap();
     const port = String(await server.listen());
     const connectors = new ConnectorService(store, secrets, [imapPlugin], fetch, {
-      connectSocket: ({ host, port: to }) => connectTcp(to, host),
+      // Every host reaches the fake server, so the same mailbox can be reconnected under another server name.
+      connectSocket: ({ port: to }) => connectTcp(to, '127.0.0.1'),
     });
     const fields = { host: '127.0.0.1', port, user: 'me@example.com', password: PASSWORD };
     await expect(connectors.install('mail', { ...fields, port: '99999' })).rejects.toThrow('端口');
-    expect(await connectors.install('mail', fields)).toEqual({ login: '* SEARCH 4 7' });
+    // The account shown and compared on reconnect is the mailbox the user typed, so another mailbox drops old grants.
+    expect(await connectors.install('mail', fields)).toEqual({ login: 'me@example.com · 127.0.0.1' });
     expect(store.get('connector-install', 'mail')).toMatchObject({ settings: { host: '127.0.0.1', port, user: 'me@example.com' } });
     expect(JSON.stringify(store.list('connector-install'))).not.toContain(PASSWORD);
     await expect((await connectors.connection('mail')).send('anything', {}, 'INBOX', 'm')).rejects.toThrow('没有该写入操作');
+    expect(await connectors.setGrant('bot-1', 'mail', ['INBOX'])).toEqual(['INBOX']);
+    await connectors.install('mail', fields);
+    expect(connectors.grant('bot-1', 'mail')).toEqual(['INBOX']);
+    await connectors.install('mail', { ...fields, host: 'imap.other.test' });
+    expect(connectors.grant('bot-1', 'mail')).toEqual([]);
   });
 });
 

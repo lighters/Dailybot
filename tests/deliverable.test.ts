@@ -155,13 +155,13 @@ describe('routine entries bound to a result', () => {
       source: { taskId: 't1', materials: 'snapshot' as const, title: '项目晨报' },
     };
     const html = renderToStaticMarkup(createElement(RoutineEntry, {
-      routine, disabled: false, onToggle() {}, onEdit() {},
+      routine, disabled: false, onToggle() {}, onEdit() {}, onDelete() {},
     }));
     expect(html).toContain('基于成果《项目晨报》');
     expect(html).toContain('固定当时的资料快照');
     const latest = renderToStaticMarkup(createElement(RoutineEntry, {
       routine: { ...routine, source: { ...routine.source, materials: 'latest' as const } },
-      disabled: false, onToggle() {}, onEdit() {},
+      disabled: false, onToggle() {}, onEdit() {}, onDelete() {},
     }));
     expect(latest).toContain('每次读取最新资料');
   });

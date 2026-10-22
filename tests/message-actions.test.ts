@@ -151,5 +151,8 @@ describe('message actions', () => {
     for (const text of ['之后的回复不再参考这条消息和它的回复', '还在进行的任务会停止', '已经执行的操作不会撤销', '已经发给模型的内容无法收回']) {
       expect(html).toContain(text);
     }
+    // The same confirmation as archiving an assistant or deleting a plan: it starts on 取消.
+    expect(html).toContain('class="recall-confirm"');
+    expect(html).toMatch(/<button[^>]*autofocus=""[^>]*>取消<\/button>/u);
   });
 });

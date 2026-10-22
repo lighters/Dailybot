@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createElement } from 'react';
+import { createElement, createRef } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { BotDefinition } from '../src/contracts/domain';
 import type { NotificationRecord } from '../src/notifications/service';
@@ -46,7 +46,7 @@ describe('notification states', () => {
   it('shows the plan card with its last delivery', () => {
     const routine = { id: 'r1', name: '下班提醒', prompt: '提醒我下班', paused: false, revision: 1, scheduleLabel: '每天 18:00' };
     const html = renderToStaticMarkup(createElement(RoutineEntry, {
-      routine, delivery: { status: 'failed', reason: 'permission-denied' }, disabled: false, onToggle() {}, onEdit() {},
+      routine, delivery: { status: 'failed', reason: 'permission-denied' }, disabled: false, onToggle() {}, onEdit() {}, onDelete() {},
     }));
     expect(html).toContain('上次结果：系统通知未发出（系统通知已关闭） · 未查看');
     expect(html).toContain('panel-row-warning');
@@ -57,7 +57,7 @@ describe('notification states', () => {
       id: 'r2', name: '日报提醒', prompt: '提醒我写日报', paused: true, revision: 3, scheduleLabel: '每天 18:00', until: '2026-10-31',
       lastError: '已到截止日期 2026-10-31，计划已自动暂停',
     };
-    const html = renderToStaticMarkup(createElement(RoutineEntry, { routine, disabled: false, onToggle() {}, onEdit() {} }));
+    const html = renderToStaticMarkup(createElement(RoutineEntry, { routine, disabled: false, onToggle() {}, onEdit() {}, onDelete() {} }));
     expect(html).toContain('截止 2026-10-31');
     expect(html).toContain('已到截止日期 2026-10-31，计划已自动暂停；修改截止日期后可以恢复');
     expect(html).not.toContain('上次运行未完成');
@@ -68,7 +68,7 @@ describe('notification states', () => {
     const routine = {
       id: 'r3', name: '项目晨报', prompt: '出晨报', paused: true, revision: 5, scheduleLabel: '每天 09:00', lastError: reason,
     };
-    const html = renderToStaticMarkup(createElement(RoutineEntry, { routine, disabled: false, onToggle() {}, onEdit() {} }));
+    const html = renderToStaticMarkup(createElement(RoutineEntry, { routine, disabled: false, onToggle() {}, onEdit() {}, onDelete() {} }));
     expect(html).toContain(reason);
     expect(html).not.toContain('上次运行未完成');
   });
@@ -78,7 +78,7 @@ describe('notification states', () => {
       id: 'r4', name: '项目晨报', prompt: '出晨报', paused: false, revision: 2, scheduleLabel: '每天 09:00',
       lastError: '等待每日模型预算恢复',
     };
-    const html = renderToStaticMarkup(createElement(RoutineEntry, { routine, disabled: false, onToggle() {}, onEdit() {} }));
+    const html = renderToStaticMarkup(createElement(RoutineEntry, { routine, disabled: false, onToggle() {}, onEdit() {}, onDelete() {} }));
     expect(html).toContain('等待可用预算');
     expect(html).toContain('预算恢复后会补跑一次');
     expect(html).not.toContain('上次运行未完成');
@@ -88,7 +88,8 @@ describe('notification states', () => {
     const props = {
       bots: [bot], activity: {}, selected: '', open: false, showAll: false,
       status: { text: '模拟模式', tone: 'simulation' as const }, onSelect() {}, onCreate() {}, onOpenSettings() {},
-      resultsOpen: false, unreadResults: 0, onOpenResults() {},
+      resultsOpen: false, unreadResults: 0, onOpenResults() {}, onBotAction: async () => {},
+      expanded: false, onToggleExpanded() {}, searchRef: createRef<HTMLInputElement>(), mac: true,
     };
     const unread = renderToStaticMarkup(createElement(Sidebar, { ...props, unseen: { b1: 2 } }));
     expect(unread).toContain('aria-label="打开 下班助手，2 条未查看的计划结果"');
@@ -101,7 +102,8 @@ describe('notification states', () => {
     const props = {
       bots: [bot], activity: {}, unseen: {}, selected: '', open: false, showAll: false,
       status: { text: '模拟模式', tone: 'simulation' as const }, onSelect() {}, onCreate() {}, onOpenSettings() {},
-      resultsOpen: false, unreadResults: 0, onOpenResults() {},
+      resultsOpen: false, unreadResults: 0, onOpenResults() {}, onBotAction: async () => {},
+      expanded: false, onToggleExpanded() {}, searchRef: createRef<HTMLInputElement>(), mac: true,
     };
     const html = renderToStaticMarkup(createElement(Sidebar, props));
     expect(html).toContain('aria-label="展开助手列表"');
@@ -129,7 +131,8 @@ describe('notification states', () => {
     const props = {
       bots: [bot], activity: {}, unseen: {}, selected: '', showAll: false,
       status: { text: '模拟模式', tone: 'simulation' as const }, onSelect() {}, onCreate() {}, onOpenSettings() {},
-      resultsOpen: false, unreadResults: 0, onOpenResults() {},
+      resultsOpen: false, unreadResults: 0, onOpenResults() {}, onBotAction: async () => {},
+      expanded: false, onToggleExpanded() {}, searchRef: createRef<HTMLInputElement>(), mac: true,
     };
     expect(renderToStaticMarkup(createElement(Sidebar, { ...props, open: true }))).toContain('aria-label="搜索助手"');
     expect(renderToStaticMarkup(createElement(Sidebar, { ...props, open: false }))).not.toContain('aria-label="搜索助手"');
