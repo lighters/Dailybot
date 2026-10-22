@@ -19,13 +19,16 @@ const searchUnavailableMessage = (titles: string[]): string =>
   `以下资料的历史版本已不可用，本次检索未包含：${titles.join('、')}。不要用其他版本代替，回答时说明这些资料无法核对。`;
 
 /**
- * The task must see exactly the version frozen at admission. The current note stands in for a missing
- * archive only when both its revision and its content hash match; anything else would pass newer text
- * off under the old revision label.
+ * The task must see exactly the version frozen at admission. Writing a note at an unchanged revision
+ * overwrites its archive row, so the archive is trusted only when its hash matches too (snapshots from
+ * before R1-13 carry no hash and keep trusting it). The current note stands in for a missing archive only
+ * when both its revision and its content hash match; anything else would pass newer text off under the
+ * old revision label.
  */
 function frozenVersion(store: ProductStore, item: SnapshotItem): FrozenVersion {
   const rev = store.get<LibraryRevisionRecord>('bot-library-rev', `${item.noteId}:${item.revision}`);
-  if (rev) return { status: 'available', title: rev.title, content: rev.content };
+  const archived = rev !== undefined && (item.contentHash === undefined || contentHash(rev.content) === item.contentHash);
+  if (rev && archived) return { status: 'available', title: rev.title, content: rev.content };
   const current = store.get<LibraryNote>('bot-library', item.noteId);
   const same = current !== undefined
     && item.contentHash !== undefined

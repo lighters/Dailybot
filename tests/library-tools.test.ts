@@ -258,6 +258,67 @@ test('the same revision with different content is not treated as the frozen vers
   expect(JSON.stringify(parsed)).not.toContain('一百万');
 });
 
+test('an archive rewritten at the same revision is not served as the frozen version', async () => {
+  const main = app.bots.list().find(b => b.isMain)!;
+  const created = app.workspace.addLibrary(main.botId, {
+    title: '原地改写且保留归档的资料',
+    content: '原文：截止日期是周五。',
+    requestId: 'req-lib-rewrite-archive',
+  });
+  const task = app.tasks.send(main.botId, '阅读原地改写且保留归档的资料', 'req-task-rewrite-archive');
+  const note = app.store.get<LibraryNote>('bot-library', created.id)!;
+  app.store.put('bot-library', created.id, { ...note, content: '改写：截止日期是下个月。' });
+  expect(app.store.get<LibraryRevisionRecord>('bot-library-rev', `${created.id}:1`)?.content).toContain('下个月');
+
+  const [searchTool, readTool] = createLibraryTools({ tasks: app.tasks, store: app.store });
+  const api = mockRunApi(task.taskId, task.runId);
+  const read = parseOutput(await readTool.execute({ noteId: created.id }, api, BACKGROUND_CONTEXT));
+  expect(read.status).toBe('revision_unavailable');
+  expect(JSON.stringify(read)).not.toContain('下个月');
+
+  const search = parseOutput(await searchTool.execute({ query: '截止日期' }, api, BACKGROUND_CONTEXT));
+  expect(search.results).toEqual([]);
+  expect(JSON.stringify(search)).not.toContain('下个月');
+});
+
+test('an attachment whose archive is gone is reported unavailable', async () => {
+  const main = app.bots.list().find(b => b.isMain)!;
+  const attachment = await app.library.attach(main.botId, {
+    requestId: 'req-attach-lost',
+    fileName: '本次附件.md',
+    content: '附件正文：周三交付。',
+  });
+  const task = app.tasks.send(main.botId, '看看附件', 'req-task-attach-lost', { attachmentIds: [attachment.id] });
+  app.store.remove('bot-library-rev', `${attachment.id}:1`);
+
+  const [, readTool] = createLibraryTools({ tasks: app.tasks, store: app.store });
+  const result = await readTool.execute({ noteId: attachment.id }, mockRunApi(task.taskId, task.runId), BACKGROUND_CONTEXT);
+
+  const parsed = parseOutput(result);
+  expect(parsed).toMatchObject({ status: 'revision_unavailable', noteId: attachment.id, revision: 1 });
+  expect(parsed.message).toContain('《本次附件.md》v1');
+});
+
+test('search over a snapshot whose every source is unavailable returns no results and lists them all', async () => {
+  const main = app.bots.list().find(b => b.isMain)!;
+  const first = app.workspace.addLibrary(main.botId, { title: '甲资料', content: '甲：合同条款。', requestId: 'req-all-1' });
+  const second = app.workspace.addLibrary(main.botId, { title: '乙资料', content: '乙：合同附件。', requestId: 'req-all-2' });
+  const task = app.tasks.send(main.botId, '查合同', 'req-task-all-missing');
+  app.library.update(main.botId, first.id, 1, { title: '甲资料', content: '甲：新合同条款。' });
+  app.library.update(main.botId, second.id, 1, { title: '乙资料', content: '乙：新合同附件。' });
+  app.store.remove('bot-library-rev', `${first.id}:1`);
+  app.store.remove('bot-library-rev', `${second.id}:1`);
+
+  const [searchTool] = createLibraryTools({ tasks: app.tasks, store: app.store });
+  const result = await searchTool.execute({ query: '合同' }, mockRunApi(task.taskId, task.runId), BACKGROUND_CONTEXT);
+
+  const parsed = parseOutput(result);
+  expect(parsed.results).toEqual([]);
+  expect((parsed.unavailable as { noteId: string }[]).map(u => u.noteId).sort()).toEqual([first.id, second.id].sort());
+  expect(parsed.message).toContain('《甲资料》v1');
+  expect(parsed.message).toContain('《乙资料》v1');
+});
+
 test('a snapshot frozen without a content hash does not fall back to the current note', async () => {
   const main = app.bots.list().find(b => b.isMain)!;
   const created = app.workspace.addLibrary(main.botId, {
