@@ -11,7 +11,7 @@ type ConnectorPlugin = /* v1 形状，transport 省略即 HTTPS */;
 type AnyConnectorPlugin = ConnectorPlugin | ImapConnectorPlugin | ProcessConnectorPlugin; // 按 plugin.transport 分支
 
 auth.kind: 'token' | 'app_credentials' | 'local_process'
-resource.kind: 'repository' | 'chat' | 'page' | 'mailbox'   // 工具参数名 = RESOURCE_PARAMETERS[kind]：repo/chat/page/mailbox
+resource.kind: 'repository' | 'chat' | 'page' | 'mailbox' | 'account'   // 工具参数名 = RESOURCE_PARAMETERS[kind]：repo/chat/page/mailbox/account
 ```
 
 | transport | 清单 | 插件拿到的客户端 | 写入 |
@@ -87,6 +87,10 @@ resource.kind: 'repository' | 'chat' | 'page' | 'mailbox'   // 工具参数名 =
 - 接口：`GET /api/bots/:id/connectors/:connectorId` 与保存的 `PUT` 都返回 `{ resources, titles }`；`GET /api/permissions` 的每个连接器多 `titles`。界面写 `titles[id]`，没有就写 id。
 - 名称是授权那一刻的快照：群或文档之后改名，页面仍写旧名，直到重新授权这一项。
 - 可读写还是可读取按资源种类判断（`resourceWritable(plugin, id)`：有写入工具的 `resource` 种类与这个 id 相符）。接口在 `titles` 旁另给 `writable`（已授权 id 中可写的那些），由宿主按插件算出、不存储；目录项的 `writable` 仍表示“这个连接器有没有写入工具”。飞书的群可读写、文档只读。
+
+## 账号类资源（2026-10-23，R2-18）
+
+会议、日程、通讯录属于连接的账号整体，不属于某个群、页面或邮箱文件夹。资源种类多了 `account`，工具参数名也是 `account`；它和其他种类同一套规则：多类资源的插件里写成 `account:<id>`，授权只接受这个前缀，账号类工具也只接受 `account:` 开头的 id（授权了 `mailbox:me` 不能拿来读会议）。企微 CLI 把账号数据分成三项，在列表里与群、文档、邮箱并列，按助手分别勾选：`account:meetings`（我的会议，含纪要与待办）、`account:calendar`（我的日程）、`account:contacts`（通讯录，按姓名查人）。框架只按 `account:` 前缀匹配种类，所以每个账号类工具在调用程序之前自己核对授权的是不是它那一项（不是就给出可读的“没有授权”），授权了日程不能读会议或通讯录。合同本身只加了一个枚举值和参数名，授权存储与检查逻辑不变。
 
 ## C1–C4 各用哪些
 

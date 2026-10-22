@@ -57,7 +57,7 @@
 
 1. ~~扫码登录要在终端完成~~：**已在设置页完成（R2-18，2026-10-22）**，见[扫码登录验收](2026-10-22-qr-login-acceptance.md)。连接表单里点“扫码登录”，宿主运行 `wecom-cli auth init --noninteractive --no-browser --output-qrcode <状态目录>/login-qr.png`，表单显示二维码，扫码后自动验证并保存；只用假程序验证过，真实 CLI 的二维码与退出行为仍待用户验收。
 2. ~~提示里看不到真实状态目录~~：**已完成**：本机打开的设置页写出真实状态目录和等价的终端命令（局域网设备看不到路径）。
-3. **会议、日程、通讯录未接入**：它们是账号级数据，合同没有对应的资源种类（例如 `account:me`）；命令已在调研中确认，种类到位后可直接补工具。
+3. ~~会议、日程、通讯录未接入~~：**已接入只读工具（2026-10-23）**，见下文「会议、日程与通讯录」。
 4. **长正文读不到**：CLI 对较长的文档或邮件正文返回本机文件路径，插件读不到文件，工具返回“正文较长，读不到”并标记截断。
 5. **确认卡上的目标是 `chat:<chat_id>`，不是会话名**：`preview` 只拿到工具参数，不能联网，而模型自报的会话名不可信。要显示会话名，需要框架用授权时保存的资源名称渲染确认卡。
 6. 首次安装失败时删除状态目录的问题已在 main 修复（99449cf：只删除本次安装新建的目录）。
@@ -75,6 +75,37 @@
 - 写入不重发；不确定的结果不会被核对成“未发送”；会话列表在发送前重新读取，不信任记住的 chat_id。
 - 写入只把用法错误、`AuthError` 与 853004 当作明确未发送，其余后台 errcode（含 -1）都是结果不确定（独立审阅后收紧）。
 - 名称、标题、子表字段裁剪到 `WECOM_FIELD_CHARACTERS`，邮件一次最多 `WECOM_MAIL_READ_LIMIT` 封，子表最多 `CONNECTOR_LIST_LIMIT` 个且只保留 `sheet_id`/`title`/`range`。
+
+## 会议、日程与通讯录
+
+日期：2026-10-23。**只用假程序验证，没有运行真实 wecom-cli。** 命令与字段只取官方技能文档（WecomTeam/wecom-cli 的 `wecomcli-meeting`、`wecomcli-calendar`、`wecomcli-contact`），见[调研](../research/2026-10-22-wecom-connector.md)。
+
+- 合同新增 `account` 资源种类（参数名 `account`），见[合同 v2「账号类资源」](../design/2026-10-22-connector-contract-v2.md#账号类资源2026-10-23r2-18)。
+- 企微连接的资源列表多三项，按助手分别勾选（独立审阅后由一项 `account:me` 拆开）：`account:meetings`“我的会议（含纪要与待办）”、`account:calendar`“我的日程”、`account:contacts`“通讯录（按姓名查人）”。每个工具在运行程序之前核对授权的是不是它那一项，不是就返回“…没有授权给当前助手”；授权了日程不能读会议或通讯录，授权了邮箱也不能读其中任何一项（测试覆盖）。
+
+| 工具 | 授权项 | 命令 | 输入 | 返回与上限 |
+| --- | --- | --- | --- | --- |
+| `wecom_list_meetings` | `account:meetings` | `meeting list` | 开始 / 结束时间 | 我创建的与我参加的会议：主题、时间、地点、会议室、创建人、人数；最多 `CONNECTOR_LIST_LIMIT` 条，`limit` 20 |
+| `wecom_get_meetings` | `account:meetings` | `meeting get` | `meeting_ids` ≤ `WECOM_DETAIL_IDS`（10） | 状态、地点、备注（≤ `WECOM_DESCRIPTION_CHARACTERS`）、参会人姓名（≤ `CONNECTOR_LIST_LIMIT`，另给总数）；`has_note_permission` 为真时才带智能纪要与待办；整个结果不超过 `WECOM_MEETING_RESULT_CHARACTERS`（20000），超出的会议不返回；不返回纪要链接与录制链接 |
+| `wecom_list_schedules` | `account:calendar` | `calendar schedules list` | 开始 / 结束时间 | 主题、时间、全天、地点、创建人、参与人姓名；企业微信只返回前后 30 天 |
+| `wecom_get_schedules` | `account:calendar` | `calendar schedules get` | `schedule_ids` ≤ 10 | 同上并带描述（≤ `WECOM_DESCRIPTION_CHARACTERS`） |
+| `wecom_search_contacts` | `account:contacts` | `contact users search` | `keywords` 1–`WECOM_CONTACT_KEYWORDS`（3）个，纯英文的至少 2 个字母 | 最多 `WECOM_CONTACT_LIMIT`（10）人的姓名、英文名、职务、部门（≤ 5）；不传 `search_mode: "list"`，不返回邮箱与 userid；接口给出 `hint` 时标记截断 |
+
+时间窗口：开始与结束都要给出、是存在的日期、结束晚于开始、跨度不超过 `WECOM_WINDOW_DAYS`（31）天，否则在运行程序前拒绝。任何字段被截断或会议被略去时结果都标记 `truncated`。所有名称、标题、时间等短字段截到 `WECOM_FIELD_CHARACTERS`；`meeting_id`、`schedule_id` 原样返回、不截断（要原样传回详情工具）。智能纪要每场最多 `WECOM_NOTE_LIMIT`（3）条，每条纪要与待办各截到 `WECOM_NOTE_CHARACTERS`（1000）字。会议转写原文（`meeting-original-get`）、日程搜索、闲忙与会议室查询没有接入；周期会议的单场（`sub_meeting_id`）在列表里返回，但详情工具只按 `meeting_id` 查询。
+
+### 验证
+
+| 命令 | 结果 |
+| --- | --- |
+| `vitest run tests/connector-wecom-account.test.ts`（23：三项分开列出、五个工具各自拒绝别的授权项且不运行程序、五种无效时间窗口、31 天整的窗口可用、会议备注裁剪与整体结果上限、日程描述裁剪标记截断、通讯录关键词个数与英文长度、id 原样返回、纪要条数与长度、字段裁剪与参会人上限） | 通过 |
+| `vitest run tests/connector-wecom-integration.test.ts`（4：新增“只授权日程时，会议和通讯录被拒、日程可读，邮箱授权读不了任何一项”） | 通过 |
+| `e2e-ia.mjs`、`e2e-sweep.mjs`（隔离宿主 4402） | 通过 |
+
+截图在 `outputs/wecom-account-20261023/`：助手详情 → 工作应用 → 企业微信的选择框（列表里有会议、日程、通讯录三项，勾选日程）和保存后的授权行，1280 与 375。资源名由“会话、文档或邮箱”改为“内容”：原名放进按钮会变成“选择会话、文档、邮箱或账号”，在 1280 宽度下挤成两行。
+
+1. 有没有两个控件去同一个地方：没有。企业微信一行一个“选择内容”。
+2. 控件名字和它打开的东西是否一致：一致，“选择内容”打开的列表里有会话、邮箱、会议、日程、通讯录、文档，每项名字写明是什么。两处沿用的通用写法不完全贴切（另一分支在改，本分支不动 `BotConnectors.tsx`）：授权行显示 id（`account:calendar`）而不是名字；“可读写”按连接器是否有写入工具判断，这三项本身只读。
+3. 同一屏是否有两套样式：没有，沿用通用选择框。
 
 ## 企业微信群（大渊）
 
