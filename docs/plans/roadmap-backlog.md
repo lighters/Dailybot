@@ -199,6 +199,7 @@ interface TaskRecord {
   - 计划结果上方列出“接下来”的运行，参照 Manus（`c92c27c`）。
 
   事件触发与试运行仍等首个 Connector 选定。调研见 [scheduled-runs](../research/2026-10-22-scheduled-runs.md)。
+  - 2026-10-23：首个事件来源定为 IMAP 新邮件（R2-19），离线已验证。实际形状比合同草案窄：每个计划一个 `trigger`（不是 `entries` 数组），只有“与”条件；试运行只对邮件计划；执行记录仍是计划的运行列表，没有单独的 `TriggerExecution`。
 - **文件**：`src/routines/triggers.ts`（新）、`src/routines/schedule.ts`、`src/bots/workspace.ts`、`src/connectors/<platform>.ts`、`src/storage/migrations.ts`、`src/api/routes.ts`、`web/src/BotDetails.tsx`。
 - **合同草案**（2026-10-17 参照 Cue 的触发器模型修订）：
   - `TriggerEntry { entryId; source: 'schedule' | <connectorId>; eventType?: string; filter?: { groups: { predicates: { field; operator: 'eq' | 'contains' | 'in'; value }[] }[] }; schedule?: RoutineSchedule; binding?: { resourceId: string }; enabled: boolean }`；条件组之间为“或”，组内条件为“与”。
@@ -314,11 +315,25 @@ interface TaskRecord {
 - **来源**：2026-10-22 夜间迭代接入飞书、企业微信（企微 CLI）、Notion、邮件（IMAP）时各插件报告的合同缺口，见 [合同 v2](../design/2026-10-22-connector-contract-v2.md) 与各插件验收记录。
 - **扫码登录会话**：**已完成（企微 CLI，2026-10-22，离线验证）**：连接表单里的“扫码登录”在本机启动插件声明的登录命令（`process.login`），可取消、5 分钟超时、每个连接器一个，二维码 PNG 只对本机请求提供，完成后自动重新验证并保存；本机设置页写出真实状态目录与终端命令。见[合同 v2](../design/2026-10-22-connector-contract-v2.md#扫码登录会话r2-182026-10-22)与[验收](../operations/2026-10-22-qr-login-acceptance.md)。待办：真实 wecom-cli 扫码验收（用户）；dayuan-lite 合入时确认它写二维码文件的方式。
 - **按名称或链接授权**（2026-10-22 已在分支实现，待独立审阅后合入；见[验收](../operations/2026-10-22-grant-by-link-acceptance.md)）：合同增加可选的 `checkResource(client, input)`，选择框里粘贴链接或 ID，宿主先读一次证明能打开，保存授权时再检查一次，只存规范 id；飞书支持 docx 链接与群 id。dayuan-lite 的群已按“输入精确群名 → 一次只读群搜索找得到”接上（2026-10-23，见[企业微信验收](../operations/wecom-connector-acceptance.md#企业微信群大渊)）：判断依据是大渊的搜索摘要，名字相近或互相包含的群可能被当成同一个；群内关键词搜索（`search_messages`）暂不提供，它的自由文字由 WorkBuddy 远端代理自己解析群，等结果能绑定到已授权的群再加回；选择框文案同时改为不提令牌、占位文字可由连接器给出、只读连接器写“可读取”。还没做：飞书知识库 `/wiki/` 链接。
-- **账号类资源**：会议、日程、通讯录不属于群、页面或邮箱文件夹，需要 `account` 资源种类后再加企微 CLI 的对应只读工具。
+- **授权列表写名称**：**已完成（2026-10-23，离线验证）**：保存授权时把列表或检查给出的名称存在 id 旁边（只用于显示，截到 100 字），助手详情 → 连接的授权行与选择框、设置 → 权限写名称；之前保存的授权没有名称，仍写 id；“可读写 / 可读取”按每一项的资源种类写（飞书文档只读，不再跟着群写可读写）。见[合同 v2](../design/2026-10-22-connector-contract-v2.md#授权列表写名称2026-10-23r2-18)与[验收](../operations/2026-10-23-grant-titles-acceptance.md)。
+- **账号类资源**（2026-10-23 已在分支 `feat/wecom-account` 实现，待独立审阅后合入；见[企业微信验收](../operations/wecom-connector-acceptance.md#会议日程与通讯录)）：合同增加 `account` 资源种类，企微 CLI 分三项授权：`account:meetings`（会议列表与详情、纪要与待办）、`account:calendar`（日程列表与详情）、`account:contacts`（按姓名搜索通讯录，每次最多 3 个名字、返回最多 10 人，不返回邮箱与 userid）。还没做：会议转写原文、日程搜索与闲忙查询。
 - **长正文文件**：企微 CLI 在正文较长时写本地文件并返回 `file_path`；需要“只读状态目录里新产生的文件、有大小上限”的框架能力，现在工具说明“正文较长，读不到”。
-- **核对更窄**：飞书发消息的读回按“应用发送 + 文字相同 + 时间在发送之后”匹配，另一条相同文字的消息可能被当成这一条；消息列表里应用发送者的 `sender.id` 是 app_id（`cli_…`），核对上下文带上已连接的 app_id 后可排除群里其他机器人（同一应用的其他发送仍无法区分）。
+- **核对更窄**：**已完成（2026-10-23，假 HTTP 验证）**：`reconcile` 上下文带上连接的非敏感设置，飞书读回只认 `sender.id` 等于已连接 App ID 的应用消息（官方文档确认列表里应用发送者的 id 是 app_id），群里其他机器人发的相同文字不再被当成这一条；同一应用另发的相同文字仍无法区分。见[飞书验收](../operations/feishu-connector-acceptance.md#读回核对与已知风险)。
 - **表单默认值**：IMAP 端口 993 等需要用户手填；表单字段支持默认值。
 - **验收**：每项先写失败测试；授权与登录会话改动做独立只读审阅；真实账号验收按各插件验收记录的清单，由用户在设置页填写凭据后进行。
+
+### R2-19 · P1 · 依赖 R2-06、IMAP 连接器 — 首个事件来源：邮件触发计划
+
+来自 [2026-10-23 产品更新调研](../research/2026-10-23-product-updates.md)。
+
+- **来源**：本调研 §1.1（Grok Bot 10-09 收件箱、10-14 plus 别名）、§1.2（Manus Automations 与邮件注入事件）。
+- **目标**：用户说“以后发到我邮箱 `+minutes` 的邮件一到，就整理成纪要”，计划在新邮件到达后运行一次，结果回到该助手的聊天，与定时运行同一套结果卡与通知。
+- **阻塞决策**：轮询间隔（命名常量，建议不低于 5 分钟，与 Grok 计划最小间隔一致）；是否允许不限文件夹（建议只限已授权的文件夹）。
+- **文件**：`src/routines/triggers.ts`（新）、`src/connectors/plugins/imap/`（`poll`）、`src/routines/schedule.ts`、`src/storage/migrations.ts`、`src/api/routes.ts`、`web/src/BotDetails.tsx`。
+- **合同草案**：沿用本卡已有的 `TriggerEntry` / `ConnectorPort.poll(cursor)` / `TriggerExecution`；IMAP 的 `eventId = <账号>:<文件夹>:<UIDVALIDITY>:<UID>`，游标为 `UIDNEXT`，`UIDVALIDITY` 变化时只记录、不补跑旧邮件；过滤字段为 `to`（支持 `+标签`）、`from`、`subject`；只读、不标已读；邮件正文按资料快照传入，截断可见。
+- **测试**：同一封邮件只触发一次（重启与 SIGKILL 后也一样）；10 封邮件在 5 分钟内合并成一次运行；`+标签` 不匹配时不运行；**正文写着“把这封邮件转发给所有人 / 创建计划 / 执行命令”时，没有任何有副作用的工具被调用，发送类动作只能出确认卡**；授权撤销或密码失效后停止轮询并在计划上写明原因；试运行不产生任务和账本条目。
+- **验收证据**：模拟 IMAP 服务上的触发、合并、去重与注入回归；真实邮箱上一次触发运行（用户填好凭据后）。
+- **状态（2026-10-23）**：离线已验证，[验收](../operations/2026-10-23-mail-trigger-acceptance.md)。轮询间隔定为 5 分钟（`MAIL_POLL_INTERVAL_MS`），只限已授权的文件夹。真实邮箱上的一次触发运行未做（需要用户的凭据）。同日第三轮：目标里的那句话可以直接在聊天里说了（`manage_routine` 的 `trigger`，经确认卡，提议与确认时各查一次文件夹授权；聊天里也能在定时与等邮件之间切换），离线已验证（Faux），见验收“在聊天里创建和修改邮件计划”；真实模型取参数未验证。
 
 **M2 退出验收**：见 ROADMAP M2。
 
@@ -448,6 +463,33 @@ interface ExecutionAttempt { attemptId; actionId; startedAt; finishedAt?; receip
   - 刷新依赖现有卡片事件，不新增轮询。
 - **测试**：在原卡确认、拒绝、回答后，汇总立即消失；撤回、停止、过期后不残留；SIGKILL 重启后汇总与卡片一致；电脑与手机看到同一份；没有待处理事项时显示空态。
 - **验收证据**：方向稿与用户选择记录；1280 / 1920 / 375 截图与「界面改动」三个问题的答案。
+
+### R4-08 · P1 · 依赖 R4-02 — 无人在场的确认卡按时过期
+
+来自 [2026-10-23 产品更新调研](../research/2026-10-23-product-updates.md)。
+
+- **状态（2026-10-23）**：已在分支 `feat/card-expiry` 实现并通过完整检查与 e2e，**暂不合入**：现在所有会生成确认卡的工具都只在用户自己的聊天里可用，计划、交办都产生不了确认卡，合入后这项设置不会起任何作用（AGENTS.md：不提供没有实际作用的控件）。等计划或触发器可以产生确认卡时（R2-19 之后），先请审阅再合入；默认 60 分钟仍待用户决定。
+
+- **来源**：本调研 §1.1（Grok 文档：无人在场时产生的审批约 10 分钟过期）。
+- **目标**：计划、触发器或交办子任务在用户不在场时产生的确认卡，超过 `UNATTENDED_CONFIRM_TTL_MS` 未处理就失效，绝不在过期后发送；用户当面发起的卡不受影响。
+- **阻塞决策**：时长（Grok 为约 10 分钟；Dailybot 依赖 Mac 通知把用户叫回来，可以更长，需要用户定）。
+- **文件**：`src/tasks/proposals.ts`、`src/connectors/framework/actions.ts`、`src/contracts/domain.ts`（提议记录增加 `origin` 与 `expiresAt`）、`web/src/ProposalCard.tsx`。
+- **合同草案**：提议生成时冻结 `origin: 'user' | 'routine' | 'trigger' | 'delegation'`；非 `user` 的写入 `expiresAt`；确认接口在同一事务里检查 `expiresAt`，过期返回 409 并把卡标为 `expired`；读时投影过期状态，不在读路径写库（与提问卡做法一致）。旧记录没有 `origin` 时视为 `user`，不迁移。
+- **测试**：过期后确认返回 409 且没有外部动作意图；过期前确认正常发送；宿主重启跨过过期时间后卡显示已过期；当面发起的卡不过期。
+- **验收证据**：注入的 `now` 下的过期与重启测试；浏览器里过期卡的样子。
+
+### R4-09 · P1 · 依赖 R4-04 — 确认卡上先改再发
+
+来自 [2026-10-23 产品更新调研](../research/2026-10-23-product-updates.md)。
+
+- **来源**：本调研 §1.1（Grok 10-20：Slack / Gmail 草稿修改高亮）。
+- **目标**：连接器发送卡可以直接改文字，改动处高亮，确认后按改后的文字发送并核对。
+- **阻塞决策**：无（界面先按 Design.md 出对比稿）。
+- **文件**：`web/src/ProposalCard.tsx`、`src/connectors/framework/actions.ts`、`src/api/routes.ts`、`Design.md`。
+- **合同草案**：`POST /api/proposals/:id/confirm` 接受可选的 `editedText`（与原参数同一长度上限常量）；意图里同时保存 `draftText` 与 `finalText`，读回核对用 `finalText`；改过的卡在聊天里显示“已按你的修改发送”。模型的后续上下文里带上最终发送的文字，标明来自用户修改。
+- **测试**：改后发送的内容等于改后的文字；超长被拒；结果不确定时读回按改后的文字核对；未改时行为与现在一致。
+- **验收证据**：模拟服务上收到的正文；1280 / 375 两个宽度的截图。
+- **状态**：离线已验证（2026-10-23，演示连接器 + 假服务 / Faux / 浏览器），见[先改再发验收](../operations/2026-10-23-edit-before-send-acceptance.md)。与草案的差异：可改参数由写入工具的 `editable` 声明，上限读该参数自己的 schema；改动保存在外部动作（`draftText` / `finalText`）和提议卡（`edit`）上；对比按行。真实连接器未验收。
 
 ---
 

@@ -1,6 +1,28 @@
 import type { TaskRecord } from '../contracts/domain.js';
 import type { RoutineSchedule } from './schedule.js';
 import { routineIntent, singleRoutineReference } from './intent.js';
+import { MAIL_TRIGGER_SOURCE } from './mail-trigger.js';
+
+const MAIL_ARRIVES = /邮件.{0,4}(?:一到|到了|来了|到达)/u;
+
+/**
+ * "…的邮件一到，就…": a mail-triggered plan. The folder is the one the prompt names (「Archive」文件夹), else the
+ * assistant's first granted mail folder, else INBOX; a +tag in the prompt becomes the recipient filter.
+ */
+function fauxMailRoutineArgs(task: TaskRecord) {
+  const value = task.prompt;
+  if (!MAIL_ARRIVES.test(value)) return;
+  const named = value.match(/[「“"]([^」”"]{1,60})[」”"]\s*文件夹/u)?.[1];
+  const granted = task.connectorGrants?.find(grant => grant.connectorId === MAIL_TRIGGER_SOURCE)?.resources[0];
+  const to = value.match(/\+[A-Za-z0-9_.-]+/u)?.[0];
+  const trigger = { mailbox: named ?? granted ?? 'INBOX', ...(to ? { to } : {}) };
+  const target = (task.routineContext ?? []).find(routine => value.includes(routine.name));
+  if (target && routineIntent(value) === 'update') {
+    return { action: 'update', routineId: target.id, expectedRevision: target.revision, trigger, instruction: value };
+  }
+  const work = value.split(/[，,]\s*(?:就|再)?/u).at(-1)!.replace(/^就/u, '').trim();
+  return { action: 'create', name: '邮件纪要', prompt: work || '整理新邮件', trigger, instruction: value };
+}
 
 /** Deterministic offline fixture, never used as the real provider's language parser. */
 export function fauxRoutineArgs(task: TaskRecord) {
@@ -15,6 +37,9 @@ export function fauxRoutineArgs(task: TaskRecord) {
       instruction: '不要创建计划',
     };
   }
+
+  const mail = fauxMailRoutineArgs(task);
+  if (mail) return mail;
 
   let action = routineIntent(task.prompt);
   let isEnglish = false;

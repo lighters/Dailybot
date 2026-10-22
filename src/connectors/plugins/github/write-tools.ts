@@ -57,6 +57,7 @@ const createIssue: ConnectorWriteTool<typeof createIssueParameters> = {
   label: '创建 GitHub issue',
   description: '在仓库里创建一个 issue。先生成确认卡，用户确认后才发送。',
   effect: 'external_send',
+  editable: 'body',
   parameters: createIssueParameters,
   preview(args) {
     const preview: ConnectorWritePreview = { target: args.repo, title: args.title, body: args.body };
@@ -116,6 +117,7 @@ const commentIssue: ConnectorWriteTool<typeof commentIssueParameters> = {
   label: '评论 GitHub issue',
   description: '在 issue 或拉取请求下发表评论。先生成确认卡，用户确认后才发送。',
   effect: 'external_send',
+  editable: 'body',
   parameters: commentIssueParameters,
   preview(args) {
     return { target: `${args.repo} #${args.number}`, title: `评论 #${args.number}`, body: args.body };

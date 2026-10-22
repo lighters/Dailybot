@@ -62,14 +62,18 @@ export interface LocalProcessAuth extends AuthBase {
   kind: 'local_process';
 }
 
-/** What a Bot is granted. The tool argument that names it is RESOURCE_PARAMETERS[kind]. */
-export type ConnectorResourceKind = 'repository' | 'chat' | 'page' | 'mailbox';
+/**
+ * What a Bot is granted. The tool argument that names it is RESOURCE_PARAMETERS[kind]. `account` is data that
+ * belongs to the connected account as a whole (meetings, calendar, contacts), granted as one item such as `account:me`.
+ */
+export type ConnectorResourceKind = 'repository' | 'chat' | 'page' | 'mailbox' | 'account';
 
 export const RESOURCE_PARAMETERS: Readonly<Record<ConnectorResourceKind, string>> = {
   repository: 'repo',
   chat: 'chat',
   page: 'page',
   mailbox: 'mailbox',
+  account: 'account',
 };
 
 interface ManifestBase {
@@ -264,6 +268,11 @@ export interface ConnectorWriteTool<
   resource?: ConnectorResourceKind;
   /** Must include the resource's string property, RESOURCE_PARAMETERS[kind] (`repo` for repositories). */
   parameters: S;
+  /**
+   * The one string parameter the user may rewrite on the card before confirming (the message or body, which the
+   * preview shows as `body`). Its schema's maxLength is the limit for the edit too. Omitted: the card is not editable.
+   */
+  editable?: string;
   /** What the confirmation card shows. No network access. */
   preview(args: Static<S>): ConnectorWritePreview;
   /** Send once. `marker` must end up in the created body so reconcile can find it. */
@@ -273,10 +282,12 @@ export interface ConnectorWriteTool<
    * Return the receipt when found; 'absent' only when the listing provably covers everything created since `since`
    * (e.g. the oldest item returned is older, or the list ended); undefined when that cannot be shown.
    * A wrong 'absent' invites a duplicate send, so when in doubt return undefined.
+   * `settings` are the connection's non-secret form fields (e.g. Feishu's app_id), so a read-back can tell the
+   * connection's own items from others'; the framework always passes them (a direct call in a test may not).
    */
   reconcile(
     args: Static<S>,
-    context: ReadContext<C> & { marker: string; since: string }
+    context: ReadContext<C> & { marker: string; since: string; settings?: Readonly<Record<string, string>> }
   ): Promise<ConnectorReceipt | 'absent' | undefined>;
 }
 
@@ -300,11 +311,59 @@ export interface ConnectorPlugin extends PluginShape<ConnectorManifest, Connecto
   writeTools: readonly ConnectorWriteTool[];
 }
 
+/** Where a folder's new mail starts: UIDs below uidNext were already seen under this uidValidity. */
+export interface MailCursor {
+  uidValidity: number;
+  uidNext: number;
+}
+
+export interface MailHeaders {
+  uid: number;
+  from: string;
+  to: string;
+  cc?: string;
+  subject: string;
+  date: string;
+}
+
+export interface PolledMail extends MailHeaders {
+  body: string;
+  truncated: boolean;
+}
+
+export interface MailPollInput {
+  mailbox: string;
+  /** None on the first look: the folder's current end becomes the cursor and no old mail is read. */
+  cursor?: MailCursor;
+  matches: (mail: MailHeaders) => boolean;
+  /** Bodies read for at most this many matching mails; the rest are counted. */
+  maxMessages: number;
+  /** Headers checked for at most this many new mails; the rest wait for the next poll. */
+  scanLimit: number;
+}
+
+export interface MailPollResult {
+  cursor: MailCursor;
+  /** The folder's UIDVALIDITY changed: the cursor starts again and nothing older is replayed. */
+  reset: boolean;
+  /** Every new mail that matched, oldest first; `mails` has the bodies of the first few. */
+  matchedUids: number[];
+  mails: PolledMail[];
+  /** New mails past scanLimit: not checked yet, left above the cursor for the next poll. */
+  unscanned: number;
+}
+
 /** Read-only: sending mail is not part of the contract. */
 export interface ImapConnectorPlugin extends PluginShape<ImapConnectorManifest, ConnectorImap> {
   transport: 'imap';
   readTools: readonly ConnectorReadTool<TSchema, { imap: ConnectorImap }>[];
   writeTools: readonly [];
+  /** New mail for plan triggers (R2-19): EXAMINE and BODY.PEEK only, so nothing is marked read. */
+  mail?: {
+    poll(imap: ConnectorImap, input: MailPollInput): Promise<MailPollResult>;
+    /** The folder's latest few mails' headers, newest first, for a trigger's dry run. */
+    recent(imap: ConnectorImap, mailbox: string, count: number): Promise<MailHeaders[]>;
+  };
 }
 
 export interface ProcessConnectorPlugin extends PluginShape<ProcessConnectorManifest, ConnectorProcess> {
@@ -339,6 +398,37 @@ export function resourceKinds(plugin: AnyConnectorPlugin): ConnectorResourceKind
  */
 export function resourceFits(plugin: AnyConnectorPlugin, tool: ResourceNamer, id: string): boolean {
   return resourceKinds(plugin).length === 1 || id.startsWith(`${toolKind(plugin, tool)}:`);
+}
+
+/** Whether some write tool may name this granted id; a connector that writes to chats may only read its pages. */
+export function resourceWritable(plugin: AnyConnectorPlugin, id: string): boolean {
+  const tools: readonly ResourceNamer[] = plugin.writeTools;
+  return tools.some(tool => resourceFits(plugin, tool, id));
+}
+
+export interface EditableField {
+  name: string;
+  minLength: number;
+  maxLength: number;
+}
+
+/** What editableField reads from a write tool, whatever its transport. */
+export type EditableTool = { name: string; editable?: string; parameters: TSchema };
+
+/**
+ * The parameter a write tool lets the user rewrite, with the limits read from its own schema so the card, the
+ * confirm endpoint and the model's tool call share one constant. A declaration that names no bounded string is a
+ * plugin bug and throws.
+ */
+export function editableField(tool: EditableTool): EditableField | undefined {
+  if (!tool.editable) return undefined;
+  const properties = asRecord(asRecord(tool.parameters).properties);
+  const schema = asRecord(properties[tool.editable]);
+  const maxLength = asNumber(schema.maxLength);
+  if (schema.type !== 'string' || maxLength === undefined) {
+    throw new Error(`连接器写入工具 ${tool.name} 的可编辑参数 ${tool.editable} 必须是有长度上限的文本`);
+  }
+  return { name: tool.editable, minLength: asNumber(schema.minLength) ?? 0, maxLength };
 }
 
 /** A pasted link or id to check (checkResource); longer input is refused before any request. */

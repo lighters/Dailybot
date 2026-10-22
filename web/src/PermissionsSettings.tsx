@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { BotPermissions, PermissionOverview } from '../../src/bots/permissions';
 import type { ConnectorGrantView } from '../../src/connectors/framework/service';
 import { api, ApiError } from './api';
-import { grantVerb } from './BotConnectors';
+import { grantTitle, grantVerb } from './BotConnectors';
 import { MODE_LABELS } from './ComputerSettings';
 import { ConfirmDialog } from './ConfirmDialog';
 
@@ -43,7 +43,8 @@ function describe(item: Revoke, gap = ' '): string {
   const owner = [item.bot.name, '的'];
   if (item.kind === 'web') return join([...owner, WEB_TITLE], gap);
   if (item.kind === 'skill') return join([...owner, `技能“${item.name}”`], gap);
-  return join([...owner, item.connector.name, `${item.connector.resourceLabel}“${item.resource}”`], gap);
+  const title = grantTitle(item.connector.titles, item.resource);
+  return join([...owner, item.connector.name, `${item.connector.resourceLabel}“${title}”`], gap);
 }
 
 const confirmable = (item: Revoke) => item.kind === 'connector' || item.kind === 'computer';
@@ -78,6 +79,18 @@ function Row({ title, note, action, item, busy, onRevoke }: RowProps) {
   );
 }
 
+// A title such as "群 · 周会群" already names its kind, so the note does not repeat the connector's resource label.
+const KIND_PREFIX = /^\S+ · /u;
+
+// Per item: a connector that sends to chats may still only read its documents. 发送前先确认 is said here on purpose:
+// this page lists grants without the chat around them, so it restates that a write waits for a confirmation card.
+function writeNote(connector: ConnectorGrantView, resource: string): string {
+  const writable = connector.writable.includes(resource);
+  const verb = `${grantVerb(writable)}${writable ? '，发送前先确认' : ''}`;
+  const named = Object.hasOwn(connector.titles, resource) && KIND_PREFIX.test(connector.titles[resource]);
+  return named ? verb : `${connector.resourceLabel} · ${verb}`;
+}
+
 function BotGroup({ bot, busy, onRevoke }: { bot: BotPermissions; busy?: string; onRevoke: (item: Revoke) => void }) {
   const resources = bot.connectors.flatMap(connector => connector.resources.map(resource => ({ connector, resource })));
   const empty = !bot.web.on && !resources.length && !bot.skills.items.length;
@@ -91,10 +104,10 @@ function BotGroup({ bot, busy, onRevoke }: { bot: BotPermissions; busy?: string;
         {resources.map(({ connector, resource }) => (
           <Row
             key={`${connector.connectorId}:${resource}`}
-            title={`${connector.name}：${resource}`}
+            title={`${connector.name}：${grantTitle(connector.titles, resource)}`}
             note={connector.status === 'needs_reauth'
               ? `${connector.resourceLabel} · 令牌已失效，撤销仍会生效`
-              : `${connector.resourceLabel} · ${grantVerb(connector.writable)}${connector.writable ? '，发送前先确认' : ''}`}
+              : writeNote(connector, resource)}
             action="撤销"
             item={{ kind: 'connector', bot, connector, resource }}
             busy={busy}

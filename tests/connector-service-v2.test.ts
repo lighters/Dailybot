@@ -13,7 +13,7 @@ import {
   type ImapConnectorPlugin,
 } from '../src/connectors/framework/contract.js';
 import type { ConnectorFetch } from '../src/connectors/framework/http.js';
-import { APP_TOKEN_REFRESH_MARGIN_MS, ConnectorService } from '../src/connectors/framework/service.js';
+import { APP_TOKEN_REFRESH_MARGIN_MS, ConnectorService, GRANT_TITLE_CHARACTERS } from '../src/connectors/framework/service.js';
 import { FileCredentials } from '../src/models/credentials.js';
 import { ProductStore } from '../src/storage/product-store.js';
 import { FakeImap, PASSWORD } from './fixtures/fake-imap.js';
@@ -284,6 +284,57 @@ describe('connector contract v2 · grant by link or id', () => {
     expect(clients.every(client => !('sendJson' in client))).toBe(true);
   });
 
+  it('keeps the listed or checked title next to each granted id, clipped, and keeps it when the grant narrows', async () => {
+    const long = { ...SHARED, name: '长'.repeat(GRANT_TITLE_CHARACTERS + 20) };
+    const titled: ConnectorPlugin = { ...linkPlugin, checkResource: async (_http, input) => (input === 'oc_2' ? long : undefined) };
+    const connectors = open(titled);
+    await connectors.install('app', { app_id: 'cli_1', app_secret: APP_SECRET });
+    await connectors.setGrant('bot-1', 'app', ['oc_1', 'oc_2']);
+    const { resources, titles } = connectors.grantView('bot-1', 'app');
+    expect(resources).toEqual(['oc_1', 'oc_2']);
+    expect(titles.oc_1).toBe('周会群');
+    expect(Array.from(titles.oc_2)).toHaveLength(GRANT_TITLE_CHARACTERS + 1);
+    expect(titles.oc_2.endsWith('…')).toBe(true);
+    // Narrowing asks the service nothing, yet the remaining grant still has its title; a dropped id loses its own.
+    const down = new ConnectorService(store, secrets, [titled], async () => new Response('', { status: 502 }));
+    await down.setGrant('bot-1', 'app', ['oc_2']);
+    expect(down.grantView('bot-1', 'app').titles).toEqual({ oc_2: titles.oc_2 });
+    expect(down.grantsFor('bot-1')[0].titles).toEqual({ oc_2: titles.oc_2 });
+  });
+
+  it('refreshes kept ids\' titles from the list a save already reads: an untitled or renamed grant gets the current name', async () => {
+    const connectors = open(linkPlugin);
+    await connectors.install('app', { app_id: 'cli_1', app_secret: APP_SECRET });
+    const updatedAt = new Date().toISOString();
+    store.put('connector-grant', 'bot-1:app', { botId: 'bot-1', connectorId: 'app', resources: ['oc_1'], updatedAt });
+    await connectors.setGrant('bot-1', 'app', ['oc_1', 'oc_2']);
+    expect(connectors.grantView('bot-1', 'app').titles).toEqual({ oc_1: '周会群', oc_2: SHARED.name });
+    const titles = { oc_1: '旧名' };
+    store.put('connector-grant', 'bot-2:app', { botId: 'bot-2', connectorId: 'app', resources: ['oc_1'], titles, updatedAt });
+    await connectors.setGrant('bot-2', 'app', ['oc_1', 'oc_2']);
+    expect(connectors.grantView('bot-2', 'app').titles.oc_1).toBe('周会群');
+  });
+
+  it('treats ids named like object properties as plain ids, never reading a title off the prototype', async () => {
+    const names = ['constructor', 'toString', '__proto__'];
+    const plain: ConnectorPlugin = {
+      ...appPlugin,
+      checkResource: async (_http, input) =>
+        (names.includes(input) ? { id: input, name: `群 ${input}`, private: true, url: '' } : undefined),
+    };
+    const connectors = open(plain);
+    await connectors.install('app', { app_id: 'cli_1', app_secret: APP_SECRET });
+    const updatedAt = new Date().toISOString();
+    store.put('connector-grant', 'bot-1:app', { botId: 'bot-1', connectorId: 'app', resources: ['toString'], updatedAt });
+    expect(await connectors.setGrant('bot-1', 'app', names)).toEqual(names);
+    const { titles } = connectors.grantView('bot-1', 'app');
+    expect(Object.entries(titles)).toEqual([['constructor', '群 constructor'], ['__proto__', '群 __proto__']]);
+    expect(Object.getPrototypeOf(titles)).toBe(Object.prototype);
+    // Narrowing reads only saved titles: toString has none of its own, so it stays untitled.
+    expect(await connectors.setGrant('bot-1', 'app', ['toString', 'constructor'])).toEqual(['toString', 'constructor']);
+    expect(Object.entries(connectors.grantView('bot-1', 'app').titles)).toEqual([['constructor', '群 constructor']]);
+  });
+
   it('refuses what the connection cannot open, and saves nothing', async () => {
     const connectors = open(linkPlugin);
     await connectors.install('app', { app_id: 'cli_1', app_secret: APP_SECRET });
@@ -313,6 +364,9 @@ describe('connector contract v2 · grant by link or id', () => {
     await expect(connectors.setGrant('bot-1', 'local', ['9'])).rejects.toThrow('chat:、page:');
     expect(await connectors.checkResource('local', 'page:9')).toMatchObject({ id: 'page:9' });
     expect(await connectors.setGrant('bot-1', 'local', ['chat:1', 'page:9'])).toEqual(['chat:1', 'page:9']);
+    // Writability is per kind: the write tool names chats, so the granted page is read-only.
+    expect(connectors.grantView('bot-1', 'local').writable).toEqual(['chat:1']);
+    expect(connectors.grantsFor('bot-1')[0].writable).toEqual(['chat:1']);
   });
 
   it('saving checks only ids it has not granted yet, and names every one it cannot open', async () => {

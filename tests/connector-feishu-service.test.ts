@@ -21,6 +21,8 @@ class FakeFeishu {
   exchanges = 0;
   revokeNext = false;
   sent: Record<string, unknown>[] = [];
+  /** What GET /im/v1/messages lists; undefined lists one plain message. */
+  messages: Record<string, unknown>[] | undefined;
   hosts = new Set<string>();
   fetch: ConnectorFetch = async (input, init) => {
     const url = new URL(input);
@@ -47,6 +49,7 @@ class FakeFeishu {
       this.sent.push(asRecord(JSON.parse(String(init.body))));
       return ok({ message_id: 'om_sent', chat_id: 'oc_1' });
     }
+    if (path === '/im/v1/messages' && this.messages) return ok({ items: this.messages, has_more: false });
     if (path === '/im/v1/messages') {
       const content = JSON.stringify({ text: '早' });
       const item = { message_id: 'om_1', msg_type: 'text', create_time: '1761097000000', body: { content }, sender: {} };
@@ -72,6 +75,27 @@ afterEach(async () => {
 });
 
 describe('feishu connector through the connector service', () => {
+  it('reads back only messages its own app sent: the framework hands reconcile the connected app id', async () => {
+    const feishu = new FakeFeishu();
+    const connectors = new ConnectorService(store, secrets, [feishuPlugin], feishu.fetch);
+    await connectors.install('feishu', { app_id: APP_ID, app_secret: APP_SECRET });
+    const since = '2026-10-22T12:00:00.000Z';
+    const sent = (id: string, appId: string) => ({
+      message_id: id,
+      msg_type: 'text',
+      create_time: String(Date.parse(since) + 1000),
+      body: { content: JSON.stringify({ text: '周会改到周三' }) },
+      sender: { id: appId, id_type: 'app_id', sender_type: 'app' },
+    });
+    const reconcile = () =>
+      connectors.reconcile('feishu', 'feishu_send_message', { chat: 'chat:oc_1', text: '周会改到周三' }, 'chat:oc_1', 'm1', since);
+    // Another bot in the group posted the same text first; it is not taken for ours.
+    feishu.messages = [sent('om_other_bot', 'cli_other'), sent('om_ours', APP_ID)];
+    expect(await reconcile()).toMatchObject({ id: 'om_ours' });
+    feishu.messages = [sent('om_other_bot', 'cli_other')];
+    expect(await reconcile()).toBe('absent');
+  });
+
   it('installs with app id and secret, keeps the secret only in the credential file and stays on open.feishu.cn', async () => {
     const feishu = new FakeFeishu();
     const connectors = new ConnectorService(store, secrets, [feishuPlugin], feishu.fetch);

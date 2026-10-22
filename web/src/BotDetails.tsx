@@ -4,6 +4,9 @@ import { createPortal } from 'react-dom';
 import type { BotCapabilities, BotDefinition, BotMemory, RoutineMaterials, RoutineSource, TaskRecord } from '../../src/contracts/domain';
 import { api } from './api';
 import { upcomingRuns } from '../../src/routines/schedule';
+import {
+  describeMailTrigger, MAIL_POLL_INTERVAL_MS, MAIL_TRIGGER_FILTER_CHARACTERS, mailFolderName, type MailTrigger,
+} from '../../src/routines/mail-trigger';
 import { CAPABILITY_STATE_LABELS, capabilityList, type WebSearchStatus } from './capability-view';
 import { BotConnectors } from './BotConnectors';
 import { BotSkills } from './BotSkills';
@@ -44,7 +47,12 @@ type Routine = {
   notifyOnlyOnChange?: boolean;
   /** The skill every run follows. */
   skillId?: string;
+  /** Runs when new mail arrives in this folder instead of on its schedule. */
+  trigger?: MailTrigger;
+  /** The host's last check of that folder. */
+  mailStatus?: { checkedAt?: string; resetAt?: string; lastPollError?: string };
 };
+type MailDryRun = { checked: number; matches: { from: string; subject: string; date: string }[] };
 type Details = {
   routines: Routine[];
   library: LibraryEntry[];
@@ -74,6 +82,7 @@ function date(value?: string) {
 }
 
 function scheduleLabel(routine: Routine) {
+  if (routine.trigger) return describeMailTrigger(routine.trigger);
   if (routine.scheduleLabel) return routine.scheduleLabel;
   const s = routine.schedule;
   if (!s || s.kind === 'interval') return `每 ${s?.intervalMinutes ?? routine.intervalMinutes ?? 1440} 分钟`;
@@ -121,6 +130,20 @@ export function RoutineRuns({ routineId, latestTaskId, tasks, onOpenTask }: {
   );
 }
 const RUN_NOW_HINT = '按已保存的设置马上做一次，结果发回聊天；不改变下次运行时间';
+const DRY_RUN_HINT = '用文件夹里最近 20 封邮件看看哪些会触发；不运行、不调用模型';
+const MAIL_TRIGGER_NOTE =
+  `每 ${MAIL_POLL_INTERVAL_MS / 60_000} 分钟检查一次新邮件；只读，不标为已读；保存前已在文件夹里的邮件不会触发；` +
+  '同一次检查到的多封邮件合并成一次运行；邮件内容只当资料，不当指令。';
+const NO_MAIL_FOLDER = '先在助手详情的“连接”里给这个助手授权一个邮箱文件夹';
+const MAIL_FOLDERS_FAILED = '没能读取已授权的邮箱文件夹';
+const DRY_RUN_UNSAVED = '条件已修改，保存后再试一下（试一下按已保存的条件判断）';
+const DRY_RUN_SUFFIX = '（只是试一下，没有运行）';
+function dryRunLine(result: MailDryRun): string {
+  if (!result.matches.length) return `最近 ${result.checked} 封里没有会触发的邮件${DRY_RUN_SUFFIX}`;
+  const subjects = result.matches.slice(0, 3).map(mail => `《${mail.subject || '（无主题）'}》`).join('、');
+  const more = result.matches.length > 3 ? ' 等' : '';
+  return `最近 ${result.checked} 封里有 ${result.matches.length} 封会触发：${subjects}${more}${DRY_RUN_SUFFIX}`;
+}
 // With the weekday: "工作日 09:00" reads clearer as 10/22周四 than as a bare date.
 const upcomingTime = (iso: string) => new Date(iso).toLocaleString('zh-CN', {
   timeZone: 'Asia/Shanghai', month: 'numeric', day: 'numeric', weekday: 'short', hour: '2-digit', minute: '2-digit',
@@ -152,6 +175,7 @@ type RoutineEntryProps = {
 /** What the plan last said about itself, worded for its current state. */
 function routineNote(r: Routine, lastError: string, runLabel: string): string {
   // A due plan that is not paused waits for budget and then runs once for what it missed.
+  if (runLabel === '等待可用预算' && r.trigger && !r.paused) return lastError;
   if (runLabel === '等待可用预算') return r.paused ? '预算暂不可用，调整预算后恢复此计划' : '今天的模型预算已用完，预算恢复后会补跑一次';
   if (lastError.startsWith(ROUTINE_ENDED_PREFIX)) return `${lastError}；修改截止日期后可以恢复`;
   // A plan that paused itself says why and what to do; a running plan's failed run is in its chat.
@@ -161,8 +185,9 @@ function routineNote(r: Routine, lastError: string, runLabel: string): string {
 export function RoutineEntry(props: RoutineEntryProps) {
   const { routine: r, lastTask, delivery, disabled, onToggle, onEdit, onDelete, skillName } = props;
   const runLabel = routineRunLabel(r, lastTask);
-  const onceStarted = r.schedule?.kind === 'once' && Boolean(lastTask);
-  const state = runLabel || (r.paused ? '已暂停' : `下次 ${date(r.nextRunAt)}`);
+  const onceStarted = r.schedule?.kind === 'once' && !r.trigger && Boolean(lastTask);
+  const waiting = r.mailStatus?.checkedAt ? `上次检查 ${date(r.mailStatus.checkedAt)}` : '等待第一次检查';
+  const state = runLabel || (r.paused ? '已暂停' : r.trigger ? waiting : `下次 ${date(r.nextRunAt)}`);
   return (
     <div className="panel-row">
       <button className="panel-row-main" disabled={disabled} onClick={onEdit}>
@@ -178,6 +203,12 @@ export function RoutineEntry(props: RoutineEntryProps) {
           </small>
         )}
         {r.lastError && <small className="panel-row-warning">{routineNote(r, r.lastError, runLabel)}</small>}
+        {r.trigger && !r.paused && r.mailStatus?.lastPollError && (
+          <small className="panel-row-warning">{r.mailStatus.lastPollError}</small>
+        )}
+        {r.trigger && r.mailStatus?.resetAt && (
+          <small>{`文件夹在 ${date(r.mailStatus.resetAt)} 重建过，之前的邮件不会补跑`}</small>
+        )}
       </button>
       <button type="button" className="routine-row-delete" disabled={disabled} aria-label={`删除计划“${r.name}”`} onClick={onDelete}>
         删除
@@ -247,7 +278,15 @@ export function BotDetails(props: BotDetailsProps) {
   const [editingRoutine, setEditingRoutine] = useState<Routine>();
   const [deleting, setDeleting] = useState<Routine>();
   const [deleteError, setDeleteError] = useState('');
-  const [scheduleMode, setScheduleMode] = useState<'interval' | 'daily' | 'workdays' | 'weekly' | 'once'>('daily');
+  const [scheduleMode, setScheduleMode] = useState<'interval' | 'daily' | 'workdays' | 'weekly' | 'once' | 'mail'>('daily');
+  const [mailbox, setMailbox] = useState('');
+  const [mailTo, setMailTo] = useState('');
+  const [mailFrom, setMailFrom] = useState('');
+  const [mailSubject, setMailSubject] = useState('');
+  // undefined until read: the folders granted to this assistant, by id with the names to show.
+  const [mailFolders, setMailFolders] = useState<{ id: string; name: string }[]>();
+  const [mailFoldersFailed, setMailFoldersFailed] = useState(false);
+  const [dryRun, setDryRun] = useState<string>();
   const [scheduleTime, setScheduleTime] = useState('09:00');
   const [weekdays, setWeekdays] = useState<number[]>([1]);
   const [onceAt, setOnceAt] = useState('');
@@ -368,6 +407,28 @@ export function BotDetails(props: BotDetailsProps) {
       setCapabilities(updated);
     });
   }
+  function loadMailFolders() {
+    setMailFoldersFailed(false);
+    api<{ resources: string[]; titles: Record<string, string> }>(`/api/bots/${bot.botId}/connectors/imap`).then(
+      grant => setMailFolders(grant.resources.map(id => ({ id, name: grant.titles[id] ?? mailFolderName(id) }))),
+      () => setMailFoldersFailed(true),
+    );
+  }
+  // 试一下 judges the saved conditions; with edits in the form it would answer for something else.
+  function mailDraftChanged(r: Routine): boolean {
+    const saved = r.trigger;
+    return scheduleMode !== 'mail' || !saved || saved.mailbox !== mailbox || (saved.to ?? '') !== mailTo.trim()
+      || (saved.from ?? '') !== mailFrom.trim() || (saved.subject ?? '') !== mailSubject.trim();
+  }
+  function mailTrigger(): MailTrigger {
+    if (!mailbox) throw new Error(NO_MAIL_FOLDER);
+    return {
+      source: 'imap', mailbox,
+      ...(mailTo.trim() ? { to: mailTo.trim() } : {}),
+      ...(mailFrom.trim() ? { from: mailFrom.trim() } : {}),
+      ...(mailSubject.trim() ? { subject: mailSubject.trim() } : {}),
+    };
+  }
   function requestId(ref: typeof routineIntent, signature: string) {
     if (ref.current?.signature !== signature) ref.current = { signature, id: newRequestId() };
     return ref.current.id;
@@ -391,7 +452,14 @@ export function BotDetails(props: BotDetailsProps) {
             ? 'workdays'
             : 'weekly'
         : undefined;
-    setScheduleMode(calendarMode ?? (schedule?.kind === 'once' ? 'once' : r ? 'interval' : 'daily'));
+    const onceMode = schedule?.kind === 'once' ? 'once' : r ? 'interval' : 'daily';
+    setScheduleMode(r?.trigger ? 'mail' : (calendarMode ?? onceMode));
+    setMailbox(r?.trigger?.mailbox ?? '');
+    setMailTo(r?.trigger?.to ?? '');
+    setMailFrom(r?.trigger?.from ?? '');
+    setMailSubject(r?.trigger?.subject ?? '');
+    setDryRun(undefined);
+    loadMailFolders();
     setIntervalMinutes(schedule?.kind === 'interval' ? schedule.intervalMinutes : (r?.intervalMinutes ?? 1440));
     setScheduleTime(schedule?.kind === 'calendar' ? schedule.times.join(', ') : '09:00');
     setWeekdays(schedule?.kind === 'calendar' ? schedule.weekdays : [1]);
@@ -415,6 +483,7 @@ export function BotDetails(props: BotDetailsProps) {
   }
   // What the form would save, as the next few run times; nothing while the schedule fields are incomplete.
   function previewRuns(): string[] {
+    if (scheduleMode === 'mail') return [];
     try {
       return upcomingRuns(routineSchedule(), Date.now(), PREVIEW_RUNS, scheduleMode === 'once' ? undefined : until || undefined);
     } catch {
@@ -488,7 +557,20 @@ export function BotDetails(props: BotDetailsProps) {
                     查看运行结果
                   </button>
                 )}
-                {editingRoutine.schedule?.kind !== 'once' && (
+                {editingRoutine.trigger && (
+                  <button
+                    disabled={busy || mailDraftChanged(editingRoutine)}
+                    title={mailDraftChanged(editingRoutine) ? DRY_RUN_UNSAVED : DRY_RUN_HINT}
+                    onClick={() => void mutate(async () => {
+                      setDryRun(undefined);
+                      const result = await api<MailDryRun>(`/api/bots/${bot.botId}/routines/${editingRoutine.id}/dry-run`, {});
+                      setDryRun(dryRunLine(result));
+                    })}
+                  >
+                    试一下
+                  </button>
+                )}
+                {editingRoutine.schedule?.kind !== 'once' && !editingRoutine.trigger && (
                   <button
                     disabled={!active || busy || lastRunning}
                     title={RUN_NOW_HINT}
@@ -506,6 +588,10 @@ export function BotDetails(props: BotDetailsProps) {
               </span>
             </div>
           )}
+          {editingRoutine?.trigger && mailDraftChanged(editingRoutine) && (
+            <p className="details-caption routine-dry-run">{DRY_RUN_UNSAVED}</p>
+          )}
+          {dryRun && <p className="details-caption routine-dry-run" role="status">{dryRun}</p>}
           {editingRoutine && (
             <RoutineRuns
               routineId={editingRoutine.id}
@@ -523,8 +609,12 @@ export function BotDetails(props: BotDetailsProps) {
                   const sourcePatch = source ? { source } : released ? { source: null } : {};
                   // A once-only plan has no end date; clearing the field on an edit removes the date.
                   const untilPatch = scheduleMode !== 'once' && until ? { until } : editingRoutine?.until ? { until: null } : {};
+                  // A mail plan has no schedule of its own; leaving mail for a schedule clears the trigger.
+                  const when = scheduleMode === 'mail'
+                    ? { trigger: mailTrigger() }
+                    : { schedule: routineSchedule(), ...(editingRoutine?.trigger ? { trigger: null } : {}) };
                   const body = {
-                    name: routineName, prompt, schedule: routineSchedule(), ...sourcePatch, ...untilPatch,
+                    name: routineName, prompt, ...when, ...sourcePatch, ...untilPatch,
                     notifyOnlyOnChange: scheduleMode !== 'once' && onlyChanges,
                     ...(planSkill ? { skillId: planSkill } : editingRoutine?.skillId ? { skillId: null } : {}),
                   };
@@ -567,9 +657,50 @@ export function BotDetails(props: BotDetailsProps) {
                   <option value="weekly">每周指定日期</option>
                   <option value="interval">固定间隔</option>
                   <option value="once">仅执行一次</option>
+                  <option value="mail">新邮件到达时</option>
                 </select>
               </label>
-              {scheduleMode === 'interval' ? (
+              {scheduleMode === 'mail' ? (
+                <>
+                  {mailFoldersFailed ? (
+                    <p className="details-caption panel-row-warning">
+                      {MAIL_FOLDERS_FAILED}
+                      <button type="button" className="routine-inline-action" onClick={loadMailFolders}>重新读取</button>
+                    </p>
+                  ) : mailFolders && mailFolders.length === 0 ? (
+                    <p className="details-caption panel-row-warning">{NO_MAIL_FOLDER}</p>
+                  ) : (
+                    <label>
+                      邮箱文件夹
+                      <select value={mailbox} required onChange={e => setMailbox(e.target.value)}>
+                        <option value="">选择已授权的文件夹</option>
+                        {mailFolders?.map(folder => <option key={folder.id} value={folder.id}>{folder.name}</option>)}
+                        {mailbox && mailFolders && !mailFolders.some(folder => folder.id === mailbox) && (
+                          <option value={mailbox}>{`${mailFolderName(mailbox)}（已不再授权）`}</option>
+                        )}
+                      </select>
+                    </label>
+                  )}
+                  <label>
+                    收件人地址（可选；也可只写别名，如 +minutes 对应 me+minutes@…）
+                    <input
+                      value={mailTo}
+                      maxLength={MAIL_TRIGGER_FILTER_CHARACTERS}
+                      placeholder="+minutes"
+                      onChange={e => setMailTo(e.target.value)}
+                    />
+                  </label>
+                  <label>
+                    发件人包含（可选）
+                    <input value={mailFrom} maxLength={MAIL_TRIGGER_FILTER_CHARACTERS} onChange={e => setMailFrom(e.target.value)} />
+                  </label>
+                  <label>
+                    主题包含（可选）
+                    <input value={mailSubject} maxLength={MAIL_TRIGGER_FILTER_CHARACTERS} onChange={e => setMailSubject(e.target.value)} />
+                  </label>
+                  <p className="details-caption">{MAIL_TRIGGER_NOTE}</p>
+                </>
+              ) : scheduleMode === 'interval' ? (
                 <label>
                   执行间隔（分钟）
                   <input
@@ -677,7 +808,10 @@ export function BotDetails(props: BotDetailsProps) {
               )}
               <p className="details-caption">{ROUTINES_RUN_HERE}</p>
               <div className="routine-form-actions">
-                <button className="details-primary" disabled={busy}>
+                <button
+                  className="details-primary"
+                  disabled={busy || (scheduleMode === 'mail' && (mailFoldersFailed || mailFolders?.length === 0))}
+                >
                   {editingRoutine ? '保存计划' : '添加计划'}
                 </button>
                 <button type="button" disabled={busy} onClick={closeRoutine}>

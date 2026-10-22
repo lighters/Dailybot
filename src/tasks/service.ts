@@ -22,7 +22,7 @@ import {
 import { QUOTE_MAX_CHARACTERS, isReactionEmoji } from '../contracts/message-actions.js';
 import type { ModelRoute } from '../models/routing/policy.js';
 import { readBudgetSettings } from '../models/budget-settings.js';
-import { isShanghaiDay, resolveRoutineSource, type BotRoutine } from '../bots/workspace.js';
+import { describePlan, isShanghaiDay, resolveRoutineSource, type BotRoutine } from '../bots/workspace.js';
 import { untilEnds } from '../routines/schedule.js';
 import { recordRoutineResult } from '../notifications/service.js';
 import type { TaskStep } from '../contracts/events.js';
@@ -54,8 +54,12 @@ interface ConversationSearch { query: string; from?: string; to?: string }
 interface ConversationHit {
   messageId: string; role: 'user' | 'assistant'; createdAt: string; snippet: string; source?: 'routine' | 'delegation';
 }
+/** How much of one chat message a later request's history carries. */
+const HISTORY_MESSAGE_CHARACTERS = 4000;
 /** Same cut as a history message, so a watching run sees as much of its last result as the chat would show. */
-const PREVIOUS_RUN_CHARACTERS = 4000;
+const PREVIOUS_RUN_CHARACTERS = HISTORY_MESSAGE_CHARACTERS;
+// No card summary here: it is model-written, and this line speaks for the user.
+const EDITED_SEND_NOTE = '（用户在确认卡上修改了正文后确认发送；实际发出的是下面这段用户修改后的文字，以它为准）';
 
 /** Everything a message may carry besides its text; the HTTP route passes only the material fields. */
 export interface SendOptions {
@@ -71,6 +75,8 @@ export interface SendOptions {
   answers?: { userAnswers: UserAnswers; display: string };
   /** 回复: the message this one is said to; its text is frozen into the task as `quote`. */
   quoteMessageId?: string;
+  /** A mail-triggered plan run: the new mail, frozen into the task as data. */
+  mailSnapshot?: TaskRecord['mailSnapshot'];
   /** A message to a group its host answers: kept in the group's conversation, keyed by group and request. */
   group?: GroupSend;
 }
@@ -119,7 +125,7 @@ export class TaskService {
   }
 
   send(botId: string, prompt: string, requestId: string, options: SendOptions = {}) {
-    const { guard, routineExecution, onAdmitted, revisionOf, answers, quoteMessageId, group } = options;
+    const { guard, routineExecution, onAdmitted, revisionOf, answers, quoteMessageId, group, mailSnapshot } = options;
     const origin = group ? 'group' : options.origin ?? 'chat';
     if (revisionOf !== undefined) text(revisionOf, '成果引用', 160);
     if (quoteMessageId !== undefined) text(quoteMessageId, '引用的消息', 160);
@@ -176,10 +182,12 @@ export class TaskService {
             .filter(m => (m.seq ?? 0) > summarySnapshot.throughSeq)
             .slice(-10)
         : allMessages.slice(-20);
-      const history = sourceTask || group ? [] : filteredMessages.map(m => ({
-        role: m.role,
-        content: m.content.slice(0, 4000),
-      }));
+      // A group message reads the group record, never the host chat.
+      const edits = sourceTask || group ? new Map<string, string[]>() : this.editedSends(filteredMessages);
+      const history = sourceTask || group ? [] : filteredMessages.flatMap(m => [
+        { role: m.role, content: m.content.slice(0, HISTORY_MESSAGE_CHARACTERS) },
+        ...(m.role === 'assistant' && m.taskId ? edits.get(m.taskId) ?? [] : []).map(content => ({ role: 'user', content })),
+      ]);
       const allLibrary = this.store
         .listWhere<{
           id: string;
@@ -260,7 +268,10 @@ export class TaskService {
           name: routine.name,
           prompt: routine.prompt,
           revision: routine.revision ?? 1,
-          schedule: routine.schedule ?? { kind: 'interval', intervalMinutes: routine.intervalMinutes! },
+          // A mail plan's one-time schedule is only what older hosts read (see BotRoutine.trigger), not when it runs.
+          ...(routine.trigger
+            ? { trigger: routine.trigger, when: describePlan(routine) }
+            : { schedule: routine.schedule ?? { kind: 'interval', intervalMinutes: routine.intervalMinutes! } }),
           paused: routine.paused,
         }));
       const caps = this.capabilities
@@ -303,6 +314,7 @@ export class TaskService {
         ...(routineExecution ? { routineExecution } : {}),
         ...(sourceContext ? { sourceContext } : {}),
         ...(previousRun ? { previousRun } : {}),
+        ...(mailSnapshot ? { mailSnapshot } : {}),
         ...(skillSnapshot.length ? { skillSnapshot } : {}),
         ...(revisionOf ? { revisionOf } : {}),
         ...(memoryContext ? { memoryContext } : {}),
@@ -519,6 +531,25 @@ export class TaskService {
   requestCancel(id: string) {
     this.store.transaction(() => this.markCancelling(id));
   }
+  /**
+   * Cards the user rewrote before confirming, by the task that proposed them (R4-09). The reply that made the card
+   * still quotes the model's draft, so the history says what actually went out, as the user's own words.
+   */
+  private editedSends(messages: readonly ChatMessage[]): Map<string, string[]> {
+    const notes = new Map<string, string[]>();
+    // Only the replies in this history window, through their tasks' own card list: never the Bot's whole card log.
+    const taskIds = new Set(messages.flatMap(m => (m.role === 'assistant' && m.taskId ? [m.taskId] : [])));
+    for (const taskId of taskIds) {
+      for (const proposalId of this.store.get<TaskRecord>('task', taskId)?.proposalIds ?? []) {
+        const proposal = this.store.get<ActionProposal>('action-proposal', proposalId);
+        if (proposal?.tool !== 'connector_write' || proposal.status !== 'confirmed' || !proposal.edit) continue;
+        const note = `${EDITED_SEND_NOTE}\n${proposal.edit.finalText}`.slice(0, HISTORY_MESSAGE_CHARACTERS);
+        notes.set(taskId, [...(notes.get(taskId) ?? []), note]);
+      }
+    }
+    return notes;
+  }
+
   // Every card the recalled request produced quotes it in its instruction, arguments and summary, so all but the
   // confirmed ones (operations already done) lose those words; a pending card is also dismissed.
   private scrubProposals(task: TaskRecord) {

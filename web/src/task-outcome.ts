@@ -95,10 +95,11 @@ export function RoutineExecution({ task, showLabel = true }: { task: PresentedTa
   );
 }
 export function routineRunLabel(
-  routine: { paused: boolean; schedule?: { kind: string }; lastTaskId?: string; lastError?: string },
+  routine: { paused: boolean; schedule?: { kind: string }; lastTaskId?: string; lastError?: string; trigger?: object },
   task?: PresentedTask,
 ): string {
-  if (routine.schedule?.kind === 'once' && task) {
+  // A mail-triggered plan keeps an inert one-time schedule (src/bots/workspace.ts); it is not a one-time plan.
+  if (routine.schedule?.kind === 'once' && !routine.trigger && task) {
     if (task.status === 'succeeded') return '已完成';
     if (task.status === 'failed') return '本次执行失败';
     if (task.status === 'cancelled') return '本次已取消';

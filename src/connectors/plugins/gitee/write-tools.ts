@@ -83,6 +83,7 @@ const createIssue: ConnectorWriteTool<typeof CREATE_ISSUE> = {
   label: '新建 Gitee Issue',
   description: '在 Gitee 仓库新建一个 Issue。不会直接发送：先生成确认卡，用户确认后才创建',
   effect: 'external_send',
+  editable: 'body',
   parameters: CREATE_ISSUE,
   preview(args) {
     const preview = { target: args.repo, title: args.title, body: args.body };
@@ -121,6 +122,7 @@ const commentIssue: ConnectorWriteTool<typeof COMMENT_ISSUE> = {
   label: '评论 Gitee Issue',
   description: '在 Gitee Issue 下发表评论。不会直接发送：先生成确认卡，用户确认后才评论',
   effect: 'external_send',
+  editable: 'body',
   parameters: COMMENT_ISSUE,
   preview(args) {
     return { target: `${args.repo} #${args.number}`, title: `评论 #${args.number}`, body: args.body };

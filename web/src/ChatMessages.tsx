@@ -90,7 +90,7 @@ export type ChatMessagesProps = {
   cancellingTaskId?: string;
   /** Stops a running or queued task; each task's own row in the chat carries its button. */
   onCancelTask: (taskId: string) => void;
-  onConfirmProposal: (proposalId: string) => Promise<void>;
+  onConfirmProposal: (proposalId: string, editedText?: string) => Promise<void>;
   onDismissProposal: (proposalId: string) => Promise<void>;
   /** A question card was answered or skipped; the chat reloads to show the follow-up. */
   onQuestionSettled?: () => Promise<void> | void;

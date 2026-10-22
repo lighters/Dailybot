@@ -40,7 +40,7 @@ kill %1
 | `e2e-library-draft.mjs` | R2-09 助手写资料草稿（种子：`seed-library-draft.mts`） | `library-draft-*` 截图与 JSON |
 | `e2e-skills.mjs` | R2-05 技能：设置里添加、助手详情里启用、下一条任务冻结 | `skills-*` 截图与 JSON |
 | `e2e-skill-draft.mjs` | R2-05 技能草稿卡确认、从 SKILL.md 导入（种子：`seed-skill-draft.mts`） | `skill-draft-*`、`skill-import-*` 截图与 JSON |
-| `e2e-permissions.mjs` | R2-16 设置 → 权限：每个助手一组、合成授权都列出、没有授权的助手写明、无横向滚动；1280 / 1920 / 375 浅色与 1280 深色；撤销一个仓库后接口与助手详情 → 连接一致（种子：`seed-permissions.mts`，写入后再启动宿主；参数：种子 JSON、输出目录；会改数据；失败退出码 1） | `permissions-*` 截图与 `permissions-e2e.json` |
+| `e2e-permissions.mjs` | R2-16 设置 → 权限：每个助手一组、合成授权都列出（飞书一项写保存的名称“群 · 项目周会群”而不是 id，GitHub 一项是没有名称的旧记录、写 id）、没有授权的助手写明、无横向滚动；1280 / 1920 / 375 浅色与 1280 深色；撤销一个仓库后接口与助手详情 → 连接一致（种子：`seed-permissions.mts`，写入后再启动宿主；参数：种子 JSON、输出目录；会改数据；失败退出码 1） | `permissions-*` 截图与 `permissions-e2e.json` |
 | `e2e-sweep.mjs` | 全部主要界面在桌面与 375px 下的截图，检查横向滚动、小于 11px 的文字、露出的原生文件框和控制台错误；群聊：@ 列表、@ 两位、停止正在输入的第一位、群聊详情、新建菜单与“新建群聊”对话框（宿主用 `slow-host.mts <目录> 1500 3`，回复慢到能停下第一位；`DAILYBOT_E2E_BASE` 可改宿主） | `sweep-*` 截图与 `sweep-20261021.json` |
 | `e2e-message-actions.mjs` | R1-11 消息动作：桌面悬停、1920 宽度、手机点按后的工具条位置，表情回应、引用回复（输入框条、发出的气泡、任务冻结的引用、模拟回复复述）、更多菜单（复制、撤回只在自己的消息上）、键盘（聚焦显示、Enter 开菜单、Escape 还焦点）、表情菜单的方向键与 Escape、最后撤回一条自己的消息后焦点落在输入框（会改数据，放在同一宿主的最后，e2e-avatar-menu 另起宿主）；任一规则不满足退出码 1 | `message-actions-*` 截图与 `message-actions-e2e-20261021.json` |
 | `e2e-multi-delegation.mjs` | G10 B1：一句话交给两个助手，聊天里每个助手一张卡、按顺序执行；1280 / 1920 / 375（参数：种子 JSON、输出目录；`DAILYBOT_E2E_BASE` 可改宿主） | `multi-delegation-*` 截图与 JSON |
@@ -54,12 +54,15 @@ kill %1
 | `e2e-menu-keyboard.mjs` | 用键盘打开输入框的 + 菜单和账户菜单时，焦点在第一项；按 Escape 后回到菜单按钮 | `menu-keyboard-e2e-*.json` |
 | `e2e-skill-editor.mjs` | 技能编辑：归档别的技能不丢草稿、另一台设备改过时保存被拒、导入的草稿不会在下一次“添加技能”里重现（参数只有输出目录） | `skill-editor-*` 截图与 JSON |
 | `e2e-search-problem.mjs` | 设置 → 连接 → 联网搜索的“上次搜索失败”：拦截 `GET /api/search` 注入失败状态（无真实密钥，只证明渲染） | `search-problem-*` 截图与 JSON |
-| `e2e-grant-by-link.mjs` | R2-18 助手详情 → 连接 → 选择框里“粘贴链接或 ID”与“加入列表”：打不开时原因写在输入框下（`aria-describedby` 关联）、输入保留，改动输入后原因消失；打得开时加进列表并勾选、输入清空；拦截 `/api/connectors` 等接口假装飞书已连接（无真实应用，只证明界面）；1280 / 1920 / 375（参数只有输出目录；失败退出码 1） | `grant-by-link-*` 截图与 JSON |
+| `e2e-grant-by-link.mjs` | R2-18 助手详情 → 连接 → 选择框里“粘贴链接或 ID”与“加入列表”：打不开时原因写在输入框下（`aria-describedby` 关联）、输入保留，改动输入后原因消失；打得开时加进列表并勾选、输入清空；保存后授权行写文档名称且是“可读取”（文档没有写入工具）、再打开选择框时这一项也写名称而不是 id；拦截 `/api/connectors` 等接口假装飞书已连接（无真实应用，只证明界面）；1280 / 1920 / 375（参数只有输出目录；失败退出码 1） | `grant-by-link-*` 截图与 JSON |
+| `e2e-mail-trigger.mjs` | R2-19 计划表单“新邮件到达时”与等邮件的计划行：文件夹只列已授权的、没有时间预览、编辑页只有“试一下”没有“现在运行一次”、试一下的结果以“（只是试一下，没有运行）”结尾（接口回答在页面里拦截为合成数据，只证明渲染）、改了条件未保存时试一下不可用、没有授权文件夹的助手只写“先在助手详情的“连接”里…”、没有去连接的按钮、撤权暂停的原因写在行内；1280 / 1920 / 375（种子：`seed-mail-trigger.mts`，写入后再启动宿主；参数只有输出目录；默认宿主 4410；失败退出码 1） | `mail-trigger-*` 截图与 `mail-trigger-e2e.json` |
+| `e2e-mail-plan-chat.mjs` | R2-19 在聊天里说“…的邮件一到，就整理成纪要”：确认卡写“新邮件到达时 · 文件夹 · 条件”、确认后回执“等邮件：…”且计划已保存、出卡后撤销收件箱授权再确认时卡片失败并写去哪授权；1280 / 375（种子：`seed.mts` + `seed-mail-trigger.mts` 写入同一目录后再启动宿主；参数：`seed.mts` 的 JSON、输出目录；默认宿主 4412；会改数据；失败退出码 1） | `mail-plan-card-*` 截图与 `mail-plan-chat-e2e.json` |
 | `e2e-routine-preview.mjs` | 计划表单“接下来三次运行”，输入不完整时不显示 | `routine-preview-*` 截图与 JSON |
 | `e2e-memory-when.mjs` | 记忆的“什么时候用”：添加、保存后显示“适用：…”（参数：种子 JSON、输出目录） | `memory-when-*` 截图与 JSON |
 | `e2e-shortcuts.mjs` | Design.md 快捷键：⌘B 展开 / 收起助手列表（手机开关抽屉）、⌘K 聚焦搜索、⌘N 新建助手、⌘F 查找、⌘, 设置；输入法组字（`isComposing`、keyCode 229）、Mac 上的 Ctrl+B 和弹窗或菜单打开时、按住不放的重复都不响应；1280 / 1920 / 375，浅色与深色（参数只有输出目录；失败退出码 1） | `shortcuts-*` 截图与 `shortcuts-e2e.json` |
 | `e2e-routine-delete.mjs` | 计划行的“删除”：页面内确认写明已运行的结果保留、Escape 只关确认框并把焦点还给“删除”、编辑页的删除打开同一个确认框、删除后计划消失而运行留下；1280 / 1920 / 375；会改数据（参数：种子 JSON、输出目录；`DAILYBOT_E2E_COLOR_SCHEME=dark` 走深色；失败退出码 1） | `routine-delete-*` 截图与 JSON |
 | `e2e-qr-login.mjs` | R2-18 设置 → 连接 → 企业微信 → 扫码登录，用假 wecom-cli（`tests/fixtures/wecom/fake-wecom-cli.mjs`）：“用终端登录”折叠且目录只出现一次、二维码与状态行、等待时只有一个“取消”、焦点移到“取消”、手机上取消后焦点回到“扫码登录”、等待时打开另一个连接器的表单会取消登录并提示、深色模式二维码白底、桌面写入 `scanned` 后显示已连接且焦点回到该行；375 / 1920 / 1280 与深色 1280（宿主数据目录需先有 `connector-state/wecom/scenario.json` 内容 `{"auth":"unauthorized"}`；参数：输出目录、该状态目录、假程序路径；会改数据，放在 e2e-ia、e2e-sweep 之后；失败退出码 1） | `qr-login-*` 截图与 `qr-login-e2e.json` |
+| `e2e-edit-before-send.mjs` | R4-09 确认卡上先改再发：只用键盘编辑、超过上限禁用、取消修改还焦点、被拒时保留改动、发送后逐行对比与焦点；1280 / 1920 / 375 浅色与 1280 深色；最后核对假服务收到的正文全是改后的文字（宿主：`connector-edit-host.mts <临时目录>`，默认端口 4409，它把种子写到 `<临时目录>/seed.json`；参数：该 seed.json、输出目录；会改数据；失败退出码 1） | `edit-*` 截图与 `edit-before-send-e2e.json` |
 | `e2e-routine-run-now.mjs` | 计划“现在运行一次”：计划页按钮、聊天里“手动运行 · 计划名”、下次时间不变（参数：种子 JSON、输出目录） | `run-now-*` 截图与 JSON |
 | `shots-command-card.mts` | 聊天命令卡分别套用某个 git 版本与工作区的样式表截图（`node --import tsx`，参数：git 版本、输出目录；不需要宿主） | `command-card-*` 截图与字号 JSON |
 | `shots-result-actions.mjs` | 方向 C 第三步“成果卡动作收敛”方向稿截图：现在与三个方案、菜单展开、对照板浅色与深色（不需要宿主） | `outputs/result-actions-20261022/` |

@@ -20,6 +20,8 @@ import { SEARCH_DAILY_MAX } from '../contracts/search.js';
 import { SEARCH_KEY_MAX } from '../connectors/web-search.js';
 import { RESOURCE_INPUT_CHARACTERS } from '../connectors/framework/contract.js';
 import { MAX_GRANTED_RESOURCES } from '../connectors/framework/service.js';
+import { MAIL_MAILBOX_CHARACTERS } from '../connectors/plugins/imap/read-tools.js';
+import { MAIL_TRIGGER_FILTER_CHARACTERS, MAIL_TRIGGER_SOURCE } from '../routines/mail-trigger.js';
 import { permissionOverview } from '../bots/permissions.js';
 import { hostname } from 'node:os';
 import { readComputerSettings, updateComputerSettings } from '../computer/settings.js';
@@ -119,6 +121,13 @@ const ACK_SCHEMA = {
 };
 type AckBody = { ids: string[]; result: 'sent' | 'failed'; reason?: FailureReason };
 const ROUTINE_UNTIL_SCHEMA = { type: 'string', minLength: 10, maxLength: 10 };
+const mailFilter = { type: 'string', maxLength: MAIL_TRIGGER_FILTER_CHARACTERS };
+const mailTriggerSchema = {
+  type: 'object', additionalProperties: false, required: ['source', 'mailbox'], properties: {
+    source: { type: 'string', enum: [MAIL_TRIGGER_SOURCE] }, mailbox: { type: 'string', minLength: 1, maxLength: MAIL_MAILBOX_CHARACTERS },
+    to: mailFilter, from: mailFilter, subject: mailFilter,
+  },
+};
 const routineSourceSchema = {
   type: 'object', additionalProperties: false, required: ['taskId', 'materials', 'title'],
   properties: {
@@ -145,7 +154,7 @@ function presentTask({ groupTranscript: _read, ...task }: TaskRecord): TaskRecor
 function presentChatTask(task: TaskRecord): TaskRecord {
   const {
     sourceContext: _s, summarySnapshot: _m, routineContext: _r, delegationContext: _d, memoryContext: _c, previousRun: _p,
-    skillSnapshot: _k, groupTranscript: _g, ...rest
+    skillSnapshot: _k, groupTranscript: _g, mailSnapshot: _ml, ...rest
   } = presentTask(task);
   return {
     ...rest,
@@ -400,7 +409,7 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
     };
   });
   registerGroupRoutes(server, app, { task: presentTask, chatTask: presentChatTask });
-  server.post<{ Params: { id: string }; Body: { requestId: string } }>(
+  server.post<{ Params: { id: string }; Body: { requestId: string; editedText?: string } }>(
     '/api/proposals/:id/confirm',
     {
       schema: {
@@ -408,14 +417,19 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
           type: 'object',
           additionalProperties: false,
           required: ['requestId'],
-          properties: { requestId },
+          // The edit's length is checked against the write tool's own limit when the card is claimed.
+          properties: { requestId, editedText: { type: 'string' } },
         },
       },
     },
     async request => {
+      const { requestId: confirmRequest, editedText } = request.body;
       const proposal = app.proposals.get(request.params.id);
-      if (proposal.tool === 'connector_write') return app.externalActions.confirm(request.params.id, request.body.requestId);
-      return app.proposals.confirm(request.params.id, request.body.requestId);
+      if (proposal.tool === 'connector_write') {
+        return app.externalActions.confirm(request.params.id, confirmRequest, editedText);
+      }
+      if (editedText !== undefined) throw new AppError('只有发送到外部应用的确认卡可以修改正文', 400);
+      return app.proposals.confirm(request.params.id, confirmRequest);
     }
   );
   server.post<{ Params: { id: string } }>('/api/external-actions/:id/reconcile', async request =>
@@ -504,7 +518,7 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
   }, async request => ({ resource: await app.connectors.checkResource(request.params.id, request.body.input) }));
   server.get<{ Params: { id: string; connectorId: string } }>('/api/bots/:id/connectors/:connectorId', async request => {
     app.bots.get(request.params.id);
-    return { resources: app.connectors.grant(request.params.id, request.params.connectorId) };
+    return app.connectors.grantView(request.params.id, request.params.connectorId);
   });
   const grantList = { type: 'array', maxItems: MAX_GRANTED_RESOURCES, items: { type: 'string', minLength: 3, maxLength: 200 } };
   server.put<{ Params: { id: string; connectorId: string }; Body: { resources: string[]; expected?: string[] } }>(
@@ -517,7 +531,8 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
     async request => {
       const { id, connectorId } = request.params;
       app.bots.get(id);
-      return { resources: await app.connectors.setGrant(id, connectorId, request.body.resources, request.body.expected) };
+      await app.connectors.setGrant(id, connectorId, request.body.resources, request.body.expected);
+      return app.connectors.grantView(id, connectorId);
     }
   );
   server.get('/api/permissions', async request =>
@@ -669,9 +684,12 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
     type: 'object', additionalProperties: false, required: ['name', 'prompt', 'requestId'], properties: {
       name: { type: 'string', minLength: 1, maxLength: 60 }, prompt: { type: 'string', minLength: 1, maxLength: 8000 }, intervalMinutes: { type: 'integer', minimum: 5, maximum: 43200 }, schedule:{type:'object'}, requestId,
       source: routineSourceSchema, until: ROUTINE_UNTIL_SCHEMA, notifyOnlyOnChange: { type: 'boolean' },
-      skillId: { type: 'string', minLength: 1, maxLength: SKILL_ID_MAX },
+      skillId: { type: 'string', minLength: 1, maxLength: SKILL_ID_MAX }, trigger: mailTriggerSchema,
     },
   } } }, async (request, reply) => reply.code(201).send(app.workspace.createRoutine(request.params.id, request.body)));
+  // Matches the folder's latest mails against the plan's filters; no task, no model request, no saved state.
+  server.post<{ Params: { id: string; routineId: string } }>('/api/bots/:id/routines/:routineId/dry-run', async request =>
+    app.workspace.dryRunRoutine(request.params.id, request.params.routineId));
   server.post<{ Params: { id: string; routineId: string }; Body: { requestId: string } }>('/api/bots/:id/routines/:routineId/run', {
     schema: { body: { type: 'object', additionalProperties: false, required: ['requestId'], properties: { requestId } } },
   }, async (request, reply) => {
@@ -692,6 +710,7 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
         schedule: { type: 'object' }, source: { anyOf: [routineSourceSchema, { type: 'null' }] },
         until: { anyOf: [ROUTINE_UNTIL_SCHEMA, { type: 'null' }] }, notifyOnlyOnChange: { type: 'boolean' },
         skillId: { anyOf: [{ type: 'string', minLength: 1, maxLength: SKILL_ID_MAX }, { type: 'null' }] },
+        trigger: { anyOf: [mailTriggerSchema, { type: 'null' }] },
       } },
     },
   } } }, async request =>

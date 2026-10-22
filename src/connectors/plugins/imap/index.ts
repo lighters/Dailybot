@@ -1,5 +1,6 @@
 import type { ConnectorResource, ImapConnectorPlugin } from '../../framework/contract.js';
 import { decodeMailboxName, encodeMailboxName } from './encoding.js';
+import { pollMail, recentMail } from './poll.js';
 import { parseResponses } from './protocol.js';
 import { imapReadTools } from './read-tools.js';
 
@@ -66,4 +67,5 @@ export const imapPlugin: ImapConnectorPlugin = {
   },
   readTools: imapReadTools,
   writeTools: [],
+  mail: { poll: pollMail, recent: recentMail },
 };

@@ -1,5 +1,6 @@
 import type { SkillSnapshotItem } from './skills.js';
 import type { RoutineSchedule } from '../routines/schedule.js';
+import type { MailTrigger } from '../routines/mail-trigger.js';
 import type { FallbackReason } from '../models/routing/failures.js';
 import type { ModelRoute, Tier } from '../models/routing/policy.js';
 import type { UserAnswers } from './questions.js';
@@ -100,6 +101,18 @@ export interface TaskRecord {
     skillId?: string;
     /** 运行一次: the user ran it now; the schedule did not move. */
     manual?: true;
+    /** New mail in this folder started the run (R2-19); `count` mails, all in mailSnapshot or counted there. */
+    mail?: { mailbox: string; count: number };
+  };
+  /**
+   * The new mail that started a plan run, frozen at admission. Other people wrote it: it is data for the plan's own
+   * prompt, never an instruction. `omitted` matched but were not copied; `unscanned` arrived but wait for the next check.
+   */
+  mailSnapshot?: {
+    mailbox: string;
+    mails: { from: string; to: string; cc?: string; subject: string; date: string; body: string; truncated: boolean }[];
+    omitted: number;
+    unscanned: number;
   };
   /** Skills enabled for the assistant, frozen at admission (R2-05); the model reads a body through use_skill. */
   skillSnapshot?: SkillSnapshotItem[];
@@ -120,7 +133,11 @@ export interface TaskRecord {
   replyRetryTaskId?: string;
   replyStatus?: 'retrying' | 'succeeded' | 'failed';
   modelFailure?: { kind: 'network' | 'budget' | 'timeout' | 'provider' | 'interrupted'; code?: string; stage?: string };
-  routineContext?: { id: string; name: string; prompt: string; revision: number; schedule: RoutineSchedule; paused: boolean }[];
+  /** A mail plan (R2-19) carries its trigger and `when` (等邮件：…) instead of a schedule. */
+  routineContext?: {
+    id: string; name: string; prompt: string; revision: number; schedule?: RoutineSchedule; trigger?: MailTrigger; when?: string;
+    paused: boolean;
+  }[];
   routineResult?: { action: string; routineId?: string; summary: string };
   proposalIds?: string[];
   /** `contentHash` is absent on snapshots frozen before R1-13; those never fall back to the current note. */
@@ -182,6 +199,8 @@ export interface ActionProposal {
   result?: { summary: string; botId?: string; routineId?: string; taskId?: string; url?: string };
   /** For connector_write: the external action created when the card was confirmed. */
   actionId?: string;
+  /** For connector_write: the text the model drafted and the text sent after the user changed it on the card. */
+  edit?: { draftText: string; finalText: string };
   error?: string;
   createdAt: string;
   updatedAt: string;
