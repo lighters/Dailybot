@@ -50,6 +50,13 @@ function withInstruction(tool: { name: string; parameters: TSchema }) {
   });
 }
 
+/** The same write call: `edit` only describes the card and was added later (R4-09), so it is left out. */
+function sameCall(saved: Record<string, unknown>, next: Record<string, unknown>): boolean {
+  const { edit: _savedEdit, ...savedCall } = saved;
+  const { edit: _nextEdit, ...nextCall } = next;
+  return JSON.stringify(savedCall) === JSON.stringify(nextCall);
+}
+
 /** Pi tools for every plugin. Visibility is decided by the tool registry from the task's frozen grants. */
 export function createConnectorTools(options: {
   plugins: readonly AnyConnectorPlugin[];
@@ -106,10 +113,14 @@ export function createConnectorTools(options: {
           const cardArgs = { connectorId, tool: tool.name, repo, args: rest, preview, ...(edit ? { edit } : {}) };
           const pending = proposals.listForTask(task.taskId).filter(p => p.tool === 'connector_write' && p.status === 'pending');
           // A replayed call lands on its own card, so it is not counted against the cap.
-          const replay = pending.some(p => JSON.stringify(p.args) === JSON.stringify(cardArgs));
+          const replay = pending.some(p => sameCall(p.args, cardArgs));
           if (pending.length >= MAX_PENDING_WRITES && !replay) {
             return reply({ rejected: true, reason: `本轮已有 ${MAX_PENDING_WRITES} 张写入确认卡等你处理，先处理它们` });
           }
+          // A call replayed across an upgrade that added `edit` keeps the card it made before.
+          const earlier = proposals.listForTask(task.taskId)
+            .find(p => p.tool === 'connector_write' && p.runId === runId && sameCall(p.args, cardArgs));
+          if (earlier) return reply({ proposed: true, proposalId: earlier.proposalId, summary: earlier.summary });
           try {
             const proposal = proposals.create({
               runId,

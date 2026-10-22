@@ -364,14 +364,14 @@ export interface EditableField {
   maxLength: number;
 }
 
+/** What editableField reads from a write tool, whatever its transport. */
+export type EditableTool = { name: string; editable?: string; parameters: TSchema };
+
 /**
  * The parameter a write tool lets the user rewrite, with the limits read from its own schema so the card, the
  * confirm endpoint and the model's tool call share one constant. A declaration that names no bounded string is a
  * plugin bug and throws.
  */
-/** What editableField reads from a write tool, whatever its transport. */
-export type EditableTool = { name: string; editable?: string; parameters: TSchema };
-
 export function editableField(tool: EditableTool): EditableField | undefined {
   if (!tool.editable) return undefined;
   const properties = asRecord(asRecord(tool.parameters).properties);

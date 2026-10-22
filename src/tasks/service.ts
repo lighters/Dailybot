@@ -55,8 +55,8 @@ interface ConversationHit {
 const HISTORY_MESSAGE_CHARACTERS = 4000;
 /** Same cut as a history message, so a watching run sees as much of its last result as the chat would show. */
 const PREVIOUS_RUN_CHARACTERS = HISTORY_MESSAGE_CHARACTERS;
-const EDITED_SEND_NOTE = (summary: string) =>
-  `（我在确认卡「${summary}」上修改了正文后确认发送；实际发出的是下面这段用户修改后的文字，以它为准）`;
+// No card summary here: it is model-written, and this line speaks for the user.
+const EDITED_SEND_NOTE = '（用户在确认卡上修改了正文后确认发送；实际发出的是下面这段用户修改后的文字，以它为准）';
 
 /** Everything a message may carry besides its text; the HTTP route passes only the material fields. */
 export interface SendOptions {
@@ -160,7 +160,7 @@ export class TaskService {
             .filter(m => (m.seq ?? 0) > summarySnapshot.throughSeq)
             .slice(-10)
         : allMessages.slice(-20);
-      const edits = sourceTask ? new Map<string, string[]>() : this.editedSends(botId);
+      const edits = sourceTask ? new Map<string, string[]>() : this.editedSends(filteredMessages);
       const history = sourceTask ? [] : filteredMessages.flatMap(m => [
         { role: m.role, content: m.content.slice(0, HISTORY_MESSAGE_CHARACTERS) },
         ...(m.role === 'assistant' && m.taskId ? edits.get(m.taskId) ?? [] : []).map(content => ({ role: 'user', content })),
@@ -500,12 +500,17 @@ export class TaskService {
    * Cards the user rewrote before confirming, by the task that proposed them (R4-09). The reply that made the card
    * still quotes the model's draft, so the history says what actually went out, as the user's own words.
    */
-  private editedSends(botId: string): Map<string, string[]> {
+  private editedSends(messages: readonly ChatMessage[]): Map<string, string[]> {
     const notes = new Map<string, string[]>();
-    for (const proposal of this.store.listWhere<ActionProposal>('action-proposal', { botId, status: ['confirmed'] })) {
-      if (proposal.tool !== 'connector_write' || !proposal.edit) continue;
-      const note = `${EDITED_SEND_NOTE(proposal.summary)}\n${proposal.edit.finalText}`.slice(0, HISTORY_MESSAGE_CHARACTERS);
-      notes.set(proposal.taskId, [...(notes.get(proposal.taskId) ?? []), note]);
+    // Only the replies in this history window, through their tasks' own card list: never the Bot's whole card log.
+    const taskIds = new Set(messages.flatMap(m => (m.role === 'assistant' && m.taskId ? [m.taskId] : [])));
+    for (const taskId of taskIds) {
+      for (const proposalId of this.store.get<TaskRecord>('task', taskId)?.proposalIds ?? []) {
+        const proposal = this.store.get<ActionProposal>('action-proposal', proposalId);
+        if (proposal?.tool !== 'connector_write' || proposal.status !== 'confirmed' || !proposal.edit) continue;
+        const note = `${EDITED_SEND_NOTE}\n${proposal.edit.finalText}`.slice(0, HISTORY_MESSAGE_CHARACTERS);
+        notes.set(taskId, [...(notes.get(taskId) ?? []), note]);
+      }
     }
     return notes;
   }

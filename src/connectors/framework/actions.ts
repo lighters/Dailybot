@@ -95,7 +95,12 @@ export class ExternalActionService {
     if (editedText === undefined) return { args };
     const field = editableField(tool);
     if (!field) throw new AppError(NOT_EDITABLE, 409);
-    const finalText = text(editedText, EDITED_TEXT, field.maxLength, field.minLength > 0);
+    // Counted in characters, as the schema's maxLength counts the model's draft.
+    const finalText = editedText.trim();
+    const length = Array.from(finalText).length;
+    if (length > field.maxLength || length < field.minLength) {
+      throw new AppError(`${EDITED_TEXT}为空或超过 ${field.maxLength} 字`);
+    }
     const draftText = asString(args[field.name]);
     if (finalText === draftText || finalText === draftText.trim()) return { args };
     return { args: { ...args, [field.name]: finalText }, edit: { draftText, finalText } };

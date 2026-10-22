@@ -193,9 +193,56 @@ describe('editing a connector card before it is sent (R4-09)', () => {
     await application.waitForTask(next.taskId, WAIT_MS);
     const history = application.tasks.get(next.taskId).history;
     expect(history.at(-2)).toEqual({ role: 'assistant', content: '已生成确认卡' });
-    expect(history.at(-1)?.content).toContain('用户修改');
-    expect(history.at(-1)?.content).toContain(EDITED);
+    const note = history.at(-1)?.content ?? '';
+    expect(note).toContain('用户在确认卡上修改');
+    expect(note).toContain(EDITED);
+    // The card's summary is written by the model; it must not be put in the user's mouth.
+    expect(note).not.toContain('Demo · acme/widgets');
     expect(seen.at(-1)).toContain(EDITED);
     await server.close();
+  });
+
+  it('counts the edit in characters as the schema does, so emoji the draft could hold are not refused', async () => {
+    const { server, confirm } = await cardFor('demo_comment', { repo: 'acme/widgets', number: 1, body: DRAFT });
+    // 150 emoji: 150 characters, 300 UTF-16 units; the limit is 200.
+    const emoji = '\u{1F600}'.repeat(150);
+    const reply = await confirm({ editedText: emoji });
+    expect(reply.statusCode, reply.body).toBe(200);
+    expect(service.comments[0].body.startsWith(emoji)).toBe(true);
+    await server.close();
+  });
+
+  it('a call replayed after an upgrade lands on the card it made before, not on a second card', async () => {
+    const args = { repo: 'acme/widgets', number: 1, body: DRAFT };
+    let legacyId = '';
+    // Before R4-09 the card had no `edit`; the same call replayed afterwards must find that card.
+    const seedLegacy: FauxResponseFactory = async context => {
+      const application = app as Application;
+      const task = application.tasks.list().find(t => t.prompt === PROMPT) ?? application.tasks.list()[0];
+      legacyId = application.proposals.create({
+        runId: task.runId, taskId: task.taskId, botId: task.botId, tool: 'connector_write',
+        args: {
+          connectorId: 'demo', tool: 'demo_comment', repo: 'acme/widgets', args,
+          preview: { target: 'acme/widgets #1', title: '评论', body: DRAFT },
+        },
+        instruction: PROMPT, summary: 'Demo · acme/widgets #1：评论',
+      }).proposalId;
+      seen.push(JSON.stringify(context.messages));
+      return fauxAssistantMessage(fauxToolCall('demo_comment', { ...args, instruction: PROMPT }, { id: 'e-replay' }), {
+        stopReason: 'toolUse',
+      });
+    };
+    const handle = fake();
+    handle.appendResponses([seedLegacy, say('已生成确认卡')]);
+    app = await openApplication({
+      dataDir: join(dir, 'app'), delayMs: 1, testProviders: [handle.provider],
+      connectorPlugins: [demoPlugin], connectorFetch: service.fetch,
+    });
+    const main = app.bots.list().find(bot => bot.isMain) as BotDefinition;
+    await app.connectors.install('demo', { token: DEMO_TOKEN });
+    await app.connectors.setGrant(main.botId, 'demo', ['acme/widgets']);
+    const task = app.tasks.send(main.botId, PROMPT, 'edit-replay');
+    await app.waitForTask(task.taskId, WAIT_MS);
+    expect(app.proposals.listForTask(task.taskId).map(p => p.proposalId)).toEqual([legacyId]);
   });
 });
