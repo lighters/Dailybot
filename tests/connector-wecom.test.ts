@@ -78,10 +78,12 @@ describe('WeCom CLI connector', () => {
   it('lists recent sessions as chats, the mailbox, the account, and recent online docs and sheets as pages', async () => {
     const { items, hasMore } = await wecomCliPlugin.listResources(program(), 1);
     expect(items.map(item => item.id)).toEqual([
-      'chat:wr_group_1', 'chat:zhangsan', 'mailbox:me', 'account:me', 'page:doc_1', 'page:sheet_1',
+      'chat:wr_group_1', 'chat:zhangsan', 'mailbox:me',
+      'account:meetings', 'account:calendar', 'account:contacts',
+      'page:doc_1', 'page:sheet_1',
     ]);
     expect(items[0]).toMatchObject({ name: '项目群（群聊）', private: true });
-    expect(items[4]).toMatchObject({ name: '周报', url: 'https://doc.weixin.qq.com/doc/doc_1' });
+    expect(items[6]).toMatchObject({ name: '周报', url: 'https://doc.weixin.qq.com/doc/doc_1' });
     expect(hasMore).toBe(false);
   });
 

@@ -7,7 +7,7 @@ import {
   type ConnectorResource,
   type ProcessConnectorPlugin,
 } from '../../framework/contract.js';
-import { wecomAccountTools, WECOM_ACCOUNT_ID } from './account-tools.js';
+import { wecomAccountResources, wecomAccountTools } from './account-tools.js';
 import { wecomReadTools, wecomWriteTools } from './cli-tools.js';
 import { field, readCli, recentSessions, WECOM_LOGIN_HINT } from './shared.js';
 
@@ -98,8 +98,7 @@ export const wecomCliPlugin: ProcessConnectorPlugin = {
     if (page > 1) return files;
     const chats = (await recentSessions(program)).filter(session => asString(session.chat_id)).map(chatResource);
     const mailbox: ConnectorResource = { id: 'mailbox:me', name: '我的企业微信邮箱', private: true, url: '' };
-    const account: ConnectorResource = { id: WECOM_ACCOUNT_ID, name: '我的会议、日程与通讯录', private: true, url: '' };
-    return { items: [...chats, mailbox, account, ...files.items], hasMore: files.hasMore };
+    return { items: [...chats, mailbox, ...wecomAccountResources, ...files.items], hasMore: files.hasMore };
   },
   readTools: [...wecomReadTools, ...wecomAccountTools],
   writeTools: wecomWriteTools,
