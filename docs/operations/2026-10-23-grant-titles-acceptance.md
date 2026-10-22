@@ -24,7 +24,7 @@
 | `scripts/e2e/e2e-permissions.mjs`（隔离宿主 4408，种子 `seed-permissions.mts`：飞书一项带名称，GitHub 两项是没有名称的旧记录） | 退出码 0，4 次运行；行里有“飞书：群 · 项目周会群”，没有任何行含 `oc_synthetic_weekly`；飞书群一行写“群或文档 · 可读写，发送前先确认”；GitHub 写 id；撤销流程照旧 |
 | `scripts/e2e/e2e-grant-by-link.mjs`（隔离宿主 4408，拦截接口假装飞书已连接） | 退出码 0，`failures: []`；三个宽度保存后授权行都是“可读取 1 个群或文档：文档 · 共享来的周报”（文档没有写入工具），再打开选择框第一项写名称且勾选，没有 label 含文档 id |
 | `e2e-ia.mjs`、`e2e-sweep.mjs`（`DAILYBOT_E2E_BASE=http://127.0.0.1:4408`，种子 `seed.mts`） | 都退出码 0；sweep 没有横向滚动、过小文字、露出的文件框和控制台错误 |
-| `pnpm typecheck`、`pnpm check --style-only`、`pnpm build` | 通过 |
+| `pnpm typecheck`、`pnpm check --style-only`、`pnpm build`；`pnpm check --base main`（含飞书读回修正在内的三个提交的全部改动） | 通过；205 个测试文件、2050 个测试 |
 
 浏览器：`playwright-core`（`~/.npm/_npx` 里的副本）+ 本机 Google Chrome 的无头模式，全新临时配置。宿主数据目录都在会话临时目录，不碰用户数据目录与 4317。
 
