@@ -204,9 +204,17 @@ export interface ConnectorProcess {
   run(args: readonly string[], options?: { stdin?: string }): Promise<ProcessOutput>;
   /** Start the program as a stdio MCP server, call one tool and stop it; returns the call's `result`. */
   callMcpTool(args: readonly string[], tool: string, input: Record<string, unknown>): Promise<unknown>;
+  /**
+   * Read a text file the program just wrote (e.g. a long body it saved instead of printing) and delete it. Only a
+   * regular file inside the connector's state directory, written since this client last started the program and no
+   * larger than PROCESS_OUTPUT_FILE_BYTES, is read; anything else throws a readable ConnectorError. Pass only a path
+   * the program printed, never one from the model. The text is cut to CONNECTOR_BODY_CHARACTERS.
+   */
+  readOutputFile(path: string): Promise<{ text: string; truncated: boolean }>;
 }
 
-export interface ConnectorWriteProcess extends ConnectorProcess {
+/** Writes get the program but not readOutputFile: a write tool has no output file to read. */
+export interface ConnectorWriteProcess extends Omit<ConnectorProcess, 'readOutputFile'> {
   /** Run once for a write. Once started, a timeout, kill or oversized output throws 'uncertain'. */
   runOnce(args: readonly string[], options?: { stdin?: string }): Promise<ProcessOutput>;
   /**

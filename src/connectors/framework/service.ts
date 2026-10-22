@@ -580,13 +580,19 @@ export class ConnectorService {
   private async bindProcess(plugin: ProcessConnectorPlugin, credentials: Credentials, signal?: AbortSignal): Promise<ConnectorConnection> {
     const client = createConnectorProcess(await this.processTarget(plugin, credentials, signal));
     const { settings } = credentials;
-    const read = { run: client.run, callMcpTool: client.callMcpTool };
+    const read = { run: client.run, callMcpTool: client.callMcpTool, readOutputFile: client.readOutputFile };
+    const write = {
+      run: client.run,
+      callMcpTool: client.callMcpTool,
+      runOnce: client.runOnce,
+      callMcpToolOnce: client.callMcpToolOnce,
+    };
     return {
       verify: () => plugin.verify(read),
       listResources: page => plugin.listResources(read, page),
       checkResource: async input => plugin.checkResource?.(read, input),
       read: (tool, args, repo) => named(plugin.readTools, tool).execute(args, { process: read, repo }),
-      send: (tool, args, repo, marker) => named(plugin.writeTools, tool).send(args, { process: client, repo, marker }),
+      send: (tool, args, repo, marker) => named(plugin.writeTools, tool).send(args, { process: write, repo, marker }),
       reconcile: (tool, args, repo, marker, since) =>
         named(plugin.writeTools, tool).reconcile(args, { process: read, repo, marker, since, settings }),
     };

@@ -1,14 +1,30 @@
 import { spawn } from 'node:child_process';
+import { constants } from 'node:fs';
+import { lstat, open, realpath, unlink } from 'node:fs/promises';
+import { isAbsolute, relative, resolve, sep } from 'node:path';
 import { StringDecoder } from 'node:string_decoder';
 import {
   asRecord,
+  clip,
   ConnectorError,
+  type ConnectorProcess,
   type ConnectorWriteProcess,
   type ProcessOutput,
 } from './contract.js';
 import { CONNECTOR_RESPONSE_BYTES, connectorFailure } from './http.js';
 
 export const PROCESS_TIMEOUT_MS = 30_000;
+/** The largest file readOutputFile reads; a larger one is refused unread (only its first few KiB would be used). */
+export const PROCESS_OUTPUT_FILE_BYTES = 256 * 1024;
+// Some filesystems keep modification times to the whole second, so the start is rounded down to one.
+const MTIME_GRANULARITY_MS = 1000;
+const OUTPUT_FILE = {
+  outside: '程序给出的文件不在这个连接器自己的目录里，没有读取',
+  notFile: '程序给出的不是普通文件，没有读取',
+  stale: '程序给出的文件不是这次运行写出的，没有读取',
+  tooLarge: `程序写出的文件超过 ${PROCESS_OUTPUT_FILE_BYTES / 1024} KiB，没有读取`,
+  missing: '找不到程序写出的文件',
+};
 const STDERR_BYTES = 64 * 1024;
 const MCP_PROTOCOL_VERSION = '2025-06-18';
 const MCP_INITIALIZE_ID = 1;
@@ -193,12 +209,81 @@ export function startProcess(
   return { output, stop };
 }
 
-/** The process client a plugin gets; the target (program, directory, environment) is fixed by the framework. */
-export function createConnectorProcess(target: ProcessTarget): ConnectorWriteProcess {
+function within(root: string, file: string): boolean {
+  const path = relative(root, file);
+  return path !== '' && path !== '..' && !path.startsWith(`..${sep}`) && !isAbsolute(path);
+}
+
+/**
+ * The program's temporary output in `root` (the state directory), read once and deleted. The path comes from the
+ * program's output; it is checked by name and again after resolving links, and the file is opened without following
+ * a link and must still be the file that was checked. Only a file that passed those checks is deleted.
+ */
+async function readOutputFile(root: string, path: string, since: number | undefined): Promise<{ text: string; truncated: boolean }> {
+  const refuse = (message: string) => new ConnectorError('invalid', message);
+  if (!path || path.includes('\0') || path.split(/[\\/]/u).includes('..')) throw refuse(OUTPUT_FILE.outside);
+  const file = resolve(root, path);
+  if (!within(root, file)) throw refuse(OUTPUT_FILE.outside);
+  const info = await lstat(file).catch(() => undefined);
+  if (!info) throw new ConnectorError('unavailable', OUTPUT_FILE.missing);
+  if (!info.isFile()) throw refuse(OUTPUT_FILE.notFile);
+  // A parent directory may itself be a link out of the state directory.
+  const [realRoot, realFile] = await Promise.all([realpath(root), realpath(file)]);
+  if (!within(realRoot, realFile)) throw refuse(OUTPUT_FILE.outside);
+  // A file from before this run (the program's own settings or login, or an earlier output) is not its answer.
+  if (since === undefined || info.mtimeMs < Math.floor(since / MTIME_GRANULARITY_MS) * MTIME_GRANULARITY_MS) {
+    throw refuse(OUTPUT_FILE.stale);
+  }
+  try {
+    if (info.size > PROCESS_OUTPUT_FILE_BYTES) throw refuse(OUTPUT_FILE.tooLarge);
+    // O_NONBLOCK keeps a FIFO swapped in after the check from blocking the open.
+    const handle = await open(file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
+      .catch(() => {
+        throw refuse(OUTPUT_FILE.notFile);
+      });
+    try {
+      const opened = await handle.stat();
+      if (!opened.isFile() || opened.ino !== info.ino || opened.dev !== info.dev) throw refuse(OUTPUT_FILE.notFile);
+      if (opened.size > PROCESS_OUTPUT_FILE_BYTES) throw refuse(OUTPUT_FILE.tooLarge);
+      const bytes = Buffer.alloc(opened.size);
+      const { bytesRead } = await handle.read(bytes, 0, opened.size, 0);
+      const [text, truncated] = clip(new TextDecoder('utf-8').decode(bytes.subarray(0, bytesRead)));
+      return { text, truncated };
+    } finally {
+      await handle.close();
+    }
+  } finally {
+    // The program's temporary output is not kept, read or not; unlink never follows a link at the last step.
+    await unlink(file).catch(() => undefined);
+  }
+}
+
+/**
+ * The process client a plugin gets; the target (program, directory, environment) is fixed by the framework. Its
+ * `cwd` is the connector's state directory, the only place readOutputFile reads from.
+ */
+export function createConnectorProcess(target: ProcessTarget): ConnectorWriteProcess & ConnectorProcess {
+  let lastStart: number | undefined;
+  const started = () => {
+    lastStart = Date.now();
+  };
   return {
-    run: async (args, options) => launch(target, args, { input: options?.stdin, write: false }).output,
-    runOnce: async (args, options) => launch(target, args, { input: options?.stdin, write: true }).output,
-    callMcpTool: async (args, tool, input) => callMcpTool(target, args, tool, input, false),
-    callMcpToolOnce: async (args, tool, input) => callMcpTool(target, args, tool, input, true),
+    run: async (args, options) => {
+      started();
+      return launch(target, args, { input: options?.stdin, write: false }).output;
+    },
+    runOnce: async (args, options) => {
+      started();
+      return launch(target, args, { input: options?.stdin, write: true }).output;
+    },
+    callMcpTool: async (args, tool, input) => {
+      started();
+      return callMcpTool(target, args, tool, input, false);
+    },
+    callMcpToolOnce: async (args, tool, input) => {
+      started();
+      return callMcpTool(target, args, tool, input, true);
+    },
+    readOutputFile: async path => readOutputFile(target.cwd, path, lastStart),
   };
 }

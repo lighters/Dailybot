@@ -18,7 +18,7 @@ resource.kind: 'repository' | 'chat' | 'page' | 'mailbox' | 'account'   // 工�
 | --- | --- | --- | --- |
 | 省略（HTTPS） | `apiBase` + `TokenAuth` 或 `AppCredentialsAuth`，可选 `headers`（固定请求头） | `ConnectorHttp`（`getJson`、只读的 `postJson`）/ `ConnectorWriteHttp`（另有 `sendJson`） | 有 |
 | `'imap'` | `auth`（kind `token`，tokenField 为密码）+ `imap: { hostField, portField, userField }` | `ConnectorImap.command(parts)` | 无 |
-| `'process'` | `auth`（kind `local_process`）+ `process: { command, commandField?, stateEnv }` | `ConnectorProcess.run / callMcpTool`，写入另有 `runOnce / callMcpToolOnce` | 有 |
+| `'process'` | `auth`（kind `local_process`）+ `process: { command, commandField?, stateEnv }` | `ConnectorProcess.run / callMcpTool / readOutputFile`，写入另有 `runOnce / callMcpToolOnce`（没有 `readOutputFile`） | 有 |
 
 工具上下文仍是 `{ <client>, repo }`：`repo` 是 v1 对“已授权资源 id”的叫法，写入确认卡和 `external-action` 记录都以这个名字持久化，所以各种资源都沿用它。工具可用可选字段 `resource` 指定自己引用哪类资源（默认取清单的 `resource.kind`），授权检查读取对应参数（例如 `chat`）。一个插件有多类资源时共用一张授权表，框架要求资源 id 写成 `<kind>:<id>`（例如 `chat:oc_1`、`page:doc_1`）：授权只接受这种形式，工具也只接受自己那一类前缀的 id，所以授权了某个群不能拿来读同 id 的文档。只有一类资源的插件（GitHub、Gitee）仍用原样 id。
 
@@ -51,8 +51,21 @@ resource.kind: 'repository' | 'chat' | 'page' | 'mailbox' | 'account'   // 工�
 - 启动、取消与卸载按连接器排队，一次一个：卸载或宿主关闭遇到正在准备的登录时，先等它启动、再结束它、等它收尾，然后才删状态目录。宿主关闭后不再接受新的登录（503）。
 - 每个连接器同时最多一个会话（并发启动也只成功一个，其余 409）。会话只在内存里：宿主重启后状态读为 `idle`，已保存的安装不受影响；宿主启动时删除上次留下的 `login-qr.png`。宿主被强杀时，独立进程组里的登录程序不会随之退出，可能继续等完它自己的 5 分钟（期间扫码仍可能让它在状态目录里登录成功，下次“验证”或使用时生效）。
 - 重新登录在现用的状态目录里进行：程序可能在用户扫码确认的那一刻就替换了原来的登录，之后再取消也不会恢复旧登录。首次登录失败或取消时，删除本次会话新建的状态目录；目录原本就在（用户在终端登录过）则保留。
-- 二维码：每 `LOGIN_POLL_MS`（500 毫秒）`lstat` 一次 `qrFile`，只读普通文件（不跟随符号链接，`O_NOFOLLOW` 打开）、不超过 `LOGIN_QR_BYTES`（512 KiB）、以 PNG 签名开头且以 IEND 结尾；文件更新时 `qrVersion` 加一。会话结束即丢弃内存中的图并删除文件。框架不读状态目录里的任何其他文件。
+- 二维码：每 `LOGIN_POLL_MS`（500 毫秒）`lstat` 一次 `qrFile`，只读普通文件（不跟随符号链接，`O_NOFOLLOW` 打开）、不超过 `LOGIN_QR_BYTES`（512 KiB）、以 PNG 签名开头且以 IEND 结尾；文件更新时 `qrVersion` 加一。会话结束即丢弃内存中的图并删除文件。登录会话不读状态目录里的任何其他文件（读工具读程序写出的正文文件见下一节）。
 - HTTP（全部只接受本机请求，与安装相同）：`POST /api/connectors/:id/login`（正文同安装表单）、`GET /api/connectors/:id/login`、`DELETE /api/connectors/:id/login`、`GET /api/connectors/:id/login/qr`（`image/png`，`no-store`、`nosniff`、`default-src 'none'`；没有图时 404）。`GET /api/connectors` 只对本机请求返回 `login.stateDir` 与 `login.terminal`（真实状态目录与等价终端命令），局域网设备只看到 `login: {}`。
+
+### 读取程序写出的文件（R2-18，2026-10-23）
+
+有的程序把较长的结果写成本机文件、只在输出里给路径（企微 CLI 的长文档与长邮件正文，返回 `file_path`）。读客户端多一个 `readOutputFile(path)`，实现在 `process.ts`：
+
+- 只给读工具、`listResources`、`checkResource` 与 `reconcile` 拿到的只读客户端；写入的 `send` 拿到的客户端没有它（`ConnectorWriteProcess` 类型上也没有）。路径只能取自程序的输出，工具参数里不能有路径。
+- 只读连接器自己的状态目录（进程的 `cwd`，即 `connector-state/<id>/`，`TMPDIR` 在其下）里的文件：相对路径按状态目录解析；路径里有 `..` 一段就拒绝（即使绕回目录内）；按名字检查一次，解析全部符号链接后（`realpath`，覆盖父目录是链接的情况）再检查一次。
+- 只读普通文件：`lstat` 不是普通文件（符号链接、目录等）就拒绝；以 `O_NOFOLLOW | O_NONBLOCK` 打开，打开后的 `fstat` 必须仍是普通文件、且设备号与 inode 与检查时相同，否则拒绝。
+- 只读这次运行写出的：修改时间不早于这个客户端最近一次启动程序的时间（向下取整到秒，兼容只记到秒的文件系统）；这个客户端还没启动过程序时一律拒绝。这样状态目录里程序自己的登录、配置和上一次的输出都读不到。每次工具调用都新建客户端。
+- 大小不超过 `PROCESS_OUTPUT_FILE_BYTES`（256 KiB），超过时不读；按 UTF-8 解码（非法字节换成替换字符），截到 `CONNECTOR_BODY_CHARACTERS` 并返回 `{ text, truncated }`。
+- 通过了位置、类型与时间检查的文件，读完（或因超过大小而不读）后都删除：它是程序的临时输出，不在状态目录里留存私有正文。没通过这些检查的文件不动。
+- 拒绝是带可读原因的 `ConnectorError`（`invalid`；文件不存在为 `unavailable`），原因不含路径。企微插件把它写进正文位置（“正文较长……但没有读到：原因”），并标记截断，不让整个调用失败。
+- 证据：`tests/connector-process.test.ts`（「reading a file the program wrote」：目录内读取并删除、相对路径与截断、目录外、`..`、符号链接与链接的父目录、目录、超过大小、旧文件与尚未运行）、`tests/connector-wecom.test.ts` 与 `tests/connector-wecom-integration.test.ts`（经宿主读到文件正文、文件被删除）。
 
 ### IMAP（邮件）
 
@@ -119,5 +132,6 @@ resource.kind: 'repository' | 'chat' | 'page' | 'mailbox' | 'account'   // 工�
 
 - `exchange` 是插件代码中唯一能看到密钥的地方；IMAP 密码与 HTTP 令牌插件都看不到。
 - 本机程序的环境隔离只覆盖环境变量与默认目录，不是文件系统沙箱。
+- `readOutputFile` 只读状态目录里这次运行写出的普通文件；检查与打开之间、检查与删除之间存在竞争窗口，打开时用 `O_NOFOLLOW` 与 inode 比对防住换文件，但删除按路径进行，父目录在这期间被换成链接时可能删到目录外的同名文件（只有状态目录里的程序自己能这样做，而它本来就能删这些文件）。
 - `runOnce` 启动后任何异常都记为 `uncertain`，不会被当作“未发送”。
 - `checkResource` 只拿到只读客户端；授权表只存与解析结果完全相同的规范 id，保存时重新检查一次。

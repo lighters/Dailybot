@@ -86,7 +86,7 @@ export function cliArgs(method: readonly string[], body?: Record<string, unknown
 }
 
 export async function readCli(
-  program: ConnectorProcess,
+  program: Pick<ConnectorProcess, 'run'>,
   method: readonly string[],
   body?: Record<string, unknown>
 ): Promise<Record<string, unknown>> {
@@ -94,7 +94,7 @@ export async function readCli(
 }
 
 /** The sessions the bot may currently send to (recent ones only, newest first). */
-export async function recentSessions(program: ConnectorProcess): Promise<Record<string, unknown>[]> {
+export async function recentSessions(program: Pick<ConnectorProcess, 'run'>): Promise<Record<string, unknown>[]> {
   return asArray((await readCli(program, ['message', 'aibot', 'sessions', 'list'])).sessions).map(asRecord);
 }
 

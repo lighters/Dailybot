@@ -1,7 +1,7 @@
 // A stand-in for a connector's local program (WeCom CLI, dayuan-lite); the first argument picks its behaviour.
 import { spawn } from 'node:child_process';
-import { existsSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createInterface } from 'node:readline';
 import { fakeQrPng, writeFakeQr } from './fake-qr.mjs';
@@ -105,6 +105,12 @@ if (mode === 'env') {
   mcp();
 } else if (mode === 'login') {
   login(rest[0]);
+} else if (mode === 'write') {
+  // Saves `text` repeated `times` to `file`, like wecom-cli saving a long body, and prints where.
+  const [file, text, times] = rest;
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, text.repeat(Number(times ?? 1)));
+  process.stdout.write(JSON.stringify({ file_path: file }));
 } else if (mode === 'authorized') {
   process.stdout.write(existsSync(join(process.env.HOME ?? '', 'authorized')) ? 'yes' : 'no');
 }
