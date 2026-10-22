@@ -65,6 +65,17 @@ function isQueryPath(manifest: ConnectorManifest, path: string): boolean {
   });
 }
 
+async function bodyKind(
+  errorKind: NonNullable<ConnectorManifest['errorKind']>,
+  response: Response
+): Promise<ConnectorErrorKind | undefined> {
+  try {
+    return errorKind(response.status, await readJson(response));
+  } catch {
+    return undefined;
+  }
+}
+
 async function readJson(response: Response): Promise<unknown> {
   const declared = Number(response.headers.get('content-length') ?? '0');
   if (declared > CONNECTOR_RESPONSE_BYTES) throw connectorFailure('unavailable');
@@ -127,7 +138,7 @@ export function createConnectorHttp(
         throw connectorFailure('uncertain');
       }
     }
-    const kind = STATUS_KINDS[response.status];
+    const kind = (manifest.errorKind && await bodyKind(manifest.errorKind, response)) ?? STATUS_KINDS[response.status];
     if (kind) throw connectorFailure(kind);
     if (write && response.status >= 500) throw connectorFailure('uncertain');
     throw connectorFailure('unavailable');
@@ -139,7 +150,7 @@ export function createConnectorHttp(
       if (!isQueryPath(manifest, path)) throw new ConnectorError('invalid', '连接器请求的路径无效');
       return request('POST', path, {}, JSON.stringify(body), false);
     },
-    sendJson: (method, path, body) => request(method, path, {}, JSON.stringify(body)),
+    sendJson: (method, path, body, query = {}) => request(method, path, query, JSON.stringify(body)),
   };
 }
 
@@ -164,6 +175,7 @@ export function createRefreshingHttp(
   return {
     getJson: (path, query) => read(http => http.getJson(path, query)),
     postJson: (path, body) => read(http => http.postJson(path, body)),
-    sendJson: async (method, path, body) => createConnectorHttp(manifest, await token(false), fetcher).sendJson(method, path, body),
+    sendJson: async (method, path, body, query) =>
+      createConnectorHttp(manifest, await token(false), fetcher).sendJson(method, path, body, query),
   };
 }
