@@ -55,8 +55,10 @@ describe('imap plugin · encodings', () => {
 
   it('reads an unlabelled UTF-8 body cut inside a character as UTF-8, not GB18030', () => {
     const cut = Buffer.from('会议纪要：周四', 'utf8').subarray(0, -1);
-    expect(decodeBody(cut, '8bit', undefined)).toBe('会议纪要：周');
-    expect(decodeBody(Buffer.from('c4e3bac3', 'hex'), '8bit', undefined)).toBe('你好');
+    expect(decodeBody(cut, '8bit', undefined, true)).toBe('会议纪要：周');
+    expect(decodeBody(Buffer.from('c4e3bac3', 'hex'), '8bit', undefined, true)).toBe('你好');
+    // Complete bytes stay strict: a GB18030 tail that looks like partial UTF-8 is still read as GB18030.
+    expect(decodeBody(Buffer.from('e4b8', 'hex'), '8bit', undefined)).toBe('涓');
   });
 
   it('turns HTML into text without scripts or styles', () => {
