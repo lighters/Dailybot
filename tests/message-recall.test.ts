@@ -146,6 +146,7 @@ describe('recalling a sent message', () => {
     finish(first, '周报已写好');
     tasks.recall(botId, userMessage(first.taskId).id);
     const workspace = new WorkspaceService(store, tasks, bots);
+    workspace.close();
     expect(() => workspace.createRoutine(botId, {
       name: '周报', prompt: '再写一版', requestId: 'routine-1',
       schedule: { kind: 'calendar', timeZone: 'Asia/Shanghai', weekdays: [5], times: ['16:00'] },
