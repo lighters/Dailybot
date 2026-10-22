@@ -509,3 +509,8 @@ outputs/group-chat-20261022/*
 !outputs/deepseek-search-20261022/
 outputs/deepseek-search-20261022/*
 !outputs/deepseek-search-20261022/*.png
+!outputs/feishu-connector-20261022/
+outputs/feishu-connector-20261022/*
+!outputs/feishu-connector-20261022/feishu-connect-1280.png
+!outputs/feishu-connector-20261022/feishu-connect-375.png
+!outputs/feishu-connector-20261022/feishu-connect-e2e.json

@@ -1,0 +1,308 @@
+import { describe, expect, it } from 'vitest';
+import {
+  CONNECTOR_BODY_CHARACTERS,
+  ConnectorError,
+  resourceFits,
+  type ConnectorReadTool,
+} from '../src/connectors/framework/contract.js';
+import { createConnectorHttp, type ConnectorFetch } from '../src/connectors/framework/http.js';
+import { feishuPlugin } from '../src/connectors/plugins/feishu/index.js';
+
+const TOKEN = 't-test';
+const CHAT = 'chat:oc_a0553eda9014c201e6969b478895c230';
+const DOC_ID = 'doxcnAJ9VRRJqVMYZ1MyKnavXWe';
+const PAGE = `page:${DOC_ID}`;
+
+interface Seen {
+  method: string;
+  url: URL;
+  headers: Headers;
+  body: Record<string, unknown> | undefined;
+}
+type Route = (request: Seen) => unknown;
+
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json; charset=utf-8' } });
+const ok = (data: unknown) => ({ code: 0, msg: 'success', data });
+
+/** A fake Feishu open platform: routes on "METHOD /path" (without /open-apis) and records every request. */
+function feishu(routes: Record<string, Route>, token: string | null = TOKEN) {
+  const seen: Seen[] = [];
+  const fetch: ConnectorFetch = async (input, init) => {
+    const url = new URL(input);
+    const method = init?.method ?? 'GET';
+    const text = typeof init?.body === 'string' ? init.body : undefined;
+    const body = text === undefined ? undefined : (JSON.parse(text) as Record<string, unknown>);
+    const request: Seen = { method, url, headers: new Headers(init?.headers), body };
+    seen.push(request);
+    const route = routes[`${method} ${url.pathname.replace(/^\/open-apis/u, '')}`];
+    if (route === undefined) return json({ code: 1254000, msg: 'not found' }, 404);
+    return json(route(request));
+  };
+  return { http: createConnectorHttp(feishuPlugin.manifest, token ?? undefined, fetch), seen };
+}
+
+function readTool(name: string): ConnectorReadTool {
+  const tool = feishuPlugin.readTools.find(candidate => candidate.name === name);
+  if (!tool) throw new Error(`missing tool ${name}`);
+  return tool;
+}
+
+async function failure(promise: Promise<unknown>): Promise<ConnectorError> {
+  try {
+    await promise;
+  } catch (error) {
+    if (error instanceof ConnectorError) return error;
+    throw error;
+  }
+  throw new Error('expected a ConnectorError');
+}
+
+function chats(from: number, count: number) {
+  return Array.from({ length: count }, (_, index) => ({ chat_id: `oc_${from + index}`, name: `群 ${from + index}` }));
+}
+
+const message = (id: string, createTime: string, msgType: string, content: unknown, extra: Record<string, unknown> = {}) => ({
+  message_id: id,
+  msg_type: msgType,
+  create_time: createTime,
+  deleted: false,
+  sender: { id: 'ou_1', id_type: 'open_id', sender_type: 'user' },
+  body: { content: JSON.stringify(content) },
+  ...extra,
+});
+
+describe('feishu connector plugin', () => {
+  it('declares app credentials with the secret as the only sensitive field and chat/page tools', () => {
+    const { manifest } = feishuPlugin;
+    expect(manifest.id).toBe('feishu');
+    expect(manifest.apiBase).toBe('https://open.feishu.cn/open-apis');
+    expect(manifest.auth.kind).toBe('app_credentials');
+    expect(manifest.auth.tokenField).toBe('app_secret');
+    expect(manifest.auth.placement).toEqual({ kind: 'header', name: 'Authorization', prefix: 'Bearer ' });
+    expect(manifest.auth.fields.filter(field => field.sensitive).map(field => field.key)).toEqual(['app_secret']);
+    expect(manifest.auth.fields.map(field => field.key)).toEqual(['app_id', 'app_secret']);
+    expect(manifest.auth.scopesHint).toContain('im:message.group_msg');
+    expect(feishuPlugin.writeTools).toEqual([]);
+    expect(readTool('feishu_get_chat').resource).toBe('chat');
+    expect(readTool('feishu_read_messages').resource).toBe('chat');
+    expect(readTool('feishu_read_doc').resource).toBe('page');
+    expect(readTool('feishu_read_messages').parameters).toHaveProperty('properties.chat');
+    expect(readTool('feishu_read_doc').parameters).toHaveProperty('properties.page');
+  });
+
+  it('a granted chat id cannot be used to read a document with the same tool kind', () => {
+    expect(resourceFits(feishuPlugin, readTool('feishu_read_doc'), CHAT)).toBe(false);
+    expect(resourceFits(feishuPlugin, readTool('feishu_read_messages'), PAGE)).toBe(false);
+    expect(resourceFits(feishuPlugin, readTool('feishu_read_doc'), PAGE)).toBe(true);
+  });
+
+  it('exchanges the app id and secret for a tenant token without any credential attached', async () => {
+    const { http, seen } = feishu(
+      {
+        'POST /auth/v3/tenant_access_token/internal': () => ({ code: 0, msg: 'ok', tenant_access_token: 't-new', expire: 7200 }),
+      },
+      null
+    );
+    if (feishuPlugin.manifest.auth.kind !== 'app_credentials') throw new Error('expected app credentials');
+    const exchanged = await feishuPlugin.manifest.auth.exchange({ app_id: 'cli_1', app_secret: 's3cret' }, http);
+    expect(exchanged).toEqual({ token: 't-new', expiresInSeconds: 7200 });
+    expect(seen[0].body).toEqual({ app_id: 'cli_1', app_secret: 's3cret' });
+    expect(seen[0].headers.get('authorization')).toBeNull();
+  });
+
+  it('a refused app id or secret asks for re-entry without echoing the secret', async () => {
+    const { http } = feishu(
+      { 'POST /auth/v3/tenant_access_token/internal': () => ({ code: 10014, msg: 'app secret invalid: s3cret' }) },
+      null
+    );
+    if (feishuPlugin.manifest.auth.kind !== 'app_credentials') throw new Error('expected app credentials');
+    const error = await failure(feishuPlugin.manifest.auth.exchange({ app_id: 'cli_1', app_secret: 's3cret' }, http));
+    expect(error.kind).toBe('needs_reauth');
+    expect(error.message).not.toContain('s3cret');
+  });
+
+  it('verifies through the bot info and names the account after the app', async () => {
+    const { http, seen } = feishu({
+      'GET /bot/v3/info': () => ({
+        code: 0,
+        msg: 'ok',
+        bot: { app_name: '周报助手', open_id: 'ou_bot', avatar_url: 'https://example.feishu.cn/a.png', activate_status: 2 },
+      }),
+    });
+    expect(await feishuPlugin.verify(http)).toEqual({
+      login: 'ou_bot',
+      name: '周报助手',
+      avatarUrl: 'https://example.feishu.cn/a.png',
+    });
+    expect(seen[0].headers.get('authorization')).toBe(`Bearer ${TOKEN}`);
+  });
+
+  it('refuses a bot that is disabled in the tenant', async () => {
+    const { http } = feishu({ 'GET /bot/v3/info': () => ({ code: 0, bot: { app_name: 'x', open_id: 'ou_bot', activate_status: 1 } }) });
+    expect((await failure(feishuPlugin.verify(http))).kind).toBe('forbidden');
+  });
+
+  it('maps a non-zero code in a 200 reply: an invalid token asks for re-entry, a missing scope is forbidden', async () => {
+    const expired = feishu({ 'GET /bot/v3/info': () => ({ code: 99991663, msg: 'Invalid access token' }) });
+    expect((await failure(feishuPlugin.verify(expired.http))).kind).toBe('needs_reauth');
+    const scope = feishu({ 'GET /im/v1/chats/oc_1': () => ({ code: 99991672, msg: 'Access denied' }) });
+    const error = await failure(readTool('feishu_get_chat').execute({ chat: 'chat:oc_1' }, { http: scope.http, repo: 'chat:oc_1' }));
+    expect(error.kind).toBe('forbidden');
+    const notIn = feishu({ 'GET /im/v1/messages': () => ({ code: 230002, msg: 'Bot is not in the chat' }) });
+    const read = readTool('feishu_read_messages').execute({ chat: 'chat:oc_1' }, { http: notIn.http, repo: 'chat:oc_1' });
+    const notInError = await failure(read);
+    expect(notInError.kind).toBe('forbidden');
+    expect(notInError.message).toContain('机器人不在这个群里');
+  });
+
+  it('lists the documents in the app space and the first page of chats on page 1, with prefixed ids', async () => {
+    const { http, seen } = feishu({
+      'GET /im/v1/chats': () => ok({ items: chats(1, 2), has_more: true, page_token: 'p2' }),
+      'GET /drive/v1/files': () =>
+        ok({
+          files: [
+            { token: DOC_ID, name: '周报', type: 'docx', url: `https://example.feishu.cn/docx/${DOC_ID}` },
+            { token: 'fldcn1', name: '文件夹', type: 'folder', url: 'https://example.feishu.cn/drive/folder/fldcn1' },
+          ],
+          has_more: false,
+        }),
+    });
+    const first = await feishuPlugin.listResources(http, 1);
+    expect(first.hasMore).toBe(true);
+    expect(first.items).toEqual([
+      { id: PAGE, name: '文档 · 周报', private: true, url: `https://example.feishu.cn/docx/${DOC_ID}` },
+      { id: 'chat:oc_1', name: '群 · 群 1', private: true, url: '' },
+      { id: 'chat:oc_2', name: '群 · 群 2', private: true, url: '' },
+    ]);
+    const chatQuery = seen.find(request => request.url.pathname.endsWith('/im/v1/chats'))?.url.searchParams;
+    expect(chatQuery?.get('sort_type')).toBe('ByCreateTimeAsc');
+    expect(chatQuery?.get('page_token')).toBeNull();
+  });
+
+  it('later pages walk the chat cursor from the start and end when has_more is false', async () => {
+    const { http, seen } = feishu({
+      'GET /im/v1/chats': request => {
+        const token = request.url.searchParams.get('page_token');
+        if (!token) return ok({ items: chats(1, 2), has_more: true, page_token: 'p2' });
+        if (token === 'p2') return ok({ items: chats(3, 2), has_more: true, page_token: 'p3' });
+        return ok({ items: chats(5, 1), has_more: false });
+      },
+    });
+    const third = await feishuPlugin.listResources(http, 3);
+    expect(third).toEqual({ items: [{ id: 'chat:oc_5', name: '群 · 群 5', private: true, url: '' }], hasMore: false });
+    expect(seen.map(request => request.url.searchParams.get('page_token'))).toEqual([null, 'p2', 'p3']);
+    expect(seen.some(request => request.url.pathname.endsWith('/drive/v1/files'))).toBe(false);
+    expect(await feishuPlugin.listResources(http, 4)).toEqual({ items: [], hasMore: false });
+  });
+
+  it('still lists chats when the app has no drive scope', async () => {
+    const { http } = feishu({
+      'GET /im/v1/chats': () => ok({ items: chats(1, 1), has_more: false }),
+      'GET /drive/v1/files': () => ({ code: 99991672, msg: 'Access denied' }),
+    });
+    const first = await feishuPlugin.listResources(http, 1);
+    expect(first.items.map(item => item.id)).toEqual(['chat:oc_1']);
+  });
+
+  it('gets a granted chat without its member ids', async () => {
+    const { http, seen } = feishu({
+      'GET /im/v1/chats/oc_1': () =>
+        ok({ name: '周会群', description: '每周一例会', user_count: '12', external: false, chat_status: 'normal', owner_id: 'ou_x' }),
+    });
+    const result = await readTool('feishu_get_chat').execute({ chat: 'chat:oc_1' }, { http, repo: 'chat:oc_1' });
+    expect(result).toEqual({
+      items: [{ chat: 'chat:oc_1', name: '周会群', description: '每周一例会', memberCount: 12, external: false, status: 'normal' }],
+      urls: [],
+      truncated: false,
+    });
+    expect(seen[0].url.pathname).toBe('/open-apis/im/v1/chats/oc_1');
+  });
+
+  it('rejects a malformed chat id before any request', async () => {
+    const { http, seen } = feishu({});
+    const error = await failure(readTool('feishu_get_chat').execute({ chat: 'chat:../x' }, { http, repo: 'chat:../x' }));
+    expect(error.kind).toBe('invalid');
+    expect(seen).toHaveLength(0);
+  });
+
+  it('reads the newest messages in reading order, with text from text and rich-text messages', async () => {
+    const newestFirst = [
+      message('om_4', '1761100000000', 'image', { image_key: 'img_1' }),
+      message('om_3', '1761099000000', 'post', {
+        title: '纪要',
+        content: [[{ tag: 'text', text: '第一行' }, { tag: 'a', text: '链接', href: 'https://x.test' }], [{ tag: 'at', user_name: '张敏' }]],
+      }),
+      message('om_2', '1761098000000', 'text', { text: '大家好' }, { sender: { id: 'cli_1', id_type: 'app_id', sender_type: 'app' } }),
+      message('om_1', '1761097000000', 'text', { text: '早' }),
+    ];
+    const { http, seen } = feishu({ 'GET /im/v1/messages': () => ok({ items: newestFirst, has_more: true, page_token: 'n' }) });
+    const result = await readTool('feishu_read_messages').execute(
+      { chat: 'chat:oc_1', since: '2026-10-20T00:00:00Z', limit: 3 },
+      { http, repo: 'chat:oc_1' }
+    );
+    const query = Object.fromEntries(seen[0].url.searchParams);
+    expect(query).toMatchObject({
+      container_id_type: 'chat',
+      container_id: 'oc_1',
+      sort_type: 'ByCreateTimeDesc',
+      page_size: '4',
+      start_time: String(Date.parse('2026-10-20T00:00:00Z') / 1000),
+    });
+    expect(result.truncated).toBe(true);
+    expect(result.items).toEqual([
+      { id: 'om_2', time: new Date(1761098000000).toISOString(), sender: 'app', type: 'text', text: '大家好' },
+      { id: 'om_3', time: new Date(1761099000000).toISOString(), sender: 'user', type: 'post', text: '纪要\n第一行链接\n@张敏' },
+      { id: 'om_4', time: new Date(1761100000000).toISOString(), sender: 'user', type: 'image', text: '[image]' },
+    ]);
+  });
+
+  it('marks recalled messages and clips long text', async () => {
+    const long = '长'.repeat(CONNECTOR_BODY_CHARACTERS + 5);
+    const { http } = feishu({
+      'GET /im/v1/messages': () =>
+        ok({
+          items: [
+            message('om_2', '1761098000000', 'text', { text: long }),
+            message('om_1', '1761097000000', 'text', { text: 'This message was recalled' }, { deleted: true }),
+          ],
+          has_more: false,
+        }),
+    });
+    const result = await readTool('feishu_read_messages').execute({ chat: 'chat:oc_1' }, { http, repo: 'chat:oc_1' });
+    const [recalled, clipped] = result.items as { text: string }[];
+    expect(recalled.text).toBe('[已撤回]');
+    expect(Array.from(clipped.text)).toHaveLength(CONNECTOR_BODY_CHARACTERS + 1);
+    expect(result.truncated).toBe(true);
+  });
+
+  it('rejects an unreadable since time before any request', async () => {
+    const { http, seen } = feishu({});
+    const read = readTool('feishu_read_messages').execute({ chat: 'chat:oc_1', since: '昨天' }, { http, repo: 'chat:oc_1' });
+    expect((await failure(read)).kind).toBe('invalid');
+    expect(seen).toHaveLength(0);
+  });
+
+  it('reads a granted document title and its plain text, clipped', async () => {
+    const long = '字'.repeat(CONNECTOR_BODY_CHARACTERS + 1);
+    const { http, seen } = feishu({
+      [`GET /docx/v1/documents/${DOC_ID}`]: () => ok({ document: { document_id: DOC_ID, revision_id: 7, title: '周报' } }),
+      [`GET /docx/v1/documents/${DOC_ID}/raw_content`]: () => ok({ content: long }),
+    });
+    const result = await readTool('feishu_read_doc').execute({ page: PAGE }, { http, repo: PAGE });
+    const [doc] = result.items as { page: string; title: string; revision: number; text: string }[];
+    expect(doc.page).toBe(PAGE);
+    expect(doc.title).toBe('周报');
+    expect(doc.revision).toBe(7);
+    expect(Array.from(doc.text)).toHaveLength(CONNECTOR_BODY_CHARACTERS + 1);
+    expect(result.truncated).toBe(true);
+    expect(seen[1].url.searchParams.get('lang')).toBe('0');
+  });
+
+  it('rejects a document id that is not a 27-character docx id', async () => {
+    const { http, seen } = feishu({});
+    const error = await failure(readTool('feishu_read_doc').execute({ page: 'page:abc' }, { http, repo: 'page:abc' }));
+    expect(error.kind).toBe('invalid');
+    expect(seen).toHaveLength(0);
+  });
+});
