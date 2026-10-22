@@ -16,7 +16,7 @@ export function ResultReview({ result, onClose, onRevise }: Props) {
   const [before, setBefore] = useState<{ id: string; response: string }>();
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
-  const dialog = useModal();
+  const dialog = useModal(onClose);
   // useModal gives focus back to the opener on close.
   useEffect(() => {
     dialog.current?.focus();
@@ -59,7 +59,6 @@ export function ResultReview({ result, onClose, onRevise }: Props) {
         tabIndex={-1}
         ref={dialog}
         onKeyDown={event => {
-          if (event.key === 'Escape') { event.stopPropagation(); onClose(); }
           if (event.key !== 'Tab') return;
           const items = [...(dialog.current?.querySelectorAll<HTMLElement>(
             'button:not(:disabled),select:not(:disabled),a[href],summary,[tabindex="0"]',

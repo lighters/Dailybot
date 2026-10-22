@@ -1,11 +1,15 @@
 import { useEffect, useRef, type RefObject } from 'react';
 import { focusBack, menuOpeners } from './modal';
 
-const ITEMS = '[role="menuitem"]';
-// Arrow keys move between a menu's items, wrapping at the ends; Home and End jump to the ends.
+// Radio and checkbox items (the emoji picker) are items too.
+const ITEMS = '[role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"]';
+// Arrow keys move between a menu's items, wrapping at the ends (left and right too, for a row of emoji); Home and
+// End jump to the ends.
 const STEPS: Record<string, (at: number, count: number) => number> = {
   ArrowDown: at => at + 1,
   ArrowUp: at => at - 1,
+  ArrowRight: at => at + 1,
+  ArrowLeft: at => at - 1,
   Home: () => 0,
   End: (_at, count) => count - 1,
 };
@@ -35,15 +39,18 @@ export function useDismiss(
     const button = from.current ?? box.querySelector<HTMLElement>('[aria-haspopup]');
     const menu = box.matches('[role="menu"]') ? box : box.querySelector('[role="menu"]');
     if (menu && button) menuOpeners.set(menu, button);
-    box.querySelector<HTMLElement>(ITEMS)?.focus();
+    // Items that can take focus now: not in a closed (hidden) menu, not disabled (已存入资料, or while busy).
+    const items = () => Array.from(box.querySelectorAll<HTMLElement>(ITEMS))
+      .filter(item => !item.closest('[hidden]') && !item.matches(':disabled, [aria-disabled="true"]'));
+    items()[0]?.focus();
     const keys = (event: KeyboardEvent) => {
       const step = STEPS[event.key];
-      const items = Array.from(box.querySelectorAll<HTMLElement>(ITEMS)).filter(item => !item.closest('[hidden]'));
+      const list = items();
       // Only from an item: a field inside the popover keeps its own arrow keys.
-      const at = items.indexOf(document.activeElement as HTMLElement);
+      const at = list.indexOf(document.activeElement as HTMLElement);
       if (!step || at < 0) return;
       event.preventDefault();
-      items[(step(at, items.length) + items.length) % items.length]?.focus();
+      list[(step(at, list.length) + list.length) % list.length]?.focus();
     };
     const outside = (event: MouseEvent) => {
       if (!box.contains(event.target as Node)) close.current();
@@ -62,9 +69,10 @@ export function useDismiss(
       box.removeEventListener('keydown', keys);
       document.removeEventListener('mousedown', outside);
       document.removeEventListener('keydown', escape);
-      // A chosen item leaves with the menu and focus falls to the page; hand it back. Focus the user moved
-      // elsewhere, or that a dialog took for itself, is left where it is.
-      if (!document.activeElement || document.activeElement === document.body) focusBack(button);
+      // A chosen item leaves with the menu (or is hidden with it) and focus falls to the page; hand it back. Focus
+      // the user moved elsewhere, or that a dialog took for itself, is left where it is.
+      const active = document.activeElement;
+      if (!active || active === document.body || (menu?.contains(active) ?? false)) focusBack(button);
     };
   }, [root, open]);
 }

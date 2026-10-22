@@ -1,4 +1,4 @@
-import { useEffect, type ReactElement } from 'react';
+import type { ReactElement } from 'react';
 import { ComputerSettings } from './ComputerSettings';
 import { GeneralSettings } from './GeneralSettings';
 import { Icon, type IconName } from './icons';
@@ -27,14 +27,7 @@ type SettingsDialogProps = { section: SettingsSectionId; onSection: (id: Setting
 
 export function SettingsDialog({ section, onSection, onClose }: SettingsDialogProps) {
   const current = SETTINGS_SECTIONS.find(item => item.id === section) ?? SETTINGS_SECTIONS[0];
-  const modal = useModal();
-  useEffect(() => {
-    const escape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', escape);
-    return () => window.removeEventListener('keydown', escape);
-  }, [onClose]);
+  const modal = useModal(onClose);
   return (
     <div className="modal-backdrop settings-backdrop">
       <section ref={modal} className="settings-dialog" role="dialog" aria-modal="true" aria-labelledby="settings-section-title">
