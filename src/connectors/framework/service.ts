@@ -6,6 +6,7 @@ import type { FileCredentials } from '../../models/credentials.js';
 import type { ProductStore } from '../../storage/product-store.js';
 import {
   ConnectorError,
+  RESOURCE_INPUT_CHARACTERS,
   resourceKinds,
   type AppCredentialsAuth,
   type ConnectorAccount,
@@ -39,6 +40,23 @@ const MAX_PORT = 65_535;
 const HOST = /^[A-Za-z0-9.:-]+$/u;
 const DEFAULT_PATH = '/usr/bin:/bin:/usr/sbin:/sbin';
 const NO_WRITE_TOOL = '这个连接器没有该写入操作';
+const STALE_GRANT = '授权已在别处修改，请刷新后再改';
+
+const sameSet = (a: readonly string[], b: readonly string[]) => {
+  const left = new Set(a);
+  const right = new Set(b);
+  return left.size === right.size && [...left].every(item => right.has(item));
+};
+
+export interface ConnectorGrantView {
+  connectorId: string;
+  name: string;
+  resourceLabel: string;
+  /** False for a read-only connector (no write tools): the pages then say 可读取 rather than 可读写. */
+  writable: boolean;
+  status: 'connected' | 'needs_reauth';
+  resources: string[];
+}
 
 interface ConnectorInstall {
   connectorId: string;
@@ -66,6 +84,10 @@ export interface ConnectorCatalogEntry {
   tokenUrl: string;
   scopesHint: string;
   resourceLabel: string;
+  writable: boolean;
+  /** Whether typed or pasted input can be checked and added (checkResource). */
+  pastable: boolean;
+  pasteHint?: string;
   install?: Pick<ConnectorInstall, 'account' | 'status' | 'installedAt'>;
   /** A local program with a QR login Settings can run. */
   login?: {
@@ -106,12 +128,20 @@ interface Credentials {
 export interface ConnectorConnection {
   verify(): Promise<ConnectorAccount>;
   listResources(page: number): Promise<{ items: ConnectorResource[]; hasMore: boolean }>;
+  /** undefined when the plugin has no checkResource, or the input is not a resource it can open. */
+  checkResource(input: string): Promise<ConnectorResource | undefined>;
   read(tool: string, args: unknown, repo: string): Promise<ConnectorToolResult>;
   send(tool: string, args: unknown, repo: string, marker: string): Promise<ConnectorReceipt>;
   reconcile(tool: string, args: unknown, repo: string, marker: string, since: string): Promise<ConnectorReceipt | 'absent' | undefined>;
 }
 
 const grantId = (botId: string, connectorId: string) => `${botId}:${connectorId}`;
+
+/** Several kinds share one grant list, so each id must say which kind it is (see resourceFits). */
+function qualified(plugin: AnyConnectorPlugin, id: string): boolean {
+  const kinds = resourceKinds(plugin);
+  return kinds.length === 1 || kinds.some(kind => id.startsWith(`${kind}:`));
+}
 
 function named<T extends { name: string }>(tools: readonly T[], name: string): T {
   const tool = tools.find(t => t.name === name);
@@ -159,6 +189,8 @@ export class ConnectorService {
   /** At most one QR login per connector, kept only in memory: a host restart ends it (the program dies with it). */
   private logins = new Map<string, LoginSession>();
   private startingLogins = new Set<string>();
+  /** Connectors with a grant save still checking, so repeated saves cannot pile up requests to the service. */
+  private checking = new Set<string>();
   private now: () => number;
 
   constructor(
@@ -186,8 +218,9 @@ export class ConnectorService {
   /** `local` adds what only this computer's own Settings may see: local paths. */
   catalog(local = false): ConnectorCatalogEntry[] {
     return [...this.plugins.values()].map(plugin => {
-      const { manifest } = plugin;
+      const { manifest, writeTools, checkResource } = plugin;
       const install = this.installed(manifest.id);
+      const pasteHint = manifest.resource.pasteHint;
       const login = plugin.transport === 'process' && plugin.manifest.process.login
         ? { login: local && this.options.stateDir ? this.loginPaths(plugin) : {} }
         : {};
@@ -200,6 +233,9 @@ export class ConnectorService {
         tokenUrl: manifest.auth.tokenUrl,
         scopesHint: manifest.auth.scopesHint,
         resourceLabel: manifest.resource.label,
+        writable: writeTools.length > 0,
+        pastable: checkResource !== undefined,
+        ...(pasteHint ? { pasteHint } : {}),
         ...(install ? { install: { account: install.account, status: install.status, installedAt: install.installedAt } } : {}),
       };
     });
@@ -428,6 +464,7 @@ export class ConnectorService {
     return {
       verify: () => plugin.verify(read),
       listResources: page => plugin.listResources(read, page),
+      checkResource: async input => plugin.checkResource?.(read, input),
       read: (tool, args, repo) => named(plugin.readTools, tool).execute(args, { http: read, repo }),
       send: (tool, args, repo, marker) => named(plugin.writeTools, tool).send(args, { http, repo, marker }),
       reconcile: (tool, args, repo, marker, since) =>
@@ -453,6 +490,7 @@ export class ConnectorService {
         login: `${target.user} · ${target.host}`,
       }),
       listResources: page => withImapSession(target, imap => plugin.listResources(imap, page)),
+      checkResource: input => withImapSession(target, async imap => plugin.checkResource?.(imap, input)),
       read: (tool, args, repo) => withImapSession(target, imap => named(plugin.readTools, tool).execute(args, { imap, repo })),
       send: noWrite,
       reconcile: noWrite,
@@ -490,6 +528,7 @@ export class ConnectorService {
     return {
       verify: () => plugin.verify(read),
       listResources: page => plugin.listResources(read, page),
+      checkResource: async input => plugin.checkResource?.(read, input),
       read: (tool, args, repo) => named(plugin.readTools, tool).execute(args, { process: read, repo }),
       send: (tool, args, repo, marker) => named(plugin.writeTools, tool).send(args, { process: client, repo, marker }),
       reconcile: (tool, args, repo, marker, since) =>
@@ -545,29 +584,104 @@ export class ConnectorService {
     return this.store.get<ConnectorGrant>(CONNECTOR_GRANT, grantId(botId, id))?.resources ?? [];
   }
 
-  /** Only resources the connection can actually see may be granted; an empty list revokes access. */
-  async setGrant(botId: string, id: string, resources: readonly string[]): Promise<string[]> {
+  /** Settings → 权限: what this Bot is granted right now, with names to show; empty and uninstalled grants are left out. */
+  grantsFor(botId: string): ConnectorGrantView[] {
+    return this.store.listWhere<ConnectorGrant>(CONNECTOR_GRANT, { botId }).flatMap(grant => {
+      const plugin = this.plugins.get(grant.connectorId);
+      const install = this.installed(grant.connectorId);
+      if (!plugin || !install || !grant.resources.length) return [];
+      const { name, resource } = plugin.manifest;
+      const writable = plugin.writeTools.length > 0;
+      return [{
+        connectorId: grant.connectorId, name, resourceLabel: resource.label, writable, status: install.status, resources: grant.resources,
+      }];
+    });
+  }
+
+  /** A pasted link or id, resolved to a resource the connection can open now; the picker then grants its id. */
+  async checkResource(id: string, input: string): Promise<ConnectorResource> {
+    const plugin = this.plugin(id);
+    const text = input.trim();
+    if (!text) throw new AppError('请粘贴链接或 ID');
+    if (text.length > RESOURCE_INPUT_CHARACTERS) throw new AppError(`链接或 ID 超过 ${RESOURCE_INPUT_CHARACTERS} 字`);
+    const { name, resource: kind } = plugin.manifest;
+    if (!plugin.checkResource) throw new AppError(`${name}的${kind.label}只能从列表里选择`, 409);
+    const connection = await this.connection(id).catch(toAppError);
+    const resource = await connection.checkResource(text).catch(error => this.fail(id, error));
+    // The pasted text may hold a share token or other query values, so the refusal does not repeat it.
+    if (!resource || !qualified(plugin, resource.id)) {
+      throw new AppError(`访问不到这个${kind.label}：链接或 ID 不对，或这个连接没有权限`);
+    }
+    return resource;
+  }
+
+  /** The ids the plugin's check does not resolve to exactly themselves; only an expired login stops the whole save. */
+  private async unopened(
+    plugin: AnyConnectorPlugin,
+    connection: ConnectorConnection,
+    ids: readonly string[]
+  ): Promise<string[]> {
+    const refused: string[] = [];
+    for (const resource of ids) {
+      const found = await connection.checkResource(resource).catch(error => {
+        if (error instanceof ConnectorError && error.kind !== 'needs_reauth') return undefined;
+        return this.fail(plugin.manifest.id, error);
+      });
+      if (found?.id !== resource || !qualified(plugin, found.id)) refused.push(resource);
+    }
+    return refused;
+  }
+
+  /**
+   * Only resources the connection can actually see may be granted; an empty list revokes access. An id the list
+   * does not show is granted only when the plugin's check resolves it to exactly that id; ids this Bot already has
+   * are not checked again, so narrowing a grant works while the service is down or the token has lapsed.
+   * `expected`, when given, is the grant the caller last saw: a different current grant is refused rather than lost.
+   */
+  async setGrant(botId: string, id: string, resources: readonly string[], expected?: readonly string[]): Promise<string[]> {
     const plugin = this.plugin(id);
     const wanted = [...new Set(resources)];
+    const before = new Set(this.grant(botId, id));
     if (wanted.length > MAX_GRANTED_RESOURCES) throw new AppError(`最多选择 ${MAX_GRANTED_RESOURCES} 个${plugin.manifest.resource.label}`);
-    const kinds = resourceKinds(plugin);
-    // Several kinds share one grant list, so each id must say which kind it is (see resourceFits).
-    if (kinds.length > 1 && !wanted.every(id => kinds.some(kind => id.startsWith(`${kind}:`)))) {
+    if (!wanted.every(resource => qualified(plugin, resource))) {
+      const kinds = resourceKinds(plugin);
       throw new AppError(`${plugin.manifest.resource.label}应以 ${kinds.map(kind => `${kind}:`).join('、')} 开头`);
     }
-    if (wanted.length) {
-      const connection = await this.connection(id).catch(toAppError);
-      const missing = new Set(wanted);
-      for (let page = 1; page <= GRANT_CHECK_PAGES && missing.size; page++) {
-        const result = await connection.listResources(page).catch(error => this.fail(id, error));
-        for (const item of result.items) missing.delete(item.id);
-        if (!result.hasMore) break;
+    const added = wanted.filter(resource => !before.has(resource));
+    if (added.length) {
+      if (this.checking.has(id)) throw new AppError('上一次保存正在检查，请稍候再试', 409);
+      this.checking.add(id);
+      try {
+        await this.assertOpenable(plugin, botId, added);
+      } finally {
+        this.checking.delete(id);
       }
-      if (missing.size) throw new AppError(`令牌访问不到：${[...missing].join('、')}`);
     }
+    // Checked after the await and right before the write, so nothing can change the grant in between. A resource
+    // revoked while this save was checking would otherwise come back without ever being checked.
+    const current = this.grant(botId, id);
+    const unchecked = wanted.some(resource => before.has(resource) && !current.includes(resource));
+    if (unchecked || (expected && !sameSet(expected, current))) throw new AppError(STALE_GRANT, 409);
     const grant: ConnectorGrant = { botId, connectorId: id, resources: wanted, updatedAt: new Date().toISOString() };
     this.store.put(CONNECTOR_GRANT, grantId(botId, id), grant);
     return wanted;
+  }
+
+  private async assertOpenable(plugin: AnyConnectorPlugin, botId: string, wanted: readonly string[]): Promise<void> {
+    const id = plugin.manifest.id;
+    const connection = await this.connection(id).catch(toAppError);
+    const missing = new Set(wanted);
+    for (let page = 1; page <= GRANT_CHECK_PAGES && missing.size; page++) {
+      const result = await connection.listResources(page).catch(error => this.fail(id, error));
+      for (const item of result.items) missing.delete(item.id);
+      if (!result.hasMore) break;
+    }
+    let refused = [...missing];
+    if (plugin.checkResource) {
+      const granted = new Set(this.grant(botId, id));
+      refused = await this.unopened(plugin, connection, refused.filter(resource => !granted.has(resource)));
+    }
+    if (refused.length) throw new AppError(`令牌访问不到：${refused.join('、')}`);
   }
 
   /** A 401 at any point means the saved token no longer works: record it so nothing keeps using it. */

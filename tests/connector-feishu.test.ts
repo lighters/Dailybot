@@ -3,6 +3,7 @@ import {
   CONNECTOR_BODY_CHARACTERS,
   ConnectorError,
   resourceFits,
+  type ConnectorHttp,
   type ConnectorReadTool,
   type ConnectorWriteTool,
 } from '../src/connectors/framework/contract.js';
@@ -332,6 +333,58 @@ describe('feishu connector plugin', () => {
       const error = await failure(readTool('feishu_get_chat').execute({ chat: 'chat:oc_1' }, { http, repo: 'chat:oc_1' }));
       expect([code, error.kind]).toEqual([code, kind]);
     }
+  });
+});
+
+describe('feishu check a pasted link or id', () => {
+  const check = (http: ConnectorHttp, input: string) => {
+    if (!feishuPlugin.checkResource) throw new Error('feishu has no checkResource');
+    return feishuPlugin.checkResource(http, input);
+  };
+  const docRoute = { [`GET /docx/v1/documents/${DOC_ID}`]: () => ok({ document: { document_id: DOC_ID, title: '周报' } }) };
+
+  it('opens a shared document from its link, its page id or its bare token', async () => {
+    const { http, seen } = feishu(docRoute);
+    const link = `https://acme.feishu.cn/docx/${DOC_ID}?from=from_copylink`;
+    const url = `https://acme.feishu.cn/docx/${DOC_ID}`;
+    expect(await check(http, link)).toEqual({ id: PAGE, name: '文档 · 周报', private: true, url });
+    expect((await check(http, PAGE))?.id).toBe(PAGE);
+    expect((await check(http, DOC_ID))?.id).toBe(PAGE);
+    expect(seen.map(request => request.url.pathname)).toEqual(Array(3).fill(`/open-apis/docx/v1/documents/${DOC_ID}`));
+  });
+
+  it('opens a chat the bot is in from its chat id', async () => {
+    const { http } = feishu({ 'GET /im/v1/chats/oc_1': () => ok({ name: '周会群' }) });
+    expect(await check(http, 'oc_1')).toEqual({ id: 'chat:oc_1', name: '群 · 周会群', private: true, url: '' });
+    expect((await check(http, 'chat:oc_1'))?.id).toBe('chat:oc_1');
+  });
+
+  it('answers undefined without a request for other links and malformed ids', async () => {
+    const { http, seen } = feishu({});
+    const inputs = [
+      `https://evil.example/docx/${DOC_ID}`,
+      `http://acme.feishu.cn/docx/${DOC_ID}`,
+      `https://acme.feishu.cn/wiki/${DOC_ID}`,
+      `https://acme.feishu.cn.evil.com/docx/${DOC_ID}`,
+      `https://u:p@acme.feishu.cn/docx/${DOC_ID}`,
+      `https://u@acme.feishu.cn/docx/${DOC_ID}`,
+      'page:abc',
+      'chat:oc_1/../x',
+      '周会群',
+    ];
+    for (const input of inputs) expect(await check(http, input)).toBeUndefined();
+    expect(seen).toHaveLength(0);
+  });
+
+  it('a document that does not exist is undefined; one the app was not added to says how to add it', async () => {
+    const missing = feishu({ [`GET /docx/v1/documents/${DOC_ID}`]: () => json({ code: 1770002, msg: 'not found' }, 400) });
+    expect(await check(missing.http, PAGE)).toBeUndefined();
+    const refused = feishu({ [`GET /docx/v1/documents/${DOC_ID}`]: () => json({ code: 1770032, msg: 'forbidden' }, 400) });
+    const error = await failure(check(refused.http, PAGE));
+    expect(error.kind).toBe('forbidden');
+    expect(error.message).toContain('添加文档应用');
+    const outside = feishu({ 'GET /im/v1/chats/oc_1': () => json({ code: 232011, msg: 'not in chat' }, 400) });
+    expect((await failure(check(outside.http, 'oc_1'))).message).toContain('拉进群');
   });
 });
 

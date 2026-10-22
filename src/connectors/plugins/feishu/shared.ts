@@ -67,6 +67,12 @@ const DOCUMENT_ID = /^[A-Za-z0-9]{27}$/u;
 export const CHAT_PREFIX = 'chat:';
 export const PAGE_PREFIX = 'page:';
 
+/** Whether `id` is a well-formed `chat:oc_…` or `page:<docx id>` resource, checked before any request. */
+export function isResourceId(id: string): boolean {
+  if (id.startsWith(CHAT_PREFIX)) return CHAT_ID.test(id.slice(CHAT_PREFIX.length));
+  return id.startsWith(PAGE_PREFIX) && DOCUMENT_ID.test(id.slice(PAGE_PREFIX.length));
+}
+
 /** The Feishu chat id inside a granted `chat:oc_…` resource. */
 export function chatId(resource: string): string {
   const id = resource.slice(CHAT_PREFIX.length);
