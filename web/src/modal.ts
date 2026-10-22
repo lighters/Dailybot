@@ -37,6 +37,8 @@ export const menuOpeners = new WeakMap<Element, HTMLElement>();
  * is used (focusBack).
  */
 const FOCUS_FALLBACK = 'data-focus-fallback';
+// What Tab stops on inside a dialog that wraps Tab (useModal's wrapTab).
+const TAB_STOPS = 'button:not(:disabled),select:not(:disabled),a[href],summary,[tabindex="0"]';
 
 function fallbacks(): string {
   const skip = window.matchMedia('(pointer: coarse)').matches ? 'pointer' : 'touch';
@@ -51,6 +53,26 @@ function usable(element: Element | null | undefined): element is HTMLElement {
 function onScreen(element: Element): boolean {
   const box = element.getBoundingClientRect();
   return box.width > 0 && box.right > 0 && box.left < window.innerWidth && box.bottom > 0 && box.top < window.innerHeight;
+}
+
+/** Whether a modal dialog is open: it keeps the keyboard, so the page's shortcuts wait until it closes. */
+export function dialogOpen(): boolean {
+  return open.length > 0;
+}
+
+/**
+ * For a part of the page that takes focus but leaves the rest usable (the panel beside the chat): when it goes away
+ * and focus has fallen to the page, focus goes back to the control that opened it, or to `fallback` when that control
+ * has gone or sits off screen (an entry in the closed phone drawer). Focus the reader moved elsewhere stays there.
+ */
+export function useFocusReturn(fallback: string): void {
+  // Read on the first render, before the part takes focus.
+  const [opener] = useState(() => (typeof document === 'undefined' ? null : document.activeElement));
+  useEffect(() => () => {
+    if (document.activeElement && document.activeElement !== document.body) return;
+    const target = usable(opener) && onScreen(opener) ? opener : document.querySelector<HTMLElement>(fallback);
+    target?.focus({ preventScroll: true });
+  }, [opener, fallback]);
 }
 
 /** `element` and its ancestors, read while it is on the page, to find what was near it after it has gone. */
@@ -152,8 +174,13 @@ export function usePageEscape(onEscape: () => void, back?: EscapeReturn): void {
  * as aria-modal promises but browsers do not enforce. On close, focus goes back to the control that opened it.
  * With `onEscape`, Escape closes the newest dialog and goes no further, so the panel or drawer behind it stays; an
  * open menu inside the dialog takes Escape first (useDismiss listens on the document, before this on the window).
+ * Past the last control Tab leaves for the browser itself, as with a native <dialog>; with `wrapTab` it goes round
+ * to the first control instead (and Shift+Tab from the first, or from the dialog itself, to the last).
  */
-export function useModal<T extends HTMLElement = HTMLElement>(onEscape?: () => void): RefObject<T | null> {
+export function useModal<T extends HTMLElement = HTMLElement>(
+  onEscape?: () => void,
+  { wrapTab = false }: { wrapTab?: boolean } = {},
+): RefObject<T | null> {
   const ref = useRef<T>(null);
   const escape = useRef(onEscape);
   escape.current = onEscape;
@@ -188,8 +215,25 @@ export function useModal<T extends HTMLElement = HTMLElement>(onEscape?: () => v
       escape.current();
     };
     window.addEventListener('keydown', onKey);
+    const onTab = (event: KeyboardEvent) => {
+      if (event.key !== 'Tab') return;
+      const items = Array.from(dialog.querySelectorAll<HTMLElement>(TAB_STOPS)).filter(item => item.checkVisibility());
+      const first = items[0];
+      const last = items.at(-1);
+      if (!first || !last) return;
+      const active = document.activeElement;
+      if (event.shiftKey && (active === first || active === dialog)) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && active === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+    if (wrapTab) dialog.addEventListener('keydown', onTab);
     return () => {
       window.removeEventListener('keydown', onKey);
+      dialog.removeEventListener('keydown', onTab);
       open.splice(open.indexOf(dialog), 1);
       for (const element of held) {
         const left = (holds.get(element) ?? 1) - 1;
@@ -202,6 +246,6 @@ export function useModal<T extends HTMLElement = HTMLElement>(onEscape?: () => v
       }
       focusBack(opener, near);
     };
-  }, [ref, opener, near]);
+  }, [ref, opener, near, wrapTab]);
   return ref;
 }

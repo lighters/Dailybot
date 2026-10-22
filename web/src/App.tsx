@@ -9,7 +9,7 @@ import { BotCreate } from './BotCreate';
 import { BotProfile } from './BotProfile';
 import type { RailAction } from './bot-list';
 import { ArchiveBotDialog } from './RailMenu';
-import { useFocusRescue, usePageEscape } from './modal';
+import { dialogOpen, useFocusRescue, usePageEscape } from './modal';
 import { settingsHash, settingsSectionFromHash, type SettingsSectionId } from './settings-hash';
 import { SettingsContext, type SettingsHooks } from './settings-context';
 import type { RoutineDraft } from './BotDetails';
@@ -755,7 +755,7 @@ export function App() {
     const onShortcut = (event: KeyboardEvent) => {
       const action = shortcutFor(event, mac);
       // An open dialog or menu keeps the keyboard; the page behind a dialog is inert.
-      if (!action || document.querySelector('[aria-modal="true"], [role="menu"]:not([hidden])')) return;
+      if (!action || dialogOpen() || document.querySelector('[role="menu"]:not([hidden])')) return;
       // Without a chat on screen there is nothing to search; leave the browser's own find alone.
       if (action === 'find-in-chat' && !messagesBox.current?.isConnected) return;
       event.preventDefault();
