@@ -9,14 +9,17 @@ export function grantVerb(writable: boolean): string {
   return writable ? '可读写' : '可读取';
 }
 
-/** A granted id's saved title; grants saved before titles were kept show the id itself. */
+/**
+ * A granted id's saved title; grants saved before titles were kept show the id itself. Ids can be free text (a
+ * group name such as "constructor"), so only the map's own entries count.
+ */
 export function grantTitle(titles: Readonly<Record<string, string>>, id: string): string {
-  return titles[id] ?? id;
+  return Object.hasOwn(titles, id) ? titles[id] : id;
 }
 
 /**
  * Writability is per resource kind (Feishu sends to chats but only reads documents): one verb when every item
- * allows the same, otherwise each item says its own.
+ * allows the same, otherwise the items are grouped by verb.
  */
 export function grantLine(entry: ConnectorCatalogEntry, { resources, titles, writable }: GrantedResources): string {
   if (!entry.install) return '未连接';
@@ -28,8 +31,11 @@ export function grantLine(entry: ConnectorCatalogEntry, { resources, titles, wri
     const names = resources.map(id => grantTitle(titles, id));
     return `${grantVerb(canWrite(resources[0]))} ${count}：${names.join('、')}`;
   }
-  const names = resources.map(id => `${grantTitle(titles, id)}（${grantVerb(canWrite(id))}）`);
-  return `已授权 ${count}：${names.join('、')}`;
+  const group = (write: boolean) => {
+    const ids = resources.filter(id => canWrite(id) === write);
+    return `${grantVerb(write)} ${ids.length} 个：${ids.map(id => grantTitle(titles, id)).join('、')}`;
+  };
+  return `${group(true)}；${group(false)}`;
 }
 
 /** Some connectors list nothing (dayuan) or not everything (shared Feishu docs); none of this is about a token. */

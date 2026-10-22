@@ -9,6 +9,7 @@
 - 接口：`GET` 与 `PUT /api/bots/:id/connectors/:connectorId` 返回 `{ resources, titles }`；`GET /api/permissions` 的每个连接器多 `titles`。
 - 界面：助手详情 → 连接的授权行（“可读写 1 个群或文档：文档 · 共享来的周报”）、选择框里列表没有的已授权项、设置 → 权限的行标题、读屏名与撤销确认框都写名称；没有名称的写 id。
 - 可读写按资源种类（协调者追加，同一分支第二个提交）：`resourceWritable(plugin, id)` 判断有没有写入工具能指向这一项；`grantView` / `grantsFor` 在 `titles` 旁返回 `writable`（可写的已授权 id，宿主计算、不存储）。助手详情的授权行全部相同时写一个词，混合时每项后注“（可读写）/（可读取）”；权限页每行按自己写。飞书授权的文档现在写“可读取”。
+- 审阅后修改（2026-10-23，合入 main 898039c 之后的提交）：读名称只认自身属性（服务端 `Object.hasOwn`，写入用 `Object.fromEntries`；界面 `grantTitle` 同样），`constructor`、`toString`、`__proto__` 这类 id 不读原型；保存时这次为新 id 读到的列表里出现的已授权 id 也换成列表里的当前名称（补齐旧授权、跟上改名），只缩小授权时不读任何东西；混合授权按词分组写“可读写 1 个：…；可读取 1 个：…”；权限页名称已带种类前缀（“群 · ”“文档 · ”）时说明不再重复资源名；Design.md 写明“发送前先确认”只在权限页是有意的。
 - 旧数据：不迁移。之前保存的授权没有 `titles`，照常读取，页面写 id；之后再加入新项时只给新项记名称。回退到之前的代码时 `titles` 被忽略，授权不受影响。
 
 ## 验证
@@ -24,7 +25,9 @@
 | `scripts/e2e/e2e-permissions.mjs`（隔离宿主 4408，种子 `seed-permissions.mts`：飞书一项带名称，GitHub 两项是没有名称的旧记录） | 退出码 0，4 次运行；行里有“飞书：群 · 项目周会群”，没有任何行含 `oc_synthetic_weekly`；飞书群一行写“群或文档 · 可读写，发送前先确认”；GitHub 写 id；撤销流程照旧 |
 | `scripts/e2e/e2e-grant-by-link.mjs`（隔离宿主 4408，拦截接口假装飞书已连接） | 退出码 0，`failures: []`；三个宽度保存后授权行都是“可读取 1 个群或文档：文档 · 共享来的周报”（文档没有写入工具），再打开选择框第一项写名称且勾选，没有 label 含文档 id |
 | `e2e-ia.mjs`、`e2e-sweep.mjs`（`DAILYBOT_E2E_BASE=http://127.0.0.1:4408`，种子 `seed.mts`） | 都退出码 0；sweep 没有横向滚动、过小文字、露出的文件框和控制台错误 |
-| `pnpm typecheck`、`pnpm check --style-only`、`pnpm build`；`pnpm check --base main`（含飞书读回修正在内的三个提交的全部改动） | 通过；205 个测试文件、2050 个测试 |
+| 审阅后修改：`tests/connector-service-v2.test.ts`（没有名称与改过名的已授权项在下一次加入新项时换成列表名称；`constructor` / `toString` / `__proto__` 作 id 时名称只来自自身属性、缩小授权不崩）、`tests/connector-ui.test.ts`（按词分组、`grantTitle({}, 'constructor')` 写 id）、`tests/permissions.test.ts`（带种类前缀的名称不重复资源名） | 先失败后通过 |
+| 审阅后 e2e（隔离宿主 4408，重新种子；`seed-permissions.mts` 的会议助手授权了飞书一个群和一篇文档） | e2e-ia、e2e-sweep、e2e-grant-by-link、e2e-permissions 都退出码 0；权限页飞书两行说明分别是“可读写，发送前先确认”“可读取”；375 宽度助手详情的飞书行是“可读写 1 个：群 · 项目周会群；可读取 1 个：文档 · 项目周报”（`permissions-mixed-details-phone.png`，本人看过，两行折行正常、按钮不挤） |
+| `pnpm typecheck`、`pnpm check --style-only`、`pnpm build`；`pnpm check --base main`（含飞书读回修正在内的三个提交的全部改动） | 通过；205 个测试文件、2050 个测试。审阅修改与合入 main 898039c 后再跑一次 `pnpm check --base main`：206 个测试文件、2076 个测试通过 |
 
 浏览器：`playwright-core`（`~/.npm/_npx` 里的副本）+ 本机 Google Chrome 的无头模式，全新临时配置。宿主数据目录都在会话临时目录，不碰用户数据目录与 4317。
 
@@ -32,7 +35,7 @@
 
 ## 截图与「界面改动」三个问题
 
-`outputs/grant-titles-20261023/`：`permissions-{desktop,phone}.png`（设置 → 权限，1280 / 375）、`grant-by-link-saved-{desktop,phone}.png`（保存后再打开选择框，1280 / 375），以及两份 e2e JSON。本人看过这四张图。
+`outputs/grant-titles-20261023/`：`permissions-{desktop,phone}.png` 与 `permissions-phone-end.png`（设置 → 权限，1280 / 375，后者是滚到底、会议助手的混合授权）、`permissions-mixed-details-phone.png`（会议助手详情 → 连接，375）、`grant-by-link-saved-{desktop,phone}.png`（保存后再打开选择框，1280 / 375），以及两份 e2e JSON。本人看过这四张图。
 
 1. **有没有两个控件去同一个地方？** 没有。这次只改文字，没有新增控件或入口；e2e-ia 通过。
 2. **控件名字和它打开的东西是否一致？** 一致。权限页每行“撤销”的读屏名现在写名称（“撤销会议助手的飞书群或文档“群 · 项目周会群””），与行标题一致；选择框的勾选项名称与授权行写的是同一个名称。

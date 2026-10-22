@@ -43,9 +43,11 @@ for (const [name, viewport, colorScheme] of RUNS) {
   // A grant saved with a title shows it instead of the raw id; one saved before titles were kept shows its id.
   if (!rows.includes('GitHub：acme/handbook') || !rows.includes('飞书：群 · 项目周会群')) fail(name, 'grants-listed', rows);
   if (rows.some(row => row.includes('oc_synthetic_weekly'))) fail(name, 'title-not-raw-id', rows);
-  // Writability is per item: the Feishu chat can be sent to; the mailbox only read.
-  const notes = (await page.locator('.settings-pane .settings-row small').allInnerTexts()).map(t => t.trim());
-  if (!notes.includes('群或文档 · 可读写，发送前先确认')) fail(name, 'chat-writable', notes);
+  // Writability is per item: the Feishu chat can be sent to, its document only read. Their titles already name the
+  // kind (群 · / 文档 ·), so the note does not repeat 群或文档.
+  const note = title => page.locator('.settings-pane .settings-row', { hasText: title }).locator('small').innerText();
+  const feishuNotes = [await note('飞书：群 · 项目周会群'), await note('飞书：文档 · 项目周报')].map(t => t.trim());
+  if (feishuNotes.join('|') !== '可读写，发送前先确认|可读取') fail(name, 'per-item-verb', feishuNotes);
   if (empty !== 1) fail(name, 'empty-assistant-says-so', empty);
   if (hScroll > 0) fail(name, 'horizontal-scroll', hScroll);
   await page.screenshot({ path: join(outDir, `permissions-${name}.png`) });
@@ -54,6 +56,27 @@ for (const [name, viewport, colorScheme] of RUNS) {
   await page.screenshot({ path: join(outDir, `permissions-${name}-end.png`) });
   if (errors.length) fail(name, 'page-errors', errors);
   await ctx.close();
+}
+
+// The meeting assistant's own page says the same per item: one verb group each for the chat and the document.
+{
+  const phone = await browser.newContext({ viewport: { width: 375, height: 812 }, colorScheme: 'light', deviceScaleFactor: 1 });
+  const page = await phone.newPage();
+  await page.addInitScript(() => localStorage.setItem('dailybot.onboarding.completed', 'true'));
+  await page.goto(base);
+  await page.waitForSelector('.bot-item');
+  await page.click('.mobile-menu');
+  await page.click('.bot-item[aria-label^="打开 会议助手"]');
+  await page.locator('.bot-heading').click();
+  await page.locator('.side-panel .panel-link', { hasText: '连接' }).click();
+  await page.waitForSelector('.side-panel .connector-row');
+  const row = page.locator('.side-panel .connector-row', { hasText: '飞书' });
+  const mixed = (await row.locator('small').innerText()).trim();
+  if (mixed !== '可读写 1 个：群 · 项目周会群；可读取 1 个：文档 · 项目周报') fail('mixed', 'grouped-by-verb', mixed);
+  await row.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: join(outDir, 'permissions-mixed-details-phone.png') });
+  report.mixed = mixed;
+  await phone.close();
 }
 
 // Revoke one repository, then read the assistant's own page: the overview and 助手详情 show the same record.

@@ -93,8 +93,9 @@ test('names each granted resource by the title saved with it, and by its id when
   expect(html).toContain('<strong>飞书：chat:oc_2</strong>');
   expect(html).not.toContain('飞书：chat:oc_1');
   expect(html).toContain('aria-label="撤销会议助手的飞书群或文档“群 · 项目周会群”"');
-  // Each item says what it allows: oc_2 has no write tool in this view, so it is only readable.
-  expect(html).toContain('<strong>飞书：群 · 项目周会群</strong><small>群或文档 · 可读写，发送前先确认</small>');
+  // Each item says what it allows: oc_2 has no write tool in this view, so it is only readable. A title that already
+  // names its kind (群 · …) is not followed by the resource label again.
+  expect(html).toContain('<strong>飞书：群 · 项目周会群</strong><small>可读写，发送前先确认</small>');
   expect(html).toContain('<strong>飞书：chat:oc_2</strong><small>群或文档 · 可读取</small>');
 });
 

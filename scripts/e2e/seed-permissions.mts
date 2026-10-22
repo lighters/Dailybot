@@ -28,13 +28,17 @@ install('github', 'synthetic-user', 'connected');
 install('feishu', 'synthetic-app', 'connected');
 install('imap', 'synthetic@example.test', 'needs_reauth');
 // GitHub's grant is written the way records were before titles were kept (no titles: the pages show the id); the
-// Feishu grant carries the title saved when it was granted.
+// Feishu grant carries the titles saved when it was granted, and mixes a chat (可读写) with a document (可读取).
 const grant = (botId: string, connectorId: string, resources: string[], titles?: Record<string, string>) =>
   store.put('connector-grant', `${botId}:${connectorId}`, {
     botId, connectorId, resources, ...(titles ? { titles } : {}), updatedAt: now,
   });
 grant(main.botId, 'github', ['acme/widgets', 'acme/handbook']);
-grant(meeting.botId, 'feishu', ['chat:oc_synthetic_weekly'], { 'chat:oc_synthetic_weekly': '群 · 项目周会群' });
+const doc = 'page:doxcnSyntheticWeeklyReport0';
+grant(meeting.botId, 'feishu', ['chat:oc_synthetic_weekly', doc], {
+  'chat:oc_synthetic_weekly': '群 · 项目周会群',
+  [doc]: '文档 · 项目周报',
+});
 grant(meeting.botId, 'imap', ['INBOX']);
 const weekly = skills.create({ name: '项目周报', whenToUse: '要写项目周报时', body: '1. 列出变化\n2. 风险单列', requestId: 'seed-s1' });
 const minutes = skills.create({ name: '会议纪要', whenToUse: '整理会议记录时', body: '决策、待办、待核分开写', requestId: 'seed-s2' });

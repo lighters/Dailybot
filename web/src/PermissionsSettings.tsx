@@ -79,10 +79,16 @@ function Row({ title, note, action, item, busy, onRevoke }: RowProps) {
   );
 }
 
-// Per item: a connector that sends to chats may still only read its documents.
+// A title such as "群 · 周会群" already names its kind, so the note does not repeat the connector's resource label.
+const KIND_PREFIX = /^\S+ · /u;
+
+// Per item: a connector that sends to chats may still only read its documents. 发送前先确认 is said here on purpose:
+// this page lists grants without the chat around them, so it restates that a write waits for a confirmation card.
 function writeNote(connector: ConnectorGrantView, resource: string): string {
   const writable = connector.writable.includes(resource);
-  return `${connector.resourceLabel} · ${grantVerb(writable)}${writable ? '，发送前先确认' : ''}`;
+  const verb = `${grantVerb(writable)}${writable ? '，发送前先确认' : ''}`;
+  const named = Object.hasOwn(connector.titles, resource) && KIND_PREFIX.test(connector.titles[resource]);
+  return named ? verb : `${connector.resourceLabel} · ${verb}`;
 }
 
 function BotGroup({ bot, busy, onRevoke }: { bot: BotPermissions; busy?: string; onRevoke: (item: Revoke) => void }) {

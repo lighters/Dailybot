@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import type { ActionProposal } from '../src/contracts/domain';
 import type { LoginView } from '../src/connectors/framework/login';
 import type { ConnectorCatalogEntry } from '../src/connectors/framework/service';
-import { emptyListNote, grantLine, pickerRows, ResourcePicker } from '../web/src/BotConnectors';
+import { emptyListNote, grantLine, grantTitle, pickerRows, ResourcePicker } from '../web/src/BotConnectors';
 import { ConnectorSettingsView, connectorStatus } from '../web/src/ConnectorSettings';
 import { ProposalCard } from '../web/src/ProposalCard';
 import { settingsSectionFromHash } from '../web/src/settings-hash';
@@ -147,8 +147,14 @@ describe('bot connector grants', () => {
     const feishu: ConnectorCatalogEntry = { ...connected, resourceLabel: '群或文档' };
     const titles = { 'chat:oc_1': '群 · 周会群', 'page:a': '文档 · 周报' };
     const grant = { resources: ['chat:oc_1', 'page:a'], titles, writable: ['chat:oc_1'] };
-    expect(grantLine(feishu, grant)).toBe('已授权 2 个群或文档：群 · 周会群（可读写）、文档 · 周报（可读取）');
+    expect(grantLine(feishu, grant)).toBe('可读写 1 个：群 · 周会群；可读取 1 个：文档 · 周报');
     expect(grantLine(feishu, { ...grant, resources: ['page:a'] })).toBe('可读取 1 个群或文档：文档 · 周报');
+  });
+
+  it('never takes a title off the prototype for an id named like an object property', () => {
+    expect(grantTitle({}, 'constructor')).toBe('constructor');
+    expect(grantTitle({}, 'toString')).toBe('toString');
+    expect(grantLine(connected, { resources: ['constructor'], titles: {}, writable: [] })).toBe('可读取 1 个仓库：constructor');
   });
 
   it('shows an unlisted granted item by its saved title when the picker opens', () => {
