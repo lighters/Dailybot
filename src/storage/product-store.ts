@@ -204,6 +204,8 @@ export class ProductStore {
       status?: readonly string[];
       parentTaskId?: string;
       groupId?: string;
+      /** Only records without a parent task: a group's own messages, not its members' subtasks. */
+      topLevel?: true;
       limit?: number;
       order?: 'asc' | 'desc';
     } = {}
@@ -235,6 +237,8 @@ export class ProductStore {
       params.push(where.groupId);
     }
 
+    if (where.topLevel) clauses.push('parent_task_id IS NULL');
+
     const orderDirection = where.order === 'desc' ? 'DESC' : 'ASC';
     let sql = `SELECT data FROM records WHERE ${clauses.join(' AND ')} ORDER BY rowid ${orderDirection}`;
 
@@ -249,6 +253,15 @@ export class ProductStore {
       result.reverse();
     }
     return result;
+  }
+
+  /** Which of these records belong to a group, read in one query instead of one record at a time. */
+  idsWithGroup(kind: string, ids: readonly string[]): Set<string> {
+    if (!ids.length) return new Set();
+    const marks = ids.map(() => '?').join(',');
+    const rows = this.db.prepare(`SELECT id FROM records WHERE kind = ? AND group_id IS NOT NULL AND id IN (${marks})`)
+      .all(kind, ...ids) as { id: string }[];
+    return new Set(rows.map(row => row.id));
   }
 
   put(kind: string, id: string, value: unknown) {

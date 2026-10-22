@@ -70,11 +70,7 @@ export function registerGroupRoutes(
     };
   });
   server.get<{ Params: { id: string } }>('/api/groups/:id/runs', async request => ({
-    runs: app.groups.runs(request.params.id)
-      .filter(task => task.origin === 'group')
-      .slice(-RECENT_RUNS)
-      .reverse()
-      .map(present.chatTask),
+    runs: app.groups.runs(request.params.id, RECENT_RUNS).reverse().map(present.chatTask),
   }));
   server.post<{
     Params: { id: string };

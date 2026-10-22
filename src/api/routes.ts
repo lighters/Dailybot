@@ -380,8 +380,9 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
     }
     const delegatedTasks = tasks.flatMap(t => app.tasks.children(t.taskId));
     // Cards the host made in a group are shown in that group.
-    const proposals = app.proposals.listForBot(botId)
-      .filter(proposal => !app.store.get<TaskRecord>('task', proposal.taskId)?.groupId);
+    const cards = app.proposals.listForBot(botId);
+    const inGroups = app.store.idsWithGroup('task', [...new Set(cards.map(card => card.taskId))]);
+    const proposals = cards.filter(card => !inGroups.has(card.taskId));
     const questions = app.questions.listForBot(botId);
     const commands = app.computer.commands.listForTasks([...tasks, ...delegatedTasks].map(t => t.taskId));
     return {

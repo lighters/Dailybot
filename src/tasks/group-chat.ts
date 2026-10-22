@@ -145,13 +145,15 @@ export class GroupChatService {
 
   /** The group's message still being answered, if any: one at a time keeps every frozen record complete. */
   inProgress(groupId: string): TaskRecord | undefined {
-    return this.store.listWhere<TaskRecord>('task', { groupId, status: ['queued', 'running'] })
-      .find(task => task.origin === 'group');
+    return this.store.listWhere<TaskRecord>('task', { groupId, status: ['queued', 'running'], topLevel: true })[0];
   }
 
-  runs(groupId: string): TaskRecord[] {
+  /** The group's own messages as tasks, oldest first; with a limit, only the newest that many. */
+  runs(groupId: string, limit?: number): TaskRecord[] {
     this.get(groupId);
-    return this.store.listWhere<TaskRecord>('task', { groupId });
+    return this.store.listWhere<TaskRecord>('task', {
+      groupId, topLevel: true, ...(limit ? { order: 'desc' as const, limit } : {}),
+    });
   }
 
   messages(groupId: string, limit: number): ChatMessage[] {

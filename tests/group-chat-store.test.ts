@@ -38,6 +38,13 @@ test('旧库升级到 12：先写备份，保留旧记录，任务能按群读�
     expect(store.listWhere<{ taskId: string }>('task', { groupId: 'g1' }).map(task => task.taskId)).toEqual(['t-group']);
     expect(store.listWhere<{ taskId: string }>('task', { botId: 'main' })).toHaveLength(3);
     expect(plan(store, 'SELECT data FROM records WHERE kind = ? AND group_id = ?', 'task', 'g1')).toContain('records_kind_group');
+    // A group's own messages, newest few, without their members' subtasks: read by the query, not filtered after.
+    store.put('task', 't-member', { taskId: 't-member', botId: 'm', status: 'queued', groupId: 'g1', parentTaskId: 't-group' });
+    store.put('task', 't-group-2', { taskId: 't-group-2', botId: 'main', status: 'queued', groupId: 'g1' });
+    const top = store.listWhere<{ taskId: string }>('task', { groupId: 'g1', topLevel: true, order: 'desc', limit: 1 });
+    expect(top.map(task => task.taskId)).toEqual(['t-group-2']);
+    expect(store.listWhere('task', { groupId: 'g1', topLevel: true })).toHaveLength(2);
+    expect([...store.idsWithGroup('task', ['t-old', 't-group', 't-member', 'nope'])].sort()).toEqual(['t-group', 't-member']);
   } finally {
     store.close();
   }
