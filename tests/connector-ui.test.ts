@@ -3,7 +3,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { ActionProposal } from '../src/contracts/domain';
 import type { ConnectorCatalogEntry } from '../src/connectors/framework/service';
-import { grantLine } from '../web/src/BotConnectors';
+import { grantLine, ResourcePicker } from '../web/src/BotConnectors';
 import { ConnectorSettingsView, connectorStatus } from '../web/src/ConnectorSettings';
 import { ProposalCard } from '../web/src/ProposalCard';
 import { settingsSectionFromHash } from '../web/src/settings-hash';
@@ -57,6 +57,17 @@ describe('bot connector grants', () => {
     expect(grantLine(github, [])).toBe('未连接');
     expect(grantLine(connected, [])).toBe('未授权任何仓库');
     expect(grantLine(connected, ['acme/widgets', 'acme/gears'])).toBe('可读写 2 个仓库：acme/widgets、acme/gears');
+  });
+
+  it('lets the picker take a pasted link or id, inside the same picker', () => {
+    const html = renderToStaticMarkup(createElement(ResourcePicker, {
+      botId: 'b1', entry: connected, granted: [], onSaved: noop, onCancel: noop,
+    }));
+    expect(html.match(/class="connector-picker"/gu)).toHaveLength(1);
+    expect(html).toContain('aria-label="粘贴仓库的链接或 ID"');
+    expect(html).toContain('placeholder="粘贴链接或 ID"');
+    expect(html).toContain('>加入列表</button>');
+    expect(html).toContain('>保存</button>');
   });
 });
 

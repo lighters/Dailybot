@@ -17,6 +17,7 @@ import { QUESTION_ANSWER_MAX, QUESTION_MAX_ITEMS } from '../contracts/questions.
 import { searchUsage, updateSearchBudget } from '../capabilities/web.js';
 import { SEARCH_DAILY_MAX } from '../contracts/search.js';
 import { SEARCH_KEY_MAX } from '../connectors/web-search.js';
+import { RESOURCE_INPUT_CHARACTERS } from '../connectors/framework/contract.js';
 import { MAX_GRANTED_RESOURCES } from '../connectors/framework/service.js';
 import { permissionOverview } from '../bots/permissions.js';
 import { hostname } from 'node:os';
@@ -454,6 +455,13 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
     const page = Math.max(1, Math.min(100, Number(request.query.page ?? '1') || 1));
     return app.connectors.resources(request.params.id, page);
   });
+  // POST so a pasted link stays out of URLs and logs; it only reads.
+  server.post<{ Params: { id: string }; Body: { input: string } }>('/api/connectors/:id/resources/check', {
+    schema: { body: {
+      type: 'object', additionalProperties: false, required: ['input'],
+      properties: { input: { type: 'string', minLength: 1, maxLength: RESOURCE_INPUT_CHARACTERS } },
+    } },
+  }, async request => ({ resource: await app.connectors.checkResource(request.params.id, request.body.input) }));
   server.get<{ Params: { id: string; connectorId: string } }>('/api/bots/:id/connectors/:connectorId', async request => {
     app.bots.get(request.params.id);
     return { resources: app.connectors.grant(request.params.id, request.params.connectorId) };
