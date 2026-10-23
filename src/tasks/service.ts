@@ -80,6 +80,8 @@ export interface SendOptions {
    * message may have changed since.
    */
   rerunOf?: TaskRecord;
+  /** 重新发送 of a message that did not finish: the same request again, with that message's own inputs. */
+  resendOf?: string;
   /** 回复: the message this one is said to; its text is frozen into the task as `quote`. */
   quoteMessageId?: string;
   /** A mail-triggered plan run: the new mail, frozen into the task as data. */
@@ -132,12 +134,16 @@ export class TaskService {
   }
 
   send(botId: string, prompt: string, requestId: string, options: SendOptions = {}) {
-    const { guard, routineExecution, onAdmitted, revisionOf, answers, quoteMessageId, group, mailSnapshot } = options;
+    const resent = options.resendOf === undefined ? undefined : this.resendable(botId, options);
+    const { guard, routineExecution, onAdmitted, answers, quoteMessageId, group, mailSnapshot } = options;
+    const revisionOf = options.revisionOf ?? resent?.revisionOf;
+    const rerunOf = options.rerunOf ?? resent;
     const origin = group ? 'group' : options.origin ?? 'chat';
     if (revisionOf !== undefined) text(revisionOf, '成果引用', 160);
     if (quoteMessageId !== undefined) text(quoteMessageId, '引用的消息', 160);
     const maxPromptLength = origin === 'summary' ? 24000 : 8000;
     prompt = text(prompt, '消息', maxPromptLength);
+    if (resent && prompt !== resent.prompt) throw new AppError('重新发送的内容要与原消息相同');
     text(requestId, '请求标识', 160);
     const noteIds = options.noteIds;
     const attachmentIds = options.attachmentIds;
@@ -152,6 +158,7 @@ export class TaskService {
       ...(revisionOf ? { revisionOf } : {}),
       ...(answers ? { answers: answers.userAnswers } : {}),
       ...(quoteMessageId ? { quoteMessageId } : {}),
+      ...(resent ? { resendOf: resent.taskId } : {}),
       ...(group ? { groupId: group.groupId, mentions: group.mentions, ...(group.cardId ? { cardId: group.cardId } : {}) } : {}),
     };
     const conversation = group ? groupConversationId(group.groupId) : botId;
@@ -162,7 +169,7 @@ export class TaskService {
       const frozenGroup = group?.admit();
       const taskId = randomUUID();
       const now = new Date().toISOString();
-      const quote = quoteMessageId ? this.frozenQuote(conversation, quoteMessageId) : options.rerunOf?.quote;
+      const quote = quoteMessageId ? this.frozenQuote(conversation, quoteMessageId) : rerunOf?.quote;
       // A plan made from a result repeats that result, so it never reads the chat or its summary.
       const routineSource = origin === 'routine' && routineExecution
         ? this.store.get<BotRoutine>('bot-routine', routineExecution.routineId)?.source
@@ -204,7 +211,7 @@ export class TaskService {
           revision?: number;
           fileName?: string;
         }>('bot-library', { botId });
-      const frozen = sourceTask && routineSource?.materials === 'snapshot' ? sourceTask : options.rerunOf;
+      const frozen = sourceTask && routineSource?.materials === 'snapshot' ? sourceTask : rerunOf;
       // An explicit choice narrows both what the model reads and what its tools can search.
       const searchable = noteIds ? selectContextNotes(allLibrary, noteIds) : allLibrary.slice(-LIBRARY_MAX_NOTES);
       const librarySnapshot = frozen ? structuredClone(frozen.librarySnapshot ?? []) : searchable.map(n => ({
@@ -357,6 +364,20 @@ export class TaskService {
     // The replay cache holds the admission-time record; a recall since then has blanked the request and its quote.
     return this.get(admitted.taskId);
   }
+  /** 重新发送 repeats one of this chat's own messages that stopped or failed; its inputs come with it, nothing else. */
+  private resendable(botId: string, options: SendOptions): TaskRecord {
+    const origin = this.store.get<TaskRecord>('task', text(options.resendOf, '要重新发送的消息', 160));
+    if (!origin || origin.botId !== botId || origin.groupId || origin.origin === 'summary') {
+      throw new AppError('要重新发送的消息不存在', 404);
+    }
+    if (origin.messageRecalledAt) throw new AppError('这条消息已撤回，不能重新发送', 409);
+    if (origin.status !== 'failed' && origin.status !== 'cancelled') throw new AppError('这条消息还没有结束，不能重新发送', 409);
+    if (options.noteIds || options.attachmentIds?.length || options.quoteMessageId || options.revisionOf) {
+      throw new AppError('重新发送沿用原消息的资料、附件和引用，不能另带');
+    }
+    return origin;
+  }
+
   private resolveRevision(botId: string, revisionOf: string) {
     if (!this.deliverableService) throw new AppError('成果不存在或不属于这个助手', 404);
     return this.deliverableService.resolve(botId, revisionOf);

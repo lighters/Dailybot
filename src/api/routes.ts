@@ -810,17 +810,19 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
     Params: { id: string };
     Body: {
       content: string; requestId: string; noteIds?: string[]; attachmentIds?: string[]; revisionOf?: string; quoteMessageId?: string;
+      resendOf?: string;
     };
   }>('/api/bots/:id/messages', { schema: { body: {
     type: 'object', additionalProperties: false, required: ['content', 'requestId'], properties: {
       content: { type: 'string', minLength: 1, maxLength: 8000 }, requestId, revisionOf: { type: 'string', minLength: 1, maxLength: 160 },
       noteIds: { type: 'array', maxItems: LIBRARY_MAX_NOTES, items: { type: 'string', minLength: 1, maxLength: 160 } },
       attachmentIds: { type: 'array', maxItems: LIBRARY_CONTEXT_NOTES, items: { type: 'string', minLength: 1, maxLength: 160 } },
+      resendOf: { type: 'string', minLength: 1, maxLength: 160 },
       quoteMessageId: { type: 'string', minLength: 1, maxLength: 160 },
     },
   } } }, async (request, reply) => {
-    const { content, requestId: id, noteIds, attachmentIds, revisionOf, quoteMessageId } = request.body;
-    const options = { noteIds, attachmentIds, revisionOf, quoteMessageId };
+    const { content, requestId: id, noteIds, attachmentIds, revisionOf, quoteMessageId, resendOf } = request.body;
+    const options = { noteIds, attachmentIds, revisionOf, quoteMessageId, resendOf };
     return reply.code(202).send(presentTask(app.tasks.send(request.params.id, content, id, options)));
   });
   server.put<{ Params: { id: string; messageId: string }; Body: { emoji: string | null } }>(
