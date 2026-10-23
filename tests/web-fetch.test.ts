@@ -177,6 +177,19 @@ describe('web-fetch connector and capability', () => {
     ).rejects.toThrow('禁止访问私有或保留网络地址');
   });
 
+  it('refuses a private address written as an IP literal, which skips the DNS lookup', async () => {
+    server = http.createServer((_req, res) => {
+      res.writeHead(200, { 'content-type': 'text/plain' });
+      res.end('LOCAL SECRET');
+    });
+    await new Promise<void>(res => server.listen(0, '127.0.0.1', () => res()));
+    serverPort = (server.address() as AddressInfo).port;
+    await expect(fetchPublicPage(`http://127.0.0.1:${serverPort}/`, { allowedPorts: [serverPort] }))
+      .rejects.toThrow('禁止访问私有或保留网络地址: 127.0.0.1');
+    await expect(fetchPublicPage('http://[::1]/', {})).rejects.toThrow('禁止访问私有或保留网络地址: ::1');
+    await expect(fetchPublicPage('http://192.168.1.1/', {})).rejects.toThrow('禁止访问私有或保留网络地址: 192.168.1.1');
+  });
+
   it('rejects oversize bodies, binary content types and non-http schemes', async () => {
     server = http.createServer((req, res) => {
       if (req.url === '/binary') {

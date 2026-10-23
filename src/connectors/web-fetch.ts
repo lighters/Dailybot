@@ -1,6 +1,7 @@
 import http from 'node:http';
 import https from 'node:https';
 import dns from 'node:dns';
+import net from 'node:net';
 
 function parseIPv4(ip: string): [number, number, number, number] | null {
   const parts = ip.split('.');
@@ -228,6 +229,13 @@ export async function fetchPublicPage(
     const port = parsed.port ? Number(parsed.port) : defaultPort;
     if (port !== 80 && port !== 443 && !allowedPorts.includes(port)) {
       throw new Error(`不允许访问端口: ${port}`);
+    }
+
+    // Node does not call `lookup` for an IP literal, so a literal host is checked here or not at all.
+    const literal = parsed.hostname.replace(/^\[|\]$/gu, '');
+    const literalFamily = net.isIP(literal);
+    if (literalFamily !== 0 && !isPublicAddress(literal, literalFamily === 6 ? 6 : 4) && !allowedAddresses.includes(literal)) {
+      throw new Error(`禁止访问私有或保留网络地址: ${literal}`);
     }
 
     const safeLookup = (
