@@ -62,7 +62,8 @@ export type ChatMessagesProps = {
   onOpenBot: (botId: string) => void;
   onOpenRoutines: () => void;
   onRetry: (taskId: string) => void;
-  onResend: (content: string) => void;
+  /** 重新发送 of a message that did not finish: the same request with its own files and quote. */
+  onResend: (task: TaskRecord) => void;
   /** Asks to recall one of the user's messages; absent when this chat cannot recall (e.g. archived). */
   onRecall?: (messageId: string) => void;
   /** Sets or clears (null) the emoji on a message; absent when this chat cannot react (e.g. archived). */
@@ -213,7 +214,7 @@ function FailedTaskNotice({ task, supersededBy: later, onDraft, onResend, onOpen
     <div className="failed-task-notice" role="status">
       <p>{friendlyTaskError(task) ?? '这次回复没有完成。'}</p>
       <div className="failed-task-actions">
-        <button type="button" onClick={() => onResend(task.prompt)}>重新发送</button>
+        <button type="button" onClick={() => onResend(task)}>重新发送</button>
         <button type="button" onClick={() => onDraft(task.prompt)}>编辑后重发</button>
         {task.modelFailure?.kind !== 'budget' && <button type="button" onClick={onOpenModels}>检查模型连接</button>}
       </div>

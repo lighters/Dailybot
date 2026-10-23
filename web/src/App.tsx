@@ -662,7 +662,22 @@ export function App() {
   async function send(event: React.FormEvent) {
     event.preventDefault(); await sendContent(draft, false, replyTo);
   }
-  // Only the composer's own send carries the quote; 重新发送 and hand-overs repeat their text without it.
+  // 重新发送 repeats a message that did not finish with its own files, notes and quote; the composer's draft, chips and
+  // choices belong to the next message and stay where they are. One request id per message makes a second click a replay.
+  async function resend(task: TaskRecord) {
+    if (sending || !current) return;
+    setSending(true); setError('');
+    following.current = true;
+    // A plan run's or hand-off's words go out as a new plain message: the host repeats only the user's own messages.
+    const own = (task.origin ?? 'chat') === 'chat' && !task.parentTaskId;
+    try {
+      await api<TaskRecord>(`/api/bots/${task.botId}/messages`, own
+        ? { content: task.prompt, requestId: `resend:${task.taskId}`, resendOf: task.taskId }
+        : { content: task.prompt, requestId: newRequestId() });
+      await refresh();
+    } catch (e) { setError((e as Error).message); } finally { setSending(false); }
+  }
+  // Only the composer's own send carries the quote; hand-overs repeat their text without it.
   async function sendContent(value: string, stayOnMain = false, quote?: ChatMessage): Promise<boolean> {
     if (!value.trim() || sending || !current || firstPlaceholder(value)) return false;
     const id = current.botId; const content = value.trim();
@@ -972,7 +987,7 @@ export function App() {
             onOpenBot={switchBot}
             onOpenRoutines={() => openPanel('assistant')}
             onRetry={id => void retryReply(id)}
-            onResend={content => void sendContent(content, true)}
+            onResend={task => void resend(task)}
             onRecall={current.status === 'active' ? setRecalling : undefined}
             onReact={current.status === 'active' ? (id, emoji) => void reactToMessage(id, emoji) : undefined}
             onReply={current.status === 'active' ? replyToMessage : undefined}
