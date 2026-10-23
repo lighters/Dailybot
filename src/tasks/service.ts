@@ -487,7 +487,8 @@ export class TaskService {
       const name = task.groupMembers?.find(member => member.botId === botId)?.name
         ?? task.plannedDelegations?.find(member => member.botId === botId)?.botName ?? child?.botSnapshot.name ?? '成员';
       const complete = child?.status === 'succeeded' && Boolean(child.response?.trim());
-      const state = !child ? '没有开始（未保存执行任务）'
+      const refused = task.delegationRefusals?.find(refusal => refusal.botId === botId)?.reason;
+      const state = !child ? refused ? `没有开始：${refused}` : '没有开始（未保存执行任务）'
         : child.status === 'succeeded' ? complete ? '已完成' : '回复为空'
         : child.status === 'cancelled' ? '已停止'
         : child.status === 'failed' ? `执行失败${child.error ? `：${child.error}` : '（未提供具体原因）'}`
