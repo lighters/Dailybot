@@ -1,14 +1,15 @@
 import { AppError, type TaskRecord } from '../contracts/domain.js';
-import { deliverableId, deliverableTitle, isDeliverable, type Deliverable } from '../contracts/deliverable.js';
+import {
+  DELIVERABLE_LIST_LIMIT, deliverableId, deliverableTitle, isDeliverable, type Deliverable, type DeliverableSelection,
+} from '../contracts/deliverable.js';
 import type { ProductStore } from '../storage/product-store.js';
 
 const DELIVERABLE_MISSING = '成果不存在或不属于这个助手';
-const LIST_LIMIT = 50;
 const SHANGHAI_OFFSET = '+08:00';
 const SHANGHAI_OFFSET_MS = 8 * 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-interface DeliverableFilters { botId?: string; from?: string; to?: string }
+interface DeliverableFilters { botId?: string; from?: string; to?: string; selection?: DeliverableSelection }
 
 function dayBoundary(day: string | undefined): number | undefined {
   if (day === undefined) return undefined;
@@ -72,12 +73,14 @@ export class DeliverableService {
     // `visible` reads the result's task, so it runs last and only until the page is full.
     const newestFirst = candidates
       .filter(d => !d.excluded)
+      .filter(d => filters.selection === undefined ||
+        (filters.selection === 'saved' ? d.excluded === false : d.excluded === undefined))
       .filter(d => from === undefined || Date.parse(d.createdAt) >= from)
       .filter(d => to === undefined || Date.parse(d.createdAt) < to + DAY_MS)
       .filter(d => !needle || matches(d))
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
     for (const deliverable of newestFirst) {
-      if (shown.length === LIST_LIMIT) break;
+      if (shown.length === DELIVERABLE_LIST_LIMIT) break;
       if (visible(deliverable)) shown.push(deliverable);
     }
     return shown;

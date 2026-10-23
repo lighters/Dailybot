@@ -138,10 +138,12 @@ try {
     await route.continue();
   });
   await fromMenu(message, '不算成果', { force: true });
+  await page.locator('.results-filter-disclosure summary').click();
   await page.locator('.results-filters select').selectOption(other.botId);
   releaseSave();
   await message.getByRole('button', { name: '保存为成果', exact: true }).waitFor();
   await page.waitForFunction(() => document.querySelectorAll('.result-entry').length === 1);
+  await page.locator('.results-candidates summary').click();
   await page.locator('.result-entry').getByRole('button', { name: '预览与版本' }).click();
   await page.getByRole('dialog').getByText('这是另一位助手的独立成果。', { exact: true }).waitFor();
   await page.getByRole('dialog').getByRole('button', { name: '继续修改这一版' }).click();

@@ -1,4 +1,4 @@
-import type { DeliverableListing } from '../../src/contracts/deliverable';
+import { DELIVERABLE_LIST_LIMIT, type DeliverableListing } from '../../src/contracts/deliverable';
 import { shanghaiTime } from './shanghai-time';
 
 export type ResultFilters = { botId: string; from: string; to: string };
@@ -32,17 +32,29 @@ export function versionLabels(versions: readonly VersionEntry[]): Map<string, st
   }));
 }
 
-/** Every result across Bots, newest first; opening one goes back to the chat message that produced it.
- * It shares the 成果 panel with the plan-result inbox, so its own heading says what it lists. */
+/** Saved results lead the workspace; automatic candidates remain available without being counted as saved. */
 export function ResultsPanel({
   deliverables, query, onQuery, onOpen, onReview, bots = [], filters, onFilter, onRefresh,
 }: ResultsPanelProps) {
   const needle = query.trim().toLocaleLowerCase();
-  const matches = (d: DeliverableListing) => d.title.toLocaleLowerCase().includes(needle) || d.botName.toLocaleLowerCase().includes(needle);
-  const shown = needle ? deliverables.filter(matches) : deliverables;
+  const matches = (d: DeliverableListing) =>
+    d.title.toLocaleLowerCase().includes(needle) || d.botName.toLocaleLowerCase().includes(needle);
+  const shown = deliverables.filter(d => !d.excluded && (!needle || matches(d)));
+  const saved = shown.filter(d => d.excluded === false);
+  const candidates = shown.filter(d => d.excluded === undefined);
+  const activeFilters = filters ? Object.values(filters).filter(Boolean).length : 0;
+  const entry = (d: DeliverableListing) => (
+    <article key={d.id} className="result-entry">
+      <button className="result-open" onClick={() => onOpen(d)}>
+        <strong>{d.title}</strong>
+        <span>{d.botName} · 第 {d.version} 版 · {shanghaiTime(d.createdAt)} · {d.excluded === false ? '已保存' : '候选'}</span>
+      </button>
+      {onReview && <button className="result-review-link" onClick={() => onReview(d)}>预览与版本</button>}
+    </article>
+  );
   return (
-    <section className="task-panel results-panel">
-      <h3>已保存 <span>{shown.length}</span></h3>
+    <section className="task-panel results-panel" aria-label="已保存成果">
+      <h3>已保存 <span>{saved.length}</span></h3>
       <input
         className="results-search"
         type="search"
@@ -51,36 +63,40 @@ export function ResultsPanel({
         value={query}
         onChange={e => onQuery(e.target.value)}
       />
-      {filters && onFilter && (
-        <div className="results-filters">
-          <label>助手
-            <select value={filters.botId} onChange={e => onFilter({ ...filters, botId: e.target.value })}>
-              <option value="">全部助手</option>
-              {bots.map(bot => <option key={bot.botId} value={bot.botId}>{bot.name}</option>)}
-            </select>
-          </label>
-          <label>起始日期<input type="date" value={filters.from} onChange={e => onFilter({ ...filters, from: e.target.value })}/></label>
-          <label>截止日期<input type="date" value={filters.to} onChange={e => onFilter({ ...filters, to: e.target.value })}/></label>
-          <p>日期按上海时间，包含所选当天；最多显示最近 50 项匹配成果。</p>
-        </div>
+      <div className="results-tools">
+        {filters && onFilter && (
+          <details className="results-filter-disclosure">
+            <summary>筛选{activeFilters > 0 ? ` · ${activeFilters} 项已选` : ''}</summary>
+            <div className="results-filters">
+              <label>助手
+                <select value={filters.botId} onChange={e => onFilter({ ...filters, botId: e.target.value })}>
+                  <option value="">全部助手</option>
+                  {bots.map(bot => <option key={bot.botId} value={bot.botId}>{bot.name}</option>)}
+                </select>
+              </label>
+              <label>起始日期
+                <input type="date" value={filters.from} onChange={e => onFilter({ ...filters, from: e.target.value })}/>
+              </label>
+              <label>截止日期
+                <input type="date" value={filters.to} onChange={e => onFilter({ ...filters, to: e.target.value })}/>
+              </label>
+              <p>日期按上海时间，包含所选当天。</p>
+            </div>
+          </details>
+        )}
+        {onRefresh && <button className="results-refresh" onClick={onRefresh}>刷新成果</button>}
+      </div>
+      <p className="results-note">每类最多显示最近 {DELIVERABLE_LIST_LIMIT} 项匹配内容。</p>
+      {saved.length > 0 ? saved.map(entry) : (
+        <p className="results-empty">
+          {needle || activeFilters > 0 ? '没有匹配的已保存成果。' : '还没有已保存的成果。在回复下方点“保存为成果”即可收录。'}
+        </p>
       )}
-      {onRefresh && <button className="results-refresh" onClick={onRefresh}>刷新成果</button>}
-      {shown.length === 0
-        ? (
-          <div className="task-empty">
-            <span>▤</span>
-            <p>{deliverables.length === 0 && !needle ? '还没有成果。' : '没有匹配的成果。'}</p>
-          </div>
-        )
-        : shown.map(d => (
-          <article key={d.id} className="result-entry">
-            <button className="result-open" onClick={() => onOpen(d)}>
-              <strong>{d.title}</strong>
-              <span>{d.botName} · 第 {d.version} 版 · {shanghaiTime(d.createdAt)} · {d.excluded === false ? '已保存' : '候选'}</span>
-            </button>
-            {onReview && <button className="result-review-link" onClick={() => onReview(d)}>预览与版本</button>}
-          </article>
-        ))}
+      <details className="results-candidates">
+        <summary>候选 <span>{candidates.length}</span></summary>
+        <p className="results-note">这些回复由助手自动识别，保存后才进入上方成果列表。</p>
+        {candidates.length > 0 ? candidates.map(entry) : <p className="results-empty">没有匹配的候选。</p>}
+      </details>
     </section>
   );
 }
