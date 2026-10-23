@@ -339,21 +339,25 @@ describe('connector contract v2 · grant by link or id', () => {
     let login = '账号 A';
     let release: () => void = () => undefined;
     const gate = new Promise<void>(resolve => { release = resolve; });
+    let checked = () => {};
+    const started = new Promise<void>(resolve => { checked = resolve; });
     const switching: ConnectorPlugin = {
       ...appPlugin,
       verify: async () => ({ login }),
       checkResource: async () => {
+        checked();
         await gate;
         return SHARED;
       },
     };
     const connectors = open(switching);
     await connectors.install('app', { app_id: 'cli_1', app_secret: APP_SECRET });
-    const saving = connectors.setGrant('bot-1', 'app', ['oc_2']);
+    const saving = expect(connectors.setGrant('bot-1', 'app', ['oc_2'])).rejects.toThrow('授权已在别处修改');
+    await started;
     login = '账号 B';
     await connectors.install('app', { app_id: 'cli_1', app_secret: APP_SECRET });
     release();
-    await expect(saving).rejects.toThrow('授权已在别处修改');
+    await saving;
     expect(connectors.grant('bot-1', 'app')).toEqual([]);
   });
 
