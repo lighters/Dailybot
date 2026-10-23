@@ -4,7 +4,8 @@ import type {
   BotActivity, BotAttachment, BotCapabilities, BotDefinition, ChatMessage, LiveOutcome, TaskRecord,
 } from '../../src/contracts/domain';
 import type { TaskStep } from '../../src/contracts/events.js';
-import { api, readFreeModelOffer } from './api';
+import { api, ApiError, readFreeModelOffer } from './api';
+import { readPendingSend, settlesPending, type ChatRequest } from './chat-send';
 import { BotCreate } from './BotCreate';
 import { BotProfile } from './BotProfile';
 import type { RailAction } from './bot-list';
@@ -23,7 +24,7 @@ import { InboxPanel } from './InboxPanel';
 import type { InboxItem, UpcomingPlan } from '../../src/contracts/inbox';
 import { linkNeedsWeb } from './capability-view';
 import { Sidebar, useRailExpanded } from './Sidebar';
-import { onMac, shortcutFor } from '../../src/contracts/shortcuts';
+import { composing, onMac, shortcutFor } from '../../src/contracts/shortcuts';
 import { ErrorBanner, isConnectionError } from './ErrorBanner';
 import { coalesced, eventsTouch, subscribeProductEvents } from './events';
 import { Icon } from './icons';
@@ -686,18 +687,39 @@ export function App() {
     const attachmentIds = attachments.map(a => a.id);
     const fingerprint =
       `${id}:${content}:${selectedNoteIds?.join(',') ?? '*'}:${attachmentIds.join(',')}:${revision?.id ?? ''}:${quote?.id ?? ''}`;
-    const key = `dailybot.pending.${id}`; const saved = localStorage.getItem(key);
-    if (saved) messageRequest.current = JSON.parse(saved);
-    if (messageRequest.current.fingerprint !== fingerprint) messageRequest.current = { fingerprint, id: newRequestId() };
-    localStorage.setItem(key, JSON.stringify(messageRequest.current)); setSending(true); setError('');
+    const key = `dailybot.pending.${id}`;
+    const saved = readPendingSend(localStorage.getItem(key));
+    setSending(true); setError('');
     following.current = true;
+    // A stored send whose answer was lost is settled first, with exactly what it sent: its files were used up when it
+    // got in, so rebuilding it from today's chips would send the words again without them.
+    if (saved?.body && saved.fingerprint !== fingerprint) {
+      try {
+        await api<TaskRecord>(`/api/bots/${id}/messages`, saved.body);
+        localStorage.removeItem(key);
+        setError('上一条消息其实已经发出；输入框里的草稿保留着，请核对后再发送。');
+        await refresh();
+        setSending(false);
+        return false;
+      } catch (e) {
+        if (!(e instanceof ApiError && settlesPending(e.status))) {
+          setError((e as Error).message); setSending(false);
+          return false;
+        }
+        localStorage.removeItem(key);
+      }
+    }
+    if (saved?.fingerprint === fingerprint) messageRequest.current = { fingerprint, id: saved.id };
+    if (messageRequest.current.fingerprint !== fingerprint) messageRequest.current = { fingerprint, id: newRequestId() };
+    const body: ChatRequest = {
+      content, requestId: messageRequest.current.id, ...(selectedNoteIds ? { noteIds: selectedNoteIds } : {}),
+      ...(attachmentIds.length ? { attachmentIds } : {}),
+      ...(revision ? { revisionOf: revision.id } : {}),
+      ...(quote ? { quoteMessageId: quote.id } : {}),
+    };
+    localStorage.setItem(key, JSON.stringify({ ...messageRequest.current, body }));
     try {
-      const result = await api<TaskRecord>(`/api/bots/${id}/messages`, {
-        content, requestId: messageRequest.current.id, ...(selectedNoteIds ? { noteIds: selectedNoteIds } : {}),
-        ...(attachmentIds.length ? { attachmentIds } : {}),
-        ...(revision ? { revisionOf: revision.id } : {}),
-        ...(quote ? { quoteMessageId: quote.id } : {}),
-      });
+      const result = await api<TaskRecord>(`/api/bots/${id}/messages`, body);
       if (current.isMain && !stayOnMain) {
         localStorage.setItem('dailybot.navigation', JSON.stringify({ taskId: result.taskId, originBotId: id }));
       }
@@ -1139,7 +1161,7 @@ export function App() {
             disabled={sending}
             onKeyDown={e => {
               // Enter while an input method is composing confirms the candidate, it must not send.
-              if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void send(e); }
+              if (e.key === 'Enter' && !e.shiftKey && !composing(e.nativeEvent)) { e.preventDefault(); void send(e); }
             }}
           />
           <div className="composer-bottom">

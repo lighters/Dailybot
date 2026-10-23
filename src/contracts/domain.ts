@@ -122,6 +122,8 @@ export interface TaskRecord {
   sourceContext?: { taskId: string; prompt: string; response: string; createdAt: string; materials: RoutineMaterials };
   /** The result (deliverable id) this message continues from. */
   revisionOf?: string;
+  /** 重新发送: the message (task id) this one repeats; recalling the request behind it takes this along. */
+  resendOf?: string;
   /** The Bot's confirmed memories as they were when the task was admitted. */
   memoryContext?: { id: string; content: string; revision: number; when?: string }[];
   /** Answers to the bot's question card; data for the model, never the request the guard binds to. */
