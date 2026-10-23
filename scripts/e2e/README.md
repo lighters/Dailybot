@@ -84,3 +84,10 @@ kill %1
 先 `pnpm build`，再按 [runbook 的 pw-local 命令](../../docs/operations/runbook.md#成果选择与导出pr-待合入2026-10-20) 运行。
 使用 Playwright 管理的隔离 Chromium；不设置 `DAILYBOT_E2E_CHROME`，不使用日常 Chrome 的可执行文件或登录资料。
 覆盖手动保存、取消、候选确认、版本对比、HTML 下载、手机布局、焦点、延迟请求、跨助手修改及 SIGKILL 后取消状态。
+
+## #23 群聊可靠性回归
+
+`e2e-group-reliability.mjs <输出目录>` 只在临时数据目录、Faux 宿主上运行，使用已有 Playwright managed Chromium。
+设置 `DAILYBOT_E2E_BASE`、`DAILYBOT_E2E_DATA_DIR`（宿主的临时目录）和 `DAILYBOT_E2E_PLAYWRIGHT`（用 `pw-local module-path` 取得）。
+脚本自行创建合成助手和群；1280 / 375 两种宽度覆盖点名草稿跨群与刷新、提交后丢响应、401 后原请求回放、成员移出后核对、前缀与同名编辑。
+调用账本以只读 SQLite 检查；失败退出 1。引用通过真实键盘聚焦和 Enter 激活，不代表手机触控命中范围已验证。

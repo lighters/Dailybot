@@ -1,0 +1,128 @@
+import type { ChatMessage } from '../../src/contracts/domain';
+
+type Member = { botId: string; name: string };
+type Mention = Member & { start: number; end: number };
+export type GroupDraft = {
+  content: string; mentions: Mention[]; needsMentionSelection?: boolean; quote?: Pick<ChatMessage, 'id' | 'role' | 'content' | 'taskId'>;
+};
+type GroupMessage = { content: string; mentions: string[]; quoteMessageId?: string };
+type GroupRequest = GroupMessage & { requestId: string };
+const INVALID_MENTION = '点名信息已失效，请从 @ 列表重新选择成员后发送。';
+const TYPING_MENTION = /@([^\s@]*)$/u;
+const record = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
+const strings = (value: unknown): value is string[] => Array.isArray(value) && value.every(id => typeof id === 'string');
+const word = (value: string) => /[\p{L}\p{N}_]/u.test(value);
+function mention(value: unknown): value is Mention {
+  return record(value) && typeof value.botId === 'string' && typeof value.name === 'string'
+    && typeof value.start === 'number' && Number.isInteger(value.start) && value.start >= 0
+    && typeof value.end === 'number' && Number.isInteger(value.end) && value.end > value.start;
+}
+function intact(content: string, entry: Mention): boolean {
+  return content.slice(entry.start, entry.end) === `@${entry.name}` && !word(content[entry.end] ?? '');
+}
+
+/** Old text-only drafts keep their words, but never acquire a guessed recipient identity. */
+export function restoreGroupDraft(raw: string | null): GroupDraft {
+  const empty = { content: raw ?? '', mentions: [] };
+  if (!raw?.startsWith('{')) return empty;
+  let value: unknown;
+  try { value = JSON.parse(raw); } catch { return empty; }
+  if (!record(value) || typeof value.content !== 'string' || !Array.isArray(value.mentions)) return empty;
+  const quote: GroupDraft['quote'] = record(value.quote) && typeof value.quote.id === 'string' && typeof value.quote.content === 'string'
+    && (value.quote.role === 'user' || value.quote.role === 'assistant')
+    ? { id: value.quote.id, content: value.quote.content, role: value.quote.role,
+      ...(typeof value.quote.taskId === 'string' ? { taskId: value.quote.taskId } : {}) } : undefined;
+  return {
+    content: value.content, mentions: value.mentions.filter(mention),
+    ...(value.needsMentionSelection === true ? { needsMentionSelection: true } : {}), ...(quote ? { quote } : {}),
+  };
+}
+
+/** The post-edit caret disambiguates deleting identical prefixes; intersected mention tokens lose their identity. */
+export function editGroupDraft(draft: GroupDraft, content: string, caret = content.length): GroupDraft {
+  let end = caret;
+  let oldEnd = caret + draft.content.length - content.length;
+  if (oldEnd < 0 || draft.content.slice(oldEnd) !== content.slice(end)) {
+    let suffix = 0;
+    while (suffix < Math.min(draft.content.length, content.length)
+      && draft.content[draft.content.length - suffix - 1] === content[content.length - suffix - 1]) suffix++;
+    end = content.length - suffix;
+    oldEnd = draft.content.length - suffix;
+  }
+  let start = 0;
+  while (start < Math.min(end, oldEnd) && draft.content[start] === content[start]) start++;
+  const delta = end - oldEnd;
+  const mentions = draft.mentions.flatMap(entry => {
+    if (entry.end <= start) return [entry];
+    if (entry.start >= oldEnd) return [{ ...entry, start: entry.start + delta, end: entry.end + delta }];
+    return [];
+  }).filter(entry => intact(content, entry));
+  const unbound = [...content.matchAll(/(^|[^\p{L}\p{N}_])@/gu)]
+    .some(match => !mentions.some(entry => entry.start === match.index + match[1].length));
+  const damaged = draft.mentions.some(entry => !mentions.some(next => next.botId === entry.botId));
+  return { ...draft, content, mentions, needsMentionSelection: unbound && (draft.needsMentionSelection || damaged) };
+}
+
+export function pickGroupMember(draft: GroupDraft, bot: Member, caret: number): { draft: GroupDraft; caret: number } {
+  const match = TYPING_MENTION.exec(draft.content.slice(0, caret));
+  if (!match) return { draft, caret };
+  const start = caret - match[0].length;
+  const label = `@${bot.name}`;
+  const before = `${draft.content.slice(0, start)}${label} `;
+  const next = editGroupDraft(draft, before + draft.content.slice(caret), before.length);
+  return {
+    draft: {
+      ...next, mentions: [...next.mentions, { botId: bot.botId, name: bot.name, start, end: start + label.length }],
+      needsMentionSelection: false,
+    },
+    caret: before.length,
+  };
+}
+
+export function groupMessage(draft: GroupDraft, members: readonly Member[]): GroupMessage {
+  if (draft.needsMentionSelection) throw new Error(INVALID_MENTION);
+  const picked = [...draft.mentions].sort((a, b) => a.start - b.start);
+  let previousEnd = 0;
+  for (const entry of picked) {
+    if (entry.start < previousEnd) throw new Error(INVALID_MENTION);
+    previousEnd = entry.end;
+    if (!intact(draft.content, entry) || !members.some(bot => bot.botId === entry.botId && bot.name === entry.name)) {
+      throw new Error(INVALID_MENTION);
+    }
+  }
+  // A visible member mention without a selected token (old draft, paste, edited name) must not silently ask the host.
+  for (const member of members) {
+    let at = draft.content.indexOf(`@${member.name}`);
+    while (at >= 0) {
+      const before = draft.content[at - 1] ?? '';
+      const end = at + member.name.length + 1;
+      if (!word(before) && !word(draft.content[end] ?? '')
+        && !picked.some(entry => entry.start === at && entry.end >= end)) throw new Error(INVALID_MENTION);
+      at = draft.content.indexOf(`@${member.name}`, at + 1);
+    }
+  }
+  return {
+    content: draft.content.trim(), mentions: [...new Set(picked.map(entry => entry.botId))],
+    ...(draft.quote ? { quoteMessageId: draft.quote.id } : {}),
+  };
+}
+
+/** A stored send is an unresolved outcome: replay its exact payload before accepting any edited draft as new work. */
+export function groupSendAttempt(message: GroupMessage | undefined, saved: string | null, requestId: string) {
+  let payload: GroupRequest;
+  if (saved !== null) {
+    let value: unknown;
+    try { value = JSON.parse(saved); } catch { throw new Error('待发送消息记录无法读取，请保留草稿并检查本地存储。'); }
+    if (!record(value) || typeof value.requestId !== 'string' || !value.requestId || typeof value.content !== 'string'
+      || !strings(value.mentions) || (value.quoteMessageId !== undefined && typeof value.quoteMessageId !== 'string')) {
+      throw new Error('待发送消息记录无法读取，请保留草稿并检查本地存储。');
+    }
+    payload = { content: value.content, mentions: value.mentions, requestId: value.requestId,
+      ...(value.quoteMessageId ? { quoteMessageId: value.quoteMessageId } : {}) };
+  }
+  else if (message) payload = { ...message, requestId };
+  else throw new Error('待发送消息不存在，请重新核对草稿。');
+  const current = Boolean(message && payload.content === message.content && payload.quoteMessageId === message.quoteMessageId
+    && JSON.stringify(payload.mentions) === JSON.stringify(message.mentions));
+  return { payload, current };
+}

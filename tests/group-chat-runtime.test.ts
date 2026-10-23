@@ -86,15 +86,16 @@ test('没有 @：只有主持回答；文字点名只生成提议卡，确认后
   expect(a.proposals.confirm(card.proposalId, 'confirm-2').result?.taskId).toBe(posted.taskId);
 });
 
-test('预算不够再交给下一位时，那位没有开始，主持仍能收尾', async () => {
+test('预算不够再交给下一位时，群交办失败并明确显示未开始成员和共享预算原因', async () => {
   const a = await open({ maxRequests: 3 });
   const parent = a.groups.send(group.groupId, {
     content: '整理并核对', mentions: [meeting.botId, research.botId], clientRequestId: 'm-1',
   });
   await a.waitForTask(parent.taskId, 15_000);
   expect(children(a, parent).map(child => child.botId)).toEqual([meeting.botId]);
-  expect(a.tasks.get(parent.taskId).status).toBe('succeeded');
-  expect(said(a).at(-1)).toContain('还有 1 位没有开始');
+  expect(a.tasks.get(parent.taskId).status).toBe('failed');
+  expect(a.tasks.get(parent.taskId).error).toContain('共享模型调用预算已用完');
+  expect(said(a).at(-1)).toContain('研究助手：没有开始');
   expect(familyCalls(a.store, a.tasks.get(parent.taskId))).toBe(3);
 });
 
@@ -117,6 +118,8 @@ test('停止一位成员只停它，后面的照常；停止整条消息停掉�
     [meeting.botId, 'cancelled'], [research.botId, 'succeeded'],
   ]);
   expect(said(a).map(line => line.split('：')[0])).toEqual(['你', '研究助手', 'Daily']);
+  expect(a.tasks.get(parent.taskId).status).toBe('failed');
+  expect(a.tasks.get(parent.taskId).error).toContain('会议助手：已停止');
 
   hooks.afterHandoffAdmitted = async runId => {
     if (app) await app.cancelTask(runId);

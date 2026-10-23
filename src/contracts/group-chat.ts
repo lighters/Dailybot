@@ -13,8 +13,8 @@ export const GROUP_TRANSCRIPT_MESSAGES = 20;
 export const GROUP_TRANSCRIPT_MESSAGE_MAX = 2000;
 export const GROUP_TRANSCRIPT_TOTAL_MAX = 8000;
 /**
- * The host opens its closing reply with this mark when one member answered and nothing failed: the group then shows
- * no closing line, while the task keeps the reply for the work record.
+ * Only this exact reply may omit a closing line, after persisted tasks confirm one named member returned a result.
+ * A leading marker never hides subsequent text or an incomplete handoff; the task keeps the reply for work records.
  */
 export const NO_CLOSING_MARK = '【无需收尾】';
 /** How the group record names a message the user posted by confirming a card, so it never reads as their words. */

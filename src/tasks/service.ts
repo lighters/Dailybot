@@ -1,3 +1,4 @@
+import { familyCalls } from '../runtime/budget.js';
 import { WEB_READING_DEFAULT } from '../bots/capabilities.js';
 import { randomUUID } from 'node:crypto';
 import {
@@ -473,10 +474,63 @@ export class TaskService {
     return { taskId: succeeded.taskId, response: succeeded.response.slice(0, PREVIOUS_RUN_CHARACTERS) };
   }
 
+  /** Completion belongs to persisted member tasks, not a model's closing marker or claim. */
+  private groupOutcome(task: TaskRecord, status: TaskStatus, response?: string, error?: string) {
+    if (task.origin !== 'group' || status === 'cancelled') return { status, response, error, quiet: false };
+    const children = this.children(task.taskId);
+    const planned = task.groupMentions?.length ? task.groupMentions
+      : task.plannedDelegations?.map(member => member.botId) ?? children.map(child => child.botId);
+    const outcomes = planned.map(botId => {
+      const child = children.find(record => record.botId === botId);
+      const name = task.groupMembers?.find(member => member.botId === botId)?.name
+        ?? task.plannedDelegations?.find(member => member.botId === botId)?.botName ?? child?.botSnapshot.name ?? '成员';
+      const complete = child?.status === 'succeeded' && Boolean(child.response?.trim());
+      const state = !child ? '没有开始（未保存执行任务）'
+        : child.status === 'succeeded' ? complete ? '已完成' : '回复为空'
+        : child.status === 'cancelled' ? '已停止'
+        : child.status === 'failed' ? `执行失败${child.error ? `：${child.error}` : '（未提供具体原因）'}`
+        : child.status === 'running' ? '尚未完成' : '尚未开始';
+      return { complete, line: `${name}：${state}` };
+    });
+    const incomplete = outcomes.some(outcome => !outcome.complete);
+    const trimmed = response?.trim();
+    const body = trimmed?.startsWith(NO_CLOSING_MARK) ? trimmed.slice(NO_CLOSING_MARK.length).trim() : trimmed;
+    const quiet = status === 'succeeded' && outcomes.length === 1 && children.length === 1 && !incomplete
+      && response?.trim() === NO_CLOSING_MARK;
+    if (incomplete || status === 'failed') {
+      const reason = [
+        error,
+        ...(incomplete ? outcomes.filter(outcome => !outcome.complete).map(outcome => outcome.line) : []),
+        ...(!error && familyCalls(this.store, task) >= task.maxRequests ? ['本次共享模型调用预算已用完'] : []),
+      ].filter(Boolean).join('；') || '主持回复失败';
+      return {
+        status: 'failed' as const,
+        error: `群聊交办未完成：${reason}`,
+        response: [
+          `群聊交办未完成。${outcomes.map(outcome => outcome.line).join('；')}。`,
+          reason,
+          incomplete
+            ? '已完成的结果会保留，没有自动重做。请先查看工作记录和模型预算，确认后另发消息，仅 @ 未完成的成员。'
+            : outcomes.length ? '成员的结果会保留，不必重新交办。请查看工作记录后，请主持重新整理已有结果。'
+            : '没有自动重试。请查看工作记录和模型连接后重新发起请求。',
+        ].join('\n\n'),
+        quiet: false,
+      };
+    }
+    if (quiet || body) return { status, response: quiet ? response : body, error, quiet };
+    if (outcomes.length) {
+      return { status, response: `群聊执行结果：${outcomes.map(outcome => outcome.line).join('；')}。`, error, quiet: false };
+    }
+    const empty = '主持没有返回可见回复，请检查工作记录后重试。';
+    return { status: 'failed' as const, response: empty, error: empty, quiet: false };
+  }
+
   finish(id: string, status: TaskStatus, response?: string, error?: string, modelFailure?: TaskRecord['modelFailure']) {
     this.store.transaction(() => {
       const current = this.get(id);
       if (['succeeded', 'failed', 'cancelled'].includes(current.status)) return;
+      const outcome = this.groupOutcome(current, status, response, error);
+      ({ status, response, error } = outcome);
       this.patch(id, {
         status,
         response,
@@ -492,9 +546,7 @@ export class TaskService {
           : '执行失败',
       });
       this.settleReply(current, status === 'succeeded' ? 'succeeded' : 'failed', error, modelFailure ?? current.modelFailure);
-      // The host's closing line is left out of the group when it says none is needed; the task keeps the reply.
-      const quietClosing = current.origin === 'group' && response?.trimStart().startsWith(NO_CLOSING_MARK);
-      if (response && current.origin !== 'summary' && !quietClosing) {
+      if (response && current.origin !== 'summary' && !outcome.quiet) {
         this.store.message(conversationOf(current), 'assistant', response, id);
       }
       if (status === 'succeeded' && response) this.deliverableService?.record(this.get(id), response);
