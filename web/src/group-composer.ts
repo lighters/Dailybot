@@ -143,12 +143,13 @@ export function neverAdmitted(status: number, message: string, replayed: boolean
   return !replayed && status >= 400 && status < 500;
 }
 
-/** Who will reply, in the order the draft names them: what the message would freeze, shown before it is sent. */
-export function mentionOrder(draft: GroupDraft, members: readonly Member[], hostId: string): string[] {
-  const names: string[] = [];
-  for (const entry of [...draft.mentions].sort((a, b) => a.start - b.start)) {
-    const member = members.find(bot => bot.botId === entry.botId && bot.botId !== hostId);
-    if (member && !names.includes(member.name)) names.push(member.name);
-  }
-  return names;
+/**
+ * Who will reply, in order, if the draft were sent now: read from the payload send() would build, so the line can never
+ * promise an order the message would not freeze. Nothing when the draft cannot be sent as it is.
+ */
+export function mentionOrder(draft: GroupDraft, everyone: readonly Member[], hostId: string, max: number): string[] {
+  let ids: string[];
+  try { ids = groupMessage(draft, everyone).mentions.filter(id => id !== hostId); } catch { return []; }
+  if (ids.length > max) return [];
+  return ids.map(id => everyone.find(bot => bot.botId === id)?.name ?? '助手');
 }

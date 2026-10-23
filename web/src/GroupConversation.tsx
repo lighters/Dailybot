@@ -206,7 +206,7 @@ export function GroupConversation({ listing, tick, onChanged, onError, banner, s
     ? [...view.delegatedTasks.filter(child => child.parentTaskId === current.taskId && active(child)).map(child => child.botSnapshot.name)]
     : [];
   const options = picker ? everyone.filter(bot => bot.name.startsWith(picker.query)) : [];
-  const nextOrder = mentionOrder(composer, members, host.botId);
+  const nextOrder = mentionOrder(composer, everyone, host.botId, GROUP_MEMBER_MAX);
   const recordOf = (taskId?: string) => taskId
     ? view.tasks.find(task => task.taskId === taskId) ?? view.delegatedTasks.find(task => task.taskId === taskId)
     : undefined;
@@ -485,6 +485,7 @@ export function GroupConversation({ listing, tick, onChanged, onError, banner, s
                 onCancel={() => setReplyTo(undefined)}
               />
             )}
+            {nextOrder.length > 1 && <p className="composer-hint group-next" role="status">发出后按这个顺序回复：{nextOrder.join(' → ')}</p>}
             {picker && options.length > 0 && (
               <div className="mention-picker" role="listbox" id="mention-list" aria-label="提及群里的成员">
                 <p className="mention-picker-note">群里的成员 · 一次最多 {GROUP_MEMBER_MAX} 位，按点名顺序回复</p>
@@ -524,7 +525,6 @@ export function GroupConversation({ listing, tick, onChanged, onError, banner, s
               }}
             />
             {adding && <p className="composer-hint" role="status">正在添加文件…</p>}
-            {nextOrder.length > 1 && <p className="composer-hint group-next" role="status">发出后按这个顺序回复：{nextOrder.join(' → ')}</p>}
             <AttachmentChips attachments={attachments} busy={adding || sending} onDiscard={id => void removeFile(id)}/>
             {attachments.length > 0 && (
               <p className="library-context-line">这些文件只随下一条消息发给主持和被 @ 的成员，不存进资料。</p>

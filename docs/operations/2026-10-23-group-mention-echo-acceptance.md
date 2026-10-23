@@ -8,3 +8,7 @@
 - 截图：[1280](../../outputs/group-mention-echo-20261023/group-mention-echo-1280.png)、[1920](../../outputs/group-mention-echo-20261023/group-mention-echo-1920.png)、[375](../../outputs/group-mention-echo-20261023/group-mention-echo-375.png)。
 
 看图三问：没有两个控件去同一处（这是一行文字，不是控件）；文字与实际顺序一致；与“还在回复”同一样式，没有第二套。
+
+## 独立审阅（只读代理）
+
+无阻塞。MEDIUM：第一版自己算顺序，没走发送时的校验，会出现“行里有顺序、发送却被拒”（点名失效、成员改名或移出、超过 3 位）以及同名两位只显示一位。已改为直接用发送时构建请求的 `groupMessage()` 得出顺序：草稿发不出去或超过上限时不显示，按助手 id 去重。LOW：这一行移到 @ 列表上方，不再夹在列表与输入框之间。审阅对三问的回答与上文一致。重跑 `e2e-group-mention-echo`、`e2e-ia` 通过，`pnpm check` 通过。

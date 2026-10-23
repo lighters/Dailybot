@@ -97,15 +97,21 @@ test('重放的群消息因附件已不在被拒时清掉待发送记录，其�
   expect(neverAdmitted(500, ATTACHMENT_MISSING, false)).toBe(false);
 });
 
-test('发送前按草稿里点名的先后列出成员，同一位只算一次，主持与失效的点名不算', () => {
+test('发送前回显的顺序就是发出时冻结的顺序：失效的点名、超过上限时不显示，同名的两位各算一位', () => {
   const host = { botId: 'host', name: 'Daily' };
   let draft = picked(long);
   draft = editGroupDraft(draft, `${draft.content}和 @`);
   draft = pickGroupMember(draft, milo, draft.content.length).draft;
   draft = editGroupDraft(draft, `${draft.content}@`);
   draft = pickGroupMember(draft, host, draft.content.length).draft;
-  expect(mentionOrder(draft, [long, milo], host.botId)).toEqual(['研究助手', 'Milo']);
-  const again = pickGroupMember(editGroupDraft(draft, `${draft.content}@`), long, draft.content.length + 1).draft;
-  expect(mentionOrder(again, [long, milo], host.botId)).toEqual(['研究助手', 'Milo']);
-  expect(mentionOrder(draft, [long], host.botId)).toEqual(['研究助手']);
+  expect(mentionOrder(draft, [long, milo, host], host.botId, 3)).toEqual(['研究助手', 'Milo']);
+  expect(mentionOrder(draft, [long, milo, host], host.botId, 1)).toEqual([]);
+  expect(mentionOrder({ ...draft, needsMentionSelection: true }, [long, milo, host], host.botId, 3)).toEqual([]);
+  // A member who left, or was renamed, makes the draft unsendable as it is.
+  expect(mentionOrder(draft, [long, host], host.botId, 3)).toEqual([]);
+  const twin = { botId: 'twin', name: 'Milo' };
+  let twins = picked(milo);
+  twins = editGroupDraft(twins, `${twins.content} @`);
+  twins = pickGroupMember(twins, twin, twins.content.length).draft;
+  expect(mentionOrder(twins, [milo, twin, host], host.botId, 3)).toEqual(['Milo', 'Milo']);
 });
