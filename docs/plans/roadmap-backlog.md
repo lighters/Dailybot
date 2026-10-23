@@ -452,7 +452,7 @@ interface ExecutionAttempt { attemptId; actionId; startedAt; finishedAt?; receip
 来源：同上 §2.2（Grok Bot 审阅队列）。
 
 - **目标**：用户能在一处看到所有在等自己决定的事项，不必逐个聊天去找；处理仍然在原来的卡片上完成。
-- **阻塞决策**：入口位置。先改 Design.md 入口清单，出方向稿让用户选；不能与左栏“成果 + 计划结果”重复同一个去处。
+- **阻塞决策**：入口位置。先改 Design.md 入口清单，出方向稿让用户选；不能与左栏“成果 + 计划结果”重复同一个去处。方向稿已出（2026-10-24，[三个方向](../design/2026-10-24-pending-summary-directions.md)，推荐 B：左栏“待处理” + 右栏面板），等用户选。
 - **文件**：
   - `src/tasks/pending.ts`（新，只读投影）、`src/api/routes.ts`。
   - `web/src/PendingList.tsx`（新）、`web/src/panel.ts`（如果放进右栏）。
