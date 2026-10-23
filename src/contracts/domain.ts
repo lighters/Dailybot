@@ -144,7 +144,7 @@ export interface TaskRecord {
   librarySnapshot?: { noteId: string; revision: number; title: string; length: number; contentHash?: string }[];
   capabilities?: { web: boolean };
   /** Connector repositories this task may read or propose writes to, frozen at admission. */
-  connectorGrants?: { connectorId: string; resources: string[] }[];
+  connectorGrants?: { connectorId: string; resources: string[]; principalKey?: string; connectionRevision?: number }[];
   summarySnapshot?: {
     version: number;
     content: string;

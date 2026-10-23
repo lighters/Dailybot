@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -192,13 +192,16 @@ describe('WeCom connector end to end', () => {
     expect(qr.statusCode).toBe(200);
     expect(qr.headers).toMatchObject({ 'content-type': 'image/png', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
     expect(qr.rawPayload.subarray(1, 4).toString('ascii')).toBe('PNG');
-    const calls = (await readFile(join(stateDir('wecom'), 'calls.jsonl'), 'utf8')).trim().split('\n');
-    const qrFile = join(stateDir('wecom'), 'login-qr.png');
+    const generations = join(stateDir('wecom'), 'generations');
+    const [generation] = await readdir(generations);
+    const active = join(generations, generation);
+    const calls = (await readFile(join(active, 'auth', 'calls.jsonl'), 'utf8')).trim().split('\n');
+    const qrFile = join(active, 'login-qr.png');
     expect(calls.map(line => JSON.parse(line).args)).toContainEqual(
       ['auth', 'init', '--noninteractive', '--no-browser', '--output-qrcode', qrFile]
     );
 
-    await writeFile(join(stateDir('wecom'), 'scanned'), '');
+    await writeFile(join(active, 'auth', 'scanned'), '');
     await until('done');
     expect(await view()).toMatchObject({ state: 'done', qr: false });
     expect((await server.inject({ method: 'GET', url: `${login}/qr` })).statusCode).toBe(404);

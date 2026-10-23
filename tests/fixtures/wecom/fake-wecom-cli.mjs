@@ -2,13 +2,17 @@
 // A stand-in for the official wecom-cli. It reads its scenario from scenario.json in WECOM_CLI_CONFIG_DIR and
 // appends every call to calls.jsonl there, so a test can set behaviour and check what was run.
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, isAbsolute, join } from 'node:path';
+import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { writeFakeQr } from '../fake-qr.mjs';
 
 const dir = process.env.WECOM_CLI_CONFIG_DIR ?? '';
 const scenarioFile = join(dir, 'scenario.json');
 const scenario = existsSync(scenarioFile) ? JSON.parse(readFileSync(scenarioFile, 'utf8')) : {};
 const args = process.argv.slice(2);
+if (args.length === 1 && args[0] === '--version') {
+  process.stdout.write('wecom-cli 1.3.4\n');
+  process.exit(0);
+}
 const command = args.filter(arg => !arg.startsWith('--') && !arg.startsWith('{')).join(' ');
 const jsonIndex = args.indexOf('--json');
 const body = jsonIndex >= 0 ? JSON.parse(args[jsonIndex + 1]) : undefined;
@@ -29,6 +33,10 @@ function authInit() {
   const qrIndex = args.indexOf('--output-qrcode');
   if (!args.includes('--noninteractive') || !args.includes('--no-browser') || qrIndex < 0) {
     fail('UsageError', 893002, 'auth init needs a terminal');
+  }
+  const output = relative(resolve(dir), resolve(args[qrIndex + 1]));
+  if (!output.startsWith('..') && !isAbsolute(output)) {
+    fail('PermissionError', 893006, 'QR output cannot be inside the credential directory');
   }
   writeFakeQr(args[qrIndex + 1], 1);
   process.stderr.write('请使用企业微信扫描二维码\n');
@@ -61,7 +69,10 @@ else if (override?.raw !== undefined) {
   process.stdout.write(override.raw);
   process.exit(override.exitCode ?? 0);
 } else if (override) print(override);
-else if (command === 'auth show') process.stdout.write(`${scenario.auth ?? 'authorized'}\n`);
+else if (command === 'auth show') {
+  const status = scenario.auth ?? 'authorized';
+  process.stdout.write(args.includes('--status') ? `${status}\n` : `Status: ${status}\nBot ID: ${scenario.botId ?? 'bot-test'}\n`);
+}
 else if (command === 'identity whoami') print({ errcode: 0, name: '张三', userid: 'zhangsan' });
 else if (command === 'message aibot sessions list') {
   print({

@@ -203,7 +203,7 @@ describe('connector contract v2 · local process', () => {
     try {
       const connectors = open();
       const stateDir = join(dir, 'connector-state', 'local');
-      expect(await connectors.install('local', {})).toEqual({ login: stateDir });
+      expect(await connectors.install('local', {})).toEqual({ login: stateDir, principalKey: `local:${stateDir}` });
       expect((await stat(stateDir)).mode & 0o777).toBe(0o700);
       const result = await connectors.read('local', 'local_env', { chat: 'chat:1' }, 'chat:1');
       expect(result.items[0]).toMatchObject({

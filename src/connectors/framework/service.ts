@@ -1,7 +1,9 @@
-import { existsSync, rmSync } from 'node:fs';
+import { createHash, randomUUID } from 'node:crypto';
+import { existsSync, readdirSync, rmSync } from 'node:fs';
 import { chmod, mkdir, rm } from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
-import { AppError } from '../../contracts/domain.js';
+import type { BotRoutine } from '../../bots/workspace.js';
+import { AppError, type ActionProposal } from '../../contracts/domain.js';
 import type { FileCredentials } from '../../models/credentials.js';
 import type { ProductStore } from '../../storage/product-store.js';
 import {
@@ -24,6 +26,8 @@ import {
   type ImapConnectorPlugin,
   type ProcessConnectorPlugin,
 } from './contract.js';
+import type { ExternalAction } from './actions.js';
+import { resolveWecomCli } from './cli-runtime.js';
 import { connectorFailure, createConnectorHttp, createRefreshingHttp, type ConnectorFetch } from './http.js';
 import { connectTls, withImapSession, type SocketConnect } from './imap.js';
 import { LOGIN_QR_FILE, LoginSession, type LoginView } from './login.js';
@@ -71,7 +75,16 @@ export interface ConnectorGrantView extends GrantedResources {
   status: 'connected' | 'needs_reauth';
 }
 
+export interface ConnectionBinding {
+  principalKey: string;
+  connectionRevision: number;
+  credentialGeneration?: string;
+}
+
 interface ConnectorInstall {
+  principalKey?: string;
+  connectionRevision?: number;
+  credentialGeneration?: string;
   connectorId: string;
   account: ConnectorAccount;
   status: 'connected' | 'needs_reauth';
@@ -140,6 +153,7 @@ interface ConnectorServiceOptions {
 }
 
 interface Credentials {
+  credentialGeneration?: string;
   secret: string | undefined;
   settings: Readonly<Record<string, string>>;
 }
@@ -170,12 +184,20 @@ function named<T extends { name: string }>(tools: readonly T[], name: string): T
 }
 
 /** What a newly admitted task may use; frozen like capabilities so later edits do not widen a running task. */
-export function frozenConnectorGrants(store: ProductStore, botId: string): { connectorId: string; resources: string[] }[] {
+export function frozenConnectorGrants(
+  store: ProductStore, botId: string
+): { connectorId: string; resources: string[]; principalKey?: string; connectionRevision?: number }[] {
   return store
     .listWhere<ConnectorGrant>(CONNECTOR_GRANT, { botId })
     .filter(grant => grant.resources.length > 0)
     .filter(grant => store.get<ConnectorInstall>(CONNECTOR_INSTALL, grant.connectorId)?.status === 'connected')
-    .map(grant => ({ connectorId: grant.connectorId, resources: [...grant.resources] }));
+    .map(grant => {
+      const install = store.get<ConnectorInstall>(CONNECTOR_INSTALL, grant.connectorId);
+      return {
+        connectorId: grant.connectorId, resources: [...grant.resources],
+        ...(install?.principalKey ? { principalKey: install.principalKey, connectionRevision: install.connectionRevision } : {}),
+      };
+    });
 }
 
 /**
@@ -228,12 +250,23 @@ export class ConnectorService {
     for (const plugin of plugins) assertOneSecret(plugin);
     this.plugins = new Map(plugins.map(plugin => [plugin.manifest.id, plugin]));
     this.now = options.now ?? Date.now;
+    for (const plugin of plugins) {
+      const install = this.installed(plugin.manifest.id);
+      if (plugin.transport === 'process' && install && !install.principalKey) this.markNeedsReauth(plugin.manifest.id);
+    }
     // A host that stopped abruptly left its last QR behind; it must not be served or scanned later. (Its detached
     // login program may still be waiting out its own 5 minutes; see the QR login acceptance record.)
     if (options.stateDir) {
       for (const plugin of plugins) {
         if (plugin.transport === 'process' && plugin.manifest.process.login) {
-          rmSync(join(options.stateDir, plugin.manifest.id, LOGIN_QR_FILE), { force: true });
+          const root = join(options.stateDir, plugin.manifest.id);
+          rmSync(join(root, LOGIN_QR_FILE), { force: true });
+          const generations = join(root, 'generations');
+          if (existsSync(generations)) {
+            for (const entry of readdirSync(generations, { withFileTypes: true })) {
+              if (entry.isDirectory()) rmSync(join(generations, entry.name, LOGIN_QR_FILE), { force: true });
+            }
+          }
         }
       }
     }
@@ -308,26 +341,47 @@ export class ConnectorService {
   async install(id: string, fields: Record<string, unknown>): Promise<ConnectorAccount> {
     const plugin = this.plugin(id);
     const credentials = this.formValues(plugin, fields);
-    this.appTokens.delete(id);
+    return this.serial(id, async () => {
+      if (this.logins.get(id)?.active()) throw new AppError(LOGIN_RUNNING, 409);
+      const active = this.installed(id)?.credentialGeneration;
+      return this.installCredentials(plugin, { ...credentials, ...(active ? { credentialGeneration: active } : {}) });
+    });
+  }
+
+  private async installCredentials(
+    plugin: AnyConnectorPlugin, credentials: Credentials, signal?: AbortSignal
+  ): Promise<ConnectorAccount> {
+    const id = plugin.manifest.id;
+    this.clearAppTokens(id);
     const previous = this.installed(id);
     // The user may have logged the program in from a terminal before connecting; that directory is theirs to keep.
     const ownsStateDir = !previous && plugin.transport === 'process' && this.options.stateDir !== undefined
       && !existsSync(this.stateDirFor(id));
-    const account = await this.bind(plugin, credentials).then(connection => connection.verify()).catch(async error => {
-      this.appTokens.delete(id);
+    const account = await this.bind(plugin, credentials, signal).then(connection => connection.verify()).catch(async error => {
+      this.clearAppTokens(id);
       // A first install that failed must not leave behind a directory it created; a re-check keeps the working login.
       if (ownsStateDir) {
         await rm(this.stateDirFor(id), { recursive: true, force: true });
       }
       return toAppError(error);
     });
+    if (signal?.aborted) throw new AppError('连接已取消');
     const secret = credentials.secret;
     if (secret !== undefined) await this.secrets.modify(id, async () => ({ type: 'api_key', key: secret }));
     const now = new Date().toISOString();
     // Grants were checked against the old account's access; a different account starts with none.
-    if (previous && previous.account.login !== account.login) this.removeGrants(id);
+    const principalKey = account.principalKey
+      ?? (plugin.transport === 'process' ? `unverified:${randomUUID()}` : `${id}:${account.login}`);
+    const previousPrincipal = previous?.principalKey ?? (previous ? `${id}:${previous.account.login}` : undefined);
+    const changedIdentity = previous !== undefined && previousPrincipal !== principalKey;
     const install: ConnectorInstall = {
       connectorId: id,
+      principalKey,
+      connectionRevision: Math.max(
+        previous?.connectionRevision ?? 0,
+        this.store.get<{ revision: number }>('connector-revision', id)?.revision ?? 0
+      ) + 1,
+      ...(credentials.credentialGeneration ? { credentialGeneration: credentials.credentialGeneration } : {}),
       account,
       status: 'connected',
       manifestVersion: plugin.manifest.version,
@@ -335,12 +389,26 @@ export class ConnectorService {
       installedAt: previous?.installedAt ?? now,
       updatedAt: now,
     };
-    this.store.put(CONNECTOR_INSTALL, id, install);
+    this.store.transaction(() => {
+      if (changedIdentity) {
+        this.pauseDependentRoutines(id);
+        this.removeGrants(id);
+      }
+      if (previous) this.invalidatePendingWrites(id);
+      this.store.put(CONNECTOR_INSTALL, id, install);
+      this.store.put('connector-revision', id, { revision: install.connectionRevision });
+      if (install.credentialGeneration) {
+        this.store.put('connector-generation', `${id}:${install.credentialGeneration}:${install.connectionRevision}`, install);
+      }
+    });
     return account;
   }
 
-  private loginPaths(plugin: ProcessConnectorPlugin): { stateDir: string; terminal: string } {
-    const stateDir = this.stateDirFor(plugin.manifest.id);
+  private loginPaths(plugin: ProcessConnectorPlugin): { stateDir: string; terminal?: string } {
+    const id = plugin.manifest.id;
+    const generation = this.installed(id)?.credentialGeneration;
+    const stateDir = this.stateDirFor(id, generation);
+    if (generation) return { stateDir: id === 'wecom' ? join(stateDir, 'auth') : stateDir };
     const { command, stateEnv, login } = plugin.manifest.process;
     const words = [...stateEnv.map(name => `${name}=${quoted(stateDir)}`), ...[command, ...(login?.args ?? [])].map(quoted)];
     return { stateDir, terminal: words.join(' ') };
@@ -363,7 +431,7 @@ export class ConnectorService {
     return this.serial(id, async () => {
       if (this.closed) throw new AppError(HOST_CLOSING, 503);
       if (this.logins.get(id)?.active()) throw new AppError(LOGIN_RUNNING, 409);
-      this.logins.set(id, await this.launchLogin(plugin, login, credentials, fields));
+      this.logins.set(id, await this.launchLogin(plugin, login, credentials));
       return this.loginView(id);
     });
   }
@@ -383,24 +451,26 @@ export class ConnectorService {
   private async launchLogin(
     plugin: ProcessConnectorPlugin,
     login: LoginCommand,
-    credentials: Credentials,
-    fields: Record<string, unknown>
+    credentials: Credentials
   ): Promise<LoginSession> {
     const id = plugin.manifest.id;
-    const stateDir = this.stateDirFor(id);
-    const createdDir = !this.installed(id) && !existsSync(stateDir);
-    const target = await this.processTarget(plugin, credentials);
+    const root = this.stateDirFor(id);
+    const createdRoot = !existsSync(root);
+    const staged = { ...credentials, credentialGeneration: randomUUID() };
+    const stateDir = this.stateDirFor(id, staged.credentialGeneration);
+    const target = await this.processTarget(plugin, staged);
     const qrFile = join(stateDir, LOGIN_QR_FILE);
     await rm(qrFile, { force: true });
     return new LoginSession({
       target,
       args: [...login.args, ...login.qrArgs(qrFile)],
       qrFile,
-      complete: async () => {
-        await this.install(id, fields);
+      complete: async signal => {
+        await this.installCredentials(plugin, staged, signal);
       },
       discard: async () => {
-        if (createdDir && !this.installed(id)) await rm(stateDir, { recursive: true, force: true });
+        await rm(stateDir, { recursive: true, force: true });
+        if (createdRoot && !this.installed(id)) await rm(root, { recursive: true, force: true });
       },
       timeoutMs: this.options.loginTimeoutMs,
       pollMs: this.options.loginPollMs,
@@ -425,8 +495,7 @@ export class ConnectorService {
       const session = this.logins.get(id);
       if (!session) return IDLE_LOGIN;
       session.stop('cancel');
-      // Once the program has exited and the login is being checked, cancel is too late; report that state.
-      if (session.view().state !== 'verifying') await session.finished;
+      await session.finished;
       return session.view();
     });
   }
@@ -445,27 +514,75 @@ export class ConnectorService {
     // After any login being started has started, it is ended and has finished before its directory is removed.
     await this.serial(id, async () => {
       const session = this.logins.get(id);
-      if (!session) return;
-      session.stop('cancel');
-      await session.finished;
-      this.logins.delete(id);
-    });
-    await this.secrets.delete(id);
-    this.appTokens.delete(id);
-    // The program's own login lives here; removing the connection removes it too.
-    if (plugin.transport === 'process' && this.options.stateDir) {
-      await rm(this.stateDirFor(id), { recursive: true, force: true });
-    }
-    this.store.transaction(() => {
-      this.store.remove(CONNECTOR_INSTALL, id);
-      this.removeGrants(id);
+      if (session) {
+        session.stop('cancel');
+        await session.finished;
+        this.logins.delete(id);
+      }
+      this.store.transaction(() => {
+        this.store.remove(CONNECTOR_INSTALL, id);
+        this.removeGrants(id);
+        this.invalidatePendingWrites(id);
+        const unresolved = this.store.listWhere<ExternalAction>('external-action', { status: ['sending', 'outcome_unknown'] });
+        for (const action of unresolved) {
+          if (action.connectorId === id) {
+            this.store.put('external-action', action.actionId, { ...action, reconciliationRevoked: true });
+          }
+        }
+      });
+      await this.secrets.delete(id);
+      this.clearAppTokens(id);
+      // The program's own login lives here; removing the connection removes it too.
+      if (plugin.transport === 'process' && this.options.stateDir) {
+        await rm(this.stateDirFor(id), { recursive: true, force: true });
+      }
     });
   }
 
   private removeGrants(id: string): void {
-    for (const grant of this.store.list<ConnectorGrant>(CONNECTOR_GRANT).filter(g => g.connectorId === id)) {
-      this.store.remove(CONNECTOR_GRANT, grantId(grant.botId, id));
+    for (const grant of this.store.listWhere<ConnectorGrant>(CONNECTOR_GRANT)) {
+      if (grant.connectorId === id) this.store.remove(CONNECTOR_GRANT, grantId(grant.botId, id));
     }
+  }
+
+  private pauseDependentRoutines(id: string): void {
+    const grants = this.store.listWhere<ConnectorGrant>(CONNECTOR_GRANT);
+    for (const grant of grants) {
+      if (grant.connectorId !== id || !grant.resources.length) continue;
+      for (const routine of this.store.listWhere<BotRoutine>('bot-routine', { botId: grant.botId })) {
+        if (routine.paused || routine.deleted) continue;
+        this.store.put('bot-routine', routine.id, {
+          ...routine, paused: true, revision: routine.revision + 1,
+          lastError: '连接账号已更换，请重新授权并确认计划', updatedAt: new Date().toISOString(),
+        });
+      }
+    }
+  }
+
+  private invalidatePendingWrites(id: string): void {
+    for (const proposal of this.store.listWhere<ActionProposal>('action-proposal', { status: ['pending'] })) {
+      if (proposal.tool !== 'connector_write' || proposal.args.connectorId !== id) continue;
+      this.store.put('action-proposal', proposal.proposalId, {
+        ...proposal, status: 'failed', error: '连接账号已更新，请重新发起操作', updatedAt: new Date().toISOString(),
+      });
+    }
+  }
+
+  binding(id: string): ConnectionBinding {
+    const install = this.installed(id);
+    if (!install || install.status !== 'connected') throw new ConnectorError('needs_reauth', '请重新连接账号');
+    return {
+      principalKey: install.principalKey ?? `${id}:${install.account.login}`,
+      connectionRevision: install.connectionRevision ?? 0,
+      ...(install.credentialGeneration ? { credentialGeneration: install.credentialGeneration } : {}),
+    };
+  }
+
+  matchesBinding(id: string, frozen: { principalKey?: string; connectionRevision?: number }): boolean {
+    const install = this.installed(id);
+    if (!install || install.status !== 'connected') return false;
+    if (!frozen.principalKey) return install.principalKey === undefined;
+    return install.principalKey === frozen.principalKey && install.connectionRevision === frozen.connectionRevision;
   }
 
   /** Still granted right now: a running task may use less than it was admitted with, never more. */
@@ -473,8 +590,9 @@ export class ConnectorService {
     return frozenConnectorGrants(this.store, botId).some(g => g.connectorId === id && g.resources.includes(repo));
   }
 
-  markNeedsReauth(id: string): void {
-    this.appTokens.delete(id);
+  markNeedsReauth(id: string, expected?: ConnectionBinding): void {
+    if (expected && !this.matchesBinding(id, expected)) return;
+    this.clearAppTokens(id);
     const install = this.installed(id);
     if (!install || install.status === 'needs_reauth') return;
     const next: ConnectorInstall = { ...install, status: 'needs_reauth', updatedAt: new Date().toISOString() };
@@ -489,13 +607,39 @@ export class ConnectorService {
     if (!install || install.status !== 'connected' || (needsSecret && !secret)) {
       throw new ConnectorError('needs_reauth', `${plugin.manifest.name} 未连接或令牌已失效，请在设置 → 连接里重新填写`);
     }
-    return { secret, settings: install.settings ?? {} };
+    return { secret, settings: install.settings ?? {}, credentialGeneration: install.credentialGeneration };
   }
 
   /** The saved connection bound to its transport; plugin code receives the client but never the secret. */
   async connection(id: string, signal?: AbortSignal): Promise<ConnectorConnection> {
     const plugin = this.plugin(id);
     return this.bind(plugin, await this.saved(plugin), signal);
+  }
+
+  /** Reconciliation may use a retained process generation, but never a replacement account's credentials. */
+  async boundConnection(id: string, binding: ConnectionBinding, reconcile = false): Promise<ConnectorConnection> {
+    const plugin = this.plugin(id);
+    const current = this.binding(id);
+    const same = current.principalKey === binding.principalKey
+      && current.connectionRevision === binding.connectionRevision
+      && current.credentialGeneration === binding.credentialGeneration;
+    if (same) return this.connection(id);
+    if (!reconcile || plugin.transport !== 'process' || !binding.credentialGeneration) {
+      throw new ConnectorError('needs_reauth', '原连接已变更，结果需要人工核对');
+    }
+    const key = `${id}:${binding.credentialGeneration}:${binding.connectionRevision}`;
+    const generation = this.store.get<ConnectorInstall>('connector-generation', key)
+      ?? this.store.get<ConnectorInstall>('connector-generation', `${id}:${binding.credentialGeneration}`);
+    if (!generation || generation.principalKey !== binding.principalKey
+      || generation.connectionRevision !== binding.connectionRevision) {
+      throw new ConnectorError('needs_reauth', '原连接凭据不可用，结果需要人工核对');
+    }
+    if (!existsSync(this.stateDirFor(id, binding.credentialGeneration))) {
+      throw new ConnectorError('needs_reauth', '原连接凭据已删除，结果需要人工核对');
+    }
+    return this.bind(plugin, {
+      secret: undefined, settings: generation.settings ?? {}, credentialGeneration: binding.credentialGeneration,
+    });
   }
 
   private async bind(plugin: AnyConnectorPlugin, credentials: Credentials, signal?: AbortSignal): Promise<ConnectorConnection> {
@@ -552,9 +696,9 @@ export class ConnectorService {
     };
   }
 
-  private stateDirFor(id: string): string {
+  private stateDirFor(id: string, generation?: string): string {
     if (!this.options.stateDir) throw new AppError('本机程序连接器没有可用的状态目录', 500);
-    return join(this.options.stateDir, id);
+    return generation ? join(this.options.stateDir, id, 'generations', generation) : join(this.options.stateDir, id);
   }
 
   /**
@@ -562,7 +706,7 @@ export class ConnectorService {
    * login there and does not pick up another app's. Only PATH and LANG come from the host's environment.
    */
   private async processTarget(plugin: ProcessConnectorPlugin, credentials: Credentials, signal?: AbortSignal): Promise<ProcessTarget> {
-    const stateDir = this.stateDirFor(plugin.manifest.id);
+    const stateDir = this.stateDirFor(plugin.manifest.id, credentials.credentialGeneration);
     const tmp = join(stateDir, PROCESS_TMP_DIR);
     await mkdir(tmp, { recursive: true, mode: 0o700 });
     await chmod(stateDir, 0o700);
@@ -573,8 +717,11 @@ export class ConnectorService {
       HOME: stateDir,
       TMPDIR: tmp,
     };
-    for (const name of stateEnv) env[name] = stateDir;
-    return { command: (commandField && credentials.settings[commandField]) || command, cwd: stateDir, env, signal };
+    const configDir = plugin.manifest.id === 'wecom' && credentials.credentialGeneration ? join(stateDir, 'auth') : stateDir;
+    if (configDir !== stateDir) await mkdir(configDir, { recursive: true, mode: 0o700 });
+    for (const name of stateEnv) env[name] = configDir;
+    const target = { command: (commandField && credentials.settings[commandField]) || command, cwd: stateDir, env, signal };
+    return plugin.manifest.id === 'wecom' ? (await resolveWecomCli(target)).target : target;
   }
 
   private async bindProcess(plugin: ProcessConnectorPlugin, credentials: Credentials, signal?: AbortSignal): Promise<ConnectorConnection> {
@@ -594,6 +741,12 @@ export class ConnectorService {
     };
   }
 
+  private clearAppTokens(id: string): void {
+    for (const key of this.appTokens.keys()) {
+      if (key === id || key.startsWith(`${id}:`)) this.appTokens.delete(key);
+    }
+  }
+
   /** The cached exchanged token, or a new one when it is close to expiry or the service just refused it. */
   private async appToken(
     plugin: ConnectorPlugin,
@@ -601,7 +754,8 @@ export class ConnectorService {
     credentials: Credentials,
     fresh: boolean
   ): Promise<string> {
-    const id = plugin.manifest.id;
+    const fingerprint = createHash('sha256').update(JSON.stringify([credentials.settings, credentials.secret])).digest('hex');
+    const id = `${plugin.manifest.id}:${fingerprint}`;
     const cached = this.appTokens.get(id);
     if (!fresh && cached && cached.expiresAt - this.now() > APP_TOKEN_REFRESH_MARGIN_MS) return cached.token;
     this.appTokens.delete(id);
@@ -638,8 +792,17 @@ export class ConnectorService {
   }
 
   /** Run one read tool against a granted resource; `signal` cancels a process or IMAP call. */
-  async read(id: string, tool: string, args: unknown, repo: string, signal?: AbortSignal): Promise<ConnectorToolResult> {
-    return (await this.connection(id, signal)).read(tool, args, repo);
+  async read(
+    id: string, tool: string, args: unknown, repo: string, signal?: AbortSignal,
+    authorization?: { botId: string; principalKey?: string; connectionRevision?: number }
+  ): Promise<ConnectorToolResult> {
+    const allowed = () => !authorization || (this.matchesBinding(id, authorization)
+      && this.grantedNow(authorization.botId, id, repo));
+    if (!allowed()) throw new ConnectorError('forbidden', '连接或资源授权已变更，请重新发起读取');
+    const connection = await this.connection(id, signal);
+    // Credential loading and program/version preparation await; revoke or switch can happen during either.
+    if (!allowed()) throw new ConnectorError('forbidden', '连接或资源授权已变更，请重新发起读取');
+    return connection.read(tool, args, repo);
   }
 
   async reconcile(
@@ -738,6 +901,7 @@ export class ConnectorService {
     const plugin = this.plugin(id);
     const wanted = [...new Set(resources)];
     const before = new Set(this.grant(botId, id));
+    const binding = this.installed(id)?.connectionRevision;
     if (wanted.length > MAX_GRANTED_RESOURCES) throw new AppError(`最多选择 ${MAX_GRANTED_RESOURCES} 个${plugin.manifest.resource.label}`);
     if (!wanted.every(resource => qualified(plugin, resource))) {
       const kinds = resourceKinds(plugin);
@@ -756,6 +920,7 @@ export class ConnectorService {
     }
     // Checked after the await and right before the write, so nothing can change the grant in between. A resource
     // revoked while this save was checking would otherwise come back without ever being checked.
+    if (this.installed(id)?.connectionRevision !== binding) throw new AppError(STALE_GRANT, 409);
     const current = this.grant(botId, id);
     const unchecked = wanted.some(resource => before.has(resource) && !current.includes(resource));
     if (unchecked || (expected && !sameSet(expected, current))) throw new AppError(STALE_GRANT, 409);
@@ -768,7 +933,16 @@ export class ConnectorService {
       return title ? [[resource, clip(title, GRANT_TITLE_CHARACTERS)[0]] as const] : [];
     }));
     const grant: ConnectorGrant = { botId, connectorId: id, resources: wanted, titles, updatedAt: new Date().toISOString() };
-    this.store.put(CONNECTOR_GRANT, grantId(botId, id), grant);
+    this.store.transaction(() => {
+      this.store.put(CONNECTOR_GRANT, grantId(botId, id), grant);
+      const unresolved = this.store.listWhere<ExternalAction>('external-action', {
+        botId, status: ['sending', 'outcome_unknown'],
+      });
+      for (const action of unresolved) {
+        if (action.connectorId !== id || wanted.includes(action.repo)) continue;
+        this.store.put('external-action', action.actionId, { ...action, reconciliationRevoked: true });
+      }
+    });
     return wanted;
   }
 

@@ -95,7 +95,7 @@ test('a morning report routine reports news, then no change, then an honest read
   // Run 1: the source has news. The routine run reads it with the grant frozen at admission.
   const first = await runDue(app, routineId!);
   expect(first).toMatchObject({ origin: 'routine', status: 'succeeded', response: REPORT_1 });
-  expect(first.connectorGrants).toEqual([{ connectorId: 'demo', resources: ['acme/widgets'] }]);
+  expect(first.connectorGrants).toMatchObject([{ connectorId: 'demo', resources: ['acme/widgets'] }]);
   expect(seen[1].tool).toContain('登录页白屏');
   expect(app.tasks.steps(first.taskId).map(s => [s.label, s.status])).toEqual([['列出问题', 'succeeded']]);
 

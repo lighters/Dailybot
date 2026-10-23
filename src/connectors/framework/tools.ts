@@ -37,8 +37,9 @@ function grantedRepo(
   const connectorId = plugin.manifest.id;
   const repo = asString(asRecord(args)[resourceParameter(plugin, tool)]);
   if (!resourceFits(plugin, tool, repo)) return undefined;
-  const frozen = task.connectorGrants?.find(g => g.connectorId === connectorId)?.resources.includes(repo);
-  return frozen && connectors.grantedNow(task.botId, connectorId, repo) ? repo : undefined;
+  const frozen = task.connectorGrants?.find(g => g.connectorId === connectorId);
+  return frozen?.resources.includes(repo) && connectors.matchesBinding(connectorId, frozen)
+    && connectors.grantedNow(task.botId, connectorId, repo) ? repo : undefined;
 }
 
 // The model must quote the user's request for a write, like every other guarded tool.
@@ -52,8 +53,9 @@ function withInstruction(tool: { name: string; parameters: TSchema }) {
 
 /** The same write call: `edit` only describes the card and was added later (R4-09), so it is left out. */
 function sameCall(saved: Record<string, unknown>, next: Record<string, unknown>): boolean {
-  const { edit: _savedEdit, ...savedCall } = saved;
-  const { edit: _nextEdit, ...nextCall } = next;
+  const { edit: _savedEdit, connection: savedConnection, ...savedCall } = saved;
+  const { edit: _nextEdit, connection: nextConnection, ...nextCall } = next;
+  if (savedConnection && JSON.stringify(savedConnection) !== JSON.stringify(nextConnection)) return false;
   return JSON.stringify(savedCall) === JSON.stringify(nextCall);
 }
 
@@ -79,10 +81,16 @@ export function createConnectorTools(options: {
           const repo = grantedRepo(task, connectors, plugin, tool, args);
           if (!repo) return reply({ error: notGranted(plugin.manifest.resource.label) }, true);
           try {
-            const result = await connectors.read(connectorId, tool.name, args, repo, ctx.abortSignal);
+            const frozen = task.connectorGrants?.find(grant => grant.connectorId === connectorId);
+            const result = await connectors.read(connectorId, tool.name, args, repo, ctx.abortSignal, {
+              botId: task.botId, principalKey: frozen?.principalKey, connectionRevision: frozen?.connectionRevision,
+            });
             return reply({ connector: plugin.manifest.name, repo, ...result });
           } catch (error) {
-            if (error instanceof ConnectorError && error.kind === 'needs_reauth') connectors.markNeedsReauth(connectorId);
+            if (error instanceof ConnectorError && error.kind === 'needs_reauth') {
+              const frozen = task.connectorGrants?.find(grant => grant.connectorId === connectorId);
+              if (frozen && connectors.matchesBinding(connectorId, frozen)) connectors.markNeedsReauth(connectorId);
+            }
             return reply({ error: error instanceof ConnectorError ? error.message : '连接器暂时不可用' }, true);
           }
         },
@@ -110,7 +118,10 @@ export function createConnectorTools(options: {
           const preview = tool.preview(rest);
           const summary = `${plugin.manifest.name} · ${preview.target}：${preview.title}`;
           const edit = editable && { minLength: editable.minLength, maxLength: editable.maxLength };
-          const cardArgs = { connectorId, tool: tool.name, repo, args: rest, preview, ...(edit ? { edit } : {}) };
+          const cardArgs = {
+            connectorId, tool: tool.name, repo, args: rest, preview,
+            connection: connectors.binding(connectorId), ...(edit ? { edit } : {}),
+          };
           const pending = proposals.listForTask(task.taskId).filter(p => p.tool === 'connector_write' && p.status === 'pending');
           // A replayed call lands on its own card, so it is not counted against the cap.
           const replay = pending.some(p => sameCall(p.args, cardArgs));

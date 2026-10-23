@@ -766,3 +766,12 @@ outputs/issue7-saved-results-20261023/*
 !outputs/issue7-saved-results-20261023/sweep.json
 !outputs/issue7-saved-results-20261023/visual.json
 !outputs/issue7-saved-results-20261023/workspace.json
+
+!outputs/connector-onboarding-20261023/
+outputs/connector-onboarding-20261023/*
+!outputs/connector-onboarding-20261023/phone.png
+!outputs/connector-onboarding-20261023/wide.png
+!outputs/connector-onboarding-20261023/desktop.png
+!outputs/connector-onboarding-20261023/qr.json
+!outputs/connector-onboarding-20261023/ia.json
+!outputs/connector-onboarding-20261023/sweep.json
