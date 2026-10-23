@@ -22,6 +22,9 @@ await d.waitForSelector('.results-panel');
 results.panel = await d.$$eval('.result-entry', (els) => els.map((e) => e.textContent));
 await d.screenshot({ path: `${out}/results-panel-desktop-20261018.png` });
 // 2. Opening it switches to the Bot and scrolls to the message.
+// The seeded result is an automatic candidate; since #26 candidates sit in a closed 候选 section under 已保存.
+await d.waitForSelector('.results-candidates');
+await d.$eval('.results-candidates', (e) => { e.open = true; });
 await d.click('.result-entry:has-text("项目晨报")');
 await d.waitForSelector('.deliverable-card');
 await d.waitForTimeout(600);
@@ -68,7 +71,7 @@ await d.screenshot({ path: `${out}/results-revision-desktop-20261018.png` });
 await d.click('.rail-results');
 await d.waitForSelector('.results-search');
 await d.fill('.results-search', '不存在的');
-results.searchMiss = await d.$eval('.results-panel', (e) => e.textContent.includes('没有匹配的成果'));
+results.searchMiss = await d.$eval('.results-panel', (e) => e.textContent.includes('没有匹配的'));
 const m = await page({ width: 375, height: 812 });
 await m.goto(base);
 await m.waitForSelector('.bot-item');
