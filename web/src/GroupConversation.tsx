@@ -22,7 +22,7 @@ const COMPOSER_MAX_HEIGHT = 120;
 const TYPING_MENTION = /@([^\s@]*)$/u;
 const costNote = (host: string) => `没有 @ 时 ${host} 回答；被 @ 的每位助手各用至少 1 次模型请求，共用这条消息的请求上限。`;
 
-export type GroupChatPayload = GroupListing & {
+type GroupChatPayload = GroupListing & {
   messages: ChatMessage[];
   tasks: TaskRecord[];
   delegatedTasks: TaskRecord[];
@@ -194,7 +194,7 @@ export function GroupConversation({ listing, tick, onChanged, onError, banner, s
   const open = group.status === 'active';
   const current = view.tasks.find(active);
   const answering = current
-    ? [...view.delegatedTasks.filter(child => child.parentTaskId === current.taskId && active(child)).map(child => child.botSnapshot.name)]
+    ? view.delegatedTasks.filter(child => child.parentTaskId === current.taskId && active(child)).map(child => child.botSnapshot.name)
     : [];
   const options = picker ? everyone.filter(bot => bot.name.startsWith(picker.query)) : [];
   const recordOf = (taskId?: string) => taskId
