@@ -74,6 +74,11 @@ export interface SendOptions {
   revisionOf?: string;
   /** Answers to a question card: carried as data, shown in the chat as `display` instead of the repeated prompt. */
   answers?: { userAnswers: UserAnswers; display: string };
+  /**
+   * The task this one runs again (a question card's answer): its frozen material is reused, because the files given
+   * with that message were consumed when it was admitted and its chosen notes must not widen.
+   */
+  materialsFrom?: TaskRecord;
   /** 回复: the message this one is said to; its text is frozen into the task as `quote`. */
   quoteMessageId?: string;
   /** A mail-triggered plan run: the new mail, frozen into the task as data. */
@@ -198,7 +203,7 @@ export class TaskService {
           revision?: number;
           fileName?: string;
         }>('bot-library', { botId });
-      const frozen = sourceTask && routineSource?.materials === 'snapshot' ? sourceTask : undefined;
+      const frozen = sourceTask && routineSource?.materials === 'snapshot' ? sourceTask : options.materialsFrom;
       // An explicit choice narrows both what the model reads and what its tools can search.
       const searchable = noteIds ? selectContextNotes(allLibrary, noteIds) : allLibrary.slice(-LIBRARY_MAX_NOTES);
       const librarySnapshot = frozen ? structuredClone(frozen.librarySnapshot ?? []) : searchable.map(n => ({

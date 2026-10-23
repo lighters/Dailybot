@@ -139,6 +139,7 @@ export class QuestionService {
     };
     const task = this.tasks.send(question.botId, origin.prompt, input.requestId, {
       answers: { userAnswers, display: displayAnswers(userAnswers) },
+      materialsFrom: origin,
       guard: () => {
         const current = this.get(questionId);
         if (current.status !== 'pending') throw new AppError(STALE, 409);
