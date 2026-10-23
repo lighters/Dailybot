@@ -1,7 +1,7 @@
 import { newRequestId } from './request-id';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  MESSAGE_MAX,
+  MESSAGE_MAX, PLAN_NAME_MAX,
   type BotActivity, type BotAttachment, type BotCapabilities, type BotDefinition, type ChatMessage, type LiveOutcome,
   type TaskRecord,
 } from '../../src/contracts/domain';
@@ -66,8 +66,6 @@ type BotList = {
   unseen?: Record<string, number>;
 };
 
-/** Routine names are limited to 60 characters by the routine form and API. */
-const ROUTINE_NAME_MAX = 60;
 const COMPOSER_MIN_HEIGHT = 24;
 const COMPOSER_MAX_HEIGHT = 120;
 /** Matches the CSS breakpoint where the details panel becomes an overlay. */
@@ -517,7 +515,7 @@ export function App() {
   const contextNotesForNextMessage = selectContextNotes(library, selectedNoteIds, LIBRARY_CONTEXT_NOTES - attachments.length);
   // Turning a result that worked into a routine: same request, named after the result, schedule chosen by the user.
   function scheduleFrom(task: TaskRecord) {
-    const name = deliverableTitle(task.response ?? task.prompt).slice(0, ROUTINE_NAME_MAX);
+    const name = deliverableTitle(task.response ?? task.prompt).slice(0, PLAN_NAME_MAX);
     setRoutineDraft({
       name, prompt: task.prompt, taskId: task.taskId,
       source: { taskId: task.taskId, title: name, createdAt: task.createdAt, snapshotNotes: task.libraryContext?.length ?? 0 },
