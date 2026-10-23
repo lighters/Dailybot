@@ -47,6 +47,8 @@ export function createWebTools(options: {
               }),
             },
           ],
+          // Marks the step failed, so the work record matches what the model was told.
+          isError: true,
         };
       }
     },
@@ -91,6 +93,8 @@ export function createWebTools(options: {
               }),
             },
           ],
+          // Marks the step failed, so the work record matches what the model was told.
+          isError: true,
         };
       }
     },

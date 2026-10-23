@@ -12,6 +12,17 @@ import { AppError } from '../contracts/domain.js';
 import { SEARCH_DAILY_DEFAULT, SEARCH_DAILY_MAX } from '../contracts/search.js';
 import { shanghaiDayWindow } from '../models/budget-settings.js';
 
+const PAGE_READ_FAILED = '网页读取失败：';
+const FETCH_NETWORK_ERROR = '网络错误或网站没有响应';
+const searchLimitPerTask = (limit: number) => `本任务已搜索 ${limit} 次，达到上限；请用已有的搜索结果回答，不要再搜索。`;
+const fetchLimitReached = (limit: number) => `本任务已读取 ${limit} 个网页，达到上限；请用已经读到的内容回答。`;
+
+/** fetchPublicPage words its own refusals in Chinese; a raw network error is replaced, it may name internal hosts. */
+function readableFetchError(error: unknown): string {
+  const message = error instanceof Error ? error.message : '';
+  return /[\u4e00-\u9fff]/u.test(message) ? message : FETCH_NETWORK_ERROR;
+}
+
 export interface WebEvidence {
   evidenceId: string;
   botId: string;
@@ -154,7 +165,8 @@ export class WebCapability implements WebCapabilityPort {
       )
       .get(runId, name) as { count: number } | undefined;
     const count = Number(row?.count ?? 0);
-    if (count >= limit) return unavailable();
+    // Said to the model, so it answers with what it has instead of trying again until the request limit.
+    if (count >= limit) throw new AppError(name === 'web.fetch' ? fetchLimitReached(limit) : searchLimitPerTask(limit), 429);
     if (name === 'web.search') {
       // Refused before anything is recorded: a search that never reaches a provider must not use up today's limit.
       if (!this.searchProvider || this.searchProvider.available?.() === false) return unavailable();
@@ -190,11 +202,11 @@ export class WebCapability implements WebCapabilityPort {
       try {
         // The system proxy is offered only for names DNS answered with fake IPs; see fetchPublicPage.
         page = await this.readElsewhere(await this.fetcher(url, { signal, proxy: modelProxy() }), runId, signal);
-      } catch {
+      } catch (error) {
         this.store.db
           .prepare('UPDATE capability_calls SET status = ? WHERE id = ?')
           .run('failed', callId);
-        return unavailable();
+        throw new AppError(`${PAGE_READ_FAILED}${readableFetchError(error)}`, 502);
       }
 
       this.store.db
