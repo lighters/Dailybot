@@ -5,7 +5,7 @@ import type {
 } from '../../src/contracts/domain';
 import type { TaskStep } from '../../src/contracts/events.js';
 import { api, ApiError, readFreeModelOffer } from './api';
-import { readPendingSend, type ChatRequest } from './chat-send';
+import { PENDING_SEND_MAX_AGE_MS, readPendingSend, type ChatRequest } from './chat-send';
 import { BotCreate } from './BotCreate';
 import { BotProfile } from './BotProfile';
 import type { RailAction } from './bot-list';
@@ -694,7 +694,8 @@ export function App() {
     // A stored send whose answer was lost is settled first by asking whether it got in, never by sending it again:
     // sending would admit a message the user may have given up on. Its files were used up if it got in, so it cannot
     // be rebuilt from today's chips either.
-    if (saved?.body && saved.fingerprint !== fingerprint) {
+    const fresh = saved?.savedAt !== undefined && Date.now() - saved.savedAt < PENDING_SEND_MAX_AGE_MS;
+    if (saved?.body && fresh && saved.fingerprint !== fingerprint) {
       try {
         await api<TaskRecord>(`/api/bots/${id}/messages/requests/${encodeURIComponent(saved.id)}`);
         localStorage.removeItem(key);
@@ -727,7 +728,7 @@ export function App() {
       ...(revision ? { revisionOf: revision.id } : {}),
       ...(quote ? { quoteMessageId: quote.id } : {}),
     };
-    localStorage.setItem(key, JSON.stringify({ ...messageRequest.current, body }));
+    localStorage.setItem(key, JSON.stringify({ ...messageRequest.current, body, savedAt: Date.now() }));
     try {
       const result = await api<TaskRecord>(`/api/bots/${id}/messages`, body);
       if (current.isMain && !stayOnMain) {
