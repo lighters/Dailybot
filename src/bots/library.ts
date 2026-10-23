@@ -39,6 +39,7 @@ const DOCUMENT_TYPES: Record<LibraryDocument['kind'], string> = {
 };
 const PLAIN_LIMIT_MESSAGE = '资料内容超过 12000 字或 64 KiB';
 const NOT_A_RESULT = '这条回复不是成果，不能存入资料';
+const GROUP_RESULT_NOT_IN_LIBRARY = '群聊里的成果不能存入某位助手的资料';
 const RESULT_TOO_LONG = '成果超过 12000 字或 64 KiB，暂不能存入资料；可以先下载 Markdown 保存';
 export interface LibraryPatch { title: string; content: string }
 
@@ -267,6 +268,8 @@ export class LibraryService {
       if (!deliverable || task.status !== 'succeeded' || !task.response || task.messageRecalledAt) {
         throw new AppError(NOT_A_RESULT, 409);
       }
+      // What was said in a group stays with the group; it does not become one member's Library note.
+      if (deliverable.groupId) throw new AppError(GROUP_RESULT_NOT_IN_LIBRARY, 409);
       const id = `result:${taskId}`;
       const existing = this.store.get<LibraryNote>('bot-library', id);
       if (existing) return { note: this.normalized(existing), created: false };

@@ -62,9 +62,11 @@ export function registerGroupRoutes(
     const members = parents.flatMap(parent => app.tasks.children(parent.taskId));
     const parentIds = new Set(parents.map(parent => parent.taskId));
     const proposals = app.proposals.listForBot(group.hostBotId).filter(proposal => parentIds.has(proposal.taskId));
+    const deliverables = [...parents, ...members].flatMap(task => app.deliverables.forTask(task.taskId) ?? []);
     return {
       ...app.groups.listing(group),
       messages,
+      deliverables,
       tasks: parents.map(present.chatTask),
       delegatedTasks: members.map(present.chatTask),
       proposals,

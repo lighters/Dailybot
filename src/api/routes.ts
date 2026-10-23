@@ -674,7 +674,11 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
   }, async request => {
     const names = new Map(app.bots.list().map(bot => [bot.botId, bot.name]));
     const deliverables = app.deliverables.list(request.query.q, names, request.query, visibleDeliverable());
-    return { deliverables: deliverables.map(d => ({ ...d, botName: names.get(d.botId) ?? '已删除的助手' })) };
+    const groupNames = new Map(app.groups.list().map(group => [group.groupId, group.name]));
+    return { deliverables: deliverables.map(d => ({
+      ...d, botName: names.get(d.botId) ?? '已删除的助手',
+      ...(d.groupId ? { groupName: groupNames.get(d.groupId) ?? '群聊' } : {}),
+    })) };
   });
   server.get<{ Params: { id: string } }>('/api/deliverables/:id', async request => {
     const deliverable = app.deliverables.get(request.params.id);

@@ -1,6 +1,8 @@
 import { AppError, type TaskRecord } from '../contracts/domain.js';
+import { NO_CLOSING_MARK } from '../contracts/group-chat.js';
 import {
-  DELIVERABLE_LIST_LIMIT, deliverableId, deliverableTitle, isDeliverable, type Deliverable, type DeliverableSelection,
+  DELIVERABLE_LIST_LIMIT, GROUP_RESULT_NOT_REVISABLE, deliverableId, deliverableTitle, isDeliverable,
+  type Deliverable, type DeliverableSelection,
 } from '../contracts/deliverable.js';
 import type { ProductStore } from '../storage/product-store.js';
 
@@ -37,6 +39,7 @@ export class DeliverableService {
   resolve(botId: string, id: string): Deliverable {
     const deliverable = this.get(id);
     if (!deliverable || deliverable.botId !== botId) throw new AppError(DELIVERABLE_MISSING, 404);
+    if (deliverable.groupId) throw new AppError(GROUP_RESULT_NOT_REVISABLE, 409);
     return deliverable;
   }
 
@@ -89,8 +92,10 @@ export class DeliverableService {
   /** Selection never deletes the record: existing revisions and provenance keep resolving to the same id. */
   setSaved(task: TaskRecord, saved: boolean): Deliverable {
     const response = task.response;
-    if (task.status !== 'succeeded' || !response?.trim() || task.messageRecalledAt || task.routineResult ||
-      task.origin === 'summary' || task.origin === 'delegation') {
+    // A member's reply in a group is its own message there; a chat's hand-off child only feeds the host's reply.
+    const handOff = task.origin === 'delegation' && !task.groupId;
+    if (task.status !== 'succeeded' || !response?.trim() || response.trim() === NO_CLOSING_MARK || task.messageRecalledAt ||
+      task.routineResult || task.origin === 'summary' || handOff) {
       throw new AppError('仅能保存已完成的普通回复为成果', 409);
     }
     return this.store.transaction(() => {
@@ -123,6 +128,7 @@ export class DeliverableService {
       id, botId: task.botId, taskId: task.taskId, title: deliverableTitle(response),
       version: previous ? previous.version + 1 : 1, rootId: previous ? previous.rootId : id,
       ...(previous ? { previousId: previous.id } : {}), createdAt: task.updatedAt,
+      ...(task.groupId ? { groupId: task.groupId } : {}),
     };
     this.store.put('deliverable', id, deliverable);
     return deliverable;
