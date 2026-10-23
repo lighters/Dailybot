@@ -14,6 +14,7 @@ const STALE = '技能已被修改，请刷新后再改';
 const REVISION_KIND = 'skill-rev';
 const REVISION_MISSING = '这个版本不存在';
 
+/** A plan whose skill is gone stops and says why; a run without it would quietly do something else. */
 export const PLAN_SKILL_GONE = '计划指定的技能已归档或不存在，计划已暂停；请换一个技能或去掉后再恢复';
 
 export function skillActive(store: ProductStore, skillId: string): boolean {

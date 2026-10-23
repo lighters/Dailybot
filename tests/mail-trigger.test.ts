@@ -319,9 +319,24 @@ describe('mail trigger · polling', () => {
     expect(routineTasks(application, bot.botId)).toHaveLength(0);
   });
 
-  it.each(['archived', 'missing'])(
-    'a skill %s while mail is read blocks admission before the next tick',
-    async change => {
+  it('a skill archived while the folder was read admits nothing and pauses the plan, without waiting for a tick', async () => {
+    let archive: (() => void) | undefined;
+    const { application, bot, routine } = await setup({ to: '+minutes' }, {
+      testHooks: { afterMailPoll: () => { archive?.(); archive = undefined; } },
+    });
+    const skill = application.skills.create({ name: '纪要格式', whenToUse: '整理纪要时', body: '先列决定', requestId: 'skill' });
+    application.workspace.updateRoutine(bot.botId, routine.id, { skillId: skill.skillId }, routine.revision ?? 1);
+    await poll(application, routine.id);
+    arrive(1);
+    archive = () => void application.skills.archive(skill.skillId, skill.revision);
+    expect(await poll(application, routine.id)).toBeUndefined();
+    expect(routineTasks(application, bot.botId)).toHaveLength(0);
+    expect(stored(application, routine.id)).toMatchObject({ paused: true, lastError: expect.stringContaining('技能') });
+  });
+
+  it(
+    'a skill removed while mail is read blocks admission before the next tick without moving the cursor',
+    async () => {
       let invalidate: (() => void) | undefined;
       const { application, bot, routine } = await setup({}, {
         testHooks: { afterMailPoll: () => { invalidate?.(); invalidate = undefined; } },
@@ -334,8 +349,7 @@ describe('mail trigger · polling', () => {
       const cursor = application.store.get(MAIL_CURSOR, routine.id);
       arrive(1);
       invalidate = () => {
-        if (change === 'archived') application.skills.archive(skill.skillId, skill.revision);
-        else application.store.remove('skill', skill.skillId);
+        application.store.remove('skill', skill.skillId);
       };
       expect(await poll(application, routine.id)).toBeUndefined();
       expect(routineTasks(application, bot.botId)).toHaveLength(0);
