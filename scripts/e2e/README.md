@@ -108,3 +108,17 @@ export DAILYBOT_E2E_PLAYWRIGHT=$(~/.local/bin/pw-local --project "$PWD" module-p
 每次从全新宿主重跑，避免保存/取消用例污染计数；结束后停止自己启动的宿主。
 覆盖0保存与候选找回、55新候选不挤旧保存、两区搜索/助手/上海日期、计划未读、保存/取消/恢复/刷新，桌面与375尺寸。
 脚本任一断言失败退出1；页面错误与横向溢出也会失败。原有 e2e-results-workspace.mjs 继续覆盖版本、导出及SIGKILL恢复。
+
+
+## 未结 issue 补充回归（2026-10-23）
+
+以下三个脚本均在构建后自建临时 Faux 宿主，随机端口、managed Chromium 和全新上下文，不使用正式数据或真实模型：
+
+- `e2e-rich-copy.mjs <输出目录>`：成果按钮实际写剪贴板，读取刚写的合成内容，再用键盘粘入富文本区域，检查标题、表格、来源、待核、逐字原文及 HTML 转义。
+- `e2e-group-reference.mjs <输出目录>`：1280 / 1920 / 375，前序停止无回复与前序成功有回复各一例，后继执行、参考说明、刷新一致性、溢出和页面错误。
+- `e2e-assistant-scale.mjs <输出目录>`：1 / 10 / 30 个助手（含 Daily），1440 / 390，浅深色；搜索、同名区分、滚动定位、长名可读与正确聊天共 12 组。
+
+运行前用 `pw-local --project "$PWD" info` 检查既有环境；设置
+`DAILYBOT_E2E_PLAYWRIGHT=$(pw-local --project "$PWD" module-path)`，再用
+`pw-local --project "$PWD" node scripts/e2e/<脚本> /tmp/<独立输出目录>`。
+这证明隔离浏览器行为，不代表原生办公软件、实体设备或最终审美验收。
