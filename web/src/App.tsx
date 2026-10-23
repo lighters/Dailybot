@@ -5,7 +5,7 @@ import type {
 } from '../../src/contracts/domain';
 import type { TaskStep } from '../../src/contracts/events.js';
 import { api, ApiError, readFreeModelOffer } from './api';
-import { readPendingSend, settlesPending, type ChatRequest } from './chat-send';
+import { readPendingSend, type ChatRequest } from './chat-send';
 import { BotCreate } from './BotCreate';
 import { BotProfile } from './BotProfile';
 import type { RailAction } from './bot-list';
@@ -691,18 +691,28 @@ export function App() {
     const saved = readPendingSend(localStorage.getItem(key));
     setSending(true); setError('');
     following.current = true;
-    // A stored send whose answer was lost is settled first, with exactly what it sent: its files were used up when it
-    // got in, so rebuilding it from today's chips would send the words again without them.
+    // A stored send whose answer was lost is settled first by asking whether it got in, never by sending it again:
+    // sending would admit a message the user may have given up on. Its files were used up if it got in, so it cannot
+    // be rebuilt from today's chips either.
     if (saved?.body && saved.fingerprint !== fingerprint) {
       try {
-        await api<TaskRecord>(`/api/bots/${id}/messages`, saved.body);
+        await api<TaskRecord>(`/api/bots/${id}/messages/requests/${encodeURIComponent(saved.id)}`);
         localStorage.removeItem(key);
-        setError('上一条消息其实已经发出；输入框里的草稿保留着，请核对后再发送。');
+        messageRequest.current = { fingerprint: '', id: newRequestId() };
+        const same = saved.body.content === content;
+        if (same && selectedRef.current === id) {
+          localStorage.removeItem(`dailybot.draft.${id}`);
+          setDraft(''); setSelectedNoteIds(undefined); setChooserOpen(false); setAttachments([]); setRevision(undefined);
+          if (quote) setReplyTo(undefined);
+        }
+        setError(same ? '这条消息之前已经发出，没有再发一次。' : '上一条消息之前已经发出；输入框里的草稿保留着，请核对后再发送。');
         await refresh();
         setSending(false);
-        return false;
+        return same;
       } catch (e) {
-        if (!(e instanceof ApiError && settlesPending(e.status))) {
+        // Not found: it never got in, so the stored request goes and this draft is sent as new. Anything else says
+        // nothing about it (offline, device access, the host failing), so it stays and nothing is sent yet.
+        if (!(e instanceof ApiError && e.status === 404)) {
           setError((e as Error).message); setSending(false);
           return false;
         }

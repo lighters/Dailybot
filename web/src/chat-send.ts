@@ -21,12 +21,3 @@ export function readPendingSend(raw: string | null): PendingSend | undefined {
   if (!record(value) || typeof value.fingerprint !== 'string' || typeof value.id !== 'string') return undefined;
   return { fingerprint: value.fingerprint, id: value.id, ...(chatRequest(value.body) ? { body: value.body } : {}) };
 }
-
-/**
- * Whether a refused replay of a stored send means it never got in, so it can be dropped. The host answers an admitted
- * request from its cache before any check, so a refusal from the route means no admission; a 401 or 403 comes from
- * device access before the route runs and says nothing, and a 5xx says nothing either.
- */
-export function settlesPending(status: number): boolean {
-  return status >= 400 && status < 500 && status !== 401 && status !== 403;
-}

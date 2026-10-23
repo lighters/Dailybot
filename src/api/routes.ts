@@ -825,6 +825,8 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
     const options = { noteIds, attachmentIds, revisionOf, quoteMessageId, resendOf };
     return reply.code(202).send(presentTask(app.tasks.send(request.params.id, content, id, options)));
   });
+  server.get<{ Params: { id: string; requestId: string } }>('/api/bots/:id/messages/requests/:requestId', async request =>
+    presentTask(app.tasks.admittedRequest(request.params.id, request.params.requestId)));
   server.put<{ Params: { id: string; messageId: string }; Body: { emoji: string | null } }>(
     '/api/bots/:id/messages/:messageId/reaction',
     { schema: { body: {

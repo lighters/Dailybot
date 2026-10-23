@@ -118,3 +118,16 @@ test('重新发送出的那条被撤回后，再点重新发送会说明原因�
   expect(again.statusCode).toBe(409);
   expect(again.json().error).toContain('编辑后重发');
 });
+
+test('查询一条请求是否已送达：只读缓存，没送达的不会因为查询而被发出', async () => {
+  const bot = await open();
+  const sent = app.tasks.send(bot.botId, '整理纪要', 'req-1');
+  const found = await server.inject(`/api/bots/${bot.botId}/messages/requests/req-1`);
+  expect(found.statusCode).toBe(200);
+  expect(found.json().taskId).toBe(sent.taskId);
+  const missing = await server.inject(`/api/bots/${bot.botId}/messages/requests/req-never`);
+  expect(missing.statusCode).toBe(404);
+  expect(app.tasks.list(bot.botId)).toHaveLength(1);
+  const other = app.bots.create({ name: '别的助手', purpose: 'x' }, 'other').bot;
+  expect((await server.inject(`/api/bots/${other.botId}/messages/requests/req-1`)).statusCode).toBe(404);
+});

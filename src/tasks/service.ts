@@ -395,6 +395,16 @@ export class TaskService {
     return origin;
   }
 
+  /**
+   * Whether a chat send got in, by its request id: the composer asks this about a send whose answer was lost, instead
+   * of sending it again, which would admit it now if it never got in.
+   */
+  admittedRequest(botId: string, requestId: string): TaskRecord {
+    const admitted = this.store.onceResult<TaskRecord>(`message:${text(requestId, '请求标识', 160)}`);
+    if (!admitted || admitted.botId !== botId) throw new AppError('这条消息没有送达', 404);
+    return this.get(admitted.taskId);
+  }
+
   private resolveRevision(botId: string, revisionOf: string) {
     if (!this.deliverableService) throw new AppError('成果不存在或不属于这个助手', 404);
     return this.deliverableService.resolve(botId, revisionOf);
