@@ -344,7 +344,8 @@ export class ProposalService {
         const targetBot = bots.get(botId);
         // The first keeps the key cards made before G10 B1 used, so confirming one of those again is a replay.
         const key = index === 0 ? `proposal-delegate:${proposal.proposalId}` : `proposal-delegate:${proposal.proposalId}:${index}`;
-        return { bot: targetBot, task: tasks.send(botId, objective, key) };
+        // The files the user gave with the request go with the work; the host's own notes stay with the host.
+        return { bot: targetBot, task: tasks.send(botId, objective, key, source ? { filesOf: source } : {}) };
       });
       result = {
         summary: `已交给${sent.map(({ bot }) => `「${bot.name}」`).join('、')}`,
