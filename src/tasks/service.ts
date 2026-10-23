@@ -685,8 +685,9 @@ export class TaskService {
             this.recallUserMessages(child.botId, child.taskId, recalledAt, childIds);
             this.recallTask(child, recalledAt, childIds);
             this.scrubQuotes(child.botId, childIds, recalledAt);
-            // In a group the member's reply is quoted by later group messages, which are the host's tasks.
-            if (child.groupId) this.scrubQuotes(botId, childIds, recalledAt);
+            // In a group the member's reply is quoted by later group messages, which are the host's tasks; the one
+            // scrub of the host's tasks below covers them.
+            if (child.groupId) for (const id of childIds) recalledIds.add(id);
           }
         }
       }
