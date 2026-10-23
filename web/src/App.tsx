@@ -333,7 +333,10 @@ export function App() {
             (groupOpen && (e.type === 'task.updated' || e.type === 'proposal.updated'))
           ) {
             shouldRefresh = true;
-          } else if (e.type === 'task.updated' || e.type === 'notification.updated' || e.type === 'proposal.updated') {
+          } else if (
+            e.type === 'task.updated' || e.type === 'notification.updated' || e.type === 'proposal.updated' ||
+            e.type === 'command.updated' || e.type === 'question.updated'
+          ) {
             // Another Bot's task or plan result only changes its sidebar status, so refetch just the Bot list.
             shouldRefreshActivity = true;
           }
@@ -932,7 +935,7 @@ export function App() {
       resultsOpen={panel === 'results'}
       unreadResults={unseenTotal}
       onOpenResults={() => { setMobileNav(false); togglePanel('results'); }}
-      pendingOpen={panel === 'pending'}
+      pendingPanelOpen={panel === 'pending'}
       pendingCount={pending.length}
       onOpenPending={() => { setMobileNav(false); togglePanel('pending'); }}
       onBotAction={botAction}

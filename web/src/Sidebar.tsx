@@ -40,7 +40,7 @@ type SidebarProps = {
   unreadResults: number;
   onOpenResults: () => void;
   /** 待处理 (R4-07): cards waiting on the user across chats. */
-  pendingOpen?: boolean;
+  pendingPanelOpen?: boolean;
   pendingCount?: number;
   onOpenPending?: () => void;
   /** Pin, hide, archive (asked first) or restore; shared with 编辑助手, which reports its own failure. */
@@ -350,7 +350,7 @@ export function Sidebar(props: SidebarProps) {
           className="rail-button rail-pending"
           title="等你决定的卡片"
           aria-label={props.pendingCount ? `待处理，${props.pendingCount} 件` : '待处理'}
-          aria-pressed={Boolean(props.pendingOpen)}
+          aria-pressed={Boolean(props.pendingPanelOpen)}
           onClick={props.onOpenPending}
         >
           <Icon name="check"/>{labelled && <span className="rail-label">待处理</span>}

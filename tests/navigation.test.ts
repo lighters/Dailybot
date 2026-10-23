@@ -239,7 +239,7 @@ describe('待处理 (R4-07, direction B)', () => {
     expect(items).toHaveLength(1);
     expect(items[0]).toContain('aria-label="待处理，3 件"');
     expect(items[0]).toContain('aria-pressed="false"');
-    const pressed = buttons(rail({ onOpenPending: noop, pendingOpen: true })).find(b => b.includes('rail-pending'));
+    const pressed = buttons(rail({ onOpenPending: noop, pendingPanelOpen: true })).find(b => b.includes('rail-pending'));
     expect(pressed).toContain('aria-pressed="true"');
     expect(buttons(rail({ onOpenPending: noop })).find(b => b.includes('rail-pending'))).toContain('aria-label="待处理"');
   });

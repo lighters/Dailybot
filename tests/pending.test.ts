@@ -70,3 +70,19 @@ test('群里主持的确认卡带上群，点开回到群里', async () => {
   const [item] = await pending();
   expect(item).toMatchObject({ kind: 'proposal', groupId: group.groupId });
 });
+
+test('本机命令确认列出；群里成员的命令卡哪里都看不到，所以不列出', async () => {
+  const { meeting } = await open();
+  const chatTask = app.tasks.send(meeting.botId, '查一下磁盘', 'c-1');
+  const group = app.groups.create({ name: '周会群', memberBotIds: [meeting.botId], requestId: 'g' });
+  const groupTask = app.groups.send(group.groupId, { content: '整理', clientRequestId: 'm-1' });
+  const now = new Date().toISOString();
+  const run = (id: string, taskId: string) => app.computer.commands.insertOnce({
+    id, taskId, runId: taskId, botId: meeting.botId, origin: 'chat', command: 'df -h', cwd: '/', reason: '看磁盘',
+    status: 'pending_approval', output: '', outputTruncated: false, createdAt: now, updatedAt: now,
+  });
+  run('cmd-chat', chatTask.taskId);
+  run('cmd-group', groupTask.taskId);
+  const items = await pending();
+  expect(items.map(item => [item.kind, item.id, item.label])).toEqual([['command', 'cmd-chat', '本机命令']]);
+});
