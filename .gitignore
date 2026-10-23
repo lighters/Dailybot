@@ -738,3 +738,6 @@ outputs/issue23-group-reliability-20261023/*
 !outputs/issue23-group-reliability-20261023/normal-1280.png
 !outputs/issue23-group-reliability-20261023/red-summary.json
 !outputs/issue23-group-reliability-20261023/sweep.json
+
+!outputs/issue23-group-reliability-20261023/review-admission-red.json
+!outputs/issue23-group-reliability-20261023/review-admission-green.json

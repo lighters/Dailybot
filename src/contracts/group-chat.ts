@@ -19,6 +19,7 @@ export const GROUP_TRANSCRIPT_TOTAL_MAX = 8000;
 export const NO_CLOSING_MARK = '【无需收尾】';
 /** How the group record names a message the user posted by confirming a card, so it never reads as their words. */
 export const CONFIRMED_CARD_SPEAKER = '你确认的交办';
+export const GROUP_MENTION_OUTSIDE = '只能 @ 本群的成员';
 /** One message of a group at a time; a hand-off card confirmed meanwhile waits rather than failing. */
 export const GROUP_BUSY = '群里还有助手在回复，停止或等它完成后再发';
 

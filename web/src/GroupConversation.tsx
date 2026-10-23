@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import type { ActionProposal, BotDefinition, ChatMessage, TaskRecord } from '../../src/contracts/domain';
-import { CONFIRMED_CARD_SPEAKER, GROUP_MEMBER_MAX, type GroupListing } from '../../src/contracts/group-chat';
+import { CONFIRMED_CARD_SPEAKER, GROUP_MEMBER_MAX, GROUP_MENTION_OUTSIDE, type GroupListing } from '../../src/contracts/group-chat';
 import { composing } from '../../src/contracts/shortcuts';
 import { api, ApiError } from './api';
 import {
@@ -250,7 +250,10 @@ export function GroupConversation({ listing, tick, onChanged, onError, banner, s
       try {
         await api(`/api/groups/${groupId}/messages`, attempt.payload);
       } catch (error) {
-        if (!saved && error instanceof ApiError && error.status >= 400 && error.status < 500) {
+        // This admission rejection cannot follow a committed request: store.once replays it before checking members.
+        const neverAdmitted = error instanceof ApiError && error.status === 403 && error.message === GROUP_MENTION_OUTSIDE;
+        const rejectedNewRequest = !saved && error instanceof ApiError && error.status >= 400 && error.status < 500;
+        if (neverAdmitted || rejectedNewRequest) {
           localStorage.removeItem(pendingKey);
         }
         throw error;

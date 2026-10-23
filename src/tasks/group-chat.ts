@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { AppError, text, type BotDefinition, type ChatMessage, type TaskRecord } from '../contracts/domain.js';
 import {
   CONFIRMED_CARD_SPEAKER, GROUP_BUSY, GROUP_KIND, GROUP_MEMBER_MAX, GROUP_NAME_MAX, GROUP_TRANSCRIPT_MESSAGE_MAX, GROUP_TRANSCRIPT_MESSAGES,
-  GROUP_TRANSCRIPT_TOTAL_MAX, groupConversationId,
+  GROUP_TRANSCRIPT_TOTAL_MAX, GROUP_MENTION_OUTSIDE, groupConversationId,
   type GroupChat, type GroupListing, type GroupMemberSnapshot, type GroupTranscriptEntry,
 } from '../contracts/group-chat.js';
 import type { ProductStore } from '../storage/product-store.js';
@@ -179,7 +179,7 @@ export class GroupChatService {
           const current = this.active(groupId);
           if (this.inProgress(groupId)) throw new AppError(GROUP_BUSY, 409);
           const outside = mentions.find(id => !current.memberBotIds.includes(id));
-          if (outside) throw new AppError('只能 @ 本群的成员', 403);
+          if (outside) throw new AppError(GROUP_MENTION_OUTSIDE, 403);
           const members = current.memberBotIds.map((id): GroupMemberSnapshot => {
             const bot = this.bots.get(id);
             return { botId: bot.botId, name: bot.name, purpose: bot.purpose, profileVersion: bot.profileVersion };

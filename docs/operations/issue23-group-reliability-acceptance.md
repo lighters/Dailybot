@@ -70,3 +70,14 @@ G2 加验：已提交丢响应 → 重试 401 → 移出原成员 → reload →
 - [1280 失败说明](../../outputs/issue23-group-reliability-20261023/limited-1280.png)
 - [1920 失败说明](../../outputs/issue23-group-reliability-20261023/limited-1920.png)
 - [375 失败说明](../../outputs/issue23-group-reliability-20261023/limited-375.png)
+
+## PR #24 补充审阅：离线请求的准入拒绝
+
+首次发送在浏览器中断网、根本未到服务器，随后成员被移出：旧 pending 重试收到明确的“只能 @ 本群的成员”403。
+旧实现保留该请求，导致后续所有发送被它阻塞。补充回归在 1280 / 375 均先复现失败，原有 8 项仍通过。
+现在仅对该首次准入错误清除旧 pending；已提交请求由 store.once 先回放，不走该检查。
+其他结果未知的 401 / 403 / 409 继续保留原幂等键，当前草稿也保留供编辑后发送。
+独立只读审阅确认事务边界，窄测试 20/20 通过；未增加迁移或改变模型设置。
+
+补充修复后：完整 `pnpm check --base origin/feat/group-chat` 通过（220 文件 / 2213 项），浏览器 10/10 通过。
+红测试见 [准入拒绝回归](../../outputs/issue23-group-reliability-20261023/review-admission-red.json)，绿测试见 [补充回归](../../outputs/issue23-group-reliability-20261023/review-admission-green.json)。

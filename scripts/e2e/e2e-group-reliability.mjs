@@ -100,6 +100,7 @@ for (const [viewportName, viewport] of [['desktop', { width: 1280, height: 800 }
     draft: await group(`${viewportName}-draft`, [milo, cue]),
     alternate: await group(`${viewportName}-alternate`, [milo]),
     replay: await group(`${viewportName}-replay`, [milo, cue]),
+    rejected: await group(`${viewportName}-rejected`, [milo, cue]),
     prefix: await group(`${viewportName}-prefix`, [short, long]),
     same: await group(`${viewportName}-same`, [sameA, sameB]),
   };
@@ -193,6 +194,36 @@ for (const [viewportName, viewport] of [['desktop', { width: 1280, height: 800 }
       assert.deepEqual(evidence.after, evidence.before, 'Retry does not add messages, tasks or model calls');
     } catch (error) { error.evidence = evidence; throw error; }
     return evidence;
+  });
+  await run('G2-offline-admission-rejection-unblocks-new-message', async () => {
+    const value = viewGroups.rejected;
+    await open(page, value);
+    await pick(page, milo);
+    await page.locator('#chat-composer').pressSequentially('这条离线消息不会到服务器。');
+    const pattern = `**/api/groups/${value.groupId}/messages`;
+    await page.route(pattern, route => route.abort('internetdisconnected'));
+    const offline = page.waitForEvent('requestfailed', request => request.url().includes(`/groups/${value.groupId}/messages`));
+    await page.getByRole('button', { name: '发送消息', exact: true }).click();
+    await offline;
+    await page.unroute(pattern);
+    const changed = await fetch(`${base}/api/groups/${value.groupId}`, {
+      method: 'PATCH', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ expectedRevision: value.revision, memberBotIds: [cue.botId] }),
+    });
+    assert(changed.ok);
+    await page.reload();
+    const rejected = page.waitForResponse(response => response.status() === 403 && response.url().includes('/messages'));
+    await page.getByRole('button', { name: '发送消息', exact: true }).click();
+    const denied = await rejected;
+    assert.match((await denied.json()).error, /只能 @ 本群的成员/u);
+    const key = `dailybot.pending.group:${value.groupId}`;
+    await page.waitForFunction(key => localStorage.getItem(key) === null, key, { timeout: 3000 });
+    assert.equal((await chat(value)).tasks.length, 0, 'Rejected request was never admitted');
+    await page.locator('#chat-composer').fill('合成验收：恢复后发送一条新消息。');
+    const sent = await send(page);
+    const result = await verifyTarget(value, sent, []);
+    assert.equal((await chat(value)).tasks.length, 1, 'Only the new message creates work');
+    return result;
   });
   await run('G3-prefix-delete-only-short-mention', async () => {
     await open(page, viewGroups.prefix);
