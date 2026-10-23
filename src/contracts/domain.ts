@@ -208,8 +208,10 @@ export interface ActionProposal {
   updatedAt: string;
 }
 export interface CreateBotInput { name?: string; purpose?: string; templateId?: string }
-/** The longest part of a request one assistant is handed. */
-export const HANDOFF_OBJECTIVE_MAX = 8000;
+/** The longest message the user sends to an assistant or a group. */
+export const MESSAGE_MAX = 8000;
+/** The longest part of a request one assistant is handed; a confirmed hand-off card sends it as one message. */
+export const HANDOFF_OBJECTIVE_MAX = MESSAGE_MAX;
 
 /** Records saved before G10 B1 hold one receipt in delegationResult; newer ones hold the list. */
 export function taskDelegations(task: Pick<TaskRecord, 'delegations' | 'delegationResult'>): DelegationReceipt[] {

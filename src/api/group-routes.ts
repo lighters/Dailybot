@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import type { Application } from '../app/bootstrap.js';
-import { AppError, type TaskRecord } from '../contracts/domain.js';
-import { GROUP_MEMBER_MAX, GROUP_MESSAGE_MAX, GROUP_NAME_MAX, groupConversationId } from '../contracts/group-chat.js';
+import { AppError, MESSAGE_MAX, type TaskRecord } from '../contracts/domain.js';
+import { GROUP_MEMBER_MAX, GROUP_NAME_MAX, groupConversationId } from '../contracts/group-chat.js';
 import { LIBRARY_CONTEXT_NOTES } from '../contracts/library-context.js';
 import { ATTACHMENT_BODY_BYTES, ATTACHMENT_BODY_SCHEMA, type AttachmentInput } from '../bots/library.js';
 
@@ -79,7 +79,7 @@ export function registerGroupRoutes(
     Body: { content: string; requestId: string; mentions?: string[]; quoteMessageId?: string; attachmentIds?: string[] };
   }>('/api/groups/:id/messages', { schema: { body: {
     type: 'object', additionalProperties: false, required: ['content', 'requestId'], properties: {
-      content: { type: 'string', minLength: 1, maxLength: GROUP_MESSAGE_MAX }, requestId: ID, mentions: MENTIONS, quoteMessageId: ID,
+      content: { type: 'string', minLength: 1, maxLength: MESSAGE_MAX }, requestId: ID, mentions: MENTIONS, quoteMessageId: ID,
       attachmentIds: { type: 'array', maxItems: LIBRARY_CONTEXT_NOTES, items: ID },
     },
   } } }, async (request, reply) => {

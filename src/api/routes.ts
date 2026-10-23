@@ -8,7 +8,7 @@ import { basename, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Application } from '../app/bootstrap.js';
 import { registerGroupRoutes } from './group-routes.js';
-import { AppError, type CreateBotInput, type BotDefinition, type TaskRecord } from '../contracts/domain.js';
+import { AppError, MESSAGE_MAX, type CreateBotInput, type BotDefinition, type TaskRecord } from '../contracts/domain.js';
 import { templates } from '../bots/templates.js';
 import { ATTACHMENT_BODY_BYTES, ATTACHMENT_BODY_SCHEMA, type AttachmentInput } from '../bots/library.js';
 import { DeviceAccess, type DeviceOptions } from '../devices/access.js';
@@ -814,7 +814,8 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
     };
   }>('/api/bots/:id/messages', { schema: { body: {
     type: 'object', additionalProperties: false, required: ['content', 'requestId'], properties: {
-      content: { type: 'string', minLength: 1, maxLength: 8000 }, requestId, revisionOf: { type: 'string', minLength: 1, maxLength: 160 },
+      content: { type: 'string', minLength: 1, maxLength: MESSAGE_MAX }, requestId,
+      revisionOf: { type: 'string', minLength: 1, maxLength: 160 },
       noteIds: { type: 'array', maxItems: LIBRARY_MAX_NOTES, items: { type: 'string', minLength: 1, maxLength: 160 } },
       attachmentIds: { type: 'array', maxItems: LIBRARY_CONTEXT_NOTES, items: { type: 'string', minLength: 1, maxLength: 160 } },
       quoteMessageId: { type: 'string', minLength: 1, maxLength: 160 },

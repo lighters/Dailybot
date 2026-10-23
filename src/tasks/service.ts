@@ -13,6 +13,7 @@ import {
   type TaskStatus,
   type ModelSelection,
   isLiveTask,
+  MESSAGE_MAX,
   type BotSummary,
   type BotAttachment,
   type BotMemory,
@@ -130,7 +131,7 @@ export class TaskService {
     const origin = group ? 'group' : options.origin ?? 'chat';
     if (revisionOf !== undefined) text(revisionOf, '成果引用', 160);
     if (quoteMessageId !== undefined) text(quoteMessageId, '引用的消息', 160);
-    const maxPromptLength = origin === 'summary' ? 24000 : 8000;
+    const maxPromptLength = origin === 'summary' ? 24000 : MESSAGE_MAX;
     prompt = text(prompt, '消息', maxPromptLength);
     text(requestId, '请求标识', 160);
     const noteIds = options.noteIds;

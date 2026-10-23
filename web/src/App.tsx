@@ -1,7 +1,9 @@
 import { newRequestId } from './request-id';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type {
-  BotActivity, BotAttachment, BotCapabilities, BotDefinition, ChatMessage, LiveOutcome, TaskRecord,
+import {
+  MESSAGE_MAX,
+  type BotActivity, type BotAttachment, type BotCapabilities, type BotDefinition, type ChatMessage, type LiveOutcome,
+  type TaskRecord,
 } from '../../src/contracts/domain';
 import type { TaskStep } from '../../src/contracts/events.js';
 import { api, readFreeModelOffer } from './api';
@@ -66,7 +68,6 @@ type BotList = {
 
 /** Routine names are limited to 60 characters by the routine form and API. */
 const ROUTINE_NAME_MAX = 60;
-const MESSAGE_MAX_CHARACTERS = 8000;
 const COMPOSER_MIN_HEIGHT = 24;
 const COMPOSER_MAX_HEIGHT = 120;
 /** Matches the CSS breakpoint where the details panel becomes an overlay. */
@@ -1119,7 +1120,7 @@ export function App() {
             aria-label="交代任务"
             placeholder={current ? `给 ${current.name} 交代一件事…` : '交代一件事…'}
             value={draft}
-            maxLength={MESSAGE_MAX_CHARACTERS}
+            maxLength={MESSAGE_MAX}
             onChange={e => updateDraft(e.target.value)}
             disabled={sending}
             onKeyDown={e => {

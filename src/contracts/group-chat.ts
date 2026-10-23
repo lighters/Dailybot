@@ -7,7 +7,6 @@ export const GROUP_REVISION_KIND = 'group-chat-rev';
 export const GROUP_MEMBER_MAX = MAX_DELEGATIONS;
 export const GROUP_NAME_MAX = 40;
 /** The longest message a group takes, as a chat message does. */
-export const GROUP_MESSAGE_MAX = 8000;
 /** What every member of one message reads of the group: the newest messages before it, each and in all cut. */
 export const GROUP_TRANSCRIPT_MESSAGES = 20;
 export const GROUP_TRANSCRIPT_MESSAGE_MAX = 2000;
