@@ -50,6 +50,33 @@ function scalar(raw: string): string {
   return quoted ? quoted[2]! : value;
 }
 
+const FILE_URL = /^\s+-\s+url:(.*)$/;
+
+/** The files latest-mac.yml lists; electron-updater looks each one up on the release and fails if any is missing. */
+export function latestMacFiles(yaml: string): string[] {
+  return yaml.split('\n').flatMap(line => {
+    const url = FILE_URL.exec(line);
+    return url ? [scalar(url[1]!)] : [];
+  });
+}
+
+/**
+ * electron-builder lists every artifact it built, including a DMG this release may not upload. Each `files` entry
+ * that is not uploaded is removed with its indented lines; everything else is kept byte for byte.
+ */
+export function withoutUnpublishedFiles(yaml: string, uploaded: readonly string[]): string {
+  let dropping = false;
+  return yaml
+    .split('\n')
+    .filter(line => {
+      const url = FILE_URL.exec(line);
+      if (url) dropping = !uploaded.includes(scalar(url[1]!));
+      else if (!/^\s/.test(line)) dropping = false;
+      return !dropping;
+    })
+    .join('\n');
+}
+
 /**
  * Checks the published latest-mac.yml against this release: its top-level version and the sha512 (base64) of the
  * `.zip` entry under `files`, which is what electron-updater downloads and verifies on macOS.
@@ -61,7 +88,7 @@ export function latestMacMatches(yaml: string, version: string, zipSha512: strin
   const zip = macZipName(version);
   let inZipEntry = false;
   for (const line of lines) {
-    const url = /^\s+-\s+url:(.*)$/.exec(line);
+    const url = FILE_URL.exec(line);
     if (url) {
       inZipEntry = scalar(url[1]!) === zip;
       continue;

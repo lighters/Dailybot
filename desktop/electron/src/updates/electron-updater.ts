@@ -10,11 +10,11 @@ import {
 } from 'electron-updater';
 import type { DownloadEvent, Updater } from './apply';
 import type { UpdateFeed } from './controller';
-import { FeedFailure, classifyStatus } from './feed';
+import { FeedFailure, classifyStatus, updaterLogLine } from './feed';
 
 const FEED = { provider: 'github', owner: 'lighters', repo: 'Dailybot', private: true } as const;
-// electron-updater's messages carry asset URLs and its error lines the raw error, which may hold the token:
-// only this fixed line reaches the log.
+// electron-updater's info messages carry asset URLs, so only this fixed line reaches the log. Warnings and errors
+// go through updaterLogLine, which masks the token: without them a failed update could not be diagnosed.
 const INFO_LINE = 'electron-updater: info';
 const LATEST_RELEASE_URL = 'https://api.github.com/repos/lighters/Dailybot/releases/latest';
 const GITHUB_JSON = 'application/vnd.github+json';
@@ -45,11 +45,11 @@ async function checkLatestRelease(token: string): Promise<void> {
   if (category !== null) throw new FeedFailure(category, status);
 }
 
-function quietLogger(log: (line: string) => void): Logger {
+function quietLogger(log: (line: string) => void, secrets: () => readonly string[]): Logger {
   return {
     info: () => log(INFO_LINE),
-    warn: () => undefined,
-    error: () => undefined,
+    warn: (message?: unknown) => log(updaterLogLine('warn', message, secrets())),
+    error: (message?: unknown) => log(updaterLogLine('error', message, secrets())),
   };
 }
 
@@ -58,9 +58,11 @@ export function electronUpdater(
   log: (line: string) => void,
   localFeed: string | null,
 ): { feed: UpdateFeed; updater: Updater } {
-  autoUpdater.logger = quietLogger(log);
+  let feedToken: string | null = null;
+  autoUpdater.logger = quietLogger(log, () => (feedToken === null ? [] : [feedToken]));
   const feed: UpdateFeed = {
     async check(token) {
+      feedToken = token;
       if (localFeed === null) {
         await checkLatestRelease(token);
         autoUpdater.setFeedURL({ ...FEED, token });
