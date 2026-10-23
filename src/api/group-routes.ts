@@ -68,6 +68,7 @@ export function registerGroupRoutes(
       tasks: parents.map(present.chatTask),
       delegatedTasks: members.map(present.chatTask),
       proposals,
+      questions: app.questions.listForGroup(group.groupId),
       hasMore,
     };
   });

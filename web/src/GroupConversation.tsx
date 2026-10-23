@@ -14,6 +14,8 @@ import { ACCEPTED_FILES, readLibraryFile } from './library-import';
 import { MessageActions, ComposerQuote, RecallDialog } from './MessageActions';
 import { MessageContent } from './MessageContent';
 import { ProposalCard } from './ProposalCard';
+import { QuestionCard } from './QuestionCard';
+import type { UserQuestion } from '../../src/contracts/questions';
 import { newRequestId } from './request-id';
 import { friendlyTaskError, type PresentedTask } from './task-outcome';
 
@@ -29,6 +31,8 @@ export type GroupChatPayload = GroupListing & {
   tasks: TaskRecord[];
   delegatedTasks: TaskRecord[];
   proposals: ActionProposal[];
+  /** Question cards the host asked in this group. */
+  questions: UserQuestion[];
   hasMore: boolean;
 };
 
@@ -197,7 +201,7 @@ export function GroupConversation({ listing, tick, onChanged, onError, banner, s
     field.style.height = `${COMPOSER_MIN_HEIGHT}px`;
     field.style.height = `${Math.min(COMPOSER_MAX_HEIGHT, Math.max(COMPOSER_MIN_HEIGHT, field.scrollHeight))}px`;
   }, [draft]);
-  const view = chat ?? { ...listing, messages: [], tasks: [], delegatedTasks: [], proposals: [], hasMore: false };
+  const view = chat ?? { ...listing, messages: [], tasks: [], delegatedTasks: [], proposals: [], questions: [], hasMore: false };
   const { host, members, group } = view;
   const everyone = [...members, host];
   const open = group.status === 'active';
@@ -456,6 +460,14 @@ export function GroupConversation({ listing, tick, onChanged, onError, banner, s
                       inGroup
                       onConfirm={id => decide(id, 'confirm')}
                       onDismiss={id => decide(id, 'dismiss')}
+                    />
+                  ))}
+                  {isHost && record && view.questions.filter(q => q.taskId === record.taskId).map(q => (
+                    <QuestionCard
+                      key={q.questionId}
+                      // An archived group is read-only: a card still waiting there can no longer be answered.
+                      question={!open && q.status === 'pending' ? { ...q, status: 'expired' } : q}
+                      onSettled={async () => { await load(); onChanged(); }}
                     />
                   ))}
                 </div>

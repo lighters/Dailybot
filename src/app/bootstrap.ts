@@ -118,6 +118,7 @@ export async function openApplication(options: AppOptions) {
     const groups = new GroupChatService(store, bots, tasks);
     proposals.setGroupSender((groupId, input) => groups.send(groupId, input));
     const questions = new QuestionService(store, tasks);
+    questions.setGroups(groups);
     const connectorPlugins = options.connectorPlugins ?? CONNECTOR_PLUGINS;
     const connectorSecrets = new FileCredentials(join(dir, CONNECTOR_CREDENTIALS_FILE), '连接器凭据无法读取');
     const connectors = new ConnectorService(store, connectorSecrets, connectorPlugins, options.connectorFetch ?? fetch, {
