@@ -216,10 +216,19 @@ export function GroupConversation(props: GroupConversationProps) {
   const answering = current
     ? [...view.delegatedTasks.filter(child => child.parentTaskId === current.taskId && active(child)).map(child => child.botSnapshot.name)]
     : [];
-  const options = picker ? everyone.filter(bot => bot.name.startsWith(picker.query)) : [];
+  // An archived member cannot be asked; it stays in the group until it is restored or removed.
+  const options = picker ? everyone.filter(bot => bot.status === 'active' && bot.name.startsWith(picker.query)) : [];
   const recordOf = (taskId?: string) => taskId
     ? view.tasks.find(task => task.taskId === taskId) ?? view.delegatedTasks.find(task => task.taskId === taskId)
     : undefined;
+  // A quoted message recalled here or on another device cannot be quoted any more: the draft drops the quote rather
+  // than failing every send with 引用的消息已撤回.
+  // A quoted reply goes with its request: a member's reply has no user message of its own, its task carries the recall.
+  const quotedGone = Boolean(replyTo && (chat?.messages.some(m => m.recalledAt && m.id === replyTo.id)
+    || (replyTo.taskId !== undefined && recordOf(replyTo.taskId)?.messageRecalledAt)));
+  useEffect(() => {
+    if (quotedGone) saveDraft({ ...composer, quote: undefined });
+  }, [quotedGone]);
 
   function saveDraft(next: GroupDraft) {
     setComposer(next);
@@ -284,7 +293,7 @@ export function GroupConversation(props: GroupConversationProps) {
       try {
         await api(`/api/groups/${groupId}/messages`, attempt.payload);
       } catch (error) {
-        if (error instanceof ApiError && neverAdmitted(error.status, error.message, saved !== null)) {
+        if (error instanceof ApiError && neverAdmitted(error.status, error.message)) {
           localStorage.removeItem(pendingKey);
         }
         throw error;
@@ -481,7 +490,10 @@ export function GroupConversation(props: GroupConversationProps) {
                   {parent?.messageRecalledAt && <p className="reply-to-recalled">回复的消息已撤回</p>}
                   <div className="message-bubble">
                     <div className="message-body"><MessageContent content={message.content}/></div>
-                    <MessageActions content={message.content} onReply={open ? () => setReplyTo(message) : undefined}/>
+                    <MessageActions
+                      content={message.content}
+                      onReply={open && !parent?.messageRecalledAt ? () => setReplyTo(message) : undefined}
+                    />
                   </div>
                   {isHost && record && view.proposals.filter(p => p.taskId === record.taskId).map(p => (
                     <ProposalCard

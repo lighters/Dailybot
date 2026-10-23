@@ -1,6 +1,5 @@
 import type { ChatMessage } from '../../src/contracts/domain';
 import { GROUP_MENTION_OUTSIDE } from '../../src/contracts/group-chat';
-import { ATTACHMENT_MISSING } from '../../src/contracts/library-context';
 
 type Member = { botId: string; name: string };
 type Mention = Member & { start: number; end: number };
@@ -133,12 +132,14 @@ export function groupSendAttempt(message: GroupMessage | undefined, saved: strin
 }
 
 /**
- * Whether a rejected send was certainly never admitted, so its stored request can go. A new request rejected with a
- * 4xx never was; a replay only for the rejections that store.once cannot return for an admitted request: the member
- * left the group, or a file it carried was removed or expired before the first try reached the host.
+ * Whether a rejected send was certainly never admitted, so its stored request can go and the draft can be sent anew.
+ * A 4xx from the group route qualifies, a replay included: store.once answers an admitted request with its stored
+ * result before any check runs, so a replay is refused only when the first try never got in (a quote recalled since,
+ * a file gone). A 401 or 403 from device access says nothing about admission (the route never ran), so those keep the
+ * request; the only 403 the route itself gives is a mention outside the group.
  */
-export function neverAdmitted(status: number, message: string, replayed: boolean): boolean {
-  if (status === 403 && message === GROUP_MENTION_OUTSIDE) return true;
-  if (status === 400 && message === ATTACHMENT_MISSING) return true;
-  return !replayed && status >= 400 && status < 500;
+export function neverAdmitted(status: number, message: string): boolean {
+  if (status === 401) return false;
+  if (status === 403) return message === GROUP_MENTION_OUTSIDE;
+  return status >= 400 && status < 500;
 }
