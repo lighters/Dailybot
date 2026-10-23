@@ -97,3 +97,53 @@ test('撤回群里自己的消息：消息与停止意图一起保存，原文�
   const chat = (await server.inject(`/api/groups/${group.groupId}/chat`)).json();
   expect(chat.messages.find((m: { id: string }) => m.id === message.id).content).toBe('');
 });
+
+test('群里成员等确认的本机命令随群对话返回，能在群里看到并处理', async () => {
+  const { meeting } = await open();
+  const group = app.groups.create({ memberBotIds: [meeting.botId], requestId: 'g' });
+  const parent = app.groups.send(group.groupId, { content: '看一下磁盘', mentions: [meeting.botId], clientRequestId: 'm-1' });
+  await app.waitForTask(parent.taskId, 15_000);
+  const [member] = app.tasks.children(parent.taskId);
+  const now = new Date().toISOString();
+  app.computer.commands.insertOnce({
+    id: 'cmd-1', taskId: member.taskId, runId: member.taskId, botId: meeting.botId, origin: 'delegation', command: 'df -h',
+    cwd: '/', reason: '看磁盘', status: 'pending_approval', output: '', outputTruncated: false, createdAt: now, updatedAt: now,
+  });
+  const chat = (await server.inject(`/api/groups/${group.groupId}/chat`)).json();
+  expect(chat.commands.map((c: { id: string; taskId: string }) => [c.id, c.taskId])).toEqual([['cmd-1', member.taskId]]);
+});
+
+test('成员归档后：改别的成员不受影响，@ 它直接说明已归档，不花请求', async () => {
+  const { meeting, research } = await open();
+  const group = app.groups.create({ memberBotIds: [meeting.botId, research.botId], requestId: 'g' });
+  await app.archiveBot(meeting.botId);
+  const writer = app.bots.create({ name: '周报助手', purpose: '写周报' }, 'writer').bot;
+  const changed = await server.inject({
+    method: 'PATCH', url: `/api/groups/${group.groupId}`,
+    payload: { expectedRevision: 1, memberBotIds: [meeting.botId, research.botId, writer.botId] },
+  });
+  expect(changed.statusCode).toBe(200);
+  const named = await server.inject({
+    method: 'POST', url: `/api/groups/${group.groupId}/messages`,
+    payload: { content: '@会议助手 整理纪要', requestId: 'm-1', mentions: [meeting.botId] },
+  });
+  expect(named.statusCode).toBe(409);
+  expect(named.json().error).toContain('会议助手已归档');
+  expect(app.groups.runs(group.groupId)).toEqual([]);
+  const re = await server.inject({
+    method: 'PATCH', url: `/api/groups/${group.groupId}`,
+    payload: { expectedRevision: 2, memberBotIds: [research.botId, app.bots.create({ name: 'X', purpose: 'x' }, 'x').bot.botId] },
+  });
+  expect(re.statusCode).toBe(200);
+});
+
+test('查询一条群消息请求是否已送达：只读缓存，没送达的不会因此被发出', async () => {
+  const { meeting } = await open();
+  const group = app.groups.create({ memberBotIds: [meeting.botId], requestId: 'g' });
+  const sent = app.groups.send(group.groupId, { content: '整理', clientRequestId: 'gm-1' });
+  const found = await server.inject(`/api/groups/${group.groupId}/messages/requests/gm-1`);
+  expect(found.statusCode).toBe(200);
+  expect(found.json().taskId).toBe(sent.taskId);
+  expect((await server.inject(`/api/groups/${group.groupId}/messages/requests/gm-never`)).statusCode).toBe(404);
+  expect(app.groups.runs(group.groupId)).toHaveLength(1);
+});

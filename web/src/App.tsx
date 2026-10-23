@@ -1,10 +1,14 @@
 import { newRequestId } from './request-id';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type {
-  BotActivity, BotAttachment, BotCapabilities, BotDefinition, ChatMessage, LiveOutcome, TaskRecord,
+import {
+  MESSAGE_MAX, PLAN_NAME_MAX,
+  type BotActivity, type BotAttachment, type BotCapabilities, type BotDefinition, type ChatMessage, type LiveOutcome,
+  type TaskRecord,
 } from '../../src/contracts/domain';
 import type { TaskStep } from '../../src/contracts/events.js';
-import { api, readFreeModelOffer } from './api';
+import { api, ApiError, readFreeModelOffer } from './api';
+import { draftAlreadySent, readPendingSend, type ChatRequest } from './chat-send';
+import { pendingFresh } from './pending-send';
 import { BotCreate } from './BotCreate';
 import { BotProfile } from './BotProfile';
 import type { RailAction } from './bot-list';
@@ -23,7 +27,7 @@ import { InboxPanel } from './InboxPanel';
 import type { InboxItem, UpcomingPlan } from '../../src/contracts/inbox';
 import { linkNeedsWeb } from './capability-view';
 import { Sidebar, useRailExpanded } from './Sidebar';
-import { onMac, shortcutFor } from '../../src/contracts/shortcuts';
+import { composing, onMac, shortcutFor } from '../../src/contracts/shortcuts';
 import { ErrorBanner, isConnectionError } from './ErrorBanner';
 import { coalesced, eventsTouch, subscribeProductEvents } from './events';
 import { Icon } from './icons';
@@ -64,9 +68,6 @@ type BotList = {
   unseen?: Record<string, number>;
 };
 
-/** Routine names are limited to 60 characters by the routine form and API. */
-const ROUTINE_NAME_MAX = 60;
-const MESSAGE_MAX_CHARACTERS = 8000;
 const COMPOSER_MIN_HEIGHT = 24;
 const COMPOSER_MAX_HEIGHT = 120;
 /** Matches the CSS breakpoint where the details panel becomes an overlay. */
@@ -322,7 +323,8 @@ export function App() {
             e.type === 'bot.updated' ||
             e.type === 'settings.updated' ||
             e.type === 'group.updated' ||
-            (groupOpen && (e.type === 'task.updated' || e.type === 'proposal.updated'))
+            // A member's command card arrives as command.updated under the host's id, not the group's.
+            (groupOpen && (e.type === 'task.updated' || e.type === 'proposal.updated' || e.type === 'command.updated'))
           ) {
             shouldRefresh = true;
           } else if (e.type === 'task.updated' || e.type === 'notification.updated') {
@@ -516,7 +518,7 @@ export function App() {
   const contextNotesForNextMessage = selectContextNotes(library, selectedNoteIds, LIBRARY_CONTEXT_NOTES - attachments.length);
   // Turning a result that worked into a routine: same request, named after the result, schedule chosen by the user.
   function scheduleFrom(task: TaskRecord) {
-    const name = deliverableTitle(task.response ?? task.prompt).slice(0, ROUTINE_NAME_MAX);
+    const name = deliverableTitle(task.response ?? task.prompt).slice(0, PLAN_NAME_MAX);
     setRoutineDraft({
       name, prompt: task.prompt, taskId: task.taskId,
       source: { taskId: task.taskId, title: name, createdAt: task.createdAt, snapshotNotes: task.libraryContext?.length ?? 0 },
@@ -663,7 +665,22 @@ export function App() {
   async function send(event: React.FormEvent) {
     event.preventDefault(); await sendContent(draft, false, replyTo);
   }
-  // Only the composer's own send carries the quote; 重新发送 and hand-overs repeat their text without it.
+  // 重新发送 repeats a message that did not finish with its own files, notes and quote; the composer's draft, chips and
+  // choices belong to the next message and stay where they are. One request id per message makes a second click a replay.
+  async function resend(task: TaskRecord) {
+    if (sending || !current) return;
+    setSending(true); setError('');
+    following.current = true;
+    // A plan run's or hand-off's words go out as a new plain message: the host repeats only the user's own messages.
+    const own = (task.origin ?? 'chat') === 'chat' && !task.parentTaskId;
+    try {
+      await api<TaskRecord>(`/api/bots/${task.botId}/messages`, own
+        ? { content: task.prompt, requestId: `resend:${task.taskId}`, resendOf: task.taskId }
+        : { content: task.prompt, requestId: newRequestId() });
+      await refresh();
+    } catch (e) { setError((e as Error).message); } finally { setSending(false); }
+  }
+  // Only the composer's own send carries the quote; hand-overs repeat their text without it.
   async function sendContent(value: string, stayOnMain = false, quote?: ChatMessage): Promise<boolean> {
     if (!value.trim() || sending || !current || firstPlaceholder(value)) return false;
     const id = current.botId; const content = value.trim();
@@ -671,18 +688,49 @@ export function App() {
     const attachmentIds = attachments.map(a => a.id);
     const fingerprint =
       `${id}:${content}:${selectedNoteIds?.join(',') ?? '*'}:${attachmentIds.join(',')}:${revision?.id ?? ''}:${quote?.id ?? ''}`;
-    const key = `dailybot.pending.${id}`; const saved = localStorage.getItem(key);
-    if (saved) messageRequest.current = JSON.parse(saved);
-    if (messageRequest.current.fingerprint !== fingerprint) messageRequest.current = { fingerprint, id: newRequestId() };
-    localStorage.setItem(key, JSON.stringify(messageRequest.current)); setSending(true); setError('');
+    const key = `dailybot.pending.${id}`;
+    const saved = readPendingSend(localStorage.getItem(key));
+    setSending(true); setError('');
     following.current = true;
+    // A stored send whose answer was lost is settled first by asking whether it got in, never by sending it again:
+    // sending would admit a message the user may have given up on. Its files were used up if it got in, so it cannot
+    // be rebuilt from today's chips either.
+    const fresh = pendingFresh(saved?.savedAt, Date.now());
+    const draft: Omit<ChatRequest, 'requestId'> = {
+      content, ...(selectedNoteIds ? { noteIds: selectedNoteIds } : {}), ...(attachmentIds.length ? { attachmentIds } : {}),
+      ...(revision ? { revisionOf: revision.id } : {}), ...(quote ? { quoteMessageId: quote.id } : {}),
+    };
+    if (saved?.body && fresh && saved.fingerprint !== fingerprint) {
+      try {
+        await api<TaskRecord>(`/api/bots/${id}/messages/requests/${encodeURIComponent(saved.id)}`);
+        localStorage.removeItem(key);
+        messageRequest.current = { fingerprint: '', id: newRequestId() };
+        const same = draftAlreadySent(saved.body, draft);
+        if (same && selectedRef.current === id) {
+          localStorage.removeItem(`dailybot.draft.${id}`);
+          setDraft(''); setSelectedNoteIds(undefined); setChooserOpen(false); setAttachments([]); setRevision(undefined);
+          if (quote) setReplyTo(undefined);
+        }
+        setError(same ? '这条消息之前已经发出，没有再发一次。' : '上一条消息之前已经发出；输入框里的草稿保留着，请核对后再发送。');
+        await refresh();
+        setSending(false);
+        return same;
+      } catch (e) {
+        // Not found: it never got in, so the stored request goes and this draft is sent as new. Anything else says
+        // nothing about it (offline, device access, the host failing), so it stays and nothing is sent yet.
+        if (!(e instanceof ApiError && e.status === 404)) {
+          setError((e as Error).message); setSending(false);
+          return false;
+        }
+        localStorage.removeItem(key);
+      }
+    }
+    if (fresh && saved?.fingerprint === fingerprint) messageRequest.current = { fingerprint, id: saved.id };
+    if (messageRequest.current.fingerprint !== fingerprint) messageRequest.current = { fingerprint, id: newRequestId() };
+    const body: ChatRequest = { ...draft, requestId: messageRequest.current.id };
+    localStorage.setItem(key, JSON.stringify({ ...messageRequest.current, body, savedAt: Date.now() }));
     try {
-      const result = await api<TaskRecord>(`/api/bots/${id}/messages`, {
-        content, requestId: messageRequest.current.id, ...(selectedNoteIds ? { noteIds: selectedNoteIds } : {}),
-        ...(attachmentIds.length ? { attachmentIds } : {}),
-        ...(revision ? { revisionOf: revision.id } : {}),
-        ...(quote ? { quoteMessageId: quote.id } : {}),
-      });
+      const result = await api<TaskRecord>(`/api/bots/${id}/messages`, body);
       if (current.isMain && !stayOnMain) {
         localStorage.setItem('dailybot.navigation', JSON.stringify({ taskId: result.taskId, originBotId: id }));
       }
@@ -936,6 +984,9 @@ export function App() {
         key={selectedGroup.group.groupId}
         listing={selectedGroup}
         tick={groupTick}
+        computerLocal={computerLocal}
+        onDecideCommand={decideCommand}
+        onStopCommand={stopCommand}
         onChanged={() => void refreshActivity()}
         onError={showGroupError}
         strip={(
@@ -973,7 +1024,7 @@ export function App() {
             onOpenBot={switchBot}
             onOpenRoutines={() => openPanel('assistant')}
             onRetry={id => void retryReply(id)}
-            onResend={content => void sendContent(content, true)}
+            onResend={task => void resend(task)}
             onRecall={current.status === 'active' ? setRecalling : undefined}
             onReact={current.status === 'active' ? (id, emoji) => void reactToMessage(id, emoji) : undefined}
             onReply={current.status === 'active' ? replyToMessage : undefined}
@@ -1119,12 +1170,12 @@ export function App() {
             aria-label="交代任务"
             placeholder={current ? `给 ${current.name} 交代一件事…` : '交代一件事…'}
             value={draft}
-            maxLength={MESSAGE_MAX_CHARACTERS}
+            maxLength={MESSAGE_MAX}
             onChange={e => updateDraft(e.target.value)}
             disabled={sending}
             onKeyDown={e => {
               // Enter while an input method is composing confirms the candidate, it must not send.
-              if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void send(e); }
+              if (e.key === 'Enter' && !e.shiftKey && !composing(e.nativeEvent)) { e.preventDefault(); void send(e); }
             }}
           />
           <div className="composer-bottom">

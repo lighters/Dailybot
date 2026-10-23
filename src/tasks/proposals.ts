@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import {
   AppError,
   HANDOFF_OBJECTIVE_MAX,
+  MESSAGE_MAX,
   text,
   type ActionProposal,
   type BotDefinition,
@@ -22,7 +23,7 @@ import { instructionBound, repeatsQuote } from '../bots/action-guard.js';
 import { WAITING_FOR_ANSWER } from '../contracts/questions.js';
 import { LIBRARY_FULL_MESSAGE, LIBRARY_NOTE_CHARACTERS, LIBRARY_TITLE_CHARACTERS } from '../contracts/library-context.js';
 import type { LibraryRevisionRecord } from '../contracts/domain.js';
-import { GROUP_BUSY, GROUP_KIND, GROUP_MESSAGE_MAX, type GroupChat } from '../contracts/group-chat.js';
+import { GROUP_BUSY, GROUP_KIND, type GroupChat } from '../contracts/group-chat.js';
 import { MEMORY_FULL_MESSAGE, MEMORY_MAX_CHARACTERS, MEMORY_MAX_ENTRIES } from '../contracts/memory.js';
 
 const LIBRARY_CHANGED = '资料已被修改，草稿没有覆盖；请让助手按最新版本重写';
@@ -144,7 +145,7 @@ const USER_CAN_FREE: ReadonlySet<string> = new Set([MEMORY_FULL_MESSAGE, LIBRARY
 
 /** Posts a confirmed hand-off back into the group it was proposed in, as a message that @-mentions the members. */
 type GroupSender = (
-  groupId: string, input: { content: string; mentions: string[]; clientRequestId: string; cardId: string },
+  groupId: string, input: { content: string; mentions: string[]; clientRequestId: string; cardId: string; materialsOf: TaskRecord },
 ) => TaskRecord;
 const CARD_TOO_LONG = '交给这些助手的内容合起来太长，发不进群里，请分开交办';
 const MEMBER_LEFT = '有助手已不在群里，请重新交办';
@@ -324,7 +325,7 @@ export class ProposalService {
       if (source?.origin === 'group' && source.groupId) {
         if (!this.sendToGroup) throw new AppError('群聊服务不可用', 500);
         const content = targets.map(({ objective }) => objective).join('；');
-        if (content.length > GROUP_MESSAGE_MAX) return this.fail(proposal, CARD_TOO_LONG);
+        if (content.length > MESSAGE_MAX) return this.fail(proposal, CARD_TOO_LONG);
         // A member removed since the card was made can never be asked through it.
         const members = this.store.get<GroupChat>(GROUP_KIND, source.groupId)?.memberBotIds ?? [];
         if (targets.some(({ botId }) => !members.includes(botId))) return this.fail(proposal, MEMBER_LEFT);
@@ -335,6 +336,8 @@ export class ProposalService {
           mentions: targets.map(({ botId }) => botId),
           clientRequestId: `proposal-delegate:${proposal.proposalId}`,
           cardId: proposal.proposalId,
+          // The files of the message that made the card were used up by it; the confirmed message reads the same ones.
+          materialsOf: source,
         });
         const names = targets.map(({ botId }) => `「${bots.get(botId).name}」`).join('、');
         return this.settle(proposal, { summary: `已在群里交给${names}`, taskId: task.taskId });
@@ -344,7 +347,8 @@ export class ProposalService {
         const targetBot = bots.get(botId);
         // The first keeps the key cards made before G10 B1 used, so confirming one of those again is a replay.
         const key = index === 0 ? `proposal-delegate:${proposal.proposalId}` : `proposal-delegate:${proposal.proposalId}:${index}`;
-        return { bot: targetBot, task: tasks.send(botId, objective, key) };
+        // The files the user gave with the request go with the work; the host's own notes stay with the host.
+        return { bot: targetBot, task: tasks.send(botId, objective, key, source ? { filesOf: source } : {}) };
       });
       result = {
         summary: `已交给${sent.map(({ bot }) => `「${bot.name}」`).join('、')}`,

@@ -8,8 +8,11 @@ import { basename, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Application } from '../app/bootstrap.js';
 import { registerGroupRoutes } from './group-routes.js';
-import { AppError, type CreateBotInput, type BotDefinition, type TaskRecord } from '../contracts/domain.js';
+import {
+  AppError, MESSAGE_MAX, PLAN_NAME_MAX, PLAN_PROMPT_MAX, type CreateBotInput, type BotDefinition, type TaskRecord,
+} from '../contracts/domain.js';
 import { templates } from '../bots/templates.js';
+import { ATTACHMENT_BODY_BYTES, ATTACHMENT_BODY_SCHEMA, type AttachmentInput } from '../bots/library.js';
 import { DeviceAccess, type DeviceOptions } from '../devices/access.js';
 import { chatArtifact, attachment, deliverableDownload } from '../artifacts/chat-artifact.js';
 import { LIBRARY_CONTEXT_NOTES, LIBRARY_MAX_NOTES } from '../contracts/library-context.js';
@@ -687,7 +690,9 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
   });
   server.post<{ Params: { id: string }; Body: Parameters<Application['workspace']['createRoutine']>[1] }>('/api/bots/:id/routines', { schema: { body: {
     type: 'object', additionalProperties: false, required: ['name', 'prompt', 'requestId'], properties: {
-      name: { type: 'string', minLength: 1, maxLength: 60 }, prompt: { type: 'string', minLength: 1, maxLength: 8000 }, intervalMinutes: { type: 'integer', minimum: 5, maximum: 43200 }, schedule:{type:'object'}, requestId,
+      name: { type: 'string', minLength: 1, maxLength: PLAN_NAME_MAX },
+      prompt: { type: 'string', minLength: 1, maxLength: PLAN_PROMPT_MAX },
+      intervalMinutes: { type: 'integer', minimum: 5, maximum: 43200 }, schedule:{type:'object'}, requestId,
       source: routineSourceSchema, until: ROUTINE_UNTIL_SCHEMA, notifyOnlyOnChange: { type: 'boolean' },
       skillId: { type: 'string', minLength: 1, maxLength: SKILL_ID_MAX }, trigger: mailTriggerSchema,
     },
@@ -711,7 +716,8 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
     type: 'object', required: ['expectedRevision', 'patch'], additionalProperties: false, properties: {
       expectedRevision: { type: 'integer', minimum: 1 },
       patch: { type: 'object', additionalProperties: false, properties: {
-        name: { type: 'string', minLength: 1, maxLength: 60 }, prompt: { type: 'string', minLength: 1, maxLength: 8000 },
+        name: { type: 'string', minLength: 1, maxLength: PLAN_NAME_MAX },
+        prompt: { type: 'string', minLength: 1, maxLength: PLAN_PROMPT_MAX },
         schedule: { type: 'object' }, source: { anyOf: [routineSourceSchema, { type: 'null' }] },
         until: { anyOf: [ROUTINE_UNTIL_SCHEMA, { type: 'null' }] }, notifyOnlyOnChange: { type: 'boolean' },
         skillId: { anyOf: [{ type: 'string', minLength: 1, maxLength: SKILL_ID_MAX }, { type: 'null' }] },
@@ -810,19 +816,24 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
     Params: { id: string };
     Body: {
       content: string; requestId: string; noteIds?: string[]; attachmentIds?: string[]; revisionOf?: string; quoteMessageId?: string;
+      resendOf?: string;
     };
   }>('/api/bots/:id/messages', { schema: { body: {
     type: 'object', additionalProperties: false, required: ['content', 'requestId'], properties: {
-      content: { type: 'string', minLength: 1, maxLength: 8000 }, requestId, revisionOf: { type: 'string', minLength: 1, maxLength: 160 },
+      content: { type: 'string', minLength: 1, maxLength: MESSAGE_MAX }, requestId,
+      revisionOf: { type: 'string', minLength: 1, maxLength: 160 },
       noteIds: { type: 'array', maxItems: LIBRARY_MAX_NOTES, items: { type: 'string', minLength: 1, maxLength: 160 } },
       attachmentIds: { type: 'array', maxItems: LIBRARY_CONTEXT_NOTES, items: { type: 'string', minLength: 1, maxLength: 160 } },
+      resendOf: { type: 'string', minLength: 1, maxLength: 160 },
       quoteMessageId: { type: 'string', minLength: 1, maxLength: 160 },
     },
   } } }, async (request, reply) => {
-    const { content, requestId: id, noteIds, attachmentIds, revisionOf, quoteMessageId } = request.body;
-    const options = { noteIds, attachmentIds, revisionOf, quoteMessageId };
+    const { content, requestId: id, noteIds, attachmentIds, revisionOf, quoteMessageId, resendOf } = request.body;
+    const options = { noteIds, attachmentIds, revisionOf, quoteMessageId, resendOf };
     return reply.code(202).send(presentTask(app.tasks.send(request.params.id, content, id, options)));
   });
+  server.get<{ Params: { id: string; requestId: string } }>('/api/bots/:id/messages/requests/:requestId', async request =>
+    presentTask(app.tasks.admittedRequest(request.params.id, request.params.requestId)));
   server.put<{ Params: { id: string; messageId: string }; Body: { emoji: string | null } }>(
     '/api/bots/:id/messages/:messageId/reaction',
     { schema: { body: {
@@ -833,18 +844,9 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
   );
   server.get<{ Params: { id: string } }>('/api/bots/:id/attachments', async request =>
     ({ attachments: app.library.attachments(request.params.id) }));
-  server.post<{
-    Params: { id: string };
-    Body: { requestId: string; fileName: string; content?: string; bytes?: string };
-  }>('/api/bots/:id/attachments', {
-    bodyLimit: 12 * 1024 * 1024,
-    schema: { body: {
-      type: 'object', required: ['requestId', 'fileName'], additionalProperties: false,
-      properties: {
-        requestId, fileName: { type: 'string', maxLength: 120 }, content: { type: 'string', maxLength: 12000 },
-        bytes: { type: 'string', maxLength: 11 * 1024 * 1024 },
-      },
-    } },
+  server.post<{ Params: { id: string }; Body: AttachmentInput }>('/api/bots/:id/attachments', {
+    bodyLimit: ATTACHMENT_BODY_BYTES,
+    schema: { body: ATTACHMENT_BODY_SCHEMA },
   }, async (request, reply) => reply.code(201).send(await app.library.attach(request.params.id, request.body)));
   server.post<{ Params: { id: string; attachmentId: string } }>('/api/bots/:id/attachments/:attachmentId/keep', async (request, reply) =>
     reply.code(201).send(app.library.keep(request.params.id, request.params.attachmentId)));

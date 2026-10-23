@@ -364,3 +364,24 @@ test('交给几个助手的确认卡写明确认后同时交出、彼此看不�
   expect(namedDelegation(parent(example))).toMatchObject({ targets: [{ candidate: { name: '小研' } }, { candidate: { name: '小会' } }] });
   expect(card([{ botId: 'a', objective: '整理资料' }])).not.toContain('同时交给');
 });
+
+test('确认交办卡后，原消息带的文件随交办发给每位助手，主助手自己的资料不跟过去', async () => {
+  app = await openApplication({ dataDir: join(dir, 'app'), delayMs: 60_000 });
+  const lead = app.bots.list().find(bot => bot.isMain)!;
+  const meeting = app.bots.create({ name: '会议助手', purpose: '整理会议纪要' }, 'bot-meeting').bot;
+  app.library.import(lead.botId, { requestId: 'n', fileName: '主助手笔记.md', content: '只属于主助手' });
+  const file = await app.library.attach(lead.botId, { requestId: 'f', fileName: '纪要原文.txt', content: '校验码 CARD-FILE-1' });
+  const request = app.tasks.send(lead.botId, '会议助手看看这份材料', 'card-file', { attachmentIds: [file.id] });
+  const card = app.proposals.create({
+    runId: request.runId, taskId: request.taskId, botId: lead.botId, tool: 'delegate_to_bot',
+    args: { delegations: [{ botId: meeting.botId, objective: '整理纪要' }] },
+    instruction: '会议助手看看这份材料',
+    summary: '交给「会议助手」：整理纪要',
+  });
+  app.proposals.confirm(card.proposalId, 'confirm-1');
+  const [sent] = app.tasks.list(meeting.botId);
+  const files = (sent.libraryContext ?? []).filter(note => note.attachment);
+  expect(files.map(note => note.content)).toEqual(['校验码 CARD-FILE-1']);
+  expect((sent.librarySnapshot ?? []).map(note => note.title)).toContain('纪要原文.txt');
+  expect((sent.libraryContext ?? []).map(note => note.title)).not.toContain('主助手笔记.md');
+});

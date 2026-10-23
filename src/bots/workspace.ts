@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { LIBRARY_FULL_MESSAGE, LIBRARY_MAX_NOTES, LIBRARY_PREVIEW_CHARACTERS } from '../contracts/library-context.js';
 import { hostname } from 'node:os';
 import {
-  AppError, text, type BotDefinition, type LibraryDocument, type RoutineSource, type TaskRecord,
+  AppError, PLAN_NAME_MAX, PLAN_PROMPT_MAX, text, type BotDefinition, type LibraryDocument, type RoutineSource, type TaskRecord,
 } from '../contracts/domain.js';
 import type { Skill } from '../contracts/skills.js';
 import { PLAN_SKILL_GONE as SKILL_GONE, skillActive } from '../skills/service.js';
@@ -244,7 +244,10 @@ export class WorkspaceService {
       notifyOnlyOnChange?: boolean; skillId?: string; trigger?: unknown;
     }
   ) {
-    this.requireActive(botId); if (this.list(botId).length >= 100) throw new AppError('每位助手最多保留 100 项计划，请先删除不再需要的计划'); const name = text(input.name, '计划名称', 60); const prompt = text(input.prompt, '任务内容', 8000);
+    this.requireActive(botId);
+    if (this.list(botId).length >= 100) throw new AppError('每位助手最多保留 100 项计划，请先删除不再需要的计划');
+    const name = text(input.name, '计划名称', PLAN_NAME_MAX);
+    const prompt = text(input.prompt, '任务内容', PLAN_PROMPT_MAX);
     const now = new Date().toISOString();
     const trigger = input.trigger === undefined ? undefined : validateMailTrigger(input.trigger);
     const schedule = trigger
@@ -312,8 +315,9 @@ export class WorkspaceService {
     // An unchanged skill is kept as it is, so a plan paused for an archived skill can still be renamed.
     const skillId = !('skillId' in patch) || patch.skillId === record.skillId ? record.skillId : validatedSkill(this.store, patch.skillId);
     delete kept.skillId;
-    const next: BotRoutine = { ...kept, ...(patch.name !== undefined ? { name: text(patch.name, '计划名称', 60) } : {}),
-      ...(patch.prompt !== undefined ? { prompt: text(patch.prompt, '任务内容', 8000) } : {}), schedule, ...(source ? { source } : {}),
+    const next: BotRoutine = { ...kept, ...(patch.name !== undefined ? { name: text(patch.name, '计划名称', PLAN_NAME_MAX) } : {}),
+      ...(patch.prompt !== undefined ? { prompt: text(patch.prompt, '任务内容', PLAN_PROMPT_MAX) } : {}),
+      schedule, ...(source ? { source } : {}),
       ...(until ? { until } : {}), ...(onlyChanges ? { notifyOnlyOnChange: true } : {}), ...(skillId ? { skillId } : {}),
       intervalMinutes: schedule.kind === 'interval' ? schedule.intervalMinutes : undefined,
       ...(trigger ? { trigger } : {}),

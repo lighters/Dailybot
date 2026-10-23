@@ -358,6 +358,12 @@ export class ProductStore {
     }
   }
 
+  /** The stored result of a request, if it was ever admitted; reading never runs anything. */
+  onceResult<T>(key: string): T | undefined {
+    const row = this.db.prepare('SELECT result FROM requests WHERE key=?').get(key) as { result: string } | undefined;
+    return row ? JSON.parse(row.result) as T : undefined;
+  }
+
   once<T>(key: string, fingerprint: string, fn: () => T): T {
     return this.transaction(() => {
       const row = this.db.prepare('SELECT fingerprint,result FROM requests WHERE key=?').get(key) as

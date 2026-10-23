@@ -1,7 +1,9 @@
 import type { FastifyInstance } from 'fastify';
 import type { Application } from '../app/bootstrap.js';
-import { AppError, type TaskRecord } from '../contracts/domain.js';
-import { GROUP_MEMBER_MAX, GROUP_MESSAGE_MAX, GROUP_NAME_MAX, groupConversationId } from '../contracts/group-chat.js';
+import { AppError, MESSAGE_MAX, type TaskRecord } from '../contracts/domain.js';
+import { GROUP_MEMBER_MAX, GROUP_NAME_MAX, groupConversationId } from '../contracts/group-chat.js';
+import { LIBRARY_CONTEXT_NOTES } from '../contracts/library-context.js';
+import { ATTACHMENT_BODY_BYTES, ATTACHMENT_BODY_SCHEMA, type AttachmentInput } from '../bots/library.js';
 
 const ID = { type: 'string', minLength: 1, maxLength: 160 } as const;
 const MEMBERS = { type: 'array', minItems: 1, maxItems: GROUP_MEMBER_MAX, items: ID } as const;
@@ -66,6 +68,8 @@ export function registerGroupRoutes(
       tasks: parents.map(present.chatTask),
       delegatedTasks: members.map(present.chatTask),
       proposals,
+      // A member's command waiting for approval is decided here: no other chat shows a group's tasks.
+      commands: app.computer.commands.listForTasks([...parents, ...members].map(task => task.taskId)),
       hasMore,
     };
   });
@@ -74,17 +78,36 @@ export function registerGroupRoutes(
   }));
   server.post<{
     Params: { id: string };
-    Body: { content: string; requestId: string; mentions?: string[]; quoteMessageId?: string };
+    Body: { content: string; requestId: string; mentions?: string[]; quoteMessageId?: string; attachmentIds?: string[] };
   }>('/api/groups/:id/messages', { schema: { body: {
     type: 'object', additionalProperties: false, required: ['content', 'requestId'], properties: {
-      content: { type: 'string', minLength: 1, maxLength: GROUP_MESSAGE_MAX }, requestId: ID, mentions: MENTIONS, quoteMessageId: ID,
+      content: { type: 'string', minLength: 1, maxLength: MESSAGE_MAX }, requestId: ID, mentions: MENTIONS, quoteMessageId: ID,
+      attachmentIds: { type: 'array', maxItems: LIBRARY_CONTEXT_NOTES, items: ID },
     },
   } } }, async (request, reply) => {
-    const { content, requestId, mentions, quoteMessageId } = request.body;
+    const { content, requestId, mentions, quoteMessageId, attachmentIds } = request.body;
     const task = app.groups.send(request.params.id, {
-      content, mentions, clientRequestId: requestId, ...(quoteMessageId ? { quoteMessageId } : {}),
+      content, mentions, clientRequestId: requestId,
+      ...(quoteMessageId ? { quoteMessageId } : {}),
+      ...(attachmentIds?.length ? { attachmentIds } : {}),
     });
     return reply.code(202).send(present.task(task));
+  });
+  server.get<{ Params: { id: string; requestId: string } }>('/api/groups/:id/messages/requests/:requestId', async request =>
+    present.task(app.groups.admittedRequest(request.params.id, request.params.requestId)));
+  // Files for the group's next message: kept under its host like a chat's, but only this group can send them.
+  server.get<{ Params: { id: string } }>('/api/groups/:id/attachments', async request =>
+    ({ attachments: app.library.groupAttachments(app.groups.get(request.params.id).groupId) }));
+  server.post<{ Params: { id: string }; Body: AttachmentInput }>('/api/groups/:id/attachments', {
+    bodyLimit: ATTACHMENT_BODY_BYTES,
+    schema: { body: ATTACHMENT_BODY_SCHEMA },
+  }, async (request, reply) => {
+    const group = app.groups.active(request.params.id);
+    return reply.code(201).send(await app.library.attach(group.hostBotId, request.body, group.groupId));
+  });
+  server.delete<{ Params: { id: string; attachmentId: string } }>('/api/groups/:id/attachments/:attachmentId', async request => {
+    const group = app.groups.get(request.params.id);
+    return app.library.discard(group.hostBotId, request.params.attachmentId, group.groupId);
   });
   server.post<{ Params: { id: string; messageId: string } }>('/api/groups/:id/messages/:messageId/recall', async request => {
     const group = app.groups.get(request.params.id);

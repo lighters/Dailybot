@@ -1,7 +1,9 @@
 import { expect, test } from 'vitest';
 import {
-  editGroupDraft, groupMessage, groupSendAttempt, pickGroupMember, restoreGroupDraft,
+  editGroupDraft, groupMessage, groupSendAttempt, neverAdmitted, pickGroupMember, restoreGroupDraft, staleGroupSend,
 } from '../web/src/group-composer';
+import { PENDING_SEND_MAX_AGE_MS } from '../web/src/pending-send';
+import { GROUP_MENTION_OUTSIDE } from '../src/contracts/group-chat';
 
 const milo = { botId: 'milo', name: 'Milo' };
 const short = { botId: 'short', name: '研究' };
@@ -73,4 +75,37 @@ test.each(['Milo 2', 'Milo-助手'])('完整点名 %s 不会被内部短名字�
 test('成员变化让当前草稿失效时，仍可核对原冻结请求', () => {
   const old = { content: '@Milo 旧任务', mentions: ['milo'], quoteMessageId: 'quote-1', requestId: 'original' };
   expect(groupSendAttempt(undefined, JSON.stringify(old), 'different')).toEqual({ payload: old, current: false });
+});
+
+test('带附件的群消息结果不确定时，按原来的附件重放；附件变了就不算当前草稿', () => {
+  const message = { content: '按附件整理', mentions: [], attachmentIds: ['file-1'] };
+  const first = groupSendAttempt(message, null, 'original');
+  expect(first.payload).toEqual({ ...message, requestId: 'original' });
+  const replay = groupSendAttempt(message, JSON.stringify(first.payload), 'different');
+  expect(replay).toEqual({ payload: { ...message, requestId: 'original' }, current: true });
+  const changed = groupSendAttempt({ ...message, attachmentIds: ['file-2'] }, JSON.stringify(first.payload), 'different');
+  expect(changed).toEqual({ payload: { ...message, requestId: 'original' }, current: false });
+  const broken = JSON.stringify({ ...first.payload, attachmentIds: [1] });
+  expect(() => groupSendAttempt(message, broken, 'different')).toThrow('待发送');
+});
+
+test('被拒的请求（第一次或重放）都没有准入过，清掉待发送记录；服务端错误才保留', () => {
+  expect(neverAdmitted(400, '附件不存在或已使用，请重新添加')).toBe(true);
+  expect(neverAdmitted(403, GROUP_MENTION_OUTSIDE)).toBe(true);
+  // Device access refuses before the route runs: nothing is known about admission, so the request is kept.
+  expect(neverAdmitted(401, '请先配对此设备')).toBe(false);
+  expect(neverAdmitted(403, '拒绝跨来源请求')).toBe(false);
+  // A refused replay was never admitted either: store.once answers an admitted request before any check runs.
+  expect(neverAdmitted(404, '引用的消息不存在')).toBe(true);
+  expect(neverAdmitted(409, '引用的消息已撤回，不能引用')).toBe(true);
+  expect(neverAdmitted(500, '')).toBe(false);
+  expect(neverAdmitted(502, '')).toBe(false);
+});
+
+test('群里待发送记录超过 24 小时就不再沿用，相同的草稿当作新消息发出', () => {
+  const stored = JSON.stringify({ content: '核对', mentions: [], requestId: 'old', savedAt: 1_000 });
+  expect(staleGroupSend(stored, 1_000 + PENDING_SEND_MAX_AGE_MS - 1)).toBe(false);
+  expect(staleGroupSend(stored, 1_000 + PENDING_SEND_MAX_AGE_MS)).toBe(true);
+  expect(staleGroupSend(JSON.stringify({ content: '核对', mentions: [], requestId: 'old' }), Date.now())).toBe(false);
+  expect(staleGroupSend('{broken', Date.now())).toBe(false);
 });

@@ -113,7 +113,7 @@ export function GroupDetails({ view, bots, runs, busy, onChange, onArchive, onOp
               <Avatar bot={bot}/>
               <span className="panel-row-main">
                 <span className="panel-row-title">{bot.name}</span>
-                <small>{bot.purpose}</small>
+                <small>{bot.status === 'active' ? bot.purpose : '已归档 · 不能 @，恢复它或移出'}</small>
               </span>
               <button
                 className="panel-row-action"

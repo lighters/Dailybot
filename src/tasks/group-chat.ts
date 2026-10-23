@@ -22,6 +22,10 @@ export interface GroupSendInput {
   mentions?: unknown;
   clientRequestId: unknown;
   quoteMessageId?: string;
+  /** Files given in this group for this message (see LibraryService.attach). */
+  attachmentIds?: string[];
+  /** The message whose material this one reads (a confirmed hand-off card posts for the message that made it). */
+  materialsOf?: TaskRecord;
   /** The hand-off card whose confirmation posts this message. */
   cardId?: string;
 }
@@ -66,8 +70,11 @@ export class GroupChatService {
     return host;
   }
 
-  /** Specialists only: active, the host's owner's, never the host, 1 to GROUP_MEMBER_MAX of them. */
-  private members(host: BotDefinition, value: unknown): BotDefinition[] {
+  /**
+   * Specialists only: the host's owner's, never the host, 1 to GROUP_MEMBER_MAX of them. A member archived since it
+   * joined may stay, so other members can still be changed; only a new one has to be active.
+   */
+  private members(host: BotDefinition, value: unknown, current: readonly string[] = []): BotDefinition[] {
     const ids = idList(value, '群成员');
     if (new Set(ids).size !== ids.length) throw new AppError('同一个助手只能加入一次');
     if (ids.length < 1 || ids.length > GROUP_MEMBER_MAX) throw new AppError(`群里要有 1–${GROUP_MEMBER_MAX} 位专业助手`);
@@ -75,7 +82,7 @@ export class GroupChatService {
       if (id === host.botId) throw new AppError('主助手会自动主持群聊，不用再添加');
       const bot = this.bots.get(id);
       if (bot.ownerId !== host.ownerId) throw new AppError('助手不属于当前用户', 403);
-      if (bot.status !== 'active') throw new AppError(`${bot.name}已归档，不能加入群聊`, 409);
+      if (bot.status !== 'active' && !current.includes(id)) throw new AppError(`${bot.name}已归档，不能加入群聊`, 409);
       return bot;
     });
   }
@@ -110,7 +117,7 @@ export class GroupChatService {
       const group = this.active(groupId);
       if (input.expectedRevision !== group.revision) throw new AppError('群聊已被修改，请刷新后再试', 409);
       const host = this.bots.get(group.hostBotId);
-      const members = input.memberBotIds === undefined ? undefined : this.members(host, input.memberBotIds);
+      const members = input.memberBotIds === undefined ? undefined : this.members(host, input.memberBotIds, group.memberBotIds);
       const changedMembers = members && members.map(bot => bot.botId).join() !== group.memberBotIds.join();
       if (changedMembers && this.inProgress(groupId)) throw new AppError(BUSY_CHANGE, 409);
       const name = input.name === undefined ? group.name : text(input.name, '群名', GROUP_NAME_MAX);
@@ -137,7 +144,7 @@ export class GroupChatService {
     });
   }
 
-  private active(groupId: string): GroupChat {
+  active(groupId: string): GroupChat {
     const group = this.get(groupId);
     if (group.status !== 'active') throw new AppError(ARCHIVED, 409);
     return group;
@@ -171,6 +178,8 @@ export class GroupChatService {
     if (mentions.length > GROUP_MEMBER_MAX) throw new AppError(`一条消息最多 @ ${GROUP_MEMBER_MAX} 位助手`);
     return this.tasks.send(group.hostBotId, typeof input.content === 'string' ? input.content : '', requestId, {
       ...(input.quoteMessageId ? { quoteMessageId: input.quoteMessageId } : {}),
+      ...(input.attachmentIds?.length ? { attachmentIds: input.attachmentIds } : {}),
+      ...(input.materialsOf ? { materialsOf: input.materialsOf } : {}),
       group: {
         groupId,
         mentions,
@@ -180,14 +189,25 @@ export class GroupChatService {
           if (this.inProgress(groupId)) throw new AppError(GROUP_BUSY, 409);
           const outside = mentions.find(id => !current.memberBotIds.includes(id));
           if (outside) throw new AppError(GROUP_MENTION_OUTSIDE, 403);
-          const members = current.memberBotIds.map((id): GroupMemberSnapshot => {
-            const bot = this.bots.get(id);
-            return { botId: bot.botId, name: bot.name, purpose: bot.purpose, profileVersion: bot.profileVersion };
-          });
+          // Refused before any request is spent, with the reason, rather than a hand-off that cannot start.
+          const archived = mentions.map(id => this.bots.get(id)).find(bot => bot.status !== 'active');
+          if (archived) throw new AppError(`${archived.name}已归档，不能 @ 它；恢复它或从群里移出`, 409);
+          const members = current.memberBotIds.map(id => this.bots.get(id)).filter(bot => bot.status === 'active')
+            .map((bot): GroupMemberSnapshot => ({
+              botId: bot.botId, name: bot.name, purpose: bot.purpose, profileVersion: bot.profileVersion,
+            }));
           return { revision: current.revision, members, transcript: this.transcript(groupId) };
         },
       },
     });
+  }
+
+  /** Whether a group send got in, by its request id; asked about a send whose answer was lost, instead of resending it. */
+  admittedRequest(groupId: string, requestId: string): TaskRecord {
+    this.get(groupId);
+    const admitted = this.store.onceResult<TaskRecord>(`group-send:${groupId}:${text(requestId, '请求标识', 160)}`);
+    if (!admitted) throw new AppError('这条消息没有送达', 404);
+    return this.tasks.get(admitted.taskId);
   }
 
   /** The newest messages before this one, as every member of the message reads them. */

@@ -2,7 +2,7 @@ import { familyCalls } from '../runtime/budget.js';
 import { WEB_READING_DEFAULT } from '../bots/capabilities.js';
 import { randomUUID } from 'node:crypto';
 import {
-  LIBRARY_CONTEXT_CHARACTERS, LIBRARY_CONTEXT_NOTES, LIBRARY_MAX_NOTES, LIBRARY_SELECTION_MESSAGE, selectContextNotes,
+  ATTACHMENT_MISSING, LIBRARY_CONTEXT_CHARACTERS, LIBRARY_CONTEXT_NOTES, LIBRARY_MAX_NOTES, LIBRARY_SELECTION_MESSAGE, selectContextNotes,
 } from '../contracts/library-context.js';
 import { ProductStore } from '../storage/product-store.js';
 import { BotService } from '../bots/service.js';
@@ -13,6 +13,8 @@ import {
   type TaskStatus,
   type ModelSelection,
   isLiveTask,
+  MESSAGE_MAX,
+  taskDelegations,
   type BotSummary,
   type BotAttachment,
   type BotMemory,
@@ -74,6 +76,24 @@ export interface SendOptions {
   revisionOf?: string;
   /** Answers to a question card: carried as data, shown in the chat as `display` instead of the repeated prompt. */
   answers?: { userAnswers: UserAnswers; display: string };
+  /**
+   * The task this one runs again (a question card's answer): its frozen material and quote are reused, because the
+   * files given with that message were consumed when it was admitted, its chosen notes must not widen, and the quoted
+   * message may have changed since.
+   */
+  rerunOf?: TaskRecord;
+  /**
+   * A confirmed hand-off card sent to another assistant's own chat: the files the user gave with the message that made
+   * the card go with it (frozen as they were), the host's own notes do not.
+   */
+  filesOf?: TaskRecord;
+  /**
+   * A message posted for another one (a confirmed hand-off card in a group): it reads that message's frozen material,
+   * whose files were consumed when it was admitted, but not its quote.
+   */
+  materialsOf?: TaskRecord;
+  /** 重新发送 of a message that did not finish: the same request again, with that message's own inputs. */
+  resendOf?: string;
   /** 回复: the message this one is said to; its text is frozen into the task as `quote`. */
   quoteMessageId?: string;
   /** A mail-triggered plan run: the new mail, frozen into the task as data. */
@@ -126,12 +146,21 @@ export class TaskService {
   }
 
   send(botId: string, prompt: string, requestId: string, options: SendOptions = {}) {
-    const { guard, routineExecution, onAdmitted, revisionOf, answers, quoteMessageId, group, mailSnapshot } = options;
+    const resent = options.resendOf === undefined ? undefined : this.resendable(botId, options);
+    const { guard, routineExecution, onAdmitted, quoteMessageId, group, mailSnapshot } = options;
+    // A resent answer is still that answer: the same data, shown as the same 回答《…》 line, so the card is not asked again.
+    const answers = options.answers ?? (resent?.userAnswers ? {
+      userAnswers: resent.userAnswers,
+      display: this.chat(botId).find(m => m.taskId === resent.taskId && m.role === 'user')?.content ?? resent.prompt,
+    } : undefined);
+    const revisionOf = options.revisionOf ?? resent?.revisionOf;
+    const rerunOf = options.rerunOf ?? resent;
     const origin = group ? 'group' : options.origin ?? 'chat';
     if (revisionOf !== undefined) text(revisionOf, '成果引用', 160);
     if (quoteMessageId !== undefined) text(quoteMessageId, '引用的消息', 160);
-    const maxPromptLength = origin === 'summary' ? 24000 : 8000;
+    const maxPromptLength = origin === 'summary' ? 24000 : MESSAGE_MAX;
     prompt = text(prompt, '消息', maxPromptLength);
+    if (resent && prompt !== resent.prompt) throw new AppError('重新发送的内容要与原消息相同');
     text(requestId, '请求标识', 160);
     const noteIds = options.noteIds;
     const attachmentIds = options.attachmentIds;
@@ -146,6 +175,7 @@ export class TaskService {
       ...(revisionOf ? { revisionOf } : {}),
       ...(answers ? { answers: answers.userAnswers } : {}),
       ...(quoteMessageId ? { quoteMessageId } : {}),
+      ...(resent ? { resendOf: resent.taskId } : {}),
       ...(group ? { groupId: group.groupId, mentions: group.mentions, ...(group.cardId ? { cardId: group.cardId } : {}) } : {}),
     };
     const conversation = group ? groupConversationId(group.groupId) : botId;
@@ -156,7 +186,7 @@ export class TaskService {
       const frozenGroup = group?.admit();
       const taskId = randomUUID();
       const now = new Date().toISOString();
-      const quote = quoteMessageId ? this.frozenQuote(conversation, quoteMessageId) : undefined;
+      const quote = quoteMessageId ? this.frozenQuote(conversation, quoteMessageId) : rerunOf?.quote;
       // A plan made from a result repeats that result, so it never reads the chat or its summary.
       const routineSource = origin === 'routine' && routineExecution
         ? this.store.get<BotRoutine>('bot-routine', routineExecution.routineId)?.source
@@ -198,7 +228,7 @@ export class TaskService {
           revision?: number;
           fileName?: string;
         }>('bot-library', { botId });
-      const frozen = sourceTask && routineSource?.materials === 'snapshot' ? sourceTask : undefined;
+      const frozen = sourceTask && routineSource?.materials === 'snapshot' ? sourceTask : rerunOf ?? options.materialsOf;
       // An explicit choice narrows both what the model reads and what its tools can search.
       const searchable = noteIds ? selectContextNotes(allLibrary, noteIds) : allLibrary.slice(-LIBRARY_MAX_NOTES);
       const librarySnapshot = frozen ? structuredClone(frozen.librarySnapshot ?? []) : searchable.map(n => ({
@@ -211,18 +241,24 @@ export class TaskService {
       // Attachments are consumed here: the task's snapshot is their only remaining home.
       const attachments = [...new Set(attachmentIds ?? [])].map(id => {
         const record = this.store.get<BotAttachment>('bot-attachment', id);
-        if (!record || record.botId !== botId) throw new AppError('附件不存在或已使用，请重新添加');
+        // A group's files go only with that group's messages; a chat's only with that chat's.
+        const scoped = record && record.botId === botId && record.groupId === group?.groupId;
+        if (!scoped) throw new AppError(ATTACHMENT_MISSING);
         return record;
       });
       if (frozen && attachments.length > 0) throw new AppError('按成果重做的计划不能附带本次文件');
-      const carried = noteIds ? searchable : selectContextNotes(allLibrary, undefined, LIBRARY_CONTEXT_NOTES - attachments.length);
-      if (carried.length + attachments.length > LIBRARY_CONTEXT_NOTES) throw new AppError(LIBRARY_SELECTION_MESSAGE);
+      const given = (options.filesOf?.libraryContext ?? []).filter(note => note.attachment);
+      const givenIds = new Set(given.map(note => note.id));
+      const givenSnapshot = (options.filesOf?.librarySnapshot ?? []).filter(note => givenIds.has(note.noteId));
+      const room = LIBRARY_CONTEXT_NOTES - attachments.length - given.length;
+      const carried = noteIds ? searchable : selectContextNotes(allLibrary, undefined, room);
+      if (carried.length + attachments.length + given.length > LIBRARY_CONTEXT_NOTES) throw new AppError(LIBRARY_SELECTION_MESSAGE);
       for (const attachment of attachments) this.store.remove('bot-attachment', attachment.id);
       const snapshotEntry = (n: { id: string; revision?: number; title: string; content: string }) => ({
         noteId: n.id, revision: n.revision ?? 1, title: n.title, length: n.content.length,
         contentHash: contentHash(n.content),
       });
-      if (!frozen) librarySnapshot.push(...attachments.map(snapshotEntry));
+      if (!frozen) librarySnapshot.push(...attachments.map(snapshotEntry), ...structuredClone(givenSnapshot));
       const contextEntry = (n: { id: string; title: string; content: string; revision?: number; fileName?: string }) => ({
         id: n.id,
         title: n.title,
@@ -234,6 +270,7 @@ export class TaskService {
       const libraryContext = frozen ? structuredClone(frozen.libraryContext ?? []) : [
         ...carried.map(contextEntry),
         ...attachments.map(a => ({ ...contextEntry(a), attachment: true })),
+        ...structuredClone(given),
       ];
       // 继续修改 hands the previous version over like a bound plan does, but keeps the chat history: the user is
       // still in that conversation and may refer to it.
@@ -318,6 +355,7 @@ export class TaskService {
         ...(mailSnapshot ? { mailSnapshot } : {}),
         ...(skillSnapshot.length ? { skillSnapshot } : {}),
         ...(revisionOf ? { revisionOf } : {}),
+        ...(resent ? { resendOf: resent.taskId } : {}),
         ...(memoryContext ? { memoryContext } : {}),
         ...(answers ? { userAnswers: answers.userAnswers } : {}),
         ...(quote ? { quote } : {}),
@@ -349,8 +387,42 @@ export class TaskService {
       });
     }
     // The replay cache holds the admission-time record; a recall since then has blanked the request and its quote.
+    const current = this.get(admitted.taskId);
+    // One resend per message: once that copy is recalled, replaying it would look like the button did nothing.
+    if (resent && current.messageRecalledAt) {
+      throw new AppError('上次重新发送的那条已撤回；要再发一次，请用“编辑后重发”', 409);
+    }
+    return current;
+  }
+  /** 重新发送 repeats one of this chat's own messages that stopped or failed; its inputs come with it, nothing else. */
+  private resendable(botId: string, options: SendOptions): TaskRecord {
+    const origin = this.store.get<TaskRecord>('task', text(options.resendOf, '要重新发送的消息', 160));
+    // Only the user's own chat messages: a plan run, a hand-off child or a reply carries context a chat task does not.
+    if (!origin || origin.botId !== botId || origin.groupId || origin.parentTaskId || (origin.origin ?? 'chat') !== 'chat') {
+      throw new AppError('要重新发送的消息不存在', 404);
+    }
+    if (origin.messageRecalledAt) throw new AppError('这条消息已撤回，不能重新发送', 409);
+    if (origin.status !== 'failed' && origin.status !== 'cancelled') throw new AppError('这条消息还没有结束，不能重新发送', 409);
+    // Running the request again would repeat what it already saved (a second Bot, plan or hand-off).
+    if (origin.createdBotId || origin.routineResult || taskDelegations(origin).length) {
+      throw new AppError('这条消息的操作已经保存，请用“重试回复”只补回复', 409);
+    }
+    if (options.noteIds || options.attachmentIds?.length || options.quoteMessageId || options.revisionOf) {
+      throw new AppError('重新发送沿用原消息的资料、附件和引用，不能另带');
+    }
+    return origin;
+  }
+
+  /**
+   * Whether a chat send got in, by its request id: the composer asks this about a send whose answer was lost, instead
+   * of sending it again, which would admit it now if it never got in.
+   */
+  admittedRequest(botId: string, requestId: string): TaskRecord {
+    const admitted = this.store.onceResult<TaskRecord>(`message:${text(requestId, '请求标识', 160)}`);
+    if (!admitted || admitted.botId !== botId) throw new AppError('这条消息没有送达', 404);
     return this.get(admitted.taskId);
   }
+
   private resolveRevision(botId: string, revisionOf: string) {
     if (!this.deliverableService) throw new AppError('成果不存在或不属于这个助手', 404);
     return this.deliverableService.resolve(botId, revisionOf);
@@ -485,7 +557,8 @@ export class TaskService {
       const name = task.groupMembers?.find(member => member.botId === botId)?.name
         ?? task.plannedDelegations?.find(member => member.botId === botId)?.botName ?? child?.botSnapshot.name ?? '成员';
       const complete = child?.status === 'succeeded' && Boolean(child.response?.trim());
-      const state = !child ? '没有开始（未保存执行任务）'
+      const refused = task.delegationRefusals?.find(refusal => refusal.botId === botId)?.reason;
+      const state = !child ? refused ? `没有开始：${refused}` : '没有开始（未保存执行任务）'
         : child.status === 'succeeded' ? complete ? '已完成' : '回复为空'
         : child.status === 'cancelled' ? '已停止'
         : child.status === 'failed' ? `执行失败${child.error ? `：${child.error}` : '（未提供具体原因）'}`
@@ -718,11 +791,15 @@ export class TaskService {
   /** Tasks started from this one: answers to its question cards, its reply retry, and theirs in turn. */
   private derivedTasks(task: TaskRecord): TaskRecord[] {
     const cards = this.store.listWhere<UserQuestion>(QUESTION_KIND, { botId: task.botId });
+    // A resent answer is still that answer, so it goes with the request too (a plain resend is its own message).
+    const resentAnswers = this.store.listWhere<TaskRecord>('task', { botId: task.botId })
+      .filter(candidate => candidate.resendOf && candidate.userAnswers);
     const found = new Map<string, TaskRecord>();
     const queue = [task];
     for (let current = queue.shift(); current; current = queue.shift()) {
       const ids = cards.filter(card => card.taskId === current?.taskId).map(card => card.answerTaskId);
       if (current.replyRetryTaskId) ids.push(current.replyRetryTaskId);
+      ids.push(...resentAnswers.filter(candidate => candidate.resendOf === current?.taskId).map(candidate => candidate.taskId));
       for (const id of ids) {
         const derived = id && !found.has(id) ? this.store.get<TaskRecord>('task', id) : undefined;
         if (!derived) continue;

@@ -91,6 +91,8 @@ export interface TaskRecord {
   plannedDelegations?: { botId: string; botName: string }[];
   /** The first receipt, as versions before G10 B1 read it; this version reads delegations through taskDelegations(). */
   delegationResult?: DelegationReceipt;
+  /** Hand-offs refused at admission (a member archived or changed since), with the reason the user is shown. */
+  delegationRefusals?: { botId: string; reason: string }[];
   /** For a handoff: what the assistants before it in the same request returned, frozen at admission. */
   priorDelegations?: { botName: string; status: TaskRecord['status']; response?: string; truncated?: true }[];
   routineExecution?: {
@@ -122,6 +124,8 @@ export interface TaskRecord {
   sourceContext?: { taskId: string; prompt: string; response: string; createdAt: string; materials: RoutineMaterials };
   /** The result (deliverable id) this message continues from. */
   revisionOf?: string;
+  /** 重新发送: the message (task id) this one repeats; recalling the request behind it takes this along. */
+  resendOf?: string;
   /** The Bot's confirmed memories as they were when the task was admitted. */
   memoryContext?: { id: string; content: string; revision: number; when?: string }[];
   /** Answers to the bot's question card; data for the model, never the request the guard binds to. */
@@ -170,6 +174,8 @@ export interface LibraryDocument { kind: 'pdf' | 'docx'; pages?: number; charact
 /** A file given with one message; consumed at admission or swept when it was never sent. */
 export interface BotAttachment {
   id: string; botId: string; title: string; content: string; fileName: string; createdAt: string; document?: LibraryDocument;
+  /** Given in this group (its host is `botId`): only that group's next message may carry it. */
+  groupId?: string;
 }
 /** One confirmed memory of a Bot. Edits bump the revision; tasks freeze what they saw. */
 export interface BotMemory {
@@ -206,8 +212,13 @@ export interface ActionProposal {
   updatedAt: string;
 }
 export interface CreateBotInput { name?: string; purpose?: string; templateId?: string }
-/** The longest part of a request one assistant is handed. */
-export const HANDOFF_OBJECTIVE_MAX = 8000;
+/** A plan's name and what it asks for each run, wherever a plan is written: the form, the plan tool and the API. */
+export const PLAN_NAME_MAX = 60;
+export const PLAN_PROMPT_MAX = 8000;
+/** The longest message the user sends to an assistant or a group. */
+export const MESSAGE_MAX = 8000;
+/** The longest part of a request one assistant is handed; a confirmed hand-off card sends it as one message. */
+export const HANDOFF_OBJECTIVE_MAX = MESSAGE_MAX;
 
 /** Records saved before G10 B1 hold one receipt in delegationResult; newer ones hold the list. */
 export function taskDelegations(task: Pick<TaskRecord, 'delegations' | 'delegationResult'>): DelegationReceipt[] {

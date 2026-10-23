@@ -1,5 +1,5 @@
 import { useState, type Ref } from 'react';
-import { taskDelegations, type BotDefinition, type DelegationReceipt, type TaskRecord } from '../../src/contracts/domain';
+import { MESSAGE_MAX, taskDelegations, type BotDefinition, type DelegationReceipt, type TaskRecord } from '../../src/contracts/domain';
 import { Icon } from './icons';
 import { avatarColor } from './avatar-color';
 import { MessageContent } from './MessageContent';
@@ -119,7 +119,7 @@ export function DelegationPicker({
       aria-label="交给助手"
       onSubmit={e => {
         e.preventDefault();
-        if (selected && objective.trim() && message.length <= 8000)
+        if (selected && objective.trim() && message.length <= MESSAGE_MAX)
           void onSend(message).then(sent => {
             if (sent) onClose();
           });
@@ -155,7 +155,7 @@ export function DelegationPicker({
             任务目标
             <textarea
               value={objective}
-              maxLength={Math.max(1, 8000 - delegationMessage(selected?.name ?? '', '').length)}
+              maxLength={Math.max(1, MESSAGE_MAX - delegationMessage(selected?.name ?? '', '').length)}
               required
               disabled={busy}
               placeholder="交代目标、范围和希望拿到的成果"
@@ -163,12 +163,12 @@ export function DelegationPicker({
             />
           </label>
           <p className="delegation-sharing">主助手只分享本轮资料快照，不发送整段聊天；结果会回到这里。</p>
-          {message.length > 8000 && (
+          {message.length > MESSAGE_MAX && (
             <p className="error" role="alert">
               任务目标过长，请缩短后发送。
             </p>
           )}
-          <button className="delegation-submit" disabled={busy || !selected || !objective.trim() || message.length > 8000}>
+          <button className="delegation-submit" disabled={busy || !selected || !objective.trim() || message.length > MESSAGE_MAX}>
             {busy ? '正在交接…' : '交给助手'}
           </button>
         </>

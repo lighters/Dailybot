@@ -6,6 +6,7 @@ import { afterEach, beforeEach, expect, test } from 'vitest';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { AppError } from '../src/contracts/domain.js';
+import { selectContextNotes } from '../src/contracts/library-context.js';
 import { ProductStore } from '../src/storage/product-store.js';
 import { BotService } from '../src/bots/service.js';
 import { LibraryService } from '../src/bots/library.js';
@@ -184,4 +185,15 @@ test('the composer shows pending attachments, the line counts them, and the snap
     libraryContext: [{ id: 'a', title: '本次.md', content: '内容', revision: 1, truncated: false, attachment: true }],
   } as unknown as TaskRecord;
   expect(renderToStaticMarkup(createElement(TaskLibrarySnapshot, { task }))).toContain('本次附件');
+});
+
+test('six attachments still send when the Bot has notes: no room is left for automatic notes, not every note', async () => {
+  library.import(botId, { requestId: 'n1', fileName: '已有资料.md', content: '已有的资料' });
+  const ids: string[] = [];
+  for (let i = 0; i < 6; i++) {
+    ids.push((await library.attach(botId, { requestId: `six-${i}`, fileName: `附件${i}.txt`, content: `附件 ${i}` })).id);
+  }
+  const task = tasks.send(botId, '按六个附件整理', 'six', { attachmentIds: ids });
+  expect((task.libraryContext ?? []).map(note => note.title)).toEqual(ids.map((_, i) => `附件${i}.txt`));
+  expect(selectContextNotes([{ id: 'a' }, { id: 'b' }], undefined, 0)).toEqual([]);
 });

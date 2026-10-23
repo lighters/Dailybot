@@ -16,6 +16,7 @@ export function contextNotes<T>(notes: readonly T[]): T[] {
   return notes.slice(-LIBRARY_CONTEXT_NOTES);
 }
 
+export const ATTACHMENT_MISSING = '附件不存在或已使用，请重新添加';
 export const LIBRARY_SELECTION_MESSAGE = `一次最多选择 ${LIBRARY_CONTEXT_NOTES} 篇资料`;
 
 /**
@@ -25,7 +26,8 @@ export const LIBRARY_SELECTION_MESSAGE = `一次最多选择 ${LIBRARY_CONTEXT_N
 export function selectContextNotes<T extends { id: string }>(
   notes: readonly T[], noteIds?: readonly string[], room = LIBRARY_CONTEXT_NOTES
 ): T[] {
-  if (noteIds === undefined) return contextNotes(notes).slice(-Math.max(room, 0));
+  // slice(-0) is the whole list, so no room has to mean no notes explicitly.
+  if (noteIds === undefined) return room > 0 ? contextNotes(notes).slice(-room) : [];
   const chosen = new Set(noteIds);
   const picked = notes.filter(note => chosen.has(note.id));
   if (picked.length > LIBRARY_CONTEXT_NOTES) throw new Error(LIBRARY_SELECTION_MESSAGE);

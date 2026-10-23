@@ -1,21 +1,28 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
-import type { ActionProposal, BotDefinition, ChatMessage, TaskRecord } from '../../src/contracts/domain';
-import { CONFIRMED_CARD_SPEAKER, GROUP_MEMBER_MAX, GROUP_MENTION_OUTSIDE, type GroupListing } from '../../src/contracts/group-chat';
+import {
+  MESSAGE_MAX, type ActionProposal, type BotAttachment, type BotDefinition, type ChatMessage, type TaskRecord,
+} from '../../src/contracts/domain';
+import { CONFIRMED_CARD_SPEAKER, GROUP_MEMBER_MAX, type GroupListing } from '../../src/contracts/group-chat';
 import { composing } from '../../src/contracts/shortcuts';
 import { api, ApiError } from './api';
+import { AttachmentChips } from './AttachmentChips';
 import {
-  editGroupDraft, groupMessage, groupSendAttempt, pickGroupMember, restoreGroupDraft, type GroupDraft,
+  editGroupDraft, groupMessage, groupSendAttempt, neverAdmitted, pickGroupMember, restoreGroupDraft, staleGroupSend,
+  type GroupDraft,
 } from './group-composer';
 import { Avatar } from './ChatMessages';
 import { dayKey, dayLabel, isNearBottom } from './chat-timeline';
 import { Icon } from './icons';
+import { ACCEPTED_FILES, readLibraryFile } from './library-import';
 import { MessageActions, ComposerQuote, RecallDialog } from './MessageActions';
 import { MessageContent } from './MessageContent';
 import { ProposalCard } from './ProposalCard';
+import { CommandCard } from './CommandCard';
+import type { CommandRun } from '../../src/computer/commands.js';
+import type { CommandDecision } from '../../src/computer/capability.js';
 import { newRequestId } from './request-id';
 import { friendlyTaskError, type PresentedTask } from './task-outcome';
 
-const MESSAGE_MAX_CHARACTERS = 8000;
 const COMPOSER_MIN_HEIGHT = 24;
 const COMPOSER_MAX_HEIGHT = 120;
 /** "@研" before the caret: the mention being typed. */
@@ -27,6 +34,8 @@ export type GroupChatPayload = GroupListing & {
   tasks: TaskRecord[];
   delegatedTasks: TaskRecord[];
   proposals: ActionProposal[];
+  /** Local commands of the message and its members (approval cards). */
+  commands: CommandRun[];
   hasMore: boolean;
 };
 
@@ -40,6 +49,10 @@ type GroupConversationProps = {
   banner?: ReactNode;
   /** The simulation strip, at the top of the composer like in an assistant's chat. */
   strip?: ReactNode;
+  /** Whether this page is served to the host Mac, the only place commands can be approved or stopped. */
+  computerLocal?: boolean;
+  onDecideCommand?: (id: string, decision: CommandDecision) => Promise<void>;
+  onStopCommand?: (id: string) => Promise<void>;
 };
 
 const time = (iso: string) => new Date(iso).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Shanghai' });
@@ -145,7 +158,8 @@ export function groupReferenceNote(prior: TaskRecord['priorDelegations']): strin
 }
 
 /** A group's conversation (群聊方向 A): you, the host and the @-mentioned members, each reply under its own name. */
-export function GroupConversation({ listing, tick, onChanged, onError, banner, strip }: GroupConversationProps) {
+export function GroupConversation(props: GroupConversationProps) {
+  const { listing, tick, onChanged, onError, banner, strip, computerLocal, onDecideCommand, onStopCommand } = props;
   const groupId = listing.group.groupId;
   const draftKey = `dailybot.draft.group:${groupId}`;
   const [chat, setChat] = useState<GroupChatPayload>();
@@ -158,14 +172,21 @@ export function GroupConversation({ listing, tick, onChanged, onError, banner, s
   const [cancelling, setCancelling] = useState<string>();
   const [recalling, setRecalling] = useState<string>();
   const [recallBusy, setRecallBusy] = useState(false);
+  const [attachments, setAttachments] = useState<BotAttachment[]>([]);
+  const [adding, setAdding] = useState(false);
   const input = useRef<HTMLTextAreaElement>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
   const box = useRef<HTMLDivElement>(null);
   const following = useRef(true);
   const caretAt = useRef<number | undefined>(undefined);
   const load = useCallback(async () => {
     try {
-      const value = await api<GroupChatPayload>(`/api/groups/${groupId}/chat`);
+      const [value, pending] = await Promise.all([
+        api<GroupChatPayload>(`/api/groups/${groupId}/chat`),
+        api<{ attachments: BotAttachment[] }>(`/api/groups/${groupId}/attachments`),
+      ]);
       setChat(value);
+      setAttachments(pending.attachments);
     } catch (e) {
       onError((e as Error).message);
     }
@@ -188,7 +209,7 @@ export function GroupConversation({ listing, tick, onChanged, onError, banner, s
     field.style.height = `${COMPOSER_MIN_HEIGHT}px`;
     field.style.height = `${Math.min(COMPOSER_MAX_HEIGHT, Math.max(COMPOSER_MIN_HEIGHT, field.scrollHeight))}px`;
   }, [draft]);
-  const view = chat ?? { ...listing, messages: [], tasks: [], delegatedTasks: [], proposals: [], hasMore: false };
+  const view = chat ?? { ...listing, messages: [], tasks: [], delegatedTasks: [], proposals: [], commands: [], hasMore: false };
   const { host, members, group } = view;
   const everyone = [...members, host];
   const open = group.status === 'active';
@@ -196,10 +217,19 @@ export function GroupConversation({ listing, tick, onChanged, onError, banner, s
   const answering = current
     ? [...view.delegatedTasks.filter(child => child.parentTaskId === current.taskId && active(child)).map(child => child.botSnapshot.name)]
     : [];
-  const options = picker ? everyone.filter(bot => bot.name.startsWith(picker.query)) : [];
+  // An archived member cannot be asked; it stays in the group until it is restored or removed.
+  const options = picker ? everyone.filter(bot => bot.status === 'active' && bot.name.startsWith(picker.query)) : [];
   const recordOf = (taskId?: string) => taskId
     ? view.tasks.find(task => task.taskId === taskId) ?? view.delegatedTasks.find(task => task.taskId === taskId)
     : undefined;
+  // A quoted message recalled here or on another device cannot be quoted any more: the draft drops the quote rather
+  // than failing every send with 引用的消息已撤回.
+  // A quoted reply goes with its request: a member's reply has no user message of its own, its task carries the recall.
+  const quotedGone = Boolean(replyTo && (chat?.messages.some(m => m.recalledAt && m.id === replyTo.id)
+    || (replyTo.taskId !== undefined && recordOf(replyTo.taskId)?.messageRecalledAt)));
+  useEffect(() => {
+    if (quotedGone) saveDraft({ ...composer, quote: undefined });
+  }, [quotedGone]);
 
   function saveDraft(next: GroupDraft) {
     setComposer(next);
@@ -248,24 +278,47 @@ export function GroupConversation({ listing, tick, onChanged, onError, banner, s
     setSending(true);
     following.current = true;
     try {
-      const saved = localStorage.getItem(pendingKey);
+      let saved = localStorage.getItem(pendingKey);
+      if (saved !== null && staleGroupSend(saved, Date.now())) {
+        localStorage.removeItem(pendingKey);
+        saved = null;
+      }
       let message;
-      try { message = groupMessage(composer, everyone); }
-      catch (error) { if (!saved) throw error; }
+      let invalid: unknown;
+      try {
+        const attachmentIds = attachments.map(attachment => attachment.id);
+        message = { ...groupMessage(composer, everyone), ...(attachmentIds.length ? { attachmentIds } : {}) };
+      } catch (error) { if (!saved) throw error; invalid = error; }
+      // A stored send that is not this draft is settled by asking whether it got in, never by sending it again: that
+      // would admit a message the user may have rewritten since. Repeating the very same draft is the user's own retry.
+      if (saved && !groupSendAttempt(message, saved, newRequestId()).current) {
+        const stored = groupSendAttempt(undefined, saved, newRequestId()).payload;
+        try {
+          await api(`/api/groups/${groupId}/messages/requests/${encodeURIComponent(stored.requestId)}`);
+          localStorage.removeItem(pendingKey);
+          onError('上一条消息之前已经发出；当前草稿保留着，请核对后再发送。');
+          await load();
+          onChanged();
+          return;
+        } catch (error) {
+          // Only "not found" says it never got in; anything else (offline, device access) keeps it unresolved.
+          if (!(error instanceof ApiError && error.status === 404)) throw error;
+          localStorage.removeItem(pendingKey);
+          saved = null;
+          if (!message) throw invalid;
+        }
+      }
       // A committed request remains reconcilable even if members or the edited draft are now invalid.
       if (!saved && message && message.mentions.filter(id => id !== host.botId).length > GROUP_MEMBER_MAX) {
         throw new Error(`一条消息最多 @ ${GROUP_MEMBER_MAX} 位助手`);
       }
       const attempt = groupSendAttempt(message, saved, newRequestId());
       // Persist before sending: a lost response or remount must replay the same frozen request, even after editing.
-      localStorage.setItem(pendingKey, JSON.stringify(attempt.payload));
+      localStorage.setItem(pendingKey, JSON.stringify({ ...attempt.payload, savedAt: Date.now() }));
       try {
         await api(`/api/groups/${groupId}/messages`, attempt.payload);
       } catch (error) {
-        // This admission rejection cannot follow a committed request: store.once replays it before checking members.
-        const neverAdmitted = error instanceof ApiError && error.status === 403 && error.message === GROUP_MENTION_OUTSIDE;
-        const rejectedNewRequest = !saved && error instanceof ApiError && error.status >= 400 && error.status < 500;
-        if (neverAdmitted || rejectedNewRequest) {
+        if (error instanceof ApiError && neverAdmitted(error.status, error.message)) {
           localStorage.removeItem(pendingKey);
         }
         throw error;
@@ -283,6 +336,29 @@ export function GroupConversation({ listing, tick, onChanged, onError, banner, s
       onError(e instanceof TypeError ? '发送结果尚未确认，请保留草稿并重试；同一请求不会重复交办。' : (e as Error).message);
     } finally {
       setSending(false);
+    }
+  }
+  // Files for this group's next message only; the server keeps them until it is sent or they are removed.
+  async function addFile(file: File) {
+    if (adding) return;
+    setAdding(true);
+    try {
+      const parsed = await readLibraryFile(file);
+      const body = 'kind' in parsed ? { fileName: parsed.fileName, bytes: parsed.bytes } : parsed;
+      await api(`/api/groups/${groupId}/attachments`, { requestId: newRequestId(), ...body });
+      await load();
+    } catch (e) {
+      onError((e as Error).message);
+    } finally {
+      setAdding(false);
+    }
+  }
+  async function removeFile(attachmentId: string) {
+    try {
+      await api(`/api/groups/${groupId}/attachments/${attachmentId}`, {}, 'DELETE');
+      await load();
+    } catch (e) {
+      onError((e as Error).message);
     }
   }
   async function stop(taskId: string) {
@@ -326,7 +402,18 @@ export function GroupConversation({ listing, tick, onChanged, onError, banner, s
   const visible = view.messages;
   const now = new Date();
   return (
-    <section className="conversation group-conversation" aria-label={`群聊 ${group.name}`}>
+    <section
+      className="conversation group-conversation"
+      aria-label={`群聊 ${group.name}`}
+      // A file dropped on the conversation is the same as one chosen with +, as in an assistant's chat.
+      onDragOver={event => { if (open && event.dataTransfer.types.includes('Files')) event.preventDefault(); }}
+      onDrop={event => {
+        const file = event.dataTransfer.files[0];
+        if (!file || !open) return;
+        event.preventDefault();
+        void addFile(file);
+      }}
+    >
       <div
         className="messages"
         aria-live="polite"
@@ -346,6 +433,7 @@ export function GroupConversation({ listing, tick, onChanged, onError, banner, s
           if (message.role === 'user') {
             const children = record ? view.delegatedTasks.filter(child => child.parentTaskId === record.taskId) : [];
             const order = (record?.groupMentions ?? []).map(id => everyone.find(bot => bot.botId === id)?.name ?? '助手');
+            const files = (record?.libraryContext ?? []).filter(note => note.attachment).map(note => note.title);
             return (
               <Fragment key={message.id}>
                 {day}
@@ -375,7 +463,20 @@ export function GroupConversation({ listing, tick, onChanged, onError, banner, s
                     </div>
                   </article>
                 )}
+                {files.length > 0 && !message.recalledAt && <p className="group-order">附件：{files.join('、')}</p>}
                 {order.length > 1 && !message.recalledAt && <p className="group-order">按你点名的顺序：{order.join(' → ')}</p>}
+                {record && (view.commands ?? [])
+                  .filter(command => command.taskId === record.taskId || children.some(child => child.taskId === command.taskId))
+                  .map(command => (
+                    <CommandCard
+                      key={command.id}
+                      command={command}
+                      botName={recordOf(command.taskId)?.botSnapshot.name ?? host.name}
+                      local={Boolean(computerLocal)}
+                      onDecide={async (id, decision) => { await onDecideCommand?.(id, decision); await load(); }}
+                      onStop={async id => { await onStopCommand?.(id); await load(); }}
+                    />
+                  ))}
                 {record && (
                   <Progress
                     parent={record}
@@ -414,7 +515,10 @@ export function GroupConversation({ listing, tick, onChanged, onError, banner, s
                   {parent?.messageRecalledAt && <p className="reply-to-recalled">回复的消息已撤回</p>}
                   <div className="message-bubble">
                     <div className="message-body"><MessageContent content={message.content}/></div>
-                    <MessageActions content={message.content} onReply={open ? () => setReplyTo(message) : undefined}/>
+                    <MessageActions
+                      content={message.content}
+                      onReply={open && !parent?.messageRecalledAt ? () => setReplyTo(message) : undefined}
+                    />
                   </div>
                   {isHost && record && view.proposals.filter(p => p.taskId === record.taskId).map(p => (
                     <ProposalCard
@@ -475,7 +579,36 @@ export function GroupConversation({ listing, tick, onChanged, onError, banner, s
                 ))}
               </div>
             )}
+            <input
+              ref={fileInput}
+              className="library-file-input"
+              type="file"
+              accept={ACCEPTED_FILES}
+              aria-label="选择要附带的文件"
+              tabIndex={-1}
+              aria-hidden="true"
+              onChange={event => {
+                const file = event.target.files?.[0];
+                event.target.value = '';
+                if (file) void addFile(file);
+              }}
+            />
+            {adding && <p className="composer-hint" role="status">正在添加文件…</p>}
+            <AttachmentChips attachments={attachments} busy={adding || sending} onDiscard={id => void removeFile(id)}/>
+            {attachments.length > 0 && (
+              <p className="library-context-line">这些文件只随下一条消息发给主持和被 @ 的成员，不存进资料。</p>
+            )}
             <form className="composer" onSubmit={event => { event.preventDefault(); void send(); }}>
+              <button
+                type="button"
+                className="composer-plus"
+                aria-label="添加文件（只随下一条消息发送）"
+                title="添加文件：PDF、Word 或文本"
+                disabled={sending || adding}
+                onClick={() => fileInput.current?.click()}
+              >
+                <Icon name="plus"/>
+              </button>
               <textarea
                 ref={input}
                 id="chat-composer"
@@ -487,7 +620,7 @@ export function GroupConversation({ listing, tick, onChanged, onError, banner, s
                 aria-activedescendant={picker && options[picker.index] ? `mention-${options[picker.index].botId}` : undefined}
                 placeholder={current ? `等${answering[0] ?? host.name}回复完再发` : `给 ${group.name} 发消息，输入 @ 点名成员`}
                 value={draft}
-                maxLength={MESSAGE_MAX_CHARACTERS}
+                maxLength={MESSAGE_MAX}
                 disabled={sending}
                 onChange={event => edit(event.target.value, event.target.selectionStart ?? event.target.value.length)}
                 onKeyDown={onKey}
