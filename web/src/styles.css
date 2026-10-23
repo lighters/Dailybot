@@ -1374,7 +1374,8 @@ details.task-steps-timeline[open]>.task-steps-summary{margin-bottom:4px}
 .free-usage-row{margin:12px 0 0;padding-top:12px;border-top:1px solid var(--line);font-size:13px}
 
 /* Message actions (R1-11, after Grok Bot): a toolbar beside the bubble on hover or keyboard focus, below it on phones
-   after a tap (the message takes focus). It keeps its place while hidden, so appearing never moves the text. */
+   after a tap (the message takes focus). Beside the bubble it keeps its place while hidden, so appearing never moves
+   the text; below it on phones it takes no room until shown. */
 .message-bubble{
   display:grid;grid-template-columns:minmax(0,max-content) max-content;grid-template-areas:"body actions" "reaction .";
   align-items:end;column-gap:6px;justify-content:start;max-width:100%;
@@ -1451,8 +1452,11 @@ button.message-quote:hover{background:#ffffff33}
     grid-template-columns:minmax(0,max-content);grid-template-areas:"body" "reaction" "actions";row-gap:4px;
   }
   .message.user .message-actions{justify-self:end}
+  /* Below the bubble a reserved row would leave a gap under every message; here it takes room only once tapped. It
+     collapses rather than leaving the layout, so a button in it that opened a dialog can still take focus back. */
+  .message-actions{max-height:0;overflow:hidden}
   .message:hover .message-actions{opacity:0;pointer-events:none}
-  .message:focus-within .message-actions{opacity:1;pointer-events:auto}
+  .message:focus-within .message-actions{max-height:none;overflow:visible;opacity:1;pointer-events:auto}
 }
 .message-recalled{margin:6px 0 18px;text-align:center;font-size:12px;color:var(--text-3)}
 .reply-to-recalled{margin:0 0 6px 5px;font-size:12px;color:var(--text-3)}
