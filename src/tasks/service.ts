@@ -2,7 +2,7 @@ import { familyCalls } from '../runtime/budget.js';
 import { WEB_READING_DEFAULT } from '../bots/capabilities.js';
 import { randomUUID } from 'node:crypto';
 import {
-  LIBRARY_CONTEXT_CHARACTERS, LIBRARY_CONTEXT_NOTES, LIBRARY_MAX_NOTES, LIBRARY_SELECTION_MESSAGE, selectContextNotes,
+  ATTACHMENT_MISSING, LIBRARY_CONTEXT_CHARACTERS, LIBRARY_CONTEXT_NOTES, LIBRARY_MAX_NOTES, LIBRARY_SELECTION_MESSAGE, selectContextNotes,
 } from '../contracts/library-context.js';
 import { ProductStore } from '../storage/product-store.js';
 import { BotService } from '../bots/service.js';
@@ -211,7 +211,9 @@ export class TaskService {
       // Attachments are consumed here: the task's snapshot is their only remaining home.
       const attachments = [...new Set(attachmentIds ?? [])].map(id => {
         const record = this.store.get<BotAttachment>('bot-attachment', id);
-        if (!record || record.botId !== botId) throw new AppError('附件不存在或已使用，请重新添加');
+        // A group's files go only with that group's messages; a chat's only with that chat's.
+        const scoped = record && record.botId === botId && record.groupId === group?.groupId;
+        if (!scoped) throw new AppError(ATTACHMENT_MISSING);
         return record;
       });
       if (frozen && attachments.length > 0) throw new AppError('按成果重做的计划不能附带本次文件');

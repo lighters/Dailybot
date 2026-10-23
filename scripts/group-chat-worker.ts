@@ -11,12 +11,14 @@ import { groupConversationId } from '../src/contracts/group-chat.js';
  * itself at the kill point; the test kills it there and a second host recovers from the same directory.
  * K1 message admitted, host not yet asked · K2 first member admitted · K3 first replied, second admitted ·
  * K4 stop intent saved, run not yet stopped · K5 host's closing request in flight.
+ * The message carries a file given in the group, so every point also shows the file is consumed once and frozen.
  */
 const [mode, dataDir, point, expectedParentTaskId = '', groupId = ''] = process.argv.slice(2);
 if (mode !== 'seed' && mode !== 'recover') throw new Error('Expected seed or recover mode');
 if (!['K1', 'K2', 'K3', 'K4', 'K5'].includes(point ?? '')) throw new Error('Expected a kill point K1–K5');
 const CONTENT = '整理今天的纪要并核对风险';
 const REQUEST_ID = 'drill-group-message';
+const FILE = { requestId: 'drill-group-file', fileName: '演练纪要.txt', content: '校验码 GA-K-演练附件' };
 // Enough dispatcher ticks for a stopped family to be scheduled again if anything were wrong.
 const SETTLE_MS = 300;
 let app: Application;
@@ -68,10 +70,15 @@ try {
     const meeting = app.bots.create({ name: '会议助手', purpose: '整理会议纪要' }, 'drill-meeting').bot;
     const research = app.bots.create({ name: '研究助手', purpose: '核对风险' }, 'drill-research').bot;
     const group = app.groups.create({ name: '演练群', memberBotIds: [meeting.botId, research.botId], requestId: 'drill-group' });
-    app.groups.send(group.groupId, { content: CONTENT, mentions: [meeting.botId, research.botId], clientRequestId: REQUEST_ID });
+    const file = await app.library.attach(group.hostBotId, FILE, group.groupId);
+    app.groups.send(group.groupId, {
+      content: CONTENT, mentions: [meeting.botId, research.botId], clientRequestId: REQUEST_ID, attachmentIds: [file.id],
+    });
   } else {
+    // The same request as the lost one, file id included: the user's replay after the host came back.
+    const attachmentIds = (app.tasks.get(expectedParentTaskId).libraryContext ?? []).filter(note => note.attachment).map(note => note.id);
     const resent = app.groups.send(groupId, {
-      content: CONTENT, mentions: app.groups.get(groupId).memberBotIds, clientRequestId: REQUEST_ID,
+      content: CONTENT, mentions: app.groups.get(groupId).memberBotIds, clientRequestId: REQUEST_ID, attachmentIds,
     });
     const parent = await app.waitForTask(expectedParentTaskId, 10_000);
     await delay(SETTLE_MS);
@@ -86,9 +93,10 @@ try {
       .map(({ taskId, role }) => ({ taskId, role }));
     const memberChats = children.map(child => app.store.chat(child.botId).length);
     const groupTasks = app.groups.runs(groupId).filter(task => task.origin === 'group').length;
+    const pendingFiles = app.library.groupAttachments(groupId).length;
     const evidence = {
       event: 'recovered', resentTaskId: resent.taskId, parent: app.tasks.get(parent.taskId), children, calls, outbox, messages,
-      memberChats, groupTasks,
+      memberChats, groupTasks, pendingFiles,
     };
     await app.close();
     await send(evidence);

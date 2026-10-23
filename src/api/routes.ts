@@ -10,6 +10,7 @@ import type { Application } from '../app/bootstrap.js';
 import { registerGroupRoutes } from './group-routes.js';
 import { AppError, type CreateBotInput, type BotDefinition, type TaskRecord } from '../contracts/domain.js';
 import { templates } from '../bots/templates.js';
+import { ATTACHMENT_BODY_BYTES, ATTACHMENT_BODY_SCHEMA, type AttachmentInput } from '../bots/library.js';
 import { DeviceAccess, type DeviceOptions } from '../devices/access.js';
 import { chatArtifact, attachment, deliverableDownload } from '../artifacts/chat-artifact.js';
 import { LIBRARY_CONTEXT_NOTES, LIBRARY_MAX_NOTES } from '../contracts/library-context.js';
@@ -833,18 +834,9 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
   );
   server.get<{ Params: { id: string } }>('/api/bots/:id/attachments', async request =>
     ({ attachments: app.library.attachments(request.params.id) }));
-  server.post<{
-    Params: { id: string };
-    Body: { requestId: string; fileName: string; content?: string; bytes?: string };
-  }>('/api/bots/:id/attachments', {
-    bodyLimit: 12 * 1024 * 1024,
-    schema: { body: {
-      type: 'object', required: ['requestId', 'fileName'], additionalProperties: false,
-      properties: {
-        requestId, fileName: { type: 'string', maxLength: 120 }, content: { type: 'string', maxLength: 12000 },
-        bytes: { type: 'string', maxLength: 11 * 1024 * 1024 },
-      },
-    } },
+  server.post<{ Params: { id: string }; Body: AttachmentInput }>('/api/bots/:id/attachments', {
+    bodyLimit: ATTACHMENT_BODY_BYTES,
+    schema: { body: ATTACHMENT_BODY_SCHEMA },
   }, async (request, reply) => reply.code(201).send(await app.library.attach(request.params.id, request.body)));
   server.post<{ Params: { id: string; attachmentId: string } }>('/api/bots/:id/attachments/:attachmentId/keep', async (request, reply) =>
     reply.code(201).send(app.library.keep(request.params.id, request.params.attachmentId)));
