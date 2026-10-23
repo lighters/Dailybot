@@ -1,14 +1,16 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
-import type { ActionProposal, BotDefinition, ChatMessage, TaskRecord } from '../../src/contracts/domain';
-import { CONFIRMED_CARD_SPEAKER, GROUP_MEMBER_MAX, GROUP_MENTION_OUTSIDE, type GroupListing } from '../../src/contracts/group-chat';
+import type { ActionProposal, BotAttachment, BotDefinition, ChatMessage, TaskRecord } from '../../src/contracts/domain';
+import { CONFIRMED_CARD_SPEAKER, GROUP_MEMBER_MAX, type GroupListing } from '../../src/contracts/group-chat';
 import { composing } from '../../src/contracts/shortcuts';
 import { api, ApiError } from './api';
+import { AttachmentChips } from './AttachmentChips';
 import {
-  editGroupDraft, groupMessage, groupSendAttempt, pickGroupMember, restoreGroupDraft, type GroupDraft,
+  editGroupDraft, groupMessage, groupSendAttempt, neverAdmitted, pickGroupMember, restoreGroupDraft, type GroupDraft,
 } from './group-composer';
 import { Avatar } from './ChatMessages';
 import { dayKey, dayLabel, isNearBottom } from './chat-timeline';
 import { Icon } from './icons';
+import { ACCEPTED_FILES, readLibraryFile } from './library-import';
 import { MessageActions, ComposerQuote, RecallDialog } from './MessageActions';
 import { MessageContent } from './MessageContent';
 import { ProposalCard } from './ProposalCard';
@@ -158,14 +160,21 @@ export function GroupConversation({ listing, tick, onChanged, onError, banner, s
   const [cancelling, setCancelling] = useState<string>();
   const [recalling, setRecalling] = useState<string>();
   const [recallBusy, setRecallBusy] = useState(false);
+  const [attachments, setAttachments] = useState<BotAttachment[]>([]);
+  const [adding, setAdding] = useState(false);
   const input = useRef<HTMLTextAreaElement>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
   const box = useRef<HTMLDivElement>(null);
   const following = useRef(true);
   const caretAt = useRef<number | undefined>(undefined);
   const load = useCallback(async () => {
     try {
-      const value = await api<GroupChatPayload>(`/api/groups/${groupId}/chat`);
+      const [value, pending] = await Promise.all([
+        api<GroupChatPayload>(`/api/groups/${groupId}/chat`),
+        api<{ attachments: BotAttachment[] }>(`/api/groups/${groupId}/attachments`),
+      ]);
       setChat(value);
+      setAttachments(pending.attachments);
     } catch (e) {
       onError((e as Error).message);
     }
@@ -250,8 +259,10 @@ export function GroupConversation({ listing, tick, onChanged, onError, banner, s
     try {
       const saved = localStorage.getItem(pendingKey);
       let message;
-      try { message = groupMessage(composer, everyone); }
-      catch (error) { if (!saved) throw error; }
+      try {
+        const attachmentIds = attachments.map(attachment => attachment.id);
+        message = { ...groupMessage(composer, everyone), ...(attachmentIds.length ? { attachmentIds } : {}) };
+      } catch (error) { if (!saved) throw error; }
       // A committed request remains reconcilable even if members or the edited draft are now invalid.
       if (!saved && message && message.mentions.filter(id => id !== host.botId).length > GROUP_MEMBER_MAX) {
         throw new Error(`一条消息最多 @ ${GROUP_MEMBER_MAX} 位助手`);
@@ -262,10 +273,7 @@ export function GroupConversation({ listing, tick, onChanged, onError, banner, s
       try {
         await api(`/api/groups/${groupId}/messages`, attempt.payload);
       } catch (error) {
-        // This admission rejection cannot follow a committed request: store.once replays it before checking members.
-        const neverAdmitted = error instanceof ApiError && error.status === 403 && error.message === GROUP_MENTION_OUTSIDE;
-        const rejectedNewRequest = !saved && error instanceof ApiError && error.status >= 400 && error.status < 500;
-        if (neverAdmitted || rejectedNewRequest) {
+        if (error instanceof ApiError && neverAdmitted(error.status, error.message, saved !== null)) {
           localStorage.removeItem(pendingKey);
         }
         throw error;
@@ -283,6 +291,29 @@ export function GroupConversation({ listing, tick, onChanged, onError, banner, s
       onError(e instanceof TypeError ? '发送结果尚未确认，请保留草稿并重试；同一请求不会重复交办。' : (e as Error).message);
     } finally {
       setSending(false);
+    }
+  }
+  // Files for this group's next message only; the server keeps them until it is sent or they are removed.
+  async function addFile(file: File) {
+    if (adding) return;
+    setAdding(true);
+    try {
+      const parsed = await readLibraryFile(file);
+      const body = 'kind' in parsed ? { fileName: parsed.fileName, bytes: parsed.bytes } : parsed;
+      await api(`/api/groups/${groupId}/attachments`, { requestId: newRequestId(), ...body });
+      await load();
+    } catch (e) {
+      onError((e as Error).message);
+    } finally {
+      setAdding(false);
+    }
+  }
+  async function removeFile(attachmentId: string) {
+    try {
+      await api(`/api/groups/${groupId}/attachments/${attachmentId}`, {}, 'DELETE');
+      await load();
+    } catch (e) {
+      onError((e as Error).message);
     }
   }
   async function stop(taskId: string) {
@@ -346,6 +377,7 @@ export function GroupConversation({ listing, tick, onChanged, onError, banner, s
           if (message.role === 'user') {
             const children = record ? view.delegatedTasks.filter(child => child.parentTaskId === record.taskId) : [];
             const order = (record?.groupMentions ?? []).map(id => everyone.find(bot => bot.botId === id)?.name ?? '助手');
+            const files = (record?.libraryContext ?? []).filter(note => note.attachment).map(note => note.title);
             return (
               <Fragment key={message.id}>
                 {day}
@@ -375,6 +407,7 @@ export function GroupConversation({ listing, tick, onChanged, onError, banner, s
                     </div>
                   </article>
                 )}
+                {files.length > 0 && !message.recalledAt && <p className="group-order">附件：{files.join('、')}</p>}
                 {order.length > 1 && !message.recalledAt && <p className="group-order">按你点名的顺序：{order.join(' → ')}</p>}
                 {record && (
                   <Progress
@@ -475,7 +508,36 @@ export function GroupConversation({ listing, tick, onChanged, onError, banner, s
                 ))}
               </div>
             )}
+            <input
+              ref={fileInput}
+              className="library-file-input"
+              type="file"
+              accept={ACCEPTED_FILES}
+              aria-label="选择要附带的文件"
+              tabIndex={-1}
+              aria-hidden="true"
+              onChange={event => {
+                const file = event.target.files?.[0];
+                event.target.value = '';
+                if (file) void addFile(file);
+              }}
+            />
+            {adding && <p className="composer-hint" role="status">正在添加文件…</p>}
+            <AttachmentChips attachments={attachments} busy={adding || sending} onDiscard={id => void removeFile(id)}/>
+            {attachments.length > 0 && (
+              <p className="library-context-line">这些文件只随下一条消息发给主持和被 @ 的成员，不存进资料。</p>
+            )}
             <form className="composer" onSubmit={event => { event.preventDefault(); void send(); }}>
+              <button
+                type="button"
+                className="composer-plus"
+                aria-label="添加文件（只随下一条消息发送）"
+                title="添加文件：PDF、Word 或文本"
+                disabled={sending || adding}
+                onClick={() => fileInput.current?.click()}
+              >
+                <Icon name="plus"/>
+              </button>
               <textarea
                 ref={input}
                 id="chat-composer"

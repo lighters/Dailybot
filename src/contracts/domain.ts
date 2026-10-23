@@ -170,6 +170,8 @@ export interface LibraryDocument { kind: 'pdf' | 'docx'; pages?: number; charact
 /** A file given with one message; consumed at admission or swept when it was never sent. */
 export interface BotAttachment {
   id: string; botId: string; title: string; content: string; fileName: string; createdAt: string; document?: LibraryDocument;
+  /** Given in this group (its host is `botId`): only that group's next message may carry it. */
+  groupId?: string;
 }
 /** One confirmed memory of a Bot. Edits bump the revision; tasks freeze what they saw. */
 export interface BotMemory {

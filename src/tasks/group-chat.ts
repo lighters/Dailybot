@@ -22,6 +22,8 @@ export interface GroupSendInput {
   mentions?: unknown;
   clientRequestId: unknown;
   quoteMessageId?: string;
+  /** Files given in this group for this message (see LibraryService.attach). */
+  attachmentIds?: string[];
   /** The hand-off card whose confirmation posts this message. */
   cardId?: string;
 }
@@ -137,7 +139,7 @@ export class GroupChatService {
     });
   }
 
-  private active(groupId: string): GroupChat {
+  active(groupId: string): GroupChat {
     const group = this.get(groupId);
     if (group.status !== 'active') throw new AppError(ARCHIVED, 409);
     return group;
@@ -171,6 +173,7 @@ export class GroupChatService {
     if (mentions.length > GROUP_MEMBER_MAX) throw new AppError(`一条消息最多 @ ${GROUP_MEMBER_MAX} 位助手`);
     return this.tasks.send(group.hostBotId, typeof input.content === 'string' ? input.content : '', requestId, {
       ...(input.quoteMessageId ? { quoteMessageId: input.quoteMessageId } : {}),
+      ...(input.attachmentIds?.length ? { attachmentIds: input.attachmentIds } : {}),
       group: {
         groupId,
         mentions,

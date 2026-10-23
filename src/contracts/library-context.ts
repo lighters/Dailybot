@@ -16,6 +16,7 @@ export function contextNotes<T>(notes: readonly T[]): T[] {
   return notes.slice(-LIBRARY_CONTEXT_NOTES);
 }
 
+export const ATTACHMENT_MISSING = '附件不存在或已使用，请重新添加';
 export const LIBRARY_SELECTION_MESSAGE = `一次最多选择 ${LIBRARY_CONTEXT_NOTES} 篇资料`;
 
 /**

@@ -1,11 +1,13 @@
 import type { ChatMessage } from '../../src/contracts/domain';
+import { GROUP_MENTION_OUTSIDE } from '../../src/contracts/group-chat';
+import { ATTACHMENT_MISSING } from '../../src/contracts/library-context';
 
 type Member = { botId: string; name: string };
 type Mention = Member & { start: number; end: number };
 export type GroupDraft = {
   content: string; mentions: Mention[]; needsMentionSelection?: boolean; quote?: Pick<ChatMessage, 'id' | 'role' | 'content' | 'taskId'>;
 };
-type GroupMessage = { content: string; mentions: string[]; quoteMessageId?: string };
+type GroupMessage = { content: string; mentions: string[]; quoteMessageId?: string; attachmentIds?: string[] };
 type GroupRequest = GroupMessage & { requestId: string };
 const INVALID_MENTION = '点名信息已失效，请从 @ 列表重新选择成员后发送。';
 const TYPING_MENTION = /@([^\s@]*)$/u;
@@ -114,15 +116,29 @@ export function groupSendAttempt(message: GroupMessage | undefined, saved: strin
     let value: unknown;
     try { value = JSON.parse(saved); } catch { throw new Error('待发送消息记录无法读取，请保留草稿并检查本地存储。'); }
     if (!record(value) || typeof value.requestId !== 'string' || !value.requestId || typeof value.content !== 'string'
-      || !strings(value.mentions) || (value.quoteMessageId !== undefined && typeof value.quoteMessageId !== 'string')) {
+      || !strings(value.mentions) || (value.quoteMessageId !== undefined && typeof value.quoteMessageId !== 'string')
+      || (value.attachmentIds !== undefined && !strings(value.attachmentIds))) {
       throw new Error('待发送消息记录无法读取，请保留草稿并检查本地存储。');
     }
     payload = { content: value.content, mentions: value.mentions, requestId: value.requestId,
-      ...(value.quoteMessageId ? { quoteMessageId: value.quoteMessageId } : {}) };
+      ...(value.quoteMessageId ? { quoteMessageId: value.quoteMessageId } : {}),
+      ...(strings(value.attachmentIds) && value.attachmentIds.length ? { attachmentIds: value.attachmentIds } : {}) };
   }
   else if (message) payload = { ...message, requestId };
   else throw new Error('待发送消息不存在，请重新核对草稿。');
   const current = Boolean(message && payload.content === message.content && payload.quoteMessageId === message.quoteMessageId
-    && JSON.stringify(payload.mentions) === JSON.stringify(message.mentions));
+    && JSON.stringify(payload.mentions) === JSON.stringify(message.mentions)
+    && JSON.stringify(payload.attachmentIds ?? []) === JSON.stringify(message.attachmentIds ?? []));
   return { payload, current };
+}
+
+/**
+ * Whether a rejected send was certainly never admitted, so its stored request can go. A new request rejected with a
+ * 4xx never was; a replay only for the rejections that store.once cannot return for an admitted request: the member
+ * left the group, or a file it carried was removed or expired before the first try reached the host.
+ */
+export function neverAdmitted(status: number, message: string, replayed: boolean): boolean {
+  if (status === 403 && message === GROUP_MENTION_OUTSIDE) return true;
+  if (status === 400 && message === ATTACHMENT_MISSING) return true;
+  return !replayed && status >= 400 && status < 500;
 }

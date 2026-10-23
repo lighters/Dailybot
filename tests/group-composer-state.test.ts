@@ -1,7 +1,9 @@
 import { expect, test } from 'vitest';
 import {
-  editGroupDraft, groupMessage, groupSendAttempt, pickGroupMember, restoreGroupDraft,
+  editGroupDraft, groupMessage, groupSendAttempt, neverAdmitted, pickGroupMember, restoreGroupDraft,
 } from '../web/src/group-composer';
+import { ATTACHMENT_MISSING } from '../src/contracts/library-context';
+import { GROUP_MENTION_OUTSIDE } from '../src/contracts/group-chat';
 
 const milo = { botId: 'milo', name: 'Milo' };
 const short = { botId: 'short', name: '研究' };
@@ -73,4 +75,24 @@ test.each(['Milo 2', 'Milo-助手'])('完整点名 %s 不会被内部短名字�
 test('成员变化让当前草稿失效时，仍可核对原冻结请求', () => {
   const old = { content: '@Milo 旧任务', mentions: ['milo'], quoteMessageId: 'quote-1', requestId: 'original' };
   expect(groupSendAttempt(undefined, JSON.stringify(old), 'different')).toEqual({ payload: old, current: false });
+});
+
+test('带附件的群消息结果不确定时，按原来的附件重放；附件变了就不算当前草稿', () => {
+  const message = { content: '按附件整理', mentions: [], attachmentIds: ['file-1'] };
+  const first = groupSendAttempt(message, null, 'original');
+  expect(first.payload).toEqual({ ...message, requestId: 'original' });
+  const replay = groupSendAttempt(message, JSON.stringify(first.payload), 'different');
+  expect(replay).toEqual({ payload: { ...message, requestId: 'original' }, current: true });
+  const changed = groupSendAttempt({ ...message, attachmentIds: ['file-2'] }, JSON.stringify(first.payload), 'different');
+  expect(changed).toEqual({ payload: { ...message, requestId: 'original' }, current: false });
+  const broken = JSON.stringify({ ...first.payload, attachmentIds: [1] });
+  expect(() => groupSendAttempt(message, broken, 'different')).toThrow('待发送');
+});
+
+test('重放的群消息因附件已不在被拒时清掉待发送记录，其他被拒的重放仍保留', () => {
+  expect(neverAdmitted(400, ATTACHMENT_MISSING, true)).toBe(true);
+  expect(neverAdmitted(403, GROUP_MENTION_OUTSIDE, true)).toBe(true);
+  expect(neverAdmitted(409, '群里还有消息在进行', true)).toBe(false);
+  expect(neverAdmitted(409, '群里还有消息在进行', false)).toBe(true);
+  expect(neverAdmitted(500, ATTACHMENT_MISSING, false)).toBe(false);
 });

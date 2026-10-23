@@ -2,7 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
-  LIBRARY_DOCUMENT_BYTES, LIBRARY_DOCUMENT_CHARACTERS, LIBRARY_FULL_MESSAGE, LIBRARY_MAX_NOTES,
+  ATTACHMENT_MISSING, LIBRARY_DOCUMENT_BYTES, LIBRARY_DOCUMENT_CHARACTERS, LIBRARY_FULL_MESSAGE, LIBRARY_MAX_NOTES,
+  LIBRARY_NOTE_CHARACTERS, LIBRARY_TITLE_CHARACTERS,
 } from '../contracts/library-context.js';
 import { extractDocument } from './document-extract.js';
 import {
@@ -20,9 +21,18 @@ export interface LibraryDocumentImport { requestId: string; fileName: string; by
 export type OriginalFile = { fileName: string; contentType: string; bytes: Buffer };
 /** Text (`content`) or a PDF / DOCX (`bytes`, base64) given with one message. */
 export interface AttachmentInput { requestId: string; fileName: string; content?: string; bytes?: string }
+/** The upload's HTTP body, for a chat's attachments and a group's alike. */
+export const ATTACHMENT_BODY_BYTES = 12 * 1024 * 1024;
+export const ATTACHMENT_BODY_SCHEMA = {
+  type: 'object', required: ['requestId', 'fileName'], additionalProperties: false,
+  properties: {
+    requestId: { type: 'string', minLength: 1, maxLength: 160 },
+    fileName: { type: 'string', maxLength: LIBRARY_TITLE_CHARACTERS },
+    content: { type: 'string', maxLength: LIBRARY_NOTE_CHARACTERS }, bytes: { type: 'string', maxLength: 11 * 1024 * 1024 },
+  },
+} as const;
 /** Unsent attachments older than this are removed at host start. */
 export const ATTACHMENT_TTL_MS = 24 * 60 * 60 * 1000;
-const ATTACHMENT_MISSING = '附件不存在或已使用，请重新添加';
 const DOCUMENT_TYPES: Record<LibraryDocument['kind'], string> = {
   pdf: 'application/pdf',
   docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
@@ -182,7 +192,7 @@ export class LibraryService {
   }
 
   /** A file for the next message only. The revision record lets library_search / library_read reach it like a note. */
-  async attach(botId: string, input: AttachmentInput): Promise<BotAttachment> {
+  async attach(botId: string, input: AttachmentInput, groupId?: string): Promise<BotAttachment> {
     this.requireActive(botId);
     const requestId = text(input?.requestId, '请求标识', 160);
     const fileName = input?.fileName;
@@ -195,12 +205,12 @@ export class LibraryService {
       if (!this.validFileName(fileName)) throw new AppError('文件名须为 120 字以内的 .txt、.md、.csv、.pdf 或 .docx 名称，不能包含路径或控制字符');
       content = this.content(input?.content);
     }
-    const signature = JSON.stringify({ botId, fileName, content, document });
+    const signature = JSON.stringify({ botId, fileName, content, document, ...(groupId ? { groupId } : {}) });
     return this.store.once(`attachment:${JSON.stringify([botId, requestId])}`, signature, () => {
       this.requireActive(botId);
       const attachment: BotAttachment = {
         id: randomUUID(), botId, title: text(fileName, '资料名称', 120), content, fileName: fileName as string,
-        createdAt: new Date().toISOString(), ...(document ? { document } : {}),
+        createdAt: new Date().toISOString(), ...(document ? { document } : {}), ...(groupId ? { groupId } : {}),
       };
       if (bytes) this.saveOriginal(attachment.id, bytes);
       this.store.put('bot-attachment', attachment.id, attachment);
@@ -209,15 +219,21 @@ export class LibraryService {
     });
   }
 
+  /** The assistant's own chat; files given in a group it hosts belong to that group. */
   attachments(botId: string): BotAttachment[] {
     this.bots.get(botId);
-    return this.store.listWhere<BotAttachment>('bot-attachment', { botId });
+    return this.store.listWhere<BotAttachment>('bot-attachment', { botId }).filter(attachment => !attachment.groupId);
   }
 
-  private attachment(botId: string, id: string): BotAttachment {
+  groupAttachments(groupId: string): BotAttachment[] {
+    return this.store.listWhere<BotAttachment>('bot-attachment', { groupId });
+  }
+
+  /** A chat's attachment is not a group's, and one group's is not another's. */
+  private attachment(botId: string, id: string, groupId?: string): BotAttachment {
     this.bots.get(botId);
     const record = this.store.get<BotAttachment>('bot-attachment', id);
-    if (!record || record.botId !== botId) throw new AppError(ATTACHMENT_MISSING, 404);
+    if (!record || record.botId !== botId || record.groupId !== groupId) throw new AppError(ATTACHMENT_MISSING, 404);
     return record;
   }
 
@@ -271,9 +287,9 @@ export class LibraryService {
     });
   }
 
-  discard(botId: string, id: string) {
+  discard(botId: string, id: string, groupId?: string) {
     const attachment = this.store.transaction(() => {
-      const record = this.attachment(botId, id);
+      const record = this.attachment(botId, id, groupId);
       this.store.remove('bot-attachment', id);
       this.store.remove('bot-library-rev', `${id}:1`);
       return record;
@@ -289,7 +305,7 @@ export class LibraryService {
    */
   sweepAttachments(now = Date.now()) {
     for (const attachment of this.store.list<BotAttachment>('bot-attachment')) {
-      if (now - Date.parse(attachment.createdAt) > ATTACHMENT_TTL_MS) this.discard(attachment.botId, attachment.id);
+      if (now - Date.parse(attachment.createdAt) > ATTACHMENT_TTL_MS) this.discard(attachment.botId, attachment.id, attachment.groupId);
     }
     if (!this.filesDir || !existsSync(this.filesDir)) return;
     for (const id of readdirSync(this.filesDir)) {
