@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
+import { ApiError } from '../web/src/api';
 import {
-  editGroupDraft, groupMessage, groupSendAttempt, pickGroupMember, restoreGroupDraft,
+  editGroupDraft, groupMessage, groupSendAttempt, pendingOutcomeUnknown, pickGroupMember, restoreGroupDraft,
 } from '../web/src/group-composer';
 
 const milo = { botId: 'milo', name: 'Milo' };
@@ -73,4 +74,12 @@ test.each(['Milo 2', 'Milo-助手'])('完整点名 %s 不会被内部短名字�
 test('成员变化让当前草稿失效时，仍可核对原冻结请求', () => {
   const old = { content: '@Milo 旧任务', mentions: ['milo'], quoteMessageId: 'quote-1', requestId: 'original' };
   expect(groupSendAttempt(undefined, JSON.stringify(old), 'different')).toEqual({ payload: old, current: false });
+});
+
+test('重放的冻结请求被服务器明确拒绝后不再保留，之后的新消息不会一直重放它', () => {
+  // store.once records only admitted requests, so any 4xx answer means nothing was stored under this request ID.
+  expect(pendingOutcomeUnknown(new ApiError('引用的消息已撤回', 409))).toBe(false);
+  expect(pendingOutcomeUnknown(new ApiError('只能 @ 本群的成员', 403))).toBe(false);
+  expect(pendingOutcomeUnknown(new TypeError('Failed to fetch'))).toBe(true);
+  expect(pendingOutcomeUnknown(new ApiError('请求失败，请重试', 502))).toBe(true);
 });

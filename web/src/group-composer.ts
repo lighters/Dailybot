@@ -1,4 +1,5 @@
 import type { ChatMessage } from '../../src/contracts/domain';
+import { ApiError } from './api';
 
 type Member = { botId: string; name: string };
 type Mention = Member & { start: number; end: number };
@@ -125,4 +126,13 @@ export function groupSendAttempt(message: GroupMessage | undefined, saved: strin
   const current = Boolean(message && payload.content === message.content && payload.quoteMessageId === message.quoteMessageId
     && JSON.stringify(payload.mentions) === JSON.stringify(message.mentions));
   return { payload, current };
+}
+
+/**
+ * Whether a failed send may still have been admitted, so its frozen request must be kept for the next retry.
+ * store.once stores only admitted requests and answers a replay before any check, so a 4xx means nothing was stored
+ * (or, for a fingerprint conflict, that the ID is already spent); replaying it again could only fail the same way.
+ */
+export function pendingOutcomeUnknown(error: unknown): boolean {
+  return !(error instanceof ApiError && error.status >= 400 && error.status < 500);
 }
