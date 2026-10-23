@@ -2,6 +2,7 @@ import http from 'node:http';
 import https from 'node:https';
 import dns from 'node:dns';
 import net from 'node:net';
+import tls from 'node:tls';
 
 function parseIPv4(ip: string): [number, number, number, number] | null {
   const parts = ip.split('.');
@@ -156,6 +157,79 @@ export interface FetchPageOptions {
   lookup?: typeof dns.lookup;
   allowedPorts?: number[];
   allowedAddresses?: string[];
+  /** The system proxy (`http://127.0.0.1:port`), used only for names that DNS answered with fake IPs. */
+  proxy?: string;
+}
+
+// Surge and Clash in fake-IP mode answer every name from 198.18.0.0/15 and resolve the real address themselves, so a
+// name that resolves only there can be read through that proxy, never by connecting to the fake address.
+function isFakeIp(address: string): boolean {
+  const v4 = parseIPv4(address);
+  return v4 !== null && v4[0] === 198 && (v4[1] === 18 || v4[1] === 19);
+}
+
+// Names that only exist on the local network. Through the proxy their real address is never seen here, so they are
+// refused by name; on the direct route this repeats what the address check would find.
+const LOCAL_SUFFIX = /(?:^|\.)(?:localhost|local|lan|home\.arpa|internal)$/iu;
+function isLocalName(hostname: string): boolean {
+  return !hostname.includes('.') || LOCAL_SUFFIX.test(hostname);
+}
+
+const LOOPBACK_HOSTS = ['127.0.0.1', 'localhost', '[::1]'];
+/** Only a proxy on this computer is trusted with the tunnel: it is the one that handed out the fake addresses. */
+function loopbackProxy(proxy: string | undefined): URL | undefined {
+  if (!proxy) return undefined;
+  try {
+    const url = new URL(proxy);
+    return url.protocol === 'http:' && LOOPBACK_HOSTS.includes(url.hostname) ? url : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function resolveAll(lookup: typeof dns.lookup, hostname: string): Promise<dns.LookupAddress[]> {
+  return new Promise((resolve, reject) => {
+    lookup(hostname, { all: true }, (err, addresses) => {
+      if (err) reject(err);
+      else resolve(Array.isArray(addresses) ? addresses : [{ address: String(addresses), family: 4 }]);
+    });
+  });
+}
+
+/**
+ * An agent whose only connection is the tunnel. A request's own `createConnection` is ignored once Node supplies an
+ * agent (it does even for `agent: false`), so the tunnel has to come from the agent.
+ */
+function tunnelAgent(target: URL, tunnel: net.Socket): http.Agent {
+  const secure = target.protocol === 'https:';
+  const agent = secure ? new https.Agent({ keepAlive: false }) : new http.Agent({ keepAlive: false });
+  const connection = (): net.Socket => (secure ? tls.connect({ socket: tunnel, servername: target.hostname }) : tunnel);
+  return Object.assign(agent, { createConnection: connection });
+}
+
+/** An HTTP CONNECT tunnel to host:port through the proxy; the proxy resolves and reaches the real address. */
+function openTunnel(proxy: URL, host: string, port: number, signal?: AbortSignal): Promise<net.Socket> {
+  return new Promise((resolve, reject) => {
+    const req = http.request({
+      host: proxy.hostname.replace(/^\[|\]$/gu, ''),
+      port: Number(proxy.port) || 80,
+      method: 'CONNECT',
+      path: `${host}:${port}`,
+      headers: { Host: `${host}:${port}` },
+      agent: false,
+      signal,
+    });
+    req.once('connect', (res, socket) => {
+      if (res.statusCode === 200) {
+        resolve(socket);
+        return;
+      }
+      socket.destroy();
+      reject(new Error(`代理没有建立连接: ${res.statusCode ?? 0}`));
+    });
+    req.once('error', reject);
+    req.end();
+  });
 }
 
 export interface PublicPage {
@@ -215,6 +289,7 @@ export async function fetchPublicPage(
   const signal = options.signal;
   const allowedPorts = options.allowedPorts ?? [];
   const allowedAddresses = options.allowedAddresses ?? [];
+  const proxy = loopbackProxy(options.proxy);
 
   let currentUrl = url;
   let redirectCount = 0;
@@ -236,6 +311,16 @@ export async function fetchPublicPage(
     const literalFamily = net.isIP(literal);
     if (literalFamily !== 0 && !isPublicAddress(literal, literalFamily === 6 ? 6 : 4) && !allowedAddresses.includes(literal)) {
       throw new Error(`禁止访问私有或保留网络地址: ${literal}`);
+    }
+    if (literalFamily === 0 && isLocalName(parsed.hostname)) {
+      throw new Error(`禁止访问本地网络名称: ${parsed.hostname}`);
+    }
+    let tunnel: net.Socket | undefined;
+    if (literalFamily === 0 && proxy) {
+      const addresses = await resolveAll(lookupFn, parsed.hostname);
+      if (addresses.length > 0 && addresses.every(entry => isFakeIp(entry.address))) {
+        tunnel = await openTunnel(proxy, parsed.hostname, port, signal);
+      }
     }
 
     const safeLookup = (
@@ -279,8 +364,7 @@ export async function fetchPublicPage(
         parsed,
         {
           method: 'GET',
-          lookup: safeLookup,
-          agent: false,
+          ...(tunnel ? { agent: tunnelAgent(parsed, tunnel) } : { lookup: safeLookup, agent: false }),
           signal,
           headers: {
             'User-Agent': 'Dailybot/1.0 (+https://github.com/lighters/Dailybot)',
