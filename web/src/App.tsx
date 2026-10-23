@@ -936,6 +936,9 @@ export function App() {
         key={selectedGroup.group.groupId}
         listing={selectedGroup}
         tick={groupTick}
+        computerLocal={computerLocal}
+        onDecideCommand={decideCommand}
+        onStopCommand={stopCommand}
         onChanged={() => void refreshActivity()}
         onError={showGroupError}
         strip={(

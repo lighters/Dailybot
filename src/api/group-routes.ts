@@ -68,6 +68,8 @@ export function registerGroupRoutes(
       tasks: parents.map(present.chatTask),
       delegatedTasks: members.map(present.chatTask),
       proposals,
+      // A member's command waiting for approval is decided here: no other chat shows a group's tasks.
+      commands: app.computer.commands.listForTasks([...parents, ...members].map(task => task.taskId)),
       hasMore,
     };
   });

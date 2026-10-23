@@ -14,6 +14,9 @@ import { ACCEPTED_FILES, readLibraryFile } from './library-import';
 import { MessageActions, ComposerQuote, RecallDialog } from './MessageActions';
 import { MessageContent } from './MessageContent';
 import { ProposalCard } from './ProposalCard';
+import { CommandCard } from './CommandCard';
+import type { CommandRun } from '../../src/computer/commands.js';
+import type { CommandDecision } from '../../src/computer/capability.js';
 import { newRequestId } from './request-id';
 import { friendlyTaskError, type PresentedTask } from './task-outcome';
 
@@ -29,6 +32,8 @@ export type GroupChatPayload = GroupListing & {
   tasks: TaskRecord[];
   delegatedTasks: TaskRecord[];
   proposals: ActionProposal[];
+  /** Local commands of the message and its members (approval cards). */
+  commands: CommandRun[];
   hasMore: boolean;
 };
 
@@ -42,6 +47,10 @@ type GroupConversationProps = {
   banner?: ReactNode;
   /** The simulation strip, at the top of the composer like in an assistant's chat. */
   strip?: ReactNode;
+  /** Whether this page is served to the host Mac, the only place commands can be approved or stopped. */
+  computerLocal?: boolean;
+  onDecideCommand?: (id: string, decision: CommandDecision) => Promise<void>;
+  onStopCommand?: (id: string) => Promise<void>;
 };
 
 const time = (iso: string) => new Date(iso).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Shanghai' });
@@ -147,7 +156,8 @@ export function groupReferenceNote(prior: TaskRecord['priorDelegations']): strin
 }
 
 /** A group's conversation (群聊方向 A): you, the host and the @-mentioned members, each reply under its own name. */
-export function GroupConversation({ listing, tick, onChanged, onError, banner, strip }: GroupConversationProps) {
+export function GroupConversation(props: GroupConversationProps) {
+  const { listing, tick, onChanged, onError, banner, strip, computerLocal, onDecideCommand, onStopCommand } = props;
   const groupId = listing.group.groupId;
   const draftKey = `dailybot.draft.group:${groupId}`;
   const [chat, setChat] = useState<GroupChatPayload>();
@@ -197,7 +207,7 @@ export function GroupConversation({ listing, tick, onChanged, onError, banner, s
     field.style.height = `${COMPOSER_MIN_HEIGHT}px`;
     field.style.height = `${Math.min(COMPOSER_MAX_HEIGHT, Math.max(COMPOSER_MIN_HEIGHT, field.scrollHeight))}px`;
   }, [draft]);
-  const view = chat ?? { ...listing, messages: [], tasks: [], delegatedTasks: [], proposals: [], hasMore: false };
+  const view = chat ?? { ...listing, messages: [], tasks: [], delegatedTasks: [], proposals: [], commands: [], hasMore: false };
   const { host, members, group } = view;
   const everyone = [...members, host];
   const open = group.status === 'active';
@@ -420,6 +430,18 @@ export function GroupConversation({ listing, tick, onChanged, onError, banner, s
                 )}
                 {files.length > 0 && !message.recalledAt && <p className="group-order">附件：{files.join('、')}</p>}
                 {order.length > 1 && !message.recalledAt && <p className="group-order">按你点名的顺序：{order.join(' → ')}</p>}
+                {record && (view.commands ?? [])
+                  .filter(command => command.taskId === record.taskId || children.some(child => child.taskId === command.taskId))
+                  .map(command => (
+                    <CommandCard
+                      key={command.id}
+                      command={command}
+                      botName={recordOf(command.taskId)?.botSnapshot.name ?? host.name}
+                      local={Boolean(computerLocal)}
+                      onDecide={async (id, decision) => { await onDecideCommand?.(id, decision); await load(); }}
+                      onStop={async id => { await onStopCommand?.(id); await load(); }}
+                    />
+                  ))}
                 {record && (
                   <Progress
                     parent={record}
