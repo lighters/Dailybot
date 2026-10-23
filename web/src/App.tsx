@@ -7,7 +7,8 @@ import {
 } from '../../src/contracts/domain';
 import type { TaskStep } from '../../src/contracts/events.js';
 import { api, ApiError, readFreeModelOffer } from './api';
-import { PENDING_SEND_MAX_AGE_MS, readPendingSend, type ChatRequest } from './chat-send';
+import { draftAlreadySent, readPendingSend, type ChatRequest } from './chat-send';
+import { pendingFresh } from './pending-send';
 import { BotCreate } from './BotCreate';
 import { BotProfile } from './BotProfile';
 import type { RailAction } from './bot-list';
@@ -694,13 +695,17 @@ export function App() {
     // A stored send whose answer was lost is settled first by asking whether it got in, never by sending it again:
     // sending would admit a message the user may have given up on. Its files were used up if it got in, so it cannot
     // be rebuilt from today's chips either.
-    const fresh = saved?.savedAt !== undefined && Date.now() - saved.savedAt < PENDING_SEND_MAX_AGE_MS;
+    const fresh = pendingFresh(saved?.savedAt, Date.now());
+    const draft: Omit<ChatRequest, 'requestId'> = {
+      content, ...(selectedNoteIds ? { noteIds: selectedNoteIds } : {}), ...(attachmentIds.length ? { attachmentIds } : {}),
+      ...(revision ? { revisionOf: revision.id } : {}), ...(quote ? { quoteMessageId: quote.id } : {}),
+    };
     if (saved?.body && fresh && saved.fingerprint !== fingerprint) {
       try {
         await api<TaskRecord>(`/api/bots/${id}/messages/requests/${encodeURIComponent(saved.id)}`);
         localStorage.removeItem(key);
         messageRequest.current = { fingerprint: '', id: newRequestId() };
-        const same = saved.body.content === content;
+        const same = draftAlreadySent(saved.body, draft);
         if (same && selectedRef.current === id) {
           localStorage.removeItem(`dailybot.draft.${id}`);
           setDraft(''); setSelectedNoteIds(undefined); setChooserOpen(false); setAttachments([]); setRevision(undefined);
@@ -720,14 +725,9 @@ export function App() {
         localStorage.removeItem(key);
       }
     }
-    if (saved?.fingerprint === fingerprint) messageRequest.current = { fingerprint, id: saved.id };
+    if (fresh && saved?.fingerprint === fingerprint) messageRequest.current = { fingerprint, id: saved.id };
     if (messageRequest.current.fingerprint !== fingerprint) messageRequest.current = { fingerprint, id: newRequestId() };
-    const body: ChatRequest = {
-      content, requestId: messageRequest.current.id, ...(selectedNoteIds ? { noteIds: selectedNoteIds } : {}),
-      ...(attachmentIds.length ? { attachmentIds } : {}),
-      ...(revision ? { revisionOf: revision.id } : {}),
-      ...(quote ? { quoteMessageId: quote.id } : {}),
-    };
+    const body: ChatRequest = { ...draft, requestId: messageRequest.current.id };
     localStorage.setItem(key, JSON.stringify({ ...messageRequest.current, body, savedAt: Date.now() }));
     try {
       const result = await api<TaskRecord>(`/api/bots/${id}/messages`, body);
