@@ -3,12 +3,13 @@ import { shanghaiDayWindow } from '../budget-settings.js';
 import { FREE_PROVIDER_ID } from '../free-model.js';
 import type { FallbackReason } from './failures.js';
 import { HEALTH_WINDOW_MS, type HealthSnapshot } from './policy.js';
+import type { FreeErrorType } from '../../contracts/free-errors.js';
 
 const MODEL_HEALTH_KIND = 'model-health';
 const PROVIDER_HEALTH_KIND = 'provider-health';
 const MODEL_SERVED_KIND = 'model-served';
 const NEEDS_REAUTH = 'needs_reauth';
-const USER_QUOTA_ERROR = 'user_quota_exhausted';
+const USER_QUOTA_ERROR: FreeErrorType = 'user_quota_exhausted';
 
 interface ModelHealthRecord {
   providerId: string;
@@ -17,7 +18,7 @@ interface ModelHealthRecord {
   reason: FallbackReason;
   consecutiveFailures: number;
   /** The free-model gateway's error type, kept so a skipped request can still say why. */
-  freeError?: string;
+  freeError?: FreeErrorType;
 }
 
 interface ModelServedRecord {
@@ -34,7 +35,7 @@ interface ProviderHealthRecord {
 export class ModelHealth {
   constructor(private readonly store: ProductStore) {}
 
-  recordFailure(providerId: string, modelId: string, reason: FallbackReason, now: Date, freeError?: string): void {
+  recordFailure(providerId: string, modelId: string, reason: FallbackReason, now: Date, freeError?: FreeErrorType): void {
     this.store.transaction(() => {
       const id = `${providerId}/${modelId}`;
       const previous = this.store.get<ModelHealthRecord>(MODEL_HEALTH_KIND, id);
@@ -79,7 +80,7 @@ export class ModelHealth {
   }
 
   /** The free gateway's refusal that still holds at `now`, if any. */
-  activeFreeQuotaError(providerId: string, modelId: string, now: Date): string | undefined {
+  activeFreeQuotaError(providerId: string, modelId: string, now: Date): FreeErrorType | undefined {
     if (providerId !== FREE_PROVIDER_ID) return undefined;
     const record = this.store.get<ModelHealthRecord>(MODEL_HEALTH_KIND, `${providerId}/${modelId}`);
     if (record?.reason !== 'free_quota') return undefined;

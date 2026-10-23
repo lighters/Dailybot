@@ -19,6 +19,7 @@ import { readContextSettings, updateContextSettings } from '../bots/summary.js';
 import type { RequestBudget } from '../runtime/budget.js';
 import { ModelHealth } from './routing/health.js';
 import { ModelRouter } from './routing/router.js';
+import type { FreeErrorType } from '../contracts/free-errors.js';
 
 // The free provider has its own redeem/disconnect flow, so the generic connection endpoints never touch it.
 const RESERVED_PROVIDERS: ReadonlySet<string> = new Set(['faux', 'dailybot', FREE_PROVIDER_ID]);
@@ -37,7 +38,7 @@ const FREE_USAGE_UNAVAILABLE = '暂时无法读取免费额度';
 const FREE_NOT_CONNECTED = '尚未连接免费模型';
 const FREE_DEVICE_FALLBACK = 'Dailybot';
 const DEVICE_NAME_MAX_LENGTH = 64;
-const DEVICE_AUTH_ERRORS: ReadonlySet<string> = new Set(['invalid_token', 'device_revoked']);
+const DEVICE_AUTH_ERRORS: ReadonlySet<FreeErrorType> = new Set(['invalid_token', 'device_revoked']);
 const NETWORK_CODES = /^(?:ECONNRESET|ECONNREFUSED|ENOTFOUND|ETIMEDOUT|EADDRINUSE|EACCES|UND_ERR_CONNECT_TIMEOUT)$/u;
 
 type AuthKind = 'oauth' | 'api_key';
