@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import {
-  editGroupDraft, groupMessage, groupSendAttempt, neverAdmitted, pickGroupMember, restoreGroupDraft,
+  editGroupDraft, groupMessage, groupSendAttempt, mentionOrder, neverAdmitted, pickGroupMember, restoreGroupDraft,
 } from '../web/src/group-composer';
 import { ATTACHMENT_MISSING } from '../src/contracts/library-context';
 import { GROUP_MENTION_OUTSIDE } from '../src/contracts/group-chat';
@@ -95,4 +95,17 @@ test('重放的群消息因附件已不在被拒时清掉待发送记录，其�
   expect(neverAdmitted(409, '群里还有消息在进行', true)).toBe(false);
   expect(neverAdmitted(409, '群里还有消息在进行', false)).toBe(true);
   expect(neverAdmitted(500, ATTACHMENT_MISSING, false)).toBe(false);
+});
+
+test('发送前按草稿里点名的先后列出成员，同一位只算一次，主持与失效的点名不算', () => {
+  const host = { botId: 'host', name: 'Daily' };
+  let draft = picked(long);
+  draft = editGroupDraft(draft, `${draft.content}和 @`);
+  draft = pickGroupMember(draft, milo, draft.content.length).draft;
+  draft = editGroupDraft(draft, `${draft.content}@`);
+  draft = pickGroupMember(draft, host, draft.content.length).draft;
+  expect(mentionOrder(draft, [long, milo], host.botId)).toEqual(['研究助手', 'Milo']);
+  const again = pickGroupMember(editGroupDraft(draft, `${draft.content}@`), long, draft.content.length + 1).draft;
+  expect(mentionOrder(again, [long, milo], host.botId)).toEqual(['研究助手', 'Milo']);
+  expect(mentionOrder(draft, [long], host.botId)).toEqual(['研究助手']);
 });

@@ -5,7 +5,7 @@ import { composing } from '../../src/contracts/shortcuts';
 import { api, ApiError } from './api';
 import { AttachmentChips } from './AttachmentChips';
 import {
-  editGroupDraft, groupMessage, groupSendAttempt, neverAdmitted, pickGroupMember, restoreGroupDraft, type GroupDraft,
+  editGroupDraft, groupMessage, groupSendAttempt, mentionOrder, neverAdmitted, pickGroupMember, restoreGroupDraft, type GroupDraft,
 } from './group-composer';
 import { Avatar } from './ChatMessages';
 import { dayKey, dayLabel, isNearBottom } from './chat-timeline';
@@ -206,6 +206,7 @@ export function GroupConversation({ listing, tick, onChanged, onError, banner, s
     ? [...view.delegatedTasks.filter(child => child.parentTaskId === current.taskId && active(child)).map(child => child.botSnapshot.name)]
     : [];
   const options = picker ? everyone.filter(bot => bot.name.startsWith(picker.query)) : [];
+  const nextOrder = mentionOrder(composer, members, host.botId);
   const recordOf = (taskId?: string) => taskId
     ? view.tasks.find(task => task.taskId === taskId) ?? view.delegatedTasks.find(task => task.taskId === taskId)
     : undefined;
@@ -523,6 +524,7 @@ export function GroupConversation({ listing, tick, onChanged, onError, banner, s
               }}
             />
             {adding && <p className="composer-hint" role="status">正在添加文件…</p>}
+            {nextOrder.length > 1 && <p className="composer-hint group-next" role="status">发出后按这个顺序回复：{nextOrder.join(' → ')}</p>}
             <AttachmentChips attachments={attachments} busy={adding || sending} onDiscard={id => void removeFile(id)}/>
             {attachments.length > 0 && (
               <p className="library-context-line">这些文件只随下一条消息发给主持和被 @ 的成员，不存进资料。</p>

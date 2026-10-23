@@ -142,3 +142,13 @@ export function neverAdmitted(status: number, message: string, replayed: boolean
   if (status === 400 && message === ATTACHMENT_MISSING) return true;
   return !replayed && status >= 400 && status < 500;
 }
+
+/** Who will reply, in the order the draft names them: what the message would freeze, shown before it is sent. */
+export function mentionOrder(draft: GroupDraft, members: readonly Member[], hostId: string): string[] {
+  const names: string[] = [];
+  for (const entry of [...draft.mentions].sort((a, b) => a.start - b.start)) {
+    const member = members.find(bot => bot.botId === entry.botId && bot.botId !== hostId);
+    if (member && !names.includes(member.name)) names.push(member.name);
+  }
+  return names;
+}
