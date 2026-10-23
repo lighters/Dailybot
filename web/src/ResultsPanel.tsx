@@ -38,7 +38,8 @@ export function ResultsPanel({
 }: ResultsPanelProps) {
   const needle = query.trim().toLocaleLowerCase();
   const matches = (d: DeliverableListing) =>
-    d.title.toLocaleLowerCase().includes(needle) || d.botName.toLocaleLowerCase().includes(needle);
+    d.title.toLocaleLowerCase().includes(needle) || d.botName.toLocaleLowerCase().includes(needle)
+    || (d.groupName ?? '').toLocaleLowerCase().includes(needle);
   const shown = deliverables.filter(d => !d.excluded && (!needle || matches(d)));
   const saved = shown.filter(d => d.excluded === false);
   const candidates = shown.filter(d => d.excluded === undefined);
@@ -61,7 +62,7 @@ export function ResultsPanel({
       <input
         className="results-search"
         type="search"
-        placeholder="按名称或助手搜索"
+        placeholder="按名称、助手或群聊搜索"
         aria-label="搜索成果"
         value={query}
         onChange={e => onQuery(e.target.value)}

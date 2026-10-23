@@ -112,3 +112,12 @@ test('主持不需要收尾时的空标记不能存为成果；群里存下的�
   expect(toLibrary.statusCode).toBe(409);
   expect(toLibrary.json().error).toContain('群聊里的成果');
 });
+
+test('按群名能搜到在这个群里存下的成果', async () => {
+  const { meeting, group } = await open();
+  const parent = await say(group.groupId, 'm-1', [meeting.botId]);
+  await save(app.tasks.children(parent.taskId)[0].taskId);
+  const found = (await server.inject(`/api/deliverables?q=${encodeURIComponent('周会')}`)).json().deliverables;
+  expect(found.map((d: { groupName?: string }) => d.groupName)).toEqual(['周会群']);
+  expect((await server.inject(`/api/deliverables?q=${encodeURIComponent('不存在的群')}`)).json().deliverables).toEqual([]);
+});

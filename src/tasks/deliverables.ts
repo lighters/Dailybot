@@ -58,17 +58,19 @@ export class DeliverableService {
     return this.store.listWhere<Deliverable>('deliverable', { botId });
   }
 
-  /** Newest first; the query matches the title or the name of the Bot it belongs to (`botNames`). */
+  /** Newest first; the query matches the title, the name of the Bot it belongs to, or the group it was said in. */
   list(
     query = '', botNames: ReadonlyMap<string, string> = new Map(), filters: DeliverableFilters = {},
     visible: (deliverable: Deliverable) => boolean = () => true,
+    groupNames: ReadonlyMap<string, string> = new Map(),
   ): Deliverable[] {
     const from = dayBoundary(filters.from);
     const to = dayBoundary(filters.to);
     if (from !== undefined && to !== undefined && from > to) throw new AppError('开始日期不能晚于结束日期', 400);
     const needle = query.trim().toLocaleLowerCase();
-    const matches = (d: Deliverable) =>
-      d.title.toLocaleLowerCase().includes(needle) || (botNames.get(d.botId) ?? '').toLocaleLowerCase().includes(needle);
+    const named = (name: string | undefined) => (name ?? '').toLocaleLowerCase().includes(needle);
+    const matches = (d: Deliverable) => d.title.toLocaleLowerCase().includes(needle) || named(botNames.get(d.botId))
+      || (d.groupId !== undefined && named(groupNames.get(d.groupId)));
     const candidates = filters.botId
       ? this.store.listWhere<Deliverable>('deliverable', { botId: filters.botId })
       : this.store.list<Deliverable>('deliverable');

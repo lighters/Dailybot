@@ -673,8 +673,8 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
     } },
   }, async request => {
     const names = new Map(app.bots.list().map(bot => [bot.botId, bot.name]));
-    const deliverables = app.deliverables.list(request.query.q, names, request.query, visibleDeliverable());
     const groupNames = new Map(app.groups.list().map(group => [group.groupId, group.name]));
+    const deliverables = app.deliverables.list(request.query.q, names, request.query, visibleDeliverable(), groupNames);
     return { deliverables: deliverables.map(d => ({
       ...d, botName: names.get(d.botId) ?? '已删除的助手',
       ...(d.groupId ? { groupName: groupNames.get(d.groupId) ?? '群聊' } : {}),
