@@ -48,6 +48,8 @@ import type { GroupListing } from '../../src/contracts/group-chat';
 import { GroupConversation } from './GroupConversation';
 import { GroupDetails } from './GroupDetails';
 import { GroupDialog } from './GroupDialog';
+import { PendingPanel } from './PendingPanel';
+import type { PendingItem } from '../../src/tasks/pending';
 
 // Opened on demand, so they and the sections and panels they bring are not in the first download.
 const SettingsDialog = lazy(() => import('./SettingsDialog').then(module => ({ default: module.SettingsDialog })));
@@ -88,6 +90,7 @@ export function App() {
   const [archiveError, setArchiveError] = useState('');
   // The side panel beside the chat shows one section at a time; undefined while closed.
   const [panel, setPanel] = useState<PanelSection>();
+  const [pending, setPending] = useState<PendingItem[]>([]);
   const [mobileNav, setMobileNav] = useState(false);
   const [delegationOpen, setDelegationOpen] = useState(false);
   const [startersOpen, setStartersOpen] = useState(false);
@@ -203,8 +206,11 @@ export function App() {
   }, []);
   const refreshActivity = useCallback(async () => {
     try {
-      const [next, listed] = await Promise.all([api<BotList>('/api/bots'), api<{ groups: GroupListing[] }>('/api/groups')]);
+      const [next, listed, waiting] = await Promise.all([
+        api<BotList>('/api/bots'), api<{ groups: GroupListing[] }>('/api/groups'), api<{ items: PendingItem[] }>('/api/pending'),
+      ]);
       setBots(next.bots); setActivity(next.activity ?? {}); setUnseen(next.unseen ?? {}); setGroups(listed.groups);
+      setPending(waiting.items);
     } catch (e) {
       setError((e as Error).message);
     }
@@ -212,12 +218,14 @@ export function App() {
   // withContext: also re-read the assistant's library, results, capabilities and attachments.
   const refresh = useCallback(async (initial = false, withContext = true) => {
     try {
-      const [next, status, listed] = await Promise.all([
+      const [next, status, listed, waiting] = await Promise.all([
         api<BotList>('/api/bots'),
         api<{ modelRequests: number; mode: string; lastLiveOutcome?: LiveOutcome }>('/api/status'),
         api<{ groups: GroupListing[] }>('/api/groups'),
+        api<{ items: PendingItem[] }>('/api/pending'),
       ]);
       setBots(next.bots); setActivity(next.activity ?? {}); setUnseen(next.unseen ?? {}); setGroups(listed.groups);
+      setPending(waiting.items);
       setMode(status.mode); setLiveOutcome(status.lastLiveOutcome);
       setError(previous => isConnectionError(previous) ? '' : previous);
       let id = selectedRef.current;
@@ -325,7 +333,7 @@ export function App() {
             (groupOpen && (e.type === 'task.updated' || e.type === 'proposal.updated'))
           ) {
             shouldRefresh = true;
-          } else if (e.type === 'task.updated' || e.type === 'notification.updated') {
+          } else if (e.type === 'task.updated' || e.type === 'notification.updated' || e.type === 'proposal.updated') {
             // Another Bot's task or plan result only changes its sidebar status, so refetch just the Bot list.
             shouldRefreshActivity = true;
           }
@@ -646,6 +654,15 @@ export function App() {
   }
   // Opening a result from the panel switches Bot first; the message is scrolled to once that chat is on screen.
   // A result or a plan run: both open the reply in its chat.
+  // A card opens in its chat, where it is decided; a group's card opens in its group.
+  function openPendingCard(item: PendingItem) {
+    if (item.groupId) {
+      setPanel(undefined);
+      switchBot(`${GROUP_PREFIX}${item.groupId}`);
+      return;
+    }
+    openResult(item);
+  }
   function openResult(deliverable: { botId: string; taskId: string }) {
     setPanel(undefined);
     setPendingOpen({ botId: deliverable.botId, taskId: deliverable.taskId });
@@ -915,6 +932,9 @@ export function App() {
       resultsOpen={panel === 'results'}
       unreadResults={unseenTotal}
       onOpenResults={() => { setMobileNav(false); togglePanel('results'); }}
+      pendingOpen={panel === 'pending'}
+      pendingCount={pending.length}
+      onOpenPending={() => { setMobileNav(false); togglePanel('pending'); }}
       onBotAction={botAction}
       expanded={railExpanded}
       onToggleExpanded={() => setRailExpanded(!railExpanded)}
@@ -1168,7 +1188,9 @@ export function App() {
             onArchive={() => void changeGroup(() => api(`/api/groups/${selectedGroup.group.groupId}/archive`, {}))}
             onOpenTask={openGroupTask}
           />
-        ) : null) : panel === 'results' ? (
+        ) : null) : panel === 'pending' ? (
+          <PendingPanel items={pending} bots={bots} groups={groups} onOpen={openPendingCard} />
+        ) : panel === 'results' ? (
           <>
           <InboxPanel items={inbox} upcoming={upcoming} bots={bots} onOpen={openResult} />
           <ResultsPanel

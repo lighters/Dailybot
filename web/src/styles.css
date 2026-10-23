@@ -1067,6 +1067,12 @@ details.task-steps-timeline[open]>.task-steps-summary{margin-bottom:4px}
 .rail-unread{position:absolute;right:8px;top:8px;width:7px;height:7px;border-radius:50%}
 .rail-unread{background:var(--accent-strong);border:1px solid var(--surface)}
 .sidebar.expanded .rail-unread{position:static;margin-left:auto}
+/* 待处理 (R4-07): how many cards wait on the user, on the rail entry that lists them. */
+.rail-count{position:absolute;right:4px;top:4px;min-width:16px;height:16px;padding:0 4px;border-radius:var(--radius-pill);
+  background:var(--accent-strong);color:var(--on-ink);font-size:var(--font-caption);line-height:16px;font-weight:600;text-align:center}
+.sidebar.expanded .rail-count{position:static;margin-left:auto}
+.pending-intro{margin:0 0 12px;color:var(--text-2);font-size:var(--font-footnote)}
+.pending-group h3{margin:12px 0 0;font-size:var(--font-footnote);color:var(--text-2);font-weight:600}
 .library-context-adjust{
   margin-left:8px;
   padding:0;
@@ -1174,6 +1180,7 @@ details.task-steps-timeline[open]>.task-steps-summary{margin-bottom:4px}
   .sidebar.open .rail-button:not(.rail-toggle){width:auto;height:44px;border-radius:12px;display:flex;align-items:center;gap:12px;
     padding:0 12px;font-size:14px}
   .sidebar.open .rail-unread{position:static;margin-left:auto}
+  .sidebar.open .rail-count{position:static;margin-left:auto}
   .sidebar.open .rail-new-root{margin-left:0}
 }
 @media(prefers-reduced-motion:reduce){.sidebar{transition:none}}
