@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import type { ActionProposal, BotAttachment, BotDefinition, ChatMessage, TaskRecord } from '../../src/contracts/domain';
-import { CONFIRMED_CARD_SPEAKER, GROUP_MEMBER_MAX, type GroupListing } from '../../src/contracts/group-chat';
+import { CONFIRMED_CARD_SPEAKER, GROUP_MEMBER_MAX, GROUP_STATUS_PREFIX, type GroupListing } from '../../src/contracts/group-chat';
 import { composing } from '../../src/contracts/shortcuts';
 import type { Deliverable } from '../../src/contracts/deliverable';
 import { api, ApiError } from './api';
@@ -155,7 +155,9 @@ export function groupReferenceNote(prior: TaskRecord['priorDelegations']): strin
 
 /** A finished reply of a message that still stands; the server makes the same check. */
 function savable(record: TaskRecord, parent?: TaskRecord): boolean {
-  return record.status === 'succeeded' && Boolean(record.response?.trim()) && !record.messageRecalledAt && !parent?.messageRecalledAt;
+  const said = record.response?.trim() ?? '';
+  const status = record.origin === 'group' && said.startsWith(GROUP_STATUS_PREFIX);
+  return record.status === 'succeeded' && Boolean(said) && !status && !record.messageRecalledAt && !parent?.messageRecalledAt;
 }
 
 type ResultSaveProps = { saved: boolean; busy: boolean; onSave: (saved: boolean) => void };

@@ -99,12 +99,14 @@ test('单聊交办出去的子任务仍不能单独存为成果', async () => {
   expect((await save(child.taskId)).statusCode).toBe(409);
 });
 
-test('主持不需要收尾时的空标记不能存为成果；群里存下的成果不能存入成员的资料', async () => {
+test('主持不需要收尾时的空标记、Dailybot 写的执行结果行都不能存为成果；群里存下的成果不能存入成员的资料', async () => {
   const { meeting, group } = await open();
   const parent = await say(group.groupId, 'm-1', [meeting.botId]);
   const [member] = app.tasks.children(parent.taskId);
   const quiet = { ...app.tasks.get(parent.taskId), response: '【无需收尾】' };
   expect(() => app.deliverables.setSaved(quiet, true)).toThrow('仅能保存已完成的普通回复为成果');
+  const status = { ...app.tasks.get(parent.taskId), response: '群聊执行结果：会议助手：已完成。' };
+  expect(() => app.deliverables.setSaved(status, true)).toThrow('仅能保存已完成的普通回复为成果');
   await save(member.taskId);
   const toLibrary = await server.inject({
     method: 'POST', url: `/api/bots/${meeting.botId}/library/from-result`, payload: { taskId: member.taskId },

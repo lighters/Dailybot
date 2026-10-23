@@ -17,6 +17,8 @@ export const GROUP_TRANSCRIPT_TOTAL_MAX = 8000;
  * A leading marker never hides subsequent text or an incomplete handoff; the task keeps the reply for work records.
  */
 export const NO_CLOSING_MARK = '【无需收尾】';
+/** The line Dailybot writes for a host that said nothing after its members: a status, never a result. */
+export const GROUP_STATUS_PREFIX = '群聊执行结果：';
 /** How the group record names a message the user posted by confirming a card, so it never reads as their words. */
 export const CONFIRMED_CARD_SPEAKER = '你确认的交办';
 export const GROUP_MENTION_OUTSIDE = '只能 @ 本群的成员';

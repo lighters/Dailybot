@@ -1,5 +1,5 @@
 import { AppError, type TaskRecord } from '../contracts/domain.js';
-import { NO_CLOSING_MARK } from '../contracts/group-chat.js';
+import { GROUP_STATUS_PREFIX, NO_CLOSING_MARK } from '../contracts/group-chat.js';
 import {
   DELIVERABLE_LIST_LIMIT, GROUP_RESULT_NOT_REVISABLE, deliverableId, deliverableTitle, isDeliverable,
   type Deliverable, type DeliverableSelection,
@@ -96,7 +96,8 @@ export class DeliverableService {
     const response = task.response;
     // A member's reply in a group is its own message there; a chat's hand-off child only feeds the host's reply.
     const handOff = task.origin === 'delegation' && !task.groupId;
-    if (task.status !== 'succeeded' || !response?.trim() || response.trim() === NO_CLOSING_MARK || task.messageRecalledAt ||
+    if (task.status !== 'succeeded' || !response?.trim() || response.trim() === NO_CLOSING_MARK ||
+      (task.origin === 'group' && response.startsWith(GROUP_STATUS_PREFIX)) || task.messageRecalledAt ||
       task.routineResult || task.origin === 'summary' || handOff) {
       throw new AppError('仅能保存已完成的普通回复为成果', 409);
     }
