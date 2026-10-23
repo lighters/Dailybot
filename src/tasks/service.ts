@@ -13,6 +13,7 @@ import {
   type TaskStatus,
   type ModelSelection,
   isLiveTask,
+  taskDelegations,
   type BotSummary,
   type BotAttachment,
   type BotMemory,
@@ -367,11 +368,16 @@ export class TaskService {
   /** 重新发送 repeats one of this chat's own messages that stopped or failed; its inputs come with it, nothing else. */
   private resendable(botId: string, options: SendOptions): TaskRecord {
     const origin = this.store.get<TaskRecord>('task', text(options.resendOf, '要重新发送的消息', 160));
-    if (!origin || origin.botId !== botId || origin.groupId || origin.origin === 'summary') {
+    // Only the user's own chat messages: a plan run, a hand-off child or a reply carries context a chat task does not.
+    if (!origin || origin.botId !== botId || origin.groupId || origin.parentTaskId || (origin.origin ?? 'chat') !== 'chat') {
       throw new AppError('要重新发送的消息不存在', 404);
     }
     if (origin.messageRecalledAt) throw new AppError('这条消息已撤回，不能重新发送', 409);
     if (origin.status !== 'failed' && origin.status !== 'cancelled') throw new AppError('这条消息还没有结束，不能重新发送', 409);
+    // Running the request again would repeat what it already saved (a second Bot, plan or hand-off).
+    if (origin.createdBotId || origin.routineResult || taskDelegations(origin).length) {
+      throw new AppError('这条消息的操作已经保存，请用“重试回复”只补回复', 409);
+    }
     if (options.noteIds || options.attachmentIds?.length || options.quoteMessageId || options.revisionOf) {
       throw new AppError('重新发送沿用原消息的资料、附件和引用，不能另带');
     }

@@ -669,10 +669,12 @@ export function App() {
     if (sending || !current) return;
     setSending(true); setError('');
     following.current = true;
+    // A plan run's or hand-off's words go out as a new plain message: the host repeats only the user's own messages.
+    const own = (task.origin ?? 'chat') === 'chat' && !task.parentTaskId;
     try {
-      await api<TaskRecord>(`/api/bots/${task.botId}/messages`, {
-        content: task.prompt, requestId: `resend:${task.taskId}`, resendOf: task.taskId,
-      });
+      await api<TaskRecord>(`/api/bots/${task.botId}/messages`, own
+        ? { content: task.prompt, requestId: `resend:${task.taskId}`, resendOf: task.taskId }
+        : { content: task.prompt, requestId: newRequestId() });
       await refresh();
     } catch (e) { setError((e as Error).message); } finally { setSending(false); }
   }

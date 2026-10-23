@@ -65,3 +65,22 @@ test('重新发送只能针对这个助手没有完成的消息，也不能再�
   });
   expect(mixed.statusCode).toBe(400);
 });
+
+test('只有普通单聊消息能重新发送：计划运行、交办子任务、已保存操作的消息都拒绝', async () => {
+  const bot = await open();
+  const stoppedAs = async (fields: Partial<TaskRecord>, requestId: string) => {
+    const task = app.tasks.send(bot.botId, '整理', requestId);
+    await app.cancelTask(task.taskId);
+    app.tasks.patch(task.taskId, fields);
+    return server.inject({
+      method: 'POST', url: `/api/bots/${bot.botId}/messages`,
+      payload: { content: '整理', requestId: `r-${requestId}`, resendOf: task.taskId },
+    });
+  };
+  expect((await stoppedAs({ origin: 'routine' }, 'a')).statusCode).toBe(404);
+  expect((await stoppedAs({ origin: 'delegation', parentTaskId: 'p' }, 'b')).statusCode).toBe(404);
+  const created = await stoppedAs({ createdBotId: 'x' }, 'c');
+  expect(created.statusCode).toBe(409);
+  expect(created.json().error).toContain('重试回复');
+  expect((await stoppedAs({ delegations: [{ childTaskId: 'c1', botId: 'x', botName: 'X' }] }, 'd')).statusCode).toBe(409);
+});
