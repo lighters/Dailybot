@@ -130,3 +130,23 @@ test('群里的附件芯片只有“移除”，不提供“保存为资料”',
   expect(html).toContain('移除');
   expect(html).not.toContain('保存为资料');
 });
+
+test('主持提议“交给某某”，确认后发出的群消息仍带着原消息的附件', async () => {
+  const { research, group } = await open();
+  const file = await upload(`/api/groups/${group.groupId}/attachments`, { requestId: 'a', fileName: '周报.txt', content: CHECK });
+  const named = await server.inject({
+    method: 'POST', url: `/api/groups/${group.groupId}/messages`,
+    payload: { content: '让研究助手检查附件里的风险', requestId: 'm-1', attachmentIds: [file.json().id] },
+  });
+  await app.waitForTask(named.json().taskId, 15_000);
+  const host = app.bots.list().find(bot => bot.isMain)!;
+  const [card] = app.proposals.listForBot(host.botId).filter(p => p.taskId === named.json().taskId);
+  expect(card).toBeDefined();
+  const posted = app.tasks.get(app.proposals.confirm(card.proposalId, 'confirm-1').result!.taskId!);
+  await app.waitForTask(posted.taskId, 15_000);
+  const attached = (task: TaskRecord) => (task.libraryContext ?? []).filter(note => note.attachment).map(note => note.content);
+  expect(attached(posted)).toEqual([CHECK]);
+  const [member] = app.tasks.children(posted.taskId);
+  expect(member.botId).toBe(research.botId);
+  expect(attached(member)).toEqual([CHECK]);
+});
