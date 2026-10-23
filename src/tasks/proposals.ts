@@ -145,7 +145,7 @@ const USER_CAN_FREE: ReadonlySet<string> = new Set([MEMORY_FULL_MESSAGE, LIBRARY
 
 /** Posts a confirmed hand-off back into the group it was proposed in, as a message that @-mentions the members. */
 type GroupSender = (
-  groupId: string, input: { content: string; mentions: string[]; clientRequestId: string; cardId: string },
+  groupId: string, input: { content: string; mentions: string[]; clientRequestId: string; cardId: string; materialsOf: TaskRecord },
 ) => TaskRecord;
 const CARD_TOO_LONG = '交给这些助手的内容合起来太长，发不进群里，请分开交办';
 const MEMBER_LEFT = '有助手已不在群里，请重新交办';
@@ -336,6 +336,8 @@ export class ProposalService {
           mentions: targets.map(({ botId }) => botId),
           clientRequestId: `proposal-delegate:${proposal.proposalId}`,
           cardId: proposal.proposalId,
+          // The files of the message that made the card were used up by it; the confirmed message reads the same ones.
+          materialsOf: source,
         });
         const names = targets.map(({ botId }) => `「${bots.get(botId).name}」`).join('、');
         return this.settle(proposal, { summary: `已在群里交给${names}`, taskId: task.taskId });

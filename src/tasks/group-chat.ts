@@ -24,6 +24,8 @@ export interface GroupSendInput {
   quoteMessageId?: string;
   /** Files given in this group for this message (see LibraryService.attach). */
   attachmentIds?: string[];
+  /** The message whose material this one reads (a confirmed hand-off card posts for the message that made it). */
+  materialsOf?: TaskRecord;
   /** The hand-off card whose confirmation posts this message. */
   cardId?: string;
 }
@@ -174,6 +176,7 @@ export class GroupChatService {
     return this.tasks.send(group.hostBotId, typeof input.content === 'string' ? input.content : '', requestId, {
       ...(input.quoteMessageId ? { quoteMessageId: input.quoteMessageId } : {}),
       ...(input.attachmentIds?.length ? { attachmentIds: input.attachmentIds } : {}),
+      ...(input.materialsOf ? { materialsOf: input.materialsOf } : {}),
       group: {
         groupId,
         mentions,

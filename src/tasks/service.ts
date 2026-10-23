@@ -87,6 +87,11 @@ export interface SendOptions {
    * the card go with it (frozen as they were), the host's own notes do not.
    */
   filesOf?: TaskRecord;
+  /**
+   * A message posted for another one (a confirmed hand-off card in a group): it reads that message's frozen material,
+   * whose files were consumed when it was admitted, but not its quote.
+   */
+  materialsOf?: TaskRecord;
   /** 重新发送 of a message that did not finish: the same request again, with that message's own inputs. */
   resendOf?: string;
   /** 回复: the message this one is said to; its text is frozen into the task as `quote`. */
@@ -223,7 +228,7 @@ export class TaskService {
           revision?: number;
           fileName?: string;
         }>('bot-library', { botId });
-      const frozen = sourceTask && routineSource?.materials === 'snapshot' ? sourceTask : rerunOf;
+      const frozen = sourceTask && routineSource?.materials === 'snapshot' ? sourceTask : rerunOf ?? options.materialsOf;
       // An explicit choice narrows both what the model reads and what its tools can search.
       const searchable = noteIds ? selectContextNotes(allLibrary, noteIds) : allLibrary.slice(-LIBRARY_MAX_NOTES);
       const librarySnapshot = frozen ? structuredClone(frozen.librarySnapshot ?? []) : searchable.map(n => ({
