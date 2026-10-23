@@ -801,3 +801,11 @@ outputs/group-attach-20261023/*
 !outputs/group-attach-20261023/group-attach-chip-375.png
 !outputs/group-attach-20261023/group-attach-e2e.json
 !outputs/group-attach-20261023/ia-e2e.json
+
+!outputs/group-results-20261023/
+outputs/group-results-20261023/*
+!outputs/group-results-20261023/group-results-saved-1280.png
+!outputs/group-results-20261023/group-results-panel-1280.png
+!outputs/group-results-20261023/group-results-saved-375.png
+!outputs/group-results-20261023/group-results-saved-1920.png
+!outputs/group-results-20261023/group-results-e2e.json
