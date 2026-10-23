@@ -1,6 +1,7 @@
 import { Type } from '@earendil-works/pi-ai';
 import { defineTool, type ToolRegistration } from '@earendil-works/pi-durable';
 import type { WebCapability } from '../capabilities/web.js';
+import { PAGE_URL_CHARACTERS } from '../connectors/web-fetch.js';
 import { runIdFor, type RunScopeApi } from '../runtime/run-scope.js';
 
 export function createWebTools(options: {
@@ -16,7 +17,7 @@ export function createWebTools(options: {
     parameters: Type.Object({
       url: Type.String({
         minLength: 1,
-        maxLength: 2000,
+        maxLength: PAGE_URL_CHARACTERS,
         description: '公开网页的 HTTP 或 HTTPS 地址',
       }),
     }),

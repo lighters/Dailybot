@@ -5,7 +5,7 @@ import type { ProductStore } from '../storage/product-store.js';
 import type { TaskService } from '../tasks/service.js';
 import type { BotService } from '../bots/service.js';
 import type { BotCapabilityService } from '../bots/capabilities.js';
-import { cutPageText, fallbackAddress, fetchPublicPage, type PublicPage } from '../connectors/web-fetch.js';
+import { cutPageText, fallbackAddress, fetchPublicPage, PAGE_URL_CHARACTERS, type PublicPage } from '../connectors/web-fetch.js';
 import { modelProxy } from '../models/network.js';
 import type { SearchProvider } from '../connectors/search.js';
 import { AppError } from '../contracts/domain.js';
@@ -191,7 +191,7 @@ export class WebCapability implements WebCapabilityPort {
         return unavailable();
       }
       const url = (args as { url?: unknown }).url;
-      if (typeof url !== 'string' || !url || url.length > 2000) {
+      if (typeof url !== 'string' || !url || url.length > PAGE_URL_CHARACTERS) {
         this.store.db
           .prepare('UPDATE capability_calls SET status = ? WHERE id = ?')
           .run('failed', callId);

@@ -6,6 +6,7 @@ import {
   asString,
   clip,
   ConnectorError,
+  isRecord,
   type ConnectorProcessRuns,
   type ProcessOutput,
 } from '../../framework/contract.js';
@@ -50,7 +51,7 @@ function cliCode(code: number | undefined): boolean {
 function parse(stdout: string): Record<string, unknown> | undefined {
   try {
     const value: unknown = JSON.parse(stdout);
-    return value && typeof value === 'object' && !Array.isArray(value) ? asRecord(value) : undefined;
+    return isRecord(value) ? value : undefined;
   } catch {
     return undefined;
   }

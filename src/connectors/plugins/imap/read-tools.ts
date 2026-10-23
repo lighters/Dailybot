@@ -188,9 +188,11 @@ export const readMessage: ConnectorReadTool<typeof readParameters, { imap: Conne
       const section = parts.text.section;
       const [part] = fetched(await imap.command([`UID FETCH ${uid} (BODY.PEEK[${section}]<0.${BODY_FETCH_BYTES}>)`]));
       const raw = part ? sectionItem(part, `BODY[${section}]`) : undefined;
-      const text = decodeBody(Buffer.from(typeof raw === 'string' ? raw : '', 'latin1'), parts.text.encoding, parts.text.charset);
+      const fetchCut = parts.text.size > BODY_FETCH_BYTES;
+      const bytes = Buffer.from(typeof raw === 'string' ? raw : '', 'latin1');
+      const text = decodeBody(bytes, parts.text.encoding, parts.text.charset, fetchCut);
       [body, cut] = clip((parts.text.html ? htmlToText(text) : text).replace(/\r\n?/gu, '\n').trim());
-      cut ||= parts.text.size > BODY_FETCH_BYTES;
+      cut ||= fetchCut;
     }
     const cc = header(fields, 'cc');
     const message = {

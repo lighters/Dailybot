@@ -143,7 +143,7 @@ export function useFocusRescue(container: RefObject<HTMLElement | null>): void {
 }
 
 /** Parts of the page opened from a menu item, and the control that opened the menu: focus goes back to it on Escape. */
-export type EscapeReturn = { from: readonly RefObject<HTMLElement | null>[]; to: RefObject<HTMLElement | null> };
+type EscapeReturn = { from: readonly RefObject<HTMLElement | null>[]; to: RefObject<HTMLElement | null> };
 
 /**
  * Escape for the page itself, the last layer: it closes the panel, the phone drawer and what the composer's + opened.

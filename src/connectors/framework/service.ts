@@ -738,6 +738,7 @@ export class ConnectorService {
     const plugin = this.plugin(id);
     const wanted = [...new Set(resources)];
     const before = new Set(this.grant(botId, id));
+    const account = this.installed(id)?.account.login;
     if (wanted.length > MAX_GRANTED_RESOURCES) throw new AppError(`最多选择 ${MAX_GRANTED_RESOURCES} 个${plugin.manifest.resource.label}`);
     if (!wanted.every(resource => qualified(plugin, resource))) {
       const kinds = resourceKinds(plugin);
@@ -758,7 +759,9 @@ export class ConnectorService {
     // revoked while this save was checking would otherwise come back without ever being checked.
     const current = this.grant(botId, id);
     const unchecked = wanted.some(resource => before.has(resource) && !current.includes(resource));
-    if (unchecked || (expected && !sameSet(expected, current))) throw new AppError(STALE_GRANT, 409);
+    // A reconnect to another account during the check removed the grants; what was checked was the old account's.
+    const moved = this.installed(id)?.account.login !== account;
+    if (unchecked || moved || (expected && !sameSet(expected, current))) throw new AppError(STALE_GRANT, 409);
     // Any id this save saw in the host's own list or check takes that (current) name; others keep their saved one.
     // Ids are free text for some connectors (a WeCom group name), so a saved title is read only as an own property.
     const previous = this.grantView(botId, id).titles;

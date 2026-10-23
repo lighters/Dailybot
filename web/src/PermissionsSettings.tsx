@@ -13,7 +13,7 @@ const WEB_TITLE = '读取公开网页与联网搜索';
 const COMPUTER_TITLE = '在这台电脑上执行命令';
 const COMPUTER_GROUP = 'computer';
 
-export type Revoke =
+type Revoke =
   | { kind: 'web'; bot: BotPermissions }
   | { kind: 'connector'; bot: BotPermissions; connector: ConnectorGrantView; resource: string }
   | { kind: 'skill'; bot: BotPermissions; skillId: string; name: string }

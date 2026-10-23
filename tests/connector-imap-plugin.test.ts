@@ -40,11 +40,25 @@ describe('imap plugin · encodings', () => {
     expect(decodeHeaderWords('plain subject')).toBe('plain subject');
   });
 
+  it('decodes a character split across two adjacent encoded words', () => {
+    const bytes = Buffer.from('你好', 'utf8');
+    const [head, tail] = [bytes.subarray(0, 2), bytes.subarray(2)].map(part => part.toString('base64'));
+    expect(decodeHeaderWords(`=?UTF-8?B?${head}?= =?utf-8?B?${tail}?=`)).toBe('你好');
+  });
+
   it('decodes base64 and quoted-printable bodies; an unknown charset falls back to UTF-8', () => {
     const gbk = Buffer.from(Buffer.from('c4e3bac3', 'hex').toString('base64'));
     expect(decodeBody(gbk, 'BASE64', 'gb2312')).toBe('你好');
     expect(decodeBody(Buffer.from('caf=C3=A9=\r\n au lait =3D 1'), 'quoted-printable', 'utf-8')).toBe('café au lait = 1');
     expect(decodeBody(Buffer.from('héllo', 'utf8'), '8bit', 'x-no-such-charset')).toBe('héllo');
+  });
+
+  it('reads an unlabelled UTF-8 body cut inside a character as UTF-8, not GB18030', () => {
+    const cut = Buffer.from('会议纪要：周四', 'utf8').subarray(0, -1);
+    expect(decodeBody(cut, '8bit', undefined, true)).toBe('会议纪要：周');
+    expect(decodeBody(Buffer.from('c4e3bac3', 'hex'), '8bit', undefined, true)).toBe('你好');
+    // Complete bytes stay strict: a GB18030 tail that looks like partial UTF-8 is still read as GB18030.
+    expect(decodeBody(Buffer.from('e4b8', 'hex'), '8bit', undefined)).toBe('涓');
   });
 
   it('turns HTML into text without scripts or styles', () => {

@@ -1,6 +1,6 @@
 // A stand-in for a connector's local program (WeCom CLI, dayuan-lite); the first argument picks its behaviour.
 import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createInterface } from 'node:readline';
@@ -19,7 +19,8 @@ function readStdin() {
   });
 }
 
-function mcp() {
+/** With `calls`, answers initialize twice (as a buggy server might), logs each tools/call there and answers late. */
+function mcp(calls) {
   const send = message => process.stdout.write(`${JSON.stringify(message)}\n`);
   const lines = createInterface({ input: process.stdin });
   lines.on('line', line => {
@@ -28,7 +29,12 @@ function mcp() {
       process.stdout.write('not json, a stray log line\n');
       // A server request that reuses id 2 must not be taken for the tool's answer.
       send({ jsonrpc: '2.0', id: 2, method: 'roots/list' });
-      send({ jsonrpc: '2.0', id: message.id, result: { protocolVersion: message.params.protocolVersion, capabilities: {} } });
+      const ready = { jsonrpc: '2.0', id: message.id, result: { protocolVersion: message.params.protocolVersion, capabilities: {} } };
+      send(ready);
+      if (calls) send(ready);
+    } else if (message.method === 'tools/call' && calls) {
+      appendFileSync(calls, `${message.params.name}\n`);
+      setTimeout(() => send({ jsonrpc: '2.0', id: message.id, result: { content: [] } }), 200);
     } else if (message.method === 'tools/call') {
       if (message.params.name === 'tool_error') {
         send({ jsonrpc: '2.0', id: message.id, result: { isError: true, content: [{ type: 'text', text: 'failed' }] } });
@@ -102,7 +108,7 @@ if (mode === 'env') {
 } else if (mode === 'flood') {
   process.stdout.write('x'.repeat(2 * 1024 * 1024));
 } else if (mode === 'mcp') {
-  mcp();
+  mcp(rest[0]);
 } else if (mode === 'login') {
   login(rest[0]);
 } else if (mode === 'write') {
