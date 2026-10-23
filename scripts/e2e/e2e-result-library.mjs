@@ -18,6 +18,9 @@ const d = await page({ width: 1280, height: 720 });
 await d.goto(base);
 await d.waitForSelector('.bot-item');
 await d.click('.rail-results');
+// The seeded result is an automatic candidate; since #26 candidates sit in a closed 候选 section under 已保存.
+await d.waitForSelector('.results-candidates');
+await d.$eval('.results-candidates', (e) => { e.open = true; });
 await d.click('.result-entry:has-text("项目晨报")');
 await d.waitForSelector('.deliverable-card [aria-haspopup="menu"]');
 await d.screenshot({ path: `${out}/result-library-before-desktop-20261021.png` });
