@@ -307,18 +307,27 @@ export class ConnectorService {
       if (command !== undefined && !isAbsolute(command)) throw new AppError('程序路径应为以 / 开头的完整路径');
       if (command !== undefined && CONTROL_CHARACTER.test(command)) throw new AppError('程序路径里不能有控制字符');
     }
-    return { secret, settings, generation: this.appTokenGenerations.get(plugin.manifest.id) ?? 0 };
+    return { secret, settings, generation: this.generation(plugin.manifest.id) };
   }
 
   private invalidateAppToken(id: string): number {
     this.appTokens.delete(id);
-    const generation = (this.appTokenGenerations.get(id) ?? 0) + 1;
+    const generation = this.generation(id) + 1;
     this.appTokenGenerations.set(id, generation);
     return generation;
   }
 
+  private generation(id: string): number {
+    return this.appTokenGenerations.get(id) ?? 0;
+  }
+
+  /** Credentials read before a reconnect, disconnect or reauth mark belong to an older connection. */
+  private stale(id: string, credentials: Credentials): boolean {
+    return credentials.generation !== this.generation(id);
+  }
+
   private assertCurrentCredentials(id: string, credentials: Credentials): void {
-    if (credentials.generation !== (this.appTokenGenerations.get(id) ?? 0)) {
+    if (this.stale(id, credentials)) {
       throw new ConnectorError('unavailable', CONNECTION_CHANGED);
     }
   }
@@ -361,9 +370,9 @@ export class ConnectorService {
       this.store.put(CONNECTOR_INSTALL, id, install);
       return account;
     } catch (error) {
-      if (credentials.generation === this.appTokenGenerations.get(id)) this.appTokens.delete(id);
+      if (!this.stale(id, credentials)) this.appTokens.delete(id);
       // A first install that failed must not leave behind a directory it created; a re-check keeps the working login.
-      if (ownsStateDir && credentials.generation === this.appTokenGenerations.get(id)) {
+      if (ownsStateDir && !this.stale(id, credentials)) {
         await rm(this.stateDirFor(id), { recursive: true, force: true });
       }
       return toAppError(error);
@@ -525,9 +534,9 @@ export class ConnectorService {
   private async saved(plugin: AnyConnectorPlugin): Promise<Credentials> {
     const id = plugin.manifest.id;
     if (this.changing.has(id)) throw new ConnectorError('unavailable', CONNECTION_CHANGING);
-    const generation = this.appTokenGenerations.get(plugin.manifest.id) ?? 0;
-    const install = this.installed(plugin.manifest.id);
-    const credential = await this.secrets.read(plugin.manifest.id);
+    const generation = this.generation(id);
+    const install = this.installed(id);
+    const credential = await this.secrets.read(id);
     const secret = credential?.type === 'api_key' ? credential.key : undefined;
     const credentials = { secret, settings: install?.settings ?? {}, generation };
     if (this.changing.has(id)) throw new ConnectorError('unavailable', CONNECTION_CHANGING);
@@ -555,7 +564,7 @@ export class ConnectorService {
     const { settings } = credentials;
     const auth = plugin.manifest.auth;
     const beforeRequest = (write: boolean) => {
-      if (credentials.generation !== (this.appTokenGenerations.get(plugin.manifest.id) ?? 0)) {
+      if (this.stale(plugin.manifest.id, credentials)) {
         throw new ConnectorError(write ? 'forbidden' : 'unavailable', CONNECTION_CHANGED);
       }
     };
@@ -588,7 +597,7 @@ export class ConnectorService {
           return await named(plugin.writeTools, tool).send(args, { http, repo, marker });
         } catch (error) {
           if (error instanceof ConnectorError && error.kind === 'needs_reauth'
-            && credentials.generation !== (this.appTokenGenerations.get(plugin.manifest.id) ?? 0)) {
+            && this.stale(plugin.manifest.id, credentials)) {
             // This is a definite refusal of older credentials, not an expired replacement account or an unknown write.
             throw new ConnectorError('forbidden', CONNECTION_CHANGED);
           }
