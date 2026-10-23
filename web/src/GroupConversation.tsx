@@ -132,6 +132,18 @@ function Progress({ parent, children, members, host, cancelling, onStop }: Progr
   );
 }
 
+/** A prior member may have returned only its status; that is not a reply the next member could read. */
+export function groupReferenceNote(prior: TaskRecord['priorDelegations']): string | undefined {
+  const replied = prior?.filter(entry => entry.response?.trim()).map(entry => entry.botName) ?? [];
+  const statuses = prior?.filter(entry => !entry.response?.trim()).map(entry => {
+    if (entry.status === 'cancelled') return `${entry.botName}已停止，未提供回复`;
+    if (entry.status === 'failed') return `${entry.botName}未完成，未提供回复`;
+    return `${entry.botName}未提供回复`;
+  }) ?? [];
+  const notes = [...(replied.length ? [`参考了${replied.join('、')}的回复`] : []), ...statuses];
+  return notes.length ? notes.join('；') : undefined;
+}
+
 /** A group's conversation (群聊方向 A): you, the host and the @-mentioned members, each reply under its own name. */
 export function GroupConversation({ listing, tick, onChanged, onError, banner, strip }: GroupConversationProps) {
   const groupId = listing.group.groupId;
@@ -379,7 +391,7 @@ export function GroupConversation({ listing, tick, onChanged, onError, banner, s
           }
           const author = record?.botSnapshot ?? host;
           const isHost = author.botId === host.botId;
-          const prior = record?.priorDelegations?.map(entry => entry.botName) ?? [];
+          const prior = groupReferenceNote(record?.priorDelegations);
           const closing = isHost && Boolean(record?.delegations?.length);
           const parent = record?.parentTaskId ? view.tasks.find(task => task.taskId === record.parentTaskId) : record;
           return (
@@ -395,7 +407,7 @@ export function GroupConversation({ listing, tick, onChanged, onError, banner, s
                   <div className="message-label group-who">
                     <strong>{author.name}</strong>
                     {isHost && <span className="group-tag">主持</span>}
-                    {prior.length > 0 && <span>参考了{prior.join('、')}的回复</span>}
+                    {prior && <span>{prior}</span>}
                     {closing && <span>收尾</span>}
                     <time dateTime={message.createdAt}>{time(message.createdAt)}</time>
                   </div>
