@@ -106,9 +106,19 @@ await d.screenshot({ path: `${out}/group-attach-sent-1280.png` });
 // 1920 and 375: the + and a pending chip in the same composer.
 for (const [width, height] of [[1920, 1080], [375, 812]]) {
   const page = await open(width, height);
-  await page.setInputFiles('input[aria-label="选择要附带的文件"]', {
-    name: '第二份材料.md', mimeType: 'text/markdown', buffer: Buffer.from('# 第二份\n仅用于截图'),
-  });
+  if (width === 1920) {
+    // Dropped on the conversation, like a file dragged in from Finder.
+    const dropped = await page.evaluateHandle(() => {
+      const data = new DataTransfer();
+      data.items.add(new File(['# 第二份\n仅用于截图'], '第二份材料.md', { type: 'text/markdown' }));
+      return data;
+    });
+    await page.dispatchEvent('.group-conversation', 'drop', { dataTransfer: dropped });
+  } else {
+    await page.setInputFiles('input[aria-label="选择要附带的文件"]', {
+      name: '第二份材料.md', mimeType: 'text/markdown', buffer: Buffer.from('# 第二份\n仅用于截图'),
+    });
+  }
   await page.waitForSelector('.attachment-chips li');
   results.widths[width] = { overflow: await overflow(page) };
   expect(!results.widths[width].overflow, `${width} 不应横向滚动`);

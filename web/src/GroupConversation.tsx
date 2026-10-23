@@ -357,7 +357,18 @@ export function GroupConversation({ listing, tick, onChanged, onError, banner, s
   const visible = view.messages;
   const now = new Date();
   return (
-    <section className="conversation group-conversation" aria-label={`群聊 ${group.name}`}>
+    <section
+      className="conversation group-conversation"
+      aria-label={`群聊 ${group.name}`}
+      // A file dropped on the conversation is the same as one chosen with +, as in an assistant's chat.
+      onDragOver={event => { if (open && event.dataTransfer.types.includes('Files')) event.preventDefault(); }}
+      onDrop={event => {
+        const file = event.dataTransfer.files[0];
+        if (!file || !open) return;
+        event.preventDefault();
+        void addFile(file);
+      }}
+    >
       <div
         className="messages"
         aria-live="polite"
