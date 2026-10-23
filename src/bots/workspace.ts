@@ -15,6 +15,7 @@ import { describeMailTrigger, mailFolderName, MAIL_TRIGGER_SOURCE, type MailTrig
 import type { ConnectorService } from '../connectors/framework/service.js';
 import { readBudgetSettings, readLegacySelection, todayLiveCalls } from '../models/budget-settings.js';
 import { BotService } from './service.js';
+import { PLAN_SKILL_GONE as SKILL_GONE, skillActive } from '../skills/service.js';
 import type { TestHooks } from '../runtime/pi-adapter.js';
 export interface BotRoutine {
   id: string; botId: string; name: string; prompt: string; intervalMinutes?: number; schedule?: RoutineSchedule; revision: number;
@@ -37,7 +38,6 @@ const DAY_MS = 86_400_000;
 const shanghaiDate = (ms: number) => new Date(ms + 8 * 3_600_000).toISOString().slice(0, 10);
 const routineEnded = (until: string) => `已到截止日期 ${until}，计划已自动暂停`;
 const ONCE_HAS_NO_END = '一次性计划只运行一次，不需要截止日期';
-const SKILL_GONE = '计划指定的技能已归档或不存在，计划已暂停；请换一个技能或去掉后再恢复';
 // Shown on the plan while it waits; the plan page reads it as 等待可用预算 (web/src/task-outcome.ts).
 const BUDGET_WAIT = '等待每日模型预算恢复';
 const FAILURES_BEFORE_PAUSE = 3;
@@ -62,7 +62,6 @@ function validatedSkill(store: ProductStore, value: unknown): string | undefined
   if (typeof value !== 'string' || store.get<Skill>('skill', value)?.status !== 'active') throw new AppError('技能不存在或已归档', 404);
   return value;
 }
-const skillActive = (store: ProductStore, skillId: string) => store.get<Skill>('skill', skillId)?.status === 'active';
 const untilNote = (routine: BotRoutine) =>
   `${routine.until ? ` · 截止 ${routine.until}` : ''}${routine.notifyOnlyOnChange ? ' · 有变化才提醒' : ''}`;
 const mailFolderNotGranted = (mailbox: string) =>

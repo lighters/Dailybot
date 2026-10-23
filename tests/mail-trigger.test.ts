@@ -319,6 +319,21 @@ describe('mail trigger · polling', () => {
     expect(routineTasks(application, bot.botId)).toHaveLength(0);
   });
 
+  it('a skill archived while the folder was read admits nothing and pauses the plan, without waiting for a tick', async () => {
+    let archive: (() => void) | undefined;
+    const { application, bot, routine } = await setup({ to: '+minutes' }, {
+      testHooks: { afterMailPoll: () => { archive?.(); archive = undefined; } },
+    });
+    const skill = application.skills.create({ name: '纪要格式', whenToUse: '整理纪要时', body: '先列决定', requestId: 'skill' });
+    application.workspace.updateRoutine(bot.botId, routine.id, { skillId: skill.skillId }, routine.revision ?? 1);
+    await poll(application, routine.id);
+    arrive(1);
+    archive = () => void application.skills.archive(skill.skillId, skill.revision);
+    expect(await poll(application, routine.id)).toBeUndefined();
+    expect(routineTasks(application, bot.botId)).toHaveLength(0);
+    expect(stored(application, routine.id)).toMatchObject({ paused: true, lastError: expect.stringContaining('技能') });
+  });
+
   it('a check that cannot reach the server is noted on the plan, which keeps running', async () => {
     const { application, bot, routine } = await setup();
     await poll(application, routine.id);

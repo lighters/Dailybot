@@ -6,6 +6,7 @@ import { MAIL_MAILBOX_CHARACTERS } from '../connectors/plugins/imap/read-tools.j
 import type { ProductStore } from '../storage/product-store.js';
 import type { SendOptions, TaskService } from '../tasks/service.js';
 import type { BotRoutine } from '../bots/workspace.js';
+import { PLAN_SKILL_GONE, skillActive } from '../skills/service.js';
 import {
   MAIL_POLL_INTERVAL_MS, MAIL_TRIGGER_FILTER_CHARACTERS, MAIL_TRIGGER_SOURCE, type MailTrigger,
 } from './mail-trigger.js';
@@ -236,6 +237,8 @@ export class MailTriggerService {
         // A grant revoked while the folder was read does not bump the plan's revision; check it again here.
         const reason = this.blocked(routine);
         if (reason) throw new AppError(reason, 409);
+        // Archiving the plan's skill does not bump the revision either; frozenSkills() would drop it silently.
+        if (routine.skillId && !skillActive(this.store, routine.skillId)) throw new AppError(PLAN_SKILL_GONE, 409);
         if (fresh.some(recorded)) throw new AppError(ALREADY_ADMITTED, 409);
         if (this.budgetSpent(Date.now())) throw new AppError(BUDGET_SPENT, 409);
       },
