@@ -1,7 +1,8 @@
 import { expect, test } from 'vitest';
 import {
-  editGroupDraft, groupMessage, groupSendAttempt, neverAdmitted, pickGroupMember, restoreGroupDraft,
+  editGroupDraft, groupMessage, groupSendAttempt, neverAdmitted, pickGroupMember, restoreGroupDraft, staleGroupSend,
 } from '../web/src/group-composer';
+import { PENDING_SEND_MAX_AGE_MS } from '../web/src/pending-send';
 import { GROUP_MENTION_OUTSIDE } from '../src/contracts/group-chat';
 
 const milo = { botId: 'milo', name: 'Milo' };
@@ -99,4 +100,12 @@ test('被拒的请求（第一次或重放）都没有准入过，清掉待发�
   expect(neverAdmitted(409, '引用的消息已撤回，不能引用')).toBe(true);
   expect(neverAdmitted(500, '')).toBe(false);
   expect(neverAdmitted(502, '')).toBe(false);
+});
+
+test('群里待发送记录超过 24 小时就不再沿用，相同的草稿当作新消息发出', () => {
+  const stored = JSON.stringify({ content: '核对', mentions: [], requestId: 'old', savedAt: 1_000 });
+  expect(staleGroupSend(stored, 1_000 + PENDING_SEND_MAX_AGE_MS - 1)).toBe(false);
+  expect(staleGroupSend(stored, 1_000 + PENDING_SEND_MAX_AGE_MS)).toBe(true);
+  expect(staleGroupSend(JSON.stringify({ content: '核对', mentions: [], requestId: 'old' }), Date.now())).toBe(false);
+  expect(staleGroupSend('{broken', Date.now())).toBe(false);
 });

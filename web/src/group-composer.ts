@@ -1,5 +1,6 @@
 import type { ChatMessage } from '../../src/contracts/domain';
 import { GROUP_MENTION_OUTSIDE } from '../../src/contracts/group-chat';
+import { pendingFresh } from './pending-send';
 
 type Member = { botId: string; name: string };
 type Mention = Member & { start: number; end: number };
@@ -129,6 +130,16 @@ export function groupSendAttempt(message: GroupMessage | undefined, saved: strin
     && JSON.stringify(payload.mentions) === JSON.stringify(message.mentions)
     && JSON.stringify(payload.attachmentIds ?? []) === JSON.stringify(message.attachmentIds ?? []));
   return { payload, current };
+}
+
+/**
+ * Whether a stored send is old enough that the same draft is the user's new message rather than a retry of it. A record
+ * without a time (or unreadable) is kept, so it is still looked up or reported instead of silently dropped.
+ */
+export function staleGroupSend(saved: string, now: number): boolean {
+  let value: unknown;
+  try { value = JSON.parse(saved); } catch { return false; }
+  return record(value) && typeof value.savedAt === 'number' && !pendingFresh(value.savedAt, now);
 }
 
 /**

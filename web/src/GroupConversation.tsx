@@ -7,7 +7,8 @@ import { composing } from '../../src/contracts/shortcuts';
 import { api, ApiError } from './api';
 import { AttachmentChips } from './AttachmentChips';
 import {
-  editGroupDraft, groupMessage, groupSendAttempt, neverAdmitted, pickGroupMember, restoreGroupDraft, type GroupDraft,
+  editGroupDraft, groupMessage, groupSendAttempt, neverAdmitted, pickGroupMember, restoreGroupDraft, staleGroupSend,
+  type GroupDraft,
 } from './group-composer';
 import { Avatar } from './ChatMessages';
 import { dayKey, dayLabel, isNearBottom } from './chat-timeline';
@@ -278,6 +279,10 @@ export function GroupConversation(props: GroupConversationProps) {
     following.current = true;
     try {
       let saved = localStorage.getItem(pendingKey);
+      if (saved !== null && staleGroupSend(saved, Date.now())) {
+        localStorage.removeItem(pendingKey);
+        saved = null;
+      }
       let message;
       let invalid: unknown;
       try {
@@ -309,7 +314,7 @@ export function GroupConversation(props: GroupConversationProps) {
       }
       const attempt = groupSendAttempt(message, saved, newRequestId());
       // Persist before sending: a lost response or remount must replay the same frozen request, even after editing.
-      localStorage.setItem(pendingKey, JSON.stringify(attempt.payload));
+      localStorage.setItem(pendingKey, JSON.stringify({ ...attempt.payload, savedAt: Date.now() }));
       try {
         await api(`/api/groups/${groupId}/messages`, attempt.payload);
       } catch (error) {
