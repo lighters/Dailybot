@@ -783,3 +783,12 @@ outputs/issue-closeout-20261023/*
 !outputs/issue-closeout-20261023/group-phone.png
 !outputs/issue-closeout-20261023/ia.json
 !outputs/issue-closeout-20261023/sweep.json
+
+!outputs/maintenance-20261023/
+outputs/maintenance-20261023/*
+!outputs/maintenance-20261023/ia.json
+!outputs/maintenance-20261023/sweep.json
+!outputs/maintenance-20261023/rich-copy.json
+!outputs/maintenance-20261023/group-1280.png
+!outputs/maintenance-20261023/group-1920.png
+!outputs/maintenance-20261023/results-375.png

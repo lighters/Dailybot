@@ -13,6 +13,7 @@ import {
   type AppCredentialsAuth,
   type ConnectorAccount,
   type ConnectorErrorKind,
+  type ConnectorHttp,
   type ConnectorImap,
   type ConnectorManifest,
   type AnyConnectorPlugin,
@@ -48,6 +49,8 @@ const HOST = /^[A-Za-z0-9.:-]+$/u;
 const DEFAULT_PATH = '/usr/bin:/bin:/usr/sbin:/sbin';
 const NO_WRITE_TOOL = '这个连接器没有该写入操作';
 const NO_MAIL_EVENTS = '这个连接器不能按新邮件触发计划';
+const CONNECTION_CHANGING = '连接正在更新，请稍候再试';
+const CONNECTION_CHANGED = '连接已变化，请重新发起操作';
 const STALE_GRANT = '授权已在别处修改，请刷新后再改';
 
 const sameSet = (a: readonly string[], b: readonly string[]) => {
@@ -140,6 +143,7 @@ interface ConnectorServiceOptions {
 }
 
 interface Credentials {
+  generation: number;
   secret: string | undefined;
   settings: Readonly<Record<string, string>>;
 }
@@ -209,6 +213,8 @@ const REFUSALS: ReadonlySet<ConnectorErrorKind> = new Set(['forbidden', 'not_fou
 export class ConnectorService {
   private plugins: Map<string, AnyConnectorPlugin>;
   private appTokens = new Map<string, { token: string; expiresAt: number }>();
+  private appTokenGenerations = new Map<string, number>();
+  private changing = new Map<string, { kind: 'install' | 'uninstall' }>();
   /** At most one QR login per connector, kept only in memory: a host restart ends it (the program dies with it). */
   private logins = new Map<string, LoginSession>();
   /** Per connector, the last login step (start, cancel, uninstall) in line; see serial(). */
@@ -301,42 +307,69 @@ export class ConnectorService {
       if (command !== undefined && !isAbsolute(command)) throw new AppError('程序路径应为以 / 开头的完整路径');
       if (command !== undefined && CONTROL_CHARACTER.test(command)) throw new AppError('程序路径里不能有控制字符');
     }
-    return { secret, settings };
+    return { secret, settings, generation: this.appTokenGenerations.get(plugin.manifest.id) ?? 0 };
+  }
+
+  private invalidateAppToken(id: string): number {
+    this.appTokens.delete(id);
+    const generation = (this.appTokenGenerations.get(id) ?? 0) + 1;
+    this.appTokenGenerations.set(id, generation);
+    return generation;
+  }
+
+  private assertCurrentCredentials(id: string, credentials: Credentials): void {
+    if (credentials.generation !== (this.appTokenGenerations.get(id) ?? 0)) {
+      throw new ConnectorError('unavailable', CONNECTION_CHANGED);
+    }
   }
 
   /** Checks the credentials with the service first; nothing is saved unless they are accepted. */
   async install(id: string, fields: Record<string, unknown>): Promise<ConnectorAccount> {
     const plugin = this.plugin(id);
-    const credentials = this.formValues(plugin, fields);
-    this.appTokens.delete(id);
+    if (this.changing.has(id)) throw new AppError(CONNECTION_CHANGING, 409);
+    const values = this.formValues(plugin, fields);
+    const credentials = { ...values, generation: this.invalidateAppToken(id) };
     const previous = this.installed(id);
     // The user may have logged the program in from a terminal before connecting; that directory is theirs to keep.
     const ownsStateDir = !previous && plugin.transport === 'process' && this.options.stateDir !== undefined
       && !existsSync(this.stateDirFor(id));
-    const account = await this.bind(plugin, credentials).then(connection => connection.verify()).catch(async error => {
-      this.appTokens.delete(id);
+    const change = { kind: 'install' as const };
+    this.changing.set(id, change);
+    try {
+      const account = await this.bind(plugin, credentials).then(connection => connection.verify());
+      this.assertCurrentCredentials(id, credentials);
+      const secret = credentials.secret;
+      if (secret !== undefined) {
+        await this.secrets.modify(id, async () => {
+          this.assertCurrentCredentials(id, credentials);
+          return { type: 'api_key', key: secret };
+        });
+      }
+      this.assertCurrentCredentials(id, credentials);
+      const now = new Date().toISOString();
+      // Grants were checked against the old account's access; a different account starts with none.
+      if (previous && previous.account.login !== account.login) this.removeGrants(id);
+      const install: ConnectorInstall = {
+        connectorId: id,
+        account,
+        status: 'connected',
+        manifestVersion: plugin.manifest.version,
+        ...(Object.keys(credentials.settings).length ? { settings: { ...credentials.settings } } : {}),
+        installedAt: previous?.installedAt ?? now,
+        updatedAt: now,
+      };
+      this.store.put(CONNECTOR_INSTALL, id, install);
+      return account;
+    } catch (error) {
+      if (credentials.generation === this.appTokenGenerations.get(id)) this.appTokens.delete(id);
       // A first install that failed must not leave behind a directory it created; a re-check keeps the working login.
-      if (ownsStateDir) {
+      if (ownsStateDir && credentials.generation === this.appTokenGenerations.get(id)) {
         await rm(this.stateDirFor(id), { recursive: true, force: true });
       }
       return toAppError(error);
-    });
-    const secret = credentials.secret;
-    if (secret !== undefined) await this.secrets.modify(id, async () => ({ type: 'api_key', key: secret }));
-    const now = new Date().toISOString();
-    // Grants were checked against the old account's access; a different account starts with none.
-    if (previous && previous.account.login !== account.login) this.removeGrants(id);
-    const install: ConnectorInstall = {
-      connectorId: id,
-      account,
-      status: 'connected',
-      manifestVersion: plugin.manifest.version,
-      ...(Object.keys(credentials.settings).length ? { settings: { ...credentials.settings } } : {}),
-      installedAt: previous?.installedAt ?? now,
-      updatedAt: now,
-    };
-    this.store.put(CONNECTOR_INSTALL, id, install);
-    return account;
+    } finally {
+      if (this.changing.get(id) === change) this.changing.delete(id);
+    }
   }
 
   private loginPaths(plugin: ProcessConnectorPlugin): { stateDir: string; terminal: string } {
@@ -442,24 +475,32 @@ export class ConnectorService {
 
   async uninstall(id: string): Promise<void> {
     const plugin = this.plugin(id);
-    // After any login being started has started, it is ended and has finished before its directory is removed.
-    await this.serial(id, async () => {
-      const session = this.logins.get(id);
-      if (!session) return;
-      session.stop('cancel');
-      await session.finished;
-      this.logins.delete(id);
-    });
-    await this.secrets.delete(id);
-    this.appTokens.delete(id);
-    // The program's own login lives here; removing the connection removes it too.
-    if (plugin.transport === 'process' && this.options.stateDir) {
-      await rm(this.stateDirFor(id), { recursive: true, force: true });
+    if (this.changing.get(id)?.kind === 'uninstall') throw new AppError(CONNECTION_CHANGING, 409);
+    const change = { kind: 'uninstall' as const };
+    this.changing.set(id, change);
+    this.invalidateAppToken(id);
+    try {
+      // Starting a disconnect cancels any in-flight install, but its completion cannot release this exclusion.
+      await this.serial(id, async () => {
+        const session = this.logins.get(id);
+        if (!session) return;
+        session.stop('cancel');
+        await session.finished;
+        this.logins.delete(id);
+      });
+      await this.secrets.delete(id);
+      // The program's own login lives here; removing the connection removes it too.
+      if (plugin.transport === 'process' && this.options.stateDir) {
+        await rm(this.stateDirFor(id), { recursive: true, force: true });
+      }
+      this.store.transaction(() => {
+        this.store.remove(CONNECTOR_INSTALL, id);
+        this.removeGrants(id);
+      });
+      this.invalidateAppToken(id);
+    } finally {
+      if (this.changing.get(id) === change) this.changing.delete(id);
     }
-    this.store.transaction(() => {
-      this.store.remove(CONNECTOR_INSTALL, id);
-      this.removeGrants(id);
-    });
   }
 
   private removeGrants(id: string): void {
@@ -474,7 +515,7 @@ export class ConnectorService {
   }
 
   markNeedsReauth(id: string): void {
-    this.appTokens.delete(id);
+    this.invalidateAppToken(id);
     const install = this.installed(id);
     if (!install || install.status === 'needs_reauth') return;
     const next: ConnectorInstall = { ...install, status: 'needs_reauth', updatedAt: new Date().toISOString() };
@@ -482,14 +523,20 @@ export class ConnectorService {
   }
 
   private async saved(plugin: AnyConnectorPlugin): Promise<Credentials> {
+    const id = plugin.manifest.id;
+    if (this.changing.has(id)) throw new ConnectorError('unavailable', CONNECTION_CHANGING);
+    const generation = this.appTokenGenerations.get(plugin.manifest.id) ?? 0;
     const install = this.installed(plugin.manifest.id);
     const credential = await this.secrets.read(plugin.manifest.id);
     const secret = credential?.type === 'api_key' ? credential.key : undefined;
+    const credentials = { secret, settings: install?.settings ?? {}, generation };
+    if (this.changing.has(id)) throw new ConnectorError('unavailable', CONNECTION_CHANGING);
+    this.assertCurrentCredentials(id, credentials);
     const needsSecret = plugin.manifest.auth.kind !== 'local_process';
     if (!install || install.status !== 'connected' || (needsSecret && !secret)) {
       throw new ConnectorError('needs_reauth', `${plugin.manifest.name} 未连接或令牌已失效，请在设置 → 连接里重新填写`);
     }
-    return { secret, settings: install.settings ?? {} };
+    return credentials;
   }
 
   /** The saved connection bound to its transport; plugin code receives the client but never the secret. */
@@ -507,17 +554,47 @@ export class ConnectorService {
   private bindHttp(plugin: ConnectorPlugin, credentials: Credentials): ConnectorConnection {
     const { settings } = credentials;
     const auth = plugin.manifest.auth;
+    const beforeRequest = (write: boolean) => {
+      if (credentials.generation !== (this.appTokenGenerations.get(plugin.manifest.id) ?? 0)) {
+        throw new ConnectorError(write ? 'forbidden' : 'unavailable', CONNECTION_CHANGED);
+      }
+    };
     const http: ConnectorWriteHttp = auth.kind === 'app_credentials'
-      ? createRefreshingHttp(plugin.manifest, fresh => this.appToken(plugin, auth, credentials, fresh), this.fetcher)
-      : createConnectorHttp(plugin.manifest, credentials.secret, this.fetcher);
+      ? createRefreshingHttp(
+        plugin.manifest,
+        fresh => this.appToken(plugin, auth, credentials, fresh),
+        this.fetcher,
+        beforeRequest
+      )
+      : createConnectorHttp(plugin.manifest, credentials.secret, this.fetcher, beforeRequest);
+    const checkedRead = <T>(result: Promise<T>): Promise<T> => result.catch((error: unknown) => {
+      if (error instanceof ConnectorError && error.kind === 'needs_reauth') {
+        this.assertCurrentCredentials(plugin.manifest.id, credentials);
+      }
+      throw error;
+    });
     // Read tools get a client that cannot send.
-    const read = { getJson: http.getJson, postJson: http.postJson };
+    const read: ConnectorHttp = {
+      getJson: (path, query) => checkedRead(http.getJson(path, query)),
+      postJson: (path, body) => checkedRead(http.postJson(path, body)),
+    };
     return {
       verify: () => plugin.verify(read),
       listResources: page => plugin.listResources(read, page),
       checkResource: async input => plugin.checkResource?.(read, input),
       read: (tool, args, repo) => named(plugin.readTools, tool).execute(args, { http: read, repo }),
-      send: (tool, args, repo, marker) => named(plugin.writeTools, tool).send(args, { http, repo, marker }),
+      send: async (tool, args, repo, marker) => {
+        try {
+          return await named(plugin.writeTools, tool).send(args, { http, repo, marker });
+        } catch (error) {
+          if (error instanceof ConnectorError && error.kind === 'needs_reauth'
+            && credentials.generation !== (this.appTokenGenerations.get(plugin.manifest.id) ?? 0)) {
+            // This is a definite refusal of older credentials, not an expired replacement account or an unknown write.
+            throw new ConnectorError('forbidden', CONNECTION_CHANGED);
+          }
+          throw error;
+        }
+      },
       reconcile: (tool, args, repo, marker, since) =>
         named(plugin.writeTools, tool).reconcile(args, { http: read, repo, marker, since, settings }),
     };
@@ -602,14 +679,18 @@ export class ConnectorService {
     fresh: boolean
   ): Promise<string> {
     const id = plugin.manifest.id;
+    this.assertCurrentCredentials(id, credentials);
     const cached = this.appTokens.get(id);
     if (!fresh && cached && cached.expiresAt - this.now() > APP_TOKEN_REFRESH_MARGIN_MS) return cached.token;
     this.appTokens.delete(id);
     const fields = { ...credentials.settings, [auth.tokenField]: credentials.secret ?? '' };
     const exchanged = await auth.exchange(fields, createConnectorHttp(plugin.manifest, undefined, this.fetcher))
       .catch(error => {
+        this.assertCurrentCredentials(id, credentials);
         throw exchangeFailure(error);
       });
+    // A reconnect or disconnect may finish while this exchange is waiting; its token belongs only to that generation.
+    this.assertCurrentCredentials(id, credentials);
     const lifetime = exchanged.expiresInSeconds;
     if (!exchanged.token || !Number.isFinite(lifetime) || lifetime <= 0) throw connectorFailure('unavailable');
     this.appTokens.set(id, { token: exchanged.token, expiresAt: this.now() + lifetime * 1000 });
