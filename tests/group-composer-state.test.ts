@@ -2,6 +2,7 @@ import { expect, test } from 'vitest';
 import {
   editGroupDraft, groupMessage, groupSendAttempt, neverAdmitted, pickGroupMember, restoreGroupDraft,
 } from '../web/src/group-composer';
+import { GROUP_MENTION_OUTSIDE } from '../src/contracts/group-chat';
 
 const milo = { botId: 'milo', name: 'Milo' };
 const short = { botId: 'short', name: '研究' };
@@ -88,11 +89,14 @@ test('带附件的群消息结果不确定时，按原来的附件重放；附�
 });
 
 test('被拒的请求（第一次或重放）都没有准入过，清掉待发送记录；服务端错误才保留', () => {
-  expect(neverAdmitted(400)).toBe(true);
-  expect(neverAdmitted(403)).toBe(true);
+  expect(neverAdmitted(400, '附件不存在或已使用，请重新添加')).toBe(true);
+  expect(neverAdmitted(403, GROUP_MENTION_OUTSIDE)).toBe(true);
+  // Device access refuses before the route runs: nothing is known about admission, so the request is kept.
+  expect(neverAdmitted(401, '请先配对此设备')).toBe(false);
+  expect(neverAdmitted(403, '拒绝跨来源请求')).toBe(false);
   // A refused replay was never admitted either: store.once answers an admitted request before any check runs.
-  expect(neverAdmitted(404)).toBe(true);
-  expect(neverAdmitted(409)).toBe(true);
-  expect(neverAdmitted(500)).toBe(false);
-  expect(neverAdmitted(502)).toBe(false);
+  expect(neverAdmitted(404, '引用的消息不存在')).toBe(true);
+  expect(neverAdmitted(409, '引用的消息已撤回，不能引用')).toBe(true);
+  expect(neverAdmitted(500, '')).toBe(false);
+  expect(neverAdmitted(502, '')).toBe(false);
 });
