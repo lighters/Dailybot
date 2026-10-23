@@ -22,12 +22,26 @@ const SECTIONS = [
   { entry: '.bot-heading', title: '助手详情', titled: false },
   { entry: '.rail-results', title: '成果', titled: true },
 ];
+// 群聊详情 opens from a group's conversation, so it is checked there (group chat direction A).
+const GROUP_SECTION = { entry: '.group-heading', title: '群聊详情' };
+
+// A group to open: the seed has none, so one is made from the first two specialists over the host's own API.
+const groupsNow = (await (await fetch(`${base}/api/groups`)).json()).groups;
+if (!groupsNow.length) {
+  const bots = (await (await fetch(`${base}/api/bots`)).json()).bots.filter(bot => !bot.isMain && bot.status === 'active');
+  await fetch(`${base}/api/groups`, {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ requestId: 'e2e-ia-group', name: '发布准备群', memberBotIds: bots.slice(0, 2).map(bot => bot.botId) }),
+  });
+}
+const groupName = (await (await fetch(`${base}/api/groups`)).json()).groups[0].group.name;
 
 // The rail lives in the phone drawer (off-screen, not hidden), so a rail entry is reached through the menu there.
 async function press(page, entry) {
   const inDrawer = entry.startsWith('.rail') && await page.locator('.mobile-menu').isVisible();
   if (inDrawer && !(await page.locator('.sidebar.open').count())) await page.locator('.mobile-menu').click();
-  await page.locator(entry).click();
+  // The group's rail item is a .bot-item like the assistants'; it is reached through the drawer the same way.
+  await page.locator(entry === '.rail-group-entry' ? '.group-item' : entry).click();
   await page.waitForTimeout(250);
 }
 
@@ -102,6 +116,57 @@ for (const [name, viewport] of VIEWPORTS) {
   await back.click();
   await page.waitForSelector('.side-panel .panel-profile');
   await page.locator('.side-panel [aria-label="关闭面板"]').click();
+
+  // Rule 6: 新建 is one rail control whose menu holds the two destinations.
+  if ((await page.locator('.rail-new').count()) !== 1 || (await page.locator('.new-bot').count())) fail(name, 'one-new-control', true);
+  await press(page, '.rail-new');
+  const newItems = (await page.locator('.rail-new-menu [role="menuitem"] strong').allInnerTexts()).map(t => t.trim());
+  if (newItems.join() !== '新建助手,新建群聊') fail(name, 'new-menu-items', newItems);
+  await page.screenshot({ path: join(outDir, `ia-新建-${name}.png`) });
+  await page.keyboard.press('Escape');
+
+  // Rule 7: a group's conversation is headed by the group name only; it opens 群聊详情, headed by the group's identity,
+  // with one close, no tabs, sub-views that go back, and pressing it again closes. The rail lists the group once.
+  if ((await page.locator('.group-item').count()) !== 1) fail(name, 'one-rail-item-per-group', await page.locator('.group-item').count());
+  await press(page, '.rail-group-entry');
+  await page.waitForSelector('.group-heading');
+  const groupHeader = await page.$$eval('.chat-header button', buttons => buttons
+    .filter(b => getComputedStyle(b).display !== 'none')
+    .map(b => ({ label: b.getAttribute('aria-label'), cls: b.className })));
+  const groupExtras = groupHeader.filter(b => !b.cls.includes('group-heading') && b.label !== '打开 Bot 列表');
+  if (groupExtras.length) fail(name, 'group-header-only-identity', groupExtras);
+  if (await page.locator('.bot-heading').count()) fail(name, 'group-header-has-no-assistant', true);
+  await page.screenshot({ path: join(outDir, `ia-群聊-${name}.png`) });
+  await press(page, GROUP_SECTION.entry);
+  await page.waitForSelector('.side-panel');
+  const groupPanel = {
+    panels: await page.locator('aside').count(),
+    label: await page.locator('.side-panel').getAttribute('aria-label'),
+    titles: await page.locator('.side-panel .panel-title').count(),
+    identity: (await page.locator('.side-panel .panel-name').innerText()).trim(),
+    pressed: await page.$$eval('[aria-pressed="true"]', els => els.map(el => el.className)),
+    innerTabs: await page.locator('.side-panel nav, .side-panel [role="tablist"]').count(),
+    closes: await page.locator('.side-panel [aria-label="关闭面板"]').count(),
+    order: (await page.locator('.side-panel .panel-group h3').allInnerTexts()).map(t => t.trim()),
+  };
+  run.group = groupPanel;
+  if (groupPanel.panels !== 1) fail(name, 'group-one-panel', groupPanel.panels);
+  if (groupPanel.label !== GROUP_SECTION.title) fail(name, 'group-panel-labelled', groupPanel.label);
+  if (groupPanel.titles) fail(name, 'group-title-shown-once', groupPanel.titles);
+  if (groupPanel.identity !== groupName) fail(name, 'group-page-headed-by-identity', groupPanel.identity);
+  if (groupPanel.pressed.join() !== 'group-heading') fail(name, 'group-only-open-entry-pressed', groupPanel.pressed);
+  if (groupPanel.innerTabs) fail(name, 'group-no-inner-tab-bar', groupPanel.innerTabs);
+  if (groupPanel.closes !== 1) fail(name, 'group-one-close-button', groupPanel.closes);
+  if (groupPanel.order.join(' ') !== '成员 谁在什么时候说话 最近运行') fail(name, 'group-page-order', groupPanel.order);
+  await page.screenshot({ path: join(outDir, `ia-群聊详情-${name}.png`) });
+  await page.locator('.side-panel .panel-link', { hasText: '添加助手' }).click();
+  const groupBack = page.locator('.side-panel [aria-label="返回详情"]');
+  const groupSubView = (await groupBack.count()) === 1 && !(await page.locator('.side-panel .panel-profile').count());
+  if (!groupSubView) fail(name, 'group-sub-view-has-back', true);
+  await groupBack.click();
+  await page.waitForSelector('.side-panel .panel-profile');
+  await press(page, GROUP_SECTION.entry);
+  if (await page.locator('.side-panel').count()) fail(name, 'group-press-again-closes', true);
 
   // Rule 5 (设置分区, R2-16): 权限 is overview and revoke. Its section is named once, and it holds no grant control
   // (switch, picker, checkbox) and no link elsewhere: granting has its one place in 助手详情 → 能力 and 设置 → 电脑.

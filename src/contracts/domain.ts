@@ -4,6 +4,7 @@ import type { MailTrigger } from '../routines/mail-trigger.js';
 import type { FallbackReason } from '../models/routing/failures.js';
 import type { ModelRoute, Tier } from '../models/routing/policy.js';
 import type { UserAnswers } from './questions.js';
+import type { GroupMemberSnapshot, GroupTranscriptEntry } from './group-chat.js';
 export type BotStatus = 'active' | 'archiving' | 'archived';
 export type TaskStatus = 'queued' | 'running' | 'succeeded' | 'failed' | 'cancelled';
 /** The task a Bot is on now: its oldest running task, else its oldest queued one. */
@@ -69,8 +70,20 @@ export interface TaskRecord {
     /** Chat listings leave the text out (content is empty); GET /api/tasks/:id has it. */
     omitted?: true;
   }[];
-  origin?: 'chat' | 'routine' | 'reply' | 'delegation' | 'summary';
+  origin?: 'chat' | 'routine' | 'reply' | 'delegation' | 'summary' | 'group';
   parentTaskId?: string;
+  /** A group message (origin 'group') and each member's reply to it (origin 'delegation') carry the group. */
+  groupId?: string;
+  /** The group's revision when the message was sent. */
+  groupRevision?: number;
+  /** A group message posted by confirming the host's hand-off card: that card, not words the user typed. */
+  groupCardId?: string;
+  /** The members @-mentioned, in order: the only authorization a group message gives for a handoff. */
+  groupMentions?: string[];
+  /** The group's members as the message saw them. */
+  groupMembers?: GroupMemberSnapshot[];
+  /** The group's latest messages before this one, frozen at admission and copied to every member. */
+  groupTranscript?: GroupTranscriptEntry[];
   delegationContext?: { botId: string; name: string; purpose: string; profileVersion: number }[];
   /** Assistants this request was handed to, in the order they ran (G10 B1). */
   delegations?: DelegationReceipt[];

@@ -25,6 +25,7 @@ import { LibraryService } from '../bots/library.js';
 import { DeliverableService } from '../tasks/deliverables.js';
 import { HandoffService } from '../tasks/handoff.js';
 import { ProposalService } from '../tasks/proposals.js';
+import { GroupChatService } from '../tasks/group-chat.js';
 import { QuestionService } from '../tasks/questions.js';
 import { SkillService } from '../skills/service.js';
 import { MemoryService } from '../bots/memory.js';
@@ -114,6 +115,8 @@ export async function openApplication(options: AppOptions) {
     const skills = new SkillService(store, bots);
     const proposals = new ProposalService(store, bots, workspace, tasks, memory, library, skills);
     tasks.setProposalService(proposals);
+    const groups = new GroupChatService(store, bots, tasks);
+    proposals.setGroupSender((groupId, input) => groups.send(groupId, input));
     const questions = new QuestionService(store, tasks);
     const connectorPlugins = options.connectorPlugins ?? CONNECTOR_PLUGINS;
     const connectorSecrets = new FileCredentials(join(dir, CONNECTOR_CREDENTIALS_FILE), '连接器凭据无法读取');
@@ -204,6 +207,7 @@ export async function openApplication(options: AppOptions) {
       memory,
       skills,
       handoffs,
+      groups,
       proposals,
       questions,
       capabilities,
@@ -221,8 +225,8 @@ export async function openApplication(options: AppOptions) {
       activeDeltas: () => pi.activeDeltas(),
       cancelTask: (id: string) => dispatcher.cancel(id),
       // The recall already saved the cancellation intent; the dispatcher stops the run and settles it.
-      recallMessage: async (botId: string, messageId: string) => {
-        const result = tasks.recall(botId, messageId);
+      recallMessage: async (botId: string, messageId: string, conversation = botId) => {
+        const result = tasks.recall(botId, messageId, conversation);
         if (result.cancel && result.task) await dispatcher.cancel(result.task.taskId);
         // Each stop is already saved; one that throws must not keep the others running until a restart.
         await Promise.allSettled(result.alsoStop.map(taskId => dispatcher.cancel(taskId)));

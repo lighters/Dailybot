@@ -11,7 +11,8 @@ export type ProductEventType =
   | 'step.updated'
   | 'settings.updated'
   | 'command.updated'
-  | 'notification.updated';
+  | 'notification.updated'
+  | 'group.updated';
 
 export interface ProductEvent {
   seq: number;

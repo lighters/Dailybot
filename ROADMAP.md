@@ -8,6 +8,12 @@
 
 对照 [Grok Bot 官方介绍](https://x.ai/bot)（2026-10-15读取），关注按需 Bot、协作、应用访问、定时工作、记忆、共享电脑、工作流学习及跨端体验。它们是产品参考，不是 Dailybot 已实现的声明。用户提供的右侧 Details / Library / Computer 截图是界面参考，视觉规则见 [Design.md](Design.md)。
 
+## #23 群聊可靠性修复（2026-10-23，主线集成）
+
+PR #24 已合入 `feat/group-chat`，用户于 2026-10-23 明确要求将群聊分支合入 main；本轮完成集成验收，正式客户端发布另记。
+点名草稿恢复、未知发送幂等核对、前缀/同名成员编辑、部分失败呈现，见[专项验收](docs/operations/issue23-group-reliability-acceptance.md)。
+群附件、成果卡与其他设计 gap 留在 #23 后续范围。
+
 ## 当前能力与差距
 
 状态含义：**已验证**表示主宿主已有代码、产品入口和对应证据；**离线扩展**表示有独立 API/CLI 与 Faux 验收；**待实现**表示没有完整用户流程。真实、模拟、实体设备及部署证据分别注明。
@@ -18,7 +24,8 @@
 | 自然语言 Routine | 已验证，中文句式有限 | 创建/修改/暂停/恢复/软删除；上海时区、每日/工作日/每周/多时间点/间隔/一次性；[Routine 验收](docs/operations/routine-budget-acceptance.md)。工具准入依赖中文关键词规则，换种说法或英文可能不触发，见下方代码分析。 |
 | 到点执行与恢复 | 已验证 | 运行中的单宿主自动调度、错过周期合并补跑、结果回传与稳定身份；[执行验收](docs/operations/routine-execution-acceptance.md)。从成果创建的计划绑定该成果与冻结/最新资料，执行不读之后的聊天；[来源绑定验收](docs/operations/issue6-routine-source-acceptance.md)（Faux）。不具备关闭宿主后持续运行能力。 |
 | Library 与成果 | 已验证 | UTF-8 文本导入、PDF/DOCX 文档导入（提取文字、保留原文件、可见截断）、版本编辑、冻结快照、原文与回复 Markdown 下载、跨助手成果面板与成果版本链（继续修改）；[最近验收](docs/operations/grokbot-iteration-acceptance.md)。任务只注入最近 6 条、每条 2000 字；没有检索、按页引用、扫描件 OCR、本次附件选择或完整来源核验流程；[文档导入验收](docs/operations/issue5-documents-acceptance.md)（Faux）。 |
-| 主助手协调专业 Bot | 已验证，范围有限 | 明确交办已有 Bot，独立子目标、共享预算/取消、结果汇总；真实 GPT-6.1 Sol 已验证（单个）。一句话最多 3 个、依次执行（R3-02 B1）已离线验证，真实模型两助手协作待做；群聊待接入（[调研](docs/research/2026-10-22-group-chat.md)与[设计](docs/design/2026-10-22-group-chat-design.md)已写，推荐“主助手主持”，待选方向）。 |
+| 主助手协调专业 Bot | 已验证，范围有限 | 明确交办已有 Bot，独立子目标、共享预算/取消、结果汇总；真实 GPT-6.1 Sol 已验证（单个）。一句话最多 3 个、依次执行（R3-02 B1）已离线验证，真实模型两助手协作待做；群聊见下一行。 |
+| 助手群聊（方向 A · 主助手主持） | 已实现并经隔离验收；用户已授权现有方向合入（2026-10-23） | 建群（1–3 位专业助手，主助手主持）、在群里 @ 成员按顺序各自回复、没有 @ 时主助手回答并可提议、一次一条、停止一位或整条、撤回、群聊详情；复用交办准入、冻结、`RequestBudget` 与取消，迁移 12 加 `records.group_id`；K1–K5 强杀演练、e2e-ia / e2e-sweep 通过；[调研](docs/research/2026-10-22-group-chat.md)、[设计](docs/design/2026-10-22-group-chat-design.md)、[验收](docs/operations/2026-10-22-group-chat-acceptance.md)。真实 MiniMax 两成员正常/低预算场景已验证，见 #23 专项验收；附件与提问卡未接入群，实体客户端待发布后复验。 |
 | 联网研究与只读工具 | 已验证（Faux / 本地宿主），真实搜索待验收 | 每 Bot web 开关、SSRF 防御 web_fetch、web_search；[M1 验收](docs/operations/m1-foundation-acceptance.md)。可在设置里连接 Tavily、Brave 或 DeepSeek（用户自己的密钥；2026-10-22 起 DeepSeek 还为直接读不了的网页兜底读取，带参数的链接不发出，离线验证，[调研](docs/research/2026-10-22-deepseek-search-fetch.md)）；[联网搜索验收](docs/operations/web-search-acceptance.md)。2026-10-21 起不填密钥也能搜索：依次用已连接的 MiniMax / 智谱模型账号和 Exa 公共搜索，网页读取默认开启，开启后不再强制强力档；[联网研究验收](docs/operations/web-research-acceptance.md)（离线已验证，真实模型与真实搜索待验收）。 |
 | 天气查询 | 已验证（真实模型） | 所有能用工具的任务都有只读 `weather_forecast`（Open-Meteo，无需 Key，不受 web 开关影响），回答附来源；MiniMax 真实验收通过，追问城市只有离线证据；[天气验收](docs/operations/weather-tool-acceptance.md)。可配置搜索服务与命令执行另行设计。 |
 | 本机命令执行 | 已实现，待真实验收 | `run_command` 在宿主所在的 Mac 上运行 shell 命令；设置为始终允许 / 每次询问（默认）/ 关闭，确认卡只能在这台 Mac 上处理，高风险命令总要确认；每条命令写入 `command_runs` 审计表，强杀后标为“结果未知”且不重跑；Faux、SIGKILL 演练与浏览器渲染证据，真实模型未验证；[本机执行验收](docs/operations/local-computer-acceptance.md)。 |

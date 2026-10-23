@@ -1,4 +1,6 @@
 import type { BotActivity, BotDefinition } from '../../src/contracts/domain';
+import type { GroupListing } from '../../src/contracts/group-chat';
+import { GroupMark, groupSubtitle } from './GroupMark';
 import { Avatar } from './ChatMessages';
 import { Icon } from './icons';
 import type { PanelSection } from './panel';
@@ -7,6 +9,9 @@ import { PresenceTip, usePresenceTip } from './PresenceTip';
 
 type HeaderProps = {
   bot?: BotDefinition;
+  /** A group conversation is headed by the group instead; its name opens 群聊详情. */
+  group?: GroupListing;
+  onOpenGroup?: () => void;
   /** The open side panel section; none while the panel is closed. */
   section?: PanelSection;
   /** What the assistant is doing now: the avatar ring and the hover sentence come from it. */
@@ -24,7 +29,7 @@ const PRESENCE_DETAIL_ID = 'bot-heading-presence';
  * pressing it opens the assistant page. No other control lives here (Design.md 入口清单). While the assistant
  * works, its avatar wears a ring and hovering the identity tells the step (Design.md 在场感).
  */
-export function Header({ bot, section, activity, now: fixed, onOpenAssistant, onMenu }: HeaderProps) {
+export function Header({ bot, group, section, activity, now: fixed, onOpenAssistant, onOpenGroup, onMenu }: HeaderProps) {
   const presence = presenceOf(activity);
   const now = useNow(Boolean(presence), fixed);
   const text = bot ? presenceText(bot.name, activity, now) : undefined;
@@ -34,7 +39,17 @@ export function Header({ bot, section, activity, now: fixed, onOpenAssistant, on
       <button className="mobile-menu icon-button" aria-label="打开 Bot 列表" onClick={onMenu}>
         <Icon name="menu"/>
       </button>
-      {bot && (
+      {group && (
+        <button className="group-heading" aria-pressed={section === 'group'} onClick={onOpenGroup}>
+          <GroupMark listing={group} busy={group.busy}/>
+          <span className="bot-heading-text">
+            <strong>{group.group.name}</strong>
+            <small>{groupSubtitle(group)}</small>
+          </span>
+          <Icon name="chevron"/>
+        </button>
+      )}
+      {bot && !group && (
         <button
           className="bot-heading"
           aria-pressed={section === 'assistant'}

@@ -1,3 +1,4 @@
+import { familyCalls } from '../runtime/budget.js';
 import { WEB_READING_DEFAULT } from '../bots/capabilities.js';
 import { randomUUID } from 'node:crypto';
 import {
@@ -36,6 +37,9 @@ import type { DeliverableService } from './deliverables.js';
 import type { ProposalService } from './proposals.js';
 import { MEMORY_MAX_CHARACTERS, frozenMemory, memoryIntent } from '../contracts/memory.js';
 import { QUESTION_KIND, type UserAnswers, type UserQuestion } from '../contracts/questions.js';
+import {
+  NO_CLOSING_MARK, conversationOf, groupConversationId, type GroupMemberSnapshot, type GroupTranscriptEntry,
+} from '../contracts/group-chat.js';
 
 const CONVERSATION_HITS = 8;
 const SNIPPET_BEFORE = 60;
@@ -74,6 +78,17 @@ export interface SendOptions {
   quoteMessageId?: string;
   /** A mail-triggered plan run: the new mail, frozen into the task as data. */
   mailSnapshot?: TaskRecord['mailSnapshot'];
+  /** A message to a group its host answers: kept in the group's conversation, keyed by group and request. */
+  group?: GroupSend;
+}
+
+/** What a group message freezes; `admit` runs inside the admission transaction, so its checks and reads are atomic. */
+export interface GroupSend {
+  groupId: string;
+  mentions: string[];
+  /** Posted by confirming this hand-off card. */
+  cardId?: string;
+  admit: () => { revision: number; members: GroupMemberSnapshot[]; transcript: GroupTranscriptEntry[] };
 }
 
 const RECALLED_PROPOSAL = '已随撤回取消';
@@ -111,7 +126,8 @@ export class TaskService {
   }
 
   send(botId: string, prompt: string, requestId: string, options: SendOptions = {}) {
-    const { guard, origin = 'chat', routineExecution, onAdmitted, revisionOf, answers, quoteMessageId, mailSnapshot } = options;
+    const { guard, routineExecution, onAdmitted, revisionOf, answers, quoteMessageId, group, mailSnapshot } = options;
+    const origin = group ? 'group' : options.origin ?? 'chat';
     if (revisionOf !== undefined) text(revisionOf, '成果引用', 160);
     if (quoteMessageId !== undefined) text(quoteMessageId, '引用的消息', 160);
     const maxPromptLength = origin === 'summary' ? 24000 : 8000;
@@ -130,13 +146,17 @@ export class TaskService {
       ...(revisionOf ? { revisionOf } : {}),
       ...(answers ? { answers: answers.userAnswers } : {}),
       ...(quoteMessageId ? { quoteMessageId } : {}),
+      ...(group ? { groupId: group.groupId, mentions: group.mentions, ...(group.cardId ? { cardId: group.cardId } : {}) } : {}),
     };
-    const admitted = this.store.once(`message:${requestId}`, JSON.stringify(signature), () => {
+    const conversation = group ? groupConversationId(group.groupId) : botId;
+    const key = group ? `group-send:${group.groupId}:${requestId}` : `message:${requestId}`;
+    const admitted = this.store.once(key, JSON.stringify(signature), () => {
       guard?.();
       if (bot.status !== 'active') throw new AppError('Bot 已归档或正在归档', 409);
+      const frozenGroup = group?.admit();
       const taskId = randomUUID();
       const now = new Date().toISOString();
-      const quote = quoteMessageId ? this.frozenQuote(botId, quoteMessageId) : undefined;
+      const quote = quoteMessageId ? this.frozenQuote(conversation, quoteMessageId) : undefined;
       // A plan made from a result repeats that result, so it never reads the chat or its summary.
       const routineSource = origin === 'routine' && routineExecution
         ? this.store.get<BotRoutine>('bot-routine', routineExecution.routineId)?.source
@@ -148,8 +168,9 @@ export class TaskService {
       const latestSummary =
         this.summaryService?.getLatest(botId) ??
         this.store.get<BotSummary>('bot-summary-latest', botId);
+      // A group message reads the group's own frozen record instead of the host's chat with the user.
       const summarySnapshot =
-        origin !== 'summary' && !sourceTask && latestSummary
+        origin !== 'summary' && !group && !sourceTask && latestSummary
           ? {
               version: latestSummary.version,
               content: latestSummary.content,
@@ -162,8 +183,9 @@ export class TaskService {
             .filter(m => (m.seq ?? 0) > summarySnapshot.throughSeq)
             .slice(-10)
         : allMessages.slice(-20);
-      const edits = sourceTask ? new Map<string, string[]>() : this.editedSends(filteredMessages);
-      const history = sourceTask ? [] : filteredMessages.flatMap(m => [
+      // A group message reads the group record, never the host chat.
+      const edits = sourceTask || group ? new Map<string, string[]>() : this.editedSends(filteredMessages);
+      const history = sourceTask || group ? [] : filteredMessages.flatMap(m => [
         { role: m.role, content: m.content.slice(0, HISTORY_MESSAGE_CHARACTERS) },
         ...(m.role === 'assistant' && m.taskId ? edits.get(m.taskId) ?? [] : []).map(content => ({ role: 'user', content })),
       ]);
@@ -231,8 +253,9 @@ export class TaskService {
             materials: 'latest' as const,
           }
         : undefined;
-      const delegationContext =
-        bot.isMain && origin === 'chat'
+      const delegationContext = frozenGroup
+        ? frozenGroup.members.map(({ botId: id, name, purpose, profileVersion }) => ({ botId: id, name, purpose, profileVersion }))
+        : bot.isMain && origin === 'chat'
           ? this.bots
               .list()
               .filter(b => b.ownerId === bot.ownerId && b.status === 'active' && b.botId !== botId)
@@ -258,7 +281,7 @@ export class TaskService {
             web: WEB_READING_DEFAULT,
           });
       const capabilities = { web: Boolean(caps.web) };
-      const connectorGrants = origin === 'summary' ? [] : frozenConnectorGrants(this.store, botId);
+      const connectorGrants = origin === 'summary' || group ? [] : frozenConnectorGrants(this.store, botId);
       // Frozen like the material: a memory edited later must not change what an admitted task saw.
       const memoryContext = origin === 'summary'
         ? undefined
@@ -298,11 +321,16 @@ export class TaskService {
         ...(memoryContext ? { memoryContext } : {}),
         ...(answers ? { userAnswers: answers.userAnswers } : {}),
         ...(quote ? { quote } : {}),
+        ...(group && frozenGroup ? {
+          groupId: group.groupId, groupRevision: frozenGroup.revision, groupMentions: [...group.mentions],
+          groupMembers: frozenGroup.members, groupTranscript: frozenGroup.transcript,
+          ...(group.cardId ? { groupCardId: group.cardId } : {}),
+        } : {}),
       };
       this.freezeModel(task);
       this.store.put('task', taskId, task);
       if (origin !== 'summary') {
-        this.store.message(botId, 'user', answers?.display ?? prompt, taskId);
+        this.store.message(conversation, 'user', answers?.display ?? prompt, taskId);
       }
       this.store.db.prepare('INSERT INTO outbox VALUES(?,?,?)').run(taskId, taskId, 'pending');
       onAdmitted?.(task);
@@ -446,10 +474,63 @@ export class TaskService {
     return { taskId: succeeded.taskId, response: succeeded.response.slice(0, PREVIOUS_RUN_CHARACTERS) };
   }
 
+  /** Completion belongs to persisted member tasks, not a model's closing marker or claim. */
+  private groupOutcome(task: TaskRecord, status: TaskStatus, response?: string, error?: string) {
+    if (task.origin !== 'group' || status === 'cancelled') return { status, response, error, quiet: false };
+    const children = this.children(task.taskId);
+    const planned = task.groupMentions?.length ? task.groupMentions
+      : task.plannedDelegations?.map(member => member.botId) ?? children.map(child => child.botId);
+    const outcomes = planned.map(botId => {
+      const child = children.find(record => record.botId === botId);
+      const name = task.groupMembers?.find(member => member.botId === botId)?.name
+        ?? task.plannedDelegations?.find(member => member.botId === botId)?.botName ?? child?.botSnapshot.name ?? '成员';
+      const complete = child?.status === 'succeeded' && Boolean(child.response?.trim());
+      const state = !child ? '没有开始（未保存执行任务）'
+        : child.status === 'succeeded' ? complete ? '已完成' : '回复为空'
+        : child.status === 'cancelled' ? '已停止'
+        : child.status === 'failed' ? `执行失败${child.error ? `：${child.error}` : '（未提供具体原因）'}`
+        : child.status === 'running' ? '尚未完成' : '尚未开始';
+      return { complete, line: `${name}：${state}` };
+    });
+    const incomplete = outcomes.some(outcome => !outcome.complete);
+    const trimmed = response?.trim();
+    const body = trimmed?.startsWith(NO_CLOSING_MARK) ? trimmed.slice(NO_CLOSING_MARK.length).trim() : trimmed;
+    const quiet = status === 'succeeded' && outcomes.length === 1 && children.length === 1 && !incomplete
+      && response?.trim() === NO_CLOSING_MARK;
+    if (incomplete || status === 'failed') {
+      const reason = [
+        error,
+        ...(incomplete ? outcomes.filter(outcome => !outcome.complete).map(outcome => outcome.line) : []),
+        ...(!error && familyCalls(this.store, task) >= task.maxRequests ? ['本次共享模型调用预算已用完'] : []),
+      ].filter(Boolean).join('；') || '主持回复失败';
+      return {
+        status: 'failed' as const,
+        error: `群聊交办未完成：${reason}`,
+        response: [
+          `群聊交办未完成。${outcomes.map(outcome => outcome.line).join('；')}。`,
+          reason,
+          incomplete
+            ? '已完成的结果会保留，没有自动重做。请先查看工作记录和模型预算，确认后另发消息，仅 @ 未完成的成员。'
+            : outcomes.length ? '成员的结果会保留，不必重新交办。请查看工作记录后，请主持重新整理已有结果。'
+            : '没有自动重试。请查看工作记录和模型连接后重新发起请求。',
+        ].join('\n\n'),
+        quiet: false,
+      };
+    }
+    if (quiet || body) return { status, response: quiet ? response : body, error, quiet };
+    if (outcomes.length) {
+      return { status, response: `群聊执行结果：${outcomes.map(outcome => outcome.line).join('；')}。`, error, quiet: false };
+    }
+    const empty = '主持没有返回可见回复，请检查工作记录后重试。';
+    return { status: 'failed' as const, response: empty, error: empty, quiet: false };
+  }
+
   finish(id: string, status: TaskStatus, response?: string, error?: string, modelFailure?: TaskRecord['modelFailure']) {
     this.store.transaction(() => {
       const current = this.get(id);
       if (['succeeded', 'failed', 'cancelled'].includes(current.status)) return;
+      const outcome = this.groupOutcome(current, status, response, error);
+      ({ status, response, error } = outcome);
       this.patch(id, {
         status,
         response,
@@ -465,8 +546,8 @@ export class TaskService {
           : '执行失败',
       });
       this.settleReply(current, status === 'succeeded' ? 'succeeded' : 'failed', error, modelFailure ?? current.modelFailure);
-      if (response && current.origin !== 'summary') {
-        this.store.message(current.botId, 'assistant', response, id);
+      if (response && current.origin !== 'summary' && !outcome.quiet) {
+        this.store.message(conversationOf(current), 'assistant', response, id);
       }
       if (status === 'succeeded' && response) this.deliverableService?.record(this.get(id), response);
       recordRoutineResult(this.store, current, status, response);
@@ -573,16 +654,18 @@ export class TaskService {
    * Recalls a message the user typed. The recall and, for a task still in progress, its cancellation intent are
    * saved together; the caller then lets the dispatcher stop the run. Nothing the task already did is undone.
    */
-  recall(botId: string, messageId: string): { message: ChatMessage; task?: TaskRecord; cancel: boolean; alsoStop: string[] } {
+  recall(
+    botId: string, messageId: string, conversation = botId,
+  ): { message: ChatMessage; task?: TaskRecord; cancel: boolean; alsoStop: string[] } {
     return this.store.transaction(() => {
       const message = this.store.messageById(messageId);
-      if (!message || message.botId !== botId) throw new AppError('消息不存在', 404);
+      if (!message || message.botId !== conversation) throw new AppError('消息不存在', 404);
       if (this.bots.get(botId).status !== 'active') throw new AppError('Bot 已归档，不能撤回消息', 409);
       const task = message.taskId ? this.get(message.taskId) : undefined;
-      if (message.role !== 'user' || (task && (task.origin ?? 'chat') !== 'chat')) {
+      if (message.role !== 'user' || (task && !['chat', 'group'].includes(task.origin ?? 'chat'))) {
         throw new AppError('只能撤回你自己发出的消息', 409);
       }
-      const recalledAt = this.store.recallMessage(messageId, botId, task?.taskId, new Date().toISOString());
+      const recalledAt = this.store.recallMessage(messageId, conversation, task?.taskId, new Date().toISOString());
       const cancel = Boolean(task && ['queued', 'running'].includes(task.status));
       const recalledIds = new Set([messageId]);
       const alsoStop: string[] = [];
@@ -593,7 +676,7 @@ export class TaskService {
         const derivedTasks = this.derivedTasks(task);
         for (const derived of derivedTasks) {
           if (['queued', 'running'].includes(derived.status)) alsoStop.push(derived.taskId);
-          this.recallUserMessages(botId, derived.taskId, recalledAt, recalledIds);
+          this.recallUserMessages(conversation, derived.taskId, recalledAt, recalledIds);
           this.recallTask(derived, recalledAt, recalledIds);
         }
         // Each assistant the request was handed to holds the user's words as its own first message.
@@ -603,6 +686,8 @@ export class TaskService {
             this.recallUserMessages(child.botId, child.taskId, recalledAt, childIds);
             this.recallTask(child, recalledAt, childIds);
             this.scrubQuotes(child.botId, childIds, recalledAt);
+            // In a group the member's reply is quoted by later group messages, which are the host's tasks.
+            if (child.groupId) this.scrubQuotes(botId, childIds, recalledAt);
           }
         }
       }
@@ -656,9 +741,9 @@ export class TaskService {
     }
   }
   /** 回复: the quoted text is frozen at admission, so a later edit, recall or page cut cannot change what the model read. */
-  private frozenQuote(botId: string, messageId: string): MessageQuote {
+  private frozenQuote(conversation: string, messageId: string): MessageQuote {
     const quoted = this.store.messageById(messageId);
-    if (!quoted || quoted.botId !== botId) throw new AppError('引用的消息不存在', 404);
+    if (!quoted || quoted.botId !== conversation) throw new AppError('引用的消息不存在', 404);
     if (quoted.recalledAt) throw new AppError('引用的消息已撤回，不能引用', 409);
     if (quoted.role === 'system') throw new AppError('只能引用聊天里的消息', 409);
     const request = quoted.taskId ? this.store.get<TaskRecord>('task', quoted.taskId) : undefined;

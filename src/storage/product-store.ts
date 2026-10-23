@@ -5,6 +5,7 @@ import type { BotActivity, ChatMessage, LiveOutcome } from '../contracts/domain.
 import { AppError } from '../contracts/domain.js';
 import type { ProductEvent, ProductEventType } from '../contracts/events.js';
 import { QUESTION_KIND } from '../contracts/questions.js';
+import { GROUP_KIND, GROUP_REVISION_KIND, type GroupChat, type GroupChatRevision } from '../contracts/group-chat.js';
 import { migrateProductStore, type MigrationStep } from './migrations.js';
 
 export interface ProductStoreOptions {
@@ -202,6 +203,9 @@ export class ProductStore {
       botId?: string;
       status?: readonly string[];
       parentTaskId?: string;
+      groupId?: string;
+      /** Only records without a parent task: a group's own messages, not its members' subtasks. */
+      topLevel?: true;
       limit?: number;
       order?: 'asc' | 'desc';
     } = {}
@@ -228,6 +232,13 @@ export class ProductStore {
       params.push(where.parentTaskId);
     }
 
+    if (where.groupId !== undefined) {
+      clauses.push('group_id = ?');
+      params.push(where.groupId);
+    }
+
+    if (where.topLevel) clauses.push('parent_task_id IS NULL');
+
     const orderDirection = where.order === 'desc' ? 'DESC' : 'ASC';
     let sql = `SELECT data FROM records WHERE ${clauses.join(' AND ')} ORDER BY rowid ${orderDirection}`;
 
@@ -242,6 +253,15 @@ export class ProductStore {
       result.reverse();
     }
     return result;
+  }
+
+  /** Which of these records belong to a group, read in one query instead of one record at a time. */
+  idsWithGroup(kind: string, ids: readonly string[]): Set<string> {
+    if (!ids.length) return new Set();
+    const marks = ids.map(() => '?').join(',');
+    const rows = this.db.prepare(`SELECT id FROM records WHERE kind = ? AND group_id IS NOT NULL AND id IN (${marks})`)
+      .all(kind, ...ids) as { id: string }[];
+    return new Set(rows.map(row => row.id));
   }
 
   put(kind: string, id: string, value: unknown) {
@@ -321,6 +341,14 @@ export class ProductStore {
         botId,
         data: { id, status: val.status },
       });
+    } else if (kind === GROUP_KIND) {
+      const group = value as GroupChat;
+      const revision: GroupChatRevision = {
+        groupId: group.groupId, revision: group.revision, name: group.name, memberBotIds: [...group.memberBotIds],
+        createdAt: group.updatedAt,
+      };
+      this.put(GROUP_REVISION_KIND, `${group.groupId}:${group.revision}`, revision);
+      this.appendEvent({ type: 'group.updated', data: { groupId: group.groupId, status: group.status } });
     } else if (kind === 'settings' || kind === 'bot-capability') {
       this.appendEvent({
         type: 'settings.updated',
