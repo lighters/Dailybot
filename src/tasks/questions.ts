@@ -139,7 +139,9 @@ export class QuestionService {
     };
     const task = this.tasks.send(question.botId, origin.prompt, input.requestId, {
       answers: { userAnswers, display: displayAnswers(userAnswers) },
-      materialsFrom: origin,
+      rerunOf: origin,
+      // 继续修改 asked first: the answer's reply is still the next version of that result.
+      ...(origin.revisionOf ? { revisionOf: origin.revisionOf } : {}),
       guard: () => {
         const current = this.get(questionId);
         if (current.status !== 'pending') throw new AppError(STALE, 409);

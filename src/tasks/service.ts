@@ -75,10 +75,11 @@ export interface SendOptions {
   /** Answers to a question card: carried as data, shown in the chat as `display` instead of the repeated prompt. */
   answers?: { userAnswers: UserAnswers; display: string };
   /**
-   * The task this one runs again (a question card's answer): its frozen material is reused, because the files given
-   * with that message were consumed when it was admitted and its chosen notes must not widen.
+   * The task this one runs again (a question card's answer): its frozen material and quote are reused, because the
+   * files given with that message were consumed when it was admitted, its chosen notes must not widen, and the quoted
+   * message may have changed since.
    */
-  materialsFrom?: TaskRecord;
+  rerunOf?: TaskRecord;
   /** 回复: the message this one is said to; its text is frozen into the task as `quote`. */
   quoteMessageId?: string;
   /** A mail-triggered plan run: the new mail, frozen into the task as data. */
@@ -161,7 +162,7 @@ export class TaskService {
       const frozenGroup = group?.admit();
       const taskId = randomUUID();
       const now = new Date().toISOString();
-      const quote = quoteMessageId ? this.frozenQuote(conversation, quoteMessageId) : undefined;
+      const quote = quoteMessageId ? this.frozenQuote(conversation, quoteMessageId) : options.rerunOf?.quote;
       // A plan made from a result repeats that result, so it never reads the chat or its summary.
       const routineSource = origin === 'routine' && routineExecution
         ? this.store.get<BotRoutine>('bot-routine', routineExecution.routineId)?.source
@@ -203,7 +204,7 @@ export class TaskService {
           revision?: number;
           fileName?: string;
         }>('bot-library', { botId });
-      const frozen = sourceTask && routineSource?.materials === 'snapshot' ? sourceTask : options.materialsFrom;
+      const frozen = sourceTask && routineSource?.materials === 'snapshot' ? sourceTask : options.rerunOf;
       // An explicit choice narrows both what the model reads and what its tools can search.
       const searchable = noteIds ? selectContextNotes(allLibrary, noteIds) : allLibrary.slice(-LIBRARY_MAX_NOTES);
       const librarySnapshot = frozen ? structuredClone(frozen.librarySnapshot ?? []) : searchable.map(n => ({
