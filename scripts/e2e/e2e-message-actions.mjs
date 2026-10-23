@@ -47,6 +47,7 @@ async function toolbar(page, article) {
       rightOfBubble: box.left >= bubble.right - 1,
       leftOfBubble: box.right <= bubble.left + 1,
       belowBubble: box.top >= bubble.bottom - 1,
+      height: box.height,
     };
   });
 }
@@ -163,6 +164,8 @@ const phoneReply = phone.locator('.message.assistant').last();
 await phoneReply.scrollIntoViewIfNeeded();
 const before = await toolbar(phone, phoneReply);
 check('phone-toolbar-hidden-before-tap', before.opacity === '0', before);
+// No empty row under every bubble on a phone: the toolbar takes room only once a tap shows it.
+check('phone-toolbar-takes-no-room-before-tap', before.height === 0, before);
 await phoneReply.locator('.message-body').tap();
 const tapped = await toolbar(phone, phoneReply);
 check('phone-toolbar-below-bubble-after-tap', tapped.opacity === '1' && tapped.belowBubble, tapped);
