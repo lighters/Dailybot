@@ -123,10 +123,13 @@ for (const [name, viewport, scheme] of [
   await page.locator('.settings-dialog').waitFor({ state: 'detached' });
   check(`${name}-cmd-comma`, hash === '#settings/general', { hash });
 
+  // ⌘N belongs to the 新建助手 item of the rail's 新建 menu.
+  await page.locator('.rail-new').click();
   const hints = await page.evaluate(() => ({
     toggle: document.querySelector('.rail-toggle')?.getAttribute('aria-keyshortcuts'),
-    create: document.querySelector('.new-bot')?.getAttribute('aria-keyshortcuts'),
+    create: document.querySelector('.rail-new-menu [role="menuitem"]')?.getAttribute('aria-keyshortcuts'),
   }));
+  await page.keyboard.press('Escape');
   check(`${name}-hints`, hints.toggle === 'Meta+B' && hints.create === 'Meta+N', hints);
   const scroll = await overflow(page);
   check(`${name}-page`, scroll <= 0 && !errors.length, { overflow: scroll, errors });

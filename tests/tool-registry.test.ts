@@ -32,10 +32,21 @@ describe('tool registry', () => {
     ]);
   });
 
-  it('keeps tools that change Dailybot to the user chat', () => {
+  it('keeps tools that change Dailybot to the user chat; a group host may only hand off to its members', () => {
     for (const spec of TOOL_SPECS.filter(s => s.effect === 'internal_write')) {
-      expect(spec.origins, spec.name).toEqual(['chat']);
+      expect(spec.origins, spec.name).toEqual(spec.name === 'delegate_to_bot' ? ['chat', 'group'] : ['chat']);
     }
+  });
+
+  it('gives a group host read tools and hand-off only, live or simulated', () => {
+    expect(visible(task({ origin: 'group' }), true)).toEqual(['delegate_to_bot', 'library_read', 'library_search', 'weather_forecast']);
+    expect(visible(task({ origin: 'group', capabilities: { web: true } }), true, true)).toEqual([
+      'delegate_to_bot', 'library_read', 'library_search', 'weather_forecast', 'web_fetch', 'web_search',
+    ]);
+    expect(visible(task({ origin: 'group' }), false)).toEqual(['delegate_to_bot', 'library_read', 'library_search', 'simulate_work']);
+    const forbidden = ['create_bot', 'manage_routine', 'search_conversations', 'propose_memory', 'library_write', 'propose_skill',
+      'run_command', 'ask_user'];
+    for (const name of forbidden) expect(visible(task({ origin: 'group' }), true)).not.toContain(name);
   });
 
   it('offers the main assistant in a live chat its full set', () => {

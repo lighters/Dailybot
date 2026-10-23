@@ -17,6 +17,7 @@ type Name =
   | 'search'
   | 'bot'
   | 'user'
+  | 'users'
   | 'chip'
   | 'phone'
   | 'list'
@@ -66,6 +67,7 @@ const paths: Record<Name, string> = {
   bot: 'M5 8h14v12H5zM12 4v4M9 12v2M15 12v2M9 17h6',
   bell: 'M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 20a2 2 0 0 0 4 0',
   link: 'M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1',
+  users: 'M9 5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7M3 20a6 6 0 0 1 12 0M16 5.5a3 3 0 0 1 0 6M18 14.5a5 5 0 0 1 3 4.5',
   shield: 'M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6zM9 12l2 2 4-4',
 };
 export function Icon({ name, style }: { name: Name; style?: CSSProperties }) {

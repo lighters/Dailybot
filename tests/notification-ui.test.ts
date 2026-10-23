@@ -89,7 +89,7 @@ describe('notification states', () => {
       bots: [bot], activity: {}, selected: '', open: false, showAll: false,
       status: { text: '模拟模式', tone: 'simulation' as const }, onSelect() {}, onCreate() {}, onOpenSettings() {},
       resultsOpen: false, unreadResults: 0, onOpenResults() {}, onBotAction: async () => {},
-      expanded: false, onToggleExpanded() {}, searchRef: createRef<HTMLInputElement>(), mac: true,
+      expanded: false, onToggleExpanded() {}, onCreateGroup() {}, searchRef: createRef<HTMLInputElement>(), mac: true,
     };
     const unread = renderToStaticMarkup(createElement(Sidebar, { ...props, unseen: { b1: 2 } }));
     expect(unread).toContain('aria-label="打开 下班助手，2 条未查看的计划结果"');
@@ -103,7 +103,7 @@ describe('notification states', () => {
       bots: [bot], activity: {}, unseen: {}, selected: '', open: false, showAll: false,
       status: { text: '模拟模式', tone: 'simulation' as const }, onSelect() {}, onCreate() {}, onOpenSettings() {},
       resultsOpen: false, unreadResults: 0, onOpenResults() {}, onBotAction: async () => {},
-      expanded: false, onToggleExpanded() {}, searchRef: createRef<HTMLInputElement>(), mac: true,
+      expanded: false, onToggleExpanded() {}, onCreateGroup() {}, searchRef: createRef<HTMLInputElement>(), mac: true,
     };
     const html = renderToStaticMarkup(createElement(Sidebar, props));
     expect(html).toContain('aria-label="展开助手列表"');
@@ -132,7 +132,7 @@ describe('notification states', () => {
       bots: [bot], activity: {}, unseen: {}, selected: '', showAll: false,
       status: { text: '模拟模式', tone: 'simulation' as const }, onSelect() {}, onCreate() {}, onOpenSettings() {},
       resultsOpen: false, unreadResults: 0, onOpenResults() {}, onBotAction: async () => {},
-      expanded: false, onToggleExpanded() {}, searchRef: createRef<HTMLInputElement>(), mac: true,
+      expanded: false, onToggleExpanded() {}, onCreateGroup() {}, searchRef: createRef<HTMLInputElement>(), mac: true,
     };
     expect(renderToStaticMarkup(createElement(Sidebar, { ...props, open: true }))).toContain('aria-label="搜索助手"');
     expect(renderToStaticMarkup(createElement(Sidebar, { ...props, open: false }))).not.toContain('aria-label="搜索助手"');

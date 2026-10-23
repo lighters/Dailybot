@@ -3,13 +3,14 @@ import { randomUUID } from 'node:crypto';
 import { AppError, HANDOFF_OBJECTIVE_MAX, taskDelegations, text, type TaskRecord, type BotMemory } from '../contracts/domain.js';
 import { ProductStore } from '../storage/product-store.js';
 import { BotService } from '../bots/service.js';
-import { namedDelegation } from '../bots/delegation-intent.js';
+import { namedDelegation, type DelegationSelection } from '../bots/delegation-intent.js';
 import { TaskService } from './service.js';
 import type { ModelRoute } from '../models/routing/policy.js';
 import { SUMMARY_RESERVED_REQUESTS, familyCalls } from '../runtime/budget.js';
 import { frozenMemory } from '../contracts/memory.js';
 import { handoffSkills } from '../skills/service.js';
 import type { BotCapabilityService } from '../bots/capabilities.js';
+import { GROUP_KIND, type GroupChat } from '../contracts/group-chat.js';
 
 /** Enough of an earlier assistant's answer for the next one to build on; the main assistant sees it in full. */
 const PRIOR_RESULT_MAX = 6000;
@@ -35,22 +36,49 @@ export class HandoffService {
   private parent(taskId: string): TaskRecord {
     const parent = this.tasks.get(taskId);
     if (!['queued', 'running'].includes(parent.status) || parent.cancellationPending) throw new AppError('主任务已停止，不能交接', 409);
-    if ((parent.origin ?? 'chat') !== 'chat' || parent.parentTaskId || parent.routineExecution || parent.replyRetryOf) throw new AppError('只有用户当前聊天任务可以交接', 403);
+    const origin = parent.origin ?? 'chat';
+    if (!['chat', 'group'].includes(origin) || parent.parentTaskId || parent.routineExecution || parent.replyRetryOf) {
+      throw new AppError('只有用户当前聊天任务可以交接', 403);
+    }
+    if (origin === 'group') {
+      const group = parent.groupId ? this.store.get<GroupChat>(GROUP_KIND, parent.groupId) : undefined;
+      if (!group || group.status !== 'active') throw new AppError('群聊已归档，不能再交给成员', 409);
+      if (group.hostBotId !== parent.botId) throw new AppError('只有群的主持可以交给成员', 403);
+    }
     const source = this.bots.get(parent.botId);
     if (!parent.botSnapshot.isMain || parent.botSnapshot.botId !== parent.botId || !source.isMain || source.status !== 'active'
       || source.ownerId !== parent.botSnapshot.ownerId) throw new AppError('只有主助手可以交接任务', 403);
     return parent;
   }
 
+  /**
+   * A group message names its members by @, as ids frozen when it was sent; each one is asked the user's own words,
+   * which the host cannot rewrite.
+   */
+  private groupSelection(parent: TaskRecord): DelegationSelection {
+    const mentions = parent.groupMentions ?? [];
+    if (!mentions.length) throw new AppError('这条群消息没有 @ 成员，交给成员要等你确认', 403);
+    return {
+      targets: mentions.map(id => {
+        const member = parent.groupMembers?.find(candidate => candidate.botId === id);
+        if (!member) throw new AppError('只能交给本群的成员', 403);
+        const { botId, name, purpose, profileVersion } = member;
+        return { candidate: { botId, name, purpose, profileVersion }, objective: parent.prompt };
+      }),
+    };
+  }
+
   admit(parentTaskId: string, args: { botId: string; objective: string }): TaskRecord {
     const botId = text(args.botId, 'Bot 标识', 160);
     const objective = text(args.objective, '交接任务', HANDOFF_OBJECTIVE_MAX);
     // Cancellation must block even a saved replay. Target configuration checks belong only to first admission.
-    this.parent(parentTaskId);
+    const group = this.parent(parentTaskId).origin === 'group';
+    // In a group the objective is the user's message, so a replay with other wording is still the same handoff.
+    const fingerprint = JSON.stringify(group ? { botId } : { botId, objective });
     // One key per named assistant: a replay after a crash finds each saved child instead of handing off again.
-    const admitted = this.store.once(`handoff:${parentTaskId}:${botId}`, JSON.stringify({ botId, objective }), () => {
+    const admitted = this.store.once(`handoff:${parentTaskId}:${botId}`, fingerprint, () => {
       const parent = this.parent(parentTaskId);
-      const selected = namedDelegation(parent);
+      const selected = group ? this.groupSelection(parent) : namedDelegation(parent);
       if (!selected) throw new AppError('本次消息未明确授权交给专业 Bot', 403);
       if ('question' in selected) throw new AppError(selected.question, 409);
       const index = selected.targets.findIndex(target => target.candidate.botId === botId);
@@ -97,13 +125,16 @@ export class HandoffService {
         capabilities,
         ...(skills.length ? { skillSnapshot: skills } : {}),
         ...(earlier.length ? { priorDelegations: earlier.map(priorResult) } : {}),
+        // A member reads the same frozen group record as the host; never the host's or its own chat with the user.
+        ...(parent.groupId ? { groupId: parent.groupId, groupTranscript: structuredClone(parent.groupTranscript ?? []) } : {}),
         maxRequests: parent.maxRequests, delayMs: parent.delayMs, createdAt: now, updatedAt: now,
       };
       const route = this.routeModel?.(child);
       if (route) child.modelRoute = route;
       else if (parent.model) child.model = structuredClone(parent.model);
       this.store.put('task', taskId, child);
-      this.store.message(botId, 'user', selection.objective, taskId);
+      // What happens in a group stays in the group: the member's own chat gets no copy of the request.
+      if (!group) this.store.message(botId, 'user', selection.objective, taskId);
       this.store.db.prepare('INSERT INTO outbox VALUES(?,?,?)').run(taskId, taskId, 'pending');
       const delegations = [...taskDelegations(parent), { childTaskId: taskId, botId, botName: target.name }];
       // delegationResult keeps the first receipt for a rollback to a version that reads only that field.

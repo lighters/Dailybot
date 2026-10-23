@@ -22,6 +22,7 @@ import { instructionBound, repeatsQuote } from '../bots/action-guard.js';
 import { WAITING_FOR_ANSWER } from '../contracts/questions.js';
 import { LIBRARY_FULL_MESSAGE, LIBRARY_NOTE_CHARACTERS, LIBRARY_TITLE_CHARACTERS } from '../contracts/library-context.js';
 import type { LibraryRevisionRecord } from '../contracts/domain.js';
+import { GROUP_BUSY, GROUP_KIND, GROUP_MESSAGE_MAX, type GroupChat } from '../contracts/group-chat.js';
 import { MEMORY_FULL_MESSAGE, MEMORY_MAX_CHARACTERS, MEMORY_MAX_ENTRIES } from '../contracts/memory.js';
 
 const LIBRARY_CHANGED = '资料已被修改，草稿没有覆盖；请让助手按最新版本重写';
@@ -138,9 +139,20 @@ function proposedDelegations(args: Record<string, unknown>): { botId: string; ob
 }
 
 const TASK_STOPPED = '任务已停止或请求已撤回，不能再提出操作';
-const USER_CAN_FREE: ReadonlySet<string> = new Set([MEMORY_FULL_MESSAGE, LIBRARY_FULL_MESSAGE]);
+// A group frees up when its current message ends, so a hand-off card confirmed meanwhile waits too.
+const USER_CAN_FREE: ReadonlySet<string> = new Set([MEMORY_FULL_MESSAGE, LIBRARY_FULL_MESSAGE, GROUP_BUSY]);
+
+/** Posts a confirmed hand-off back into the group it was proposed in, as a message that @-mentions the members. */
+type GroupSender = (
+  groupId: string, input: { content: string; mentions: string[]; clientRequestId: string; cardId: string },
+) => TaskRecord;
+const CARD_TOO_LONG = '交给这些助手的内容合起来太长，发不进群里，请分开交办';
+const MEMBER_LEFT = '有助手已不在群里，请重新交办';
 
 export class ProposalService {
+  private sendToGroup?: GroupSender;
+  setGroupSender(sender: GroupSender) { this.sendToGroup = sender; }
+
   constructor(
     private store: ProductStore,
     private bots?: BotService,
@@ -308,6 +320,25 @@ export class ProposalService {
       if (unavailable) return this.fail(proposal, '有助手已归档或不存在，请重新发起交办');
       // Every message is checked before the first is sent, so a card never fails after sending part of it.
       for (const { objective } of targets) text(objective, '消息', HANDOFF_OBJECTIVE_MAX);
+      const source = this.store.get<TaskRecord>('task', proposal.taskId);
+      if (source?.origin === 'group' && source.groupId) {
+        if (!this.sendToGroup) throw new AppError('群聊服务不可用', 500);
+        const content = targets.map(({ objective }) => objective).join('；');
+        if (content.length > GROUP_MESSAGE_MAX) return this.fail(proposal, CARD_TOO_LONG);
+        // A member removed since the card was made can never be asked through it.
+        const members = this.store.get<GroupChat>(GROUP_KIND, source.groupId)?.memberBotIds ?? [];
+        if (targets.some(({ botId }) => !members.includes(botId))) return this.fail(proposal, MEMBER_LEFT);
+        // Confirming is the user's @: one group message naming the members, through the same admission and handoff,
+        // marked as the confirmed card so it never reads as words the user typed.
+        const task = this.sendToGroup(source.groupId, {
+          content,
+          mentions: targets.map(({ botId }) => botId),
+          clientRequestId: `proposal-delegate:${proposal.proposalId}`,
+          cardId: proposal.proposalId,
+        });
+        const names = targets.map(({ botId }) => `「${bots.get(botId).name}」`).join('、');
+        return this.settle(proposal, { summary: `已在群里交给${names}`, taskId: task.taskId });
+      }
       // Confirmed handoffs are ordinary messages to each assistant: they run side by side, not one after another.
       const sent = targets.map(({ botId, objective }, index) => {
         const targetBot = bots.get(botId);
@@ -322,13 +353,11 @@ export class ProposalService {
       };
     }
 
-    const now = new Date().toISOString();
-    const updated: ActionProposal = {
-      ...proposal,
-      status: 'confirmed',
-      result,
-      updatedAt: now,
-    };
+    return this.settle(proposal, result);
+  }
+
+  private settle(proposal: ActionProposal, result: ActionProposal['result']): ActionProposal {
+    const updated: ActionProposal = { ...proposal, status: 'confirmed', result, updatedAt: new Date().toISOString() };
     this.store.put('action-proposal', proposal.proposalId, updated);
     return updated;
   }

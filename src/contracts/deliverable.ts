@@ -58,6 +58,9 @@ export interface Deliverable {
   excluded?: boolean;
 }
 export type DeliverableListing = Deliverable & { botName: string };
+export const DELIVERABLE_LIST_LIMIT = 50;
+export const DELIVERABLE_SELECTIONS = ['saved', 'candidate'] as const;
+export type DeliverableSelection = typeof DELIVERABLE_SELECTIONS[number];
 
 export function deliverableId(taskId: string): string {
   return `dlv:${taskId}`;

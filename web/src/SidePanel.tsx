@@ -16,7 +16,7 @@ export function SidePanel({ section, onClose, actions, children }: SidePanelProp
   const { title, titled } = panelSection(section);
   const panel = useRef<HTMLElement>(null);
   // Back to the entry it was opened with (or a link such as 去开启), else the assistant's name in the header.
-  useFocusReturn('.bot-heading');
+  useFocusReturn('.bot-heading, .group-heading');
   useEffect(() => {
     // The keyboard follows the panel, unless something inside it (a form's first field) already has focus.
     if (!panel.current?.contains(document.activeElement)) panel.current?.focus({ preventScroll: true });

@@ -1,0 +1,509 @@
+import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import type { ActionProposal, BotDefinition, ChatMessage, TaskRecord } from '../../src/contracts/domain';
+import { CONFIRMED_CARD_SPEAKER, GROUP_MEMBER_MAX, GROUP_MENTION_OUTSIDE, type GroupListing } from '../../src/contracts/group-chat';
+import { composing } from '../../src/contracts/shortcuts';
+import { api, ApiError } from './api';
+import {
+  editGroupDraft, groupMessage, groupSendAttempt, pickGroupMember, restoreGroupDraft, type GroupDraft,
+} from './group-composer';
+import { Avatar } from './ChatMessages';
+import { dayKey, dayLabel, isNearBottom } from './chat-timeline';
+import { Icon } from './icons';
+import { MessageActions, ComposerQuote, RecallDialog } from './MessageActions';
+import { MessageContent } from './MessageContent';
+import { ProposalCard } from './ProposalCard';
+import { newRequestId } from './request-id';
+import { friendlyTaskError, type PresentedTask } from './task-outcome';
+
+const MESSAGE_MAX_CHARACTERS = 8000;
+const COMPOSER_MIN_HEIGHT = 24;
+const COMPOSER_MAX_HEIGHT = 120;
+/** "@研" before the caret: the mention being typed. */
+const TYPING_MENTION = /@([^\s@]*)$/u;
+const costNote = (host: string) => `没有 @ 时 ${host} 回答；被 @ 的每位助手各用至少 1 次模型请求，共用这条消息的请求上限。`;
+
+export type GroupChatPayload = GroupListing & {
+  messages: ChatMessage[];
+  tasks: TaskRecord[];
+  delegatedTasks: TaskRecord[];
+  proposals: ActionProposal[];
+  hasMore: boolean;
+};
+
+type GroupConversationProps = {
+  listing: GroupListing;
+  /** Bumped by the app when product events may have changed this group. */
+  tick: number;
+  onChanged: () => void;
+  onError: (message: string) => void;
+  /** The app's error banner, shown above the composer like in an assistant's chat. */
+  banner?: ReactNode;
+  /** The simulation strip, at the top of the composer like in an assistant's chat. */
+  strip?: ReactNode;
+};
+
+const time = (iso: string) => new Date(iso).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Shanghai' });
+const active = (task: TaskRecord) => task.status === 'queued' || task.status === 'running';
+
+// A per-viewer convenience: storage may be unavailable (private window, server rendering), and then the draft is empty.
+function storedDraft(key: string): string {
+  try {
+    return globalThis.localStorage?.getItem(key) ?? '';
+  } catch {
+    return '';
+  }
+}
+
+type ComposerKey = { key: string; shiftKey: boolean; isComposing?: boolean; keyCode?: number };
+
+/**
+ * What a key does in the group composer. The @ list is a combobox (WAI-ARIA APG): focus stays in the text field, so
+ * its keys are handled here rather than by the shared useDismiss, whose menus move focus to their items. Keys pressed
+ * while an input method composes belong to it (the shared composing() guard), Escape and Enter included.
+ */
+export function composerKey(event: ComposerKey, listOpen: boolean): 'next' | 'previous' | 'choose' | 'close' | 'send' | undefined {
+  if (composing(event)) return undefined;
+  if (listOpen) {
+    if (event.key === 'ArrowDown') return 'next';
+    if (event.key === 'ArrowUp') return 'previous';
+    if (event.key === 'Enter' || event.key === 'Tab') return 'choose';
+    if (event.key === 'Escape') return 'close';
+  }
+  return event.key === 'Enter' && !event.shiftKey ? 'send' : undefined;
+}
+
+type ProgressProps = { parent: TaskRecord; children: TaskRecord[]; members: BotDefinition[]; host: BotDefinition; cancelling?: string;
+  onStop: (taskId: string) => void };
+
+/**
+ * The message's members that have not replied yet: the one working with its own 停止, then who waits their turn or
+ * never started. A member's reply replaces its row; the host's own work shows as one line.
+ */
+function Progress({ parent, children, members, host, cancelling, onStop }: ProgressProps) {
+  const replied = (child: TaskRecord) => child.status === 'succeeded';
+  const rows = children.filter(child => !replied(child));
+  const started = new Set(children.map(child => child.botId));
+  const waiting = (parent.groupMentions ?? []).filter(id => !started.has(id))
+    .map(id => members.find(bot => bot.botId === id)?.name ?? parent.groupMembers?.find(m => m.botId === id)?.name ?? '助手');
+  const working = children.some(active);
+  return (
+    <>
+      {rows.map(child => {
+        const bot = members.find(candidate => candidate.botId === child.botId) ?? child.botSnapshot;
+        const stopping = cancelling === child.taskId || Boolean(child.cancellationPending);
+        const state = child.status === 'queued' ? '等待开始' : child.status === 'running' ? '正在输入…'
+          : child.status === 'cancelled' ? '已停止' : friendlyTaskError(child as PresentedTask) ?? '没有完成';
+        return (
+          <div className="group-say" key={child.taskId}>
+            <Avatar bot={bot} presence={child.status === 'queued' || child.status === 'running' ? child.status : undefined}/>
+            <div className="group-say-body">
+              <p className="group-who"><strong>{child.botSnapshot.name}</strong></p>
+              <div className="running-task-head group-working" role="status">
+                <span>{state}</span>
+                {active(child) && (
+                  <button
+                    type="button"
+                    className="inline-cancel-button"
+                    aria-label={`停止 ${child.botSnapshot.name}`}
+                    disabled={stopping}
+                    onClick={() => onStop(child.taskId)}
+                  >
+                    {stopping ? '正在停止…' : '停止'}
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+        );
+      })}
+      {waiting.length > 0 && active(parent) && working && <p className="delegation-queue">接下来：{waiting.join('、')} · 等前面的助手完成</p>}
+      {waiting.length > 0 && !active(parent) && <p className="delegation-queue">没有开始：{waiting.join('、')}</p>}
+      {active(parent) && !working && (
+        <div className="group-say">
+          <Avatar bot={host} presence="running"/>
+          <div className="group-say-body">
+            <p className="group-who"><strong>{host.name}</strong><span className="group-tag">主持</span></p>
+            <div className="running-task-head group-working" role="status"><span>正在处理</span></div>
+          </div>
+        </div>
+      )}
+      {parent.status === 'cancelled' && !children.length && <p className="task-stopped-note">已停止，这条消息不会继续。</p>}
+    </>
+  );
+}
+
+/** A prior member may have returned only its status; that is not a reply the next member could read. */
+export function groupReferenceNote(prior: TaskRecord['priorDelegations']): string | undefined {
+  const replied = prior?.filter(entry => entry.response?.trim()).map(entry => entry.botName) ?? [];
+  const statuses = prior?.filter(entry => !entry.response?.trim()).map(entry => {
+    if (entry.status === 'cancelled') return `${entry.botName}已停止，未提供回复`;
+    if (entry.status === 'failed') return `${entry.botName}未完成，未提供回复`;
+    return `${entry.botName}未提供回复`;
+  }) ?? [];
+  const notes = [...(replied.length ? [`参考了${replied.join('、')}的回复`] : []), ...statuses];
+  return notes.length ? notes.join('；') : undefined;
+}
+
+/** A group's conversation (群聊方向 A): you, the host and the @-mentioned members, each reply under its own name. */
+export function GroupConversation({ listing, tick, onChanged, onError, banner, strip }: GroupConversationProps) {
+  const groupId = listing.group.groupId;
+  const draftKey = `dailybot.draft.group:${groupId}`;
+  const [chat, setChat] = useState<GroupChatPayload>();
+  const pendingKey = `dailybot.pending.group:${groupId}`;
+  const [composer, setComposer] = useState(() => restoreGroupDraft(storedDraft(draftKey)));
+  const draft = composer.content;
+  const replyTo = composer.quote;
+  const [picker, setPicker] = useState<{ query: string; index: number }>();
+  const [sending, setSending] = useState(false);
+  const [cancelling, setCancelling] = useState<string>();
+  const [recalling, setRecalling] = useState<string>();
+  const [recallBusy, setRecallBusy] = useState(false);
+  const input = useRef<HTMLTextAreaElement>(null);
+  const box = useRef<HTMLDivElement>(null);
+  const following = useRef(true);
+  const caretAt = useRef<number | undefined>(undefined);
+  const load = useCallback(async () => {
+    try {
+      const value = await api<GroupChatPayload>(`/api/groups/${groupId}/chat`);
+      setChat(value);
+    } catch (e) {
+      onError((e as Error).message);
+    }
+  }, [groupId, onError]);
+  useEffect(() => { void load(); }, [load, tick]);
+  useEffect(() => {
+    if (following.current && box.current) box.current.scrollTo({ top: box.current.scrollHeight, behavior: 'instant' });
+  }, [chat]);
+  // After a mention is inserted the caret goes right after it, before the next key press reaches the field.
+  useLayoutEffect(() => {
+    const field = input.current;
+    if (!field || caretAt.current === undefined) return;
+    field.focus();
+    field.setSelectionRange(caretAt.current, caretAt.current);
+    caretAt.current = undefined;
+  }, [draft]);
+  useEffect(() => {
+    const field = input.current;
+    if (!field) return;
+    field.style.height = `${COMPOSER_MIN_HEIGHT}px`;
+    field.style.height = `${Math.min(COMPOSER_MAX_HEIGHT, Math.max(COMPOSER_MIN_HEIGHT, field.scrollHeight))}px`;
+  }, [draft]);
+  const view = chat ?? { ...listing, messages: [], tasks: [], delegatedTasks: [], proposals: [], hasMore: false };
+  const { host, members, group } = view;
+  const everyone = [...members, host];
+  const open = group.status === 'active';
+  const current = view.tasks.find(active);
+  const answering = current
+    ? [...view.delegatedTasks.filter(child => child.parentTaskId === current.taskId && active(child)).map(child => child.botSnapshot.name)]
+    : [];
+  const options = picker ? everyone.filter(bot => bot.name.startsWith(picker.query)) : [];
+  const recordOf = (taskId?: string) => taskId
+    ? view.tasks.find(task => task.taskId === taskId) ?? view.delegatedTasks.find(task => task.taskId === taskId)
+    : undefined;
+
+  function saveDraft(next: GroupDraft) {
+    setComposer(next);
+    try { localStorage.setItem(draftKey, JSON.stringify(next)); }
+    catch { onError('草稿未能保存到本地，请保留当前页面并检查本地存储。'); }
+  }
+  function setReplyTo(message?: GroupDraft['quote']) {
+    saveDraft({ ...composer, quote: message });
+  }
+  function edit(value: string, caret: number) {
+    saveDraft(editGroupDraft(composer, value, caret));
+    const typing = TYPING_MENTION.exec(value.slice(0, caret));
+    setPicker(typing ? { query: typing[1], index: 0 } : undefined);
+  }
+  function choose(bot: BotDefinition) {
+    const chosen = pickGroupMember(composer, bot, input.current?.selectionStart ?? draft.length);
+    saveDraft(chosen.draft);
+    setPicker(undefined);
+    caretAt.current = chosen.caret;
+  }
+  function onKey(event: KeyboardEvent<HTMLTextAreaElement>) {
+    const action = composerKey(
+      { key: event.key, shiftKey: event.shiftKey, isComposing: event.nativeEvent.isComposing, keyCode: event.nativeEvent.keyCode },
+      Boolean(picker && options.length),
+    );
+    if (!action) return;
+    event.preventDefault();
+    if (action === 'send') {
+      void send();
+    } else if (!picker) {
+      return;
+    } else if (action === 'close') {
+      // The app's own Escape (closing the panel) is not for this key press.
+      event.stopPropagation();
+      event.nativeEvent.stopImmediatePropagation();
+      setPicker(undefined);
+    } else if (action === 'choose') {
+      choose(options[Math.min(picker.index, options.length - 1)]);
+    } else {
+      const step = action === 'next' ? 1 : options.length - 1;
+      setPicker({ ...picker, index: (picker.index + step) % options.length });
+    }
+  }
+  async function send() {
+    if (!draft.trim() || sending || current || !open) return;
+    setSending(true);
+    following.current = true;
+    try {
+      const saved = localStorage.getItem(pendingKey);
+      let message;
+      try { message = groupMessage(composer, everyone); }
+      catch (error) { if (!saved) throw error; }
+      // A committed request remains reconcilable even if members or the edited draft are now invalid.
+      if (!saved && message && message.mentions.filter(id => id !== host.botId).length > GROUP_MEMBER_MAX) {
+        throw new Error(`一条消息最多 @ ${GROUP_MEMBER_MAX} 位助手`);
+      }
+      const attempt = groupSendAttempt(message, saved, newRequestId());
+      // Persist before sending: a lost response or remount must replay the same frozen request, even after editing.
+      localStorage.setItem(pendingKey, JSON.stringify(attempt.payload));
+      try {
+        await api(`/api/groups/${groupId}/messages`, attempt.payload);
+      } catch (error) {
+        // This admission rejection cannot follow a committed request: store.once replays it before checking members.
+        const neverAdmitted = error instanceof ApiError && error.status === 403 && error.message === GROUP_MENTION_OUTSIDE;
+        const rejectedNewRequest = !saved && error instanceof ApiError && error.status >= 400 && error.status < 500;
+        if (neverAdmitted || rejectedNewRequest) {
+          localStorage.removeItem(pendingKey);
+        }
+        throw error;
+      }
+      localStorage.removeItem(pendingKey);
+      if (attempt.current) {
+        localStorage.removeItem(draftKey);
+        setComposer({ content: '', mentions: [] });
+      } else {
+        onError('上一条发送已确认，当前草稿已保留。请核对后再次发送这条新消息。');
+      }
+      await load();
+      onChanged();
+    } catch (e) {
+      onError(e instanceof TypeError ? '发送结果尚未确认，请保留草稿并重试；同一请求不会重复交办。' : (e as Error).message);
+    } finally {
+      setSending(false);
+    }
+  }
+  async function stop(taskId: string) {
+    if (cancelling) return;
+    setCancelling(taskId);
+    try {
+      await api(`/api/tasks/${taskId}/cancel`, {});
+      await load();
+      onChanged();
+    } catch (e) {
+      onError((e as Error).message);
+    } finally {
+      setCancelling(undefined);
+    }
+  }
+  async function recall() {
+    if (!recalling) return;
+    setRecallBusy(true);
+    try {
+      await api(`/api/groups/${groupId}/messages/${recalling}/recall`, {});
+      setRecalling(undefined);
+      await load();
+      onChanged();
+    } catch (e) {
+      onError((e as Error).message);
+    } finally {
+      setRecallBusy(false);
+    }
+  }
+  // As in an assistant's chat: a refused card shows its error on the card (rethrown), and the group reloads either way,
+  // since a card that failed on the server has changed too.
+  async function decide(proposalId: string, action: 'confirm' | 'dismiss') {
+    try {
+      await api(`/api/proposals/${encodeURIComponent(proposalId)}/${action}`, action === 'confirm' ? { requestId: newRequestId() } : {});
+    } finally {
+      await load();
+      onChanged();
+    }
+  }
+
+  const visible = view.messages;
+  const now = new Date();
+  return (
+    <section className="conversation group-conversation" aria-label={`群聊 ${group.name}`}>
+      <div
+        className="messages"
+        aria-live="polite"
+        ref={box}
+        onScroll={() => { if (box.current) following.current = isNearBottom(box.current); }}
+      >
+        {!chat && <p className="muted loading">正在加载群聊…</p>}
+        {chat?.hasMore && <div className="history-notice">仅显示最近 200 条消息</div>}
+        {visible.map((message, index) => {
+          const record = recordOf(message.taskId);
+          const day = (index === 0 || dayKey(visible[index - 1].createdAt) !== dayKey(message.createdAt)) && (
+            <div className="date-divider" role="separator"><span>{dayLabel(message.createdAt, now)}</span></div>
+          );
+          if (message.role === 'system') {
+            return <Fragment key={message.id}>{day}<p className="group-system">{message.content}</p></Fragment>;
+          }
+          if (message.role === 'user') {
+            const children = record ? view.delegatedTasks.filter(child => child.parentTaskId === record.taskId) : [];
+            const order = (record?.groupMentions ?? []).map(id => everyone.find(bot => bot.botId === id)?.name ?? '助手');
+            return (
+              <Fragment key={message.id}>
+                {day}
+                {message.recalledAt ? (
+                  <p className="message-recalled" id={record ? `task-message-${record.taskId}-user` : undefined} tabIndex={-1}>
+                    你撤回了一条消息
+                  </p>
+                ) : (
+                  <article className="message user" id={record ? `task-message-${record.taskId}-user` : undefined} tabIndex={-1}>
+                    <div className="message-label">
+                      {/* Posted by confirming the host's card: the card's words, not something the user typed. */}
+                      {record?.groupCardId ? CONFIRMED_CARD_SPEAKER : '你'}
+                      <time dateTime={message.createdAt}>{time(message.createdAt)}</time>
+                    </div>
+                    <div className="message-bubble">
+                      <div className="message-body">
+                        {record?.quote && !record.quote.recalledAt && (
+                          <div className="message-quote"><strong>引用</strong><span>{record.quote.content}</span></div>
+                        )}
+                        <MessageContent content={message.content}/>
+                      </div>
+                      <MessageActions
+                        content={message.content}
+                        onReply={open ? () => setReplyTo(message) : undefined}
+                        onRecall={open ? () => setRecalling(message.id) : undefined}
+                      />
+                    </div>
+                  </article>
+                )}
+                {order.length > 1 && !message.recalledAt && <p className="group-order">按你点名的顺序：{order.join(' → ')}</p>}
+                {record && (
+                  <Progress
+                    parent={record}
+                    children={children}
+                    members={members}
+                    host={host}
+                    cancelling={cancelling}
+                    onStop={id => void stop(id)}
+                  />
+                )}
+              </Fragment>
+            );
+          }
+          const author = record?.botSnapshot ?? host;
+          const isHost = author.botId === host.botId;
+          const prior = groupReferenceNote(record?.priorDelegations);
+          const closing = isHost && Boolean(record?.delegations?.length);
+          const parent = record?.parentTaskId ? view.tasks.find(task => task.taskId === record.parentTaskId) : record;
+          return (
+            <Fragment key={message.id}>
+              {day}
+              <article
+                className="message assistant group-message"
+                id={record ? `task-message-${record.taskId}-assistant` : undefined}
+                tabIndex={-1}
+              >
+                <Avatar bot={everyone.find(bot => bot.botId === author.botId) ?? author}/>
+                <div className="group-say-body">
+                  <div className="message-label group-who">
+                    <strong>{author.name}</strong>
+                    {isHost && <span className="group-tag">主持</span>}
+                    {prior && <span>{prior}</span>}
+                    {closing && <span>收尾</span>}
+                    <time dateTime={message.createdAt}>{time(message.createdAt)}</time>
+                  </div>
+                  {parent?.messageRecalledAt && <p className="reply-to-recalled">回复的消息已撤回</p>}
+                  <div className="message-bubble">
+                    <div className="message-body"><MessageContent content={message.content}/></div>
+                    <MessageActions content={message.content} onReply={open ? () => setReplyTo(message) : undefined}/>
+                  </div>
+                  {isHost && record && view.proposals.filter(p => p.taskId === record.taskId).map(p => (
+                    <ProposalCard
+                      key={p.proposalId}
+                      proposal={p}
+                      inGroup
+                      onConfirm={id => decide(id, 'confirm')}
+                      onDismiss={id => decide(id, 'dismiss')}
+                    />
+                  ))}
+                </div>
+              </article>
+            </Fragment>
+          );
+        })}
+      </div>
+      <div className="composer-area">
+        {banner}
+        {!open ? (
+          <div className="archived-notice">这个群聊已归档，消息仍保留。</div>
+        ) : (
+          <div className="composer-shell">
+            {strip}
+            {current && (
+              <p className="composer-hint group-busy" role="status">
+                还在回复：{answering.join('、') || host.name} ·{' '}
+                <button type="button" disabled={cancelling === current.taskId} onClick={() => void stop(current.taskId)}>停止这条消息</button>
+              </p>
+            )}
+            {replyTo && (
+              <ComposerQuote
+                author={replyTo.role === 'user' ? '你' : recordOf(replyTo.taskId)?.botSnapshot.name ?? host.name}
+                content={replyTo.content}
+                onCancel={() => setReplyTo(undefined)}
+              />
+            )}
+            {picker && options.length > 0 && (
+              <div className="mention-picker" role="listbox" id="mention-list" aria-label="提及群里的成员">
+                <p className="mention-picker-note">群里的成员 · 一次最多 {GROUP_MEMBER_MAX} 位，按点名顺序回复</p>
+                {options.map((bot, index) => (
+                  <button
+                    type="button"
+                    key={bot.botId}
+                    id={`mention-${bot.botId}`}
+                    role="option"
+                    tabIndex={-1}
+                    aria-selected={index === picker.index}
+                    className={index === picker.index ? 'active' : undefined}
+                    onMouseDown={event => event.preventDefault()}
+                    onClick={() => choose(bot)}
+                  >
+                    <Avatar bot={bot}/>
+                    <span className="menu-text">
+                      <strong>{bot.name}</strong>
+                      <small>{bot.botId === host.botId ? '主持 · 没有 @ 时由它回答' : bot.purpose}</small>
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
+            <form className="composer" onSubmit={event => { event.preventDefault(); void send(); }}>
+              <textarea
+                ref={input}
+                id="chat-composer"
+                aria-label="给群聊发消息"
+                role="combobox"
+                aria-autocomplete="list"
+                aria-expanded={Boolean(picker && options.length)}
+                aria-controls={picker && options.length ? 'mention-list' : undefined}
+                aria-activedescendant={picker && options[picker.index] ? `mention-${options[picker.index].botId}` : undefined}
+                placeholder={current ? `等${answering[0] ?? host.name}回复完再发` : `给 ${group.name} 发消息，输入 @ 点名成员`}
+                value={draft}
+                maxLength={MESSAGE_MAX_CHARACTERS}
+                disabled={sending}
+                onChange={event => edit(event.target.value, event.target.selectionStart ?? event.target.value.length)}
+                onKeyDown={onKey}
+                onBlur={() => setPicker(undefined)}
+              />
+              <div className="composer-bottom">
+                <button type="submit" aria-label="发送消息" disabled={sending || !draft.trim() || Boolean(current)}>
+                  {sending ? <span className="send-loading">…</span> : <Icon name="arrow"/>}
+                </button>
+              </div>
+            </form>
+            <p className="composer-hint group-cost">{costNote(host.name)}</p>
+          </div>
+        )}
+      </div>
+      {recalling && <RecallDialog busy={recallBusy} onConfirm={() => void recall()} onCancel={() => setRecalling(undefined)}/>}
+    </section>
+  );
+}

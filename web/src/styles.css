@@ -560,7 +560,7 @@ button:hover:not(:disabled){background-color:var(--surface-2)}
   .bot-item{width:100%;height:auto;min-height:56px;display:flex;align-items:center;gap:12px;padding:8px 10px;border-radius:14px}
   .bot-item-text{display:block;font-size:15px;font-weight:600;color:var(--text)}
   .rail-divider{width:auto;margin:6px 10px}
-  .new-bot{margin-left:10px}
+  .rail-new-root{margin-left:10px}
   .account{padding:0 10px}
   .account-menu{left:10px}
   .nav-scrim{display:block;position:fixed;inset:0;z-index:29}
@@ -884,6 +884,7 @@ button:hover:not(:disabled){background-color:var(--surface-2)}
 /* Read by screen readers, not shown. */
 .visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .inbox-failed{color:var(--danger-text)}
+.inbox-empty{margin:0;font-size:var(--font-caption);color:var(--text-secondary);line-height:1.6}
 /* What runs next, above what ran: plain lines, not entries, so nothing here competes with the results. */
 .inbox-upcoming{padding:0 0 10px;border-bottom:1px solid var(--line)}
 .inbox-upcoming h4{margin:0 0 6px;font-size:var(--font-caption);font-weight:600;color:var(--text-secondary)}
@@ -1173,7 +1174,7 @@ details.task-steps-timeline[open]>.task-steps-summary{margin-bottom:4px}
   .sidebar.open .rail-button:not(.rail-toggle){width:auto;height:44px;border-radius:12px;display:flex;align-items:center;gap:12px;
     padding:0 12px;font-size:14px}
   .sidebar.open .rail-unread{position:static;margin-left:auto}
-  .sidebar.open .new-bot{margin-left:0}
+  .sidebar.open .rail-new-root{margin-left:0}
 }
 @media(prefers-reduced-motion:reduce){.sidebar{transition:none}}
 /* Rail: a pill marks the open assistant; avatars lift slightly under the pointer. Names and work show in the fixed
@@ -1498,6 +1499,13 @@ button.message-quote:hover{background:#ffffff33}
 .result-review-backdrop{z-index:50}
 .result-save-action{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-top:8px;color:var(--text-3);font-size:12px}
 .result-save-action button{padding:6px 10px;border:1px solid var(--line-strong);border-radius:8px;color:var(--accent-text)}
+.results-tools{display:flex;align-items:flex-start;gap:16px;justify-content:space-between}
+.results-filter-disclosure{flex:1;min-width:0}
+.results-filter-disclosure summary,.results-candidates summary{cursor:pointer;color:var(--accent-text);font-size:12px;padding:6px 0}
+.results-note{font-size:var(--font-caption);color:var(--text-secondary);line-height:1.5;margin:6px 0}
+.results-empty{font-size:13px;line-height:1.6;color:var(--text-secondary);margin:12px 0}
+.results-candidates{border-top:1px solid var(--line);margin-top:14px;padding-top:6px}
+.results-candidates summary span{font-variant-numeric:tabular-nums}
 .results-filters{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0}
 .results-filters label{display:flex;flex-direction:column;gap:5px;font-size:12px;color:var(--text-2);min-width:0}
 .results-filters label:first-child{grid-column:1/-1}
@@ -1531,3 +1539,52 @@ button.message-quote:hover{background:#ffffff33}
   .result-review-toolbar{align-items:stretch;flex-direction:column}
   .result-review-toolbar label{flex-direction:column;align-items:flex-start}
 }
+/* Group chat (direction A, docs/design/directions/group-chat-a.html): a group reuses the assistant's rail item, header
+   identity, message bubbles and panel rows; only its 2×2 mark, the speaker line and the @ list are its own. */
+.group-mark{display:inline-grid;grid-template-columns:1fr 1fr;gap:2px;width:34px;height:34px;flex-shrink:0;position:relative}
+.group-mark i{border-radius:var(--radius-circle);background:var(--surface-3)}
+.group-mark::after{content:"";position:absolute;inset:-4px;border-radius:12px;border:2px solid transparent;pointer-events:none}
+.group-mark.working::after{border-color:var(--accent-strong);animation:breathe var(--duration-breathe) ease-in-out infinite}
+@media(prefers-reduced-motion:reduce){.group-mark.working::after{animation:none}}
+.bot-item .group-mark{width:40px;height:40px}
+.sidebar.expanded .bot-item .group-mark{width:32px;height:32px}
+.group-heading{display:flex;gap:8px;align-items:center;border-radius:10px;padding:6px 8px;min-width:0}
+.group-heading .group-mark{width:24px;height:24px;gap:1px}
+.group-heading strong{font-size:var(--font-headline);font-weight:600}
+.group-heading>svg{width:16px;height:16px;flex-shrink:0;color:var(--text-3)}
+.group-heading[aria-pressed="true"]{background:var(--surface-2)}
+.panel-profile .group-mark.big{width:88px;height:88px;gap:4px;margin-bottom:8px}
+@media(max-width:800px){
+  .group-heading{flex:1;max-width:none}
+  .group-heading strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .group-heading .bot-heading-text small{display:none}
+}
+.rail-new-root{position:relative}
+.rail-new-menu{left:calc(100% + 8px);bottom:0;width:240px}
+@media(max-width:800px){.rail-new-menu{left:0;bottom:52px}}
+.group-system{margin:0 auto 18px;max-width:var(--chat-width);text-align:center;font-size:var(--font-caption);color:var(--text-3)}
+.group-order{margin:-10px 8px 14px auto;width:fit-content;font-size:var(--font-caption);color:var(--text-2)}
+.group-say,.group-message{display:flex;gap:10px;align-items:flex-start;max-width:var(--chat-width);margin:0 0 18px}
+.group-say .avatar,.group-message .avatar{width:30px;height:30px;margin-top:2px}
+.group-say .avatar svg,.group-message .avatar svg{width:15px;height:15px}
+.group-say-body{min-width:0;flex:1}
+.group-who{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 6px 2px;font-size:var(--font-caption);color:var(--text-3)}
+.group-who strong{font-size:var(--font-body);font-weight:600;color:var(--text)}
+.group-tag{padding:1px 6px;border-radius:var(--radius-circle);background:var(--surface-2);color:var(--text-2)}
+.group-working{margin:0;padding:8px 12px;border-radius:var(--radius-xl);background:var(--surface-2);width:fit-content}
+.composer-hint.group-cost{margin:8px 12px 2px;color:var(--text-3)}
+.composer-hint.group-busy{margin:10px 14px 0;color:var(--text-2)}
+.composer-hint.group-busy button{color:var(--accent-text)}
+.mention-picker{margin:8px 8px 0;padding:6px;display:flex;flex-direction:column;border:1px solid var(--line);border-radius:14px}
+.mention-picker{background:var(--bg);box-shadow:var(--shadow-pop)}
+.mention-picker-note{margin:4px 8px 6px;font-size:var(--font-caption);color:var(--text-3)}
+.mention-picker button{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:9px;text-align:left}
+.mention-picker button.active{background:var(--surface-2)}
+.mention-picker .avatar{width:26px;height:26px}
+.mention-picker .avatar svg{width:13px;height:13px}
+.group-pick{border:0;margin:0 0 12px;padding:0;display:flex;flex-direction:column;gap:4px}
+.modal .group-pick-row{display:flex;align-items:center;gap:10px;margin:0;padding:6px 4px;border-radius:10px}
+.modal .group-pick-row input{width:auto;margin:0;accent-color:var(--accent-strong)}
+.modal .group-pick legend{font-size:var(--font-caption);font-weight:500;margin:var(--space-6) 0 4px}
+.group-pick-row .avatar{width:28px;height:28px}
+.group-pick-row .avatar svg{width:14px;height:14px}

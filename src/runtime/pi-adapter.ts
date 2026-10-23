@@ -17,7 +17,10 @@ import {
 import { openNodeSqliteStorage } from '@earendil-works/pi-durable/storage/sqlite/node';
 import { ProductStore } from '../storage/product-store.js';
 import { TaskService } from '../tasks/service.js';
-import { AppError, HANDOFF_OBJECTIVE_MAX, isLiveTask, taskDelegations, type TaskRecord } from '../contracts/domain.js';
+import {
+  AppError, HANDOFF_OBJECTIVE_MAX, isLiveTask, taskDelegations, type DelegationReceipt, type TaskRecord,
+} from '../contracts/domain.js';
+import { NO_CLOSING_MARK } from '../contracts/group-chat.js';
 import { RunIndex, RunResult } from './pi-docs.js';
 import { runIdFor } from './run-scope.js';
 import { projectSteps } from './step-projection.js';
@@ -33,7 +36,7 @@ import { MAIL_TRIGGER_FILTER_CHARACTERS } from '../routines/mail-trigger.js';
 import { MAIL_MAILBOX_CHARACTERS } from '../connectors/plugins/imap/read-tools.js';
 import { HandoffService } from '../tasks/handoff.js';
 import { MAX_DELEGATIONS, fauxDelegationArgs } from '../bots/delegation-intent.js';
-import { INSTRUCTION_LIMITS, decideAction, type GuardedAction } from '../bots/action-guard.js';
+import { INSTRUCTION_LIMITS, decideAction, type GuardDecision, type GuardedAction } from '../bots/action-guard.js';
 import { ProposalService, proposalSummary } from '../tasks/proposals.js';
 import { buildConversationInstructions, buildModelInput } from './instructions.js';
 import { visibleReplyText } from './reply-text.js';
@@ -77,6 +80,36 @@ const FAUX_HANDOFF_STATUS: Record<TaskRecord['status'], string> = {
   queued: '还没开始', running: '还在进行', succeeded: '已完成', failed: '没有完成', cancelled: '已停止',
 };
 
+/**
+ * A group message authorizes a handoff only by its @: then the call must name exactly those members in that order.
+ * Without @ the host may only propose one, to members of the group, for the user to confirm.
+ */
+function groupDelegation(task: TaskRecord, botIds: readonly string[], instruction: string): GuardDecision {
+  const members = new Set((task.groupMembers ?? []).map(member => member.botId));
+  if (botIds.some(id => !members.has(id))) return { kind: 'reject', reason: '只能交给本群的成员' };
+  const mentions = task.groupMentions ?? [];
+  if (!mentions.length) {
+    const decision = decideAction('delegate', task.prompt, instruction);
+    return decision.kind === 'reject' ? decision : { kind: 'propose' };
+  }
+  if (botIds.join('\n') !== mentions.join('\n')) {
+    const names = mentions.map(id => task.groupMembers?.find(member => member.botId === id)?.name ?? id).join('、');
+    return { kind: 'reject', reason: `这条消息 @ 了${names}，要按这个顺序全部交给他们，不能增减` };
+  }
+  return { kind: 'execute' };
+}
+
+/** Faux only: the host closes a group message when two or more replied or one did not finish. */
+function fauxGroupClosing(tasks: TaskService, task: TaskRecord, handoffs: readonly DelegationReceipt[]): string {
+  const children = handoffs.map(handoff => tasks.get(handoff.childTaskId));
+  const unfinished = children.filter(child => child.status !== 'succeeded');
+  const notStarted = (task.groupMentions ?? []).length - children.length;
+  if (children.length < 2 && !unfinished.length && notStarted <= 0) return NO_CLOSING_MARK;
+  const lines = children.map(child => `${child.botSnapshot.name}：${FAUX_HANDOFF_STATUS[child.status]}`);
+  if (notStarted > 0) lines.push(`还有 ${notStarted} 位没有开始`);
+  return `模拟收尾 · ${lines.join('；')}。\n\n模拟 Provider · 仅验证本地群聊流程。`;
+}
+
 export interface TestHooks {
   afterModelResponseHeaders?: (runId: string) => void | Promise<void>;
   afterRoutineAdmission?: (runId: string) => void;
@@ -92,6 +125,8 @@ export interface TestHooks {
   afterCancelIntent?: (runId: string) => void | Promise<void>;
   afterBotCreated?: (runId: string) => void | Promise<void>;
   afterRoutineChanged?: (runId: string) => void | Promise<void>;
+  /** A simulated request was reserved and is about to answer: the drills stop a host mid-request here. */
+  beforeFauxReply?: (runId: string) => void | Promise<void>;
   tokensPerSecond?: number;
 }
 const context = BACKGROUND_CONTEXT;
@@ -160,6 +195,7 @@ export class PiAdapter implements RuntimePort {
     const respond: FauxResponseFactory = async (transcript, options) => {
       await delay(10, undefined, { signal: options?.signal });
       const t = payload(transcript, store);
+      await hooks.beforeFauxReply?.(t.runId);
       if (t.origin === 'reply') {
         return fauxAssistantMessage(
           fauxText(`${t.routineResult?.summary ?? '计划操作已保存'}\n\n已补充回复，计划不会重复执行。`)
@@ -176,6 +212,16 @@ export class PiAdapter implements RuntimePort {
             `模拟 Provider · ${t.botSnapshot.name}收到主助手交接的工作。\n\n` +
               `目标：${t.prompt}\n\n本次收到 ${t.libraryContext?.length ?? 0} 项资料快照；未调用真实模型或外部工具。`
           )
+        );
+      }
+      if (t.origin === 'group' && t.groupMentions?.length && transcript.messages.at(-1)?.role !== 'toolResult') {
+        // The user's @ is the handoff: every mentioned member, in order, asked the message itself.
+        const instruction = Array.from(t.prompt).slice(0, INSTRUCTION_LIMITS.maxLength).join('')
+          .padEnd(INSTRUCTION_LIMITS.minLength, '。');
+        const delegations = t.groupMentions.map(botId => ({ botId, objective: t.prompt }));
+        return fauxAssistantMessage(
+          fauxToolCall('delegate_to_bot', { delegations, instruction }, { id: `handoff:${t.runId}` }),
+          { stopReason: 'toolUse' }
         );
       }
       if (transcript.messages.at(-1)?.role !== 'toolResult') {
@@ -237,6 +283,9 @@ export class PiAdapter implements RuntimePort {
       const createdId = tasks.get(t.taskId).createdBotId;
       const receipt = tasks.get(t.taskId).routineResult;
       const handoffs = taskDelegations(tasks.get(t.taskId));
+      if (t.origin === 'group' && (handoffs.length || t.groupMentions?.length)) {
+        return fauxAssistantMessage(fauxText(fauxGroupClosing(tasks, t, handoffs)));
+      }
       if (handoffs.length) {
         const parts = handoffs.map(handoff => {
           const child = tasks.get(handoff.childTaskId);
@@ -515,7 +564,9 @@ export class PiAdapter implements RuntimePort {
           const reason = '同一个助手在一次交办里只能出现一次';
           return { content: [{ type: 'text' as const, text: JSON.stringify({ rejected: true, reason }) }] };
         }
-        const decision = decideAction('delegate', task.prompt, args.instruction);
+        const decision = task.origin === 'group'
+          ? groupDelegation(task, botIds, args.instruction)
+          : decideAction('delegate', task.prompt, args.instruction);
         if (decision.kind === 'reject') {
           return {
             content: [
