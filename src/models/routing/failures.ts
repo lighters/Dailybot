@@ -1,3 +1,5 @@
+import type { FreeErrorType } from '../../contracts/free-errors.js';
+
 export type FallbackReason = 'auth' | 'network' | 'rate_limit' | 'server_error'
   | 'model_unavailable' | 'unsupported_feature' | 'context_overflow' | 'free_quota';
 
@@ -7,10 +9,10 @@ export interface FailureSignal {
   transportCode?: string;
   message?: string;
   /** The free-model gateway's `x-dailybot-free-error` value. */
-  freeError?: string;
+  freeError?: FreeErrorType;
 }
 
-const FREE_ERROR_REASONS: ReadonlyMap<string, FallbackReason> = new Map([
+const FREE_ERROR_REASONS: ReadonlyMap<FreeErrorType, FallbackReason> = new Map([
   ['user_quota_exhausted', 'free_quota'],
   ['service_paused', 'free_quota'],
   ['global_quota_exhausted', 'free_quota'],

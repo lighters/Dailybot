@@ -18,7 +18,8 @@ import { openNodeSqliteStorage } from '@earendil-works/pi-durable/storage/sqlite
 import { ProductStore } from '../storage/product-store.js';
 import { TaskService } from '../tasks/service.js';
 import {
-  AppError, HANDOFF_OBJECTIVE_MAX, isLiveTask, taskDelegations, type DelegationReceipt, type TaskRecord,
+  AppError, HANDOFF_OBJECTIVE_MAX, isLiveTask, PLAN_NAME_MAX, PLAN_PROMPT_MAX, taskDelegations, type DelegationReceipt,
+  type TaskRecord,
 } from '../contracts/domain.js';
 import { NO_CLOSING_MARK } from '../contracts/group-chat.js';
 import { RunIndex, RunResult } from './pi-docs.js';
@@ -444,8 +445,8 @@ export class PiAdapter implements RuntimePort {
         skillName: Type.Optional(
           Type.String({ maxLength: SKILL_NAME_MAX, description: '用户要求按某个技能执行时填技能名称；修改时传空字符串表示不再指定技能' })
         ),
-        name: Type.Optional(Type.String({ minLength: 1, maxLength: 60 })),
-        prompt: Type.Optional(Type.String({ minLength: 1, maxLength: 8000 })),
+        name: Type.Optional(Type.String({ minLength: 1, maxLength: PLAN_NAME_MAX })),
+        prompt: Type.Optional(Type.String({ minLength: 1, maxLength: PLAN_PROMPT_MAX })),
         schedule: Type.Optional(
           Type.Union([
             Type.Object({

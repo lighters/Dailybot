@@ -23,6 +23,7 @@ import { FREE_PROVIDER_ID, freeErrorOf } from '../models/free-model.js';
 import { classifyFailure, type FallbackReason } from '../models/routing/failures.js';
 import type { ModelHealth } from '../models/routing/health.js';
 import { MAX_ROUTE_CANDIDATES, type RouteCandidate, type Tier } from '../models/routing/policy.js';
+import type { FreeErrorType } from '../contracts/free-errors.js';
 
 export const ROUTER_PROVIDER_ID = 'dailybot';
 /**
@@ -47,7 +48,7 @@ export const ROUTED_FAILURE_MESSAGES: ReadonlySet<string> = new Set([
   FREE_PAUSED_MESSAGE,
 ]);
 // Gateway refusals that apply to every user, as opposed to this user's own daily quota.
-const FREE_SERVICE_ERRORS: ReadonlySet<string> = new Set(['service_paused', 'global_quota_exhausted']);
+const FREE_SERVICE_ERRORS: ReadonlySet<FreeErrorType> = new Set(['service_paused', 'global_quota_exhausted']);
 const ROUTER_PROVIDER_NAME = 'Dailybot';
 const ROUTER_API = 'dailybot-router';
 const ROUTER_TIERS: readonly Tier[] = ['strong', 'fast', 'economy'];
@@ -79,7 +80,7 @@ const ROUTER_AUTH: ProviderAuth = { apiKey: { name: ROUTER_PROVIDER_NAME, resolv
 export interface AttemptMeta { modelId: string; tier: Tier; attempt: number }
 interface RouterDeps { raw: ReadonlyMap<string, Provider>; models: Models; health: ModelHealth }
 type RoutedFallback = NonNullable<TaskRecord['modelUsage']>['fallbacks'][number];
-type AttemptOutcome = { type: 'done' | 'error' } | { type: 'fallback'; reason: FallbackReason; freeError?: string };
+type AttemptOutcome = { type: 'done' | 'error' } | { type: 'fallback'; reason: FallbackReason; freeError?: FreeErrorType };
 interface MeteredRequest {
   model: Model<Api>;
   input: TaskRecord;
@@ -243,7 +244,7 @@ export class RequestBudget {
     const route = request.input.modelRoute;
     if (!route) throw new Error('任务缺少模型路由');
     const fallbacks: RoutedFallback[] = [];
-    const freeErrors: (string | undefined)[] = [];
+    const freeErrors: (FreeErrorType | undefined)[] = [];
     for (const [attempt, candidate] of route.candidates.slice(0, MAX_ROUTE_CANDIDATES).entries()) {
       if (request.signal.aborted) throw new Error(CANCELLED_MESSAGE);
       const outcome = await this.tryCandidate(deps, request, options, { tier: route.tier, candidate, attempt, fallbacks });
@@ -304,7 +305,7 @@ export class RequestBudget {
     target.prepare?.();
     let diagnostic: TaskRecord['modelFailure'];
     let status: number | undefined;
-    let freeError: string | undefined;
+    let freeError: FreeErrorType | undefined;
     // Only the free gateway's own responses may speak for the free quota; any other host could set the header.
     const readsFreeError = target.model.provider === FREE_PROVIDER_ID;
     const fetcher = modelFetch();
@@ -373,7 +374,7 @@ export class RequestBudget {
     return outcome;
   }
 }
-function exhaustedMessage(fallbacks: readonly RoutedFallback[], freeErrors: readonly (string | undefined)[]): string {
+function exhaustedMessage(fallbacks: readonly RoutedFallback[], freeErrors: readonly (FreeErrorType | undefined)[]): string {
   if (fallbacks.length === 0 || fallbacks.some(fallback => fallback.reason !== 'free_quota')) return ALL_CANDIDATES_FAILED_MESSAGE;
   return freeErrors.some(error => error !== undefined && FREE_SERVICE_ERRORS.has(error)) ? FREE_PAUSED_MESSAGE : FREE_QUOTA_MESSAGE;
 }

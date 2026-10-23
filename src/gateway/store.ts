@@ -1,16 +1,8 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { shanghaiDayWindow } from '../models/budget-settings.js';
+import type { FreeErrorType } from '../contracts/free-errors.js';
 
-export type GatewayErrorType =
-  | 'invalid_token'
-  | 'device_revoked'
-  | 'invite_invalid'
-  | 'user_quota_exhausted'
-  | 'concurrency_limited'
-  | 'service_paused'
-  | 'global_quota_exhausted'
-  | 'upstream_error';
 
 export interface GatewaySettings {
   perUserDaily: number;
@@ -155,7 +147,7 @@ export class GatewayStore {
     return { userId: row.userId, deviceId: row.deviceId };
   }
 
-  reserve(userId: string): { callId: string } | GatewayErrorType {
+  reserve(userId: string): { callId: string } | FreeErrorType {
     return this.transaction(() => {
       const now = this.now();
       const settings = this.readSettings();

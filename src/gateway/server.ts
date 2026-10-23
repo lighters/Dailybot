@@ -1,6 +1,7 @@
 import { Readable } from 'node:stream';
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest, type FastifyServerOptions } from 'fastify';
-import type { GatewayErrorType, GatewayStore } from './store.js';
+import type { GatewayStore } from './store.js';
+import type { FreeErrorType } from '../contracts/free-errors.js';
 
 export const UPSTREAM_MODEL = 'MiniMax-M3';
 export const MAX_OUTPUT_TOKENS = 8192;
@@ -15,7 +16,7 @@ const CLIENT_CLOSED_STATUS = 499;
 const BAD_GATEWAY_STATUS = 502;
 const ERROR_HEADER = 'x-dailybot-free-error';
 
-const MESSAGES: Record<GatewayErrorType, string> = {
+const MESSAGES: Record<FreeErrorType, string> = {
   invalid_token: '设备令牌无效，请重新输入邀请码',
   device_revoked: '此设备已被撤销，请重新输入邀请码',
   invite_invalid: '邀请码无效、已被使用，或设备名称不合法',
@@ -25,7 +26,7 @@ const MESSAGES: Record<GatewayErrorType, string> = {
   global_quota_exhausted: '免费模型额度暂时用完',
   upstream_error: '免费模型上游暂时不可用',
 };
-const STATUS: Record<GatewayErrorType, number> = {
+const STATUS: Record<FreeErrorType, number> = {
   invalid_token: 401,
   device_revoked: 401,
   invite_invalid: 400,
@@ -127,7 +128,7 @@ class SseUsageTracker {
   }
 }
 
-function fail(reply: FastifyReply, type: GatewayErrorType) {
+function fail(reply: FastifyReply, type: FreeErrorType) {
   return reply
     .code(STATUS[type])
     .header(ERROR_HEADER, type)

@@ -2,6 +2,7 @@ import { createProvider, type ApiKeyAuth, type Provider } from '@earendil-works/
 import { anthropicMessagesApi } from '@earendil-works/pi-ai/api/anthropic-messages.lazy';
 import { MINIMAX_CN_MODELS } from '@earendil-works/pi-ai/providers/minimax-cn.models';
 import { modelFetch } from './transport.js';
+import { isFreeErrorType, type FreeErrorType } from '../contracts/free-errors.js';
 
 export const FREE_PROVIDER_ID = 'dailybot-free';
 const FREE_MODEL_ID = 'dailybot-free';
@@ -9,17 +10,6 @@ const FREE_PROVIDER_NAME = 'Dailybot 免费模型';
 const FREE_KEY_NAME = 'Dailybot 免费模型设备令牌';
 const GATEWAY_TIMEOUT_MS = 10_000;
 const ERROR_HEADER = 'x-dailybot-free-error';
-// The gateway's whole error vocabulary; any other header value is not the gateway's and is ignored.
-const FREE_ERROR_TYPES: ReadonlySet<string> = new Set([
-  'invalid_token',
-  'device_revoked',
-  'invite_invalid',
-  'user_quota_exhausted',
-  'concurrency_limited',
-  'service_paused',
-  'global_quota_exhausted',
-  'upstream_error',
-]);
 const MAX_TOKEN_LENGTH = 512;
 const LOOPBACK_HOSTS: ReadonlySet<string> = new Set(['127.0.0.1', 'localhost']);
 
@@ -66,14 +56,14 @@ export function freeProvider(gatewayUrl: string): Provider {
 }
 
 /** Reads the gateway's error type from a failed response, accepting only the values the gateway defines. */
-export function freeErrorOf(headers: Headers): string | undefined {
+export function freeErrorOf(headers: Headers): FreeErrorType | undefined {
   const value = headers.get(ERROR_HEADER);
-  return value !== null && FREE_ERROR_TYPES.has(value) ? value : undefined;
+  return value !== null && isFreeErrorType(value) ? value : undefined;
 }
 
 type GatewayReply =
   | { kind: 'ok'; body: unknown }
-  | { kind: 'error'; status: number; errorType?: string }
+  | { kind: 'error'; status: number; errorType?: FreeErrorType }
   | { kind: 'unreachable' };
 
 /** Calls the gateway; bodies of failed responses are dropped because they are not ours to show. */
@@ -98,7 +88,7 @@ export async function callGateway(
   }
   if (!response.ok) {
     await response.body?.cancel().catch(() => undefined);
-    return { kind: 'error', status: response.status, errorType: response.headers.get(ERROR_HEADER) ?? undefined };
+    return { kind: 'error', status: response.status, errorType: freeErrorOf(response.headers) };
   }
   if (response.status === 204) return { kind: 'ok', body: undefined };
   try {

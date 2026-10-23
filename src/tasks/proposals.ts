@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import {
   AppError,
   HANDOFF_OBJECTIVE_MAX,
+  MESSAGE_MAX,
   text,
   type ActionProposal,
   type BotDefinition,
@@ -22,7 +23,7 @@ import { instructionBound, repeatsQuote } from '../bots/action-guard.js';
 import { WAITING_FOR_ANSWER } from '../contracts/questions.js';
 import { LIBRARY_FULL_MESSAGE, LIBRARY_NOTE_CHARACTERS, LIBRARY_TITLE_CHARACTERS } from '../contracts/library-context.js';
 import type { LibraryRevisionRecord } from '../contracts/domain.js';
-import { GROUP_BUSY, GROUP_KIND, GROUP_MESSAGE_MAX, type GroupChat } from '../contracts/group-chat.js';
+import { GROUP_BUSY, GROUP_KIND, type GroupChat } from '../contracts/group-chat.js';
 import { MEMORY_FULL_MESSAGE, MEMORY_MAX_CHARACTERS, MEMORY_MAX_ENTRIES } from '../contracts/memory.js';
 
 const LIBRARY_CHANGED = '资料已被修改，草稿没有覆盖；请让助手按最新版本重写';
@@ -324,7 +325,7 @@ export class ProposalService {
       if (source?.origin === 'group' && source.groupId) {
         if (!this.sendToGroup) throw new AppError('群聊服务不可用', 500);
         const content = targets.map(({ objective }) => objective).join('；');
-        if (content.length > GROUP_MESSAGE_MAX) return this.fail(proposal, CARD_TOO_LONG);
+        if (content.length > MESSAGE_MAX) return this.fail(proposal, CARD_TOO_LONG);
         // A member removed since the card was made can never be asked through it.
         const members = this.store.get<GroupChat>(GROUP_KIND, source.groupId)?.memberBotIds ?? [];
         if (targets.some(({ botId }) => !members.includes(botId))) return this.fail(proposal, MEMBER_LEFT);

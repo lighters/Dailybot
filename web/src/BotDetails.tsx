@@ -1,7 +1,10 @@
 import { newRequestId } from './request-id';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import type { BotCapabilities, BotDefinition, BotMemory, RoutineMaterials, RoutineSource, TaskRecord } from '../../src/contracts/domain';
+import {
+  PLAN_NAME_MAX, PLAN_PROMPT_MAX,
+  type BotCapabilities, type BotDefinition, type BotMemory, type RoutineMaterials, type RoutineSource, type TaskRecord,
+} from '../../src/contracts/domain';
 import { api } from './api';
 import { upcomingRuns } from '../../src/routines/schedule';
 import {
@@ -643,11 +646,11 @@ export function BotDetails(props: BotDetailsProps) {
             >
               <label>
                 名称
-                <input value={routineName} maxLength={60} required onChange={e => setRoutineName(e.target.value)} />
+                <input value={routineName} maxLength={PLAN_NAME_MAX} required onChange={e => setRoutineName(e.target.value)} />
               </label>
               <label>
                 任务内容
-                <textarea value={prompt} maxLength={8000} required onChange={e => setPrompt(e.target.value)} />
+                <textarea value={prompt} maxLength={PLAN_PROMPT_MAX} required onChange={e => setPrompt(e.target.value)} />
               </label>
               <label>
                 执行计划

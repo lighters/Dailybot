@@ -1,5 +1,7 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
-import type { ActionProposal, BotAttachment, BotDefinition, ChatMessage, TaskRecord } from '../../src/contracts/domain';
+import {
+  MESSAGE_MAX, type ActionProposal, type BotAttachment, type BotDefinition, type ChatMessage, type TaskRecord,
+} from '../../src/contracts/domain';
 import { CONFIRMED_CARD_SPEAKER, GROUP_MEMBER_MAX, type GroupListing } from '../../src/contracts/group-chat';
 import { composing } from '../../src/contracts/shortcuts';
 import { api, ApiError } from './api';
@@ -17,7 +19,6 @@ import { ProposalCard } from './ProposalCard';
 import { newRequestId } from './request-id';
 import { friendlyTaskError, type PresentedTask } from './task-outcome';
 
-const MESSAGE_MAX_CHARACTERS = 8000;
 const COMPOSER_MIN_HEIGHT = 24;
 const COMPOSER_MAX_HEIGHT = 120;
 /** "@研" before the caret: the mention being typed. */
@@ -560,7 +561,7 @@ export function GroupConversation({ listing, tick, onChanged, onError, banner, s
                 aria-activedescendant={picker && options[picker.index] ? `mention-${options[picker.index].botId}` : undefined}
                 placeholder={current ? `等${answering[0] ?? host.name}回复完再发` : `给 ${group.name} 发消息，输入 @ 点名成员`}
                 value={draft}
-                maxLength={MESSAGE_MAX_CHARACTERS}
+                maxLength={MESSAGE_MAX}
                 disabled={sending}
                 onChange={event => edit(event.target.value, event.target.selectionStart ?? event.target.value.length)}
                 onKeyDown={onKey}
