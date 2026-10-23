@@ -14,6 +14,12 @@ const STALE = '技能已被修改，请刷新后再改';
 const REVISION_KIND = 'skill-rev';
 const REVISION_MISSING = '这个版本不存在';
 
+export const PLAN_SKILL_GONE = '计划指定的技能已归档或不存在，计划已暂停；请换一个技能或去掉后再恢复';
+
+export function skillActive(store: ProductStore, skillId: string): boolean {
+  return store.get<Skill>(SKILL_KIND, skillId)?.status === 'active';
+}
+
 export interface SkillInput { name: string; whenToUse: string; body: string; forHandoffs?: boolean }
 
 /** The active skills an assistant has enabled, frozen into a task at admission; a handoff gets only those allowed there. */

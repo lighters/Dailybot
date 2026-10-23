@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { PLAN_SKILL_GONE, skillActive } from '../skills/service.js';
 import { AppError, text, type BotDefinition, type TaskRecord } from '../contracts/domain.js';
 import { ConnectorError, type MailCursor, type MailHeaders, type MailPollResult } from '../connectors/framework/contract.js';
 import type { ConnectorService } from '../connectors/framework/service.js';
@@ -162,6 +163,7 @@ export class MailTriggerService {
 
   /** Why the plan cannot read its folder now, if it cannot; checked before every poll and dry run. */
   private blocked(routine: BotRoutine & { trigger: MailTrigger }): string | undefined {
+    if (routine.skillId && !skillActive(this.store, routine.skillId)) return PLAN_SKILL_GONE;
     if (this.connectors.installed(MAIL_TRIGGER_SOURCE)?.status !== 'connected') return NEEDS_RECONNECT;
     const { mailbox } = routine.trigger;
     if (!this.connectors.grantedNow(routine.botId, MAIL_TRIGGER_SOURCE, mailbox)) return grantGone(mailbox);
