@@ -61,21 +61,25 @@ const offlineSearch = new FauxSearchProvider({
   minimax: [{ title: 'MiniMax M3 release', url: RELEASE, snippet: 'MiniMax M3 is released' }],
 });
 
-async function open(options: { handle?: FauxProviderHandle; searchFetch?: SearchFetch; search?: boolean } = {}) {
+type PageFetch = NonNullable<Parameters<typeof openApplication>[0]['pageFetch']>;
+
+async function open(
+  options: { handle?: FauxProviderHandle; searchFetch?: SearchFetch; search?: boolean; pageFetch?: PageFetch } = {}
+) {
   app = await openApplication({
     dataDir: join(dir, 'app'),
     delayMs: 1,
     ...(options.handle ? { testProviders: [options.handle.provider] } : {}),
     ...(options.search ? { searchProvider: offlineSearch } : {}),
     ...(options.searchFetch ? { searchFetch: options.searchFetch } : {}),
-    pageFetch: async url => ({
+    pageFetch: options.pageFetch ?? (async url => ({
       finalUrl: url,
       status: 200,
       contentType: 'text/html',
       title: 'MiniMax M3 release',
       text: 'MiniMax M3 was released on 2026-06-01 with a 1M context window.',
       truncated: false,
-    }),
+    })),
   });
   return app;
 }
@@ -193,3 +197,52 @@ test('a research turn searches, fetches and cites', async () => {
     ['读取网页', 'succeeded'],
   ]);
 });
+
+function lastToolResult(context: Context): { text: string; isError: boolean } {
+  const last = context.messages.at(-1);
+  if (!last || last.role !== 'toolResult') return { text: '', isError: false };
+  return { text: JSON.stringify(last.content), isError: last.isError === true };
+}
+
+// 2026-10-23 real check: refused calls came back as a non-error 'Capability unavailable', the steps showed success
+// and the model kept searching until the request cap.
+test('a search past the per-task limit is a failed step that tells the model to answer with what it has', async () => {
+  const handle = fake();
+  const seen: { text: string; isError: boolean }[] = [];
+  handle.appendResponses([
+    ...[1, 2, 3, 4, 5].map(n => call('web_search', { query: `minimax ${n}` }, `q${n}`)),
+    async context => {
+      seen.push(lastToolResult(context));
+      return fauxAssistantMessage(fauxText('按已有结果回答'));
+    },
+  ]);
+  const application = await open({ handle, search: true });
+  const task = await send(application, mainBot(application).botId, '帮我查一下 minimax 的新模型');
+  expect(seen[0].isError).toBe(true);
+  expect(seen[0].text).toContain('本任务已搜索 4 次');
+  expect(seen[0].text).not.toContain('Capability unavailable');
+  expect(application.tasks.steps(task.taskId).map(s => s.status)).toEqual([
+    'succeeded', 'succeeded', 'succeeded', 'succeeded', 'failed',
+  ]);
+});
+
+test('a page that cannot be read is a failed step with the reason', async () => {
+  const handle = fake();
+  const seen: { text: string; isError: boolean }[] = [];
+  handle.appendResponses([
+    call('web_fetch', { url: RELEASE }, 'f9'),
+    async context => {
+      seen.push(lastToolResult(context));
+      return fauxAssistantMessage(fauxText('这个网页读不到'));
+    },
+  ]);
+  const refused: PageFetch = async () => {
+    throw new Error('禁止访问私有或保留网络地址: 198.18.24.130');
+  };
+  const application = await open({ handle, pageFetch: refused });
+  const task = await send(application, mainBot(application).botId, '读一下这个网页');
+  expect(seen[0].isError).toBe(true);
+  expect(seen[0].text).toContain('网页读取失败：禁止访问私有或保留网络地址');
+  expect(application.tasks.steps(task.taskId).map(s => [s.label, s.status])).toEqual([['读取网页', 'failed']]);
+});
+

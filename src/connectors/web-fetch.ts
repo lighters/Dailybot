@@ -1,6 +1,8 @@
 import http from 'node:http';
 import https from 'node:https';
 import dns from 'node:dns';
+import net from 'node:net';
+import tls from 'node:tls';
 
 function parseIPv4(ip: string): [number, number, number, number] | null {
   const parts = ip.split('.');
@@ -155,6 +157,90 @@ export interface FetchPageOptions {
   lookup?: typeof dns.lookup;
   allowedPorts?: number[];
   allowedAddresses?: string[];
+  /** The system proxy (`http://127.0.0.1:port`), used only for names that DNS answered with fake IPs. */
+  proxy?: string;
+}
+
+// Surge and Clash in fake-IP mode answer every name from 198.18.0.0/15 and resolve the real address themselves, so a
+// name that resolves only there can be read through that proxy, never by connecting to the fake address.
+function isFakeIp(address: string): boolean {
+  const v4 = parseIPv4(address);
+  return v4 !== null && v4[0] === 198 && (v4[1] === 18 || v4[1] === 19);
+}
+
+// Names that only exist on the local network. Through the proxy their real address is never seen here, so they are
+// refused by name; on the direct route this repeats what the address check would find.
+const LOCAL_SUFFIX = /(?:^|\.)(?:localhost|local|lan|home\.arpa|internal)$/iu;
+function isLocalName(hostname: string): boolean {
+  const name = bareHost(hostname);
+  return !name.includes('.') || LOCAL_SUFFIX.test(name);
+}
+
+/** A name without its trailing dots: WHATWG URL keeps `localhost.` (and turns a full-width 。 into a dot). */
+function bareHost(hostname: string): string {
+  return hostname.replace(/\.+$/u, '');
+}
+
+// The CONNECT step has its own limit; the caller's signal still cancels it sooner.
+const TUNNEL_TIMEOUT_MS = 10_000;
+
+const LOOPBACK_HOSTS = ['127.0.0.1', 'localhost', '[::1]'];
+/** Only a proxy on this computer is trusted with the tunnel: it is the one that handed out the fake addresses. */
+function loopbackProxy(proxy: string | undefined): URL | undefined {
+  if (!proxy) return undefined;
+  try {
+    const url = new URL(proxy);
+    return url.protocol === 'http:' && LOOPBACK_HOSTS.includes(url.hostname) ? url : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function resolveAll(lookup: typeof dns.lookup, hostname: string): Promise<dns.LookupAddress[]> {
+  return new Promise((resolve, reject) => {
+    lookup(hostname, { all: true }, (err, addresses) => {
+      if (err) reject(err);
+      else resolve(Array.isArray(addresses) ? addresses : [{ address: String(addresses), family: 4 }]);
+    });
+  });
+}
+
+/**
+ * An agent whose only connection is the tunnel. A request's own `createConnection` is ignored once Node supplies an
+ * agent (it does even for `agent: false`), so the tunnel has to come from the agent.
+ */
+function tunnelAgent(target: URL, tunnel: net.Socket): http.Agent {
+  const secure = target.protocol === 'https:';
+  const agent = secure ? new https.Agent({ keepAlive: false }) : new http.Agent({ keepAlive: false });
+  const servername = bareHost(target.hostname);
+  const connection = (): net.Socket => (secure ? tls.connect({ socket: tunnel, servername }) : tunnel);
+  return Object.assign(agent, { createConnection: connection });
+}
+
+/** An HTTP CONNECT tunnel to host:port through the proxy; the proxy resolves and reaches the real address. */
+function openTunnel(proxy: URL, host: string, port: number, signal?: AbortSignal): Promise<net.Socket> {
+  const timeout = AbortSignal.timeout(TUNNEL_TIMEOUT_MS);
+  return new Promise((resolve, reject) => {
+    const req = http.request({
+      host: proxy.hostname.replace(/^\[|\]$/gu, ''),
+      port: Number(proxy.port) || 80,
+      method: 'CONNECT',
+      path: `${host}:${port}`,
+      headers: { Host: `${host}:${port}` },
+      agent: false,
+      signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+    });
+    req.once('connect', (res, socket) => {
+      if (res.statusCode === 200) {
+        resolve(socket);
+        return;
+      }
+      socket.destroy();
+      reject(new Error(`代理没有建立连接: ${res.statusCode ?? 0}`));
+    });
+    req.once('error', reject);
+    req.end();
+  });
 }
 
 export interface PublicPage {
@@ -214,6 +300,7 @@ export async function fetchPublicPage(
   const signal = options.signal;
   const allowedPorts = options.allowedPorts ?? [];
   const allowedAddresses = options.allowedAddresses ?? [];
+  const proxy = loopbackProxy(options.proxy);
 
   let currentUrl = url;
   let redirectCount = 0;
@@ -228,6 +315,23 @@ export async function fetchPublicPage(
     const port = parsed.port ? Number(parsed.port) : defaultPort;
     if (port !== 80 && port !== 443 && !allowedPorts.includes(port)) {
       throw new Error(`不允许访问端口: ${port}`);
+    }
+
+    // Node does not call `lookup` for an IP literal, so a literal host is checked here or not at all.
+    const literal = parsed.hostname.replace(/^\[|\]$/gu, '');
+    const literalFamily = net.isIP(literal);
+    if (literalFamily !== 0 && !isPublicAddress(literal, literalFamily === 6 ? 6 : 4) && !allowedAddresses.includes(literal)) {
+      throw new Error(`禁止访问私有或保留网络地址: ${literal}`);
+    }
+    if (literalFamily === 0 && isLocalName(parsed.hostname)) {
+      throw new Error(`禁止访问本地网络名称: ${parsed.hostname}`);
+    }
+    let tunnel: net.Socket | undefined;
+    if (literalFamily === 0 && proxy) {
+      const addresses = await resolveAll(lookupFn, parsed.hostname);
+      if (addresses.length > 0 && addresses.every(entry => isFakeIp(entry.address))) {
+        tunnel = await openTunnel(proxy, bareHost(parsed.hostname), port, signal);
+      }
     }
 
     const safeLookup = (
@@ -271,8 +375,7 @@ export async function fetchPublicPage(
         parsed,
         {
           method: 'GET',
-          lookup: safeLookup,
-          agent: false,
+          ...(tunnel ? { agent: tunnelAgent(parsed, tunnel) } : { lookup: safeLookup, agent: false }),
           signal,
           headers: {
             'User-Agent': 'Dailybot/1.0 (+https://github.com/lighters/Dailybot)',
@@ -322,6 +425,10 @@ export async function fetchPublicPage(
       );
       req.on('error', reject);
       req.end();
+    }).catch((error: unknown) => {
+      // A tunnel the request never took over (aborted, refused, failed) would otherwise stay open to the proxy.
+      tunnel?.destroy();
+      throw error;
     });
 
     if ([301, 302, 303, 307, 308].includes(res.statusCode) && res.headers.location) {
