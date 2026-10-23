@@ -20,6 +20,7 @@ type Evidence = {
   messages: { taskId?: string; role: string }[];
   memberChats: number[];
   groupTasks: number;
+  pendingFiles: number;
 };
 
 function worker(args: string[]) {
@@ -101,6 +102,15 @@ function completed(evidence: Evidence) {
   expect(evidence.memberChats).toEqual([0, 0]);
   expect(evidence.groupTasks).toBe(1);
   expect(evidence.resentTaskId).toBe(evidence.parent.taskId);
+  frozenFile(evidence);
+}
+
+// The group file was consumed at admission: it is in the frozen snapshot of the message and of every admitted member.
+function frozenFile(evidence: Evidence) {
+  const files = (task: TaskRecord) => (task.libraryContext ?? []).filter(note => note.attachment).map(note => note.content);
+  expect(evidence.pendingFiles).toBe(0);
+  expect(files(evidence.parent)).toEqual(['校验码 GA-K-演练附件']);
+  for (const child of evidence.children) expect(files(child)).toEqual(files(evidence.parent));
 }
 
 test('K1 群消息已提交、主持还没请求：只有一个父任务与一条消息，重发返回同一任务', async () => {
@@ -135,6 +145,7 @@ test('K4 停止意图已保存、执行尚未停下：整个家族保持已取�
   // Only the host's hand-off request was made; nothing new after the stop.
   expect(evidence.calls).toHaveLength(1);
   expect(roles(evidence)).toEqual(['user']);
+  frozenFile(evidence);
 });
 
 test('K5 收尾进行中：收尾只出现一次，成员回复不受影响，中断的那次请求仍计入', async () => {
