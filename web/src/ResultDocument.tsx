@@ -10,6 +10,11 @@ a{color:#185d88}p,td{overflow-wrap:anywhere}.notice{border:1px solid #b9c5cc;pad
 @media print{body{margin:0;max-width:none;font-size:11pt}table,pre{break-inside:avoid}a{color:inherit}}
 `;
 
+/** The same escaped Markdown as the chat; this fragment keeps headings, tables and sources when pasted. */
+export function resultClipboardHtml(content: string): string {
+  return renderToStaticMarkup(<MessageContent content={content}/>);
+}
+
 type DocumentInput = { title: string; version: number; savedAt: string; content: string; simulated: boolean };
 
 /** Reuse the chat's escaped Markdown renderer; downloaded documents never contain executable model HTML. */
