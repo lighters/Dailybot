@@ -214,3 +214,22 @@ test('撤回一条群消息时，后来引用了它的成员回复的消息也�
   await a.recallMessage(host.botId, mine.id, conversation);
   expect(a.tasks.get(quoting.taskId).quote).toMatchObject({ content: '', recalledAt: expect.any(String) });
 });
+
+test('后一位成员的交办被拒时，群里写明原因，而不只是“没有开始”', async () => {
+  let renamed = false;
+  const a = await open({}, {
+    afterHandoffAdmitted: async () => {
+      if (renamed) return;
+      renamed = true;
+      const current = app!.bots.get(research.botId);
+      app!.bots.update(research.botId, current.profileVersion, { purpose: '核对风险与来源' });
+    },
+  });
+  const parent = a.groups.send(group.groupId, {
+    content: '整理并核对', mentions: [meeting.botId, research.botId], clientRequestId: 'm-1',
+  });
+  await a.waitForTask(parent.taskId, 15_000);
+  const done = a.tasks.get(parent.taskId);
+  expect(done.status).toBe('failed');
+  expect(done.error).toContain('研究助手：没有开始：目标 Bot 版本已更新');
+});

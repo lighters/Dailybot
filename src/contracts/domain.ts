@@ -91,6 +91,8 @@ export interface TaskRecord {
   plannedDelegations?: { botId: string; botName: string }[];
   /** The first receipt, as versions before G10 B1 read it; this version reads delegations through taskDelegations(). */
   delegationResult?: DelegationReceipt;
+  /** Hand-offs refused at admission (a member archived or changed since), with the reason the user is shown. */
+  delegationRefusals?: { botId: string; reason: string }[];
   /** For a handoff: what the assistants before it in the same request returned, frozen at admission. */
   priorDelegations?: { botName: string; status: TaskRecord['status']; response?: string; truncated?: true }[];
   routineExecution?: {

@@ -612,7 +612,11 @@ export class PiAdapter implements RuntimePort {
             const parent = tasks.get(runId);
             // A stopped request still ends the run; only a refused handoff becomes a result the model reports.
             if (!(error instanceof AppError) || parent.status === 'cancelled' || parent.cancellationPending) throw error;
-            // The ones before it keep their results; the ones after it never start.
+            // The ones before it keep their results; the ones after it never start. The reason is kept for the
+            // outcome the user reads, not only for the model.
+            // Keyed by member, so a tool call replayed after a restart does not add it twice.
+            const others = (parent.delegationRefusals ?? []).filter(refusal => refusal.botId !== delegation.botId);
+            tasks.patch(runId, { delegationRefusals: [...others, { botId: delegation.botId, reason: error.message }] });
             results.push({ botId: delegation.botId, status: 'rejected', error: error.message });
             break;
           }
