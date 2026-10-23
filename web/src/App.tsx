@@ -476,12 +476,14 @@ export function App() {
   const current = bots.find(b => b.botId === selected);
   const selectedGroupId = groupIdOf(selected);
   const selectedGroup = selectedGroupId ? groups.find(item => item.group.groupId === selectedGroupId) : undefined;
+  // The panel stays open when another group is chosen; the previous group's runs must not show under its name.
+  useEffect(() => { setGroupRuns([]); }, [selectedGroupId]);
   useEffect(() => {
     if (panel !== 'group' || !selectedGroupId) return;
     let live = true;
     void api<{ runs: TaskRecord[] }>(`/api/groups/${selectedGroupId}/runs`)
       .then(value => { if (live) setGroupRuns([...value.runs].reverse()); })
-      .catch(e => setError((e as Error).message));
+      .catch(e => { if (live) setError((e as Error).message); });
     return () => { live = false; };
   }, [panel, selectedGroupId, groupTick]);
   async function changeGroup(change: () => Promise<unknown>) {

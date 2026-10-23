@@ -29,7 +29,7 @@ const COMPOSER_MAX_HEIGHT = 120;
 const TYPING_MENTION = /@([^\s@]*)$/u;
 const costNote = (host: string) => `没有 @ 时 ${host} 回答；被 @ 的每位助手各用至少 1 次模型请求，共用这条消息的请求上限。`;
 
-export type GroupChatPayload = GroupListing & {
+type GroupChatPayload = GroupListing & {
   messages: ChatMessage[];
   tasks: TaskRecord[];
   delegatedTasks: TaskRecord[];
@@ -215,7 +215,7 @@ export function GroupConversation(props: GroupConversationProps) {
   const open = group.status === 'active';
   const current = view.tasks.find(active);
   const answering = current
-    ? [...view.delegatedTasks.filter(child => child.parentTaskId === current.taskId && active(child)).map(child => child.botSnapshot.name)]
+    ? view.delegatedTasks.filter(child => child.parentTaskId === current.taskId && active(child)).map(child => child.botSnapshot.name)
     : [];
   // An archived member cannot be asked; it stays in the group until it is restored or removed.
   const options = picker ? everyone.filter(bot => bot.status === 'active' && bot.name.startsWith(picker.query)) : [];

@@ -195,30 +195,29 @@ export class TaskService {
       // A summary never sees use_skill, so freezing skill text there would only enlarge the stored task.
       const skillSnapshot = origin === 'summary' ? [] : frozenSkills(this.store, botId, routineExecution?.skillId);
       const previousRun = routineExecution?.onlyChanges ? this.previousRun(routineExecution.routineId) : undefined;
-      const latestSummary =
-        this.summaryService?.getLatest(botId) ??
-        this.store.get<BotSummary>('bot-summary-latest', botId);
-      // A group message reads the group's own frozen record instead of the host's chat with the user.
-      const summarySnapshot =
-        origin !== 'summary' && !group && !sourceTask && latestSummary
-          ? {
-              version: latestSummary.version,
-              content: latestSummary.content,
-              throughSeq: latestSummary.throughSeq,
-            }
-          : undefined;
-      const allMessages = withoutRecalled(this.chat(botId)).filter(m => m.role !== 'system');
+      // A group message reads the group's own frozen record, and a repeated result its source, never the host chat.
+      const readsChat = !sourceTask && !group;
+      const latestSummary = readsChat && origin !== 'summary'
+        ? this.summaryService?.getLatest(botId) ?? this.store.get<BotSummary>('bot-summary-latest', botId)
+        : undefined;
+      const summarySnapshot = latestSummary
+        ? {
+            version: latestSummary.version,
+            content: latestSummary.content,
+            throughSeq: latestSummary.throughSeq,
+          }
+        : undefined;
+      const allMessages = readsChat ? withoutRecalled(this.chat(botId)).filter(m => m.role !== 'system') : [];
       const filteredMessages = summarySnapshot
         ? allMessages
             .filter(m => (m.seq ?? 0) > summarySnapshot.throughSeq)
             .slice(-10)
         : allMessages.slice(-20);
-      // A group message reads the group record, never the host chat.
-      const edits = sourceTask || group ? new Map<string, string[]>() : this.editedSends(filteredMessages);
-      const history = sourceTask || group ? [] : filteredMessages.flatMap(m => [
+      const edits = readsChat ? this.editedSends(filteredMessages) : new Map<string, string[]>();
+      const history = readsChat ? filteredMessages.flatMap(m => [
         { role: m.role, content: m.content.slice(0, HISTORY_MESSAGE_CHARACTERS) },
         ...(m.role === 'assistant' && m.taskId ? edits.get(m.taskId) ?? [] : []).map(content => ({ role: 'user', content })),
-      ]);
+      ]) : [];
       const allLibrary = this.store
         .listWhere<{
           id: string;
@@ -759,8 +758,9 @@ export class TaskService {
             this.recallUserMessages(child.botId, child.taskId, recalledAt, childIds);
             this.recallTask(child, recalledAt, childIds);
             this.scrubQuotes(child.botId, childIds, recalledAt);
-            // In a group the member's reply is quoted by later group messages, which are the host's tasks.
-            if (child.groupId) this.scrubQuotes(botId, childIds, recalledAt);
+            // In a group the member's reply is quoted by later group messages, which are the host's tasks; the one
+            // scrub of the host's tasks below covers them.
+            if (child.groupId) for (const id of childIds) recalledIds.add(id);
           }
         }
       }

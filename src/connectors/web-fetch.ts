@@ -254,11 +254,11 @@ export interface PublicPage {
   scripted?: boolean;
 }
 
-/** The most page text handed to the model, however the page was read. */
 /** The longest address web_fetch accepts; search hits use the same bound so every hit can be read. */
 export const PAGE_URL_CHARACTERS = 2000;
 /** A page body read beyond this is refused, whether fetched directly or through a provider's answer. */
 export const PAGE_MAX_BYTES = 2_000_000;
+/** The most page text handed to the model, however the page was read. */
 const PAGE_TEXT_MAX = 8000;
 // Statuses a site uses to turn away automated readers; another reader may still get the page.
 const REFUSED_STATUS: readonly number[] = [403, 406, 429, 451, 503];
