@@ -104,7 +104,7 @@ function fauxGroupClosing(tasks: TaskService, task: TaskRecord, handoffs: readon
   const children = handoffs.map(handoff => tasks.get(handoff.childTaskId));
   const unfinished = children.filter(child => child.status !== 'succeeded');
   const notStarted = (task.groupMentions ?? []).length - children.length;
-  if (children.length < 2 && !unfinished.length && notStarted <= 0) return `${NO_CLOSING_MARK}模拟 Provider · 只有一位成员回复。`;
+  if (children.length < 2 && !unfinished.length && notStarted <= 0) return NO_CLOSING_MARK;
   const lines = children.map(child => `${child.botSnapshot.name}：${FAUX_HANDOFF_STATUS[child.status]}`);
   if (notStarted > 0) lines.push(`还有 ${notStarted} 位没有开始`);
   return `模拟收尾 · ${lines.join('；')}。\n\n模拟 Provider · 仅验证本地群聊流程。`;

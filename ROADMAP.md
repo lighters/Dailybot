@@ -8,6 +8,12 @@
 
 对照 [Grok Bot 官方介绍](https://x.ai/bot)（2026-10-15读取），关注按需 Bot、协作、应用访问、定时工作、记忆、共享电脑、工作流学习及跨端体验。它们是产品参考，不是 Dailybot 已实现的声明。用户提供的右侧 Details / Library / Computer 截图是界面参考，视觉规则见 [Design.md](Design.md)。
 
+## #23 群聊可靠性修复（2026-10-23，待合入）
+
+修复分支 `codex/issue23-group-reliability` 基于 `feat/group-chat`；不代表群聊已合入主线或正式发布。
+点名草稿恢复、未知发送幂等核对、前缀/同名成员编辑、部分失败呈现，见[专项验收](docs/operations/issue23-group-reliability-acceptance.md)。
+群附件、成果卡与其他设计 gap 留在 #23 后续范围。
+
 ## 当前能力与差距
 
 状态含义：**已验证**表示主宿主已有代码、产品入口和对应证据；**离线扩展**表示有独立 API/CLI 与 Faux 验收；**待实现**表示没有完整用户流程。真实、模拟、实体设备及部署证据分别注明。

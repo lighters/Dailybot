@@ -1,8 +1,11 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import type { ActionProposal, BotDefinition, ChatMessage, TaskRecord } from '../../src/contracts/domain';
-import { CONFIRMED_CARD_SPEAKER, GROUP_MEMBER_MAX, type GroupListing } from '../../src/contracts/group-chat';
+import { CONFIRMED_CARD_SPEAKER, GROUP_MEMBER_MAX, GROUP_MENTION_OUTSIDE, type GroupListing } from '../../src/contracts/group-chat';
 import { composing } from '../../src/contracts/shortcuts';
-import { api } from './api';
+import { api, ApiError } from './api';
+import {
+  editGroupDraft, groupMessage, groupSendAttempt, pickGroupMember, restoreGroupDraft, type GroupDraft,
+} from './group-composer';
 import { Avatar } from './ChatMessages';
 import { dayKey, dayLabel, isNearBottom } from './chat-timeline';
 import { Icon } from './icons';
@@ -67,15 +70,6 @@ export function composerKey(event: ComposerKey, listOpen: boolean): 'next' | 'pr
     if (event.key === 'Escape') return 'close';
   }
   return event.key === 'Enter' && !event.shiftKey ? 'send' : undefined;
-}
-
-/** Mentions in the order they appear in the text; a picked member whose @name was deleted is no longer asked. */
-export function mentionsIn(content: string, picked: readonly BotDefinition[]): string[] {
-  return picked
-    .map(bot => ({ bot, at: content.indexOf(`@${bot.name}`) }))
-    .filter(entry => entry.at >= 0)
-    .sort((a, b) => a.at - b.at)
-    .map(entry => entry.bot.botId);
 }
 
 type ProgressProps = { parent: TaskRecord; children: TaskRecord[]; members: BotDefinition[]; host: BotDefinition; cancelling?: string;
@@ -143,15 +137,15 @@ export function GroupConversation({ listing, tick, onChanged, onError, banner, s
   const groupId = listing.group.groupId;
   const draftKey = `dailybot.draft.group:${groupId}`;
   const [chat, setChat] = useState<GroupChatPayload>();
-  const [draft, setDraft] = useState(() => storedDraft(draftKey));
-  const [picked, setPicked] = useState<BotDefinition[]>([]);
+  const pendingKey = `dailybot.pending.group:${groupId}`;
+  const [composer, setComposer] = useState(() => restoreGroupDraft(storedDraft(draftKey)));
+  const draft = composer.content;
+  const replyTo = composer.quote;
   const [picker, setPicker] = useState<{ query: string; index: number }>();
   const [sending, setSending] = useState(false);
   const [cancelling, setCancelling] = useState<string>();
-  const [replyTo, setReplyTo] = useState<ChatMessage>();
   const [recalling, setRecalling] = useState<string>();
   const [recallBusy, setRecallBusy] = useState(false);
-  const request = useRef({ fingerprint: '', id: newRequestId() });
   const input = useRef<HTMLTextAreaElement>(null);
   const box = useRef<HTMLDivElement>(null);
   const following = useRef(true);
@@ -195,22 +189,24 @@ export function GroupConversation({ listing, tick, onChanged, onError, banner, s
     ? view.tasks.find(task => task.taskId === taskId) ?? view.delegatedTasks.find(task => task.taskId === taskId)
     : undefined;
 
+  function saveDraft(next: GroupDraft) {
+    setComposer(next);
+    try { localStorage.setItem(draftKey, JSON.stringify(next)); }
+    catch { onError('草稿未能保存到本地，请保留当前页面并检查本地存储。'); }
+  }
+  function setReplyTo(message?: GroupDraft['quote']) {
+    saveDraft({ ...composer, quote: message });
+  }
   function edit(value: string, caret: number) {
-    setDraft(value);
-    localStorage.setItem(draftKey, value);
+    saveDraft(editGroupDraft(composer, value, caret));
     const typing = TYPING_MENTION.exec(value.slice(0, caret));
     setPicker(typing ? { query: typing[1], index: 0 } : undefined);
   }
   function choose(bot: BotDefinition) {
-    const field = input.current;
-    const caret = field?.selectionStart ?? draft.length;
-    const before = draft.slice(0, caret).replace(TYPING_MENTION, `@${bot.name} `);
-    const next = `${before}${draft.slice(caret)}`;
-    setDraft(next);
-    localStorage.setItem(draftKey, next);
-    setPicked(current => current.some(entry => entry.botId === bot.botId) ? current : [...current, bot]);
+    const chosen = pickGroupMember(composer, bot, input.current?.selectionStart ?? draft.length);
+    saveDraft(chosen.draft);
     setPicker(undefined);
-    caretAt.current = before.length;
+    caretAt.current = chosen.caret;
   }
   function onKey(event: KeyboardEvent<HTMLTextAreaElement>) {
     const action = composerKey(
@@ -236,32 +232,43 @@ export function GroupConversation({ listing, tick, onChanged, onError, banner, s
     }
   }
   async function send() {
-    const content = draft.trim();
-    if (!content || sending || current || !open) return;
-    const mentions = mentionsIn(content, picked);
-    if (mentions.filter(id => id !== host.botId).length > GROUP_MEMBER_MAX) {
-      onError(`一条消息最多 @ ${GROUP_MEMBER_MAX} 位助手`);
-      return;
-    }
-    // The same text with other mentions or another quote is another message, so it must not replay the first one.
-    const fingerprint = `${content}:${mentions.join(',')}:${replyTo?.id ?? ''}`;
-    if (request.current.fingerprint !== fingerprint) request.current = { fingerprint, id: newRequestId() };
+    if (!draft.trim() || sending || current || !open) return;
     setSending(true);
     following.current = true;
     try {
-      await api(`/api/groups/${groupId}/messages`, {
-        content, requestId: request.current.id, ...(mentions.length ? { mentions } : {}),
-        ...(replyTo ? { quoteMessageId: replyTo.id } : {}),
-      });
-      request.current = { fingerprint: '', id: newRequestId() };
-      setDraft('');
-      localStorage.removeItem(draftKey);
-      setPicked([]);
-      setReplyTo(undefined);
+      const saved = localStorage.getItem(pendingKey);
+      let message;
+      try { message = groupMessage(composer, everyone); }
+      catch (error) { if (!saved) throw error; }
+      // A committed request remains reconcilable even if members or the edited draft are now invalid.
+      if (!saved && message && message.mentions.filter(id => id !== host.botId).length > GROUP_MEMBER_MAX) {
+        throw new Error(`一条消息最多 @ ${GROUP_MEMBER_MAX} 位助手`);
+      }
+      const attempt = groupSendAttempt(message, saved, newRequestId());
+      // Persist before sending: a lost response or remount must replay the same frozen request, even after editing.
+      localStorage.setItem(pendingKey, JSON.stringify(attempt.payload));
+      try {
+        await api(`/api/groups/${groupId}/messages`, attempt.payload);
+      } catch (error) {
+        // This admission rejection cannot follow a committed request: store.once replays it before checking members.
+        const neverAdmitted = error instanceof ApiError && error.status === 403 && error.message === GROUP_MENTION_OUTSIDE;
+        const rejectedNewRequest = !saved && error instanceof ApiError && error.status >= 400 && error.status < 500;
+        if (neverAdmitted || rejectedNewRequest) {
+          localStorage.removeItem(pendingKey);
+        }
+        throw error;
+      }
+      localStorage.removeItem(pendingKey);
+      if (attempt.current) {
+        localStorage.removeItem(draftKey);
+        setComposer({ content: '', mentions: [] });
+      } else {
+        onError('上一条发送已确认，当前草稿已保留。请核对后再次发送这条新消息。');
+      }
       await load();
       onChanged();
     } catch (e) {
-      onError((e as Error).message);
+      onError(e instanceof TypeError ? '发送结果尚未确认，请保留草稿并重试；同一请求不会重复交办。' : (e as Error).message);
     } finally {
       setSending(false);
     }
