@@ -4,7 +4,7 @@ import { CONFIRMED_CARD_SPEAKER, GROUP_MEMBER_MAX, type GroupListing } from '../
 import { composing } from '../../src/contracts/shortcuts';
 import { api } from './api';
 import {
-  editGroupDraft, groupMessage, groupSendAttempt, pendingOutcomeUnknown, pickGroupMember, restoreGroupDraft, type GroupDraft,
+  editGroupDraft, groupMessage, groupSendAttempt, groupSendSettled, pickGroupMember, restoreGroupDraft, type GroupDraft,
 } from './group-composer';
 import { Avatar } from './ChatMessages';
 import { dayKey, dayLabel, isNearBottom } from './chat-timeline';
@@ -262,7 +262,7 @@ export function GroupConversation({ listing, tick, onChanged, onError, banner, s
       try {
         await api(`/api/groups/${groupId}/messages`, attempt.payload);
       } catch (error) {
-        if (!pendingOutcomeUnknown(error)) localStorage.removeItem(pendingKey);
+        if (groupSendSettled(error, saved !== null)) localStorage.removeItem(pendingKey);
         throw error;
       }
       localStorage.removeItem(pendingKey);

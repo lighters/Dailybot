@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import { ApiError } from '../web/src/api';
 import {
-  editGroupDraft, groupMessage, groupSendAttempt, pendingOutcomeUnknown, pickGroupMember, restoreGroupDraft,
+  editGroupDraft, groupMessage, groupSendAttempt, groupSendSettled, pickGroupMember, restoreGroupDraft,
 } from '../web/src/group-composer';
 
 const milo = { botId: 'milo', name: 'Milo' };
@@ -76,10 +76,13 @@ test('成员变化让当前草稿失效时，仍可核对原冻结请求', () =>
   expect(groupSendAttempt(undefined, JSON.stringify(old), 'different')).toEqual({ payload: old, current: false });
 });
 
-test('重放的冻结请求被服务器明确拒绝后不再保留，之后的新消息不会一直重放它', () => {
-  // store.once records only admitted requests, so any 4xx answer means nothing was stored under this request ID.
-  expect(pendingOutcomeUnknown(new ApiError('引用的消息已撤回', 409))).toBe(false);
-  expect(pendingOutcomeUnknown(new ApiError('只能 @ 本群的成员', 403))).toBe(false);
-  expect(pendingOutcomeUnknown(new TypeError('Failed to fetch'))).toBe(true);
-  expect(pendingOutcomeUnknown(new ApiError('请求失败，请重试', 502))).toBe(true);
+test('重放的冻结请求在准入事务里被拒绝后不再保留；授权拒绝和网络错误仍保留以便核对', () => {
+  expect(groupSendSettled(new ApiError('引用的消息已撤回，不能引用', 409), true)).toBe(true);
+  expect(groupSendSettled(new ApiError('Bot 已归档或正在归档', 409), true)).toBe(true);
+  expect(groupSendSettled(new ApiError('只能 @ 本群的成员', 403), true)).toBe(true);
+  // Refused before store.once: the earlier attempt may still have been admitted.
+  expect(groupSendSettled(new ApiError('设备授权已过期', 401), true)).toBe(false);
+  expect(groupSendSettled(new TypeError('Failed to fetch'), true)).toBe(false);
+  expect(groupSendSettled(new ApiError('请求失败，请重试', 502), true)).toBe(false);
+  expect(groupSendSettled(new ApiError('设备授权已过期', 401), false)).toBe(true);
 });

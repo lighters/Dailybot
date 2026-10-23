@@ -1,4 +1,5 @@
 import type { ChatMessage } from '../../src/contracts/domain';
+import { GROUP_MENTION_OUTSIDE } from '../../src/contracts/group-chat';
 import { ApiError } from './api';
 
 type Member = { botId: string; name: string };
@@ -129,10 +130,14 @@ export function groupSendAttempt(message: GroupMessage | undefined, saved: strin
 }
 
 /**
- * Whether a failed send may still have been admitted, so its frozen request must be kept for the next retry.
- * store.once stores only admitted requests and answers a replay before any check, so a 4xx means nothing was stored
- * (or, for a fingerprint conflict, that the ID is already spent); replaying it again could only fail the same way.
+ * Whether a failed send proves nothing was admitted under its request ID, so its frozen request can be dropped.
+ * A new request refused with a 4xx never reached admission. A replay is different: an auth or validation refusal
+ * comes before store.once and says nothing about the earlier attempt. On the group send route every 409, and the
+ * @-outside-the-group 403, come from store.once itself or from checks inside its transaction, which run only when
+ * nothing is stored under the ID; keeping such a replay would refuse every later send the same way.
  */
-export function pendingOutcomeUnknown(error: unknown): boolean {
-  return !(error instanceof ApiError && error.status >= 400 && error.status < 500);
+export function groupSendSettled(error: unknown, replayed: boolean): boolean {
+  if (!(error instanceof ApiError) || error.status < 400 || error.status >= 500) return false;
+  if (!replayed) return true;
+  return error.status === 409 || (error.status === 403 && error.message === GROUP_MENTION_OUTSIDE);
 }
