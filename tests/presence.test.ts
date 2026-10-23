@@ -35,7 +35,7 @@ const rail = (bots: BotDefinition[], activity: Record<string, BotActivity>) => r
   bots, activity, unseen: {}, selected: 'main', open: false, showAll: false, now: NOW,
   status: { text: '模拟模式', tone: 'simulation' as const }, onSelect: noop, onCreate: noop, onOpenSettings: noop,
   resultsOpen: false, unreadResults: 0, onOpenResults: noop, onBotAction: async () => {},
-  expanded: false, onToggleExpanded() {}, searchRef: createRef<HTMLInputElement>(), mac: true,
+  expanded: false, onToggleExpanded() {}, onCreateGroup() {}, searchRef: createRef<HTMLInputElement>(), mac: true,
 }));
 
 describe('header presence', () => {

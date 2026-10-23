@@ -4,7 +4,10 @@ import { api } from './api';
 
 const COPY_FEEDBACK_MS = 2000;
 export type CopyState = 'idle' | 'copied' | 'failed';
-const COPY_LABELS: Record<CopyState, string> = { idle: '复制全文', copied: '已复制', failed: '复制失败，请下载' };
+type ResultCopyState = CopyState | 'plain-copied';
+const COPY_LABELS: Record<ResultCopyState, string> = {
+  idle: '复制全文', copied: '已复制', 'plain-copied': '已复制纯文本', failed: '复制失败，请下载',
+};
 
 export async function copyText(clipboard: Pick<Clipboard, 'writeText'> | undefined, text: string): Promise<CopyState> {
   try {
@@ -17,10 +20,33 @@ export async function copyText(clipboard: Pick<Clipboard, 'writeText'> | undefin
   }
 }
 
+type ResultClipboard = Pick<Clipboard, 'writeText'> & Partial<Pick<Clipboard, 'write'>>;
+
+export async function copyResult(clipboard: ResultClipboard | undefined, text: string): Promise<ResultCopyState> {
+  const Item = globalThis.ClipboardItem;
+  if (clipboard?.write && Item && (!Item.supports || Item.supports('text/html'))) {
+    try {
+      const html = import('./ResultDocument').then(({ resultClipboardHtml }) =>
+        new Blob([resultClipboardHtml(text)], { type: 'text/html' }));
+      // Attach a rejection handler before write: denial or a constructor error may leave this Blob unread.
+      const rendered = html.then(() => true, () => false);
+      // Safari requires write during the click's activation; ClipboardItem accepts the lazy Blob promise.
+      await clipboard.write([new Item({
+        'text/html': html,
+        'text/plain': new Blob([text], { type: 'text/plain' }),
+      })]);
+      if (await rendered) return 'copied';
+    } catch {
+      // Some browsers allow plain text but deny HTML or ClipboardItem; report the fallback separately.
+    }
+  }
+  return await copyText(clipboard, text) === 'copied' ? 'plain-copied' : 'failed';
+}
+
 export function CopyResultButton({ text, idleLabel }: { text: string; idleLabel?: string }) {
-  const [state, setState] = useState<CopyState>('idle');
+  const [state, setState] = useState<ResultCopyState>('idle');
   async function copy() {
-    setState(await copyText(navigator.clipboard, text));
+    setState(await copyResult(navigator.clipboard, text));
     window.setTimeout(() => setState('idle'), COPY_FEEDBACK_MS);
   }
   return (

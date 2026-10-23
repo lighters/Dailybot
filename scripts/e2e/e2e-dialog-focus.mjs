@@ -21,8 +21,9 @@ for (const [name, width, height] of [['desktop', 1280, 720], ['phone', 375, 812]
   const dialogs = [
     ['create', async () => {
       if (name === 'phone') await page.click('.mobile-menu');
-      await page.click('.new-bot');
-    }, '新建助手'],
+      await page.click('.rail-new');
+      await page.click('.rail-new-menu [role="menuitem"]:has-text("新建助手")');
+    }, '新建'],
     ['settings', async () => page.goto(`${base}/#settings/general`), undefined],
     ['profile', async () => {
       await page.click('.bot-heading');

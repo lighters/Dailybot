@@ -1,8 +1,9 @@
 /**
  * What the side panel can show and the one control that opens each (Design.md 入口清单). The chat header
- * carries no tool buttons: the assistant's name opens its page, and the cross-assistant 成果 sits in the rail.
+ * carries no tool buttons: the assistant's name opens its page, a group's name opens the group's page, and the
+ * cross-assistant 成果 sits in the rail.
  */
-export type PanelSection = 'assistant' | 'results';
+export type PanelSection = 'assistant' | 'group' | 'results';
 
 interface PanelSectionSpec {
   id: PanelSection;
@@ -15,6 +16,7 @@ interface PanelSectionSpec {
 
 export const PANEL_SECTIONS: readonly PanelSectionSpec[] = [
   { id: 'assistant', title: '助手详情', titled: false, entry: '.bot-heading' },
+  { id: 'group', title: '群聊详情', titled: false, entry: '.group-heading' },
   { id: 'results', title: '成果', titled: true, entry: '.rail-results' },
 ];
 

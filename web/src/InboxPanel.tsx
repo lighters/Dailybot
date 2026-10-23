@@ -38,10 +38,7 @@ export function InboxPanel({ items, upcoming, bots, onOpen }: InboxPanelProps) {
         </section>
       )}
       {items.length === 0 ? (
-        <div className="task-empty">
-          <span>◷</span>
-          <p>还没有计划运行过。计划到点执行后，结果会出现在这里，也会发回对应的聊天。</p>
-        </div>
+        <p className="inbox-empty">还没有计划运行过，结果会在这里显示。</p>
       ) : (
         items.map(item => (
           <button

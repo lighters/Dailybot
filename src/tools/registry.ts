@@ -8,7 +8,7 @@ import type { TaskRecord } from '../contracts/domain.js';
  * `external_send` writes to an outside service and only ever creates a card that the external action protocol sends.
  */
 type ToolEffect = 'read' | 'internal_write' | 'local_exec' | 'external_send';
-type ToolOrigin = 'chat' | 'routine' | 'delegation';
+type ToolOrigin = 'chat' | 'routine' | 'delegation' | 'group';
 
 export interface ToolSpec {
   name: string;
@@ -36,29 +36,35 @@ export interface ToolSpec {
 
 const ANY_ORIGIN: readonly ToolOrigin[] = ['chat', 'routine', 'delegation'];
 const USER_CHAT: readonly ToolOrigin[] = ['chat'];
+/**
+ * A group's host reads and hands off to the group's members, nothing more: no Bots, plans, memory, Library or skill
+ * drafts, chat search, commands, connectors or question cards there; those stay in each assistant's own chat.
+ */
+const READ_WITH_GROUP: readonly ToolOrigin[] = [...ANY_ORIGIN, 'group'];
+const CHAT_AND_GROUP: readonly ToolOrigin[] = ['chat', 'group'];
 
 export const TOOL_SPECS: readonly ToolSpec[] = [
-  { name: 'simulate_work', label: '模拟处理', effect: 'read', origins: ANY_ORIGIN, runs: 'offline' },
+  { name: 'simulate_work', label: '模拟处理', effect: 'read', origins: READ_WITH_GROUP, runs: 'offline' },
   { name: 'create_bot', label: '创建 Bot', effect: 'internal_write', origins: USER_CHAT, mainOnly: true, runs: 'any' },
   { name: 'manage_routine', label: '管理计划', effect: 'internal_write', origins: USER_CHAT, runs: 'any' },
   {
     name: 'delegate_to_bot',
     label: '交给专业 Bot',
     effect: 'internal_write',
-    origins: USER_CHAT,
+    origins: CHAT_AND_GROUP,
     mainOnly: true,
     runs: 'any',
   },
-  { name: 'library_search', label: '检索资料', effect: 'read', origins: ANY_ORIGIN, runs: 'any' },
-  { name: 'library_read', label: '读取资料', effect: 'read', origins: ANY_ORIGIN, runs: 'any' },
+  { name: 'library_search', label: '检索资料', effect: 'read', origins: READ_WITH_GROUP, runs: 'any' },
+  { name: 'library_read', label: '读取资料', effect: 'read', origins: READ_WITH_GROUP, runs: 'any' },
   { name: 'search_conversations', label: '查找以前的聊天', effect: 'read', origins: USER_CHAT, runs: 'any', needs: 'chat' },
-  { name: 'web_fetch', label: '读取网页', effect: 'read', origins: ANY_ORIGIN, runs: 'any', needs: 'web', outbound: true },
-  { name: 'web_search', label: '联网搜索', effect: 'read', origins: ANY_ORIGIN, runs: 'any', needs: 'search', outbound: true },
-  { name: 'weather_forecast', label: '查询天气', effect: 'read', origins: ANY_ORIGIN, runs: 'live', outbound: true },
+  { name: 'web_fetch', label: '读取网页', effect: 'read', origins: READ_WITH_GROUP, runs: 'any', needs: 'web', outbound: true },
+  { name: 'web_search', label: '联网搜索', effect: 'read', origins: READ_WITH_GROUP, runs: 'any', needs: 'search', outbound: true },
+  { name: 'weather_forecast', label: '查询天气', effect: 'read', origins: READ_WITH_GROUP, runs: 'live', outbound: true },
   { name: 'run_command', label: '运行命令', effect: 'local_exec', origins: ANY_ORIGIN, runs: 'live' },
   { name: 'propose_memory', label: '提议记忆', effect: 'internal_write', origins: USER_CHAT, runs: 'live' },
   { name: 'ask_user', label: '向你提问', effect: 'internal_write', origins: USER_CHAT, runs: 'live' },
-  { name: 'use_skill', label: '读取技能', effect: 'read', origins: ANY_ORIGIN, runs: 'any', needs: 'skills' },
+  { name: 'use_skill', label: '读取技能', effect: 'read', origins: READ_WITH_GROUP, runs: 'any', needs: 'skills' },
   { name: 'library_write', label: '写资料草稿', effect: 'internal_write', origins: USER_CHAT, runs: 'live' },
   { name: 'propose_skill', label: '写技能草稿', effect: 'internal_write', origins: USER_CHAT, runs: 'live' },
 ];

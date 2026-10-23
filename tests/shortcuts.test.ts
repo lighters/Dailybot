@@ -7,7 +7,7 @@ import { appMenuTemplate, type MenuActions } from '../desktop/electron/src/app-m
 import {
   SHORTCUTS, accelerator, composing, shortcutFor, shortcutKeys, shortcutScript, type KeyPress, type ShortcutAction,
 } from '../src/contracts/shortcuts';
-import { Sidebar } from '../web/src/Sidebar';
+import { RailNewMenu, Sidebar } from '../web/src/Sidebar';
 
 const press = (key: string, extra: Partial<KeyPress> = {}): KeyPress => ({
   key, metaKey: false, ctrlKey: false, shiftKey: false, altKey: false, ...extra,
@@ -61,17 +61,23 @@ describe('controls name their shortcut', () => {
     expect(shortcutKeys('new-assistant', false)).toEqual({ hint: 'Ctrl+N', aria: 'Control+N' });
   });
 
-  it('marks the rail toggle, the rail search and 新建助手 with their keys', () => {
+  it('marks the rail toggle, the rail search and the 新建助手 menu item with their keys', () => {
     const html = renderToStaticMarkup(createElement(Sidebar, {
       bots: [], activity: {}, unseen: {}, selected: '', open: true, showAll: false,
       status: { text: '模拟模式', tone: 'simulation' as const },
-      onSelect: noop, onCreate: noop, onOpenSettings: noop, resultsOpen: false, unreadResults: 0, onOpenResults: noop,
+      onSelect: noop, onCreate: noop, onCreateGroup: noop, onOpenSettings: noop, resultsOpen: false, unreadResults: 0,
+      onOpenResults: noop,
       onBotAction: noop, expanded: false, onToggleExpanded: noop, searchRef: createRef<HTMLInputElement>(), mac: true,
     }));
     expect(html).toMatch(/aria-label="展开助手列表"[^>]*aria-keyshortcuts="Meta\+B"|aria-keyshortcuts="Meta\+B"[^>]*aria-label="展开助手列表"/u);
     expect(html).toMatch(/aria-keyshortcuts="Meta\+K"/u);
-    expect(html).toMatch(/aria-keyshortcuts="Meta\+N"/u);
     expect(html).toContain('（⌘B）');
+    // The rail button reads 新建 and opens the menu; ⌘N belongs to the 新建助手 item, which it opens without the menu.
+    const menu = renderToStaticMarkup(createElement(RailNewMenu, {
+      newAssistantKeys: shortcutKeys('new-assistant', true), onCreateBot: noop, onCreateGroup: noop,
+    }));
+    expect(menu).toMatch(/aria-keyshortcuts="Meta\+N"[^>]*>.*新建助手/u);
+    expect(menu).toContain('⌘N');
   });
 });
 

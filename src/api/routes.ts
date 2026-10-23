@@ -1,3 +1,4 @@
+import { DELIVERABLE_SELECTIONS, type DeliverableSelection } from '../contracts/deliverable.js';
 import { BOT_SKILLS_MAX, SKILL_BODY_MAX, SKILL_ID_MAX, SKILL_NAME_MAX, SKILL_WHEN_MAX } from '../contracts/skills.js';
 import type { SkillInput } from '../skills/service.js';
 import Fastify, { type FastifyRequest } from 'fastify';
@@ -6,6 +7,7 @@ import { existsSync } from 'node:fs';
 import { basename, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Application } from '../app/bootstrap.js';
+import { registerGroupRoutes } from './group-routes.js';
 import { AppError, type CreateBotInput, type BotDefinition, type TaskRecord } from '../contracts/domain.js';
 import { templates } from '../bots/templates.js';
 import { DeviceAccess, type DeviceOptions } from '../devices/access.js';
@@ -137,7 +139,9 @@ const routineSourceSchema = {
 };
 // Tasks leave the host without their frozen history (no client reads it, and it may quote a recalled message);
 // a task whose message was recalled also leaves without its request text.
-function presentTask(task: TaskRecord): TaskRecord {
+// The frozen group record is what the model read; like history it stays in the task and is never handed out again, so
+// a message recalled later does not come back through an older task.
+function presentTask({ groupTranscript: _read, ...task }: TaskRecord): TaskRecord {
   if (!task.messageRecalledAt) return { ...task, history: [] };
   // A recalled answer is the user's words too; it goes with the prompt.
   const { userAnswers: _recalled, ...rest } = task;
@@ -151,7 +155,7 @@ function presentTask(task: TaskRecord): TaskRecord {
 function presentChatTask(task: TaskRecord): TaskRecord {
   const {
     sourceContext: _s, summarySnapshot: _m, routineContext: _r, delegationContext: _d, memoryContext: _c, previousRun: _p,
-    skillSnapshot: _k, mailSnapshot: _ml, ...rest
+    skillSnapshot: _k, groupTranscript: _g, mailSnapshot: _ml, ...rest
   } = presentTask(task);
   return {
     ...rest,
@@ -373,7 +377,8 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
     const messages = hasMore ? paged.slice(paged.length - limit) : paged;
 
     const messageTaskIds = new Set(messages.flatMap(m => (m.taskId ? [m.taskId] : [])));
-    const activeTasks = app.tasks.active().filter(t => t.botId === botId);
+    // A group message is the host's task too, but it lives in the group's conversation.
+    const activeTasks = app.tasks.active().filter(t => t.botId === botId && !t.groupId);
     const activeTaskIds = new Set(activeTasks.map(t => t.taskId));
     const tasks = [...activeTasks];
     for (const taskId of messageTaskIds) {
@@ -387,7 +392,10 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
       }
     }
     const delegatedTasks = tasks.flatMap(t => app.tasks.children(t.taskId));
-    const proposals = app.proposals.listForBot(botId);
+    // Cards the host made in a group are shown in that group.
+    const cards = app.proposals.listForBot(botId);
+    const inGroups = app.store.idsWithGroup('task', [...new Set(cards.map(card => card.taskId))]);
+    const proposals = cards.filter(card => !inGroups.has(card.taskId));
     const questions = app.questions.listForBot(botId);
     const commands = app.computer.commands.listForTasks([...tasks, ...delegatedTasks].map(t => t.taskId));
     return {
@@ -401,6 +409,7 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
       hasMore,
     };
   });
+  registerGroupRoutes(server, app, { task: presentTask, chatTask: presentChatTask });
   server.post<{ Params: { id: string }; Body: { requestId: string; editedText?: string } }>(
     '/api/proposals/:id/confirm',
     {
@@ -650,12 +659,15 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
       throw error;
     }
   };
-  server.get<{ Querystring: { q?: string; botId?: string; from?: string; to?: string } }>('/api/deliverables', {
+  server.get<{ Querystring: {
+    q?: string; botId?: string; from?: string; to?: string; selection?: DeliverableSelection;
+  } }>('/api/deliverables', {
     schema: { querystring: {
       type: 'object', additionalProperties: false,
       properties: {
         q: { type: 'string', maxLength: 100 }, botId: { type: 'string', minLength: 1, maxLength: 160 },
         from: { type: 'string', maxLength: 10 }, to: { type: 'string', maxLength: 10 },
+        selection: { type: 'string', enum: DELIVERABLE_SELECTIONS },
       },
     } },
   }, async request => {

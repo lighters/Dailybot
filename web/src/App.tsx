@@ -44,6 +44,10 @@ import { ChatFind } from './ChatFind';
 import { applyTheme, readTheme, saveTheme } from './theme';
 import { botFromOpenHash } from './shell';
 import type { CommandDecision } from '../../src/computer/capability.js';
+import type { GroupListing } from '../../src/contracts/group-chat';
+import { GroupConversation } from './GroupConversation';
+import { GroupDetails } from './GroupDetails';
+import { GroupDialog } from './GroupDialog';
 
 // Opened on demand, so they and the sections and panels they bring are not in the first download.
 const SettingsDialog = lazy(() => import('./SettingsDialog').then(module => ({ default: module.SettingsDialog })));
@@ -67,6 +71,9 @@ const COMPOSER_MIN_HEIGHT = 24;
 const COMPOSER_MAX_HEIGHT = 120;
 /** Matches the CSS breakpoint where the details panel becomes an overlay. */
 const MOBILE_MAX_WIDTH = 800;
+/** A group is selected in the rail like an assistant, under this prefix (the messages table keys it the same way). */
+const GROUP_PREFIX = 'group:';
+const groupIdOf = (selected: string) => selected.startsWith(GROUP_PREFIX) ? selected.slice(GROUP_PREFIX.length) : undefined;
 
 export function App() {
   const [bots, setBots] = useState<BotDefinition[]>([]);
@@ -166,6 +173,12 @@ export function App() {
   // The message the next send replies to (回复); shown above the composer until sent or dropped.
   const [replyTo, setReplyTo] = useState<ChatMessage>();
   const [liveOutcome, setLiveOutcome] = useState<LiveOutcome>();
+  const [groups, setGroups] = useState<GroupListing[]>([]);
+  const [creatingGroup, setCreatingGroup] = useState(false);
+  const [editingGroup, setEditingGroup] = useState(false);
+  // Bumped by product events while a group is open, so its conversation reloads like a chat does.
+  const [groupTick, setGroupTick] = useState(0);
+  const [groupRuns, setGroupRuns] = useState<TaskRecord[]>([]);
 
   const loadTaskSteps = useCallback(async (taskId: string) => {
     try {
@@ -190,8 +203,8 @@ export function App() {
   }, []);
   const refreshActivity = useCallback(async () => {
     try {
-      const next = await api<BotList>('/api/bots');
-      setBots(next.bots); setActivity(next.activity ?? {}); setUnseen(next.unseen ?? {});
+      const [next, listed] = await Promise.all([api<BotList>('/api/bots'), api<{ groups: GroupListing[] }>('/api/groups')]);
+      setBots(next.bots); setActivity(next.activity ?? {}); setUnseen(next.unseen ?? {}); setGroups(listed.groups);
     } catch (e) {
       setError((e as Error).message);
     }
@@ -199,14 +212,21 @@ export function App() {
   // withContext: also re-read the assistant's library, results, capabilities and attachments.
   const refresh = useCallback(async (initial = false, withContext = true) => {
     try {
-      const [next, status] = await Promise.all([
+      const [next, status, listed] = await Promise.all([
         api<BotList>('/api/bots'),
         api<{ modelRequests: number; mode: string; lastLiveOutcome?: LiveOutcome }>('/api/status'),
+        api<{ groups: GroupListing[] }>('/api/groups'),
       ]);
-      setBots(next.bots); setActivity(next.activity ?? {}); setUnseen(next.unseen ?? {});
+      setBots(next.bots); setActivity(next.activity ?? {}); setUnseen(next.unseen ?? {}); setGroups(listed.groups);
       setMode(status.mode); setLiveOutcome(status.lastLiveOutcome);
       setError(previous => isConnectionError(previous) ? '' : previous);
       let id = selectedRef.current;
+      const openGroup = groupIdOf(id);
+      // A group's conversation loads itself; it only needs to be told something may have changed.
+      if (openGroup && listed.groups.some(item => item.group.groupId === openGroup)) {
+        setGroupTick(tick => tick + 1);
+        return;
+      }
       if (!next.bots.some(b => b.botId === id)) {
         id = next.bots.find(b => b.isMain)?.botId ?? next.bots[0]?.botId ?? '';
         if (id) { selectedRef.current = id; setSelected(id); setError(''); }
@@ -295,10 +315,14 @@ export function App() {
               });
             }
           }
+          // A group's tasks belong to its host and members, so any task or card change may be the open group's.
+          const groupOpen = groupIdOf(selectedRef.current) !== undefined;
           if (
             eventsTouch([e], { botId: selectedRef.current }) ||
             e.type === 'bot.updated' ||
-            e.type === 'settings.updated'
+            e.type === 'settings.updated' ||
+            e.type === 'group.updated' ||
+            (groupOpen && (e.type === 'task.updated' || e.type === 'proposal.updated'))
           ) {
             shouldRefresh = true;
           } else if (e.type === 'task.updated' || e.type === 'notification.updated') {
@@ -342,7 +366,10 @@ export function App() {
     setDelegationOpen(false);
     setReplyTo(undefined);
     setDraft(localStorage.getItem(`dailybot.draft.${selected}`) ?? '');
-    if (selected) {
+    // An assistant's page has no place beside a group, nor a group's page beside an assistant.
+    const isGroup = groupIdOf(selected) !== undefined;
+    setPanel(previous => (isGroup ? previous === 'assistant' : previous === 'group') ? undefined : previous);
+    if (selected && !groupIdOf(selected)) {
       const id = selected;
       // The material and web capability belong to this Bot: load them now rather than at the next poll, and
       // say so meanwhile instead of showing the previous Bot's preview or no preview at all.
@@ -445,6 +472,34 @@ export function App() {
     input.style.height = `${Math.min(COMPOSER_MAX_HEIGHT, Math.max(COMPOSER_MIN_HEIGHT, input.scrollHeight))}px`;
   }, [draft]);
   const current = bots.find(b => b.botId === selected);
+  const selectedGroupId = groupIdOf(selected);
+  const selectedGroup = selectedGroupId ? groups.find(item => item.group.groupId === selectedGroupId) : undefined;
+  useEffect(() => {
+    if (panel !== 'group' || !selectedGroupId) return;
+    let live = true;
+    void api<{ runs: TaskRecord[] }>(`/api/groups/${selectedGroupId}/runs`)
+      .then(value => { if (live) setGroupRuns([...value.runs].reverse()); })
+      .catch(e => setError((e as Error).message));
+    return () => { live = false; };
+  }, [panel, selectedGroupId, groupTick]);
+  async function changeGroup(change: () => Promise<unknown>) {
+    setError('');
+    try {
+      await change();
+      await refreshActivity();
+      setGroupTick(tick => tick + 1);
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }
+  const showGroupError = useCallback((message: string) => setError(message), []);
+  function openGroupTask(taskId: string) {
+    const message = document.getElementById(`task-message-${taskId}-user`);
+    if (!message) return;
+    if (window.innerWidth <= MOBILE_MAX_WIDTH) setPanel(undefined);
+    message.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    message.focus({ preventScroll: true });
+  }
   function updateDraft(value: string) { setDraft(value); localStorage.setItem(`dailybot.draft.${selected}`, value); }
   // Starters and 编辑后重发 hand over a draft; select its first 【…】 so typing or pasting replaces it.
   function insertDraft(value: string) {
@@ -539,14 +594,18 @@ export function App() {
   useEffect(() => {
     if (panel === 'results') void loadInbox();
   }, [unseenTotal, panel]);
-  // The server returns the newest 50 matches; the query goes along so older results can be found by name.
+  // Each selection is filtered before its page limit, so recent candidates cannot hide an older saved result.
   async function loadResults(query: string, filters: ResultFilters = resultsFilter) {
     const request = ++resultsRequest.current;
     try {
       const params = new URLSearchParams({ q: query.trim() });
       for (const [key, value] of Object.entries(filters)) if (value) params.set(key, value);
-      const value = await api<{ deliverables: DeliverableListing[] }>(`/api/deliverables?${params}`);
-      if (request === resultsRequest.current) setResults(value.deliverables);
+      const pages = await Promise.all(['saved', 'candidate'].map(selection => {
+        const selected = new URLSearchParams(params);
+        selected.set('selection', selection);
+        return api<{ deliverables: DeliverableListing[] }>(`/api/deliverables?${selected}`);
+      }));
+      if (request === resultsRequest.current) setResults(pages.flatMap(page => page.deliverables));
     } catch (e) {
       if (request === resultsRequest.current) setError((e as Error).message);
     }
@@ -849,7 +908,9 @@ export function App() {
       showAll={showAll}
       status={modelStatus(mode, new Date(), liveOutcome)}
       onSelect={switchBot}
-      onCreate={() => setCreating(true)}
+      onCreate={() => { setMobileNav(false); setCreating(true); }}
+      groups={groups}
+      onCreateGroup={() => { setMobileNav(false); setCreatingGroup(true); }}
       onOpenSettings={section => { setMobileNav(false); openSettings(section); }}
       resultsOpen={panel === 'results'}
       unreadResults={unseenTotal}
@@ -863,12 +924,28 @@ export function App() {
     <main className="workspace">
     <Header
       bot={current}
+      group={selectedGroup}
       section={panel}
       activity={current ? activity[current.botId] : undefined}
       onOpenAssistant={() => togglePanel('assistant')}
+      onOpenGroup={() => togglePanel('group')}
       onMenu={() => setMobileNav(!mobileNav)}
     />
-    <div className="workspace-content"><section
+    <div className="workspace-content">{selectedGroup ? (
+      <GroupConversation
+        key={selectedGroup.group.groupId}
+        listing={selectedGroup}
+        tick={groupTick}
+        onChanged={() => void refreshActivity()}
+        onError={showGroupError}
+        strip={(
+          <SimulationStrip mode={mode} offerFreeModel={offerFreeModel} cardOffersConnect={false} onConnect={() => openSettings('usage')}/>
+        )}
+        banner={error ? (
+          <ErrorBanner message={error} onReconnect={() => { setError(''); void refresh(); }} onDismiss={() => setError('')} />
+        ) : undefined}
+      />
+    ) : <section
       className="conversation"
       tabIndex={-1}
       data-focus-fallback="touch"
@@ -1058,7 +1135,7 @@ export function App() {
           </form>
         </div>}
       </div>
-    </section>
+    </section>}
     {panel && (
       <SidePanel
         section={panel}
@@ -1067,9 +1144,31 @@ export function App() {
           <button className="panel-round" aria-label="编辑助手" disabled={current.status !== 'active'} onClick={() => setEditing(true)}>
             <Icon name="pen"/>
           </button>
+        ) : panel === 'group' && selectedGroup ? (
+          <button
+            className="panel-round"
+            aria-label="编辑群聊"
+            disabled={selectedGroup.group.status !== 'active'}
+            onClick={() => setEditingGroup(true)}
+          >
+            <Icon name="pen"/>
+          </button>
         ) : undefined}
       >
-        {panel === 'results' ? (
+        {panel === 'group' ? (selectedGroup ? (
+          <GroupDetails
+            key={selectedGroup.group.groupId}
+            view={selectedGroup}
+            bots={bots}
+            runs={groupRuns}
+            busy={Boolean(selectedGroup.busy)}
+            onChange={memberBotIds => void changeGroup(() => api(`/api/groups/${selectedGroup.group.groupId}`, {
+              expectedRevision: selectedGroup.group.revision, memberBotIds,
+            }, 'PATCH'))}
+            onArchive={() => void changeGroup(() => api(`/api/groups/${selectedGroup.group.groupId}/archive`, {}))}
+            onOpenTask={openGroupTask}
+          />
+        ) : null) : panel === 'results' ? (
           <>
           <InboxPanel items={inbox} upcoming={upcoming} bots={bots} onOpen={openResult} />
           <ResultsPanel
@@ -1104,6 +1203,21 @@ export function App() {
     </main>
     {creating && (
       <BotCreate onClose={() => setCreating(false)} onCreated={bot => { setCreating(false); switchBot(bot.botId); void refresh(); }}/>
+    )}
+    {creatingGroup && (
+      <GroupDialog
+        bots={bots}
+        onClose={() => setCreatingGroup(false)}
+        onDone={group => { setCreatingGroup(false); void refreshActivity().then(() => switchBot(`${GROUP_PREFIX}${group.groupId}`)); }}
+      />
+    )}
+    {editingGroup && selectedGroup && (
+      <GroupDialog
+        bots={bots}
+        group={selectedGroup.group}
+        onClose={() => setEditingGroup(false)}
+        onDone={() => { setEditingGroup(false); void changeGroup(async () => undefined); }}
+      />
     )}
     {editing && current && (
       <BotProfile

@@ -1,0 +1,99 @@
+import { afterEach, expect, test } from 'vitest';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { openApplication, type Application } from '../src/app/bootstrap.js';
+import { createHttpServer } from '../src/api/routes.js';
+
+let dir: string;
+let app: Application;
+let server: Awaited<ReturnType<typeof createHttpServer>>;
+afterEach(async () => {
+  await server?.close();
+  await app?.close();
+  if (dir) await rm(dir, { recursive: true, force: true });
+});
+
+async function open() {
+  dir = await mkdtemp(join(tmpdir(), 'dailybot-group-http-'));
+  app = await openApplication({ dataDir: dir, delayMs: 1 });
+  server = await createHttpServer(app);
+  const meeting = app.bots.create({ name: '会议助手', purpose: '整理纪要' }, 'meeting').bot;
+  const research = app.bots.create({ name: '研究助手', purpose: '核对风险' }, 'research').bot;
+  return { meeting, research, host: app.bots.list().find(bot => bot.isMain)! };
+}
+
+test('建群、@ 两位发消息、读群对话：群里的事不出现在主助手的单聊里', async () => {
+  const { meeting, research, host } = await open();
+  const created = await server.inject({
+    method: 'POST', url: '/api/groups', payload: { requestId: 'g', memberBotIds: [meeting.botId, research.botId] },
+  });
+  expect(created.statusCode).toBe(201);
+  const group = created.json();
+  const listed = (await server.inject('/api/groups')).json().groups;
+  expect(listed.map((item: { group: { groupId: string } }) => item.group.groupId)).toEqual([group.groupId]);
+  expect(listed[0].host.isMain).toBe(true);
+  const sent = await server.inject({
+    method: 'POST', url: `/api/groups/${group.groupId}/messages`,
+    payload: { content: '整理并核对', requestId: 'm-1', mentions: [meeting.botId, research.botId] },
+  });
+  expect(sent.statusCode).toBe(202);
+  const busy = await server.inject({
+    method: 'POST', url: `/api/groups/${group.groupId}/messages`, payload: { content: '第二条', requestId: 'm-2' },
+  });
+  expect(busy.statusCode).toBe(409);
+  await app.waitForTask(sent.json().taskId, 15_000);
+  const chat = (await server.inject(`/api/groups/${group.groupId}/chat`)).json();
+  expect(chat.messages.filter((m: { role: string }) => m.role !== 'system')).toHaveLength(4);
+  expect(chat.tasks).toHaveLength(1);
+  expect(chat.tasks[0].groupTranscript).toBeUndefined();
+  // The frozen record is never handed out again, so a message recalled later cannot come back through it.
+  expect((await server.inject(`/api/tasks/${chat.tasks[0].taskId}`)).json().groupTranscript).toBeUndefined();
+  expect(chat.delegatedTasks.map((t: { botId: string }) => t.botId)).toEqual([meeting.botId, research.botId]);
+  expect(chat.members.map((bot: { name: string }) => bot.name)).toEqual(['会议助手', '研究助手']);
+  const runs = (await server.inject(`/api/groups/${group.groupId}/runs`)).json().runs;
+  expect(runs).toHaveLength(1);
+  const hostChat = (await server.inject(`/api/bots/${host.botId}/chat`)).json();
+  expect(hostChat.messages).toEqual([]);
+  expect(hostChat.tasks).toEqual([]);
+});
+
+test('请求体按 schema 校验：成员数、@ 数与群名长度', async () => {
+  const { meeting, research } = await open();
+  const bad = [
+    { requestId: 'a', memberBotIds: [] },
+    { requestId: 'b', memberBotIds: [meeting.botId, research.botId, 'x', 'y'] },
+    { requestId: 'c', memberBotIds: [meeting.botId], name: '名'.repeat(41) },
+  ];
+  for (const payload of bad) expect((await server.inject({ method: 'POST', url: '/api/groups', payload })).statusCode).toBe(400);
+  const group = app.groups.create({ memberBotIds: [meeting.botId], requestId: 'g' });
+  const tooMany = await server.inject({
+    method: 'POST', url: `/api/groups/${group.groupId}/messages`,
+    payload: { content: 'x', requestId: 'm', mentions: ['1', '2', '3', '4', '5'] },
+  });
+  expect(tooMany.statusCode).toBe(400);
+  const outsider = await server.inject({
+    method: 'POST', url: `/api/groups/${group.groupId}/messages`, payload: { content: 'x', requestId: 'm', mentions: [research.botId] },
+  });
+  expect(outsider.statusCode).toBe(403);
+  const stale = await server.inject({ method: 'PATCH', url: `/api/groups/${group.groupId}`, payload: { expectedRevision: 5, name: '新' } });
+  expect(stale.statusCode).toBe(409);
+  expect((await server.inject(`/api/groups/nope/chat`)).statusCode).toBe(404);
+});
+
+test('撤回群里自己的消息：消息与停止意图一起保存，原文不再返回', async () => {
+  const { meeting } = await open();
+  await app.close();
+  app = await openApplication({ dataDir: dir, delayMs: 60_000 });
+  await server.close();
+  server = await createHttpServer(app);
+  const group = app.groups.create({ memberBotIds: [meeting.botId], requestId: 'g' });
+  const task = app.groups.send(group.groupId, { content: '慢慢做', clientRequestId: 'm-1' });
+  const [message] = app.groups.messages(group.groupId, 10).filter(m => m.role === 'user');
+  const recalled = await server.inject({ method: 'POST', url: `/api/groups/${group.groupId}/messages/${message.id}/recall` });
+  expect(recalled.statusCode).toBe(200);
+  expect(recalled.json().message.content).toBe('');
+  expect(app.tasks.get(task.taskId)).toMatchObject({ status: 'cancelled', messageRecalledAt: expect.any(String) });
+  const chat = (await server.inject(`/api/groups/${group.groupId}/chat`)).json();
+  expect(chat.messages.find((m: { id: string }) => m.id === message.id).content).toBe('');
+});

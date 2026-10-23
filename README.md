@@ -1,67 +1,157 @@
-# Dailybot
+<div align="center">
 
-基于 Pi Durable 的个人工作助手。参考 [xAI Grok Bot](https://x.ai/bot) 的体验：按需创建有名字和职责的助手，用自然语言交代工作、安排 Routine，在电脑和手机上看同一份进展与成果。数据保存在你自己的电脑上，模型由你连接，Dailybot 按任务自动选用。
+<img src="docs/assets/readme/cover.svg" alt="Dailybot：把目标交给助手，把进展留在眼前。" width="100%" />
 
-项目仓库：[lighters/Dailybot](https://github.com/lighters/Dailybot)（私有）。凭据、数据库和本地运行导出不入库。
+**你的个人 AI 工作伙伴，从一次对话，到持续推进的工作。**
 
-## 现在能做什么
+为不同职责创建助手，交代目标、提供资料、安排计划，随时找回进展与成果。<br />
+数据保存在自己的电脑上，模型由你选择，外部操作由你确认。
 
-各项的验证范围以 [ROADMAP](ROADMAP.md) 的能力表为准，这里只列要点。
+[下载客户端](https://github.com/lighters/Dailybot/releases/latest) · [开始使用](#开始使用) · [能力与进展](#能力与进展) · [开发文档](#开发文档)
 
-- **助手与聊天**：表单或对主助手说一句话创建 Bot，各自独立聊天；主助手可以把子目标交办给已有的专业 Bot，回收结果。
-- **Routine**：在聊天里用中文创建、修改、暂停、删除定时计划；宿主运行时到点执行，错过的周期合并补跑，结果回到聊天。
-- **资料与成果**：Library 支持文本与 PDF/DOCX 导入、版本与引用；回复可复制、下载 Markdown、继续修改或按此方式定时做。
-- **记忆**：说“记住……”或说出长期信息（例如所在城市）时生成记忆提议，点确认后才保存，按助手隔离。
-- **工具**：资料检索、天气查询（Open-Meteo，无需 Key）、读取公开网页（在助手详情开启）；联网搜索需要配置搜索服务，默认不可用。
-- **本机执行**：助手可以在这台 Mac 上运行命令。设置 → 电脑里可选“每次询问”（默认）/“始终允许”/“关闭”；高风险命令（sudo、凭据目录、`curl | sh` 等）始终需要确认，并且只能在这台电脑上批准。
-- **模型连接**：用 Pi 原生授权连接你的订阅或 API Key（OpenAI、MiniMax 等），按任务类型自动选 强力 / 快速 / 经济 档，失败时在冻结候选内降级；每日与每任务请求预算可调。
-- **界面**：对话优先、支持深色；设置窗口（通用、用量与预算、电脑、更新）与 Grok Bot 风格的助手侧栏；电脑与同一局域网内的手机配对后访问同一宿主。
-- **内置免费模型**：代码已合入，网关尚未部署；未配置时界面显示“免费模型暂未开放”。设计见[内置免费模型](docs/design/2026-10-19-built-in-free-model-design.md)。
+<kbd>macOS · Apple Silicon</kbd>　<kbd>本地优先</kbd>　<kbd>自选模型</kbd>　<kbd>持续迭代中</kbd>
 
-尚未具备：登录并操作外部应用（日历、邮件、企业微信等 Connector）、合上电脑后继续运行、外部通知。
+</div>
 
-## 安装（macOS 客户端）
+<br />
 
-适用于 Apple Silicon Mac。客户端托管本机后台服务（launchd），关掉窗口或退出客户端后 Routine 仍会运行。
+![Dailybot 工作界面：独立助手聊天、纪要成果和资料面板](docs/assets/readme/workspace.png)
 
-1. 从 [Releases](https://github.com/lighters/Dailybot/releases) 下载最新的 `Dailybot_<版本>_aarch64.dmg`，把 Dailybot 拖进“应用程序”。不要在 DMG 里直接运行。
-2. 首次打开会被系统拦截（应用未经 Apple 公证）：到“系统设置 → 隐私与安全性”点“仍要打开”。
-3. 如果这台电脑之前用 `pnpm service` 从仓库运行过宿主，客户端会询问是否改由客户端托管，数据目录保持不变。
-4. 自动更新需要一个 GitHub 只读令牌（fine-grained，仅 `lighters/Dailybot`，Contents 只读）：在菜单栏图标或应用菜单的“更新设置…”里填写；令牌保存在本机 0600 文件中，不会回显。
+<p align="center"><sub>当前产品界面 · 隔离环境中的合成资料演示，非真实业务数据或真实模型输出。</sub></p>
 
-之后在“Dailybot → 检查更新”或菜单栏里更新：更新窗口显示下载进度和各个阶段；安装前先备份数据，新版本 60 秒内没有正常启动会自动回退。详见[运行说明 · 桌面客户端](docs/operations/runbook.md#桌面客户端)。
+## 从一句交代，开始一项工作
 
-## 从源码运行（开发）
+> “建一个会议助手，帮我准备会议、整理纪要和行动项。”
 
-需要 Node.js 24.19+ 与 pnpm；构建客户端另需 Rust（rustup stable）。
+**01 · 创建你的工作伙伴**<br />
+一个名字或一句职责，就能创建助手并进入独立聊天。可以按项目、角色或日常工作组织它们，逐步补充资料、记忆与技能。
+
+**02 · 交代目标，掌握过程**<br />
+上传材料，用自然语言描述要做什么。查看执行步骤，让主助手协调专业助手；需要补充信息或确认操作时，在对话中处理。
+
+**03 · 留下成果，让工作继续**<br />
+保存有用的回复，比较版本、继续修改，或导出 Markdown / 可打印的 HTML。需要重复做的工作，可以进一步安排为计划。
+
+## 一个围绕工作组织的空间
+
+| 对话与协作 | 资料与成果 | 计划与跟进 |
+| :--- | :--- | :--- |
+| **每个助手，有自己的职责。** 独立聊天、可控记忆、技能配置；主助手按目标交办专业助手。 | **上下文有来源，修订有记录。** 文本、PDF、Word 资料导入，本次附件、版本快照、成果预览与比较。 | **把一次交办，变成日常节奏。** 定时或一次性计划、手动运行、执行记录与计划结果收件箱。 |
+
+| 模型与工具 | 应用与授权 | 电脑与手机 |
+| :--- | :--- | :--- |
+| **模型由你连接，按任务自动选用。** 支持订阅或 API Key、请求预算、网页搜索、天气与本机命令。 | **连接工作应用，按助手授权资源。** GitHub、Gitee、飞书、企业微信、Notion 与邮箱；发送类操作先确认。 | **一份本机数据，多种查看方式。** macOS 客户端、浅色与深色界面，同一局域网内可配对手机访问。 |
+
+## 开始使用
+
+### 1. 安装客户端
+
+从 [最新 Release](https://github.com/lighters/Dailybot/releases/latest) 下载 **macOS arm64** 包。ZIP 解压后，或 DMG 打开后，将 **Dailybot.app** 放入“应用程序”，再启动。
+
+- 目前面向 **Apple Silicon Mac**；仓库为私有，需要相应的 GitHub 访问权限。
+- 当前构建使用本机证书签名，尚未经过 Apple 公证。首次打开的系统提示和处理方式见[安装说明](docs/operations/runbook.md#安装与首次打开)。
+- 新安装默认干净起步；已有环境升级保留数据，不自动导入开发和测试数据。
+
+### 2. 连接你自己的模型
+
+在产品内连接模型账号或填写 API Key，Dailybot 按任务自动选用模型。未连接时可以先体验模拟模式，界面会明确提示；**模拟回复不代表真实工作成果**。
+
+模型授权与工作应用授权分别管理。每位用户独立安装、保存自己的数据和连接，不共享开发者的凭据。
+
+### 3. 交给它第一件事
+
+从一份小材料开始，例如会议记录、项目进展或一段待整理的文字：
+
+```text
+根据这份会议记录，整理决策和待办。
+保留负责人和期限，缺失项标为“待核”，并指出需要我确认的事项。
+```
+
+完成后保存成果，再试着继续修改或安排后续计划。[查看完整使用与运行说明 →](docs/operations/runbook.md)
+
+<details>
+<summary><strong>更新客户端</strong></summary>
+
+在应用菜单中打开“检查更新”或“更新设置…”。私有仓库的自动更新需要 GitHub 只读令牌，权限限定为本仓库的 Contents 只读；令牌只保存在本机。
+
+更新流程包括下载、校验、备份和重启，新版本启动确认失败时有回退机制。具体设置、限制与恢复方法见[桌面客户端说明](docs/operations/runbook.md#桌面客户端)。
+
+</details>
+
+## 本地优先，操作可控
+
+- **各自的数据环境。** 聊天、资料、计划和成果保存在本机；模型与连接器按功能向对应服务发送必要内容，本地存储不等于完全离线处理。
+- **记忆由你决定。** 助手可以提议记住长期信息，确认后才保存；可查看、修改和删除，按助手隔离。
+- **资源按助手授权。** 工作应用的仓库、文档、群或邮箱文件夹有各自范围；新建助手不会自动继承所有应用权限。
+- **有影响的操作先确认。** 应用发送类操作通过确认卡处理。本机命令默认每次询问，高风险命令始终需要确认；已保存计划、任务执行和外部操作分别显示状态。
+- **后台运行有边界。** 客户端窗口关闭或退出后，独立宿主可继续运行计划；电脑睡眠、关机或宿主停止期间不执行。系统通知还依赖客户端运行及系统权限。
+
+## 能力与进展
+
+Dailybot 正在持续迭代。**功能入口可用、离线流程通过、真实账号验收通过，是不同的状态。** 详细证据与已知问题以 [ROADMAP](ROADMAP.md) 和各项验收记录为准。
+
+| 能力 | 当前验证范围 |
+| :--- | :--- |
+| 助手、资料、成果、计划与记忆 | 已有产品入口及自动化 / 隔离浏览器证据；具体真实模型覆盖见各项验收。 |
+| 多助手协作 | 一次最多交办三个专业助手，依次执行；多助手流程已离线验证，真实协作场景仍需验收。 |
+| 网页搜索与阅读 | 支持自填搜索密钥、可用模型账号及 Exa 公共搜索；默认公开网页读取开启，可在助手详情关闭。未配置账号或密钥时，搜索词可能发往 Exa；最新代理兼容修复已合入，完整真实研究仍需重验。 |
+| 工作应用 | GitHub 真实模型读写已有验收；Gitee、飞书、企业微信、Notion 与邮箱的真实账号场景仍需分别验证。 |
+| 邮件触发计划 | 已实现只读 IMAP 检查、匹配触发与去重恢复；目前为模拟服务 / Faux 验证，真实邮箱待验收。 |
+| 本机命令与系统通知 | 已有权限、审计及恢复 / 界面验证；正式环境、系统权限和真实任务需按对应场景核对。 |
+| 免费模型入口 | 网关代码已实现，尚未部署开放。当前仍需连接自己的模型。 |
+
+暂不提供共享服务器的多账号租户、合上电脑后的云端执行、通用浏览器自动化或手机推送。[查看当前问题与进展 →](https://github.com/lighters/Dailybot/issues)
+
+## 从源码运行
+
+需要 **Node.js 24.19+** 与 **pnpm**。桌面端基于 Electron，日常服务与前端开发无需 Rust。
 
 ```sh
 pnpm install --frozen-lockfile
 pnpm dev          # 后端，默认端口 4318
-pnpm dev:web      # 另一个终端：前端（Vite）
+pnpm dev:web      # 另一个终端启动前端
 ```
 
-正式构建：`pnpm build` 后 `pnpm start`，打开 http://127.0.0.1:4317 。默认数据目录 `.dailybot/`，可用 `DAILYBOT_DATA_DIR` 指定；一个数据目录只能由一个宿主占用。
+正式构建：
 
 ```sh
-pnpm check                                         # 代码规则 + typecheck + test + build
-pnpm build && pnpm payload && pnpm desktop:build  # 再按运行说明用 electron-builder 打 macOS 客户端
+pnpm build
+pnpm start        # http://127.0.0.1:4317
 ```
 
-不经客户端常驻运行：`pnpm build` 后 `pnpm service install`，见[本机后台服务](docs/operations/runbook.md#本机后台服务)。
+默认数据目录为 `.dailybot/`，可用 `DAILYBOT_DATA_DIR` 指定。一个数据目录同时只能有一个宿主持有；开发与验收使用独立目录，不写正式个人环境。
 
-## 发布
+<details>
+<summary><strong>验证、桌面构建与发布</strong></summary>
 
-每个迭代合入 `main` 并推送后，在本机运行 `pnpm release` 发布当日版本（版本号 `0.YYYYMMDD.N`）：检查 → 构建 → 签名 → 草稿 Release → 逐个上传（断线时单独重传，迁移桥期间另有 `latest.json`）→ 发布 → 读回核对。中途失败只清理本次创建的草稿与 tag。前置条件，以及一次性的签名密钥和代码签名证书设置，见[运行说明 · 发布](docs/operations/runbook.md#发布)。
+```sh
+pnpm check          # 规则、类型、测试、Web 与桌面构建
+pnpm build
+pnpm payload        # 准备随客户端分发的宿主
+pnpm desktop:build
+```
 
-## 项目文档
+客户端打包、签名、自动更新和发布使用仓库现有流程，见[运行说明](docs/operations/runbook.md)。`pnpm release` 需要满足发布前置条件，不是普通本地启动命令。
 
-- [开发协作规则](AGENTS.md)：开发代理与贡献者的约定、提交前检查。
-- [ROADMAP](ROADMAP.md)：当前能力、Grok Bot 对照、阶段排期与验收门槛。
-- [界面设计](Design.md) · [详细设计](docs/design/dailybot-design.md)：产品对象、运行时边界与目标架构。
-- [运行说明](docs/operations/runbook.md)：安装、客户端、发布、模型连接、本机执行、排障。
-- 设计：[桌面客户端与每日发布](docs/design/2026-10-19-desktop-client-release-design.md) · [本机执行](docs/design/2026-10-19-local-computer-design.md) · [天气工具](docs/design/2026-10-19-weather-tool-design.md) · [模型提议记忆](docs/design/2026-10-19-propose-memory-design.md) · [界面改版](docs/design/2026-10-19-ui-redesign-design.md) · [模型自动选型](docs/design/2026-10-16-model-auto-routing-design.md)。
-- 验收：[桌面客户端](docs/operations/desktop-client-acceptance.md) · [本机执行](docs/operations/local-computer-acceptance.md) · [天气](docs/operations/weather-tool-acceptance.md) · [记忆提议](docs/operations/propose-memory-acceptance.md) · [设置与侧栏](docs/operations/side-panel-settings-acceptance.md)。
-- [更新记录](changes/index.html)（每次迭代一页）· [经验教训](docs/operations/lessons-learned.md)。
+</details>
 
-模型、工具连接和部署环境保持可替换；产品体验以 Grok Bot 为参考。
+## 开发文档
+
+| 入口 | 内容 |
+| :--- | :--- |
+| [产品路线图](ROADMAP.md) | 当前能力、优先级、验证范围与阶段验收 |
+| [界面与交互](Design.md) | 导航入口、布局、组件和交互约定 |
+| [架构设计](docs/design/dailybot-design.md) | 产品对象、运行时边界与数据归属 |
+| [运行与维护](docs/operations/runbook.md) | 安装、授权、后台服务、更新、备份与排障 |
+| [更新记录](changes/index.html) | 每轮迭代的功能说明与验收入口 |
+| [协作约定](AGENTS.md) | 开发规则、验证标准与提交要求 |
+
+---
+
+<div align="center">
+
+**Dailybot · 你的工作伙伴**
+
+<sub>Built with TypeScript, React, Electron &amp; Pi Durable.<br />体验参考 Grok Bot，按 Dailybot 自身的实现与证据交付。</sub>
+
+</div>

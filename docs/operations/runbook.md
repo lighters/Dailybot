@@ -313,7 +313,7 @@ Electron 版不读取钥匙串；早期 Tauri 版存在钥匙串里的旧条目�
 - `pnpm release --dmg`：同时上传 `.dmg`，给新电脑首次安装用。需要发给新机器时再加；没加的版本在 Release 页没有 `.dmg`，首次安装用最近一个带 `.dmg` 的版本，装好后会自动更新到最新。
 - `pnpm release --bridge`：同时上传迁移桥（见上文“从 Tauri 版升级”），只在还有 Tauri 版客户端要升级时加；2026-11-04 之后加这个参数会被拒绝。
 
-上传是发布里最慢的一步（2026-10-22 实测约 150 KB/s，三个大文件近一小时）。版本号为 `0.YYYYMMDD.N`（日期按 Asia/Shanghai，同日 N 递增），tag 为 `v0.YYYYMMDD.N`，只由本机发布。
+上传是发布里最慢的一步（2026-10-22 实测约 150 KB/s，三个大文件近一小时）。没加 `--dmg` 时，脚本在上传前把 `latest-mac.yml` 里没有上传的文件条目去掉（electron-builder 会列出它构建的 `.dmg`），读回核对时任何列出却不在 Release 里的文件都算失败：electron-updater 的私有 GitHub 模式会逐个查找列出的文件，缺一个就报 `ERR_UPDATER_ASSET_NOT_FOUND`，所有客户端都无法更新（2026-10-23 发生过，`v0.20261023.0`–`.3` 受影响，`.3` 的文件已手工修正）。客户端更新失败时看 `~/Library/Logs/Dailybot/client.log` 里的 `electron-updater: error` 行（electron-updater 的原始错误信息，例如缺少哪个资产；令牌已隐藏）。版本号为 `0.YYYYMMDD.N`（日期按 Asia/Shanghai，同日 N 递增），tag 为 `v0.YYYYMMDD.N`，只由本机发布。
 
 ### 前置条件
 
@@ -421,6 +421,27 @@ Library 可导入 `.txt/.md/.csv`，限 UTF-8、64 KiB 和 12,000 字内；导�
 父子任务共享主任务的请求预算，主助手最后汇总也计入；取消主任务会取消其活动子任务。重启沿用原父子身份。已成功回复可以下载 Markdown，附原始输入快照；下载不调用模型。失败/未完成的任务返回 409，不生成虚假成果。材料本身不是所有模型结论已经核验的证明。
 
 macOS 代理模式下，Pi OAuth 刷新端点也沿用现有系统 curl 传输；其他 fetch 请求保持原行为。SDK 原生授权存储、证书验证和预算账本保持不变。流开始前，每次请求最多尝试 3 个冻结候选，每个一次并计入预算；流开始后不自动重放。
+
+## 助手群聊（方向 A，2026-10-23 已授权合入 main）
+
+左栏“新建” → “新建群聊”，选 1–3 位专业助手（主助手自动主持），群名可留空（用成员名拼成）。群排在助手之后；点群名打开“群聊详情”：成员（移出、添加助手）、谁在什么时候说话、最近运行、归档群聊；右上“编辑群聊”改名。
+
+- 在群里输入 `@` 只列本群成员（方向键选、Enter 插入、Escape 关闭）。@ 了谁，谁按 @ 的先后各回一条，后面的看得到前面的回复；主持在两位以上回复或有人没完成时收尾，只有一位且成功时不写。没有 @ 时只有主持回答，它可以出一张“交给某某？”卡，确认后在群里以你的名义 @ 那位成员。
+- 草稿与引用按群存储在本机（`dailybot.draft.group:<id>`），包含点名的成员 id 与文本范围。旧版纯文字草稿仍可读取，但可见点名须从列表重选；不按名字猜测身份。
+- 发送前将完整 payload 与 requestId 写入 `dailybot.pending.group:<id>`。响应未知、重开窗口或授权过期后复用原请求；成员变化仍可核对原结果。当前草稿已改时先确认旧请求，保留新草稿，用户再次发送才创建新工作。
+- 有成员未完成时父任务为失败，显示已完成、未开始/失败/停止的成员与可核对原因；已完成结果保留，确认后只重新 @ 未完成成员。免收尾仅限单成员确实成功、非空回复且主持只输出标记；标记后有正文仍展示。
+- 一个群一次一条：还有成员在回复时发送不可用（接口返回 409）。成员那行的“停止”只停它；输入框上方“停止这条消息”停全部；撤回你的消息同样会停止它。进行中不能改成员或归档。
+- 成员只看到：你在群里的原话、这个群之前最近 20 条消息（每条最多 2000 字、合计 8000 字）、主持的资料快照与前面成员的结果；看不到你和它们的单聊、别的群和别的助手的记忆。群里的事不写进任何助手的单聊。
+- 预算：@ 两位每条消息至少 4 次请求（主持交办 1 + 成员 2 + 收尾 1），共用这条消息的请求上限；不够交给下一位时那位“没有开始”，主持仍收尾。
+- 数据：群在 `records` 的 `group-chat`（每次改名或成员留一份 `group-chat-rev`），群消息在 `messages`，`bot_id` 为 `group:<群 id>`；群消息是主持的任务（`origin: group`），成员回复是子任务（`origin: delegation`，带 `groupId`）。迁移 12 在升级前写 `backups/product-v11-*.sqlite`。
+- 恢复：强杀后按原父子身份继续（K1–K5 演练见[验收](2026-10-22-group-chat-acceptance.md)）。
+- **回滚前必做**：停止宿主后检查没有进行中的群任务（主持与成员都算），结果必须是 0，否则先启动当前版本在群里停止，或改用备份恢复：
+
+  ```sh
+  sqlite3 <数据目录>/product.sqlite "SELECT count(*) FROM records WHERE kind='task' AND group_id IS NOT NULL AND status IN ('queued','running')"
+  ```
+
+  旧版本会把排队的群任务当主助手单聊执行。完整回到 11 版要用 `backups/product-v11-*.sqlite` 覆盖（命令见验收记录“回滚”）。
 
 ## 聊天管理 Routine
 
@@ -573,12 +594,12 @@ sqlite3 "$GATEWAY_DATA_DIR/gateway.sqlite" ".backup '/var/backups/dailybot-gatew
 ## 成果选择与导出（2026-10-21）
 
 普通成功回复可保存为成果，也可取消并恢复。取消保留原记录与版本关联，启动回填不会重新展示被取消的成果。
-索引 JSON 新增可选 `excluded`，旧记录缺省为可见；无 SQL schema 迁移。备份/恢复仍需停宿主后复制整个数据目录。
+索引 JSON 的 `excluded: false` 表示用户已保存，缺省表示可见候选，`true` 表示已取消；无 SQL schema 迁移。备份/恢复仍需停宿主后复制整个数据目录。
 回退旧代码不需要改库，但旧界面会忽略 `excluded` 而再次列出已取消成果；如需严格恢复旧时点，使用升级前备份。
 新增接口沿用当前工作区 owner 检查，并非多账号登录实现：
 
 - `POST /api/tasks/:id/deliverable`，正文 `{ "saved": true/false }`。只允许成功的普通非撤回回复。
-- `GET /api/deliverables?q=&botId=&from=&to=`，日期为上海自然日，包含两端，先筛选后取 50 项。
+- `GET /api/deliverables?q=&botId=&from=&to=&selection=`，日期为上海自然日，包含两端。可选 `selection=saved|candidate` 在 50 项截断前筛选状态；省略时保持混合列表兼容。成果面板各取两类最近 50 项，候选与助手/日期筛选默认折叠。
 - `GET /api/deliverables/:id` 返回成果、同根且可见的版本元数据与该任务全文。
 
 隔离浏览器检查（先构建；不使用个人数据或真实模型）：
@@ -590,6 +611,9 @@ DAILYBOT_E2E_PLAYWRIGHT=$(pw-local --project /absolute/path/to/Dailybot module-p
 ```
 
 HTML 下载保留表格与来源文字，使用浏览器打印可另存 PDF；尚无原生 DOCX/PDF 生成。
+成果“复制”同时提供安全 HTML 与原文纯文本；不支持或拒绝 HTML 时明确显示“已复制纯文本”。原生 Word 与 Safari 仍需实际验收，浏览器合成粘贴证据不能替代。
+群成员参考说明只把非空回复算作回复；停止或失败且无回复时明确说明状态。
+[2026-10-23 未结 issue 复核](2026-10-23-issue-closeout.md) 区分已修缺陷、用户暂停的真实项目测试与 #27/#28 后续设计。
 
 ## 设计 token（2026-10-21）
 
@@ -598,3 +622,9 @@ HTML 下载保留表格与来源文字，使用浏览器打印可另存 PDF；�
 - 改 token 后运行 `pnpm tokens`：把 token 块原样写到 `desktop/ui/tokens.css`（Mac 客户端三个本地页面 `<link>` 它，深色跟随系统）。`tests/design-tokens.test.ts` 核对这份副本、`docs/design/design-system/project/tokens.json` 的每个值，以及网页样式表里用到的每个 `var(--…)` 都有定义；副本过期时 `pnpm check` 失败。
 - 改 token 或组件样式的截图证据：先 `pnpm build`，在隔离宿主上改前改后各跑一次 `node scripts/e2e/shots-tokens.mjs <目录>`（环境变量见 `scripts/e2e/README.md`），用 `compare -metric AE 前 后 diff.png` 逐像素比对；只改 token 引用时网页截图只允许时间戳不同。
 - 组件的视觉调整按设计系统逐个开 PR，每个先出对比稿，不在 token 提交里顺手改值。
+
+### 2026-10-23 群聊主线集成
+
+用户授权合并 PR #24 与群聊分支；集成保留 main 的通用焦点、网页代理、邮件和客户端更新修复。
+运行仍须单宿主、备份后迁移 12，不对用户正在使用的数据目录做测试。
+[集成验收与未结 issue](2026-10-23-group-main-integration.md) 区分隔离浏览器验收、发布与已安装客户端状态。

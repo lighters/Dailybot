@@ -81,6 +81,7 @@ test('the inbox panel marks unread runs, names failed ones and explains an empty
   expect(html).toContain('未完成');
   const empty = renderToStaticMarkup(createElement(InboxPanel, { items: [], upcoming: [], bots, onOpen() {} }));
   expect(empty).toContain('还没有计划运行过');
+  expect(empty).not.toContain('task-empty');
 });
 
 test('a run that ended without a reply shows as not done, as its notification did', async () => {

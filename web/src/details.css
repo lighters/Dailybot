@@ -302,3 +302,7 @@ button.panel-link{width:100%}
 .always-allow-prompt{border:1px solid var(--warn-line);background:var(--warn-soft);border-radius:10px;padding:10px 12px;
   display:grid;gap:6px}
 .always-allow-prompt p{margin:0;font-size:12px;line-height:1.6;color:var(--text-2)}
+.panel-row .avatar{width:28px;height:28px}
+.panel-row .avatar svg{width:14px;height:14px}
+.panel-row-action{flex-shrink:0;padding:4px 10px;border-radius:var(--radius-circle);font-size:var(--font-caption);color:var(--text-2)}
+.panel-row-action.danger,.panel-link.danger .panel-row-title{color:var(--danger-text)}

@@ -31,7 +31,7 @@ kill %1
 | `e2e-memory.mjs` | G10 可控记忆 | `memory-e2e-*.json` |
 | `e2e-notifications.mjs` | issue #11 计划结果通知（参数：宿主地址、botId、输出前缀） | 设置、左栏、计划卡截图与 JSON（stdout） |
 | `e2e-questions.mjs` | R2-08 提问卡（种子：`seed-questions.mts`，参数：桌面种子、输出目录、手机种子） | `question-card-*` 截图 |
-| `e2e-ia.mjs` | 入口清单规则：顶栏只有助手身份，名字开助手详情、左栏“成果”开成果，面板一次一种内容、无页签、一个关闭、子页能返回、再点关闭；设置 → 权限只命名一次、没有授予控件、按钮只有撤销 / 关闭；1280 / 1920 / 375 三个宽度（参数只有输出目录，失败退出码 1） | `ia-*` 截图与 `ia-e2e.json` |
+| `e2e-ia.mjs` | 入口清单规则：顶栏只有助手身份，名字开助手详情、左栏“成果”开成果，面板一次一种内容、无页签、一个关闭、子页能返回、再点关闭；左栏“新建”是一个按钮、菜单两项；群对话顶栏只有群名，群名开群聊详情（身份卡是群名、成员 → 谁在什么时候说话 → 最近运行、添加助手子页能返回、再点关闭）；宿主没有群时先用 API 建一个；设置 → 权限只命名一次、没有授予控件、按钮只有撤销 / 关闭；1280 / 1920 / 375 三个宽度（参数只有输出目录，失败退出码 1） | `ia-*` 截图与 `ia-e2e.json` |
 | `e2e-inbox.mjs` | R2-10 计划结果收件箱 | `inbox-*` 截图 |
 | `e2e-rail.mjs` | 可展开的助手栏 | `rail-*` 截图 |
 | `e2e-search-settings.mjs` | 联网搜索设置 | `search-settings-*` 截图 |
@@ -41,7 +41,7 @@ kill %1
 | `e2e-skills.mjs` | R2-05 技能：设置里添加、助手详情里启用、下一条任务冻结 | `skills-*` 截图与 JSON |
 | `e2e-skill-draft.mjs` | R2-05 技能草稿卡确认、从 SKILL.md 导入（种子：`seed-skill-draft.mts`） | `skill-draft-*`、`skill-import-*` 截图与 JSON |
 | `e2e-permissions.mjs` | R2-16 设置 → 权限：每个助手一组、合成授权都列出（飞书一项写保存的名称“群 · 项目周会群”而不是 id，GitHub 一项是没有名称的旧记录、写 id）、没有授权的助手写明、无横向滚动；1280 / 1920 / 375 浅色与 1280 深色；撤销一个仓库后接口与助手详情 → 连接一致（种子：`seed-permissions.mts`，写入后再启动宿主；参数：种子 JSON、输出目录；会改数据；失败退出码 1） | `permissions-*` 截图与 `permissions-e2e.json` |
-| `e2e-sweep.mjs` | 全部主要界面在桌面与 375px 下的截图，检查横向滚动、小于 11px 的文字、露出的原生文件框和控制台错误 | `sweep-*` 截图与 `sweep-20261021.json` |
+| `e2e-sweep.mjs` | 全部主要界面在桌面与 375px 下的截图，检查横向滚动、小于 11px 的文字、露出的原生文件框和控制台错误；群聊：@ 列表、@ 两位、停止正在输入的第一位、群聊详情、新建菜单与“新建群聊”对话框（宿主用 `slow-host.mts <目录> 1500 3`，回复慢到能停下第一位；`DAILYBOT_E2E_BASE` 可改宿主） | `sweep-*` 截图与 `sweep-20261021.json` |
 | `e2e-message-actions.mjs` | R1-11 消息动作：桌面悬停、1920 宽度、手机点按后的工具条位置，表情回应、引用回复（输入框条、发出的气泡、任务冻结的引用、模拟回复复述）、更多菜单（复制、撤回只在自己的消息上）、键盘（聚焦显示、Enter 开菜单、Escape 还焦点）、表情菜单的方向键与 Escape、最后撤回一条自己的消息后焦点落在输入框（会改数据，放在同一宿主的最后，e2e-avatar-menu 另起宿主）；任一规则不满足退出码 1 | `message-actions-*` 截图与 `message-actions-e2e-20261021.json` |
 | `e2e-multi-delegation.mjs` | G10 B1：一句话交给两个助手，聊天里每个助手一张卡、按顺序执行；1280 / 1920 / 375（参数：种子 JSON、输出目录；`DAILYBOT_E2E_BASE` 可改宿主） | `multi-delegation-*` 截图与 JSON |
 | `e2e-delegation-queue.mjs` | G10 B1：点名三个助手、第一个完成后请求结束，卡片下写“没有开始：小会、小核”（种子：`seed-delegation-queue.mts`，写入后再启动宿主） | `delegation-queue-*` 截图与 JSON |
@@ -81,6 +81,44 @@ kill %1
 ## 成果工作区补全（2026-10-20）
 
 `scripts/e2e/e2e-results-workspace.mjs` 自建临时宿主与数据，不依赖上述 seed 或端口。
-先 `pnpm build`，再按 [runbook 的 pw-local 命令](../../docs/operations/runbook.md#成果选择与导出pr-待合入2026-10-20) 运行。
+先 `pnpm build`，再按 [runbook 的 pw-local 命令](../../docs/operations/runbook.md#成果选择与导出2026-10-21) 运行。
 使用 Playwright 管理的隔离 Chromium；不设置 `DAILYBOT_E2E_CHROME`，不使用日常 Chrome 的可执行文件或登录资料。
 覆盖手动保存、取消、候选确认、版本对比、HTML 下载、手机布局、焦点、延迟请求、跨助手修改及 SIGKILL 后取消状态。
+
+## #23 群聊可靠性回归
+
+`e2e-group-reliability.mjs <输出目录>` 只在临时数据目录、Faux 宿主上运行，使用已有 Playwright managed Chromium。
+设置 `DAILYBOT_E2E_BASE`、`DAILYBOT_E2E_DATA_DIR`（宿主的临时目录）和 `DAILYBOT_E2E_PLAYWRIGHT`（用 `pw-local module-path` 取得）。
+脚本自行创建合成助手和群；1280 / 375 两种宽度覆盖点名草稿跨群与刷新、提交后丢响应、401 后原请求回放、成员移出后核对、前缀与同名编辑。
+调用账本以只读 SQLite 检查；失败退出 1。引用通过真实键盘聚焦和 Enter 激活，不代表手机触控命中范围已验证。
+
+## #7 已保存计数与手机首屏（2026-10-23）
+
+先 pnpm build，使用现有依赖与 managed Chromium。results-saved-host.mts 只在 /tmp/dailybot-results-saved-* 创建合成数据，使用4个随机端口。
+在一个终端启动宿主，另一个终端使用它输出的 manifest：
+
+```sh
+RESULTS_E2E_DIR=$(mktemp -d)
+node --import tsx scripts/e2e/results-saved-host.mts "$RESULTS_E2E_DIR/manifest.json"
+# 在另一个终端，使用相同的 RESULTS_E2E_DIR：
+export DAILYBOT_E2E_PLAYWRIGHT=$(~/.local/bin/pw-local --project "$PWD" module-path)
+~/.local/bin/pw-local --project "$PWD" node scripts/e2e/e2e-results-saved.mjs "$RESULTS_E2E_DIR/manifest.json" "$RESULTS_E2E_DIR/evidence"
+```
+
+每次从全新宿主重跑，避免保存/取消用例污染计数；结束后停止自己启动的宿主。
+覆盖0保存与候选找回、55新候选不挤旧保存、两区搜索/助手/上海日期、计划未读、保存/取消/恢复/刷新，桌面与375尺寸。
+脚本任一断言失败退出1；页面错误与横向溢出也会失败。原有 e2e-results-workspace.mjs 继续覆盖版本、导出及SIGKILL恢复。
+
+
+## 未结 issue 补充回归（2026-10-23）
+
+以下三个脚本均在构建后自建临时 Faux 宿主，随机端口、managed Chromium 和全新上下文，不使用正式数据或真实模型：
+
+- `e2e-rich-copy.mjs <输出目录>`：成果按钮实际写剪贴板，读取刚写的合成内容，再用键盘粘入富文本区域，检查标题、表格、来源、待核、逐字原文及 HTML 转义。
+- `e2e-group-reference.mjs <输出目录>`：1280 / 1920 / 375，前序停止无回复与前序成功有回复各一例，后继执行、参考说明、刷新一致性、溢出和页面错误。
+- `e2e-assistant-scale.mjs <输出目录>`：1 / 10 / 30 个助手（含 Daily），1440 / 390，浅深色；搜索、同名区分、滚动定位、长名可读与正确聊天共 12 组。
+
+运行前用 `pw-local --project "$PWD" info` 检查既有环境；设置
+`DAILYBOT_E2E_PLAYWRIGHT=$(pw-local --project "$PWD" module-path)`，再用
+`pw-local --project "$PWD" node scripts/e2e/<脚本> /tmp/<独立输出目录>`。
+这证明隔离浏览器行为，不代表原生办公软件、实体设备或最终审美验收。
