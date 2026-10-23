@@ -5,6 +5,7 @@ import {
   classifyUpdaterError,
   shouldNotify,
   statusMessage,
+  updaterLogLine,
 } from '../desktop/electron/src/updates/feed';
 import {
   failureDisplay,
@@ -228,3 +229,33 @@ describe('update prompt', () => {
     expect(promptMessage(promptInfo(TARGET, PREVIOUS, null, null, false), null)).toBe(`Dailybot ${TARGET} 已发布，可以立即更新。`);
   });
 });
+
+describe('updater errors in client.log', () => {
+  const TOKEN = 'ghp_abcdefghijklmnopqrstuvwxyz0123456789';
+
+  it('keeps the error code and message so a failed update can be diagnosed', () => {
+    const error = Object.assign(new Error('Cannot find asset "Dailybot-0.20261023.3-arm64.dmg" in: []'), {
+      code: 'ERR_UPDATER_ASSET_NOT_FOUND',
+    });
+    expect(updaterLogLine('error', error, [TOKEN])).toBe(
+      'electron-updater: error ERR_UPDATER_ASSET_NOT_FOUND Error: Cannot find asset "Dailybot-0.20261023.3-arm64.dmg" in: []',
+    );
+  });
+
+  it('never writes the token, a bearer value or a GitHub token, and keeps one bounded line', () => {
+    const message = `request failed\nAuthorization: Bearer ${TOKEN}\nurl https://x/?access_token=${TOKEN}`;
+    const line = updaterLogLine('warn', `${message} github_pat_${'A'.repeat(40)} ${'x'.repeat(2000)}`, [TOKEN]);
+    expect(line).not.toContain(TOKEN);
+    expect(line).not.toContain('github_pat_A');
+    expect(line).not.toContain('\n');
+    expect(line).toContain('Bearer [已隐藏]');
+    expect(line.length).toBeLessThanOrEqual(600);
+  });
+
+  it('reads a missing release asset as a bad manifest, not a network failure', () => {
+    // electron-updater/out/providers/PrivateGitHubProvider.js:85
+    const error = Object.assign(new Error('Cannot find asset'), { code: 'ERR_UPDATER_ASSET_NOT_FOUND' });
+    expect(classifyUpdaterError(error).category).toBe('badManifest');
+  });
+});
+
