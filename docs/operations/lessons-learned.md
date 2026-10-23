@@ -324,4 +324,3 @@
 
 - **改发布资产要按客户端的实际解析逻辑核对，不只看它“下载哪个文件”**。DMG 改为可选上传后，`latest-mac.yml` 仍列着 DMG；electron-updater 私有 GitHub 模式会把列出的每个文件都对到 Release 资产，缺一个就整次检查失败。审阅只确认了 macOS 下载的是 zip，没读 `PrivateGitHubProvider.resolveFiles`。以后改资产清单，读回核对“列出的文件都在 Release 里”，并在发布后用一台已装客户端点一次“检查更新”。
 - **为了不泄露令牌把错误整个丢掉，等于让故障不可诊断**。`quietLogger` 丢弃了 warn / error，日志里只有 `electron-updater: info`，界面又把这个错误归成“网络”。正确做法是记录错误码与脱敏后的消息，而不是不记。
-

@@ -233,13 +233,17 @@ describe('update prompt', () => {
 describe('updater errors in client.log', () => {
   const TOKEN = 'ghp_abcdefghijklmnopqrstuvwxyz0123456789';
 
-  it('keeps the error code and message so a failed update can be diagnosed', () => {
-    const error = Object.assign(new Error('Cannot find asset "Dailybot-0.20261023.3-arm64.dmg" in: []'), {
-      code: 'ERR_UPDATER_ASSET_NOT_FOUND',
-    });
-    expect(updaterLogLine('error', error, [TOKEN])).toBe(
-      'electron-updater: error ERR_UPDATER_ASSET_NOT_FOUND Error: Cannot find asset "Dailybot-0.20261023.3-arm64.dmg" in: []',
+  it('keeps the message electron-updater logs, so a failed update can be diagnosed', () => {
+    // AppUpdater.js:202 logs `Error: ${error.stack || error.message}` as a string.
+    const logged = 'Error: Cannot find asset "Dailybot-0.20261023.3-arm64.dmg" in: []\n    at resolveFiles (x.js:85)';
+    expect(updaterLogLine('error', logged, [TOKEN])).toBe(
+      'electron-updater: error Error: Cannot find asset "Dailybot-0.20261023.3-arm64.dmg" in: [] at resolveFiles (x.js:85)',
     );
+  });
+
+  it('adds the error code when given an error object', () => {
+    const error = Object.assign(new Error('Cannot find asset'), { code: 'ERR_UPDATER_ASSET_NOT_FOUND' });
+    expect(updaterLogLine('error', error, [])).toBe('electron-updater: error ERR_UPDATER_ASSET_NOT_FOUND Error: Cannot find asset');
   });
 
   it('never writes the token, a bearer value or a GitHub token, and keeps one bounded line', () => {
@@ -258,4 +262,3 @@ describe('updater errors in client.log', () => {
     expect(classifyUpdaterError(error).category).toBe('badManifest');
   });
 });
-

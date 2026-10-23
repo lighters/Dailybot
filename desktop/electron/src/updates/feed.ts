@@ -86,8 +86,9 @@ const SECRET_PATTERNS: readonly RegExp[] = [
 ];
 
 /**
- * One updater warning or error for client.log, so a failed update can be diagnosed: the error code first, then the
- * message on one line, with the current token and any other credential masked and the length capped.
+ * One updater warning or error for client.log, so a failed update can be diagnosed: the message on one line, with
+ * the current token and any other credential masked and the length capped. electron-updater passes strings (it logs
+ * `Error: ${stack}`), which name the failure but not its code; the code is added when an error object is given.
  */
 export function updaterLogLine(level: 'warn' | 'error', message: unknown, secrets: readonly string[]): string {
   const code = codeOf(message);
@@ -102,4 +103,3 @@ export function updaterLogLine(level: 'warn' | 'error', message: unknown, secret
   const line = `electron-updater: ${level}${code === null ? '' : ` ${code}`} ${text}`;
   return line.length > UPDATER_LOG_MAX ? `${line.slice(0, UPDATER_LOG_MAX)}…` : line;
 }
-

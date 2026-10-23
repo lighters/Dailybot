@@ -93,4 +93,3 @@ test('latestMacFiles lists every file a client will look for on the release', ()
     `Dailybot-${VERSION}-arm64.dmg`,
   ]);
 });
-
