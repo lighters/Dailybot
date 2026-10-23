@@ -355,6 +355,7 @@ export class TaskService {
         ...(mailSnapshot ? { mailSnapshot } : {}),
         ...(skillSnapshot.length ? { skillSnapshot } : {}),
         ...(revisionOf ? { revisionOf } : {}),
+        ...(resent ? { resendOf: resent.taskId } : {}),
         ...(memoryContext ? { memoryContext } : {}),
         ...(answers ? { userAnswers: answers.userAnswers } : {}),
         ...(quote ? { quote } : {}),
@@ -386,7 +387,12 @@ export class TaskService {
       });
     }
     // The replay cache holds the admission-time record; a recall since then has blanked the request and its quote.
-    return this.get(admitted.taskId);
+    const current = this.get(admitted.taskId);
+    // One resend per message: once that copy is recalled, replaying it would look like the button did nothing.
+    if (resent && current.messageRecalledAt) {
+      throw new AppError('上次重新发送的那条已撤回；要再发一次，请用“编辑后重发”', 409);
+    }
+    return current;
   }
   /** 重新发送 repeats one of this chat's own messages that stopped or failed; its inputs come with it, nothing else. */
   private resendable(botId: string, options: SendOptions): TaskRecord {
@@ -405,6 +411,16 @@ export class TaskService {
       throw new AppError('重新发送沿用原消息的资料、附件和引用，不能另带');
     }
     return origin;
+  }
+
+  /**
+   * Whether a chat send got in, by its request id: the composer asks this about a send whose answer was lost, instead
+   * of sending it again, which would admit it now if it never got in.
+   */
+  admittedRequest(botId: string, requestId: string): TaskRecord {
+    const admitted = this.store.onceResult<TaskRecord>(`message:${text(requestId, '请求标识', 160)}`);
+    if (!admitted || admitted.botId !== botId) throw new AppError('这条消息没有送达', 404);
+    return this.get(admitted.taskId);
   }
 
   private resolveRevision(botId: string, revisionOf: string) {
@@ -775,11 +791,15 @@ export class TaskService {
   /** Tasks started from this one: answers to its question cards, its reply retry, and theirs in turn. */
   private derivedTasks(task: TaskRecord): TaskRecord[] {
     const cards = this.store.listWhere<UserQuestion>(QUESTION_KIND, { botId: task.botId });
+    // A resent answer is still that answer, so it goes with the request too (a plain resend is its own message).
+    const resentAnswers = this.store.listWhere<TaskRecord>('task', { botId: task.botId })
+      .filter(candidate => candidate.resendOf && candidate.userAnswers);
     const found = new Map<string, TaskRecord>();
     const queue = [task];
     for (let current = queue.shift(); current; current = queue.shift()) {
       const ids = cards.filter(card => card.taskId === current?.taskId).map(card => card.answerTaskId);
       if (current.replyRetryTaskId) ids.push(current.replyRetryTaskId);
+      ids.push(...resentAnswers.filter(candidate => candidate.resendOf === current?.taskId).map(candidate => candidate.taskId));
       for (const id of ids) {
         const derived = id && !found.has(id) ? this.store.get<TaskRecord>('task', id) : undefined;
         if (!derived) continue;

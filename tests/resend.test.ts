@@ -84,3 +84,50 @@ test('只有普通单聊消息能重新发送：计划运行、交办子任务�
   expect(created.json().error).toContain('重试回复');
   expect((await stoppedAs({ delegations: [{ childTaskId: 'c1', botId: 'x', botName: 'X' }] }, 'd')).statusCode).toBe(409);
 });
+
+test('撤回提问的请求时，回答的重新发送也随之撤回，不再按撤回的话去跑', async () => {
+  const bot = await open();
+  const a1 = app.tasks.send(bot.botId, '帮我准备周会议程', 'm-1');
+  const asked = app.questions.ask(a1.taskId, {
+    title: '确认', questions: [{ id: 'd', prompt: '哪天？', kind: 'choice', options: ['周一', '周三'] }],
+  });
+  app.tasks.patch(a1.taskId, { status: 'succeeded' });
+  if (!('questionId' in asked)) throw new Error('no card');
+  const { task: a2 } = app.questions.answer(asked.questionId, { answers: { d: '周一' }, expectedRevision: 1, requestId: 'ans-1' });
+  await app.cancelTask(a2.taskId);
+  const resent = await server.inject({
+    method: 'POST', url: `/api/bots/${bot.botId}/messages`,
+    payload: { content: '帮我准备周会议程', requestId: `resend:${a2.taskId}`, resendOf: a2.taskId },
+  });
+  const b = resent.json() as TaskRecord;
+  const asking = app.tasks.chat(bot.botId).find(m => m.taskId === a1.taskId && m.role === 'user')!;
+  await app.recallMessage(bot.botId, asking.id);
+  expect(app.tasks.get(b.taskId).messageRecalledAt).toEqual(expect.any(String));
+  expect(app.tasks.get(b.taskId).status).toBe('cancelled');
+});
+
+test('重新发送出的那条被撤回后，再点重新发送会说明原因，而不是悄悄重放撤回的那条', async () => {
+  const bot = await open();
+  const a = app.tasks.send(bot.botId, '整理', 'm-1');
+  await app.cancelTask(a.taskId);
+  const payload = { content: '整理', requestId: `resend:${a.taskId}`, resendOf: a.taskId };
+  const first = (await server.inject({ method: 'POST', url: `/api/bots/${bot.botId}/messages`, payload })).json() as TaskRecord;
+  const said = app.tasks.chat(bot.botId).find(m => m.taskId === first.taskId && m.role === 'user')!;
+  await app.recallMessage(bot.botId, said.id);
+  const again = await server.inject({ method: 'POST', url: `/api/bots/${bot.botId}/messages`, payload });
+  expect(again.statusCode).toBe(409);
+  expect(again.json().error).toContain('编辑后重发');
+});
+
+test('查询一条请求是否已送达：只读缓存，没送达的不会因为查询而被发出', async () => {
+  const bot = await open();
+  const sent = app.tasks.send(bot.botId, '整理纪要', 'req-1');
+  const found = await server.inject(`/api/bots/${bot.botId}/messages/requests/req-1`);
+  expect(found.statusCode).toBe(200);
+  expect(found.json().taskId).toBe(sent.taskId);
+  const missing = await server.inject(`/api/bots/${bot.botId}/messages/requests/req-never`);
+  expect(missing.statusCode).toBe(404);
+  expect(app.tasks.list(bot.botId)).toHaveLength(1);
+  const other = app.bots.create({ name: '别的助手', purpose: 'x' }, 'other').bot;
+  expect((await server.inject(`/api/bots/${other.botId}/messages/requests/req-1`)).statusCode).toBe(404);
+});

@@ -6,7 +6,8 @@ import {
   type TaskRecord,
 } from '../../src/contracts/domain';
 import type { TaskStep } from '../../src/contracts/events.js';
-import { api, readFreeModelOffer } from './api';
+import { api, ApiError, readFreeModelOffer } from './api';
+import { PENDING_SEND_MAX_AGE_MS, readPendingSend, type ChatRequest } from './chat-send';
 import { BotCreate } from './BotCreate';
 import { BotProfile } from './BotProfile';
 import type { RailAction } from './bot-list';
@@ -25,7 +26,7 @@ import { InboxPanel } from './InboxPanel';
 import type { InboxItem, UpcomingPlan } from '../../src/contracts/inbox';
 import { linkNeedsWeb } from './capability-view';
 import { Sidebar, useRailExpanded } from './Sidebar';
-import { onMac, shortcutFor } from '../../src/contracts/shortcuts';
+import { composing, onMac, shortcutFor } from '../../src/contracts/shortcuts';
 import { ErrorBanner, isConnectionError } from './ErrorBanner';
 import { coalesced, eventsTouch, subscribeProductEvents } from './events';
 import { Icon } from './icons';
@@ -686,18 +687,50 @@ export function App() {
     const attachmentIds = attachments.map(a => a.id);
     const fingerprint =
       `${id}:${content}:${selectedNoteIds?.join(',') ?? '*'}:${attachmentIds.join(',')}:${revision?.id ?? ''}:${quote?.id ?? ''}`;
-    const key = `dailybot.pending.${id}`; const saved = localStorage.getItem(key);
-    if (saved) messageRequest.current = JSON.parse(saved);
-    if (messageRequest.current.fingerprint !== fingerprint) messageRequest.current = { fingerprint, id: newRequestId() };
-    localStorage.setItem(key, JSON.stringify(messageRequest.current)); setSending(true); setError('');
+    const key = `dailybot.pending.${id}`;
+    const saved = readPendingSend(localStorage.getItem(key));
+    setSending(true); setError('');
     following.current = true;
+    // A stored send whose answer was lost is settled first by asking whether it got in, never by sending it again:
+    // sending would admit a message the user may have given up on. Its files were used up if it got in, so it cannot
+    // be rebuilt from today's chips either.
+    const fresh = saved?.savedAt !== undefined && Date.now() - saved.savedAt < PENDING_SEND_MAX_AGE_MS;
+    if (saved?.body && fresh && saved.fingerprint !== fingerprint) {
+      try {
+        await api<TaskRecord>(`/api/bots/${id}/messages/requests/${encodeURIComponent(saved.id)}`);
+        localStorage.removeItem(key);
+        messageRequest.current = { fingerprint: '', id: newRequestId() };
+        const same = saved.body.content === content;
+        if (same && selectedRef.current === id) {
+          localStorage.removeItem(`dailybot.draft.${id}`);
+          setDraft(''); setSelectedNoteIds(undefined); setChooserOpen(false); setAttachments([]); setRevision(undefined);
+          if (quote) setReplyTo(undefined);
+        }
+        setError(same ? '这条消息之前已经发出，没有再发一次。' : '上一条消息之前已经发出；输入框里的草稿保留着，请核对后再发送。');
+        await refresh();
+        setSending(false);
+        return same;
+      } catch (e) {
+        // Not found: it never got in, so the stored request goes and this draft is sent as new. Anything else says
+        // nothing about it (offline, device access, the host failing), so it stays and nothing is sent yet.
+        if (!(e instanceof ApiError && e.status === 404)) {
+          setError((e as Error).message); setSending(false);
+          return false;
+        }
+        localStorage.removeItem(key);
+      }
+    }
+    if (saved?.fingerprint === fingerprint) messageRequest.current = { fingerprint, id: saved.id };
+    if (messageRequest.current.fingerprint !== fingerprint) messageRequest.current = { fingerprint, id: newRequestId() };
+    const body: ChatRequest = {
+      content, requestId: messageRequest.current.id, ...(selectedNoteIds ? { noteIds: selectedNoteIds } : {}),
+      ...(attachmentIds.length ? { attachmentIds } : {}),
+      ...(revision ? { revisionOf: revision.id } : {}),
+      ...(quote ? { quoteMessageId: quote.id } : {}),
+    };
+    localStorage.setItem(key, JSON.stringify({ ...messageRequest.current, body, savedAt: Date.now() }));
     try {
-      const result = await api<TaskRecord>(`/api/bots/${id}/messages`, {
-        content, requestId: messageRequest.current.id, ...(selectedNoteIds ? { noteIds: selectedNoteIds } : {}),
-        ...(attachmentIds.length ? { attachmentIds } : {}),
-        ...(revision ? { revisionOf: revision.id } : {}),
-        ...(quote ? { quoteMessageId: quote.id } : {}),
-      });
+      const result = await api<TaskRecord>(`/api/bots/${id}/messages`, body);
       if (current.isMain && !stayOnMain) {
         localStorage.setItem('dailybot.navigation', JSON.stringify({ taskId: result.taskId, originBotId: id }));
       }
@@ -1142,7 +1175,7 @@ export function App() {
             disabled={sending}
             onKeyDown={e => {
               // Enter while an input method is composing confirms the candidate, it must not send.
-              if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void send(e); }
+              if (e.key === 'Enter' && !e.shiftKey && !composing(e.nativeEvent)) { e.preventDefault(); void send(e); }
             }}
           />
           <div className="composer-bottom">
