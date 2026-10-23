@@ -313,7 +313,7 @@ Electron 版不读取钥匙串；早期 Tauri 版存在钥匙串里的旧条目�
 - `pnpm release --dmg`：同时上传 `.dmg`，给新电脑首次安装用。需要发给新机器时再加；没加的版本在 Release 页没有 `.dmg`，首次安装用最近一个带 `.dmg` 的版本，装好后会自动更新到最新。
 - `pnpm release --bridge`：同时上传迁移桥（见上文“从 Tauri 版升级”），只在还有 Tauri 版客户端要升级时加；2026-11-04 之后加这个参数会被拒绝。
 
-上传是发布里最慢的一步（2026-10-22 实测约 150 KB/s，三个大文件近一小时）。版本号为 `0.YYYYMMDD.N`（日期按 Asia/Shanghai，同日 N 递增），tag 为 `v0.YYYYMMDD.N`，只由本机发布。
+上传是发布里最慢的一步（2026-10-22 实测约 150 KB/s，三个大文件近一小时）。没加 `--dmg` 时，脚本在上传前把 `latest-mac.yml` 里没有上传的文件条目去掉（electron-builder 会列出它构建的 `.dmg`），读回核对时任何列出却不在 Release 里的文件都算失败：electron-updater 的私有 GitHub 模式会逐个查找列出的文件，缺一个就报 `ERR_UPDATER_ASSET_NOT_FOUND`，所有客户端都无法更新（2026-10-23 发生过，`v0.20261023.0`–`.3` 受影响，`.3` 的文件已手工修正）。客户端更新失败时看 `~/Library/Logs/Dailybot/client.log` 里的 `electron-updater: error` 行，错误码在前，令牌已隐藏。版本号为 `0.YYYYMMDD.N`（日期按 Asia/Shanghai，同日 N 递增），tag 为 `v0.YYYYMMDD.N`，只由本机发布。
 
 ### 前置条件
 
