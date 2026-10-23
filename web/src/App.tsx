@@ -594,14 +594,18 @@ export function App() {
   useEffect(() => {
     if (panel === 'results') void loadInbox();
   }, [unseenTotal, panel]);
-  // The server returns the newest 50 matches; the query goes along so older results can be found by name.
+  // Each selection is filtered before its page limit, so recent candidates cannot hide an older saved result.
   async function loadResults(query: string, filters: ResultFilters = resultsFilter) {
     const request = ++resultsRequest.current;
     try {
       const params = new URLSearchParams({ q: query.trim() });
       for (const [key, value] of Object.entries(filters)) if (value) params.set(key, value);
-      const value = await api<{ deliverables: DeliverableListing[] }>(`/api/deliverables?${params}`);
-      if (request === resultsRequest.current) setResults(value.deliverables);
+      const pages = await Promise.all(['saved', 'candidate'].map(selection => {
+        const selected = new URLSearchParams(params);
+        selected.set('selection', selection);
+        return api<{ deliverables: DeliverableListing[] }>(`/api/deliverables?${selected}`);
+      }));
+      if (request === resultsRequest.current) setResults(pages.flatMap(page => page.deliverables));
     } catch (e) {
       if (request === resultsRequest.current) setError((e as Error).message);
     }

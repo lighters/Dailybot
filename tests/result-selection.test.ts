@@ -121,3 +121,66 @@ test('bot and Shanghai-day filters run before the result limit; invalid calendar
     expect((await server.inject({ method: 'GET', url: `/api/deliverables?${range}` })).statusCode).toBe(400);
   }
 });
+
+test('saved selection finds an older saved reply behind more than fifty newer candidates', async () => {
+  const { app, server, finished } = await setup();
+  const task = finished('old-saved', '# 已保存的结论');
+  const saved = app.deliverables.setSaved(task, true);
+  app.store.put('deliverable', saved.id, { ...saved, createdAt: '2026-10-20T00:00:00.000Z' });
+  for (let index = 0; index < 55; index++) {
+    const candidate = finished(`candidate-${index}`, '# 自动候选');
+    const result = app.deliverables.forTask(candidate.taskId)!;
+    app.store.put('deliverable', result.id, { ...result, createdAt: '2026-10-21T00:00:00.000Z' });
+  }
+  const mixed = await server.inject({ method: 'GET', url: '/api/deliverables' });
+  expect(mixed.json().deliverables).toHaveLength(50);
+  expect(mixed.json().deliverables.some((value: { id: string }) => value.id === saved.id)).toBe(false);
+  const selected = await server.inject({ method: 'GET', url: '/api/deliverables?selection=saved' });
+  expect(selected.statusCode).toBe(200);
+  expect(selected.json().deliverables.map((value: { id: string }) => value.id)).toEqual([saved.id]);
+  const candidates = await server.inject({ method: 'GET', url: '/api/deliverables?selection=candidate' });
+  expect(candidates.statusCode).toBe(200);
+  expect(candidates.json().deliverables).toHaveLength(50);
+  expect(candidates.json().deliverables.every((value: { excluded?: boolean }) => value.excluded === undefined)).toBe(true);
+});
+
+test('selection composes with search, assistant, Shanghai days, ownership and explicit exclusion', async () => {
+  const { app, server, bot, finished } = await setup();
+  const wanted = new Map<string, string>();
+  for (const selection of ['saved', 'candidate'] as const) {
+    const task = finished(`wanted-${selection}`, '# 共同标题');
+    const result = selection === 'saved' ? app.deliverables.setSaved(task, true) : app.deliverables.forTask(task.taskId)!;
+    app.store.put('deliverable', result.id, { ...result, createdAt: '2026-10-19T16:00:00.000Z' });
+    wanted.set(selection, result.id);
+    const foreign = finished(`foreign-${selection}`, '# 共同标题');
+    if (selection === 'saved') app.deliverables.setSaved(foreign, true);
+    app.store.put('task', foreign.taskId, { ...foreign, botSnapshot: { ...foreign.botSnapshot, ownerId: 'someone-else' } });
+    const outside = finished(`outside-${selection}`, '# 共同标题');
+    const outsideResult = selection === 'saved'
+      ? app.deliverables.setSaved(outside, true) : app.deliverables.forTask(outside.taskId)!;
+    app.store.put('deliverable', outsideResult.id, { ...outsideResult, createdAt: '2026-10-20T16:00:00.000Z' });
+  }
+  const excluded = finished('excluded', '# 共同标题');
+  app.deliverables.setSaved(excluded, false);
+  const other = app.bots.create({ name: '另一个助手', purpose: '筛选验收' }, 'other-selection').bot;
+  const otherTask = app.tasks.send(other.botId, '成果', 'other-result');
+  app.tasks.finish(otherTask.taskId, 'succeeded', '# 共同标题');
+  app.deliverables.setSaved(app.tasks.get(otherTask.taskId), true);
+  const unrelated = finished('unrelated', '# 不匹配的标题');
+  app.deliverables.setSaved(unrelated, true);
+  for (const selection of ['saved', 'candidate']) {
+    const params = new URLSearchParams({ selection, q: '共同', botId: bot.botId, from: '2026-10-20', to: '2026-10-20' });
+    const response = await server.inject({ method: 'GET', url: `/api/deliverables?${params}` });
+    expect(response.statusCode).toBe(200);
+    expect(response.json().deliverables.map((value: { id: string }) => value.id)).toEqual([wanted.get(selection)]);
+    const all = await server.inject({ method: 'GET', url: `/api/deliverables?selection=${selection}` });
+    expect(all.json().deliverables.every((value: { taskId: string }) => {
+      const task = app.tasks.get(value.taskId);
+      return task.botSnapshot.ownerId === bot.ownerId && task.taskId !== excluded.taskId;
+    })).toBe(true);
+  }
+  for (const selection of ['all', 'false', 'saved,candidate', '']) {
+    const invalid = await server.inject({ method: 'GET', url: `/api/deliverables?selection=${selection}` });
+    expect(invalid.statusCode).toBe(400);
+  }
+});

@@ -594,12 +594,12 @@ sqlite3 "$GATEWAY_DATA_DIR/gateway.sqlite" ".backup '/var/backups/dailybot-gatew
 ## 成果选择与导出（2026-10-21）
 
 普通成功回复可保存为成果，也可取消并恢复。取消保留原记录与版本关联，启动回填不会重新展示被取消的成果。
-索引 JSON 新增可选 `excluded`，旧记录缺省为可见；无 SQL schema 迁移。备份/恢复仍需停宿主后复制整个数据目录。
+索引 JSON 的 `excluded: false` 表示用户已保存，缺省表示可见候选，`true` 表示已取消；无 SQL schema 迁移。备份/恢复仍需停宿主后复制整个数据目录。
 回退旧代码不需要改库，但旧界面会忽略 `excluded` 而再次列出已取消成果；如需严格恢复旧时点，使用升级前备份。
 新增接口沿用当前工作区 owner 检查，并非多账号登录实现：
 
 - `POST /api/tasks/:id/deliverable`，正文 `{ "saved": true/false }`。只允许成功的普通非撤回回复。
-- `GET /api/deliverables?q=&botId=&from=&to=`，日期为上海自然日，包含两端，先筛选后取 50 项。
+- `GET /api/deliverables?q=&botId=&from=&to=&selection=`，日期为上海自然日，包含两端。可选 `selection=saved|candidate` 在 50 项截断前筛选状态；省略时保持混合列表兼容。成果面板各取两类最近 50 项，候选与助手/日期筛选默认折叠。
 - `GET /api/deliverables/:id` 返回成果、同根且可见的版本元数据与该任务全文。
 
 隔离浏览器检查（先构建；不使用个人数据或真实模型）：

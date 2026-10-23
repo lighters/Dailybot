@@ -81,7 +81,7 @@ kill %1
 ## 成果工作区补全（2026-10-20）
 
 `scripts/e2e/e2e-results-workspace.mjs` 自建临时宿主与数据，不依赖上述 seed 或端口。
-先 `pnpm build`，再按 [runbook 的 pw-local 命令](../../docs/operations/runbook.md#成果选择与导出pr-待合入2026-10-20) 运行。
+先 `pnpm build`，再按 [runbook 的 pw-local 命令](../../docs/operations/runbook.md#成果选择与导出2026-10-21) 运行。
 使用 Playwright 管理的隔离 Chromium；不设置 `DAILYBOT_E2E_CHROME`，不使用日常 Chrome 的可执行文件或登录资料。
 覆盖手动保存、取消、候选确认、版本对比、HTML 下载、手机布局、焦点、延迟请求、跨助手修改及 SIGKILL 后取消状态。
 
@@ -91,3 +91,20 @@ kill %1
 设置 `DAILYBOT_E2E_BASE`、`DAILYBOT_E2E_DATA_DIR`（宿主的临时目录）和 `DAILYBOT_E2E_PLAYWRIGHT`（用 `pw-local module-path` 取得）。
 脚本自行创建合成助手和群；1280 / 375 两种宽度覆盖点名草稿跨群与刷新、提交后丢响应、401 后原请求回放、成员移出后核对、前缀与同名编辑。
 调用账本以只读 SQLite 检查；失败退出 1。引用通过真实键盘聚焦和 Enter 激活，不代表手机触控命中范围已验证。
+
+## #7 已保存计数与手机首屏（2026-10-23）
+
+先 pnpm build，使用现有依赖与 managed Chromium。results-saved-host.mts 只在 /tmp/dailybot-results-saved-* 创建合成数据，使用4个随机端口。
+在一个终端启动宿主，另一个终端使用它输出的 manifest：
+
+```sh
+RESULTS_E2E_DIR=$(mktemp -d)
+node --import tsx scripts/e2e/results-saved-host.mts "$RESULTS_E2E_DIR/manifest.json"
+# 在另一个终端，使用相同的 RESULTS_E2E_DIR：
+export DAILYBOT_E2E_PLAYWRIGHT=$(~/.local/bin/pw-local --project "$PWD" module-path)
+~/.local/bin/pw-local --project "$PWD" node scripts/e2e/e2e-results-saved.mjs "$RESULTS_E2E_DIR/manifest.json" "$RESULTS_E2E_DIR/evidence"
+```
+
+每次从全新宿主重跑，避免保存/取消用例污染计数；结束后停止自己启动的宿主。
+覆盖0保存与候选找回、55新候选不挤旧保存、两区搜索/助手/上海日期、计划未读、保存/取消/恢复/刷新，桌面与375尺寸。
+脚本任一断言失败退出1；页面错误与横向溢出也会失败。原有 e2e-results-workspace.mjs 继续覆盖版本、导出及SIGKILL恢复。

@@ -1,3 +1,4 @@
+import { DELIVERABLE_SELECTIONS, type DeliverableSelection } from '../contracts/deliverable.js';
 import { BOT_SKILLS_MAX, SKILL_BODY_MAX, SKILL_ID_MAX, SKILL_NAME_MAX, SKILL_WHEN_MAX } from '../contracts/skills.js';
 import type { SkillInput } from '../skills/service.js';
 import Fastify, { type FastifyRequest } from 'fastify';
@@ -658,12 +659,15 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
       throw error;
     }
   };
-  server.get<{ Querystring: { q?: string; botId?: string; from?: string; to?: string } }>('/api/deliverables', {
+  server.get<{ Querystring: {
+    q?: string; botId?: string; from?: string; to?: string; selection?: DeliverableSelection;
+  } }>('/api/deliverables', {
     schema: { querystring: {
       type: 'object', additionalProperties: false,
       properties: {
         q: { type: 'string', maxLength: 100 }, botId: { type: 'string', minLength: 1, maxLength: 160 },
         from: { type: 'string', maxLength: 10 }, to: { type: 'string', maxLength: 10 },
+        selection: { type: 'string', enum: DELIVERABLE_SELECTIONS },
       },
     } },
   }, async request => {
