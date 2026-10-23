@@ -337,3 +337,17 @@
 
 - **改发布资产要按客户端的实际解析逻辑核对，不只看它“下载哪个文件”**。DMG 改为可选上传后，`latest-mac.yml` 仍列着 DMG；electron-updater 私有 GitHub 模式会把列出的每个文件都对到 Release 资产，缺一个就整次检查失败。审阅只确认了 macOS 下载的是 zip，没读 `PrivateGitHubProvider.resolveFiles`。以后改资产清单，读回核对“列出的文件都在 Release 里”，并在发布后用一台已装客户端点一次“检查更新”。
 - **为了不泄露令牌把错误整个丢掉，等于让故障不可诊断**。`quietLogger` 丢弃了 warn / error，日志里只有 `electron-updater: info`，界面又把这个错误归成“网络”。正确做法是记录错误码与脱敏后的消息，而不是不记。
+
+## 2026-10-23 夜 · 群附件、群聊选项与回答修复
+
+- **主工作区可能有别的会话正在改的文件**。开工时 main 的工作区里有另一个代理未提交的 ROADMAP、backlog 和调研稿，合并时 `git merge --ff-only` 因为这些改动失败。以后：开工先看 `git worktree list` 和 `ps` 里有没有其他代理；有就整晚只在自己的工作树里做，经 PR 交付，不动主工作区、不移动本地 main，也不碰别人的未提交文件。
+- **自动运行可能没有合并权限**。`gh pr merge` 被权限分类器拒绝（视为未经审阅合并）。不要换别的方式绕过（例如直接推 main）；把每项做成能独立审阅的 PR，依赖关系用叠放的分支表达（后一个以前一个为 base），base 前进时用 merge 而不是 rebase 跟上，最后在概要里写清合并顺序。
+- **新写的强杀演练要加进 `RECOVERY_DRILLS`**。`tests/mail-trigger-recovery.test.ts` 会 fork worker 再 SIGKILL，却留在 unit 项目里与其他测试并行、用 15 秒超时；机器负载高（平均 180）时两次完整检查都超时，单独跑 4 秒通过。以后：新增 fork worker 的测试时同一提交改 `vitest.config.ts`。检查方法：`grep -l "fork(" tests/*.ts`，逐个确认在 `RECOVERY_DRILLS` 里。
+- **“按原请求再跑一次”要沿用原请求冻结的输入**。回答提问卡会重跑原请求，但重新选了资料：原消息的附件在准入时已经用掉，于是重跑丢了附件，显式选的资料变回自动选择，引用与“继续修改”的对象也丢了（#37）。以后：凡是重复原 prompt 的派生任务，都传 `rerunOf`，复用原任务的 `librarySnapshot`、`libraryContext` 与 `quote`，并写一条“带附件提问再回答”的测试。检查方法：`grep -rn "\.prompt, " src/tasks src/routines`，确认每个重跑点都带上原任务。
+- **界面上预告“发出后会怎样”的文字，要从构建请求的同一个函数得出**。群输入框的点名顺序回显第一版自己算顺序，没走发送时的校验，出现“这一行有顺序、发送却被拒”和同名两位只显示一位（独立审阅发现）。改为直接调用 `groupMessage()`，它失败就不显示。
+- **测试里不要写 `if (!x) return` 这种出口**。“成员已移出群时回答被拒”的第一版在卡片不存在时直接返回，因此一直通过；改成断言卡片存在后才发现脚本里多排了一条回复，卡片根本没出。前置条件用 `expect` 断言。
+- **`slice(-n)` 在 `n` 为 0 时返回全部**。`selectContextNotes` 用 `slice(-room)` 留出附件后的名额，6 个附件时 `room` 为 0，`slice(-0)` 等于 `slice(0)`，把全部资料都带上，于是带 6 个附件、助手又有资料时发送失败（#45，审阅另一项修复时发现）。以后：“取最后 n 个”在 n 可能为 0 时先判断 `n > 0 ? xs.slice(-n) : []`。检查方法：`grep -rn "slice(-[a-zA-Z(]" src web/src`，确认每个变量的下限；今晚其余几处的下限都由 schema 保证为 1。
+- **“隐藏但不占位”不要用 `display:none`，如果里面的按钮打开过弹窗**。手机消息工具条第一版用 `display:none` 收起，撤回框关闭后焦点要回到打开它的“更多”，按钮不在布局里拿不到焦点，落到了 body（e2e-message-actions 的触屏检查发现）。改为 `max-height:0; overflow:hidden`：不占高度，仍可聚焦。
+- **发送结果不确定时，不能靠“再发一次同一个请求”来确认**。群输入框和单聊第一版都在回应丢失后用同一个 requestId 重新 POST：如果原请求其实没进，重放会把用户已放弃或已改过的草稿当新消息准入（独立审阅判为高）。改为只读查询 `store.onceResult` 缓存的准入结果（`GET …/messages/requests/:requestId`）：查到就当已发送并提示，查不到才按新消息发，其他错误保留待查记录、不发。以后：凡是“结果不确定”的写操作，先读回再决定，不用重放代替查询（与 AGENTS.md“结果不确定先读回/对账”同理）。
+- **检查失败仍提交，本夜第三次**。`pnpm check …; git commit` 在 `tests/chat-pending-send.test.ts` 行长度失败时照样提交了 `8d8b8e0`（随后 `style:` 补正）。前面两条教训都写了“提交以退出码为条件”，仍然再犯，说明写在长命令串里就会漏。以后：检查与提交分成两次工具调用，看到“✓ pnpm check 全部通过”再发提交命令。
+- **E2E 批量脚本不能给所有脚本同一套参数**。`e2e-ia.mjs` 只收输出目录，`e2e-sweep.mjs` 要慢宿主，`e2e-group-command.mjs` 要 `DAILYBOT_E2E_DATA_DIR`；统一按“种子 + 输出目录 + 普通宿主”跑，三个都“失败”，其实是用法错。以后：跑前先看 `scripts/e2e/README.md` 对应行，按脚本分别准备，退出码非 0 先看日志是不是用法错，再判断是否回归。
