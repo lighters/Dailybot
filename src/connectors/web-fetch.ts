@@ -172,8 +172,17 @@ function isFakeIp(address: string): boolean {
 // refused by name; on the direct route this repeats what the address check would find.
 const LOCAL_SUFFIX = /(?:^|\.)(?:localhost|local|lan|home\.arpa|internal)$/iu;
 function isLocalName(hostname: string): boolean {
-  return !hostname.includes('.') || LOCAL_SUFFIX.test(hostname);
+  const name = bareHost(hostname);
+  return !name.includes('.') || LOCAL_SUFFIX.test(name);
 }
+
+/** A name without its trailing dots: WHATWG URL keeps `localhost.` (and turns a full-width 。 into a dot). */
+function bareHost(hostname: string): string {
+  return hostname.replace(/\.+$/u, '');
+}
+
+// The CONNECT step has its own limit; the caller's signal still cancels it sooner.
+const TUNNEL_TIMEOUT_MS = 10_000;
 
 const LOOPBACK_HOSTS = ['127.0.0.1', 'localhost', '[::1]'];
 /** Only a proxy on this computer is trusted with the tunnel: it is the one that handed out the fake addresses. */
@@ -203,12 +212,14 @@ function resolveAll(lookup: typeof dns.lookup, hostname: string): Promise<dns.Lo
 function tunnelAgent(target: URL, tunnel: net.Socket): http.Agent {
   const secure = target.protocol === 'https:';
   const agent = secure ? new https.Agent({ keepAlive: false }) : new http.Agent({ keepAlive: false });
-  const connection = (): net.Socket => (secure ? tls.connect({ socket: tunnel, servername: target.hostname }) : tunnel);
+  const servername = bareHost(target.hostname);
+  const connection = (): net.Socket => (secure ? tls.connect({ socket: tunnel, servername }) : tunnel);
   return Object.assign(agent, { createConnection: connection });
 }
 
 /** An HTTP CONNECT tunnel to host:port through the proxy; the proxy resolves and reaches the real address. */
 function openTunnel(proxy: URL, host: string, port: number, signal?: AbortSignal): Promise<net.Socket> {
+  const timeout = AbortSignal.timeout(TUNNEL_TIMEOUT_MS);
   return new Promise((resolve, reject) => {
     const req = http.request({
       host: proxy.hostname.replace(/^\[|\]$/gu, ''),
@@ -217,7 +228,7 @@ function openTunnel(proxy: URL, host: string, port: number, signal?: AbortSignal
       path: `${host}:${port}`,
       headers: { Host: `${host}:${port}` },
       agent: false,
-      signal,
+      signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
     });
     req.once('connect', (res, socket) => {
       if (res.statusCode === 200) {
@@ -319,7 +330,7 @@ export async function fetchPublicPage(
     if (literalFamily === 0 && proxy) {
       const addresses = await resolveAll(lookupFn, parsed.hostname);
       if (addresses.length > 0 && addresses.every(entry => isFakeIp(entry.address))) {
-        tunnel = await openTunnel(proxy, parsed.hostname, port, signal);
+        tunnel = await openTunnel(proxy, bareHost(parsed.hostname), port, signal);
       }
     }
 
@@ -414,6 +425,10 @@ export async function fetchPublicPage(
       );
       req.on('error', reject);
       req.end();
+    }).catch((error: unknown) => {
+      // A tunnel the request never took over (aborted, refused, failed) would otherwise stay open to the proxy.
+      tunnel?.destroy();
+      throw error;
     });
 
     if ([301, 302, 303, 307, 308].includes(res.statusCode) && res.headers.location) {

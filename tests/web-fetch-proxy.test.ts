@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import http from 'node:http';
 import net, { type AddressInfo } from 'node:net';
 import { fetchPublicPage } from '../src/connectors/web-fetch.js';
@@ -86,10 +86,27 @@ describe('web_fetch behind a fake-IP system proxy', () => {
   });
 
   it('refuses names that only make sense on the local network, even through the proxy', async () => {
-    for (const host of ['localhost', 'printer.local', 'intranet', 'nas.lan', 'box.home.arpa', 'svc.internal']) {
+    const hosts = [
+      'localhost', 'printer.local', 'intranet', 'nas.lan', 'box.home.arpa', 'svc.internal',
+      // Security review: WHATWG URL keeps a trailing dot, and turns a full-width 。 into one.
+      'localhost.', 'printer.local.', 'intranet.', 'metadata.google.internal.', 'router.lan%E3%80%82',
+    ];
+    for (const host of hosts) {
       await expect(fetchPublicPage(`http://${host}/`, { lookup: FAKE_IP, proxy: proxyUrl }))
         .rejects.toThrow('禁止访问本地网络');
     }
     expect(tunnels).toEqual([]);
+  });
+
+  it('reports a proxy that refuses the tunnel and leaves no connection open', async () => {
+    const refusing = http.createServer();
+    refusing.on('connect', (_req, client) => client.end('HTTP/1.1 403 Forbidden\r\n\r\n'));
+    await new Promise<void>(done => refusing.listen(0, '127.0.0.1', done));
+    const url = `http://127.0.0.1:${(refusing.address() as AddressInfo).port}`;
+    await expect(fetchPublicPage('http://news.example.test/notes', { lookup: FAKE_IP, proxy: url }))
+      .rejects.toThrow('代理没有建立连接: 403');
+    const open = () => new Promise<number>(done => refusing.getConnections((_e, count) => done(count)));
+    await vi.waitFor(async () => expect(await open()).toBe(0));
+    await new Promise<void>(done => refusing.close(() => done()));
   });
 });
