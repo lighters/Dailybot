@@ -801,3 +801,9 @@ outputs/group-attach-20261023/*
 !outputs/group-attach-20261023/group-attach-chip-375.png
 !outputs/group-attach-20261023/group-attach-e2e.json
 !outputs/group-attach-20261023/ia-e2e.json
+
+!outputs/group-command-20261024/
+outputs/group-command-20261024/*
+!outputs/group-command-20261024/group-command-1280.png
+!outputs/group-command-20261024/group-command-375.png
+!outputs/group-command-20261024/group-command-e2e.json
