@@ -97,3 +97,18 @@ test('撤回群里自己的消息：消息与停止意图一起保存，原文�
   const chat = (await server.inject(`/api/groups/${group.groupId}/chat`)).json();
   expect(chat.messages.find((m: { id: string }) => m.id === message.id).content).toBe('');
 });
+
+test('群里成员等确认的本机命令随群对话返回，能在群里看到并处理', async () => {
+  const { meeting } = await open();
+  const group = app.groups.create({ memberBotIds: [meeting.botId], requestId: 'g' });
+  const parent = app.groups.send(group.groupId, { content: '看一下磁盘', mentions: [meeting.botId], clientRequestId: 'm-1' });
+  await app.waitForTask(parent.taskId, 15_000);
+  const [member] = app.tasks.children(parent.taskId);
+  const now = new Date().toISOString();
+  app.computer.commands.insertOnce({
+    id: 'cmd-1', taskId: member.taskId, runId: member.taskId, botId: meeting.botId, origin: 'delegation', command: 'df -h',
+    cwd: '/', reason: '看磁盘', status: 'pending_approval', output: '', outputTruncated: false, createdAt: now, updatedAt: now,
+  });
+  const chat = (await server.inject(`/api/groups/${group.groupId}/chat`)).json();
+  expect(chat.commands.map((c: { id: string; taskId: string }) => [c.id, c.taskId])).toEqual([['cmd-1', member.taskId]]);
+});

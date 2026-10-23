@@ -321,7 +321,8 @@ export function App() {
             e.type === 'bot.updated' ||
             e.type === 'settings.updated' ||
             e.type === 'group.updated' ||
-            (groupOpen && (e.type === 'task.updated' || e.type === 'proposal.updated'))
+            // A member's command card arrives as command.updated under the host's id, not the group's.
+            (groupOpen && (e.type === 'task.updated' || e.type === 'proposal.updated' || e.type === 'command.updated'))
           ) {
             shouldRefresh = true;
           } else if (e.type === 'task.updated' || e.type === 'notification.updated') {
@@ -950,6 +951,9 @@ export function App() {
         key={selectedGroup.group.groupId}
         listing={selectedGroup}
         tick={groupTick}
+        computerLocal={computerLocal}
+        onDecideCommand={decideCommand}
+        onStopCommand={stopCommand}
         onChanged={() => void refreshActivity()}
         onError={showGroupError}
         strip={(
