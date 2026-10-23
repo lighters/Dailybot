@@ -439,3 +439,50 @@ test('recalling the original request also recalls the answer task that repeats i
   expect(text).not.toContain(REQUEST);
   expect(text).not.toContain('私人安排');
 });
+
+test('answering a card re-runs the request with the files attached to it, not without them', async () => {
+  const handle = fake();
+  const seen: { input: string; tool: string }[] = [];
+  handle.appendResponses([call('ask_user', ASK, 'a1'), reply(seen, '请回答卡片。'), reply(seen, '好的。')]);
+  const { application, http } = await open(handle);
+  const bot = mainBot(application);
+  const file = await application.library.attach(bot.botId, { requestId: 'f', fileName: '议程草稿.txt', content: '校验码 Q-ATT-7' });
+  const asked = application.tasks.send(bot.botId, REQUEST, 'q-file', { attachmentIds: [file.id] });
+  await application.waitForTask(asked.taskId, WAIT_MS);
+  const [card] = await chatQuestions(http, bot.botId);
+  const answered = await http.inject({
+    method: 'POST',
+    url: `/api/questions/${card.questionId}/answer`,
+    payload: { answers: { date: '周三', goal: '发布排期' }, expectedRevision: 1, requestId: 'ans-file' },
+  });
+  expect(answered.statusCode).toBe(202);
+  const followUp = await application.waitForTask((answered.json().task as TaskRecord).taskId, WAIT_MS);
+  const files = (task: TaskRecord) => (task.libraryContext ?? []).filter(note => note.attachment);
+  expect(files(followUp).map(note => note.content)).toEqual(['校验码 Q-ATT-7']);
+  expect(files(followUp)).toEqual(files(application.tasks.get(asked.taskId)));
+  expect(followUp.librarySnapshot).toEqual(application.tasks.get(asked.taskId).librarySnapshot);
+});
+
+test('answering keeps the quoted message and the chosen notes of the request that asked', async () => {
+  const handle = fake();
+  const seen: { input: string; tool: string }[] = [];
+  handle.appendResponses([reply(seen, '收到。'), call('ask_user', ASK, 'a1'), reply(seen, '请回答卡片。'), reply(seen, '好的。')]);
+  const { application, http } = await open(handle);
+  const bot = mainBot(application);
+  const chosen = application.library.import(bot.botId, { requestId: 'n1', fileName: '选中.md', content: '只用这篇' });
+  application.library.import(bot.botId, { requestId: 'n2', fileName: '其他.md', content: '不要带上' });
+  await send(application, bot.botId, '先记下：周会改到周三');
+  const quoted = application.tasks.chat(bot.botId).find(m => m.role === 'user')!;
+  const asked = application.tasks.send(bot.botId, REQUEST, 'q-quote', { noteIds: [chosen.id], quoteMessageId: quoted.id });
+  await application.waitForTask(asked.taskId, WAIT_MS);
+  const [card] = await chatQuestions(http, bot.botId);
+  const answered = await http.inject({
+    method: 'POST',
+    url: `/api/questions/${card.questionId}/answer`,
+    payload: { answers: { date: '周三', goal: '发布排期' }, expectedRevision: 1, requestId: 'ans-quote' },
+  });
+  const followUp = await application.waitForTask((answered.json().task as TaskRecord).taskId, WAIT_MS);
+  expect(followUp.quote).toEqual(application.tasks.get(asked.taskId).quote);
+  expect(followUp.quote?.content).toBe('先记下：周会改到周三');
+  expect((followUp.librarySnapshot ?? []).map(note => note.title)).toEqual(['选中.md']);
+});
