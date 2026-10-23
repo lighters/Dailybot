@@ -1457,6 +1457,8 @@ button.message-quote:hover{background:#ffffff33}
   .message-actions{max-height:0;overflow:hidden}
   .message:hover .message-actions{opacity:0;pointer-events:none}
   .message:focus-within .message-actions{max-height:none;overflow:visible;opacity:1;pointer-events:auto}
+  .message.with-result .message-actions{margin-top:0}
+  .message.with-result:focus-within .message-actions{margin-top:6px}
 }
 .message-recalled{margin:6px 0 18px;text-align:center;font-size:12px;color:var(--text-3)}
 .reply-to-recalled{margin:0 0 6px 5px;font-size:12px;color:var(--text-3)}
