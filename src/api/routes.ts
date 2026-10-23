@@ -8,7 +8,9 @@ import { basename, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Application } from '../app/bootstrap.js';
 import { registerGroupRoutes } from './group-routes.js';
-import { AppError, MESSAGE_MAX, type CreateBotInput, type BotDefinition, type TaskRecord } from '../contracts/domain.js';
+import {
+  AppError, MESSAGE_MAX, PLAN_NAME_MAX, PLAN_PROMPT_MAX, type CreateBotInput, type BotDefinition, type TaskRecord,
+} from '../contracts/domain.js';
 import { templates } from '../bots/templates.js';
 import { ATTACHMENT_BODY_BYTES, ATTACHMENT_BODY_SCHEMA, type AttachmentInput } from '../bots/library.js';
 import { DeviceAccess, type DeviceOptions } from '../devices/access.js';
@@ -688,7 +690,9 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
   });
   server.post<{ Params: { id: string }; Body: Parameters<Application['workspace']['createRoutine']>[1] }>('/api/bots/:id/routines', { schema: { body: {
     type: 'object', additionalProperties: false, required: ['name', 'prompt', 'requestId'], properties: {
-      name: { type: 'string', minLength: 1, maxLength: 60 }, prompt: { type: 'string', minLength: 1, maxLength: 8000 }, intervalMinutes: { type: 'integer', minimum: 5, maximum: 43200 }, schedule:{type:'object'}, requestId,
+      name: { type: 'string', minLength: 1, maxLength: PLAN_NAME_MAX },
+      prompt: { type: 'string', minLength: 1, maxLength: PLAN_PROMPT_MAX },
+      intervalMinutes: { type: 'integer', minimum: 5, maximum: 43200 }, schedule:{type:'object'}, requestId,
       source: routineSourceSchema, until: ROUTINE_UNTIL_SCHEMA, notifyOnlyOnChange: { type: 'boolean' },
       skillId: { type: 'string', minLength: 1, maxLength: SKILL_ID_MAX }, trigger: mailTriggerSchema,
     },
@@ -712,7 +716,8 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
     type: 'object', required: ['expectedRevision', 'patch'], additionalProperties: false, properties: {
       expectedRevision: { type: 'integer', minimum: 1 },
       patch: { type: 'object', additionalProperties: false, properties: {
-        name: { type: 'string', minLength: 1, maxLength: 60 }, prompt: { type: 'string', minLength: 1, maxLength: 8000 },
+        name: { type: 'string', minLength: 1, maxLength: PLAN_NAME_MAX },
+        prompt: { type: 'string', minLength: 1, maxLength: PLAN_PROMPT_MAX },
         schedule: { type: 'object' }, source: { anyOf: [routineSourceSchema, { type: 'null' }] },
         until: { anyOf: [ROUTINE_UNTIL_SCHEMA, { type: 'null' }] }, notifyOnlyOnChange: { type: 'boolean' },
         skillId: { anyOf: [{ type: 'string', minLength: 1, maxLength: SKILL_ID_MAX }, { type: 'null' }] },

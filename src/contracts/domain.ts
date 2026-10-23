@@ -208,6 +208,9 @@ export interface ActionProposal {
   updatedAt: string;
 }
 export interface CreateBotInput { name?: string; purpose?: string; templateId?: string }
+/** A plan's name and what it asks for each run, wherever a plan is written: the form, the plan tool and the API. */
+export const PLAN_NAME_MAX = 60;
+export const PLAN_PROMPT_MAX = 8000;
 /** The longest message the user sends to an assistant or a group. */
 export const MESSAGE_MAX = 8000;
 /** The longest part of a request one assistant is handed; a confirmed hand-off card sends it as one message. */
