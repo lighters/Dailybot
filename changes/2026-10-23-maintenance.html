@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>群聊、成果与连接可靠性 · 2026-10-23</title>
+<style>
+  :root {
+    --bg: #fbfaf7; --card: #fff; --text: #292b2e;
+    --muted: #73767a; --line: #e7e5e0; --accent: #168a83;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #18191a; --card: #222425; --text: #ecebe8;
+      --muted: #a2a5a8; --line: #34373a; --accent: #4fb8ae;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 15px/1.75 -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif;
+  }
+  main { max-width: 760px; margin: 0 auto; padding: 48px 16px 64px; }
+  .eyebrow { color: var(--accent); font-size: 13px; letter-spacing: .04em; }
+  h1 { font-size: 28px; line-height: 1.3; margin: 6px 0 8px; }
+  .lead { color: var(--muted); margin: 0 0 32px; }
+  section {
+    background: var(--card); border: 1px solid var(--line);
+    border-radius: 14px; padding: 20px 22px; margin: 0 0 16px;
+  }
+  h2 { font-size: 17px; margin: 0 0 6px; }
+  ul { margin: 8px 0 0; padding-left: 20px; }
+  li + li { margin-top: 6px; }
+  figure { margin: 14px 0 0; }
+  figure img { width: 100%; display: block; border: 1px solid var(--line); border-radius: 10px; }
+  figcaption, .meta { font-size: 13px; color: var(--muted); }
+  figcaption { margin-top: 4px; }
+  a { color: var(--accent); }
+</style>
+</head>
+<body>
+<main>
+  <div class="eyebrow">Dailybot 更新 · 2026-10-23</div>
+  <h1>群聊、成果与连接可靠性</h1>
+  <p class="lead">
+    从 0.20261023.3 更新过来，可以在一个群里按顺序请几位助手一起工作，
+    更容易找到真正保存的成果，并保留复制后的表格与标题。
+    本轮也修复邮件计划、连接换账号和扫码登录中的可靠性问题。
+  </p>
+
+  <section>
+    <h2>几位助手，在同一个群里完成一件事</h2>
+    <ul>
+      <li>从左栏“新建”选择“新建群聊”，加入 1–3 位专业助手，Daily 主持；直接输入 @，选择本群成员。</li>
+      <li>一条消息最多点名 3 位助手，按点名顺序各自回复，后面的可以参考前面的结果；没有 @ 时由 Daily 回答。</li>
+      <li>每位助手的回复和状态单独显示。可以只停止一位，让后面的继续，也可以停止整条消息。</li>
+      <li>失败、停止、预算不足和没有开始分别说明；没有回复的成员不再被写成“参考了它的回复”。</li>
+      <li>刷新后保留点名草稿；发送结果不确定时先核对原请求，避免重复发出。取消和恢复沿用同一任务与预算。</li>
+    </ul>
+    <figure>
+      <img src="../outputs/issue-closeout-20261023/group-desktop.png"
+        alt="群聊中第一位成员已停止，后继成员继续，并明确说明前序没有提供回复">
+      <figcaption>群聊说明实际发生了什么，不把停止状态当作已经收到的回复。合成验收内容。</figcaption>
+    </figure>
+  </section>
+
+  <section>
+    <h2>“已保存”只数你保存的成果</h2>
+    <ul>
+      <li>成果工作区优先列出你明确保存的结果；自动识别的长回复放在折叠的“候选”里，不再混入已保存计数。</li>
+      <li>候选和已保存分别查找最近匹配项，较新的候选不会把较早保存的成果挤出清单；旧记录仍然保留。</li>
+      <li>按名称搜索、助手和上海日期筛选同时生效。手机上的筛选按需展开，空计划区域更紧凑，首屏先看到成果。</li>
+      <li>保存、取消和恢复后的计数与刷新保持一致；修订、版本比较、返回原聊天与 HTML 下载继续可用。</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>复制后保留标题、表格与来源</h2>
+    <ul>
+      <li>成果的“复制”同时提供富文本和逐字原文，支持的编辑器粘贴后可以保留标题、表格、来源链接和待核内容。</li>
+      <li>浏览器不支持或拒绝富文本时，回退并明确显示“已复制纯文本”；两种方式都失败才提示下载。</li>
+      <li>普通聊天消息仍复制纯文本；复制模块按需加载，不为这个功能增加打开时的加载负担。</li>
+    </ul>
+    <figure>
+      <img src="../outputs/issue-closeout-20261023/rich-copy-pasted.png"
+        alt="合成成果实际粘贴后保留标题、表格、来源与待核文字">
+      <figcaption>真实浏览器点击复制后粘贴的结果；尚不代表所有办公软件都已验证。</figcaption>
+    </figure>
+  </section>
+
+  <section>
+    <h2>邮件计划与中文内容更可靠</h2>
+    <ul>
+      <li>读取邮件期间撤销文件夹授权、断开连接，或归档/删除计划依赖的技能，准入前再次检查，计划会暂停并说明原因。</li>
+      <li>邮件读取完成后不会趁下一次检查尚未来临，丢掉原技能仍继续执行；不悄悄跳过这封邮件。</li>
+      <li>修复中文主题被拆成多个编码片段时的乱码；长 UTF-8 正文截断在字符中间时保留完整文字，完整邮件仍严格解码。</li>
+      <li>MCP 服务重复回应初始化时，同一次外部写调用只发送一次，避免握手重复触发发送。</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>换账号和扫码故障，不影响当前连接</h2>
+    <ul>
+      <li>更换账号、重新填写密钥或断开后，旧请求晚到的令牌与错误不再覆盖新连接或把新账号误标成失效。</li>
+      <li>连接还在验证时，不把尚未确认的账号当成可用连接；同一连接的并发安装和断开按实际状态处理。</li>
+      <li>扫码二维码发生文件读取故障时，显示可重试的登录失败并清理登录进程，不再因为未处理异常退出整个宿主。</li>
+      <li>本机派发前拒绝明确显示失败；实际网络写入丢失响应时继续核对，不自动重发。原账号动作的持久核对隔离仍待 PR #30 修复。</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>本版边界</h2>
+    <ul>
+      <li>群本次附件、长期群资料库、群成果修订和群提问流程尚未提供；本版不加入自主圆桌或任意 @all。</li>
+      <li>完整连接体验改版仍在评估。PR #30 的企微隔离登录/账号绑定仍为草稿，不能把它当作本版已提供的能力；真实微盘读取仍未验证。</li>
+      <li>群与成果的隔离浏览器流程已有证据；本轮邮件、协议和文件故障修复使用合成服务与实际子进程，不冒充真实邮箱或微盘验收。</li>
+      <li>真实项目晨报的连接测试按用户要求暂停；第二位用户安装、最终视觉认可和常用办公软件交付也分别保留验收边界。</li>
+    </ul>
+    <p class="meta">发布版本与安装包请以 GitHub Release 为准；发布不表示所有真实平台与实体设备均已验收。</p>
+    <p class="meta">
+      <a href="../docs/operations/2026-10-23-maintenance-review.md">本轮审阅、取舍与验证记录</a>
+      · <a href="index.html">完整更新记录</a>
+    </p>
+  </section>
+</main>
+</body>
+</html>

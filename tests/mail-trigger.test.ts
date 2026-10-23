@@ -293,6 +293,71 @@ describe('mail trigger · polling', () => {
     expect(task.routineExecution).toMatchObject({ routineName: '会议纪要（新）', revision: 2 });
   });
 
+  it('a folder revoked while it was read admits nothing and pauses the plan with the reason', async () => {
+    let revoke: (() => void) | undefined;
+    const { application, bot, routine } = await setup({ to: '+minutes' }, {
+      testHooks: { afterMailPoll: () => { revoke?.(); revoke = undefined; } },
+    });
+    await poll(application, routine.id);
+    arrive(1);
+    revoke = () => void application.connectors.setGrant(bot.botId, 'imap', []);
+    expect(await poll(application, routine.id)).toBeUndefined();
+    expect(routineTasks(application, bot.botId)).toHaveLength(0);
+    expect(stored(application, routine.id)).toMatchObject({ paused: true, lastError: expect.stringContaining('INBOX') });
+  });
+
+  it('a mail plan whose skill was archived stops on the next tick instead of running without it', async () => {
+    const { application, bot, routine } = await setup();
+    const skill = application.skills.create({ name: '纪要格式', whenToUse: '整理纪要时', body: '先列决定', requestId: 'skill' });
+    application.workspace.updateRoutine(bot.botId, routine.id, { skillId: skill.skillId }, routine.revision ?? 1);
+    await poll(application, routine.id);
+    application.skills.archive(skill.skillId, skill.revision);
+    application.workspace.tick(Date.now());
+    expect(stored(application, routine.id)).toMatchObject({ paused: true, lastError: expect.stringContaining('技能') });
+    arrive(1);
+    expect(await poll(application, routine.id)).toBeUndefined();
+    expect(routineTasks(application, bot.botId)).toHaveLength(0);
+  });
+
+  it('a skill archived while the folder was read admits nothing and pauses the plan, without waiting for a tick', async () => {
+    let archive: (() => void) | undefined;
+    const { application, bot, routine } = await setup({ to: '+minutes' }, {
+      testHooks: { afterMailPoll: () => { archive?.(); archive = undefined; } },
+    });
+    const skill = application.skills.create({ name: '纪要格式', whenToUse: '整理纪要时', body: '先列决定', requestId: 'skill' });
+    application.workspace.updateRoutine(bot.botId, routine.id, { skillId: skill.skillId }, routine.revision ?? 1);
+    await poll(application, routine.id);
+    arrive(1);
+    archive = () => void application.skills.archive(skill.skillId, skill.revision);
+    expect(await poll(application, routine.id)).toBeUndefined();
+    expect(routineTasks(application, bot.botId)).toHaveLength(0);
+    expect(stored(application, routine.id)).toMatchObject({ paused: true, lastError: expect.stringContaining('技能') });
+  });
+
+  it(
+    'a skill removed while mail is read blocks admission before the next tick without moving the cursor',
+    async () => {
+      let invalidate: (() => void) | undefined;
+      const { application, bot, routine } = await setup({}, {
+        testHooks: { afterMailPoll: () => { invalidate?.(); invalidate = undefined; } },
+      });
+      const skill = application.skills.create({
+        name: '纪要格式', whenToUse: '整理纪要时', body: '先列决定', requestId: 'skill-race',
+      });
+      application.workspace.updateRoutine(bot.botId, routine.id, { skillId: skill.skillId }, routine.revision);
+      await poll(application, routine.id);
+      const cursor = application.store.get(MAIL_CURSOR, routine.id);
+      arrive(1);
+      invalidate = () => {
+        application.store.remove('skill', skill.skillId);
+      };
+      expect(await poll(application, routine.id)).toBeUndefined();
+      expect(routineTasks(application, bot.botId)).toHaveLength(0);
+      expect(stored(application, routine.id)).toMatchObject({ paused: true, lastError: expect.stringContaining('技能') });
+      expect(application.store.get(MAIL_CURSOR, routine.id)).toEqual(cursor);
+    },
+  );
+
   it('a check that cannot reach the server is noted on the plan, which keeps running', async () => {
     const { application, bot, routine } = await setup();
     await poll(application, routine.id);

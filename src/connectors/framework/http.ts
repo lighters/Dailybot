@@ -97,7 +97,8 @@ async function readJson(response: Response): Promise<unknown> {
 export function createConnectorHttp(
   manifest: ConnectorManifest,
   token: string | undefined,
-  fetcher: ConnectorFetch
+  fetcher: ConnectorFetch,
+  beforeRequest?: (write: boolean) => void
 ): ConnectorWriteHttp {
   if (new URL(manifest.apiBase).protocol !== 'https:') throw new Error(`连接器 ${manifest.id} 的地址必须是 https`);
   const placement = manifest.auth.placement;
@@ -117,6 +118,8 @@ export function createConnectorHttp(
     else if (token !== undefined) url.searchParams.set(placement.name, token);
     if (body !== undefined) headers.set('content-type', 'application/json');
     let response: Response;
+    // This trusted local check runs before dispatch, so its refusal must not become an unknown network write.
+    beforeRequest?.(write);
     try {
       response = await fetcher(url.toString(), {
         method,
@@ -164,21 +167,31 @@ export function createConnectorHttp(
 export function createRefreshingHttp(
   manifest: ConnectorManifest,
   token: (fresh: boolean) => Promise<string>,
-  fetcher: ConnectorFetch
+  fetcher: ConnectorFetch,
+  beforeRequest?: (write: boolean) => void
 ): ConnectorWriteHttp {
   async function read(call: (http: ConnectorWriteHttp) => Promise<unknown>): Promise<unknown> {
     const current = await token(false);
     try {
-      return await call(createConnectorHttp(manifest, current, fetcher));
+      return await call(createConnectorHttp(manifest, current, fetcher, beforeRequest));
     } catch (error) {
       if (!(error instanceof ConnectorError) || error.kind !== 'needs_reauth') throw error;
-      return call(createConnectorHttp(manifest, await token(true), fetcher));
+      return call(createConnectorHttp(manifest, await token(true), fetcher, beforeRequest));
     }
   }
   return {
     getJson: (path, query) => read(http => http.getJson(path, query)),
     postJson: (path, body) => read(http => http.postJson(path, body)),
-    sendJson: async (method, path, body, query) =>
-      createConnectorHttp(manifest, await token(false), fetcher).sendJson(method, path, body, query),
+    sendJson: async (method, path, body, query) => {
+      let current: string;
+      try {
+        current = await token(false);
+      } catch (error) {
+        // Only token preparation is inside this catch; no business write has been dispatched yet.
+        beforeRequest?.(true);
+        throw error;
+      }
+      return createConnectorHttp(manifest, current, fetcher, beforeRequest).sendJson(method, path, body, query);
+    },
   };
 }

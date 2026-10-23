@@ -4,6 +4,7 @@
  */
 
 const ENCODED_WORD = /=\?([^?\s]+)\?([BbQq])\?([^?\s]*)\?=/gu;
+const ENCODED_RUN = /(?:=\?[^?\s]+\?[BbQq]\?[^?\s]*\?=)+/gu;
 const BETWEEN_WORDS = /(\?=)\s+(=\?)/gu;
 const PRINTABLE = /[\x20-\x7e]/u;
 
@@ -20,10 +21,14 @@ function decodeCharset(bytes: Uint8Array, charset: string): string {
   return decoder(charset).decode(bytes);
 }
 
-/** Bytes with no declared charset: UTF-8 when valid, otherwise GB18030, the usual raw 8-bit header in Chinese mail. */
-export function decodeUnlabelled(bytes: Uint8Array): string {
+/**
+ * Bytes with no declared charset: UTF-8 when valid, otherwise GB18030, the usual raw 8-bit header in Chinese mail.
+ * `cut` bytes stopped at a fetch cap that can end inside a character: streaming drops only that partial tail, so
+ * valid UTF-8 is not read as GB18030. Complete bytes stay strict, since a GB18030 tail can look like partial UTF-8.
+ */
+export function decodeUnlabelled(bytes: Uint8Array, cut = false): string {
   try {
-    return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes, { stream: cut });
   } catch {
     return new TextDecoder('gb18030').decode(bytes);
   }
@@ -44,16 +49,25 @@ function quotedPrintable(text: string, header: boolean): Buffer {
   return Buffer.from(bytes);
 }
 
-/** RFC 2047 encoded words; whitespace between two adjacent words is not part of the text. */
+/**
+ * RFC 2047 encoded words; whitespace between two adjacent words is not part of the text. Some mailers split a
+ * multi-byte character across two words, so adjacent words in one charset are decoded as one byte run.
+ */
 export function decodeHeaderWords(value: string): string {
-  return value.replace(BETWEEN_WORDS, '$1$2').replace(ENCODED_WORD, (_match, charset: string, kind: string, text: string) => {
-    const bytes = kind.toUpperCase() === 'B' ? Buffer.from(text, 'base64') : quotedPrintable(text, true);
-    return decodeCharset(bytes, charset);
+  return value.replace(BETWEEN_WORDS, '$1$2').replace(ENCODED_RUN, run => {
+    const groups: { charset: string; bytes: Buffer[] }[] = [];
+    for (const [, charset, kind, text] of run.matchAll(ENCODED_WORD)) {
+      const bytes = kind.toUpperCase() === 'B' ? Buffer.from(text, 'base64') : quotedPrintable(text, true);
+      const last = groups.at(-1);
+      if (last?.charset.toLowerCase() === charset.toLowerCase()) last.bytes.push(bytes);
+      else groups.push({ charset, bytes: [bytes] });
+    }
+    return groups.map(group => decodeCharset(Buffer.concat(group.bytes), group.charset)).join('');
   });
 }
 
 /** A body part's bytes after its Content-Transfer-Encoding, read in its charset (UTF-8 or GB18030 when unlabelled). */
-export function decodeBody(raw: Buffer, transferEncoding: string, charset: string | undefined): string {
+export function decodeBody(raw: Buffer, transferEncoding: string, charset: string | undefined, cut = false): string {
   const encoding = transferEncoding.toLowerCase();
   const text = raw.toString('latin1');
   const bytes = encoding === 'base64'
@@ -61,7 +75,7 @@ export function decodeBody(raw: Buffer, transferEncoding: string, charset: strin
     : encoding === 'quoted-printable'
       ? quotedPrintable(text, false)
       : raw;
-  return charset ? decodeCharset(bytes, charset) : decodeUnlabelled(bytes);
+  return charset ? decodeCharset(bytes, charset) : decodeUnlabelled(bytes, cut);
 }
 
 const ENTITIES: Readonly<Record<string, string>> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };

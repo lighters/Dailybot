@@ -16,6 +16,7 @@ export const LOGIN_QR_FILE = 'login-qr.png';
 const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 // The IEND chunk (length 0, type, CRC) every complete PNG ends with; a file still being written lacks it.
 const PNG_END = Buffer.from([0, 0, 0, 0, 0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82]);
+const LOGIN_QR_FAILED = '无法读取登录二维码，已停止，请重新扫码';
 const LOGIN_FAILED = '登录没有完成，请重新扫码';
 const LOGIN_TIMED_OUT = `等待扫码超过 ${LOGIN_TIMEOUT_MS / 60_000} 分钟，已停止，请重新开始`;
 
@@ -59,7 +60,7 @@ function completePng(bytes: Buffer): boolean {
 async function readQr(file: string, seen: number | undefined): Promise<{ bytes: Buffer; mtime: number } | undefined> {
   const info = await lstat(file).catch(() => undefined);
   if (!info?.isFile() || info.size > LOGIN_QR_BYTES || info.mtimeMs === seen) return undefined;
-  const handle = await open(file, constants.O_RDONLY | constants.O_NOFOLLOW).catch(() => undefined);
+  const handle = await open(file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK).catch(() => undefined);
   if (!handle) return undefined;
   try {
     const opened = await handle.stat();
@@ -80,7 +81,7 @@ export class LoginSession {
   private qr: Buffer | undefined;
   private qrMtime: number | undefined;
   private qrVersion = 0;
-  private reason: 'cancel' | 'timeout' | undefined;
+  private reason: 'cancel' | 'timeout' | 'qr' | undefined;
   private polling = false;
   private readonly controller = new AbortController();
   private expiresAt: number | undefined;
@@ -149,6 +150,11 @@ export class LoginSession {
         this.qrVersion += 1;
         this.state = 'waiting_for_scan';
       }
+    } catch {
+      if (!this.reason && (this.state === 'starting' || this.state === 'waiting_for_scan')) {
+        this.reason = 'qr';
+        this.controller.abort();
+      }
     } finally {
       this.polling = false;
     }
@@ -157,6 +163,7 @@ export class LoginSession {
   private failure(exitCode: number | null | undefined, error?: unknown): LoginState {
     if (this.reason === 'cancel') return 'cancelled';
     if (this.reason === 'timeout') this.message = LOGIN_TIMED_OUT;
+    else if (this.reason === 'qr') this.message = LOGIN_QR_FAILED;
     else if (error instanceof ConnectorError) this.message = error.message;
     else this.message = exitCode ? `${LOGIN_FAILED}（退出码 ${exitCode}）` : LOGIN_FAILED;
     return 'failed';

@@ -5,6 +5,7 @@ import {
   CLOCK_SKEW_MS,
   ConnectorError,
   markerComment,
+  NO_RECEIPT,
   type ConnectorHttp,
   type ConnectorReceipt,
   type ConnectorWriteTool,
@@ -59,9 +60,8 @@ function hasMarker(value: unknown, marker: string): boolean {
   return plainText(asRecord(block[asString(block.type)]).rich_text).includes(markerComment(marker));
 }
 
-// The write landed but the answer is unreadable: only a read-back can tell what was created.
 function receipt(id: string, url: string): ConnectorReceipt {
-  if (!id || !url) throw new ConnectorError('uncertain', '已发送，但没有收到可用的回执，需要核对');
+  if (!id || !url) throw new ConnectorError('uncertain', NO_RECEIPT);
   return { id, url };
 }
 
