@@ -88,7 +88,11 @@ export interface GroupSend {
   mentions: string[];
   /** Posted by confirming this hand-off card. */
   cardId?: string;
-  admit: () => { revision: number; members: GroupMemberSnapshot[]; transcript: GroupTranscriptEntry[] };
+  /** 继续修改 of a result said in this group (deliverable id); `admit` checks it and freezes its last version. */
+  reworks?: string;
+  admit: () => {
+    revision: number; members: GroupMemberSnapshot[]; transcript: GroupTranscriptEntry[]; reworks?: TaskRecord['groupReworks'];
+  };
 }
 
 const RECALLED_PROPOSAL = '已随撤回取消';
@@ -146,7 +150,10 @@ export class TaskService {
       ...(revisionOf ? { revisionOf } : {}),
       ...(answers ? { answers: answers.userAnswers } : {}),
       ...(quoteMessageId ? { quoteMessageId } : {}),
-      ...(group ? { groupId: group.groupId, mentions: group.mentions, ...(group.cardId ? { cardId: group.cardId } : {}) } : {}),
+      ...(group ? {
+        groupId: group.groupId, mentions: group.mentions, ...(group.cardId ? { cardId: group.cardId } : {}),
+        ...(group.reworks ? { reworks: group.reworks } : {}),
+      } : {}),
     };
     const conversation = group ? groupConversationId(group.groupId) : botId;
     const key = group ? `group-send:${group.groupId}:${requestId}` : `message:${requestId}`;
@@ -327,6 +334,7 @@ export class TaskService {
           groupId: group.groupId, groupRevision: frozenGroup.revision, groupMentions: [...group.mentions],
           groupMembers: frozenGroup.members, groupTranscript: frozenGroup.transcript,
           ...(group.cardId ? { groupCardId: group.cardId } : {}),
+          ...(frozenGroup.reworks ? { groupReworks: frozenGroup.reworks } : {}),
         } : {}),
       };
       this.freezeModel(task);

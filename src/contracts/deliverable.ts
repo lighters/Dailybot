@@ -60,7 +60,7 @@ export interface Deliverable {
   groupId?: string;
 }
 export type DeliverableListing = Deliverable & { botName: string; groupName?: string };
-export const GROUP_RESULT_NOT_REVISABLE = '群聊里的成果暂不能继续修改，可以复制到单聊里再改';
+export const GROUP_RESULT_NOT_REVISABLE = '群聊里的成果请在那个群里继续修改';
 export const DELIVERABLE_LIST_LIMIT = 50;
 export const DELIVERABLE_SELECTIONS = ['saved', 'candidate'] as const;
 export type DeliverableSelection = typeof DELIVERABLE_SELECTIONS[number];

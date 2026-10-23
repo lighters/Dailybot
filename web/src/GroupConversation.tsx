@@ -6,7 +6,7 @@ import type { Deliverable } from '../../src/contracts/deliverable';
 import { api, ApiError } from './api';
 import { AttachmentChips } from './AttachmentChips';
 import {
-  editGroupDraft, groupMessage, groupSendAttempt, neverAdmitted, pickGroupMember, restoreGroupDraft, type GroupDraft,
+  editGroupDraft, groupMessage, groupSendAttempt, neverAdmitted, pickGroupMember, restoreGroupDraft, reworkDraft, type GroupDraft,
 } from './group-composer';
 import { Avatar } from './ChatMessages';
 import { dayKey, dayLabel, isNearBottom } from './chat-timeline';
@@ -160,13 +160,14 @@ function savable(record: TaskRecord, parent?: TaskRecord): boolean {
   return record.status === 'succeeded' && Boolean(said) && !status && !record.messageRecalledAt && !parent?.messageRecalledAt;
 }
 
-type ResultSaveProps = { saved: boolean; busy: boolean; onSave: (saved: boolean) => void };
+type ResultSaveProps = { saved: boolean; busy: boolean; onSave: (saved: boolean) => void; onRevise?: () => void };
 
 /** 保存为成果 under a reply, the same control as under a chat reply; a saved one can be taken out again. */
-function ResultSave({ saved, busy, onSave }: ResultSaveProps) {
+function ResultSave({ saved, busy, onSave, onRevise }: ResultSaveProps) {
   return (
     <div className="result-save-action">
       {saved && <span>已保存为成果</span>}
+      {saved && onRevise && <button type="button" disabled={busy} onClick={onRevise}>继续修改</button>}
       <button type="button" disabled={busy} onClick={() => onSave(!saved)}>
         {busy ? '正在保存…' : saved ? '不算成果' : '保存为成果'}
       </button>
@@ -256,6 +257,15 @@ export function GroupConversation(props: GroupConversationProps) {
     setComposer(next);
     try { localStorage.setItem(draftKey, JSON.stringify(next)); }
     catch { onError('草稿未能保存到本地，请保留当前页面并检查本地存储。'); }
+  }
+  // 继续修改 a saved result: the draft @-names its author and the request carries the result.
+  function rework(record: TaskRecord) {
+    const result = view.deliverables.find(d => d.taskId === record.taskId);
+    const author = everyone.find(bot => bot.botId === record.botId);
+    if (!result || !author) return;
+    saveDraft(reworkDraft(composer, author, { id: result.id, title: result.title, version: result.version }));
+    caretAt.current = undefined;
+    input.current?.focus();
   }
   function setReplyTo(message?: GroupDraft['quote']) {
     saveDraft({ ...composer, quote: message });
@@ -509,6 +519,8 @@ export function GroupConversation(props: GroupConversationProps) {
                       saved={view.deliverables.find(d => d.taskId === record.taskId)?.excluded === false}
                       busy={savingResult === record.taskId}
                       onSave={saved => void saveResult(record.taskId, saved)}
+                      // The host is never @-named, so only a member's result can be reworked this way.
+                      onRevise={open && !isHost && members.some(bot => bot.botId === record.botId) ? () => rework(record) : undefined}
                     />
                   )}
                   {isHost && record && view.proposals.filter(p => p.taskId === record.taskId).map(p => (
@@ -537,6 +549,12 @@ export function GroupConversation(props: GroupConversationProps) {
               <p className="composer-hint group-busy" role="status">
                 还在回复：{answering.join('、') || host.name} ·{' '}
                 <button type="button" disabled={cancelling === current.taskId} onClick={() => void stop(current.taskId)}>停止这条消息</button>
+              </p>
+            )}
+            {composer.revision && (
+              <p className="revision-chip" role="status">
+                继续修改成果《{composer.revision.title}》第 {composer.revision.version} 版：存下回复就是第 {composer.revision.version + 1} 版
+                <button type="button" onClick={() => saveDraft({ ...composer, revision: undefined })}>取消</button>
               </p>
             )}
             {replyTo && (

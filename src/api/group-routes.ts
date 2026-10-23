@@ -78,18 +78,21 @@ export function registerGroupRoutes(
   }));
   server.post<{
     Params: { id: string };
-    Body: { content: string; requestId: string; mentions?: string[]; quoteMessageId?: string; attachmentIds?: string[] };
+    Body: {
+      content: string; requestId: string; mentions?: string[]; quoteMessageId?: string; attachmentIds?: string[]; revisionOf?: string;
+    };
   }>('/api/groups/:id/messages', { schema: { body: {
     type: 'object', additionalProperties: false, required: ['content', 'requestId'], properties: {
       content: { type: 'string', minLength: 1, maxLength: GROUP_MESSAGE_MAX }, requestId: ID, mentions: MENTIONS, quoteMessageId: ID,
-      attachmentIds: { type: 'array', maxItems: LIBRARY_CONTEXT_NOTES, items: ID },
+      attachmentIds: { type: 'array', maxItems: LIBRARY_CONTEXT_NOTES, items: ID }, revisionOf: ID,
     },
   } } }, async (request, reply) => {
-    const { content, requestId, mentions, quoteMessageId, attachmentIds } = request.body;
+    const { content, requestId, mentions, quoteMessageId, attachmentIds, revisionOf } = request.body;
     const task = app.groups.send(request.params.id, {
       content, mentions, clientRequestId: requestId,
       ...(quoteMessageId ? { quoteMessageId } : {}),
       ...(attachmentIds?.length ? { attachmentIds } : {}),
+      ...(revisionOf ? { revisionOf } : {}),
     });
     return reply.code(202).send(present.task(task));
   });

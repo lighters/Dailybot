@@ -6,6 +6,7 @@ import {
   type GroupChat, type GroupListing, type GroupMemberSnapshot, type GroupTranscriptEntry,
 } from '../contracts/group-chat.js';
 import type { ProductStore } from '../storage/product-store.js';
+import type { Deliverable } from '../contracts/deliverable.js';
 import type { BotService } from '../bots/service.js';
 import type { TaskService } from './service.js';
 
@@ -24,6 +25,8 @@ export interface GroupSendInput {
   quoteMessageId?: string;
   /** Files given in this group for this message (see LibraryService.attach). */
   attachmentIds?: string[];
+  /** 继续修改: a result said in this group; its author must be @-mentioned. */
+  revisionOf?: string;
   /** The hand-off card whose confirmation posts this message. */
   cardId?: string;
 }
@@ -178,6 +181,7 @@ export class GroupChatService {
         groupId,
         mentions,
         ...(input.cardId ? { cardId: input.cardId } : {}),
+        ...(input.revisionOf !== undefined ? { reworks: text(input.revisionOf, '成果引用', 160) } : {}),
         admit: () => {
           const current = this.active(groupId);
           if (this.inProgress(groupId)) throw new AppError(GROUP_BUSY, 409);
@@ -187,10 +191,29 @@ export class GroupChatService {
             const bot = this.bots.get(id);
             return { botId: bot.botId, name: bot.name, purpose: bot.purpose, profileVersion: bot.profileVersion };
           });
-          return { revision: current.revision, members, transcript: this.transcript(groupId) };
+          // Checked here, inside the admission, so a replay of an admitted message never re-checks a later state.
+          const reworks = input.revisionOf === undefined ? undefined : this.reworked(current, input.revisionOf, mentions);
+          return { revision: current.revision, members, transcript: this.transcript(groupId), ...(reworks ? { reworks } : {}) };
         },
       },
     });
+  }
+
+  /** 继续修改 in a group: only a saved result said in this group, and only by @-naming the member who made it. */
+  private reworked(group: GroupChat, deliverableId: string, mentions: readonly string[]): NonNullable<TaskRecord['groupReworks']> {
+    const result = this.store.get<Deliverable>('deliverable', deliverableId);
+    if (!result || result.groupId !== group.groupId) throw new AppError('成果不存在或不是在这个群里说的', 404);
+    const source = this.store.get<TaskRecord>('task', result.taskId);
+    if (!source || source.messageRecalledAt) throw new AppError('这条成果的消息已撤回，不能继续修改', 409);
+    if (result.excluded !== false) throw new AppError('先把这条回复保存为成果，再继续修改', 409);
+    if (result.botId === group.hostBotId) throw new AppError('主持的回答不能这样继续修改，直接在群里说要怎么改即可', 409);
+    if (!mentions.includes(result.botId)) {
+      throw new AppError(`继续修改要 @ 这份成果的作者：${source.botSnapshot.name}`, 409);
+    }
+    return {
+      deliverableId: result.id, botId: result.botId,
+      source: { taskId: source.taskId, prompt: source.prompt, response: source.response ?? '', createdAt: source.createdAt },
+    };
   }
 
   /** The newest messages before this one, as every member of the message reads them. */

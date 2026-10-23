@@ -1124,7 +1124,7 @@ details.task-steps-timeline[open]>.task-steps-summary{margin-bottom:4px}
   font-size:12px;
   color:var(--text);
 }
-.revision-chip button{margin-left:auto;font-size:var(--font-caption);color:var(--warn-text)}
+.revision-chip button{margin-left:auto;flex-shrink:0;white-space:nowrap;font-size:var(--font-caption);color:var(--warn-text)}
 .results-search{display:block;width:100%;margin:8px 0 14px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;font-size:12px}
 .result-entry{display:flex;flex-direction:column;gap:2px;width:100%;padding:12px 0;border-bottom:1px solid var(--line);text-align:left}
 .result-entry strong{font-size:13px;font-weight:600;color:var(--text);overflow-wrap:anywhere}
