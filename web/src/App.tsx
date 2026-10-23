@@ -5,7 +5,8 @@ import type {
 } from '../../src/contracts/domain';
 import type { TaskStep } from '../../src/contracts/events.js';
 import { api, ApiError, readFreeModelOffer } from './api';
-import { draftAlreadySent, pendingFresh, readPendingSend, type ChatRequest } from './chat-send';
+import { draftAlreadySent, readPendingSend, type ChatRequest } from './chat-send';
+import { pendingFresh } from './pending-send';
 import { BotCreate } from './BotCreate';
 import { BotProfile } from './BotProfile';
 import type { RailAction } from './bot-list';
@@ -694,7 +695,7 @@ export function App() {
     // A stored send whose answer was lost is settled first by asking whether it got in, never by sending it again:
     // sending would admit a message the user may have given up on. Its files were used up if it got in, so it cannot
     // be rebuilt from today's chips either.
-    const fresh = pendingFresh(saved, Date.now());
+    const fresh = pendingFresh(saved?.savedAt, Date.now());
     const draft: Omit<ChatRequest, 'requestId'> = {
       content, ...(selectedNoteIds ? { noteIds: selectedNoteIds } : {}), ...(attachmentIds.length ? { attachmentIds } : {}),
       ...(revision ? { revisionOf: revision.id } : {}), ...(quote ? { quoteMessageId: quote.id } : {}),

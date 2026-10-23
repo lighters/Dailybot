@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest';
-import { PENDING_SEND_MAX_AGE_MS, draftAlreadySent, pendingFresh, readPendingSend } from '../web/src/chat-send';
+import { draftAlreadySent, readPendingSend } from '../web/src/chat-send';
+import { PENDING_SEND_MAX_AGE_MS, pendingFresh } from '../web/src/pending-send';
 
 test('本机保存的待发送记录带着完整请求；旧格式和坏记录都不当成可重放的请求', () => {
   const body = {
@@ -29,9 +30,7 @@ test('换了附件、加了资料、引用或修改对象，草稿不算已发�
 });
 
 test('待发送记录只在保存后 24 小时内用来查询或沿用', () => {
-  const saved = { fingerprint: 'x', id: 'r-1', savedAt: 1_000 };
-  expect(pendingFresh(saved, 1_000 + PENDING_SEND_MAX_AGE_MS - 1)).toBe(true);
-  expect(pendingFresh(saved, 1_000 + PENDING_SEND_MAX_AGE_MS)).toBe(false);
-  expect(pendingFresh({ fingerprint: 'x', id: 'r-1' }, 1_000)).toBe(false);
+  expect(pendingFresh(1_000, 1_000 + PENDING_SEND_MAX_AGE_MS - 1)).toBe(true);
+  expect(pendingFresh(1_000, 1_000 + PENDING_SEND_MAX_AGE_MS)).toBe(false);
   expect(pendingFresh(undefined, 1_000)).toBe(false);
 });
