@@ -82,6 +82,11 @@ export interface SendOptions {
    * message may have changed since.
    */
   rerunOf?: TaskRecord;
+  /**
+   * A confirmed hand-off card sent to another assistant's own chat: the files the user gave with the message that made
+   * the card go with it (frozen as they were), the host's own notes do not.
+   */
+  filesOf?: TaskRecord;
   /** 重新发送 of a message that did not finish: the same request again, with that message's own inputs. */
   resendOf?: string;
   /** 回复: the message this one is said to; its text is frozen into the task as `quote`. */
@@ -237,14 +242,18 @@ export class TaskService {
         return record;
       });
       if (frozen && attachments.length > 0) throw new AppError('按成果重做的计划不能附带本次文件');
-      const carried = noteIds ? searchable : selectContextNotes(allLibrary, undefined, LIBRARY_CONTEXT_NOTES - attachments.length);
-      if (carried.length + attachments.length > LIBRARY_CONTEXT_NOTES) throw new AppError(LIBRARY_SELECTION_MESSAGE);
+      const given = (options.filesOf?.libraryContext ?? []).filter(note => note.attachment);
+      const givenIds = new Set(given.map(note => note.id));
+      const givenSnapshot = (options.filesOf?.librarySnapshot ?? []).filter(note => givenIds.has(note.noteId));
+      const room = LIBRARY_CONTEXT_NOTES - attachments.length - given.length;
+      const carried = noteIds ? searchable : selectContextNotes(allLibrary, undefined, room);
+      if (carried.length + attachments.length + given.length > LIBRARY_CONTEXT_NOTES) throw new AppError(LIBRARY_SELECTION_MESSAGE);
       for (const attachment of attachments) this.store.remove('bot-attachment', attachment.id);
       const snapshotEntry = (n: { id: string; revision?: number; title: string; content: string }) => ({
         noteId: n.id, revision: n.revision ?? 1, title: n.title, length: n.content.length,
         contentHash: contentHash(n.content),
       });
-      if (!frozen) librarySnapshot.push(...attachments.map(snapshotEntry));
+      if (!frozen) librarySnapshot.push(...attachments.map(snapshotEntry), ...structuredClone(givenSnapshot));
       const contextEntry = (n: { id: string; title: string; content: string; revision?: number; fileName?: string }) => ({
         id: n.id,
         title: n.title,
@@ -256,6 +265,7 @@ export class TaskService {
       const libraryContext = frozen ? structuredClone(frozen.libraryContext ?? []) : [
         ...carried.map(contextEntry),
         ...attachments.map(a => ({ ...contextEntry(a), attachment: true })),
+        ...structuredClone(given),
       ];
       // 继续修改 hands the previous version over like a bound plan does, but keeps the chat history: the user is
       // still in that conversation and may refer to it.
