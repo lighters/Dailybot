@@ -26,3 +26,20 @@ export function readPendingSend(raw: string | null): PendingSend | undefined {
     ...(typeof value.savedAt === 'number' ? { savedAt: value.savedAt } : {}),
   };
 }
+
+export const pendingFresh = (saved: PendingSend | undefined, now: number) =>
+  saved?.savedAt !== undefined && now - saved.savedAt < PENDING_SEND_MAX_AGE_MS;
+
+const within = (part: string[] | undefined, whole: string[] | undefined) => (part ?? []).every(id => whole?.includes(id));
+
+/**
+ * Whether a draft is the stored send that got in. After a reload its used-up files and its material choice are gone,
+ * so a draft with less than the stored send is the same message; anything it adds or changes was never sent.
+ */
+export function draftAlreadySent(sent: ChatRequest, draft: Omit<ChatRequest, 'requestId'>) {
+  return draft.content === sent.content
+    && within(draft.attachmentIds, sent.attachmentIds)
+    && (draft.noteIds === undefined || (within(draft.noteIds, sent.noteIds) && within(sent.noteIds, draft.noteIds)))
+    && (draft.quoteMessageId === undefined || draft.quoteMessageId === sent.quoteMessageId)
+    && (draft.revisionOf === undefined || draft.revisionOf === sent.revisionOf);
+}
