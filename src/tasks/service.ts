@@ -136,7 +136,12 @@ export class TaskService {
 
   send(botId: string, prompt: string, requestId: string, options: SendOptions = {}) {
     const resent = options.resendOf === undefined ? undefined : this.resendable(botId, options);
-    const { guard, routineExecution, onAdmitted, answers, quoteMessageId, group, mailSnapshot } = options;
+    const { guard, routineExecution, onAdmitted, quoteMessageId, group, mailSnapshot } = options;
+    // A resent answer is still that answer: the same data, shown as the same 回答《…》 line, so the card is not asked again.
+    const answers = options.answers ?? (resent?.userAnswers ? {
+      userAnswers: resent.userAnswers,
+      display: this.chat(botId).find(m => m.taskId === resent.taskId && m.role === 'user')?.content ?? resent.prompt,
+    } : undefined);
     const revisionOf = options.revisionOf ?? resent?.revisionOf;
     const rerunOf = options.rerunOf ?? resent;
     const origin = group ? 'group' : options.origin ?? 'chat';
