@@ -150,3 +150,20 @@ test('主持提议“交给某某”，确认后发出的群消息仍带着原�
   expect(member.botId).toBe(research.botId);
   expect(attached(member)).toEqual([CHECK]);
 });
+
+test('原消息撤回后，它的“交给某某？”卡片不能再确认，也不会带着它的文件发出', async () => {
+  const { group } = await open();
+  const file = await upload(`/api/groups/${group.groupId}/attachments`, { requestId: 'a', fileName: '周报.txt', content: CHECK });
+  const named = await server.inject({
+    method: 'POST', url: `/api/groups/${group.groupId}/messages`,
+    payload: { content: '让研究助手检查附件里的风险', requestId: 'm-1', attachmentIds: [file.json().id] },
+  });
+  await app.waitForTask(named.json().taskId, 15_000);
+  const host = app.bots.list().find(bot => bot.isMain)!;
+  const [card] = app.proposals.listForBot(host.botId).filter(p => p.taskId === named.json().taskId);
+  const said = app.groups.messages(group.groupId, 20).find(m => m.taskId === named.json().taskId && m.role === 'user')!;
+  await server.inject({ method: 'POST', url: `/api/groups/${group.groupId}/messages/${said.id}/recall` });
+  const before = app.groups.runs(group.groupId).length;
+  expect(() => app.proposals.confirm(card.proposalId, 'confirm-1')).toThrow();
+  expect(app.groups.runs(group.groupId).length).toBe(before);
+});
