@@ -6,8 +6,12 @@
 
 **修复**：`GET /api/groups/:id/chat` 带上这一页消息与成员任务的命令；群对话在那条消息下方显示与单聊相同的确认卡（`CommandCard`），处理后重读群对话。只能在这台 Mac 上确认，与单聊相同。
 
-**验证**：`tests/group-chat-http.test.ts` 新增一项（先失败）；`scripts/e2e/e2e-group-command.mjs`（往隔离宿主的 `command_runs` 写一行等确认的成员命令）在 1280 / 375 下看到“会议助手 想在你的电脑上运行命令 … 允许一次 / 始终允许 / 拒绝”；`e2e-ia` 通过；`pnpm check` 通过。截图：[1280](../../outputs/group-command-20261024/group-command-1280.png)、[375](../../outputs/group-command-20261024/group-command-375.png)。
+**刷新**：成员的命令事件记在主持名下（`command.updated`），群开着时原来不会因此重读群对话；现在群开着时 `command.updated` 也触发重读（独立审阅发现：否则卡片要等下一个无关事件才出现，可能已过期）。
+
+**验证**：`tests/group-chat-http.test.ts` 新增一项（先失败）；`scripts/e2e/e2e-group-command.mjs`：1280 先打开群，再像宿主一样写入等确认的命令和它的 `command.updated` 事件，卡片随即出现（去掉这次修复重跑时卡片不出现，脚本失败）；1920 / 375 打开后看到卡片、无横向滚动；`e2e-ia` 通过；`pnpm check` 通过。截图：[1280](../../outputs/group-command-20261024/group-command-1280.png)、[1920](../../outputs/group-command-20261024/group-command-1920.png)、[375](../../outputs/group-command-20261024/group-command-375.png)。
 
 **看图三问**：没有第二个处理入口（卡片只在群里出现一次）；按钮名与动作一致（同单聊）；同一个卡片组件，没有第二种样式。
+
+**审阅**：独立只读审阅指出的刷新与截图问题已处理；撤回的消息下方仍显示已取消的命令卡（与进度行一致）。
 
 **限制**：命令卡由脚本直接写入（Faux 不会调用 `run_command`），没有真的执行命令。

@@ -26,18 +26,24 @@ for (let i = 0; i < 60; i += 1) {
   await new Promise(resolve => setTimeout(resolve, 250));
 }
 const member = (await get(`/api/groups/${group.groupId}/chat`)).delegatedTasks[0];
-const now = new Date().toISOString();
-const db = new DatabaseSync(join(dataDir, 'product.sqlite'));
-db.prepare(`INSERT INTO command_runs(id, task_id, run_id, bot_id, origin, command, cwd, reason, flagged, status, decided_by,
-  expires_at, output, output_truncated, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
-  .run('e2e-gcmd', member.taskId, member.taskId, seed.meeting, 'delegation', 'df -h', '/', '看磁盘剩余空间', null,
-    'pending_approval', null, null, '', 0, now, now);
-db.close();
+const host = (await get('/api/bots')).bots.find(bot => bot.isMain);
+// Written the way the host writes it: the run row, then its command.updated event under the host's id.
+function requestApproval() {
+  const now = new Date().toISOString();
+  const db = new DatabaseSync(join(dataDir, 'product.sqlite'));
+  db.prepare(`INSERT INTO command_runs(id, task_id, run_id, bot_id, origin, command, cwd, reason, flagged, status, decided_by,
+    expires_at, output, output_truncated, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+    .run('e2e-gcmd', member.taskId, member.taskId, seed.meeting, 'delegation', 'df -h', '/', '看磁盘剩余空间', null,
+      'pending_approval', null, null, '', 0, now, now);
+  db.prepare('INSERT INTO events(key, type, bot_id, task_id, data, created_at) VALUES(?,?,?,?,?,?)')
+    .run(null, 'command.updated', host.botId, member.taskId, JSON.stringify({ id: 'e2e-gcmd', status: 'pending_approval' }), now);
+  db.close();
+}
 
 const browser = await chromium.launch({ executablePath: process.env.DAILYBOT_E2E_CHROME });
 const results = { widths: {} };
 const failures = [];
-for (const [width, height] of [[1280, 800], [375, 812]]) {
+async function open(width, height) {
   const ctx = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1 });
   const page = await ctx.newPage();
   page.on('pageerror', error => failures.push(`${width}: ${error.message}`));
@@ -46,11 +52,26 @@ for (const [width, height] of [[1280, 800], [375, 812]]) {
   if (await page.locator('.mobile-menu').isVisible()) await page.click('.mobile-menu');
   await page.click('.group-item[aria-label^="打开群聊 命令验收组"]');
   await page.waitForSelector('.sidebar.open', { state: 'detached' });
-  const card = page.locator('.command-card', { hasText: 'df -h' });
-  const shown = await card.waitFor({ timeout: 10_000 }).then(() => true, () => false);
-  results.widths[width] = { shown, text: shown ? (await card.textContent()).replace(/\s+/gu, ' ').slice(0, 120) : '' };
-  if (!shown) failures.push(`${width}: 群里看不到等确认的命令卡`);
-  await card.scrollIntoViewIfNeeded().catch(() => {});
+  await page.waitForTimeout(400);
+  return { ctx, page };
+}
+// Live: the group is already open when the member asks; the card must appear without reopening anything.
+const live = await open(1280, 800);
+requestApproval();
+const card = live.page.locator('.command-card', { hasText: 'df -h' });
+results.live = await card.waitFor({ timeout: 10_000 }).then(() => true, () => false);
+if (!results.live) failures.push('1280: 群已打开时，成员请求确认的命令卡没有出现');
+await live.page.screenshot({ path: `${out}/group-command-1280.png` });
+await live.ctx.close();
+for (const [width, height] of [[1920, 1080], [375, 812]]) {
+  const { ctx, page } = await open(width, height);
+  const shown = page.locator('.command-card', { hasText: 'df -h' });
+  const ok = await shown.waitFor({ timeout: 10_000 }).then(() => true, () => false);
+  if (ok) await shown.scrollIntoViewIfNeeded();
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
+  results.widths[width] = { shown: ok, overflow };
+  if (!ok) failures.push(`${width}: 看不到命令卡`);
+  if (overflow) failures.push(`${width}: 横向滚动`);
   await page.screenshot({ path: `${out}/group-command-${width}.png` });
   await ctx.close();
 }
