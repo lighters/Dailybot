@@ -130,3 +130,28 @@ test('群里的附件芯片只有“移除”，不提供“保存为资料”',
   expect(html).toContain('移除');
   expect(html).not.toContain('保存为资料');
 });
+
+test('群消息只带这条消息的附件，不带主持自己资料库里的资料', async () => {
+  const { host, meeting, group } = await open();
+  app.library.import(host.botId, { requestId: 'n', fileName: '主持的私人笔记.md', content: '只属于主持的内容' });
+  const plain = await server.inject({
+    method: 'POST', url: `/api/groups/${group.groupId}/messages`,
+    payload: { content: '整理一下', requestId: 'm-1', mentions: [meeting.botId] },
+  });
+  await app.waitForTask(plain.json().taskId, 15_000);
+  const first = app.tasks.get(plain.json().taskId);
+  expect(first.libraryContext ?? []).toEqual([]);
+  expect(first.librarySnapshot ?? []).toEqual([]);
+  expect(app.tasks.children(first.taskId)[0]?.libraryContext ?? []).toEqual([]);
+
+  const file = await upload(`/api/groups/${group.groupId}/attachments`, { requestId: 'a', fileName: '周报.txt', content: CHECK });
+  const withFile = await server.inject({
+    method: 'POST', url: `/api/groups/${group.groupId}/messages`,
+    payload: { content: '按附件整理', requestId: 'm-2', mentions: [meeting.botId], attachmentIds: [file.json().id] },
+  });
+  await app.waitForTask(withFile.json().taskId, 15_000);
+  const second = app.tasks.get(withFile.json().taskId);
+  expect((second.libraryContext ?? []).map(note => note.title)).toEqual(['周报.txt']);
+  expect((second.librarySnapshot ?? []).map(note => note.title)).toEqual(['周报.txt']);
+  expect((app.tasks.children(second.taskId)[0]?.libraryContext ?? []).map(note => note.title)).toEqual(['周报.txt']);
+});
