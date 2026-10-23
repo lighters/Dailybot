@@ -8,9 +8,9 @@
 
 对照 [Grok Bot 官方介绍](https://x.ai/bot)（2026-10-15读取），关注按需 Bot、协作、应用访问、定时工作、记忆、共享电脑、工作流学习及跨端体验。它们是产品参考，不是 Dailybot 已实现的声明。用户提供的右侧 Details / Library / Computer 截图是界面参考，视觉规则见 [Design.md](Design.md)。
 
-## #23 群聊可靠性修复（2026-10-23，待合入）
+## #23 群聊可靠性修复（2026-10-23，主线集成）
 
-修复分支 `codex/issue23-group-reliability` 基于 `feat/group-chat`；不代表群聊已合入主线或正式发布。
+PR #24 已合入 `feat/group-chat`，用户于 2026-10-23 明确要求将群聊分支合入 main；本轮完成集成验收，正式客户端发布另记。
 点名草稿恢复、未知发送幂等核对、前缀/同名成员编辑、部分失败呈现，见[专项验收](docs/operations/issue23-group-reliability-acceptance.md)。
 群附件、成果卡与其他设计 gap 留在 #23 后续范围。
 
@@ -25,7 +25,7 @@
 | 到点执行与恢复 | 已验证 | 运行中的单宿主自动调度、错过周期合并补跑、结果回传与稳定身份；[执行验收](docs/operations/routine-execution-acceptance.md)。从成果创建的计划绑定该成果与冻结/最新资料，执行不读之后的聊天；[来源绑定验收](docs/operations/issue6-routine-source-acceptance.md)（Faux）。不具备关闭宿主后持续运行能力。 |
 | Library 与成果 | 已验证 | UTF-8 文本导入、PDF/DOCX 文档导入（提取文字、保留原文件、可见截断）、版本编辑、冻结快照、原文与回复 Markdown 下载、跨助手成果面板与成果版本链（继续修改）；[最近验收](docs/operations/grokbot-iteration-acceptance.md)。任务只注入最近 6 条、每条 2000 字；没有检索、按页引用、扫描件 OCR、本次附件选择或完整来源核验流程；[文档导入验收](docs/operations/issue5-documents-acceptance.md)（Faux）。 |
 | 主助手协调专业 Bot | 已验证，范围有限 | 明确交办已有 Bot，独立子目标、共享预算/取消、结果汇总；真实 GPT-6.1 Sol 已验证（单个）。一句话最多 3 个、依次执行（R3-02 B1）已离线验证，真实模型两助手协作待做；群聊见下一行。 |
-| 助手群聊（方向 A · 主助手主持） | 计划（`feat/group-chat` 分支已实现，Faux 验证；方向等四项未确认，待用户选择） | 建群（1–3 位专业助手，主助手主持）、在群里 @ 成员按顺序各自回复、没有 @ 时主助手回答并可提议、一次一条、停止一位或整条、撤回、群聊详情；复用交办准入、冻结、`RequestBudget` 与取消，迁移 12 加 `records.group_id`；K1–K5 强杀演练、e2e-ia / e2e-sweep 通过；[调研](docs/research/2026-10-22-group-chat.md)、[设计](docs/design/2026-10-22-group-chat-design.md)、[验收](docs/operations/2026-10-22-group-chat-acceptance.md)。真实模型、附件与提问卡未接入群。 |
+| 助手群聊（方向 A · 主助手主持） | 已实现并经隔离验收；用户已授权现有方向合入（2026-10-23） | 建群（1–3 位专业助手，主助手主持）、在群里 @ 成员按顺序各自回复、没有 @ 时主助手回答并可提议、一次一条、停止一位或整条、撤回、群聊详情；复用交办准入、冻结、`RequestBudget` 与取消，迁移 12 加 `records.group_id`；K1–K5 强杀演练、e2e-ia / e2e-sweep 通过；[调研](docs/research/2026-10-22-group-chat.md)、[设计](docs/design/2026-10-22-group-chat-design.md)、[验收](docs/operations/2026-10-22-group-chat-acceptance.md)。真实 MiniMax 两成员正常/低预算场景已验证，见 #23 专项验收；附件与提问卡未接入群，实体客户端待发布后复验。 |
 | 联网研究与只读工具 | 已验证（Faux / 本地宿主），真实搜索待验收 | 每 Bot web 开关、SSRF 防御 web_fetch、web_search；[M1 验收](docs/operations/m1-foundation-acceptance.md)。可在设置里连接 Tavily、Brave 或 DeepSeek（用户自己的密钥；2026-10-22 起 DeepSeek 还为直接读不了的网页兜底读取，带参数的链接不发出，离线验证，[调研](docs/research/2026-10-22-deepseek-search-fetch.md)）；[联网搜索验收](docs/operations/web-search-acceptance.md)。2026-10-21 起不填密钥也能搜索：依次用已连接的 MiniMax / 智谱模型账号和 Exa 公共搜索，网页读取默认开启，开启后不再强制强力档；[联网研究验收](docs/operations/web-research-acceptance.md)（离线已验证，真实模型与真实搜索待验收）。 |
 | 天气查询 | 已验证（真实模型） | 所有能用工具的任务都有只读 `weather_forecast`（Open-Meteo，无需 Key，不受 web 开关影响），回答附来源；MiniMax 真实验收通过，追问城市只有离线证据；[天气验收](docs/operations/weather-tool-acceptance.md)。可配置搜索服务与命令执行另行设计。 |
 | 本机命令执行 | 已实现，待真实验收 | `run_command` 在宿主所在的 Mac 上运行 shell 命令；设置为始终允许 / 每次询问（默认）/ 关闭，确认卡只能在这台 Mac 上处理，高风险命令总要确认；每条命令写入 `command_runs` 审计表，强杀后标为“结果未知”且不重跑；Faux、SIGKILL 演练与浏览器渲染证据，真实模型未验证；[本机执行验收](docs/operations/local-computer-acceptance.md)。 |
@@ -41,7 +41,7 @@
 | 登录并操作应用 | 部分验证：GitHub / Gitee 连接器；飞书、企业微信（wecom-cli）、Notion、邮箱（IMAP）离线验证 | 内置连接器插件框架（[合同 v2](docs/design/2026-10-22-connector-contract-v2.md)：个人令牌、应用凭据换短期令牌、本机程序与 IMAP 传输）：密钥只在本机填写、与模型授权分开保存，按助手授权仓库、群、页面或邮箱文件夹；新建与发送必须经确认卡并按外部动作协议发送（意图先存、读回核对、结果不确定不重发）。GitHub 真实模型读写已验收；Gitee、飞书（读群与文档、确认后发群消息）、企业微信（读文档 / 表格 / 邮件，读会议、日程、按姓名查通讯录，确认后发消息；第三方大渊按群名读群摘要）、Notion（读页面与数据库、确认后新建或追加）、邮箱（只读）只有模拟服务上的证据，真实账号验收等用户填写凭据；见[连接器验收](docs/operations/connector-plugins-acceptance.md)与各插件验收记录。企业微信可在设置页扫码登录（离线验证，R2-18）；按链接授权等见 backlog R2-18；企业微信会议、日程、通讯录只读（账号类资源按三项分别授权，离线验证）。其他日历未接入。 |
 | 向用户提问 | 已验证（Faux / 浏览器） | 助手缺信息时发提问卡（选择题 / 填空），回答后按原请求继续，回答只作数据、不授权；一轮要么执行要么提问；停止/撤回即失效，强杀后不重复出卡；[提问卡验收](docs/operations/question-card-acceptance.md)。真实模型待验收。 |
 | 记忆与工作流学习 | 部分已验证（Faux） | 单个助手的可控记忆：用户说“记住……”出现提议卡，确认后保存；详情可查看/修改/删除，任务提交时冻结版本；[记忆验收](docs/operations/g10-memory-acceptance.md)。真实模型聊天可用 `propose_memory` 提议记忆（用户确认后保存），天气据此不再反复问城市；[提议记忆验收](docs/operations/propose-memory-acceptance.md)（离线已验证，真实模型待验收）。缺共享记忆类、真实模型验证与受控工作流版本。 |
-| 新邮件触发计划（R2-19） | 离线已验证（Faux、模拟 IMAP、浏览器渲染） | 计划表单“新邮件到达时”：已授权的邮箱文件夹 + 收件人（含 `+标签`）/ 发件人 / 主题条件；宿主唯一的计划 tick 每 5 分钟只读检查一次（EXAMINE、BODY.PEEK，不标已读），游标 UIDVALIDITY/UIDNEXT，文件夹重建只记录不补跑；同一封邮件只运行一次（事件 id 与运行同一事务提交，含两处 SIGKILL 演练）；一次检查到的多封合并成一次运行，最多附 10 封、其余计数可见；邮件只作资料快照，邮件触发的运行只有不出站的读工具（没有命令、读网页、搜索），注入的“转发 / 创建计划 / 执行命令 / 把资料发到外部地址”不触发任何写入或外发；撤权或密码失效即暂停并写明原因；“试一下”只匹配不运行；聊天里一句话（“发到我邮箱 +minutes 的邮件一到，就整理成纪要”）经确认卡创建或改成邮件计划，提议与确认时各查一次文件夹授权（Faux）。[验收](docs/operations/2026-10-23-mail-trigger-acceptance.md)。真实邮箱未验证（等用户填好凭据）；To/Cc 之外的投递头（如密送）不参与 `+标签` 匹配。 |
+| 新邮件触发计划（R2-19） | 离线已验证（Faux、模拟 IMAP、浏览器渲染） | 计划表单“新邮件到达时”：已授权的邮箱文件夹 + 收件人（含 `+标签`）/ 发件人 / 主题条件；宿主唯一的计划 tick 每 5 分钟只读检查一次（EXAMINE、BODY.PEEK，不标已读），游标 UIDVALIDITY/UIDNEXT，文件夹重建只记录不补跑；同一封邮件只运行一次（事件 id 与运行同一事务提交，含两处 SIGKILL 演练）；一次检查到的多封合并成一次运行，最多附 10 封、其余计数可见；邮件只作资料快照，邮件触发的运行只有不出站的读工具（没有命令、读网页、搜索），注入的“转发 / 创建计划 / 执行命令 / 把资料发到外部地址”不触发任何写入或外发；撤权或密码失效即暂停并写明原因；“试一下”只匹配不运行；聊天里一句话（“发到我邮箱 +minutes 的邮件一到，就整理成纪要”）经确认卡创建或改成邮件计划，提议与确认时各查一次文件夹授权（Faux）。[验收](docs/operations/2026-10-23-mail-trigger-acceptance.md)。收件人条件也查 `Delivered-To` / `X-Original-To`，密送、转发和邮件列表的邮件也能触发。真实邮箱未验证（等用户填好凭据）。 |
 | 持续运行与通知 | 部分验证 | 计划执行结果经 Mac 客户端弹出 macOS 系统通知（至多一次、点击打开聊天），权限被拒或客户端退出时应用内显示未读；隔离宿主 + 独立测试包实测，Faux，[通知验收](docs/operations/routine-notifications-acceptance.md)。睡眠唤醒、正式签名版本未验证；没有云宿主或手机推送，宿主离线不能执行。 |
 | Computer 与手机 | 部分验证 | Computer 展示宿主/配对与本机执行状态（模式、运行中命令、最近命令）；同一局域网配对访问和手机尺寸布局已有证据。云电脑、远程控制、原生客户端、公网 TLS 与实体手机本轮验收均不能据此推定。 |
 

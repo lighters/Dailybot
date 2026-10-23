@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type KeyboardEvent, type RefObject } from 
 import { findOffsets, stepMatch } from './chat-find';
 import { composing } from '../../src/contracts/shortcuts';
 import { Icon } from './icons';
+import { escapeField } from './modal';
 
 const ALL_MATCHES = 'chat-find';
 const CURRENT_MATCH = 'chat-find-current';
@@ -76,10 +77,11 @@ export function ChatFind({ container, onClose }: ChatFindProps) {
 
   const step = (direction: 1 | -1) => setCurrent(index => stepMatch(index, ranges.length, direction));
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    // Enter or Escape while a Chinese input method is composing belongs to it: it must not jump or close.
-    if (composing(event.nativeEvent)) return;
-    if (event.key === 'Enter') { event.preventDefault(); step(event.shiftKey ? -1 : 1); }
-    if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); onClose(); }
+    if (escapeField(event, onClose)) return;
+    // Enter while a Chinese input method is composing belongs to it: it must not jump to the next match.
+    if (event.key !== 'Enter' || composing(event.nativeEvent)) return;
+    event.preventDefault();
+    step(event.shiftKey ? -1 : 1);
   };
   const count = query.trim() ? `${ranges.length ? current + 1 : 0} / ${ranges.length}` : '';
   return (

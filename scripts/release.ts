@@ -2,7 +2,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import {
   BRIDGE_ARCHIVE,
   BRIDGE_MANIFEST,
@@ -11,8 +11,10 @@ import {
   expectedAssets,
   releaseOptions,
   type ReleaseOptions,
+  latestMacFiles,
   latestMacMatches,
   macZipName,
+  withoutUnpublishedFiles,
 } from './release/bridge.js';
 import { type CleanupAction, type PublishProgress, type ReleaseState, cleanupActions } from './release/cleanup.js';
 import { buildManifest } from './release/manifest.js';
@@ -261,8 +263,15 @@ function verify(input: PublishInput): string[] {
   if (names.includes(LATEST_MAC)) {
     const download = ['release', 'download', tag, '--repo', REPO, '--pattern', LATEST_MAC, '--dir', scratch];
     if (!succeeds('gh', download)) differences.push(`无法下载 ${LATEST_MAC}`);
-    else if (!latestMacMatches(readFileSync(join(scratch, LATEST_MAC), 'utf8'), version, zipSha512(version))) {
-      differences.push(`${LATEST_MAC} 的版本或 ${macZipName(version)} 的 sha512 与本次构建不符`);
+    else {
+      const published = readFileSync(join(scratch, LATEST_MAC), 'utf8');
+      if (!latestMacMatches(published, version, zipSha512(version))) {
+        differences.push(`${LATEST_MAC} 的版本或 ${macZipName(version)} 的 sha512 与本次构建不符`);
+      }
+      // Each listed file must be on the release, or every client's check fails with ERR_UPDATER_ASSET_NOT_FOUND.
+      for (const file of latestMacFiles(published).filter(file => !names.includes(file))) {
+        differences.push(`${LATEST_MAC} 列出的 ${file} 不在 Release 里，客户端会无法更新`);
+      }
     }
   }
   const remoteTag = capture('git', ['ls-remote', 'origin', `refs/tags/${tag}`]).split(/\s+/)[0] ?? '';
@@ -283,6 +292,10 @@ function release(input: PublishInput, identity: string): boolean {
     console.error(`构建产物缺失，未做任何远端操作：\n${missing.join('\n')}`);
     return false;
   }
+  // latest-mac.yml must name only what this release uploads; see withoutUnpublishedFiles.
+  const latestMacPath = join(DIST_DIR, LATEST_MAC);
+  const uploaded = builtAssets(input.version, input.options).map(path => basename(path));
+  writeFileSync(latestMacPath, withoutUnpublishedFiles(readFileSync(latestMacPath, 'utf8'), uploaded));
 
   const progress: PublishProgress = { tagCreated: false, tagPushed: false, releaseCreated: false };
   try {

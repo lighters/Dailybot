@@ -741,3 +741,13 @@ outputs/issue23-group-reliability-20261023/*
 
 !outputs/issue23-group-reliability-20261023/review-admission-red.json
 !outputs/issue23-group-reliability-20261023/review-admission-green.json
+
+!outputs/group-main-integration-20261023/
+outputs/group-main-integration-20261023/*
+!outputs/group-main-integration-20261023/ia.json
+!outputs/group-main-integration-20261023/sweep.json
+!outputs/group-main-integration-20261023/focus.json
+!outputs/group-main-integration-20261023/reliability.json
+!outputs/group-main-integration-20261023/group-desktop.png
+!outputs/group-main-integration-20261023/group-wide.png
+!outputs/group-main-integration-20261023/group-phone.png

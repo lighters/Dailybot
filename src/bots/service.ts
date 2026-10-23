@@ -8,7 +8,7 @@ import { explicitBotCreation } from './creation-intent.js';
 export class BotService {
   constructor(private store: ProductStore) {
     if (!this.list().some(b => b.isMain)) {
-      const { bot } = this.create({ name: 'Daily', purpose: '你的主助手，接收目标、整理工作并协调专业 Bot' }, 'bootstrap-main');
+      const { bot } = this.create({ name: 'Daily', purpose: '你的主助手，接收目标、整理工作并协调专业助手' }, 'bootstrap-main');
       this.store.put('bot', bot.botId, { ...bot, isMain: true, pinned: true });
     }
   }

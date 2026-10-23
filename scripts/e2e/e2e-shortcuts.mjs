@@ -46,6 +46,14 @@ const composing = (page, init) => page.evaluate(({ keyCode, ...event }) => {
   if (keyCode !== undefined) Object.defineProperty(press, 'keyCode', { get: () => keyCode });
   window.dispatchEvent(press);
 }, init);
+// The two ways an input method's Escape arrives, sent to the focused field.
+const imeEscape = page => page.evaluate(() => {
+  const target = document.activeElement ?? document.body;
+  target.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true, isComposing: true }));
+  const ime = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+  Object.defineProperty(ime, 'keyCode', { get: () => 229 });
+  target.dispatchEvent(ime);
+});
 
 for (const [name, viewport, scheme] of [
   ['desktop', { width: 1280, height: 720 }, 'light'],
@@ -101,8 +109,12 @@ for (const [name, viewport, scheme] of [
   const find = page.locator('.chat-find');
   await find.waitFor();
   const findFocused = await page.evaluate(() => document.activeElement?.getAttribute('aria-label') === '查找内容');
+  // An Escape that ends an input method's composition in the find bar closes nothing.
+  await imeEscape(page);
+  const keptWhileComposing = (await find.count()) === 1;
   await page.keyboard.press('Escape');
-  check(`${name}-cmd-f`, findFocused, { findFocused });
+  await find.waitFor({ state: 'detached' });
+  check(`${name}-cmd-f`, findFocused && keptWhileComposing, { findFocused, keptWhileComposing });
 
   await page.keyboard.press('Meta+,');
   await page.locator('.settings-dialog').waitFor();

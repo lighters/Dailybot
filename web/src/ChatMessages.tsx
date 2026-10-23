@@ -166,7 +166,7 @@ function Welcome(props: WelcomeProps) {
         {startersFor(bot).map(starter => (
           <button key={starter.label} onClick={() => onDraft(starter.draft)}><Icon name={starter.icon}/>{starter.label}</button>
         ))}
-        {bot.isMain && <button onClick={onCreateBot}><Icon name="plus"/>创建专属 Bot</button>}
+        {bot.isMain && <button onClick={onCreateBot}><Icon name="plus"/>创建专属助手</button>}
       </div>
     </div>
   );

@@ -69,8 +69,8 @@ describe('welcome starters', () => {
   it('shows role starters, and offers creating a Bot only on the main assistant', () => {
     const meeting = render(bot({ name: '会议助手', purpose: '帮助准备会议、整理纪要和行动项' }));
     expect(meeting).toContain('整理会议纪要');
-    expect(meeting).not.toContain('创建专属 Bot');
-    expect(render(bot({ name: 'Daily', isMain: true }))).toContain('创建专属 Bot');
+    expect(meeting).not.toContain('创建专属助手');
+    expect(render(bot({ name: 'Daily', isMain: true }))).toContain('创建专属助手');
   });
 });
 

@@ -16,7 +16,8 @@ export function ResultReview({ result, onClose, onRevise }: Props) {
   const [before, setBefore] = useState<{ id: string; response: string }>();
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
-  const dialog = useModal(onClose);
+  // Tab goes round inside the review, which is long and opens from a menu (e2e-results-workspace checks it).
+  const dialog = useModal(onClose, { wrapTab: true });
   // useModal gives focus back to the opener on close.
   useEffect(() => {
     dialog.current?.focus();
@@ -58,20 +59,6 @@ export function ResultReview({ result, onClose, onRevise }: Props) {
         aria-labelledby="result-review-title"
         tabIndex={-1}
         ref={dialog}
-        onKeyDown={event => {
-          if (event.key !== 'Tab') return;
-          const items = [...(dialog.current?.querySelectorAll<HTMLElement>(
-            'button:not(:disabled),select:not(:disabled),a[href],summary,[tabindex="0"]',
-          ) ?? [])].filter(item => item.checkVisibility());
-          if (!items?.length) return;
-          const first = items[0];
-          const last = items[items.length - 1];
-          if (event.shiftKey && (document.activeElement === first || document.activeElement === dialog.current)) {
-            event.preventDefault(); last.focus();
-          } else if (!event.shiftKey && document.activeElement === last) {
-            event.preventDefault(); first.focus();
-          }
-        }}
       >
         <header className="result-review-header">
           <div><p className="result-review-eyebrow">成果与版本</p><h2 id="result-review-title">{result.title}</h2></div>

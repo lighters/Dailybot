@@ -1,6 +1,5 @@
 import { useEffect, useRef, type RefObject } from 'react';
-import { composing } from '../../src/contracts/shortcuts';
-import { ancestry, focusBack, menuOpeners } from './modal';
+import { ancestry, focusBack, isEscape, menuOpeners } from './modal';
 
 // Radio and checkbox items (the emoji picker) are items too.
 const ITEMS = '[role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"]';
@@ -58,8 +57,7 @@ export function useDismiss(
       if (!box.contains(event.target as Node)) close.current();
     };
     const escape = (event: KeyboardEvent) => {
-      // An Escape that ends an input method's composition belongs to the input method.
-      if (event.key !== 'Escape' || composing(event)) return;
+      if (!isEscape(event)) return;
       event.stopPropagation();
       // Focus on an item that is about to go goes back to what opened the menu.
       if (box.contains(document.activeElement)) focusBack(button, near);

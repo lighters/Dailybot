@@ -1,5 +1,25 @@
-import { useEffect, useRef, useState, type RefObject } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from 'react';
 import { composing } from '../../src/contracts/shortcuts';
+
+/**
+ * An Escape the page acts on. One that ends an input method's composition (新建助手, the find bar, a card's editor)
+ * belongs to the input method and closes nothing. Every Escape handler goes through this.
+ */
+export function isEscape(event: { key: string; isComposing?: boolean; keyCode?: number }): boolean {
+  return event.key === 'Escape' && !composing(event);
+}
+
+/**
+ * A field's own Escape (聊天内查找, the edit in a confirmation card) ends what the field belongs to and goes no further:
+ * React handles it before the window, so the panel or drawer behind stays. Returns whether it was taken.
+ */
+export function escapeField(event: ReactKeyboardEvent, close: () => void): boolean {
+  if (!isEscape(event.nativeEvent)) return false;
+  event.preventDefault();
+  event.stopPropagation();
+  close();
+  return true;
+}
 
 // How many open dialogs need each element inert, so the first of two dialogs to close leaves the page under the
 // second as it is. Elements that were inert before any dialog opened are never counted or touched.
@@ -17,6 +37,8 @@ export const menuOpeners = new WeakMap<Element, HTMLElement>();
  * is used (focusBack).
  */
 const FOCUS_FALLBACK = 'data-focus-fallback';
+// What Tab stops on inside a dialog that wraps Tab (useModal's wrapTab).
+const TAB_STOPS = 'button:not(:disabled),select:not(:disabled),a[href],summary,[tabindex="0"]';
 
 function fallbacks(): string {
   const skip = window.matchMedia('(pointer: coarse)').matches ? 'pointer' : 'touch';
@@ -31,6 +53,26 @@ function usable(element: Element | null | undefined): element is HTMLElement {
 function onScreen(element: Element): boolean {
   const box = element.getBoundingClientRect();
   return box.width > 0 && box.right > 0 && box.left < window.innerWidth && box.bottom > 0 && box.top < window.innerHeight;
+}
+
+/** Whether a modal dialog is open: it keeps the keyboard, so the page's shortcuts wait until it closes. */
+export function dialogOpen(): boolean {
+  return open.length > 0;
+}
+
+/**
+ * For a part of the page that takes focus but leaves the rest usable (the panel beside the chat): when it goes away
+ * and focus has fallen to the page, focus goes back to the control that opened it, or to `fallback` when that control
+ * has gone or sits off screen (an entry in the closed phone drawer). Focus the reader moved elsewhere stays there.
+ */
+export function useFocusReturn(fallback: string): void {
+  // Read on the first render, before the part takes focus.
+  const [opener] = useState(() => (typeof document === 'undefined' ? null : document.activeElement));
+  useEffect(() => () => {
+    if (document.activeElement && document.activeElement !== document.body) return;
+    const target = usable(opener) && onScreen(opener) ? opener : document.querySelector<HTMLElement>(fallback);
+    target?.focus({ preventScroll: true });
+  }, [opener, fallback]);
 }
 
 /** `element` and its ancestors, read while it is on the page, to find what was near it after it has gone. */
@@ -100,13 +142,45 @@ export function useFocusRescue(container: RefObject<HTMLElement | null>): void {
   });
 }
 
+/** Parts of the page opened from a menu item, and the control that opened the menu: focus goes back to it on Escape. */
+export type EscapeReturn = { from: readonly RefObject<HTMLElement | null>[]; to: RefObject<HTMLElement | null> };
+
+/**
+ * Escape for the page itself, the last layer: it closes the panel, the phone drawer and what the composer's + opened.
+ * The layers above take it first: an open menu stops it on the document (useDismiss), a field on its own keydown
+ * (escapeField), and while a dialog is open it is the dialog's. When focus is in one of `back.from`, which go away
+ * with this Escape, it goes to `back.to` first.
+ */
+export function usePageEscape(onEscape: () => void, back?: EscapeReturn): void {
+  const escape = useRef(onEscape);
+  escape.current = onEscape;
+  const returns = useRef(back);
+  returns.current = back;
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (!isEscape(event) || open.length > 0) return;
+      const active = document.activeElement;
+      const parts = returns.current;
+      if (active && parts?.from.some(part => part.current?.contains(active))) parts.to.current?.focus();
+      escape.current();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+}
+
 /**
  * While a modal dialog is open, everything outside it is inert: Tab, clicks and screen readers stay in the dialog,
  * as aria-modal promises but browsers do not enforce. On close, focus goes back to the control that opened it.
  * With `onEscape`, Escape closes the newest dialog and goes no further, so the panel or drawer behind it stays; an
  * open menu inside the dialog takes Escape first (useDismiss listens on the document, before this on the window).
+ * Past the last control Tab leaves for the browser itself, as with a native <dialog>; with `wrapTab` it goes round
+ * to the first control instead (and Shift+Tab from the first, or from the dialog itself, to the last).
  */
-export function useModal<T extends HTMLElement = HTMLElement>(onEscape?: () => void): RefObject<T | null> {
+export function useModal<T extends HTMLElement = HTMLElement>(
+  onEscape?: () => void,
+  { wrapTab = false }: { wrapTab?: boolean } = {},
+): RefObject<T | null> {
   const ref = useRef<T>(null);
   const escape = useRef(onEscape);
   escape.current = onEscape;
@@ -136,14 +210,30 @@ export function useModal<T extends HTMLElement = HTMLElement>(onEscape?: () => v
     open.push(dialog);
     // On the window, so Escape works wherever focus is, even on the page body after a click on the backdrop.
     const onKey = (event: KeyboardEvent) => {
-      // An Escape that ends an input method's composition (新建助手, 编辑助手) belongs to the input method.
-      if (event.key !== 'Escape' || composing(event) || open.at(-1) !== dialog || !escape.current) return;
+      if (!isEscape(event) || open.at(-1) !== dialog || !escape.current) return;
       event.stopImmediatePropagation();
       escape.current();
     };
     window.addEventListener('keydown', onKey);
+    const onTab = (event: KeyboardEvent) => {
+      if (event.key !== 'Tab') return;
+      const items = Array.from(dialog.querySelectorAll<HTMLElement>(TAB_STOPS)).filter(item => item.checkVisibility());
+      const first = items[0];
+      const last = items.at(-1);
+      if (!first || !last) return;
+      const active = document.activeElement;
+      if (event.shiftKey && (active === first || active === dialog)) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && active === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+    if (wrapTab) dialog.addEventListener('keydown', onTab);
     return () => {
       window.removeEventListener('keydown', onKey);
+      dialog.removeEventListener('keydown', onTab);
       open.splice(open.indexOf(dialog), 1);
       for (const element of held) {
         const left = (holds.get(element) ?? 1) - 1;
@@ -156,6 +246,6 @@ export function useModal<T extends HTMLElement = HTMLElement>(onEscape?: () => v
       }
       focusBack(opener, near);
     };
-  }, [ref, opener, near]);
+  }, [ref, opener, near, wrapTab]);
   return ref;
 }

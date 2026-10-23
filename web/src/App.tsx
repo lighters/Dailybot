@@ -9,7 +9,7 @@ import { BotCreate } from './BotCreate';
 import { BotProfile } from './BotProfile';
 import type { RailAction } from './bot-list';
 import { ArchiveBotDialog } from './RailMenu';
-import { useFocusRescue } from './modal';
+import { dialogOpen, useFocusRescue, usePageEscape } from './modal';
 import { settingsHash, settingsSectionFromHash, type SettingsSectionId } from './settings-hash';
 import { SettingsContext, type SettingsHooks } from './settings-context';
 import type { RoutineDraft } from './BotDetails';
@@ -23,7 +23,7 @@ import { InboxPanel } from './InboxPanel';
 import type { InboxItem, UpcomingPlan } from '../../src/contracts/inbox';
 import { linkNeedsWeb } from './capability-view';
 import { Sidebar, useRailExpanded } from './Sidebar';
-import { composing, onMac, shortcutFor } from '../../src/contracts/shortcuts';
+import { onMac, shortcutFor } from '../../src/contracts/shortcuts';
 import { ErrorBanner, isConnectionError } from './ErrorBanner';
 import { coalesced, eventsTouch, subscribeProductEvents } from './events';
 import { Icon } from './icons';
@@ -154,6 +154,9 @@ export function App() {
   const composerInput = useRef<HTMLTextAreaElement>(null);
   const messageRequest = useRef({ fingerprint: '', id: newRequestId() });
   const messagesBox = useRef<HTMLDivElement>(null);
+  const composerPlus = useRef<HTMLButtonElement>(null);
+  const startersBox = useRef<HTMLDivElement>(null);
+  const delegationBox = useRef<HTMLFormElement>(null);
   // A message that leaves the chat with focus on it (recalled) hands focus to the composer below.
   useFocusRescue(messagesBox);
   const [railExpanded, setRailExpanded] = useRailExpanded();
@@ -793,29 +796,21 @@ export function App() {
       return false;
     }
   }
-  useEffect(() => {
-    const escape = (event: KeyboardEvent) => {
-      // An Escape that ends an input method's composition in the composer belongs to the input method.
-      if (event.key !== 'Escape' || composing(event)) return;
-      // An open dialog takes this Escape for itself; the panel and menus behind it stay as they were.
-      if (document.querySelector('[aria-modal="true"]')) return;
-      // The + menu's tools go away with this Escape; the keyboard goes back to the + that opened them.
-      if (document.activeElement?.closest('.delegation-picker, .starter-chips')) {
-        document.querySelector<HTMLElement>('.composer-plus')?.focus();
-      }
-      setMobileNav(false); setPanel(undefined); setDelegationOpen(false); setStartersOpen(false);
-      setChooserOpen(false);
-    };
-    window.addEventListener('keydown', escape);
-    return () => window.removeEventListener('keydown', escape);
-  }, []);
+  // The + menu's tools go away with this Escape; the keyboard goes back to the + that opened them.
+  usePageEscape(() => {
+    setMobileNav(false);
+    setPanel(undefined);
+    setDelegationOpen(false);
+    setStartersOpen(false);
+    setChooserOpen(false);
+  }, { from: [startersBox, delegationBox], to: composerPlus });
   useEffect(() => {
     // Design.md 快捷键; the Mac client's menu replays the same key presses (src/contracts/shortcuts.ts).
     const mac = onMac();
     const onShortcut = (event: KeyboardEvent) => {
       const action = shortcutFor(event, mac);
       // An open dialog or menu keeps the keyboard; the page behind a dialog is inert.
-      if (!action || document.querySelector('[aria-modal="true"], [role="menu"]:not([hidden])')) return;
+      if (!action || dialogOpen() || document.querySelector('[role="menu"]:not([hidden])')) return;
       // Without a chat on screen there is nothing to search; leave the browser's own find alone.
       if (action === 'find-in-chat' && !messagesBox.current?.isConnected) return;
       event.preventDefault();
@@ -1053,7 +1048,7 @@ export function App() {
           />
         )}
         {startersOpen && current?.status === 'active' && (
-          <div className="starter-chips" aria-label="常用任务">
+          <div ref={startersBox} className="starter-chips" aria-label="常用任务">
             {startersFor(current).map((starter, index) => (
               // Opened from the + menu: the keyboard starts on the first task rather than back on the + button.
               <button key={starter.label} autoFocus={index === 0} onClick={() => { insertDraft(starter.draft); setStartersOpen(false); }}>
@@ -1064,6 +1059,7 @@ export function App() {
         )}
         {delegationOpen && current?.isMain && current.status === 'active' && (
           <DelegationPicker
+            ref={delegationBox}
             bots={delegationBots}
             draft={draft}
             busy={sending}
@@ -1071,7 +1067,7 @@ export function App() {
             onClose={() => {
               setDelegationOpen(false);
               // The form goes away; the keyboard goes back to the + that opened it.
-              document.querySelector<HTMLElement>('.composer-plus')?.focus();
+              composerPlus.current?.focus();
             }}
           />
         )}
@@ -1102,6 +1098,7 @@ export function App() {
           )}
           <form className="composer" onSubmit={send}>
             <ComposerMenu
+              plusRef={composerPlus}
               isMain={current?.isMain ?? false}
               open={plusOpen}
               disabled={sending || importing}

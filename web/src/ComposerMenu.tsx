@@ -1,8 +1,10 @@
-import { useRef } from 'react';
+import { useRef, type RefObject } from 'react';
 import { Icon, type IconName } from './icons';
 import { useDismiss } from './popover';
 
 type ComposerMenuProps = {
+  // The + itself, for the tools it opens to hand focus back to.
+  plusRef?: RefObject<HTMLButtonElement | null>;
   isMain: boolean;
   open: boolean;
   disabled: boolean;
@@ -35,6 +37,7 @@ export function ComposerMenu(props: ComposerMenuProps) {
   return (
     <div className="composer-menu" ref={root}>
       <button
+        ref={props.plusRef}
         type="button"
         className="composer-plus"
         aria-label="添加资料、常用任务或交给助手"

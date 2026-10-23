@@ -47,7 +47,7 @@ interface MailEventRecord {
 
 interface MailDryRun {
   checked: number;
-  matches: Omit<MailHeaders, 'uid'>[];
+  matches: Omit<MailHeaders, 'uid' | 'deliveredTo'>[];
 }
 
 const NEEDS_RECONNECT = '邮箱连接已失效（密码或授权码不再有效），计划已暂停；请在设置 → 连接里重新填写后恢复';
@@ -81,10 +81,10 @@ export function validateMailTrigger(value: unknown): MailTrigger {
 
 const escaped = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
 
-/** All given filters must hold; text is compared ignoring case. */
+/** All given filters must hold; text is compared ignoring case. Recipients include where the mail was delivered. */
 export function mailMatches(trigger: MailTrigger, mail: MailHeaders): boolean {
   const has = (field: string, part: string) => field.toLowerCase().includes(part.toLowerCase());
-  const recipients = `${mail.to}, ${mail.cc ?? ''}`;
+  const recipients = [mail.to, mail.cc ?? '', mail.deliveredTo ?? ''].join(', ');
   if (trigger.to?.startsWith('+')) {
     // `+min` must not match me+minutes@…: the tag ends at the @.
     if (!new RegExp(`${escaped(trigger.to)}@`, 'iu').test(recipients)) return false;
@@ -225,7 +225,9 @@ export class MailTriggerService {
     const fresh = result.matchedUids.filter(uid => !recorded(uid));
     if (!fresh.length) return this.saveCursor(routine, account, result, result.reset);
     const eventIds = fresh.map(uid => ids.get(uid)!);
-    const mails = result.mails.filter(mail => fresh.includes(mail.uid)).map(({ uid: _uid, ...mail }) => mail);
+    const mails = result.mails
+      .filter(mail => fresh.includes(mail.uid))
+      .map(({ uid: _uid, deliveredTo: _deliveredTo, ...mail }) => mail);
     const digest = createHash('sha256').update(eventIds.join('\n')).digest('hex').slice(0, 32);
     const now = new Date().toISOString();
     const task = this.admit(routine, `mail:${routine.id}:v${routine.revision}:${digest}`, {
@@ -324,7 +326,9 @@ export class MailTriggerService {
         mail.recent(imap, trigger.mailbox, MAIL_DRY_RUN_COUNT));
       return {
         checked: result.length,
-        matches: result.filter(mail => mailMatches(trigger, mail)).map(({ uid: _uid, ...mail }) => mail),
+        matches: result
+          .filter(mail => mailMatches(trigger, mail))
+          .map(({ uid: _uid, deliveredTo: _deliveredTo, ...mail }) => mail),
       };
     } catch (error) {
       if (error instanceof ConnectorError) throw new AppError(error.message, error.kind === 'needs_reauth' ? 401 : 502);
