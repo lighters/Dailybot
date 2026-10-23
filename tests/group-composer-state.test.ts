@@ -2,8 +2,6 @@ import { expect, test } from 'vitest';
 import {
   editGroupDraft, groupMessage, groupSendAttempt, neverAdmitted, pickGroupMember, restoreGroupDraft,
 } from '../web/src/group-composer';
-import { ATTACHMENT_MISSING } from '../src/contracts/library-context';
-import { GROUP_MENTION_OUTSIDE } from '../src/contracts/group-chat';
 
 const milo = { botId: 'milo', name: 'Milo' };
 const short = { botId: 'short', name: '研究' };
@@ -89,10 +87,12 @@ test('带附件的群消息结果不确定时，按原来的附件重放；附�
   expect(() => groupSendAttempt(message, broken, 'different')).toThrow('待发送');
 });
 
-test('重放的群消息因附件已不在被拒时清掉待发送记录，其他被拒的重放仍保留', () => {
-  expect(neverAdmitted(400, ATTACHMENT_MISSING, true)).toBe(true);
-  expect(neverAdmitted(403, GROUP_MENTION_OUTSIDE, true)).toBe(true);
-  expect(neverAdmitted(409, '群里还有消息在进行', true)).toBe(false);
-  expect(neverAdmitted(409, '群里还有消息在进行', false)).toBe(true);
-  expect(neverAdmitted(500, ATTACHMENT_MISSING, false)).toBe(false);
+test('被拒的请求（第一次或重放）都没有准入过，清掉待发送记录；服务端错误才保留', () => {
+  expect(neverAdmitted(400)).toBe(true);
+  expect(neverAdmitted(403)).toBe(true);
+  // A refused replay was never admitted either: store.once answers an admitted request before any check runs.
+  expect(neverAdmitted(404)).toBe(true);
+  expect(neverAdmitted(409)).toBe(true);
+  expect(neverAdmitted(500)).toBe(false);
+  expect(neverAdmitted(502)).toBe(false);
 });

@@ -97,3 +97,27 @@ test('撤回群里自己的消息：消息与停止意图一起保存，原文�
   const chat = (await server.inject(`/api/groups/${group.groupId}/chat`)).json();
   expect(chat.messages.find((m: { id: string }) => m.id === message.id).content).toBe('');
 });
+
+test('成员归档后：改别的成员不受影响，@ 它直接说明已归档，不花请求', async () => {
+  const { meeting, research } = await open();
+  const group = app.groups.create({ memberBotIds: [meeting.botId, research.botId], requestId: 'g' });
+  await app.archiveBot(meeting.botId);
+  const writer = app.bots.create({ name: '周报助手', purpose: '写周报' }, 'writer').bot;
+  const changed = await server.inject({
+    method: 'PATCH', url: `/api/groups/${group.groupId}`,
+    payload: { expectedRevision: 1, memberBotIds: [meeting.botId, research.botId, writer.botId] },
+  });
+  expect(changed.statusCode).toBe(200);
+  const named = await server.inject({
+    method: 'POST', url: `/api/groups/${group.groupId}/messages`,
+    payload: { content: '@会议助手 整理纪要', requestId: 'm-1', mentions: [meeting.botId] },
+  });
+  expect(named.statusCode).toBe(409);
+  expect(named.json().error).toContain('会议助手已归档');
+  expect(app.groups.runs(group.groupId)).toEqual([]);
+  const re = await server.inject({
+    method: 'PATCH', url: `/api/groups/${group.groupId}`,
+    payload: { expectedRevision: 2, memberBotIds: [research.botId, app.bots.create({ name: 'X', purpose: 'x' }, 'x').bot.botId] },
+  });
+  expect(re.statusCode).toBe(200);
+});

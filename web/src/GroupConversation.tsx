@@ -197,6 +197,13 @@ export function GroupConversation({ listing, tick, onChanged, onError, banner, s
     field.style.height = `${COMPOSER_MIN_HEIGHT}px`;
     field.style.height = `${Math.min(COMPOSER_MAX_HEIGHT, Math.max(COMPOSER_MIN_HEIGHT, field.scrollHeight))}px`;
   }, [draft]);
+  // A quoted message recalled here or on another device cannot be quoted any more: the draft drops the quote rather
+  // than failing every send with 引用的消息已撤回.
+  const quotedGone = Boolean(replyTo && chat?.messages.some(m => m.recalledAt && (m.id === replyTo.id || (
+    replyTo.taskId !== undefined && m.taskId === replyTo.taskId && m.role === 'user'))));
+  useEffect(() => {
+    if (quotedGone) saveDraft({ ...composer, quote: undefined });
+  }, [quotedGone]);
   const view = chat ?? { ...listing, messages: [], tasks: [], delegatedTasks: [], proposals: [], hasMore: false };
   const { host, members, group } = view;
   const everyone = [...members, host];
@@ -205,7 +212,8 @@ export function GroupConversation({ listing, tick, onChanged, onError, banner, s
   const answering = current
     ? [...view.delegatedTasks.filter(child => child.parentTaskId === current.taskId && active(child)).map(child => child.botSnapshot.name)]
     : [];
-  const options = picker ? everyone.filter(bot => bot.name.startsWith(picker.query)) : [];
+  // An archived member cannot be asked; it stays in the group until it is restored or removed.
+  const options = picker ? everyone.filter(bot => bot.status === 'active' && bot.name.startsWith(picker.query)) : [];
   const recordOf = (taskId?: string) => taskId
     ? view.tasks.find(task => task.taskId === taskId) ?? view.delegatedTasks.find(task => task.taskId === taskId)
     : undefined;
@@ -273,7 +281,7 @@ export function GroupConversation({ listing, tick, onChanged, onError, banner, s
       try {
         await api(`/api/groups/${groupId}/messages`, attempt.payload);
       } catch (error) {
-        if (error instanceof ApiError && neverAdmitted(error.status, error.message, saved !== null)) {
+        if (error instanceof ApiError && neverAdmitted(error.status)) {
           localStorage.removeItem(pendingKey);
         }
         throw error;
