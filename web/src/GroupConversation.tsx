@@ -266,12 +266,32 @@ export function GroupConversation({ listing, tick, onChanged, onError, banner, s
     setSending(true);
     following.current = true;
     try {
-      const saved = localStorage.getItem(pendingKey);
+      let saved = localStorage.getItem(pendingKey);
       let message;
+      let invalid: unknown;
       try {
         const attachmentIds = attachments.map(attachment => attachment.id);
         message = { ...groupMessage(composer, everyone), ...(attachmentIds.length ? { attachmentIds } : {}) };
-      } catch (error) { if (!saved) throw error; }
+      } catch (error) { if (!saved) throw error; invalid = error; }
+      // A stored send that is not this draft is settled by asking whether it got in, never by sending it again: that
+      // would admit a message the user may have rewritten since. Repeating the very same draft is the user's own retry.
+      if (saved && !groupSendAttempt(message, saved, newRequestId()).current) {
+        const stored = groupSendAttempt(undefined, saved, newRequestId()).payload;
+        try {
+          await api(`/api/groups/${groupId}/messages/requests/${encodeURIComponent(stored.requestId)}`);
+          localStorage.removeItem(pendingKey);
+          onError('上一条消息之前已经发出；当前草稿保留着，请核对后再发送。');
+          await load();
+          onChanged();
+          return;
+        } catch (error) {
+          // Only "not found" says it never got in; anything else (offline, device access) keeps it unresolved.
+          if (!(error instanceof ApiError && error.status === 404)) throw error;
+          localStorage.removeItem(pendingKey);
+          saved = null;
+          if (!message) throw invalid;
+        }
+      }
       // A committed request remains reconcilable even if members or the edited draft are now invalid.
       if (!saved && message && message.mentions.filter(id => id !== host.botId).length > GROUP_MEMBER_MAX) {
         throw new Error(`一条消息最多 @ ${GROUP_MEMBER_MAX} 位助手`);

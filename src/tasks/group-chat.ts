@@ -199,6 +199,14 @@ export class GroupChatService {
     });
   }
 
+  /** Whether a group send got in, by its request id; asked about a send whose answer was lost, instead of resending it. */
+  admittedRequest(groupId: string, requestId: string): TaskRecord {
+    this.get(groupId);
+    const admitted = this.store.onceResult<TaskRecord>(`group-send:${groupId}:${text(requestId, '请求标识', 160)}`);
+    if (!admitted) throw new AppError('这条消息没有送达', 404);
+    return this.tasks.get(admitted.taskId);
+  }
+
   /** The newest messages before this one, as every member of the message reads them. */
   private transcript(groupId: string): GroupTranscriptEntry[] {
     const page = this.store.chatPage(groupConversationId(groupId), TRANSCRIPT_SCAN);

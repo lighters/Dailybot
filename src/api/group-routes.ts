@@ -91,6 +91,8 @@ export function registerGroupRoutes(
     });
     return reply.code(202).send(present.task(task));
   });
+  server.get<{ Params: { id: string; requestId: string } }>('/api/groups/:id/messages/requests/:requestId', async request =>
+    present.task(app.groups.admittedRequest(request.params.id, request.params.requestId)));
   // Files for the group's next message: kept under its host like a chat's, but only this group can send them.
   server.get<{ Params: { id: string } }>('/api/groups/:id/attachments', async request =>
     ({ attachments: app.library.groupAttachments(app.groups.get(request.params.id).groupId) }));

@@ -121,3 +121,14 @@ test('成员归档后：改别的成员不受影响，@ 它直接说明已归档
   });
   expect(re.statusCode).toBe(200);
 });
+
+test('查询一条群消息请求是否已送达：只读缓存，没送达的不会因此被发出', async () => {
+  const { meeting } = await open();
+  const group = app.groups.create({ memberBotIds: [meeting.botId], requestId: 'g' });
+  const sent = app.groups.send(group.groupId, { content: '整理', clientRequestId: 'gm-1' });
+  const found = await server.inject(`/api/groups/${group.groupId}/messages/requests/gm-1`);
+  expect(found.statusCode).toBe(200);
+  expect(found.json().taskId).toBe(sent.taskId);
+  expect((await server.inject(`/api/groups/${group.groupId}/messages/requests/gm-never`)).statusCode).toBe(404);
+  expect(app.groups.runs(group.groupId)).toHaveLength(1);
+});
