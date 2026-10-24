@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { Type } from '@earendil-works/pi-ai';
-import { ExternalActionService } from '../src/connectors/framework/actions.js';
+import { EXTERNAL_ACTION, ExternalActionService, type ExternalAction } from '../src/connectors/framework/actions.js';
 import { asRecord, asString, type ConnectorPlugin } from '../src/connectors/framework/contract.js';
 import type { ConnectorFetch } from '../src/connectors/framework/http.js';
 import { ConnectorService } from '../src/connectors/framework/service.js';
@@ -73,6 +73,20 @@ function pendingCard(proposalId: string): void {
   });
 }
 
+function unknownAction(actionId: string): void {
+  const then = new Date(0).toISOString();
+  const action: ExternalAction = {
+    actionId, proposalId: 'proposal', taskId: 'task', botId: 'bot', connectorId: 'app',
+    tool: 'send', repo: 'chat', args: {}, marker: `dailybot:${actionId}`, status: 'outcome_unknown',
+    connection: connectors.binding('app'), createdAt: then, updatedAt: then,
+  };
+  store.put(EXTERNAL_ACTION, actionId, action);
+  store.put('action-proposal', 'proposal', {
+    proposalId: 'proposal', runId: 'run', taskId: 'task', botId: 'bot', tool: 'connector_write', args: {},
+    instruction: 'send', summary: 'send', status: 'confirmed', createdAt: then, updatedAt: then,
+  });
+}
+
 beforeEach(async () => {
   requests = [];
   dir = await mkdtemp(join(tmpdir(), 'dailybot-binding-'));
@@ -102,4 +116,39 @@ it('a connection saved before bindings existed still sends a confirmed write', a
   expect(card).toMatchObject({ status: 'confirmed' });
   expect(actions.get(card.actionId ?? '')).toMatchObject({ status: 'succeeded' });
   expect(requests.filter(request => request.path === '/send')).toHaveLength(1);
+});
+
+it('reconciliation with the account that sent reads back with that account', async () => {
+  await connectors.install('app', { token: 'synthetic-A' });
+  unknownAction('original');
+
+  await actions.reconcile('original');
+
+  expect(requests.filter(request => request.path === '/sent')).toEqual([{ token: 'Bearer synthetic-A', path: '/sent' }]);
+  expect(actions.get('original')).toMatchObject({ status: 'not_sent' });
+});
+
+it('an account switched while reconciliation reads credentials never checks with the new account', async () => {
+  await connectors.install('app', { token: 'synthetic-A' });
+  unknownAction('original');
+  let entered: () => void = () => undefined;
+  const reading = new Promise<void>(resolve => { entered = resolve; });
+  let release: () => void = () => undefined;
+  const held = new Promise<void>(resolve => { release = resolve; });
+  const read = secrets.read.bind(secrets);
+  secrets.read = async id => {
+    secrets.read = read;
+    entered();
+    await held;
+    return read(id);
+  };
+
+  const reconciling = actions.reconcile('original');
+  await reading;
+  await connectors.install('app', { token: 'synthetic-B' });
+  release();
+  await reconciling;
+
+  expect(requests.filter(request => request.path === '/sent')).toEqual([]);
+  expect(actions.get('original')).toMatchObject({ status: 'outcome_unknown' });
 });
