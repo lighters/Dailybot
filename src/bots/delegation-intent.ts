@@ -29,7 +29,53 @@ const NEXT_DELEGATION = new RegExp(
   `(?:[，,；;\\n。]\\s*(?:再|然后|接着|最后|同时)?|(?:再|然后|接着|最后|同时|并且|并))\\s*(?=${DELEGATION_VERB})`, 'u'
 );
 const LEADING_VERB = new RegExp(`^${DELEGATION_VERB}\\s*`, 'u');
-const UNCLEAR_TARGET = '请明确每个已有 Bot 的完整名称和要交给它的任务。';
+/** Users put a role word after the name they gave the Bot ("会议助手", "研究 Bot"); the name alone is what matches. */
+const NAME_SUFFIXES = ['助手', 'Bot', 'bot', '机器人'] as const;
+/** A refusal names the assistants the user can hand work to, at most this many. */
+export const LISTED_CANDIDATES_MAX = 5;
+const NO_CANDIDATES = '现在没有可以交办的助手，请先创建一个专业助手。';
+const NOT_FOUND_FALLBACK = '这句话里没有点到现有的助手；';
+/** The refusal quotes back at most this many characters as the name the user probably meant. */
+const QUOTED_HEAD_MAX = 10;
+const HEAD_DELIMITER = /[\s，,。；;：:、！!？?“”"「」『』‘’']/u;
+const HEAD_RESPONSIBLE = /^负责/u;
+// The longest alternative in objectiveStart is an English word; a window this wide is enough to test it.
+const HEAD_WINDOW = 12;
+
+/** Strips a role suffix the user added after the name; a name that already ends with one is taken as given. */
+function withoutSuffix(name: string, rest: string): string {
+  if (NAME_SUFFIXES.some(suffix => name.endsWith(suffix))) return rest;
+  const suffix = NAME_SUFFIXES.find(candidate => rest.startsWith(candidate));
+  return suffix ? rest.slice(suffix.length).trim() : rest;
+}
+
+/** The words up to the first delimiter, work verb or role suffix: what the user used as a name. */
+function quotedHead(body: string): string {
+  const chars = Array.from(body);
+  let end = Math.min(chars.length, QUOTED_HEAD_MAX);
+  for (let index = 1; index < end; index++) {
+    const ahead = chars.slice(index, index + HEAD_WINDOW).join('');
+    if (HEAD_DELIMITER.test(chars[index]) || HEAD_RESPONSIBLE.test(ahead) || objectiveStart.test(ahead)) {
+      end = index;
+      break;
+    }
+  }
+  const head = chars.slice(0, end).join('');
+  const cuts = NAME_SUFFIXES.map(suffix => ({ at: head.indexOf(suffix), suffix })).filter(cut => cut.at > 0);
+  if (!cuts.length) return head;
+  const first = cuts.reduce((best, cut) => (cut.at < best.at ? cut : best));
+  return head.slice(0, first.at + first.suffix.length);
+}
+
+function unclearTarget(body: string, candidates: Candidate[]): { question: string } {
+  const names = Array.from(new Set(candidates.map(candidate => candidate.name.trim()).filter(Boolean)));
+  if (!names.length) return { question: NO_CANDIDATES };
+  const more = names.length > LISTED_CANDIDATES_MAX ? ` 等 ${names.length} 个` : '';
+  const listed = `${names.slice(0, LISTED_CANDIDATES_MAX).join('、')}${more}`;
+  const head = quotedHead(body);
+  const missing = head ? `没有找到叫「${head}」的助手；` : NOT_FOUND_FALLBACK;
+  return { question: `${missing}现有助手：${listed}。请用它们的名字再说一次。` };
+}
 // Before a joiner, a colon, a quote mark of whatever style or a closing speech verb may start a quoted sentence.
 const QUOTED_OR_REPORTED = /[：:“”"「」『』‘’']|(?:说|道|讲|问|告诉|转告)$/u;
 const QUOTED_CHAIN = '这句话里有冒号或引号，我分不清是要交给几个助手。请分开写，例如：让A整理纪要，再让B核对风险。';
@@ -42,7 +88,7 @@ function matchTarget(kind: Command['kind'], body: string, candidates: Candidate[
     const quoted = [['「', '」'], ['“', '”'], ['"', '"']].map(([open, close]) => `${open}${name}${close}`)
       .find(label => body.startsWith(label));
     if (!quoted && !body.startsWith(name)) continue;
-    let rest = body.slice((quoted ?? name).length).trim();
+    let rest = withoutSuffix(name, body.slice((quoted ?? name).length).trim());
     if (kind === 'responsible') {
       if (!/^负责/u.test(rest)) continue;
       rest = rest.replace(/^负责\s*/u, '');
@@ -58,7 +104,7 @@ function matchTarget(kind: Command['kind'], body: string, candidates: Candidate[
   // A full longer name takes precedence over a shorter name that happens to be its prefix.
   const targets = matches.filter(match => !matches.some(other => other.candidate.name.trim().length > match.candidate.name.trim().length
     && other.candidate.name.trim().startsWith(match.candidate.name.trim())));
-  if (!targets.length) return { question: UNCLEAR_TARGET };
+  if (!targets.length) return unclearTarget(body, candidates);
   if (targets.length !== 1) return { question: '有多个同名 Bot，请先给目标 Bot 设置唯一名称，再明确交给哪一个。' };
   return targets[0];
 }
@@ -83,7 +129,7 @@ export function namedDelegation(task: Pick<TaskRecord, 'prompt' | 'delegationCon
     }
     targets.push(target);
   }
-  return targets.length ? { targets } : { question: UNCLEAR_TARGET };
+  return targets.length ? { targets } : unclearTarget(command.body, task.delegationContext ?? []);
 }
 
 type FauxDelegation = { botId: string; objective: string };

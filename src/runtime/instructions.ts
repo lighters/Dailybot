@@ -218,6 +218,9 @@ const groupMentionInstruction = (names: string, ids: string) =>
   `用户在本轮请求里 @ 了：${names}。只调用 delegate_to_bot 一次，delegations 依次为 ${ids}，每项 objective 写本轮请求原文；` +
   '不要增减或调换成员，也不要先自己回答。工具返回后：有两位以上成员回复，或有人失败、被拒绝、没开始时，写一段简短收尾，' +
   '只说结论、分歧和还缺什么，不重复成员原文；只有一位成员且成功时，第一行只写“【无需收尾】”，不要再写别的。';
+// D1 (2026-10-24): after a refused handoff the model did the specialist's work itself, ten requests of it.
+const REFUSED_DELEGATION_INSTRUCTION =
+  '交办被拒时，把工具返回的原因转述给用户并询问怎么改；不要自己去完成专业助手的任务，也不要换个说法反复重试。';
 const GROUP_NO_MENTION_INSTRUCTION =
   '本轮请求没有 @ 任何成员：由你直接回答。你认为该由某位成员做时，可以调用 delegate_to_bot 生成一张待确认的提议卡，' +
   '只能选 delegationContext 里的成员；它要等用户点确认才开始，回复里只能说已生成提议，不能说已经交给它。';
@@ -397,7 +400,8 @@ export function buildConversationInstructions(options: {
       `用户明确要求交给专业 Bot：只调用 delegate_to_bot 一次，delegations 按用户点名的顺序列出每位助手（最多 ${MAX_DELEGATIONS} 位），` +
         'botId 必须从 delegationContext 匹配用户点名的 Bot，它们会依次执行。',
       '不存在或同名歧义先澄清，不创建新 Bot。每项 objective 只包含用户交给这位助手的工作。',
-      '只依据工具返回结果回答：逐个说明每位助手的结果，哪位失败、被拒绝或没轮到就如实写明，不能声称全部完成。'
+      '只依据工具返回结果回答：逐个说明每位助手的结果，哪位失败、被拒绝或没轮到就如实写明，不能声称全部完成。',
+      REFUSED_DELEGATION_INSTRUCTION
     );
   }
 
