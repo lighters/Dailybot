@@ -95,14 +95,15 @@ test('群归档后回答被拒，不会在归档的群里继续', async () => {
   expect(answered.statusCode).toBe(409);
 });
 
-async function askedInGroup(handle: FauxProviderHandle, extra: FauxResponseFactoryLike[] = []) {
+async function askedInGroup(handle: FauxProviderHandle, extra: FauxResponseFactoryLike[] = [], mention = false) {
   handle.appendResponses([
     fauxAssistantMessage(fauxToolCall('ask_user', ASK, { id: 'a1' }), { stopReason: 'toolUse' }),
     fauxAssistantMessage(fauxText('请先回答卡片。')),
     ...extra,
   ]);
   const opened = await open(handle);
-  const asked = opened.application.groups.send(opened.group.groupId, { content: '整理进展', clientRequestId: 'm-1' });
+  const mentions = mention ? opened.application.groups.get(opened.group.groupId).memberBotIds : [];
+  const asked = opened.application.groups.send(opened.group.groupId, { content: '整理进展', clientRequestId: 'm-1', mentions });
   await opened.application.waitForTask(asked.taskId, WAIT_MS);
   const [card] = (await opened.http.inject(`/api/groups/${opened.group.groupId}/chat`)).json().questions as UserQuestion[];
   return { ...opened, asked, card };
@@ -179,4 +180,13 @@ test('点名的成员已移出群时，回答被拒并说明原因，不在群�
   expect(answered.statusCode).toBe(409);
   expect(answered.json().error).toContain('已不在群里');
   expect(application.groups.messages(group.groupId, 50).length).toBe(before);
+});
+
+test('@ 了成员的群消息里主持先提问：这一轮显示主持的问题，不算交办失败', async () => {
+  const { application, card, asked } = await askedInGroup(fake(), [], true);
+  expect(asked.groupMentions).toHaveLength(1);
+  const settled = application.tasks.get(asked.taskId);
+  expect(settled).toMatchObject({ status: 'succeeded', response: '请先回答卡片。' });
+  expect(settled.error).toBeUndefined();
+  expect(card).toMatchObject({ taskId: asked.taskId, status: 'pending' });
 });

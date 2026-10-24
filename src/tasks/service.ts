@@ -558,6 +558,8 @@ export class TaskService {
   private groupOutcome(task: TaskRecord, status: TaskStatus, response?: string, error?: string) {
     if (task.origin !== 'group' || status === 'cancelled') return { status, response, error, quiet: false };
     const children = this.children(task.taskId);
+    // A round that asked a question card hands nothing off (the tools refuse it); the answer re-runs the request.
+    if (task.questionId && !children.length && response?.trim()) return { status, response, error, quiet: false };
     const planned = task.groupMentions?.length ? task.groupMentions
       : task.plannedDelegations?.map(member => member.botId) ?? children.map(child => child.botId);
     const outcomes = planned.map(botId => {
