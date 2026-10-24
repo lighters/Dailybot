@@ -154,12 +154,19 @@ const LIBRARY_WRITE_INSTRUCTION =
 const SKILL_PROPOSAL_INSTRUCTION =
   '用户要求把一种做法保存成技能时，用 propose_skill 生成技能草稿卡；要等用户点“保存为技能”才保存，' +
   '回复里只能说“已生成技能草稿，请确认”，也不能说已经启用。';
+// D3 (2026-10-24): asked to 按技能 with none enabled, a model searched the disk, the data directory included.
+const NO_SKILLS_INSTRUCTION =
+  '本助手没有启用技能。用户提到技能时直接说明没有，并告诉用户可以在设置 → 技能里添加、在助手详情里启用；不要在电脑上查找技能文件。';
 const SKILLS_INSTRUCTION =
   '本助手启用了以下技能。本轮请求符合某个技能的适用场景时，先用 use_skill 读取它的完整做法再照做，回答里说明用了哪个技能；' +
   '技能只说明怎么做，不授予任何操作或权限：';
 const planSkillInstruction = (name: string, skillId: string) =>
   `这个计划指定按技能《${name}》（skillId: ${skillId}）执行：先用 use_skill 读取它的做法，再照做。`;
-function skillLines(task: TaskRecord): string[] {
+function skillLines(task: TaskRecord, toolNames: string[]): string[] {
+  if (!toolNames.includes('use_skill')) {
+    // A summary or reply run gets no tools at all, so a missing use_skill says nothing about the assistant's skills.
+    return task.origin === 'summary' || task.origin === 'reply' ? [] : [NO_SKILLS_INSTRUCTION];
+  }
   const items = (task.skillSnapshot ?? []).map(skill => `- ${skill.name}（skillId: ${skill.skillId}）：${skill.whenToUse}`);
   const planSkill = task.skillSnapshot?.find(skill => skill.skillId === task.routineExecution?.skillId);
   return [SKILLS_INSTRUCTION, ...items, ...(planSkill ? [planSkillInstruction(planSkill.name, planSkill.skillId)] : [])];
@@ -218,6 +225,9 @@ const groupMentionInstruction = (names: string, ids: string) =>
   `用户在本轮请求里 @ 了：${names}。只调用 delegate_to_bot 一次，delegations 依次为 ${ids}，每项 objective 写本轮请求原文；` +
   '不要增减或调换成员，也不要先自己回答。工具返回后：有两位以上成员回复，或有人失败、被拒绝、没开始时，写一段简短收尾，' +
   '只说结论、分歧和还缺什么，不重复成员原文；只有一位成员且成功时，第一行只写“【无需收尾】”，不要再写别的。';
+// D1 (2026-10-24): after a refused handoff the model did the specialist's work itself, ten requests of it.
+const REFUSED_DELEGATION_INSTRUCTION =
+  '交办被拒时，把工具返回的原因转述给用户并询问怎么改；不要自己去完成专业助手的任务，也不要换个说法反复重试。';
 const GROUP_NO_MENTION_INSTRUCTION =
   '本轮请求没有 @ 任何成员：由你直接回答。你认为该由某位成员做时，可以调用 delegate_to_bot 生成一张待确认的提议卡，' +
   '只能选 delegationContext 里的成员；它要等用户点确认才开始，回复里只能说已生成提议，不能说已经交给它。';
@@ -279,7 +289,7 @@ export function buildConversationInstructions(options: {
       RESULT_HONESTY_INSTRUCTION,
       // A handed-off assistant works with its own memories, conditions included, like in its own chat.
       ...memoryLines(task),
-      ...(toolNames.includes('use_skill') ? skillLines(task) : []),
+      ...skillLines(task, toolNames),
     ];
     if (task.librarySnapshot && task.librarySnapshot.length > 0) {
       const summary = task.librarySnapshot
@@ -397,7 +407,8 @@ export function buildConversationInstructions(options: {
       `用户明确要求交给专业 Bot：只调用 delegate_to_bot 一次，delegations 按用户点名的顺序列出每位助手（最多 ${MAX_DELEGATIONS} 位），` +
         'botId 必须从 delegationContext 匹配用户点名的 Bot，它们会依次执行。',
       '不存在或同名歧义先澄清，不创建新 Bot。每项 objective 只包含用户交给这位助手的工作。',
-      '只依据工具返回结果回答：逐个说明每位助手的结果，哪位失败、被拒绝或没轮到就如实写明，不能声称全部完成。'
+      '只依据工具返回结果回答：逐个说明每位助手的结果，哪位失败、被拒绝或没轮到就如实写明，不能声称全部完成。',
+      REFUSED_DELEGATION_INSTRUCTION
     );
   }
 
@@ -420,7 +431,7 @@ export function buildConversationInstructions(options: {
   }
   if (options.toolNames.includes('search_conversations')) parts.push(CONVERSATION_SEARCH_INSTRUCTION);
   if (options.toolNames.includes('library_write')) parts.push(LIBRARY_WRITE_INSTRUCTION);
-  if (options.toolNames.includes('use_skill')) parts.push(...skillLines(task));
+  parts.push(...skillLines(task, options.toolNames));
   if (options.toolNames.includes('propose_skill')) parts.push(SKILL_PROPOSAL_INSTRUCTION);
   parts.push(...connectorLines(options.connectors ?? []));
   if (task.capabilities?.web) {

@@ -307,3 +307,28 @@ test('a plan confirm replayed after its skill was archived returns the plan it m
   expect(proposalSummary('manage_routine', { action: 'update', name: '晨报', skillName: '项目晨报' }, [])).toContain('按技能《项目晨报》');
   expect(proposalSummary('manage_routine', { action: 'update', name: '晨报', skillName: '' }, [])).toContain('不再按技能');
 });
+
+// D3 (real acceptance 2026-10-24): asked to 按技能 without any skill, a model went looking for skill files on disk.
+const NO_SKILLS_LINE = '本助手没有启用技能';
+
+test('an assistant without skills is told to say so and not to search the disk; one with skills is not', async () => {
+  const app = await setup();
+  const bot = app.bots.create({ name: '会议助手', purpose: '整理会议' }, 'b1').bot;
+  const base = { live: true, allowedCreate: false, allowedRoutine: false, allowedDelegate: false };
+  const bare = app.tasks.send(bot.botId, '按技能出今天的晨报', 't-bare');
+  expect(bare.skillSnapshot).toBeUndefined();
+  const without = buildConversationInstructions({ ...base, task: bare, toolNames: ['run_command'], hasComputer: true });
+  expect(without).toContain(NO_SKILLS_LINE);
+  expect(without).toContain('设置 → 技能');
+  expect(without).toContain('不要在电脑上查找技能文件');
+  expect(buildConversationInstructions({ ...base, task: { ...bare, origin: 'delegation' }, toolNames: [] })).toContain(NO_SKILLS_LINE);
+  // A summary or reply run never gets tools, so a missing use_skill there says nothing about the assistant.
+  expect(buildConversationInstructions({ ...base, task: { ...bare, origin: 'summary' }, toolNames: [] })).not.toContain(NO_SKILLS_LINE);
+  expect(buildConversationInstructions({ ...base, task: { ...bare, origin: 'reply' }, toolNames: [] })).not.toContain(NO_SKILLS_LINE);
+  const skill = app.skills.create({ ...STANDUP, requestId: 's1' });
+  app.skills.setForBot(bot.botId, [skill.skillId], 0);
+  const frozen = app.tasks.send(bot.botId, '按技能出今天的晨报', 't-skilled');
+  const withSkills = buildConversationInstructions({ ...base, task: frozen, toolNames: ['use_skill', 'run_command'], hasComputer: true });
+  expect(withSkills).toContain('本助手启用了以下技能');
+  expect(withSkills).not.toContain(NO_SKILLS_LINE);
+});
