@@ -114,8 +114,10 @@ export class HandoffService {
             web: WEB_READING_DEFAULT,
           });
       const capabilities = { web: Boolean(caps.web) };
+      // The memo after the hand-off sentences goes to every assistant, under its own objective.
+      const prompt = selected.material ? `${selection.objective}\n\n${selected.material}` : selection.objective;
       const child: TaskRecord = {
-        taskId, runId: taskId, botId, revision: 1, prompt: selection.objective, botSnapshot: structuredClone(target),
+        taskId, runId: taskId, botId, revision: 1, prompt, botSnapshot: structuredClone(target),
         status: 'queued', phase: '等待专业 Bot 执行', origin: 'delegation', parentTaskId,
         history: [], routineContext: [], delegationContext: [],
         libraryContext: structuredClone(parent.libraryContext ?? []),
@@ -135,7 +137,7 @@ export class HandoffService {
       else if (parent.model) child.model = structuredClone(parent.model);
       this.store.put('task', taskId, child);
       // What happens in a group stays in the group: the member's own chat gets no copy of the request.
-      if (!group) this.store.message(botId, 'user', selection.objective, taskId);
+      if (!group) this.store.message(botId, 'user', prompt, taskId);
       this.store.db.prepare('INSERT INTO outbox VALUES(?,?,?)').run(taskId, taskId, 'pending');
       const delegations = [...taskDelegations(parent), { childTaskId: taskId, botId, botName: target.name }];
       // delegationResult keeps the first receipt for a rollback to a version that reads only that field.

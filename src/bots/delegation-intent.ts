@@ -4,7 +4,8 @@ import { blockedByGuard } from './action-guard.js';
 type Candidate = NonNullable<TaskRecord['delegationContext']>[number];
 type Command = { kind: 'direct' | 'responsible'; body: string };
 type DelegationTarget = { candidate: Candidate; objective: string };
-export type DelegationSelection = { targets: DelegationTarget[] } | { question: string };
+/** `material` is what the message says after its hand-off sentences (a memo, a list); every assistant gets it. */
+export type DelegationSelection = { targets: DelegationTarget[]; material?: string } | { question: string };
 /** G10 B1: one request names at most this many assistants; they run one after another. */
 export const MAX_DELEGATIONS = 3;
 
@@ -29,6 +30,16 @@ const NEXT_DELEGATION = new RegExp(
   `(?:[，,；;\\n。]\\s*(?:再|然后|接着|最后|同时)?|(?:再|然后|接着|最后|同时|并且|并))\\s*(?=${DELEGATION_VERB})`, 'u'
 );
 const LEADING_VERB = new RegExp(`^${DELEGATION_VERB}\\s*`, 'u');
+// A single line break keeps constraints with the objective ("整理资料\n不要编造负责人"); a blank line starts a pasted text.
+const SENTENCE_END = /[。！？!?]+|\n\s*\n/gu;
+const JOINER = '(?:再|然后|接着|最后|同时|并且|并)';
+const NEXT_SENTENCE_HANDOFF = new RegExp(`^(${JOINER})?\\s*${DELEGATION_VERB}\\s*(.*)$`, 'su');
+/** A closing quote left at the start of a sentence after the split belongs to the sentence before it. */
+const LEADING_CLOSING_QUOTES = /^[”」』’"'\s]+/u;
+const QUOTE_PAIRS = [['「', '」'], ['“', '”'], ['"', '"']] as const;
+const MATERIAL_HANDOFF = '材料里还有一句交办（“%s”），请把要交办的事都写在前面，材料放在最后。';
+/** The refusal quotes back at most this many characters of the sentence it found. */
+const MATERIAL_QUOTE_MAX = 20;
 /** Users put a role word after the name they gave the Bot ("会议助手", "研究 Bot"); the name alone is what matches. */
 const NAME_SUFFIXES = ['助手', 'Bot', 'bot', '机器人'] as const;
 /** A refusal names the assistants the user can hand work to, at most this many. */
@@ -87,8 +98,7 @@ function matchTarget(kind: Command['kind'], body: string, candidates: Candidate[
   for (const candidate of candidates) {
     const name = candidate.name.trim();
     if (!name) continue;
-    const quoted = [['「', '」'], ['“', '”'], ['"', '"']].map(([open, close]) => `${open}${name}${close}`)
-      .find(label => body.startsWith(label));
+    const quoted = QUOTE_PAIRS.map(([open, close]) => `${open}${name}${close}`).find(label => body.startsWith(label));
     if (!quoted && !body.startsWith(name)) continue;
     let rest = withoutSuffix(name, body.slice((quoted ?? name).length).trim());
     if (kind === 'responsible') {
@@ -111,11 +121,52 @@ function matchTarget(kind: Command['kind'], body: string, candidates: Candidate[
   return targets[0];
 }
 
+function namesAssistant(rest: string, candidates: Candidate[]): boolean {
+  return candidates.some(candidate => {
+    const name = candidate.name.trim();
+    return Boolean(name) && (rest.startsWith(name) || QUOTE_PAIRS.some(([open]) => rest.startsWith(`${open}${name}`)));
+  });
+}
+
+/**
+ * A hand-off sentence inside the material ("…。要快。再让小会核对风险。") would be a named assistant silently left
+ * out; the user is asked to put it first instead. A sentence that merely starts with 请/让 and names nobody is memo
+ * text ("请大家周五前反馈").
+ */
+function handoffInMaterial(material: string, candidates: Candidate[]): string | undefined {
+  for (const sentence of material.split(SENTENCE_END)) {
+    const clean = sentence.replace(LEADING_CLOSING_QUOTES, '').trim();
+    const next = NEXT_SENTENCE_HANDOFF.exec(clean);
+    if (next && (next[1] || namesAssistant(next[2].trim(), candidates))) {
+      return MATERIAL_HANDOFF.replace('%s', Array.from(clean).slice(0, MATERIAL_QUOTE_MAX).join(''));
+    }
+  }
+}
+
+/**
+ * The hand-off sentences end at the first sentence end or blank line that is not followed by another hand-off to a
+ * named assistant; what follows (the memo the user pasted) is material for every assistant, not the last one's
+ * objective. A comma never ends the chain, so a misspelt second name after a comma is still refused, not swallowed.
+ */
+function splitMaterial(body: string, candidates: Candidate[]): { chain: string; material?: string } {
+  for (const end of body.matchAll(SENTENCE_END)) {
+    const rest = body.slice(end.index + end[0].length).trim();
+    if (!rest) break;
+    const next = NEXT_SENTENCE_HANDOFF.exec(rest);
+    if (next && namesAssistant(next[2].trim(), candidates)) continue;
+    return { chain: body.slice(0, end.index), material: rest };
+  }
+  return { chain: body };
+}
+
 /** Shared by the product guard and the deterministic Faux fixture. Names must match at each command target. */
 export function namedDelegation(task: Pick<TaskRecord, 'prompt' | 'delegationContext'>): DelegationSelection | undefined {
   const command = currentCommand(task.prompt);
   if (!command) return;
-  const parts = command.body.split(NEXT_DELEGATION).map(part => part.trim()).filter(Boolean);
+  const { chain, material } = splitMaterial(command.body, task.delegationContext ?? []);
+  const stranded = material ? handoffInMaterial(material, task.delegationContext ?? []) : undefined;
+  if (stranded) return { question: stranded };
+  const parts = chain.split(NEXT_DELEGATION).map(part => part.trim()).filter(Boolean);
   if (parts.length > MAX_DELEGATIONS) return { question: `一次最多交给 ${MAX_DELEGATIONS} 个助手，请拆成几次发送。` };
   const targets: DelegationTarget[] = [];
   for (const [index, part] of parts.entries()) {
@@ -131,7 +182,8 @@ export function namedDelegation(task: Pick<TaskRecord, 'prompt' | 'delegationCon
     }
     targets.push(target);
   }
-  return targets.length ? { targets } : unclearTarget(command.body, task.delegationContext ?? []);
+  if (!targets.length) return unclearTarget(command.body, task.delegationContext ?? []);
+  return material ? { targets, material } : { targets };
 }
 
 type FauxDelegation = { botId: string; objective: string };

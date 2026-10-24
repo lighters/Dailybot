@@ -72,6 +72,72 @@ test('一句话点名两个助手时按顺序拆成两项交办', () => {
   });
 });
 
+test('交办句之后的正文是给每位助手的材料，不只属于最后一位（D5）', () => {
+  const memo = '纪要如下。周一上线帮助页，小李负责，日期待定；风险是截图尚未完成。请大家周五前反馈。';
+  const task = parent(`让小研整理这段纪要的行动项，再请小会列出其中的风险。${memo}`);
+  expect(namedDelegation(task)).toEqual({
+    targets: [
+      { candidate: expect.objectContaining({ botId: researcher.botId }), objective: '整理这段纪要的行动项' },
+      { candidate: expect.objectContaining({ botId: editor.botId }), objective: '列出其中的风险' },
+    ],
+    material: memo,
+  });
+  // A sentence that goes on to name another assistant is still part of the chain.
+  expect(namedDelegation(parent('让小研整理纪要。再让小核核对风险。'))).toEqual({
+    targets: [
+      { candidate: expect.objectContaining({ botId: researcher.botId }), objective: '整理纪要' },
+      { candidate: expect.objectContaining({ botId: checker.botId }), objective: '核对风险。' },
+    ],
+  });
+  // A pasted text after a blank line is material too, for one assistant as for several; a single line break is not
+  // a boundary, so a constraint on the next line stays in the objective.
+  expect(namedDelegation(parent('让小写写一段周报\n不要编造负责人\n\n本周：上线帮助页；修复截图'))).toEqual({
+    targets: [{ candidate: expect.objectContaining({ botId: writer.botId }), objective: '写一段周报\n不要编造负责人' }],
+    material: '本周：上线帮助页；修复截图',
+  });
+  // Nothing after the last sentence: no material, and the objective keeps its own full stop as before.
+  expect(namedDelegation(parent('让小研整理这次资料，再让小会准备会议提纲。'))).toEqual({
+    targets: [
+      { candidate: expect.objectContaining({ botId: researcher.botId }), objective: '整理这次资料' },
+      { candidate: expect.objectContaining({ botId: editor.botId }), objective: '准备会议提纲。' },
+    ],
+  });
+});
+
+test('材料里还有一句交办时先问，不悄悄丢掉后面点名的助手（D5）', () => {
+  // A sentence between two hand-offs would otherwise end the chain and bury the second assistant in the material.
+  const between = namedDelegation(parent('让小研整理纪要！要快。再让小会核对风险。'));
+  expect(between).toEqual({ question: '材料里还有一句交办（“再让小会核对风险”），请把要交办的事都写在前面，材料放在最后。' });
+  // A misspelt name after a full stop is asked about, as it was after a comma.
+  expect(namedDelegation(parent('让小研整理纪要。再让研究助理核对风险。纪要如下。'))).toHaveProperty('question');
+  // A closing quote that lands at the start of the material does not hide the hand-off behind it.
+  expect(namedDelegation(parent('让小研整理“纪要。”再让小会核对。'))).toHaveProperty('question');
+  // Memo sentences that merely start with 请 and name nobody are material, not a hand-off.
+  expect(namedDelegation(parent('让小研整理纪要。请大家周五前反馈。'))).toEqual({
+    targets: [{ candidate: expect.objectContaining({ botId: researcher.botId }), objective: '整理纪要' }],
+    material: '请大家周五前反馈。',
+  });
+});
+
+test('两位助手都收到交办句之后的材料，各自的目标不变（D5）', async () => {
+  app = await openApplication({ dataDir: join(dir, 'app'), delayMs: 1 });
+  const lead = app.bots.list().find(bot => bot.isMain)!;
+  const meeting = app.bots.create({ name: '会议助手', purpose: '整理会议纪要' }, 'bot-meeting').bot;
+  app.bots.create({ name: '研究助手', purpose: '核对风险' }, 'bot-research');
+  const memo = '纪要如下。周一上线帮助页，小李负责，日期待定；风险是截图尚未完成。';
+  const request = app.tasks.send(lead.botId, `让会议助手整理这段纪要的行动项，再请研究助手列出其中的风险。${memo}`, 'multi-memo');
+  await app.waitForTask(request.taskId, 15_000);
+  expect(app.tasks.get(request.taskId).status).toBe('succeeded');
+  const children = app.tasks.children(request.taskId);
+  expect(children.map(child => [child.botSnapshot.name, child.prompt, child.status])).toEqual([
+    ['会议助手', `整理这段纪要的行动项\n\n${memo}`, 'succeeded'],
+    ['研究助手', `列出其中的风险\n\n${memo}`, 'succeeded'],
+  ]);
+  // The specialist's own chat shows the same request it was given, memo included.
+  const handed = app.store.chat(meeting.botId).find(message => message.taskId === children[0].taskId && message.role === 'user');
+  expect(handed?.content).toBe(children[0].prompt);
+});
+
 test('超过上限、重复点名或后半句没有点名时先问，不交办', () => {
   expect(MAX_DELEGATIONS).toBe(3);
   const four = parent('让小研整理资料，再让小会准备提纲，再让小核核对风险，再让小写写稿');
