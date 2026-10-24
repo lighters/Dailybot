@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
 import {
-  editGroupDraft, groupMessage, groupSendAttempt, neverAdmitted, pickGroupMember, restoreGroupDraft, reworkDraft, staleGroupSend,
+  editGroupDraft, groupMessage, groupSendAttempt, mentionOrder, neverAdmitted, pickGroupMember, restoreGroupDraft, reworkDraft,
+  staleGroupSend,
 } from '../web/src/group-composer';
 import { PENDING_SEND_MAX_AGE_MS } from '../web/src/pending-send';
 import { GROUP_MENTION_OUTSIDE } from '../src/contracts/group-chat';
@@ -125,4 +126,23 @@ test('在群里继续修改：草稿开头点名作者，请求带上成果，�
   expect(plain.current).toBe(false);
   // Removing the author's @ makes the draft no longer a rework of that result.
   expect(() => groupMessage(editGroupDraft(draft, '加上风险'), [milo])).toThrow('作者');
+});
+
+test('发送前回显的顺序就是发出时冻结的顺序：失效的点名、超过上限时不显示，同名的两位各算一位', () => {
+  const host = { botId: 'host', name: 'Daily' };
+  let draft = picked(long);
+  draft = editGroupDraft(draft, `${draft.content}和 @`);
+  draft = pickGroupMember(draft, milo, draft.content.length).draft;
+  draft = editGroupDraft(draft, `${draft.content}@`);
+  draft = pickGroupMember(draft, host, draft.content.length).draft;
+  expect(mentionOrder(draft, [long, milo, host], host.botId, 3)).toEqual(['研究助手', 'Milo']);
+  expect(mentionOrder(draft, [long, milo, host], host.botId, 1)).toEqual([]);
+  expect(mentionOrder({ ...draft, needsMentionSelection: true }, [long, milo, host], host.botId, 3)).toEqual([]);
+  // A member who left, or was renamed, makes the draft unsendable as it is.
+  expect(mentionOrder(draft, [long, host], host.botId, 3)).toEqual([]);
+  const twin = { botId: 'twin', name: 'Milo' };
+  let twins = picked(milo);
+  twins = editGroupDraft(twins, `${twins.content} @`);
+  twins = pickGroupMember(twins, twin, twins.content.length).draft;
+  expect(mentionOrder(twins, [milo, twin, host], host.botId, 3)).toEqual(['Milo', 'Milo']);
 });

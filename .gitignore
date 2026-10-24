@@ -831,3 +831,10 @@ outputs/group-rework-20261024/*
 !outputs/group-rework-20261024/group-rework-chip-1920.png
 !outputs/group-rework-20261024/group-rework-saved-1280.png
 !outputs/group-rework-20261024/group-rework-e2e.json
+
+!outputs/group-mention-echo-20261023/
+outputs/group-mention-echo-20261023/*
+!outputs/group-mention-echo-20261023/group-mention-echo-1280.png
+!outputs/group-mention-echo-20261023/group-mention-echo-1920.png
+!outputs/group-mention-echo-20261023/group-mention-echo-375.png
+!outputs/group-mention-echo-20261023/group-mention-echo-e2e.json

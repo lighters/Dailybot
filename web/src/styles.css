@@ -1579,7 +1579,7 @@ button.message-quote:hover{background:#ffffff33}
 .group-tag{padding:1px 6px;border-radius:var(--radius-circle);background:var(--surface-2);color:var(--text-2)}
 .group-working{margin:0;padding:8px 12px;border-radius:var(--radius-xl);background:var(--surface-2);width:fit-content}
 .composer-hint.group-cost{margin:8px 12px 2px;color:var(--text-3)}
-.composer-hint.group-busy{margin:10px 14px 0;color:var(--text-2)}
+.composer-hint.group-busy,.composer-hint.group-next{margin:10px 14px 0;color:var(--text-2)}
 .composer-hint.group-busy button{color:var(--accent-text)}
 .mention-picker{margin:8px 8px 0;padding:6px;display:flex;flex-direction:column;border:1px solid var(--line);border-radius:14px}
 .mention-picker{background:var(--bg);box-shadow:var(--shadow-pop)}

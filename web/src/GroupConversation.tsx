@@ -8,8 +8,8 @@ import type { Deliverable } from '../../src/contracts/deliverable';
 import { api, ApiError } from './api';
 import { AttachmentChips } from './AttachmentChips';
 import {
-  editGroupDraft, groupMessage, groupSendAttempt, neverAdmitted, pickGroupMember, restoreGroupDraft, reworkDraft, staleGroupSend,
-  type GroupDraft,
+  editGroupDraft, groupMessage, groupSendAttempt, mentionOrder, neverAdmitted, pickGroupMember, restoreGroupDraft, reworkDraft,
+  staleGroupSend, type GroupDraft,
 } from './group-composer';
 import { Avatar } from './ChatMessages';
 import { dayKey, dayLabel, isNearBottom } from './chat-timeline';
@@ -266,6 +266,7 @@ export function GroupConversation(props: GroupConversationProps) {
     : [];
   // An archived member cannot be asked; it stays in the group until it is restored or removed.
   const options = picker ? everyone.filter(bot => bot.status === 'active' && bot.name.startsWith(picker.query)) : [];
+  const nextOrder = mentionOrder(composer, everyone, host.botId, GROUP_MEMBER_MAX);
   const recordOf = (taskId?: string) => taskId
     ? view.tasks.find(task => task.taskId === taskId) ?? view.delegatedTasks.find(task => task.taskId === taskId)
     : undefined;
@@ -639,6 +640,7 @@ export function GroupConversation(props: GroupConversationProps) {
                 onCancel={() => setReplyTo(undefined)}
               />
             )}
+            {nextOrder.length > 1 && <p className="composer-hint group-next" role="status">发出后按这个顺序回复：{nextOrder.join(' → ')}</p>}
             {picker && options.length > 0 && (
               <div className="mention-picker" role="listbox" id="mention-list" aria-label="提及群里的成员">
                 <p className="mention-picker-note">群里的成员 · 一次最多 {GROUP_MEMBER_MAX} 位，按点名顺序回复</p>
