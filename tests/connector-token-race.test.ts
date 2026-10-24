@@ -178,27 +178,37 @@ async function prepareSend() {
 }
 
 describe('app token credential races', () => {
-  it.each(['other', 'same'])('an old exchange cannot send or replace the token after reconnecting the %s account', async kind => {
-    await connectors.install('app', credentials('old'));
-    const oldConnection = await connectors.connection('app');
-    now += TOKEN_SECONDS * 1000;
-    const pending = accounts.pauseNextExchange();
-    const inFlight = connectors.resources('app', 1).then(() => 'succeeded', () => 'rejected');
-    await pending.started.promise;
-    const nextAccount = kind === 'same' ? 'old' : 'new';
-    await connectors.install('app', credentials(nextAccount));
-    const currentToken = `Bearer ${nextAccount}-3`;
-    const requestCount = accounts.requests.length;
-    pending.finish.resolve();
+  const reconnections = {
+    other: credentials('new'),
+    same: credentials('old'),
+    rotated: { ...credentials('old'), secret: 'synthetic-old-rotated' },
+  } as const;
 
-    expect(await inFlight).toBe('rejected');
-    await expect(oldConnection.listResources(1)).rejects.toMatchObject({ kind: 'unavailable' });
-    expect(accounts.requests).toHaveLength(requestCount);
-    expect((await connectors.resources('app', 1)).items[0].id).toBe(currentToken);
-    expect(accounts.exchanges).toBe(3);
-    expect(connectors.catalog()[0].install?.status).toBe('connected');
-    expect(connectors.catalog()[0].install?.account.login).toBe(nextAccount);
-  });
+  it.each(Object.keys(reconnections) as (keyof typeof reconnections)[])(
+    'an old exchange cannot send or replace the token after reconnecting the %s account',
+    async kind => {
+      await connectors.install('app', credentials('old'));
+      const oldConnection = await connectors.connection('app');
+      now += TOKEN_SECONDS * 1000;
+      const pending = accounts.pauseNextExchange();
+      const inFlight = connectors.resources('app', 1).then(() => 'succeeded', () => 'rejected');
+      await pending.started.promise;
+      const next = reconnections[kind];
+      await connectors.install('app', next);
+      const currentToken = `Bearer ${next.app_id}-3`;
+      const requestCount = accounts.requests.length;
+      pending.finish.resolve();
+
+      expect(await inFlight).toBe('rejected');
+      await expect(oldConnection.listResources(1)).rejects.toMatchObject({ kind: 'unavailable' });
+      expect(accounts.requests).toHaveLength(requestCount);
+      expect((await connectors.resources('app', 1)).items[0].id).toBe(currentToken);
+      expect(accounts.exchanges).toBe(3);
+      expect(connectors.catalog()[0].install?.status).toBe('connected');
+      expect(connectors.catalog()[0].install?.account.login).toBe(next.app_id);
+      expect(await secrets.read('app')).toMatchObject({ key: next.secret });
+    }
+  );
 
   it('reads during installation cannot consume an unverified candidate account token', async () => {
     await connectors.install('app', credentials('old'));
