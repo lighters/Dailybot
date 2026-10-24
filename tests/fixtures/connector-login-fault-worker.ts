@@ -6,25 +6,47 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { LoginSession } from '../../src/connectors/framework/login.js';
 
+const MODES = ['lstat', 'open', 'stat', 'read', 'close', 'fifo', 'late'];
 const [dir, mode] = process.argv.slice(2);
-if (!dir || !['stat', 'read', 'close', 'fifo'].includes(mode ?? '')) throw new Error('Invalid fault scenario');
+if (!dir || !MODES.includes(mode ?? '')) throw new Error('Invalid fault scenario');
 const qrFile = join(dir, 'login-qr.png');
 const program = fileURLToPath(new URL('./connector-program.mjs', import.meta.url));
 const originalOpen = fs.open;
+const originalLstat = fs.lstat;
 let session: LoginSession | undefined;
 let discarded = false;
 let completed = false;
 let injected = false;
 let nonBlocking = false;
+// 'late': the QR handle is opened, then held back until the login has ended and is discarding; the read finishes late.
+let releaseLateOpen: () => void = () => undefined;
+const lateOpen = new Promise<void>(resolve => { releaseLateOpen = resolve; });
 
 function ioFault(): never {
   throw Object.assign(new Error('SYNTHETIC_QR_IO_FAULT'), { code: 'EIO' });
 }
 
+// lstat is overloaded (bigint variants), so a plain assignment of one signature does not type-check; the behaviour is
+// the original's, except for one injected fault once the program has actually written the QR.
+Object.assign(fs, {
+  lstat: async (...args: Parameters<typeof fs.lstat>) => {
+    const info = await originalLstat(...args);
+    if (mode !== 'lstat' || args[0] !== qrFile || injected) return info;
+    injected = true;
+    ioFault();
+  },
+});
 fs.open = async (...args: Parameters<typeof fs.open>) => {
   const [file, flags] = args;
   if (file !== qrFile || injected) return originalOpen(...args);
   injected = true;
+  if (mode === 'open') ioFault();
+  if (mode === 'late') {
+    const handle = await originalOpen(...args);
+    setImmediate(() => session?.stop('cancel'));
+    await lateOpen;
+    return handle;
+  }
   if (mode === 'fifo') {
     rmSync(qrFile);
     execFileSync('mkfifo', [qrFile]);
@@ -60,7 +82,14 @@ session = new Login({
   args: [program, 'login', qrFile],
   qrFile,
   complete: async () => { completed = true; },
-  discard: async () => { discarded = true; },
+  discard: async () => {
+    if (mode === 'late') {
+      // The session is cleaning up: let the held-back read finish now, before the session records its final state.
+      releaseLateOpen();
+      await new Promise(resolve => setTimeout(resolve, 100));
+    }
+    discarded = true;
+  },
   pollMs: 10,
 });
 await session.finished;
@@ -76,6 +105,7 @@ const alive = () => {
 const deadline = Date.now() + 5000;
 while (alive() && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 10));
 fs.open = originalOpen;
+Object.assign(fs, { lstat: originalLstat });
 syncBuiltinESMExports();
 process.send?.({ ...session.view(), injected, nonBlocking, discarded, completed, childAlive: alive(), qrExists: existsSync(qrFile) });
 process.disconnect?.();
