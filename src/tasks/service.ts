@@ -218,7 +218,8 @@ export class TaskService {
         { role: m.role, content: m.content.slice(0, HISTORY_MESSAGE_CHARACTERS) },
         ...(m.role === 'assistant' && m.taskId ? edits.get(m.taskId) ?? [] : []).map(content => ({ role: 'user', content })),
       ]) : [];
-      const allLibrary = this.store
+      // A group message carries only the files given with it: the host's own Library stays out of what members read.
+      const allLibrary = group ? [] : this.store
         .listWhere<{
           id: string;
           botId: string;
