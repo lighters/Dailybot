@@ -1,3 +1,4 @@
+import { mkdirSync, readdirSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -171,6 +172,19 @@ it('re-verifying the same account of an install saved before identities keeps it
   expect(service.catalog()[0].install?.status).toBe('connected');
   expect(service.grant('bot', 'generation')).toEqual(['doc']);
   expect(store.get('bot-routine', 'routine')).toMatchObject({ paused: false, revision: 1 });
+});
+it('startup removes login directories that neither the install nor a saved login refers to', async () => {
+  await login('account-a');
+  await login('account-b');
+  const generations = join(dir, 'state', 'generation', 'generations');
+  const kept = readdirSync(generations).sort();
+  mkdirSync(join(generations, 'interrupted', 'auth'), { recursive: true });
+  await service.close();
+
+  service = new ConnectorService(store, credentials, [plugin], fetch, { stateDir: join(dir, 'state'), loginPollMs: 10 });
+
+  expect(readdirSync(generations).sort()).toEqual(kept);
+  expect(kept).toHaveLength(2);
 });
 it('a legacy task without identity cannot acquire access to a newly connected account', async () => {
   await login('account-a');

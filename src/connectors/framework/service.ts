@@ -285,13 +285,23 @@ export class ConnectorService {
           rmSync(join(root, LOGIN_QR_FILE), { force: true });
           const generations = join(root, 'generations');
           if (existsSync(generations)) {
+            // A login cut off by the stop never became the install or a saved login; nothing can use its directory.
+            const referenced = this.referencedGenerations(plugin.manifest.id);
             for (const entry of readdirSync(generations, { withFileTypes: true })) {
-              if (entry.isDirectory()) rmSync(join(generations, entry.name, LOGIN_QR_FILE), { force: true });
+              if (!entry.isDirectory()) continue;
+              const target = referenced.has(entry.name) ? join(generations, entry.name, LOGIN_QR_FILE) : join(generations, entry.name);
+              rmSync(target, { recursive: true, force: true });
             }
           }
         }
       }
     }
+  }
+
+  private referencedGenerations(id: string): Set<string> {
+    const saved = this.store.listByIdPrefix<ConnectorInstall>(CONNECTOR_GENERATION, `${id}:`);
+    const current = this.installed(id)?.credentialGeneration;
+    return new Set([...saved.map(record => record.credentialGeneration), current].filter(name => name !== undefined));
   }
 
   plugin(id: string): AnyConnectorPlugin {

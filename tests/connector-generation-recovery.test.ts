@@ -16,7 +16,7 @@ function message<T>(child: ChildProcess, event: string): Promise<T> {
     });
   });
 }
-it('SIGKILL during replacement login never publishes that generation and restart removes its stale QR', async () => {
+it('SIGKILL during replacement login never publishes that generation and restart removes its directory', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'dailybot-login-crash-'));
   const children: ChildProcess[] = [];
   let loginPid: number | undefined;
@@ -33,7 +33,7 @@ it('SIGKILL during replacement login never publishes that generation and restart
     const recovered = await message<{ account: { principalKey: string }; binding: ConnectionBinding }>(reader, 'recovered');
     expect(recovered.account.principalKey).toBe('account-a');
     expect(recovered.binding).toEqual(boundary.binding);
-    expect(existsSync(join(boundary.directory, 'login-qr.png'))).toBe(false);
+    expect(existsSync(boundary.directory)).toBe(false);
   } finally {
     for (const child of children) child.kill('SIGKILL');
     // This pid came from this test's still-live subprocess, never from persisted production state.
