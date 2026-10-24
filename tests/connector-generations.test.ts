@@ -127,6 +127,15 @@ it('removing the connection prevents retained generations from being used for re
   await service.uninstall('generation');
   await expect(service.boundConnection('generation', binding, true)).rejects.toMatchObject({ kind: 'needs_reauth' });
 });
+it('removing the connection also removes the saved records of its earlier logins', async () => {
+  await login('account-a');
+  await login('account-b');
+  expect(store.listByIdPrefix('connector-generation', 'generation:')).toHaveLength(2);
+
+  await service.uninstall('generation');
+
+  expect(store.listByIdPrefix('connector-generation', 'generation:')).toEqual([]);
+});
 it('same-account reauthentication invalidates old task revisions and pending writes but keeps resource grants', async () => {
   await login('account-a');
   const binding = service.binding('generation');

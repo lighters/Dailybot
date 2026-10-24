@@ -581,6 +581,12 @@ export class ConnectorService {
       }
       this.store.transaction(() => {
         this.store.remove(CONNECTOR_INSTALL, id);
+        // Their login directories were just deleted; the account names they recorded go with them.
+        for (const { connectionRevision, credentialGeneration } of this.store.listByIdPrefix<ConnectorInstall>(
+          'connector-generation', `${id}:`
+        )) {
+          this.store.remove('connector-generation', `${id}:${credentialGeneration}:${connectionRevision}`);
+        }
         this.removeGrants(id);
         this.invalidatePendingWrites(id);
         const unresolved = this.store.listWhere<ExternalAction>('external-action', { status: ['sending', 'outcome_unknown'] });
