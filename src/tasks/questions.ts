@@ -189,6 +189,8 @@ export class QuestionService {
     const task = origin.groupId
       ? this.groupSender().send(origin.groupId, {
         content: origin.prompt, mentions: origin.groupMentions ?? [], clientRequestId: input.requestId, answer,
+        // 继续修改 in the group asked first: the author's reply is still the next version of that result.
+        ...(origin.groupReworks ? { revisionOf: origin.groupReworks.deliverableId } : {}),
       })
       : this.tasks.send(question.botId, origin.prompt, input.requestId, answer);
     return { question: this.get(questionId), task };

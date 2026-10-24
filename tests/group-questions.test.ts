@@ -191,6 +191,44 @@ test('@ 了成员的群消息里主持先提问：这一轮显示主持的问题
   expect(card).toMatchObject({ taskId: asked.taskId, status: 'pending' });
 });
 
+test('在群里继续修改成果时主持先提问：回答后作者仍按上一版修改，存下是第 2 版', async () => {
+  const handle = fake();
+  const { application, http, group } = await open(handle);
+  const meeting = application.groups.get(group.groupId).memberBotIds[0];
+  const handOff = fauxToolCall('delegate_to_bot', {
+    delegations: [{ botId: meeting, objective: '整理进展' }], instruction: '整理进展',
+  }, { id: 'd1' });
+  handle.appendResponses([
+    fauxAssistantMessage(handOff, { stopReason: 'toolUse' }),
+    fauxAssistantMessage(fauxText('第一版纪要')),
+    fauxAssistantMessage(fauxText('【无需收尾】')),
+    fauxAssistantMessage(fauxToolCall('ask_user', ASK, { id: 'a1' }), { stopReason: 'toolUse' }),
+    fauxAssistantMessage(fauxText('请先回答卡片。')),
+    fauxAssistantMessage(handOff, { stopReason: 'toolUse' }),
+    fauxAssistantMessage(fauxText('第二版纪要')),
+    fauxAssistantMessage(fauxText('【无需收尾】')),
+  ]);
+  const said = application.groups.send(group.groupId, { content: '整理进展', clientRequestId: 'm-1', mentions: [meeting] });
+  await application.waitForTask(said.taskId, WAIT_MS);
+  const [first] = application.tasks.children(said.taskId);
+  const saved = await http.inject({ method: 'POST', url: `/api/tasks/${first.taskId}/deliverable`, payload: { saved: true } });
+  const deliverableId = saved.json().deliverable.id;
+  const rework = application.groups.send(group.groupId, {
+    content: '整理进展', clientRequestId: 'm-2', mentions: [meeting], revisionOf: deliverableId,
+  });
+  await application.waitForTask(rework.taskId, WAIT_MS);
+  const [card] = ((await http.inject(`/api/groups/${group.groupId}/chat`)).json().questions as UserQuestion[])
+    .filter(q => q.taskId === rework.taskId);
+  expect(card).toBeDefined();
+  const followUp = (await answer(http, card)).json().task as TaskRecord;
+  await application.waitForTask(followUp.taskId, WAIT_MS);
+  const [second] = application.tasks.children(followUp.taskId);
+  expect(second).toMatchObject({ botId: meeting, revisionOf: deliverableId, response: '第二版纪要' });
+  expect(second.sourceContext).toMatchObject({ taskId: first.taskId, response: '第一版纪要' });
+  const next = await http.inject({ method: 'POST', url: `/api/tasks/${second.taskId}/deliverable`, payload: { saved: true } });
+  expect(next.json().deliverable).toMatchObject({ version: 2, previousId: deliverableId });
+});
+
 test('已送达的回答在成员移出后重发，仍返回原来那条消息', async () => {
   const { application, http, group, card } = await askedInGroup(fake(), [], true);
   const research = application.bots.create({ name: '研究助手', purpose: '核对' }, 'research').bot;
