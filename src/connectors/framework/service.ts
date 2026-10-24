@@ -412,8 +412,10 @@ export class ConnectorService {
       // Grants were checked against the old account's access; a different account starts with none.
       const principalKey = account.principalKey
         ?? (plugin.transport === 'process' ? `unverified:${randomUUID()}` : `${id}:${account.login}`);
-      const previousPrincipal = previous?.principalKey ?? (previous ? `${id}:${previous.account.login}` : undefined);
-      const changedIdentity = previous !== undefined && previousPrincipal !== principalKey;
+      // An install saved before identities existed is judged by its login, as it was then; the new key is adopted.
+      const changedIdentity = previous !== undefined && (previous.principalKey === undefined
+        ? previous.account.login !== account.login
+        : previous.principalKey !== principalKey);
       const install: ConnectorInstall = {
         connectorId: id,
         principalKey,

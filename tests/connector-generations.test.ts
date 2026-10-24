@@ -156,6 +156,22 @@ it('identity changes pause even first-run routines of Bots whose grants were rem
   expect(store.get('bot-routine', 'routine')).toMatchObject({ paused: true, revision: 2 });
 });
 
+it('re-verifying the same account of an install saved before identities keeps its grants and plans', async () => {
+  await login('account-a');
+  await service.setGrant('bot', 'generation', ['doc']);
+  store.put('bot-routine', 'routine', { id: 'routine', botId: 'bot', revision: 1, paused: false });
+  const { principalKey: _principal, ...legacy } = store.get<Record<string, unknown>>('connector-install', 'generation') ?? {};
+  store.put('connector-install', 'generation', legacy);
+  await service.close();
+  service = new ConnectorService(store, credentials, [plugin], fetch, { stateDir: join(dir, 'state'), loginPollMs: 10 });
+  expect(service.catalog()[0].install?.status).toBe('needs_reauth');
+
+  await service.install('generation', {});
+
+  expect(service.catalog()[0].install?.status).toBe('connected');
+  expect(service.grant('bot', 'generation')).toEqual(['doc']);
+  expect(store.get('bot-routine', 'routine')).toMatchObject({ paused: false, revision: 1 });
+});
 it('a legacy task without identity cannot acquire access to a newly connected account', async () => {
   await login('account-a');
   expect(service.matchesBinding('generation', {})).toBe(false);
