@@ -30,6 +30,8 @@ export interface UserQuestion {
   answers?: Record<string, string>;
   /** The task that carries the answers on; set together with the answers. */
   answerTaskId?: string;
+  /** Asked by a group's host: shown in that group, and the answer is posted there. */
+  groupId?: string;
   revision: number;
   createdAt: string;
   updatedAt: string;

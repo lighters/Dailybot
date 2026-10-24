@@ -110,7 +110,7 @@ interface GroupChat {
 
 ## 6. 执行：复用主助手交办
 
-- 父任务属于主助手（`botId` = 主助手），走现有 Pi 循环；它的工具集按新的来源 `group` 过滤：开放 `delegate_to_bot`（只能指向本群成员）、资料读取、读网页/搜索、技能、天气、`ask_user`；不开放 `create_bot`、`manage_routine`、`search_conversations`、`propose_memory`、`library_write`、`propose_skill` 与外部写入（`registry.ts` 的 `ToolOrigin` 增加 `'group'`）。
+- 父任务属于主助手（`botId` = 主助手），走现有 Pi 循环；它的工具集按新的来源 `group` 过滤：开放 `delegate_to_bot`（只能指向本群成员）、资料读取、读网页/搜索、技能、天气、`ask_user`（2026-10-23 起在分支 `feat/group-host-questions` 真正开放；此前注册表只给单聊）；不开放 `create_bot`、`manage_routine`、`search_conversations`、`propose_memory`、`library_write`、`propose_skill` 与外部写入（`registry.ts` 的 `ToolOrigin` 增加 `'group'`）。
 - 有 @ 时，指令要求主助手只调用一次 `delegate_to_bot`，`delegations` 等于 `groupMentions`。`HandoffService.admit` 对群任务改为：
   - `parent()` 接受 `origin: 'group'`，并核对群仍为 active、主助手仍是群主持；
   - 用冻结的 `groupMentions` 代替 `namedDelegation(parent)` 解析文字；不在其中或顺序不对即拒绝（与今天同样的错误）；

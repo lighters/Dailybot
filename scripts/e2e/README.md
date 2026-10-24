@@ -35,6 +35,7 @@ kill %1
 | `e2e-group-attach.mjs` | #28 第 1 项群里的本次附件：+ 选文件、芯片没有“保存为资料”、刷新保留、键盘到 +、@ 一位发送后主持与成员的快照都含校验内容、附件用掉、消息下写“附件：”；1280 / 1920 / 375 无横向滚动（参数：种子 JSON、输出目录；会新建一个“附件验收组”，放在 e2e-ia 之后；失败退出码 1） | `group-attach-*` 截图与 `group-attach-e2e.json` |
 | `e2e-group-results.mjs` | #28 决定 2（分支方案）：群里成员回复“保存为成果”、成果面板写“群聊《名字》”、点开回到那条回复、“不算成果”移出；1280 / 1920 / 375（参数：种子 JSON、输出目录；会新建“成果验收组”，放在 e2e-ia 之后；失败退出码 1） | `group-results-*` 截图与 `group-results-e2e.json` |
 | `e2e-group-rework.mjs` | 在群里继续修改成果（分支方案）：存下的成员成果点“继续修改”→ 提示条、草稿以 @作者 开头；发送后成员任务带 `revisionOf`，存下为第 2 版；1280 / 1920 / 375（参数：种子 JSON、输出目录；会新建“改稿验收组”，放在 e2e-ia 之后；失败退出码 1） | `group-rework-*` 截图与 `group-rework-e2e.json` |
+| `e2e-group-question.mjs` | #28 决定 3（分支方案）：群里主持的提问卡（种子：`seed-group-question.mts <目录>`，输出 JSON 作第一个参数）：卡片只在群里、选择并提交后群里出现回答消息、新任务在群里、主持单聊没有新增；1280 / 1920 / 375（放在 e2e-ia 之后；失败退出码 1） | `group-question-*` 截图与 `group-question-e2e.json` |
 | `e2e-inbox.mjs` | R2-10 计划结果收件箱 | `inbox-*` 截图 |
 | `e2e-rail.mjs` | 可展开的助手栏 | `rail-*` 截图 |
 | `e2e-search-settings.mjs` | 联网搜索设置 | `search-settings-*` 截图 |

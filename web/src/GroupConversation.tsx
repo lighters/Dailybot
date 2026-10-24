@@ -21,6 +21,8 @@ import { ProposalCard } from './ProposalCard';
 import { CommandCard } from './CommandCard';
 import type { CommandRun } from '../../src/computer/commands.js';
 import type { CommandDecision } from '../../src/computer/capability.js';
+import { QuestionCard } from './QuestionCard';
+import type { UserQuestion } from '../../src/contracts/questions';
 import { newRequestId } from './request-id';
 import { friendlyTaskError, type PresentedTask } from './task-outcome';
 
@@ -40,6 +42,8 @@ type GroupChatPayload = GroupListing & {
   commands: CommandRun[];
   /** Results the user saved from this page of the group (and ones removed again). */
   deliverables: Deliverable[];
+  /** Question cards the host asked in this group. */
+  questions: UserQuestion[];
   hasMore: boolean;
 };
 
@@ -254,7 +258,7 @@ export function GroupConversation(props: GroupConversationProps) {
     onFocused?.();
   }, [chat, focusTaskId, onFocused, onError]);
   const view = chat ?? {
-    ...listing, messages: [], tasks: [], delegatedTasks: [], proposals: [], commands: [], deliverables: [],
+    ...listing, messages: [], tasks: [], delegatedTasks: [], proposals: [], commands: [], deliverables: [], questions: [],
     hasMore: false,
   };
   const { host, members, group } = view;
@@ -606,6 +610,14 @@ export function GroupConversation(props: GroupConversationProps) {
                       inGroup
                       onConfirm={id => decide(id, 'confirm')}
                       onDismiss={id => decide(id, 'dismiss')}
+                    />
+                  ))}
+                  {isHost && record && view.questions.filter(q => q.taskId === record.taskId).map(q => (
+                    <QuestionCard
+                      key={q.questionId}
+                      // An archived group is read-only: a card still waiting there can no longer be answered.
+                      question={!open && q.status === 'pending' ? { ...q, status: 'expired' } : q}
+                      onSettled={async () => { await load(); onChanged(); }}
                     />
                   ))}
                 </div>

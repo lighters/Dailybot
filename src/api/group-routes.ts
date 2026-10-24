@@ -72,6 +72,7 @@ export function registerGroupRoutes(
       proposals,
       // A member's command waiting for approval is decided here: no other chat shows a group's tasks.
       commands: app.computer.commands.listForTasks([...parents, ...members].map(task => task.taskId)),
+      questions: app.questions.listForGroup(group.groupId),
       hasMore,
     };
   });

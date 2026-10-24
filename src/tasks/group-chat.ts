@@ -8,7 +8,7 @@ import {
 import type { ProductStore } from '../storage/product-store.js';
 import type { Deliverable } from '../contracts/deliverable.js';
 import type { BotService } from '../bots/service.js';
-import type { TaskService } from './service.js';
+import type { SendOptions, TaskService } from './service.js';
 
 const BUSY_CHANGE = '群里还有消息在进行，先停止再改成员或归档';
 const ARCHIVED = '群聊已归档';
@@ -31,6 +31,8 @@ export interface GroupSendInput {
   revisionOf?: string;
   /** The hand-off card whose confirmation posts this message. */
   cardId?: string;
+  /** A question card's answer: the asking message again, with its material and the answers as data. */
+  answer?: Pick<SendOptions, 'answers' | 'rerunOf' | 'revisionOf' | 'guard' | 'onAdmitted'>;
 }
 
 function idList(value: unknown, field: string): string[] {
@@ -183,6 +185,7 @@ export class GroupChatService {
       ...(input.quoteMessageId ? { quoteMessageId: input.quoteMessageId } : {}),
       ...(input.attachmentIds?.length ? { attachmentIds: input.attachmentIds } : {}),
       ...(input.materialsOf ? { materialsOf: input.materialsOf } : {}),
+      ...input.answer,
       group: {
         groupId,
         mentions,
