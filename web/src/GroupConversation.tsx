@@ -2,8 +2,9 @@ import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, ty
 import {
   MESSAGE_MAX, type ActionProposal, type BotAttachment, type BotDefinition, type ChatMessage, type TaskRecord,
 } from '../../src/contracts/domain';
-import { CONFIRMED_CARD_SPEAKER, GROUP_MEMBER_MAX, type GroupListing } from '../../src/contracts/group-chat';
+import { CONFIRMED_CARD_SPEAKER, GROUP_MEMBER_MAX, GROUP_STATUS_PREFIX, type GroupListing } from '../../src/contracts/group-chat';
 import { composing } from '../../src/contracts/shortcuts';
+import type { Deliverable } from '../../src/contracts/deliverable';
 import { api, ApiError } from './api';
 import { AttachmentChips } from './AttachmentChips';
 import {
@@ -23,6 +24,7 @@ import type { CommandDecision } from '../../src/computer/capability.js';
 import { newRequestId } from './request-id';
 import { friendlyTaskError, type PresentedTask } from './task-outcome';
 
+const OLDER_THAN_PAGE = '这条回复在更早的记录里：群聊只显示最近 200 条消息。成果里的“预览与版本”可以看全文。';
 const COMPOSER_MIN_HEIGHT = 24;
 const COMPOSER_MAX_HEIGHT = 120;
 /** "@研" before the caret: the mention being typed. */
@@ -36,6 +38,8 @@ type GroupChatPayload = GroupListing & {
   proposals: ActionProposal[];
   /** Local commands of the message and its members (approval cards). */
   commands: CommandRun[];
+  /** Results the user saved from this page of the group (and ones removed again). */
+  deliverables: Deliverable[];
   hasMore: boolean;
 };
 
@@ -43,6 +47,9 @@ type GroupConversationProps = {
   listing: GroupListing;
   /** Bumped by the app when product events may have changed this group. */
   tick: number;
+  /** A reply to bring into view once loaded (opened from 成果). */
+  focusTaskId?: string;
+  onFocused?: () => void;
   onChanged: () => void;
   onError: (message: string) => void;
   /** The app's error banner, shown above the composer like in an assistant's chat. */
@@ -157,9 +164,32 @@ export function groupReferenceNote(prior: TaskRecord['priorDelegations']): strin
   return notes.length ? notes.join('；') : undefined;
 }
 
+/** A finished reply of a message that still stands; the server makes the same check. */
+function savable(record: TaskRecord, parent?: TaskRecord): boolean {
+  const said = record.response?.trim() ?? '';
+  const status = record.origin === 'group' && said.startsWith(GROUP_STATUS_PREFIX);
+  return record.status === 'succeeded' && Boolean(said) && !status && !record.messageRecalledAt && !parent?.messageRecalledAt;
+}
+
+type ResultSaveProps = { saved: boolean; busy: boolean; onSave: (saved: boolean) => void };
+
+/** 保存为成果 under a reply, the same control as under a chat reply; a saved one can be taken out again. */
+function ResultSave({ saved, busy, onSave }: ResultSaveProps) {
+  return (
+    <div className="result-save-action">
+      {saved && <span>已保存为成果</span>}
+      <button type="button" disabled={busy} onClick={() => onSave(!saved)}>
+        {busy ? '正在保存…' : saved ? '不算成果' : '保存为成果'}
+      </button>
+    </div>
+  );
+}
+
 /** A group's conversation (群聊方向 A): you, the host and the @-mentioned members, each reply under its own name. */
 export function GroupConversation(props: GroupConversationProps) {
-  const { listing, tick, onChanged, onError, banner, strip, computerLocal, onDecideCommand, onStopCommand } = props;
+  const {
+    listing, tick, onChanged, onError, banner, strip, computerLocal, onDecideCommand, onStopCommand, focusTaskId, onFocused,
+  } = props;
   const groupId = listing.group.groupId;
   const draftKey = `dailybot.draft.group:${groupId}`;
   const [chat, setChat] = useState<GroupChatPayload>();
@@ -174,6 +204,7 @@ export function GroupConversation(props: GroupConversationProps) {
   const [recallBusy, setRecallBusy] = useState(false);
   const [attachments, setAttachments] = useState<BotAttachment[]>([]);
   const [adding, setAdding] = useState(false);
+  const [savingResult, setSavingResult] = useState<string>();
   const input = useRef<HTMLTextAreaElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const box = useRef<HTMLDivElement>(null);
@@ -209,7 +240,22 @@ export function GroupConversation(props: GroupConversationProps) {
     field.style.height = `${COMPOSER_MIN_HEIGHT}px`;
     field.style.height = `${Math.min(COMPOSER_MAX_HEIGHT, Math.max(COMPOSER_MIN_HEIGHT, field.scrollHeight))}px`;
   }, [draft]);
-  const view = chat ?? { ...listing, messages: [], tasks: [], delegatedTasks: [], proposals: [], commands: [], hasMore: false };
+  useEffect(() => {
+    if (!chat || !focusTaskId) return;
+    const message = document.getElementById(`task-message-${focusTaskId}-assistant`);
+    if (message) {
+      following.current = false;
+      message.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      message.focus({ preventScroll: true });
+    } else {
+      onError(OLDER_THAN_PAGE);
+    }
+    onFocused?.();
+  }, [chat, focusTaskId, onFocused, onError]);
+  const view = chat ?? {
+    ...listing, messages: [], tasks: [], delegatedTasks: [], proposals: [], commands: [], deliverables: [],
+    hasMore: false,
+  };
   const { host, members, group } = view;
   const everyone = [...members, host];
   const open = group.status === 'active';
@@ -359,6 +405,19 @@ export function GroupConversation(props: GroupConversationProps) {
       await load();
     } catch (e) {
       onError((e as Error).message);
+    }
+  }
+  // 保存为成果 of one reply; the saved state comes back with the group's chat.
+  async function saveResult(taskId: string, saved: boolean) {
+    if (savingResult) return;
+    setSavingResult(taskId);
+    try {
+      await api(`/api/tasks/${encodeURIComponent(taskId)}/deliverable`, { saved });
+      await load();
+    } catch (e) {
+      onError((e as Error).message);
+    } finally {
+      setSavingResult(undefined);
     }
   }
   async function stop(taskId: string) {
@@ -520,6 +579,13 @@ export function GroupConversation(props: GroupConversationProps) {
                       onReply={open && !parent?.messageRecalledAt ? () => setReplyTo(message) : undefined}
                     />
                   </div>
+                  {record && savable(record, parent) && (
+                    <ResultSave
+                      saved={view.deliverables.find(d => d.taskId === record.taskId)?.excluded === false}
+                      busy={savingResult === record.taskId}
+                      onSave={saved => void saveResult(record.taskId, saved)}
+                    />
+                  )}
                   {isHost && record && view.proposals.filter(p => p.taskId === record.taskId).map(p => (
                     <ProposalCard
                       key={p.proposalId}

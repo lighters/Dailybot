@@ -1,6 +1,8 @@
 import { AppError, type TaskRecord } from '../contracts/domain.js';
+import { GROUP_STATUS_PREFIX, NO_CLOSING_MARK } from '../contracts/group-chat.js';
 import {
-  DELIVERABLE_LIST_LIMIT, deliverableId, deliverableTitle, isDeliverable, type Deliverable, type DeliverableSelection,
+  DELIVERABLE_LIST_LIMIT, GROUP_RESULT_NOT_REVISABLE, deliverableId, deliverableTitle, isDeliverable,
+  type Deliverable, type DeliverableSelection,
 } from '../contracts/deliverable.js';
 import type { ProductStore } from '../storage/product-store.js';
 
@@ -37,6 +39,7 @@ export class DeliverableService {
   resolve(botId: string, id: string): Deliverable {
     const deliverable = this.get(id);
     if (!deliverable || deliverable.botId !== botId) throw new AppError(DELIVERABLE_MISSING, 404);
+    if (deliverable.groupId) throw new AppError(GROUP_RESULT_NOT_REVISABLE, 409);
     return deliverable;
   }
 
@@ -55,17 +58,19 @@ export class DeliverableService {
     return this.store.listWhere<Deliverable>('deliverable', { botId });
   }
 
-  /** Newest first; the query matches the title or the name of the Bot it belongs to (`botNames`). */
+  /** Newest first; the query matches the title, the name of the Bot it belongs to, or the group it was said in. */
   list(
     query = '', botNames: ReadonlyMap<string, string> = new Map(), filters: DeliverableFilters = {},
     visible: (deliverable: Deliverable) => boolean = () => true,
+    groupNames: ReadonlyMap<string, string> = new Map(),
   ): Deliverable[] {
     const from = dayBoundary(filters.from);
     const to = dayBoundary(filters.to);
     if (from !== undefined && to !== undefined && from > to) throw new AppError('开始日期不能晚于结束日期', 400);
     const needle = query.trim().toLocaleLowerCase();
-    const matches = (d: Deliverable) =>
-      d.title.toLocaleLowerCase().includes(needle) || (botNames.get(d.botId) ?? '').toLocaleLowerCase().includes(needle);
+    const named = (name: string | undefined) => (name ?? '').toLocaleLowerCase().includes(needle);
+    const matches = (d: Deliverable) => d.title.toLocaleLowerCase().includes(needle) || named(botNames.get(d.botId))
+      || (d.groupId !== undefined && named(groupNames.get(d.groupId)));
     const candidates = filters.botId
       ? this.store.listWhere<Deliverable>('deliverable', { botId: filters.botId })
       : this.store.list<Deliverable>('deliverable');
@@ -89,8 +94,11 @@ export class DeliverableService {
   /** Selection never deletes the record: existing revisions and provenance keep resolving to the same id. */
   setSaved(task: TaskRecord, saved: boolean): Deliverable {
     const response = task.response;
-    if (task.status !== 'succeeded' || !response?.trim() || task.messageRecalledAt || task.routineResult ||
-      task.origin === 'summary' || task.origin === 'delegation') {
+    // A member's reply in a group is its own message there; a chat's hand-off child only feeds the host's reply.
+    const handOff = task.origin === 'delegation' && !task.groupId;
+    if (task.status !== 'succeeded' || !response?.trim() || response.trim() === NO_CLOSING_MARK ||
+      (task.origin === 'group' && response.startsWith(GROUP_STATUS_PREFIX)) || task.messageRecalledAt ||
+      task.routineResult || task.origin === 'summary' || handOff) {
       throw new AppError('仅能保存已完成的普通回复为成果', 409);
     }
     return this.store.transaction(() => {
@@ -123,6 +131,7 @@ export class DeliverableService {
       id, botId: task.botId, taskId: task.taskId, title: deliverableTitle(response),
       version: previous ? previous.version + 1 : 1, rootId: previous ? previous.rootId : id,
       ...(previous ? { previousId: previous.id } : {}), createdAt: task.updatedAt,
+      ...(task.groupId ? { groupId: task.groupId } : {}),
     };
     this.store.put('deliverable', id, deliverable);
     return deliverable;

@@ -40,7 +40,7 @@ import type { ProposalService } from './proposals.js';
 import { MEMORY_MAX_CHARACTERS, frozenMemory, memoryIntent } from '../contracts/memory.js';
 import { QUESTION_KIND, type UserAnswers, type UserQuestion } from '../contracts/questions.js';
 import {
-  NO_CLOSING_MARK, conversationOf, groupConversationId, type GroupMemberSnapshot, type GroupTranscriptEntry,
+  GROUP_STATUS_PREFIX, NO_CLOSING_MARK, conversationOf, groupConversationId, type GroupMemberSnapshot, type GroupTranscriptEntry,
 } from '../contracts/group-chat.js';
 
 const CONVERSATION_HITS = 8;
@@ -592,7 +592,7 @@ export class TaskService {
     }
     if (quiet || body) return { status, response: quiet ? response : body, error, quiet };
     if (outcomes.length) {
-      return { status, response: `群聊执行结果：${outcomes.map(outcome => outcome.line).join('；')}。`, error, quiet: false };
+      return { status, response: `${GROUP_STATUS_PREFIX}${outcomes.map(outcome => outcome.line).join('；')}。`, error, quiet: false };
     }
     const empty = '主持没有返回可见回复，请检查工作记录后重试。';
     return { status: 'failed' as const, response: empty, error: empty, quiet: false };

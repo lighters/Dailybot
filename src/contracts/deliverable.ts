@@ -56,8 +56,11 @@ export interface Deliverable {
   id: string; botId: string; taskId: string; title: string; version: number; rootId: string; previousId?: string; createdAt: string;
   /** Removing from the workspace preserves the reply, version chain and the user's choice across backfill. */
   excluded?: boolean;
+  /** Said in this group; only saved by the user, and not continued (继续修改) from a chat. */
+  groupId?: string;
 }
-export type DeliverableListing = Deliverable & { botName: string };
+export type DeliverableListing = Deliverable & { botName: string; groupName?: string };
+export const GROUP_RESULT_NOT_REVISABLE = '群聊里的成果暂不能继续修改，可以复制到单聊里再改';
 export const DELIVERABLE_LIST_LIMIT = 50;
 export const DELIVERABLE_SELECTIONS = ['saved', 'candidate'] as const;
 export type DeliverableSelection = typeof DELIVERABLE_SELECTIONS[number];

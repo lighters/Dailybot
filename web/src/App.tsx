@@ -114,6 +114,8 @@ export function App() {
   resultControls.current = { panel, query: resultsQuery, filters: resultsFilter };
   const [reviewResult, setReviewResult] = useState<Deliverable>();
   const [pendingOpen, setPendingOpen] = useState<{ botId: string; taskId: string }>();
+  // A result said in a group opens there, at its message.
+  const [groupFocus, setGroupFocus] = useState<string>();
   const [contextLoading, setContextLoading] = useState(false);
   const [activity, setActivity] = useState<Record<string, BotActivity>>({});
   const [unseen, setUnseen] = useState<Record<string, number>>({});
@@ -650,8 +652,13 @@ export function App() {
   }
   // Opening a result from the panel switches Bot first; the message is scrolled to once that chat is on screen.
   // A result or a plan run: both open the reply in its chat.
-  function openResult(deliverable: { botId: string; taskId: string }) {
+  function openResult(deliverable: { botId: string; taskId: string; groupId?: string }) {
     setPanel(undefined);
+    if (deliverable.groupId) {
+      setGroupFocus(deliverable.taskId);
+      switchBot(`${GROUP_PREFIX}${deliverable.groupId}`);
+      return;
+    }
     setPendingOpen({ botId: deliverable.botId, taskId: deliverable.taskId });
     if (deliverable.botId !== selected) switchBot(deliverable.botId);
   }
@@ -989,6 +996,8 @@ export function App() {
         computerLocal={computerLocal}
         onDecideCommand={decideCommand}
         onStopCommand={stopCommand}
+        focusTaskId={groupFocus}
+        onFocused={() => setGroupFocus(undefined)}
         onChanged={() => void refreshActivity()}
         onError={showGroupError}
         strip={(
