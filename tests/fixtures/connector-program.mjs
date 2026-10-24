@@ -50,7 +50,8 @@ function mcp(calls) {
  */
 function login(qrFile) {
   const home = process.env.HOME ?? '';
-  const scenarioFile = join(home, 'login-scenario');
+  const localScenario = join(home, 'login-scenario');
+  const scenarioFile = existsSync(localScenario) ? localScenario : join(home, '..', '..', 'login-scenario');
   const scenario = existsSync(scenarioFile) ? readFileSync(scenarioFile, 'utf8').trim() : 'ok';
   writeFileSync(join(home, 'login.pid'), String(process.pid));
   process.stderr.write('正在生成二维码\n');

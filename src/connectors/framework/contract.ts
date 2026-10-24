@@ -131,6 +131,8 @@ interface ProcessConnectorManifest extends ManifestBase {
 }
 
 export interface ConnectorAccount {
+  /** Stable provider/tenant/app/subject identity; never a display name. */
+  principalKey?: string;
   login: string;
   name?: string;
   avatarUrl?: string;

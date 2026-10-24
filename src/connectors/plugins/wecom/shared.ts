@@ -18,6 +18,8 @@ const CLI_CODES = { min: 893_000, max: 893_999 };
  * request once (transport/backend.rs), so seeing it here means the request was refused and the login is gone.
  */
 const TOKEN_EXPIRED = 853_004;
+/** Observed official capability denial; authentication remains valid. */
+const CAPABILITY_NOT_AUTHORIZED = 851_008;
 /** The backend's "system busy": the request may still have been processed. */
 const SYSTEM_BUSY = -1;
 const USAGE_EXIT_CODE = 2;
@@ -64,6 +66,9 @@ function parse(stdout: string): Record<string, unknown> | undefined {
 function backendFailure(code: number, write: boolean): ConnectorError {
   if (code === TOKEN_EXPIRED) return new ConnectorError('needs_reauth', WECOM_LOGIN_HINT);
   if (write) return new ConnectorError('uncertain', `企业微信返回错误（代码 ${code}），消息可能已经发出`);
+  if (code === CAPABILITY_NOT_AUTHORIZED) {
+    throw new ConnectorError('forbidden', '企业微信机器人尚未获得这项业务能力。请在企业微信工作台 → 智能机器人中申请对应权限后重试；无需重新扫码登录。');
+  }
   if (code === SYSTEM_BUSY) return new ConnectorError('unavailable', '企业微信系统繁忙，请稍后再试');
   return new ConnectorError('invalid', `企业微信返回错误（代码 ${code}）`);
 }

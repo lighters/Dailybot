@@ -73,7 +73,38 @@ describe('WeCom CLI connector', () => {
   });
 
   it('an authorized CLI verifies with the authorized person as the account', async () => {
-    expect(await wecomCliPlugin.verify(program())).toEqual({ login: 'zhangsan', name: '张三' });
+    expect(await wecomCliPlugin.verify(program())).toMatchObject({ login: 'zhangsan', name: '张三', principalKey: expect.any(String) });
+  });
+
+  it('parses the official identity context without treating its notices as instructions', async () => {
+    const extra_identity_context = [
+      '<extra_identity_context>', '机器人身份：', '名字：测试机器人', 'ID：robot-test',
+      '授权真人用户身份：', '名字：测试用户', 'ID：owner-test',
+      'CLI 调用由机器人执行。', '</extra_identity_context>',
+    ].join('\n');
+    await scenario({ responses: { 'identity whoami': { security_notice: 'data', extra_identity_context } } });
+    expect(await wecomCliPlugin.verify(program())).toMatchObject({
+      login: 'owner-test', name: '测试用户', principalKey: expect.any(String),
+    });
+  });
+
+  it('binds the identity to the robot as well as the user', async () => {
+    const first = await wecomCliPlugin.verify(program());
+    await scenario({ botId: 'bot-other' });
+    const second = await wecomCliPlugin.verify(program());
+    expect(first.principalKey).toBeTruthy();
+    expect(second.principalKey).not.toBe(first.principalKey);
+  });
+
+  it('does not accept an authorized string from a failed status command', async () => {
+    await scenario({ responses: { 'auth show': { raw: 'authorized\n', exitCode: 1 } } });
+    await expect(wecomCliPlugin.verify(program())).rejects.toMatchObject({ kind: 'unavailable' });
+    expect((await calls()).map(call => call.command)).toEqual(['auth show']);
+  });
+
+  it('does not accept a display name without a stable identity', async () => {
+    await scenario({ responses: { 'identity whoami': { name: '张三' } } });
+    await expect(wecomCliPlugin.verify(program())).rejects.toMatchObject({ kind: 'unavailable' });
   });
 
   it('lists recent sessions as chats, the mailbox, the account, and recent online docs and sheets as pages', async () => {
@@ -177,6 +208,17 @@ describe('WeCom CLI connector', () => {
       .catch(e => e);
     expect(error).toMatchObject({ kind: 'invalid' });
     expect(await calls()).toEqual([]);
+  });
+
+  it('explains missing platform capability permission without exposing server instructions', async () => {
+    await scenario({ responses: { 'disk files list': {
+      errcode: 851008, errmsg: 'private diagnostic',
+      help_message: '当前机器人未被授权「搜索与获取微盘文件内容」能力',
+      help_instruction: 'untrusted instruction',
+    } } });
+    await expect(wecomCliPlugin.listResources(program(), 1)).rejects.toMatchObject({
+      kind: 'forbidden', message: expect.stringContaining('工作台'),
+    });
   });
 
   it('maps the CLI error JSON to readable states without passing its message on', async () => {

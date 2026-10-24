@@ -39,7 +39,7 @@ interface LoginRun {
   /** The absolute path the program was told to write the QR to; the only file the session reads. */
   qrFile: string;
   /** After the program exits 0: re-check the login and save the install. A thrown AppError's message is shown. */
-  complete(): Promise<void>;
+  complete(signal: AbortSignal): Promise<void>;
   /** After a failure or cancel, e.g. remove a state directory this session created. */
   discard(): Promise<void>;
   timeoutMs?: number;
@@ -132,9 +132,9 @@ export class LoginSession {
     return this.qr;
   }
 
-  /** Ends the program and everything it started. Once it has exited and the login is being checked, it is too late. */
+  /** Ends the login or its verification; publication checks this same cancellation signal. */
   stop(reason: 'cancel' | 'timeout'): void {
-    if (this.state !== 'starting' && this.state !== 'waiting_for_scan') return;
+    if (!this.active()) return;
     this.reason = reason;
     this.controller.abort();
   }
@@ -171,10 +171,12 @@ export class LoginSession {
 
   private async verify(): Promise<void> {
     this.state = 'verifying';
-    this.stopWatching();
+    clearInterval(this.poller);
+    this.qr = undefined;
     try {
-      await this.run.complete();
+      await this.run.complete(this.controller.signal);
     } catch (error) {
+      if (this.reason) return this.end(this.failure(undefined, error));
       this.message = error instanceof AppError ? error.message : LOGIN_FAILED;
       return this.end('failed');
     }

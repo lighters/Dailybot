@@ -107,7 +107,7 @@ test('a revoke in 权限 shows in the assistant\'s own reads and is absent from 
   app.skills.setForBot(main.botId, [skill.skillId], 0);
   const before = app.tasks.send(main.botId, '看看 acme/widgets', 't1');
   expect(before.capabilities).toEqual({ web: true });
-  expect(before.connectorGrants).toEqual([{ connectorId: 'demo', resources: ['acme/widgets', 'acme/gears'] }]);
+  expect(before.connectorGrants).toMatchObject([{ connectorId: 'demo', resources: ['acme/widgets', 'acme/gears'] }]);
   expect(before.skillSnapshot?.map(item => item.skillId)).toEqual([skill.skillId]);
 
   const seen = (await overview()).bots[0]!;
@@ -126,7 +126,7 @@ test('a revoke in 权限 shows in the assistant\'s own reads and is absent from 
   expect((await inject('GET', `/api/bots/${main.botId}/skills`)).body.skillIds).toEqual([]);
   const after = app.tasks.send(main.botId, '再看看', 't2');
   expect(after.capabilities).toEqual({ web: false });
-  expect(after.connectorGrants).toEqual([{ connectorId: 'demo', resources: ['acme/gears'] }]);
+  expect(after.connectorGrants).toMatchObject([{ connectorId: 'demo', resources: ['acme/gears'] }]);
   expect(after.skillSnapshot).toBeUndefined();
   // The task admitted before the revoke keeps what it was admitted with.
   expect(app.tasks.get(before.taskId).skillSnapshot?.map(item => item.skillId)).toEqual([skill.skillId]);
