@@ -175,6 +175,16 @@ function savable(record: TaskRecord, parent?: TaskRecord): boolean {
   return record.status === 'succeeded' && Boolean(said) && !status && !record.messageRecalledAt && !parent?.messageRecalledAt;
 }
 
+/**
+ * 继续修改 @-names the result's author, so only an active member's reply in an open group offers it: the host is never
+ * @-named, and an archived member cannot be.
+ */
+export function reworkable(
+  record: Pick<TaskRecord, 'botId'>, members: readonly Pick<BotDefinition, 'botId' | 'status'>[], open: boolean,
+): boolean {
+  return open && members.some(bot => bot.botId === record.botId && bot.status === 'active');
+}
+
 type ResultSaveProps = { saved: boolean; busy: boolean; onSave: (saved: boolean) => void; onRevise?: () => void };
 
 /** 保存为成果 under a reply, the same control as under a chat reply; a saved one can be taken out again. */
@@ -599,8 +609,7 @@ export function GroupConversation(props: GroupConversationProps) {
                       saved={view.deliverables.find(d => d.taskId === record.taskId)?.excluded === false}
                       busy={savingResult === record.taskId}
                       onSave={saved => void saveResult(record.taskId, saved)}
-                      // The host is never @-named, so only a member's result can be reworked this way.
-                      onRevise={open && !isHost && members.some(bot => bot.botId === record.botId) ? () => rework(record) : undefined}
+                      onRevise={reworkable(record, members, open) ? () => rework(record) : undefined}
                     />
                   )}
                   {isHost && record && view.proposals.filter(p => p.taskId === record.taskId).map(p => (
