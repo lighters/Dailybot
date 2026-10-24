@@ -75,6 +75,7 @@ kill %1
 | `style-dump.mjs` | 13 种状态（聊天、成果、助手详情的浅色与深色，资料、成果面板、设置两页，手机三页）每个可见元素的计算样式，减少动态效果下取，样式整理前后各跑一次比对（参数：种子 JSON、输出文件） | 传入的输出文件 |
 | `shots.mjs` | issue #4 方向稿截图（不需要宿主） | `outputs/directions/` |
 | `shots-presence.mjs` | 方向 C 第二步（在场感）方向稿截图：三个方案、1280 / 375 / 1920、悬停、减少动态效果、状态对照板（不需要宿主） | `outputs/presence-20261021/` |
+| `shots-connect.mjs` | #27 连接工作应用方向稿截图（`docs/design/directions/connect.html`）：方向 A 任务里的连接卡各状态、方向 B 设置里的向导，1280 / 375 / 1920，检查无横向溢出（不需要宿主；参数只有输出目录，默认 `outputs/connect-directions-20261024/`） | `a-*`、`b-*` 截图 |
 | `shots-palette.mjs` | 配色方向稿（`docs/design/directions/palette.html`）截图：现状与 A / B / C 三个方案，各有聊天与“色板 + 对比度 + 控件”两页，浅色与深色（不需要宿主；参数只有输出目录） | `outputs/palette-20261021/` |
 | `shots-tokens.mjs` | 设计 token 证据：隔离宿主上的聊天、助手详情、设置在 1280 / 1920 / 375 的浅色与深色截图，以及 Mac 客户端三个本地页（`desktop/electron/ui`，直接从文件系统打开）的浅色与深色；改 token 前后各跑一次比对（参数只有输出目录） | `app-*`、`shell-*` 截图与 `tokens-shots.json` |
 

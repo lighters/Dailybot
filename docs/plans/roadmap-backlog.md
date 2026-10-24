@@ -340,6 +340,8 @@ interface TaskRecord {
 - **授权按连接器读取**（计划，2026-10-24，PR #30 复审）：`records` 加 connector_id 生成列与索引（含迁移、备份与回滚说明），让 `removeGrants` / `pauseDependentRoutines` 用 `listWhere(CONNECTOR_GRANT, { connectorId })` 读取，不再取出全部授权后在代码里过滤。
 - **验收**：每项先写失败测试；授权与登录会话改动做独立只读审阅；真实账号验收按各插件验收记录的清单，由用户在设置页填写凭据后进行。
 
+- 2026-10-24 夜：#27 的交互方向稿已出（[两个方向](../design/2026-10-24-connect-flow-directions.md)，推荐 A“任务里的连接卡”），等 Owner 选定后再按卡片实现；未选定不落代码。
+
 ### R2-19 · P1 · 依赖 R2-06、IMAP 连接器 — 首个事件来源：邮件触发计划
 
 来自 [2026-10-23 产品更新调研](../research/2026-10-23-product-updates.md)。
