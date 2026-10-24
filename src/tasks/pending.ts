@@ -55,8 +55,10 @@ export function pendingItems(store: ProductStore, questions: QuestionService, co
       summary: Array.from(run.command).slice(0, COMMAND_SUMMARY_CHARACTERS).join(''), createdAt: run.createdAt,
     };
   });
-  // An archived assistant or group has left the rail; its cards wait there and come back when it is restored.
-  const shown = (item: PendingItem) => store.get<BotDefinition>('bot', item.botId)?.status === 'active'
-    && (!item.groupId || store.get<GroupChat>(GROUP_KIND, item.groupId)?.status === 'active');
+  // A card is shown while the chat it opens is in the rail: the group for a group card (an archived member's card still
+  // waits there), otherwise the assistant's own chat. Archived ones come back when restored.
+  const shown = (item: PendingItem) => item.groupId
+    ? store.get<GroupChat>(GROUP_KIND, item.groupId)?.status === 'active'
+    : store.get<BotDefinition>('bot', item.botId)?.status === 'active';
   return [...proposals, ...asked, ...runs].filter(shown).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
 }

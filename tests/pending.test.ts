@@ -114,3 +114,17 @@ test('归档的助手和群里的卡片不列出（它们已离开左栏），�
   app.bots.restore(research.botId);
   expect(await summaries()).toEqual(['记住：周会在周三']);
 });
+
+// Review 2026-10-24: a member's card in a group is decided in the group, which is still in the rail.
+test('群里一位成员归档后，它在群里等你决定的卡片仍然列出', async () => {
+  const { meeting } = await open();
+  const group = app.groups.create({ name: '周会群', memberBotIds: [meeting.botId], requestId: 'g' });
+  const groupTask = app.groups.send(group.groupId, { content: '整理', clientRequestId: 'm-1' });
+  app.computer.commands.insertOnce({
+    id: 'cmd-member', taskId: groupTask.taskId, runId: groupTask.taskId, botId: meeting.botId, origin: 'chat',
+    command: 'df -h', cwd: '/', reason: '看磁盘', status: 'pending_approval', output: '', outputTruncated: false,
+    createdAt: '2026-10-24T01:00:00.000Z', updatedAt: '2026-10-24T01:00:00.000Z',
+  });
+  await app.archiveBot(meeting.botId);
+  expect((await pending()).map(item => [item.id, item.groupId])).toEqual([['cmd-member', group.groupId]]);
+});
