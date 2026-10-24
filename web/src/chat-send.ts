@@ -1,3 +1,5 @@
+import type { TaskRecord } from '../../src/contracts/domain';
+
 /** What a chat send posts; kept with its request id so a send whose answer was lost can be looked up on the host. */
 export type ChatRequest = {
   content: string; requestId: string; noteIds?: string[]; attachmentIds?: string[]; revisionOf?: string; quoteMessageId?: string;
@@ -36,4 +38,14 @@ export function draftAlreadySent(sent: ChatRequest, draft: Omit<ChatRequest, 're
     && (draft.noteIds === undefined || (within(draft.noteIds, sent.noteIds) && within(sent.noteIds, draft.noteIds)))
     && (draft.quoteMessageId === undefined || draft.quoteMessageId === sent.quoteMessageId)
     && (draft.revisionOf === undefined || draft.revisionOf === sent.revisionOf);
+}
+
+/**
+ * What 重新发送 posts. The request id is one per message, so a second click after a lost response replays the first
+ * send instead of admitting another. A plan run's or hand-off's words go out as a new plain message: the host repeats
+ * only the user's own messages.
+ */
+export function resendRequest(task: Pick<TaskRecord, 'taskId' | 'prompt' | 'origin' | 'parentTaskId'>) {
+  const own = (task.origin ?? 'chat') === 'chat' && !task.parentTaskId;
+  return { content: task.prompt, requestId: `resend:${task.taskId}`, ...(own ? { resendOf: task.taskId } : {}) };
 }

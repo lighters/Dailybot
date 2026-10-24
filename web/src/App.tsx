@@ -7,7 +7,7 @@ import {
 } from '../../src/contracts/domain';
 import type { TaskStep } from '../../src/contracts/events.js';
 import { api, ApiError, readFreeModelOffer } from './api';
-import { draftAlreadySent, readPendingSend, type ChatRequest } from './chat-send';
+import { draftAlreadySent, readPendingSend, resendRequest, type ChatRequest } from './chat-send';
 import { pendingFresh } from './pending-send';
 import { BotCreate } from './BotCreate';
 import { BotProfile } from './BotProfile';
@@ -705,12 +705,8 @@ export function App() {
     if (sending || !current) return;
     setSending(true); setError('');
     following.current = true;
-    // A plan run's or hand-off's words go out as a new plain message: the host repeats only the user's own messages.
-    const own = (task.origin ?? 'chat') === 'chat' && !task.parentTaskId;
     try {
-      await api<TaskRecord>(`/api/bots/${task.botId}/messages`, own
-        ? { content: task.prompt, requestId: `resend:${task.taskId}`, resendOf: task.taskId }
-        : { content: task.prompt, requestId: newRequestId() });
+      await api<TaskRecord>(`/api/bots/${task.botId}/messages`, resendRequest(task));
       await refresh();
     } catch (e) { setError((e as Error).message); } finally { setSending(false); }
   }
