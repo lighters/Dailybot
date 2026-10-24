@@ -44,6 +44,7 @@ export interface ExternalAction {
 }
 
 const UNCERTAIN = '结果不确定：可能已经发送，正在核对';
+const MANUAL_CHECK = '结果不确定：可能已经发送。连接或授权已变更，Dailybot 不再自动核对，请到对应应用里查看';
 const SENDING = '正在发送';
 /** How long after a send a listing that lacks the marker is trusted to mean "not created". */
 export const RECONCILE_SETTLE_MS = 60_000;
@@ -128,7 +129,9 @@ export class ExternalActionService {
       next.error = action.error;
     } else {
       next.status = 'confirmed';
-      next.result = { summary: UNCERTAIN };
+      // readBack() never checks these again; the card must not keep promising a check.
+      const unreconcilable = action.status === 'outcome_unknown' && (action.reconciliationRevoked || !action.connection);
+      next.result = { summary: unreconcilable ? MANUAL_CHECK : UNCERTAIN };
     }
     this.store.put(PROPOSAL, next.proposalId, next);
   }

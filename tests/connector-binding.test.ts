@@ -128,6 +128,30 @@ it('reconciliation with the account that sent reads back with that account', asy
   expect(actions.get('original')).toMatchObject({ status: 'not_sent' });
 });
 
+it('an uncertain write that can no longer be checked says so instead of 正在核对', async () => {
+  await connectors.install('app', { token: 'synthetic-A' });
+  unknownAction('disconnected');
+  await connectors.uninstall('app');
+
+  const card = await actions.reconcile('disconnected');
+
+  expect(actions.get('disconnected')).toMatchObject({ status: 'outcome_unknown', reconciliationRevoked: true });
+  expect(card.result?.summary).toContain('不再自动核对');
+  expect(requests.filter(request => request.path === '/sent')).toEqual([]);
+});
+
+it('an uncertain write saved before bindings existed is left for a manual check', async () => {
+  await connectors.install('app', { token: 'synthetic-A' });
+  unknownAction('legacy');
+  const { connection: _binding, ...legacy } = asRecord(store.get(EXTERNAL_ACTION, 'legacy'));
+  store.put(EXTERNAL_ACTION, 'legacy', legacy);
+
+  const card = await actions.reconcile('legacy');
+
+  expect(card.result?.summary).toContain('不再自动核对');
+  expect(requests.filter(request => request.path === '/sent')).toEqual([]);
+});
+
 it('an account switched while reconciliation reads credentials never checks with the new account', async () => {
   await connectors.install('app', { token: 'synthetic-A' });
   unknownAction('original');
