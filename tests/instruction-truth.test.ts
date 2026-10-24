@@ -154,6 +154,14 @@ test('a memory card may only be announced after the tool proposed one', () => {
   expect(text).toContain('没有生成确认卡');
 });
 
+test('the turn that proposes a memory still delivers what it already did', () => {
+  // Real-model acceptance A7 (2026-10-24): the reply with the 记住 card only pointed at the card and left out the
+  // weather it had just looked up.
+  const task = chatTask('上海');
+  const text = buildConversationInstructions({ ...BASE, task, hasMemoryProposal: true, toolNames: ['propose_memory'] });
+  expect(text).toContain('提议记住的那一轮也要把这一轮已经做好的事写进回复');
+});
+
 test('the model is told the real execution mode and where a command is approved', () => {
   const task = chatTask('帮我安装企微 CLI');
   const base = { ...BASE, task, hasComputer: true, toolNames: ['run_command'] };
