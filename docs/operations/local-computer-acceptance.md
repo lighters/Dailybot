@@ -81,7 +81,8 @@
 - 修复：`src/computer/risk.ts` 新增规则“会在这台电脑上安装或卸载软件”，与 `ADMIN_COMMANDS`、`DOWNLOAD_AND_RUN` 同处定义、沿用同一套命令拆分：`npm` / `pnpm` 带 `-g`、`--global` 或 `--location=global` 的安装与卸载子命令、`yarn global add|remove`、`brew install|reinstall|uninstall|remove|rm`（含 `--cask`）、`pip` / `pipX` / `python -m pip` 的 `install|uninstall`、`gem install|uninstall`、`cargo install|uninstall`。项目内的 `npm install`、`pnpm add x`、`npm view`、`npm --version`、`brew list`、`pip list`、`cargo build` 保持不标记。
 - 确认卡：`web/src/CommandCard.tsx` 直接显示后端写入的 `flagged` 原因，新类别无需改前端。
 - 测试（先写失败再修）：`tests/computer-risk.test.ts` 新增 20 条应标记用例（含 `which wecom || npm install -g @wecom/cli` 这类复合命令与绝对路径的 `brew`）和 10 条不应标记用例；原先“不标记”列表里的 `npm install -g wecom-cli`、`brew install node` 改为应标记。
-- 未覆盖：`npx`、`uv`、`pipx`、`conda`、`port` 等其他安装器仍不在清单；`sudo` 前缀的安装继续按“需要管理员权限”标记。
+- 审阅后补充（PR #60 只读审阅的“次要 4”）：`arch` / `nice` / `caffeinate` 加入 `WRAPPERS`，`arch -arm64 brew install node` 这类 Apple Silicon 写法也标记；`brew upgrade`、`npm update -g` / `pnpm update -g`、`npm install --location global` 加入清单。新增 8 条应标记、2 条不应标记用例。
+- 未覆盖：`npx`、`uv`、`pipx`、`conda`、`port`、`brew bundle`、`npm exec` 等其他安装器仍不在清单；合并短选项（`npm i -gf x`）、单横线长选项（`-global`）、`npm --prefix … install -g`、`python -W ignore -m pip install` 等变体不识别；项目内 `npm install` 会运行依赖的 `postinstall` 脚本，保持不标记是明确决策（审阅建议记入 ROADMAP）；`sudo` 前缀的安装继续按“需要管理员权限”标记。
 
 ## 2026-10-24 修复：访问 Dailybot 数据目录的命令直接拒绝（D3 的本机命令部分）
 

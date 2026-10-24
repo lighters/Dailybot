@@ -33,7 +33,7 @@ function locate(word: string, cwd: string): string {
   return absolute.length > 1 ? absolute.replace(/\/+$/u, '') : absolute;
 }
 
-const WRAPPERS = new Set(['env', 'command', 'exec', 'nohup', 'time', 'builtin']);
+const WRAPPERS = new Set(['env', 'command', 'exec', 'nohup', 'time', 'builtin', 'arch', 'nice', 'caffeinate']);
 const ADMIN_COMMANDS = new Set(['sudo', 'su', 'doas', 'pkexec']);
 const SYSTEM_COMMANDS = new Set(['launchctl', 'csrutil', 'diskutil', 'dscl', 'spctl', 'systemsetup', 'osascript']);
 const WRITE_COMMANDS = new Set(['rm', 'mv', 'cp', 'chmod', 'chown', 'ln', 'tee', 'dd', 'truncate']);
@@ -65,17 +65,18 @@ const REMOTE_TARGET = /^[^\s/:]+:/u;
 const DOWNLOAD_AND_RUN = /\b(curl|wget)\b[^;&\n]*\|\s*(sudo\s+)?(sh|bash|zsh|python[0-9.]*|node|perl|ruby)\b/u;
 /** Package-manager subcommands that change what is installed on this Mac; their other subcommands only read. */
 const PACKAGE_INSTALL_SUBCOMMANDS: Record<string, readonly string[]> = {
-  brew: ['install', 'reinstall', 'uninstall', 'remove', 'rm'],
+  brew: ['install', 'reinstall', 'upgrade', 'uninstall', 'remove', 'rm'],
   pip: ['install', 'uninstall'],
   gem: ['install', 'uninstall'],
   cargo: ['install', 'uninstall'],
 };
 /** JavaScript package managers install into the project unless asked for a global install. */
 const GLOBAL_JS_INSTALL_SUBCOMMANDS: Record<string, readonly string[]> = {
-  npm: ['install', 'i', 'add', 'uninstall', 'un', 'unlink', 'remove', 'rm', 'r'],
-  pnpm: ['add', 'install', 'i', 'remove', 'rm', 'uninstall', 'un'],
+  npm: ['install', 'i', 'add', 'update', 'up', 'uninstall', 'un', 'unlink', 'remove', 'rm', 'r'],
+  pnpm: ['add', 'install', 'i', 'update', 'up', 'remove', 'rm', 'uninstall', 'un'],
 };
 const GLOBAL_JS_FLAGS = ['-g', '--global', '--location=global'];
+const GLOBAL_JS_LOCATION = ['--location', 'global'];
 const YARN_GLOBAL_SUBCOMMANDS = ['add', 'remove'];
 const PIP_COMMAND = /^pip[0-9.]*$/u;
 const PYTHON_COMMAND = /^python[0-9.]*$/u;
@@ -108,7 +109,12 @@ function installsSoftware(segment: Segment): boolean {
   if (PIP_COMMAND.test(name)) return PACKAGE_INSTALL_SUBCOMMANDS.pip.includes(subcommand(0));
   if (name === 'yarn') return args[0] === 'global' && YARN_GLOBAL_SUBCOMMANDS.includes(subcommand(1));
   const globalJs = GLOBAL_JS_INSTALL_SUBCOMMANDS[name];
-  if (globalJs) return globalJs.includes(subcommand(0)) && args.some(arg => GLOBAL_JS_FLAGS.includes(arg));
+  if (globalJs) {
+    const global = args.some(
+      (arg, i) => GLOBAL_JS_FLAGS.includes(arg) || (arg === GLOBAL_JS_LOCATION[0] && args[i + 1] === GLOBAL_JS_LOCATION[1])
+    );
+    return global && globalJs.includes(subcommand(0));
+  }
   return PACKAGE_INSTALL_SUBCOMMANDS[name]?.includes(subcommand(0)) ?? false;
 }
 
