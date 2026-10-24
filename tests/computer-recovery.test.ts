@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import type { TaskRecord } from '../src/contracts/domain.js';
 import type { CommandRun } from '../src/computer/commands.js';
+import type { PendingItem } from '../src/tasks/pending.js';
 import { WORKER_MESSAGE_TIMEOUT_MS } from '../scripts/worker-deadline.js';
 
 const WORKER = fileURLToPath(new URL('../scripts/computer-recovery-worker.ts', import.meta.url));
@@ -13,11 +14,13 @@ const WORKER = fileURLToPath(new URL('../scripts/computer-recovery-worker.ts', i
 interface BoundaryMessage {
   event: 'boundary';
   row: CommandRun;
+  pending: PendingItem[];
 }
 interface RecoveredMessage {
   event: 'recovered';
   task: TaskRecord;
   rows: CommandRun[];
+  pending: PendingItem[];
 }
 
 let home: string;
@@ -103,10 +106,13 @@ test(
   'SIGKILL while awaiting approval expires the card',
   async () => {
     const seed = spawnWorker('seed', 'ask');
-    const { row } = await nextMessage<BoundaryMessage>(seed, 'boundary');
+    const { row, pending: boundaryPending } = await nextMessage<BoundaryMessage>(seed, 'boundary');
     await kill(seed);
     const recovered = await nextMessage<RecoveredMessage>(spawnWorker('recover', 'ask'), 'recovered');
     expect(recovered.rows).toEqual([expect.objectContaining({ id: row.id, status: 'expired' })]);
     expect(recovered.task.status).toBe('succeeded');
+    // 待处理 (R4-07) reads the same rows, so the expired card is not left behind there either.
+    expect(boundaryPending).toEqual([expect.objectContaining({ kind: 'command', id: row.id })]);
+    expect(recovered.pending).toEqual([]);
   }
 );
