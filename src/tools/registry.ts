@@ -38,7 +38,7 @@ const ANY_ORIGIN: readonly ToolOrigin[] = ['chat', 'routine', 'delegation'];
 const USER_CHAT: readonly ToolOrigin[] = ['chat'];
 /**
  * A group's host reads and hands off to the group's members, nothing more: no Bots, plans, memory, Library or skill
- * drafts, chat search, commands, connectors or question cards there; those stay in each assistant's own chat.
+ * drafts, chat search, commands or connectors there; those stay in each assistant's own chat. It may ask a question card.
  */
 const READ_WITH_GROUP: readonly ToolOrigin[] = [...ANY_ORIGIN, 'group'];
 const CHAT_AND_GROUP: readonly ToolOrigin[] = ['chat', 'group'];
@@ -63,7 +63,7 @@ export const TOOL_SPECS: readonly ToolSpec[] = [
   { name: 'weather_forecast', label: '查询天气', effect: 'read', origins: READ_WITH_GROUP, runs: 'live', outbound: true },
   { name: 'run_command', label: '运行命令', effect: 'local_exec', origins: ANY_ORIGIN, runs: 'live' },
   { name: 'propose_memory', label: '提议记忆', effect: 'internal_write', origins: USER_CHAT, runs: 'live' },
-  { name: 'ask_user', label: '向你提问', effect: 'internal_write', origins: USER_CHAT, runs: 'live' },
+  { name: 'ask_user', label: '向你提问', effect: 'internal_write', origins: CHAT_AND_GROUP, runs: 'live' },
   { name: 'use_skill', label: '读取技能', effect: 'read', origins: READ_WITH_GROUP, runs: 'any', needs: 'skills' },
   { name: 'library_write', label: '写资料草稿', effect: 'internal_write', origins: USER_CHAT, runs: 'live' },
   { name: 'propose_skill', label: '写技能草稿', effect: 'internal_write', origins: USER_CHAT, runs: 'live' },

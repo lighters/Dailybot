@@ -40,7 +40,7 @@ import type { ProposalService } from './proposals.js';
 import { MEMORY_MAX_CHARACTERS, frozenMemory, memoryIntent } from '../contracts/memory.js';
 import { QUESTION_KIND, type UserAnswers, type UserQuestion } from '../contracts/questions.js';
 import {
-  NO_CLOSING_MARK, conversationOf, groupConversationId, type GroupMemberSnapshot, type GroupTranscriptEntry,
+  GROUP_STATUS_PREFIX, NO_CLOSING_MARK, conversationOf, groupConversationId, type GroupMemberSnapshot, type GroupTranscriptEntry,
 } from '../contracts/group-chat.js';
 
 const CONVERSATION_HITS = 8;
@@ -108,7 +108,11 @@ export interface GroupSend {
   mentions: string[];
   /** Posted by confirming this hand-off card. */
   cardId?: string;
-  admit: () => { revision: number; members: GroupMemberSnapshot[]; transcript: GroupTranscriptEntry[] };
+  /** 继续修改 of a result said in this group (deliverable id); `admit` checks it and freezes its last version. */
+  reworks?: string;
+  admit: () => {
+    revision: number; members: GroupMemberSnapshot[]; transcript: GroupTranscriptEntry[]; reworks?: TaskRecord['groupReworks'];
+  };
 }
 
 const RECALLED_PROPOSAL = '已随撤回取消';
@@ -176,7 +180,10 @@ export class TaskService {
       ...(answers ? { answers: answers.userAnswers } : {}),
       ...(quoteMessageId ? { quoteMessageId } : {}),
       ...(resent ? { resendOf: resent.taskId } : {}),
-      ...(group ? { groupId: group.groupId, mentions: group.mentions, ...(group.cardId ? { cardId: group.cardId } : {}) } : {}),
+      ...(group ? {
+        groupId: group.groupId, mentions: group.mentions, ...(group.cardId ? { cardId: group.cardId } : {}),
+        ...(group.reworks ? { reworks: group.reworks } : {}),
+      } : {}),
     };
     const conversation = group ? groupConversationId(group.groupId) : botId;
     const key = group ? `group-send:${group.groupId}:${requestId}` : `message:${requestId}`;
@@ -218,7 +225,8 @@ export class TaskService {
         { role: m.role, content: m.content.slice(0, HISTORY_MESSAGE_CHARACTERS) },
         ...(m.role === 'assistant' && m.taskId ? edits.get(m.taskId) ?? [] : []).map(content => ({ role: 'user', content })),
       ]) : [];
-      const allLibrary = this.store
+      // A group message carries only the files given with it: the host's own Library stays out of what members read.
+      const allLibrary = group ? [] : this.store
         .listWhere<{
           id: string;
           botId: string;
@@ -362,6 +370,7 @@ export class TaskService {
           groupId: group.groupId, groupRevision: frozenGroup.revision, groupMentions: [...group.mentions],
           groupMembers: frozenGroup.members, groupTranscript: frozenGroup.transcript,
           ...(group.cardId ? { groupCardId: group.cardId } : {}),
+          ...(frozenGroup.reworks ? { groupReworks: frozenGroup.reworks } : {}),
         } : {}),
       };
       this.freezeModel(task);
@@ -549,6 +558,8 @@ export class TaskService {
   private groupOutcome(task: TaskRecord, status: TaskStatus, response?: string, error?: string) {
     if (task.origin !== 'group' || status === 'cancelled') return { status, response, error, quiet: false };
     const children = this.children(task.taskId);
+    // A round that asked a question card hands nothing off (the tools refuse it); the answer re-runs the request.
+    if (task.questionId && !children.length && response?.trim()) return { status, response, error, quiet: false };
     const planned = task.groupMentions?.length ? task.groupMentions
       : task.plannedDelegations?.map(member => member.botId) ?? children.map(child => child.botId);
     const outcomes = planned.map(botId => {
@@ -591,7 +602,7 @@ export class TaskService {
     }
     if (quiet || body) return { status, response: quiet ? response : body, error, quiet };
     if (outcomes.length) {
-      return { status, response: `群聊执行结果：${outcomes.map(outcome => outcome.line).join('；')}。`, error, quiet: false };
+      return { status, response: `${GROUP_STATUS_PREFIX}${outcomes.map(outcome => outcome.line).join('；')}。`, error, quiet: false };
     }
     const empty = '主持没有返回可见回复，请检查工作记录后重试。';
     return { status: 'failed' as const, response: empty, error: empty, quiet: false };

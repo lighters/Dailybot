@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
 import {
-  editGroupDraft, groupMessage, groupSendAttempt, neverAdmitted, pickGroupMember, restoreGroupDraft, staleGroupSend,
+  editGroupDraft, groupMessage, groupSendAttempt, mentionOrder, neverAdmitted, pickGroupMember, restoreGroupDraft, reworkDraft,
+  staleGroupSend,
 } from '../web/src/group-composer';
 import { PENDING_SEND_MAX_AGE_MS } from '../web/src/pending-send';
 import { GROUP_MENTION_OUTSIDE } from '../src/contracts/group-chat';
@@ -108,4 +109,57 @@ test('群里待发送记录超过 24 小时就不再沿用，相同的草稿当�
   expect(staleGroupSend(stored, 1_000 + PENDING_SEND_MAX_AGE_MS)).toBe(true);
   expect(staleGroupSend(JSON.stringify({ content: '核对', mentions: [], requestId: 'old' }), Date.now())).toBe(false);
   expect(staleGroupSend('{broken', Date.now())).toBe(false);
+});
+
+test('继续修改的草稿只记下作者的身份与位置，不把助手的整份资料存进本机草稿', () => {
+  const author = { ...milo, purpose: '整理纪要', ownerId: 'local-owner', status: 'active' };
+  const draft = reworkDraft(empty(), author, { id: 'dlv:t1', title: '周报', version: 1 });
+  expect(draft.mentions).toEqual([{ botId: 'milo', name: 'Milo', start: 0, end: '@Milo'.length }]);
+});
+
+test('在群里继续修改：草稿开头点名作者，请求带上成果，刷新后保留，结果不确定时按原请求重放', () => {
+  const result = { id: 'dlv:t1', title: '周报', version: 1 };
+  const draft = reworkDraft(editGroupDraft(empty(), '加上风险'), milo, result);
+  expect(draft.content).toBe('@Milo 加上风险');
+  expect(groupMessage(draft, [milo])).toEqual({ content: '@Milo 加上风险', mentions: ['milo'], revisionOf: 'dlv:t1' });
+  const restored = restoreGroupDraft(JSON.stringify(draft));
+  expect(restored.revision).toEqual({ ...result, botId: milo.botId });
+  expect(groupMessage(restored, [milo]).revisionOf).toBe('dlv:t1');
+  const first = groupSendAttempt(groupMessage(draft, [milo]), null, 'original');
+  const replay = groupSendAttempt(groupMessage(draft, [milo]), JSON.stringify(first.payload), 'later');
+  expect(replay).toEqual({ payload: first.payload, current: true });
+  const plain = groupSendAttempt({ content: '@Milo 加上风险', mentions: ['milo'] }, JSON.stringify(first.payload), 'later');
+  expect(plain.current).toBe(false);
+  // Removing the author's @ makes the draft no longer a rework of that result.
+  expect(() => groupMessage(editGroupDraft(draft, '加上风险'), [milo])).toThrow('作者');
+});
+
+test('发送前回显的顺序就是发出时冻结的顺序：失效的点名、超过上限时不显示，同名的两位各算一位', () => {
+  const host = { botId: 'host', name: 'Daily' };
+  let draft = picked(long);
+  draft = editGroupDraft(draft, `${draft.content}和 @`);
+  draft = pickGroupMember(draft, milo, draft.content.length).draft;
+  draft = editGroupDraft(draft, `${draft.content}@`);
+  draft = pickGroupMember(draft, host, draft.content.length).draft;
+  expect(mentionOrder(draft, [long, milo, host], host.botId, 3)).toEqual(['研究助手', 'Milo']);
+  expect(mentionOrder(draft, [long, milo, host], host.botId, 1)).toEqual([]);
+  expect(mentionOrder({ ...draft, needsMentionSelection: true }, [long, milo, host], host.botId, 3)).toEqual([]);
+  // A member who left, or was renamed, makes the draft unsendable as it is.
+  expect(mentionOrder(draft, [long, host], host.botId, 3)).toEqual([]);
+  const twin = { botId: 'twin', name: 'Milo' };
+  let twins = picked(milo);
+  twins = editGroupDraft(twins, `${twins.content} @`);
+  twins = pickGroupMember(twins, twin, twins.content.length).draft;
+  expect(mentionOrder(twins, [milo, twin, host], host.botId, 3)).toEqual(['Milo', 'Milo']);
+});
+
+test('草稿里点了已归档的成员时不回显顺序：这样的消息发不出去', () => {
+  const host = { botId: 'host', name: 'Daily', status: 'active' as const };
+  let draft = picked(long);
+  draft = editGroupDraft(draft, `${draft.content}和 @`);
+  draft = pickGroupMember(draft, milo, draft.content.length).draft;
+  const active = [{ ...long, status: 'active' as const }, { ...milo, status: 'active' as const }, host];
+  expect(mentionOrder(draft, active, host.botId, 3)).toEqual(['研究助手', 'Milo']);
+  const archived = [{ ...long, status: 'active' as const }, { ...milo, status: 'archived' as const }, host];
+  expect(mentionOrder(draft, archived, host.botId, 3)).toEqual([]);
 });

@@ -38,7 +38,8 @@ export function ResultsPanel({
 }: ResultsPanelProps) {
   const needle = query.trim().toLocaleLowerCase();
   const matches = (d: DeliverableListing) =>
-    d.title.toLocaleLowerCase().includes(needle) || d.botName.toLocaleLowerCase().includes(needle);
+    d.title.toLocaleLowerCase().includes(needle) || d.botName.toLocaleLowerCase().includes(needle)
+    || (d.groupName ?? '').toLocaleLowerCase().includes(needle);
   const shown = deliverables.filter(d => !d.excluded && (!needle || matches(d)));
   const saved = shown.filter(d => d.excluded === false);
   const candidates = shown.filter(d => d.excluded === undefined);
@@ -47,7 +48,10 @@ export function ResultsPanel({
     <article key={d.id} className="result-entry">
       <button className="result-open" onClick={() => onOpen(d)}>
         <strong>{d.title}</strong>
-        <span>{d.botName} · 第 {d.version} 版 · {shanghaiTime(d.createdAt)} · {d.excluded === false ? '已保存' : '候选'}</span>
+        <span>
+          {d.botName}{d.groupName ? ` · 群聊《${d.groupName}》` : ''} · 第 {d.version} 版 · {shanghaiTime(d.createdAt)}
+          {' · '}{d.excluded === false ? '已保存' : '候选'}
+        </span>
       </button>
       {onReview && <button className="result-review-link" onClick={() => onReview(d)}>预览与版本</button>}
     </article>
@@ -58,7 +62,7 @@ export function ResultsPanel({
       <input
         className="results-search"
         type="search"
-        placeholder="按名称或助手搜索"
+        placeholder="按名称、助手或群聊搜索"
         aria-label="搜索成果"
         value={query}
         onChange={e => onQuery(e.target.value)}

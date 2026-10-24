@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { composerKey } from '../web/src/GroupConversation';
+import { composerKey, reworkable } from '../web/src/GroupConversation';
 
 const key = (name: string, extra: { shiftKey?: boolean; isComposing?: boolean; keyCode?: number } = {}) =>
   ({ key: name, shiftKey: false, ...extra });
@@ -21,4 +21,12 @@ test('输入法组字时（isComposing 或 keyCode 229）Escape、Enter 都留�
     expect(composerKey(key('Enter', composing), true)).toBeUndefined();
     expect(composerKey(key('Enter', composing), false)).toBeUndefined();
   }
+});
+
+test('“继续修改”只给仍在群里、没有归档的成员的成果；主持的回答和归档的群不给', () => {
+  const milo = { botId: 'milo', status: 'active' as const };
+  expect(reworkable({ botId: 'milo' }, [milo], true)).toBe(true);
+  expect(reworkable({ botId: 'milo' }, [{ ...milo, status: 'archived' as const }], true)).toBe(false);
+  expect(reworkable({ botId: 'milo' }, [milo], false)).toBe(false);
+  expect(reworkable({ botId: 'host' }, [milo], true)).toBe(false);
 });

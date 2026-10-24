@@ -15,7 +15,8 @@ import {
   type UserQuestion,
 } from '../contracts/questions.js';
 import type { ProductStore } from '../storage/product-store.js';
-import type { TaskService } from './service.js';
+import type { SendOptions, TaskService } from './service.js';
+import type { GroupChatService } from './group-chat.js';
 
 // Secrets go through the masked settings forms, never through a card whose answer lands in the chat.
 const SECRET_REQUEST = /密码|密钥|口令|验证码|令牌|token|api ?key|secret|password/iu;
@@ -65,11 +66,21 @@ function displayAnswers(answers: UserAnswers): string {
   return [`回答《${answers.title}》`, ...lines].join('\n');
 }
 
+const MEMBER_LEFT = '这条消息点名的助手已不在群里，这张卡不能再回答；请重新发一条消息';
+
 export class QuestionService {
+  private groups?: GroupChatService;
+  setGroups(groups: GroupChatService) { this.groups = groups; }
+
   constructor(
     private store: ProductStore,
     private tasks: TaskService
   ) {}
+
+  private groupSender(): GroupChatService {
+    if (!this.groups) throw new AppError('群聊服务不可用', 500);
+    return this.groups;
+  }
 
   /** Called by the ask_user tool; a replayed call finds its own card instead of making a second one. */
   ask(taskId: string, input: AskInput): AskResult {
@@ -104,6 +115,7 @@ export class QuestionService {
       revision: 1,
       createdAt: now,
       updatedAt: now,
+      ...(task.groupId ? { groupId: task.groupId } : {}),
     };
     // The card and the task's own marker are saved together, so no action tool can slip in between.
     this.store.transaction(() => {
@@ -119,8 +131,13 @@ export class QuestionService {
     return this.effective(question);
   }
 
+  /** The assistant's own chat; cards its host runs asked in a group belong to that group. */
   listForBot(botId: string): UserQuestion[] {
-    return this.store.listWhere<UserQuestion>(QUESTION_KIND, { botId }).map(q => this.effective(q));
+    return this.store.listWhere<UserQuestion>(QUESTION_KIND, { botId }).filter(q => !q.groupId).map(q => this.effective(q));
+  }
+
+  listForGroup(groupId: string): UserQuestion[] {
+    return this.store.listWhere<UserQuestion>(QUESTION_KIND, { groupId }).map(q => this.effective(q));
   }
 
   /**
@@ -137,7 +154,7 @@ export class QuestionService {
       title: question.title,
       items: question.questions.map(item => ({ prompt: item.prompt, answer: this.answerFor(item, input.answers) })),
     };
-    const task = this.tasks.send(question.botId, origin.prompt, input.requestId, {
+    const answer: Pick<SendOptions, 'answers' | 'rerunOf' | 'revisionOf' | 'guard' | 'onAdmitted'> = {
       answers: { userAnswers, display: displayAnswers(userAnswers) },
       rerunOf: origin,
       // 继续修改 asked first: the answer's reply is still the next version of that result.
@@ -149,6 +166,12 @@ export class QuestionService {
         // Two runs of the same request side by side could both act; the first must have settled.
         const asking = this.store.get<TaskRecord>('task', question.taskId);
         if (asking && ['queued', 'running'].includes(asking.status)) throw new AppError(STILL_RUNNING, 409);
+        // A member named in the request who has left since makes the card unanswerable, rather than a confusing @
+        // error. Checked in the admission, so a replay of an admitted answer still returns it.
+        if (origin.groupId) {
+          const members = this.groupSender().get(origin.groupId).memberBotIds;
+          if ((origin.groupMentions ?? []).some(id => !members.includes(id))) throw new AppError(MEMBER_LEFT, 409);
+        }
       },
       onAdmitted: admitted => {
         const current = this.get(questionId);
@@ -161,13 +184,23 @@ export class QuestionService {
           updatedAt: new Date().toISOString(),
         } satisfies UserQuestion);
       },
-    });
+    };
+    // A group's question is answered in the group: the same members and the group's own admission checks.
+    const task = origin.groupId
+      ? this.groupSender().send(origin.groupId, {
+        content: origin.prompt, mentions: origin.groupMentions ?? [], clientRequestId: input.requestId, answer,
+        // 继续修改 in the group asked first: the author's reply is still the next version of that result.
+        ...(origin.groupReworks ? { revisionOf: origin.groupReworks.deliverableId } : {}),
+      })
+      : this.tasks.send(question.botId, origin.prompt, input.requestId, answer);
     return { question: this.get(questionId), task };
   }
 
   dismiss(questionId: string, expectedRevision: number): UserQuestion {
     return this.store.transaction(() => {
       const question = this.get(questionId);
+      // An archived group is read-only, like its messages.
+      if (question.groupId) this.groupSender().active(question.groupId);
       if (question.status === 'dismissed') return question;
       if (question.status !== 'pending' || question.revision !== expectedRevision) throw new AppError(STALE, 409);
       const updated: UserQuestion = {

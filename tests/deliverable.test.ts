@@ -5,6 +5,7 @@ import type { BotDefinition, TaskRecord } from '../src/contracts/domain';
 import { deliverableTitle, isDeliverable, type Deliverable } from '../src/contracts/deliverable';
 import { DeliverableCard } from '../web/src/Deliverable';
 import { BotDetails } from '../web/src/BotDetails';
+import { savable } from '../web/src/GroupConversation';
 
 const bot = { botId: 'b', name: '助手', isMain: true } as BotDefinition;
 function task(response: string, status: TaskRecord['status'] = 'succeeded'): TaskRecord {
@@ -171,4 +172,15 @@ it('a short reply with a horizontal rule is a chat turn, while a real table is s
   expect(isDeliverable('已生成待确认的记忆卡：\n\n---\n\n点确认后我会记住。')).toBe(false);
   expect(isDeliverable('| 名称 | 状态 |\n|---|---|\n| 晨报 | 运行中 |')).toBe(true);
   expect(isDeliverable('名称 | 状态\n--- | ---\n晨报 | 运行中')).toBe(true);
+});
+
+describe('a reply that only asked a question card', () => {
+  it('offers no 保存为成果 in the chat or in a group', () => {
+    const asked = { ...task('请在卡片里回答。'), questionId: 'question_1' };
+    const onSave = async () => undefined;
+    expect(renderToStaticMarkup(createElement(DeliverableCard, { task: asked, onSave }))).not.toContain('保存为成果');
+    expect(renderToStaticMarkup(createElement(DeliverableCard, { task: task('请在卡片里回答。'), onSave }))).toContain('保存为成果');
+    expect(savable({ ...asked, origin: 'group' })).toBe(false);
+    expect(savable({ ...task('本周进展：发布排期已定。'), origin: 'group' })).toBe(true);
+  });
 });

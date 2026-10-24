@@ -1,13 +1,17 @@
-import type { ChatMessage } from '../../src/contracts/domain';
+import type { BotDefinition, ChatMessage } from '../../src/contracts/domain';
 import { GROUP_MENTION_OUTSIDE } from '../../src/contracts/group-chat';
 import { pendingFresh } from './pending-send';
 
 type Member = { botId: string; name: string };
 type Mention = Member & { start: number; end: number };
+/** 继续修改 of a result said in the group: which one, and the member who made it (who must stay @-named). */
+type Rework = { id: string; title: string; version: number; botId: string };
 export type GroupDraft = {
   content: string; mentions: Mention[]; needsMentionSelection?: boolean; quote?: Pick<ChatMessage, 'id' | 'role' | 'content' | 'taskId'>;
+  revision?: Rework;
 };
-type GroupMessage = { content: string; mentions: string[]; quoteMessageId?: string; attachmentIds?: string[] };
+type GroupMessage = { content: string; mentions: string[]; quoteMessageId?: string; attachmentIds?: string[]; revisionOf?: string };
+const REWORK_NEEDS_AUTHOR = '继续修改要 @ 这份成果的作者；可以取消继续修改，或从 @ 列表重新选择作者。';
 type GroupRequest = GroupMessage & { requestId: string };
 const INVALID_MENTION = '点名信息已失效，请从 @ 列表重新选择成员后发送。';
 const TYPING_MENTION = /@([^\s@]*)$/u;
@@ -18,6 +22,10 @@ function mention(value: unknown): value is Mention {
   return record(value) && typeof value.botId === 'string' && typeof value.name === 'string'
     && typeof value.start === 'number' && Number.isInteger(value.start) && value.start >= 0
     && typeof value.end === 'number' && Number.isInteger(value.end) && value.end > value.start;
+}
+function rework(value: unknown): value is Rework {
+  return record(value) && typeof value.id === 'string' && typeof value.title === 'string' && typeof value.version === 'number'
+    && typeof value.botId === 'string';
 }
 function intact(content: string, entry: Mention): boolean {
   return content.slice(entry.start, entry.end) === `@${entry.name}` && !word(content[entry.end] ?? '');
@@ -37,6 +45,7 @@ export function restoreGroupDraft(raw: string | null): GroupDraft {
   return {
     content: value.content, mentions: value.mentions.filter(mention),
     ...(value.needsMentionSelection === true ? { needsMentionSelection: true } : {}), ...(quote ? { quote } : {}),
+    ...(rework(value.revision) ? { revision: value.revision } : {}),
   };
 }
 
@@ -103,9 +112,12 @@ export function groupMessage(draft: GroupDraft, members: readonly Member[]): Gro
       at = draft.content.indexOf(`@${member.name}`, at + 1);
     }
   }
+  const mentions = [...new Set(picked.map(entry => entry.botId))];
+  if (draft.revision && !mentions.includes(draft.revision.botId)) throw new Error(REWORK_NEEDS_AUTHOR);
   return {
-    content: draft.content.trim(), mentions: [...new Set(picked.map(entry => entry.botId))],
+    content: draft.content.trim(), mentions,
     ...(draft.quote ? { quoteMessageId: draft.quote.id } : {}),
+    ...(draft.revision ? { revisionOf: draft.revision.id } : {}),
   };
 }
 
@@ -117,18 +129,21 @@ export function groupSendAttempt(message: GroupMessage | undefined, saved: strin
     try { value = JSON.parse(saved); } catch { throw new Error('待发送消息记录无法读取，请保留草稿并检查本地存储。'); }
     if (!record(value) || typeof value.requestId !== 'string' || !value.requestId || typeof value.content !== 'string'
       || !strings(value.mentions) || (value.quoteMessageId !== undefined && typeof value.quoteMessageId !== 'string')
-      || (value.attachmentIds !== undefined && !strings(value.attachmentIds))) {
+      || (value.attachmentIds !== undefined && !strings(value.attachmentIds))
+      || (value.revisionOf !== undefined && typeof value.revisionOf !== 'string')) {
       throw new Error('待发送消息记录无法读取，请保留草稿并检查本地存储。');
     }
     payload = { content: value.content, mentions: value.mentions, requestId: value.requestId,
       ...(value.quoteMessageId ? { quoteMessageId: value.quoteMessageId } : {}),
-      ...(strings(value.attachmentIds) && value.attachmentIds.length ? { attachmentIds: value.attachmentIds } : {}) };
+      ...(strings(value.attachmentIds) && value.attachmentIds.length ? { attachmentIds: value.attachmentIds } : {}),
+      ...(typeof value.revisionOf === 'string' ? { revisionOf: value.revisionOf } : {}) };
   }
   else if (message) payload = { ...message, requestId };
   else throw new Error('待发送消息不存在，请重新核对草稿。');
   const current = Boolean(message && payload.content === message.content && payload.quoteMessageId === message.quoteMessageId
     && JSON.stringify(payload.mentions) === JSON.stringify(message.mentions)
-    && JSON.stringify(payload.attachmentIds ?? []) === JSON.stringify(message.attachmentIds ?? []));
+    && JSON.stringify(payload.attachmentIds ?? []) === JSON.stringify(message.attachmentIds ?? [])
+    && payload.revisionOf === message.revisionOf);
   return { payload, current };
 }
 
@@ -153,4 +168,32 @@ export function neverAdmitted(status: number, message: string): boolean {
   if (status === 401) return false;
   if (status === 403) return message === GROUP_MENTION_OUTSIDE;
   return status >= 400 && status < 500;
+}
+
+/** 继续修改 from a saved group result: the draft starts by @-naming its author, the one member who can rework it. */
+export function reworkDraft(draft: GroupDraft, author: Member, result: Omit<Rework, 'botId'>): GroupDraft {
+  const named = draft.mentions.some(entry => entry.botId === author.botId);
+  const label = `@${author.name}`;
+  const next = named ? draft : editGroupDraft(draft, `${label} ${draft.content}`, label.length + 1);
+  return {
+    ...next,
+    mentions: named ? next.mentions : [{ botId: author.botId, name: author.name, start: 0, end: label.length }, ...next.mentions],
+    needsMentionSelection: false,
+    revision: { ...result, botId: author.botId },
+  };
+}
+
+/**
+ * Who will reply, in order, if the draft were sent now: read from the payload send() would build, so the line can never
+ * promise an order the message would not freeze. Nothing when the draft cannot be sent as it is.
+ */
+export function mentionOrder(
+  draft: GroupDraft, everyone: readonly (Member & { status?: BotDefinition['status'] })[], hostId: string, max: number,
+): string[] {
+  // The host refuses an archived member, so a draft naming one is not sendable as it is.
+  const askable = everyone.filter(bot => (bot.status ?? 'active') === 'active');
+  let ids: string[];
+  try { ids = groupMessage(draft, askable).mentions.filter(id => id !== hostId); } catch { return []; }
+  if (ids.length > max) return [];
+  return ids.map(id => askable.find(bot => bot.botId === id)?.name ?? '助手');
 }

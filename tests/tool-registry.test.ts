@@ -32,20 +32,23 @@ describe('tool registry', () => {
     ]);
   });
 
-  it('keeps tools that change Dailybot to the user chat; a group host may only hand off to its members', () => {
+  it('keeps tools that change Dailybot to the user chat; a group host may only hand off to its members or ask', () => {
+    const inGroups = new Set(['delegate_to_bot', 'ask_user']);
     for (const spec of TOOL_SPECS.filter(s => s.effect === 'internal_write')) {
-      expect(spec.origins, spec.name).toEqual(spec.name === 'delegate_to_bot' ? ['chat', 'group'] : ['chat']);
+      expect(spec.origins, spec.name).toEqual(inGroups.has(spec.name) ? ['chat', 'group'] : ['chat']);
     }
   });
 
-  it('gives a group host read tools and hand-off only, live or simulated', () => {
-    expect(visible(task({ origin: 'group' }), true)).toEqual(['delegate_to_bot', 'library_read', 'library_search', 'weather_forecast']);
+  it('gives a group host read tools, hand-off and a question card only, live or simulated', () => {
+    expect(visible(task({ origin: 'group' }), true)).toEqual([
+      'ask_user', 'delegate_to_bot', 'library_read', 'library_search', 'weather_forecast',
+    ]);
     expect(visible(task({ origin: 'group', capabilities: { web: true } }), true, true)).toEqual([
-      'delegate_to_bot', 'library_read', 'library_search', 'weather_forecast', 'web_fetch', 'web_search',
+      'ask_user', 'delegate_to_bot', 'library_read', 'library_search', 'weather_forecast', 'web_fetch', 'web_search',
     ]);
     expect(visible(task({ origin: 'group' }), false)).toEqual(['delegate_to_bot', 'library_read', 'library_search', 'simulate_work']);
     const forbidden = ['create_bot', 'manage_routine', 'search_conversations', 'propose_memory', 'library_write', 'propose_skill',
-      'run_command', 'ask_user'];
+      'run_command'];
     for (const name of forbidden) expect(visible(task({ origin: 'group' }), true)).not.toContain(name);
   });
 

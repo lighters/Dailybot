@@ -80,6 +80,13 @@ export interface TaskRecord {
   groupCardId?: string;
   /** The members @-mentioned, in order: the only authorization a group message gives for a handoff. */
   groupMentions?: string[];
+  /**
+   * 继续修改 in a group: the result (deliverable id) this message reworks, the member who made it, and that version's
+   * request and reply as they were at admission.
+   */
+  groupReworks?: {
+    deliverableId: string; botId: string; source: { taskId: string; prompt: string; response: string; createdAt: string };
+  };
   /** The group's members as the message saw them. */
   groupMembers?: GroupMemberSnapshot[];
   /** The group's latest messages before this one, frozen at admission and copied to every member. */
