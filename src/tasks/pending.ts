@@ -46,11 +46,13 @@ export function pendingItems(store: ProductStore, questions: QuestionService, co
       kind: 'question', id: card.questionId, botId: card.botId, taskId: card.taskId, label: '提问', summary: card.title,
       createdAt: card.createdAt,
     }));
-  // A group member's command card is shown in no chat yet (the group view lists no commands), so it is not offered
-  // here as something to open; it still expires on its own.
-  const runs = commands.withStatus(['pending_approval']).filter(run => !groupOf(run.taskId)).map((run): PendingItem => ({
-    kind: 'command', id: run.id, botId: run.botId, taskId: run.taskId, label: '本机命令',
-    summary: Array.from(run.command).slice(0, COMMAND_SUMMARY_CHARACTERS).join(''), createdAt: run.createdAt,
-  }));
+  // A group's command card, the host's or a member's, is decided in the group (GET /api/groups/:id/chat lists it).
+  const runs = commands.withStatus(['pending_approval']).map((run): PendingItem => {
+    const groupId = groupOf(run.taskId);
+    return {
+      kind: 'command', id: run.id, botId: run.botId, taskId: run.taskId, ...(groupId ? { groupId } : {}), label: '本机命令',
+      summary: Array.from(run.command).slice(0, COMMAND_SUMMARY_CHARACTERS).join(''), createdAt: run.createdAt,
+    };
+  });
   return [...proposals, ...asked, ...runs].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
 }
