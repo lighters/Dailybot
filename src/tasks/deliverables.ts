@@ -95,11 +95,12 @@ export class DeliverableService {
   setSaved(task: TaskRecord, saved: boolean): Deliverable {
     const response = task.response;
     // A member's reply in a group is its own message there; a chat's hand-off child only feeds the host's reply.
-    // A turn that asked a question card did no work yet: its reply points at the card.
+    // A turn that asked a question card did no work yet: its reply points at the card. Removing stays allowed, so one
+    // saved before this rule can still leave 成果.
     const handOff = task.origin === 'delegation' && !task.groupId;
     if (task.status !== 'succeeded' || !response?.trim() || response.trim() === NO_CLOSING_MARK ||
       (task.origin === 'group' && response.startsWith(GROUP_STATUS_PREFIX)) || task.messageRecalledAt ||
-      task.routineResult || task.origin === 'summary' || handOff || task.questionId) {
+      task.routineResult || task.origin === 'summary' || handOff || (saved && task.questionId)) {
       throw new AppError('仅能保存已完成的普通回复为成果', 409);
     }
     return this.store.transaction(() => {
@@ -117,7 +118,7 @@ export class DeliverableService {
   /** Called when a task finished with a reply; plan confirmations and summaries are not results. */
   record(task: TaskRecord, response: string): Deliverable | undefined {
     if (task.messageRecalledAt || task.routineResult || task.origin === 'summary' || task.origin === 'delegation' ||
-      task.origin === 'group' ||
+      task.origin === 'group' || task.questionId ||
       !isDeliverable(response)) return undefined;
     const id = deliverableId(task.taskId);
     const existing = this.get(id);

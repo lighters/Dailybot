@@ -126,3 +126,20 @@ test('the result card shows its version and offers 继续修改; the results pan
   expect(panel).not.toContain('周会纪要');
   expect(panel).toContain('会议助手');
 });
+
+// Review 2026-10-24: a turn that asked a question card is not a result, but one saved before that rule can be removed.
+test('a turn that asked a question card is not a candidate, and an earlier saved one can still be removed', () => {
+  const { store, tasks, deliverables, bot } = setup();
+  const asked = tasks.send(bot.botId, '整理晨报', 'q1');
+  store.put('task', asked.taskId, { ...tasks.get(asked.taskId), questionId: 'question_1' });
+  tasks.finish(asked.taskId, 'succeeded', REPORT);
+  expect(deliverables.forTask(asked.taskId)).toBeUndefined();
+
+  const before = tasks.send(bot.botId, '生成晨报', 'q2');
+  tasks.finish(before.taskId, 'succeeded', REPORT);
+  deliverables.setSaved(tasks.get(before.taskId), true);
+  store.put('task', before.taskId, { ...tasks.get(before.taskId), questionId: 'question_2' });
+  const later = tasks.get(before.taskId);
+  expect(() => deliverables.setSaved(later, true)).toThrow('仅能保存已完成的普通回复为成果');
+  expect(deliverables.setSaved(later, false).excluded).toBe(true);
+});
