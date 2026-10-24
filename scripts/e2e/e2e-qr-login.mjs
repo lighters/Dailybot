@@ -9,7 +9,7 @@ const { chromium } = createRequire(import.meta.url)(process.env.DAILYBOT_E2E_PLA
 // Arguments: output directory, connector-state/wecom root, fake program absolute path. Exits 1 on failed checks.
 const [out, stateDir, program] = process.argv.slice(2);
 const base = process.env.DAILYBOT_E2E_BASE ?? 'http://127.0.0.1:4391';
-const browser = await chromium.launch();
+const browser = await chromium.launch({ executablePath: process.env.DAILYBOT_E2E_CHROME });
 const results = { checks: [] };
 const check = (name, ok, detail) => results.checks.push({ name, ok: Boolean(ok), ...(detail ? { detail } : {}) });
 
