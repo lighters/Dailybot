@@ -39,7 +39,7 @@
 
 [真实验收](real-acceptance-20261024.md) 里，一个没有启用技能的助手收到“按技能出今天的晨报”，MiniMax 用 `run_command` 在磁盘上找技能目录，包括 Dailybot 的数据目录。原因是提示词只在有技能时提技能，没有技能时对“技能”一词什么都没说。
 
-改动（`src/runtime/instructions.ts`）：任务没有 `use_skill` 工具（即这个助手没有冻结任何技能）时注入 `NO_SKILLS_INSTRUCTION`：“本助手没有启用技能。用户提到技能时直接说明没有，并告诉用户可以在设置 → 技能里添加、在助手详情里启用；不要在电脑上查找技能文件。”聊天、计划和交办任务都适用；有技能时仍是原来的技能列表，不含这句。
+改动（`src/runtime/instructions.ts`）：任务没有 `use_skill` 工具（即这个助手没有冻结任何技能）时注入 `NO_SKILLS_INSTRUCTION`：“本助手没有启用技能。用户提到技能时直接说明没有，并告诉用户可以在设置 → 技能里添加、在助手详情里启用；不要在电脑上查找技能文件。”聊天、计划和交办任务都适用；摘要与计划回复任务本来就不给任何工具，不注入这句（独立只读审阅指出，已补测试）；有技能时仍是原来的技能列表，不含这句。
 
 测试 `tests/skills.test.ts`“an assistant without skills is told to say so and not to search the disk; one with skills is not”（先失败后通过）：同一个助手未启用技能时任务没有 `skillSnapshot`、指令含这句（包括带 `run_command` 的情况和交办来源）；启用一个技能后指令列出技能且不含这句。
 

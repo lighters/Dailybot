@@ -38,6 +38,7 @@ const NOT_FOUND_FALLBACK = '这句话里没有点到现有的助手；';
 /** The refusal quotes back at most this many characters as the name the user probably meant. */
 const QUOTED_HEAD_MAX = 10;
 const HEAD_DELIMITER = /[\s，,。；;：:、！!？?“”"「」『』‘’']/u;
+const LEADING_DELIMITERS = new RegExp(`^${HEAD_DELIMITER.source}+`, 'u');
 const HEAD_RESPONSIBLE = /^负责/u;
 // The longest alternative in objectiveStart is an English word; a window this wide is enough to test it.
 const HEAD_WINDOW = 12;
@@ -51,7 +52,8 @@ function withoutSuffix(name: string, rest: string): string {
 
 /** The words up to the first delimiter, work verb or role suffix: what the user used as a name. */
 function quotedHead(body: string): string {
-  const chars = Array.from(body);
+  // An opening quote or stray punctuation before the name is not part of it.
+  const chars = Array.from(body.replace(LEADING_DELIMITERS, ''));
   let end = Math.min(chars.length, QUOTED_HEAD_MAX);
   for (let index = 1; index < end; index++) {
     const ahead = chars.slice(index, index + HEAD_WINDOW).join('');

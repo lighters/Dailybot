@@ -322,6 +322,9 @@ test('an assistant without skills is told to say so and not to search the disk; 
   expect(without).toContain('设置 → 技能');
   expect(without).toContain('不要在电脑上查找技能文件');
   expect(buildConversationInstructions({ ...base, task: { ...bare, origin: 'delegation' }, toolNames: [] })).toContain(NO_SKILLS_LINE);
+  // A summary or reply run never gets tools, so a missing use_skill there says nothing about the assistant.
+  expect(buildConversationInstructions({ ...base, task: { ...bare, origin: 'summary' }, toolNames: [] })).not.toContain(NO_SKILLS_LINE);
+  expect(buildConversationInstructions({ ...base, task: { ...bare, origin: 'reply' }, toolNames: [] })).not.toContain(NO_SKILLS_LINE);
   const skill = app.skills.create({ ...STANDUP, requestId: 's1' });
   app.skills.setForBot(bot.botId, [skill.skillId], 0);
   const frozen = app.tasks.send(bot.botId, '按技能出今天的晨报', 't-skilled');

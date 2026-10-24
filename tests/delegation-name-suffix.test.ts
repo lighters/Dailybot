@@ -60,6 +60,8 @@ test('没有点到现有助手时，拒绝原因列出可交办的名字', () =>
     question: '没有找到叫「小财」的助手；现有助手：会议、研究、闲聊。请用它们的名字再说一次。',
   });
   expect(parse('让会议整理纪要，再让财务核对预算', bots)).toEqual({ question: expect.stringContaining('「财务」') });
+  // The opening quote is not part of the name the user meant.
+  expect(parse('让「财务」算预算', bots)).toEqual({ question: expect.stringContaining('叫「财务」的助手') });
   const many = candidates('甲', '乙', '丙', '丁', '戊', '己', '庚');
   expect(many.length).toBeGreaterThan(LISTED_CANDIDATES_MAX);
   expect(parse('让财务助手算预算', many)).toEqual({

@@ -162,7 +162,11 @@ const SKILLS_INSTRUCTION =
   '技能只说明怎么做，不授予任何操作或权限：';
 const planSkillInstruction = (name: string, skillId: string) =>
   `这个计划指定按技能《${name}》（skillId: ${skillId}）执行：先用 use_skill 读取它的做法，再照做。`;
-function skillLines(task: TaskRecord): string[] {
+function skillLines(task: TaskRecord, toolNames: string[]): string[] {
+  if (!toolNames.includes('use_skill')) {
+    // A summary or reply run gets no tools at all, so a missing use_skill says nothing about the assistant's skills.
+    return task.origin === 'summary' || task.origin === 'reply' ? [] : [NO_SKILLS_INSTRUCTION];
+  }
   const items = (task.skillSnapshot ?? []).map(skill => `- ${skill.name}（skillId: ${skill.skillId}）：${skill.whenToUse}`);
   const planSkill = task.skillSnapshot?.find(skill => skill.skillId === task.routineExecution?.skillId);
   return [SKILLS_INSTRUCTION, ...items, ...(planSkill ? [planSkillInstruction(planSkill.name, planSkill.skillId)] : [])];
@@ -285,7 +289,7 @@ export function buildConversationInstructions(options: {
       RESULT_HONESTY_INSTRUCTION,
       // A handed-off assistant works with its own memories, conditions included, like in its own chat.
       ...memoryLines(task),
-      ...(toolNames.includes('use_skill') ? skillLines(task) : [NO_SKILLS_INSTRUCTION]),
+      ...skillLines(task, toolNames),
     ];
     if (task.librarySnapshot && task.librarySnapshot.length > 0) {
       const summary = task.librarySnapshot
@@ -427,7 +431,7 @@ export function buildConversationInstructions(options: {
   }
   if (options.toolNames.includes('search_conversations')) parts.push(CONVERSATION_SEARCH_INSTRUCTION);
   if (options.toolNames.includes('library_write')) parts.push(LIBRARY_WRITE_INSTRUCTION);
-  parts.push(...(options.toolNames.includes('use_skill') ? skillLines(task) : [NO_SKILLS_INSTRUCTION]));
+  parts.push(...skillLines(task, options.toolNames));
   if (options.toolNames.includes('propose_skill')) parts.push(SKILL_PROPOSAL_INSTRUCTION);
   parts.push(...connectorLines(options.connectors ?? []));
   if (task.capabilities?.web) {
