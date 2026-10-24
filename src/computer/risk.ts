@@ -54,7 +54,10 @@ const HOME_SECRET_PATHS = [
   'Library/Application Support/Microsoft Edge',
   'Library/Application Support/BraveSoftware',
 ];
-/** Where a default install keeps Dailybot's data, relative to the home directory; this host's own data dir is added. */
+/**
+ * Where Dailybot keeps its data, relative to the home directory: the service install, and the development host when
+ * started from the home directory. This host's own data dir is added at the check.
+ */
 const DAILYBOT_HOME_PATHS = ['.dailybot', 'Library/Application Support/Dailybot'];
 const UPLOAD_FLAG = /^(-d|--data|-F|--form|-T|--upload-file|--post-data|--post-file)/u;
 const UPLOAD_METHOD = /^(-X|--request)=?(POST|PUT)?$/u;
@@ -77,9 +80,11 @@ const YARN_GLOBAL_SUBCOMMANDS = ['add', 'remove'];
 const PIP_COMMAND = /^pip[0-9.]*$/u;
 const PYTHON_COMMAND = /^python[0-9.]*$/u;
 
+// Compared in lower case: the default macOS file system does not distinguish case, so a path check may not either.
 function inside(path: string, root: string): boolean {
-  const clean = normalize(path);
-  return clean === root || clean.startsWith(`${root}/`);
+  const clean = normalize(path).toLowerCase();
+  const base = root.toLowerCase();
+  return clean === base || clean.startsWith(`${base}/`);
 }
 
 function commandName(segment: Segment): { name: string; args: string[] } {
@@ -130,7 +135,7 @@ const RULES: readonly Rule[] = [
       if (commandName(segment).name === 'security') return true;
       const secrets = [...HOME_SECRET_PATHS.map(path => `${paths.home}/${path}`), paths.dataDir, paths.updatesDir];
       const words = [...segment.words, ...segment.redirects].flatMap(word => [word, locate(word, cwd)]);
-      return words.some(word => secrets.some(secret => word.includes(secret)));
+      return words.some(word => secrets.some(secret => word.toLowerCase().includes(secret.toLowerCase())));
     },
   },
   {

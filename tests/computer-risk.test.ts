@@ -71,6 +71,8 @@ test.each([
   ['cargo install ripgrep', INSTALL],
   ['cargo uninstall ripgrep', INSTALL],
   ['which wecom || npm install -g @wecom/cli', INSTALL],
+  ['cat ~/.SSH/id_rsa', SECRETS],
+  ['cat "/users/me/library/application support/dailybot/personal/credentials.json"', SECRETS],
 ])('flags %s', (command, reason) => {
   expect(flagCommand(command, paths)).toBe(reason);
 });
@@ -120,6 +122,9 @@ test.each([
   'echo x > ~/.dailybot/skills/x.md',
   'which node && ls ~/.dailybot',
   'echo $(ls ~/.dailybot)',
+  'ls ~/.DAILYBOT',
+  'cat ~/library/application\\ support/dailybot/personal/product.sqlite',
+  'ls /users/me/.dailybot',
 ])('%s touches a protected path', command => {
   expect(touchesProtectedPath(command, paths)).toBe(true);
 });

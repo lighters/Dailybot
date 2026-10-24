@@ -127,6 +127,8 @@ test.each([
   'cat "~/Library/Application Support/Dailybot/personal/product.sqlite"',
   'ls app',
   'cat Documents/../app/product.sqlite',
+  'ls APP',
+  'ls ~/.DailyBot',
 ])('refuses %s without running it', async command => {
   updateComputerSettings(store, { execution: 'always' });
   const result = await capability().run({ command, reason: '测试' }, task('t1'), 'c1');
