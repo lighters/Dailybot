@@ -337,6 +337,7 @@ interface TaskRecord {
 - **核对更窄**：**已完成（2026-10-23，假 HTTP 验证）**：`reconcile` 上下文带上连接的非敏感设置，飞书读回只认 `sender.id` 等于已连接 App ID 的应用消息（官方文档确认列表里应用发送者的 id 是 app_id），群里其他机器人发的相同文字不再被当成这一条；同一应用另发的相同文字仍无法区分。见[飞书验收](../operations/feishu-connector-acceptance.md#读回核对与已知风险)。
 - **表单默认值**：IMAP 端口 993 等需要用户手填；表单字段支持默认值。
 - **回收旧登录代次**（计划，2026-10-24，PR #30 集成复核后续）：换账号后旧代次目录与 `connector-generation` 记录保留到断开为止；改为没有 `sending` / `outcome_unknown` 外部动作引用该代次（且不是当前安装）时即删除目录和记录。验收：引用存在时保留、最后一条结算后删除、强杀恢复后同样成立。见[集成复核](../operations/2026-10-23-connector-onboarding-acceptance.md#集成复核2026-10-24)。
+- **授权按连接器读取**（计划，2026-10-24，PR #30 复审）：`records` 加 connector_id 生成列与索引（含迁移、备份与回滚说明），让 `removeGrants` / `pauseDependentRoutines` 用 `listWhere(CONNECTOR_GRANT, { connectorId })` 读取，不再取出全部授权后在代码里过滤。
 - **验收**：每项先写失败测试；授权与登录会话改动做独立只读审阅；真实账号验收按各插件验收记录的清单，由用户在设置页填写凭据后进行。
 
 ### R2-19 · P1 · 依赖 R2-06、IMAP 连接器 — 首个事件来源：邮件触发计划
