@@ -110,6 +110,17 @@ it('reconciliation after an account switch and reopen uses only the original imm
   await actions.reconcile('action');
   expect(actions.get('action')).toMatchObject({ status: 'succeeded', receipt: { id: 'receipt-a' }, connection: binding });
 });
+it('a replacement account that needs reauthentication does not block the original generation check', async () => {
+  await login('account-a');
+  const binding = service.binding('generation');
+  await login('account-b');
+  service.markNeedsReauth('generation');
+
+  const old = await service.boundConnection('generation', binding, true);
+
+  expect(await old.reconcile('write', {}, 'doc', 'marker', new Date(0).toISOString()))
+    .toMatchObject({ id: 'receipt-a' });
+});
 it('removing the connection prevents retained generations from being used for reconciliation', async () => {
   await login('account-a');
   const binding = service.binding('generation');

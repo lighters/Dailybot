@@ -680,11 +680,17 @@ export class ConnectorService {
   /** Reconciliation may use a retained process generation, but never a replacement account's credentials. */
   async boundConnection(id: string, binding: ConnectionBinding, reconcile = false): Promise<ConnectorConnection> {
     const plugin = this.plugin(id);
-    const current = this.binding(id);
-    const same = current.principalKey === binding.principalKey
+    const install = this.installed(id);
+    const current = install && bindingOf(install);
+    const same = current?.principalKey === binding.principalKey
       && current.connectionRevision === binding.connectionRevision
       && current.credentialGeneration === binding.credentialGeneration;
+    // connection() refuses an original install that itself lapsed; a replacement's state is not the original's.
     if (same) return this.connection(id);
+    // A disconnect (no install, or one in progress) ends checks with every generation, retained or not.
+    if (!install || this.changing.get(id)?.kind === 'uninstall') {
+      throw new ConnectorError('needs_reauth', '原连接已断开，结果需要人工核对');
+    }
     if (!reconcile || plugin.transport !== 'process' || !binding.credentialGeneration) {
       throw new ConnectorError('needs_reauth', '原连接已变更，结果需要人工核对');
     }
