@@ -24,6 +24,8 @@
 | #38 / #41 | 手机宽度（≤800px）上，回复下的“保存为成果 / 继续修改 / 不算成果”第一次点按无效：按下时焦点进入消息，工具条展开，按钮被推下 28px（`e2e-group-rework` 在 375 失败） | `9401014` 这些按钮按下时不移动焦点；Tab 仍可到达 |
 | #41 | 继续修改的草稿把助手的整份资料（职责、所有者等）写进本机草稿 | `faa559e` 只存 id、名字与位置 |
 | #41 | `e2e-group-results` 在有“继续修改”后按钮定位不唯一 | `a769877` 按名字点按钮 |
+| #40（独立审阅） | 只发了提问卡的那一轮（“请在下面的卡片里回答”）下面有“保存为成果”，接口也能存；单聊同样如此 | `c84e5d7` 服务端拒绝保存问过卡的任务，单聊与群里都不再显示这个按钮 |
+| #40 / #41（独立审阅） | 回答群提问卡、群里继续修改只有进程内测试，没有强杀证据 | `2510f7f` 两个 worker + SIGKILL 演练（见下） |
 
 审阅过、没有发现问题的部分：#36 只改一处（群消息不读主持资料库，确认卡、附件、重放不受影响）；#38 的 `setSaved` 条件、群名搜索、撤回后隐藏、不能存入资料、单聊不能继续修改群成果；#41 的准入内检查与重放（签名含成果 id，冻结在主持任务上，成员从父任务的冻结副本读上一版）；#40 的卡片归属（只在群里、主持单聊为空）、归档群拒绝回答与跳过、撤回让卡片失效。预算：回答与继续修改都是新的群消息，按原有每任务上限与父子共享预算计；没有改预算或模型设置。
 
@@ -34,14 +36,15 @@
 
 ## 验证
 
-- `pnpm install --frozen-lockfile`；`pnpm check --base origin/main`：代码规则通过、typecheck、235 个文件 2,358 项测试、build 全部通过（最后一项修复之后；没有强杀演练超时）。
+- `pnpm install --frozen-lockfile`；`pnpm check --base origin/main`：代码规则通过、typecheck、236 个文件 2,361 项测试（含新的强杀演练）、build 全部通过（独立审阅后的补充之后；没有强杀演练超时）。
 - 隔离宿主（`seed.mts` + `seed-group-question.mts`，端口 4401，构建后的 `dist`）：`e2e-ia` 退出码 0（3 个宽度）；`e2e-group-attach`、`e2e-group-results`、`e2e-group-rework`、`e2e-group-mention-echo`、`e2e-group-question` 退出码均为 0，`failures: []`。
 - 慢速宿主（`slow-host.mts <目录> 1500 3`，端口 4401）：`e2e-sweep` 退出码 0，桌面与手机都没有横向滚动、没有小于 11px 的文字、没有控制台错误。
-- 证据：`outputs/group-drafts-20261024/`（截图与各脚本 JSON）。
+- 强杀演练（`tests/group-drafts-recovery.test.ts`，`scripts/group-drafts-worker.ts`，已加入 `RECOVERY_DRILLS`）：(a) 群里回答提问卡，回答准入提交后、后续任务开始运行前 SIGKILL；重开后用同一 requestId 重发回答，得到原来那条任务（同一 taskId）、群里只有一条回答消息、卡片仍是 answered 且指向它、主持单聊为空。(b) 群里继续修改，继续修改的消息准入后 SIGKILL；重开后重发得到同一条消息，只有一条带 `revisionOf` 的成员回复，存下是第 2 版、`previousId` 指向第 1 版，没有第二条继续修改。
+- 证据：`outputs/group-drafts-20261024/`（截图与各脚本 JSON）。点名顺序回显三个宽度：[1280](../../outputs/group-drafts-20261024/group-mention-echo-1280.png)、[1920](../../outputs/group-drafts-20261024/group-mention-echo-1920.png)、[375](../../outputs/group-drafts-20261024/group-mention-echo-375.png)；提问卡 [375](../../outputs/group-drafts-20261024/group-question-pending-375.png) 里那一轮下面已经没有“保存为成果”。
 
 ## 看图的三个问题（1280 / 1920 / 375）
 
-看过的图：`group-results-saved-1280/1920/375`、`group-results-panel-1280`、`group-rework-chip-1920/375`、`group-rework-saved-1280`、`group-question-pending-375`、`group-mention-echo-1280`，以及 sweep 的群聊完成态与 @ 列表（桌面、手机）。
+看过的图：`group-results-saved-1280/1920/375`、`group-results-panel-1280`、`group-rework-chip-1920/375`、`group-rework-saved-1280`、`group-question-pending-375`、`group-mention-echo-1280/1920/375`，以及 sweep 的群聊完成态与 @ 列表（桌面、手机）。
 
 1. 有没有两个控件去同一个地方：没有。回复下“保存为成果 / 继续修改 / 不算成果”各做一件事；成果面板仍只由左栏“成果”打开；成果行点开回到群里的那条回复，版本对比里的“到群里查看”是那一页里唯一回到群的按钮。
 2. 名字和打开的东西是否一致：一致。“继续修改”打开带“继续修改成果《…》第 N 版”提示条的草稿，“取消”去掉它；“到群里查看”回到那条回复；回显写“发出后按这个顺序回复：研究助手 → 会议助手”，与发出时冻结的顺序相同。
@@ -49,5 +52,5 @@
 
 ## 限制
 
-- 模拟模型；没有实体手机，只有 375 宽度的桌面浏览器截图；没有强杀演练（这些改动不新增持久结构，准入沿用 `store.once` 与群准入事务）。
+- 模拟模型；没有实体手机，只有 375 宽度的桌面浏览器截图。强杀演练只覆盖上面两个边界。
 - 没有合入 main，没有运行 `pnpm release`。
