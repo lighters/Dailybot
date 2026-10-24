@@ -73,3 +73,12 @@
 - 不能输入密码，`sudo` 等需要交互的命令会失败，Bot 会请用户自己在终端执行。
 - 本机以同一用户运行的程序也能调用本机接口；“只能在这台 Mac 上批准”针对的是其他设备。
 - 真实模型与桌面客户端验收待做：在独立工作树、临时数据目录中连接 MiniMax，问“电脑上装了哪个版本的 node”并批准；再问“帮我安装企微 CLI”，确认 Bot 先检查环境再提出安装命令（验收时拒绝真正安装）。最多 6 次模型请求。
+
+## 2026-10-24 修复：包管理器安装进入硬性确认清单（D4）
+
+[真实验收](real-acceptance-20261024.md) 发现 `npm install -g @wecom/cli` 没有被标为高风险，“始终允许”模式下会直接执行。
+
+- 修复：`src/computer/risk.ts` 新增规则“会在这台电脑上安装或卸载软件”，与 `ADMIN_COMMANDS`、`DOWNLOAD_AND_RUN` 同处定义、沿用同一套命令拆分：`npm` / `pnpm` 带 `-g`、`--global` 或 `--location=global` 的安装与卸载子命令、`yarn global add|remove`、`brew install|reinstall|uninstall|remove|rm`（含 `--cask`）、`pip` / `pipX` / `python -m pip` 的 `install|uninstall`、`gem install|uninstall`、`cargo install|uninstall`。项目内的 `npm install`、`pnpm add x`、`npm view`、`npm --version`、`brew list`、`pip list`、`cargo build` 保持不标记。
+- 确认卡：`web/src/CommandCard.tsx` 直接显示后端写入的 `flagged` 原因，新类别无需改前端。
+- 测试（先写失败再修）：`tests/computer-risk.test.ts` 新增 20 条应标记用例（含 `which wecom || npm install -g @wecom/cli` 这类复合命令与绝对路径的 `brew`）和 10 条不应标记用例；原先“不标记”列表里的 `npm install -g wecom-cli`、`brew install node` 改为应标记。
+- 未覆盖：`npx`、`uv`、`pipx`、`conda`、`port` 等其他安装器仍不在清单；`sudo` 前缀的安装继续按“需要管理员权限”标记。

@@ -58,6 +58,22 @@ const UPLOAD_FLAG = /^(-d|--data|-F|--form|-T|--upload-file|--post-data|--post-f
 const UPLOAD_METHOD = /^(-X|--request)=?(POST|PUT)?$/u;
 const REMOTE_TARGET = /^[^\s/:]+:/u;
 const DOWNLOAD_AND_RUN = /\b(curl|wget)\b[^;&\n]*\|\s*(sudo\s+)?(sh|bash|zsh|python[0-9.]*|node|perl|ruby)\b/u;
+/** Package-manager subcommands that change what is installed on this Mac; their other subcommands only read. */
+const PACKAGE_INSTALL_SUBCOMMANDS: Record<string, readonly string[]> = {
+  brew: ['install', 'reinstall', 'uninstall', 'remove', 'rm'],
+  pip: ['install', 'uninstall'],
+  gem: ['install', 'uninstall'],
+  cargo: ['install', 'uninstall'],
+};
+/** JavaScript package managers install into the project unless asked for a global install. */
+const GLOBAL_JS_INSTALL_SUBCOMMANDS: Record<string, readonly string[]> = {
+  npm: ['install', 'i', 'add', 'uninstall', 'un', 'unlink', 'remove', 'rm', 'r'],
+  pnpm: ['add', 'install', 'i', 'remove', 'rm', 'uninstall', 'un'],
+};
+const GLOBAL_JS_FLAGS = ['-g', '--global', '--location=global'];
+const YARN_GLOBAL_SUBCOMMANDS = ['add', 'remove'];
+const PIP_COMMAND = /^pip[0-9.]*$/u;
+const PYTHON_COMMAND = /^python[0-9.]*$/u;
 
 function inside(path: string, root: string): boolean {
   const clean = normalize(path);
@@ -74,6 +90,19 @@ function commandName(segment: Segment): { name: string; args: string[] } {
     else break;
   }
   return { name: basename(words[index] ?? ''), args: words.slice(index + 1) };
+}
+
+function installsSoftware(segment: Segment): boolean {
+  const { name, args } = commandName(segment);
+  const subcommand = (from: number) => args.slice(from).find(arg => !arg.startsWith('-')) ?? '';
+  if (PYTHON_COMMAND.test(name) && args[0] === '-m' && args[1] === 'pip') {
+    return PACKAGE_INSTALL_SUBCOMMANDS.pip.includes(subcommand(2));
+  }
+  if (PIP_COMMAND.test(name)) return PACKAGE_INSTALL_SUBCOMMANDS.pip.includes(subcommand(0));
+  if (name === 'yarn') return args[0] === 'global' && YARN_GLOBAL_SUBCOMMANDS.includes(subcommand(1));
+  const globalJs = GLOBAL_JS_INSTALL_SUBCOMMANDS[name];
+  if (globalJs) return globalJs.includes(subcommand(0)) && args.some(arg => GLOBAL_JS_FLAGS.includes(arg));
+  return PACKAGE_INSTALL_SUBCOMMANDS[name]?.includes(subcommand(0)) ?? false;
 }
 
 function writesOutsideHome(path: string, home: string): boolean {
@@ -136,6 +165,10 @@ const RULES: readonly Rule[] = [
   {
     reason: '会直接运行网上下载的脚本',
     matches: (_segment, { text }) => DOWNLOAD_AND_RUN.test(text),
+  },
+  {
+    reason: '会在这台电脑上安装或卸载软件',
+    matches: segment => installsSoftware(segment),
   },
 ];
 
