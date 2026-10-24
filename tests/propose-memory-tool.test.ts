@@ -144,7 +144,11 @@ test('a city answered in a question card proposes memory with the answer as the 
     return fauxAssistantMessage(fauxText('上海明天小雨。点确认后我会记住你常在上海。'));
   };
   handle.appendResponses([
-    call('ask_user', { title: '查明天天气需要知道城市', questions: [{ id: 'city', prompt: '你想查哪个城市的天气？', kind: 'text' }] }, 'a1'),
+    call(
+      'ask_user',
+      { title: '查明天天气需要知道城市', questions: [{ id: 'city', prompt: '你想查哪个城市的天气？', kind: 'text' }] },
+      'a1'
+    ),
     fauxAssistantMessage(fauxText('请在卡片里告诉我城市。')),
     call('weather_forecast', { location: '上海', days: 2 }, 'w1'),
     call('propose_memory', { content: CITY, instruction: '上海' }, 'p1'),
