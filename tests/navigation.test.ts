@@ -26,6 +26,7 @@ const rail = (extra: object = {}) => renderToStaticMarkup(createElement(Sidebar,
   bots: [bot], activity: {}, unseen: {}, selected: 'main', open: false, showAll: false,
   status: { text: '模拟模式', tone: 'simulation' as const }, onSelect: noop, onCreate: noop, onOpenSettings: noop,
   resultsOpen: false, unreadResults: 0, onOpenResults: noop, onBotAction: async () => {},
+  pendingPanelOpen: false, pendingCount: 0, onOpenPending: noop,
   expanded: false, onToggleExpanded() {}, onCreateGroup() {}, searchRef: createRef<HTMLInputElement>(), mac: true, ...extra,
 }));
 const page = (extra: object = {}) =>

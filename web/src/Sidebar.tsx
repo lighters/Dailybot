@@ -40,9 +40,9 @@ type SidebarProps = {
   unreadResults: number;
   onOpenResults: () => void;
   /** 待处理 (R4-07): cards waiting on the user across chats. */
-  pendingPanelOpen?: boolean;
-  pendingCount?: number;
-  onOpenPending?: () => void;
+  pendingPanelOpen: boolean;
+  pendingCount: number;
+  onOpenPending: () => void;
   /** Pin, hide, archive (asked first) or restore; shared with 编辑助手, which reports its own failure. */
   onBotAction: (bot: BotDefinition, action: Exclude<RailAction, 'copy-link'>) => void;
   /** The desktop rail shows names; owned by the app so ⌘B can toggle it too (useRailExpanded). */
@@ -345,18 +345,16 @@ export function Sidebar(props: SidebarProps) {
         onCreateBot={props.onCreate}
         onCreateGroup={props.onCreateGroup}
       />
-      {props.onOpenPending && (
-        <button
-          className="rail-button rail-pending"
-          title="等你决定的卡片"
-          aria-label={props.pendingCount ? `待处理，${props.pendingCount} 件` : '待处理'}
-          aria-pressed={Boolean(props.pendingPanelOpen)}
-          onClick={props.onOpenPending}
-        >
-          <Icon name="check"/>{labelled && <span className="rail-label">待处理</span>}
-          {Boolean(props.pendingCount) && <span className="rail-count" aria-hidden="true">{props.pendingCount}</span>}
-        </button>
-      )}
+      <button
+        className="rail-button rail-pending"
+        title="等你决定的卡片"
+        aria-label={props.pendingCount ? `待处理，${props.pendingCount} 件` : '待处理'}
+        aria-pressed={props.pendingPanelOpen}
+        onClick={props.onOpenPending}
+      >
+        <Icon name="check"/>{labelled && <span className="rail-label">待处理</span>}
+        {Boolean(props.pendingCount) && <span className="rail-count" aria-hidden="true">{props.pendingCount}</span>}
+      </button>
       <button
         className="rail-button rail-results"
         title="成果与计划结果"
