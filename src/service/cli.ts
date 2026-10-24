@@ -22,6 +22,8 @@ const USAGE = [
   '全局选项：--json 以 JSON 输出',
 ].join('\n');
 const RESTART_HINT = '已构建新版本，尚未重启，运行 pnpm service restart';
+// A client-hosted service runs the host inside the app; restarting it never picks up the repository's build.
+const RELEASE_HINT = '仓库已构建新版本，但服务由客户端托管，重启用不上它；新代码要经 pnpm release 发布后随客户端更新';
 const UNEXPECTED_FAILURE = '服务命令执行失败';
 const DIRTY_SUFFIX = '，含未提交改动';
 const CREDENTIALS_WARNING = '复制的数据包含模型授权。不要在 pnpm dev 中同时使用真实模型或 Routine，或在其中一个里重新登录模型。';
@@ -112,7 +114,7 @@ function statusLines(status: ServiceStatus): string[] {
     `错误日志：${status.logs.stderr}`,
   ];
   if (status.lastExitCode !== null) lines.push(`上次退出码：${status.lastExitCode}`);
-  if (status.restartNeeded) lines.push(RESTART_HINT);
+  if (status.restartNeeded) lines.push(status.source === 'app' ? RELEASE_HINT : RESTART_HINT);
   for (const problem of status.problems) lines.push(`问题：${problem}`);
   return lines;
 }

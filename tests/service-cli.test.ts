@@ -225,6 +225,21 @@ test('status text shows who owns the service', async () => {
   expect(appText.text).toContain('托管方：客户端');
 });
 
+test('a client-hosted service says a repo build needs a release, not a restart', async () => {
+  const bundled = makeDeps();
+  bundled.repoRoot = join(home, 'Dailybot.app', 'Contents', 'Resources', 'host');
+  bundled.runner = { launchctl: async () => ({ code: 0, stdout: 'pid = 42\n', stderr: '' }) };
+  bundled.fetchHealth = async () => validReport;
+  mkdirSync(join(bundled.repoRoot, 'dist'), { recursive: true });
+  writeFileSync(join(bundled.repoRoot, 'dist', 'build-info.json'), JSON.stringify({
+    version: '0.20261019.0', commit: 'def5678', builtAt: '2026-10-18T09:00:00.000Z', dirty: false,
+  }));
+  const result = await run(['status'], bundled);
+  expect(result.text).toContain('托管方：客户端');
+  expect(result.text).not.toContain('运行 pnpm service restart');
+  expect(result.text).toContain('新代码要经 pnpm release 发布后随客户端更新');
+});
+
 test('--force is accepted by restart only', async () => {
   expect((await run(['stop', '--force'])).code).toBe(2);
   expect((await run(['start', '--force'])).code).toBe(2);
