@@ -907,17 +907,6 @@ export class ConnectorService {
     return connection.read(tool, args, repo);
   }
 
-  async reconcile(
-    id: string,
-    tool: string,
-    args: unknown,
-    repo: string,
-    marker: string,
-    since: string
-  ): Promise<ConnectorReceipt | 'absent' | undefined> {
-    return (await this.connection(id)).reconcile(tool, args, repo, marker, since);
-  }
-
   async resources(id: string, page: number): Promise<{ items: ConnectorResource[]; hasMore: boolean }> {
     const connection = await this.connection(id).catch(toAppError);
     return connection.listResources(page).catch(error => this.fail(id, error));
