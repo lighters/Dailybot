@@ -5,6 +5,7 @@ import { DRILL_TEST_TIMEOUT_MS } from './scripts/worker-deadline.js';
 // workers do not compete with each other or with the other test files for CPU.
 const RECOVERY_DRILLS = [
   'tests/computer-recovery.test.ts',
+  'tests/connector-change-recovery.test.ts',
   'tests/connector-generation-recovery.test.ts',
   'tests/connector-write-recovery.test.ts',
   'tests/group-chat-recovery.test.ts',

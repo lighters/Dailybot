@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { existsSync, readdirSync, rmSync } from 'node:fs';
 import { chmod, mkdir, rm } from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
+import type { Credential } from '@earendil-works/pi-ai';
 import type { BotRoutine } from '../../bots/workspace.js';
 import { AppError, type ActionProposal } from '../../contracts/domain.js';
 import type { FileCredentials } from '../../models/credentials.js';
@@ -43,6 +44,12 @@ const CONNECTOR_GRANT = 'connector-grant';
 const CONNECTOR_REVISION = 'connector-revision';
 /** One record per verified login directory and revision, so an uncertain write is checked with the login that sent it. */
 const CONNECTOR_GENERATION = 'connector-generation';
+/**
+ * A connection change in progress, per connector. A change writes two places, the secret file and the store, and a
+ * stop between them would leave a new secret under the old record (or a deleted secret under a live one); the change
+ * is saved here first, so a restart can finish it or drop it (`recover`).
+ */
+const CONNECTOR_CHANGE = 'connector-change';
 // The fields are optional on ConnectorInstall; every generation record carries both.
 const generationKey = (id: string, generation?: string, revision?: number) => `${id}:${generation}:${revision}`;
 /** How many resource pages a grant check reads before giving up on finding a repository. */
@@ -102,6 +109,28 @@ interface ConnectorInstall {
   settings?: Record<string, string>;
   installedAt: string;
   updatedAt: string;
+}
+
+/** The saved secret, tagged with the connection revision it was written for; secrets saved before the tag have none. */
+interface ConnectorSecret {
+  type: 'api_key';
+  key: string;
+  revision: number;
+}
+
+interface PendingInstall {
+  kind: 'install';
+  install: ConnectorInstall;
+  changedIdentity: boolean;
+  replaces: boolean;
+}
+
+/** The revision being removed: a disconnect left by an older build must not remove a connection made after it. */
+type PendingChange = PendingInstall | { kind: 'uninstall'; connectionRevision?: number };
+
+function secretRevision(credential: Credential | undefined): number | undefined {
+  if (credential?.type !== 'api_key' || !('revision' in credential)) return undefined;
+  return typeof credential.revision === 'number' ? credential.revision : undefined;
 }
 
 interface ConnectorGrant {
@@ -298,6 +327,27 @@ export class ConnectorService {
     }
   }
 
+  /** Finishes or drops a connection change that a stop cut between its two writes; run once before anything else. */
+  async recover(): Promise<void> {
+    for (const plugin of this.plugins.values()) {
+      const id = plugin.manifest.id;
+      const pending = this.store.get<PendingChange>(CONNECTOR_CHANGE, id);
+      if (!pending) continue;
+      if (pending.kind === 'uninstall') {
+        if (this.installed(id)?.connectionRevision === pending.connectionRevision) await this.finishUninstall(plugin);
+        else this.store.remove(CONNECTOR_CHANGE, id);
+        continue;
+      }
+      // The secret names the revision it was saved for: this one means the switch only lacked its record; any other
+      // means the old account's secret is still the one on disk and nothing has changed. A file that cannot be read
+      // now is not a reason to keep the host from starting; the change waits for the next start.
+      const saved = await this.secrets.read(id).then(secretRevision, () => undefined);
+      if (saved === undefined) continue;
+      if (saved === pending.install.connectionRevision) this.commitInstall(id, pending);
+      else this.store.remove(CONNECTOR_CHANGE, id);
+    }
+  }
+
   private referencedGenerations(id: string): Set<string> {
     const saved = this.store.listByIdPrefix<ConnectorInstall>(CONNECTOR_GENERATION, `${id}:`);
     const current = this.installed(id)?.credentialGeneration;
@@ -412,17 +462,13 @@ export class ConnectorService {
       && !existsSync(this.stateDirFor(id));
     const change = { kind: 'install' as const };
     this.changing.set(id, change);
+    // Set once the new secret is on disk: from then on the pending change stays for `recover` even if this call fails,
+    // since dropping it would leave the new secret under the old record for good.
+    let secretWritten = false;
+    let marked: number | undefined;
     try {
       const account = await this.bind(plugin, credentials, signal).then(connection => connection.verify());
       if (signal?.aborted) throw new AppError('连接已取消');
-      this.assertCurrentCredentials(id, credentials);
-      const secret = credentials.secret;
-      if (secret !== undefined) {
-        await this.secrets.modify(id, async () => {
-          this.assertCurrentCredentials(id, credentials);
-          return { type: 'api_key', key: secret };
-        });
-      }
       this.assertCurrentCredentials(id, credentials);
       const now = new Date().toISOString();
       // Grants were checked against the old account's access; a different account starts with none.
@@ -435,13 +481,14 @@ export class ConnectorService {
       const changedIdentity = previous !== undefined && (previous.principalKey === undefined
         ? !loginIdentifies || previous.account.login !== account.login
         : previous.principalKey !== principalKey);
+      const connectionRevision = Math.max(
+        previous?.connectionRevision ?? 0,
+        this.store.get<{ revision: number }>(CONNECTOR_REVISION, id)?.revision ?? 0
+      ) + 1;
       const install: ConnectorInstall = {
         connectorId: id,
         principalKey,
-        connectionRevision: Math.max(
-          previous?.connectionRevision ?? 0,
-          this.store.get<{ revision: number }>(CONNECTOR_REVISION, id)?.revision ?? 0
-        ) + 1,
+        connectionRevision,
         ...(credentials.credentialGeneration ? { credentialGeneration: credentials.credentialGeneration } : {}),
         account,
         status: 'connected',
@@ -450,20 +497,23 @@ export class ConnectorService {
         installedAt: previous?.installedAt ?? now,
         updatedAt: now,
       };
-      this.store.transaction(() => {
-        if (changedIdentity) {
-          this.pauseDependentRoutines(id);
-          this.removeGrants(id);
-        }
-        if (previous) this.invalidatePendingWrites(id);
-        this.store.put(CONNECTOR_INSTALL, id, install);
-        this.store.put(CONNECTOR_REVISION, id, { revision: install.connectionRevision });
-        if (install.credentialGeneration) {
-          this.store.put(CONNECTOR_GENERATION, generationKey(id, install.credentialGeneration, install.connectionRevision), install);
-        }
-      });
+      const pending: PendingInstall = { kind: 'install', install, changedIdentity, replaces: previous !== undefined };
+      const secret = credentials.secret;
+      if (secret !== undefined) {
+        this.store.put(CONNECTOR_CHANGE, id, pending);
+        marked = connectionRevision;
+        await this.secrets.modify(id, async () => {
+          this.assertCurrentCredentials(id, credentials);
+          const saved: ConnectorSecret = { type: 'api_key', key: secret, revision: connectionRevision };
+          return saved;
+        });
+        secretWritten = true;
+      }
+      this.assertCurrentCredentials(id, credentials);
+      this.commitInstall(id, pending);
       return account;
     } catch (error) {
+      if (marked !== undefined && !secretWritten) this.dropPendingInstall(id, marked);
       if (!this.stale(id, credentials)) this.appTokens.delete(id);
       // A first install that failed must not leave behind a directory it created; a re-check keeps the working login.
       if (ownsStateDir && !this.stale(id, credentials)) {
@@ -473,6 +523,29 @@ export class ConnectorService {
     } finally {
       if (this.changing.get(id) === change) this.changing.delete(id);
     }
+  }
+
+  /** Saves a verified install with everything that changes alongside it; the pending change, if any, is done. */
+  private commitInstall(id: string, { install, changedIdentity, replaces }: PendingInstall): void {
+    this.store.transaction(() => {
+      if (changedIdentity) {
+        this.pauseDependentRoutines(id);
+        this.removeGrants(id);
+      }
+      if (replaces) this.invalidatePendingWrites(id);
+      this.store.put(CONNECTOR_INSTALL, id, install);
+      this.store.put(CONNECTOR_REVISION, id, { revision: install.connectionRevision });
+      if (install.credentialGeneration) {
+        this.store.put(CONNECTOR_GENERATION, generationKey(id, install.credentialGeneration, install.connectionRevision), install);
+      }
+      this.store.remove(CONNECTOR_CHANGE, id);
+    });
+  }
+
+  /** A failed install takes back its own pending change only; a disconnect that overtook it has saved its own. */
+  private dropPendingInstall(id: string, revision: number): void {
+    const pending = this.store.get<PendingChange>(CONNECTOR_CHANGE, id);
+    if (pending?.kind === 'install' && pending.install.connectionRevision === revision) this.store.remove(CONNECTOR_CHANGE, id);
   }
 
   private loginPaths(plugin: ProcessConnectorPlugin): { stateDir: string; terminal?: string } {
@@ -595,32 +668,47 @@ export class ConnectorService {
         await session.finished;
         this.logins.delete(id);
       });
-      await this.secrets.delete(id);
-      // The program's own login lives here; removing the connection removes it too.
-      if (plugin.transport === 'process' && this.options.stateDir) {
-        await rm(this.stateDirFor(id), { recursive: true, force: true });
-      }
-      this.store.transaction(() => {
-        this.store.remove(CONNECTOR_INSTALL, id);
-        // Their login directories were just deleted; the account names they recorded go with them.
-        for (const { connectionRevision, credentialGeneration } of this.store.listByIdPrefix<ConnectorInstall>(
-          CONNECTOR_GENERATION, `${id}:`
-        )) {
-          this.store.remove(CONNECTOR_GENERATION, generationKey(id, credentialGeneration, connectionRevision));
-        }
-        this.removeGrants(id);
-        this.invalidatePendingWrites(id);
-        const unresolved = this.store.listWhere<ExternalAction>('external-action', { status: ['sending', 'outcome_unknown'] });
-        for (const action of unresolved) {
-          if (action.connectorId === id) {
-            this.store.put('external-action', action.actionId, { ...action, reconciliationRevoked: true });
-          }
-        }
-      });
+      const pending: PendingChange = { kind: 'uninstall', connectionRevision: this.installed(id)?.connectionRevision };
+      this.store.put(CONNECTOR_CHANGE, id, pending);
+      await this.finishUninstall(plugin);
       this.invalidateAppToken(id);
     } finally {
       if (this.changing.get(id) === change) this.changing.delete(id);
     }
+  }
+
+  /** Shared by a disconnect and its completion at startup; every step repeats safely after a stop. */
+  private async finishUninstall(plugin: AnyConnectorPlugin): Promise<void> {
+    const id = plugin.manifest.id;
+    try {
+      await this.secrets.delete(id);
+    } catch (error) {
+      // The secret is still there, so the connection is still whole; nothing is left for a restart to finish.
+      this.store.remove(CONNECTOR_CHANGE, id);
+      throw error;
+    }
+    // The program's own login lives here; removing the connection removes it too.
+    if (plugin.transport === 'process' && this.options.stateDir) {
+      await rm(this.stateDirFor(id), { recursive: true, force: true });
+    }
+    this.store.transaction(() => {
+      this.store.remove(CONNECTOR_INSTALL, id);
+      // Their login directories were just deleted; the account names they recorded go with them.
+      for (const { connectionRevision, credentialGeneration } of this.store.listByIdPrefix<ConnectorInstall>(
+        CONNECTOR_GENERATION, `${id}:`
+      )) {
+        this.store.remove(CONNECTOR_GENERATION, generationKey(id, credentialGeneration, connectionRevision));
+      }
+      this.removeGrants(id);
+      this.invalidatePendingWrites(id);
+      const unresolved = this.store.listWhere<ExternalAction>('external-action', { status: ['sending', 'outcome_unknown'] });
+      for (const action of unresolved) {
+        if (action.connectorId === id) {
+          this.store.put('external-action', action.actionId, { ...action, reconciliationRevoked: true });
+        }
+      }
+      this.store.remove(CONNECTOR_CHANGE, id);
+    });
   }
 
   private removeGrants(id: string): void {

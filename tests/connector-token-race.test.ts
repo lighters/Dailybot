@@ -445,6 +445,39 @@ describe('app token credential races', () => {
     expect(accounts.exchanges).toBe(3);
   });
 
+  it('an old exchange failing with a plain error after reconnect is a connection change, not a refusal of the new account', async () => {
+    await connectors.install('app', credentials('old'));
+    now += TOKEN_SECONDS * 1000;
+    const pending = accounts.pauseNextExchange();
+    const inFlight = connectors.resources('app', 1).then(() => undefined, (error: unknown) => error);
+    await pending.started.promise;
+    await connectors.install('app', credentials('new'));
+    const requestCount = accounts.requests.length;
+    pending.finish.reject(new TypeError('socket hang up'));
+
+    expect(await inFlight).toMatchObject({ statusCode: 502, message: '连接已变化，请重新发起操作' });
+    expect(connectors.catalog()[0].install?.status).toBe('connected');
+    expect(accounts.requests).toHaveLength(requestCount);
+    expect((await connectors.resources('app', 1)).items[0].id).toBe('Bearer new-3');
+    expect(accounts.exchanges).toBe(3);
+  });
+
+  it('two exchanges of the same generation each serve their own caller and the connection stays connected', async () => {
+    await connectors.install('app', credentials('old'));
+    now += TOKEN_SECONDS * 1000;
+    const pending = accounts.pauseNextExchange();
+    const first = connectors.resources('app', 1);
+    await pending.started.promise;
+    // Both tokens belong to the same account and secret; which one the cache keeps afterwards is not a promise.
+    expect((await connectors.resources('app', 1)).items[0].id).toBe('Bearer old-3');
+    pending.finish.resolve();
+
+    expect((await first).items[0].id).toBe('Bearer old-2');
+    expect((await connectors.resources('app', 1)).items[0].id).toMatch(/^Bearer old-[23]$/);
+    expect(accounts.exchanges).toBe(3);
+    expect(connectors.catalog()[0].install?.status).toBe('connected');
+  });
+
   it('an old read returning HTTP 401 cannot invalidate a replacement account', async () => {
     await connectors.install('app', credentials('old'));
     const pending = accounts.pauseNextRequest(401);

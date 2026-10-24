@@ -125,6 +125,7 @@ export async function openApplication(options: AppOptions) {
       stateDir: join(dir, CONNECTOR_STATE_DIR),
       ...(options.connectorSocket ? { connectSocket: options.connectorSocket } : {}),
     });
+    await connectors.recover();
     workspace.enableMailTriggers(connectors);
     const externalActions = new ExternalActionService(store, connectors);
     const summaries = new SummaryService(store, tasks, bots);
