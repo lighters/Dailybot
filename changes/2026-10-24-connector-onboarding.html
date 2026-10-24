@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>企业微信扫码更稳、换账号不串号 · 2026-10-24</title>
+<style>
+  :root { --bg: #fbfaf7; --card: #fff; --text: #292b2e; --muted: #73767a; --line: #e7e5e0; --accent: #168a83; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #18191a; --card: #222425; --text: #ecebe8; --muted: #a2a5a8; --line: #34373a; --accent: #4fb8ae; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.75 -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 48px 16px 64px; }
+  .eyebrow { color: var(--accent); font-size: 13px; letter-spacing: .04em; }
+  h1 { font-size: 28px; line-height: 1.3; margin: 6px 0 8px; }
+  .lead { color: var(--muted); margin: 0 0 32px; }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 20px 22px; margin: 0 0 16px; }
+  h2 { font-size: 17px; margin: 0 0 6px; }
+  ul { margin: 8px 0 0; padding-left: 20px; }
+  figure { margin: 14px 0 0; }
+  figure img { width: 100%; display: block; border: 1px solid var(--line); border-radius: 10px; }
+  figcaption { font-size: 13px; color: var(--muted); margin-top: 4px; }
+  a { color: var(--accent); }
+</style>
+</head>
+<body>
+<main>
+  <div class="eyebrow">Dailybot 更新 · 2026-10-24</div>
+  <h1>企业微信扫码更稳、换账号不串号</h1>
+  <p class="lead">设置 → 连接 → 企业微信以扫码为主；每次扫码用单独的登录目录，换了账号，旧账号的授权和待确认操作都不会带过来。</p>
+
+  <section>
+    <h2>扫码登录</h2>
+    <ul>
+      <li>“扫码登录”是主按钮；程序路径、安装说明和终端验证收进默认折叠的“高级设置与诊断”。</li>
+      <li>切换到别的连接器、关闭设置或刷新页面不会取消扫码；重新打开企业微信会接着显示同一张二维码。正在确认时也可以点“取消”。</li>
+      <li>已连接时按钮叫“更换账号”，失效时叫“重新连接”；连接行显示账号名称。</li>
+      <li>需要官方 wecom-cli 1.3.4 或更新的稳定版；找不到或版本不对会直接说明。</li>
+    </ul>
+    <figure>
+      <img src="../outputs/connector-onboarding-20261024/qr-login-waiting-1280.png" alt="设置里企业微信的扫码表单：二维码、有效期和取消按钮">
+      <figcaption>模拟程序生成的二维码，不是真实账号</figcaption>
+    </figure>
+  </section>
+
+  <section>
+    <h2>换账号与不确定的发送</h2>
+    <ul>
+      <li>扫码成功之后才切换到新登录；扫码失败或取消，原来的连接照常可用。</li>
+      <li>换成另一个账号时，助手对这个连接的授权清空，还没确认的发送卡失效。重新连接同一个账号时，授权保留。</li>
+      <li>结果不确定的发送只用当时发送的那个账号核对，不会用新账号去猜。断开连接或撤销授权后不再自动核对，卡片会写明请你到应用里自己看。</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>已知限制</h2>
+    <ul>
+      <li>企业微信（大渊）无法证明登录的是哪个账号，所以每次重新验证都按新账号处理：授权清空、相关计划暂停。升级后它也需要重新连接一次。</li>
+      <li>换账号后，旧账号的登录目录会保留到你断开连接为止，用来核对它发出的、结果不确定的消息。</li>
+      <li>换账号会暂停所有被授权使用这个连接的助手的全部计划，暂停原因写在计划上；确认后再手动恢复。</li>
+      <li>企业微信真实微盘读取仍在等机器人业务权限审批，尚未验收；以上只在模拟程序和电脑浏览器上验证过。</li>
+    </ul>
+  </section>
+</main>
+</body>
+</html>
