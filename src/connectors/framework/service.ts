@@ -428,9 +428,12 @@ export class ConnectorService {
       // Grants were checked against the old account's access; a different account starts with none.
       const principalKey = account.principalKey
         ?? (plugin.transport === 'process' ? `unverified:${randomUUID()}` : `${id}:${account.login}`);
-      // An install saved before identities existed is judged by its login, as it was then; the new key is adopted.
+      // An install saved before identities existed is judged by its login only when that login identifies the
+      // account: a service verified it (token, IMAP) or the program proved a principal. A local program's fixed
+      // login with no principal (dayuan) proves nothing, so that re-verify is a new account.
+      const loginIdentifies = plugin.transport !== 'process' || account.principalKey !== undefined;
       const changedIdentity = previous !== undefined && (previous.principalKey === undefined
-        ? previous.account.login !== account.login
+        ? !loginIdentifies || previous.account.login !== account.login
         : previous.principalKey !== principalKey);
       const install: ConnectorInstall = {
         connectorId: id,

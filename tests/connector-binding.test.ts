@@ -118,6 +118,17 @@ it('a connection saved before bindings existed still sends a confirmed write', a
   expect(requests.filter(request => request.path === '/send')).toHaveLength(1);
 });
 
+it('a token connection saved before bindings existed keeps its grants when the same account re-checks', async () => {
+  await connectors.install('app', { token: 'synthetic-A' });
+  await connectors.setGrant('bot', 'app', ['chat']);
+  const { principalKey: _principal, connectionRevision: _revision, ...legacy } = asRecord(store.get('connector-install', 'app'));
+  store.put('connector-install', 'app', legacy);
+
+  await connectors.install('app', { token: 'synthetic-A' });
+
+  expect(connectors.grant('bot', 'app')).toEqual(['chat']);
+});
+
 it('reconciliation with the account that sent reads back with that account', async () => {
   await connectors.install('app', { token: 'synthetic-A' });
   unknownAction('original');

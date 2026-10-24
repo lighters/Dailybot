@@ -173,6 +173,39 @@ it('re-verifying the same account of an install saved before identities keeps it
   expect(service.grant('bot', 'generation')).toEqual(['doc']);
   expect(store.get('bot-routine', 'routine')).toMatchObject({ paused: false, revision: 1 });
 });
+it('a pre-identity install re-verified under a different login drops grants and pauses plans', async () => {
+  await login('account-a');
+  await service.setGrant('bot', 'generation', ['doc']);
+  store.put('bot-routine', 'routine', { id: 'routine', botId: 'bot', revision: 1, paused: false });
+  const saved = store.get<Record<string, unknown>>('connector-install', 'generation') ?? {};
+  const { principalKey: _principal, ...legacy } = saved;
+  store.put('connector-install', 'generation', { ...legacy, account: { login: 'someone else' } });
+
+  await service.install('generation', {});
+
+  expect(service.grant('bot', 'generation')).toEqual([]);
+  expect(store.get('bot-routine', 'routine')).toMatchObject({ paused: true, revision: 2 });
+});
+it('a pre-identity install whose program reports no identity counts every re-verify as a new account', async () => {
+  // Like dayuan: a fixed login and no principal, so the same login proves nothing about the account.
+  const anonymous: ProcessConnectorPlugin = {
+    ...plugin,
+    manifest: { ...plugin.manifest, id: 'anonymous' },
+    verify: async () => ({ login: 'fixed-login' }),
+  };
+  await service.close();
+  service = new ConnectorService(store, credentials, [anonymous], fetch, { stateDir: join(dir, 'state') });
+  await service.install('anonymous', {});
+  await service.setGrant('bot', 'anonymous', ['doc']);
+  store.put('bot-routine', 'routine', { id: 'routine', botId: 'bot', revision: 1, paused: false });
+  const { principalKey: _principal, ...legacy } = store.get<Record<string, unknown>>('connector-install', 'anonymous') ?? {};
+  store.put('connector-install', 'anonymous', legacy);
+
+  await service.install('anonymous', {});
+
+  expect(service.grant('bot', 'anonymous')).toEqual([]);
+  expect(store.get('bot-routine', 'routine')).toMatchObject({ paused: true, revision: 2 });
+});
 it('startup removes login directories that neither the install nor a saved login refers to', async () => {
   await login('account-a');
   await login('account-b');
