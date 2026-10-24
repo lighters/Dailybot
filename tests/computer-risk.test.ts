@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { flagCommand, type RiskPaths } from '../src/computer/risk.js';
+import { flagCommand, touchesProtectedPath, type RiskPaths } from '../src/computer/risk.js';
 
 const paths: RiskPaths = {
   home: '/Users/me',
@@ -105,4 +105,39 @@ test.each([
   'grep -r "sudo" ~/notes',
 ])('does not flag %s', command => {
   expect(flagCommand(command, paths)).toBeUndefined();
+});
+
+test.each([
+  `ls "${paths.dataDir}"`,
+  `cat '${paths.dataDir}/product.sqlite'`,
+  'ls ~/.dailybot',
+  'cat $HOME/.dailybot/skills/x.md',
+  'ls "${HOME}/.dailybot"',
+  'ls ~/Library/Application\\ Support/Dailybot',
+  'ls "~/Library/Application Support/Dailybot/personal"',
+  'find Library/Application\\ Support/Dailybot -name "*.md"',
+  'ls Documents/../.dailybot',
+  'echo x > ~/.dailybot/skills/x.md',
+  'which node && ls ~/.dailybot',
+  'echo $(ls ~/.dailybot)',
+])('%s touches a protected path', command => {
+  expect(touchesProtectedPath(command, paths)).toBe(true);
+});
+
+test('relative protected paths resolve against the working directory', () => {
+  expect(touchesProtectedPath('ls Dailybot', paths, '/Users/me/Library/Application Support')).toBe(true);
+  expect(touchesProtectedPath('ls ../.dailybot', paths, '/Users/me/Projects')).toBe(true);
+  expect(touchesProtectedPath('ls Dailybot', paths, '/Users/me/Projects')).toBe(false);
+});
+
+test.each([
+  'ls ~/Library/Application\\ Support',
+  'ls ~/Library/Application\\ Support/Dailybot\\ Updates',
+  'ls ~/.dailybot-notes',
+  'cat ~/Projects/dailybot/README.md',
+  'echo Dailybot skills',
+  'ls skills',
+  'ls ~/Library',
+])('%s does not touch a protected path', command => {
+  expect(touchesProtectedPath(command, paths)).toBe(false);
 });

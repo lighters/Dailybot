@@ -82,3 +82,12 @@
 - 确认卡：`web/src/CommandCard.tsx` 直接显示后端写入的 `flagged` 原因，新类别无需改前端。
 - 测试（先写失败再修）：`tests/computer-risk.test.ts` 新增 20 条应标记用例（含 `which wecom || npm install -g @wecom/cli` 这类复合命令与绝对路径的 `brew`）和 10 条不应标记用例；原先“不标记”列表里的 `npm install -g wecom-cli`、`brew install node` 改为应标记。
 - 未覆盖：`npx`、`uv`、`pipx`、`conda`、`port` 等其他安装器仍不在清单；`sudo` 前缀的安装继续按“需要管理员权限”标记。
+
+## 2026-10-24 修复：访问 Dailybot 数据目录的命令直接拒绝（D3 的本机命令部分）
+
+[真实验收](real-acceptance-20261024.md) 发现没有启用技能的助手用 `run_command` 在磁盘上找技能目录，包括 Dailybot 的数据目录；此前这类命令只按“会读取或修改凭据”要求确认，“始终允许”模式下用户看不到卡就会执行。系统指令部分（无技能时直接说明）在另一个会话处理。
+
+- 修复：`src/computer/risk.ts` 新增 `touchesProtectedPath`，沿用同一命令扫描器，把每个词（含重定向目标）按工作目录 `locate` 规范化后与受保护根做前缀匹配；根为本宿主的数据目录（`openApplication` 传入的 `dataDir`，已 `realpath`）以及 `DAILYBOT_HOME_PATHS`（`~/.dailybot`、`~/Library/Application Support/Dailybot`）。不靠关键词“skills”或“Dailybot”：`echo Dailybot skills`、`ls skills`、`~/.dailybot-notes`、`~/Projects/dailybot` 都不命中。
+- `ComputerCapability.admit` 在命令次数检查之后、风险标记之前判断：命中即写一行 `denied`（`decidedBy: 'auto'`，无 `flagged`、无输出），同一事务里插入的 `capability_calls` 行随即结算为 `failed`，工具收到状态 `denied` 和可读中文原因；always / ask 两种模式行为相同。用户点“拒绝”仍是 `decidedBy: 'user'`，原因文字不变。不涉及模型请求预算。
+- 测试（先写失败再修）：`tests/computer-risk.test.ts` 新增 12 条命中用例（引号、转义空格、`$HOME` / `${HOME}`、`..`、重定向、`&&` 后段、`$(…)` 内）、3 条相对工作目录用例、7 条不命中用例；`tests/computer-capability.test.ts` 新增 always / ask 两种模式的拒绝与审计断言、6 条真实临时目录命令不执行、拒绝占一次命令额度且下一条命令照常运行。
+- 已知绕开方式（未处理，记入审阅）：`cd Library/Application\ Support && ls Dailybot` 这类先切目录再用相对路径的写法，扫描器不跟踪 `cd`；`--flag=~/.dailybot` 形式的路径嵌在选项里不单独成词；用户自己建到数据目录的符号链接不解析（宿主的 `dataDir` 与工作目录已 `realpath`，数据目录本身是链接时不受影响）；通过 `find ~ -name product.sqlite` 之类的遍历间接触达。这些命令仍全部进入审计表；其中选项里嵌着数据目录绝对路径的写法还会被既有“会读取或修改凭据”规则要求确认，`cd` 后相对路径与遍历两种则两条规则都不命中。

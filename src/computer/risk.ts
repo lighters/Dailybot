@@ -54,6 +54,8 @@ const HOME_SECRET_PATHS = [
   'Library/Application Support/Microsoft Edge',
   'Library/Application Support/BraveSoftware',
 ];
+/** Where a default install keeps Dailybot's data, relative to the home directory; this host's own data dir is added. */
+const DAILYBOT_HOME_PATHS = ['.dailybot', 'Library/Application Support/Dailybot'];
 const UPLOAD_FLAG = /^(-d|--data|-F|--form|-T|--upload-file|--post-data|--post-file)/u;
 const UPLOAD_METHOD = /^(-X|--request)=?(POST|PUT)?$/u;
 const REMOTE_TARGET = /^[^\s/:]+:/u;
@@ -261,10 +263,26 @@ function scan(text: string, home: string): Segment[] {
   return segments;
 }
 
+function expandHome(command: string, home: string): string {
+  return command.replace(/\$\{HOME\}|\$HOME\b/gu, home);
+}
+
 /** The reason a command must be confirmed even in "always allow" mode, or undefined. */
 export function flagCommand(command: string, paths: RiskPaths, cwd = paths.home): string | undefined {
-  const text = command.replace(/\$\{HOME\}|\$HOME\b/gu, paths.home);
+  const text = expandHome(command, paths.home);
   const segments = scan(text, paths.home);
   const context: RuleContext = { paths, text, cwd };
   return RULES.find(rule => segments.some(segment => rule.matches(segment, context)))?.reason;
+}
+
+/**
+ * Whether a word of the command names Dailybot's own data directory, as this host keeps it or as a default install
+ * would. A refusal rather than a confirmation: skills, library and credentials are managed in the settings, never by
+ * a command the model runs. Only whole words are resolved, so a path inside `--flag=…` or after a `cd` is not seen.
+ */
+export function touchesProtectedPath(command: string, paths: RiskPaths, cwd = paths.home): boolean {
+  const roots = [paths.dataDir, ...DAILYBOT_HOME_PATHS.map(path => `${paths.home}/${path}`)];
+  return scan(expandHome(command, paths.home), paths.home).some(segment =>
+    [...segment.words, ...segment.redirects].some(word => roots.some(root => inside(locate(word, cwd), root)))
+  );
 }
