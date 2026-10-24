@@ -34,3 +34,7 @@
 截图（合成内容）：[技能草稿卡](../../outputs/skill-draft-pending-desktop-20261021.png)、[SKILL.md 导入后的表单](../../outputs/skill-import-desktop-20261021.png)、[计划表单选技能](../../outputs/skills-plan-form-desktop-20261021.png)、[设置 → 技能](../../outputs/skills-settings-desktop-20261021.png)、[助手详情的开关](../../outputs/skills-bot-desktop-20261021.png)、[手机](../../outputs/skills-settings-phone-20261021.png)。
 
 未做：历史版本恢复、按作用范围限制；真实模型是否在合适时读取技能未验证。
+
+## 真实模型验收（2026-10-24，MiniMax）
+
+已启用技能的助手：“读取技能”步骤、三段结构、每条带资料来源与版本，通过（2 次请求）。未启用技能的助手被要求“按技能”时，用 `run_command` 在磁盘上找技能目录（含 Dailybot 数据目录），未说明没有技能，手动停止（缺陷 D3，3 次请求）。详见[真实验收记录](real-acceptance-20261024.md)。

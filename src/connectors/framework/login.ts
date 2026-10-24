@@ -54,13 +54,25 @@ function completePng(bytes: Buffer): boolean {
 }
 
 /**
+ * Nothing to read this time: the program has not written the QR yet (or its directory is gone), or the path was
+ * pointed at a symlink between lstat and open. Any other error is a fault of the file itself and ends the login.
+ */
+function unlessAbsent(error: unknown): undefined {
+  const code = (error as NodeJS.ErrnoException).code;
+  if (code === 'ENOENT' || code === 'ENOTDIR' || code === 'ELOOP') return undefined;
+  throw error;
+}
+
+/**
  * The QR the program wrote, or undefined. Only a regular file (never a symlink, so the path cannot be pointed at
- * another file), within the size cap and a complete PNG is read; it is served as an image, nothing else.
+ * another file), within the size cap and a complete PNG is read; it is served as an image, nothing else. The open
+ * never follows a symlink or blocks (a FIFO put in the file's place would otherwise hold the read for ever), and the
+ * opened handle is checked again, since what lstat saw may have been replaced.
  */
 async function readQr(file: string, seen: number | undefined): Promise<{ bytes: Buffer; mtime: number } | undefined> {
-  const info = await lstat(file).catch(() => undefined);
+  const info = await lstat(file).catch(unlessAbsent);
   if (!info?.isFile() || info.size > LOGIN_QR_BYTES || info.mtimeMs === seen) return undefined;
-  const handle = await open(file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK).catch(() => undefined);
+  const handle = await open(file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK).catch(unlessAbsent);
   if (!handle) return undefined;
   try {
     const opened = await handle.stat();
@@ -83,6 +95,8 @@ export class LoginSession {
   private qrVersion = 0;
   private reason: 'cancel' | 'timeout' | 'qr' | undefined;
   private polling = false;
+  /** Set as soon as the session starts ending; a poll that finishes during the cleanup must not bring a QR back. */
+  private ending = false;
   private readonly controller = new AbortController();
   private expiresAt: number | undefined;
   private timer: NodeJS.Timeout | undefined;
@@ -139,19 +153,28 @@ export class LoginSession {
     this.controller.abort();
   }
 
+  /** The session is still looking for the QR: the program runs, nothing has been scanned and no end has begun. */
+  private watching(): boolean {
+    return !this.ending && (this.state === 'starting' || this.state === 'waiting_for_scan');
+  }
+
+  /**
+   * The only place a QR file fault is caught: it ends the login with its own readable failure instead of leaving the
+   * interval's promise unhandled (which would end the host). Once an end has begun, the fault adds nothing.
+   */
   private async poll(): Promise<void> {
-    if (this.polling || (this.state !== 'starting' && this.state !== 'waiting_for_scan')) return;
+    if (this.polling || !this.watching()) return;
     this.polling = true;
     try {
       const found = await readQr(this.run.qrFile, this.qrMtime);
-      if (found && (this.state === 'starting' || this.state === 'waiting_for_scan')) {
+      if (found && this.watching()) {
         this.qr = found.bytes;
         this.qrMtime = found.mtime;
         this.qrVersion += 1;
         this.state = 'waiting_for_scan';
       }
     } catch {
-      if (!this.reason && (this.state === 'starting' || this.state === 'waiting_for_scan')) {
+      if (!this.reason && this.watching()) {
         this.reason = 'qr';
         this.controller.abort();
       }
@@ -190,6 +213,7 @@ export class LoginSession {
   }
 
   private async end(state: LoginState): Promise<void> {
+    this.ending = true;
     this.stopWatching();
     // A stale QR must not be shown again, nor scanned later from the state directory.
     await rm(this.run.qrFile, { force: true }).catch(() => undefined);

@@ -37,7 +37,9 @@ afterEach(async () => {
   await rm(dir, { recursive: true, force: true });
 });
 
-function runFault(mode: 'stat' | 'read' | 'close' | 'fifo'): Promise<{ code: number | null; result?: FaultResult; stderr: string }> {
+type FaultMode = 'lstat' | 'open' | 'stat' | 'read' | 'close' | 'fifo' | 'late';
+
+function runFault(mode: FaultMode): Promise<{ code: number | null; result?: FaultResult; stderr: string }> {
   const worker = fork(WORKER, [dir, mode], { execArgv: ['--import', 'tsx'], stdio: ['ignore', 'ignore', 'pipe', 'ipc'] });
   child = worker;
   return new Promise((resolve, reject) => {
@@ -61,14 +63,25 @@ function runFault(mode: 'stat' | 'read' | 'close' | 'fifo'): Promise<{ code: num
 }
 
 describe('QR polling file failures', () => {
-  it.each(['stat', 'read', 'close'] as const)('a QR %s error fails only the login, cleans up and leaves its host alive', async mode => {
-    const outcome = await runFault(mode);
-    expect(outcome.stderr).not.toContain('SYNTHETIC_QR_IO_FAULT');
+  it.each(['lstat', 'open', 'stat', 'read', 'close'] as const)(
+    'a QR %s error fails only the login, cleans up and leaves its host alive',
+    async mode => {
+      const outcome = await runFault(mode);
+      expect(outcome.stderr).not.toContain('SYNTHETIC_QR_IO_FAULT');
+      expect(outcome.code).toBe(0);
+      expect(outcome.result).toMatchObject({
+        state: 'failed', qr: false, injected: true, discarded: true, completed: false, childAlive: false, qrExists: false,
+      });
+      expect(outcome.result?.message).toContain('无法读取登录二维码');
+    }
+  );
+
+  it('a QR read that finishes after the login was cancelled does not bring the stale QR back', async () => {
+    const outcome = await runFault('late');
     expect(outcome.code).toBe(0);
     expect(outcome.result).toMatchObject({
-      state: 'failed', qr: false, injected: true, discarded: true, completed: false, childAlive: false, qrExists: false,
+      state: 'cancelled', qr: false, injected: true, discarded: true, completed: false, childAlive: false, qrExists: false,
     });
-    expect(outcome.result?.message).toMatch(/重新/);
   });
 
   it('a FIFO replacing the QR between lstat and open cannot block cancellation or survive cleanup', async () => {
