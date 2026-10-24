@@ -17,7 +17,7 @@ const render = (bot: BotDefinition) => renderToStaticMarkup(createElement(BotDet
 
 describe('interface language', () => {
   it('names the panel sections and the assistant page in Chinese', () => {
-    expect(PANEL_SECTIONS.map(section => section.title)).toEqual(['助手详情', '群聊详情', '成果']);
+    expect(PANEL_SECTIONS.map(section => section.title)).toEqual(['助手详情', '群聊详情', '成果', '待处理']);
     const html = render(main);
     for (const label of ['主助手', '计划', '资料', '能力', '电脑', '最近运行']) expect(html).toContain(label);
     for (const label of ENGLISH_LABELS) expect(html).not.toContain(label);

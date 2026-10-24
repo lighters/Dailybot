@@ -824,3 +824,11 @@ outputs/pending-directions-20261024/*
 !outputs/pending-directions-20261024/pending-c-phone.png
 !outputs/pending-directions-20261024/pending-d-desktop.png
 !outputs/pending-directions-20261024/pending-d-phone.png
+
+!outputs/pending-20261024/
+outputs/pending-20261024/*
+!outputs/pending-20261024/pending-panel-1280.png
+!outputs/pending-20261024/pending-panel-1920.png
+!outputs/pending-20261024/pending-panel-375.png
+!outputs/pending-20261024/pending-opened-1280.png
+!outputs/pending-20261024/pending-e2e.json

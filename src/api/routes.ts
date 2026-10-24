@@ -8,6 +8,7 @@ import { basename, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Application } from '../app/bootstrap.js';
 import { registerGroupRoutes } from './group-routes.js';
+import { pendingItems } from '../tasks/pending.js';
 import {
   AppError, MESSAGE_MAX, PLAN_NAME_MAX, PLAN_PROMPT_MAX, type CreateBotInput, type BotDefinition, type TaskRecord,
 } from '../contracts/domain.js';
@@ -252,6 +253,7 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
   });
   server.post('/api/notifications/test', async () => app.notifications.createTest());
   server.get('/api/inbox', async () => ({ items: app.notifications.inbox(), upcoming: app.workspace.upcomingPlans() }));
+  server.get('/api/pending', async () => ({ items: pendingItems(app.store, app.questions, app.computer.commands) }));
   server.post<{ Params: { id: string } }>('/api/bots/:id/notifications/seen', async request => {
     app.bots.get(request.params.id);
     app.notifications.markSeen(request.params.id);

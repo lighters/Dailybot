@@ -41,13 +41,14 @@
 
 ## 入口清单
 
-右栏只有一块面板；能打开它的控件和面板的三种内容一一对应（代码：`web/src/panel.ts` 的 `PANEL_SECTIONS`；`tests/navigation.test.ts` 核对本表，`scripts/e2e/e2e-ia.mjs` 在真实页面核对）。助手对话的顶栏只有 `.bot-heading`，群对话的顶栏只有 `.group-heading`，两者不同时出现。聊天顶栏不放任何工具按钮——参考 Grok Bot：“As agents take on more responsibility, the interface should ask less of the person.”
+右栏只有一块面板；能打开它的控件和面板的四种内容一一对应（代码：`web/src/panel.ts` 的 `PANEL_SECTIONS`；`tests/navigation.test.ts` 核对本表，`scripts/e2e/e2e-ia.mjs` 在真实页面核对）。助手对话的顶栏只有 `.bot-heading`，群对话的顶栏只有 `.group-heading`，两者不同时出现。聊天顶栏不放任何工具按钮——参考 Grok Bot：“As agents take on more responsibility, the interface should ask less of the person.”
 
 | 面板 | 入口 | 内容 |
 |---|---|---|
 | 助手详情 | 顶栏的助手名称（`.bot-heading`）：这个助手的身份就是它的名片，像点联系人名字 | 一页，自上而下：身份（头像、名字、角色、职责；右上“编辑助手”）→ 计划（每个计划一行：开关、删除；+ 添加；编辑在子页）→ 资料（最近 3 条，“全部”进子页）→ 能力（读网页开关；可用能力、技能、连接、记忆、电脑各一行进子页）→ 最近运行（最近 3 条，“全部”进工作记录子页）。子页顶部是“返回详情”。 |
 | 群聊详情 | 群对话顶栏的群名（`.group-heading`）：群的身份就是它的名片（2026-10-22 群聊方向 A，[方向稿](docs/design/directions/group-chat-a.html)，2026-10-23 已授权合入 main） | 一页，自上而下：身份（2×2 成员头像、群名、“群聊 · {主助手} 主持”；右上“编辑群聊”）→ 成员（每行头像、名字、职责、“移出”；最后一行“添加助手”进子页）→ 谁在什么时候说话（两行说明）→ 最近运行（最近 3 条，“全部”进工作记录子页）→ 归档群聊。子页顶部是“返回详情”。 |
 | 成果 | 左栏底部的“成果”（`.rail-results`），与新建、展开、账户并列；有未看的计划结果时带圆点 | 上半“计划结果”：先用纯文字列出“接下来”最多 3 个跨助手的计划运行（已到时间的写“已到时间，等待运行”），再列已运行的结果（未读在前），下半“已保存”的成果：搜索、按助手与时间筛选、预览与版本、继续修改。 |
+| 待处理 | 左栏的“待处理”（`.rail-pending`），在“新建”与“成果”之间；有等你决定的卡片时带件数（2026-10-24，R4-07 方向 B，[方向稿](https://github.com/lighters/Dailybot/blob/docs/pending-directions/docs/design/directions/pending.html)（在 #44 的分支），**待用户确认**，只在分支 `feat/pending-summary`） | 一页：一行说明“等你决定的卡片。点一项回到它所在的聊天，在原卡片上确认、修改或拒绝。”，下面按所在的助手或群聊分组列出确认卡（交办、计划、发送前确认、资料草稿、技能草稿、创建助手、记忆）、提问卡和本机命令确认，每行写摘要、种类与时间；点一行关面板并打开那个聊天、滚到那张卡（群里的打开那个群）。面板里没有确认按钮，避免两处都能决定同一张卡。没有时写“现在没有等你决定的事。” |
 
 面板以外的去处同样一个入口：
 
