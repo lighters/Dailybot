@@ -902,3 +902,17 @@ outputs/group-drafts-20261024/*
 !outputs/group-drafts-20261024/group-rework-saved-1280.png
 !outputs/group-drafts-20261024/ia-e2e.json
 !outputs/group-drafts-20261024/sweep-e2e.json
+!outputs/phone-first-tap-20261024/
+outputs/phone-first-tap-20261024/*
+!outputs/phone-first-tap-20261024/phone-first-tap-before-20261024.png
+!outputs/phone-first-tap-20261024/phone-first-tap-after-20261024.png
+!outputs/phone-first-tap-20261024/phone-first-tap-toolbar-20261024.png
+!outputs/phone-first-tap-20261024/phone-first-tap-e2e-20261024.json
+!outputs/phone-first-tap-20261024/before-fix-after-tap-375.png
+!outputs/phone-first-tap-20261024/ia-e2e.json
+!outputs/phone-first-tap-20261024/sweep-20261021.json
+!outputs/phone-first-tap-20261024/chat-1280.png
+!outputs/phone-first-tap-20261024/chat-1920.png
+!outputs/phone-first-tap-20261024/chat-375.png
+!outputs/phone-first-tap-20261024/group-rework-e2e.json
+!outputs/phone-first-tap-20261024/group-rework-chip-375.png

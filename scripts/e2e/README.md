@@ -48,6 +48,7 @@ kill %1
 | `e2e-permissions.mjs` | R2-16 设置 → 权限：每个助手一组、合成授权都列出（飞书一项写保存的名称“群 · 项目周会群”而不是 id，GitHub 一项是没有名称的旧记录、写 id）、没有授权的助手写明、无横向滚动；1280 / 1920 / 375 浅色与 1280 深色；撤销一个仓库后接口与助手详情 → 连接一致（种子：`seed-permissions.mts`，写入后再启动宿主；参数：种子 JSON、输出目录；会改数据；失败退出码 1） | `permissions-*` 截图与 `permissions-e2e.json` |
 | `e2e-sweep.mjs` | 全部主要界面在桌面与 375px 下的截图，检查横向滚动、小于 11px 的文字、露出的原生文件框和控制台错误；群聊：@ 列表、@ 两位、停止正在输入的第一位、群聊详情、新建菜单与“新建群聊”对话框（宿主用 `slow-host.mts <目录> 1500 3`，回复慢到能停下第一位；`DAILYBOT_E2E_BASE` 可改宿主） | `sweep-*` 截图与 `sweep-20261021.json` |
 | `e2e-message-actions.mjs` | R1-11 消息动作：桌面悬停、1920 宽度、手机点按后的工具条位置，表情回应、引用回复（输入框条、发出的气泡、任务冻结的引用、模拟回复复述）、更多菜单（复制、撤回只在自己的消息上）、键盘（聚焦显示、Enter 开菜单、Escape 还焦点）、表情菜单的方向键与 Escape、最后撤回一条自己的消息后焦点落在输入框（会改数据，放在同一宿主的最后，e2e-avatar-menu 另起宿主）；任一规则不满足退出码 1 | `message-actions-*` 截图与 `message-actions-e2e-20261021.json` |
+| `e2e-phone-first-tap.mjs` | 手机（375，触屏）上回复下方的“保存为成果”第一次点按就生效：点它时工具条不展开、不占位，一次点按后回复已保存；点气泡本身仍显示工具条；无横向滚动（参数：种子 JSON、输出目录；会改数据；失败退出码 1） | `phone-first-tap-*` 截图与 `phone-first-tap-e2e-20261024.json` |
 | `e2e-multi-delegation.mjs` | G10 B1：一句话交给两个助手，聊天里每个助手一张卡、按顺序执行；1280 / 1920 / 375（参数：种子 JSON、输出目录；`DAILYBOT_E2E_BASE` 可改宿主） | `multi-delegation-*` 截图与 JSON |
 | `e2e-delegation-queue.mjs` | G10 B1：点名三个助手、第一个完成后请求结束，卡片下写“没有开始：小会、小核”（种子：`seed-delegation-queue.mts`，写入后再启动宿主） | `delegation-queue-*` 截图与 JSON |
 | `e2e-routine-failures.mjs` | R2-06：连续 3 次没有完成的计划自动暂停，助手详情的计划行写明原因（种子：`seed-routine-failures.mts`，写入后再启动宿主） | `routine-failures-*` 截图与 JSON |

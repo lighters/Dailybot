@@ -1460,12 +1460,16 @@ button.message-quote:hover{background:#ffffff33}
   }
   .message.user .message-actions{justify-self:end}
   /* Below the bubble a reserved row would leave a gap under every message; here it takes room only once tapped. It
-     collapses rather than leaving the layout, so a button in it that opened a dialog can still take focus back. */
+     collapses rather than leaving the layout, so a button in it that opened a dialog can still take focus back.
+     Only the message itself (a tap on the bubble) or a toolbar button opens it: a control under the reply taking
+     focus must not, or the row opening above it would push it away before the tap's release. */
   .message-actions{max-height:0;overflow:hidden}
   .message:hover .message-actions{opacity:0;pointer-events:none}
-  .message:focus-within .message-actions{max-height:none;overflow:visible;opacity:1;pointer-events:auto}
+  .message:focus .message-actions,.message .message-actions:focus-within{
+    max-height:none;overflow:visible;opacity:1;pointer-events:auto;
+  }
   .message.with-result .message-actions{margin-top:0}
-  .message.with-result:focus-within .message-actions{margin-top:6px}
+  .message.with-result:focus .message-actions,.message.with-result .message-actions:focus-within{margin-top:6px}
 }
 .message-recalled{margin:6px 0 18px;text-align:center;font-size:12px;color:var(--text-3)}
 .reply-to-recalled{margin:0 0 6px 5px;font-size:12px;color:var(--text-3)}

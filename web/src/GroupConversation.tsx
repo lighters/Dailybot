@@ -191,14 +191,11 @@ type ResultSaveProps = { saved: boolean; busy: boolean; onSave: (saved: boolean)
 
 /** 保存为成果 under a reply, the same control as under a chat reply; a saved one can be taken out again. */
 function ResultSave({ saved, busy, onSave, onRevise }: ResultSaveProps) {
-  // On a phone, focus inside a message opens its toolbar row above this one (styles.css); a press that moved focus
-  // would push the button away before the release, and the tap would be lost. Keyboard focus still opens it.
-  const keepFocus = (event: { preventDefault: () => void }) => event.preventDefault();
   return (
     <div className="result-save-action">
       {saved && <span>已保存为成果</span>}
-      {saved && onRevise && <button type="button" disabled={busy} onMouseDown={keepFocus} onClick={onRevise}>继续修改</button>}
-      <button type="button" disabled={busy} onMouseDown={keepFocus} onClick={() => onSave(!saved)}>
+      {saved && onRevise && <button type="button" disabled={busy} onClick={onRevise}>继续修改</button>}
+      <button type="button" disabled={busy} onClick={() => onSave(!saved)}>
         {busy ? '正在保存…' : saved ? '不算成果' : '保存为成果'}
       </button>
     </div>

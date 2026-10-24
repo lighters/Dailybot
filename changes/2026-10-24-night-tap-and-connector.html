@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>手机上一次点按就生效、换账号时断电也不串号 · 2026-10-24 夜</title>
+<style>
+  :root { --bg: #fbfaf7; --card: #fff; --text: #292b2e; --muted: #73767a; --line: #e7e5e0; --accent: #168a83; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #18191a; --card: #222425; --text: #ecebe8; --muted: #a2a5a8; --line: #34373a; --accent: #4fb8ae; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.75 -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 48px 16px 64px; }
+  .eyebrow { color: var(--accent); font-size: 13px; letter-spacing: .04em; }
+  h1 { font-size: 28px; line-height: 1.3; margin: 6px 0 8px; }
+  .lead { color: var(--muted); margin: 0 0 32px; }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 20px 22px; margin: 0 0 16px; }
+  h2 { font-size: 17px; margin: 0 0 6px; }
+  ul { margin: 8px 0 0; padding-left: 20px; }
+  figure { margin: 14px 0 0; }
+  figure img { width: 100%; display: block; border: 1px solid var(--line); border-radius: 10px; }
+  figcaption { font-size: 13px; color: var(--muted); margin-top: 4px; }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  @media (max-width: 600px) { .pair { grid-template-columns: 1fr; } }
+  .meta { font-size: 13px; color: var(--muted); }
+  a { color: var(--accent); }
+</style>
+</head>
+<body>
+<main>
+  <div class="eyebrow">Dailybot 更新 · 2026-10-24 夜</div>
+  <h1>手机上一次点按就生效、换账号时断电也不串号</h1>
+  <p class="lead">手机上回复下面的按钮不再需要点两次；连接工作应用时换账号或断开，中途宿主被杀也不会留下半套状态。</p>
+
+  <section>
+    <h2>手机上回复下面的按钮</h2>
+    <ul>
+      <li>以前在手机上点回复下面的“保存为成果”、提议卡或提问卡，第一下常常没反应：手指按下时这条消息的工具条先弹出来，把按钮往下推了一行，第二下才点中。现在工具条只在你点气泡本身时出现，按钮第一下就生效。</li>
+      <li>电脑上没有变化。</li>
+    </ul>
+    <figure class="pair">
+      <div><img src="../outputs/phone-first-tap-20261024/before-fix-after-tap-375.png" alt="之前：点一次后工具条展开，按钮被推下，没有保存"><figcaption>之前：点了一次，工具条弹出来，按钮被推下去，什么也没保存</figcaption></div>
+      <div><img src="../outputs/phone-first-tap-20261024/phone-first-tap-after-20261024.png" alt="之后：点一次回复直接变成成果卡"><figcaption>之后：点一次，回复直接变成成果卡</figcaption></div>
+    </figure>
+  </section>
+
+  <section>
+    <h2>连接工作应用更可靠</h2>
+    <ul>
+      <li>在设置里给 GitHub、Gitee、飞书这类连接换账号或断开时，Dailybot 要先改密钥文件、再改记录。以前如果恰好在这两步之间断电或被强制退出，重启后会是“新密钥配旧账号的记录”，旧账号的授权也还留着。现在这种情况重启后会自动补完：换账号的就是新账号的完整状态（旧授权清掉、依赖它的计划暂停等你确认），断开的就彻底断开。</li>
+      <li>你不需要做什么；已经连好的应用不受影响。</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>说明</h2>
+    <ul>
+      <li>手机上的改动只在电脑浏览器的 375 宽度触屏模拟下验证过，没有在实体手机上试。</li>
+      <li>连接的改动用合成的应用服务和真实的进程强杀演练验证，没有用真实账号换号。</li>
+    </ul>
+  </section>
+</main>
+</body>
+</html>
