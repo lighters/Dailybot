@@ -21,7 +21,7 @@ export function createMemoryTool(options: { proposals: ProposalService }): ToolR
       }),
       instruction: Type.String({
         ...INSTRUCTION_LIMITS,
-        description: '逐字摘自本轮用户消息中说出这条事实的原文',
+        description: '逐字摘自本轮用户消息；如果本轮是提问卡的回答，直接填用户的答案原文。',
       }),
     }),
     execute: async (args, api, ctx) => {

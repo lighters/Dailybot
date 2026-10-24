@@ -136,6 +136,39 @@ test('weather city answer proposes memory and the next task uses it', async () =
   expect(seen[0].prompt).toContain(USE_MEMORY);
 });
 
+test('a city answered in a question card proposes memory with the answer as the instruction', async () => {
+  const handle = fake();
+  const results: string[] = [];
+  const record: FauxResponseFactory = async context => {
+    results.push(lastToolResultText(context));
+    return fauxAssistantMessage(fauxText('上海明天小雨。点确认后我会记住你常在上海。'));
+  };
+  handle.appendResponses([
+    call('ask_user', { title: '查明天天气需要知道城市', questions: [{ id: 'city', prompt: '你想查哪个城市的天气？', kind: 'text' }] }, 'a1'),
+    fauxAssistantMessage(fauxText('请在卡片里告诉我城市。')),
+    call('weather_forecast', { location: '上海', days: 2 }, 'w1'),
+    call('propose_memory', { content: CITY, instruction: '上海' }, 'p1'),
+    record,
+  ]);
+  const application = await open(handle);
+  const daily = mainBot(application).botId;
+
+  const asked = await send(application, daily, '明天天气怎么样');
+  const [card] = application.questions.listForBot(daily);
+  expect(card).toMatchObject({ taskId: asked.taskId, status: 'pending' });
+  const { task } = application.questions.answer(card.questionId, {
+    answers: { city: '上海' },
+    expectedRevision: 1,
+    requestId: 'pmt-answer',
+  });
+  await application.waitForTask(task.taskId, WAIT_MS);
+
+  expect(results[0]).toContain('proposalId');
+  expect(application.proposals.listForTask(task.taskId)).toEqual([
+    expect.objectContaining({ tool: 'remember', status: 'pending', args: { content: CITY } }),
+  ]);
+});
+
 test('keyword memory plus tool call yields one card', async () => {
   const handle = fake();
   const results: string[] = [];

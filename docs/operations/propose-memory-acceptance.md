@@ -38,3 +38,12 @@
 - 天气说明中的示例“我常在上海”本身是推断，与“不提议推断”矛盾；改为“查天气默认用上海”。
 
 暂缓：离线模拟任务不开放该工具，目前只由指令构造和过滤代码保证，测试较弱；单字地名会被拒绝；记忆已满或重复时的拒绝会被转告用户。
+
+## 2026-10-24 修复：提问卡回答轮次的指令守卫（D2）
+
+[真实验收](real-acceptance-20261024.md) 发现：用户在提问卡里回答“上海”后，该轮任务的 `prompt` 是原请求（“明天天气怎么样”），答案只在 `userAnswers` 里；模型按提示把问答写进 `instruction`，`instructionBound(task.prompt, instruction)` 判不匹配，返回“动作指令必须摘自本轮用户消息”，记忆卡从未出现。
+
+- 修复：`proposeMemory` 在普通轮次规则不变的前提下，额外接受与任一 `userAnswers.items[].answer` 相等（去首尾空白、引号与大小写归一）的 `instruction`；答案的一部分、问题文字或拼接文字仍拒绝。`repeatsQuote(content, instruction)` 对答案值照常成立（内容包含答案原文）。
+- 工具描述改为“逐字摘自本轮用户消息；如果本轮是提问卡的回答，直接填用户的答案原文。”；schema 上限仍引用 `INSTRUCTION_LIMITS` / `MEMORY_MAX_CHARACTERS`。
+- 测试（先写失败再修）：`tests/propose-memory.test.ts` 新增“回答轮次接受答案原值（含首尾空白）”“回答轮次仍拒绝问题文字、答案片段与拼接文字”；`tests/propose-memory-tool.test.ts` 新增 Faux 流程：`ask_user` → 在卡片里回答“上海” → `propose_memory({ instruction: '上海' })` 生成待确认卡。原有 propose-memory 测试全部保留通过。
+- 未覆盖：真实模型是否会按新描述填答案原文，待下一次真实验收；模型若仍把问句写进 `instruction`，会被拒绝并收到可读原因。
