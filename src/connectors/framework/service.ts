@@ -695,8 +695,7 @@ export class ConnectorService {
       throw new ConnectorError('needs_reauth', '原连接已变更，结果需要人工核对');
     }
     const key = `${id}:${binding.credentialGeneration}:${binding.connectionRevision}`;
-    const generation = this.store.get<ConnectorInstall>('connector-generation', key)
-      ?? this.store.get<ConnectorInstall>('connector-generation', `${id}:${binding.credentialGeneration}`);
+    const generation = this.store.get<ConnectorInstall>('connector-generation', key);
     if (!generation || generation.principalKey !== binding.principalKey
       || generation.connectionRevision !== binding.connectionRevision) {
       throw new ConnectorError('needs_reauth', '原连接凭据不可用，结果需要人工核对');
