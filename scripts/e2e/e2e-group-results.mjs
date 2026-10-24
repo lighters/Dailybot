@@ -47,7 +47,7 @@ const overflow = page => page.evaluate(() => document.documentElement.scrollWidt
 
 const d = await open(1280, 800);
 const member = d.locator('.group-message', { hasText: '会议助手' }).last();
-const save = member.locator('.result-save-action button');
+const save = member.locator('.result-save-action button', { hasText: '保存为成果' });
 results.saveLabel = await save.textContent();
 await d.screenshot({ path: `${out}/group-results-before-1280.png` });
 await save.click();
@@ -79,7 +79,8 @@ for (const [width, height] of [[1920, 1080], [375, 812]]) {
 }
 
 // 不算成果 takes it out again; the reply stays in the group.
-await d.locator('.group-message', { hasText: '会议助手' }).last().locator('.result-save-action button').click();
+// Since 继续修改 (#41) a saved member reply has two buttons; this one is 不算成果.
+await d.locator('.group-message', { hasText: '会议助手' }).last().locator('.result-save-action button', { hasText: '不算成果' }).click();
 await d.locator('.group-message', { hasText: '会议助手' }).last().locator('.result-save-action button', { hasText: '保存为成果' }).waitFor();
 results.savedAfterRemove = (await get('/api/deliverables?selection=saved')).deliverables.length;
 expect(results.savedAfterRemove === 0, '不算成果后不再列在已保存');
