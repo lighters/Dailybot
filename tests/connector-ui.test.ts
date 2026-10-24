@@ -128,12 +128,11 @@ describe('connector settings', () => {
   it('while the login is being checked explicit cancellation remains available', () => {
     const verifying: LoginView = { state: 'verifying', qr: false, qrVersion: 1 };
     const html = renderToStaticMarkup(createElement(ConnectorSettingsView, {
-      connectors: [wecom], editing: 'wecom', busy: false, error: '', notice: '已取消企业微信的扫码登录',
+      connectors: [wecom], editing: 'wecom', busy: false, error: '',
       onEdit: noop, onInstall: noop, onUninstall: noop, login: verifying, onLogin: noop, onCancelLogin: noop,
     }));
     expect(html).not.toMatch(/<button[^>]*aria-disabled="true"[^>]*>取消<\/button>/);
     expect(html).not.toMatch(/<button[^>]*disabled=""[^>]*>取消<\/button>/);
-    expect(html).toContain('已取消企业微信的扫码登录');
   });
 
   it('while waiting for the scan shows the QR with alt text, a status line and one 取消 that ends the login', () => {

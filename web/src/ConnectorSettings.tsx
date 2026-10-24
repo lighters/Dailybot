@@ -64,8 +64,6 @@ type ConnectorSettingsViewProps = {
   editing?: string;
   busy: boolean;
   error: string;
-  /** Why a login ended without the reader asking for it here (opening another connector's form). */
-  notice?: string;
   /** The QR login of the connector being edited. */
   login: LoginView;
   onEdit: (id?: string) => void;
@@ -221,7 +219,7 @@ function TokenForm({ entry, busy, login, onCancel, onSubmit, onLogin, onCancelLo
 }
 
 export function ConnectorSettingsView(props: ConnectorSettingsViewProps) {
-  const { connectors, editing, busy, error, notice, login, onEdit, onInstall, onUninstall, onLogin, onCancelLogin } = props;
+  const { connectors, editing, busy, error, login, onEdit, onInstall, onUninstall, onLogin, onCancelLogin } = props;
   const section = useRef<HTMLElement>(null);
   const opened = useRef(editing);
   // A form that closes under the reader (connected, or a QR login saved) takes focus with it; like a closing menu,
@@ -277,7 +275,6 @@ export function ConnectorSettingsView(props: ConnectorSettingsViewProps) {
         })}
       </div>
       <p className="settings-note">{WRITE_NOTE}</p>
-      {notice && <p className="settings-note" role="status">{notice}</p>}
       {error && <p className="error" role="alert">{error}</p>}
     </section>
   );
