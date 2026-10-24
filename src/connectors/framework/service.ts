@@ -176,6 +176,15 @@ export interface ConnectorConnection {
 
 const grantId = (botId: string, connectorId: string) => `${botId}:${connectorId}`;
 
+/** An install saved before bindings existed is identified by its account login, at revision 0. */
+function bindingOf(install: ConnectorInstall): ConnectionBinding {
+  return {
+    principalKey: install.principalKey ?? `${install.connectorId}:${install.account.login}`,
+    connectionRevision: install.connectionRevision ?? 0,
+    ...(install.credentialGeneration ? { credentialGeneration: install.credentialGeneration } : {}),
+  };
+}
+
 /** Several kinds share one grant list, so each id must say which kind it is (see resourceFits). */
 function qualified(plugin: AnyConnectorPlugin, id: string): boolean {
   const kinds = resourceKinds(plugin);
@@ -619,18 +628,16 @@ export class ConnectorService {
   binding(id: string): ConnectionBinding {
     const install = this.installed(id);
     if (!install || install.status !== 'connected') throw new ConnectorError('needs_reauth', '请重新连接账号');
-    return {
-      principalKey: install.principalKey ?? `${id}:${install.account.login}`,
-      connectionRevision: install.connectionRevision ?? 0,
-      ...(install.credentialGeneration ? { credentialGeneration: install.credentialGeneration } : {}),
-    };
+    return bindingOf(install);
   }
 
   matchesBinding(id: string, frozen: { principalKey?: string; connectionRevision?: number }): boolean {
     const install = this.installed(id);
     if (!install || install.status !== 'connected') return false;
     if (!frozen.principalKey) return install.principalKey === undefined;
-    return install.principalKey === frozen.principalKey && install.connectionRevision === frozen.connectionRevision;
+    // An install saved before bindings existed is compared by the same derived binding its cards were given.
+    const current = bindingOf(install);
+    return current.principalKey === frozen.principalKey && current.connectionRevision === frozen.connectionRevision;
   }
 
   /** Still granted right now: a running task may use less than it was admitted with, never more. */
