@@ -95,10 +95,11 @@ export class DeliverableService {
   setSaved(task: TaskRecord, saved: boolean): Deliverable {
     const response = task.response;
     // A member's reply in a group is its own message there; a chat's hand-off child only feeds the host's reply.
+    // A turn that asked a question card did no work yet: its reply points at the card.
     const handOff = task.origin === 'delegation' && !task.groupId;
     if (task.status !== 'succeeded' || !response?.trim() || response.trim() === NO_CLOSING_MARK ||
       (task.origin === 'group' && response.startsWith(GROUP_STATUS_PREFIX)) || task.messageRecalledAt ||
-      task.routineResult || task.origin === 'summary' || handOff) {
+      task.routineResult || task.origin === 'summary' || handOff || task.questionId) {
       throw new AppError('仅能保存已完成的普通回复为成果', 409);
     }
     return this.store.transaction(() => {

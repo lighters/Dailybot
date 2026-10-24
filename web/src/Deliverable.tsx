@@ -9,7 +9,8 @@ const DOWNLOAD_STARTED = (fileName: string) => `下载文件名：「${fileName}
 
 /** A reply that could be a result at all: a finished, unrecalled answer of the user's own chat. */
 function resultCandidate(task: TaskRecord): boolean {
-  if (task.routineResult || task.origin === 'summary' || task.origin === 'delegation') return false;
+  // A turn that asked a question card did no work yet; its reply only points at the card.
+  if (task.routineResult || task.origin === 'summary' || task.origin === 'delegation' || task.questionId) return false;
   return task.status === 'succeeded' && Boolean(task.response?.trim()) && !task.messageRecalledAt;
 }
 

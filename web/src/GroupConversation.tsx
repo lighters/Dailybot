@@ -169,10 +169,12 @@ export function groupReferenceNote(prior: TaskRecord['priorDelegations']): strin
 }
 
 /** A finished reply of a message that still stands; the server makes the same check. */
-function savable(record: TaskRecord, parent?: TaskRecord): boolean {
+export function savable(record: TaskRecord, parent?: TaskRecord): boolean {
   const said = record.response?.trim() ?? '';
   const status = record.origin === 'group' && said.startsWith(GROUP_STATUS_PREFIX);
-  return record.status === 'succeeded' && Boolean(said) && !status && !record.messageRecalledAt && !parent?.messageRecalledAt;
+  // A round that asked a question card did no work yet; its line only points at the card.
+  return record.status === 'succeeded' && Boolean(said) && !status && !record.questionId && !record.messageRecalledAt
+    && !parent?.messageRecalledAt;
 }
 
 /**

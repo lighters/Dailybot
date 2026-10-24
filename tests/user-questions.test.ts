@@ -114,6 +114,9 @@ test('a question card is answered in the chat and the work continues with the an
   const [card] = await chatQuestions(http, bot.botId);
   expect(card).toMatchObject({ taskId: asked.taskId, status: 'pending', title: ASK.title, revision: 1 });
   expect(card.questions.map(q => q.kind)).toEqual(['choice', 'text']);
+  // The turn only asked: its reply points at the card and is not a result.
+  const saved = await http.inject({ method: 'POST', url: `/api/tasks/${asked.taskId}/deliverable`, payload: { saved: true } });
+  expect(saved.statusCode).toBe(409);
 
   const answered = await http.inject({
     method: 'POST',

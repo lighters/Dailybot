@@ -59,6 +59,9 @@ test('群里主持可以发提问卡：卡片只在群里，回答后在群里�
   const [card] = chat.questions as UserQuestion[];
   expect(card).toMatchObject({ taskId: asked.taskId, status: 'pending', title: ASK.title });
   expect((await http.inject(`/api/bots/${host.botId}/chat`)).json().questions).toEqual([]);
+  // The round only asked: its line points at the card and is not a result.
+  const saved = await http.inject({ method: 'POST', url: `/api/tasks/${asked.taskId}/deliverable`, payload: { saved: true } });
+  expect(saved.statusCode).toBe(409);
 
   const answered = await http.inject({
     method: 'POST', url: `/api/questions/${card.questionId}/answer`,
