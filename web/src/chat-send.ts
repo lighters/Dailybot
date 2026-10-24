@@ -1,11 +1,11 @@
 import type { TaskRecord } from '../../src/contracts/domain';
+import { record } from './pending-send';
 
 /** What a chat send posts; kept with its request id so a send whose answer was lost can be looked up on the host. */
 export type ChatRequest = {
   content: string; requestId: string; noteIds?: string[]; attachmentIds?: string[]; revisionOf?: string; quoteMessageId?: string;
 };
 export type PendingSend = { fingerprint: string; id: string; body?: ChatRequest; savedAt?: number };
-const record = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
 const strings = (value: unknown) => value === undefined || (Array.isArray(value) && value.every(item => typeof item === 'string'));
 const text = (value: unknown) => value === undefined || typeof value === 'string';
 
