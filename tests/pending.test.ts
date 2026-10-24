@@ -88,3 +88,29 @@ test('本机命令确认列出；群里的命令卡带上群，点开回到群�
     ['command', 'cmd-group', '本机命令', group.groupId],
   ]);
 });
+
+test('归档的助手和群里的卡片不列出（它们已离开左栏），恢复助手后卡片回来', async () => {
+  const { host, meeting, research } = await open();
+  const own = app.tasks.send(research.botId, '记住周会在周三', 'a-1');
+  app.proposals.create({
+    runId: own.runId, taskId: own.taskId, botId: research.botId, tool: 'remember', args: { content: '周会在周三' },
+    instruction: '记住周会在周三', summary: '记住：周会在周三',
+  });
+  const group = app.groups.create({ name: '周会群', memberBotIds: [meeting.botId], requestId: 'g' });
+  const message = app.groups.send(group.groupId, { content: '让会议助手整理纪要', clientRequestId: 'm-1' });
+  app.proposals.create({
+    runId: message.runId, taskId: message.taskId, botId: host.botId, tool: 'delegate_to_bot',
+    args: { delegations: [{ botId: meeting.botId, objective: '整理纪要' }] },
+    instruction: '让会议助手整理纪要', summary: '交给「会议助手」：整理纪要',
+  });
+  const summaries = async () => (await pending()).map(item => item.summary).sort();
+  expect(await summaries()).toEqual(['交给「会议助手」：整理纪要', '记住：周会在周三'].sort());
+
+  await app.archiveBot(research.botId);
+  app.tasks.finish(message.taskId, 'succeeded', '需要你确认交给会议助手。');
+  app.groups.archive(group.groupId);
+  expect(await pending()).toEqual([]);
+
+  app.bots.restore(research.botId);
+  expect(await summaries()).toEqual(['记住：周会在周三']);
+});

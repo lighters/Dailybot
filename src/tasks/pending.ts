@@ -1,4 +1,5 @@
-import type { ActionProposal, TaskRecord } from '../contracts/domain.js';
+import type { ActionProposal, BotDefinition, TaskRecord } from '../contracts/domain.js';
+import { GROUP_KIND, type GroupChat } from '../contracts/group-chat.js';
 import type { CommandStore } from '../computer/commands.js';
 import type { QuestionService } from './questions.js';
 import type { ProductStore } from '../storage/product-store.js';
@@ -54,5 +55,8 @@ export function pendingItems(store: ProductStore, questions: QuestionService, co
       summary: Array.from(run.command).slice(0, COMMAND_SUMMARY_CHARACTERS).join(''), createdAt: run.createdAt,
     };
   });
-  return [...proposals, ...asked, ...runs].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  // An archived assistant or group has left the rail; its cards wait there and come back when it is restored.
+  const shown = (item: PendingItem) => store.get<BotDefinition>('bot', item.botId)?.status === 'active'
+    && (!item.groupId || store.get<GroupChat>(GROUP_KIND, item.groupId)?.status === 'active');
+  return [...proposals, ...asked, ...runs].filter(shown).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
 }
