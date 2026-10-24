@@ -18,18 +18,20 @@ const time = (iso: string) => new Date(iso).toLocaleString('zh-CN', {
  * itself is where it is confirmed, answered or declined, so nothing here can decide twice.
  */
 export function PendingPanel({ items, bots, groups, onOpen }: PendingPanelProps) {
-  const place = (item: PendingItem) => item.groupId
+  // One heading per chat, keyed by id: two assistants may share a name.
+  const chatOf = (item: PendingItem) => item.groupId ? `group:${item.groupId}` : `bot:${item.botId}`;
+  const nameOf = (item: PendingItem) => item.groupId
     ? `群聊《${groups.find(g => g.group.groupId === item.groupId)?.group.name ?? '群聊'}》`
     : bots.find(bot => bot.botId === item.botId)?.name ?? '已删除的助手';
-  const places = [...new Set(items.map(place))];
+  const chats = [...new Map(items.map(item => [chatOf(item), nameOf(item)])).entries()];
   return (
     <section className="task-panel pending-panel" aria-label="待处理列表">
       <p className="pending-intro">等你决定的卡片。点一项回到它所在的聊天，在原卡片上确认、修改或拒绝。</p>
       {items.length === 0 && <p className="results-empty">现在没有等你决定的事。</p>}
-      {places.map(name => (
-        <div key={name} className="pending-group">
+      {chats.map(([chat, name]) => (
+        <div key={chat} className="pending-group">
           <h3>{name}</h3>
-          {items.filter(item => place(item) === name).map(item => (
+          {items.filter(item => chatOf(item) === chat).map(item => (
             <article key={`${item.kind}:${item.id}`} className="result-entry">
               <button className="result-open" onClick={() => onOpen(item)}>
                 <strong>{item.summary}</strong>

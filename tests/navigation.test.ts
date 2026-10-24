@@ -255,4 +255,16 @@ describe('待处理 (R4-07, direction B)', () => {
     expect(html).toContain('<h3>Daily</h3>');
     expect(buttons(html).map(text)).toEqual([expect.stringContaining('交给「会议助手」')]);
   });
+
+  it('keeps two assistants with the same name apart, one heading for each chat', () => {
+    const twin = { ...bot, botId: 'twin', isMain: false };
+    const card = (botId: string) => ({
+      kind: 'question' as const, id: botId, botId, taskId: botId, label: '提问', summary: '哪一周？', createdAt: '2026-10-24T00:00:00Z',
+    });
+    const html = renderToStaticMarkup(createElement(PendingPanel, {
+      items: [card('main'), card('twin')], bots: [bot, twin], groups: [], onOpen: noop,
+    }));
+    expect(html.match(/<h3>Daily<\/h3>/gu)).toHaveLength(2);
+    expect(buttons(html)).toHaveLength(2);
+  });
 });
