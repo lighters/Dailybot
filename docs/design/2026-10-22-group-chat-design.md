@@ -102,7 +102,7 @@ interface GroupChat {
 | 群记录 | 这条消息之前最近 20 条未撤回的群消息：说话人（你 / 助手名）、时间、正文；每条最多 2,000 字、合计最多 8,000 字，超出标“已截断” | 所有被 @ 的成员与主助手看到同一份；数值用命名常量 |
 | 前面成员的结果 | 沿用 `priorDelegations`（每份最多 6,000 字） | 本条消息里排在前面的成员的回复 |
 | 引用 | 沿用回复的 `quote`（冻结全文，最多 4,000 字） | 子任务仍不带引用 |
-| 资料 | 只有这条消息的本次附件（2026-10-23 起，#28 决定 1 选项 A，待确认）；不带主助手资料库里的资料 | 子任务复制同一份快照 |
+| 资料 | 只有这条消息的本次附件（#28 决定 1 选项 A，PR #36）；不带主助手资料库里的资料 | 子任务复制同一份快照 |
 | 记忆、技能 | 主助手用自己的；每位成员用自己的记忆和“交办时也可用”的技能 | 沿用 `handoff.ts`；成员看不到别人的记忆 |
 | 模型与预算 | 父任务的路由与 `maxRequests` | 沿用 |
 
@@ -110,7 +110,7 @@ interface GroupChat {
 
 ## 6. 执行：复用主助手交办
 
-- 父任务属于主助手（`botId` = 主助手），走现有 Pi 循环；它的工具集按新的来源 `group` 过滤：开放 `delegate_to_bot`（只能指向本群成员）、资料读取、读网页/搜索、技能、天气、`ask_user`（2026-10-23 起在分支 `feat/group-host-questions` 真正开放；此前注册表只给单聊）；不开放 `create_bot`、`manage_routine`、`search_conversations`、`propose_memory`、`library_write`、`propose_skill` 与外部写入（`registry.ts` 的 `ToolOrigin` 增加 `'group'`）。
+- 父任务属于主助手（`botId` = 主助手），走现有 Pi 循环；它的工具集按新的来源 `group` 过滤：开放 `delegate_to_bot`（只能指向本群成员）、资料读取、读网页/搜索、技能、天气、`ask_user`（#28 决定 3，PR #40 起开放；此前注册表只给单聊）；不开放 `create_bot`、`manage_routine`、`search_conversations`、`propose_memory`、`library_write`、`propose_skill` 与外部写入（`registry.ts` 的 `ToolOrigin` 增加 `'group'`）。
 - 有 @ 时，指令要求主助手只调用一次 `delegate_to_bot`，`delegations` 等于 `groupMentions`。`HandoffService.admit` 对群任务改为：
   - `parent()` 接受 `origin: 'group'`，并核对群仍为 active、主助手仍是群主持；
   - 用冻结的 `groupMentions` 代替 `namedDelegation(parent)` 解析文字；不在其中或顺序不对即拒绝（与今天同样的错误）；
