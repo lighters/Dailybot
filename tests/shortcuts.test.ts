@@ -66,6 +66,7 @@ describe('controls name their shortcut', () => {
       bots: [], activity: {}, unseen: {}, selected: '', open: true, showAll: false,
       status: { text: '模拟模式', tone: 'simulation' as const },
       onSelect: noop, onCreate: noop, onCreateGroup: noop, onOpenSettings: noop, resultsOpen: false, unreadResults: 0,
+      pendingPanelOpen: false, pendingCount: 0, onOpenPending: noop,
       onOpenResults: noop,
       onBotAction: noop, expanded: false, onToggleExpanded: noop, searchRef: createRef<HTMLInputElement>(), mac: true,
     }));

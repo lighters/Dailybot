@@ -7,6 +7,7 @@ import { PANEL_SECTIONS } from '../web/src/panel';
 import { Header } from '../web/src/Header';
 import { RailNewMenu, Sidebar } from '../web/src/Sidebar';
 import { SidePanel } from '../web/src/SidePanel';
+import { PendingPanel } from '../web/src/PendingPanel';
 import { BotDetails } from '../web/src/BotDetails';
 import { GroupDetails } from '../web/src/GroupDetails';
 import { GroupConversation } from '../web/src/GroupConversation';
@@ -25,6 +26,7 @@ const rail = (extra: object = {}) => renderToStaticMarkup(createElement(Sidebar,
   bots: [bot], activity: {}, unseen: {}, selected: 'main', open: false, showAll: false,
   status: { text: '模拟模式', tone: 'simulation' as const }, onSelect: noop, onCreate: noop, onOpenSettings: noop,
   resultsOpen: false, unreadResults: 0, onOpenResults: noop, onBotAction: async () => {},
+  pendingPanelOpen: false, pendingCount: 0, onOpenPending: noop,
   expanded: false, onToggleExpanded() {}, onCreateGroup() {}, searchRef: createRef<HTMLInputElement>(), mac: true, ...extra,
 }));
 const page = (extra: object = {}) =>
@@ -229,5 +231,41 @@ describe('group composer', () => {
     expect(field).toContain('aria-expanded="false"');
     expect(field).toContain('aria-autocomplete="list"');
     expect(html).not.toContain('role="listbox"');
+  });
+});
+
+describe('待处理 (R4-07, direction B)', () => {
+  it('is one rail item that names how many cards wait, pressed while its panel is open', () => {
+    const items = buttons(rail({ onOpenPending: noop, pendingCount: 3 })).filter(button => button.includes('rail-pending'));
+    expect(items).toHaveLength(1);
+    expect(items[0]).toContain('aria-label="待处理，3 件"');
+    expect(items[0]).toContain('aria-pressed="false"');
+    const pressed = buttons(rail({ onOpenPending: noop, pendingPanelOpen: true })).find(b => b.includes('rail-pending'));
+    expect(pressed).toContain('aria-pressed="true"');
+    expect(buttons(rail({ onOpenPending: noop })).find(b => b.includes('rail-pending'))).toContain('aria-label="待处理"');
+  });
+
+  it('lists cards by where they are and opens them there, with no way to decide in the list', () => {
+    const html = renderToStaticMarkup(createElement(PendingPanel, {
+      items: [{
+        kind: 'proposal', id: 'p', botId: 'main', taskId: 't', label: '交办', summary: '交给「会议助手」',
+        createdAt: '2026-10-24T00:00:00Z',
+      }],
+      bots: [bot], groups: [], onOpen: noop,
+    }));
+    expect(html).toContain('<h3>Daily</h3>');
+    expect(buttons(html).map(text)).toEqual([expect.stringContaining('交给「会议助手」')]);
+  });
+
+  it('keeps two assistants with the same name apart, one heading for each chat', () => {
+    const twin = { ...bot, botId: 'twin', isMain: false };
+    const card = (botId: string) => ({
+      kind: 'question' as const, id: botId, botId, taskId: botId, label: '提问', summary: '哪一周？', createdAt: '2026-10-24T00:00:00Z',
+    });
+    const html = renderToStaticMarkup(createElement(PendingPanel, {
+      items: [card('main'), card('twin')], bots: [bot, twin], groups: [], onOpen: noop,
+    }));
+    expect(html.match(/<h3>Daily<\/h3>/gu)).toHaveLength(2);
+    expect(buttons(html)).toHaveLength(2);
   });
 });

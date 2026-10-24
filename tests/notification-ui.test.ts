@@ -89,6 +89,7 @@ describe('notification states', () => {
       bots: [bot], activity: {}, selected: '', open: false, showAll: false,
       status: { text: '模拟模式', tone: 'simulation' as const }, onSelect() {}, onCreate() {}, onOpenSettings() {},
       resultsOpen: false, unreadResults: 0, onOpenResults() {}, onBotAction: async () => {},
+      pendingPanelOpen: false, pendingCount: 0, onOpenPending() {},
       expanded: false, onToggleExpanded() {}, onCreateGroup() {}, searchRef: createRef<HTMLInputElement>(), mac: true,
     };
     const unread = renderToStaticMarkup(createElement(Sidebar, { ...props, unseen: { b1: 2 } }));
@@ -103,6 +104,7 @@ describe('notification states', () => {
       bots: [bot], activity: {}, unseen: {}, selected: '', open: false, showAll: false,
       status: { text: '模拟模式', tone: 'simulation' as const }, onSelect() {}, onCreate() {}, onOpenSettings() {},
       resultsOpen: false, unreadResults: 0, onOpenResults() {}, onBotAction: async () => {},
+      pendingPanelOpen: false, pendingCount: 0, onOpenPending() {},
       expanded: false, onToggleExpanded() {}, onCreateGroup() {}, searchRef: createRef<HTMLInputElement>(), mac: true,
     };
     const html = renderToStaticMarkup(createElement(Sidebar, props));
@@ -132,6 +134,7 @@ describe('notification states', () => {
       bots: [bot], activity: {}, unseen: {}, selected: '', showAll: false,
       status: { text: '模拟模式', tone: 'simulation' as const }, onSelect() {}, onCreate() {}, onOpenSettings() {},
       resultsOpen: false, unreadResults: 0, onOpenResults() {}, onBotAction: async () => {},
+      pendingPanelOpen: false, pendingCount: 0, onOpenPending() {},
       expanded: false, onToggleExpanded() {}, onCreateGroup() {}, searchRef: createRef<HTMLInputElement>(), mac: true,
     };
     expect(renderToStaticMarkup(createElement(Sidebar, { ...props, open: true }))).toContain('aria-label="搜索助手"');

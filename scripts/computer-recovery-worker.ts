@@ -2,6 +2,7 @@ import { join } from 'node:path';
 import { fauxAssistantMessage, fauxProvider, fauxText, fauxToolCall } from '@earendil-works/pi-ai/providers/faux';
 import { openApplication } from '../src/app/bootstrap.js';
 import { updateComputerSettings, type ExecutionMode } from '../src/computer/settings.js';
+import { pendingItems } from '../src/tasks/pending.js';
 
 const WORKER_DELAY_MS = 30;
 const POLL_MS = 20;
@@ -34,6 +35,7 @@ const app = await openApplication({
   computerShell: '/bin/sh',
   computerHome: home,
 });
+const pending = () => pendingItems(app.store, app.questions, app.computer.commands);
 try {
   if (mode === 'seed') {
     updateComputerSettings(app.store, { execution });
@@ -44,7 +46,7 @@ try {
     for (;;) {
       const row = app.computer.commands.listForTask(task.taskId)[0];
       if (row?.status === boundary && (boundary !== 'running' || row.pid)) {
-        process.send?.({ event: 'boundary', row });
+        process.send?.({ event: 'boundary', row, pending: pending() });
         break;
       }
       await new Promise(resolve => setTimeout(resolve, POLL_MS));
@@ -52,7 +54,9 @@ try {
   } else {
     const task = app.tasks.list()[0];
     await app.waitForTask(task.taskId);
-    process.send?.({ event: 'recovered', task: app.tasks.get(task.taskId), rows: app.computer.commands.listForTask(task.taskId) });
+    process.send?.({
+      event: 'recovered', task: app.tasks.get(task.taskId), rows: app.computer.commands.listForTask(task.taskId), pending: pending(),
+    });
     await app.close();
     process.disconnect?.();
   }
