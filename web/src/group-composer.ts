@@ -1,4 +1,4 @@
-import type { ChatMessage } from '../../src/contracts/domain';
+import type { BotDefinition, ChatMessage } from '../../src/contracts/domain';
 import { GROUP_MENTION_OUTSIDE } from '../../src/contracts/group-chat';
 import { pendingFresh } from './pending-send';
 
@@ -187,9 +187,13 @@ export function reworkDraft(draft: GroupDraft, author: Member, result: Omit<Rewo
  * Who will reply, in order, if the draft were sent now: read from the payload send() would build, so the line can never
  * promise an order the message would not freeze. Nothing when the draft cannot be sent as it is.
  */
-export function mentionOrder(draft: GroupDraft, everyone: readonly Member[], hostId: string, max: number): string[] {
+export function mentionOrder(
+  draft: GroupDraft, everyone: readonly (Member & { status?: BotDefinition['status'] })[], hostId: string, max: number,
+): string[] {
+  // The host refuses an archived member, so a draft naming one is not sendable as it is.
+  const askable = everyone.filter(bot => (bot.status ?? 'active') === 'active');
   let ids: string[];
-  try { ids = groupMessage(draft, everyone).mentions.filter(id => id !== hostId); } catch { return []; }
+  try { ids = groupMessage(draft, askable).mentions.filter(id => id !== hostId); } catch { return []; }
   if (ids.length > max) return [];
-  return ids.map(id => everyone.find(bot => bot.botId === id)?.name ?? '助手');
+  return ids.map(id => askable.find(bot => bot.botId === id)?.name ?? '助手');
 }

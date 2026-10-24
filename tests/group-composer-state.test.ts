@@ -146,3 +146,14 @@ test('发送前回显的顺序就是发出时冻结的顺序：失效的点名�
   twins = pickGroupMember(twins, twin, twins.content.length).draft;
   expect(mentionOrder(twins, [milo, twin, host], host.botId, 3)).toEqual(['Milo', 'Milo']);
 });
+
+test('草稿里点了已归档的成员时不回显顺序：这样的消息发不出去', () => {
+  const host = { botId: 'host', name: 'Daily', status: 'active' as const };
+  let draft = picked(long);
+  draft = editGroupDraft(draft, `${draft.content}和 @`);
+  draft = pickGroupMember(draft, milo, draft.content.length).draft;
+  const active = [{ ...long, status: 'active' as const }, { ...milo, status: 'active' as const }, host];
+  expect(mentionOrder(draft, active, host.botId, 3)).toEqual(['研究助手', 'Milo']);
+  const archived = [{ ...long, status: 'active' as const }, { ...milo, status: 'archived' as const }, host];
+  expect(mentionOrder(draft, archived, host.botId, 3)).toEqual([]);
+});
