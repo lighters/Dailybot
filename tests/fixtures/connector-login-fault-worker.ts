@@ -21,6 +21,8 @@ let nonBlocking = false;
 // 'late': the QR handle is opened, then held back until the login has ended and is discarding; the read finishes late.
 let releaseLateOpen: () => void = () => undefined;
 const lateOpen = new Promise<void>(resolve => { releaseLateOpen = resolve; });
+let lateReadClosed: () => void = () => undefined;
+const lateRead = new Promise<void>(resolve => { lateReadClosed = resolve; });
 
 function ioFault(): never {
   throw Object.assign(new Error('SYNTHETIC_QR_IO_FAULT'), { code: 'EIO' });
@@ -43,6 +45,11 @@ fs.open = async (...args: Parameters<typeof fs.open>) => {
   if (mode === 'open') ioFault();
   if (mode === 'late') {
     const handle = await originalOpen(...args);
+    const close = handle.close.bind(handle);
+    handle.close = async () => {
+      await close();
+      lateReadClosed();
+    };
     setImmediate(() => session?.stop('cancel'));
     await lateOpen;
     return handle;
@@ -86,7 +93,9 @@ session = new Login({
     if (mode === 'late') {
       // The session is cleaning up: let the held-back read finish now, before the session records its final state.
       releaseLateOpen();
-      await new Promise(resolve => setTimeout(resolve, 100));
+      await lateRead;
+      // The read's result is applied (or not) in the microtasks after its close; a macrotask turn lets them all run.
+      await new Promise(resolve => setImmediate(resolve));
     }
     discarded = true;
   },

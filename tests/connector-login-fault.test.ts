@@ -72,7 +72,7 @@ describe('QR polling file failures', () => {
       expect(outcome.result).toMatchObject({
         state: 'failed', qr: false, injected: true, discarded: true, completed: false, childAlive: false, qrExists: false,
       });
-      expect(outcome.result?.message).toMatch(/重新/);
+      expect(outcome.result?.message).toContain('无法读取登录二维码');
     }
   );
 
