@@ -580,6 +580,11 @@ export function App() {
     }
   }
   function reviseFrom(deliverable: Deliverable) {
+    // A group's result is reworked in its group, from the reply's own 继续修改.
+    if (deliverable.groupId) {
+      openResult(deliverable);
+      return;
+    }
     setPanel(undefined);
     if (deliverable.botId !== selected) switchBot(deliverable.botId);
     setRevision(deliverable);

@@ -127,6 +127,7 @@ export class HandoffService {
         ...(earlier.length ? { priorDelegations: earlier.map(priorResult) } : {}),
         // A member reads the same frozen group record as the host; never the host's or its own chat with the user.
         ...(parent.groupId ? { groupId: parent.groupId, groupTranscript: structuredClone(parent.groupTranscript ?? []) } : {}),
+        ...this.rework(parent, botId),
         maxRequests: parent.maxRequests, delayMs: parent.delayMs, createdAt: now, updatedAt: now,
       };
       const route = this.routeModel?.(child);
@@ -146,6 +147,13 @@ export class HandoffService {
       return child;
     });
     return this.tasks.get(admitted.taskId);
+  }
+
+  /** 继续修改 in a group: the member who made the result reads its last version (frozen at admission); its reply is the next. */
+  private rework(parent: TaskRecord, botId: string): Pick<TaskRecord, 'revisionOf' | 'sourceContext'> {
+    const reworks = parent.groupReworks;
+    if (!reworks || reworks.botId !== botId) return {};
+    return { revisionOf: reworks.deliverableId, sourceContext: { ...reworks.source, materials: 'snapshot' } };
   }
 
   children(parentTaskId: string): TaskRecord[] {

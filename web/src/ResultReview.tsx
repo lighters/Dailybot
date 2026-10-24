@@ -78,9 +78,9 @@ export function ResultReview({ result, onClose, onRevise }: Props) {
                   ))}
                 </select>
               </label>
-              {current.deliverable.groupId
-                ? <span>群聊里的成果暂不能继续修改</span>
-                : <button onClick={() => { onRevise(current.deliverable); onClose(); }}>继续修改这一版</button>}
+              <button onClick={() => { onRevise(current.deliverable); onClose(); }}>
+                {current.deliverable.groupId ? '到群里查看' : '继续修改这一版'}
+              </button>
             </div>
             {comparisonId && !before && !error && <p role="status">正在读取对比版本…</p>}
             {changes && (
