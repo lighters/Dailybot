@@ -129,6 +129,19 @@ it('a token connection saved before bindings existed keeps its grants when the s
   expect(connectors.grant('bot', 'app')).toEqual(['chat']);
 });
 
+it('a token connection saved before bindings existed drops grants and pauses plans for another account', async () => {
+  await connectors.install('app', { token: 'synthetic-A' });
+  await connectors.setGrant('bot', 'app', ['chat']);
+  store.put('bot-routine', 'routine', { id: 'routine', botId: 'bot', revision: 1, paused: false });
+  const { principalKey: _principal, connectionRevision: _revision, ...legacy } = asRecord(store.get('connector-install', 'app'));
+  store.put('connector-install', 'app', legacy);
+
+  await connectors.install('app', { token: 'synthetic-B' });
+
+  expect(connectors.grant('bot', 'app')).toEqual([]);
+  expect(store.get('bot-routine', 'routine')).toMatchObject({ paused: true, revision: 2 });
+});
+
 it('reconciliation with the account that sent reads back with that account', async () => {
   await connectors.install('app', { token: 'synthetic-A' });
   unknownAction('original');
