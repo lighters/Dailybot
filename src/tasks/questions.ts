@@ -166,6 +166,12 @@ export class QuestionService {
         // Two runs of the same request side by side could both act; the first must have settled.
         const asking = this.store.get<TaskRecord>('task', question.taskId);
         if (asking && ['queued', 'running'].includes(asking.status)) throw new AppError(STILL_RUNNING, 409);
+        // A member named in the request who has left since makes the card unanswerable, rather than a confusing @
+        // error. Checked in the admission, so a replay of an admitted answer still returns it.
+        if (origin.groupId) {
+          const members = this.groupSender().get(origin.groupId).memberBotIds;
+          if ((origin.groupMentions ?? []).some(id => !members.includes(id))) throw new AppError(MEMBER_LEFT, 409);
+        }
       },
       onAdmitted: admitted => {
         const current = this.get(questionId);
@@ -179,12 +185,7 @@ export class QuestionService {
         } satisfies UserQuestion);
       },
     };
-    // A group's question is answered in the group: the same members and the group's own admission checks. A member
-    // named in the request who has left since makes the card unanswerable rather than a confusing @ error.
-    if (origin.groupId) {
-      const members = this.groupSender().get(origin.groupId).memberBotIds;
-      if ((origin.groupMentions ?? []).some(id => !members.includes(id))) throw new AppError(MEMBER_LEFT, 409);
-    }
+    // A group's question is answered in the group: the same members and the group's own admission checks.
     const task = origin.groupId
       ? this.groupSender().send(origin.groupId, {
         content: origin.prompt, mentions: origin.groupMentions ?? [], clientRequestId: input.requestId, answer,

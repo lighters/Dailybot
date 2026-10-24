@@ -190,3 +190,16 @@ test('@ 了成员的群消息里主持先提问：这一轮显示主持的问题
   expect(settled.error).toBeUndefined();
   expect(card).toMatchObject({ taskId: asked.taskId, status: 'pending' });
 });
+
+test('已送达的回答在成员移出后重发，仍返回原来那条消息', async () => {
+  const { application, http, group, card } = await askedInGroup(fake(), [], true);
+  const research = application.bots.create({ name: '研究助手', purpose: '核对' }, 'research').bot;
+  const first = await answer(http, card);
+  expect(first.statusCode).toBe(202);
+  await application.waitForTask(first.json().task.taskId, WAIT_MS);
+  const revision = application.groups.get(group.groupId).revision;
+  application.groups.update(group.groupId, { memberBotIds: [research.botId], expectedRevision: revision });
+  const replay = await answer(http, card);
+  expect(replay.statusCode).toBe(202);
+  expect(replay.json().task.taskId).toBe(first.json().task.taskId);
+});
