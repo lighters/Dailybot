@@ -39,6 +39,12 @@ export const CONNECTOR_CREDENTIALS_FILE = 'connector-credentials.json';
 export const CONNECTOR_STATE_DIR = 'connector-state';
 const CONNECTOR_INSTALL = 'connector-install';
 const CONNECTOR_GRANT = 'connector-grant';
+/** Per connector, the last connection revision; it outlives a disconnect so no older binding matches a later install. */
+const CONNECTOR_REVISION = 'connector-revision';
+/** One record per verified login directory and revision, so an uncertain write is checked with the login that sent it. */
+const CONNECTOR_GENERATION = 'connector-generation';
+// The fields are optional on ConnectorInstall; every generation record carries both.
+const generationKey = (id: string, generation?: string, revision?: number) => `${id}:${generation}:${revision}`;
 /** How many resource pages a grant check reads before giving up on finding a repository. */
 const GRANT_CHECK_PAGES = 10;
 export const MAX_GRANTED_RESOURCES = 50;
@@ -421,7 +427,7 @@ export class ConnectorService {
         principalKey,
         connectionRevision: Math.max(
           previous?.connectionRevision ?? 0,
-          this.store.get<{ revision: number }>('connector-revision', id)?.revision ?? 0
+          this.store.get<{ revision: number }>(CONNECTOR_REVISION, id)?.revision ?? 0
         ) + 1,
         ...(credentials.credentialGeneration ? { credentialGeneration: credentials.credentialGeneration } : {}),
         account,
@@ -438,9 +444,9 @@ export class ConnectorService {
         }
         if (previous) this.invalidatePendingWrites(id);
         this.store.put(CONNECTOR_INSTALL, id, install);
-        this.store.put('connector-revision', id, { revision: install.connectionRevision });
+        this.store.put(CONNECTOR_REVISION, id, { revision: install.connectionRevision });
         if (install.credentialGeneration) {
-          this.store.put('connector-generation', `${id}:${install.credentialGeneration}:${install.connectionRevision}`, install);
+          this.store.put(CONNECTOR_GENERATION, generationKey(id, install.credentialGeneration, install.connectionRevision), install);
         }
       });
       return account;
@@ -585,9 +591,9 @@ export class ConnectorService {
         this.store.remove(CONNECTOR_INSTALL, id);
         // Their login directories were just deleted; the account names they recorded go with them.
         for (const { connectionRevision, credentialGeneration } of this.store.listByIdPrefix<ConnectorInstall>(
-          'connector-generation', `${id}:`
+          CONNECTOR_GENERATION, `${id}:`
         )) {
-          this.store.remove('connector-generation', `${id}:${credentialGeneration}:${connectionRevision}`);
+          this.store.remove(CONNECTOR_GENERATION, generationKey(id, credentialGeneration, connectionRevision));
         }
         this.removeGrants(id);
         this.invalidatePendingWrites(id);
@@ -702,8 +708,8 @@ export class ConnectorService {
     if (!reconcile || plugin.transport !== 'process' || !binding.credentialGeneration) {
       throw new ConnectorError('needs_reauth', '原连接已变更，结果需要人工核对');
     }
-    const key = `${id}:${binding.credentialGeneration}:${binding.connectionRevision}`;
-    const generation = this.store.get<ConnectorInstall>('connector-generation', key);
+    const key = generationKey(id, binding.credentialGeneration, binding.connectionRevision);
+    const generation = this.store.get<ConnectorInstall>(CONNECTOR_GENERATION, key);
     if (!generation || generation.principalKey !== binding.principalKey
       || generation.connectionRevision !== binding.connectionRevision) {
       throw new ConnectorError('needs_reauth', '原连接凭据不可用，结果需要人工核对');
