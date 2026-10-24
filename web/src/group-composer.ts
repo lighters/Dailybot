@@ -177,7 +177,7 @@ export function reworkDraft(draft: GroupDraft, author: Member, result: Omit<Rewo
   const next = named ? draft : editGroupDraft(draft, `${label} ${draft.content}`, label.length + 1);
   return {
     ...next,
-    mentions: named ? next.mentions : [{ ...author, start: 0, end: label.length }, ...next.mentions],
+    mentions: named ? next.mentions : [{ botId: author.botId, name: author.name, start: 0, end: label.length }, ...next.mentions],
     needsMentionSelection: false,
     revision: { ...result, botId: author.botId },
   };

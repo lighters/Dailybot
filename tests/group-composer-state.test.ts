@@ -111,6 +111,12 @@ test('群里待发送记录超过 24 小时就不再沿用，相同的草稿当�
   expect(staleGroupSend('{broken', Date.now())).toBe(false);
 });
 
+test('继续修改的草稿只记下作者的身份与位置，不把助手的整份资料存进本机草稿', () => {
+  const author = { ...milo, purpose: '整理纪要', ownerId: 'local-owner', status: 'active' };
+  const draft = reworkDraft(empty(), author, { id: 'dlv:t1', title: '周报', version: 1 });
+  expect(draft.mentions).toEqual([{ botId: 'milo', name: 'Milo', start: 0, end: '@Milo'.length }]);
+});
+
 test('在群里继续修改：草稿开头点名作者，请求带上成果，刷新后保留，结果不确定时按原请求重放', () => {
   const result = { id: 'dlv:t1', title: '周报', version: 1 };
   const draft = reworkDraft(editGroupDraft(empty(), '加上风险'), milo, result);
