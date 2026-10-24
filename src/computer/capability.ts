@@ -7,7 +7,7 @@ import { unavailable } from '../evidence/service.js';
 import type { ProductStore } from '../storage/product-store.js';
 import { CommandStore, TERMINAL_STATUSES, type CommandOrigin, type CommandRun, type CommandStatus } from './commands.js';
 import type { ExecutorPort } from './executor.js';
-import { flagCommand, type RiskPaths } from './risk.js';
+import { flagCommand, touchesProtectedPath, type RiskPaths } from './risk.js';
 import { readComputerSettings, updateComputerSettings } from './settings.js';
 
 const COMMANDS_PER_RUN = 8;
@@ -26,6 +26,7 @@ const COMMAND_ERRORS = {
   cwd: '工作目录必须在你的主目录内',
   limit: '本次任务的命令次数已用完',
   denied: '用户拒绝了这条命令',
+  protected: '这条命令会访问 Dailybot 自己的数据目录，已拒绝；技能和资料请在设置里管理',
   expired: '确认已过期，命令没有运行',
   cancelled: '命令已停止',
   startFailed: '命令无法启动',
@@ -148,8 +149,11 @@ export class ComputerCapability {
       .get(task.runId, CALL_NAME) as { count: number } | undefined;
     if (Number(used?.count ?? 0) >= COMMANDS_PER_RUN) return { status: 'denied', error: COMMAND_ERRORS.limit };
 
-    const flagged = flagCommand(input.command, this.riskPaths, cwd);
+    // The host refuses these itself, in every mode; the row still records the attempt for the audit table.
+    const refused = touchesProtectedPath(input.command, this.riskPaths, cwd);
+    const flagged = refused ? undefined : flagCommand(input.command, this.riskPaths, cwd);
     const auto = settings.execution === 'always' && !flagged;
+    const status: CommandStatus = refused ? 'denied' : auto ? 'approved' : 'pending_approval';
     const origin = originOf(task);
     const now = new Date();
     const run = this.deps.store.transaction(() => {
@@ -166,9 +170,11 @@ export class ComputerCapability {
         cwd,
         reason: input.reason,
         flagged,
-        status: auto ? 'approved' : 'pending_approval',
-        decidedBy: auto ? 'auto' : undefined,
-        expiresAt: !auto && origin !== 'chat' ? new Date(now.getTime() + UNATTENDED_APPROVAL_MS).toISOString() : undefined,
+        status,
+        decidedBy: status === 'pending_approval' ? undefined : 'auto',
+        expiresAt: status === 'pending_approval' && origin !== 'chat'
+          ? new Date(now.getTime() + UNATTENDED_APPROVAL_MS).toISOString()
+          : undefined,
         output: '',
         outputTruncated: false,
         createdAt: now.toISOString(),
@@ -335,7 +341,11 @@ export class ComputerCapability {
   }
 
   private result(run: CommandRun): CommandToolResult {
-    if (run.status === 'denied') return { status: 'denied', error: COMMAND_ERRORS.denied };
+    if (run.status === 'denied') {
+      // Only the host denies a row by itself, for a protected path; a user's denial carries decidedBy 'user'.
+      const error = run.decidedBy === 'auto' ? COMMAND_ERRORS.protected : COMMAND_ERRORS.denied;
+      return { status: 'denied', error };
+    }
     if (run.status === 'expired') return { status: 'expired', error: COMMAND_ERRORS.expired };
     if (run.status === 'outcome_unknown') return { status: 'outcome_unknown', error: COMMAND_ERRORS.interrupted };
     if (run.status === 'cancelled' && !run.startedAt) return { status: 'cancelled', error: COMMAND_ERRORS.cancelled };

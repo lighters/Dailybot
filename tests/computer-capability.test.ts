@@ -105,6 +105,46 @@ test('flagged commands ask even in always mode', async () => {
   await running;
 });
 
+const PROTECTED = '这条命令会访问 Dailybot 自己的数据目录，已拒绝；技能和资料请在设置里管理';
+
+test.each(['always', 'ask'] as const)('refuses a command that touches the data directory in %s mode', async mode => {
+  updateComputerSettings(store, { execution: mode });
+  const command = `ls ${join(home, 'app')}`;
+  const result = await capability().run({ command, reason: '测试' }, task('t1'), 'c1');
+  expect(result).toEqual({ status: 'denied', error: PROTECTED });
+  const rows = commands().listForTask('t1');
+  expect(rows).toHaveLength(1);
+  expect(rows[0]).toMatchObject({ status: 'denied', decidedBy: 'auto', command, output: '' });
+  expect(rows[0].flagged).toBeUndefined();
+  const calls = store.db.prepare("SELECT status FROM capability_calls WHERE run_id = 't1'").all();
+  expect(calls).toEqual([{ status: 'failed' }]);
+});
+
+test.each([
+  'ls ~/.dailybot',
+  'ls $HOME/.dailybot/skills',
+  'ls ~/Library/Application\\ Support/Dailybot',
+  'cat "~/Library/Application Support/Dailybot/personal/product.sqlite"',
+  'ls app',
+  'cat Documents/../app/product.sqlite',
+  'ls APP',
+  'ls ~/.DailyBot',
+])('refuses %s without running it', async command => {
+  updateComputerSettings(store, { execution: 'always' });
+  const result = await capability().run({ command, reason: '测试' }, task('t1'), 'c1');
+  expect(result).toEqual({ status: 'denied', error: PROTECTED });
+  expect(commands().listForTask('t1').map(row => row.status)).toEqual(['denied']);
+});
+
+test('a protected-path refusal counts as one of the eight commands and the next command still runs', async () => {
+  updateComputerSettings(store, { execution: 'always' });
+  const computer = capability();
+  await computer.run({ command: 'ls app', reason: '测试' }, task('t1'), 'c1');
+  const result = await computer.run({ command: 'echo ok', reason: '测试' }, 't1', 'c2');
+  expect(result).toMatchObject({ status: 'succeeded', output: 'ok\n' });
+  expect(commands().listForTask('t1').map(row => row.status)).toEqual(['denied', 'succeeded']);
+});
+
 test('the same call id reuses one row and runs once', async () => {
   updateComputerSettings(store, { execution: 'always' });
   const computer = capability();

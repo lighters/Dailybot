@@ -33,7 +33,7 @@ function locate(word: string, cwd: string): string {
   return absolute.length > 1 ? absolute.replace(/\/+$/u, '') : absolute;
 }
 
-const WRAPPERS = new Set(['env', 'command', 'exec', 'nohup', 'time', 'builtin']);
+const WRAPPERS = new Set(['env', 'command', 'exec', 'nohup', 'time', 'builtin', 'arch', 'nice', 'caffeinate']);
 const ADMIN_COMMANDS = new Set(['sudo', 'su', 'doas', 'pkexec']);
 const SYSTEM_COMMANDS = new Set(['launchctl', 'csrutil', 'diskutil', 'dscl', 'spctl', 'systemsetup', 'osascript']);
 const WRITE_COMMANDS = new Set(['rm', 'mv', 'cp', 'chmod', 'chown', 'ln', 'tee', 'dd', 'truncate']);
@@ -54,14 +54,38 @@ const HOME_SECRET_PATHS = [
   'Library/Application Support/Microsoft Edge',
   'Library/Application Support/BraveSoftware',
 ];
+/**
+ * Where Dailybot keeps its data, relative to the home directory: the service install, and the development host when
+ * started from the home directory. This host's own data dir is added at the check.
+ */
+const DAILYBOT_HOME_PATHS = ['.dailybot', 'Library/Application Support/Dailybot'];
 const UPLOAD_FLAG = /^(-d|--data|-F|--form|-T|--upload-file|--post-data|--post-file)/u;
 const UPLOAD_METHOD = /^(-X|--request)=?(POST|PUT)?$/u;
 const REMOTE_TARGET = /^[^\s/:]+:/u;
 const DOWNLOAD_AND_RUN = /\b(curl|wget)\b[^;&\n]*\|\s*(sudo\s+)?(sh|bash|zsh|python[0-9.]*|node|perl|ruby)\b/u;
+/** Package-manager subcommands that change what is installed on this Mac; their other subcommands only read. */
+const PACKAGE_INSTALL_SUBCOMMANDS: Record<string, readonly string[]> = {
+  brew: ['install', 'reinstall', 'upgrade', 'uninstall', 'remove', 'rm'],
+  pip: ['install', 'uninstall'],
+  gem: ['install', 'uninstall'],
+  cargo: ['install', 'uninstall'],
+};
+/** JavaScript package managers install into the project unless asked for a global install. */
+const GLOBAL_JS_INSTALL_SUBCOMMANDS: Record<string, readonly string[]> = {
+  npm: ['install', 'i', 'add', 'update', 'up', 'uninstall', 'un', 'unlink', 'remove', 'rm', 'r'],
+  pnpm: ['add', 'install', 'i', 'update', 'up', 'remove', 'rm', 'uninstall', 'un'],
+};
+const GLOBAL_JS_FLAGS = ['-g', '--global', '--location=global'];
+const GLOBAL_JS_LOCATION = ['--location', 'global'];
+const YARN_GLOBAL_SUBCOMMANDS = ['add', 'remove'];
+const PIP_COMMAND = /^pip[0-9.]*$/u;
+const PYTHON_COMMAND = /^python[0-9.]*$/u;
 
+// Compared in lower case: the default macOS file system does not distinguish case, so a path check may not either.
 function inside(path: string, root: string): boolean {
-  const clean = normalize(path);
-  return clean === root || clean.startsWith(`${root}/`);
+  const clean = normalize(path).toLowerCase();
+  const base = root.toLowerCase();
+  return clean === base || clean.startsWith(`${base}/`);
 }
 
 function commandName(segment: Segment): { name: string; args: string[] } {
@@ -74,6 +98,24 @@ function commandName(segment: Segment): { name: string; args: string[] } {
     else break;
   }
   return { name: basename(words[index] ?? ''), args: words.slice(index + 1) };
+}
+
+function installsSoftware(segment: Segment): boolean {
+  const { name, args } = commandName(segment);
+  const subcommand = (from: number) => args.slice(from).find(arg => !arg.startsWith('-')) ?? '';
+  if (PYTHON_COMMAND.test(name) && args[0] === '-m' && args[1] === 'pip') {
+    return PACKAGE_INSTALL_SUBCOMMANDS.pip.includes(subcommand(2));
+  }
+  if (PIP_COMMAND.test(name)) return PACKAGE_INSTALL_SUBCOMMANDS.pip.includes(subcommand(0));
+  if (name === 'yarn') return args[0] === 'global' && YARN_GLOBAL_SUBCOMMANDS.includes(subcommand(1));
+  const globalJs = GLOBAL_JS_INSTALL_SUBCOMMANDS[name];
+  if (globalJs) {
+    const global = args.some(
+      (arg, i) => GLOBAL_JS_FLAGS.includes(arg) || (arg === GLOBAL_JS_LOCATION[0] && args[i + 1] === GLOBAL_JS_LOCATION[1])
+    );
+    return global && globalJs.includes(subcommand(0));
+  }
+  return PACKAGE_INSTALL_SUBCOMMANDS[name]?.includes(subcommand(0)) ?? false;
 }
 
 function writesOutsideHome(path: string, home: string): boolean {
@@ -99,7 +141,7 @@ const RULES: readonly Rule[] = [
       if (commandName(segment).name === 'security') return true;
       const secrets = [...HOME_SECRET_PATHS.map(path => `${paths.home}/${path}`), paths.dataDir, paths.updatesDir];
       const words = [...segment.words, ...segment.redirects].flatMap(word => [word, locate(word, cwd)]);
-      return words.some(word => secrets.some(secret => word.includes(secret)));
+      return words.some(word => secrets.some(secret => word.toLowerCase().includes(secret.toLowerCase())));
     },
   },
   {
@@ -136,6 +178,10 @@ const RULES: readonly Rule[] = [
   {
     reason: '会直接运行网上下载的脚本',
     matches: (_segment, { text }) => DOWNLOAD_AND_RUN.test(text),
+  },
+  {
+    reason: '会在这台电脑上安装或卸载软件',
+    matches: segment => installsSoftware(segment),
   },
 ];
 
@@ -228,10 +274,26 @@ function scan(text: string, home: string): Segment[] {
   return segments;
 }
 
+function expandHome(command: string, home: string): string {
+  return command.replace(/\$\{HOME\}|\$HOME\b/gu, home);
+}
+
 /** The reason a command must be confirmed even in "always allow" mode, or undefined. */
 export function flagCommand(command: string, paths: RiskPaths, cwd = paths.home): string | undefined {
-  const text = command.replace(/\$\{HOME\}|\$HOME\b/gu, paths.home);
+  const text = expandHome(command, paths.home);
   const segments = scan(text, paths.home);
   const context: RuleContext = { paths, text, cwd };
   return RULES.find(rule => segments.some(segment => rule.matches(segment, context)))?.reason;
+}
+
+/**
+ * Whether a word of the command names Dailybot's own data directory, as this host keeps it or as a default install
+ * would. A refusal rather than a confirmation: skills, library and credentials are managed in the settings, never by
+ * a command the model runs. Only whole words are resolved, so a path inside `--flag=…` or after a `cd` is not seen.
+ */
+export function touchesProtectedPath(command: string, paths: RiskPaths, cwd = paths.home): boolean {
+  const roots = [paths.dataDir, ...DAILYBOT_HOME_PATHS.map(path => `${paths.home}/${path}`)];
+  return scan(expandHome(command, paths.home), paths.home).some(segment =>
+    [...segment.words, ...segment.redirects].some(word => roots.some(root => inside(locate(word, cwd), root)))
+  );
 }

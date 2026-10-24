@@ -54,6 +54,39 @@ describe('ProposalService.proposeMemory', () => {
     expect(memory.list(botId).map(m => m.content)).toEqual([CITY]);
   });
 
+  it('accepts a question-card answer as the instruction of that answer turn', () => {
+    const userAnswers = {
+      questionId: 'q1',
+      title: '查明天天气需要知道城市',
+      items: [{ prompt: '你想查哪个城市的天气？', answer: '上海' }],
+    };
+    const display = '回答《查明天天气需要知道城市》\n你想查哪个城市的天气：上海';
+    const taskId = tasks.send(botId, '明天天气怎么样', 'pm-answer', { answers: { userAnswers, display } }).taskId;
+
+    expect(proposals.proposeMemory(taskId, { content: CITY, instruction: ' 上海 ' })).toMatchObject({ proposed: true });
+    expect(proposals.listForTask(taskId)).toEqual([
+      expect.objectContaining({ tool: 'remember', status: 'pending', args: { content: CITY } }),
+    ]);
+  });
+
+  it('still rejects an instruction that is neither in the request nor an answer on an answer turn', () => {
+    const userAnswers = {
+      questionId: 'q1',
+      title: '查明天天气需要知道城市',
+      items: [{ prompt: '你想查哪个城市的天气？', answer: '上海' }],
+    };
+    const display = '回答《查明天天气需要知道城市》\n你想查哪个城市的天气：上海';
+    const taskId = tasks.send(botId, '明天天气怎么样', 'pm-answer-2', { answers: { userAnswers, display } }).taskId;
+
+    for (const instruction of ['你想查哪个城市的天气', '上海天气', '海']) {
+      expect(proposals.proposeMemory(taskId, { content: CITY, instruction })).toEqual({
+        rejected: true,
+        reason: '动作指令必须摘自本轮用户消息',
+      });
+    }
+    expect(proposals.listForTask(taskId)).toEqual([]);
+  });
+
   it('rejects an instruction not in the user message', () => {
     const taskId = send('明天天气怎么样');
     expect(proposals.proposeMemory(taskId, { content: '我住在北京', instruction: '我住在北京' })).toEqual({

@@ -77,3 +77,24 @@
 ## 真实模型验收（2026-10-24，MiniMax）
 
 A1 只读命令确认、A2 安装命令拒绝均通过（共 6 次请求）；`npm install -g` 未标高风险，列为缺陷 D4。详见[真实验收记录](real-acceptance-20261024.md)。
+
+## 2026-10-24 修复：包管理器安装进入硬性确认清单（D4）
+
+[真实验收](real-acceptance-20261024.md) 发现 `npm install -g @wecom/cli` 没有被标为高风险，“始终允许”模式下会直接执行。
+
+- 修复：`src/computer/risk.ts` 新增规则“会在这台电脑上安装或卸载软件”，与 `ADMIN_COMMANDS`、`DOWNLOAD_AND_RUN` 同处定义、沿用同一套命令拆分：`npm` / `pnpm` 带 `-g`、`--global` 或 `--location=global` 的安装与卸载子命令、`yarn global add|remove`、`brew install|reinstall|uninstall|remove|rm`（含 `--cask`）、`pip` / `pipX` / `python -m pip` 的 `install|uninstall`、`gem install|uninstall`、`cargo install|uninstall`。项目内的 `npm install`、`pnpm add x`、`npm view`、`npm --version`、`brew list`、`pip list`、`cargo build` 保持不标记。
+- 确认卡：`web/src/CommandCard.tsx` 直接显示后端写入的 `flagged` 原因，新类别无需改前端。
+- 测试（先写失败再修）：`tests/computer-risk.test.ts` 新增 20 条应标记用例（含 `which wecom || npm install -g @wecom/cli` 这类复合命令与绝对路径的 `brew`）和 10 条不应标记用例；原先“不标记”列表里的 `npm install -g wecom-cli`、`brew install node` 改为应标记。
+- 审阅后补充（PR #60 只读审阅的“次要 4”）：`arch` / `nice` / `caffeinate` 加入 `WRAPPERS`，`arch -arm64 brew install node` 这类 Apple Silicon 写法也标记；`brew upgrade`、`npm update -g` / `pnpm update -g`、`npm install --location global` 加入清单。新增 8 条应标记、2 条不应标记用例。
+- 未覆盖：`npx`、`uv`、`pipx`、`conda`、`port`、`brew bundle`、`npm exec` 等其他安装器仍不在清单；合并短选项（`npm i -gf x`）、单横线长选项（`-global`）、`npm --prefix … install -g`、`python -W ignore -m pip install` 等变体不识别；项目内 `npm install` 会运行依赖的 `postinstall` 脚本，保持不标记是明确决策（审阅建议记入 ROADMAP）；`sudo` 前缀的安装继续按“需要管理员权限”标记。
+
+## 2026-10-24 修复：访问 Dailybot 数据目录的命令直接拒绝（D3 的本机命令部分）
+
+[真实验收](real-acceptance-20261024.md) 发现没有启用技能的助手用 `run_command` 在磁盘上找技能目录，包括 Dailybot 的数据目录；此前这类命令只按“会读取或修改凭据”要求确认，“始终允许”模式下用户看不到卡就会执行。系统指令部分（无技能时直接说明）在另一个会话处理。
+
+- 修复：`src/computer/risk.ts` 新增 `touchesProtectedPath`，沿用同一命令扫描器，把每个词（含重定向目标）按工作目录 `locate` 规范化后与受保护根做前缀匹配；根为本宿主的数据目录（`openApplication` 传入的 `dataDir`，已 `realpath`）以及 `DAILYBOT_HOME_PATHS`（`~/.dailybot`、`~/Library/Application Support/Dailybot`）。不靠关键词“skills”或“Dailybot”：`echo Dailybot skills`、`ls skills`、`~/.dailybot-notes`、`~/Projects/dailybot` 都不命中。
+- `ComputerCapability.admit` 在命令次数检查之后、风险标记之前判断：命中即写一行 `denied`（`decidedBy: 'auto'`，无 `flagged`、无输出），同一事务里插入的 `capability_calls` 行随即结算为 `failed`，工具收到状态 `denied` 和可读中文原因；always / ask 两种模式行为相同。用户点“拒绝”仍是 `decidedBy: 'user'`，原因文字不变。不涉及模型请求预算。
+- 测试（先写失败再修）：`tests/computer-risk.test.ts` 新增 12 条命中用例（引号、转义空格、`$HOME` / `${HOME}`、`..`、重定向、`&&` 后段、`$(…)` 内）、3 条相对工作目录用例、7 条不命中用例；`tests/computer-capability.test.ts` 新增 always / ask 两种模式的拒绝与审计断言、6 条真实临时目录命令不执行、拒绝占一次命令额度且下一条命令照常运行。
+- 审阅后修复（PR #60 只读审阅的“重要 1”）：路径比较原先区分大小写，而 macOS 默认 APFS 不区分，`ls ~/.DAILYBOT`、`cat ~/library/application\ support/dailybot/...` 既不拒绝也不确认。现在 `inside()` 与“会读取或修改凭据”规则的子串匹配都按小写比较；`tests/computer-risk.test.ts` 新增 5 条大小写用例，`tests/computer-capability.test.ts` 新增 `ls APP`、`ls ~/.DailyBot` 在真实临时目录里被拒。
+- 已知绕开方式（未处理，审阅已核实）：`cd Library/Application\ Support && ls Dailybot`、`tar -C ~/Library/Application\ Support Dailybot` 这类先给目录再用相对名字的写法，扫描器不跟踪 `cd` 或 `-C`；`--flag=~/.dailybot` 形式的路径嵌在选项里不单独成词；嵌套 shell 与解释器字符串（`sh -c 'ls ~/.dailybot'`、`eval "…"`、`python3 -c "…expanduser('~/.dailybot')…"`）整段是一个词，`~` 不在词首不展开；`$PWD`、`~user`、`${HOME:-…}` 不展开；`~/.dailybo*`、`~/.dailybot{,}` 等通配与花括号不展开；用户自己建到数据目录的符号链接不解析（`ln -s <数据目录> ~/db` 本身会被拒，只有已存在的链接可绕开；宿主的 `dataDir` 与工作目录已 `realpath`）；`find ~ -name product.sqlite` 之类的遍历间接触达。这些命令仍全部进入审计表；其中选项里嵌着数据目录绝对路径的写法还会被“会读取或修改凭据”规则要求确认，其余几类两条规则都不命中——它是对直接路径引用的拒绝，不是沙箱。
+- 审阅提出、未改的次要项：`workingDirectory` 只拦 `dataDir` / `updatesDir`，不拦 `~/.dailybot` 与 `~/Library/Application Support/Dailybot`（当前命令名也按工作目录解析，所以在那里运行任何命令都会被拒，结果安全但不显式）；命令卡对宿主拒绝与用户拒绝都显示“已拒绝”（界面改动按入口清单流程另做）。

@@ -32,6 +32,13 @@ const LIBRARY_DOCUMENT_KEPT = '上传的文档不能用草稿改写正文，可�
 const LIBRARY_DRAFT_HANDLED = '用户已处理这张资料草稿卡，不要再次提议';
 const SKILL_DRAFT_HANDLED = '用户已处理这张技能草稿卡，不要再次提议';
 interface LibraryDraftInput { instruction: string; title: string; content: string; noteId?: string }
+// An answer turn repeats the original request as its prompt; the words the user typed this turn are the answers,
+// so an instruction that is one whole answer is quoted from this turn. Part of an answer is not.
+function quotesAnswer(task: TaskRecord, instruction: string): boolean {
+  return (task.userAnswers?.items ?? []).some(
+    item => instructionBound(item.answer, instruction) && instructionBound(instruction, item.answer)
+  );
+}
 const lineCount = (value: string) => value.split('\n').length;
 // An update replaces the whole text, so the card says so with line counts: lines a draft drops are not otherwise visible.
 const libraryDraftSummary = (title: string, update?: { nextRevision: number; baseLines: number; lines: number }) =>
@@ -472,7 +479,7 @@ export class ProposalService {
     if (!content || content.length > MEMORY_MAX_CHARACTERS) {
       return { rejected: true, reason: `记忆内容需在 1–${MEMORY_MAX_CHARACTERS} 字之间` };
     }
-    if (!instructionBound(task.prompt, input.instruction)) {
+    if (!instructionBound(task.prompt, input.instruction) && !quotesAnswer(task, input.instruction)) {
       return { rejected: true, reason: '动作指令必须摘自本轮用户消息' };
     }
     const own = this.listForTask(taskId).filter(p => p.tool === 'remember');
