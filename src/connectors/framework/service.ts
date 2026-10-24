@@ -334,10 +334,11 @@ export class ConnectorService {
       const pending = this.store.get<PendingChange>(CONNECTOR_CHANGE, id);
       if (!pending) continue;
       if (pending.kind === 'uninstall') {
-        // Like a replacement below, a file that cannot be removed now does not keep the host from starting: a secret
-        // that could not be deleted leaves the connection whole, a login directory left behind waits for the next start.
+        // Like a replacement below, a file that cannot be removed now does not keep the host from starting. The
+        // connection cannot be trusted either way (its secret unreadable or already gone), so it reads as needing
+        // re-entry rather than connected; a login directory left behind keeps the change for the next start.
         if (this.installed(id)?.connectionRevision !== pending.connectionRevision) this.store.remove(CONNECTOR_CHANGE, id);
-        else await this.finishUninstall(plugin).catch(() => undefined);
+        else await this.finishUninstall(plugin).catch(() => this.markNeedsReauth(id));
         continue;
       }
       // The secret names the revision it was saved for: this one means the switch only lacked its record; any other
