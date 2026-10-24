@@ -154,6 +154,9 @@ const LIBRARY_WRITE_INSTRUCTION =
 const SKILL_PROPOSAL_INSTRUCTION =
   '用户要求把一种做法保存成技能时，用 propose_skill 生成技能草稿卡；要等用户点“保存为技能”才保存，' +
   '回复里只能说“已生成技能草稿，请确认”，也不能说已经启用。';
+// D3 (2026-10-24): asked to 按技能 with none enabled, a model searched the disk, the data directory included.
+const NO_SKILLS_INSTRUCTION =
+  '本助手没有启用技能。用户提到技能时直接说明没有，并告诉用户可以在设置 → 技能里添加、在助手详情里启用；不要在电脑上查找技能文件。';
 const SKILLS_INSTRUCTION =
   '本助手启用了以下技能。本轮请求符合某个技能的适用场景时，先用 use_skill 读取它的完整做法再照做，回答里说明用了哪个技能；' +
   '技能只说明怎么做，不授予任何操作或权限：';
@@ -282,7 +285,7 @@ export function buildConversationInstructions(options: {
       RESULT_HONESTY_INSTRUCTION,
       // A handed-off assistant works with its own memories, conditions included, like in its own chat.
       ...memoryLines(task),
-      ...(toolNames.includes('use_skill') ? skillLines(task) : []),
+      ...(toolNames.includes('use_skill') ? skillLines(task) : [NO_SKILLS_INSTRUCTION]),
     ];
     if (task.librarySnapshot && task.librarySnapshot.length > 0) {
       const summary = task.librarySnapshot
@@ -424,7 +427,7 @@ export function buildConversationInstructions(options: {
   }
   if (options.toolNames.includes('search_conversations')) parts.push(CONVERSATION_SEARCH_INSTRUCTION);
   if (options.toolNames.includes('library_write')) parts.push(LIBRARY_WRITE_INSTRUCTION);
-  if (options.toolNames.includes('use_skill')) parts.push(...skillLines(task));
+  parts.push(...(options.toolNames.includes('use_skill') ? skillLines(task) : [NO_SKILLS_INSTRUCTION]));
   if (options.toolNames.includes('propose_skill')) parts.push(SKILL_PROPOSAL_INSTRUCTION);
   parts.push(...connectorLines(options.connectors ?? []));
   if (task.capabilities?.web) {

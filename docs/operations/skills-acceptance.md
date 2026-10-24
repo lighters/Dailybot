@@ -34,3 +34,13 @@
 截图（合成内容）：[技能草稿卡](../../outputs/skill-draft-pending-desktop-20261021.png)、[SKILL.md 导入后的表单](../../outputs/skill-import-desktop-20261021.png)、[计划表单选技能](../../outputs/skills-plan-form-desktop-20261021.png)、[设置 → 技能](../../outputs/skills-settings-desktop-20261021.png)、[助手详情的开关](../../outputs/skills-bot-desktop-20261021.png)、[手机](../../outputs/skills-settings-phone-20261021.png)。
 
 未做：历史版本恢复、按作用范围限制；真实模型是否在合适时读取技能未验证。
+
+## 2026-10-24 真实验收 D3 的修复：没有技能时的指令
+
+[真实验收](real-acceptance-20261024.md) 里，一个没有启用技能的助手收到“按技能出今天的晨报”，MiniMax 用 `run_command` 在磁盘上找技能目录，包括 Dailybot 的数据目录。原因是提示词只在有技能时提技能，没有技能时对“技能”一词什么都没说。
+
+改动（`src/runtime/instructions.ts`）：任务没有 `use_skill` 工具（即这个助手没有冻结任何技能）时注入 `NO_SKILLS_INSTRUCTION`：“本助手没有启用技能。用户提到技能时直接说明没有，并告诉用户可以在设置 → 技能里添加、在助手详情里启用；不要在电脑上查找技能文件。”聊天、计划和交办任务都适用；有技能时仍是原来的技能列表，不含这句。
+
+测试 `tests/skills.test.ts`“an assistant without skills is told to say so and not to search the disk; one with skills is not”（先失败后通过）：同一个助手未启用技能时任务没有 `skillSnapshot`、指令含这句（包括带 `run_command` 的情况和交办来源）；启用一个技能后指令列出技能且不含这句。
+
+未做：`run_command` 对 Dailybot 数据目录等受保护路径的拦截由另一个会话在 `src/computer/` 里做（见真实验收 D3 的第二半）；真实模型是否照指令直说而不查磁盘，要再跑一次 A10-2。
