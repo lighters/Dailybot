@@ -87,8 +87,9 @@ describe('feishu connector through the connector service', () => {
       body: { content: JSON.stringify({ text: '周会改到周三' }) },
       sender: { id: appId, id_type: 'app_id', sender_type: 'app' },
     });
-    const reconcile = () =>
-      connectors.reconcile('feishu', 'feishu_send_message', { chat: 'chat:oc_1', text: '周会改到周三' }, 'chat:oc_1', 'm1', since);
+    const binding = connectors.binding('feishu');
+    const reconcile = async () => (await connectors.boundConnection('feishu', binding, true))
+      .reconcile('feishu_send_message', { chat: 'chat:oc_1', text: '周会改到周三' }, 'chat:oc_1', 'm1', since);
     // Another bot in the group posted the same text first; it is not taken for ours.
     feishu.messages = [sent('om_other_bot', 'cli_other'), sent('om_ours', APP_ID)];
     expect(await reconcile()).toMatchObject({ id: 'om_ours' });

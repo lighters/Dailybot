@@ -101,7 +101,9 @@ describe('connectors end to end', () => {
     const { server, main } = await installAndGrant(application);
     const task = await send(application, main.botId, '看看 acme/widgets 有哪些 issue');
 
-    expect(task.connectorGrants).toEqual([{ connectorId: 'demo', resources: ['acme/widgets'] }]);
+    expect(task.connectorGrants).toEqual([{
+      connectorId: 'demo', principalKey: 'demo:octo', connectionRevision: 1,
+      resources: ['acme/widgets'] }]);
     expect(results[0]).toContain('登录页白屏');
     expect(application.tasks.steps(task.taskId).map(s => [s.label, s.status])).toEqual([['列出问题', 'succeeded']]);
     expect(seen[0]).toContain('已连接的外部应用：Demo（acme/widgets）');
@@ -307,7 +309,7 @@ describe('connectors end to end', () => {
     const stuck: ExternalAction = {
       actionId: '11111111-2222-3333-4444-555555555555', proposalId: 'p-stuck', taskId: 't', botId: main.botId,
       connectorId: 'demo', tool: 'demo_comment', repo: 'acme/widgets', args: { repo: 'acme/widgets', number: 1, body: '已修复' },
-      marker, status: 'sending', createdAt: now, updatedAt: now,
+      marker, connection: application.connectors.binding('demo'), status: 'sending', createdAt: now, updatedAt: now,
     };
     application.store.put(EXTERNAL_ACTION, stuck.actionId, stuck);
     await application.close();

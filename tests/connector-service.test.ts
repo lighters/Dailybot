@@ -53,7 +53,9 @@ describe('connector service', () => {
     await service.install('demo', { token: TOKEN });
     await expect(service.setGrant('bot-1', 'demo', ['acme/secret'])).rejects.toThrow('acme/secret');
     expect(await service.setGrant('bot-1', 'demo', ['acme/widgets', 'acme/gears'])).toEqual(['acme/widgets', 'acme/gears']);
-    expect(frozenConnectorGrants(store, 'bot-1')).toEqual([{ connectorId: 'demo', resources: ['acme/widgets', 'acme/gears'] }]);
+    expect(frozenConnectorGrants(store, 'bot-1')).toEqual([{
+      connectorId: 'demo', principalKey: 'demo:octo', connectionRevision: 1,
+      resources: ['acme/widgets', 'acme/gears'] }]);
     expect(frozenConnectorGrants(store, 'bot-2')).toEqual([]);
   });
 
@@ -63,7 +65,9 @@ describe('connector service', () => {
     const down = open(demoFetch(502));
     expect(await down.setGrant('bot-1', 'demo', ['acme/gears'])).toEqual(['acme/gears']);
     await expect(down.setGrant('bot-1', 'demo', ['acme/gears', 'acme/bolts'])).rejects.toThrow();
-    expect(frozenConnectorGrants(store, 'bot-1')).toEqual([{ connectorId: 'demo', resources: ['acme/gears'] }]);
+    expect(frozenConnectorGrants(store, 'bot-1')).toEqual([{
+      connectorId: 'demo', principalKey: 'demo:octo', connectionRevision: 1,
+      resources: ['acme/gears'] }]);
   });
 
   it('refuses a change made from a stale list, so a revoke cannot drop a grant added elsewhere', async () => {
@@ -112,7 +116,9 @@ describe('connector service', () => {
     store.put('connector-grant', 'bot-1:demo', { botId: 'bot-1', connectorId: 'demo', resources: ['acme/widgets'], updatedAt });
     expect(service.grantView('bot-1', 'demo')).toEqual({ resources: ['acme/widgets'], titles: {}, writable: ['acme/widgets'] });
     expect(service.grantsFor('bot-1')[0]).toMatchObject({ resources: ['acme/widgets'], titles: {} });
-    expect(frozenConnectorGrants(store, 'bot-1')).toEqual([{ connectorId: 'demo', resources: ['acme/widgets'] }]);
+    expect(frozenConnectorGrants(store, 'bot-1')).toEqual([{
+      connectorId: 'demo', principalKey: 'demo:octo', connectionRevision: 1,
+      resources: ['acme/widgets'] }]);
   });
 
   it('uninstalling removes the token, the install and every grant', async () => {

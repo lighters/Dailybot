@@ -24,7 +24,8 @@ export const processPlugin: ProcessConnectorPlugin = {
   },
   verify: async program => {
     const output = await program.run([PROGRAM, 'env']);
-    return { login: asString(asRecord(asRecord(JSON.parse(output.stdout)).env).HOME) };
+    const home = asString(asRecord(asRecord(JSON.parse(output.stdout)).env).HOME);
+    return { login: home, principalKey: `local:${home}` };
   },
   listResources: async () => ({
     items: [
@@ -79,6 +80,6 @@ export const loginPlugin: ProcessConnectorPlugin = {
   verify: async program => {
     const output = await program.run([PROGRAM, 'authorized']);
     if (output.stdout !== 'yes') throw new ConnectorError('needs_reauth', 'Scan 还没有登录');
-    return { login: 'scanned-user' };
+    return { login: 'scanned-user', principalKey: 'scan:scanned-user' };
   },
 };

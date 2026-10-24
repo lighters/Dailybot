@@ -767,6 +767,24 @@ outputs/issue7-saved-results-20261023/*
 !outputs/issue7-saved-results-20261023/visual.json
 !outputs/issue7-saved-results-20261023/workspace.json
 
+!outputs/connector-onboarding-20261023/
+outputs/connector-onboarding-20261023/*
+!outputs/connector-onboarding-20261023/phone.png
+!outputs/connector-onboarding-20261023/wide.png
+!outputs/connector-onboarding-20261023/desktop.png
+!outputs/connector-onboarding-20261023/qr.json
+!outputs/connector-onboarding-20261023/ia.json
+!outputs/connector-onboarding-20261023/sweep.json
+
+!outputs/connector-onboarding-20261024/
+outputs/connector-onboarding-20261024/*
+!outputs/connector-onboarding-20261024/ia-e2e.json
+!outputs/connector-onboarding-20261024/sweep.json
+!outputs/connector-onboarding-20261024/qr-login-e2e.json
+!outputs/connector-onboarding-20261024/qr-login-waiting-1280.png
+!outputs/connector-onboarding-20261024/qr-login-resumed-1920.png
+!outputs/connector-onboarding-20261024/qr-login-waiting-375.png
+
 !outputs/issue-closeout-20261023/
 outputs/issue-closeout-20261023/*
 !outputs/issue-closeout-20261023/group-reference.json

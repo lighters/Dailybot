@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import {
   asArray,
   asRecord,
@@ -81,17 +82,30 @@ export const wecomCliPlugin: ProcessConnectorPlugin = {
     resource: { kind: 'chat', label: '内容' },
   },
   async verify(program) {
-    const status = (await program.run(['auth', 'show', '--status'])).stdout.trim();
+    const checked = await program.run(['auth', 'show', '--status']);
+    if (checked.exitCode !== 0) throw new ConnectorError('unavailable', '无法检查企业微信授权，请稍后重新连接');
+    const status = checked.stdout.trim();
     if (status === 'unauthorized') throw new ConnectorError('needs_reauth', WECOM_LOGIN_HINT);
     if (status !== 'authorized') {
       throw new ConnectorError('unavailable', '无法确认企业微信 CLI 的授权状态，请确认安装的是官方 wecom-cli');
     }
-    // whoami's fields are not documented; read the likely ones and fall back to a fixed name.
     const me = await readCli(program, ['identity', 'whoami']);
     const person = asRecord(me.user ?? me.data ?? me);
-    const userid = asString(person.userid);
-    const name = asString(person.name);
-    return { login: userid || name || '企业微信', ...(name ? { name } : {}) };
+    const context = asString(me.extra_identity_context);
+    const identity = /^授权真人用户身份：[^\n]*\r?\n名字：[ \t]*([^\n]+)\r?\nID：[ \t]*(\S+)[ \t]*$/mu.exec(context);
+    const robot = /^机器人身份：[^\n]*\r?\n名字：[ \t]*([^\n]+)\r?\nID：[ \t]*(\S+)[ \t]*$/mu.exec(context);
+    const structuredContext = context.startsWith('<extra_identity_context>') && context.trimEnd().endsWith('</extra_identity_context>');
+    const userid = structuredContext && robot ? identity?.[2] ?? '' : asString(person.userid);
+    const name = structuredContext && robot ? identity?.[1]?.trim() ?? '' : asString(person.name);
+    if (!userid) throw new ConnectorError('unavailable', '企业微信未返回可验证的账号身份，请重新扫码或更新官方 CLI');
+    // Official auth show exposes the public robot ID, never its secret; a new robot changes access scope.
+    const details = await program.run(['auth', 'show']);
+    const botId = /^Bot ID: (\S+)$/mu.exec(details.stdout)?.[1];
+    if (details.exitCode !== 0 || !botId) {
+      throw new ConnectorError('unavailable', '无法确认企业微信机器人身份，请重新扫码连接');
+    }
+    const principalKey = createHash('sha256').update(JSON.stringify(['wecom', botId, robot?.[2] ?? '', userid])).digest('hex');
+    return { login: userid, principalKey, ...(name ? { name } : {}) };
   },
   async listResources(program, page) {
     const files = await recentPages(program, page);

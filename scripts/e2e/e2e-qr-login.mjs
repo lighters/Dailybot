@@ -1,13 +1,12 @@
 import { createRequire } from 'node:module';
-import { writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 // playwright-core is not a project dependency: point DAILYBOT_E2E_PLAYWRIGHT at an installed copy (see README.md).
 const { chromium } = createRequire(import.meta.url)(process.env.DAILYBOT_E2E_PLAYWRIGHT ?? 'playwright-core');
 
 // R2-18: Settings → 连接 → 企业微信 → 扫码登录 with the fake wecom-cli (tests/fixtures/wecom/fake-wecom-cli.mjs).
-// The host's data directory must hold connector-state/wecom/scenario.json with {"auth":"unauthorized"}; the fake
-// "scans" when this script writes `scanned` into that directory. Arguments: output directory, the wecom state
-// directory, the fake program's absolute path. Exits 1 when a check fails.
+// Use an isolated host. The fake scans when this script writes `auth/scanned` in the current QR generation.
+// Arguments: output directory, connector-state/wecom root, fake program absolute path. Exits 1 on failed checks.
 const [out, stateDir, program] = process.argv.slice(2);
 const base = process.env.DAILYBOT_E2E_BASE ?? 'http://127.0.0.1:4391';
 const browser = await chromium.launch({ executablePath: process.env.DAILYBOT_E2E_CHROME });
@@ -24,16 +23,33 @@ async function openForm(viewport, colorScheme = 'light') {
   await page.goto(`${base}/#settings/connections`);
   // The CLI row, not 企业微信（大渊）.
   const row = page.locator('.connector-row', { has: page.locator('strong', { hasText: /^企业微信$/u }) });
-  await row.getByRole('button', { name: /^(连接|重新填写)$/u }).click();
-  await row.getByLabel('wecom-cli 程序路径（可选）').fill(program);
+  await row.getByRole('button', { name: /^(连接|重新连接|更换账号)$/u }).click();
   return { page, row };
+}
+
+async function checkQrVisible(row, name) {
+  const visible = await row.locator('.connector-login-qr').evaluate(image => {
+    const targets = [image, image.closest('form').querySelector('.connector-form-actions')];
+    return targets.every(target => {
+      const rect = target.getBoundingClientRect();
+      if (rect.top < 0 || rect.bottom > window.innerHeight) return false;
+      for (let parent = target.parentElement; parent; parent = parent.parentElement) {
+        if (!/(auto|scroll|hidden)/.test(getComputedStyle(parent).overflowY)) continue;
+        const bounds = parent.getBoundingClientRect();
+        if (rect.top < bounds.top || rect.bottom > bounds.bottom) return false;
+      }
+      return true;
+    });
+  });
+  check(`entire QR and cancel visible without test scrolling (${name})`, visible);
 }
 
 async function startLogin(page, row, name) {
   const terminal = row.locator('details.connector-terminal');
   check(`terminal route folded (${name})`, !(await terminal.evaluate(node => node.open)));
   await terminal.locator('summary').click();
-  const paths = await terminal.locator('small').textContent();
+  await row.getByLabel('wecom-cli 程序路径（可选）').fill(program);
+  const paths = (await terminal.locator('small').allTextContents()).join(' ');
   check(`state directory shown once, in the command (${name})`, paths?.split(stateDir).length === 2, paths);
   const verify = await row.locator('button[type="submit"]').textContent();
   check(`terminal check named as such (${name})`, verify === '已在终端登录，验证', verify);
@@ -48,7 +64,7 @@ async function startLogin(page, row, name) {
     const image = document.querySelector('.connector-login-qr');
     return image instanceof HTMLImageElement && image.complete && image.naturalWidth > 0;
   });
-  await qr.scrollIntoViewIfNeeded();
+  await checkQrVisible(row, name);
   const status = await row.getByRole('status').textContent();
   check(`status asks for the scan (${name})`, status?.includes('请用手机上的企业微信扫码'), status);
   const buttons = await row.locator('.connector-form-actions button').allTextContents();
@@ -75,15 +91,49 @@ async function startLogin(page, row, name) {
   await page.context().close();
 }
 
-// Wide: the waiting state; then opening another connector's form ends it with a note.
+// Wide: switching and reloading resume the same host session without DELETE or a new POST.
 {
   const { page, row } = await openForm({ width: 1920, height: 1080 });
+  const mutations = [];
+  page.on('request', request => {
+    if (request.url().endsWith('/api/connectors/wecom/login') && request.method() !== 'GET') {
+      mutations.push(request.method());
+    }
+  });
   await startLogin(page, row, '1920');
-  await page.locator('.connector-row', { hasText: 'Notion' }).getByRole('button', { name: '连接' }).click();
-  const note = page.getByRole('status').filter({ hasText: '已取消企业微信的扫码登录' });
-  await note.waitFor();
-  const view = await page.evaluate(async () => (await fetch('/api/connectors/wecom/login')).json());
-  check('another form ends the waiting login (1920)', view.state === 'cancelled', JSON.stringify(view));
+  let pendingRead;
+  await page.route('**/api/connectors/wecom/login', route => {
+    if (route.request().method() === 'GET' && !pendingRead) pendingRead = route;
+    else return route.continue();
+  });
+  await page.waitForRequest(request => request.url().endsWith('/api/connectors/wecom/login') && request.method() === 'GET');
+  const notion = page.locator('.connector-row', { hasText: 'Notion' });
+  await notion.getByRole('button', { name: '连接', exact: true }).click();
+  await pendingRead.fulfill({ json: { state: 'done', qr: false, qrVersion: 1 } });
+  await page.unroute('**/api/connectors/wecom/login');
+  await notion.locator('.connector-form').waitFor();
+  check('late status from previous form leaves the selected form open', await notion.locator('.connector-form').isVisible());
+  await row.getByRole('button', { name: '连接', exact: true }).click();
+  await row.getByRole('img', { name: /登录二维码/u }).waitFor();
+  check('switching back restores waiting QR', true);
+  await page.reload();
+  await row.getByRole('button', { name: '连接', exact: true }).click();
+  await row.getByRole('img', { name: /登录二维码/u }).waitFor();
+  check('refresh and reopen restores waiting QR without starting or cancelling', mutations.join(',') === 'POST', mutations.join(','));
+  await checkQrVisible(row, 'resumed-1920');
+  await page.screenshot({ path: join(out, 'qr-login-resumed-1920.png') });
+  // Only the status projection is held at verifying; cancellation must still reach the real test host.
+  await page.route('**/api/connectors/wecom/login', route => {
+    if (route.request().method() === 'GET') {
+      return route.fulfill({ json: { state: 'verifying', qr: false, qrVersion: 1 } });
+    }
+    return route.continue();
+  });
+  await row.getByRole('status').filter({ hasText: '已扫码，正在确认登录' }).waitFor();
+  await row.getByRole('button', { name: '取消', exact: true }).click();
+  await page.unroute('**/api/connectors/wecom/login');
+  check('explicit cancel remains callable during verification', mutations.join(',') === 'POST,DELETE', mutations.join(','));
+  await row.getByRole('status').filter({ hasText: '已取消扫码登录' }).waitFor();
   await page.context().close();
 }
 
@@ -102,11 +152,17 @@ async function startLogin(page, row, name) {
 {
   const { page, row } = await openForm({ width: 1280, height: 800 });
   await startLogin(page, row, '1280');
-  writeFileSync(join(stateDir, 'scanned'), '');
-  await row.getByText('已连接 · zhangsan').waitFor({ timeout: 15_000 });
+  const generations = join(stateDir, 'generations');
+  const candidates = existsSync(generations)
+    ? readdirSync(generations).map(name => join(generations, name))
+    : [stateDir];
+  const waiting = candidates.filter(dir => existsSync(join(dir, 'login-qr.png')));
+  if (waiting.length !== 1) throw new Error(`Expected exactly one active login QR, found ${waiting.length}`);
+  writeFileSync(join(waiting[0], 'auth', 'scanned'), '');
+  await row.getByText('已连接 · 张三').waitFor({ timeout: 15_000 });
   check('connected after the scan (1280)', true);
   const focused = await page.evaluate(() => document.activeElement?.textContent);
-  check('focus lands on the row’s 重新填写 when the form closes (1280)', focused === '重新填写', focused);
+  check('focus lands on the row’s 更换账号 when the form closes (1280)', focused === '更换账号', focused);
   await page.screenshot({ path: join(out, 'qr-login-connected-1280.png') });
   await page.context().close();
 }

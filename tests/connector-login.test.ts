@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs';
+import { existsSync, readdirSync, statSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -17,7 +17,13 @@ const SHORT_TIMEOUT_MS = 1_500;
 let dir: string;
 let store: ProductStore;
 let connectors: ConnectorService;
-const stateDir = () => join(dir, 'connector-state', 'scan');
+const rootDir = () => join(dir, 'connector-state', 'scan');
+const stateDir = () => {
+  const generations = join(rootDir(), 'generations');
+  if (!existsSync(generations)) return rootDir();
+  const dirs = readdirSync(generations).map(name => join(generations, name));
+  return dirs.sort((a, b) => statSync(b).birthtimeMs - statSync(a).birthtimeMs)[0] ?? rootDir();
+};
 const open = (timeoutMs?: number) =>
   new ConnectorService(store, new FileCredentials(join(dir, 'credentials.json'), '凭据无法读取'), [loginPlugin, processPlugin], fetch, {
     stateDir: join(dir, 'connector-state'),
@@ -46,8 +52,8 @@ function alive(pid: number): boolean {
 }
 
 async function scenario(name: string): Promise<void> {
-  await mkdir(stateDir(), { recursive: true });
-  await writeFile(join(stateDir(), 'login-scenario'), name);
+  await mkdir(rootDir(), { recursive: true });
+  await writeFile(join(rootDir(), 'login-scenario'), name);
 }
 
 beforeEach(async () => {
