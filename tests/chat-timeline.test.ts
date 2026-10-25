@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { BotDefinition, ChatMessage, TaskRecord } from '../src/contracts/domain';
+import type { CommandRun } from '../src/computer/commands';
 import { ChatMessages, type ChatMessagesProps } from '../web/src/ChatMessages';
 import { dayLabel, isNearBottom } from '../web/src/chat-timeline';
 import { copyText, TaskArtifactLink } from '../web/src/TaskArtifacts';
@@ -83,6 +84,31 @@ describe('running task controls', () => {
   it('shows which task is being stopped and disables its button meanwhile', () => {
     const html = render([message('a', '2026-10-17T09:00:00+08:00')], [task({ taskId: 'running' })], { cancellingTaskId: 'running' });
     expect(html).toMatch(/<button[^>]*disabled[^>]*>正在停止…<\/button>/u);
+  });
+});
+
+describe('command cards of a handed-off task', () => {
+  const research: BotDefinition = { ...bot, botId: 'research', name: '研究', isMain: false };
+  const command: CommandRun = {
+    id: 'cmd', taskId: 'child', runId: 'child', botId: research.botId, origin: 'delegation', command: 'curl -sI https://example.com',
+    cwd: '/tmp', reason: '核对来源', status: 'pending_approval', output: '', outputTruncated: false,
+    createdAt: '2026-10-17T09:59:50+08:00', updatedAt: '2026-10-17T09:59:50+08:00',
+  };
+  const child = task({ taskId: 'child', botId: research.botId, botSnapshot: research, parentTaskId: 'parent' });
+
+  it('names the assistant whose task asked to run the command, not the chat it shows in', () => {
+    for (const status of ['running', 'succeeded'] as const) {
+      const parent = task({ taskId: 'parent', status, createdAt: '2026-10-17T09:59:40+08:00' });
+      const messages = [
+        { ...message('ask', '2026-10-17T09:59:40+08:00'), taskId: 'parent' },
+        ...(status === 'succeeded' ? [{ ...message('reply', '2026-10-17T09:59:59+08:00', 'assistant'), taskId: 'parent' }] : []),
+      ];
+      const html = render(messages, [parent], {
+        chat: { bot, messages, tasks: [parent], delegatedTasks: [child], commands: [command] },
+      });
+      expect(html).toContain('研究 想在你的电脑上运行命令');
+      expect(html).not.toContain('主助手 想在你的电脑上运行命令');
+    }
   });
 });
 

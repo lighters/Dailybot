@@ -109,17 +109,17 @@ type CommandProps = Pick<ChatMessagesProps, 'chat' | 'computerLocal' | 'onDecide
 const noCommandAction = async () => {};
 const noQuestionReload = () => {};
 
-/** Command cards of a task and of the specialist task it handed off, oldest first. */
+/** Command cards of a task and of the specialist tasks it handed off, oldest first, each under its own assistant's name. */
 function TaskCommands({ chat, taskId, botName, computerLocal, onDecideCommand, onStopCommand }: CommandProps) {
-  const children = (chat.delegatedTasks ?? []).filter(t => t.parentTaskId === taskId).map(t => t.taskId);
-  const commands = (chat.commands ?? []).filter(c => c.taskId === taskId || children.includes(c.taskId));
+  const children = (chat.delegatedTasks ?? []).filter(t => t.parentTaskId === taskId);
+  const commands = (chat.commands ?? []).filter(c => c.taskId === taskId || children.some(t => t.taskId === c.taskId));
   return (
     <>
       {commands.map(command => (
         <CommandCard
           key={command.id}
           command={command}
-          botName={botName}
+          botName={children.find(t => t.taskId === command.taskId)?.botSnapshot.name ?? botName}
           local={Boolean(computerLocal)}
           onDecide={onDecideCommand ?? noCommandAction}
           onStop={onStopCommand ?? noCommandAction}
