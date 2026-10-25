@@ -126,3 +126,12 @@
 `scripts/e2e/e2e-ia.mjs` 对同一宿主通过（`ok: true`，3 个宽度）；`e2e-sweep.mjs` 没有跑（它需要 `slow-host.mts` 的慢回复宿主，本次界面只加了一行说明文字）。
 
 限制：Faux 证据；MiniMax-M3 在 6144 + 2048 下是否仍截断、模型是否按说明在汇总里写明“结果不完整”，要再跑一次真实验收 A9。`low` 思考预算 2048 是 Pi 的默认值，没有在这里改。截图在会话临时目录，没有进入 `outputs/`。
+
+
+## 2026-10-25 夜 · 模拟模式下超过 500 字的点名交办不再静默丢失（#67）
+
+现象：默认离线档位里，一条超过 500 字的点名交办（典型是“让会议助手整理…，再请研究助手列出风险。纪要如下。……”）不产生子任务，主任务以通用模拟回复成功结束。原因：Faux 主聊天分支把整条消息填进 `delegate_to_bot` 的 `instruction`，超过 `INSTRUCTION_LIMITS.maxLength` 后 Pi 参数校验失败，转到通用回复。群聊分支早已截断。
+
+改动：`src/runtime/pi-adapter.ts` 两个分支共用 `fauxInstruction()`，按字符取消息前 `INSTRUCTION_LIMITS.maxLength` 个字。截取的是原消息开头，`instructionBound` 照常判为摘自本轮消息。只影响模拟模式；真实模型自己写 `instruction`，不经过这里。
+
+测试（先失败后通过）：`tests/multi-delegation.test.ts`“模拟模式下超过指令上限的长消息仍交给两位助手（#67）”——约 760 字的消息得到两个成功的子任务，各自目标之后都带完整纪要。

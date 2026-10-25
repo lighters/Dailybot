@@ -13,6 +13,7 @@ import {
   AppError, TRUNCATED_RESULT_NOTE, taskDelegations, type BotDefinition, type TaskRecord,
 } from '../src/contracts/domain.js';
 import { buildModelInput } from '../src/runtime/instructions.js';
+import { INSTRUCTION_LIMITS } from '../src/bots/action-guard.js';
 import { openApplication, type Application } from '../src/app/bootstrap.js';
 
 // G10 B1: one request may name up to three assistants; they run one after another.
@@ -138,6 +139,23 @@ test('两位助手都收到交办句之后的材料，各自的目标不变（D5
   // The specialist's own chat shows the same request it was given, memo included.
   const handed = app.store.chat(meeting.botId).find(message => message.taskId === children[0].taskId && message.role === 'user');
   expect(handed?.content).toBe(children[0].prompt);
+});
+
+test('模拟模式下超过指令上限的长消息仍交给两位助手（#67）', async () => {
+  app = await openApplication({ dataDir: join(dir, 'app'), delayMs: 1 });
+  const lead = app.bots.list().find(bot => bot.isMain)!;
+  app.bots.create({ name: '会议助手', purpose: '整理会议纪要' }, 'bot-meeting');
+  app.bots.create({ name: '研究助手', purpose: '核对风险' }, 'bot-research');
+  const memo = `纪要如下。${'周一上线帮助页，小李负责，日期待定。'.repeat(40)}`;
+  const prompt = `让会议助手整理这段纪要的行动项，再请研究助手列出其中的风险。${memo}`;
+  expect(Array.from(prompt).length).toBeGreaterThan(INSTRUCTION_LIMITS.maxLength);
+  const request = app.tasks.send(lead.botId, prompt, 'multi-long-memo');
+  await app.waitForTask(request.taskId, 15_000);
+  expect(app.tasks.get(request.taskId).status).toBe('succeeded');
+  expect(app.tasks.children(request.taskId).map(child => [child.botSnapshot.name, child.prompt, child.status])).toEqual([
+    ['会议助手', `整理这段纪要的行动项\n\n${memo}`, 'succeeded'],
+    ['研究助手', `列出其中的风险\n\n${memo}`, 'succeeded'],
+  ]);
 });
 
 test('超过上限、重复点名或后半句没有点名时先问，不交办', () => {

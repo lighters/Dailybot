@@ -62,6 +62,12 @@ const SIMULATED_REPLY_NEXT =
 const MAIL_TRIGGER_ARGUMENT =
   '用户要“新邮件一到就…”时传它（新建或修改时都可以），不再传 schedule；条件都要满足。修改时传 schedule 表示改回按时间运行';
 
+// The simulated hand-off quotes the user's message as its instruction. A longer message would fail the tool's
+// schema and silently drop the hand-off (#67); a prefix is still taken from the message, so the guard accepts it.
+function fauxInstruction(prompt: string): string {
+  return Array.from(prompt).slice(0, INSTRUCTION_LIMITS.maxLength).join('').padEnd(INSTRUCTION_LIMITS.minLength, '。');
+}
+
 function waitingForAnswer() {
   return { content: [{ type: 'text' as const, text: JSON.stringify({ rejected: true, reason: WAITING_FOR_ANSWER }) }] };
 }
@@ -217,11 +223,9 @@ export class PiAdapter implements RuntimePort {
       }
       if (t.origin === 'group' && t.groupMentions?.length && transcript.messages.at(-1)?.role !== 'toolResult') {
         // The user's @ is the handoff: every mentioned member, in order, asked the message itself.
-        const instruction = Array.from(t.prompt).slice(0, INSTRUCTION_LIMITS.maxLength).join('')
-          .padEnd(INSTRUCTION_LIMITS.minLength, '。');
         const delegations = t.groupMentions.map(botId => ({ botId, objective: t.prompt }));
         return fauxAssistantMessage(
-          fauxToolCall('delegate_to_bot', { delegations, instruction }, { id: `handoff:${t.runId}` }),
+          fauxToolCall('delegate_to_bot', { delegations, instruction: fauxInstruction(t.prompt) }, { id: `handoff:${t.runId}` }),
           { stopReason: 'toolUse' }
         );
       }
@@ -232,7 +236,7 @@ export class PiAdapter implements RuntimePort {
           return fauxAssistantMessage(
             fauxToolCall(
               'delegate_to_bot',
-              { ...delegation, instruction: t.prompt },
+              { ...delegation, instruction: fauxInstruction(t.prompt) },
               { id: `handoff:${t.runId}` }
             ),
             { stopReason: 'toolUse' }
