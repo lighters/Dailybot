@@ -158,11 +158,18 @@ test('撤回原消息后，子任务接口与聊天都不再返回材料', async
     // The chat listing never carries the material; the specialist's chat message and the task itself do.
     expect((await server.inject({ method: 'GET', url: `/api/bots/${lead.botId}/chat` })).body).not.toContain('sharedMaterial');
     expect((await server.inject({ method: 'GET', url: `/api/tasks/${child.taskId}` })).body).toContain(MINUTES);
+    // The work record lists the material among the inputs this run received.
+    const record = (await server.inject({ method: 'GET', url: `/api/tasks/${child.taskId}/record` })).body;
+    expect(record).toContain('## 随交办收到的材料');
+    expect(record).toContain(MINUTES);
     const message = app.tasks.chat(lead.botId).find(m => m.role === 'user' && m.taskId === request.taskId)!;
     const recalled = await server.inject({ method: 'POST', url: `/api/bots/${lead.botId}/messages/${message.id}/recall` });
     expect(recalled.statusCode).toBe(200);
     expect((await server.inject({ method: 'GET', url: `/api/tasks/${child.taskId}` })).body).not.toContain(MINUTES);
     expect((await server.inject({ method: 'GET', url: `/api/bots/${child.botId}/chat` })).body).not.toContain(MINUTES);
+    const recalledRecord = (await server.inject({ method: 'GET', url: `/api/tasks/${child.taskId}/record` })).body;
+    expect(recalledRecord).not.toContain(MINUTES);
+    expect(recalledRecord).toContain('（消息已撤回）');
   } finally {
     await server.close();
   }

@@ -26,11 +26,25 @@ function quotedSection(task: TaskRecord): string[] {
   return ['## 引用的消息', `${task.quote.role === 'user' ? '你' : task.botSnapshot.name}：\n\n${task.quote.content}`];
 }
 
+/** A fence longer than any run of ~ in the text, so pasted text cannot close the block early. */
+function fenceFor(content: string): string {
+  return '~'.repeat(Math.max(3, ...[...content.matchAll(/~+/gu)].map(m => m[0].length + 1)));
+}
+
+// A hand-off's memo (#66) is an admitted input too; like the request, it goes when the user recalls the message.
+function materialSection(task: TaskRecord): string[] {
+  if (!task.sharedMaterial) return [];
+  if (task.messageRecalledAt) return ['## 随交办收到的材料', '（消息已撤回）'];
+  const { content, truncated } = task.sharedMaterial;
+  const fence = fenceFor(content);
+  return ['## 随交办收到的材料', `${truncated ? '此任务只接收了开头。\n\n' : ''}${fence}text\n${content}\n${fence}`];
+}
+
 /** A download of the persisted reply and admitted input snapshots, not a claim of verified facts. */
 export function chatArtifact(task: TaskRecord): { fileName: string; content: string } {
   if (task.status !== 'succeeded' || !task.response) throw new AppError('任务尚无已保存的完整结果', 409);
   const source = (task.libraryContext ?? []).map(note => {
-    const fence = '~'.repeat(Math.max(3, ...[...note.content.matchAll(/~+/gu)].map(m => m[0].length + 1)));
+    const fence = fenceFor(note.content);
     return `### ${note.title.replace(/[\r\n]/gu, ' ')}\n\n资料ID：${note.id}\n\n版本：${note.revision ?? '旧任务未记录'}${note.fileName ? ` · 文件：${note.fileName}` : ''}${note.truncated ? ' · 此任务只接收了前2000字符' : ''}\n\n${fence}text\n${note.content}\n${fence}`;
   });
   const sections = [
@@ -39,6 +53,7 @@ export function chatArtifact(task: TaskRecord): { fileName: string; content: str
     `保存时间：${task.updatedAt}`,
     modelLine(task),
     ...quotedSection(task),
+    ...materialSection(task),
     '## 已保存回复',
     task.response,
     '## 本次输入资料快照',
