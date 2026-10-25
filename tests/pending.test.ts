@@ -71,6 +71,19 @@ test('群里主持的确认卡带上群，点开回到群里', async () => {
   expect(item).toMatchObject({ kind: 'proposal', groupId: group.groupId });
 });
 
+// Review 2026-10-25: a host's question card in a group is answered in the group, not in the host's own chat.
+test('群里主持的提问卡带上群，点开回到群里；群归档后不再列出', async () => {
+  const { meeting } = await open();
+  const group = app.groups.create({ name: '周会群', memberBotIds: [meeting.botId], requestId: 'g' });
+  const message = app.groups.send(group.groupId, { content: '整理纪要', clientRequestId: 'm-1' });
+  app.tasks.finish(message.taskId, 'succeeded', '先回答卡片。');
+  expect(app.questions.ask(message.taskId, ASK)).toMatchObject({ asked: true });
+  expect(await pending()).toMatchObject([{ kind: 'question', groupId: group.groupId, summary: '整理前需要确认' }]);
+
+  app.groups.archive(group.groupId);
+  expect(await pending()).toEqual([]);
+});
+
 test('本机命令确认列出；群里的命令卡带上群，点开回到群里', async () => {
   const { meeting } = await open();
   const chatTask = app.tasks.send(meeting.botId, '查一下磁盘', 'c-1');

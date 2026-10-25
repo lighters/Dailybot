@@ -225,6 +225,7 @@ describe('group composer', () => {
   it('is a combobox over the @ list, collapsed until @ is typed', () => {
     const html = renderToStaticMarkup(createElement(GroupConversation, {
       listing: groupView, tick: 0, onChanged: noop, onError: noop,
+      computerLocal: false, onDecideCommand: async () => {}, onStopCommand: async () => {},
     }));
     const field = /<textarea[^>]*>/u.exec(html)?.[0] ?? '';
     expect(field).toContain('role="combobox"');

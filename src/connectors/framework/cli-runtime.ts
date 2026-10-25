@@ -4,7 +4,7 @@ import { delimiter, dirname, isAbsolute, join } from 'node:path';
 import { ConnectorError } from './contract.js';
 import { createConnectorProcess, type ProcessTarget } from './process.js';
 
-export const WECOM_CLI_MINIMUM_VERSION = '1.3.4';
+const WECOM_CLI_MINIMUM_VERSION = '1.3.4';
 const VERSION_TIMEOUT_MS = 10_000;
 const MACOS_DIRECTORIES = ['/opt/homebrew/bin', '/usr/local/bin'];
 const VERSION_MESSAGE = `无法确认企业微信连接组件版本，请安装官方 wecom-cli ${WECOM_CLI_MINIMUM_VERSION} 或更新的稳定版本`;

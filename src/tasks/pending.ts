@@ -44,8 +44,8 @@ export function pendingItems(store: ProductStore, questions: QuestionService, co
     .map(card => questions.get(card.questionId))
     .filter(card => card.status === 'pending')
     .map((card): PendingItem => ({
-      kind: 'question', id: card.questionId, botId: card.botId, taskId: card.taskId, label: '提问', summary: card.title,
-      createdAt: card.createdAt,
+      kind: 'question', id: card.questionId, botId: card.botId, taskId: card.taskId, ...(card.groupId ? { groupId: card.groupId } : {}),
+      label: '提问', summary: card.title, createdAt: card.createdAt,
     }));
   // A group's command card, the host's or a member's, is decided in the group (GET /api/groups/:id/chat lists it).
   const runs = commands.withStatus(['pending_approval']).map((run): PendingItem => {

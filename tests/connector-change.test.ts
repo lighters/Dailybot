@@ -141,6 +141,16 @@ describe('a connection change interrupted between its two writes', () => {
     await expect(service.resources(APP, 1)).rejects.toThrow();
   });
 
+  // Review 2026-10-25: the uninstall branch rethrew where the replacement branch waits, and the host did not start.
+  it('a pending disconnect whose credentials file cannot be read lets the host start and asks to reconnect', async () => {
+    store.put('connector-change', APP, { kind: 'uninstall', connectionRevision: connectors.installed(APP)?.connectionRevision });
+    await writeFile(join(dir, 'credentials.json'), '{not json');
+
+    const service = await restarted();
+    expect(service.installed(APP)).toMatchObject({ principalKey: 'app:a', status: 'needs_reauth' });
+    expect(grants()).toEqual(['bot']);
+  });
+
   it('a change that completed leaves nothing for the restart to redo', async () => {
     await connectors.install(APP, accountFields('b'));
 
