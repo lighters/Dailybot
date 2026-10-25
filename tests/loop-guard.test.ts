@@ -9,12 +9,14 @@ import {
   fauxToolCall,
   type FauxProviderHandle,
 } from '@earendil-works/pi-ai/providers/faux';
+import type { Context } from '@earendil-works/pi-ai';
 import { openApplication, type Application } from '../src/app/bootstrap.js';
 import type { BotDefinition } from '../src/contracts/domain.js';
-import { LOOP_REPEAT_LIMIT, LOOP_SIGNAL, type LoopSignal } from '../src/runtime/loop-guard.js';
+import { LOOP_REPEAT_LIMIT, LOOP_SIGNAL, REPEATED_REJECTION, type LoopSignal } from '../src/runtime/loop-guard.js';
 
-// R1-08, shadow stage: repeated identical tool calls with an unchanged result are recorded, never blocked, so real
-// counts can decide whether stopping them is worth it.
+// R1-08: repeated identical tool calls with an unchanged result are recorded, not blocked, so real counts can decide
+// whether stopping them is worth it. The one case that is enforced (#72): the same call refused twice in a row is
+// not run a third time.
 const WAIT_MS = 10_000;
 const ZERO_COST = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
 
@@ -63,6 +65,70 @@ test('the same call with the same result three times in a row is recorded once, 
   expect(signals[0]).toMatchObject({ taskId: task.taskId, tool: 'library_search', repeats: LOOP_REPEAT_LIMIT + 1, mode: 'shadow' });
 });
 
+function lastToolResult(context: Context): { text: string; isError: boolean } {
+  const last = context.messages.at(-1);
+  if (!last || last.role !== 'toolResult') return { text: '', isError: false };
+  return { text: last.content.map(part => (part.type === 'text' ? part.text : '')).join(''), isError: last.isError };
+}
+
+test('#72 the same hand-off refused twice is not run a third time: the model gets a tool error telling it to stop', async () => {
+  const handle = fake();
+  app = await openApplication({ dataDir: join(dir, 'app'), delayMs: 1, testProviders: [handle.provider] });
+  const main = app.bots.list().find(bot => bot.isMain) as BotDefinition;
+  app.bots.create({ name: '会议', purpose: '整理会议纪要' }, 'bot-meeting');
+  const research = app.bots.create({ name: '研究', purpose: '核对风险' }, 'bot-research').bot;
+  const prompt = '让财务助手算一下预算';
+  const delegate = (id: string) => fauxAssistantMessage(fauxToolCall('delegate_to_bot', {
+    delegations: [{ botId: research.botId, objective: '算一下预算' }],
+    instruction: prompt,
+  }, { id }), { stopReason: 'toolUse' });
+  const seen: { text: string; isError: boolean }[] = [];
+  handle.appendResponses([
+    delegate('r1'),
+    async (context: Context) => { seen.push(lastToolResult(context)); return delegate('r2'); },
+    async (context: Context) => { seen.push(lastToolResult(context)); return delegate('r3'); },
+    async (context: Context) => { seen.push(lastToolResult(context)); return fauxAssistantMessage(fauxText('没有叫「财务助手」的助手。')); },
+  ]);
+  const task = app.tasks.send(main.botId, prompt, 'refused-loop');
+  await app.waitForTask(task.taskId, WAIT_MS);
+  expect(app.tasks.get(task.taskId).status).toBe('succeeded');
+  expect(app.tasks.children(task.taskId)).toEqual([]);
+  expect(seen).toHaveLength(3);
+  for (const refused of seen.slice(0, 2)) {
+    expect(refused.isError).toBe(false);
+    expect(JSON.parse(refused.text)).toMatchObject({ results: [{ botId: research.botId, status: 'rejected' }] });
+  }
+  expect(seen[2].isError).toBe(true);
+  expect(seen[2].text).toContain(REPEATED_REJECTION);
+  const steps = app.tasks.steps(task.taskId).filter(step => step.toolName === 'delegate_to_bot');
+  expect(steps.map(step => step.status)).toEqual(['succeeded', 'succeeded', 'failed']);
+  const signals = app.store.list<LoopSignal>(LOOP_SIGNAL).filter(s => s.taskId === task.taskId);
+  expect(signals).toEqual([expect.objectContaining({ tool: 'delegate_to_bot', repeats: LOOP_REPEAT_LIMIT, mode: 'blocked' })]);
+});
+
+test('two refusals with different arguments, or a refusal after a success, do not block the next call', async () => {
+  const handle = fake();
+  app = await openApplication({ dataDir: join(dir, 'app'), delayMs: 1, testProviders: [handle.provider] });
+  const main = app.bots.list().find(bot => bot.isMain) as BotDefinition;
+  const research = app.bots.create({ name: '研究', purpose: '核对风险' }, 'bot-research').bot;
+  const prompt = '让财务助手算一下预算';
+  const delegate = (id: string, objective: string) => fauxAssistantMessage(fauxToolCall('delegate_to_bot', {
+    delegations: [{ botId: research.botId, objective }],
+    instruction: prompt,
+  }, { id }), { stopReason: 'toolUse' });
+  const seen: { text: string; isError: boolean }[] = [];
+  handle.appendResponses([
+    delegate('v1', '算预算'),
+    async (context: Context) => { seen.push(lastToolResult(context)); return delegate('v2', '算一下预算'); },
+    async (context: Context) => { seen.push(lastToolResult(context)); return delegate('v3', '核对预算'); },
+    async (context: Context) => { seen.push(lastToolResult(context)); return fauxAssistantMessage(fauxText('没有这个助手。')); },
+  ]);
+  const task = app.tasks.send(main.botId, prompt, 'varied-refusals');
+  await app.waitForTask(task.taskId, WAIT_MS);
+  expect(seen.map(result => result.isError)).toEqual([false, false, false]);
+  expect(app.store.list<LoopSignal>(LOOP_SIGNAL).filter(s => s.taskId === task.taskId)).toEqual([]);
+});
+
 test('different arguments are not a loop', async () => {
   const handle = fake();
   handle.appendResponses([
@@ -80,9 +146,9 @@ test('a changing result is progress, not a loop; reordered argument keys are the
   try {
     const signals = (taskId: string) => store.list<LoopSignal>(LOOP_SIGNAL).filter(s => s.taskId === taskId);
     const weather = (id: string, args: Record<string, unknown>, temperature: number) =>
-      recordToolCall(store, id.split(':')[0], { id, name: 'weather_forecast', arguments: args }, [
-        { type: 'text', text: `上海 ${temperature}°C` },
-      ]);
+      recordToolCall(store, id.split(':')[0], { id, name: 'weather_forecast', arguments: args }, {
+        content: [{ type: 'text', text: `上海 ${temperature}°C` }],
+      });
     for (const [i, t] of [20, 21, 22, 23].entries()) weather(`changing:${i}`, { location: '上海', days: 1 }, t);
     expect(signals('changing')).toHaveLength(0);
 
