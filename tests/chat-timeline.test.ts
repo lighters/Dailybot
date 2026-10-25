@@ -121,6 +121,19 @@ describe('result copy action', () => {
   });
 });
 
+describe('failed hand-off in the specialist chat', () => {
+  // #66: the hand-off's prompt is only its objective; resending repeats the message the assistant was handed, memo too.
+  it('counts a resend of the handed message, memo included, as sending it again', () => {
+    const handed = '列出风险\n\n纪要如下：周一上线，小李负责。';
+    const failed = task({ taskId: 'child', status: 'failed', origin: 'delegation', parentTaskId: 'parent', prompt: '列出风险' });
+    const resent = task({ taskId: 'resent', status: 'succeeded', prompt: handed, createdAt: '2026-10-17T09:59:00+08:00' });
+    const messages = [{ ...message('handed', '2026-10-17T09:00:00+08:00'), content: handed, taskId: 'child' }];
+    const html = render(messages, [failed, resent]);
+    expect(html).toContain('这次没有完成，已重新发送。');
+    expect(html).not.toContain('编辑后重发');
+  });
+});
+
 describe('result copy fallback', () => {
   it('reports copied text and turns a denied or missing clipboard into a failed state', async () => {
     const written: string[] = [];

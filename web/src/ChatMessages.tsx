@@ -204,6 +204,12 @@ function supersededBy(chat: Chat, failed: TaskRecord): TaskRecord | undefined {
   return chat.tasks.find(t => t.taskId !== failed.taskId && t.prompt === failed.prompt && t.createdAt > failed.createdAt);
 }
 
+// A hand-off's prompt is only its objective; the memo it carried is in the message its assistant was handed (#66),
+// so sending it again repeats that message.
+function resendable(task: PresentedTask, message: ChatMessage): PresentedTask {
+  return task.origin === 'delegation' ? { ...task, prompt: message.content } : task;
+}
+
 // A failed chat task has no reply message, so without this card the failure is only visible in the work log.
 function FailedTaskNotice({ task, supersededBy: later, onDraft, onResend, onOpenModels }: FailedTaskNoticeProps) {
   // Only a chat message was sent again by the user; a plan's next run came on its own.
@@ -403,8 +409,8 @@ function MessageItem(props: ChatMessagesProps & { message: ChatMessage }) {
           ? <SavedOperationNotice task={record} bots={bots} onOpenBot={props.onOpenBot} />
           : (
             <FailedTaskNotice
-              task={record}
-              supersededBy={supersededBy(chat, record)}
+              task={resendable(record, message)}
+              supersededBy={supersededBy(chat, resendable(record, message))}
               onDraft={props.onDraft}
               onResend={props.onResend}
               onOpenModels={props.onOpenModels}

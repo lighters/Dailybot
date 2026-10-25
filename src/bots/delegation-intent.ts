@@ -44,10 +44,10 @@ const LEADING_VERB = new RegExp(`^${DELEGATION_VERB}\\s*`, 'u');
 // A single line break keeps constraints with the objective ("整理资料\n不要编造负责人"); a blank line starts a pasted text.
 const SENTENCE_END = /[。！？!?]+|\n\s*\n/gu;
 /**
- * "…列出风险，纪要如下：…" starts the material at a comma (#66). Only a short lead-in ending in 如下 and a colon counts;
- * 如下 inside a goal ("整理如下格式的纪要", "按如下格式写") does not.
+ * "…列出风险，纪要如下：…" starts the material at a comma (#66). Only a short lead-in naming the text ("纪要", "会议纪要")
+ * before 如下 and a colon counts; 如下 inside a goal ("整理如下格式的纪要", "按如下格式写", "告诉老王结论如下：…") does not.
  */
-const COMMA_LEAD_IN = /[，,]\s*(?=[^。！？!?；;，,\n]{0,12}?如下\s*[：:])/u;
+const COMMA_LEAD_IN = /[，,]\s*(?=[^。！？!?；;，,\n\s]{0,4}如下\s*[：:])/u;
 const NEXT_SENTENCE_HANDOFF = new RegExp(`^(${JOINER})?\\s*${DELEGATION_VERB}\\s*(.*)$`, 'su');
 /** A closing quote left at the start of a sentence after the split belongs to the sentence before it. */
 const LEADING_CLOSING_QUOTES = /^[”」』’"'\s]+/u;
@@ -168,9 +168,17 @@ function handoffInMaterial(material: string, candidates: Candidate[]): string | 
       return materialHandoff(clean);
     }
   }
-  // After a comma ("格式如下：标题，再让小研核对") only a named assistant counts: memo text often says 请 or 让.
-  for (const part of material.split(NEXT_DELEGATION).slice(1)) {
-    if (namesAssistant(part.replace(LEADING_VERB, '').trim(), candidates)) return materialHandoff(part.trim());
+}
+
+/**
+ * Material cut at a comma ("格式如下：标题、要点，再让研究助手核对") can hide a second hand-off in the same sentence. Only
+ * a strict match of one of the user's assistants counts: a memo often says "，请研究部门补充" or "，让小王周五前提交".
+ */
+function handoffAfterLeadIn(material: string, candidates: Candidate[]): string | undefined {
+  const [sentence] = material.split(SENTENCE_END);
+  for (const part of sentence.split(NEXT_DELEGATION).slice(1)) {
+    const named = matchTarget('direct', part.trim().replace(LEADING_VERB, ''), candidates);
+    if (!('question' in named)) return materialHandoff(part.trim());
   }
 }
 
@@ -184,11 +192,11 @@ function materialHandoff(sentence: string): string {
  * objective. A comma ends the chain only before a 如下 lead-in, so a misspelt second name after a comma is still
  * refused, not swallowed.
  */
-function splitMaterial(body: string, candidates: Candidate[]): { chain: string; material?: string } {
+function splitMaterial(body: string, candidates: Candidate[]): { chain: string; material?: string; leadIn?: true } {
   const sentence = splitAtSentence(body, candidates);
   const leadIn = COMMA_LEAD_IN.exec(sentence.chain);
   if (!leadIn?.index) return sentence;
-  return { chain: body.slice(0, leadIn.index), material: body.slice(leadIn.index + leadIn[0].length).trim() };
+  return { chain: body.slice(0, leadIn.index), material: body.slice(leadIn.index + leadIn[0].length).trim(), leadIn: true };
 }
 
 function splitAtSentence(body: string, candidates: Candidate[]): { chain: string; material?: string } {
@@ -206,8 +214,11 @@ function splitAtSentence(body: string, candidates: Candidate[]): { chain: string
 export function namedDelegation(task: Pick<TaskRecord, 'prompt' | 'delegationContext'>): DelegationSelection | undefined {
   const command = currentCommand(task.prompt);
   if (!command) return;
-  const { chain, material } = splitMaterial(command.body, task.delegationContext ?? []);
-  const stranded = material ? handoffInMaterial(material, task.delegationContext ?? []) : undefined;
+  const { chain, material, leadIn } = splitMaterial(command.body, task.delegationContext ?? []);
+  const stranded = material
+    ? handoffInMaterial(material, task.delegationContext ?? [])
+      ?? (leadIn ? handoffAfterLeadIn(material, task.delegationContext ?? []) : undefined)
+    : undefined;
   if (stranded) return { question: stranded };
   const parts = chain.split(NEXT_DELEGATION).map(part => part.trim()).filter(Boolean);
   if (parts.length > MAX_DELEGATIONS) return { question: `一次最多交给 ${MAX_DELEGATIONS} 个助手，请拆成几次发送。` };

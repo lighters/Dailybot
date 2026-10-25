@@ -62,6 +62,11 @@ const SIMULATED_REPLY_NEXT =
 const MAIL_TRIGGER_ARGUMENT =
   '用户要“新邮件一到就…”时传它（新建或修改时都可以），不再传 schedule；条件都要满足。修改时传 schedule 表示改回按时间运行';
 
+function fauxMaterialLine(material: TaskRecord['sharedMaterial']): string {
+  if (!material) return '';
+  return `随交办收到材料 ${Array.from(material.content).length} 字${material.truncated ? '（只给了开头）' : ''}。\n\n`;
+}
+
 function waitingForAnswer() {
   return { content: [{ type: 'text' as const, text: JSON.stringify({ rejected: true, reason: WAITING_FOR_ANSWER }) }] };
 }
@@ -211,7 +216,8 @@ export class PiAdapter implements RuntimePort {
         return fauxAssistantMessage(
           fauxText(
             `模拟 Provider · ${t.botSnapshot.name}收到主助手交接的工作。\n\n` +
-              `目标：${t.prompt}\n\n本次收到 ${t.libraryContext?.length ?? 0} 项资料快照；未调用真实模型或外部工具。`
+              `目标：${t.prompt}\n\n${fauxMaterialLine(t.sharedMaterial)}` +
+              `本次收到 ${t.libraryContext?.length ?? 0} 项资料快照；未调用真实模型或外部工具。`
           )
         );
       }
