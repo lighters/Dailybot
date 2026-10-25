@@ -119,6 +119,12 @@ describe('command cards of a handed-off task', () => {
     });
     expect(html).not.toContain('允许一次');
     expect(html).toContain('这条命令在「主助手」的聊天里确认');
+    const approved = render(messages, [running], {
+      bot: research, bots: [bot, research],
+      chat: { bot: research, messages, tasks: [running], commands: [{ ...command, status: 'running' }] },
+    });
+    expect(approved).toContain('这条命令在「主助手」的聊天里查看或停止');
+    expect(approved).not.toContain('class="command-card');
   });
 });
 

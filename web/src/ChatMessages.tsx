@@ -109,6 +109,12 @@ type CommandProps = Pick<ChatMessagesProps, 'chat' | 'bots' | 'computerLocal' | 
 const noCommandAction = async () => {};
 const noQuestionReload = () => {};
 
+function elsewhereNote(status: CommandRun['status'], lead: string): string {
+  if (status === 'pending_approval') return `这条命令在「${lead}」的聊天里确认`;
+  if (status === 'approved' || status === 'running') return `这条命令在「${lead}」的聊天里查看或停止`;
+  return `这条命令在「${lead}」的聊天里`;
+}
+
 /** Command cards of a task and of the specialist tasks it handed off, oldest first, each under its own assistant's name. */
 function TaskCommands({ chat, bots, taskId, botName, computerLocal, onDecideCommand, onStopCommand }: CommandProps) {
   const children = (chat.delegatedTasks ?? []).filter(t => t.parentTaskId === taskId);
@@ -117,12 +123,13 @@ function TaskCommands({ chat, bots, taskId, botName, computerLocal, onDecideComm
   // would let two chats decide one card.
   const task = chat.tasks.find(t => t.taskId === taskId);
   if (task?.origin === 'delegation' && task.parentTaskId && !task.groupId) {
+    // Only the main assistant hands work over (HandoffService.parent), so its current name is the parent chat's.
     const lead = bots.find(candidate => candidate.isMain)?.name ?? '主助手';
     return (
       <>
         {commands.map(command => (
           <p key={command.id} className="command-elsewhere-note">
-            {command.status === 'pending_approval' ? `这条命令在「${lead}」的聊天里确认` : `这条命令的结果在「${lead}」的聊天里`}
+            {elsewhereNote(command.status, lead)}
           </p>
         ))}
       </>
