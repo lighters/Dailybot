@@ -131,3 +131,18 @@ test('查询一条请求是否已送达：只读缓存，没送达的不会因�
   const other = app.bots.create({ name: '别的助手', purpose: 'x' }, 'other').bot;
   expect((await server.inject(`/api/bots/${other.botId}/messages/requests/req-1`)).statusCode).toBe(404);
 });
+
+// Review 2026-10-25: the first send already turned its 记住 into a card; a second card would save the memory twice.
+test('重新发送一条“记住…”消息不会再出一张记忆提议卡', async () => {
+  const bot = await open();
+  const stopped = app.tasks.send(bot.botId, '记住周会在周三', 'm-1');
+  expect(app.proposals.listForTask(stopped.taskId).map(card => card.tool)).toEqual(['remember']);
+  await app.cancelTask(stopped.taskId);
+
+  const resent = await server.inject({
+    method: 'POST', url: `/api/bots/${bot.botId}/messages`,
+    payload: { content: '记住周会在周三', requestId: 'resend-1', resendOf: stopped.taskId },
+  });
+  expect(resent.statusCode).toBe(202);
+  expect(app.proposals.listForTask(resent.json().taskId)).toEqual([]);
+});

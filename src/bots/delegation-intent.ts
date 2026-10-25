@@ -25,14 +25,14 @@ export function delegationIntent(prompt: string): boolean { return currentComman
 
 const objectiveStart = /^(?:根据|基于|把|将|用|整理|分析|研究|搜索|查找|检查|核对|审核|准备|生成|撰写|写|制作|汇总|总结|归纳|提取|阅读|比较|对比|设计|规划|处理|完成|评估|复盘|翻译|改写|解释|制定|执行|输出|做|列|回答|校对|计算|编写|优化|清理|联系|summari[sz]e\b|analy[sz]e\b|research\b|prepare\b|write\b|review\b|check\b|create\b|draft\b|read\b)/iu;
 const DELEGATION_VERB = '(?:请|让|交给|转交给|委派给|委托给)';
+const JOINER = '(?:再|然后|接着|最后|同时|并且|并)';
 // "，再让…" / "然后交给…": each following part starts with its own handoff verb.
 const NEXT_DELEGATION = new RegExp(
-  `(?:[，,；;\\n。]\\s*(?:再|然后|接着|最后|同时)?|(?:再|然后|接着|最后|同时|并且|并))\\s*(?=${DELEGATION_VERB})`, 'u'
+  `(?:[，,；;\\n。]\\s*(?:再|然后|接着|最后|同时)?|${JOINER})\\s*(?=${DELEGATION_VERB})`, 'u'
 );
 const LEADING_VERB = new RegExp(`^${DELEGATION_VERB}\\s*`, 'u');
 // A single line break keeps constraints with the objective ("整理资料\n不要编造负责人"); a blank line starts a pasted text.
 const SENTENCE_END = /[。！？!?]+|\n\s*\n/gu;
-const JOINER = '(?:再|然后|接着|最后|同时|并且|并)';
 const NEXT_SENTENCE_HANDOFF = new RegExp(`^(${JOINER})?\\s*${DELEGATION_VERB}\\s*(.*)$`, 'su');
 /** A closing quote left at the start of a sentence after the split belongs to the sentence before it. */
 const LEADING_CLOSING_QUOTES = /^[”」』’"'\s]+/u;
@@ -102,7 +102,7 @@ function matchTarget(kind: Command['kind'], body: string, candidates: Candidate[
     if (!quoted && !body.startsWith(name)) continue;
     let rest = withoutSuffix(name, body.slice((quoted ?? name).length).trim());
     if (kind === 'responsible') {
-      if (!/^负责/u.test(rest)) continue;
+      if (!HEAD_RESPONSIBLE.test(rest)) continue;
       rest = rest.replace(/^负责\s*/u, '');
     } else {
       rest = rest.replace(/^(?:来|帮我|帮助我|负责)\s*/u, '');
