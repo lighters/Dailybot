@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import type { BotDefinition, TaskRecord } from '../src/contracts/domain';
 import { deliverableTitle, isDeliverable, type Deliverable } from '../src/contracts/deliverable';
 import { DeliverableCard } from '../web/src/Deliverable';
+import { ResultsPanel } from '../web/src/ResultsPanel';
 import { BotDetails } from '../web/src/BotDetails';
 import { savable } from '../web/src/GroupConversation';
 
@@ -107,6 +108,38 @@ describe('result card in chat', () => {
   it('shows nothing for a short chat reply or an unfinished task', () => {
     expect(renderToStaticMarkup(createElement(DeliverableCard, { task: task('你好！') }))).toBe('');
     expect(renderToStaticMarkup(createElement(DeliverableCard, { task: task(MINUTES, 'running') }))).toBe('');
+  });
+});
+
+// Issue #71: the model stopped at the request's output cap; the reply and any result made from it are incomplete.
+describe('a reply cut at the output cap', () => {
+  const NOTICE = '回复在输出上限处被截断';
+  const cutTask = (response: string) => ({ ...task(response), responseTruncated: true as const });
+  const card = (record: TaskRecord) =>
+    renderToStaticMarkup(createElement(DeliverableCard, { task: record, onSave: async () => {} }));
+
+  it('says so on the result card and still offers 保存为成果', () => {
+    const cut = card(cutTask(MINUTES));
+    expect(cut).toContain(`成果候选 · ${MINUTES.length} 字`);
+    expect(cut).toContain(NOTICE);
+    expect(cut).toContain('>保存为成果<');
+    expect(card(task(MINUTES))).not.toContain(NOTICE);
+  });
+
+  it('says so beside the save action of a short cut reply, which has no card of its own', () => {
+    const short = card(cutTask('风险有两点：第一'));
+    expect(short).toContain(NOTICE);
+    expect(short).toContain('>保存为成果<');
+  });
+
+  it('marks the saved result in the results panel', () => {
+    const listing = { id: 'dlv:t/1', botId: 'b', taskId: 't/1', title: '周会纪要', version: 1, rootId: 'dlv:t/1',
+      createdAt: '2026-10-18T00:00:00Z', botName: '助手', excluded: false as const };
+    const panel = (truncated?: true) => renderToStaticMarkup(createElement(ResultsPanel, {
+      deliverables: [{ ...listing, ...(truncated ? { truncated } : {}) }], query: '', onQuery() {}, onOpen() {},
+    }));
+    expect(panel(true)).toContain('已保存 · 回复被截断');
+    expect(panel()).not.toContain('回复被截断');
   });
 });
 
