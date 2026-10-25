@@ -37,7 +37,7 @@ import { MAIL_TRIGGER_FILTER_CHARACTERS } from '../routines/mail-trigger.js';
 import { MAIL_MAILBOX_CHARACTERS } from '../connectors/plugins/imap/read-tools.js';
 import { HandoffService, withTruncationNote } from '../tasks/handoff.js';
 import { MAX_DELEGATIONS, fauxDelegationArgs } from '../bots/delegation-intent.js';
-import { INSTRUCTION_LIMITS, decideAction, type GuardDecision, type GuardedAction } from '../bots/action-guard.js';
+import { INSTRUCTION_LIMITS, clippedInstruction, decideAction, type GuardDecision, type GuardedAction } from '../bots/action-guard.js';
 import { ProposalService, proposalSummary } from '../tasks/proposals.js';
 import { buildConversationInstructions, buildModelInput } from './instructions.js';
 import { visibleReplyText } from './reply-text.js';
@@ -61,12 +61,6 @@ const SIMULATED_REPLY_NEXT =
   '连接一个模型后，我会真正处理这件事：读你给的资料、查需要的信息，给出带来源的结果。在左下角账户菜单 → 模型里连接。';
 const MAIL_TRIGGER_ARGUMENT =
   '用户要“新邮件一到就…”时传它（新建或修改时都可以），不再传 schedule；条件都要满足。修改时传 schedule 表示改回按时间运行';
-
-// The simulated hand-off quotes the user's message as its instruction. A longer message would fail the tool's
-// schema and silently drop the hand-off (#67); a prefix is still taken from the message, so the guard accepts it.
-function fauxInstruction(prompt: string): string {
-  return Array.from(prompt).slice(0, INSTRUCTION_LIMITS.maxLength).join('').padEnd(INSTRUCTION_LIMITS.minLength, '。');
-}
 
 function waitingForAnswer() {
   return { content: [{ type: 'text' as const, text: JSON.stringify({ rejected: true, reason: WAITING_FOR_ANSWER }) }] };
@@ -225,7 +219,11 @@ export class PiAdapter implements RuntimePort {
         // The user's @ is the handoff: every mentioned member, in order, asked the message itself.
         const delegations = t.groupMentions.map(botId => ({ botId, objective: t.prompt }));
         return fauxAssistantMessage(
-          fauxToolCall('delegate_to_bot', { delegations, instruction: fauxInstruction(t.prompt) }, { id: `handoff:${t.runId}` }),
+          fauxToolCall(
+            'delegate_to_bot',
+            { delegations, instruction: clippedInstruction(t.prompt, t.prompt) },
+            { id: `handoff:${t.runId}` }
+          ),
           { stopReason: 'toolUse' }
         );
       }
@@ -236,7 +234,7 @@ export class PiAdapter implements RuntimePort {
           return fauxAssistantMessage(
             fauxToolCall(
               'delegate_to_bot',
-              { ...delegation, instruction: fauxInstruction(t.prompt) },
+              { ...delegation, instruction: clippedInstruction(t.prompt, t.prompt) },
               { id: `handoff:${t.runId}` }
             ),
             { stopReason: 'toolUse' }
@@ -246,14 +244,22 @@ export class PiAdapter implements RuntimePort {
         if (routine && 'question' in routine) return fauxAssistantMessage(fauxText(`模拟模式：${routine.question}`));
         if (routine) {
           return fauxAssistantMessage(
-            fauxToolCall('manage_routine', JSON.parse(JSON.stringify(routine)), { id: `routine:${t.runId}` }),
+            fauxToolCall(
+              'manage_routine',
+              JSON.parse(JSON.stringify({ ...routine, instruction: clippedInstruction(t.prompt, routine.instruction) })),
+              { id: `routine:${t.runId}` }
+            ),
             { stopReason: 'toolUse' }
           );
         }
         const profile = t.origin !== 'routine' && t.botSnapshot.isMain ? fauxBotProfile(t.prompt) : undefined;
         if (profile) {
           return fauxAssistantMessage(
-            fauxToolCall('create_bot', { ...profile }, { id: `create:${t.runId}` }),
+            fauxToolCall(
+              'create_bot',
+              { ...profile, instruction: clippedInstruction(t.prompt, profile.instruction) },
+              { id: `create:${t.runId}` }
+            ),
             { stopReason: 'toolUse' }
           );
         }

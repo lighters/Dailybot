@@ -77,6 +77,21 @@ export function instructionBound(prompt: string, instruction: string): boolean {
   return normPrompt.includes(normInst);
 }
 
+/**
+ * Simulation only: the Faux tools quote the user's message as their instruction, and a message longer than the tool's
+ * limit would fail its schema and drop the action (#67). The cut keeps the start; if normalising the cut text no
+ * longer matches the message (a split combining mark), it steps back one character at a time.
+ */
+export function clippedInstruction(prompt: string, instruction: string): string {
+  const characters = Array.from(instruction);
+  if (characters.length <= INSTRUCTION_LIMITS.maxLength) return instruction;
+  for (let end = INSTRUCTION_LIMITS.maxLength; end > INSTRUCTION_LIMITS.minLength; end--) {
+    const clip = characters.slice(0, end).join('');
+    if (instructionBound(prompt, clip)) return clip;
+  }
+  return characters.slice(0, INSTRUCTION_LIMITS.maxLength).join('');
+}
+
 // A run this short ("天气") is too easy to share by chance to prove the card repeats the user.
 const MIN_SHARED_WORDS = 4;
 

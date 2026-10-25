@@ -150,3 +150,5 @@ D5 的修复（#64）把交办句之后的材料拼进每个子任务的 `prompt
 兼容：旧的子任务没有这个字段，材料在 `prompt` 里，读取与显示不变，无需迁移；回滚到旧版本时新子任务只是看不到材料（目标仍在），不影响恢复。
 
 测试（先失败后通过）：新文件 `tests/delegation-shared-material.test.ts` 六项——逗号引子切分与两个不切的反例、逗号材料里再点名先问、字段与指令（模型输入里材料只出现一次）、超长截断与标记、主聊天端到端两个子任务带同一份材料、撤回后子任务接口与专业助手聊天都不再有材料；`tests/multi-delegation.test.ts` 两项改为断言 `sharedMaterial`。`pnpm check --base origin/main` 2620 项通过。
+
+补充（同夜，按独立审阅）：同样的原因也出在模拟模式的“新建助手”和“计划”工具上——它们也把整条消息当 `instruction`。四处统一改用 `clippedInstruction()`（`src/bots/action-guard.ts`），截断点落在组合字符中间、归一化后不再是原消息子串时逐字回退。`tests/faux-long-instruction.test.ts` 三项：约 600 字的“创建一个会议助手…”建出助手、“每天早上9点…”建出计划（两项先红后绿）、组合字符回退。
