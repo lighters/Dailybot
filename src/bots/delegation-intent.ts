@@ -23,7 +23,17 @@ function currentCommand(prompt: string): Command | undefined {
 /** Only this message can authorize a handoff; history and material content are not inspected. */
 export function delegationIntent(prompt: string): boolean { return currentCommand(prompt) !== undefined; }
 
-const objectiveStart = /^(?:根据|基于|把|将|用|整理|分析|研究|搜索|查找|检查|核对|审核|准备|生成|撰写|写|制作|汇总|总结|归纳|提取|阅读|比较|对比|设计|规划|处理|完成|评估|复盘|翻译|改写|解释|制定|执行|输出|做|列|回答|校对|计算|编写|优化|清理|联系|summari[sz]e\b|analy[sz]e\b|research\b|prepare\b|write\b|review\b|check\b|create\b|draft\b|read\b)/iu;
+/**
+ * Without a role suffix the name alone could be the start of a longer word ("小研二号"), so what follows it has to
+ * read as work. Everyday verbs count too (#72: "让闲聊讲一个冷笑话"), not only office ones.
+ */
+const objectiveStart = new RegExp(
+  '^(?:根据|基于|把|将|用|整理|分析|研究|搜索|查找|检查|核对|审核|准备|生成|撰写|写|制作|汇总|总结|归纳|提取|阅读|比较|对比|设计|规划'
+  + '|处理|完成|评估|复盘|翻译|改写|解释|制定|执行|输出|做|列|回答|校对|计算|编写|优化|清理|联系'
+  + '|讲|说|告诉|查|看|找|算|推荐|判断|梳理|核实|收集|调研|确认|起草|拟|提|给'
+  + '|summari[sz]e\\b|analy[sz]e\\b|research\\b|prepare\\b|write\\b|review\\b|check\\b|create\\b|draft\\b|read\\b)',
+  'iu'
+);
 const DELEGATION_VERB = '(?:请|让|交给|转交给|委派给|委托给)';
 const JOINER = '(?:再|然后|接着|最后|同时|并且|并)';
 // "，再让…" / "然后交给…": each following part starts with its own handoff verb.
@@ -54,11 +64,22 @@ const HEAD_RESPONSIBLE = /^负责/u;
 // The longest alternative in objectiveStart is an English word; a window this wide is enough to test it.
 const HEAD_WINDOW = 12;
 
-/** Strips a role suffix the user added after the name; a name that already ends with one is taken as given. */
-function withoutSuffix(name: string, rest: string): string {
-  if (NAME_SUFFIXES.some(suffix => name.endsWith(suffix))) return rest;
+/**
+ * After "会议助手" the words "的负责人…" make the assistant a modifier, not the target, and a second suffix ("助手助手")
+ * is not a name the user has.
+ */
+const NOT_AFTER_SUFFIX = new RegExp(`^(?:的|${NAME_SUFFIXES.join('|')})`, 'u');
+
+/**
+ * Strips a role suffix the user added after the name; a name that already ends with one is taken as given. With a
+ * suffix the name is unambiguous, so the objective is whatever follows (#72).
+ */
+function withoutSuffix(name: string, rest: string): { rest: string; suffixed: boolean } {
+  if (NAME_SUFFIXES.some(suffix => name.endsWith(suffix))) return { rest, suffixed: false };
   const suffix = NAME_SUFFIXES.find(candidate => rest.startsWith(candidate));
-  return suffix ? rest.slice(suffix.length).trim() : rest;
+  if (!suffix) return { rest, suffixed: false };
+  const after = rest.slice(suffix.length).trim();
+  return { rest: after, suffixed: !NOT_AFTER_SUFFIX.test(after) };
 }
 
 /** The words up to the first delimiter, work verb or role suffix: what the user used as a name. */
@@ -100,7 +121,8 @@ function matchTarget(kind: Command['kind'], body: string, candidates: Candidate[
     if (!name) continue;
     const quoted = QUOTE_PAIRS.map(([open, close]) => `${open}${name}${close}`).find(label => body.startsWith(label));
     if (!quoted && !body.startsWith(name)) continue;
-    let rest = withoutSuffix(name, body.slice((quoted ?? name).length).trim());
+    const named = withoutSuffix(name, body.slice((quoted ?? name).length).trim());
+    let rest = named.rest;
     if (kind === 'responsible') {
       if (!HEAD_RESPONSIBLE.test(rest)) continue;
       rest = rest.replace(/^负责\s*/u, '');
@@ -110,7 +132,7 @@ function matchTarget(kind: Command['kind'], body: string, candidates: Candidate[
     const separated = /^[，,:：]/u.test(rest);
     rest = rest.replace(/^[，,:：]\s*/u, '').trim();
     if (/^(?:不要|别|不必|无需|不用|不需要|禁止)/u.test(rest)) continue;
-    if (!rest || (!quoted && !separated && !objectiveStart.test(rest))) continue;
+    if (!rest || (!quoted && !separated && !named.suffixed && !objectiveStart.test(rest))) continue;
     matches.push({ candidate, objective: rest });
   }
   // A full longer name takes precedence over a shorter name that happens to be its prefix.
