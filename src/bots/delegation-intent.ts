@@ -44,10 +44,14 @@ const LEADING_VERB = new RegExp(`^${DELEGATION_VERB}\\s*`, 'u');
 // A single line break keeps constraints with the objective ("整理资料\n不要编造负责人"); a blank line starts a pasted text.
 const SENTENCE_END = /[。！？!?]+|\n\s*\n/gu;
 /**
- * "…列出风险，纪要如下：…" starts the material at a comma (#66). Only a short lead-in naming the text ("纪要", "会议纪要")
- * before 如下 and a colon counts; 如下 inside a goal ("整理如下格式的纪要", "按如下格式写", "告诉老王结论如下：…") does not.
+ * "…列出风险，纪要如下：…" starts the material at a comma (#66). Only a short lead-in before 如下 and a colon counts (at most
+ * 4 characters, or a few more ending in a word for a text: "以下会议纪要如下："); 如下 inside a goal ("整理如下格式的纪要",
+ * "按如下格式写", "告诉老王结论如下：…") does not.
  */
-const COMMA_LEAD_IN = /[，,]\s*(?=[^。！？!?；;，,\n\s]{0,4}如下\s*[：:])/u;
+const LEAD_IN_CHARACTER = '[^。！？!?；;，,\\n\\s]';
+const COMMA_LEAD_IN = new RegExp(
+  `[，,]\\s*(?=(?:${LEAD_IN_CHARACTER}{0,4}|${LEAD_IN_CHARACTER}{0,6}(?:纪要|内容|原文|资料|材料|记录|全文|正文))如下\\s*[：:])`, 'u'
+);
 const NEXT_SENTENCE_HANDOFF = new RegExp(`^(${JOINER})?\\s*${DELEGATION_VERB}\\s*(.*)$`, 'su');
 /** A closing quote left at the start of a sentence after the split belongs to the sentence before it. */
 const LEADING_CLOSING_QUOTES = /^[”」』’"'\s]+/u;
@@ -195,8 +199,15 @@ function materialHandoff(sentence: string): string {
 function splitMaterial(body: string, candidates: Candidate[]): { chain: string; material?: string; leadIn?: true } {
   const sentence = splitAtSentence(body, candidates);
   const leadIn = COMMA_LEAD_IN.exec(sentence.chain);
-  if (!leadIn?.index) return sentence;
+  if (!leadIn?.index || insideQuote(sentence.chain.slice(0, leadIn.index))) return sentence;
   return { chain: body.slice(0, leadIn.index), material: body.slice(leadIn.index + leadIn[0].length).trim(), leadIn: true };
+}
+
+/** "翻译“他说，结论如下：好”": a lead-in inside a quote the user is still writing belongs to the quoted text. */
+function insideQuote(before: string): boolean {
+  return QUOTE_PAIRS.some(([open, close]) => open === close
+    ? before.split(open).length % 2 === 0
+    : before.split(open).length > before.split(close).length);
 }
 
 function splitAtSentence(body: string, candidates: Candidate[]): { chain: string; material?: string } {

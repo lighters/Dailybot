@@ -45,6 +45,21 @@ test('逗号后面的“内容如下：”也开始材料，两位助手的目�
   expect(split('让会议助手整理行动项，按如下格式写', bots)).toEqual({ targets: [['会议', '整理行动项，按如下格式写']] });
 });
 
+test('引号里的“如下：”不切；以材料名词结尾的长一点的引子也切（#66 审阅 L4）', () => {
+  const bots = candidates('会议', '研究');
+  expect(split('让会议助手翻译“他说，结论如下：可以上线”', bots)).toEqual({
+    targets: [['会议', '翻译“他说，结论如下：可以上线”']],
+  });
+  expect(split(`让会议助手整理行动项，再请研究助手列出风险，以下会议纪要如下：${MINUTES}`, bots)).toEqual({
+    targets: [['会议', '整理行动项'], ['研究', '列出风险']],
+    material: `以下会议纪要如下：${MINUTES}`,
+  });
+  // A longer phrase that does not name a text stays in the goal.
+  expect(split('让会议助手写一封邮件，告诉老王结论如下：可以上线', bots).targets).toEqual([
+    ['会议', '写一封邮件，告诉老王结论如下：可以上线'],
+  ]);
+});
+
 test('逗号引出的材料后面又点名助手时先问，不把它吞进材料', () => {
   const selected = namedDelegation({
     prompt: '让会议助手整理纪要，格式如下：标题、要点，再让研究助手列出风险',
