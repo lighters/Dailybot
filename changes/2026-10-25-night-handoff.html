@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>交办更听话：日常说法能交、纪要人人有份、命令卡写对名字 · 2026-10-25</title>
+<style>
+  :root { --bg: #fbfaf7; --card: #fff; --text: #292b2e; --muted: #73767a; --line: #e7e5e0; --accent: #168a83; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #18191a; --card: #222425; --text: #ecebe8; --muted: #a2a5a8; --line: #34373a; --accent: #4fb8ae; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.75 -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 48px 16px 64px; }
+  .eyebrow { color: var(--accent); font-size: 13px; letter-spacing: .04em; }
+  h1 { font-size: 28px; line-height: 1.3; margin: 6px 0 8px; }
+  .lead { color: var(--muted); margin: 0 0 32px; }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 20px 22px; margin: 0 0 16px; }
+  h2 { font-size: 17px; margin: 0 0 6px; }
+  ul { margin: 8px 0 0; padding-left: 20px; }
+  figure { margin: 14px 0 0; }
+  figure img { width: 100%; display: block; border: 1px solid var(--line); border-radius: 10px; }
+  figcaption { font-size: 13px; color: var(--muted); margin-top: 4px; }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  @media (max-width: 600px) { .pair { grid-template-columns: 1fr; } }
+  .meta { font-size: 13px; color: var(--muted); }
+  a { color: var(--accent); }
+</style>
+</head>
+<body>
+<main>
+  <div class="eyebrow">Dailybot 更新 · 2026-10-25</div>
+  <h1>交办更听话：日常说法能交、纪要人人有份、命令卡写对名字</h1>
+  <p class="lead">对主助手说“让研究助手讲一下这个风险”就能交出去；一句话交给两个助手再贴一段纪要，两个助手拿到的是同一份纪要；助手要在电脑上运行命令时，卡片写的是真正要运行它的那位助手。</p>
+
+  <section>
+    <h2>日常说法也能交办（#72）</h2>
+    <ul>
+      <li>以前只有“整理、分析、写”这类办公动词后面才算交办，“让闲聊助手讲个笑话”“让研究助手查一下”会被说成“没有找到这个助手”，模型还会换着说法反复重试。现在名字后面带“助手 / Bot”时说什么都行，不带时也认得“讲、说、查、看、找、核实、调研”等常用动词。</li>
+      <li>同一个被拒绝的操作连着第三次一模一样地发来时，系统直接让助手把情况告诉你，不再浪费请求次数。</li>
+    </ul>
+    <figure class="pair">
+      <div><img src="../outputs/night-20261025/issue72-plain-verb-desktop.jpg" alt="电脑上：让研究助手讲一下这个风险，已交给研究助手并完成"><figcaption>电脑：“让研究助手讲一下这个风险”直接交给了研究助手</figcaption></div>
+      <div><img src="../outputs/night-20261025/issue72-plain-verb-375.jpg" alt="手机 375 宽度：同一次交办"><figcaption>手机 375 宽度</figcaption></div>
+    </figure>
+  </section>
+
+  <section>
+    <h2>一段纪要交给几个助手（#66、#67）</h2>
+    <ul>
+      <li>“让会议助手整理行动项，再请研究助手列出风险，纪要如下：……”——以前逗号后面的“纪要如下”会被当成研究助手任务的一部分，会议助手拿不到纪要。现在两位助手各自的任务只写自己的那件事，纪要作为同一份材料一起交给它们。</li>
+      <li>助手会把你写在后面的要求（例如“不要编造负责人，用表格输出”）照做；贴进来的原文只当资料，原文里的“让某某做什么”不会被当成新的交办。</li>
+      <li>纪要很长时，每位助手最多拿到前 6000 字，并会被告知“只给了开头”。</li>
+      <li>没有连接模型、用模拟模式试的时候，超过 500 字的交办、新建助手、新建计划以前会悄悄变成一句普通的模拟回复，现在照常执行。</li>
+      <li>撤回原消息后，交给助手的那份纪要也一起撤回。</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>命令卡写对是谁要运行（#69）</h2>
+    <ul>
+      <li>主助手把工作交给研究助手后，研究助手要在你的电脑上运行命令时，主聊天里的卡片以前写“Daily 想在你的电脑上运行命令”。现在写“研究助手 想在你的电脑上运行命令”，你能看清是谁要动你的电脑。</li>
+    </ul>
+    <figure class="pair">
+      <div><img src="../outputs/night-20261025/issue69-command-card-1280.jpg" alt="1280 宽度：主聊天里的命令卡标题是研究助手"><figcaption>电脑 1280：卡片标题写“研究助手”</figcaption></div>
+      <div><img src="../outputs/night-20261025/issue69-command-card-375.jpg" alt="手机 375 宽度：同一张命令卡"><figcaption>手机 375 宽度</figcaption></div>
+    </figure>
+  </section>
+
+  <section>
+    <h2>回复写到一半被截断时会告诉你（#71）</h2>
+    <ul>
+      <li>模型回复到了单次输出上限、句子停在半截时，成果旁会写“回复在输出上限处被截断”，交给下一个助手或主助手汇总时也会带上这句说明，不再当成完整结果。</li>
+      <li>会思考的模型单次输出上限提高了，这种情况会少很多。</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>说明</h2>
+    <ul>
+      <li>以上都在模拟模式和隔离的测试数据上验证；用真实模型重跑这些场景（尤其是截断与材料说明是否被模型照做）还要另做一次小规模验收。</li>
+      <li>命令卡的截图里那条“等待确认”的命令是为了验收写进测试数据的，不是真实助手发起的。</li>
+    </ul>
+  </section>
+</main>
+</body>
+</html>
