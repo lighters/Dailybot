@@ -157,7 +157,7 @@ button{cursor:pointer;border:0;background:transparent;color:inherit}
 button:disabled{cursor:default;opacity:.4}
 button:focus-visible,input:focus-visible,textarea:focus-visible,a:focus-visible{outline:2px solid var(--accent-strong);outline-offset:3px}
 button:hover:not(:disabled){background-color:var(--surface-2)}
-.app-shell{display:flex;height:100dvh;overflow:hidden}
+.app-shell{display:flex;height:100dvh;overflow:clip}
 .skip-link{position:fixed;top:-100px;left:90px;z-index:100;background:var(--bg);padding:12px;color:var(--accent-text)}
 .skip-link:focus{top:10px}
 .sidebar{
@@ -1002,6 +1002,7 @@ button:hover:not(:disabled){background-color:var(--surface-2)}
 @media(max-width:800px){
   .task-artifact-copy{min-height:36px}
 }
+.command-elsewhere-note{margin:12px 0 0 5px;font-size:var(--font-caption);color:var(--text-2)}
 .task-stopped-note{margin:6px 4px 0 auto;width:fit-content;font-size:var(--font-caption);color:var(--text-2)}
 .step-duration{padding-left:4px;flex-shrink:0;font:var(--font-caption) ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--text-3)}
 .task-steps-summary{display:flex;align-items:center;gap:8px;cursor:pointer;color:var(--text-2);list-style:none}

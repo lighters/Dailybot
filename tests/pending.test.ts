@@ -141,3 +141,16 @@ test('群里一位成员归档后，它在群里等你决定的卡片仍然列�
   await app.archiveBot(meeting.botId);
   expect((await pending()).map(item => [item.id, item.groupId])).toEqual([['cmd-member', group.groupId]]);
 });
+
+// Review 2026-10-25 (#69): a hand-off's command card is decided where the user gave the work, the main assistant's chat.
+test('交办子任务的本机命令归在主助手的聊天，点开回到交办它的那条回复', async () => {
+  const { host, meeting } = await open();
+  const request = app.tasks.send(host.botId, '让会议助手整理纪要', 'r-handoff');
+  const child = app.handoffs.admit(request.taskId, { botId: meeting.botId, objective: '整理纪要' });
+  app.computer.commands.insertOnce({
+    id: 'cmd-child', taskId: child.taskId, runId: child.taskId, botId: meeting.botId, origin: 'delegation',
+    command: 'df -h', cwd: '/', reason: '看磁盘', status: 'pending_approval', output: '', outputTruncated: false,
+    createdAt: '2026-10-25T01:00:00.000Z', updatedAt: '2026-10-25T01:00:00.000Z',
+  });
+  expect((await pending()).map(item => [item.id, item.botId, item.taskId])).toEqual([['cmd-child', host.botId, request.taskId]]);
+});

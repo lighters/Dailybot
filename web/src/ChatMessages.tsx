@@ -101,7 +101,7 @@ export type ChatMessagesProps = {
   onStopCommand?: (id: string) => Promise<void>;
 };
 
-type CommandProps = Pick<ChatMessagesProps, 'chat' | 'computerLocal' | 'onDecideCommand' | 'onStopCommand'> & {
+type CommandProps = Pick<ChatMessagesProps, 'chat' | 'bots' | 'computerLocal' | 'onDecideCommand' | 'onStopCommand'> & {
   taskId: string;
   botName: string;
 };
@@ -110,9 +110,24 @@ const noCommandAction = async () => {};
 const noQuestionReload = () => {};
 
 /** Command cards of a task and of the specialist tasks it handed off, oldest first, each under its own assistant's name. */
-function TaskCommands({ chat, taskId, botName, computerLocal, onDecideCommand, onStopCommand }: CommandProps) {
+function TaskCommands({ chat, bots, taskId, botName, computerLocal, onDecideCommand, onStopCommand }: CommandProps) {
   const children = (chat.delegatedTasks ?? []).filter(t => t.parentTaskId === taskId);
   const commands = (chat.commands ?? []).filter(c => c.taskId === taskId || children.some(t => t.taskId === c.taskId));
+  // A hand-off's card is decided in the chat that handed the work over (待处理 opens it there); offering it here too
+  // would let two chats decide one card.
+  const task = chat.tasks.find(t => t.taskId === taskId);
+  if (task?.origin === 'delegation' && task.parentTaskId && !task.groupId) {
+    const lead = bots.find(candidate => candidate.isMain)?.name ?? '主助手';
+    return (
+      <>
+        {commands.map(command => (
+          <p key={command.id} className="command-elsewhere-note">
+            {command.status === 'pending_approval' ? `这条命令在「${lead}」的聊天里确认` : `这条命令的结果在「${lead}」的聊天里`}
+          </p>
+        ))}
+      </>
+    );
+  }
   return (
     <>
       {commands.map(command => (
@@ -458,7 +473,7 @@ function MessageItem(props: ChatMessagesProps & { message: ChatMessage }) {
 
 type RunningTaskProps = Pick<
   ChatMessagesProps,
-  'chat' | 'computerLocal' | 'onDecideCommand' | 'onStopCommand' | 'cancellingTaskId' | 'onCancelTask'
+  'chat' | 'bots' | 'computerLocal' | 'onDecideCommand' | 'onStopCommand' | 'cancellingTaskId' | 'onCancelTask'
 > & {
   task: TaskRecord;
   bot: BotDefinition;
@@ -546,6 +561,7 @@ export function ChatMessages(props: ChatMessagesProps) {
         <RunningTask
           key={t.taskId}
           chat={chat}
+          bots={props.bots}
           computerLocal={props.computerLocal}
           onDecideCommand={props.onDecideCommand}
           onStopCommand={props.onStopCommand}

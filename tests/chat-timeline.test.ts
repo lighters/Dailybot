@@ -94,7 +94,7 @@ describe('command cards of a handed-off task', () => {
     cwd: '/tmp', reason: '核对来源', status: 'pending_approval', output: '', outputTruncated: false,
     createdAt: '2026-10-17T09:59:50+08:00', updatedAt: '2026-10-17T09:59:50+08:00',
   };
-  const child = task({ taskId: 'child', botId: research.botId, botSnapshot: research, parentTaskId: 'parent' });
+  const child = task({ taskId: 'child', botId: research.botId, botSnapshot: research, parentTaskId: 'parent', origin: 'delegation' });
 
   it('names the assistant whose task asked to run the command, not the chat it shows in', () => {
     for (const status of ['running', 'succeeded'] as const) {
@@ -109,6 +109,16 @@ describe('command cards of a handed-off task', () => {
       expect(html).toContain('研究 想在你的电脑上运行命令');
       expect(html).not.toContain('主助手 想在你的电脑上运行命令');
     }
+  });
+
+  it('in the specialist chat the card is not offered again: it is decided in the chat that handed the work over', () => {
+    const running = { ...child, status: 'running' as const };
+    const messages = [{ ...message('handed', '2026-10-17T09:59:45+08:00'), botId: research.botId, taskId: 'child' }];
+    const html = render(messages, [running], {
+      bot: research, bots: [bot, research], chat: { bot: research, messages, tasks: [running], commands: [command] },
+    });
+    expect(html).not.toContain('允许一次');
+    expect(html).toContain('这条命令在「主助手」的聊天里确认');
   });
 });
 

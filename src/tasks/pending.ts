@@ -47,11 +47,17 @@ export function pendingItems(store: ProductStore, questions: QuestionService, co
       kind: 'question', id: card.questionId, botId: card.botId, taskId: card.taskId, ...(card.groupId ? { groupId: card.groupId } : {}),
       label: '提问', summary: card.title, createdAt: card.createdAt,
     }));
-  // A group's command card, the host's or a member's, is decided in the group (GET /api/groups/:id/chat lists it).
+  // A group's command card, the host's or a member's, is decided in the group (GET /api/groups/:id/chat lists it); a
+  // hand-off's card in the main assistant's chat, under the reply that handed the work over.
   const runs = commands.withStatus(['pending_approval']).map((run): PendingItem => {
-    const groupId = groupOf(run.taskId);
+    const task = store.get<TaskRecord>('task', run.taskId);
+    const groupId = task?.groupId;
+    const parent = task?.origin === 'delegation' && !groupId && task.parentTaskId
+      ? store.get<TaskRecord>('task', task.parentTaskId)
+      : undefined;
+    const { botId, taskId } = parent ?? run;
     return {
-      kind: 'command', id: run.id, botId: run.botId, taskId: run.taskId, ...(groupId ? { groupId } : {}), label: '本机命令',
+      kind: 'command', id: run.id, botId, taskId, ...(groupId ? { groupId } : {}), label: '本机命令',
       summary: Array.from(run.command).slice(0, COMMAND_SUMMARY_CHARACTERS).join(''), createdAt: run.createdAt,
     };
   });
