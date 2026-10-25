@@ -370,6 +370,7 @@ codesign -dvv /Applications/Dailybot.app
 - **设置**：设置 → 电脑（地址 `#settings/computer`；助手详情的“电脑”页签显示当前状态并链接到这里）。模式为始终允许 / 每次询问（默认）/ 关闭，命令超时 1–30 分钟（默认 5）。只有在这台 Mac 上打开的页面（桌面窗口或 `127.0.0.1`）能修改；配对手机只读。
 - **确认**：每次询问模式下，聊天里出现命令卡（允许一次 / 始终允许 / 拒绝 / 以后都不允许），也只能在这台 Mac 上处理。Routine 与交办子任务产生的卡 10 分钟后过期，命令不会运行。硬性确认清单（提权、系统设置、凭据目录、主目录外写入、大范围删除、外传数据、下载即执行、安装或卸载软件）命中时，即使始终允许也要确认。包管理器安装需确认：`npm install -g` / `pnpm add -g` / `yarn global add`、`brew install`（含 `--cask`）、`pip install`、`gem install`、`cargo install` 及对应的卸载都在清单上；项目内的 `npm install`、`npm view`、`brew list` 等只读或本地操作不在。
 - **受保护路径**：命令里的任一路径（含 `~`、`$HOME`、相对路径与 `..`，按工作目录规范化后）落在本宿主的数据目录、`~/.dailybot` 或 `~/Library/Application Support/Dailybot` 之内时，无论始终允许还是每次询问都直接拒绝，不出确认卡；审计表记一行 `denied`（`decided_by` 为 `auto`），模型收到“这条命令会访问 Dailybot 自己的数据目录，已拒绝；技能和资料请在设置里管理”。
+- **联网关闭的助手**：助手详情里关闭联网后，这是能力边界而不只是少两个工具：系统提示写明“你没有联网能力，也不要用命令行工具访问网络”，`run_command` 里的联网命令（curl / wget 带网址或主机、nc、ssh、scp 到远端、ping、dig、`openssl s_client`、`python -c` / `node -e` 等内联代码里的 urllib、requests、fetch、`sh -c` 里再套这些）无论始终允许还是每次询问都直接拒绝，不出确认卡；审计表记一行 `denied`（`decided_by` 为 `auto`，`flagged` 存原因），模型收到“这个助手已关闭联网，不能用命令访问网络，已拒绝；需要时可在助手详情的能力里开启”。`curl file:///…`、`curl --version` 和纯本机命令不受影响；联网开启的助手这些命令照旧按风险清单走确认卡。识别是扫描不是解析（变量里的网址、编码过的命令、`git` / 包管理器的网络访问不在清单里），见[本机执行验收](local-computer-acceptance.md)。
 - **执行方式**：宿主以登录 zsh（`zsh -l -c`）运行命令，读取 `~/.zprofile` 等登录配置，不读取 `~/.zshrc`；只在 `.zshrc` 里设置 PATH 的工具（例如部分 nvm 安装）可能找不到。没有终端输入，需要密码的命令会直接失败。同一时间只运行一条命令；输出只保留末尾 64 KiB。
 - **审计**：每条命令都在数据目录 `product.sqlite` 的 `command_runs` 表中，含命令、目录、原因、批准方式、退出码与输出末尾。只读查询：
 

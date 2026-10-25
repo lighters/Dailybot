@@ -7,7 +7,7 @@ import { unavailable } from '../evidence/service.js';
 import type { ProductStore } from '../storage/product-store.js';
 import { CommandStore, TERMINAL_STATUSES, type CommandOrigin, type CommandRun, type CommandStatus } from './commands.js';
 import type { ExecutorPort } from './executor.js';
-import { flagCommand, touchesProtectedPath, type RiskPaths } from './risk.js';
+import { flagCommand, reachesNetwork, touchesProtectedPath, type RiskPaths } from './risk.js';
 import { readComputerSettings, updateComputerSettings } from './settings.js';
 
 const COMMANDS_PER_RUN = 8;
@@ -27,6 +27,7 @@ const COMMAND_ERRORS = {
   limit: '本次任务的命令次数已用完',
   denied: '用户拒绝了这条命令',
   protected: '这条命令会访问 Dailybot 自己的数据目录，已拒绝；技能和资料请在设置里管理',
+  offline: '这个助手已关闭联网，不能用命令访问网络，已拒绝；需要时可在助手详情的能力里开启',
   expired: '确认已过期，命令没有运行',
   cancelled: '命令已停止',
   startFailed: '命令无法启动',
@@ -149,11 +150,11 @@ export class ComputerCapability {
       .get(task.runId, CALL_NAME) as { count: number } | undefined;
     if (Number(used?.count ?? 0) >= COMMANDS_PER_RUN) return { status: 'denied', error: COMMAND_ERRORS.limit };
 
-    // The host refuses these itself, in every mode; the row still records the attempt for the audit table.
-    const refused = touchesProtectedPath(input.command, this.riskPaths, cwd);
-    const flagged = refused ? undefined : flagCommand(input.command, this.riskPaths, cwd);
+    // The host refuses these itself, in every mode; the row records the attempt and the reason for the audit table.
+    const refusal = this.refusal(input.command, task, cwd);
+    const flagged = refusal ?? flagCommand(input.command, this.riskPaths, cwd);
     const auto = settings.execution === 'always' && !flagged;
-    const status: CommandStatus = refused ? 'denied' : auto ? 'approved' : 'pending_approval';
+    const status: CommandStatus = refusal ? 'denied' : auto ? 'approved' : 'pending_approval';
     const origin = originOf(task);
     const now = new Date();
     const run = this.deps.store.transaction(() => {
@@ -183,6 +184,16 @@ export class ComputerCapability {
     });
     this.changed(run);
     return run;
+  }
+
+  /**
+   * Why the host refuses a command by itself, or undefined. Web off is a capability boundary, not a missing tool
+   * (issue #70): the command_runs row keeps the reason in `flagged`, where a confirmation reason would go.
+   */
+  private refusal(command: string, task: TaskRecord, cwd: string): string | undefined {
+    if (touchesProtectedPath(command, this.riskPaths, cwd)) return COMMAND_ERRORS.protected;
+    if (!task.capabilities?.web && reachesNetwork(command, this.riskPaths)) return COMMAND_ERRORS.offline;
+    return undefined;
   }
 
   private workingDirectory(input: string | undefined): string | undefined {
@@ -342,8 +353,8 @@ export class ComputerCapability {
 
   private result(run: CommandRun): CommandToolResult {
     if (run.status === 'denied') {
-      // Only the host denies a row by itself, for a protected path; a user's denial carries decidedBy 'user'.
-      const error = run.decidedBy === 'auto' ? COMMAND_ERRORS.protected : COMMAND_ERRORS.denied;
+      // A host refusal carries its reason in `flagged`; rows older than that were all protected-path refusals.
+      const error = run.decidedBy === 'auto' ? run.flagged ?? COMMAND_ERRORS.protected : COMMAND_ERRORS.denied;
       return { status: 'denied', error };
     }
     if (run.status === 'expired') return { status: 'expired', error: COMMAND_ERRORS.expired };

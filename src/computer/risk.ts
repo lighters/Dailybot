@@ -80,6 +80,36 @@ const GLOBAL_JS_LOCATION = ['--location', 'global'];
 const YARN_GLOBAL_SUBCOMMANDS = ['add', 'remove'];
 const PIP_COMMAND = /^pip[0-9.]*$/u;
 const PYTHON_COMMAND = /^python[0-9.]*$/u;
+/** Commands whose only purpose is talking to another host, so any invocation reaches the network. */
+const NETWORK_CLIENTS = new Set([
+  'nc', 'ncat', 'socat', 'telnet', 'ftp', 'sftp', 'ssh', 'ping', 'ping6', 'dig', 'nslookup', 'host', 'traceroute', 'whois',
+]);
+const DOWNLOADERS = new Set(['curl', 'wget']);
+/** Short options of curl and wget that take the next word as their value, so that word is never the URL. */
+const DOWNLOADER_VALUE_FLAGS: Record<string, string> = {
+  curl: 'AbcCdDeEFHKmoPQrtTuUwxXyYz',
+  wget: 'aABDeiIlLoOPQRtTUwX',
+};
+const REMOTE_URL = /^(?!file:)[a-z][a-z0-9+.-]*:\/\//iu;
+const BARE_HOST = /^(?:(?:[a-z0-9-]+\.)+[a-z]{2,}|\d{1,3}(?:\.\d{1,3}){3}|localhost)(?::\d+)?(?:\/|$)/iu;
+/** A word ending like a local file is an output name, not a host, when it has no path either. */
+const FILE_EXTENSION =
+  /\.(?:html?|txt|json|xml|csv|md|pdf|zip|tar|gz|tgz|log|sh|py|m?js|cjs|ts|ya?ml|toml|ini|conf|sql|sqlite|png|jpe?g|gif|svg)$/iu;
+const INTERPRETERS = /^(?:python[0-9.]*|node|perl|ruby|php)$/u;
+/** Modules and calls that open a connection from inline interpreter code. */
+const NETWORK_CODE = new RegExp(
+  [
+    'urllib', '\\brequests\\b', 'http\\.client', 'httpx', 'aiohttp', '\\bsocket\\b', 'ftplib', 'smtplib',
+    '\\bfetch\\s*\\(', `['"](?:node:)?(?:https?|net|tls|dgram)['"]`, 'axios', 'undici',
+    'LWP', 'Net::', 'HTTP::Tiny', 'IO::Socket',
+    'open-uri', 'URI\\.open',
+    `file_get_contents\\(\\s*['"](?:https?|ftp):`, 'curl_init', 'fsockopen',
+  ].join('|'),
+  'u'
+);
+const OPENSSL_NETWORK_SUBCOMMANDS = ['s_client', 's_time'];
+/** Their arguments are another command line, scanned again. */
+const INLINE_SHELLS = new Set(['sh', 'bash', 'zsh', 'dash', 'eval']);
 
 // Compared in lower case: the default macOS file system does not distinguish case, so a path check may not either.
 function inside(path: string, root: string): boolean {
@@ -116,6 +146,37 @@ function installsSoftware(segment: Segment): boolean {
     return global && globalJs.includes(subcommand(0));
   }
   return PACKAGE_INSTALL_SUBCOMMANDS[name]?.includes(subcommand(0)) ?? false;
+}
+
+/** The words of a curl or wget command that could be its URL: not options, and not the value of an option. */
+function downloaderTargets(name: string, args: string[]): string[] {
+  const valueFlags = DOWNLOADER_VALUE_FLAGS[name] ?? '';
+  const targets: string[] = [];
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i];
+    if (!arg.startsWith('-')) targets.push(arg);
+    else if (/^-[A-Za-z]$/u.test(arg) && valueFlags.includes(arg[1])) i++;
+  }
+  return targets;
+}
+
+function namesRemoteHost(word: string): boolean {
+  if (REMOTE_URL.test(word)) return true;
+  return BARE_HOST.test(word) && !(FILE_EXTENSION.test(word) && !word.includes('/'));
+}
+
+function connectsToHost(segment: Segment, home: string): boolean {
+  const { name, args } = commandName(segment);
+  if (NETWORK_CLIENTS.has(name)) return true;
+  if (INLINE_SHELLS.has(name)) {
+    const script = args.filter(arg => !arg.startsWith('-')).join(' ');
+    return scan(script, home).some(inner => connectsToHost(inner, home));
+  }
+  if (DOWNLOADERS.has(name)) return downloaderTargets(name, args).some(namesRemoteHost);
+  if (COPY_COMMANDS.has(name)) return args.some(arg => !arg.startsWith('-') && (REMOTE_TARGET.test(arg) || REMOTE_URL.test(arg)));
+  if (name === 'openssl') return OPENSSL_NETWORK_SUBCOMMANDS.includes(args[0] ?? '');
+  if (INTERPRETERS.test(name)) return NETWORK_CODE.test(args.join(' '));
+  return false;
 }
 
 function writesOutsideHome(path: string, home: string): boolean {
@@ -284,6 +345,16 @@ export function flagCommand(command: string, paths: RiskPaths, cwd = paths.home)
   const segments = scan(text, paths.home);
   const context: RuleContext = { paths, text, cwd };
   return RULES.find(rule => segments.some(segment => rule.matches(segment, context)))?.reason;
+}
+
+/**
+ * Whether the command talks to another host: a network client, curl/wget with a URL or host, a remote copy, or inline
+ * interpreter code that imports a network module. Like the rules above this scans rather than parses, so it catches
+ * the plain ways a model asks for a web page (issue #70), not a deliberately disguised one; an assistant whose web
+ * capability is off is refused these outright instead of being asked.
+ */
+export function reachesNetwork(command: string, paths: RiskPaths): boolean {
+  return scan(expandHome(command, paths.home), paths.home).some(segment => connectsToHost(segment, paths.home));
 }
 
 /**

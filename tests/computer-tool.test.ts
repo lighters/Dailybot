@@ -189,3 +189,102 @@ test('reply tasks and offline simulation do not get run_command', async () => {
   const steps = app.tasks.steps(offline.taskId).map(step => step.toolName);
   expect(steps).not.toContain('run_command');
 });
+
+const WEB_OFF_REFUSAL =
+  '这个助手已关闭联网，不能用命令访问网络，已拒绝；需要时可在助手详情的能力里开启';
+const WEB_OFF_BOUNDARY = '你没有联网能力，也不要用命令行工具访问网络';
+const FETCH = 'curl -sS https://www.cac.gov.cn/';
+
+test('web off: a curl to the web is refused at once with a readable reason and no card', async () => {
+  const handle = fake();
+  const seen: { tools: string[]; prompt: string }[] = [];
+  const results: string[] = [];
+  handle.appendResponses([
+    async context => {
+      seen.push({ tools: [], prompt: JSON.stringify(context.messages.filter(m => m.role === 'system')) });
+      return fauxAssistantMessage(
+        fauxToolCall('run_command', { command: FETCH, reason: '抓取官方法规网页' }, { id: 'web-off-1' }),
+        { stopReason: 'toolUse' }
+      );
+    },
+    async context => {
+      results.push(lastToolResultText(context));
+      return fauxAssistantMessage(fauxText('我没有联网能力，无法核验网页来源'));
+    },
+  ]);
+  const application = await open(handle);
+  const main = mainBot(application);
+  application.capabilities.update(main.botId, application.capabilities.get(main.botId).revision, { web: false });
+  const task = await send(application, main.botId, '风险部分附网页来源');
+
+  expect(task.status).toBe('succeeded');
+  expect(seen[0].prompt).toContain(WEB_OFF_BOUNDARY);
+  expect(results[0]).toContain(WEB_OFF_REFUSAL);
+  expect(application.computer.commands.listForTask(task.taskId)).toEqual([
+    expect.objectContaining({ status: 'denied', decidedBy: 'auto', flagged: WEB_OFF_REFUSAL, command: FETCH }),
+  ]);
+  expect(application.tasks.steps(task.taskId)).toEqual([
+    expect.objectContaining({ toolName: 'run_command', status: 'failed' }),
+  ]);
+});
+
+test('web on: the same curl still waits for the confirmation card', async () => {
+  const handle = fake();
+  handle.appendResponses([callCommand(FETCH), async () => fauxAssistantMessage(fauxText('已取消'))]);
+  const application = await open(handle);
+  const main = mainBot(application);
+  application.capabilities.update(main.botId, application.capabilities.get(main.botId).revision, { web: true });
+  const task = application.tasks.send(main.botId, '看看这个网页', `computer-${seq++}`);
+  await expect
+    .poll(() => application.computer.commands.listForTask(task.taskId)[0]?.status, { timeout: WAIT_MS })
+    .toBe('pending_approval');
+  application.computer.decide(application.computer.commands.listForTask(task.taskId)[0].id, 'deny');
+  await application.waitForTask(task.taskId, WAIT_MS);
+  const [row] = application.computer.commands.listForTask(task.taskId);
+  expect(row).toMatchObject({ status: 'denied', decidedBy: 'user' });
+});
+
+test('web off: a delegated specialist is told the boundary and its curl is refused', async () => {
+  const handle = fake();
+  const seen: { tools: string[]; prompt: string }[] = [];
+  const results: string[] = [];
+  const application = await open(handle);
+  updateComputerSettings(application.store, { execution: 'always' });
+  const specialist = application.bots.create({ name: '小研', purpose: '研究' }, 'computer-research').bot;
+  const revision = application.capabilities.get(specialist.botId).revision;
+  application.capabilities.update(specialist.botId, revision, { web: false });
+  handle.appendResponses([
+    async () =>
+      fauxAssistantMessage(
+        fauxToolCall(
+          'delegate_to_bot',
+          {
+            delegations: [{ botId: specialist.botId, objective: '风险部分附网页来源' }],
+            instruction: '交给小研：风险部分附网页来源',
+          },
+          { id: 'd-web' }
+        ),
+        { stopReason: 'toolUse' }
+      ),
+    async context => {
+      seen.push({ tools: [], prompt: JSON.stringify(context.messages.filter(m => m.role === 'system')) });
+      return fauxAssistantMessage(
+        fauxToolCall('run_command', { command: FETCH, reason: '抓取官方法规网页' }, { id: 'web-off-2' }),
+        { stopReason: 'toolUse' }
+      );
+    },
+    async context => {
+      results.push(lastToolResultText(context));
+      return fauxAssistantMessage(fauxText('无法核验，链接凭记忆给出'));
+    },
+    async () => fauxAssistantMessage(fauxText('已交给研究')),
+  ]);
+  await send(application, mainBot(application).botId, '交给小研：风险部分附网页来源');
+  expect(seen[0].prompt).toContain('你是 小研');
+  expect(seen[0].prompt).toContain(WEB_OFF_BOUNDARY);
+  expect(results[0]).toContain(WEB_OFF_REFUSAL);
+  const child = application.tasks.list().find(task => task.origin === 'delegation') as TaskRecord;
+  expect(application.computer.commands.listForTask(child.taskId)).toEqual([
+    expect.objectContaining({ status: 'denied', decidedBy: 'auto', flagged: WEB_OFF_REFUSAL }),
+  ]);
+});
