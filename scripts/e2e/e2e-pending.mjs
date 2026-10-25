@@ -37,6 +37,16 @@ for (const [width, height] of [[1280, 800], [1920, 1080], [375, 812]]) {
     await page.waitForSelector('.proposal-card');
     results.openedCard = await page.locator('.proposal-card').first().textContent();
     expect(results.openedCard.includes('研究助手'), '点一项应打开那张卡所在的聊天');
+    // 2026-10-25: screen-reader text positioned outside the chat's scroller made the shell taller than the window, so
+    // opening a card scrolled the whole app. Every absolute element in the chat must be laid out inside it.
+    results.escapedFromChat = await page.evaluate(() => {
+      const chat = document.querySelector('.messages');
+      return [...chat.querySelectorAll('*')]
+        .filter(element => element.getClientRects().length && getComputedStyle(element).position === 'absolute')
+        .filter(element => !element.offsetParent || !chat.contains(element.offsetParent) && element.offsetParent !== chat)
+        .length;
+    });
+    expect(results.escapedFromChat === 0, `聊天里有 ${results.escapedFromChat} 个绝对定位元素排在滚动区外面`);
     await page.screenshot({ path: `${out}/pending-opened-1280.png` });
   }
   await ctx.close();

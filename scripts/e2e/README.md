@@ -37,6 +37,7 @@ kill %1
 | `e2e-group-rework.mjs` | 在群里继续修改成果（#28 决定 2）：存下的成员成果点“继续修改”→ 提示条、草稿以 @作者 开头；发送后成员任务带 `revisionOf`，存下为第 2 版；1280 / 1920 / 375（参数：种子 JSON、输出目录；会新建“改稿验收组”，放在 e2e-ia 之后；失败退出码 1） | `group-rework-*` 截图与 `group-rework-e2e.json` |
 | `e2e-group-question.mjs` | #28 决定 3：群里主持的提问卡（种子：`seed-group-question.mts <目录>`，输出 JSON 作第一个参数）：卡片只在群里、选择并提交后群里出现回答消息、新任务在群里、主持单聊没有新增；1280 / 1920 / 375（放在 e2e-ia 之后；失败退出码 1） | `group-question-*` 截图与 `group-question-e2e.json` |
 | `e2e-group-mention-echo.mjs` | #28 决定 4：草稿里 @ 两位成员时输入框上方回显“发出后按这个顺序回复：A → B”，只 @ 一位时不显示；1280 / 1920 / 375 无横向滚动（参数：种子 JSON、输出目录；会新建“点名验收组”，放在 e2e-ia 之后；失败退出码 1） | `group-mention-echo-*` 截图与 `group-mention-echo-e2e.json` |
+| `e2e-pending.mjs` | R4-07 左栏“待处理”：入口写件数、按聊天列出两张卡、无横向滚动；点一项打开那张卡所在的聊天；聊天里没有排在滚动区外面的绝对定位元素（2026-10-25，否则点开会把整个窗口滚上去）；1280 / 1920 / 375（种子：`seed.mts` 之后再跑 `seed-pending.mts <目录>`，写入后再启动宿主；参数：种子 JSON、输出目录；失败退出码 1） | `pending-*` 截图与 `pending-e2e.json` |
 | `e2e-inbox.mjs` | R2-10 计划结果收件箱 | `inbox-*` 截图 |
 | `e2e-rail.mjs` | 可展开的助手栏 | `rail-*` 截图 |
 | `e2e-search-settings.mjs` | 联网搜索设置 | `search-settings-*` 截图 |
