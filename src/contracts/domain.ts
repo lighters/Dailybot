@@ -42,6 +42,8 @@ export type RoutineMaterials = 'snapshot' | 'latest';
 /** Which result a plan repeats and whether it reads the material frozen with it or the Bot's current library. */
 export interface RoutineSource { taskId: string; materials: RoutineMaterials; title: string }
 export type DelegationReceipt = { childTaskId: string; botId: string; botName: string };
+/** Appended to a hand-off result that stopped at the output cap, so the assistant reading it knows the text ends early. */
+export const TRUNCATED_RESULT_NOTE = '（此结果在输出上限处被截断）';
 
 export interface TaskRecord {
   taskId: string; runId: string; botId: string; revision: number; prompt: string;
@@ -144,6 +146,8 @@ export interface TaskRecord {
   replyRetryTaskId?: string;
   replyStatus?: 'retrying' | 'succeeded' | 'failed';
   modelFailure?: { kind: 'network' | 'budget' | 'timeout' | 'provider' | 'interrupted'; code?: string; stage?: string };
+  /** The reply stopped at the request's output cap (Pi stop reason `length`): the text ends early. Absent means whole. */
+  responseTruncated?: true;
   /** A mail plan (R2-19) carries its trigger and `when` (等邮件：…) instead of a schedule. */
   routineContext?: {
     id: string; name: string; prompt: string; revision: number; schedule?: RoutineSchedule; trigger?: MailTrigger; when?: string;

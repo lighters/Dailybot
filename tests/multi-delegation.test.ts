@@ -9,7 +9,9 @@ import { BotService } from '../src/bots/service.js';
 import { TaskService } from '../src/tasks/service.js';
 import { HandoffService } from '../src/tasks/handoff.js';
 import { MAX_DELEGATIONS, fauxDelegationArgs, namedDelegation } from '../src/bots/delegation-intent.js';
-import { AppError, taskDelegations, type BotDefinition, type TaskRecord } from '../src/contracts/domain.js';
+import {
+  AppError, TRUNCATED_RESULT_NOTE, taskDelegations, type BotDefinition, type TaskRecord,
+} from '../src/contracts/domain.js';
 import { buildModelInput } from '../src/runtime/instructions.js';
 import { openApplication, type Application } from '../src/app/bootstrap.js';
 
@@ -187,6 +189,17 @@ test('按用户点名的顺序逐个交办，前一个结束后下一个才能�
   expect(handoffs.admit(task.taskId, { botId: editor.botId, objective: '准备会议提纲' }).taskId).toBe(second.taskId);
   expect(handoffs.children(task.taskId)).toHaveLength(2);
   errorCode(() => handoffs.admit(task.taskId, { botId: checker.botId, objective: '核对风险' }), 403);
+});
+
+test('前一个助手的回复在输出上限处被截断时，下一个助手拿到的材料带截断说明', () => {
+  const task = parent('让小研整理这次资料，再让小会准备会议提纲');
+  const first = handoffs.admit(task.taskId, { botId: researcher.botId, objective: '整理这次资料' });
+  store.put('task', first.taskId, { ...tasks.get(first.taskId), status: 'succeeded', response: '资料要点：A、', responseTruncated: true });
+  const second = handoffs.admit(task.taskId, { botId: editor.botId, objective: '准备会议提纲' });
+  expect(second.priorDelegations).toEqual([
+    { botName: '小研', status: 'succeeded', response: `资料要点：A、\n${TRUNCATED_RESULT_NOTE}` },
+  ]);
+  expect(buildModelInput(second)).toContain(TRUNCATED_RESULT_NOTE);
 });
 
 test('旧任务只有 delegationResult 时仍能读出交办，也不会再交一次', () => {

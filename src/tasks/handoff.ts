@@ -1,6 +1,8 @@
 import { WEB_READING_DEFAULT } from '../bots/capabilities.js';
 import { randomUUID } from 'node:crypto';
-import { AppError, HANDOFF_OBJECTIVE_MAX, taskDelegations, text, type TaskRecord, type BotMemory } from '../contracts/domain.js';
+import {
+  AppError, HANDOFF_OBJECTIVE_MAX, TRUNCATED_RESULT_NOTE, taskDelegations, text, type TaskRecord, type BotMemory,
+} from '../contracts/domain.js';
 import { ProductStore } from '../storage/product-store.js';
 import { BotService } from '../bots/service.js';
 import { namedDelegation, type DelegationSelection } from '../bots/delegation-intent.js';
@@ -19,9 +21,14 @@ function priorResult(child: TaskRecord): NonNullable<TaskRecord['priorDelegation
   const result = { botName: child.botSnapshot.name, status: child.status };
   if (!child.response) return result;
   const characters = Array.from(child.response);
-  return characters.length > PRIOR_RESULT_MAX
-    ? { ...result, response: characters.slice(0, PRIOR_RESULT_MAX).join(''), truncated: true }
-    : { ...result, response: child.response };
+  const cut = characters.length > PRIOR_RESULT_MAX;
+  const response = cut ? characters.slice(0, PRIOR_RESULT_MAX).join('') : child.response;
+  return { ...result, response: withTruncationNote(child, response), ...(cut ? { truncated: true } : {}) };
+}
+
+/** A result that stopped at the model's output cap says so in its own text, wherever another assistant reads it. */
+export function withTruncationNote(task: TaskRecord, response: string): string {
+  return task.responseTruncated ? `${response}\n${TRUNCATED_RESULT_NOTE}` : response;
 }
 
 export class HandoffService {

@@ -6,6 +6,12 @@ import { CopyResultButton } from './TaskArtifacts';
 
 // The page cannot see whether or where the browser saved the file, so the note only names it.
 const DOWNLOAD_STARTED = (fileName: string) => `下载文件名：「${fileName}」，保存位置以浏览器或系统设置为准`;
+// The model stopped at the request's output cap (#71): the text ends early, and a result made from it is incomplete.
+const TRUNCATED_NOTICE = '回复在输出上限处被截断';
+
+function TruncationNotice({ task }: { task: TaskRecord }) {
+  return task.responseTruncated ? <span className="deliverable-truncated" role="status">{TRUNCATED_NOTICE}</span> : null;
+}
 
 /** A reply that could be a result at all: a finished, unrecalled answer of the user's own chat. */
 function resultCandidate(task: TaskRecord): boolean {
@@ -57,6 +63,7 @@ export function DeliverableCard(props: DeliverableCardProps) {
   }
   if (!showsResultCard(task, deliverable)) return onSave ? (
     <div className="result-save-action">
+      <TruncationNotice task={task} />
       <button type="button" disabled={busy} onClick={() => void setSaved(true)}>
         {busy ? '正在保存…' : '保存为成果'}
       </button>
@@ -99,6 +106,7 @@ export function DeliverableCard(props: DeliverableCardProps) {
         {/* The reply above opens with the same title, so the strip under it does not repeat it on screen. */}
         <strong className="visually-hidden">{title}</strong>
         <span className="deliverable-status">{kind}{version} · {response.length} 字</span>
+        <TruncationNotice task={task} />
         {onSave && deliverable?.excluded !== false && (
           <button type="button" className="deliverable-save" disabled={busy} onClick={() => void setSaved(true)}>
             {busy ? '正在保存…' : '保存为成果'}

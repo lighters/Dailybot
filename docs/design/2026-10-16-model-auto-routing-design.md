@@ -105,6 +105,8 @@ modelUsage?: {
 ### 4.1 注册
 
 - 启动时向 Pi 的 `models` 注册 provider `dailybot`，`getModels()` 返回 `strong`、`fast`、`economy` 三个模型。`contextWindow`、`maxTokens` 填保守的固定值（命名常量），真实上限已在排序时检查。
+- 每次请求的输出上限按真实候选模型是否 `reasoning` 取值（`src/runtime/budget.ts`）：不推理的模型 `REQUEST_MAX_TOKENS` = 4096；推理模型 `REASONING_REQUEST_MAX_TOKENS` = 6144。推理强度固定为 `low`，Pi 对该强度的思考预算是 2048：Anthropic Messages 风格的 API（MiniMax 在内）由 Pi 把预算加在上限之上，实际 `max_tokens` = 6144 + 2048 = 8192，正好是免费网关的 `MAX_OUTPUT_TOKENS`；OpenAI 兼容 API 的思考与回答共用上限。2026-10-25 之前上限是 2048，推理模型实际停在 4096（#71）。
+- 流以 Pi 的 stop reason `length` 结束时，任务记录加 `responseTruncated: true`（旧记录缺省视为完整，无需迁移），成果记录带 `truncated`，交办结果附“（此结果在输出上限处被截断）”；上限内结束的请求不写该字段，同一任务后一次完整回复会清掉它。
 - `PiAdapter.run()`：任务有非空 `modelRoute` 时，会话配置为 `{ provider: 'dailybot', modelId: route.tier }`；没有路由时保持 `faux`。旧任务仍按自身的 `model` 字段配置，不变。
 - 虚拟 provider 每次启动都会注册，Pi 恢复旧会话时一定能找到。
 

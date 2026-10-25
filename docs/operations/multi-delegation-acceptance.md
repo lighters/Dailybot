@@ -98,3 +98,31 @@
 - 材料里以“请…”开头但没点到现有助手的句子按材料处理；材料里写错名字又带连接词的句子会被问，而不是被当成材料。
 - 另一份当日记录（`real-acceptance-20261024.md` 的 D5 处理建议）写的是“放进子任务输入的材料字段并截断”；实际做法是接在每个子任务请求的目标之后，长度由原消息上限约束，不另截断。
 
+
+## 2026-10-25 · 真实验收 D8 的修复：输出上限处截断的回复要有标记（#71）
+
+真实验收 A9（MiniMax-M3）两条回复都在 `output: 4096` 处停住、句子中断，任务却是 `succeeded`，界面只显示“成果候选 · N 字”；主助手把研究子任务的截断结果当完整结果汇总。
+
+原因（读 Pi AI 1.1.0 源码核对，不是推测）：
+
+- 停止原因在 Pi 的 `done` 事件里：`event.reason` / `event.message.stopReason`，`StopReason` 含 `"length"`；Anthropic Messages 适配器把上游 `max_tokens` 映射成 `length`。`RequestBudget.attempt()` 收到 `done` 时只记用量，没有读 `stopReason`。
+- 4096 的来源：`REQUEST_MAX_TOKENS` 是 2048 且确实传给了 Pi；MiniMax-M3 走 `anthropic-messages` API 且 `reasoning: true`，Pi 的 `adjustMaxTokensForThinking` 把 `low` 强度的思考预算 2048 加在上限之上，于是请求的 `max_tokens` = 2048 + 2048 = 4096，思考与回答都计入 `output`。免费网关的 `MAX_OUTPUT_TOKENS`（8192）没有参与截断。
+
+改动（`src/runtime/budget.ts`、`src/contracts/domain.ts`、`src/tasks/deliverables.ts`、`src/tasks/handoff.ts`、`src/runtime/pi-adapter.ts`、`web/src/Deliverable.tsx`、`web/src/ResultsPanel.tsx`）：
+
+- `done` 的 `stopReason === 'length'` 时任务记录写 `responseTruncated: true`；同一任务之后一次完整回复会清掉它。旧记录缺省视为完整，无需迁移。`GET /api/tasks/:id` 与聊天列表原样带出。
+- 成果记录（自动候选和“保存为成果”）带 `truncated: true`；聊天里的成果候选和保存动作旁显示“回复在输出上限处被截断”，成果面板的已保存条目标“回复被截断”。保存仍可用。
+- 交办：`delegate_to_bot` 返回主助手的结果和下一位助手的 `priorDelegations` 里，截断的回复末尾附“（此结果在输出上限处被截断）”（`TRUNCATED_RESULT_NOTE`），并带 `responseTruncated: true`。
+- 输出上限按模型是否 `reasoning` 分开：`REQUEST_MAX_TOKENS` = 4096，`REASONING_REQUEST_MAX_TOKENS` = 6144（Anthropic 风格 API 上加 Pi 的 2048 思考预算后为 8192，等于免费网关上限）。数值写进[选型设计](../design/2026-10-16-model-auto-routing-design.md)第 4.1 节和 [runbook](runbook.md)。请求次数预算与账本不变。
+
+测试（先失败后通过）：`tests/response-truncation.test.ts` 三项——Faux 以 `stopReason: 'length'` 回复后任务 `succeeded` 且 `responseTruncated: true`，任务接口、聊天列表、成果记录与保存后的成果都带标记，下一条完整回复没有标记；不推理 / 推理两个 Faux 模型收到的 `maxTokens` 分别是两个常量；主助手交办给 Faux 子任务、子任务被截断时主助手读到的工具结果末尾有截断说明。`tests/multi-delegation.test.ts` 加一项：前一位助手截断时下一位的 `priorDelegations` 带说明。`tests/deliverable.test.ts` 加三项：成果卡、短回复的保存动作、成果面板的标记。
+
+截图自查（隔离 Faux 宿主，数据目录 `/tmp/dailybot-truncation-*`，预置一条已保存的截断成果、一条截断的成果候选、一条截断的短回复；1280 / 1920 / 375 三个宽度，本人看过）：
+
+- 有没有两个控件去同一个地方：没有。截断只是一行说明文字（`role="status"`），不是控件；保存入口仍只有一个“保存为成果”。
+- 控件名字和它打开的东西是否一致：说明文字不打开任何东西；成果面板条目的“回复被截断”与聊天里的“回复在输出上限处被截断”指同一件事，缩短是因为条目已有助手、版本、时间、状态四段。
+- 同一屏上有没有两套样式的面板或按钮：没有。说明用现有的说明字号（`--font-caption`）和危险色文字（`--danger-text`），放在状态文字之后；375 宽时换行到状态下一行，页面无横向滚动（`scrollWidth` 375）。
+
+`scripts/e2e/e2e-ia.mjs` 对同一宿主通过（`ok: true`，3 个宽度）；`e2e-sweep.mjs` 没有跑（它需要 `slow-host.mts` 的慢回复宿主，本次界面只加了一行说明文字）。
+
+限制：Faux 证据；MiniMax-M3 在 6144 + 2048 下是否仍截断、模型是否按说明在汇总里写明“结果不完整”，要再跑一次真实验收 A9。`low` 思考预算 2048 是 Pi 的默认值，没有在这里改。截图在会话临时目录，没有进入 `outputs/`。

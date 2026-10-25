@@ -1048,6 +1048,7 @@ details.task-steps-timeline[open]>.task-steps-summary{margin-bottom:4px}
 /* Option 1 of c3-result-actions.html: status and 保存为成果 on the left, 复制 / 继续修改 / 更多 on the right. */
 .deliverable-foot{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 .deliverable-status{color:var(--accent-text);font-size:var(--font-caption)}
+.deliverable-truncated{color:var(--danger-text);font-size:var(--font-caption)}
 .deliverable-save{padding:7px 4px;color:var(--text-2);font-size:var(--font-caption)}
 .deliverable-save:hover{color:var(--text);text-decoration:underline}
 .deliverable-foot .task-artifact-actions{margin:0 0 0 auto}
