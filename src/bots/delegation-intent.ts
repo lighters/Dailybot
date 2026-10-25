@@ -35,14 +35,14 @@ const objectiveStart = new RegExp(
   'iu'
 );
 const DELEGATION_VERB = '(?:请|让|交给|转交给|委派给|委托给)';
+const JOINER = '(?:再|然后|接着|最后|同时|并且|并)';
 // "，再让…" / "然后交给…": each following part starts with its own handoff verb.
 const NEXT_DELEGATION = new RegExp(
-  `(?:[，,；;\\n。]\\s*(?:再|然后|接着|最后|同时)?|(?:再|然后|接着|最后|同时|并且|并))\\s*(?=${DELEGATION_VERB})`, 'u'
+  `(?:[，,；;\\n。]\\s*(?:再|然后|接着|最后|同时)?|${JOINER})\\s*(?=${DELEGATION_VERB})`, 'u'
 );
 const LEADING_VERB = new RegExp(`^${DELEGATION_VERB}\\s*`, 'u');
 // A single line break keeps constraints with the objective ("整理资料\n不要编造负责人"); a blank line starts a pasted text.
 const SENTENCE_END = /[。！？!?]+|\n\s*\n/gu;
-const JOINER = '(?:再|然后|接着|最后|同时|并且|并)';
 const NEXT_SENTENCE_HANDOFF = new RegExp(`^(${JOINER})?\\s*${DELEGATION_VERB}\\s*(.*)$`, 'su');
 /** A closing quote left at the start of a sentence after the split belongs to the sentence before it. */
 const LEADING_CLOSING_QUOTES = /^[”」』’"'\s]+/u;
@@ -124,7 +124,7 @@ function matchTarget(kind: Command['kind'], body: string, candidates: Candidate[
     const named = withoutSuffix(name, body.slice((quoted ?? name).length).trim());
     let rest = named.rest;
     if (kind === 'responsible') {
-      if (!/^负责/u.test(rest)) continue;
+      if (!HEAD_RESPONSIBLE.test(rest)) continue;
       rest = rest.replace(/^负责\s*/u, '');
     } else {
       rest = rest.replace(/^(?:来|帮我|帮助我|负责)\s*/u, '');

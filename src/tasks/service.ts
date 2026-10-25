@@ -384,8 +384,8 @@ export class TaskService {
     });
     // An explicit 记住 becomes a proposal the user confirms; the model never writes memory on its own. The proposal
     // id derives from the task, so a replayed request finds the same proposal instead of a second one.
-    // An answer repeats the original request, whose 记住 was already turned into a card the first time.
-    const remembered = origin === 'chat' && !answers ? memoryIntent(prompt) : undefined;
+    // An answer or a resend repeats the original request, whose 记住 was already turned into a card the first time.
+    const remembered = origin === 'chat' && !answers && !resent ? memoryIntent(prompt) : undefined;
     if (remembered && this.proposalService) {
       const cut = remembered.length > MEMORY_MAX_CHARACTERS;
       const content = cut ? remembered.slice(0, MEMORY_MAX_CHARACTERS) : remembered;

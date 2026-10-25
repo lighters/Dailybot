@@ -61,9 +61,9 @@ type GroupConversationProps = {
   /** The simulation strip, at the top of the composer like in an assistant's chat. */
   strip?: ReactNode;
   /** Whether this page is served to the host Mac, the only place commands can be approved or stopped. */
-  computerLocal?: boolean;
-  onDecideCommand?: (id: string, decision: CommandDecision) => Promise<void>;
-  onStopCommand?: (id: string) => Promise<void>;
+  computerLocal: boolean;
+  onDecideCommand: (id: string, decision: CommandDecision) => Promise<void>;
+  onStopCommand: (id: string) => Promise<void>;
 };
 
 const time = (iso: string) => new Date(iso).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Shanghai' });
@@ -551,16 +551,16 @@ export function GroupConversation(props: GroupConversationProps) {
                 )}
                 {files.length > 0 && !message.recalledAt && <p className="group-order">附件：{files.join('、')}</p>}
                 {order.length > 1 && !message.recalledAt && <p className="group-order">按你点名的顺序：{order.join(' → ')}</p>}
-                {record && (view.commands ?? [])
+                {record && view.commands
                   .filter(command => command.taskId === record.taskId || children.some(child => child.taskId === command.taskId))
                   .map(command => (
                     <CommandCard
                       key={command.id}
                       command={command}
                       botName={recordOf(command.taskId)?.botSnapshot.name ?? host.name}
-                      local={Boolean(computerLocal)}
-                      onDecide={async (id, decision) => { await onDecideCommand?.(id, decision); await load(); }}
-                      onStop={async id => { await onStopCommand?.(id); await load(); }}
+                      local={computerLocal}
+                      onDecide={async (id, decision) => { await onDecideCommand(id, decision); await load(); }}
+                      onStop={async id => { await onStopCommand(id); await load(); }}
                     />
                   ))}
                 {record && (

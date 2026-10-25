@@ -1,6 +1,6 @@
 import type { BotDefinition, ChatMessage } from '../../src/contracts/domain';
 import { GROUP_MENTION_OUTSIDE } from '../../src/contracts/group-chat';
-import { pendingFresh } from './pending-send';
+import { pendingFresh, record } from './pending-send';
 
 type Member = { botId: string; name: string };
 type Mention = Member & { start: number; end: number };
@@ -15,7 +15,6 @@ const REWORK_NEEDS_AUTHOR = '继续修改要 @ 这份成果的作者；可以取
 type GroupRequest = GroupMessage & { requestId: string };
 const INVALID_MENTION = '点名信息已失效，请从 @ 列表重新选择成员后发送。';
 const TYPING_MENTION = /@([^\s@]*)$/u;
-const record = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
 const strings = (value: unknown): value is string[] => Array.isArray(value) && value.every(id => typeof id === 'string');
 const word = (value: string) => /[\p{L}\p{N}_]/u.test(value);
 function mention(value: unknown): value is Mention {

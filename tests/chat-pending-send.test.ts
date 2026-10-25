@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { draftAlreadySent, readPendingSend } from '../web/src/chat-send';
+import { draftAlreadySent, readPendingSend, resendRequest } from '../web/src/chat-send';
 import { PENDING_SEND_MAX_AGE_MS, pendingFresh } from '../web/src/pending-send';
 
 test('本机保存的待发送记录带着完整请求；旧格式和坏记录都不当成可重放的请求', () => {
@@ -33,4 +33,13 @@ test('待发送记录只在保存后 24 小时内用来查询或沿用', () => {
   expect(pendingFresh(1_000, 1_000 + PENDING_SEND_MAX_AGE_MS - 1)).toBe(true);
   expect(pendingFresh(1_000, 1_000 + PENDING_SEND_MAX_AGE_MS)).toBe(false);
   expect(pendingFresh(undefined, 1_000)).toBe(false);
+});
+
+test('重新发送计划运行或交办的消息时，再点一次仍是同一个请求，回应丢失也不会发出第二条', () => {
+  const run = { taskId: 't-run', prompt: '整理周报', origin: 'routine' as const };
+  const handoff = { taskId: 't-child', prompt: '查一下', parentTaskId: 't-main' };
+  expect(resendRequest(run)).toEqual(resendRequest(run));
+  expect(resendRequest(run)).toEqual({ content: '整理周报', requestId: 'resend:t-run' });
+  expect(resendRequest(handoff)).toEqual({ content: '查一下', requestId: 'resend:t-child' });
+  expect(resendRequest({ taskId: 't-own', prompt: '你好' })).toEqual({ content: '你好', requestId: 'resend:t-own', resendOf: 't-own' });
 });
