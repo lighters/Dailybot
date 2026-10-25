@@ -147,8 +147,8 @@ const routineSourceSchema = {
 // a message recalled later does not come back through an older task.
 function presentTask({ groupTranscript: _read, ...task }: TaskRecord): TaskRecord {
   if (!task.messageRecalledAt) return { ...task, history: [] };
-  // A recalled answer is the user's words too; it goes with the prompt.
-  const { userAnswers: _recalled, ...rest } = task;
+  // A recalled answer, and the memo a hand-off carried, are the user's words too; they go with the prompt.
+  const { userAnswers: _recalled, sharedMaterial: _material, ...rest } = task;
   return { ...rest, history: [], prompt: '' };
 }
 
@@ -159,7 +159,7 @@ function presentTask({ groupTranscript: _read, ...task }: TaskRecord): TaskRecor
 function presentChatTask(task: TaskRecord): TaskRecord {
   const {
     sourceContext: _s, summarySnapshot: _m, routineContext: _r, delegationContext: _d, memoryContext: _c, previousRun: _p,
-    skillSnapshot: _k, groupTranscript: _g, mailSnapshot: _ml, ...rest
+    skillSnapshot: _k, groupTranscript: _g, mailSnapshot: _ml, sharedMaterial: _sm, ...rest
   } = presentTask(task);
   return {
     ...rest,

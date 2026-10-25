@@ -1,7 +1,7 @@
 import { WEB_READING_DEFAULT } from '../bots/capabilities.js';
 import { randomUUID } from 'node:crypto';
 import {
-  AppError, HANDOFF_OBJECTIVE_MAX, TRUNCATED_RESULT_NOTE, taskDelegations, text, type TaskRecord, type BotMemory,
+  AppError, HANDOFF_MATERIAL_MAX, HANDOFF_OBJECTIVE_MAX, TRUNCATED_RESULT_NOTE, taskDelegations, text, type TaskRecord, type BotMemory,
 } from '../contracts/domain.js';
 import { ProductStore } from '../storage/product-store.js';
 import { BotService } from '../bots/service.js';
@@ -29,6 +29,22 @@ function priorResult(child: TaskRecord): NonNullable<TaskRecord['priorDelegation
 /** A result that stopped at the model's output cap says so in its own text, wherever another assistant reads it. */
 export function withTruncationNote(task: TaskRecord, response: string): string {
   return task.responseTruncated ? `${response}\n${TRUNCATED_RESULT_NOTE}` : response;
+}
+
+/** Cut by character like an earlier assistant's result, so a surrogate pair is never split in half. */
+function sharedMaterial(material: string): NonNullable<TaskRecord['sharedMaterial']> {
+  const characters = Array.from(material);
+  return characters.length > HANDOFF_MATERIAL_MAX
+    ? { content: characters.slice(0, HANDOFF_MATERIAL_MAX).join(''), truncated: true }
+    : { content: material };
+}
+
+const MATERIAL_TRUNCATED_NOTE = '（材料过长，只给了开头）';
+
+/** What the specialist's own chat shows it was handed: the objective, then the material once. */
+function handedMessage(objective: string, material: TaskRecord['sharedMaterial']): string {
+  if (!material) return objective;
+  return `${objective}\n\n${material.content}${material.truncated ? MATERIAL_TRUNCATED_NOTE : ''}`;
 }
 
 export class HandoffService {
@@ -121,10 +137,10 @@ export class HandoffService {
             web: WEB_READING_DEFAULT,
           });
       const capabilities = { web: Boolean(caps.web) };
-      // The memo after the hand-off sentences goes to every assistant, under its own objective.
-      const prompt = selected.material ? `${selection.objective}\n\n${selected.material}` : selection.objective;
+      // The memo comes from the parent's message at admission, never from the model's tool arguments.
+      const material = selected.material ? sharedMaterial(selected.material) : undefined;
       const child: TaskRecord = {
-        taskId, runId: taskId, botId, revision: 1, prompt, botSnapshot: structuredClone(target),
+        taskId, runId: taskId, botId, revision: 1, prompt: selection.objective, botSnapshot: structuredClone(target),
         status: 'queued', phase: '等待专业 Bot 执行', origin: 'delegation', parentTaskId,
         history: [], routineContext: [], delegationContext: [],
         libraryContext: structuredClone(parent.libraryContext ?? []),
@@ -134,6 +150,7 @@ export class HandoffService {
         capabilities,
         ...(skills.length ? { skillSnapshot: skills } : {}),
         ...(earlier.length ? { priorDelegations: earlier.map(priorResult) } : {}),
+        ...(material ? { sharedMaterial: material } : {}),
         // A member reads the same frozen group record as the host; never the host's or its own chat with the user.
         ...(parent.groupId ? { groupId: parent.groupId, groupTranscript: structuredClone(parent.groupTranscript ?? []) } : {}),
         ...this.rework(parent, botId),
@@ -144,7 +161,7 @@ export class HandoffService {
       else if (parent.model) child.model = structuredClone(parent.model);
       this.store.put('task', taskId, child);
       // What happens in a group stays in the group: the member's own chat gets no copy of the request.
-      if (!group) this.store.message(botId, 'user', prompt, taskId);
+      if (!group) this.store.message(botId, 'user', handedMessage(selection.objective, material), taskId);
       this.store.db.prepare('INSERT INTO outbox VALUES(?,?,?)').run(taskId, taskId, 'pending');
       const delegations = [...taskDelegations(parent), { childTaskId: taskId, botId, botName: target.name }];
       // delegationResult keeps the first receipt for a rollback to a version that reads only that field.

@@ -132,13 +132,13 @@ test('两位助手都收到交办句之后的材料，各自的目标不变（D5
   await app.waitForTask(request.taskId, 15_000);
   expect(app.tasks.get(request.taskId).status).toBe('succeeded');
   const children = app.tasks.children(request.taskId);
-  expect(children.map(child => [child.botSnapshot.name, child.prompt, child.status])).toEqual([
-    ['会议助手', `整理这段纪要的行动项\n\n${memo}`, 'succeeded'],
-    ['研究助手', `列出其中的风险\n\n${memo}`, 'succeeded'],
+  expect(children.map(child => [child.botSnapshot.name, child.prompt, child.sharedMaterial?.content, child.status])).toEqual([
+    ['会议助手', '整理这段纪要的行动项', memo, 'succeeded'],
+    ['研究助手', '列出其中的风险', memo, 'succeeded'],
   ]);
-  // The specialist's own chat shows the same request it was given, memo included.
+  // The specialist's own chat shows the request it was given, memo included.
   const handed = app.store.chat(meeting.botId).find(message => message.taskId === children[0].taskId && message.role === 'user');
-  expect(handed?.content).toBe(children[0].prompt);
+  expect(handed?.content).toBe(`整理这段纪要的行动项\n\n${memo}`);
 });
 
 test('模拟模式下超过指令上限的长消息仍交给两位助手（#67）', async () => {
@@ -152,9 +152,10 @@ test('模拟模式下超过指令上限的长消息仍交给两位助手（#67�
   const request = app.tasks.send(lead.botId, prompt, 'multi-long-memo');
   await app.waitForTask(request.taskId, 15_000);
   expect(app.tasks.get(request.taskId).status).toBe('succeeded');
-  expect(app.tasks.children(request.taskId).map(child => [child.botSnapshot.name, child.prompt, child.status])).toEqual([
-    ['会议助手', `整理这段纪要的行动项\n\n${memo}`, 'succeeded'],
-    ['研究助手', `列出其中的风险\n\n${memo}`, 'succeeded'],
+  const children = app.tasks.children(request.taskId);
+  expect(children.map(child => [child.botSnapshot.name, child.prompt, child.sharedMaterial?.content, child.status])).toEqual([
+    ['会议助手', '整理这段纪要的行动项', memo, 'succeeded'],
+    ['研究助手', '列出其中的风险', memo, 'succeeded'],
   ]);
 });
 

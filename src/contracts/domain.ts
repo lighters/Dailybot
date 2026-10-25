@@ -104,6 +104,11 @@ export interface TaskRecord {
   delegationRefusals?: { botId: string; reason: string }[];
   /** For a handoff: what the assistants before it in the same request returned, frozen at admission. */
   priorDelegations?: { botName: string; status: TaskRecord['status']; response?: string; truncated?: true }[];
+  /**
+   * For a handoff: what the user's message carried after its handoff sentences (a memo, a list), the same for every
+   * assistant it names and frozen at admission (#66). It is data for the assistant, never an instruction.
+   */
+  sharedMaterial?: { content: string; truncated?: true };
   routineExecution?: {
     routineId: string; routineName: string; scheduledAt: string; revision: number;
     /** The plan reminds only when the result changed (R2-06 monitoring). */
@@ -230,6 +235,8 @@ export const PLAN_PROMPT_MAX = 8000;
 export const MESSAGE_MAX = 8000;
 /** The longest part of a request one assistant is handed; a confirmed hand-off card sends it as one message. */
 export const HANDOFF_OBJECTIVE_MAX = MESSAGE_MAX;
+/** The most of the user's material, in characters, one handed-off assistant gets; the rest is cut and marked. */
+export const HANDOFF_MATERIAL_MAX = 6000;
 
 /** Records saved before G10 B1 hold one receipt in delegationResult; newer ones hold the list. */
 export function taskDelegations(task: Pick<TaskRecord, 'delegations' | 'delegationResult'>): DelegationReceipt[] {

@@ -43,6 +43,11 @@ const NEXT_DELEGATION = new RegExp(
 const LEADING_VERB = new RegExp(`^${DELEGATION_VERB}\\s*`, 'u');
 // A single line break keeps constraints with the objective ("整理资料\n不要编造负责人"); a blank line starts a pasted text.
 const SENTENCE_END = /[。！？!?]+|\n\s*\n/gu;
+/**
+ * "…列出风险，纪要如下：…" starts the material at a comma (#66). Only a short lead-in ending in 如下 and a colon counts;
+ * 如下 inside a goal ("整理如下格式的纪要", "按如下格式写") does not.
+ */
+const COMMA_LEAD_IN = /[，,]\s*(?=[^。！？!?；;，,\n]{0,12}?如下\s*[：:])/u;
 const NEXT_SENTENCE_HANDOFF = new RegExp(`^(${JOINER})?\\s*${DELEGATION_VERB}\\s*(.*)$`, 'su');
 /** A closing quote left at the start of a sentence after the split belongs to the sentence before it. */
 const LEADING_CLOSING_QUOTES = /^[”」』’"'\s]+/u;
@@ -160,17 +165,33 @@ function handoffInMaterial(material: string, candidates: Candidate[]): string | 
     const clean = sentence.replace(LEADING_CLOSING_QUOTES, '').trim();
     const next = NEXT_SENTENCE_HANDOFF.exec(clean);
     if (next && (next[1] || namesAssistant(next[2].trim(), candidates))) {
-      return MATERIAL_HANDOFF.replace('%s', Array.from(clean).slice(0, MATERIAL_QUOTE_MAX).join(''));
+      return materialHandoff(clean);
     }
   }
+  // After a comma ("格式如下：标题，再让小研核对") only a named assistant counts: memo text often says 请 or 让.
+  for (const part of material.split(NEXT_DELEGATION).slice(1)) {
+    if (namesAssistant(part.replace(LEADING_VERB, '').trim(), candidates)) return materialHandoff(part.trim());
+  }
+}
+
+function materialHandoff(sentence: string): string {
+  return MATERIAL_HANDOFF.replace('%s', Array.from(sentence).slice(0, MATERIAL_QUOTE_MAX).join(''));
 }
 
 /**
  * The hand-off sentences end at the first sentence end or blank line that is not followed by another hand-off to a
  * named assistant; what follows (the memo the user pasted) is material for every assistant, not the last one's
- * objective. A comma never ends the chain, so a misspelt second name after a comma is still refused, not swallowed.
+ * objective. A comma ends the chain only before a 如下 lead-in, so a misspelt second name after a comma is still
+ * refused, not swallowed.
  */
 function splitMaterial(body: string, candidates: Candidate[]): { chain: string; material?: string } {
+  const sentence = splitAtSentence(body, candidates);
+  const leadIn = COMMA_LEAD_IN.exec(sentence.chain);
+  if (!leadIn?.index) return sentence;
+  return { chain: body.slice(0, leadIn.index), material: body.slice(leadIn.index + leadIn[0].length).trim() };
+}
+
+function splitAtSentence(body: string, candidates: Candidate[]): { chain: string; material?: string } {
   for (const end of body.matchAll(SENTENCE_END)) {
     const rest = body.slice(end.index + end[0].length).trim();
     if (!rest) break;
