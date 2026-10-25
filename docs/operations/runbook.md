@@ -88,6 +88,7 @@ OAuth 本地回调使用 `127.0.0.1:1455`，需保持该端口空闲。服务优
 - 若出现“等待恢复重试”，查看后端日志与任务 error；修复后用相同数据目录重新启动，不清空数据库。
 - 运行 `pnpm typecheck:foundation`、`pnpm test:foundation` 验证第一阶段。
 - 运行 `pnpm recovery:drill`：独立临时数据目录中的四个 SIGKILL 演练，不操作当前 `.dailybot`。
+- 运行 `pnpm eval`：端到端评测集（E1，`evals/cases/*.md`），每个用例在独立临时目录起一个宿主、用离线 Faux 模型，只按 HTTP 接口与请求账本判定，结果写进 `evals/report.md`，有失败时退出码 1。Faux 做不到的用例（本机命令、联网、提问卡、记忆、技能、真实降级）标“Faux 不覆盖”，不算通过；真实模型模式（`--live`）还没做，要等 Owner 定频率与预算。
 - 运行意图评测：`pnpm exec tsx scripts/intent-eval.ts <dataDir> [--live] [--limit <n>] [--all]`，统计意图识别与误报率。
 - 全量 `pnpm test` 包含后续并行开发模块；以各模块负责人最新验收结果判断整体可发布状态。
 
