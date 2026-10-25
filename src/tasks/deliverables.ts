@@ -134,6 +134,7 @@ export class DeliverableService {
       version: previous ? previous.version + 1 : 1, rootId: previous ? previous.rootId : id,
       ...(previous ? { previousId: previous.id } : {}), createdAt: task.updatedAt,
       ...(task.groupId ? { groupId: task.groupId } : {}),
+      ...(task.responseTruncated ? { truncated: true } : {}),
     };
     this.store.put('deliverable', id, deliverable);
     return deliverable;

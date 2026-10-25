@@ -35,7 +35,7 @@ import { WorkspaceService } from '../bots/workspace.js';
 import { fauxRoutineArgs } from '../routines/faux.js';
 import { MAIL_TRIGGER_FILTER_CHARACTERS } from '../routines/mail-trigger.js';
 import { MAIL_MAILBOX_CHARACTERS } from '../connectors/plugins/imap/read-tools.js';
-import { HandoffService } from '../tasks/handoff.js';
+import { HandoffService, withTruncationNote } from '../tasks/handoff.js';
 import { MAX_DELEGATIONS, fauxDelegationArgs } from '../bots/delegation-intent.js';
 import { INSTRUCTION_LIMITS, decideAction, type GuardDecision, type GuardedAction } from '../bots/action-guard.js';
 import { ProposalService, proposalSummary } from '../tasks/proposals.js';
@@ -630,7 +630,8 @@ export class PiAdapter implements RuntimePort {
             botId: current.botId,
             botName: current.botSnapshot.name,
             status: current.status,
-            response: current.response,
+            response: current.response === undefined ? undefined : withTruncationNote(current, current.response),
+            ...(current.responseTruncated ? { responseTruncated: true } : {}),
             error: current.error,
           });
         }

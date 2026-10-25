@@ -53,7 +53,14 @@ const ROUTER_PROVIDER_NAME = 'Dailybot';
 const ROUTER_API = 'dailybot-router';
 const ROUTER_TIERS: readonly Tier[] = ['strong', 'fast', 'economy'];
 const REQUEST_TIMEOUT_MS = 90_000;
-const REQUEST_MAX_TOKENS = 2048;
+/** Output cap of one request to a model without reasoning: the whole answer. */
+export const REQUEST_MAX_TOKENS = 4096;
+/**
+ * Output cap of one request to a reasoning model. On OpenAI-compatible APIs the thinking shares this cap; on the
+ * Anthropic Messages API Pi adds its "low" thinking budget (2048) on top, so the request's max_tokens becomes 8192,
+ * the free gateway's MAX_OUTPUT_TOKENS. The first run (#71) used 2048 and stopped at 2048 + 2048 = 4096.
+ */
+export const REASONING_REQUEST_MAX_TOKENS = 6144;
 const HTTP_ERROR_MIN_STATUS = 400;
 const CANCELLED_MESSAGE = '模型调用已取消';
 const BUDGET_ERROR_PATTERN = /预算|上限|暂停/u;
@@ -72,7 +79,7 @@ const ROUTER_MODELS: Model<Api>[] = ROUTER_TIERS.map(tier => ({
   input: ['text'],
   cost: ZERO_COST,
   contextWindow: ROUTER_CONTEXT_WINDOW,
-  maxTokens: REQUEST_MAX_TOKENS,
+  maxTokens: REASONING_REQUEST_MAX_TOKENS,
 }));
 // Pi resolves provider auth before every request; each candidate's real auth is resolved inside the router.
 const ROUTER_AUTH: ProviderAuth = { apiKey: { name: ROUTER_PROVIDER_NAME, resolve: async () => ({ auth: {} }) } };
@@ -332,7 +339,7 @@ export class RequestBudget {
       ...target.options,
       signal,
       transport: 'sse',
-      maxTokens: REQUEST_MAX_TOKENS,
+      maxTokens: target.model.reasoning ? REASONING_REQUEST_MAX_TOKENS : REQUEST_MAX_TOKENS,
       reasoning: 'low',
       maxRetries: 0,
       ...(target.model.provider !== 'faux' ? { fetch: tracedFetch } : {}),
@@ -360,7 +367,9 @@ export class RequestBudget {
         const failure = event.type === 'error' ? diagnostic ?? streamFailure : undefined;
         const task = this.store.get<TaskRecord>('task', input.runId);
         const usage = event.type === 'done' && target.usage ? { modelUsage: target.usage } : {};
-        if (task) this.store.put('task', input.runId, { ...task, modelFailure: failure, ...usage });
+        // The last reply of the run decides: a later whole reply (after a tool call) clears an earlier cut one.
+        const responseTruncated = event.type === 'done' && message.stopReason === 'length' ? true : undefined;
+        if (task) this.store.put('task', input.runId, { ...task, modelFailure: failure, ...usage, responseTruncated });
         if (failure) this.store.put('model-diagnostic', callId, { callId, runId: input.runId, ...failure });
         if (reason) return { type: 'fallback', reason, freeError };
         outcome = { type: event.type };
