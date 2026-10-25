@@ -82,6 +82,7 @@ export function CommandCard({ command: initial, botName, local, onDecide, onStop
   const pending = command.status === 'pending_approval';
   const lines = command.command.split('\n').length;
   const finished = !pending && !LIVE.includes(command.status);
+  const refusedByHost = command.status === 'denied' && command.decidedBy === 'auto';
 
   return (
     <section className={`command-card status-${command.status}`} aria-label="命令确认">
@@ -94,7 +95,9 @@ export function CommandCard({ command: initial, botName, local, onDecide, onStop
       <pre className={pending ? 'command-card-command full' : 'command-card-command'}><code>{command.command}</code></pre>
       {pending && lines > 1 && <p className="command-card-flag">命令共 {lines} 行，请检查每一行</p>}
       <p className="command-card-meta">工作目录：{command.cwd}</p>
-      {command.flagged && <p className="command-card-flag">需要你确认：{command.flagged}</p>}
+      {command.flagged && (
+        <p className="command-card-flag">{refusedByHost ? '已拒绝：' : '需要你确认：'}{command.flagged}</p>
+      )}
       {pending && command.expiresAt && (
         <p className="command-card-meta">{minutesLeft(command.expiresAt)} 分钟内未确认将过期，命令不会运行。</p>
       )}

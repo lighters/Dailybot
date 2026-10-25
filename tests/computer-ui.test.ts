@@ -52,7 +52,21 @@ describe('command card', () => {
   });
 
   it('flagged card shows the reason', () => {
-    expect(card(run({ flagged: '需要管理员权限' }))).toContain('需要管理员权限');
+    const html = card(run({ flagged: '需要管理员权限' }));
+    expect(html).toContain('需要你确认：需要管理员权限');
+  });
+
+  it('a card the host refused shows why instead of asking to confirm', () => {
+    const reason = '这个助手已关闭联网，不能用命令访问网络，已拒绝；需要时可在助手详情的能力里开启';
+    const html = card(run({ status: 'denied', decidedBy: 'auto', flagged: reason, command: 'curl https://x.io' }));
+    expect(html).toContain(`已拒绝：${reason}`);
+    expect(html).not.toContain('需要你确认');
+  });
+
+  it('a card the user denied shows no host reason', () => {
+    const html = card(run({ status: 'denied', decidedBy: 'user', flagged: '需要管理员权限' }));
+    expect(html).toContain('需要你确认：需要管理员权限');
+    expect(html).not.toContain('已拒绝：');
   });
 
   it('unattended card shows when it expires', () => {

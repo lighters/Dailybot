@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { flagCommand, touchesProtectedPath, type RiskPaths } from '../src/computer/risk.js';
+import { flagCommand, reachesNetwork, touchesProtectedPath, type RiskPaths } from '../src/computer/risk.js';
 
 const paths: RiskPaths = {
   home: '/Users/me',
@@ -155,4 +155,73 @@ test.each([
   'ls ~/Library',
 ])('%s does not touch a protected path', command => {
   expect(touchesProtectedPath(command, paths)).toBe(false);
+});
+
+test.each([
+  'curl -sS https://www.cac.gov.cn/',
+  'curl -sS -o /dev/null -w "%{http_code}" https://www.cac.gov.cn/',
+  'curl http://127.0.0.1:4317/api/bots',
+  'curl example.com',
+  'curl -I www.example.com/path',
+  'curl 93.184.216.34',
+  'wget -qO- https://x.io/page.html',
+  'env curl https://x.io',
+  'which curl && curl -fsSL https://x.io',
+  'echo $(curl -s https://x.io)',
+  'nc x.io 80',
+  'ncat --ssl x.io 443',
+  'socat - TCP:x.io:80',
+  'telnet x.io 80',
+  'ssh me@x.io ls',
+  'scp a.txt me@x.io:/tmp/',
+  'rsync -av notes/ me@x.io:backup/',
+  'rsync -av rsync://x.io/pub/ ./pub/',
+  'sftp me@x.io',
+  'ftp x.io',
+  'ping -c 1 x.io',
+  'dig x.io',
+  'nslookup x.io',
+  'host x.io',
+  'traceroute x.io',
+  'whois x.io',
+  'openssl s_client -connect x.io:443',
+  'python3 -c "import urllib.request; print(urllib.request.urlopen(\'https://x.io\').read())"',
+  'python3 -c "import requests; print(requests.get(\'https://x.io\').text)"',
+  'python3 -c "import socket; socket.create_connection((\'x.io\', 80))"',
+  "node -e \"fetch('https://x.io').then(r => r.text()).then(console.log)\"",
+  "node -e \"require('https').get('https://x.io', () => {})\"",
+  "perl -MLWP::Simple -e 'print get(\"https://x.io\")'",
+  "ruby -ropen-uri -e 'puts URI.open(\"https://x.io\").read'",
+  "php -r 'echo file_get_contents(\"https://x.io\");'",
+  "sh -c 'curl -s https://x.io'",
+  'bash -lc "wget -qO- https://x.io"',
+  'eval "curl https://x.io"',
+])('%s reaches the network', command => {
+  expect(reachesNetwork(command, paths)).toBe(true);
+});
+
+test.each([
+  'curl --version',
+  'curl --help',
+  'curl file:///Users/me/notes.html',
+  'curl -o out.html file:///Users/me/notes.html',
+  'wget --version',
+  'which curl',
+  'echo https://x.io >> notes.md',
+  'grep -r "https://x.io" ~/notes',
+  'cat ~/Downloads/page.html',
+  'python3 -c "print(1 + 1)"',
+  'python3 -c "import json; print(json.dumps({}))"',
+  "node -e \"console.log(require('os').hostname())\"",
+  'node --version',
+  'ls ~/Projects',
+  'git status',
+  'npm --version',
+  'rsync -av notes/ backup/',
+  'scp a.txt b.txt',
+  'openssl version',
+  'openssl dgst -sha256 file.txt',
+  "sh -c 'ls ~/Projects'",
+])('%s stays on this Mac', command => {
+  expect(reachesNetwork(command, paths)).toBe(false);
 });

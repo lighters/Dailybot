@@ -76,6 +76,20 @@ test('web reading that is off is named with the place to turn it on', () => {
   expect(text).toContain('助手详情');
 });
 
+test('web off is a capability boundary for chat and delegated tasks: no network through commands', () => {
+  const base = chatTask('风险部分附网页来源');
+  for (const origin of [undefined, 'delegation'] as const) {
+    const task = { ...base, ...(origin ? { origin } : {}), capabilities: { web: false } };
+    const text = buildConversationInstructions({ ...BASE, task, hasComputer: true, toolNames: ['run_command'] });
+    expect(text).toContain('你没有联网能力');
+    expect(text).toContain('不要用命令行工具访问网络');
+    expect(text).toContain('需要网页来源时如实说明做不到');
+  }
+  const on = { ...base, capabilities: { web: true } };
+  const text = buildConversationInstructions({ ...BASE, task: on, hasComputer: true, toolNames: ['run_command'] });
+  expect(text).not.toContain('你没有联网能力');
+});
+
 test('routine replies promise a system notification only under the conditions it is really shown', () => {
   const task = chatTask('每天 18 点前提醒我下班');
   const text = buildConversationInstructions({ ...BASE, task, toolNames: ['manage_routine'] });
