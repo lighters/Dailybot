@@ -226,10 +226,12 @@ export class PiAdapter implements RuntimePort {
       if (t.origin === 'group' && t.groupMentions?.length && transcript.messages.at(-1)?.role !== 'toolResult') {
         // The user's @ is the handoff: every mentioned member, in order, asked the message itself.
         const delegations = t.groupMentions.map(botId => ({ botId, objective: t.prompt }));
+        // A group message may be one character ("好"); the mentions carry the hand-off, so padding is enough here.
+        const instruction = clippedInstruction(t.prompt, t.prompt).padEnd(INSTRUCTION_LIMITS.minLength, '。');
         return fauxAssistantMessage(
           fauxToolCall(
             'delegate_to_bot',
-            { delegations, instruction: clippedInstruction(t.prompt, t.prompt) },
+            { delegations, instruction },
             { id: `handoff:${t.runId}` }
           ),
           { stopReason: 'toolUse' }
