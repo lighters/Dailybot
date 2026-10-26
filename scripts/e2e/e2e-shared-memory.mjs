@@ -50,6 +50,22 @@ for (const [name, width, height] of [['1280', 1280, 720], ['1920', 1920, 1080], 
   results[name] = { overflow, smallest, nav, errors };
   if (overflow > 0 || smallest < 11 || nav[1]?.trim() !== '记忆' || errors.length) failures.push(name);
 }
+// Saying it in a chat: "所有助手都记住……" makes a memory card; confirming adds a second shared memory.
+{
+  const { page, errors } = await open(1280, 720);
+  await page.goto(base);
+  await page.locator('#chat-composer').fill('所有助手都记住：周五下午不安排会议（合成验收）');
+  await page.keyboard.press('Enter');
+  const card = page.locator('.proposal-card:has-text("所有助手记住")');
+  await card.waitFor();
+  await card.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: `${out}/shared-memory-card-1280.png` });
+  await card.locator('button:has-text("确认执行")').click();
+  await card.locator('.proposal-result').waitFor();
+  results.cardResult = await card.locator('.proposal-result').innerText();
+  results.afterCard = (await get('/api/memories')).memories.map(m => m.content);
+  results.errorsCard = errors;
+}
 // Any assistant's next task carries it, marked shared.
 const bots = (await get('/api/bots')).bots;
 const main = bots.find(bot => bot.isMain);
@@ -61,8 +77,9 @@ const taskId = sent.task?.taskId ?? sent.taskId;
 results.memoryContext = (await get(`/api/tasks/${encodeURIComponent(taskId)}`)).memoryContext;
 await browser.close();
 if (results.title !== '记忆' || !results.emptyText.includes('所有助手都会用到') || results.saved?.[0] !== '称呼我小林（合成验收）'
-  || results.memoryContext?.[0]?.shared !== true || results.memoryContext?.[0]?.content !== '称呼我小林（合成验收）'
+  || !results.memoryContext?.some(m => m.shared === true && m.content === '称呼我小林（合成验收）')
   || !results.confirmShown || results.afterOneClick !== 1 || results.errors1280.length) failures.push('flow');
+if (!results.cardResult?.includes('所有助手都会记住') || results.afterCard?.length !== 2 || results.errorsCard.length) failures.push('card');
 writeFileSync(`${out}/shared-memory-e2e.json`, `${JSON.stringify({ results, failures }, null, 2)}\n`);
 console.log(JSON.stringify({ failures, saved: results.saved, memoryContext: results.memoryContext }));
 if (failures.length) process.exit(1);

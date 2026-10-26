@@ -434,7 +434,7 @@ interface TaskRecord {
 ### R4-01 · P1 · 依赖 M1 Task 11、16 — 带来源的长期记忆
 
 - **目标**：Bot/项目级记忆，用户可查看、更正、撤销、删除。
-- **状态（2026-10-26）**：用户级共享记忆第一步离线已验证：设置 → 记忆，只有用户写，每个任务（含交办子任务）冻结“共用 + 本助手”记忆，共用在前、带 `shared`；共用上限 50 条另计；模型选档估算计入记忆；见[验收](../operations/2026-10-26-shared-memory-acceptance.md)。未做：聊天里提议共用记忆、从其他 AI 导入（含丢弃密钥类内容）；删除共用记忆与助手记忆都不带版本号（编辑带），助手详情里删除记忆也没有二次确认（界面审阅提出，未排期）。
+- **状态（2026-10-26）**：用户级共享记忆第一步离线已验证：设置 → 记忆，只有用户写，每个任务（含交办子任务）冻结“共用 + 本助手”记忆，共用在前、带 `shared`；共用上限 50 条另计；模型选档估算计入记忆；见[验收](../operations/2026-10-26-shared-memory-acceptance.md)。第二步同晚：你明确说“所有助手都记住……”时出记忆提议卡，确认后写入共用记忆（模型工具仍只能提议本助手的）。未做：从其他 AI 导入（含丢弃密钥类内容）；删除共用记忆与助手记忆都不带版本号（编辑带），助手详情里删除记忆也没有二次确认（界面审阅提出，未排期）。
 - **状态（2026-10-22）**：会话检索改在 SQL 里过滤，全角字母大小写一致（`7deecc2`），消息按助手与顺序加索引（迁移 11，`7640a78`）；`ifMissing` 与跨助手范围仍未做。
 - **合同草案**（2026-10-17 参照 Cue 的记忆事件修订）：
   - `MemoryItem { memoryId; scope: { botId } | { projectId }; text; kind: 'preference' | 'fact'; usage: { mode: 'always' } | { mode: 'when'; condition: string }; source: { messageId?; evidenceId?; taskId }; status: 'active' | 'revoked'; revision; createdAt; expiresAt? }`。
