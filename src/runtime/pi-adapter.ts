@@ -508,11 +508,13 @@ export class PiAdapter implements RuntimePort {
         const guardedAction = `routine.${args.action}` as const;
         const decided = decideAction(guardedAction, task.prompt, args.instruction);
         const unready = decided.kind === 'reject' ? undefined : workspace.mailTriggerProblem(task.botId, args);
-        // Starting or stopping to watch a mailbox others write into is always shown on a card first, however explicit.
+        // Starting or stopping to watch a mailbox others write into is always shown on a card first, however explicit;
+        // so is any change a confirmed hand-off card's words ask for, which are the main assistant's, not the user's.
         const mailChange = args.trigger !== undefined || workspace.leavesMail(task.botId, args);
+        const cardWords = Boolean(task.fromCard) && args.action !== 'list';
         const decision = unready
           ? { kind: 'reject' as const, reason: unready }
-          : mailChange && decided.kind === 'execute' ? { kind: 'propose' as const } : decided;
+          : (mailChange || cardWords) && decided.kind === 'execute' ? { kind: 'propose' as const } : decided;
         if (decision.kind === 'reject') {
           return {
             content: [

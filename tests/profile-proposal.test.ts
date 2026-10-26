@@ -269,3 +269,45 @@ test('in a live chat a turn that read something first gets no role card', async 
   expect(JSON.parse(toolResult)).toMatchObject({ rejected: true, reason: expect.stringContaining('单独一条消息') });
   expect(application.proposals.listForTask(task.taskId)).toEqual([]);
 });
+
+// A confirmed hand-off card sends the main assistant's words to this assistant; they are not the user's own, so
+// they cannot start a card that writes a lasting role, skill or note.
+test('a message sent by a confirmed hand-off card cannot start a role, skill or note draft', async () => {
+  const application = await open();
+  const bot = weekly(application);
+  const handed = application.tasks.send(bot.botId, ASK, 'k1', { fromCard: true });
+  expect(handed.fromCard).toBe(true);
+  const reason = '这条消息由确认卡转来，不是用户的原话，不能生成草稿卡';
+  expect(application.proposals.proposeProfileChange(handed.taskId, { instruction: ASK, purpose: AFTER, reason: '结论' }))
+    .toMatchObject({ rejected: true, reason });
+  expect(application.proposals.proposeSkill(handed.taskId, {
+    instruction: ASK, name: '周报', whenToUse: '写周报时', body: '先写结论',
+  })).toMatchObject({ rejected: true, reason });
+  expect(application.proposals.proposeMemory(handed.taskId, { content: '以后周报先写结论', instruction: '以后周报先写结论' }))
+    .toMatchObject({ rejected: true, reason });
+  // Sending it again repeats the card's words; they are still not the user's.
+  await application.cancelTask(handed.taskId);
+  const again = application.tasks.send(bot.botId, ASK, 'k2', { resendOf: handed.taskId });
+  expect(again.fromCard).toBe(true);
+});
+
+test('a plan asked for in a confirmed hand-off card\'s words becomes a card, not a saved plan', async () => {
+  const handle = fauxProvider({
+    provider: 'fake-card-plan',
+    models: [{ id: 'm1', reasoning: false, contextWindow: 128_000, cost: { input: 1, output: 1, cacheRead: 0, cacheWrite: 0 } }],
+  });
+  const application = await open([handle.provider]);
+  const bot = weekly(application);
+  const words = '创建一个计划，每周一 9 点出周报';
+  handle.appendResponses([
+    fauxAssistantMessage(fauxToolCall('manage_routine', {
+      action: 'create', name: '周报', prompt: '出周报', instruction: words,
+      schedule: { kind: 'calendar', timeZone: 'Asia/Shanghai', weekdays: [1], times: ['09:00'] },
+    }, { id: 'r1' }), { stopReason: 'toolUse' }),
+    fauxAssistantMessage(fauxText('已生成计划提议。')),
+  ]);
+  const task = application.tasks.send(bot.botId, words, 'card-plan', { fromCard: true });
+  await application.waitForTask(task.taskId, WAIT_MS);
+  expect(application.workspace.details(bot.botId).routines).toEqual([]);
+  expect(application.proposals.listForTask(task.taskId)).toEqual([expect.objectContaining({ tool: 'manage_routine', status: 'pending' })]);
+});

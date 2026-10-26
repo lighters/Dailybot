@@ -140,8 +140,12 @@ export interface TaskRecord {
   revisionOf?: string;
   /** 重新发送: the message (task id) this one repeats; recalling the request behind it takes this along. */
   resendOf?: string;
-  /** The Bot's confirmed memories as they were when the task was admitted. */
-  /** Shared memories (every assistant's) come first and say so; the rest are this assistant's own. */
+  /** Sent by a confirmed hand-off card: the words are the main assistant's, not the user's. */
+  fromCard?: true;
+  /**
+   * The Bot's confirmed memories as they were when the task was admitted; shared ones (every assistant's) come first
+   * and say so.
+   */
   memoryContext?: { id: string; content: string; revision: number; when?: string; shared?: true }[];
   /** Answers to the bot's question card; data for the model, never the request the guard binds to. */
   userAnswers?: UserAnswers;
