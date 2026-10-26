@@ -385,6 +385,8 @@ export function App() {
   }, [chat?.tasks, loadTaskSteps]);
   useEffect(() => {
     localStorage.setItem('dailybot.selected', selected);
+    // Before this assistant's first fetch: a widened page belonged to the chat just left.
+    chatLimit.current = CHAT_PAGE;
     setChat(undefined);
     setDelegationOpen(false);
     setReplyTo(undefined);
@@ -459,7 +461,6 @@ export function App() {
     lastHeight.current = box.scrollHeight;
   }, [chat?.messages.length, runningCount, deltas, taskSteps, scrollToLatest]);
   useEffect(() => {
-    chatLimit.current = CHAT_PAGE;
     following.current = true; setStartersOpen(false); setLibrary([]); setWebEnabled(true); setRoutineDraft(undefined);
     setSelectedNoteIds(undefined); setChooserOpen(false); setAttachments([]);
     setRevision(previous => previous?.botId === selected ? previous : undefined);

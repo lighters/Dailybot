@@ -85,6 +85,14 @@ for (const [name, width, height] of [['1280', 1280, 720], ['375', 375, 812]]) {
   results.asksAfterReadingBack = chatAsks.slice(asked).map(url => new URL(url).search);
   results.keptAfterReadingBack = await page.locator('.messages').innerText().then(text => text.includes('较早的一条'));
   if (results.asksAfterReadingBack.length === 0 || !results.keptAfterReadingBack) failures.push('read-back');
+  // Another assistant's chat starts from its own first page, not the widened one of the chat just left.
+  const beforeSwitch = chatAsks.length;
+  // The rail may keep the assistant list folded; what is checked here is the request, not the rail.
+  await page.evaluate(() => [...document.querySelectorAll('.bot-item-text')]
+    .find(node => node.textContent === '会议助手')?.closest('button')?.click());
+  for (let waited = 0; chatAsks.length === beforeSwitch && waited < 5000; waited += 100) await page.waitForTimeout(100);
+  results.firstAskAfterSwitch = chatAsks[beforeSwitch] ? new URL(chatAsks[beforeSwitch]).search : 'none';
+  if (results.firstAskAfterSwitch !== '') failures.push('switch');
   await page.context().close();
 }
 await browser.close();
