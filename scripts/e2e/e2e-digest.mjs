@@ -22,17 +22,20 @@ for (const [name, width, height] of [['1280', 1280, 800], ['1920', 1920, 1080], 
   await page.goto(base);
   await page.locator('.digest-card').waitFor();
   await page.locator('.digest-card').scrollIntoViewIfNeeded();
-  const items = await page.locator('.digest-item h4').allInnerTexts();
+  const items = await page.locator('.digest-item .digest-title').allInnerTexts();
   const sources = await page.locator('.digest-source').allInnerTexts();
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   await page.screenshot({ path: `${out}/digest-${name}.png` });
-  await page.locator('.digest-item').nth(1).getByRole('button', { name: /少一点/u }).click();
+  // What is already typed stays; each button adds its line after it.
+  await page.fill('#chat-composer', '先说一句');
+  await page.locator('.digest-item').nth(1).getByRole('button', { name: /^少一点这类/u }).click();
   const draft = await page.locator('#chat-composer').inputValue();
+  const focused = await page.evaluate(() => document.activeElement?.id ?? '');
   const quoted = await page.locator('.composer-quote').isVisible();
   const asked = await (await fetch(`${base}/api/bots/${seed.botId}/chat`)).json();
-  results[name] = { items, sources, overflow, draft, quoted, messages: asked.messages.length, errors };
-  if (items.length !== 2 || !sources[1]?.includes('二手 · 未核实') || overflow > 0 || !quoted
-    || draft !== '以后动态里少一点「Agent 实践」这类内容' || errors.length) {
+  results[name] = { items, sources, overflow, draft, focused, quoted, messages: asked.messages.length, errors };
+  if (items.length !== 2 || !sources[1]?.includes('转述 · 未核实') || overflow > 0 || !quoted || focused !== 'chat-composer'
+    || draft !== '先说一句\n以后动态里少一点「Agent 实践」这类内容' || errors.length) {
     failures.push(name);
   }
   if (name === '1280') await page.screenshot({ path: `${out}/digest-less-like-1280.png` });

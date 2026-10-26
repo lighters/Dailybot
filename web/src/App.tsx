@@ -581,6 +581,8 @@ export function App() {
       input.setSelectionRange(range[0], range[1]);
     });
   }
+  // A card's line goes after what is already typed instead of replacing it.
+  const addDraft = (value: string) => insertDraft(draft.trim() ? `${draft.trimEnd()}\n${value}` : value);
   const unfilled = firstPlaceholder(draft) !== undefined;
   const contextNotesForNextMessage = selectContextNotes(library, selectedNoteIds, LIBRARY_CONTEXT_NOTES - attachments.length);
   // Turning a result that worked into a routine: same request, named after the result, schedule chosen by the user.
@@ -1130,6 +1132,7 @@ export function App() {
             deltas={deltas}
             retryingTaskId={retryingTaskId}
             onDraft={insertDraft}
+            onAddDraft={addDraft}
             onCreateBot={() => setCreating(true)}
             onOpenBot={switchBot}
             onOpenRoutines={() => openPanel('assistant')}

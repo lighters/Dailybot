@@ -3,8 +3,9 @@ import { homedir } from 'node:os';
 import { ProductStore } from '../../src/storage/product-store.js';
 import { BotService } from '../../src/bots/service.js';
 import { TaskService } from '../../src/tasks/service.js';
+import { WorkspaceService } from '../../src/bots/workspace.js';
 
-// R7-02 direction C (branch): a reply in 研究助手's chat with a published 动态 card of two synthetic items. Argument:
+// R7-02 direction C (branch): a plan run's reply in 研究助手's chat with a published 动态 card of two synthetic items. Argument:
 // a temporary data directory; run seed.mts first.
 const dir = process.argv[2];
 if (!dir || resolve(dir).startsWith(join(homedir(), 'Library', 'Application Support', 'Dailybot'))) {
@@ -15,7 +16,12 @@ const store = new ProductStore(join(dir, 'product.sqlite'));
 const bots = new BotService(store);
 const tasks = new TaskService(store, bots, 12, 0, () => ({ mode: 'simulation', providerId: 'faux', modelId: 'faux-1' }));
 const research = bots.list().find(b => b.name === '研究助手')!;
-const task = tasks.send(research.botId, '整理今天 AI 编程助手的动态（合成验收）', 'digest');
+const workspace = new WorkspaceService(store, tasks, bots);
+const schedule = { kind: 'calendar' as const, timeZone: 'Asia/Shanghai' as const, weekdays: [1, 2, 3, 4, 5], times: ['08:00'] };
+const plan = workspace.createRoutine(research.botId, {
+  name: '每天 AI 动态（合成）', prompt: '整理 AI 编程助手的动态', schedule, requestId: 'digest-plan',
+});
+const task = workspace.runRoutineNow(research.botId, plan.id, 'digest');
 tasks.publishDigest(task.taskId, [
   {
     topic: 'AI 编程助手', title: '某编辑器发布后台代理，可以在云端跑测试再提交（合成）',

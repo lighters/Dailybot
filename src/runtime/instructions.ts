@@ -162,7 +162,7 @@ const SKILL_PROPOSAL_INSTRUCTION =
 const DIGEST_INSTRUCTION =
   '用户要你整理动态、新闻或进展时，用 publish_digest 把条目发布成一张动态卡，回复里只写一两句概括，不要把条目再抄一遍。' +
   '每条只写来源里有的事实；与用户的关系要写明依据；没有对照来源核对过的写 verified=false，转述写 firsthand=false。' +
-  '没有值得写的就不发布，在回复里如实说明。';
+  '没有值得写的就不发布，在回复里如实说明。有 previousRun.digest（上一期的标题和链接）时，不重复上一期已经写过的条目。';
 const PROFILE_PROPOSAL_INSTRUCTION =
   '用户纠正你的做法、并希望以后都这样做时（例如“以后周报先写结论”），可以用 propose_profile_change 提议修改你的职责：' +
   'purpose 写修改后的完整职责，在现有职责上改、保留其余内容；一轮最多一次，只说用户要求的做法，不要自行扩充。' +

@@ -116,15 +116,57 @@ test('the chat carries the digest with its task', async () => {
   }
 });
 
-test('the card shows what happened, why it matters and the source, marked firsthand or not and checked or not', () => {
+test('the card shows what happened, why it matters and the source, and names its buttons by what they show', () => {
   const html = renderToStaticMarkup(createElement(DigestCard, { items: ITEMS, onDiscuss() {}, onLessLike() {} }));
   expect(html).toContain('AI 编程助手');
   expect(html).toContain('某编辑器发布后台代理（合成）');
   expect(html).toContain('可以在云端跑测试再提交。');
   expect(html).toContain('与你有关：你在评估让助手直接改仓库。');
-  expect(html).toContain('一手 · 已核实 · 2026-10-26');
-  expect(html).toContain('二手 · 未核实');
+  expect(html).toContain('原始来源 · 助手已对照原文 · 发布于 2026-10-26');
+  expect(html).toContain('转述 · 未核实');
   expect(html).toMatch(/href="https:\/\/example.com\/release"[^>]*rel="noopener noreferrer"/u);
+  expect(html).toContain('aria-label="example.com，某编辑器发布后台代理（合成），在新窗口打开"');
+  expect(html).toContain('aria-label="讨论这一条：某编辑器发布后台代理（合成）"');
   expect(html.match(/>讨论这一条</gu)).toHaveLength(2);
   expect(html.match(/>少一点这类</gu)).toHaveLength(2);
+  // Outside a plan run there is no plan to ask for less of.
+  const once = renderToStaticMarkup(createElement(DigestCard, { items: ITEMS, onDiscuss() {} }));
+  expect(once).not.toContain('少一点这类');
+});
+
+test('a replayed publish of the same items succeeds; other items, odd links or dates and hand-off cards are refused', async () => {
+  const application = await open();
+  const bot = research(application);
+  const task = application.tasks.send(bot.botId, '整理动态', 'k1');
+  application.tasks.publishDigest(task.taskId, ITEMS);
+  // A host killed after the commit replays the call: same items, same answer.
+  expect(application.tasks.publishDigest(task.taskId, ITEMS).digest).toEqual(ITEMS);
+  expect(() => application.tasks.publishDigest(task.taskId, [ITEMS[1]])).toThrow('本轮已经发布过动态');
+  const fresh = () => application.tasks.send(bot.botId, '整理动态', `k-${Math.random()}`);
+  const withSource = (source: Partial<DigestItem['source']>) => [{ ...ITEMS[0], source: { ...ITEMS[0].source, ...source } }];
+  for (const url of ['http://[', 'https://user:secret@example.com/x']) {
+    expect(() => application.tasks.publishDigest(fresh().taskId, withSource({ url }))).toThrow('来源链接只能是 http 或 https');
+  }
+  expect(() => application.tasks.publishDigest(fresh().taskId, withSource({ date: '2026/10/26' }))).toThrow('日期');
+  const card = application.tasks.send(bot.botId, '整理动态', 'k-card', { fromCard: true });
+  expect(() => application.tasks.publishDigest(card.taskId, ITEMS)).toThrow('这里不能发布动态');
+});
+
+test('the next run of a plan sees the titles and links the last run published', async () => {
+  const application = await open();
+  const bot = research(application);
+  const schedule = { kind: 'calendar' as const, timeZone: 'Asia/Shanghai' as const, weekdays: [1], times: ['08:00'] };
+  const plan = application.workspace.createRoutine(bot.botId, {
+    name: '每天 AI 动态', prompt: '整理 AI 编程助手的动态', schedule, requestId: 'plan', notifyOnlyOnChange: true,
+  });
+  const run = application.workspace.runRoutineNow(bot.botId, plan.id, 'run-1');
+  application.tasks.publishDigest(run.taskId, ITEMS);
+  application.tasks.finish(run.taskId, 'succeeded', '第 1 期两条。');
+  const next = application.tasks.send(bot.botId, '整理 AI 编程助手的动态', 'run-2', {
+    origin: 'routine',
+    routineExecution: {
+      routineId: plan.id, routineName: '每天 AI 动态', scheduledAt: new Date().toISOString(), revision: 1, onlyChanges: true,
+    },
+  });
+  expect(next.previousRun?.digest).toEqual(ITEMS.map(item => ({ title: item.title, url: item.source.url })));
 });

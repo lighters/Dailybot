@@ -62,6 +62,8 @@ export type ChatMessagesProps = {
   /** Loads the page of messages before the ones shown, while the API can return more. */
   onShowEarlier?: () => void;
   onDraft: (value: string) => void;
+  /** Adds a line after what the composer already holds. */
+  onAddDraft?: (value: string) => void;
   onCreateBot: () => void;
   onOpenBot: (botId: string) => void;
   onOpenRoutines: () => void;
@@ -396,18 +398,19 @@ function MessageItem(props: ChatMessagesProps & { message: ChatMessage }) {
         {!resultCard && actions}
         {!resultCard && reaction}
       </div>
-      {/* Discussing an item, or asking for less of it, starts a message that quotes this reply; nothing is sent yet. */}
-      {isAssistantTask && Boolean(record.digest?.length) && !record.messageRecalledAt && props.onReply && (
+      {/* Discussing an item, or asking for less of it, quotes this reply and adds a line to what is already typed;
+          nothing is sent. Only a plan run has a plan to ask for less of. */}
+      {isAssistantTask && Boolean(record.digest?.length) && !record.messageRecalledAt && props.onReply && props.onAddDraft && (
         <DigestCard
           items={record.digest ?? []}
           onDiscuss={item => {
             props.onReply?.(message);
-            props.onDraft(`关于「${item.title}」：`);
+            props.onAddDraft?.(`关于「${item.title}」：`);
           }}
-          onLessLike={item => {
+          onLessLike={record.origin === 'routine' ? item => {
             props.onReply?.(message);
-            props.onDraft(`以后动态里少一点「${item.topic}」这类内容`);
-          }}
+            props.onAddDraft?.(`以后动态里少一点「${item.topic}」这类内容`);
+          } : undefined}
         />
       )}
       {/* A result's actions belong to it, so its strip joins the reply directly. */}

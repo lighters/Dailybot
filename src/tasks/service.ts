@@ -124,6 +124,36 @@ export interface GroupSend {
 const RECALLED_PROPOSAL = '已随撤回取消';
 
 const DIGEST_ORIGINS: readonly string[] = ['chat', 'routine'];
+const DIGEST_DATE = /^\d{4}-\d{2}-\d{2}$/u;
+const DIGEST_LINK = '来源链接只能是 http 或 https';
+
+function digestUrl(value: string): string {
+  const url = text(value, '来源链接', DIGEST_URL_MAX);
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    throw new AppError(DIGEST_LINK);
+  }
+  // A link carrying credentials would show them on the card.
+  if (!['http:', 'https:'].includes(parsed.protocol) || parsed.username || parsed.password) throw new AppError(DIGEST_LINK);
+  return url;
+}
+
+function digestItem(item: DigestItem): DigestItem {
+  const date = item.source.date;
+  if (date !== undefined && !DIGEST_DATE.test(date)) throw new AppError('来源日期应写成 YYYY-MM-DD');
+  return {
+    topic: text(item.topic, '主题', DIGEST_TOPIC_MAX),
+    title: text(item.title, '标题', DIGEST_TITLE_MAX),
+    body: text(item.body, '内容', DIGEST_TEXT_MAX),
+    why: text(item.why, '与你有关', DIGEST_TEXT_MAX),
+    source: {
+      url: digestUrl(item.source.url), firsthand: item.source.firsthand === true, verified: item.source.verified === true,
+      ...(date ? { date } : {}),
+    },
+  };
+}
 
 export class TaskService {
   private summaryService?: SummaryService;
@@ -507,27 +537,22 @@ export class TaskService {
     this.bots.get(botId);
     return this.store.chatPage(botId, limit);
   }
-  /** A run's 动态 card: once per run, only in the user's chat or a plan run, with web links only. */
+  /**
+   * A run's 动态 card: once per run, only in the user's own chat or a plan run, with plain web links. A replay of the
+   * same items (a host killed after the commit) answers as the first call did.
+   */
   publishDigest(taskId: string, items: DigestItem[]): TaskRecord {
     return this.store.transaction(() => {
       const task = this.get(taskId);
-      if (task.mailSnapshot || !DIGEST_ORIGINS.includes(task.origin ?? 'chat')) throw new AppError('这里不能发布动态', 409);
-      if (task.digest) throw new AppError('本轮已经发布过动态', 409);
+      if (task.mailSnapshot || task.fromCard || !DIGEST_ORIGINS.includes(task.origin ?? 'chat')) {
+        throw new AppError('这里不能发布动态', 409);
+      }
       if (!items.length || items.length > DIGEST_ITEMS_MAX) throw new AppError(`动态需要 1 到 ${DIGEST_ITEMS_MAX} 条`);
-      const digest = items.map(item => {
-        const url = text(item.source.url, '来源链接', DIGEST_URL_MAX);
-        if (!/^https?:$/u.test(new URL(url, 'invalid:/').protocol)) throw new AppError('来源链接只能是 http 或 https');
-        return {
-          topic: text(item.topic, '主题', DIGEST_TOPIC_MAX),
-          title: text(item.title, '标题', DIGEST_TITLE_MAX),
-          body: text(item.body, '内容', DIGEST_TEXT_MAX),
-          why: text(item.why, '与你有关', DIGEST_TEXT_MAX),
-          source: {
-            url, firsthand: item.source.firsthand === true, verified: item.source.verified === true,
-            ...(item.source.date ? { date: item.source.date } : {}),
-          },
-        };
-      });
+      const digest = items.map(digestItem);
+      if (task.digest) {
+        if (JSON.stringify(task.digest) === JSON.stringify(digest)) return task;
+        throw new AppError('本轮已经发布过动态', 409);
+      }
       return this.patch(taskId, { digest });
     });
   }
@@ -594,7 +619,11 @@ export class TaskService {
         botId: routine.botId, status: ['succeeded'], order: 'desc', limit: BASELINE_SCAN_TASKS,
       }).findLast(task => task.routineExecution?.routineId === routineId && task.response);
     if (!succeeded?.response) return undefined;
-    return { taskId: succeeded.taskId, response: succeeded.response.slice(0, PREVIOUS_RUN_CHARACTERS) };
+    // A digest's items live on the card, not in the reply; the next run compares against their titles and links.
+    const digest = succeeded.digest?.map(item => ({ title: item.title, url: item.source.url }));
+    return {
+      taskId: succeeded.taskId, response: succeeded.response.slice(0, PREVIOUS_RUN_CHARACTERS), ...(digest ? { digest } : {}),
+    };
   }
 
   /** Completion belongs to persisted member tasks, not a model's closing marker or claim. */

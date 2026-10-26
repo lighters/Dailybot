@@ -3,7 +3,8 @@ export const DIGEST_ITEMS_MAX = 8;
 export const DIGEST_TOPIC_MAX = 40;
 export const DIGEST_TITLE_MAX = 120;
 export const DIGEST_TEXT_MAX = 600;
-export const DIGEST_URL_MAX = 2000;
+// Each item's text goes out with every chat load, so links stay short enough for a long-running daily plan.
+export const DIGEST_URL_MAX = 500;
 
 export type DigestSource = {
   url: string;

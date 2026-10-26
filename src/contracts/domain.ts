@@ -134,7 +134,7 @@ export interface TaskRecord {
   /** Skills enabled for the assistant, frozen at admission (R2-05); the model reads a body through use_skill. */
   skillSnapshot?: SkillSnapshotItem[];
   /** A watching plan's previous result, frozen at admission so the run compares against it, not whatever chat survives. */
-  previousRun?: { taskId: string; response: string };
+  previousRun?: { taskId: string; response: string; digest?: { title: string; url: string }[] };
   /** A plan made from a result runs on that result; frozen at admission so later chat cannot change it. */
   sourceContext?: { taskId: string; prompt: string; response: string; createdAt: string; materials: RoutineMaterials };
   /** The result (deliverable id) this message continues from. */
