@@ -48,9 +48,9 @@ export function pendingItems(store: ProductStore, questions: QuestionService, co
       kind: 'question', id: card.questionId, botId: card.botId, taskId: card.taskId, ...(card.groupId ? { groupId: card.groupId } : {}),
       label: '提问', summary: card.title, createdAt: card.createdAt,
     }));
-  // A group's command card, the host's or a member's, is decided in the group (GET /api/groups/:id/chat lists it); a
-  // hand-off's card in the main assistant's chat. Both are shown under the reply that handed the work over, so the row
-  // points at that task; a group's row keeps the member who asked.
+  // A group's command card, the host's or a member's, is decided in the group (GET /api/groups/:id/chat lists it), under
+  // the message that started the host's task; a hand-off's card in the main assistant's chat, under the reply that
+  // handed the work over. Either way the row points at that task; a group's row keeps the member who asked.
   const runs = commands.withStatus(['pending_approval']).map((run): PendingItem => {
     const task = store.get<TaskRecord>('task', run.taskId);
     const groupId = task?.groupId;

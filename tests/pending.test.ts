@@ -155,9 +155,9 @@ test('交办子任务的本机命令归在主助手的聊天，点开回到交�
   expect((await pending()).map(item => [item.id, item.botId, item.taskId])).toEqual([['cmd-child', host.botId, request.taskId]]);
 });
 
-// 2026-10-27: a member's command card in a group is shown under the host's reply that handed the work over, so the
-// row points there; opening it scrolls to that reply even before the member has written anything.
-test('群里成员的本机命令指向交办它的主持回复', async () => {
+// 2026-10-27: a member's command card in a group is shown under the message that started the host's task, so the
+// row points there; opening it scrolls to that message even before anyone has replied.
+test('群里成员的本机命令指向交办它的那条主持任务', async () => {
   const { meeting } = await open();
   const group = app.groups.create({ name: '周会群', memberBotIds: [meeting.botId], requestId: 'g' });
   const hostTask = app.groups.send(group.groupId, {

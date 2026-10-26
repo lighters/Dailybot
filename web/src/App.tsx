@@ -118,7 +118,7 @@ export function App() {
   const [reviewResult, setReviewResult] = useState<Deliverable>();
   const [pendingOpen, setPendingOpen] = useState<{ botId: string; taskId: string }>();
   // A result said in a group opens there, at its message.
-  const [groupFocus, setGroupFocus] = useState<string>();
+  const [groupFocus, setGroupFocus] = useState<{ taskId: string; part: 'assistant' | 'user' }>();
   const [contextLoading, setContextLoading] = useState(false);
   const [activity, setActivity] = useState<Record<string, BotActivity>>({});
   const [unseen, setUnseen] = useState<Record<string, number>>({});
@@ -669,10 +669,11 @@ export function App() {
   // Opening a result from the panel switches Bot first; the message is scrolled to once that chat is on screen.
   // A result or a plan run: both open the reply in its chat.
   // A card opens in its chat, where it is decided; a group's card opens in its group.
-  function openResult(deliverable: { botId: string; taskId: string; groupId?: string }) {
+  function openResult(deliverable: { botId: string; taskId: string; groupId?: string; kind?: PendingItem['kind'] }) {
     setPanel(undefined);
     if (deliverable.groupId) {
-      setGroupFocus(deliverable.taskId);
+      // A group's command card sits under the user's message; everything else under the host's reply.
+      setGroupFocus({ taskId: deliverable.taskId, part: deliverable.kind === 'command' ? 'user' : 'assistant' });
       switchBot(`${GROUP_PREFIX}${deliverable.groupId}`);
       return;
     }
@@ -1012,7 +1013,7 @@ export function App() {
         computerLocal={computerLocal}
         onDecideCommand={decideCommand}
         onStopCommand={stopCommand}
-        focusTaskId={groupFocus}
+        focus={groupFocus}
         onFocused={() => setGroupFocus(undefined)}
         onChanged={() => void refreshActivity()}
         onError={showGroupError}

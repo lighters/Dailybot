@@ -51,8 +51,11 @@ type GroupConversationProps = {
   listing: GroupListing;
   /** Bumped by the app when product events may have changed this group. */
   tick: number;
-  /** A reply to bring into view once loaded (opened from 成果). */
-  focusTaskId?: string;
+  /**
+   * A message to bring into view once loaded: a host's reply (a result, a proposal or question card under it) or the
+   * user's message (a command card, the host's or a member's, is shown under it).
+   */
+  focus?: { taskId: string; part: 'assistant' | 'user' };
   onFocused?: () => void;
   onChanged: () => void;
   onError: (message: string) => void;
@@ -205,7 +208,7 @@ function ResultSave({ saved, busy, onSave, onRevise }: ResultSaveProps) {
 /** A group's conversation (群聊方向 A): you, the host and the @-mentioned members, each reply under its own name. */
 export function GroupConversation(props: GroupConversationProps) {
   const {
-    listing, tick, onChanged, onError, banner, strip, computerLocal, onDecideCommand, onStopCommand, focusTaskId, onFocused,
+    listing, tick, onChanged, onError, banner, strip, computerLocal, onDecideCommand, onStopCommand, focus, onFocused,
   } = props;
   const groupId = listing.group.groupId;
   const draftKey = `dailybot.draft.group:${groupId}`;
@@ -258,18 +261,19 @@ export function GroupConversation(props: GroupConversationProps) {
     field.style.height = `${Math.min(COMPOSER_MAX_HEIGHT, Math.max(COMPOSER_MIN_HEIGHT, field.scrollHeight))}px`;
   }, [draft]);
   useEffect(() => {
-    if (!chat || !focusTaskId) return;
-    const message = document.getElementById(`task-message-${focusTaskId}-assistant`);
+    if (!chat || !focus) return;
+    const message = document.getElementById(`task-message-${focus.taskId}-${focus.part}`);
     if (message) {
       following.current = false;
-      message.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      // Not smooth: the first frames of a smooth scroll are still near the bottom, the scroll handler takes that as
+      // following the latest messages again, and the next reload jumps back down past the card.
+      message.scrollIntoView({ behavior: 'instant', block: 'start' });
       message.focus({ preventScroll: true });
-    } else if (!chat.tasks.some(task => task.taskId === focusTaskId)) {
-      // A loaded task with no reply yet is still running: its cards are at the bottom, where the group opens.
+    } else {
       onError(OLDER_THAN_PAGE);
     }
     onFocused?.();
-  }, [chat, focusTaskId, onFocused, onError]);
+  }, [chat, focus, onFocused, onError]);
   const view = chat ?? {
     ...listing, messages: [], tasks: [], delegatedTasks: [], proposals: [], commands: [], deliverables: [], questions: [],
     hasMore: false,
