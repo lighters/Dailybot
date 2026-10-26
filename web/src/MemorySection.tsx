@@ -135,14 +135,19 @@ export function MemorySection({ memories, disabled, onAdd, onEdit, onDelete }: M
                 <button
                   disabled={disabled}
                   aria-label="编辑记忆"
-                  onClick={() => setEditing({
-                    id: memory.id, content: memory.content, when: memory.when ?? '', revision: memory.revision,
-                  })}
+                  onClick={() => {
+                    setDeleting(undefined);
+                    setEditing({ id: memory.id, content: memory.content, when: memory.when ?? '', revision: memory.revision });
+                  }}
                 >
                   编辑
                 </button>
                 {deleting === memory.id ? (
-                  <button disabled={disabled} onClick={() => void onDelete(memory).then(() => setDeleting(undefined))}>
+                  <button
+                    disabled={disabled}
+                    aria-label={`确认删除记忆：${memory.content}`}
+                    onClick={() => void onDelete(memory).then(() => setDeleting(undefined))}
+                  >
                     确认删除
                   </button>
                 ) : (
