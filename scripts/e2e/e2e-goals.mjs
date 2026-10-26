@@ -28,6 +28,7 @@ for (const [name, width, height] of [['1280', 1280, 720], ['1920', 1920, 1080], 
   await page.screenshot({ path: `${out}/goals-panel-${name}.png` });
   await page.locator('.side-panel .result-open', { hasText: '跟进 AI 编程助手的进展' }).click();
   await page.locator('.side-panel .goal-actions').waitFor();
+  await page.locator('.side-panel .goal-plan').first().waitFor();
   const actions = await page.locator('.side-panel .goal-actions button').allInnerTexts();
   await page.screenshot({ path: `${out}/goals-page-${name}.png` });
   results[name] = { groups, overflow, actions, errors };
@@ -38,10 +39,14 @@ for (const [name, width, height] of [['1280', 1280, 720], ['1920', 1920, 1080], 
     // Link the plan, then pausing the goal pauses it and resuming brings it back.
     const planPaused = async () => (await (await fetch(`${base}/api/bots/${seed.botId}/details`)).json())
       .routines.find(r => r.id === seed.routineId)?.paused;
-    // The box follows the saved goal, so it flips once the link is stored.
-    const box = page.locator('.side-panel .goal-plan', { hasText: '每周一页纸' }).locator('input');
-    await box.click();
-    await page.waitForFunction(() => document.querySelector('.side-panel .goal-plan input')?.checked === true);
+    // The switch follows the saved goal, so it flips once the link is stored; the keyboard stays on it.
+    const toggle = page.locator('.side-panel .goal-plan', { hasText: '每周一页纸' }).locator('[role=switch]');
+    await toggle.focus();
+    await page.keyboard.press('Space');
+    await page.waitForFunction(() =>
+      document.querySelector('.side-panel .goal-plan [role=switch]')?.getAttribute('aria-checked') === 'true');
+    results.focusAfterLink = await page.evaluate(() => document.activeElement?.getAttribute('role') ?? '');
+    await page.waitForTimeout(400);
     results.linked = (await goal(seed.goalId)).routineIds;
     await page.screenshot({ path: `${out}/goals-plan-linked-1280.png` });
     await page.locator('.side-panel .goal-actions button:has-text("暂停")').click();
@@ -59,7 +64,7 @@ for (const [name, width, height] of [['1280', 1280, 720], ['1920', 1920, 1080], 
     await page.screenshot({ path: `${out}/goals-confirm-end-1280.png` });
     if (results.afterPause !== 'paused' || results.focusAfterPause !== 'panel-top-title' || results.afterResume !== 'active'
       || !results.armed || results.stillActive !== 'active' || !results.linked?.includes(seed.routineId)
-      || results.planPausedWithGoal !== true || !results.planBackWithGoal) {
+      || results.planPausedWithGoal !== true || !results.planBackWithGoal || results.focusAfterLink !== 'switch') {
       failures.push('actions');
     }
   }

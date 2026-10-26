@@ -307,5 +307,3 @@ button.panel-link{width:100%}
 .panel-row-action{flex-shrink:0;padding:4px 10px;border-radius:var(--radius-circle);font-size:var(--font-caption);color:var(--text-2)}
 .panel-row-action.danger,.panel-link.danger .panel-row-title{color:var(--danger-text)}
 .goal-actions{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0 0}
-.goal-plans-title{margin:16px 0 4px;font-size:var(--font-footnote)}
-.goal-plan{display:flex;gap:8px;align-items:flex-start;margin:6px 0;font-size:var(--font-footnote)}

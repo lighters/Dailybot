@@ -34,8 +34,16 @@ const ACTION_LABELS: Record<GoalAction, { label: string; confirm?: string }> = {
 // A plan the goal paused that could not come back when it resumed (past its end date, its skill archived).
 const planState = (goal: Goal, plan: GoalPlan) => {
   if (!plan.paused) return '';
-  return goal.status === 'active' && goal.pausedRoutineIds?.includes(plan.id) ? '（没能随目标恢复：可能已过截止日期，或用到的技能已归档）' : '（已暂停）';
+  return goal.status === 'active' && goal.pausedRoutineIds?.includes(plan.id) ? '已暂停 · 没能随目标恢复' : '已暂停';
 };
+const plansCaption = (goal: Goal, botName: string, plans: GoalPlan[] | undefined) => {
+  if (goal.status === 'done' || goal.status === 'ended') return `${SETTLED_LABELS[goal.status]}，计划不再随它暂停或恢复。`;
+  if (!plans) return '正在读取计划…';
+  if (!plans.length) return `「${botName}」还没有计划。需要定时推进，就在聊天里让它建一个。`;
+  return '打开的计划属于这个目标：随目标暂停、结束；继续目标时，只恢复因暂停目标而停下的计划。'
+    + '已过截止日期或技能已归档的计划不能恢复。';
+};
+const SETTLED_LABELS = { done: '目标已完成', ended: '目标已结束' } as const;
 const ACTIONS_FOR: Record<GoalStatus, GoalAction[]> = {
   active: ['pause', 'complete', 'end'], paused: ['resume', 'complete', 'end'], done: [], ended: [],
 };
@@ -69,6 +77,7 @@ export function GoalsPanel({ goals, bots, busy, onAct, onOpenChat, loadPlans, on
     setError('');
   };
   if (open) {
+    const settled = open.status === 'done' || open.status === 'ended';
     const act = async (action: GoalAction) => {
       if (ACTION_LABELS[action].confirm && arming !== action) {
         setArming(action);
@@ -110,21 +119,33 @@ export function GoalsPanel({ goals, bots, busy, onAct, onOpenChat, loadPlans, on
             </div>
           </div>
           <p className="details-caption">创建于 {shanghaiTime(open.createdAt)} · 第 {open.revision} 版。</p>
-          <h3 className="goal-plans-title">为这个目标运行的计划</h3>
-          <p className="details-caption">勾选的计划会随目标暂停、结束；继续目标时，只恢复因暂停目标而停下的计划。没有计划就在聊天里让「{nameOf(open.botId)}」建一个。</p>
-          {!plans && !error && <p className="details-caption">正在读取计划…</p>}
-          {plans?.length === 0 && <p className="details-caption">「{nameOf(open.botId)}」还没有计划。</p>}
-          {plans?.map(plan => (
-            <label className="check-row goal-plan" key={plan.id}>
-              <input
-                type="checkbox"
-                checked={(open.routineIds ?? []).includes(plan.id)}
-                disabled={busy || open.status === 'done' || open.status === 'ended'}
-                onChange={e => void onLink(open, plan.id, e.target.checked).catch((err: Error) => setError(err.message))}
-              />
-              {plan.name}{planState(open, plan)}
-            </label>
-          ))}
+          <h3>「{nameOf(open.botId)}」的计划</h3>
+          {plans && plans.length > 0 && (
+            <div className="panel-card">
+              {plans.map(plan => (
+                <div className="panel-row goal-plan" key={plan.id}>
+                  <span className="panel-row-main">
+                    <span className="panel-row-title">{plan.name}</span>
+                    {planState(open, plan) && <small>{planState(open, plan)}</small>}
+                  </span>
+                  {/* Not disabled while a change saves: the switch keeps the keyboard; a second press waits instead. */}
+                  <button
+                    className="switch"
+                    role="switch"
+                    aria-checked={(open.routineIds ?? []).includes(plan.id)}
+                    aria-label={`「${plan.name}」属于这个目标`}
+                    disabled={settled}
+                    onClick={() => {
+                      if (busy) return;
+                      const linked = !(open.routineIds ?? []).includes(plan.id);
+                      void onLink(open, plan.id, linked).catch((err: Error) => setError(err.message));
+                    }}
+                  />
+                </div>
+              ))}
+            </div>
+          )}
+          <p className="details-caption">{plansCaption(open, nameOf(open.botId), plans)}</p>
           <div className="goal-actions">
             {ACTIONS_FOR[open.status].map(action => (
               <button
