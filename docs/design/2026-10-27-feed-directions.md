@@ -8,6 +8,8 @@
 
 Muse 的 Feed 把这些做成一个阅读页（2026-10-26 实看，见另一会话同日的 Muse 调研，提交后补链接；那份调研建议先做目标，再做动态，并先出整屏对比稿）。Grok Bot 的定时任务把结果送回聊天，没有单独的阅读页。
 
+第三方评测里有两点支持下面的取舍（凌晨复查，未见 Muse 或 Grok Bot 10 月的新官方说明）：有评测者提醒，Muse 的动态是“发现新东西的地方，不是核实事实的地方”；还有人发现，Muse 会在购物对话后自己加一个目标并标为完成，而这不能证明真的买到了（[NoCode MBA 评测](https://www.nocode.mba/articles/meta-muse-ai-review)、[KDnuggets](https://kdnuggets.com/meta-muse-explained-what-it-is-how-it-works-and-what-it-can-do)）。所以这里每条都标明来源的性质和是否核实；目标那边也坚持“只在你确认卡片后创建，状态只来自事实”。
+
 ## 三个方向都一样的部分
 
 - **由计划生成**：每一期都是一次计划运行，频率、预算和“下次更新”都按现有计划来。先在计划上点“现在运行一次”看一期，满意了再开定时。
@@ -46,4 +48,6 @@ Muse 的 Feed 把这些做成一个阅读页（2026-10-26 实看，见另一会�
 1. 方向：C（推荐先做）/ A / B。
 2. 第一次试用的主题。建议“AI 编程助手和 Agent 实践”，用公开资料，每天一期，先试三天。真实模型的调用上限由你定。
 
-回复例如“动态 C，按建议主题”即可。没选之前不改代码。
+回复例如“动态 C，按建议主题”即可。没选之前不合入 main。
+
+**C 的原型已在分支上（2026-10-27 凌晨）**：[`feat/feed-r7-02-c`](https://github.com/lighters/Dailybot/tree/feat/feed-r7-02-c) 做了上面的 1、2（工具 `publish_digest`、动态卡、两个按钮），运行时与界面各审阅两轮，复审均为“可合”。来源标签按审阅改成“原始来源 / 转述”“助手已对照原文 / 未核实”“发布于 日期”；“少一点这类”只在计划运行的卡上。第 3 项（写明按哪一版偏好生成）和真实模型验收没做。见[分支验收](https://github.com/lighters/Dailybot/blob/feat/feed-r7-02-c/docs/operations/2026-10-27-feed-c-branch-acceptance.md)。
