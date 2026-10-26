@@ -109,6 +109,7 @@ async function run(script: string): Promise<{ code: number; dir: string }> {
 
 // The scripts check the built app, so a build of another commit, or older than the sources, checks the wrong code
 // (2026-10-27: a build left from another branch made a passing change look broken).
+const SOURCES = ['src', 'web/src'];
 function staleBuild(): string | undefined {
   let info: { commit?: string; builtAt?: string };
   try {
@@ -116,10 +117,11 @@ function staleBuild(): string | undefined {
   } catch {
     return '没有找到构建，先运行 pnpm build';
   }
-  const head = spawnSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).stdout.trim();
-  if (info.commit !== head) return `构建来自 ${info.commit?.slice(0, 7)}，当前是 ${head.slice(0, 7)}，先运行 pnpm build`;
+  // Commits that change only documents or scripts after the build leave it current.
+  const changed = spawnSync('git', ['diff', '--quiet', info.commit ?? '', 'HEAD', '--', ...SOURCES]).status !== 0;
+  if (changed) return `构建来自 ${info.commit?.slice(0, 7)}，之后源代码有改动，先运行 pnpm build`;
   const builtAt = Date.parse(info.builtAt ?? '');
-  const newer = ['src', 'web/src'].flatMap(dir => readdirSync(dir, { recursive: true, encoding: 'utf8' }).map(file => join(dir, file)))
+  const newer = SOURCES.flatMap(dir => readdirSync(dir, { recursive: true, encoding: 'utf8' }).map(file => join(dir, file)))
     .find(file => statSync(file).mtimeMs > builtAt);
   return newer ? `${newer} 比构建新，先运行 pnpm build` : undefined;
 }
