@@ -1,5 +1,5 @@
 import { newRequestId } from './request-id';
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   CHAT_PAGE, CHAT_PAGE_MAX, MESSAGE_MAX, PLAN_NAME_MAX,
   type BotActivity, type BotAttachment, type BotCapabilities, type BotDefinition, type ChatMessage, type LiveOutcome,
@@ -416,6 +416,29 @@ export function App() {
   }, []);
   const runningCount = chat?.tasks.filter(t => ['queued', 'running'].includes(t.status)).length ?? 0;
   const lastHeight = useRef(0);
+  // Where the reader was before earlier messages were added above, so the view stays on the same message.
+  const keepPlace = useRef<{ height: number; top: number } | undefined>(undefined);
+  function showEarlier() {
+    const box = messagesBox.current;
+    if (!chat) return;
+    const id = chat.bot.botId;
+    chatLimit.current = Math.min(CHAT_PAGE_MAX, chat.messages.length + CHAT_PAGE);
+    following.current = false;
+    if (box) keepPlace.current = { height: box.scrollHeight, top: box.scrollTop };
+    void api<Chat>(chatPath(id))
+      .then(value => { if (selectedRef.current === id) setChat(value); })
+      .catch(e => setError((e as Error).message));
+  }
+  useLayoutEffect(() => {
+    const box = messagesBox.current;
+    const place = keepPlace.current;
+    if (!box || !place) return;
+    keepPlace.current = undefined;
+    // Instant: the chat scrolls smoothly by default, and an animation would start from the old place.
+    box.scrollTo({ top: box.scrollHeight - place.height + place.top, behavior: 'instant' });
+    // Earlier messages are not new ones: no 跳到最新 for them.
+    lastHeight.current = box.scrollHeight;
+  }, [chat]);
   useEffect(() => {
     const box = messagesBox.current;
     if (!box) return;
@@ -1070,6 +1093,7 @@ export function App() {
       <div className="messages" aria-live="polite" ref={messagesBox} onScroll={onMessagesScroll}>
         {current && chat?.bot.botId === selected && (
           <ChatMessages
+            onShowEarlier={showEarlier}
             bot={current}
             bots={bots}
             chat={chat}

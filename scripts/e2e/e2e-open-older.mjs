@@ -30,6 +30,29 @@ for (const [name, width, height] of [['1280', 1280, 720], ['375', 375, 812]]) {
   if (focused !== `task-message-${seed.taskId}-assistant` || errors.length) failures.push(name);
   await page.context().close();
 }
+// 显示更早的消息 at the top of the chat loads the earlier page and keeps the reader where they were.
+{
+  const page = await (await browser.newContext({ viewport: { width: 1280, height: 720 } })).newPage();
+  await page.addInitScript(() => localStorage.setItem('dailybot.onboarding.completed', 'true'));
+  await page.goto(base);
+  await page.waitForSelector('.history-more');
+  results.noticeBefore = await page.locator('.history-notice').innerText();
+  await page.evaluate(() => document.querySelector('.messages').scrollTo({ top: 0, behavior: 'instant' }));
+  await page.waitForTimeout(300);
+  const firstShown = await page.locator('.messages .message').first().innerText();
+  await page.locator('.history-more').click();
+  await page.waitForSelector('.history-notice', { state: 'detached' });
+  await page.waitForTimeout(300);
+  results.oldestLoaded = await page.locator('.messages').innerText().then(text => text.includes('较早的一条'));
+  // The message that was at the top is still in view: earlier ones were added above it.
+  results.keptPlace = await page.evaluate(text => [...document.querySelectorAll('.messages .message')].some(node => {
+    const top = node.getBoundingClientRect().top;
+    return node.innerText === text && top >= 0 && top < innerHeight;
+  }), firstShown);
+  await page.screenshot({ path: `${out}/show-earlier-1280.png` });
+  if (!results.noticeBefore.includes('已显示最近 200 条') || !results.oldestLoaded || !results.keptPlace) failures.push('show-earlier');
+  await page.context().close();
+}
 await browser.close();
 writeFileSync(`${out}/open-older-e2e.json`, `${JSON.stringify({ results, failures }, null, 2)}\n`);
 console.log(JSON.stringify({ results, failures }));
