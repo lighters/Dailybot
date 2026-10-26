@@ -6,7 +6,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { openApplication, type Application } from '../src/app/bootstrap.js';
 import { createHttpServer } from '../src/api/routes.js';
-import { SHARED_MEMORY_MAX_ENTRIES, memoryIntent, sharedMemoryIntent } from '../src/contracts/memory.js';
+import { SHARED_MEMORY_MAX_ENTRIES, memoryImportLines, memoryIntent, sharedMemoryIntent } from '../src/contracts/memory.js';
 import { settingsSectionFromHash } from '../web/src/settings-hash';
 import { MemorySection } from '../web/src/MemorySection';
 import { MemorySettings } from '../web/src/MemorySettings';
@@ -200,3 +200,36 @@ test('Settings has a 记忆 section that opens from its hash; it and each assist
   expect(own).toContain('设置 → 记忆');
 });
 
+// Step 3: what another AI remembers about the user is pasted in Settings → 记忆 and added line by line, after the user
+// picks which; anything that looks like a secret is dropped and said so, never offered.
+test('pasted memories split into one candidate per line; secrets, duplicates and over-long lines are left out', () => {
+  const pasted = [
+    '以下是我记得的关于你的信息：',
+    '- 称呼：小林',
+    '* 在上海工作，做生命科学营销',
+    '1. 写作偏好：先结论后细节',
+    '2) 称呼：小林',
+    '- 密码：hunter2',
+    '- API key sk-abcdefghijklmnopqrstuv',
+    '- 信用卡 6222 0212 3456 7890 123',
+    '- 身份证号 31010119900101123X',
+    `- ${'长'.repeat(600)}`,
+    '',
+  ].join('\n');
+  const { items, dropped } = memoryImportLines(pasted, ['在上海工作，做生命科学营销']);
+  // A heading line (ending in a colon) introduces the list; it is not a fact.
+  expect(items).toEqual(['称呼：小林', '写作偏好：先结论后细节']);
+  expect(dropped).toEqual({ secrets: 4, duplicates: 2, tooLong: 1 });
+});
+
+test('the secret filter catches common keys and numbers without dropping ordinary lines', () => {
+  const secret = [
+    'pwd: abc123', 'PIN 1234', 'AKIAIOSFODNN7EXAMPLE', 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.sig',
+    'sk-ant-api03-abcdefghijklmnopqrstuv', 'ghp_abcdefghijklmnopqrstuvwxyz123456', '银行卡号见附件', '护照号 E12345678',
+    '卡号 4111 1111 1111 1111', 'token: abc', '身份证 310101 19900101 123X',
+  ];
+  const kept = ['我常用 token 计费', '不喜欢 secretary 这个词', '订单号 20261026123045', '2026-10-26 12:30 开会', '令牌桶限流方案'];
+  const { items, dropped } = memoryImportLines([...secret, ...kept].join('\n'), []);
+  expect(items).toEqual(kept);
+  expect(dropped.secrets).toBe(secret.length);
+});

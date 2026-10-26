@@ -51,3 +51,46 @@ export function frozenMemories(shared: readonly SharedMemory[], own: readonly Bo
   return [...shared.map(memory => ({ ...frozenMemory(memory), shared: true as const })), ...own.map(frozenMemory)];
 }
 
+// What another AI says it remembers, pasted in Settings → 记忆. A line that looks like a password, a key, a card or an
+// ID number is dropped and counted, never offered: those do not belong in a memory every assistant carries.
+const SECRET_WORDS =
+  /密码|口令|私钥|卡号|银行卡|信用卡|身份证|护照|PIN码|\b(?:pass(?:word|wd)?|pwd|pin|api[ _-]?key)\b|\b(?:secret|token)\b\s*[:：=]/iu;
+const KEY_SHAPES = /\bAKIA[0-9A-Z]{16}\b|\beyJ[\w-]+\.[\w-]+\.|\b(?:sk|ghp|gho|xox[bp])[-_][\w-]{16,}|\b\d{17}[\dXx]\b/u;
+const DIGIT_RUN = /\d(?:[ -]?\d){12,18}/gu;
+
+/** A 13–19 digit run that passes the Luhn check, as card numbers do; order numbers and dates mostly do not. */
+function cardNumber(line: string): boolean {
+  return [...line.matchAll(DIGIT_RUN)].some(([run]) => {
+    const digits = run.replace(/\D/gu, '');
+    if (digits.startsWith('0')) return false;
+    let sum = 0;
+    for (let i = 0; i < digits.length; i++) {
+      let digit = Number(digits[digits.length - 1 - i]);
+      if (i % 2 === 1) digit = digit * 2 > 9 ? digit * 2 - 9 : digit * 2;
+      sum += digit;
+    }
+    return sum % 10 === 0;
+  });
+}
+
+const looksSecret = (line: string) => SECRET_WORDS.test(line) || KEY_SHAPES.test(line) || cardNumber(line);
+const LIST_MARK = /^(?:[-*•·]|\d+[.)、]|[（(]\d+[）)])\s*/u;
+
+/** One candidate per pasted line, without list marks, headings, secrets, duplicates or over-long lines. */
+export function memoryImportLines(pasted: string, existing: readonly string[]) {
+  const seen = new Set(existing.map(line => line.trim()));
+  const items: string[] = [];
+  const dropped = { secrets: 0, duplicates: 0, tooLong: 0 };
+  for (const raw of pasted.split(/\r?\n/u)) {
+    const line = raw.trim().replace(LIST_MARK, '').trim();
+    if (!line || /[:：]$/u.test(line)) continue;
+    if (looksSecret(line)) dropped.secrets++;
+    else if (line.length > MEMORY_MAX_CHARACTERS) dropped.tooLong++;
+    else if (seen.has(line)) dropped.duplicates++;
+    else {
+      seen.add(line);
+      items.push(line);
+    }
+  }
+  return { items, dropped };
+}
