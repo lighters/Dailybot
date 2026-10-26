@@ -50,6 +50,19 @@ describe('notification states', () => {
     }));
     expect(html).toContain('上次结果：系统通知未发出（系统通知已关闭） · 未查看');
     expect(html).toContain('panel-row-warning');
+    // R5-07: when it last ran and how it ended lead the same line; a run still going says nothing here.
+    const ran = (status: 'succeeded' | 'failed' | 'running') => renderToStaticMarkup(createElement(RoutineEntry, {
+      routine, delivery: { status: 'sent' }, disabled: false, onToggle() {}, onEdit() {}, onDelete() {},
+      lastTask: {
+        taskId: 't', runId: 't', botId: 'b', revision: 1, prompt: '提醒我下班', history: [], phase: '', status, maxRequests: 12, delayMs: 0,
+        botSnapshot: { botId: 'b', ownerId: 'o', name: 'B', purpose: '', profileVersion: 1, status: 'active', pinned: false,
+          hidden: false, isMain: false, color: '#000', createdAt: '2026-10-26T10:00:00Z', updatedAt: '2026-10-26T10:00:00Z' },
+        createdAt: '2026-10-26T10:00:00Z', updatedAt: '2026-10-26T10:00:30Z',
+      },
+    }));
+    expect(ran('succeeded')).toMatch(/上次结果：10月26日 18:00 完成 · 系统通知已发出/u);
+    expect(ran('failed')).toContain('18:00 未完成 · ');
+    expect(ran('running')).not.toMatch(/上次结果：10月26日/u);
   });
 
   it('shows the end date of a plan, and when it paused at that date, how to bring it back', () => {

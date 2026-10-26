@@ -175,6 +175,8 @@ type RoutineEntryProps = {
   skillName?: string | null;
 };
 
+const LAST_RUN_LABELS: Partial<Record<TaskRecord['status'], string>> = { succeeded: '完成', failed: '未完成', cancelled: '已停止' };
+
 /** What the plan last said about itself, worded for its current state. */
 function routineNote(r: Routine, lastError: string, runLabel: string): string {
   // A due plan that is not paused waits for budget and then runs once for what it missed.
@@ -191,6 +193,8 @@ export function RoutineEntry(props: RoutineEntryProps) {
   const onceStarted = r.schedule?.kind === 'once' && !r.trigger && Boolean(lastTask);
   const waiting = r.mailStatus?.checkedAt ? `上次检查 ${date(r.mailStatus.checkedAt)}` : '等待第一次检查';
   const state = runLabel || (r.paused ? '已暂停' : r.trigger ? waiting : `下次 ${date(r.nextRunAt)}`);
+  // When the plan last ran and how that run ended (R5-07); a run still going is said by runLabel instead.
+  const lastRun = lastTask && LAST_RUN_LABELS[lastTask.status] ? `${date(lastTask.createdAt)} ${LAST_RUN_LABELS[lastTask.status]}` : '';
   return (
     <div className="panel-row">
       <button className="panel-row-main" disabled={disabled} onClick={onEdit}>
@@ -200,9 +204,9 @@ export function RoutineEntry(props: RoutineEntryProps) {
         </small>
         {r.skillId && <small>{skillName ? `按技能《${skillName}》执行` : skillName === null ? '指定的技能已归档' : '按指定技能执行'}</small>}
         {r.source && <small className="routine-source">{sourceLine(r.source)}</small>}
-        {delivery && (
-          <small className={deliveryFailed(delivery) ? 'panel-row-warning' : undefined}>
-            上次结果：{deliveryLabel(delivery)}
+        {(delivery || lastRun) && (
+          <small className={delivery && deliveryFailed(delivery) ? 'panel-row-warning' : undefined}>
+            上次结果：{[lastRun, delivery && deliveryLabel(delivery)].filter(Boolean).join(' · ')}
           </small>
         )}
         {r.lastError && <small className="panel-row-warning">{routineNote(r, r.lastError, runLabel)}</small>}
