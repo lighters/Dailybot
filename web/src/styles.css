@@ -803,7 +803,8 @@ button:hover:not(:disabled){background-color:var(--surface-2)}
   .markdown-table-scroll table{font-size:12px}
 }
 .history-notice{text-align:center;font-size:var(--font-caption);color:var(--text-3);padding:10px 0 16px}
-.history-more{border:0;background:none;padding:0;font:inherit;color:var(--accent-text);text-decoration:underline;cursor:pointer}
+.history-more{border:0;background:none;padding:8px 6px;margin:-8px -6px;font:inherit;cursor:pointer}
+.history-more{color:var(--accent-text);text-decoration:underline}
 .task-steps-timeline{display:flex;flex-direction:column;align-items:flex-start;gap:6px;margin:6px 0 10px;max-width:100%}
 .task-steps-timeline{font-size:12px;line-height:1.6;color:var(--text-2)}
 .task-step-item{display:inline-flex;align-items:center;gap:8px;max-width:100%;padding:4px 10px 4px 8px;border-radius:9px}

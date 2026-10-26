@@ -250,6 +250,7 @@ export function App() {
       }
       if (id) {
         if (withContext) void loadBotContext(id).catch(e => setError((e as Error).message));
+        const asked = chatLimit.current;
         const value = await api<Chat>(chatPath(id));
         const navigation = localStorage.getItem('dailybot.navigation');
         if (navigation) {
@@ -263,7 +264,8 @@ export function App() {
             if (task && ['succeeded', 'failed', 'cancelled'].includes(task.status)) localStorage.removeItem('dailybot.navigation');
           } catch { localStorage.removeItem('dailybot.navigation'); }
         }
-        if (selectedRef.current === id || initial) setChat(value);
+        // A page asked for before the chat was widened must not shrink it back.
+        if ((selectedRef.current === id || initial) && asked >= chatLimit.current) setChat(value);
       }
     } catch (e) { setError((e as Error).message); }
   }, [loadBotContext]);
@@ -417,27 +419,37 @@ export function App() {
   const runningCount = chat?.tasks.filter(t => ['queued', 'running'].includes(t.status)).length ?? 0;
   const lastHeight = useRef(0);
   // Where the reader was before earlier messages were added above, so the view stays on the same message.
-  const keepPlace = useRef<{ height: number; top: number } | undefined>(undefined);
+  const keepPlace = useRef<{ height: number; top: number; count: number } | undefined>(undefined);
+  // While earlier messages load, the live region waits instead of reading out two hundred messages.
+  const [loadingEarlier, setLoadingEarlier] = useState(false);
   function showEarlier() {
     const box = messagesBox.current;
     if (!chat) return;
     const id = chat.bot.botId;
-    chatLimit.current = Math.min(CHAT_PAGE_MAX, chat.messages.length + CHAT_PAGE);
+    chatLimit.current = Math.max(chatLimit.current, Math.min(CHAT_PAGE_MAX, chat.messages.length + CHAT_PAGE));
+    setLoadingEarlier(true);
     following.current = false;
-    if (box) keepPlace.current = { height: box.scrollHeight, top: box.scrollTop };
+    if (box) keepPlace.current = { height: box.scrollHeight, top: box.scrollTop, count: chat.messages.length };
     void api<Chat>(chatPath(id))
       .then(value => { if (selectedRef.current === id) setChat(value); })
-      .catch(e => setError((e as Error).message));
+      .catch(e => {
+        keepPlace.current = undefined;
+        setError((e as Error).message);
+      })
+      .finally(() => setLoadingEarlier(false));
   }
   useLayoutEffect(() => {
     const box = messagesBox.current;
     const place = keepPlace.current;
-    if (!box || !place) return;
+    // A refresh sent before the click can land first with the same page; keep the place for the longer one.
+    if (!box || !place || (chat?.messages.length ?? 0) <= place.count) return;
     keepPlace.current = undefined;
     // Instant: the chat scrolls smoothly by default, and an animation would start from the old place.
     box.scrollTo({ top: box.scrollHeight - place.height + place.top, behavior: 'instant' });
     // Earlier messages are not new ones: no 跳到最新 for them.
     lastHeight.current = box.scrollHeight;
+    // The control that was clicked may be gone (everything loaded); the keyboard stays in the chat.
+    if (!box.contains(document.activeElement)) box.focus({ preventScroll: true });
   }, [chat]);
   useEffect(() => {
     const box = messagesBox.current;
@@ -1090,7 +1102,14 @@ export function App() {
       }}
     >
       {finding && <ChatFind key={selected} container={messagesBox} onClose={() => setFinding(false)} />}
-      <div className="messages" aria-live="polite" ref={messagesBox} onScroll={onMessagesScroll}>
+      <div
+        className="messages"
+        aria-live="polite"
+        aria-busy={loadingEarlier || undefined}
+        ref={messagesBox}
+        tabIndex={-1}
+        onScroll={onMessagesScroll}
+      >
         {current && chat?.bot.botId === selected && (
           <ChatMessages
             onShowEarlier={showEarlier}
