@@ -47,8 +47,8 @@ const afterSave = (await (await fetch(`${base}/api/skills`)).json()).skills.find
 await page.screenshot({ path: `${out}/skill-editor-conflict-20261021.png` });
 // An imported SKILL.md left by switching to another skill's editor must not come back on the next 添加技能.
 await page.reload();
-await page.waitForSelector('.skill-add-actions');
-await page.setInputFiles('.skill-add-actions input[type=file]', {
+await page.waitForSelector('.settings-add-actions');
+await page.setInputFiles('.settings-add-actions input[type=file]', {
   name: 'SKILL.md',
   mimeType: 'text/markdown',
   buffer: Buffer.from(`---\nname: 导入的技能${marker}\ndescription: 合成\n---\n1. 合成步骤\n`),
@@ -56,7 +56,7 @@ await page.setInputFiles('.skill-add-actions input[type=file]', {
 await page.waitForSelector('.skill-form');
 await editing.locator('button:has-text("编辑")').click();
 await page.click('.skill-form button:has-text("取消")');
-await page.click('.skill-add-actions button:has-text("添加技能")');
+await page.click('.settings-add-actions button:has-text("添加技能")');
 const freshName = await page.inputValue('.skill-form label:has-text("名称") input');
 await browser.close();
 const result = {

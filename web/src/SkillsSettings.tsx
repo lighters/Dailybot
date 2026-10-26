@@ -85,7 +85,7 @@ function SkillForm({ initial, busy, onSave, onCancel }: {
           onChange={e => setDraft({ ...draft, body: e.target.value })}
         />
       </label>
-      <label className="skill-handoff">
+      <label className="check-row skill-handoff">
         <input
           type="checkbox"
           checked={Boolean(draft.forHandoffs)}
@@ -251,7 +251,7 @@ export function SkillsSettings() {
         )}
       </div>
       {editing !== 'new' && (skills?.length ?? 0) < SKILLS_MAX && (
-        <div className="skill-add-actions">
+        <div className="settings-add-actions">
           <button
             className="settings-button"
             disabled={busy || !skills}

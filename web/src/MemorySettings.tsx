@@ -288,7 +288,7 @@ export function MemorySettings() {
         )}
       </div>
       {!editing && (memories?.length ?? 0) < SHARED_MEMORY_MAX_ENTRIES && (
-        <div className="skill-add-actions">
+        <div className="settings-add-actions">
           <button className="settings-button" disabled={busy || !memories} onClick={() => setEditing('new')}>添加记忆</button>
           <button className="settings-button" disabled={busy || !memories} onClick={() => setEditing('import')}>从其他 AI 导入</button>
         </div>
