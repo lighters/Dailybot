@@ -822,6 +822,18 @@ button:hover:not(:disabled){background-color:var(--surface-2)}
   .task-steps-timeline{padding:8px 10px;font-size:var(--font-caption)}
   .step-label{font-size:var(--font-caption)}
 }
+.digest-card{margin-top:12px;display:grid;gap:var(--space-2)}
+.digest-item{border:1px solid var(--line);border-radius:var(--radius-m);background:var(--surface-2);padding:12px 14px;display:grid;gap:4px}
+.digest-topic{font-size:var(--font-caption);font-weight:600;color:var(--accent-text)}
+.digest-item h4{margin:0;font-size:14px}
+.digest-item p{margin:0;font-size:13px;line-height:1.6}
+.digest-why{color:var(--text-2)}
+.digest-source{font-size:var(--font-caption);color:var(--text-2)}
+.digest-source a{color:var(--accent-text)}
+.digest-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}
+.digest-actions button{min-height:32px;padding:4px 12px;border:1px solid var(--accent-line);border-radius:7px;font-size:12px;
+  color:var(--text);background:var(--bg)}
+.digest-actions button:hover{background:var(--accent-soft)}
 .proposal-card{margin-top:12px;border:1px solid var(--accent-line);border-radius:var(--radius-m);
   background:var(--accent-soft);padding:12px 14px;display:grid;gap:var(--space-2);}
 .proposal-card.status-confirmed{border-color:var(--accent-line);background:var(--accent-soft)}

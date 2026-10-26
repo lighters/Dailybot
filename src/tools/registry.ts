@@ -67,6 +67,8 @@ export const TOOL_SPECS: readonly ToolSpec[] = [
   { name: 'use_skill', label: '读取技能', effect: 'read', origins: READ_WITH_GROUP, runs: 'any', needs: 'skills' },
   { name: 'library_write', label: '写资料草稿', effect: 'internal_write', origins: USER_CHAT, runs: 'live' },
   { name: 'propose_skill', label: '写技能草稿', effect: 'internal_write', origins: USER_CHAT, runs: 'live' },
+  // 动态 (R7-02 C, branch): the user's chat or a plan run; never a hand-off, a group or a mail-triggered run.
+  { name: 'publish_digest', label: '发布动态', effect: 'internal_write', origins: ['chat', 'routine'], runs: 'any' },
   // A correction is made in the chat; a revision of a result works on that result, not on the assistant's role.
   {
     name: 'propose_profile_change',

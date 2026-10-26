@@ -23,6 +23,7 @@ import { ProposalCard } from './ProposalCard';
 import { QuestionCard } from './QuestionCard';
 import type { UserQuestion } from '../../src/contracts/questions.js';
 import { TaskLibrarySnapshot } from './TaskArtifacts';
+import { DigestCard } from './DigestCard';
 import { DeliverableCard, pointsAtDraft, showsResultCard } from './Deliverable';
 import { TaskSteps } from './TaskSteps';
 import type { Presence } from './presence';
@@ -395,6 +396,20 @@ function MessageItem(props: ChatMessagesProps & { message: ChatMessage }) {
         {!resultCard && actions}
         {!resultCard && reaction}
       </div>
+      {/* Discussing an item, or asking for less of it, starts a message that quotes this reply; nothing is sent yet. */}
+      {isAssistantTask && Boolean(record.digest?.length) && !record.messageRecalledAt && props.onReply && (
+        <DigestCard
+          items={record.digest ?? []}
+          onDiscuss={item => {
+            props.onReply?.(message);
+            props.onDraft(`关于「${item.title}」：`);
+          }}
+          onLessLike={item => {
+            props.onReply?.(message);
+            props.onDraft(`以后动态里少一点「${item.topic}」这类内容`);
+          }}
+        />
+      )}
       {/* A result's actions belong to it, so its strip joins the reply directly. */}
       {isAssistantTask && (
         <DeliverableCard

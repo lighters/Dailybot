@@ -1,3 +1,4 @@
+import type { DigestItem } from './digest.js';
 import type { SkillSnapshotItem } from './skills.js';
 import type { RoutineSchedule } from '../routines/schedule.js';
 import type { MailTrigger } from '../routines/mail-trigger.js';
@@ -142,6 +143,8 @@ export interface TaskRecord {
   resendOf?: string;
   /** Sent by a confirmed hand-off card: the words are the main assistant's, not the user's. */
   fromCard?: true;
+  /** 动态 (R7-02 C, branch): the items this run published with publish_digest, shown as a card under its reply. */
+  digest?: DigestItem[];
   /**
    * The Bot's confirmed memories as they were when the task was admitted; shared ones (every assistant's) come first
    * and say so.

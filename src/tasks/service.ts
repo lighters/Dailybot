@@ -1,4 +1,7 @@
 import { familyCalls } from '../runtime/budget.js';
+import {
+  DIGEST_ITEMS_MAX, DIGEST_TEXT_MAX, DIGEST_TITLE_MAX, DIGEST_TOPIC_MAX, DIGEST_URL_MAX, type DigestItem,
+} from '../contracts/digest.js';
 import { WEB_READING_DEFAULT } from '../bots/capabilities.js';
 import { randomUUID } from 'node:crypto';
 import {
@@ -119,6 +122,8 @@ export interface GroupSend {
 }
 
 const RECALLED_PROPOSAL = '已随撤回取消';
+
+const DIGEST_ORIGINS: readonly string[] = ['chat', 'routine'];
 
 export class TaskService {
   private summaryService?: SummaryService;
@@ -501,6 +506,30 @@ export class TaskService {
   chatPage(botId: string, limit: number) {
     this.bots.get(botId);
     return this.store.chatPage(botId, limit);
+  }
+  /** A run's 动态 card: once per run, only in the user's chat or a plan run, with web links only. */
+  publishDigest(taskId: string, items: DigestItem[]): TaskRecord {
+    return this.store.transaction(() => {
+      const task = this.get(taskId);
+      if (task.mailSnapshot || !DIGEST_ORIGINS.includes(task.origin ?? 'chat')) throw new AppError('这里不能发布动态', 409);
+      if (task.digest) throw new AppError('本轮已经发布过动态', 409);
+      if (!items.length || items.length > DIGEST_ITEMS_MAX) throw new AppError(`动态需要 1 到 ${DIGEST_ITEMS_MAX} 条`);
+      const digest = items.map(item => {
+        const url = text(item.source.url, '来源链接', DIGEST_URL_MAX);
+        if (!/^https?:$/u.test(new URL(url, 'invalid:/').protocol)) throw new AppError('来源链接只能是 http 或 https');
+        return {
+          topic: text(item.topic, '主题', DIGEST_TOPIC_MAX),
+          title: text(item.title, '标题', DIGEST_TITLE_MAX),
+          body: text(item.body, '内容', DIGEST_TEXT_MAX),
+          why: text(item.why, '与你有关', DIGEST_TEXT_MAX),
+          source: {
+            url, firsthand: item.source.firsthand === true, verified: item.source.verified === true,
+            ...(item.source.date ? { date: item.source.date } : {}),
+          },
+        };
+      });
+      return this.patch(taskId, { digest });
+    });
   }
   patch(id: string, patch: Partial<TaskRecord>) {
     const current = this.get(id);
