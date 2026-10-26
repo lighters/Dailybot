@@ -132,6 +132,12 @@ describe('a reply cut at the output cap', () => {
     expect(short).toContain('>保存为成果<');
   });
 
+  // A history full of cut replies must not read every notice aloud as the chat loads: the note is plain text.
+  it('is plain text, not a live region', () => {
+    expect(card(cutTask(MINUTES))).not.toContain('role="status"');
+    expect(card(cutTask('风险有两点：第一'))).not.toContain('role="status"');
+  });
+
   it('marks the saved result in the results panel', () => {
     const listing = { id: 'dlv:t/1', botId: 'b', taskId: 't/1', title: '周会纪要', version: 1, rootId: 'dlv:t/1',
       createdAt: '2026-10-18T00:00:00Z', botName: '助手', excluded: false as const };

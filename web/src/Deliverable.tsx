@@ -10,7 +10,7 @@ const DOWNLOAD_STARTED = (fileName: string) => `下载文件名：「${fileName}
 const TRUNCATED_NOTICE = '回复在输出上限处被截断';
 
 function TruncationNotice({ task }: { task: TaskRecord }) {
-  return task.responseTruncated ? <span className="deliverable-truncated" role="status">{TRUNCATED_NOTICE}</span> : null;
+  return task.responseTruncated ? <span className="deliverable-truncated">{TRUNCATED_NOTICE}</span> : null;
 }
 
 /** A reply that could be a result at all: a finished, unrecalled answer of the user's own chat. */
