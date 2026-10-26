@@ -13,6 +13,7 @@ const TOOL_LABELS: Record<ActionProposal['tool'], string> = {
   connector_write: '发送到外部应用',
   library_write: '资料草稿',
   create_skill: '技能草稿',
+  update_profile: '职责修改提议',
 };
 
 function record(value: unknown): Record<string, unknown> | undefined {
@@ -55,12 +56,12 @@ function editProblem(length: number, limits: { minLength: number; maxLength: num
 
 const DIFF_LABELS = { added: '新增', removed: '删除' } as const;
 
-/** The user's edit against the model's draft, line by line, the same comparison the result versions use. */
-function EditDiff({ draftText, finalText }: { draftText: string; finalText: string }) {
+/** Two texts line by line, the same comparison the result versions use. */
+function LineDiff({ before, after, note }: { before: string; after: string; note: string }) {
   return (
-    <div className="proposal-diff" tabIndex={0} aria-label="与助手的草稿相比的修改">
-      <p className="proposal-diff-note">与助手的草稿相比</p>
-      {compareResultLines(draftText, finalText).map((line, index) => (
+    <div className="proposal-diff" tabIndex={0} aria-label={`${note}的修改`}>
+      <p className="proposal-diff-note">{note}</p>
+      {compareResultLines(before, after).map((line, index) => (
         <div className={`proposal-diff-line ${line.kind}`} key={index}>
           {line.kind !== 'same' && <span className="visually-hidden">{DIFF_LABELS[line.kind]}：</span>}
           {line.text || '\u00a0'}
@@ -70,8 +71,16 @@ function EditDiff({ draftText, finalText }: { draftText: string; finalText: stri
   );
 }
 
+/** A role change card's old and new role, as saved when it was proposed. */
+function profileChange(proposal: ActionProposal): { before: string; after: string; reason: string } | undefined {
+  const { purpose, basePurpose, reason } = proposal.args;
+  if (proposal.tool !== 'update_profile' || typeof purpose !== 'string' || typeof basePurpose !== 'string') return undefined;
+  return { before: basePurpose, after: purpose, reason: typeof reason === 'string' ? reason : '' };
+}
+
 function confirmLabel(tool: ActionProposal['tool'], sends: boolean): string {
   if (sends) return '确认发送';
+  if (tool === 'update_profile') return '更新职责';
   if (tool === 'library_write') return '保存到资料';
   if (tool === 'create_skill') return '保存为技能';
   return '确认执行';
@@ -111,6 +120,8 @@ interface ProposalCardProps {
   inGroup?: boolean;
 }
 
+// A role is how the assistant works; what it may reach is set in its details, so the card says where.
+const PROFILE_NOTE = '更新后，新的请求按这份职责工作；已经开始的不变。联网、连接、技能和本机命令不随职责改变，在助手详情里设置。';
 const IN_GROUP_NOTE = '确认后会在群里 @ 这些助手，按顺序各自回复，后面的能看到前面的回复。';
 
 export function ProposalCard({
@@ -139,6 +150,7 @@ export function ProposalCard({
   const problem = write?.edit && editorOpen ? editProblem(length, write.edit) : '';
   // The user reads the whole draft before it becomes a note.
   const draft = draftText(proposal);
+  const profile = profileChange(proposal);
   const sideBySide = proposal.tool === 'delegate_to_bot'
     && Array.isArray(proposal.args.delegations) && proposal.args.delegations.length > 1;
 
@@ -231,7 +243,7 @@ export function ProposalCard({
         {write && !editorOpen && proposal.edit && (
           <>
             {write.details.length > 0 && <pre className="proposal-preview">{write.details.join('\n')}</pre>}
-            <EditDiff draftText={proposal.edit.draftText} finalText={proposal.edit.finalText} />
+            <LineDiff before={proposal.edit.draftText} after={proposal.edit.finalText} note="与助手的草稿相比" />
           </>
         )}
         {write?.edit && editorOpen && (
@@ -260,6 +272,13 @@ export function ProposalCard({
         {draft !== undefined && (
           // Scrollable, so it takes focus for keyboard scrolling.
           <pre className="proposal-preview" tabIndex={0} aria-label="草稿内容">{draft}</pre>
+        )}
+        {profile && (
+          <>
+            {profile.reason && <p className="proposal-instruction">原因：{profile.reason}</p>}
+            <LineDiff before={profile.before} after={profile.after} note={isPending ? '与现在的职责相比' : '与原来的职责相比'} />
+            {isPending && <p className="proposal-instruction">{PROFILE_NOTE}</p>}
+          </>
         )}
         {inGroup && isPending && <p className="proposal-instruction">{IN_GROUP_NOTE}</p>}
         {!inGroup && sideBySide && proposal.status === 'pending' && <p className="proposal-instruction">{SIDE_BY_SIDE_NOTE}</p>}

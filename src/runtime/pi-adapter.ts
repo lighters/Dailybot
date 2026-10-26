@@ -18,7 +18,8 @@ import { openNodeSqliteStorage } from '@earendil-works/pi-durable/storage/sqlite
 import { ProductStore } from '../storage/product-store.js';
 import { TaskService } from '../tasks/service.js';
 import {
-  AppError, HANDOFF_OBJECTIVE_MAX, isLiveTask, PLAN_NAME_MAX, PLAN_PROMPT_MAX, taskDelegations, type DelegationReceipt,
+  AppError, BOT_PURPOSE_MAX, HANDOFF_OBJECTIVE_MAX, isLiveTask, PLAN_NAME_MAX, PLAN_PROMPT_MAX, taskDelegations,
+  type DelegationReceipt,
   type TaskRecord,
 } from '../contracts/domain.js';
 import { NO_CLOSING_MARK } from '../contracts/group-chat.js';
@@ -49,6 +50,7 @@ import { createSkillProposalTool } from '../tools/skill-proposal-tool.js';
 import { createWebTools } from '../tools/web-tools.js';
 import { createWeatherTool } from '../tools/weather-tool.js';
 import { createMemoryTool } from '../tools/memory-tool.js';
+import { createProfileProposalTool } from '../tools/profile-proposal-tool.js';
 import { createLibraryWriteTool } from '../tools/library-write-tool.js';
 import { createQuestionTool } from '../tools/question-tool.js';
 import type { QuestionService } from '../tasks/questions.js';
@@ -374,7 +376,7 @@ export class PiAdapter implements RuntimePort {
       replay: 'safe',
       parameters: Type.Object({
         name: Type.String({ minLength: 1, maxLength: 60 }),
-        purpose: Type.String({ minLength: 1, maxLength: 2000 }),
+        purpose: Type.String({ minLength: 1, maxLength: BOT_PURPOSE_MAX }),
         instruction: Type.String({
           ...INSTRUCTION_LIMITS,
           description: '逐字摘自本轮用户消息中要求此动作的原文',
@@ -682,6 +684,7 @@ export class PiAdapter implements RuntimePort {
       createMemoryTool({ proposals }),
       createLibraryWriteTool({ proposals }),
       createSkillProposalTool({ proposals }),
+      createProfileProposalTool({ proposals }),
       ...(questions ? [createQuestionTool({ questions })] : []),
       ...(connectors ? createConnectorTools({ plugins: connectors.plugins, connectors: connectors.service, tasks, proposals }) : []),
     ];

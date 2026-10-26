@@ -10,7 +10,7 @@ import type { Application } from '../app/bootstrap.js';
 import { registerGroupRoutes } from './group-routes.js';
 import { pendingItems } from '../tasks/pending.js';
 import {
-  AppError, MESSAGE_MAX, PLAN_NAME_MAX, PLAN_PROMPT_MAX, type CreateBotInput, type BotDefinition, type TaskRecord,
+  AppError, BOT_PURPOSE_MAX, MESSAGE_MAX, PLAN_NAME_MAX, PLAN_PROMPT_MAX, type CreateBotInput, type BotDefinition, type TaskRecord,
 } from '../contracts/domain.js';
 import { templates } from '../bots/templates.js';
 import { ATTACHMENT_BODY_BYTES, ATTACHMENT_BODY_SCHEMA, type AttachmentInput } from '../bots/library.js';
@@ -360,7 +360,10 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
   }));
   server.post<{ Body: CreateBotInput & { requestId: string } }>('/api/bots', { schema: { body: {
     type: 'object', additionalProperties: false, required: ['requestId'], properties: {
-      requestId, name: { type: 'string', maxLength: 60 }, purpose: { type: 'string', maxLength: 2000 }, templateId: { type: 'string' },
+      requestId,
+      name: { type: 'string', maxLength: 60 },
+      purpose: { type: 'string', maxLength: BOT_PURPOSE_MAX },
+      templateId: { type: 'string' },
     },
   } } }, async (request, reply) => reply.code(201).send(app.bots.create(request.body, request.body.requestId)));
   server.get<{

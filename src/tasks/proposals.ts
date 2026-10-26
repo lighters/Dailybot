@@ -1,7 +1,9 @@
 import { createHash } from 'node:crypto';
 import {
   AppError,
+  BOT_PURPOSE_MAX,
   HANDOFF_OBJECTIVE_MAX,
+  PROFILE_REASON_MAX,
   MESSAGE_MAX,
   text,
   type ActionProposal,
@@ -21,6 +23,7 @@ import type { SkillInput, SkillService } from '../skills/service.js';
 import { SKILL_BODY_MAX, SKILL_NAME_MAX, SKILL_WHEN_MAX } from '../contracts/skills.js';
 import { instructionBound, repeatsQuote } from '../bots/action-guard.js';
 import { WAITING_FOR_ANSWER } from '../contracts/questions.js';
+import { listTaskSteps } from './steps.js';
 import { LIBRARY_FULL_MESSAGE, LIBRARY_NOTE_CHARACTERS, LIBRARY_TITLE_CHARACTERS } from '../contracts/library-context.js';
 import type { LibraryRevisionRecord } from '../contracts/domain.js';
 import { GROUP_BUSY, GROUP_KIND, type GroupChat } from '../contracts/group-chat.js';
@@ -31,6 +34,14 @@ const LIBRARY_DELETED = '资料已删除，草稿没有保存';
 const LIBRARY_DOCUMENT_KEPT = '上传的文档不能用草稿改写正文，可以另存为一份新资料';
 const LIBRARY_DRAFT_HANDLED = '用户已处理这张资料草稿卡，不要再次提议';
 const SKILL_DRAFT_HANDLED = '用户已处理这张技能草稿卡，不要再次提议';
+const PROFILE_CHANGED = '职责已被修改，没有覆盖；请让助手按最新职责重写';
+const PROFILE_HANDLED = '用户已处理这张职责修改提议，不要再次提议';
+const PROFILE_RETIRED = '这张职责修改提议已被更新的一张取代，不要再次提议';
+const PROFILE_MOVED = '本轮开始后职责已被修改，没有生成卡片；请按最新职责重新提议';
+const PROFILE_NOT_LASTING = '用户没有说以后都这样做，不能修改职责；只按这次的要求做即可';
+const PROFILE_AFTER_READING = '本轮已经读取过网页、资料或其他内容，职责修改请在单独一条消息里提出';
+// A role is in every later prompt, so only the user's own words asking for a lasting change may start a card.
+const LASTING_WORDS = /以后|今后|往后|此后|每次|每回|一直|总是|始终|默认|下次|从现在起|从今天起/u;
 interface LibraryDraftInput { instruction: string; title: string; content: string; noteId?: string }
 // An answer turn repeats the original request as its prompt; the words the user typed this turn are the answers,
 // so an instruction that is one whole answer is quoted from this turn. Part of an answer is not.
@@ -318,6 +329,18 @@ export class ProposalService {
         });
         result = { summary: `已存为资料《${created.title}》` };
       }
+    } else if (proposal.tool === 'update_profile') {
+      if (!this.bots) throw new AppError('Bot 服务不可用', 500);
+      const { purpose, basePurpose } = proposal.args;
+      if (typeof purpose !== 'string' || typeof basePurpose !== 'string') throw new AppError('职责修改内容无效', 500);
+      const { bots } = this;
+      return this.store.transaction(() => {
+        const current = bots.get(proposal.botId);
+        // A role other than the one the card was made against is the user's newer edit and is kept.
+        if (current.purpose !== basePurpose) return this.fail(proposal, PROFILE_CHANGED);
+        const updated = bots.updateInTransaction(proposal.botId, current.profileVersion, { purpose });
+        return this.settle(proposal, { summary: `已更新职责（第 ${updated.profileVersion} 版）` });
+      });
     } else if (proposal.tool === 'delegate_to_bot') {
       const { tasks, bots } = this;
       if (!tasks || !bots) throw new AppError('交接服务不可用', 500);
@@ -453,6 +476,47 @@ export class ProposalService {
     return { proposed: true, proposalId: proposal.proposalId, summary: proposal.summary };
   }
 
+  /**
+   * A model-proposed role (R4-06): only a card until the user confirms. Its base is the role the task was given, so a
+   * role the user edits meanwhile is never overwritten. An assistant has one role card waiting, the newest.
+   */
+  proposeProfileChange(taskId: string, input: { instruction: string; purpose: string; reason: string }): MemoryProposalResult {
+    const task = this.draftTask(taskId, input.instruction);
+    if ('rejected' in task) return task;
+    const purpose = input.purpose.trim();
+    const reason = input.reason.replace(/\s+/gu, ' ').trim();
+    if (!purpose || purpose.length > BOT_PURPOSE_MAX || !reason || reason.length > PROFILE_REASON_MAX) {
+      return { rejected: true, reason: `职责需在 1–${BOT_PURPOSE_MAX} 字、原因需在 1–${PROFILE_REASON_MAX} 字之间` };
+    }
+    if (!this.bots) throw new AppError('Bot 服务不可用', 500);
+    const basePurpose = task.botSnapshot.purpose;
+    if (purpose === basePurpose) return { rejected: true, reason: '新职责与现在的职责相同' };
+    const args = { purpose, basePurpose, reason };
+    const own = this.listForTask(taskId).filter(p => p.tool === 'update_profile');
+    const replayed = own.find(p => JSON.stringify(p.args) === JSON.stringify(args));
+    if (replayed) {
+      if (replayed.status === 'expired') return { rejected: true, reason: PROFILE_RETIRED };
+      if (replayed.status !== 'pending') return { rejected: true, reason: PROFILE_HANDLED };
+      return { proposed: true, proposalId: replayed.proposalId, summary: replayed.summary };
+    }
+    if (own.length > 0) return { rejected: true, reason: `本轮已经提过职责修改（${own[0].summary}），不要再次提议` };
+    if (!LASTING_WORDS.test(input.instruction)) return { rejected: true, reason: PROFILE_NOT_LASTING };
+    // Text a tool brought in this turn (a page, a note, a connector's data) must not become a lasting instruction.
+    if (listTaskSteps(this.store, taskId).some(step => step.toolName !== 'propose_profile_change')) {
+      return { rejected: true, reason: PROFILE_AFTER_READING };
+    }
+    // A card made against a role the user has since changed could only fail, and would retire a card that can apply.
+    if (this.bots.get(task.botId).purpose !== basePurpose) return { rejected: true, reason: PROFILE_MOVED };
+    const older = this.store
+      .listWhere<ActionProposal>('action-proposal', { botId: task.botId, status: ['pending'] })
+      .filter(p => p.tool === 'update_profile');
+    const proposal = this.create({
+      runId: task.runId, taskId, botId: task.botId, tool: 'update_profile', args, instruction: input.instruction,
+      summary: `修改「${task.botSnapshot.name}」的职责`, retires: older.map(p => p.proposalId),
+    });
+    return { proposed: true, proposalId: proposal.proposalId, summary: proposal.summary };
+  }
+
   dismiss(proposalId: string): ActionProposal {
     const proposal = this.get(proposalId);
     if (proposal.status !== 'pending') {
@@ -528,6 +592,8 @@ export class ProposalService {
     args: Record<string, unknown>;
     instruction: string;
     summary: string;
+    /** Pending cards the new one replaces; they expire in the same transaction. */
+    retires?: readonly string[];
   }): ActionProposal {
     // A tool call racing a cancel or recall must not leave a new card built from that request.
     const task = this.store.get<TaskRecord>('task', input.taskId);
@@ -562,6 +628,10 @@ export class ProposalService {
     };
 
     this.store.transaction(() => {
+      for (const id of input.retires ?? []) {
+        const older = this.store.get<ActionProposal>('action-proposal', id);
+        if (older?.status === 'pending') this.store.put('action-proposal', id, { ...older, status: 'expired', updatedAt: now });
+      }
       this.store.put('action-proposal', proposal.proposalId, proposal);
       const task = this.store.get<TaskRecord>('task', input.taskId);
       if (task) {

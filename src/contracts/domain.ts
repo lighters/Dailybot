@@ -213,7 +213,9 @@ export interface ActionProposal {
   runId: string;
   taskId: string;
   botId: string;
-  tool: 'create_bot' | 'manage_routine' | 'delegate_to_bot' | 'remember' | 'connector_write' | 'library_write' | 'create_skill';
+  tool:
+    | 'create_bot' | 'manage_routine' | 'delegate_to_bot' | 'remember' | 'connector_write' | 'library_write' | 'create_skill'
+    | 'update_profile';
   args: Record<string, unknown>;
   instruction: string;
   summary: string;
@@ -228,6 +230,10 @@ export interface ActionProposal {
   updatedAt: string;
 }
 export interface CreateBotInput { name?: string; purpose?: string; templateId?: string }
+/** An assistant's role text, wherever it is written: the form, the API and a role change card (R4-06). */
+export const BOT_PURPOSE_MAX = 2000;
+/** The one line a role change card gives as its reason. */
+export const PROFILE_REASON_MAX = 200;
 /** A plan's name and what it asks for each run, wherever a plan is written: the form, the plan tool and the API. */
 export const PLAN_NAME_MAX = 60;
 export const PLAN_PROMPT_MAX = 8000;

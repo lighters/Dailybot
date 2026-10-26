@@ -26,6 +26,7 @@ const PROPOSAL_LABELS: Record<ActionProposal['tool'], string> = {
   connector_write: '发送前确认',
   library_write: '资料草稿',
   create_skill: '技能草稿',
+  update_profile: '修改职责',
 };
 const COMMAND_SUMMARY_CHARACTERS = 80;
 
