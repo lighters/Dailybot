@@ -35,19 +35,31 @@ for (const [name, width, height] of [['1280', 1280, 720], ['1920', 1920, 1080], 
     failures.push(name);
   }
   if (name === '1280') {
+    // Link the plan, then pausing the goal pauses it and resuming brings it back.
+    const planPaused = async () => (await (await fetch(`${base}/api/bots/${seed.botId}/details`)).json())
+      .routines.find(r => r.id === seed.routineId)?.paused;
+    // The box follows the saved goal, so it flips once the link is stored.
+    const box = page.locator('.side-panel .goal-plan', { hasText: '每周一页纸' }).locator('input');
+    await box.click();
+    await page.waitForFunction(() => document.querySelector('.side-panel .goal-plan input')?.checked === true);
+    results.linked = (await goal(seed.goalId)).routineIds;
+    await page.screenshot({ path: `${out}/goals-plan-linked-1280.png` });
     await page.locator('.side-panel .goal-actions button:has-text("暂停")').click();
     await page.locator('.side-panel .goal-actions button:has-text("继续")').waitFor();
     results.afterPause = (await goal(seed.goalId)).status;
+    results.planPausedWithGoal = await planPaused();
     results.focusAfterPause = await page.evaluate(() => document.activeElement?.className ?? '');
     await page.locator('.side-panel .goal-actions button:has-text("继续")').click();
     await page.locator('.side-panel .goal-actions button:has-text("暂停")').waitFor();
     results.afterResume = (await goal(seed.goalId)).status;
+    results.planBackWithGoal = await planPaused() === false;
     await page.locator('.side-panel .goal-actions button:has-text("结束目标")').click();
     results.armed = await page.locator('.side-panel .goal-actions button:has-text("确认结束")').isVisible();
     results.stillActive = (await goal(seed.goalId)).status;
     await page.screenshot({ path: `${out}/goals-confirm-end-1280.png` });
     if (results.afterPause !== 'paused' || results.focusAfterPause !== 'panel-top-title' || results.afterResume !== 'active'
-      || !results.armed || results.stillActive !== 'active') {
+      || !results.armed || results.stillActive !== 'active' || !results.linked?.includes(seed.routineId)
+      || results.planPausedWithGoal !== true || !results.planBackWithGoal) {
       failures.push('actions');
     }
   }

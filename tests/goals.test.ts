@@ -146,6 +146,8 @@ test('over HTTP goals are listed and acted on with their revision', async () => 
     expect((await act('pause', 9)).statusCode).toBe(409);
     expect((await act('complete', 1)).json()).toMatchObject({ status: 'done', revision: 2 });
     expect((await act('delete', 2)).statusCode).toBe(400);
+    const link = (payload: object) => server.inject({ method: 'POST', url: `/api/goals/${goalId}/routines`, payload });
+    expect((await link({ routineId: 'missing', linked: true, expectedRevision: 2 })).statusCode).toBe(404);
   } finally {
     await server.close();
   }
@@ -176,4 +178,36 @@ test('the goal card shows what the goal is, when it is done, each delivery and t
   expect(html).toContain(`每次交付：${GOAL.deliverable}`);
   expect(html).toContain(`下一步：${GOAL.nextStep}`);
   expect(html).toContain('>创建目标<');
+});
+
+test('a goal links its own assistant\'s plans; pausing or ending pauses them, resuming brings back those it paused', async () => {
+  const application = await open();
+  const bot = research(application);
+  const other = application.bots.create({ name: '周报助手', purpose: '整理周报' }, 'weekly').bot;
+  const task = application.tasks.send(bot.botId, ASK, 'k1');
+  application.proposals.confirm(proposed(application.proposals.proposeGoal(task.taskId, { instruction: ASK, ...GOAL })), 'c1');
+  const [goal] = application.goals.list();
+  const weekly = { kind: 'calendar' as const, timeZone: 'Asia/Shanghai' as const, weekdays: [1], times: ['09:00'] };
+  const make = (botId: string, name: string, key: string) =>
+    application.workspace.applyRoutineAction(botId, { action: 'create', name, prompt: name, schedule: weekly }, key);
+  const plan = make(bot.botId, '每周一页纸', 'p1');
+  const already = make(bot.botId, '旧计划', 'p2');
+  const foreign = make(other.botId, '周报', 'p3');
+  expect(() => application.goals.link(goal.goalId, 1, foreign.routineId ?? '', true)).toThrow('计划不存在');
+  const linked = application.goals.link(goal.goalId, 1, plan.routineId ?? '', true);
+  application.goals.link(goal.goalId, linked.revision, already.routineId ?? '', true);
+  application.workspace.setRoutine(bot.botId, already.routineId ?? '', true);
+  const paused = (id?: string) => application.workspace.details(bot.botId).routines.find(r => r.id === id)?.paused;
+
+  const stopped = application.goals.act(goal.goalId, 3, 'pause');
+  expect(stopped.pausedRoutineIds).toEqual([plan.routineId]);
+  expect([paused(plan.routineId), paused(already.routineId)]).toEqual([true, true]);
+  const back = application.goals.act(goal.goalId, stopped.revision, 'resume');
+  // The plan the user had paused themselves stays paused.
+  expect([paused(plan.routineId), paused(already.routineId)]).toEqual([false, true]);
+  expect(back.pausedRoutineIds).toEqual([]);
+  application.goals.act(goal.goalId, back.revision, 'end');
+  expect(paused(plan.routineId)).toBe(true);
+  const otherPlans = application.workspace.details(other.botId).routines;
+  expect(otherPlans.find(r => r.id === foreign.routineId)?.paused).toBe(false);
 });

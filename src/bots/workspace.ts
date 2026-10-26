@@ -439,6 +439,8 @@ export class WorkspaceService {
     return this.mailTriggers.dryRun(routine);
   }
   setRoutine(botId: string, id: string, paused: boolean) { return this.store.transaction(() => this.stateInternal(botId, id, paused)); }
+  /** For a caller already in a transaction: a goal pausing or resuming its plans with its own state change. */
+  setRoutineInTransaction(botId: string, id: string, paused: boolean) { return this.stateInternal(botId, id, paused); }
   private deleteInternal(botId: string, id: string, expectedRevision?: number) {
     const record = this.routine(botId, id); if (expectedRevision !== undefined && (!Number.isInteger(expectedRevision) || record.revision !== expectedRevision)) throw new AppError('计划版本已更新，请重新读取后再删除', 409); const next = { ...record, paused: true, deleted: true, revision: record.revision + 1, updatedAt: new Date().toISOString() };
     this.store.put('bot-routine', id, next); return next;

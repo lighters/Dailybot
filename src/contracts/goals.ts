@@ -18,6 +18,10 @@ export interface Goal {
   revision: number;
   /** The request that made the card. */
   sourceTaskId: string;
+  /** Plans of the goal's assistant that work for it; pausing or ending the goal pauses them. */
+  routineIds?: string[];
+  /** The plans pausing the goal paused (not ones already paused by the user); resuming the goal resumes only these. */
+  pausedRoutineIds?: string[];
   createdAt: string;
   updatedAt: string;
   /** When it was completed or ended. */

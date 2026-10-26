@@ -5,6 +5,7 @@ import {
 } from '../contracts/goals.js';
 import type { ProductStore } from '../storage/product-store.js';
 import type { BotService } from '../bots/service.js';
+import type { BotRoutine, WorkspaceService } from '../bots/workspace.js';
 
 const NEXT: Record<GoalAction, { from: readonly GoalStatus[]; to: GoalStatus }> = {
   pause: { from: ['active'], to: 'paused' },
@@ -18,7 +19,7 @@ export type GoalInput = { botId: string; title: string; doneWhen: string; delive
 
 /** Goals the user confirmed; their state changes only on the user's actions, never on a model's words. */
 export class GoalService {
-  constructor(private store: ProductStore, private bots: BotService) {}
+  constructor(private store: ProductStore, private bots: BotService, private workspace: WorkspaceService) {}
 
   list(): Goal[] {
     return this.store.list<Goal>(GOAL_KIND);
@@ -49,7 +50,25 @@ export class GoalService {
     });
   }
 
-  /** The user's own change of a goal's state; linking plans to a goal waits for the entry direction (R7-01). */
+  /** Adds or removes one of the goal's own assistant's live plans. */
+  link(goalId: string, expectedRevision: number, routineId: string, linked: boolean): Goal {
+    return this.store.transaction(() => {
+      const goal = this.current(goalId, expectedRevision);
+      const plan = this.store.get<BotRoutine>('bot-routine', routineId);
+      if (linked && (!plan || plan.botId !== goal.botId || plan.deleted)) throw new AppError('计划不存在', 404);
+      const others = (goal.routineIds ?? []).filter(id => id !== routineId);
+      const next: Goal = {
+        ...goal, routineIds: linked ? [...others, routineId] : others, revision: goal.revision + 1, updatedAt: new Date().toISOString(),
+      };
+      this.store.put(GOAL_KIND, goalId, next);
+      return next;
+    });
+  }
+
+  /**
+   * The user's own change of a goal's state. Pausing, completing or ending it pauses its live plans in the same
+   * transaction, so no new run starts for it; resuming resumes only the plans that pause stopped.
+   */
   act(goalId: string, expectedRevision: number, action: GoalAction): Goal {
     return this.store.transaction(() => {
       const goal = this.current(goalId, expectedRevision);
@@ -58,9 +77,27 @@ export class GoalService {
       if (!step.from.includes(goal.status)) {
         throw new AppError(goal.status === 'done' || goal.status === 'ended' ? SETTLED[goal.status] : `目标${SETTLED[goal.status]}`, 409);
       }
+      const plans = (goal.routineIds ?? []).map(id => this.store.get<BotRoutine>('bot-routine', id))
+        .filter((plan): plan is BotRoutine => Boolean(plan && plan.botId === goal.botId && !plan.deleted));
+      let pausedRoutineIds = goal.pausedRoutineIds ?? [];
+      if (step.to === 'active') {
+        for (const plan of plans.filter(p => pausedRoutineIds.includes(p.id) && p.paused)) {
+          // A plan that cannot run again (past its end date, its skill archived) stays paused and says why there.
+          try {
+            this.workspace.setRoutineInTransaction(goal.botId, plan.id, false);
+          } catch (err) {
+            if (!(err instanceof AppError)) throw err;
+          }
+        }
+        pausedRoutineIds = [];
+      } else {
+        const running = plans.filter(plan => !plan.paused);
+        for (const plan of running) this.workspace.setRoutineInTransaction(goal.botId, plan.id, true);
+        pausedRoutineIds = [...pausedRoutineIds, ...running.map(plan => plan.id)];
+      }
       const now = new Date().toISOString();
       const settled = step.to === 'done' || step.to === 'ended' ? { settledAt: now } : {};
-      const next: Goal = { ...goal, status: step.to, revision: goal.revision + 1, updatedAt: now, ...settled };
+      const next: Goal = { ...goal, status: step.to, revision: goal.revision + 1, updatedAt: now, pausedRoutineIds, ...settled };
       this.store.put(GOAL_KIND, goalId, next);
       return next;
     });

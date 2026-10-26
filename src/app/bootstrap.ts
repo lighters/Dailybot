@@ -114,7 +114,7 @@ export async function openApplication(options: AppOptions) {
     const handoffs = new HandoffService(store, tasks, bots, capabilities, task => router.route(task));
     const memory = new MemoryService(store, bots);
     const skills = new SkillService(store, bots);
-    const goals = new GoalService(store, bots);
+    const goals = new GoalService(store, bots, workspace);
     const proposals = new ProposalService(store, bots, workspace, tasks, memory, library, skills, goals);
     tasks.setProposalService(proposals);
     const groups = new GroupChatService(store, bots, tasks);

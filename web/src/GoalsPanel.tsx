@@ -1,8 +1,10 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { BotDefinition } from '../../src/contracts/domain';
 import type { Goal, GoalAction, GoalStatus } from '../../src/contracts/goals';
 import { Icon } from './icons';
 import { shanghaiTime } from './shanghai-time';
+
+export type GoalPlan = { id: string; name: string; paused: boolean };
 
 type GoalsPanelProps = {
   goals: Goal[];
@@ -11,6 +13,9 @@ type GoalsPanelProps = {
   /** Resolves when the change is saved; a refused one shows its reason here. */
   onAct: (goal: Goal, action: GoalAction) => Promise<void>;
   onOpenChat: (botId: string) => void;
+  /** The plans of an assistant, for linking them to its goal. */
+  loadPlans: (botId: string) => Promise<GoalPlan[]>;
+  onLink: (goal: Goal, routineId: string, linked: boolean) => Promise<void>;
 };
 
 const GROUPS: { title: string; statuses: GoalStatus[] }[] = [
@@ -34,7 +39,7 @@ const ACTIONS_FOR: Record<GoalStatus, GoalAction[]> = {
  * 目标 (R7-01 direction A, branch): what the user asked assistants to keep pushing, by state. A row opens the goal's
  * page with its terms and the user's own actions; the work itself happens in the assistant's chat.
  */
-export function GoalsPanel({ goals, bots, busy, onAct, onOpenChat }: GoalsPanelProps) {
+export function GoalsPanel({ goals, bots, busy, onAct, onOpenChat, loadPlans, onLink }: GoalsPanelProps) {
   const [openId, setOpenId] = useState<string>();
   const [arming, setArming] = useState<GoalAction>();
   const [error, setError] = useState('');
@@ -42,6 +47,12 @@ export function GoalsPanel({ goals, bots, busy, onAct, onOpenChat }: GoalsPanelP
   const title = useRef<HTMLElement>(null);
   const nameOf = (botId: string) => bots.find(bot => bot.botId === botId)?.name ?? '已删除的助手';
   const open = goals.find(goal => goal.goalId === openId);
+  const [plans, setPlans] = useState<GoalPlan[]>();
+  const openBot = open?.botId;
+  useEffect(() => {
+    setPlans(undefined);
+    if (openBot) loadPlans(openBot).then(setPlans).catch((e: Error) => setError(e.message));
+  }, [openBot, loadPlans]);
   if (open) {
     const act = async (action: GoalAction) => {
       if (ACTION_LABELS[action].confirm && arming !== action) {
@@ -83,7 +94,22 @@ export function GoalsPanel({ goals, bots, busy, onAct, onOpenChat }: GoalsPanelP
               <button className="settings-button" onClick={() => onOpenChat(open.botId)}>到「{nameOf(open.botId)}」的聊天</button>
             </div>
           </div>
-          <p className="details-caption">创建于 {shanghaiTime(open.createdAt)} · 第 {open.revision} 版。目标不会自己定时运行，需要定时就在聊天里让助手建计划。</p>
+          <p className="details-caption">创建于 {shanghaiTime(open.createdAt)} · 第 {open.revision} 版。</p>
+          <h3 className="goal-plans-title">为这个目标运行的计划</h3>
+          <p className="details-caption">勾选的计划会随目标暂停、结束；继续目标时，只恢复因暂停目标而停下的计划。没有计划就在聊天里让「{nameOf(open.botId)}」建一个。</p>
+          {!plans && !error && <p className="details-caption">正在读取计划…</p>}
+          {plans?.length === 0 && <p className="details-caption">「{nameOf(open.botId)}」还没有计划。</p>}
+          {plans?.map(plan => (
+            <label className="check-row goal-plan" key={plan.id}>
+              <input
+                type="checkbox"
+                checked={(open.routineIds ?? []).includes(plan.id)}
+                disabled={busy || open.status === 'done' || open.status === 'ended'}
+                onChange={e => void onLink(open, plan.id, e.target.checked).catch((err: Error) => setError(err.message))}
+              />
+              {plan.name}{plan.paused ? '（已暂停）' : ''}
+            </label>
+          ))}
           <div className="goal-actions">
             {ACTIONS_FOR[open.status].map(action => (
               <button

@@ -99,6 +99,9 @@ export function App() {
   const [pending, setPending] = useState<PendingItem[]>([]);
   const [goals, setGoals] = useState<Goal[]>([]);
   const [goalBusy, setGoalBusy] = useState(false);
+  const loadGoalPlans = useCallback(async (botId: string) =>
+    (await api<{ routines: { id: string; name: string; paused: boolean }[] }>(`/api/bots/${botId}/details`)).routines
+      .map(({ id, name, paused }) => ({ id, name, paused })), []);
   const [mobileNav, setMobileNav] = useState(false);
   const [delegationOpen, setDelegationOpen] = useState(false);
   const [startersOpen, setStartersOpen] = useState(false);
@@ -1342,6 +1345,16 @@ export function App() {
               }
             }}
             onOpenChat={botId => { setPanel(undefined); switchBot(botId); }}
+            loadPlans={loadGoalPlans}
+            onLink={async (goal, routineId, linked) => {
+              setGoalBusy(true);
+              try {
+                await api(`/api/goals/${goal.goalId}/routines`, { routineId, linked, expectedRevision: goal.revision });
+              } finally {
+                setGoalBusy(false);
+                await refreshActivity();
+              }
+            }}
           />
         ) : panel === 'pending' ? (
           <PendingPanel items={pending} bots={bots} groups={groups} onOpen={openResult} />
