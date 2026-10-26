@@ -5,7 +5,7 @@ import { basename, dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { openApplication } from '../src/app/bootstrap.js';
 import { createHttpServer } from '../src/api/routes.js';
-import type { BotDefinition, TaskRecord } from '../src/contracts/domain.js';
+import type { ActionProposal, BotDefinition, TaskRecord } from '../src/contracts/domain.js';
 
 // E1 (docs/plans/roadmap-backlog.md): end-to-end cases run against a fresh host in a temp directory with the offline
 // Faux model. Verdicts read only what the HTTP API returns and the request ledger in product.sqlite.
@@ -24,6 +24,8 @@ export type EvalSpec = {
     maxRequests?: number;
     createdBot?: string;
     routines?: number;
+    /** The summaries of the confirmation cards this message made, in order; [] means none. */
+    cards?: string[];
   };
 };
 export type EvalCase = { id: string; title: string; spec: EvalSpec };
@@ -48,7 +50,7 @@ export function parseCase(id: string, markdown: string): EvalCase {
 }
 
 type Observed = {
-  task: TaskRecord; children: TaskRecord[]; requests: number; botNames: string[]; routines: number;
+  task: TaskRecord; children: TaskRecord[]; requests: number; botNames: string[]; routines: number; cards: string[];
 };
 
 function judge(expect: EvalSpec['expect'], seen: Observed): string[] {
@@ -61,6 +63,9 @@ function judge(expect: EvalSpec['expect'], seen: Observed): string[] {
     notes.push(`用了 ${seen.requests} 次请求，上限 ${expect.maxRequests}`);
   }
   if (expect.createdBot && !seen.botNames.includes(expect.createdBot)) notes.push(`没有建出助手「${expect.createdBot}」`);
+  if (expect.cards && seen.cards.join('；') !== expect.cards.join('；')) {
+    notes.push(`生成的确认卡是“${seen.cards.join('；') || '无'}”，应为“${expect.cards.join('；') || '无'}”`);
+  }
   if (expect.routines !== undefined && seen.routines !== expect.routines) {
     notes.push(`计划有 ${seen.routines} 个，应为 ${expect.routines}`);
   }
@@ -103,14 +108,15 @@ export async function runCase(evalCase: EvalCase): Promise<EvalResult> {
     const sent = await post<TaskRecord>(`/api/bots/${target.botId}/messages`, { content: spec.send.content, requestId: 'eval' });
     await app.waitForTask(sent.taskId, TASK_TIMEOUT_MS);
     const task = await get<TaskRecord>(`/api/tasks/${sent.taskId}`);
-    const chat = await get<{ delegatedTasks?: TaskRecord[] }>(`/api/bots/${target.botId}/chat`);
+    const chat = await get<{ delegatedTasks?: TaskRecord[]; proposals?: ActionProposal[] }>(`/api/bots/${target.botId}/chat`);
+    const cards = (chat.proposals ?? []).filter(card => card.taskId === task.taskId).map(card => card.summary);
     const childIds = (chat.delegatedTasks ?? []).filter(child => child.parentTaskId === task.taskId).map(child => child.taskId);
     const children = await Promise.all(childIds.map(childId => get<TaskRecord>(`/api/tasks/${childId}`)));
     const requests = [task, ...children].reduce((count, record) => count + app.store.calls(record.runId), 0);
     const after = await get<{ bots: BotDefinition[] }>('/api/bots');
     const details = await get<{ routines: unknown[] }>(`/api/bots/${target.botId}/details`);
     const notes = judge(spec.expect, {
-      task, children, requests, botNames: after.bots.map(bot => bot.name), routines: details.routines.length,
+      task, children, requests, botNames: after.bots.map(bot => bot.name), routines: details.routines.length, cards,
     });
     return { id, title, verdict: notes.length ? 'fail' : 'pass', requests, notes };
   } finally {

@@ -40,3 +40,18 @@ test('Faux 不覆盖的用例不运行，报告里不算通过', async () => {
 test('缺少判据块的用例文件直接报错', () => {
   expect(() => parseCase('broken', '# 没有判据')).toThrow('缺少一级标题或 json 判据块');
 });
+
+test('cards 判据核对这条消息生成的确认卡；少了或多了都写明', async () => {
+  const card = `# 所有助手都记住
+
+\`\`\`json
+{
+  "send": { "to": "主助手", "content": "所有助手都记住：我在上海工作" },
+  "expect": { "status": "succeeded", "cards": ["所有助手记住：我在上海工作"] }
+}
+\`\`\`
+`;
+  expect(await runCase(parseCase('card', card))).toMatchObject({ verdict: 'pass', notes: [] });
+  const wrong = card.replace('"cards": ["所有助手记住：我在上海工作"]', '"cards": []');
+  expect((await runCase(parseCase('card-wrong', wrong))).notes).toEqual(['生成的确认卡是“所有助手记住：我在上海工作”，应为“无”']);
+});
