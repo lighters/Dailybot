@@ -5,7 +5,7 @@ import { join } from 'node:path';
 
 // Runs e2e scripts the way scripts/e2e/README.md says, each on its own fresh isolated host, so a wrong argument or a
 // shared host cannot make a script fail (2026-10-27; three usage mistakes in a week, see lessons-learned.md).
-// Usage: pnpm e2e <script.mjs>... — needs `pnpm build`, DAILYBOT_E2E_PLAYWRIGHT and DAILYBOT_E2E_CHROME (README.md).
+// Usage: pnpm e2e <script.mjs>... (or --all) — needs `pnpm build`, DAILYBOT_E2E_PLAYWRIGHT and DAILYBOT_E2E_CHROME (README.md).
 // Prints one line per script with its exit code; a failed run keeps its directory (data, out/, logs) to look at, a
 // passing one is removed unless --keep is given. Exits 1 when any script failed.
 type Recipe = {
@@ -127,7 +127,10 @@ function staleBuild(): string | undefined {
 }
 
 const keep = process.argv.includes('--keep');
-const scripts = process.argv.slice(2).filter(arg => arg !== '--keep');
+// --all runs every script with a recipe, in the table's order: the full interface regression before a release.
+const scripts = process.argv.includes('--all')
+  ? Object.keys(RECIPES)
+  : process.argv.slice(2).filter(arg => arg !== '--keep');
 if (!scripts.length) {
   console.error(`用法：pnpm e2e <脚本>...；已知脚本：${Object.keys(RECIPES).join('、')}`);
   process.exit(2);
