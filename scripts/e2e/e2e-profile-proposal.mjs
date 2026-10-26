@@ -36,9 +36,12 @@ for (const [name, width, height] of [['desktop', 1280, 720], ['wide', 1920, 1080
     .map(node => parseFloat(getComputedStyle(node).fontSize))));
   await page.screenshot({ path: `${out}/profile-card-${name}.png` });
   results[name] = { text, overflow, smallest, errors };
+  // The reply only points at the card, so there is nothing to save as a result under it.
+  const saveActions = await page.locator('.result-save-action').count();
   const removed = await card.locator('.proposal-diff-line.removed').allInnerTexts();
   results[name].removed = removed;
-  const ok = removed.some(line => line.includes('附上全部会议记录原文'))
+  results[name].saveActions = saveActions;
+  const ok = saveActions === 0 && removed.some(line => line.includes('附上全部会议记录原文'))
     && text.includes('原因：你要求周报先写结论') && text.includes('周报先写一段结论，再列细节') && text.includes('更新职责')
     && overflow <= 0 && smallest >= 11 && !errors.length;
   if (!ok) failures.push(name);
