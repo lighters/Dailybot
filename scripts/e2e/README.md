@@ -9,6 +9,10 @@
   - `DAILYBOT_E2E_PLAYWRIGHT`：`playwright-core` 包的路径（例如 `~/.npm/_npx/<hash>/node_modules/playwright-core/index.mjs`）；不设则按 `playwright-core` 解析。
   - `DAILYBOT_E2E_CHROME`：Chromium 或 headless shell 可执行文件路径。
 
+## 一条命令跑（2026-10-27）
+
+`pnpm e2e <脚本>...`（`scripts/e2e/run.mts`）按下表的规则，为每个脚本单独准备临时目录、种子和宿主，并传入正确的参数：要慢宿主的用 `slow-host.mts`，要群的先跑 `e2e-ia`，需要数据目录的设置 `DAILYBOT_E2E_DATA_DIR`。跑完停掉宿主。通过的临时目录会删掉（加 `--keep` 保留）；失败的保留，并打印路径，里面有数据、`out/` 和日志。不认识的脚本退出码为 2，需要先在 `run.mts` 的 `RECIPES` 里加上它的做法。仍然需要先 `pnpm build`，并设置好 `DAILYBOT_E2E_PLAYWRIGHT` 和 `DAILYBOT_E2E_CHROME`。
+
 ## 用法
 
 ```sh

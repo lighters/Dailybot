@@ -18,6 +18,7 @@
     "typecheck:foundation": "tsc --noEmit -p tsconfig.foundation.json",
     "recovery:drill": "node --import tsx scripts/recovery-drill.ts",
     "eval": "node --import tsx evals/run.ts",
+    "e2e": "node --import tsx scripts/e2e/run.mts",
     "migrate:bots": "node --import tsx scripts/migrate-bots.ts",
     "gateway": "node --import tsx src/gateway/main.ts",
     "gateway:admin": "node --import tsx src/gateway/admin.ts",
