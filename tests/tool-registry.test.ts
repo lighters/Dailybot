@@ -29,6 +29,7 @@ describe('tool registry', () => {
       'use_skill:read',
       'library_write:internal_write',
       'propose_skill:internal_write',
+      'propose_goal:internal_write',
       'propose_profile_change:internal_write',
     ]);
   });
@@ -49,14 +50,15 @@ describe('tool registry', () => {
     ]);
     expect(visible(task({ origin: 'group' }), false)).toEqual(['delegate_to_bot', 'library_read', 'library_search', 'simulate_work']);
     const forbidden = ['create_bot', 'manage_routine', 'search_conversations', 'propose_memory', 'library_write', 'propose_skill',
-      'propose_profile_change', 'run_command'];
+      'propose_profile_change', 'propose_goal', 'run_command'];
     for (const name of forbidden) expect(visible(task({ origin: 'group' }), true)).not.toContain(name);
   });
 
   it('offers the main assistant in a live chat its full set', () => {
     expect(visible(task({ origin: 'chat' }), true)).toEqual([
       'ask_user', 'create_bot', 'delegate_to_bot', 'library_read', 'library_search', 'library_write', 'manage_routine',
-      'propose_memory', 'propose_profile_change', 'propose_skill', 'run_command', 'search_conversations', 'weather_forecast',
+      'propose_goal', 'propose_memory', 'propose_profile_change', 'propose_skill', 'run_command', 'search_conversations',
+      'weather_forecast',
     ]);
   });
 
@@ -68,7 +70,7 @@ describe('tool registry', () => {
   it('keeps bot creation and hand-off to the main assistant', () => {
     expect(visible(task({ origin: 'chat', botSnapshot: { isMain: false } as TaskRecord['botSnapshot'] }), true))
       .toEqual([
-        'ask_user', 'library_read', 'library_search', 'library_write', 'manage_routine', 'propose_memory',
+        'ask_user', 'library_read', 'library_search', 'library_write', 'manage_routine', 'propose_goal', 'propose_memory',
         'propose_profile_change', 'propose_skill', 'run_command', 'search_conversations', 'weather_forecast',
       ]);
   });

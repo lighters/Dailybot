@@ -21,6 +21,8 @@ import type { TaskService } from './service.js';
 import type { MemoryService } from '../bots/memory.js';
 import type { LibraryService } from '../bots/library.js';
 import type { SkillInput, SkillService } from '../skills/service.js';
+import type { GoalService } from '../goals/service.js';
+import { GOAL_FIELD_MAX, GOAL_TITLE_MAX } from '../contracts/goals.js';
 import { SKILL_BODY_MAX, SKILL_NAME_MAX, SKILL_WHEN_MAX } from '../contracts/skills.js';
 import { instructionBound, repeatsQuote } from '../bots/action-guard.js';
 import { WAITING_FOR_ANSWER } from '../contracts/questions.js';
@@ -42,6 +44,12 @@ const PROFILE_HANDLED = '用户已处理这张职责修改提议，不要再次�
 const PROFILE_RETIRED = '这张职责修改提议已被更新的一张取代，不要再次提议';
 const PROFILE_MOVED = '本轮开始后职责已被修改，没有生成卡片；请按最新职责重新提议';
 const PROFILE_NOT_LASTING = '用户没有说以后都这样做，不能修改职责；只按这次的要求做即可';
+const GOAL_NOT_LASTING = '用户没有要求持续推进，不能创建目标；这次的事直接做即可';
+const GOAL_HANDLED = '用户已处理这张目标提议，不要再次提议';
+const GOAL_AFTER_READING = '本轮已经读取过网页、资料或其他内容，目标请在单独一条消息里提出';
+// A goal outlives the turn, so only the user's own words asking for something ongoing may start one.
+const ONGOING_WORDS = /持续|跟进|跟踪|直到|一直|长期|定期|每天|每周|每月|推进/u;
+interface GoalDraft { instruction: string; title: string; doneWhen: string; deliverable: string; nextStep: string }
 const PROFILE_AFTER_READING = '本轮已经读取过网页、资料或其他内容，职责修改请在单独一条消息里提出';
 // A role is in every later prompt, so only the user's own words asking for a lasting change may start a card.
 const LASTING_WORDS = /以后|今后|往后|此后|每次|每回|一直|总是|始终|默认|下次|从现在起|从今天起/u;
@@ -182,7 +190,8 @@ export class ProposalService {
     private tasks?: TaskService,
     private memory?: MemoryService,
     private library?: LibraryService,
-    private skills?: SkillService
+    private skills?: SkillService,
+    private goals?: GoalService
   ) {}
 
   get(proposalId: string): ActionProposal {
@@ -347,6 +356,17 @@ export class ProposalService {
         const updated = bots.updateInTransaction(proposal.botId, current.profileVersion, { purpose });
         return this.settle(proposal, { summary: `已更新职责（第 ${updated.profileVersion} 版）` });
       });
+    } else if (proposal.tool === 'create_goal') {
+      if (!this.goals) throw new AppError('目标服务不可用', 500);
+      const { title, doneWhen, deliverable, nextStep } = proposal.args;
+      if (typeof title !== 'string' || typeof doneWhen !== 'string' || typeof deliverable !== 'string' || typeof nextStep !== 'string') {
+        throw new AppError('目标提议内容无效', 500);
+      }
+      const goal = this.goals.create(
+        { botId: proposal.botId, title, doneWhen, deliverable, nextStep, sourceTaskId: proposal.taskId },
+        `proposal-goal:${proposal.proposalId}`,
+      );
+      result = { summary: `已创建目标「${goal.title}」` };
     } else if (proposal.tool === 'delegate_to_bot') {
       const { tasks, bots } = this;
       if (!tasks || !bots) throw new AppError('交接服务不可用', 500);
@@ -520,6 +540,37 @@ export class ProposalService {
     const proposal = this.create({
       runId: task.runId, taskId, botId: task.botId, tool: 'update_profile', args, instruction: input.instruction,
       summary: `修改「${task.botSnapshot.name}」的职责`, retires: older.map(p => p.proposalId),
+    });
+    return { proposed: true, proposalId: proposal.proposalId, summary: proposal.summary };
+  }
+
+  /** A model-proposed goal (R7-01): only a card until the user confirms, and only when the user asked for something ongoing. */
+  proposeGoal(taskId: string, input: GoalDraft): MemoryProposalResult {
+    const task = this.draftTask(taskId, input.instruction);
+    if ('rejected' in task) return task;
+    const line = (value: string) => value.replace(/\s+/gu, ' ').trim();
+    const args = {
+      title: line(input.title), doneWhen: line(input.doneWhen), deliverable: line(input.deliverable), nextStep: line(input.nextStep),
+    };
+    if (!args.title || args.title.length > GOAL_TITLE_MAX
+      || [args.doneWhen, args.deliverable, args.nextStep].some(value => !value || value.length > GOAL_FIELD_MAX)) {
+      return { rejected: true, reason: `目标 1–${GOAL_TITLE_MAX} 字，完成条件、每次交付、下一步各 1–${GOAL_FIELD_MAX} 字` };
+    }
+    const own = this.listForTask(taskId).filter(p => p.tool === 'create_goal');
+    const replayed = own.find(p => JSON.stringify(p.args) === JSON.stringify(args));
+    if (replayed) {
+      if (replayed.status !== 'pending') return { rejected: true, reason: GOAL_HANDLED };
+      return { proposed: true, proposalId: replayed.proposalId, summary: replayed.summary };
+    }
+    if (own.length > 0) return { rejected: true, reason: `本轮已经提过目标（${own[0].summary}），不要再次提议` };
+    if (!ONGOING_WORDS.test(input.instruction)) return { rejected: true, reason: GOAL_NOT_LASTING };
+    // Its words go into every later prompt of this assistant, like a role, so nothing read this turn may write them.
+    if (listTaskSteps(this.store, taskId).some(step => step.toolName !== 'propose_goal')) {
+      return { rejected: true, reason: GOAL_AFTER_READING };
+    }
+    const proposal = this.create({
+      runId: task.runId, taskId, botId: task.botId, tool: 'create_goal', args, instruction: input.instruction,
+      summary: `新目标：${args.title}`,
     });
     return { proposed: true, proposalId: proposal.proposalId, summary: proposal.summary };
   }

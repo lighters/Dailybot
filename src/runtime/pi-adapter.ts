@@ -51,6 +51,7 @@ import { createWebTools } from '../tools/web-tools.js';
 import { createWeatherTool } from '../tools/weather-tool.js';
 import { createMemoryTool } from '../tools/memory-tool.js';
 import { createProfileProposalTool } from '../tools/profile-proposal-tool.js';
+import { createGoalTool } from '../tools/goal-tool.js';
 import { createLibraryWriteTool } from '../tools/library-write-tool.js';
 import { createQuestionTool } from '../tools/question-tool.js';
 import type { QuestionService } from '../tasks/questions.js';
@@ -685,6 +686,7 @@ export class PiAdapter implements RuntimePort {
       createLibraryWriteTool({ proposals }),
       createSkillProposalTool({ proposals }),
       createProfileProposalTool({ proposals }),
+      createGoalTool({ proposals }),
       ...(questions ? [createQuestionTool({ questions })] : []),
       ...(connectors ? createConnectorTools({ plugins: connectors.plugins, connectors: connectors.service, tasks, proposals }) : []),
     ];

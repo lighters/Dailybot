@@ -1,0 +1,179 @@
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, expect, test } from 'vitest';
+import { openApplication, type Application } from '../src/app/bootstrap.js';
+import { createHttpServer } from '../src/api/routes.js';
+import { visibleToolNames } from '../src/tools/registry.js';
+import { buildConversationInstructions } from '../src/runtime/instructions.js';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { ProposalCard } from '../web/src/ProposalCard';
+
+// R7-01 (branch, entry direction not chosen yet): "帮我持续推进这件事" becomes a goal the user confirms on a card. A goal
+// keeps who owns it, when it is done, what each delivery is and the next step; only the user changes its state.
+// Its assistant's later tasks carry the goals that are still open, so the work is picked up without repeating them.
+const GOAL = {
+  title: '跟进 AI 编程助手的进展',
+  doneWhen: '你说停，或到 12 月 31 日',
+  deliverable: '每周一页纸：本周变化、对你的影响、来源',
+  nextStep: '先做第 1 期给你看',
+};
+const ASK = '帮我持续跟进 AI 编程助手的进展，每周一出一页纸，直到我说停';
+
+let dir: string;
+let app: Application | undefined;
+
+beforeEach(async () => {
+  dir = await mkdtemp(join(tmpdir(), 'dailybot-goals-'));
+});
+
+afterEach(async () => {
+  await app?.close();
+  app = undefined;
+  await rm(dir, { recursive: true, force: true });
+});
+
+async function open(): Promise<Application> {
+  app = await openApplication({ dataDir: join(dir, 'app'), delayMs: 60_000 });
+  return app;
+}
+
+function research(application: Application) {
+  return application.bots.create({ name: '研究助手', purpose: '核对来源与待核项' }, 'research').bot;
+}
+
+function proposed(result: ReturnType<Application['proposals']['proposeGoal']>): string {
+  expect(result).toMatchObject({ proposed: true });
+  return 'proposalId' in result ? result.proposalId : '';
+}
+
+test('a goal is only a card until the user confirms; confirming twice makes one goal', async () => {
+  const application = await open();
+  const bot = research(application);
+  const task = application.tasks.send(bot.botId, ASK, 'k1');
+  const id = proposed(application.proposals.proposeGoal(task.taskId, { instruction: ASK, ...GOAL }));
+  expect(application.proposals.get(id)).toMatchObject({ tool: 'create_goal', summary: `新目标：${GOAL.title}`, args: GOAL });
+  expect(application.goals.list()).toEqual([]);
+  expect(application.proposals.confirm(id, 'c1').result?.summary).toBe(`已创建目标「${GOAL.title}」`);
+  application.proposals.confirm(id, 'c2');
+  expect(application.goals.list()).toEqual([
+    expect.objectContaining({ ...GOAL, botId: bot.botId, status: 'active', revision: 1, sourceTaskId: task.taskId }),
+  ]);
+});
+
+test('only a lasting request typed by the user makes a goal card, one per turn', async () => {
+  const application = await open();
+  const bot = research(application);
+  const once = application.tasks.send(bot.botId, '查一下 AI 编程助手最近的新闻', 'k1');
+  expect(application.proposals.proposeGoal(once.taskId, { instruction: '查一下 AI 编程助手最近的新闻', ...GOAL }))
+    .toMatchObject({ rejected: true, reason: '用户没有要求持续推进，不能创建目标；这次的事直接做即可' });
+  const task = application.tasks.send(bot.botId, ASK, 'k2');
+  expect(application.proposals.proposeGoal(task.taskId, { instruction: '随便', ...GOAL })).toMatchObject({ rejected: true });
+  const first = proposed(application.proposals.proposeGoal(task.taskId, { instruction: ASK, ...GOAL }));
+  expect(application.proposals.proposeGoal(task.taskId, { instruction: ASK, ...GOAL })).toMatchObject({ proposalId: first });
+  expect(application.proposals.proposeGoal(task.taskId, { instruction: ASK, ...GOAL, title: '另一个目标' }))
+    .toMatchObject({ rejected: true });
+});
+
+test('pausing, resuming, completing and ending need the current revision; an archived assistant\'s goal waits', async () => {
+  const application = await open();
+  const bot = research(application);
+  const task = application.tasks.send(bot.botId, ASK, 'k1');
+  application.proposals.confirm(proposed(application.proposals.proposeGoal(task.taskId, { instruction: ASK, ...GOAL })), 'c1');
+  const [goal] = application.goals.list();
+  expect(() => application.goals.act(goal.goalId, 9, 'pause')).toThrow('目标已更新');
+  expect(application.goals.act(goal.goalId, 1, 'pause')).toMatchObject({ status: 'paused', revision: 2 });
+  expect(application.goals.act(goal.goalId, 2, 'resume')).toMatchObject({ status: 'active', revision: 3 });
+  application.bots.beginArchive(bot.botId);
+  application.bots.finishArchive(bot.botId);
+  expect(() => application.goals.act(goal.goalId, 3, 'end')).toThrow('请先恢复归档 Bot');
+  application.bots.restore(bot.botId);
+  const ended = application.goals.act(goal.goalId, 3, 'end');
+  expect(ended).toMatchObject({ status: 'ended', revision: 4 });
+  expect(ended.settledAt).toBeDefined();
+  expect(() => application.goals.act(goal.goalId, 4, 'resume')).toThrow('目标已结束');
+});
+
+test('an assistant\'s tasks carry its open goals, frozen; paused and finished ones are left out', async () => {
+  const application = await open();
+  const bot = research(application);
+  const task = application.tasks.send(bot.botId, ASK, 'k1');
+  application.proposals.confirm(proposed(application.proposals.proposeGoal(task.taskId, { instruction: ASK, ...GOAL })), 'c1');
+  const [goal] = application.goals.list();
+  const next = application.tasks.send(bot.botId, '出第 1 期', 'k2');
+  expect(next.goalContext).toEqual([{ goalId: goal.goalId, revision: 1, ...GOAL }]);
+  application.goals.act(goal.goalId, 1, 'pause');
+  expect(application.tasks.get(next.taskId).goalContext).toHaveLength(1);
+  expect(application.tasks.send(bot.botId, '再看看', 'k3').goalContext).toBeUndefined();
+  const main = application.bots.list().find(b => b.isMain);
+  expect(application.tasks.send(main?.botId ?? '', '你好', 'k4').goalContext).toBeUndefined();
+  const text = buildConversationInstructions({
+    task: next, live: true, allowedCreate: false, allowedRoutine: false, allowedDelegate: false, toolNames: [],
+  });
+  expect(text).toContain('goalContext');
+});
+
+test('only the assistant\'s own chat gets the goal tool, and the model is told a goal starts only on the card', async () => {
+  const application = await open();
+  const bot = research(application);
+  const chat = application.tasks.send(bot.botId, ASK, 'k1');
+  const names = ['propose_goal'];
+  const context = { live: true, searchAvailable: false };
+  expect(visibleToolNames(chat, context, names).has('propose_goal')).toBe(true);
+  for (const origin of ['delegation', 'routine', 'group'] as const) {
+    expect(visibleToolNames({ ...chat, origin }, context, names).size).toBe(0);
+  }
+  const text = buildConversationInstructions({
+    task: chat, live: true, allowedCreate: false, allowedRoutine: false, allowedDelegate: false, toolNames: names,
+  });
+  expect(text).toContain('propose_goal');
+  expect(text).toContain('点“创建目标”后');
+});
+
+test('over HTTP goals are listed and acted on with their revision', async () => {
+  const application = await open();
+  const bot = research(application);
+  const task = application.tasks.send(bot.botId, ASK, 'k1');
+  application.proposals.confirm(proposed(application.proposals.proposeGoal(task.taskId, { instruction: ASK, ...GOAL })), 'c1');
+  const server = await createHttpServer(application);
+  try {
+    const listed = (await server.inject({ method: 'GET', url: '/api/goals' })).json().goals;
+    expect(listed).toEqual([expect.objectContaining({ title: GOAL.title, botId: bot.botId, status: 'active' })]);
+    const goalId = listed[0].goalId;
+    const act = (action: string, expectedRevision: number) =>
+      server.inject({ method: 'POST', url: `/api/goals/${goalId}/actions`, payload: { action, expectedRevision } });
+    expect((await act('pause', 9)).statusCode).toBe(409);
+    expect((await act('complete', 1)).json()).toMatchObject({ status: 'done', revision: 2 });
+    expect((await act('delete', 2)).statusCode).toBe(400);
+  } finally {
+    await server.close();
+  }
+});
+
+test('a turn that read something first gets no goal card', async () => {
+  const application = await open();
+  const bot = research(application);
+  const read = application.tasks.send(bot.botId, `${ASK}，参考这个网页`, 'k2');
+  application.store.put('task-step', `${read.taskId}:w1`, {
+    taskId: read.taskId, toolCallId: 'w1', toolName: 'web_fetch', label: '读取网页', status: 'succeeded', startedAt: new Date().toISOString(),
+  });
+  expect(application.proposals.proposeGoal(read.taskId, { instruction: ASK, ...GOAL }))
+    .toMatchObject({ rejected: true, reason: '本轮已经读取过网页、资料或其他内容，目标请在单独一条消息里提出' });
+});
+
+test('the goal card shows what the goal is, when it is done, each delivery and the first step, and confirms as 创建目标', async () => {
+  const application = await open();
+  const bot = research(application);
+  const task = application.tasks.send(bot.botId, ASK, 'k1');
+  const id = proposed(application.proposals.proposeGoal(task.taskId, { instruction: ASK, ...GOAL }));
+  const html = renderToStaticMarkup(createElement(ProposalCard, {
+    proposal: application.proposals.get(id), async onConfirm() {}, async onDismiss() {},
+  }));
+  expect(html).toContain('目标提议');
+  expect(html).toContain(`新目标：${GOAL.title}`);
+  expect(html).toContain(`完成条件：${GOAL.doneWhen}`);
+  expect(html).toContain(`每次交付：${GOAL.deliverable}`);
+  expect(html).toContain(`下一步：${GOAL.nextStep}`);
+  expect(html).toContain('>创建目标<');
+});

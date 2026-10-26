@@ -38,6 +38,7 @@ import { frozenConnectorGrants } from '../connectors/framework/service.js';
 import type { SummaryService } from '../bots/summary.js';
 import type { DeliverableService } from './deliverables.js';
 import type { ProposalService } from './proposals.js';
+import { GOAL_KIND, goalSnapshot, type Goal } from '../contracts/goals.js';
 import { MEMORY_MAX_CHARACTERS, SHARED_MEMORY_KIND, frozenMemories, memoryIntent, sharedMemoryIntent } from '../contracts/memory.js';
 import { QUESTION_KIND, type UserAnswers, type UserQuestion } from '../contracts/questions.js';
 import {
@@ -333,6 +334,11 @@ export class TaskService {
       const memoryContext = origin === 'summary'
         ? undefined
         : frozenMemories(this.store.list<SharedMemory>(SHARED_MEMORY_KIND), this.store.listWhere<BotMemory>('bot-memory', { botId }));
+      // The assistant's open goals (R7-01), frozen like its memories; paused, done and ended ones are not handed to the
+      // model, and only its own chat and plans work on them.
+      const goalContext = origin === 'chat' || origin === 'routine'
+        ? this.store.listWhere<Goal>(GOAL_KIND, { botId, status: ['active'] }).map(goalSnapshot)
+        : [];
       const task: TaskRecord = {
         taskId,
         runId: taskId,
@@ -367,6 +373,7 @@ export class TaskService {
         ...(revisionOf ? { revisionOf } : {}),
         ...(resent ? { resendOf: resent.taskId } : {}),
         ...(memoryContext ? { memoryContext } : {}),
+        ...(goalContext.length ? { goalContext } : {}),
         ...(answers ? { userAnswers: answers.userAnswers } : {}),
         ...(quote ? { quote } : {}),
         ...(group && frozenGroup ? {

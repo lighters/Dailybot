@@ -1,3 +1,4 @@
+import type { GoalSnapshot } from './goals.js';
 import type { SkillSnapshotItem } from './skills.js';
 import type { RoutineSchedule } from '../routines/schedule.js';
 import type { MailTrigger } from '../routines/mail-trigger.js';
@@ -140,8 +141,12 @@ export interface TaskRecord {
   revisionOf?: string;
   /** 重新发送: the message (task id) this one repeats; recalling the request behind it takes this along. */
   resendOf?: string;
-  /** The Bot's confirmed memories as they were when the task was admitted. */
-  /** Shared memories (every assistant's) come first and say so; the rest are this assistant's own. */
+  /** The assistant's open goals when the task was admitted (R7-01); absent when it has none. */
+  goalContext?: GoalSnapshot[];
+  /**
+   * The Bot's confirmed memories as they were when the task was admitted; shared ones (every assistant's) come first
+   * and say so.
+   */
   memoryContext?: { id: string; content: string; revision: number; when?: string; shared?: true }[];
   /** Answers to the bot's question card; data for the model, never the request the guard binds to. */
   userAnswers?: UserAnswers;
@@ -218,7 +223,7 @@ export interface ActionProposal {
   botId: string;
   tool:
     | 'create_bot' | 'manage_routine' | 'delegate_to_bot' | 'remember' | 'connector_write' | 'library_write' | 'create_skill'
-    | 'update_profile';
+    | 'update_profile' | 'create_goal';
   args: Record<string, unknown>;
   instruction: string;
   summary: string;

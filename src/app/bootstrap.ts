@@ -29,6 +29,7 @@ import { GroupChatService } from '../tasks/group-chat.js';
 import { QuestionService } from '../tasks/questions.js';
 import { SkillService } from '../skills/service.js';
 import { MemoryService } from '../bots/memory.js';
+import { GoalService } from '../goals/service.js';
 import { BotCapabilityService } from '../bots/capabilities.js';
 import { WebCapability } from '../capabilities/web.js';
 import { searchProviderFromEnv, type SearchProvider } from '../connectors/search.js';
@@ -113,7 +114,8 @@ export async function openApplication(options: AppOptions) {
     const handoffs = new HandoffService(store, tasks, bots, capabilities, task => router.route(task));
     const memory = new MemoryService(store, bots);
     const skills = new SkillService(store, bots);
-    const proposals = new ProposalService(store, bots, workspace, tasks, memory, library, skills);
+    const goals = new GoalService(store, bots);
+    const proposals = new ProposalService(store, bots, workspace, tasks, memory, library, skills, goals);
     tasks.setProposalService(proposals);
     const groups = new GroupChatService(store, bots, tasks);
     proposals.setGroupSender((groupId, input) => groups.send(groupId, input));
@@ -207,6 +209,7 @@ export async function openApplication(options: AppOptions) {
       library,
       deliverables,
       memory,
+      goals,
       skills,
       handoffs,
       groups,

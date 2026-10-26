@@ -14,6 +14,7 @@ const TOOL_LABELS: Record<ActionProposal['tool'], string> = {
   library_write: '资料草稿',
   create_skill: '技能草稿',
   update_profile: '职责修改提议',
+  create_goal: '目标提议',
 };
 
 function record(value: unknown): Record<string, unknown> | undefined {
@@ -81,6 +82,7 @@ function profileChange(proposal: ActionProposal): { before: string; after: strin
 function confirmLabel(tool: ActionProposal['tool'], sends: boolean): string {
   if (sends) return '确认发送';
   if (tool === 'update_profile') return '更新职责';
+  if (tool === 'create_goal') return '创建目标';
   if (tool === 'library_write') return '保存到资料';
   if (tool === 'create_skill') return '保存为技能';
   return '确认执行';
@@ -90,6 +92,10 @@ function confirmLabel(tool: ActionProposal['tool'], sends: boolean): string {
 function draftText(proposal: ActionProposal): string | undefined {
   const { content, whenToUse, body } = proposal.args;
   if (proposal.tool === 'library_write' && typeof content === 'string') return content;
+  const { doneWhen, deliverable, nextStep } = proposal.args;
+  if (proposal.tool === 'create_goal' && typeof doneWhen === 'string' && typeof deliverable === 'string' && typeof nextStep === 'string') {
+    return `完成条件：${doneWhen}\n每次交付：${deliverable}\n下一步：${nextStep}`;
+  }
   if (proposal.tool === 'create_skill' && typeof whenToUse === 'string' && typeof body === 'string') {
     return `适用场景：${whenToUse}\n\n${body}`;
   }

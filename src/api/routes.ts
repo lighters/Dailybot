@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import type { Application } from '../app/bootstrap.js';
 import { registerGroupRoutes } from './group-routes.js';
 import { pendingItems } from '../tasks/pending.js';
+import { GOAL_ACTIONS, type GoalAction } from '../contracts/goals.js';
 import {
   AppError, BOT_PURPOSE_MAX, MESSAGE_MAX, PLAN_NAME_MAX, PLAN_PROMPT_MAX, type CreateBotInput, type BotDefinition, type TaskRecord,
 } from '../contracts/domain.js';
@@ -158,7 +159,8 @@ function presentTask({ groupTranscript: _read, ...task }: TaskRecord): TaskRecor
  */
 function presentChatTask(task: TaskRecord): TaskRecord {
   const {
-    sourceContext: _s, summarySnapshot: _m, routineContext: _r, delegationContext: _d, memoryContext: _c, previousRun: _p,
+    sourceContext: _s, summarySnapshot: _m, routineContext: _r, delegationContext: _d, memoryContext: _c, goalContext: _gc,
+    previousRun: _p,
     skillSnapshot: _k, groupTranscript: _g, mailSnapshot: _ml, sharedMaterial: _sm, ...rest
   } = presentTask(task);
   return {
@@ -610,6 +612,14 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
   });
   server.delete<{ Params: { id: string; memoryId: string } }>('/api/bots/:id/memories/:memoryId', async request =>
     app.memory.remove(request.params.id, request.params.memoryId));
+  // Goals (R7-01): made only from a confirmed card; the user pauses, resumes, completes or ends them with their revision.
+  server.get('/api/goals', async () => ({ goals: app.goals.list() }));
+  server.post<{ Params: { id: string }; Body: { action: GoalAction; expectedRevision: number } }>('/api/goals/:id/actions', {
+    schema: { body: {
+      type: 'object', additionalProperties: false, required: ['action', 'expectedRevision'],
+      properties: { action: { type: 'string', enum: [...GOAL_ACTIONS] }, expectedRevision: { type: 'integer', minimum: 1 } },
+    } },
+  }, async request => app.goals.act(request.params.id, request.body.expectedRevision, request.body.action));
   // Memories every assistant uses (R4-01); only the user writes them, here, and each task freezes them like its own.
   server.get('/api/memories', async () => ({ memories: app.memory.listShared() }));
   server.post<{ Body: { content: string; when?: string; requestId: string } }>('/api/memories', { schema: { body: {
