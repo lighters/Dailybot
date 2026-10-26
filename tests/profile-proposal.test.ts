@@ -109,7 +109,8 @@ test('one pending role card per assistant: a newer one retires the older; replay
     instruction: '以后周报用表格', purpose: `${BEFORE}\n用表格`, reason: '格式',
   }));
   expect(application.proposals.get(older).status).toBe('expired');
-  expect(() => application.proposals.confirm(older, 'c1')).toThrow('expired');
+  expect(() => application.proposals.confirm(older, 'c1')).toThrow('这张卡已失效，不能再确认');
+  expect(() => application.proposals.dismiss(older)).toThrow('这张卡已失效，不能再取消');
   expect(application.proposals.get(newer).status).toBe('pending');
 });
 

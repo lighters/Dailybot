@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { AppError, text, type ActionProposal } from '../../contracts/domain.js';
+import { AppError, settledCardMessage, text, type ActionProposal } from '../../contracts/domain.js';
 import type { ProductStore } from '../../storage/product-store.js';
 import {
   asRecord,
@@ -147,7 +147,7 @@ export class ExternalActionService {
       if (proposal.tool !== 'connector_write') throw new AppError('这不是外部写入提议', 409);
       if (proposal.status !== 'pending') {
         if (proposal.status === 'confirmed') return { done: proposal };
-        throw new AppError(`提议已处于 ${proposal.status} 状态，无法确认`, 409);
+        throw new AppError(settledCardMessage(proposal.status, '确认'), 409);
       }
       const write = writeArgs(proposal);
       const { args, edit } = this.applyEdit(this.writeTool(write.connectorId, write.tool), write.args, editedText);

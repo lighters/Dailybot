@@ -30,7 +30,7 @@ test('确认时计划已不存在：卡片变为失败并写明原因，再确�
   const proposal = card({ action: 'update', name: '周会', routineId: 'missing-routine', expectedRevision: 1 });
   const failed = app.proposals.confirm(proposal.proposalId, 'c1');
   expect(failed).toMatchObject({ status: 'failed', error: '计划不存在' });
-  expect(() => app.proposals.confirm(proposal.proposalId, 'c2')).toThrow('failed');
+  expect(() => app.proposals.confirm(proposal.proposalId, 'c2')).toThrow('这张卡已失败，不能再确认');
 });
 
 test('确认时截止日期已过：卡片变为失败', async () => {

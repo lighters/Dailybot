@@ -4,6 +4,7 @@ import {
   BOT_PURPOSE_MAX,
   HANDOFF_OBJECTIVE_MAX,
   PROFILE_REASON_MAX,
+  settledCardMessage,
   MESSAGE_MAX,
   text,
   type ActionProposal,
@@ -210,7 +211,7 @@ export class ProposalService {
     const proposal = this.get(proposalId);
     if (proposal.status !== 'pending') {
       if (proposal.status === 'confirmed') return proposal;
-      throw new AppError(`提议已处于 ${proposal.status} 状态，无法确认`, 409);
+      throw new AppError(settledCardMessage(proposal.status, '确认'), 409);
     }
     try {
       return this.apply(proposal);
@@ -521,7 +522,7 @@ export class ProposalService {
     const proposal = this.get(proposalId);
     if (proposal.status !== 'pending') {
       if (proposal.status === 'dismissed') return proposal;
-      throw new AppError(`提议已处于 ${proposal.status} 状态，无法取消`, 409);
+      throw new AppError(settledCardMessage(proposal.status, '取消'), 409);
     }
     const now = new Date().toISOString();
     const updated: ActionProposal = {

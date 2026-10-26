@@ -229,6 +229,14 @@ export interface ActionProposal {
   createdAt: string;
   updatedAt: string;
 }
+type SettledStatus = Exclude<ActionProposal['status'], 'pending'>;
+const SETTLED_WORDS: Record<SettledStatus, string> = {
+  confirmed: '已确认', dismissed: '已取消', expired: '已失效', failed: '已失败',
+};
+/** Why a card that is no longer waiting cannot be confirmed or dismissed, in the words the card shows. */
+export function settledCardMessage(status: SettledStatus, action: '确认' | '取消'): string {
+  return `这张卡${SETTLED_WORDS[status]}，不能再${action}`;
+}
 export interface CreateBotInput { name?: string; purpose?: string; templateId?: string }
 /** An assistant's role text, wherever it is written: the form, the API and a role change card (R4-06). */
 export const BOT_PURPOSE_MAX = 2000;
