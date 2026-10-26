@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import type { BotDefinition } from '../../src/contracts/domain';
 import type { Goal, GoalAction, GoalStatus } from '../../src/contracts/goals';
 import { Icon } from './icons';
@@ -38,6 +38,8 @@ export function GoalsPanel({ goals, bots, busy, onAct, onOpenChat }: GoalsPanelP
   const [openId, setOpenId] = useState<string>();
   const [arming, setArming] = useState<GoalAction>();
   const [error, setError] = useState('');
+  // The action buttons change or go away after an action; the page's title keeps the keyboard's place.
+  const title = useRef<HTMLElement>(null);
   const nameOf = (botId: string) => bots.find(bot => bot.botId === botId)?.name ?? '已删除的助手';
   const open = goals.find(goal => goal.goalId === openId);
   if (open) {
@@ -50,6 +52,7 @@ export function GoalsPanel({ goals, bots, busy, onAct, onOpenChat }: GoalsPanelP
       try {
         await onAct(open, action);
         setArming(undefined);
+        title.current?.focus();
       } catch (e) {
         setError((e as Error).message);
       }
@@ -60,7 +63,7 @@ export function GoalsPanel({ goals, bots, busy, onAct, onOpenChat }: GoalsPanelP
           <button className="panel-round" aria-label="返回目标" onClick={() => { setOpenId(undefined); setArming(undefined); }}>
             <Icon name="back"/>
           </button>
-          <strong className="panel-top-title">{open.title}</strong>
+          <strong className="panel-top-title" ref={title} tabIndex={-1}>{open.title}</strong>
         </div>
         <section className="panel-group goal-page">
           <div className="panel-card">
@@ -68,12 +71,16 @@ export function GoalsPanel({ goals, bots, busy, onAct, onOpenChat }: GoalsPanelP
               ['状态', STATUS_LABELS[open.status]], ['完成条件', open.doneWhen], ['每次交付', open.deliverable], ['下一步', open.nextStep],
             ] as const).map(([label, value]) => (
               <div className="panel-row" key={label}>
-                <span className="panel-row-main"><small>{label}</small><span>{value}</span></span>
+                <span className="panel-row-main">
+                  <small>{label}</small>
+                  {/* The state is what an action changes; a screen reader hears the new one. */}
+                  <span aria-live={label === '状态' ? 'polite' : undefined}>{value}</span>
+                </span>
               </div>
             ))}
             <div className="panel-row">
               <span className="panel-row-main"><small>负责</small><span>{nameOf(open.botId)}</span></span>
-              <button className="panel-row-action" onClick={() => onOpenChat(open.botId)}>到「{nameOf(open.botId)}」的聊天</button>
+              <button className="settings-button" onClick={() => onOpenChat(open.botId)}>到「{nameOf(open.botId)}」的聊天</button>
             </div>
           </div>
           <p className="details-caption">创建于 {shanghaiTime(open.createdAt)} · 第 {open.revision} 版。目标不会自己定时运行，需要定时就在聊天里让助手建计划。</p>

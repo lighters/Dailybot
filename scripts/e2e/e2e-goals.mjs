@@ -38,6 +38,7 @@ for (const [name, width, height] of [['1280', 1280, 720], ['1920', 1920, 1080], 
     await page.locator('.side-panel .goal-actions button:has-text("暂停")').click();
     await page.locator('.side-panel .goal-actions button:has-text("继续")').waitFor();
     results.afterPause = (await goal(seed.goalId)).status;
+    results.focusAfterPause = await page.evaluate(() => document.activeElement?.className ?? '');
     await page.locator('.side-panel .goal-actions button:has-text("继续")').click();
     await page.locator('.side-panel .goal-actions button:has-text("暂停")').waitFor();
     results.afterResume = (await goal(seed.goalId)).status;
@@ -45,7 +46,8 @@ for (const [name, width, height] of [['1280', 1280, 720], ['1920', 1920, 1080], 
     results.armed = await page.locator('.side-panel .goal-actions button:has-text("确认结束")').isVisible();
     results.stillActive = (await goal(seed.goalId)).status;
     await page.screenshot({ path: `${out}/goals-confirm-end-1280.png` });
-    if (results.afterPause !== 'paused' || results.afterResume !== 'active' || !results.armed || results.stillActive !== 'active') {
+    if (results.afterPause !== 'paused' || results.focusAfterPause !== 'panel-top-title' || results.afterResume !== 'active'
+      || !results.armed || results.stillActive !== 'active') {
       failures.push('actions');
     }
   }
