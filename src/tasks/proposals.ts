@@ -28,7 +28,9 @@ import { listTaskSteps } from './steps.js';
 import { LIBRARY_FULL_MESSAGE, LIBRARY_NOTE_CHARACTERS, LIBRARY_TITLE_CHARACTERS } from '../contracts/library-context.js';
 import type { LibraryRevisionRecord } from '../contracts/domain.js';
 import { GROUP_BUSY, GROUP_KIND, type GroupChat } from '../contracts/group-chat.js';
-import { MEMORY_FULL_MESSAGE, MEMORY_MAX_CHARACTERS, MEMORY_MAX_ENTRIES } from '../contracts/memory.js';
+import {
+  MEMORY_FULL_MESSAGE, MEMORY_MAX_CHARACTERS, MEMORY_MAX_ENTRIES, SHARED_MEMORY_FULL_MESSAGE,
+} from '../contracts/memory.js';
 
 const LIBRARY_CHANGED = '资料已被修改，草稿没有覆盖；请让助手按最新版本重写';
 const LIBRARY_DELETED = '资料已删除，草稿没有保存';
@@ -160,7 +162,7 @@ function proposedDelegations(args: Record<string, unknown>): { botId: string; ob
 
 const TASK_STOPPED = '任务已停止或请求已撤回，不能再提出操作';
 // A group frees up when its current message ends, so a hand-off card confirmed meanwhile waits too.
-const USER_CAN_FREE: ReadonlySet<string> = new Set([MEMORY_FULL_MESSAGE, LIBRARY_FULL_MESSAGE, GROUP_BUSY]);
+const USER_CAN_FREE: ReadonlySet<string> = new Set([MEMORY_FULL_MESSAGE, SHARED_MEMORY_FULL_MESSAGE, LIBRARY_FULL_MESSAGE, GROUP_BUSY]);
 
 /** Posts a confirmed hand-off back into the group it was proposed in, as a message that @-mentions the members. */
 type GroupSender = (
@@ -290,10 +292,13 @@ export class ProposalService {
     } else if (proposal.tool === 'remember') {
       if (!this.memory) throw new AppError('记忆服务不可用', 500);
       const content = typeof proposal.args.content === 'string' ? proposal.args.content : '';
-      const saved = this.memory.add(proposal.botId, {
-        content, requestId: `proposal-remember:${proposal.proposalId}`, sourceTaskId: proposal.taskId,
-      });
-      result = { summary: `已记住：${saved.content}` };
+      const requestId = `proposal-remember:${proposal.proposalId}`;
+      if (proposal.args.scope === 'shared') {
+        result = { summary: `所有助手都会记住：${this.memory.addShared({ content, requestId }).content}` };
+      } else {
+        const saved = this.memory.add(proposal.botId, { content, requestId, sourceTaskId: proposal.taskId });
+        result = { summary: `已记住：${saved.content}` };
+      }
     } else if (proposal.tool === 'create_skill') {
       if (!this.skills) throw new AppError('技能服务不可用', 500);
       const { name, whenToUse, body } = proposal.args;
@@ -379,7 +384,8 @@ export class ProposalService {
         // The first keeps the key cards made before G10 B1 used, so confirming one of those again is a replay.
         const key = index === 0 ? `proposal-delegate:${proposal.proposalId}` : `proposal-delegate:${proposal.proposalId}:${index}`;
         // The files the user gave with the request go with the work; the host's own notes stay with the host.
-        return { bot: targetBot, task: tasks.send(botId, objective, key, source ? { filesOf: source } : {}) };
+        const options = source ? { filesOf: source, fromCard: true as const } : { fromCard: true as const };
+        return { bot: targetBot, task: tasks.send(botId, objective, key, options) };
       });
       result = {
         summary: `已交给${sent.map(({ bot }) => `「${bot.name}」`).join('、')}`,

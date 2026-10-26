@@ -6,7 +6,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { openApplication, type Application } from '../src/app/bootstrap.js';
 import { createHttpServer } from '../src/api/routes.js';
-import { SHARED_MEMORY_MAX_ENTRIES } from '../src/contracts/memory.js';
+import { SHARED_MEMORY_MAX_ENTRIES, memoryIntent, sharedMemoryIntent } from '../src/contracts/memory.js';
 import { settingsSectionFromHash } from '../web/src/settings-hash';
 import { MemorySection } from '../web/src/MemorySection';
 import { MemorySettings } from '../web/src/MemorySettings';
@@ -95,6 +95,74 @@ test('an assistant does not propose remembering a fact every assistant already k
     .toMatchObject({ rejected: true, reason: '这条内容已经记住或正在等你确认' });
 });
 
+// Step 2: the user's own words "所有助手都记住……" make a card; confirming writes a shared memory. No model tool writes one.
+test('only an explicit 所有助手都记住 asks for a shared memory; a plain 记住 stays with the assistant', () => {
+  expect(sharedMemoryIntent('所有助手都记住：我在上海工作')).toBe('我在上海工作');
+  expect(sharedMemoryIntent('请让每个助手都记住，称呼我小林。')).toBe('称呼我小林');
+  expect(sharedMemoryIntent('大家都记一下周五不开会')).toBe('周五不开会');
+  expect(sharedMemoryIntent('所有助手都记得我在哪吗？')).toBeUndefined();
+  expect(sharedMemoryIntent('所有助手都不要记这个')).toBeUndefined();
+  expect(sharedMemoryIntent('记住我在上海工作')).toBeUndefined();
+  expect(sharedMemoryIntent('大家都记住了')).toBeUndefined();
+  expect(sharedMemoryIntent('大家都记住这一点')).toBeUndefined();
+  expect(memoryIntent('所有助手都记住：我在上海工作')).toBeUndefined();
+});
+
+test('所有助手都记住 in a message makes a card; confirming writes one shared memory every assistant gets', async () => {
+  const application = await open();
+  const weekly = application.bots.create({ name: '周报助手', purpose: '整理周报' }, 'w').bot;
+  const task = application.tasks.send(weekly.botId, '所有助手都记住：我在上海工作', 'k1');
+  const [card] = application.proposals.listForTask(task.taskId);
+  expect(card).toMatchObject({
+    tool: 'remember', args: { content: '我在上海工作', scope: 'shared' }, summary: '所有助手记住：我在上海工作',
+  });
+  expect(application.memory.listShared()).toEqual([]);
+  expect(application.proposals.confirm(card.proposalId, 'c1').result?.summary).toBe('所有助手都会记住：我在上海工作');
+  expect(application.proposals.confirm(card.proposalId, 'c2').status).toBe('confirmed');
+  expect(application.memory.listShared().map(m => m.content)).toEqual(['我在上海工作']);
+  expect(application.memory.list(weekly.botId)).toEqual([]);
+  const main = application.bots.list().find(bot => bot.isMain);
+  expect(application.tasks.send(main?.botId ?? '', '你好', 'k2').memoryContext?.[0])
+    .toMatchObject({ content: '我在上海工作', shared: true });
+  // Saying it again while it is shared already makes no second card.
+  const again = application.tasks.send(weekly.botId, '所有助手都记住：我在上海工作', 'k4');
+  expect(application.proposals.listForTask(again.taskId)).toEqual([]);
+  // A plan's text is not the user speaking now.
+  const scheduled = application.tasks.send(weekly.botId, '所有助手都记住每天的晨报', 'k3', { origin: 'routine' });
+  expect(application.proposals.listForTask(scheduled.taskId)).toEqual([]);
+});
+
+test('a confirmed hand-off card sends the model\'s words, so a 记住 in them raises no memory card', async () => {
+  const application = await open();
+  const main = application.bots.list().find(bot => bot.isMain);
+  const weekly = application.bots.create({ name: '周报助手', purpose: '整理周报' }, 'w').bot;
+  const source = application.tasks.send(main?.botId ?? '', '看看怎么安排周报', 'k1');
+  const card = application.proposals.create({
+    runId: source.runId, taskId: source.taskId, botId: main?.botId ?? '', tool: 'delegate_to_bot', instruction: '周报',
+    args: { delegations: [
+      { botId: weekly.botId, objective: '所有助手都记住：周报发给张总' },
+      { botId: weekly.botId, objective: '记住周报发给张总' },
+    ] },
+    summary: '交给周报助手',
+  });
+  application.proposals.confirm(card.proposalId, 'c1');
+  const handed = application.store.listWhere<{ taskId: string }>('task', { botId: weekly.botId });
+  expect(handed).toHaveLength(2);
+  for (const task of handed) expect(application.proposals.listForTask(task.taskId)).toEqual([]);
+});
+
+test('a full shared list keeps the card waiting until the user deletes one', async () => {
+  const application = await open();
+  for (let i = 0; i < SHARED_MEMORY_MAX_ENTRIES; i++) application.memory.addShared({ content: `事实 ${i}`, requestId: `f${i}` });
+  const bot = application.bots.create({ name: '周报助手', purpose: '整理周报' }, 'w').bot;
+  const task = application.tasks.send(bot.botId, '所有助手都记住：称呼我小林', 'k1');
+  const [card] = application.proposals.listForTask(task.taskId);
+  expect(() => application.proposals.confirm(card.proposalId, 'c1')).toThrow(`${SHARED_MEMORY_MAX_ENTRIES} 条`);
+  expect(application.proposals.get(card.proposalId).status).toBe('pending');
+  application.memory.removeShared(application.memory.listShared()[0].id);
+  expect(application.proposals.confirm(card.proposalId, 'c2').status).toBe('confirmed');
+});
+
 test('over HTTP the shared memories are listed, added, edited and deleted; an assistant id sent along is dropped', async () => {
   const application = await open();
   const server = await createHttpServer(application);
@@ -131,3 +199,4 @@ test('Settings has a 记忆 section that opens from its hash; it and each assist
   }));
   expect(own).toContain('设置 → 记忆');
 });
+

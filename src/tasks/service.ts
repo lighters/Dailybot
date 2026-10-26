@@ -38,7 +38,7 @@ import { frozenConnectorGrants } from '../connectors/framework/service.js';
 import type { SummaryService } from '../bots/summary.js';
 import type { DeliverableService } from './deliverables.js';
 import type { ProposalService } from './proposals.js';
-import { MEMORY_MAX_CHARACTERS, SHARED_MEMORY_KIND, frozenMemories, memoryIntent } from '../contracts/memory.js';
+import { MEMORY_MAX_CHARACTERS, SHARED_MEMORY_KIND, frozenMemories, memoryIntent, sharedMemoryIntent } from '../contracts/memory.js';
 import { QUESTION_KIND, type UserAnswers, type UserQuestion } from '../contracts/questions.js';
 import {
   GROUP_STATUS_PREFIX, NO_CLOSING_MARK, conversationOf, groupConversationId, type GroupMemberSnapshot, type GroupTranscriptEntry,
@@ -88,6 +88,8 @@ export interface SendOptions {
    * the card go with it (frozen as they were), the host's own notes do not.
    */
   filesOf?: TaskRecord;
+  /** The text is a confirmed hand-off card's objective, written by the model: a 记住 in it raises no memory card. */
+  fromCard?: true;
   /**
    * A message posted for another one (a confirmed hand-off card in a group): it reads that message's frozen material,
    * whose files were consumed when it was admitted, but not its quote.
@@ -386,13 +388,22 @@ export class TaskService {
     // An explicit 记住 becomes a proposal the user confirms; the model never writes memory on its own. The proposal
     // id derives from the task, so a replayed request finds the same proposal instead of a second one.
     // An answer or a resend repeats the original request, whose 记住 was already turned into a card the first time.
-    const remembered = origin === 'chat' && !answers && !resent ? memoryIntent(prompt) : undefined;
+    // "所有助手都记住……" asks for a memory every assistant uses; confirming writes it to Settings → 记忆.
+    const spoken = origin === 'chat' && !answers && !resent && !options.fromCard;
+    const asked = spoken ? sharedMemoryIntent(prompt) : undefined;
+    // Asking again for what every assistant keeps already, or is waiting on a card for, makes no second card.
+    const sharedAsk = asked && !this.store.list<SharedMemory>(SHARED_MEMORY_KIND).some(m => m.content === asked)
+      && !this.store.listWhere<ActionProposal>('action-proposal', { status: ['pending'] })
+        .some(card => card.tool === 'remember' && card.args.scope === 'shared' && card.args.content === asked)
+      ? asked : undefined;
+    const remembered = sharedAsk ?? (spoken && !asked ? memoryIntent(prompt) : undefined);
     if (remembered && this.proposalService) {
       const cut = remembered.length > MEMORY_MAX_CHARACTERS;
       const content = cut ? remembered.slice(0, MEMORY_MAX_CHARACTERS) : remembered;
       this.proposalService.create({
-        runId: admitted.taskId, taskId: admitted.taskId, botId, tool: 'remember', args: { content }, instruction: prompt,
-        summary: `记住：${content}${cut ? `（已截断至 ${MEMORY_MAX_CHARACTERS} 字）` : ''}`,
+        runId: admitted.taskId, taskId: admitted.taskId, botId, tool: 'remember', instruction: prompt,
+        args: sharedAsk ? { content, scope: 'shared' } : { content },
+        summary: `${sharedAsk ? '所有助手记住' : '记住'}：${content}${cut ? `（已截断至 ${MEMORY_MAX_CHARACTERS} 字）` : ''}`,
       });
     }
     // The replay cache holds the admission-time record; a recall since then has blanked the request and its quote.

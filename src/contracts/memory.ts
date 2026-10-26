@@ -14,14 +14,28 @@ export const SHARED_MEMORY_KIND = 'shared-memory';
 const ASK = /^(?:(?:请|帮我|麻烦你|你)\s*)*(?:记住|记一下|记下来|记下)[:：,，]?\s*(.+)$/su;
 const NEGATED = /^(?:(?:请|帮我|麻烦你|你)\s*)*(?:不要|别|不用|无需)\s*记/u;
 
+const SHARED_ASK =
+  /^(?:(?:请|帮我|麻烦你?)\s*)*让?\s*(?:所有助手|每个助手|全部助手|各位助手|大家)\s*都?\s*(?:记住|记一下|记下来|记下)[:：,，]?\s*(.+)$/su;
+const QUESTION = /[?？]$|(?:吗|么)[。！!]?$/u;
+// "大家都记住了" acknowledges; there is nothing in it to keep.
+const NOTHING_TO_KEEP = /^(?:了|啦|这个|这一点|这些|它|一下)$/u;
+
+/** What the user asked every assistant to remember ("所有助手都记住……"), when the message says so explicitly. */
+export function sharedMemoryIntent(prompt: string): string | undefined {
+  const value = prompt.trim();
+  if (!value || QUESTION.test(value)) return undefined;
+  const content = SHARED_ASK.exec(value)?.[1].replace(/[。！!]+$/u, '').trim();
+  return content && !NOTHING_TO_KEEP.test(content) ? content : undefined;
+}
+
 /** What the user asked to be remembered, when the message is an explicit request and not a question or a refusal. */
 export function memoryIntent(prompt: string): string | undefined {
   const value = prompt.trim();
-  if (!value || /[?？]$|(?:吗|么)[。！!]?$/u.test(value) || NEGATED.test(value)) return undefined;
+  if (!value || QUESTION.test(value) || NEGATED.test(value)) return undefined;
   const match = ASK.exec(value);
   if (!match) return undefined;
   const content = match[1].replace(/[。！!]+$/u, '').trim();
-  return content || undefined;
+  return content && !NOTHING_TO_KEEP.test(content) ? content : undefined;
 }
 
 type FrozenMemory = NonNullable<TaskRecord['memoryContext']>[number];
@@ -36,3 +50,4 @@ export function frozenMemory(memory: BotMemory | SharedMemory): FrozenMemory {
 export function frozenMemories(shared: readonly SharedMemory[], own: readonly BotMemory[]): FrozenMemory[] {
   return [...shared.map(memory => ({ ...frozenMemory(memory), shared: true as const })), ...own.map(frozenMemory)];
 }
+
