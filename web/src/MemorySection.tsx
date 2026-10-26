@@ -11,6 +11,11 @@ type MemorySectionProps = {
   onDelete: (memory: BotMemory) => Promise<boolean>;
 };
 
+// Text, not a link: Settings → 记忆 has one entry, the settings dialog.
+const CAPTION =
+  `只保存你确认过的内容；新任务会带上提交时的记忆。最多 ${MEMORY_MAX_ENTRIES} 条，每条 ${MEMORY_MAX_CHARACTERS} 字内。` +
+  '所有助手共用的记忆在设置 → 记忆里。';
+
 function when(iso: string): string {
   return new Date(iso).toLocaleString('zh-CN', {
     timeZone: 'Asia/Shanghai',
@@ -23,7 +28,7 @@ function when(iso: string): string {
 
 const WHEN_PLACEHOLDER = '例如：写周报时；留空表示总是使用';
 
-function WhenField({ value, disabled, onChange }: { value: string; disabled: boolean; onChange: (value: string) => void }) {
+export function WhenField({ value, disabled, onChange }: { value: string; disabled: boolean; onChange: (value: string) => void }) {
   return (
     <label>
       什么时候用（可选）
@@ -53,9 +58,7 @@ export function MemorySection({ memories, disabled, onAdd, onEdit, onDelete }: M
           ＋
         </button>
       </div>
-      <p className="details-caption">
-        只保存你确认过的内容；新任务会带上提交时的记忆。最多 {MEMORY_MAX_ENTRIES} 条，每条 {MEMORY_MAX_CHARACTERS} 字内。
-      </p>
+      <p className="details-caption">{CAPTION}</p>
       {draft !== undefined && (
         <form
           className="details-form memory-form"

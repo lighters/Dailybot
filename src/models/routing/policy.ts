@@ -130,6 +130,7 @@ export function estimateInputTokens(task: TaskRecord): number {
   if (task.summarySnapshot) parts.push(task.summarySnapshot.content);
   for (const note of task.librarySnapshot ?? []) parts.push(note.title);
   for (const note of task.libraryContext ?? []) parts.push(note.title, note.content);
+  for (const memory of task.memoryContext ?? []) parts.push(memory.content, memory.when ?? '');
   return Math.ceil(tokensOf(parts.join('')));
 }
 

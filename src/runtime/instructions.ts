@@ -301,7 +301,7 @@ export function buildConversationInstructions(options: {
       capabilityLimits(hasComputer, computerMode),
       MEMORY_TRUTH_INSTRUCTION,
       RESULT_HONESTY_INSTRUCTION,
-      // A handed-off assistant works with its own memories, conditions included, like in its own chat.
+      // A handed-off assistant works with the shared memories and its own, conditions included, like in its own chat.
       ...memoryLines(task),
       ...skillLines(task, toolNames),
     ];

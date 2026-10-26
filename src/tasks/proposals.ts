@@ -567,7 +567,8 @@ export class ProposalService {
     const pending = this.store
       .listWhere<ActionProposal>('action-proposal', { botId: task.botId, status: ['pending'] })
       .filter(p => p.tool === 'remember');
-    const known = [...saved.map(m => m.content), ...pending.map(p => p.args.content)];
+    // A fact every assistant already keeps is not proposed again for one of them.
+    const known = [...this.memory.listShared().map(m => m.content), ...saved.map(m => m.content), ...pending.map(p => p.args.content)];
     if (known.some(value => typeof value === 'string' && value.trim() === content)) {
       return { rejected: true, reason: '这条内容已经记住或正在等你确认' };
     }

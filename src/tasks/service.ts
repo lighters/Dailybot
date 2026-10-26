@@ -18,6 +18,7 @@ import {
   type BotSummary,
   type BotAttachment,
   type BotMemory,
+  type SharedMemory,
   type ChatMessage,
   type ActionProposal,
   type MessageQuote,
@@ -37,7 +38,7 @@ import { frozenConnectorGrants } from '../connectors/framework/service.js';
 import type { SummaryService } from '../bots/summary.js';
 import type { DeliverableService } from './deliverables.js';
 import type { ProposalService } from './proposals.js';
-import { MEMORY_MAX_CHARACTERS, frozenMemory, memoryIntent } from '../contracts/memory.js';
+import { MEMORY_MAX_CHARACTERS, SHARED_MEMORY_KIND, frozenMemories, memoryIntent } from '../contracts/memory.js';
 import { QUESTION_KIND, type UserAnswers, type UserQuestion } from '../contracts/questions.js';
 import {
   GROUP_STATUS_PREFIX, NO_CLOSING_MARK, conversationOf, groupConversationId, type GroupMemberSnapshot, type GroupTranscriptEntry,
@@ -329,7 +330,7 @@ export class TaskService {
       // Frozen like the material: a memory edited later must not change what an admitted task saw.
       const memoryContext = origin === 'summary'
         ? undefined
-        : this.store.listWhere<BotMemory>('bot-memory', { botId }).map(frozenMemory);
+        : frozenMemories(this.store.list<SharedMemory>(SHARED_MEMORY_KIND), this.store.listWhere<BotMemory>('bot-memory', { botId }));
       const task: TaskRecord = {
         taskId,
         runId: taskId,

@@ -93,6 +93,9 @@ test('estimateInputTokens counts CJK at two chars per token and others at four',
     librarySnapshot: [{ noteId: 'n', revision: 1, title: 'abcd', length: 9 }],
   });
   expect(estimateInputTokens(withSummary)).toBe(3);
+  // Memories go into the input too; with shared ones every task can carry up to a hundred.
+  const withMemory = task({ prompt: 'abcd', memoryContext: [{ id: 'm', content: '称呼我小林', revision: 1, when: '写信时', shared: true }] });
+  expect(estimateInputTokens(withMemory)).toBe(5);
 });
 
 test('rankCandidates prefers healthy, subscription, then price', () => {

@@ -610,6 +610,33 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
   });
   server.delete<{ Params: { id: string; memoryId: string } }>('/api/bots/:id/memories/:memoryId', async request =>
     app.memory.remove(request.params.id, request.params.memoryId));
+  // Memories every assistant uses (R4-01); only the user writes them, here, and each task freezes them like its own.
+  server.get('/api/memories', async () => ({ memories: app.memory.listShared() }));
+  server.post<{ Body: { content: string; when?: string; requestId: string } }>('/api/memories', { schema: { body: {
+    type: 'object', additionalProperties: false, required: ['content', 'requestId'],
+    properties: {
+      content: { type: 'string', minLength: 1, maxLength: MEMORY_MAX_CHARACTERS },
+      when: { type: 'string', maxLength: MEMORY_WHEN_MAX },
+      requestId,
+    },
+  } } }, async (request, reply) => reply.code(201).send(app.memory.addShared(request.body)));
+  server.patch<{ Params: { memoryId: string }; Body: { expectedRevision: number; content: string; when?: string } }>(
+    '/api/memories/:memoryId',
+    { schema: { body: {
+      type: 'object', additionalProperties: false, required: ['expectedRevision', 'content'],
+      properties: {
+        expectedRevision: { type: 'integer', minimum: 1 },
+        content: { type: 'string', minLength: 1, maxLength: MEMORY_MAX_CHARACTERS },
+        when: { type: 'string', maxLength: MEMORY_WHEN_MAX },
+      },
+    } } },
+    async request => {
+      const { expectedRevision, content, when } = request.body;
+      return app.memory.updateShared(request.params.memoryId, expectedRevision, content, when);
+    },
+  );
+  server.delete<{ Params: { memoryId: string } }>('/api/memories/:memoryId', async request =>
+    app.memory.removeShared(request.params.memoryId));
   const skillFields = {
     name: { type: 'string', minLength: 1, maxLength: SKILL_NAME_MAX },
     whenToUse: { type: 'string', minLength: 1, maxLength: SKILL_WHEN_MAX },

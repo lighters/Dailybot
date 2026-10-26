@@ -8,6 +8,7 @@ import { NotificationSettings } from './NotificationSettings';
 import { ConnectorSettings } from './ConnectorSettings';
 import { SkillsSettings } from './SkillsSettings';
 import { PermissionsSettings } from './PermissionsSettings';
+import { MemorySettings } from './MemorySettings';
 
 import type { SettingsSectionId } from './settings-hash';
 import { useModal } from './modal';
@@ -16,6 +17,7 @@ type SettingsSection = { id: SettingsSectionId; label: string; icon: IconName; C
 
 export const SETTINGS_SECTIONS: SettingsSection[] = [
   { id: 'general', label: '通用', icon: 'sliders', Component: GeneralSettings },
+  { id: 'memory', label: '记忆', icon: 'user', Component: MemorySettings },
   { id: 'skills', label: '技能', icon: 'list', Component: SkillsSettings },
   { id: 'computer', label: '电脑', icon: 'computer', Component: ComputerSettings },
   { id: 'connections', label: '连接', icon: 'link', Component: ConnectorSettings },

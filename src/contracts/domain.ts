@@ -141,7 +141,8 @@ export interface TaskRecord {
   /** 重新发送: the message (task id) this one repeats; recalling the request behind it takes this along. */
   resendOf?: string;
   /** The Bot's confirmed memories as they were when the task was admitted. */
-  memoryContext?: { id: string; content: string; revision: number; when?: string }[];
+  /** Shared memories (every assistant's) come first and say so; the rest are this assistant's own. */
+  memoryContext?: { id: string; content: string; revision: number; when?: string; shared?: true }[];
   /** Answers to the bot's question card; data for the model, never the request the guard binds to. */
   userAnswers?: UserAnswers;
   /** The question card this task asked; once set, the task takes no further action (see WAITING_FOR_ANSWER). */
@@ -199,6 +200,8 @@ export interface BotMemory {
   /** When the memory applies ("写周报时"); absent means always. */
   when?: string;
 }
+/** A memory every assistant uses (R4-01): written only by the user, in Settings → 记忆. */
+export type SharedMemory = Omit<BotMemory, 'botId' | 'sourceTaskId'>;
 export interface LibraryRevisionRecord {
   noteId: string;
   botId: string;

@@ -1,7 +1,8 @@
 import { WEB_READING_DEFAULT } from '../bots/capabilities.js';
 import { randomUUID } from 'node:crypto';
 import {
-  AppError, HANDOFF_MATERIAL_MAX, HANDOFF_OBJECTIVE_MAX, TRUNCATED_RESULT_NOTE, taskDelegations, text, type TaskRecord, type BotMemory,
+  AppError, HANDOFF_MATERIAL_MAX, HANDOFF_OBJECTIVE_MAX, TRUNCATED_RESULT_NOTE, taskDelegations, text, type TaskRecord,
+  type BotMemory, type SharedMemory,
 } from '../contracts/domain.js';
 import { ProductStore } from '../storage/product-store.js';
 import { BotService } from '../bots/service.js';
@@ -9,7 +10,7 @@ import { namedDelegation, type DelegationSelection } from '../bots/delegation-in
 import { TaskService } from './service.js';
 import type { ModelRoute } from '../models/routing/policy.js';
 import { SUMMARY_RESERVED_REQUESTS, familyCalls } from '../runtime/budget.js';
-import { frozenMemory } from '../contracts/memory.js';
+import { SHARED_MEMORY_KIND, frozenMemories } from '../contracts/memory.js';
 import { handoffSkills } from '../skills/service.js';
 import type { BotCapabilityService } from '../bots/capabilities.js';
 import { GROUP_KIND, type GroupChat } from '../contracts/group-chat.js';
@@ -142,8 +143,10 @@ export class HandoffService {
         history: [], routineContext: [], delegationContext: [],
         libraryContext: structuredClone(parent.libraryContext ?? []),
         librarySnapshot: structuredClone(parent.librarySnapshot ?? []),
-        // The specialist works with its own confirmed memories, never with the main assistant's.
-        memoryContext: this.store.listWhere<BotMemory>('bot-memory', { botId }).map(frozenMemory),
+        // The specialist works with the shared memories and its own, never with the main assistant's.
+        memoryContext: frozenMemories(
+          this.store.list<SharedMemory>(SHARED_MEMORY_KIND), this.store.listWhere<BotMemory>('bot-memory', { botId }),
+        ),
         capabilities,
         ...(skills.length ? { skillSnapshot: skills } : {}),
         ...(earlier.length ? { priorDelegations: earlier.map(priorResult) } : {}),
