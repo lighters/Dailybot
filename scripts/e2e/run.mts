@@ -1,5 +1,5 @@
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -107,10 +107,32 @@ async function run(script: string): Promise<{ code: number; dir: string }> {
   }
 }
 
+// The scripts check the built app, so a build of another commit, or older than the sources, checks the wrong code
+// (2026-10-27: a build left from another branch made a passing change look broken).
+function staleBuild(): string | undefined {
+  let info: { commit?: string; builtAt?: string };
+  try {
+    info = JSON.parse(readFileSync('dist/build-info.json', 'utf8'));
+  } catch {
+    return '没有找到构建，先运行 pnpm build';
+  }
+  const head = spawnSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).stdout.trim();
+  if (info.commit !== head) return `构建来自 ${info.commit?.slice(0, 7)}，当前是 ${head.slice(0, 7)}，先运行 pnpm build`;
+  const builtAt = Date.parse(info.builtAt ?? '');
+  const newer = ['src', 'web/src'].flatMap(dir => readdirSync(dir, { recursive: true, encoding: 'utf8' }).map(file => join(dir, file)))
+    .find(file => statSync(file).mtimeMs > builtAt);
+  return newer ? `${newer} 比构建新，先运行 pnpm build` : undefined;
+}
+
 const keep = process.argv.includes('--keep');
 const scripts = process.argv.slice(2).filter(arg => arg !== '--keep');
 if (!scripts.length) {
   console.error(`用法：pnpm e2e <脚本>...；已知脚本：${Object.keys(RECIPES).join('、')}`);
+  process.exit(2);
+}
+const stale = staleBuild();
+if (stale) {
+  console.error(stale);
   process.exit(2);
 }
 let failed = false;
