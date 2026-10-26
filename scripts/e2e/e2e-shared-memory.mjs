@@ -50,6 +50,25 @@ for (const [name, width, height] of [['1280', 1280, 720], ['1920', 1920, 1080], 
   results[name] = { overflow, smallest, nav, errors };
   if (overflow > 0 || smallest < 11 || nav[1]?.trim() !== '记忆' || errors.length) failures.push(name);
 }
+// Importing from another AI: paste its answer, review the lines, add the checked ones; a password line is never offered.
+{
+  const { page, errors } = await open(1280, 720);
+  await page.locator('.settings-memory button:has-text("从其他 AI 导入")').click();
+  await page.locator('.settings-memory textarea').fill([
+    '以下是我记得的：', '- 在上海工作（合成验收）', '- 写作偏好：先结论后细节（合成验收）', '- 密码：hunter2', '- 称呼我小林（合成验收）',
+  ].join('\n'));
+  await page.screenshot({ path: `${out}/shared-memory-import-paste-1280.png` });
+  await page.locator('.settings-memory button:has-text("整理")').click();
+  await page.locator('.settings-memory input[type=checkbox]').first().waitFor();
+  results.importLines = await page.locator('.settings-memory label.check-row').allInnerTexts();
+  results.importFocus = await page.evaluate(() => document.activeElement?.textContent ?? '');
+  results.importNote = await page.locator('.settings-memory .connector-form .settings-note').first().innerText();
+  await page.screenshot({ path: `${out}/shared-memory-import-review-1280.png` });
+  await page.locator('.settings-memory button:has-text("添加选中的 2 条")').click();
+  await page.locator('.settings-memory button:has-text("从其他 AI 导入")').waitFor();
+  results.afterImport = (await get('/api/memories')).memories.map(m => m.content);
+  results.errorsImport = errors;
+}
 // Saying it in a chat: "所有助手都记住……" makes a memory card; confirming adds a second shared memory.
 {
   const { page, errors } = await open(1280, 720);
@@ -79,7 +98,11 @@ await browser.close();
 if (results.title !== '记忆' || !results.emptyText.includes('所有助手都会用到') || results.saved?.[0] !== '称呼我小林（合成验收）'
   || !results.memoryContext?.some(m => m.shared === true && m.content === '称呼我小林（合成验收）')
   || !results.confirmShown || results.afterOneClick !== 1 || results.errors1280.length) failures.push('flow');
-if (!results.cardResult?.includes('所有助手都会记住') || results.afterCard?.length !== 2 || results.errorsCard.length) failures.push('card');
+if (!results.cardResult?.includes('所有助手都会记住') || results.afterCard?.length !== 4 || results.errorsCard.length) failures.push('card');
+if (results.importLines?.length !== 2 || !results.importNote?.includes('1 条像密码') || !results.importNote?.includes('1 条重复')
+  || !results.importFocus.startsWith('勾选要记住的') || results.afterImport?.length !== 3
+  || results.afterImport.some(line => line.includes('hunter2'))
+  || results.errorsImport.length) failures.push('import');
 writeFileSync(`${out}/shared-memory-e2e.json`, `${JSON.stringify({ results, failures }, null, 2)}\n`);
 console.log(JSON.stringify({ failures, saved: results.saved, memoryContext: results.memoryContext }));
 if (failures.length) process.exit(1);
