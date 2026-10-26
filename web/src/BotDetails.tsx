@@ -21,7 +21,7 @@ import { Icon } from './icons';
 import { avatarColor } from './avatar-color';
 import { LibraryPanel, fileKind, type LibraryEntry } from './LibraryPanel';
 import { MemorySection } from './MemorySection';
-import { ComputerPanel } from './ComputerStatus';
+import { ComputerPanel, WHEN_MAC_IS_AWAY } from './ComputerStatus';
 import { TaskOutcome, routineRunLabel, taskDisplayPrompt } from './task-outcome';
 import { TaskPanel } from './TaskPanel';
 import { deliveryFailed, deliveryLabel, type Delivery } from './notification-view';
@@ -152,7 +152,7 @@ const upcomingTime = (iso: string) => new Date(iso).toLocaleString('zh-CN', {
   timeZone: 'Asia/Shanghai', month: 'numeric', day: 'numeric', weekday: 'short', hour: '2-digit', minute: '2-digit',
 });
 // Plans run on this computer's host, not in a cloud: say so where plans are listed and made (R5-07).
-const ROUTINES_RUN_HERE = '计划由这台电脑上的 Dailybot 执行，结果发回这个聊天。电脑睡眠、关机或 Dailybot 没在运行时不会执行，恢复后错过的只补跑一次。';
+const ROUTINES_RUN_HERE = `计划由这台电脑上的 Dailybot 执行，结果发回这个聊天。${WHEN_MAC_IS_AWAY}`;
 const MAIN_ROLE = '接收你的目标，可以把明确的子任务交给专业助手，并汇总结果。';
 // Matches the handoff contract: a child task gets the goal and a Library snapshot, never the main chat.
 const SPECIALIST_ROLE = '专注于自己的职责。主助手交办时，它只看到那次的目标和资料，不读你和主助手的聊天。';

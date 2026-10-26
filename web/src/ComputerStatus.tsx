@@ -5,6 +5,8 @@ import { useComputer, type ComputerData } from './ComputerSettings';
 
 const MODE_STATE = { always: '可执行 · 始终允许', ask: '可执行 · 每次询问' } as const;
 const OFF_NOTE = '本机执行已关闭，可在设置 → 电脑中打开';
+/** Plans run on this Mac's host (R5-07); said wherever plans or this computer are shown. */
+export const WHEN_MAC_IS_AWAY = '电脑睡眠、关机或 Dailybot 没在运行时不会执行，恢复后错过的只补跑一次。';
 const PREVIEW_LENGTH = 80;
 
 type ComputerStatusViewProps = {
@@ -42,6 +44,9 @@ export function ComputerStatusView({ data, onStop }: ComputerStatusViewProps) {
           </span>
         </div>
       ))}
+      <div className="panel-row">
+        <small>计划也在这台电脑上执行。{WHEN_MAC_IS_AWAY}</small>
+      </div>
       <a className="panel-row panel-link" href="#settings/computer">
         <span className="panel-row-title">执行设置</span>
         <span aria-hidden="true">›</span>
