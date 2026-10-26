@@ -473,7 +473,11 @@ export function App() {
     const box = messagesBox.current;
     if (!box) return;
     following.current = isNearBottom(box);
-    if (following.current) setShowJump(false);
+    if (!following.current) return;
+    setShowJump(false);
+    // Earlier messages were for reading back; at the latest ones, refreshes go back to asking for the first page.
+    // Not while earlier messages load or an older reply is being opened: the widened page is still on its way.
+    if (!keepPlace.current && !pendingOpen) chatLimit.current = CHAT_PAGE;
   }
   async function recallMessage() {
     if (!recalling || !current) return;

@@ -51,6 +51,23 @@ for (const [name, width, height] of [['1280', 1280, 720], ['375', 375, 812]]) {
   }), firstShown);
   await page.screenshot({ path: `${out}/show-earlier-1280.png` });
   if (!results.noticeBefore.includes('已显示最近 200 条') || !results.oldestLoaded || !results.keptPlace) failures.push('show-earlier');
+  // Back at the latest messages, the chat asks for its first page again instead of all it had widened to.
+  const chatAsks = [];
+  page.on('request', request => {
+    if (new URL(request.url()).pathname.endsWith('/chat')) chatAsks.push(request.url());
+  });
+  await page.evaluate(() => {
+    const box = document.querySelector('.messages');
+    box.scrollTo({ top: box.scrollHeight, behavior: 'instant' });
+  });
+  await page.waitForTimeout(300);
+  await page.fill('#chat-composer', '回到最新消息后的一条');
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => document.querySelector('.messages')?.innerText.includes('回到最新消息后的一条'));
+  await page.waitForTimeout(1500);
+  results.chatAsksAfterBottom = chatAsks.map(url => new URL(url).search);
+  results.noticeAfterBottom = await page.locator('.history-notice').allInnerTexts();
+  if (!chatAsks.length || chatAsks.some(url => url.includes('limit='))) failures.push('back-to-latest');
   await page.context().close();
 }
 await browser.close();
