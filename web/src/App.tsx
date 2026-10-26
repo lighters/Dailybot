@@ -1,7 +1,7 @@
 import { newRequestId } from './request-id';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  MESSAGE_MAX, PLAN_NAME_MAX,
+  CHAT_PAGE, CHAT_PAGE_MAX, MESSAGE_MAX, PLAN_NAME_MAX,
   type BotActivity, type BotAttachment, type BotCapabilities, type BotDefinition, type ChatMessage, type LiveOutcome,
   type TaskRecord,
 } from '../../src/contracts/domain';
@@ -78,6 +78,8 @@ const MOBILE_MAX_WIDTH = 800;
 const GROUP_PREFIX = 'group:';
 const groupIdOf = (selected: string) => selected.startsWith(GROUP_PREFIX) ? selected.slice(GROUP_PREFIX.length) : undefined;
 
+const NOT_IN_CHAT = '在聊天里没有找到这条回复：它可能已撤回，或早于最近 1000 条消息。成果里的“预览与版本”可以看全文。';
+
 export function App() {
   const [bots, setBots] = useState<BotDefinition[]>([]);
   const [selected, setSelected] = useState(localStorage.getItem('dailybot.selected') ?? '');
@@ -117,6 +119,9 @@ export function App() {
   resultControls.current = { panel, query: resultsQuery, filters: resultsFilter };
   const [reviewResult, setReviewResult] = useState<Deliverable>();
   const [pendingOpen, setPendingOpen] = useState<{ botId: string; taskId: string }>();
+  // The chat shows its latest CHAT_PAGE messages; opening an older reply widens it for this assistant until switching.
+  const chatLimit = useRef(CHAT_PAGE);
+  const chatPath = (id: string) => `/api/bots/${id}/chat${chatLimit.current > CHAT_PAGE ? `?limit=${chatLimit.current}` : ''}`;
   // A result said in a group opens there, at its message.
   const [groupFocus, setGroupFocus] = useState<{ taskId: string; part: 'assistant' | 'user' }>();
   const [contextLoading, setContextLoading] = useState(false);
@@ -244,7 +249,7 @@ export function App() {
       }
       if (id) {
         if (withContext) void loadBotContext(id).catch(e => setError((e as Error).message));
-        const value = await api<Chat>(`/api/bots/${id}/chat`);
+        const value = await api<Chat>(chatPath(id));
         const navigation = localStorage.getItem('dailybot.navigation');
         if (navigation) {
           try {
@@ -394,7 +399,7 @@ export function App() {
         setContextLoading(false);
         setError((e as Error).message);
       });
-      void api<Chat>(`/api/bots/${id}/chat`)
+      void api<Chat>(chatPath(id))
         .then(value => { if (selectedRef.current === id) setChat(value); })
         // A remembered Bot may have been removed; refresh() then switches away, so its error is stale.
         .catch(e => { if (selectedRef.current === id) setError((e as Error).message); });
@@ -418,6 +423,7 @@ export function App() {
     lastHeight.current = box.scrollHeight;
   }, [chat?.messages.length, runningCount, deltas, taskSteps, scrollToLatest]);
   useEffect(() => {
+    chatLimit.current = CHAT_PAGE;
     following.current = true; setStartersOpen(false); setLibrary([]); setWebEnabled(true); setRoutineDraft(undefined);
     setSelectedNoteIds(undefined); setChooserOpen(false); setAttachments([]);
     setRevision(previous => previous?.botId === selected ? previous : undefined);
@@ -683,7 +689,18 @@ export function App() {
   useEffect(() => {
     if (!pendingOpen || chat?.bot.botId !== pendingOpen.botId) return;
     const message = document.getElementById(`task-message-${pendingOpen.taskId}-assistant`);
-    if (!message) return;
+    if (!message) {
+      if (chat?.hasMore && chatLimit.current < CHAT_PAGE_MAX) {
+        // Older than the loaded page: load more of this chat and look again once it arrives.
+        chatLimit.current = CHAT_PAGE_MAX;
+        const id = pendingOpen.botId;
+        void api<Chat>(chatPath(id)).then(value => { if (selectedRef.current === id) setChat(value); });
+        return;
+      }
+      setError(NOT_IN_CHAT);
+      setPendingOpen(undefined);
+      return;
+    }
     // A long result is read from its title; centring it opened the panel mid-text. The reader has left the bottom, and
     // the jump is instant so the first frames of a smooth scroll cannot read as following the latest messages again.
     following.current = false;

@@ -534,7 +534,7 @@ export function ChatMessages(props: ChatMessagesProps) {
 
   return (
     <>
-      {chat.hasMore && <div className="history-notice">仅显示最近 200 条消息</div>}
+      {chat.hasMore && <div className="history-notice">仅显示最近 {chat.messages.length} 条消息</div>}
       {chat.messages.filter(m => m.role === 'user').length === 0 && (
         <Welcome
           bot={bot}

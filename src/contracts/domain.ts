@@ -252,6 +252,9 @@ export const PROFILE_REASON_MAX = 200;
 /** A plan's name and what it asks for each run, wherever a plan is written: the form, the plan tool and the API. */
 export const PLAN_NAME_MAX = 60;
 export const PLAN_PROMPT_MAX = 8000;
+/** How many of a chat's latest messages GET /api/bots/:id/chat returns by default, and at most. */
+export const CHAT_PAGE = 200;
+export const CHAT_PAGE_MAX = 1000;
 /** The longest message the user sends to an assistant or a group. */
 export const MESSAGE_MAX = 8000;
 /** The longest part of a request one assistant is handed; a confirmed hand-off card sends it as one message. */
