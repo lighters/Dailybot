@@ -122,27 +122,33 @@ export function GoalsPanel({ goals, bots, busy, onAct, onOpenChat, loadPlans, on
           <h3>「{nameOf(open.botId)}」的计划</h3>
           {plans && plans.length > 0 && (
             <div className="panel-card">
-              {plans.map(plan => (
-                <div className="panel-row goal-plan" key={plan.id}>
-                  <span className="panel-row-main">
-                    <span className="panel-row-title">{plan.name}</span>
-                    {planState(open, plan) && <small>{planState(open, plan)}</small>}
-                  </span>
-                  {/* Not disabled while a change saves: the switch keeps the keyboard; a second press waits instead. */}
-                  <button
-                    className="switch"
-                    role="switch"
-                    aria-checked={(open.routineIds ?? []).includes(plan.id)}
-                    aria-label={`「${plan.name}」属于这个目标`}
-                    disabled={settled}
-                    onClick={() => {
-                      if (busy) return;
-                      const linked = !(open.routineIds ?? []).includes(plan.id);
-                      void onLink(open, plan.id, linked).catch((err: Error) => setError(err.message));
-                    }}
-                  />
-                </div>
-              ))}
+              {plans.map(plan => {
+                // A plan follows one open goal at a time; another goal's plan is named, not offered.
+                const owner = goals.find(other => other.goalId !== open.goalId && other.botId === open.botId
+                  && (other.status === 'active' || other.status === 'paused') && other.routineIds?.includes(plan.id));
+                const note = owner ? `属于目标「${owner.title}」` : planState(open, plan);
+                return (
+                  <div className="panel-row goal-plan" key={plan.id}>
+                    <span className="panel-row-main">
+                      <span className="panel-row-title">{plan.name}</span>
+                      {note && <small>{note}</small>}
+                    </span>
+                    {/* Not disabled while a change saves, so the switch keeps the keyboard; a press until then is ignored. */}
+                    <button
+                      className="switch"
+                      role="switch"
+                      aria-checked={(open.routineIds ?? []).includes(plan.id)}
+                      aria-label={`「${plan.name}」属于这个目标`}
+                      disabled={settled || Boolean(owner)}
+                      onClick={() => {
+                        if (busy) return;
+                        const linked = !(open.routineIds ?? []).includes(plan.id);
+                        void onLink(open, plan.id, linked).catch((err: Error) => setError(err.message));
+                      }}
+                    />
+                  </div>
+                );
+              })}
             </div>
           )}
           <p className="details-caption">{plansCaption(open, nameOf(open.botId), plans)}</p>

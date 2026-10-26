@@ -13,6 +13,7 @@ const NEXT: Record<GoalAction, { from: readonly GoalStatus[]; to: GoalStatus }> 
   complete: { from: ['active', 'paused'], to: 'done' },
   end: { from: ['active', 'paused'], to: 'ended' },
 };
+const OPEN: readonly GoalStatus[] = ['active', 'paused'];
 const SETTLED: Record<GoalStatus, string> = { active: '进行中', paused: '已暂停', done: '目标已完成', ended: '目标已结束' };
 
 export type GoalInput = { botId: string; title: string; doneWhen: string; deliverable: string; nextStep: string; sourceTaskId: string };
@@ -60,6 +61,10 @@ export class GoalService {
       if (goal.status === 'done' || goal.status === 'ended') throw new AppError(SETTLED[goal.status], 409);
       const plan = this.store.get<BotRoutine>('bot-routine', routineId);
       if (linked && (!plan || plan.botId !== goal.botId || plan.deleted)) throw new AppError('计划不存在', 404);
+      // One open goal per plan: two goals pausing and resuming the same plan would undo each other.
+      const owner = linked && this.store.listWhere<Goal>(GOAL_KIND, { botId: goal.botId })
+        .find(other => other.goalId !== goalId && OPEN.includes(other.status) && other.routineIds?.includes(routineId));
+      if (owner) throw new AppError(`这个计划已属于目标「${owner.title}」`, 409);
       const others = (goal.routineIds ?? []).filter(id => id !== routineId);
       let pausedRoutineIds = (goal.pausedRoutineIds ?? []).filter(id => id !== routineId);
       if (linked && plan && goal.status === 'paused' && !plan.paused) {

@@ -269,3 +269,24 @@ test('a plan the user resumes and pauses again while the goal is paused is the u
   const paused = (id: string) => application.workspace.details(bot.botId).routines.find(r => r.id === id)?.paused;
   expect([paused(mine), paused(edited)]).toEqual([true, false]);
 });
+
+test('a plan belongs to one open goal at a time', async () => {
+  const application = await open();
+  const bot = research(application);
+  const first = application.tasks.send(bot.botId, ASK, 'k1');
+  application.proposals.confirm(proposed(application.proposals.proposeGoal(first.taskId, { instruction: ASK, ...GOAL })), 'c1');
+  const second = application.tasks.send(bot.botId, ASK, 'k2');
+  application.proposals.confirm(proposed(application.proposals.proposeGoal(second.taskId, {
+    instruction: ASK, ...GOAL, title: '另一个目标',
+  })), 'c2');
+  const [one, two] = application.goals.list();
+  const weekly = { kind: 'calendar' as const, timeZone: 'Asia/Shanghai' as const, weekdays: [1], times: ['09:00'] };
+  const plan = application.workspace.applyRoutineAction(bot.botId, {
+    action: 'create', name: '共用', prompt: '共用', schedule: weekly,
+  }, 'p1').routineId ?? '';
+  application.goals.link(one.goalId, 1, plan, true);
+  expect(() => application.goals.link(two.goalId, 1, plan, true)).toThrow(`已属于目标「${one.title}」`);
+  // Once that goal is ended, the plan is free again.
+  application.goals.act(one.goalId, 2, 'end');
+  expect(application.goals.link(two.goalId, 1, plan, true).routineIds).toEqual([plan]);
+});
