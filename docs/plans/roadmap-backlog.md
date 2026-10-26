@@ -4,6 +4,11 @@
 
 M2–M6 依赖尚未决定的平台、部署目标或 M1 产出的合同，因此这里写到“可以开工的 spec”粒度：目标、阻塞决策、文件边界、冻结合同草案、测试与验收证据。进入某阶段时，协调者先确认阻塞项，再按 M1 计划的格式（writing-plans）把该阶段的卡片展开为 TDD 步骤。卡片中的类型名是合同草案，展开计划时可以调整，但必须在同一份计划里统一。
 
+## 小问题（2026-10-26 记录，未排期）
+
+- 只生成提议卡或草稿卡的回复（“已生成技能草稿 / 资料草稿 / 职责修改提议，请确认”）下面仍有“保存为成果”；2026-10-24 已对提问卡那一轮去掉，同理应对只出卡的一轮去掉（界面改动，需截图验收）。
+- 确认已失效、已取消的卡时，通用错误写“提议已处于 expired 状态”，状态应写中文（`src/tasks/proposals.ts`、`src/connectors/framework/actions.ts` 两处）。
+
 ## 研究候选（2026-10-24，不构成排期）
 
 来源：[DeepSeek Bot 分析](../research/2026-10-23-deepseek-bot.md)、
@@ -480,6 +485,7 @@ interface ExecutionAttempt { attemptId; actionId; startedAt; finishedAt?; receip
 
 来源：[Grok Bot 0.75 差异分析](../research/2026-10-22-grokbot-0.75-delta.md) §2.2（`ProposeRuleChange`）。
 
+- **状态**：离线已验证（2026-10-26，`f0335c6`），见[验收](../operations/2026-10-26-profile-proposal-acceptance.md)。与草案的差异：逐行对比（复用 `compareResultLines`）；基准比较职责文字而非 `profileVersion`；增加“引用的原话须是持续要求”“本轮未运行其他工具”“本轮开始后职责未变”三道检查；确认在一个事务里写职责与卡片（`BotService.updateInTransaction`）。未做：真实模型抽样；撤回新消息不恢复被顶掉的旧卡。
 - **目标**：用户在聊天里纠正助手的做法时（例如“以后周报先写结论”），助手可以提议把它写进自己的职责；用户看到逐词差异并确认后才生效。
 - **阻塞决策**：无。
 - **文件**：

@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>助手可以提议改自己的职责 · 2026-10-26</title>
+<style>
+  :root { --bg: #fbfaf7; --card: #fff; --text: #292b2e; --muted: #73767a; --line: #e7e5e0; --accent: #168a83; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #18191a; --card: #222425; --text: #ecebe8; --muted: #a2a5a8; --line: #34373a; --accent: #4fb8ae; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.75 -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 48px 16px 64px; }
+  .eyebrow { color: var(--accent); font-size: 13px; letter-spacing: .04em; }
+  h1 { font-size: 28px; line-height: 1.3; margin: 6px 0 8px; }
+  .lead { color: var(--muted); margin: 0 0 32px; }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 20px 22px; margin: 0 0 16px; }
+  h2 { font-size: 17px; margin: 0 0 6px; }
+  ul { margin: 8px 0 0; padding-left: 20px; }
+  figure { margin: 14px 0 0; }
+  figure img { width: 100%; display: block; border: 1px solid var(--line); border-radius: 10px; }
+  figcaption { font-size: 13px; color: var(--muted); margin-top: 4px; }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  @media (max-width: 600px) { .pair { grid-template-columns: 1fr; } }
+  .meta { font-size: 13px; color: var(--muted); }
+  a { color: var(--accent); }
+</style>
+</head>
+<body>
+<main>
+  <div class="eyebrow">Dailybot 更新 · 2026-10-26</div>
+  <h1>纠正一次，以后都记得：助手可以提议改自己的职责</h1>
+  <p class="lead">对助手说“以后周报先写结论”，它会给你一张“职责修改提议”卡，列出职责改了哪几行。你点“更新职责”，之后的每次请求都按新职责来；点“取消”就什么都不变。</p>
+
+  <section>
+    <h2>以前和现在</h2>
+    <ul>
+      <li>以前：纠正一次助手的做法，下次还得再说一遍；要长期生效，得自己打开助手详情、找到职责、手动改。</li>
+      <li>现在：说“以后……”“每次……”时，助手在聊天里出一张卡，写明原因，并逐行标出新增和删除的内容。确认后立即生效，顶栏和助手详情同时显示新职责；已经开始的工作仍按原来的职责完成。</li>
+    </ul>
+    <figure class="pair">
+      <div><img src="../outputs/profile-proposal-20261026/profile-card-desktop.jpg" alt="电脑 1280：职责修改提议卡，新增一行，删除一行"><figcaption>确认前：卡片写原因，绿色是新增，红色是删除</figcaption></div>
+      <div><img src="../outputs/profile-proposal-20261026/profile-details-desktop.jpg" alt="确认后：卡片写已更新职责第 2 版，右侧助手详情显示新职责"><figcaption>确认后：写“已更新职责（第 2 版）”，助手详情里已是新职责</figcaption></div>
+    </figure>
+  </section>
+
+  <section>
+    <h2>它改不了什么</h2>
+    <ul>
+      <li>职责只描述怎么工作。联网、连接、技能和本机命令不会因为改了职责就打开，仍然只能在助手详情或设置里由你打开；卡片上也写着这一点。</li>
+      <li>只说“这次先写结论”时，助手照做，不提议改职责。</li>
+      <li>如果助手在同一轮里读过网页或资料，它不会出这张卡，会请你单独说一句“以后……”，避免网页里的文字变成以后每一轮都要遵守的规则。</li>
+      <li>出卡之后你自己在详情里改过职责，确认这张卡不会覆盖你的修改，卡上会写明原因。</li>
+      <li>每个助手同时只有一张待确认的职责修改提议，新的出现时旧的显示“已失效”。</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>在“待处理”里也能找到</h2>
+    <p>还没决定的职责修改提议会出现在左栏“待处理”里，种类写“修改职责”，点一下回到这张卡。手机上同样可用。</p>
+    <figure class="pair">
+      <div><img src="../outputs/profile-proposal-20261026/profile-pending-desktop.jpg" alt="待处理面板列出修改职责一项"><figcaption>待处理里的一行</figcaption></div>
+      <div><img src="../outputs/profile-proposal-20261026/profile-card-phone.jpg" alt="手机 375 宽度的职责修改提议卡"><figcaption>手机 375 宽度</figcaption></div>
+    </figure>
+  </section>
+
+  <p class="meta">验证：模拟模型与隔离数据，自动测试 2,643 项通过，浏览器在 1280 / 1920 / 375 三个宽度操作过；真实模型下助手何时提议还没有验证。<a href="../docs/operations/2026-10-26-profile-proposal-acceptance.md">验收记录</a></p>
+</main>
+</body>
+</html>

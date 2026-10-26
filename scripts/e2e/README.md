@@ -46,6 +46,7 @@ kill %1
 | `e2e-library-draft.mjs` | R2-09 助手写资料草稿（种子：`seed-library-draft.mts`） | `library-draft-*` 截图与 JSON |
 | `e2e-skills.mjs` | R2-05 技能：设置里添加、助手详情里启用、下一条任务冻结 | `skills-*` 截图与 JSON |
 | `e2e-skill-draft.mjs` | R2-05 技能草稿卡确认、从 SKILL.md 导入（种子：`seed-skill-draft.mts`） | `skill-draft-*`、`skill-import-*` 截图与 JSON |
+| `e2e-profile-proposal.mjs` | R4-06 职责修改提议：卡片写原因、与现在的职责逐行对比（含新增与删除）、在助手详情里设置的说明；1280 / 1920 / 375 无横向滚动、文字不小于 11px；待处理写“修改职责”、点一行回到卡片；键盘从对比框 Tab 到“更新职责”有焦点环，Enter 确认后写“已更新职责（第 2 版）”、标题变为“与原来的职责相比”、助手详情显示新职责（种子：`seed.mts` 之后再跑 `seed-profile-proposal.mts <目录>`，写入后再启动宿主；参数：种子输出的 JSON、输出目录；会改数据；失败退出码 1） | `profile-*` 截图（PNG，提交前转为 JPEG）与 `profile-proposal-e2e.json` |
 | `e2e-permissions.mjs` | R2-16 设置 → 权限：每个助手一组、合成授权都列出（飞书一项写保存的名称“群 · 项目周会群”而不是 id，GitHub 一项是没有名称的旧记录、写 id）、没有授权的助手写明、无横向滚动；1280 / 1920 / 375 浅色与 1280 深色；撤销一个仓库后接口与助手详情 → 连接一致（种子：`seed-permissions.mts`，写入后再启动宿主；参数：种子 JSON、输出目录；会改数据；失败退出码 1） | `permissions-*` 截图与 `permissions-e2e.json` |
 | `e2e-sweep.mjs` | 全部主要界面在桌面与 375px 下的截图，检查横向滚动、小于 11px 的文字、露出的原生文件框和控制台错误；群聊：@ 列表、@ 两位、停止正在输入的第一位、群聊详情、新建菜单与“新建群聊”对话框（宿主用 `slow-host.mts <目录> 1500 3`，回复慢到能停下第一位；`DAILYBOT_E2E_BASE` 可改宿主） | `sweep-*` 截图与 `sweep-20261021.json` |
 | `e2e-message-actions.mjs` | R1-11 消息动作：桌面悬停、1920 宽度、手机点按后的工具条位置，表情回应、引用回复（输入框条、发出的气泡、任务冻结的引用、模拟回复复述）、更多菜单（复制、撤回只在自己的消息上）、键盘（聚焦显示、Enter 开菜单、Escape 还焦点）、表情菜单的方向键与 Escape、最后撤回一条自己的消息后焦点落在输入框（会改数据，放在同一宿主的最后，e2e-avatar-menu 另起宿主）；任一规则不满足退出码 1 | `message-actions-*` 截图与 `message-actions-e2e-20261021.json` |
