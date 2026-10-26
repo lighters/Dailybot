@@ -117,7 +117,7 @@ describe('main assistant delegation presentation', () => {
     // The live region names whose state it is: several cards can sit under one message.
     expect(html).toMatch(/role="status"><span class="visually-hidden">资料助手<\/span>/u);
     expect(html).toMatch(/已交给.*资料助手/u);
-    expect(html).toContain('aria-label="打开 资料助手 的独立聊天"');
+    expect(html).toContain('aria-label="打开「资料助手」的独立聊天"');
     for (const secret of ['INTERNAL_STATE_JSON', 'PRIVATE_HISTORY', 'PRIVATE_PURPOSE', 'secret-bot-id']) expect(html).not.toContain(secret);
     expect(delegationProgress(parent, task({ status: 'queued' }))).toBe('等待开始');
     expect(delegationProgress(parent, task({ status: 'running', phase: '等待恢复执行' }))).toBe('等待恢复');
@@ -136,7 +136,7 @@ describe('main assistant delegation presentation', () => {
     const html = renderToStaticMarkup(createElement(DelegationCard, { task: parent, receipt, child, onOpenBot() {} }));
     expect(html).toContain('成果已保存'); expect(html).toContain('材料摘要');
     // Several cards sit under one message, so each disclosure names its assistant.
-    expect(html).toContain(`查看 ${specialist.name} 的成果`);
+    expect(html).toContain(`查看「${specialist.name}」的成果`);
     expect(html).toContain('/api/tasks/child/artifact'); expect(html).not.toContain('主助手已汇总');
     const picker = renderToStaticMarkup(createElement(DelegationPicker, { bots: [specialist], draft: '整理材料目标', busy: false, async onSend() { return true; }, onClose() {} }));
     expect(picker).toContain('整理材料目标'); expect(picker).toContain('资料助手');

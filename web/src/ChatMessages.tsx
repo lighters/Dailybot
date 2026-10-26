@@ -462,7 +462,7 @@ function MessageItem(props: ChatMessagesProps & { message: ChatMessage }) {
       )}
       {message.role === 'assistant' && creation && (
         <button className="created-bot-link" onClick={() => props.onOpenBot(creation)}>
-          打开 {bots.find(b => b.botId === creation)?.name ?? '新 Bot'} 的聊天 <Icon name="arrow" />
+          打开「{bots.find(b => b.botId === creation)?.name ?? '新助手'}」的聊天 <Icon name="arrow" />
         </button>
       )}
       {isAssistantTask && record.routineResult && !record.replyRetryOf && (

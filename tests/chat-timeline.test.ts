@@ -234,6 +234,11 @@ describe('failed reply after a saved operation', () => {
     // Names sit in 「」 like everywhere else in the chat, not padded with spaces.
     expect(html).toContain('「会议助手」已创建');
     expect(html).toContain('打开「会议助手」的聊天');
+    // A reply that did create it links the same way.
+    const reply = { ...message('r', '2026-10-17T09:01:00+08:00'), role: 'assistant' as const, taskId: 'made', content: '已创建' };
+    const made = task({ taskId: 'made', status: 'succeeded', prompt: '创建一个会议助手', createdBotId: 'new' });
+    const linked = renderToStaticMarkup(createElement(ChatMessages, { ...props, chat: { bot, messages: [reply], tasks: [made] } }));
+    expect(linked).toContain('打开「会议助手」的聊天');
   });
 
   it('does not offer to delegate again once the sub-task was handed over', () => {

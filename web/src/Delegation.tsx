@@ -50,7 +50,7 @@ export function DelegationCard({ task, receipt, last, child, color, onOpenBot }:
         已交给
         <button
           className="delegation-open"
-          aria-label={`打开 ${receipt.botName} 的独立聊天`}
+          aria-label={`打开「${receipt.botName}」的独立聊天`}
           onClick={() => onOpenBot(receipt.botId)}
         >
           <span className="delegation-dot" style={{ background: color && avatarColor(color) }} aria-hidden="true"/>
@@ -64,7 +64,7 @@ export function DelegationCard({ task, receipt, last, child, color, onOpenBot }:
       </p>
       {child?.status === 'succeeded' && child.response && (
         <details className="delegation-result">
-          <summary>查看 {receipt.botName} 的成果</summary>
+          <summary>查看「{receipt.botName}」的成果</summary>
           <MessageContent content={child.response} />
           <TaskArtifactLink task={child} />
         </details>
