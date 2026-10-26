@@ -194,7 +194,11 @@ export function RoutineEntry(props: RoutineEntryProps) {
   const waiting = r.mailStatus?.checkedAt ? `上次检查 ${date(r.mailStatus.checkedAt)}` : '等待第一次检查';
   const state = runLabel || (r.paused ? '已暂停' : r.trigger ? waiting : `下次 ${date(r.nextRunAt)}`);
   // When the plan last ran and how that run ended (R5-07); a run still going is said by runLabel instead.
-  const lastRun = lastTask && LAST_RUN_LABELS[lastTask.status] ? `${date(lastTask.createdAt)} ${LAST_RUN_LABELS[lastTask.status]}` : '';
+  // Non-breaking spaces keep "10月27日 01:46 完成" on one line in a narrow panel.
+  const lastRun = lastTask && LAST_RUN_LABELS[lastTask.status]
+    ? `${date(lastTask.createdAt)} ${LAST_RUN_LABELS[lastTask.status]}`.replace(/ /gu, '\u00a0')
+    : '';
+  const unfinished = lastTask?.status === 'failed';
   return (
     <div className="panel-row">
       <button className="panel-row-main" disabled={disabled} onClick={onEdit}>
@@ -205,7 +209,7 @@ export function RoutineEntry(props: RoutineEntryProps) {
         {r.skillId && <small>{skillName ? `按技能《${skillName}》执行` : skillName === null ? '指定的技能已归档' : '按指定技能执行'}</small>}
         {r.source && <small className="routine-source">{sourceLine(r.source)}</small>}
         {(delivery || lastRun) && (
-          <small className={delivery && deliveryFailed(delivery) ? 'panel-row-warning' : undefined}>
+          <small className={unfinished || (delivery && deliveryFailed(delivery)) ? 'panel-row-warning' : undefined}>
             上次结果：{[lastRun, delivery && deliveryLabel(delivery)].filter(Boolean).join(' · ')}
           </small>
         )}

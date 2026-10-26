@@ -17,6 +17,7 @@ type ComputerStatusViewProps = {
 /** What the Computer tab can truthfully say: the mode, the command running now, and the latest audit rows. */
 export function ComputerStatusView({ data, onStop }: ComputerStatusViewProps) {
   return (
+    <>
     <div className="panel-card computer-status">
       <div className="panel-row">
         <span className="panel-row-title">本机执行</span>
@@ -44,14 +45,14 @@ export function ComputerStatusView({ data, onStop }: ComputerStatusViewProps) {
           </span>
         </div>
       ))}
-      <div className="panel-row">
-        <small>计划也在这台电脑上执行。{WHEN_MAC_IS_AWAY}</small>
-      </div>
       <a className="panel-row panel-link" href="#settings/computer">
         <span className="panel-row-title">执行设置</span>
         <span aria-hidden="true">›</span>
       </a>
     </div>
+    {/* Outside the card: plans do not need command execution, so this must not read as part of its state. */}
+    <p className="panel-caption">计划在这台电脑上的 Dailybot 执行，不需要本机执行权限。{WHEN_MAC_IS_AWAY}</p>
+    </>
   );
 }
 

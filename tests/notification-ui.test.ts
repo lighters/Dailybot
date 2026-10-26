@@ -60,8 +60,8 @@ describe('notification states', () => {
         createdAt: '2026-10-26T10:00:00Z', updatedAt: '2026-10-26T10:00:30Z',
       },
     }));
-    expect(ran('succeeded')).toMatch(/上次结果：10月26日 18:00 完成 · 系统通知已发出/u);
-    expect(ran('failed')).toContain('18:00 未完成 · ');
+    expect(ran('succeeded')).toMatch(/上次结果：10月26日\u00a018:00\u00a0完成 · 系统通知已发出/u);
+    expect(ran('failed')).toMatch(/panel-row-warning">上次结果：10月26日\u00a018:00\u00a0未完成 · /u);
     expect(ran('running')).not.toMatch(/上次结果：10月26日/u);
   });
 
