@@ -154,3 +154,22 @@ test('交办子任务的本机命令归在主助手的聊天，点开回到交�
   });
   expect((await pending()).map(item => [item.id, item.botId, item.taskId])).toEqual([['cmd-child', host.botId, request.taskId]]);
 });
+
+// 2026-10-27: a member's command card in a group is shown under the host's reply that handed the work over, so the
+// row points there; opening it scrolls to that reply even before the member has written anything.
+test('群里成员的本机命令指向交办它的主持回复', async () => {
+  const { meeting } = await open();
+  const group = app.groups.create({ name: '周会群', memberBotIds: [meeting.botId], requestId: 'g' });
+  const hostTask = app.groups.send(group.groupId, {
+    content: '@会议助手 整理纪要', mentions: [meeting.botId], clientRequestId: 'm-1',
+  });
+  const child = app.handoffs.admit(hostTask.taskId, { botId: meeting.botId, objective: '整理纪要' });
+  app.computer.commands.insertOnce({
+    id: 'cmd-member', taskId: child.taskId, runId: child.taskId, botId: meeting.botId, origin: 'delegation',
+    command: 'df -h', cwd: '/', reason: '看磁盘', status: 'pending_approval', output: '', outputTruncated: false,
+    createdAt: '2026-10-27T01:00:00.000Z', updatedAt: '2026-10-27T01:00:00.000Z',
+  });
+  expect((await pending()).map(item => [item.id, item.taskId, item.groupId])).toEqual([
+    ['cmd-member', hostTask.taskId, group.groupId],
+  ]);
+});

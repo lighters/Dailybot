@@ -669,14 +669,6 @@ export function App() {
   // Opening a result from the panel switches Bot first; the message is scrolled to once that chat is on screen.
   // A result or a plan run: both open the reply in its chat.
   // A card opens in its chat, where it is decided; a group's card opens in its group.
-  function openPendingCard(item: PendingItem) {
-    if (item.groupId) {
-      setPanel(undefined);
-      switchBot(`${GROUP_PREFIX}${item.groupId}`);
-      return;
-    }
-    openResult(item);
-  }
   function openResult(deliverable: { botId: string; taskId: string; groupId?: string }) {
     setPanel(undefined);
     if (deliverable.groupId) {
@@ -1255,7 +1247,7 @@ export function App() {
             onOpenTask={openGroupTask}
           />
         ) : null) : panel === 'pending' ? (
-          <PendingPanel items={pending} bots={bots} groups={groups} onOpen={openPendingCard} />
+          <PendingPanel items={pending} bots={bots} groups={groups} onOpen={openResult} />
         ) : panel === 'results' ? (
           <>
           <InboxPanel items={inbox} upcoming={upcoming} bots={bots} onOpen={openResult} />

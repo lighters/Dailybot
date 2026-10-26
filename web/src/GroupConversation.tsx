@@ -264,7 +264,8 @@ export function GroupConversation(props: GroupConversationProps) {
       following.current = false;
       message.scrollIntoView({ behavior: 'smooth', block: 'start' });
       message.focus({ preventScroll: true });
-    } else {
+    } else if (!chat.tasks.some(task => task.taskId === focusTaskId)) {
+      // A loaded task with no reply yet is still running: its cards are at the bottom, where the group opens.
       onError(OLDER_THAN_PAGE);
     }
     onFocused?.();
