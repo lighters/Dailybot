@@ -141,6 +141,8 @@ export interface TaskRecord {
   revisionOf?: string;
   /** 重新发送: the message (task id) this one repeats; recalling the request behind it takes this along. */
   resendOf?: string;
+  /** Sent by a confirmed hand-off card: the words are the main assistant's, not the user's. */
+  fromCard?: true;
   /** The assistant's open goals when the task was admitted (R7-01); absent when it has none. */
   goalContext?: GoalSnapshot[];
   /**

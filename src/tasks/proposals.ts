@@ -169,6 +169,7 @@ function proposedDelegations(args: Record<string, unknown>): { botId: string; ob
 }
 
 const TASK_STOPPED = '任务已停止或请求已撤回，不能再提出操作';
+const FROM_CARD = '这条消息由确认卡转来，不是用户的原话，不能生成草稿卡';
 // A group frees up when its current message ends, so a hand-off card confirmed meanwhile waits too.
 const USER_CAN_FREE: ReadonlySet<string> = new Set([MEMORY_FULL_MESSAGE, SHARED_MEMORY_FULL_MESSAGE, LIBRARY_FULL_MESSAGE, GROUP_BUSY]);
 
@@ -434,6 +435,7 @@ export class ProposalService {
     const task = this.store.get<TaskRecord>('task', taskId);
     if (!task) throw new AppError('任务不存在', 404);
     if (task.status === 'cancelled' || task.messageRecalledAt) return { rejected: true, reason: TASK_STOPPED };
+    if (task.fromCard) return { rejected: true, reason: FROM_CARD };
     // The answer re-runs this request, which would make the draft a second time.
     if (task.questionId) return { rejected: true, reason: WAITING_FOR_ANSWER };
     if (!instructionBound(task.prompt, instruction)) return { rejected: true, reason: '动作指令必须摘自本轮用户消息' };
@@ -597,6 +599,7 @@ export class ProposalService {
     if (!task) throw new AppError('任务不存在', 404);
     if (!this.memory) throw new AppError('记忆服务不可用', 500);
     if (task.status === 'cancelled' || task.messageRecalledAt) return { rejected: true, reason: TASK_STOPPED };
+    if (task.fromCard) return { rejected: true, reason: FROM_CARD };
     const content = input.content.trim();
     if (!content || content.length > MEMORY_MAX_CHARACTERS) {
       return { rejected: true, reason: `记忆内容需在 1–${MEMORY_MAX_CHARACTERS} 字之间` };

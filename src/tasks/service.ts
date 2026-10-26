@@ -372,6 +372,8 @@ export class TaskService {
         ...(skillSnapshot.length ? { skillSnapshot } : {}),
         ...(revisionOf ? { revisionOf } : {}),
         ...(resent ? { resendOf: resent.taskId } : {}),
+        // A resend, or an answer re-running the request, repeats the card's words; they stay the main assistant's.
+        ...(options.fromCard || rerunOf?.fromCard ? { fromCard: true } : {}),
         ...(memoryContext ? { memoryContext } : {}),
         ...(goalContext.length ? { goalContext } : {}),
         ...(answers ? { userAnswers: answers.userAnswers } : {}),
