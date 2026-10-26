@@ -394,6 +394,8 @@ export function App() {
   }, [chat?.tasks, loadTaskSteps]);
   useEffect(() => {
     localStorage.setItem('dailybot.selected', selected);
+    // Before this assistant's first fetch: a widened page belonged to the chat just left.
+    chatLimit.current = CHAT_PAGE;
     setChat(undefined);
     setDelegationOpen(false);
     setReplyTo(undefined);
@@ -468,7 +470,6 @@ export function App() {
     lastHeight.current = box.scrollHeight;
   }, [chat?.messages.length, runningCount, deltas, taskSteps, scrollToLatest]);
   useEffect(() => {
-    chatLimit.current = CHAT_PAGE;
     following.current = true; setStartersOpen(false); setLibrary([]); setWebEnabled(true); setRoutineDraft(undefined);
     setSelectedNoteIds(undefined); setChooserOpen(false); setAttachments([]);
     setRevision(previous => previous?.botId === selected ? previous : undefined);
@@ -482,7 +483,16 @@ export function App() {
     const box = messagesBox.current;
     if (!box) return;
     following.current = isNearBottom(box);
-    if (following.current) setShowJump(false);
+    if (!following.current) {
+      // Reading back up keeps what is already loaded: a refresh must not take away the messages in view, and one
+      // already sent for the first page is dropped by refresh()'s check against this limit.
+      chatLimit.current = Math.max(chatLimit.current, Math.min(CHAT_PAGE_MAX, chat?.messages.length ?? CHAT_PAGE));
+      return;
+    }
+    setShowJump(false);
+    // Earlier messages were for reading back; at the latest ones, refreshes go back to asking for the first page.
+    // Not while earlier messages load or an older reply is being opened: the widened page is still on its way.
+    if (!keepPlace.current && !pendingOpen) chatLimit.current = CHAT_PAGE;
   }
   async function recallMessage() {
     if (!recalling || !current) return;

@@ -51,6 +51,48 @@ for (const [name, width, height] of [['1280', 1280, 720], ['375', 375, 812]]) {
   }), firstShown);
   await page.screenshot({ path: `${out}/show-earlier-1280.png` });
   if (!results.noticeBefore.includes('已显示最近 200 条') || !results.oldestLoaded || !results.keptPlace) failures.push('show-earlier');
+  // Back at the latest messages, the chat asks for its first page again instead of all it had widened to.
+  const chatAsks = [];
+  page.on('request', request => {
+    if (new URL(request.url()).pathname.endsWith('/chat')) chatAsks.push(request.url());
+  });
+  await page.evaluate(() => {
+    const box = document.querySelector('.messages');
+    box.scrollTo({ top: box.scrollHeight, behavior: 'instant' });
+  });
+  await page.waitForTimeout(300);
+  await page.fill('#chat-composer', '回到最新消息后的一条');
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => document.querySelector('.messages')?.innerText.includes('回到最新消息后的一条'));
+  await page.waitForTimeout(1500);
+  results.chatAsksAfterBottom = chatAsks.map(url => new URL(url).search);
+  results.noticeAfterBottom = await page.locator('.history-notice').allInnerTexts();
+  if (!chatAsks.length || chatAsks.some(url => url.includes('limit='))) failures.push('back-to-latest');
+  // Earlier messages loaded again and read after a visit to the latest stay through the next refresh.
+  await page.evaluate(() => document.querySelector('.messages').scrollTo({ top: 0, behavior: 'instant' }));
+  await page.locator('.history-more').click();
+  await page.waitForFunction(() => document.querySelector('.messages')?.innerText.includes('较早的一条'));
+  await page.evaluate(() => {
+    const box = document.querySelector('.messages');
+    box.scrollTo({ top: box.scrollHeight, behavior: 'instant' });
+  });
+  await page.waitForTimeout(300);
+  await page.evaluate(() => document.querySelector('.messages').scrollTo({ top: 0, behavior: 'instant' }));
+  const asked = chatAsks.length;
+  // The safety refresh runs every 30 seconds while the event stream is connected.
+  for (let waited = 0; chatAsks.length === asked && waited < 40000; waited += 500) await page.waitForTimeout(500);
+  await page.waitForTimeout(500);
+  results.asksAfterReadingBack = chatAsks.slice(asked).map(url => new URL(url).search);
+  results.keptAfterReadingBack = await page.locator('.messages').innerText().then(text => text.includes('较早的一条'));
+  if (results.asksAfterReadingBack.length === 0 || !results.keptAfterReadingBack) failures.push('read-back');
+  // Another assistant's chat starts from its own first page, not the widened one of the chat just left.
+  const beforeSwitch = chatAsks.length;
+  // The rail may keep the assistant list folded; what is checked here is the request, not the rail.
+  await page.evaluate(() => [...document.querySelectorAll('.bot-item-text')]
+    .find(node => node.textContent === '会议助手')?.closest('button')?.click());
+  for (let waited = 0; chatAsks.length === beforeSwitch && waited < 5000; waited += 100) await page.waitForTimeout(100);
+  results.firstAskAfterSwitch = chatAsks[beforeSwitch] ? new URL(chatAsks[beforeSwitch]).search : 'none';
+  if (results.firstAskAfterSwitch !== '') failures.push('switch');
   await page.context().close();
 }
 await browser.close();
