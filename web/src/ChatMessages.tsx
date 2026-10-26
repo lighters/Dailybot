@@ -22,7 +22,7 @@ import { ProposalCard } from './ProposalCard';
 import { QuestionCard } from './QuestionCard';
 import type { UserQuestion } from '../../src/contracts/questions.js';
 import { TaskLibrarySnapshot } from './TaskArtifacts';
-import { DeliverableCard, showsResultCard } from './Deliverable';
+import { DeliverableCard, pointsAtDraft, showsResultCard } from './Deliverable';
 import { TaskSteps } from './TaskSteps';
 import type { Presence } from './presence';
 import { CommandCard } from './CommandCard';
@@ -397,6 +397,7 @@ function MessageItem(props: ChatMessagesProps & { message: ChatMessage }) {
         <DeliverableCard
           task={record}
           deliverable={props.deliverables?.[record.taskId]}
+          pointsAtDraft={pointsAtDraft(chat.proposals, record.taskId)}
           onReview={props.onReviewResult}
           onSave={props.onSaveResult}
           onSchedule={record.messageRecalledAt ? undefined : props.onScheduleFrom}

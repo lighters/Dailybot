@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from 'react';
-import { isLiveTask, type TaskRecord } from '../../src/contracts/domain';
+import { isLiveTask, type ActionProposal, type TaskRecord } from '../../src/contracts/domain';
 import { deliverableFileName, deliverableTitle, isDeliverable, type Deliverable } from '../../src/contracts/deliverable';
 import { useDismiss } from './popover';
 import { CopyResultButton } from './TaskArtifacts';
@@ -11,6 +11,14 @@ const TRUNCATED_NOTICE = '回复在输出上限处被截断';
 
 function TruncationNotice({ task }: { task: TaskRecord }) {
   return task.responseTruncated ? <span className="deliverable-truncated">{TRUNCATED_NOTICE}</span> : null;
+}
+
+// Cards whose reply only says "请看卡片": the text to keep is on the card, which saves it itself.
+const DRAFT_CARDS: ReadonlySet<ActionProposal['tool']> = new Set(['create_skill', 'update_profile']);
+
+/** Whether a turn made a draft card, so its short reply is not offered as a result. */
+export function pointsAtDraft(proposals: readonly ActionProposal[] | undefined, taskId: string): boolean {
+  return Boolean(proposals?.some(card => card.taskId === taskId && DRAFT_CARDS.has(card.tool)));
 }
 
 /** A reply that could be a result at all: a finished, unrecalled answer of the user's own chat. */
@@ -36,13 +44,15 @@ type DeliverableCardProps = {
   onRevise?: (deliverable: Deliverable) => void;
   onReview?: (deliverable: Deliverable) => void;
   onSave?: (task: TaskRecord, saved: boolean) => Promise<void>;
+  /** The turn made a skill draft or a role change: the work is on that card, not in the reply. */
+  pointsAtDraft?: boolean;
   /** This result is already a Library note (R2-09). */
   savedToLibrary?: boolean;
   onSaveToLibrary?: (task: TaskRecord) => void;
 };
 
 export function DeliverableCard(props: DeliverableCardProps) {
-  const { task, deliverable, onSchedule, onRevise, onReview, onSave, savedToLibrary, onSaveToLibrary } = props;
+  const { task, deliverable, onSchedule, onRevise, onReview, onSave, pointsAtDraft, savedToLibrary, onSaveToLibrary } = props;
   const [downloaded, setDownloaded] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -61,16 +71,20 @@ export function DeliverableCard(props: DeliverableCardProps) {
     catch (e) { setError((e as Error).message); }
     finally { setBusy(false); }
   }
-  if (!showsResultCard(task, deliverable)) return onSave ? (
-    <div className="result-save-action">
-      <TruncationNotice task={task} />
-      <button type="button" disabled={busy} onClick={() => void setSaved(true)}>
-        {busy ? '正在保存…' : '保存为成果'}
-      </button>
-      {deliverable?.excluded && <span>已从成果区移除，聊天仍保留</span>}
-      {error && <p role="alert">{error}</p>}
-    </div>
-  ) : null;
+  if (!showsResultCard(task, deliverable)) {
+    // A short reply to a draft card only points at the card; one already saved keeps its state.
+    if (!onSave || (pointsAtDraft && !deliverable)) return null;
+    return (
+      <div className="result-save-action">
+        <TruncationNotice task={task} />
+        <button type="button" disabled={busy} onClick={() => void setSaved(true)}>
+          {busy ? '正在保存…' : '保存为成果'}
+        </button>
+        {deliverable?.excluded && <span>已从成果区移除，聊天仍保留</span>}
+        {error && <p role="alert">{error}</p>}
+      </div>
+    );
+  }
   const fileName = deliverableFileName(title, deliverable?.version ?? 1, new Date(task.updatedAt));
   const taskPath = `/api/tasks/${encodeURIComponent(task.taskId)}`;
   async function downloadHtml() {

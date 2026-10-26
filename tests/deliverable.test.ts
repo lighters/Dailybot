@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import type { BotDefinition, TaskRecord } from '../src/contracts/domain';
+import type { ActionProposal, BotDefinition, TaskRecord } from '../src/contracts/domain';
 import { deliverableTitle, isDeliverable, type Deliverable } from '../src/contracts/deliverable';
-import { DeliverableCard } from '../web/src/Deliverable';
+import { DeliverableCard, pointsAtDraft } from '../web/src/Deliverable';
 import { ResultsPanel } from '../web/src/ResultsPanel';
 import { BotDetails } from '../web/src/BotDetails';
 import { savable } from '../web/src/GroupConversation';
@@ -103,6 +103,23 @@ describe('result card in chat', () => {
     const confirmation = '已创建定时计划「会议准备」。\n\n- **时间**：工作日 18:45\n- **内容**：提醒准备议程\n- **方式**：在本聊天回复';
     const saved = { ...task(confirmation), routineResult: { action: 'create', routineId: 'r', summary: '已创建' } } as TaskRecord;
     expect(renderToStaticMarkup(createElement(DeliverableCard, { task: saved }))).toBe('');
+  });
+
+  // A skill draft or a role change keeps its text on the card, so the one-line reply under it is not a result.
+  // Any other card (a hand-off, a memory) can come with a short answer worth keeping.
+  it('offers nothing to save under a short reply to a draft card, but keeps it for a short answer with another card', () => {
+    const card = (taskId: string, tool: ActionProposal['tool']) => ({
+      proposalId: `p-${tool}`, runId: 'r', taskId, botId: 'b', tool, args: {}, instruction: '以后', summary: 's',
+      status: 'pending' as const, createdAt: '2026-10-26T00:00:00Z', updatedAt: '2026-10-26T00:00:00Z',
+    });
+    const reply = task('已生成职责修改提议，点“更新职责”后生效。');
+    const render = (pointsAt: boolean) =>
+      renderToStaticMarkup(createElement(DeliverableCard, { task: reply, onSave: async () => {}, pointsAtDraft: pointsAt }));
+    expect(pointsAtDraft([card(reply.taskId, 'update_profile')], reply.taskId)).toBe(true);
+    expect(pointsAtDraft([card(reply.taskId, 'create_skill')], reply.taskId)).toBe(true);
+    expect(pointsAtDraft([card(reply.taskId, 'delegate_to_bot'), card('other', 'create_skill')], reply.taskId)).toBe(false);
+    expect(render(true)).toBe('');
+    expect(render(false)).toContain('保存为成果');
   });
 
   it('shows nothing for a short chat reply or an unfinished task', () => {
