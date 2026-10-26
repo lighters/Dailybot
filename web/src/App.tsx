@@ -78,7 +78,8 @@ const MOBILE_MAX_WIDTH = 800;
 const GROUP_PREFIX = 'group:';
 const groupIdOf = (selected: string) => selected.startsWith(GROUP_PREFIX) ? selected.slice(GROUP_PREFIX.length) : undefined;
 
-const NOT_IN_CHAT = '在聊天里没有找到这条回复：它可能已撤回，或早于最近 1000 条消息。成果里的“预览与版本”可以看全文。';
+const NOT_IN_CHAT = '在聊天里没有找到这条回复，它可能已经撤回。';
+const OLDER_THAN_CHAT = `这条回复早于聊天能显示的最近 ${CHAT_PAGE_MAX} 条消息。成果可以在“成果”的预览与版本里看全文。`;
 
 export function App() {
   const [bots, setBots] = useState<BotDefinition[]>([]);
@@ -690,14 +691,23 @@ export function App() {
     if (!pendingOpen || chat?.bot.botId !== pendingOpen.botId) return;
     const message = document.getElementById(`task-message-${pendingOpen.taskId}-assistant`);
     if (!message) {
-      if (chat?.hasMore && chatLimit.current < CHAT_PAGE_MAX) {
+      // A running task's card is in its running row at the bottom, where the chat opens; there is no reply to scroll to.
+      if (chat.tasks.some(task => task.taskId === pendingOpen.taskId && ['queued', 'running'].includes(task.status))) {
+        setPendingOpen(undefined);
+        return;
+      }
+      if (chat.hasMore && chatLimit.current < CHAT_PAGE_MAX) {
         // Older than the loaded page: load more of this chat and look again once it arrives.
         chatLimit.current = CHAT_PAGE_MAX;
         const id = pendingOpen.botId;
-        void api<Chat>(chatPath(id)).then(value => { if (selectedRef.current === id) setChat(value); });
+        void api<Chat>(chatPath(id))
+          .then(value => { if (selectedRef.current === id) setChat(value); })
+          .catch(e => { setError((e as Error).message); setPendingOpen(undefined); });
         return;
       }
-      setError(NOT_IN_CHAT);
+      // A refresh sent before widening can still land with the first page; wait for the wider one before giving up.
+      if (chat.hasMore && chat.messages.length <= CHAT_PAGE) return;
+      setError(chat.hasMore ? OLDER_THAN_CHAT : NOT_IN_CHAT);
       setPendingOpen(undefined);
       return;
     }
