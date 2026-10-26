@@ -78,6 +78,12 @@ await d.waitForSelector('.proposal-card.status-dismissed');
 await d.waitForTimeout(300);
 results.afterDismiss = (await (await fetch(`${base}/api/bots/${seed.meeting}/details`)).json()).memories.length;
 await d.click('.memory-entry button[aria-label="删除记忆"]');
+await d.waitForTimeout(300);
+// One click asks again; nothing is deleted until 确认删除 (2026-10-26).
+results.afterOneClick = (await (await fetch(`${base}/api/bots/${seed.meeting}/details`)).json()).memories.length;
+await d.$eval('.memory-entry', (e) => e.scrollIntoView({ block: 'center' }));
+await d.screenshot({ path: `${out}/memory-delete-confirm-desktop-20261026.png` });
+await d.click('.memory-entry button:has-text("确认删除")');
 await d.waitForTimeout(500);
 results.afterDelete = (await (await fetch(`${base}/api/bots/${seed.meeting}/details`)).json()).memories.length;
 const m = await page({ width: 375, height: 812 });
@@ -93,3 +99,4 @@ results.mobile = { horizontalScroll: await m.evaluate(() => document.documentEle
 writeFileSync(`${out}/memory-e2e-20261018.json`, JSON.stringify(results, null, 2));
 console.log(JSON.stringify(results, null, 1));
 await browser.close();
+if (results.afterOneClick !== results.afterDismiss || results.afterDelete !== results.afterDismiss - 1) process.exit(1);

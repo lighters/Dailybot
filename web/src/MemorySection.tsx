@@ -48,6 +48,8 @@ export function MemorySection({ memories, disabled, onAdd, onEdit, onDelete }: M
   const [draft, setDraft] = useState<{ content: string; when: string }>();
   // The revision the editor opened from, so a change saved elsewhere meanwhile is a conflict, not overwritten.
   const [editing, setEditing] = useState<{ id: string; content: string; when: string; revision: number }>();
+  // Deleting cannot be undone, so it takes a second click, like a shared memory in Settings → 记忆.
+  const [deleting, setDeleting] = useState<string>();
   return (
     <section className="details-section memory-section">
       <div className="details-section-heading">
@@ -139,9 +141,15 @@ export function MemorySection({ memories, disabled, onAdd, onEdit, onDelete }: M
                 >
                   编辑
                 </button>
-                <button disabled={disabled} aria-label="删除记忆" onClick={() => void onDelete(memory)}>
-                  删除
-                </button>
+                {deleting === memory.id ? (
+                  <button disabled={disabled} onClick={() => void onDelete(memory).then(() => setDeleting(undefined))}>
+                    确认删除
+                  </button>
+                ) : (
+                  <button disabled={disabled} aria-label="删除记忆" onClick={() => setDeleting(memory.id)}>
+                    删除
+                  </button>
+                )}
               </div>
             </>
           )}
