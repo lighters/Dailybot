@@ -258,10 +258,10 @@ function SavedOperationNotice({ task, bots, onOpenBot }: { task: PresentedTask }
   if (task.createdBotId) {
     return (
       <div className="failed-task-notice" role="status">
-        <p>{created ? `${created.name} 已创建` : '助手已创建'}，只是确认回复没有生成。{reason}</p>
+        <p>{created ? `「${created.name}」已创建` : '助手已创建'}，只是确认回复没有生成。{reason}</p>
         {created && (
           <div className="failed-task-actions">
-            <button type="button" onClick={() => onOpenBot(created.botId)}>打开 {created.name} 的聊天</button>
+            <button type="button" onClick={() => onOpenBot(created.botId)}>打开「{created.name}」的聊天</button>
           </div>
         )}
       </div>
@@ -269,7 +269,7 @@ function SavedOperationNotice({ task, bots, onOpenBot }: { task: PresentedTask }
   }
   return (
     <div className="failed-task-notice" role="status">
-      <p>任务已交给 {taskDelegations(task).map(receipt => receipt.botName).join('、')}，只是汇总回复没有生成。{reason}</p>
+      <p>任务已交给{taskDelegations(task).map(receipt => `「${receipt.botName}」`).join('、')}，只是汇总回复没有生成。{reason}</p>
     </div>
   );
 }

@@ -231,8 +231,9 @@ describe('failed reply after a saved operation', () => {
     expect(html).not.toContain('重新发送');
     expect(html).not.toContain('编辑后重发');
     expect(html).toContain('会议助手');
-    expect(html).toContain('已创建');
-    expect(html).toContain('打开 会议助手 的聊天');
+    // Names sit in 「」 like everywhere else in the chat, not padded with spaces.
+    expect(html).toContain('「会议助手」已创建');
+    expect(html).toContain('打开「会议助手」的聊天');
   });
 
   it('does not offer to delegate again once the sub-task was handed over', () => {
