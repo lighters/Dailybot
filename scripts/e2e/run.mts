@@ -1,0 +1,125 @@
+import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+// Runs e2e scripts the way scripts/e2e/README.md says, each on its own fresh isolated host, so a wrong argument or a
+// shared host cannot make a script fail (2026-10-27; three usage mistakes in a week, see lessons-learned.md).
+// Usage: pnpm e2e <script.mjs>... — needs `pnpm build`, DAILYBOT_E2E_PLAYWRIGHT and DAILYBOT_E2E_CHROME (README.md).
+// Prints one line per script with its exit code; a failed run keeps its directory (data, out/, logs) to look at, a
+// passing one is removed unless --keep is given. Exits 1 when any script failed.
+type Recipe = {
+  /** Seeds run after seed.mts, in order; the last one's JSON is the script's first argument. */
+  seeds?: string[];
+  /** The script takes only the output directory. */
+  outOnly?: true;
+  /** Runs e2e-ia first (scripts that need the group it makes). */
+  afterIa?: true;
+  /** The script reads the host's data directory (DAILYBOT_E2E_DATA_DIR). */
+  dataDir?: true;
+  /** Hosted by slow-host.mts with these arguments instead of the built server. */
+  slow?: string[];
+};
+
+const RECIPES: Record<string, Recipe> = {
+  'e2e-ia.mjs': { outOnly: true },
+  'e2e-sweep.mjs': { slow: ['1500', '3'] },
+  'e2e-profile-proposal.mjs': { seeds: ['seed-profile-proposal.mts'] },
+  'e2e-skill-draft.mjs': { seeds: ['seed-skill-draft.mts'] },
+  'e2e-library-draft.mjs': { seeds: ['seed-library-draft.mts'] },
+  'e2e-pending.mjs': { seeds: ['seed-pending.mts'] },
+  'e2e-pending-group.mjs': { seeds: ['seed-group-question.mts'], dataDir: true },
+  'e2e-open-older.mjs': { seeds: ['seed-older-card.mts'] },
+  'e2e-shared-memory.mjs': { outOnly: true },
+  'e2e-memory.mjs': {},
+  'e2e-phone-first-tap.mjs': {},
+  'e2e-results.mjs': {},
+  'e2e-memory-when.mjs': {},
+  'e2e-skills.mjs': {},
+  'e2e-routine-run-now.mjs': {},
+  'e2e-menu-keyboard.mjs': {},
+  'e2e-dialog-focus.mjs': {},
+  'e2e-multi-delegation.mjs': {},
+  'e2e-message-actions.mjs': {},
+  'e2e-avatar-menu.mjs': {},
+  'e2e-routine-preview.mjs': { outOnly: true },
+  'e2e-shortcuts.mjs': { outOnly: true },
+  'e2e-group-results.mjs': { afterIa: true },
+  'e2e-group-rework.mjs': { afterIa: true },
+  'e2e-group-mention-echo.mjs': { afterIa: true },
+  'e2e-group-attach.mjs': { afterIa: true },
+  'e2e-group-question.mjs': { seeds: ['seed-group-question.mts'], afterIa: true },
+  'e2e-handoff-card.mjs': { seeds: ['seed-handoff-card.mts'] },
+};
+const PORT = '4391';
+const BASE = `http://127.0.0.1:${PORT}`;
+const HOST_READY_TRIES = 40;
+const HOST_READY_WAIT_MS = 250;
+
+function node(args: string[], env: NodeJS.ProcessEnv, outFile?: string): number {
+  const result = spawnSync(process.execPath, args, { env, encoding: 'utf8' });
+  if (outFile) writeFileSync(outFile, `${result.stdout ?? ''}${result.stderr ?? ''}`);
+  return result.status ?? 1;
+}
+
+async function ready(): Promise<boolean> {
+  for (let i = 0; i < HOST_READY_TRIES; i++) {
+    try {
+      if ((await fetch(`${BASE}/api/bots`)).ok) return true;
+    } catch {
+      // Not listening yet.
+    }
+    await new Promise(resolve => setTimeout(resolve, HOST_READY_WAIT_MS));
+  }
+  return false;
+}
+
+async function stop(host: ChildProcess) {
+  host.kill();
+  await new Promise(resolve => host.once('exit', resolve));
+}
+
+async function run(script: string): Promise<{ code: number; dir: string }> {
+  const recipe = RECIPES[script];
+  const dir = mkdtempSync(join(tmpdir(), 'dailybot-e2e-'));
+  const out = join(dir, 'out');
+  const env = { ...process.env, DAILYBOT_E2E_BASE: BASE };
+  if (!recipe) return { code: 2, dir };
+  mkdirSync(out);
+  let seed = '';
+  for (const file of ['seed.mts', ...(recipe.seeds ?? [])]) {
+    const result = spawnSync(process.execPath, ['--import', 'tsx', join('scripts/e2e', file), dir], { env, encoding: 'utf8' });
+    if (result.status !== 0) return { code: result.status ?? 1, dir };
+    seed = result.stdout.trim().split('\n').at(-1) ?? '';
+  }
+  const hostArgs = recipe.slow
+    ? ['--import', 'tsx', 'scripts/e2e/slow-host.mts', dir, ...recipe.slow]
+    : ['dist/server/app/server.js'];
+  const host = spawn(process.execPath, hostArgs, { env: { ...env, DAILYBOT_DATA_DIR: dir, DAILYBOT_PORT: PORT }, stdio: 'ignore' });
+  try {
+    if (!(await ready())) return { code: 3, dir };
+    if (recipe.afterIa) node(['scripts/e2e/e2e-ia.mjs', out], env, join(dir, 'e2e-ia.log'));
+    const scriptEnv = recipe.dataDir ? { ...env, DAILYBOT_E2E_DATA_DIR: dir } : env;
+    const args = recipe.outOnly ? [out] : [seed, out];
+    return { code: node([join('scripts/e2e', script), ...args], scriptEnv, join(dir, `${script}.log`)), dir };
+  } finally {
+    await stop(host);
+  }
+}
+
+const keep = process.argv.includes('--keep');
+const scripts = process.argv.slice(2).filter(arg => arg !== '--keep');
+if (!scripts.length) {
+  console.error(`用法：pnpm e2e <脚本>...；已知脚本：${Object.keys(RECIPES).join('、')}`);
+  process.exit(2);
+}
+let failed = false;
+for (const script of scripts) {
+  const { code, dir } = await run(script);
+  // 2: no recipe here (see README.md); 3: the host did not start.
+  const kept = code !== 0 || keep;
+  if (!kept) rmSync(dir, { recursive: true, force: true });
+  console.log(`${code === 0 ? '✓' : '✗'} ${script} 退出码 ${code}${kept ? ` · ${dir}` : ''}`);
+  failed ||= code !== 0;
+}
+process.exit(failed ? 1 : 0);

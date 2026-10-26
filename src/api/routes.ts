@@ -11,7 +11,8 @@ import { registerGroupRoutes } from './group-routes.js';
 import { pendingItems } from '../tasks/pending.js';
 import { GOAL_ACTIONS, type GoalAction } from '../contracts/goals.js';
 import {
-  AppError, BOT_PURPOSE_MAX, MESSAGE_MAX, PLAN_NAME_MAX, PLAN_PROMPT_MAX, type CreateBotInput, type BotDefinition, type TaskRecord,
+  AppError, BOT_PURPOSE_MAX, CHAT_PAGE, CHAT_PAGE_MAX, MESSAGE_MAX, PLAN_NAME_MAX, PLAN_PROMPT_MAX,
+  type CreateBotInput, type BotDefinition, type TaskRecord,
 } from '../contracts/domain.js';
 import { templates } from '../bots/templates.js';
 import { ATTACHMENT_BODY_BYTES, ATTACHMENT_BODY_SCHEMA, type AttachmentInput } from '../bots/library.js';
@@ -373,11 +374,11 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
     Querystring: { limit?: string };
   }>('/api/bots/:id/chat', async request => {
     const botId = request.params.id;
-    let limit = 200;
+    let limit = CHAT_PAGE;
     if (request.query.limit !== undefined) {
       const parsed = Number(request.query.limit);
-      if (!Number.isInteger(parsed) || parsed < 1 || parsed > 1000) {
-        throw new AppError('limit 必须是 1 到 1000 之间的整数', 400);
+      if (!Number.isInteger(parsed) || parsed < 1 || parsed > CHAT_PAGE_MAX) {
+        throw new AppError(`limit 必须是 1 到 ${CHAT_PAGE_MAX} 之间的整数`, 400);
       }
       limit = parsed;
     }

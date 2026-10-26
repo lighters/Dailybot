@@ -41,7 +41,7 @@ export function memoryIntent(prompt: string): string | undefined {
 type FrozenMemory = NonNullable<TaskRecord['memoryContext']>[number];
 
 /** The copy a task keeps of a memory at admission, condition included, so later edits never change it. */
-export function frozenMemory(memory: BotMemory | SharedMemory): FrozenMemory {
+function frozenMemory(memory: BotMemory | SharedMemory): FrozenMemory {
   const { id, content, revision, when } = memory;
   return when ? { id, content, revision, when } : { id, content, revision };
 }

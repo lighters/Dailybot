@@ -1,7 +1,7 @@
 import { newRequestId } from './request-id';
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
-  MESSAGE_MAX, PLAN_NAME_MAX,
+  CHAT_PAGE, CHAT_PAGE_MAX, MESSAGE_MAX, PLAN_NAME_MAX,
   type BotActivity, type BotAttachment, type BotCapabilities, type BotDefinition, type ChatMessage, type LiveOutcome,
   type TaskRecord,
 } from '../../src/contracts/domain';
@@ -80,6 +80,9 @@ const MOBILE_MAX_WIDTH = 800;
 const GROUP_PREFIX = 'group:';
 const groupIdOf = (selected: string) => selected.startsWith(GROUP_PREFIX) ? selected.slice(GROUP_PREFIX.length) : undefined;
 
+const NOT_IN_CHAT = '在聊天里没有找到这条回复，它可能已经撤回。';
+const OLDER_THAN_CHAT = `这条回复早于聊天能显示的最近 ${CHAT_PAGE_MAX} 条消息。成果可以在“成果”的预览与版本里看全文。`;
+
 export function App() {
   const [bots, setBots] = useState<BotDefinition[]>([]);
   const [selected, setSelected] = useState(localStorage.getItem('dailybot.selected') ?? '');
@@ -121,6 +124,9 @@ export function App() {
   resultControls.current = { panel, query: resultsQuery, filters: resultsFilter };
   const [reviewResult, setReviewResult] = useState<Deliverable>();
   const [pendingOpen, setPendingOpen] = useState<{ botId: string; taskId: string }>();
+  // The chat shows its latest CHAT_PAGE messages; opening an older reply widens it for this assistant until switching.
+  const chatLimit = useRef(CHAT_PAGE);
+  const chatPath = (id: string) => `/api/bots/${id}/chat${chatLimit.current > CHAT_PAGE ? `?limit=${chatLimit.current}` : ''}`;
   // A result said in a group opens there, at its message.
   const [groupFocus, setGroupFocus] = useState<{ taskId: string; part: 'assistant' | 'user' }>();
   const [contextLoading, setContextLoading] = useState(false);
@@ -250,7 +256,8 @@ export function App() {
       }
       if (id) {
         if (withContext) void loadBotContext(id).catch(e => setError((e as Error).message));
-        const value = await api<Chat>(`/api/bots/${id}/chat`);
+        const asked = chatLimit.current;
+        const value = await api<Chat>(chatPath(id));
         const navigation = localStorage.getItem('dailybot.navigation');
         if (navigation) {
           try {
@@ -263,7 +270,8 @@ export function App() {
             if (task && ['succeeded', 'failed', 'cancelled'].includes(task.status)) localStorage.removeItem('dailybot.navigation');
           } catch { localStorage.removeItem('dailybot.navigation'); }
         }
-        if (selectedRef.current === id || initial) setChat(value);
+        // A page asked for before the chat was widened must not shrink it back.
+        if ((selectedRef.current === id || initial) && asked >= chatLimit.current) setChat(value);
       }
     } catch (e) { setError((e as Error).message); }
   }, [loadBotContext]);
@@ -400,7 +408,7 @@ export function App() {
         setContextLoading(false);
         setError((e as Error).message);
       });
-      void api<Chat>(`/api/bots/${id}/chat`)
+      void api<Chat>(chatPath(id))
         .then(value => { if (selectedRef.current === id) setChat(value); })
         // A remembered Bot may have been removed; refresh() then switches away, so its error is stale.
         .catch(e => { if (selectedRef.current === id) setError((e as Error).message); });
@@ -416,6 +424,39 @@ export function App() {
   }, []);
   const runningCount = chat?.tasks.filter(t => ['queued', 'running'].includes(t.status)).length ?? 0;
   const lastHeight = useRef(0);
+  // Where the reader was before earlier messages were added above, so the view stays on the same message.
+  const keepPlace = useRef<{ height: number; top: number; count: number } | undefined>(undefined);
+  // While earlier messages load, the live region waits instead of reading out two hundred messages.
+  const [loadingEarlier, setLoadingEarlier] = useState(false);
+  function showEarlier() {
+    const box = messagesBox.current;
+    if (!chat) return;
+    const id = chat.bot.botId;
+    chatLimit.current = Math.max(chatLimit.current, Math.min(CHAT_PAGE_MAX, chat.messages.length + CHAT_PAGE));
+    setLoadingEarlier(true);
+    following.current = false;
+    if (box) keepPlace.current = { height: box.scrollHeight, top: box.scrollTop, count: chat.messages.length };
+    void api<Chat>(chatPath(id))
+      .then(value => { if (selectedRef.current === id) setChat(value); })
+      .catch(e => {
+        keepPlace.current = undefined;
+        setError((e as Error).message);
+      })
+      .finally(() => setLoadingEarlier(false));
+  }
+  useLayoutEffect(() => {
+    const box = messagesBox.current;
+    const place = keepPlace.current;
+    // A refresh sent before the click can land first with the same page; keep the place for the longer one.
+    if (!box || !place || (chat?.messages.length ?? 0) <= place.count) return;
+    keepPlace.current = undefined;
+    // Instant: the chat scrolls smoothly by default, and an animation would start from the old place.
+    box.scrollTo({ top: box.scrollHeight - place.height + place.top, behavior: 'instant' });
+    // Earlier messages are not new ones: no 跳到最新 for them.
+    lastHeight.current = box.scrollHeight;
+    // The control that was clicked may be gone (everything loaded); the keyboard stays in the chat.
+    if (!box.contains(document.activeElement)) box.focus({ preventScroll: true });
+  }, [chat]);
   useEffect(() => {
     const box = messagesBox.current;
     if (!box) return;
@@ -424,6 +465,7 @@ export function App() {
     lastHeight.current = box.scrollHeight;
   }, [chat?.messages.length, runningCount, deltas, taskSteps, scrollToLatest]);
   useEffect(() => {
+    chatLimit.current = CHAT_PAGE;
     following.current = true; setStartersOpen(false); setLibrary([]); setWebEnabled(true); setRoutineDraft(undefined);
     setSelectedNoteIds(undefined); setChooserOpen(false); setAttachments([]);
     setRevision(previous => previous?.botId === selected ? previous : undefined);
@@ -689,7 +731,27 @@ export function App() {
   useEffect(() => {
     if (!pendingOpen || chat?.bot.botId !== pendingOpen.botId) return;
     const message = document.getElementById(`task-message-${pendingOpen.taskId}-assistant`);
-    if (!message) return;
+    if (!message) {
+      // A running task's card is in its running row at the bottom, where the chat opens; there is no reply to scroll to.
+      if (chat.tasks.some(task => task.taskId === pendingOpen.taskId && ['queued', 'running'].includes(task.status))) {
+        setPendingOpen(undefined);
+        return;
+      }
+      if (chat.hasMore && chatLimit.current < CHAT_PAGE_MAX) {
+        // Older than the loaded page: load more of this chat and look again once it arrives.
+        chatLimit.current = CHAT_PAGE_MAX;
+        const id = pendingOpen.botId;
+        void api<Chat>(chatPath(id))
+          .then(value => { if (selectedRef.current === id) setChat(value); })
+          .catch(e => { setError((e as Error).message); setPendingOpen(undefined); });
+        return;
+      }
+      // A refresh sent before widening can still land with the first page; wait for the wider one before giving up.
+      if (chat.hasMore && chat.messages.length <= CHAT_PAGE) return;
+      setError(chat.hasMore ? OLDER_THAN_CHAT : NOT_IN_CHAT);
+      setPendingOpen(undefined);
+      return;
+    }
     // A long result is read from its title; centring it opened the panel mid-text. The reader has left the bottom, and
     // the jump is instant so the first frames of a smooth scroll cannot read as following the latest messages again.
     following.current = false;
@@ -1048,9 +1110,17 @@ export function App() {
       }}
     >
       {finding && <ChatFind key={selected} container={messagesBox} onClose={() => setFinding(false)} />}
-      <div className="messages" aria-live="polite" ref={messagesBox} onScroll={onMessagesScroll}>
+      <div
+        className="messages"
+        aria-live="polite"
+        aria-busy={loadingEarlier || undefined}
+        ref={messagesBox}
+        tabIndex={-1}
+        onScroll={onMessagesScroll}
+      >
         {current && chat?.bot.botId === selected && (
           <ChatMessages
+            onShowEarlier={showEarlier}
             bot={current}
             bots={bots}
             chat={chat}

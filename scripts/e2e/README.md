@@ -9,6 +9,10 @@
   - `DAILYBOT_E2E_PLAYWRIGHT`：`playwright-core` 包的路径（例如 `~/.npm/_npx/<hash>/node_modules/playwright-core/index.mjs`）；不设则按 `playwright-core` 解析。
   - `DAILYBOT_E2E_CHROME`：Chromium 或 headless shell 可执行文件路径。
 
+## 一条命令跑（2026-10-27）
+
+`pnpm e2e <脚本>...`（`scripts/e2e/run.mts`）按下表的规则，为每个脚本单独准备临时目录、种子和宿主，并传入正确的参数：要慢宿主的用 `slow-host.mts`，要群的先跑 `e2e-ia`，需要数据目录的设置 `DAILYBOT_E2E_DATA_DIR`。跑完停掉宿主。通过的临时目录会删掉（加 `--keep` 保留）；失败的保留，并打印路径，里面有数据、`out/` 和日志。不认识的脚本退出码为 2，需要先在 `run.mts` 的 `RECIPES` 里加上它的做法。仍然需要先 `pnpm build`，并设置好 `DAILYBOT_E2E_PLAYWRIGHT` 和 `DAILYBOT_E2E_CHROME`。
+
 ## 用法
 
 ```sh
@@ -39,6 +43,7 @@ kill %1
 | `e2e-group-mention-echo.mjs` | #28 决定 4：草稿里 @ 两位成员时输入框上方回显“发出后按这个顺序回复：A → B”，只 @ 一位时不显示；1280 / 1920 / 375 无横向滚动（参数：种子 JSON、输出目录；会新建“点名验收组”，放在 e2e-ia 之后；失败退出码 1） | `group-mention-echo-*` 截图与 `group-mention-echo-e2e.json` |
 | `e2e-pending.mjs` | R4-07 左栏“待处理”：入口写件数、按聊天列出两张卡、无横向滚动；点一项打开那张卡所在的聊天；聊天里没有排在滚动区外面的绝对定位元素（2026-10-25，否则点开会把整个窗口滚上去）；1280 / 1920 / 375（种子：`seed.mts` 之后再跑 `seed-pending.mts <目录>`，写入后再启动宿主；参数：种子 JSON、输出目录；失败退出码 1） | `pending-*` 截图与 `pending-e2e.json` |
 | `e2e-pending-group.mjs` | 2026-10-27：从“待处理”打开群里的卡片，滚到放着它的那条消息：主持的提问卡在主持回复下，成员的命令卡在发起这件事的用户消息下；焦点落在那条消息上，卡片在视口内，没有“太早”的提示；先在群里 @ 成员发一条、写入一行等确认的命令（像 `e2e-group-command.mjs` 那样），再发 6 条消息把两张卡推出视口；1280 / 1920 / 375（种子：`seed.mts` 之后再跑 `seed-group-question.mts <目录>`，它输出的 JSON 作第一个参数；`DAILYBOT_E2E_DATA_DIR` 设为宿主的数据目录；失败退出码 1） | `pending-group-*` 截图与 `pending-group-e2e.json` |
+| `e2e-open-older.mjs` | 2026-10-27：从“待处理”打开一张早于聊天先加载的 200 条的卡片，聊天多加载到 1000 条并聚焦到那条回复；1280 / 375（种子：`seed.mts` 之后再跑 `seed-older-card.mts <目录>`，它输出的 JSON 作第一个参数；写入后再启动宿主；失败退出码 1） | `open-older-*` 截图与 `open-older-e2e.json` |
 | `e2e-inbox.mjs` | R2-10 计划结果收件箱 | `inbox-*` 截图 |
 | `e2e-rail.mjs` | 可展开的助手栏 | `rail-*` 截图 |
 | `e2e-search-settings.mjs` | 联网搜索设置 | `search-settings-*` 截图 |

@@ -1,5 +1,6 @@
 import { Fragment } from 'react';
 import {
+  CHAT_PAGE_MAX,
   taskDelegations,
   type ActionProposal,
   type BotDefinition,
@@ -57,6 +58,8 @@ export type ChatMessagesProps = {
   retryingTaskId?: string;
   /** Reference time for day labels; tests pin it. */
   now?: Date;
+  /** Loads the page of messages before the ones shown, while the API can return more. */
+  onShowEarlier?: () => void;
   onDraft: (value: string) => void;
   onCreateBot: () => void;
   onOpenBot: (botId: string) => void;
@@ -534,7 +537,11 @@ export function ChatMessages(props: ChatMessagesProps) {
 
   return (
     <>
-      {chat.hasMore && <div className="history-notice">仅显示最近 200 条消息</div>}
+      {chat.hasMore && (props.onShowEarlier && chat.messages.length < CHAT_PAGE_MAX ? (
+        <div className="history-notice">
+          已显示最近 {chat.messages.length} 条 · <button type="button" className="history-more" onClick={props.onShowEarlier}>显示更早的消息</button>
+        </div>
+      ) : <div className="history-notice">仅显示最近 {chat.messages.length} 条消息</div>)}
       {chat.messages.filter(m => m.role === 'user').length === 0 && (
         <Welcome
           bot={bot}

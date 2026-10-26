@@ -137,5 +137,7 @@ describe('computer settings and status', () => {
     expect(busy).toContain('npm install -g wecom-cli');
     expect(busy).not.toContain('asleep');
     expect(busy).toContain('href="#settings/computer"');
+    // R5-07: where plans run, and what a sleeping or closed Mac means for them, is said here too.
+    expect(busy).toContain('计划在这台电脑上的 Dailybot 执行，不需要本机执行权限。电脑睡眠、关机或 Dailybot 没在运行时不会执行');
   });
 });

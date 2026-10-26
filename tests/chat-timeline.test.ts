@@ -250,3 +250,24 @@ describe('failed reply after a saved operation', () => {
     expect(html).toContain('研究助手');
   });
 });
+
+// 2026-10-27: a chat loads its latest page; the reader can ask for earlier messages up to the API's most.
+describe('earlier messages', () => {
+  const page = (count: number) => Array.from({ length: count }, (_, index) =>
+    ({ ...message(`m${index}`, '2026-10-17T09:00:00+08:00'), content: `第 ${index} 条` }));
+  const withMore = (count: number, extra: Partial<ChatMessagesProps>) => renderToStaticMarkup(createElement(ChatMessages, {
+    bot, bots: [bot], chat: { bot, messages: page(count), tasks: [], hasMore: true }, taskSteps: {}, deltas: {}, now: NOW,
+    onDraft() {}, onCreateBot() {}, onOpenBot() {}, onOpenRoutines() {}, onRetry() {}, onResend() {}, onOpenModels() {},
+    async onConfirmProposal() {}, async onDismissProposal() {}, onCancelTask() {}, ...extra,
+  }));
+
+  it('offers to show earlier messages while more can be loaded, and says where it stops after that', () => {
+    const more = withMore(200, { onShowEarlier() {} });
+    expect(more).toContain('>显示更早的消息<');
+    expect(more).toContain('已显示最近 200 条');
+    const limit = withMore(1000, { onShowEarlier() {} });
+    expect(limit).not.toContain('显示更早的消息');
+    expect(limit).toContain('仅显示最近 1000 条消息');
+    expect(render([message('a', '2026-10-17T09:00:00+08:00')], [], { onShowEarlier() {} })).not.toContain('显示更早的消息');
+  });
+});
