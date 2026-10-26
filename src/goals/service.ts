@@ -50,15 +50,27 @@ export class GoalService {
     });
   }
 
-  /** Adds or removes one of the goal's own assistant's live plans. */
+  /**
+   * Adds or removes one of the goal's own assistant's live plans. A plan ticked while the goal is paused pauses now and
+   * comes back with the goal; one unticked keeps its state, and the goal no longer resumes it.
+   */
   link(goalId: string, expectedRevision: number, routineId: string, linked: boolean): Goal {
     return this.store.transaction(() => {
       const goal = this.current(goalId, expectedRevision);
+      if (goal.status === 'done' || goal.status === 'ended') throw new AppError(SETTLED[goal.status], 409);
       const plan = this.store.get<BotRoutine>('bot-routine', routineId);
       if (linked && (!plan || plan.botId !== goal.botId || plan.deleted)) throw new AppError('计划不存在', 404);
       const others = (goal.routineIds ?? []).filter(id => id !== routineId);
+      let pausedRoutineIds = (goal.pausedRoutineIds ?? []).filter(id => id !== routineId);
+      if (linked && plan && goal.status === 'paused' && !plan.paused) {
+        this.workspace.setRoutineInTransaction(goal.botId, routineId, true);
+        pausedRoutineIds = [...pausedRoutineIds, routineId];
+      } else if (linked && goal.pausedRoutineIds?.includes(routineId)) {
+        pausedRoutineIds = [...pausedRoutineIds, routineId];
+      }
       const next: Goal = {
-        ...goal, routineIds: linked ? [...others, routineId] : others, revision: goal.revision + 1, updatedAt: new Date().toISOString(),
+        ...goal, routineIds: linked ? [...others, routineId] : others, pausedRoutineIds, revision: goal.revision + 1,
+        updatedAt: new Date().toISOString(),
       };
       this.store.put(GOAL_KIND, goalId, next);
       return next;
@@ -81,15 +93,18 @@ export class GoalService {
         .filter((plan): plan is BotRoutine => Boolean(plan && plan.botId === goal.botId && !plan.deleted));
       let pausedRoutineIds = goal.pausedRoutineIds ?? [];
       if (step.to === 'active') {
+        const held: string[] = [];
         for (const plan of plans.filter(p => pausedRoutineIds.includes(p.id) && p.paused)) {
-          // A plan that cannot run again (past its end date, its skill archived) stays paused and says why there.
+          // A plan that cannot run again (past its end date, its skill archived) stays paused; the goal keeps it in
+          // pausedRoutineIds, so the goal page names it and a later pause and resume tries it again.
           try {
             this.workspace.setRoutineInTransaction(goal.botId, plan.id, false);
           } catch (err) {
             if (!(err instanceof AppError)) throw err;
+            held.push(plan.id);
           }
         }
-        pausedRoutineIds = [];
+        pausedRoutineIds = held;
       } else {
         const running = plans.filter(plan => !plan.paused);
         for (const plan of running) this.workspace.setRoutineInTransaction(goal.botId, plan.id, true);

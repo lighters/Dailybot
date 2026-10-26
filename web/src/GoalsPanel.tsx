@@ -31,6 +31,11 @@ const ACTION_LABELS: Record<GoalAction, { label: string; confirm?: string }> = {
   complete: { label: '标为完成', confirm: '确认完成（不能撤销）' },
   end: { label: '结束目标', confirm: '确认结束（不能撤销）' },
 };
+// A plan the goal paused that could not come back when it resumed (past its end date, its skill archived).
+const planState = (goal: Goal, plan: GoalPlan) => {
+  if (!plan.paused) return '';
+  return goal.status === 'active' && goal.pausedRoutineIds?.includes(plan.id) ? '（没能随目标恢复：可能已过截止日期，或用到的技能已归档）' : '（已暂停）';
+};
 const ACTIONS_FOR: Record<GoalStatus, GoalAction[]> = {
   active: ['pause', 'complete', 'end'], paused: ['resume', 'complete', 'end'], done: [], ended: [],
 };
@@ -49,10 +54,20 @@ export function GoalsPanel({ goals, bots, busy, onAct, onOpenChat, loadPlans, on
   const open = goals.find(goal => goal.goalId === openId);
   const [plans, setPlans] = useState<GoalPlan[]>();
   const openBot = open?.botId;
+  // Read again after each change of the goal: pausing or resuming it changes its plans too.
+  const openRevision = open?.revision;
   useEffect(() => {
+    if (!openBot) return;
+    loadPlans(openBot)
+      .then(next => { setPlans(next); setError(''); })
+      .catch((e: Error) => setError(e.message));
+  }, [openBot, openRevision, loadPlans]);
+  const close = () => {
+    setOpenId(undefined);
+    setArming(undefined);
     setPlans(undefined);
-    if (openBot) loadPlans(openBot).then(setPlans).catch((e: Error) => setError(e.message));
-  }, [openBot, loadPlans]);
+    setError('');
+  };
   if (open) {
     const act = async (action: GoalAction) => {
       if (ACTION_LABELS[action].confirm && arming !== action) {
@@ -71,7 +86,7 @@ export function GoalsPanel({ goals, bots, busy, onAct, onOpenChat, loadPlans, on
     return (
       <>
         <div className="panel-subhead">
-          <button className="panel-round" aria-label="返回目标" onClick={() => { setOpenId(undefined); setArming(undefined); }}>
+          <button className="panel-round" aria-label="返回目标" onClick={close}>
             <Icon name="back"/>
           </button>
           <strong className="panel-top-title" ref={title} tabIndex={-1}>{open.title}</strong>
@@ -107,7 +122,7 @@ export function GoalsPanel({ goals, bots, busy, onAct, onOpenChat, loadPlans, on
                 disabled={busy || open.status === 'done' || open.status === 'ended'}
                 onChange={e => void onLink(open, plan.id, e.target.checked).catch((err: Error) => setError(err.message))}
               />
-              {plan.name}{plan.paused ? '（已暂停）' : ''}
+              {plan.name}{planState(open, plan)}
             </label>
           ))}
           <div className="goal-actions">

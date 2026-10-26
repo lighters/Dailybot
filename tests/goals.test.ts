@@ -143,11 +143,12 @@ test('over HTTP goals are listed and acted on with their revision', async () => 
     const goalId = listed[0].goalId;
     const act = (action: string, expectedRevision: number) =>
       server.inject({ method: 'POST', url: `/api/goals/${goalId}/actions`, payload: { action, expectedRevision } });
+    const link = (payload: object) => server.inject({ method: 'POST', url: `/api/goals/${goalId}/routines`, payload });
+    expect((await link({ routineId: 'missing', linked: true, expectedRevision: 1 })).statusCode).toBe(404);
     expect((await act('pause', 9)).statusCode).toBe(409);
     expect((await act('complete', 1)).json()).toMatchObject({ status: 'done', revision: 2 });
     expect((await act('delete', 2)).statusCode).toBe(400);
-    const link = (payload: object) => server.inject({ method: 'POST', url: `/api/goals/${goalId}/routines`, payload });
-    expect((await link({ routineId: 'missing', linked: true, expectedRevision: 2 })).statusCode).toBe(404);
+    expect((await link({ routineId: 'missing', linked: true, expectedRevision: 2 })).statusCode).toBe(409);
   } finally {
     await server.close();
   }
@@ -210,4 +211,38 @@ test('a goal links its own assistant\'s plans; pausing or ending pauses them, re
   expect(paused(plan.routineId)).toBe(true);
   const otherPlans = application.workspace.details(other.botId).routines;
   expect(otherPlans.find(r => r.id === foreign.routineId)?.paused).toBe(false);
+});
+
+test('linking follows the goal\'s state, an ended goal takes no plans, and a plan that cannot resume stays the goal\'s', async () => {
+  const application = await open();
+  const bot = research(application);
+  const task = application.tasks.send(bot.botId, ASK, 'k1');
+  application.proposals.confirm(proposed(application.proposals.proposeGoal(task.taskId, { instruction: ASK, ...GOAL })), 'c1');
+  const [goal] = application.goals.list();
+  const weekly = { kind: 'calendar' as const, timeZone: 'Asia/Shanghai' as const, weekdays: [1], times: ['09:00'] };
+  const make = (name: string, key: string) =>
+    application.workspace.applyRoutineAction(bot.botId, { action: 'create', name, prompt: name, schedule: weekly }, key).routineId ?? '';
+  const first = make('每周一页纸', 'p1');
+  const late = make('后加的计划', 'p2');
+  const paused = (id: string) => application.workspace.details(bot.botId).routines.find(r => r.id === id)?.paused;
+  const stopped = application.goals.act(goal.goalId, application.goals.link(goal.goalId, 1, first, true).revision, 'pause');
+
+  // Ticked while the goal is paused: it pauses now and comes back with the goal.
+  const withLate = application.goals.link(goal.goalId, stopped.revision, late, true);
+  expect(paused(late)).toBe(true);
+  expect(withLate.pausedRoutineIds).toEqual([first, late]);
+  // Unticked while paused: the goal no longer holds it; the plan keeps its state for the user to resume.
+  const without = application.goals.link(goal.goalId, withLate.revision, late, false);
+  expect(without.pausedRoutineIds).toEqual([first]);
+  expect(paused(late)).toBe(true);
+
+  // A plan that cannot run again stays paused and stays the goal's, to come back on a later resume.
+  const record = application.store.get<{ until?: string }>('bot-routine', first);
+  application.store.put('bot-routine', first, { ...record, until: '2020-01-01' });
+  const back = application.goals.act(goal.goalId, without.revision, 'resume');
+  expect(paused(first)).toBe(true);
+  expect(back.pausedRoutineIds).toEqual([first]);
+
+  const ended = application.goals.act(goal.goalId, back.revision, 'end');
+  expect(() => application.goals.link(goal.goalId, ended.revision, late, true)).toThrow('目标已结束');
 });
