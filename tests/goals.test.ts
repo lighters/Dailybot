@@ -246,3 +246,26 @@ test('linking follows the goal\'s state, an ended goal takes no plans, and a pla
   const ended = application.goals.act(goal.goalId, back.revision, 'end');
   expect(() => application.goals.link(goal.goalId, ended.revision, late, true)).toThrow('目标已结束');
 });
+
+test('a plan the user resumes and pauses again while the goal is paused is the user\'s; resuming the goal leaves it', async () => {
+  const application = await open();
+  const bot = research(application);
+  const task = application.tasks.send(bot.botId, ASK, 'k1');
+  application.proposals.confirm(proposed(application.proposals.proposeGoal(task.taskId, { instruction: ASK, ...GOAL })), 'c1');
+  const [goal] = application.goals.list();
+  const weekly = { kind: 'calendar' as const, timeZone: 'Asia/Shanghai' as const, weekdays: [1], times: ['09:00'] };
+  const make = (name: string, key: string) =>
+    application.workspace.applyRoutineAction(bot.botId, { action: 'create', name, prompt: name, schedule: weekly }, key).routineId ?? '';
+  const mine = make('我自己停的', 'p1');
+  const edited = make('改过内容的', 'p2');
+  const linked = application.goals.link(goal.goalId, application.goals.link(goal.goalId, 1, mine, true).revision, edited, true);
+  const stopped = application.goals.act(goal.goalId, linked.revision, 'pause');
+  application.workspace.setRoutine(bot.botId, mine, false);
+  application.workspace.setRoutine(bot.botId, mine, true);
+  // Editing what a paused plan does is not pausing or resuming it: the goal still brings it back.
+  const revision = application.workspace.details(bot.botId).routines.find(r => r.id === edited)?.revision ?? 0;
+  application.workspace.updateRoutine(bot.botId, edited, { prompt: '改过的内容' }, revision);
+  application.goals.act(goal.goalId, stopped.revision, 'resume');
+  const paused = (id: string) => application.workspace.details(bot.botId).routines.find(r => r.id === id)?.paused;
+  expect([paused(mine), paused(edited)]).toEqual([true, false]);
+});

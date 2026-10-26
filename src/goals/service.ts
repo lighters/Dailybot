@@ -63,7 +63,7 @@ export class GoalService {
       const others = (goal.routineIds ?? []).filter(id => id !== routineId);
       let pausedRoutineIds = (goal.pausedRoutineIds ?? []).filter(id => id !== routineId);
       if (linked && plan && goal.status === 'paused' && !plan.paused) {
-        this.workspace.setRoutineInTransaction(goal.botId, routineId, true);
+        this.workspace.setRoutineInTransaction(goal.botId, routineId, true, goal.goalId);
         pausedRoutineIds = [...pausedRoutineIds, routineId];
       } else if (linked && goal.pausedRoutineIds?.includes(routineId)) {
         pausedRoutineIds = [...pausedRoutineIds, routineId];
@@ -94,7 +94,8 @@ export class GoalService {
       let pausedRoutineIds = goal.pausedRoutineIds ?? [];
       if (step.to === 'active') {
         const held: string[] = [];
-        for (const plan of plans.filter(p => pausedRoutineIds.includes(p.id) && p.paused)) {
+        // A plan the user paused or resumed since then carries no mark: it is theirs now and keeps its state.
+        for (const plan of plans.filter(p => pausedRoutineIds.includes(p.id) && p.paused && p.pausedByGoal === goal.goalId)) {
           // A plan that cannot run again (past its end date, its skill archived) stays paused; the goal keeps it in
           // pausedRoutineIds, so the goal page names it and a later pause and resume tries it again.
           try {
@@ -107,7 +108,7 @@ export class GoalService {
         pausedRoutineIds = held;
       } else {
         const running = plans.filter(plan => !plan.paused);
-        for (const plan of running) this.workspace.setRoutineInTransaction(goal.botId, plan.id, true);
+        for (const plan of running) this.workspace.setRoutineInTransaction(goal.botId, plan.id, true, goal.goalId);
         pausedRoutineIds = [...pausedRoutineIds, ...running.map(plan => plan.id)];
       }
       const now = new Date().toISOString();
