@@ -17,13 +17,17 @@ import { GROUP_KIND, type GroupChat } from '../contracts/group-chat.js';
 /** Enough of an earlier assistant's answer for the next one to build on; the main assistant sees it in full. */
 const PRIOR_RESULT_MAX = 6000;
 
+/** Cut by character, so a surrogate pair is never split in half. */
+function cutCharacters(value: string, max: number): { content: string; truncated?: true } {
+  const characters = Array.from(value);
+  return characters.length > max ? { content: characters.slice(0, max).join(''), truncated: true } : { content: value };
+}
+
 function priorResult(child: TaskRecord): NonNullable<TaskRecord['priorDelegations']>[number] {
   const result = { botName: child.botSnapshot.name, status: child.status };
   if (!child.response) return result;
-  const characters = Array.from(child.response);
-  const cut = characters.length > PRIOR_RESULT_MAX;
-  const response = cut ? characters.slice(0, PRIOR_RESULT_MAX).join('') : child.response;
-  return { ...result, response: withTruncationNote(child, response), ...(cut ? { truncated: true } : {}) };
+  const { content, truncated } = cutCharacters(child.response, PRIOR_RESULT_MAX);
+  return { ...result, response: withTruncationNote(child, content), ...(truncated ? { truncated } : {}) };
 }
 
 /** A result that stopped at the model's output cap says so in its own text, wherever another assistant reads it. */
@@ -31,13 +35,6 @@ export function withTruncationNote(task: TaskRecord, response: string): string {
   return task.responseTruncated ? `${response}\n${TRUNCATED_RESULT_NOTE}` : response;
 }
 
-/** Cut by character like an earlier assistant's result, so a surrogate pair is never split in half. */
-function sharedMaterial(material: string): NonNullable<TaskRecord['sharedMaterial']> {
-  const characters = Array.from(material);
-  return characters.length > HANDOFF_MATERIAL_MAX
-    ? { content: characters.slice(0, HANDOFF_MATERIAL_MAX).join(''), truncated: true }
-    : { content: material };
-}
 
 const MATERIAL_TRUNCATED_NOTE = '（材料过长，只给了开头）';
 
@@ -138,7 +135,7 @@ export class HandoffService {
           });
       const capabilities = { web: Boolean(caps.web) };
       // The memo comes from the parent's message at admission, never from the model's tool arguments.
-      const material = selected.material ? sharedMaterial(selected.material) : undefined;
+      const material = selected.material ? cutCharacters(selected.material, HANDOFF_MATERIAL_MAX) : undefined;
       const child: TaskRecord = {
         taskId, runId: taskId, botId, revision: 1, prompt: selection.objective, botSnapshot: structuredClone(target),
         status: 'queued', phase: '等待专业 Bot 执行', origin: 'delegation', parentTaskId,
