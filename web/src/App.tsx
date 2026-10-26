@@ -684,8 +684,10 @@ export function App() {
     if (!pendingOpen || chat?.bot.botId !== pendingOpen.botId) return;
     const message = document.getElementById(`task-message-${pendingOpen.taskId}-assistant`);
     if (!message) return;
-    // A long result is read from its title; centring it opened the panel mid-text.
-    message.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    // A long result is read from its title; centring it opened the panel mid-text. The reader has left the bottom, and
+    // the jump is instant so the first frames of a smooth scroll cannot read as following the latest messages again.
+    following.current = false;
+    message.scrollIntoView({ behavior: 'instant', block: 'start' });
     message.focus({ preventScroll: true });
     setPendingOpen(undefined);
   }, [chat, pendingOpen]);
