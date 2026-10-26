@@ -43,6 +43,8 @@ type SidebarProps = {
   pendingPanelOpen: boolean;
   pendingCount: number;
   onOpenPending: () => void;
+  goalsOpen: boolean;
+  onOpenGoals: () => void;
   /** Pin, hide, archive (asked first) or restore; shared with 编辑助手, which reports its own failure. */
   onBotAction: (bot: BotDefinition, action: Exclude<RailAction, 'copy-link'>) => void;
   /** The desktop rail shows names; owned by the app so ⌘B can toggle it too (useRailExpanded). */
@@ -354,6 +356,15 @@ export function Sidebar(props: SidebarProps) {
       >
         <Icon name="check"/>{labelled && <span className="rail-label">待处理</span>}
         {Boolean(props.pendingCount) && <span className="rail-count" aria-hidden="true">{props.pendingCount}</span>}
+      </button>
+      <button
+        className="rail-button rail-goals"
+        title="你交代要持续推进的事"
+        aria-label="目标"
+        aria-pressed={props.goalsOpen}
+        onClick={props.onOpenGoals}
+      >
+        <Icon name="target"/>{labelled && <span className="rail-label">目标</span>}
       </button>
       <button
         className="rail-button rail-results"

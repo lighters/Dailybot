@@ -22,6 +22,7 @@ const SECTIONS = [
   { entry: '.bot-heading', title: '助手详情', titled: false },
   { entry: '.rail-results', title: '成果', titled: true },
   { entry: '.rail-pending', title: '待处理', titled: true },
+  { entry: '.rail-goals', title: '目标', titled: true },
 ];
 // 群聊详情 opens from a group's conversation, so it is checked there (group chat direction A).
 const GROUP_SECTION = { entry: '.group-heading', title: '群聊详情' };
