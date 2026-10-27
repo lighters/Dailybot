@@ -18,6 +18,11 @@ export function grantTitle(titles: Readonly<Record<string, string>>, id: string)
   return Object.hasOwn(titles, id) ? titles[id] : id;
 }
 
+/** Connected and not being disconnected: only then can resources be picked; otherwise the row links to 连接. */
+export function connectorUsable(entry: ConnectorCatalogEntry): boolean {
+  return entry.install?.status === 'connected' && !entry.install.disconnectPending;
+}
+
 /**
  * Writability is per resource kind (Feishu sends to chats but only reads documents): one verb when every item
  * allows the same, otherwise the items are grouped by verb.
@@ -221,7 +226,7 @@ export function BotConnectors({ botId, disabled }: { botId: string; disabled: bo
       <div className="panel-card">
         {connectors.map(entry => {
           const grant = grants[entry.id] ?? { resources: [], titles: {}, writable: [] };
-          const usable = entry.install?.status === 'connected';
+          const usable = connectorUsable(entry);
           return (
             <div className="panel-row connector-row" key={entry.id}>
               <span className="panel-row-main">

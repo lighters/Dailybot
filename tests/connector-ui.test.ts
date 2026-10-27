@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { DISCONNECT_PENDING, type ActionProposal } from '../src/contracts/domain';
 import type { LoginView } from '../src/connectors/framework/login';
 import type { ConnectorCatalogEntry } from '../src/connectors/framework/service';
-import { emptyListNote, grantLine, grantTitle, pickerRows, ResourcePicker } from '../web/src/BotConnectors';
+import { connectorUsable, emptyListNote, grantLine, grantTitle, pickerRows, ResourcePicker } from '../web/src/BotConnectors';
 import { ConnectorSettingsView, connectorStatus } from '../web/src/ConnectorSettings';
 import { ProposalCard } from '../web/src/ProposalCard';
 import { settingsSectionFromHash } from '../web/src/settings-hash';
@@ -42,6 +42,9 @@ describe('connector settings', () => {
     const pending: ConnectorCatalogEntry = { ...connected, install: { ...connected.install!, disconnectPending: true } };
     expect(connectorStatus(pending)).toEqual({ text: DISCONNECT_PENDING, warn: true });
     expect(grantLine(pending, { resources: ['acme/widgets'], titles: {}, writable: [] })).toBe(DISCONNECT_PENDING);
+    // Screenshots at 1280 / 1920 / 375 showed 选择仓库 beside it: a connection being removed offers 去连接 instead.
+    expect(connectorUsable(pending)).toBe(false);
+    expect(connectorUsable(connected)).toBe(true);
     const html = renderToStaticMarkup(createElement(ConnectorSettingsView, {
       connectors: [pending], busy: false, error: '',
       onEdit: noop, onInstall: noop, onUninstall: noop, login: IDLE, onLogin: noop, onCancelLogin: noop,
