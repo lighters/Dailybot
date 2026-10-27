@@ -32,7 +32,7 @@ interface TraceEntry {
   id: string;
   call: string;
   result: string;
-  /** The tool refused the call (a product guard, an error); absent in traces written before #72. */
+  /** The product refused the call (see isRejection); absent in traces written before #72. */
   rejected?: true;
 }
 
@@ -65,14 +65,15 @@ function firstJson(content: unknown): Record<string, unknown> | undefined {
 }
 
 /**
- * Product tools refuse in three shapes: an error result, `{ rejected: true }` (guards, waiting for an answer) and a
- * hand-off whose every member was refused (`results[].status === 'rejected'`).
+ * Product tools refuse in three shapes: `{ rejected: true }` (guards, waiting for an answer), a command the product
+ * or the user denied (`status: 'denied'`) and a hand-off whose every member was refused (`results[].status ===
+ * 'rejected'`). An error result alone is not a refusal (review #79): a page that timed out or a command that failed
+ * may succeed when tried again, and the request budget already bounds how often.
  */
-function isRejection(result: Pick<ToolExecutionResult, 'content' | 'isError'>): boolean {
-  if (result.isError) return true;
-  const data = firstJson(result.content);
+function isRejection(content: ToolExecutionResult['content']): boolean {
+  const data = firstJson(content);
   if (!data) return false;
-  if (data.rejected === true) return true;
+  if (data.rejected === true || data.status === 'denied') return true;
   const results = data.results;
   return Array.isArray(results) && results.length > 0
     && results.every(item => item && typeof item === 'object' && 'status' in item && item.status === 'rejected');
@@ -101,13 +102,13 @@ export function recordToolCall(
   store: ProductStore,
   taskId: string,
   call: { id: string; name: string; arguments: unknown },
-  result: Pick<ToolExecutionResult, 'content' | 'isError'>
+  result: Pick<ToolExecutionResult, 'content'>
 ): void {
   const entry: TraceEntry = {
     id: call.id,
     call: callHash(call),
     result: hash(result.content),
-    ...(isRejection(result) ? { rejected: true } : {}),
+    ...(isRejection(result.content) ? { rejected: true } : {}),
   };
   const previous = store.get<TraceEntry[]>(TRACE, taskId) ?? [];
   if (previous.at(-1)?.id === call.id) return;

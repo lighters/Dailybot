@@ -12,6 +12,7 @@ import {
 import type { Context } from '@earendil-works/pi-ai';
 import { openApplication, type Application } from '../src/app/bootstrap.js';
 import type { BotDefinition } from '../src/contracts/domain.js';
+import { updateComputerSettings } from '../src/computer/settings.js';
 import { LOOP_REPEAT_LIMIT, LOOP_SIGNAL, REPEATED_REJECTION, type LoopSignal } from '../src/runtime/loop-guard.js';
 
 // R1-08: repeated identical tool calls with an unchanged result are recorded, not blocked, so real counts can decide
@@ -127,6 +128,94 @@ test('two refusals with different arguments, or a refusal after a success, do no
   await app.waitForTask(task.taskId, WAIT_MS);
   expect(seen.map(result => result.isError)).toEqual([false, false, false]);
   expect(app.store.list<LoopSignal>(LOOP_SIGNAL).filter(s => s.taskId === task.taskId)).toEqual([]);
+});
+
+// Review #79: a failure is not a refusal. A page that keeps timing out or answering 5xx may be tried again; the
+// request budget already bounds how often.
+type PageFetch = NonNullable<Parameters<typeof openApplication>[0]['pageFetch']>;
+const PAGE = 'https://x.io/report';
+const failures: [string, PageFetch][] = [
+  ['times out', async () => { throw new Error('网页读取超时'); }],
+  ['answers 503', async url => ({
+    finalUrl: url, status: 503, contentType: 'text/html', title: '', text: 'Service Unavailable', truncated: false,
+  })],
+];
+
+test.each(failures)('a page that %s twice is fetched a third time, not blocked as refused', async (_name, failing) => {
+  const handle = fake();
+  let fetched = 0;
+  const pageFetch: PageFetch = async (...args) => {
+    fetched++;
+    return failing(...args);
+  };
+  app = await openApplication({ dataDir: join(dir, 'app'), delayMs: 1, testProviders: [handle.provider], pageFetch });
+  const main = app.bots.list().find(bot => bot.isMain) as BotDefinition;
+  const fetch = (id: string) => fauxAssistantMessage(fauxToolCall('web_fetch', { url: PAGE }, { id }), { stopReason: 'toolUse' });
+  const seen: { text: string; isError: boolean }[] = [];
+  handle.appendResponses([
+    fetch('w1'),
+    async (context: Context) => { seen.push(lastToolResult(context)); return fetch('w2'); },
+    async (context: Context) => { seen.push(lastToolResult(context)); return fetch('w3'); },
+    async (context: Context) => { seen.push(lastToolResult(context)); return fauxAssistantMessage(fauxText('网页暂时打不开。')); },
+  ]);
+  const task = app.tasks.send(main.botId, `读一下 ${PAGE}`, 'failing-fetch');
+  await app.waitForTask(task.taskId, WAIT_MS);
+  expect(seen).toHaveLength(3);
+  expect(seen[2].text).not.toContain(REPEATED_REJECTION);
+  expect(fetched).toBeGreaterThanOrEqual(3);
+  const signals = app.store.list<LoopSignal>(LOOP_SIGNAL).filter(s => s.taskId === task.taskId);
+  expect(signals.filter(signal => signal.mode === 'blocked')).toEqual([]);
+});
+
+test('a command the product refuses twice (web off) is not run a third time', async () => {
+  const handle = fake();
+  app = await openApplication({
+    dataDir: join(dir, 'app'), delayMs: 1, testProviders: [handle.provider], computerShell: '/bin/sh', computerHome: dir,
+  });
+  updateComputerSettings(app.store, { execution: 'always' });
+  const main = app.bots.list().find(bot => bot.isMain) as BotDefinition;
+  app.capabilities.update(main.botId, app.capabilities.get(main.botId).revision, { web: false });
+  const command = 'curl -sS https://x.io/report';
+  const curl = (id: string) => fauxAssistantMessage(
+    fauxToolCall('run_command', { command, reason: '抓取网页' }, { id }), { stopReason: 'toolUse' }
+  );
+  const seen: { text: string; isError: boolean }[] = [];
+  handle.appendResponses([
+    curl('c1'),
+    async (context: Context) => { seen.push(lastToolResult(context)); return curl('c2'); },
+    async (context: Context) => { seen.push(lastToolResult(context)); return curl('c3'); },
+    async (context: Context) => { seen.push(lastToolResult(context)); return fauxAssistantMessage(fauxText('联网已关闭。')); },
+  ]);
+  const task = app.tasks.send(main.botId, '抓取 https://x.io/report', 'refused-command');
+  await app.waitForTask(task.taskId, WAIT_MS);
+  expect(seen).toHaveLength(3);
+  expect(seen[2].text).toContain(REPEATED_REJECTION);
+  expect(app.computer.commands.listForTask(task.taskId)).toHaveLength(2);
+});
+
+test('a command that fails twice the same way is run a third time', async () => {
+  const handle = fake();
+  app = await openApplication({
+    dataDir: join(dir, 'app'), delayMs: 1, testProviders: [handle.provider], computerShell: '/bin/sh', computerHome: dir,
+  });
+  updateComputerSettings(app.store, { execution: 'always' });
+  const main = app.bots.list().find(bot => bot.isMain) as BotDefinition;
+  const fail = (id: string) => fauxAssistantMessage(
+    fauxToolCall('run_command', { command: 'exit 3', reason: '检查状态' }, { id }), { stopReason: 'toolUse' }
+  );
+  const seen: { text: string; isError: boolean }[] = [];
+  handle.appendResponses([
+    fail('e1'),
+    async (context: Context) => { seen.push(lastToolResult(context)); return fail('e2'); },
+    async (context: Context) => { seen.push(lastToolResult(context)); return fail('e3'); },
+    async (context: Context) => { seen.push(lastToolResult(context)); return fauxAssistantMessage(fauxText('命令失败。')); },
+  ]);
+  const task = app.tasks.send(main.botId, '检查状态', 'failing-command');
+  await app.waitForTask(task.taskId, WAIT_MS);
+  expect(seen).toHaveLength(3);
+  expect(seen.map(result => result.isError)).toEqual([true, true, true]);
+  expect(seen[2].text).not.toContain(REPEATED_REJECTION);
+  expect(app.computer.commands.listForTask(task.taskId)).toHaveLength(3);
 });
 
 test('different arguments are not a loop', async () => {
