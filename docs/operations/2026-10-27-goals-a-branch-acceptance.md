@@ -96,3 +96,5 @@
 | — | 行长整理；结束确认截图先滚到按钮 | `908efde`、`83307bb` |
 
 验证：`pnpm check --base origin/main` 2,689 项通过；`pnpm build` 后 `pnpm e2e --keep e2e-goals.mjs e2e-ia.mjs e2e-sweep.mjs`（4393）三个都是退出码 0（`dailybot-e2e-BsP8zl`、`dailybot-e2e-ZZsZHj`、`dailybot-e2e-1Kxq2y`；截图滚动修改后 e2e-goals 重跑 `dailybot-e2e-jXKPus`，也是 0）。截图已按重跑结果更新（同名文件）。三个问题重看：答案不变；新的一点：1280 下带目标名的确认按钮折成两行（[截图](../../outputs/goals-a-20261027/goals-confirm-end-1280.jpg)），按钮样式不变，能读全。
+
+复审（同晚）：**可以合入**，先做四处小改：`listShown` 按每个未归档助手 `listWhere`（`dcf638d`）；`frozenGoals` 少带的个数冻结为 `goalsOmitted`，指令加一句“另有 N 个进行中的目标未列出，用户提到时请其在目标面板查看”，同一条指令把字段叫“第一步（创建时写的）”（`0092b33`）；确认按钮里的目标名超过 12 个字截断加“…”、“（不能撤销）”不折行、确认态悬停保留危险色底（`0f08753`，e2e-goals 断言先失败后通过）。之后 `pnpm check --base origin/main` 2,689 项通过，`pnpm e2e --keep e2e-goals.mjs e2e-ia.mjs` 都是 0（`dailybot-e2e-p9tZAV`、`dailybot-e2e-E7z1gk`）；[结束前确认 1280](../../outputs/goals-a-20261027/goals-confirm-end-1280.jpg) 已更新，确认按钮一行、危险色底。
