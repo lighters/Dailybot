@@ -21,6 +21,8 @@ const schedule = { kind: 'calendar' as const, timeZone: 'Asia/Shanghai' as const
 const plan = workspace.createRoutine(research.botId, {
   name: '每天 AI 动态（合成）', prompt: '整理 AI 编程助手的动态', schedule, requestId: 'digest-plan',
 });
+// The plan's instructions as last set on 10/24 (Shanghai), so the card says 按 10/24 的偏好生成.
+store.put('bot-routine', plan.id, { ...plan, promptUpdatedAt: '2026-10-23T17:00:00.000Z' });
 const task = workspace.runRoutineNow(research.botId, plan.id, 'digest');
 tasks.publishDigest(task.taskId, [
   {

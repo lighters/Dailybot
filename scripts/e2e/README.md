@@ -64,6 +64,7 @@ kill %1
 | `e2e-inbox-upcoming.mjs` | R2-10：成果 → 计划结果上方列出“接下来”的计划运行，跨助手按时间排（参数：种子 JSON、输出目录） | `inbox-upcoming-*` 截图与 JSON |
 | `e2e-first-run.mjs` | 空数据目录的第一屏只有一个“连接模型”，点“先用模拟模式看看”后仍是一个（参数：输出目录；宿主用全新的空数据目录，不预置种子） | `first-run-*` 截图与 JSON |
 | `e2e-handoff-card.mjs` | 交给几个助手的确认卡写明“确认后会同时交给这些助手”（种子：`seed-handoff-card.mts`，写入后再启动宿主） | `handoff-card-*` 截图与 JSON |
+| `e2e-digest.mjs` | 动态 C（分支）：计划运行的回复下出动态卡，两条都显示、第二条写“转述 · 未核实”、卡片底部写“按 10/24 的偏好生成”；先输入“先说一句”再点“少一点这类”，输入框是原文加一行、焦点在输入框、引用这条回复、没有发送；1280 / 1920 / 375 无横向滚动（种子：`seed.mts` 之后再跑 `seed-digest.mts <目录>`，它输出的 JSON 作第一个参数；失败退出码 1） | `digest-*` 截图与 `digest-e2e.json` |
 | `e2e-dialog-focus.mjs` | 新建助手、设置、编辑助手三个弹窗打开时，Tab 到不了后面的页面，关闭后页面恢复可用、焦点回到打开它的按钮；1280 / 375 | `dialog-focus-e2e-*.json` |
 | `e2e-avatar-menu.mjs` | 左栏头像右键菜单：右键 / Shift+F10 / 手机长按打开，菜单项、Esc 还焦点、复制链接、置顶、隐藏、归档先确认、“编辑助手”里置顶失败写在它自己里面；1280 / 1920 / 375；会改数据，放在最后跑（参数：种子 JSON、输出目录；失败退出码 1） | `avatar-menu-*` 截图与 JSON |
 | `e2e-menu-keyboard.mjs` | 用键盘打开输入框的 + 菜单和账户菜单时，焦点在第一项；按 Escape 后回到菜单按钮 | `menu-keyboard-e2e-*.json` |

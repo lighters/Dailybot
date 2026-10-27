@@ -24,6 +24,7 @@ for (const [name, width, height] of [['1280', 1280, 800], ['1920', 1920, 1080], 
   await page.locator('.digest-card').scrollIntoViewIfNeeded();
   const items = await page.locator('.digest-item .digest-title').allInnerTexts();
   const sources = await page.locator('.digest-source').allInnerTexts();
+  const basis = await page.locator('.digest-basis').innerText();
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   await page.screenshot({ path: `${out}/digest-${name}.png` });
   // What is already typed stays; each button adds its line after it.
@@ -33,8 +34,9 @@ for (const [name, width, height] of [['1280', 1280, 800], ['1920', 1920, 1080], 
   const focused = await page.evaluate(() => document.activeElement?.id ?? '');
   const quoted = await page.locator('.composer-quote').isVisible();
   const asked = await (await fetch(`${base}/api/bots/${seed.botId}/chat`)).json();
-  results[name] = { items, sources, overflow, draft, focused, quoted, messages: asked.messages.length, errors };
-  if (items.length !== 2 || !sources[1]?.includes('转述 · 未核实') || overflow > 0 || !quoted || focused !== 'chat-composer'
+  results[name] = { items, sources, basis, overflow, draft, focused, quoted, messages: asked.messages.length, errors };
+  if (items.length !== 2 || !sources[1]?.includes('转述 · 未核实') || basis !== '按 10/24 的偏好生成' || overflow > 0
+    || !quoted || focused !== 'chat-composer'
     || draft !== '先说一句\n以后动态里少一点「Agent 实践」这类内容' || errors.length) {
     failures.push(name);
   }
