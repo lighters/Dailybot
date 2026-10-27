@@ -38,11 +38,10 @@ import {
   type Relauncher,
   type UpdateRoots,
 } from './updates/recover';
-import { timestamp } from './updates/state';
+import { UPDATES_DIR, timestamp } from './updates/state';
 import { ShellWindows, shellDir } from './windows';
 
 const LOG_DIR = 'Library/Logs/Dailybot';
-const UPDATES_DIR = 'Library/Application Support/Dailybot Updates';
 const PAYLOAD_RESOURCE = 'host';
 const PAYLOAD_ENV = 'DAILYBOT_DESKTOP_PAYLOAD';
 const APP_EXTENSION = '.app';

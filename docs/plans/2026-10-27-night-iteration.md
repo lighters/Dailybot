@@ -25,13 +25,13 @@
 
 | 序 | 范围（今晚完成的标准） | 文件归属 | 验收 |
 |---|---|---|---|
-| **0 · 同步与首次发布** | `git fetch`；主工作区 `main` 快进到 origin/main 且干净后，开工先 `pnpm release` 发一版（昨夜 50 个提交已全量回归）。前置条件不满足就如实记录，不绕过 | 无代码改动 | `pnpm service status` 健康、版本为最新提交 |
+| **0 · 同步与首次发布** | `git fetch`；主工作区 `main` 快进到 origin/main 且干净后，开工先 `pnpm release --local` 装一版到本机（昨夜 50 个提交已全量回归）。前置条件不满足就如实记录，不绕过 | 无代码改动 | `pnpm service status` 健康、版本为最新提交 |
 | **1 · 修复批（#79 审阅待决）** | ① 切换助手时清掉 `keepPlace`、不属于当前助手的 `pendingOpen`；首读与“显示更早”带请求序号，旧快照不覆盖新状态；② 设置 → 记忆与助手详情的记忆添加、导入：重试复用固定请求 id；③ 卸载连接器启动恢复失败时保留卸载意图，不标成待重连；④ `quotedHead` 单字动词不截断助手名（“让小说家写诗”）；⑤ `reachesNetwork` 补 `git clone` / `pip install` / `npx`，去掉对 `python3 -c "print(...)"` 的误判，并按上面的决定放行回环；⑥ 循环守卫与 `SHARED_ASK` 按产品决定改；⑦ `OLDER_THAN_PAGE` 引用 `CHAT_PAGE`。每项先写失败测试 | `web/src/App.tsx`、`MemorySettings.tsx`、`BotDetails.tsx`、`GroupConversation.tsx`；`src/connectors/framework/service.ts`、`src/bots/delegation-intent.ts`、`src/computer/risk.ts`、`src/runtime/loop-guard.ts`、`src/contracts/memory.ts` | 运行时/权限改动独立只读审阅；①的界面改动跑 `pnpm e2e` 并截 1280 / 1920 / 375 |
 | **2 · 目标 A 收尾并合入** | 在 `feat/goals-r7-01` 上合入 origin/main；去掉“等你决定”分组；Design.md 入口清单加“目标”，`web/src/panel.ts`、`tests/navigation.test.ts` 同步；`e2e-goals`、`e2e-ia`、`e2e-sweep` 通过；三宽度截图并回答三个问题；存储迁移写明备份与回滚；运行时与界面各一轮审阅后开 PR 合入 main；changes/ 写一页 | 分支上的目标模块、`web/src/panel.ts`、Design.md、`tests/navigation.test.ts` | 验收记录更新到 `docs/operations/2026-10-27-goals-a-branch-acceptance.md`，合入后改名去掉 branch |
 | **3 · 动态 C 补第 3 项并合入** | 在 `feat/feed-r7-02-c` 上合入 origin/main；每期记下计划的版本号并显示“按 10/24 的偏好生成”；离线评测加用例；审阅后开 PR 合入 main；changes/ 写一页 | 分支上的动态卡模块、`evals/` | `pnpm eval` 通过；三宽度截图 |
 | **4 · 真实模型批次（40 次，Owner 批准）** | 沿用 4319 验收实例，预算设为 40，每任务上限保持默认；按下表逐项跑，**每项失败即停，不重试**；结束后预算设为 0。记录到 `docs/operations/real-acceptance-20261027.md`：实际请求数、结果、缺陷 | 只读正式数据目录；不改模型设置 | 每项有任务 id、请求数、结论 |
 | **5 · 旧分支处置** | `feat/suggest-handoff`：核对主线“文字点名只生成提议卡”是否已覆盖它，覆盖则删远端分支，否则记入 backlog；`feat/avatar-menu`、`feat/card-expiry`：不 rebase，在 main 上按各自验收记录重做为小提交（卡片过期按上面的 24 小时决定），做不完就删旧分支、留 backlog 条目 | 分别独立 | 同上 |
-| **6 · 收尾（05:30 后）** | 全部合入后再 `pnpm release` 一次；写 `docs/iterations/2026-10-27.md`、lessons-learned、ROADMAP / backlog 状态；R7 两行改“已合入（真实模型待验 / 已验）” | 文档 | GitHub 与本地一致，服务健康 |
+| **6 · 收尾（05:30 后）** | 全部合入后再 `pnpm release --local` 一次；写 `docs/iterations/2026-10-27.md`、lessons-learned、ROADMAP / backlog 状态；R7 两行改“已合入（真实模型待验 / 已验）” | 文档 | GitHub 与本地一致，服务健康 |
 
 ### 真实模型批次（合计 40 次，不够不自行提高）
 

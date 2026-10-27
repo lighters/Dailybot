@@ -20,6 +20,7 @@ const ready: ReleaseEnv = {
   ghReady: true,
   signingKeyPresent: true,
   bridge: false,
+  local: false,
   signingIdentity: '0123456789ABCDEF0123456789ABCDEF01234567',
   certificateExpiry: new Date(NOW.getTime() + 365 * DAY_MS),
   now: NOW,
@@ -41,8 +42,17 @@ test('preflight reports HEAD that differs from origin/main', () => {
   expect(preflightProblems({ ...ready, remoteSha: 'def' })).toEqual(['HEAD 尚未推送到 origin/main']);
 });
 
-test('preflight reports an unusable gh', () => {
+test('preflight reports an unusable gh, except for a local install that never reaches GitHub', () => {
   expect(preflightProblems({ ...ready, ghReady: false })).toEqual(['gh 未登录或无法访问仓库']);
+  expect(preflightProblems({ ...ready, ghReady: false, local: true })).toEqual([]);
+});
+
+test('a local install still needs main, a clean tree and a pushed HEAD', () => {
+  expect(preflightProblems({ ...ready, local: true, branch: 'dev', dirty: true, remoteSha: 'def' })).toEqual([
+    '当前分支不是 main（是 dev）',
+    '工作区有未提交的改动',
+    'HEAD 尚未推送到 origin/main',
+  ]);
 });
 
 test('preflight stops when the signing identity is missing instead of falling back to ad-hoc', () => {
