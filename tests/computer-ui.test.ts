@@ -123,6 +123,7 @@ describe('computer settings and status', () => {
     const html = renderToStaticMarkup(createElement(ComputerSettingsView, { data, onChange: noop }));
     expect(html).toContain('无人在场时的确认时限');
     expect(html).toContain('计划等无人在场时产生的命令确认，超过这个时间没有处理就过期');
+    expect(html).toContain('Dailybot 重启时，等待中的确认也会过期。');
     expect(html).toContain('aria-label="无人在场时的确认时限（数值）" type="number" min="1" value="1"');
     expect(html).toContain('<option value="day" selected="">天</option>');
     const ninety = renderToStaticMarkup(createElement(ComputerSettingsView, {

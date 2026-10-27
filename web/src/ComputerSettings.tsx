@@ -22,7 +22,7 @@ export type ComputerData = Settings & {
 export const MODE_LABELS: Record<ExecutionMode, string> = { always: '始终允许', ask: '每次询问', off: '关闭' };
 const LIMIT_LABEL = '无人在场时的确认时限';
 const LIMIT_HINT = '计划等无人在场时产生的命令确认，超过这个时间没有处理就过期，命令不会运行；'
-  + '你在聊天里发起的不受影响（10 分钟到 7 天）。改动只影响之后产生的确认。';
+  + '你在聊天里发起的不受影响（10 分钟到 7 天）。改动只影响之后产生的确认；Dailybot 重启时，等待中的确认也会过期。';
 const LIMIT_INVALID = '请填写 10 分钟到 7 天之间的整数时长，未保存';
 const LIMIT_UNITS = { minute: { label: '分钟', minutes: 1 }, hour: { label: '小时', minutes: 60 }, day: { label: '天', minutes: 1_440 } };
 type LimitUnit = keyof typeof LIMIT_UNITS;
