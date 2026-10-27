@@ -25,11 +25,12 @@ const GROUPS: { title: string; statuses: GoalStatus[] }[] = [
 ];
 const STATUS_LABELS: Record<GoalStatus, string> = { active: '进行中', paused: '已暂停', done: '已完成', ended: '已结束' };
 // Completing or ending cannot be undone, so each takes a second click on the same button.
-const ACTION_LABELS: Record<GoalAction, { label: string; confirm?: string }> = {
+// The confirm names the goal: by the actions at the bottom of the page its title may be scrolled out of view.
+const ACTION_LABELS: Record<GoalAction, { label: string; confirm?: (title: string) => string }> = {
   pause: { label: '暂停' },
   resume: { label: '继续' },
-  complete: { label: '标为完成', confirm: '确认完成（不能撤销）' },
-  end: { label: '结束目标', confirm: '确认结束（不能撤销）' },
+  complete: { label: '标为完成', confirm: title => `确认完成「${title}」（不能撤销）` },
+  end: { label: '结束目标', confirm: title => `确认结束「${title}」（不能撤销）` },
 };
 // A plan the goal paused that could not come back when it resumed (past its end date, its skill archived).
 const planState = (goal: Goal, plan: GoalPlan) => {
@@ -123,7 +124,7 @@ export function GoalsPanel({ goals, bots, busy, onAct, onOpenChat, loadPlans, on
               <button className="settings-button" onClick={() => onOpenChat(open.botId)}>到「{nameOf(open.botId)}」的聊天</button>
             </div>
           </div>
-          <p className="details-caption">创建于 {shanghaiTime(open.createdAt)} · 第 {open.revision} 版。</p>
+          <p className="details-caption">创建于 {shanghaiTime(open.createdAt)}。</p>
           <h3>「{nameOf(open.botId)}」的计划</h3>
           {plans && plans.length > 0 && (
             <div className="panel-card">
@@ -165,7 +166,7 @@ export function GoalsPanel({ goals, bots, busy, onAct, onOpenChat, loadPlans, on
                 disabled={busy}
                 onClick={() => void act(action)}
               >
-                {arming === action ? ACTION_LABELS[action].confirm : ACTION_LABELS[action].label}
+                {arming === action ? ACTION_LABELS[action].confirm?.(open.title) : ACTION_LABELS[action].label}
               </button>
             ))}
           </div>
