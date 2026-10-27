@@ -100,6 +100,7 @@
 | 10-19 | [desktop-client](desktop-client-acceptance.md) | 桌面客户端与每日发布（Tauri 版，后换 Electron） |
 | 10-19 | [issue2-environment-prep](issue2-environment-prep-acceptance.md) | 切换数据目录与环境名（issue #2 A 阶段） |
 | 10-21 | [electron-shell](electron-shell-acceptance.md) · [update-prompt](update-prompt-acceptance.md) | Electron 外壳、更新提示 |
+| 10-27 | [card-expiry-24h](2026-10-27-card-expiry-24h-acceptance.md) | 无人在场的命令确认时限：默认 24 小时，可调 10 分钟到 7 天（R4-08） |
 
 ### 界面与设计
 
