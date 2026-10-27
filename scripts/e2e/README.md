@@ -86,6 +86,7 @@ kill %1
 | `shots-presence.mjs` | 方向 C 第二步（在场感）方向稿截图：三个方案、1280 / 375 / 1920、悬停、减少动态效果、状态对照板（不需要宿主） | `outputs/presence-20261021/` |
 | `shots-connect.mjs` | #27 连接工作应用方向稿截图（`docs/design/directions/connect.html`）：方向 A 任务里的连接卡各状态、方向 B 设置里的向导，1280 / 375 / 1920，检查无横向溢出（不需要宿主；参数只有输出目录，默认 `outputs/connect-directions-20261024/`） | `a-*`、`b-*` 截图 |
 | `shots-palette.mjs` | 配色方向稿（`docs/design/directions/palette.html`）截图：现状与 A / B / C 三个方案，各有聊天与“色板 + 对比度 + 控件”两页，浅色与深色（不需要宿主；参数只有输出目录） | `outputs/palette-20261021/` |
+| `shots-pending-disconnect.mjs` | 2026-10-27 review #79：断开未完成的连接（种子：`seed-pending-disconnect.mts <空目录>`，写入后再启动宿主；它把凭据文件写坏，启动恢复删不掉密钥）。设置 → 连接写“断开未完成，请重试断开”并有“断开”，Daily 的助手详情 → 连接同一句、只有“去连接”，1280 / 1920 / 375 无横向滚动（参数只有输出目录；不改数据；失败退出码 1） | `pending-disconnect-*` 截图与 `pending-disconnect-e2e.json` |
 | `shots-tokens.mjs` | 设计 token 证据：隔离宿主上的聊天、助手详情、设置在 1280 / 1920 / 375 的浅色与深色截图，以及 Mac 客户端三个本地页（`desktop/electron/ui`，直接从文件系统打开）的浅色与深色；改 token 前后各跑一次比对（参数只有输出目录） | `app-*`、`shell-*` 截图与 `tokens-shots.json` |
 
 在同一个宿主上连续跑多个脚本时：`e2e-select` 和 `e2e-inbox-detail` 会核对种子刚写入时的资料数量，要放在会添加资料的脚本之前，或者单独起一个宿主跑；`e2e-presence` 要用 `slow-host.mts` 起的慢速宿主，普通宿主上任务结束得太快，没法停止其中一个。
