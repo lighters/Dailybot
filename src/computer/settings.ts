@@ -25,7 +25,7 @@ const KEYS: readonly string[] = Object.keys(DEFAULT_SETTINGS);
 const MODES: readonly ExecutionMode[] = ['always', 'ask', 'off'];
 const SETTINGS_ID = 'computer';
 const INVALID = '电脑设置无效';
-export const UNATTENDED_APPROVAL_INVALID = '无人在场时的确认时限应在 10 分钟到 7 天之间';
+const UNATTENDED_APPROVAL_INVALID = '无人在场时的确认时限应在 10 分钟到 7 天之间';
 
 function integerIn(value: unknown, min: number, max: number): value is number {
   return typeof value === 'number' && Number.isInteger(value) && value >= min && value <= max;
