@@ -32,6 +32,24 @@ export interface Goal {
 export type GoalSnapshot = Pick<Goal, 'goalId' | 'revision' | 'title' | 'doneWhen' | 'deliverable' | 'nextStep'>;
 
 /** A goal as a task carries it. */
-export function goalSnapshot({ goalId, revision, title, doneWhen, deliverable, nextStep }: Goal): GoalSnapshot {
+function goalSnapshot({ goalId, revision, title, doneWhen, deliverable, nextStep }: Goal): GoalSnapshot {
   return { goalId, revision, title, doneWhen, deliverable, nextStep };
+}
+
+/** Open goals one task carries, newest first; their text fields together stay within the budget. */
+export const GOAL_CONTEXT_MAX = 5;
+export const GOAL_CONTEXT_CHARACTERS = 2000;
+
+/** The goals a task freezes: the most recently changed first, stopping before the count or the budget is passed. */
+export function frozenGoals(goals: readonly Goal[]): GoalSnapshot[] {
+  const newest = [...goals].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || b.goalId.localeCompare(a.goalId));
+  const kept: GoalSnapshot[] = [];
+  let characters = 0;
+  for (const goal of newest.slice(0, GOAL_CONTEXT_MAX)) {
+    const size = goal.title.length + goal.doneWhen.length + goal.deliverable.length + goal.nextStep.length;
+    if (characters + size > GOAL_CONTEXT_CHARACTERS) break;
+    characters += size;
+    kept.push(goalSnapshot(goal));
+  }
+  return kept;
 }

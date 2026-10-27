@@ -9,6 +9,7 @@ import { buildConversationInstructions } from '../src/runtime/instructions.js';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { ProposalCard } from '../web/src/ProposalCard';
+import { GOAL_CONTEXT_CHARACTERS, GOAL_CONTEXT_MAX, GOAL_FIELD_MAX } from '../src/contracts/goals.js';
 
 // R7-01 (entry: direction A, 2026-10-27): "帮我持续推进这件事" becomes a goal the user confirms on a card. A goal
 // keeps who owns it, when it is done, what each delivery is and the next step; only the user changes its state.
@@ -125,6 +126,34 @@ test('an assistant\'s tasks carry its open goals, frozen; paused and finished on
     task: next, live: true, allowedCreate: false, allowedRoutine: false, allowedDelegate: false, toolNames: [],
   });
   expect(text).toContain('goalContext');
+});
+
+test('a task carries at most the newest few open goals, within a character budget', async () => {
+  const application = await open();
+  const bot = research(application);
+  const asked = application.tasks.send(bot.botId, ASK, 'k0');
+  const make = (index: number, long: boolean) => {
+    const goal = application.goals.create({
+      botId: bot.botId, title: `目标 ${index}`, doneWhen: long ? '完'.repeat(GOAL_FIELD_MAX) : '你说停',
+      deliverable: long ? '交'.repeat(GOAL_FIELD_MAX) : '一页纸', nextStep: long ? '步'.repeat(GOAL_FIELD_MAX) : '第 1 期',
+      sourceTaskId: asked.taskId,
+    }, `g${index}`);
+    // Made within one millisecond; a later index is the more recently changed goal.
+    const updatedAt = new Date(Date.UTC(2026, 9, 27, 0, 0, index)).toISOString();
+    application.store.put('goal', goal.goalId, { ...goal, updatedAt });
+  };
+  for (let index = 1; index <= GOAL_CONTEXT_MAX + 2; index++) make(index, false);
+  const short = application.tasks.send(bot.botId, '推进一下', 'k1').goalContext ?? [];
+  expect(short.map(goal => goal.title)).toEqual(
+    Array.from({ length: GOAL_CONTEXT_MAX }, (_, i) => `目标 ${GOAL_CONTEXT_MAX + 2 - i}`),
+  );
+  for (let index = 10; index < 10 + GOAL_CONTEXT_MAX; index++) make(index, true);
+  const long = application.tasks.send(bot.botId, '再推进', 'k2').goalContext ?? [];
+  const characters = long.reduce((sum, goal) => sum + goal.title.length + goal.doneWhen.length
+    + goal.deliverable.length + goal.nextStep.length, 0);
+  expect(long.length).toBeGreaterThan(0);
+  expect(long.length).toBeLessThan(GOAL_CONTEXT_MAX);
+  expect(characters).toBeLessThanOrEqual(GOAL_CONTEXT_CHARACTERS);
 });
 
 test('only the assistant\'s own chat gets the goal tool, and the model is told a goal starts only on the card', async () => {
