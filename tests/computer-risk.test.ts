@@ -289,6 +289,13 @@ test.each([
   'curl -q http://localhost${HOST_SUFFIX}/',
   "curl -q $'http://localhost\\x2eevil.com/'",
   'curl -q $(echo http://localhost/)',
+  // Final review: an unquoted ? * [ is a glob the shell may expand to another host; the scan cannot see quoting.
+  "mkdir -p 'http:/127.0.0.1.evil.com'; curl -q http://127.0.0.1?evil.com/",
+  'curl -q http://localhost*/',
+  'curl -q http://localhost[.]evil.com/',
+  "curl -q 'http://localhost:3000/api?x=1'",
+  // "[::1]" is a bracket glob to the shell as well; localhost reaches the same service.
+  'curl -q http://[::1]:8080/',
   // Re-review, PM decision: wget follows redirects by default, so it gets no loopback allowance at all.
   'wget --no-config -q -O - http://localhost:8000/index.html',
   'wget --no-config -q -S --timeout 5 --header "Accept: text/html" http://localhost:8000/',
@@ -337,7 +344,6 @@ test.each([
   'curl -q localhost:3000',
   'curl -q http://127.0.0.1:9000/api/x',
   'curl -q -s -X POST http://localhost:3000/api -H "Content-Type: application/json" -d "{}"',
-  'curl -q http://[::1]:8080/',
   'curl -q http://localhost/',
   'curl -q -fsS localhost:8080/health',
   'curl -q -sS -o out.json -w "%{http_code}" --max-time 5 http://127.0.0.1:9000/data',

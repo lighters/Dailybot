@@ -136,6 +136,11 @@ const ROUTING_SETTING = /^(?:[a-z_]*_proxy|curl_home|wgetrc)=/iu;
 const ROUTING_FILES = new Set(['.curlrc', '_curlrc', '.wgetrc']);
 /** Any shell expansion in the raw command line; the scanner sees the unexpanded words. */
 const EXPANSION = /[$`]/u;
+/**
+ * A glob the shell may expand to a file named like another host ("http:/127.0.0.1.evil.com" for
+ * "http://127.0.0.1?evil.com/"). The scan does not keep quoting, so a quoted query string loses the allowance too.
+ */
+const GLOB = /[?*[]/u;
 const GIT_VALUE_OPTIONS = new Set(['-C', '-c', '--git-dir', '--work-tree', '--namespace']);
 /** Git subcommands that always talk to a remote; a clone does only when its source is not a local path. */
 const GIT_REMOTE_SUBCOMMANDS = ['fetch', 'pull', 'push', 'ls-remote'];
@@ -273,6 +278,7 @@ function plainCurlUrls(args: string[]): string[] | undefined {
 
 /** An http(s) URL or host on this Mac, on a port none of Dailybot's own hosts listens on. */
 function otherLocalService(url: string, hostPorts: readonly number[]): boolean {
+  if (GLOB.test(url)) return false;
   const match = LOOPBACK.exec(url);
   const scheme = match?.[1]?.toLowerCase();
   if (!match || (scheme !== undefined && scheme !== 'http' && scheme !== 'https')) return false;

@@ -22,7 +22,7 @@
 2. 本机回环例外只有两种：ping 只指向回环地址；`curl -q`（`-q` / `--disable` 必须是第一个参数，curl 才不读 `~/.curlrc`，见 `man curl`）的简单请求。wget 没有例外（默认跟随跳转）。
 3. curl 只能用白名单选项：`-s -S -f -i -I -v -k`、`-X GET|POST|PUT|HEAD`、`-H`（不能设 `Host:`）、`-d` / `--data` / `--data-raw` / `--json`、`-o`、`-w`、`-m` / `--max-time` 及其长写法；短选项只能组合不带值的，值不能连写。其余（`-L`、`-x`、`-K`、`--url=` 等）都算联网。
 4. 每个目标都必须是 127.0.0.0/8、localhost、::1 上的 http(s) 地址，且不是 Dailybot 自己的端口：本宿主实际监听的端口（`server.ts` 传入 `listenPort`）、4317–4336 和 5173。省略端口按 80 / 443。
-5. 命令行任何地方设置 `*_proxy` / `CURL_HOME` / `WGETRC`、提到 `.curlrc` / `.wgetrc`，或出现 `$`、反引号，都没有例外。
+5. 命令行任何地方设置 `*_proxy` / `CURL_HOME` / `WGETRC`、提到 `.curlrc` / `.wgetrc`，或出现 `$`、反引号，都没有例外；网址里有 `?`、`*`、`[`（shell 可能把它当通配符展开成另一个主机）也没有例外。扫描不记录引号，所以加了引号的查询串（`'http://localhost:3000/api?x=1'`）和 `[::1]` 写法同样算联网，本机服务请用 localhost 或 127.0.0.1、不带查询串。
 6. `WEB_OFF_INSTRUCTION`：“…curl、wget、git clone、pip install、npx 等会被直接拒绝；只访问本机 localhost、127.0.0.1 上其他服务时，用 curl -q 的简单请求可以运行”。
 7. 另外，`curl --json`、`-X PATCH` / `DELETE`、wget `--method=PATCH|DELETE` 归入“可能把本机数据发到网络”，任何模式下都要确认。
 
@@ -64,6 +64,7 @@
 2. 独立只读审阅：修后可合。P1 回环例外能调用 Dailybot 自己的 API（`curl -X PATCH --json … 127.0.0.1:4317/…/capabilities` 可打开联网）、P2 nc / 代理 / `-L` 等绕过、P3 包管理器与守卫拒绝、断开未完成的显示 → `9ed01e8` 至 `a964fb0`。
 3. 协调者补充：`~/.curlrc` 由之前的命令写入的缺口 → `8580b9f`（要求 `curl -q` 在第一位、wget `--no-config`）。
 4. 复审：修后可合。P2 `$(…)` / 反引号、P3 去掉 wget 与 `Host:` 头、P4 Vite `strictPort`、记录已知漏判、补界面截图 → `1facfb5` `a59ebaa` `3f25750` `f6a1c4a` 与本记录。
+5. 终审：P3 通配符（`mkdir -p 'http:/127.0.0.1.evil.com'; curl -q http://127.0.0.1?evil.com/` 会展开成远端网址）→ 网址含 `?` `*` `[` 时没有例外。可选的“助手详情里断开未完成用警示色”没有做，避免没有截图的界面改动。
 
 ## 限制
 
