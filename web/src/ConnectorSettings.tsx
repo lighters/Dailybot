@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { LoginView } from '../../src/connectors/framework/login';
 import type { ConnectorCatalogEntry } from '../../src/connectors/framework/service';
+import { DISCONNECT_PENDING } from '../../src/contracts/domain';
 import { api } from './api';
 import { useFocusRescue } from './modal';
 import { SearchSettings } from './SearchSettings';
@@ -19,6 +20,7 @@ const TERMINAL_VERIFY = '已在终端登录，验证';
 
 export function connectorStatus(entry: ConnectorCatalogEntry): { text: string; warn: boolean } {
   if (!entry.install) return { text: '未连接', warn: false };
+  if (entry.install.disconnectPending) return { text: DISCONNECT_PENDING, warn: true };
   if (entry.install.status === 'needs_reauth') {
     return { text: entry.login ? '授权已失效或权限不足，请重新连接' : NEEDS_REAUTH, warn: true };
   }

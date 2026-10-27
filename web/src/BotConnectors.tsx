@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useState } from 'react';
 import { RESOURCE_INPUT_CHARACTERS, type ConnectorResource } from '../../src/connectors/framework/contract';
 import type { ConnectorCatalogEntry, GrantedResources } from '../../src/connectors/framework/service';
+import { DISCONNECT_PENDING } from '../../src/contracts/domain';
 import { api } from './api';
 import { settingsHash } from './settings-hash';
 
@@ -23,6 +24,7 @@ export function grantTitle(titles: Readonly<Record<string, string>>, id: string)
  */
 export function grantLine(entry: ConnectorCatalogEntry, { resources, titles, writable }: GrantedResources): string {
   if (!entry.install) return '未连接';
+  if (entry.install.disconnectPending) return DISCONNECT_PENDING;
   if (entry.install.status === 'needs_reauth') return '令牌已失效，请在设置 → 连接里重新填写';
   if (!resources.length) return `未授权任何${entry.resourceLabel}`;
   const count = `${resources.length} 个${entry.resourceLabel}`;

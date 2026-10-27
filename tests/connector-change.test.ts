@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { ConnectorService } from '../src/connectors/framework/service.js';
+import { DISCONNECT_PENDING } from '../src/contracts/domain.js';
 import { FileCredentials } from '../src/models/credentials.js';
 import { ProductStore } from '../src/storage/product-store.js';
 import {
@@ -163,7 +164,9 @@ describe('a connection change interrupted between its two writes', () => {
 
     expect(first.installed(APP)?.status).not.toBe('needs_reauth');
     expect(store.get('connector-change', APP)).toMatchObject({ kind: 'uninstall' });
-    await expect(first.resources(APP, 1)).rejects.toThrow('连接正在更新');
+    // Independent review of #79: the listing says so, and a use is refused with the same words.
+    expect(first.catalog().find(entry => entry.id === APP)?.install).toMatchObject({ disconnectPending: true });
+    await expect(first.resources(APP, 1)).rejects.toThrow(DISCONNECT_PENDING);
 
     const second = await restarted();
     expect(second.installed(APP)).toBeUndefined();

@@ -261,6 +261,8 @@ export const MESSAGE_MAX = 8000;
 export const HANDOFF_OBJECTIVE_MAX = MESSAGE_MAX;
 /** The most of the user's material, in characters, one handed-off assistant gets; the rest is cut and marked. */
 export const HANDOFF_MATERIAL_MAX = 6000;
+/** A connector the user disconnected whose secret a start could not delete: settings say so and its use is refused. */
+export const DISCONNECT_PENDING = '断开未完成，请重试断开';
 
 /** Records saved before G10 B1 hold one receipt in delegationResult; newer ones hold the list. */
 export function taskDelegations(task: Pick<TaskRecord, 'delegations' | 'delegationResult'>): DelegationReceipt[] {

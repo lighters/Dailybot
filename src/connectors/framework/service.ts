@@ -4,7 +4,7 @@ import { chmod, mkdir, rm } from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
 import type { Credential } from '@earendil-works/pi-ai';
 import type { BotRoutine } from '../../bots/workspace.js';
-import { AppError, type ActionProposal } from '../../contracts/domain.js';
+import { AppError, DISCONNECT_PENDING, type ActionProposal } from '../../contracts/domain.js';
 import type { FileCredentials } from '../../models/credentials.js';
 import type { ProductStore } from '../../storage/product-store.js';
 import {
@@ -157,7 +157,10 @@ export interface ConnectorCatalogEntry {
   /** Whether typed or pasted input can be checked and added (checkResource). */
   pastable: boolean;
   pasteHint?: string;
-  install?: Pick<ConnectorInstall, 'account' | 'status' | 'installedAt'>;
+  install?: Pick<ConnectorInstall, 'account' | 'status' | 'installedAt'> & {
+    /** The user disconnected it and a start could not finish (DISCONNECT_PENDING); its use is refused meanwhile. */
+    disconnectPending?: true;
+  };
   /** A local program with a QR login Settings can run. */
   login?: {
     /** Only for requests from this computer: the program's real state directory and the terminal fallback. */
@@ -335,7 +338,7 @@ export class ConnectorService {
       if (!pending) continue;
       if (pending.kind === 'uninstall') {
         // Like a replacement below, a file that cannot be removed now does not keep the host from starting. The user
-        // asked for the disconnect, so it is kept for the next start (and `saved` refuses the connection meanwhile)
+        // asked for the disconnect, so it is kept for the next start (settings show it, `saved` refuses the connection)
         // rather than dropped: dropping it would leave the secret on disk with nothing left to remove it.
         if (this.installed(id)?.connectionRevision !== pending.connectionRevision) {
           this.store.remove(CONNECTOR_CHANGE, id);
@@ -391,9 +394,18 @@ export class ConnectorService {
         writable: writeTools.length > 0,
         pastable: checkResource !== undefined,
         ...(pasteHint ? { pasteHint } : {}),
-        ...(install ? { install: { account: install.account, status: install.status, installedAt: install.installedAt } } : {}),
+        ...(install ? { install: this.installView(manifest.id, install) } : {}),
       };
     });
+  }
+
+  private installView(id: string, install: ConnectorInstall): NonNullable<ConnectorCatalogEntry['install']> {
+    const view = { account: install.account, status: install.status, installedAt: install.installedAt };
+    return this.disconnectPending(id) ? { ...view, disconnectPending: true } : view;
+  }
+
+  private disconnectPending(id: string): boolean {
+    return this.store.get<PendingChange>(CONNECTOR_CHANGE, id)?.kind === 'uninstall';
   }
 
   /** Splits the form into the one secret and plain settings, and checks what each transport needs. */
@@ -782,9 +794,7 @@ export class ConnectorService {
     const id = plugin.manifest.id;
     if (this.changing.has(id)) throw new ConnectorError('unavailable', CONNECTION_CHANGING);
     // A disconnect the last start could not finish: the user asked for it, so the connection is not used meanwhile.
-    if (this.store.get<PendingChange>(CONNECTOR_CHANGE, id)?.kind === 'uninstall') {
-      throw new ConnectorError('unavailable', CONNECTION_CHANGING);
-    }
+    if (this.disconnectPending(id)) throw new ConnectorError('unavailable', DISCONNECT_PENDING);
     const generation = this.generation(id);
     const install = this.installed(id);
     const credential = await this.secrets.read(id);
