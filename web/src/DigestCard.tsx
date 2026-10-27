@@ -6,7 +6,12 @@ type DigestCardProps = {
   onDiscuss: (item: DigestItem) => void;
   /** Only a plan run's card: adds a line asking for less of this topic; the plan changes only through its own card. */
   onLessLike?: (item: DigestItem) => void;
+  /** A plan run's card: when the plan's instructions it was made from were last set. */
+  preferenceAt?: string;
 };
+
+const preferenceDay = (iso: string) =>
+  new Date(iso).toLocaleDateString('zh-CN', { timeZone: 'Asia/Shanghai', month: 'numeric', day: 'numeric' });
 
 const hostOf = (url: string) => {
   try {
@@ -17,7 +22,7 @@ const hostOf = (url: string) => {
 };
 
 /** 动态 (R7-02 direction C, branch): one run's items under its reply, each with its source and how sure it is. */
-export function DigestCard({ items, onDiscuss, onLessLike }: DigestCardProps) {
+export function DigestCard({ items, onDiscuss, onLessLike, preferenceAt }: DigestCardProps) {
   return (
     <section className="digest-card" aria-label="动态">
       {items.map((item, index) => {
@@ -55,6 +60,7 @@ export function DigestCard({ items, onDiscuss, onLessLike }: DigestCardProps) {
           </article>
         );
       })}
+      {preferenceAt && <p className="digest-basis">{`按 ${preferenceDay(preferenceAt)} 的偏好生成`}</p>}
     </section>
   );
 }

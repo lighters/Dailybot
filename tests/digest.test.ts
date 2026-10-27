@@ -8,10 +8,11 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { openApplication, type Application } from '../src/app/bootstrap.js';
 import type { DigestItem } from '../src/contracts/digest.js';
-import type { TaskRecord } from '../src/contracts/domain.js';
+import type { ChatMessage, TaskRecord } from '../src/contracts/domain.js';
 import { createHttpServer } from '../src/api/routes.js';
 import { visibleToolNames } from '../src/tools/registry.js';
 import { DigestCard } from '../web/src/DigestCard';
+import { ChatMessages, type ChatMessagesProps } from '../web/src/ChatMessages';
 
 // R7-02 direction C (branch): a run publishes its news items as one card in the assistant's chat. Each item says what
 // happened, why it matters and where it came from, marked firsthand or not and checked or not.
@@ -169,4 +170,83 @@ test('the next run of a plan sees the titles and links the last run published', 
     },
   });
   expect(next.previousRun?.digest).toEqual(ITEMS.map(item => ({ title: item.title, url: item.source.url })));
+});
+
+// Each issue says which version of the plan's instructions (the user's preferences) it was made from: the time they were
+// last set, frozen when the run is admitted, so editing the plan changes later issues only.
+test('a plan run freezes when the plan\'s instructions were last set; renames and pauses do not move it', async () => {
+  const application = await open();
+  const bot = research(application);
+  const schedule = { kind: 'calendar' as const, timeZone: 'Asia/Shanghai' as const, weekdays: [1], times: ['08:00'] };
+  const plan = application.workspace.createRoutine(bot.botId, {
+    name: '每天 AI 动态', prompt: '整理 AI 编程助手的动态', schedule, requestId: 'plan',
+  });
+  expect(plan.promptUpdatedAt).toBe(plan.createdAt);
+  const earlier = '2026-10-23T17:00:00.000Z';
+  application.store.put('bot-routine', plan.id, { ...plan, promptUpdatedAt: earlier });
+  const first = application.workspace.runRoutineNow(bot.botId, plan.id, 'run-1');
+  expect(application.tasks.get(first.taskId).routineExecution?.promptUpdatedAt).toBe(earlier);
+  application.tasks.finish(first.taskId, 'succeeded', '第 1 期。');
+
+  const renamed = application.workspace.updateRoutine(bot.botId, plan.id, { name: '每天动态' }, plan.revision);
+  application.workspace.setRoutine(bot.botId, plan.id, true);
+  const resumed = application.workspace.setRoutine(bot.botId, plan.id, false);
+  expect([renamed.promptUpdatedAt, resumed.promptUpdatedAt]).toEqual([earlier, earlier]);
+
+  const edited = application.workspace.updateRoutine(bot.botId, plan.id, { prompt: '只要和改代码有关的' }, resumed.revision);
+  expect(edited.promptUpdatedAt).toBe(edited.updatedAt);
+  const second = application.workspace.runRoutineNow(bot.botId, plan.id, 'run-2');
+  expect(application.tasks.get(second.taskId).routineExecution?.promptUpdatedAt).toBe(edited.promptUpdatedAt);
+  // The issue already made keeps the version it was made from.
+  expect(application.tasks.get(first.taskId).routineExecution?.promptUpdatedAt).toBe(earlier);
+});
+
+test('a scheduled run freezes it too; a plan saved before this has it only while never edited', async () => {
+  const application = await open();
+  const bot = research(application);
+  const schedule = { kind: 'calendar' as const, timeZone: 'Asia/Shanghai' as const, weekdays: [1], times: ['08:00'] };
+  const plan = application.workspace.createRoutine(bot.botId, {
+    name: '每天 AI 动态', prompt: '整理 AI 编程助手的动态', schedule, requestId: 'plan',
+  });
+  const { promptUpdatedAt: _set, ...older } = plan;
+  const due = new Date(Date.now() - 60_000).toISOString();
+  application.store.put('bot-routine', plan.id, { ...older, nextRunAt: due });
+  application.workspace.tick();
+  const scheduled = application.store.get<{ lastTaskId?: string }>('bot-routine', plan.id)?.lastTaskId;
+  expect(application.tasks.get(scheduled!).routineExecution?.promptUpdatedAt).toBe(plan.createdAt);
+  application.tasks.finish(scheduled!, 'succeeded', '第 1 期。');
+  // Revision 3 of an older plan: its instructions may have changed since it was made, so no date is claimed.
+  application.store.put('bot-routine', plan.id, { ...older, revision: 3 });
+  const run = application.workspace.runRoutineNow(bot.botId, plan.id, 'run-old');
+  expect(application.tasks.get(run.taskId).routineExecution).not.toHaveProperty('promptUpdatedAt');
+});
+
+const owner = {
+  botId: 'research', ownerId: 'owner', name: '研究助手', purpose: '整理行业动态', profileVersion: 1, status: 'active' as const,
+  pinned: false, hidden: false, isMain: false, color: '#168a83', createdAt: '2026-10-20T00:00:00Z', updatedAt: '2026-10-20T00:00:00Z',
+};
+
+function renderIssue(routineExecution?: TaskRecord['routineExecution']): string {
+  const record: TaskRecord = {
+    taskId: 't1', runId: 't1', botId: owner.botId, revision: 1, prompt: '整理动态', botSnapshot: owner, history: [],
+    status: 'succeeded', phase: '完成', maxRequests: 12, delayMs: 0, createdAt: owner.createdAt, updatedAt: owner.updatedAt,
+    response: '第 3 期两条。', digest: ITEMS, ...(routineExecution ? { origin: 'routine' as const, routineExecution } : {}),
+  };
+  const reply: ChatMessage = {
+    id: 'm1', botId: owner.botId, role: 'assistant', content: '第 3 期两条。', taskId: 't1', createdAt: owner.createdAt,
+  };
+  const props: ChatMessagesProps = {
+    bot: owner, bots: [owner], chat: { bot: owner, messages: [reply], tasks: [record] }, taskSteps: {}, deltas: {},
+    onDraft() {}, onAddDraft() {}, onCreateBot() {}, onOpenBot() {}, onOpenRoutines() {}, onRetry() {}, onResend() {},
+    onOpenModels() {}, async onConfirmProposal() {}, async onDismissProposal() {}, onRecall() {}, onReact() {}, onReply() {},
+    onCancelTask() {},
+  };
+  return renderToStaticMarkup(createElement(ChatMessages, props));
+}
+
+test('the card says which day\'s preferences made the issue, in Shanghai time; older issues say nothing', () => {
+  const run = { routineId: 'p1', routineName: '每天 AI 动态', scheduledAt: '2026-10-27T00:00:00.000Z', revision: 4 };
+  expect(renderIssue({ ...run, promptUpdatedAt: '2026-10-23T17:00:00.000Z' })).toContain('按 10/24 的偏好生成');
+  expect(renderIssue(run)).not.toContain('偏好生成');
+  expect(renderIssue()).not.toContain('偏好生成');
 });

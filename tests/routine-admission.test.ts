@@ -17,7 +17,8 @@ test('scheduled task, occurrence metadata and cursor commit together; admission 
   store.put('bot-routine',routine.id,{...saved,paused:false});
   workspace.tick(Date.parse(at)+1);workspace.tick(Date.parse(at)+1);
   const task=tasks.list()[0];expect(tasks.list()).toHaveLength(1);expect(task.origin).toBe('routine');
-  expect(task.routineExecution).toEqual({routineId:routine.id,routineName:routine.name,scheduledAt:at,revision:saved.revision});
+  expect(task.routineExecution).toEqual({routineId:routine.id,routineName:routine.name,scheduledAt:at,revision:saved.revision,
+    promptUpdatedAt:routine.promptUpdatedAt});
   expect(store.get<any>('bot-routine',routine.id)).toMatchObject({lastTaskId:task.taskId,paused:true});
   expect(store.db.prepare('SELECT count(*) n FROM outbox').get()).toEqual({n:1});
  }finally{store.close();rmSync(dir,{recursive:true,force:true});}

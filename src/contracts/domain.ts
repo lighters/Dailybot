@@ -120,6 +120,8 @@ export interface TaskRecord {
     manual?: true;
     /** New mail in this folder started the run (R2-19); `count` mails, all in mailSnapshot or counted there. */
     mail?: { mailbox: string; count: number };
+    /** When the plan's instructions were last set, as of admission; the 动态 card says 按 10/24 的偏好生成. */
+    promptUpdatedAt?: string;
   };
   /**
    * The new mail that started a plan run, frozen at admission. Other people wrote it: it is data for the plan's own

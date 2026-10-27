@@ -403,6 +403,7 @@ function MessageItem(props: ChatMessagesProps & { message: ChatMessage }) {
       {isAssistantTask && Boolean(record.digest?.length) && !record.messageRecalledAt && props.onReply && props.onAddDraft && (
         <DigestCard
           items={record.digest ?? []}
+          preferenceAt={record.routineExecution?.promptUpdatedAt}
           onDiscuss={item => {
             props.onReply?.(message);
             props.onAddDraft?.(`关于「${item.title}」：`);
