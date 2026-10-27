@@ -82,7 +82,7 @@ const PIP_COMMAND = /^pip[0-9.]*$/u;
 const PYTHON_COMMAND = /^python[0-9.]*$/u;
 /** Commands whose only purpose is talking to another host, so any invocation reaches the network. */
 const NETWORK_CLIENTS = new Set([
-  'nc', 'ncat', 'socat', 'telnet', 'ftp', 'sftp', 'ssh', 'ping', 'ping6', 'dig', 'nslookup', 'host', 'traceroute', 'whois',
+  ...NETWORK_COMMANDS, 'ssh', 'ping', 'ping6', 'dig', 'nslookup', 'host', 'traceroute', 'whois',
 ]);
 const DOWNLOADERS = new Set(['curl', 'wget']);
 /** Short options of curl and wget that take the next word as their value, so that word is never the URL. */

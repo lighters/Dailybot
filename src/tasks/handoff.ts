@@ -36,7 +36,6 @@ export function withTruncationNote(task: TaskRecord, response: string): string {
   return task.responseTruncated ? `${response}\n${TRUNCATED_RESULT_NOTE}` : response;
 }
 
-
 const MATERIAL_TRUNCATED_NOTE = '（材料过长，只给了开头）';
 
 /** What the specialist's own chat shows it was handed: the objective, then the material once. */

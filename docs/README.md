@@ -1,0 +1,99 @@
+# 文档地图
+
+整理日期：2026-10-27。这里说明每类文档放在哪、怎么命名、从哪进；各目录的 README 是该目录的索引，新增文件时同一提交补一行。
+
+## 从哪进
+
+| 想知道 | 看 |
+|---|---|
+| 当前排期、能力状态、测试基线 | [ROADMAP.md](../ROADMAP.md)，任务卡在 [plans/roadmap-backlog.md](plans/roadmap-backlog.md) |
+| 界面与交互规则、入口清单 | [Design.md](../Design.md) |
+| 产品对象、运行时边界、目标架构 | [design/dailybot-design.md](design/dailybot-design.md)，Pi 的取舍见 [design/pi-concessions.md](design/pi-concessions.md) |
+| 怎么运行、发布、排障 | [operations/runbook.md](operations/runbook.md) |
+| 每一夜做了什么、发布了什么版本 | [iterations/README.md](iterations/README.md)（索引），用户视角的更新说明在 [changes/index.html](../changes/index.html) |
+| 某个功能验收到什么程度、证据在哪 | [operations/README.md](operations/README.md)（索引），截图与日志在 `outputs/`（按 `.gitignore` 白名单收录） |
+| 做过哪些实施计划、方案选了没有 | [plans/README.md](plans/README.md)（索引） |
+| 竞品与技术调研 | 本文下方“调研”一节 |
+| 设计文档与方向稿 | 本文下方“设计”一节；方向稿的 HTML 在 [design/directions/](design/directions/) |
+| 每次迭代的经验教训 | [operations/lessons-learned.md](operations/lessons-learned.md)，开工前先读最近几节 |
+
+## 目录与命名
+
+| 目录 | 放什么 | 命名 |
+|---|---|---|
+| `iterations/` | 每晚的迭代概要：做了什么、issue、版本与服务、未完成、明天 | `YYYY-MM-DD.md`（日期用开工当天） |
+| `operations/` | 验收记录、独立审阅、运行说明、经验教训 | 新记录用 `YYYY-MM-DD-<主题>-acceptance.md`；审阅用 `YYYY-MM-DD-<对象>-review.md`。2026-10-22 之前的记录没有日期前缀，不改名（其他文档和验收证据按文件名引用它们） |
+| `plans/` | 实施计划、方案与待选项、夜间计划、积压清单 | `YYYY-MM-DD-<主题>.md`；夜间计划固定为 `YYYY-MM-DD-night-iteration.md`，夜间任务开工时先执行它 |
+| `research/` | 竞品与技术调研：对方怎么做、Dailybot 现状、差距、建议、不照搬的理由 | `YYYY-MM-DD-<主题>.md` |
+| `design/` | 设计文档与方向稿（文字）；`directions/` 放方向稿 HTML；`design-system/` 放设计系统；`assets/` 放图 | `YYYY-MM-DD-<主题>-design.md`，方向稿 `YYYY-MM-DD-<主题>-directions.md` |
+| `../changes/` | 用户视角的更新说明，每次发布一页 HTML，`index.html` 顶部加一项 | `YYYY-MM-DD-<主题>.html` |
+| `../outputs/` | 验收截图、日志、E2E 结果；只收录检查过的合成材料，必须进 `.gitignore` 白名单 | `<主题>-YYYYMMDD/` 或 `<主题>-YYYYMMDD.<ext>` |
+
+规则：
+
+- 一份记录只写一次，其他地方链接它。状态变化（例如“待修”改“已修复”）改在原记录里并注明日期，不复制一份新的。
+- 方向稿选定后，把标题和状态行改成“已选 X（日期）”，决定写进 ROADMAP 或 backlog 对应条目；不删方向稿。
+- 旧文档保留历史阶段上下文（AGENTS.md）；其中的旧状态不覆盖当前代码。读旧记录时以 ROADMAP 和最新验收为准。
+- 不手改 `outputs/` 里的证据文件；Markdown 证据遵守 `.gitattributes`，不因格式化改变哈希。
+
+## 调研（`research/`，按日期）
+
+| 日期 | 文件 | 内容 |
+|---|---|---|
+| 10-16 | [grokbot-architecture-and-gap](research/2026-10-16-grokbot-architecture-and-gap.md) | Grok Bot 技术架构与 Dailybot 的 Tools / Skill 对比 |
+| 10-16 | [grokbot-skills-tools-prompts](research/2026-10-16-grokbot-skills-tools-prompts.md) | Grok Bot 能力逆向：Skill、Tools 与内置 Prompt |
+| 10-17 | [cue-vs-grokbot](research/2026-10-17-cue-vs-grokbot.md) | Cue 与 Grok Bot 设计对比及借鉴 |
+| 10-20 | [agent-products-and-frameworks](research/2026-10-20-agent-products-and-frameworks.md) | 2025–2026 个人/工作 Agent 产品与技术框架 |
+| 10-20 | [connector-plugins-cue-grokbot](research/2026-10-20-connector-plugins-cue-grokbot.md) | Cue 与 Grok Bot 的连接器 / 插件实现（静态分析） |
+| 10-20 | [search-providers](research/2026-10-20-search-providers.md) | 搜索服务调研 |
+| 10-21 | [architecture-performance](research/2026-10-21-architecture-performance.md) | 架构与性能检查 |
+| 10-21 | [design-tokens-audit](research/2026-10-21-design-tokens-audit.md) | 界面 token 与组件现状审计 |
+| 10-21 | [multi-agent-collaboration](research/2026-10-21-multi-agent-collaboration.md) | 多助手协作：Grok Bot、Cue、Muse 的做法 |
+| 10-21 | [navigation-references](research/2026-10-21-navigation-references.md) | 顶栏与右栏：Grok Bot、Cue、Muse 的做法 |
+| 10-21 | [openbot-openmuse-architecture](research/2026-10-21-openbot-openmuse-architecture.md) | OpenBot / OpenMuse 架构与可借鉴增量 |
+| 10-21 | [grok-cue-local-computer-2026-10-21/](research/grok-cue-local-computer-2026-10-21/) | Grok Bot 与 Cue 的本机电脑能力（逆向材料目录） |
+| 10-22 | [deepseek-search-fetch](research/2026-10-22-deepseek-search-fetch.md) | DeepSeek Search & Fetch 接口核对 |
+| 10-22 | [feishu-connector](research/2026-10-22-feishu-connector.md) · [wecom-connector](research/2026-10-22-wecom-connector.md) · [notion-connector](research/2026-10-22-notion-connector.md) · [imap-connector](research/2026-10-22-imap-connector.md) | 四个连接器的调研（C1–C4） |
+| 10-22 | [grokbot-0.75-delta](research/2026-10-22-grokbot-0.75-delta.md) | Grok Bot 0.75.0 能力变化与取舍 |
+| 10-22 | [group-chat](research/2026-10-22-group-chat.md) | 助手群聊：三家做法与差距 |
+| 10-22 | [scheduled-runs](research/2026-10-22-scheduled-runs.md) | 定时任务的结果与失败：Grok、Cue、Manus 对照 |
+| 10-23 | [deepseek-bot](research/2026-10-23-deepseek-bot.md) | DeepSeek Bot 分析 |
+| 10-23 | [group-materials-results](research/2026-10-23-group-materials-results.md) | 群聊里的资料、成果与提问 |
+| 10-23 | [product-updates](research/2026-10-23-product-updates.md) | Grok Bot、Cue、Muse 近两周更新 |
+| 10-23 | [workbuddy-wecom-feishu](research/2026-10-23-workbuddy-wecom-feishu.md) | WorkBuddy 企业微信、飞书连接器拆解 |
+| 10-24 | [grokbot-0.75.5-cue-1.1.3-delta](research/2026-10-24-grokbot-0.75.5-cue-1.1.3-delta.md) | Grok Bot 0.75.5 与 Cue 1.1.3 的版本差异 |
+| 10-25 | [handoff-material-competitors](research/2026-10-25-handoff-material-competitors.md) | 竞品巡检：交办时的材料与命令确认 |
+| 10-26 | [muse-feed-ideas-goals](research/2026-10-26-muse-feed-ideas-goals.md) | Muse Feed、Ideas、Goals 分析与 R7 规划 |
+
+## 设计（`design/`，按日期）
+
+| 日期 | 文件 | 内容 | 状态 |
+|---|---|---|---|
+| 10-13 | [dailybot-design](design/dailybot-design.md) | 详细设计：产品对象、运行时边界、目标架构 | 现行 |
+| 10-16 | [daily-assistant-ui-ux-review](design/2026-10-16-daily-assistant-ui-ux-review.md) | 每日助理 UI/UX 审阅与改进 | 历史 |
+| 10-16 | [model-auto-routing-design](design/2026-10-16-model-auto-routing-design.md) | 模型自动选型 | 现行规则 |
+| 10-17 | [local-host-service-design](design/2026-10-17-local-host-service-design.md) | 本机后台服务（R5-01） | 已实现 |
+| 10-19 | [built-in-free-model-design](design/2026-10-19-built-in-free-model-design.md) | 内置免费模型 | 已实现 |
+| 10-19 | [desktop-client-release-design](design/2026-10-19-desktop-client-release-design.md) | 桌面客户端与每日发布（Tauri 版） | 外壳已换 Electron |
+| 10-19 | [local-computer-design](design/2026-10-19-local-computer-design.md) | 本机连接（执行命令） | 已实现第一阶段 |
+| 10-19 | [propose-memory-design](design/2026-10-19-propose-memory-design.md) | 模型提议记忆 | 已实现 |
+| 10-19 | [ui-redesign-design](design/2026-10-19-ui-redesign-design.md) | 对话优先的界面改版 | 已实现 |
+| 10-19 | [weather-tool-design](design/2026-10-19-weather-tool-design.md) | 天气查询工具 | 已实现 |
+| 10-20 | [connector-plugins-design](design/2026-10-20-connector-plugins-design.md) | 连接器插件框架与 GitHub / Gitee | 已实现，合同已升 v2 |
+| 10-20 | [message-recall-design](design/2026-10-20-message-recall-design.md) | 撤回与复制消息 | 已实现 |
+| 10-20 | [routine-notifications-design](design/2026-10-20-routine-notifications-design.md) | 计划结果的系统通知 | 已实现 |
+| 10-20 | [web-research-design](design/2026-10-20-web-research-design.md) | 开箱即用的联网研究（含默认开启的 Owner 批准） | 现行规则 |
+| 10-21 | [computer-platform-design](design/2026-10-21-computer-platform-design.md) | 完整电脑能力方案 | 规划 |
+| 10-21 | [electron-shell-design](design/2026-10-21-electron-shell-design.md) | Electron 桌面外壳 | 已实现 |
+| 10-21 | [free-model-gateway-workers-design](design/2026-10-21-free-model-gateway-workers-design.md) | 免费模型网关迁到 Cloudflare Workers | 方案，未实施 |
+| 10-21 | [native-mac-control-design](design/2026-10-21-native-mac-control-design.md) | Mac 原生 GUI 操作第一阶段 | 方案，未实施 |
+| 10-22 | [connector-contract-v2](design/2026-10-22-connector-contract-v2.md) | 连接器合同 v2 | 现行合同 |
+| 10-22 | [group-chat-design](design/2026-10-22-group-chat-design.md) | 助手群聊 | 已实现（方向 A） |
+| 10-22 | [library-semantic-retrieval-design](design/2026-10-22-library-semantic-retrieval-design.md) | 本地资料语义检索 | 规划（R1-13、R2-17） |
+| 10-23 | [connector-onboarding-design](design/2026-10-23-connector-onboarding-design.md) | 企业微信、飞书连接向导 | 已实现 |
+| 10-23 | [group-results-and-questions](design/2026-10-23-group-results-and-questions.md) | 群聊的资料范围、成果与提问 | 已实现 |
+| 10-24 | [connect-flow-directions](design/2026-10-24-connect-flow-directions.md) | 连接工作应用（#27）两个方向 | 等 Owner 选 |
+| 10-24 | [pending-summary-directions](design/2026-10-24-pending-summary-directions.md) | 待处理汇总（R4-07）三个方向 | 已选 B，已实现 |
+| 10-24 | [pi-concessions](design/pi-concessions.md) | Pi Durable 集成取舍与待验证限制 | 现行 |
+| 10-26 | [goals-directions](design/2026-10-26-goals-directions.md) | 目标（R7-01）三个入口方向 | 已选 A，分支收尾中 |
+| 10-27 | [feed-directions](design/2026-10-27-feed-directions.md) | 动态（R7-02）三个方向 | 已选 C，分支收尾中 |

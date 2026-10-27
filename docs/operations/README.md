@@ -1,0 +1,135 @@
+# 验收记录与运行文档索引
+
+整理日期：2026-10-27。这个目录放验收记录、独立审阅、运行说明和经验教训。新记录命名 `YYYY-MM-DD-<主题>-acceptance.md`，写完在对应分组加一行；2026-10-22 之前的文件没有日期前缀，不改名。每条记录写明日期、基线提交、验证方式与限制；状态变化改在原记录里。
+
+## 持续更新的文档
+
+| 文件 | 内容 |
+|---|---|
+| [runbook.md](runbook.md) | 本地运行、服务、发布、排障 |
+| [lessons-learned.md](lessons-learned.md) | 每次迭代后追加的经验教训与反复出现的问题；开工前先读最近几节 |
+| [device-access.md](device-access.md) | 电脑和手机访问同一个 Dailybot（2026-10-15 写，runbook 引用） |
+| [real-acceptance-20261024.md](real-acceptance-20261024.md) | 真实模型验收记录（MiniMax，10-24 起，含修复后重跑与缺陷 D1–D9）；用例见 [plans/2026-10-24-real-acceptance-e2e-cases.md](../plans/2026-10-24-real-acceptance-e2e-cases.md) |
+
+## 验收记录（按能力分组，组内按日期）
+
+### 聊天与消息
+
+| 日期 | 记录 | 范围 |
+|---|---|---|
+| 10-17 | [chat-ergonomics](chat-ergonomics-acceptance.md) | 聊天体验 |
+| 10-17 | [steps-timeline](steps-timeline-acceptance.md) | 工具步骤时间线 |
+| 10-17 | [issue1-failure-recovery](issue1-failure-recovery-acceptance.md) | 回复失败与模型路由（issue #1 G1） |
+| 10-18 | [g2-status](g2-status-acceptance.md) · [g3-starters](g3-starters-acceptance.md) · [g7-labels](g7-labels-acceptance.md) | 模型状态如实显示、起步任务、界面语言与入口名称 |
+| 10-20 | [message-recall](message-recall-acceptance.md) | 撤回与复制消息 |
+| 10-20 | [question-card](question-card-acceptance.md) | 提问卡（R2-08） |
+| 10-21 | [message-actions](message-actions-acceptance.md) | 表情回应、引用回复、更多动作（R1-11） |
+| 10-21 | [conversation-search](conversation-search-acceptance.md) | 聊天检索 |
+| 10-22 | [autolink](autolink-acceptance.md) | 网址自动变链接 |
+| 10-23 | [edit-before-send](2026-10-23-edit-before-send-acceptance.md) | 确认卡上先改再发（R4-09） |
+| 10-24 | [phone-first-tap](2026-10-24-phone-first-tap-acceptance.md) · [phone-message-gaps](2026-10-24-phone-message-gaps-acceptance.md) | 手机上第一次点按、消息下方空行 |
+| 10-27 | [pending-group](2026-10-27-pending-group-acceptance.md) | 从“待处理”打开群里的卡片 |
+
+### 资料与成果
+
+| 日期 | 记录 | 范围 |
+|---|---|---|
+| 10-18 | [g4-library-in-chat](g4-library-in-chat-acceptance.md) | 聊天里添加资料 |
+| 10-18 | [issue5-documents](issue5-documents-acceptance.md) | 导入 PDF 与 Word |
+| 10-18 | [g8-deliverable](g8-deliverable-acceptance.md) · [g9-schedule-from-result](g9-schedule-from-result-acceptance.md) | 成果卡、从成果到例行任务 |
+| 10-18 | [issue7-results](issue7-results-acceptance.md) | 成果入口与版本关系 |
+| 10-20 | [result-workspace-20261020](result-workspace-acceptance-20261020.md) | 成果工作区补全 |
+| 10-21 | [result-to-library](result-to-library-acceptance.md) · [library-draft](library-draft-acceptance.md) | 成果存入资料、资料草稿（R2-09） |
+| 10-22 | [result-actions](result-actions-acceptance.md) | 成果卡动作收敛 |
+| 10-23 | [issue7-saved-results](issue7-saved-results-acceptance.md) | 已保存计数与手机首屏 |
+
+### 计划与通知
+
+| 日期 | 记录 | 范围 |
+|---|---|---|
+| 10-15 | [routine-budget](routine-budget-acceptance.md) · [routine-execution](routine-execution-acceptance.md) · [routine-reply](routine-reply-acceptance.md) | 自然语言计划与预算、到点执行与恢复、回复恢复 |
+| 10-18 | [issue6-routine-source](issue6-routine-source-acceptance.md) | 从成果创建的计划绑定来源 |
+| 10-20 | [routine-inbox](routine-inbox-acceptance.md) · [routine-notifications](routine-notifications-acceptance.md) | 计划结果收件箱（R2-10）、系统通知（issue #11） |
+| 10-23 | [mail-trigger](2026-10-23-mail-trigger-acceptance.md) | 新邮件触发计划（R2-19） |
+
+### 助手协作与群聊
+
+| 日期 | 记录 | 范围 |
+|---|---|---|
+| 10-21 | [multi-delegation](multi-delegation-acceptance.md) | 一次交给多个助手（G10 B1），含 10-25 更新 |
+| 10-22 | [group-chat](2026-10-22-group-chat-acceptance.md) | 助手群聊（方向 A），含已确认的选择 |
+| 10-23 | [group-main-integration](2026-10-23-group-main-integration.md) · [issue23-group-reliability](issue23-group-reliability-acceptance.md) | 群聊合入主线、G1–G4 可靠性修复 |
+| 10-23 | [group-attachments](2026-10-23-group-attachments-acceptance.md) · [group-results](2026-10-23-group-results-acceptance.md) · [group-questions](2026-10-23-group-questions-acceptance.md) · [group-mention-echo](2026-10-23-group-mention-echo-acceptance.md) | issue #28 四项（分支方案） |
+| 10-24 | [group-rework](2026-10-24-group-rework-acceptance.md) · [group-command-cards](2026-10-24-group-command-cards-acceptance.md) · [group-drafts-integration](2026-10-24-group-drafts-integration.md) | 群里继续修改、成员的命令卡、四项草稿集成 |
+| 10-24 | [pending-summary](2026-10-24-pending-summary-acceptance.md) | 待处理汇总（R4-07 方向 B） |
+
+### 记忆、职责与技能
+
+| 日期 | 记录 | 范围 |
+|---|---|---|
+| 10-18 | [g10-memory](g10-memory-acceptance.md) | 可控记忆（单个助手） |
+| 10-19 | [propose-memory](propose-memory-acceptance.md) | 模型提议记忆，含 10-24 更新 |
+| 10-21 | [skills](skills-acceptance.md) | 技能（R2-05） |
+| 10-26 | [profile-proposal](2026-10-26-profile-proposal-acceptance.md) · [shared-memory](2026-10-26-shared-memory-acceptance.md) | 助手提议修改职责（R4-06）、共用记忆（R4-01） |
+
+### 模型、工具与联网
+
+| 日期 | 记录 | 范围 |
+|---|---|---|
+| 10-16 | [model-routing](model-routing-acceptance.md) | 模型自动选型，含 10-24 真实模型更新 |
+| 10-18 | [g5-capabilities](g5-capabilities-acceptance.md) | 能力说明 |
+| 10-19 | [weather-tool](weather-tool-acceptance.md) · [connect-model-prompt](connect-model-prompt-acceptance.md) | 天气工具、首次打开提示连接模型 |
+| 10-20 | [free-model](free-model-acceptance.md) · [tool-registry](tool-registry-acceptance.md) | 内置免费模型、工具注册表与离线回归集 |
+| 10-21 | [web-search](web-search-acceptance.md) · [web-research](web-research-acceptance.md) | 联网搜索、联网研究 |
+
+### 连接工作应用与权限
+
+| 日期 | 记录 | 范围 |
+|---|---|---|
+| 10-20 | [connector-plugins](connector-plugins-acceptance.md) | 连接器插件框架与 GitHub / Gitee |
+| 10-22 | [feishu](feishu-connector-acceptance.md) · [wecom](wecom-connector-acceptance.md) · [notion](notion-connector-acceptance.md) · [imap](imap-connector-acceptance.md) | 四个连接器（C1–C4） |
+| 10-22 | [grant-by-link](2026-10-22-grant-by-link-acceptance.md) · [permissions](2026-10-22-permissions-acceptance.md) · [qr-login](2026-10-22-qr-login-acceptance.md) | 按链接授权、权限总览（R2-16）、扫码登录（R2-18） |
+| 10-23 | [grant-titles](2026-10-23-grant-titles-acceptance.md) · [connector-onboarding](2026-10-23-connector-onboarding-acceptance.md) | 授权列表写名称、企微真实连接与飞书用户连接 |
+
+### 电脑、服务与客户端
+
+| 日期 | 记录 | 范围 |
+|---|---|---|
+| 10-17 | [host-service](host-service-acceptance.md) | 本机后台服务（R5-01） |
+| 10-19 | [local-computer](local-computer-acceptance.md) | 本机执行 shell 命令，含 10-25 更新 |
+| 10-19 | [desktop-client](desktop-client-acceptance.md) | 桌面客户端与每日发布（Tauri 版，后换 Electron） |
+| 10-19 | [issue2-environment-prep](issue2-environment-prep-acceptance.md) | 切换数据目录与环境名（issue #2 A 阶段） |
+| 10-21 | [electron-shell](electron-shell-acceptance.md) · [update-prompt](update-prompt-acceptance.md) | Electron 外壳、更新提示 |
+
+### 界面与设计
+
+| 日期 | 记录 | 范围 |
+|---|---|---|
+| 10-18 | [g6-sidebar](g6-sidebar-acceptance.md) | Bot 列表状态与同名区分 |
+| 10-19 | [ui-redesign](ui-redesign-acceptance.md) · [side-panel-settings](side-panel-settings-acceptance.md) | 对话优先改版、设置窗口与侧栏 |
+| 10-21 | [one-panel](one-panel-acceptance.md) · [direction-c](direction-c-acceptance.md) · [presence](presence-acceptance.md) · [design-tokens](design-tokens-acceptance.md) | 单一右栏与入口清单、顶栏只留助手身份、在场感、设计 token |
+| 10-22 | [avatar-menu-20261022](avatar-menu-acceptance-20261022.md) · [ui-night](2026-10-22-ui-night-acceptance.md) | 头像右键菜单（分支，未合入）、界面小项 |
+
+### 审阅、issue 复核与夜间修复
+
+| 日期 | 记录 | 范围 |
+|---|---|---|
+| 10-18 | [issue1-review-fixes](issue1-review-fixes-acceptance.md) | 独立复核 F1–F5 修复 |
+| 10-20 | [issues-20261020](issues-20261020-acceptance.md) | GitHub issue 修复 |
+| 10-21 | [nightly-fixes-20261021](nightly-fixes-20261021-acceptance.md) | 夜间修复 |
+| 10-23 | [pr22-review](2026-10-23-pr22-review.md) · [maintenance-review](2026-10-23-maintenance-review.md) · [issue-closeout](2026-10-23-issue-closeout.md) | PR #22 审阅、GitHub 维护评估、未结 issue 复核 |
+
+每日代码审阅的结论在 [lessons-learned.md](lessons-learned.md) 的“每日审阅记录”一节，PR 见 GitHub。
+
+## 历史记录（2026-10-13 至 10-15，MVP 与第一阶段）
+
+这些记录的状态以 ROADMAP 为准，只保留当时的上下文。
+
+| 记录 | 内容 |
+|---|---|
+| [progress.md](progress.md) | MVP 第一阶段执行记录（10-13） |
+| [parallel-work.md](parallel-work.md) | 后端并行实现分工（10-13） |
+| [foundation-acceptance](foundation-acceptance.md) | 第一阶段验收：恢复底座与用户 Bot |
+| [m1-foundation-acceptance](m1-foundation-acceptance.md) | M1 真实工作底座验收 |
+| [ui-device-acceptance](ui-device-acceptance.md) | Grok Bot 风格工作台与跨设备验收 |
+| [grokbot-iteration-acceptance](grokbot-iteration-acceptance.md) | 资料、专业 Bot 协作与成果验收（10-15） |

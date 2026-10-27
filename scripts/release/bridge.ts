@@ -23,17 +23,21 @@ export function bridgeActive(now: Date): boolean {
 export interface ReleaseOptions {
   dmg: boolean;
   bridge: boolean;
+  /** Build, sign and install into /Applications on this Mac only: no tag, no GitHub release, nothing uploaded. */
+  local: boolean;
 }
 
-const RELEASE_FLAGS: Record<string, keyof ReleaseOptions> = { '--dmg': 'dmg', '--bridge': 'bridge' };
+const RELEASE_FLAGS: Record<string, keyof ReleaseOptions> = { '--dmg': 'dmg', '--bridge': 'bridge', '--local': 'local' };
+export const LOCAL_EXCLUSIVE = '--local 只装到这台 Mac，不能与 --dmg、--bridge 同时使用';
 
 export function releaseOptions(argv: readonly string[]): ReleaseOptions {
-  const options: ReleaseOptions = { dmg: false, bridge: false };
+  const options: ReleaseOptions = { dmg: false, bridge: false, local: false };
   for (const arg of argv) {
     const flag = RELEASE_FLAGS[arg];
-    if (flag === undefined) throw new Error(`未知参数 ${arg}（可用：--dmg、--bridge）`);
+    if (flag === undefined) throw new Error(`未知参数 ${arg}（可用：--dmg、--bridge、--local）`);
     options[flag] = true;
   }
+  if (options.local && (options.dmg || options.bridge)) throw new Error(LOCAL_EXCLUSIVE);
   return options;
 }
 

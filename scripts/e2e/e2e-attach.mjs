@@ -4,7 +4,7 @@ const { chromium } = createRequire(import.meta.url)(process.env.DAILYBOT_E2E_PLA
 import { writeFileSync } from 'node:fs';
 const seed = JSON.parse(process.argv[2]);
 const out = process.argv[3];
-const base = 'http://127.0.0.1:4391';
+const base = process.env.DAILYBOT_E2E_BASE ?? 'http://127.0.0.1:4391';
 const F = new URL('../../tests/fixtures/', import.meta.url).pathname;
 const browser = await chromium.launch({ executablePath: process.env.DAILYBOT_E2E_CHROME });
 const results = {};
