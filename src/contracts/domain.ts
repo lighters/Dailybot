@@ -145,6 +145,8 @@ export interface TaskRecord {
   fromCard?: true;
   /** The assistant's open goals when the task was admitted (R7-01); absent when it has none. */
   goalContext?: GoalSnapshot[];
+  /** Open goals left out of goalContext by its limits; absent when none were. */
+  goalsOmitted?: number;
   /**
    * The Bot's confirmed memories as they were when the task was admitted; shared ones (every assistant's) come first
    * and say so.

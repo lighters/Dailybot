@@ -336,9 +336,9 @@ export class TaskService {
         : frozenMemories(this.store.list<SharedMemory>(SHARED_MEMORY_KIND), this.store.listWhere<BotMemory>('bot-memory', { botId }));
       // The assistant's open goals (R7-01), frozen like its memories; paused, done and ended ones are not handed to the
       // model, and only its own chat and plans work on them.
-      const goalContext = origin === 'chat' || origin === 'routine'
+      const { goals: goalContext, omitted: goalsOmitted } = origin === 'chat' || origin === 'routine'
         ? frozenGoals(this.store.listWhere<Goal>(GOAL_KIND, { botId, status: ['active'] }))
-        : [];
+        : { goals: [], omitted: 0 };
       const task: TaskRecord = {
         taskId,
         runId: taskId,
@@ -376,6 +376,7 @@ export class TaskService {
         ...(options.fromCard || rerunOf?.fromCard ? { fromCard: true } : {}),
         ...(memoryContext ? { memoryContext } : {}),
         ...(goalContext.length ? { goalContext } : {}),
+        ...(goalsOmitted ? { goalsOmitted } : {}),
         ...(answers ? { userAnswers: answers.userAnswers } : {}),
         ...(quote ? { quote } : {}),
         ...(group && frozenGroup ? {

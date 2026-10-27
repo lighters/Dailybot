@@ -40,8 +40,11 @@ function goalSnapshot({ goalId, revision, title, doneWhen, deliverable, nextStep
 export const GOAL_CONTEXT_MAX = 5;
 export const GOAL_CONTEXT_CHARACTERS = 2000;
 
-/** The goals a task freezes: the most recently changed first, stopping before the count or the budget is passed. */
-export function frozenGoals(goals: readonly Goal[]): GoalSnapshot[] {
+/**
+ * The goals a task freezes: the most recently changed first, stopping before the count or the budget is passed; omitted
+ * is how many open goals were left out.
+ */
+export function frozenGoals(goals: readonly Goal[]): { goals: GoalSnapshot[]; omitted: number } {
   const newest = [...goals].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || b.goalId.localeCompare(a.goalId));
   const kept: GoalSnapshot[] = [];
   let characters = 0;
@@ -51,5 +54,5 @@ export function frozenGoals(goals: readonly Goal[]): GoalSnapshot[] {
     characters += size;
     kept.push(goalSnapshot(goal));
   }
-  return kept;
+  return { goals: kept, omitted: goals.length - kept.length };
 }

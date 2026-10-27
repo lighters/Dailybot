@@ -161,7 +161,7 @@ function presentTask({ groupTranscript: _read, ...task }: TaskRecord): TaskRecor
 function presentChatTask(task: TaskRecord): TaskRecord {
   const {
     sourceContext: _s, summarySnapshot: _m, routineContext: _r, delegationContext: _d, memoryContext: _c, goalContext: _gc,
-    previousRun: _p,
+    goalsOmitted: _go, previousRun: _p,
     skillSnapshot: _k, groupTranscript: _g, mailSnapshot: _ml, sharedMaterial: _sm, ...rest
   } = presentTask(task);
   return {

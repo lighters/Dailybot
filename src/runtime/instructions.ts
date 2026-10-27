@@ -170,8 +170,10 @@ const GOAL_PROPOSAL_INSTRUCTION =
   '写清每次交付什么和第一步；一轮最多一次。只有返回 proposed 后才能说“已生成目标提议，点“创建目标”后开始”，' +
   '不能说目标已经建好；目标不会自己定时运行，需要定时就另外提议计划。';
 const GOAL_CONTEXT_INSTRUCTION =
-  'goalContext 是用户确认过、仍在进行的目标（完成条件、每次交付、下一步）。本轮请求和某个目标有关时，按它的交付要求做，' +
-  '回复里说明这次推进到哪、下一步是什么；不要说目标已完成，完成只由用户确认。';
+  'goalContext 是用户确认过、仍在进行的目标（完成条件、每次交付、第一步（创建时写的））。本轮请求和某个目标有关时，' +
+  '按它的交付要求做，回复里说明这次推进到哪、下一步是什么；不要说目标已完成，完成只由用户确认。';
+// goalContext carries the newest few; the model must not take it for the whole list.
+const goalsOmittedLine = (count: number) => `另有 ${count} 个进行中的目标未列出，用户提到时请其在目标面板查看。`;
 // D3 (2026-10-24): asked to 按技能 with none enabled, a model searched the disk, the data directory included.
 const NO_SKILLS_INSTRUCTION =
   '本助手没有启用技能。用户提到技能时直接说明没有，并告诉用户可以在设置 → 技能里添加、在助手详情里启用；不要在电脑上查找技能文件。';
@@ -459,6 +461,7 @@ export function buildConversationInstructions(options: {
   if (options.toolNames.includes('propose_profile_change')) parts.push(PROFILE_PROPOSAL_INSTRUCTION);
   if (options.toolNames.includes('propose_goal')) parts.push(GOAL_PROPOSAL_INSTRUCTION);
   if (task.goalContext?.length) parts.push(GOAL_CONTEXT_INSTRUCTION);
+  if (task.goalsOmitted) parts.push(goalsOmittedLine(task.goalsOmitted));
   parts.push(...connectorLines(options.connectors ?? []));
   if (task.capabilities?.web) {
     parts.push(WEB_FETCH_INSTRUCTION, hasSearchProvider ? RESEARCH_INSTRUCTION : NO_SEARCH_INSTRUCTION);

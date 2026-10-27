@@ -169,10 +169,19 @@ test('a task carries at most the newest few open goals, within a character budge
     application.store.put('goal', goal.goalId, { ...goal, updatedAt });
   };
   for (let index = 1; index <= GOAL_CONTEXT_MAX + 2; index++) make(index, false);
-  const short = application.tasks.send(bot.botId, '推进一下', 'k1').goalContext ?? [];
+  const first = application.tasks.send(bot.botId, '推进一下', 'k1');
+  const short = first.goalContext ?? [];
   expect(short.map(goal => goal.title)).toEqual(
     Array.from({ length: GOAL_CONTEXT_MAX }, (_, i) => `目标 ${GOAL_CONTEXT_MAX + 2 - i}`),
   );
+  // The model is told how many it was not given, so it can send the user to the panel instead of guessing.
+  expect(first.goalsOmitted).toBe(2);
+  const text = buildConversationInstructions({
+    task: first, live: true, allowedCreate: false, allowedRoutine: false, allowedDelegate: false, toolNames: [],
+  });
+  expect(text).toContain('另有 2 个进行中的目标未列出，用户提到时请其在目标面板查看');
+  expect(text).toContain('第一步（创建时写的）');
+  expect(asked).not.toHaveProperty('goalsOmitted');
   for (let index = 10; index < 10 + GOAL_CONTEXT_MAX; index++) make(index, true);
   const long = application.tasks.send(bot.botId, '再推进', 'k2').goalContext ?? [];
   const characters = long.reduce((sum, goal) => sum + goal.title.length + goal.doneWhen.length
