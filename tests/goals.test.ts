@@ -10,7 +10,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { ProposalCard } from '../web/src/ProposalCard';
 
-// R7-01 (branch, entry direction not chosen yet): "帮我持续推进这件事" becomes a goal the user confirms on a card. A goal
+// R7-01 (entry: direction A, 2026-10-27): "帮我持续推进这件事" becomes a goal the user confirms on a card. A goal
 // keeps who owns it, when it is done, what each delivery is and the next step; only the user changes its state.
 // Its assistant's later tasks carry the goals that are still open, so the work is picked up without repeating them.
 const GOAL = {
@@ -289,4 +289,50 @@ test('a plan belongs to one open goal at a time', async () => {
   // Once that goal is ended, the plan is free again.
   application.goals.act(one.goalId, 2, 'end');
   expect(application.goals.link(two.goalId, 1, plan, true).routineIds).toEqual([plan]);
+});
+
+// An upgrade adds no table and no migration step: goals are new records, and every field this change adds to plans
+// and tasks is optional. Data written before it reopens as it was and the whole goal flow runs on it (2026-10-24
+// lesson: run the main flow on records without the new fields).
+test('data from before goals reopens without a migration, and the goal flow runs on its plan over HTTP', async () => {
+  const first = await open();
+  const bot = research(first);
+  const weekly = { kind: 'calendar' as const, timeZone: 'Asia/Shanghai' as const, weekdays: [1], times: ['09:00'] };
+  const plan = first.workspace.applyRoutineAction(bot.botId, {
+    action: 'create', name: '每周一页纸', prompt: '整理本周变化', schedule: weekly,
+  }, 'p1').routineId ?? '';
+  const earlier = first.tasks.send(bot.botId, '整理本周进展', 'k0');
+  const version = first.store.schemaVersion();
+  // Without a goal nothing new is written: the records are the shape an older build left.
+  expect(first.store.get<Record<string, unknown>>('task', earlier.taskId)).not.toHaveProperty('goalContext');
+  expect(first.store.get<Record<string, unknown>>('bot-routine', plan)).not.toHaveProperty('pausedByGoal');
+  await first.close();
+  app = undefined;
+
+  const application = await open();
+  expect(application.store.schemaVersion()).toBe(version);
+  expect(application.goals.list()).toEqual([]);
+  expect(buildConversationInstructions({
+    task: application.tasks.get(earlier.taskId), live: true, allowedCreate: false, allowedRoutine: false,
+    allowedDelegate: false, toolNames: [],
+  })).not.toContain('goalContext');
+  const task = application.tasks.send(bot.botId, ASK, 'k1');
+  application.proposals.confirm(proposed(application.proposals.proposeGoal(task.taskId, { instruction: ASK, ...GOAL })), 'c1');
+  const server = await createHttpServer(application);
+  try {
+    const [goal] = (await server.inject({ method: 'GET', url: '/api/goals' })).json().goals;
+    expect(goal).not.toHaveProperty('routineIds');
+    const post = (path: string, payload: object) =>
+      server.inject({ method: 'POST', url: `/api/goals/${goal.goalId}/${path}`, payload });
+    const paused = () => application.workspace.details(bot.botId).routines.find(r => r.id === plan)?.paused;
+    expect((await post('routines', { routineId: plan, linked: true, expectedRevision: 1 })).statusCode).toBe(200);
+    expect((await post('actions', { action: 'pause', expectedRevision: 2 })).json()).toMatchObject({ status: 'paused' });
+    expect(paused()).toBe(true);
+    expect((await post('actions', { action: 'resume', expectedRevision: 3 })).json()).toMatchObject({ status: 'active' });
+    expect(paused()).toBe(false);
+    expect((await post('actions', { action: 'end', expectedRevision: 4 })).json()).toMatchObject({ status: 'ended' });
+    expect(paused()).toBe(true);
+  } finally {
+    await server.close();
+  }
 });
