@@ -1,0 +1,55 @@
+# 计划与方案索引
+
+整理日期：2026-10-27。实施计划写完就执行，执行结果写进对应验收记录；方案与待选项在 Owner 选定后把状态行改成“已选 X（日期）”。新文件在这里加一行。
+
+## 现行
+
+| 文件 | 内容 |
+|---|---|
+| [roadmap-backlog.md](roadmap-backlog.md) | Roadmap 任务卡（M1 补充、M2–M6、R7），与 [ROADMAP.md](../../ROADMAP.md) 配套 |
+| [2026-10-24-product-management-cadence.md](2026-10-24-product-management-cadence.md) | 产品管理工作方式与近期安排（PM 角色、竞品巡检、夜间迭代） |
+| [2026-10-24-real-acceptance-backlog.md](2026-10-24-real-acceptance-backlog.md) · [2026-10-24-real-acceptance-e2e-cases.md](2026-10-24-real-acceptance-e2e-cases.md) | 真实模型验收的积压清单与 E2E 用例（A1–A11） |
+| [2026-10-27-night-iteration.md](2026-10-27-night-iteration.md) | 当晚计划（夜间任务开工先执行） |
+
+## 夜间计划（已执行）
+
+| 文件 | 结果 |
+|---|---|
+| [2026-10-22-night-iteration.md](2026-10-22-night-iteration.md) | 已执行，见文件顶部的执行结果与 [概要](../iterations/2026-10-22.md) |
+
+## 实施计划（已执行）
+
+| 日期 | 计划 | 结果在 |
+|---|---|---|
+| 10-15 | [m1-real-work-foundation](2026-10-15-m1-real-work-foundation.md) | [m1-foundation-acceptance](../operations/m1-foundation-acceptance.md) |
+| 10-16 | [model-auto-routing](2026-10-16-model-auto-routing.md) | [model-routing-acceptance](../operations/model-routing-acceptance.md) |
+| 10-17 | [local-host-service](2026-10-17-local-host-service.md) | [host-service-acceptance](../operations/host-service-acceptance.md) |
+| 10-19 | [desktop-client-release](2026-10-19-desktop-client-release.md) | [desktop-client-acceptance](../operations/desktop-client-acceptance.md)（Tauri 版，外壳后换 Electron） |
+| 10-19 | [local-computer](2026-10-19-local-computer.md) | [local-computer-acceptance](../operations/local-computer-acceptance.md) |
+| 10-19 | [propose-memory](2026-10-19-propose-memory.md) | [propose-memory-acceptance](../operations/propose-memory-acceptance.md) |
+| 10-19 | [ui-redesign](2026-10-19-ui-redesign.md) | [ui-redesign-acceptance](../operations/ui-redesign-acceptance.md) |
+| 10-19 | [weather-tool](2026-10-19-weather-tool.md) | [weather-tool-acceptance](../operations/weather-tool-acceptance.md) |
+| 10-20 | [built-in-free-model](2026-10-20-built-in-free-model.md) | [free-model-acceptance](../operations/free-model-acceptance.md) |
+| 10-20 | [tool-registry-and-regression](2026-10-20-tool-registry-and-regression.md) | [tool-registry-acceptance](../operations/tool-registry-acceptance.md) |
+| 10-20 | [per-user-port](2026-10-20-per-user-port.md) | 安装身份已做（10-21）；issue #2 其余待 Owner 决定 |
+| 10-21 | [electron-shell-implementation](2026-10-21-electron-shell-implementation.md) · [electron-shell-mac-handoff](2026-10-21-electron-shell-mac-handoff.md) | [electron-shell-acceptance](../operations/electron-shell-acceptance.md) |
+| 10-21 | [web-research](2026-10-21-web-research.md) | [web-research-acceptance](../operations/web-research-acceptance.md) |
+| 10-22 | [g10-b1-sequential-delegation](2026-10-22-g10-b1-sequential-delegation.md) | [multi-delegation-acceptance](../operations/multi-delegation-acceptance.md) |
+| 10-23 | [connector-onboarding-implementation](2026-10-23-connector-onboarding-implementation.md) | [connector-onboarding-acceptance](../operations/2026-10-23-connector-onboarding-acceptance.md) |
+
+## 方案与待选项
+
+| 日期 | 文件 | 状态 |
+|---|---|---|
+| 10-18 | [g10-collaboration-memory](2026-10-18-g10-collaboration-memory.md) | 已决：A 可控记忆 10-18 落地，B 按 B1 顺序交办 10-22 落地 |
+| 10-18 | [personal-environment](2026-10-18-personal-environment.md) | issue #2 A 阶段：准备已做，两项决定等 Owner |
+| 10-21 | [multi-bot-delegation](2026-10-21-multi-bot-delegation.md) | 已选 B1（10-22 实施） |
+| 10-22 | [confirmed-handoff-order](2026-10-22-confirmed-handoff-order.md) · [confirmed-handoff-in-order-design](2026-10-22-confirmed-handoff-in-order-design.md) | 待选：确认后的多助手交办卡按顺序还是并排 |
+| 10-22 | [suggest-handoff](2026-10-22-suggest-handoff.md) | 待选；分支 `feat/suggest-handoff` 的处置在 10-27 当晚计划里 |
+
+## 历史（2026-10-13 至 10-15）
+
+| 文件 | 内容 |
+|---|---|
+| [dailybot-mvp-plan.md](dailybot-mvp-plan.md) | MVP 实现计划（10-13），状态以 ROADMAP 为准 |
+| [grokbot-iteration-20261015.md](grokbot-iteration-20261015.md) | Grok Bot 对照迭代：资料、协作与成果（10-15） |
