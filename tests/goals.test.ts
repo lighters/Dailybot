@@ -76,6 +76,32 @@ test('a goal card waits in 待处理 under the name the card itself shows, 目�
   }
 });
 
+// Like 待处理: a goal is listed while its assistant is in the rail, and comes back when the assistant is restored.
+test('an archived assistant\'s goals leave the list and take no plans until it is restored', async () => {
+  const application = await open();
+  const bot = research(application);
+  const task = application.tasks.send(bot.botId, ASK, 'k1');
+  application.proposals.confirm(proposed(application.proposals.proposeGoal(task.taskId, { instruction: ASK, ...GOAL })), 'c1');
+  const [goal] = application.goals.list();
+  const weekly = { kind: 'calendar' as const, timeZone: 'Asia/Shanghai' as const, weekdays: [1], times: ['09:00'] };
+  const plan = application.workspace.applyRoutineAction(bot.botId, {
+    action: 'create', name: '每周一页纸', prompt: '整理本周变化', schedule: weekly,
+  }, 'p1').routineId ?? '';
+  const server = await createHttpServer(application);
+  try {
+    const listed = async () => (await server.inject({ method: 'GET', url: '/api/goals' })).json().goals;
+    application.bots.beginArchive(bot.botId);
+    application.bots.finishArchive(bot.botId);
+    expect(await listed()).toEqual([]);
+    expect(() => application.goals.link(goal.goalId, 1, plan, true)).toThrow('请先恢复归档 Bot');
+    application.bots.restore(bot.botId);
+    expect(await listed()).toEqual([expect.objectContaining({ goalId: goal.goalId })]);
+    expect(application.goals.link(goal.goalId, 1, plan, true).routineIds).toEqual([plan]);
+  } finally {
+    await server.close();
+  }
+});
+
 test('only a lasting request typed by the user makes a goal card, one per turn', async () => {
   const application = await open();
   const bot = research(application);

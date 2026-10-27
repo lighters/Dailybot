@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { AppError, text } from '../contracts/domain.js';
+import { AppError, text, type BotDefinition } from '../contracts/domain.js';
 import {
   GOAL_FIELD_MAX, GOAL_KIND, GOAL_TITLE_MAX, type Goal, type GoalAction, type GoalStatus,
 } from '../contracts/goals.js';
@@ -24,6 +24,12 @@ export class GoalService {
 
   list(): Goal[] {
     return this.store.list<Goal>(GOAL_KIND);
+  }
+
+  /** The 目标 panel's goals: like 待处理, an archived assistant's goals are left out and come back when it is restored. */
+  listShown(): Goal[] {
+    const active = new Set(this.store.listWhere<BotDefinition>('bot', { status: ['active'] }).map(bot => bot.botId));
+    return this.list().filter(goal => active.has(goal.botId));
   }
 
   get(goalId: string): Goal {
@@ -58,6 +64,8 @@ export class GoalService {
   link(goalId: string, expectedRevision: number, routineId: string, linked: boolean): Goal {
     return this.store.transaction(() => {
       const goal = this.current(goalId, expectedRevision);
+      // As for act: an archived assistant's goal waits, so its plans are not paused or resumed through it meanwhile.
+      if (this.bots.get(goal.botId).status !== 'active') throw new AppError('请先恢复归档 Bot', 409);
       if (goal.status === 'done' || goal.status === 'ended') throw new AppError(SETTLED[goal.status], 409);
       const plan = this.store.get<BotRoutine>('bot-routine', routineId);
       if (linked && (!plan || plan.botId !== goal.botId || plan.deleted)) throw new AppError('计划不存在', 404);
