@@ -68,7 +68,7 @@
 - `pnpm build` 后 `DAILYBOT_E2E_PORT=4393 pnpm e2e e2e-goals.mjs e2e-ia.mjs e2e-sweep.mjs --keep`：三个都是退出码 0。保留的目录（本机临时目录，不提交）：`dailybot-e2e-xQ7yq6`（goals）、`dailybot-e2e-kd4J5a`（ia）、`dailybot-e2e-3E84h0`（sweep），都在 `/var/folders/2m/jj1m_pw93g56yqgx0xj6yvzm0000gn/T/`。
   - e2e-goals：1280 / 1920 / 375 分组都是“进行中 | 已暂停 | 已完成或结束”，无横向滚动，目标页按钮“暂停 | 标为完成 | 结束目标”，无页面错误；1280 下空格键打开计划开关（焦点留在开关）、暂停目标后计划停、继续后计划恢复、焦点回到子页标题、“结束目标”先变成“确认结束（不能撤销）”且目标仍进行中（[goals-e2e.json](../../outputs/goals-a-20261027/goals-e2e.json)）。
   - e2e-ia：三个宽度全部规则通过（`{"ok": true, "viewports": 3}`）；目标面板标签“目标”、标题一次、只有“目标”入口按下、一个关闭；目标页一个返回、一个面板、无页签、子页名字只写一次（标题旁是目标名，下面的标题只有“「研究助手」的计划”）。
-- 截图（本晚重跑，覆盖了凌晨的同名文件）：面板 [1280](../../outputs/goals-a-20261027/goals-panel-1280.jpg)、[1920](../../outputs/goals-a-20261027/goals-panel-1920.jpg)、[375](../../outputs/goals-a-20261027/goals-panel-375.jpg)；目标页 [1280](../../outputs/goals-a-20261027/goals-page-1280.jpg)、[1920](../../outputs/goals-a-20261027/goals-page-1920.jpg)、[375](../../outputs/goals-a-20261027/goals-page-375.jpg)；[计划开关打开后 1280](../../outputs/goals-a-20261027/goals-plan-linked-1280.jpg)；[结束前确认 1280](../../outputs/goals-a-20261027/goals-confirm-end-1280.jpg)；e2e-ia 的[目标页 375](../../outputs/goals-a-20261027/ia-goal-page-375.jpg)。1920 和 375 的目标页显示“第 4 版”、开关已打开，是因为 1280 那一轮先改了数据。
+- 截图（本晚重跑，覆盖了凌晨的同名文件）：面板 [1280](../../outputs/goals-a-20261027/goals-panel-1280.jpg)、[1920](../../outputs/goals-a-20261027/goals-panel-1920.jpg)、[375](../../outputs/goals-a-20261027/goals-panel-375.jpg)；目标页 [1280](../../outputs/goals-a-20261027/goals-page-1280.jpg)、[1920](../../outputs/goals-a-20261027/goals-page-1920.jpg)、[375](../../outputs/goals-a-20261027/goals-page-375.jpg)；[计划开关打开后 1280](../../outputs/goals-a-20261027/goals-plan-linked-1280.jpg)；[结束前确认 1280](../../outputs/goals-a-20261027/goals-confirm-end-1280.jpg)；e2e-ia 的[目标页 375](../../outputs/goals-a-20261027/ia-goal-page-375.jpg)。1920 和 375 的目标页开关已打开，是因为 1280 那一轮先改了数据。
 
 ### 看图的三个问题（本人看过 1280 / 1920 / 375 的面板与目标页）
 
@@ -79,4 +79,20 @@
 ### 交给协调者
 
 - 运行时 / 存储 / HTTP 相关文件（相对 origin/main，均为分支此前的提交，今晚没有改 `src/`）：`src/api/routes.ts`、`src/app/bootstrap.ts`、`src/bots/workspace.ts`、`src/contracts/domain.ts`、`src/contracts/goals.ts`、`src/goals/service.ts`、`src/runtime/instructions.ts`、`src/runtime/pi-adapter.ts`、`src/tasks/pending.ts`、`src/tasks/proposals.ts`、`src/tasks/service.ts`、`src/tools/goal-tool.ts`、`src/tools/registry.ts`。
-- 还没做：真实模型下何时提议目标（40 次批次内）；运行时与界面的独立只读审阅；合入后把本文件改名去掉 `branch`。
+- 还没做：真实模型下何时提议目标（40 次批次内）；合入后把本文件改名去掉 `branch`。
+
+### 独立审阅（2026-10-27 夜，运行时 + 界面，只读）：修后可合，已修
+
+每项先写失败的测试（或 e2e 断言），看到失败再改：
+
+| 意见 | 修改 | 提交 |
+|---|---|---|
+| 目标提议卡那一轮的回复下面仍有“保存为成果” | `DRAFT_CARDS` 加 `create_goal`；Design.md“成果工作区补全”写明目标提议 | `09630b4` |
+| “待处理”里目标卡的种类写“目标”，和卡片名不一致 | 改为“目标提议”；Design.md 待处理的卡片种类加上它 | `9c6af16` |
+| 任务冻结的 `goalContext` 没有上限 | `frozenGoals()`：最近更新的最多 5 个（`GOAL_CONTEXT_MAX`），文字合计不超过 2,000 字（`GOAL_CONTEXT_CHARACTERS`）；runbook 写明 | `f2fd6bc` |
+| “下一步”创建后不更新，读起来像当前进度 | 列表和目标页、提议卡都叫“第一步”；已完成或已结束的目标不显示（列表行改写状态）；e2e-goals 核对目标页的标签 | `e5de441` |
+| 已归档助手的目标仍在面板里；`link` 不检查助手是否归档 | `GET /api/goals` 改用 `listShown()`，与“待处理”同样不列已归档助手的（恢复后回来）；`link` 与 `act` 一样返回 409“请先恢复归档 Bot” | `4573888` |
+| 确认按钮离标题远，且页面显示内部版本号 | 确认按钮写出目标名（“确认结束「……」（不能撤销）”），没有改成吸顶标题（别的面板都不吸顶）；去掉“第 N 版” | `52faf17` |
+| — | 行长整理；结束确认截图先滚到按钮 | `908efde`、`83307bb` |
+
+验证：`pnpm check --base origin/main` 2,689 项通过；`pnpm build` 后 `pnpm e2e --keep e2e-goals.mjs e2e-ia.mjs e2e-sweep.mjs`（4393）三个都是退出码 0（`dailybot-e2e-BsP8zl`、`dailybot-e2e-ZZsZHj`、`dailybot-e2e-1Kxq2y`；截图滚动修改后 e2e-goals 重跑 `dailybot-e2e-jXKPus`，也是 0）。截图已按重跑结果更新（同名文件）。三个问题重看：答案不变；新的一点：1280 下带目标名的确认按钮折成两行（[截图](../../outputs/goals-a-20261027/goals-confirm-end-1280.jpg)），按钮样式不变，能读全。
