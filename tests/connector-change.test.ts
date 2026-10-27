@@ -142,13 +142,34 @@ describe('a connection change interrupted between its two writes', () => {
   });
 
   // Review 2026-10-25: the uninstall branch rethrew where the replacement branch waits, and the host did not start.
-  it('a pending disconnect whose credentials file cannot be read lets the host start and asks to reconnect', async () => {
+  // Review 2026-10-27 (#79): it then dropped the disconnect and asked to reconnect; the disconnect now waits instead.
+  it('a pending disconnect whose credentials file cannot be read lets the host start and keeps the disconnect', async () => {
     store.put('connector-change', APP, { kind: 'uninstall', connectionRevision: connectors.installed(APP)?.connectionRevision });
     await writeFile(join(dir, 'credentials.json'), '{not json');
 
     const service = await restarted();
-    expect(service.installed(APP)).toMatchObject({ principalKey: 'app:a', status: 'needs_reauth' });
+    expect(service.installed(APP)?.status).not.toBe('needs_reauth');
+    expect(store.get('connector-change', APP)).toMatchObject({ kind: 'uninstall' });
     expect(grants()).toEqual(['bot']);
+  });
+
+  it('a pending disconnect whose secret fails to delete at startup is kept, refused for use and finished next start', async () => {
+    store.put('connector-change', APP, { kind: 'uninstall', connectionRevision: connectors.installed(APP)?.connectionRevision });
+    const failing = new HaltingCredentials(join(dir, 'credentials.json'));
+    failing.failDelete = true;
+    const first = new ConnectorService(store, failing, [changePlugin], changeFetch);
+    reopened.push(first);
+    await first.recover();
+
+    expect(first.installed(APP)?.status).not.toBe('needs_reauth');
+    expect(store.get('connector-change', APP)).toMatchObject({ kind: 'uninstall' });
+    await expect(first.resources(APP, 1)).rejects.toThrow('连接正在更新');
+
+    const second = await restarted();
+    expect(second.installed(APP)).toBeUndefined();
+    expect(store.get('connector-change', APP)).toBeUndefined();
+    expect(grants()).toEqual([]);
+    expect(await new FileCredentials(join(dir, 'credentials.json')).read(APP)).toBeUndefined();
   });
 
   it('a change that completed leaves nothing for the restart to redo', async () => {
