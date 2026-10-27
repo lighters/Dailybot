@@ -2,6 +2,7 @@ import { realpathSync } from 'node:fs';
 import { mkdir } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { DAILYBOT_PORTS } from '../service/paths.js';
 import { tryAcquireHostLock } from './host-lock.js';
 import { readBuildInfo } from './build-info.js';
 import { computeHealth, instanceId } from './health.js';
@@ -60,6 +61,8 @@ export interface AppOptions {
   computerShell?: string;
   /** Test-only home directory that bounds command working directories. */
   computerHome?: string;
+  /** The port the HTTP server listens on; with DAILYBOT_PORTS, commands may not reach it (RiskPaths.hostPorts). */
+  listenPort?: number;
   /** Built-in free model gateway; defaults to DAILYBOT_FREE_GATEWAY_URL, and an untrusted value leaves it unconfigured. */
   freeGatewayUrl?: string;
   /** Test-only connector plugins in place of the built-in ones. */
@@ -159,6 +162,7 @@ export async function openApplication(options: AppOptions) {
       home,
       dataDir: realpathSync(dir),
       updatesDir: join(home, UPDATES_DIR),
+      hostPorts: options.listenPort === undefined ? DAILYBOT_PORTS : [options.listenPort, ...DAILYBOT_PORTS],
     });
     computer.recover();
     runtime = await PiAdapter.open(

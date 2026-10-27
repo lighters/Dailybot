@@ -8,6 +8,11 @@ export interface RiskPaths {
   home: string;
   dataDir: string;
   updatesDir: string;
+  /**
+   * Where this host, the other Dailybot hosts on this Mac and the Vite dev server listen. Their API trusts a request
+   * from loopback, so a command may never reach these ports through the loopback allowance.
+   */
+  hostPorts: readonly number[];
 }
 
 interface Segment {
@@ -18,6 +23,20 @@ interface Segment {
 interface Rule {
   reason: string;
   matches(segment: Segment, context: RuleContext): boolean;
+}
+
+interface PlainOptions {
+  flags: string;
+  valued: string;
+  long: readonly string[];
+  longValued: readonly string[];
+}
+
+/** What the network check knows about the whole command line, beyond the segment it looks at. */
+interface NetworkContext {
+  paths: RiskPaths;
+  /** The command line sets a proxy or a curl / wget configuration somewhere (see ROUTING_SETTING, ROUTING_FILES). */
+  routed: boolean;
 }
 
 interface RuleContext {
@@ -87,17 +106,43 @@ const PYTHON_COMMAND = /^python[0-9.]*$/u;
 const NETWORK_CLIENTS = new Set([
   ...NETWORK_COMMANDS, 'ssh', 'ping', 'ping6', 'dig', 'nslookup', 'host', 'traceroute', 'whois',
 ]);
-/** Clients whose every argument can be checked: given only loopback hosts and port numbers they stay on this Mac. */
-const LOOPBACK_CHECKED_CLIENTS = new Set(['nc', 'ncat', 'telnet', 'ping', 'ping6']);
 /**
- * A URL or host naming this Mac itself (127.0.0.0/8, localhost, ::1). Nothing may follow the host but a port or a
- * path, so "localhost.x.io" and "localhost@x.io" are other hosts.
+ * Ping given only loopback hosts stays on this Mac. Raw-socket clients (nc, telnet) do not get this: a local proxy
+ * (Clash, Surge) on a loopback port forwards them anywhere.
  */
-const LOOPBACK = /^(?:[a-z][a-z0-9+.-]*:\/\/)?(?:localhost|127(?:\.\d{1,3}){3}|\[::1\]|::1)(?::\d+)?(?:[/?#]|$)/iu;
-const PORT = /^\d+$/u;
-/** Options and settings that send a request for a loopback address through another host (a proxy, a fixed address). */
-const ROUTING_OPTION = /^(?:-x|--(?:pre)?proxy|--socks|--resolve|--connect-to|--doh-url|-K|--config)/u;
-const PROXY_SETTING = /^(?:https?|ftp|all)_proxy=/iu;
+const LOOPBACK_PINGS = new Set(['ping', 'ping6']);
+/**
+ * A URL or host naming this Mac itself (127.0.0.0/8, localhost, ::1), capturing the scheme and port. Nothing may
+ * follow the host but a port or a path, so "localhost.x.io" and "localhost@x.io" are other hosts.
+ */
+const LOOPBACK = /^(?:([a-z][a-z0-9+.-]*):\/\/)?(?:localhost|127(?:\.\d{1,3}){3}|\[::1\]|::1)(?::(\d+))?(?:[/?#]|$)/iu;
+const NUMBER = /^\d+$/u;
+const HTTP_PORT = 80;
+const HTTPS_PORT = 443;
+/**
+ * The only options a curl or wget to a loopback address may use to keep the allowance: none sends the request
+ * through another host, follows a redirect, reads options or URLs from a file, or spans hosts. Short flags may be
+ * combined only from `flags`; a `valued` option takes the next word, never an attached value.
+ */
+const LOOPBACK_OPTIONS: Record<string, PlainOptions> = {
+  curl: {
+    flags: 'sSfiIvk',
+    valued: 'XHdowm',
+    long: ['--silent', '--show-error', '--fail', '--include', '--head', '--verbose', '--insecure'],
+    longValued: ['--request', '--header', '--data', '--data-raw', '--json', '--output', '--write-out', '--max-time'],
+  },
+  wget: {
+    flags: 'qS',
+    valued: 'O',
+    long: ['--quiet', '--server-response'],
+    longValued: ['--header', '--method', '--body-data', '--timeout', '--output-document'],
+  },
+};
+const METHOD_OPTIONS = ['-X', '--request', '--method'];
+const LOOPBACK_METHOD = /^(?:GET|POST|PUT|HEAD)$/u;
+/** Settings and files that send curl or wget through another host, or give them options of their own. */
+const ROUTING_SETTING = /^(?:[a-z_]*_proxy|curl_home|wgetrc)=/iu;
+const ROUTING_FILES = new Set(['.curlrc', '_curlrc', '.wgetrc']);
 const GIT_VALUE_OPTIONS = new Set(['-C', '-c', '--git-dir', '--work-tree', '--namespace']);
 /** Git subcommands that always talk to a remote; a clone does only when its source is not a local path. */
 const GIT_REMOTE_SUBCOMMANDS = ['fetch', 'pull', 'push', 'ls-remote'];
@@ -187,17 +232,57 @@ function namesRemoteHost(word: string): boolean {
   return BARE_HOST.test(word) && !(FILE_EXTENSION.test(word) && !word.includes('/'));
 }
 
-/** Every host the client is given is this Mac, and it is given one; anything else could be another host. */
-function onlyLoopback(args: string[]): boolean {
+/** Every host a ping is given is this Mac, and it is given one; anything else could be another host. */
+function pingsOnlyLoopback(args: string[]): boolean {
   const words = args.filter(arg => !arg.startsWith('-'));
-  return words.some(word => LOOPBACK.test(word)) && words.every(word => LOOPBACK.test(word) || PORT.test(word));
+  return words.some(word => LOOPBACK.test(word)) && words.every(word => LOOPBACK.test(word) || NUMBER.test(word));
 }
 
-function downloaderReaches(segment: Segment, name: string, args: string[]): boolean {
-  const hosts = downloaderTargets(name, args).filter(namesRemoteHost);
-  if (!hosts.length) return false;
-  if (!hosts.every(host => LOOPBACK.test(host))) return true;
-  return segment.words.some(word => ROUTING_OPTION.test(word) || PROXY_SETTING.test(word));
+/** The URLs of a curl or wget that uses nothing but LOOPBACK_OPTIONS, or undefined when it uses anything else. */
+function plainRequestUrls(name: string, args: string[]): string[] | undefined {
+  const options = LOOPBACK_OPTIONS[name];
+  const urls: string[] = [];
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i];
+    if (!arg.startsWith('-')) {
+      urls.push(arg);
+      continue;
+    }
+    const letters = arg.slice(1);
+    const long = arg.startsWith('--');
+    const flag = long ? options.long.includes(arg) : [...letters].every(letter => options.flags.includes(letter));
+    if (flag && letters.length > 0) continue;
+    const valued = long ? options.longValued.includes(arg) : letters.length === 1 && options.valued.includes(letters);
+    if (!valued) return;
+    const value = args[++i];
+    if (value === undefined || (METHOD_OPTIONS.includes(arg) && !LOOPBACK_METHOD.test(value))) return;
+  }
+  return urls;
+}
+
+/** An http(s) URL or host on this Mac, on a port none of Dailybot's own hosts listens on. */
+function otherLocalService(url: string, hostPorts: readonly number[]): boolean {
+  const match = LOOPBACK.exec(url);
+  const scheme = match?.[1]?.toLowerCase();
+  if (!match || (scheme !== undefined && scheme !== 'http' && scheme !== 'https')) return false;
+  const port = match[2] ? Number(match[2]) : scheme === 'https' ? HTTPS_PORT : HTTP_PORT;
+  return !hostPorts.includes(port);
+}
+
+/** `--url=…` and other attached values may name the host the request goes to. */
+const attachedValue = (arg: string) => (arg.startsWith('--') && arg.includes('=') ? arg.slice(arg.indexOf('=') + 1) : arg);
+
+function downloaderReaches(name: string, args: string[], context: NetworkContext): boolean {
+  const urls = context.routed ? undefined : plainRequestUrls(name, args);
+  if (urls?.length && urls.every(url => otherLocalService(url, context.paths.hostPorts))) return false;
+  const hosts = [...downloaderTargets(name, args), ...args.filter(arg => arg.startsWith('--')).map(attachedValue)];
+  return hosts.some(namesRemoteHost);
+}
+
+/** A proxy or curl / wget configuration set anywhere in the command line, by a setting or by writing its file. */
+function routesDownloads(segments: Segment[]): boolean {
+  return segments.some(segment => segment.words.some(word => ROUTING_SETTING.test(word))
+    || [...segment.words, ...segment.redirects].some(word => ROUTING_FILES.has(basename(word))));
 }
 
 function gitReaches(args: string[]): boolean {
@@ -207,8 +292,7 @@ function gitReaches(args: string[]): boolean {
   if (GIT_REMOTE_SUBCOMMANDS.includes(subcommand)) return true;
   if (subcommand === 'remote') return rest[0] === 'update';
   if (subcommand !== 'clone') return false;
-  const sources = rest.filter(arg => !arg.startsWith('-') && (namesRemoteHost(arg) || REMOTE_TARGET.test(arg)));
-  return sources.some(source => !LOOPBACK.test(source));
+  return rest.some(arg => !arg.startsWith('-') && (namesRemoteHost(arg) || REMOTE_TARGET.test(arg)));
 }
 
 /** pip, or python -m pip, fetching packages from an index; `--no-index` installs from local files only. */
@@ -220,15 +304,17 @@ function pipReaches(name: string, args: string[]): boolean {
   return PIP_NETWORK_SUBCOMMANDS.includes(pipArgs.find(arg => !arg.startsWith('-')) ?? '');
 }
 
-function connectsToHost(segment: Segment, home: string): boolean {
+function connectsToHost(segment: Segment, context: NetworkContext): boolean {
   const { name, args } = commandName(segment);
-  if (LOOPBACK_CHECKED_CLIENTS.has(name)) return !onlyLoopback(args);
+  if (LOOPBACK_PINGS.has(name)) return !pingsOnlyLoopback(args);
   if (NETWORK_CLIENTS.has(name)) return true;
   if (INLINE_SHELLS.has(name)) {
     const script = args.filter(arg => !arg.startsWith('-')).join(' ');
-    return scan(script, home).some(inner => connectsToHost(inner, home));
+    const inner = scan(script, context.paths.home);
+    const innerContext = { ...context, routed: context.routed || routesDownloads(inner) };
+    return inner.some(part => connectsToHost(part, innerContext));
   }
-  if (DOWNLOADERS.has(name)) return downloaderReaches(segment, name, args);
+  if (DOWNLOADERS.has(name)) return downloaderReaches(name, args, context);
   if (COPY_COMMANDS.has(name)) return args.some(arg => !arg.startsWith('-') && (REMOTE_TARGET.test(arg) || REMOTE_URL.test(arg)));
   if (name === 'openssl') return OPENSSL_NETWORK_SUBCOMMANDS.includes(args[0] ?? '');
   if (name === 'git') return gitReaches(args);
@@ -408,14 +494,17 @@ export function flagCommand(command: string, paths: RiskPaths, cwd = paths.home)
 
 /**
  * Whether the command talks to another host: a network client, curl/wget with a URL or host, a remote copy, a git
- * clone/fetch/pull/push, pip install, npx, or inline interpreter code that imports a network module. Loopback addresses
- * are this Mac, so a client or downloader given only those does not count; one given a real host as well does. Like
- * the rules above this scans rather than parses, so it catches the plain ways a model asks for a web page (issue #70),
- * not a deliberately disguised one; an assistant whose web capability is off is refused these outright instead of
- * being asked.
+ * clone/fetch/pull/push, pip install, npx, or inline interpreter code that imports a network module. Two loopback
+ * cases stay on this Mac: a ping of loopback hosts, and a plain curl / wget (LOOPBACK_OPTIONS only, no proxy or
+ * configuration set in the command line) whose every URL is an http(s) service on loopback other than Dailybot's own
+ * (`hostPorts`). Like the rules above this scans rather than parses, so it catches the plain ways a model asks for a
+ * web page (issue #70), not a deliberately disguised one; an assistant whose web capability is off is refused these
+ * outright instead of being asked.
  */
 export function reachesNetwork(command: string, paths: RiskPaths): boolean {
-  return scan(expandHome(command, paths.home), paths.home).some(segment => connectsToHost(segment, paths.home));
+  const segments = scan(expandHome(command, paths.home), paths.home);
+  const context: NetworkContext = { paths, routed: routesDownloads(segments) };
+  return segments.some(segment => connectsToHost(segment, context));
 }
 
 /**

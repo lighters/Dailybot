@@ -8,6 +8,7 @@ import { ComputerCapability, UNATTENDED_APPROVAL_MS, type CommandToolResult } fr
 import { CommandStore } from '../src/computer/commands.js';
 import { LocalExecutor, type ExecuteRequest, type ExecutorPort } from '../src/computer/executor.js';
 import { updateComputerSettings } from '../src/computer/settings.js';
+import { DAILYBOT_PORTS } from '../src/service/paths.js';
 
 let home: string;
 let store: ProductStore;
@@ -39,6 +40,7 @@ function capability(executor: ExecutorPort = new LocalExecutor({ shell: '/bin/sh
     home,
     dataDir: join(home, 'app'),
     updatesDir: join(home, 'Library', 'Application Support', 'Dailybot Updates'),
+    hostPorts: DAILYBOT_PORTS,
   });
 }
 
@@ -148,6 +150,18 @@ test.each(['always', 'ask'] as const)('web off: refuses a network command in %s 
   expect(rows[0]).toMatchObject({ status: 'denied', decidedBy: 'auto', command: FETCH, flagged: WEB_OFF, output: '' });
   const calls = store.db.prepare("SELECT status FROM capability_calls WHERE run_id = 't1'").all();
   expect(calls).toEqual([{ status: 'failed' }]);
+});
+
+// Independent review of #79: the local API trusts loopback, so web off must not reach Dailybot's own ports.
+test.each([
+  'curl http://127.0.0.1:4317/api/bots',
+  'curl -X PATCH --json \'{"patch":{"web":true}}\' http://localhost:4318/api/bots/b/capabilities',
+  'curl localhost:5173',
+])('web off: refuses %s, which reaches a Dailybot host on this Mac', async command => {
+  updateComputerSettings(store, { execution: 'always' });
+  const id = task('t1', 'chat', { capabilities: { web: false } });
+  const result = await capability().run({ command, reason: '读取本机接口' }, id, 'c1');
+  expect(result).toEqual({ status: 'denied', error: WEB_OFF });
 });
 
 test('web off: a task frozen before capabilities existed is treated as offline', async () => {

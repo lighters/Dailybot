@@ -84,8 +84,8 @@ test('web off is a capability boundary for chat and delegated tasks: no network 
     expect(text).toContain('你没有联网能力');
     expect(text).toContain('不要用命令行工具访问网络');
     expect(text).toContain('需要网页来源时如实说明做不到');
-    // Review #79: the command check lets loopback through and refuses git clone, pip install and npx.
-    expect(text).toContain('只访问本机 localhost、127.0.0.1 的命令可以运行');
+    // Review #79: only a simple curl / wget to another local service passes; git clone, pip install, npx do not.
+    expect(text).toContain('只访问本机 localhost、127.0.0.1 上其他服务的简单 curl、wget 可以运行');
     expect(text).toContain('git clone、pip install、npx');
   }
   const on = { ...base, capabilities: { web: true } };
