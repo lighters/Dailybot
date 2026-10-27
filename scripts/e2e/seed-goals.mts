@@ -6,7 +6,7 @@ import { TaskService } from '../../src/tasks/service.js';
 import { GoalService } from '../../src/goals/service.js';
 import { WorkspaceService } from '../../src/bots/workspace.js';
 
-// R7-01 direction A (branch): two goals, one going and one paused, as confirmed goal cards would leave them. Faux never
+// R7-01 direction A: three goals, going, paused and done, as confirmed goal cards would leave them. Faux never
 // calls propose_goal, so they are written here. Argument: a temporary data directory; run seed.mts first.
 const dir = process.argv[2];
 if (!dir || resolve(dir).startsWith(join(homedir(), 'Library', 'Application Support', 'Dailybot'))) {
@@ -29,6 +29,11 @@ const paused = goals.create({
   nextStep: '等你确认要看哪三家', sourceTaskId: asked.taskId,
 }, 'seed-goal-2');
 goals.act(paused.goalId, paused.revision, 'pause');
+const done = goals.create({
+  botId: research.botId, title: '整理三家云厂商的降价（合成）', doneWhen: '三家都写完', deliverable: '一页摘要',
+  nextStep: '无', sourceTaskId: asked.taskId,
+}, 'seed-goal-3');
+goals.act(done.goalId, done.revision, 'complete');
 const plan = new WorkspaceService(store, tasks, bots).applyRoutineAction(research.botId, {
   action: 'create', name: '每周一页纸（合成）', prompt: '整理本周 AI 编程助手的变化',
   schedule: { kind: 'calendar', timeZone: 'Asia/Shanghai', weekdays: [1], times: ['09:00'] },

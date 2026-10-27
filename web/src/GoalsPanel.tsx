@@ -49,8 +49,9 @@ const ACTIONS_FOR: Record<GoalStatus, GoalAction[]> = {
 };
 
 /**
- * 目标 (R7-01 direction A, branch): what the user asked assistants to keep pushing, by state. A row opens the goal's
- * page with its terms and the user's own actions; the work itself happens in the assistant's chat.
+ * 目标 (R7-01 direction A): what the user asked assistants to keep pushing, by state only; cards waiting for the user
+ * are in 待处理, not here (Owner, 2026-10-27). A row opens the goal's page with its terms and the user's own actions;
+ * the work itself happens in the assistant's chat.
  */
 export function GoalsPanel({ goals, bots, busy, onAct, onOpenChat, loadPlans, onLink }: GoalsPanelProps) {
   const [openId, setOpenId] = useState<string>();

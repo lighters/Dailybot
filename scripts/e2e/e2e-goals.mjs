@@ -3,7 +3,7 @@ import { writeFileSync } from 'node:fs';
 // playwright-core is not a project dependency: point DAILYBOT_E2E_PLAYWRIGHT at an installed copy (see README.md).
 const { chromium } = createRequire(import.meta.url)(process.env.DAILYBOT_E2E_PLAYWRIGHT ?? 'playwright-core');
 
-// R7-01 direction A (branch): the rail's 目标 opens the 目标 panel grouped by state; a row opens the goal's page; 暂停
+// R7-01 direction A: the rail's 目标 opens the 目标 panel grouped by state; a row opens the goal's page; 暂停
 // changes its state through the API. Seed: seed.mts, then seed-goals.mts <dir>, whose JSON is the first argument.
 const seed = JSON.parse(process.argv[2]);
 const out = process.argv[3];
@@ -32,7 +32,8 @@ for (const [name, width, height] of [['1280', 1280, 720], ['1920', 1920, 1080], 
   const actions = await page.locator('.side-panel .goal-actions button').allInnerTexts();
   await page.screenshot({ path: `${out}/goals-page-${name}.png` });
   results[name] = { groups, overflow, actions, errors };
-  if (groups.join('|') !== '进行中|已暂停' || overflow > 0 || actions.join('|') !== '暂停|标为完成|结束目标' || errors.length) {
+  // Grouped only by state (Owner 2026-10-27): no 等你决定 group, those cards are in 待处理.
+  if (groups.join('|') !== '进行中|已暂停|已完成或结束' || overflow > 0 || actions.join('|') !== '暂停|标为完成|结束目标' || errors.length) {
     failures.push(name);
   }
   if (name === '1280') {

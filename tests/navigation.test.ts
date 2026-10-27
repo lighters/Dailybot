@@ -8,6 +8,8 @@ import { Header } from '../web/src/Header';
 import { RailNewMenu, Sidebar } from '../web/src/Sidebar';
 import { SidePanel } from '../web/src/SidePanel';
 import { PendingPanel } from '../web/src/PendingPanel';
+import { GoalsPanel } from '../web/src/GoalsPanel';
+import type { Goal, GoalStatus } from '../src/contracts/goals';
 import { BotDetails } from '../web/src/BotDetails';
 import { GroupDetails } from '../web/src/GroupDetails';
 import { GroupConversation } from '../web/src/GroupConversation';
@@ -268,5 +270,35 @@ describe('待处理 (R4-07, direction B)', () => {
     }));
     expect(html.match(/<h3>Daily<\/h3>/gu)).toHaveLength(2);
     expect(buttons(html)).toHaveLength(2);
+  });
+});
+
+// 目标 (R7-01, direction A; Owner 2026-10-27): one rail item opens the titled 目标 panel. It groups goals only by
+// state; what waits for the user's decision is in 待处理, so the panel has no group of its own for it.
+describe('目标 (R7-01, direction A)', () => {
+  const goal = (goalId: string, status: GoalStatus): Goal => ({
+    goalId, botId: 'main', title: `目标 ${goalId}`, doneWhen: '你说停', deliverable: '每周一页纸', nextStep: '第 1 期',
+    status, revision: 1, sourceTaskId: 't', createdAt: '2026-10-27T00:00:00Z', updatedAt: '2026-10-27T00:00:00Z',
+  });
+
+  it('is one rail item named 目标, pressed while its panel is open', () => {
+    const items = buttons(rail()).filter(button => button.includes('rail-goals'));
+    expect(items).toHaveLength(1);
+    expect(items[0]).toContain('aria-label="目标"');
+    expect(items[0]).toContain('aria-pressed="false"');
+    expect(buttons(rail({ goalsOpen: true })).find(b => b.includes('rail-goals'))).toContain('aria-pressed="true"');
+    const panel = renderToStaticMarkup(createElement(SidePanel, { section: 'goals', onClose: noop, children: createElement('p') }));
+    expect(panel).toContain('<h2 class="panel-title">目标</h2>');
+  });
+
+  it('groups goals only as 进行中, 已暂停 and 已完成或结束, each row opening its goal, with nothing to create there', () => {
+    const html = renderToStaticMarkup(createElement(GoalsPanel, {
+      goals: [goal('a', 'active'), goal('p', 'paused'), goal('d', 'done'), goal('e', 'ended')], bots: [bot], busy: false,
+      onAct: async () => {}, onOpenChat: noop, loadPlans: async () => [], onLink: async () => {},
+    }));
+    expect([...html.matchAll(/<h3>([^<]+)<\/h3>/gu)].map(match => match[1])).toEqual(['进行中', '已暂停', '已完成或结束']);
+    expect(html).not.toContain('等你决定');
+    expect(buttons(html).map(text)).toEqual(['a', 'p', 'd', 'e'].map(id => expect.stringContaining(`目标 ${id}`)));
+    expect(html).not.toContain('<nav');
   });
 });
