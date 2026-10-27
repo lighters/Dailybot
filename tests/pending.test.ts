@@ -173,3 +173,19 @@ test('群里成员的本机命令指向交办它的那条主持任务', async ()
     ['cmd-member', hostTask.taskId, group.groupId],
   ]);
 });
+
+// Review 2026-10-27 (H1): a Mac asleep past a card's deadline wakes with the row still pending_approval; the deadline,
+// not the timer, decides that it no longer waits.
+test('过了截止时间的命令卡不再列在待处理里', async () => {
+  const { meeting } = await open();
+  const task = app.tasks.send(meeting.botId, '看磁盘', 'r-expired');
+  const row = (id: string, expiresAt: string) => app.computer.commands.insertOnce({
+    id, taskId: task.taskId, runId: task.taskId, botId: meeting.botId, origin: 'routine', command: 'df -h', cwd: '/',
+    reason: '看磁盘', status: 'pending_approval', expiresAt, output: '', outputTruncated: false,
+    createdAt: '2026-10-24T01:00:00.000Z', updatedAt: '2026-10-24T01:00:00.000Z',
+  });
+  row('cmd-past', new Date(Date.now() - 1_000).toISOString());
+  row('cmd-future', new Date(Date.now() + 60_000).toISOString());
+  expect((await pending()).map(item => item.id)).toEqual(['cmd-future']);
+  expect(app.computer.status().pending).toBe(1);
+});

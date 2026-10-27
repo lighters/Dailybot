@@ -382,6 +382,11 @@ export class ComputerCapability {
     const run = this.commands.get(id);
     if (!run) throw new AppError('命令不存在', 404);
     if (run.status !== 'pending_approval') throw new AppError(COMMAND_ERRORS.handled, 409);
+    // The waiting task's timer pauses while the Mac sleeps; the deadline shown on the card is what holds.
+    if (run.expiresAt && Date.parse(run.expiresAt) <= Date.now()) {
+      if (this.commands.transition(id, ['pending_approval'], 'expired')) this.changed(run);
+      throw new AppError(COMMAND_ERRORS.expired, 409);
+    }
     if (this.taskStopped(run.taskId)) {
       this.cancel(id);
       throw new AppError(COMMAND_ERRORS.taskStopped, 409);
@@ -430,7 +435,7 @@ export class ComputerCapability {
   status(): { running?: CommandRun; pending: number } {
     return {
       running: this.commands.withStatus(['running'])[0],
-      pending: this.commands.withStatus(['pending_approval']).length,
+      pending: this.commands.waiting(new Date()).length,
     };
   }
 }

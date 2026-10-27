@@ -245,6 +245,20 @@ test('changing the limit never moves a card already waiting; the next card takes
   expect(commands().get(early.id)?.expiresAt).toBe(early.expiresAt);
 });
 
+// Review 2026-10-27 (H1): macOS stops timers while asleep, so the wake-up can come after the shown deadline.
+test('a decision after the deadline expires the card even if its timer has not fired', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+  updateComputerSettings(store, { unattendedApprovalMinutes: 10 });
+  const computer = capability();
+  const running = computer.run({ command: 'echo hi', reason: '测试' }, task('t1', 'routine'), 'c1');
+  await vi.advanceTimersByTimeAsync(10);
+  const row = commands().listForTask('t1')[0];
+  vi.setSystemTime(Date.parse(row.expiresAt ?? '') + 1);
+  expect(() => computer.decide(row.id, 'allow_once')).toThrow('确认已过期，命令没有运行');
+  expect(commands().get(row.id)?.status).toBe('expired');
+  expect(await running).toEqual({ status: 'expired', error: '确认已过期，命令没有运行' });
+});
+
 test('startup still expires a waiting unattended card long before its limit', async () => {
   const computer = capability();
   void computer.run({ command: 'echo a', reason: '测试' }, task('t1', 'routine'), 'c1');

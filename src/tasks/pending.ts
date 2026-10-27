@@ -51,7 +51,7 @@ export function pendingItems(store: ProductStore, questions: QuestionService, co
   // A group's command card, the host's or a member's, is decided in the group (GET /api/groups/:id/chat lists it), under
   // the message that started the host's task; a hand-off's card in the main assistant's chat, under the reply that
   // handed the work over. Either way the row points at that task; a group's row keeps the member who asked.
-  const runs = commands.withStatus(['pending_approval']).map((run): PendingItem => {
+  const runs = commands.waiting(new Date()).map((run): PendingItem => {
     const task = store.get<TaskRecord>('task', run.taskId);
     const groupId = task?.groupId;
     const parent = task?.origin === 'delegation' && task.parentTaskId
