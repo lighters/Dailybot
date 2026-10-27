@@ -71,7 +71,8 @@ for (const [name, width, height] of [['1280', 1280, 720], ['1920', 1920, 1080], 
     await page.screenshot({ path: `${out}/goals-confirm-end-1280.png` });
     if (results.afterPause !== 'paused' || results.focusAfterPause !== 'panel-top-title' || results.afterResume !== 'active'
       || !results.armed || results.stillActive !== 'active'
-      || results.confirmLabel !== '确认结束「跟进 AI 编程助手的进展（合成）」（不能撤销）' || /第 \d+ 版/u.test(results.caption) || !results.linked?.includes(seed.routineId)
+      || results.confirmLabel !== '确认结束「跟进 AI 编程助手的进展（合成）」（不能撤销）' || /第 \d+ 版/u.test(results.caption)
+      || !results.linked?.includes(seed.routineId)
       || results.planPausedWithGoal !== true || !results.planBackWithGoal || results.focusAfterLink !== 'switch') {
       failures.push('actions');
     }
