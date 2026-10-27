@@ -69,9 +69,9 @@ describe('command card', () => {
     expect(html).not.toContain('已拒绝：');
   });
 
-  it('unattended card shows when it expires', () => {
-    const html = card(run({ origin: 'routine', expiresAt: new Date(Date.now() + 9 * 60_000).toISOString() }));
-    expect(html).toContain('分钟内未确认将过期');
+  it('unattended card shows the Shanghai time it expires at', () => {
+    const html = card(run({ origin: 'routine', expiresAt: '2026-10-28T18:51:00.000Z' }));
+    expect(html).toContain('10/29 02:51 前未确认将过期，命令不会运行。');
   });
 
   it('running card offers stop only on this Mac', () => {
@@ -117,6 +117,20 @@ describe('computer settings and status', () => {
       expect(html).toContain(text);
     }
     expect(html).not.toContain('disabled');
+  });
+
+  it('shows the unattended confirmation limit in the largest whole unit', () => {
+    const html = renderToStaticMarkup(createElement(ComputerSettingsView, { data, onChange: noop }));
+    expect(html).toContain('无人在场时的确认时限');
+    expect(html).toContain('计划等无人在场时产生的命令确认，超过这个时间没有处理就过期');
+    expect(html).toContain('aria-label="无人在场时的确认时限（数值）" type="number" min="1" value="1"');
+    expect(html).toContain('<option value="day" selected="">天</option>');
+    const ninety = renderToStaticMarkup(createElement(ComputerSettingsView, {
+      data: { ...data, unattendedApprovalMinutes: 90 },
+      onChange: noop,
+    }));
+    expect(ninety).toContain('value="90"');
+    expect(ninety).toContain('<option value="minute" selected="">分钟</option>');
   });
 
   it('computer settings disable controls off this Mac', () => {

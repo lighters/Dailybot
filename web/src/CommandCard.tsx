@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { CommandRun, CommandStatus } from '../../src/computer/commands.js';
 import type { CommandDecision } from '../../src/computer/capability.js';
 import { api } from './api';
+import { shanghaiTime } from './shanghai-time';
 
 export const COMMAND_STATUS_LABELS: Record<CommandStatus, string> = {
   pending_approval: '等待确认',
@@ -43,10 +44,6 @@ export function AlwaysAllowPrompt({ onConfirm, onCancel }: { onConfirm: () => vo
       </div>
     </div>
   );
-}
-
-function minutesLeft(expiresAt: string): number {
-  return Math.max(1, Math.ceil((Date.parse(expiresAt) - Date.now()) / 60_000));
 }
 
 export function CommandCard({ command: initial, botName, local, onDecide, onStop }: CommandCardProps) {
@@ -99,7 +96,7 @@ export function CommandCard({ command: initial, botName, local, onDecide, onStop
         <p className="command-card-flag">{refusedByHost ? '已拒绝：' : '需要你确认：'}{command.flagged}</p>
       )}
       {pending && command.expiresAt && (
-        <p className="command-card-meta">{minutesLeft(command.expiresAt)} 分钟内未确认将过期，命令不会运行。</p>
+        <p className="command-card-meta">{shanghaiTime(command.expiresAt)} 前未确认将过期，命令不会运行。</p>
       )}
       {pending &&
         (local ? (
