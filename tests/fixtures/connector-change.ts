@@ -57,6 +57,8 @@ export class HaltingCredentials extends FileCredentials {
   afterWrite: (() => void) | undefined;
   /** The next delete fails as an unreadable or unwritable file would. */
   failDelete = false;
+  /** The next write fails before anything lands on disk. */
+  failWrite = false;
 
   private async stop(): Promise<never> {
     this.halt = undefined;
@@ -68,6 +70,10 @@ export class HaltingCredentials extends FileCredentials {
     provider: string,
     fn: (current: Credential | undefined) => Promise<Credential | undefined>
   ): Promise<Credential | undefined> {
+    if (this.failWrite) {
+      this.failWrite = false;
+      throw new Error('synthetic credentials file fault');
+    }
     if (this.halt === 'before-write') await this.stop();
     const result = await super.modify(provider, fn);
     if (this.halt === 'after-write') await this.stop();

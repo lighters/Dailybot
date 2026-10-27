@@ -175,6 +175,19 @@ describe('a connection change interrupted between its two writes', () => {
     expect(await new FileCredentials(join(dir, 'credentials.json')).read(APP)).toBeUndefined();
   });
 
+  // Independent review of #79: a reconnect whose secret could not be written took the pending disconnect with it.
+  it('a reconnect that fails before writing its secret keeps the unfinished disconnect', async () => {
+    store.put('connector-change', APP, { kind: 'uninstall', connectionRevision: connectors.installed(APP)?.connectionRevision });
+    secrets.failWrite = true;
+    await expect(connectors.install(APP, accountFields('b'))).rejects.toThrow();
+
+    expect(store.get('connector-change', APP)).toMatchObject({ kind: 'uninstall' });
+    expect(connectors.catalog().find(entry => entry.id === APP)?.install).toMatchObject({ disconnectPending: true });
+    const service = await restarted();
+    expect(service.installed(APP)).toBeUndefined();
+    expect(await new FileCredentials(join(dir, 'credentials.json')).read(APP)).toBeUndefined();
+  });
+
   it('a change that completed leaves nothing for the restart to redo', async () => {
     await connectors.install(APP, accountFields('b'));
 

@@ -484,6 +484,8 @@ export class ConnectorService {
     // since dropping it would leave the new secret under the old record for good.
     let secretWritten = false;
     let marked: number | undefined;
+    // An unfinished disconnect this install replaces in the change record; it comes back if the secret is never written.
+    let disconnect: PendingChange | undefined;
     try {
       const account = await this.bind(plugin, credentials, signal).then(connection => connection.verify());
       if (signal?.aborted) throw new AppError('连接已取消');
@@ -518,6 +520,7 @@ export class ConnectorService {
       const pending: PendingInstall = { kind: 'install', install, changedIdentity, replaces: previous !== undefined };
       const secret = credentials.secret;
       if (secret !== undefined) {
+        disconnect = this.store.get<PendingChange>(CONNECTOR_CHANGE, id);
         this.store.put(CONNECTOR_CHANGE, id, pending);
         marked = connectionRevision;
         await this.secrets.modify(id, async () => {
@@ -531,7 +534,7 @@ export class ConnectorService {
       this.commitInstall(id, pending);
       return account;
     } catch (error) {
-      if (marked !== undefined && !secretWritten) this.dropPendingInstall(id, marked);
+      if (marked !== undefined && !secretWritten) this.dropPendingInstall(id, marked, disconnect);
       if (!this.stale(id, credentials)) this.appTokens.delete(id);
       // A first install that failed must not leave behind a directory it created; a re-check keeps the working login.
       if (ownsStateDir && !this.stale(id, credentials)) {
@@ -560,10 +563,15 @@ export class ConnectorService {
     });
   }
 
-  /** A failed install takes back its own pending change only; a disconnect that overtook it has saved its own. */
-  private dropPendingInstall(id: string, revision: number): void {
+  /**
+   * A failed install takes back its own pending change only; a disconnect that overtook it has saved its own. An
+   * unfinished disconnect it had replaced is put back, so the next start still removes the old secret.
+   */
+  private dropPendingInstall(id: string, revision: number, replaced: PendingChange | undefined): void {
     const pending = this.store.get<PendingChange>(CONNECTOR_CHANGE, id);
-    if (pending?.kind === 'install' && pending.install.connectionRevision === revision) this.store.remove(CONNECTOR_CHANGE, id);
+    if (pending?.kind !== 'install' || pending.install.connectionRevision !== revision) return;
+    if (replaced?.kind === 'uninstall') this.store.put(CONNECTOR_CHANGE, id, replaced);
+    else this.store.remove(CONNECTOR_CHANGE, id);
   }
 
   private loginPaths(plugin: ProcessConnectorPlugin): { stateDir: string; terminal?: string } {
