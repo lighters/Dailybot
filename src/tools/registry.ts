@@ -73,6 +73,7 @@ export const TOOL_SPECS: readonly ToolSpec[] = [
   {
     name: 'publish_digest', label: '发布动态', effect: 'internal_write', origins: ['chat', 'routine'], runs: 'any', notFromCard: true,
   },
+  { name: 'propose_goal', label: '提议目标', effect: 'internal_write', origins: USER_CHAT, runs: 'live', needs: 'chat' },
   // A correction is made in the chat; a revision of a result works on that result, not on the assistant's role.
   {
     name: 'propose_profile_change',

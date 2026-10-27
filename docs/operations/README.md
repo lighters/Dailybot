@@ -52,6 +52,7 @@
 | 10-20 | [routine-inbox](routine-inbox-acceptance.md) · [routine-notifications](routine-notifications-acceptance.md) | 计划结果收件箱（R2-10）、系统通知（issue #11） |
 | 10-23 | [mail-trigger](2026-10-23-mail-trigger-acceptance.md) | 新邮件触发计划（R2-19） |
 | 10-27 | [feed-c-branch](2026-10-27-feed-c-branch-acceptance.md) | 动态卡（R7-02 方向 C）：来源标注、两个按钮、按哪一版偏好生成 |
+| 10-27 | [goals-a-branch](2026-10-27-goals-a-branch-acceptance.md) | 目标（R7-01 方向 A）：左栏“目标”、目标页、计划随目标暂停与恢复（分支 `feat/goals-r7-01`，合入后改名） |
 
 ### 助手协作与群聊
 

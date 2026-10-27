@@ -306,3 +306,6 @@ button.panel-link{width:100%}
 .panel-row .avatar svg{width:14px;height:14px}
 .panel-row-action{flex-shrink:0;padding:4px 10px;border-radius:var(--radius-circle);font-size:var(--font-caption);color:var(--text-2)}
 .panel-row-action.danger,.panel-link.danger .panel-row-title{color:var(--danger-text)}
+.goal-actions{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0 0}
+.goal-undoable{white-space:nowrap}
+.goal-actions .settings-button.danger:hover:not(:disabled){background:var(--danger-soft)}

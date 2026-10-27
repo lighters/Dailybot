@@ -16,7 +16,7 @@
 ## 没做
 
 - 动态卡上单独的“保存为成果”：仍用这轮回复已有的“保存为成果”；存下的成果、下载和计划结果通知现在都带上条目（见下方第二次审阅）。
-- 真实模型下是否会调用 `publish_digest`、来源是否可点、未核实的是否如实标注：在当晚计划第 4 项的真实模型批次里跑（离线评测用例 `a15-digest-card` 写了要看什么）。
+- 真实模型下是否会调用 `publish_digest`、来源是否可点、未核实的是否如实标注：在当晚计划第 4 项的真实模型批次里跑（离线评测用例 `a17-digest-card` 写了要看什么）。
 
 ## 验证
 
@@ -51,7 +51,7 @@
 ### 第 3 项（2026-10-27 夜，合并 origin/main 之后）
 
 - 测试先红后绿：`tests/digest.test.ts` +3 项（“运行一次”和定时运行都冻结说明的修改时间；改名、暂停、恢复不动它，改说明会动、已经出的期不变；这之前保存的计划只有第 1 版写日期；聊天里的卡片按上海时间写“按 10/24 的偏好生成”，没有这个字段的不写）。`tests/routine-admission.test.ts` 的冻结字段断言加上新字段。
-- `pnpm check` 通过（2,680 项）；`pnpm eval` 通过（通过 10，失败 0，Faux 不覆盖 11），新增 `c03-digest-plan`（一句话建出“AI 编程助手和 Agent 实践”的每天计划，Faux 覆盖）和 `a15-digest-card`（Faux 不覆盖，写明真实模型下看什么）。
+- `pnpm check` 通过（2,680 项）；`pnpm eval` 通过（通过 10，失败 0，Faux 不覆盖 11），新增 `c03-digest-plan`（一句话建出“AI 编程助手和 Agent 实践”的每天计划，Faux 覆盖）和 `a17-digest-card`（Faux 不覆盖，写明真实模型下看什么）。
 - `pnpm e2e --keep e2e-ia.mjs e2e-sweep.mjs e2e-digest.mjs`（`DAILYBOT_E2E_PORT=4394`）三个都退出码 0。`e2e-digest` 现在还要求三个宽度都显示“按 10/24 的偏好生成”（种子把合成计划的说明修改时间设为 10/24）。e2e-sweep 各屏没有横向滚动、没有小于 11px 的文字。
 - 截图（替换了上面的四张，现在带这一行）：[1280](../../outputs/feed-c-20261027/digest-1280.jpg)、[1920](../../outputs/feed-c-20261027/digest-1920.jpg)、[375](../../outputs/feed-c-20261027/digest-375.jpg)、[点“少一点这类”后](../../outputs/feed-c-20261027/digest-less-like-1280.jpg)；结果 [digest-e2e.json](../../outputs/feed-c-20261027/digest-e2e.json)。深色模式两张已在第二次审阅修完后重截（见下）。
 - 三个问题（看过 1280 / 1920 / 375 的截图）：

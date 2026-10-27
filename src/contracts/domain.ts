@@ -1,4 +1,5 @@
 import type { DigestItem } from './digest.js';
+import type { GoalSnapshot } from './goals.js';
 import type { SkillSnapshotItem } from './skills.js';
 import type { RoutineSchedule } from '../routines/schedule.js';
 import type { MailTrigger } from '../routines/mail-trigger.js';
@@ -147,6 +148,10 @@ export interface TaskRecord {
   fromCard?: true;
   /** 动态 (R7-02 C, branch): the items this run published with publish_digest, shown as a card under its reply. */
   digest?: DigestItem[];
+  /** The assistant's open goals when the task was admitted (R7-01); absent when it has none. */
+  goalContext?: GoalSnapshot[];
+  /** Open goals left out of goalContext by its limits; absent when none were. */
+  goalsOmitted?: number;
   /**
    * The Bot's confirmed memories as they were when the task was admitted; shared ones (every assistant's) come first
    * and say so.
@@ -227,7 +232,7 @@ export interface ActionProposal {
   botId: string;
   tool:
     | 'create_bot' | 'manage_routine' | 'delegate_to_bot' | 'remember' | 'connector_write' | 'library_write' | 'create_skill'
-    | 'update_profile';
+    | 'update_profile' | 'create_goal';
   args: Record<string, unknown>;
   instruction: string;
   summary: string;

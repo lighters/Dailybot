@@ -22,7 +22,8 @@ type Recipe = {
 };
 
 const RECIPES: Record<string, Recipe> = {
-  'e2e-ia.mjs': { outOnly: true },
+  // Two goals, so its 目标 rule opens a goal's page too.
+  'e2e-ia.mjs': { seeds: ['seed-goals.mts'], outOnly: true },
   'e2e-sweep.mjs': { slow: ['1500', '3'] },
   'e2e-profile-proposal.mjs': { seeds: ['seed-profile-proposal.mts'] },
   'e2e-skill-draft.mjs': { seeds: ['seed-skill-draft.mts'] },
@@ -51,6 +52,7 @@ const RECIPES: Record<string, Recipe> = {
   'e2e-group-question.mjs': { seeds: ['seed-group-question.mts'], afterIa: true },
   'e2e-handoff-card.mjs': { seeds: ['seed-handoff-card.mts'] },
   'e2e-digest.mjs': { seeds: ['seed-digest.mts'] },
+  'e2e-goals.mjs': { seeds: ['seed-goals.mts'] },
 };
 // Parallel worktrees each need their own host port.
 const PORT = process.env.DAILYBOT_E2E_PORT ?? '4391';
