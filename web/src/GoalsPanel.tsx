@@ -25,12 +25,18 @@ const GROUPS: { title: string; statuses: GoalStatus[] }[] = [
 ];
 const STATUS_LABELS: Record<GoalStatus, string> = { active: '进行中', paused: '已暂停', done: '已完成', ended: '已结束' };
 // Completing or ending cannot be undone, so each takes a second click on the same button.
-// The confirm names the goal: by the actions at the bottom of the page its title may be scrolled out of view.
-const ACTION_LABELS: Record<GoalAction, { label: string; confirm?: (title: string) => string }> = {
+// The confirm names the goal: by the actions at the bottom of the page its title may be scrolled out of view. The title
+// is shortened so the button stays on one line, and 不能撤销 is never split.
+const ACTION_LABELS: Record<GoalAction, { label: string; confirm?: string }> = {
   pause: { label: '暂停' },
   resume: { label: '继续' },
-  complete: { label: '标为完成', confirm: title => `确认完成「${title}」（不能撤销）` },
-  end: { label: '结束目标', confirm: title => `确认结束「${title}」（不能撤销）` },
+  complete: { label: '标为完成', confirm: '确认完成' },
+  end: { label: '结束目标', confirm: '确认结束' },
+};
+const CONFIRM_TITLE_CHARACTERS = 12;
+const shortTitle = (title: string) => {
+  const characters = Array.from(title);
+  return characters.length > CONFIRM_TITLE_CHARACTERS ? `${characters.slice(0, CONFIRM_TITLE_CHARACTERS).join('')}…` : title;
 };
 // A plan the goal paused that could not come back when it resumed (past its end date, its skill archived).
 const planState = (goal: Goal, plan: GoalPlan) => {
@@ -166,7 +172,9 @@ export function GoalsPanel({ goals, bots, busy, onAct, onOpenChat, loadPlans, on
                 disabled={busy}
                 onClick={() => void act(action)}
               >
-                {arming === action ? ACTION_LABELS[action].confirm?.(open.title) : ACTION_LABELS[action].label}
+                {arming === action
+                  ? <>{ACTION_LABELS[action].confirm}「{shortTitle(open.title)}」<span className="goal-undoable">（不能撤销）</span></>
+                  : ACTION_LABELS[action].label}
               </button>
             ))}
           </div>

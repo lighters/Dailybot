@@ -65,14 +65,21 @@ for (const [name, width, height] of [['1280', 1280, 720], ['1920', 1920, 1080], 
     await page.locator('.side-panel .goal-actions button:has-text("结束目标")').click();
     results.armed = await page.locator('.side-panel .goal-actions button:has-text("确认结束")').isVisible();
     // The confirm names the goal, since the page's title may be scrolled away by then; the page shows no revision.
-    results.confirmLabel = await page.locator('.side-panel .goal-actions button:has-text("确认结束")').innerText();
+    const armedButton = page.locator('.side-panel .goal-actions button:has-text("确认结束")');
+    results.confirmLabel = await armedButton.innerText();
+    // The armed button keeps its danger fill under the pointer instead of the generic hover grey.
+    await page.mouse.move(0, 0);
+    const restFill = await armedButton.evaluate(el => getComputedStyle(el).backgroundColor);
+    await armedButton.hover();
+    results.armedFillKept = await armedButton.evaluate(el => getComputedStyle(el).backgroundColor) === restFill;
     results.caption = await page.locator('.side-panel .goal-page > .details-caption').first().innerText();
     await page.locator('.side-panel .goal-actions button:has-text("确认结束")').scrollIntoViewIfNeeded();
     results.stillActive = (await goal(seed.goalId)).status;
     await page.screenshot({ path: `${out}/goals-confirm-end-1280.png` });
     if (results.afterPause !== 'paused' || results.focusAfterPause !== 'panel-top-title' || results.afterResume !== 'active'
       || !results.armed || results.stillActive !== 'active'
-      || results.confirmLabel !== '确认结束「跟进 AI 编程助手的进展（合成）」（不能撤销）' || /第 \d+ 版/u.test(results.caption)
+      || results.confirmLabel !== '确认结束「跟进 AI 编程助手的进…」（不能撤销）' || !results.armedFillKept
+      || /第 \d+ 版/u.test(results.caption)
       || !results.linked?.includes(seed.routineId)
       || results.planPausedWithGoal !== true || !results.planBackWithGoal || results.focusAfterLink !== 'switch') {
       failures.push('actions');
