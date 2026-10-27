@@ -27,7 +27,7 @@ const PROPOSAL_LABELS: Record<ActionProposal['tool'], string> = {
   library_write: '资料草稿',
   create_skill: '技能草稿',
   update_profile: '修改职责',
-  create_goal: '目标',
+  create_goal: '目标提议',
 };
 const COMMAND_SUMMARY_CHARACTERS = 80;
 

@@ -62,6 +62,19 @@ test('a goal is only a card until the user confirms; confirming twice makes one 
   ]);
 });
 
+test('a goal card waits in 待处理 under the name the card itself shows, 目标提议', async () => {
+  const application = await open();
+  const task = application.tasks.send(research(application).botId, ASK, 'k1');
+  proposed(application.proposals.proposeGoal(task.taskId, { instruction: ASK, ...GOAL }));
+  const server = await createHttpServer(application);
+  try {
+    const items = (await server.inject({ method: 'GET', url: '/api/pending' })).json().items;
+    expect(items).toEqual([expect.objectContaining({ kind: 'proposal', label: '目标提议', summary: `新目标：${GOAL.title}` })]);
+  } finally {
+    await server.close();
+  }
+});
+
 test('only a lasting request typed by the user makes a goal card, one per turn', async () => {
   const application = await open();
   const bot = research(application);
