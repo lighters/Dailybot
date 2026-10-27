@@ -22,7 +22,8 @@ type Recipe = {
 };
 
 const RECIPES: Record<string, Recipe> = {
-  'e2e-ia.mjs': { outOnly: true },
+  // Two goals, so its 目标 rule opens a goal's page too.
+  'e2e-ia.mjs': { seeds: ['seed-goals.mts'], outOnly: true },
   'e2e-sweep.mjs': { slow: ['1500', '3'] },
   'e2e-profile-proposal.mjs': { seeds: ['seed-profile-proposal.mts'] },
   'e2e-skill-draft.mjs': { seeds: ['seed-skill-draft.mts'] },

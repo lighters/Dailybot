@@ -73,6 +73,14 @@ for (const [name, viewport] of VIEWPORTS) {
   // the panel has no tab bar and one close; nothing inside repeats the panel's title; pressing again closes.
   for (const section of SECTIONS) {
     if ((await page.locator(section.entry).count()) !== 1) fail(name, 'one-control-per-destination', section.entry);
+    // A rail entry says the panel's name; only a count may follow (“待处理，3 件”). The assistant page is opened by
+    // the assistant's own name instead.
+    if (section.titled) {
+      const entryName = await page.locator(section.entry).getAttribute('aria-label');
+      if (entryName !== section.title && !entryName?.startsWith(`${section.title}，`)) {
+        fail(name, 'entry-named-as-panel', { entry: section.entry, entryName });
+      }
+    }
     await press(page, section.entry);
     await page.waitForSelector('.side-panel');
     const panels = await page.locator('aside').count();
@@ -118,6 +126,42 @@ for (const [name, viewport] of VIEWPORTS) {
   await back.click();
   await page.waitForSelector('.side-panel .panel-profile');
   await page.locator('.side-panel [aria-label="关闭面板"]').click();
+
+  // Rule 8 (目标, R7-01 direction A; Owner 2026-10-27): goals are grouped only by state, since what waits for the user
+  // is in 待处理. A goal opens as a sub-view with one back control, named once by the goal, with no tabs; back
+  // returns to the list. Checked whenever the host has a goal (the e2e-ia recipe seeds two with seed-goals.mts).
+  const goalCount = (await (await fetch(`${base}/api/goals`)).json()).goals.length;
+  run.goals = { goalCount };
+  if (goalCount) {
+    await press(page, '.rail-goals');
+    await page.waitForSelector('.side-panel .result-open');
+    const groups = (await page.locator('.side-panel .pending-group h3').allInnerTexts()).map(t => t.trim());
+    const byState = ['进行中', '已暂停', '已完成或结束'];
+    if (!groups.length || groups.some(t => !byState.includes(t))) fail(name, 'goal-groups-by-state', groups);
+    const goalTitle = (await page.locator('.side-panel .result-open strong').first().innerText()).trim();
+    await page.locator('.side-panel .result-open').first().click();
+    const goalBack = page.locator('.side-panel [aria-label="返回目标"]');
+    await goalBack.waitFor();
+    const sub = {
+      groups,
+      goalTitle,
+      backs: await goalBack.count(),
+      panels: await page.locator('aside').count(),
+      innerTabs: await page.locator('.side-panel nav, .side-panel [role="tablist"]').count(),
+      subTitles: (await page.locator('.side-panel .panel-subhead strong').allInnerTexts()).map(t => t.trim()),
+      headings: (await page.locator('.side-panel .panel-scroll :is(h2,h3,h4)').allInnerTexts()).map(t => t.trim()),
+    };
+    run.goals = { goalCount, ...sub };
+    if (sub.backs !== 1) fail(name, 'goal-sub-view-has-back', sub.backs);
+    if (sub.panels !== 1) fail(name, 'goal-one-panel', sub.panels);
+    if (sub.innerTabs) fail(name, 'goal-no-inner-tab-bar', sub.innerTabs);
+    if (sub.subTitles.join() !== goalTitle || sub.headings.includes(goalTitle)) fail(name, 'goal-sub-view-named-once', sub);
+    await page.screenshot({ path: join(outDir, `ia-目标子页-${name}.png`) });
+    await goalBack.click();
+    await page.waitForSelector('.side-panel .pending-group');
+    await press(page, '.rail-goals');
+    if (await page.locator('.side-panel').count()) fail(name, 'goal-press-again-closes', true);
+  }
 
   // Rule 6: 新建 is one rail control whose menu holds the two destinations.
   if ((await page.locator('.rail-new').count()) !== 1 || (await page.locator('.new-bot').count())) fail(name, 'one-new-control', true);
