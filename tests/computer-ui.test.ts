@@ -108,8 +108,8 @@ describe('always-allow confirmation', () => {
 });
 
 describe('computer settings and status', () => {
-  const data = { hostname: 'example-mac.local', execution: 'ask' as const, commandTimeoutMinutes: 5, local: true,
-    pending: 0, recent: [] };
+  const data = { hostname: 'example-mac.local', execution: 'ask' as const, commandTimeoutMinutes: 5,
+    unattendedApprovalMinutes: 1_440, local: true, pending: 0, recent: [] };
 
   it('shows the host name, mode and timeout', () => {
     const html = renderToStaticMarkup(createElement(ComputerSettingsView, { data, onChange: noop }));

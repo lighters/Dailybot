@@ -68,6 +68,19 @@ test('PUT /api/computer/settings changes the mode on this Mac', async () => {
   expect(bad.statusCode).toBe(400);
 });
 
+test('PUT /api/computer/settings saves the unattended confirmation limit and rejects one out of range', async () => {
+  const { server } = await setup();
+  expect((await server.inject({ url: '/api/computer' })).json().unattendedApprovalMinutes).toBe(1_440);
+  const url = '/api/computer/settings';
+  const saved = await server.inject({ method: 'PUT', url, payload: { unattendedApprovalMinutes: 120 } });
+  expect(saved.statusCode).toBe(200);
+  expect((await server.inject({ url: '/api/computer' })).json().unattendedApprovalMinutes).toBe(120);
+  const bad = await server.inject({ method: 'PUT', url, payload: { unattendedApprovalMinutes: 10_081 } });
+  expect(bad.statusCode).toBe(400);
+  expect(bad.json().error).toBe('无人在场时的确认时限应在 10 分钟到 7 天之间');
+  expect((await server.inject({ url: '/api/computer' })).json().unattendedApprovalMinutes).toBe(120);
+});
+
 test('a decision on this Mac runs the command and a second decision returns 409', async () => {
   const { app, server } = await setup();
   const { row, done } = await pendingCommand(app);

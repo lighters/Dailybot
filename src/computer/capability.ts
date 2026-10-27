@@ -11,7 +11,7 @@ import { flagCommand, reachesNetwork, touchesProtectedPath, type RiskPaths } fro
 import { readComputerSettings, updateComputerSettings } from './settings.js';
 
 const COMMANDS_PER_RUN = 8;
-export const UNATTENDED_APPROVAL_MS = 600_000;
+const MINUTE_MS = 60_000;
 export const COMMAND_MAX_LENGTH = 4_000;
 export const REASON_MAX_LENGTH = 200;
 const CALL_NAME = 'computer.command';
@@ -173,8 +173,9 @@ export class ComputerCapability {
         flagged,
         status,
         decidedBy: status === 'pending_approval' ? undefined : 'auto',
+        // Frozen on the row: a later change to the setting never moves the deadline of a card already waiting.
         expiresAt: status === 'pending_approval' && origin !== 'chat'
-          ? new Date(now.getTime() + UNATTENDED_APPROVAL_MS).toISOString()
+          ? new Date(now.getTime() + settings.unattendedApprovalMinutes * MINUTE_MS).toISOString()
           : undefined,
         output: '',
         outputTruncated: false,
