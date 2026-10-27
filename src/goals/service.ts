@@ -28,8 +28,8 @@ export class GoalService {
 
   /** The 目标 panel's goals: like 待处理, an archived assistant's goals are left out and come back when it is restored. */
   listShown(): Goal[] {
-    const active = new Set(this.store.listWhere<BotDefinition>('bot', { status: ['active'] }).map(bot => bot.botId));
-    return this.list().filter(goal => active.has(goal.botId));
+    return this.store.listWhere<BotDefinition>('bot', { status: ['active'] })
+      .flatMap(bot => this.store.listWhere<Goal>(GOAL_KIND, { botId: bot.botId }));
   }
 
   get(goalId: string): Goal {
