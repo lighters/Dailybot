@@ -118,6 +118,7 @@
 | 10-20 | [issues-20261020](issues-20261020-acceptance.md) | GitHub issue 修复 |
 | 10-21 | [nightly-fixes-20261021](nightly-fixes-20261021-acceptance.md) | 夜间修复 |
 | 10-23 | [pr22-review](2026-10-23-pr22-review.md) · [maintenance-review](2026-10-23-maintenance-review.md) · [issue-closeout](2026-10-23-issue-closeout.md) | PR #22 审阅、GitHub 维护评估、未结 issue 复核 |
+| 10-27 | [review-79-backend](2026-10-27-review-79-backend-acceptance.md) | PR #79 待决 4–8：连接器断开恢复、交办名字、联网关闭时的命令规则、循环守卫、共用记忆 |
 
 每日代码审阅的结论在 [lessons-learned.md](lessons-learned.md) 的“每日审阅记录”一节，PR 见 GitHub。
 
