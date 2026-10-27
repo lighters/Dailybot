@@ -75,6 +75,8 @@ async function ready(): Promise<boolean> {
 }
 
 async function stop(host: ChildProcess) {
+  // A host that crashed while starting (code 3) has already sent its exit event; waiting for another never ends.
+  if (host.exitCode !== null || host.signalCode !== null) return;
   host.kill();
   await new Promise(resolve => host.once('exit', resolve));
 }

@@ -66,6 +66,14 @@ test('只 @ 一位且成功：不显示收尾，原文留在任务里', async ()
   expect(a.tasks.get(parent.taskId).response?.startsWith(NO_CLOSING_MARK)).toBe(true);
 });
 
+test('只 @ 一位且消息只有一个字：模拟交办仍交给那位成员', async () => {
+  const a = await open();
+  const parent = a.groups.send(group.groupId, { content: '好', mentions: [research.botId], clientRequestId: 'm-1' });
+  await a.waitForTask(parent.taskId, 15_000);
+  expect(children(a, parent).map(child => child.botId)).toEqual([research.botId]);
+  expect(said(a).map(line => line.split('：')[0])).toEqual(['你', '研究助手']);
+});
+
 test('没有 @：只有主持回答；文字点名只生成提议卡，确认后在群里交给那位成员', async () => {
   const a = await open();
   const plain = a.groups.send(group.groupId, { content: '明天谁发通知？', clientRequestId: 'm-1' });
