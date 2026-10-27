@@ -9,8 +9,9 @@ Dailybot 是基于 Pi Durable 的个人工作助手。以 [Grok Bot](https://x.a
 - [ROADMAP.md](ROADMAP.md)：当前能力、优先级、依赖与阶段验收；这是当前排期入口。
 - [Design.md](Design.md)：Grok Bot 风格的界面与交互规则。
 - [详细设计](docs/design/dailybot-design.md)：产品对象、运行时边界与目标架构。
-- [运行说明](docs/operations/runbook.md)、[最近功能验收](docs/operations/grokbot-iteration-acceptance.md)：实际运行方式及验证边界。
+- [运行说明](docs/operations/runbook.md)：实际运行方式；[验收记录索引](docs/operations/README.md)：每项能力验证到哪、证据在哪。
 - [更新记录](changes/index.html)：每次迭代发布的功能（HTML，每次迭代一页）；[经验教训](docs/operations/lessons-learned.md)：每次迭代后追加，开工前先读。
+- [文档地图](docs/README.md)：各类文档放在哪、怎么命名。夜间概要、验收记录、计划各有目录索引（`docs/iterations/README.md`、`docs/operations/README.md`、`docs/plans/README.md`），新增文件在同一提交里补一行。
 - `docs/plans/` 和其他验收记录保留历史阶段上下文；其中旧状态、临时文件归属和原计划不覆盖当前代码或当前任务授权。
 
 本文件约束仓库开发代理。产品内 Bot 的职责、授权和工具权限由产品协议决定，不能通过注入本文件授予权限。
@@ -127,6 +128,6 @@ pnpm start        # 正式构建，默认 http://127.0.0.1:4317
 - 子代理只修改分配路径，不抢占同一文件、用户数据目录或服务端口，不自行更换真实模型或预算。遇到合同变化先交给协调者。
 - 子代理报告不替代集成验收。协调者检查结果、处理共享边界、运行相关检查，重大边界变化增加独立只读审阅。
 - Git 保留无关改动；需要隔离时使用工作树，避免切换共享 checkout。使用 Conventional Commits、显式路径暂存和暂存 diff 检查，不使用无差别 `git add -A`。
-- 每个迭代的提交合入 `main` 并推送后，以 `pnpm release` 收尾发布当日版本（前置条件见 [runbook](docs/operations/runbook.md#发布)）。
+- 每个迭代的提交合入 `main` 并推送后，以 `pnpm release` 收尾发布当日版本；开发期只有这台 Mac 在用时用 `pnpm release --local` 装到本机（前置条件见 [runbook](docs/operations/runbook.md#发布)）。
 - 按用户授权提交/推送；不擅自 force push、amend、重置、合并或发布。GitHub 远端保持私有；推送后核对实际可见性和提交 SHA。
 - 最终说明交付入口、验证方式与限制，区分本地保存、已提交、已推送、部署和生产验收。不能用通过构建、测试数或执行遥测替代真实业务完成证据。

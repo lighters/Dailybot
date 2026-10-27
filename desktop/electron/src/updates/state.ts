@@ -19,6 +19,8 @@ import {
 import { basename, dirname, join } from 'node:path';
 
 export const UPDATE_SNAPSHOT_KEEP = 3;
+/** Under the user's home: snapshots, the previous-app copy and the update markers live here. */
+export const UPDATES_DIR = 'Library/Application Support/Dailybot Updates';
 const MARKER_FILE = 'pending-update.json';
 const FAILED_VERSION_FILE = 'failed-version';
 const RESULT_FILE = 'update-result.json';

@@ -68,7 +68,7 @@ function firstJson(content: unknown): Record<string, unknown> | undefined {
  * Product tools refuse in three shapes: an error result, `{ rejected: true }` (guards, waiting for an answer) and a
  * hand-off whose every member was refused (`results[].status === 'rejected'`).
  */
-export function isRejection(result: Pick<ToolExecutionResult, 'content' | 'isError'>): boolean {
+function isRejection(result: Pick<ToolExecutionResult, 'content' | 'isError'>): boolean {
   if (result.isError) return true;
   const data = firstJson(result.content);
   if (!data) return false;
@@ -125,7 +125,7 @@ export function recordToolCall(
  * The one enforced case (#72): the same call, refused the last LOOP_REPEAT_LIMIT - 1 times in a row, is not run again.
  * Returns the tool error to give the model, or nothing when the call may run.
  */
-export function blockedRepeat(store: ProductStore, taskId: string, call: { name: string; arguments: unknown }): string | undefined {
+function blockedRepeat(store: ProductStore, taskId: string, call: { name: string; arguments: unknown }): string | undefined {
   const trace = store.get<TraceEntry[]>(TRACE, taskId) ?? [];
   const recent = trace.slice(-(LOOP_REPEAT_LIMIT - 1));
   const current = callHash(call);

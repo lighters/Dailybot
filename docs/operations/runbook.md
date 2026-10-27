@@ -313,6 +313,7 @@ Electron 版不读取钥匙串；早期 Tauri 版存在钥匙串里的旧条目�
 
 - `pnpm release --dmg`：同时上传 `.dmg`，给新电脑首次安装用。需要发给新机器时再加；没加的版本在 Release 页没有 `.dmg`，首次安装用最近一个带 `.dmg` 的版本，装好后会自动更新到最新。
 - `pnpm release --bridge`：同时上传迁移桥（见上文“从 Tauri 版升级”），只在还有 Tauri 版客户端要升级时加；2026-11-04 之后加这个参数会被拒绝。
+- `pnpm release --local`：只装到这台 Mac，不打 tag、不上传（见下文“本地安装”）。开发迭代期间只有这台 Mac 在用时默认用它；要给新机器装或多台电脑自动更新时再跑完整发布。不能与 `--dmg`、`--bridge` 同用。
 
 上传是发布里最慢的一步（2026-10-22 实测约 150 KB/s，三个大文件近一小时）。没加 `--dmg` 时，脚本在上传前把 `latest-mac.yml` 里没有上传的文件条目去掉（electron-builder 会列出它构建的 `.dmg`），读回核对时任何列出却不在 Release 里的文件都算失败：electron-updater 的私有 GitHub 模式会逐个查找列出的文件，缺一个就报 `ERR_UPDATER_ASSET_NOT_FOUND`，所有客户端都无法更新（2026-10-23 发生过，`v0.20261023.0`–`.3` 受影响，`.3` 的文件已手工修正）。客户端更新失败时看 `~/Library/Logs/Dailybot/client.log` 里的 `electron-updater: error` 行（electron-updater 的原始错误信息，例如缺少哪个资产；令牌已隐藏）。版本号为 `0.YYYYMMDD.N`（日期按 Asia/Shanghai，同日 N 递增），tag 为 `v0.YYYYMMDD.N`，只由本机发布。
 
@@ -324,7 +325,7 @@ Electron 版不读取钥匙串；早期 Tauri 版存在钥匙串里的旧条目�
 - `gh` 已登录且能访问 `lighters/Dailybot`。
 - 钥匙串里有代码签名证书“Dailybot Local Signing”，且 30 天内不过期。找不到证书时**停止发布**，不再退回 ad-hoc 签名：Squirrel.Mac 只接受与已装应用同一签名身份的更新，一个签名不同的版本会让所有已装客户端更新失败。
 - 加了 `--bridge` 时：还在迁移桥期内（至 2026-11-04），且钥匙串中有 minisign 签名私钥（只用来给迁移桥压缩包签名）。
-- 本次发布含界面改动时，`scripts/e2e/e2e-ia.mjs` 与 `e2e-sweep.mjs` 已在隔离宿主上通过，三个宽度的截图已写入验收记录（AGENTS.md「界面改动」）。脚本不检查这一条，由发布者确认。
+- 本次发布含界面改动时，`scripts/e2e/e2e-ia.mjs` 与 `e2e-sweep.mjs` 已在隔离宿主上通过（`pnpm e2e --all` 会跑全部脚本），三个宽度的截图已写入验收记录（AGENTS.md「界面改动」）。脚本不检查这一条，由发布者确认。
 
 ### 脚本做什么
 
@@ -334,7 +335,20 @@ Electron 版不读取钥匙串；早期 Tauri 版存在钥匙串里的旧条目�
 4. 打 tag 并推送，创建草稿 Release，逐个上传资产（`.dmg` 只在加了 `--dmg` 时上传；单个资产上传中断时只重传它，最多 3 次，`--clobber` 覆盖残留）；加了 `--bridge` 时再上传指向压缩包的 `latest.json`；最后发布。`.dmg` 无论如何都会构建（约一分钟），只是不一定上传。草稿不会被客户端看到，所以半完成的发布不会触发更新。
 5. 读回 `releases/latest`，核对本次应有的资产齐全、`latest-mac.yml` 的版本与 `.zip` 的 sha512 与本地一致，且远端 tag 指向发布时的 HEAD。
 
-发布过程出错时，只清理自己创建的草稿 Release 与 tag；Release 已是“已发布”或状态未知时不删除，请手动核对。
+发布过程出错时，只清理自己创建的草稿 Release 与 tag；Release 已是“已发布”或状态未知时不删除，请手动核对。中途被强行中断（例如 Ctrl-C 或杀掉进程）时清理不会运行，要自己查并删掉草稿 Release 与远端、本地 tag（2026-10-27 发生过一次）。
+
+### 本地安装（`--local`）
+
+前置条件与完整发布相同，只是不需要 `gh`（仍要求在 `main`、工作区干净、HEAD 已推送，这样装上的版本能追溯到提交）。版本号按同样规则从远端 tag 算出，但**不打 tag**；宿主的 `/api/health` 和 `pnpm service status` 用版本号加提交标识这次构建。同一天之后再做完整发布会用到同一个版本号，已装的本地版本不会被它更新（本机已经是更新的代码），第二天恢复正常。
+
+脚本做的事：
+
+1. `pnpm check`、`pnpm build`、`pnpm payload`、`pnpm desktop:build`，`electron-builder --mac --arm64 --dir` 只生成签名后的 `mac-arm64/Dailybot.app`（不打 zip 和 DMG，省约一分钟）。
+2. 读 `pnpm service status --json`：服务必须已安装、由客户端托管，且宿主没有排队或运行中的任务（有则停止，等任务完成再跑）；由仓库托管的服务用 `pnpm service restart` 即可，不走这条路。
+3. 退出 Dailybot 客户端（AppleScript，最多等 30 秒），`pnpm service stop`。
+4. 把当前 `/Applications/Dailybot.app` 复制到更新器的回退位置 `~/Library/Application Support/Dailybot Updates/previous-app/Dailybot.app`（与应用内更新用的是同一份副本，回退步骤相同）。
+5. 用 `ditto` 把新应用复制到 `/Applications/.Dailybot.app.local-<时间>`，删掉旧应用后改名换入。
+6. `pnpm service start`，打开 Dailybot；最多等 120 秒，直到宿主健康且报告的版本与提交等于本次构建，才算完成。超时则打印回退方法：退出 Dailybot，用 `previous-app/Dailybot.app` 替换 `/Applications/Dailybot.app`，再打开。
 
 ### 一次性设置：迁移桥的 minisign 私钥（至 2026-11-04）
 

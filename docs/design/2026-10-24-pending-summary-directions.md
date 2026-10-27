@@ -1,4 +1,4 @@
-# 待处理汇总（R4-07）· 三个方向，等你选
+# 待处理汇总（R4-07）· 三个方向，已选 B
 
 日期：2026-10-24 · 状态：**用户选定 B**（2026-10-24），实现见 [验收](../operations/2026-10-24-pending-summary-acceptance.md) · 方向稿：[pending.html](directions/pending.html)（`?dir=b|c|d`）
 

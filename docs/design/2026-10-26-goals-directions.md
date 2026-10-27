@@ -1,10 +1,10 @@
-# 目标（R7-01 Goals）· 三个入口方向，等你选
+# 目标（R7-01 Goals）· 三个入口方向，已选 A
 
-日期：2026-10-26 夜 · 状态：**方向稿，未实现，等你选** · 方向稿：[goals.html](directions/goals.html)（`?dir=a|b|c`，合成内容）
+日期：2026-10-26 夜 · 状态：**2026-10-27 Owner 选定方向 A，去掉“等你决定”分组；实现在分支上，未合入 main** · 方向稿：[goals.html](directions/goals.html)（`?dir=a|b|c`，合成内容）
 
 ## 要解决的事
 
-你对助手说“帮我持续推进这件事”，现在只能变成一次回答或一个定时计划。第二天想知道“这件事到哪了、下一步是什么、要不要我决定”，得翻聊天、看计划、找成果。Muse 的 Goals 把一件持续的事做成一个对象：负责助手、完成条件、最近进展、关联的计划和文档（2026-10-26 实看，见同日 Muse 调研；该调研稿与 R7 规划由另一会话撰写，提交后补链接）。Grok Bot 官方资料里没有找到对应功能；Cue 的“共享目标”是群聊的共同目标，不是跨天跟进的对象（[InfoWorld](https://www.infoworld.com/article/4228301/metas-ex-launches-agent-rival-to-metas-muse.html)、[Manus 2.0 报道](https://letsdatascience.com/news/manus-introduces-manus-20-with-cascade-architecture-and-new-53ecf751)）。
+你对助手说“帮我持续推进这件事”，现在只能变成一次回答或一个定时计划。第二天想知道“这件事到哪了、下一步是什么、要不要我决定”，得翻聊天、看计划、找成果。Muse 的 Goals 把一件持续的事做成一个对象：负责助手、完成条件、最近进展、关联的计划和文档（2026-10-26 实看，见[同日 Muse 调研](../research/2026-10-26-muse-feed-ideas-goals.md)）。Grok Bot 官方资料里没有找到对应功能；Cue 的“共享目标”是群聊的共同目标，不是跨天跟进的对象（[InfoWorld](https://www.infoworld.com/article/4228301/metas-ex-launches-agent-rival-to-metas-muse.html)、[Manus 2.0 报道](https://letsdatascience.com/news/manus-introduces-manus-20-with-cascade-architecture-and-new-53ecf751)）。
 
 ## 三个方向都一样的部分
 
@@ -36,11 +36,12 @@
 
 预计至少两个夜间迭代，第一夜只做“创建、列表、详情、暂停 / 结束”。
 
-## 需要你决定
+## 已决定（2026-10-27，Owner）
 
-1. 方向：A（推荐）/ B / C。
-2. 第一次试用的场景。建议用公开资料：“跟进 AI 编程助手进展，每周一页纸”。真实模型的调用上限由你按批次定。
+1. 方向：**A**（左栏“目标” + 右栏面板）。
+2. 第一次试用的场景：公开资料“跟进 AI 编程助手进展，每周一页纸”。真实模型在 Owner 批准的 40 次批次内（见[当晚计划](../plans/2026-10-27-night-iteration.md)）。
+3. **去掉** A 里“等你决定”的分组：能确定归属的只有挂在目标上的计划运行出的本机命令卡，这一组几乎总是空的；等你决定的事已经在“待处理”里。面板只按“进行中 / 已暂停 / 已完成”分组。
 
-回复例如“目标 A，按建议场景”即可。没选之前不改入口清单、不合入 main。
+据此改入口清单、`web/src/panel.ts` 与 `tests/navigation.test.ts`，在 `feat/goals-r7-01` 上收尾后合入 main。
 
 **三个方向共用的部分已在分支上（2026-10-27 凌晨）**：[`feat/goals-r7-01`](https://github.com/lighters/Dailybot/tree/feat/goals-r7-01)（`6a52161`）实现了目标提议卡、确认后创建、暂停 / 继续 / 完成 / 结束、助手的聊天与计划任务带上进行中的目标、`GET /api/goals` 与 `POST /api/goals/:id/actions`，有 8 项测试和一轮独立只读审阅（修后可合，已改）。没有入口界面，没有把计划挂到目标上，没有合入 main，也没有发布。选定方向后在这个分支上加入口与界面。

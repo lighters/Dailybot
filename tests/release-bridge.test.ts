@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
 import {
   BRIDGE_END,
+  LOCAL_EXCLUSIVE,
   bridgeActive,
   expectedAssets,
   latestMacFiles,
@@ -46,16 +47,23 @@ test('expectedAssets lists the update assets, and the DMG and Tauri bridge asset
   const update = [`Dailybot-${VERSION}-arm64-mac.zip`, `Dailybot-${VERSION}-arm64-mac.zip.blockmap`, 'latest-mac.yml'];
   const dmg = `Dailybot-${VERSION}-arm64.dmg`;
   const bridge = ['Dailybot.app.tar.gz', 'Dailybot.app.tar.gz.sig', 'latest.json'];
-  expect(expectedAssets(VERSION, { dmg: false, bridge: false })).toEqual(update);
-  expect(expectedAssets(VERSION, { dmg: true, bridge: false })).toEqual([dmg, ...update]);
-  expect(expectedAssets(VERSION, { dmg: false, bridge: true })).toEqual([...update, ...bridge]);
+  expect(expectedAssets(VERSION, { dmg: false, bridge: false, local: false })).toEqual(update);
+  expect(expectedAssets(VERSION, { dmg: true, bridge: false, local: false })).toEqual([dmg, ...update]);
+  expect(expectedAssets(VERSION, { dmg: false, bridge: true, local: false })).toEqual([...update, ...bridge]);
 });
 
-test('releaseOptions reads --dmg and --bridge and refuses anything else', () => {
-  expect(releaseOptions([])).toEqual({ dmg: false, bridge: false });
-  expect(releaseOptions(['--dmg'])).toEqual({ dmg: true, bridge: false });
-  expect(releaseOptions(['--bridge', '--dmg'])).toEqual({ dmg: true, bridge: true });
-  expect(() => releaseOptions(['--dmgs'])).toThrow('未知参数 --dmgs（可用：--dmg、--bridge）');
+test('releaseOptions reads --dmg, --bridge and --local and refuses anything else', () => {
+  expect(releaseOptions([])).toEqual({ dmg: false, bridge: false, local: false });
+  expect(releaseOptions(['--dmg'])).toEqual({ dmg: true, bridge: false, local: false });
+  expect(releaseOptions(['--bridge', '--dmg'])).toEqual({ dmg: true, bridge: true, local: false });
+  expect(releaseOptions(['--local'])).toEqual({ dmg: false, bridge: false, local: true });
+  expect(() => releaseOptions(['--dmgs'])).toThrow('未知参数 --dmgs（可用：--dmg、--bridge、--local）');
+});
+
+test('a local install cannot also upload the DMG or the Tauri bridge', () => {
+  expect(() => releaseOptions(['--local', '--dmg'])).toThrow(LOCAL_EXCLUSIVE);
+  expect(() => releaseOptions(['--bridge', '--local'])).toThrow(LOCAL_EXCLUSIVE);
+  expect(LOCAL_EXCLUSIVE).toBe('--local 只装到这台 Mac，不能与 --dmg、--bridge 同时使用');
 });
 
 test('latestMacMatches accepts the version and zip sha512 electron-builder wrote', () => {
