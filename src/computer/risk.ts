@@ -25,13 +25,6 @@ interface Rule {
   matches(segment: Segment, context: RuleContext): boolean;
 }
 
-interface PlainOptions {
-  flags: string;
-  valued: string;
-  long: readonly string[];
-  longValued: readonly string[];
-}
-
 /** What the network check knows about the whole command line, beyond the segment it looks at. */
 interface NetworkContext {
   paths: RiskPaths;
@@ -122,29 +115,21 @@ const NUMBER = /^\d+$/u;
 const HTTP_PORT = 80;
 const HTTPS_PORT = 443;
 /**
- * The only options a curl or wget to a loopback address may use to keep the allowance: none sends the request
- * through another host, follows a redirect, reads options or URLs from a file, or spans hosts. Short flags may be
- * combined only from `flags`; a `valued` option takes the next word, never an attached value.
+ * The only options a curl to a loopback address may use to keep the allowance: none sends the request through
+ * another host, follows a redirect or reads options or URLs from a file. Short flags may be combined only from
+ * CURL_FLAGS; a valued option takes the next word, never an attached value. wget gets no allowance: it follows
+ * redirects by default.
  */
-const LOOPBACK_OPTIONS: Record<string, PlainOptions> = {
-  curl: {
-    flags: 'sSfiIvk',
-    valued: 'XHdowm',
-    long: ['--silent', '--show-error', '--fail', '--include', '--head', '--verbose', '--insecure'],
-    longValued: ['--request', '--header', '--data', '--data-raw', '--json', '--output', '--write-out', '--max-time'],
-  },
-  wget: {
-    flags: 'qS',
-    valued: 'O',
-    long: ['--quiet', '--server-response', '--no-config'],
-    longValued: ['--header', '--method', '--body-data', '--timeout', '--output-document'],
-  },
-};
+const CURL_FLAGS = 'sSfiIvk';
+const CURL_VALUED = 'XHdowm';
+const CURL_LONG = ['--silent', '--show-error', '--fail', '--include', '--head', '--verbose', '--insecure'];
+const CURL_LONG_VALUED = ['--request', '--header', '--data', '--data-raw', '--json', '--output', '--write-out', '--max-time'];
 /** curl skips its config file only when this is its first argument (man curl, -q / --disable). */
 const CURL_NO_CONFIG = ['-q', '--disable'];
-/** wget reads no configuration file, its own or WGETRC's (GNU Wget manual, --no-config). */
-const WGET_NO_CONFIG = '--no-config';
-const METHOD_OPTIONS = ['-X', '--request', '--method'];
+const HEADER_OPTIONS = ['-H', '--header'];
+/** A Host header names another site to a local proxy or virtual host. */
+const HOST_HEADER = /^\s*host\s*:/iu;
+const METHOD_OPTIONS = ['-X', '--request'];
 const LOOPBACK_METHOD = /^(?:GET|POST|PUT|HEAD)$/u;
 /** Settings and files that send curl or wget through another host, or give them options of their own. */
 const ROUTING_SETTING = /^(?:[a-z_]*_proxy|curl_home|wgetrc)=/iu;
@@ -262,14 +247,12 @@ function pingsOnlyLoopback(args: string[]): boolean {
   return words.some(word => LOOPBACK.test(word)) && words.every(word => LOOPBACK.test(word) || NUMBER.test(word));
 }
 
-/** The URLs of a curl or wget that uses nothing but LOOPBACK_OPTIONS, or undefined when it uses anything else. */
-function plainRequestUrls(name: string, args: string[]): string[] | undefined {
-  // A config file an earlier command wrote (~/.curlrc, ~/.wgetrc) could add a proxy; only these make them ignore it.
-  const ignoresConfig = name === 'curl' ? CURL_NO_CONFIG.includes(args[0] ?? '') : args.includes(WGET_NO_CONFIG);
-  if (!ignoresConfig) return;
-  const options = LOOPBACK_OPTIONS[name];
+/** The URLs of a curl -q that uses nothing but the CURL_* options, or undefined when it uses anything else. */
+function plainCurlUrls(args: string[]): string[] | undefined {
+  // A config file an earlier command wrote (~/.curlrc) could add a proxy; only -q first makes curl ignore it.
+  if (!CURL_NO_CONFIG.includes(args[0] ?? '')) return;
   const urls: string[] = [];
-  for (let i = name === 'curl' ? 1 : 0; i < args.length; i++) {
+  for (let i = 1; i < args.length; i++) {
     const arg = args[i];
     if (!arg.startsWith('-')) {
       urls.push(arg);
@@ -277,12 +260,13 @@ function plainRequestUrls(name: string, args: string[]): string[] | undefined {
     }
     const letters = arg.slice(1);
     const long = arg.startsWith('--');
-    const flag = long ? options.long.includes(arg) : [...letters].every(letter => options.flags.includes(letter));
+    const flag = long ? CURL_LONG.includes(arg) : [...letters].every(letter => CURL_FLAGS.includes(letter));
     if (flag && letters.length > 0) continue;
-    const valued = long ? options.longValued.includes(arg) : letters.length === 1 && options.valued.includes(letters);
+    const valued = long ? CURL_LONG_VALUED.includes(arg) : letters.length === 1 && CURL_VALUED.includes(letters);
     if (!valued) return;
     const value = args[++i];
     if (value === undefined || (METHOD_OPTIONS.includes(arg) && !LOOPBACK_METHOD.test(value))) return;
+    if (HEADER_OPTIONS.includes(arg) && HOST_HEADER.test(value)) return;
   }
   return urls;
 }
@@ -302,7 +286,7 @@ const attachedValue = (arg: string) => (arg.startsWith('--') && arg.includes('='
 function downloaderReaches(name: string, args: string[], context: NetworkContext): boolean {
   // An expanded word ($'…', $(…)) hides its host from the scan, so any target at all may be another host.
   if (context.expands && downloaderTargets(name, args).length) return true;
-  const urls = context.routed ? undefined : plainRequestUrls(name, args);
+  const urls = context.routed || name !== 'curl' ? undefined : plainCurlUrls(args);
   if (urls?.length && urls.every(url => otherLocalService(url, context.paths.hostPorts))) return false;
   const hosts = [...downloaderTargets(name, args), ...args.filter(arg => arg.startsWith('--')).map(attachedValue)];
   return hosts.some(namesRemoteHost);
@@ -527,11 +511,11 @@ export function flagCommand(command: string, paths: RiskPaths, cwd = paths.home)
 /**
  * Whether the command talks to another host: a network client, curl/wget with a URL or host, a remote copy, a git
  * clone/fetch/pull/push, pip install, npx, or inline interpreter code that imports a network module. Two loopback
- * cases stay on this Mac: a ping of loopback hosts, and a plain curl -q / wget --no-config (LOOPBACK_OPTIONS only, no
- * proxy or configuration set in the command line) whose every URL is an http(s) service on loopback other than Dailybot's own
- * (`hostPorts`). Like the rules above this scans rather than parses, so it catches the plain ways a model asks for a
- * web page (issue #70), not a deliberately disguised one; an assistant whose web capability is off is refused these
- * outright instead of being asked.
+ * cases stay on this Mac: a ping of loopback hosts, and a plain curl -q (CURL_* options only, no Host header, no
+ * proxy or configuration set in the command line, no expansion) whose every URL is an http(s) service on loopback
+ * other than Dailybot's own (`hostPorts`). Like the rules above this scans rather than parses, so it catches the plain
+ * ways a model asks for a web page (issue #70), not a deliberately disguised one; an assistant whose web capability is
+ * off is refused these outright instead of being asked.
  */
 export function reachesNetwork(command: string, paths: RiskPaths): boolean {
   const segments = scan(expandHome(command, paths.home), paths.home);

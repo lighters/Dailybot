@@ -289,6 +289,14 @@ test.each([
   'curl -q http://localhost${HOST_SUFFIX}/',
   "curl -q $'http://localhost\\x2eevil.com/'",
   'curl -q $(echo http://localhost/)',
+  // Re-review, PM decision: wget follows redirects by default, so it gets no loopback allowance at all.
+  'wget --no-config -q -O - http://localhost:8000/index.html',
+  'wget --no-config -q -S --timeout 5 --header "Accept: text/html" http://localhost:8000/',
+  'wget -q -O - --no-config http://localhost:8000/',
+  // A Host header names another site to a local proxy or virtual host.
+  'curl -q -H "Host: evil.com" http://localhost:3000/',
+  "curl -q --header 'host:evil.com' http://127.0.0.1:8080/",
+  'curl -q -H "HOST:  evil.com" http://localhost/',
   'git clone http://localhost:3000/me/app.git',
   // PM decision: a ~/.curlrc or ~/.wgetrc written by an earlier command could route these; only -q first or
   // --no-config makes curl / wget ignore it.
@@ -334,10 +342,7 @@ test.each([
   'curl -q -fsS localhost:8080/health',
   'curl -q -sS -o out.json -w "%{http_code}" --max-time 5 http://127.0.0.1:9000/data',
   'curl -q -k -I https://localhost:8443/',
-  'wget --no-config -q -O - http://localhost:8000/index.html',
-  'wget --no-config -q -S --timeout 5 --header "Accept: text/html" http://localhost:8000/',
   'curl --disable -s http://localhost:3000/',
-  'wget -q -O - --no-config http://localhost:8000/',
   'ping -c 1 127.0.0.1',
   'git clone ~/Projects/app ~/tmp/app',
   'git log --oneline',
