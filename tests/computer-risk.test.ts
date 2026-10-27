@@ -283,6 +283,12 @@ test.each([
   'wget --no-config localhost -i urls.txt',
   'wget --no-config -qO- http://localhost:8000/index.html',
   'curl -q localhost evilhost',
+  // Re-review: a command line that expands anything ($(…), ${…}, $'…', backticks) may build another host.
+  'curl -q http://localhost$(printf .evil.com)/',
+  'curl -q http://127.0.0.1`printf .evil.com`/',
+  'curl -q http://localhost${HOST_SUFFIX}/',
+  "curl -q $'http://localhost\\x2eevil.com/'",
+  'curl -q $(echo http://localhost/)',
   'git clone http://localhost:3000/me/app.git',
   // PM decision: a ~/.curlrc or ~/.wgetrc written by an earlier command could route these; only -q first or
   // --no-config makes curl / wget ignore it.

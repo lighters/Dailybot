@@ -37,6 +37,8 @@ interface NetworkContext {
   paths: RiskPaths;
   /** The command line sets a proxy or a curl / wget configuration somewhere (see ROUTING_SETTING, ROUTING_FILES). */
   routed: boolean;
+  /** The raw command line expands something ($(…), ${…}, $'…', backticks): its URLs may not be what it shows. */
+  expands: boolean;
 }
 
 interface RuleContext {
@@ -147,6 +149,8 @@ const LOOPBACK_METHOD = /^(?:GET|POST|PUT|HEAD)$/u;
 /** Settings and files that send curl or wget through another host, or give them options of their own. */
 const ROUTING_SETTING = /^(?:[a-z_]*_proxy|curl_home|wgetrc)=/iu;
 const ROUTING_FILES = new Set(['.curlrc', '_curlrc', '.wgetrc']);
+/** Any shell expansion in the raw command line; the scanner sees the unexpanded words. */
+const EXPANSION = /[$`]/u;
 const GIT_VALUE_OPTIONS = new Set(['-C', '-c', '--git-dir', '--work-tree', '--namespace']);
 /** Git subcommands that always talk to a remote; a clone does only when its source is not a local path. */
 const GIT_REMOTE_SUBCOMMANDS = ['fetch', 'pull', 'push', 'ls-remote'];
@@ -296,6 +300,8 @@ function otherLocalService(url: string, hostPorts: readonly number[]): boolean {
 const attachedValue = (arg: string) => (arg.startsWith('--') && arg.includes('=') ? arg.slice(arg.indexOf('=') + 1) : arg);
 
 function downloaderReaches(name: string, args: string[], context: NetworkContext): boolean {
+  // An expanded word ($'…', $(…)) hides its host from the scan, so any target at all may be another host.
+  if (context.expands && downloaderTargets(name, args).length) return true;
   const urls = context.routed ? undefined : plainRequestUrls(name, args);
   if (urls?.length && urls.every(url => otherLocalService(url, context.paths.hostPorts))) return false;
   const hosts = [...downloaderTargets(name, args), ...args.filter(arg => arg.startsWith('--')).map(attachedValue)];
@@ -529,7 +535,7 @@ export function flagCommand(command: string, paths: RiskPaths, cwd = paths.home)
  */
 export function reachesNetwork(command: string, paths: RiskPaths): boolean {
   const segments = scan(expandHome(command, paths.home), paths.home);
-  const context: NetworkContext = { paths, routed: routesDownloads(segments) };
+  const context: NetworkContext = { paths, routed: routesDownloads(segments), expands: EXPANSION.test(command) };
   return segments.some(segment => connectsToHost(segment, context));
 }
 
