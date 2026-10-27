@@ -67,6 +67,7 @@ for (const [name, width, height] of [['1280', 1280, 720], ['1920', 1920, 1080], 
     // The confirm names the goal, since the page's title may be scrolled away by then; the page shows no revision.
     results.confirmLabel = await page.locator('.side-panel .goal-actions button:has-text("确认结束")').innerText();
     results.caption = await page.locator('.side-panel .goal-page > .details-caption').first().innerText();
+    await page.locator('.side-panel .goal-actions button:has-text("确认结束")').scrollIntoViewIfNeeded();
     results.stillActive = (await goal(seed.goalId)).status;
     await page.screenshot({ path: `${out}/goals-confirm-end-1280.png` });
     if (results.afterPause !== 'paused' || results.focusAfterPause !== 'panel-top-title' || results.afterResume !== 'active'
