@@ -160,7 +160,6 @@ test.each([
 test.each([
   'curl -sS https://www.cac.gov.cn/',
   'curl -sS -o /dev/null -w "%{http_code}" https://www.cac.gov.cn/',
-  'curl http://127.0.0.1:4317/api/bots',
   'curl example.com',
   'curl -I www.example.com/path',
   'curl 93.184.216.34',
@@ -222,6 +221,58 @@ test.each([
   'openssl version',
   'openssl dgst -sha256 file.txt',
   "sh -c 'ls ~/Projects'",
+])('%s stays on this Mac', command => {
+  expect(reachesNetwork(command, paths)).toBe(false);
+});
+
+// Review #79: commands that fetch from the network although no URL tool is named, and loopback mixed with a real host.
+test.each([
+  'git clone https://github.com/x/y.git',
+  'git clone --depth 1 git@github.com:x/y.git',
+  'git -C repo pull',
+  'git fetch origin',
+  'git push',
+  'git ls-remote https://x.io/r.git',
+  'git remote update',
+  'pip install requests',
+  'pip3 install -r requirements.txt',
+  'python3 -m pip install httpx',
+  'npx create-react-app demo',
+  'npx -y cowsay hi',
+  'curl localhost:3000 https://x.io',
+  'curl http://localhost:3000 && curl https://x.io',
+  'curl -x http://x.io:8080 http://localhost:3000/',
+  'curl --proxy x.io:8080 localhost:3000',
+  'https_proxy=http://x.io curl https://localhost:3000',
+  'curl http://localhost.x.io/',
+  'curl http://localhost@x.io/',
+  'curl http://127.0.0.1.nip.io/',
+  'nc localhost 80 x.io',
+  'ssh localhost',
+  // Inline code is not read for its addresses: a network module is network, whatever it connects to.
+  'python3 -c "import urllib.request; urllib.request.urlopen(\'http://127.0.0.1:4317\')"',
+])('%s reaches the network', command => {
+  expect(reachesNetwork(command, paths)).toBe(true);
+});
+
+// Review #79: loopback addresses are this Mac, and words that only look like a network module are not one.
+test.each([
+  'python3 -c "print(\'3 requests done\')"',
+  'python3 -c "print(\'socket closed\')"',
+  'curl localhost:3000',
+  'curl http://127.0.0.1:4317/api/x',
+  'curl -s -X POST http://localhost:3000/api -H "Content-Type: application/json" -d "{}"',
+  'curl http://[::1]:8080/',
+  'wget -qO- http://localhost:8000/index.html',
+  'nc -z localhost 3000',
+  'ping -c 1 127.0.0.1',
+  'git clone ~/Projects/app ~/tmp/app',
+  'git clone http://localhost:3000/me/app.git',
+  'git log --oneline',
+  'git commit -m "fetch the latest data"',
+  'pip list',
+  'pip install --no-index --find-links ./wheels pkg',
+  'npx --version',
 ])('%s stays on this Mac', command => {
   expect(reachesNetwork(command, paths)).toBe(false);
 });

@@ -84,6 +84,23 @@ const PYTHON_COMMAND = /^python[0-9.]*$/u;
 const NETWORK_CLIENTS = new Set([
   ...NETWORK_COMMANDS, 'ssh', 'ping', 'ping6', 'dig', 'nslookup', 'host', 'traceroute', 'whois',
 ]);
+/** Clients whose every argument can be checked: given only loopback hosts and port numbers they stay on this Mac. */
+const LOOPBACK_CHECKED_CLIENTS = new Set(['nc', 'ncat', 'telnet', 'ping', 'ping6']);
+/**
+ * A URL or host naming this Mac itself (127.0.0.0/8, localhost, ::1). Nothing may follow the host but a port or a
+ * path, so "localhost.x.io" and "localhost@x.io" are other hosts.
+ */
+const LOOPBACK = /^(?:[a-z][a-z0-9+.-]*:\/\/)?(?:localhost|127(?:\.\d{1,3}){3}|\[::1\]|::1)(?::\d+)?(?:[/?#]|$)/iu;
+const PORT = /^\d+$/u;
+/** Options and settings that send a request for a loopback address through another host (a proxy, a fixed address). */
+const ROUTING_OPTION = /^(?:-x|--(?:pre)?proxy|--socks|--resolve|--connect-to|--doh-url|-K|--config)/u;
+const PROXY_SETTING = /^(?:https?|ftp|all)_proxy=/iu;
+const GIT_VALUE_OPTIONS = new Set(['-C', '-c', '--git-dir', '--work-tree', '--namespace']);
+/** Git subcommands that always talk to a remote; a clone does only when its source is not a local path. */
+const GIT_REMOTE_SUBCOMMANDS = ['fetch', 'pull', 'push', 'ls-remote'];
+const PIP_NETWORK_SUBCOMMANDS = ['install', 'download'];
+/** They download the package they are asked to run unless it happens to be installed already. */
+const PACKAGE_RUNNERS = new Set(['npx', 'pnpx']);
 const DOWNLOADERS = new Set(['curl', 'wget']);
 /** Short options of curl and wget that take the next word as their value, so that word is never the URL. */
 const DOWNLOADER_VALUE_FLAGS: Record<string, string> = {
@@ -99,7 +116,9 @@ const INTERPRETERS = /^(?:python[0-9.]*|node|perl|ruby|php)$/u;
 /** Modules and calls that open a connection from inline interpreter code. */
 const NETWORK_CODE = new RegExp(
   [
-    'urllib', '\\brequests\\b', 'http\\.client', 'httpx', 'aiohttp', '\\bsocket\\b', 'ftplib', 'smtplib',
+    // "requests" and "socket" are everyday words too ("print('3 requests done')"); only their use as a module counts.
+    'urllib', '\\b(?:import|from)\\s+requests\\b', '\\brequests\\.\\w', 'http\\.client', 'httpx', 'aiohttp',
+    '\\b(?:import|from)\\s+socket\\b', '\\bsocket\\.\\w', `['"]socket['"]`, 'ftplib', 'smtplib',
     '\\bfetch\\s*\\(', `['"](?:node:)?(?:https?|net|tls|dgram)['"]`, 'axios', 'undici',
     'LWP', 'Net::', 'HTTP::Tiny', 'IO::Socket',
     'open-uri', 'URI\\.open',
@@ -165,16 +184,53 @@ function namesRemoteHost(word: string): boolean {
   return BARE_HOST.test(word) && !(FILE_EXTENSION.test(word) && !word.includes('/'));
 }
 
+/** Every host the client is given is this Mac, and it is given one; anything else could be another host. */
+function onlyLoopback(args: string[]): boolean {
+  const words = args.filter(arg => !arg.startsWith('-'));
+  return words.some(word => LOOPBACK.test(word)) && words.every(word => LOOPBACK.test(word) || PORT.test(word));
+}
+
+function downloaderReaches(segment: Segment, name: string, args: string[]): boolean {
+  const hosts = downloaderTargets(name, args).filter(namesRemoteHost);
+  if (!hosts.length) return false;
+  if (!hosts.every(host => LOOPBACK.test(host))) return true;
+  return segment.words.some(word => ROUTING_OPTION.test(word) || PROXY_SETTING.test(word));
+}
+
+function gitReaches(args: string[]): boolean {
+  let index = 0;
+  while (index < args.length && args[index].startsWith('-')) index += GIT_VALUE_OPTIONS.has(args[index]) ? 2 : 1;
+  const [subcommand = '', ...rest] = args.slice(index);
+  if (GIT_REMOTE_SUBCOMMANDS.includes(subcommand)) return true;
+  if (subcommand === 'remote') return rest[0] === 'update';
+  if (subcommand !== 'clone') return false;
+  const sources = rest.filter(arg => !arg.startsWith('-') && (namesRemoteHost(arg) || REMOTE_TARGET.test(arg)));
+  return sources.some(source => !LOOPBACK.test(source));
+}
+
+/** pip, or python -m pip, fetching packages from an index; `--no-index` installs from local files only. */
+function pipReaches(name: string, args: string[]): boolean {
+  const pipArgs = PYTHON_COMMAND.test(name) && args[0] === '-m' && args[1] === 'pip'
+    ? args.slice(2)
+    : PIP_COMMAND.test(name) ? args : undefined;
+  if (!pipArgs || pipArgs.includes('--no-index')) return false;
+  return PIP_NETWORK_SUBCOMMANDS.includes(pipArgs.find(arg => !arg.startsWith('-')) ?? '');
+}
+
 function connectsToHost(segment: Segment, home: string): boolean {
   const { name, args } = commandName(segment);
+  if (LOOPBACK_CHECKED_CLIENTS.has(name)) return !onlyLoopback(args);
   if (NETWORK_CLIENTS.has(name)) return true;
   if (INLINE_SHELLS.has(name)) {
     const script = args.filter(arg => !arg.startsWith('-')).join(' ');
     return scan(script, home).some(inner => connectsToHost(inner, home));
   }
-  if (DOWNLOADERS.has(name)) return downloaderTargets(name, args).some(namesRemoteHost);
+  if (DOWNLOADERS.has(name)) return downloaderReaches(segment, name, args);
   if (COPY_COMMANDS.has(name)) return args.some(arg => !arg.startsWith('-') && (REMOTE_TARGET.test(arg) || REMOTE_URL.test(arg)));
   if (name === 'openssl') return OPENSSL_NETWORK_SUBCOMMANDS.includes(args[0] ?? '');
+  if (name === 'git') return gitReaches(args);
+  if (PACKAGE_RUNNERS.has(name)) return args.some(arg => !arg.startsWith('-'));
+  if (pipReaches(name, args)) return true;
   if (INTERPRETERS.test(name)) return NETWORK_CODE.test(args.join(' '));
   return false;
 }
@@ -348,10 +404,12 @@ export function flagCommand(command: string, paths: RiskPaths, cwd = paths.home)
 }
 
 /**
- * Whether the command talks to another host: a network client, curl/wget with a URL or host, a remote copy, or inline
- * interpreter code that imports a network module. Like the rules above this scans rather than parses, so it catches
- * the plain ways a model asks for a web page (issue #70), not a deliberately disguised one; an assistant whose web
- * capability is off is refused these outright instead of being asked.
+ * Whether the command talks to another host: a network client, curl/wget with a URL or host, a remote copy, a git
+ * clone/fetch/pull/push, pip install, npx, or inline interpreter code that imports a network module. Loopback addresses
+ * are this Mac, so a client or downloader given only those does not count; one given a real host as well does. Like
+ * the rules above this scans rather than parses, so it catches the plain ways a model asks for a web page (issue #70),
+ * not a deliberately disguised one; an assistant whose web capability is off is refused these outright instead of
+ * being asked.
  */
 export function reachesNetwork(command: string, paths: RiskPaths): boolean {
   return scan(expandHome(command, paths.home), paths.home).some(segment => connectsToHost(segment, paths.home));

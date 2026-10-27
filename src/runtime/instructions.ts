@@ -189,7 +189,8 @@ const CONVERSATION_SEARCH_INSTRUCTION =
 // A boundary, not a missing tool: a model otherwise reaches for curl through run_command (issue #70).
 const WEB_OFF_INSTRUCTION =
   '读取公开网页未开启：不要声称能查询实时信息或网页；需要时告诉用户可在助手详情的能力里开启“读取你给出的网页”。' +
-  '你没有联网能力，也不要用命令行工具访问网络（curl、wget 等会被直接拒绝）；需要网页来源时如实说明做不到。';
+  '你没有联网能力，也不要用命令行工具访问网络（curl、wget、git clone、pip install、npx 等会被直接拒绝；' +
+  '只访问本机 localhost、127.0.0.1 的命令可以运行）；需要网页来源时如实说明做不到。';
 const ROUTINE_DELIVERY_INSTRUCTION =
   '计划到点由这台电脑上运行的 Dailybot 在后台执行，结果发回本聊天；' +
   'Mac 客户端在运行且系统允许 Dailybot 通知时，通常还会弹出系统通知（已在应用里看过的结果不再弹出）；' +
