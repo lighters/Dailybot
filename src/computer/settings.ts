@@ -12,7 +12,7 @@ export interface ComputerSettings {
 export const COMMAND_TIMEOUT_MIN_MINUTES = 1;
 export const COMMAND_TIMEOUT_MAX_MINUTES = 30;
 const COMMAND_TIMEOUT_DEFAULT_MINUTES = 5;
-// Dailybot calls the user back with a notification, so the default is a day rather than Grok Bot's ten minutes.
+// Owner decision 2026-10-27: ten minutes (Grok Bot's limit) is too short for a user who is away; a day by default.
 export const UNATTENDED_APPROVAL_MIN_MINUTES = 10;
 export const UNATTENDED_APPROVAL_MAX_MINUTES = 7 * 24 * 60;
 const UNATTENDED_APPROVAL_DEFAULT_MINUTES = 24 * 60;
