@@ -59,8 +59,11 @@ const HOME_SECRET_PATHS = [
  * started from the home directory. This host's own data dir is added at the check.
  */
 const DAILYBOT_HOME_PATHS = ['.dailybot', 'Library/Application Support/Dailybot'];
-const UPLOAD_FLAG = /^(-d|--data|-F|--form|-T|--upload-file|--post-data|--post-file)/u;
-const UPLOAD_METHOD = /^(-X|--request)=?(POST|PUT)?$/u;
+const UPLOAD_FLAG = /^(-d|--data|--json|-F|--form|-T|--upload-file|--post-data|--post-file)/u;
+/** curl's -X / --request and wget's --method, with the method attached or as the next word. */
+const UPLOAD_METHOD = /^(-X|--request|--method)=?(POST|PUT|PATCH|DELETE)?$/u;
+/** Methods that change data on the other end, as a POST does. */
+const WRITE_METHOD = /POST|PUT|PATCH|DELETE/u;
 const REMOTE_TARGET = /^[^\s/:]+:/u;
 const DOWNLOAD_AND_RUN = /\b(curl|wget)\b[^;&\n]*\|\s*(sudo\s+)?(sh|bash|zsh|python[0-9.]*|node|perl|ruby)\b/u;
 /** Package-manager subcommands that change what is installed on this Mac; their other subcommands only read. */
@@ -289,7 +292,7 @@ const RULES: readonly Rule[] = [
       if (NETWORK_COMMANDS.has(name)) return true;
       if (COPY_COMMANDS.has(name)) return args.some(arg => !arg.startsWith('-') && REMOTE_TARGET.test(arg));
       if (name !== 'curl' && name !== 'wget') return false;
-      return args.some((arg, i) => UPLOAD_FLAG.test(arg) || (UPLOAD_METHOD.test(arg) && /POST|PUT/u.test(arg + (args[i + 1] ?? ''))));
+      return args.some((arg, i) => UPLOAD_FLAG.test(arg) || (UPLOAD_METHOD.test(arg) && WRITE_METHOD.test(arg + (args[i + 1] ?? ''))));
     },
   },
   {
