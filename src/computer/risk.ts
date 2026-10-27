@@ -134,10 +134,14 @@ const LOOPBACK_OPTIONS: Record<string, PlainOptions> = {
   wget: {
     flags: 'qS',
     valued: 'O',
-    long: ['--quiet', '--server-response'],
+    long: ['--quiet', '--server-response', '--no-config'],
     longValued: ['--header', '--method', '--body-data', '--timeout', '--output-document'],
   },
 };
+/** curl skips its config file only when this is its first argument (man curl, -q / --disable). */
+const CURL_NO_CONFIG = ['-q', '--disable'];
+/** wget reads no configuration file, its own or WGETRC's (GNU Wget manual, --no-config). */
+const WGET_NO_CONFIG = '--no-config';
 const METHOD_OPTIONS = ['-X', '--request', '--method'];
 const LOOPBACK_METHOD = /^(?:GET|POST|PUT|HEAD)$/u;
 /** Settings and files that send curl or wget through another host, or give them options of their own. */
@@ -256,9 +260,12 @@ function pingsOnlyLoopback(args: string[]): boolean {
 
 /** The URLs of a curl or wget that uses nothing but LOOPBACK_OPTIONS, or undefined when it uses anything else. */
 function plainRequestUrls(name: string, args: string[]): string[] | undefined {
+  // A config file an earlier command wrote (~/.curlrc, ~/.wgetrc) could add a proxy; only these make them ignore it.
+  const ignoresConfig = name === 'curl' ? CURL_NO_CONFIG.includes(args[0] ?? '') : args.includes(WGET_NO_CONFIG);
+  if (!ignoresConfig) return;
   const options = LOOPBACK_OPTIONS[name];
   const urls: string[] = [];
-  for (let i = 0; i < args.length; i++) {
+  for (let i = name === 'curl' ? 1 : 0; i < args.length; i++) {
     const arg = args[i];
     if (!arg.startsWith('-')) {
       urls.push(arg);
@@ -514,8 +521,8 @@ export function flagCommand(command: string, paths: RiskPaths, cwd = paths.home)
 /**
  * Whether the command talks to another host: a network client, curl/wget with a URL or host, a remote copy, a git
  * clone/fetch/pull/push, pip install, npx, or inline interpreter code that imports a network module. Two loopback
- * cases stay on this Mac: a ping of loopback hosts, and a plain curl / wget (LOOPBACK_OPTIONS only, no proxy or
- * configuration set in the command line) whose every URL is an http(s) service on loopback other than Dailybot's own
+ * cases stay on this Mac: a ping of loopback hosts, and a plain curl -q / wget --no-config (LOOPBACK_OPTIONS only, no
+ * proxy or configuration set in the command line) whose every URL is an http(s) service on loopback other than Dailybot's own
  * (`hostPorts`). Like the rules above this scans rather than parses, so it catches the plain ways a model asks for a
  * web page (issue #70), not a deliberately disguised one; an assistant whose web capability is off is refused these
  * outright instead of being asked.

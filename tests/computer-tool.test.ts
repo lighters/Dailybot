@@ -230,7 +230,7 @@ test('web off: a curl to the web is refused at once with a readable reason and n
 
 test('web off: a curl to the port this host was started on is refused, whatever the port', async () => {
   const handle = fake();
-  const own = 'curl -s http://127.0.0.1:4999/api/bots';
+  const own = 'curl -q -s http://127.0.0.1:4999/api/bots';
   const results: string[] = [];
   handle.appendResponses([
     async () => fauxAssistantMessage(

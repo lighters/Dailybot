@@ -154,9 +154,9 @@ test.each(['always', 'ask'] as const)('web off: refuses a network command in %s 
 
 // Independent review of #79: the local API trusts loopback, so web off must not reach Dailybot's own ports.
 test.each([
-  'curl http://127.0.0.1:4317/api/bots',
-  'curl -X PATCH --json \'{"patch":{"web":true}}\' http://localhost:4318/api/bots/b/capabilities',
-  'curl localhost:5173',
+  'curl -q http://127.0.0.1:4317/api/bots',
+  'curl -q -X PATCH --json \'{"patch":{"web":true}}\' http://localhost:4318/api/bots/b/capabilities',
+  'curl -q localhost:5173',
 ])('web off: refuses %s, which reaches a Dailybot host on this Mac', async command => {
   updateComputerSettings(store, { execution: 'always' });
   const id = task('t1', 'chat', { capabilities: { web: false } });
