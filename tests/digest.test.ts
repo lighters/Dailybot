@@ -7,7 +7,7 @@ import { fauxAssistantMessage, fauxProvider, fauxText, fauxToolCall } from '@ear
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { openApplication, type Application } from '../src/app/bootstrap.js';
-import type { DigestItem } from '../src/contracts/digest.js';
+import { digestMarkdown, type DigestItem } from '../src/contracts/digest.js';
 import type { ChatMessage, TaskRecord } from '../src/contracts/domain.js';
 import { createHttpServer } from '../src/api/routes.js';
 import { visibleToolNames } from '../src/tools/registry.js';
@@ -130,8 +130,8 @@ test('the card shows what happened, why it matters and the source, and names its
   expect(html).toContain('可以在云端跑测试再提交。');
   expect(html).toContain('与你有关：你在评估让助手直接改仓库。');
   // The source's kind is the assistant's judgement; 本次读过原文 is what the product checked.
-  expect(html).toContain('助手判断：原始来源 · 本次读过原文 · 发布于 2026-10-26');
-  expect(html).toContain('助手判断：转述 · 未核实');
+  expect(html).toContain('助手判断为原始来源 · 本次读过原文 · 发布于 2026-10-26');
+  expect(html).toContain('助手判断为转述 · 未核实');
   expect(html).toMatch(/href="https:\/\/example.com\/release"[^>]*rel="noopener noreferrer"/u);
   expect(html).toContain('aria-label="example.com，某编辑器发布后台代理（合成），在新窗口打开"');
   expect(html).toContain('aria-label="讨论这一条：某编辑器发布后台代理（合成）"');
@@ -262,7 +262,7 @@ test('an archived assistant\'s past issue still shows its card, without the butt
   const run = { routineId: 'p1', routineName: '每天 AI 动态', scheduledAt: '2026-10-27T00:00:00.000Z', revision: 4 };
   const html = renderIssue(run, { onReply: undefined });
   expect(html).toContain('某编辑器发布后台代理（合成）');
-  expect(html).toContain('助手判断：转述 · 未核实');
+  expect(html).toContain('助手判断为转述 · 未核实');
   expect(html).not.toContain('讨论这一条');
   expect(html).not.toContain('少一点这类');
 });
@@ -281,8 +281,8 @@ test('an item is 已核实 only when this run read its page with web_fetch; the 
   const application = await open();
   const bot = research(application);
   const read = application.tasks.send(bot.botId, '整理动态', 'read');
-  // Redirected: the page was asked for without the trailing slash and landed on www.
-  const page = evidence(read.taskId, bot.botId, 'https://example.com/release/', 'https://www.example.com/release');
+  // Asked for with a trailing slash, landed on the same page without it.
+  const page = evidence(read.taskId, bot.botId, 'https://example.com/release/', 'https://example.com/release');
   application.store.put('web-evidence', page.evidenceId, page);
   const items = [
     { ...ITEMS[0], source: { ...ITEMS[0].source, url: 'https://example.com/release#notes' } },
@@ -299,6 +299,29 @@ test('an item is 已核实 only when this run read its page with web_fetch; the 
   application.store.put('web-evidence', unsurePage.evidenceId, unsurePage);
   const declined = [{ ...ITEMS[0], source: { ...ITEMS[0].source, verified: false } }];
   expect(application.tasks.publishDigest(unsure.taskId, declined).digest![0].source.verified).toBe(false);
+  // Asked for the cited page but redirected to a sign-in page: what was read is not the cited page.
+  const walled = application.tasks.send(bot.botId, '整理动态', 'walled');
+  const login = evidence(walled.taskId, bot.botId, 'https://example.com/paper', 'https://example.com/login?next=%2Fpaper');
+  application.store.put('web-evidence', login.evidenceId, login);
+  const cited = [{ ...ITEMS[0], source: { ...ITEMS[0].source, url: 'https://example.com/paper' } }];
+  expect(application.tasks.publishDigest(walled.taskId, cited).digest![0].source.verified).toBe(false);
+});
+
+test('a digest stores links as parsed and keeps titles and topics on one line, also in its Markdown', async () => {
+  const application = await open();
+  const bot = research(application);
+  const task = application.tasks.send(bot.botId, '整理动态', 'k1');
+  const item = {
+    ...ITEMS[1], topic: 'Agent\n实践', title: '一篇\r\n团队复盘\n# 不是标题',
+    source: { ...ITEMS[1].source, url: 'https://example.com/博客 复盘' },
+  };
+  const [stored] = application.tasks.publishDigest(task.taskId, [item]).digest!;
+  expect(stored.source.url).toBe('https://example.com/%E5%8D%9A%E5%AE%A2%20%E5%A4%8D%E7%9B%98');
+  expect([stored.topic, stored.title]).toEqual(['Agent 实践', '一篇 团队复盘 # 不是标题']);
+  // An item saved before this keeps its newlines; the Markdown heading is still one line.
+  const markdown = digestMarkdown([{ ...item, source: stored.source }]);
+  expect(markdown.split('\n')[0]).toBe('### 一篇 团队复盘 # 不是标题');
+  expect(markdown).toContain('Agent 实践 · ');
 });
 
 test('a saved issue, its download and its notification carry the items, not only the one-line reply', async () => {
@@ -323,7 +346,7 @@ test('a saved issue, its download and its notification carry the items, not only
       expect(body).toContain('可以在云端跑测试再提交。');
       expect(body).toContain('与你有关：你在评估让助手直接改仓库。');
       expect(body).toContain('https://example.com/blog');
-      expect(body).toContain('助手判断：转述 · 未核实');
+      expect(body).toContain('助手判断为转述 · 未核实');
     }
     const inbox = (await server.inject({ method: 'GET', url: '/api/inbox' })).json<{ items: { preview: string }[] }>();
     expect(inbox.items[0].preview).toContain('动态 2 条：某编辑器发布后台代理（合成）');

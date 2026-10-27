@@ -26,13 +26,16 @@ export type DigestItem = {
   source: DigestSource;
 };
 
+/** Titles and topics are one line: on the card, in a notification and as a Markdown heading. */
+export const oneLine = (value: string) => value.replace(/\s*[\r\n]+\s*/gu, ' ');
+
 /**
- * Whether the source reports the fact itself is the assistant's judgement; 本次读过原文 is checked by the product (the
- * run read that page with web_fetch), see TaskService.publishDigest.
+ * Whether the source reports the fact itself is the assistant's judgement; 本次读过原文 is checked by the product: the run
+ * read that page with web_fetch (see TaskService.publishDigest). It does not mean each fact was checked.
  */
 export function digestSourceLabel(source: DigestSource): string {
   return [
-    source.firsthand ? '助手判断：原始来源' : '助手判断：转述',
+    source.firsthand ? '助手判断为原始来源' : '助手判断为转述',
     source.verified ? '本次读过原文' : '未核实',
     source.date ? `发布于 ${source.date}` : '',
   ].filter(Boolean).join(' · ');
@@ -41,8 +44,8 @@ export function digestSourceLabel(source: DigestSource): string {
 /** The items as Markdown, for a saved result and its download, which otherwise hold only the one-line reply. */
 export function digestMarkdown(items: readonly DigestItem[]): string {
   return items.map(item => [
-    `### ${item.title}`,
-    `${item.topic} · ${item.body}`,
+    `### ${oneLine(item.title)}`,
+    `${oneLine(item.topic)} · ${item.body}`,
     `与你有关：${item.why}`,
     `来源：<${item.source.url}> · ${digestSourceLabel(item.source)}`,
   ].join('\n\n')).join('\n\n');
@@ -55,5 +58,5 @@ export function withDigest(response: string, digest?: readonly DigestItem[]): st
 
 /** One line for a notification: how many items and their titles. */
 export function digestSummary(digest: readonly DigestItem[]): string {
-  return `动态 ${digest.length} 条：${digest.map(item => item.title).join('；')}`;
+  return `动态 ${digest.length} 条：${digest.map(item => oneLine(item.title)).join('；')}`;
 }

@@ -1,6 +1,6 @@
 import { familyCalls } from '../runtime/budget.js';
 import {
-  DIGEST_ITEMS_MAX, DIGEST_TEXT_MAX, DIGEST_TITLE_MAX, DIGEST_TOPIC_MAX, DIGEST_URL_MAX, type DigestItem,
+  DIGEST_ITEMS_MAX, DIGEST_TEXT_MAX, DIGEST_TITLE_MAX, DIGEST_TOPIC_MAX, DIGEST_URL_MAX, oneLine, type DigestItem,
 } from '../contracts/digest.js';
 import { WEB_READING_DEFAULT } from '../bots/capabilities.js';
 import { randomUUID } from 'node:crypto';
@@ -137,7 +137,9 @@ function digestUrl(value: string): string {
   }
   // A link carrying credentials would show them on the card.
   if (!['http:', 'https:'].includes(parsed.protocol) || parsed.username || parsed.password) throw new AppError(DIGEST_LINK);
-  return url;
+  // Stored as parsed (percent-encoded), so the card, the download and the comparison with what was read agree; encoding
+  // can lengthen it, so the limit is checked again.
+  return text(parsed.href, '来源链接', DIGEST_URL_MAX);
 }
 
 /** One page for comparing a source with what was read: no fragment, no trailing slash; URL already folds the host. */
@@ -156,14 +158,15 @@ function samePage(value: string): string {
 function digestItem(item: DigestItem, read: ReadonlySet<string>): DigestItem {
   const date = item.source.date;
   if (date !== undefined && !DIGEST_DATE.test(date)) throw new AppError('来源日期应写成 YYYY-MM-DD');
+  const url = digestUrl(item.source.url);
   return {
-    topic: text(item.topic, '主题', DIGEST_TOPIC_MAX),
-    title: text(item.title, '标题', DIGEST_TITLE_MAX),
+    topic: oneLine(text(item.topic, '主题', DIGEST_TOPIC_MAX)),
+    title: oneLine(text(item.title, '标题', DIGEST_TITLE_MAX)),
     body: text(item.body, '内容', DIGEST_TEXT_MAX),
     why: text(item.why, '与你有关', DIGEST_TEXT_MAX),
     source: {
-      url: digestUrl(item.source.url), firsthand: item.source.firsthand === true,
-      verified: item.source.verified === true && read.has(samePage(item.source.url)),
+      url, firsthand: item.source.firsthand === true,
+      verified: item.source.verified === true && read.has(samePage(url)),
       ...(date ? { date } : {}),
     },
   };
@@ -562,7 +565,8 @@ export class TaskService {
         throw new AppError('这里不能发布动态', 409);
       }
       if (!items.length || items.length > DIGEST_ITEMS_MAX) throw new AppError(`动态需要 1 到 ${DIGEST_ITEMS_MAX} 条`);
-      const read = new Set(this.store.fetchedPages(task.botId, task.taskId).flatMap(page => [page.url, page.finalUrl].map(samePage)));
+      // Only the page actually landed on counts: a link redirected to a sign-in or paywall page was not read.
+      const read = new Set(this.store.fetchedPages(task.botId, task.taskId).map(page => samePage(page.finalUrl)));
       const digest = items.map(item => digestItem(item, read));
       if (task.digest) {
         if (JSON.stringify(task.digest) === JSON.stringify(digest)) return task;
