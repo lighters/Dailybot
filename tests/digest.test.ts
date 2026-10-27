@@ -28,6 +28,9 @@ const ITEMS: DigestItem[] = [
   },
 ];
 
+// What is stored when the run read no page: the model's "verified" alone does not make an item 已核实.
+const UNREAD: DigestItem[] = ITEMS.map(item => ({ ...item, source: { ...item.source, verified: false } }));
+
 let dir: string;
 let app: Application | undefined;
 
@@ -74,7 +77,7 @@ test('a live run publishes its items as the task\'s digest, once', async () => {
   expect(application.tasks.get(task.taskId).status).toBe('succeeded');
   expect(JSON.parse(toolResult)).toEqual({ published: 2 });
   expect(application.tasks.steps(task.taskId).map(step => step.label)).toEqual(['发布动态']);
-  expect(application.tasks.get(task.taskId).digest).toEqual(ITEMS);
+  expect(application.tasks.get(task.taskId).digest).toEqual(UNREAD);
 });
 
 test('a digest takes only web links, is published once per run, and goes to that run alone', async () => {
@@ -84,7 +87,7 @@ test('a digest takes only web links, is published once per run, and goes to that
   const bad = [{ ...ITEMS[0], source: { ...ITEMS[0].source, url: 'javascript:alert(1)' } }];
   expect(() => application.tasks.publishDigest(task.taskId, bad)).toThrow('来源链接只能是 http 或 https');
   const padded = [{ ...ITEMS[1], title: `  ${ITEMS[1].title}  ` }];
-  expect(application.tasks.publishDigest(task.taskId, padded).digest).toEqual([ITEMS[1]]);
+  expect(application.tasks.publishDigest(task.taskId, padded).digest).toEqual([UNREAD[1]]);
   expect(() => application.tasks.publishDigest(task.taskId, ITEMS)).toThrow('本轮已经发布过动态');
   const other = application.tasks.send(bot.botId, '别的事', 'k2');
   expect(application.tasks.get(other.taskId).digest).toBeUndefined();
@@ -101,6 +104,8 @@ test('only the user\'s chat and plan runs can publish; hand-offs, groups and mai
   expect(sees({ origin: 'delegation' })).toBe(false);
   expect(sees({ origin: 'group' })).toBe(false);
   expect(sees({ origin: 'routine', mailSnapshot: { mailbox: 'INBOX', mails: [], omitted: 0, unscanned: 0 } })).toBe(false);
+  // A confirmed hand-off card's words are the main assistant's, not the user's asking for news.
+  expect(sees({ origin: 'chat', fromCard: true })).toBe(false);
 });
 
 test('the chat carries the digest with its task', async () => {
@@ -111,27 +116,29 @@ test('the chat carries the digest with its task', async () => {
   const server = await createHttpServer(application);
   try {
     const chat = (await server.inject({ method: 'GET', url: `/api/bots/${bot.botId}/chat` })).json();
-    expect(chat.tasks.find((t: TaskRecord) => t.taskId === task.taskId)?.digest).toEqual(ITEMS);
+    expect(chat.tasks.find((t: TaskRecord) => t.taskId === task.taskId)?.digest).toEqual(UNREAD);
   } finally {
     await server.close();
   }
 });
 
 test('the card shows what happened, why it matters and the source, and names its buttons by what they show', () => {
-  const html = renderToStaticMarkup(createElement(DigestCard, { items: ITEMS, onDiscuss() {}, onLessLike() {} }));
+  const card = { items: ITEMS, ranAt: '2026-10-27T00:00:00Z', onDiscuss() {}, onLessLike() {} };
+  const html = renderToStaticMarkup(createElement(DigestCard, card));
   expect(html).toContain('AI 编程助手');
   expect(html).toContain('某编辑器发布后台代理（合成）');
   expect(html).toContain('可以在云端跑测试再提交。');
   expect(html).toContain('与你有关：你在评估让助手直接改仓库。');
-  expect(html).toContain('原始来源 · 助手已对照原文 · 发布于 2026-10-26');
-  expect(html).toContain('转述 · 未核实');
+  // The source's kind is the assistant's judgement; 本次读过原文 is what the product checked.
+  expect(html).toContain('助手判断：原始来源 · 本次读过原文 · 发布于 2026-10-26');
+  expect(html).toContain('助手判断：转述 · 未核实');
   expect(html).toMatch(/href="https:\/\/example.com\/release"[^>]*rel="noopener noreferrer"/u);
   expect(html).toContain('aria-label="example.com，某编辑器发布后台代理（合成），在新窗口打开"');
   expect(html).toContain('aria-label="讨论这一条：某编辑器发布后台代理（合成）"');
   expect(html.match(/>讨论这一条</gu)).toHaveLength(2);
   expect(html.match(/>少一点这类</gu)).toHaveLength(2);
   // Outside a plan run there is no plan to ask for less of.
-  const once = renderToStaticMarkup(createElement(DigestCard, { items: ITEMS, onDiscuss() {} }));
+  const once = renderToStaticMarkup(createElement(DigestCard, { items: ITEMS, ranAt: '2026-10-27T00:00:00Z', onDiscuss() {} }));
   expect(once).not.toContain('少一点这类');
 });
 
@@ -141,7 +148,7 @@ test('a replayed publish of the same items succeeds; other items, odd links or d
   const task = application.tasks.send(bot.botId, '整理动态', 'k1');
   application.tasks.publishDigest(task.taskId, ITEMS);
   // A host killed after the commit replays the call: same items, same answer.
-  expect(application.tasks.publishDigest(task.taskId, ITEMS).digest).toEqual(ITEMS);
+  expect(application.tasks.publishDigest(task.taskId, ITEMS).digest).toEqual(UNREAD);
   expect(() => application.tasks.publishDigest(task.taskId, [ITEMS[1]])).toThrow('本轮已经发布过动态');
   const fresh = () => application.tasks.send(bot.botId, '整理动态', `k-${Math.random()}`);
   const withSource = (source: Partial<DigestItem['source']>) => [{ ...ITEMS[0], source: { ...ITEMS[0].source, ...source } }];
@@ -226,7 +233,7 @@ const owner = {
   pinned: false, hidden: false, isMain: false, color: '#168a83', createdAt: '2026-10-20T00:00:00Z', updatedAt: '2026-10-20T00:00:00Z',
 };
 
-function renderIssue(routineExecution?: TaskRecord['routineExecution']): string {
+function renderIssue(routineExecution?: TaskRecord['routineExecution'], extra: Partial<ChatMessagesProps> = {}): string {
   const record: TaskRecord = {
     taskId: 't1', runId: 't1', botId: owner.botId, revision: 1, prompt: '整理动态', botSnapshot: owner, history: [],
     status: 'succeeded', phase: '完成', maxRequests: 12, delayMs: 0, createdAt: owner.createdAt, updatedAt: owner.updatedAt,
@@ -239,7 +246,7 @@ function renderIssue(routineExecution?: TaskRecord['routineExecution']): string 
     bot: owner, bots: [owner], chat: { bot: owner, messages: [reply], tasks: [record] }, taskSteps: {}, deltas: {},
     onDraft() {}, onAddDraft() {}, onCreateBot() {}, onOpenBot() {}, onOpenRoutines() {}, onRetry() {}, onResend() {},
     onOpenModels() {}, async onConfirmProposal() {}, async onDismissProposal() {}, onRecall() {}, onReact() {}, onReply() {},
-    onCancelTask() {},
+    onCancelTask() {}, ...extra,
   };
   return renderToStaticMarkup(createElement(ChatMessages, props));
 }
@@ -249,4 +256,78 @@ test('the card says which day\'s preferences made the issue, in Shanghai time; o
   expect(renderIssue({ ...run, promptUpdatedAt: '2026-10-23T17:00:00.000Z' })).toContain('按 10/24 的偏好生成');
   expect(renderIssue(run)).not.toContain('偏好生成');
   expect(renderIssue()).not.toContain('偏好生成');
+});
+
+test('an archived assistant\'s past issue still shows its card, without the buttons it cannot use', () => {
+  const run = { routineId: 'p1', routineName: '每天 AI 动态', scheduledAt: '2026-10-27T00:00:00.000Z', revision: 4 };
+  const html = renderIssue(run, { onReply: undefined });
+  expect(html).toContain('某编辑器发布后台代理（合成）');
+  expect(html).toContain('助手判断：转述 · 未核实');
+  expect(html).not.toContain('讨论这一条');
+  expect(html).not.toContain('少一点这类');
+});
+
+test('each card is named by when its issue ran, so a screen reader can tell issues apart', () => {
+  const run = { routineId: 'p1', routineName: '每天 AI 动态', scheduledAt: '2026-10-27T00:00:00.000Z', revision: 4 };
+  expect(renderIssue(run)).toContain('aria-label="动态 · 每天 AI 动态 · 10/27 08:00"');
+  expect(renderIssue()).toContain('aria-label="动态 · 10/20 08:00"');
+});
+
+const evidence = (taskId: string, botId: string, url: string, finalUrl = url) => ({
+  evidenceId: `web_${taskId}_${url}`, botId, taskId, url, finalUrl, title: '页面', hash: 'h', excerpt: '', readAt: '2026-10-27T00:00:00Z',
+});
+
+test('an item is 已核实 only when this run read its page with web_fetch; the model saying so is not enough', async () => {
+  const application = await open();
+  const bot = research(application);
+  const read = application.tasks.send(bot.botId, '整理动态', 'read');
+  // Redirected: the page was asked for without the trailing slash and landed on www.
+  const page = evidence(read.taskId, bot.botId, 'https://example.com/release/', 'https://www.example.com/release');
+  application.store.put('web-evidence', page.evidenceId, page);
+  const items = [
+    { ...ITEMS[0], source: { ...ITEMS[0].source, url: 'https://example.com/release#notes' } },
+    { ...ITEMS[1], source: { ...ITEMS[1].source, verified: true } },
+  ];
+  const published = application.tasks.publishDigest(read.taskId, items).digest!;
+  expect(published.map(item => item.source.verified)).toEqual([true, false]);
+  // The same page read by another run does not count for this one.
+  const other = application.tasks.send(bot.botId, '整理动态', 'other');
+  expect(application.tasks.publishDigest(other.taskId, [items[0]]).digest![0].source.verified).toBe(false);
+  // Read, but the assistant says it did not check the claim against it: still 未核实.
+  const unsure = application.tasks.send(bot.botId, '整理动态', 'unsure');
+  const unsurePage = evidence(unsure.taskId, bot.botId, 'https://example.com/release');
+  application.store.put('web-evidence', unsurePage.evidenceId, unsurePage);
+  const declined = [{ ...ITEMS[0], source: { ...ITEMS[0].source, verified: false } }];
+  expect(application.tasks.publishDigest(unsure.taskId, declined).digest![0].source.verified).toBe(false);
+});
+
+test('a saved issue, its download and its notification carry the items, not only the one-line reply', async () => {
+  const application = await open();
+  const bot = research(application);
+  const schedule = { kind: 'calendar' as const, timeZone: 'Asia/Shanghai' as const, weekdays: [1], times: ['08:00'] };
+  const plan = application.workspace.createRoutine(bot.botId, {
+    name: '每天 AI 动态', prompt: '整理 AI 编程助手的动态', schedule, requestId: 'plan',
+  });
+  const run = application.workspace.runRoutineNow(bot.botId, plan.id, 'run-1');
+  application.tasks.publishDigest(run.taskId, ITEMS);
+  application.tasks.finish(run.taskId, 'succeeded', '第 1 期两条，见下方动态卡。');
+  const server = await createHttpServer(application);
+  try {
+    const saved = (await server.inject({ method: 'POST', url: `/api/tasks/${run.taskId}/deliverable`, payload: { saved: true } }))
+      .json<{ deliverable: { id: string } }>();
+    const detail = (await server.inject({ method: 'GET', url: `/api/deliverables/${saved.deliverable.id}` })).json();
+    const download = (await server.inject({ method: 'GET', url: `/api/tasks/${run.taskId}/artifact` })).body;
+    for (const body of [detail.response as string, download]) {
+      expect(body).toContain('第 1 期两条');
+      expect(body).toContain('某编辑器发布后台代理（合成）');
+      expect(body).toContain('可以在云端跑测试再提交。');
+      expect(body).toContain('与你有关：你在评估让助手直接改仓库。');
+      expect(body).toContain('https://example.com/blog');
+      expect(body).toContain('助手判断：转述 · 未核实');
+    }
+    const inbox = (await server.inject({ method: 'GET', url: '/api/inbox' })).json<{ items: { preview: string }[] }>();
+    expect(inbox.items[0].preview).toContain('动态 2 条：某编辑器发布后台代理（合成）');
+  } finally {
+    await server.close();
+  }
 });

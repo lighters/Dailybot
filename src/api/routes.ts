@@ -1,3 +1,4 @@
+import { withDigest } from '../contracts/digest.js';
 import { DELIVERABLE_SELECTIONS, type DeliverableSelection } from '../contracts/deliverable.js';
 import { BOT_SKILLS_MAX, SKILL_BODY_MAX, SKILL_ID_MAX, SKILL_NAME_MAX, SKILL_WHEN_MAX } from '../contracts/skills.js';
 import type { SkillInput } from '../skills/service.js';
@@ -722,7 +723,8 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
     const task = ownedTask(deliverable.taskId, owner);
     if (task.botId !== deliverable.botId || task.messageRecalledAt) throw new AppError('成果不存在', 404);
     return {
-      deliverable, versions: app.deliverables.versions(deliverable.id).filter(visibleDeliverable(owner)), response: task.response ?? '',
+      deliverable, versions: app.deliverables.versions(deliverable.id).filter(visibleDeliverable(owner)),
+      response: withDigest(task.response ?? '', task.digest),
     };
   });
   server.post<{ Params: { id: string }; Body: Parameters<Application['workspace']['createRoutine']>[1] }>('/api/bots/:id/routines', { schema: { body: {

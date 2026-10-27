@@ -160,8 +160,9 @@ const SKILL_PROPOSAL_INSTRUCTION =
   '用户要求把一种做法保存成技能时，用 propose_skill 生成技能草稿卡；要等用户点“保存为技能”才保存，' +
   '回复里只能说“已生成技能草稿，请确认”，也不能说已经启用。';
 const DIGEST_INSTRUCTION =
-  '用户要你整理动态、新闻或进展时，用 publish_digest 把条目发布成一张动态卡，回复里只写一两句概括，不要把条目再抄一遍。' +
-  '每条只写来源里有的事实；与用户的关系要写明依据；没有对照来源核对过的写 verified=false，转述写 firsthand=false。' +
+  '用户要你整理外部的新闻或行业动态（每条都有公开网页来源）时，用 publish_digest 把条目发布成一张动态卡，' +
+  '回复里只写一两句概括，不要把条目再抄一遍；用户自己项目的进展、周报、待办不是动态，照常回复，不要发布。' +
+  '每条只写来源里有的事实；与用户的关系要写明依据；本轮没有用 web_fetch 读过原文并核对的写 verified=false，转述写 firsthand=false。' +
   '没有值得写的就不发布，在回复里如实说明。有 previousRun.digest（上一期的标题和链接）时，不重复上一期已经写过的条目。';
 const PROFILE_PROPOSAL_INSTRUCTION =
   '用户纠正你的做法、并希望以后都这样做时（例如“以后周报先写结论”），可以用 propose_profile_change 提议修改你的职责：' +

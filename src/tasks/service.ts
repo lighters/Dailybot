@@ -140,7 +140,20 @@ function digestUrl(value: string): string {
   return url;
 }
 
-function digestItem(item: DigestItem): DigestItem {
+/** One page for comparing a source with what was read: no fragment, no trailing slash; URL already folds the host. */
+function samePage(value: string): string {
+  try {
+    const url = new URL(value);
+    url.hash = '';
+    url.pathname = url.pathname.replace(/\/+$/u, '') || '/';
+    return url.href;
+  } catch {
+    return value;
+  }
+}
+
+/** `read`: the pages this run read; an item is 已核实 only if its source is one of them and the assistant says it checked. */
+function digestItem(item: DigestItem, read: ReadonlySet<string>): DigestItem {
   const date = item.source.date;
   if (date !== undefined && !DIGEST_DATE.test(date)) throw new AppError('来源日期应写成 YYYY-MM-DD');
   return {
@@ -149,7 +162,8 @@ function digestItem(item: DigestItem): DigestItem {
     body: text(item.body, '内容', DIGEST_TEXT_MAX),
     why: text(item.why, '与你有关', DIGEST_TEXT_MAX),
     source: {
-      url: digestUrl(item.source.url), firsthand: item.source.firsthand === true, verified: item.source.verified === true,
+      url: digestUrl(item.source.url), firsthand: item.source.firsthand === true,
+      verified: item.source.verified === true && read.has(samePage(item.source.url)),
       ...(date ? { date } : {}),
     },
   };
@@ -548,7 +562,8 @@ export class TaskService {
         throw new AppError('这里不能发布动态', 409);
       }
       if (!items.length || items.length > DIGEST_ITEMS_MAX) throw new AppError(`动态需要 1 到 ${DIGEST_ITEMS_MAX} 条`);
-      const digest = items.map(digestItem);
+      const read = new Set(this.store.fetchedPages(task.botId, task.taskId).flatMap(page => [page.url, page.finalUrl].map(samePage)));
+      const digest = items.map(item => digestItem(item, read));
       if (task.digest) {
         if (JSON.stringify(task.digest) === JSON.stringify(digest)) return task;
         throw new AppError('本轮已经发布过动态', 409);

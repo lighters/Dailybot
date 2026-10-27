@@ -24,6 +24,11 @@ const plan = workspace.createRoutine(research.botId, {
 // The plan's instructions as last set on 10/24 (Shanghai), so the card says 按 10/24 的偏好生成.
 store.put('bot-routine', plan.id, { ...plan, promptUpdatedAt: '2026-10-23T17:00:00.000Z' });
 const task = workspace.runRoutineNow(research.botId, plan.id, 'digest');
+// The run read the first item's page (synthetic record), so only that item shows 本次读过原文.
+const read = { botId: research.botId, taskId: task.taskId, url: 'https://example.com/release-notes', title: '发布说明（合成）' };
+store.put('web-evidence', 'web_digest_seed', {
+  evidenceId: 'web_digest_seed', ...read, finalUrl: read.url, hash: 'seed', excerpt: '', readAt: new Date().toISOString(),
+});
 tasks.publishDigest(task.taskId, [
   {
     topic: 'AI 编程助手', title: '某编辑器发布后台代理，可以在云端跑测试再提交（合成）',

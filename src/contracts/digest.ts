@@ -25,3 +25,35 @@ export type DigestItem = {
   why: string;
   source: DigestSource;
 };
+
+/**
+ * Whether the source reports the fact itself is the assistant's judgement; 本次读过原文 is checked by the product (the
+ * run read that page with web_fetch), see TaskService.publishDigest.
+ */
+export function digestSourceLabel(source: DigestSource): string {
+  return [
+    source.firsthand ? '助手判断：原始来源' : '助手判断：转述',
+    source.verified ? '本次读过原文' : '未核实',
+    source.date ? `发布于 ${source.date}` : '',
+  ].filter(Boolean).join(' · ');
+}
+
+/** The items as Markdown, for a saved result and its download, which otherwise hold only the one-line reply. */
+export function digestMarkdown(items: readonly DigestItem[]): string {
+  return items.map(item => [
+    `### ${item.title}`,
+    `${item.topic} · ${item.body}`,
+    `与你有关：${item.why}`,
+    `来源：<${item.source.url}> · ${digestSourceLabel(item.source)}`,
+  ].join('\n\n')).join('\n\n');
+}
+
+/** A reply with its 动态 items after it; a reply without a digest is returned as it is. */
+export function withDigest(response: string, digest?: readonly DigestItem[]): string {
+  return digest?.length ? `${response.trimEnd()}\n\n## 动态\n\n${digestMarkdown(digest)}` : response;
+}
+
+/** One line for a notification: how many items and their titles. */
+export function digestSummary(digest: readonly DigestItem[]): string {
+  return `动态 ${digest.length} 条：${digest.map(item => item.title).join('；')}`;
+}

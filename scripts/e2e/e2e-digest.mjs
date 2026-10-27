@@ -35,7 +35,8 @@ for (const [name, width, height] of [['1280', 1280, 800], ['1920', 1920, 1080], 
   const quoted = await page.locator('.composer-quote').isVisible();
   const asked = await (await fetch(`${base}/api/bots/${seed.botId}/chat`)).json();
   results[name] = { items, sources, basis, overflow, draft, focused, quoted, messages: asked.messages.length, errors };
-  if (items.length !== 2 || !sources[1]?.includes('转述 · 未核实') || basis !== '按 10/24 的偏好生成' || overflow > 0
+  if (items.length !== 2 || !sources[0]?.includes('本次读过原文') || !sources[1]?.includes('转述 · 未核实')
+    || basis !== '按 10/24 的偏好生成' || overflow > 0
     || !quoted || focused !== 'chat-composer'
     || draft !== '先说一句\n以后动态里少一点「Agent 实践」这类内容' || errors.length) {
     failures.push(name);

@@ -1,9 +1,12 @@
-import type { DigestItem } from '../../src/contracts/digest';
+import { digestSourceLabel, type DigestItem } from '../../src/contracts/digest';
 
 type DigestCardProps = {
   items: DigestItem[];
-  /** Quotes the reply and adds a line about this item to the composer. */
-  onDiscuss: (item: DigestItem) => void;
+  /** When the issue ran, and the plan's name for a plan run: names the card among the chat's other issues. */
+  ranAt: string;
+  planName?: string;
+  /** Quotes the reply and adds a line about this item to the composer; absent where the chat cannot be written to. */
+  onDiscuss?: (item: DigestItem) => void;
   /** Only a plan run's card: adds a line asking for less of this topic; the plan changes only through its own card. */
   onLessLike?: (item: DigestItem) => void;
   /** A plan run's card: when the plan's instructions it was made from were last set. */
@@ -12,6 +15,10 @@ type DigestCardProps = {
 
 const preferenceDay = (iso: string) =>
   new Date(iso).toLocaleDateString('zh-CN', { timeZone: 'Asia/Shanghai', month: 'numeric', day: 'numeric' });
+
+const ranTime = (iso: string) => new Date(iso).toLocaleString('zh-CN', {
+  timeZone: 'Asia/Shanghai', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false,
+});
 
 const hostOf = (url: string) => {
   try {
@@ -22,16 +29,13 @@ const hostOf = (url: string) => {
 };
 
 /** 动态 (R7-02 direction C, branch): one run's items under its reply, each with its source and how sure it is. */
-export function DigestCard({ items, onDiscuss, onLessLike, preferenceAt }: DigestCardProps) {
+export function DigestCard({ items, ranAt, planName, onDiscuss, onLessLike, preferenceAt }: DigestCardProps) {
+  const name = ['动态', planName, ranTime(ranAt)].filter(Boolean).join(' · ');
   return (
-    <section className="digest-card" aria-label="动态">
+    <section className="digest-card" aria-label={name}>
       {items.map((item, index) => {
         const host = hostOf(item.source.url);
-        const label = [
-          item.source.firsthand ? '原始来源' : '转述',
-          item.source.verified ? '助手已对照原文' : '未核实',
-          item.source.date ? `发布于 ${item.source.date}` : '',
-        ].filter(Boolean).join(' · ');
+        const label = digestSourceLabel(item.source);
         return (
           <article className="digest-item" key={index}>
             <span className="digest-topic">{item.topic}</span>
@@ -51,12 +55,16 @@ export function DigestCard({ items, onDiscuss, onLessLike, preferenceAt }: Diges
               <span>{` · ${label}`}</span>
             </p>
             {/* Each name starts with the button's visible words, so a voice command finds it. */}
-            <div className="digest-actions">
-              <button type="button" aria-label={`讨论这一条：${item.title}`} onClick={() => onDiscuss(item)}>讨论这一条</button>
-              {onLessLike && (
-                <button type="button" aria-label={`少一点这类：${item.topic}`} onClick={() => onLessLike(item)}>少一点这类</button>
-              )}
-            </div>
+            {(onDiscuss || onLessLike) && (
+              <div className="digest-actions">
+                {onDiscuss && (
+                  <button type="button" aria-label={`讨论这一条：${item.title}`} onClick={() => onDiscuss(item)}>讨论这一条</button>
+                )}
+                {onLessLike && (
+                  <button type="button" aria-label={`少一点这类：${item.topic}`} onClick={() => onLessLike(item)}>少一点这类</button>
+                )}
+              </div>
+            )}
           </article>
         );
       })}

@@ -399,16 +399,19 @@ function MessageItem(props: ChatMessagesProps & { message: ChatMessage }) {
         {!resultCard && reaction}
       </div>
       {/* Discussing an item, or asking for less of it, quotes this reply and adds a line to what is already typed;
-          nothing is sent. Only a plan run has a plan to ask for less of. */}
-      {isAssistantTask && Boolean(record.digest?.length) && !record.messageRecalledAt && props.onReply && props.onAddDraft && (
+          nothing is sent. Only a plan run has a plan to ask for less of. An assistant that is no longer active keeps its
+          past issues, without the buttons. */}
+      {isAssistantTask && Boolean(record.digest?.length) && !record.messageRecalledAt && (
         <DigestCard
           items={record.digest ?? []}
+          ranAt={record.routineExecution?.scheduledAt ?? record.createdAt}
+          planName={record.routineExecution?.routineName}
           preferenceAt={record.routineExecution?.promptUpdatedAt}
-          onDiscuss={item => {
+          onDiscuss={props.onReply && props.onAddDraft ? item => {
             props.onReply?.(message);
             props.onAddDraft?.(`关于「${item.title}」：`);
-          }}
-          onLessLike={record.origin === 'routine' ? item => {
+          } : undefined}
+          onLessLike={record.origin === 'routine' && props.onReply && props.onAddDraft ? item => {
             props.onReply?.(message);
             props.onAddDraft?.(`以后动态里少一点「${item.topic}」这类内容`);
           } : undefined}
