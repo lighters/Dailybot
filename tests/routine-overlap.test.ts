@@ -60,6 +60,10 @@ test('an hourly plan whose run waits on a command card skips the next due time, 
   expect(Date.parse(skipped.nextRunAt!)).toBeGreaterThanOrEqual(secondDue + HOUR);
 
   f.tasks.finish(first.taskId, 'succeeded', '磁盘正常');
+  // Once the run has ended the note is stale: the next tick, due or not, clears it.
+  f.workspace.tick(Date.parse(skipped.nextRunAt!) - 1);
+  expect(f.runs()).toHaveLength(1);
+  expect(f.routine(created.id).lastError).toBeUndefined();
   f.workspace.tick(Date.parse(skipped.nextRunAt!));
   expect(f.runs()).toHaveLength(2);
   const resumed = f.routine(created.id);
@@ -82,12 +86,33 @@ test('a one-time plan due while its last run is still going pauses instead of ru
   expect(after).toMatchObject({ paused: true, lastError: PREVIOUS_STILL_RUNNING, lastTaskId: busy.taskId });
 });
 
-test('the plan row says the due time was skipped, not that the last run failed', () => {
-  const routine = {
-    id: 'r1', name: '磁盘巡检', prompt: '看一下磁盘', paused: false, revision: 1, scheduleLabel: '每 60 分钟',
+const lastTask = (status: 'running' | 'failed') => ({
+  taskId: 't', runId: 't', botId: 'b', revision: 1, prompt: '看一下磁盘', history: [], phase: '', status, maxRequests: 12,
+  delayMs: 0, createdAt: '2026-10-27T10:00:00Z', updatedAt: '2026-10-27T10:00:30Z',
+  botSnapshot: { botId: 'b', ownerId: 'o', name: 'B', purpose: '', profileVersion: 1, status: 'active' as const, pinned: false,
+    hidden: false, isMain: false, color: '#000', createdAt: '2026-10-26T10:00:00Z', updatedAt: '2026-10-26T10:00:00Z' },
+});
+const row = (paused: boolean, status: 'running' | 'failed') => renderToStaticMarkup(createElement(RoutineEntry, {
+  routine: {
+    id: 'r1', name: '磁盘巡检', prompt: '看一下磁盘', paused, revision: 1, scheduleLabel: '每 60 分钟', lastTaskId: 't',
     lastError: PREVIOUS_STILL_RUNNING,
-  };
-  const html = renderToStaticMarkup(createElement(RoutineEntry, { routine, disabled: false, onToggle() {}, onEdit() {}, onDelete() {} }));
-  expect(html).toContain(PREVIOUS_STILL_RUNNING);
-  expect(html).not.toContain('上次运行未完成');
+  },
+  lastTask: lastTask(status), disabled: false, onToggle() {}, onEdit() {}, onDelete() {},
+}));
+
+test('the skip note says where to stop the run that is still going', () => {
+  expect(PREVIOUS_STILL_RUNNING).toBe('上一次运行还没结束（可能在等你确认命令），这次到点没有运行；可以在聊天里停止上一次运行');
+});
+
+test('the plan row shows the skip only while the last run is still going', () => {
+  const going = row(false, 'running');
+  expect(going).toContain(PREVIOUS_STILL_RUNNING);
+  expect(going).not.toContain('上次运行未完成');
+  const failed = row(false, 'failed');
+  expect(failed).not.toContain(PREVIOUS_STILL_RUNNING);
+  expect(failed).toContain('上次运行未完成');
+});
+
+test('a plan paused by a skip says how to bring it back', () => {
+  expect(row(true, 'running')).toContain(`${PREVIOUS_STILL_RUNNING}；修改时间后可以恢复`);
 });

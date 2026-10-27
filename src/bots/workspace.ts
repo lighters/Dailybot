@@ -375,6 +375,14 @@ export class WorkspaceService {
     return true;
   }
 
+  /** A skip note outlives its reason once the run it waited for ends; a plan it paused keeps the note as its reason. */
+  private clearStaleSkip(stored: BotRoutine): BotRoutine {
+    if (stored.deleted || stored.paused || stored.lastError !== PREVIOUS_STILL_RUNNING || this.lastRunBusy(stored)) return stored;
+    const cleared = { ...stored, lastError: undefined, updatedAt: new Date().toISOString() };
+    this.store.put('bot-routine', stored.id, cleared);
+    return cleared;
+  }
+
   /** The plan's latest run has not ended; a command card it waits on can keep it going for days. */
   private lastRunBusy(routine: BotRoutine): boolean {
     const last = routine.lastTaskId ? this.store.get<TaskRecord>('task', routine.lastTaskId) : undefined;
@@ -601,7 +609,8 @@ export class WorkspaceService {
     this.lastTickAt = new Date();
     const routines = this.store.list<BotRoutine>('bot-routine');
     this.mailTriggers?.tick(routines, now);
-    for (const stored of routines) {
+    for (const listed of routines) {
+      const stored = this.clearStaleSkip(listed);
       // A run that fell due on the last day still gets its catch-up run; only a run due after the end date is dropped.
       const runsAfterEnd = !stored.nextRunAt || Date.parse(stored.nextRunAt) >= untilEnds(stored.until ?? '');
       if (!stored.deleted && !stored.paused && stored.until && now >= untilEnds(stored.until) && runsAfterEnd) {

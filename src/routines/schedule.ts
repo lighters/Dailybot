@@ -51,7 +51,7 @@ export function nextOccurrence(value: RoutineSchedule, afterMs: number): string 
   throw new AppError('无法计算下次计划时间');
 }
 /** Set on a scheduled plan when a due time came while its last run was still going; the plan page shows it as is. */
-export const PREVIOUS_STILL_RUNNING = '上一次运行还没结束（可能在等你确认命令），这次到点没有运行';
+export const PREVIOUS_STILL_RUNNING = '上一次运行还没结束（可能在等你确认命令），这次到点没有运行；可以在聊天里停止上一次运行';
 /** The instant an end date (YYYY-MM-DD, last day included) is over: midnight after it, Shanghai time. */
 export const untilEnds = (until: string) => Date.parse(`${until}T00:00:00+08:00`) + DAY;
 /** The next few runs after `fromMs`, stopping at the end date; what the plan form previews before saving. */
