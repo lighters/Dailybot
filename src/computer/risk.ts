@@ -146,9 +146,24 @@ const ROUTING_FILES = new Set(['.curlrc', '_curlrc', '.wgetrc']);
 const GIT_VALUE_OPTIONS = new Set(['-C', '-c', '--git-dir', '--work-tree', '--namespace']);
 /** Git subcommands that always talk to a remote; a clone does only when its source is not a local path. */
 const GIT_REMOTE_SUBCOMMANDS = ['fetch', 'pull', 'push', 'ls-remote'];
+/** `git <subcommand> <action>` pairs that fetch: submodules and large files come from their remotes. */
+const GIT_REMOTE_ACTIONS = new Map<string, readonly string[]>([
+  ['remote', ['update']],
+  ['submodule', ['update']],
+  ['lfs', ['pull', 'fetch']],
+]);
 const PIP_NETWORK_SUBCOMMANDS = ['install', 'download'];
+/**
+ * JavaScript package-manager subcommands that download from the registry. `pnpm exec` and `yarn exec` only run a
+ * binary the project already has; `npm exec` downloads one, like npx.
+ */
+const JS_NETWORK_SUBCOMMANDS = new Map<string, readonly string[]>([
+  ['npm', ['install', 'i', 'ci', 'add', 'exec']],
+  ['pnpm', ['install', 'i', 'add', 'dlx']],
+  ['yarn', ['install', 'add', 'dlx']],
+]);
 /** They download the package they are asked to run unless it happens to be installed already. */
-const PACKAGE_RUNNERS = new Set(['npx', 'pnpx']);
+const PACKAGE_RUNNERS = new Set(['npx', 'pnpx', 'uvx', 'bunx']);
 const DOWNLOADERS = new Set(['curl', 'wget']);
 /** Short options of curl and wget that take the next word as their value, so that word is never the URL. */
 const DOWNLOADER_VALUE_FLAGS: Record<string, string> = {
@@ -164,9 +179,10 @@ const INTERPRETERS = /^(?:python[0-9.]*|node|perl|ruby|php)$/u;
 /** Modules and calls that open a connection from inline interpreter code. */
 const NETWORK_CODE = new RegExp(
   [
-    // "requests" and "socket" are everyday words too ("print('3 requests done')"); only their use as a module counts.
+    // "requests" and "socket" are everyday words too ("print('3 requests done')"); only their use as a module counts,
+    // including by name in a string (`__import__("requests")`, `require "socket"`).
     'urllib', '\\b(?:import|from)\\s+requests\\b', '\\brequests\\.\\w', 'http\\.client', 'httpx', 'aiohttp',
-    '\\b(?:import|from)\\s+socket\\b', '\\bsocket\\.\\w', `['"]socket['"]`, 'ftplib', 'smtplib',
+    '\\b(?:import|from)\\s+socket\\b', '\\bsocket\\.\\w', `['"](?:socket|requests)['"]`, 'ftplib', 'smtplib',
     '\\bfetch\\s*\\(', `['"](?:node:)?(?:https?|net|tls|dgram)['"]`, 'axios', 'undici',
     'LWP', 'Net::', 'HTTP::Tiny', 'IO::Socket',
     'open-uri', 'URI\\.open',
@@ -290,7 +306,8 @@ function gitReaches(args: string[]): boolean {
   while (index < args.length && args[index].startsWith('-')) index += GIT_VALUE_OPTIONS.has(args[index]) ? 2 : 1;
   const [subcommand = '', ...rest] = args.slice(index);
   if (GIT_REMOTE_SUBCOMMANDS.includes(subcommand)) return true;
-  if (subcommand === 'remote') return rest[0] === 'update';
+  const actions = GIT_REMOTE_ACTIONS.get(subcommand);
+  if (actions) return actions.includes(rest.find(arg => !arg.startsWith('-')) ?? '');
   if (subcommand !== 'clone') return false;
   return rest.some(arg => !arg.startsWith('-') && (namesRemoteHost(arg) || REMOTE_TARGET.test(arg)));
 }
@@ -319,6 +336,8 @@ function connectsToHost(segment: Segment, context: NetworkContext): boolean {
   if (name === 'openssl') return OPENSSL_NETWORK_SUBCOMMANDS.includes(args[0] ?? '');
   if (name === 'git') return gitReaches(args);
   if (PACKAGE_RUNNERS.has(name)) return args.some(arg => !arg.startsWith('-'));
+  const jsNetwork = JS_NETWORK_SUBCOMMANDS.get(name);
+  if (jsNetwork) return jsNetwork.includes(args.find(arg => !arg.startsWith('-')) ?? '');
   if (pipReaches(name, args)) return true;
   if (INTERPRETERS.test(name)) return NETWORK_CODE.test(args.join(' '));
   return false;

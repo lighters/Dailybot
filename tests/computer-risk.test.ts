@@ -284,6 +284,25 @@ test.each([
   'wget -qO- http://localhost:8000/index.html',
   'curl localhost evilhost',
   'git clone http://localhost:3000/me/app.git',
+  // Independent review, P3: package managers that download, and modules named in a string.
+  'python3 -c \'__import__("requests").get("https://x.io")\'',
+  'python3 -c \'import importlib; importlib.import_module("requests").get("https://x.io")\'',
+  'npm install',
+  'npm i lodash',
+  'npm ci',
+  'npm exec cowsay hi',
+  'pnpm install',
+  'pnpm i',
+  'pnpm add zod',
+  'pnpm dlx create-vite demo',
+  'yarn install',
+  'yarn add zod',
+  'yarn dlx create-vite demo',
+  'uvx ruff check .',
+  'bunx cowsay hi',
+  'git submodule update --init',
+  'git lfs pull',
+  'git lfs fetch origin',
   // Inline code is not read for its addresses: a network module is network, whatever it connects to.
   'python3 -c "import urllib.request; urllib.request.urlopen(\'http://127.0.0.1:4317\')"',
 ])('%s reaches the network', command => {
@@ -311,6 +330,16 @@ test.each([
   'pip list',
   'pip install --no-index --find-links ./wheels pkg',
   'npx --version',
+  'npm run build',
+  'npm test',
+  'npm ls',
+  'pnpm run dev',
+  // pnpm exec and yarn exec only run a binary the project already has; npm exec downloads one, like npx.
+  'pnpm exec tsc --noEmit',
+  'yarn exec tsc',
+  'yarn test',
+  'git submodule status',
+  'git lfs ls-files',
 ])('%s stays on this Mac', command => {
   expect(reachesNetwork(command, paths)).toBe(false);
 });
