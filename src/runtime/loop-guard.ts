@@ -65,7 +65,8 @@ function firstJson(content: unknown): Record<string, unknown> | undefined {
 }
 
 /**
- * Product tools refuse in three shapes: `{ rejected: true }` (guards, waiting for an answer), a command the product
+ * Product tools refuse in three shapes: `{ rejected: true }` (guards, waiting for an answer, an AppError or
+ * ConnectorRefusal of the product's own; with or without an error result), a command the product
  * or the user denied (`status: 'denied'`) and a hand-off whose every member was refused (`results[].status ===
  * 'rejected'`). An error result alone is not a refusal (review #79): a page that timed out or a command that failed
  * may succeed when tried again, and the request budget already bounds how often.

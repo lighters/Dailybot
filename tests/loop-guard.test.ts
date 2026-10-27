@@ -193,6 +193,34 @@ test('a command the product refuses twice (web off) is not run a third time', as
   expect(app.computer.commands.listForTask(task.taskId)).toHaveLength(2);
 });
 
+// Independent review of #79: a tool's own guard is a product refusal, even when it answers as an error result.
+test('a command refused twice while the user is asked a question is not tried a third time', async () => {
+  const handle = fake();
+  app = await openApplication({
+    dataDir: join(dir, 'app'), delayMs: 1, testProviders: [handle.provider], computerShell: '/bin/sh', computerHome: dir,
+  });
+  updateComputerSettings(app.store, { execution: 'always' });
+  const main = app.bots.list().find(bot => bot.isMain) as BotDefinition;
+  const ask = { title: '需要确认', questions: [{ id: 'week', prompt: '整理哪一周？', kind: 'choice', options: ['本周', '上周'] }] };
+  const run = (id: string) => fauxAssistantMessage(
+    fauxToolCall('run_command', { command: 'ls', reason: '查看文件' }, { id }), { stopReason: 'toolUse' }
+  );
+  const seen: { text: string; isError: boolean }[] = [];
+  handle.appendResponses([
+    fauxAssistantMessage(fauxToolCall('ask_user', ask, { id: 'q1' }), { stopReason: 'toolUse' }),
+    run('q2'),
+    async (context: Context) => { seen.push(lastToolResult(context)); return run('q3'); },
+    async (context: Context) => { seen.push(lastToolResult(context)); return run('q4'); },
+    async (context: Context) => { seen.push(lastToolResult(context)); return fauxAssistantMessage(fauxText('等你回答。')); },
+  ]);
+  const task = app.tasks.send(main.botId, '整理周报', 'asked-then-run');
+  await app.waitForTask(task.taskId, WAIT_MS);
+  expect(seen).toHaveLength(3);
+  expect(JSON.parse(seen[0].text)).toMatchObject({ rejected: true });
+  expect(seen[2].text).toContain(REPEATED_REJECTION);
+  expect(app.computer.commands.listForTask(task.taskId)).toEqual([]);
+});
+
 test('a command that fails twice the same way is run a third time', async () => {
   const handle = fake();
   app = await openApplication({

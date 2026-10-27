@@ -43,8 +43,9 @@ export function createQuestionTool(options: { questions: QuestionService }): Too
         const result = questions.ask(runId, args);
         return { content: [{ type: 'text' as const, text: JSON.stringify(result) }] };
       } catch (err) {
-        const error = err instanceof AppError ? err.message : '提问卡暂时不可用';
-        return { content: [{ type: 'text' as const, text: JSON.stringify({ error }) }], isError: true };
+        // A refusal of the product's own (a guard, a stopped task) is marked so the loop guard counts it.
+        const body = err instanceof AppError ? { rejected: true, reason: err.message } : { error: '提问卡暂时不可用' };
+        return { content: [{ type: 'text' as const, text: JSON.stringify(body) }], isError: true };
       }
     },
   });

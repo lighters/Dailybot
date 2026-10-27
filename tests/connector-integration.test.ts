@@ -13,7 +13,8 @@ import {
 } from '@earendil-works/pi-ai/providers/faux';
 import { openApplication, type Application } from '../src/app/bootstrap.js';
 import { createHttpServer } from '../src/api/routes.js';
-import type { BotDefinition, TaskRecord } from '../src/contracts/domain.js';
+import { DISCONNECT_PENDING, type BotDefinition, type TaskRecord } from '../src/contracts/domain.js';
+import { REPEATED_REJECTION } from '../src/runtime/loop-guard.js';
 import { EXTERNAL_ACTION, RECONCILE_SETTLE_MS, type ExternalAction } from '../src/connectors/framework/actions.js';
 import { RESOURCE_INPUT_CHARACTERS } from '../src/connectors/framework/contract.js';
 import { DEMO_TOKEN, demoPlugin, DemoService } from './fixtures/demo-connector.js';
@@ -127,6 +128,24 @@ describe('connectors end to end', () => {
     const before = service.requests.length;
     await send(application, main.botId, '看看 acme/gears 有哪些 issue');
     expect(results[0]).toContain('没有授权给当前助手');
+    expect(service.requests.length).toBe(before);
+    await server.close();
+  });
+
+  // Independent review of #79: Dailybot's own refusals count for the loop guard; the service's failures do not.
+  it('a read refused twice by Dailybot (an unfinished disconnect) is not tried a third time', async () => {
+    const handle = fake();
+    const read = () => call('demo_list_issues', { repo: 'acme/widgets' });
+    handle.appendResponses([read(), read(), read(), say('连接断开未完成')]);
+    const application = await open(handle);
+    const { server, main } = await installAndGrant(application);
+    const revision = application.connectors.installed('demo')?.connectionRevision;
+    application.store.put('connector-change', 'demo', { kind: 'uninstall', connectionRevision: revision });
+    const before = service.requests.length;
+    await send(application, main.botId, '看看 acme/widgets 有哪些 issue');
+    expect(results).toHaveLength(3);
+    expect(JSON.parse(results[0])).toEqual({ rejected: true, reason: DISCONNECT_PENDING });
+    expect(results[2]).toContain(REPEATED_REJECTION);
     expect(service.requests.length).toBe(before);
     await server.close();
   });

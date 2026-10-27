@@ -10,6 +10,7 @@ import type { ProductStore } from '../../storage/product-store.js';
 import {
   clip,
   ConnectorError,
+  ConnectorRefusal,
   RESOURCE_INPUT_CHARACTERS,
   resourceKinds,
   resourceWritable,
@@ -771,7 +772,7 @@ export class ConnectorService {
 
   binding(id: string): ConnectionBinding {
     const install = this.installed(id);
-    if (!install || install.status !== 'connected') throw new ConnectorError('needs_reauth', '请重新连接账号');
+    if (!install || install.status !== 'connected') throw new ConnectorRefusal('needs_reauth', '请重新连接账号');
     return bindingOf(install);
   }
 
@@ -800,15 +801,15 @@ export class ConnectorService {
 
   private async saved(plugin: AnyConnectorPlugin): Promise<Credentials> {
     const id = plugin.manifest.id;
-    if (this.changing.has(id)) throw new ConnectorError('unavailable', CONNECTION_CHANGING);
+    if (this.changing.has(id)) throw new ConnectorRefusal('unavailable', CONNECTION_CHANGING);
     // A disconnect the last start could not finish: the user asked for it, so the connection is not used meanwhile.
-    if (this.disconnectPending(id)) throw new ConnectorError('unavailable', DISCONNECT_PENDING);
+    if (this.disconnectPending(id)) throw new ConnectorRefusal('unavailable', DISCONNECT_PENDING);
     const generation = this.generation(id);
     const install = this.installed(id);
     const credential = await this.secrets.read(id);
     const secret = credential?.type === 'api_key' ? credential.key : undefined;
     const credentials = { secret, settings: install?.settings ?? {}, generation };
-    if (this.changing.has(id)) throw new ConnectorError('unavailable', CONNECTION_CHANGING);
+    if (this.changing.has(id)) throw new ConnectorRefusal('unavailable', CONNECTION_CHANGING);
     this.assertCurrentCredentials(id, credentials);
     const needsSecret = plugin.manifest.auth.kind !== 'local_process';
     if (!install || install.status !== 'connected' || (needsSecret && !secret)) {
