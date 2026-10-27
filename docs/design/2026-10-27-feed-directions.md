@@ -50,4 +50,4 @@ Muse 的 Feed 把这些做成一个阅读页（2026-10-26 实看，见[同日 Mu
 
 在 `feat/feed-r7-02-c` 上补第 3 项后合入 main；升级到 B 要等真实用上几周再议。
 
-**C 的原型已在分支上（2026-10-27 凌晨）**：[`feat/feed-r7-02-c`](https://github.com/lighters/Dailybot/tree/feat/feed-r7-02-c) 做了上面的 1、2（工具 `publish_digest`、动态卡、两个按钮），运行时与界面各审阅两轮，复审均为“可合”。来源标签按审阅改成“原始来源 / 转述”“助手已对照原文 / 未核实”“发布于 日期”；“少一点这类”只在计划运行的卡上。第 3 项（写明按哪一版偏好生成）和真实模型验收没做。见[分支验收](https://github.com/lighters/Dailybot/blob/feat/feed-r7-02-c/docs/operations/2026-10-27-feed-c-branch-acceptance.md)。
+**C 的原型已在分支上（2026-10-27 凌晨）**：[`feat/feed-r7-02-c`](https://github.com/lighters/Dailybot/tree/feat/feed-r7-02-c) 做了上面的 1、2（工具 `publish_digest`、动态卡、两个按钮），运行时与界面各审阅两轮，复审均为“可合”。来源标签按审阅改成“原始来源 / 转述”“助手已对照原文 / 未核实”“发布于 日期”；“少一点这类”只在计划运行的卡上。第 3 项（写明按哪一版偏好生成）已在分支上补上（2026-10-27 夜：计划运行准入时冻结说明的修改时间，卡片写“按 10/24 的偏好生成”），等审阅后合入；真实模型验收没做。见[分支验收](https://github.com/lighters/Dailybot/blob/feat/feed-r7-02-c/docs/operations/2026-10-27-feed-c-branch-acceptance.md)。
