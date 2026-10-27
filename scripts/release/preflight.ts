@@ -12,6 +12,8 @@ export interface ReleaseEnv {
   signingKeyPresent: boolean;
   /** `--bridge` was given: this release also carries the Tauri updater assets. */
   bridge: boolean;
+  /** `--local` was given: nothing goes to GitHub, so gh is not needed. */
+  local: boolean;
   signingIdentity: string | null;
   certificateExpiry: Date | null;
   now: Date;
@@ -31,7 +33,7 @@ export function preflightProblems(env: ReleaseEnv): string[] {
   if (env.branch !== RELEASE_BRANCH) problems.push(`当前分支不是 ${RELEASE_BRANCH}（是 ${env.branch}）`);
   if (env.dirty) problems.push(PROBLEM_DIRTY);
   if (env.headSha !== env.remoteSha) problems.push(PROBLEM_UNPUSHED);
-  if (!env.ghReady) problems.push(PROBLEM_GH);
+  if (!env.local && !env.ghReady) problems.push(PROBLEM_GH);
   // The minisign key signs only the Tauri bridge archive, so it is needed only when the bridge is requested.
   if (env.bridge && !bridgeActive(env.now)) problems.push(PROBLEM_BRIDGE_ENDED);
   else if (env.bridge && !env.signingKeyPresent) problems.push(PROBLEM_SIGNING_KEY);

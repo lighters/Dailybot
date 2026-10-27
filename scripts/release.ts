@@ -1,8 +1,9 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { basename, join } from 'node:path';
+import { existsSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
+import { basename, dirname, join } from 'node:path';
+import { savePreviousApp, timestamp } from '../desktop/electron/src/updates/state.js';
 import {
   BRIDGE_ARCHIVE,
   BRIDGE_MANIFEST,
@@ -17,6 +18,18 @@ import {
   withoutUnpublishedFiles,
 } from './release/bridge.js';
 import { type CleanupAction, type PublishProgress, type ReleaseState, cleanupActions } from './release/cleanup.js';
+import {
+  APP_ID,
+  INSTALLED_APP,
+  INSTALL_HEALTH_TIMEOUT_MS,
+  INSTALL_POLL_MS,
+  QUIT_TIMEOUT_MS,
+  installedBuildMatches,
+  localInstallProblems,
+  parseServiceStatus,
+  updatesRoot,
+  type InstallTarget,
+} from './release/install.js';
 import { buildManifest } from './release/manifest.js';
 import { changeEntries, releaseHighlights, releaseNotes } from './release/notes.js';
 import { type ReleaseEnv, preflightProblems } from './release/preflight.js';
@@ -84,6 +97,7 @@ function collectEnv(now: Date, options: ReleaseOptions): ReleaseEnv {
     ghReady: succeeds('gh', ['auth', 'status']) && succeeds('gh', ['repo', 'view', REPO]),
     signingKeyPresent: succeeds('security', ['find-generic-password', '-s', KEYCHAIN_SERVICE, '-a', KEYCHAIN_ACCOUNT]),
     bridge: options.bridge,
+    local: options.local,
     signingIdentity: identity,
     certificateExpiry: signingCertificateExpiry(identity),
     now,
@@ -106,11 +120,13 @@ function buildHost(version: string): void {
 
 // Squirrel.Mac accepts an update only when it carries the installed app's designated requirement, so every
 // release is signed with the same certificate; preflight already stopped the release if it is missing.
-function packageApp(version: string, identity: string, notesFile: string): void {
+function packageApp(version: string, identity: string, notesFile: string, options: ReleaseOptions): void {
   // A stale artifact from an earlier build would otherwise pass the artifact check.
   rmSync(DIST_DIR, { recursive: true, force: true });
   console.log(`使用代码签名证书“${SIGNING_IDENTITY_NAME}”（${identity}）`);
   runVisible('pnpm', ['desktop:build']);
+  // A local install only needs the signed bundle; --dir skips the zip, DMG and block maps.
+  const unpackedOnly = options.local ? ['--dir'] : [];
   runVisible('pnpm', [
     'exec',
     'electron-builder',
@@ -118,6 +134,7 @@ function packageApp(version: string, identity: string, notesFile: string): void 
     BUILDER_PROJECT_DIR,
     '--mac',
     '--arm64',
+    ...unpackedOnly,
     '--publish',
     'never',
     `-c.extraMetadata.version=${version}`,
@@ -279,19 +296,84 @@ function verify(input: PublishInput): string[] {
   return differences;
 }
 
+function serviceCli(...args: string[]): string {
+  return capture(process.execPath, ['--import', 'tsx', 'scripts/service.ts', ...args]);
+}
+
+function serviceStatus(): InstallTarget {
+  return parseServiceStatus(serviceCli('status', '--json'));
+}
+
+function clientRunning(): boolean {
+  return capture('osascript', ['-e', `application id "${APP_ID}" is running`]) === 'true';
+}
+
+async function waitUntil(condition: () => boolean, timeoutMs: number): Promise<boolean> {
+  const deadline = Date.now() + timeoutMs;
+  while (!condition()) {
+    if (Date.now() >= deadline) return false;
+    await new Promise(resolve => setTimeout(resolve, INSTALL_POLL_MS));
+  }
+  return true;
+}
+
+/**
+ * Replaces the installed client with the bundle just built, the way the desktop updater would: host idle, client
+ * quit, service stopped, the old bundle saved where the updater keeps its rollback copy, then a staged copy swapped
+ * in. The client starts its own host on launch; the install counts only once that host answers with this build.
+ */
+async function installLocally(input: PublishInput): Promise<boolean> {
+  const problems = localInstallProblems(serviceStatus());
+  if (problems.length > 0) {
+    for (const problem of problems) console.error(problem);
+    return false;
+  }
+  if (clientRunning()) {
+    runVisible('osascript', ['-e', `tell application id "${APP_ID}" to quit`]);
+    if (!(await waitUntil(() => !clientRunning(), QUIT_TIMEOUT_MS))) {
+      console.error('Dailybot 客户端没有退出，未改动已安装的应用');
+      return false;
+    }
+  }
+  serviceCli('stop');
+  const saved = join(updatesRoot(homedir()), 'previous-app', APP_BUNDLE);
+  savePreviousApp(INSTALLED_APP, updatesRoot(homedir()));
+  console.log(`已备份当前应用到 ${saved}`);
+  // ditto keeps the signature, extended attributes and symlinks the way Finder would; the swap is a rename.
+  const staging = join(dirname(INSTALLED_APP), `.${APP_BUNDLE}.local-${timestamp(input.now)}`);
+  rmSync(staging, { recursive: true, force: true });
+  runVisible('ditto', [join(APP_PARENT_DIR, APP_BUNDLE), staging]);
+  rmSync(INSTALLED_APP, { recursive: true, force: true });
+  renameSync(staging, INSTALLED_APP);
+  serviceCli('start');
+  runVisible('open', ['-a', INSTALLED_APP]);
+  const healthy = await waitUntil(() => {
+    const status = serviceStatus();
+    return status.healthy && installedBuildMatches(status.version, input.version, input.headSha);
+  }, INSTALL_HEALTH_TIMEOUT_MS);
+  if (!healthy) {
+    console.error(`宿主没有在 ${INSTALL_HEALTH_TIMEOUT_MS / 1000} 秒内以 ${input.version} 报告健康。`);
+    console.error(`回退：退出 Dailybot，用 ${saved} 替换 ${INSTALLED_APP}，再打开 Dailybot`);
+    return false;
+  }
+  console.log(`已安装 ${input.version}（${input.headSha.slice(0, 7)}）到 ${INSTALLED_APP}，宿主健康；未打 tag、未上传`);
+  return true;
+}
+
 /** Builds, publishes and verifies the release; returns false when it failed and the caller should exit non-zero. */
-function release(input: PublishInput, identity: string): boolean {
+async function release(input: PublishInput, identity: string): Promise<boolean> {
   writeFileSync(input.notesFile, input.notes);
   buildHost(input.version);
-  packageApp(input.version, identity, input.notesFile);
+  packageApp(input.version, identity, input.notesFile, input.options);
   if (input.options.bridge) packageBridge();
-  const missing = builtAssets(input.version, input.options).filter((path) => !existsSync(path));
+  const missing = input.options.local ? [] : builtAssets(input.version, input.options).filter((path) => !existsSync(path));
   // electron-builder can drop files from extraResources without an error; an app whose host cannot start must not ship.
   missing.push(...missingPayloadParts(PACKAGED_HOST, existsSync).map((part) => join(PACKAGED_HOST, part)));
   if (missing.length > 0) {
     console.error(`构建产物缺失，未做任何远端操作：\n${missing.join('\n')}`);
     return false;
   }
+  if (input.options.local) return installLocally(input);
   // latest-mac.yml must name only what this release uploads; see withoutUnpublishedFiles.
   const latestMacPath = join(DIST_DIR, LATEST_MAC);
   const uploaded = builtAssets(input.version, input.options).map(path => basename(path));
@@ -310,7 +392,7 @@ function release(input: PublishInput, identity: string): boolean {
   return differences.length === 0;
 }
 
-function main(): void {
+async function main(): Promise<void> {
   const now = new Date();
   let options: ReleaseOptions;
   try {
@@ -330,7 +412,7 @@ function main(): void {
 
   const version = nextVersion(now, capture('git', ['ls-remote', '--tags', '--refs', 'origin', 'v0.*']).split('\n').map(tagName));
   const tag = `v${version}`;
-  console.log(`发布 ${tag}`);
+  console.log(options.local ? `本地安装 ${version}（不打 tag、不上传）` : `发布 ${tag}`);
   // Notes are needed before packaging, because electron-builder writes them into latest-mac.yml.
   const notes = composeNotes(tag);
   const scratch = mkdtempSync(join(tmpdir(), 'dailybot-release-'));
@@ -346,17 +428,17 @@ function main(): void {
   };
   let succeeded = false;
   try {
-    succeeded = release(input, env.signingIdentity);
+    succeeded = await release(input, env.signingIdentity);
   } finally {
     rmSync(scratch, { recursive: true, force: true });
   }
   // Exiting inside try would skip finally and leave the scratch notes, manifest and latest-mac.yml behind.
   if (!succeeded) process.exit(1);
-  console.log(`已发布 ${REPO_URL}/releases/tag/${tag}`);
+  if (!options.local) console.log(`已发布 ${REPO_URL}/releases/tag/${tag}`);
 }
 
 function tagName(line: string): string {
   return line.split('refs/tags/')[1] ?? '';
 }
 
-main();
+await main();
