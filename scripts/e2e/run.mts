@@ -51,7 +51,8 @@ const RECIPES: Record<string, Recipe> = {
   'e2e-group-question.mjs': { seeds: ['seed-group-question.mts'], afterIa: true },
   'e2e-handoff-card.mjs': { seeds: ['seed-handoff-card.mts'] },
 };
-const PORT = '4391';
+// Parallel worktrees each need their own host port.
+const PORT = process.env.DAILYBOT_E2E_PORT ?? '4391';
 const BASE = `http://127.0.0.1:${PORT}`;
 const HOST_READY_TRIES = 40;
 const HOST_READY_WAIT_MS = 250;
