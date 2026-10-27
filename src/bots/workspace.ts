@@ -9,7 +9,9 @@ import { PLAN_SKILL_GONE as SKILL_GONE, skillActive } from '../skills/service.js
 import { UPCOMING_PLANS, type UpcomingPlan } from '../contracts/inbox.js';
 import { ProductStore } from '../storage/product-store.js';
 import type { TaskService } from '../tasks/service.js';
-import { describeSchedule, nextOccurrence, untilEnds, validateSchedule, type RoutineSchedule } from '../routines/schedule.js';
+import {
+  describeSchedule, nextOccurrence, PREVIOUS_STILL_RUNNING, untilEnds, validateSchedule, type RoutineSchedule,
+} from '../routines/schedule.js';
 import { routineIntent, singleRoutineReference } from '../routines/intent.js';
 import { MailTriggerService, validateMailTrigger } from '../routines/triggers.js';
 import { describeMailTrigger, mailFolderName, MAIL_TRIGGER_SOURCE, type MailTrigger } from '../routines/mail-trigger.js';
@@ -373,6 +375,25 @@ export class WorkspaceService {
     return true;
   }
 
+  /** The plan's latest run has not ended; a command card it waits on can keep it going for days. */
+  private lastRunBusy(routine: BotRoutine): boolean {
+    const last = routine.lastTaskId ? this.store.get<TaskRecord>('task', routine.lastTaskId) : undefined;
+    return Boolean(last && ['queued', 'running'].includes(last.status));
+  }
+
+  /**
+   * A due time that came while the last run was still going is skipped, not queued beside it: the schedule moves on
+   * and the plan says so. A one-time plan has no next time, so it pauses, as after its run.
+   */
+  private skipOccurrence(routine: BotRoutine, now: number) {
+    const nextRunAt = nextOccurrence(routine.schedule!, now);
+    const ended = routine.until !== undefined && nextRunAt !== undefined && Date.parse(nextRunAt) >= untilEnds(routine.until);
+    this.store.put('bot-routine', routine.id, {
+      ...routine, nextRunAt, paused: nextRunAt === undefined || ended,
+      lastError: ended ? routineEnded(routine.until!) : PREVIOUS_STILL_RUNNING, updatedAt: new Date().toISOString(),
+    });
+  }
+
   private lastRunFailed(routine: BotRoutine): boolean {
     const last = routine.lastTaskId ? this.store.get<TaskRecord>('task', routine.lastTaskId) : undefined;
     return last?.status === 'failed' || (last?.status === 'succeeded' && !last.response?.trim());
@@ -414,8 +435,7 @@ export class WorkspaceService {
         if (routine.trigger) throw new AppError(RUN_NOW_MAIL, 409);
         if (routine.schedule?.kind === 'once') throw new AppError(RUN_NOW_ONCE, 409);
         if (routine.skillId && !skillActive(this.store, routine.skillId)) throw new AppError(RUN_NOW_SKILL_GONE, 409);
-        const last = routine.lastTaskId ? this.store.get<TaskRecord>('task', routine.lastTaskId) : undefined;
-        if (last && ['queued', 'running'].includes(last.status)) throw new AppError(RUN_NOW_BUSY, 409);
+        if (this.lastRunBusy(routine)) throw new AppError(RUN_NOW_BUSY, 409);
         if (this.liveBudgetSpent(Date.now())) throw new AppError(RUN_NOW_BUDGET, 429);
       },
       origin: 'routine',
@@ -611,6 +631,10 @@ export class WorkspaceService {
         continue;
       }
       const routine = this.normalized(stored);
+      if (this.lastRunBusy(stored)) {
+        this.skipOccurrence(routine, now);
+        continue;
+      }
       if (this.liveBudgetSpent(now)) {
         // Keep the original occurrence due: restored budget admits one coalesced run.
         if (stored.lastError !== BUDGET_WAIT) this.store.put('bot-routine', stored.id, { ...stored, lastError: BUDGET_WAIT });

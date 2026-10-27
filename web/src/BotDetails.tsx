@@ -6,7 +6,7 @@ import {
   type BotCapabilities, type BotDefinition, type BotMemory, type RoutineMaterials, type RoutineSource, type TaskRecord,
 } from '../../src/contracts/domain';
 import { api } from './api';
-import { upcomingRuns } from '../../src/routines/schedule';
+import { PREVIOUS_STILL_RUNNING, upcomingRuns } from '../../src/routines/schedule';
 import {
   describeMailTrigger, MAIL_POLL_INTERVAL_MS, MAIL_TRIGGER_FILTER_CHARACTERS, mailFolderName, type MailTrigger,
 } from '../../src/routines/mail-trigger';
@@ -183,6 +183,7 @@ function routineNote(r: Routine, lastError: string, runLabel: string): string {
   if (runLabel === '等待可用预算' && r.trigger && !r.paused) return lastError;
   if (runLabel === '等待可用预算') return r.paused ? '预算暂不可用，调整预算后恢复此计划' : '今天的模型预算已用完，预算恢复后会补跑一次';
   if (lastError.startsWith(ROUTINE_ENDED_PREFIX)) return `${lastError}；修改截止日期后可以恢复`;
+  if (lastError === PREVIOUS_STILL_RUNNING) return lastError;
   // A plan that paused itself says why and what to do; a running plan's failed run is in its chat.
   return r.paused ? lastError : '上次运行未完成，可在工作记录中查看';
 }
