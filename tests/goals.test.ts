@@ -219,7 +219,7 @@ test('the goal card shows what the goal is, when it is done, each delivery and t
   expect(html).toContain(`新目标：${GOAL.title}`);
   expect(html).toContain(`完成条件：${GOAL.doneWhen}`);
   expect(html).toContain(`每次交付：${GOAL.deliverable}`);
-  expect(html).toContain(`下一步：${GOAL.nextStep}`);
+  expect(html).toContain(`第一步：${GOAL.nextStep}`);
   expect(html).toContain('>创建目标<');
 });
 

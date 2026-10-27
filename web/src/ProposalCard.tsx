@@ -94,7 +94,7 @@ function draftText(proposal: ActionProposal): string | undefined {
   if (proposal.tool === 'library_write' && typeof content === 'string') return content;
   const { doneWhen, deliverable, nextStep } = proposal.args;
   if (proposal.tool === 'create_goal' && typeof doneWhen === 'string' && typeof deliverable === 'string' && typeof nextStep === 'string') {
-    return `完成条件：${doneWhen}\n每次交付：${deliverable}\n下一步：${nextStep}`;
+    return `完成条件：${doneWhen}\n每次交付：${deliverable}\n第一步：${nextStep}`;
   }
   if (proposal.tool === 'create_skill' && typeof whenToUse === 'string' && typeof body === 'string') {
     return `适用场景：${whenToUse}\n\n${body}`;

@@ -30,8 +30,11 @@ for (const [name, width, height] of [['1280', 1280, 720], ['1920', 1920, 1080], 
   await page.locator('.side-panel .goal-actions').waitFor();
   await page.locator('.side-panel .goal-plan').first().waitFor();
   const actions = await page.locator('.side-panel .goal-actions button').allInnerTexts();
+  // The step on the card is the first one; it is never shown as the current 下一步.
+  const labels = await page.locator('.side-panel .goal-page .panel-card:first-child .panel-row small').allInnerTexts();
   await page.screenshot({ path: `${out}/goals-page-${name}.png` });
-  results[name] = { groups, overflow, actions, errors };
+  results[name] = { groups, overflow, actions, labels, errors };
+  if (labels.join('|') !== '状态|完成条件|每次交付|第一步|负责') failures.push(`${name}-labels`);
   // Grouped only by state (Owner 2026-10-27): no 等你决定 group, those cards are in 待处理.
   if (groups.join('|') !== '进行中|已暂停|已完成或结束' || overflow > 0 || actions.join('|') !== '暂停|标为完成|结束目标' || errors.length) {
     failures.push(name);

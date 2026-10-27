@@ -44,6 +44,9 @@ const plansCaption = (goal: Goal, botName: string, plans: GoalPlan[] | undefined
     + '已过截止日期或技能已归档的计划不能恢复。';
 };
 const SETTLED_LABELS = { done: '目标已完成', ended: '目标已结束' } as const;
+// The step on the card is written once, when the goal is made: it is the first step, and a settled goal shows its state.
+const rowState = (goal: Goal) =>
+  goal.status === 'done' || goal.status === 'ended' ? STATUS_LABELS[goal.status] : `第一步：${goal.nextStep}`;
 const ACTIONS_FOR: Record<GoalStatus, GoalAction[]> = {
   active: ['pause', 'complete', 'end'], paused: ['resume', 'complete', 'end'], done: [], ended: [],
 };
@@ -104,7 +107,8 @@ export function GoalsPanel({ goals, bots, busy, onAct, onOpenChat, loadPlans, on
         <section className="panel-group goal-page">
           <div className="panel-card">
             {([
-              ['状态', STATUS_LABELS[open.status]], ['完成条件', open.doneWhen], ['每次交付', open.deliverable], ['下一步', open.nextStep],
+              ['状态', STATUS_LABELS[open.status]], ['完成条件', open.doneWhen], ['每次交付', open.deliverable],
+              ...(settled ? [] : [['第一步', open.nextStep] as const]),
             ] as const).map(([label, value]) => (
               <div className="panel-row" key={label}>
                 <span className="panel-row-main">
@@ -172,7 +176,7 @@ export function GoalsPanel({ goals, bots, busy, onAct, onOpenChat, loadPlans, on
   }
   return (
     <section className="task-panel pending-panel" aria-label="目标列表">
-      <p className="pending-intro">你交代要持续推进的事。点一项看完成条件和下一步；暂停、完成或结束也在那里。</p>
+      <p className="pending-intro">你交代要持续推进的事。点一项看完成条件和每次交付；暂停、完成或结束也在那里。</p>
       {goals.length === 0 && <p className="results-empty">还没有目标。在聊天里说“帮我持续跟进……”，确认目标提议后会出现在这里。</p>}
       {GROUPS.map(group => {
         const rows = goals.filter(goal => group.statuses.includes(goal.status));
@@ -184,7 +188,7 @@ export function GoalsPanel({ goals, bots, busy, onAct, onOpenChat, loadPlans, on
               <article key={goal.goalId} className="result-entry">
                 <button className="result-open" onClick={() => setOpenId(goal.goalId)}>
                   <strong>{goal.title}</strong>
-                  <span>{nameOf(goal.botId)} · 下一步：{goal.nextStep} · {shanghaiTime(goal.updatedAt)}</span>
+                  <span>{nameOf(goal.botId)} · {rowState(goal)} · {shanghaiTime(goal.updatedAt)}</span>
                 </button>
               </article>
             ))}

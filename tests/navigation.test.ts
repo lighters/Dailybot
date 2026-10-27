@@ -301,4 +301,18 @@ describe('目标 (R7-01, direction A)', () => {
     expect(buttons(html).map(text)).toEqual(['a', 'p', 'd', 'e'].map(id => expect.stringContaining(`目标 ${id}`)));
     expect(html).not.toContain('<nav');
   });
+
+  // 下一步 is written once, on the card, and never updated: it is the first step, and says nothing once a goal is over.
+  it('names the step written at creation 第一步, and shows a settled goal\'s state instead', () => {
+    const html = renderToStaticMarkup(createElement(GoalsPanel, {
+      goals: [goal('a', 'active'), goal('d', 'done'), goal('e', 'ended')], bots: [bot], busy: false,
+      onAct: async () => {}, onOpenChat: noop, loadPlans: async () => [], onLink: async () => {},
+    }));
+    const rows = buttons(html).map(text);
+    expect(rows[0]).toContain('第一步：第 1 期');
+    expect(rows[1]).toContain('已完成');
+    expect(rows[2]).toContain('已结束');
+    expect(rows.slice(1).some(row => row.includes('第 1 期'))).toBe(false);
+    expect(html).not.toContain('下一步');
+  });
 });
