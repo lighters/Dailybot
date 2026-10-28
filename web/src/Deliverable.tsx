@@ -14,7 +14,7 @@ function TruncationNotice({ task }: { task: TaskRecord }) {
 }
 
 // Cards whose reply only says "请看卡片": the text to keep is on the card, which saves it itself.
-const DRAFT_CARDS: ReadonlySet<ActionProposal['tool']> = new Set(['create_skill', 'update_profile']);
+const DRAFT_CARDS: ReadonlySet<ActionProposal['tool']> = new Set(['create_skill', 'update_profile', 'create_goal']);
 
 /** Whether a turn made a draft card, so its short reply is not offered as a result. */
 export function pointsAtDraft(proposals: readonly ActionProposal[] | undefined, taskId: string): boolean {

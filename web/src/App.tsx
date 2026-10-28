@@ -59,6 +59,8 @@ import {
   ConnectModelDialog,
   connectToastText,
 } from './ConnectModelDialog';
+import type { Goal } from '../../src/contracts/goals';
+import { GoalsPanel } from './GoalsPanel';
 
 // Opened on demand, so they and the sections and panels they bring are not in the first download.
 const SettingsDialog = lazy(() => import('./SettingsDialog').then(module => ({ default: module.SettingsDialog })));
@@ -100,6 +102,11 @@ export function App() {
   // The side panel beside the chat shows one section at a time; undefined while closed.
   const [panel, setPanel] = useState<PanelSection>();
   const [pending, setPending] = useState<PendingItem[]>([]);
+  const [goals, setGoals] = useState<Goal[]>([]);
+  const [goalBusy, setGoalBusy] = useState(false);
+  const loadGoalPlans = useCallback(async (botId: string) =>
+    (await api<{ routines: { id: string; name: string; paused: boolean }[] }>(`/api/bots/${botId}/details`)).routines
+      .map(({ id, name, paused }) => ({ id, name, paused })), []);
   const [mobileNav, setMobileNav] = useState(false);
   const [delegationOpen, setDelegationOpen] = useState(false);
   const [startersOpen, setStartersOpen] = useState(false);
@@ -234,11 +241,13 @@ export function App() {
   }, []);
   const refreshActivity = useCallback(async () => {
     try {
-      const [next, listed, waiting] = await Promise.all([
+      const [next, listed, waiting, kept] = await Promise.all([
         api<BotList>('/api/bots'), api<{ groups: GroupListing[] }>('/api/groups'), api<{ items: PendingItem[] }>('/api/pending'),
+        api<{ goals: Goal[] }>('/api/goals'),
       ]);
       setBots(next.bots); setActivity(next.activity ?? {}); setUnseen(next.unseen ?? {}); setGroups(listed.groups);
       setPending(waiting.items);
+      setGoals(kept.goals);
     } catch (e) {
       setError((e as Error).message);
     }
@@ -246,14 +255,16 @@ export function App() {
   // withContext: also re-read the assistant's library, results, capabilities and attachments.
   const refresh = useCallback(async (initial = false, withContext = true) => {
     try {
-      const [next, status, listed, waiting] = await Promise.all([
+      const [next, status, listed, waiting, kept] = await Promise.all([
         api<BotList>('/api/bots'),
         api<{ modelRequests: number; mode: string; lastLiveOutcome?: LiveOutcome }>('/api/status'),
         api<{ groups: GroupListing[] }>('/api/groups'),
         api<{ items: PendingItem[] }>('/api/pending'),
+        api<{ goals: Goal[] }>('/api/goals'),
       ]);
       setBots(next.bots); setActivity(next.activity ?? {}); setUnseen(next.unseen ?? {}); setGroups(listed.groups);
       setPending(waiting.items);
+      setGoals(kept.goals);
       setMode(status.mode); setLiveOutcome(status.lastLiveOutcome);
       setError(previous => isConnectionError(previous) ? '' : previous);
       let id = selectedRef.current;
@@ -366,9 +377,9 @@ export function App() {
             shouldRefresh = true;
           } else if (
             e.type === 'task.updated' || e.type === 'notification.updated' || e.type === 'proposal.updated' ||
-            e.type === 'command.updated' || e.type === 'question.updated'
+            e.type === 'command.updated' || e.type === 'question.updated' || e.type === 'goal.updated'
           ) {
-            // Another Bot's task or plan result only changes its sidebar status, so refetch just the Bot list.
+            // Another Bot's update refreshes the sidebar, pending cards and goals without reloading the open chat.
             shouldRefreshActivity = true;
           }
         }
@@ -1142,6 +1153,8 @@ export function App() {
       pendingPanelOpen={panel === 'pending'}
       pendingCount={pending.length}
       onOpenPending={() => { setMobileNav(false); togglePanel('pending'); }}
+      goalsOpen={panel === 'goals'}
+      onOpenGoals={() => { setMobileNav(false); togglePanel('goals'); void refreshActivity(); }}
       onBotAction={botAction}
       expanded={railExpanded}
       onToggleExpanded={() => setRailExpanded(!railExpanded)}
@@ -1416,7 +1429,33 @@ export function App() {
             onArchive={() => void changeGroup(() => api(`/api/groups/${selectedGroup.group.groupId}/archive`, {}))}
             onOpenTask={openGroupTask}
           />
-        ) : null) : panel === 'pending' ? (
+        ) : null) : panel === 'goals' ? (
+          <GoalsPanel
+            goals={goals}
+            bots={bots}
+            busy={goalBusy}
+            onAct={async (goal, action) => {
+              setGoalBusy(true);
+              try {
+                await api(`/api/goals/${goal.goalId}/actions`, { action, expectedRevision: goal.revision });
+              } finally {
+                setGoalBusy(false);
+                await refreshActivity();
+              }
+            }}
+            onOpenChat={botId => { setPanel(undefined); switchBot(botId); }}
+            loadPlans={loadGoalPlans}
+            onLink={async (goal, routineId, linked) => {
+              setGoalBusy(true);
+              try {
+                await api(`/api/goals/${goal.goalId}/routines`, { routineId, linked, expectedRevision: goal.revision });
+              } finally {
+                setGoalBusy(false);
+                await refreshActivity();
+              }
+            }}
+          />
+        ) : panel === 'pending' ? (
           <PendingPanel items={pending} bots={bots} groups={groups} onOpen={openResult} />
         ) : panel === 'results' ? (
           <>

@@ -49,6 +49,8 @@ test('simulation re-answer freezes original material and admits one live read-on
   expect(retry.quote).toEqual(before.quote);
   expect(retry.history).toEqual(before.history);
   expect(retry.prompt).toBe(before.prompt);
+  expect(retry.goalContext).toBeUndefined();
+  expect(retry.goalsOmitted).toBeUndefined();
   expect(f.tasks.get(before.taskId).simulationRetryTaskId).toBe(retry.taskId);
   expect(f.tasks.retrySimulation(before.taskId, 'retry').taskId).toBe(retry.taskId);
   expect(f.tasks.retrySimulation(before.taskId, 'another-click').taskId).toBe(retry.taskId);
@@ -56,10 +58,38 @@ test('simulation re-answer freezes original material and admits one live read-on
   const specs = allToolSpecs();
   const visible = visibleToolNames(retry, { live: true, searchAvailable: true }, specs.map(spec => spec.name));
   expect(visible.has('library_read')).toBe(true);
+  expect(visible.has('propose_goal')).toBe(false);
   expect(specs.filter(spec => visible.has(spec.name)).every(spec => spec.effect === 'read')).toBe(true);
   f.tasks.finish(retry.taskId, 'succeeded', '合成真实结果');
   expect(f.tasks.retrySimulation(before.taskId, 'after-completion').taskId).toBe(retry.taskId);
   expect(f.tasks.get(before.taskId).response).toBe('（模拟回复）尚未连接真实模型');
+});
+
+test('simulation re-answer keeps the original goal snapshot after the live goal changes', async () => {
+  const f = await setup();
+  const frozen = {
+    goalId: 'goal', revision: 1, title: '原目标', doneWhen: '用户说停', deliverable: '一页纸', nextStep: '原下一步',
+  };
+  f.tasks.patch(f.source.taskId, { goalContext: [frozen], goalsOmitted: 2 });
+  f.store.put('goal', frozen.goalId, {
+    ...frozen, botId: f.bot.botId, revision: 2, title: '连接后已修改的目标', nextStep: '新的下一步', status: 'active',
+    sourceTaskId: f.source.taskId, createdAt: f.source.createdAt, updatedAt: f.source.updatedAt,
+  });
+  f.connect();
+
+  const retry = f.tasks.retrySimulation(f.source.taskId, 'with-goal');
+  expect(retry.goalContext).toEqual([frozen]);
+  expect(retry.goalsOmitted).toBe(2);
+});
+
+test('a failed read-only simulation re-answer cannot regain write tools through resend', async () => {
+  const f = await setup();
+  f.connect();
+  const retry = f.tasks.retrySimulation(f.source.taskId, 'retry');
+  f.tasks.finish(retry.taskId, 'failed', undefined, '合成连接失败');
+
+  expect(() => f.tasks.send(f.bot.botId, retry.prompt, 'resend-reanswer', { resendOf: retry.taskId })).toThrow('只读重答');
+  expect(f.tasks.list(f.bot.botId)).toHaveLength(2);
 });
 
 test('simulation re-answer requires a completed own simulated chat and a live connection', async () => {

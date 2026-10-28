@@ -5,6 +5,7 @@ export type ProductEventType =
   | 'message.reacted'
   | 'bot.updated'
   | 'routine.updated'
+  | 'goal.updated'
   | 'library.updated'
   | 'proposal.updated'
   | 'question.updated'

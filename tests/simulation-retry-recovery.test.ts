@@ -62,8 +62,12 @@ for (const boundary of ['admit', 'recall']) {
       expect(result.task.status).toBe(boundary === 'admit' ? 'succeeded' : 'cancelled');
       expect(result.replies).toBe(boundary === 'admit' ? 1 : 0);
       expect(result.liveCalls).toBe(boundary === 'admit' ? 1 : 0);
-      if (boundary === 'admit') expect(result.same).toBe(reached.retryId);
-      else expect(result.task.messageRecalledAt).toBeTruthy();
+      if (boundary === 'admit') {
+        expect(result.same).toBe(reached.retryId);
+        expect(result.task.goalContext).toEqual(result.source.goalContext);
+        expect(result.task.goalContext?.[0]).toMatchObject({ goalId: 'synthetic-goal', revision: 1, title: '原目标' });
+        expect(result.task.goalsOmitted).toBe(2);
+      } else expect(result.task.messageRecalledAt).toBeTruthy();
     } finally {
       for (const child of children) {
         if (child.exitCode === null && child.signalCode === null) {

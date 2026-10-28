@@ -6,6 +6,7 @@ import { ZH_NEGATION_WORDS } from './negation.js';
 
 export type GuardedAction =
   | 'create_bot'
+  | 'create_goal'
   | 'routine.create'
   | 'routine.update'
   | 'routine.pause'
@@ -23,9 +24,15 @@ export type GuardDecision =
 const EN_NEGATION_PREFIX = String.raw`\b(?:don'?t|do not|never|no need to|without)\b.{0,20}\b`;
 // 别 inside 分别/特别/区别 is not a negation, and a negation never reaches past its own clause.
 const ZH_NEGATION_PREFIX = `${ZH_NEGATION_WORDS}[^。，,；;！!？?\\n]{0,8}`;
+export const ONGOING_GOAL_WORDS = /持续|跟进|跟踪|直到|一直|长期|定期|每天|每周|每月|推进/u;
+
 // A negation only stops the action it names: "创建这个，不要修改其他计划" must still create.
 const ACTION_VERBS: Record<Exclude<GuardedAction, 'routine.list'>, { zh: string; en: string }> = {
   create_bot: { zh: '创建|新建|建立|添加|设置', en: 'create|make|set up' },
+  create_goal: {
+    zh: `(?:创建|新建|建立)\\s*(?:一个|任何|新的|这个)?\\s*目标|${ONGOING_GOAL_WORDS.source}`,
+    en: 'create|track|follow|monitor|continue',
+  },
   'routine.create': { zh: '创建|新建|建立|设置|设定|安排|添加', en: 'create|schedule|set up|remind|make' },
   'routine.update': { zh: '修改|更改|改动|调整|改成|改为|编辑', en: 'change|edit|update|modify' },
   'routine.pause': { zh: '暂停|停止|停用', en: 'pause|stop' },
