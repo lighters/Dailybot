@@ -24,6 +24,9 @@ const GROUPS: { title: string; statuses: GoalStatus[] }[] = [
   { title: '已完成或结束', statuses: ['done', 'ended'] },
 ];
 const STATUS_LABELS: Record<GoalStatus, string> = { active: '进行中', paused: '已暂停', done: '已完成', ended: '已结束' };
+const GOAL_SCOPE_NOTE = '目标记录持续跟进的约定，不会自动创建定时计划。';
+const GOAL_SOURCE_NOTE = '完成条件、每次交付和第一步来自创建时的目标提议；第一步不会随运行更新。';
+const PLAN_SCOPE_NOTE = '这里只关联已保存的计划，不会新建计划或扩大权限；取消关联不会删除计划，也不会恢复已暂停的计划。';
 // Completing or ending cannot be undone, so each takes a second click on the same button.
 // The confirm names the goal: by the actions at the bottom of the page its title may be scrolled out of view. The title
 // is shortened so the button stays on one line, and 不能撤销 is never split.
@@ -130,7 +133,7 @@ export function GoalsPanel({ goals, bots, busy, onAct, onOpenChat, loadPlans, on
               <button className="settings-button" onClick={() => onOpenChat(open.botId)}>到「{nameOf(open.botId)}」的聊天</button>
             </div>
           </div>
-          <p className="details-caption">创建于 {shanghaiTime(open.createdAt)}。</p>
+          <p className="details-caption">创建于 {shanghaiTime(open.createdAt)}。{GOAL_SOURCE_NOTE}</p>
           <h3>「{nameOf(open.botId)}」的计划</h3>
           {plans && plans.length > 0 && (
             <div className="panel-card">
@@ -164,6 +167,7 @@ export function GoalsPanel({ goals, bots, busy, onAct, onOpenChat, loadPlans, on
             </div>
           )}
           <p className="details-caption">{plansCaption(open, nameOf(open.botId), plans)}</p>
+          {!settled && <p className="details-caption">{PLAN_SCOPE_NOTE}</p>}
           <div className="goal-actions">
             {ACTIONS_FOR[open.status].map(action => (
               <button
@@ -185,7 +189,9 @@ export function GoalsPanel({ goals, bots, busy, onAct, onOpenChat, loadPlans, on
   }
   return (
     <section className="task-panel pending-panel" aria-label="目标列表">
-      <p className="pending-intro">你交代要持续推进的事。点一项看完成条件和每次交付；暂停、完成或结束也在那里。</p>
+      <p className="pending-intro">
+        你交代要持续推进的事。点一项看完成条件和每次交付；暂停、完成或结束也在那里。{GOAL_SCOPE_NOTE}
+      </p>
       {goals.length === 0 && <p className="results-empty">还没有目标。在聊天里说“帮我持续跟进……”，确认目标提议后会出现在这里。</p>}
       {GROUPS.map(group => {
         const rows = goals.filter(goal => group.statuses.includes(goal.status));

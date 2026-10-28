@@ -65,6 +65,7 @@ const RECIPES: Record<string, Recipe> = {
   'e2e-digest.mjs': { seeds: ['seed-digest.mts'] },
   'e2e-goals.mjs': { seeds: ['seed-goals.mts'] },
   'e2e-responsibility.mjs': { seeds: ['seed-responsibility.mts'] },
+  'e2e-persistent-chain.mjs': { seeds: ['seed-skill-draft.mts', 'seed-goals.mts'] },
 };
 // Parallel worktrees each need their own host port.
 const PORT = process.env.DAILYBOT_E2E_PORT ?? '4391';

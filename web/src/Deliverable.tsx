@@ -9,6 +9,8 @@ import { CopyResultButton } from './TaskArtifacts';
 const DOWNLOAD_STARTED = (fileName: string) => `下载文件名：「${fileName}」，保存位置以浏览器或系统设置为准`;
 // The model stopped at the request's output cap (#71): the text ends early, and a result made from it is incomplete.
 const TRUNCATED_NOTICE = '回复在输出上限处被截断';
+const ONCE_RESULT_NOTE = '这次做一次的成果；保存成果不会自动创建计划或目标。';
+const SCHEDULE_DRAFT_NOTE = '只打开草稿，保存计划后才会执行；可选择固定资料快照或每次读取最新资料。';
 
 function TruncationNotice({ task }: { task: TaskRecord }) {
   return task.responseTruncated ? <span className="deliverable-truncated">{TRUNCATED_NOTICE}</span> : null;
@@ -160,7 +162,14 @@ export function DeliverableCard(props: DeliverableCardProps) {
                 <button type="button" role="menuitem" onClick={() => choose(() => onSaveToLibrary(task))}>存入资料</button>
               )}
               {onSchedule && (
-                <button type="button" role="menuitem" onClick={() => choose(() => onSchedule(task))}>按此方式定时做</button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  title={SCHEDULE_DRAFT_NOTE}
+                  onClick={() => choose(() => onSchedule(task))}
+                >
+                  按此方式定时做
+                </button>
               )}
               <hr />
               {deliverable && onReview && (
@@ -185,6 +194,9 @@ export function DeliverableCard(props: DeliverableCardProps) {
           </div>
         </div>
       </div>
+      {deliverable?.excluded === false && !task.routineExecution && (
+        <p className="deliverable-download-note">{ONCE_RESULT_NOTE}</p>
+      )}
       {error && <p role="alert">{error}</p>}
       {downloaded && <p className="deliverable-download-note" role="status">{DOWNLOAD_STARTED(downloaded)}</p>}
     </div>

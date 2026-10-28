@@ -42,6 +42,7 @@
 | 10-21 | [result-to-library](result-to-library-acceptance.md) · [library-draft](library-draft-acceptance.md) | 成果存入资料、资料草稿（R2-09） |
 | 10-22 | [result-actions](result-actions-acceptance.md) | 成果卡动作收敛 |
 | 10-23 | [issue7-saved-results](issue7-saved-results-acceptance.md) | 已保存计数与手机首屏 |
+| 10-28 | [persistent-chain](2026-10-28-persistent-chain-acceptance.md) | P1 一次交付、技能、计划、目标的已有路径文案与边界（独立分支） |
 
 ### 计划与通知
 

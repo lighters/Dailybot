@@ -129,6 +129,10 @@ interface ProposalCardProps {
 // A role is how the assistant works; what it may reach is set in its details, so the card says where.
 const PROFILE_NOTE = '更新后，新的请求按这份职责工作；已经开始的不变。联网、连接、技能和本机命令不随职责改变，在助手详情里设置。';
 const IN_GROUP_NOTE = '确认后会在群里 @ 这些助手，按顺序各自回复，后面的能看到前面的回复。';
+const CHAIN_NOTES: Partial<Record<ActionProposal['tool'], string>> = {
+  create_skill: '保存为技能只保存做法，不会自动启用，也不会创建计划。可在助手详情中启用，或在计划中指定技能。',
+  create_goal: '目标记录持续跟进的完成条件和每次交付；定时推进需要另行保存计划并在目标页关联。',
+};
 
 export function ProposalCard({
   onConfirm,
@@ -288,6 +292,9 @@ export function ProposalCard({
         )}
         {inGroup && isPending && <p className="proposal-instruction">{IN_GROUP_NOTE}</p>}
         {!inGroup && sideBySide && proposal.status === 'pending' && <p className="proposal-instruction">{SIDE_BY_SIDE_NOTE}</p>}
+        {(isPending || isConfirmed) && CHAIN_NOTES[proposal.tool] && (
+          <p className="proposal-instruction">{CHAIN_NOTES[proposal.tool]}</p>
+        )}
         {proposal.instruction && (
           <p className="proposal-instruction">
             来自指令：“{proposal.instruction}”
