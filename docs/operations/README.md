@@ -55,6 +55,7 @@
 | 10-27 | [feed-c-branch](2026-10-27-feed-c-branch-acceptance.md) | 动态卡（R7-02 方向 C）：来源标注、两个按钮、按哪一版偏好生成 |
 | 10-28 | [goals-pr-review](2026-10-28-goals-pr-review.md) | PR #84：暂停归属、完整请求守卫、跨客户端刷新、SIGKILL、主干集成及只读重答兼容 |
 | 10-28 | [pr85-digest-integration](2026-10-28-pr85-digest-integration-acceptance.md) | PR85 四项 P2：发布指纹、选中条目引用、成果正文统一、失败卡与 SIGKILL 恢复 |
+| 10-28 | [github-issue-triage](2026-10-28-github-issue-triage.md) | GitHub 开放 issue 分流：已解决项、转入路线图的 feature 与保留验收边界 |
 
 ### 助手协作与群聊
 
