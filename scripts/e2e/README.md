@@ -66,6 +66,7 @@ kill %1
 | `e2e-connect-model.mjs` | 首次连接与重答：空目录启动 `connect-model-host.mts`，合成 Pi provider 经真实 HTTP / Key 验证 / 存储 / 任务运行时；401、402、断网不保存 Key，验证不占任务预算，成功只准入一次重答、刷新保留关联，回复失败不显示完成；1280 / 1920 / 375 截图。没有 page.route 成功兜底 | `connect-{empty,success}-*.png`、`connect-testing-1280.png`、`connect-model-e2e.json` |
 | `e2e-connect-dialog-state.mjs` | 组件交互：Vite 加载真实弹窗，内存 API 覆盖 OAuth 有界轮询、手动回调、取消、超时及迟到结果、Key 切页一致性、方向键和写请求互斥；自建隔离服务，不依赖产品宿主；`DAILYBOT_CONNECT_DIALOG_BASELINE=<ref>` 可证明旧实现失败 | `results.json` 与 1280 / 1920 / 375 截图 |
 | `e2e-handoff-card.mjs` | 交给几个助手的确认卡写明“确认后会同时交给这些助手”（种子：`seed-handoff-card.mts`，写入后再启动宿主） | `handoff-card-*` 截图与 JSON |
+| `e2e-card-expiry-setting.mjs` | 2026-10-27 R4-08：设置 → 电脑 → 无人在场时的确认时限，默认 1 天；改成 2 小时、Tab 到单位时不提交、离开后保存，刷新仍是 2 小时；8 天提示“请填写 10 分钟到 7 天之间的整数时长，未保存”且不提交；1280 / 1920 / 375 无横向滚动、文字不小于 11px，截图遮住主机名（参数只有输出目录；会改数据；失败退出码 1） | `card-expiry-*` 截图与 `card-expiry-setting-e2e.json` |
 | `e2e-dialog-focus.mjs` | 新建助手、设置、编辑助手三个弹窗打开时，Tab 到不了后面的页面，关闭后页面恢复可用、焦点回到打开它的按钮；1280 / 375 | `dialog-focus-e2e-*.json` |
 | `e2e-avatar-menu.mjs` | 左栏头像右键菜单：右键 / Shift+F10 / 手机长按打开，菜单项、Esc 还焦点、复制链接、置顶、隐藏、归档先确认、“编辑助手”里置顶失败写在它自己里面；1280 / 1920 / 375；会改数据，放在最后跑（参数：种子 JSON、输出目录；失败退出码 1） | `avatar-menu-*` 截图与 JSON |
 | `e2e-menu-keyboard.mjs` | 用键盘打开输入框的 + 菜单和账户菜单时，焦点在第一项；按 Escape 后回到菜单按钮 | `menu-keyboard-e2e-*.json` |
