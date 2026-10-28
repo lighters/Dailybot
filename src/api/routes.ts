@@ -10,6 +10,8 @@ import { fileURLToPath } from 'node:url';
 import type { Application } from '../app/bootstrap.js';
 import { ApiKeyVerificationError } from '../models/key-verification.js';
 import { registerGroupRoutes } from './group-routes.js';
+import { botResponsibility } from '../bots/responsibility.js';
+import { BOT_RESPONSIBILITY_SCHEMA } from '../contracts/bot-responsibility.js';
 import { pendingItems } from '../tasks/pending.js';
 import { GOAL_ACTIONS, type GoalAction } from '../contracts/goals.js';
 import {
@@ -611,8 +613,14 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
     '/api/proposals/:id/dismiss',
     async request => app.proposals.dismiss(request.params.id)
   );
-  server.get<{ Params: { id: string } }>('/api/bots/:id/details', async request => ({
+  server.get<{ Params: { id: string } }>('/api/bots/:id/details', {
+    schema: { response: { 200: {
+      type: 'object', additionalProperties: true, required: ['responsibility'],
+      properties: { responsibility: BOT_RESPONSIBILITY_SCHEMA },
+    } } },
+  }, async request => ({
     ...app.workspace.details(request.params.id, { ...devices.computer(), environment: basename(app.dataDir) }),
+    responsibility: botResponsibility(app, request.params.id),
     deliverables: app.deliverables.forBot(request.params.id),
     memories: app.memory.list(request.params.id),
     deliveries: app.notifications.deliveriesForBot(request.params.id),

@@ -111,7 +111,9 @@ for (const [name, viewport] of VIEWPORTS) {
   // Rule 3: the assistant page keeps a fixed order, and its long lists open as sub-views with a way back.
   await press(page, '.bot-heading');
   const order = (await page.locator('.side-panel .panel-group h3').allInnerTexts()).map(t => t.trim());
-  if (order.join(' ') !== '计划 资料 能力 最近运行') fail(name, 'page-order', order);
+  if (order.join(' ') !== '责任摘要 计划 资料 能力 最近运行') fail(name, 'page-order', order);
+  const summaryControls = await page.locator('.side-panel .responsibility-summary :is(button,a,input,select,textarea)').count();
+  if (summaryControls !== 0) fail(name, 'responsibility-is-read-only', summaryControls);
   await page.locator('.side-panel .panel-link', { hasText: '记忆' }).click();
   await page.waitForSelector('.memory-section');
   const back = page.locator('.side-panel [aria-label="返回详情"]');

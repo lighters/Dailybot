@@ -154,9 +154,9 @@ describe('side panel', () => {
 });
 
 describe('assistant page', () => {
-  it('is one page in a fixed order with no tab bar: identity, 计划, 资料, 能力, 最近运行', () => {
+  it('is one page in a fixed order with no tab bar: identity, 责任摘要, 计划, 资料, 能力, 最近运行', () => {
     const html = page();
-    const order = ['panel-profile', '>计划<', '>资料<', '>能力<', '>最近运行<'].map(mark => html.indexOf(mark));
+    const order = ['panel-profile', '>责任摘要<', '>计划<', '>资料<', '>能力<', '>最近运行<'].map(mark => html.indexOf(mark));
     expect(order.every(index => index >= 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
     expect(html).toContain('aria-label="添加计划"');

@@ -225,6 +225,7 @@ button.panel-link{width:100%}
 .panel-row{display:flex;align-items:center;justify-content:space-between;gap:var(--space-3);padding:10px var(--space-4)}
 .panel-row{font-size:var(--font-body)}
 .panel-row-main{flex:1;min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;color:inherit}
+.responsibility-summary .panel-row-main{overflow-wrap:anywhere}
 .panel-row-title{font-size:15px;color:var(--text)}
 .panel-row small{font-size:var(--font-footnote);line-height:var(--leading-ui);color:var(--text-3)}
 .panel-row .panel-row-warning{color:var(--warn-text)}

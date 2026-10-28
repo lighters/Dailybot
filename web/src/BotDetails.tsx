@@ -5,6 +5,8 @@ import {
   PLAN_NAME_MAX, PLAN_PROMPT_MAX,
   type BotCapabilities, type BotDefinition, type BotMemory, type RoutineMaterials, type RoutineSource, type TaskRecord,
 } from '../../src/contracts/domain';
+import type { BotResponsibility } from '../../src/contracts/bot-responsibility';
+import { ResponsibilitySummary } from './ResponsibilitySummary';
 import { api } from './api';
 import { PREVIOUS_STILL_RUNNING, upcomingRuns } from '../../src/routines/schedule';
 import {
@@ -57,6 +59,7 @@ type Routine = {
 };
 type MailDryRun = { checked: number; matches: { from: string; subject: string; date: string }[] };
 type Details = {
+  responsibility: BotResponsibility;
   routines: Routine[];
   library: LibraryEntry[];
   memories?: BotMemory[];
@@ -277,6 +280,8 @@ export function BotDetails(props: BotDetailsProps) {
   const [capabilities, setCapabilities] = useState<BotCapabilities>();
   const [webSearchStatus, setWebSearchStatus] = useState<WebSearchStatus>({ state: 'unavailable' });
   const [data, setData] = useState<Details>();
+  const [detailsUnavailable, setDetailsUnavailable] = useState(false);
+  const detailsRequest = useRef(0);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   // A draft from a chat result opens the form already filled; the parent remounts this panel for each new draft.
@@ -317,17 +322,32 @@ export function BotDetails(props: BotDetailsProps) {
   const routineIntent = useRef<{ signature: string; id: string } | undefined>(undefined);
   const currentBot = useRef(bot.botId);
   currentBot.current = bot.botId;
+  const readDetails = useCallback(async () => {
+    const id = bot.botId;
+    const request = ++detailsRequest.current;
+    try {
+      const value = await api<Details>(`/api/bots/${id}/details`);
+      if (currentBot.current === id && request === detailsRequest.current) {
+        setData(value);
+        setDetailsUnavailable(false);
+      }
+    } catch (error) {
+      if (currentBot.current !== id || request !== detailsRequest.current) return;
+      setDetailsUnavailable(true);
+      throw error;
+    }
+  }, [bot.botId]);
   useEffect(() => {
     let active = true;
     let timer: number | undefined;
     setData(undefined);
+    setDetailsUnavailable(false);
     setError('');
 
     const refreshDetails = () => {
-      api<Details>(`/api/bots/${bot.botId}/details`)
-        .then(value => {
+      readDetails()
+        .then(() => {
           if (active) {
-            setData(value);
             setError(previous => (isConnectionError(previous) ? '' : previous));
           }
         })
@@ -380,10 +400,11 @@ export function BotDetails(props: BotDetailsProps) {
 
     return () => {
       active = false;
+      ++detailsRequest.current;
       if (timer) window.clearInterval(timer);
       unsubscribe();
     };
-  }, [bot.botId]);
+  }, [bot.botId, readDetails]);
   useEffect(() => {
     void refresh().catch(e => setError(e.message));
   }, [tasks.length, tasks.map(task => `${task.taskId}:${task.status}`).join(',')]);
@@ -402,8 +423,7 @@ export function BotDetails(props: BotDetailsProps) {
   }
   async function refresh() {
     const id = bot.botId;
-    const value = await api<Details>(`/api/bots/${id}/details`);
-    if (currentBot.current === id) setData(value);
+    await readDetails();
     const caps = await api<BotCapabilities>(`/api/bots/${id}/capabilities`);
     if (currentBot.current === id) setCapabilities(caps);
   }
@@ -545,7 +565,7 @@ export function BotDetails(props: BotDetailsProps) {
   );
   const errorBox = error && (
     <div className="details-error" role="alert">
-      {error}
+      {isConnectionError(error) ? '暂时无法读取助手详情，请检查宿主连接。' : error}
       <button onClick={() => void mutate(refresh)}>重新加载</button>
     </div>
   );
@@ -949,6 +969,13 @@ export function BotDetails(props: BotDetailsProps) {
           </span>
           <p className="panel-purpose" title={bot.purpose}>{bot.purpose}</p>
         </section>
+      <ResponsibilitySummary
+        summary={data?.responsibility}
+        routines={data?.routines ?? []}
+        connected={data?.computer.connected}
+        active={active}
+        unavailable={detailsUnavailable}
+      />
       <section className="panel-group">
         <div className="panel-group-heading">
           <h3>计划</h3>
