@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { openApplication, type Application } from '../src/app/bootstrap.js';
 import { createHttpServer } from '../src/api/routes.js';
 import type { BotResponsibility } from '../src/contracts/bot-responsibility.js';
+import { ROUTING_POLICY_VERSION } from '../src/models/routing/policy.js';
 
 let dir: string;
 let app: Application;
@@ -51,6 +52,30 @@ test('details projects only this bot facts and reading never writes or reserves 
   expect(app.store.latestEventSeq()).toBe(events);
   expect(app.store.db.prepare('SELECT COUNT(*) AS n FROM calls').get()).toEqual(before);
   expect((await server.inject('/api/bots/missing/details')).statusCode).toBe(404);
+});
+
+test.each([
+  { name: 'automatic route without legacy model', model: undefined, routed: true, simulation: false },
+  { name: 'automatic route with legacy simulation model', model: 'simulation', routed: true, simulation: false },
+  { name: 'legacy live model', model: 'chatgpt', routed: false, simulation: false },
+  { name: 'legacy simulation model', model: 'simulation', routed: false, simulation: true },
+  { name: 'empty route without legacy model', model: undefined, routed: false, simulation: true },
+] as const)('details labels latest task and saved result consistently for $name', async ({ model, routed, simulation }) => {
+  const bot = await open();
+  const task = app.tasks.send(bot.botId, '核对路由标签', 'route-label');
+  app.tasks.patch(task.taskId, {
+    model: model ? { mode: model, providerId: 'synthetic', modelId: 'synthetic-model' } : undefined,
+    modelRoute: {
+      tier: 'fast', policyVersion: ROUTING_POLICY_VERSION, routedAt: '2026-10-28T01:00:00Z',
+      candidates: routed ? [{ providerId: 'synthetic', modelId: 'synthetic-model', subscription: false, crossTier: false }] : [],
+    },
+  });
+  expect(app.tasks.get(task.taskId).model?.mode).toBe(model);
+  app.tasks.finish(task.taskId, 'succeeded', '# 路由标签验收\n\n- 甲\n- 乙\n- 丙');
+  const saved = app.deliverables.setSaved(app.tasks.get(task.taskId), true);
+  expect(await read(bot.botId)).toMatchObject({
+    latestTask: { taskId: task.taskId, simulation }, latestSaved: { id: saved.id, taskId: task.taskId, simulation },
+  });
 });
 
 test('latest failed task stays failed beside an older saved result; recalled and excluded results leave the summary', async () => {

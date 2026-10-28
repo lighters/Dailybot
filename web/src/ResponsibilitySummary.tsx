@@ -72,7 +72,8 @@ export function ResponsibilitySummary({ summary, routines, connected, active, un
                 <>
                   <small>{task.replyRetryOf ? '补充已保存计划的确认回复' : task.prompt}</small>
                   <small>
-                    {shanghaiTime(task.createdAt)} · {task.waiting ? '等待你处理' : <TaskOutcome task={task} />}
+                    {shanghaiTime(task.createdAt)} · <TaskOutcome task={task} />
+                    {task.waiting && ' · 需要你处理'}
                     {task.simulation && ' · 模拟结果，不代表真实业务完成'}
                   </small>
                 </>

@@ -2,6 +2,7 @@ import type { Application } from '../app/bootstrap.js';
 import {
   RESPONSIBILITY_GOALS_MAX, RESPONSIBILITY_TEXT_MAX, type BotResponsibility,
 } from '../contracts/bot-responsibility.js';
+import { isLiveTask } from '../contracts/domain.js';
 import { GOAL_KIND, type Goal } from '../contracts/goals.js';
 import { pendingItems } from '../tasks/pending.js';
 
@@ -34,12 +35,12 @@ export function botResponsibility(app: Application, botId: string): BotResponsib
       taskId: latest.taskId, prompt: preview(latest.prompt), status: latest.status, phase: latest.phase, createdAt: latest.createdAt,
       origin: latest.origin, routineResult: latest.routineResult, replyStatus: latest.replyStatus,
       replyRetryOf: latest.replyRetryOf, replyRetryTaskId: latest.replyRetryTaskId, recoveredAt: latest.recoveredAt,
-      simulation: !latest.model || latest.model.mode === 'simulation',
+      simulation: !isLiveTask(latest),
       waiting: pending.some(item => item.taskId === latest.taskId),
     } } : {}),
     ...(saved ? { latestSaved: {
       id: saved.id, taskId: saved.taskId, title: saved.title, version: saved.version, createdAt: saved.createdAt,
-      simulation: visibleTasks.get(saved.taskId)?.model?.mode !== 'chatgpt',
+      simulation: !isLiveTask(visibleTasks.get(saved.taskId)!),
     } } : {}),
   };
 }
