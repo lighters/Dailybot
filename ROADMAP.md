@@ -10,6 +10,17 @@
 
 对照 [Grok Bot 官方介绍](https://x.ai/bot)（2026-10-15读取），关注按需 Bot、协作、应用访问、定时工作、记忆、共享电脑、工作流学习及跨端体验。它们是产品参考，不是 Dailybot 已实现的声明。用户提供的右侧 Details / Library / Computer 截图是界面参考，视觉规则见 [Design.md](Design.md)。
 
+## Grok Bot 持续 Agent 设计 findings（2026-10-28）
+
+阅读 [Designing Grok Bot for a world of persistent agents](https://x.ai/news/designing-grok-bot) 后，Dailybot 保留自身更严格的授权、任务冻结、预算、幂等和恢复边界，同时吸收三项产品方向：
+
+- **P0 · Bot roster 表达责任**：Bot 列表不只回答“是谁”，还要让用户快速知道“正在做什么、是否阻塞、是否需要我处理”。优先复用现有 presence、失败、待处理和成果状态，不新增平行入口；状态第一层用头像/短标签，第二层才展开详情。
+- **P1 · 持续工作链**：把一次性指令、Skill、Routine、Goal 和成果理解成同一条“委托 → 持续执行 → 可核对交付”链。Routine 不只是设置项，Bot 详情应能看出当前责任、下一次运行、最近结果和异常；不复制对象或账本。
+- **P1 · 异构工作时间线**：聊天仍是事实与回执的主上下文，系统事件、结构化卡片、成果、确认和失败都回到原聊天；成果、待处理、目标和计划结果面板只做跨聊天索引，不成为唯一事实入口。
+- **P2 · Computer 可见性**：未来电脑能力采用 Status → Preview → Takeover 三层，不把本机执行冒充云电脑；屏幕不构成授权，仍按 Bot/资源/任务快照和外部动作协议执行。
+
+本轮开发先交付 P0/P1 的第一步：Bot 列表责任状态、Bot 详情的持续责任摘要和 Routine/Goal/成果之间的可见链接。不会新增第二套 Agent loop、全局共享授权或云电脑入口；真实来源、真实模型和实体设备仍分别验收。
+
 ## 主动工作体验：动态、灵感、目标（2026-10-26）
 
 Owner 要求分析 Muse 的 Feed / Ideas / Goals 并纳入路线图。本轮已实看三个页面、Feed 偏好编辑器、
