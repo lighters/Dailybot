@@ -1,16 +1,22 @@
+import { DIGEST_ITEMS_MAX } from '../../src/contracts/digest';
 import type { TaskRecord } from '../../src/contracts/domain';
 import { record } from './pending-send';
 
 /** What a chat send posts; kept with its request id so a send whose answer was lost can be looked up on the host. */
 export type ChatRequest = {
   content: string; requestId: string; noteIds?: string[]; attachmentIds?: string[]; revisionOf?: string; quoteMessageId?: string;
+  digestItemIndex?: number;
 };
 export type PendingSend = { fingerprint: string; id: string; body?: ChatRequest; savedAt?: number };
 const strings = (value: unknown) => value === undefined || (Array.isArray(value) && value.every(item => typeof item === 'string'));
 const text = (value: unknown) => value === undefined || typeof value === 'string';
 
 function chatRequest(value: unknown): value is ChatRequest {
-  return record(value) && typeof value.content === 'string' && typeof value.requestId === 'string'
+  if (!record(value)) return false;
+  const index = value.digestItemIndex;
+  const item = index === undefined || (typeof value.quoteMessageId === 'string' && typeof index === 'number'
+    && Number.isInteger(index) && index >= 0 && index < DIGEST_ITEMS_MAX);
+  return item && typeof value.content === 'string' && typeof value.requestId === 'string'
     && strings(value.noteIds) && strings(value.attachmentIds) && text(value.revisionOf) && text(value.quoteMessageId);
 }
 
@@ -36,7 +42,8 @@ export function draftAlreadySent(sent: ChatRequest, draft: Omit<ChatRequest, 're
   return draft.content === sent.content
     && within(draft.attachmentIds, sent.attachmentIds)
     && (draft.noteIds === undefined || (within(draft.noteIds, sent.noteIds) && within(sent.noteIds, draft.noteIds)))
-    && (draft.quoteMessageId === undefined || draft.quoteMessageId === sent.quoteMessageId)
+    && (draft.quoteMessageId === undefined || (draft.quoteMessageId === sent.quoteMessageId
+      && draft.digestItemIndex === sent.digestItemIndex))
     && (draft.revisionOf === undefined || draft.revisionOf === sent.revisionOf);
 }
 

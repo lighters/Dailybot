@@ -1,3 +1,4 @@
+import { withDigest } from '../../src/contracts/digest';
 import { Fragment } from 'react';
 import {
   CHAT_PAGE_MAX,
@@ -25,6 +26,7 @@ import { ProposalCard } from './ProposalCard';
 import { QuestionCard } from './QuestionCard';
 import type { UserQuestion } from '../../src/contracts/questions.js';
 import { TaskLibrarySnapshot } from './TaskArtifacts';
+import { DigestCard } from './DigestCard';
 import { DeliverableCard, pointsAtDraft, showsResultCard } from './Deliverable';
 import { TaskSteps } from './TaskSteps';
 import type { Presence } from './presence';
@@ -63,6 +65,8 @@ export type ChatMessagesProps = {
   /** Loads the page of messages before the ones shown, while the API can return more. */
   onShowEarlier?: () => void;
   onDraft: (value: string) => void;
+  /** Adds a line after what the composer already holds. */
+  onAddDraft?: (value: string) => void;
   onCreateBot: () => void;
   onOpenBot: (botId: string) => void;
   onOpenRoutines: () => void;
@@ -74,7 +78,7 @@ export type ChatMessagesProps = {
   /** Sets or clears (null) the emoji on a message; absent when this chat cannot react (e.g. archived). */
   onReact?: (messageId: string, emoji: string | null) => void;
   /** Quotes a message into the composer; absent when this chat cannot reply (e.g. archived). */
-  onReply?: (message: ChatMessage) => void;
+  onReply?: (message: ChatMessage, digestItemIndex?: number) => void;
   onOpenModels: (resendTaskId?: string) => void;
   /** A simulated message currently being submitted for a real re-answer. */
   retryingSimulationId?: string;
@@ -328,6 +332,36 @@ function Reaction({ emoji, onRemove }: { emoji: string; onRemove?: () => void })
   return <button type="button" className="message-reaction" aria-label={`取消回应 ${emoji}`} onClick={onRemove}>{emoji}</button>;
 }
 
+function PublishedDigest({ task, message, onReply, onAddDraft }: {
+  task: TaskRecord; message?: ChatMessage;
+} & Pick<ChatMessagesProps, 'onReply' | 'onAddDraft'>) {
+  if (!task.digest?.length || task.messageRecalledAt) return null;
+  const canQuote = Boolean(message && onReply && onAddDraft);
+  return (
+    <>
+      {(task.status === 'failed' || task.status === 'cancelled') && (
+        <p className="task-stopped-note">
+          {task.status === 'failed' ? '动态已保存 · 回复失败' : '动态已保存 · 已停止'}
+        </p>
+      )}
+      <DigestCard
+        items={task.digest}
+        ranAt={task.routineExecution?.scheduledAt ?? task.createdAt}
+        planName={task.routineExecution?.routineName}
+        preferenceAt={task.routineExecution?.promptUpdatedAt}
+        onDiscuss={canQuote ? (item, index) => {
+          if (message) onReply?.(message, index);
+          onAddDraft?.(`关于「${item.title}」：`);
+        } : undefined}
+        onLessLike={canQuote && task.origin === 'routine' ? (item, index) => {
+          if (message) onReply?.(message, index);
+          onAddDraft?.(`以后动态里少一点「${item.topic}」这类内容`);
+        } : undefined}
+      />
+    </>
+  );
+}
+
 function MessageItem(props: ChatMessagesProps & { message: ChatMessage }) {
   const { message, chat, bot, bots, onReact, onReply } = props;
   const record = chat.tasks.find(t => t.taskId === message.taskId) as PresentedTask | undefined;
@@ -366,7 +400,7 @@ function MessageItem(props: ChatMessagesProps & { message: ChatMessage }) {
   // The toolbar sits beside an ordinary bubble; a result card is a document, so its toolbar follows the card.
   const actions = message.role !== 'system' && displayContent.trim() ? (
     <MessageActions
-      content={displayContent}
+      content={isAssistantTask && !record.messageRecalledAt ? withDigest(displayContent, record.digest) : displayContent}
       reaction={message.reaction}
       onReact={onReact ? emoji => onReact(message.id, emoji) : undefined}
       onReply={quotable ? () => onReply(message) : undefined}
@@ -408,6 +442,12 @@ function MessageItem(props: ChatMessagesProps & { message: ChatMessage }) {
         {!resultCard && actions}
         {!resultCard && reaction}
       </div>
+      {/* Discussing an item, or asking for less of it, quotes this reply and adds a line to what is already typed;
+          nothing is sent. Only a plan run has a plan to ask for less of. An assistant that is no longer active keeps its
+          past issues, without the buttons. */}
+      {isAssistantTask && (
+        <PublishedDigest task={record} message={message} onReply={props.onReply} onAddDraft={props.onAddDraft} />
+      )}
       {/* A result's actions belong to it, so its strip joins the reply directly. */}
       {isAssistantTask && (
         <DeliverableCard
@@ -570,6 +610,8 @@ export function ChatMessages(props: ChatMessagesProps) {
   const { chat, bot } = props;
   const tasks = chat.tasks as PresentedTask[];
   const orphanReceipts = tasks.filter(t => t.routineResult && !t.replyRetryOf && !hasReply(chat, t.taskId));
+  const orphanDigests = tasks.filter(task => task.digest?.length && !task.messageRecalledAt
+    && (task.status === 'failed' || task.status === 'cancelled') && !hasReply(chat, task.taskId));
   const running = chat.tasks.filter(t => ['queued', 'running'].includes(t.status));
   const visible = chat.messages.filter(message => message.role !== 'system');
   const now = props.now ?? new Date();
@@ -601,6 +643,12 @@ export function ChatMessages(props: ChatMessagesProps) {
           )}
           <MessageItem {...props} message={message} />
         </Fragment>
+      ))}
+      {orphanDigests.map(task => (
+        <div key={task.taskId} className="message assistant" id={`task-digest-${task.taskId}`}>
+          <div className="message-label">{bot.name}</div>
+          <PublishedDigest task={task} />
+        </div>
       ))}
       {orphanReceipts.map(t => (
         <div key={t.taskId} className="routine-receipt-group">

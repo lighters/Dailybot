@@ -822,6 +822,16 @@ button:hover:not(:disabled){background-color:var(--surface-2)}
   .task-steps-timeline{padding:8px 10px;font-size:var(--font-caption)}
   .step-label{font-size:var(--font-caption)}
 }
+.digest-card{margin-top:12px;display:grid;gap:var(--space-2)}
+.digest-item{border:1px solid var(--line);border-radius:var(--radius-m);background:var(--surface-2);padding:12px 14px;display:grid;gap:4px}
+.digest-topic{font-size:var(--font-caption);font-weight:600;color:var(--accent-text)}
+.digest-item .digest-title{font-size:14px}
+.digest-item p{margin:0;font-size:13px;line-height:1.6}
+.digest-why{color:var(--text-2)}
+.digest-item .digest-source{font-size:var(--font-caption);color:var(--text-2)}
+.digest-source a{color:var(--accent-text)}
+.digest-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px;font-size:12px}
+.digest-basis{margin:0;font-size:var(--font-caption);color:var(--text-2)}
 .proposal-card{margin-top:12px;border:1px solid var(--accent-line);border-radius:var(--radius-m);
   background:var(--accent-soft);padding:12px 14px;display:grid;gap:var(--space-2);}
 .proposal-card.status-confirmed{border-color:var(--accent-line);background:var(--accent-soft)}
@@ -1522,7 +1532,8 @@ button.message-quote:hover{background:#ffffff33}
 /* Results stay in the conversation-first layout; version review is a temporary reading surface. */
 .result-review-backdrop{z-index:50}
 .result-save-action{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-top:8px;color:var(--text-3);font-size:12px}
-.result-save-action button{padding:6px 10px;border:1px solid var(--line-strong);border-radius:8px;color:var(--accent-text)}
+.result-save-action button,.digest-actions button{padding:6px 10px;border:1px solid var(--line-strong);border-radius:8px;
+  color:var(--accent-text)}
 .results-tools{display:flex;align-items:flex-start;gap:16px;justify-content:space-between}
 .results-filter-disclosure{flex:1;min-width:0}
 .results-filter-disclosure summary,.results-candidates summary{cursor:pointer;color:var(--accent-text);font-size:12px;padding:6px 0}

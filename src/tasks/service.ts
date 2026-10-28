@@ -1,4 +1,8 @@
 import { familyCalls } from '../runtime/budget.js';
+import {
+  digestMarkdown, withDigest,
+  DIGEST_ITEMS_MAX, DIGEST_TEXT_MAX, DIGEST_TITLE_MAX, DIGEST_TOPIC_MAX, DIGEST_URL_MAX, oneLine, type DigestItem,
+} from '../contracts/digest.js';
 import { WEB_READING_DEFAULT } from '../bots/capabilities.js';
 import { randomUUID } from 'node:crypto';
 import {
@@ -101,6 +105,8 @@ export interface SendOptions {
   resendOf?: string;
   /** 回复: the message this one is said to; its text is frozen into the task as `quote`. */
   quoteMessageId?: string;
+  /** The selected item of that message's digest; resolved from trusted storage at admission. */
+  digestItemIndex?: number;
   /** A mail-triggered plan run: the new mail, frozen into the task as data. */
   mailSnapshot?: TaskRecord['mailSnapshot'];
   /** A message to a group its host answers: kept in the group's conversation, keyed by group and request. */
@@ -121,6 +127,55 @@ export interface GroupSend {
 }
 
 const RECALLED_PROPOSAL = '已随撤回取消';
+
+const DIGEST_ORIGINS: readonly string[] = ['chat', 'routine'];
+const DIGEST_DATE = /^\d{4}-\d{2}-\d{2}$/u;
+const DIGEST_LINK = '来源链接只能是 http 或 https';
+
+function digestUrl(value: string): string {
+  const url = text(value, '来源链接', DIGEST_URL_MAX);
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    throw new AppError(DIGEST_LINK);
+  }
+  // A link carrying credentials would show them on the card.
+  if (!['http:', 'https:'].includes(parsed.protocol) || parsed.username || parsed.password) throw new AppError(DIGEST_LINK);
+  // Stored as parsed (percent-encoded), so the card, the download and the comparison with what was read agree; encoding
+  // can lengthen it, so the limit is checked again.
+  return text(parsed.href, '来源链接', DIGEST_URL_MAX);
+}
+
+/** One page for comparing a source with what was read: no fragment, no trailing slash; URL already folds the host. */
+function samePage(value: string): string {
+  try {
+    const url = new URL(value);
+    url.hash = '';
+    url.pathname = url.pathname.replace(/\/+$/u, '') || '/';
+    return url.href;
+  } catch {
+    return value;
+  }
+}
+
+/** Normalize model input before deriving verification from the run's evidence. */
+function digestItem(item: DigestItem): DigestItem {
+  const date = item.source.date;
+  if (date !== undefined && !DIGEST_DATE.test(date)) throw new AppError('来源日期应写成 YYYY-MM-DD');
+  const url = digestUrl(item.source.url);
+  return {
+    topic: oneLine(text(item.topic, '主题', DIGEST_TOPIC_MAX)),
+    title: oneLine(text(item.title, '标题', DIGEST_TITLE_MAX)),
+    body: text(item.body, '内容', DIGEST_TEXT_MAX),
+    why: text(item.why, '与你有关', DIGEST_TEXT_MAX),
+    source: {
+      url, firsthand: item.source.firsthand === true,
+      verified: item.source.verified === true,
+      ...(date ? { date } : {}),
+    },
+  };
+}
 
 export class TaskService {
   private summaryService?: SummaryService;
@@ -156,7 +211,7 @@ export class TaskService {
 
   send(botId: string, prompt: string, requestId: string, options: SendOptions = {}) {
     const resent = options.resendOf === undefined ? undefined : this.resendable(botId, options);
-    const { guard, routineExecution, onAdmitted, quoteMessageId, group, mailSnapshot } = options;
+    const { guard, routineExecution, onAdmitted, quoteMessageId, digestItemIndex, group, mailSnapshot } = options;
     // A resent answer is still that answer: the same data, shown as the same 回答《…》 line, so the card is not asked again.
     const answers = options.answers ?? (resent?.userAnswers ? {
       userAnswers: resent.userAnswers,
@@ -167,6 +222,10 @@ export class TaskService {
     const origin = group ? 'group' : options.origin ?? 'chat';
     if (revisionOf !== undefined) text(revisionOf, '成果引用', 160);
     if (quoteMessageId !== undefined) text(quoteMessageId, '引用的消息', 160);
+    if (digestItemIndex !== undefined && (!quoteMessageId || !Number.isInteger(digestItemIndex)
+      || digestItemIndex < 0 || digestItemIndex >= DIGEST_ITEMS_MAX)) {
+      throw new AppError('动态条目索引无效，需要引用所属消息');
+    }
     const maxPromptLength = origin === 'summary' ? 24000 : MESSAGE_MAX;
     prompt = text(prompt, '消息', maxPromptLength);
     if (resent && prompt !== resent.prompt) throw new AppError('重新发送的内容要与原消息相同');
@@ -184,6 +243,7 @@ export class TaskService {
       ...(revisionOf ? { revisionOf } : {}),
       ...(answers ? { answers: answers.userAnswers } : {}),
       ...(quoteMessageId ? { quoteMessageId } : {}),
+      ...(digestItemIndex !== undefined ? { digestItemIndex } : {}),
       ...(resent ? { resendOf: resent.taskId } : {}),
       ...(group ? {
         groupId: group.groupId, mentions: group.mentions, ...(group.cardId ? { cardId: group.cardId } : {}),
@@ -198,7 +258,7 @@ export class TaskService {
       const frozenGroup = group?.admit();
       const taskId = randomUUID();
       const now = new Date().toISOString();
-      const quote = quoteMessageId ? this.frozenQuote(conversation, quoteMessageId) : rerunOf?.quote;
+      const quote = quoteMessageId ? this.frozenQuote(conversation, quoteMessageId, digestItemIndex) : rerunOf?.quote;
       // A plan made from a result repeats that result, so it never reads the chat or its summary.
       const routineSource = origin === 'routine' && routineExecution
         ? this.store.get<BotRoutine>('bot-routine', routineExecution.routineId)?.source
@@ -292,13 +352,14 @@ export class TaskService {
         ? {
             taskId: sourceTask.taskId,
             prompt: sourceTask.messageRecalledAt ? '' : sourceTask.prompt,
-            response: sourceTask.response ?? '',
+            response: withDigest(sourceTask.response ?? '', sourceTask.digest),
             createdAt: sourceTask.createdAt,
             materials: routineSource.materials,
           }
         : revised
         ? {
-            taskId: revised.taskId, prompt: revised.prompt, response: revised.response ?? '', createdAt: revised.createdAt,
+            taskId: revised.taskId, prompt: revised.prompt,
+            response: withDigest(revised.response ?? '', revised.digest), createdAt: revised.createdAt,
             materials: 'latest' as const,
           }
         : undefined;
@@ -439,7 +500,8 @@ export class TaskService {
     if (origin.createdBotId || origin.routineResult || taskDelegations(origin).length) {
       throw new AppError('这条消息的操作已经保存，请用“重试回复”只补回复', 409);
     }
-    if (options.noteIds || options.attachmentIds?.length || options.quoteMessageId || options.revisionOf) {
+    if (options.noteIds || options.attachmentIds?.length || options.quoteMessageId || options.revisionOf
+      || options.digestItemIndex !== undefined) {
       throw new AppError('重新发送沿用原消息的资料、附件和引用，不能另带');
     }
     return origin;
@@ -556,6 +618,42 @@ export class TaskService {
     this.bots.get(botId);
     return this.store.chatPage(botId, limit);
   }
+  /**
+   * A run's 动态 card: once per run, only in the user's own chat or a plan run, with plain web links. A replay of the
+   * same items (a host killed after the commit) answers as the first call did.
+   */
+  publishDigest(taskId: string, items: DigestItem[]): TaskRecord {
+    return this.store.transaction(() => {
+      const task = this.get(taskId);
+      if (task.mailSnapshot || task.fromCard || !DIGEST_ORIGINS.includes(task.origin ?? 'chat')) {
+        throw new AppError('这里不能发布动态', 409);
+      }
+      if (!items.length || items.length > DIGEST_ITEMS_MAX) throw new AppError(`动态需要 1 到 ${DIGEST_ITEMS_MAX} 条`);
+      const normalized = items.map(digestItem);
+      const digestRequestFingerprint = contentHash(JSON.stringify(normalized));
+      if (task.digest) {
+        if (task.digestRequestFingerprint) {
+          if (task.digestRequestFingerprint === digestRequestFingerprint) return task;
+        } else {
+          // Older records lost the model's verified flag. Compare all recoverable fields, keep the saved result,
+          // then bind this first matching replay so later flag changes are conflicts too.
+          const withoutVerification = (entries: DigestItem[]) => entries.map(item => ({
+            ...item, source: { ...item.source, verified: false },
+          }));
+          if (JSON.stringify(withoutVerification(task.digest.map(digestItem))) === JSON.stringify(withoutVerification(normalized))) {
+            return this.patch(taskId, { digestRequestFingerprint });
+          }
+        }
+        throw new AppError('本轮已经发布过动态', 409);
+      }
+      // Only the page actually landed on counts: a redirect to a sign-in or paywall page was not read.
+      const read = new Set(this.store.fetchedPages(task.botId, task.taskId).map(page => samePage(page.finalUrl)));
+      const digest = normalized.map(item => ({
+        ...item, source: { ...item.source, verified: item.source.verified && read.has(samePage(item.source.url)) },
+      }));
+      return this.patch(taskId, { digest, digestRequestFingerprint });
+    });
+  }
   patch(id: string, patch: Partial<TaskRecord>) {
     const current = this.get(id);
     const next = { ...current, ...patch, updatedAt: new Date().toISOString() };
@@ -619,7 +717,11 @@ export class TaskService {
         botId: routine.botId, status: ['succeeded'], order: 'desc', limit: BASELINE_SCAN_TASKS,
       }).findLast(task => task.routineExecution?.routineId === routineId && task.response);
     if (!succeeded?.response) return undefined;
-    return { taskId: succeeded.taskId, response: succeeded.response.slice(0, PREVIOUS_RUN_CHARACTERS) };
+    // A digest's items live on the card, not in the reply; the next run compares against their titles and links.
+    const digest = succeeded.digest?.map(item => ({ title: item.title, url: item.source.url }));
+    return {
+      taskId: succeeded.taskId, response: succeeded.response.slice(0, PREVIOUS_RUN_CHARACTERS), ...(digest ? { digest } : {}),
+    };
   }
 
   /** Completion belongs to persisted member tasks, not a model's closing marker or claim. */
@@ -898,13 +1000,20 @@ export class TaskService {
     }
   }
   /** 回复: the quoted text is frozen at admission, so a later edit, recall or page cut cannot change what the model read. */
-  private frozenQuote(conversation: string, messageId: string): MessageQuote {
+  private frozenQuote(conversation: string, messageId: string, digestItemIndex?: number): MessageQuote {
     const quoted = this.store.messageById(messageId);
     if (!quoted || quoted.botId !== conversation) throw new AppError('引用的消息不存在', 404);
     if (quoted.recalledAt) throw new AppError('引用的消息已撤回，不能引用', 409);
     if (quoted.role === 'system') throw new AppError('只能引用聊天里的消息', 409);
     const request = quoted.taskId ? this.store.get<TaskRecord>('task', quoted.taskId) : undefined;
     if (request?.messageRecalledAt) throw new AppError('这条回复的请求已撤回，不能引用', 409);
+    if (digestItemIndex !== undefined) {
+      const item = request?.digest?.[digestItemIndex];
+      if (quoted.role !== 'assistant' || request?.botId !== conversation || !item) {
+        throw new AppError('引用的动态条目不存在', 404);
+      }
+      return { messageId, role: quoted.role, digestItemIndex, content: digestMarkdown([item]) };
+    }
     const content = quoted.content.slice(0, QUOTE_MAX_CHARACTERS);
     return { messageId, role: quoted.role, content, ...(content.length < quoted.content.length ? { truncated: true as const } : {}) };
   }

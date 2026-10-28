@@ -59,6 +59,7 @@ test('simulation re-answer freezes original material and admits one live read-on
   const visible = visibleToolNames(retry, { live: true, searchAvailable: true }, specs.map(spec => spec.name));
   expect(visible.has('library_read')).toBe(true);
   expect(visible.has('propose_goal')).toBe(false);
+  expect(visible.has('publish_digest')).toBe(false);
   expect(specs.filter(spec => visible.has(spec.name)).every(spec => spec.effect === 'read')).toBe(true);
   f.tasks.finish(retry.taskId, 'succeeded', '合成真实结果');
   expect(f.tasks.retrySimulation(before.taskId, 'after-completion').taskId).toBe(retry.taskId);
