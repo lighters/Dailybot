@@ -9,7 +9,11 @@ export type PresentedTask = TaskRecord & {
   replyRetryTaskId?: string;
   modelFailure?: { kind: 'network' | 'budget' | 'timeout' | 'provider' | 'interrupted'; code?: string; stage?: string };
 };
-export function taskOutcome(task: PresentedTask) {
+type OutcomeTask = Pick<PresentedTask,
+  'status' | 'phase' | 'origin' | 'routineResult' | 'replyStatus' | 'replyRetryOf' | 'replyRetryTaskId' |
+  'routineExecution' | 'recoveredAt'
+>;
+export function taskOutcome(task: OutcomeTask) {
   const operationSaved = Boolean(task.routineResult && !task.replyRetryOf);
   const reply =
     task.replyStatus ??
@@ -56,7 +60,7 @@ export function friendlyTaskError(task: PresentedTask): string | undefined {
   if (task.status === 'cancelled') return '聊天回复已取消。';
   return '模型暂时未能完成回复，请稍后重试。';
 }
-export function TaskOutcome({ task }: { task: PresentedTask }) {
+export function TaskOutcome({ task }: { task: OutcomeTask }) {
   const outcome = taskOutcome(task);
   return createElement(
     'span',

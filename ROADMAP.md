@@ -21,6 +21,8 @@
 
 本轮开发先交付 P0/P1 的第一步：Bot 列表责任状态、Bot 详情的持续责任摘要和 Routine/Goal/成果之间的可见链接。不会新增第二套 Agent loop、全局共享授权或云电脑入口；真实来源、真实模型和实体设备仍分别验收。
 
+P1 BotDetails 责任摘要已在 `feat/persistent-agent-p1-summary` 完成本地离线实现与专项验收（未合入、未发布）：沿用助手详情唯一入口，聚合目标、计划、最近任务与已保存成果、待处理、未查看结果和宿主事实；读取失败撤下旧摘要，模拟与失败状态明确显示。见 [专项验收](docs/operations/2026-10-28-bot-responsibility-acceptance.md)。P0 roster 与异构时间线不在此分支范围。
+
 ## 主动工作体验：动态、灵感、目标（2026-10-26）
 
 Owner 要求分析 Muse 的 Feed / Ideas / Goals 并纳入路线图。本轮已实看三个页面、Feed 偏好编辑器、

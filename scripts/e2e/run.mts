@@ -62,6 +62,7 @@ const RECIPES: Record<string, Recipe> = {
   'e2e-card-expiry-setting.mjs': { outOnly: true },
   'e2e-digest.mjs': { seeds: ['seed-digest.mts'] },
   'e2e-goals.mjs': { seeds: ['seed-goals.mts'] },
+  'e2e-responsibility.mjs': { seeds: ['seed-responsibility.mts'] },
 };
 // Parallel worktrees each need their own host port.
 const PORT = process.env.DAILYBOT_E2E_PORT ?? '4391';
