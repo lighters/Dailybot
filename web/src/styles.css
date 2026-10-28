@@ -554,8 +554,8 @@ button:hover:not(:disabled){background-color:var(--surface-2)}
   .welcome h1{font-size:27px}
 }
 @media(max-width:800px){
-  .sidebar{position:fixed;left:0;top:0;bottom:0;z-index:30;transform:translateX(-100%);transition:transform var(--duration-slow)}
-  .sidebar.open{transform:translateX(0)}
+  .sidebar{position:fixed;right:100%;top:0;bottom:0;z-index:30;transition:transform var(--duration-slow)}
+  .sidebar.open{transform:translateX(100%)}
   .sidebar{width:min(300px,86vw);align-items:stretch;padding:20px 12px 20px}
   .bot-list{align-items:stretch}
   .bot-item{width:100%;height:auto;min-height:56px;display:flex;align-items:center;gap:12px;padding:8px 10px;border-radius:14px}
@@ -1612,3 +1612,81 @@ button.message-quote:hover{background:#ffffff33}
 .modal .group-pick legend{font-size:var(--font-caption);font-weight:500;margin:var(--space-6) 0 4px}
 .group-pick-row .avatar{width:28px;height:28px}
 .group-pick-row .avatar svg{width:14px;height:14px}
+/* Connect a model onboarding dialog (F1, direction A). */
+.connect-card-actions .connect-card-link{padding:6px 8px;min-height:32px;font-size:var(--font-footnote);color:var(--text-2)}
+.connect-card-actions .connect-card-link{text-decoration:underline;text-underline-offset:3px}
+.simulated-reply-actions{margin-top:10px;display:flex;align-items:center}
+.simulated-connect-button{padding:8px 16px;min-height:36px;border-radius:var(--radius-pill);font-size:var(--font-footnote);font-weight:600}
+.simulated-resent-note{margin:6px 0 0 4px;font-size:var(--font-caption);color:var(--text-3)}
+.connect-toast{position:fixed;top:18px;inset-inline:0;margin-inline:auto;width:fit-content;z-index:50}
+.connect-toast{display:flex;align-items:center;gap:8px;padding:10px 18px;border-radius:var(--radius-pill)}
+.connect-toast{background:var(--ink);color:var(--on-ink);box-shadow:var(--shadow-pop)}
+.connect-toast{font-size:var(--font-footnote);font-weight:500;max-width:calc(100vw - 32px)}
+.connect-model-backdrop{z-index:40}
+.modal.connect-model-dialog{width:600px;max-width:calc(100vw - 32px);padding:22px 26px;border-radius:var(--radius-xl)}
+.modal.connect-model-dialog{border:1px solid var(--line);background:var(--bg)}
+.connect-model-header{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.modal.connect-model-dialog .connect-model-header h2{margin:0;font-size:var(--font-title);font-weight:600;letter-spacing:-.3px}
+.connect-model-close{width:32px;height:32px;min-height:32px;border-radius:var(--radius-circle);display:grid;place-items:center}
+.connect-model-close{background:var(--surface-2);color:var(--text-2);font-size:var(--font-footnote)}
+.modal.connect-model-dialog .connect-model-lead{margin:6px 0 14px;font-size:var(--font-footnote);line-height:var(--leading-ui)}
+.modal.connect-model-dialog .connect-model-lead{color:var(--text-2)}
+.connect-free-block{margin-bottom:10px}
+.connect-provider-list{display:flex;flex-direction:column;gap:8px}
+.connect-provider-card{border:1px solid var(--line);border-radius:var(--radius-l);padding:12px 14px;background:var(--bg);cursor:pointer}
+.connect-provider-card{transition:border-color var(--duration-fast) var(--ease-out),background var(--duration-fast) var(--ease-out)}
+.connect-provider-card.selected{border-color:var(--accent-strong);background:var(--accent-soft);box-shadow:0 0 0 2px var(--accent-line)}
+.connect-provider-top{display:flex;align-items:center;gap:12px}
+.connect-provider-mark{width:34px;height:34px;border-radius:var(--radius-s);background:var(--surface-2);color:var(--accent-text)}
+.connect-provider-mark{display:grid;place-items:center;font-size:var(--font-body);font-weight:700;flex-shrink:0}
+.connect-provider-card.selected .connect-provider-mark{background:var(--bg)}
+.connect-provider-meta{flex:1;min-width:0}
+.connect-provider-title{display:flex;align-items:center;gap:8px;font-size:var(--font-body);color:var(--text)}
+.connect-provider-badge{font-size:var(--font-caption);padding:1px 8px;border-radius:var(--radius-pill);background:var(--accent)}
+.connect-provider-badge{color:var(--on-accent);font-weight:600}
+.connect-provider-sub{font-size:var(--font-caption);color:var(--text-2);margin-top:2px}
+.connect-provider-radio{width:18px;height:18px;border-radius:var(--radius-circle);border:1.5px solid var(--line-strong);flex-shrink:0}
+.connect-provider-radio{position:relative;background:var(--bg)}
+.connect-provider-radio.checked{border-color:var(--accent-strong);background:var(--accent-strong)}
+.connect-provider-radio.checked::after{content:"";position:absolute;inset:5px;border-radius:var(--radius-circle);background:var(--on-ink)}
+.connect-provider-body{margin-top:10px;padding-top:10px;border-top:1px solid var(--accent-line);cursor:default}
+.connect-key-row{display:flex;align-items:center;gap:8px}
+.modal.connect-model-dialog .connect-key-row input{margin:0;flex:1;min-width:0;padding:8px 12px;min-height:36px;background:var(--bg)}
+.modal.connect-model-dialog .connect-key-row input{border:1px solid var(--line-strong);border-radius:var(--radius-s)}
+.modal.connect-model-dialog .connect-key-row input{font-size:var(--font-footnote);color:var(--text)}
+.modal.connect-model-dialog .connect-key-row input:focus{outline:none;border-color:var(--accent-strong)}
+.connect-submit-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:8px 14px;min-height:36px;flex-shrink:0}
+.connect-submit-btn{border-radius:var(--radius-s);background:var(--accent);color:var(--on-accent);font-size:var(--font-footnote)}
+.connect-submit-btn{font-weight:600;white-space:nowrap}
+.connect-submit-btn:disabled{opacity:.55;cursor:not-allowed}
+.connect-spinner{width:13px;height:13px;border-radius:var(--radius-circle);border:2px solid var(--on-accent);border-right-color:transparent}
+.connect-spinner{display:inline-block;animation:connect-spin .75s linear infinite}
+@keyframes connect-spin{to{transform:rotate(360deg)}}
+.connect-key-preview{margin-top:6px;font-size:var(--font-caption);color:var(--text-2);font-family:ui-monospace,monospace}
+.connect-key-help{margin-top:8px;display:flex;align-items:center;gap:4px 6px;flex-wrap:wrap}
+.connect-key-help{font-size:var(--font-caption);color:var(--text-2)}
+.connect-key-help a{color:var(--accent-text);font-weight:500;text-decoration:none}
+.connect-key-help a:hover{text-decoration:underline}
+.connect-error-box{margin-top:8px;padding:8px 11px;border-radius:var(--radius-s);background:var(--danger-soft)}
+.connect-error-box{border:1px solid var(--danger-line);color:var(--danger-text);font-size:var(--font-caption);line-height:var(--leading-ui)}
+.connect-more-row{margin-top:10px;width:100%;min-height:36px;padding:8px 12px;border-radius:var(--radius-m);border:1px dashed var(--line)}
+.connect-more-row{background:var(--surface);color:var(--text-2);font-size:var(--font-caption);display:flex;align-items:center}
+.connect-more-row{justify-content:space-between;text-align:left}
+.connect-more-row:hover:not(:disabled){background:var(--surface-2)}
+.connect-all-services{display:flex;flex-direction:column;gap:10px}
+.connect-all-toolbar{display:flex;align-items:center;gap:8px}
+.connect-back-btn{padding:6px 12px;min-height:34px;border-radius:var(--radius-s);border:1px solid var(--line);background:var(--surface)}
+.connect-back-btn{font-size:var(--font-footnote);color:var(--text);white-space:nowrap}
+.modal.connect-model-dialog .connect-all-search{margin:0;flex:1;min-height:34px;padding:6px 10px;background:var(--surface)}
+.connect-full-list{max-height:52dvh;overflow:auto;margin:0;padding:0;list-style:none}
+@media(max-width:800px){
+  .connect-card-actions .connect-card-link,.connect-card-actions .primary,.simulated-connect-button{min-height:var(--control-l)}
+  .connect-model-backdrop{align-items:flex-end;padding:0}
+  .modal.connect-model-dialog{width:100%;max-width:100%;max-height:96dvh;padding:16px 14px 20px}
+  .modal.connect-model-dialog{border-radius:var(--radius-xl) var(--radius-xl) 0 0}
+  .connect-provider-card{padding:12px}
+  .connect-key-help{gap:4px}
+  .connect-model-close,.connect-submit-btn,.connect-more-row,.connect-back-btn{min-height:var(--control-l)}
+  .modal.connect-model-dialog .connect-key-row input,.modal.connect-model-dialog .connect-all-search{min-height:var(--control-l)}
+  .modal.connect-model-dialog .connect-key-row input,.modal.connect-model-dialog .connect-all-search{font-size:var(--font-headline)}
+}

@@ -1,6 +1,7 @@
 import { Fragment } from 'react';
 import {
   CHAT_PAGE_MAX,
+  isLiveTask,
   taskDelegations,
   type ActionProposal,
   type BotDefinition,
@@ -73,7 +74,9 @@ export type ChatMessagesProps = {
   onReact?: (messageId: string, emoji: string | null) => void;
   /** Quotes a message into the composer; absent when this chat cannot reply (e.g. archived). */
   onReply?: (message: ChatMessage) => void;
-  onOpenModels: () => void;
+  onOpenModels: (resendTaskId?: string) => void;
+  /** Simulated tasks that were resent after connecting a live model. */
+  resentTaskIds?: ReadonlySet<string>;
   /** Host mode from /api/status; empty until it answers. */
   mode?: string;
   /** The free model is open and not connected, so connect prompts lead to its invite code. */
@@ -162,7 +165,9 @@ export function Avatar({ bot, big = false, presence }: AvatarProps) {
   return <span className={className} style={{ background: avatarColor(bot.color) }}><Icon name="spark"/></span>;
 }
 
-const CONNECT_CARD_COPY = '现在还没有连接模型，回复会来自模拟模式，不是真实结果。连接任意一个模型账号后，Dailybot 会为每件事自动选用合适的模型。';
+const CONNECT_CARD_COPY = '模拟模式只演示界面流程，不会处理你的内容。连接一个模型，2 分钟就能用起来。';
+const SIMULATED_CONNECT_BUTTON = '连接模型，真正处理这件事';
+const SIMULATED_RESENT_NOTE = '模拟回复 · 已用真实模型重新回答';
 
 type WelcomeProps = Pick<
   ChatMessagesProps,
@@ -183,8 +188,8 @@ function Welcome(props: WelcomeProps) {
           <h2 id="connect-card-title"><span className="mode-dot simulation" aria-hidden="true"/>先连接一个模型</h2>
           <p>{CONNECT_CARD_COPY}</p>
           <div className="connect-card-actions">
-            <button className="primary" onClick={onOpenModels}>{connectLabel(props.offerFreeModel)}</button>
-            <button onClick={onHideConnectCard}>先用模拟模式看看</button>
+            <button className="primary" onClick={() => onOpenModels()}>{connectLabel(props.offerFreeModel)}</button>
+            <button type="button" className="connect-card-link" onClick={onHideConnectCard}>先用模拟模式看看</button>
           </div>
         </section>
       )}
@@ -247,7 +252,7 @@ function FailedTaskNotice({ task, supersededBy: later, onDraft, onResend, onOpen
       <div className="failed-task-actions">
         <button type="button" onClick={() => onResend(task)}>重新发送</button>
         <button type="button" onClick={() => onDraft(task.prompt)}>编辑后重发</button>
-        {task.modelFailure?.kind !== 'budget' && <button type="button" onClick={onOpenModels}>检查模型连接</button>}
+        {task.modelFailure?.kind !== 'budget' && <button type="button" onClick={() => onOpenModels()}>检查模型连接</button>}
       </div>
     </div>
   );
@@ -338,6 +343,18 @@ function MessageItem(props: ChatMessagesProps & { message: ChatMessage }) {
   const displayContent = isFailedReply ? friendlyTaskError(record) ?? '聊天回复未完成。' : message.content;
   const isAssistantTask = message.role === 'assistant' && record;
   const isUserTask = message.role === 'user' && record;
+  const isSimulatedReply = Boolean(
+    isAssistantTask &&
+      !isLiveTask(record) &&
+      (displayContent.startsWith('（模拟回复）') || record.phase === '模拟回复已保存'),
+  );
+  const isSimulatedResent = Boolean(
+    isSimulatedReply &&
+      record &&
+      (props.resentTaskIds?.has(record.taskId) ||
+        record.replyRetryTaskId ||
+        chat.tasks.some(t => t.replyRetryOf === record.taskId)),
+  );
   if (message.recalledAt) {
     return (
       <p className="message-recalled" id={record ? `task-message-${record.taskId}-user` : undefined} tabIndex={-1}>
@@ -478,6 +495,20 @@ function MessageItem(props: ChatMessagesProps & { message: ChatMessage }) {
       )}
       {/* Which model answered is a footnote, not part of the reply (issue #4 client feedback). */}
       {isAssistantTask && <ModelUsageBadge usage={record.modelUsage} />}
+      {isAssistantTask && isSimulatedReply && !isSimulatedResent && !record.messageRecalledAt && (
+        <div className="simulated-reply-actions">
+          <button
+            type="button"
+            className="primary simulated-connect-button"
+            onClick={() => props.onOpenModels(record.taskId)}
+          >
+            {SIMULATED_CONNECT_BUTTON}
+          </button>
+        </div>
+      )}
+      {isAssistantTask && isSimulatedResent && (
+        <p className="simulated-resent-note">{SIMULATED_RESENT_NOTE}</p>
+      )}
     </article>
   );
 }

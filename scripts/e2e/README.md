@@ -63,6 +63,7 @@ kill %1
 | `e2e-routine-failures.mjs` | R2-06：连续 3 次没有完成的计划自动暂停，助手详情的计划行写明原因（种子：`seed-routine-failures.mts`，写入后再启动宿主） | `routine-failures-*` 截图与 JSON |
 | `e2e-inbox-upcoming.mjs` | R2-10：成果 → 计划结果上方列出“接下来”的计划运行，跨助手按时间排（参数：种子 JSON、输出目录） | `inbox-upcoming-*` 截图与 JSON |
 | `e2e-first-run.mjs` | 空数据目录的第一屏只有一个“连接模型”，点“先用模拟模式看看”后仍是一个（参数：输出目录；宿主用全新的空数据目录，不预置种子） | `first-run-*` 截图与 JSON |
+| `e2e-connect-model.mjs` | F1 方向 A“连接一个模型”聚焦弹窗（参数：输出目录；宿主用全新的空数据目录，不预置种子）：(1) 欢迎卡点“连接模型”→ 标题“连接一个模型”与 2 张推荐卡（DeepSeek、Kimi）在 1280×800 和 375×667 下无需滚动可见；(2) 测试挂起与 HTTP 400 `{ error, kind: 'auth', status: 401 }` 失败提示（显示带（401）文案且页面不出现原始 `error`、核对请求体 `verify === true`）、真实宿主 `GET /api/status` 仍为 `simulation`；(3) 模拟回复下点“连接模型，真正处理这件事”→ 200 成功关闭弹窗、显示顶部胶囊提示、单次触发 `onRetry` 重发并标“模拟回复 · 已用真实模型重新回答”、`SimulationStrip` 消失（Kaze 的 `DAILYBOT_KEY_VERIFY_STUB` 宿主合入前，脚本用 `page.route` 拦截 `POST /api/models/connections/*/api-key` 与 `retry-reply` 兜底）；(4) 账户菜单打开设置“用量与预算”；失败退出码 1 | `connect-{empty,testing,error,success}-{1280,375}.png` |
 | `e2e-handoff-card.mjs` | 交给几个助手的确认卡写明“确认后会同时交给这些助手”（种子：`seed-handoff-card.mts`，写入后再启动宿主） | `handoff-card-*` 截图与 JSON |
 | `e2e-dialog-focus.mjs` | 新建助手、设置、编辑助手三个弹窗打开时，Tab 到不了后面的页面，关闭后页面恢复可用、焦点回到打开它的按钮；1280 / 375 | `dialog-focus-e2e-*.json` |
 | `e2e-avatar-menu.mjs` | 左栏头像右键菜单：右键 / Shift+F10 / 手机长按打开，菜单项、Esc 还焦点、复制链接、置顶、隐藏、归档先确认、“编辑助手”里置顶失败写在它自己里面；1280 / 1920 / 375；会改数据，放在最后跑（参数：种子 JSON、输出目录；失败退出码 1） | `avatar-menu-*` 截图与 JSON |

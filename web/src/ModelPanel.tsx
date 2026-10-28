@@ -13,16 +13,16 @@ import { useSettingsHooks } from './settings-context';
 
 type Tier = keyof typeof TIER_LABELS;
 type Candidate = { providerId: string; modelId: string };
-type ConnectionStatus = 'disconnected' | 'connected' | 'needs_reauth';
-type ConnectionInfo = {
+export type ConnectionStatus = 'disconnected' | 'connected' | 'needs_reauth';
+export type ConnectionInfo = {
   providerId: string;
   name: string;
   authTypes: { type: 'oauth' | 'api_key'; name: string; subscription: boolean }[];
   status: ConnectionStatus;
   connectedType?: 'oauth' | 'api_key';
 };
-type LoginInfo = { status: string; url?: string; message?: string; host?: string; providerId?: string };
-type ModelState = {
+export type LoginInfo = { status: string; url?: string; message?: string; host?: string; providerId?: string };
+export type ModelState = {
   connections: ConnectionInfo[];
   routing: Partial<Record<Tier, Candidate>>;
   liveLimit: number;
@@ -420,19 +420,21 @@ export function UsageSettings() {
   if (!state) return error ? <p className="error" role="alert">{error}</p> : <p className="settings-note">{LOADING}</p>;
   return (
     <>
-      <section className="settings-group">
-        <h3>免费模型</h3>
-        <div className="settings-card settings-card-padded">
-          <FreeModelCard
-            free={state.free}
-            busy={busy}
-            error={freeError}
-            onRedeem={code => freeAction(() => redeemFreeModel<ModelState>(code))}
-            onDisconnect={() => void freeAction(() => disconnectFreeModel<ModelState>())}
-          />
-          {freeConnected && <FreeUsageRow usage={freeUsage} />}
-        </div>
-      </section>
+      {state.free.available && (
+        <section className="settings-group">
+          <h3>免费模型</h3>
+          <div className="settings-card settings-card-padded">
+            <FreeModelCard
+              free={state.free}
+              busy={busy}
+              error={freeError}
+              onRedeem={code => freeAction(() => redeemFreeModel<ModelState>(code))}
+              onDisconnect={() => void freeAction(() => disconnectFreeModel<ModelState>())}
+            />
+            {freeConnected && <FreeUsageRow usage={freeUsage} />}
+          </div>
+        </section>
+      )}
       <section className="settings-group">
         <h3>今天</h3>
         <div className="settings-card settings-card-padded"><ConnectionsOverview state={state} /></div>

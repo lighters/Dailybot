@@ -14,6 +14,19 @@ import { GroupConversation } from '../web/src/GroupConversation';
 import type { GroupChat } from '../src/contracts/group-chat';
 import { SETTINGS_SECTIONS } from '../web/src/SettingsDialog';
 import { PermissionsView } from '../web/src/PermissionsSettings';
+import { ChatMessages } from '../web/src/ChatMessages';
+import { SimulationStrip } from '../web/src/ModelStatusNote';
+import {
+  CONNECT_TOAST_MS,
+  ConnectModelDialog,
+  connectToastText,
+  formatVerifyError,
+  maskApiKeyPreview,
+  RECOMMENDED_PROVIDERS,
+  TESTING_HELPER_TEXT,
+  VERIFY_OTHER_ERROR_COPY,
+} from '../web/src/ConnectModelDialog';
+import type { ChatMessage, TaskRecord } from '../src/contracts/domain';
 
 const bot: BotDefinition = {
   botId: 'main', ownerId: 'o', name: 'Daily', purpose: '你的主助手', profileVersion: 1, status: 'active', pinned: false,
@@ -270,3 +283,192 @@ describe('待处理 (R4-07, direction B)', () => {
     expect(buttons(html)).toHaveLength(2);
   });
 });
+
+describe('连接一个模型 (F1, direction A)', () => {
+  const baseChatProps = (messages: ChatMessage[], tasks: TaskRecord[]) => ({
+    bot,
+    bots: [bot],
+    chat: { bot, messages, tasks },
+    taskSteps: {},
+    deltas: {},
+    onDraft: noop,
+    onCreateBot: noop,
+    onOpenBot: noop,
+    onOpenRoutines: noop,
+    onRetry: noop,
+    onResend: noop,
+    onOpenModels: noop,
+    onConfirmProposal: async () => {},
+    onDismissProposal: async () => {},
+    onCancelTask: noop,
+  });
+
+  it('registers 连接一个模型 in Design.md while keeping 用量与预算 in SETTINGS_SECTIONS', () => {
+    const design = readFileSync('Design.md', 'utf8');
+    const onboarding = design.slice(
+      design.indexOf('## 入门体验与模型状态'),
+      design.indexOf('## 入口清单'),
+    );
+    expect(onboarding).toContain('连接一个模型');
+    expect(onboarding).toContain('连接模型，真正处理这件事');
+    expect(onboarding).toContain('模拟回复 · 已用真实模型重新回答');
+    expect(SETTINGS_SECTIONS.find(s => s.id === 'usage')?.label).toBe('用量与预算');
+  });
+
+  it('welcome card and SimulationStrip expose one connect entry at a time', () => {
+    const welcome = renderToStaticMarkup(createElement(ChatMessages, {
+      ...baseChatProps([], []),
+      mode: 'simulation',
+      connectCardHidden: false,
+      onHideConnectCard: noop,
+    }));
+    expect(welcome).toContain('模拟模式只演示界面流程，不会处理你的内容。连接一个模型，2 分钟就能用起来。');
+    expect(welcome).toContain('class="connect-card-link"');
+    const stripHidden = renderToStaticMarkup(createElement(SimulationStrip, {
+      mode: 'simulation', onConnect: noop, cardOffersConnect: true,
+    }));
+    expect(buttons(stripHidden)).toHaveLength(0);
+    const stripShown = renderToStaticMarkup(createElement(SimulationStrip, {
+      mode: 'simulation', onConnect: noop, cardOffersConnect: false,
+    }));
+    expect(buttons(stripShown).map(text)).toEqual(['连接模型']);
+  });
+
+  it('simulated reply shows 连接模型，真正处理这件事 until resent, then shows grey note', () => {
+    const simTask: TaskRecord = {
+      taskId: 't-sim', runId: 'r-sim', botId: 'main', prompt: '帮我写周报',
+      status: 'succeeded', phase: '模拟回复已保存', revision: 1,
+      history: [], maxRequests: 1, delayMs: 0,
+      botSnapshot: bot,
+      createdAt: '2026-10-28T00:00:00Z', updatedAt: '2026-10-28T00:00:01Z',
+    };
+    const simMessages: ChatMessage[] = [
+      {
+        id: 'm-u', botId: 'main', taskId: 't-sim',
+        role: 'user', content: '帮我写周报', createdAt: '2026-10-28T00:00:00Z',
+      },
+      {
+        id: 'm-a', botId: 'main', taskId: 't-sim',
+        role: 'assistant',
+        content: '（模拟回复）Daily现在是模拟模式，没有调用真实模型，所以这不是真实结果。',
+        createdAt: '2026-10-28T00:00:01Z',
+      },
+    ];
+    const beforeHtml = renderToStaticMarkup(createElement(ChatMessages, {
+      ...baseChatProps(simMessages, [simTask]),
+      mode: 'simulation',
+      connectCardHidden: true,
+    }));
+    expect(beforeHtml).toContain('连接模型，真正处理这件事');
+    expect(beforeHtml).not.toContain('模拟回复 · 已用真实模型重新回答');
+
+    const afterHtml = renderToStaticMarkup(createElement(ChatMessages, {
+      ...baseChatProps(simMessages, [simTask]),
+      mode: 'live',
+      connectCardHidden: true,
+      resentTaskIds: new Set(['t-sim']),
+    }));
+    expect(afterHtml).not.toContain('连接模型，真正处理这件事');
+    expect(afterHtml).toContain('模拟回复 · 已用真实模型重新回答');
+  });
+
+  it('ConnectModelDialog renders recommended cards in order without price or unavailable free card', () => {
+    expect(RECOMMENDED_PROVIDERS.map(p => p.providerId)).toEqual(['deepseek', 'moonshotai-cn']);
+    const connections = [
+      { providerId: 'moonshotai-cn', label: 'Moonshot AI (China)' },
+      { providerId: 'deepseek', label: 'DeepSeek' },
+      { providerId: 'qwen-token-plan-cn', label: 'Qwen Token Plan (China)' },
+      { providerId: 'openrouter', label: 'OpenRouter' },
+    ];
+    const html = renderToStaticMarkup(createElement(ConnectModelDialog, {
+      initialState: {
+        connections,
+        free: { available: false, status: 'disconnected' },
+      },
+      resendTaskId: 't-sim',
+      onClose: noop,
+      onConnected: noop,
+    }));
+    expect(html).toContain('连接一个模型');
+    expect(html).toContain('连接后 Daily 会用真实模型重新回答你刚才的消息');
+    const order = ['DeepSeek', 'Kimi'].map(name => html.indexOf(name));
+    expect(order.every(i => i >= 0)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+    expect(html).not.toContain('通义千问');
+    expect(html).not.toContain('qwen-token-plan-cn');
+    expect(html).not.toContain('免费模型');
+    expect(html).not.toContain('元');
+    expect(html).not.toContain('免费额度');
+    expect(html).toContain('type="password"');
+    expect(html).toContain('autoComplete="off"');
+    expect(html).toContain('更多服务（2）');
+  });
+
+  it('formats verify errors, masked key preview, and toast copy per spec §4 and §7', () => {
+    expect(TESTING_HELPER_TEXT).toBe('发一条很小的测试请求，不计入今日预算');
+    expect(VERIFY_OTHER_ERROR_COPY).toBe('{服务名} 没有通过测试，稍后再试。Key 没有保存。');
+    expect(CONNECT_TOAST_MS).toBe(4000);
+    expect(connectToastText('DeepSeek')).toBe('✓ 已连接 DeepSeek');
+    expect(connectToastText('DeepSeek', 't-sim')).toBe(
+      '✓ 已连接 DeepSeek，正在用真实模型重新回答你刚才的消息',
+    );
+    const rawError = 'upstream said: invalid api key sk-SECRET-9999';
+    const authWith401 = formatVerifyError('DeepSeek', 'platform.deepseek.com', {
+      error: rawError,
+      kind: 'auth',
+      status: 401,
+    });
+    expect(authWith401).toBe(
+      'DeepSeek 拒绝了这个 Key（401）。检查是否复制完整，或到 platform.deepseek.com → API Keys 重新生成。Key 没有保存。',
+    );
+    const authWith403 = formatVerifyError('DeepSeek', 'platform.deepseek.com', {
+      error: rawError,
+      kind: 'auth',
+      status: 403,
+    });
+    expect(authWith403).toBe(
+      'DeepSeek 拒绝了这个 Key（403）。检查是否复制完整，或到 platform.deepseek.com → API Keys 重新生成。Key 没有保存。',
+    );
+    const authWithoutStatus = formatVerifyError('DeepSeek', 'platform.deepseek.com', {
+      error: rawError,
+      kind: 'auth',
+    });
+    expect(authWithoutStatus).toBe(
+      'DeepSeek 拒绝了这个 Key。检查是否复制完整，或到 platform.deepseek.com → API Keys 重新生成。Key 没有保存。',
+    );
+    expect(authWithoutStatus).not.toContain('400');
+    expect(authWithoutStatus).not.toContain('（');
+    const networkMsg = formatVerifyError('DeepSeek', 'platform.deepseek.com', {
+      error: rawError,
+      kind: 'network',
+    });
+    expect(networkMsg).toBe('连不上 DeepSeek，检查网络后重试。Key 没有保存。');
+    const quotaMsg = formatVerifyError('DeepSeek', 'platform.deepseek.com', {
+      error: rawError,
+      kind: 'quota',
+      status: 402,
+    });
+    expect(quotaMsg).toBe('Key 可用，但账户余额不足。充值后再试。');
+    const otherMsg = formatVerifyError('DeepSeek', 'platform.deepseek.com', {
+      error: rawError,
+      kind: 'other',
+      status: 500,
+    });
+    expect(otherMsg).toBe('DeepSeek 没有通过测试，稍后再试。Key 没有保存。');
+    const unknownMsg = formatVerifyError('DeepSeek', 'platform.deepseek.com', {
+      error: rawError,
+      kind: 'unexpected',
+    });
+    expect(unknownMsg).toBe('DeepSeek 没有通过测试，稍后再试。Key 没有保存。');
+    expect(formatVerifyError('DeepSeek', 'platform.deepseek.com', null)).toBe(
+      'DeepSeek 没有通过测试，稍后再试。Key 没有保存。',
+    );
+    for (const msg of [authWith401, authWith403, authWithoutStatus, networkMsg, quotaMsg, otherMsg, unknownMsg]) {
+      expect(msg).not.toContain('upstream said');
+      expect(msg).not.toContain('sk-SECRET');
+    }
+    expect(maskApiKeyPreview('sk-3f9a12345678c21e')).toBe('sk-3••••c21e');
+    expect(maskApiKeyPreview('short')).toBe('');
+  });
+});
+

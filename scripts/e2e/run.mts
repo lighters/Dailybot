@@ -19,10 +19,13 @@ type Recipe = {
   dataDir?: true;
   /** Hosted by slow-host.mts with these arguments instead of the built server. */
   slow?: string[];
+  /** Starts the host on an empty data directory without running seed.mts. */
+  noSeed?: true;
 };
 
 const RECIPES: Record<string, Recipe> = {
   'e2e-ia.mjs': { outOnly: true },
+  'e2e-connect-model.mjs': { outOnly: true, noSeed: true },
   'e2e-sweep.mjs': { slow: ['1500', '3'] },
   'e2e-profile-proposal.mjs': { seeds: ['seed-profile-proposal.mts'] },
   'e2e-skill-draft.mjs': { seeds: ['seed-skill-draft.mts'] },
@@ -90,7 +93,8 @@ async function run(script: string): Promise<{ code: number; dir: string }> {
   if (!recipe) return { code: 2, dir };
   mkdirSync(out);
   let seed = '';
-  for (const file of ['seed.mts', ...(recipe.seeds ?? [])]) {
+  const seedFiles = recipe.noSeed ? (recipe.seeds ?? []) : ['seed.mts', ...(recipe.seeds ?? [])];
+  for (const file of seedFiles) {
     const result = spawnSync(process.execPath, ['--import', 'tsx', join('scripts/e2e', file), dir], { env, encoding: 'utf8' });
     if (result.status !== 0) return { code: result.status ?? 1, dir };
     seed = result.stdout.trim().split('\n').at(-1) ?? '';

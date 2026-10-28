@@ -1,7 +1,7 @@
 import { newRequestId } from './request-id';
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
-  CHAT_PAGE, CHAT_PAGE_MAX, MESSAGE_MAX, PLAN_NAME_MAX,
+  CHAT_PAGE, CHAT_PAGE_MAX, isLiveTask, MESSAGE_MAX, PLAN_NAME_MAX,
   type BotActivity, type BotAttachment, type BotCapabilities, type BotDefinition, type ChatMessage, type LiveOutcome,
   type TaskRecord,
 } from '../../src/contracts/domain';
@@ -54,6 +54,11 @@ import { GroupDetails } from './GroupDetails';
 import { GroupDialog } from './GroupDialog';
 import { PendingPanel } from './PendingPanel';
 import type { PendingItem } from '../../src/tasks/pending';
+import {
+  CONNECT_TOAST_MS,
+  ConnectModelDialog,
+  connectToastText,
+} from './ConnectModelDialog';
 
 // Opened on demand, so they and the sections and panels they bring are not in the first download.
 const SettingsDialog = lazy(() => import('./SettingsDialog').then(module => ({ default: module.SettingsDialog })));
@@ -142,10 +147,23 @@ export function App() {
       .then(value => setComputerLocal(value.local))
       .catch(() => setComputerLocal(false));
   }, []);
-  // Connect prompts exist only in simulation; re-read after Settings closes, where the invite code is redeemed.
+  // Connect prompts exist only in simulation; re-read after Settings or ConnectModelDialog closes.
   const [offerFreeModel, setOfferFreeModel] = useState(false);
+  const [connectingModel, setConnectingModel] = useState<{ open: boolean; resendTaskId?: string }>({
+    open: false,
+  });
+  const [connectToast, setConnectToast] = useState('');
+  const toastTimerRef = useRef<number | undefined>(undefined);
+  const [resentTaskIds, setResentTaskIds] = useState<Set<string>>(() => new Set());
+  const resentTaskIdsRef = useRef<Set<string>>(new Set());
+  useEffect(
+    () => () => {
+      if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    },
+    [],
+  );
   useEffect(() => {
-    if (mode !== 'simulation' || settings) return;
+    if (mode !== 'simulation' || settings || connectingModel.open) return;
     let active = true;
     void readFreeModelOffer().then(offer => {
       if (active) setOfferFreeModel(offer);
@@ -153,7 +171,7 @@ export function App() {
     return () => {
       active = false;
     };
-  }, [mode, settings]);
+  }, [mode, settings, connectingModel.open]);
   // Hidden for this visit only: the welcome connect card returns on the next launch until a model is connected.
   const [connectPromptHidden, setConnectPromptHidden] = useState(false);
   const [retryingTaskId, setRetryingTaskId] = useState<string>(); const retryIntents = useRef(new Map<string,string>());
@@ -854,7 +872,17 @@ export function App() {
   async function retryReply(id: string) {
     if (retryingTaskId) return;
     const record = chat?.tasks.find(t => t.taskId === id) as PresentedTask | undefined;
-    if (!record || !taskOutcome(record).canRetry) return;
+    const canRetrySimulated = Boolean(
+      record &&
+        !isLiveTask(record) &&
+        !resentTaskIdsRef.current.has(id) &&
+        !record.replyRetryTaskId,
+    );
+    if (!record || (!taskOutcome(record).canRetry && !canRetrySimulated)) return;
+    if (canRetrySimulated) {
+      resentTaskIdsRef.current.add(id);
+      setResentTaskIds(new Set(resentTaskIdsRef.current));
+    }
     // Reuse the request id so a repeated click retries the same reply instead of creating another.
     const requestId = retryIntents.current.get(id) ?? newRequestId();
     retryIntents.current.set(id, requestId);
@@ -868,6 +896,45 @@ export function App() {
       setError((e as Error).message);
     } finally {
       setRetryingTaskId(undefined);
+    }
+  }
+  const lastSimulatedTaskId = useMemo(() => {
+    if (!chat) return undefined;
+    for (let i = chat.messages.length - 1; i >= 0; i -= 1) {
+      const m = chat.messages[i];
+      if (!m || m.role !== 'user' || m.recalledAt || !m.taskId) continue;
+      const record = chat.tasks.find(t => t.taskId === m.taskId);
+      const reply = chat.messages.find(a => a.role === 'assistant' && a.taskId === m.taskId);
+      if (!record || !reply || isLiveTask(record)) return undefined;
+      const isSim = reply.content.startsWith('（模拟回复）') || record.phase === '模拟回复已保存';
+      if (!isSim) return undefined;
+      if (
+        resentTaskIds.has(record.taskId) ||
+        record.replyRetryTaskId ||
+        chat.tasks.some(t => t.replyRetryOf === record.taskId)
+      ) {
+        return undefined;
+      }
+      return record.taskId;
+    }
+    return undefined;
+  }, [chat, resentTaskIds]);
+  function openConnectModel(resendTaskId?: string) {
+    setMobileNav(false);
+    setConnectingModel({ open: true, resendTaskId });
+  }
+  function handleModelConnected(serviceName: string, resendTaskId?: string) {
+    setConnectingModel({ open: false });
+    setMode('live');
+    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    setConnectToast(connectToastText(serviceName, resendTaskId));
+    toastTimerRef.current = window.setTimeout(() => {
+      setConnectToast('');
+      toastTimerRef.current = undefined;
+    }, CONNECT_TOAST_MS);
+    void refresh();
+    if (resendTaskId) {
+      void retryReply(resendTaskId);
     }
   }
   async function decideCommand(id: string, decision: CommandDecision) {
@@ -1042,6 +1109,11 @@ export function App() {
   const delegationBots = current ? eligibleDelegationBots(current, bots) : [];
   return <div className="app-shell">
     {document.documentElement.dataset.shell === 'desktop' && <div className="titlebar-drag" aria-hidden="true"/>}
+    {connectToast && (
+      <div className="connect-toast" role="status" aria-live="polite">
+        {connectToast}
+      </div>
+    )}
     <a className="skip-link" href="#chat-composer">跳到消息输入</a>
     {mobileNav && <button className="nav-scrim" aria-label="关闭 Bot 列表" onClick={() => setMobileNav(false)}/>}
     <Sidebar
@@ -1056,7 +1128,14 @@ export function App() {
       onCreate={() => { setMobileNav(false); setCreating(true); }}
       groups={groups}
       onCreateGroup={() => { setMobileNav(false); setCreatingGroup(true); }}
-      onOpenSettings={section => { setMobileNav(false); openSettings(section); }}
+      onOpenSettings={section => {
+        setMobileNav(false);
+        if (section === 'usage' && mode !== 'live') {
+          openConnectModel(lastSimulatedTaskId);
+          return;
+        }
+        openSettings(section);
+      }}
       resultsOpen={panel === 'results'}
       unreadResults={unseenTotal}
       onOpenResults={() => { setMobileNav(false); togglePanel('results'); }}
@@ -1092,7 +1171,12 @@ export function App() {
         onChanged={() => void refreshActivity()}
         onError={showGroupError}
         strip={(
-          <SimulationStrip mode={mode} offerFreeModel={offerFreeModel} cardOffersConnect={false} onConnect={() => openSettings('usage')}/>
+          <SimulationStrip
+            mode={mode}
+            offerFreeModel={offerFreeModel}
+            cardOffersConnect={false}
+            onConnect={() => openConnectModel()}
+          />
         )}
         banner={error ? (
           <ErrorBanner message={error} onReconnect={() => { setError(''); void refresh(); }} onDismiss={() => setError('')} />
@@ -1138,7 +1222,8 @@ export function App() {
             onRecall={current.status === 'active' ? setRecalling : undefined}
             onReact={current.status === 'active' ? (id, emoji) => void reactToMessage(id, emoji) : undefined}
             onReply={current.status === 'active' ? replyToMessage : undefined}
-            onOpenModels={() => openSettings('usage')}
+            onOpenModels={openConnectModel}
+            resentTaskIds={resentTaskIds}
             mode={mode}
             offerFreeModel={offerFreeModel}
             connectCardHidden={connectPromptHidden}
@@ -1252,7 +1337,7 @@ export function App() {
               Boolean(current?.isMain) && chat?.bot.botId === selected && !connectPromptHidden
                 && !chat.messages.some(message => message.role === 'user')
             }
-            onConnect={() => openSettings('usage')}
+            onConnect={() => openConnectModel(lastSimulatedTaskId)}
           />
           {replyTo && (
             <ComposerQuote
@@ -1410,6 +1495,13 @@ export function App() {
           <SettingsDialog section={settings} onSection={openSettings} onClose={closeSettings}/>
         </Suspense>
       </SettingsContext.Provider>
+    )}
+    {connectingModel.open && (
+      <ConnectModelDialog
+        resendTaskId={connectingModel.resendTaskId}
+        onClose={() => setConnectingModel({ open: false })}
+        onConnected={handleModelConnected}
+      />
     )}
   </div>;
 }
