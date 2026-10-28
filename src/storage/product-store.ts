@@ -286,6 +286,12 @@ export class ProductStore {
         botId: botId ?? id,
         data: { name: val.name, status: val.status },
       });
+    } else if (kind === 'goal') {
+      this.appendEvent({
+        type: 'goal.updated',
+        botId,
+        data: { goalId: id, revision: val.revision, status: val.status },
+      });
     } else if (kind === 'bot-routine') {
       this.appendEvent({
         type: 'routine.updated',

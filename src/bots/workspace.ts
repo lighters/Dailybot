@@ -331,7 +331,7 @@ export class WorkspaceService {
   private stateInternal(botId: string, id: string, paused: boolean, goalId?: string) {
     const record = this.routine(botId, id); if (typeof paused !== 'boolean') throw new AppError('计划状态无效');
     if (!paused) this.requireActive(botId);
-    if (record.paused === paused) return record;
+    if (record.paused === paused && (goalId !== undefined || record.pausedByGoal === undefined)) return record;
     if (!paused && record.until && Date.now() >= untilEnds(record.until)) {
       throw new AppError('计划已过截止日期，请先修改或去掉截止日期再恢复', 409);
     }

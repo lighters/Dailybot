@@ -10,6 +10,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { ProposalCard } from '../web/src/ProposalCard';
 import { GOAL_CONTEXT_CHARACTERS, GOAL_CONTEXT_MAX, GOAL_FIELD_MAX } from '../src/contracts/goals.js';
+import { eventsTouch } from '../web/src/events';
 
 // R7-01 (entry: direction A, 2026-10-27): "帮我持续推进这件事" becomes a goal the user confirms on a card. A goal
 // keeps who owns it, when it is done, what each delivery is and the next step; only the user changes its state.
@@ -114,6 +115,71 @@ test('only a lasting request typed by the user makes a goal card, one per turn',
   expect(application.proposals.proposeGoal(task.taskId, { instruction: ASK, ...GOAL })).toMatchObject({ proposalId: first });
   expect(application.proposals.proposeGoal(task.taskId, { instruction: ASK, ...GOAL, title: '另一个目标' }))
     .toMatchObject({ rejected: true });
+});
+
+test.each([
+  ['不要持续跟进这件事，只查今天新闻', '持续跟进这件事'],
+  ['翻译这句话“帮我持续跟进市场变化”', '帮我持续跟进市场变化'],
+  ['解释每周报告和一次报告的区别', '每周'],
+  ['请帮我讨论持续跟进市场变化的方案', '持续跟进市场变化'],
+  ['只给持续跟进的建议，不要实际操作', '持续跟进'],
+])('the full request blocks a goal card even when its excerpt sounds ongoing: %s', async (prompt, instruction) => {
+  const application = await open();
+  const task = application.tasks.send(research(application).botId, prompt, 'negative-goal');
+  expect(application.proposals.proposeGoal(task.taskId, { instruction, ...GOAL })).toMatchObject({ rejected: true });
+  expect(application.proposals.listForTask(task.taskId)).toEqual([]);
+});
+
+test.each(['complete', 'end'] as const)('goal events carry their bot and committed revision through %s', async finalAction => {
+  const application = await open();
+  const bot = research(application);
+  const task = application.tasks.send(bot.botId, ASK, 'k1');
+  const after = application.store.latestEventSeq();
+  const proposal = proposed(application.proposals.proposeGoal(task.taskId, { instruction: ASK, ...GOAL }));
+  application.proposals.confirm(proposal, 'confirm');
+  application.proposals.confirm(proposal, 'confirm-replay');
+  const [goal] = application.goals.list();
+  const plan = application.workspace.createRoutine(bot.botId, {
+    name: '周报', prompt: '整理变化', intervalMinutes: 60, requestId: 'plan',
+  });
+  const notifications: number[] = [];
+  const unsubscribe = application.store.onEvent(() => notifications.push(application.goals.get(goal.goalId).revision));
+  application.goals.link(goal.goalId, 1, plan.id, true);
+  application.goals.act(goal.goalId, 2, 'pause');
+  expect(() => application.goals.act(goal.goalId, 2, 'resume')).toThrow('目标已更新');
+  application.goals.act(goal.goalId, 3, 'resume');
+  application.goals.link(goal.goalId, 4, plan.id, false);
+  application.goals.act(goal.goalId, 5, finalAction);
+  unsubscribe();
+  const events = application.store.eventsAfter(after).filter(event => event.type === 'goal.updated');
+  expect(events.map(event => event.data)).toEqual([
+    { goalId: goal.goalId, revision: 1, status: 'active' },
+    { goalId: goal.goalId, revision: 2, status: 'active' },
+    { goalId: goal.goalId, revision: 3, status: 'paused' },
+    { goalId: goal.goalId, revision: 4, status: 'active' },
+    { goalId: goal.goalId, revision: 5, status: 'active' },
+    { goalId: goal.goalId, revision: 6, status: finalAction === 'complete' ? 'done' : 'ended' },
+  ]);
+  expect(events.every(event => event.botId === bot.botId)).toBe(true);
+  expect(eventsTouch(events, { botId: bot.botId })).toBe(true);
+  expect(eventsTouch(events, { botId: 'other-bot' })).toBe(false);
+  expect(notifications).toEqual([2, 3, 4, 5, 6]);
+  const server = await createHttpServer(application);
+  try {
+    expect((await server.inject({ method: 'GET', url: '/api/goals' })).json().goals)
+      .toEqual([expect.objectContaining({
+        goalId: goal.goalId, status: finalAction === 'complete' ? 'done' : 'ended', revision: 6, routineIds: [],
+      })]);
+  } finally {
+    await server.close();
+  }
+});
+
+test('an affirmative ongoing request still makes a goal when an unrelated edit is forbidden', async () => {
+  const application = await open();
+  const prompt = `${ASK}，不要修改其他计划`;
+  const task = application.tasks.send(research(application).botId, prompt, 'positive-goal');
+  proposed(application.proposals.proposeGoal(task.taskId, { instruction: ASK, ...GOAL }));
 });
 
 test('pausing, resuming, completing and ending need the current revision; an archived assistant\'s goal waits', async () => {
@@ -346,6 +412,29 @@ test('a plan the user resumes and pauses again while the goal is paused is the u
   const paused = (id: string) => application.workspace.details(bot.botId).routines.find(r => r.id === id)?.paused;
   expect([paused(mine), paused(edited)]).toEqual([true, false]);
 });
+
+test.each(['pause', 'resume', 'edit'] as const)(
+  'an explicit %s while goal-paused preserves the right pause owner, including a same-state pause', async action => {
+    const application = await open();
+    const bot = research(application);
+    const goal = application.goals.create({ botId: bot.botId, ...GOAL, sourceTaskId: 'source' }, 'goal');
+    const plan = application.workspace.createRoutine(bot.botId, {
+      name: '周报', prompt: '整理变化', intervalMinutes: 60, requestId: 'plan',
+    });
+    application.goals.link(goal.goalId, 1, plan.id, true);
+    const stopped = application.goals.act(goal.goalId, 2, 'pause');
+    if (action === 'edit') {
+      application.workspace.updateRoutine(bot.botId, plan.id, { prompt: '整理最新变化' }, 2);
+    } else {
+      application.workspace.setRoutine(bot.botId, plan.id, action === 'pause');
+    }
+    const changed = application.store.get<{ pausedByGoal?: string }>('bot-routine', plan.id);
+    expect(changed?.pausedByGoal).toBe(action === 'edit' ? goal.goalId : undefined);
+    application.goals.act(goal.goalId, stopped.revision, 'resume');
+    expect(application.workspace.details(bot.botId).routines.find(routine => routine.id === plan.id)?.paused)
+      .toBe(action === 'pause');
+  },
+);
 
 test('a plan belongs to one open goal at a time', async () => {
   const application = await open();

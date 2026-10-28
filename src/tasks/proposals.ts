@@ -24,7 +24,7 @@ import type { SkillInput, SkillService } from '../skills/service.js';
 import type { GoalService } from '../goals/service.js';
 import { GOAL_FIELD_MAX, GOAL_TITLE_MAX } from '../contracts/goals.js';
 import { SKILL_BODY_MAX, SKILL_NAME_MAX, SKILL_WHEN_MAX } from '../contracts/skills.js';
-import { instructionBound, repeatsQuote } from '../bots/action-guard.js';
+import { blockedByGuard, instructionBound, ONGOING_GOAL_WORDS, repeatsQuote } from '../bots/action-guard.js';
 import { WAITING_FOR_ANSWER } from '../contracts/questions.js';
 import { listTaskSteps } from './steps.js';
 import { LIBRARY_FULL_MESSAGE, LIBRARY_NOTE_CHARACTERS, LIBRARY_TITLE_CHARACTERS } from '../contracts/library-context.js';
@@ -47,8 +47,6 @@ const PROFILE_NOT_LASTING = '用户没有说以后都这样做，不能修改职
 const GOAL_NOT_LASTING = '用户没有要求持续推进，不能创建目标；这次的事直接做即可';
 const GOAL_HANDLED = '用户已处理这张目标提议，不要再次提议';
 const GOAL_AFTER_READING = '本轮已经读取过网页、资料或其他内容，目标请在单独一条消息里提出';
-// A goal outlives the turn, so only the user's own words asking for something ongoing may start one.
-const ONGOING_WORDS = /持续|跟进|跟踪|直到|一直|长期|定期|每天|每周|每月|推进/u;
 interface GoalDraft { instruction: string; title: string; doneWhen: string; deliverable: string; nextStep: string }
 const PROFILE_AFTER_READING = '本轮已经读取过网页、资料或其他内容，职责修改请在单独一条消息里提出';
 // A role is in every later prompt, so only the user's own words asking for a lasting change may start a card.
@@ -550,6 +548,8 @@ export class ProposalService {
   proposeGoal(taskId: string, input: GoalDraft): MemoryProposalResult {
     const task = this.draftTask(taskId, input.instruction);
     if ('rejected' in task) return task;
+    const guardReason = blockedByGuard('create_goal', task.prompt);
+    if (guardReason) return { rejected: true, reason: guardReason };
     const line = (value: string) => value.replace(/\s+/gu, ' ').trim();
     const args = {
       title: line(input.title), doneWhen: line(input.doneWhen), deliverable: line(input.deliverable), nextStep: line(input.nextStep),
@@ -565,7 +565,9 @@ export class ProposalService {
       return { proposed: true, proposalId: replayed.proposalId, summary: replayed.summary };
     }
     if (own.length > 0) return { rejected: true, reason: `本轮已经提过目标（${own[0].summary}），不要再次提议` };
-    if (!ONGOING_WORDS.test(input.instruction)) return { rejected: true, reason: GOAL_NOT_LASTING };
+    if (!ONGOING_GOAL_WORDS.test(task.prompt) || !ONGOING_GOAL_WORDS.test(input.instruction)) {
+      return { rejected: true, reason: GOAL_NOT_LASTING };
+    }
     // Its words go into every later prompt of this assistant, like a role, so nothing read this turn may write them.
     if (listTaskSteps(this.store, taskId).some(step => step.toolName !== 'propose_goal')) {
       return { rejected: true, reason: GOAL_AFTER_READING };

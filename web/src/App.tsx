@@ -236,14 +236,16 @@ export function App() {
   // withContext: also re-read the assistant's library, results, capabilities and attachments.
   const refresh = useCallback(async (initial = false, withContext = true) => {
     try {
-      const [next, status, listed, waiting] = await Promise.all([
+      const [next, status, listed, waiting, kept] = await Promise.all([
         api<BotList>('/api/bots'),
         api<{ modelRequests: number; mode: string; lastLiveOutcome?: LiveOutcome }>('/api/status'),
         api<{ groups: GroupListing[] }>('/api/groups'),
         api<{ items: PendingItem[] }>('/api/pending'),
+        api<{ goals: Goal[] }>('/api/goals'),
       ]);
       setBots(next.bots); setActivity(next.activity ?? {}); setUnseen(next.unseen ?? {}); setGroups(listed.groups);
       setPending(waiting.items);
+      setGoals(kept.goals);
       setMode(status.mode); setLiveOutcome(status.lastLiveOutcome);
       setError(previous => isConnectionError(previous) ? '' : previous);
       let id = selectedRef.current;
@@ -356,9 +358,9 @@ export function App() {
             shouldRefresh = true;
           } else if (
             e.type === 'task.updated' || e.type === 'notification.updated' || e.type === 'proposal.updated' ||
-            e.type === 'command.updated' || e.type === 'question.updated'
+            e.type === 'command.updated' || e.type === 'question.updated' || e.type === 'goal.updated'
           ) {
-            // Another Bot's task or plan result only changes its sidebar status, so refetch just the Bot list.
+            // Another Bot's update refreshes the sidebar, pending cards and goals without reloading the open chat.
             shouldRefreshActivity = true;
           }
         }
