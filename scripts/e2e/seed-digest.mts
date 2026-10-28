@@ -44,5 +44,13 @@ tasks.publishDigest(task.taskId, [
   },
 ]);
 tasks.finish(task.taskId, 'succeeded', '第 1 期两条，见下方动态卡。');
-console.log(JSON.stringify({ botId: research.botId, taskId: task.taskId }));
+// Separate chat so the success card and both missing-reply states can each be inspected at all three widths.
+const fallbackBot = bots.create({ name: '动态异常助手（合成）', purpose: '验证已保存动态的失败状态' }, 'digest-fallback-bot').bot;
+const saved = tasks.get(task.taskId).digest!;
+for (const status of ['failed', 'cancelled'] as const) {
+  const pending = tasks.send(fallbackBot.botId, `整理动态（${status}，合成）`, `digest-${status}`);
+  tasks.publishDigest(pending.taskId, saved);
+  tasks.finish(pending.taskId, status);
+}
+console.log(JSON.stringify({ botId: research.botId, taskId: task.taskId, fallbackBotId: fallbackBot.botId }));
 store.close();

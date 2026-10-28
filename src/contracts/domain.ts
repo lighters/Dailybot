@@ -39,6 +39,8 @@ export interface ChatMessage {
 /** The message a request replies to (回复), frozen at admission; its text leaves with the recalled message. */
 export interface MessageQuote {
   messageId: string; role: 'user' | 'assistant'; content: string; truncated?: true; recalledAt?: string;
+  /** Selected digest item, frozen from the source assistant message's task. Absent for ordinary quotes. */
+  digestItemIndex?: number;
 }
 export type RoutineMaterials = 'snapshot' | 'latest';
 /** Which result a plan repeats and whether it reads the material frozen with it or the Bot's current library. */
@@ -148,6 +150,8 @@ export interface TaskRecord {
   fromCard?: true;
   /** 动态 (R7-02 C, branch): the items this run published with publish_digest, shown as a card under its reply. */
   digest?: DigestItem[];
+  /** Hash of the first normalized model request, before evidence-derived verification. Older records omit it. */
+  digestRequestFingerprint?: string;
   /** The assistant's open goals when the task was admitted (R7-01); absent when it has none. */
   goalContext?: GoalSnapshot[];
   /** Open goals left out of goalContext by its limits; absent when none were. */

@@ -29,6 +29,20 @@ test('换了附件、加了资料、引用或修改对象，草稿不算已发�
   expect(draftAlreadySent(sent, { content: '整理一下' })).toBe(false);
 });
 
+test('同一源消息的不同动态条目分别核对；刷新丢失引用仍可确认已发送', () => {
+  const body = { ...sent, digestItemIndex: 0 };
+  const stored = { fingerprint: 'digest', id: 'r-1', body };
+  expect(readPendingSend(JSON.stringify(stored))?.body).toEqual(body);
+  expect(draftAlreadySent(body, { content: '整理', quoteMessageId: 'q', digestItemIndex: 1 })).toBe(false);
+  expect(draftAlreadySent(body, { content: '整理', quoteMessageId: 'q' })).toBe(false);
+  expect(draftAlreadySent(body, { content: '整理', quoteMessageId: 'q', digestItemIndex: 0 })).toBe(true);
+  expect(draftAlreadySent(body, { content: '整理' })).toBe(true);
+  for (const digestItemIndex of [-1, 0.5, 8, '0']) {
+    const bad = { ...stored, body: { ...body, digestItemIndex } };
+    expect(readPendingSend(JSON.stringify(bad))?.body).toBeUndefined();
+  }
+});
+
 test('待发送记录只在保存后 24 小时内用来查询或沿用', () => {
   expect(pendingFresh(1_000, 1_000 + PENDING_SEND_MAX_AGE_MS - 1)).toBe(true);
   expect(pendingFresh(1_000, 1_000 + PENDING_SEND_MAX_AGE_MS)).toBe(false);

@@ -1,5 +1,5 @@
 import { createRequire } from 'node:module';
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 // playwright-core is not a project dependency: point DAILYBOT_E2E_PLAYWRIGHT at an installed copy (see README.md).
 const { chromium } = createRequire(import.meta.url)(process.env.DAILYBOT_E2E_PLAYWRIGHT ?? 'playwright-core');
 
@@ -12,12 +12,14 @@ const browser = await chromium.launch({ executablePath: process.env.DAILYBOT_E2E
 const results = {};
 const failures = [];
 for (const [name, width, height] of [['1280', 1280, 800], ['1920', 1920, 1080], ['375', 375, 812]]) {
-  const page = await (await browser.newContext({ viewport: { width, height } })).newPage();
+  const page = await (await browser.newContext({
+    viewport: { width, height }, reducedMotion: 'reduce', permissions: ['clipboard-read', 'clipboard-write'],
+  })).newPage();
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   await page.addInitScript(botId => {
     localStorage.setItem('dailybot.onboarding.completed', 'true');
-    localStorage.setItem('dailybot.selected', botId);
+    if (!localStorage.getItem('dailybot.selected')) localStorage.setItem('dailybot.selected', botId);
   }, seed.botId);
   await page.goto(base);
   await page.locator('.digest-card').waitFor();
@@ -41,12 +43,89 @@ for (const [name, width, height] of [['1280', 1280, 800], ['1920', 1920, 1080], 
     || draft !== '先说一句\n以后动态里少一点「Agent 实践」这类内容' || errors.length) {
     failures.push(name);
   }
-  if (name === '1280') await page.screenshot({ path: `${out}/digest-less-like-1280.png` });
+  if (name === '1280') {
+    await page.screenshot({ path: `${out}/digest-less-like-1280.png` });
+    const save = await fetch(`${base}/api/tasks/${seed.taskId}/deliverable`, {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ saved: true }),
+    });
+    if (!save.ok) throw new Error(`Save result: ${save.status}`);
+    const { deliverable } = await save.json();
+    const detailResponse = await fetch(`${base}/api/deliverables/${deliverable.id}`);
+    if (!detailResponse.ok) throw new Error(`Result detail: ${detailResponse.status}`);
+    const detail = await detailResponse.json();
+    const libraryResponse = await fetch(`${base}/api/bots/${seed.botId}/library/from-result`, {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ taskId: seed.taskId }),
+    });
+    if (!libraryResponse.ok) throw new Error(`Save to Library: ${libraryResponse.status}`);
+    const note = await libraryResponse.json();
+    await page.reload();
+    const result = page.locator(`#task-message-${seed.taskId}-assistant .deliverable-card`);
+    await result.getByRole('button', { name: '复制', exact: true }).click();
+    await result.getByRole('button', { name: /^已复制/u }).waitFor();
+    const copied = await page.evaluate(() => navigator.clipboard.readText());
+    await result.getByRole('button', { name: /更多/u }).click();
+    const downloadPromise = page.waitForEvent('download');
+    await result.getByRole('menuitem', { name: '下载文档（HTML，可打印成 PDF）' }).click();
+    const download = await downloadPromise;
+    const file = `${out}/digest-result.html`;
+    await download.saveAs(file);
+    const html = readFileSync(file, 'utf8');
+    const taskResponse = await fetch(`${base}/api/tasks/${seed.taskId}`);
+    if (!taskResponse.ok) throw new Error(`Task: ${taskResponse.status}`);
+    const task = await taskResponse.json();
+    results.resultBodies = {
+      copyMatches: copied === detail.response, libraryMatches: note.content === detail.response,
+      htmlHasItems: task.digest.every(item => [item.body, item.why, item.source.url].every(value => html.includes(value))),
+    };
+    if (!Object.values(results.resultBodies).every(Boolean)) failures.push('result-bodies');
+  }
+  // These runs have no assistant reply. Their saved items remain visible, with no successful result actions.
+  await page.evaluate(botId => localStorage.setItem('dailybot.selected', botId), seed.fallbackBotId);
+  await page.reload();
+  await page.locator('.digest-card').nth(1).waitFor();
+  const fallback = {
+    cards: await page.locator('.digest-card').count(),
+    failed: await page.getByText('动态已保存 · 回复失败', { exact: true }).count(),
+    cancelled: await page.getByText('动态已保存 · 已停止', { exact: true }).count(),
+    download: await page.getByText('下载 Markdown', { exact: true }).count(),
+  };
+  const fallbackOverflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  results[name].fallback = { ...fallback, overflow: fallbackOverflow };
+  await page.locator('.digest-card').last().scrollIntoViewIfNeeded();
+  await page.screenshot({ path: `${out}/digest-fallback-${name}.png` });
+  if (fallback.cards !== 2 || fallback.failed !== 1 || fallback.cancelled !== 1 || fallback.download !== 0 || fallbackOverflow > 0) {
+    failures.push(`fallback-${name}`);
+  }
   await page.context().close();
 }
 // The buttons only fill the composer: nothing was sent.
-results.sentNothing = Object.values(results).every(result => result.messages === results['1280'].messages);
+results.sentNothing = ['1280', '1920', '375'].every(name => results[name].messages === results['1280'].messages);
 if (!results.sentNothing) failures.push('sent');
+// Submit one actual discussion, then inspect the host-frozen quote and the HTTP request's selected index.
+const discussion = await (await browser.newContext()).newPage();
+await discussion.goto(base);
+await discussion.evaluate(botId => {
+  localStorage.setItem('dailybot.onboarding.completed', 'true');
+  localStorage.setItem('dailybot.selected', botId);
+}, seed.botId);
+await discussion.reload();
+await discussion.locator('.digest-item').nth(1).getByRole('button', { name: /^讨论这一条/u }).click();
+const posted = discussion.waitForRequest(request => request.method() === 'POST' && request.url().endsWith('/messages'));
+const received = discussion.waitForResponse(response => response.request().method() === 'POST' && response.url().endsWith('/messages'));
+await discussion.locator('#chat-composer').press('Enter');
+const request = (await posted).postDataJSON();
+const response = await received;
+if (!response.ok()) throw new Error(`Discuss item: ${response.status()}`);
+const admitted = await response.json();
+results.discussion = {
+  selected: request.digestItemIndex, sourceMessage: request.quoteMessageId,
+  frozen: admitted.quote,
+};
+if (request.digestItemIndex !== 1 || admitted.quote?.digestItemIndex !== 1
+  || !admitted.quote.content.includes('作者记录了三周里代理提交被退回的比例和原因。')
+  || !admitted.quote.content.includes('https://example.com/blog/agent-review')
+  || admitted.quote.content.includes('新版本把')) failures.push('discussion');
+await discussion.context().close();
 await browser.close();
 writeFileSync(`${out}/digest-e2e.json`, `${JSON.stringify({ results, failures }, null, 2)}\n`);
 console.log(JSON.stringify({ failures }));

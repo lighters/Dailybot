@@ -7,7 +7,9 @@ import { fauxAssistantMessage, fauxProvider, fauxText, fauxToolCall } from '@ear
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { openApplication, type Application } from '../src/app/bootstrap.js';
-import { digestMarkdown, type DigestItem } from '../src/contracts/digest.js';
+import { digestMarkdown, withDigest, DIGEST_ITEMS_MAX, type DigestItem } from '../src/contracts/digest.js';
+import { DeliverableCard } from '../web/src/Deliverable';
+import { deliverableDownload } from '../src/artifacts/chat-artifact.js';
 import type { ChatMessage, TaskRecord } from '../src/contracts/domain.js';
 import { createHttpServer } from '../src/api/routes.js';
 import { visibleToolNames } from '../src/tools/registry.js';
@@ -271,6 +273,183 @@ test('each card is named by when its issue ran, so a screen reader can tell issu
   const run = { routineId: 'p1', routineName: '每天 AI 动态', scheduledAt: '2026-10-27T00:00:00.000Z', revision: 4 };
   expect(renderIssue(run)).toContain('aria-label="动态 · 每天 AI 动态 · 10/27 08:00"');
   expect(renderIssue()).toContain('aria-label="动态 · 10/20 08:00"');
+});
+
+test('publish replays the first result after new evidence, while a changed model verified flag conflicts', async () => {
+  const application = await open();
+  const bot = research(application);
+  const task = application.tasks.send(bot.botId, '整理动态', 'changing-evidence');
+  application.tasks.publishDigest(task.taskId, ITEMS);
+  expect(() => application.tasks.publishDigest(task.taskId, UNREAD)).toThrow('本轮已经发布过动态');
+  const padded = ITEMS.map(item => ({ ...item, title: `  ${item.title}  ` }));
+  expect(application.tasks.publishDigest(task.taskId, padded).digest).toEqual(UNREAD);
+  const page = evidence(task.taskId, bot.botId, ITEMS[0].source.url);
+  application.store.put('web-evidence', page.evidenceId, page);
+  expect(application.tasks.publishDigest(task.taskId, ITEMS).digest).toEqual(UNREAD);
+  expect(() => application.tasks.publishDigest(task.taskId, UNREAD)).toThrow('本轮已经发布过动态');
+});
+
+test('legacy digests keep the saved result and bind the first matching normalized replay', async () => {
+  const application = await open();
+  const bot = research(application);
+  const task = application.tasks.send(bot.botId, '整理动态', 'legacy');
+  application.tasks.patch(task.taskId, { digest: UNREAD });
+  const page = evidence(task.taskId, bot.botId, ITEMS[0].source.url);
+  application.store.put('web-evidence', page.evidenceId, page);
+  expect(application.tasks.publishDigest(task.taskId, ITEMS).digest).toEqual(UNREAD);
+  expect(() => application.tasks.publishDigest(task.taskId, UNREAD)).toThrow('本轮已经发布过动态');
+});
+
+test('a selected digest item is frozen from the source reply, with ownership, recall and replay checks', async () => {
+  const application = await open();
+  const bot = research(application);
+  const task = application.tasks.send(bot.botId, '整理动态', 'issue');
+  application.tasks.publishDigest(task.taskId, ITEMS);
+  application.tasks.finish(task.taskId, 'succeeded', '两条动态。');
+  const messages = application.tasks.chat(bot.botId);
+  const quoted = messages.find(m => m.taskId === task.taskId && m.role === 'assistant')!;
+  const user = messages.find(m => m.taskId === task.taskId && m.role === 'user')!;
+  const options = { quoteMessageId: quoted.id, digestItemIndex: 1 };
+  const sent = application.tasks.send(bot.botId, '关于这一条：', 'discuss', options);
+  expect(sent.quote).toMatchObject({ messageId: quoted.id, digestItemIndex: 1, content: digestMarkdown([UNREAD[1]]) });
+  expect(sent.quote?.content).not.toContain(ITEMS[0].title);
+  expect(sent.history.map(m => m.content).join('\n')).not.toContain(ITEMS[0].body);
+  expect(() => application.tasks.send(bot.botId, '关于这一条：', 'discuss', {
+    ...options, digestItemIndex: 0,
+  })).toThrow('请求标识与内容冲突');
+  const invalid = [
+    { digestItemIndex: 0 }, { ...options, digestItemIndex: -1 }, { ...options, digestItemIndex: 0.5 },
+    { ...options, digestItemIndex: DIGEST_ITEMS_MAX }, { ...options, digestItemIndex: 2 },
+    { ...options, quoteMessageId: user.id },
+  ];
+  for (const [index, input] of invalid.entries()) {
+    expect(() => application.tasks.send(bot.botId, '关于这一条：', `invalid-${index}`, input)).toThrow();
+  }
+  const other = application.bots.create({ name: '其他', purpose: '测试' }, 'other').bot;
+  expect(() => application.tasks.send(other.botId, '关于这一条：', 'foreign', options)).toThrow('引用的消息不存在');
+  application.tasks.recall(bot.botId, user.id);
+  expect(application.tasks.send(bot.botId, '关于这一条：', 'discuss', options).quote?.content).toBe('');
+  expect(() => application.tasks.send(bot.botId, '关于这一条：', 'recalled', options)).toThrow('已撤回');
+});
+
+test('the Faux model receives only the selected item quote with body, relevance and source', async () => {
+  const handle = fauxProvider({
+    provider: 'fake-digest-quote',
+    models: [{ id: 'm1', reasoning: false, contextWindow: 128_000, cost: { input: 1, output: 1, cacheRead: 0, cacheWrite: 0 } }],
+  });
+  const application = await open([handle.provider]);
+  const bot = research(application);
+  let modelInput = '';
+  handle.appendResponses([
+    fauxAssistantMessage(fauxToolCall('publish_digest', { items: ITEMS }, { id: 'd1' }), { stopReason: 'toolUse' }),
+    fauxAssistantMessage(fauxText('两条动态。')),
+    async (context: Context) => {
+      const user = context.messages.filter(message => message.role === 'user').at(-1)!;
+      modelInput = typeof user.content === 'string' ? user.content
+        : user.content.map(part => part.type === 'text' ? part.text : '').join('');
+      return fauxAssistantMessage(fauxText('已收到选中的条目。'));
+    },
+  ]);
+  const issue = application.tasks.send(bot.botId, '整理动态', 'model-issue');
+  await application.waitForTask(issue.taskId, WAIT_MS);
+  const quoted = application.tasks.chat(bot.botId).find(message => message.taskId === issue.taskId && message.role === 'assistant')!;
+  const discussed = application.tasks.send(bot.botId, '这一条展开', 'model-discuss', { quoteMessageId: quoted.id, digestItemIndex: 1 });
+  await application.waitForTask(discussed.taskId, WAIT_MS);
+  const input = JSON.parse(modelInput.split('\n\n', 1)[0]) as { quote: TaskRecord['quote'] };
+  expect(input.quote).toMatchObject({ digestItemIndex: 1, content: digestMarkdown([UNREAD[1]]) });
+  expect(modelInput).not.toContain(ITEMS[0].body);
+});
+
+test('HTTP accepts only an in-range item index with a source message and never trusts client item text', async () => {
+  const application = await open();
+  const bot = research(application);
+  const task = application.tasks.send(bot.botId, '整理动态', 'issue');
+  application.tasks.publishDigest(task.taskId, ITEMS);
+  application.tasks.finish(task.taskId, 'succeeded', '两条动态。');
+  const quoteMessageId = application.tasks.chat(bot.botId).find(m => m.taskId === task.taskId && m.role === 'assistant')!.id;
+  const server = await createHttpServer(application);
+  try {
+    const url = `/api/bots/${bot.botId}/messages`;
+    const payload = { content: '讨论', requestId: 'http-item', quoteMessageId, digestItemIndex: 0 };
+    const sent = await server.inject({ method: 'POST', url, payload });
+    expect(sent.statusCode, sent.body).toBe(202);
+    expect(sent.json().quote.content).toBe(digestMarkdown([UNREAD[0]]));
+    expect((await server.inject({ method: 'POST', url, payload })).json().taskId).toBe(sent.json().taskId);
+    for (const digestItemIndex of [-1, 0.5, DIGEST_ITEMS_MAX, '0']) {
+      expect((await server.inject({ method: 'POST', url, payload: { ...payload, digestItemIndex } })).statusCode).toBe(400);
+    }
+    expect((await server.inject({ method: 'POST', url, payload: {
+      content: '讨论', requestId: 'no-source', digestItemIndex: 0,
+    } })).statusCode).toBe(400);
+    const spoofed = await server.inject({ method: 'POST', url, payload: { ...payload, requestId: 'spoof', content: '客户端正文' } });
+    expect(spoofed.json().quote.content).toBe(digestMarkdown([UNREAD[0]]));
+  } finally {
+    await server.close();
+  }
+});
+
+test('all result consumers retain the same digest body and Library limits include the appended items', async () => {
+  const application = await open();
+  const bot = research(application);
+  const first = application.tasks.send(bot.botId, '整理动态', 'result');
+  application.tasks.publishDigest(first.taskId, ITEMS);
+  application.tasks.finish(first.taskId, 'succeeded', '两条动态。');
+  const task = application.tasks.get(first.taskId);
+  const result = application.deliverables.setSaved(task, true);
+  const expected = withDigest(task.response!, UNREAD);
+  expect(application.library.saveResult(bot.botId, task.taskId).note.content).toBe(expected);
+  expect(deliverableDownload(task, 1).content).toContain(expected);
+  const revised = application.tasks.send(bot.botId, '展开', 'revise', { revisionOf: result.id });
+  expect(revised.sourceContext?.response).toBe(expected);
+  const plan = application.workspace.createRoutine(bot.botId, {
+    name: '动态计划', prompt: '按这个方式做', requestId: 'plan-result',
+    schedule: { kind: 'calendar', timeZone: 'Asia/Shanghai', weekdays: [1], times: ['08:00'] },
+    source: { taskId: task.taskId, title: result.title, materials: 'snapshot' },
+  });
+  expect(application.workspace.runRoutineNow(bot.botId, plan.id, 'bound-run').sourceContext?.response).toBe(expected);
+  const html = renderToStaticMarkup(createElement(DeliverableCard, { task, deliverable: result }));
+  expect(html).toContain(`${expected.length} 字`);
+  const large = application.tasks.send(bot.botId, '整理长动态', 'large');
+  application.tasks.publishDigest(large.taskId, ITEMS);
+  application.tasks.finish(large.taskId, 'succeeded', `# 长动态\n\n${'字'.repeat(11_950)}`);
+  application.deliverables.setSaved(application.tasks.get(large.taskId), true);
+  expect(() => application.library.saveResult(bot.botId, large.taskId)).toThrow('下载 Markdown');
+});
+
+test.each(['failed', 'cancelled'] as const)('a %s final reply keeps one saved digest visible without success actions', async status => {
+  const application = await open();
+  const bot = research(application);
+  const task = application.tasks.send(bot.botId, '整理动态', 'unfinished');
+  application.tasks.publishDigest(task.taskId, ITEMS);
+  application.tasks.finish(task.taskId, status);
+  const props: Partial<ChatMessagesProps> = { bot, bots: [bot], chat: {
+    bot, messages: application.tasks.chat(bot.botId), tasks: [application.tasks.get(task.taskId)],
+  } };
+  const html = renderIssue(undefined, props);
+  expect(html.match(/class="digest-card"/gu)).toHaveLength(1);
+  expect(html).toContain(ITEMS[0].body);
+  expect(html).toContain(status === 'failed' ? '动态已保存 · 回复失败' : '动态已保存 · 已停止');
+  expect(html).not.toContain('下载 Markdown');
+  expect(html).not.toContain('保存为成果');
+  expect(() => deliverableDownload(application.tasks.get(task.taskId), 1)).toThrow('尚无已保存的完整结果');
+});
+
+test('a digest with an assistant reply never renders a duplicate fallback, and recalled requests hide it', () => {
+  const record: TaskRecord = {
+    taskId: 't1', runId: 't1', botId: owner.botId, revision: 1, prompt: '整理', botSnapshot: owner, history: [],
+    status: 'failed', phase: '失败', maxRequests: 12, delayMs: 0, createdAt: owner.createdAt, updatedAt: owner.updatedAt,
+    digest: UNREAD,
+  };
+  const messages: ChatMessage[] = [{
+    id: 'm1', botId: owner.botId, role: 'assistant', content: '回复中断', taskId: 't1', createdAt: owner.createdAt,
+  }];
+  const html = renderIssue(undefined, { chat: { bot: owner, messages, tasks: [record] } });
+  expect(html.match(/class="digest-card"/gu)).toHaveLength(1);
+  expect(html).toContain('动态已保存 · 回复失败');
+  const recalled = renderIssue(undefined, { chat: {
+    bot: owner, messages: [], tasks: [{ ...record, messageRecalledAt: owner.createdAt }],
+  } });
+  expect(recalled).not.toContain('digest-card');
 });
 
 const evidence = (taskId: string, botId: string, url: string, finalUrl = url) => ({

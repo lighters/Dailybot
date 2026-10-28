@@ -1,3 +1,4 @@
+import { withDigest } from '../../src/contracts/digest';
 import { useCallback, useRef, useState } from 'react';
 import { isLiveTask, type ActionProposal, type TaskRecord } from '../../src/contracts/domain';
 import { deliverableFileName, deliverableTitle, isDeliverable, type Deliverable } from '../../src/contracts/deliverable';
@@ -60,7 +61,7 @@ export function DeliverableCard(props: DeliverableCardProps) {
   const menuRoot = useRef<HTMLDivElement>(null);
   const closeMenu = useCallback(() => setMenuOpen(false), []);
   useDismiss(menuRoot, menuOpen, closeMenu);
-  const response = task.response;
+  const response = withDigest(task.response ?? '', task.digest);
   // A saved-plan confirmation already has its plan receipt; it is not a result to hand over.
   if (!resultCandidate(task) || !response) return null;
   const title = deliverable?.title ?? deliverableTitle(response);

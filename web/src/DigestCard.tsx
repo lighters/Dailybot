@@ -6,9 +6,9 @@ type DigestCardProps = {
   ranAt: string;
   planName?: string;
   /** Quotes the reply and adds a line about this item to the composer; absent where the chat cannot be written to. */
-  onDiscuss?: (item: DigestItem) => void;
+  onDiscuss?: (item: DigestItem, index: number) => void;
   /** Only a plan run's card: adds a line asking for less of this topic; the plan changes only through its own card. */
-  onLessLike?: (item: DigestItem) => void;
+  onLessLike?: (item: DigestItem, index: number) => void;
   /** A plan run's card: when the plan's instructions it was made from were last set. */
   preferenceAt?: string;
 };
@@ -58,10 +58,18 @@ export function DigestCard({ items, ranAt, planName, onDiscuss, onLessLike, pref
             {(onDiscuss || onLessLike) && (
               <div className="digest-actions">
                 {onDiscuss && (
-                  <button type="button" aria-label={`讨论这一条：${item.title}`} onClick={() => onDiscuss(item)}>讨论这一条</button>
+                  <button
+                    type="button"
+                    aria-label={`讨论这一条：${item.title}`}
+                    onClick={() => onDiscuss(item, index)}
+                  >讨论这一条</button>
                 )}
                 {onLessLike && (
-                  <button type="button" aria-label={`少一点这类：${item.topic}`} onClick={() => onLessLike(item)}>少一点这类</button>
+                  <button
+                    type="button"
+                    aria-label={`少一点这类：${item.topic}`}
+                    onClick={() => onLessLike(item, index)}
+                  >少一点这类</button>
                 )}
               </div>
             )}
