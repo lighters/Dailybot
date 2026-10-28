@@ -18,6 +18,14 @@ export function botStatus(activity?: BotActivity): { tone: 'failed'; label: stri
   return { tone: 'failed', label: '上次任务失败' };
 }
 
+/** A short roster label derived from the same task projection as the avatar and failure dot. */
+export function rosterStatus(activity?: BotActivity): { label: string; tone?: 'failed' } | undefined {
+  const current = activity?.current;
+  if (current?.status === 'queued') return { label: '排队中' };
+  if (current || (activity?.running ?? 0) > 0) return { label: `正在${current?.step ?? '处理'}` };
+  return botStatus(activity);
+}
+
 /** The rail's search: by shown name or role, ignoring case and spaces; the main assistant always stays. */
 export function matchingBots<T extends Pick<BotDefinition, 'botId' | 'name' | 'purpose' | 'isMain'>>(
   bots: readonly T[],

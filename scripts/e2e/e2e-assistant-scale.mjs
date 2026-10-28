@@ -12,8 +12,9 @@ const { chromium } = createRequire(import.meta.url)(process.env.DAILYBOT_E2E_PLA
 const output = resolve(process.argv[2] ?? '/tmp/dailybot-assistant-scale-evidence');
 const sizes = [1, 10, 30];
 const viewports = [
-  ['desktop', { width: 1440, height: 900 }],
-  ['phone', { width: 390, height: 844 }],
+  ['desktop', { width: 1280, height: 900 }],
+  ['wide', { width: 1920, height: 1080 }],
+  ['phone', { width: 375, height: 844 }],
 ];
 const longName = '项目交付风险与跨部门待办追踪及证据核对专用助手';
 const longPurpose = '只处理合成验收材料，整理负责人、期限、来源与待核问题，不执行任何外部操作。'.repeat(6);
@@ -41,6 +42,19 @@ function seed(app, count) {
   return bots;
 }
 
+function seedResponsibility(app, main, key) {
+  const request = app.tasks.send(main.botId, '创建一个合成会议助手，职责是整理会议', `roster-card-${key}`);
+  app.tasks.finish(request.taskId, 'succeeded', '请确认创建助手。');
+  const card = app.proposals.create({
+    runId: request.runId, taskId: request.taskId, botId: main.botId, tool: 'create_bot',
+    args: { name: '合成会议助手', purpose: '整理会议' },
+    instruction: '创建一个合成会议助手，职责是整理会议', summary: '创建合成会议助手',
+  });
+  const failure = app.tasks.send(main.botId, '合成失败验收', `roster-failure-${key}`);
+  app.tasks.finish(failure.taskId, 'failed', undefined, '合成验收：没有完成这次任务');
+  return card;
+}
+
 async function inspect(page) {
   return page.evaluate(() => ({
     overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth,
@@ -62,6 +76,12 @@ async function verify(page, bots, phone, prefix, colorScheme) {
   const items = nav.locator('.bot-item');
   await openNavigation(page, phone);
   assert.equal(await items.count(), bots.length, 'Every assistant is listed');
+  const mainItem = nav.locator(`[data-bot-id="${bots[0].botId}"]`);
+  assert.equal(await mainItem.locator('.bot-item-status').innerText(), '上次任务失败');
+  assert.equal(await mainItem.locator('.bot-item-attention').innerText(), '1 件待处理');
+  assert((await mainItem.getAttribute('aria-label')).includes('主助手'));
+  assert((await mainItem.getAttribute('aria-label')).includes('1 件待处理'));
+  assert.equal(await mainItem.locator('button, a').count(), 0, 'Status adds no nested destination');
   const labels = await items.locator('.bot-item-text').allTextContents();
   for (const bot of bots) {
     const button = nav.locator(`[data-bot-id="${bot.botId}"]`);
@@ -100,8 +120,16 @@ async function verify(page, bots, phone, prefix, colorScheme) {
   await page.waitForFunction(expected => document.querySelectorAll('.sidebar .bot-item').length === expected, matches);
   assert.equal(await nav.locator(`[data-bot-id="${last.botId}"]`).count(), 1, 'Search finds exact target');
   await page.screenshot({ path: join(output, `${prefix}-search.png`), fullPage: true });
+  await search.fill('同名会议助手');
+  if (bots.length > 1) assert.equal(await items.count(), 3, 'Search preserves both same-name identities and Daily');
+  await search.press('Tab');
+  assert.equal(await mainItem.evaluate(element => element === document.activeElement), true);
+  if (bots.length > 1) await page.keyboard.press('Tab');
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(id => document.querySelector('.sidebar [aria-current="page"]')?.dataset.botId === id,
+    bots.length > 1 ? bots[1].botId : bots[0].botId);
+  if (phone) await openNavigation(page, true);
   await search.fill('');
-  await page.waitForFunction(expected => document.querySelectorAll('.sidebar .bot-item').length === expected, bots.length);
   const target = nav.locator(`[data-bot-id="${last.botId}"]`);
   await target.scrollIntoViewIfNeeded();
   const scrollTop = await nav.locator('.bot-list').evaluate(element => element.scrollTop);
@@ -136,7 +164,8 @@ try {
         for (const colorScheme of ['light', 'dark']) {
           const prefix = `${count}-${viewportName}-${colorScheme}`;
           const entry = { count, viewportName, viewport, colorScheme, passed: false, pageErrors: [] };
-          const context = await browser.newContext({ viewport, colorScheme, reducedMotion: 'reduce' });
+          const card = seedResponsibility(app, bots[0], prefix);
+          const context = await browser.newContext({ viewport, colorScheme, reducedMotion: 'reduce', isMobile: viewportName === 'phone' });
           const page = await context.newPage();
           page.on('pageerror', error => entry.pageErrors.push(error.message));
           try {
@@ -144,6 +173,13 @@ try {
             await page.goto(origin);
             await page.locator('.bot-heading strong').waitFor();
             entry.evidence = await verify(page, bots, viewportName === 'phone', prefix, colorScheme);
+            const dismissed = await page.request.post(`${origin}/api/proposals/${card.proposalId}/dismiss`);
+            assert(dismissed.ok(), `Dismiss returns ${dismissed.status()}`);
+            await page.waitForFunction(id => {
+              const label = document.querySelector(`[data-bot-id="${id}"]`)?.getAttribute('aria-label');
+              return Boolean(label) && !label.includes('件待处理');
+            }, bots[0].botId);
+            entry.pendingClearedViaEvents = true;
             assert.deepEqual(entry.pageErrors, [], 'No page errors');
             entry.passed = true;
           } catch (error) {

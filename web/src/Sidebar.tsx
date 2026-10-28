@@ -7,7 +7,7 @@ import type { GroupListing } from '../../src/contracts/group-chat';
 import { shortcutKeys, type ShortcutAction } from '../../src/contracts/shortcuts';
 import { GroupMark } from './GroupMark';
 import { AccountMenu } from './AccountMenu';
-import { botStatus, matchingBots, sidebarNames, type RailAction } from './bot-list';
+import { matchingBots, rosterStatus, sidebarNames, type RailAction } from './bot-list';
 import { Avatar } from './ChatMessages';
 import { Icon } from './icons';
 import { useFocusRescue } from './modal';
@@ -42,6 +42,8 @@ type SidebarProps = {
   /** 待处理 (R4-07): cards waiting on the user across chats. */
   pendingPanelOpen: boolean;
   pendingCount: number;
+  /** Cards already loaded by the app; group cards belong to their group chat, not a Bot's own chat. */
+  pendingItems?: readonly { botId: string; groupId?: string }[];
   onOpenPending: () => void;
   goalsOpen: boolean;
   onOpenGoals: () => void;
@@ -103,6 +105,7 @@ type RailBotProps = {
   name: string;
   activity?: BotActivity;
   unread: number;
+  pending: number;
   selected: boolean;
   now: Date;
   menuOpen: boolean;
@@ -162,16 +165,27 @@ function useMenuTrigger(onMenu: (point: MenuPoint, opener: HTMLElement) => void)
  * One assistant in the rail. Its avatar wears the presence ring while it works; hovering or focusing shows the
  * name and what it is on, which also form the accessible name (Design.md 在场感).
  */
-function RailBot({ bot, name, activity, unread, selected, now, menuOpen, onSelect, onMenu }: RailBotProps) {
+function RailBot({ bot, name, activity, unread, pending, selected, now, menuOpen, onSelect, onMenu }: RailBotProps) {
   const presence = presenceOf(activity);
   const text = presenceText(name, activity, now);
-  const status = botStatus(activity);
+  const status = rosterStatus(activity);
+  const role = bot.isMain ? '主助手' : '专业助手';
+  const label = status?.label ?? (pending > 0 ? '等你处理' : role);
+  const attention = [pending > 0 ? `${pending} 件待处理` : '', unread > 0 ? `${unread} 条未读结果` : ''].filter(Boolean);
   const tip = usePresenceTip<HTMLButtonElement>();
   const trigger = useMenuTrigger(onMenu);
-  const described = [text?.headline ?? name, status?.label, unread ? `${unread} 条未查看的计划结果` : '']
-    .filter(Boolean)
-    .join('，');
-  const detail = text?.detail ?? [status?.label, bot.purpose].filter(Boolean).join(' · ');
+  const described = [
+    text?.headline ?? name,
+    !text && label !== role ? label : '',
+    role,
+    bot.purpose,
+    activity?.running ? `${activity.running} 项任务` : '',
+    pending > 0 ? `${pending} 件待处理` : '',
+    unread > 0 ? `${unread} 条未查看的计划结果` : '',
+  ].filter(Boolean).join('，');
+  const detail = [text?.detail ?? bot.purpose, ...attention].filter(Boolean).join(' · ');
+  const headline = text?.headline ?? (label === role ? name : `${name}，${label}`);
+  const dot = status?.tone === 'failed' ? 'bot-status failed' : pending > 0 ? 'bot-status pending' : unread > 0 ? 'bot-unread' : '';
   return (
     <>
       <button
@@ -189,12 +203,16 @@ function RailBot({ bot, name, activity, unread, selected, now, menuOpen, onSelec
         {...tip.handlers}
         {...trigger.handlers}
       >
-        <Avatar bot={bot} presence={presence}/><span className="bot-item-text">{name}</span>
+        <Avatar bot={bot} presence={presence}/>
+        <span className="bot-item-summary" aria-hidden="true">
+          <span className="bot-item-text">{name}</span>
+          <span className={`bot-item-status${status?.tone ? ` ${status.tone}` : ''}`}>{label}</span>
+          {attention.length > 0 && <span className="bot-item-attention">{attention.join(' · ')}</span>}
+        </span>
         {bot.pinned && <span className="pin" aria-label="已置顶"/>}
-        {status && <span className={`bot-status ${status.tone}`} aria-hidden="true"/>}
-        {unread > 0 && !status && <span className="bot-unread" aria-hidden="true"/>}
+        {dot && <span className={dot} aria-hidden="true"/>}
       </button>
-      {tip.anchor && !menuOpen && <PresenceTip anchor={tip.anchor} side="right" headline={text?.headline ?? name} detail={detail}/>}
+      {tip.anchor && !menuOpen && <PresenceTip anchor={tip.anchor} side="right" headline={headline} detail={detail}/>}
     </>
   );
 }
@@ -276,6 +294,10 @@ function RailGroup({ listing, selected, onSelect }: RailGroupProps) {
 export function Sidebar(props: SidebarProps) {
   const { bots, activity, unseen, selected, showAll, expanded } = props;
   const names = sidebarNames(bots);
+  const pendingByBot: Record<string, number> = {};
+  for (const item of props.pendingItems ?? []) {
+    if (!item.groupId) pendingByBot[item.botId] = (pendingByBot[item.botId] ?? 0) + 1;
+  }
   const [menuOpen, setMenuOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [menu, setMenu] = useState<{ botId: string; point: MenuPoint; opener: HTMLElement }>();
@@ -321,6 +343,7 @@ export function Sidebar(props: SidebarProps) {
               name={names[bot.botId] ?? bot.name}
               activity={activity[bot.botId]}
               unread={unseen[bot.botId] ?? 0}
+              pending={pendingByBot[bot.botId] ?? 0}
               selected={selected === bot.botId}
               now={now}
               menuOpen={menu?.botId === bot.botId}

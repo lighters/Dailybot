@@ -106,7 +106,7 @@ describe('notification states', () => {
       expanded: false, onToggleExpanded() {}, onCreateGroup() {}, searchRef: createRef<HTMLInputElement>(), mac: true,
     };
     const unread = renderToStaticMarkup(createElement(Sidebar, { ...props, unseen: { b1: 2 } }));
-    expect(unread).toContain('aria-label="打开 下班助手，2 条未查看的计划结果"');
+    expect(unread).toContain('aria-label="打开 下班助手，专业助手，提醒下班，2 条未查看的计划结果"');
     expect(unread).toContain('bot-unread');
     const read = renderToStaticMarkup(createElement(Sidebar, { ...props, unseen: {} }));
     expect(read).not.toContain('bot-unread');

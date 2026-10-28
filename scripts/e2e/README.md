@@ -48,7 +48,7 @@ kill %1
 | `e2e-inbox.mjs` | R2-10 计划结果收件箱 | `inbox-*` 截图 |
 | `e2e-rail.mjs` | 可展开的助手栏 | `rail-*` 截图 |
 | `e2e-search-settings.mjs` | 联网搜索设置 | `search-settings-*` 截图 |
-| `e2e-presence.mjs` | 在场感：工作时顶栏与左栏头像的环、悬停的一句当前动作、聊天里任务自己的停止、减少动态效果时环不动（宿主：`slow-host.mts`，参数只有输出目录；1280 / 1920 / 375） | `presence-*` 截图与 JSON |
+| `e2e-presence.mjs` | 在场感与 P0 roster：工作时顶栏与左栏头像的环、展开列表/手机抽屉当前动作与读屏名一致、身份完整、工作优先历史失败、375 无横溢出、悬停、任务停止与减少动态效果（宿主：`slow-host.mts`，参数只有输出目录；1280 / 1920 / 375） | `presence-*` 截图与 JSON |
 | `e2e-result-library.mjs` | R2-09 成果存入资料；存入后“更多”菜单的方向键跳过不可用的“已存入资料”（不满足时退出码 1；会改数据，放在 e2e-inbox-detail、e2e-select 之后） | `result-library-*` 截图与 JSON |
 | `e2e-library-draft.mjs` | R2-09 助手写资料草稿（种子：`seed-library-draft.mts`） | `library-draft-*` 截图与 JSON |
 | `e2e-skills.mjs` | R2-05 技能：设置里添加、助手详情里启用、下一条任务冻结 | `skills-*` 截图与 JSON |
@@ -138,7 +138,7 @@ export DAILYBOT_E2E_PLAYWRIGHT=$(~/.local/bin/pw-local --project "$PWD" module-p
 
 - `e2e-rich-copy.mjs <输出目录>`：成果按钮实际写剪贴板，读取刚写的合成内容，再用键盘粘入富文本区域，检查标题、表格、来源、待核、逐字原文及 HTML 转义。
 - `e2e-group-reference.mjs <输出目录>`：1280 / 1920 / 375，前序停止无回复与前序成功有回复各一例，后继执行、参考说明、刷新一致性、溢出和页面错误。
-- `e2e-assistant-scale.mjs <输出目录>`：1 / 10 / 30 个助手（含 Daily），1440 / 390，浅深色；搜索、同名区分、滚动定位、长名可读与正确聊天共 12 组。
+- `e2e-assistant-scale.mjs <输出目录>`：1 / 10 / 30 个助手（含 Daily），1280 / 1920 / 375，浅深色；搜索、同名区分、滚动定位、长名可读与正确聊天共 18 组。P0 补充：真实宿主合成失败任务与待确认卡片，列表可见失败与待处理、读屏名含身份与计数、不增加嵌套入口、键盘 Tab/Enter 选择同名助手、拒绝卡片后 SSE 清除待处理计数。任务在调度前同步结束，模型请求数为 0；可用 `pnpm e2e e2e-assistant-scale.mjs --keep` 统一运行。
 
 运行前用 `pw-local --project "$PWD" info` 检查既有环境；设置
 `DAILYBOT_E2E_PLAYWRIGHT=$(pw-local --project "$PWD" module-path)`，再用
