@@ -25,14 +25,12 @@ try {
     nextStep: '等待材料', sourceTaskId: source.taskId,
   }, 'summary-paused');
   app.goals.act(paused.goalId, paused.revision, 'pause');
-  const cardTask = app.tasks.send(bot.botId, '确认材料范围（合成）', 'summary-card');
-  app.tasks.finish(cardTask.taskId, 'succeeded', '请先确认材料范围。');
-  const card = app.proposals.create({
-    runId: cardTask.runId, taskId: cardTask.taskId, botId: bot.botId, tool: 'remember',
-    args: { content: '只核对公开来源' }, instruction: '记住只核对公开来源', summary: '只核对公开来源（合成）',
-  });
   const failed = app.tasks.send(bot.botId, '最近一次核对没有完成（合成）', 'summary-failed');
   app.tasks.patch(failed.taskId, { origin: 'routine', createdAt: new Date(Date.now() + 1000).toISOString() });
+  const card = app.proposals.create({
+    runId: failed.runId, taskId: failed.taskId, botId: bot.botId, tool: 'remember',
+    args: { content: '只核对公开来源' }, instruction: '记住只核对公开来源', summary: '只核对公开来源（合成）',
+  });
   app.tasks.finish(failed.taskId, 'failed', undefined, '合成的模型连接失败', { kind: 'network' });
   console.log(JSON.stringify({ botId: bot.botId, emptyId: empty.botId, cardId: card.proposalId, planId: plan.id }));
 } finally {

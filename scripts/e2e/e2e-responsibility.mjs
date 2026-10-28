@@ -32,6 +32,10 @@ try {
     await summary.getByText('最近一次核对没有完成（合成）', { exact: true }).waitFor();
     const facts = await request(`/api/bots/${seed.botId}/details`);
     const text = await summary.innerText();
+    const recent = (await summary.locator('.panel-row').nth(2).innerText()).replace(/\s+/gu, ' ');
+    if (!facts.responsibility.latestTask.waiting || !recent.includes('执行失败 · 需要你处理')) {
+      throw new Error(`pending hides task outcome ${width}`);
+    }
     const readOnly = await summary.locator('button,a,input,select,textarea,[tabindex]').count() === 0;
     const layout = await page.evaluate(() => {
       const section = document.querySelector('.responsibility-summary');

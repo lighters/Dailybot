@@ -51,7 +51,31 @@ test.each(['failed', 'cancelled', 'queued', 'running', 'succeeded'] as const)(
   expect(html).toContain('最近保存：旧成果');
   expect(html).toContain('1 件待处理');
   expect(html).toContain('2 条未查看的计划结果');
-  expect(render({ ...summary, latestTask: { ...summary.latestTask!, waiting: true } })).toContain('等待你处理');
+  const waitingHtml = render({ ...summary, latestTask: { ...summary.latestTask!, waiting: true } });
+  const recent = waitingHtml.slice(waitingHtml.indexOf('最近进展'), waitingHtml.indexOf('<span class="panel-row-title">需要你处理'));
+  expect(recent).toContain({ failed: '回复失败', cancelled: '已取消', queued: '等待执行', running: '进行中', succeeded: '已回复' }[status]);
+  expect(recent).toContain(' · 需要你处理');
+  expect(recent.indexOf('task-outcome')).toBeLessThan(recent.indexOf('需要你处理'));
   expect(render(summary, { unavailable: true })).not.toContain('旧成果');
   expect(render(summary, { connected: false })).not.toContain('已回复');
 });
+
+test.each(['failed', 'retrying', 'succeeded'] as const)(
+  'same-round pending card preserves the saved operation and %s reply outcome', replyStatus => {
+    const summary: BotResponsibility = {
+      ...empty, pendingCount: 1, nextPending: { label: '记忆', summary: '核对公开来源', group: false },
+      latestTask: {
+        taskId: 'saved-operation', prompt: '创建计划并记住来源要求', status: 'failed', phase: '',
+        createdAt: '2026-10-28T01:00:00Z', simulation: false, waiting: true,
+        routineResult: { action: 'create', routineId: 'plan', summary: '已创建计划' }, replyStatus,
+      },
+    };
+    const html = render(summary);
+    const recent = html.slice(html.indexOf('最近进展'), html.indexOf('<span class="panel-row-title">需要你处理'));
+    const replyLabel = { failed: '聊天回复失败', retrying: '聊天回复生成中', succeeded: '已回复' }[replyStatus];
+    expect(recent).toContain('计划操作已保存');
+    expect(recent).toContain(replyLabel);
+    expect(recent).toContain(' · 需要你处理');
+    expect(recent.indexOf(replyLabel)).toBeLessThan(recent.indexOf('需要你处理'));
+  },
+);
