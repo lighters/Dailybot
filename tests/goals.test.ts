@@ -123,6 +123,8 @@ test.each([
   ['解释每周报告和一次报告的区别', '每周'],
   ['请帮我讨论持续跟进市场变化的方案', '持续跟进市场变化'],
   ['只给持续跟进的建议，不要实际操作', '持续跟进'],
+  ['帮我持续跟进市场变化，但不要创建目标', '持续跟进市场变化'],
+  ['帮我持续跟进市场变化，但不要新建任何目标', '持续跟进市场变化'],
 ])('the full request blocks a goal card even when its excerpt sounds ongoing: %s', async (prompt, instruction) => {
   const application = await open();
   const task = application.tasks.send(research(application).botId, prompt, 'negative-goal');
@@ -175,12 +177,14 @@ test.each(['complete', 'end'] as const)('goal events carry their bot and committ
   }
 });
 
-test('an affirmative ongoing request still makes a goal when an unrelated edit is forbidden', async () => {
-  const application = await open();
-  const prompt = `${ASK}，不要修改其他计划`;
-  const task = application.tasks.send(research(application).botId, prompt, 'positive-goal');
-  proposed(application.proposals.proposeGoal(task.taskId, { instruction: ASK, ...GOAL }));
-});
+test.each(['不要修改其他计划', '不要创建定时计划', '不要新建助手'])(
+  'an affirmative ongoing request still makes a goal when an unrelated action is forbidden: %s', async constraint => {
+    const application = await open();
+    const prompt = `${ASK}，${constraint}`;
+    const task = application.tasks.send(research(application).botId, prompt, 'positive-goal');
+    proposed(application.proposals.proposeGoal(task.taskId, { instruction: ASK, ...GOAL }));
+  },
+);
 
 test('pausing, resuming, completing and ending need the current revision; an archived assistant\'s goal waits', async () => {
   const application = await open();

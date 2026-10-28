@@ -29,7 +29,10 @@ export const ONGOING_GOAL_WORDS = /持续|跟进|跟踪|直到|一直|长期|定
 // A negation only stops the action it names: "创建这个，不要修改其他计划" must still create.
 const ACTION_VERBS: Record<Exclude<GuardedAction, 'routine.list'>, { zh: string; en: string }> = {
   create_bot: { zh: '创建|新建|建立|添加|设置', en: 'create|make|set up' },
-  create_goal: { zh: `创建|新建|建立|${ONGOING_GOAL_WORDS.source}`, en: 'create|track|follow|monitor|continue' },
+  create_goal: {
+    zh: `(?:创建|新建|建立)\\s*(?:一个|任何|新的|这个)?\\s*目标|${ONGOING_GOAL_WORDS.source}`,
+    en: 'create|track|follow|monitor|continue',
+  },
   'routine.create': { zh: '创建|新建|建立|设置|设定|安排|添加', en: 'create|schedule|set up|remind|make' },
   'routine.update': { zh: '修改|更改|改动|调整|改成|改为|编辑', en: 'change|edit|update|modify' },
   'routine.pause': { zh: '暂停|停止|停用', en: 'pause|stop' },
