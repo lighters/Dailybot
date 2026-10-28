@@ -152,6 +152,10 @@ export interface TaskRecord {
   /** The question card this task asked; once set, the task takes no further action (see WAITING_FOR_ANSWER). */
   questionId?: string;
   recoveredAt?: string;
+  /** The simulated request this read-only real answer repeats; recalling it takes this answer along. */
+  simulationRetryOf?: string;
+  /** One durable real re-answer per simulated request, shared by repeated connection callbacks. */
+  simulationRetryTaskId?: string;
   replyRetryOf?: string;
   replyRetryTaskId?: string;
   replyStatus?: 'retrying' | 'succeeded' | 'failed';
@@ -280,4 +284,10 @@ export function text(value: unknown, field: string, max: number, required = true
 
 export function isLiveTask(task: TaskRecord): boolean {
   return (task.modelRoute?.candidates.length ?? 0) > 0 || task.model?.mode === 'chatgpt';
+}
+
+export function canRetrySimulation(task: TaskRecord): boolean {
+  return task.status === 'succeeded' && !isLiveTask(task) && (task.origin ?? 'chat') === 'chat'
+    && !task.groupId && !task.parentTaskId && !task.fromCard && !task.messageRecalledAt
+    && !task.createdBotId && !task.routineResult && !taskDelegations(task).length && !task.questionId;
 }

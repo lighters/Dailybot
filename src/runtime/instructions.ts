@@ -2,6 +2,10 @@ import type { TaskRecord } from '../contracts/domain.js';
 import { MAX_DELEGATIONS } from '../bots/delegation-intent.js';
 import type { ExecutionMode } from '../computer/settings.js';
 
+const SIMULATION_REANSWER_INSTRUCTION =
+  '这是连接真实模型后，对原模拟消息的一次重新回答。使用原消息冻结的资料、引用与背景处理内容，只能使用读取类工具。' +
+  '不要创建或修改助手、计划、记忆、资料或技能，不执行命令、不发送外部内容，不重复原轮次已经保存的操作或提议。' +
+  '本轮无法执行的动作如实说明，并请用户另发明确的新指令；不要说已经执行或已生成确认卡。';
 const CURRENT_REQUEST_LABEL = '本轮请求（prompt，只回应这一条）：';
 const INPUT_LAYOUT =
   '输入先给参考背景 JSON（history、libraryContext 等），最后一段“本轮请求”才是用户这一轮的请求，下文单独出现的 prompt 指它。' +
@@ -346,7 +350,12 @@ export function buildConversationInstructions(options: {
     capabilityLimits(hasComputer, computerMode),
     hasComputer ? NEW_BOT_SHARES_COMPUTER_INSTRUCTION : NEW_BOT_GRANTS_NOTHING_INSTRUCTION
   );
-  parts.push(hasMemoryProposal ? MEMORY_PROPOSAL_INSTRUCTION : NO_MEMORY_TOOL_INSTRUCTION, MEMORY_TRUTH_INSTRUCTION);
+  parts.push(
+    task.simulationRetryOf
+      ? SIMULATION_REANSWER_INSTRUCTION
+      : hasMemoryProposal ? MEMORY_PROPOSAL_INSTRUCTION : NO_MEMORY_TOOL_INSTRUCTION,
+    MEMORY_TRUTH_INSTRUCTION,
+  );
   parts.push(...memoryLines(task));
 
   if (hasQuestion) parts.push(ASK_USER_INSTRUCTION);

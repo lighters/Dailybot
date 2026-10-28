@@ -363,13 +363,26 @@ describe('连接一个模型 (F1, direction A)', () => {
     expect(beforeHtml).not.toContain('模拟回复 · 已用真实模型重新回答');
 
     const afterHtml = renderToStaticMarkup(createElement(ChatMessages, {
-      ...baseChatProps(simMessages, [simTask]),
+      ...baseChatProps(simMessages, [{ ...simTask, simulationRetryTaskId: 't-real' }, {
+        ...simTask, taskId: 't-real', runId: 'r-real', simulationRetryOf: simTask.taskId,
+        model: { mode: 'chatgpt', providerId: 'fixture', modelId: 'fixture-1' },
+      }]),
       mode: 'live',
       connectCardHidden: true,
-      resentTaskIds: new Set(['t-sim']),
     }));
     expect(afterHtml).not.toContain('连接模型，真正处理这件事');
     expect(afterHtml).toContain('模拟回复 · 已用真实模型重新回答');
+    for (const status of ['queued', 'failed'] as const) {
+      const html = renderToStaticMarkup(createElement(ChatMessages, {
+        ...baseChatProps(simMessages, [{ ...simTask, simulationRetryTaskId: 't-real' }, {
+          ...simTask, taskId: 't-real', runId: 'r-real', status, simulationRetryOf: simTask.taskId,
+          model: { mode: 'chatgpt', providerId: 'fixture', modelId: 'fixture-1' },
+        }]),
+        mode: 'live',
+      }));
+      expect(html).not.toContain('模拟回复 · 已用真实模型重新回答');
+      expect(html).toContain(status === 'queued' ? '正在用真实模型重新回答' : '真实回复未完成');
+    }
   });
 
   it('ConnectModelDialog renders recommended cards in order without price or unavailable free card', () => {
@@ -471,4 +484,3 @@ describe('连接一个模型 (F1, direction A)', () => {
     expect(maskApiKeyPreview('short')).toBe('');
   });
 });
-

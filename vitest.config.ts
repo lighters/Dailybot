@@ -18,6 +18,7 @@ const RECOVERY_DRILLS = [
   'tests/recovery.e2e.test.ts',
   'tests/routing-recovery.test.ts',
   'tests/scheduled-recovery.test.ts',
+  'tests/simulation-retry-recovery.test.ts',
   'tests/store-migration.test.ts',
   'tests/work-recovery.test.ts',
 ];

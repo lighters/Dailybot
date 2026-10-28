@@ -81,6 +81,7 @@
 | 10-19 | [weather-tool](weather-tool-acceptance.md) · [connect-model-prompt](connect-model-prompt-acceptance.md) | 天气工具、首次打开提示连接模型 |
 | 10-20 | [free-model](free-model-acceptance.md) · [tool-registry](tool-registry-acceptance.md) | 内置免费模型、工具注册表与离线回归集 |
 | 10-21 | [web-search](web-search-acceptance.md) · [web-research](web-research-acceptance.md) | 联网搜索、联网研究 |
+| 10-28 | [connect-model-dialog](2026-10-28-connect-model-dialog-acceptance.md) | 首次连接弹窗、先验证后保存、模拟消息持久重答与六项审阅修复 |
 
 ### 连接工作应用与权限
 

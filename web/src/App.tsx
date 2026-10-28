@@ -1,7 +1,7 @@
 import { newRequestId } from './request-id';
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
-  CHAT_PAGE, CHAT_PAGE_MAX, isLiveTask, MESSAGE_MAX, PLAN_NAME_MAX,
+  CHAT_PAGE, CHAT_PAGE_MAX, canRetrySimulation, MESSAGE_MAX, PLAN_NAME_MAX,
   type BotActivity, type BotAttachment, type BotCapabilities, type BotDefinition, type ChatMessage, type LiveOutcome,
   type TaskRecord,
 } from '../../src/contracts/domain';
@@ -154,8 +154,9 @@ export function App() {
   });
   const [connectToast, setConnectToast] = useState('');
   const toastTimerRef = useRef<number | undefined>(undefined);
-  const [resentTaskIds, setResentTaskIds] = useState<Set<string>>(() => new Set());
-  const resentTaskIdsRef = useRef<Set<string>>(new Set());
+  const [retryingSimulationId, setRetryingSimulationId] = useState<string>();
+  const simulationRetryIntents = useRef(new Map<string, string>());
+  const simulationRetryPending = useRef(new Set<string>());
   useEffect(
     () => () => {
       if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
@@ -872,17 +873,7 @@ export function App() {
   async function retryReply(id: string) {
     if (retryingTaskId) return;
     const record = chat?.tasks.find(t => t.taskId === id) as PresentedTask | undefined;
-    const canRetrySimulated = Boolean(
-      record &&
-        !isLiveTask(record) &&
-        !resentTaskIdsRef.current.has(id) &&
-        !record.replyRetryTaskId,
-    );
-    if (!record || (!taskOutcome(record).canRetry && !canRetrySimulated)) return;
-    if (canRetrySimulated) {
-      resentTaskIdsRef.current.add(id);
-      setResentTaskIds(new Set(resentTaskIdsRef.current));
-    }
+    if (!record || !taskOutcome(record).canRetry) return;
     // Reuse the request id so a repeated click retries the same reply instead of creating another.
     const requestId = retryIntents.current.get(id) ?? newRequestId();
     retryIntents.current.set(id, requestId);
@@ -900,27 +891,36 @@ export function App() {
   }
   const lastSimulatedTaskId = useMemo(() => {
     if (!chat) return undefined;
-    for (let i = chat.messages.length - 1; i >= 0; i -= 1) {
-      const m = chat.messages[i];
-      if (!m || m.role !== 'user' || m.recalledAt || !m.taskId) continue;
-      const record = chat.tasks.find(t => t.taskId === m.taskId);
-      const reply = chat.messages.find(a => a.role === 'assistant' && a.taskId === m.taskId);
-      if (!record || !reply || isLiveTask(record)) return undefined;
-      const isSim = reply.content.startsWith('（模拟回复）') || record.phase === '模拟回复已保存';
-      if (!isSim) return undefined;
-      if (
-        resentTaskIds.has(record.taskId) ||
-        record.replyRetryTaskId ||
-        chat.tasks.some(t => t.replyRetryOf === record.taskId)
-      ) {
-        return undefined;
-      }
-      return record.taskId;
+    const lastUser = chat.messages.findLast(message => message.role === 'user' && !message.recalledAt);
+    const record = chat.tasks.find(task => task.taskId === lastUser?.taskId);
+    return record && canRetrySimulation(record) && !record.simulationRetryTaskId ? record.taskId : undefined;
+  }, [chat]);
+
+  async function retrySimulation(id: string) {
+    if (simulationRetryPending.current.has(id)) return;
+    simulationRetryPending.current.add(id);
+    setRetryingSimulationId(id);
+    const requestId = simulationRetryIntents.current.get(id) ?? newRequestId();
+    simulationRetryIntents.current.set(id, requestId);
+    try {
+      await api<TaskRecord>(`/api/tasks/${encodeURIComponent(id)}/retry-simulation`, { requestId });
+      simulationRetryIntents.current.delete(id);
+      await refresh();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      simulationRetryPending.current.delete(id);
+      setRetryingSimulationId(undefined);
     }
-    return undefined;
-  }, [chat, resentTaskIds]);
+  }
+
   function openConnectModel(resendTaskId?: string) {
     setMobileNav(false);
+    if (mode === 'live') {
+      if (resendTaskId) void retrySimulation(resendTaskId);
+      else openSettings('usage');
+      return;
+    }
     setConnectingModel({ open: true, resendTaskId });
   }
   function handleModelConnected(serviceName: string, resendTaskId?: string) {
@@ -934,7 +934,7 @@ export function App() {
     }, CONNECT_TOAST_MS);
     void refresh();
     if (resendTaskId) {
-      void retryReply(resendTaskId);
+      void retrySimulation(resendTaskId);
     }
   }
   async function decideCommand(id: string, decision: CommandDecision) {
@@ -1223,7 +1223,7 @@ export function App() {
             onReact={current.status === 'active' ? (id, emoji) => void reactToMessage(id, emoji) : undefined}
             onReply={current.status === 'active' ? replyToMessage : undefined}
             onOpenModels={openConnectModel}
-            resentTaskIds={resentTaskIds}
+            retryingSimulationId={retryingSimulationId}
             mode={mode}
             offerFreeModel={offerFreeModel}
             connectCardHidden={connectPromptHidden}
@@ -1334,8 +1334,10 @@ export function App() {
             offerFreeModel={offerFreeModel}
             // Same condition as the welcome card's connect button in ChatMessages, which shows only the selected chat.
             cardOffersConnect={
-              Boolean(current?.isMain) && chat?.bot.botId === selected && !connectPromptHidden
-                && !chat.messages.some(message => message.role === 'user')
+              Boolean(lastSimulatedTaskId) || (
+                Boolean(current?.isMain) && chat?.bot.botId === selected && !connectPromptHidden
+                  && !chat.messages.some(message => message.role === 'user')
+              )
             }
             onConnect={() => openConnectModel(lastSimulatedTaskId)}
           />

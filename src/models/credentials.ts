@@ -1,5 +1,5 @@
-import type { Credential, CredentialStore, CredentialInfo } from '@earendil-works/pi-ai';
-import { readFile, writeFile, rename, mkdir } from 'node:fs/promises';
+import type { AuthOperationOptions, Credential, CredentialStore, CredentialInfo } from '@earendil-works/pi-ai';
+import { readFile, writeFile, rename, mkdir, rm } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { randomUUID } from 'node:crypto';
 
@@ -23,11 +23,18 @@ export class FileCredentials implements CredentialStore {
     return next;
   }
 
-  private async save(data: Record<string, Credential>) {
+  private async save(data: Record<string, Credential>, beforeCommit?: () => void) {
     await mkdir(dirname(this.path), { recursive: true, mode: 0o700 });
     const temp = `${this.path}.${randomUUID()}.tmp`;
-    await writeFile(temp, JSON.stringify(data), { mode: 0o600 });
-    await rename(temp, this.path);
+    try {
+      await writeFile(temp, JSON.stringify(data), { mode: 0o600 });
+      // No await between the guard and rename dispatch: cancellation after dispatch cannot undo the commit.
+      beforeCommit?.();
+      await rename(temp, this.path);
+    } catch (error) {
+      await rm(temp, { force: true });
+      throw error;
+    }
   }
 
   async read(provider: string): Promise<Credential | undefined> {
@@ -42,14 +49,18 @@ export class FileCredentials implements CredentialStore {
 
   async modify(
     provider: string,
-    fn: (current: Credential | undefined) => Promise<Credential | undefined>
+    fn: (current: Credential | undefined) => Promise<Credential | undefined>,
+    options?: AuthOperationOptions & { beforeCommit?: () => void },
   ): Promise<Credential | undefined> {
     return this.serial(async () => {
       const data = await this.load();
       const value = await fn(data[provider]);
       if (value !== undefined) {
         data[provider] = value;
-        await this.save(data);
+        await this.save(data, () => {
+          options?.signal?.throwIfAborted();
+          options?.beforeCommit?.();
+        });
       }
       return data[provider];
     });

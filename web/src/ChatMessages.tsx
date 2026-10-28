@@ -1,6 +1,7 @@
 import { Fragment } from 'react';
 import {
   CHAT_PAGE_MAX,
+  canRetrySimulation,
   isLiveTask,
   taskDelegations,
   type ActionProposal,
@@ -75,8 +76,8 @@ export type ChatMessagesProps = {
   /** Quotes a message into the composer; absent when this chat cannot reply (e.g. archived). */
   onReply?: (message: ChatMessage) => void;
   onOpenModels: (resendTaskId?: string) => void;
-  /** Simulated tasks that were resent after connecting a live model. */
-  resentTaskIds?: ReadonlySet<string>;
+  /** A simulated message currently being submitted for a real re-answer. */
+  retryingSimulationId?: string;
   /** Host mode from /api/status; empty until it answers. */
   mode?: string;
   /** The free model is open and not connected, so connect prompts lead to its invite code. */
@@ -343,18 +344,13 @@ function MessageItem(props: ChatMessagesProps & { message: ChatMessage }) {
   const displayContent = isFailedReply ? friendlyTaskError(record) ?? '聊天回复未完成。' : message.content;
   const isAssistantTask = message.role === 'assistant' && record;
   const isUserTask = message.role === 'user' && record;
-  const isSimulatedReply = Boolean(
-    isAssistantTask &&
-      !isLiveTask(record) &&
-      (displayContent.startsWith('（模拟回复）') || record.phase === '模拟回复已保存'),
-  );
-  const isSimulatedResent = Boolean(
-    isSimulatedReply &&
-      record &&
-      (props.resentTaskIds?.has(record.taskId) ||
-        record.replyRetryTaskId ||
-        chat.tasks.some(t => t.replyRetryOf === record.taskId)),
-  );
+  const isSimulatedReply = Boolean(isAssistantTask && canRetrySimulation(record));
+  const simulatedRetry = record?.simulationRetryTaskId
+    ? chat.tasks.find(task => task.taskId === record.simulationRetryTaskId)
+    : undefined;
+  const isSimulatedResent = Boolean(simulatedRetry?.status === 'succeeded' && isLiveTask(simulatedRetry));
+  const lastUserTaskId = chat.messages.findLast(item => item.role === 'user' && !item.recalledAt)?.taskId;
+  const simulationPending = simulatedRetry?.status === 'queued' || simulatedRetry?.status === 'running';
   if (message.recalledAt) {
     return (
       <p className="message-recalled" id={record ? `task-message-${record.taskId}-user` : undefined} tabIndex={-1}>
@@ -495,18 +491,30 @@ function MessageItem(props: ChatMessagesProps & { message: ChatMessage }) {
       )}
       {/* Which model answered is a footnote, not part of the reply (issue #4 client feedback). */}
       {isAssistantTask && <ModelUsageBadge usage={record.modelUsage} />}
-      {isAssistantTask && isSimulatedReply && !isSimulatedResent && !record.messageRecalledAt && (
+      {isAssistantTask && isSimulatedReply && !simulatedRetry && record.taskId === lastUserTaskId && bot.status === 'active' && (
         <div className="simulated-reply-actions">
           <button
             type="button"
             className="primary simulated-connect-button"
+            disabled={Boolean(props.retryingSimulationId)}
             onClick={() => props.onOpenModels(record.taskId)}
           >
-            {SIMULATED_CONNECT_BUTTON}
+            {props.retryingSimulationId === record.taskId
+              ? '正在提交真实回复…'
+              : props.mode === 'live' ? '用真实模型重新回答' : SIMULATED_CONNECT_BUTTON}
           </button>
         </div>
       )}
-      {isAssistantTask && isSimulatedResent && (
+      {isAssistantTask && isSimulatedReply && simulationPending && (
+        <p className="simulated-resent-note" role="status">正在用真实模型重新回答…</p>
+      )}
+      {isAssistantTask && isSimulatedReply && simulatedRetry && !simulationPending && !isSimulatedResent && (
+        <div className="failed-task-notice" role="status">
+          <p>真实回复未完成。{friendlyTaskError(simulatedRetry)}</p>
+          <button type="button" onClick={() => props.onDraft(record.prompt)}>编辑后重发</button>
+        </div>
+      )}
+      {isAssistantTask && isSimulatedReply && isSimulatedResent && (
         <p className="simulated-resent-note">{SIMULATED_RESENT_NOTE}</p>
       )}
     </article>

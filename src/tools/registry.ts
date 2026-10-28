@@ -131,6 +131,8 @@ export function visibleToolNames(
     // Anyone who can mail the user can start a mail-triggered run (R2-19), so it only reads: no command, no write,
     // and nothing that could carry the assistant's materials to a host the mail names.
     if (task.mailSnapshot && (spec.effect !== 'read' || spec.outbound)) return false;
+    // Connecting after a simulated reply authorizes a real answer, without replaying its saved actions or cards.
+    if (task.simulationRetryOf && spec.effect !== 'read') return false;
     if (spec.runs === 'live' && !context.live) return false;
     if (spec.runs === 'offline' && context.live) return false;
     if (spec.connector && !task.connectorGrants?.some(g => g.connectorId === spec.connector && g.resources.length)) {

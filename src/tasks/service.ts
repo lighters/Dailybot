@@ -13,6 +13,7 @@ import {
   type TaskStatus,
   type ModelSelection,
   isLiveTask,
+  canRetrySimulation,
   MESSAGE_MAX,
   taskDelegations,
   type BotSummary,
@@ -449,6 +450,48 @@ export class TaskService {
     if (!this.deliverableService) throw new AppError('成果不存在或不属于这个助手', 404);
     return this.deliverableService.resolve(botId, revisionOf);
   }
+  retrySimulation(sourceTaskId: string, requestId: string): TaskRecord {
+    requestId = text(requestId, '请求标识', 160);
+    const admitted = this.store.once(`simulation-retry:${requestId}`, JSON.stringify({ sourceTaskId }), () => {
+      const source = this.get(sourceTaskId);
+      if (source.messageRecalledAt) throw new AppError('这条消息已撤回', 409);
+      if (!canRetrySimulation(source)) throw new AppError('只能重新回答已完成且没有执行操作的模拟聊天消息', 409);
+      const bot = this.bots.get(source.botId);
+      if (bot.status !== 'active') throw new AppError('请先恢复归档 Bot', 409);
+      // One admission survives lost responses, repeated connection callbacks and host restarts.
+      if (source.simulationRetryTaskId) return this.get(source.simulationRetryTaskId);
+      const taskId = randomUUID();
+      const now = new Date().toISOString();
+      const task: TaskRecord = {
+        taskId, runId: taskId, botId: source.botId, revision: 1,
+        prompt: source.prompt, botSnapshot: structuredClone(source.botSnapshot),
+        history: structuredClone(source.history), status: 'queued', phase: '正在用真实模型重新回答',
+        maxRequests: this.maxRequests ?? readBudgetSettings(this.store).perTaskRequests,
+        delayMs: this.delayMs, createdAt: now, updatedAt: now, origin: 'chat', simulationRetryOf: source.taskId,
+        libraryContext: structuredClone(source.libraryContext ?? []),
+        librarySnapshot: structuredClone(source.librarySnapshot ?? []),
+        capabilities: structuredClone(source.capabilities ?? { web: false }),
+        connectorGrants: structuredClone(source.connectorGrants ?? []),
+        skillSnapshot: structuredClone(source.skillSnapshot ?? []),
+        memoryContext: structuredClone(source.memoryContext ?? []),
+        ...(source.quote ? { quote: structuredClone(source.quote) } : {}),
+        ...(source.summarySnapshot ? { summarySnapshot: structuredClone(source.summarySnapshot) } : {}),
+        ...(source.sourceContext ? { sourceContext: structuredClone(source.sourceContext) } : {}),
+        ...(source.userAnswers ? { userAnswers: structuredClone(source.userAnswers) } : {}),
+      };
+      this.freezeModel(task);
+      if (!isLiveTask(task)) throw new AppError('请先连接一个可用的真实模型', 409);
+      this.store.put('task', taskId, task);
+      this.patch(source.taskId, { simulationRetryTaskId: taskId });
+      this.store.message(source.botId, 'system', '正在用真实模型重新回答，已保存的操作不会重复执行。', taskId);
+      this.store.db.prepare('INSERT INTO outbox VALUES(?,?,?)').run(taskId, taskId, 'pending');
+      return task;
+    });
+    const task = this.get(admitted.taskId);
+    if (task.messageRecalledAt) throw new AppError('这条消息已撤回', 409);
+    return task;
+  }
+
   retryReply(sourceTaskId: string, requestId: string) {
     requestId = text(requestId, '请求标识', 160);
     const admitted = this.store.once(`reply:${requestId}`, JSON.stringify({ sourceTaskId }), () => {
@@ -824,6 +867,7 @@ export class TaskService {
     for (let current = queue.shift(); current; current = queue.shift()) {
       const ids = cards.filter(card => card.taskId === current?.taskId).map(card => card.answerTaskId);
       if (current.replyRetryTaskId) ids.push(current.replyRetryTaskId);
+      if (current.simulationRetryTaskId) ids.push(current.simulationRetryTaskId);
       ids.push(...resentAnswers.filter(candidate => candidate.resendOf === current?.taskId).map(candidate => candidate.taskId));
       for (const id of ids) {
         const derived = id && !found.has(id) ? this.store.get<TaskRecord>('task', id) : undefined;

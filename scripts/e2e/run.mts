@@ -21,11 +21,16 @@ type Recipe = {
   slow?: string[];
   /** Starts the host on an empty data directory without running seed.mts. */
   noSeed?: true;
+  /** A fixture host that still uses the real product routes and runtime. */
+  host?: string;
+  /** The scenario owns its synthetic component server and browser. */
+  selfHosted?: true;
 };
 
 const RECIPES: Record<string, Recipe> = {
   'e2e-ia.mjs': { outOnly: true },
-  'e2e-connect-model.mjs': { outOnly: true, noSeed: true },
+  'e2e-connect-model.mjs': { outOnly: true, noSeed: true, host: 'connect-model-host.mts' },
+  'e2e-connect-dialog-state.mjs': { outOnly: true, noSeed: true, selfHosted: true },
   'e2e-sweep.mjs': { slow: ['1500', '3'] },
   'e2e-profile-proposal.mjs': { seeds: ['seed-profile-proposal.mts'] },
   'e2e-skill-draft.mjs': { seeds: ['seed-skill-draft.mts'] },
@@ -99,9 +104,14 @@ async function run(script: string): Promise<{ code: number; dir: string }> {
     if (result.status !== 0) return { code: result.status ?? 1, dir };
     seed = result.stdout.trim().split('\n').at(-1) ?? '';
   }
-  const hostArgs = recipe.slow
-    ? ['--import', 'tsx', 'scripts/e2e/slow-host.mts', dir, ...recipe.slow]
-    : ['dist/server/app/server.js'];
+  if (recipe.selfHosted) {
+    return { code: node([join('scripts/e2e', script), out], env, join(dir, `${script}.log`)), dir };
+  }
+  const hostArgs = recipe.host
+    ? ['--import', 'tsx', join('scripts/e2e', recipe.host), dir]
+    : recipe.slow
+      ? ['--import', 'tsx', 'scripts/e2e/slow-host.mts', dir, ...recipe.slow]
+      : ['dist/server/app/server.js'];
   const host = spawn(process.execPath, hostArgs, { env: { ...env, DAILYBOT_DATA_DIR: dir, DAILYBOT_PORT: PORT }, stdio: 'ignore' });
   try {
     if (!(await ready())) return { code: 3, dir };

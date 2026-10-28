@@ -7,6 +7,7 @@ import { existsSync } from 'node:fs';
 import { basename, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Application } from '../app/bootstrap.js';
+import { ApiKeyVerificationError } from '../models/key-verification.js';
 import { registerGroupRoutes } from './group-routes.js';
 import { pendingItems } from '../tasks/pending.js';
 import {
@@ -83,7 +84,10 @@ const API_KEY_BODY_SCHEMA = {
   type: 'object',
   required: ['key'],
   additionalProperties: false,
-  properties: { key: { type: 'string', minLength: 1, maxLength: API_KEY_MAX_LENGTH, pattern: '\\S' } },
+  properties: {
+    key: { type: 'string', minLength: 1, maxLength: API_KEY_MAX_LENGTH, pattern: '\\S' },
+    verify: { type: 'boolean' },
+  },
 };
 const INVITE_CODE_MAX_LENGTH = 64;
 const REDEEM_BODY_SCHEMA = {
@@ -340,10 +344,33 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
       return { accepted: true };
     }
   );
-  server.post<ProviderParams & { Body: { key: string } }>(
+  server.post<ProviderParams & { Body: { key: string; verify?: boolean } }>(
     `${connection}/api-key`,
     { schema: { body: API_KEY_BODY_SCHEMA } },
-    async request => app.models.saveApiKey(request.params.providerId, request.body.key)
+    async (request, reply) => {
+      const controller = new AbortController();
+      const abort = () => controller.abort();
+      const onClose = () => {
+        if (!reply.raw.writableEnded) abort();
+      };
+      request.raw.once('aborted', abort);
+      reply.raw.once('close', onClose);
+      try {
+        return await app.models.saveApiKey(request.params.providerId, request.body.key, {
+          verify: request.body.verify,
+          signal: controller.signal,
+        });
+      } catch (error) {
+        if (!(error instanceof ApiKeyVerificationError)) throw error;
+        return reply.code(error.statusCode).send({
+          error: error.message, kind: error.kind,
+          ...(error.upstreamStatus !== undefined ? { status: error.upstreamStatus } : {}),
+        });
+      } finally {
+        request.raw.removeListener('aborted', abort);
+        reply.raw.removeListener('close', onClose);
+      }
+    },
   );
   server.delete<ProviderParams>(connection, async request => app.models.disconnect(request.params.providerId));
   server.post<{ Body: { code: string } }>(
@@ -399,6 +426,11 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
           // Ignore missing task record
         }
       }
+    }
+    // A real re-answer has no duplicate user message; include its durable state even when it failed without a reply.
+    for (const task of [...tasks]) {
+      if (!task.simulationRetryTaskId || tasks.some(candidate => candidate.taskId === task.simulationRetryTaskId)) continue;
+      tasks.push(app.tasks.get(task.simulationRetryTaskId));
     }
     const delegatedTasks = tasks.flatMap(t => app.tasks.children(t.taskId));
     // Cards the host made in a group are shown in that group.
@@ -911,6 +943,15 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
     return reply.header('content-disposition', attachment(file.fileName)).header('cache-control', 'no-store')
       .type('text/markdown; charset=utf-8').send(file.content);
   });
+  server.post<{ Params: { id: string }; Body: { requestId: string } }>(
+    '/api/tasks/:id/retry-simulation',
+    { schema: { body: {
+      type: 'object', additionalProperties: false, required: ['requestId'], properties: { requestId },
+    } } },
+    async (request, reply) => reply.code(202).send(
+      presentTask(app.tasks.retrySimulation(request.params.id, request.body.requestId)),
+    ),
+  );
   server.post<{ Params: { id: string }; Body: { requestId: string } }>('/api/tasks/:id/retry-reply', { schema: { body: {
     type: 'object', additionalProperties: false, required: ['requestId'], properties: { requestId },
   } } }, async (request, reply) => reply.code(202).send(presentTask(app.tasks.retryReply(request.params.id, request.body.requestId))));

@@ -1006,3 +1006,15 @@ outputs/connect-directions-20261024/*
 !outputs/feed-directions-20261027/feed-b-375.jpg
 !outputs/feed-directions-20261027/feed-c-1280.jpg
 !outputs/feed-directions-20261027/feed-c-375.jpg
+!outputs/connect-model-20261028/
+outputs/connect-model-20261028/*
+!outputs/connect-model-20261028/connect-empty-1280.jpg
+!outputs/connect-model-20261028/connect-empty-1920.jpg
+!outputs/connect-model-20261028/connect-empty-375.jpg
+!outputs/connect-model-20261028/connect-success-1280.jpg
+!outputs/connect-model-20261028/connect-success-1920.jpg
+!outputs/connect-model-20261028/connect-success-375.jpg
+!outputs/connect-model-20261028/connect-model-e2e.json
+!outputs/connect-model-20261028/dialog-state-e2e.json
+!outputs/connect-model-20261028/ia-e2e.json
+!outputs/connect-model-20261028/sweep-e2e.json

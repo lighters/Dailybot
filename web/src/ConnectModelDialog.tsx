@@ -1,10 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
-import {
-  api,
-  disconnectFreeModel,
-  redeemFreeModel,
-  type FreeModelStatus,
-} from './api';
+import { type FreeModelStatus } from './api';
 import { eventsTouch, subscribeProductEvents } from './events';
 import { useModal } from './modal';
 import {
@@ -61,7 +56,35 @@ export type VerifyFailureBody = {
   kind?: unknown;
   status?: unknown;
 };
-type VerifyOutcome = { ok: true } | { ok: false; failure: VerifyFailureBody | null };
+const OAUTH_POLL_MS = 2000;
+const OAUTH_TIMEOUT_MS = 5 * 60_000;
+const OAUTH_EXPIRED = '这次授权已过期，请重新登录。';
+const MODEL_REQUEST_ERROR = '模型服务操作未完成，请检查网络后重试。';
+const LOAD_ERROR = '暂时无法读取模型服务，请重试。';
+const FREE_SERVICE_NAME = 'Dailybot 免费模型';
+
+type ConnectionAttempt = {
+  controller: AbortController;
+  providerId?: string;
+  serviceName?: string;
+  oauthDeadline?: number;
+  pollTimer?: ReturnType<typeof setTimeout>;
+  expiryTimer?: ReturnType<typeof setTimeout>;
+};
+
+async function modelRequest<T>(url: string, signal: AbortSignal, body?: unknown, method = 'POST'): Promise<T> {
+  const response = await fetch(url, {
+    method: body === undefined && method !== 'DELETE' ? 'GET' : method,
+    credentials: 'same-origin',
+    headers: body === undefined ? undefined : { 'content-type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+    signal,
+  });
+  if (!response.ok) throw new Error(MODEL_REQUEST_ERROR);
+  return response.json() as Promise<T>;
+}
+
+type VerifyOutcome = { ok: true; state: ModelState } | { ok: false; failure: VerifyFailureBody | null };
 
 export function connectToastText(serviceName: string, resendTaskId?: string): string {
   if (resendTaskId) {
@@ -123,7 +146,7 @@ async function verifyAndSaveApiKey(
       body: JSON.stringify({ key, verify: true }),
       signal,
     });
-    if (res.ok) return { ok: true };
+    if (res.ok) return { ok: true, state: await res.json() as ModelState };
     const body = (await res.json().catch(() => null)) as VerifyFailureBody | null;
     return { ok: false, failure: body };
   } catch {
@@ -188,89 +211,224 @@ export function ConnectModelDialog(props: {
   const [freeExpanded, setFreeExpanded] = useState(false);
   const [freeError, setFreeError] = useState('');
 
+  // Keep the password out of React state and DOM attributes; clear it when its form leaves the page.
   const rawKeyRef = useRef('');
   const inputRef = useRef<HTMLInputElement>(null);
-  const abortRef = useRef<AbortController | null>(null);
+  const attemptRef = useRef<ConnectionAttempt | null>(null);
+  const busyRef = useRef(false);
+  const closedRef = useRef(false);
+  const connectedRef = useRef(false);
+  const refreshRef = useRef<AbortController | null>(null);
+  const revisionRef = useRef(0);
 
-  const cancelInFlight = () => {
-    if (abortRef.current) {
-      abortRef.current.abort();
-      abortRef.current = null;
-    }
-  };
-
-  const handleClose = () => {
-    cancelInFlight();
-    props.onClose();
-  };
-
-  const modalRef = useModal<HTMLDivElement>(handleClose, { wrapTab: true });
-
-  useEffect(() => {
-    if (props.initialState) return;
-    let active = true;
-    const poll = () =>
-      api<ModelState>('/api/models')
-        .then(s => {
-          if (!active) return;
-          setConnections(s.connections);
-          setFree(s.free);
-          setLogin(s.login);
-          setLoaded(true);
-        })
-        .catch(e => {
-          if (active) setLoadError((e as Error).message);
-        });
-    void poll();
-    const unsubscribe = subscribeProductEvents({
-      onEvents(events) {
-        if (active && eventsTouch(events, { types: ['settings.updated'] })) {
-          void poll();
-        }
-      },
-      onReset() {
-        if (active) void poll();
-      },
-      onConnection() {},
-    });
-    return () => {
-      active = false;
-      unsubscribe();
-    };
-  }, [props.initialState]);
-
-  useEffect(() => () => cancelInFlight(), []);
-
-  const providerIds = new Set(connections.map(c => c.providerId));
-  const recommended = RECOMMENDED_PROVIDERS.filter(spec => providerIds.has(spec.providerId));
-  const activeSpec =
-    recommended.find(spec => spec.providerId === selectedId) ?? recommended[0];
-
-  useEffect(() => {
-    if (activeSpec && activeSpec.providerId !== selectedId) {
-      setSelectedId(activeSpec.providerId);
-    }
-  }, [activeSpec, selectedId]);
-
-  useEffect(() => {
-    if (!showAll && loaded && activeSpec && !testing) {
-      inputRef.current?.focus();
-    }
-  }, [showAll, loaded, activeSpec?.providerId]);
-
-  const selectCard = (providerId: string) => {
-    if (testing || providerId === activeSpec?.providerId) return;
-    cancelInFlight();
+  const clearKey = () => {
     rawKeyRef.current = '';
     if (inputRef.current) inputRef.current.value = '';
     setHasKey(false);
     setMaskedPreview('');
     setVerifyError('');
+  };
+
+  const cancelInFlight = () => {
+    const attempt = attemptRef.current;
+    if (attempt) {
+      attempt.controller.abort();
+      clearTimeout(attempt.pollTimer);
+      clearTimeout(attempt.expiryTimer);
+      attemptRef.current = null;
+    }
+    refreshRef.current?.abort();
+    refreshRef.current = null;
+    revisionRef.current++;
+  };
+
+  const currentAttempt = (attempt: ConnectionAttempt) =>
+    !closedRef.current && !connectedRef.current && attemptRef.current === attempt && !attempt.controller.signal.aborted;
+
+  const handleClose = () => {
+    if (closedRef.current) return;
+    closedRef.current = true;
+    cancelInFlight();
+    rawKeyRef.current = '';
+    if (inputRef.current) inputRef.current.value = '';
+    props.onClose();
+  };
+
+  const modalRef = useModal<HTMLDivElement>(handleClose, { wrapTab: true });
+
+  const applyState = (state: ModelState, attempt?: ConnectionAttempt) => {
+    if (closedRef.current || connectedRef.current || (attempt && !currentAttempt(attempt))) return false;
+    setConnections(state.connections);
+    setFree(state.free);
+    setLogin(state.login);
+    setLoaded(true);
+    setLoadError('');
+    const connected = attempt?.providerId === 'dailybot-free'
+      ? state.free.available && state.free.status === 'connected'
+      : state.connections.some(connection => connection.providerId === attempt?.providerId && connection.status === 'connected');
+    if (!attempt?.serviceName || !connected) return false;
+    connectedRef.current = true;
+    busyRef.current = false;
+    setTesting(false);
+    setListBusy(false);
+    clearKey();
+    cancelInFlight();
+    props.onConnected(attempt.serviceName, props.resendTaskId);
+    return true;
+  };
+
+  const expireOAuth = (attempt: ConnectionAttempt) => {
+    if (!currentAttempt(attempt)) return;
+    cancelInFlight();
+    busyRef.current = false;
+    setListBusy(false);
+    setLogin({ status: 'failed', providerId: attempt.providerId, message: OAUTH_EXPIRED });
+    setLoadError('');
+  };
+
+  const acceptAttemptState = (state: ModelState, attempt: ConnectionAttempt) => {
+    if (attempt.oauthDeadline !== undefined && Date.now() >= attempt.oauthDeadline) {
+      expireOAuth(attempt);
+      return false;
+    }
+    return applyState(state, attempt);
+  };
+
+  const pollOAuth = (attempt: ConnectionAttempt) => {
+    const poll = async () => {
+      if (!currentAttempt(attempt)) return;
+      if (Date.now() >= (attempt.oauthDeadline ?? 0)) {
+        expireOAuth(attempt);
+        return;
+      }
+      try {
+        const state = await modelRequest<ModelState>('/api/models', attempt.controller.signal);
+        if (!currentAttempt(attempt)) return;
+        if (acceptAttemptState(state, attempt)) return;
+        if (!currentAttempt(attempt)) return;
+        if (state.login.providerId !== attempt.providerId || state.login.status !== 'pending') {
+          cancelInFlight();
+          return;
+        }
+      } catch {
+        if (!currentAttempt(attempt)) return;
+        setLoadError(LOAD_ERROR);
+      }
+      attempt.pollTimer = setTimeout(() => void poll(), OAUTH_POLL_MS);
+    };
+    attempt.pollTimer = setTimeout(() => void poll(), OAUTH_POLL_MS);
+  };
+
+  const beginAttempt = (providerId?: string, serviceName?: string, oauth = false) => {
+    if (closedRef.current || connectedRef.current || busyRef.current) return null;
+    const previous = attemptRef.current;
+    const previousDeadline = previous?.providerId === providerId ? previous?.oauthDeadline : undefined;
+    cancelInFlight();
+    const attempt: ConnectionAttempt = { controller: new AbortController(), providerId, serviceName };
+    attemptRef.current = attempt;
+    busyRef.current = true;
+    if (oauth) {
+      attempt.oauthDeadline = previousDeadline ?? Date.now() + OAUTH_TIMEOUT_MS;
+      attempt.expiryTimer = setTimeout(() => expireOAuth(attempt), Math.max(0, attempt.oauthDeadline - Date.now()));
+    }
+    return attempt;
+  };
+
+  const finishBusy = (attempt: ConnectionAttempt) => {
+    // An older request must never unlock a newer action.
+    if (attemptRef.current !== attempt) return;
+    busyRef.current = false;
+    setTesting(false);
+    setListBusy(false);
+  };
+
+  useEffect(() => {
+    closedRef.current = false;
+    const resumePendingLogin = (state: Pick<ConnectModelDialogInitialState, 'login' | 'connections'>) => {
+      if (state.login?.status !== 'pending') return;
+      const connection = state.connections.find(item => item.providerId === state.login?.providerId);
+      if (!connection) return;
+      const serviceName = connection.name ?? connection.label ?? connection.providerId;
+      const attempt = beginAttempt(connection.providerId, serviceName, true);
+      if (!attempt) return;
+      setShowAll(true);
+      finishBusy(attempt);
+      pollOAuth(attempt);
+    };
+    const refresh = async (resumePending = false) => {
+      if (closedRef.current || connectedRef.current || busyRef.current) return;
+      // OAuth owns refreshes so settings events cannot race its bounded polling.
+      if (attemptRef.current?.oauthDeadline !== undefined) return;
+      refreshRef.current?.abort();
+      const controller = new AbortController();
+      refreshRef.current = controller;
+      const revision = revisionRef.current;
+      try {
+        const state = await modelRequest<ModelState>('/api/models', controller.signal);
+        if (controller.signal.aborted || revision !== revisionRef.current) return;
+        applyState(state);
+        if (resumePending) resumePendingLogin(state);
+      } catch {
+        if (!closedRef.current && !controller.signal.aborted && revision === revisionRef.current) setLoadError(LOAD_ERROR);
+      }
+    };
+    if (props.initialState) resumePendingLogin(props.initialState);
+    else void refresh(true);
+    const unsubscribe = subscribeProductEvents({
+      onEvents(events) {
+        if (eventsTouch(events, { types: ['settings.updated'] })) void refresh();
+      },
+      onReset() { void refresh(); },
+      onConnection() {},
+    });
+    return () => {
+      closedRef.current = true;
+      cancelInFlight();
+      rawKeyRef.current = '';
+      unsubscribe();
+    };
+  }, [props.initialState]);
+
+  const providerIds = new Set(connections.map(c => c.providerId));
+  const recommended = RECOMMENDED_PROVIDERS.filter(spec => providerIds.has(spec.providerId));
+  const activeSpec =
+    recommended.find(spec => spec.providerId === selectedId) ?? recommended[0];
+  const busy = testing || listBusy;
+
+  useEffect(() => {
+    if (activeSpec && activeSpec.providerId !== selectedId) {
+      rawKeyRef.current = '';
+      if (inputRef.current) inputRef.current.value = '';
+      setHasKey(false);
+      setMaskedPreview('');
+      setVerifyError('');
+      setSelectedId(activeSpec.providerId);
+    }
+  }, [activeSpec, selectedId]);
+
+  useEffect(() => {
+    if (!showAll && loaded && activeSpec && !busy) inputRef.current?.focus();
+  }, [showAll, loaded, activeSpec?.providerId]);
+
+  const changePage = (all: boolean) => {
+    if (busyRef.current || closedRef.current || connectedRef.current) return;
+    cancelInFlight();
+    clearKey();
+    setLogin({ status: 'idle' });
+    setLoadError('');
+    setShowAll(all);
+    setSearch('');
+  };
+
+  const selectCard = (providerId: string) => {
+    if (busyRef.current || closedRef.current || connectedRef.current || providerId === activeSpec?.providerId) return;
+    cancelInFlight();
+    clearKey();
     setSelectedId(providerId);
   };
 
   const handleCardKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (testing || showAll || recommended.length <= 1 || event.nativeEvent.isComposing) return;
+    if (event.target !== event.currentTarget || busy || recommended.length <= 1 || event.nativeEvent.isComposing) return;
     if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
     event.preventDefault();
     const currentIndex = recommended.findIndex(s => s.providerId === activeSpec?.providerId);
@@ -282,119 +440,106 @@ export function ConnectModelDialog(props: {
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
-    if (testing || !activeSpec) return;
+    if (!activeSpec) return;
     const key = rawKeyRef.current.trim();
     if (!key) return;
-
-    cancelInFlight();
-    const controller = new AbortController();
-    abortRef.current = controller;
+    const attempt = beginAttempt(activeSpec.providerId, activeSpec.name);
+    if (!attempt) return;
     setTesting(true);
     setVerifyError('');
-
     try {
-      const outcome = await verifyAndSaveApiKey(activeSpec.providerId, key, controller.signal);
-      if (controller.signal.aborted) return;
-      abortRef.current = null;
-      if (outcome.ok) {
-        setTesting(false);
-        props.onConnected(activeSpec.name, props.resendTaskId);
-        return;
-      }
-      const message = formatVerifyError(
-        activeSpec.name,
-        activeSpec.domain,
-        outcome.failure,
-      );
-      setTesting(false);
-      setVerifyError(message);
+      const outcome = await verifyAndSaveApiKey(activeSpec.providerId, key, attempt.controller.signal);
+      if (!currentAttempt(attempt)) return;
+      if (outcome.ok && acceptAttemptState(outcome.state, attempt)) return;
+      setVerifyError(formatVerifyError(activeSpec.name, activeSpec.domain, outcome.ok ? null : outcome.failure));
       window.requestAnimationFrame(() => {
+        if (!currentAttempt(attempt)) return;
         inputRef.current?.focus();
         inputRef.current?.select();
       });
     } catch {
-      if (!controller.signal.aborted) {
-        setTesting(false);
-      }
+      if (currentAttempt(attempt)) setVerifyError(formatVerifyError(activeSpec.name, activeSpec.domain, 'network'));
+    } finally {
+      finishBusy(attempt);
     }
   };
 
-  async function listAction(url: string, body?: unknown, method = 'POST') {
+  async function listAction(connection: ConnectionInfo, suffix: string, body?: unknown, method = 'POST') {
+    const connecting = suffix === '/login' || suffix === '/login/callback';
+    const previous = attemptRef.current;
+    if (suffix === '/login/cancel' && previous?.providerId === connection.providerId && previous.oauthDeadline !== undefined) {
+      cancelInFlight();
+      busyRef.current = false;
+    }
+    const attempt = beginAttempt(connection.providerId, connecting ? connection.name : undefined, connecting);
+    if (!attempt) return false;
     setListBusy(true);
     setLoadError('');
     try {
-      await api(url, body, method);
-      const next = await api<ModelState>('/api/models');
-      setConnections(next.connections);
-      setFree(next.free);
-      setLogin(next.login);
+      await modelRequest<unknown>(`${connectionUrl(connection.providerId)}${suffix}`, attempt.controller.signal, body, method);
+      if (!currentAttempt(attempt)) return false;
+      const state = await modelRequest<ModelState>('/api/models', attempt.controller.signal);
+      if (!currentAttempt(attempt)) return false;
+      if (acceptAttemptState(state, attempt)) return true;
+      const pending = state.login.status === 'pending' && state.login.providerId === connection.providerId;
+      if (currentAttempt(attempt) && connecting && pending) {
+        pollOAuth(attempt);
+      } else if (currentAttempt(attempt)) {
+        clearTimeout(attempt.expiryTimer);
+        attempt.oauthDeadline = undefined;
+        attempt.serviceName = undefined;
+      }
       return true;
-    } catch (e) {
-      setLoadError((e as Error).message);
+    } catch {
+      if (currentAttempt(attempt)) {
+        setLoadError(MODEL_REQUEST_ERROR);
+        if (connecting) pollOAuth(attempt);
+      }
       return false;
     } finally {
-      setListBusy(false);
+      finishBusy(attempt);
     }
   }
 
   async function listApiKeyAction(connection: ConnectionInfo, key: string) {
     const trimmed = key.trim();
     if (!trimmed) return false;
+    const attempt = beginAttempt(connection.providerId, connection.name);
+    if (!attempt) return false;
     setListBusy(true);
     setLoadError('');
-    const controller = new AbortController();
-    abortRef.current = controller;
     try {
-      const outcome = await verifyAndSaveApiKey(connection.providerId, trimmed, controller.signal);
-      if (controller.signal.aborted) return false;
-      abortRef.current = null;
-      if (outcome.ok) {
-        props.onConnected(connection.name, props.resendTaskId);
-        return true;
-      }
-      setLoadError(
-        formatVerifyError(
-          connection.name,
-          connection.providerId,
-          outcome.failure,
-        ),
-      );
+      const outcome = await verifyAndSaveApiKey(connection.providerId, trimmed, attempt.controller.signal);
+      if (!currentAttempt(attempt)) return false;
+      if (outcome.ok && acceptAttemptState(outcome.state, attempt)) return true;
+      setLoadError(formatVerifyError(connection.name, connection.providerId, outcome.ok ? null : outcome.failure));
       return false;
     } catch {
+      if (currentAttempt(attempt)) setLoadError(formatVerifyError(connection.name, connection.providerId, 'network'));
       return false;
     } finally {
-      setListBusy(false);
+      finishBusy(attempt);
     }
   }
 
-  async function handleFreeRedeem(code: string) {
+  async function freeAction(code?: string) {
+    const attempt = beginAttempt('dailybot-free', code === undefined ? undefined : FREE_SERVICE_NAME);
+    if (!attempt) return;
     setListBusy(true);
     setFreeError('');
     try {
-      const next = await redeemFreeModel<ModelState>(code);
-      setConnections(next.connections);
-      setFree(next.free);
-      if (next.free.available && next.free.status === 'connected') {
-        props.onConnected('Dailybot 免费模型', props.resendTaskId);
-      }
-    } catch (e) {
-      setFreeError((e as Error).message);
+      const state = await modelRequest<ModelState>(
+        code === undefined ? '/api/models/free' : '/api/models/free/redeem',
+        attempt.controller.signal,
+        code === undefined ? undefined : { code },
+        code === undefined ? 'DELETE' : 'POST',
+      );
+      if (!currentAttempt(attempt)) return;
+      if (!acceptAttemptState(state, attempt) && code !== undefined) setFreeError(MODEL_REQUEST_ERROR);
+    } catch {
+      if (currentAttempt(attempt)) setFreeError(MODEL_REQUEST_ERROR);
     } finally {
-      setListBusy(false);
-    }
-  }
-
-  async function handleFreeDisconnect() {
-    setListBusy(true);
-    setFreeError('');
-    try {
-      const next = await disconnectFreeModel<ModelState>();
-      setConnections(next.connections);
-      setFree(next.free);
-    } catch (e) {
-      setFreeError((e as Error).message);
-    } finally {
-      setListBusy(false);
+      finishBusy(attempt);
     }
   }
 
@@ -415,7 +560,6 @@ export function ConnectModelDialog(props: {
         aria-labelledby="connect-model-title"
         tabIndex={-1}
         onClick={e => e.stopPropagation()}
-        onKeyDown={handleCardKeyDown}
       >
         <div className="connect-model-header">
           <h2 id="connect-model-title">{DIALOG_TITLE}</h2>
@@ -443,6 +587,7 @@ export function ConnectModelDialog(props: {
                   <button
                     type="button"
                     className="connect-more-row connect-free-trigger"
+                    disabled={busy}
                     onClick={() => setFreeExpanded(true)}
                   >
                     <span>使用 Dailybot 免费模型 · 输入邀请码</span>
@@ -452,10 +597,10 @@ export function ConnectModelDialog(props: {
                   <div className="settings-card settings-card-padded">
                     <FreeModelCard
                       free={free}
-                      busy={listBusy}
+                      busy={busy}
                       error={freeError}
-                      onRedeem={handleFreeRedeem}
-                      onDisconnect={() => void handleFreeDisconnect()}
+                      onRedeem={code => freeAction(code)}
+                      onDisconnect={() => void freeAction()}
                     />
                   </div>
                 )}
@@ -473,6 +618,7 @@ export function ConnectModelDialog(props: {
                     aria-checked={selected}
                     tabIndex={selected ? 0 : -1}
                     onClick={() => selectCard(spec.providerId)}
+                    onKeyDown={handleCardKeyDown}
                   >
                     <div className="connect-provider-top">
                       <span className="connect-provider-mark" aria-hidden="true">
@@ -503,7 +649,7 @@ export function ConnectModelDialog(props: {
                             type="password"
                             autoComplete="off"
                             data-autofocus=""
-                            readOnly={testing}
+                            readOnly={busy}
                             aria-label={`${spec.name} API Key`}
                             placeholder={spec.placeholder}
                             onChange={e => {
@@ -523,7 +669,7 @@ export function ConnectModelDialog(props: {
                           <button
                             type="submit"
                             className="connect-submit-btn"
-                            disabled={testing || !hasKey}
+                            disabled={busy || !hasKey}
                           >
                             {testing && <span className="connect-spinner" aria-hidden="true" />}
                             {testing ? '正在测试…' : '连接并测试'}
@@ -571,8 +717,8 @@ export function ConnectModelDialog(props: {
             <button
               type="button"
               className="connect-more-row"
-              disabled={testing}
-              onClick={() => setShowAll(true)}
+              disabled={busy}
+              onClick={() => changePage(true)}
             >
               <span>{`更多服务（${moreCount}）· 支持 OpenRouter、Google、Groq 等`}</span>
               <span aria-hidden="true">›</span>
@@ -586,10 +732,8 @@ export function ConnectModelDialog(props: {
               <button
                 type="button"
                 className="connect-back-btn"
-                onClick={() => {
-                  setShowAll(false);
-                  setSearch('');
-                }}
+                disabled={busy}
+                onClick={() => changePage(false)}
               >
                 ‹ 推荐
               </button>
@@ -607,24 +751,24 @@ export function ConnectModelDialog(props: {
                 <ConnectionRow
                   key={connection.providerId}
                   connection={connection}
-                  busy={listBusy}
+                  busy={busy}
                   login={login}
                   onLogin={() =>
-                    void listAction(`${connectionUrl(connection.providerId)}/login`, {
+                    void listAction(connection, '/login', {
                       type: 'oauth',
                     })
                   }
                   onApiKey={key => listApiKeyAction(connection, key)}
                   onDisconnect={() =>
-                    void listAction(connectionUrl(connection.providerId), undefined, 'DELETE')
+                    void listAction(connection, '', undefined, 'DELETE')
                   }
                   onCallback={callbackUrl =>
-                    listAction(`${connectionUrl(connection.providerId)}/login/callback`, {
+                    listAction(connection, '/login/callback', {
                       callbackUrl,
                     })
                   }
                   onCancel={() =>
-                    void listAction(`${connectionUrl(connection.providerId)}/login/cancel`, {})
+                    void listAction(connection, '/login/cancel', {})
                   }
                 />
               ))}

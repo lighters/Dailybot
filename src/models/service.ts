@@ -2,9 +2,10 @@ import { configureAuthTransport } from './transport.js';
 import { randomUUID } from 'node:crypto';
 import { hostname } from 'node:os';
 import { join } from 'node:path';
-import { createModels, type AuthInteraction, type Provider } from '@earendil-works/pi-ai';
+import { createModels, type AuthInteraction, type Credential, type Provider } from '@earendil-works/pi-ai';
 import { builtinProviders } from '@earendil-works/pi-ai/providers/all';
 import { FileCredentials } from './credentials.js';
+import { ApiKeyVerificationError, createCredentialSession, verifyApiKey } from './key-verification.js';
 import { FREE_PROVIDER_ID, callGateway, freeProvider, tokenOf, usageOf, type FreeUsage } from './free-model.js';
 import { ProductStore } from '../storage/product-store.js';
 import { AppError, type ModelSelection } from '../contracts/domain.js';
@@ -80,6 +81,10 @@ export class ModelService {
   private controller?: AbortController;
   private loginWork?: Promise<void>;
   private manual?: (value: string) => void;
+  private closed = false;
+  private connectionGeneration = 0;
+  private readonly connectionOperations = new Map<string, { generation: number; controller: AbortController }>();
+  private readonly connectionWork = new Set<Promise<unknown>>();
   constructor(
     dir: string,
     private store: ProductStore,
@@ -219,11 +224,40 @@ export class ModelService {
     this.health.clearProvider(providerId);
     await this.refreshCatalog();
   }
+  private startConnectionOperation(providerId: string) {
+    if (this.closed) throw new AppError(API_KEY_NOT_SAVED);
+    this.connectionOperations.get(providerId)?.controller.abort();
+    const operation = { generation: ++this.connectionGeneration, controller: new AbortController() };
+    this.connectionOperations.set(providerId, operation);
+    return operation;
+  }
+  private requireCurrentOperation(providerId: string, generation: number, signal: AbortSignal) {
+    if (this.closed || signal.aborted || this.connectionOperations.get(providerId)?.generation !== generation) {
+      throw new AppError(API_KEY_NOT_SAVED);
+    }
+  }
+  private async saveCredential(providerId: string, credential: Credential, generation: number, signal: AbortSignal) {
+    const guard = () => this.requireCurrentOperation(providerId, generation, signal);
+    await this.credentials.modify(providerId, async () => {
+      guard();
+      return credential;
+    }, { signal, beforeCommit: guard });
+    // A dispatched rename is a commit, even if cancellation arrives while the filesystem completes it.
+    // A newer connection owns health and routing; the older commit must not clear its state.
+    if (this.connectionOperations.get(providerId)?.generation === generation) await this.connectionChanged(providerId);
+  }
+  private trackConnectionWork<T>(work: Promise<T>): Promise<T> {
+    this.connectionWork.add(work);
+    const settled = () => { this.connectionWork.delete(work); };
+    void work.then(settled, settled);
+    return work;
+  }
   async beginLogin(providerId: string) {
     const provider = this.requireProvider(providerId);
     if (this.login.status === 'pending') throw new AppError(LOGIN_BUSY, 409);
     if (!provider.auth.oauth) throw new AppError(OAUTH_UNSUPPORTED);
-    const controller = new AbortController();
+    const operation = this.startConnectionOperation(providerId);
+    const { controller } = operation;
     this.controller = controller;
     const timeout = setTimeout(() => controller.abort(), LOGIN_TIMEOUT_MS);
     timeout.unref();
@@ -250,9 +284,10 @@ export class ModelService {
       }),
     };
     const options = { agentName: 'Dailybot', getDeviceId: () => this.store.get<string>('settings', 'host-id')! };
-    this.loginWork = this.models.login(providerId, 'oauth', interaction, options)
-      .then(async () => {
-        await this.connectionChanged(providerId);
+    const session = createCredentialSession(provider);
+    this.loginWork = session.login(providerId, 'oauth', interaction, options)
+      .then(async credential => {
+        await this.saveCredential(providerId, credential, operation.generation, controller.signal);
         this.login = { status: 'connected', providerId, message: `${provider.name} 已授权` };
       })
       .catch(error => {
@@ -267,21 +302,40 @@ export class ModelService {
       .finally(() => { clearTimeout(timeout); this.manual = undefined; });
     return this.status();
   }
-  async saveApiKey(providerId: string, key: string) {
-    this.requireProvider(providerId);
+  saveApiKey(providerId: string, key: string, options?: { verify?: boolean; signal?: AbortSignal }) {
+    return this.trackConnectionWork(this.saveApiKeyOperation(providerId, key, options));
+  }
+  private async saveApiKeyOperation(providerId: string, key: string, options?: { verify?: boolean; signal?: AbortSignal }) {
+    const provider = this.requireProvider(providerId);
+    const operation = this.startConnectionOperation(providerId);
+    const signal = options?.signal
+      ? AbortSignal.any([operation.controller.signal, options.signal])
+      : operation.controller.signal;
     const trimmed = key.trim();
-    const interaction: AuthInteraction = { notify: () => {}, prompt: async () => trimmed };
     try {
-      await this.models.login(providerId, 'api_key', interaction);
-    } catch {
+      this.requireCurrentOperation(providerId, operation.generation, signal);
+      const credential = options?.verify
+        ? await verifyApiKey(provider, trimmed, signal)
+        : await createCredentialSession(provider).login(providerId, 'api_key', {
+          signal,
+          notify: () => {},
+          prompt: async () => trimmed,
+        });
+      await this.saveCredential(providerId, credential, operation.generation, signal);
+    } catch (error) {
+      if (error instanceof ApiKeyVerificationError) throw error;
+      if (options?.verify) throw new ApiKeyVerificationError(signal.aborted ? 'network' : 'other');
       // The provider error may quote the key, so it is dropped here rather than surfaced.
       throw new AppError(API_KEY_NOT_SAVED);
     }
-    await this.connectionChanged(providerId);
     return this.status();
   }
-  async disconnect(providerId: string) {
+  disconnect(providerId: string) {
+    return this.trackConnectionWork(this.disconnectOperation(providerId));
+  }
+  private async disconnectOperation(providerId: string) {
     this.requireProvider(providerId);
+    this.startConnectionOperation(providerId);
     await this.models.logout(providerId);
     await this.connectionChanged(providerId);
     return this.status();
@@ -301,5 +355,10 @@ export class ModelService {
     await this.loginWork;
     return this.status();
   }
-  async close() { this.controller?.abort(); await this.loginWork; }
+  async close() {
+    this.closed = true;
+    this.controller?.abort();
+    for (const operation of this.connectionOperations.values()) operation.controller.abort();
+    await Promise.allSettled([this.loginWork, ...this.connectionWork]);
+  }
 }
