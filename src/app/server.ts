@@ -6,7 +6,7 @@ import { resolvePort } from './port.js';
 const network = configureNetwork();
 const dataDir = resolve(process.env.DAILYBOT_DATA_DIR ?? '.dailybot');
 const port = resolvePort(process.argv, process.env);
-const app = await openApplication({ dataDir });
+const app = await openApplication({ dataDir, listenPort: port });
 const host = process.env.DAILYBOT_BIND_HOST ?? '127.0.0.1';
 const allowedHosts = process.env.DAILYBOT_ALLOWED_HOSTS?.split(',').map(value => value.trim().toLowerCase()).filter(Boolean);
 const server = await createHttpServer(app, { dataDir, bindHost: host, allowedHosts }).catch(async error => { await app.close(); throw error; });

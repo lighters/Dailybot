@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { ConnectorService } from '../src/connectors/framework/service.js';
+import { DISCONNECT_PENDING } from '../src/contracts/domain.js';
 import { FileCredentials } from '../src/models/credentials.js';
 import { ProductStore } from '../src/storage/product-store.js';
 import {
@@ -142,13 +143,69 @@ describe('a connection change interrupted between its two writes', () => {
   });
 
   // Review 2026-10-25: the uninstall branch rethrew where the replacement branch waits, and the host did not start.
-  it('a pending disconnect whose credentials file cannot be read lets the host start and asks to reconnect', async () => {
+  // Review 2026-10-27 (#79): it then dropped the disconnect and asked to reconnect; the disconnect now waits instead.
+  it('a pending disconnect whose credentials file cannot be read lets the host start and keeps the disconnect', async () => {
     store.put('connector-change', APP, { kind: 'uninstall', connectionRevision: connectors.installed(APP)?.connectionRevision });
     await writeFile(join(dir, 'credentials.json'), '{not json');
 
     const service = await restarted();
-    expect(service.installed(APP)).toMatchObject({ principalKey: 'app:a', status: 'needs_reauth' });
+    expect(service.installed(APP)?.status).not.toBe('needs_reauth');
+    expect(store.get('connector-change', APP)).toMatchObject({ kind: 'uninstall' });
     expect(grants()).toEqual(['bot']);
+  });
+
+  it('a pending disconnect whose secret fails to delete at startup is kept, refused for use and finished next start', async () => {
+    store.put('connector-change', APP, { kind: 'uninstall', connectionRevision: connectors.installed(APP)?.connectionRevision });
+    const failing = new HaltingCredentials(join(dir, 'credentials.json'));
+    failing.failDelete = true;
+    const first = new ConnectorService(store, failing, [changePlugin], changeFetch);
+    reopened.push(first);
+    await first.recover();
+
+    expect(first.installed(APP)?.status).not.toBe('needs_reauth');
+    expect(store.get('connector-change', APP)).toMatchObject({ kind: 'uninstall' });
+    // Independent review of #79: the listing says so, and a use is refused with the same words.
+    expect(first.catalog().find(entry => entry.id === APP)?.install).toMatchObject({ disconnectPending: true });
+    await expect(first.resources(APP, 1)).rejects.toThrow(DISCONNECT_PENDING);
+
+    const second = await restarted();
+    expect(second.installed(APP)).toBeUndefined();
+    expect(store.get('connector-change', APP)).toBeUndefined();
+    expect(grants()).toEqual([]);
+    expect(await new FileCredentials(join(dir, 'credentials.json')).read(APP)).toBeUndefined();
+  });
+
+  it('retrying a pending disconnect preserves its intent when deleting the secret fails again', async () => {
+    store.put('connector-change', APP, { kind: 'uninstall', connectionRevision: connectors.installed(APP)?.connectionRevision });
+    const failing = new HaltingCredentials(join(dir, 'credentials.json'));
+    failing.failDelete = true;
+    const service = new ConnectorService(store, failing, [changePlugin], changeFetch);
+    reopened.push(service);
+    await service.recover();
+    failing.failDelete = true;
+
+    await expect(service.uninstall(APP)).rejects.toThrow('synthetic credentials file fault');
+    expect(store.get('connector-change', APP)).toMatchObject({ kind: 'uninstall' });
+    expect(service.catalog().find(entry => entry.id === APP)?.install).toMatchObject({ disconnectPending: true });
+    await expect(service.resources(APP, 1)).rejects.toThrow(DISCONNECT_PENDING);
+
+    const recovered = await restarted();
+    expect(recovered.installed(APP)).toBeUndefined();
+    expect(grants()).toEqual([]);
+    expect(await new FileCredentials(join(dir, 'credentials.json')).read(APP)).toBeUndefined();
+  });
+
+  // Independent review of #79: a reconnect whose secret could not be written took the pending disconnect with it.
+  it('a reconnect that fails before writing its secret keeps the unfinished disconnect', async () => {
+    store.put('connector-change', APP, { kind: 'uninstall', connectionRevision: connectors.installed(APP)?.connectionRevision });
+    secrets.failWrite = true;
+    await expect(connectors.install(APP, accountFields('b'))).rejects.toThrow();
+
+    expect(store.get('connector-change', APP)).toMatchObject({ kind: 'uninstall' });
+    expect(connectors.catalog().find(entry => entry.id === APP)?.install).toMatchObject({ disconnectPending: true });
+    const service = await restarted();
+    expect(service.installed(APP)).toBeUndefined();
+    expect(await new FileCredentials(join(dir, 'credentials.json')).read(APP)).toBeUndefined();
   });
 
   it('a change that completed leaves nothing for the restart to redo', async () => {

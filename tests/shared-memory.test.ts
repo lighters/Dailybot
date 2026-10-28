@@ -99,12 +99,15 @@ test('an assistant does not propose remembering a fact every assistant already k
 test('only an explicit 所有助手都记住 asks for a shared memory; a plain 记住 stays with the assistant', () => {
   expect(sharedMemoryIntent('所有助手都记住：我在上海工作')).toBe('我在上海工作');
   expect(sharedMemoryIntent('请让每个助手都记住，称呼我小林。')).toBe('称呼我小林');
-  expect(sharedMemoryIntent('大家都记一下周五不开会')).toBe('周五不开会');
+  expect(sharedMemoryIntent('全部助手都记一下周五不开会')).toBe('周五不开会');
+  // Review #79: "大家" is usually the people around the user, not the assistants.
+  expect(sharedMemoryIntent('大家都记一下周五不开会')).toBeUndefined();
+  expect(sharedMemoryIntent('帮我让大家记住周五开会')).toBeUndefined();
   expect(sharedMemoryIntent('所有助手都记得我在哪吗？')).toBeUndefined();
   expect(sharedMemoryIntent('所有助手都不要记这个')).toBeUndefined();
   expect(sharedMemoryIntent('记住我在上海工作')).toBeUndefined();
-  expect(sharedMemoryIntent('大家都记住了')).toBeUndefined();
-  expect(sharedMemoryIntent('大家都记住这一点')).toBeUndefined();
+  expect(sharedMemoryIntent('所有助手都记住了')).toBeUndefined();
+  expect(sharedMemoryIntent('所有助手都记住这一点')).toBeUndefined();
   expect(memoryIntent('所有助手都记住：我在上海工作')).toBeUndefined();
 });
 
@@ -130,6 +133,16 @@ test('所有助手都记住 in a message makes a card; confirming writes one sha
   // A plan's text is not the user speaking now.
   const scheduled = application.tasks.send(weekly.botId, '所有助手都记住每天的晨报', 'k3', { origin: 'routine' });
   expect(application.proposals.listForTask(scheduled.taskId)).toEqual([]);
+});
+
+test('让大家记住 in a message makes no shared-memory card', async () => {
+  const application = await open();
+  const weekly = application.bots.create({ name: '周报助手', purpose: '整理周报' }, 'w').bot;
+  const task = application.tasks.send(weekly.botId, '帮我让大家记住周五开会', 'everyone');
+  expect(application.proposals.listForTask(task.taskId)).not.toContainEqual(
+    expect.objectContaining({ args: expect.objectContaining({ scope: 'shared' }) })
+  );
+  expect(application.memory.listShared()).toEqual([]);
 });
 
 test('a confirmed hand-off card sends the model\'s words, so a 记住 in them raises no memory card', async () => {

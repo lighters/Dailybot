@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useState } from 'react';
 import { RESOURCE_INPUT_CHARACTERS, type ConnectorResource } from '../../src/connectors/framework/contract';
 import type { ConnectorCatalogEntry, GrantedResources } from '../../src/connectors/framework/service';
+import { DISCONNECT_PENDING } from '../../src/contracts/domain';
 import { api } from './api';
 import { settingsHash } from './settings-hash';
 
@@ -17,12 +18,18 @@ export function grantTitle(titles: Readonly<Record<string, string>>, id: string)
   return Object.hasOwn(titles, id) ? titles[id] : id;
 }
 
+/** Connected and not being disconnected: only then can resources be picked; otherwise the row links to 连接. */
+export function connectorUsable(entry: ConnectorCatalogEntry): boolean {
+  return entry.install?.status === 'connected' && !entry.install.disconnectPending;
+}
+
 /**
  * Writability is per resource kind (Feishu sends to chats but only reads documents): one verb when every item
  * allows the same, otherwise the items are grouped by verb.
  */
 export function grantLine(entry: ConnectorCatalogEntry, { resources, titles, writable }: GrantedResources): string {
   if (!entry.install) return '未连接';
+  if (entry.install.disconnectPending) return DISCONNECT_PENDING;
   if (entry.install.status === 'needs_reauth') return '令牌已失效，请在设置 → 连接里重新填写';
   if (!resources.length) return `未授权任何${entry.resourceLabel}`;
   const count = `${resources.length} 个${entry.resourceLabel}`;
@@ -219,7 +226,7 @@ export function BotConnectors({ botId, disabled }: { botId: string; disabled: bo
       <div className="panel-card">
         {connectors.map(entry => {
           const grant = grants[entry.id] ?? { resources: [], titles: {}, writable: [] };
-          const usable = entry.install?.status === 'connected';
+          const usable = connectorUsable(entry);
           return (
             <div className="panel-row connector-row" key={entry.id}>
               <span className="panel-row-main">

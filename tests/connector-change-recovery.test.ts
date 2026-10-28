@@ -55,6 +55,14 @@ it('SIGKILL after the replacement secret is written but before its install recor
   expect(recovered.secret).toBe('present');
 });
 
+it('SIGKILL after retrying a pending disconnect fails: restart preserves the intent and finishes disconnecting', async () => {
+  dir = await mkdtemp(join(tmpdir(), 'dailybot-connector-retry-disconnect-'));
+  const recovered = await killedAtBoundary('uninstall-retry-crash');
+  expect(recovered.install).toBeUndefined();
+  expect(recovered.grants).toBe(0);
+  expect(recovered.secret).toBe('absent');
+});
+
 it('SIGKILL after the secret is deleted but before the install record: restart completes the disconnect', async () => {
   dir = await mkdtemp(join(tmpdir(), 'dailybot-connector-disconnect-'));
   const recovered = await killedAtBoundary('uninstall-crash');

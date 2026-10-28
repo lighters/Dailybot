@@ -55,6 +55,8 @@ interface ComputerDependencies {
   home: string;
   dataDir: string;
   updatesDir: string;
+  /** See RiskPaths.hostPorts. */
+  hostPorts: readonly number[];
 }
 
 interface CommandInput {
@@ -117,7 +119,8 @@ export class ComputerCapability {
   }
 
   private get riskPaths(): RiskPaths {
-    return { home: this.deps.home, dataDir: this.deps.dataDir, updatesDir: this.deps.updatesDir };
+    const { home, dataDir, updatesDir, hostPorts } = this.deps;
+    return { home, dataDir, updatesDir, hostPorts };
   }
 
   async run(args: unknown, runId: string, callId: string, signal?: AbortSignal): Promise<CommandToolResult> {

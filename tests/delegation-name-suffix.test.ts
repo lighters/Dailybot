@@ -71,6 +71,25 @@ test('没有点到现有助手时，拒绝原因列出可交办的名字', () =>
   expect(parse('让财务助手算预算', [])).toEqual({ question: '现在没有可以交办的助手，请先创建一个专业助手。' });
 });
 
+// Review #79: the one-character verbs (说/查/看/拟…) cut a name that merely contains one ("小说家" read as 「小」).
+test('名字第二个字是单字动词时，拒绝原因引用完整的名字', () => {
+  const bots = candidates('会议', '研究');
+  const head = (prompt: string) => {
+    const selected = parse(prompt, bots);
+    if (!selected || !('question' in selected)) throw new Error(`expected a question, got ${JSON.stringify(selected)}`);
+    return /叫「(.*?)」的助手/u.exec(selected.question)?.[1];
+  };
+  expect(head('让小说家写诗')).toBe('小说家');
+  expect(head('让小说家讲个故事')).toBe('小说家');
+  expect(head('让小查理整理资料')).toBe('小查理');
+  expect(head('让小看板汇总本周数据')).toBe('小看板');
+  expect(head('让小拟稿起草通知')).toBe('小拟稿');
+  // A verb after a two-character name still ends it, and a one-character name keeps its verb out when nothing follows.
+  expect(head('让老王说个笑话')).toBe('老王');
+  expect(head('让小财整理预算')).toBe('小财');
+  expect(head('让甲说笑话')).toBe('甲');
+});
+
 let dir: string;
 let app: Application | undefined;
 beforeEach(async () => {

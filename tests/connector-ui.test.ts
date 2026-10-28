@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import type { ActionProposal } from '../src/contracts/domain';
+import { DISCONNECT_PENDING, type ActionProposal } from '../src/contracts/domain';
 import type { LoginView } from '../src/connectors/framework/login';
 import type { ConnectorCatalogEntry } from '../src/connectors/framework/service';
-import { emptyListNote, grantLine, grantTitle, pickerRows, ResourcePicker } from '../web/src/BotConnectors';
+import { connectorUsable, emptyListNote, grantLine, grantTitle, pickerRows, ResourcePicker } from '../web/src/BotConnectors';
 import { ConnectorSettingsView, connectorStatus } from '../web/src/ConnectorSettings';
 import { ProposalCard } from '../web/src/ProposalCard';
 import { settingsSectionFromHash } from '../web/src/settings-hash';
@@ -35,6 +35,23 @@ describe('connector settings', () => {
     expect(connectorStatus(github)).toEqual({ text: '未连接', warn: false });
     expect(connectorStatus(connected)).toEqual({ text: '已连接 · octo', warn: false });
     expect(connectorStatus({ ...connected, install: { ...connected.install!, status: 'needs_reauth' } }).warn).toBe(true);
+  });
+
+  // Independent review of #79: a disconnect a start could not finish is neither connected nor needing a new token.
+  it('says a disconnect is unfinished and keeps 断开 at hand to retry it', () => {
+    const pending: ConnectorCatalogEntry = { ...connected, install: { ...connected.install!, disconnectPending: true } };
+    expect(connectorStatus(pending)).toEqual({ text: DISCONNECT_PENDING, warn: true });
+    expect(grantLine(pending, { resources: ['acme/widgets'], titles: {}, writable: [] })).toBe(DISCONNECT_PENDING);
+    // Screenshots at 1280 / 1920 / 375 showed 选择仓库 beside it: a connection being removed offers 去连接 instead.
+    expect(connectorUsable(pending)).toBe(false);
+    expect(connectorUsable(connected)).toBe(true);
+    const html = renderToStaticMarkup(createElement(ConnectorSettingsView, {
+      connectors: [pending], busy: false, error: '',
+      onEdit: noop, onInstall: noop, onUninstall: noop, login: IDLE, onLogin: noop, onCancelLogin: noop,
+    }));
+    expect(html).toContain(DISCONNECT_PENDING);
+    expect(html).toContain('>断开<');
+    expect(html).not.toContain('已连接');
   });
 
   it('shows a readable account name and asks QR accounts to reconnect instead of retyping a key', () => {
