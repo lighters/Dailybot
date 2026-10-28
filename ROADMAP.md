@@ -21,6 +21,11 @@
 
 本轮开发先交付 P0/P1 的第一步：Bot 列表责任状态、Bot 详情的持续责任摘要和 Routine/Goal/成果之间的可见链接。不会新增第二套 Agent loop、全局共享授权或云电脑入口；真实来源、真实模型和实体设备仍分别验收。
 
+P1 可见链的低风险文案增量在 `feat/persistent-agent-p1-chain` 独立分支验收：只沿用用户保存成果、确认技能/目标、
+保存计划和关联计划的现有路径，说明一次交付、可复用做法、定时执行和持续约定的关系；不自动把一次指令升级为持续工作。
+不修改 roster 或 BotDetails，不新增接口、Prompt 类型、后台自治或权限。未合入、未发布；
+[验证范围与未覆盖项](docs/operations/2026-10-28-persistent-chain-acceptance.md)。
+
 ## 主动工作体验：动态、灵感、目标（2026-10-26）
 
 Owner 要求分析 Muse 的 Feed / Ideas / Goals 并纳入路线图。本轮已实看三个页面、Feed 偏好编辑器、

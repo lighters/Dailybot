@@ -9,6 +9,9 @@ import { shanghaiTime } from './shanghai-time';
 const INTRO =
   '技能是可以反复使用的做法，例如“项目晨报怎么写”。在助手详情里为每个助手启用需要的技能；' +
   '助手遇到符合适用场景的请求时会先读技能再照做。技能只说明怎么做，不给助手任何额外权限。';
+const LIFECYCLE_NOTE =
+  '保存技能不会开始执行。计划可以指定技能，每次任务提交时冻结技能版本；之后编辑或归档不改写已提交的任务。' +
+  '归档后，指定该技能的计划会在下次准入时暂停；更换或去掉技能后才能恢复。';
 
 // forHandoffs is a setting of the saved skill, not part of a SKILL.md file.
 type Draft = SkillDraft & { forHandoffs?: boolean };
@@ -162,6 +165,7 @@ export function SkillsSettings() {
     <section className="settings-group">
       <h3>技能库</h3>
       <p className="settings-note">{INTRO}</p>
+      <p className="settings-note">{LIFECYCLE_NOTE}</p>
       <div className="settings-card">
         {!skills && <p className="settings-note">正在读取…</p>}
         {skills?.length === 0 && editing !== 'new' && <p className="settings-note">还没有技能。</p>}

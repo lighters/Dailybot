@@ -44,6 +44,7 @@ kill %1
 | `e2e-pending.mjs` | R4-07 左栏“待处理”：入口写件数、按聊天列出两张卡、无横向滚动；点一项打开那张卡所在的聊天；聊天里没有排在滚动区外面的绝对定位元素（2026-10-25，否则点开会把整个窗口滚上去）；1280 / 1920 / 375（种子：`seed.mts` 之后再跑 `seed-pending.mts <目录>`，写入后再启动宿主；参数：种子 JSON、输出目录；失败退出码 1） | `pending-*` 截图与 `pending-e2e.json` |
 | `e2e-pending-group.mjs` | 2026-10-27：从“待处理”打开群里的卡片，滚到放着它的那条消息：主持的提问卡在主持回复下，成员的命令卡在发起这件事的用户消息下；焦点落在那条消息上，卡片在视口内，没有“太早”的提示；先在群里 @ 成员发一条、写入一行等确认的命令（像 `e2e-group-command.mjs` 那样），再发 6 条消息把两张卡推出视口；1280 / 1920 / 375（种子：`seed.mts` 之后再跑 `seed-group-question.mts <目录>`，它输出的 JSON 作第一个参数；`DAILYBOT_E2E_DATA_DIR` 设为宿主的数据目录；失败退出码 1） | `pending-group-*` 截图与 `pending-group-e2e.json` |
 | `e2e-open-older.mjs` | 2026-10-27：从“待处理”打开一张早于聊天先加载的 200 条的卡片，聊天多加载到 1000 条并聚焦到那条回复；1280 / 375（种子：`seed.mts` 之后再跑 `seed-older-card.mts <目录>`，它输出的 JSON 作第一个参数；写入后再启动宿主；失败退出码 1） | `open-older-*` 截图与 `open-older-e2e.json` |
+| `e2e-persistent-chain.mjs` | P1 已有可见链：技能卡确认与刷新 → 研究助手成果保存 → 原“按此方式定时做”表单指定技能、冻结资料 → 目标页关联已有计划；1280 / 1920 / 375 截图，取消草稿与刷新不新增计划，读取真实后端核对唯一对象；种子 `seed.mts` + `seed-skill-draft.mts` + `seed-goals.mts`，已登记 `pnpm e2e` | `chain-{result,draft,goal}-*.png` 与 `persistent-chain-e2e.json` |
 | `e2e-goals.mjs` | R7-01 目标（方向 A）：左栏“目标”打开同名面板，只按“进行中 / 已暂停 / 已完成或结束”分组（没有“等你决定”，2026-10-27 Owner）、无横向滚动；点一行进目标页，按钮是暂停 / 标为完成 / 结束目标；1280 下打开计划开关（键盘空格、焦点留在开关）、暂停目标计划跟着暂停、继续后恢复、结束要再点一次确认；1280 / 1920 / 375（种子：`seed.mts` 之后再跑 `seed-goals.mts <目录>`，它输出的 JSON 作第一个参数；失败退出码 1） | `goals-*` 截图与 `goals-e2e.json` |
 | `e2e-inbox.mjs` | R2-10 计划结果收件箱 | `inbox-*` 截图 |
 | `e2e-rail.mjs` | 可展开的助手栏 | `rail-*` 截图 |

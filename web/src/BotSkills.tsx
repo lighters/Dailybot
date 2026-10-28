@@ -3,6 +3,8 @@ import type { BotSkills as BotSkillList, Skill } from '../../src/contracts/skill
 import { api } from './api';
 import { settingsHash } from './settings-hash';
 
+const SCOPE_NOTE = '启用只让这个助手可用，不会开始执行或创建计划。每次任务冻结当时的版本，已提交任务不随之后的编辑改变。';
+
 /** Which of the account's skills this assistant may use; a change applies to the next task, not a running one. */
 export function BotSkills({ botId, disabled }: { botId: string; disabled: boolean }) {
   const [skills, setSkills] = useState<Skill[]>();
@@ -56,7 +58,7 @@ export function BotSkills({ botId, disabled }: { botId: string; disabled: boolea
           <div className="panel-row" key={skill.skillId}>
             <span className="panel-row-main">
               <span className="panel-row-title">{skill.name}</span>
-              <small>{skill.whenToUse}</small>
+              <small>{skill.whenToUse} · 第 {skill.revision} 版</small>
             </span>
             <button
               className="switch"
@@ -69,6 +71,7 @@ export function BotSkills({ botId, disabled }: { botId: string; disabled: boolea
           </div>
         ))}
       </div>
+      <p className="details-caption">{SCOPE_NOTE}</p>
       {error && <p className="details-error" role="alert">{error}</p>}
     </section>
   );
