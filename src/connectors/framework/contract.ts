@@ -162,6 +162,12 @@ export class ConnectorError extends Error {
   }
 }
 
+/**
+ * A refusal Dailybot makes from its own state (the connection is being changed, disconnected or needs re-entry),
+ * not the service's answer: trying the same call again gets the same refusal, so the loop guard counts it.
+ */
+export class ConnectorRefusal extends ConnectorError {}
+
 export type QueryValue = string | number | boolean | undefined;
 
 export interface ConnectorHttp {

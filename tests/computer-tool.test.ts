@@ -228,6 +228,34 @@ test('web off: a curl to the web is refused at once with a readable reason and n
   ]);
 });
 
+test('web off: a curl to the port this host was started on is refused, whatever the port', async () => {
+  const handle = fake();
+  const own = 'curl -q --noproxy \\* -s http://127.0.0.1:4999/api/bots';
+  const results: string[] = [];
+  handle.appendResponses([
+    async () => fauxAssistantMessage(
+      fauxToolCall('run_command', { command: own, reason: '读取助手列表' }, { id: 'own-port-1' }),
+      { stopReason: 'toolUse' }
+    ),
+    async context => {
+      results.push(lastToolResultText(context));
+      return fauxAssistantMessage(fauxText('联网已关闭'));
+    },
+  ]);
+  app = await openApplication({
+    dataDir: join(dir, 'app'), delayMs: 1, testProviders: [handle.provider], computerShell: '/bin/sh', computerHome: dir,
+    listenPort: 4999,
+  });
+  updateComputerSettings(app.store, { execution: 'always' });
+  const main = mainBot(app);
+  app.capabilities.update(main.botId, app.capabilities.get(main.botId).revision, { web: false });
+  const task = await send(app, main.botId, '看看有哪些助手');
+  expect(results[0]).toContain(WEB_OFF_REFUSAL);
+  expect(app.computer.commands.listForTask(task.taskId)).toEqual([
+    expect.objectContaining({ status: 'denied', decidedBy: 'auto', command: own }),
+  ]);
+});
+
 test('web on: the same curl still waits for the confirmation card', async () => {
   const handle = fake();
   handle.appendResponses([callCommand(FETCH), async () => fauxAssistantMessage(fauxText('已取消'))]);

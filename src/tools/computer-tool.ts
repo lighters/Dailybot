@@ -34,7 +34,8 @@ export function createComputerTool(options: {
       try {
         const runId = await runIdFor(api as RunScopeApi, ctx);
         if (waiting(runId)) {
-          return { content: [{ type: 'text' as const, text: JSON.stringify({ error: WAITING_FOR_ANSWER }) }], isError: true };
+          const refusal = { rejected: true, reason: WAITING_FOR_ANSWER };
+          return { content: [{ type: 'text' as const, text: JSON.stringify(refusal) }], isError: true };
         }
         const result = await computer.run(args, runId, api.callId, ctx.abortSignal);
         const failed = result.status !== 'succeeded' || result.error !== undefined;

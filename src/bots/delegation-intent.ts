@@ -95,19 +95,31 @@ function withoutSuffix(name: string, rest: string): { rest: string; suffixed: bo
 function quotedHead(body: string): string {
   // An opening quote or stray punctuation before the name is not part of it.
   const chars = Array.from(body.replace(LEADING_DELIMITERS, ''));
-  let end = Math.min(chars.length, QUOTED_HEAD_MAX);
-  for (let index = 1; index < end; index++) {
-    const ahead = chars.slice(index, index + HEAD_WINDOW).join('');
-    if (HEAD_DELIMITER.test(chars[index]) || HEAD_RESPONSIBLE.test(ahead) || objectiveStart.test(ahead)) {
-      end = index;
-      break;
-    }
-  }
-  const head = chars.slice(0, end).join('');
+  const head = chars.slice(0, headEnd(chars, Math.min(chars.length, QUOTED_HEAD_MAX))).join('');
   const cuts = NAME_SUFFIXES.map(suffix => ({ at: head.indexOf(suffix), suffix })).filter(cut => cut.at > 0);
   if (!cuts.length) return head;
   const first = cuts.reduce((best, cut) => (cut.at < best.at ? cut : best));
   return head.slice(0, first.at + first.suffix.length);
+}
+
+/**
+ * Where the name stops. A one-character verb right after the first character is more often part of the name
+ * ("小说家写诗", "小查理整理资料"), so it ends the name only when nothing later does ("让甲说笑话").
+ */
+function headEnd(chars: readonly string[], limit: number): number {
+  let early: number | undefined;
+  for (let index = 1; index < limit; index++) {
+    const ahead = chars.slice(index, index + HEAD_WINDOW).join('');
+    if (HEAD_DELIMITER.test(chars[index]) || HEAD_RESPONSIBLE.test(ahead)) return index;
+    const verb = objectiveStart.exec(ahead)?.[0];
+    if (verb === undefined) continue;
+    if (index === 1 && Array.from(verb).length === 1) {
+      early = index;
+      continue;
+    }
+    return index;
+  }
+  return early ?? limit;
 }
 
 function unclearTarget(body: string, candidates: Candidate[]): { question: string } {

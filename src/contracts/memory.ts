@@ -14,10 +14,11 @@ export const SHARED_MEMORY_KIND = 'shared-memory';
 const ASK = /^(?:(?:请|帮我|麻烦你|你)\s*)*(?:记住|记一下|记下来|记下)[:：,，]?\s*(.+)$/su;
 const NEGATED = /^(?:(?:请|帮我|麻烦你|你)\s*)*(?:不要|别|不用|无需)\s*记/u;
 
+// Only the assistants named as such: "大家" is usually the people around the user ("让大家记住周五开会").
 const SHARED_ASK =
-  /^(?:(?:请|帮我|麻烦你?)\s*)*让?\s*(?:所有助手|每个助手|全部助手|各位助手|大家)\s*都?\s*(?:记住|记一下|记下来|记下)[:：,，]?\s*(.+)$/su;
+  /^(?:(?:请|帮我|麻烦你?)\s*)*让?\s*(?:所有助手|每个助手|全部助手|各位助手)\s*都?\s*(?:记住|记一下|记下来|记下)[:：,，]?\s*(.+)$/su;
 const QUESTION = /[?？]$|(?:吗|么)[。！!]?$/u;
-// "大家都记住了" acknowledges; there is nothing in it to keep.
+// "所有助手都记住了" acknowledges; there is nothing in it to keep.
 const NOTHING_TO_KEEP = /^(?:了|啦|这个|这一点|这些|它|一下)$/u;
 
 /** What the user asked every assistant to remember ("所有助手都记住……"), when the message says so explicitly. */

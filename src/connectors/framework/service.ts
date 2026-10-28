@@ -4,12 +4,13 @@ import { chmod, mkdir, rm } from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
 import type { Credential } from '@earendil-works/pi-ai';
 import type { BotRoutine } from '../../bots/workspace.js';
-import { AppError, type ActionProposal } from '../../contracts/domain.js';
+import { AppError, DISCONNECT_PENDING, type ActionProposal } from '../../contracts/domain.js';
 import type { FileCredentials } from '../../models/credentials.js';
 import type { ProductStore } from '../../storage/product-store.js';
 import {
   clip,
   ConnectorError,
+  ConnectorRefusal,
   RESOURCE_INPUT_CHARACTERS,
   resourceKinds,
   resourceWritable,
@@ -157,7 +158,10 @@ export interface ConnectorCatalogEntry {
   /** Whether typed or pasted input can be checked and added (checkResource). */
   pastable: boolean;
   pasteHint?: string;
-  install?: Pick<ConnectorInstall, 'account' | 'status' | 'installedAt'>;
+  install?: Pick<ConnectorInstall, 'account' | 'status' | 'installedAt'> & {
+    /** The user disconnected it and a start could not finish (DISCONNECT_PENDING); its use is refused meanwhile. */
+    disconnectPending?: true;
+  };
   /** A local program with a QR login Settings can run. */
   login?: {
     /** Only for requests from this computer: the program's real state directory and the terminal fallback. */
@@ -334,11 +338,14 @@ export class ConnectorService {
       const pending = this.store.get<PendingChange>(CONNECTOR_CHANGE, id);
       if (!pending) continue;
       if (pending.kind === 'uninstall') {
-        // Like a replacement below, a file that cannot be removed now does not keep the host from starting. The
-        // connection cannot be trusted either way (its secret unreadable or already gone), so it reads as needing
-        // re-entry rather than connected; a login directory left behind keeps the change for the next start.
-        if (this.installed(id)?.connectionRevision !== pending.connectionRevision) this.store.remove(CONNECTOR_CHANGE, id);
-        else await this.finishUninstall(plugin).catch(() => this.markNeedsReauth(id));
+        // Like a replacement below, a file that cannot be removed now does not keep the host from starting. The user
+        // asked for the disconnect, so it is kept for the next start (settings show it, `saved` refuses the connection)
+        // rather than dropped: dropping it would leave the secret on disk with nothing left to remove it.
+        if (this.installed(id)?.connectionRevision !== pending.connectionRevision) {
+          this.store.remove(CONNECTOR_CHANGE, id);
+        } else {
+          await this.secrets.delete(id).then(() => this.finishUninstall(plugin)).catch(() => undefined);
+        }
         continue;
       }
       // The secret names the revision it was saved for: this one means the switch only lacked its record; any other
@@ -388,9 +395,18 @@ export class ConnectorService {
         writable: writeTools.length > 0,
         pastable: checkResource !== undefined,
         ...(pasteHint ? { pasteHint } : {}),
-        ...(install ? { install: { account: install.account, status: install.status, installedAt: install.installedAt } } : {}),
+        ...(install ? { install: this.installView(manifest.id, install) } : {}),
       };
     });
+  }
+
+  private installView(id: string, install: ConnectorInstall): NonNullable<ConnectorCatalogEntry['install']> {
+    const view = { account: install.account, status: install.status, installedAt: install.installedAt };
+    return this.disconnectPending(id) ? { ...view, disconnectPending: true } : view;
+  }
+
+  private disconnectPending(id: string): boolean {
+    return this.store.get<PendingChange>(CONNECTOR_CHANGE, id)?.kind === 'uninstall';
   }
 
   /** Splits the form into the one secret and plain settings, and checks what each transport needs. */
@@ -469,6 +485,8 @@ export class ConnectorService {
     // since dropping it would leave the new secret under the old record for good.
     let secretWritten = false;
     let marked: number | undefined;
+    // An unfinished disconnect this install replaces in the change record; it comes back if the secret is never written.
+    let disconnect: PendingChange | undefined;
     try {
       const account = await this.bind(plugin, credentials, signal).then(connection => connection.verify());
       if (signal?.aborted) throw new AppError('连接已取消');
@@ -503,6 +521,7 @@ export class ConnectorService {
       const pending: PendingInstall = { kind: 'install', install, changedIdentity, replaces: previous !== undefined };
       const secret = credentials.secret;
       if (secret !== undefined) {
+        disconnect = this.store.get<PendingChange>(CONNECTOR_CHANGE, id);
         this.store.put(CONNECTOR_CHANGE, id, pending);
         marked = connectionRevision;
         await this.secrets.modify(id, async () => {
@@ -516,7 +535,7 @@ export class ConnectorService {
       this.commitInstall(id, pending);
       return account;
     } catch (error) {
-      if (marked !== undefined && !secretWritten) this.dropPendingInstall(id, marked);
+      if (marked !== undefined && !secretWritten) this.dropPendingInstall(id, marked, disconnect);
       if (!this.stale(id, credentials)) this.appTokens.delete(id);
       // A first install that failed must not leave behind a directory it created; a re-check keeps the working login.
       if (ownsStateDir && !this.stale(id, credentials)) {
@@ -545,10 +564,15 @@ export class ConnectorService {
     });
   }
 
-  /** A failed install takes back its own pending change only; a disconnect that overtook it has saved its own. */
-  private dropPendingInstall(id: string, revision: number): void {
+  /**
+   * A failed install takes back its own pending change only; a disconnect that overtook it has saved its own. An
+   * unfinished disconnect it had replaced is put back, so the next start still removes the old secret.
+   */
+  private dropPendingInstall(id: string, revision: number, replaced: PendingChange | undefined): void {
     const pending = this.store.get<PendingChange>(CONNECTOR_CHANGE, id);
-    if (pending?.kind === 'install' && pending.install.connectionRevision === revision) this.store.remove(CONNECTOR_CHANGE, id);
+    if (pending?.kind !== 'install' || pending.install.connectionRevision !== revision) return;
+    if (replaced?.kind === 'uninstall') this.store.put(CONNECTOR_CHANGE, id, replaced);
+    else this.store.remove(CONNECTOR_CHANGE, id);
   }
 
   private loginPaths(plugin: ProcessConnectorPlugin): { stateDir: string; terminal?: string } {
@@ -671,8 +695,17 @@ export class ConnectorService {
         await session.finished;
         this.logins.delete(id);
       });
+      const previous = this.store.get<PendingChange>(CONNECTOR_CHANGE, id);
       const pending: PendingChange = { kind: 'uninstall', connectionRevision: this.installed(id)?.connectionRevision };
       this.store.put(CONNECTOR_CHANGE, id, pending);
+      try {
+        await this.secrets.delete(id);
+      } catch (error) {
+        // A fresh failure leaves the old connection whole; a previously saved disconnect must stay blocked.
+        if (previous?.kind === 'uninstall') this.store.put(CONNECTOR_CHANGE, id, previous);
+        else this.store.remove(CONNECTOR_CHANGE, id);
+        throw error;
+      }
       await this.finishUninstall(plugin);
       this.invalidateAppToken(id);
     } finally {
@@ -680,16 +713,12 @@ export class ConnectorService {
     }
   }
 
-  /** Shared by a disconnect and its completion at startup; every step repeats safely after a stop. */
+  /**
+   * What a disconnect does once its secret is deleted; shared by a disconnect and its completion at startup, and every
+   * step repeats safely after a stop.
+   */
   private async finishUninstall(plugin: AnyConnectorPlugin): Promise<void> {
     const id = plugin.manifest.id;
-    try {
-      await this.secrets.delete(id);
-    } catch (error) {
-      // The secret is still there, so the connection is still whole; nothing is left for a restart to finish.
-      this.store.remove(CONNECTOR_CHANGE, id);
-      throw error;
-    }
     // The program's own login lives here; removing the connection removes it too.
     if (plugin.transport === 'process' && this.options.stateDir) {
       await rm(this.stateDirFor(id), { recursive: true, force: true });
@@ -745,7 +774,7 @@ export class ConnectorService {
 
   binding(id: string): ConnectionBinding {
     const install = this.installed(id);
-    if (!install || install.status !== 'connected') throw new ConnectorError('needs_reauth', '请重新连接账号');
+    if (!install || install.status !== 'connected') throw new ConnectorRefusal('needs_reauth', '请重新连接账号');
     return bindingOf(install);
   }
 
@@ -774,13 +803,15 @@ export class ConnectorService {
 
   private async saved(plugin: AnyConnectorPlugin): Promise<Credentials> {
     const id = plugin.manifest.id;
-    if (this.changing.has(id)) throw new ConnectorError('unavailable', CONNECTION_CHANGING);
+    if (this.changing.has(id)) throw new ConnectorRefusal('unavailable', CONNECTION_CHANGING);
+    // A disconnect the last start could not finish: the user asked for it, so the connection is not used meanwhile.
+    if (this.disconnectPending(id)) throw new ConnectorRefusal('unavailable', DISCONNECT_PENDING);
     const generation = this.generation(id);
     const install = this.installed(id);
     const credential = await this.secrets.read(id);
     const secret = credential?.type === 'api_key' ? credential.key : undefined;
     const credentials = { secret, settings: install?.settings ?? {}, generation };
-    if (this.changing.has(id)) throw new ConnectorError('unavailable', CONNECTION_CHANGING);
+    if (this.changing.has(id)) throw new ConnectorRefusal('unavailable', CONNECTION_CHANGING);
     this.assertCurrentCredentials(id, credentials);
     const needsSecret = plugin.manifest.auth.kind !== 'local_process';
     if (!install || install.status !== 'connected' || (needsSecret && !secret)) {

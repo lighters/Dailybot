@@ -10,6 +10,7 @@ import {
   asRecord,
   asString,
   ConnectorError,
+  ConnectorRefusal,
   editableField,
   resourceFits,
   resourceParameter,
@@ -79,7 +80,7 @@ export function createConnectorTools(options: {
         execute: async (args, api, ctx) => {
           const task = tasks.get(await runIdFor(api as RunScopeApi, ctx));
           const repo = grantedRepo(task, connectors, plugin, tool, args);
-          if (!repo) return reply({ error: notGranted(plugin.manifest.resource.label) }, true);
+          if (!repo) return reply({ rejected: true, reason: notGranted(plugin.manifest.resource.label) }, true);
           try {
             const frozen = task.connectorGrants?.find(grant => grant.connectorId === connectorId);
             const result = await connectors.read(connectorId, tool.name, args, repo, ctx.abortSignal, {
@@ -91,6 +92,7 @@ export function createConnectorTools(options: {
               const frozen = task.connectorGrants?.find(grant => grant.connectorId === connectorId);
               if (frozen && connectors.matchesBinding(connectorId, frozen)) connectors.markNeedsReauth(connectorId);
             }
+            if (error instanceof ConnectorRefusal) return reply({ rejected: true, reason: error.message }, true);
             return reply({ error: error instanceof ConnectorError ? error.message : '连接器暂时不可用' }, true);
           }
         },
