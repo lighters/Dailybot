@@ -128,6 +128,17 @@ export class CommandStore {
     return (rows as Row[]).map(fromRow);
   }
 
+  /**
+   * Cards still waiting for the user at `now`. A row past its deadline can stay pending_approval while the Mac sleeps
+   * (timers pause), so the deadline decides; ISO timestamps in UTC compare as text.
+   */
+  waiting(now: Date): CommandRun[] {
+    const rows = this.store.db
+      .prepare("SELECT * FROM command_runs WHERE status = 'pending_approval' AND (expires_at IS NULL OR expires_at > ?)")
+      .all(now.toISOString());
+    return (rows as Row[]).map(fromRow);
+  }
+
   /** Inserts the row unless the id already exists, and returns what the table holds. */
   insertOnce(run: CommandRun): CommandRun {
     this.store.db

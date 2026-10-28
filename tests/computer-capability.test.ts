@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { ProductStore } from '../src/storage/product-store.js';
 import type { TaskRecord } from '../src/contracts/domain.js';
-import { ComputerCapability, UNATTENDED_APPROVAL_MS, type CommandToolResult } from '../src/computer/capability.js';
+import { ComputerCapability, type CommandToolResult } from '../src/computer/capability.js';
 import { CommandStore } from '../src/computer/commands.js';
 import { LocalExecutor, type ExecuteRequest, type ExecutorPort } from '../src/computer/executor.js';
 import { updateComputerSettings } from '../src/computer/settings.js';
@@ -218,15 +218,68 @@ test('the same call id reuses one row and runs once', async () => {
   expect(readFileSync(join(home, 'count'), 'utf8')).toBe('x\n');
 });
 
-test('unattended approvals expire after ten minutes', async () => {
+const MINUTE = 60_000;
+const DAY = 24 * 60 * MINUTE;
+
+test('unattended approvals expire after the default 24 hours', async () => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+  const computer = capability();
+  const created = Date.now();
+  const running = computer.run({ command: 'echo hi', reason: '测试' }, task('t1', 'routine'), 'c1');
+  await vi.advanceTimersByTimeAsync(10);
+  const row = commands().listForTask('t1')[0];
+  expect(row).toMatchObject({ status: 'pending_approval' });
+  expect(Date.parse(row.expiresAt ?? '')).toBe(created + DAY);
+  await vi.advanceTimersByTimeAsync(DAY - 20);
+  expect(commands().get(row.id)?.status).toBe('pending_approval');
+  await vi.advanceTimersByTimeAsync(20);
+  expect(await running).toEqual({ status: 'expired', error: '确认已过期，命令没有运行' });
+});
+
+test('changing the limit never moves a card already waiting; the next card takes the new limit', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+  updateComputerSettings(store, { unattendedApprovalMinutes: 10 });
+  const computer = capability();
+  const created = Date.now();
+  const first = computer.run({ command: 'echo a', reason: '测试' }, task('t1', 'routine'), 'c1');
+  await vi.advanceTimersByTimeAsync(10);
+  const early = commands().listForTask('t1')[0];
+  expect(Date.parse(early.expiresAt ?? '')).toBe(created + 10 * MINUTE);
+
+  updateComputerSettings(store, { unattendedApprovalMinutes: 7 * 24 * 60 });
+  const later = Date.now();
+  void computer.run({ command: 'echo b', reason: '测试' }, task('t2', 'delegation'), 'c1');
+  await vi.advanceTimersByTimeAsync(10);
+  const late = commands().listForTask('t2')[0];
+  expect(Date.parse(late.expiresAt ?? '')).toBe(later + 7 * DAY);
+
+  await vi.advanceTimersByTimeAsync(10 * MINUTE);
+  expect(await first).toEqual({ status: 'expired', error: '确认已过期，命令没有运行' });
+  expect(commands().get(late.id)?.status).toBe('pending_approval');
+  expect(commands().get(early.id)?.expiresAt).toBe(early.expiresAt);
+});
+
+// Review 2026-10-27 (H1): macOS stops timers while asleep, so the wake-up can come after the shown deadline.
+test('a decision after the deadline expires the card even if its timer has not fired', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+  updateComputerSettings(store, { unattendedApprovalMinutes: 10 });
   const computer = capability();
   const running = computer.run({ command: 'echo hi', reason: '测试' }, task('t1', 'routine'), 'c1');
   await vi.advanceTimersByTimeAsync(10);
-  expect(commands().listForTask('t1')[0]).toMatchObject({ status: 'pending_approval' });
-  expect(commands().listForTask('t1')[0].expiresAt).toBeTruthy();
-  await vi.advanceTimersByTimeAsync(UNATTENDED_APPROVAL_MS);
+  const row = commands().listForTask('t1')[0];
+  vi.setSystemTime(Date.parse(row.expiresAt ?? '') + 1);
+  expect(() => computer.decide(row.id, 'allow_once')).toThrow('确认已过期，命令没有运行');
+  expect(commands().get(row.id)?.status).toBe('expired');
   expect(await running).toEqual({ status: 'expired', error: '确认已过期，命令没有运行' });
+});
+
+test('startup still expires a waiting unattended card long before its limit', async () => {
+  const computer = capability();
+  void computer.run({ command: 'echo a', reason: '测试' }, task('t1', 'routine'), 'c1');
+  const row = await pending('t1');
+  expect(Date.parse(row.expiresAt ?? '')).toBeGreaterThan(Date.now() + DAY - MINUTE);
+  capability().recover();
+  expect(commands().get(row.id)?.status).toBe('expired');
 });
 
 test('chat approvals do not expire', async () => {

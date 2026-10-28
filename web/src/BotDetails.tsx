@@ -6,7 +6,7 @@ import {
   type BotCapabilities, type BotDefinition, type BotMemory, type RoutineMaterials, type RoutineSource, type TaskRecord,
 } from '../../src/contracts/domain';
 import { api } from './api';
-import { upcomingRuns } from '../../src/routines/schedule';
+import { PREVIOUS_STILL_RUNNING, upcomingRuns } from '../../src/routines/schedule';
 import {
   describeMailTrigger, MAIL_POLL_INTERVAL_MS, MAIL_TRIGGER_FILTER_CHARACTERS, mailFolderName, type MailTrigger,
 } from '../../src/routines/mail-trigger';
@@ -178,11 +178,14 @@ type RoutineEntryProps = {
 const LAST_RUN_LABELS: Partial<Record<TaskRecord['status'], string>> = { succeeded: '完成', failed: '未完成', cancelled: '已停止' };
 
 /** What the plan last said about itself, worded for its current state. */
-function routineNote(r: Routine, lastError: string, runLabel: string): string {
+function routineNote(r: Routine, lastError: string, runLabel: string, lastTask?: TaskRecord): string {
   // A due plan that is not paused waits for budget and then runs once for what it missed.
   if (runLabel === '等待可用预算' && r.trigger && !r.paused) return lastError;
   if (runLabel === '等待可用预算') return r.paused ? '预算暂不可用，调整预算后恢复此计划' : '今天的模型预算已用完，预算恢复后会补跑一次';
   if (lastError.startsWith(ROUTINE_ENDED_PREFIX)) return `${lastError}；修改截止日期后可以恢复`;
+  // A skip explains the plan only while the run it waited for is going; a plan it paused stays explained.
+  if (lastError === PREVIOUS_STILL_RUNNING && r.paused) return `${lastError}；修改时间后可以恢复`;
+  if (lastError === PREVIOUS_STILL_RUNNING && lastTask && ['queued', 'running'].includes(lastTask.status)) return lastError;
   // A plan that paused itself says why and what to do; a running plan's failed run is in its chat.
   return r.paused ? lastError : '上次运行未完成，可在工作记录中查看';
 }
@@ -213,7 +216,7 @@ export function RoutineEntry(props: RoutineEntryProps) {
             上次结果：{[lastRun, delivery && deliveryLabel(delivery)].filter(Boolean).join(' · ')}
           </small>
         )}
-        {r.lastError && <small className="panel-row-warning">{routineNote(r, r.lastError, runLabel)}</small>}
+        {r.lastError && <small className="panel-row-warning">{routineNote(r, r.lastError, runLabel, lastTask)}</small>}
         {r.trigger && !r.paused && r.mailStatus?.lastPollError && (
           <small className="panel-row-warning">{r.mailStatus.lastPollError}</small>
         )}
