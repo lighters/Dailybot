@@ -68,6 +68,7 @@ kill %1
 | `e2e-connect-dialog-state.mjs` | 组件交互：Vite 加载真实弹窗，内存 API 覆盖 OAuth 有界轮询、手动回调、取消、超时及迟到结果、Key 切页一致性、方向键和写请求互斥；自建隔离服务，不依赖产品宿主；`DAILYBOT_CONNECT_DIALOG_BASELINE=<ref>` 可证明旧实现失败 | `results.json` 与 1280 / 1920 / 375 截图 |
 | `e2e-handoff-card.mjs` | 交给几个助手的确认卡写明“确认后会同时交给这些助手”（种子：`seed-handoff-card.mts`，写入后再启动宿主） | `handoff-card-*` 截图与 JSON |
 | `e2e-card-expiry-setting.mjs` | 2026-10-27 R4-08：设置 → 电脑 → 无人在场时的确认时限，默认 1 天；改成 2 小时、Tab 到单位时不提交、离开后保存，刷新仍是 2 小时；8 天提示“请填写 10 分钟到 7 天之间的整数时长，未保存”且不提交；1280 / 1920 / 375 无横向滚动、文字不小于 11px，截图遮住主机名（参数只有输出目录；会改数据；失败退出码 1） | `card-expiry-*` 截图与 `card-expiry-setting-e2e.json` |
+| `e2e-digest.mjs` | 动态 C（分支）：计划运行的回复下出动态卡，两条都显示、第二条写“转述 · 未核实”、卡片底部写“按 10/24 的偏好生成”；先输入“先说一句”再点“少一点这类”，输入框是原文加一行、焦点在输入框、引用这条回复、没有发送；1280 / 1920 / 375 无横向滚动；PR85 补充实际讨论发送的条目索引与可信 quote、复制/HTML 下载/入资料正文一致、无回复的失败与停止 fallback 各一张且无成功下载（种子：`seed.mts` 之后再跑 `seed-digest.mts <目录>`，它输出的 JSON 作第一个参数；失败退出码 1） | `digest-*` 截图与 `digest-e2e.json` |
 | `e2e-dialog-focus.mjs` | 新建助手、设置、编辑助手三个弹窗打开时，Tab 到不了后面的页面，关闭后页面恢复可用、焦点回到打开它的按钮；1280 / 375 | `dialog-focus-e2e-*.json` |
 | `e2e-avatar-menu.mjs` | 左栏头像右键菜单：右键 / Shift+F10 / 手机长按打开，菜单项、Esc 还焦点、复制链接、置顶、隐藏、归档先确认、“编辑助手”里置顶失败写在它自己里面；1280 / 1920 / 375；会改数据，放在最后跑（参数：种子 JSON、输出目录；失败退出码 1） | `avatar-menu-*` 截图与 JSON |
 | `e2e-menu-keyboard.mjs` | 用键盘打开输入框的 + 菜单和账户菜单时，焦点在第一项；按 Escape 后回到菜单按钮 | `menu-keyboard-e2e-*.json` |

@@ -478,6 +478,13 @@ export class ProductStore {
     return rows.reverse().map(chatMessage);
   }
 
+  /** The addresses (asked and landed on) of the pages this task read with web_fetch; only a successful read is recorded. */
+  fetchedPages(botId: string, taskId: string): { url: string; finalUrl: string }[] {
+    return this.db.prepare(`SELECT json_extract(data, '$.url') AS url, json_extract(data, '$.finalUrl') AS finalUrl
+      FROM records WHERE kind='web-evidence' AND bot_id=? AND json_extract(data, '$.taskId')=?`)
+      .all(botId, taskId) as { url: string; finalUrl: string }[];
+  }
+
   calls(runId?: string): number {
     const row = runId
       ? this.db.prepare('SELECT count(*) AS n FROM calls WHERE run_id=?').get(runId)

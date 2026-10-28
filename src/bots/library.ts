@@ -1,3 +1,4 @@
+import { withDigest } from '../contracts/digest.js';
 import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -273,7 +274,10 @@ export class LibraryService {
       const id = `result:${taskId}`;
       const existing = this.store.get<LibraryNote>('bot-library', id);
       if (existing) return { note: this.normalized(existing), created: false };
-      if (task.response.length > 12000 || Buffer.byteLength(task.response, 'utf8') > 64 * 1024) throw new AppError(RESULT_TOO_LONG);
+      const content = withDigest(task.response, task.digest);
+      if (content.length > LIBRARY_NOTE_CHARACTERS || Buffer.byteLength(content, 'utf8') > 64 * 1024) {
+        throw new AppError(RESULT_TOO_LONG);
+      }
       if (this.store.listWhere<LibraryNote>('bot-library', { botId }).length >= LIBRARY_MAX_NOTES) throw new AppError(LIBRARY_FULL_MESSAGE);
       // Revision rows outlive a deleted note and earlier tasks read them by id and revision, so a note saved again
       // continues after the last stored revision instead of rewriting it.
@@ -281,7 +285,7 @@ export class LibraryService {
       while (this.store.get<LibraryRevisionRecord>('bot-library-rev', `${id}:${revision}`)) revision += 1;
       const now = new Date().toISOString();
       const note: NormalizedLibraryNote = {
-        id, botId, title: deliverable.title, content: task.response,
+        id, botId, title: deliverable.title, content,
         fileName: deliverableFileName(deliverable.title, deliverable.version, new Date(deliverable.createdAt)),
         fromResult: { taskId, version: deliverable.version }, revision, createdAt: now, updatedAt: now,
       };

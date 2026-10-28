@@ -1,3 +1,4 @@
+import type { DigestItem } from './digest.js';
 import type { GoalSnapshot } from './goals.js';
 import type { SkillSnapshotItem } from './skills.js';
 import type { RoutineSchedule } from '../routines/schedule.js';
@@ -38,6 +39,8 @@ export interface ChatMessage {
 /** The message a request replies to (回复), frozen at admission; its text leaves with the recalled message. */
 export interface MessageQuote {
   messageId: string; role: 'user' | 'assistant'; content: string; truncated?: true; recalledAt?: string;
+  /** Selected digest item, frozen from the source assistant message's task. Absent for ordinary quotes. */
+  digestItemIndex?: number;
 }
 export type RoutineMaterials = 'snapshot' | 'latest';
 /** Which result a plan repeats and whether it reads the material frozen with it or the Bot's current library. */
@@ -120,6 +123,8 @@ export interface TaskRecord {
     manual?: true;
     /** New mail in this folder started the run (R2-19); `count` mails, all in mailSnapshot or counted there. */
     mail?: { mailbox: string; count: number };
+    /** When the plan's instructions were last set, as of admission; the 动态 card says 按 10/24 的偏好生成. */
+    promptUpdatedAt?: string;
   };
   /**
    * The new mail that started a plan run, frozen at admission. Other people wrote it: it is data for the plan's own
@@ -134,7 +139,7 @@ export interface TaskRecord {
   /** Skills enabled for the assistant, frozen at admission (R2-05); the model reads a body through use_skill. */
   skillSnapshot?: SkillSnapshotItem[];
   /** A watching plan's previous result, frozen at admission so the run compares against it, not whatever chat survives. */
-  previousRun?: { taskId: string; response: string };
+  previousRun?: { taskId: string; response: string; digest?: { title: string; url: string }[] };
   /** A plan made from a result runs on that result; frozen at admission so later chat cannot change it. */
   sourceContext?: { taskId: string; prompt: string; response: string; createdAt: string; materials: RoutineMaterials };
   /** The result (deliverable id) this message continues from. */
@@ -143,6 +148,10 @@ export interface TaskRecord {
   resendOf?: string;
   /** Sent by a confirmed hand-off card: the words are the main assistant's, not the user's. */
   fromCard?: true;
+  /** 动态 (R7-02 C, branch): the items this run published with publish_digest, shown as a card under its reply. */
+  digest?: DigestItem[];
+  /** Hash of the first normalized model request, before evidence-derived verification. Older records omit it. */
+  digestRequestFingerprint?: string;
   /** The assistant's open goals when the task was admitted (R7-01); absent when it has none. */
   goalContext?: GoalSnapshot[];
   /** Open goals left out of goalContext by its limits; absent when none were. */

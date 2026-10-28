@@ -36,7 +36,17 @@ export interface BotRoutine {
    * time and no nextRunAt, so an older host reads it as a one-time plan already past: never run, never resumed.
    */
   trigger?: MailTrigger;
+  /** When the instructions (the user's preferences for its results) were last set; renames and pauses leave it. */
+  promptUpdatedAt?: string;
 }
+/**
+ * Frozen into each run, so an issue says which version of the instructions made it. A plan saved before this field
+ * has a date only while still at revision 1, since a later revision may have changed its instructions.
+ */
+const promptVersion = (routine: BotRoutine) => {
+  const at = routine.promptUpdatedAt ?? (routine.revision === 1 ? routine.createdAt : undefined);
+  return at ? { promptUpdatedAt: at } : {};
+};
 const UNTIL_PATTERN = /^\d{4}-\d{2}-\d{2}$/u;
 const DAY_MS = 86_400_000;
 const shanghaiDate = (ms: number) => new Date(ms + 8 * 3_600_000).toISOString().slice(0, 10);
@@ -265,7 +275,8 @@ export class WorkspaceService {
       ...(schedule.kind === 'interval' ? { intervalMinutes: schedule.intervalMinutes } : {}), paused: false,
       ...(source ? { source } : {}), ...(until ? { until } : {}),
       ...(input.notifyOnlyOnChange === true ? { notifyOnlyOnChange: true } : {}), ...(skillId ? { skillId } : {}),
-      ...(trigger ? { trigger } : { nextRunAt: nextOccurrence(schedule, Date.now()) }), createdAt: now, updatedAt: now };
+      ...(trigger ? { trigger } : { nextRunAt: nextOccurrence(schedule, Date.now()) }), createdAt: now, updatedAt: now,
+      promptUpdatedAt: now };
     this.store.put('bot-routine', record.id, record); return record;
   }
   createRoutine(
@@ -319,14 +330,16 @@ export class WorkspaceService {
     // An unchanged skill is kept as it is, so a plan paused for an archived skill can still be renamed.
     const skillId = !('skillId' in patch) || patch.skillId === record.skillId ? record.skillId : validatedSkill(this.store, patch.skillId);
     delete kept.skillId;
+    const prompt = patch.prompt !== undefined ? text(patch.prompt, '任务内容', PLAN_PROMPT_MAX) : record.prompt;
+    const updatedAt = new Date().toISOString();
     const next: BotRoutine = { ...kept, ...(patch.name !== undefined ? { name: text(patch.name, '计划名称', PLAN_NAME_MAX) } : {}),
-      ...(patch.prompt !== undefined ? { prompt: text(patch.prompt, '任务内容', PLAN_PROMPT_MAX) } : {}),
+      prompt, ...(prompt !== record.prompt ? { promptUpdatedAt: updatedAt } : {}),
       schedule, ...(source ? { source } : {}),
       ...(until ? { until } : {}), ...(onlyChanges ? { notifyOnlyOnChange: true } : {}), ...(skillId ? { skillId } : {}),
       intervalMinutes: schedule.kind === 'interval' ? schedule.intervalMinutes : undefined,
       ...(trigger ? { trigger } : {}),
       ...(patch.schedule && !trigger ? { nextRunAt: nextOccurrence(schedule, Date.now()) } : {}),
-      revision: record.revision + 1, updatedAt: new Date().toISOString() };
+      revision: record.revision + 1, updatedAt };
     this.store.put('bot-routine', id, next); return next;
   }
   updateRoutine(botId: string, id: string, patch: RoutinePatch, expectedRevision: number) { return this.store.transaction(() => this.updateInternal(botId, id, patch, expectedRevision)); }
@@ -452,7 +465,7 @@ export class WorkspaceService {
       origin: 'routine',
       routineExecution: {
         routineId: routine.id, routineName: routine.name, scheduledAt: new Date().toISOString(), revision: routine.revision,
-        manual: true,
+        manual: true, ...promptVersion(routine),
         ...(routine.notifyOnlyOnChange ? { onlyChanges: true } : {}), ...(routine.skillId ? { skillId: routine.skillId } : {}),
       },
       onAdmitted: task => {
@@ -679,6 +692,7 @@ export class WorkspaceService {
           routineExecution: {
             routineId: routine.id, routineName: routine.name, scheduledAt: routine.nextRunAt!, revision: routine.revision,
             ...(routine.notifyOnlyOnChange ? { onlyChanges: true } : {}), ...(routine.skillId ? { skillId: routine.skillId } : {}),
+            ...promptVersion(routine),
           },
           onAdmitted: advance,
         });
@@ -690,6 +704,7 @@ export class WorkspaceService {
             this.tasks.patch(task.taskId, { routineExecution: {
               routineId: routine.id, routineName: routine.name, scheduledAt: routine.nextRunAt!, revision: routine.revision,
               ...(routine.notifyOnlyOnChange ? { onlyChanges: true } : {}), ...(routine.skillId ? { skillId: routine.skillId } : {}),
+              ...promptVersion(routine),
             } });
           }
           advance(task);

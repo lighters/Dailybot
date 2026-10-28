@@ -60,6 +60,7 @@ const RECIPES: Record<string, Recipe> = {
   'e2e-group-question.mjs': { seeds: ['seed-group-question.mts'], afterIa: true },
   'e2e-handoff-card.mjs': { seeds: ['seed-handoff-card.mts'] },
   'e2e-card-expiry-setting.mjs': { outOnly: true },
+  'e2e-digest.mjs': { seeds: ['seed-digest.mts'] },
   'e2e-goals.mjs': { seeds: ['seed-goals.mts'] },
 };
 // Parallel worktrees each need their own host port.

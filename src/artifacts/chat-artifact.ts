@@ -1,5 +1,6 @@
 import { AppError, isLiveTask, type TaskRecord } from '../contracts/domain.js';
 import { deliverableFileName, deliverableTitle } from '../contracts/deliverable.js';
+import { withDigest } from '../contracts/digest.js';
 
 const SIMULATED_MODEL_LINE = '模拟 Provider：未进行真实专业分析';
 const SNAPSHOT_DISCLAIMER = '这些是本次执行收到的参考材料，不代表每个模型结论均经过来源核验。';
@@ -16,7 +17,7 @@ export function deliverableDownload(task: TaskRecord, version: number): { fileNa
   const fileName = deliverableFileName(deliverableTitle(task.response), version, new Date(task.updatedAt));
   // A Faux reply reads like real work; the file must not travel without saying it is simulated.
   const notice = isLiveTask(task) ? '' : `> ${SIMULATED_MODEL_LINE}\n\n`;
-  return { fileName, content: `${notice}${task.response.trimEnd()}\n` };
+  return { fileName, content: `${notice}${withDigest(task.response, task.digest).trimEnd()}\n` };
 }
 
 // 回复: the message this request was said to is an admitted input; a recalled one leaves only the note.
@@ -55,7 +56,7 @@ export function chatArtifact(task: TaskRecord): { fileName: string; content: str
     ...quotedSection(task),
     ...materialSection(task),
     '## 已保存回复',
-    task.response,
+    withDigest(task.response, task.digest),
     '## 本次输入资料快照',
     SNAPSHOT_DISCLAIMER,
     source.length ? source.join('\n\n') : '本次没有附带 Library 资料。',

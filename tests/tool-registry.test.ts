@@ -29,6 +29,7 @@ describe('tool registry', () => {
       'use_skill:read',
       'library_write:internal_write',
       'propose_skill:internal_write',
+      'publish_digest:internal_write',
       'propose_goal:internal_write',
       'propose_profile_change:internal_write',
     ]);
@@ -36,8 +37,11 @@ describe('tool registry', () => {
 
   it('keeps tools that change Dailybot to the user chat; a group host may only hand off to its members or ask', () => {
     const inGroups = new Set(['delegate_to_bot', 'ask_user']);
+    // The one exception (R7-02 C, branch): a plan run may publish its own reply's 动态 card, which changes nothing else.
+    const ownReply = new Set(['publish_digest']);
     for (const spec of TOOL_SPECS.filter(s => s.effect === 'internal_write')) {
-      expect(spec.origins, spec.name).toEqual(inGroups.has(spec.name) ? ['chat', 'group'] : ['chat']);
+      const origins = inGroups.has(spec.name) ? ['chat', 'group'] : ownReply.has(spec.name) ? ['chat', 'routine'] : ['chat'];
+      expect(spec.origins, spec.name).toEqual(origins);
     }
   });
 
@@ -57,8 +61,8 @@ describe('tool registry', () => {
   it('offers the main assistant in a live chat its full set', () => {
     expect(visible(task({ origin: 'chat' }), true)).toEqual([
       'ask_user', 'create_bot', 'delegate_to_bot', 'library_read', 'library_search', 'library_write', 'manage_routine',
-      'propose_goal', 'propose_memory', 'propose_profile_change', 'propose_skill', 'run_command', 'search_conversations',
-      'weather_forecast',
+      'propose_goal', 'propose_memory', 'propose_profile_change', 'propose_skill', 'publish_digest', 'run_command',
+      'search_conversations', 'weather_forecast',
     ]);
   });
 
@@ -71,7 +75,7 @@ describe('tool registry', () => {
     expect(visible(task({ origin: 'chat', botSnapshot: { isMain: false } as TaskRecord['botSnapshot'] }), true))
       .toEqual([
         'ask_user', 'library_read', 'library_search', 'library_write', 'manage_routine', 'propose_goal', 'propose_memory',
-        'propose_profile_change', 'propose_skill', 'run_command', 'search_conversations', 'weather_forecast',
+        'propose_profile_change', 'propose_skill', 'publish_digest', 'run_command', 'search_conversations', 'weather_forecast',
       ]);
   });
 
@@ -79,16 +83,16 @@ describe('tool registry', () => {
     expect(visible(task({}), true)).toEqual(visible(task({ origin: 'chat' }), true));
   });
 
-  it('gives a scheduled run read tools and commands, but nothing that changes Dailybot', () => {
+  it('gives a scheduled run read tools and commands, and nothing that changes Dailybot beyond its own 动态 card', () => {
     expect(visible(task({ origin: 'routine' }), true))
-      .toEqual(['library_read', 'library_search', 'run_command', 'weather_forecast']);
+      .toEqual(['library_read', 'library_search', 'publish_digest', 'run_command', 'weather_forecast']);
   });
 
   it('keeps plan and Bot tools in an offline chat', () => {
     expect(visible(task({ origin: 'chat' }), false))
       .toEqual([
-        'create_bot', 'delegate_to_bot', 'library_read', 'library_search', 'manage_routine', 'search_conversations',
-        'simulate_work',
+        'create_bot', 'delegate_to_bot', 'library_read', 'library_search', 'manage_routine', 'publish_digest',
+        'search_conversations', 'simulate_work',
       ]);
   });
 

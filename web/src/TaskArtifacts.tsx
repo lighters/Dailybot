@@ -1,3 +1,4 @@
+import { withDigest } from '../../src/contracts/digest';
 import { useState } from 'react';
 import type { TaskRecord } from '../../src/contracts/domain';
 import { api } from './api';
@@ -60,7 +61,7 @@ export function TaskArtifactLink({ task }: { task: TaskRecord }) {
   if (task.status !== 'succeeded' || !task.response?.trim()) return null;
   return (
     <div className="task-artifact-actions">
-      <CopyResultButton text={task.response} />
+      <CopyResultButton text={withDigest(task.response, task.digest)} />
       <a className="task-artifact-link" href={`/api/tasks/${encodeURIComponent(task.taskId)}/artifact`} download>
         下载成果 Markdown <span aria-hidden="true">↓</span>
       </a>

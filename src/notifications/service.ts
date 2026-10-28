@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { digestSummary } from '../contracts/digest.js';
 import { type TaskRecord, type TaskStatus } from '../contracts/domain.js';
 import type { ProductStore } from '../storage/product-store.js';
 import type { InboxItem } from '../contracts/inbox.js';
@@ -63,6 +64,10 @@ function preview(response: string): string {
   return plain.length > BODY_MAX_CHARACTERS ? `${plain.slice(0, BODY_MAX_CHARACTERS)}…` : plain;
 }
 
+// A 动态 issue's reply is one line pointing at its card; the notification names the items too.
+const withSummary = (response: string, task: TaskRecord) =>
+  task.digest?.length ? `${response.trim()} ${digestSummary(task.digest)}` : response;
+
 /** Called inside the transaction that settles a plan run, so each run yields at most one notification. */
 export function recordRoutineResult(store: ProductStore, task: TaskRecord, status: TaskStatus, response?: string) {
   if (task.origin !== 'routine' || (status !== 'succeeded' && status !== 'failed')) return;
@@ -75,7 +80,7 @@ export function recordRoutineResult(store: ProductStore, task: TaskRecord, statu
   const unchanged = Boolean(succeeded && task.routineExecution?.onlyChanges && UNCHANGED_LINE.test(response!.trim()));
   const record: NotificationRecord = {
     id, kind: 'routine', botId: task.botId, taskId: task.taskId, routineId: task.routineExecution?.routineId,
-    title: succeeded ? name : `${name}未完成`, body: succeeded ? preview(response!) : FAILED_BODY,
+    title: succeeded ? name : `${name}未完成`, body: succeeded ? preview(withSummary(response!, task)) : FAILED_BODY,
     status: unchanged ? 'skipped' : 'pending', ...(unchanged ? { reason: 'unchanged' as const, seenAt: now } : {}),
     createdAt: now, updatedAt: now,
   };

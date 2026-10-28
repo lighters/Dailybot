@@ -455,7 +455,11 @@ Library 可导入 `.txt/.md/.csv`，限 UTF-8、64 KiB 和 12,000 字内；导�
 
 数据：父任务新写 `delegations`（列表），同时把第一项写入旧字段 `delegationResult`，回滚到上一版仍能显示第一张卡；回滚后只看得到第一张，子任务不会被重复交办（旧版按“已有子任务”拒绝）。不迁移已存数据。
 
-成果卡上的“存入资料”把成果存为这个助手的一条资料（`POST /api/bots/:id/library/from-result`，重复保存不产生副本）。助手要写资料时只能生成“资料草稿”卡（`library_write`），用户点“保存到资料”才写入；更新以任务资料快照的版本为基准，用户期间改过就不覆盖。设置 → 技能维护账号级技能库，助手详情里逐个启用；任务提交时冻结已启用技能，模型用 `use_skill` 读全文。验收：[成果存入资料](result-to-library-acceptance.md)、[资料草稿](library-draft-acceptance.md)、[技能](skills-acceptance.md)。
+成果卡上的“存入资料”把成果存为这个助手的一条资料（`POST /api/bots/:id/library/from-result`，重复保存不产生副本）。
+
+PR85 动态修复（独立分支，未发布）：成果详情、Markdown / HTML、复制、存入资料、继续修改及绑定成果的计划统一组装回复与动态条目；入资料按实际正文检查 12,000 字和 64 KiB 上限。讨论动态发送 `quoteMessageId` 与可选 `digestItemIndex`（0-based，0–7）；后端从所属助手的源回复中取选中条目，不接收前端原文作为引用。发布第一次规范化模型输入的 SHA-256 记为任务可选字段 `digestRequestFingerprint`，与 evidence 派生的核验结果分开；同参数重放保留首次结果。旧任务没有指纹时只按可恢复字段比对并绑定首次匹配重放；历史模型 `verified` 值不能还原。失败或停止后仍显示已保存条目，但没有成功下载。新增可选 JSON 字段不需 SQL 迁移；升级和回退均先停止宿主并备份整个数据目录，避免旧版恢复未结任务时重新解释指纹；具体兼容、回退与恢复演练见 [PR85 独立验收](2026-10-28-pr85-digest-integration-acceptance.md)。
+
+助手要写资料时只能生成“资料草稿”卡（`library_write`），用户点“保存到资料”才写入；更新以任务资料快照的版本为基准，用户期间改过就不覆盖。设置 → 技能维护账号级技能库，助手详情里逐个启用；任务提交时冻结已启用技能，模型用 `use_skill` 读全文。验收：[成果存入资料](result-to-library-acceptance.md)、[资料草稿](library-draft-acceptance.md)、[技能](skills-acceptance.md)。
 
 父子任务共享主任务的请求预算，主助手最后汇总也计入；取消主任务会取消其活动子任务。重启沿用原父子身份。已成功回复可以下载 Markdown，附原始输入快照；下载不调用模型。失败/未完成的任务返回 409，不生成虚假成果。材料本身不是所有模型结论已经核验的证明。
 

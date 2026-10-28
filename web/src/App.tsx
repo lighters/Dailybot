@@ -1,3 +1,4 @@
+import { digestMarkdown } from '../../src/contracts/digest';
 import { newRequestId } from './request-id';
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -87,6 +88,8 @@ const groupIdOf = (selected: string) => selected.startsWith(GROUP_PREFIX) ? sele
 
 const NOT_IN_CHAT = '在聊天里没有找到这条回复，它可能已经撤回。';
 const OLDER_THAN_CHAT = `这条回复早于聊天能显示的最近 ${CHAT_PAGE_MAX} 条消息。成果可以在“成果”的预览与版本里看全文。`;
+
+type QuoteDraft = ChatMessage & { digestItemIndex?: number };
 
 export function App() {
   const [bots, setBots] = useState<BotDefinition[]>([]);
@@ -209,7 +212,7 @@ export function App() {
   const [recalling, setRecalling] = useState<string>();
   const [recallBusy, setRecallBusy] = useState(false);
   // The message the next send replies to (回复); shown above the composer until sent or dropped.
-  const [replyTo, setReplyTo] = useState<ChatMessage>();
+  const [replyTo, setReplyTo] = useState<QuoteDraft>();
   const [liveOutcome, setLiveOutcome] = useState<LiveOutcome>();
   const [groups, setGroups] = useState<GroupListing[]>([]);
   const [creatingGroup, setCreatingGroup] = useState(false);
@@ -541,8 +544,10 @@ export function App() {
       setError((e as Error).message);
     }
   }
-  function replyToMessage(message: ChatMessage) {
-    setReplyTo(message);
+  function replyToMessage(message: ChatMessage, digestItemIndex?: number) {
+    const item = digestItemIndex === undefined ? undefined
+      : chat?.tasks.find(task => task.taskId === message.taskId)?.digest?.[digestItemIndex];
+    setReplyTo({ ...message, ...(item ? { digestItemIndex, content: digestMarkdown([item]) } : {}) });
     composerInput.current?.focus();
   }
   // A recalled message cannot be quoted any more, so a reply waiting on it leaves the composer.
@@ -611,6 +616,8 @@ export function App() {
       input.setSelectionRange(range[0], range[1]);
     });
   }
+  // A card's line goes after what is already typed instead of replacing it.
+  const addDraft = (value: string) => insertDraft(draft.trim() ? `${draft.trimEnd()}\n${value}` : value);
   const unfilled = firstPlaceholder(draft) !== undefined;
   const contextNotesForNextMessage = selectContextNotes(library, selectedNoteIds, LIBRARY_CONTEXT_NOTES - attachments.length);
   // Turning a result that worked into a routine: same request, named after the result, schedule chosen by the user.
@@ -808,13 +815,15 @@ export function App() {
     } catch (e) { setError((e as Error).message); } finally { setSending(false); }
   }
   // Only the composer's own send carries the quote; hand-overs repeat their text without it.
-  async function sendContent(value: string, stayOnMain = false, quote?: ChatMessage): Promise<boolean> {
+  async function sendContent(value: string, stayOnMain = false, quote?: QuoteDraft): Promise<boolean> {
     if (!value.trim() || sending || !current || firstPlaceholder(value)) return false;
     const id = current.botId; const content = value.trim();
     // The same text with a different material choice or quote is a different request, so it must not replay the first one.
     const attachmentIds = attachments.map(a => a.id);
     const fingerprint =
-      `${id}:${content}:${selectedNoteIds?.join(',') ?? '*'}:${attachmentIds.join(',')}:${revision?.id ?? ''}:${quote?.id ?? ''}`;
+      `${id}:${content}:${selectedNoteIds?.join(',') ?? '*'}:${attachmentIds.join(',')}`
+      + `:${revision?.id ?? ''}:${quote?.id ?? ''}`
+      + (quote?.digestItemIndex === undefined ? '' : `:digest:${quote.digestItemIndex}`);
     const key = `dailybot.pending.${id}`;
     const saved = readPendingSend(localStorage.getItem(key));
     setSending(true); setError('');
@@ -826,6 +835,7 @@ export function App() {
     const draft: Omit<ChatRequest, 'requestId'> = {
       content, ...(selectedNoteIds ? { noteIds: selectedNoteIds } : {}), ...(attachmentIds.length ? { attachmentIds } : {}),
       ...(revision ? { revisionOf: revision.id } : {}), ...(quote ? { quoteMessageId: quote.id } : {}),
+      ...(quote?.digestItemIndex !== undefined ? { digestItemIndex: quote.digestItemIndex } : {}),
     };
     if (saved?.body && fresh && saved.fingerprint !== fingerprint) {
       try {
@@ -1227,6 +1237,7 @@ export function App() {
             deltas={deltas}
             retryingTaskId={retryingTaskId}
             onDraft={insertDraft}
+            onAddDraft={addDraft}
             onCreateBot={() => setCreating(true)}
             onOpenBot={switchBot}
             onOpenRoutines={() => openPanel('assistant')}

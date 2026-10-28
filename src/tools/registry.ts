@@ -32,6 +32,8 @@ export interface ToolSpec {
   connectorName?: string;
   /** Sends text the model chose to a host outside Dailybot and the user's granted connectors. */
   outbound?: true;
+  /** Hidden when a confirmed hand-off card sent the task: its words are the main assistant's, not the user's. */
+  notFromCard?: true;
 }
 
 const ANY_ORIGIN: readonly ToolOrigin[] = ['chat', 'routine', 'delegation'];
@@ -67,6 +69,10 @@ export const TOOL_SPECS: readonly ToolSpec[] = [
   { name: 'use_skill', label: '读取技能', effect: 'read', origins: READ_WITH_GROUP, runs: 'any', needs: 'skills' },
   { name: 'library_write', label: '写资料草稿', effect: 'internal_write', origins: USER_CHAT, runs: 'live' },
   { name: 'propose_skill', label: '写技能草稿', effect: 'internal_write', origins: USER_CHAT, runs: 'live' },
+  // 动态 (R7-02 C, branch): the user's chat or a plan run; never a hand-off, a group or a mail-triggered run.
+  {
+    name: 'publish_digest', label: '发布动态', effect: 'internal_write', origins: ['chat', 'routine'], runs: 'any', notFromCard: true,
+  },
   { name: 'propose_goal', label: '提议目标', effect: 'internal_write', origins: USER_CHAT, runs: 'live', needs: 'chat' },
   // A correction is made in the chat; a revision of a result works on that result, not on the assistant's role.
   {
@@ -129,6 +135,7 @@ export function visibleToolNames(
     const spec = byName.get(name);
     if (!spec || !origin || !spec.origins.includes(origin)) return false;
     if (spec.mainOnly && !task.botSnapshot.isMain) return false;
+    if (spec.notFromCard && task.fromCard) return false;
     // Anyone who can mail the user can start a mail-triggered run (R2-19), so it only reads: no command, no write,
     // and nothing that could carry the assistant's materials to a host the mail names.
     if (task.mailSnapshot && (spec.effect !== 'read' || spec.outbound)) return false;
