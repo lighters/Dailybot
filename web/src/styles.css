@@ -198,6 +198,13 @@ button:hover:not(:disabled){background-color:var(--surface-2)}
 .presence-tip.right{transform:translateY(-50%)}
 @media(hover:none){.presence-tip{display:none}}
 .bot-item-text{display:none}
+.bot-item-summary{display:none;min-width:0;flex:1;text-align:left}
+.sidebar.expanded .bot-item-summary,.sidebar.open .bot-item-summary{display:block}
+.bot-item-status,.bot-item-attention{display:block;font-size:var(--font-footnote);font-weight:400;color:var(--text-2)}
+.bot-item-status{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bot-item-status.failed{color:var(--warn-text)}
+.bot-item-attention{white-space:normal;overflow-wrap:anywhere}
+.bot-item .avatar{flex-shrink:0}
 .pin{position:absolute;right:7px;bottom:7px;width:5px;height:5px;background:var(--fill-muted);border-radius:50%}
 .rail-divider{width:32px;height:1px;flex-shrink:0;margin:4px 0;border:0;background:var(--surface-3)}
 .rail-button{display:grid;place-items:center;width:var(--control-l);height:var(--control-l);position:relative}
@@ -1076,7 +1083,7 @@ details.task-steps-timeline[open]>.task-steps-summary{margin-bottom:4px}
 .deliverable-more .more-menu .danger{color:var(--danger-text)}
 .composer-hint button{margin-left:6px;color:var(--warn-text);text-decoration:underline;text-underline-offset:2px;font-size:12px}
 .bot-status{position:absolute;right:6px;top:6px;width:7px;height:7px;border-radius:50%;border:1px solid var(--surface)}
-.bot-status.failed{background:var(--warn)}
+.bot-status.failed,.bot-status.pending{background:var(--warn)}
 .bot-unread{position:absolute;right:6px;top:6px;width:7px;height:7px;border-radius:50%;border:1px solid var(--surface)}
 .bot-unread{background:var(--accent-strong)}
 .rail-unread{position:absolute;right:8px;top:8px;width:7px;height:7px;border-radius:50%}

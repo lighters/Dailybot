@@ -1162,6 +1162,7 @@ export function App() {
       onOpenResults={() => { setMobileNav(false); togglePanel('results'); }}
       pendingPanelOpen={panel === 'pending'}
       pendingCount={pending.length}
+      pendingItems={pending}
       onOpenPending={() => { setMobileNav(false); togglePanel('pending'); }}
       goalsOpen={panel === 'goals'}
       onOpenGoals={() => { setMobileNav(false); togglePanel('goals'); void refreshActivity(); }}

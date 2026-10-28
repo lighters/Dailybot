@@ -116,6 +116,7 @@
 | 10-19 | [ui-redesign](ui-redesign-acceptance.md) · [side-panel-settings](side-panel-settings-acceptance.md) | 对话优先改版、设置窗口与侧栏 |
 | 10-21 | [one-panel](one-panel-acceptance.md) · [direction-c](direction-c-acceptance.md) · [presence](presence-acceptance.md) · [design-tokens](design-tokens-acceptance.md) | 单一右栏与入口清单、顶栏只留助手身份、在场感、设计 token |
 | 10-22 | [avatar-menu-20261022](avatar-menu-acceptance-20261022.md) · [ui-night](2026-10-22-ui-night-acceptance.md) | 头像右键菜单（分支，未合入）、界面小项 |
+| 10-28 | [p0-roster](2026-10-28-p0-roster-acceptance.md) | P0 列表责任状态、当前动作/失败/待处理/未读、完整读屏身份与 1/10/30 规模验收（分支交付） |
 
 ### 审阅、issue 复核与夜间修复
 

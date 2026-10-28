@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { createElement, createRef } from 'react';
+import { createElement, createRef, type ComponentProps } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { BotActivity, BotDefinition } from '../src/contracts/domain';
 import { Header } from '../web/src/Header';
@@ -31,12 +31,17 @@ const failed: BotActivity = { running: 0, lastFailed: true };
 
 const header = (activity?: BotActivity) =>
   renderToStaticMarkup(createElement(Header, { bot: daily, activity, now: NOW, onOpenAssistant: noop, onMenu: noop }));
-const rail = (bots: BotDefinition[], activity: Record<string, BotActivity>) => renderToStaticMarkup(createElement(Sidebar, {
+const rail = (
+  bots: BotDefinition[],
+  activity: Record<string, BotActivity>,
+  extra: Partial<ComponentProps<typeof Sidebar>> = {},
+) => renderToStaticMarkup(createElement(Sidebar, {
   bots, activity, unseen: {}, selected: 'main', open: false, showAll: false, now: NOW,
   status: { text: '模拟模式', tone: 'simulation' as const }, onSelect: noop, onCreate: noop, onOpenSettings: noop,
   resultsOpen: false, unreadResults: 0, onOpenResults: noop, onBotAction: async () => {},
   pendingPanelOpen: false, pendingCount: 0, onOpenPending: noop, goalsOpen: false, onOpenGoals: noop,
   expanded: false, onToggleExpanded() {}, onCreateGroup() {}, searchRef: createRef<HTMLInputElement>(), mac: true,
+  ...extra,
 }));
 
 describe('header presence', () => {
@@ -73,8 +78,52 @@ describe('rail presence', () => {
     const html = rail(bots, activity);
     expect(html).toContain('aria-label="打开 研究助手 正在生成晨报');
     expect(html).toContain('aria-label="打开 周报助手 排队中');
-    expect(html).toContain('aria-label="打开 会议助手，上次任务失败"');
+    expect(html).toContain('aria-label="打开 会议助手，上次任务失败，专业助手，会议助手的职责"');
     expect(html).not.toMatch(/class="bot-item[^"]*"[^>]* title=/u);
+  });
+});
+
+describe('roster responsibility', () => {
+  it('shows the current action before a past failure and names all work and attention counts', () => {
+    const html = rail([daily], { main: { ...working, lastFailed: true } }, {
+      expanded: true, unseen: { main: 3 }, pendingItems: [
+        { botId: 'main' }, { botId: 'main' }, { botId: 'main', groupId: 'group' },
+      ],
+    });
+    expect(html).toContain('class="bot-item-status">正在生成晨报</span>');
+    expect(html).toContain('2 件待处理 · 3 条未读结果');
+    expect(html).toContain('主助手，Daily的职责，2 项任务，2 件待处理，3 条未查看的计划结果');
+    expect(html).not.toContain('上次任务失败');
+    expect(html).not.toContain('bot-status failed');
+    expect(html.match(/<button/g)).toHaveLength(7);
+  });
+
+  it('keeps an idle failure and unread results visible together, without inventing a blocked state', () => {
+    const html = rail([daily], { main: failed }, { expanded: true, unseen: { main: 2 } });
+    expect(html).toContain('class="bot-item-status failed">上次任务失败</span>');
+    expect(html).toContain('class="bot-item-attention">2 条未读结果</span>');
+    expect(html).toContain('，2 条未查看的计划结果');
+    expect(html).not.toContain('阻塞');
+  });
+
+  it('shows queued work and user decisions separately and uses role as the idle fallback', () => {
+    const html = rail([daily, bot('weekly', '周报助手')], { main: waiting }, {
+      pendingItems: [{ botId: 'weekly' }],
+    });
+    expect(html).toContain('class="bot-item-status">排队中</span>');
+    expect(html).toContain('class="bot-item-status">等你处理</span>');
+    expect(html).toContain('打开 周报助手，等你处理，专业助手，周报助手的职责，1 件待处理');
+    const idle = rail([daily], {});
+    expect(idle).toContain('class="bot-item-status">主助手</span>');
+    expect(idle).not.toContain('已完成');
+  });
+
+  it.each([1, 10, 30])('preserves %i identities and unique same-name labels without adding controls', count => {
+    const bots = Array.from({ length: count }, (_, index) => bot(`b${index}`, '同名助手', index === 0));
+    const html = rail(bots, {});
+    expect(html.match(/data-bot-id=/g)).toHaveLength(count);
+    expect(html.match(/aria-current="page"/g)).toBeNull();
+    if (count > 1) expect(html).toContain(`打开 同名助手 · ${count}，专业助手，同名助手的职责`);
   });
 });
 

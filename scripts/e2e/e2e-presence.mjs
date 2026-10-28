@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -47,13 +48,27 @@ for (const [name, viewport] of widths) {
   const errors = [];
   page.on('pageerror', e => errors.push(String(e)));
   await page.goto(base);
+  if (name !== 'phone') await page.getByRole('button', { name: '展开助手列表', exact: true }).click();
   await sendTwo(page, name);
   const phone = name === 'phone';
   // The rail is a drawer on phones: open it to see the avatar, then close it again.
-  if (phone) await page.getByRole('button', { name: '打开 Bot 列表' }).click();
+  if (phone) {
+    await page.getByRole('button', { name: '打开 Bot 列表' }).click();
+    await page.waitForFunction(() => Math.abs(document.querySelector('.sidebar').getBoundingClientRect().left) < 1);
+  }
   const railRing = await page.locator('.bot-item[aria-current="page"] .avatar').evaluate(ring);
   const railName = await page.locator('.bot-item[aria-current="page"]').getAttribute('aria-label');
-  if (phone) await page.getByRole('button', { name: '关闭 Bot 列表' }).click();
+  const roster = page.locator('.bot-item[aria-current="page"]');
+  const rosterAction = await roster.locator('.bot-item-status').innerText();
+  assert(rosterAction.startsWith('正在'), 'Expanded roster shows the current action');
+  assert(railName.includes(rosterAction), 'Accessible name and visible action agree');
+  assert(railName.includes('主助手'), 'Accessible name includes identity');
+  assert.equal(await roster.locator('.bot-status.failed').count(), 0, 'Current work takes priority over history');
+  await page.screenshot({ path: join(outDir, `presence-roster-${name}-${stamp}.png`) });
+  if (phone) {
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => !document.querySelector('.sidebar')?.classList.contains('open'));
+  }
   const headerRing = await page.locator('.bot-heading .avatar').evaluate(ring);
   const status = await page.locator('.chat-header [role="status"]').textContent();
   const rows = await page.locator('.running-task-head').allInnerTexts();
@@ -74,8 +89,10 @@ for (const [name, viewport] of widths) {
   const stillRinging = await page.locator('.bot-heading .avatar.running').count();
   const hScroll = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   const band = await page.locator('.status-band').count();
+  assert.equal(hScroll, 0, 'Working roster has no page overflow');
+  assert.deepEqual(errors, [], 'No page errors');
   report.runs.push({
-    name, viewport, errors, headerRing, railRing, railName, status, rows, stops, hover, after, stillRinging, band, hScroll,
+    name, viewport, errors, headerRing, railRing, railName, rosterAction, status, rows, stops, hover, after, stillRinging, band, hScroll,
   });
   await stopAll(page);
   await ctx.close();
