@@ -33,7 +33,8 @@ type Name =
   | 'smile'
   | 'more'
   | 'ban'
-  | 'shield';
+  | 'shield'
+  | 'target';
 const paths: Record<Name, string> = {
   spark: 'M8 5 5 19M16 5l-3 14',
   smile: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M9 10h.01M15 10h.01M8.5 14.5a4.5 4.5 0 0 0 7 0',
@@ -69,6 +70,7 @@ const paths: Record<Name, string> = {
   link: 'M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1',
   users: 'M9 5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7M3 20a6 6 0 0 1 12 0M16 5.5a3 3 0 0 1 0 6M18 14.5a5 5 0 0 1 3 4.5',
   shield: 'M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6zM9 12l2 2 4-4',
+  target: 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6',
 };
 export function Icon({ name, style }: { name: Name; style?: CSSProperties }) {
   return (

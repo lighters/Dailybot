@@ -1,0 +1,58 @@
+/** A goal (R7-01): something the user asked an assistant to keep pushing, created only from a card the user confirms. */
+export const GOAL_KIND = 'goal';
+export const GOAL_TITLE_MAX = 60;
+/** 完成条件、每次交付、下一步: one sentence each. */
+export const GOAL_FIELD_MAX = 200;
+export type GoalStatus = 'active' | 'paused' | 'done' | 'ended';
+export type GoalAction = 'pause' | 'resume' | 'complete' | 'end';
+export const GOAL_ACTIONS: readonly GoalAction[] = ['pause', 'resume', 'complete', 'end'];
+
+export interface Goal {
+  goalId: string;
+  botId: string;
+  title: string;
+  doneWhen: string;
+  deliverable: string;
+  nextStep: string;
+  status: GoalStatus;
+  revision: number;
+  /** The request that made the card. */
+  sourceTaskId: string;
+  /** Plans of the goal's assistant that work for it; pausing or ending the goal pauses them. */
+  routineIds?: string[];
+  /** The plans pausing the goal paused (not ones already paused by the user); resuming the goal resumes only these. */
+  pausedRoutineIds?: string[];
+  createdAt: string;
+  updatedAt: string;
+  /** When it was completed or ended. */
+  settledAt?: string;
+}
+
+/** What a task of the goal's assistant is told about its open goals, frozen at admission. */
+export type GoalSnapshot = Pick<Goal, 'goalId' | 'revision' | 'title' | 'doneWhen' | 'deliverable' | 'nextStep'>;
+
+/** A goal as a task carries it. */
+function goalSnapshot({ goalId, revision, title, doneWhen, deliverable, nextStep }: Goal): GoalSnapshot {
+  return { goalId, revision, title, doneWhen, deliverable, nextStep };
+}
+
+/** Open goals one task carries, newest first; their text fields together stay within the budget. */
+export const GOAL_CONTEXT_MAX = 5;
+export const GOAL_CONTEXT_CHARACTERS = 2000;
+
+/**
+ * The goals a task freezes: the most recently changed first, stopping before the count or the budget is passed; omitted
+ * is how many open goals were left out.
+ */
+export function frozenGoals(goals: readonly Goal[]): { goals: GoalSnapshot[]; omitted: number } {
+  const newest = [...goals].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || b.goalId.localeCompare(a.goalId));
+  const kept: GoalSnapshot[] = [];
+  let characters = 0;
+  for (const goal of newest.slice(0, GOAL_CONTEXT_MAX)) {
+    const size = goal.title.length + goal.doneWhen.length + goal.deliverable.length + goal.nextStep.length;
+    if (characters + size > GOAL_CONTEXT_CHARACTERS) break;
+    characters += size;
+    kept.push(goalSnapshot(goal));
+  }
+  return { goals: kept, omitted: goals.length - kept.length };
+}

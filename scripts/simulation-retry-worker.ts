@@ -58,6 +58,13 @@ try {
     const bot = app.bots.list().find(bot => bot.isMain)!;
     const source = app.tasks.send(bot.botId, '整理原始合成验收资料', 'source');
     await app.waitForTask(source.taskId);
+    app.tasks.patch(source.taskId, {
+      goalContext: [{
+        goalId: 'synthetic-goal', revision: 1, title: '原目标', doneWhen: '用户说停',
+        deliverable: '一页纸', nextStep: '原下一步',
+      }],
+      goalsOmitted: 2,
+    });
     await app.models.saveApiKey(provider.id, 'synthetic-key');
     app.tasks.retrySimulation(source.taskId, 'before-sigkill');
     await new Promise<void>(() => {});

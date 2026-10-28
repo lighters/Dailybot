@@ -117,6 +117,8 @@ describe('result card in chat', () => {
       renderToStaticMarkup(createElement(DeliverableCard, { task: reply, onSave: async () => {}, pointsAtDraft: pointsAt }));
     expect(pointsAtDraft([card(reply.taskId, 'update_profile')], reply.taskId)).toBe(true);
     expect(pointsAtDraft([card(reply.taskId, 'create_skill')], reply.taskId)).toBe(true);
+    // A goal card's reply only says to press 创建目标; the goal is kept by the card, not as a result.
+    expect(pointsAtDraft([card(reply.taskId, 'create_goal')], reply.taskId)).toBe(true);
     expect(pointsAtDraft([card(reply.taskId, 'delegate_to_bot'), card('other', 'create_skill')], reply.taskId)).toBe(false);
     expect(render(true)).toBe('');
     expect(render(false)).toContain('保存为成果');

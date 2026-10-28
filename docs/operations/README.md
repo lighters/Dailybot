@@ -51,6 +51,8 @@
 | 10-18 | [issue6-routine-source](issue6-routine-source-acceptance.md) | 从成果创建的计划绑定来源 |
 | 10-20 | [routine-inbox](routine-inbox-acceptance.md) · [routine-notifications](routine-notifications-acceptance.md) | 计划结果收件箱（R2-10）、系统通知（issue #11） |
 | 10-23 | [mail-trigger](2026-10-23-mail-trigger-acceptance.md) | 新邮件触发计划（R2-19） |
+| 10-27 | [goals-a-branch](2026-10-27-goals-a-branch-acceptance.md) | 目标（R7-01 方向 A）：左栏“目标”、目标页、计划随目标暂停与恢复（10-27 分支阶段验收） |
+| 10-28 | [goals-pr-review](2026-10-28-goals-pr-review.md) | PR #84：暂停归属、完整请求守卫、跨客户端刷新、SIGKILL、主干集成及只读重答兼容 |
 
 ### 助手协作与群聊
 

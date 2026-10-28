@@ -39,6 +39,7 @@ import { frozenConnectorGrants } from '../connectors/framework/service.js';
 import type { SummaryService } from '../bots/summary.js';
 import type { DeliverableService } from './deliverables.js';
 import type { ProposalService } from './proposals.js';
+import { GOAL_KIND, frozenGoals, type Goal } from '../contracts/goals.js';
 import { MEMORY_MAX_CHARACTERS, SHARED_MEMORY_KIND, frozenMemories, memoryIntent, sharedMemoryIntent } from '../contracts/memory.js';
 import { QUESTION_KIND, type UserAnswers, type UserQuestion } from '../contracts/questions.js';
 import {
@@ -334,6 +335,11 @@ export class TaskService {
       const memoryContext = origin === 'summary'
         ? undefined
         : frozenMemories(this.store.list<SharedMemory>(SHARED_MEMORY_KIND), this.store.listWhere<BotMemory>('bot-memory', { botId }));
+      // The assistant's open goals (R7-01), frozen like its memories; paused, done and ended ones are not handed to the
+      // model, and only its own chat and plans work on them.
+      const { goals: goalContext, omitted: goalsOmitted } = origin === 'chat' || origin === 'routine'
+        ? frozenGoals(this.store.listWhere<Goal>(GOAL_KIND, { botId, status: ['active'] }))
+        : { goals: [], omitted: 0 };
       const task: TaskRecord = {
         taskId,
         runId: taskId,
@@ -370,6 +376,8 @@ export class TaskService {
         // A resend, or an answer re-running the request, repeats the card's words; they stay the main assistant's.
         ...(options.fromCard || rerunOf?.fromCard ? { fromCard: true } : {}),
         ...(memoryContext ? { memoryContext } : {}),
+        ...(goalContext.length ? { goalContext } : {}),
+        ...(goalsOmitted ? { goalsOmitted } : {}),
         ...(answers ? { userAnswers: answers.userAnswers } : {}),
         ...(quote ? { quote } : {}),
         ...(group && frozenGroup ? {
@@ -425,6 +433,7 @@ export class TaskService {
       throw new AppError('要重新发送的消息不存在', 404);
     }
     if (origin.messageRecalledAt) throw new AppError('这条消息已撤回，不能重新发送', 409);
+    if (origin.simulationRetryOf) throw new AppError('这次只读重答不能重新发送，请在聊天里发出新的请求', 409);
     if (origin.status !== 'failed' && origin.status !== 'cancelled') throw new AppError('这条消息还没有结束，不能重新发送', 409);
     // Running the request again would repeat what it already saved (a second Bot, plan or hand-off).
     if (origin.createdBotId || origin.routineResult || taskDelegations(origin).length) {
@@ -478,6 +487,8 @@ export class TaskService {
         ...(source.summarySnapshot ? { summarySnapshot: structuredClone(source.summarySnapshot) } : {}),
         ...(source.sourceContext ? { sourceContext: structuredClone(source.sourceContext) } : {}),
         ...(source.userAnswers ? { userAnswers: structuredClone(source.userAnswers) } : {}),
+        ...(source.goalContext ? { goalContext: structuredClone(source.goalContext) } : {}),
+        ...(source.goalsOmitted !== undefined ? { goalsOmitted: source.goalsOmitted } : {}),
       };
       this.freezeModel(task);
       if (!isLiveTask(task)) throw new AppError('请先连接一个可用的真实模型', 409);

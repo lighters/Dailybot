@@ -27,6 +27,8 @@ export interface BotRoutine {
   until?: string;
   /** Remind only when a run finds a change; runs with nothing new are kept but do not notify. */
   notifyOnlyOnChange?: boolean;
+  /** The goal whose pause stopped this plan (branch); any later pause or resume of the plan clears it. */
+  pausedByGoal?: string;
   /** The skill every run follows (R2-05); frozen into each run even if not enabled for the assistant. */
   skillId?: string;
   /**
@@ -328,10 +330,10 @@ export class WorkspaceService {
     this.store.put('bot-routine', id, next); return next;
   }
   updateRoutine(botId: string, id: string, patch: RoutinePatch, expectedRevision: number) { return this.store.transaction(() => this.updateInternal(botId, id, patch, expectedRevision)); }
-  private stateInternal(botId: string, id: string, paused: boolean) {
+  private stateInternal(botId: string, id: string, paused: boolean, goalId?: string) {
     const record = this.routine(botId, id); if (typeof paused !== 'boolean') throw new AppError('计划状态无效');
     if (!paused) this.requireActive(botId);
-    if (record.paused === paused) return record;
+    if (record.paused === paused && (goalId !== undefined || record.pausedByGoal === undefined)) return record;
     if (!paused && record.until && Date.now() >= untilEnds(record.until)) {
       throw new AppError('计划已过截止日期，请先修改或去掉截止日期再恢复', 409);
     }
@@ -343,6 +345,7 @@ export class WorkspaceService {
     // The user's own pause or resume replaces whatever the plan last said about itself (budget wait, auto-pause).
     const next = {
       ...record, paused, nextRunAt, lastError: undefined, revision: record.revision + 1, updatedAt: new Date().toISOString(),
+      pausedByGoal: paused ? goalId : undefined,
     };
     this.store.put('bot-routine', id, next); return next;
   }
@@ -467,6 +470,11 @@ export class WorkspaceService {
     return this.mailTriggers.dryRun(routine);
   }
   setRoutine(botId: string, id: string, paused: boolean) { return this.store.transaction(() => this.stateInternal(botId, id, paused)); }
+  /** For a caller already in a transaction: a goal pausing or resuming its plans with its own state change. */
+  /** A goal's own pause marks the plan, so resuming the goal can tell its pauses from the user's. */
+  setRoutineInTransaction(botId: string, id: string, paused: boolean, goalId?: string) {
+    return this.stateInternal(botId, id, paused, goalId);
+  }
   private deleteInternal(botId: string, id: string, expectedRevision?: number) {
     const record = this.routine(botId, id); if (expectedRevision !== undefined && (!Number.isInteger(expectedRevision) || record.revision !== expectedRevision)) throw new AppError('计划版本已更新，请重新读取后再删除', 409); const next = { ...record, paused: true, deleted: true, revision: record.revision + 1, updatedAt: new Date().toISOString() };
     this.store.put('bot-routine', id, next); return next;
