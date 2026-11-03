@@ -13,6 +13,8 @@
 
 ## 本轮
 
+- [Magpie 价格分档修复](2026-11-03-magpie-pricing-fix.md)：修复昂贵/未知模型误入经济，价格单位与policy 8回归。
+
 - [2026-11-03 Magpie 验收](2026-11-03-magpie-acceptance.md)：本机网关、动态目录、Pi 流、撤销与三宽浏览器验收。
 
 - [2026-11-02 持久恢复验收](2026-11-02-persistent-recovery-acceptance.md)：退避、诚实状态、SIGKILL、独立审阅及本机发布。

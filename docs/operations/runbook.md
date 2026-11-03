@@ -40,7 +40,8 @@
 “检查并连接”只 GET hello 与目录，不产生模型推理；已连接不等于上游一定可回复。连接后主动发消息，不自动重答旧模拟消息。
 目录模型进入现有自动选型，刷新模型读取当前目录；原有连接与预算保留。断开/换连接中止旧 Magpie 流，新任务不再使用它。
 请求内容可能被 Magpie 转发至其配置的外部供应商，内部路由/分类请求与费用不由 Dailybot 请求数预算完整覆盖。
-未知价格不显示为免费；模型上下文缺失时保守用 32768、输出 4096，非源服务保证。当前仅支持文本/工具 Chat Completions 接入。
+Magpie 目录基础价格按 USD/token 转为 USD/百万 token（policy 8）；输出价未知不再归经济档，>15 归强力，>80 沿原规则排除。
+只读 preview 不等于费用硬上限，跨档降级仍可能用高档模型；已准入任务保留旧候选。未知价格不显示为免费；模型上下文缺失时保守用 32768、输出 4096，非源服务保证。当前仅支持文本/工具 Chat Completions 接入。
 
 数据只在 Dailybot `credentials.json` 新增 magpie entry 及 `env.MAGPIE_BASE_URL`（0600），无 SQL 迁移。
 升级/回退先结束活动任务并停机备份整个数据目录；旧代码忽略 Magpie entry，其他连接不变。回滚前取消未完成 Magpie 任务。
@@ -51,7 +52,7 @@
 1. 未连接时，欢迎卡、输入框提示条或最后一条模拟回复的连接按钮打开“连接一个模型”弹窗；默认推荐 DeepSeek / Kimi，“更多服务”列出其余 Pi provider。账户菜单的“模型”在已连接时打开设置 → 用量与预算。OAuth 由“更多服务”进入；浏览器授权完成后弹窗读取宿主终态。
 2. 以 Dailybot 显示的连接状态为准（已连接 / 需要重新连接）。浏览器回调页成功只说明收到授权码。“断开”会同时清除该 provider 的健康记录。
 3. 连接后不再选择模型：Dailybot 按任务类型归入 `strong` / `fast` / `economy` 三档，并在提交任务时冻结最多 3 个候选；流开始前候选失败会按序降级，每次尝试计入预算。已开始的任务保留冻结的路由。没有任何连接时使用模拟模式。
-4. 档位规则（价格分界、归类规则、不适合聊天的模型排除名单、策略版本 `ROUTING_POLICY_VERSION`，当前为 7）在 `src/models/routing/policy.ts`，设计见 [model-auto-routing-design](../design/2026-10-16-model-auto-routing-design.md)。调整规则属于代码改动，需要对应测试。价格只在不同 provider 之间近似代表能力；同一 provider 的同系列里，`strong` 优先新一代、非速度变体的模型（例如只连 MiniMax 时，强力为 `MiniMax-M3`，快速为 `MiniMax-M2.7-highspeed`，经济为 `MiniMax-M3`）。连接页“当前自动选用”按当前目录即时计算；已提交任务保留提交时冻结的候选。
+4. 档位规则（价格分界、归类规则、不适合聊天的模型排除名单、策略版本 `ROUTING_POLICY_VERSION`，当前为 8）在 `src/models/routing/policy.ts`，设计见 [model-auto-routing-design](../design/2026-10-16-model-auto-routing-design.md)。调整规则属于代码改动，需要对应测试。价格只在不同 provider 之间近似代表能力；同一 provider 的同系列里，`strong` 优先新一代、非速度变体的模型（例如只连 MiniMax 时，强力为 `MiniMax-M3`，快速为 `MiniMax-M2.7-highspeed`，经济为 `MiniMax-M3`）。连接页“当前自动选用”按当前目录即时计算；已提交任务保留提交时冻结的候选。
 
 首次弹窗的“连接并测试”发送 `POST /api/models/connections/:providerId/api-key {key, verify:true}`：候选凭据只放在内存，先由 Pi 对该服务发送一条最小请求（15 秒、16 个输出 token、一次尝试），得到有效正文才保存。测试不计入 Dailybot 的任务请求预算，但服务商可能计入用量。401/403、402/429、网络与其他错误只返回固定中文及 `kind/status`，失败保留原凭据和路由。省略 `verify` 的旧保存接口保持兼容。关闭弹窗会中止在途验证；已提交成功的保存不能被浏览器关闭撤销。
 

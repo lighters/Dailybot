@@ -47,7 +47,7 @@ export const REFUSALS_BEFORE_DISTRUST = 3;
 export const MAX_ROUTE_CANDIDATES = 3;
 // Leaves a slot for another provider, so one provider's refusals cannot use up every attempt.
 export const MAX_CANDIDATES_PER_PROVIDER = 2;
-export const ROUTING_POLICY_VERSION = 7;
+export const ROUTING_POLICY_VERSION = 8;
 
 const CJK_CHARS_PER_TOKEN = 2;
 const DATED_SUFFIX_PATTERN = /-(?:\d{8}|\d{4}-\d{2}-\d{2})$/u;
@@ -102,14 +102,17 @@ const FILL_ORDER: Record<Tier, Tier[]> = {
 
 export function tierOf(model: CatalogModel): Tier | undefined {
   const price = model.outputPrice;
-  // Without a price only a subscription bounds the cost, so other unpriced models stay in economy.
+  // Gateway metadata can omit a premium model's price; unknown must not be a cheap route.
+  if (model.providerId === 'magpie' && price === undefined) return 'strong';
+  if (price !== undefined && !Number.isFinite(price)) return undefined;
+  // Preserve legacy provider behavior; Magpie has no confirmed subscription cost boundary.
   if (price === undefined && !model.subscription) return 'economy';
   if (price === undefined) return model.reasoning ? 'strong' : 'fast';
   // Negative prices are catalog sentinels (e.g. router ids), not real costs.
   if (price < 0 || price > STRONG_MAX_OUTPUT_PRICE) return undefined;
   if (price <= ECONOMY_MAX_OUTPUT_PRICE) return 'economy';
   if (price <= FAST_MAX_OUTPUT_PRICE) return 'fast';
-  return model.reasoning ? 'strong' : 'fast';
+  return model.providerId === 'magpie' || model.reasoning ? 'strong' : 'fast';
 }
 
 export function classifyTask(task: TaskRecord): Tier {
@@ -261,6 +264,7 @@ function rankGroup(
       if (a.subscription !== b.subscription) return a.subscription ? -1 : 1;
       // Strong prefers the dearer model even when filling from a lower tier; the others prefer the cheaper one.
       const direction = tier === 'strong' ? -1 : 1;
+      if ((a.outputPrice === undefined) !== (b.outputPrice === undefined)) return a.outputPrice === undefined ? 1 : -1;
       const priceDiff = ((a.outputPrice ?? 0) - (b.outputPrice ?? 0)) * direction;
       if (priceDiff !== 0) return priceDiff;
       if (older(a) !== older(b)) return older(a) - older(b);

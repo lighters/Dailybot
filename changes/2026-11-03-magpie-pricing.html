@@ -1,0 +1,10 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>修正 Magpie 模型分档</title>
+<style>body{font:16px/1.8 system-ui;max-width:760px;margin:48px auto;padding:0 20px;color-scheme:light dark}</style>
+</head><body><h1>昂贵模型不再被误当经济模型</h1>
+<p>修复 Magpie 接入时丢失目录价格、又把未知价格归入经济档的问题。用户指出的 Fable 场景已增加回归。</p>
+<ul><li>读取 Magpie 目录基础价格，正确换算每 token 与每百万 token 单位。</li>
+<li>输出价格未知时按高档保守处理，不再凭缺价格认定便宜。</li>
+<li>已知低价模型优先用于经济任务，已知超出原上限的模型不进入候选。</li></ul>
+<p>不改变你的连接与预算。旧任务仍保留原冻结候选；现有跨档降级不变，因此这不是总费用硬上限。</p>
+<p><a href="index.html">返回更新记录</a></p></body></html>

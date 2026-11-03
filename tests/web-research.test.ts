@@ -129,7 +129,7 @@ test('web no longer forces the strong tier', async () => {
   expect(task.capabilities?.web).toBe(true);
   expect(classifyTask(task)).toBe('fast');
   expect(classifyTask({ ...task, origin: 'delegation' })).toBe('strong');
-  expect(ROUTING_POLICY_VERSION).toBe(7);
+  expect(ROUTING_POLICY_VERSION).toBe(8);
 });
 
 test('research instruction appears when search is available', async () => {

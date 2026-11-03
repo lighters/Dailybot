@@ -68,6 +68,15 @@ test('tierOf puts unpriced non-subscription models in economy and excludes negat
   expect(tierOf(model('p', 'm', { outputPrice: -1 }))).toBeUndefined();
 });
 
+test('Magpie unknown and expensive models cannot outrank a known cheap model in economy', () => {
+  const cheap = model('minimax-cn', 'MiniMax-M3', { outputPrice: 1 });
+  const fable = model('magpie', 'cursor/claude-fable-5-1@1m', { outputPrice: undefined, reasoning: true });
+  expect(tierOf(fable)).toBe('strong');
+  expect(ids([cheap, fable], 'economy')[0]).toBe('minimax-cn/MiniMax-M3');
+  expect(tierOf({ ...fable, outputPrice: 25, reasoning: false })).toBe('strong');
+  expect(ids([cheap, { ...fable, outputPrice: 25 }], 'economy')[0]).toBe('minimax-cn/MiniMax-M3');
+});
+
 test('classifyTask applies rules in order', () => {
   expect(classifyTask(task({ origin: 'summary' }))).toBe('economy');
   expect(classifyTask(task({ origin: 'reply' }))).toBe('economy');

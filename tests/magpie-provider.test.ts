@@ -126,6 +126,36 @@ test('dynamic refresh validates metadata, excludes non-chat and preserves exact 
   expect(models.getModel('magpie', 'group')).toMatchObject({ reasoning: false, contextWindow: 32768, maxTokens: 4096 });
 });
 
+test('gateway per-token pricing is converted to Pi per-million rates instead of discarded', async () => {
+  const base = await fake();
+  catalog = { data: [{
+    id: 'cursor/claude-fable-5-1@1m', reasoning: true,
+    pricing: { prompt: '0.000005', completion: '0.000025' },
+  }] };
+  const { models } = await collection(base);
+  await models.refresh({ force: true });
+  expect(models.getModel('magpie', 'cursor/claude-fable-5-1@1m')?.cost).toMatchObject({ input: 5, output: 25 });
+});
+
+test('missing or malformed gateway pricing remains unknown while explicit zero stays known', async () => {
+  const base = await fake();
+  const invalid = [undefined, null, {}, { prompt: '0.000001' }, { prompt: '0', completion: '' },
+    { prompt: '0', completion: 'NaN' }, { prompt: '0', completion: '-1' }, { prompt: '0', completion: true },
+    { prompt: '0', completion: 'Infinity' }, { prompt: '0', completion: '1e-6' }];
+  catalog = { data: [...invalid.map((pricing, index) => ({ id: `unknown/${index}`, pricing })),
+    { id: 'known/free', pricing: { prompt: '0', completion: '0' } }] };
+  const { models } = await collection(base);
+  await models.refresh({ force: true });
+  const { magpieOutputPrice } = await import('../src/models/magpie.js');
+  for (const [index] of invalid.entries()) {
+    expect(magpieOutputPrice(models.getModel('magpie', `unknown/${index}`)!)).toBeUndefined();
+  }
+  expect(magpieOutputPrice(models.getModel('magpie', 'known/free')!)).toBe(0);
+  catalog = { data: [{ id: 'partial/expensive', pricing: { completion: '0.0001' } }] };
+  await models.refresh({ force: true });
+  expect(magpieOutputPrice(models.getModel('magpie', 'partial/expensive')!)).toBe(100);
+});
+
 test('retains directory on same-credential failure, clears it on change and disconnect', async () => {
   const base = await fake();
   const { models, credentials } = await collection(base);

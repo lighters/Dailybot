@@ -1,6 +1,7 @@
 import type { Api, Model, Models } from '@earendil-works/pi-ai';
 import type { TaskRecord } from '../../contracts/domain.js';
 import type { ModelHealth } from './health.js';
+import { MAGPIE_PROVIDER_ID, magpieOutputPrice } from '../magpie.js';
 import {
   ROUTING_POLICY_VERSION,
   classifyTask,
@@ -17,6 +18,7 @@ const TIERS: readonly Tier[] = ['strong', 'fast', 'economy'];
 const UPGRADE_CONTEXT_RATIO = 0.7;
 
 function outputPriceOf(model: Model<Api>): number | undefined {
+  if (model.provider === MAGPIE_PROVIDER_ID) return magpieOutputPrice(model);
   const cost = model.cost;
   if (!cost) return undefined;
   if (cost.input === 0 && cost.output === 0) return undefined;

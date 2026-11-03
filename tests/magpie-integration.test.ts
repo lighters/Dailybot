@@ -290,6 +290,29 @@ test('catalog-only connect with an omitted key preserves and enforces the config
   expect((await status()).budget).toEqual(budget);
 });
 
+test('priced and unpriced Fable never replace a known economy model after catalog refresh', async () => {
+  const gateway = await fake();
+  gateway.catalog = { data: [
+    { id: 'cursor/claude-fable-5-1@1m', pricing: { prompt: '0.000005', completion: '0.000025' } },
+    { id: 'synthetic/cheap', pricing: { prompt: '0.0000001', completion: '0.0000005' } },
+  ] };
+  await open();
+  const connected = await connect(gateway);
+  expect(connected.statusCode).toBe(200);
+  expect(connected.json().routing.economy.modelId).toBe('synthetic/cheap');
+  expect(connected.json().routing.strong.modelId).toBe('cursor/claude-fable-5-1@1m');
+  gateway.catalog = { data: [
+    { id: 'cursor/claude-fable-5-1@1m', reasoning: true },
+    { id: 'synthetic/cheap', pricing: { prompt: '0.0000001', completion: '0.0000005' } },
+  ] };
+  const refreshed = await server!.inject({ method: 'POST', url: REFRESH });
+  expect(refreshed.json().routing.economy.modelId).toBe('synthetic/cheap');
+  expect(refreshed.json().routing.strong.modelId).toBe('cursor/claude-fable-5-1@1m');
+  gateway.catalog = { data: [{ id: 'partial/over-limit', pricing: { completion: '0.0001' } }] };
+  const overLimit = await server!.inject({ method: 'POST', url: REFRESH });
+  expect(Object.values(overLimit.json().routing).every(route => route === undefined || route === null)).toBe(true);
+});
+
 for (const pending of ['connect', 'refresh'] as const) {
   test(`a delayed old-port ${pending} cannot overwrite the newer credential or catalog`, async () => {
     const old = await fake('synthetic/old');

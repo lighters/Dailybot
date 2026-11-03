@@ -105,6 +105,22 @@ function positiveInteger(value: unknown): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value) && value > 0;
 }
 
+const PRICE_SCALE = 1_000_000;
+const PRICE_TEXT_LIMIT = 48;
+
+function perMillion(value: unknown): number | undefined {
+  if (typeof value !== 'string' || value.length > PRICE_TEXT_LIMIT || !/^(?:0|[1-9]\d*)(?:\.\d+)?$/u.test(value)) {
+    return undefined;
+  }
+  const rate = Number(value) * PRICE_SCALE;
+  if (!Number.isFinite(rate) || rate < 0 || (rate === 0 && /[1-9]/u.test(value))) return undefined;
+  return rate;
+}
+
+export function magpieOutputPrice(model: Model<string>): number | undefined {
+  return 'magpiePricingKnown' in model && model.magpiePricingKnown === true ? model.cost.output : undefined;
+}
+
 function directory(value: unknown, baseUrl: string): ChatModel[] {
   if (!record(value) || !Array.isArray(value.data) || value.data.length === 0 || value.data.length > MODEL_LIMIT) {
     throw new AppError(DIRECTORY_ERROR);
@@ -137,16 +153,26 @@ function directory(value: unknown, baseUrl: string): ChatModel[] {
     if (entry.type !== undefined && entry.type !== 'chat' && entry.type !== 'model') continue;
     const contextWindow = positiveInteger(entry.context_window) ? entry.context_window : DEFAULT_CONTEXT;
     const maxTokens = positiveInteger(entry.max_output_tokens) ? entry.max_output_tokens : DEFAULT_OUTPUT;
-    models.push({
+    const pricing = record(entry.pricing) ? entry.pricing : {};
+    const inputPrice = perMillion(pricing.prompt);
+    const outputPrice = perMillion(pricing.completion);
+    const priced = outputPrice !== undefined;
+    const model = {
+      magpiePricingKnown: priced,
       id: entry.id,
       name: typeof entry.display_name === 'string' ? entry.display_name : entry.id,
-      api: 'openai-completions', provider: MAGPIE_PROVIDER_ID, baseUrl,
+      api: 'openai-completions' as const, provider: MAGPIE_PROVIDER_ID, baseUrl,
       reasoning: entry.reasoning === true,
       contextWindow, maxTokens: Math.min(maxTokens, contextWindow),
-      input: Array.isArray(inputModalities) && inputModalities.includes('image') ? ['text', 'image'] : ['text'],
-      // Pi requires numeric rates. These zero placeholders are unknown costs, not a free-service claim.
-      cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-    });
+      input: Array.isArray(inputModalities) && inputModalities.includes('image')
+        ? ['text' as const, 'image' as const] : ['text' as const],
+      // Missing prices stay marked unknown; numeric placeholders satisfy Pi without implying a free route.
+      cost: {
+        input: inputPrice ?? 0, output: outputPrice ?? 0,
+        cacheRead: perMillion(pricing.input_cache_read) ?? 0, cacheWrite: perMillion(pricing.input_cache_write) ?? 0,
+      },
+    };
+    models.push(model);
   }
   if (models.length === 0) throw new AppError(DIRECTORY_ERROR);
   return models;
