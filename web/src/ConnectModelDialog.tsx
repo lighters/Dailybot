@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 
 import { type FreeModelStatus } from './api';
 import { eventsTouch, subscribeProductEvents } from './events';
 import { useModal } from './modal';
+import { MagpieConnection } from './MagpieConnection';
 import {
   ConnectionRow,
   FreeModelCard,
@@ -171,6 +172,7 @@ export type ConnectModelDialogInitialState = {
   free: FreeModelStatus;
   login?: LoginInfo;
   logins?: unknown[];
+  magpie?: ModelState['magpie'];
 };
 
 function normalizeConnections(list: InitialDialogConnection[]): ConnectionInfo[] {
@@ -198,6 +200,7 @@ export function ConnectModelDialog(props: {
   const [login, setLogin] = useState<LoginInfo>(
     () => props.initialState?.login ?? { status: 'idle' },
   );
+  const [magpie, setMagpie] = useState<ModelState['magpie']>(props.initialState?.magpie);
   const [loaded, setLoaded] = useState(Boolean(props.initialState));
   const [loadError, setLoadError] = useState('');
   const [selectedId, setSelectedId] = useState<string>('deepseek');
@@ -259,6 +262,7 @@ export function ConnectModelDialog(props: {
   const applyState = (state: ModelState, attempt?: ConnectionAttempt) => {
     if (closedRef.current || connectedRef.current || (attempt && !currentAttempt(attempt))) return false;
     setConnections(state.connections);
+    setMagpie(state.magpie);
     setFree(state.free);
     setLogin(state.login);
     setLoaded(true);
@@ -573,7 +577,9 @@ export function ConnectModelDialog(props: {
           </button>
         </div>
         <p className="connect-model-lead">
-          {props.resendTaskId ? LEAD_COPY_RESEND : LEAD_COPY_DEFAULT}
+          {showAll && search.trim().toLowerCase() === 'magpie'
+            ? 'Magpie 只检查服务与目录；连接后请主动发送消息，不会自动重新回答之前的模拟消息。'
+            : props.resendTaskId ? LEAD_COPY_RESEND : LEAD_COPY_DEFAULT}
         </p>
 
         {!loaded && !loadError && <p className="settings-note">{LOADING_CONNECTIONS}</p>}
@@ -747,7 +753,16 @@ export function ConnectModelDialog(props: {
               />
             </div>
             <ul className="connection-list connect-full-list">
-              {visibleConnections.map(connection => (
+              {visibleConnections.map(connection => connection.providerId === 'magpie' ? (
+                <MagpieConnection
+                  key={connection.providerId}
+                  connection={connection}
+                  magpie={magpie}
+                  busy={busy}
+                  onBusyChanged={setListBusy}
+                  onStateChanged={state => { applyState(state); }}
+                />
+              ) : (
                 <ConnectionRow
                   key={connection.providerId}
                   connection={connection}

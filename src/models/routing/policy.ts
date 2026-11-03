@@ -76,6 +76,7 @@ const OTHER_CHARS_PER_TOKEN = 4;
 
 export const AGGREGATOR_PROVIDERS: ReadonlySet<string> = new Set([
   'openrouter',
+  'magpie',
   'vercel-ai-gateway',
   'cloudflare-ai-gateway',
   'opencode',

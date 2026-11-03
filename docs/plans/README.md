@@ -6,6 +6,7 @@
 
 | 文件 | 内容 |
 |---|---|
+| [2026-11-03-magpie-integration.md](2026-11-03-magpie-integration.md) | Magpie 本机模型网关：显式连接、目录、Pi 流与预算 |
 | [2026-11-02-persistent-recovery.md](2026-11-02-persistent-recovery.md) | 本轮持续委托可靠性：持久退避、状态、强杀与 E2E 验收 |
 | [roadmap-backlog.md](roadmap-backlog.md) | Roadmap 任务卡（M1 补充、M2–M6、R7），与 [ROADMAP.md](../../ROADMAP.md) 配套 |
 | [2026-10-24-product-management-cadence.md](2026-10-24-product-management-cadence.md) | 产品管理工作方式与近期安排（PM 角色、竞品巡检、夜间迭代） |

@@ -32,6 +32,7 @@ const RECIPES: Record<string, Recipe> = {
   'e2e-ia.mjs': { seeds: ['seed-goals.mts'], outOnly: true },
   'e2e-assistant-scale.mjs': { outOnly: true, noSeed: true, selfHosted: true },
   'e2e-presence.mjs': { outOnly: true, slow: ['20000'] },
+  'e2e-magpie.mjs': { outOnly: true, noSeed: true, host: 'magpie-host.mts' },
   'e2e-connect-model.mjs': { outOnly: true, noSeed: true, host: 'connect-model-host.mts' },
   'e2e-connect-dialog-state.mjs': { outOnly: true, noSeed: true, selfHosted: true },
   'e2e-sweep.mjs': { slow: ['1500', '3'] },

@@ -20,6 +20,10 @@ docs/operations/screenshots/
 
 # Runtime exports are local; commit only reviewed acceptance evidence below.
 outputs/*
+!outputs/magpie-20261103/
+outputs/magpie-20261103/*
+!outputs/magpie-20261103/magpie-*.png
+!outputs/magpie-20261103/magpie-e2e.json
 !outputs/persistent-recovery-20261102/
 outputs/persistent-recovery-20261102/*
 !outputs/persistent-recovery-20261102/recovery-*.png

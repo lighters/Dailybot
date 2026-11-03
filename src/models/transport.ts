@@ -22,7 +22,10 @@ export function curlFetch(proxy?: string): typeof fetch {
     for (const [name, value] of request.headers) lines.push(`header = ${quoted(`${name}: ${value}`)}`);
     if (proxy) lines.push(`proxy = ${quoted(proxy)}`);
     else lines.push('proxy = ""');
-    const child = spawn('/usr/bin/curl', ['--silent', '--show-error', '--no-buffer', '--include', '--suppress-connect-headers', '--retry', '0', '--max-time', '90', '--config', '-', ...(body ? ['--data-binary', '@/dev/fd/3'] : [])], { stdio: ['pipe', 'pipe', 'pipe', 'pipe'] });
+    const child = spawn('/usr/bin/curl', [
+      '-q', '--silent', '--show-error', '--no-buffer', '--include', '--suppress-connect-headers',
+      '--retry', '0', '--max-time', '90', '--config', '-', ...(body ? ['--data-binary', '@/dev/fd/3'] : []),
+    ], { stdio: ['pipe', 'pipe', 'pipe', 'pipe'] });
     child.stdin.on('error', () => {}); child.stdin.end(lines.join('\n'));
     const payload = child.stdio[3] as NodeJS.WritableStream; payload.on('error', () => {}); if (body) payload.end(body); else payload.end();
     child.stderr.resume(); // Never log upstream diagnostics: they may contain request details.

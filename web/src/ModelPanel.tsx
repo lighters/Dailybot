@@ -10,6 +10,7 @@ import {
 import { eventsTouch, subscribeProductEvents } from './events';
 import { TIER_LABELS } from './ModelUsage';
 import { useSettingsHooks } from './settings-context';
+import { MagpieConnection } from './MagpieConnection';
 
 type Tier = keyof typeof TIER_LABELS;
 type Candidate = { providerId: string; modelId: string };
@@ -36,6 +37,7 @@ export type ModelState = {
   };
   login: LoginInfo;
   catalogError?: string;
+  magpie?: { baseUrl: string; modelCount: number; catalogError?: string };
   free: FreeModelStatus;
 };
 
@@ -447,7 +449,19 @@ export function UsageSettings() {
             <input type="search" value={search} onChange={e => setSearch(e.target.value)} />
           </label>
           <ul className="connection-list">
-            {visible.map(connection => (
+            {visible.map(connection => connection.providerId === 'magpie' ? (
+              <MagpieConnection
+                key={connection.providerId}
+                connection={connection}
+                magpie={state.magpie}
+                busy={busy}
+                onBusyChanged={setBusy}
+                onStateChanged={next => {
+                  setState(next);
+                  onChanged();
+                }}
+              />
+            ) : (
               <ConnectionRow
                 key={connection.providerId}
                 connection={connection}

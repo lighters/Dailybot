@@ -333,6 +333,30 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
     },
     async request => app.models.updateContext(request.body)
   );
+  server.post<{ Body: { baseUrl: string; key?: string } }>(
+    '/api/models/magpie',
+    { schema: { body: {
+      type: 'object', required: ['baseUrl'], additionalProperties: false,
+      properties: { baseUrl: { type: 'string', maxLength: 200 }, key: { type: 'string', maxLength: 4096 } },
+    } } },
+    async (request, reply) => {
+      thisMac(request);
+      const controller = new AbortController();
+      const abort = () => { if (!reply.raw.writableEnded) controller.abort(); };
+      request.raw.once('aborted', abort);
+      reply.raw.once('close', abort);
+      try {
+        return await app.models.connectMagpie(request.body.baseUrl, request.body.key, controller.signal);
+      } finally {
+        request.raw.removeListener('aborted', abort);
+        reply.raw.removeListener('close', abort);
+      }
+    },
+  );
+  server.post('/api/models/magpie/refresh', async request => {
+    thisMac(request);
+    return app.models.refreshMagpie();
+  });
   const connection = '/api/models/connections/:providerId';
   type ProviderParams = { Params: { providerId: string } };
   server.post<ProviderParams & { Body: { type: 'oauth' } }>(

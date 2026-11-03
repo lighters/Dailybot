@@ -5,6 +5,9 @@ import { join } from 'node:path';
 import { createModels, type AuthInteraction, type Credential, type Provider } from '@earendil-works/pi-ai';
 import { builtinProviders } from '@earendil-works/pi-ai/providers/all';
 import { FileCredentials } from './credentials.js';
+import {
+  DEFAULT_MAGPIE_BASE_URL, MAGPIE_PROVIDER_ID, magpieProvider, verifyMagpieConnection,
+} from './magpie.js';
 import { ApiKeyVerificationError, createCredentialSession, verifyApiKey } from './key-verification.js';
 import { FREE_PROVIDER_ID, callGateway, freeProvider, tokenOf, usageOf, type FreeUsage } from './free-model.js';
 import { ProductStore } from '../storage/product-store.js';
@@ -78,6 +81,7 @@ export class ModelService {
   readonly rawProviders: ReadonlyMap<string, Provider>;
   private login: LoginState = { status: 'idle' };
   private catalogError?: string;
+  private magpieCatalogError?: string;
   private controller?: AbortController;
   private loginWork?: Promise<void>;
   private manual?: (value: string) => void;
@@ -97,7 +101,7 @@ export class ModelService {
     this.models = createModels({ credentials: this.credentials, authContext: { env: async () => undefined, fileExists: async () => false } });
     const raw = new Map<string, Provider>();
     const free = freeGatewayUrl ? [freeProvider(freeGatewayUrl)] : [];
-    for (const provider of [...builtinProviders(), ...free, ...testProviders]) raw.set(provider.id, provider);
+    for (const provider of [...builtinProviders(), magpieProvider(), ...free, ...testProviders]) raw.set(provider.id, provider);
     // Direct registrations serve legacy tasks that name a real provider; they stay metered.
     for (const provider of raw.values()) this.models.setProvider(budget.wrap(provider, () => {}));
     this.rawProviders = raw;
@@ -122,7 +126,7 @@ export class ModelService {
     for (const provider of this.rawProviders.values()) {
       if (RESERVED_PROVIDERS.has(provider.id)) continue;
       const authTypes: ConnectionInfo['authTypes'] = [];
-      const { oauth, apiKey } = provider.auth;
+      const { oauth, apiKey } = provider.id === MAGPIE_PROVIDER_ID ? {} : provider.auth;
       if (oauth) authTypes.push({ type: 'oauth', name: oauth.name, subscription: oauth.isSubscription === true });
       if (apiKey?.login) authTypes.push({ type: 'api_key', name: apiKey.name, subscription: false });
       const connectedType = stored.get(provider.id);
@@ -143,6 +147,9 @@ export class ModelService {
   /** Never throws: an unreadable catalog leaves nothing routable and is reported through status(). */
   async refreshCatalog(): Promise<void> {
     try {
+      const refreshed = await this.models.refresh({ providers: [MAGPIE_PROVIDER_ID], force: true });
+      this.magpieCatalogError = refreshed.errors.has(MAGPIE_PROVIDER_ID)
+        ? '无法刷新 Magpie 模型目录，请确认网关正在运行后重试。' : undefined;
       await this.router.refresh();
       this.catalogError = undefined;
     } catch {
@@ -165,7 +172,36 @@ export class ModelService {
       login: { ...this.login },
       catalogError: this.catalogError,
       free: await this.freeStatus(),
+      magpie: await this.magpieStatus(),
     };
+  }
+  private async magpieStatus() {
+    const credential = await this.credentials.read(MAGPIE_PROVIDER_ID).catch(() => undefined);
+    const baseUrl = credential?.type === 'api_key' ? credential.env?.MAGPIE_BASE_URL : undefined;
+    return {
+      baseUrl: typeof baseUrl === 'string' ? baseUrl : DEFAULT_MAGPIE_BASE_URL,
+      modelCount: this.models.getModels(MAGPIE_PROVIDER_ID).length,
+      ...(this.magpieCatalogError ? { catalogError: this.magpieCatalogError } : {}),
+    };
+  }
+  connectMagpie(baseUrl: string, key = '', signal?: AbortSignal) {
+    return this.trackConnectionWork(this.connectMagpieOperation(baseUrl, key, signal));
+  }
+  private async connectMagpieOperation(baseUrl: string, key: string, parentSignal?: AbortSignal) {
+    const operation = this.startConnectionOperation(MAGPIE_PROVIDER_ID);
+    const signal = parentSignal
+      ? AbortSignal.any([operation.controller.signal, parentSignal]) : operation.controller.signal;
+    const credential = await verifyMagpieConnection(baseUrl, key, signal);
+    await this.saveCredential(MAGPIE_PROVIDER_ID, credential, operation.generation, signal);
+    return this.status();
+  }
+  refreshMagpie() {
+    return this.trackConnectionWork(this.refreshMagpieOperation());
+  }
+  private async refreshMagpieOperation() {
+    if (this.closed) throw new AppError('Dailybot 正在关闭，请稍后重试');
+    await this.refreshCatalog();
+    return this.status();
   }
   private async freeStatus(): Promise<{ available: boolean; status: ConnectionStatus }> {
     const available = this.freeGatewayUrl !== undefined;
@@ -307,6 +343,7 @@ export class ModelService {
   }
   private async saveApiKeyOperation(providerId: string, key: string, options?: { verify?: boolean; signal?: AbortSignal }) {
     const provider = this.requireProvider(providerId);
+    if (providerId === MAGPIE_PROVIDER_ID) throw new AppError('请使用 Magpie 网关连接表单');
     const operation = this.startConnectionOperation(providerId);
     const signal = options?.signal
       ? AbortSignal.any([operation.controller.signal, options.signal])

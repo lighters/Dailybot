@@ -2,6 +2,10 @@
 
 2026-10-18 夜间迭代的浏览器证据由这些脚本生成（真实 Chromium headless，隔离数据目录，Faux 模型）。它们不是测试套件的一部分，只用于复现 `outputs/` 里的截图与 JSON。
 
+Magpie 专项：`pnpm e2e e2e-magpie.mjs --keep` 自建隔离假网关，真实产品 HTTP/Pi/账本，
+覆盖连接前不探测、坏目录/401/断网、目录检查无推理、实际聊天、刷新、断开和预算保持，产出三宽截图与 JSON。
+不使用用户实际 Magpie、账号或凭据。
+
 ## 前提
 
 - 已 `pnpm build`。
