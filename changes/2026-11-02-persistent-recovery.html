@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>恢复有节奏，状态说清楚 · Dailybot</title>
+<style>
+:root{color-scheme:light dark;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif}
+body{margin:0;background:Canvas;color:CanvasText;line-height:1.75}
+main{max-width:760px;margin:auto;padding:48px 20px}
+h1{font-size:28px;line-height:1.3}h2{font-size:19px;margin-top:32px}
+p,li{max-width:70ch}img{max-width:100%;border-radius:12px}a{color:inherit;text-underline-offset:3px}
+figure{margin:24px 0}figcaption,footer{font-size:13px;opacity:.75}
+</style>
+</head>
+<body><main>
+<h1>恢复有节奏，状态说清楚</h1>
+<p>持续交办遇到执行中断或结果同步故障时，Dailybot 会保存下次尝试时间，逐步退避，而不是快速反复尝试。
+重启后仍沿用原任务，不需要你再交代一遍。</p>
+<h2>知道是在做，还是在等</h2>
+<ul>
+<li>执行中断时显示“等待恢复执行”，附下次尝试的上海时间。</li>
+<li>执行结果已保存、聊天尚未同步时明确说明等待同步，不再同时显示“回复中”。</li>
+<li>等待时仍能停止。手机上的停止按钮保持一行，不被长状态挤开。</li>
+<li>计划操作已保存与聊天回复状态继续分别显示，不诱导重复保存或执行。</li>
+</ul>
+<figure><img src="../outputs/persistent-recovery-20261102/recovery-projection-waiting-1280.png"
+alt="合成验收：聊天里显示执行结果已保存、等待同步到聊天与停止按钮">
+<figcaption>隔离 Faux 合成验收画面，不是真实业务资料。</figcaption></figure>
+<h2>恢复，不是重新做一遍</h2>
+<p>首次等待 1 秒，逐步增加到最多 60 秒。已保存的执行结果只补同步，正常模型失败不会因此自动重新请求。
+父子助手恢复会避让依赖，避免互相等待；无法保存恢复状态时，宿主健康会明确报异常。</p>
+<h2>本轮边界</h2>
+<p>已验证隔离浏览器、故障注入和真实进程强杀恢复；不代表云电脑、合盖持续运行、真实外部账号或实体手机已验收。
+退避控制宿主重新进入执行的节奏，不冻结 Pi 内部已经准入的工作。</p>
+<footer>迭代启动：2026-11-02 · 验收完成：2026-11-03。<a href="index.html">返回更新记录</a></footer>
+</main></body></html>

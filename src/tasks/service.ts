@@ -788,6 +788,7 @@ export class TaskService {
         status,
         response,
         error,
+        recoveryRetry: undefined,
         ...(modelFailure ? { modelFailure } : {}),
         ...(current.routineResult && !current.replyRetryOf ? { replyStatus: status === 'succeeded' ? 'succeeded' : 'failed' } : {}),
         phase: status === 'succeeded'
@@ -897,7 +898,9 @@ export class TaskService {
       ...this.children(id).filter(task => ['queued', 'running'].includes(task.status) || task.cancellationPending),
     ];
     for (const task of family) {
-      this.patch(task.taskId, { status: 'cancelled', cancellationPending: true, phase: '正在停止执行' });
+      this.patch(task.taskId, {
+        status: 'cancelled', cancellationPending: true, recoveryRetry: undefined, phase: '正在停止执行',
+      });
       this.settleReply(this.get(task.taskId), 'failed', '聊天回复已取消');
       this.store.db.prepare('UPDATE outbox SET state=? WHERE run_id=?').run('cancel_pending', task.runId);
       this.retireQuestions(task, false);
@@ -1033,7 +1036,7 @@ export class TaskService {
   }
   settleCancel(id: string) {
     this.store.transaction(() => {
-      this.patch(id, { cancellationPending: false, phase: '已取消' });
+      this.patch(id, { cancellationPending: false, recoveryRetry: undefined, phase: '已取消' });
       this.settleReply(this.get(id), 'failed', '聊天回复已取消');
       this.store.db.prepare('UPDATE outbox SET state=? WHERE run_id=?').run('settled', id);
     });

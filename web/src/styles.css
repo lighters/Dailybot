@@ -824,7 +824,7 @@ button:hover:not(:disabled){background-color:var(--surface-2)}
 .running-task-card{margin-bottom:15px}
 /* A task still going: its status and its own stop button in one quiet row, above its steps. */
 .running-task-head{display:flex;align-items:center;gap:10px;margin-bottom:6px;font-size:12px;color:var(--text-2)}
-.running-task-head .inline-cancel-button{margin-left:0;min-height:26px;padding:2px 10px}
+.running-task-head .inline-cancel-button{margin-left:0;min-height:26px;padding:2px 10px;flex-shrink:0;white-space:nowrap}
 @media(max-width:800px){
   .task-steps-timeline{padding:8px 10px;font-size:var(--font-caption)}
   .step-label{font-size:var(--font-caption)}

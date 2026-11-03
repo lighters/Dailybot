@@ -4,6 +4,7 @@ import { Icon } from './icons';
 import { avatarColor } from './avatar-color';
 import { MessageContent } from './MessageContent';
 import { TaskArtifactLink } from './TaskArtifacts';
+import { recoveryStatusText } from './task-outcome';
 
 export function eligibleDelegationBots(main: BotDefinition, bots: BotDefinition[]): BotDefinition[] {
   return main.isMain
@@ -27,8 +28,12 @@ export function delegationProgress(parent: TaskRecord, child?: TaskRecord, last 
   if (child.status === 'failed') return '没有完成，可打开它的聊天查看';
   if (child.status === 'succeeded') {
     if (parent.status === 'failed' || parent.status === 'cancelled') return '已完成，成果已保存';
+    const parentRecovery = last ? recoveryStatusText(parent) : undefined;
+    if (parentRecovery) return `已完成 · ${parentRecovery}`;
     return parent.status !== 'succeeded' && last ? '已完成 · 主助手正在汇总' : '已完成';
   }
+  const recovery = recoveryStatusText(child);
+  if (recovery) return recovery;
   if (/等待恢复/.test(child.phase)) return '等待恢复';
   return child.status === 'queued' ? '等待开始' : child.recoveredAt ? '正在恢复' : '正在处理';
 }

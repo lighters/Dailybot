@@ -38,6 +38,7 @@ export interface HealthInput {
   version: BuildInfo | null;
   routineTickAt: Date | null;
   dispatcherTickAt: Date | null;
+  recoveryPersistenceFailed?: boolean;
   instance: string;
 }
 
@@ -47,6 +48,7 @@ const stalled = (now: Date, startedAt: Date, tickAt: Date | null): boolean =>
 
 export function computeHealth(input: HealthInput): HealthReport {
   const reasons: string[] = [];
+  if (input.recoveryPersistenceFailed) reasons.push('任务恢复状态无法保存，请检查存储后重启 Dailybot');
   if (stalled(input.now, input.startedAt, input.routineTickAt)) reasons.push(ROUTINE_STALL_REASON);
   if (stalled(input.now, input.startedAt, input.dispatcherTickAt)) reasons.push(DISPATCHER_STALL_REASON);
   return {

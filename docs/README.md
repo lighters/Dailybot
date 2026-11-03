@@ -63,6 +63,7 @@
 | 10-23 | [workbuddy-wecom-feishu](research/2026-10-23-workbuddy-wecom-feishu.md) | WorkBuddy 企业微信、飞书连接器拆解 |
 | 10-24 | [grokbot-0.75.5-cue-1.1.3-delta](research/2026-10-24-grokbot-0.75.5-cue-1.1.3-delta.md) | Grok Bot 0.75.5 与 Cue 1.1.3 的版本差异 |
 | 10-25 | [handoff-material-competitors](research/2026-10-25-handoff-material-competitors.md) | 竞品巡检：交办时的材料与命令确认 |
+| 11-02 | [grokbot-product-priorities](research/2026-11-02-grokbot-product-priorities.md) | 本轮官方正文对照、去重与恢复/目标/连接优先级 |
 | 10-26 | [muse-feed-ideas-goals](research/2026-10-26-muse-feed-ideas-goals.md) | Muse Feed、Ideas、Goals 分析与 R7 规划 |
 
 ## 设计（`design/`，按日期）

@@ -1,4 +1,5 @@
 node_modules/
+.pnpm-store/
 dist/
 .dailybot/
 .dailybot-*/
@@ -19,6 +20,10 @@ docs/operations/screenshots/
 
 # Runtime exports are local; commit only reviewed acceptance evidence below.
 outputs/*
+!outputs/persistent-recovery-20261102/
+outputs/persistent-recovery-20261102/*
+!outputs/persistent-recovery-20261102/recovery-*.png
+!outputs/persistent-recovery-20261102/recovery-retry-e2e.json
 !outputs/iteration-final-handoff-20261015.json
 !outputs/iteration-final-downloads-20261015.json
 !outputs/iteration-invariants-20261015.json

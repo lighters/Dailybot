@@ -24,7 +24,7 @@ import type { CommandDecision } from '../../src/computer/capability.js';
 import { QuestionCard } from './QuestionCard';
 import type { UserQuestion } from '../../src/contracts/questions';
 import { newRequestId } from './request-id';
-import { friendlyTaskError, type PresentedTask } from './task-outcome';
+import { friendlyTaskError, recoveryStatusText, type PresentedTask } from './task-outcome';
 
 const OLDER_THAN_PAGE = '这条回复在更早的记录里：群聊只显示最近 200 条消息。成果里的“预览与版本”可以看全文。';
 const COMPOSER_MIN_HEIGHT = 24;
@@ -106,7 +106,7 @@ type ProgressProps = { parent: TaskRecord; children: TaskRecord[]; members: BotD
  * The message's members that have not replied yet: the one working with its own 停止, then who waits their turn or
  * never started. A member's reply replaces its row; the host's own work shows as one line.
  */
-function Progress({ parent, children, members, host, cancelling, onStop }: ProgressProps) {
+export function GroupProgress({ parent, children, members, host, cancelling, onStop }: ProgressProps) {
   const replied = (child: TaskRecord) => child.status === 'succeeded';
   const rows = children.filter(child => !replied(child));
   const started = new Set(children.map(child => child.botId));
@@ -118,8 +118,10 @@ function Progress({ parent, children, members, host, cancelling, onStop }: Progr
       {rows.map(child => {
         const bot = members.find(candidate => candidate.botId === child.botId) ?? child.botSnapshot;
         const stopping = cancelling === child.taskId || Boolean(child.cancellationPending);
-        const state = child.status === 'queued' ? '等待开始' : child.status === 'running' ? '正在输入…'
-          : child.status === 'cancelled' ? '已停止' : friendlyTaskError(child as PresentedTask) ?? '没有完成';
+        const state = recoveryStatusText(child) ?? (
+          child.status === 'queued' ? '等待开始' : child.status === 'running' ? '正在输入…'
+            : child.status === 'cancelled' ? '已停止' : friendlyTaskError(child as PresentedTask) ?? '没有完成'
+        );
         return (
           <div className="group-say" key={child.taskId}>
             <Avatar bot={bot} presence={child.status === 'queued' || child.status === 'running' ? child.status : undefined}/>
@@ -150,7 +152,9 @@ function Progress({ parent, children, members, host, cancelling, onStop }: Progr
           <Avatar bot={host} presence="running"/>
           <div className="group-say-body">
             <p className="group-who"><strong>{host.name}</strong><span className="group-tag">主持</span></p>
-            <div className="running-task-head group-working" role="status"><span>正在处理</span></div>
+            <div className="running-task-head group-working" role="status">
+              <span>{recoveryStatusText(parent) ?? '正在处理'}</span>
+            </div>
           </div>
         </div>
       )}
@@ -569,7 +573,7 @@ export function GroupConversation(props: GroupConversationProps) {
                     />
                   ))}
                 {record && (
-                  <Progress
+                  <GroupProgress
                     parent={record}
                     children={children}
                     members={members}

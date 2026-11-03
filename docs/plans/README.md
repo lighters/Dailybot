@@ -6,6 +6,7 @@
 
 | 文件 | 内容 |
 |---|---|
+| [2026-11-02-persistent-recovery.md](2026-11-02-persistent-recovery.md) | 本轮持续委托可靠性：持久退避、状态、强杀与 E2E 验收 |
 | [roadmap-backlog.md](roadmap-backlog.md) | Roadmap 任务卡（M1 补充、M2–M6、R7），与 [ROADMAP.md](../../ROADMAP.md) 配套 |
 | [2026-10-24-product-management-cadence.md](2026-10-24-product-management-cadence.md) | 产品管理工作方式与近期安排（PM 角色、竞品巡检、夜间迭代） |
 | [2026-10-24-real-acceptance-backlog.md](2026-10-24-real-acceptance-backlog.md) · [2026-10-24-real-acceptance-e2e-cases.md](2026-10-24-real-acceptance-e2e-cases.md) | 真实模型验收的积压清单与 E2E 用例（A1–A11） |

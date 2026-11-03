@@ -55,6 +55,8 @@ export interface TaskRecord {
   status: TaskStatus; response?: string; error?: string; conversationId?: string;
   phase: string; maxRequests: number; delayMs: number; createdAt: string; updatedAt: string;
   cancellationPending?: boolean;
+  /** Infrastructure repair only; a model failure remains terminal. Missing on tasks admitted by older versions. */
+  recoveryRetry?: { attempt: number; nextAttemptAt: string; stage: 'runtime' | 'projection' };
   /** The user recalled the chat message this task answers. */
   messageRecalledAt?: string;
   /** 回复: the quoted message this request was said to; context for this request only, never for a subtask. */
