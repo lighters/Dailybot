@@ -1,0 +1,187 @@
+{
+  "scope": "Static client analysis only; derived index, not full canonical REA Evidence",
+  "app_version": "0.78.1",
+  "asar_sha256": "e8d5e10f94f8b52cd02f696599c8e6503420ad85ceed7b41a27bbff7bff22f4d",
+  "tools": {
+    "rea-agents": "6.8.0",
+    "@electron/asar": "3.4.1",
+    "prettier": "3.6.2"
+  },
+  "files": [
+    {
+      "path": "dist/renderer/assets/index.eager-app-D1juOWZp.js",
+      "sha256": "61947fbb76b13bddd6379d348ec3b3653d21178a75b1f6be1690761053dcbc25",
+      "bytes": 4491154,
+      "anchors": [
+        {
+          "symbol": "xIt",
+          "utf8_byte_offset": 2261729
+        },
+        {
+          "symbol": "JJ",
+          "utf8_byte_offset": 2246536
+        },
+        {
+          "symbol": "UJ",
+          "utf8_byte_offset": 2238276
+        },
+        {
+          "symbol": "eFt",
+          "utf8_byte_offset": 2214853
+        },
+        {
+          "symbol": "OJ",
+          "utf8_byte_offset": 2205591
+        },
+        {
+          "symbol": "MJ",
+          "utf8_byte_offset": 2213359
+        },
+        {
+          "symbol": "hgn",
+          "utf8_byte_offset": 3177981
+        },
+        {
+          "symbol": "Uhn",
+          "utf8_byte_offset": 3163967
+        },
+        {
+          "symbol": "pgn",
+          "utf8_byte_offset": 3177688
+        },
+        {
+          "symbol": "Wct",
+          "utf8_byte_offset": 1632431
+        },
+        {
+          "symbol": "CIt",
+          "utf8_byte_offset": 2271010
+        },
+        {
+          "symbol": "QPt",
+          "utf8_byte_offset": 2210893
+        },
+        {
+          "symbol": "zSt",
+          "utf8_byte_offset": 1955623
+        },
+        {
+          "symbol": "DEt",
+          "utf8_byte_offset": 2064775
+        },
+        {
+          "symbol": "Qhn",
+          "utf8_byte_offset": 3172786
+        }
+      ]
+    },
+    {
+      "path": "dist/renderer/assets/chunk-document-page-C2zsWJV9.js",
+      "sha256": "260f324473b5ebcb661cf90466e49e26baa7a5ba86697a833c225b6b493cdc8f",
+      "bytes": 234621,
+      "anchors": [
+        {
+          "symbol": "Xf",
+          "utf8_byte_offset": 231647
+        }
+      ]
+    },
+    {
+      "path": "dist/renderer/assets/chunk-visualization-document-DQF12TnQ.js",
+      "sha256": "373339128cd3ff6101338b3a4f77556c928e7f55209446c679091dc7151e2c82",
+      "bytes": 21791,
+      "anchors": []
+    }
+  ],
+  "rea_runs": [
+    {
+      "local_output": "rea-analysis.json",
+      "output_sha256": "1fb1f6f80a87c4d0de8a73a3d9581688e2d2b8c715e38352b603a695264b421b",
+      "status": "completed",
+      "evidence_id": "ev_3ed060231c6ee9e23b286329876b83f42d25cce6e523352960f0fb6663e4a0ce",
+      "parameters": {
+        "input_path": "/tmp/dailybot-grok-canvas.m0DxX5/app",
+        "format": "auto",
+        "integrity_policy": "fail",
+        "max_semantic_nodes": 6000,
+        "max_semantic_nodes_per_file": 3000,
+        "max_semantic_unknowns": 2000,
+        "source_paths": [
+          "dist/renderer/assets/chunk-document-page-C2zsWJV9.js",
+          "dist/renderer/assets/chunk-visualization-document-DQF12TnQ.js"
+        ],
+        "analysis_timeout_ms": 60000
+      },
+      "statistics": {
+        "relevant_files": 721,
+        "nested_asar_containers": 0,
+        "text_bytes_read": 256412,
+        "invalid_utf8_files": 0,
+        "parsed_javascript_files": 2,
+        "skipped_javascript_files": 0,
+        "visited_ast_nodes": 74351,
+        "findings": 183,
+        "modules": 0,
+        "parse_failures": 0
+      },
+      "semantic_coverage": {
+        "status": "partial",
+        "truncated": true
+      },
+      "limitations": [
+        "Caller-selected source analysis leaves 719 inventoried files outside analysis scope. Inventory identity covers the complete artifact; relationships through unselected sources remain unknown.",
+        "CommonJS and ESM binding relationships were recovered from inert syntax and resolved only within the inventoried artifact container.",
+        "Graph coverage is incomplete; unavailable facts remain explicit and must not be read as absence.",
+        "JavaScript and HTML were parsed as inert text; bundle bootstrap code was never executed.",
+        "Static imports, entrypoints, workers, endpoints, and storage relationships do not prove runtime execution.",
+        "Static paths and relationships may remain unresolved when expressions are dynamic or obfuscated.",
+        "Webpack/Rspack factories were recovered from AST literals; REA did not invoke push handlers or bundle bootstrap code."
+      ]
+    },
+    {
+      "local_output": "rea-main.json",
+      "output_sha256": "55f4e4bf3bbb63d4b527a8a7137cf7dd4bae3fa8b7962edfc58be8e5983c08ed",
+      "status": "provider_timeout",
+      "evidence_id": "ev_6e5f8ccdf07741e34fbba21157fe7e84d86c2262dc0d736876fea8f394d3a737",
+      "parameters": {
+        "input_path": "/tmp/dailybot-grok-canvas.m0DxX5/app",
+        "format": "auto",
+        "integrity_policy": "fail",
+        "max_semantic_nodes": 2500,
+        "max_semantic_nodes_per_file": 2500,
+        "max_semantic_unknowns": 1000,
+        "source_paths": [
+          "dist/renderer/assets/index.eager-app-D1juOWZp.js"
+        ],
+        "max_heap_mb": 1536,
+        "analysis_timeout_ms": 90000
+      },
+      "statistics": {
+        "relevant_files": 721,
+        "nested_asar_containers": 0,
+        "text_bytes_read": 4491154,
+        "invalid_utf8_files": 0,
+        "parsed_javascript_files": 1,
+        "skipped_javascript_files": 0,
+        "visited_ast_nodes": 1457803,
+        "findings": 4083,
+        "modules": 0,
+        "parse_failures": 0
+      },
+      "semantic_coverage": {
+        "status": "partial",
+        "truncated": true
+      },
+      "limitations": [
+        "Caller-selected source analysis leaves 720 inventoried files outside analysis scope. Inventory identity covers the complete artifact; relationships through unselected sources remain unknown.",
+        "CommonJS and ESM binding relationships were recovered from inert syntax and resolved only within the inventoried artifact container.",
+        "Graph coverage is incomplete; unavailable facts remain explicit and must not be read as absence.",
+        "JavaScript and HTML were parsed as inert text; bundle bootstrap code was never executed.",
+        "Static imports, entrypoints, workers, endpoints, and storage relationships do not prove runtime execution.",
+        "Static paths and relationships may remain unresolved when expressions are dynamic or obfuscated.",
+        "Webpack/Rspack factories were recovered from AST literals; REA did not invoke push handlers or bundle bootstrap code.",
+        "dist/renderer/assets/index.eager-app-D1juOWZp.js: Analysis operation timed out after 90000ms: analyze_javascript_application"
+      ]
+    }
+  ]
+}

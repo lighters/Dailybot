@@ -43,7 +43,6 @@ if (!(await (await fetch(`${base}/api/groups`)).json()).groups.length) {
  * stopped while it types (the slow host streams replies slowly), the second still replies.
  */
 async function groupFlow(p, name, shot) {
-  if (name === 'phone') await p.click('.mobile-menu');
   await p.click('.group-item');
   await p.waitForSelector('.group-heading');
   await shot('group-chat');
@@ -73,7 +72,6 @@ async function groupFlow(p, name, shot) {
   await p.waitForSelector('.side-panel .panel-profile');
   await shot('group-details');
   await p.click('.side-panel [aria-label="关闭面板"]');
-  if (name === 'phone') await p.click('.mobile-menu');
   await p.click('.rail-new');
   await shot('new-menu');
   await p.click('.rail-new-menu [role="menuitem"]:has-text("新建群聊")');
@@ -101,8 +99,8 @@ for (const [name, viewport] of Object.entries(viewports)) {
     results[`${state}-${name}`] = await inspect(p);
   };
   await shot('chat');
-  // Design.md 入口清单: the assistant page opens from the name, 成果 from the rail (inside the phone drawer).
-  const entries = [['详情', ['.bot-heading']], ['成果', name === 'phone' ? ['.mobile-menu', '.rail-results'] : ['.rail-results']]];
+  // The approved conversation keeps the narrow rail visible on phones too.
+  const entries = [['详情', ['.bot-heading']], ['成果', ['.rail-results']]];
   for (const [entry, opens] of entries) {
     for (const selector of opens) await p.click(selector);
     await shot(`entry-${entry}`);
@@ -120,8 +118,9 @@ for (const [name, viewport] of Object.entries(viewports)) {
     await p.click('.sidebar [aria-label*="展开"]').catch(() => {});
     await shot('rail');
   } else {
-    await p.click('.mobile-menu');
+    await p.click('.rail-toggle');
     await shot('menu');
+    await p.click('.rail-toggle');
   }
   await p.goto(base);
   await p.waitForSelector('.bot-item', { state: 'attached' });

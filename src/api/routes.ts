@@ -1,5 +1,6 @@
 import { withDigest, DIGEST_ITEMS_MAX } from '../contracts/digest.js';
 import { DELIVERABLE_SELECTIONS, type DeliverableSelection } from '../contracts/deliverable.js';
+import type { PageReferenceInput } from '../contracts/pages.js';
 import { BOT_SKILLS_MAX, SKILL_BODY_MAX, SKILL_ID_MAX, SKILL_NAME_MAX, SKILL_WHEN_MAX } from '../contracts/skills.js';
 import type { SkillInput } from '../skills/service.js';
 import Fastify, { type FastifyRequest } from 'fastify';
@@ -22,6 +23,7 @@ import { templates } from '../bots/templates.js';
 import { ATTACHMENT_BODY_BYTES, ATTACHMENT_BODY_SCHEMA, type AttachmentInput } from '../bots/library.js';
 import { DeviceAccess, type DeviceOptions } from '../devices/access.js';
 import { chatArtifact, attachment, deliverableDownload } from '../artifacts/chat-artifact.js';
+import { pageHtml } from '../artifacts/page-export.js';
 import { LIBRARY_CONTEXT_NOTES, LIBRARY_MAX_NOTES } from '../contracts/library-context.js';
 import { MEMORY_MAX_CHARACTERS, MEMORY_WHEN_MAX } from '../contracts/memory.js';
 import { QUOTE_LISTING_CHARACTERS, REACTION_EMOJIS } from '../contracts/message-actions.js';
@@ -154,7 +156,11 @@ const routineSourceSchema = {
 // a task whose message was recalled also leaves without its request text.
 // The frozen group record is what the model read; like history it stays in the task and is never handed out again, so
 // a message recalled later does not come back through an older task.
-function presentTask({ groupTranscript: _read, ...task }: TaskRecord): TaskRecord {
+function presentTask({ groupTranscript: _read, ...source }: TaskRecord): TaskRecord {
+  // The client needs reference identity for Stage updates, never the frozen model-only body or title.
+  const task = source.pageReference
+    ? { ...source, pageReference: { ...source.pageReference, content: '', title: '' } }
+    : source;
   if (!task.messageRecalledAt) return { ...task, history: [] };
   // A recalled answer, and the memo a hand-off carried, are the user's words too; they go with the prompt.
   const { userAnswers: _recalled, sharedMaterial: _material, ...rest } = task;
@@ -476,6 +482,15 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
       proposals,
       questions,
       commands,
+      pages: [...tasks, ...delegatedTasks].flatMap(task => {
+        const page = app.deliverables.forTask(task.taskId);
+        if (!page || (!page.page && page.excluded !== false) || task.groupId) return [];
+        if (task.parentTaskId && app.tasks.get(task.parentTaskId).botId !== botId) return [];
+        try { app.pages.read(page.id); return [page]; } catch (error) {
+          if (error instanceof AppError) return [];
+          throw error;
+        }
+      }),
       hasMore,
     };
   });
@@ -645,7 +660,15 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
   }, async request => ({
     ...app.workspace.details(request.params.id, { ...devices.computer(), environment: basename(app.dataDir) }),
     responsibility: botResponsibility(app, request.params.id),
-    deliverables: app.deliverables.forBot(request.params.id),
+    deliverables: app.deliverables.forBot(request.params.id).filter(page => {
+      if (!page.page) return true;
+      const source = app.tasks.get(page.taskId);
+      if (source.parentTaskId && !source.groupId) return false;
+      try { app.pages.read(page.id); return true; } catch (error) {
+        if (error instanceof AppError) return false;
+        throw error;
+      }
+    }),
     memories: app.memory.list(request.params.id),
     deliveries: app.notifications.deliveriesForBot(request.params.id),
   }));
@@ -775,9 +798,11 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
   const visibleDeliverable = (owner = workspaceOwner()) => (deliverable: { botId: string; taskId: string }) => {
     try {
       const task = ownedTask(deliverable.taskId, owner);
+      const full = app.deliverables.get(`dlv:${task.taskId}`);
+      if (full?.page) app.pages.read(full.id);
       return task.botId === deliverable.botId && !task.messageRecalledAt;
     } catch (error) {
-      if (error instanceof AppError && (error.statusCode === 403 || error.statusCode === 404)) return false;
+      if (error instanceof AppError && [403, 404, 409].includes(error.statusCode)) return false;
       throw error;
     }
   };
@@ -801,15 +826,32 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
       ...(d.groupId ? { groupName: groupNames.get(d.groupId) ?? '群聊' } : {}),
     })) };
   });
+  server.get<{ Params: { id: string } }>('/api/pages/:id', async request => {
+    const detail = app.pages.read(request.params.id);
+    ownedTask(detail.deliverable.taskId);
+    return detail;
+  });
+  server.get<{ Params: { id: string }; Querystring: { format?: string } }>('/api/pages/:id/download', async (request, reply) => {
+    const detail = app.pages.read(request.params.id);
+    const task = ownedTask(detail.deliverable.taskId);
+    const format = request.query.format ?? 'md';
+    if (format !== 'md' && format !== 'html') throw new AppError('导出格式仅支持 Markdown 或 HTML');
+    const markdown = deliverableDownload(task, detail.deliverable.version, detail.deliverable);
+    const fileName = format === 'md' ? markdown.fileName : markdown.fileName.replace(/\.md$/u, '.html');
+    return reply.header('content-disposition', attachment(fileName)).header('cache-control', 'no-store')
+      .type(format === 'md' ? 'text/markdown; charset=utf-8' : 'text/html; charset=utf-8')
+      .send(format === 'md' ? markdown.content : pageHtml(detail));
+  });
   server.get<{ Params: { id: string } }>('/api/deliverables/:id', async request => {
     const deliverable = app.deliverables.get(request.params.id);
     if (!deliverable) throw new AppError('成果不存在', 404);
     const owner = workspaceOwner();
     const task = ownedTask(deliverable.taskId, owner);
     if (task.botId !== deliverable.botId || task.messageRecalledAt) throw new AppError('成果不存在', 404);
+    if (deliverable.page) app.pages.read(deliverable.id);
     return {
       deliverable, versions: app.deliverables.versions(deliverable.id).filter(visibleDeliverable(owner)),
-      response: withDigest(task.response ?? '', task.digest),
+      response: deliverable.page?.content ?? withDigest(task.response ?? '', task.digest),
     };
   });
   server.post<{ Params: { id: string }; Body: Parameters<Application['workspace']['createRoutine']>[1] }>('/api/bots/:id/routines', { schema: { body: {
@@ -940,12 +982,14 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
     Params: { id: string };
     Body: {
       content: string; requestId: string; noteIds?: string[]; attachmentIds?: string[]; revisionOf?: string; quoteMessageId?: string;
-      resendOf?: string; digestItemIndex?: number;
+      resendOf?: string; digestItemIndex?: number; pageReference?: PageReferenceInput;
     };
   }>('/api/bots/:id/messages', { schema: { body: {
     type: 'object', additionalProperties: false, required: ['content', 'requestId'], properties: {
       content: { type: 'string', minLength: 1, maxLength: MESSAGE_MAX }, requestId,
       revisionOf: { type: 'string', minLength: 1, maxLength: 160 },
+      pageReference: { type: 'object', additionalProperties: false, required: ['id', 'version'],
+        properties: { id: { type: 'string', minLength: 1, maxLength: 160 }, version: { type: 'integer', minimum: 1 } } },
       noteIds: { type: 'array', maxItems: LIBRARY_MAX_NOTES, items: { type: 'string', minLength: 1, maxLength: 160 } },
       attachmentIds: { type: 'array', maxItems: LIBRARY_CONTEXT_NOTES, items: { type: 'string', minLength: 1, maxLength: 160 } },
       resendOf: { type: 'string', minLength: 1, maxLength: 160 },
@@ -953,8 +997,10 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
       digestItemIndex: { type: 'integer', minimum: 0, maximum: DIGEST_ITEMS_MAX - 1 },
     },
   } } }, async (request, reply) => {
-    const { content, requestId: id, noteIds, attachmentIds, revisionOf, quoteMessageId, digestItemIndex, resendOf } = request.body;
-    const options = { noteIds, attachmentIds, revisionOf, quoteMessageId, digestItemIndex, resendOf };
+    const {
+      content, requestId: id, noteIds, attachmentIds, revisionOf, quoteMessageId, digestItemIndex, resendOf, pageReference,
+    } = request.body;
+    const options = { noteIds, attachmentIds, revisionOf, quoteMessageId, digestItemIndex, resendOf, pageReference };
     return reply.code(202).send(presentTask(app.tasks.send(request.params.id, content, id, options)));
   });
   server.get<{ Params: { id: string; requestId: string } }>('/api/bots/:id/messages/requests/:requestId', async request =>
@@ -990,12 +1036,17 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
   // 下载 Markdown is the deliverable itself; the reply plus input snapshots is the separate work record.
   server.get<{ Params: { id: string } }>('/api/tasks/:id/artifact', async (request, reply) => {
     const task = ownedTask(request.params.id);
-    const file = deliverableDownload(task, app.deliverables.forTask(task.taskId)?.version ?? 1);
+    const deliverable = app.deliverables.forTask(task.taskId);
+    if (deliverable?.page) app.pages.read(deliverable.id);
+    const file = deliverableDownload(task, deliverable?.version ?? 1, deliverable);
     return reply.header('content-disposition', attachment(file.fileName)).header('cache-control', 'no-store')
       .type('text/markdown; charset=utf-8').send(file.content);
   });
   server.get<{ Params: { id: string } }>('/api/tasks/:id/record', async (request, reply) => {
-    const file = chatArtifact(ownedTask(request.params.id));
+    const task = ownedTask(request.params.id);
+    const deliverable = app.deliverables.forTask(task.taskId);
+    if (deliverable?.page) app.pages.read(deliverable.id);
+    const file = chatArtifact(task, deliverable);
     return reply.header('content-disposition', attachment(file.fileName)).header('cache-control', 'no-store')
       .type('text/markdown; charset=utf-8').send(file.content);
   });

@@ -5,10 +5,14 @@ import {
 import { CONFIRMED_CARD_SPEAKER, GROUP_MEMBER_MAX, GROUP_STATUS_PREFIX, type GroupListing } from '../../src/contracts/group-chat';
 import { composing } from '../../src/contracts/shortcuts';
 import type { Deliverable } from '../../src/contracts/deliverable';
+import type { PageDetail } from '../../src/contracts/pages';
+import { PageCard } from './PageCard';
+import { PageStage } from './PageStage';
+import { rememberPageRevision, selectPageRevision, type PageRevisionTurn } from './page-live-version';
 import { api, ApiError } from './api';
 import { AttachmentChips } from './AttachmentChips';
 import {
-  editGroupDraft, groupMessage, groupSendAttempt, mentionOrder, neverAdmitted, pickGroupMember, restoreGroupDraft, reworkDraft,
+  editGroupDraft, groupMessage, groupSendAttempt, mentionOrder, neverAdmitted, pickGroupMember, restoreGroupDraft,
   staleGroupSend, type GroupDraft,
 } from './group-composer';
 import { Avatar } from './ChatMessages';
@@ -42,6 +46,7 @@ type GroupChatPayload = GroupListing & {
   commands: CommandRun[];
   /** Results the user saved from this page of the group (and ones removed again). */
   deliverables: Deliverable[];
+  pages: Deliverable[];
   /** Question cards the host asked in this group. */
   questions: UserQuestion[];
   hasMore: boolean;
@@ -49,6 +54,12 @@ type GroupChatPayload = GroupListing & {
 
 type GroupConversationProps = {
   listing: GroupListing;
+  pageDetail?: PageDetail;
+  onOpenPage?: (page: Deliverable) => void;
+  onPageUpdated?: (page: Deliverable) => void;
+  onPageRevisionAdmitted?: (task: TaskRecord) => void;
+  onClosePage?: () => void;
+  onExportPage?: (format: 'md' | 'html') => Promise<void>;
   /** Bumped by the app when product events may have changed this group. */
   tick: number;
   /**
@@ -194,17 +205,114 @@ export function reworkable(
   return open && members.some(bot => bot.botId === record.botId && bot.status === 'active');
 }
 
-type ResultSaveProps = { saved: boolean; busy: boolean; onSave: (saved: boolean) => void; onRevise?: () => void };
+/** Old cards use the same root's latest saved/published Page, never a candidate revision. */
+export function groupPageProjection(taskId: string | undefined, pages: readonly Deliverable[]) {
+  const visible = pages.filter(page => Boolean(page.page) || page.excluded === false);
+  const page = visible.find(candidate => candidate.taskId === taskId);
+  if (!page) return undefined;
+  const latest = visible.filter(candidate => candidate.rootId === page.rootId).reduce((best, candidate) => {
+    if (candidate.version !== best.version) return candidate.version > best.version ? candidate : best;
+    return candidate.createdAt > best.createdAt ? candidate : best;
+  }, page);
+  return { page, latest, updated: page.id !== latest.id };
+}
 
-/** 保存为成果 under a reply, the same control as under a chat reply; a saved one can be taken out again. */
-function ResultSave({ saved, busy, onSave, onRevise }: ResultSaveProps) {
+/** A published document survives a missing/failed final conversational reply. */
+export function groupPageMessages(messages: readonly ChatMessage[], pages: readonly Deliverable[]): ChatMessage[] {
+  const missing: ChatMessage[] = pages.filter(page => page.page
+    && !messages.some(message => message.role === 'assistant' && message.taskId === page.taskId))
+    .map(page => ({
+      id: `page:${page.id}`, botId: page.botId, role: 'assistant', taskId: page.taskId,
+      content: page.page?.content ?? '', createdAt: page.createdAt,
+    }));
+  return [...messages, ...missing].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+}
+
+type GroupReplyContentProps = {
+  content: string; taskId?: string; pages: readonly Deliverable[]; savable: boolean; busy: boolean;
+  onOpen: (page: Deliverable) => void; onSave: () => void; onReply?: () => void;
+};
+
+export function GroupReplyContent(props: GroupReplyContentProps) {
+  const { content, taskId, pages, savable, busy, onOpen, onSave, onReply } = props;
+  const projected = groupPageProjection(taskId, pages);
+  if (projected) {
+    return <PageCard
+      page={projected.latest} preview={projected.page.page?.content ?? content}
+      updated={projected.updated} onOpen={onOpen}
+    />;
+  }
+  return <>
+    <div className="message-bubble">
+      <div className="message-body"><MessageContent content={content}/></div>
+      <MessageActions content={content} onReply={onReply}/>
+    </div>
+    {savable && <div className="result-save-action">
+      <button type="button" disabled={busy} onClick={onSave}>{busy ? '正在保存…' : '保存为成果'}</button>
+    </div>}
+  </>;
+}
+
+type CompanionFeedback = {
+  user: string;
+  speaker: string;
+  reply?: string;
+  status?: string;
+  updated: boolean;
+};
+
+/** Only a user turn in this conversation grants a place in the document's companion. */
+export function pageCompanionFeedback(
+  page: Deliverable, conversationId: string, tasks: readonly TaskRecord[], messages: readonly ChatMessage[],
+  pages: readonly Deliverable[], delegatedTasks: readonly TaskRecord[] = [],
+): CompanionFeedback | undefined {
+  const belongs = (task: TaskRecord) => page.groupId
+    ? task.groupId === page.groupId && `group:${task.groupId}` === conversationId
+    : !task.groupId && task.botId === conversationId;
+  const candidates = tasks.filter(task => belongs(task) && !task.messageRecalledAt
+    && task.pageReference?.rootId === page.rootId);
+  const user = messages.findLast(message => message.role === 'user' && !message.recalledAt
+    && candidates.some(task => task.taskId === message.taskId));
+  const parent = candidates.find(task => task.taskId === user?.taskId);
+  if (!parent || !user) return undefined;
+  // Children do not carry conversationId; their frozen parent link and group bind them to this user turn.
+  const children = delegatedTasks.filter(task => task.parentTaskId === parent.taskId && task.groupId === parent.groupId);
+  const round = [parent, ...children];
+  const published = pages.filter(candidate => candidate.rootId === page.rootId
+    && candidate.groupId === page.groupId && (candidate.page || candidate.excluded === false)
+    && round.some(task => task.taskId === candidate.taskId));
+  const updated = published.some(candidate => candidate.version > page.version);
+  const reply = messages.findLast(message => message.role === 'assistant' && !message.recalledAt
+    && round.some(task => task.taskId === message.taskId));
+  const failed = round.find(task => task.status === 'failed');
+  const working = round.find(task => task.status === 'running' || task.status === 'queued');
+  const stopped = round.find(task => task.status === 'cancelled');
+  const author = round.find(task => task.taskId === reply?.taskId) ?? failed ?? working ?? parent;
+  let status: string | undefined;
+  if (failed) {
+    const saved = published.length > 0 ? '文档已保存，回复失败。' : '回复失败。';
+    status = `${saved}${friendlyTaskError(failed) ?? '请稍后重试。'}`;
+  } else if (working) {
+    status = recoveryStatusText(working) ?? (published.length ? '文档已保存，正在回复…' : '正在回复…');
+  } else if (stopped) {
+    status = published.length ? '文档已保存，回复已停止。' : '已停止，这条消息不会继续。';
+  } else if (!reply) {
+    status = published.length ? '文档已保存。' : '回复已完成，等待同步到聊天。';
+  }
+  return { user: user.content, speaker: author.botSnapshot.name, reply: reply?.content, status, updated };
+}
+
+export function PageCompanion({ feedback }: { feedback?: CompanionFeedback }) {
+  if (!feedback) return null;
   return (
-    <div className="result-save-action">
-      {saved && <span>已保存为成果</span>}
-      {saved && onRevise && <button type="button" disabled={busy} onClick={onRevise}>继续修改</button>}
-      <button type="button" disabled={busy} onClick={() => onSave(!saved)}>
-        {busy ? '正在保存…' : saved ? '不算成果' : '保存为成果'}
-      </button>
+    <div className="page-companion" role="status" aria-live="polite" aria-atomic="true">
+      <p className="page-companion-user"><span>你</span>{feedback.user}</p>
+      <p className="page-companion-speaker">{feedback.speaker}</p>
+      <div className="page-companion-reply" tabIndex={0} aria-label="最近的文档回复">
+        {feedback.status && <p>{feedback.status}</p>}
+        {feedback.updated && <p>文档已更新</p>}
+        {feedback.reply && <p>{feedback.reply}</p>}
+      </div>
     </div>
   );
 }
@@ -215,10 +323,37 @@ export function GroupConversation(props: GroupConversationProps) {
     listing, tick, onChanged, onError, banner, strip, computerLocal, onDecideCommand, onStopCommand, focus, onFocused,
   } = props;
   const groupId = listing.group.groupId;
+  const pageDetail = props.pageDetail?.deliverable.groupId === groupId ? props.pageDetail : undefined;
+  const pageOpen = Boolean(pageDetail);
+  const pageDetailRef = useRef(pageDetail);
+  pageDetailRef.current = pageDetail;
+  const revisionTurn = useRef<PageRevisionTurn | undefined>(undefined);
+  const pageCallbacks = useRef(props);
+  pageCallbacks.current = props;
+  useEffect(() => {
+    revisionTurn.current = undefined;
+  }, [pageOpen, pageDetail?.deliverable.rootId]);
+  function trackRevision(task: TaskRecord, sentPage?: Deliverable) {
+    const page = pageDetailRef.current?.deliverable;
+    if (!page || page !== sentPage) return;
+    revisionTurn.current = rememberPageRevision(page, task);
+    pageCallbacks.current.onPageRevisionAdmitted?.(task);
+  }
+  const scrollBeforePage = useRef(0);
+  const wasPageOpen = useRef(false);
+  useLayoutEffect(() => {
+    if (pageOpen && !wasPageOpen.current) scrollBeforePage.current = box.current?.scrollTop ?? 0;
+    if (!pageOpen && wasPageOpen.current) {
+      box.current?.scrollTo({ top: scrollBeforePage.current, behavior: 'instant' });
+    }
+    wasPageOpen.current = pageOpen;
+  }, [pageOpen]);
   const draftKey = `dailybot.draft.group:${groupId}`;
   const [chat, setChat] = useState<GroupChatPayload>();
   const pendingKey = `dailybot.pending.group:${groupId}`;
-  const [composer, setComposer] = useState(() => restoreGroupDraft(storedDraft(draftKey)));
+  const [composer, setComposer] = useState<GroupDraft>(() => ({
+    ...restoreGroupDraft(storedDraft(draftKey)), revision: undefined,
+  }));
   const draft = composer.content;
   const replyTo = composer.quote;
   const [picker, setPicker] = useState<{ query: string; index: number }>();
@@ -231,7 +366,18 @@ export function GroupConversation(props: GroupConversationProps) {
   const [savingResult, setSavingResult] = useState<string>();
   const input = useRef<HTMLTextAreaElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
+  const conversation = useRef<HTMLElement>(null);
+  const composerArea = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const dock = composerArea.current;
+    if (!pageOpen || !dock) return;
+    const measure = () => conversation.current?.style.setProperty('--page-dock-clearance', `${dock.offsetHeight}px`);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(dock);
+    return () => observer.disconnect();
+  }, [pageOpen]);
   const following = useRef(true);
   const caretAt = useRef<number | undefined>(undefined);
   const load = useCallback(async () => {
@@ -242,13 +388,18 @@ export function GroupConversation(props: GroupConversationProps) {
       ]);
       setChat(value);
       setAttachments(pending.attachments);
+      const page = pageDetailRef.current?.deliverable;
+      const updated = page && selectPageRevision(
+        page, revisionTurn.current, value.tasks, value.pages ?? [], value.delegatedTasks,
+      );
+      if (updated) pageCallbacks.current.onPageUpdated?.(updated);
     } catch (e) {
       onError((e as Error).message);
     }
   }, [groupId, onError]);
   useEffect(() => { void load(); }, [load, tick]);
   useEffect(() => {
-    if (following.current && box.current) box.current.scrollTo({ top: box.current.scrollHeight, behavior: 'instant' });
+    if (!pageOpen && following.current && box.current) box.current.scrollTo({ top: box.current.scrollHeight, behavior: 'instant' });
   }, [chat]);
   // After a mention is inserted the caret goes right after it, before the next key press reaches the field.
   useLayoutEffect(() => {
@@ -265,7 +416,7 @@ export function GroupConversation(props: GroupConversationProps) {
     field.style.height = `${Math.min(COMPOSER_MAX_HEIGHT, Math.max(COMPOSER_MIN_HEIGHT, field.scrollHeight))}px`;
   }, [draft]);
   useEffect(() => {
-    if (!chat || !focus) return;
+    if (!chat || !focus || pageOpen) return;
     const message = document.getElementById(`task-message-${focus.taskId}-${focus.part}`);
     if (message) {
       following.current = false;
@@ -277,9 +428,9 @@ export function GroupConversation(props: GroupConversationProps) {
       onError(OLDER_THAN_PAGE);
     }
     onFocused?.();
-  }, [chat, focus, onFocused, onError]);
+  }, [chat, focus, onFocused, onError, pageOpen]);
   const view = chat ?? {
-    ...listing, messages: [], tasks: [], delegatedTasks: [], proposals: [], commands: [], deliverables: [], questions: [],
+    ...listing, messages: [], tasks: [], delegatedTasks: [], proposals: [], commands: [], deliverables: [], pages: [], questions: [],
     hasMore: false,
   };
   const { host, members, group } = view;
@@ -308,15 +459,6 @@ export function GroupConversation(props: GroupConversationProps) {
     setComposer(next);
     try { localStorage.setItem(draftKey, JSON.stringify(next)); }
     catch { onError('草稿未能保存到本地，请保留当前页面并检查本地存储。'); }
-  }
-  // 继续修改 a saved result: the draft @-names its author and the request carries the result.
-  function rework(record: TaskRecord) {
-    const result = view.deliverables.find(d => d.taskId === record.taskId);
-    const author = everyone.find(bot => bot.botId === record.botId);
-    if (!result || !author) return;
-    saveDraft(reworkDraft(composer, author, { id: result.id, title: result.title, version: result.version }));
-    caretAt.current = undefined;
-    input.current?.focus();
   }
   function setReplyTo(message?: GroupDraft['quote']) {
     saveDraft({ ...composer, quote: message });
@@ -369,14 +511,17 @@ export function GroupConversation(props: GroupConversationProps) {
       let invalid: unknown;
       try {
         const attachmentIds = attachments.map(attachment => attachment.id);
-        message = { ...groupMessage(composer, everyone), ...(attachmentIds.length ? { attachmentIds } : {}) };
+        message = { ...groupMessage(composer, everyone, pageDetail?.deliverable), ...(attachmentIds.length ? { attachmentIds } : {}) };
       } catch (error) { if (!saved) throw error; invalid = error; }
       // A stored send that is not this draft is settled by asking whether it got in, never by sending it again: that
       // would admit a message the user may have rewritten since. Repeating the very same draft is the user's own retry.
       if (saved && !groupSendAttempt(message, saved, newRequestId()).current) {
         const stored = groupSendAttempt(undefined, saved, newRequestId()).payload;
         try {
-          await api(`/api/groups/${groupId}/messages/requests/${encodeURIComponent(stored.requestId)}`);
+          const admitted = await api<TaskRecord>(
+            `/api/groups/${groupId}/messages/requests/${encodeURIComponent(stored.requestId)}`,
+          );
+          trackRevision(admitted, pageDetail?.deliverable);
           localStorage.removeItem(pendingKey);
           onError('上一条消息之前已经发出；当前草稿保留着，请核对后再发送。');
           await load();
@@ -398,7 +543,8 @@ export function GroupConversation(props: GroupConversationProps) {
       // Persist before sending: a lost response or remount must replay the same frozen request, even after editing.
       localStorage.setItem(pendingKey, JSON.stringify({ ...attempt.payload, savedAt: Date.now() }));
       try {
-        await api(`/api/groups/${groupId}/messages`, attempt.payload);
+        const admitted = await api<TaskRecord>(`/api/groups/${groupId}/messages`, attempt.payload);
+        trackRevision(admitted, pageDetail?.deliverable);
       } catch (error) {
         if (error instanceof ApiError && neverAdmitted(error.status, error.message)) {
           localStorage.removeItem(pendingKey);
@@ -450,6 +596,7 @@ export function GroupConversation(props: GroupConversationProps) {
     try {
       await api(`/api/tasks/${encodeURIComponent(taskId)}/deliverable`, { saved });
       await load();
+      onChanged();
     } catch (e) {
       onError((e as Error).message);
     } finally {
@@ -494,11 +641,14 @@ export function GroupConversation(props: GroupConversationProps) {
     }
   }
 
-  const visible = view.messages;
+  const pages = view.pages ?? [];
+  const visible = groupPageMessages(view.messages, pages);
   const now = new Date();
   return (
     <section
-      className="conversation group-conversation"
+      ref={conversation}
+      className={`conversation group-conversation${pageOpen ? ' page-open' : ''}`}
+      style={{ position: 'relative' }}
       aria-label={`群聊 ${group.name}`}
       // A file dropped on the conversation is the same as one chosen with +, as in an assistant's chat.
       onDragOver={event => { if (open && event.dataTransfer.types.includes('Files')) event.preventDefault(); }}
@@ -511,7 +661,10 @@ export function GroupConversation(props: GroupConversationProps) {
     >
       <div
         className="messages"
-        aria-live="polite"
+        aria-live={pageOpen ? 'off' : 'polite'}
+        aria-hidden={pageOpen || undefined}
+        inert={pageOpen}
+        style={pageOpen ? { visibility: 'hidden' } : undefined}
         ref={box}
         onScroll={() => { if (box.current) following.current = isNearBottom(box.current); }}
       >
@@ -608,21 +761,13 @@ export function GroupConversation(props: GroupConversationProps) {
                     <time dateTime={message.createdAt}>{time(message.createdAt)}</time>
                   </div>
                   {parent?.messageRecalledAt && <p className="reply-to-recalled">回复的消息已撤回</p>}
-                  <div className="message-bubble">
-                    <div className="message-body"><MessageContent content={message.content}/></div>
-                    <MessageActions
-                      content={message.content}
-                      onReply={open && !parent?.messageRecalledAt ? () => setReplyTo(message) : undefined}
-                    />
-                  </div>
-                  {record && savable(record, parent) && (
-                    <ResultSave
-                      saved={view.deliverables.find(d => d.taskId === record.taskId)?.excluded === false}
-                      busy={savingResult === record.taskId}
-                      onSave={saved => void saveResult(record.taskId, saved)}
-                      onRevise={reworkable(record, members, open) ? () => rework(record) : undefined}
-                    />
-                  )}
+                  <GroupReplyContent
+                    content={message.content} taskId={record?.taskId ?? message.taskId} pages={pages}
+                    savable={Boolean(record && savable(record, parent))} busy={savingResult === record?.taskId}
+                    onOpen={page => props.onOpenPage?.(page)}
+                    onReply={open && !parent?.messageRecalledAt ? () => setReplyTo(message) : undefined}
+                    onSave={() => { if (record) void saveResult(record.taskId, true); }}
+                  />
                   {isHost && record && view.proposals.filter(p => p.taskId === record.taskId).map(p => (
                     <ProposalCard
                       key={p.proposalId}
@@ -646,7 +791,13 @@ export function GroupConversation(props: GroupConversationProps) {
           );
         })}
       </div>
-      <div className="composer-area">
+      {pageDetail && props.onClosePage && props.onExportPage && (
+        <PageStage detail={pageDetail} onClose={props.onClosePage} onExport={props.onExportPage}/>
+      )}
+      <div ref={composerArea} className="composer-area" style={pageOpen ? { position: 'relative', zIndex: 4 } : undefined}>
+        {pageDetail && <PageCompanion feedback={pageCompanionFeedback(
+          pageDetail.deliverable, `group:${groupId}`, view.tasks, view.messages, pages, view.delegatedTasks,
+        )}/>}
         {banner}
         {!open ? (
           <div className="archived-notice">这个群聊已归档，消息仍保留。</div>
@@ -657,12 +808,6 @@ export function GroupConversation(props: GroupConversationProps) {
               <p className="composer-hint group-busy" role="status">
                 还在回复：{answering.join('、') || host.name} ·{' '}
                 <button type="button" disabled={cancelling === current.taskId} onClick={() => void stop(current.taskId)}>停止这条消息</button>
-              </p>
-            )}
-            {composer.revision && (
-              <p className="revision-chip" role="status">
-                继续修改成果《{composer.revision.title}》第 {composer.revision.version} 版：存下回复就是第 {composer.revision.version + 1} 版
-                <button type="button" onClick={() => saveDraft({ ...composer, revision: undefined })}>取消</button>
               </p>
             )}
             {replyTo && (

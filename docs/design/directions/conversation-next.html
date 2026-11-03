@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dailybot · Grok 对齐设计预览</title>
+  <link rel="stylesheet" href="conversation-next.css">
+  <script src="conversation-next.js" defer></script>
+</head>
+<body>
+  <aside class="rail" aria-label="助手与群聊">
+    <button class="avatar-button" data-chat="daily" aria-label="Daily 主助手" title="Daily 主助手">
+      <span class="avatar amber">//</span>
+    </button>
+    <div class="rail-divider"></div>
+    <button class="avatar-button" data-chat="meeting" aria-label="会议助手" title="会议助手">
+      <span class="avatar orange">//</span>
+    </button>
+    <button class="avatar-button" data-chat="research" aria-label="研究助手" title="研究助手">
+      <span class="avatar blue">//</span>
+    </button>
+    <button class="avatar-button selected" data-chat="group" aria-label="项目周会群" title="项目周会群">
+      <span class="group-avatar"><i class="amber">//</i><i class="orange">//</i><i class="blue">//</i><i class="mint">M</i></span>
+    </button>
+    <div class="rail-spacer"></div>
+    <button class="icon-button" data-action="new" aria-label="新建" title="新建" data-icon="plus"></button>
+    <button class="icon-button" data-action="about" aria-label="预览说明" title="预览说明" data-icon="grid"></button>
+    <button class="account" data-action="account" aria-label="账户与设置" title="账户与设置">M</button>
+  </aside>
+  <main class="workspace">
+    <div class="preview-notice">设计预览 · 合成内容 · 不调用模型</div>
+    <header class="chat-header">
+      <button class="identity" id="identity" data-action="identity" aria-label="群聊详情">
+        <span class="group-avatar small"><i class="amber">//</i><i class="orange">//</i><i class="blue">//</i><i class="mint">M</i></span>
+        <span id="chat-title">项目周会 · Daily、会议助手、研究助手</span>
+      </button>
+    </header>
+    <section id="chat-scroll" class="chat-scroll" aria-label="聊天消息"><div id="messages" class="messages"></div></section>
+    <section id="stage" class="stage" aria-label="文档阅读" hidden>
+      <header class="stage-header">
+        <span data-icon="page"></span><h1 id="stage-title"></h1>
+        <div class="share-wrap">
+          <button id="share-trigger" class="share-trigger" data-action="share" aria-expanded="false" aria-controls="share-menu">
+            <span data-icon="share"></span>Share
+          </button>
+          <div id="share-menu" class="share-menu" hidden>
+            <strong>导出这份文档</strong><p>仅保存到本机，不公开分享</p>
+            <button data-format="md"><span data-icon="file"></span>下载 Markdown</button>
+            <button data-format="html"><span data-icon="download"></span>下载 HTML</button>
+          </div>
+        </div>
+        <button class="icon-button" data-action="close-stage" aria-label="关闭文档" data-icon="close"></button>
+      </header>
+      <div id="document-scroll" class="document-scroll"><article id="document" class="document"></article></div>
+    </section>
+    <div id="compose-dock" class="compose-dock">
+      <div class="companion" id="companion" hidden aria-live="polite"></div>
+      <div id="attachment" class="attachment" hidden>
+        <span data-icon="file"></span>合成会议记录.txt · 仅本次
+        <button class="icon-button" data-action="remove-attachment" aria-label="移除合成附件" data-icon="close"></button>
+      </div>
+      <form id="composer" class="composer">
+        <button type="button" class="attach-button" data-action="attach" aria-label="添加附件" data-icon="plus"></button>
+        <label for="prompt" class="sr-only">消息</label>
+        <textarea id="prompt" rows="1" placeholder="给项目周会群发消息…"></textarea>
+        <button class="send-button" type="submit" aria-label="发送演示消息" data-icon="arrow"></button>
+      </form>
+    </div>
+  </main>
+  <dialog id="info-dialog" aria-labelledby="info-title">
+    <header><h2 id="info-title">预览说明</h2>
+      <button class="icon-button" data-action="close-info" aria-label="关闭说明" data-icon="close"></button>
+    </header>
+    <div id="info-body"></div>
+  </dialog>
+  <div class="toast" id="toast" role="status" hidden></div>
+</body>
+</html>

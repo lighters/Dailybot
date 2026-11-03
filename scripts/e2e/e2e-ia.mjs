@@ -202,7 +202,9 @@ for (const [name, viewport] of VIEWPORTS) {
   if (groupPanel.label !== GROUP_SECTION.title) fail(name, 'group-panel-labelled', groupPanel.label);
   if (groupPanel.titles) fail(name, 'group-title-shown-once', groupPanel.titles);
   if (groupPanel.identity !== groupName) fail(name, 'group-page-headed-by-identity', groupPanel.identity);
-  if (groupPanel.pressed.join() !== 'group-heading') fail(name, 'group-only-open-entry-pressed', groupPanel.pressed);
+  if (groupPanel.pressed.join() !== 'group-heading conversation-identity') {
+    fail(name, 'group-only-open-entry-pressed', groupPanel.pressed);
+  }
   if (groupPanel.innerTabs) fail(name, 'group-no-inner-tab-bar', groupPanel.innerTabs);
   if (groupPanel.closes !== 1) fail(name, 'group-one-close-button', groupPanel.closes);
   if (groupPanel.order.join(' ') !== '成员 谁在什么时候说话 最近运行') fail(name, 'group-page-order', groupPanel.order);

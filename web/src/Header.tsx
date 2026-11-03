@@ -40,7 +40,7 @@ export function Header({ bot, group, section, activity, now: fixed, onOpenAssist
         <Icon name="menu"/>
       </button>
       {group && (
-        <button className="group-heading" aria-pressed={section === 'group'} onClick={onOpenGroup}>
+        <button className="group-heading conversation-identity" aria-pressed={section === 'group'} onClick={onOpenGroup}>
           <GroupMark listing={group} busy={group.busy}/>
           <span className="bot-heading-text">
             <strong>{group.group.name}</strong>
@@ -51,7 +51,7 @@ export function Header({ bot, group, section, activity, now: fixed, onOpenAssist
       )}
       {bot && !group && (
         <button
-          className="bot-heading"
+          className="bot-heading conversation-identity"
           aria-pressed={section === 'assistant'}
           aria-describedby={text ? PRESENCE_DETAIL_ID : undefined}
           onClick={onOpenAssistant}

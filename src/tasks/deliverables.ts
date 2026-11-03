@@ -94,6 +94,16 @@ export class DeliverableService {
   /** Selection never deletes the record: existing revisions and provenance keep resolving to the same id. */
   setSaved(task: TaskRecord, saved: boolean): Deliverable {
     const response = task.response;
+    const published = this.forTask(task.taskId);
+    if (published?.page && !task.messageRecalledAt) {
+      return this.store.transaction(() => {
+        const result = { ...published, excluded: !saved };
+        this.store.put('deliverable', result.id, result);
+        this.store.appendEvent({ type: 'task.updated', botId: task.botId, taskId: task.taskId,
+          data: { deliverableId: result.id, saved } });
+        return result;
+      });
+    }
     // A member's reply in a group is its own message there; a chat's hand-off child only feeds the host's reply.
     // A turn that asked a question card did no work yet: its reply points at the card. Removing stays allowed, so one
     // saved before this rule can still leave 成果.

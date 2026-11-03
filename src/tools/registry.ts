@@ -40,7 +40,8 @@ const ANY_ORIGIN: readonly ToolOrigin[] = ['chat', 'routine', 'delegation'];
 const USER_CHAT: readonly ToolOrigin[] = ['chat'];
 /**
  * A group's host reads and hands off to the group's members, nothing more: no Bots, plans, memory, Library or skill
- * drafts, chat search, commands or connectors there; those stay in each assistant's own chat. It may ask a question card.
+ * drafts, chat search, commands or connectors there; those stay in each assistant's own chat. It may ask a question card
+ * or publish a Page explicitly authorized by the current user (the Page service checks authorship and scope).
  */
 const READ_WITH_GROUP: readonly ToolOrigin[] = [...ANY_ORIGIN, 'group'];
 const CHAT_AND_GROUP: readonly ToolOrigin[] = ['chat', 'group'];
@@ -56,6 +57,9 @@ export const TOOL_SPECS: readonly ToolSpec[] = [
     origins: CHAT_AND_GROUP,
     mainOnly: true,
     runs: 'any',
+  },
+  {
+    name: 'publish_page', label: '发布文档', effect: 'internal_write', origins: ['chat', 'group', 'delegation'], runs: 'any',
   },
   { name: 'library_search', label: '检索资料', effect: 'read', origins: READ_WITH_GROUP, runs: 'any' },
   { name: 'library_read', label: '读取资料', effect: 'read', origins: READ_WITH_GROUP, runs: 'any' },

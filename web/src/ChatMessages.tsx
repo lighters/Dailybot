@@ -1,5 +1,5 @@
 import { withDigest } from '../../src/contracts/digest';
-import { Fragment } from 'react';
+import { Fragment, useState } from 'react';
 import {
   CHAT_PAGE_MAX,
   canRetrySimulation,
@@ -27,7 +27,8 @@ import { QuestionCard } from './QuestionCard';
 import type { UserQuestion } from '../../src/contracts/questions.js';
 import { TaskLibrarySnapshot } from './TaskArtifacts';
 import { DigestCard } from './DigestCard';
-import { DeliverableCard, pointsAtDraft, showsResultCard } from './Deliverable';
+import { PageCard } from './PageCard';
+import { pointsAtDraft } from './Deliverable';
 import { TaskSteps } from './TaskSteps';
 import type { Presence } from './presence';
 import { CommandCard } from './CommandCard';
@@ -48,6 +49,7 @@ export type Chat = {
   messages: ChatMessage[];
   tasks: TaskRecord[];
   delegatedTasks?: TaskRecord[];
+  pages?: Deliverable[];
   proposals?: ActionProposal[];
   questions?: UserQuestion[];
   commands?: CommandRun[];
@@ -95,6 +97,7 @@ export type ChatMessagesProps = {
   deliverables?: Record<string, Deliverable>;
   onRevise?: (deliverable: Deliverable) => void;
   onReviewResult?: (deliverable: Deliverable) => void;
+  onOpenPage?: (page: Deliverable) => void;
   onSaveResult?: (task: TaskRecord, saved: boolean) => Promise<void>;
   /** Task ids of results already saved as Library notes. */
   savedResults?: ReadonlySet<string>;
@@ -363,6 +366,57 @@ function PublishedDigest({ task, message, onReply, onAddDraft }: {
   );
 }
 
+function chatPages(props: ChatMessagesProps): Deliverable[] {
+  const pages = new Map<string, Deliverable>();
+  for (const page of [...Object.values(props.deliverables ?? {}), ...(props.chat.pages ?? [])]) {
+    const task = props.chat.tasks.find(task => task.taskId === page.taskId);
+    if (task?.origin === 'delegation' && task.parentTaskId && !task.groupId) continue;
+    if (page.page || page.excluded === false) pages.set(page.id, page);
+  }
+  return [...pages.values()];
+}
+
+function TaskPages(props: ChatMessagesProps & { taskId: string }) {
+  const pages = chatPages(props);
+  const own = pages.filter(page => page.taskId === props.taskId);
+  return <>{own.map(page => {
+    const latest = pages.filter(candidate => candidate.rootId === page.rootId)
+      .reduce((current, candidate) => candidate.version > current.version ? candidate : current, page);
+    const task = [...props.chat.tasks, ...(props.chat.delegatedTasks ?? [])].find(item => item.taskId === page.taskId);
+    return <PageCard
+      key={page.id}
+      page={latest}
+      preview={page.page?.content ?? task?.response
+        ?? props.chat.messages.find(message => message.taskId === page.taskId && message.role === 'assistant')?.content ?? ''}
+      updated={latest.id !== page.id}
+      onOpen={props.onOpenPage ?? props.onReviewResult ?? (() => {})}
+    />;
+  })}</>;
+}
+
+function SaveReply({ task, onSave }: {
+  task: TaskRecord; onSave: (task: TaskRecord, saved: boolean) => Promise<void>;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  async function save() {
+    if (busy) return;
+    setBusy(true);
+    setError('');
+    try {
+      await onSave(task, true);
+    } catch {
+      setError('没能保存成果，请重试。');
+    } finally {
+      setBusy(false);
+    }
+  }
+  return <div className="result-save-action">
+    <button type="button" disabled={busy} onClick={() => void save()}>{busy ? '正在保存…' : '保存为成果'}</button>
+    {error && <p role="alert">{error}</p>}
+  </div>;
+}
+
 function MessageItem(props: ChatMessagesProps & { message: ChatMessage }) {
   const { message, chat, bot, bots, onReact, onReply } = props;
   const record = chat.tasks.find(t => t.taskId === message.taskId) as PresentedTask | undefined;
@@ -395,7 +449,9 @@ function MessageItem(props: ChatMessagesProps & { message: ChatMessage }) {
   }
   // Only what the user typed in this chat; scheduled and delegated messages were not sent by them.
   const recallable = message.role === 'user' && (record?.origin ?? 'chat') === 'chat' && props.onRecall;
-  const resultCard = Boolean(isAssistantTask && showsResultCard(record, props.deliverables?.[record.taskId]));
+  const pages = chatPages(props).filter(page => page.taskId === record?.taskId);
+  const resultCard = Boolean(isAssistantTask && pages.length);
+  const duplicatesPage = resultCard && pages.some(page => !page.page || page.page.content === message.content);
   // The reply to a recalled request left the model's history with it, so it cannot be quoted back in.
   const quotable = onReply && !(isAssistantTask && record.messageRecalledAt);
   // The toolbar sits beside an ordinary bubble; a result card is a document, so its toolbar follows the card.
@@ -435,34 +491,27 @@ function MessageItem(props: ChatMessagesProps & { message: ChatMessage }) {
         </>
       )}
       {isAssistantTask && record.messageRecalledAt && <p className="reply-to-recalled">回复的消息已撤回</p>}
-      <div className="message-bubble">
+      {!duplicatesPage && <div className="message-bubble">
         <div className="message-body">
           {isUserTask && record.quote && <QuotedMessage quote={record.quote} chat={chat} botName={bot.name} />}
           <MessageContent content={displayContent} />
         </div>
         {!resultCard && actions}
         {!resultCard && reaction}
-      </div>
+      </div>}
       {/* Discussing an item, or asking for less of it, quotes this reply and adds a line to what is already typed;
           nothing is sent. Only a plan run has a plan to ask for less of. An assistant that is no longer active keeps its
           past issues, without the buttons. */}
       {isAssistantTask && (
         <PublishedDigest task={record} message={message} onReply={props.onReply} onAddDraft={props.onAddDraft} />
       )}
-      {/* A result's actions belong to it, so its strip joins the reply directly. */}
-      {isAssistantTask && (
-        <DeliverableCard
-          task={record}
-          deliverable={props.deliverables?.[record.taskId]}
-          pointsAtDraft={pointsAtDraft(chat.proposals, record.taskId)}
-          onReview={props.onReviewResult}
-          onSave={props.onSaveResult}
-          onSchedule={record.messageRecalledAt ? undefined : props.onScheduleFrom}
-          onRevise={record.messageRecalledAt ? undefined : props.onRevise}
-          savedToLibrary={props.savedResults?.has(record.taskId)}
-          onSaveToLibrary={record.messageRecalledAt ? undefined : props.onSaveToLibrary}
-        />
-      )}
+      {isAssistantTask && <TaskPages {...props} taskId={record.taskId} />}
+      {isAssistantTask && !resultCard && props.onSaveResult && record.status === 'succeeded'
+        && !record.routineResult && !record.questionId && !record.messageRecalledAt
+        && record.origin !== 'summary' && record.origin !== 'delegation'
+        && !pointsAtDraft(chat.proposals, record.taskId) && (
+          <SaveReply task={record} onSave={props.onSaveResult} />
+        )}
       {resultCard && reaction}
       {resultCard && actions}
       {/* The reply introduces its cards ("请在卡片里确认"), so they follow it. */}
@@ -484,7 +533,8 @@ function MessageItem(props: ChatMessagesProps & { message: ChatMessage }) {
           .map(q => (
             <QuestionCard key={q.questionId} question={q} onSettled={props.onQuestionSettled ?? noQuestionReload} />
           ))}
-      {isUserTask && record.status === 'failed' && !record.routineResult && !hasReply(chat, record.taskId) && (
+      {isUserTask && record.status === 'failed' && !record.routineResult && !hasReply(chat, record.taskId)
+        && !pages.length && (
         sideEffectSaved(record)
           ? <SavedOperationNotice task={record} bots={bots} onOpenBot={props.onOpenBot} />
           : (
@@ -618,6 +668,8 @@ export function ChatMessages(props: ChatMessagesProps) {
   const running = chat.tasks.filter(t => ['queued', 'running'].includes(t.status));
   const visible = chat.messages.filter(message => message.role !== 'system');
   const now = props.now ?? new Date();
+  const orphanPages = chatPages(props).filter(page => !hasReply(chat, page.taskId));
+  const orphanPageTasks = [...new Set(orphanPages.map(page => page.taskId))];
 
   return (
     <>
@@ -647,6 +699,15 @@ export function ChatMessages(props: ChatMessagesProps) {
           <MessageItem {...props} message={message} />
         </Fragment>
       ))}
+      {orphanPageTasks.map(taskId => {
+        const task = [...tasks, ...(chat.delegatedTasks ?? [])].find(item => item.taskId === taskId);
+        return <div key={taskId} className="message assistant" id={`task-message-${taskId}-assistant`} tabIndex={-1}>
+          <div className="message-label">{task?.botSnapshot.name ?? bot.name}</div>
+          <TaskPages {...props} taskId={taskId} />
+          {task?.status === 'failed' && <p className="task-stopped-note">文档已保存 · 回复失败</p>}
+          {task?.status === 'cancelled' && <p className="task-stopped-note">文档已保存 · 已停止</p>}
+        </div>;
+      })}
       {orphanDigests.map(task => (
         <div key={task.taskId} className="message assistant" id={`task-digest-${task.taskId}`}>
           <div className="message-label">{bot.name}</div>

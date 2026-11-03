@@ -1,0 +1,223 @@
+import { useEffect, useMemo, useState } from 'react';
+import type { Deliverable } from '../../src/contracts/deliverable';
+import { isLiveTask, type TaskRecord } from '../../src/contracts/domain';
+import { api } from './api';
+import { compareResultLines } from './result-diff';
+import { versionLabels } from './ResultsPanel';
+import { shanghaiTime } from './shanghai-time';
+import { CopyResultButton } from './TaskArtifacts';
+
+export type ResultHistoryDetail = {
+  deliverable: Deliverable;
+  versions: Deliverable[];
+  response: string;
+  task?: TaskRecord;
+  comparison?: { id: string; response: string };
+};
+type Props = {
+  result: Deliverable;
+  onBack: () => void;
+  onOpen: (result: Deliverable) => void;
+  onChanged: () => void;
+  onSchedule?: (task: TaskRecord) => void;
+  /** Hydrated detail is displayed immediately; mounting still refreshes it from the host. */
+  initialDetail?: ResultHistoryDetail;
+};
+const MAX_VISIBLE_CHANGES = 200;
+const SCHEDULE_NOTE = '只打开计划草稿，保存后才执行；保存成果不会自动创建计划或目标。';
+
+export function ResultHistory(props: Props) {
+  return <HistoryPage key={props.result.id} {...props} />;
+}
+
+function HistoryPage({ result, onBack, onOpen, onChanged, onSchedule, initialDetail }: Props) {
+  const seed = initialDetail?.deliverable.id === result.id ? initialDetail : undefined;
+  const [selectedId, setSelectedId] = useState(result.id);
+  const [detail, setDetail] = useState(seed);
+  const [task, setTask] = useState(seed?.task);
+  const [comparisonId, setComparisonId] = useState(seed?.deliverable.previousId ?? '');
+  const [before, setBefore] = useState(seed?.comparison);
+  const [error, setError] = useState('');
+  const [taskError, setTaskError] = useState('');
+  const [comparisonError, setComparisonError] = useState('');
+  const [actionError, setActionError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [librarySaved, setLibrarySaved] = useState<string[]>([]);
+  const [attempt, setAttempt] = useState(0);
+  const current = detail?.deliverable.id === selectedId ? detail : undefined;
+  const selected = current?.deliverable;
+  const currentTask = task?.taskId === selected?.taskId ? task : undefined;
+
+  useEffect(() => {
+    let active = true;
+    setError('');
+    setActionError('');
+    void api<ResultHistoryDetail>(`/api/deliverables/${encodeURIComponent(selectedId)}`).then(value => {
+      if (!active) return;
+      setDetail(value);
+      setComparisonId(value.deliverable.previousId ?? '');
+    }).catch(() => {
+      if (!active) return;
+      setDetail(undefined);
+      setError('没能读取成果，请重试。');
+    });
+    return () => { active = false; };
+  }, [selectedId, attempt]);
+
+  useEffect(() => {
+    if (!selected) return;
+    let active = true;
+    setTaskError('');
+    void api<TaskRecord>(`/api/tasks/${encodeURIComponent(selected.taskId)}`).then(value => {
+      if (active) setTask(value);
+    }).catch(() => {
+      if (!active) return;
+      setTask(undefined);
+      setTaskError('没能读取来源任务，暂时无法确认模拟状态或按此成果创建计划。');
+    });
+    return () => { active = false; };
+  }, [selected?.taskId, attempt]);
+
+  useEffect(() => {
+    let active = true;
+    setComparisonError('');
+    if (comparisonId) {
+      void api<ResultHistoryDetail>(`/api/deliverables/${encodeURIComponent(comparisonId)}`).then(value => {
+        if (active) setBefore({ id: comparisonId, response: value.response });
+      }).catch(() => {
+        if (!active) return;
+        setBefore(undefined);
+        setComparisonError('没能读取对比版本，请重试。');
+      });
+    }
+    return () => { active = false; };
+  }, [comparisonId, attempt]);
+
+  const changes = useMemo(() => current && comparisonId && before?.id === comparisonId
+    ? compareResultLines(before.response, current.response).filter(line => line.kind !== 'same')
+    : undefined, [current, before, comparisonId]);
+  const labels = versionLabels(detail?.versions ?? []);
+  const group = Boolean(selected?.groupId || currentTask?.groupId);
+  const privateActions = !group && !currentTask?.parentTaskId;
+  const status = selected?.excluded === false ? '已保存' : selected?.excluded ? '已取消保存，聊天与版本仍保留' : '候选';
+
+  async function save(saved: boolean) {
+    if (!current || busy) return;
+    setBusy(true);
+    setActionError('');
+    try {
+      await api(`/api/tasks/${encodeURIComponent(current.deliverable.taskId)}/deliverable`, { saved });
+      setDetail({ ...current, deliverable: { ...current.deliverable, excluded: !saved } });
+      onChanged();
+    } catch {
+      setActionError('成果保存状态未能更新，请重试。');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function saveLibrary() {
+    if (!selected || group || busy) return;
+    setBusy(true);
+    setActionError('');
+    try {
+      await api(`/api/bots/${encodeURIComponent(selected.botId)}/library/from-result`, { taskId: selected.taskId });
+      setLibrarySaved(ids => [...ids, selected.id]);
+      onChanged();
+    } catch {
+      setActionError('没能存入资料，请重试；过长的成果请从 Share 导出。');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="task-panel" aria-labelledby="result-history-title">
+      <button type="button" className="result-review-link" onClick={onBack}>返回成果</button>
+      <h3 id="result-history-title">历史与管理</h3>
+      <p className="results-note">{result.title}</p>
+      {error && <p role="alert">{error}</p>}
+      {!current && !error && <p role="status">正在读取成果…</p>}
+      {current && selected && (
+        <>
+          <p className="results-note">第 {selected.version} 版 · {status} · {shanghaiTime(selected.createdAt)}</p>
+          <p className="results-note">
+            来源：{currentTask?.botSnapshot.name ?? '正在读取来源助手…'}{group ? ' · 群聊' : ''}
+            {currentTask ? (selected.page?.simulated ?? !isLiveTask(currentTask)) ? ' · 模拟成果，不是真实模型处理' : '' : ''}
+          </p>
+          {(selected.truncated || currentTask?.responseTruncated) && (
+            <p className="results-note">回复在输出上限处被截断，内容不完整。</p>
+          )}
+          {taskError && <p role="alert">{taskError}</p>}
+          <div className="results-filters">
+            <label>选择版本
+              <select
+                value={selectedId}
+                disabled={busy}
+                onChange={event => {
+                  setSelectedId(event.target.value);
+                  setComparisonId('');
+                  setBefore(undefined);
+                }}
+              >
+                {current.versions.map(version => (
+                  <option key={version.id} value={version.id}>{labels.get(version.id)}</option>
+                ))}
+              </select>
+            </label>
+            <button type="button" onClick={() => onOpen(selected)}>打开第 {selected.version} 版</button>
+            <label>对比版本
+              <select value={comparisonId} onChange={event => setComparisonId(event.target.value)}>
+                <option value="">不对比</option>
+                {current.versions.filter(version => version.id !== selectedId).map(version => (
+                  <option key={version.id} value={version.id}>{labels.get(version.id)}</option>
+                ))}
+              </select>
+            </label>
+          </div>
+          {comparisonError && <p role="alert">{comparisonError}</p>}
+          {comparisonId && !changes && !comparisonError && <p role="status">正在读取对比版本…</p>}
+          {changes && (
+            <section className="result-diff" aria-label="版本文字变化">
+              <h4>文字变化</h4>
+              <p>从所选对比版本到当前版逐行比较；这是文字差异，不代表结论已核验。</p>
+              {changes.length === 0 && <p>没有文字变化。</p>}
+              {changes.slice(0, MAX_VISIBLE_CHANGES).map((line, index) => (
+                <div className={`result-diff-line ${line.kind}`} key={index}>
+                  <span>{line.kind === 'added' ? '新增' : '移除'}</span><pre>{line.text || '（空行）'}</pre>
+                </div>
+              ))}
+              {changes.length > MAX_VISIBLE_CHANGES && <p>仅展示前 {MAX_VISIBLE_CHANGES} 行变化，请打开对应版本核对全文。</p>}
+            </section>
+          )}
+          <div className="task-artifact-actions">
+            <CopyResultButton text={current.response} />
+            <button type="button" disabled={busy} onClick={() => void save(selected.excluded !== false)}>
+              {busy ? '正在保存…' : selected.excluded === false ? '取消保存' : '保存为成果'}
+            </button>
+            {privateActions && (
+              <button
+                type="button"
+                disabled={busy || librarySaved.includes(selected.id)}
+                onClick={() => void saveLibrary()}
+              >
+                {librarySaved.includes(selected.id) ? '已存入资料' : '存入资料'}
+              </button>
+            )}
+            {privateActions && onSchedule && currentTask && (
+              <button type="button" disabled={busy} title={SCHEDULE_NOTE} onClick={() => onSchedule(currentTask)}>
+                按此方式定时做
+              </button>
+            )}
+          </div>
+          {privateActions && onSchedule && <p className="results-note">{SCHEDULE_NOTE}</p>}
+          {group && <p className="results-note">群聊成果不存入个人资料；继续讨论请回原群聊。</p>}
+          {actionError && <p role="alert">{actionError}</p>}
+        </>
+      )}
+      {(error || taskError || comparisonError) && (
+        <button type="button" onClick={() => setAttempt(value => value + 1)}>重试加载</button>
+      )}
+    </section>
+  );
+}

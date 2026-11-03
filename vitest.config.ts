@@ -17,6 +17,7 @@ const RECOVERY_DRILLS = [
   'tests/mail-trigger-recovery.test.ts',
   'tests/multi-handoff-recovery.test.ts',
   'tests/question-recovery.test.ts',
+  'tests/page-recovery.test.ts',
   'tests/recall-cancel-recovery.test.ts',
   'tests/recovery.e2e.test.ts',
   'tests/routing-recovery.test.ts',

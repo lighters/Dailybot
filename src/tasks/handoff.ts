@@ -150,6 +150,12 @@ export class HandoffService {
         ...(skills.length ? { skillSnapshot: skills } : {}),
         ...(earlier.length ? { priorDelegations: earlier.map(priorResult) } : {}),
         ...(material ? { sharedMaterial: material } : {}),
+        ...(parent.pageReference ? {
+          pageReference: {
+            ...structuredClone(parent.pageReference),
+            action: parent.pageReference.botId === botId ? parent.pageReference.action : 'read',
+          },
+        } : {}),
         // A member reads the same frozen group record as the host; never the host's or its own chat with the user.
         ...(parent.groupId ? { groupId: parent.groupId, groupTranscript: structuredClone(parent.groupTranscript ?? []) } : {}),
         ...this.rework(parent, botId),

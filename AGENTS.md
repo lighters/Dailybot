@@ -7,8 +7,9 @@ Owner: Miracle · Repository: [lighters/Dailybot](https://github.com/lighters/Da
 Dailybot 是基于 Pi Durable 的个人工作助手。以 [Grok Bot](https://x.ai/bot) 的按需创建、持续交办和成果回传体验为产品参考，让用户用自然语言创建助手、分配工作、安排 Routine，并在电脑与手机查看同一份状态。
 
 - [ROADMAP.md](ROADMAP.md)：当前能力、优先级、依赖与阶段验收；这是当前排期入口。
+- [产品 PRD](docs/design/dailybot-prd.md)：目标用户、核心旅程、需求边界与业务验收；计划增量不代表已实现。
 - [Design.md](Design.md)：Grok Bot 风格的界面与交互规则。
-- [详细设计](docs/design/dailybot-design.md)：产品对象、运行时边界与目标架构。
+- [详细设计](docs/design/dailybot-design.md)：技术边界与历史目标合同参考；按节区分现行主宿主与未接入模型，不替代 PRD 或排期。
 - [运行说明](docs/operations/runbook.md)：实际运行方式；[验收记录索引](docs/operations/README.md)：每项能力验证到哪、证据在哪。
 - [更新记录](changes/index.html)：每次迭代发布的功能（HTML，每次迭代一页）；[经验教训](docs/operations/lessons-learned.md)：每次迭代后追加，开工前先读。
 - [文档地图](docs/README.md)：各类文档放在哪、怎么命名。夜间概要、验收记录、计划各有目录索引（`docs/iterations/README.md`、`docs/operations/README.md`、`docs/plans/README.md`），新增文件在同一提交里补一行。
@@ -36,7 +37,7 @@ Dailybot 是基于 Pi Durable 的个人工作助手。以 [Grok Bot](https://x.a
 
 - 打开右栏的入口（顶栏的助手名称、左栏的“成果”）和右栏能显示的内容是 Design.md「入口清单」里的同一份清单（`web/src/panel.ts`）。聊天顶栏不放工具按钮；一个去处只有一个入口；面板的名称与入口一致；右栏任何时候只有一个面板，面板内没有页签，长列表进带返回的子页，每个子页只写一次名字。新增或改动入口先改入口清单，再改代码；`tests/navigation.test.ts` 和 `scripts/e2e/e2e-ia.mjs` 核对这些规则，不能为通过而放宽。
 - 改信息架构不保留过渡态：旧入口、旧抽屉、旧页签在同一提交里删掉，新旧不并存；做不完就留在分支，不合入 `main`，不发布。
-- 用户选定方向、等待视觉确认的改版，只按已确认的稿落地（当前是 `docs/design/directions/b2-conversation.html`）：稿上没有的控件不加，稿上有的不自行省略；拿不准就做在分支上等确认。“先做方案、不停等确认”只适用于用户没有保留决定的事项。
+- 用户选定方向、等待视觉确认的改版，只按已确认的稿落地（本轮聊天 / Page 路径为 `docs/design/directions/conversation-next.html`，2026-11-03 Owner 已确认；范围见 `docs/design/2026-11-03-grok-page-directions.md`，未覆盖部分沿用现行 Design.md）：稿上没有的控件不加，稿上有的不自行省略；拿不准就做在分支上等确认。“先做方案、不停等确认”只适用于用户没有保留决定的事项。
 - 每次界面改动都在隔离宿主上看整屏：1280、1920、375 三个宽度的截图自己先看一遍，回答三个问题——有没有两个控件去同一个地方；控件名字和它打开的东西是否一致；同一屏上有没有两套样式的面板或按钮。答案写进验收记录；只跑脚本不看图不算验证。
 - 界面改动合入前，另一个代理或人工按入口清单与上面三个问题做只读审阅（与运行时审阅同级），结论写入交付说明。
 

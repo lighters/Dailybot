@@ -6,6 +6,7 @@
 
 | 文件 | 内容 |
 |---|---|
+| [2026-11-03-grok-page-iteration.md](2026-11-03-grok-page-iteration.md) · [冻结合同](2026-11-03-page-contract.md) | 已确认Page主路径实施分支与I1合同 |
 | [2026-11-03-magpie-integration.md](2026-11-03-magpie-integration.md) | Magpie 本机模型网关：显式连接、目录、Pi 流与预算 |
 | [2026-11-02-persistent-recovery.md](2026-11-02-persistent-recovery.md) | 本轮持续委托可靠性：持久退避、状态、强杀与 E2E 验收 |
 | [roadmap-backlog.md](roadmap-backlog.md) | Roadmap 任务卡（M1 补充、M2–M6、R7），与 [ROADMAP.md](../../ROADMAP.md) 配套 |

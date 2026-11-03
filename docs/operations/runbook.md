@@ -20,6 +20,21 @@
 - 事件流接口：`/api/events?after=<seq>` 支持单调递增事件及 `Last-Event-ID` 断线补齐；包含 `event: delta` 流式文本推送。
 - 启动时打开独占 SQLite 宿主锁；若目录被占用则拒绝启动。进程退出或强杀后 OS 自动释放锁。
 
+## Page（当前实施分支，未发布）
+
+自然语言明确要求生成文档时由 `publish_page` 保存一任务一份不可变成果；普通长回复不自动发布。
+点 Page 卡进入 Stage，沿原输入框提问或明确修改；只有修改授权才新增版本，当前Stage本轮新版发布后同步正文。
+Share 只下载当前确定版本MD/安全HTML；成果“历史与管理”保留版本差异、复制、收录和合法范围的资料/计划动作。
+API：`GET /api/pages/:id`、`GET /api/pages/:id/download?format=md|html`；消息只附 `pageReference:{id,version}`。
+群修改要求@author，读引用不要求；非群专业child Page回原父聊天，不进入专家私库或私有计划。
+正文保存与最终回复独立，回复失败仍可读/导出；回复重试无写工具，不重复Page。
+显式Page取消保存只退出成果索引，聊天卡、历史版本和导出仍可用；撤回原消息才禁止读取。
+撤回同时清空冻结引用正文并取消活跃引用任务；重发/回答/模拟重答会重验源文档。Task API不返回引用正文。
+三项缺陷修复与离线复验见[Page修复复验](2026-11-03-page-fixes-acceptance.md)。
+数据仅Task.pageReference与Deliverable.page可选JSON字段，无SQL迁移；旧记录兼容但旧载荷不呈现新Page正文。
+回滚前排空/取消任务、停机全目录备份，并成对恢复旧应用/备份，勿让旧运行时接手未结Page任务。
+验收与范围见[Page分支验收](2026-11-03-page-acceptance.md)，真实模型/合入推送/发布需另授权。
+
 ## 使用
 
 1. 点击“新建 Bot”，至少填写名称或职责。

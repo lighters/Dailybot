@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { BotDefinition, TaskRecord } from '../src/contracts/domain';
+import type { Deliverable } from '../src/contracts/deliverable';
 import { api, ApiError, readFreeModelOffer, readFreeUsage, redeemFreeModel, type FreeModelStatus } from '../web/src/api';
 import { decodeLibraryFile, readLibraryFile, validateLibraryFile } from '../web/src/library-import';
 import { LibraryNoteCard } from '../web/src/LibraryPanel';
@@ -320,19 +321,34 @@ describe('model routing badges and connection rows', () => {
     const done = task({ status: 'succeeded', modelUsage: usage });
     expect(renderToStaticMarkup(createElement(ModelUsageBadge, { usage: done.modelUsage }))).toContain('gpt-6.1-sol · 强力');
   });
-  it('puts the model badge after the reply as a footnote, not between the reply and its content', () => {
+  it('puts the model badge after a published Page and its short reply, outside the document card', () => {
     const minutes = '# 周会纪要\n\n## 决策\n- 周一上线帮助页\n\n## 待办\n- 小李：截图（日期待核）';
-    const done = task({ taskId: 'done', status: 'succeeded', modelUsage: usage, response: minutes });
-    const reply = { id: 'r', botId: main.botId, role: 'assistant' as const, content: minutes, createdAt: main.createdAt };
-    const html = renderToStaticMarkup(createElement(ChatMessages, chatProps([{ ...reply, taskId: 'done' }], [done])));
-    expect(html).toContain('deliverable-card');
-    expect(html.indexOf('model-usage-badge')).toBeGreaterThan(html.indexOf('deliverable-card'));
-    // Direction B: the result reads as one document, its action strip joined right under the reply.
+    const done = task({ taskId: 'done', status: 'succeeded', modelUsage: usage, response: '纪要已保存。' });
+    const page: Deliverable = {
+      id: 'dlv:done', rootId: 'dlv:done', botId: main.botId, taskId: done.taskId, title: '周会纪要', version: 1,
+      createdAt: main.createdAt, page: { content: minutes, simulated: false },
+    };
+    const reply = {
+      id: 'r', taskId: done.taskId, botId: main.botId, role: 'assistant' as const,
+      content: done.response!, createdAt: main.createdAt,
+    };
+    const props = chatProps([reply], [done]);
+    const html = renderToStaticMarkup(createElement(ChatMessages, {
+      ...props, chat: { ...props.chat, pages: [page] }, onOpenPage() {}, onReply() {},
+    }));
+    expect(html).toContain('class="page-card"');
     expect(html).toContain('with-result');
-    expect(html.indexOf('deliverable-card')).toBeGreaterThan(html.indexOf('message-body'));
-    const actions = html.indexOf('message-actions');
-    if (actions >= 0) expect(html.indexOf('deliverable-card')).toBeLessThan(actions);
-    expect(html).toContain('markdown-heading level-1');
+    const cardStart = html.indexOf('class="page-card"');
+    const cardEnd = html.indexOf('</article>', cardStart);
+    const card = html.slice(cardStart, cardEnd);
+    expect(cardStart).toBeGreaterThan(html.indexOf('message-body'));
+    expect(html.indexOf('纪要已保存。')).toBeLessThan(cardStart);
+    expect(html.indexOf('message-actions')).toBeGreaterThan(cardEnd);
+    expect(html.indexOf('model-usage-badge')).toBeGreaterThan(html.indexOf('message-actions'));
+    expect(card).toContain('markdown-heading level-1');
+    expect(card).not.toContain('model-usage-badge');
+    expect(card).not.toContain('role="toolbar"');
+    expect(html).not.toMatch(/deliverable-card|deliverable-bar|保存为成果|继续修改/u);
   });
 });
 

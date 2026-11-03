@@ -1,4 +1,6 @@
 import { familyCalls } from '../runtime/budget.js';
+import type { PageReferenceInput } from '../contracts/pages.js';
+import { PageService } from './pages.js';
 import {
   digestMarkdown, withDigest,
   DIGEST_ITEMS_MAX, DIGEST_TEXT_MAX, DIGEST_TITLE_MAX, DIGEST_TOPIC_MAX, DIGEST_URL_MAX, oneLine, type DigestItem,
@@ -81,6 +83,8 @@ export interface SendOptions {
   attachmentIds?: string[];
   /** 继续修改: the result this message reworks; its text is handed over as sourceContext. */
   revisionOf?: string;
+  /** A trusted Page locator; its body and authority are frozen atomically at admission. */
+  pageReference?: PageReferenceInput;
   /** Answers to a question card: carried as data, shown in the chat as `display` instead of the repeated prompt. */
   answers?: { userAnswers: UserAnswers; display: string };
   /**
@@ -178,6 +182,8 @@ function digestItem(item: DigestItem): DigestItem {
 }
 
 export class TaskService {
+  private pageService?: PageService;
+  setPageService(pages: PageService): void { this.pageService = pages; }
   private summaryService?: SummaryService;
   private deliverableService?: DeliverableService;
   setDeliverableService(service: DeliverableService) { this.deliverableService = service; }
@@ -241,6 +247,7 @@ export class TaskService {
     const signature = {
       botId, prompt, ...(noteIds ? { noteIds } : {}), ...(attachmentIds?.length ? { attachmentIds } : {}),
       ...(revisionOf ? { revisionOf } : {}),
+      ...(options.pageReference ? { pageReference: options.pageReference } : {}),
       ...(answers ? { answers: answers.userAnswers } : {}),
       ...(quoteMessageId ? { quoteMessageId } : {}),
       ...(digestItemIndex !== undefined ? { digestItemIndex } : {}),
@@ -256,6 +263,16 @@ export class TaskService {
       guard?.();
       if (bot.status !== 'active') throw new AppError('Bot 已归档或正在归档', 409);
       const frozenGroup = group?.admit();
+      if (options.pageReference && rerunOf) throw new AppError('重答沿用原消息的文档引用，不能另带');
+      if (options.pageReference && (revisionOf || group?.reworks)) {
+        throw new AppError('文档引用不能与旧成果修改引用同时使用');
+      }
+      if (options.pageReference && !this.pageService) throw new AppError('文档服务尚不可用', 503);
+      const pageReference = rerunOf?.pageReference
+        ? this.reusePageReference(rerunOf.pageReference)
+        : options.pageReference
+          ? this.pageService!.freeze(botId, options.pageReference, prompt, group?.groupId, group?.mentions)
+          : undefined;
       const taskId = randomUUID();
       const now = new Date().toISOString();
       const quote = quoteMessageId ? this.frozenQuote(conversation, quoteMessageId, digestItemIndex) : rerunOf?.quote;
@@ -433,6 +450,7 @@ export class TaskService {
         ...(mailSnapshot ? { mailSnapshot } : {}),
         ...(skillSnapshot.length ? { skillSnapshot } : {}),
         ...(revisionOf ? { revisionOf } : {}),
+        ...(pageReference ? { pageReference } : {}),
         ...(resent ? { resendOf: resent.taskId } : {}),
         // A resend, or an answer re-running the request, repeats the card's words; they stay the main assistant's.
         ...(options.fromCard || rerunOf?.fromCard ? { fromCard: true } : {}),
@@ -497,11 +515,12 @@ export class TaskService {
     if (origin.simulationRetryOf) throw new AppError('这次只读重答不能重新发送，请在聊天里发出新的请求', 409);
     if (origin.status !== 'failed' && origin.status !== 'cancelled') throw new AppError('这条消息还没有结束，不能重新发送', 409);
     // Running the request again would repeat what it already saved (a second Bot, plan or hand-off).
-    if (origin.createdBotId || origin.routineResult || taskDelegations(origin).length) {
+    if (origin.createdBotId || origin.routineResult || taskDelegations(origin).length ||
+      this.deliverableService?.forTask(origin.taskId)?.page) {
       throw new AppError('这条消息的操作已经保存，请用“重试回复”只补回复', 409);
     }
     if (options.noteIds || options.attachmentIds?.length || options.quoteMessageId || options.revisionOf
-      || options.digestItemIndex !== undefined) {
+      || options.pageReference || options.digestItemIndex !== undefined) {
       throw new AppError('重新发送沿用原消息的资料、附件和引用，不能另带');
     }
     return origin;
@@ -545,6 +564,7 @@ export class TaskService {
         connectorGrants: structuredClone(source.connectorGrants ?? []),
         skillSnapshot: structuredClone(source.skillSnapshot ?? []),
         memoryContext: structuredClone(source.memoryContext ?? []),
+        ...(source.pageReference ? { pageReference: this.reusePageReference(source.pageReference) } : {}),
         ...(source.quote ? { quote: structuredClone(source.quote) } : {}),
         ...(source.summarySnapshot ? { summarySnapshot: structuredClone(source.summarySnapshot) } : {}),
         ...(source.sourceContext ? { sourceContext: structuredClone(source.sourceContext) } : {}),
@@ -569,29 +589,45 @@ export class TaskService {
     requestId = text(requestId, '请求标识', 160);
     const admitted = this.store.once(`reply:${requestId}`, JSON.stringify({ sourceTaskId }), () => {
       const source = this.get(sourceTaskId);
-      if (!source.routineResult || source.origin === 'reply' || !['failed', 'cancelled'].includes(source.status)) throw new AppError('仅能重新生成已保存计划操作的未完成回复', 409);
-      const bot = this.bots.get(source.botId);
+      const deliverable = this.deliverableService?.forTask(sourceTaskId);
+      const page = deliverable?.page;
+      if ((!source.routineResult && !page) || source.origin === 'reply' || !['failed', 'cancelled'].includes(source.status)) {
+        throw new AppError('仅能重新生成已保存操作的未完成回复', 409);
+      }
+      const savedLabel = page ? '文档' : '计划操作';
+      const parent = page && !source.groupId && source.parentTaskId ? this.get(source.parentTaskId) : undefined;
+      if (parent?.messageRecalledAt) throw new AppError('原交办消息已撤回', 409);
+      const replyBotId = parent?.botId ?? source.botId;
+      const bot = this.bots.get(replyBotId);
       if (bot.status !== 'active') throw new AppError('请先恢复归档 Bot', 409);
       if (source.replyStatus === 'succeeded') throw new AppError('聊天回复已完成，无需再次生成', 409);
       if (source.messageRecalledAt) throw new AppError('这条消息已撤回', 409);
       if (source.replyRetryTaskId) {
         const pending = this.get(source.replyRetryTaskId);
-        if (pending.replyRetryOf !== sourceTaskId || pending.botId !== source.botId) throw new AppError('聊天回复重试关系无效', 409);
+        if (pending.replyRetryOf !== sourceTaskId || pending.botId !== replyBotId) throw new AppError('聊天回复重试关系无效', 409);
         if (['queued', 'running'].includes(pending.status)) return pending;
       }
       const taskId = randomUUID(), now = new Date().toISOString();
-      const receipt = { ...source.routineResult };
-      const task: TaskRecord = { taskId, runId: taskId, botId: source.botId, revision: 1,
-        prompt: `请只根据以下已保存的计划操作回执，用一句简短中文确认实际结果。不要重新执行操作、调用工具或猜测当前计划状态。已保存回执：${JSON.stringify(receipt)}`,
+      const receipt = deliverable?.page
+        ? { id: deliverable.id, title: deliverable.title, version: deliverable.version, saved: true }
+        : source.routineResult;
+      const replyInstruction = '用一句简短中文确认实际结果。不要重新执行操作、调用工具或猜测当前状态。';
+      const task: TaskRecord = { taskId, runId: taskId, botId: replyBotId, revision: 1,
+        prompt: `请只根据以下已保存的${savedLabel}回执，${replyInstruction}已保存回执：${JSON.stringify(receipt)}`,
         botSnapshot: bot, history: [], libraryContext: [], routineContext: [],
         status: 'queued', phase: '正在重新生成聊天回复', maxRequests: this.maxRequests ?? readBudgetSettings(this.store).perTaskRequests,
         delayMs: this.delayMs, createdAt: now, updatedAt: now,
-        origin: 'reply', replyRetryOf: sourceTaskId, routineResult: receipt };
+        origin: 'reply', replyRetryOf: sourceTaskId,
+        ...(source.routineResult ? { routineResult: structuredClone(source.routineResult) } : {}),
+        ...(source.groupId ? { groupId: source.groupId } : {}),
+      };
       this.freezeModel(task);
       this.store.put('task', taskId, task);
-      this.store.message(source.botId, 'system', '正在重新生成聊天回复，计划操作不会重复执行。', taskId);
+      this.store.message(conversationOf(task), 'system', `正在重新生成聊天回复，已保存的${savedLabel}不会重复执行。`, taskId);
       this.store.db.prepare('INSERT INTO outbox VALUES(?,?,?)').run(taskId, taskId, 'pending');
-      this.patch(sourceTaskId, { replyRetryTaskId: taskId, replyStatus: 'retrying', phase: '计划操作已保存 · 正在重新生成回复' });
+      this.patch(sourceTaskId, {
+        replyRetryTaskId: taskId, replyStatus: 'retrying', phase: `${savedLabel}已保存 · 正在重新生成回复`,
+      });
       return task;
     });
     return this.get(admitted.taskId);
@@ -664,9 +700,10 @@ export class TaskService {
     if (!task.replyRetryOf) return;
     const source = this.get(task.replyRetryOf);
     if (source.replyRetryTaskId !== task.taskId) return;
+    const savedLabel = this.deliverableService?.forTask(source.taskId)?.page ? '文档' : '计划操作';
     this.patch(source.taskId, {
       replyStatus: status,
-      phase: status === 'succeeded' ? '计划操作已保存 · 聊天回复已完成' : '计划操作已保存 · 回复未完成',
+      phase: `${savedLabel}已保存 · ${status === 'succeeded' ? '聊天回复已完成' : '回复未完成'}`,
       ...(status === 'failed' ? { ...(error ? { error } : {}), ...(modelFailure ? { modelFailure } : {}) } : {}),
     });
   }
@@ -784,15 +821,19 @@ export class TaskService {
       if (['succeeded', 'failed', 'cancelled'].includes(current.status)) return;
       const outcome = this.groupOutcome(current, status, response, error);
       ({ status, response, error } = outcome);
+      const savedPage = this.deliverableService?.forTask(id)?.page;
+      const savedOperation = Boolean(current.routineResult || savedPage);
       this.patch(id, {
         status,
         response,
         error,
         recoveryRetry: undefined,
         ...(modelFailure ? { modelFailure } : {}),
-        ...(current.routineResult && !current.replyRetryOf ? { replyStatus: status === 'succeeded' ? 'succeeded' : 'failed' } : {}),
+        ...(savedOperation && !current.replyRetryOf ? { replyStatus: status === 'succeeded' ? 'succeeded' : 'failed' } : {}),
         phase: status === 'succeeded'
           ? (isLiveTask(current) ? '模型回复已保存' : '模拟回复已保存')
+          : savedPage
+          ? '文档已保存 · 回复未完成'
           : status === 'cancelled'
           ? '已取消'
           : current.routineResult
@@ -803,7 +844,9 @@ export class TaskService {
       if (response && current.origin !== 'summary' && !outcome.quiet) {
         this.store.message(conversationOf(current), 'assistant', response, id);
       }
-      if (status === 'succeeded' && response) this.deliverableService?.record(this.get(id), response);
+      if (status === 'succeeded' && response && !savedPage && current.origin !== 'reply') {
+        this.deliverableService?.record(this.get(id), response);
+      }
       recordRoutineResult(this.store, current, status, response);
       if (current.origin === 'summary' && status === 'succeeded' && response) {
         const latest =
@@ -924,13 +967,16 @@ export class TaskService {
       const recalledAt = this.store.recallMessage(messageId, conversation, task?.taskId, new Date().toISOString());
       const cancel = Boolean(task && ['queued', 'running'].includes(task.status));
       const recalledIds = new Set([messageId]);
+      const recalledTaskIds = new Set<string>();
       const alsoStop: string[] = [];
       if (task) {
         this.recallTask(task, recalledAt, recalledIds);
         // An answered card's follow-up repeats this request word for word, and a reply retry answers it; both go
         // with it, as do their own follow-ups.
         const derivedTasks = this.derivedTasks(task);
+        recalledTaskIds.add(task.taskId);
         for (const derived of derivedTasks) {
+          recalledTaskIds.add(derived.taskId);
           if (['queued', 'running'].includes(derived.status)) alsoStop.push(derived.taskId);
           this.recallUserMessages(conversation, derived.taskId, recalledAt, recalledIds);
           this.recallTask(derived, recalledAt, recalledIds);
@@ -941,6 +987,7 @@ export class TaskService {
             const childIds = new Set<string>();
             this.recallUserMessages(child.botId, child.taskId, recalledAt, childIds);
             this.recallTask(child, recalledAt, childIds);
+            recalledTaskIds.add(child.taskId);
             this.scrubQuotes(child.botId, childIds, recalledAt);
             // In a group the member's reply is quoted by later group messages, which are the host's tasks; the one
             // scrub of the host's tasks below covers them.
@@ -949,6 +996,7 @@ export class TaskService {
         }
       }
       this.scrubQuotes(botId, recalledIds, recalledAt);
+      alsoStop.push(...this.scrubPageReferences(recalledTaskIds));
       return {
         message: { ...message, content: '', recalledAt },
         ...(task ? { task: this.get(task.taskId) } : {}),
@@ -1002,6 +1050,34 @@ export class TaskService {
       this.patch(quoting.taskId, { quote: { messageId: quote.messageId, role: quote.role, content: '', recalledAt } });
     }
   }
+  private scrubPageReferences(taskIds: ReadonlySet<string>): string[] {
+    const candidates = new Map<string, TaskRecord>();
+    for (const id of taskIds) {
+      const source = this.get(id);
+      const parent = source.parentTaskId ? this.get(source.parentTaskId) : undefined;
+      const where = source.groupId ? { groupId: source.groupId } : { botId: parent?.botId ?? source.botId };
+      for (const task of this.store.listWhere<TaskRecord>('task', where)) {
+        candidates.set(task.taskId, task);
+        for (const child of this.children(task.taskId)) candidates.set(child.taskId, child);
+      }
+    }
+    const stop: string[] = [];
+    for (const task of candidates.values()) {
+      if (!task.pageReference || !taskIds.has(task.pageReference.taskId)) continue;
+      this.patch(task.taskId, { pageReference: { ...task.pageReference, content: '', title: '' } });
+      // A running model already holds the frozen body. Persist cancellation with recall before stopping its process.
+      if (['queued', 'running'].includes(task.status)) {
+        this.markCancelling(task.taskId);
+        stop.push(task.taskId);
+      }
+    }
+    return stop;
+  }
+  private reusePageReference(reference: TaskRecord['pageReference']): TaskRecord['pageReference'] {
+    if (!reference) return undefined;
+    (this.pageService ?? new PageService(this.store)).read(reference.id);
+    return structuredClone(reference);
+  }
   /** 回复: the quoted text is frozen at admission, so a later edit, recall or page cut cannot change what the model read. */
   private frozenQuote(conversation: string, messageId: string, digestItemIndex?: number): MessageQuote {
     const quoted = this.store.messageById(messageId);
@@ -1036,7 +1112,12 @@ export class TaskService {
   }
   settleCancel(id: string) {
     this.store.transaction(() => {
-      this.patch(id, { cancellationPending: false, recoveryRetry: undefined, phase: '已取消' });
+      const savedPage = this.deliverableService?.forTask(id)?.page;
+      this.patch(id, {
+        cancellationPending: false, recoveryRetry: undefined,
+        phase: savedPage ? '文档已保存 · 回复已取消' : '已取消',
+        ...(savedPage ? { replyStatus: 'failed' } : {}),
+      });
       this.settleReply(this.get(id), 'failed', '聊天回复已取消');
       this.store.db.prepare('UPDATE outbox SET state=? WHERE run_id=?').run('settled', id);
     });

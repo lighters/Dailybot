@@ -1,4 +1,5 @@
 import type { DigestItem } from './digest.js';
+import type { PageReference } from './pages.js';
 import type { GoalSnapshot } from './goals.js';
 import type { SkillSnapshotItem } from './skills.js';
 import type { RoutineSchedule } from '../routines/schedule.js';
@@ -55,6 +56,8 @@ export interface TaskRecord {
   status: TaskStatus; response?: string; error?: string; conversationId?: string;
   phase: string; maxRequests: number; delayMs: number; createdAt: string; updatedAt: string;
   cancellationPending?: boolean;
+  /** A document selected in this conversation, frozen at admission; opening it alone grants no modification. */
+  pageReference?: PageReference;
   /** Infrastructure repair only; a model failure remains terminal. Missing on tasks admitted by older versions. */
   recoveryRetry?: { attempt: number; nextAttemptAt: string; stage: 'runtime' | 'projection' };
   /** The user recalled the chat message this task answers. */

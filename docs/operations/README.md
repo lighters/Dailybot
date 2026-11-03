@@ -13,6 +13,12 @@
 
 ## 本轮
 
+- [Page 三项 P1 修复复验](2026-11-03-page-fixes-acceptance.md)：自然指令、取消收录与撤回引用修复；3238 测试与浏览器复验通过，agy 独立审阅 Pass（87 项定向测试），未合入发布。
+
+- [Page 独立复验：需修后再验](2026-11-03-page-independent-review.md)：专项与浏览器通过，但额外复现自然语言误拒、取消收录不可达、撤回引用出站三项 P1。
+
+- [Page实施分支验收](2026-11-03-page-acceptance.md)：显式产物、Stage/Share、群/父链权限、SIGKILL与三宽浅深。
+
 - [Magpie 价格分档修复](2026-11-03-magpie-pricing-fix.md)：修复昂贵/未知模型误入经济，价格单位与policy 8回归。
 
 - [2026-11-03 Magpie 验收](2026-11-03-magpie-acceptance.md)：本机网关、动态目录、Pi 流、撤销与三宽浏览器验收。
