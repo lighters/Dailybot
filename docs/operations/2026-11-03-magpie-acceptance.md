@@ -1,7 +1,7 @@
 # Magpie 本机模型网关验收
 
 日期：2026-11-03。基线 `3a754439`，隔离分支 `feat/magpie-provider-20261103`。
-状态：实现和完整检查通过，最终独立复审/交付状态见下方。本轮尚未安装客户端或连接用户真实 Magpie。
+状态：实现、完整检查、独立复审和本机客户端安装通过；未连接用户真实 Magpie。
 
 ## 功能与用法
 
@@ -68,4 +68,9 @@ Magpie 侧选中供应商/路由组可变化，Dailybot 冻结的是 Magpie 模�
 
 ## 交付状态
 
-当前代码保存在隔离分支；提交/合入/推送/安装分别按实际结果更新，不将构建通过称为已安装客户端。
+代码已合入并推送私有仓库 main，载荷提交 **`9642dfeefbb20addedbf243f7b5495f901ea73e6`**。
+`pnpm release --local` 退出 0，发布流程再次完整检查 273 文件/3065 测试通过，签名安装后实际核对宿主健康、activeTasks=0、restartNeeded=false。
+本机客户端版本为 `0.20261103.0`（本地发布不打 tag，同日版本号复用，区别以 commit `9642dfee` 为准），旧应用已备份 previous-app。
+正式宿主 `/api/models` 已实际返回 Magpie 行、默认地址和 disconnected/modelCount=0，说明功能已安装但未替用户连接账号。
+原个人环境和 installation instance 保持不变，未修改模型/预算设置；本次没有 GitHub Release 或真实上游费用验收。
+后续仅文档提交不改变上述已安装载荷 SHA。
