@@ -21,7 +21,10 @@ Provider真实假HTTP验证单位换算、未知/partial/NaN/Infinity/负数/显
 完整 `pnpm check --base bbf0a031` 通过：273文件/3069测试、类型检查、Web/桌面构建。Magpie专项E2E退出0。
 独立审阅发现partial目录可能抹掉已知100美元输出价，已修并补所有档位排除的真实宿主回归；最终只读复审可合，无剩余P0/P1。
 Lead已在允许监听环境实际跑过上述Provider/集成回归；子代理环境的EPERM不计业务失败或通过。
-客户端安装后只读核对真实三档预览，不发模型推理。
+本机安装完成（`0.20261103.0` / `b4fde4cf`），宿主健康；只读核对真实三档：
+强力 `yuncheng-openai/gpt-6-astra · magpie`、快速 `MiniMax-M2.7-highspeed · minimax-cn`、
+经济 `yuncheng-openai/gpt-6-luna · magpie`，Fable 不再是经济首选。
+预算仍100/12、今日请求仍0，没有发模型推理；代码已合入并推送私有main，旧应用已备份。
 
 ## 来源、兼容与限制
 
