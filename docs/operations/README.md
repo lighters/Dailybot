@@ -11,6 +11,10 @@
 | [device-access.md](device-access.md) | 电脑和手机访问同一个 Dailybot（2026-10-15 写，runbook 引用） |
 | [real-acceptance-20261024.md](real-acceptance-20261024.md) | 真实模型验收记录（MiniMax，10-24 起，含修复后重跑与缺陷 D1–D9）；用例见 [plans/2026-10-24-real-acceptance-e2e-cases.md](../plans/2026-10-24-real-acceptance-e2e-cases.md) |
 
+## 本轮
+
+- [2026-11-02 持久恢复验收](2026-11-02-persistent-recovery-acceptance.md)：退避、诚实状态、SIGKILL、独立审阅及本机发布。
+
 ## 验收记录（按能力分组，组内按日期）
 
 ### 聊天与消息

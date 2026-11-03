@@ -53,6 +53,38 @@ describe('independent plan operation and chat reply presentation', () => {
   // The scheduler keeps a due plan running and only notes the wait; the note clears once the plan runs.
   expect(routineRunLabel({ paused: false, lastError: '等待每日模型预算恢复' })).toBe('等待可用预算');
  });
+ it('keeps saved operations separate from structured recovery without exposing the prior exception', () => {
+  const value = task({
+   status: 'running', replyStatus: 'failed',
+   recoveryRetry: { attempt: 2, stage: 'projection', nextAttemptAt: '2026-11-02T16:05:09Z' },
+  });
+  const html = renderToStaticMarkup(createElement(TaskPanel, { tasks: [value], onCancel() {}, onRetry() {} }));
+  expect(html).toContain('计划操作已保存');
+  expect(html).toContain('聊天回复失败');
+  expect(html).toContain('执行结果已保存，等待同步到聊天');
+  expect(html).toContain('11/3 00:05:09');
+  expect(html).toContain('上海时间');
+  expect(html).not.toContain('ECONNRESET');
+  expect(friendlyTaskError(value)).toBeUndefined();
+  expect(taskOutcome(value).canRetry).toBe(false);
+ });
+ for (const stage of ['runtime', 'projection'] as const) {
+  for (const replyRetryTaskId of [undefined, 'retry']) {
+   it(`${stage} replaces inferred reply generation with one recovery status for saved operations`, () => {
+    const value = task({
+     status: 'running', replyRetryTaskId,
+     recoveryRetry: { attempt: 2, stage, nextAttemptAt: '2026-11-02T16:05:09Z' },
+    });
+    const html = renderToStaticMarkup(createElement(TaskOutcome, { task: value }));
+    const expected = stage === 'projection' ? '执行结果已保存，等待同步到聊天' : '等待恢复执行';
+    expect(html).toContain('计划操作已保存');
+    expect(html.split(expected)).toHaveLength(2);
+    expect(html).not.toContain('聊天回复生成中');
+    expect(html).not.toContain('聊天回复重试中');
+    expect(taskOutcome(value).replyLabel).toContain(expected);
+   });
+  }
+ }
  it('maps known failures to safe, useful guidance without leaking raw provider errors', () => {
   expect(friendlyTaskError(task({ modelFailure: { kind: 'budget' } }))).toContain('预算');
   expect(friendlyTaskError(task({ modelFailure: { kind: 'timeout' } }))).toContain('超时');

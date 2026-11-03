@@ -38,6 +38,7 @@ import {
   RoutineExecution,
   scheduledExecutionLabel,
   friendlyTaskError,
+  recoveryStatusText,
   taskOutcome,
   type PresentedTask,
 } from './task-outcome';
@@ -577,7 +578,9 @@ function RunningTask({ task, bot, steps, partialText, cancellingTaskId, onCancel
   return (
     <div className="running-task-card">
       <div className="running-task-head">
-        <span>{task.status === 'queued' ? '排队中 · 等前面的任务完成' : '正在处理'}</span>
+        <span role="status">
+          {recoveryStatusText(task) ?? (task.status === 'queued' ? '排队中 · 等前面的任务完成' : '正在处理')}
+        </span>
         <button
           type="button"
           className="inline-cancel-button"
@@ -591,7 +594,7 @@ function RunningTask({ task, bot, steps, partialText, cancellingTaskId, onCancel
       <ModelUsageBadge usage={task.modelUsage} />
       <TaskSteps steps={steps} />
       <TaskCommands {...commandProps} taskId={task.taskId} botName={bot.name} />
-      {partialText && (
+      {partialText && !recoveryStatusText(task) && (
         <article className="message assistant streaming-message">
           <div className="message-label">
             {bot.name}

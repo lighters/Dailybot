@@ -1,59 +1,123 @@
-import { setTimeout as delay } from 'node:timers/promises';
 import { TaskService } from './service.js';
-import type { PiAdapter, TestHooks } from '../runtime/pi-adapter.js';
+import type { TestHooks } from '../runtime/pi-adapter.js';
+import type { RuntimePort } from '../runtime/port.js';
 import { ProductStore } from '../storage/product-store.js';
+import type { TaskRecord } from '../contracts/domain.js';
+
+export const RECOVERY_RETRY_BASE_MS = 1000;
+export const RECOVERY_RETRY_MAX_MS = 60000;
+const DISPATCH_INTERVAL_MS = 75;
+const RECOVERY_CONCURRENCY = 1;
+const RECOVERY_MESSAGES = {
+  runtime: '执行暂时中断，正在等待恢复重试',
+  projection: '结果保存暂时中断，正在等待恢复重试',
+};
 
 export class Dispatcher {
-  private pending = new Map<string, Promise<void>>(); private closing = false;
+  private pending = new Map<string, Promise<void>>();
+  private recovering = new Set<string>();
+  private failures = new Map<string, unknown>();
+  private failureListeners = new Set<(id: string, error: unknown) => void>();
+  private closing = false;
   private timer: ReturnType<typeof setInterval>;
-  constructor(private tasks: TaskService, private runtime: PiAdapter, private store: ProductStore, private hooks: TestHooks) {
-    this.timer = setInterval(() => this.tick(), 75); this.timer.unref();
+  constructor(
+    private tasks: TaskService,
+    private runtime: RuntimePort,
+    private store: ProductStore,
+    private hooks: TestHooks,
+    private now: () => Date = () => new Date(),
+  ) {
+    this.timer = setInterval(() => this.tick(), DISPATCH_INTERVAL_MS);
+    this.timer.unref();
     this.tick();
   }
   lastTickAt: Date | null = null;
+  hasRecoveryFailure(): boolean {
+    return this.failures.size > 0;
+  }
   tick() {
-    this.lastTickAt = new Date();
+    this.lastTickAt = this.now();
     if (this.closing) return;
     for (const task of this.tasks.active()) {
-      if (this.pending.has(task.taskId)) continue;
-      const work = this.process(task.taskId).finally(() => this.pending.delete(task.taskId));
+      if (task.cancellationPending || this.pending.has(task.taskId) || this.failures.has(task.taskId)) continue;
+      if (task.recoveryRetry) {
+        if (Date.parse(task.recoveryRetry.nextAttemptAt) > this.lastTickAt.getTime()) continue;
+        if (this.hasActiveDescendant(task.taskId)) continue;
+        const repairing = [...this.recovering].filter(id => !this.hasActiveDescendant(id));
+        if (repairing.length >= RECOVERY_CONCURRENCY) continue;
+        this.recovering.add(task.taskId);
+      }
+      const work = this.process(task.taskId).catch(error => {
+        // A failed recovery write is not a persisted backoff. Stop this task and expose the failure to callers.
+        const failure = new Error('任务恢复状态保存失败', { cause: error });
+        this.failures.set(task.taskId, failure);
+        for (const listener of this.failureListeners) listener(task.taskId, failure);
+      }).finally(() => {
+        this.pending.delete(task.taskId);
+        this.recovering.delete(task.taskId);
+      });
       this.pending.set(task.taskId, work);
     }
   }
+  private hasActiveDescendant(id: string): boolean {
+    return this.tasks.children(id).some(child => {
+      if (child.status === 'cancelled' || child.cancellationPending) return false;
+      return ['queued', 'running'].includes(child.status) || this.hasActiveDescendant(child.taskId);
+    });
+  }
   private async process(id: string) {
-    let task = this.tasks.get(id);
-    if (task.status === 'cancelled') return;
-    this.tasks.patch(id, { status: 'running', phase: 'Pi Durable 执行中', error: undefined });
-    task = this.tasks.get(id);
+    let stage: NonNullable<TaskRecord['recoveryRetry']>['stage'] = 'runtime';
     try {
+      let task = this.tasks.get(id);
+      if (task.status === 'cancelled' || task.cancellationPending) return;
+      this.tasks.patch(id, { status: 'running', phase: 'Pi Durable 执行中', error: undefined });
+      task = this.tasks.get(id);
       const result = await this.runtime.run(task);
+      stage = 'projection';
       if (this.closing) return;
       await this.hooks.beforeProjection?.(id);
-      if (this.tasks.get(id).status === 'cancelled') return;
+      task = this.tasks.get(id);
+      if (task.status === 'cancelled' || task.cancellationPending) return;
       this.tasks.patch(id, { conversationId: result.conversationId });
       this.tasks.finish(id, result.status, result.response || undefined, result.error || undefined);
-    } catch (error) {
-      if (this.closing || this.tasks.get(id).status === 'cancelled') return;
-      // Leave admission/projection interruptions pending so stable IDs can repair them.
-      this.tasks.patch(id, { phase: '等待恢复重试', error: error instanceof Error ? error.message : '恢复异常' });
+    } catch {
+      if (this.closing) return;
+      const task = this.tasks.get(id);
+      if (!['queued', 'running'].includes(task.status) || task.cancellationPending) return;
+      const attempt = (task.recoveryRetry?.attempt ?? 0) + 1;
+      const delay = Math.min(RECOVERY_RETRY_MAX_MS, RECOVERY_RETRY_BASE_MS * 2 ** (attempt - 1));
+      this.tasks.patch(id, {
+        phase: '等待恢复重试',
+        error: RECOVERY_MESSAGES[stage],
+        recoveryRetry: { attempt, nextAttemptAt: new Date(this.now().getTime() + delay).toISOString(), stage },
+      });
     }
   }
   async wait(id: string, timeoutMs = 12000) {
     this.tick();
     const task = this.tasks.get(id);
     if (!['queued', 'running'].includes(task.status)) return task;
-    const signal = AbortSignal.timeout(timeoutMs);
+    if (this.failures.has(id)) throw this.failures.get(id);
+    const controller = new AbortController();
+    const signal = AbortSignal.any([AbortSignal.timeout(timeoutMs), controller.signal]);
+    let listener: (failedId: string, error: unknown) => void = () => {};
+    const failure = new Promise<never>((_resolve, reject) => {
+      listener = (failedId, error) => { if (failedId === id) reject(error); };
+      this.failureListeners.add(listener);
+    });
     try {
-      return await this.tasks.waitForSettled(id, signal);
+      return await Promise.race([this.tasks.waitForSettled(id, signal), failure]);
     } catch (err) {
-      if (signal.aborted) {
-        throw new Error('任务等待超时');
-      }
+      if (signal.aborted) throw new Error('任务等待超时');
       throw err;
+    } finally {
+      this.failureListeners.delete(listener);
+      controller.abort();
     }
   }
   async cancel(id: string) {
-    const t = this.tasks.get(id); if (!['queued', 'running'].includes(t.status) && !t.cancellationPending) return;
+    const t = this.tasks.get(id);
+    if (!['queued', 'running'].includes(t.status) && !t.cancellationPending) return;
     this.tasks.requestCancel(id);
     await this.hooks.afterCancelIntent?.(id);
     await Promise.all(this.tasks.children(id).map(child => this.cancel(child.taskId)));
@@ -62,6 +126,13 @@ export class Dispatcher {
     // If cancellation raced with conversation creation, cancel the new mapping as well.
     await this.runtime.cancel(id);
     this.tasks.settleCancel(id);
+    this.failures.delete(id);
   }
-  async close() { this.closing = true; clearInterval(this.timer); await this.runtime.close(); await Promise.allSettled(this.pending.values()); }
+  async close() {
+    this.closing = true;
+    clearInterval(this.timer);
+    await this.runtime.close();
+    await Promise.allSettled(this.pending.values());
+    if (this.failures.size) throw this.failures.values().next().value;
+  }
 }

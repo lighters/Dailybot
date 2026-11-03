@@ -11,9 +11,18 @@ export type PresentedTask = TaskRecord & {
 };
 type OutcomeTask = Pick<PresentedTask,
   'status' | 'phase' | 'origin' | 'routineResult' | 'replyStatus' | 'replyRetryOf' | 'replyRetryTaskId' |
-  'routineExecution' | 'recoveredAt'
+  'routineExecution' | 'recoveredAt' | 'recoveryRetry'
 >;
+
+export function recoveryStatusText(task: Pick<TaskRecord, 'status' | 'recoveryRetry'>): string | undefined {
+  if ((task.status !== 'queued' && task.status !== 'running') || !task.recoveryRetry) return undefined;
+  const { stage, nextAttemptAt } = task.recoveryRetry;
+  const state = stage === 'projection' ? '执行结果已保存，等待同步到聊天' : '等待恢复执行';
+  return `${state} · 下次尝试 ${shanghaiTime(nextAttemptAt, true)}（上海时间）`;
+}
+
 export function taskOutcome(task: OutcomeTask) {
+  const recovery = recoveryStatusText(task);
   const operationSaved = Boolean(task.routineResult && !task.replyRetryOf);
   const reply =
     task.replyStatus ??
@@ -41,13 +50,15 @@ export function taskOutcome(task: OutcomeTask) {
   return {
     operationSaved,
     reply,
-    replyLabel: task.routineResult ? replyLabel : scheduled ? scheduledLabel : ordinary,
-    canRetry: operationSaved && reply === 'failed',
+    replyLabel: task.routineResult && (!recovery || task.replyStatus === 'failed' || task.replyStatus === 'succeeded')
+      ? replyLabel : recovery ?? (scheduled ? scheduledLabel : ordinary),
+    recovery,
+    canRetry: !recovery && operationSaved && reply === 'failed',
   };
 }
 const FREE_MODEL_STATE = /^(今日免费额度已用完|免费模型暂时暂停)，可连接自己的模型$/u;
 export function friendlyTaskError(task: PresentedTask): string | undefined {
-  if (taskOutcome(task).reply !== 'failed') return undefined;
+  if (recoveryStatusText(task) || taskOutcome(task).reply !== 'failed') return undefined;
   const kind = task.modelFailure?.kind;
   const raw = task.error ?? '';
   // The host's free-model states already read well and name the next step; matched whole so no provider text leaks.
@@ -67,6 +78,8 @@ export function TaskOutcome({ task }: { task: OutcomeTask }) {
     { className: 'task-outcome' },
     outcome.operationSaved && createElement('span', { className: 'operation-saved' }, '计划操作已保存'),
     createElement('span', { className: `reply-state ${outcome.reply}` }, outcome.replyLabel),
+    outcome.recovery && outcome.replyLabel !== outcome.recovery &&
+      createElement('span', { className: 'reply-state retrying' }, outcome.recovery),
   );
 }
 

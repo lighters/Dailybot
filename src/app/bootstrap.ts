@@ -50,6 +50,8 @@ export interface AppOptions {
   delayMs?: number;
   maxRequests?: number;
   testHooks?: TestHooks;
+  /** Test-only clock for persistent recovery deadlines; other product clocks remain unchanged. */
+  dispatcherNow?: () => Date;
   searchProvider?: SearchProvider;
   searchFetch?: SearchFetch;
   /** Test-only replacement for reading public pages. */
@@ -107,7 +109,12 @@ export async function openApplication(options: AppOptions) {
       capabilities,
       task => router.route(task)
     );
-    for (const task of tasks.list().filter(t => ['queued', 'running'].includes(t.status))) tasks.patch(task.taskId, { recoveredAt: new Date().toISOString(), phase: '宿主恢复 · 等待继续执行' });
+    for (const task of tasks.list().filter(t => ['queued', 'running'].includes(t.status))) {
+      tasks.patch(task.taskId, {
+        recoveredAt: new Date().toISOString(),
+        phase: task.recoveryRetry ? '等待恢复重试' : '宿主恢复 · 等待继续执行',
+      });
+    }
     const workspace = workspaceService = new WorkspaceService(store, tasks, bots, options.testHooks, () => router.connected());
     const library = new LibraryService(store, bots, join(dir, 'library-files'));
     library.sweepAttachments();
@@ -191,7 +198,7 @@ export async function openApplication(options: AppOptions) {
     for (const task of tasks.list().filter(t => t.cancellationPending)) {
       await runtime.cancel(task.runId); tasks.settleCancel(task.taskId);
     }
-    const dispatcher = new Dispatcher(tasks, runtime, store, options.testHooks ?? {});
+    const dispatcher = new Dispatcher(tasks, runtime, store, options.testHooks ?? {}, options.dispatcherNow);
     const product = store; const pi = runtime; let closed = false;
     const archiveBot = async (id: string) => {
       bots.beginArchive(id);
@@ -253,6 +260,7 @@ export async function openApplication(options: AppOptions) {
         version: buildInfo,
         routineTickAt: workspace.lastTickAt,
         dispatcherTickAt: dispatcher.lastTickAt,
+        recoveryPersistenceFailed: dispatcher.hasRecoveryFailure(),
         instance: hostInstance,
       }),
       metrics: () => ({
@@ -268,13 +276,25 @@ export async function openApplication(options: AppOptions) {
         workspace.close();
         await workspace.mailTriggers?.close();
         await models.close();
-        await dispatcher.close();
-        // Recovery writes to the store; let it finish before the store closes.
-        await externalActions.whenRecovered();
-        // A QR login's program must not outlive the host, and its session ends by writing to the store.
-        await connectors.close();
-        product.close();
-        lock.release();
+        try {
+          await dispatcher.close();
+        } finally {
+          try {
+            // Recovery writes to the store; let it finish before the store closes.
+            await externalActions.whenRecovered();
+          } finally {
+            try {
+              // Login programs finish their last store writes before the product store closes.
+              await connectors.close();
+            } finally {
+              try {
+                product.close();
+              } finally {
+                lock.release();
+              }
+            }
+          }
+        }
       },
     };
   } catch (error) {
