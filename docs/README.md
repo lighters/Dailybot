@@ -6,7 +6,8 @@
 
 | 想知道 | 看 |
 |---|---|
-| 当前排期、能力状态、测试基线 | [ROADMAP.md](../ROADMAP.md)，任务卡在 [plans/roadmap-backlog.md](plans/roadmap-backlog.md) |
+| 当前排期、能力状态、测试基线 | [ROADMAP.md](../ROADMAP.md)（核心短清单）；[任务卡与候选池](plans/roadmap-backlog.md)不自动构成排期，旧版见[历史归档](plans/2026-11-03-roadmap-archive.md) |
+| 产品为谁服务、核心旅程、需求与验收 | [design/dailybot-prd.md](design/dailybot-prd.md)；[本轮协作取舍](plans/2026-11-03-roadmap-prd-review.md) |
 | 界面与交互规则、入口清单 | [Design.md](../Design.md) |
 | 产品对象、运行时边界、目标架构 | [design/dailybot-design.md](design/dailybot-design.md)，Pi 的取舍见 [design/pi-concessions.md](design/pi-concessions.md) |
 | 怎么运行、发布、排障 | [operations/runbook.md](operations/runbook.md) |
@@ -63,6 +64,7 @@
 | 10-23 | [workbuddy-wecom-feishu](research/2026-10-23-workbuddy-wecom-feishu.md) | WorkBuddy 企业微信、飞书连接器拆解 |
 | 10-24 | [grokbot-0.75.5-cue-1.1.3-delta](research/2026-10-24-grokbot-0.75.5-cue-1.1.3-delta.md) | Grok Bot 0.75.5 与 Cue 1.1.3 的版本差异 |
 | 10-25 | [handoff-material-competitors](research/2026-10-25-handoff-material-competitors.md) | 竞品巡检：交办时的材料与命令确认 |
+| 11-03 | [grokbot-page-canvas](research/2026-11-03-grokbot-page-canvas.md) · [证据清单](research/2026-11-03-grokbot-page-canvas-evidence.json) | Grok Bot 0.78.1 静态分析：Page / Canvas、伴随聊天、当前文档引用与 Share 边界 |
 | 11-02 | [grokbot-product-priorities](research/2026-11-02-grokbot-product-priorities.md) | 本轮官方正文对照、去重与恢复/目标/连接优先级 |
 | 10-26 | [muse-feed-ideas-goals](research/2026-10-26-muse-feed-ideas-goals.md) | Muse Feed、Ideas、Goals 分析与 R7 规划 |
 
@@ -70,7 +72,10 @@
 
 | 日期 | 文件 | 内容 | 状态 |
 |---|---|---|---|
-| 10-13 | [dailybot-design](design/dailybot-design.md) | 详细设计：产品对象、运行时边界、目标架构 | 现行 |
+| 11-03 | [grok-page-directions](design/2026-11-03-grok-page-directions.md) | Grok 对齐：多 Bot 聊天、Page 阅读、自然对话修订与 Share 本地导出 | 原型已确认，已排期未实施 |
+| 11-03 | [conversation-next-directions](design/2026-11-03-conversation-next-directions.md) | 对话体验 B 原型，保留评选过程 | 已否决；先对齐 Grok Bot 实际设计 |
+| 11-03 | [dailybot-prd](design/dailybot-prd.md) | 产品 PRD：会议持续交付、目标进展、真实资料、交办与通知边界 | 需求基线，增量待实施 |
+| 10-13 / 11-03 | [dailybot-design](design/dailybot-design.md) | 技术边界与历史目标合同参考，按节区分主宿主与未接入模型 | 非产品排期依据 |
 | 10-16 | [daily-assistant-ui-ux-review](design/2026-10-16-daily-assistant-ui-ux-review.md) | 每日助理 UI/UX 审阅与改进 | 历史 |
 | 10-16 | [model-auto-routing-design](design/2026-10-16-model-auto-routing-design.md) | 模型自动选型 | 现行规则 |
 | 10-17 | [local-host-service-design](design/2026-10-17-local-host-service-design.md) | 本机后台服务（R5-01） | 已实现 |

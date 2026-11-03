@@ -8,7 +8,7 @@
 
 **Tech Stack:** TypeScript、Node 24.19+（`node:sqlite`、`node:https`）、Fastify 5、React 19、Vite 7、Vitest 3、Pi Durable / Pi AI / Chord 1.1.0。不新增依赖。
 
-**Spec:** [ROADMAP.md · M1](../../ROADMAP.md#m1--下一个交付真实工作底座)，约束见 [AGENTS.md](../../AGENTS.md)、界面见 [Design.md](../../Design.md)。M2–M6 的任务卡见 [roadmap-backlog.md](roadmap-backlog.md)。
+**Spec:** [Roadmap 历史归档](2026-11-03-roadmap-archive.md)的 M1 阶段，约束见 [AGENTS.md](../../AGENTS.md)、界面见 [Design.md](../../Design.md)。M2–M6 的任务卡见 [roadmap-backlog.md](roadmap-backlog.md)。
 
 ## Global Constraints
 
