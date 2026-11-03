@@ -17,6 +17,7 @@ describe('tool registry', () => {
       'create_bot:internal_write',
       'manage_routine:internal_write',
       'delegate_to_bot:internal_write',
+      'publish_page:internal_write',
       'library_search:read',
       'library_read:read',
       'search_conversations:read',
@@ -40,19 +41,21 @@ describe('tool registry', () => {
     // The one exception (R7-02 C, branch): a plan run may publish its own reply's 动态 card, which changes nothing else.
     const ownReply = new Set(['publish_digest']);
     for (const spec of TOOL_SPECS.filter(s => s.effect === 'internal_write')) {
-      const origins = inGroups.has(spec.name) ? ['chat', 'group'] : ownReply.has(spec.name) ? ['chat', 'routine'] : ['chat'];
+      const origins = spec.name === 'publish_page' ? ['chat', 'group', 'delegation']
+        : inGroups.has(spec.name) ? ['chat', 'group'] : ownReply.has(spec.name) ? ['chat', 'routine'] : ['chat'];
       expect(spec.origins, spec.name).toEqual(origins);
     }
   });
 
   it('gives a group host read tools, hand-off and a question card only, live or simulated', () => {
     expect(visible(task({ origin: 'group' }), true)).toEqual([
-      'ask_user', 'delegate_to_bot', 'library_read', 'library_search', 'weather_forecast',
+      'ask_user', 'delegate_to_bot', 'library_read', 'library_search', 'publish_page', 'weather_forecast',
     ]);
     expect(visible(task({ origin: 'group', capabilities: { web: true } }), true, true)).toEqual([
-      'ask_user', 'delegate_to_bot', 'library_read', 'library_search', 'weather_forecast', 'web_fetch', 'web_search',
+      'ask_user', 'delegate_to_bot', 'library_read', 'library_search', 'publish_page', 'weather_forecast', 'web_fetch', 'web_search',
     ]);
-    expect(visible(task({ origin: 'group' }), false)).toEqual(['delegate_to_bot', 'library_read', 'library_search', 'simulate_work']);
+    expect(visible(task({ origin: 'group' }), false))
+      .toEqual(['delegate_to_bot', 'library_read', 'library_search', 'publish_page', 'simulate_work']);
     const forbidden = ['create_bot', 'manage_routine', 'search_conversations', 'propose_memory', 'library_write', 'propose_skill',
       'propose_profile_change', 'propose_goal', 'run_command'];
     for (const name of forbidden) expect(visible(task({ origin: 'group' }), true)).not.toContain(name);
@@ -61,21 +64,22 @@ describe('tool registry', () => {
   it('offers the main assistant in a live chat its full set', () => {
     expect(visible(task({ origin: 'chat' }), true)).toEqual([
       'ask_user', 'create_bot', 'delegate_to_bot', 'library_read', 'library_search', 'library_write', 'manage_routine',
-      'propose_goal', 'propose_memory', 'propose_profile_change', 'propose_skill', 'publish_digest', 'run_command',
+      'propose_goal', 'propose_memory', 'propose_profile_change', 'propose_skill', 'publish_digest', 'publish_page', 'run_command',
       'search_conversations', 'weather_forecast',
     ]);
   });
 
   it('gives a delegated task no tool that changes Dailybot', () => {
     expect(visible(task({ origin: 'delegation', botSnapshot: { isMain: false } as TaskRecord['botSnapshot'] }), true))
-      .toEqual(['library_read', 'library_search', 'run_command', 'weather_forecast']);
+      .toEqual(['library_read', 'library_search', 'publish_page', 'run_command', 'weather_forecast']);
   });
 
   it('keeps bot creation and hand-off to the main assistant', () => {
     expect(visible(task({ origin: 'chat', botSnapshot: { isMain: false } as TaskRecord['botSnapshot'] }), true))
       .toEqual([
         'ask_user', 'library_read', 'library_search', 'library_write', 'manage_routine', 'propose_goal', 'propose_memory',
-        'propose_profile_change', 'propose_skill', 'publish_digest', 'run_command', 'search_conversations', 'weather_forecast',
+        'propose_profile_change', 'propose_skill', 'publish_digest', 'publish_page', 'run_command',
+        'search_conversations', 'weather_forecast',
       ]);
   });
 
@@ -91,7 +95,7 @@ describe('tool registry', () => {
   it('keeps plan and Bot tools in an offline chat', () => {
     expect(visible(task({ origin: 'chat' }), false))
       .toEqual([
-        'create_bot', 'delegate_to_bot', 'library_read', 'library_search', 'manage_routine', 'publish_digest',
+        'create_bot', 'delegate_to_bot', 'library_read', 'library_search', 'manage_routine', 'publish_digest', 'publish_page',
         'search_conversations', 'simulate_work',
       ]);
   });

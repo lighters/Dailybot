@@ -24,6 +24,7 @@ import { parseGatewayUrl } from '../models/free-model.js';
 import { WorkspaceService } from '../bots/workspace.js';
 import { LibraryService } from '../bots/library.js';
 import { DeliverableService } from '../tasks/deliverables.js';
+import { PageService } from '../tasks/pages.js';
 import { HandoffService } from '../tasks/handoff.js';
 import { ProposalService } from '../tasks/proposals.js';
 import { GroupChatService } from '../tasks/group-chat.js';
@@ -120,6 +121,8 @@ export async function openApplication(options: AppOptions) {
     library.sweepAttachments();
     const deliverables = new DeliverableService(store);
     tasks.setDeliverableService(deliverables);
+    const pages = new PageService(store);
+    tasks.setPageService(pages);
     deliverables.backfill(tasks.list());
     const handoffs = new HandoffService(store, tasks, bots, capabilities, task => router.route(task));
     const memory = new MemoryService(store, bots);
@@ -190,7 +193,8 @@ export async function openApplication(options: AppOptions) {
       new WeatherCapability(store, tasks, options.weatherFetch),
       computer,
       { plugins: connectorPlugins, service: connectors },
-      questions
+      questions,
+      pages
     );
     // A write interrupted by the last shutdown may have landed: reconcile it by reading back, never resend.
     externalActions.startRecovery();
@@ -219,6 +223,7 @@ export async function openApplication(options: AppOptions) {
       workspace,
       library,
       deliverables,
+      pages,
       memory,
       goals,
       skills,

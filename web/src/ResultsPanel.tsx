@@ -53,7 +53,7 @@ export function ResultsPanel({
           {' · '}{d.excluded === false ? '已保存' : '候选'}{d.truncated ? ' · 回复被截断' : ''}
         </span>
       </button>
-      {onReview && <button className="result-review-link" onClick={() => onReview(d)}>预览与版本</button>}
+      {onReview && <button className="result-review-link" onClick={() => onReview(d)}>历史与管理</button>}
     </article>
   );
   return (
@@ -93,7 +93,9 @@ export function ResultsPanel({
       <p className="results-note">每类最多显示最近 {DELIVERABLE_LIST_LIMIT} 项匹配内容。</p>
       {saved.length > 0 ? saved.map(entry) : (
         <p className="results-empty">
-          {needle || activeFilters > 0 ? '没有匹配的已保存成果。' : '还没有已保存的成果。在回复下方点“保存为成果”即可收录。'}
+          {needle || activeFilters > 0
+            ? '没有匹配的已保存成果。'
+            : '还没有已保存的成果。普通回复可保存为成果，也可在候选的“历史与管理”中保存。'}
         </p>
       )}
       <details className="results-candidates">

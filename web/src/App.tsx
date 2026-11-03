@@ -23,7 +23,11 @@ import { SidePanel } from './SidePanel';
 import type { PanelSection } from './panel';
 import { deliverableTitle, type Deliverable, type DeliverableListing } from '../../src/contracts/deliverable';
 import { ResultsPanel, type ResultFilters } from './ResultsPanel';
-import { ResultReview } from './ResultReview';
+import { ResultHistory } from './ResultHistory';
+import { PageStage } from './PageStage';
+import { rememberPageRevision, selectPageRevision, type PageRevisionTurn } from './page-live-version';
+import type { PageDetail } from '../../src/contracts/pages';
+import { deliverableFileName } from '../../src/contracts/deliverable';
 import { InboxPanel } from './InboxPanel';
 import type { InboxItem, UpcomingPlan } from '../../src/contracts/inbox';
 import { linkNeedsWeb } from './capability-view';
@@ -50,7 +54,7 @@ import { applyTheme, readTheme, saveTheme } from './theme';
 import { botFromOpenHash } from './shell';
 import type { CommandDecision } from '../../src/computer/capability.js';
 import type { GroupListing } from '../../src/contracts/group-chat';
-import { GroupConversation } from './GroupConversation';
+import { GroupConversation, PageCompanion, pageCompanionFeedback } from './GroupConversation';
 import { GroupDetails } from './GroupDetails';
 import { GroupDialog } from './GroupDialog';
 import { PendingPanel } from './PendingPanel';
@@ -82,6 +86,7 @@ const COMPOSER_MIN_HEIGHT = 24;
 const COMPOSER_MAX_HEIGHT = 120;
 /** Matches the CSS breakpoint where the details panel becomes an overlay. */
 const MOBILE_MAX_WIDTH = 800;
+const DOWNLOAD_URL_LIFETIME_MS = 60_000;
 /** A group is selected in the rail like an assistant, under this prefix (the messages table keys it the same way). */
 const GROUP_PREFIX = 'group:';
 const groupIdOf = (selected: string) => selected.startsWith(GROUP_PREFIX) ? selected.slice(GROUP_PREFIX.length) : undefined;
@@ -134,6 +139,127 @@ export function App() {
   const resultControls = useRef({ panel, query: resultsQuery, filters: resultsFilter });
   resultControls.current = { panel, query: resultsQuery, filters: resultsFilter };
   const [reviewResult, setReviewResult] = useState<Deliverable>();
+  const [activePage, setActivePage] = useState<PageDetail>();
+  const activePageRef = useRef(activePage);
+  activePageRef.current = activePage;
+  const pageRevisionTurn = useRef<PageRevisionTurn | undefined>(undefined);
+  const pageRequest = useRef(0);
+  const pendingPage = useRef<{ page: Deliverable; conversation: string } | undefined>(undefined);
+  const pageOpener = useRef<HTMLElement | null>(null);
+  const pageScroll = useRef(0);
+  const conversationBox = useRef<HTMLElement>(null);
+  const composerArea = useRef<HTMLDivElement>(null);
+  const [dockClearance, setDockClearance] = useState(180);
+
+  const admittedPageTask = useRef<TaskRecord | undefined>(undefined);
+  function trackPageRevision(task: TaskRecord) {
+    const page = activePageRef.current?.deliverable;
+    if (!page) return;
+    pageRevisionTurn.current = rememberPageRevision(page, task);
+    admittedPageTask.current = pageRevisionTurn.current ? task : undefined;
+  }
+  async function hydratePage(page: Deliverable, conversation = selectedRef.current, revisionOnly = false) {
+    const turn = pageRevisionTurn.current;
+    const currentPage = activePageRef.current?.deliverable;
+    const admitted = admittedPageTask.current;
+    if (revisionOnly && (!turn || !currentPage || !admitted || currentPage.rootId !== turn.rootId
+      || page.rootId !== turn.rootId || page.version <= currentPage.version)) return;
+    if (!revisionOnly) {
+      pageRevisionTurn.current = undefined;
+      admittedPageTask.current = undefined;
+    }
+    const request = ++pageRequest.current;
+    setPanel(undefined);
+    setFinding(false);
+    setRevision(undefined);
+    try {
+      const detail = await api<PageDetail>(`/api/pages/${encodeURIComponent(page.id)}`);
+      if (request !== pageRequest.current || selectedRef.current !== conversation) return;
+      if (revisionOnly) {
+        if (!currentPage || !admitted) return;
+        const [parent, task] = await Promise.all([
+          api<TaskRecord>(`/api/tasks/${encodeURIComponent(admitted.taskId)}`),
+          api<TaskRecord>(`/api/tasks/${encodeURIComponent(detail.deliverable.taskId)}`),
+        ]);
+        if (request !== pageRequest.current || selectedRef.current !== conversation
+          || pageRevisionTurn.current !== turn
+          || !selectPageRevision(currentPage, turn, [parent], [detail.deliverable], [task])) return;
+      }
+      setPanel(undefined);
+      activePageRef.current = detail;
+      setActivePage(detail);
+    } catch (e) {
+      if (request === pageRequest.current) setError((e as Error).message);
+    }
+  }
+  function openChatPage(page: Deliverable) {
+    pageOpener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    pageScroll.current = messagesBox.current?.scrollTop ?? 0;
+    void hydratePage(page);
+  }
+  async function openPage(page: Deliverable) {
+    const origin = selectedRef.current;
+    pageOpener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    pageScroll.current = messagesBox.current?.scrollTop ?? 0;
+    try {
+      let conversation = page.groupId ? `${GROUP_PREFIX}${page.groupId}` : page.botId;
+      if (!page.groupId) {
+        const task = await api<TaskRecord>(`/api/tasks/${encodeURIComponent(page.taskId)}`);
+        if (task.parentTaskId && task.origin === 'delegation') {
+          const parent = await api<TaskRecord>(`/api/tasks/${encodeURIComponent(task.parentTaskId)}`);
+          conversation = parent.botId;
+        }
+      }
+      if (selectedRef.current !== origin) return;
+      if (conversation !== selectedRef.current) {
+        pendingPage.current = { page, conversation };
+        switchBot(conversation);
+      } else {
+        void hydratePage(page, conversation);
+      }
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }
+  const updateOpenPage = useCallback((page: Deliverable) => {
+    void hydratePage(page, selectedRef.current, true);
+  }, []);
+  function closePage() {
+    pageRequest.current += 1;
+    pageRevisionTurn.current = undefined;
+    admittedPageTask.current = undefined;
+    activePageRef.current = undefined;
+    setActivePage(undefined);
+    requestAnimationFrame(() => {
+      messagesBox.current?.scrollTo({ top: pageScroll.current, behavior: 'instant' });
+      const opener = pageOpener.current;
+      if (opener?.isConnected && !opener.closest('[inert]')) opener.focus({ preventScroll: true });
+      else conversationBox.current?.focus({ preventScroll: true });
+    });
+  }
+  async function exportPage(format: 'md' | 'html') {
+    if (!activePage) throw new Error('没有打开的文档');
+    const page = activePage.deliverable;
+    const response = await fetch(`/api/pages/${encodeURIComponent(page.id)}/download?format=${format}`);
+    if (!response.ok) throw new Error('文档下载失败，请重试。');
+    const url = URL.createObjectURL(await response.blob());
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = deliverableFileName(page.title, page.version, new Date(page.createdAt)).replace(/\.md$/u, `.${format}`);
+    document.body.append(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), DOWNLOAD_URL_LIFETIME_MS);
+  }
+  useLayoutEffect(() => {
+    const dock = composerArea.current;
+    if (!activePage || !dock) return;
+    const measure = () => setDockClearance(Math.ceil(dock.getBoundingClientRect().height) + 24);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(dock);
+    return () => observer.disconnect();
+  }, [activePage, selected]);
   const [pendingOpen, setPendingOpen] = useState<{ botId: string; taskId: string }>();
   // The chat shows its latest CHAT_PAGE messages; opening an older reply widens it for this assistant until switching.
   const chatLimit = useRef(CHAT_PAGE);
@@ -298,7 +424,14 @@ export function App() {
           } catch { localStorage.removeItem('dailybot.navigation'); }
         }
         // A page asked for before the chat was widened must not shrink it back.
-        if ((selectedRef.current === id || initial) && asked >= chatLimit.current) setChat(value);
+        if ((selectedRef.current === id || initial) && asked >= chatLimit.current) {
+          setChat(value);
+          const page = activePageRef.current?.deliverable;
+          const updated = page && selectPageRevision(
+            page, pageRevisionTurn.current, value.tasks, value.pages ?? [], value.delegatedTasks,
+          );
+          if (updated) updateOpenPage(updated);
+        }
       }
     } catch (e) { setError((e as Error).message); }
   }, [loadBotContext]);
@@ -374,6 +507,7 @@ export function App() {
             e.type === 'bot.updated' ||
             e.type === 'settings.updated' ||
             e.type === 'group.updated' ||
+            (e.type === 'task.updated' && pageRevisionTurn.current !== undefined) ||
             // A member's command card arrives as command.updated under the host's id, not the group's.
             (groupOpen && (e.type === 'task.updated' || e.type === 'proposal.updated' || e.type === 'command.updated'))
           ) {
@@ -421,6 +555,13 @@ export function App() {
     // Before this assistant's first fetch: a widened page belonged to the chat just left.
     chatLimit.current = CHAT_PAGE;
     setChat(undefined);
+    pageRevisionTurn.current = undefined;
+    admittedPageTask.current = undefined;
+    activePageRef.current = undefined;
+    setActivePage(undefined);
+    const requestedPage = pendingPage.current;
+    pendingPage.current = undefined;
+    if (requestedPage?.conversation === selected) void hydratePage(requestedPage.page, selected);
     setDelegationOpen(false);
     setReplyTo(undefined);
     setDraft(localStorage.getItem(`dailybot.draft.${selected}`) ?? '');
@@ -488,7 +629,7 @@ export function App() {
   }, [chat]);
   useEffect(() => {
     const box = messagesBox.current;
-    if (!box) return;
+    if (!box || activePage) return;
     if (following.current) scrollToLatest();
     else if (box.scrollHeight > lastHeight.current) setShowJump(true);
     lastHeight.current = box.scrollHeight;
@@ -668,7 +809,19 @@ export function App() {
       setError((e as Error).message);
     }
   }
-  function switchBot(id: string) { setSelected(id); setMobileNav(false); setError(''); }
+  function switchBot(id: string) {
+    if (id !== selectedRef.current) {
+      pageRequest.current += 1;
+      pageRevisionTurn.current = undefined;
+      admittedPageTask.current = undefined;
+      activePageRef.current = undefined;
+      setActivePage(undefined);
+      selectedRef.current = id;
+    }
+    setSelected(id);
+    setMobileNav(false);
+    setError('');
+  }
   async function saveToLibrary(task: TaskRecord) {
     const id = task.botId;
     setError('');
@@ -737,6 +890,9 @@ export function App() {
   }
   // One panel beside the chat: a header entry opens its section, and pressing the open one closes it.
   function openPanel(section: PanelSection) {
+    if (activePage) closePage();
+    else pageRequest.current += 1;
+    setReviewResult(undefined);
     setPanel(section);
     if (section === 'results') {
       void loadResults(resultsQuery);
@@ -822,7 +978,8 @@ export function App() {
     const attachmentIds = attachments.map(a => a.id);
     const fingerprint =
       `${id}:${content}:${selectedNoteIds?.join(',') ?? '*'}:${attachmentIds.join(',')}`
-      + `:${revision?.id ?? ''}:${quote?.id ?? ''}`
+      + `:${activePage ? '' : revision?.id ?? ''}:${quote?.id ?? ''}`
+      + `:page:${activePage?.deliverable.id ?? ''}:${activePage?.deliverable.version ?? ''}`
       + (quote?.digestItemIndex === undefined ? '' : `:digest:${quote.digestItemIndex}`);
     const key = `dailybot.pending.${id}`;
     const saved = readPendingSend(localStorage.getItem(key));
@@ -834,12 +991,17 @@ export function App() {
     const fresh = pendingFresh(saved?.savedAt, Date.now());
     const draft: Omit<ChatRequest, 'requestId'> = {
       content, ...(selectedNoteIds ? { noteIds: selectedNoteIds } : {}), ...(attachmentIds.length ? { attachmentIds } : {}),
-      ...(revision ? { revisionOf: revision.id } : {}), ...(quote ? { quoteMessageId: quote.id } : {}),
+      ...(activePage ? { pageReference: { id: activePage.deliverable.id, version: activePage.deliverable.version } }
+        : revision ? { revisionOf: revision.id } : {}),
+      ...(quote ? { quoteMessageId: quote.id } : {}),
       ...(quote?.digestItemIndex !== undefined ? { digestItemIndex: quote.digestItemIndex } : {}),
     };
     if (saved?.body && fresh && saved.fingerprint !== fingerprint) {
       try {
-        await api<TaskRecord>(`/api/bots/${id}/messages/requests/${encodeURIComponent(saved.id)}`);
+        const admitted = await api<TaskRecord>(`/api/bots/${id}/messages/requests/${encodeURIComponent(saved.id)}`);
+        if (selectedRef.current === id && activePageRef.current === activePage) {
+          trackPageRevision(admitted);
+        }
         localStorage.removeItem(key);
         messageRequest.current = { fingerprint: '', id: newRequestId() };
         const same = draftAlreadySent(saved.body, draft);
@@ -868,6 +1030,9 @@ export function App() {
     localStorage.setItem(key, JSON.stringify({ ...messageRequest.current, body, savedAt: Date.now() }));
     try {
       const result = await api<TaskRecord>(`/api/bots/${id}/messages`, body);
+      if (selectedRef.current === id && activePageRef.current === activePage) {
+        trackPageRevision(result);
+      }
       if (current.isMain && !stayOnMain) {
         localStorage.setItem('dailybot.navigation', JSON.stringify({ taskId: result.taskId, originBotId: id }));
       }
@@ -1035,6 +1200,10 @@ export function App() {
   }
   // The + menu's tools go away with this Escape; the keyboard goes back to the + that opened them.
   usePageEscape(() => {
+    if (activePage) {
+      closePage();
+      return;
+    }
     setMobileNav(false);
     setPanel(undefined);
     setDelegationOpen(false);
@@ -1049,7 +1218,7 @@ export function App() {
       // An open dialog or menu keeps the keyboard; the page behind a dialog is inert.
       if (!action || dialogOpen() || document.querySelector('[role="menu"]:not([hidden])')) return;
       // Without a chat on screen there is nothing to search; leave the browser's own find alone.
-      if (action === 'find-in-chat' && !messagesBox.current?.isConnected) return;
+      if (action === 'find-in-chat' && (!messagesBox.current?.isConnected || messagesBox.current.hidden)) return;
       event.preventDefault();
       const phone = window.innerWidth <= MOBILE_MAX_WIDTH;
       if (action === 'find-in-chat') {
@@ -1187,6 +1356,12 @@ export function App() {
         key={selectedGroup.group.groupId}
         listing={selectedGroup}
         tick={groupTick}
+        pageDetail={activePage}
+        onOpenPage={openChatPage}
+        onPageUpdated={updateOpenPage}
+        onPageRevisionAdmitted={trackPageRevision}
+        onClosePage={closePage}
+        onExportPage={exportPage}
         computerLocal={computerLocal}
         onDecideCommand={decideCommand}
         onStopCommand={stopCommand}
@@ -1207,7 +1382,9 @@ export function App() {
         ) : undefined}
       />
     ) : <section
-      className="conversation"
+      className={`conversation${activePage ? ' page-open' : ''}`}
+      ref={conversationBox}
+      style={{ '--page-dock-clearance': `${dockClearance}px` } as React.CSSProperties}
       tabIndex={-1}
       data-focus-fallback="touch"
       aria-label="独立 Bot 聊天"
@@ -1222,6 +1399,8 @@ export function App() {
       {finding && <ChatFind key={selected} container={messagesBox} onClose={() => setFinding(false)} />}
       <div
         className="messages"
+        hidden={Boolean(activePage)}
+        inert={Boolean(activePage)}
         aria-live="polite"
         aria-busy={loadingEarlier || undefined}
         ref={messagesBox}
@@ -1255,7 +1434,7 @@ export function App() {
             onHideConnectCard={() => setConnectPromptHidden(true)}
             onScheduleFrom={current.status === 'active' ? scheduleFrom : undefined}
             deliverables={botDeliverables}
-            onReviewResult={setReviewResult}
+            onOpenPage={openChatPage}
             onSaveResult={current.status === 'active' ? saveResult : undefined}
             onRevise={current.status === 'active' ? reviseFrom : undefined}
             savedResults={savedResults}
@@ -1272,8 +1451,12 @@ export function App() {
         )}
         {!chat && <p className="muted loading">正在加载聊天…</p>}
       </div>
-      <div className="composer-area">
-        {showJump && (
+      {activePage && <PageStage detail={activePage} onClose={closePage} onExport={exportPage} />}
+      <div className={`composer-area${activePage ? ' page-dock' : ''}`} ref={composerArea}>
+        {activePage && chat?.bot.botId === selected && <PageCompanion feedback={pageCompanionFeedback(
+          activePage.deliverable, selected, chat.tasks, chat.messages, chat.pages ?? [], chat.delegatedTasks,
+        )}/>}
+        {showJump && !activePage && (
           <button className="jump-latest" onClick={scrollToLatest}>
             <span aria-hidden="true">↓</span> 回到最新消息
           </button>
@@ -1469,22 +1652,28 @@ export function App() {
           />
         ) : panel === 'pending' ? (
           <PendingPanel items={pending} bots={bots} groups={groups} onOpen={openResult} />
-        ) : panel === 'results' ? (
-          <>
+        ) : panel === 'results' ? (reviewResult ? (
+          <ResultHistory
+            result={reviewResult}
+            onBack={() => setReviewResult(undefined)}
+            onOpen={openPage}
+            onChanged={() => { void loadResults(resultsQuery); void refresh(); }}
+            onSchedule={scheduleFrom}
+          />
+        ) : <>
           <InboxPanel items={inbox} upcoming={upcoming} bots={bots} onOpen={openResult} />
           <ResultsPanel
             deliverables={results}
             query={resultsQuery}
             onQuery={searchResults}
-            onOpen={openResult}
-            onReview={setReviewResult}
+            onOpen={openPage}
+            onReview={result => { closePage(); setReviewResult(result); }}
             bots={bots}
             filters={resultsFilter}
             onFilter={filterResults}
             onRefresh={() => void loadResults(resultsQuery)}
           />
-          </>
-        ) : current ? (
+          </>) : current ? (
           <Suspense fallback={null}>
             <BotDetails
               key={`${current.botId}:${routineDraft?.taskId ?? ''}`}
@@ -1539,9 +1728,6 @@ export function App() {
       />
     )}
     {recalling && <RecallDialog busy={recallBusy} onConfirm={() => void recallMessage()} onCancel={cancelRecall}/>}
-    {reviewResult && (
-      <ResultReview result={reviewResult} onClose={() => setReviewResult(undefined)} onRevise={reviseFrom}/>
-    )}
     {settings && (
       <SettingsContext.Provider value={settingsHooks}>
         <Suspense fallback={null}>

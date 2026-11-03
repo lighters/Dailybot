@@ -5,6 +5,7 @@ import {
   AppError, PLAN_NAME_MAX, PLAN_PROMPT_MAX, text, type BotDefinition, type LibraryDocument, type RoutineSource, type TaskRecord,
 } from '../contracts/domain.js';
 import type { Skill } from '../contracts/skills.js';
+import { deliverableId, type Deliverable } from '../contracts/deliverable.js';
 import { PLAN_SKILL_GONE as SKILL_GONE, skillActive } from '../skills/service.js';
 import { UPCOMING_PLANS, type UpcomingPlan } from '../contracts/inbox.js';
 import { ProductStore } from '../storage/product-store.js';
@@ -113,10 +114,16 @@ export const ROUTINE_SOURCE_MISSING = '来源成果不存在或未完成，计�
 /** The result a plan was made from must still be this Bot's finished, non-empty reply. */
 export function resolveRoutineSource(store: ProductStore, botId: string, source: RoutineSource): TaskRecord {
   const task = store.get<TaskRecord>('task', source.taskId);
-  if (!task || task.botId !== botId || task.status !== 'succeeded' || !task.response?.trim() || task.origin === 'summary') {
+  const page = store.get<Deliverable>('deliverable', deliverableId(source.taskId));
+  const content = page?.page?.content ?? task?.response;
+  if (!task || task.botId !== botId || task.groupId || (!page?.page && task.status !== 'succeeded')
+    || !content?.trim() || task.origin === 'summary') {
     throw new AppError(ROUTINE_SOURCE_MISSING, 409);
   }
-  return task;
+  if (page?.page && task.parentTaskId) {
+    throw new AppError('交办文档不能作为专业助手私有计划的来源，请在原聊天中查看或下载', 409);
+  }
+  return page?.page ? { ...task, response: page.page.content, digest: undefined } : task;
 }
 function validatedSource(store: ProductStore, botId: string, source: RoutineSource | undefined): RoutineSource | undefined {
   if (source === undefined) return undefined;

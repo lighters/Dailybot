@@ -29,7 +29,7 @@ import { projectSteps } from './step-projection.js';
 import { RequestBudget, ROUTED_FAILURE_MESSAGES, ROUTER_PROVIDER_ID, payload } from './budget.js';
 import type { RuntimePort } from './port.js';
 import { BotService } from '../bots/service.js';
-import { fauxBotProfile } from '../bots/creation-intent.js';
+import { explicitBotCreation, fauxBotProfile } from '../bots/creation-intent.js';
 import { ModelService } from '../models/service.js';
 import type { ModelHealth } from '../models/routing/health.js';
 import { WorkspaceService } from '../bots/workspace.js';
@@ -58,6 +58,9 @@ import { createQuestionTool } from '../tools/question-tool.js';
 import type { QuestionService } from '../tasks/questions.js';
 import { WAITING_FOR_ANSWER } from '../contracts/questions.js';
 import { loopGuardHook } from './loop-guard.js';
+import { PageService } from '../tasks/pages.js';
+import { PAGE_BODY_MAX, PAGE_TITLE_MAX, pageIntent } from '../contracts/pages.js';
+import { createPageTool } from '../tools/page-tool.js';
 
 // What a first-time user sees before a model is connected: not a result, what was asked, and how to make it real.
 const simulatedReplyHead = (bot: string) => `（模拟回复）${bot}现在是模拟模式，没有调用真实模型，所以这不是真实结果。`;
@@ -134,6 +137,8 @@ export interface TestHooks {
   beforeProjection?: (runId: string) => void | Promise<void>;
   afterCancelIntent?: (runId: string) => void | Promise<void>;
   afterBotCreated?: (runId: string) => void | Promise<void>;
+  beforePagePublished?: (taskId: string) => void | Promise<void>;
+  afterPagePublished?: (taskId: string) => void | Promise<void>;
   afterRoutineChanged?: (runId: string) => void | Promise<void>;
   /** A simulated request was reserved and is about to answer: the drills stop a host mid-request here. */
   beforeFauxReply?: (runId: string) => void | Promise<void>;
@@ -197,7 +202,8 @@ export class PiAdapter implements RuntimePort {
     weather?: WeatherCapability,
     computer?: ComputerCapability,
     connectors?: { plugins: readonly AnyConnectorPlugin[]; service: ConnectorService },
-    questions?: QuestionService
+    questions?: QuestionService,
+    pages = new PageService(store)
   ) {
     const faux = fauxProvider(
       hooks.tokensPerSecond ? { tokensPerSecond: hooks.tokensPerSecond } : undefined
@@ -216,7 +222,29 @@ export class PiAdapter implements RuntimePort {
           fauxText('模拟对话摘要：已归纳前序对话要点，包括任务规划与执行过程。')
         );
       }
-      if (t.origin === 'delegation') {
+      const lastMessage = transcript.messages.at(-1);
+      const intent = pageIntent(t.prompt);
+      const routine = intent === 'revise' && t.pageReference?.action === 'revise' ? undefined : fauxRoutineArgs(t);
+      const profile = t.origin !== 'routine' && t.botSnapshot.isMain ? fauxBotProfile(t.prompt) : undefined;
+      const canPublish = ['chat', 'group', 'delegation'].includes(t.origin ?? 'chat') &&
+        !explicitBotCreation(t.prompt) && !profile && !routine &&
+        !t.simulationRetryOf && !t.mailSnapshot && !t.routineExecution &&
+        t.pageReference?.action !== 'read' && !(t.origin === 'group' && t.groupMentions?.length);
+      if (canPublish && (intent === 'create' || (intent === 'revise' && t.pageReference))) {
+        if (lastMessage?.role !== 'toolResult') {
+          const title = (t.pageReference?.title ?? t.prompt.replace(/^(?:请|帮我|为我)/u, '')).slice(0, PAGE_TITLE_MAX);
+          const body = t.pageReference
+            ? `${t.pageReference.content}\n\n## 本次修订（模拟）\n\n${t.prompt}`
+            : `# ${title}\n\n（模拟文档，未调用真实模型）\n\n${t.prompt}`;
+          return fauxAssistantMessage(
+            fauxToolCall('publish_page', {
+              instruction: clippedInstruction(t.prompt, t.prompt), title, content: body.slice(0, PAGE_BODY_MAX),
+            }, { id: `page:${t.runId}` }),
+            { stopReason: 'toolUse' }
+          );
+        }
+      }
+      if (t.origin === 'delegation' && lastMessage?.role !== 'toolResult') {
         return fauxAssistantMessage(
           fauxText(
             `模拟 Provider · ${t.botSnapshot.name}收到主助手交接的工作。\n\n` +
@@ -252,7 +280,6 @@ export class PiAdapter implements RuntimePort {
             { stopReason: 'toolUse' }
           );
         }
-        const routine = fauxRoutineArgs(t);
         if (routine && 'question' in routine) return fauxAssistantMessage(fauxText(`模拟模式：${routine.question}`));
         if (routine) {
           return fauxAssistantMessage(
@@ -264,7 +291,6 @@ export class PiAdapter implements RuntimePort {
             { stopReason: 'toolUse' }
           );
         }
-        const profile = t.origin !== 'routine' && t.botSnapshot.isMain ? fauxBotProfile(t.prompt) : undefined;
         if (profile) {
           return fauxAssistantMessage(
             fauxToolCall(
@@ -292,6 +318,9 @@ export class PiAdapter implements RuntimePort {
             }
           }
         }
+      }
+      if (toolData?.published === true && typeof toolData.pageId === 'string') {
+        return fauxAssistantMessage(fauxText('文档已保存为 Page，可打开查看。内容为离线模拟，未调用真实模型。'));
       }
       if (toolData?.proposed) {
         const summary = typeof toolData.summary === 'string' ? toolData.summary : '待确认操作';
@@ -343,6 +372,9 @@ export class PiAdapter implements RuntimePort {
         : '';
       // A rework keeps the previous version's body, so the simulated reply is a result in its own right.
       const basis = source ? `基于 ${sourceTime} 的上一版成果重做（资料：${materials}）：\n\n${source.response}\n\n` : '';
+      const pageReference = t.pageReference
+        ? `已收到文档引用 v${t.pageReference.version}（只读模拟，未分析正文）。\n\n`
+        : '';
       const asked = `你交代的是：${t.prompt}\n\n`;
       // Repeating the quote is the offline evidence that a reply's quoted message reached the model.
       const quoted = t.quote
@@ -350,7 +382,10 @@ export class PiAdapter implements RuntimePort {
           `${t.quote.recalledAt ? '（消息已撤回）' : t.quote.content.slice(0, 200)}\n\n`
         : '';
       return fauxAssistantMessage(
-        fauxText(`${simulatedReplyHead(t.botSnapshot.name)}\n\n${asked}${quoted}${basis}${answered}${remembered}${SIMULATED_REPLY_NEXT}`)
+        fauxText(
+          `${simulatedReplyHead(t.botSnapshot.name)}\n\n` +
+          `${asked}${quoted}${basis}${pageReference}${answered}${remembered}${SIMULATED_REPLY_NEXT}`
+        )
       );
     };
     const budget = connectedModels?.budget ?? new RequestBudget(store, hooks);
@@ -692,6 +727,7 @@ export class PiAdapter implements RuntimePort {
       createSkillProposalTool({ proposals }),
       createProfileProposalTool({ proposals }),
       createDigestTool({ tasks }),
+      createPageTool({ pages, beforePagePublished: hooks.beforePagePublished, afterPagePublished: hooks.afterPagePublished }),
       createGoalTool({ proposals }),
       ...(questions ? [createQuestionTool({ questions })] : []),
       ...(connectors ? createConnectorTools({ plugins: connectors.plugins, connectors: connectors.service, tasks, proposals }) : []),

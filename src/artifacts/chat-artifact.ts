@@ -1,5 +1,5 @@
 import { AppError, isLiveTask, type TaskRecord } from '../contracts/domain.js';
-import { deliverableFileName, deliverableTitle } from '../contracts/deliverable.js';
+import { deliverableFileName, deliverableTitle, type Deliverable } from '../contracts/deliverable.js';
 import { withDigest } from '../contracts/digest.js';
 
 const SIMULATED_MODEL_LINE = '模拟 Provider：未进行真实专业分析';
@@ -11,13 +11,34 @@ function modelLine(task: TaskRecord): string {
   return `模型：${task.modelUsage?.modelId ?? task.model?.modelId ?? '未记录'}`;
 }
 
-/** The deliverable itself, named after its title, version and day; the work record is a separate download. */
-export function deliverableDownload(task: TaskRecord, version: number): { fileName: string; content: string } {
+const TRUNCATED_NOTICE = '原回复因输出上限被截断，以下成果不完整。';
+
+function resultBody(task: TaskRecord, deliverable?: Deliverable): string {
+  if (task.messageRecalledAt || (deliverable && (deliverable.taskId !== task.taskId ||
+    deliverable.botId !== task.botId || deliverable.groupId !== task.groupId))) {
+    throw new AppError('成果不存在或已不可用', 404);
+  }
+  if (deliverable?.page) return deliverable.page.content;
   if (task.status !== 'succeeded' || !task.response) throw new AppError('任务尚无已保存的完整结果', 409);
-  const fileName = deliverableFileName(deliverableTitle(task.response), version, new Date(task.updatedAt));
-  // A Faux reply reads like real work; the file must not travel without saying it is simulated.
-  const notice = isLiveTask(task) ? '' : `> ${SIMULATED_MODEL_LINE}\n\n`;
-  return { fileName, content: `${notice}${withDigest(task.response, task.digest).trimEnd()}\n` };
+  return withDigest(task.response, task.digest);
+}
+
+function resultNotices(task: TaskRecord, deliverable?: Deliverable): string {
+  const simulated = deliverable?.page?.simulated ?? !isLiveTask(task);
+  const truncated = !deliverable?.page && (deliverable?.truncated || task.responseTruncated);
+  return [simulated ? SIMULATED_MODEL_LINE : '', truncated ? TRUNCATED_NOTICE : '']
+    .filter(Boolean).map(line => `> ${line}\n\n`).join('');
+}
+
+/** The deliverable itself, named after its title, version and day; the work record is a separate download. */
+export function deliverableDownload(
+  task: TaskRecord, version: number, deliverable?: Deliverable,
+): { fileName: string; content: string } {
+  const body = resultBody(task, deliverable);
+  const title = deliverable?.page ? deliverable.title : deliverableTitle(task.response!);
+  const savedAt = deliverable?.page ? deliverable.createdAt : task.updatedAt;
+  const fileName = deliverableFileName(title, version, new Date(savedAt));
+  return { fileName, content: `${resultNotices(task, deliverable)}${body.trimEnd()}\n` };
 }
 
 // 回复: the message this request was said to is an admitted input; a recalled one leaves only the note.
@@ -42,21 +63,29 @@ function materialSection(task: TaskRecord): string[] {
 }
 
 /** A download of the persisted reply and admitted input snapshots, not a claim of verified facts. */
-export function chatArtifact(task: TaskRecord): { fileName: string; content: string } {
-  if (task.status !== 'succeeded' || !task.response) throw new AppError('任务尚无已保存的完整结果', 409);
+export function chatArtifact(task: TaskRecord, deliverable?: Deliverable): { fileName: string; content: string } {
+  const body = task.messageRecalledAt && !deliverable?.page
+    ? withDigest(task.response ?? '', task.digest) : resultBody(task, deliverable);
   const source = (task.libraryContext ?? []).map(note => {
     const fence = fenceFor(note.content);
-    return `### ${note.title.replace(/[\r\n]/gu, ' ')}\n\n资料ID：${note.id}\n\n版本：${note.revision ?? '旧任务未记录'}${note.fileName ? ` · 文件：${note.fileName}` : ''}${note.truncated ? ' · 此任务只接收了前2000字符' : ''}\n\n${fence}text\n${note.content}\n${fence}`;
+    const file = note.fileName ? ` · 文件：${note.fileName}` : '';
+    const truncation = note.truncated ? ` · 此任务只接收了开头 ${note.content.length} 字符` : '';
+    return [
+      `### ${note.title.replace(/[\r\n]/gu, ' ')}`,
+      `资料ID：${note.id}`,
+      `版本：${note.revision ?? '旧任务未记录'}${file}${truncation}`,
+      `${fence}text\n${note.content}\n${fence}`,
+    ].join('\n\n');
   });
   const sections = [
     `# ${task.botSnapshot.name} · 工作结果`,
     `任务ID：${task.taskId}`,
     `保存时间：${task.updatedAt}`,
-    modelLine(task),
+    deliverable?.page ? `文档：${deliverable.page.simulated ? SIMULATED_MODEL_LINE : '非模拟（发布时记录）'}` : modelLine(task),
     ...quotedSection(task),
     ...materialSection(task),
-    '## 已保存回复',
-    withDigest(task.response, task.digest),
+    deliverable?.page ? '## 已保存文档' : '## 已保存回复',
+    `${resultNotices(task, deliverable)}${body}`,
     '## 本次输入资料快照',
     SNAPSHOT_DISCLAIMER,
     source.length ? source.join('\n\n') : '本次没有附带 Library 资料。',

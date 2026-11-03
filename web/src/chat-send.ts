@@ -1,11 +1,13 @@
 import { DIGEST_ITEMS_MAX } from '../../src/contracts/digest';
 import type { TaskRecord } from '../../src/contracts/domain';
 import { record } from './pending-send';
+import type { PageReferenceInput } from '../../src/contracts/pages';
 
 /** What a chat send posts; kept with its request id so a send whose answer was lost can be looked up on the host. */
 export type ChatRequest = {
   content: string; requestId: string; noteIds?: string[]; attachmentIds?: string[]; revisionOf?: string; quoteMessageId?: string;
   digestItemIndex?: number;
+  pageReference?: PageReferenceInput;
 };
 export type PendingSend = { fingerprint: string; id: string; body?: ChatRequest; savedAt?: number };
 const strings = (value: unknown) => value === undefined || (Array.isArray(value) && value.every(item => typeof item === 'string'));
@@ -13,6 +15,11 @@ const text = (value: unknown) => value === undefined || typeof value === 'string
 
 function chatRequest(value: unknown): value is ChatRequest {
   if (!record(value)) return false;
+  const reference = value.pageReference;
+  const validReference = reference === undefined || (record(reference) && typeof reference.id === 'string'
+    && reference.id.length > 0 && typeof reference.version === 'number'
+    && Number.isSafeInteger(reference.version) && reference.version > 0);
+  if (!validReference || (reference !== undefined && value.revisionOf !== undefined)) return false;
   const index = value.digestItemIndex;
   const item = index === undefined || (typeof value.quoteMessageId === 'string' && typeof index === 'number'
     && Number.isInteger(index) && index >= 0 && index < DIGEST_ITEMS_MAX);
@@ -44,7 +51,9 @@ export function draftAlreadySent(sent: ChatRequest, draft: Omit<ChatRequest, 're
     && (draft.noteIds === undefined || (within(draft.noteIds, sent.noteIds) && within(sent.noteIds, draft.noteIds)))
     && (draft.quoteMessageId === undefined || (draft.quoteMessageId === sent.quoteMessageId
       && draft.digestItemIndex === sent.digestItemIndex))
-    && (draft.revisionOf === undefined || draft.revisionOf === sent.revisionOf);
+    && (draft.revisionOf === undefined || draft.revisionOf === sent.revisionOf)
+    && (draft.pageReference === undefined || (draft.pageReference.id === sent.pageReference?.id
+      && draft.pageReference.version === sent.pageReference.version));
 }
 
 /**

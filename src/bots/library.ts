@@ -12,6 +12,7 @@ import {
 } from '../contracts/domain.js';
 import { deliverableFileName, deliverableId, type Deliverable } from '../contracts/deliverable.js';
 import { ProductStore } from '../storage/product-store.js';
+import { PageService } from '../tasks/pages.js';
 import { BotService } from './service.js';
 import type { LibraryNote } from './workspace.js';
 
@@ -266,15 +267,21 @@ export class LibraryService {
       const task = this.store.get<TaskRecord>('task', taskId);
       if (!task || task.botId !== botId) throw new AppError('成果不存在', 404);
       const deliverable = this.store.get<Deliverable>('deliverable', deliverableId(taskId));
-      if (!deliverable || task.status !== 'succeeded' || !task.response || task.messageRecalledAt) {
+      if (!deliverable || task.messageRecalledAt ||
+        (!deliverable.page && (task.status !== 'succeeded' || !task.response))) {
         throw new AppError(NOT_A_RESULT, 409);
       }
       // What was said in a group stays with the group; it does not become one member's Library note.
-      if (deliverable.groupId) throw new AppError(GROUP_RESULT_NOT_IN_LIBRARY, 409);
+      if (deliverable.groupId || task.groupId) throw new AppError(GROUP_RESULT_NOT_IN_LIBRARY, 409);
+      if (deliverable.page && task.parentTaskId) {
+        throw new AppError('交办文档不能存入专业助手的私有资料，请在原聊天中查看或下载', 409);
+      }
+      const page = deliverable.page ? new PageService(this.store).read(deliverable.id) : undefined;
       const id = `result:${taskId}`;
       const existing = this.store.get<LibraryNote>('bot-library', id);
       if (existing) return { note: this.normalized(existing), created: false };
-      const content = withDigest(task.response, task.digest);
+      const notice = page?.simulated ? '> 模拟 Provider：未进行真实专业分析\n\n' : '';
+      const content = page ? `${notice}${page.content}` : withDigest(task.response!, task.digest);
       if (content.length > LIBRARY_NOTE_CHARACTERS || Buffer.byteLength(content, 'utf8') > 64 * 1024) {
         throw new AppError(RESULT_TOO_LONG);
       }

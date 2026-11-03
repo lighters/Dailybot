@@ -225,7 +225,8 @@ export class QuestionService {
 
   /** Bots, plans, hand-offs, cards and commands are bound to this task; re-running the request would repeat them. */
   private acted(task: TaskRecord): boolean {
-    if (task.createdBotId || task.routineResult || taskDelegations(task).length) return true;
+    if (task.createdBotId || task.routineResult || taskDelegations(task).length
+      || this.store.get<{ page?: object }>('deliverable', `dlv:${task.taskId}`)?.page) return true;
     const cards = (task.proposalIds ?? []).map(id => this.store.get<ActionProposal>('action-proposal', id));
     // An explicit 记住 makes its card at admission; the follow-up never makes it again, so it does not count.
     if (cards.some(card => card && card.tool !== 'remember')) return true;

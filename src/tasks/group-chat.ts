@@ -7,6 +7,7 @@ import {
 } from '../contracts/group-chat.js';
 import type { ProductStore } from '../storage/product-store.js';
 import type { Deliverable } from '../contracts/deliverable.js';
+import type { PageReferenceInput } from '../contracts/pages.js';
 import type { BotService } from '../bots/service.js';
 import type { SendOptions, TaskService } from './service.js';
 
@@ -23,6 +24,7 @@ export interface GroupSendInput {
   mentions?: unknown;
   clientRequestId: unknown;
   quoteMessageId?: string;
+  pageReference?: PageReferenceInput;
   /** Files given in this group for this message (see LibraryService.attach). */
   attachmentIds?: string[];
   /** The message whose material this one reads (a confirmed hand-off card posts for the message that made it). */
@@ -183,6 +185,7 @@ export class GroupChatService {
     if (mentions.length > GROUP_MEMBER_MAX) throw new AppError(`一条消息最多 @ ${GROUP_MEMBER_MAX} 位助手`);
     return this.tasks.send(group.hostBotId, typeof input.content === 'string' ? input.content : '', requestId, {
       ...(input.quoteMessageId ? { quoteMessageId: input.quoteMessageId } : {}),
+      ...(input.pageReference ? { pageReference: input.pageReference } : {}),
       ...(input.attachmentIds?.length ? { attachmentIds: input.attachmentIds } : {}),
       ...(input.materialsOf ? { materialsOf: input.materialsOf } : {}),
       ...input.answer,

@@ -103,7 +103,7 @@ describe('header', () => {
   it('holds only the menu and the assistant identity, which opens the assistant page', () => {
     const html = renderToStaticMarkup(createElement(Header, { bot, onOpenAssistant: noop, onMenu: noop }));
     expect(buttons(html).map(button => /aria-label="([^"]+)"/u.exec(button)?.[1] ?? 'bot-heading')).toEqual(['打开 Bot 列表', 'bot-heading']);
-    expect(html).toContain('class="bot-heading"');
+    expect(html).toContain('class="bot-heading conversation-identity"');
     expect(text(buttons(html)[1]!)).toContain('Daily');
     expect(html).not.toContain('<nav');
     expect(html).not.toContain('header-entry');
@@ -189,8 +189,8 @@ describe('group chat entries', () => {
   it('heads a group conversation with the group name only, which opens 群聊详情', () => {
     const html = renderToStaticMarkup(createElement(Header, { group: groupView, onOpenGroup: noop, onOpenAssistant: noop, onMenu: noop }));
     expect(buttons(html).map(button => /aria-label="([^"]+)"/u.exec(button)?.[1] ?? 'heading')).toEqual(['打开 Bot 列表', 'heading']);
-    expect(html).toContain('class="group-heading"');
-    expect(html).not.toContain('class="bot-heading"');
+    expect(html).toContain('class="group-heading conversation-identity"');
+    expect(html).not.toContain('class="bot-heading conversation-identity"');
     expect(text(buttons(html)[1]!)).toContain('发布准备群');
     const open = renderToStaticMarkup(createElement(Header, {
       group: groupView, section: 'group', onOpenGroup: noop, onOpenAssistant: noop, onMenu: noop,

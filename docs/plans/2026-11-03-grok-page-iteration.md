@@ -1,7 +1,8 @@
 # Grok 对齐 Page 体验 · 迭代计划
 
-2026-11-03 · Owner 已确认原型并要求安排迭代。状态：**已排期，尚未实施**。
-本轮只完成排期与合同准备；没有提交、合并、推送、真实模型调用或发布授权的自动扩展。
+2026-11-03 · Owner 已确认原型并要求实施。状态：**离线集成、三项 P1 修复复验及独立审阅已通过**。
+见[修复验收](../operations/2026-11-03-page-fixes-acceptance.md)。Owner 后续授权提交、推送与本地发布，正在集成主干；
+真实模型调用不在本次授权内。下文保留实施时的工作包与边界。
 
 依据：[已确认原型](../design/directions/conversation-next.html)、[方向与验证](../design/2026-11-03-grok-page-directions.md)、
 [Grok 客户端研究](../research/2026-11-03-grokbot-page-canvas.md)。原型确定视觉与主路径，不把合成逻辑直接搬进生产。

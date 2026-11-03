@@ -3,6 +3,7 @@ import type { Application } from '../app/bootstrap.js';
 import { AppError, MESSAGE_MAX, type TaskRecord } from '../contracts/domain.js';
 import { GROUP_MEMBER_MAX, GROUP_NAME_MAX, groupConversationId } from '../contracts/group-chat.js';
 import { LIBRARY_CONTEXT_NOTES } from '../contracts/library-context.js';
+import type { PageReferenceInput } from '../contracts/pages.js';
 import { ATTACHMENT_BODY_BYTES, ATTACHMENT_BODY_SCHEMA, type AttachmentInput } from '../bots/library.js';
 
 const ID = { type: 'string', minLength: 1, maxLength: 160 } as const;
@@ -62,11 +63,25 @@ export function registerGroupRoutes(
     const members = parents.flatMap(parent => app.tasks.children(parent.taskId));
     const parentIds = new Set(parents.map(parent => parent.taskId));
     const proposals = app.proposals.listForBot(group.hostBotId).filter(proposal => parentIds.has(proposal.taskId));
-    const deliverables = [...parents, ...members].flatMap(task => app.deliverables.forTask(task.taskId) ?? []);
+    const deliverables = [...parents, ...members].flatMap(task => app.deliverables.forTask(task.taskId) ?? [])
+      .filter(page => {
+        if (!page.page) return true;
+        try { app.pages.read(page.id); return true; } catch (error) {
+          if (error instanceof AppError) return false;
+          throw error;
+        }
+      });
     return {
       ...app.groups.listing(group),
       messages,
       deliverables,
+      pages: deliverables.filter(page => {
+        if (!page.page && page.excluded !== false) return false;
+        try { app.pages.read(page.id); return true; } catch (error) {
+          if (error instanceof AppError) return false;
+          throw error;
+        }
+      }),
       tasks: parents.map(present.chatTask),
       delegatedTasks: members.map(present.chatTask),
       proposals,
@@ -83,19 +98,23 @@ export function registerGroupRoutes(
     Params: { id: string };
     Body: {
       content: string; requestId: string; mentions?: string[]; quoteMessageId?: string; attachmentIds?: string[]; revisionOf?: string;
+      pageReference?: PageReferenceInput;
     };
   }>('/api/groups/:id/messages', { schema: { body: {
     type: 'object', additionalProperties: false, required: ['content', 'requestId'], properties: {
       content: { type: 'string', minLength: 1, maxLength: MESSAGE_MAX }, requestId: ID, mentions: MENTIONS, quoteMessageId: ID,
       attachmentIds: { type: 'array', maxItems: LIBRARY_CONTEXT_NOTES, items: ID }, revisionOf: ID,
+      pageReference: { type: 'object', additionalProperties: false, required: ['id', 'version'],
+        properties: { id: ID, version: { type: 'integer', minimum: 1 } } },
     },
   } } }, async (request, reply) => {
-    const { content, requestId, mentions, quoteMessageId, attachmentIds, revisionOf } = request.body;
+    const { content, requestId, mentions, quoteMessageId, attachmentIds, revisionOf, pageReference } = request.body;
     const task = app.groups.send(request.params.id, {
       content, mentions, clientRequestId: requestId,
       ...(quoteMessageId ? { quoteMessageId } : {}),
       ...(attachmentIds?.length ? { attachmentIds } : {}),
       ...(revisionOf ? { revisionOf } : {}),
+      ...(pageReference ? { pageReference } : {}),
     });
     return reply.code(202).send(present.task(task));
   });

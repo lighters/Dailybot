@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { BotDefinition, ChatMessage, TaskRecord } from '../src/contracts/domain';
+import type { Deliverable } from '../src/contracts/deliverable';
 import { REACTION_EMOJIS } from '../src/contracts/message-actions';
 import { ChatMessages, type ChatMessagesProps } from '../web/src/ChatMessages';
 import { ComposerQuote, RecallDialog } from '../web/src/MessageActions';
@@ -112,13 +113,30 @@ describe('message actions', () => {
     expect(count(html, '周报整理好了')).toBe(1);
   });
 
-  it('puts the toolbar beside an ordinary bubble but after the result card of a reply that shows one', () => {
+  it('keeps long replies ordinary and puts the message toolbar after a legacy saved Page, not inside it', () => {
     const plain = render([userMessage, reply], [task()]);
     expect(count(plain, 'class="message-bubble"')).toBe(2);
     const result = `# 周报\n\n${'本周上线了帮助页。'.repeat(60)}`;
-    const html = render([userMessage, { ...reply, content: result }], [task({ response: result })]);
-    expect(html).toContain('deliverable-card');
-    expect(html.lastIndexOf('role="toolbar"')).toBeGreaterThan(html.indexOf('deliverable-card'));
+    const messages = [userMessage, { ...reply, content: result }];
+    const tasks = [task({ response: result })];
+    const unsaved = render(messages, tasks);
+    expect(count(unsaved, 'class="message-bubble"')).toBe(2);
+    expect(unsaved).not.toContain('class="page-card"');
+    expect(count(unsaved, 'role="toolbar"')).toBe(2);
+    const saved: Deliverable = {
+      id: 'dlv:t1', rootId: 'dlv:t1', botId: bot.botId, taskId: 't1', title: '周报', version: 1,
+      createdAt: bot.createdAt, excluded: false,
+    };
+    const html = render(messages, tasks, { deliverables: { t1: saved }, onOpenPage() {} });
+    expect(count(html, 'class="page-card"')).toBe(1);
+    const cardStart = html.indexOf('class="page-card"');
+    const cardEnd = html.indexOf('</article>', cardStart);
+    const card = html.slice(cardStart, cardEnd);
+    expect(html.lastIndexOf('role="toolbar"')).toBeGreaterThan(cardEnd);
+    expect(count(html, 'role="toolbar"')).toBe(2);
+    expect(card).toContain('markdown-heading level-1');
+    expect(card).not.toContain('role="toolbar"');
+    expect(html).not.toMatch(/deliverable-card|deliverable-bar|保存为成果|继续修改/u);
   });
 
   it('puts a proposal card after the reply that introduces it, as question cards are', () => {

@@ -6,7 +6,7 @@
 
 | 文件 | 内容 |
 |---|---|
-| [2026-11-03-grok-page-iteration.md](2026-11-03-grok-page-iteration.md) | Owner 已确认 Page 原型：产物合同、聊天 / Stage、Share 与兼容、集成验收；已排期未实施 |
+| [2026-11-03-grok-page-iteration.md](2026-11-03-grok-page-iteration.md) · [冻结合同](2026-11-03-page-contract.md) | Page 主路径实现、复验与主干集成 |
 | [2026-11-03-roadmap-prd-review.md](2026-11-03-roadmap-prd-review.md) | Rex 与 agy 协作：核心范围、需求边界、分歧取舍及文档验证 |
 | [2026-11-03-magpie-integration.md](2026-11-03-magpie-integration.md) | Magpie 本机模型网关：显式连接、目录、Pi 流与预算 |
 | [2026-11-02-persistent-recovery.md](2026-11-02-persistent-recovery.md) | 本轮持续委托可靠性：持久退避、状态、强杀与 E2E 验收 |

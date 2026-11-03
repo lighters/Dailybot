@@ -72,7 +72,7 @@
 
 | 日期 | 文件 | 内容 | 状态 |
 |---|---|---|---|
-| 11-03 | [grok-page-directions](design/2026-11-03-grok-page-directions.md) | Grok 对齐：多 Bot 聊天、Page 阅读、自然对话修订与 Share 本地导出 | 原型已确认，已排期未实施 |
+| 11-03 | [grok-page-directions](design/2026-11-03-grok-page-directions.md) | Grok 对齐：多 Bot 聊天、Page 阅读、自然对话修订与 Share 本地导出 | 离线实现与独立审阅通过，主干集成 |
 | 11-03 | [conversation-next-directions](design/2026-11-03-conversation-next-directions.md) | 对话体验 B 原型，保留评选过程 | 已否决；先对齐 Grok Bot 实际设计 |
 | 11-03 | [dailybot-prd](design/dailybot-prd.md) | 产品 PRD：会议持续交付、目标进展、真实资料、交办与通知边界 | 需求基线，增量待实施 |
 | 10-13 / 11-03 | [dailybot-design](design/dailybot-design.md) | 技术边界与历史目标合同参考，按节区分主宿主与未接入模型 | 非产品排期依据 |

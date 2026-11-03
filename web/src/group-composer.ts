@@ -1,5 +1,6 @@
 import type { BotDefinition, ChatMessage } from '../../src/contracts/domain';
 import { GROUP_MENTION_OUTSIDE } from '../../src/contracts/group-chat';
+import type { PageReferenceInput } from '../../src/contracts/pages';
 import { pendingFresh, record } from './pending-send';
 
 type Member = { botId: string; name: string };
@@ -10,7 +11,14 @@ export type GroupDraft = {
   content: string; mentions: Mention[]; needsMentionSelection?: boolean; quote?: Pick<ChatMessage, 'id' | 'role' | 'content' | 'taskId'>;
   revision?: Rework;
 };
-type GroupMessage = { content: string; mentions: string[]; quoteMessageId?: string; attachmentIds?: string[]; revisionOf?: string };
+type GroupMessage = {
+  content: string; mentions: string[]; quoteMessageId?: string; attachmentIds?: string[]; revisionOf?: string;
+  pageReference?: PageReferenceInput;
+};
+function pageReference(value: unknown): value is PageReferenceInput {
+  return record(value) && typeof value.id === 'string' && value.id.length > 0
+    && typeof value.version === 'number' && Number.isSafeInteger(value.version) && value.version > 0;
+}
 const REWORK_NEEDS_AUTHOR = '继续修改要 @ 这份成果的作者；可以取消继续修改，或从 @ 列表重新选择作者。';
 type GroupRequest = GroupMessage & { requestId: string };
 const INVALID_MENTION = '点名信息已失效，请从 @ 列表重新选择成员后发送。';
@@ -89,7 +97,9 @@ export function pickGroupMember(draft: GroupDraft, bot: Member, caret: number): 
   };
 }
 
-export function groupMessage(draft: GroupDraft, members: readonly Member[]): GroupMessage {
+export function groupMessage(
+  draft: GroupDraft, members: readonly Member[], reference?: PageReferenceInput,
+): GroupMessage {
   if (draft.needsMentionSelection) throw new Error(INVALID_MENTION);
   const picked = [...draft.mentions].sort((a, b) => a.start - b.start);
   let previousEnd = 0;
@@ -112,11 +122,12 @@ export function groupMessage(draft: GroupDraft, members: readonly Member[]): Gro
     }
   }
   const mentions = [...new Set(picked.map(entry => entry.botId))];
-  if (draft.revision && !mentions.includes(draft.revision.botId)) throw new Error(REWORK_NEEDS_AUTHOR);
+  if (!reference && draft.revision && !mentions.includes(draft.revision.botId)) throw new Error(REWORK_NEEDS_AUTHOR);
   return {
     content: draft.content.trim(), mentions,
     ...(draft.quote ? { quoteMessageId: draft.quote.id } : {}),
-    ...(draft.revision ? { revisionOf: draft.revision.id } : {}),
+    ...(reference ? { pageReference: { id: reference.id, version: reference.version } }
+      : draft.revision ? { revisionOf: draft.revision.id } : {}),
   };
 }
 
@@ -129,20 +140,25 @@ export function groupSendAttempt(message: GroupMessage | undefined, saved: strin
     if (!record(value) || typeof value.requestId !== 'string' || !value.requestId || typeof value.content !== 'string'
       || !strings(value.mentions) || (value.quoteMessageId !== undefined && typeof value.quoteMessageId !== 'string')
       || (value.attachmentIds !== undefined && !strings(value.attachmentIds))
-      || (value.revisionOf !== undefined && typeof value.revisionOf !== 'string')) {
+      || (value.revisionOf !== undefined && typeof value.revisionOf !== 'string')
+      || (value.pageReference !== undefined && !pageReference(value.pageReference))) {
       throw new Error('待发送消息记录无法读取，请保留草稿并检查本地存储。');
     }
     payload = { content: value.content, mentions: value.mentions, requestId: value.requestId,
       ...(value.quoteMessageId ? { quoteMessageId: value.quoteMessageId } : {}),
       ...(strings(value.attachmentIds) && value.attachmentIds.length ? { attachmentIds: value.attachmentIds } : {}),
-      ...(typeof value.revisionOf === 'string' ? { revisionOf: value.revisionOf } : {}) };
+      ...(typeof value.revisionOf === 'string' ? { revisionOf: value.revisionOf } : {}),
+      ...(pageReference(value.pageReference)
+        ? { pageReference: { id: value.pageReference.id, version: value.pageReference.version } } : {}) };
   }
   else if (message) payload = { ...message, requestId };
   else throw new Error('待发送消息不存在，请重新核对草稿。');
   const current = Boolean(message && payload.content === message.content && payload.quoteMessageId === message.quoteMessageId
     && JSON.stringify(payload.mentions) === JSON.stringify(message.mentions)
     && JSON.stringify(payload.attachmentIds ?? []) === JSON.stringify(message.attachmentIds ?? [])
-    && payload.revisionOf === message.revisionOf);
+    && payload.revisionOf === message.revisionOf
+    && payload.pageReference?.id === message.pageReference?.id
+    && payload.pageReference?.version === message.pageReference?.version);
   return { payload, current };
 }
 
