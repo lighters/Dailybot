@@ -1,6 +1,6 @@
 # 持续委托恢复可靠性验收 · 2026-11-02
 
-状态：集成验收通过（2026-11-03），尚未发布。基线 `783ea112`，隔离分支 `feat/grokbot-iteration-20261102`。
+状态：集成验收通过，本机客户端已更新（2026-11-03，`0.20261103.0` / `617a0bb8`）。基线 `783ea112`，隔离分支 `feat/grokbot-iteration-20261102`。
 环境：macOS Apple Silicon，Node 26.13.0（项目要求 >=24.19），pnpm 10.13.1，锁定 Pi 1.1.0。
 模型：Faux/RuntimePort 合成故障；不使用用户真实资料、凭据或模型预算。官方竞品分析另见[研究](../research/2026-11-02-grokbot-product-priorities.md)。
 
@@ -75,5 +75,9 @@ Ego 人工复验尝试发现隔夜原 TaskSpace 已失效，未另开 Space 绕�
 
 ## 本机发布
 
-待全部门槛通过后按 `pnpm release --local` 更新。当前开工基线仍为 `0.20261029.0` / `783ea112`，
-尚未把仓库构建或本地代码保存写成已安装客户端完成。
+2026-11-03 执行 `pnpm release --local` 成功（退出 0），正式环境完整复跑 269 文件 / 3031 测试通过后签名安装。
+本机已由 `0.20261029.0` / `783ea112` 更新为 **`0.20261103.0` / `617a0bb85d12a6cb93ad188c986ff00d22c2c790`**。
+随后实际读取 service status 与应用 Info.plist：版本一致，source=app，health.ok=true、activeTasks=0、restartNeeded=false，
+数据环境与 installation instance 保持原值。旧应用已保存到更新器 previous-app，未改模型或预算设置。
+本次仅本地安装，未创建 tag 或 GitHub Release；代码已推送私有仓库 main，远端 SHA 核对一致。
+安装后证据文档的后续 docs 提交不改变已安装载荷 SHA；版本追溯仍用上述实际构建提交。
