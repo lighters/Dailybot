@@ -50,19 +50,20 @@ describe('group Page rendering', () => {
     expect(html.match(/<textarea /gu)).toHaveLength(1);
     expect(html).toContain('aria-label="给群聊发消息"');
     expect(html).not.toContain('继续修改成果');
-    expect(html.indexOf('class="page-stage"')).toBeLessThan(html.indexOf('class="composer-area"'));
+    expect(html.indexOf('class="page-stage"')).toBeLessThan(html.indexOf('class="composer-area page-dock"'));
     const closed = conversation();
     expect(closed).not.toContain('class="page-stage"');
     expect(closed).not.toContain('visibility:hidden');
     expect(closed.match(/<textarea /gu)).toHaveLength(1);
     expect(conversation({ ...detail, deliverable: { ...page, groupId: 'other' } })).not.toContain('class="page-stage"');
   });
-  it('renders published Page instead of conversational text and legacy actions', () => {
+  it('keeps the independent delivery explanation before Page without legacy actions', () => {
     const html = reply([page]);
     expect(html).toContain('class="page-card"');
     expect(html).toContain('明确发布的内容');
-    expect(html).not.toContain('普通回复全文');
-    expect(html).not.toMatch(/保存为成果|继续修改|message-actions|message-bubble/);
+    expect(html).toContain('普通回复全文');
+    expect(html.indexOf('普通回复全文')).toBeLessThan(html.indexOf('class="page-card"'));
+    expect(html).not.toMatch(/保存为成果|继续修改|message-actions/);
   });
 
   it('retains ordinary reply, copy/reply actions and save for legacy candidates', () => {

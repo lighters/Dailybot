@@ -40,6 +40,11 @@
 [实施计划与文件归属](docs/plans/2026-11-03-grok-page-iteration.md) · [已确认原型](docs/design/directions/conversation-next.html)。
 模型、预算不变；实施与真实验收分列，合并 / 推送 / 发布另按授权。
 
+### 本轮跟进：原型逐项还原
+
+Owner 要求完整还原确认稿。Page 原型设计已融入真实聊天、群聊、PageCard、PageStage 和原输入框。
+[分支验证](docs/operations/2026-11-03-page-parity-acceptance.md)；已完成分支级检查，当前已合入主干，待本地更新客户端。
+
 ## 核心业务排期：四项
 
 ### 1. Now · 目标有真实进展（R7-01）

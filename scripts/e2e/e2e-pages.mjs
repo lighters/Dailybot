@@ -62,7 +62,7 @@ async function select(page, target) {
 }
 async function open(page, document) {
   await page.getByRole('button', { name: `打开${document.title}`, exact: true }).last().click();
-  await page.locator('.page-stage h1').filter({ hasText: document.title }).waitFor();
+  await page.locator('.page-stage-header h1').filter({ hasText: document.title }).waitFor();
   check(await page.locator('#chat-composer').count() === 1, 'Stage uses exactly one existing composer');
   check(await page.locator('.page-stage-header button').count() === 2, 'Stage header only has Share and close');
   check(await page.locator('.page-stage-header h1').innerText() === document.title, 'Stage header title is exact');
@@ -180,6 +180,16 @@ try {
 
     await open(page, seed.pages.failed);
     check((await page.locator('.page-document').innerText()).includes('PAGE_FAILED_REPLY'), 'Failed reply Page remains readable');
+    await page.locator('.page-companion').waitFor();
+    check((await page.locator('.page-companion').innerText()).includes('可以继续提问或修改'),
+      'First document opening explains the active reference before any user turn');
+    const section = page.locator('.page-contents a').filter({ hasText: '合成章节 12' });
+    await section.click();
+    check(await page.locator('.page-document-scroll').evaluate(node => node.scrollTop) > 0,
+      'Actual document outline scrolls its own reading surface');
+    check(await page.evaluate(() => document.activeElement?.textContent === '合成章节 12'),
+      'Outline navigation gives keyboard focus to the corresponding document heading');
+    check(!page.url().includes('#'), 'Outline navigation does not replace product navigation hash');
     await noOverflow(page, 'failed reply and hostile markdown');
     await download(page, seed.pages.failed, 'md');
     await download(page, seed.pages.failed, 'html');

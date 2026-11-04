@@ -104,15 +104,61 @@ function tableBodyLine(line: string): boolean {
   return line.includes('|') && !/^\s*(?:```|#{1,6}\s|>\s?|[-*]\s|\d+\.\s)/.test(line);
 }
 
-export function MessageContent({ content }: { content: string }) {
+export function documentSections(content: string): { line: number; level: number; title: string }[] {
+  const sections: { line: number; level: number; title: string }[] = [];
+  const lines = content.replace(/\r\n/g, '\n').split('\n');
+  let fence: string | undefined;
+  for (let line = 0; line < lines.length; line++) {
+    const marker = lines[line].match(/^ {0,3}(`{3,}|~{3,})/u)?.[1];
+    if (marker) {
+      if (!fence) fence = marker;
+      else if (marker[0] === fence[0] && marker.length >= fence.length) fence = undefined;
+      continue;
+    }
+    if (fence) continue;
+    const heading = lines[line].match(/^(#{1,3})\s+(.+)/u);
+    if (heading) sections.push({ line, level: heading[1].length, title: heading[2].replace(/[*`]/gu, '') });
+  }
+  return sections.filter(section => section.level > 1);
+}
+
+export function MessageContent({ content, documentId, trailing }: {
+  content: string; documentId?: string; trailing?: ReactNode;
+}) {
   const lines = content.replace(/\r\n/g, '\n').split('\n');
   const blocks: ReactNode[] = [];
+  const sections = documentId ? documentSections(content) : [];
   for (let i = 0; i < lines.length; i++) {
+    if (documentId && sections[0]?.line === i) {
+      blocks.push(
+        <details className="page-contents" open key="contents">
+          <summary>On this page</summary>
+          <nav aria-label="文档目录">
+            {sections.map(section => (
+              <a
+                key={section.line} href={`#${documentId}-${section.line}`} data-level={section.level}
+                onClick={event => {
+                  event.preventDefault();
+                  const target = document.getElementById(`${documentId}-${section.line}`);
+                  target?.scrollIntoView({ block: 'start', behavior: 'instant' });
+                  target?.focus({ preventScroll: true });
+                }}
+              >{section.title}</a>
+            ))}
+          </nav>
+        </details>,
+      );
+    }
     const line = lines[i];
-    if (line.startsWith('```')) {
+    const fence = line.match(/^ {0,3}(`{3,}|~{3,})(.*)$/u);
+    if (fence) {
       const code: string[] = [];
-      const language = line.slice(3).trim();
-      while (++i < lines.length && !lines[i].startsWith('```')) code.push(lines[i]);
+      const language = fence[2].trim();
+      while (++i < lines.length) {
+        const close = lines[i].match(/^ {0,3}(`+|~+)\s*$/u)?.[1];
+        if (close && close[0] === fence[1][0] && close.length >= fence[1].length) break;
+        code.push(lines[i]);
+      }
       blocks.push(
         <pre key={i}>
           <code data-language={language}>{code.join('\n')}</code>
@@ -124,7 +170,10 @@ export function MessageContent({ content }: { content: string }) {
     const heading = line.match(/^(#{1,3})\s+(.+)/);
     if (heading) {
       blocks.push(
-        <h3 className={`markdown-heading level-${heading[1].length}`} key={i}>
+        <h3
+          className={`markdown-heading level-${heading[1].length}`} key={i}
+          id={documentId ? `${documentId}-${i}` : undefined} tabIndex={documentId ? -1 : undefined}
+        >
           {inline(heading[2])}
         </h3>,
       );
@@ -145,7 +194,7 @@ export function MessageContent({ content }: { content: string }) {
         i--;
         blocks.push(
           <div className="markdown-table-scroll" role="region" aria-label="表格，可横向滚动" tabIndex={0} key={start}>
-            <table style={{ minWidth: Math.max(320, headers.length * 140) }}>
+            <table style={documentId ? undefined : { minWidth: Math.max(320, headers.length * 140) }}>
               <thead>
                 <tr>
                   {headers.map((header, column) => (
@@ -203,7 +252,8 @@ export function MessageContent({ content }: { content: string }) {
       blocks.push(<blockquote key={i}>{inline(line.replace(/^>\s?/, ''))}</blockquote>);
       continue;
     }
-    blocks.push(<p key={i}>{inline(line)}</p>);
+    const lastParagraph = !lines.slice(i + 1).some(next => next.trim());
+    blocks.push(<p key={i}>{inline(line)}{lastParagraph && trailing ? <> {trailing}</> : null}</p>);
   }
   return <div className="markdown-content">{blocks}</div>;
 }
