@@ -1453,9 +1453,12 @@ export function App() {
       </div>
       {activePage && <PageStage detail={activePage} onClose={closePage} onExport={exportPage} />}
       <div className={`composer-area${activePage ? ' page-dock' : ''}`} ref={composerArea}>
-        {activePage && chat?.bot.botId === selected && <PageCompanion feedback={pageCompanionFeedback(
-          activePage.deliverable, selected, chat.tasks, chat.messages, chat.pages ?? [], chat.delegatedTasks,
-        )}/>}
+        {activePage && chat?.bot.botId === selected && <PageCompanion
+          page={activePage.deliverable} author={chat.bot.name}
+          feedback={pageCompanionFeedback(
+            activePage.deliverable, selected, chat.tasks, chat.messages, chat.pages ?? [], chat.delegatedTasks,
+          )}
+        />}
         {showJump && !activePage && (
           <button className="jump-latest" onClick={scrollToLatest}>
             <span aria-hidden="true">↓</span> 回到最新消息

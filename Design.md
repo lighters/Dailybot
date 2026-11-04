@@ -3,6 +3,17 @@
 用户目标与待实施需求见[产品 PRD](docs/design/dailybot-prd.md)，排期见 [ROADMAP](ROADMAP.md)。
 本文件的入口清单与已确认视觉规则仍是现行 UI 依据；PRD 不授权新入口或未选定的连接向导改版。
 
+## 原型逐项还原（2026-11-03，分支实施）
+
+Owner 要求按 `docs/design/directions/conversation-next.html` 全部对齐，不以功能相近替代视觉验收。
+本轮分支 `fix/page-prototype-parity`：800/900px 聊天列、900px 输入区、740px 阅读输入区、54px 手机栏；
+群聊保留独立交付说明与内联文档引用，Page 预览从真实标题提取目录，Stage 目录可键盘跳转，初次打开即显示文档上下文。
+主题中性纸面/气泡沿用确认稿，品牌强调色及已有助手颜色保持；时间与主持标签在悬停/聚焦可见，不能丢掉真实状态。
+模拟与群请求预算说明保留为输入框外紧凑文本，不隐藏风险、失败、待核或模型连接入口。
+新增目录是文档内导航，不是右栏新入口；内联引用和 Page 卡指向同一文档，符合原型配对阅读入口。
+下文 2026-10-18 至 10-23 的成果页脚、旧改稿控件和手机抽屉仅为历史行为记录，不覆盖本节及现行入口清单。
+本轮验收见[还原验收](docs/operations/2026-11-03-page-parity-acceptance.md)。确认稿已融入真实聊天、群聊、PageCard、PageStage 和原输入框；当前分支尚未合入、未发布。
+
 ## Grok 对齐 Page（2026-11-03，主干集成）
 
 Owner 已确认 [Page 原型](docs/design/directions/conversation-next.html) 并要求安排迭代，

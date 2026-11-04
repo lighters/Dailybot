@@ -18,6 +18,8 @@ const EXPORT_ERROR = '下载失败，请重试。文档仍保留在这里。';
 export function PageStage({ detail, onClose, onExport }: PageStageProps) {
   const { deliverable, content, simulated } = detail;
   const { rootId } = deliverable;
+  const title = /^#\s+(.+)\r?\n?/u.exec(content);
+  const body = title?.[1].trim() === deliverable.title ? content.slice(title[0].length).trimStart() : content;
   const [shareOpen, setShareOpen] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [error, setError] = useState('');
@@ -29,6 +31,7 @@ export function PageStage({ detail, onClose, onExport }: PageStageProps) {
   currentPage.current = deliverable.id;
   const titleId = useId();
   const menuId = useId();
+  const documentId = useId();
   useDismiss(shareRoot, shareOpen, () => setShareOpen(false));
   useFocusReturn('.bot-heading, .group-heading, [data-focus-fallback]');
   useEffect(() => { closeButton.current?.focus({ preventScroll: true }); }, []);
@@ -93,13 +96,12 @@ export function PageStage({ detail, onClose, onExport }: PageStageProps) {
       {error && <p className="page-export-error" role="alert">{error}</p>}
       <div className="page-document-scroll" ref={documentScroll}>
         <article className="page-document" aria-label={deliverable.title}>
-          {(simulated || deliverable.truncated) && (
-            <div className="page-document-notice">
-              {simulated && <p>模拟成果，不是真实模型生成</p>}
-              {deliverable.truncated && <p>内容已截断，文档不完整</p>}
-            </div>
-          )}
-          <MessageContent content={content} />
+          <h1>{deliverable.title}</h1>
+          <p className="page-document-byline">
+            第 {deliverable.version} 版{simulated ? ' · 模拟成果，不是真实模型生成' : ''}
+            {deliverable.truncated ? ' · 内容已截断，文档不完整' : ''}
+          </p>
+          <MessageContent content={body} documentId={documentId} />
         </article>
       </div>
     </section>

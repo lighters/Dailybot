@@ -237,10 +237,20 @@ export function GroupReplyContent(props: GroupReplyContentProps) {
   const { content, taskId, pages, savable, busy, onOpen, onSave, onReply } = props;
   const projected = groupPageProjection(taskId, pages);
   if (projected) {
-    return <PageCard
-      page={projected.latest} preview={projected.page.page?.content ?? content}
-      updated={projected.updated} onOpen={onOpen}
-    />;
+    const explanation = projected.page.page && content !== projected.page.page.content;
+    return <>
+      {explanation && <div className="message-bubble">
+        <div className="message-body">
+          <MessageContent content={content} trailing={
+            <button className="inline-page" onClick={() => onOpen(projected.latest)}>{projected.latest.title}</button>
+          } />
+        </div>
+      </div>}
+      <PageCard
+        page={projected.latest} preview={projected.page.page?.content ?? content}
+        updated={projected.updated} onOpen={onOpen}
+      />
+    </>;
   }
   return <>
     <div className="message-bubble">
@@ -302,8 +312,16 @@ export function pageCompanionFeedback(
   return { user: user.content, speaker: author.botSnapshot.name, reply: reply?.content, status, updated };
 }
 
-export function PageCompanion({ feedback }: { feedback?: CompanionFeedback }) {
-  if (!feedback) return null;
+export function PageCompanion({ feedback, page, author, groupAuthor }: {
+  feedback?: CompanionFeedback; page?: Deliverable; author?: string; groupAuthor?: boolean;
+}) {
+  if (!feedback) {
+    if (!page) return null;
+    return <div className="page-companion" role="status">
+      <p className="page-companion-speaker">{author ?? '当前文档'}</p>
+      <p>正在阅读《{page.title}》，可以继续提问或修改。{groupAuthor && author ? `修改时请 @${author}。` : ''}</p>
+    </div>;
+  }
   return (
     <div className="page-companion" role="status" aria-live="polite" aria-atomic="true">
       <p className="page-companion-user"><span>你</span>{feedback.user}</p>
@@ -372,7 +390,7 @@ export function GroupConversation(props: GroupConversationProps) {
   useLayoutEffect(() => {
     const dock = composerArea.current;
     if (!pageOpen || !dock) return;
-    const measure = () => conversation.current?.style.setProperty('--page-dock-clearance', `${dock.offsetHeight}px`);
+    const measure = () => conversation.current?.style.setProperty('--page-dock-clearance', `${dock.offsetHeight + 34}px`);
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(dock);
@@ -400,7 +418,7 @@ export function GroupConversation(props: GroupConversationProps) {
   useEffect(() => { void load(); }, [load, tick]);
   useEffect(() => {
     if (!pageOpen && following.current && box.current) box.current.scrollTo({ top: box.current.scrollHeight, behavior: 'instant' });
-  }, [chat]);
+  }, [chat?.messages.length, chat?.messages.at(-1)?.id, chat?.pages?.length]);
   // After a mention is inserted the caret goes right after it, before the next key press reaches the field.
   useLayoutEffect(() => {
     const field = input.current;
@@ -794,10 +812,15 @@ export function GroupConversation(props: GroupConversationProps) {
       {pageDetail && props.onClosePage && props.onExportPage && (
         <PageStage detail={pageDetail} onClose={props.onClosePage} onExport={props.onExportPage}/>
       )}
-      <div ref={composerArea} className="composer-area" style={pageOpen ? { position: 'relative', zIndex: 4 } : undefined}>
-        {pageDetail && <PageCompanion feedback={pageCompanionFeedback(
-          pageDetail.deliverable, `group:${groupId}`, view.tasks, view.messages, pages, view.delegatedTasks,
-        )}/>}
+      <div ref={composerArea} className={`composer-area${pageOpen ? ' page-dock' : ''}`}>
+        {pageDetail && <PageCompanion
+          page={pageDetail.deliverable}
+          author={everyone.find(bot => bot.botId === pageDetail.deliverable.botId)?.name}
+          groupAuthor={pageDetail.deliverable.botId !== host.botId}
+          feedback={pageCompanionFeedback(
+            pageDetail.deliverable, `group:${groupId}`, view.tasks, view.messages, pages, view.delegatedTasks,
+          )}
+        />}
         {banner}
         {!open ? (
           <div className="archived-notice">这个群聊已归档，消息仍保留。</div>
@@ -881,7 +904,7 @@ export function GroupConversation(props: GroupConversationProps) {
                 aria-expanded={Boolean(picker && options.length)}
                 aria-controls={picker && options.length ? 'mention-list' : undefined}
                 aria-activedescendant={picker && options[picker.index] ? `mention-${options[picker.index].botId}` : undefined}
-                placeholder={current ? `等${answering[0] ?? host.name}回复完再发` : `给 ${group.name} 发消息，输入 @ 点名成员`}
+                placeholder={current ? `等${answering[0] ?? host.name}回复完再发` : `给${group.name}发消息…`}
                 value={draft}
                 maxLength={MESSAGE_MAX}
                 disabled={sending}

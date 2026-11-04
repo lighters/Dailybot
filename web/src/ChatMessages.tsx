@@ -494,7 +494,9 @@ function MessageItem(props: ChatMessagesProps & { message: ChatMessage }) {
       {!duplicatesPage && <div className="message-bubble">
         <div className="message-body">
           {isUserTask && record.quote && <QuotedMessage quote={record.quote} chat={chat} botName={bot.name} />}
-          <MessageContent content={displayContent} />
+          <MessageContent content={displayContent} trailing={resultCard && pages[0] && props.onOpenPage ? (
+            <button className="inline-page" onClick={() => props.onOpenPage?.(pages[0])}>{pages[0].title}</button>
+          ) : undefined} />
         </div>
         {!resultCard && actions}
         {!resultCard && reaction}

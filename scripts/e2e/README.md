@@ -6,6 +6,9 @@ Magpie 专项：`pnpm e2e e2e-magpie.mjs --keep` 自建隔离假网关，真实�
 覆盖连接前不探测、坏目录/401/断网、目录检查无推理、实际聊天、刷新、断开和预算保持，产出三宽截图与 JSON。
 不使用用户实际 Magpie、账号或凭据。
 
+原型同内容对照：`pnpm e2e e2e-page-parity.mjs --keep`，独立合成四项目报告，1280/1920/375 浅深色共 18 张截图；
+断言卡片宽度、打开阅读不改变头像尺寸、目录键盘焦点与滚动、短三列表格无横向溢出。不得用这组截图替代真实模型改稿验收。
+
 Page专项：`pnpm e2e e2e-pages.mjs --keep` 先运行真实Faux/Pi种子，验证单群生成/同输入修订/只读不改、
 Stage即时新版与伴随、切换清引用、真实MD/HTML下载及安全、群@author与顺序、失败已存、三宽浅深。
 恢复另由 `tests/page-recovery.test.ts` 的worker+SIGKILL证明，不能用浏览器刷新代替。

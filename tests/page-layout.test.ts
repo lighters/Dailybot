@@ -37,11 +37,11 @@ describe('approved conversation layout', () => {
   });
 
   it('keeps the mobile rail in flow, with touch-sized entries and scrollable real menus', () => {
-    const mobile = css.slice(css.indexOf('@media (max-width: 800px)', css.indexOf('/* Approved Page conversation:')));
+    const mobile = css.slice(css.indexOf('@media (max-width: 800px)', css.indexOf('/* The approved conversation surface')));
     expect(mobile).toMatch(/\.sidebar\s*\{[^}]*position:\s*relative;[^}]*width:\s*54px/su);
     expect(mobile).toContain('.sidebar .rail-toggle { display: grid; }');
     expect(mobile).toContain('.chat-header .mobile-menu { display: none; }');
-    expect(mobile).toContain('min-height: 52px');
+    expect(mobile).toContain('min-height: 47px');
     expect(mobile).toContain('max-height: 65dvh; overflow-y: auto;');
   });
 
