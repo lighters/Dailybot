@@ -1,0 +1,50 @@
+{
+  "workspace-next-components.css": {
+    "literalColors": [],
+    "literalFontSizes": [],
+    "literalWeights": [],
+    "literalRadii": [],
+    "fontTokens": [
+      "--font-caption",
+      "--font-footnote"
+    ]
+  },
+  "workspace-next-panels.css": {
+    "literalColors": [],
+    "literalFontSizes": [],
+    "literalWeights": [],
+    "literalRadii": [],
+    "fontTokens": [
+      "--font-body",
+      "--font-caption",
+      "--font-footnote",
+      "--prototype-section"
+    ]
+  },
+  "workspace-next-settings.css": {
+    "literalColors": [],
+    "literalFontSizes": [],
+    "literalWeights": [],
+    "literalRadii": [],
+    "fontTokens": [
+      "--font-body",
+      "--font-caption",
+      "--font-footnote",
+      "--prototype-section",
+      "--prototype-title"
+    ]
+  },
+  "workspace-next.css": {
+    "literalColors": [],
+    "literalFontSizes": [],
+    "literalWeights": [],
+    "literalRadii": [],
+    "fontTokens": [
+      "--font-body",
+      "--font-caption",
+      "--font-footnote",
+      "--prototype-section",
+      "--prototype-title"
+    ]
+  }
+}

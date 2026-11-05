@@ -14,15 +14,25 @@ describe('settings routing', () => {
     for (const hash of ['', '#', '#settings', '#settings/', '#settings/billing', '#other/usage']) {
       expect(settingsSectionFromHash(hash)).toBeUndefined();
     }
+    for (const id of ['models', 'channels', 'appshots', 'search']) {
+      expect(settingsSectionFromHash(`#settings/${id}`)).toBe(id);
+    }
     expect(settingsHash('usage')).toBe('#settings/usage');
   });
 });
 
 describe('settings dialog', () => {
   it('lists the real sections with the open one marked and titled', () => {
-    expect(SETTINGS_SECTIONS.map(section => section.label)).toEqual(['通用', '记忆', '技能', '电脑', '连接', '权限', '通知', '用量与预算', '更新']);
+    expect(SETTINGS_SECTIONS.map(section => section.label)).toEqual([
+      '通用', '通知', '模型服务', '应用连接', '消息渠道', '应用快照', '电脑操作',
+      '联网搜索', '共用记忆', '技能', '权限', '用量与预算', '更新',
+    ]);
     const html = renderToStaticMarkup(createElement(SettingsDialog, { section: 'updates', onSection() {}, onClose() {} }));
     expect(html).toContain('role="dialog"');
+    expect(html).toContain('aria-label="搜索设置"');
+    expect(html).toContain('连接与沟通');
+    expect(html).toContain('上下文与工具');
+    expect(html).toContain('返回设置目录');
     expect(html).toContain('aria-label="关闭设置"');
     expect(html).toMatch(/aria-current="page"[^>]*>.*更新/su);
     expect(html).toMatch(/<h2[^>]*>更新<\/h2>/u);

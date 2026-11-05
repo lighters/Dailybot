@@ -1,0 +1,42 @@
+{
+  "rendererOnly": true,
+  "installed": false,
+  "temporaryProfile": true,
+  "states": [
+    {
+      "section": "chat",
+      "width": 1280,
+      "height": 900,
+      "dpr": 2,
+      "overflow": false
+    },
+    {
+      "section": "models",
+      "width": 1280,
+      "height": 900,
+      "dpr": 2,
+      "overflow": false
+    },
+    {
+      "section": "general",
+      "width": 1280,
+      "height": 900,
+      "dpr": 2,
+      "overflow": false
+    },
+    {
+      "section": "permissions",
+      "width": 1280,
+      "height": 900,
+      "dpr": 2,
+      "overflow": false
+    },
+    {
+      "section": "updates",
+      "width": 1280,
+      "height": 900,
+      "dpr": 2,
+      "overflow": false
+    }
+  ]
+}

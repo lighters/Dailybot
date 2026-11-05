@@ -246,7 +246,7 @@ function renderIssue(routineExecution?: TaskRecord['routineExecution'], extra: P
   };
   const props: ChatMessagesProps = {
     bot: owner, bots: [owner], chat: { bot: owner, messages: [reply], tasks: [record] }, taskSteps: {}, deltas: {},
-    onDraft() {}, onAddDraft() {}, onCreateBot() {}, onOpenBot() {}, onOpenRoutines() {}, onRetry() {}, onResend() {},
+    onDraft() {}, onAddDraft() {}, onOpenBot() {}, onOpenRoutines() {}, onRetry() {}, onResend() {},
     onOpenModels() {}, async onConfirmProposal() {}, async onDismissProposal() {}, onRecall() {}, onReact() {}, onReply() {},
     onCancelTask() {}, ...extra,
   };

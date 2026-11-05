@@ -1,6 +1,11 @@
 import type { CSSProperties } from 'react';
 export type IconName = Name;
 type Name =
+  | 'sun'
+  | 'inbox'
+  | 'forward'
+  | 'file'
+  | 'clock'
   | 'spark'
   | 'plus'
   | 'archive'
@@ -36,7 +41,12 @@ type Name =
   | 'shield'
   | 'target';
 const paths: Record<Name, string> = {
-  spark: 'M8 5 5 19M16 5l-3 14',
+  sun: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5 19 19M5 19l1.5-1.5M17.5 6.5 19 5',
+  inbox: 'm6 3-3 12v6h18v-6L18 3zM3 15h5l2 3h4l2-3h5',
+  forward: 'm9 5 7 7-7 7',
+  file: 'M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9zM14 3v6h6M8 13h8M8 17h6',
+  clock: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M12 7v5l3 2',
+  spark: 'm9 5-5 14M19 5l-5 14',
   smile: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M9 10h.01M15 10h.01M8.5 14.5a4.5 4.5 0 0 0 7 0',
   more: 'M6 12h.01M12 12h.01M18 12h.01',
   ban: 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16M6.3 6.3l11.4 11.4',

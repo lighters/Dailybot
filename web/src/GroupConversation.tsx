@@ -31,7 +31,7 @@ import { newRequestId } from './request-id';
 import { friendlyTaskError, recoveryStatusText, type PresentedTask } from './task-outcome';
 
 const OLDER_THAN_PAGE = '这条回复在更早的记录里：群聊只显示最近 200 条消息。成果里的“预览与版本”可以看全文。';
-const COMPOSER_MIN_HEIGHT = 24;
+const COMPOSER_MIN_HEIGHT = 44;
 const COMPOSER_MAX_HEIGHT = 120;
 /** "@研" before the caret: the mention being typed. */
 const TYPING_MENTION = /@([^\s@]*)$/u;
@@ -72,7 +72,7 @@ type GroupConversationProps = {
   onError: (message: string) => void;
   /** The app's error banner, shown above the composer like in an assistant's chat. */
   banner?: ReactNode;
-  /** The simulation strip, at the top of the composer like in an assistant's chat. */
+  /** The real model status, below the composer like in an assistant's chat. */
   strip?: ReactNode;
   /** Whether this page is served to the host Mac, the only place commands can be approved or stopped. */
   computerLocal: boolean;
@@ -826,7 +826,6 @@ export function GroupConversation(props: GroupConversationProps) {
           <div className="archived-notice">这个群聊已归档，消息仍保留。</div>
         ) : (
           <div className="composer-shell">
-            {strip}
             {current && (
               <p className="composer-hint group-busy" role="status">
                 还在回复：{answering.join('、') || host.name} ·{' '}
@@ -918,6 +917,7 @@ export function GroupConversation(props: GroupConversationProps) {
                 </button>
               </div>
             </form>
+            {strip}
             <p className="composer-hint group-cost">{costNote(host.name)}</p>
           </div>
         )}

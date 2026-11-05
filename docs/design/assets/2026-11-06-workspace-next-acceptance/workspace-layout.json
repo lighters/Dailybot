@@ -1,0 +1,270 @@
+[
+  {
+    "width": 1280,
+    "geometry": [
+      {
+        "height": 44,
+        "lineHeight": 24,
+        "lastLineCenter": 825,
+        "buttons": [
+          {
+            "height": 44,
+            "center": 825
+          },
+          {
+            "height": 44,
+            "center": 825
+          }
+        ]
+      },
+      {
+        "height": 92,
+        "lineHeight": 24,
+        "lastLineCenter": 825,
+        "buttons": [
+          {
+            "height": 44,
+            "center": 825
+          },
+          {
+            "height": 44,
+            "center": 825
+          }
+        ]
+      },
+      {
+        "height": 44,
+        "lineHeight": 24,
+        "lastLineCenter": 825,
+        "buttons": [
+          {
+            "height": 44,
+            "center": 825
+          },
+          {
+            "height": 44,
+            "center": 825
+          }
+        ]
+      }
+    ],
+    "closedDrawer": true,
+    "settings": [
+      "general",
+      "notifications",
+      "models",
+      "connections",
+      "channels",
+      "appshots",
+      "computer",
+      "search",
+      "memory",
+      "skills",
+      "permissions",
+      "usage",
+      "updates"
+    ],
+    "pendingAndFailure": true
+  },
+  {
+    "width": 1920,
+    "geometry": [
+      {
+        "height": 44,
+        "lineHeight": 24,
+        "lastLineCenter": 1005,
+        "buttons": [
+          {
+            "height": 44,
+            "center": 1005
+          },
+          {
+            "height": 44,
+            "center": 1005
+          }
+        ]
+      },
+      {
+        "height": 92,
+        "lineHeight": 24,
+        "lastLineCenter": 1005,
+        "buttons": [
+          {
+            "height": 44,
+            "center": 1005
+          },
+          {
+            "height": 44,
+            "center": 1005
+          }
+        ]
+      },
+      {
+        "height": 44,
+        "lineHeight": 24,
+        "lastLineCenter": 1005,
+        "buttons": [
+          {
+            "height": 44,
+            "center": 1005
+          },
+          {
+            "height": 44,
+            "center": 1005
+          }
+        ]
+      }
+    ],
+    "closedDrawer": true,
+    "settings": [
+      "general",
+      "notifications",
+      "models",
+      "connections",
+      "channels",
+      "appshots",
+      "computer",
+      "search",
+      "memory",
+      "skills",
+      "permissions",
+      "usage",
+      "updates"
+    ],
+    "pendingAndFailure": true
+  },
+  {
+    "width": 800,
+    "geometry": [
+      {
+        "height": 44,
+        "lineHeight": 24,
+        "lastLineCenter": 829,
+        "buttons": [
+          {
+            "height": 44,
+            "center": 829
+          },
+          {
+            "height": 44,
+            "center": 829
+          }
+        ]
+      },
+      {
+        "height": 92,
+        "lineHeight": 24,
+        "lastLineCenter": 829,
+        "buttons": [
+          {
+            "height": 44,
+            "center": 829
+          },
+          {
+            "height": 44,
+            "center": 829
+          }
+        ]
+      },
+      {
+        "height": 44,
+        "lineHeight": 24,
+        "lastLineCenter": 829,
+        "buttons": [
+          {
+            "height": 44,
+            "center": 829
+          },
+          {
+            "height": 44,
+            "center": 829
+          }
+        ]
+      }
+    ],
+    "closedDrawer": true,
+    "settings": [
+      "general",
+      "notifications",
+      "models",
+      "connections",
+      "channels",
+      "appshots",
+      "computer",
+      "search",
+      "memory",
+      "skills",
+      "permissions",
+      "usage",
+      "updates"
+    ],
+    "pendingAndFailure": true
+  },
+  {
+    "width": 375,
+    "geometry": [
+      {
+        "height": 44,
+        "lineHeight": 24,
+        "lastLineCenter": 829,
+        "buttons": [
+          {
+            "height": 44,
+            "center": 829
+          },
+          {
+            "height": 44,
+            "center": 829
+          }
+        ]
+      },
+      {
+        "height": 92,
+        "lineHeight": 24,
+        "lastLineCenter": 829,
+        "buttons": [
+          {
+            "height": 44,
+            "center": 829
+          },
+          {
+            "height": 44,
+            "center": 829
+          }
+        ]
+      },
+      {
+        "height": 44,
+        "lineHeight": 24,
+        "lastLineCenter": 829,
+        "buttons": [
+          {
+            "height": 44,
+            "center": 829
+          },
+          {
+            "height": 44,
+            "center": 829
+          }
+        ]
+      }
+    ],
+    "closedDrawer": true,
+    "settings": [
+      "general",
+      "notifications",
+      "models",
+      "connections",
+      "channels",
+      "appshots",
+      "computer",
+      "search",
+      "memory",
+      "skills",
+      "permissions",
+      "usage",
+      "updates"
+    ],
+    "pendingAndFailure": true
+  }
+]

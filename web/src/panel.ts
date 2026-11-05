@@ -8,18 +8,16 @@ export type PanelSection = 'assistant' | 'group' | 'results' | 'pending' | 'goal
 interface PanelSectionSpec {
   id: PanelSection;
   title: string;
-  /** Whether the panel shows the title; the assistant page is headed by its own identity card instead. */
-  titled: boolean;
   /** Selector of the control that opens it; tests/navigation.test.ts and e2e-ia.mjs check it exists once. */
   entry: string;
 }
 
 export const PANEL_SECTIONS: readonly PanelSectionSpec[] = [
-  { id: 'assistant', title: '助手详情', titled: false, entry: '.bot-heading' },
-  { id: 'group', title: '群聊详情', titled: false, entry: '.group-heading' },
-  { id: 'results', title: '成果', titled: true, entry: '.rail-results' },
-  { id: 'pending', title: '待处理', titled: true, entry: '.rail-pending' },
-  { id: 'goals', title: '目标', titled: true, entry: '.rail-goals' },
+  { id: 'assistant', title: '助手详情', entry: '.bot-heading' },
+  { id: 'group', title: '群聊详情', entry: '.group-heading' },
+  { id: 'results', title: '成果', entry: '.rail-results' },
+  { id: 'pending', title: '待处理', entry: '.rail-pending' },
+  { id: 'goals', title: '目标', entry: '.rail-goals' },
 ];
 
 export function panelSection(id: PanelSection): PanelSectionSpec {

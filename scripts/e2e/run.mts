@@ -29,6 +29,12 @@ type Recipe = {
 
 const RECIPES: Record<string, Recipe> = {
   // Two goals, so its 目标 rule opens a goal's page too.
+  'e2e-workspace-return.mjs': { seeds: ['seed-pending.mts'] },
+  'e2e-workspace-controls.mjs': { outOnly: true, noSeed: true },
+  'e2e-workspace-visual.mjs': { outOnly: true, noSeed: true },
+  'e2e-workspace-native.mjs': { outOnly: true },
+  'e2e-workspace-models.mjs': { outOnly: true, noSeed: true, host: 'connect-model-host.mts' },
+  'e2e-workspace-layout.mjs': { slow: ['20000'] },
   'e2e-ia.mjs': { seeds: ['seed-goals.mts'], outOnly: true },
   'e2e-assistant-scale.mjs': { outOnly: true, noSeed: true, selfHosted: true },
   'e2e-presence.mjs': { outOnly: true, slow: ['20000'] },

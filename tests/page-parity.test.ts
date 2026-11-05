@@ -23,9 +23,9 @@ test('group Page retains its independent delivery explanation before the documen
   expect(html).not.toContain('保存为成果');
 });
 
-test('document card derives its non-interactive outline and version from the actual Page', () => {
+test('document card previews the actual Page and exposes its saved version', () => {
   const html = renderToStaticMarkup(createElement(PageCard, { page, preview: page.page!.content, onOpen: noop }));
-  expect(html).toContain('On this page');
+  expect(html).toContain('真实摘要');
   expect(html).toContain('第 2 版');
   expect(html).toContain('执行总览');
   expect(html.match(/<button /gu)).toHaveLength(1);
@@ -37,7 +37,8 @@ test('reading exposes unique keyboard-reachable section anchors, excluding fence
     detail: { deliverable: page, content: page.page!.content, simulated: true, versions: [page] },
     onClose: noop, onExport: async () => {},
   }));
-  expect(html).toContain('On this page');
+  expect(html).toContain('本文内容');
+  expect(html.indexOf('aria-label="文档目录"')).toBeLessThan(html.indexOf('<article'));
   expect(html.match(/href="#/gu)).toHaveLength(2);
   const targets = [...html.matchAll(/href="#([^"]+)"/gu)].map(match => match[1]);
   expect(new Set(targets).size).toBe(2);

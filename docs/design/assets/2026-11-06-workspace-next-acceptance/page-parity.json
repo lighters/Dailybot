@@ -1,0 +1,188 @@
+{
+  "provider": "synthetic fixture, no model calls",
+  "screenshots": [
+    "/var/folders/2m/jj1m_pw93g56yqgx0xj6yvzm0000gn/T/dailybot-e2e-TtCjnq/out/chat-1280-light.png",
+    "/var/folders/2m/jj1m_pw93g56yqgx0xj6yvzm0000gn/T/dailybot-e2e-TtCjnq/out/stage-1280-light.png",
+    "/var/folders/2m/jj1m_pw93g56yqgx0xj6yvzm0000gn/T/dailybot-e2e-TtCjnq/out/share-1280-light.png",
+    "/var/folders/2m/jj1m_pw93g56yqgx0xj6yvzm0000gn/T/dailybot-e2e-TtCjnq/out/chat-1280-dark.png",
+    "/var/folders/2m/jj1m_pw93g56yqgx0xj6yvzm0000gn/T/dailybot-e2e-TtCjnq/out/stage-1280-dark.png",
+    "/var/folders/2m/jj1m_pw93g56yqgx0xj6yvzm0000gn/T/dailybot-e2e-TtCjnq/out/share-1280-dark.png",
+    "/var/folders/2m/jj1m_pw93g56yqgx0xj6yvzm0000gn/T/dailybot-e2e-TtCjnq/out/chat-1920-light.png",
+    "/var/folders/2m/jj1m_pw93g56yqgx0xj6yvzm0000gn/T/dailybot-e2e-TtCjnq/out/stage-1920-light.png",
+    "/var/folders/2m/jj1m_pw93g56yqgx0xj6yvzm0000gn/T/dailybot-e2e-TtCjnq/out/share-1920-light.png",
+    "/var/folders/2m/jj1m_pw93g56yqgx0xj6yvzm0000gn/T/dailybot-e2e-TtCjnq/out/chat-1920-dark.png",
+    "/var/folders/2m/jj1m_pw93g56yqgx0xj6yvzm0000gn/T/dailybot-e2e-TtCjnq/out/stage-1920-dark.png",
+    "/var/folders/2m/jj1m_pw93g56yqgx0xj6yvzm0000gn/T/dailybot-e2e-TtCjnq/out/share-1920-dark.png",
+    "/var/folders/2m/jj1m_pw93g56yqgx0xj6yvzm0000gn/T/dailybot-e2e-TtCjnq/out/chat-375-light.png",
+    "/var/folders/2m/jj1m_pw93g56yqgx0xj6yvzm0000gn/T/dailybot-e2e-TtCjnq/out/stage-375-light.png",
+    "/var/folders/2m/jj1m_pw93g56yqgx0xj6yvzm0000gn/T/dailybot-e2e-TtCjnq/out/share-375-light.png",
+    "/var/folders/2m/jj1m_pw93g56yqgx0xj6yvzm0000gn/T/dailybot-e2e-TtCjnq/out/chat-375-dark.png",
+    "/var/folders/2m/jj1m_pw93g56yqgx0xj6yvzm0000gn/T/dailybot-e2e-TtCjnq/out/stage-375-dark.png",
+    "/var/folders/2m/jj1m_pw93g56yqgx0xj6yvzm0000gn/T/dailybot-e2e-TtCjnq/out/share-375-dark.png"
+  ],
+  "metrics": [
+    {
+      "width": 1280,
+      "colorScheme": "light",
+      "card": {
+        "x": 276,
+        "y": 576.984375,
+        "width": 510,
+        "height": 269
+      },
+      "before": {
+        "x": 8.5,
+        "y": 302,
+        "width": 54,
+        "height": 54
+      },
+      "after": {
+        "x": 8.5,
+        "y": 302,
+        "width": 54,
+        "height": 54
+      },
+      "table": {
+        "width": 860,
+        "scroll": 860,
+        "head": "rgb(243, 245, 244)"
+      }
+    },
+    {
+      "width": 1280,
+      "colorScheme": "dark",
+      "card": {
+        "x": 276,
+        "y": 576.984375,
+        "width": 510,
+        "height": 269
+      },
+      "before": {
+        "x": 8.5,
+        "y": 302,
+        "width": 54,
+        "height": 54
+      },
+      "after": {
+        "x": 8.5,
+        "y": 302,
+        "width": 54,
+        "height": 54
+      },
+      "table": {
+        "width": 860,
+        "scroll": 860,
+        "head": "rgb(20, 24, 21)"
+      }
+    },
+    {
+      "width": 1920,
+      "colorScheme": "light",
+      "card": {
+        "x": 620,
+        "y": 562.265625,
+        "width": 510,
+        "height": 269
+      },
+      "before": {
+        "x": 12,
+        "y": 335.5,
+        "width": 195,
+        "height": 48
+      },
+      "after": {
+        "x": 12,
+        "y": 335.5,
+        "width": 195,
+        "height": 48
+      },
+      "table": {
+        "width": 860,
+        "scroll": 860,
+        "head": "rgb(243, 245, 244)"
+      }
+    },
+    {
+      "width": 1920,
+      "colorScheme": "dark",
+      "card": {
+        "x": 620,
+        "y": 562.265625,
+        "width": 510,
+        "height": 269
+      },
+      "before": {
+        "x": 12,
+        "y": 335.5,
+        "width": 195,
+        "height": 48
+      },
+      "after": {
+        "x": 12,
+        "y": 335.5,
+        "width": 195,
+        "height": 48
+      },
+      "table": {
+        "width": 860,
+        "scroll": 860,
+        "head": "rgb(20, 24, 21)"
+      }
+    },
+    {
+      "width": 375,
+      "colorScheme": "light",
+      "card": {
+        "x": 14,
+        "y": 617.34375,
+        "width": 347,
+        "height": 254.78125
+      },
+      "before": {
+        "x": -162.5,
+        "y": 281,
+        "width": 44,
+        "height": 47
+      },
+      "after": {
+        "x": -162.5,
+        "y": 281,
+        "width": 44,
+        "height": 47
+      },
+      "table": {
+        "width": 339,
+        "scroll": 339,
+        "head": "rgb(243, 245, 244)"
+      }
+    },
+    {
+      "width": 375,
+      "colorScheme": "dark",
+      "card": {
+        "x": 14,
+        "y": 617.34375,
+        "width": 347,
+        "height": 254.78125
+      },
+      "before": {
+        "x": -162.5,
+        "y": 281,
+        "width": 44,
+        "height": 47
+      },
+      "after": {
+        "x": -162.5,
+        "y": 281,
+        "width": 44,
+        "height": 47
+      },
+      "table": {
+        "width": 339,
+        "scroll": 339,
+        "head": "rgb(20, 24, 21)"
+      }
+    }
+  ],
+  "errors": []
+}

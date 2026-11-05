@@ -4,7 +4,6 @@ import type { ConnectorCatalogEntry } from '../../src/connectors/framework/servi
 import { DISCONNECT_PENDING } from '../../src/contracts/domain';
 import { api } from './api';
 import { useFocusRescue } from './modal';
-import { SearchSettings } from './SearchSettings';
 
 const INTRO = '连接后，可以在每个助手的详情里选择它能用哪些内容，例如仓库、群、页面或邮箱文件夹。密钥只保存在这台电脑上，不会发给模型。';
 const WRITE_NOTE = '助手要在这些应用里发送或新建内容时，都会先生成确认卡，你确认后才发送。';
@@ -400,7 +399,6 @@ export function ConnectorSettings() {
       onLogin={(id, fields) => void changeLogin(id, () => api<LoginView>(`/api/connectors/${id}/login`, { fields }))}
       onCancelLogin={id => void changeLogin(id, () => api<LoginView>(`/api/connectors/${id}/login`, undefined, 'DELETE'))}
     />
-    <SearchSettings />
     </>
   );
 }

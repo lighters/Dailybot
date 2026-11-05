@@ -1,0 +1,401 @@
+{
+  "chat-desktop": {
+    "horizontalScroll": false,
+    "smallText": [],
+    "visibleFileInputs": 0
+  },
+  "entry-详情-desktop": {
+    "horizontalScroll": false,
+    "smallText": [],
+    "visibleFileInputs": 0
+  },
+  "entry-成果-desktop": {
+    "horizontalScroll": false,
+    "smallText": [],
+    "visibleFileInputs": 0
+  },
+  "settings-general-desktop": {
+    "horizontalScroll": false,
+    "smallText": [],
+    "visibleFileInputs": 0
+  },
+  "settings-notifications-desktop": {
+    "horizontalScroll": false,
+    "smallText": [],
+    "visibleFileInputs": 0
+  },
+  "settings-models-desktop": {
+    "horizontalScroll": false,
+    "smallText": [],
+    "visibleFileInputs": 0
+  },
+  "settings-connections-desktop": {
+    "horizontalScroll": false,
+    "smallText": [],
+    "visibleFileInputs": 0
+  },
+  "settings-channels-desktop": {
+    "horizontalScroll": false,
+    "smallText": [],
+    "visibleFileInputs": 0
+  },
+  "settings-appshots-desktop": {
+    "horizontalScroll": false,
+    "smallText": [],
+    "visibleFileInputs": 0
+  },
+  "settings-computer-desktop": {
+    "horizontalScroll": false,
+    "smallText": [],
+    "visibleFileInputs": 0
+  },
+  "settings-search-desktop": {
+    "horizontalScroll": false,
+    "smallText": [],
+    "visibleFileInputs": 0
+  },
+  "settings-memory-desktop": {
+    "horizontalScroll": false,
+    "smallText": [],
+    "visibleFileInputs": 0
+  },
+  "settings-skills-desktop": {
+    "horizontalScroll": false,
+    "smallText": [],
+    "visibleFileInputs": 0
+  },
+  "settings-permissions-desktop": {
+    "horizontalScroll": false,
+    "smallText": [],
+    "visibleFileInputs": 0
+  },
+  "settings-usage-desktop": {
+    "horizontalScroll": false,
+    "smallText": [],
+    "visibleFileInputs": 0
+  },
+  "settings-updates-desktop": {
+    "horizontalScroll": false,
+    "smallText": [],
+    "visibleFileInputs": 0
+  },
+  "rail-desktop": {
+    "horizontalScroll": false,
+    "smallText": [],
+    "visibleFileInputs": 0
+  },
+  "group-chat-desktop": {
+    "horizontalScroll": false,
+    "smallText": [],
+    "visibleFileInputs": 0
+  },
+  "group-mention-desktop": {
+    "horizontalScroll": false,
+    "smallText": [],
+    "visibleFileInputs": 0
+  },
+  "group-typing-desktop": {
+    "horizontalScroll": false,
+    "smallText": [],
+    "visibleFileInputs": 0
+  },
+  "group-done-desktop": {
+    "horizontalScroll": false,
+    "smallText": [],
+    "visibleFileInputs": 0
+  },
+  "group-details-desktop": {
+    "horizontalScroll": false,
+    "smallText": [],
+    "visibleFileInputs": 0
+  },
+  "new-menu-desktop": {
+    "horizontalScroll": false,
+    "smallText": [],
+    "visibleFileInputs": 0
+  },
+  "new-group-dialog-desktop": {
+    "horizontalScroll": false,
+    "smallText": [],
+    "visibleFileInputs": 0
+  },
+  "group-flow-desktop": {
+    "stopped": [
+      "已停止"
+    ],
+    "speakers": [
+      "研究助手",
+      "Daily"
+    ]
+  },
+  "errors-desktop": [],
+  "chat-wide": {
+    "horizontalScroll": false,
+    "smallText": [],
+    "visibleFileInputs": 0
+  },
+  "entry-详情-wide": {
+    "horizontalScroll": false,
+    "smallText": [],
+    "visibleFileInputs": 0
+  },
+  "entry-成果-wide": {
+    "horizontalScroll": false,
+    "smallText": [],
+    "visibleFileInputs": 0
+  },
+  "settings-general-wide": {
+    "horizontalScroll": false,
+    "smallText": [],
+    "visibleFileInputs": 0
+  },
+  "settings-notifications-wide": {
+    "horizontalScroll": false,
+    "smallText": [],
+    "visibleFileInputs": 0
+  },
+  "settings-models-wide": {
+    "horizontalScroll": false,
+    "smallText": [],
+    "visibleFileInputs": 0
+  },
+  "settings-connections-wide": {
+    "horizontalScroll": false,
+    "smallText": [],
+    "visibleFileInputs": 0
+  },
+  "settings-channels-wide": {
+    "horizontalScroll": false,
+    "smallText": [],
+    "visibleFileInputs": 0
+  },
+  "settings-appshots-wide": {
+    "horizontalScroll": false,
+    "smallText": [],
+    "visibleFileInputs": 0
+  },
+  "settings-computer-wide": {
+    "horizontalScroll": false,
+    "smallText": [],
+    "visibleFileInputs": 0
+  },
+  "settings-search-wide": {
+    "horizontalScroll": false,
+    "smallText": [],
+    "visibleFileInputs": 0
+  },
+  "settings-memory-wide": {
+    "horizontalScroll": false,
+    "smallText": [],
+    "visibleFileInputs": 0
+  },
+  "settings-skills-wide": {
+    "horizontalScroll": false,
+    "smallText": [],
+    "visibleFileInputs": 0
+  },
+  "settings-permissions-wide": {
+    "horizontalScroll": false,
+    "smallText": [],
+    "visibleFileInputs": 0
+  },
+  "settings-usage-wide": {
+    "horizontalScroll": false,
+    "smallText": [],
+    "visibleFileInputs": 0
+  },
+  "settings-updates-wide": {
+    "horizontalScroll": false,
+    "smallText": [],
+    "visibleFileInputs": 0
+  },
+  "rail-wide": {
+    "horizontalScroll": false,
+    "smallText": [],
+    "visibleFileInputs": 0
+  },
+  "group-chat-wide": {
+    "horizontalScroll": false,
+    "smallText": [],
+    "visibleFileInputs": 0
+  },
+  "group-mention-wide": {
+    "horizontalScroll": false,
+    "smallText": [],
+    "visibleFileInputs": 0
+  },
+  "group-typing-wide": {
+    "horizontalScroll": false,
+    "smallText": [],
+    "visibleFileInputs": 0
+  },
+  "group-done-wide": {
+    "horizontalScroll": false,
+    "smallText": [],
+    "visibleFileInputs": 0
+  },
+  "group-details-wide": {
+    "horizontalScroll": false,
+    "smallText": [],
+    "visibleFileInputs": 0
+  },
+  "new-menu-wide": {
+    "horizontalScroll": false,
+    "smallText": [],
+    "visibleFileInputs": 0
+  },
+  "new-group-dialog-wide": {
+    "horizontalScroll": false,
+    "smallText": [],
+    "visibleFileInputs": 0
+  },
+  "group-flow-wide": {
+    "stopped": [
+      "已停止",
+      "已停止"
+    ],
+    "speakers": [
+      "研究助手",
+      "Daily",
+      "研究助手",
+      "Daily"
+    ]
+  },
+  "errors-wide": [],
+  "chat-phone": {
+    "horizontalScroll": false,
+    "smallText": [],
+    "visibleFileInputs": 0
+  },
+  "entry-详情-phone": {
+    "horizontalScroll": false,
+    "smallText": [],
+    "visibleFileInputs": 0
+  },
+  "entry-成果-phone": {
+    "horizontalScroll": false,
+    "smallText": [],
+    "visibleFileInputs": 0
+  },
+  "settings-general-phone": {
+    "horizontalScroll": false,
+    "smallText": [],
+    "visibleFileInputs": 0
+  },
+  "settings-notifications-phone": {
+    "horizontalScroll": false,
+    "smallText": [],
+    "visibleFileInputs": 0
+  },
+  "settings-models-phone": {
+    "horizontalScroll": false,
+    "smallText": [],
+    "visibleFileInputs": 0
+  },
+  "settings-connections-phone": {
+    "horizontalScroll": false,
+    "smallText": [],
+    "visibleFileInputs": 0
+  },
+  "settings-channels-phone": {
+    "horizontalScroll": false,
+    "smallText": [],
+    "visibleFileInputs": 0
+  },
+  "settings-appshots-phone": {
+    "horizontalScroll": false,
+    "smallText": [],
+    "visibleFileInputs": 0
+  },
+  "settings-computer-phone": {
+    "horizontalScroll": false,
+    "smallText": [],
+    "visibleFileInputs": 0
+  },
+  "settings-search-phone": {
+    "horizontalScroll": false,
+    "smallText": [],
+    "visibleFileInputs": 0
+  },
+  "settings-memory-phone": {
+    "horizontalScroll": false,
+    "smallText": [],
+    "visibleFileInputs": 0
+  },
+  "settings-skills-phone": {
+    "horizontalScroll": false,
+    "smallText": [],
+    "visibleFileInputs": 0
+  },
+  "settings-permissions-phone": {
+    "horizontalScroll": false,
+    "smallText": [],
+    "visibleFileInputs": 0
+  },
+  "settings-usage-phone": {
+    "horizontalScroll": false,
+    "smallText": [],
+    "visibleFileInputs": 0
+  },
+  "settings-updates-phone": {
+    "horizontalScroll": false,
+    "smallText": [],
+    "visibleFileInputs": 0
+  },
+  "menu-phone": {
+    "horizontalScroll": false,
+    "smallText": [],
+    "visibleFileInputs": 0
+  },
+  "group-chat-phone": {
+    "horizontalScroll": false,
+    "smallText": [],
+    "visibleFileInputs": 0
+  },
+  "group-mention-phone": {
+    "horizontalScroll": false,
+    "smallText": [],
+    "visibleFileInputs": 0
+  },
+  "group-typing-phone": {
+    "horizontalScroll": false,
+    "smallText": [],
+    "visibleFileInputs": 0
+  },
+  "group-done-phone": {
+    "horizontalScroll": false,
+    "smallText": [],
+    "visibleFileInputs": 0
+  },
+  "group-details-phone": {
+    "horizontalScroll": false,
+    "smallText": [],
+    "visibleFileInputs": 0
+  },
+  "new-menu-phone": {
+    "horizontalScroll": true,
+    "smallText": [],
+    "visibleFileInputs": 0
+  },
+  "new-group-dialog-phone": {
+    "horizontalScroll": false,
+    "smallText": [],
+    "visibleFileInputs": 0
+  },
+  "group-flow-phone": {
+    "stopped": [
+      "已停止",
+      "已停止",
+      "已停止"
+    ],
+    "speakers": [
+      "研究助手",
+      "Daily",
+      "研究助手",
+      "Daily",
+      "研究助手",
+      "Daily"
+    ]
+  },
+  "errors-phone": []
+}

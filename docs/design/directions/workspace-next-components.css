@@ -1,0 +1,92 @@
+/* Shared prototype primitives. Production tokens are imported verbatim; only approved extensions live here. */
+:root {
+  --prototype-title:26px;
+  --prototype-section:17px;
+  --weight-regular:400;
+  --weight-medium:500;
+  --weight-semibold:600;
+  --prototype-font:-apple-system,BlinkMacSystemFont,'PingFang SC','Microsoft YaHei',sans-serif;
+  --prototype-backdrop:color-mix(in srgb,var(--ink) 24%,transparent);
+  font:var(--font-body)/var(--leading-reading) var(--prototype-font);
+}
+button {
+  display:inline-flex;align-items:center;justify-content:center;gap:var(--space-2);
+  min-height:var(--control-l);min-width:var(--control-l);padding:var(--space-2) var(--space-4);
+  border:1px solid var(--line-strong);border-radius:var(--radius-pill);background:var(--bg);color:var(--text);
+  font-size:var(--font-footnote);font-weight:var(--weight-medium);line-height:var(--leading-ui);
+  cursor:pointer;white-space:nowrap;box-shadow:none;
+  transition:background var(--duration-base) var(--ease-out),border-color var(--duration-base) var(--ease-out);
+}
+button:hover {background:var(--conversation-rail);border-color:var(--text-3)}
+button:disabled {cursor:not-allowed;opacity:.55}
+button:is(.primary,.ws-primary) {background:var(--accent);color:var(--on-accent);border-color:transparent}
+button:is(.primary,.ws-primary):hover {background:color-mix(in srgb,var(--accent) 90%,var(--on-accent))}
+button:is(.quiet,.ws-quiet,.ws-back) {background:transparent;border-color:transparent}
+button:is(.quiet,.ws-quiet,.ws-back):hover {background:var(--conversation-rail)}
+button:is(.danger,.ws-danger) {color:var(--danger-text)}
+/* Compact visual surface inside the larger, non-overlapping hit area. */
+button.action-button {
+  position:relative;isolation:isolate;min-height:var(--control-l);
+  padding:0 var(--space-3);border:0;background:transparent;color:var(--text);
+}
+button.action-button::before {
+  content:'';position:absolute;z-index:-1;inset:4px 0;
+  border:1px solid var(--line-strong);border-radius:var(--radius-pill);background:var(--bg);
+}
+button.action-button:hover {background:transparent}
+button.action-button:hover::before {background:var(--conversation-rail);border-color:var(--text-3)}
+button.action-button:is(.primary,.ws-primary) {background:transparent;color:var(--on-accent)}
+button.action-button:is(.primary,.ws-primary)::before {background:var(--accent);border-color:transparent}
+button.action-button:is(.primary,.ws-primary):hover::before {
+  background:color-mix(in srgb,var(--accent) 90%,var(--on-accent));
+}
+button.action-button:is(.quiet,.ws-quiet,.ws-back)::before {background:transparent;border-color:transparent}
+button.action-button:is(.quiet,.ws-quiet,.ws-back):hover::before {background:var(--conversation-rail)}
+button.action-button:is(.danger,.ws-danger) {color:var(--danger-text)}
+button.action-button svg {width:16px;height:16px}
+button.icon-button {width:var(--control-l);padding:0;flex-shrink:0;border-color:transparent;background:transparent}
+button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible,summary:focus-visible {
+  outline:2px solid var(--accent-strong);outline-offset:3px;
+}
+.ws-button {flex-shrink:0}
+.ws-back {padding-left:0;margin:-8px 0 16px}
+/* State is conveyed by label plus color. All switches share geometry and checked color. */
+button[role=switch] {
+  position:relative;flex-shrink:0;width:48px;height:var(--control-l);min-width:48px;
+  padding:0;border:0;background:transparent;box-shadow:none;
+}
+button[role=switch]::before {
+  content:'';position:absolute;width:36px;height:22px;left:6px;top:11px;
+  border-radius:var(--radius-pill);background:var(--text-3);
+}
+button[role=switch] > span {
+  position:absolute;width:16px;height:16px;left:9px;top:14px;border-radius:var(--radius-circle);
+  background:var(--on-ink);transition:transform var(--duration-base) var(--ease-out);
+}
+button[role=switch][aria-checked=true]::before {background:var(--accent-strong)}
+button[role=switch][aria-checked=true] > span {transform:translateX(14px)}
+/* Objects have one neutral surface. Attention belongs to the status label, not a second card theme. */
+:is(.page-card,.decision,.wp-responsibility,.wp-pending-item,.ws-entity,.starter-list button) {
+  border:1px solid var(--line);border-radius:var(--radius-l);background:var(--bg);box-shadow:none;
+}
+:is(.page-card,.wp-pending-item,.starter-list button):hover {border-color:var(--line-strong);background:var(--conversation-rail)}
+:is(.tag,.ws-tag,.wp-badge) {
+  display:inline-flex;align-items:center;gap:4px;padding:4px 8px;line-height:var(--leading-ui);
+  font-size:var(--font-caption);font-weight:var(--weight-medium);border-radius:var(--radius-s);
+  color:var(--accent-text);background:var(--accent-soft);
+}
+:is(.notice,.ws-notice,.wp-note) {
+  padding:var(--space-4);border:0;border-radius:var(--radius-m);background:var(--conversation-rail);
+  color:var(--text-3);font-size:var(--font-footnote);line-height:var(--leading-reading);
+}
+
+:is(.tag.warn,.notice.warn,.ws-warning,.wp-warning) {color:var(--warn-text);background:var(--warn-soft)}
+:is(.tag.error,.notice.error,.ws-error) {color:var(--danger-text);background:var(--danger-soft)}
+:is(.tag.neutral,.ws-neutral) {color:var(--text-3);background:var(--conversation-rail)}
+strong,b,h1,h2,h3 {font-weight:var(--weight-semibold)}
+
+.ws-loading {padding:var(--space-4);margin-block:var(--space-5);border:1px solid var(--line);border-radius:var(--radius-l)}
+.ws-loading p {font-size:var(--font-footnote);color:var(--text-2)}
+.skeleton-lines {display:grid;gap:var(--space-2);margin-block:var(--space-4)}
+.skeleton-lines span {height:var(--space-3);width:80%;background:var(--conversation-hover);border-radius:var(--radius-s)}
+.skeleton-lines span:last-child {width:55%}

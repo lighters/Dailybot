@@ -1,0 +1,154 @@
+[
+  {
+    "width": 375,
+    "rail": [
+      {
+        "name": "关闭 Bot 列表",
+        "width": 44,
+        "height": 44,
+        "background": "rgba(0, 0, 0, 0)",
+        "radius": "999px"
+      },
+      {
+        "name": "新建",
+        "width": 84,
+        "height": 44,
+        "background": "rgba(0, 0, 0, 0)",
+        "radius": "12px"
+      },
+      {
+        "name": "待处理",
+        "width": 239,
+        "height": 44,
+        "background": "rgba(0, 0, 0, 0)",
+        "radius": "12px"
+      },
+      {
+        "name": "目标",
+        "width": 239,
+        "height": 44,
+        "background": "rgba(0, 0, 0, 0)",
+        "radius": "12px"
+      },
+      {
+        "name": "成果",
+        "width": 239,
+        "height": 44,
+        "background": "rgba(0, 0, 0, 0)",
+        "radius": "12px"
+      }
+    ],
+    "failures": [
+      {
+        "text": "打开「合成验收助手」的聊天",
+        "height": 44,
+        "background": "rgba(0, 0, 0, 0)",
+        "color": "rgb(16, 34, 31)",
+        "before": "34px"
+      },
+      {
+        "text": "重新发送",
+        "height": 44,
+        "background": "rgba(0, 0, 0, 0)",
+        "color": "rgb(16, 34, 31)",
+        "before": "34px"
+      },
+      {
+        "text": "编辑后重发",
+        "height": 44,
+        "background": "rgba(0, 0, 0, 0)",
+        "color": "rgb(16, 34, 31)",
+        "before": "34px"
+      },
+      {
+        "text": "检查模型连接",
+        "height": 44,
+        "background": "rgba(0, 0, 0, 0)",
+        "color": "rgb(16, 34, 31)",
+        "before": "34px"
+      }
+    ],
+    "states": [
+      {
+        "name": "assistant",
+        "edit": {
+          "x": 305,
+          "y": 90.640625,
+          "w": 50,
+          "h": 44,
+          "cx": 330,
+          "cy": 112.640625,
+          "text": "编辑",
+          "surface": 36
+        },
+        "avatar": {
+          "x": 21,
+          "y": 94.640625,
+          "w": 36,
+          "h": 36,
+          "cx": 39,
+          "cy": 112.640625
+        },
+        "close": {
+          "x": 311,
+          "y": 16,
+          "w": 44,
+          "h": 44,
+          "cx": 333,
+          "cy": 38
+        },
+        "title": "助手详情",
+        "headerEdits": 0,
+        "editCount": 1,
+        "titleCount": 1,
+        "overflow": false,
+        "editorOpened": true,
+        "focusReturned": true
+      },
+      {
+        "mark": {
+          "width": 36,
+          "height": 36,
+          "outside": false
+        }
+      },
+      {
+        "name": "group",
+        "edit": {
+          "x": 305,
+          "y": 90.640625,
+          "w": 50,
+          "h": 44,
+          "cx": 330,
+          "cy": 112.640625,
+          "text": "编辑",
+          "surface": 36
+        },
+        "avatar": {
+          "x": 21,
+          "y": 94.640625,
+          "w": 36,
+          "h": 36,
+          "cx": 39,
+          "cy": 112.640625
+        },
+        "close": {
+          "x": 311,
+          "y": 16,
+          "w": 44,
+          "h": 44,
+          "cx": 333,
+          "cy": 38
+        },
+        "title": "群聊详情",
+        "headerEdits": 0,
+        "editCount": 1,
+        "titleCount": 1,
+        "overflow": false,
+        "editorOpened": true,
+        "focusReturned": true
+      }
+    ],
+    "errors": []
+  }
+]

@@ -39,6 +39,15 @@ API：`GET /api/pages/:id`、`GET /api/pages/:id/download?format=md|html`；消�
 回滚前排空/取消任务、停机全目录备份，并成对恢复旧应用/备份，勿让旧运行时接手未结Page任务。
 验收与范围见[Page分支验收](2026-11-03-page-acceptance.md)，真实模型/合入推送/发布需另授权。
 
+## workspace-next 验收分支
+
+`codex/workspace-next` 仅在隔离宿主验收，未安装或发布客户端。设置 `#settings/models` 管理连接，
+`#settings/usage` 管理请求预算，`#settings/search` 管理联网搜索。旧预算设置仍在原 hash。
+渠道与应用快照为明确的未接入说明，电脑操作继续使用现有本机命令确认合同；更新页调用现有客户端入口。
+回访摘要读取已有 Inbox / pending，不建立第二份任务状态；点击返回原消息，决策仍在原卡进行。
+无数据库迁移，旧数据保持兼容；回退本轮前端及生成 token 即恢复旧布局，不回写用户设置。
+[验收与能力差异](2026-11-05-workspace-next-acceptance.md)。
+
 ## 使用
 
 1. 点击“新建 Bot”，至少填写名称或职责。

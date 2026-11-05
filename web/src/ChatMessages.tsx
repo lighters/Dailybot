@@ -11,6 +11,7 @@ import {
   type MessageQuote,
   type TaskRecord,
 } from '../../src/contracts/domain';
+import type { PendingItem } from '../../src/tasks/pending';
 import type { Deliverable } from '../../src/contracts/deliverable';
 import type { TaskStep } from '../../src/contracts/events.js';
 import { dayKey, dayLabel } from './chat-timeline';
@@ -70,7 +71,6 @@ export type ChatMessagesProps = {
   onDraft: (value: string) => void;
   /** Adds a line after what the composer already holds. */
   onAddDraft?: (value: string) => void;
-  onCreateBot: () => void;
   onOpenBot: (botId: string) => void;
   onOpenRoutines: () => void;
   onRetry: (taskId: string) => void;
@@ -89,9 +89,6 @@ export type ChatMessagesProps = {
   mode?: string;
   /** The free model is open and not connected, so connect prompts lead to its invite code. */
   offerFreeModel?: boolean;
-  /** The user chose to look around in simulation first; only for this visit. */
-  connectCardHidden?: boolean;
-  onHideConnectCard?: () => void;
   onScheduleFrom?: (task: TaskRecord) => void;
   /** Results by task id, so a card can show its version and offer 继续修改. */
   deliverables?: Record<string, Deliverable>;
@@ -171,43 +168,48 @@ type AvatarProps = { bot: BotDefinition; big?: boolean; presence?: Presence };
 /** The Bot's mark; while it works, the ring around it says so (Design.md 在场感). */
 export function Avatar({ bot, big = false, presence }: AvatarProps) {
   const className = ['avatar', big ? 'big' : '', presence ?? ''].filter(Boolean).join(' ');
-  return <span className={className} style={{ background: avatarColor(bot.color) }}><Icon name="spark"/></span>;
+  return <span
+    className={className}
+    data-main={bot.isMain || undefined}
+    style={{ background: bot.isMain ? 'var(--accent)' : avatarColor(bot.color) }}
+  >
+    <Icon name="spark"/>
+  </span>;
 }
 
-const CONNECT_CARD_COPY = '模拟模式只演示界面流程，不会处理你的内容。连接一个模型，2 分钟就能用起来。';
+const CONNECT_CARD_COPY = '连接一个模型，就能开始真实工作。';
 const SIMULATED_CONNECT_BUTTON = '连接模型，真正处理这件事';
 const SIMULATED_RESENT_NOTE = '模拟回复 · 已用真实模型重新回答';
 
 type WelcomeProps = Pick<
   ChatMessagesProps,
-  'bot' | 'onDraft' | 'onCreateBot' | 'onOpenModels' | 'onHideConnectCard' | 'offerFreeModel'
+  'bot' | 'onDraft' | 'onOpenModels' | 'offerFreeModel' | 'mode'
 > & {
   showConnectCard: boolean;
 };
 
 function Welcome(props: WelcomeProps) {
-  const { bot, showConnectCard, onDraft, onCreateBot, onOpenModels, onHideConnectCard } = props;
+  const { bot, showConnectCard, onDraft, onOpenModels } = props;
   return (
     <div className="welcome">
       <Avatar bot={bot} big/>
-      <h1>我是 {bot.name}</h1>
-      <p>{bot.purpose}</p>
-      {showConnectCard && (
-        <section className="connect-card" aria-labelledby="connect-card-title">
-          <h2 id="connect-card-title"><span className="mode-dot simulation" aria-hidden="true"/>先连接一个模型</h2>
-          <p>{CONNECT_CARD_COPY}</p>
-          <div className="connect-card-actions">
-            <button className="primary" onClick={() => onOpenModels()}>{connectLabel(props.offerFreeModel)}</button>
-            <button type="button" className="connect-card-link" onClick={onHideConnectCard}>先用模拟模式看看</button>
-          </div>
-        </section>
-      )}
+      <h1>{bot.isMain ? '今天，想推进哪件事？' : `我是 ${bot.name}`}</h1>
+      <p>{bot.isMain ? '给我一份资料，或先说说你的想法。我们从这里开始。' : bot.purpose}</p>
       <div className="starter-actions">
         {startersFor(bot).map(starter => (
-          <button key={starter.label} onClick={() => onDraft(starter.draft)}><Icon name={starter.icon}/>{starter.label}</button>
+          <button key={starter.label} onClick={() => onDraft(starter.draft)}>
+            <Icon name={starter.icon}/><span>{starter.label}</span><Icon name="forward"/>
+          </button>
         ))}
-        {bot.isMain && <button onClick={onCreateBot}><Icon name="plus"/>创建专属助手</button>}
       </div>
+      {showConnectCard && (
+        <section className="connect-card" aria-labelledby="connect-card-title">
+          <h2 id="connect-card-title" className="visually-hidden">先连接一个模型</h2>
+          <p>{CONNECT_CARD_COPY}</p>
+          <button className="settings-button primary" onClick={() => onOpenModels()}>{connectLabel(props.offerFreeModel)}</button>
+        </section>
+      )}
+      {bot.isMain && props.mode === 'live' && <p className="welcome-connected-note">模型已连接 · 从一件具体的事开始</p>}
     </div>
   );
 }
@@ -259,9 +261,11 @@ function FailedTaskNotice({ task, supersededBy: later, onDraft, onResend, onOpen
     <div className="failed-task-notice" role="status">
       <p>{friendlyTaskError(task) ?? '这次回复没有完成。'}</p>
       <div className="failed-task-actions">
-        <button type="button" onClick={() => onResend(task)}>重新发送</button>
-        <button type="button" onClick={() => onDraft(task.prompt)}>编辑后重发</button>
-        {task.modelFailure?.kind !== 'budget' && <button type="button" onClick={() => onOpenModels()}>检查模型连接</button>}
+        <button className="settings-button" type="button" onClick={() => onResend(task)}>重新发送</button>
+        <button className="settings-button" type="button" onClick={() => onDraft(task.prompt)}>编辑后重发</button>
+        {task.modelFailure?.kind !== 'budget' && <button className="settings-button" type="button" onClick={() => onOpenModels()}>
+          检查模型连接
+        </button>}
       </div>
     </div>
   );
@@ -278,7 +282,7 @@ function SavedOperationNotice({ task, bots, onOpenBot }: { task: PresentedTask }
         <p>{created ? `「${created.name}」已创建` : '助手已创建'}，只是确认回复没有生成。{reason}</p>
         {created && (
           <div className="failed-task-actions">
-            <button type="button" onClick={() => onOpenBot(created.botId)}>打开「{created.name}」的聊天</button>
+            <button className="settings-button" type="button" onClick={() => onOpenBot(created.botId)}>打开「{created.name}」的聊天</button>
           </div>
         )}
       </div>
@@ -643,6 +647,7 @@ function RunningTask({ task, bot, steps, partialText, cancellingTaskId, onCancel
           {cancelling ? '正在停止…' : '停止'}
         </button>
       </div>
+      <p className="running-task-note">本次输入与资料已冻结；追加消息会作为新的任务排队。</p>
       <ModelUsageBadge usage={task.modelUsage} />
       <TaskSteps steps={steps} />
       <TaskCommands {...commandProps} taskId={task.taskId} botName={bot.name} />
@@ -683,12 +688,11 @@ export function ChatMessages(props: ChatMessagesProps) {
       {chat.messages.filter(m => m.role === 'user').length === 0 && (
         <Welcome
           bot={bot}
-          showConnectCard={bot.isMain && props.mode === 'simulation' && !props.connectCardHidden}
+          showConnectCard={bot.isMain && props.mode === 'simulation'}
           onDraft={props.onDraft}
-          onCreateBot={props.onCreateBot}
           onOpenModels={props.onOpenModels}
-          onHideConnectCard={props.onHideConnectCard}
           offerFreeModel={props.offerFreeModel}
+          mode={props.mode}
         />
       )}
       {visible.map((message, index) => (
@@ -711,13 +715,13 @@ export function ChatMessages(props: ChatMessagesProps) {
         </div>;
       })}
       {orphanDigests.map(task => (
-        <div key={task.taskId} className="message assistant" id={`task-digest-${task.taskId}`}>
+        <div key={task.taskId} className="message assistant" id={`task-digest-${task.taskId}`} tabIndex={-1}>
           <div className="message-label">{bot.name}</div>
           <PublishedDigest task={task} />
         </div>
       ))}
       {orphanReceipts.map(t => (
-        <div key={t.taskId} className="routine-receipt-group">
+        <div key={t.taskId} className="routine-receipt-group" id={`task-receipt-${t.taskId}`} tabIndex={-1}>
           <RoutineReceipt task={t} onOpenRoutines={props.onOpenRoutines} />
           {friendlyTaskError(t) && <p className="receipt-reply-error">{friendlyTaskError(t)}</p>}
           {taskOutcome(t).canRetry && (
@@ -743,4 +747,31 @@ export function ChatMessages(props: ChatMessagesProps) {
       ))}
     </>
   );
+}
+
+
+export type ReturnSummary = { status: 'available'; count: number; taskId: string } | { status: 'unavailable'; count: number };
+
+/** These are indexes to existing results/cards, never a second place to make a decision. */
+export function ConversationUpdates({ botId, summary, pending, onOpen }: {
+  botId: string;
+  summary?: ReturnSummary;
+  pending: PendingItem[];
+  onOpen: (item: { botId: string; taskId: string; kind?: PendingItem['kind'] }) => void;
+}) {
+  const [collapsed, setCollapsed] = useState(false);
+  if (!summary && pending.length === 0) return null;
+  return <section className="conversation-updates" aria-label="新的进展">
+    <div className="conversation-updates-heading">
+      <span>新的进展</span>
+      <button aria-expanded={!collapsed} onClick={() => setCollapsed(!collapsed)}>{collapsed ? '展开' : '收起'}</button>
+    </div>
+    {!collapsed && <div className="conversation-update-chips">
+      {summary?.status === 'available' && <button onClick={() => onOpen({ botId, taskId: summary.taskId })}>
+        {summary.count} 份计划结果 · 查看最新
+      </button>}
+      {summary?.status === 'unavailable' && <span role="status">有新计划结果，摘要暂时无法读取。</span>}
+      {pending.length > 0 && <button onClick={() => onOpen(pending[0])}>{pending.length} 件等你决定</button>}
+    </div>}
+  </section>;
 }

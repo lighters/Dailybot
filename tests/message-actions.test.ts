@@ -25,7 +25,7 @@ const count = (html: string, text: string) => html.split(text).length - 1;
 function render(messages: ChatMessage[], tasks: TaskRecord[], extra: Partial<ChatMessagesProps> = {}): string {
   const props: ChatMessagesProps = {
     bot, bots: [bot], chat: { bot, messages, tasks }, taskSteps: {}, deltas: {},
-    onDraft() {}, onCreateBot() {}, onOpenBot() {}, onOpenRoutines() {}, onRetry() {}, onResend() {}, onOpenModels() {},
+    onDraft() {}, onOpenBot() {}, onOpenRoutines() {}, onRetry() {}, onResend() {}, onOpenModels() {},
     async onConfirmProposal() {}, async onDismissProposal() {}, onRecall() {}, onReact() {}, onReply() {}, onCancelTask() {}, ...extra,
   };
   return renderToStaticMarkup(createElement(ChatMessages, props));

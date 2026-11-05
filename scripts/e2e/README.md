@@ -161,3 +161,18 @@ export DAILYBOT_E2E_PLAYWRIGHT=$(~/.local/bin/pw-local --project "$PWD" module-p
 `DAILYBOT_E2E_PLAYWRIGHT=$(pw-local --project "$PWD" module-path)`，再用
 `pw-local --project "$PWD" node scripts/e2e/<脚本> /tmp/<独立输出目录>`。
 这证明隔离浏览器行为，不代表原生办公软件、实体设备或最终审美验收。
+
+
+## workspace-next 布局验收
+
+使用上文隔离 runner 与 `pw-local` 提供的受管 Chromium；不接触生产数据或日常浏览器资料。
+
+- `e2e-workspace-layout.mjs`：三宽设置、输入框末行、手机抽屉和授权等待 / 读取失败投影。
+- `e2e-workspace-models.mjs`：真实模型连接 HTTP / 持久化，验证 Provider 为本地合成服务，不调用真实模型。
+- `e2e-workspace-return.mjs`：真实已存卡片 / 失败任务，合成 unread / Inbox 响应控制已读清零竞态。
+- `e2e-workspace-controls.mjs`：共享 CSS 控件夹具，三宽、双主题、四状态；不是业务执行证据。
+- `e2e-workspace-visual.mjs`：冻结源码作为参考，首屏 / 模型标题动作几何与文字范围误差不超过 1 CSS px。
+- `e2e-workspace-native.mjs`：另设 `DAILYBOT_E2E_ELECTRON` 为项目锁定版本的已校验二进制；
+  仅渲染器、临时 profile，不安装、不启动生产客户端主进程或更新服务；报告保留真实 Retina DPR。
+
+配对 PNG、测量 JSON 与归因记录一同复核，不能用总体相似度掩盖单个控件偏移。

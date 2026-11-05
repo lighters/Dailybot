@@ -41,6 +41,8 @@
 
 | 日期 | 文件 | 内容 |
 |---|---|---|
+| 11-04 | [ui-component-reuse](research/2026-11-04-ui-component-reuse.md) | Beautiful UI / Rare UI / beUI 组件选型、许可与桌面设置接入建议；尚未实施 |
+| 11-04 | [alma-local-implementation](research/2026-11-04-alma-local-implementation.md) | Alma 0.4.415：技术栈、电脑 / 浏览器、飞书 / 微信渠道、Appshot、搜索实现与 Dailybot 取舍（REA 静态研究） |
 | 10-16 | [grokbot-architecture-and-gap](research/2026-10-16-grokbot-architecture-and-gap.md) | Grok Bot 技术架构与 Dailybot 的 Tools / Skill 对比 |
 | 10-16 | [grokbot-skills-tools-prompts](research/2026-10-16-grokbot-skills-tools-prompts.md) | Grok Bot 能力逆向：Skill、Tools 与内置 Prompt |
 | 10-17 | [cue-vs-grokbot](research/2026-10-17-cue-vs-grokbot.md) | Cue 与 Grok Bot 设计对比及借鉴 |
@@ -72,6 +74,10 @@
 
 | 日期 | 文件 | 内容 | 状态 |
 |---|---|---|---|
+| 11-04 | [product-experience-design](design/2026-11-04-product-experience-design.md) · [完整交互稿 04](design/directions/workspace-next.html) · [验证记录](design/2026-11-04-product-prototype-verification.md) | 全产品体验提案 4：共享 token / 控件、账户菜单、导航文字态、设置密度与三宽联动原型 | 已确认；隔离分支已实现与验收，未安装发布，见 [实施验收](operations/2026-11-05-workspace-next-acceptance.md) |
+| 11-04 | [impeccable-settings-audit](design/2026-11-04-impeccable-settings-audit.md) · [优化稿 02](design/directions/alma-settings-refined.html) | 设置原型五维审计、桌面优先精修与 162 项状态/尺寸检查 | 优化稿待审阅，未改客户端 |
+| 11-04 | [visual-quality-baseline-design](design/2026-11-04-visual-quality-baseline-design.md) | Owner 确认的视觉底线、冻结截图、设计方法、验收与优化优先级 | 视觉标准已确认；优化待实施 |
+| 11-04 | [alma-settings-design](design/2026-11-04-alma-settings-design.md) · [交互稿](design/directions/alma-settings.html) | Alma 借鉴：模型连接、消息渠道、应用快照/电脑/搜索、更新；四份 spec 与一版 UI/UX | 更新稿视觉确认为最低标准；功能方案未实施 |
 | 11-03 | [grok-page-directions](design/2026-11-03-grok-page-directions.md) | Grok 对齐：多 Bot 聊天、Page 阅读、自然对话修订与 Share 本地导出 | 离线实现与独立审阅通过，主干集成 |
 | 11-03 | [conversation-next-directions](design/2026-11-03-conversation-next-directions.md) | 对话体验 B 原型，保留评选过程 | 已否决；先对齐 Grok Bot 实际设计 |
 | 11-03 | [dailybot-prd](design/dailybot-prd.md) | 产品 PRD：会议持续交付、目标进展、真实资料、交办与通知边界 | 需求基线，增量待实施 |

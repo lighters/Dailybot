@@ -1,0 +1,29 @@
+{
+  "checks": [
+    "scope-count-1280",
+    "scope-unbroken-1280",
+    "scope-unbroken-1280",
+    "scope-unbroken-1280",
+    "paragraph-wrap-1280",
+    "no-overflow-1280",
+    "scope-count-1920",
+    "scope-unbroken-1920",
+    "scope-unbroken-1920",
+    "scope-unbroken-1920",
+    "paragraph-wrap-1920",
+    "no-overflow-1920",
+    "underlying-navigation-hidden-panel",
+    "underlying-navigation-hidden-subpage",
+    "back-operable",
+    "panel-return-focus",
+    "scope-count-375",
+    "scope-unbroken-375",
+    "scope-unbroken-375",
+    "scope-unbroken-375",
+    "wrapped-action-right-align",
+    "paragraph-wrap-375",
+    "no-overflow-375",
+    "no-page-errors"
+  ],
+  "errors": []
+}

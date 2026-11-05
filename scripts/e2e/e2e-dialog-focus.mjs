@@ -72,7 +72,8 @@ for (const [name, width, height] of [['desktop', 1280, 720], ['phone', 375, 812]
     await page.waitForSelector('[aria-modal=true]', { state: 'detached' });
     const restored = await page.evaluate(() => document.querySelectorAll('[inert]').length === 0);
     const focus = await page.evaluate(() => document.activeElement?.getAttribute('aria-label') ?? document.activeElement?.tagName);
-    const returned = opener === undefined
+    const phoneDrawer = name === 'phone' && (dialog === 'create' || dialog === 'settings-from-menu');
+    const returned = phoneDrawer ? focus === '打开 Bot 列表' : opener === undefined
       || (opener === 'opener-edit' ? focus?.startsWith('编辑') : opener === 'opener-account' ? focus?.startsWith('账户与设置') : focus === opener);
     const panelKept = dialog !== 'settings-from-menu' || name === 'phone' || await page.locator('[aria-label="编辑助手"]').count() === 1;
     results[`${dialog}-${name}`] = { escaped: [...escaped], restored, focus, panelKept, focusedInside, keptWhileComposing };

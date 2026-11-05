@@ -1,4 +1,7 @@
-import { useEffect, useRef, type ReactNode } from 'react';
+import {
+  cloneElement, createContext, isValidElement, useContext, useEffect, useRef,
+  type ButtonHTMLAttributes, type ReactNode,
+} from 'react';
 import { Icon } from './icons';
 import { useFocusReturn } from './modal';
 import { panelSection, type PanelSection } from './panel';
@@ -6,14 +9,27 @@ import { panelSection, type PanelSection } from './panel';
 type SidePanelProps = {
   section: PanelSection;
   onClose: () => void;
-  /** Buttons that belong to this section, shown before close. */
+  /** Identity edit belongs beside the name; other section actions stay before close. */
   actions?: ReactNode;
   children: ReactNode;
 };
 
-/** The one panel beside the chat: the section's title when it has one, that section's actions, close, content. */
+const IdentityActionsContext = createContext<ReactNode>(null);
+
+/** The host owns the edit handler and disabled state; the identity owns its placement. */
+export function PanelIdentityActions() {
+  const action = useContext(IdentityActionsContext);
+  if (!action) return null;
+  const edit = isValidElement<ButtonHTMLAttributes<HTMLButtonElement>>(action) && action.type === 'button'
+    ? cloneElement(action, { className: 'settings-button', children: '编辑' })
+    : action;
+  return <div className="panel-identity-actions">{edit}</div>;
+}
+
+/** One visible destination title and close; the content keeps its distinct entity identity. */
 export function SidePanel({ section, onClose, actions, children }: SidePanelProps) {
-  const { title, titled } = panelSection(section);
+  const { title } = panelSection(section);
+  const identity = section === 'assistant' || section === 'group';
   const panel = useRef<HTMLElement>(null);
   // Back to the entry it was opened with (or a link such as 去开启), else the assistant's name in the header.
   useFocusReturn('.bot-heading, .group-heading');
@@ -22,13 +38,15 @@ export function SidePanel({ section, onClose, actions, children }: SidePanelProp
     if (!panel.current?.contains(document.activeElement)) panel.current?.focus({ preventScroll: true });
   }, [section]);
   return (
-    <aside ref={panel} tabIndex={-1} className={titled ? 'side-panel' : 'side-panel untitled'} aria-label={title}>
+    <aside ref={panel} tabIndex={-1} className="side-panel" aria-label={title}>
       <div className="panel-top">
-        {titled && <h2 className="panel-title">{title}</h2>}
-        {actions}
+        <h2 className="panel-title">{title}</h2>
+        {!identity && actions}
         <button className="panel-round" aria-label="关闭面板" onClick={onClose}><Icon name="close"/></button>
       </div>
-      <div className="panel-scroll">{children}</div>
+      <div className="panel-scroll">
+        <IdentityActionsContext.Provider value={identity ? actions : undefined}>{children}</IdentityActionsContext.Provider>
+      </div>
     </aside>
   );
 }

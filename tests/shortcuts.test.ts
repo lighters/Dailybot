@@ -62,16 +62,19 @@ describe('controls name their shortcut', () => {
   });
 
   it('marks the rail toggle, the rail search and the 新建助手 menu item with their keys', () => {
-    const html = renderToStaticMarkup(createElement(Sidebar, {
-      bots: [], activity: {}, unseen: {}, selected: '', open: true, showAll: false,
+    const renderRail = (open: boolean) => renderToStaticMarkup(createElement(Sidebar, {
+      bots: [], activity: {}, unseen: {}, selected: '', open, showAll: false,
       status: { text: '模拟模式', tone: 'simulation' as const },
       onSelect: noop, onCreate: noop, onCreateGroup: noop, onOpenSettings: noop, resultsOpen: false, unreadResults: 0,
       pendingPanelOpen: false, pendingCount: 0, onOpenPending: noop, goalsOpen: false, onOpenGoals: noop,
       onOpenResults: noop,
       onBotAction: noop, expanded: false, onToggleExpanded: noop, searchRef: createRef<HTMLInputElement>(), mac: true,
     }));
+    const html = renderRail(false);
+    const drawer = renderRail(true);
     expect(html).toMatch(/aria-label="展开助手列表"[^>]*aria-keyshortcuts="Meta\+B"|aria-keyshortcuts="Meta\+B"[^>]*aria-label="展开助手列表"/u);
-    expect(html).toMatch(/aria-keyshortcuts="Meta\+K"/u);
+    expect(drawer).toMatch(/aria-keyshortcuts="Meta\+K"/u);
+    expect(drawer).toMatch(/aria-label="关闭 Bot 列表"[^>]*aria-keyshortcuts="Escape"/u);
     expect(html).toContain('（⌘B）');
     // The rail button reads 新建 and opens the menu; ⌘N belongs to the 新建助手 item, which it opens without the menu.
     const menu = renderToStaticMarkup(createElement(RailNewMenu, {

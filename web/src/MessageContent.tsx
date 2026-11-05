@@ -122,14 +122,14 @@ export function documentSections(content: string): { line: number; level: number
   return sections.filter(section => section.level > 1);
 }
 
-export function MessageContent({ content, documentId, trailing }: {
-  content: string; documentId?: string; trailing?: ReactNode;
+export function MessageContent({ content, documentId, trailing, showContents = true }: {
+  content: string; documentId?: string; trailing?: ReactNode; showContents?: boolean;
 }) {
   const lines = content.replace(/\r\n/g, '\n').split('\n');
   const blocks: ReactNode[] = [];
   const sections = documentId ? documentSections(content) : [];
   for (let i = 0; i < lines.length; i++) {
-    if (documentId && sections[0]?.line === i) {
+    if (documentId && showContents && sections[0]?.line === i) {
       blocks.push(
         <details className="page-contents" open key="contents">
           <summary>On this page</summary>

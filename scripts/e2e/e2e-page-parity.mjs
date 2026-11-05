@@ -18,7 +18,9 @@ try {
       try {
         const page = await ctx.newPage();
         page.on('pageerror', error => evidence.errors.push(error.message));
+        if (width === 1920) await page.addInitScript(() => localStorage.setItem('dailybot.rail', 'expanded'));
         await page.goto(base);
+        if (width === 375) await page.locator('.mobile-menu').click();
         await page.locator(`.group-item[aria-label^="打开群聊 项目周会群"]`).click();
         await page.locator('.page-card-open').waitFor();
         await page.locator('.messages').evaluate(node => { node.scrollTop = 0; });
@@ -32,24 +34,34 @@ try {
         assert(await page.locator('.messages').evaluate(node => node.scrollTop) === 0,
           'Unchanged group message refresh must not move the reader');
         const before = await page.locator('.group-item').boundingBox();
+        const railBefore = await page.locator('.sidebar').boundingBox();
+        const markBefore = await page.locator('.group-item .group-mark').boundingBox();
         const card = await page.locator('.page-card').boundingBox();
-        assert(Math.abs(card.width - (width === 375 ? 297 : width === 1920 ? 700 : 660)) < 2);
+        assert(Math.abs(card.width - (width === 375 ? 347 : 510)) < 2);
         const chatPath = resolve(out, `chat-${width}-${colorScheme}.png`);
         await page.screenshot({ path: chatPath, animations: 'disabled' });
         evidence.screenshots.push(chatPath);
         assert(await page.locator('.message-body').filter({ hasText: '你可以打开这份报告查看' }).count() === 1);
-        assert(await page.locator('.page-outline p').count() === 8);
+        assert(await page.locator('.page-card-preview .markdown-heading.level-2').count() === 7);
         await page.locator('.page-card-open').click();
         await page.locator('.page-stage').waitFor();
         const after = await page.locator('.group-item').boundingBox();
+        const railAfter = await page.locator('.sidebar').boundingBox();
+        const markAfter = await page.locator('.group-item .group-mark').boundingBox();
+        assert(Math.abs(railBefore.width - railAfter.width) <= 1, 'Reading preserves rail width');
+        assert(Math.abs(markBefore.width - markAfter.width) <= 1, 'Reading preserves group avatar width');
+        assert(Math.abs(markBefore.height - markAfter.height) <= 1, 'Reading preserves group avatar height');
         assert(Math.abs(before.width - after.width) < 1 && Math.abs(before.height - after.height) < 1);
         assert(await page.locator('#chat-composer').count() === 1);
         assert(await page.locator('.page-companion').isVisible());
-        assert(await page.locator('.page-contents a').count() === 7);
+        assert(await page.locator('.page-side-contents a').count() === 7);
         const stagePath = resolve(out, `stage-${width}-${colorScheme}.png`);
         await page.screenshot({ path: stagePath, animations: 'disabled' });
         evidence.screenshots.push(stagePath);
-        await page.locator('.page-contents a').filter({ hasText: '下周行动' }).click();
+        if (width === 375) {
+          // The compact reading layout hides the side contents; its headings remain scrollable.
+          await page.locator('.page-document .markdown-heading', { hasText: '下周行动' }).focus();
+        } else await page.locator('.page-side-contents a').filter({ hasText: '下周行动' }).click();
         assert(await page.evaluate(() => document.activeElement?.textContent === '下周行动'));
         const table = await page.locator('.page-document .markdown-table-scroll').evaluate(node => ({
           width: node.clientWidth, scroll: node.scrollWidth,

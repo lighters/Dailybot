@@ -1,0 +1,29 @@
+{
+  "frozenAt": "2026-11-05",
+  "base": "1de4ea2a",
+  "files": {
+    "docs/design/directions/workspace-next-settings.js": "a4f5514b0cc50cb461a8f4a440b40e8f38ae7c5512a77ed4522713da0b2bc5af",
+    "docs/design/directions/workspace-next-panels.js": "ae5e5f778ba4567fba37940b27b36d7f64317bff056eb1c998722eb41191b54b",
+    "docs/design/directions/workspace-next-components.css": "9456da91f73339eedbc340aa5e40aa5ee40b642b57b9de6bcf651565496de87d",
+    "docs/design/directions/workspace-next-tokens.mjs": "953844e5d3214e7712eff272fd7d57feec90d089746015c1863b97580e7b9d85",
+    "docs/design/directions/workspace-next-tokens.css": "862443bb9f768fb57de22f33406849ca1878315033f422131b2ff0660ee3b070",
+    "docs/design/directions/workspace-next.css": "c20cd1934db9f4e9bfff5e62b4af024fc82ceaa157360425eee1946e7687f60c",
+    "docs/design/directions/workspace-next-panels.css": "15d0444da7db454f6ef6840c3b82ccbb77b3307b5750cb47276a0d27ded3602b",
+    "docs/design/directions/workspace-next.html": "ac50c1ab1e48ba7a43e75b1bab90daa89a50da3f01e6c231a7259a00fdc35f5d",
+    "docs/design/directions/workspace-next.js": "38d431d48a9937b11c13a8e9febe9891ec61613ff7a146c6e1cdd1c8c57262dd",
+    "docs/design/directions/workspace-next-settings.css": "1b64f82e11b0e8a7f902ae08611d4fe58318181f2af062ae76a188fb5e30b580",
+    "docs/plans/2026-11-05-workspace-next-implementation.md": "95288f355cd70e3fb19602920d584fb7e6b73a6162d8ba19bfa21c6c33b1df9b",
+    "docs/design/2026-11-04-channels-design.md": "89be70d84ed6bfeb5366d99be50820b4b83edd8e8b7f5e6baf3f618dde96ee81",
+    "docs/design/2026-11-04-context-tools-design.md": "6a1f7ebef69f68a2a00c877236dde0a78d594366bca1ec1c0b0d0e2655974c4f",
+    "docs/design/2026-11-04-model-connection-design.md": "9092681ee05931b46b6bd95bf91c4480fcb0f25a1fedb688ac3e0fa2ccd64942",
+    "docs/design/2026-11-04-product-prototype-verification.md": "6e11f948785e480f40f5e7a0f2163f39ba9ede5621300ce4431921e276bac46d",
+    "docs/design/2026-11-04-alma-settings-verification.md": "05fa3b9e5b9133dae92b67e93f02743f43bb4feaf04d709a62595d5d919d00cc",
+    "docs/design/2026-11-04-alma-settings-design.md": "674acc965c1c2fc05002a38175dbcb03adb38eb48eb417459cfe1e2842646aed",
+    "docs/design/2026-11-04-product-experience-design.md": "338edbce922beff5397f69f03ba3a59b96e427cc5670c8e2f34f108303547bdc",
+    "docs/design/2026-11-04-update-experience-design.md": "af31d249cc4a5388c59270acc53a012bc0349dcc2d47b88ac823d40a33c37e6f",
+    "docs/design/2026-11-04-visual-quality-baseline-design.md": "6f2fbcbb978d6ce032263581d3548fb8120cb991e9e5972c9c13a8120781640f",
+    "docs/design/2026-11-04-impeccable-settings-audit.md": "8a272175e0cf8cd09e5e24d0f361c35b1ccf676ee7e2a2687b035d63ab0301b4",
+    "docs/research/2026-11-04-alma-local-implementation.md": "810d6f76f9905744ab7cedfbf547ff80f6c9c54057c21ed90a9a4759a6209bdd",
+    "docs/research/2026-11-04-ui-component-reuse.md": "57b72f9876eee022433065bdbc57497a036ddf851680a254855a64f2032f88bb"
+  }
+}

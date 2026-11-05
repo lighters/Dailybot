@@ -26,7 +26,7 @@ const renderChat = (value: TaskRecord) => {
     bot, bots: [bot], chat: { bot, tasks: [value], messages: [{
       id: 'message', botId: bot.botId, taskId: value.taskId, role: 'user', content: value.prompt, createdAt: value.createdAt,
     }] }, taskSteps: {}, deltas: { [value.taskId]: 'UNSAVED_STREAM_TEXT' }, now: new Date('2026-11-02T12:00:00Z'),
-    onDraft() {}, onCreateBot() {}, onOpenBot() {}, onOpenRoutines() {}, onRetry() {}, onResend() {},
+    onDraft() {}, onOpenBot() {}, onOpenRoutines() {}, onRetry() {}, onResend() {},
     onOpenModels() {}, onCancelTask() {}, onConfirmProposal: async () => {}, onDismissProposal: async () => {},
   };
   return renderToStaticMarkup(createElement(ChatMessages, props));

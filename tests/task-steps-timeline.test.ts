@@ -27,24 +27,24 @@ describe('task step durations', () => {
 });
 
 describe('task step timeline', () => {
-  it('collapses several finished steps into a summary with the last step', () => {
+  it('collapses finished steps into one completed-count summary', () => {
     const html = render([step('a'), step('b'), step('c', { label: '读取网页' })]);
     expect(html).toMatch(/<details class="task-steps-timeline"(?! open)/);
-    expect(html).toContain('3 个步骤');
-    expect(html).toContain('最后：读取网页');
+    expect(html).toContain('查看工具步骤');
+    expect(html).toContain('已完成 3 项');
     expect(html).toContain('2 秒');
   });
 
-  it('keeps the list open while a step runs or after one failed', () => {
-    expect(render([step('a'), step('b', { status: 'running', finishedAt: undefined })])).toMatch(/<details[^>]* open=""/);
+  it('keeps progress and failure in a collapsed summary until the user opens it', () => {
+    expect(render([step('a'), step('b', { status: 'running', finishedAt: undefined })])).not.toMatch(/<details[^>]* open=""/);
     const failed = render([step('a'), step('b', { status: 'failed' })]);
-    expect(failed).toMatch(/<details[^>]* open=""/);
+    expect(failed).not.toMatch(/<details[^>]* open=""/);
     expect(failed).toContain('1 步失败');
   });
 
-  it('shows a single step as one line without a toggle', () => {
+  it('uses the same disclosure for one step', () => {
     const html = render([step('a', { label: '管理计划' })]);
-    expect(html).not.toContain('<details');
+    expect(html).toContain('<details');
     expect(html).toContain('管理计划');
   });
 });

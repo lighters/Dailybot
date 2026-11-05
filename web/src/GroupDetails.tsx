@@ -1,3 +1,4 @@
+import { PanelIdentityActions } from './SidePanel';
 import { useState } from 'react';
 import type { BotDefinition, TaskRecord } from '../../src/contracts/domain';
 import { GROUP_MEMBER_MAX, GROUP_TRANSCRIPT_MESSAGES, type GroupListing } from '../../src/contracts/group-chat';
@@ -97,6 +98,7 @@ export function GroupDetails({ view, bots, runs, busy, onChange, onArchive, onOp
         <GroupMark listing={view} size="big"/>
         <strong className="panel-name">{group.name}</strong>
         <span className="panel-role">群聊 · {host.name} 主持{active ? '' : ' · 已归档'}</span>
+        <PanelIdentityActions/>
       </section>
       <section className="panel-group">
         <h3>成员</h3>

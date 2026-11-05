@@ -133,7 +133,7 @@ describe('rail', () => {
 });
 
 describe('side panel', () => {
-  it('is one aside; 成果 is titled, the assistant page is its own title', () => {
+  it('is one aside with one visible panel title and one close for every destination', () => {
     const results = renderToStaticMarkup(createElement(SidePanel, {
       section: 'results', onClose: noop, children: createElement('p', null, '内容'),
     }));
@@ -146,9 +146,17 @@ describe('side panel', () => {
       section: 'assistant', onClose: noop, children: createElement('p', null, '内容'),
     }));
     expect(assistant).toContain('aria-label="助手详情"');
-    expect(assistant).not.toContain('<h2');
-    // Untitled, its edit and close float over the identity card instead of leaving a blank row above it.
-    expect(assistant).toContain('class="side-panel untitled"');
+    expect(assistant).toContain('<h2 class="panel-title">助手详情</h2>');
+    expect(assistant.match(/<h2 /gu)).toHaveLength(1);
+    expect(assistant).toContain('class="side-panel"');
+    for (const spec of PANEL_SECTIONS) {
+      const html = renderToStaticMarkup(createElement(SidePanel, {
+        section: spec.id, onClose: noop, children: createElement('p', null, '内容'),
+      }));
+      expect(html.match(/class="panel-title"/gu)).toHaveLength(1);
+      expect(html).toContain(`class="panel-title">${spec.title}</h2>`);
+      expect(buttons(html).filter(button => button.includes('aria-label="关闭面板"'))).toHaveLength(1);
+    }
     expect(results).toContain('class="side-panel"');
   });
 });
@@ -218,10 +226,11 @@ describe('group chat entries', () => {
     expect(menu).toContain('新建群聊');
   });
 
-  it('is one untitled panel headed by the group identity, in a fixed order with no tab bar', () => {
+  it('has one group panel title and one group identity in a fixed order without a tab bar', () => {
     const panel = renderToStaticMarkup(createElement(SidePanel, { section: 'group', onClose: noop, children: createElement('p') }));
     expect(panel).toContain('aria-label="群聊详情"');
-    expect(panel).not.toContain('<h2');
+    expect(panel).toContain('<h2 class="panel-title">群聊详情</h2>');
+    expect(panel.match(/<h2 /gu)).toHaveLength(1);
     const html = renderToStaticMarkup(createElement(GroupDetails, {
       view: groupView, bots: [bot, member], runs: [], busy: false, onChange: noop, onArchive: noop, onOpenTask: noop,
     }));
@@ -294,7 +303,6 @@ describe('连接一个模型 (F1, direction A)', () => {
     taskSteps: {},
     deltas: {},
     onDraft: noop,
-    onCreateBot: noop,
     onOpenBot: noop,
     onOpenRoutines: noop,
     onRetry: noop,
@@ -321,11 +329,9 @@ describe('连接一个模型 (F1, direction A)', () => {
     const welcome = renderToStaticMarkup(createElement(ChatMessages, {
       ...baseChatProps([], []),
       mode: 'simulation',
-      connectCardHidden: false,
-      onHideConnectCard: noop,
     }));
-    expect(welcome).toContain('模拟模式只演示界面流程，不会处理你的内容。连接一个模型，2 分钟就能用起来。');
-    expect(welcome).toContain('class="connect-card-link"');
+    expect(welcome).toContain('连接一个模型，就能开始真实工作。');
+    expect(welcome).not.toContain('先用模拟模式看看');
     const stripHidden = renderToStaticMarkup(createElement(SimulationStrip, {
       mode: 'simulation', onConnect: noop, cardOffersConnect: true,
     }));
@@ -359,7 +365,6 @@ describe('连接一个模型 (F1, direction A)', () => {
     const beforeHtml = renderToStaticMarkup(createElement(ChatMessages, {
       ...baseChatProps(simMessages, [simTask]),
       mode: 'simulation',
-      connectCardHidden: true,
     }));
     expect(beforeHtml).toContain('连接模型，真正处理这件事');
     expect(beforeHtml).not.toContain('模拟回复 · 已用真实模型重新回答');
@@ -370,7 +375,6 @@ describe('连接一个模型 (F1, direction A)', () => {
         model: { mode: 'chatgpt', providerId: 'fixture', modelId: 'fixture-1' },
       }]),
       mode: 'live',
-      connectCardHidden: true,
     }));
     expect(afterHtml).not.toContain('连接模型，真正处理这件事');
     expect(afterHtml).toContain('模拟回复 · 已用真实模型重新回答');

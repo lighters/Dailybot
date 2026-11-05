@@ -1,0 +1,11 @@
+{
+  "fixture": "Synthetic local provider; real HTTP/storage; no external account",
+  "verified": [
+    "invalid key not saved",
+    "input retained",
+    "valid key connected",
+    "verification requested",
+    "budget preserved",
+    "disconnect read back"
+  ]
+}

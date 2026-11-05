@@ -6,6 +6,7 @@
 
 | 文件 | 内容 |
 |---|---|
+| [2026-11-05-workspace-next-implementation.md](2026-11-05-workspace-next-implementation.md) | 已确认交互稿的客户端实施批次、真实能力映射和像素级验收合同 |
 | [2026-11-03-grok-page-iteration.md](2026-11-03-grok-page-iteration.md) · [冻结合同](2026-11-03-page-contract.md) | Page 主路径实现、复验与主干集成 |
 | [2026-11-03-roadmap-prd-review.md](2026-11-03-roadmap-prd-review.md) | Rex 与 agy 协作：核心范围、需求边界、分歧取舍及文档验证 |
 | [2026-11-03-magpie-integration.md](2026-11-03-magpie-integration.md) | Magpie 本机模型网关：显式连接、目录、Pi 流与预算 |

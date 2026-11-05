@@ -7,7 +7,11 @@ import { writeFileSync } from 'node:fs';
 const out = process.argv[3];
 const base = process.env.DAILYBOT_E2E_BASE ?? 'http://127.0.0.1:4391';
 const browser = await chromium.launch({ executablePath: process.env.DAILYBOT_E2E_CHROME });
-const viewports = { desktop: { width: 1280, height: 720 }, phone: { width: 375, height: 812 } };
+const viewports = {
+  desktop: { width:1280, height:900 },
+  wide: { width:1920, height:1080 },
+  phone: { width:375, height:900 },
+};
 const MIN_FONT_PX = 11;
 
 async function inspect(p) {
@@ -42,8 +46,8 @@ if (!(await (await fetch(`${base}/api/groups`)).json()).groups.length) {
  * 建群 → @ 两位 → 停止一位 → 群详情 (design §10). The @ goes through the list with the keyboard; the first member is
  * stopped while it types (the slow host streams replies slowly), the second still replies.
  */
-async function groupFlow(p, name, shot) {
-  await p.click('.group-item');
+async function groupFlow(p, name, shot, press) {
+  await press('.group-item');
   await p.waitForSelector('.group-heading');
   await shot('group-chat');
   const input = p.locator('#chat-composer');
@@ -72,7 +76,7 @@ async function groupFlow(p, name, shot) {
   await p.waitForSelector('.side-panel .panel-profile');
   await shot('group-details');
   await p.click('.side-panel [aria-label="关闭面板"]');
-  await p.click('.rail-new');
+  await press('.rail-new');
   await shot('new-menu');
   await p.click('.rail-new-menu [role="menuitem"]:has-text("新建群聊")');
   await p.waitForSelector('[role=dialog]');
@@ -99,32 +103,40 @@ for (const [name, viewport] of Object.entries(viewports)) {
     results[`${state}-${name}`] = await inspect(p);
   };
   await shot('chat');
-  // The approved conversation keeps the narrow rail visible on phones too.
+  async function press(selector) {
+    const railEntry = selector.startsWith('.rail') || selector === '.group-item';
+    if (name === 'phone' && railEntry && !await p.locator('.sidebar.open').count()) {
+      await p.click('.mobile-menu');
+    }
+    await p.click(selector);
+  }
+  // The approved narrow layout uses a drawer, leaving the whole width for the conversation.
   const entries = [['详情', ['.bot-heading']], ['成果', ['.rail-results']]];
   for (const [entry, opens] of entries) {
-    for (const selector of opens) await p.click(selector);
+    for (const selector of opens) await press(selector);
     await shot(`entry-${entry}`);
     await p.goto(base);
     await p.waitForSelector('.bot-item', { state: 'attached' });
   }
-  for (const section of ['general', 'memory', 'skills', 'computer', 'connections', 'permissions', 'notifications', 'usage', 'updates']) {
+  for (const section of ['general', 'notifications', 'models', 'connections', 'channels', 'appshots', 'computer',
+    'search', 'memory', 'skills', 'permissions', 'usage', 'updates']) {
     await p.goto(`${base}/#settings/${section}`);
     await p.waitForSelector('[role=dialog]');
     await shot(`settings-${section}`);
   }
   await p.goto(base);
   await p.waitForSelector('.bot-item', { state: 'attached' });
-  if (name === 'desktop') {
+  if (name !== 'phone') {
     await p.click('.sidebar [aria-label*="展开"]').catch(() => {});
     await shot('rail');
   } else {
-    await p.click('.rail-toggle');
+    await p.click('.mobile-menu');
     await shot('menu');
-    await p.click('.rail-toggle');
+    await p.locator('.nav-scrim').click({ position: { x: viewport.width - 8, y: 40 } });
   }
   await p.goto(base);
   await p.waitForSelector('.bot-item', { state: 'attached' });
-  results[`group-flow-${name}`] = await groupFlow(p, name, shot);
+  results[`group-flow-${name}`] = await groupFlow(p, name, shot, press);
   results[`errors-${name}`] = errors;
   await ctx.close();
 }

@@ -27,7 +27,7 @@ function task(patch: Partial<TaskRecord> = {}): TaskRecord {
 function render(messages: ChatMessage[], tasks: TaskRecord[] = [], extra: Partial<ChatMessagesProps> = {}): string {
   const props: ChatMessagesProps = {
     bot, bots: [bot], chat: { bot, messages, tasks }, taskSteps: {}, deltas: {}, now: NOW,
-    onDraft() {}, onCreateBot() {}, onOpenBot() {}, onOpenRoutines() {}, onRetry() {}, onResend() {}, onOpenModels() {},
+    onDraft() {}, onOpenBot() {}, onOpenRoutines() {}, onRetry() {}, onResend() {}, onOpenModels() {},
     async onConfirmProposal() {}, async onDismissProposal() {}, onCancelTask() {}, ...extra,
   };
   return renderToStaticMarkup(createElement(ChatMessages, props));
@@ -224,7 +224,7 @@ describe('failed reply after a saved operation', () => {
     const props: ChatMessagesProps = {
       bot, bots: [bot, created], chat: { bot, messages: [asked], tasks: [{ ...failed, createdBotId: 'new' }] },
       taskSteps: {}, deltas: {}, now: NOW,
-      onDraft() {}, onCreateBot() {}, onOpenBot() {}, onOpenRoutines() {}, onRetry() {}, onResend() {},
+      onDraft() {}, onOpenBot() {}, onOpenRoutines() {}, onRetry() {}, onResend() {},
       onOpenModels() {}, async onConfirmProposal() {}, async onDismissProposal() {}, onCancelTask() {},
     };
     const html = renderToStaticMarkup(createElement(ChatMessages, props));
@@ -257,7 +257,7 @@ describe('earlier messages', () => {
     ({ ...message(`m${index}`, '2026-10-17T09:00:00+08:00'), content: `第 ${index} 条` }));
   const withMore = (count: number, extra: Partial<ChatMessagesProps>) => renderToStaticMarkup(createElement(ChatMessages, {
     bot, bots: [bot], chat: { bot, messages: page(count), tasks: [], hasMore: true }, taskSteps: {}, deltas: {}, now: NOW,
-    onDraft() {}, onCreateBot() {}, onOpenBot() {}, onOpenRoutines() {}, onRetry() {}, onResend() {}, onOpenModels() {},
+    onDraft() {}, onOpenBot() {}, onOpenRoutines() {}, onRetry() {}, onResend() {}, onOpenModels() {},
     async onConfirmProposal() {}, async onDismissProposal() {}, onCancelTask() {}, ...extra,
   }));
 

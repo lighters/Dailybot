@@ -3,6 +3,7 @@ import type { ModelStatus } from './ModelStatusNote';
 import { Icon } from './icons';
 import { useDismiss } from './popover';
 import type { SettingsSectionId } from './settings-hash';
+import type { Theme } from './theme';
 
 type AccountMenuProps = {
   status: ModelStatus;
@@ -10,6 +11,9 @@ type AccountMenuProps = {
   onToggle: () => void;
   onClose: () => void;
   onOpenSettings: (section: SettingsSectionId) => void;
+  labelled?: boolean;
+  theme?: Theme;
+  onTheme?: (theme: Theme) => void;
 };
 
 // The button flags only states that need the user: no model, or a model that just failed.
@@ -32,19 +36,17 @@ export function AccountMenu(props: AccountMenuProps) {
     <div className="account" ref={root}>
       {open && (
         <div className="account-menu" role="menu" aria-label="账户与设置">
-          <button role="menuitem" className="account-model" onClick={open_('usage')}>
-            <Icon name="chip"/>
-            <span className="account-menu-label">模型</span>
-            {status.text && <span className={`account-menu-status ${status.tone}`}>{status.text}</span>}
-          </button>
-          <button role="menuitem" onClick={open_('general')}>
-            <Icon name="phone"/>
-            <span className="account-menu-label">在手机上使用</span>
-          </button>
           <button role="menuitem" onClick={open_('general')}>
             <Icon name="sliders"/>
             <span className="account-menu-label">设置…</span>
           </button>
+          {props.onTheme && <button role="menuitem" onClick={() => {
+            props.onTheme?.(props.theme === 'dark' ? 'light' : 'dark');
+            onClose();
+          }}>
+            <Icon name="sun"/>
+            <span className="account-menu-label">{props.theme === 'dark' ? '切换浅色' : '切换深色'}</span>
+          </button>}
         </div>
       )}
       <button
@@ -55,6 +57,7 @@ export function AccountMenu(props: AccountMenuProps) {
         onClick={props.onToggle}
       >
         <Icon name="user"/>
+        {props.labelled && <span className="rail-label">账户与设置</span>}
         {flagged && <span className={`account-dot ${status.tone}`}/>}
       </button>
     </div>

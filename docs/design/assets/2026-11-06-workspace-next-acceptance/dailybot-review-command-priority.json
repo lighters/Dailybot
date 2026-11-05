@@ -1,0 +1,8 @@
+{
+  "fixture": "command-kind pending API projection over a real persisted specialist task with both anchors; no command executed or authorized",
+  "otherBotChipHiddenInMain": true,
+  "userAnchor": 1,
+  "assistantAnchor": 1,
+  "focused": "task-message-1600bcf5-254a-4a9b-ac57-e8fe0c68f9da-user",
+  "mutatingRequests": []
+}

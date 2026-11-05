@@ -183,7 +183,7 @@ try {
     await page.locator('.page-companion').waitFor();
     check((await page.locator('.page-companion').innerText()).includes('可以继续提问或修改'),
       'First document opening explains the active reference before any user turn');
-    const section = page.locator('.page-contents a').filter({ hasText: '合成章节 12' });
+    const section = page.locator('.page-side-contents a').filter({ hasText: '合成章节 12' });
     await section.click();
     check(await page.locator('.page-document-scroll').evaluate(node => node.scrollTop) > 0,
       'Actual document outline scrolls its own reading surface');

@@ -1,6 +1,7 @@
 import type { BotDefinition } from '../../src/contracts/domain';
 import type { PendingItem } from '../../src/tasks/pending';
 import type { GroupListing } from '../../src/contracts/group-chat';
+import { Icon } from './icons';
 
 type PendingPanelProps = {
   items: PendingItem[];
@@ -32,10 +33,12 @@ export function PendingPanel({ items, bots, groups, onOpen }: PendingPanelProps)
         <div key={chat} className="pending-group">
           <h3>{name}</h3>
           {items.filter(item => chatOf(item) === chat).map(item => (
-            <article key={`${item.kind}:${item.id}`} className="result-entry">
+            <article key={`${item.kind}:${item.id}`} className="result-entry pending-card">
               <button className="result-open" onClick={() => onOpen(item)}>
+                <span className="pending-card-state"><Icon name="calendar"/>等你决定</span>
                 <strong>{item.summary}</strong>
                 <span>{item.label} · {time(item.createdAt)}</span>
+                <span className="pending-return">回到原聊天<Icon name="arrow"/></span>
               </button>
             </article>
           ))}

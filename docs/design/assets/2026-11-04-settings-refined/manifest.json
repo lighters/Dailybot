@@ -1,0 +1,19 @@
+{
+  "screenshots": {
+    "models-1280.png": "6e74861401c9b6988a94a20e0df61d5134cacba280b2173f29b1fa3895c3a56d",
+    "channels-1280.png": "8734b404355655fb8d9992c9163e1d88a50471d6e299946e9055d26426d444f7",
+    "appshots-1280.png": "cba50abd39aaec0ebabf187e039a80096fe36e9de479360184842261c53bd405",
+    "computer-1280.png": "7068c1411edb0c5a16a83fa8a5150257ef64f47cd9f71cadab71598e642ecda6",
+    "search-1280.png": "fc0076ea7d9b97bdcb15668e58557e5926c6b1163188803c765e9c14467e7397",
+    "updates-1280.png": "59ad24a942b31e52b9bd87dd0e6c2942609681a38f9fb476dcab08fc34001233",
+    "models-1920.png": "c381630a367f8dc74c5716f4da56eb5975e5af28243947daa080356debd4204a",
+    "models-375.png": "ce515e221b7fb8fbb8623cbe7fb93af1b7176b82234adc98571abed888cb690c",
+    "updates-detail-1280.png": "5f7ae0dfcf5d190a0b0b353aac7b8c6de5c154c934e54c6c3270ad7cc63dd6a5"
+  },
+  "sources": {
+    "alma-settings-refined.html": "93e8ad504cda5dcbc3eab73ce418f7f3589c0a77b66a0e674664f17f98784a28",
+    "alma-settings-refined.css": "a13aa689d43272c201ebb4c848985af45e20026b07640b0830d8580a5f000089",
+    "alma-settings-refined.js": "6c623920ac7888adc2367571c0be15e3f65bd266d5099435d7d0ba2e276a2a95"
+  },
+  "commandPermissionRegression": "Failed before correction; passed after correction; starting from ungranted GUI permissions, saving command mode preserves ungranted state."
+}

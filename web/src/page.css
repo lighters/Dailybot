@@ -9,22 +9,24 @@
 
 .page-card {
   position: relative;
-  width: min(100%, 660px);
-  margin: 12px 0 24px;
-  border-radius: 22px;
+  width: min(100%, 510px);
+  margin: 8px 0 0;
+  border-radius: var(--radius-l);
+  border:1px solid var(--line);
   background: var(--page-paper);
-  box-shadow: 0 3px 15px #18251e0b, 0 1px 3px #18251e0b;
+  box-shadow:none;
   overflow: hidden;
 }
 
 .page-card:hover {
-  box-shadow: 0 5px 22px #18251e18;
+  box-shadow:none;
+  border-color:var(--line-strong);
 }
 
 .page-card-preview {
   position: relative;
-  height: 310px;
-  padding: 28px 32px;
+  height: 190px;
+  padding:24px 28px;
   overflow: hidden;
   font-size: var(--font-body);
   line-height: var(--leading-reading);
@@ -35,7 +37,7 @@
   content: '';
   position: absolute;
   inset: auto 0 0;
-  height: 74px;
+  height:38px;
   background: linear-gradient(transparent, var(--page-paper));
   pointer-events: none;
 }
@@ -43,9 +45,9 @@
 .page-card-preview h2,
 .page-card-preview .markdown-heading.level-1 {
   margin: 0 0 12px;
-  font-size: 21px;
+  font-size:var(--font-workspace-section);
   line-height: 1.5;
-  font-weight: 650;
+  font-weight:600;
 }
 
 .page-card-preview .markdown-heading.level-2 {
@@ -55,21 +57,6 @@
 .page-card-preview p {
   margin: 0 0 12px;
 }
-.page-preview-byline {
-  font-size: 12px;
-  line-height: 1.6;
-  color: var(--conversation-muted);
-}
-.page-outline {
-  padding: 12px;
-  border: 1px solid var(--page-line);
-  border-radius: 8px;
-  font-size: 12px;
-}
-.page-outline p { margin: 0 0 3px; }
-.page-outline-label { color: var(--conversation-muted); }
-.page-outline .sub { padding-left: 14px; color: var(--conversation-muted); }
-.page-card-preview .page-preview-summary { margin-top: 16px; font-size: 12px; }
 .page-contents {
   margin: 24px 0 34px;
   padding: 16px 20px;
@@ -104,14 +91,19 @@
 .page-card-footer {
   display: flex;
   align-items: center;
-  gap: 14px;
-  padding: 16px 22px;
+  gap:12px;
+  padding:16px 20px;
+  background:var(--conversation-rail);
   border-top: 1px solid var(--page-line);
 }
 
 .page-card-footer > svg {
-  width: 32px;
-  height: 40px;
+  width:38px;
+  height:44px;
+  padding:8px;
+  border:1px solid var(--line);
+  border-radius:var(--radius-s);
+  background:var(--bg);
   flex-shrink: 0;
   color: var(--accent-text);
 }
@@ -125,8 +117,8 @@
 .page-card-updated strong {
   display: block;
   overflow-wrap: anywhere;
-  font-size: var(--font-headline);
-  font-weight: 550;
+  font-size:var(--font-body);
+  font-weight:600;
   line-height: 1.6;
 }
 
@@ -242,9 +234,9 @@
   align-items: center;
   flex-shrink: 0;
   gap: 12px;
-  height: 86px;
-  min-height: 86px;
-  padding: 28px 28px 12px;
+  height:76px;
+  min-height:76px;
+  padding:0 32px;
   border-bottom: 1px solid var(--page-line);
 }
 
@@ -257,9 +249,9 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: var(--font-body);
-  font-weight: 550;
-  line-height: var(--leading-ui);
+  font-size:var(--font-workspace-section);
+  font-weight:600;
+  line-height:var(--leading-ui);
 }
 
 .page-share {
@@ -273,15 +265,15 @@
   align-items: center;
   justify-content: center;
   gap: 7px;
-  min-height: 36px;
-  padding: 7px 10px;
+  min-height:44px;
+  padding:4px 12px;
   border-radius: var(--radius-s);
   font-size: var(--font-footnote);
 }
 
 .page-stage-close {
-  width: 36px;
-  padding: 0;
+  width:44px;
+  padding:0;
   flex-shrink: 0;
   border-radius: var(--radius-circle);
 }
@@ -351,30 +343,34 @@
   overscroll-behavior: contain;
   scrollbar-width: thin;
   scrollbar-color: var(--fill-muted) transparent;
-  padding: 48px 36px 32px;
+  padding:40px 36px 60px;
 }
 
+.page-document-layout{display:flex;align-items:flex-start;gap:40px;max-width:1050px;margin:0 auto}
+.page-side-contents{position:sticky;top:0;width:150px;flex:0 0 150px;font-size:var(--font-caption);color:var(--text-3)}
+.page-side-contents p{margin:0 0 16px}
+.page-side-contents a{display:block;padding:8px 0;color:inherit;text-decoration:none}
+.page-side-contents a:hover{color:var(--accent-text)}
 .page-document {
-  max-width: 800px;
-  margin: 0 auto;
-  font-size: 15px;
-  line-height: 1.85;
+  flex:1;
+  min-width:0;
+  font-size:var(--font-body);
+  line-height:var(--leading-reading);
   overflow-wrap: anywhere;
 }
 
 .page-document > h1,
 .page-document .markdown-heading.level-1 {
   margin: 0 0 16px;
-  font-size: 29px;
+  font-size:var(--font-workspace-title);
   line-height: 1.4;
-  letter-spacing: -.02em;
+  letter-spacing:-.03em;
 }
 
-.page-document .markdown-heading.level-2 + p { font-size: 15px; }
-.page-document .page-contents + .markdown-heading.level-2 + p { font-size: 17px; line-height: 1.9; }
+.page-document .markdown-heading.level-2 + p {font-size:var(--font-body);}
 .page-document .markdown-heading.level-2 {
   margin: 34px 0 14px;
-  font-size: var(--font-title);
+  font-size:var(--font-workspace-section);
   font-weight: 600;
 }
 
@@ -436,28 +432,14 @@
   color: var(--text);
 }
 
-@media (min-width: 1600px) {
-  .page-card {
-    width: min(100%, 700px);
-  }
-  .page-card-preview {
-    height: 360px;
-    padding: 32px 36px;
-  }
-  .page-card-preview h2,
-  .page-card-preview .markdown-heading.level-1 {
-    font-size: 23px;
-  }
-}
-
 @media (max-width: 800px) {
   .page-card {
     width: 100%;
     border-radius: var(--radius-l);
   }
   .page-card-preview {
-    height: 240px;
-    padding: 18px;
+    height:165px;
+    padding:16px;
   }
   .page-card-preview h2,
   .page-card-preview .markdown-heading.level-1 {
@@ -475,9 +457,9 @@
   }
   .page-stage-header {
     gap: 5px;
-    height: 80px;
-    min-height: 80px;
-    padding: 27px 10px 9px;
+    height:64px;
+    min-height:64px;
+    padding:0 12px;
   }
   .page-stage-glyph {
     display: none;
@@ -496,17 +478,16 @@
   .page-share-menu {
     right: -24px;
   }
-  .page-document-scroll {
-    padding: 24px 18px;
-  }
+  .page-document-scroll {padding:24px 18px}
+  .page-document-layout{display:block}
+  .page-side-contents{display:none}
   .page-document { font-size: 14px; }
   .page-document .markdown-heading.level-2 + p { font-size: 14px; }
-  .page-document .page-contents + .markdown-heading.level-2 + p { font-size: 15px; }
   .page-contents { padding: 12px; }
   .page-companion { margin: 0 3px 8px; padding: 10px 12px; font-size: 12px; }
   .page-document > h1,
   .page-document .markdown-heading.level-1 {
-    font-size: 23px;
+    font-size:var(--font-workspace-title);
   }
   .page-document .markdown-heading.level-2 {
     font-size: 18px;

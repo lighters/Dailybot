@@ -1,0 +1,20 @@
+{
+  "stateChecks": 162,
+  "widths": [
+    1280,
+    1920,
+    375
+  ],
+  "failures": [],
+  "errors": [],
+  "paths": [
+    "model fallback copy and Kimi connection",
+    "channel explicit test/pause/cancel resume",
+    "snapshot default scope and attach",
+    "computer immediate stop and OS permissions",
+    "command saved state",
+    "update gating/version/autodownload/recovery dialog",
+    "mobile navigation and Escape/reopen"
+  ],
+  "evidence": "isolated managed Chromium; synthetic prototype; not real service or physical phone"
+}

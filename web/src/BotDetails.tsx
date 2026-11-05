@@ -1,3 +1,4 @@
+import { PanelIdentityActions } from './SidePanel';
 import { newRequestId } from './request-id';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -961,12 +962,16 @@ export function BotDetails(props: BotDetailsProps) {
     <>
       {errorBox}
       <section className="panel-profile">
-          <div className="details-avatar" style={{ background: avatarColor(bot.color) }}><Icon name="spark" /></div>
+          <div
+            className={`details-avatar${bot.isMain ? ' main' : ''}`}
+            style={{ background: bot.isMain ? 'var(--accent)' : avatarColor(bot.color) }}
+          ><Icon name="spark" /></div>
           <strong className="panel-name">{bot.name}</strong>
           <span className="panel-role">
             {bot.isMain ? '主助手' : '专业助手'}
             {bot.status !== 'active' && ` · ${bot.status === 'archived' ? '已归档' : '正在归档'}`}
           </span>
+          <PanelIdentityActions/>
           <p className="panel-purpose" title={bot.purpose}>{bot.purpose}</p>
         </section>
       <ResponsibilitySummary

@@ -1,6 +1,6 @@
 import type { BotDefinition } from '../../src/contracts/domain';
 
-type StarterIcon = 'check' | 'calendar' | 'search' | 'arrow';
+type StarterIcon = 'check' | 'calendar' | 'search' | 'arrow' | 'file' | 'pen' | 'clock';
 interface Starter { label: string; icon: StarterIcon; draft: string }
 
 const MEETING_STARTERS: Starter[] = [
@@ -36,14 +36,15 @@ const RESEARCH_STARTERS: Starter[] = [
 
 const MAIN_STARTERS: Starter[] = [
   {
-    label: '梳理今天的重点',
-    icon: 'check',
-    draft: '帮我梳理今天的工作重点，按紧急程度排序，并指出可以交给别人或推迟的事。\n今天要做的事：\n【列出今天的事，一行一件】',
+    label: '准备会前简报',
+    icon: 'file',
+    draft: '根据下面的资料准备会前简报，列出需要拍板的事，缺少负责人和期限的保留待核。\n\n【粘贴会议资料】',
   },
+  { label: '整理会议纪要', icon: 'pen', draft: MEETING_STARTERS[0].draft },
   {
-    label: '整理会议纪要',
-    icon: 'calendar',
-    draft: MEETING_STARTERS[0].draft,
+    label: '跟进未完成的行动项',
+    icon: 'clock',
+    draft: '整理下面尚未完成的行动项，保留原负责人和期限，缺失项标为待核，并写出下一步。\n\n【粘贴行动项清单】',
   },
 ];
 

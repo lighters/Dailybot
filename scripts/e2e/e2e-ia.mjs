@@ -19,10 +19,10 @@ const VIEWPORTS = [
 ];
 // Mirrors PANEL_SECTIONS in web/src/panel.ts: the one control that opens each kind of panel content.
 const SECTIONS = [
-  { entry: '.bot-heading', title: '助手详情', titled: false },
-  { entry: '.rail-results', title: '成果', titled: true },
-  { entry: '.rail-pending', title: '待处理', titled: true },
-  { entry: '.rail-goals', title: '目标', titled: true },
+  { entry: '.bot-heading', title: '助手详情', identity: true },
+  { entry: '.rail-results', title: '成果' },
+  { entry: '.rail-pending', title: '待处理' },
+  { entry: '.rail-goals', title: '目标' },
 ];
 // 群聊详情 opens from a group's conversation, so it is checked there (group chat direction A).
 const GROUP_SECTION = { entry: '.group-heading', title: '群聊详情' };
@@ -40,6 +40,13 @@ const groupName = (await (await fetch(`${base}/api/groups`)).json()).groups[0].g
 
 // The rail lives in the phone drawer (off-screen, not hidden), so a rail entry is reached through the menu there.
 async function press(page, entry) {
+  const phone = (page.viewportSize()?.width ?? 0) <= 800;
+  // A full-screen panel deliberately covers its opener. Close it through its own control on phones.
+  if (phone && await page.locator('.side-panel').count()) {
+    const selected = await page.locator(entry).getAttribute('aria-pressed');
+    await page.locator('.side-panel [aria-label="关闭面板"]').click();
+    if (selected === 'true') return;
+  }
   const inDrawer = entry.startsWith('.rail') && await page.locator('.mobile-menu').isVisible();
   if (inDrawer && !(await page.locator('.sidebar.open').count())) await page.locator('.mobile-menu').click();
   // The group's rail item is a .bot-item like the assistants'; it is reached through the drawer the same way.
@@ -75,7 +82,7 @@ for (const [name, viewport] of VIEWPORTS) {
     if ((await page.locator(section.entry).count()) !== 1) fail(name, 'one-control-per-destination', section.entry);
     // A rail entry says the panel's name; only a count may follow (“待处理，3 件”). The assistant page is opened by
     // the assistant's own name instead.
-    if (section.titled) {
+    if (!section.identity) {
       const entryName = await page.locator(section.entry).getAttribute('aria-label');
       if (entryName !== section.title && !entryName?.startsWith(`${section.title}，`)) {
         fail(name, 'entry-named-as-panel', { entry: section.entry, entryName });
@@ -90,12 +97,12 @@ for (const [name, viewport] of VIEWPORTS) {
     const innerTabs = await page.locator('.side-panel nav, .side-panel [role="tablist"]').count();
     const closes = await page.locator('.side-panel [aria-label="关闭面板"]').count();
     const headings = (await page.locator('.side-panel .panel-scroll :is(h2,h3,h4)').allInnerTexts()).map(t => t.trim());
-    const identity = section.titled ? '' : (await page.locator('.side-panel .panel-name').innerText()).trim();
+    const identity = !section.identity ? '' : (await page.locator('.side-panel .panel-name').innerText()).trim();
     run.sections.push({ entry: section.entry, panels, label, titles, pressed, innerTabs, closes, headings, identity });
     if (panels !== 1) fail(name, 'one-panel', { entry: section.entry, panels });
     if (label !== section.title) fail(name, 'panel-labelled-as-destination', { entry: section.entry, label });
-    if (section.titled ? titles.join() !== section.title : titles.length) fail(name, 'title-shown-once', { entry: section.entry, titles });
-    if (!section.titled && identity !== botName) fail(name, 'assistant-page-headed-by-identity', { identity, botName });
+    if (titles.join() !== section.title) fail(name, 'title-shown-once', { entry: section.entry, titles });
+    if (section.identity && identity !== botName) fail(name, 'assistant-page-headed-by-identity', { identity, botName });
     const others = SECTIONS.filter(s => s !== section).map(s => s.entry.slice(1));
     if (!pressed.some(cls => cls.includes(section.entry.slice(1))) || pressed.some(cls => others.some(o => cls.includes(o)))) {
       fail(name, 'only-open-entry-pressed', { entry: section.entry, pressed });
@@ -105,7 +112,7 @@ for (const [name, viewport] of VIEWPORTS) {
     if (headings.some(t => t === section.title || t.startsWith(`${section.title} `))) fail(name, 'no-heading-repeats-title', headings);
     await page.screenshot({ path: join(outDir, `ia-${section.title}-${name}.png`) });
     await press(page, section.entry);
-    if (await page.locator('.side-panel').count()) fail(name, 'press-again-closes', section.entry);
+    if (await page.locator('.side-panel').count()) fail(name, 'panel-closes-and-returns', section.entry);
   }
 
   // Rule 3: the assistant page keeps a fixed order, and its long lists open as sub-views with a way back.
@@ -173,7 +180,7 @@ for (const [name, viewport] of VIEWPORTS) {
   await page.screenshot({ path: join(outDir, `ia-新建-${name}.png`) });
   await page.keyboard.press('Escape');
 
-  // Rule 7: a group's conversation is headed by the group name only; it opens 群聊详情, headed by the group's identity,
+  // Rule 7: a group's conversation is headed by the group name only; it opens 群聊详情, titled once with the group's identity below,
   // with one close, no tabs, sub-views that go back, and pressing it again closes. The rail lists the group once.
   if ((await page.locator('.group-item').count()) !== 1) fail(name, 'one-rail-item-per-group', await page.locator('.group-item').count());
   await press(page, '.rail-group-entry');
@@ -190,7 +197,7 @@ for (const [name, viewport] of VIEWPORTS) {
   const groupPanel = {
     panels: await page.locator('aside').count(),
     label: await page.locator('.side-panel').getAttribute('aria-label'),
-    titles: await page.locator('.side-panel .panel-title').count(),
+    titles: await page.locator('.side-panel .panel-title').allInnerTexts(),
     identity: (await page.locator('.side-panel .panel-name').innerText()).trim(),
     pressed: await page.$$eval('[aria-pressed="true"]', els => els.map(el => el.className)),
     innerTabs: await page.locator('.side-panel nav, .side-panel [role="tablist"]').count(),
@@ -200,7 +207,7 @@ for (const [name, viewport] of VIEWPORTS) {
   run.group = groupPanel;
   if (groupPanel.panels !== 1) fail(name, 'group-one-panel', groupPanel.panels);
   if (groupPanel.label !== GROUP_SECTION.title) fail(name, 'group-panel-labelled', groupPanel.label);
-  if (groupPanel.titles) fail(name, 'group-title-shown-once', groupPanel.titles);
+  if (groupPanel.titles.join() !== GROUP_SECTION.title) fail(name, 'group-title-shown-once', groupPanel.titles);
   if (groupPanel.identity !== groupName) fail(name, 'group-page-headed-by-identity', groupPanel.identity);
   if (groupPanel.pressed.join() !== 'group-heading conversation-identity') {
     fail(name, 'group-only-open-entry-pressed', groupPanel.pressed);
@@ -229,7 +236,7 @@ for (const [name, viewport] of VIEWPORTS) {
   if (current.join() !== '权限' || paneTitle.join() !== '权限') fail(name, 'permissions-named-once', { current, paneTitle });
   const grantControls = await page.locator('.settings-pane :is([role="switch"], select, input, a)').count();
   if (grantControls) fail(name, 'permissions-has-no-grant-control', grantControls);
-  const actions = (await page.locator('.settings-pane button:not(.settings-close)').allInnerTexts()).map(t => t.trim());
+  const actions = (await page.locator('.permissions-settings button').allInnerTexts()).map(t => t.trim());
   if (actions.some(t => t !== '撤销' && t !== '关闭')) fail(name, 'permissions-only-revokes', actions);
   // The open section's pill is fully on screen, also in the phone's sideways-scrolling row.
   const pill = await page.locator('.settings-nav [aria-current="page"]').evaluate(el => {

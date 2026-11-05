@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <title>Dailybot · 完整产品交互稿</title>
+  <link rel="stylesheet" href="workspace-next-tokens.css">
+  <link rel="stylesheet" href="workspace-next-components.css">
+  <link rel="stylesheet" href="workspace-next.css">
+  <link rel="stylesheet" href="workspace-next-settings.css">
+  <link rel="stylesheet" href="workspace-next-panels.css">
+  <script src="workspace-next.js" defer></script>
+  <script src="workspace-next-settings.js" defer></script>
+  <script src="workspace-next-panels.js" defer></script>
+</head>
+<body>
+  <button class="review-toggle" data-action="review-toggle" aria-expanded="false" aria-controls="review-tools">评审</button>
+  <div id="review-tools" class="reviewbar" aria-label="原型评审工具">
+    <div class="review-brand"><strong>Dailybot</strong><span>整体交互稿 · 04</span></div>
+    <span class="review-disclosure">合成演示 · 不连接账号，不执行真实工作</span>
+    <label class="scenario-label"><span class="sr-only">查看场景</span><select id="scenario" aria-label="查看场景">
+      <option value="return">离开后回来</option><option value="first">首次使用</option>
+      <option value="work">工作进行中</option><option value="revision">阅读与修订</option>
+      <option value="recovery">重启后恢复</option><option value="failure">连接失败恢复</option><option value="partial">群聊部分完成</option>
+      <option value="unknown">结果待核</option>
+    </select></label>
+    <button class="review-next" data-action="advance">推进演示</button>
+    <button class="icon-button" data-action="guide" aria-label="交互稿说明" title="交互稿说明">?</button>
+  </div>
+  <div id="app"></div>
+  <dialog id="settings-dialog" aria-label="设置">
+    <button class="settings-close icon-button" data-action="close-settings" aria-label="关闭设置"></button>
+    <div id="settings-content"></div>
+  </dialog>
+  <dialog id="action-dialog" aria-labelledby="dialog-title">
+    <div class="dialog-heading"><h2 id="dialog-title"></h2><button class="icon-button" data-action="close-dialog" aria-label="关闭"></button></div>
+    <div id="dialog-body"></div>
+    <div class="dialog-actions"><button class="action-button" data-action="close-dialog">取消</button><button id="dialog-confirm" class="action-button primary">确认</button></div>
+  </dialog>
+  <div id="account-menu" popover="auto" role="menu" aria-label="账户"></div>
+  <div id="nav-tip" role="tooltip" hidden></div>
+  <div class="toast" id="toast" role="status" hidden></div>
+</body>
+</html>

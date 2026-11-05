@@ -29,23 +29,15 @@ function StepRow({ step }: { step: TaskStep }) {
 export function TaskSteps(props: { steps?: TaskStep[] | null }): ReactNode {
   const steps = props.steps;
   if (!steps || steps.length === 0) return null;
-  if (steps.length === 1) {
-    return (
-      <div className="task-steps-timeline" aria-label="工具执行步骤">
-        <StepRow step={steps[0]} />
-      </div>
-    );
-  }
-
   const failed = steps.filter(step => step.status === 'failed').length;
   const running = steps.some(step => step.status === 'running');
-  const last = steps[steps.length - 1];
+  const completed = steps.filter(step => step.status === 'succeeded').length;
   return (
-    <details className="task-steps-timeline" open={running || failed > 0} aria-label="工具执行步骤">
+    <details className="task-steps-timeline" aria-label="工具执行步骤">
       <summary className="task-steps-summary">
-        <span>{steps.length} 个步骤</span>
+        <span>{`查看工具步骤 · 已完成 ${completed} 项`}</span>
+        {running && <span>执行中</span>}
         {failed > 0 && <span className="task-steps-failed">{failed} 步失败</span>}
-        <span className="task-steps-last">最后：{last.label}</span>
       </summary>
       {steps.map(step => <StepRow key={step.toolCallId} step={step} />)}
     </details>

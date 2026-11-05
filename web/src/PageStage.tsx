@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import type { PageDetail } from '../../src/contracts/pages';
 import { Icon } from './icons';
-import { MessageContent } from './MessageContent';
+import { documentSections, MessageContent } from './MessageContent';
 import { useFocusReturn } from './modal';
 import { useDismiss } from './popover';
 import { PageGlyph } from './PageCard';
@@ -20,6 +20,7 @@ export function PageStage({ detail, onClose, onExport }: PageStageProps) {
   const { rootId } = deliverable;
   const title = /^#\s+(.+)\r?\n?/u.exec(content);
   const body = title?.[1].trim() === deliverable.title ? content.slice(title[0].length).trimStart() : content;
+  const sections = documentSections(body);
   const [shareOpen, setShareOpen] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [error, setError] = useState('');
@@ -95,14 +96,29 @@ export function PageStage({ detail, onClose, onExport }: PageStageProps) {
       </header>
       {error && <p className="page-export-error" role="alert">{error}</p>}
       <div className="page-document-scroll" ref={documentScroll}>
+        <div className="page-document-layout">
+        {sections.length > 0 && <nav className="page-side-contents" aria-label="文档目录">
+          <p>本文内容</p>
+          {sections.map(section => <a
+            key={section.line}
+            href={`#${documentId}-${section.line}`}
+            onClick={event => {
+              event.preventDefault();
+              const target = document.getElementById(`${documentId}-${section.line}`);
+              target?.scrollIntoView({ block: 'start', behavior: 'instant' });
+              target?.focus({ preventScroll: true });
+            }}
+          >{section.title}</a>)}
+        </nav>}
         <article className="page-document" aria-label={deliverable.title}>
           <h1>{deliverable.title}</h1>
           <p className="page-document-byline">
             第 {deliverable.version} 版{simulated ? ' · 模拟成果，不是真实模型生成' : ''}
             {deliverable.truncated ? ' · 内容已截断，文档不完整' : ''}
           </p>
-          <MessageContent content={body} documentId={documentId} />
+          <MessageContent content={body} documentId={documentId} showContents={false} />
         </article>
+        </div>
       </div>
     </section>
   );

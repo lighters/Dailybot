@@ -1,6 +1,7 @@
 // Kept apart from SettingsDialog so the app can follow the hash without loading every settings section up front.
 const SETTINGS_SECTION_IDS = [
-  'general', 'memory', 'skills', 'computer', 'connections', 'permissions', 'notifications', 'usage', 'updates',
+  'general', 'notifications', 'models', 'connections', 'channels', 'appshots', 'computer',
+  'search', 'memory', 'skills', 'permissions', 'usage', 'updates',
 ] as const;
 export type SettingsSectionId = (typeof SETTINGS_SECTION_IDS)[number];
 

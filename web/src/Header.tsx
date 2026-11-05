@@ -36,7 +36,7 @@ export function Header({ bot, group, section, activity, now: fixed, onOpenAssist
   const tip = usePresenceTip<HTMLButtonElement>();
   return (
     <header className="chat-header">
-      <button className="mobile-menu icon-button" aria-label="打开 Bot 列表" onClick={onMenu}>
+      <button className="mobile-menu icon-button" data-focus-fallback="" aria-label="打开 Bot 列表" onClick={onMenu}>
         <Icon name="menu"/>
       </button>
       {group && (
@@ -46,7 +46,7 @@ export function Header({ bot, group, section, activity, now: fixed, onOpenAssist
             <strong>{group.group.name}</strong>
             <small>{groupSubtitle(group)}</small>
           </span>
-          <Icon name="chevron"/>
+          <Icon name="forward"/>
         </button>
       )}
       {bot && !group && (
@@ -63,7 +63,7 @@ export function Header({ bot, group, section, activity, now: fixed, onOpenAssist
             <strong>{bot.name}</strong>
             <small>{bot.purpose}</small>
           </span>
-          <Icon name="chevron"/>
+          <Icon name="forward"/>
         </button>
       )}
       {text && (

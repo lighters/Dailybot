@@ -1,0 +1,470 @@
+{
+  "base": "http://127.0.0.1:4494",
+  "viewports": [
+    {
+      "name": "desktop",
+      "viewport": {
+        "width": 1280,
+        "height": 720
+      },
+      "errors": [],
+      "sections": [
+        {
+          "entry": ".bot-heading",
+          "panels": 1,
+          "label": "助手详情",
+          "titles": [
+            "助手详情"
+          ],
+          "pressed": [
+            "bot-heading conversation-identity"
+          ],
+          "innerTabs": 0,
+          "closes": 1,
+          "headings": [],
+          "identity": "Daily"
+        },
+        {
+          "entry": ".rail-results",
+          "panels": 1,
+          "label": "成果",
+          "titles": [
+            "成果"
+          ],
+          "pressed": [
+            "rail-button rail-results"
+          ],
+          "innerTabs": 0,
+          "closes": 1,
+          "headings": [
+            "计划结果\n0 条",
+            "接下来",
+            "已保存\n0"
+          ],
+          "identity": ""
+        },
+        {
+          "entry": ".rail-pending",
+          "panels": 1,
+          "label": "待处理",
+          "titles": [
+            "待处理"
+          ],
+          "pressed": [
+            "rail-button rail-pending"
+          ],
+          "innerTabs": 0,
+          "closes": 1,
+          "headings": [],
+          "identity": ""
+        },
+        {
+          "entry": ".rail-goals",
+          "panels": 1,
+          "label": "目标",
+          "titles": [
+            "目标"
+          ],
+          "pressed": [
+            "rail-button rail-goals"
+          ],
+          "innerTabs": 0,
+          "closes": 1,
+          "headings": [
+            "进行中",
+            "已暂停",
+            "已完成或结束"
+          ],
+          "identity": ""
+        }
+      ],
+      "header": [
+        {
+          "text": "Daily你的主助手，接收目标、整理工作并协调专业助手",
+          "label": null,
+          "cls": "bot-heading conversation-identity"
+        }
+      ],
+      "goals": {
+        "goalCount": 3,
+        "groups": [
+          "进行中",
+          "已暂停",
+          "已完成或结束"
+        ],
+        "goalTitle": "跟进 AI 编程助手的进展（合成）",
+        "backs": 1,
+        "panels": 1,
+        "innerTabs": 0,
+        "subTitles": [
+          "跟进 AI 编程助手的进展（合成）"
+        ],
+        "headings": [
+          "「研究助手」的计划"
+        ]
+      },
+      "group": {
+        "panels": 1,
+        "label": "群聊详情",
+        "titles": [
+          "群聊详情"
+        ],
+        "identity": "发布准备群",
+        "pressed": [
+          "group-heading conversation-identity"
+        ],
+        "innerTabs": 0,
+        "closes": 1,
+        "order": [
+          "成员",
+          "谁在什么时候说话",
+          "最近运行"
+        ]
+      },
+      "permissions": {
+        "navLabels": [
+          "通用",
+          "通知",
+          "模型服务",
+          "应用连接",
+          "消息渠道",
+          "应用快照",
+          "电脑操作",
+          "联网搜索",
+          "共用记忆",
+          "技能",
+          "权限",
+          "用量与预算",
+          "更新"
+        ],
+        "actions": [
+          "撤销",
+          "撤销",
+          "撤销",
+          "撤销",
+          "关闭"
+        ],
+        "pill": {
+          "left": 107.86280059814453,
+          "right": 318.52124786376953,
+          "rowLeft": 107.86280059814453,
+          "rowRight": 318.52124786376953
+        }
+      },
+      "hScroll": 0,
+      "minFont": 12
+    },
+    {
+      "name": "wide",
+      "viewport": {
+        "width": 1920,
+        "height": 1000
+      },
+      "errors": [],
+      "sections": [
+        {
+          "entry": ".bot-heading",
+          "panels": 1,
+          "label": "助手详情",
+          "titles": [
+            "助手详情"
+          ],
+          "pressed": [
+            "bot-heading conversation-identity"
+          ],
+          "innerTabs": 0,
+          "closes": 1,
+          "headings": [],
+          "identity": "Daily"
+        },
+        {
+          "entry": ".rail-results",
+          "panels": 1,
+          "label": "成果",
+          "titles": [
+            "成果"
+          ],
+          "pressed": [
+            "rail-button rail-results"
+          ],
+          "innerTabs": 0,
+          "closes": 1,
+          "headings": [
+            "计划结果\n0 条",
+            "接下来",
+            "已保存\n0"
+          ],
+          "identity": ""
+        },
+        {
+          "entry": ".rail-pending",
+          "panels": 1,
+          "label": "待处理",
+          "titles": [
+            "待处理"
+          ],
+          "pressed": [
+            "rail-button rail-pending"
+          ],
+          "innerTabs": 0,
+          "closes": 1,
+          "headings": [],
+          "identity": ""
+        },
+        {
+          "entry": ".rail-goals",
+          "panels": 1,
+          "label": "目标",
+          "titles": [
+            "目标"
+          ],
+          "pressed": [
+            "rail-button rail-goals"
+          ],
+          "innerTabs": 0,
+          "closes": 1,
+          "headings": [
+            "进行中",
+            "已暂停",
+            "已完成或结束"
+          ],
+          "identity": ""
+        }
+      ],
+      "header": [
+        {
+          "text": "Daily你的主助手，接收目标、整理工作并协调专业助手",
+          "label": null,
+          "cls": "bot-heading conversation-identity"
+        }
+      ],
+      "goals": {
+        "goalCount": 3,
+        "groups": [
+          "进行中",
+          "已暂停",
+          "已完成或结束"
+        ],
+        "goalTitle": "跟进 AI 编程助手的进展（合成）",
+        "backs": 1,
+        "panels": 1,
+        "innerTabs": 0,
+        "subTitles": [
+          "跟进 AI 编程助手的进展（合成）"
+        ],
+        "headings": [
+          "「研究助手」的计划"
+        ]
+      },
+      "group": {
+        "panels": 1,
+        "label": "群聊详情",
+        "titles": [
+          "群聊详情"
+        ],
+        "identity": "发布准备群",
+        "pressed": [
+          "group-heading conversation-identity"
+        ],
+        "innerTabs": 0,
+        "closes": 1,
+        "order": [
+          "成员",
+          "谁在什么时候说话",
+          "最近运行"
+        ]
+      },
+      "permissions": {
+        "navLabels": [
+          "通用",
+          "通知",
+          "模型服务",
+          "应用连接",
+          "消息渠道",
+          "应用快照",
+          "电脑操作",
+          "联网搜索",
+          "共用记忆",
+          "技能",
+          "权限",
+          "用量与预算",
+          "更新"
+        ],
+        "actions": [
+          "撤销",
+          "撤销",
+          "撤销",
+          "撤销",
+          "关闭"
+        ],
+        "pill": {
+          "left": 437.5067443847656,
+          "right": 644.347412109375,
+          "rowLeft": 437.5067443847656,
+          "rowRight": 644.347412109375
+        }
+      },
+      "hScroll": 0,
+      "minFont": 12
+    },
+    {
+      "name": "phone",
+      "viewport": {
+        "width": 375,
+        "height": 812
+      },
+      "errors": [],
+      "sections": [
+        {
+          "entry": ".bot-heading",
+          "panels": 1,
+          "label": "助手详情",
+          "titles": [
+            "助手详情"
+          ],
+          "pressed": [
+            "bot-heading conversation-identity"
+          ],
+          "innerTabs": 0,
+          "closes": 1,
+          "headings": [],
+          "identity": "Daily"
+        },
+        {
+          "entry": ".rail-results",
+          "panels": 1,
+          "label": "成果",
+          "titles": [
+            "成果"
+          ],
+          "pressed": [
+            "rail-button rail-results"
+          ],
+          "innerTabs": 0,
+          "closes": 1,
+          "headings": [
+            "计划结果\n0 条",
+            "接下来",
+            "已保存\n0"
+          ],
+          "identity": ""
+        },
+        {
+          "entry": ".rail-pending",
+          "panels": 1,
+          "label": "待处理",
+          "titles": [
+            "待处理"
+          ],
+          "pressed": [
+            "rail-button rail-pending"
+          ],
+          "innerTabs": 0,
+          "closes": 1,
+          "headings": [],
+          "identity": ""
+        },
+        {
+          "entry": ".rail-goals",
+          "panels": 1,
+          "label": "目标",
+          "titles": [
+            "目标"
+          ],
+          "pressed": [
+            "rail-button rail-goals"
+          ],
+          "innerTabs": 0,
+          "closes": 1,
+          "headings": [
+            "进行中",
+            "已暂停",
+            "已完成或结束"
+          ],
+          "identity": ""
+        }
+      ],
+      "header": [
+        {
+          "text": "",
+          "label": "打开 Bot 列表",
+          "cls": "mobile-menu icon-button"
+        },
+        {
+          "text": "Daily你的主助手，接收目标、整理工作并协调专业助手",
+          "label": null,
+          "cls": "bot-heading conversation-identity"
+        }
+      ],
+      "goals": {
+        "goalCount": 3,
+        "groups": [
+          "进行中",
+          "已暂停",
+          "已完成或结束"
+        ],
+        "goalTitle": "跟进 AI 编程助手的进展（合成）",
+        "backs": 1,
+        "panels": 1,
+        "innerTabs": 0,
+        "subTitles": [
+          "跟进 AI 编程助手的进展（合成）"
+        ],
+        "headings": [
+          "「研究助手」的计划"
+        ]
+      },
+      "group": {
+        "panels": 1,
+        "label": "群聊详情",
+        "titles": [
+          "群聊详情"
+        ],
+        "identity": "发布准备群",
+        "pressed": [
+          "group-heading conversation-identity"
+        ],
+        "innerTabs": 0,
+        "closes": 1,
+        "order": [
+          "成员",
+          "谁在什么时候说话",
+          "最近运行"
+        ]
+      },
+      "permissions": {
+        "navLabels": [
+          "通用",
+          "通知",
+          "模型服务",
+          "应用连接",
+          "消息渠道",
+          "应用快照",
+          "电脑操作",
+          "联网搜索",
+          "共用记忆",
+          "技能",
+          "权限",
+          "用量与预算",
+          "更新"
+        ],
+        "actions": [
+          "撤销",
+          "撤销",
+          "撤销",
+          "撤销",
+          "关闭"
+        ],
+        "pill": {
+          "left": 0,
+          "right": 0,
+          "rowLeft": 0,
+          "rowRight": 0
+        }
+      },
+      "hScroll": 0,
+      "minFont": 12
+    }
+  ],
+  "failures": []
+}

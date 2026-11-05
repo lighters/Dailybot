@@ -1,0 +1,23 @@
+[
+  {
+    "path": "directions/alma-settings.html",
+    "status": 200,
+    "title": "Dailybot · 连接与能力设置设计稿",
+    "errors": [],
+    "broken": []
+  },
+  {
+    "path": "directions/alma-settings-refined.html",
+    "status": 200,
+    "title": "Dailybot · 设置设计优化版",
+    "errors": [],
+    "broken": []
+  },
+  {
+    "path": "assets/2026-11-06-workspace-next-acceptance/index.html",
+    "status": 200,
+    "title": "Dailybot workspace-next 验收对照",
+    "errors": [],
+    "broken": []
+  }
+]

@@ -37,10 +37,10 @@ import { ErrorBanner, isConnectionError } from './ErrorBanner';
 import { coalesced, eventsTouch, subscribeProductEvents } from './events';
 import { Icon } from './icons';
 import { DelegationPicker, eligibleDelegationBots } from './Delegation';
-import { ChatMessages, type Chat } from './ChatMessages';
+import { ChatMessages, ConversationUpdates, type ReturnSummary, type Chat } from './ChatMessages';
 import { taskOutcome, type PresentedTask } from './task-outcome';
 import { isNearBottom } from './chat-timeline';
-import { modelStatus, SimulationStrip } from './ModelStatusNote';
+import { modelStatus, ModelStatusNote, SimulationStrip } from './ModelStatusNote';
 import { firstPlaceholder, startersFor } from './starters';
 import { LibraryContextLine, type ContextNote } from './LibraryContextLine';
 import { ACCEPTED_FILES, readLibraryFile } from './library-import';
@@ -82,7 +82,7 @@ type BotList = {
   unseen?: Record<string, number>;
 };
 
-const COMPOSER_MIN_HEIGHT = 24;
+const COMPOSER_MIN_HEIGHT = 44;
 const COMPOSER_MAX_HEIGHT = 120;
 /** Matches the CSS breakpoint where the details panel becomes an overlay. */
 const MOBILE_MAX_WIDTH = 800;
@@ -260,7 +260,7 @@ export function App() {
     observer.observe(dock);
     return () => observer.disconnect();
   }, [activePage, selected]);
-  const [pendingOpen, setPendingOpen] = useState<{ botId: string; taskId: string }>();
+  const [pendingOpen, setPendingOpen] = useState<{ botId: string; taskId: string; kind?: PendingItem['kind'] }>();
   // The chat shows its latest CHAT_PAGE messages; opening an older reply widens it for this assistant until switching.
   const chatLimit = useRef(CHAT_PAGE);
   const chatPath = (id: string) => `/api/bots/${id}/chat${chatLimit.current > CHAT_PAGE ? `?limit=${chatLimit.current}` : ''}`;
@@ -269,6 +269,8 @@ export function App() {
   const [contextLoading, setContextLoading] = useState(false);
   const [activity, setActivity] = useState<Record<string, BotActivity>>({});
   const [unseen, setUnseen] = useState<Record<string, number>>({});
+  const [returnSummary, setReturnSummary] = useState<ReturnSummary>();
+  const returnSummaryRequest = useRef(0);
   const [webEnabled, setWebEnabled] = useState(true);
   const [routineDraft, setRoutineDraft] = useState<RoutineDraft & { taskId: string }>();
   const [importing, setImporting] = useState(false);
@@ -309,8 +311,6 @@ export function App() {
       active = false;
     };
   }, [mode, settings, connectingModel.open]);
-  // Hidden for this visit only: the welcome connect card returns on the next launch until a model is connected.
-  const [connectPromptHidden, setConnectPromptHidden] = useState(false);
   const [retryingTaskId, setRetryingTaskId] = useState<string>(); const retryIntents = useRef(new Map<string,string>());
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
@@ -922,18 +922,16 @@ export function App() {
       switchBot(`${GROUP_PREFIX}${deliverable.groupId}`);
       return;
     }
-    setPendingOpen({ botId: deliverable.botId, taskId: deliverable.taskId });
+    setPendingOpen({ botId: deliverable.botId, taskId: deliverable.taskId, kind: deliverable.kind });
     if (deliverable.botId !== selected) switchBot(deliverable.botId);
   }
   useEffect(() => {
     if (!pendingOpen || chat?.bot.botId !== pendingOpen.botId) return;
-    const message = document.getElementById(`task-message-${pendingOpen.taskId}-assistant`);
+    const parts = pendingOpen.kind === 'command' ? ['user', 'assistant'] : ['assistant', 'user'];
+    const message = parts.map(part => document.getElementById(`task-message-${pendingOpen.taskId}-${part}`))
+      .find(Boolean) ?? document.getElementById(`task-digest-${pendingOpen.taskId}`)
+      ?? document.getElementById(`task-receipt-${pendingOpen.taskId}`);
     if (!message) {
-      // A running task's card is in its running row at the bottom, where the chat opens; there is no reply to scroll to.
-      if (chat.tasks.some(task => task.taskId === pendingOpen.taskId && ['queued', 'running'].includes(task.status))) {
-        setPendingOpen(undefined);
-        return;
-      }
       if (chat.hasMore && chatLimit.current < CHAT_PAGE_MAX) {
         // Older than the loaded page: load more of this chat and look again once it arrives.
         chatLimit.current = CHAT_PAGE_MAX;
@@ -1104,7 +1102,11 @@ export function App() {
     setMobileNav(false);
     if (mode === 'live') {
       if (resendTaskId) void retrySimulation(resendTaskId);
-      else openSettings('usage');
+      else openSettings('models');
+      return;
+    }
+    if (!resendTaskId) {
+      openSettings('models');
       return;
     }
     setConnectingModel({ open: true, resendTaskId });
@@ -1263,6 +1265,27 @@ export function App() {
   }, []);
   const selectedUnseen = unseen[selected] ?? 0;
   useEffect(() => {
+    setReturnSummary(undefined);
+    returnSummaryRequest.current += 1;
+    return () => { returnSummaryRequest.current += 1; };
+  }, [selected]);
+  useEffect(() => {
+    if (!selected || selectedUnseen === 0) return;
+    const request = ++returnSummaryRequest.current;
+    const botId = selected;
+    // Reading clears the badge immediately; it must not cancel this visit's delayed result lookup.
+    void api<{ items: InboxItem[] }>('/api/inbox').then(({ items }) => {
+      if (returnSummaryRequest.current !== request) return;
+      const latest = items.find(item => item.botId === botId);
+      setReturnSummary(latest
+        ? { status: 'available', count: selectedUnseen, taskId: latest.taskId }
+        : { status: 'unavailable', count: selectedUnseen });
+    }).catch(() => {
+      if (returnSummaryRequest.current === request) setReturnSummary({ status: 'unavailable', count: selectedUnseen });
+    });
+  }, [selected, selectedUnseen]);
+
+  useEffect(() => {
     if (!selected || selectedUnseen === 0) return;
     // Only a reader looking at this chat has seen its results; a hidden or background window must not swallow them.
     // The Mac client's web view can report no focus while it is in front, so touching the page also counts.
@@ -1297,6 +1320,7 @@ export function App() {
     onModelsChanged: () => void refresh(),
   };
   const delegationBots = current ? eligibleDelegationBots(current, bots) : [];
+  const currentPending = pending.filter(item => item.botId === selected && !item.groupId);
   return <div className="app-shell">
     {document.documentElement.dataset.shell === 'desktop' && <div className="titlebar-drag" aria-hidden="true"/>}
     {connectToast && (
@@ -1305,8 +1329,9 @@ export function App() {
       </div>
     )}
     <a className="skip-link" href="#chat-composer">跳到消息输入</a>
-    {mobileNav && <button className="nav-scrim" aria-label="关闭 Bot 列表" onClick={() => setMobileNav(false)}/>}
     <Sidebar
+      theme={theme}
+      onTheme={settingsHooks.onTheme}
       bots={bots}
       activity={activity}
       unseen={unseen}
@@ -1320,7 +1345,7 @@ export function App() {
       onCreateGroup={() => { setMobileNav(false); setCreatingGroup(true); }}
       onOpenSettings={section => {
         setMobileNav(false);
-        if (section === 'usage' && mode !== 'live') {
+        if (section === 'models' && mode !== 'live') {
           openConnectModel(lastSimulatedTaskId);
           return;
         }
@@ -1338,10 +1363,11 @@ export function App() {
       onBotAction={botAction}
       expanded={railExpanded}
       onToggleExpanded={() => setRailExpanded(!railExpanded)}
+      onCloseNav={() => setMobileNav(false)}
       searchRef={railSearch}
       mac={onMac()}
     />
-    <main className="workspace">
+    <main className={`workspace${panel ? ' has-panel' : ''}`}>
     <Header
       bot={current}
       group={selectedGroup}
@@ -1369,14 +1395,15 @@ export function App() {
         onFocused={() => setGroupFocus(undefined)}
         onChanged={() => void refreshActivity()}
         onError={showGroupError}
-        strip={(
+        strip={(<>
           <SimulationStrip
             mode={mode}
             offerFreeModel={offerFreeModel}
             cardOffersConnect={false}
             onConnect={() => openConnectModel()}
           />
-        )}
+          <ModelStatusNote status={modelStatus(mode, new Date(), liveOutcome)}/>
+        </>)}
         banner={error ? (
           <ErrorBanner message={error} onReconnect={() => { setError(''); void refresh(); }} onDismiss={() => setError('')} />
         ) : undefined}
@@ -1407,6 +1434,13 @@ export function App() {
         tabIndex={-1}
         onScroll={onMessagesScroll}
       >
+        {current && chat?.bot.botId === selected && <ConversationUpdates
+          key={`${selected}:${JSON.stringify(returnSummary)}:${currentPending.map(item => item.id).join(':')}`}
+          botId={selected}
+          summary={returnSummary}
+          pending={currentPending}
+          onOpen={openResult}
+        />}
         {current && chat?.bot.botId === selected && (
           <ChatMessages
             onShowEarlier={showEarlier}
@@ -1418,7 +1452,6 @@ export function App() {
             retryingTaskId={retryingTaskId}
             onDraft={insertDraft}
             onAddDraft={addDraft}
-            onCreateBot={() => setCreating(true)}
             onOpenBot={switchBot}
             onOpenRoutines={() => openPanel('assistant')}
             onRetry={id => void retryReply(id)}
@@ -1430,8 +1463,6 @@ export function App() {
             retryingSimulationId={retryingSimulationId}
             mode={mode}
             offerFreeModel={offerFreeModel}
-            connectCardHidden={connectPromptHidden}
-            onHideConnectCard={() => setConnectPromptHidden(true)}
             onScheduleFrom={current.status === 'active' ? scheduleFrom : undefined}
             deliverables={botDeliverables}
             onOpenPage={openChatPage}
@@ -1540,18 +1571,6 @@ export function App() {
             此 Bot 已归档，聊天记录仍保留。<button onClick={() => setEditing(true)}>恢复 Bot</button>
           </div>
         ) : <div className="composer-shell">
-          <SimulationStrip
-            mode={mode}
-            offerFreeModel={offerFreeModel}
-            // Same condition as the welcome card's connect button in ChatMessages, which shows only the selected chat.
-            cardOffersConnect={
-              Boolean(lastSimulatedTaskId) || (
-                Boolean(current?.isMain) && chat?.bot.botId === selected && !connectPromptHidden
-                  && !chat.messages.some(message => message.role === 'user')
-              )
-            }
-            onConnect={() => openConnectModel(lastSimulatedTaskId)}
-          />
           {replyTo && (
             <ComposerQuote
               author={replyTo.role === 'user' ? '你' : current?.name ?? '助手'}
@@ -1576,7 +1595,7 @@ export function App() {
             id="chat-composer"
             data-focus-fallback="pointer"
             aria-label="交代任务"
-            placeholder={current ? `给 ${current.name} 交代一件事…` : '交代一件事…'}
+            placeholder={current ? `给${current.name}交代一件事…` : '交代一件事…'}
             value={draft}
             maxLength={MESSAGE_MAX}
             onChange={e => updateDraft(e.target.value)}
@@ -1592,6 +1611,19 @@ export function App() {
             </button>
           </div>
           </form>
+          <SimulationStrip
+            mode={mode}
+            offerFreeModel={offerFreeModel}
+            // Same condition as the welcome card's connect button in ChatMessages, which shows only the selected chat.
+            cardOffersConnect={
+              Boolean(lastSimulatedTaskId) || (
+                Boolean(current?.isMain) && chat?.bot.botId === selected
+                  && !chat.messages.some(message => message.role === 'user')
+              )
+            }
+            onConnect={() => openConnectModel(lastSimulatedTaskId)}
+          />
+          <ModelStatusNote status={modelStatus(mode, new Date(), liveOutcome)}/>
         </div>}
       </div>
     </section>}

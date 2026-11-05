@@ -1,0 +1,79 @@
+{
+  "date": "2026-11-04",
+  "status": "Owner-approved visual quality floor; prototype only; mobile defects documented, not approved as target behavior",
+  "capture": "Previous comparison: managed isolated Chromium, synthetic prototype, no live services",
+  "screenshots": [
+    {
+      "file": "models-1280.png",
+      "sha256": "76da4a406450753f3e9b2b82713b4c8c6ec77442dea50d568357e30b737a2a40",
+      "viewport": {
+        "width": 1280,
+        "height": 900
+      }
+    },
+    {
+      "file": "channels-1280.png",
+      "sha256": "fd8508a883a90f36b29622b750c0d270ccd515c5908eeffc46e387f6639fe27e",
+      "viewport": {
+        "width": 1280,
+        "height": 900
+      }
+    },
+    {
+      "file": "appshots-1280.png",
+      "sha256": "6a91b40d3df8577c9aa125dd1423fdb2cdc871d97fbbc134db06ca05b186a464",
+      "viewport": {
+        "width": 1280,
+        "height": 900
+      }
+    },
+    {
+      "file": "computer-1280.png",
+      "sha256": "8982a975f7492ac400575a096789c9e870ced008d1ad3daa1456a619430d1689",
+      "viewport": {
+        "width": 1280,
+        "height": 900
+      }
+    },
+    {
+      "file": "search-1280.png",
+      "sha256": "49ee006123765582ef6a9045d36cfcd5439dd885d21fa4a93421f4ef86a65328",
+      "viewport": {
+        "width": 1280,
+        "height": 900
+      }
+    },
+    {
+      "file": "updates-1280.png",
+      "sha256": "749731fc96d06b9634a0743074be9ccd0d7537e19515908a616ec5c864d54c9f",
+      "viewport": {
+        "width": 1280,
+        "height": 900
+      }
+    },
+    {
+      "file": "models-375.png",
+      "sha256": "b7753b445e9ae75a74b6a13d11848af787a2c59a067dfefbeed0c06a73dc84ce",
+      "viewport": {
+        "width": 375,
+        "height": 900
+      }
+    },
+    {
+      "file": "search-375.png",
+      "sha256": "31462bb6b279dde4cbac90176e507a14ac2d61856f1e859797eb3edc9304dc99",
+      "viewport": {
+        "width": 375,
+        "height": 900
+      }
+    }
+  ],
+  "sourceHashesAtBaselineRecording": {
+    "alma-settings.html": "5dac1daa4823d01e70b73b3029b11277633abd508f34c68e64746be2f380ba99",
+    "alma-settings.css": "7231e477410578dae0153863e89e6b00b96bf429780095b8ddfb5a4c9a808392",
+    "alma-settings.js": "b450ac53c5bf9f4381a32988f99f16298c6e42bc797e52aac2ff7ec3001234e6",
+    "alma-tailwind.css": "6a4dae2b2ad408f016d33ff084975f88b6e8b37e6233a5731d04b7be37b57cc3",
+    "alma-tailwind.src.css": "825e5da27dc17117769a20630882728e7c709aec6572ad0d250ee4215dca1f96",
+    "alma-tailwind.config.js": "72712a8a312db5804afb53aa156cb4953e5b7d1c71603785e1bf8947d410be78"
+  }
+}

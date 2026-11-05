@@ -374,7 +374,7 @@ describe('first-launch prompt to connect a model', () => {
 
 describe('account menu', () => {
   const menu = (status: ModelStatus, open = false) => renderToStaticMarkup(createElement(AccountMenu, {
-    status, open, onToggle() {}, onClose() {}, onOpenSettings() {},
+    status, open, theme: 'light', onTheme() {}, onToggle() {}, onClose() {}, onOpenSettings() {},
   }));
   it('flags simulation and model failures on the account button only', () => {
     const simulation = menu({ text: '模拟模式', tone: 'simulation' });
@@ -383,11 +383,11 @@ describe('account menu', () => {
     expect(menu({ text: '最近一次回复失败 · 14:32', tone: 'failed' })).toContain('class="account-dot failed"');
     for (const tone of ['ok', 'idle', 'unknown'] as const) expect(menu({ text: '', tone })).not.toContain('account-dot');
   });
-  it('lists the model status and settings when open', () => {
+  it('offers only settings and appearance when open', () => {
     const html = menu({ text: '已连接 · 最近回复正常 14:30', tone: 'ok' }, true);
     expect(html).toContain('role="menu"');
-    for (const label of ['模型', '已连接 · 最近回复正常 14:30', '在手机上使用', '设置…']) expect(html).toContain(label);
-    // Appearance and the hidden-assistant toggle moved to Settings → 通用.
+    for (const label of ['设置…', '切换深色']) expect(html).toContain(label);
+    // Detailed appearance and pairing remain in Settings → 通用.
     expect(html).not.toContain('外观');
     expect(menu({ text: '', tone: 'ok' })).not.toContain('role="menu"');
   });
@@ -518,7 +518,7 @@ describe('built-in free model', () => {
 function chatProps(messages: ChatMessagesProps['chat']['messages'], tasks: TaskRecord[]): ChatMessagesProps {
   return {
     bot: main, bots: [main], chat: { bot: main, messages, tasks }, taskSteps: {}, deltas: {},
-    onDraft() {}, onCreateBot() {}, onOpenBot() {}, onOpenRoutines() {}, onRetry() {}, onResend() {},
+    onDraft() {}, onOpenBot() {}, onOpenRoutines() {}, onRetry() {}, onResend() {},
     onOpenModels() {}, async onConfirmProposal() {}, async onDismissProposal() {}, onCancelTask() {},
   };
 }

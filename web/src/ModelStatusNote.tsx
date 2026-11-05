@@ -48,3 +48,11 @@ export function SimulationStrip({ mode, offerFreeModel, cardOffersConnect, onCon
     </div>
   );
 }
+
+/** A connected credential and an actual reply remain separate facts in the quiet composer footer. */
+export function ModelStatusNote({ status }: { status: ModelStatus }) {
+  if (status.tone === 'simulation') return null;
+  return <p className={`composer-model-status ${status.tone}`} role="status">
+    {status.text || '正在读取模型状态'} · 消息与任务本地保存
+  </p>;
+}

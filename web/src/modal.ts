@@ -89,13 +89,13 @@ export function ancestry(element: Element | null | undefined): Element[] {
  * page body or an item off screen.
  */
 export function focusBack(element: Element | null | undefined, near: readonly Element[] = []): void {
-  if (usable(element)) {
+  if (usable(element) && onScreen(element) && element.checkVisibility()) {
     element.focus();
     return;
   }
   const selector = fallbacks();
   for (const scope of [...near.filter(node => node.isConnected), document.documentElement]) {
-    const target = Array.from(scope.querySelectorAll(selector)).find(item => usable(item) && onScreen(item));
+    const target = Array.from(scope.querySelectorAll(selector)).find(item => usable(item) && onScreen(item) && item.checkVisibility());
     if (usable(target)) {
       target.focus();
       return;
@@ -208,6 +208,13 @@ export function useModal<T extends HTMLElement = HTMLElement>(
       if (node.parentElement === document.body) break;
     }
     open.push(dialog);
+    // Closing a drawer can restore its opener after React's autofocus; the newly opened dialog owns focus now.
+    if (!dialog.contains(document.activeElement)) {
+      const first = dialog.querySelector<HTMLElement>('[autofocus]')
+        ?? dialog.querySelector<HTMLElement>('input:not(:disabled),textarea:not(:disabled)')
+        ?? dialog.querySelector<HTMLElement>(TAB_STOPS);
+      first?.focus({ preventScroll: true });
+    }
     // On the window, so Escape works wherever focus is, even on the page body after a click on the backdrop.
     const onKey = (event: KeyboardEvent) => {
       if (!isEscape(event) || open.at(-1) !== dialog || !escape.current) return;

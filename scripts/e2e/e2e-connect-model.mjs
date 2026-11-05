@@ -34,31 +34,21 @@ try {
   });
   await page.goto(base);
   await page.locator('.connect-card button.primary').click();
-  await page.waitForSelector('.connect-provider-card.selected input');
+  await page.locator('#settings-section-title', { hasText: '模型服务' }).waitFor();
+  await page.getByRole('button', { name: '添加服务', exact: true }).click();
   for (const width of [1280, 1920, 375]) {
     await page.setViewportSize({ width, height: width === 375 ? 667 : 800 });
-    const metrics = await page.evaluate(() => ({
-      width: innerWidth, scroll: document.documentElement.scrollWidth,
-      cards: [...document.querySelectorAll('.connect-provider-card')].map(card => {
-        const box = card.getBoundingClientRect();
-        return { top: box.top, bottom: box.bottom };
-      }),
-    }));
-    check(metrics.scroll <= metrics.width, `${width}: no horizontal overflow`);
-    check(metrics.cards.length === 2 && metrics.cards.every(card => card.top >= 0 && card.bottom <= (width === 375 ? 667 : 800)),
-      `${width}: both recommendations visible`);
+    check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${width}: no horizontal overflow`);
     await page.screenshot({ path: join(out, `connect-empty-${width}.png`) });
   }
   await page.setViewportSize({ width: 1280, height: 800 });
-  const input = page.locator('.connect-provider-card.selected input');
-  for (const [key, text] of [
-    ['synthetic-invalid-401', '拒绝了这个 Key（401）'],
-    ['synthetic-quota-402', '账户余额不足'],
-    ['synthetic-network', '检查网络后重试'],
-  ]) {
+  await page.locator('.settings-provider-choice', { hasText: 'DeepSeek' }).click();
+  await page.getByText('填写 API key', { exact: true }).click();
+  const input = page.locator('.api-key-form input');
+  for (const key of ['synthetic-invalid-401', 'synthetic-quota-402', 'synthetic-network']) {
     await input.fill(key);
-    await page.locator('.connect-submit-btn').click();
-    await page.locator('.connect-error-box').filter({ hasText: text }).waitFor();
+    await page.getByRole('button', { name: '连接并验证', exact: true }).click();
+    await page.locator('.settings-pane [role=alert]').waitFor();
     const status = await json('/api/status');
     const models = await json('/api/models');
     check(status.mode === 'simulation', `${key}: failure keeps simulation`);
@@ -67,8 +57,7 @@ try {
     check((await json('/__e2e/state')).liveCalls === 0, `${key}: verification does not use the task request budget`);
     check(!(await page.textContent('body')).includes('upstream secret'), 'upstream error body stays hidden');
   }
-  await page.locator('.connect-model-close').click();
-  await page.locator('.connect-card-link').click();
+  await page.locator('.settings-close').click();
   await page.locator('#chat-composer').fill('帮我整理今天的三件重点工作（合成验收）');
   await page.locator('button[aria-label="发送消息"]').click();
   await page.waitForSelector('.simulated-connect-button');
@@ -104,10 +93,11 @@ try {
   }
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.locator('.account-button').click();
-  await page.locator('.account-model').click();
+  await page.getByRole('menuitem', { name: '设置…', exact: true }).click();
+  await page.locator('.settings-nav button', { hasText: '模型服务' }).click();
   await page.waitForSelector('.settings-dialog');
-  check((await page.textContent('.settings-nav button[aria-current="page"]')).trim() === '用量与预算',
-    'connected account entry opens usage settings');
+  check((await page.textContent('.settings-nav button[aria-current="page"]')).trim() === '模型服务',
+    'settings directory opens real model management');
   await page.keyboard.press('Escape');
 
   // The next connection verifies successfully, but the actual answer fails. No completed badge may appear for it.

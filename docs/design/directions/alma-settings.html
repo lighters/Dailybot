@@ -1,0 +1,590 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Dailybot · 连接与能力设置设计稿</title>
+  <style>:root {
+  color-scheme: light;
+  --ink: #172622;
+  --muted: #596761;
+  --line: #e2e8e5;
+  --soft: #f7f9f8;
+  --accent: #36d6bf;
+  --accent-text: #076d5d;
+  --selected: #e3f5ef;
+  font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  font-size: 14px;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: #eef1ef; color: var(--ink); }
+button, input, select, textarea { font: inherit; color: inherit; }
+button, select, a { -webkit-tap-highlight-color: transparent; }
+button { cursor: pointer; border: 1px solid var(--line); background: white; border-radius: 9px; padding: 10px 15px; min-height: 44px; }
+button:hover { background: #f0f5f2; }
+button:active { transform: translateY(1px); }
+button:disabled { cursor: not-allowed; color: #69746f; background: #edf0ee; }
+button.primary { background: var(--accent); border-color: transparent; font-weight: 600; color: #082e25; }
+button.primary:hover { background: #2ec6af; }
+button.quiet { border-color: transparent; background: transparent; padding: 7px 3px; color: var(--accent-text); }
+button.danger { color: #a52e25; }
+button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible, textarea:focus-visible {
+  outline: 3px solid #139a8c; outline-offset: 3px;
+}
+a { color: var(--accent-text); text-decoration: none; }
+a:hover { text-decoration: underline; }
+small { font-size: 12px; line-height: 1.6; color: var(--muted); }
+.reviewbar { min-height: 54px; padding: 10px 24px; display: flex; align-items: center; gap: 24px; background: #fff; border-bottom: 1px solid var(--line); font-size: 12px; }
+.reviewbar strong { font-size: 15px; }
+.reviewtag { margin-left: 8px; padding: 3px 7px; background: #edf1ee; border-radius: 4px; }
+.reviewhint { flex: 1; color: var(--muted); }
+.reviewbar select { margin-left: 6px; background: #f7f9f8; padding: 6px; border: 1px solid var(--line); border-radius: 6px; max-width: 210px; }
+.ambient { position: fixed; inset: 100px 0 0 24px; opacity: .12; pointer-events: none; }
+.ambient span { font-size: 38px; font-weight: 800; font-style: italic; }
+.ambient p { position: absolute; top: 24%; left: 45%; font-size: 26px; }
+.settings { position: relative; margin: 38px auto; width: min(1100px, calc(100% - 80px)); height: min(820px, calc(100dvh - 130px)); min-height: 580px; display: grid; grid-template-columns: 218px minmax(0,1fr); background: white; border: 1px solid #dbe2de; border-radius: 20px; box-shadow: 0 18px 70px #26392b17, 0 2px 7px #26392b0a; overflow: hidden; }
+.sidebar { background: #f8faf9; padding: 27px 16px 18px; border-right: 1px solid var(--line); display: flex; flex-direction: column; overflow-y: auto; }
+.brand { display: flex; gap: 11px; align-items: center; margin: 0 5px 24px; }
+.mark { height: 35px; width: 35px; display: grid; place-items: center; border-radius: 10px; background: var(--accent); font-style: italic; font-size: 23px; font-weight: 700; }
+.brand strong { display: block; font-size: 18px; }
+.brand small { font-size: 12px; }
+.searchbox { background: #eef2ef; border-radius: 8px; display: flex; align-items: center; padding: 0 10px; margin-bottom: 20px; gap: 6px; }
+.searchbox span { font-size: 22px; }
+.searchbox input { border: 0; background: transparent; min-width: 0; width: 100%; height: 36px; }
+.navgroup { font-size: 12px; font-weight: 600; color: var(--muted); padding: 15px 12px 7px; letter-spacing: .05em; }
+.navitem { display: flex; align-items: center; gap: 10px; width: 100%; border: 0; background: transparent; text-align: left; margin: 2px 0; padding: 11px 12px; }
+.navitem svg { width: 18px; height: 18px; stroke-width: 1.6; }
+.navitem.selected { background: var(--selected); color: #135d4d; font-weight: 600; }
+.navfoot { margin-top: auto; padding: 30px 5px 0; display: flex; align-items: center; gap: 9px; }
+.navfoot small { display: block; font-size: 12px; }
+.person { background: #e5eae6; border-radius: 50%; width: 30px; height: 30px; display: grid; place-items: center; }
+.content { padding: 34px 40px; overflow-y: auto; min-width: 0; }
+.content:focus { outline: none; }
+.head { display: flex; align-items: start; justify-content: space-between; gap: 15px; margin-bottom: 28px; }
+h1 { font-size: 26px; line-height: 1.3; margin: 0 0 9px; letter-spacing: -.03em; }
+h2 { font-size: 17px; margin: 0 0 9px; }
+h3 { font-size: 14px; margin: 0; }
+p { line-height: 1.75; margin: 6px 0 14px; }
+.sub { color: var(--muted); font-size: 13px; margin: 0; max-width: 580px; }
+.back { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); background: transparent; border: 0; padding: 0; margin-bottom: 18px; min-height: 44px; }
+.group { margin-top: 26px; }
+.sectionlabel { font-size: 12px; color: var(--muted); margin: 22px 0 10px; font-weight: 600; }
+.row { display: flex; align-items: center; gap: 13px; padding: 17px 0; border-bottom: 1px solid var(--line); }
+.row:last-child { border-bottom: 0; }
+.row .grow { flex: 1; min-width: 0; }
+.row p { color: var(--muted); font-size: 12px; margin: 4px 0 0; }
+.logo { display: grid; place-items: center; width: 40px; height: 40px; flex: 0 0 40px; background: #edf4fa; color: #33618e; font-weight: 700; font-size: 18px; border-radius: 11px; }
+.logo.green { background: #e6f4ed; color: #22694c; }
+.logo.dark { background: #28352f; color: #fff; }
+.logo.gray { background: #f0f2f1; color: #53645b; }
+.badge { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: #25694d; white-space: nowrap; }
+.badge::before { content: ''; width: 6px; height: 6px; background: currentColor; border-radius: 50%; }
+.badge.warn { color: #8b5d15; }
+.badge.error { color: #a52e25; }
+.badge.neutral { color: #617067; }
+.note { background: #f6f8f7; padding: 14px 17px; border-radius: 9px; font-size: 12px; color: var(--muted); line-height: 1.75; margin: 20px 0; }
+.note.success { background: #edf7f1; color: #286047; }
+.note.warn { background: #fff7e9; color: #795316; }
+.note.error { background: #fff0ed; color: #983d31; }
+.panel { border: 1px solid var(--line); padding: 22px; border-radius: 12px; }
+.panel .row:first-child { padding-top: 0; }
+.panel .row:last-child { padding-bottom: 0; }
+.actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 24px; }
+.actions small { flex: 1; }
+.field { margin: 20px 0; }
+.field label { display: block; font-weight: 600; margin-bottom: 9px; font-size: 13px; }
+input:not(#nav-search), select:not(#scenario), textarea { width: 100%; border: 1px solid #ced9d2; border-radius: 9px; padding: 11px 12px; background: white; }
+.field small { display: block; margin-top: 8px; }
+input[type=checkbox] { width: 17px !important; height: 17px; accent-color: #139a8c; }
+.check { display: flex; gap: 10px; align-items: flex-start; margin: 14px 0; line-height: 1.6; }
+.check input { flex: 0 0 17px; margin-top: 3px; }
+.split { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+.choice { display: block; width: 100%; text-align: left; padding: 18px; margin: 12px 0; }
+.choice p { font-size: 12px; color: var(--muted); margin-bottom: 0; }
+.stepper { display: flex; gap: 10px; align-items: center; font-size: 12px; color: var(--muted); margin-bottom: 28px; }
+.stepper .current { color: var(--accent-text); font-weight: 600; }
+.stepper i { flex: 1; height: 1px; background: var(--line); }
+.switch { width: 38px; height: 23px; min-height: 23px; padding: 3px; border: 0; background: #dfe6e1; border-radius: 20px; flex: 0 0 38px; }
+.switch::before { content: ''; display: block; width: 17px; height: 17px; border-radius: 50%; background: white; box-shadow: 0 1px 3px #0002; }
+.switch.on { background: #218670; }
+.switch.on::before { margin-left: 15px; }
+.preview { background: #f1f4f2; border: 1px solid var(--line); border-radius: 12px; padding: 16px; min-height: 160px; }
+.windowbar { display: flex; gap: 5px; font-size: 12px; align-items: center; color: var(--muted); padding-bottom: 12px; }
+.windowbar i { width: 7px; height: 7px; background: #c4cdc6; border-radius: 50%; }
+.windowbar span { margin-left: auto; }
+.mockpage { background: white; border-radius: 5px; padding: 20px; min-height: 150px; }
+.mockpage h3 { margin-bottom: 16px; }
+.mockline { width: 90%; height: 7px; border-radius: 3px; background: #e9efeb; margin: 12px 0; }
+.mockline.short { width: 62%; }
+.mockpage p { font-size: 12px; }
+code { background: #edf2ee; padding: 4px 7px; border-radius: 4px; font-size: 12px; }
+pre { padding: 14px; border-radius: 8px; background: #f4f6f4; font-size: 12px; white-space: pre-wrap; line-height: 1.7; }
+details { margin-top: 20px; }
+summary { cursor: pointer; font-size: 13px; color: var(--muted); }
+.progress { height: 6px; background: #e6eee9; border-radius: 4px; margin: 18px 0 10px; overflow: hidden; }
+.progress span { height: 100%; display: block; background: #22987f; }
+.version { display: flex; gap: 17px; align-items: center; margin: 24px 0; }
+.version .mark { height: 56px; width: 56px; border-radius: 15px; font-size: 32px; }
+.version strong { display: block; font-size: 23px; }
+ul { padding-left: 20px; line-height: 1.9; }
+.empty { padding: 26px 10px; text-align: center; }
+.empty .logo { margin: 0 auto 16px; }
+.empty p { max-width: 390px; margin: 10px auto 18px; color: var(--muted); font-size: 13px; }
+.toast { position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%); background: #1e342a; color: white; padding: 13px 22px; border-radius: 10px; z-index: 5; max-width: 90%; }
+dialog { width: min(460px, calc(100% - 32px)); border: 1px solid var(--line); border-radius: 16px; padding: 26px; color: var(--ink); }
+dialog::backdrop { background: #18271f40; backdrop-filter: blur(2px); }
+dialog p { color: var(--muted); }
+.mobilehome { display: none; }
+@media (min-width:1600px) { .settings { margin-top: 70px; } }
+@media (max-width:760px) {
+  .reviewbar { padding: 10px 14px; gap: 9px; flex-wrap: wrap; }
+  .reviewhint { display: none; }
+  .reviewbar label { margin-left: auto; }
+  .reviewbar a { width: 100%; font-size: 12px; }
+  .reviewbar select { max-width: 145px; }
+  .settings { width: 100%; height: calc(100dvh - 84px); min-height: 500px; margin: 0; border-radius: 0; border: 0; grid-template-columns: 1fr; }
+  .sidebar { display: none; }
+  .settings.nav-open .sidebar { display: flex; }
+  .settings.nav-open .content { display: none; }
+  .content { padding: 18px 20px 32px; }
+  .mobilehome { display: block; margin-bottom: 16px; color: var(--muted); border: 0; padding-left: 0; }
+  .head { margin-bottom: 22px; }
+  h1 { font-size: 24px; }
+  .panel { padding: 16px; }
+  .split { grid-template-columns: 1fr; }
+  .row { flex-wrap: wrap; }
+  .row .grow { min-width: 140px; }
+  .row button:not(.switch) { padding: 8px 11px; }
+  .stepper { font-size: 12px; gap: 5px; }
+  .stepper i { min-width: 8px; }
+  .actions button { flex: 1; }
+  .actions small { flex-basis: 100%; }
+}
+@media (prefers-reduced-motion:reduce) { * { scroll-behavior: auto !important; transition: none !important; } }
+
+/* Keep the compact visual switch inside a full-size touch target. */
+.switch { position: relative; height: 44px; min-height: 44px; width: 44px; flex-basis: 44px; background: transparent; }
+.switch::after { content: ""; position: absolute; inset: 11px 3px; border-radius: 20px; background: #dfe6e1; z-index: 0; }
+.switch.on { background: transparent; }
+.switch.on::after { background: #218670; }
+.switch::before { position: absolute; top: 14px; left: 6px; z-index: 1; }
+.switch:hover { background: #f0f5f2; }
+
+[hidden] { display: none !important; }
+.settings-close { position: absolute; top: 8px; right: 8px; width: 44px; height: 44px; padding: 0; font-size: 24px; border: 0; background: transparent; z-index: 2; color: #65726a; }
+.reopen { position: fixed; top: 45%; left: 50%; transform: translateX(-50%); }
+.content { padding-top: 56px; }
+@media(max-width:760px) { .content { padding-top: 18px; } }
+
+/* ===== Unified components (all pages) ===== */
+.sectionlabel { margin: 26px 0 10px; }
+.head + .sectionlabel { margin-top: 0; }
+.list { display: flex; flex-direction: column; gap: 10px; }
+.item { display: flex; align-items: center; gap: 14px; padding: 14px 18px; border: 1px solid var(--line); border-radius: 12px; background: #fff; }
+.list + .item, .item + .list { margin-top: 10px; }
+.item .grow { flex: 1; min-width: 0; }
+.item h3 { font-size: 15px; display: flex; align-items: center; }
+.item p { color: var(--muted); font-size: 13px; margin: 3px 0 0; line-height: 1.5; }
+.item > button { min-height: 36px; padding: 7px 14px; }
+.item.hero { border: 1.5px solid #a9eade; background: linear-gradient(180deg, #dff8f3, #fff 85%); padding: 18px 20px; border-radius: 16px; }
+.item.hero h3 { font-size: 16px; }
+.item.hero .logo, .item.hero .mark { width: 44px; height: 44px; flex: 0 0 44px; border-radius: 12px; }
+.item .logo { width: 36px; height: 36px; flex: 0 0 36px; font-size: 14px; border-radius: 10px; }
+.actions.inline { margin: 0; flex-wrap: nowrap; }
+.tag { font-size: 11px; font-weight: 600; color: var(--accent-text); background: #fff; border: 1px solid #a9eade; border-radius: 999px; padding: 1px 8px; margin-left: 8px; }
+.logo.brand-ds { background: #4d6bfe; color: #fff; }
+.logo.brand-mm { background: #e8475f; color: #fff; }
+.logo.brand-fs { background: #3370ff; color: #fff; font-size: 15px; }
+/* 3-tone status: ok / act (needs action) / off */
+.status { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; white-space: nowrap; }
+.status::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.status.ok { color: var(--accent-text); }
+.status.act { color: #a05a00; }
+.status.off { color: #7a8680; }
+.alert { display: flex; align-items: center; gap: 14px; padding: 12px 16px; border-radius: 12px; font-size: 14px; margin: 0 0 18px; border: 1px solid; }
+.alert.ok { background: #eefaf7; border-color: #c4eee5; color: #0a5f54; }
+.alert.act { background: #fff6e6; border-color: #ffdf9e; color: #7a4400; }
+.alert.off { background: #f5f7f6; border-color: var(--line); color: var(--muted); }
+.alert > button { min-height: 36px; padding: 7px 14px; }
+.setting { display: flex; align-items: center; gap: 16px; margin-top: 28px; padding-top: 22px; border-top: 1px solid var(--line); }
+.head + .setting { margin-top: 0; border-top: 0; padding-top: 0; margin-bottom: 8px; }
+.setting .grow { flex: 1; } .setting h2 { font-size: 16px; margin: 0 0 4px; }
+.pagefoot { margin-top: 40px; font-size: 13px; color: var(--muted); }
+.pagefoot a { font-weight: 600; }
+.choice { display: flex; align-items: center; gap: 14px; border-radius: 12px; padding: 14px 18px; margin: 10px 0; }
+.choice > span:not(.logo) { flex: 1; } .choice p { margin: 3px 0 0; font-size: 13px; }
+.choice em { font-style: normal; font-size: 20px; color: var(--muted); }
+.choice .logo { width: 36px; height: 36px; flex: 0 0 36px; font-size: 14px; border-radius: 10px; }
+.panel { border-radius: 16px; }
+.panel h2 { font-size: 17px; }
+.stepper span { display: inline-flex; align-items: center; gap: 6px; }
+.stepper b { width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; background: #edf1ef; color: var(--muted); }
+.stepper .current b { background: var(--accent); color: #082e25; }
+.stepper .done b { background: #dff8f3; color: var(--accent-text); }
+.progress { display: block; margin: 8px 0; }
+.preview { margin-bottom: 14px; }
+button.danger { border-color: #ffc4bf; }
+.alert .grow { flex: 1; }
+</style>
+  <style>button{display:inline-flex;align-items:center;justify-content:center;gap:.375rem;border-radius:9999px;border-width:1px;--tw-border-opacity:1;border-color:rgb(226 232 240/var(--tw-border-opacity,1));--tw-bg-opacity:1;background-color:rgb(255 255 255/var(--tw-bg-opacity,1));padding:.5rem 1rem;font-size:.875rem;line-height:1.25rem;font-weight:500;--tw-text-opacity:1;color:rgb(23 38 34/var(--tw-text-opacity,1));--tw-shadow:0 1px 2px rgba(16,34,31,.08);--tw-shadow-colored:0 1px 2px var(--tw-shadow-color);box-shadow:var(--tw-ring-offset-shadow,0 0 #0000),var(--tw-ring-shadow,0 0 #0000),var(--tw-shadow);transition-property:color,background-color,border-color,text-decoration-color,fill,stroke,opacity,box-shadow,transform,filter,-webkit-backdrop-filter;transition-property:color,background-color,border-color,text-decoration-color,fill,stroke,opacity,box-shadow,transform,filter,backdrop-filter;transition-property:color,background-color,border-color,text-decoration-color,fill,stroke,opacity,box-shadow,transform,filter,backdrop-filter,-webkit-backdrop-filter;transition-timing-function:cubic-bezier(.4,0,.2,1);transition-duration:.15s;transition-timing-function:cubic-bezier(0,0,.2,1)}button:hover{--tw-border-opacity:1;border-color:rgb(203 213 225/var(--tw-border-opacity,1));--tw-bg-opacity:1;background-color:rgb(248 250 252/var(--tw-bg-opacity,1))}button:active{--tw-scale-x:.97;--tw-scale-y:.97;transform:translate(var(--tw-translate-x),var(--tw-translate-y)) rotate(var(--tw-rotate)) skewX(var(--tw-skew-x)) skewY(var(--tw-skew-y)) scaleX(var(--tw-scale-x)) scaleY(var(--tw-scale-y))}button:disabled{opacity:.5;--tw-shadow:0 0 #0000;--tw-shadow-colored:0 0 #0000;box-shadow:var(--tw-ring-offset-shadow,0 0 #0000),var(--tw-ring-shadow,0 0 #0000),var(--tw-shadow)}button:active:disabled{--tw-scale-x:1;--tw-scale-y:1;transform:translate(var(--tw-translate-x),var(--tw-translate-y)) rotate(var(--tw-rotate)) skewX(var(--tw-skew-x)) skewY(var(--tw-skew-y)) scaleX(var(--tw-scale-x)) scaleY(var(--tw-scale-y))}button{min-height:36px}button.primary{border-color:transparent;--tw-bg-opacity:1;background-color:rgb(54 214 191/var(--tw-bg-opacity,1));font-weight:600;--tw-text-opacity:1;color:rgb(11 47 42/var(--tw-text-opacity,1));--tw-shadow:0 4px 14px rgba(54,214,191,.35);--tw-shadow-colored:0 4px 14px var(--tw-shadow-color)}button.primary,button.primary:hover{box-shadow:var(--tw-ring-offset-shadow,0 0 #0000),var(--tw-ring-shadow,0 0 #0000),var(--tw-shadow)}button.primary:hover{--tw-bg-opacity:1;background-color:rgb(46 198 175/var(--tw-bg-opacity,1));--tw-shadow:0 10px 15px -3px rgba(0,0,0,.1),0 4px 6px -4px rgba(0,0,0,.1);--tw-shadow-colored:0 10px 15px -3px var(--tw-shadow-color),0 4px 6px -4px var(--tw-shadow-color)}button.danger{--tw-border-opacity:1;border-color:rgb(254 202 202/var(--tw-border-opacity,1));--tw-bg-opacity:1;background-color:rgb(255 255 255/var(--tw-bg-opacity,1));--tw-text-opacity:1;color:rgb(220 38 38/var(--tw-text-opacity,1))}button.danger:hover{--tw-border-opacity:1;border-color:rgb(252 165 165/var(--tw-border-opacity,1));--tw-bg-opacity:1;background-color:rgb(254 242 242/var(--tw-bg-opacity,1))}.back,.mobilehome,button.quiet{border-color:transparent;background-color:transparent;--tw-shadow:0 0 #0000;--tw-shadow-colored:0 0 #0000;box-shadow:var(--tw-ring-offset-shadow,0 0 #0000),var(--tw-ring-shadow,0 0 #0000),var(--tw-shadow)}.back:hover,.mobilehome:hover,button.quiet:hover{--tw-bg-opacity:1;background-color:rgb(241 245 249/var(--tw-bg-opacity,1))}.back{margin-left:-.5rem;margin-bottom:1rem;padding-left:.75rem;padding-right:.75rem;--tw-text-opacity:1;color:rgb(100 116 139/var(--tw-text-opacity,1))}.back:hover{--tw-text-opacity:1;color:rgb(23 38 34/var(--tw-text-opacity,1))}a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid transparent;outline-offset:2px;--tw-ring-offset-shadow:var(--tw-ring-inset) 0 0 0 var(--tw-ring-offset-width) var(--tw-ring-offset-color);--tw-ring-shadow:var(--tw-ring-inset) 0 0 0 calc(2px + var(--tw-ring-offset-width)) var(--tw-ring-color);box-shadow:var(--tw-ring-offset-shadow),var(--tw-ring-shadow),var(--tw-shadow,0 0 #0000);--tw-ring-opacity:1;--tw-ring-color:rgb(54 214 191/var(--tw-ring-opacity,1));--tw-ring-offset-width:2px}.settings-close{border-radius:9999px;border-color:transparent;background-color:transparent;--tw-text-opacity:1;color:rgb(148 163 184/var(--tw-text-opacity,1));--tw-shadow:0 0 #0000;--tw-shadow-colored:0 0 #0000;box-shadow:var(--tw-ring-offset-shadow,0 0 #0000),var(--tw-ring-shadow,0 0 #0000),var(--tw-shadow)}.settings-close:hover{--tw-bg-opacity:1;background-color:rgb(241 245 249/var(--tw-bg-opacity,1));--tw-text-opacity:1;color:rgb(23 38 34/var(--tw-text-opacity,1))}.navitem{justify-content:flex-start;border-radius:.75rem;border-color:transparent;background-color:transparent;padding:.625rem .75rem;--tw-text-opacity:1;color:rgb(71 85 105/var(--tw-text-opacity,1));--tw-shadow:0 0 #0000;--tw-shadow-colored:0 0 #0000;box-shadow:var(--tw-ring-offset-shadow,0 0 #0000),var(--tw-ring-shadow,0 0 #0000),var(--tw-shadow)}.navitem:hover{--tw-bg-opacity:1;background-color:rgb(255 255 255/var(--tw-bg-opacity,1));--tw-text-opacity:1;color:rgb(23 38 34/var(--tw-text-opacity,1))}.navitem:active{--tw-scale-x:1;--tw-scale-y:1;transform:translate(var(--tw-translate-x),var(--tw-translate-y)) rotate(var(--tw-rotate)) skewX(var(--tw-skew-x)) skewY(var(--tw-skew-y)) scaleX(var(--tw-scale-x)) scaleY(var(--tw-scale-y))}.navitem.selected{--tw-bg-opacity:1;font-weight:600;--tw-text-opacity:1;color:rgb(10 122 108/var(--tw-text-opacity,1));--tw-shadow:0 1px 2px rgba(16,34,31,.04),0 4px 14px rgba(16,34,31,.05);--tw-shadow-colored:0 1px 2px var(--tw-shadow-color),0 4px 14px var(--tw-shadow-color);box-shadow:var(--tw-ring-offset-shadow,0 0 #0000),var(--tw-ring-shadow,0 0 #0000),var(--tw-shadow);--tw-ring-offset-shadow:var(--tw-ring-inset) 0 0 0 var(--tw-ring-offset-width) var(--tw-ring-offset-color);--tw-ring-shadow:var(--tw-ring-inset) 0 0 0 calc(1px + var(--tw-ring-offset-width)) var(--tw-ring-color);--tw-ring-opacity:1;--tw-ring-color:rgb(169 234 222/var(--tw-ring-opacity,1))}.navitem.selected,.searchbox{background-color:rgb(255 255 255/var(--tw-bg-opacity,1));box-shadow:var(--tw-ring-offset-shadow),var(--tw-ring-shadow),var(--tw-shadow,0 0 #0000)}.searchbox{border-radius:.75rem;--tw-bg-opacity:1;--tw-ring-offset-shadow:var(--tw-ring-inset) 0 0 0 var(--tw-ring-offset-width) var(--tw-ring-offset-color);--tw-ring-shadow:var(--tw-ring-inset) 0 0 0 calc(1px + var(--tw-ring-offset-width)) var(--tw-ring-color);--tw-ring-opacity:1;--tw-ring-color:rgb(226 232 240/var(--tw-ring-opacity,1));transition-property:color,background-color,border-color,text-decoration-color,fill,stroke,opacity,box-shadow,transform,filter,-webkit-backdrop-filter;transition-property:color,background-color,border-color,text-decoration-color,fill,stroke,opacity,box-shadow,transform,filter,backdrop-filter;transition-property:color,background-color,border-color,text-decoration-color,fill,stroke,opacity,box-shadow,transform,filter,backdrop-filter,-webkit-backdrop-filter;transition-timing-function:cubic-bezier(.4,0,.2,1);transition-duration:.15s}.searchbox:focus-within{--tw-ring-offset-shadow:var(--tw-ring-inset) 0 0 0 var(--tw-ring-offset-width) var(--tw-ring-offset-color);--tw-ring-shadow:var(--tw-ring-inset) 0 0 0 calc(2px + var(--tw-ring-offset-width)) var(--tw-ring-color);box-shadow:var(--tw-ring-offset-shadow),var(--tw-ring-shadow),var(--tw-shadow,0 0 #0000);--tw-ring-opacity:1;--tw-ring-color:rgb(54 214 191/var(--tw-ring-opacity,1))}.item{border-radius:1rem;border-color:rgba(226,232,240,.8);--tw-shadow:0 1px 2px rgba(16,34,31,.04),0 4px 14px rgba(16,34,31,.05);--tw-shadow-colored:0 1px 2px var(--tw-shadow-color),0 4px 14px var(--tw-shadow-color);transition-property:color,background-color,border-color,text-decoration-color,fill,stroke,opacity,box-shadow,transform,filter,-webkit-backdrop-filter;transition-property:color,background-color,border-color,text-decoration-color,fill,stroke,opacity,box-shadow,transform,filter,backdrop-filter;transition-property:color,background-color,border-color,text-decoration-color,fill,stroke,opacity,box-shadow,transform,filter,backdrop-filter,-webkit-backdrop-filter;transition-timing-function:cubic-bezier(.4,0,.2,1);transition-duration:.2s}.item,.item:hover{box-shadow:var(--tw-ring-offset-shadow,0 0 #0000),var(--tw-ring-shadow,0 0 #0000),var(--tw-shadow)}.item:hover{--tw-shadow:0 4px 6px -1px rgba(0,0,0,.1),0 2px 4px -2px rgba(0,0,0,.1);--tw-shadow-colored:0 4px 6px -1px var(--tw-shadow-color),0 2px 4px -2px var(--tw-shadow-color)}.item.hero{border-radius:1rem;--tw-border-opacity:1;border-color:rgb(169 234 222/var(--tw-border-opacity,1));--tw-shadow:0 8px 30px rgba(54,214,191,.18);--tw-shadow-colored:0 8px 30px var(--tw-shadow-color);box-shadow:var(--tw-ring-offset-shadow,0 0 #0000),var(--tw-ring-shadow,0 0 #0000),var(--tw-shadow)}.panel{border-radius:1rem;border-color:rgba(226,232,240,.8);--tw-bg-opacity:1;background-color:rgb(255 255 255/var(--tw-bg-opacity,1))}.choice,.panel{--tw-shadow:0 1px 2px rgba(16,34,31,.04),0 4px 14px rgba(16,34,31,.05);--tw-shadow-colored:0 1px 2px var(--tw-shadow-color),0 4px 14px var(--tw-shadow-color);box-shadow:var(--tw-ring-offset-shadow,0 0 #0000),var(--tw-ring-shadow,0 0 #0000),var(--tw-shadow)}.choice{width:100%;justify-content:flex-start;border-radius:1rem;text-align:left}.choice:hover{--tw-translate-y:-1px;transform:translate(var(--tw-translate-x),var(--tw-translate-y)) rotate(var(--tw-rotate)) skewX(var(--tw-skew-x)) skewY(var(--tw-skew-y)) scaleX(var(--tw-scale-x)) scaleY(var(--tw-scale-y));--tw-border-opacity:1;border-color:rgb(169 234 222/var(--tw-border-opacity,1));--tw-shadow:0 4px 6px -1px rgba(0,0,0,.1),0 2px 4px -2px rgba(0,0,0,.1);--tw-shadow-colored:0 4px 6px -1px var(--tw-shadow-color),0 2px 4px -2px var(--tw-shadow-color);box-shadow:var(--tw-ring-offset-shadow,0 0 #0000),var(--tw-ring-shadow,0 0 #0000),var(--tw-shadow)}.logo,.mark{border-radius:.75rem}.alert,.preview{border-radius:1rem}input:not(#nav-search):not([type=checkbox]),select:not(#scenario){border-radius:.75rem;--tw-border-opacity:1;border-color:rgb(226 232 240/var(--tw-border-opacity,1));--tw-bg-opacity:1;background-color:rgb(255 255 255/var(--tw-bg-opacity,1));--tw-shadow:0 1px 2px rgba(16,34,31,.08);--tw-shadow-colored:0 1px 2px var(--tw-shadow-color);box-shadow:var(--tw-ring-offset-shadow,0 0 #0000),var(--tw-ring-shadow,0 0 #0000),var(--tw-shadow);transition-property:color,background-color,border-color,text-decoration-color,fill,stroke,opacity,box-shadow,transform,filter,-webkit-backdrop-filter;transition-property:color,background-color,border-color,text-decoration-color,fill,stroke,opacity,box-shadow,transform,filter,backdrop-filter;transition-property:color,background-color,border-color,text-decoration-color,fill,stroke,opacity,box-shadow,transform,filter,backdrop-filter,-webkit-backdrop-filter;transition-timing-function:cubic-bezier(.4,0,.2,1);transition-duration:.15s}input:not(#nav-search):not([type=checkbox]):focus,select:not(#scenario):focus{--tw-border-opacity:1;border-color:rgb(54 214 191/var(--tw-border-opacity,1));outline:2px solid transparent;outline-offset:2px;--tw-ring-offset-shadow:var(--tw-ring-inset) 0 0 0 var(--tw-ring-offset-width) var(--tw-ring-offset-color);--tw-ring-shadow:var(--tw-ring-inset) 0 0 0 calc(4px + var(--tw-ring-offset-width)) var(--tw-ring-color);box-shadow:var(--tw-ring-offset-shadow),var(--tw-ring-shadow),var(--tw-shadow,0 0 #0000);--tw-ring-opacity:1;--tw-ring-color:rgb(223 248 243/var(--tw-ring-opacity,1))}#scenario{border-radius:9999px;--tw-border-opacity:1;border-color:rgb(226 232 240/var(--tw-border-opacity,1));padding:.375rem .75rem;transition-property:color,background-color,border-color,text-decoration-color,fill,stroke,opacity,box-shadow,transform,filter,-webkit-backdrop-filter;transition-property:color,background-color,border-color,text-decoration-color,fill,stroke,opacity,box-shadow,transform,filter,backdrop-filter;transition-property:color,background-color,border-color,text-decoration-color,fill,stroke,opacity,box-shadow,transform,filter,backdrop-filter,-webkit-backdrop-filter;transition-timing-function:cubic-bezier(.4,0,.2,1);transition-duration:.15s}#scenario:focus{--tw-ring-offset-shadow:var(--tw-ring-inset) 0 0 0 var(--tw-ring-offset-width) var(--tw-ring-offset-color);--tw-ring-shadow:var(--tw-ring-inset) 0 0 0 calc(2px + var(--tw-ring-offset-width)) var(--tw-ring-color);box-shadow:var(--tw-ring-offset-shadow),var(--tw-ring-shadow),var(--tw-shadow,0 0 #0000);--tw-ring-opacity:1;--tw-ring-color:rgb(54 214 191/var(--tw-ring-opacity,1))}.status{border-radius:9999px;padding:.125rem .625rem;font-size:.75rem;line-height:1rem;font-weight:500}.status.ok{--tw-bg-opacity:1;background-color:rgb(240 252 249/var(--tw-bg-opacity,1));--tw-text-opacity:1;color:rgb(10 122 108/var(--tw-text-opacity,1));--tw-ring-offset-shadow:var(--tw-ring-inset) 0 0 0 var(--tw-ring-offset-width) var(--tw-ring-offset-color);--tw-ring-shadow:var(--tw-ring-inset) 0 0 0 calc(1px + var(--tw-ring-offset-width)) var(--tw-ring-color);box-shadow:var(--tw-ring-offset-shadow),var(--tw-ring-shadow),var(--tw-shadow,0 0 #0000);--tw-ring-inset:inset;--tw-ring-opacity:1;--tw-ring-color:rgb(169 234 222/var(--tw-ring-opacity,1))}.status.act{--tw-bg-opacity:1;background-color:rgb(255 251 235/var(--tw-bg-opacity,1));--tw-text-opacity:1;color:rgb(180 83 9/var(--tw-text-opacity,1));--tw-ring-offset-shadow:var(--tw-ring-inset) 0 0 0 var(--tw-ring-offset-width) var(--tw-ring-offset-color);--tw-ring-shadow:var(--tw-ring-inset) 0 0 0 calc(1px + var(--tw-ring-offset-width)) var(--tw-ring-color);box-shadow:var(--tw-ring-offset-shadow),var(--tw-ring-shadow),var(--tw-shadow,0 0 #0000);--tw-ring-inset:inset;--tw-ring-opacity:1;--tw-ring-color:rgb(253 230 138/var(--tw-ring-opacity,1))}.status.\!off,.status.off{--tw-bg-opacity:1;background-color:rgb(241 245 249/var(--tw-bg-opacity,1));--tw-text-opacity:1;color:rgb(100 116 139/var(--tw-text-opacity,1));--tw-ring-offset-shadow:var(--tw-ring-inset) 0 0 0 var(--tw-ring-offset-width) var(--tw-ring-offset-color);--tw-ring-shadow:var(--tw-ring-inset) 0 0 0 calc(1px + var(--tw-ring-offset-width)) var(--tw-ring-color);box-shadow:var(--tw-ring-offset-shadow),var(--tw-ring-shadow),var(--tw-shadow,0 0 #0000);--tw-ring-inset:inset;--tw-ring-opacity:1;--tw-ring-color:rgb(226 232 240/var(--tw-ring-opacity,1))}.status:before{width:6px;height:6px}.tag{border-color:transparent;--tw-bg-opacity:1;background-color:rgb(54 214 191/var(--tw-bg-opacity,1));--tw-text-opacity:1;color:rgb(11 47 42/var(--tw-text-opacity,1))}.switch{border-color:transparent;--tw-shadow:0 0 #0000;--tw-shadow-colored:0 0 #0000;box-shadow:var(--tw-ring-offset-shadow,0 0 #0000),var(--tw-ring-shadow,0 0 #0000),var(--tw-shadow)}.switch:hover{background-color:transparent}.switch:active{--tw-scale-x:1;--tw-scale-y:1;transform:translate(var(--tw-translate-x),var(--tw-translate-y)) rotate(var(--tw-rotate)) skewX(var(--tw-skew-x)) skewY(var(--tw-skew-y)) scaleX(var(--tw-scale-x)) scaleY(var(--tw-scale-y))}.switch:after{transition-property:color,background-color,border-color,text-decoration-color,fill,stroke;transition-timing-function:cubic-bezier(.4,0,.2,1);transition-duration:.2s}.switch:before{transition-property:all;transition-timing-function:cubic-bezier(.4,0,.2,1);transition-duration:.2s;transition-timing-function:cubic-bezier(0,0,.2,1)}.switch.on:after{--tw-bg-opacity:1;background-color:rgb(19 154 140/var(--tw-bg-opacity,1))}.switch.on:before{left:21px;margin-left:0}.stepper .current b{--tw-shadow:0 4px 14px rgba(54,214,191,.35);--tw-shadow-colored:0 4px 14px var(--tw-shadow-color)}.stepper .current b,dialog{box-shadow:var(--tw-ring-offset-shadow,0 0 #0000),var(--tw-ring-shadow,0 0 #0000),var(--tw-shadow)}dialog{border-radius:1.5rem;--tw-border-opacity:1;border-color:rgb(226 232 240/var(--tw-border-opacity,1));--tw-shadow:0 25px 50px -12px rgba(0,0,0,.25);--tw-shadow-colored:0 25px 50px -12px var(--tw-shadow-color)}.toast{border-radius:9999px;padding:.625rem 1.25rem;font-size:.875rem;line-height:1.25rem;--tw-shadow:0 20px 25px -5px rgba(0,0,0,.1),0 8px 10px -6px rgba(0,0,0,.1);--tw-shadow-colored:0 20px 25px -5px var(--tw-shadow-color),0 8px 10px -6px var(--tw-shadow-color);box-shadow:var(--tw-ring-offset-shadow,0 0 #0000),var(--tw-ring-shadow,0 0 #0000),var(--tw-shadow)}code{border-radius:.375rem}details summary{margin-left:-.5rem;border-radius:.5rem;padding:.25rem .5rem;transition-property:color,background-color,border-color,text-decoration-color,fill,stroke,opacity,box-shadow,transform,filter,-webkit-backdrop-filter;transition-property:color,background-color,border-color,text-decoration-color,fill,stroke,opacity,box-shadow,transform,filter,backdrop-filter;transition-property:color,background-color,border-color,text-decoration-color,fill,stroke,opacity,box-shadow,transform,filter,backdrop-filter,-webkit-backdrop-filter;transition-timing-function:cubic-bezier(.4,0,.2,1);transition-duration:.15s}details summary:hover{--tw-bg-opacity:1;background-color:rgb(241 245 249/var(--tw-bg-opacity,1));--tw-text-opacity:1;color:rgb(23 38 34/var(--tw-text-opacity,1))}.\!settings,.settings{border-radius:1.5rem}.inline{display:inline}.hidden{display:none}.grow{flex-grow:1}.filter{filter:var(--tw-blur) var(--tw-brightness) var(--tw-contrast) var(--tw-grayscale) var(--tw-hue-rotate) var(--tw-invert) var(--tw-saturate) var(--tw-sepia) var(--tw-drop-shadow)}</style>
+
+</head>
+<body>
+  <div class="reviewbar">
+    <span><strong>Dailybot</strong> <span class="reviewtag">设计稿 01</span></span>
+    <span class="reviewhint">合成演示 · 不连接账号，不执行操作</span>
+    <label>查看状态 <select id="scenario" aria-label="查看设计状态"></select></label>
+    <a href="../2026-11-04-alma-settings-design.md">设计说明 ↗</a>
+  </div>
+  <div class="ambient"><span>//</span><p>你的工作，继续向前。</p></div>
+  <main class="settings" aria-label="Dailybot 设置设计预览">
+    <aside class="sidebar">
+      <div class="brand"><span class="mark">//</span><div><strong>设置</strong><small>Dailybot · 个人工作空间</small></div></div>
+      <label class="searchbox"><span aria-hidden="true">⌕</span><input id="nav-search" placeholder="搜索设置" aria-label="搜索设置"></label>
+      <nav id="navigation" aria-label="设置导航"></nav>
+      <div class="navfoot"><span class="person">M</span><span>我的工作空间<small>本机保存 · 独立连接</small></span></div>
+    </aside>
+    <button class="settings-close" aria-label="关闭设置预览" data-act="close-settings">×</button>
+    <section class="content" id="content" tabindex="-1"></section>
+  </main>
+  <button id="reopen" class="reopen" hidden data-act="open-settings">返回设置设计稿</button>
+  <div class="toast" id="toast" role="status" hidden></div>
+  <dialog id="confirm"><h2 id="confirm-title"></h2><p id="confirm-description"></p><div class="actions"><button id="cancel">取消</button><button id="confirm-action" class="primary">确认</button></div></dialog>
+<script>'use strict';
+const views = {
+  models: ['模型服务', '连接与沟通', ['已连接', '首次连接', '填写密钥', '正在验证', '连接成功', '密钥无效', '额度不足', '网络失败', '账号授权', '等待授权', '已授权未测试', 'Magpie 连接', '目录可读']],
+  channels: ['消息渠道', '连接与沟通', ['未连接', '准备飞书应用', '验证连接', '绑定身份', '测试回传', '已连接', '等待回执', '连接中断', '已暂停', '等待测试']],
+  appshots: ['应用快照', '上下文与工具', ['未开启', '已就绪', '选择窗口', '预览快照', '仅有截图', '已附加到草稿', '权限失效']],
+  computer: ['电脑操作', '上下文与工具', ['需要授权', '已就绪', '操作中', '已暂停', '授权已撤销', '结果待核', '运行命令']],
+  search: ['联网搜索', '上下文与工具', ['自动选择', '连接搜索服务', '测试成功', '服务暂不可用', '已关闭']],
+  updates: ['更新', '应用', ['发现新版本', '正在检查', '下载中', '等待任务结束', '准备重启', '已更新', '检查失败', '校验失败', '已回退', '更新来源', '回退未完成', '状态未知']],
+};
+const icons = {
+  models: '<path d="M8 3h8l5 9-5 9H8l-5-9zM8 3l8 18M16 3L8 21M3 12h18"/>',
+  channels: '<path d="M4 4h16v12H9l-5 4zM8 8h8M8 12h5"/>',
+  appshots: '<rect x="3" y="6" width="18" height="14" rx="3"/><path d="m8 6 2-3h4l2 3"/><circle cx="12" cy="13" r="3"/>',
+  computer: '<rect x="3" y="3" width="18" height="13" rx="2"/><path d="M8 21h8M12 16v5"/>',
+  search: '<circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/>',
+  updates: '<path d="M20 7A9 9 0 1 0 21 14M20 3v5h-5M12 7v5l3 2"/>',
+};
+let page = 'models';
+let state = '已连接';
+let noticeTimer;
+let includeText = false;
+let modelProvider = 'DeepSeek';
+let modelAuto = true;
+const nav = document.querySelector('#navigation');
+const content = document.querySelector('#content');
+const scenario = document.querySelector('#scenario');
+const settings = document.querySelector('.settings');
+const dialog = document.querySelector('#confirm');
+let confirmAction;
+const svg = key => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">${icons[key]}</svg>`;
+const button = (label, action, style = '') => `<button class="${style}" data-act="${action}">${label}</button>`;
+const badge = (label, style = '') => `<span class="badge ${style}">${label}</span>`;
+const note = (text, style = '') => `<div class="note ${style}" role="status">${text}</div>`;
+const row = (title, subtitle, trailing = '', logo = '') => `<div class="row">${logo}<div class="grow"><h3>${title}</h3><p>${subtitle}</p></div>${trailing}</div>`;
+const logo = (text, style = '') => `<span class="logo ${style}">${text}</span>`;
+const head = (title, sub, action = '') => `<div class="head"><div><h1>${title}</h1><p class="sub">${sub}</p></div>${action}</div>`;
+const back = (text, action) => `<button class="back" data-act="${action}">← ${text}</button>`;
+const switcher = (name, on, action) => `<button class="switch ${on ? 'on' : ''}" role="switch" aria-label="${name}" aria-checked="${on}" data-act="${action}"></button>`;
+const field = (label, value, hint, type = 'text') => `<div class="field"><label>${label}<input type="${type}" value="${value}" readonly aria-label="${label}"></label><small>${hint}</small></div>`;
+function navigate(next, nextState) {
+  page = next;
+  state = nextState || views[next][2][0];
+  settings.classList.remove('nav-open');
+  render();
+  content.scrollTop = 0;
+  content.focus();
+}
+function toast(message) {
+  clearTimeout(noticeTimer);
+  const el = document.querySelector('#toast');
+  el.textContent = message;
+  el.hidden = false;
+  noticeTimer = setTimeout(() => { el.hidden = true; }, 4500);
+}
+function confirm(title, description, label, action) {
+  document.querySelector('#confirm-title').textContent = title;
+  document.querySelector('#confirm-description').textContent = description;
+  document.querySelector('#confirm-action').textContent = label;
+  confirmAction = action;
+  dialog.showModal();
+  document.querySelector('#cancel').focus();
+}
+function drawNav() {
+  const query = document.querySelector('#nav-search').value.toLowerCase();
+  let group = '';
+  const aliases = { models: 'model api key 密钥 登录', channels: 'channel 飞书 消息 微信', appshots: 'appshot 截图',
+    computer: 'computer use 电脑 权限', search: 'web search 联网 搜索 exa', updates: 'update 升级 版本' };
+  nav.innerHTML = Object.entries(views).filter(([key, item]) => (item[0] + aliases[key]).toLowerCase().includes(query))
+    .map(([key, item]) => {
+      const label = group === item[1] ? '' : `<div class="navgroup">${item[1]}</div>`;
+      group = item[1];
+      return `${label}<button class="navitem ${page === key ? 'selected' : ''}" data-page="${key}" ${page === key ? 'aria-current="page"' : ''}>${svg(key)}${item[0]}</button>`;
+    }).join('') || '<p class="sub">没有匹配的设置。试试“模型”或“截图”。</p>';
+}
+/* ---------- Shared components (unified style) ---------- */
+const TONE = { '': 'ok', ok: 'ok', success: 'ok', warn: 'act', error: 'act', act: 'act', neutral: 'off', off: 'off' };
+const status = (label, tone = 'ok') => `<span class="status ${TONE[tone]}">${label}</span>`;
+const alert = (text, tone = 'act', action = '') => `<div class="alert ${TONE[tone]}" role="status"><span class="grow">${text}</span>${action}</div>`;
+const item = (logoHtml, title, meta, trailing = '', extra = '') => `<div class="item ${extra}">${logoHtml}<div class="grow"><h3>${title}</h3>${meta ? `<p>${meta}</p>` : ''}</div>${trailing}</div>`;
+const list = (label, items) => (label ? `<div class="sectionlabel">${label}</div>` : '') + `<div class="list">${items}</div>`;
+const setting = (title, sub, control) => `<div class="setting"><div class="grow"><h2>${title}</h2><p class="sub">${sub}</p></div>${control}</div>`;
+const foot = html => `<p class="pagefoot">${html}</p>`;
+const actions = (...b) => `<div class="actions">${b.join('')}</div>`;
+const icon = (t, c = '') => `<span class="logo ${c}">${t}</span>`;
+const steps = (names, n) => `<div class="stepper">${names.map((x, i) => `<span class="${i === n ? 'current' : i < n ? 'done' : ''}"><b>${i < n ? '✓' : i + 1}</b>${x}</span>`).join('<i></i>')}</div>`;
+
+function models() {
+  if (['账号授权','等待授权','已授权未测试'].includes(state)) {
+    const s = { '账号授权': ['未授权','act','打开官方授权页','model-auth-wait'], '等待授权': ['等待浏览器授权','act','我已完成授权','model-auth-done'], '已授权未测试': ['已授权，待测试','act','测试对话','model-test'] }[state];
+    return back('模型服务', 'model-home') + head('用账号连接', '在官方页面登录，Dailybot 不接触你的密码。')
+      + list('', item(icon('ID','gray'), '账号授权', status(s[0], s[1]), button('取消', 'model-home')))
+      + actions(button(s[2], s[3], 'primary'));
+  }
+  if (['Magpie 连接','目录可读'].includes(state)) return back('模型服务','model-home')
+    + head('连接 Magpie 网关', '先读取模型目录，再用一次对话验证。')
+    + (state === '目录可读' ? list('', item(icon('G','gray'), 'Magpie 网关', status('目录可读 · 待对话验证', 'act'), button('返回', 'model-home')))
+      + actions(button('返回模型服务', 'model-home', 'primary'))
+      : field('网关地址', 'https://gateway.example.invalid', '') + field('API Key', 'demo-only', '只保存在本机。', 'password')
+      + actions(button('检查服务与目录', 'model-catalog', 'primary')));
+  if (state === '已连接') return head('模型服务', 'Dailybot 会按任务自动挑选合适的模型。', button('＋ 添加服务', 'model-add', 'primary'))
+    + '<div class="sectionlabel">已连接 2 个</div>'
+    + item(icon('D', 'brand-ds'), 'DeepSeek<span class="tag">默认</span>', status('可用') + ' · 最近一次对话正常', button('管理', 'model-edit'), 'hero')
+    + '<div class="list">' + item(icon('M', 'brand-mm'), 'MiniMax', status('可用') + ' · 备用', button('管理', 'model-minimax')) + '</div>'
+    + setting('自动选用', '默认模型失败时，自动换用其他可用服务。', switcher('自动选用', modelAuto, 'model-auto'))
+    + foot('用量和限额在 <a href="#" data-goto="usage">用量与预算 ›</a>');
+  if (state === '首次连接') return head('连接第一个模型', '选一家你已有账号的服务。')
+    + '<div class="sectionlabel">推荐</div>'
+    + '<button class="choice" data-act="model-edit">' + icon('D','brand-ds') + '<span><strong>DeepSeek</strong><p>API Key · 按用量计费</p></span><em>›</em></button>'
+    + '<button class="choice" data-act="model-kimi">' + icon('K','gray') + '<span><strong>Kimi</strong><p>Moonshot API Key · 网页会员不含 API 额度</p></span><em>›</em></button>'
+    + '<details><summary>其他连接方式</summary><div class="actions">' + button('账号登录', 'model-login') + button('Magpie 网关', 'model-custom') + '</div></details>';
+  const errors = { '密钥无效': '密钥未通过验证，请检查是否复制完整。', '额度不足': '账号可用额度不足，充值后重新测试即可。', '网络失败': '暂时连不上 DeepSeek，输入已保留，可稍后重试。' };
+  if (state === '连接成功') return back('模型服务', 'model-home') + head('DeepSeek 已连接', '测试请求成功，新任务会自动用上它。')
+    + list('', item(icon('D','brand-ds'), 'DeepSeek', status('可用'), button('管理模型服务', 'model-home')))
+    + actions(button('返回原聊天', 'chat-return', 'primary'));
+  const verifying = state === '正在验证';
+  return back('模型服务', 'model-home') + head('连接 DeepSeek', '填入服务商提供的 API Key，不是登录密码。')
+    + (errors[state] ? alert(errors[state], 'act') : '') + (verifying ? alert('正在发送一次最小测试请求…', 'ok') : '')
+    + field('API Key', '仅演示占位 · 请勿输入真实密钥', '<a href="https://platform.deepseek.com/api_keys" target="_blank" rel="noreferrer">去 DeepSeek 开放平台获取 ↗</a> · 测试可能产生少量费用')
+    + actions(verifying ? button('取消', 'model-home') : '', button(verifying ? '演示验证成功' : errors[state] ? '重新测试' : '连接并测试', verifying ? 'model-success' : 'model-test', 'primary'));
+}
+function channels() {
+  if (state === '未连接') return head('消息渠道', '在飞书里给 Daily 交办工作，结果回到同一段对话。')
+    + item(icon('飞','brand-fs'), '飞书 · 我的私聊', '需要飞书管理员开启机器人', button('连接飞书', 'channel-setup', 'primary'), 'hero');
+  if (['已连接','等待回执','连接中断','已暂停'].includes(state)) {
+    const top = state === '连接中断' ? alert('飞书连接已断开，已完成的工作仍保留。', 'act', button('重新连接', 'channel-test', 'primary'))
+      : state === '等待回执' ? alert('有一条结果还不确定是否送达，正在核对。', 'act')
+      : state === '已暂停' ? alert('渠道已暂停，不接收新交办。', 'off', button('恢复', 'channel-resume', 'primary')) : '';
+    const st = state === '已暂停' ? status('已暂停','off') : state === '连接中断' ? status('已断开','act') : status('正常');
+    return head('消息渠道', '同一位助手，同一份工作状态。', state === '已连接' || state === '等待回执' ? button('发送测试', 'channel-test', 'primary') : '') + top
+      + item(icon('飞','brand-fs'), '飞书 · 我的私聊', st + ' · 只回复本人私聊', state === '已暂停' ? '' : button('暂停', 'channel-pause'), 'hero')
+      + list('最近一次', item(icon('✓','gray'), '整理今天的待办', state === '等待回执' ? status('待核对送达','act') : status('已送达'), ''));
+  }
+  const n = ['准备飞书应用','验证连接','绑定身份','测试回传'].indexOf(state === '等待测试' ? '测试回传' : state);
+  let inner = '';
+  if (n === 0) inner = '<h2>准备飞书机器人</h2><p class="sub">在飞书开放平台创建企业自建应用并开启机器人。没有权限？<a href="#" data-act="channel-help">发给管理员的说明</a></p>'
+    + field('应用 ID', 'cli_demo_only', '') + field('应用 Secret', 'demo-not-a-secret', '只保存在本机。', 'password')
+    + actions(button('验证应用', 'channel-verify', 'primary'));
+  if (n === 1) inner = '<h2>应用已连通</h2>' + list('', item('', '应用认证', '', status('通过')) + item('', '消息通道', '', status('通过')))
+    + actions(button('下一步：绑定自己', 'channel-bind', 'primary'));
+  if (n === 2) inner = '<h2>确认只有你可以交办</h2><p class="sub">在飞书里给机器人发送下面这条绑定码。</p><pre>绑定 DAILY-DEMO</pre>'
+    + list('', item(icon('我','gray'), '演示用户 · 仅私聊', status('待你确认','act'), ''))
+    + actions(button('确认这个身份', 'channel-bind-confirm', 'primary'));
+  if (n === 3) inner = '<h2>发一条测试消息</h2><p class="sub">确认结果能送回你的飞书私聊。</p>'
+    + list('', item(icon('我','gray'), '演示用户 · 本人私聊', state === '等待测试' ? status('等待送达','act') : status('未发送','off'), ''))
+    + actions(button(state === '等待测试' ? '演示收到回执' : '发送测试消息', state === '等待测试' ? 'channel-connected' : 'channel-send-test', 'primary'));
+  return back('消息渠道', 'channel-home') + head('连接飞书', '只接收你本人的私聊。') + steps(['应用','连接','身份','测试'], n) + `<div class="panel">${inner}</div>`;
+}
+function snapshotImage() {
+  return '<div class="preview"><div class="windowbar"><i></i><i></i><i></i><span>备忘录</span></div>'
+    + '<div class="mockpage"><h3>本周工作回顾</h3><p>项目进展、待确认事项与下一步。</p><div class="mockline"></div><div class="mockline short"></div><div class="mockline"></div></div></div>';
+}
+function appshots() {
+  if (state === '选择窗口') return back('应用快照','shot-ready') + head('选择要分享的窗口', '只截取你选中的这一个窗口。')
+    + '<button class="choice" data-act="shot-capture">' + icon('备','gray') + '<span><strong>备忘录 · 本周工作回顾</strong><p>刚才的前台窗口</p></span><em>›</em></button>';
+  if (['预览快照','仅有截图'].includes(state)) return back('应用快照', 'shot-ready')
+    + head('确认要附带的内容', '备忘录 · 本周工作回顾 · 刚刚') + snapshotImage()
+    + (state === '仅有截图' ? alert('没读到窗口文字，本次只附带截图。', 'off') : '')
+    + '<label class="check"><input id="include-ax" type="checkbox"><span>同时附带窗口文字</span></label>'
+    + (state === '仅有截图' ? '' : '<details><summary>查看文字 · 26 字</summary><pre>标题：本周工作回顾\n正文：项目进展、待确认事项与下一步。</pre></details>')
+    + actions(button('附加到当前草稿', 'shot-attach', 'primary'));
+  if (state === '已附加到草稿') return back('应用快照', 'shot-ready') + head('继续你的对话', 'Daily')
+    + '<div class="panel"><p>这份工作回顾有哪些地方可以说得更清楚？</p>'
+    + list('', item(icon('📎','gray'), '备忘录快照', includeText ? '截图 + 窗口文字' : '仅截图', button('移除', 'shot-ready')))
+    + actions(button('发送', 'shot-send', 'primary')) + '</div>';
+  const ready = state === '已就绪';
+  const perm = state === '未开启' || state === '权限失效';
+  return head('应用快照', '一键把正在看的窗口带进对话，发送前可预览。', ready ? button('预览一次快照', 'shot-select', 'primary') : '')
+    + (perm ? alert(state === '权限失效' ? '屏幕录制权限已失效，需要重新允许。' : '还差一步：允许屏幕录制。', 'act', button('去授权', 'shot-permission', 'primary')) : '')
+    + list('权限', item(icon('◉','gray'), '屏幕录制', '截取你指定的窗口', ready ? status('已允许') : status('未允许','act'))
+      + item(icon('A','gray'), '窗口文字', '可选，没有也能只发截图', ready ? status('已允许') : status('未开启','off')))
+    + list('使用', item(icon('⌥','gray'), '快捷键', '', '<code>⌥ ⇧ A</code>'))
+    + (perm ? actions(button('演示权限就绪', 'shot-ready')) : '');
+}
+function computer() {
+  if (state === '运行命令') return back('电脑操作','computer-ready') + head('运行命令', '和应用操作分开授权。')
+    + '<div class="field"><label for="command-mode">执行命令时</label><select id="command-mode"><option>每次询问我</option><option>始终允许</option><option>不允许</option></select></div>'
+    + actions(button('保存','command-save','primary'));
+  if (state === '结果待核') return head('电脑操作','已停止发出新动作。')
+    + alert('最后一个动作可能已生效，先核对结果再继续。','act', button('核对结果','computer-reconcile','primary'))
+    + list('', item(icon('备','gray'), '在备忘录中保存内容', status('结果未知','act'), ''));
+  const ready = state === '已就绪' || state === '授权已撤销';
+  const working = state === '操作中', paused = state === '已暂停';
+  if (working || paused) return head('电脑操作', '仅本次任务授权的应用。')
+    + alert(paused ? '已暂停，当前页面保留。' : '正在整理备忘录中的记录，可随时暂停。', paused ? 'off' : 'ok',
+      button(paused ? '继续' : '暂停', paused ? 'computer-run' : 'computer-pause', 'primary'))
+    + snapshotImage()
+    + list('', item(icon('备','gray'), '备忘录', paused ? status('已暂停','off') : status('操作中'), button('停止并撤销授权', 'computer-revoke', 'danger')))
+    + '<details><summary>最近动作</summary><p class="sub">读取窗口 → 定位记录 → 等待下一步</p></details>';
+  return head('电脑操作', '让 Daily 在你允许的应用里点击和输入。', ready ? button('授权一个应用', 'computer-grant', 'primary') : '')
+    + (state === '授权已撤销' ? alert('已停止并撤销本次授权。', 'off') : '')
+    + (!ready ? alert('还有 2 项系统权限没允许，Daily 暂时不能操作应用。', 'act', button('去授权', 'computer-permission', 'primary')) : '')
+    + list('系统权限', item(icon('◉','gray'), '屏幕录制', '看到要操作的画面', ready ? status('已允许') : status('未允许','act'))
+      + item(icon('⌘','gray'), '辅助功能', '执行点击和输入', ready ? status('已允许') : status('未允许','act')))
+    + list('规则', item(icon('▤','gray'), '应用范围', '每个新应用都要你确认', '')
+      + item(icon('$','gray'), '运行命令', '每次询问我', button('设置','computer-command')))
+    + (!ready ? actions(button('演示权限就绪', 'computer-ready')) : '');
+}
+function search() {
+  if (state === '连接搜索服务') return back('联网搜索', 'search-home') + head('连接搜索服务', '用你自己的账号，搜索更稳定。')
+    + '<div class="field"><label for="search-provider">服务</label><select id="search-provider"><option>Tavily</option><option>Brave</option><option>DeepSeek</option></select></div>'
+    + field('API Key', '示例密钥 · 无需填写', '测试会发一次公开查询，可能消耗少量额度。')
+    + actions(button('验证并连接', 'search-test', 'primary'));
+  const off = state === '已关闭';
+  const svc = state === '测试成功' ? item(icon('T','gray'), '你的搜索账号', status('可用'), button('更换', 'search-connect'))
+    : state === '服务暂不可用' ? item(icon('T','gray'), '首选服务', status('暂不可用 · 已改用后备','act'), button('检查', 'search-connect'))
+    : item(icon('E','gray'), 'Exa 公共搜索', off ? status('已关闭','off') : status('可用') + ' · 搜索词会发送给境外服务', '');
+  return head('联网搜索', '查找公开信息，每条结论都附来源。', !off && state !== '测试成功' ? button('连接自己的搜索服务', 'search-connect', 'primary') : '')
+    + setting('允许 Daily 联网搜索', off ? '已关闭，Daily 不会再搜索网页。' : '只搜公开网页，不使用你的浏览器登录。', switcher('允许联网搜索', !off, off ? 'search-home' : 'search-off'))
+    + list('正在使用', svc);
+}
+function updates() {
+  if (state === '更新来源') return back('更新','update-available') + head('更新来源','从哪里下载新版本。')
+    + list('', item(icon('GH','gray'), '私有 GitHub Release', status('需要下载权限','act'), ''))
+    + actions(button('在客户端设置下载权限','update-access','primary'));
+  const cur = state === '已更新' ? '0.20261105.0' : '0.20261104.0';
+  const B = {
+    '发现新版本': ['有新版本 0.20261105.0', '模型连接状态更清楚；设置导航与错误恢复改进。', 'act', button('下载更新', 'update-download', 'primary')],
+    '正在检查': ['正在检查更新…', '可以继续使用 Dailybot。', 'off', button('演示发现新版本', 'update-available')],
+    '下载中': ['正在下载 · 62%', '<span class="progress"><span style="width:62%"></span></span>下载完会校验，不会自动重启。', 'off', button('取消', 'update-available') + button('演示下载完成', 'update-wait', 'primary')],
+    '等待任务结束': ['已下载，等 1 项工作结束', '「整理会议纪要」完成后会提醒你重启。', 'act', button('演示任务已结束', 'update-ready', 'primary')],
+    '准备重启': ['可以安装了', '重启前会自动保存状态并备份。', 'act', button('稍后', 'update-later') + button('重启并安装', 'update-confirm', 'primary')],
+    '已更新': ['已是最新版本', '聊天和任务状态已恢复。', 'ok', ''],
+    '检查失败': ['暂时无法检查更新', '连不上更新服务，当前版本照常可用。', 'act', button('重新检查', 'update-check', 'primary')],
+    '校验失败': ['下载文件未通过校验', '没有安装，当前版本照常可用。', 'act', button('重新下载', 'update-download', 'primary')],
+    '已回退': ['已恢复到原版本', '新版本没能正常启动，数据已恢复。', 'off', button('查看说明', 'update-help', 'primary')],
+    '回退未完成': ['恢复尚未完成', '暂不启动后台服务，请按指引处理。', 'act', button('查看恢复说明', 'update-help', 'primary')],
+    '状态未知': ['还不能确认是否可以安装', '没读到任务状态，暂不重启。', 'act', button('重新检查', 'update-ready', 'primary')],
+  }[state];
+  const tone = { ok: '最新', act: '需要处理', off: '进行中' };
+  return head('更新', '更新到哪一步一目了然，重启由你决定。')
+    + `<div class="item hero" aria-live="polite"><span class="mark">//</span><div class="grow"><h3>${B[0]}</h3><p>${B[1]}</p></div><div class="actions inline">${B[3]}</div></div>`
+    + list('', item(icon('v','gray'), '当前版本', cur, status(state === '已更新' ? '最新' : B[2] === 'act' ? '需要处理' : '正常', B[2] === 'act' ? 'act' : 'ok'))
+      + item(icon('↻','gray'), '最近检查', state === '检查失败' ? '失败 · 刚刚' : '今天 14:30', button('检查更新', 'update-check'))
+      + item(icon('⇣','gray'), '更新来源', '私有 GitHub Release', button('查看', 'update-source')))
+    + setting('自动下载更新', '只在后台下载，安装前会问你。', switcher('自动下载更新', false, 'update-auto'));
+}
+function render() {
+  drawNav();
+  scenario.innerHTML = views[page][2].map(x => `<option ${x === state ? 'selected' : ''}>${x}</option>`).join('');
+  const builders = { models, channels, appshots, computer, search, updates };
+  let body = builders[page]();
+  if (page === 'models' && !['已连接','首次连接','Magpie 连接','目录可读'].includes(state)) {
+    body = body.replaceAll('DeepSeek', modelProvider);
+    const keyHelp = modelProvider === 'MiniMax' ? 'https://platform.minimaxi.com' : modelProvider === 'Kimi'
+      ? 'https://platform.moonshot.cn' : 'https://platform.deepseek.com/api_keys';
+    body = body.replace('https://platform.deepseek.com/api_keys', keyHelp);
+  }
+  content.innerHTML = '<button class="mobilehome" data-act="nav-open">← 设置</button>' + body;
+  if (state === '仅有截图') {
+    const check = document.querySelector('#include-ax');
+    check.checked = false;
+    check.disabled = true;
+  }
+  history.replaceState(null, '', '#' + page);
+}
+const transitions = {
+  'model-auth-wait': ['models','等待授权'], 'model-auth-done': ['models','已授权未测试'],
+  'model-catalog': ['models','目录可读'], 'model-home': ['models','已连接'], 'model-add': ['models','首次连接'], 'model-edit': ['models','填写密钥'],
+  'model-test': ['models','正在验证'], 'model-success': ['models','连接成功'],
+  'channel-home': ['channels','未连接'], 'channel-setup': ['channels','准备飞书应用'],
+  'channel-verify': ['channels','验证连接'], 'channel-bind': ['channels','绑定身份'],
+  'channel-bind-confirm': ['channels','测试回传'], 'channel-test': ['channels','测试回传'],
+  'channel-send-test': ['channels','等待测试'], 'channel-connected': ['channels','已连接'], 'shot-ready': ['appshots','已就绪'],
+  'shot-select': ['appshots','选择窗口'], 'shot-capture': ['appshots','预览快照'],
+  'shot-preview': ['appshots','预览快照'],
+  'computer-command': ['computer','运行命令'], 'computer-ready': ['computer','已就绪'], 'computer-run': ['computer','操作中'],
+  'computer-pause': ['computer','已暂停'], 'search-home': ['search','自动选择'],
+  'search-off': ['search','已关闭'], 'search-connect': ['search','连接搜索服务'], 'search-test': ['search','测试成功'],
+  'update-source': ['updates','更新来源'], 'update-available': ['updates','发现新版本'], 'update-download': ['updates','下载中'],
+  'update-wait': ['updates','等待任务结束'], 'update-ready': ['updates','准备重启'], 'update-check': ['updates','正在检查'],
+};
+document.addEventListener('click', event => {
+  if (event.target.closest('[data-goto="usage"]')) { event.preventDefault(); toast('演示：跳转到「用量与预算」。此原型未包含该页。'); return; }
+  const target = event.target.closest('button, a[data-act]');
+  if (target && target.tagName === 'A') event.preventDefault();
+  if (!target) return;
+  if (target.dataset.page) { navigate(target.dataset.page); return; }
+  const action = target.dataset.act;
+  if (transitions[action]) {
+    if (action === 'model-edit') modelProvider = 'DeepSeek';
+    navigate(...transitions[action]); return;
+  }
+  if (action === 'close-settings') {
+    settings.hidden = true; document.querySelector('#reopen').hidden = false; document.querySelector('#reopen').focus();
+  }
+  if (action === 'open-settings') {
+    settings.hidden = false; document.querySelector('#reopen').hidden = true; content.focus();
+  }
+  if (action === 'nav-open') { settings.classList.add('nav-open'); document.querySelector('#nav-search').focus(); }
+  if (action === 'chat-return') toast('演示：返回原聊天，保留原草稿；未自动发送。');
+  if (action === 'model-auto') {
+    modelAuto = !modelAuto; target.setAttribute('aria-checked', String(modelAuto)); target.classList.toggle('on', modelAuto);
+    toast(modelAuto ? '演示：已开启自动选用，默认模型失败时换用备用服务。' : '演示：已关闭自动选用，只使用默认模型 DeepSeek。');
+  }
+  if (action === 'model-login') navigate('models','账号授权');
+  if (action === 'model-custom') navigate('models','Magpie 连接');
+  if (action === 'model-minimax' || action === 'model-kimi') {
+    modelProvider = action === 'model-minimax' ? 'MiniMax' : 'Kimi'; navigate('models','填写密钥');
+  }
+  if (action === 'shot-attach') { includeText = document.querySelector('#include-ax').checked; navigate('appshots','已附加到草稿'); }
+  if (action === 'channel-resume') confirm('恢复这条渠道？','仅恢复新的消息接收。已有未决投递保留供核对，不自动补发。','恢复新交办',()=>navigate('channels','已连接'));
+  if (action === 'command-save') toast('演示：命令设置已保存，GUI 授权不变。');
+  if (action === 'computer-reconcile') toast('演示：仅检查原动作结果，不再次执行；真实结果由观察证据决定。');
+  if (action === 'update-access') toast('演示：跳到本机更新权限设置。此原型不收集令牌。');
+  if (action === 'channel-help') confirm('管理员配置说明', '开启机器人、配置个人消息事件、确认最小权限，并将测试范围限制为本人。正式产品按所选平台输出准确清单，不要求向模型粘贴 Secret。', '知道了', () => {});
+  if (action === 'channel-pause') confirm('暂停这条渠道？', '暂停后不接收新交办。已完成工作保留；未发送结果暂停投递，恢复前核对原消息与授权。', '暂停渠道', () => { navigate('channels','已暂停'); toast('演示：渠道暂停，绑定与记录保留。'); });
+  if (action === 'shot-permission' || action === 'computer-permission') confirm('在系统设置中授权', '在 macOS「隐私与安全性」中，给 Dailybot 开启所需权限。返回后重新检查。此预览不会打开或更改系统设置。', '演示返回并检查', () => navigate(action === 'shot-permission' ? 'appshots' : 'computer','已就绪'));
+  if (action === 'shot-send') toast('演示发送完成。没有截图采集，也没有网络请求。');
+  if (action === 'computer-grant') confirm('允许操作备忘录？', '仅为当前“整理演示记录”任务，允许读取、点击和输入。其他应用不在范围内；发送、发布或删除仍需相应确认。', '仅本次允许', () => navigate('computer','操作中'));
+  if (action === 'computer-revoke') { navigate('computer','授权已撤销'); toast('演示：立即停止新动作并撤销本次授权；已经发生的操作不会自动撤销。'); }
+  if (action === 'update-confirm') confirm('现在重启并安装？', '安装时会短暂退出 Dailybot。确认前再次检查任务，并保存状态与备份；若又有新任务开始，会返回等待状态。', '演示重启完成', () => navigate('updates','已更新'));
+  if (action === 'update-later') toast('稍后在「更新」继续，任务结束也不会自动重启。');
+  if (action === 'update-auto') {
+    const on = target.getAttribute('aria-checked') !== 'true';
+    target.setAttribute('aria-checked', String(on)); target.classList.toggle('on', on);
+    toast(on ? '演示：仅开启自动下载，安装仍需确认。' : '演示：已关闭自动下载。');
+  }
+  if (action === 'update-help') confirm('恢复说明', '正式产品显示失败阶段、恢复版本、数据恢复结果与下一步；恢复未完成时不得显示“已回退”。本页仅展示恢复成功分支。', '关闭', () => {});
+});
+document.querySelector('#cancel').onclick = () => dialog.close();
+document.querySelector('#confirm-action').onclick = () => { dialog.close(); confirmAction?.(); };
+scenario.onchange = () => { state = scenario.value; render(); content.scrollTop = 0; };
+document.querySelector('#nav-search').oninput = drawNav;
+page = Object.hasOwn(views, location.hash.slice(1)) ? location.hash.slice(1) : 'models';
+state = views[page][2][0];
+render();
+window.addEventListener('hashchange', () => {
+  const route = location.hash.slice(1);
+  if (Object.hasOwn(views, route) && route !== page) navigate(route);
+});
+
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && !event.isComposing && !dialog.open && !settings.hidden) {
+    settings.hidden = true; document.querySelector('#reopen').hidden = false; document.querySelector('#reopen').focus();
+  }
+});
+</script></body>
+</html>

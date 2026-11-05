@@ -1,5 +1,5 @@
 import {
-  Fragment, useCallback, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent, type RefObject,
+  Fragment, useCallback, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent, type RefObject, type ReactNode,
 } from 'react';
 import { createPortal } from 'react-dom';
 import type { BotActivity, BotDefinition } from '../../src/contracts/domain';
@@ -10,15 +10,18 @@ import { AccountMenu } from './AccountMenu';
 import { matchingBots, rosterStatus, sidebarNames, type RailAction } from './bot-list';
 import { Avatar } from './ChatMessages';
 import { Icon } from './icons';
-import { useFocusRescue } from './modal';
+import { useFocusRescue, useModal } from './modal';
 import { useDismiss } from './popover';
 import type { ModelStatus } from './ModelStatusNote';
 import { presenceOf, presenceText, useNow } from './presence';
 import { PresenceTip, usePresenceTip } from './PresenceTip';
 import { RailMenu, type MenuPoint } from './RailMenu';
 import type { SettingsSectionId } from './settings-hash';
+import type { Theme } from './theme';
 
 type SidebarProps = {
+  theme?: Theme;
+  onTheme?: (theme: Theme) => void;
   bots: BotDefinition[];
   activity: Record<string, BotActivity>;
   /** Plan results per Bot that nobody has opened yet, whatever happened to their system notification. */
@@ -52,6 +55,7 @@ type SidebarProps = {
   /** The desktop rail shows names; owned by the app so ⌘B can toggle it too (useRailExpanded). */
   expanded: boolean;
   onToggleExpanded: () => void;
+  onCloseNav?: () => void;
   /** ⌘K focuses the search. */
   searchRef: RefObject<HTMLInputElement | null>;
   /** Shortcut hints read ⌘ on a Mac and Ctrl elsewhere. */
@@ -291,6 +295,18 @@ function RailGroup({ listing, selected, onSelect }: RailGroupProps) {
   );
 }
 
+function RailSurface({ open, onClose, children }: { open: boolean; onClose?: () => void; children: ReactNode }) {
+  return open ? <RailDialog onClose={onClose}>{children}</RailDialog> : <>{children}</>;
+}
+
+function RailDialog({ onClose, children }: { onClose?: () => void; children: ReactNode }) {
+  const modal = useModal<HTMLDivElement>(onClose, { wrapTab: true });
+  return <div ref={modal} role="dialog" aria-modal="true" aria-label="Bot 列表" style={{ display: 'contents' }}>
+    <button className="nav-scrim" aria-label="关闭 Bot 列表" onClick={onClose}/>
+    {children}
+  </div>;
+}
+
 export function Sidebar(props: SidebarProps) {
   const { bots, activity, unseen, selected, showAll, expanded } = props;
   const names = sidebarNames(bots);
@@ -321,7 +337,20 @@ export function Sidebar(props: SidebarProps) {
     .filter(listing => !searchable || !query.trim() || listing.group.name.includes(query.trim()));
   const keys = (action: ShortcutAction) => shortcutKeys(action, props.mac);
   return (
+    <RailSurface open={props.open} onClose={props.onCloseNav}>
     <nav ref={nav} className={`sidebar ${props.open ? 'open' : ''} ${expanded ? 'expanded' : ''}`} aria-label="Bot 列表">
+      <button
+        className="rail-button rail-toggle"
+        title={props.open ? '关闭 Bot 列表（Esc）'
+          : `${expanded ? '收起助手列表' : '展开助手列表，显示完整名称'}（${keys('toggle-sidebar').hint}）`}
+        aria-label={props.open ? '关闭 Bot 列表' : expanded ? '收起助手列表' : '展开助手列表'}
+        aria-keyshortcuts={props.open ? 'Escape' : keys('toggle-sidebar').aria}
+        aria-pressed={expanded}
+        autoFocus={props.open}
+        onClick={props.open ? props.onCloseNav : props.onToggleExpanded}
+      >
+        <Icon name={props.open ? 'close' : 'menu'}/>{expanded && !props.open && <span className="rail-label">收起</span>}
+      </button>
       {searchable && (
         <input
           ref={props.searchRef}
@@ -377,7 +406,7 @@ export function Sidebar(props: SidebarProps) {
         aria-pressed={props.pendingPanelOpen}
         onClick={props.onOpenPending}
       >
-        <Icon name="check"/>{labelled && <span className="rail-label">待处理</span>}
+        <Icon name="inbox"/>{labelled && <span className="rail-label">待处理</span>}
         {Boolean(props.pendingCount) && <span className="rail-count" aria-hidden="true">{props.pendingCount}</span>}
       </button>
       <button
@@ -396,20 +425,14 @@ export function Sidebar(props: SidebarProps) {
         aria-pressed={props.resultsOpen}
         onClick={props.onOpenResults}
       >
-        <Icon name="archive"/>{labelled && <span className="rail-label">成果</span>}
+        <Icon name="file"/>{labelled && <span className="rail-label">成果</span>}
         {props.unreadResults > 0 && <span className="rail-unread" aria-hidden="true"/>}
       </button>
-      <button
-        className="rail-button rail-toggle"
-        title={`${expanded ? '收起助手列表' : '展开助手列表，显示完整名称'}（${keys('toggle-sidebar').hint}）`}
-        aria-label={expanded ? '收起助手列表' : '展开助手列表'}
-        aria-keyshortcuts={keys('toggle-sidebar').aria}
-        aria-pressed={expanded}
-        onClick={props.onToggleExpanded}
-      >
-        <Icon name="panel"/>{expanded && <span className="rail-label">收起</span>}
-      </button>
+      <hr className="rail-divider"/>
       <AccountMenu
+        labelled={labelled}
+        theme={props.theme}
+        onTheme={props.onTheme}
         status={props.status}
         open={menuOpen}
         onToggle={() => setMenuOpen(!menuOpen)}
@@ -431,5 +454,6 @@ export function Sidebar(props: SidebarProps) {
         document.body,
       )}
     </nav>
+    </RailSurface>
   );
 }

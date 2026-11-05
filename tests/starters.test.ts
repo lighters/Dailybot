@@ -18,7 +18,7 @@ describe('starter tasks', () => {
     expect(startersFor(bot({ name: '会议助手', purpose: '帮助准备会议、整理纪要和行动项' })).map(s => s.label))
       .toEqual(['整理会议纪要', '准备一场会议', '写会后跟进']);
     expect(startersFor(bot({ name: '研究助手', purpose: '整理项目资料、提取来源与待核问题' }))[0].label).toBe('整理一份资料');
-    expect(startersFor(bot({ name: 'Daily', isMain: true }))[0].label).toBe('梳理今天的重点');
+    expect(startersFor(bot({ name: 'Daily', isMain: true }))[0].label).toBe('准备会前简报');
     expect(startersFor(bot()).map(s => s.label)).toContain('交代一件事');
   });
 
@@ -41,14 +41,14 @@ describe('welcome starters', () => {
   function render(target: BotDefinition, extra: Partial<ChatMessagesProps> = {}): string {
     const props: ChatMessagesProps = {
       bot: target, bots: [target], chat: { bot: target, messages: [], tasks: [] }, taskSteps: {}, deltas: {},
-      onDraft() {}, onCreateBot() {}, onOpenBot() {}, onOpenRoutines() {}, onRetry() {}, onResend() {},
+      onDraft() {}, onOpenBot() {}, onOpenRoutines() {}, onRetry() {}, onResend() {},
       onOpenModels() {}, async onConfirmProposal() {}, async onDismissProposal() {}, onCancelTask() {}, ...extra,
     };
     return renderToStaticMarkup(createElement(ChatMessages, props));
   }
 
   it('introduces the assistant by name in the chat instead of a modal', () => {
-    expect(render(bot({ name: 'Daily', isMain: true }))).toContain('我是 Daily');
+    expect(render(bot({ name: 'Daily', isMain: true }))).toContain('今天，想推进哪件事？');
   });
 
   it('shows the connect card only for the main assistant while the host reports simulation', () => {
@@ -56,21 +56,22 @@ describe('welcome starters', () => {
     const card = render(daily, { mode: 'simulation' });
     expect(card).toContain('先连接一个模型');
     expect(card).toMatch(/<button[^>]*>连接模型<\/button>/u);
-    expect(card).toContain('先用模拟模式看看');
+    expect(card).not.toContain('先用模拟模式看看');
     for (const html of [
       render(daily, { mode: 'live' }),
       // Unknown until /api/status answers: a connected user must not see the card flash.
       render(daily, { mode: '' }),
-      render(daily, { mode: 'simulation', connectCardHidden: true }),
       render(bot({ name: '会议助手' }), { mode: 'simulation' }),
     ]) expect(html).not.toContain('先连接一个模型');
   });
 
-  it('shows role starters, and offers creating a Bot only on the main assistant', () => {
+  it('shows role starters and keeps assistant creation in the rail', () => {
     const meeting = render(bot({ name: '会议助手', purpose: '帮助准备会议、整理纪要和行动项' }));
     expect(meeting).toContain('整理会议纪要');
     expect(meeting).not.toContain('创建专属助手');
-    expect(render(bot({ name: 'Daily', isMain: true }))).toContain('创建专属助手');
+    expect(render(bot({ name: 'Daily', isMain: true }))).not.toContain('创建专属助手');
+    expect(startersFor(bot({ isMain: true })).map(s => s.label))
+      .toEqual(['准备会前简报', '整理会议纪要', '跟进未完成的行动项']);
   });
 });
 

@@ -1,0 +1,73 @@
+import { createRequire } from 'node:module';
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import assert from 'node:assert/strict';
+const { chromium } = createRequire(import.meta.url)(process.env.DAILYBOT_E2E_PLAYWRIGHT ?? 'playwright-core');
+const seed = JSON.parse(process.argv[2]);
+const out = process.argv[3];
+const base = process.env.DAILYBOT_E2E_BASE;
+const browser = await chromium.launch({ executablePath: process.env.DAILYBOT_E2E_CHROME });
+const report = { fixture: 'Real persisted pending cards; synthetic unread/inbox API projection with delayed delivery' };
+try {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 }, reducedMotion: 'reduce' });
+  await page.route('**/api/events*', route => route.abort());
+  let latestTaskId = seed.cardTaskId;
+  let seen = false;
+  let cleared = false;
+  await page.route('**/api/bots', async route => {
+    const response = await route.fetch();
+    const body = await response.json();
+    const main = body.bots.find(bot => bot.isMain).botId;
+    body.unseen = { [main]: seen ? 0 : 2 };
+    if (seen) cleared = true;
+    await route.fulfill({ response, json: body });
+  });
+  await page.route('**/notifications/seen', async route => {
+    seen = true;
+    await route.continue();
+  });
+  await page.route('**/api/inbox', async route => {
+    // Wait for the actual seen refresh, not an arbitrary sleep: the summary must survive its count clearing.
+    await page.waitForResponse(async response => response.url().endsWith('/api/bots') && cleared, { timeout: 15000 });
+    await route.fulfill({ json: { items: [{ botId: (await page.request.get(`${base}/api/bots`).then(r => r.json()))
+      .bots.find(bot => bot.isMain).botId, taskId: latestTaskId }] } });
+  });
+  await page.addInitScript(() => localStorage.setItem('dailybot.onboarding.completed', 'true'));
+  await page.goto(base);
+  const updates = page.locator('.conversation-updates');
+  await updates.getByRole('button', { name: '2 份计划结果 · 查看最新' }).waitFor({ timeout: 20000 });
+  assert.ok(cleared, 'read count really cleared before delayed inbox response');
+  assert.equal(await updates.getByRole('button', { name: '1 件等你决定' }).count(), 1);
+  assert.equal(await updates.getByRole('button').count(), 3, 'only collapse and two links; no duplicate decision controls');
+  await updates.getByRole('button', { name: '收起', exact: true }).click();
+  assert.equal(await updates.getByRole('button', { name: '1 件等你决定' }).count(), 0);
+  await updates.getByRole('button', { name: '展开', exact: true }).click();
+  await updates.getByRole('button', { name: '1 件等你决定' }).click();
+  await page.locator(`#task-message-${seed.cardTaskId}-assistant`).waitFor();
+  await page.screenshot({ path: join(out, 'workspace-return.png') });
+  const bots = await page.request.get(`${base}/api/bots`).then(r => r.json());
+  const main = bots.bots.find(bot => bot.isMain);
+  const other = bots.bots.find(bot => !bot.isMain);
+  await page.locator(`[data-bot-id="${other.botId}"]`).click();
+  await page.locator(`[data-bot-id="${main.botId}"]`).click();
+  await page.locator('#chat-composer').waitFor();
+  assert.equal(await updates.getByRole('button', { name: '2 份计划结果 · 查看最新' }).count(), 0,
+    'a read visit cannot keep announcing the previous visit as new progress');
+  const chat = await page.request.get(`${base}/api/bots/${main.botId}/chat`).then(r => r.json());
+  const failed = chat.tasks.find(task => task.status === 'failed' && !task.response);
+  assert.ok(failed, 'persisted seed includes a failure without an assistant reply');
+  latestTaskId = failed.taskId;
+  seen = false;
+  cleared = false;
+  await page.locator(`[data-bot-id="${other.botId}"]`).click();
+  await page.locator(`[data-bot-id="${main.botId}"]`).click();
+  await updates.getByRole('button', { name: '2 份计划结果 · 查看最新' }).waitFor({ timeout: 20000 });
+  await updates.getByRole('button', { name: '2 份计划结果 · 查看最新' }).click();
+  await page.waitForFunction(id => document.activeElement?.id === `task-message-${id}-user`, failed.taskId);
+  assert.equal(await page.getByText('在聊天里没有找到这条回复，它可能已经撤回。', { exact: true }).count(), 0);
+  await page.screenshot({ path: join(out, 'workspace-return-failed.png') });
+  report.passed = true;
+} finally {
+  writeFileSync(join(out, 'workspace-return.json'), JSON.stringify(report, null, 2));
+  await browser.close();
+}

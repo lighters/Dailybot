@@ -1,0 +1,96 @@
+{
+  "fixture": "isolated persisted synthetic assistants; open/close only; all mutation requests blocked",
+  "runs": [
+    {
+      "width": 1280,
+      "createFocus": {
+        "tag": "INPUT",
+        "label": null,
+        "text": "",
+        "inModal": true,
+        "inert": false,
+        "visible": true
+      },
+      "createImeKept": true,
+      "afterCreateClose": {
+        "tag": "BUTTON",
+        "label": "新建",
+        "text": "",
+        "inModal": false,
+        "inert": false,
+        "visible": true
+      },
+      "nestedFocus": {
+        "tag": "BUTTON",
+        "label": null,
+        "text": "取消",
+        "inModal": true,
+        "inert": false,
+        "visible": true
+      },
+      "nestedImeKept": true,
+      "afterNestedClose": {
+        "tag": "BUTTON",
+        "label": null,
+        "text": "归档",
+        "inModal": true,
+        "inert": false,
+        "visible": true
+      },
+      "afterProfileClose": {
+        "tag": "BUTTON",
+        "label": "编辑助手",
+        "text": "编辑",
+        "inModal": false,
+        "inert": false,
+        "visible": true
+      }
+    },
+    {
+      "width": 375,
+      "createFocus": {
+        "tag": "INPUT",
+        "label": null,
+        "text": "",
+        "inModal": true,
+        "inert": false,
+        "visible": true
+      },
+      "createImeKept": true,
+      "afterCreateClose": {
+        "tag": "BUTTON",
+        "label": "打开 Bot 列表",
+        "text": "",
+        "inModal": false,
+        "inert": false,
+        "visible": true
+      },
+      "nestedFocus": {
+        "tag": "BUTTON",
+        "label": null,
+        "text": "取消",
+        "inModal": true,
+        "inert": false,
+        "visible": true
+      },
+      "nestedImeKept": true,
+      "afterNestedClose": {
+        "tag": "BUTTON",
+        "label": null,
+        "text": "归档",
+        "inModal": true,
+        "inert": false,
+        "visible": true
+      },
+      "afterProfileClose": {
+        "tag": "BUTTON",
+        "label": "编辑助手",
+        "text": "编辑",
+        "inModal": false,
+        "inert": false,
+        "visible": true
+      }
+    }
+  ],
+  "mutations": []
+}

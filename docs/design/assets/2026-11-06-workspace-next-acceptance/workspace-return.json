@@ -1,0 +1,4 @@
+{
+  "fixture": "Real persisted pending cards; synthetic unread/inbox API projection with delayed delivery",
+  "passed": true
+}

@@ -1,0 +1,19 @@
+{
+  "actualPrimary": {
+    "outer": "rgba(0, 0, 0, 0)",
+    "inner": "color(srgb 0.194902 0.773726 0.690588)",
+    "opacity": "1"
+  },
+  "fixture": [
+    {
+      "outer": "rgba(0, 0, 0, 0)",
+      "inner": "color(srgb 0.194902 0.773726 0.690588)",
+      "opacity": "1"
+    },
+    {
+      "outer": "rgba(0, 0, 0, 0)",
+      "inner": "color(srgb 0.194902 0.773726 0.690588)",
+      "opacity": "1"
+    }
+  ]
+}

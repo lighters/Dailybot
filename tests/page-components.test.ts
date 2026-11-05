@@ -33,7 +33,7 @@ describe('Page card', () => {
     expect(html).not.toContain('<script>');
     expect(html).not.toContain('href="javascript:');
     expect(html).toContain('aria-label="打开项目周报"');
-    expect(html).toContain('>Page</small>');
+    expect(html).toContain('Page · 第 1 版');
     expect(html.match(/<button /gu)).toHaveLength(1);
     expect(html).not.toMatch(/保存为成果|继续修改|下载|更多/);
   });

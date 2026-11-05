@@ -26,7 +26,7 @@ const reply: ChatMessage = { ...user, id: 'reply', role: 'assistant', content: p
 function render(pages: Deliverable[], messages = [user, reply], tasks = [task], extra: Partial<ChatMessagesProps> = {}) {
   const props: ChatMessagesProps = {
     bot, bots: [bot], chat: { bot, tasks, messages, pages }, taskSteps: {}, deltas: {},
-    onDraft() {}, onCreateBot() {}, onOpenBot() {}, onOpenRoutines() {}, onRetry() {}, onResend() {}, onOpenModels() {},
+    onDraft() {}, onOpenBot() {}, onOpenRoutines() {}, onRetry() {}, onResend() {}, onOpenModels() {},
     onOpenPage() {}, async onConfirmProposal() {}, async onDismissProposal() {}, onCancelTask() {}, ...extra,
   };
   return renderToStaticMarkup(createElement(ChatMessages, props));

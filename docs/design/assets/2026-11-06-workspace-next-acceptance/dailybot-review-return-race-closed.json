@@ -1,0 +1,28 @@
+{
+  "fixture": "real persisted isolated failed task; controlled unread/inbox projection; all seen writes intercepted",
+  "events": [
+    {
+      "event": "bots",
+      "count": 2
+    },
+    {
+      "event": "inbox-start"
+    },
+    {
+      "event": "seen-intercepted"
+    },
+    {
+      "event": "seen-intercepted"
+    },
+    {
+      "event": "bots",
+      "count": 0
+    },
+    {
+      "event": "inbox-release"
+    }
+  ],
+  "summarySurvivesSeenClear": true,
+  "failedJump": "task-message-d87bb343-4662-4065-9500-e2a57061c786-user",
+  "staleSummaryCount": 0
+}
