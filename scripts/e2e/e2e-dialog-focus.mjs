@@ -25,6 +25,10 @@ for (const [name, width, height] of [['desktop', 1280, 720], ['phone', 375, 812]
       await page.click('.rail-new-menu [role="menuitem"]:has-text("新建助手")');
     }, '新建'],
     ['settings', async () => page.goto(`${base}/#settings/general`), undefined],
+    ['settings-shortcut', async () => {
+      await page.locator('#chat-composer').focus();
+      await page.keyboard.press('Meta+,');
+    }, 'opener-composer'],
     ['profile', async () => {
       await page.click('.bot-heading');
       await page.click('[aria-label^="编辑"]');
@@ -44,6 +48,18 @@ for (const [name, width, height] of [['desktop', 1280, 720], ['phone', 375, 812]
     await open();
     await page.waitForSelector('[aria-modal=true]');
     await page.waitForTimeout(100);
+    if (dialog.startsWith('settings')) {
+      const initial = await page.evaluate(() => document.activeElement?.id);
+      if (initial !== 'settings-section-title') failures.push(`${dialog}-${name}-initial-heading`);
+      if (name === 'phone') {
+        await page.getByRole('button', { name: '返回设置目录', exact: true }).click();
+        const directoryFocus = await page.getByRole('textbox', { name: '搜索设置' }).evaluate(n => document.activeElement === n);
+        if (!directoryFocus) failures.push(`${dialog}-${name}-directory-focus`);
+      }
+      await page.locator('.settings-nav').getByRole('button', { name: '消息渠道', exact: true }).click();
+      const sectionFocus = await page.locator('#settings-section-title').evaluate(n => document.activeElement === n);
+      if (!sectionFocus) failures.push(`${dialog}-${name}-section-focus`);
+    }
     // Opening moves focus into the dialog, whatever opened it (settings also opens from a link).
     const focusedInside = await page.evaluate(() => Boolean(document.activeElement?.closest('[aria-modal=true]')));
     // Escape that ends an input method's composition belongs to the input method, not the dialog.
@@ -74,7 +90,9 @@ for (const [name, width, height] of [['desktop', 1280, 720], ['phone', 375, 812]
     const focus = await page.evaluate(() => document.activeElement?.getAttribute('aria-label') ?? document.activeElement?.tagName);
     const phoneDrawer = name === 'phone' && (dialog === 'create' || dialog === 'settings-from-menu');
     const returned = phoneDrawer ? focus === '打开 Bot 列表' : opener === undefined
-      || (opener === 'opener-edit' ? focus?.startsWith('编辑') : opener === 'opener-account' ? focus?.startsWith('账户与设置') : focus === opener);
+      || (opener === 'opener-composer' ? await page.evaluate(() => document.activeElement?.id === 'chat-composer')
+        : opener === 'opener-edit' ? focus?.startsWith('编辑')
+          : opener === 'opener-account' ? focus?.startsWith('账户与设置') : focus === opener);
     const panelKept = dialog !== 'settings-from-menu' || name === 'phone' || await page.locator('[aria-label="编辑助手"]').count() === 1;
     results[`${dialog}-${name}`] = { escaped: [...escaped], restored, focus, panelKept, focusedInside, keptWhileComposing };
     if (escaped.size || !restored || !returned || !panelKept || !focusedInside || !keptWhileComposing) {

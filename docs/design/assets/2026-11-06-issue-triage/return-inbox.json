@@ -1,0 +1,4 @@
+{
+  "fixture": "Persisted routine tasks and notifications, real inbox and seen endpoints; only response delivery delayed",
+  "passed": true
+}

@@ -938,8 +938,8 @@ button:hover:not(:disabled){background-color:var(--surface-2)}
 .proposal-diff:focus-visible{outline:2px solid var(--accent-strong);outline-offset:2px}
 .proposal-diff-note{margin:0;padding:0 10px 4px;font-size:var(--font-caption);color:var(--text-3)}
 .proposal-diff-line{padding:1px 10px 1px 10px;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--text)}
-.proposal-diff-line.added{background:var(--accent-soft);border-left:3px solid var(--accent-strong);padding-left:7px}
-.proposal-diff-line.removed{background:var(--danger-soft);border-left:3px solid var(--danger-text);padding-left:7px;
+.proposal-diff-line.added{background:var(--accent-soft)}
+.proposal-diff-line.removed{background:var(--danger-soft);
   color:var(--danger-text);text-decoration:line-through}
 @media(max-width:800px){.proposal-edit-text{font-size:16px}}
 /* A result reply reads as a document (direction B): a white sheet with its action strip joined underneath. */
@@ -975,7 +975,7 @@ button:hover:not(:disabled){background-color:var(--surface-2)}
 .question-items{display:grid;gap:12px;margin:0}
 .question-item{display:grid;gap:6px}
 .question-prompt{font-size:13px;color:var(--text)}
-.question-answer{font-size:13px;color:var(--text-2);padding-left:10px;border-left:2px solid var(--accent-line)}
+.question-answer{font-size:13px;color:var(--text-2)}
 .question-options{display:flex;flex-wrap:wrap;gap:6px}
 .question-option{position:relative;padding:6px 12px;border:1px solid var(--line);border-radius:999px;background:var(--bg);
   color:var(--text);font-size:13px;cursor:pointer}
@@ -1658,8 +1658,8 @@ button.message-quote:hover{background:#ffffff33}
 .result-diff>p{font-size:13px;color:var(--text-2);margin-bottom:14px}
 .result-diff h3{font-size:16px}
 .result-diff-line{display:grid;grid-template-columns:42px minmax(0,1fr);gap:10px;padding:9px 12px;border-bottom:1px solid var(--line)}
-.result-diff-line.added{background:var(--accent-soft);border-left:3px solid var(--accent-strong)}
-.result-diff-line.removed{background:var(--danger-soft);border-left:3px solid var(--danger-text)}
+.result-diff-line.added{background:var(--accent-soft)}
+.result-diff-line.removed{background:var(--danger-soft)}
 .result-diff-line>span{font-size:12px;font-weight:600;padding-top:2px}
 .result-diff-line pre{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.7 ui-monospace,monospace}
 .result-full-text{margin-top:18px;border:1px solid var(--line);border-radius:10px;padding:14px}

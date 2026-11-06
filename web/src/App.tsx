@@ -271,6 +271,8 @@ export function App() {
   const [unseen, setUnseen] = useState<Record<string, number>>({});
   const [returnSummary, setReturnSummary] = useState<ReturnSummary>();
   const returnSummaryRequest = useRef(0);
+  const returnSummaryBot = useRef<string | undefined>(undefined);
+  const notificationOpenedBot = useRef<string | undefined>(undefined);
   const [webEnabled, setWebEnabled] = useState(true);
   const [routineDraft, setRoutineDraft] = useState<RoutineDraft & { taskId: string }>();
   const [importing, setImporting] = useState(false);
@@ -1257,7 +1259,7 @@ export function App() {
       setSettings(undefined);
       switchBot(opened);
       // The click on the notification is the reader seeing it; the client window may not report focus yet.
-      markBotSeen(opened);
+      notificationOpenedBot.current = opened;
     };
     follow();
     window.addEventListener('hashchange', follow);
@@ -1266,31 +1268,41 @@ export function App() {
   const selectedUnseen = unseen[selected] ?? 0;
   useEffect(() => {
     setReturnSummary(undefined);
+    returnSummaryBot.current = undefined;
     returnSummaryRequest.current += 1;
     return () => { returnSummaryRequest.current += 1; };
   }, [selected]);
   useEffect(() => {
     if (!selected || selectedUnseen === 0) return;
     const request = ++returnSummaryRequest.current;
+    returnSummaryBot.current = undefined;
     const botId = selected;
-    // Reading clears the badge immediately; it must not cancel this visit's delayed result lookup.
+    // The visit keeps its captured target after the read badge clears.
     void api<{ items: InboxItem[] }>('/api/inbox').then(({ items }) => {
       if (returnSummaryRequest.current !== request) return;
-      const latest = items.find(item => item.botId === botId);
+      returnSummaryBot.current = botId;
+      const latest = items.find(item => item.botId === botId && item.unread);
       setReturnSummary(latest
         ? { status: 'available', count: selectedUnseen, taskId: latest.taskId }
         : { status: 'unavailable', count: selectedUnseen });
     }).catch(() => {
-      if (returnSummaryRequest.current === request) setReturnSummary({ status: 'unavailable', count: selectedUnseen });
+      if (returnSummaryRequest.current === request) {
+        returnSummaryBot.current = botId;
+        setReturnSummary({ status: 'unavailable', count: selectedUnseen });
+      }
     });
   }, [selected, selectedUnseen]);
 
   useEffect(() => {
-    if (!selected || selectedUnseen === 0) return;
+    if (!selected || selectedUnseen === 0 || !returnSummary || returnSummaryBot.current !== selected) return;
+    // Capture this visit’s unread target before clearing notifications; later inbox reads cannot recover it.
     // Only a reader looking at this chat has seen its results; a hidden or background window must not swallow them.
     // The Mac client's web view can report no focus while it is in front, so touching the page also counts.
     const markSeen = () => {
-      if (document.visibilityState === 'visible' && document.hasFocus()) markBotSeen(selected);
+      if (notificationOpenedBot.current === selected || (document.visibilityState === 'visible' && document.hasFocus())) {
+        notificationOpenedBot.current = undefined;
+        markBotSeen(selected);
+      }
     };
     const touched = () => markBotSeen(selected);
     markSeen();
@@ -1304,7 +1316,7 @@ export function App() {
       window.removeEventListener('pointerdown', touched);
       window.removeEventListener('keydown', touched);
     };
-  }, [selected, selectedUnseen]);
+  }, [selected, selectedUnseen, returnSummary]);
   function openSettings(section: SettingsSectionId) {
     location.hash = settingsHash(section);
   }
@@ -1436,7 +1448,7 @@ export function App() {
         onScroll={onMessagesScroll}
       >
         {current && chat?.bot.botId === selected && <ConversationUpdates
-          key={`${selected}:${JSON.stringify(returnSummary)}:${currentPending.map(item => item.id).join(':')}`}
+          key={selected}
           botId={selected}
           summary={returnSummary}
           pending={currentPending}

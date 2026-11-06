@@ -69,14 +69,12 @@ export function SettingsDialog({ section, onSection, onClose }: SettingsDialogPr
   const current = SETTINGS_SECTIONS.find(item => item.id === section) ?? SETTINGS_SECTIONS[0];
   const modal = useModal(onClose, { wrapTab: true });
   const searchInput = useRef<HTMLInputElement>(null);
-  const requestedSection = useRef<SettingsSectionId | undefined>(undefined);
   const [query, setQuery] = useState('');
   const [directory, setDirectory] = useState(false);
   useEffect(() => {
     if (directory) searchInput.current?.focus();
-    else if (requestedSection.current === current.id) {
+    else {
       modal.current?.querySelector<HTMLElement>('#settings-section-title')?.focus();
-      requestedSection.current = undefined;
     }
   }, [directory, current.id, modal]);
   const visible = SETTINGS_SECTIONS.filter(item => `${item.label}${item.group}`.includes(query.trim()));
@@ -89,7 +87,7 @@ export function SettingsDialog({ section, onSection, onClose }: SettingsDialogPr
         aria-modal="true"
         aria-labelledby="settings-section-title"
       >
-        <button className="settings-close" autoFocus aria-label="关闭设置" onClick={onClose}><Icon name="close"/></button>
+        <button className="settings-close" aria-label="关闭设置" onClick={onClose}><Icon name="close"/></button>
         <nav className="settings-nav" aria-label="设置分区">
           <div className="settings-brand">
             <span className="settings-brand-avatar"><Icon name="spark"/></span>
@@ -104,7 +102,7 @@ export function SettingsDialog({ section, onSection, onClose }: SettingsDialogPr
               {visible[index - 1]?.group !== item.group && <p className="settings-nav-title">{item.group}</p>}
               <button
                 aria-current={item.id === current.id ? 'page' : undefined}
-                onClick={() => { requestedSection.current = item.id; onSection(item.id); setDirectory(false); }}
+                onClick={() => { onSection(item.id); setDirectory(false); }}
               >
                 <Icon name={item.icon}/>{item.label}
               </button>

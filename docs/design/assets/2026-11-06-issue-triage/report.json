@@ -1,0 +1,290 @@
+[
+  {
+    "theme": "light",
+    "width": 1280,
+    "metrics": [
+      {
+        "class": "proposal-diff-line same",
+        "border": "0px",
+        "bg": "rgba(0, 0, 0, 0)",
+        "color": "rgb(16, 34, 31)",
+        "overflow": false
+      },
+      {
+        "class": "proposal-diff-line removed",
+        "border": "0px",
+        "bg": "rgb(255, 236, 234)",
+        "color": "rgb(198, 40, 40)",
+        "overflow": false
+      },
+      {
+        "class": "proposal-diff-line added",
+        "border": "0px",
+        "bg": "rgb(223, 248, 243)",
+        "color": "rgb(16, 34, 31)",
+        "overflow": false
+      },
+      {
+        "class": "result-diff-line removed",
+        "border": "0px",
+        "bg": "rgb(255, 236, 234)",
+        "color": "rgb(16, 34, 31)",
+        "overflow": false
+      },
+      {
+        "class": "result-diff-line added",
+        "border": "0px",
+        "bg": "rgb(223, 248, 243)",
+        "color": "rgb(16, 34, 31)",
+        "overflow": false
+      },
+      {
+        "class": "question-answer",
+        "border": "0px",
+        "bg": "rgba(0, 0, 0, 0)",
+        "color": "rgb(62, 85, 81)",
+        "overflow": false
+      }
+    ]
+  },
+  {
+    "theme": "light",
+    "width": 1920,
+    "metrics": [
+      {
+        "class": "proposal-diff-line same",
+        "border": "0px",
+        "bg": "rgba(0, 0, 0, 0)",
+        "color": "rgb(16, 34, 31)",
+        "overflow": false
+      },
+      {
+        "class": "proposal-diff-line removed",
+        "border": "0px",
+        "bg": "rgb(255, 236, 234)",
+        "color": "rgb(198, 40, 40)",
+        "overflow": false
+      },
+      {
+        "class": "proposal-diff-line added",
+        "border": "0px",
+        "bg": "rgb(223, 248, 243)",
+        "color": "rgb(16, 34, 31)",
+        "overflow": false
+      },
+      {
+        "class": "result-diff-line removed",
+        "border": "0px",
+        "bg": "rgb(255, 236, 234)",
+        "color": "rgb(16, 34, 31)",
+        "overflow": false
+      },
+      {
+        "class": "result-diff-line added",
+        "border": "0px",
+        "bg": "rgb(223, 248, 243)",
+        "color": "rgb(16, 34, 31)",
+        "overflow": false
+      },
+      {
+        "class": "question-answer",
+        "border": "0px",
+        "bg": "rgba(0, 0, 0, 0)",
+        "color": "rgb(62, 85, 81)",
+        "overflow": false
+      }
+    ]
+  },
+  {
+    "theme": "light",
+    "width": 375,
+    "metrics": [
+      {
+        "class": "proposal-diff-line same",
+        "border": "0px",
+        "bg": "rgba(0, 0, 0, 0)",
+        "color": "rgb(16, 34, 31)",
+        "overflow": false
+      },
+      {
+        "class": "proposal-diff-line removed",
+        "border": "0px",
+        "bg": "rgb(255, 236, 234)",
+        "color": "rgb(198, 40, 40)",
+        "overflow": false
+      },
+      {
+        "class": "proposal-diff-line added",
+        "border": "0px",
+        "bg": "rgb(223, 248, 243)",
+        "color": "rgb(16, 34, 31)",
+        "overflow": false
+      },
+      {
+        "class": "result-diff-line removed",
+        "border": "0px",
+        "bg": "rgb(255, 236, 234)",
+        "color": "rgb(16, 34, 31)",
+        "overflow": false
+      },
+      {
+        "class": "result-diff-line added",
+        "border": "0px",
+        "bg": "rgb(223, 248, 243)",
+        "color": "rgb(16, 34, 31)",
+        "overflow": false
+      },
+      {
+        "class": "question-answer",
+        "border": "0px",
+        "bg": "rgba(0, 0, 0, 0)",
+        "color": "rgb(62, 85, 81)",
+        "overflow": false
+      }
+    ]
+  },
+  {
+    "theme": "dark",
+    "width": 1280,
+    "metrics": [
+      {
+        "class": "proposal-diff-line same",
+        "border": "0px",
+        "bg": "rgba(0, 0, 0, 0)",
+        "color": "rgb(236, 250, 246)",
+        "overflow": false
+      },
+      {
+        "class": "proposal-diff-line removed",
+        "border": "0px",
+        "bg": "rgb(63, 29, 27)",
+        "color": "rgb(255, 161, 150)",
+        "overflow": false
+      },
+      {
+        "class": "proposal-diff-line added",
+        "border": "0px",
+        "bg": "rgb(20, 58, 52)",
+        "color": "rgb(236, 250, 246)",
+        "overflow": false
+      },
+      {
+        "class": "result-diff-line removed",
+        "border": "0px",
+        "bg": "rgb(63, 29, 27)",
+        "color": "rgb(236, 250, 246)",
+        "overflow": false
+      },
+      {
+        "class": "result-diff-line added",
+        "border": "0px",
+        "bg": "rgb(20, 58, 52)",
+        "color": "rgb(236, 250, 246)",
+        "overflow": false
+      },
+      {
+        "class": "question-answer",
+        "border": "0px",
+        "bg": "rgba(0, 0, 0, 0)",
+        "color": "rgb(196, 220, 214)",
+        "overflow": false
+      }
+    ]
+  },
+  {
+    "theme": "dark",
+    "width": 1920,
+    "metrics": [
+      {
+        "class": "proposal-diff-line same",
+        "border": "0px",
+        "bg": "rgba(0, 0, 0, 0)",
+        "color": "rgb(236, 250, 246)",
+        "overflow": false
+      },
+      {
+        "class": "proposal-diff-line removed",
+        "border": "0px",
+        "bg": "rgb(63, 29, 27)",
+        "color": "rgb(255, 161, 150)",
+        "overflow": false
+      },
+      {
+        "class": "proposal-diff-line added",
+        "border": "0px",
+        "bg": "rgb(20, 58, 52)",
+        "color": "rgb(236, 250, 246)",
+        "overflow": false
+      },
+      {
+        "class": "result-diff-line removed",
+        "border": "0px",
+        "bg": "rgb(63, 29, 27)",
+        "color": "rgb(236, 250, 246)",
+        "overflow": false
+      },
+      {
+        "class": "result-diff-line added",
+        "border": "0px",
+        "bg": "rgb(20, 58, 52)",
+        "color": "rgb(236, 250, 246)",
+        "overflow": false
+      },
+      {
+        "class": "question-answer",
+        "border": "0px",
+        "bg": "rgba(0, 0, 0, 0)",
+        "color": "rgb(196, 220, 214)",
+        "overflow": false
+      }
+    ]
+  },
+  {
+    "theme": "dark",
+    "width": 375,
+    "metrics": [
+      {
+        "class": "proposal-diff-line same",
+        "border": "0px",
+        "bg": "rgba(0, 0, 0, 0)",
+        "color": "rgb(236, 250, 246)",
+        "overflow": false
+      },
+      {
+        "class": "proposal-diff-line removed",
+        "border": "0px",
+        "bg": "rgb(63, 29, 27)",
+        "color": "rgb(255, 161, 150)",
+        "overflow": false
+      },
+      {
+        "class": "proposal-diff-line added",
+        "border": "0px",
+        "bg": "rgb(20, 58, 52)",
+        "color": "rgb(236, 250, 246)",
+        "overflow": false
+      },
+      {
+        "class": "result-diff-line removed",
+        "border": "0px",
+        "bg": "rgb(63, 29, 27)",
+        "color": "rgb(236, 250, 246)",
+        "overflow": false
+      },
+      {
+        "class": "result-diff-line added",
+        "border": "0px",
+        "bg": "rgb(20, 58, 52)",
+        "color": "rgb(236, 250, 246)",
+        "overflow": false
+      },
+      {
+        "class": "question-answer",
+        "border": "0px",
+        "bg": "rgba(0, 0, 0, 0)",
+        "color": "rgb(196, 220, 214)",
+        "overflow": false
+      }
+    ]
+  }
+]
