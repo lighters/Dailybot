@@ -1,0 +1,72 @@
+{
+  "fixture": "isolated synthetic long-name projection; no messages sent; draft cleared",
+  "runs": [
+    {
+      "width": 375,
+      "placeholder": {
+        "value": "",
+        "whiteSpace": "nowrap",
+        "overflowX": "hidden",
+        "textOverflow": "ellipsis",
+        "clientHeight": 44,
+        "scrollHeight": 44,
+        "height": 44,
+        "placeholder": "给合成验收助手 · 生命科学商业数字化研究与项目交付跟进交代一件事…"
+      },
+      "multiline": {
+        "value": "这是第一行合成草稿，绝不发送。\n这是第二行，用于验证正常换行。",
+        "whiteSpace": "pre-wrap",
+        "overflowX": "auto",
+        "textOverflow": "clip",
+        "clientHeight": 116,
+        "scrollHeight": 116,
+        "height": 116,
+        "placeholder": "给合成验收助手 · 生命科学商业数字化研究与项目交付跟进交代一件事…"
+      },
+      "cleared": {
+        "value": "",
+        "whiteSpace": "nowrap",
+        "overflowX": "hidden",
+        "textOverflow": "ellipsis",
+        "clientHeight": 44,
+        "scrollHeight": 44,
+        "height": 44,
+        "placeholder": "给合成验收助手 · 生命科学商业数字化研究与项目交付跟进交代一件事…"
+      }
+    },
+    {
+      "width": 1024,
+      "placeholder": {
+        "value": "",
+        "whiteSpace": "nowrap",
+        "overflowX": "hidden",
+        "textOverflow": "ellipsis",
+        "clientHeight": 44,
+        "scrollHeight": 44,
+        "height": 44,
+        "placeholder": "给合成验收助手 · 生命科学商业数字化研究与项目交付跟进交代一件事…"
+      },
+      "multiline": {
+        "value": "这是第一行合成草稿，绝不发送。\n这是第二行，用于验证正常换行。",
+        "whiteSpace": "pre-wrap",
+        "overflowX": "auto",
+        "textOverflow": "clip",
+        "clientHeight": 68,
+        "scrollHeight": 68,
+        "height": 68,
+        "placeholder": "给合成验收助手 · 生命科学商业数字化研究与项目交付跟进交代一件事…"
+      },
+      "cleared": {
+        "value": "",
+        "whiteSpace": "nowrap",
+        "overflowX": "hidden",
+        "textOverflow": "ellipsis",
+        "clientHeight": 44,
+        "scrollHeight": 44,
+        "height": 44,
+        "placeholder": "给合成验收助手 · 生命科学商业数字化研究与项目交付跟进交代一件事…"
+      }
+    }
+  ],
+  "mutations": []
+}

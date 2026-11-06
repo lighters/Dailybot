@@ -86,6 +86,7 @@
   --rail:72px;
   --chat-width:800px;
   --compose-width:900px;
+  --reading-width:960px;
   --conversation-bg:#fcfdfd;
   --conversation-paper:#fff;
   --conversation-rail:#f3f5f4;
@@ -319,7 +320,7 @@ button:hover:not(:disabled){background-color:var(--surface-2)}
 .icon-button.active{background:var(--surface-2);color:var(--text)}
 .workspace-content{min-height:0;flex:1;display:flex}
 .workspace.has-panel{display:grid;grid-template-columns:minmax(0,1fr) 380px;grid-template-rows:auto minmax(0,1fr)}
-.workspace.has-panel>.chat-header{grid-column:1;grid-row:1}
+.workspace.has-panel>.chat-header{grid-column:1/2;grid-row:1}
 .workspace.has-panel>.workspace-content{display:contents}
 .workspace.has-panel .conversation{grid-column:1;grid-row:2}
 .workspace.has-panel .side-panel{grid-column:2;grid-row:1/-1;width:auto}
@@ -1293,7 +1294,9 @@ details.task-steps-timeline[open]>.task-steps-summary{margin-bottom:4px}
   -webkit-app-region:drag;
 }
 :root[data-shell="desktop"] .sidebar{padding-top:calc(20px + var(--titlebar))}
-:root[data-shell="desktop"] .chat-header{height:calc(56px + var(--titlebar));padding-top:var(--titlebar)}
+:root[data-shell="desktop"] .workspace:not(.in-conversation) .chat-header{
+  height:calc(56px + var(--titlebar));padding-top:var(--titlebar);
+}
 @media(max-width:800px){
   :root[data-shell="desktop"] .side-panel{top:calc(56px + var(--titlebar))}
 }
@@ -1797,7 +1800,7 @@ button.message-quote:hover{background:#ffffff33}
 }
 
 /* The approved conversation surface is independent of the existing settings and management surfaces. */
-.workspace { background:var(--bg); }
+.workspace {position:relative;background:var(--bg);}
 .conversation { position: relative; color: var(--conversation-text); }
 .messages {padding:8px max(32px,calc((100% - var(--chat-width))/2)) 40px;}
 .message {margin:24px 0;}
@@ -1866,6 +1869,25 @@ button.message-quote:hover{background:#ffffff33}
   padding:20px 24px;
   line-height:var(--leading-reading);
 }
+/* Reading uses the whole scrolling viewport; only the identity floats above it. Empty onboarding stays unchanged. */
+.workspace.in-conversation>.chat-header{
+  position:absolute;inset:0 0 auto;height:64px;padding:8px 24px;z-index:11;pointer-events:none;
+  background:linear-gradient(var(--bg),transparent);
+}
+.workspace.in-conversation>.chat-header>button{pointer-events:auto}
+.workspace.in-conversation .messages{
+  padding:80px max(24px,calc((100% - var(--reading-width))/2)) 16px;scroll-padding-top:80px;
+}
+.workspace.in-conversation .message,.workspace.in-conversation .group-say,.workspace.in-conversation .group-message{
+  max-width:var(--reading-width);
+}
+.workspace.in-conversation .message-body{font-size:var(--font-headline)}
+.workspace.in-conversation .composer-area:not(.page-dock){
+  padding:8px max(24px,calc((100% - var(--reading-width))/2)) max(8px,env(safe-area-inset-bottom));
+}
+.workspace.in-conversation .composer-area:not(.page-dock) textarea{font-size:var(--font-headline)}
+.workspace.in-conversation.has-panel{grid-template-rows:minmax(0,1fr)}
+.workspace.in-conversation.has-panel .conversation{grid-row:1}
 .message.user .message-body {
   background:var(--conversation-rail);
   color:var(--conversation-text);
@@ -1903,6 +1925,7 @@ button.message-quote:hover{background:#ffffff33}
   color: var(--conversation-text);
 }
 .composer textarea::placeholder {color:var(--text-3);}
+.composer textarea:placeholder-shown{white-space:nowrap;text-overflow:ellipsis;overflow-x:hidden}
 .composer-plus {background:transparent;color:var(--text-2);}
 .composer-plus, .composer-bottom > button { width:44px; height:44px; }
 .composer-bottom > button {background:var(--accent);color:var(--on-accent);}
@@ -1949,7 +1972,9 @@ button.message-quote:hover{background:#ffffff33}
 .page-dock .jump-latest { display: none; }
 /* ResizeObserver supplies --page-dock-clearance; history stays mounted for scroll restoration. */
 .page-dock > :not(.composer-shell):not(.jump-latest) { max-height: 28dvh; overflow-y: auto; }
-:root[data-shell="desktop"] .chat-header {height:calc(95px + var(--titlebar));padding-top:var(--titlebar);}
+:root[data-shell="desktop"] .workspace:not(.in-conversation) .chat-header{
+  height:calc(95px + var(--titlebar));padding-top:var(--titlebar);
+}
 @media (max-width: 800px) {
   .sidebar {
     position:absolute;
@@ -2010,6 +2035,11 @@ button.message-quote:hover{background:#ffffff33}
   .conversation-identity .bot-heading-text { display: grid; }
   .conversation-identity strong {font-size:var(--font-footnote);}
   .messages {padding:0 14px 40px;}
+  .workspace.in-conversation>.chat-header{padding:8px 64px;}
+  .workspace.in-conversation .chat-header .mobile-menu{top:10px}
+  .workspace.in-conversation .messages{padding:80px 14px 16px}
+  .workspace.in-conversation .composer-area:not(.page-dock){padding:8px 14px max(8px,env(safe-area-inset-bottom))}
+
   .message.user { max-width: 100%; }
   .message-body {font-size:14px;padding:16px;border-radius:var(--radius-l);}
   .message.user .message-body {padding:16px 20px;}

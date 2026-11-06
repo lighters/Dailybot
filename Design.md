@@ -59,6 +59,14 @@ Owner 已确认 [Page 原型](docs/design/directions/conversation-next.html) 并
 
 每个助手一种头像色：新助手按顺序领 `src/bots/colors.ts` 里的六种饱和色（橙、绿、紫、蓝、玫红、青蓝），已有助手保留记录里的颜色，旧的四种在界面上按 `web/src/avatar-color.ts` 画成同类的新色；头像使用两个白色斜笔画形成统一识别。主助手统一薄荷底深色斜笔画；专业助手保留各自头像色。主要控制使用本地 SVG。消息时间来自实际记录。Markdown 支持标题、粗体、代码、清单、引用与安全链接；React 转义文字，不插入原始 HTML，不允许危险链接协议。清单方框表示模型输出，不等同于可操作任务或完成凭证。
 
+## 聊天阅读密度（2026-11-06 截图修订）
+
+Owner 的 Grokbot 对照覆盖有消息会话的留白与字号：聊天滚动区从窗口顶部开始，64px身份层浮动，
+80px一次性起始 / scroll-padding保护首条和跳转。聊天与输入共用root `--reading-width:960px`，
+正文与会话输入16px、正文行高1.65；桌面最小24px、手机14px边距。输入底部保留真实模型状态。
+标题只在聊天列，右栏独立；原生标题可点击且不挡菜单，手机面板打开后隐藏它。
+空态、设置、Page沿用确认稿，不放大全部控件。见[对照与验收](docs/operations/2026-11-06-chat-reading-layout-acceptance.md)。
+
 ## 入门体验与模型状态（workspace-next，2026-11-06）
 
 [确认稿](docs/design/directions/workspace-next.html)与[验收记录](docs/operations/2026-11-05-workspace-next-acceptance.md)

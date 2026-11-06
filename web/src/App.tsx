@@ -1321,6 +1321,7 @@ export function App() {
   };
   const delegationBots = current ? eligibleDelegationBots(current, bots) : [];
   const currentPending = pending.filter(item => item.botId === selected && !item.groupId);
+  const inConversation = Boolean(selectedGroup) || Boolean(chat?.bot.botId === selected && chat.messages.length);
   return <div className="app-shell">
     {document.documentElement.dataset.shell === 'desktop' && <div className="titlebar-drag" aria-hidden="true"/>}
     {connectToast && (
@@ -1367,7 +1368,7 @@ export function App() {
       searchRef={railSearch}
       mac={onMac()}
     />
-    <main className={`workspace${panel ? ' has-panel' : ''}`}>
+    <main className={`workspace${panel ? ' has-panel' : ''}${inConversation ? ' in-conversation' : ''}`}>
     <Header
       bot={current}
       group={selectedGroup}

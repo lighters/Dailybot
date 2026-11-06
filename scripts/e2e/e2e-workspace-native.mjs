@@ -30,6 +30,11 @@ try {
     assert.equal(metrics.overflow, false);
     // macOS Retina retains its native DPR. Pair native captures at the recorded DPR, never rescale to fake parity.
     report.states.push({ section, ...metrics });
+    if (section === 'chat') {
+      await page.locator('.bot-heading').click();
+      await page.locator('.side-panel .panel-title', { hasText: '助手详情' }).waitFor();
+      await page.locator('[aria-label="关闭面板"]').click();
+    }
   }
 } finally {
   await writeFile(join(out, 'workspace-native.json'), JSON.stringify(report, null, 2));

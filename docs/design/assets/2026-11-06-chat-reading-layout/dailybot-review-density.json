@@ -1,0 +1,878 @@
+{
+  "fixture": "isolated host with controlled long-content/name response projection; all writes blocked",
+  "runs": [
+    {
+      "width": 1280,
+      "native": false,
+      "closed": {
+        "header": {
+          "x": 72,
+          "y": 0,
+          "w": 1208,
+          "h": 64,
+          "right": 1280,
+          "bottom": 64
+        },
+        "identity": {
+          "x": 461.703125,
+          "y": 10,
+          "w": 428.59375,
+          "h": 44,
+          "right": 890.296875,
+          "bottom": 54
+        },
+        "viewport": {
+          "x": 72,
+          "y": 0,
+          "w": 1208,
+          "h": 794,
+          "right": 1280,
+          "bottom": 794
+        },
+        "composer": {
+          "x": 196,
+          "y": 802,
+          "w": 960,
+          "h": 62,
+          "right": 1156,
+          "bottom": 864
+        },
+        "body": {
+          "x": 196,
+          "y": -2131.21875,
+          "w": 866,
+          "h": 2787.15625,
+          "right": 1062,
+          "bottom": 655.9375
+        },
+        "font": "16px",
+        "left": 196,
+        "right": 1156,
+        "overflow": false,
+        "nameClipped": false
+      },
+      "jumpY": 79.984375,
+      "hitBelowFloat": {
+        "cls": "messages",
+        "blockedByHeader": false
+      },
+      "panel": {
+        "header": {
+          "x": 72,
+          "y": 0,
+          "w": 828,
+          "h": 64,
+          "right": 900,
+          "bottom": 64
+        },
+        "identity": {
+          "x": 271.703125,
+          "y": 10,
+          "w": 428.59375,
+          "h": 44,
+          "right": 700.296875,
+          "bottom": 54
+        },
+        "viewport": {
+          "x": 72,
+          "y": 0,
+          "w": 828,
+          "h": 794,
+          "right": 900,
+          "bottom": 794
+        },
+        "composer": {
+          "x": 96,
+          "y": 802,
+          "w": 780,
+          "h": 62,
+          "right": 876,
+          "bottom": 864
+        },
+        "body": {
+          "x": 96,
+          "y": -132.21875,
+          "w": 686,
+          "h": 3183.015625,
+          "right": 782,
+          "bottom": 3050.796875
+        },
+        "font": "16px",
+        "left": 96,
+        "right": 876,
+        "overflow": false,
+        "nameClipped": false
+      },
+      "panelBox": {
+        "x": 900,
+        "y": 0,
+        "width": 380,
+        "height": 900
+      }
+    },
+    {
+      "width": 1280,
+      "native": true,
+      "closed": {
+        "header": {
+          "x": 72,
+          "y": 0,
+          "w": 1208,
+          "h": 64,
+          "right": 1280,
+          "bottom": 64
+        },
+        "identity": {
+          "x": 461.703125,
+          "y": 10,
+          "w": 428.59375,
+          "h": 44,
+          "right": 890.296875,
+          "bottom": 54
+        },
+        "viewport": {
+          "x": 72,
+          "y": 0,
+          "w": 1208,
+          "h": 794,
+          "right": 1280,
+          "bottom": 794
+        },
+        "composer": {
+          "x": 196,
+          "y": 802,
+          "w": 960,
+          "h": 62,
+          "right": 1156,
+          "bottom": 864
+        },
+        "body": {
+          "x": 196,
+          "y": -2131.21875,
+          "w": 866,
+          "h": 2787.15625,
+          "right": 1062,
+          "bottom": 655.9375
+        },
+        "font": "16px",
+        "left": 196,
+        "right": 1156,
+        "overflow": false,
+        "nameClipped": false
+      },
+      "jumpY": 79.984375,
+      "hitBelowFloat": {
+        "cls": "messages",
+        "blockedByHeader": false
+      },
+      "panel": {
+        "header": {
+          "x": 72,
+          "y": 0,
+          "w": 828,
+          "h": 64,
+          "right": 900,
+          "bottom": 64
+        },
+        "identity": {
+          "x": 271.703125,
+          "y": 10,
+          "w": 428.59375,
+          "h": 44,
+          "right": 700.296875,
+          "bottom": 54
+        },
+        "viewport": {
+          "x": 72,
+          "y": 0,
+          "w": 828,
+          "h": 794,
+          "right": 900,
+          "bottom": 794
+        },
+        "composer": {
+          "x": 96,
+          "y": 802,
+          "w": 780,
+          "h": 62,
+          "right": 876,
+          "bottom": 864
+        },
+        "body": {
+          "x": 96,
+          "y": -132.21875,
+          "w": 686,
+          "h": 3183.015625,
+          "right": 782,
+          "bottom": 3050.796875
+        },
+        "font": "16px",
+        "left": 96,
+        "right": 876,
+        "overflow": false,
+        "nameClipped": false
+      },
+      "panelBox": {
+        "x": 900,
+        "y": 0,
+        "width": 380,
+        "height": 900
+      }
+    },
+    {
+      "width": 1920,
+      "native": false,
+      "closed": {
+        "header": {
+          "x": 72,
+          "y": 0,
+          "w": 1848,
+          "h": 64,
+          "right": 1920,
+          "bottom": 64
+        },
+        "identity": {
+          "x": 781.703125,
+          "y": 10,
+          "w": 428.59375,
+          "h": 44,
+          "right": 1210.296875,
+          "bottom": 54
+        },
+        "viewport": {
+          "x": 72,
+          "y": 0,
+          "w": 1848,
+          "h": 974,
+          "right": 1920,
+          "bottom": 974
+        },
+        "composer": {
+          "x": 516,
+          "y": 982,
+          "w": 960,
+          "h": 62,
+          "right": 1476,
+          "bottom": 1044
+        },
+        "body": {
+          "x": 516,
+          "y": -1951.21875,
+          "w": 866,
+          "h": 2787.15625,
+          "right": 1382,
+          "bottom": 835.9375
+        },
+        "font": "16px",
+        "left": 516,
+        "right": 1476,
+        "overflow": false,
+        "nameClipped": false
+      },
+      "jumpY": 79.984375,
+      "hitBelowFloat": {
+        "cls": "messages",
+        "blockedByHeader": false
+      },
+      "panel": {
+        "header": {
+          "x": 72,
+          "y": 0,
+          "w": 1468,
+          "h": 64,
+          "right": 1540,
+          "bottom": 64
+        },
+        "identity": {
+          "x": 591.703125,
+          "y": 10,
+          "w": 428.59375,
+          "h": 44,
+          "right": 1020.296875,
+          "bottom": 54
+        },
+        "viewport": {
+          "x": 72,
+          "y": 0,
+          "w": 1468,
+          "h": 974,
+          "right": 1540,
+          "bottom": 974
+        },
+        "composer": {
+          "x": 326,
+          "y": 982,
+          "w": 960,
+          "h": 62,
+          "right": 1286,
+          "bottom": 1044
+        },
+        "body": {
+          "x": 326,
+          "y": -132.21875,
+          "w": 866,
+          "h": 2787.15625,
+          "right": 1192,
+          "bottom": 2654.9375
+        },
+        "font": "16px",
+        "left": 326,
+        "right": 1286,
+        "overflow": false,
+        "nameClipped": false
+      },
+      "panelBox": {
+        "x": 1540,
+        "y": 0,
+        "width": 380,
+        "height": 1080
+      }
+    },
+    {
+      "width": 1920,
+      "native": true,
+      "closed": {
+        "header": {
+          "x": 72,
+          "y": 0,
+          "w": 1848,
+          "h": 64,
+          "right": 1920,
+          "bottom": 64
+        },
+        "identity": {
+          "x": 781.703125,
+          "y": 10,
+          "w": 428.59375,
+          "h": 44,
+          "right": 1210.296875,
+          "bottom": 54
+        },
+        "viewport": {
+          "x": 72,
+          "y": 0,
+          "w": 1848,
+          "h": 974,
+          "right": 1920,
+          "bottom": 974
+        },
+        "composer": {
+          "x": 516,
+          "y": 982,
+          "w": 960,
+          "h": 62,
+          "right": 1476,
+          "bottom": 1044
+        },
+        "body": {
+          "x": 516,
+          "y": -1951.21875,
+          "w": 866,
+          "h": 2787.15625,
+          "right": 1382,
+          "bottom": 835.9375
+        },
+        "font": "16px",
+        "left": 516,
+        "right": 1476,
+        "overflow": false,
+        "nameClipped": false
+      },
+      "jumpY": 79.984375,
+      "hitBelowFloat": {
+        "cls": "messages",
+        "blockedByHeader": false
+      },
+      "panel": {
+        "header": {
+          "x": 72,
+          "y": 0,
+          "w": 1468,
+          "h": 64,
+          "right": 1540,
+          "bottom": 64
+        },
+        "identity": {
+          "x": 591.703125,
+          "y": 10,
+          "w": 428.59375,
+          "h": 44,
+          "right": 1020.296875,
+          "bottom": 54
+        },
+        "viewport": {
+          "x": 72,
+          "y": 0,
+          "w": 1468,
+          "h": 974,
+          "right": 1540,
+          "bottom": 974
+        },
+        "composer": {
+          "x": 326,
+          "y": 982,
+          "w": 960,
+          "h": 62,
+          "right": 1286,
+          "bottom": 1044
+        },
+        "body": {
+          "x": 326,
+          "y": -132.21875,
+          "w": 866,
+          "h": 2787.15625,
+          "right": 1192,
+          "bottom": 2654.9375
+        },
+        "font": "16px",
+        "left": 326,
+        "right": 1286,
+        "overflow": false,
+        "nameClipped": false
+      },
+      "panelBox": {
+        "x": 1540,
+        "y": 0,
+        "width": 380,
+        "height": 1080
+      }
+    },
+    {
+      "width": 375,
+      "native": false,
+      "closed": {
+        "header": {
+          "x": 0,
+          "y": 0,
+          "w": 375,
+          "h": 64,
+          "right": 375,
+          "bottom": 64
+        },
+        "identity": {
+          "x": 64,
+          "y": 10,
+          "w": 247,
+          "h": 44,
+          "right": 311,
+          "bottom": 54
+        },
+        "viewport": {
+          "x": 0,
+          "y": 0,
+          "w": 375,
+          "h": 794,
+          "right": 375,
+          "bottom": 794
+        },
+        "composer": {
+          "x": 14,
+          "y": 802,
+          "w": 347,
+          "h": 62,
+          "right": 361,
+          "bottom": 864
+        },
+        "body": {
+          "x": 14,
+          "y": -4902.421875,
+          "w": 347,
+          "h": 5550.171875,
+          "right": 361,
+          "bottom": 647.75
+        },
+        "font": "16px",
+        "left": 14,
+        "right": 361,
+        "overflow": false,
+        "nameClipped": true
+      },
+      "jumpY": 79.984375,
+      "hitBelowFloat": {
+        "cls": "messages",
+        "blockedByHeader": false
+      },
+      "panel": {
+        "header": {
+          "x": 0,
+          "y": 0,
+          "w": 375,
+          "h": 64,
+          "right": 375,
+          "bottom": 64
+        },
+        "identity": {
+          "x": 64,
+          "y": 10,
+          "w": 247,
+          "h": 44,
+          "right": 311,
+          "bottom": 54
+        },
+        "viewport": {
+          "x": 0,
+          "y": 0,
+          "w": 375,
+          "h": 794,
+          "right": 375,
+          "bottom": 794
+        },
+        "composer": {
+          "x": 14,
+          "y": 802,
+          "w": 347,
+          "h": 62,
+          "right": 361,
+          "bottom": 864
+        },
+        "body": {
+          "x": 14,
+          "y": -112.421875,
+          "w": 347,
+          "h": 5550.171875,
+          "right": 361,
+          "bottom": 5437.75
+        },
+        "font": "16px",
+        "left": 14,
+        "right": 361,
+        "overflow": false,
+        "nameClipped": true
+      },
+      "panelBox": {
+        "x": 0,
+        "y": 0,
+        "width": 375,
+        "height": 900
+      }
+    },
+    {
+      "width": 375,
+      "native": true,
+      "closed": {
+        "header": {
+          "x": 0,
+          "y": 0,
+          "w": 375,
+          "h": 64,
+          "right": 375,
+          "bottom": 64
+        },
+        "identity": {
+          "x": 64,
+          "y": 10,
+          "w": 247,
+          "h": 44,
+          "right": 311,
+          "bottom": 54
+        },
+        "viewport": {
+          "x": 0,
+          "y": 0,
+          "w": 375,
+          "h": 794,
+          "right": 375,
+          "bottom": 794
+        },
+        "composer": {
+          "x": 14,
+          "y": 802,
+          "w": 347,
+          "h": 62,
+          "right": 361,
+          "bottom": 864
+        },
+        "body": {
+          "x": 14,
+          "y": -4902.421875,
+          "w": 347,
+          "h": 5550.171875,
+          "right": 361,
+          "bottom": 647.75
+        },
+        "font": "16px",
+        "left": 14,
+        "right": 361,
+        "overflow": false,
+        "nameClipped": true
+      },
+      "jumpY": 79.984375,
+      "hitBelowFloat": {
+        "cls": "messages",
+        "blockedByHeader": false
+      },
+      "panel": {
+        "header": {
+          "x": 0,
+          "y": 0,
+          "w": 375,
+          "h": 64,
+          "right": 375,
+          "bottom": 64
+        },
+        "identity": {
+          "x": 64,
+          "y": 10,
+          "w": 247,
+          "h": 44,
+          "right": 311,
+          "bottom": 54
+        },
+        "viewport": {
+          "x": 0,
+          "y": 0,
+          "w": 375,
+          "h": 794,
+          "right": 375,
+          "bottom": 794
+        },
+        "composer": {
+          "x": 14,
+          "y": 802,
+          "w": 347,
+          "h": 62,
+          "right": 361,
+          "bottom": 864
+        },
+        "body": {
+          "x": 14,
+          "y": -112.421875,
+          "w": 347,
+          "h": 5550.171875,
+          "right": 361,
+          "bottom": 5437.75
+        },
+        "font": "16px",
+        "left": 14,
+        "right": 361,
+        "overflow": false,
+        "nameClipped": true
+      },
+      "panelBox": {
+        "x": 0,
+        "y": 28,
+        "width": 375,
+        "height": 872
+      }
+    },
+    {
+      "width": 1024,
+      "native": false,
+      "closed": {
+        "header": {
+          "x": 220,
+          "y": 0,
+          "w": 804,
+          "h": 64,
+          "right": 1024,
+          "bottom": 64
+        },
+        "identity": {
+          "x": 407.703125,
+          "y": 10,
+          "w": 428.59375,
+          "h": 44,
+          "right": 836.296875,
+          "bottom": 54
+        },
+        "viewport": {
+          "x": 220,
+          "y": 0,
+          "w": 804,
+          "h": 794,
+          "right": 1024,
+          "bottom": 794
+        },
+        "composer": {
+          "x": 244,
+          "y": 802,
+          "w": 756,
+          "h": 62,
+          "right": 1000,
+          "bottom": 864
+        },
+        "body": {
+          "x": 244,
+          "y": -2527.21875,
+          "w": 662,
+          "h": 3183.015625,
+          "right": 906,
+          "bottom": 655.796875
+        },
+        "font": "16px",
+        "left": 244,
+        "right": 1000,
+        "overflow": false,
+        "nameClipped": false
+      },
+      "jumpY": 79.984375,
+      "hitBelowFloat": {
+        "cls": "messages",
+        "blockedByHeader": false
+      },
+      "panel": {
+        "header": {
+          "x": 220,
+          "y": 0,
+          "w": 464,
+          "h": 64,
+          "right": 684,
+          "bottom": 64
+        },
+        "identity": {
+          "x": 244,
+          "y": 10,
+          "w": 416,
+          "h": 44,
+          "right": 660,
+          "bottom": 54
+        },
+        "viewport": {
+          "x": 220,
+          "y": 0,
+          "w": 464,
+          "h": 794,
+          "right": 684,
+          "bottom": 794
+        },
+        "composer": {
+          "x": 244,
+          "y": 802,
+          "w": 416,
+          "h": 62,
+          "right": 660,
+          "bottom": 864
+        },
+        "body": {
+          "x": 244,
+          "y": -132.21875,
+          "w": 322,
+          "h": 6349.890625,
+          "right": 566,
+          "bottom": 6217.671875
+        },
+        "font": "16px",
+        "left": 244,
+        "right": 660,
+        "overflow": false,
+        "nameClipped": true
+      },
+      "panelBox": {
+        "x": 684,
+        "y": 0,
+        "width": 340,
+        "height": 900
+      }
+    },
+    {
+      "width": 1024,
+      "native": true,
+      "closed": {
+        "header": {
+          "x": 220,
+          "y": 0,
+          "w": 804,
+          "h": 64,
+          "right": 1024,
+          "bottom": 64
+        },
+        "identity": {
+          "x": 407.703125,
+          "y": 10,
+          "w": 428.59375,
+          "h": 44,
+          "right": 836.296875,
+          "bottom": 54
+        },
+        "viewport": {
+          "x": 220,
+          "y": 0,
+          "w": 804,
+          "h": 794,
+          "right": 1024,
+          "bottom": 794
+        },
+        "composer": {
+          "x": 244,
+          "y": 802,
+          "w": 756,
+          "h": 62,
+          "right": 1000,
+          "bottom": 864
+        },
+        "body": {
+          "x": 244,
+          "y": -2527.21875,
+          "w": 662,
+          "h": 3183.015625,
+          "right": 906,
+          "bottom": 655.796875
+        },
+        "font": "16px",
+        "left": 244,
+        "right": 1000,
+        "overflow": false,
+        "nameClipped": false
+      },
+      "jumpY": 79.984375,
+      "hitBelowFloat": {
+        "cls": "messages",
+        "blockedByHeader": false
+      },
+      "panel": {
+        "header": {
+          "x": 220,
+          "y": 0,
+          "w": 464,
+          "h": 64,
+          "right": 684,
+          "bottom": 64
+        },
+        "identity": {
+          "x": 244,
+          "y": 10,
+          "w": 416,
+          "h": 44,
+          "right": 660,
+          "bottom": 54
+        },
+        "viewport": {
+          "x": 220,
+          "y": 0,
+          "w": 464,
+          "h": 794,
+          "right": 684,
+          "bottom": 794
+        },
+        "composer": {
+          "x": 244,
+          "y": 802,
+          "w": 416,
+          "h": 62,
+          "right": 660,
+          "bottom": 864
+        },
+        "body": {
+          "x": 244,
+          "y": -132.21875,
+          "w": 322,
+          "h": 6349.890625,
+          "right": 566,
+          "bottom": 6217.671875
+        },
+        "font": "16px",
+        "left": 244,
+        "right": 660,
+        "overflow": false,
+        "nameClipped": true
+      },
+      "panelBox": {
+        "x": 684,
+        "y": 0,
+        "width": 340,
+        "height": 900
+      }
+    }
+  ],
+  "failures": []
+}

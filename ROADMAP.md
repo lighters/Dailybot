@@ -1,7 +1,7 @@
 # Dailybot Roadmap
 
 更新：2026-11-06。本文只保留核心能力、当前排期与验收门槛，不再按竞品功能逐项扩张。
-已安装客户端：`0.20261103.0` / `de206931`（Page 本地发布后健康接口核对）；见[发布记录](docs/operations/2026-11-03-page-local-release.md)。
+本机客户端更新使用 `pnpm release --local`；实际安装版本与提交以 `/api/health` 为准，历史见[发布记录](docs/operations/2026-11-03-page-local-release.md)。
 
 ## 产品目标
 
@@ -54,6 +54,9 @@ Owner 要求完整还原确认稿。Page 原型设计已融入真实聊天、群
 
 渠道与应用快照仅显示未接入；完整 GUI Computer Use、更新进度桥接、Page 结构化待核计数仍需独立能力合同。
 这些设计不因本轮界面完成自动进入业务排期，不显示假开关或模拟成功。
+
+聊天阅读密度按 Owner 的 Grokbot 截图修订为浮动身份、统一960px轨道与16px正文；
+[实测与边界](docs/operations/2026-11-06-chat-reading-layout-acceptance.md)，不增加功能排期。
 
 ## 核心业务排期：四项
 

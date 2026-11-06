@@ -1,0 +1,210 @@
+{
+  "synthetic": true,
+  "measurements": [
+    {
+      "width": 1280,
+      "desktop": false,
+      "viewport": {
+        "x": 72,
+        "y": 0,
+        "width": 1208,
+        "height": 794.203125,
+        "right": 1280,
+        "bottom": 794.203125
+      },
+      "header": {
+        "x": 72,
+        "y": 0,
+        "width": 1208,
+        "height": 64,
+        "right": 1280,
+        "bottom": 64
+      },
+      "composer": {
+        "x": 196,
+        "y": 802.203125,
+        "width": 960,
+        "height": 62,
+        "right": 1156,
+        "bottom": 864.203125
+      },
+      "contentLeft": 196,
+      "contentRight": 1156,
+      "fontSize": "16px",
+      "lineHeight": "26.4px",
+      "bodyWidth": 866,
+      "overflow": false
+    },
+    {
+      "width": 1280,
+      "desktop": true,
+      "viewport": {
+        "x": 72,
+        "y": 0,
+        "width": 1208,
+        "height": 794.203125,
+        "right": 1280,
+        "bottom": 794.203125
+      },
+      "header": {
+        "x": 72,
+        "y": 0,
+        "width": 1208,
+        "height": 64,
+        "right": 1280,
+        "bottom": 64
+      },
+      "composer": {
+        "x": 196,
+        "y": 802.203125,
+        "width": 960,
+        "height": 62,
+        "right": 1156,
+        "bottom": 864.203125
+      },
+      "contentLeft": 196,
+      "contentRight": 1156,
+      "fontSize": "16px",
+      "lineHeight": "26.4px",
+      "bodyWidth": 866,
+      "overflow": false
+    },
+    {
+      "width": 1920,
+      "desktop": false,
+      "viewport": {
+        "x": 72,
+        "y": 0,
+        "width": 1848,
+        "height": 974.203125,
+        "right": 1920,
+        "bottom": 974.203125
+      },
+      "header": {
+        "x": 72,
+        "y": 0,
+        "width": 1848,
+        "height": 64,
+        "right": 1920,
+        "bottom": 64
+      },
+      "composer": {
+        "x": 516,
+        "y": 982.203125,
+        "width": 960,
+        "height": 62,
+        "right": 1476,
+        "bottom": 1044.203125
+      },
+      "contentLeft": 516,
+      "contentRight": 1476,
+      "fontSize": "16px",
+      "lineHeight": "26.4px",
+      "bodyWidth": 866,
+      "overflow": false
+    },
+    {
+      "width": 1920,
+      "desktop": true,
+      "viewport": {
+        "x": 72,
+        "y": 0,
+        "width": 1848,
+        "height": 974.203125,
+        "right": 1920,
+        "bottom": 974.203125
+      },
+      "header": {
+        "x": 72,
+        "y": 0,
+        "width": 1848,
+        "height": 64,
+        "right": 1920,
+        "bottom": 64
+      },
+      "composer": {
+        "x": 516,
+        "y": 982.203125,
+        "width": 960,
+        "height": 62,
+        "right": 1476,
+        "bottom": 1044.203125
+      },
+      "contentLeft": 516,
+      "contentRight": 1476,
+      "fontSize": "16px",
+      "lineHeight": "26.4px",
+      "bodyWidth": 866,
+      "overflow": false
+    },
+    {
+      "width": 375,
+      "desktop": false,
+      "viewport": {
+        "x": 0,
+        "y": 0,
+        "width": 375,
+        "height": 794.203125,
+        "right": 375,
+        "bottom": 794.203125
+      },
+      "header": {
+        "x": 0,
+        "y": 0,
+        "width": 375,
+        "height": 64,
+        "right": 375,
+        "bottom": 64
+      },
+      "composer": {
+        "x": 14,
+        "y": 802.203125,
+        "width": 347,
+        "height": 62,
+        "right": 361,
+        "bottom": 864.203125
+      },
+      "contentLeft": 14,
+      "contentRight": 361,
+      "fontSize": "16px",
+      "lineHeight": "26.4px",
+      "bodyWidth": 347,
+      "overflow": false
+    },
+    {
+      "width": 375,
+      "desktop": true,
+      "viewport": {
+        "x": 0,
+        "y": 0,
+        "width": 375,
+        "height": 794.203125,
+        "right": 375,
+        "bottom": 794.203125
+      },
+      "header": {
+        "x": 0,
+        "y": 0,
+        "width": 375,
+        "height": 64,
+        "right": 375,
+        "bottom": 64
+      },
+      "composer": {
+        "x": 14,
+        "y": 802.203125,
+        "width": 347,
+        "height": 62,
+        "right": 361,
+        "bottom": 864.203125
+      },
+      "contentLeft": 14,
+      "contentRight": 361,
+      "fontSize": "16px",
+      "lineHeight": "26.4px",
+      "bodyWidth": 347,
+      "overflow": false
+    }
+  ],
+  "failures": []
+}

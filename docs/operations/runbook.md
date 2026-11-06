@@ -41,12 +41,19 @@ API：`GET /api/pages/:id`、`GET /api/pages/:id/download?format=md|html`；消�
 
 ## workspace-next 验收分支
 
-`codex/workspace-next` 仅在隔离宿主验收，未安装或发布客户端。设置 `#settings/models` 管理连接，
+workspace-next 已在隔离宿主完成验收，并于2026-11-06按本地更新流程安装。实际运行版本以`/api/health`为准。
+设置 `#settings/models` 管理连接，
 `#settings/usage` 管理请求预算，`#settings/search` 管理联网搜索。旧预算设置仍在原 hash。
 渠道与应用快照为明确的未接入说明，电脑操作继续使用现有本机命令确认合同；更新页调用现有客户端入口。
 回访摘要读取已有 Inbox / pending，不建立第二份任务状态；点击返回原消息，决策仍在原卡进行。
 无数据库迁移，旧数据保持兼容；回退本轮前端及生成 token 即恢复旧布局，不回写用户设置。
 [验收与能力差异](2026-11-05-workspace-next-acceptance.md)。
+
+## 聊天阅读布局
+
+已有消息会话使用浮动身份标题与统一960px内容轨道，正文16px；首屏和Page阅读独立。
+仅前端与生成token变化，无迁移；回退本轮前端和token恢复旧密度。
+[同题测量](2026-11-06-chat-reading-layout-acceptance.md)。
 
 ## 使用
 

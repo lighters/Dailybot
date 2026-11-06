@@ -163,3 +163,5 @@
 | [m1-foundation-acceptance](m1-foundation-acceptance.md) | M1 真实工作底座验收 |
 | [ui-device-acceptance](ui-device-acceptance.md) | Grok Bot 风格工作台与跨设备验收 |
 | [grokbot-iteration-acceptance](grokbot-iteration-acceptance.md) | 资料、专业 Bot 协作与成果验收（10-15） |
+
+- [聊天阅读布局修订](2026-11-06-chat-reading-layout-acceptance.md)：Grokbot截图对照、全高阅读和三宽密度测量。
