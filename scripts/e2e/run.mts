@@ -30,6 +30,7 @@ type Recipe = {
 const RECIPES: Record<string, Recipe> = {
   // Two goals, so its 目标 rule opens a goal's page too.
   'e2e-chat-density.mjs': { seeds: ['seed-chat-density.mts'] },
+  'e2e-return-inbox.mjs': { seeds: ['seed-return-inbox.mts'] },
   'e2e-workspace-return.mjs': { seeds: ['seed-pending.mts'] },
   'e2e-workspace-controls.mjs': { outOnly: true, noSeed: true },
   'e2e-workspace-visual.mjs': { outOnly: true, noSeed: true },

@@ -1,0 +1,85 @@
+{
+  "results": {
+    "create-desktop": {
+      "escaped": [],
+      "restored": true,
+      "focus": "新建",
+      "panelKept": true,
+      "focusedInside": true,
+      "keptWhileComposing": true
+    },
+    "settings-desktop": {
+      "escaped": [],
+      "restored": true,
+      "focus": "BODY",
+      "panelKept": true,
+      "focusedInside": true,
+      "keptWhileComposing": true
+    },
+    "settings-shortcut-desktop": {
+      "escaped": [],
+      "restored": true,
+      "focus": "交代任务",
+      "panelKept": true,
+      "focusedInside": true,
+      "keptWhileComposing": true
+    },
+    "profile-desktop": {
+      "escaped": [],
+      "restored": true,
+      "focus": "编辑助手",
+      "panelKept": true,
+      "focusedInside": true,
+      "keptWhileComposing": true
+    },
+    "settings-from-menu-desktop": {
+      "escaped": [],
+      "restored": true,
+      "focus": "账户与设置，模型未连接",
+      "panelKept": true,
+      "focusedInside": true,
+      "keptWhileComposing": true
+    },
+    "create-phone": {
+      "escaped": [],
+      "restored": true,
+      "focus": "打开 Bot 列表",
+      "panelKept": true,
+      "focusedInside": true,
+      "keptWhileComposing": true
+    },
+    "settings-phone": {
+      "escaped": [],
+      "restored": true,
+      "focus": "BODY",
+      "panelKept": true,
+      "focusedInside": true,
+      "keptWhileComposing": true
+    },
+    "settings-shortcut-phone": {
+      "escaped": [],
+      "restored": true,
+      "focus": "交代任务",
+      "panelKept": true,
+      "focusedInside": true,
+      "keptWhileComposing": true
+    },
+    "profile-phone": {
+      "escaped": [],
+      "restored": true,
+      "focus": "编辑助手",
+      "panelKept": true,
+      "focusedInside": true,
+      "keptWhileComposing": true
+    },
+    "settings-from-menu-phone": {
+      "escaped": [],
+      "restored": true,
+      "focus": "打开 Bot 列表",
+      "panelKept": true,
+      "focusedInside": true,
+      "keptWhileComposing": true
+    }
+  },
+  "failures": []
+}

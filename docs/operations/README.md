@@ -13,6 +13,8 @@
 
 ## 本轮
 
+- [Issue #87–#90 修复](2026-11-06-issues-87-90-acceptance.md)：未读回访、刷新与设置焦点、差异视觉；隔离 E2E 和独立审阅。
+
 - [workspace-next 实施验收](2026-11-05-workspace-next-acceptance.md)：隔离分支实现、三宽对照与独立复验；未安装或发布。
 
 - [Page 原型逐项还原](2026-11-03-page-parity-acceptance.md)：独立分支的同内容对照、三宽浅深截图与目录/阅读回归；尚未发布。
