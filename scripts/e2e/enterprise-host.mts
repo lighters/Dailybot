@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { createGatewayServer } from '../../src/gateway/server.js';
 import { GatewayStore } from '../../src/gateway/store.js';
+import { FIXED_ENTERPRISE_CODE } from '../../src/models/enterprise.js';
 import { openApplication } from '../../src/app/bootstrap.js';
 import { createHttpServer } from '../../src/api/routes.js';
 import type { AddressInfo } from 'node:net';
@@ -27,9 +28,13 @@ const gateway = createGatewayServer({
 });
 await gateway.listen({ host: '127.0.0.1', port: 0 });
 const url = `http://127.0.0.1:${(gateway.server.address() as AddressInfo).port}`;
-const app = await openApplication({ dataDir: join(dir, 'product'), enterpriseGatewayUrl: url, delayMs: 0 });
+const fixed = process.env.DAILYBOT_E2E_ENTERPRISE_FIXED === '1';
+const app = await openApplication({
+  dataDir: join(dir, 'product'), delayMs: 0,
+  ...(fixed ? { enterpriseApiKey: 'synthetic-direct-key' } : { enterpriseGatewayUrl: url }),
+});
 const server = await createHttpServer(app);
-server.get('/__e2e/enterprise', () => ({ code: code.code, calls }));
+server.get('/__e2e/enterprise', () => ({ code: fixed ? FIXED_ENTERPRISE_CODE : code.code, fixed, calls }));
 server.post('/__e2e/enterprise/revoke', () => ({ revoked: store.revokeDevice(code.deviceId) }));
 await server.listen({ host: '127.0.0.1', port: Number(process.env.DAILYBOT_PORT ?? 4502) });
 async function close() {

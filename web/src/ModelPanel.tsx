@@ -42,7 +42,7 @@ export type ModelState = {
   catalogError?: string;
   magpie?: { baseUrl: string; modelCount: number; catalogError?: string };
   free: FreeModelStatus;
-  enterprise?: FreeModelStatus;
+  enterprise?: FreeModelStatus & { mode?: 'gateway' | 'fixed' };
 };
 
 const TIERS: Tier[] = ['strong', 'fast', 'economy'];

@@ -39,13 +39,20 @@ try {
   await enterprise.getByRole('button', { name: '停用企业模型' }).waitFor();
   report.checks.push('activation persists after reload without exposing the code');
   assert(!(await page.locator('body').innerText()).includes(fixture.code));
-  await page.getByRole('button', { name: '关闭设置', exact: true }).click();
-  await page.locator('#chat-composer').fill('请说一句你好');
-  await page.getByRole('button', { name: '发送消息', exact: true }).click();
-  await page.getByText('企业模型合成回复', { exact: true }).waitFor();
-  const after = await (await fetch(`${base}/__e2e/enterprise`)).json();
-  assert.equal(after.calls, 1);
-  report.checks.push('real product chat and Pi route to the enterprise gateway exactly once');
+  if (!fixture.fixed) {
+    await page.getByRole('button', { name: '关闭设置', exact: true }).click();
+    await page.locator('#chat-composer').fill('请说一句你好');
+    await page.getByRole('button', { name: '发送消息', exact: true }).click();
+    await page.getByText('企业模型合成回复', { exact: true }).waitFor();
+    const after = await (await fetch(`${base}/__e2e/enterprise`)).json();
+    assert.equal(after.calls, 1);
+    report.checks.push('real product chat and Pi route to the enterprise gateway exactly once');
+  } else {
+    const status = await (await fetch(`${base}/api/models`)).json();
+    assert.equal(status.enterprise.mode, 'fixed');
+    assert.equal((await (await fetch(`${base}/__e2e/enterprise`)).json()).calls, 0);
+    report.checks.push('fixed code enables only the configured direct route; no model call during activation');
+  }
   await page.goto(`${base}/#settings/models`);
   await enterprise.getByRole('button', { name: '停用企业模型' }).click();
   await field.waitFor();

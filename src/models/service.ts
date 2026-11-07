@@ -10,7 +10,7 @@ import {
 } from './magpie.js';
 import { ApiKeyVerificationError, createCredentialSession, verifyApiKey } from './key-verification.js';
 import { FREE_PROVIDER_ID, callGateway, freeProvider, tokenOf, usageOf, type FreeUsage } from './free-model.js';
-import { ENTERPRISE_PROVIDER_ID, enterpriseProvider, verifyEnterpriseCode } from './enterprise.js';
+import { ENTERPRISE_PROVIDER_ID, FIXED_ENTERPRISE_CODE, enterpriseProvider, verifyEnterpriseCode } from './enterprise.js';
 import { ProductStore } from '../storage/product-store.js';
 import { AppError, type ModelSelection } from '../contracts/domain.js';
 import {
@@ -97,13 +97,14 @@ export class ModelService {
     testProviders: readonly Provider[] = [],
     private readonly freeGatewayUrl?: string,
     private readonly enterpriseGatewayUrl?: string,
+    private readonly enterpriseApiKey?: string,
   ) {
     configureAuthTransport();
     this.credentials = new FileCredentials(join(dir, 'credentials.json'));
     this.models = createModels({ credentials: this.credentials, authContext: { env: async () => undefined, fileExists: async () => false } });
     const raw = new Map<string, Provider>();
     const free = freeGatewayUrl ? [freeProvider(freeGatewayUrl)] : [];
-    const enterprise = enterpriseGatewayUrl ? [enterpriseProvider(enterpriseGatewayUrl)] : [];
+    const enterprise = enterpriseGatewayUrl || enterpriseApiKey ? [enterpriseProvider(enterpriseGatewayUrl, enterpriseApiKey)] : [];
     for (const provider of [...builtinProviders(), magpieProvider(), ...free, ...enterprise, ...testProviders]) {
       raw.set(provider.id, provider);
     }
@@ -178,26 +179,33 @@ export class ModelService {
       catalogError: this.catalogError,
       free: await this.freeStatus(),
       enterprise: {
-        available: Boolean(this.enterpriseGatewayUrl),
+        available: Boolean(this.enterpriseGatewayUrl || this.enterpriseApiKey),
+        mode: this.enterpriseGatewayUrl ? 'gateway' : 'fixed',
         status: await this.enterpriseStatus(),
       },
       magpie: await this.magpieStatus(),
     };
   }
   private async enterpriseStatus(): Promise<ConnectionStatus> {
-    if (!this.enterpriseGatewayUrl || !(await this.storedCredentials()).some(item => item.providerId === ENTERPRISE_PROVIDER_ID)) {
-      return 'disconnected';
-    }
+    if (!(this.enterpriseGatewayUrl || this.enterpriseApiKey)) return 'disconnected';
+    if (!(await this.storedCredentials()).some(item => item.providerId === ENTERPRISE_PROVIDER_ID)) return 'disconnected';
+    const credential = await this.credentials.read(ENTERPRISE_PROVIDER_ID);
+    if (!credential) return 'disconnected';
+    const compatible = credential.type === 'api_key' && (this.enterpriseGatewayUrl
+      ? credential.key?.startsWith('dbe_') : credential.key === FIXED_ENTERPRISE_CODE);
+    if (!compatible) return 'needs_reauth';
     return this.health.needsReauth(ENTERPRISE_PROVIDER_ID) ? 'needs_reauth' : 'connected';
   }
   activateEnterprise(code: string, parentSignal?: AbortSignal) {
     return this.trackConnectionWork(this.activateEnterpriseOperation(code, parentSignal));
   }
   private async activateEnterpriseOperation(code: string, parentSignal?: AbortSignal) {
-    if (!this.enterpriseGatewayUrl) throw new AppError('企业授权服务尚未开放，请联系管理员。', 503);
+    if (!(this.enterpriseGatewayUrl || this.enterpriseApiKey)) throw new AppError('企业模型连接未配置，请联系管理员。', 503);
     const operation = this.startConnectionOperation(ENTERPRISE_PROVIDER_ID);
     const signal = parentSignal ? AbortSignal.any([parentSignal, operation.controller.signal]) : operation.controller.signal;
-    const key = await verifyEnterpriseCode(this.enterpriseGatewayUrl, code, signal);
+    signal.throwIfAborted();
+    const key = this.enterpriseGatewayUrl ? await verifyEnterpriseCode(this.enterpriseGatewayUrl, code, signal) : code.trim();
+    if (!this.enterpriseGatewayUrl && key !== FIXED_ENTERPRISE_CODE) throw new AppError('企业授权码不正确。');
     await this.saveCredential(ENTERPRISE_PROVIDER_ID, { type: 'api_key', key }, operation.generation, signal);
     return this.status();
   }
@@ -211,7 +219,7 @@ export class ModelService {
     return this.status();
   }
   async enterpriseUsage(): Promise<FreeUsageView> {
-    if (!this.enterpriseGatewayUrl) return { available: false, message: '企业授权服务尚未开放' };
+    if (!this.enterpriseGatewayUrl) return { available: false, message: '固定授权模式不提供企业额度查询' };
     const credential = await this.credentials.read(ENTERPRISE_PROVIDER_ID);
     if (credential?.type !== 'api_key') return { available: false, message: '企业模型未启用' };
     const reply = await callGateway(this.enterpriseGatewayUrl, '/v1/usage', { method: 'GET', token: credential.key });

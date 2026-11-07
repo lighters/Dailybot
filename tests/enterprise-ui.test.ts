@@ -8,7 +8,7 @@ const render = (available: boolean, status: 'connected' | 'disconnected' | 'need
 
 test('enterprise authorization is opt-in and unavailable configuration has no activation button', () => {
   const unavailable = render(false, 'disconnected');
-  expect(unavailable).toContain('尚未开放');
+  expect(unavailable).toContain('未配置');
   expect(unavailable).not.toContain('<input');
   const inactive = render(true, 'disconnected');
   expect(inactive).toContain('未启用');
@@ -18,6 +18,15 @@ test('enterprise authorization is opt-in and unavailable configuration has no ac
   expect(inactive).toContain('aria-describedby=');
   expect(inactive).toContain('所选资料');
   expect(inactive).not.toContain('停用企业模型');
+});
+
+test('fixed authorization explains its temporary limits and direct data destination', () => {
+  const html = renderToStaticMarkup(createElement(EnterpriseModel, {
+    state: { available: true, status: 'disconnected', mode: 'fixed' }, onChanged() {},
+  }));
+  expect(html).toContain('临时固定码模式');
+  expect(html).toContain('直接发送');
+  expect(html).not.toContain('会经过企业授权服务');
 });
 
 test('enterprise active and invalid states preserve personal model policy and recovery', () => {

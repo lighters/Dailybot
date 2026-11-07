@@ -21,6 +21,7 @@ import { RequestBudget } from '../runtime/budget.js';
 import { Dispatcher } from '../tasks/dispatcher.js';
 import { ModelService } from '../models/service.js';
 import { parseGatewayUrl } from '../models/free-model.js';
+import { readEnterpriseApiKey } from '../models/enterprise.js';
 import { WorkspaceService } from '../bots/workspace.js';
 import { LibraryService } from '../bots/library.js';
 import { DeliverableService } from '../tasks/deliverables.js';
@@ -71,6 +72,8 @@ export interface AppOptions {
   freeGatewayUrl?: string;
   /** Enterprise authorization gateway; absent means enterprise models cannot be enabled. */
   enterpriseGatewayUrl?: string;
+  /** Host-only direct enterprise key; otherwise read the private enterprise-api-key file in dataDir. */
+  enterpriseApiKey?: string;
   /** Test-only connector plugins in place of the built-in ones. */
   connectorPlugins?: readonly AnyConnectorPlugin[];
   /** Test-only replacement for the connectors' HTTP client. */
@@ -100,7 +103,8 @@ export async function openApplication(options: AppOptions) {
     const freeGatewayUrl = parseGatewayUrl(options.freeGatewayUrl ?? process.env.DAILYBOT_FREE_GATEWAY_URL);
     const budget = new RequestBudget(store, options.testHooks);
     const enterpriseGatewayUrl = parseGatewayUrl(options.enterpriseGatewayUrl ?? process.env.DAILYBOT_ENTERPRISE_GATEWAY_URL);
-    modelService = new ModelService(dir, store, budget, options.testProviders, freeGatewayUrl, enterpriseGatewayUrl);
+    const enterpriseApiKey = enterpriseGatewayUrl ? undefined : options.enterpriseApiKey ?? await readEnterpriseApiKey(dir);
+    modelService = new ModelService(dir, store, budget, options.testProviders, freeGatewayUrl, enterpriseGatewayUrl, enterpriseApiKey);
     const models = modelService;
     const { health, router } = models;
     await models.refreshCatalog();

@@ -2,11 +2,13 @@ import { useId, useState } from 'react';
 import { api, type FreeModelStatus } from './api';
 
 const PRIVACY = '启用后，使用企业模型的对话和所选资料会经过企业授权服务，发送至企业配置的模型服务。';
+const DIRECT_PRIVACY = '使用企业模型的对话和所选资料将直接发送至企业配置的模型服务。';
+const FIXED_NOTICE = '当前为临时固定码模式，不提供动态撤销或到期验证。';
 const ROUTING = '你自行配置的模型优先；没有可用的自配模型时，才使用企业模型。';
 const STATUS = { disconnected: '未启用', connected: '已启用', needs_reauth: '授权已失效' };
 
 export function EnterpriseModel({ state, onChanged }: {
-  state: FreeModelStatus;
+  state: FreeModelStatus & { mode?: 'gateway' | 'fixed' };
   onChanged: () => void;
 }) {
   const [code, setCode] = useState('');
@@ -33,10 +35,11 @@ export function EnterpriseModel({ state, onChanged }: {
       <div className="settings-card settings-card-padded">
         <div className="connection-row-heading">
           <strong>企业模型</strong>
-          <span className="settings-state">{state.available ? STATUS[state.status] : '尚未开放'}</span>
+          <span className="settings-state">{state.available ? STATUS[state.status] : '未配置'}</span>
         </div>
-        {!state.available ? <p className="settings-note">授权服务尚未开放，你仍可添加自己的模型服务。</p> : <>
-          <p id={helpId} className="details-caption">{PRIVACY}</p>
+        {!state.available ? <p className="settings-note">企业模型连接未配置，你仍可添加自己的模型服务。</p> : <>
+          <p id={helpId} className="details-caption">{state.mode === 'fixed' ? DIRECT_PRIVACY : PRIVACY}</p>
+          {state.mode === 'fixed' && <p className="settings-note">{FIXED_NOTICE}</p>}
           {state.status !== 'connected' ? <form className="api-key-form connector-form" onSubmit={event => {
             event.preventDefault();
             void change();
