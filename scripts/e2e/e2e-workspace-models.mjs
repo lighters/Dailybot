@@ -18,6 +18,42 @@ try {
   await page.locator('.settings-provider-choice', { hasText: 'DeepSeek' }).click();
   await page.getByText('填写 API key', { exact: true }).click();
   const field = page.locator('.api-key-form input');
+  for (const theme of ['light', 'dark']) {
+    await page.evaluate(theme => { document.documentElement.dataset.theme = theme; }, theme);
+    for (const width of [1280, 1920, 375]) {
+      await page.setViewportSize({ width, height: 900 });
+      const geometry = await field.evaluate(input => {
+        const form = input.closest('form');
+        const button = form.querySelector('button');
+        const label = form.querySelector('label');
+        const box = input.getBoundingClientRect();
+        const action = button.getBoundingClientRect();
+        return {
+          width: box.width, height: box.height, radius: getComputedStyle(input).borderRadius,
+          background: getComputedStyle(input).backgroundColor,
+          themedBackground: getComputedStyle(document.documentElement).getPropertyValue('--bg').trim(),
+          buttonHeight: action.height, below: action.top >= box.bottom,
+          leftAligned: Math.abs(box.left - label.getBoundingClientRect().left) < 1,
+          overflow: document.documentElement.scrollWidth > innerWidth,
+          help: Boolean(document.getElementById(input.getAttribute('aria-describedby'))),
+        };
+      });
+      assert.ok(geometry.height >= 44 && geometry.buttonHeight >= 44, 'field and button have 44px targets');
+      assert.ok(geometry.width <= 480 && geometry.radius === '10px', 'shared settings field geometry');
+      assert.ok(geometry.below && geometry.leftAligned && geometry.help && !geometry.overflow);
+      assert.equal(await field.evaluate(input => {
+        const probe = document.createElement('span');
+        probe.style.background = 'var(--bg)';
+        document.body.append(probe);
+        const expected = getComputedStyle(probe).backgroundColor;
+        probe.remove();
+        return getComputedStyle(input).backgroundColor === expected;
+      }), true, 'field uses the current theme, not native gray');
+      await page.screenshot({ path: join(out, `model-key-${theme}-${width}.png`), animations: 'disabled' });
+      report.verified.push(`${theme}/${width}: shared field, stacked layout, target size, no overflow`);
+    }
+  }
+  await page.setViewportSize({ width: 1280, height: 900 });
   const requests = [];
   page.on('request', request => {
     if (request.method() === 'POST' && request.url().endsWith('/connections/deepseek/api-key')) {

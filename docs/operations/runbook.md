@@ -1,5 +1,9 @@
 # Dailybot 本地运行说明
 
+控件样式检查：构建后运行 `pnpm e2e e2e-form-styles.mjs e2e-sweep.mjs --keep`，合成环境检查原生样式遗漏和布局溢出。
+密钥表单局部修复验证：构建后运行 `pnpm e2e e2e-workspace-models.mjs --keep`。
+使用隔离合成服务，检查浅深色三宽字段、错误后输入保留、验证后保存与预算不变；不使用真实密钥。
+
 ## 环境与启动
 
 - 验证环境：Node 24.19.0；Pi Durable、Pi AI、Chord 均锁定 1.1.0。

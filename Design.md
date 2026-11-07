@@ -95,6 +95,20 @@ Owner 的 Grokbot 对照覆盖有消息会话的留白与字号：聊天滚动�
 取消会中止检查等待，已提交成功的保存不能撤销。连接 Magpie 不自动重新回答旧模拟消息，需用户主动发送。
 原有模型连接、自动选型和请求预算保持；不显示虚构精确费用或实际上游选择，手机复用原有表单和按钮样式。
 
+## 模型密钥表单（2026-11-06，局部修复）
+
+模型服务管理中的密钥表单复用 `connector-form` 与 `settings-button`，不使用浏览器原生灰框。
+标签、输入、说明和操作纵向排列并左对齐；字段最大 480px、高度至少 44px、10px 圆角。
+背景、边框和文字读取既有主题 token，手机输入字号 16px，桌面 14px；不添加卡片、光晕或阴影。
+保留密码遮蔽、失败保留输入、验证通过才保存的原行为；说明通过 `aria-describedby` 关联。
+
+## 控件样式漏用回归（2026-11-06）
+
+除密钥表单外，OAuth 手动回调也复用 `connector-form` 与 `settings-button`。
+成果搜索显式设置主题背景和文字；成果历史的操作复用共用按钮，不依赖旧预览弹窗祖先选择器。
+连接表单通用输入规则排除 checkbox / radio，不能把技能复选框拉成整行文本框。
+手机新建菜单在抽屉内向上展开，不沿用桌面“右侧展开”定位；巡检遇横向溢出直接失败。
+
 ## 入口清单
 
 右栏只有一块面板；能打开它的控件和面板的五种内容一一对应（代码：`web/src/panel.ts` 的 `PANEL_SECTIONS`；`tests/navigation.test.ts` 核对本表，`scripts/e2e/e2e-ia.mjs` 在真实页面核对）。助手对话的顶栏只有 `.bot-heading`，群对话的顶栏只有 `.group-heading`，两者不同时出现。聊天顶栏不放任何工具按钮——参考 Grok Bot：“As agents take on more responsibility, the interface should ask less of the person.”

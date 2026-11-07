@@ -593,7 +593,8 @@ button:hover:not(:disabled){background-color:var(--surface-2)}
 }
 .connected{color:var(--accent-text)}
 .manual-auth{font-size:var(--font-caption);color:var(--text-3);margin-top:18px}
-.manual-auth button{padding:8px 0}
+.manual-auth>.connector-form{margin-top:var(--space-3)}
+.manual-auth .settings-button{align-self:flex-start}
 .created-bot-link{margin-top:12px;padding:9px 12px;border:1px solid var(--line);border-radius:8px;font-size:12px;color:var(--warn-text)}
 @media(max-width:1100px){
   .messages{padding:25px}
@@ -1033,15 +1034,18 @@ button:hover:not(:disabled){background-color:var(--surface-2)}
   flex-wrap:wrap;
   gap:8px;
   margin-top:8px;}
-.connection-actions button,.api-key-form button,.pending-login button{padding:8px 11px;
+.connection-actions button,.api-key-form button:not(.settings-button),.pending-login button:not(.settings-button){padding:8px 11px;
   border:1px solid var(--line);
   border-radius:7px;
   font-size:var(--font-caption);}
 .api-key-details{margin-top:8px;
   font-size:var(--font-caption);}
 .api-key-details summary{cursor:pointer;}
-.api-key-form label{margin-top:12px;}
-.api-key-form button{margin-top:8px;}
+.api-key-form{margin-top:var(--space-3)}
+.api-key-form.connector-form{max-width:480px;gap:var(--space-2)}
+.api-key-form.connector-form label{margin:0}
+.api-key-form.connector-form input{min-height:var(--control-l);margin:0;font-size:var(--font-body)}
+.api-key-form>.settings-button{align-self:flex-start;margin-top:var(--space-1)}
 .pending-login{margin-top:8px;}
 .pending-login .auth-link{margin-top:8px;}
 .connection-row button:focus-visible,.connection-row summary:focus-visible{outline:2px solid var(--text-2);
@@ -1193,6 +1197,7 @@ details.task-steps-timeline[open]>.task-steps-summary{margin-bottom:4px}
 }
 .revision-chip button{margin-left:auto;flex-shrink:0;white-space:nowrap;font-size:var(--font-caption);color:var(--warn-text)}
 .results-search{display:block;width:100%;margin:8px 0 14px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;font-size:12px}
+.results-search{background:var(--bg);color:var(--text)}
 .result-entry{display:flex;flex-direction:column;gap:2px;width:100%;padding:12px 0;border-bottom:1px solid var(--line);text-align:left}
 .result-entry strong{font-size:13px;font-weight:600;color:var(--text);overflow-wrap:anywhere}
 .result-entry span{font-size:var(--font-caption);color:var(--text-tertiary)}
@@ -1389,8 +1394,10 @@ details.task-steps-timeline[open]>.task-steps-summary{margin-bottom:4px}
 .connector-row{flex-wrap:wrap}
 .connector-form{flex-basis:100%;display:flex;flex-direction:column;gap:10px}
 .connector-form label{display:flex;flex-direction:column;gap:6px;font-size:13px;color:var(--text-2)}
-.connector-form input{max-width:480px;width:100%;padding:8px 12px;border:1px solid var(--line-strong);border-radius:10px}
-.connector-form input{background:var(--bg);color:var(--text)}
+.connector-form input:not([type="checkbox"]):not([type="radio"]){
+  max-width:480px;width:100%;min-height:var(--control-l);padding:8px 12px;
+  border:1px solid var(--line-strong);border-radius:10px;background:var(--bg);color:var(--text);
+}
 .connector-form small{font-size:12px;color:var(--text-3)}
 .connector-form small a{color:var(--accent-text);text-underline-offset:3px}
 .connector-form-actions{display:flex;justify-content:flex-end;gap:8px}
@@ -1405,7 +1412,7 @@ details.task-steps-timeline[open]>.task-steps-summary{margin-bottom:4px}
 .skill-form textarea{background:var(--bg);color:var(--text);font:inherit;resize:vertical}
 /* A checkbox row inside the form, whose other labels stack their text above the field. */
 .connector-form label.check-row{flex-direction:row;align-items:flex-start;gap:8px}
-.check-row input{margin-top:3px;flex-shrink:0;accent-color:var(--accent-text)}
+.check-row input{width:auto;margin-top:3px;flex-shrink:0;accent-color:var(--accent-text)}
 .skill-history{flex-basis:100%;font-size:var(--font-footnote);color:var(--text-2)}
 .skill-history summary{cursor:pointer;color:var(--accent-text);width:fit-content}
 .skill-history-note{margin:var(--space-2) 0 0;font-size:var(--font-caption);color:var(--text-3)}
@@ -1788,6 +1795,7 @@ button.message-quote:hover{background:#ffffff33}
 .modal.connect-model-dialog .connect-all-search{margin:0;flex:1;min-height:34px;padding:6px 10px;background:var(--surface)}
 .connect-full-list{max-height:52dvh;overflow:auto;margin:0;padding:0;list-style:none}
 @media(max-width:800px){
+  .api-key-form.connector-form input{font-size:var(--font-headline)}
   .connect-card-actions .connect-card-link,.connect-card-actions .primary,.simulated-connect-button{min-height:var(--control-l)}
   .connect-model-backdrop{align-items:flex-end;padding:0}
   .modal.connect-model-dialog{width:100%;max-width:100%;max-height:96dvh;padding:16px 14px 20px}
@@ -1997,7 +2005,7 @@ button.message-quote:hover{background:#ffffff33}
   .sidebar .rail-new-root, .sidebar .account { margin: 0; padding: 0; }
   .sidebar .rail-divider { width: 32px; margin: 4px 0; }
   .sidebar .account-menu { left: 0; width: min(280px, calc(100vw - 32px)); max-height: 65dvh; overflow-y: auto; }
-  .sidebar .rail-new-menu { left: calc(100% + 8px); bottom: 0; width: min(240px, calc(100vw - 80px)); }
+  .sidebar .rail-new-menu { left: 0; bottom: 52px; width: min(240px, calc(100vw - 80px)); }
   .sidebar.open {
     visibility:visible;
     position: absolute;

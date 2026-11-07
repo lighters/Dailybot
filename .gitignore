@@ -20,6 +20,17 @@ docs/operations/screenshots/
 
 # Runtime exports are local; commit only reviewed acceptance evidence below.
 outputs/*
+!outputs/control-styles-20261106/
+outputs/control-styles-20261106/*
+!outputs/control-styles-20261106/review.pdf
+!outputs/control-styles-20261106/form-styles.json
+!outputs/control-styles-20261106/menu-phone.png
+!outputs/model-key-20261106/
+outputs/model-key-20261106/*
+!outputs/model-key-20261106/review.pdf
+!outputs/model-key-20261106/dark-1280.png
+!outputs/model-key-20261106/dark-375.png
+!outputs/model-key-20261106/verification.json
 !outputs/page-20261103/
 outputs/page-20261103/*
 !outputs/page-20261103/pages-*.png

@@ -2,6 +2,7 @@ import { createRequire } from 'node:module';
 // playwright-core is not a project dependency: point DAILYBOT_E2E_PLAYWRIGHT at an installed copy (see README.md).
 const { chromium } = createRequire(import.meta.url)(process.env.DAILYBOT_E2E_PLAYWRIGHT ?? 'playwright-core');
 import { writeFileSync } from 'node:fs';
+import assert from 'node:assert/strict';
 // A visual sweep of the real app on a seeded isolated host (seed.mts): every main surface at desktop and phone width,
 // with the checks a unit test cannot make. Unit tests missed an unstyled native file input after a chunk split.
 const out = process.argv[3];
@@ -143,3 +144,6 @@ for (const [name, viewport] of Object.entries(viewports)) {
 writeFileSync(`${out}/sweep-20261021.json`, JSON.stringify(results, null, 2));
 console.log(JSON.stringify(results, null, 1));
 await browser.close();
+const failedLayouts = Object.entries(results).filter(([, state]) =>
+  state && !Array.isArray(state) && (state.horizontalScroll || state.visibleFileInputs || state.smallText?.length));
+assert.deepEqual(failedLayouts, [], 'No overflowing pages, exposed file controls or undersized text');

@@ -13,6 +13,10 @@ Page专项：`pnpm e2e e2e-pages.mjs --keep` 先运行真实Faux/Pi种子，验�
 Stage即时新版与伴随、切换清引用、真实MD/HTML下载及安全、群@author与顺序、失败已存、三宽浅深。
 恢复另由 `tests/page-recovery.test.ts` 的worker+SIGKILL证明，不能用浏览器刷新代替。
 
+控件样式覆盖：`pnpm e2e e2e-form-styles.mjs --keep` 使用真实 React 组件、合成只读 API 数据，
+检查 12 类表单 × 三宽 × 浅深色共 72 个渲染状态；原生 inset 边框、主题缺失、复选框误拉宽与溢出会失败。
+`e2e-sweep.mjs` 现在也对横向溢出、可见文件框和过小文字退出失败，不只写入 JSON。
+
 ## 前提
 
 - 已 `pnpm build`。
@@ -169,6 +173,7 @@ export DAILYBOT_E2E_PLAYWRIGHT=$(~/.local/bin/pw-local --project "$PWD" module-p
 
 - `e2e-workspace-layout.mjs`：三宽设置、输入框末行、手机抽屉和授权等待 / 读取失败投影。
 - `e2e-workspace-models.mjs`：真实模型连接 HTTP / 持久化，验证 Provider 为本地合成服务，不调用真实模型。
+  同时检查密钥表单的 1280 / 1920 / 375 浅深色、44px 点击区、主题底色、纵向排列、无溢出及失败保留输入。
 - `e2e-workspace-return.mjs`：真实已存卡片 / 失败任务，合成 unread / Inbox 响应覆盖延迟、第二批到达、已读过滤与折叠/焦点。
 - `e2e-return-inbox.mjs`：真实持久计划通知、真实 Inbox/seen 路由；只延迟回包，验证新旧混排、跨助手、失败跳转和清零后目标保留。
 - `e2e-workspace-controls.mjs`：共享 CSS 控件夹具，三宽、双主题、四状态；不是业务执行证据。
