@@ -165,7 +165,7 @@ function HistoryPage({ result, onBack, onOpen, onChanged, onSchedule, initialDet
                 ))}
               </select>
             </label>
-            <button type="button" onClick={() => onOpen(selected)}>打开第 {selected.version} 版</button>
+            <button type="button" className="settings-button" onClick={() => onOpen(selected)}>打开第 {selected.version} 版</button>
             <label>对比版本
               <select value={comparisonId} onChange={event => setComparisonId(event.target.value)}>
                 <option value="">不对比</option>
@@ -192,12 +192,13 @@ function HistoryPage({ result, onBack, onOpen, onChanged, onSchedule, initialDet
           )}
           <div className="task-artifact-actions">
             <CopyResultButton text={current.response} />
-            <button type="button" disabled={busy} onClick={() => void save(selected.excluded !== false)}>
+            <button type="button" className="settings-button" disabled={busy} onClick={() => void save(selected.excluded !== false)}>
               {busy ? '正在保存…' : selected.excluded === false ? '取消保存' : '保存为成果'}
             </button>
             {privateActions && (
               <button
                 type="button"
+                className="settings-button"
                 disabled={busy || librarySaved.includes(selected.id)}
                 onClick={() => void saveLibrary()}
               >
@@ -205,7 +206,10 @@ function HistoryPage({ result, onBack, onOpen, onChanged, onSchedule, initialDet
               </button>
             )}
             {privateActions && onSchedule && currentTask && (
-              <button type="button" disabled={busy} title={SCHEDULE_NOTE} onClick={() => onSchedule(currentTask)}>
+              <button
+                type="button" className="settings-button" disabled={busy}
+                title={SCHEDULE_NOTE} onClick={() => onSchedule(currentTask)}
+              >
                 按此方式定时做
               </button>
             )}
@@ -216,7 +220,7 @@ function HistoryPage({ result, onBack, onOpen, onChanged, onSchedule, initialDet
         </>
       )}
       {(error || taskError || comparisonError) && (
-        <button type="button" onClick={() => setAttempt(value => value + 1)}>重试加载</button>
+        <button type="button" className="settings-button" onClick={() => setAttempt(value => value + 1)}>重试加载</button>
       )}
     </section>
   );

@@ -288,6 +288,13 @@ describe('model routing badges and connection rows', () => {
     expect(disconnected).toContain('type="password"');
     expect(disconnected).toContain('autoComplete="off"');
   });
+  it('uses the shared settings field and button for API keys instead of native inline controls', () => {
+    const html = row('disconnected');
+    expect(html).toContain('class="api-key-form connector-form"');
+    expect(html).toContain('class="settings-button"');
+    expect(html).toContain('placeholder="粘贴 API Key"');
+    expect(html).toContain('aria-describedby=');
+  });
   const state = {
     connections: [],
     routing: {},

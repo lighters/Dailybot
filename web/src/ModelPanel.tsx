@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import {
   api,
   ApiError,
@@ -69,9 +69,10 @@ const FREE_SERVICE_LABELS: Record<Extract<FreeUsage, { available: true }>['servi
 
 function ApiKeyForm({ name, busy, onSubmit }: { name: string; busy: boolean; onSubmit: (key: string) => Promise<boolean> }) {
   const [key, setKey] = useState('');
+  const helpId = useId();
   return (
     <form
-      className="api-key-form"
+      className="api-key-form connector-form"
       onSubmit={e => {
         e.preventDefault();
         void onSubmit(key).then(saved => {
@@ -80,11 +81,18 @@ function ApiKeyForm({ name, busy, onSubmit }: { name: string; busy: boolean; onS
       }}
     >
       <label>
-        {name} API key
-        <input type="password" autoComplete="off" value={key} onChange={e => setKey(e.target.value)} />
+        {name} API Key
+        <input
+          type="password"
+          autoComplete="off"
+          placeholder="粘贴 API Key"
+          aria-describedby={helpId}
+          value={key}
+          onChange={e => setKey(e.target.value)}
+        />
       </label>
-      <small className="settings-note">发送一条小型测试请求，通过后才保存 Key。</small>
-      <button disabled={busy || !key}>连接并验证</button>
+      <small id={helpId}>通过测试后才保存密钥。</small>
+      <button className="settings-button" disabled={busy || !key}>连接并验证</button>
     </form>
   );
 }
@@ -108,20 +116,23 @@ function PendingLogin(props: {
       {login.host && <p className="small muted">将前往 {login.host}</p>}
       <details className="manual-auth">
         <summary>授权后没有自动返回？</summary>
-        <label>
-          粘贴浏览器最后的回调地址
-          <input type="password" autoComplete="off" value={callbackUrl} onChange={e => setCallbackUrl(e.target.value)} />
-        </label>
-        <button
-          disabled={!callbackUrl || props.busy}
-          onClick={() => {
-            void props.onCallback(callbackUrl).then(saved => {
-              if (saved) setCallbackUrl('');
-            });
-          }}
-        >
-          完成回调
-        </button>
+        <div className="connector-form">
+          <label>
+            粘贴浏览器最后的回调地址
+            <input type="password" autoComplete="off" value={callbackUrl} onChange={e => setCallbackUrl(e.target.value)} />
+          </label>
+          <button
+            className="settings-button"
+            disabled={!callbackUrl || props.busy}
+            onClick={() => {
+              void props.onCallback(callbackUrl).then(saved => {
+                if (saved) setCallbackUrl('');
+              });
+            }}
+          >
+            完成回调
+          </button>
+        </div>
       </details>
       <button className="text-button small" onClick={props.onCancel}>
         取消这次登录

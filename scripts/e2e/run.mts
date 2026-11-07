@@ -33,6 +33,7 @@ const RECIPES: Record<string, Recipe> = {
   'e2e-return-inbox.mjs': { seeds: ['seed-return-inbox.mts'] },
   'e2e-workspace-return.mjs': { seeds: ['seed-pending.mts'] },
   'e2e-workspace-controls.mjs': { outOnly: true, noSeed: true },
+  'e2e-form-styles.mjs': { outOnly: true, noSeed: true, selfHosted: true },
   'e2e-workspace-visual.mjs': { outOnly: true, noSeed: true },
   'e2e-workspace-native.mjs': { outOnly: true },
   'e2e-workspace-models.mjs': { outOnly: true, noSeed: true, host: 'connect-model-host.mts' },

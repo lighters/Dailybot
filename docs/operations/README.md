@@ -13,6 +13,10 @@
 
 ## 本轮
 
+- [全界面控件样式检查](2026-11-06-control-styles-acceptance.md)：351 处声明与 72 个表单状态检查，五类补修及巡检失败门槛。
+
+- [模型密钥表单修复](2026-11-06-model-key-form-acceptance.md)：原生灰框与横排修复，复用设置样式；六组尺寸/主题与失败保留输入验证。
+
 - [Issue #87–#90 修复](2026-11-06-issues-87-90-acceptance.md)：未读回访、刷新与设置焦点、差异视觉；隔离 E2E 和独立审阅。
 
 - [workspace-next 实施验收](2026-11-05-workspace-next-acceptance.md)：隔离分支实现、三宽对照与独立复验；未安装或发布。

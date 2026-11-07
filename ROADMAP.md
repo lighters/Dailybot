@@ -3,6 +3,11 @@
 更新：2026-11-06。本文只保留核心能力、当前排期与验收门槛，不再按竞品功能逐项扩张。
 本机客户端更新使用 `pnpm release --local`；实际安装版本与提交以 `/api/health` 为准，历史见[发布记录](docs/operations/2026-11-03-page-local-release.md)。
 
+模型密钥输入框局部修复（2026-11-06）：在 `fix/model-key-form` 复用设置字段与按钮，
+三宽浅深色、失败输入保留与连接验证通过；[验收](docs/operations/2026-11-06-model-key-form-acceptance.md)。
+未合入或更新客户端。后续全界面样式检查新增修复 OAuth 回调、成果搜索、技能复选框、成果历史按钮和手机新建菜单；
+[样式检查记录](docs/operations/2026-11-06-control-styles-acceptance.md)，不代表全产品视觉改版完成。
+
 ## 产品目标
 
 **像交代同事一样交办工作，离开聊天后仍能跟进，回来拿到可核对、可修改的成果。**
