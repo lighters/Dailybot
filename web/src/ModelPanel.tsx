@@ -12,6 +12,7 @@ import { eventsTouch, subscribeProductEvents } from './events';
 import { TIER_LABELS } from './ModelUsage';
 import { useSettingsHooks } from './settings-context';
 import { MagpieConnection } from './MagpieConnection';
+import { EnterpriseModel } from './EnterpriseModel';
 import { Icon } from './icons';
 
 type Tier = keyof typeof TIER_LABELS;
@@ -41,6 +42,7 @@ export type ModelState = {
   catalogError?: string;
   magpie?: { baseUrl: string; modelCount: number; catalogError?: string };
   free: FreeModelStatus;
+  enterprise?: FreeModelStatus;
 };
 
 const TIERS: Tier[] = ['strong', 'fast', 'economy'];
@@ -495,8 +497,12 @@ export function UsageSettings({ view = 'all' }: { view?: 'all' | 'models' | 'usa
       {modelBack}
       {modelHeading}
       {view === 'models' && <>
+        {!catalogOpen && !editingProvider && state.enterprise && <EnterpriseModel
+          state={state.enterprise}
+          onChanged={() => { setReadRetry(value => value + 1); onChanged(); }}
+        />}
         {!catalogOpen && !editingProvider && <section className="settings-group settings-provider-group">
-          <h3>{savedConnections.length ? `已添加 ${savedConnections.length} 个服务` : '还没有连接模型'}</h3>
+          <h3>{savedConnections.length ? `已添加 ${savedConnections.length} 个服务` : '自行配置模型'}</h3>
           <div className="settings-provider-list">
           {savedConnections.map(connection => (
             <div className="settings-provider" key={connection.providerId}>
@@ -513,7 +519,7 @@ export function UsageSettings({ view = 'all' }: { view?: 'all' | 'models' | 'usa
             </div>
           ))}
           {savedConnections.length === 0 &&
-            <p className="settings-note">还没有添加模型服务。添加一个服务后，就可以用真实模型处理任务。</p>}
+            <p className="settings-note">尚未添加自己的模型服务。你可以通过上方“添加服务”连接。</p>}
           </div>
           <div className="settings-auto-routing">
             <div className="settings-row-text"><strong>按档位自动选用</strong>

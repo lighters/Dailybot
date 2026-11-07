@@ -10,6 +10,7 @@ import { basename, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Application } from '../app/bootstrap.js';
 import { ApiKeyVerificationError } from '../models/key-verification.js';
+import { ENTERPRISE_CODE_MAX } from '../models/enterprise.js';
 import { registerGroupRoutes } from './group-routes.js';
 import { botResponsibility } from '../bots/responsibility.js';
 import { BOT_RESPONSIBILITY_SCHEMA } from '../contracts/bot-responsibility.js';
@@ -413,6 +414,25 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
     { schema: { body: REDEEM_BODY_SCHEMA } },
     async request => app.models.redeemFree(request.body.code.trim())
   );
+  server.post<{ Body: { code: string } }>('/api/models/enterprise', {
+    schema: { body: {
+      type: 'object', additionalProperties: false, required: ['code'],
+      properties: { code: { type: 'string', minLength: 1, maxLength: ENTERPRISE_CODE_MAX } },
+    } },
+  }, async (request, reply) => {
+    const controller = new AbortController();
+    const abort = () => { if (!reply.raw.writableEnded) controller.abort(); };
+    request.raw.once('aborted', abort);
+    reply.raw.once('close', abort);
+    try {
+      return await app.models.activateEnterprise(request.body.code, controller.signal);
+    } finally {
+      request.raw.removeListener('aborted', abort);
+      reply.raw.removeListener('close', abort);
+    }
+  });
+  server.delete('/api/models/enterprise', async () => app.models.disconnectEnterprise());
+  server.get('/api/models/enterprise/usage', async () => app.models.enterpriseUsage());
   server.get('/api/models/free/usage', async () => app.models.freeUsage());
   server.delete('/api/models/free', async () => app.models.disconnectFree());
   server.get('/api/templates', async () => templates);

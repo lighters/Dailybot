@@ -20,6 +20,12 @@ docs/operations/screenshots/
 
 # Runtime exports are local; commit only reviewed acceptance evidence below.
 outputs/*
+!outputs/enterprise-20261107/
+outputs/enterprise-20261107/*
+!outputs/enterprise-20261107/enterprise.json
+!outputs/enterprise-20261107/inactive-1280.png
+!outputs/enterprise-20261107/inactive-1920-dark.png
+!outputs/enterprise-20261107/active-375.png
 !outputs/control-styles-20261106/
 outputs/control-styles-20261106/*
 !outputs/control-styles-20261106/review.pdf

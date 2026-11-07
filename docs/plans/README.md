@@ -6,6 +6,7 @@
 
 | 文件 | 内容 |
 |---|---|
+| [2026-11-07-enterprise-authorization.md](2026-11-07-enterprise-authorization.md) | 企业授权码按需启用、设备令牌与上游隔离；实现中，真实部署待指定 |
 | [2026-11-05-workspace-next-implementation.md](2026-11-05-workspace-next-implementation.md) | 已确认交互稿的客户端实施批次、真实能力映射和像素级验收合同 |
 | [2026-11-03-grok-page-iteration.md](2026-11-03-grok-page-iteration.md) · [冻结合同](2026-11-03-page-contract.md) | Page 主路径实现、复验与主干集成 |
 | [2026-11-03-roadmap-prd-review.md](2026-11-03-roadmap-prd-review.md) | Rex 与 agy 协作：核心范围、需求边界、分歧取舍及文档验证 |

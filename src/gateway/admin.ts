@@ -12,6 +12,7 @@ type NumericSetting = (typeof SETTING_KEYS)[number];
 const USAGE = [
   '用法：pnpm gateway:admin <命令>',
   '  invite <名称>        创建邀请码（只显示一次）',
+  '  enterprise <名称>    签发企业设备授权码（只显示一次）',
   '  users                列出用户与今日用量',
   '  revoke-user <id>     撤销用户及其全部设备',
   '  revoke-device <id>   撤销单个设备',
@@ -38,6 +39,13 @@ function runCommand(store: GatewayStore, argv: string[], out: (line: string) => 
     case 'invite': {
       if (!argument) return fail(out, '用法：invite <名称>');
       out(`邀请码（只显示一次）：${store.createInvite(argument).code}`);
+      return 0;
+    }
+    case 'enterprise': {
+      if (!argument) return fail(out, '用法：enterprise <名称>');
+      const issued = store.issueEnterpriseCode(argument);
+      out(`设备 id：${issued.deviceId}`);
+      out(`企业授权码（只显示一次）：${issued.code}`);
       return 0;
     }
     case 'users': {

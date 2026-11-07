@@ -59,6 +59,7 @@ export interface ServiceDeps {
   devDataDir: string;
   /** DAILYBOT_FREE_GATEWAY_URL of the installing shell, carried into the launchd environment. */
   freeGatewayUrl?: string;
+  enterpriseGatewayUrl?: string;
   /** launchd labels are per user whatever HOME is, so an acceptance build needs its own to leave the real host alone. */
   label?: string;
   sleep?(ms: number): Promise<void>;
@@ -268,6 +269,7 @@ export class ServiceManager {
       stdoutLog: this.paths.stdoutLog,
       stderrLog: this.paths.stderrLog,
       ...(this.deps.freeGatewayUrl ? { freeGatewayUrl: this.deps.freeGatewayUrl } : {}),
+      ...(this.deps.enterpriseGatewayUrl ? { enterpriseGatewayUrl: this.deps.enterpriseGatewayUrl } : {}),
     };
   }
 

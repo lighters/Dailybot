@@ -21,6 +21,14 @@ function environmentKeys(xml: string): string[] {
   return [...block.matchAll(/<key>([^<]+)<\/key>/g)].map((match) => match[1] ?? '').sort();
 }
 
+test('enterprise gateway installation round-trips only the public service address', () => {
+  const initial = config({ enterpriseGatewayUrl: 'https://enterprise.example.test' });
+  const xml = buildPlist(initial);
+  expect(xml).toContain('DAILYBOT_ENTERPRISE_GATEWAY_URL');
+  expect(parsePlistConfig(xml)?.enterpriseGatewayUrl).toBe(initial.enterpriseGatewayUrl);
+  expect(xml).not.toContain('API_KEY');
+});
+
 test('servicePaths places files under the given home', () => {
   const paths = servicePaths('/Users/a');
   expect(paths.dataDir).toBe('/Users/a/Library/Application Support/Dailybot');

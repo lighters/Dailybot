@@ -10,6 +10,7 @@ import {
 } from './magpie.js';
 import { ApiKeyVerificationError, createCredentialSession, verifyApiKey } from './key-verification.js';
 import { FREE_PROVIDER_ID, callGateway, freeProvider, tokenOf, usageOf, type FreeUsage } from './free-model.js';
+import { ENTERPRISE_PROVIDER_ID, enterpriseProvider, verifyEnterpriseCode } from './enterprise.js';
 import { ProductStore } from '../storage/product-store.js';
 import { AppError, type ModelSelection } from '../contracts/domain.js';
 import {
@@ -26,7 +27,7 @@ import { ModelRouter } from './routing/router.js';
 import type { FreeErrorType } from '../contracts/free-errors.js';
 
 // The free provider has its own redeem/disconnect flow, so the generic connection endpoints never touch it.
-const RESERVED_PROVIDERS: ReadonlySet<string> = new Set(['faux', 'dailybot', FREE_PROVIDER_ID]);
+const RESERVED_PROVIDERS: ReadonlySet<string> = new Set(['faux', 'dailybot', FREE_PROVIDER_ID, ENTERPRISE_PROVIDER_ID]);
 const LOGIN_TIMEOUT_MS = 5 * 60_000;
 const PROVIDER_MISSING = '模型服务不存在';
 const LOGIN_BUSY = '已有一个授权正在进行';
@@ -95,13 +96,17 @@ export class ModelService {
     readonly budget: RequestBudget,
     testProviders: readonly Provider[] = [],
     private readonly freeGatewayUrl?: string,
+    private readonly enterpriseGatewayUrl?: string,
   ) {
     configureAuthTransport();
     this.credentials = new FileCredentials(join(dir, 'credentials.json'));
     this.models = createModels({ credentials: this.credentials, authContext: { env: async () => undefined, fileExists: async () => false } });
     const raw = new Map<string, Provider>();
     const free = freeGatewayUrl ? [freeProvider(freeGatewayUrl)] : [];
-    for (const provider of [...builtinProviders(), magpieProvider(), ...free, ...testProviders]) raw.set(provider.id, provider);
+    const enterprise = enterpriseGatewayUrl ? [enterpriseProvider(enterpriseGatewayUrl)] : [];
+    for (const provider of [...builtinProviders(), magpieProvider(), ...free, ...enterprise, ...testProviders]) {
+      raw.set(provider.id, provider);
+    }
     // Direct registrations serve legacy tasks that name a real provider; they stay metered.
     for (const provider of raw.values()) this.models.setProvider(budget.wrap(provider, () => {}));
     this.rawProviders = raw;
@@ -172,8 +177,53 @@ export class ModelService {
       login: { ...this.login },
       catalogError: this.catalogError,
       free: await this.freeStatus(),
+      enterprise: {
+        available: Boolean(this.enterpriseGatewayUrl),
+        status: await this.enterpriseStatus(),
+      },
       magpie: await this.magpieStatus(),
     };
+  }
+  private async enterpriseStatus(): Promise<ConnectionStatus> {
+    if (!this.enterpriseGatewayUrl || !(await this.storedCredentials()).some(item => item.providerId === ENTERPRISE_PROVIDER_ID)) {
+      return 'disconnected';
+    }
+    return this.health.needsReauth(ENTERPRISE_PROVIDER_ID) ? 'needs_reauth' : 'connected';
+  }
+  activateEnterprise(code: string, parentSignal?: AbortSignal) {
+    return this.trackConnectionWork(this.activateEnterpriseOperation(code, parentSignal));
+  }
+  private async activateEnterpriseOperation(code: string, parentSignal?: AbortSignal) {
+    if (!this.enterpriseGatewayUrl) throw new AppError('企业授权服务尚未开放，请联系管理员。', 503);
+    const operation = this.startConnectionOperation(ENTERPRISE_PROVIDER_ID);
+    const signal = parentSignal ? AbortSignal.any([parentSignal, operation.controller.signal]) : operation.controller.signal;
+    const key = await verifyEnterpriseCode(this.enterpriseGatewayUrl, code, signal);
+    await this.saveCredential(ENTERPRISE_PROVIDER_ID, { type: 'api_key', key }, operation.generation, signal);
+    return this.status();
+  }
+  disconnectEnterprise() {
+    return this.trackConnectionWork(this.disconnectEnterpriseOperation());
+  }
+  private async disconnectEnterpriseOperation() {
+    this.startConnectionOperation(ENTERPRISE_PROVIDER_ID);
+    await this.credentials.delete(ENTERPRISE_PROVIDER_ID);
+    await this.connectionChanged(ENTERPRISE_PROVIDER_ID);
+    return this.status();
+  }
+  async enterpriseUsage(): Promise<FreeUsageView> {
+    if (!this.enterpriseGatewayUrl) return { available: false, message: '企业授权服务尚未开放' };
+    const credential = await this.credentials.read(ENTERPRISE_PROVIDER_ID);
+    if (credential?.type !== 'api_key') return { available: false, message: '企业模型未启用' };
+    const reply = await callGateway(this.enterpriseGatewayUrl, '/v1/usage', { method: 'GET', token: credential.key });
+    const current = await this.credentials.read(ENTERPRISE_PROVIDER_ID);
+    if (current?.type !== 'api_key' || current.key !== credential.key) {
+      return { available: false, message: '企业授权已变更，请重新读取额度' };
+    }
+    if (reply.kind === 'error' && (reply.status === 401 || reply.status === 403)) {
+      this.health.markNeedsReauth(ENTERPRISE_PROVIDER_ID, new Date());
+    }
+    const usage = reply.kind === 'ok' ? usageOf(reply.body) : undefined;
+    return usage ? { available: true, ...usage } : { available: false, message: '暂时无法读取企业额度' };
   }
   private async magpieStatus() {
     const credential = await this.credentials.read(MAGPIE_PROVIDER_ID).catch(() => undefined);

@@ -4,6 +4,34 @@
 密钥表单局部修复验证：构建后运行 `pnpm e2e e2e-workspace-models.mjs --keep`。
 使用隔离合成服务，检查浅深色三宽字段、错误后输入保留、验证后保存与预算不变；不使用真实密钥。
 
+## 企业授权版（2026-11-07，分支）
+
+同一客户端，企业模型默认不启用；个人继续从设置 → 模型服务添加自己的账号。
+管理员签发企业设备授权码后，用户在该页“企业授权”输入并验证；停用只删除本机授权，不自动续开。
+自配模型优先规则保持，企业模型只在没有可服务该档位的自配模型时使用。
+
+授权网关运行于独立数据目录，不能和旧免费网关共用数据库或端口：
+
+```sh
+# 上游 Key 通过服务端受保护环境提供，不写入命令行、仓库或客户端
+GATEWAY_MODE=enterprise GATEWAY_DATA_DIR=/srv/dailybot-enterprise pnpm gateway
+GATEWAY_DATA_DIR=/srv/dailybot-enterprise pnpm gateway:admin enterprise 设备名称
+```
+
+前者需要服务端 `ENTERPRISE_UPSTREAM_API_KEY`，固定上游为 `https://s2api.yuncheng-group.com/v1`，
+固定模型 `gpt-6.1-terra`。后者只显示一次授权码与 device id，授权码属于敏感设备令牌，分发时按凭据保护。
+`revoke-device <id>` 可撤销；每次模型转发前都检查。现阶段不自动绑定硬件或提供到期时间，不能宣传有这些能力。
+
+宿主通过可信运行环境的 `DAILYBOT_ENTERPRISE_GATEWAY_URL=https://<企业授权服务域名>` 接入；
+服务安装会写入 launchd 公共地址，不携带密码/Key。未配置则设置显示尚未开放；不把 s2api 的 /v1 当授权服务地址。
+网关需部署 HTTPS，并配置反向代理访问控制、请求体限制及限流；未经 Owner 指定目标与费用范围不部署。
+当前 GatewayStore 仍使用既有上海自然日请求、并发、全局日/月上限，不代表已批准线上成本预算。
+
+安全与恢复：上游网站密码不进入客户端，设备令牌只在宿主 0600 凭据文件保存，网关仅存哈希。
+数据表无迁移，使用新网关目录；部署前备份 product 与 gateway SQLite。回滚旧代码会忽略新 provider 凭据，
+不可在有企业任务未结束时回滚；先停止任务、停用本机企业授权并服务端撤销，再恢复备份/旧代码。
+没有实际部署、创建真实 API Key、修改网站密码或发起真实模型请求。真实验收需指定成本上限和小场景。
+
 ## 环境与启动
 
 - 验证环境：Node 24.19.0；Pi Durable、Pi AI、Chord 均锁定 1.1.0。

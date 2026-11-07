@@ -55,6 +55,7 @@ export function runService(argv: string[], repoRoot: string): Promise<number> {
     fetchHealth,
     devDataDir: join(repoRoot, '.dailybot'),
     freeGatewayUrl: process.env.DAILYBOT_FREE_GATEWAY_URL || undefined,
+    enterpriseGatewayUrl: process.env.DAILYBOT_ENTERPRISE_GATEWAY_URL || undefined,
   };
   return runServiceCli(argv, deps, {
     out: (text) => process.stdout.write(`${text}\n`),

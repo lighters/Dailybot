@@ -13,6 +13,8 @@
 
 ## 本轮
 
+- [2026-11-07 企业授权版分支验收](2026-11-07-enterprise-authorization-acceptance.md)：设置授权码按需启用、网关隔离与SIGKILL；离线验证完成，真实部署待指定。
+
 - [全界面控件样式检查](2026-11-06-control-styles-acceptance.md)：351 处声明与 72 个表单状态检查，五类补修及巡检失败门槛。
 
 - [模型密钥表单修复](2026-11-06-model-key-form-acceptance.md)：原生灰框与横排修复，复用设置样式；六组尺寸/主题与失败保留输入验证。

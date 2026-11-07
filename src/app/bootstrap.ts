@@ -69,6 +69,8 @@ export interface AppOptions {
   listenPort?: number;
   /** Built-in free model gateway; defaults to DAILYBOT_FREE_GATEWAY_URL, and an untrusted value leaves it unconfigured. */
   freeGatewayUrl?: string;
+  /** Enterprise authorization gateway; absent means enterprise models cannot be enabled. */
+  enterpriseGatewayUrl?: string;
   /** Test-only connector plugins in place of the built-in ones. */
   connectorPlugins?: readonly AnyConnectorPlugin[];
   /** Test-only replacement for the connectors' HTTP client. */
@@ -97,7 +99,8 @@ export async function openApplication(options: AppOptions) {
     const capabilities = new BotCapabilityService(store, bots);
     const freeGatewayUrl = parseGatewayUrl(options.freeGatewayUrl ?? process.env.DAILYBOT_FREE_GATEWAY_URL);
     const budget = new RequestBudget(store, options.testHooks);
-    modelService = new ModelService(dir, store, budget, options.testProviders, freeGatewayUrl);
+    const enterpriseGatewayUrl = parseGatewayUrl(options.enterpriseGatewayUrl ?? process.env.DAILYBOT_ENTERPRISE_GATEWAY_URL);
+    modelService = new ModelService(dir, store, budget, options.testProviders, freeGatewayUrl, enterpriseGatewayUrl);
     const models = modelService;
     const { health, router } = models;
     await models.refreshCatalog();
