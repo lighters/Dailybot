@@ -1,7 +1,9 @@
 import { chmod, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, expect, test } from 'vitest';
+import { afterEach, expect, test, vi } from 'vitest';
+import Fastify from 'fastify';
+import type { AddressInfo } from 'node:net';
 import { openApplication, type Application } from '../src/app/bootstrap.js';
 import { createHttpServer } from '../src/api/routes.js';
 import { readEnterpriseApiKey } from '../src/models/enterprise.js';
@@ -20,6 +22,7 @@ async function open(key?: string, gateway?: string) {
 afterEach(async () => {
   for (const app of apps.splice(0)) await app.close();
   for (const dir of dirs.splice(0)) await rm(dir, { recursive: true, force: true });
+  vi.unstubAllEnvs();
 });
 
 test('fixed code only enables a configured direct provider and never becomes upstream authentication', async () => {
@@ -88,6 +91,50 @@ test('changing to a gateway invalidates the saved fixed authorization without se
   apps.push(migrated);
   expect((await migrated.models.status()).enterprise.status).toBe('needs_reauth');
   expect(migrated.models.router.connected()).toBe(false);
+});
+
+for (const gateway of ['not-a-url', 'http://enterprise.example.invalid', '']) {
+  for (const source of ['option', 'environment'] as const) {
+    test(`invalid ${source} gateway ${JSON.stringify(gateway)} rejects startup instead of enabling fixed mode`, async () => {
+      const dir = await mkdtemp(join(tmpdir(), 'dailybot-invalid-enterprise-'));
+      dirs.push(dir);
+      await writeFile(join(dir, 'enterprise-api-key'), KEY, { mode: 0o600 });
+      if (source === 'environment') vi.stubEnv('DAILYBOT_ENTERPRISE_GATEWAY_URL', gateway);
+      await expect(openApplication({
+        dataDir: dir, ...(source === 'option' ? { enterpriseGatewayUrl: gateway } : {}),
+      })).rejects.toThrow('企业授权网关地址');
+      // Startup rejection releases the host lock; removing the bad configuration allows a normal retry.
+      vi.stubEnv('DAILYBOT_ENTERPRISE_GATEWAY_URL', undefined);
+      const app = await openApplication({ dataDir: dir });
+      apps.push(app);
+      expect((await app.models.status()).enterprise).toMatchObject({ mode: 'fixed', status: 'disconnected' });
+      expect(app.models.router.connected()).toBe(false);
+    });
+  }
+}
+
+test('usage after fixed-to-gateway migration never sends the old fixed code', async () => {
+  const { app, dir } = await open(KEY);
+  await app.models.activateEnterprise(CODE);
+  await app.close();
+  apps.splice(apps.indexOf(app), 1);
+  const received: string[] = [];
+  const gateway = Fastify();
+  gateway.get('/v1/usage', async request => {
+    received.push(String(request.headers['x-api-key'] ?? ''));
+    return { used: 0, limit: 100, service: 'ok' };
+  });
+  await gateway.listen({ host: '127.0.0.1', port: 0 });
+  try {
+    const url = `http://127.0.0.1:${(gateway.server.address() as AddressInfo).port}`;
+    const migrated = await openApplication({ dataDir: dir, enterpriseGatewayUrl: url });
+    apps.push(migrated);
+    expect((await migrated.models.status()).enterprise.status).toBe('needs_reauth');
+    expect(await migrated.models.enterpriseUsage()).toMatchObject({ available: false });
+    expect(received).toEqual([]);
+  } finally {
+    await gateway.close();
+  }
 });
 
 test('a configured dynamic gateway never accepts the fixed code as a bypass', async () => {

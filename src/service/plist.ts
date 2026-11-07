@@ -66,7 +66,7 @@ export function buildPlist(config: ServiceConfig, label: string = SERVICE_LABEL)
     `    <key>DAILYBOT_DATA_DIR</key>\n    <string>${escapeXml(config.dataDir)}</string>`,
     `    <key>DAILYBOT_PORT</key>\n    <string>${config.port}</string>`,
     ...(config.freeGatewayUrl ? [`    <key>${FREE_GATEWAY_KEY}</key>\n    <string>${escapeXml(config.freeGatewayUrl)}</string>`] : []),
-    ...(config.enterpriseGatewayUrl ? [entry(ENTERPRISE_GATEWAY_KEY, config.enterpriseGatewayUrl)] : []),
+    ...(config.enterpriseGatewayUrl !== undefined ? [entry(ENTERPRISE_GATEWAY_KEY, config.enterpriseGatewayUrl)] : []),
     '  </dict>',
     '  <key>RunAtLoad</key>',
     '  <true/>',
@@ -112,6 +112,6 @@ export function parsePlistConfig(xml: string): ServiceConfig | undefined {
   return {
     ...config,
     ...(freeGatewayUrl ? { freeGatewayUrl } : {}),
-    ...(enterpriseGatewayUrl ? { enterpriseGatewayUrl } : {}),
+    ...(enterpriseGatewayUrl !== undefined ? { enterpriseGatewayUrl } : {}),
   };
 }

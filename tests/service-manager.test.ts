@@ -8,6 +8,7 @@ import { instanceId, type HealthReport } from '../src/app/health.js';
 import type { RunResult, ServiceRunner } from '../src/service/launchctl.js';
 import { ServiceError, ServiceManager, type ServiceDeps } from '../src/service/manager.js';
 import { servicePaths } from '../src/service/paths.js';
+import { parsePlistConfig } from '../src/service/plist.js';
 
 const PID = 4242;
 const BUILD = { version: '0.20261019.0', commit: 'abc1234', builtAt: '2026-10-17T00:00:00.000Z', dirty: false };
@@ -136,6 +137,54 @@ test('repeated install with the same config changes nothing', async () => {
   const second = await manager.install(lanOff);
   expect(second.changed).toBe(false);
   expect(mutating()).toEqual([]);
+});
+
+test('reinstall inherits the installed enterprise gateway when the caller supplies no override', async () => {
+  const url = 'https://enterprise.example.test';
+  await new ServiceManager(deps({ enterpriseGatewayUrl: url })).install(lanOff);
+  calls = [];
+  const result = await new ServiceManager(deps()).install(lanOff);
+  expect(result.changed).toBe(false);
+  expect(mutating()).toEqual([]);
+  expect(parsePlistConfig(readFileSync(servicePaths(home).plist, 'utf8'))?.enterpriseGatewayUrl).toBe(url);
+});
+
+test('desktop payload takeover preserves the installed enterprise gateway and original data directory', async () => {
+  const url = 'https://enterprise.example.test';
+  await new ServiceManager(deps({ enterpriseGatewayUrl: url })).install(lanOff);
+  const payload = join(root, 'Dailybot.app', 'Contents', 'Resources', 'host');
+  mkdirSync(join(payload, 'dist', 'server', 'app'), { recursive: true });
+  mkdirSync(join(payload, 'dist', 'web'), { recursive: true });
+  writeFileSync(join(payload, 'dist', 'server', 'app', 'server.js'), '');
+  writeFileSync(join(payload, 'dist', 'web', 'index.html'), '');
+  calls = [];
+  const result = await new ServiceManager(deps({ repoRoot: payload })).install(lanOff);
+  expect(result.changed).toBe(true);
+  expect(mutating().map(args => args[0])).toEqual(['bootout', 'bootstrap']);
+  const installed = parsePlistConfig(readFileSync(servicePaths(home).plist, 'utf8'));
+  expect(installed).toMatchObject({ enterpriseGatewayUrl: url, repoRoot: payload, dataDir: servicePaths(home).dataDir });
+});
+
+test('an explicit enterprise gateway override replaces the installed address', async () => {
+  await new ServiceManager(deps({ enterpriseGatewayUrl: 'https://old.example.test' })).install(lanOff);
+  await new ServiceManager(deps({ enterpriseGatewayUrl: 'https://new.example.test' })).install(lanOff);
+  expect(parsePlistConfig(readFileSync(servicePaths(home).plist, 'utf8'))?.enterpriseGatewayUrl)
+    .toBe('https://new.example.test');
+});
+
+test('an explicitly empty enterprise address remains configured so the host rejects it rather than selecting fixed mode', async () => {
+  await new ServiceManager(deps({ enterpriseGatewayUrl: 'https://enterprise.example.test' })).install(lanOff);
+  await new ServiceManager(deps({ enterpriseGatewayUrl: '' })).install(lanOff);
+  expect(parsePlistConfig(readFileSync(servicePaths(home).plist, 'utf8'))?.enterpriseGatewayUrl).toBe('');
+  const repeated = await new ServiceManager(deps()).install(lanOff);
+  expect(repeated.changed).toBe(false);
+});
+
+test('an explicit null enterprise override clears the installed gateway instead of inheriting it', async () => {
+  await new ServiceManager(deps({ enterpriseGatewayUrl: 'https://enterprise.example.test' })).install(lanOff);
+  const result = await new ServiceManager(deps({ enterpriseGatewayUrl: null })).install(lanOff);
+  expect(result.changed).toBe(true);
+  expect(parsePlistConfig(readFileSync(servicePaths(home).plist, 'utf8'))?.enterpriseGatewayUrl).toBeUndefined();
 });
 
 test('install with --lan rewrites the plist and restarts', async () => {

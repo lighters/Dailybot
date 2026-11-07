@@ -7,6 +7,7 @@ import { tryAcquireHostLock } from './host-lock.js';
 import { readBuildInfo } from './build-info.js';
 import { computeHealth, instanceId } from './health.js';
 import { FileCredentials } from '../models/credentials.js';
+import { AppError } from '../contracts/domain.js';
 import type { AnyConnectorPlugin } from '../connectors/framework/contract.js';
 import type { ConnectorFetch } from '../connectors/framework/http.js';
 import type { SocketConnect } from '../connectors/framework/imap.js';
@@ -102,7 +103,11 @@ export async function openApplication(options: AppOptions) {
     const capabilities = new BotCapabilityService(store, bots);
     const freeGatewayUrl = parseGatewayUrl(options.freeGatewayUrl ?? process.env.DAILYBOT_FREE_GATEWAY_URL);
     const budget = new RequestBudget(store, options.testHooks);
-    const enterpriseGatewayUrl = parseGatewayUrl(options.enterpriseGatewayUrl ?? process.env.DAILYBOT_ENTERPRISE_GATEWAY_URL);
+    const enterpriseGatewayInput = options.enterpriseGatewayUrl ?? process.env.DAILYBOT_ENTERPRISE_GATEWAY_URL;
+    const enterpriseGatewayUrl = parseGatewayUrl(enterpriseGatewayInput);
+    if (enterpriseGatewayInput !== undefined && !enterpriseGatewayUrl) {
+      throw new AppError('企业授权网关地址无效，请配置 HTTPS 地址；不会回落到固定授权模式。');
+    }
     const enterpriseApiKey = enterpriseGatewayUrl ? undefined : options.enterpriseApiKey ?? await readEnterpriseApiKey(dir);
     modelService = new ModelService(dir, store, budget, options.testProviders, freeGatewayUrl, enterpriseGatewayUrl, enterpriseApiKey);
     const models = modelService;

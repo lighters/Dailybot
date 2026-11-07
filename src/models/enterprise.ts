@@ -1,4 +1,4 @@
-import { createProvider, type ApiKeyAuth, type Provider } from '@earendil-works/pi-ai';
+import { createProvider, type ApiKeyAuth, type ApiKeyCredential, type Credential, type Provider } from '@earendil-works/pi-ai';
 import { readFile, lstat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { openAICompletionsApi } from '@earendil-works/pi-ai/api/openai-completions.lazy';
@@ -32,15 +32,20 @@ export async function readEnterpriseApiKey(dir: string): Promise<string | undefi
   }
 }
 
+export function enterpriseCredentialCompatible(
+  credential: Credential | undefined, gateway: boolean,
+): credential is ApiKeyCredential & { key: string } {
+  return credential?.type === 'api_key' && (gateway
+    ? credential.key?.startsWith('dbe_') === true : credential.key === FIXED_ENTERPRISE_CODE);
+}
+
 export function enterpriseProvider(gatewayUrl?: string, directKey?: string): Provider {
   const authorization: ApiKeyAuth = {
     name: '企业授权码',
     resolve: async ({ credential, signal }) => {
       signal.throwIfAborted();
-      if (credential?.type !== 'api_key') return undefined;
-      const key = gatewayUrl
-        ? credential.key?.startsWith('dbe_') ? credential.key : undefined
-        : credential.key === FIXED_ENTERPRISE_CODE ? directKey : undefined;
+      if (!enterpriseCredentialCompatible(credential, Boolean(gatewayUrl))) return undefined;
+      const key = gatewayUrl ? credential?.key : directKey;
       return key ? { auth: { apiKey: key }, source: 'stored credential' } : undefined;
     },
   };

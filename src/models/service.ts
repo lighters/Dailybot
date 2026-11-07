@@ -10,7 +10,9 @@ import {
 } from './magpie.js';
 import { ApiKeyVerificationError, createCredentialSession, verifyApiKey } from './key-verification.js';
 import { FREE_PROVIDER_ID, callGateway, freeProvider, tokenOf, usageOf, type FreeUsage } from './free-model.js';
-import { ENTERPRISE_PROVIDER_ID, FIXED_ENTERPRISE_CODE, enterpriseProvider, verifyEnterpriseCode } from './enterprise.js';
+import {
+  ENTERPRISE_PROVIDER_ID, FIXED_ENTERPRISE_CODE, enterpriseCredentialCompatible, enterpriseProvider, verifyEnterpriseCode,
+} from './enterprise.js';
 import { ProductStore } from '../storage/product-store.js';
 import { AppError, type ModelSelection } from '../contracts/domain.js';
 import {
@@ -191,9 +193,7 @@ export class ModelService {
     if (!(await this.storedCredentials()).some(item => item.providerId === ENTERPRISE_PROVIDER_ID)) return 'disconnected';
     const credential = await this.credentials.read(ENTERPRISE_PROVIDER_ID);
     if (!credential) return 'disconnected';
-    const compatible = credential.type === 'api_key' && (this.enterpriseGatewayUrl
-      ? credential.key?.startsWith('dbe_') : credential.key === FIXED_ENTERPRISE_CODE);
-    if (!compatible) return 'needs_reauth';
+    if (!enterpriseCredentialCompatible(credential, Boolean(this.enterpriseGatewayUrl))) return 'needs_reauth';
     return this.health.needsReauth(ENTERPRISE_PROVIDER_ID) ? 'needs_reauth' : 'connected';
   }
   activateEnterprise(code: string, parentSignal?: AbortSignal) {
@@ -221,7 +221,10 @@ export class ModelService {
   async enterpriseUsage(): Promise<FreeUsageView> {
     if (!this.enterpriseGatewayUrl) return { available: false, message: '固定授权模式不提供企业额度查询' };
     const credential = await this.credentials.read(ENTERPRISE_PROVIDER_ID);
-    if (credential?.type !== 'api_key') return { available: false, message: '企业模型未启用' };
+    if (!credential) return { available: false, message: '企业模型未启用' };
+    if (!enterpriseCredentialCompatible(credential, true)) {
+      return { available: false, message: '企业授权模式已变更，请重新授权' };
+    }
     const reply = await callGateway(this.enterpriseGatewayUrl, '/v1/usage', { method: 'GET', token: credential.key });
     const current = await this.credentials.read(ENTERPRISE_PROVIDER_ID);
     if (current?.type !== 'api_key' || current.key !== credential.key) {
