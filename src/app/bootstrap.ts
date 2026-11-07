@@ -7,6 +7,7 @@ import { tryAcquireHostLock } from './host-lock.js';
 import { readBuildInfo } from './build-info.js';
 import { computeHealth, instanceId } from './health.js';
 import { FileCredentials } from '../models/credentials.js';
+import { AppError } from '../contracts/domain.js';
 import type { AnyConnectorPlugin } from '../connectors/framework/contract.js';
 import type { ConnectorFetch } from '../connectors/framework/http.js';
 import type { SocketConnect } from '../connectors/framework/imap.js';
@@ -21,6 +22,7 @@ import { RequestBudget } from '../runtime/budget.js';
 import { Dispatcher } from '../tasks/dispatcher.js';
 import { ModelService } from '../models/service.js';
 import { parseGatewayUrl } from '../models/free-model.js';
+import { readEnterpriseApiKey } from '../models/enterprise.js';
 import { WorkspaceService } from '../bots/workspace.js';
 import { LibraryService } from '../bots/library.js';
 import { DeliverableService } from '../tasks/deliverables.js';
@@ -69,6 +71,10 @@ export interface AppOptions {
   listenPort?: number;
   /** Built-in free model gateway; defaults to DAILYBOT_FREE_GATEWAY_URL, and an untrusted value leaves it unconfigured. */
   freeGatewayUrl?: string;
+  /** Enterprise authorization gateway; absent means enterprise models cannot be enabled. */
+  enterpriseGatewayUrl?: string;
+  /** Host-only direct enterprise key; otherwise read the private enterprise-api-key file in dataDir. */
+  enterpriseApiKey?: string;
   /** Test-only connector plugins in place of the built-in ones. */
   connectorPlugins?: readonly AnyConnectorPlugin[];
   /** Test-only replacement for the connectors' HTTP client. */
@@ -97,7 +103,13 @@ export async function openApplication(options: AppOptions) {
     const capabilities = new BotCapabilityService(store, bots);
     const freeGatewayUrl = parseGatewayUrl(options.freeGatewayUrl ?? process.env.DAILYBOT_FREE_GATEWAY_URL);
     const budget = new RequestBudget(store, options.testHooks);
-    modelService = new ModelService(dir, store, budget, options.testProviders, freeGatewayUrl);
+    const enterpriseGatewayInput = options.enterpriseGatewayUrl ?? process.env.DAILYBOT_ENTERPRISE_GATEWAY_URL;
+    const enterpriseGatewayUrl = parseGatewayUrl(enterpriseGatewayInput);
+    if (enterpriseGatewayInput !== undefined && !enterpriseGatewayUrl) {
+      throw new AppError('企业授权网关地址无效，请配置 HTTPS 地址；不会回落到固定授权模式。');
+    }
+    const enterpriseApiKey = enterpriseGatewayUrl ? undefined : options.enterpriseApiKey ?? await readEnterpriseApiKey(dir);
+    modelService = new ModelService(dir, store, budget, options.testProviders, freeGatewayUrl, enterpriseGatewayUrl, enterpriseApiKey);
     const models = modelService;
     const { health, router } = models;
     await models.refreshCatalog();

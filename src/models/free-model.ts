@@ -70,7 +70,7 @@ type GatewayReply =
 export async function callGateway(
   gatewayUrl: string,
   path: string,
-  init: { method: 'GET' | 'POST'; token?: string; body?: unknown },
+  init: { method: 'GET' | 'POST'; token?: string; body?: unknown; signal?: AbortSignal },
 ): Promise<GatewayReply> {
   const headers: Record<string, string> = {};
   if (init.token) headers['x-api-key'] = init.token;
@@ -81,7 +81,9 @@ export async function callGateway(
       method: init.method,
       headers,
       body: init.body === undefined ? undefined : JSON.stringify(init.body),
-      signal: AbortSignal.timeout(GATEWAY_TIMEOUT_MS),
+      signal: init.signal ? AbortSignal.any([init.signal, AbortSignal.timeout(GATEWAY_TIMEOUT_MS)])
+        : AbortSignal.timeout(GATEWAY_TIMEOUT_MS),
+      redirect: 'error',
     });
   } catch {
     return { kind: 'unreachable' };

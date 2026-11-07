@@ -1,6 +1,7 @@
 import type { TaskRecord } from '../../contracts/domain.js';
 import { delegationIntent } from '../../bots/delegation-intent.js';
 import { FREE_PROVIDER_ID } from '../free-model.js';
+import { ENTERPRISE_PROVIDER_ID } from '../enterprise.js';
 import type { FallbackReason } from './failures.js';
 
 export type Tier = 'strong' | 'fast' | 'economy';
@@ -280,8 +281,13 @@ export function rankCandidates(
   tier: Tier,
   now: Date,
 ): RouteCandidate[] {
-  const own = rankOwnModels(models.filter((model) => model.providerId !== FREE_PROVIDER_ID), health, tier, now);
+  const own = rankOwnModels(models.filter(model =>
+    model.providerId !== FREE_PROVIDER_ID && model.providerId !== ENTERPRISE_PROVIDER_ID), health, tier, now);
   if (own.length > 0) return own;
+  const enterprise = models.find(model => model.providerId === ENTERPRISE_PROVIDER_ID);
+  if (enterprise && !health.needsReauth.has(ENTERPRISE_PROVIDER_ID)) {
+    return [{ providerId: enterprise.providerId, modelId: enterprise.modelId, subscription: false, crossTier: false }];
+  }
   const free = models.find((model) => model.providerId === FREE_PROVIDER_ID);
   if (!free || health.needsReauth.has(FREE_PROVIDER_ID)) return [];
   return [{ providerId: free.providerId, modelId: free.modelId, subscription: free.subscription, crossTier: false }];

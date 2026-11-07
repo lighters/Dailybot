@@ -9,6 +9,7 @@ const RECOVERY_DRILLS = [
   'tests/connector-generation-recovery.test.ts',
   'tests/connector-write-recovery.test.ts',
   'tests/digest-recovery.test.ts',
+  'tests/enterprise-recovery.test.ts',
   'tests/dispatcher-retry-recovery.test.ts',
   'tests/goals-recovery.test.ts',
   'tests/group-chat-recovery.test.ts',

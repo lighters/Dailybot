@@ -114,6 +114,19 @@ export class GatewayStore {
     return { code };
   }
 
+  issueEnterpriseCode(userName: string): { code: string; deviceId: string } {
+    const code = `dbe_${randomBytes(TOKEN_BYTES).toString('base64url')}`;
+    const userId = randomUUID();
+    const deviceId = randomUUID();
+    const created = this.now().toISOString();
+    return this.transaction(() => {
+      this.db.prepare('INSERT INTO users (id, name, created_at) VALUES (?, ?, ?)').run(userId, userName, created);
+      this.db.prepare('INSERT INTO devices (id, user_id, name, token_hash, created_at) VALUES (?, ?, ?, ?, ?)')
+        .run(deviceId, userId, userName, sha256(code), created);
+      return { code, deviceId };
+    });
+  }
+
   redeem(code: string, deviceName: string): { token: string; deviceId: string } | undefined {
     const token = TOKEN_PREFIX + randomBytes(TOKEN_BYTES).toString('base64url');
     const deviceId = randomUUID();

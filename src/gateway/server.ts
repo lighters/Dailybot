@@ -59,6 +59,8 @@ export interface GatewayServerOptions {
   store: GatewayStore;
   upstreamUrl: string;
   upstreamKey: string;
+  /** Enables enterprise OpenAI forwarding; the model is server-owned, never supplied by clients. */
+  openAIModel?: string;
   fetch?: typeof fetch;
   /** Bounds the wait for upstream response headers only; a stream that has started is never cut by it. */
   upstreamHeadersTimeoutMs?: number;
@@ -90,7 +92,10 @@ function parseJson(text: string): unknown {
 
 function usageOfJson(body: unknown): TokenUsage {
   const usage = isRecord(body) ? body.usage : undefined;
-  return { inputTokens: numberField(usage, 'input_tokens'), outputTokens: numberField(usage, 'output_tokens') };
+  return {
+    inputTokens: numberField(usage, 'input_tokens') ?? numberField(usage, 'prompt_tokens'),
+    outputTokens: numberField(usage, 'output_tokens') ?? numberField(usage, 'completion_tokens'),
+  };
 }
 
 /** Reads token counts out of an SSE stream without altering or retaining the bytes that pass through. */
@@ -113,9 +118,16 @@ class SseUsageTracker {
 
   private read(line: string): void {
     if (!line.startsWith('data:')) return;
-    if (!line.includes('"message_start"') && !line.includes('"message_delta"')) return;
     const event = parseJson(line.slice('data:'.length).trim());
     if (!isRecord(event)) return;
+    if (Array.isArray(event.choices)) {
+      const usage = usageOfJson(event);
+      this.usage = {
+        inputTokens: usage.inputTokens ?? this.usage.inputTokens,
+        outputTokens: usage.outputTokens ?? this.usage.outputTokens,
+      };
+      return;
+    }
     const usage = event.type === 'message_start' && isRecord(event.message) ? event.message.usage : event.usage;
     if (event.type === 'message_start') {
       this.usage = { ...this.usage, inputTokens: numberField(usage, 'input_tokens') ?? this.usage.inputTokens };
@@ -165,7 +177,9 @@ export function createGatewayServer(options: GatewayServerOptions): FastifyInsta
 
   function authenticate(request: FastifyRequest, reply: FastifyReply): { userId: string; deviceId: string } | undefined {
     const token = deviceToken(request);
-    const auth = token ? store.authenticate(token) : undefined;
+    const enterprise = Boolean(options.openAIModel);
+    const expectedPrefix = enterprise ? 'dbe_' : 'dbf_';
+    const auth = token?.startsWith(expectedPrefix) ? store.authenticate(token) : undefined;
     if (!auth) fail(reply, 'invalid_token');
     else if (auth === 'revoked') fail(reply, 'device_revoked');
     else return auth;
@@ -179,7 +193,7 @@ export function createGatewayServer(options: GatewayServerOptions): FastifyInsta
     const valid =
       typeof code === 'string' && code.length > 0 && code.length <= MAX_CODE_LENGTH &&
       typeof deviceName === 'string' && deviceName.length > 0 && deviceName.length <= MAX_NAME_LENGTH;
-    const device = valid ? store.redeem(code, deviceName) : undefined;
+    const device = valid && !options.openAIModel ? store.redeem(code, deviceName) : undefined;
     if (!device) return fail(reply, 'invite_invalid');
     return { token: device.token, deviceId: device.deviceId };
   });
@@ -197,17 +211,23 @@ export function createGatewayServer(options: GatewayServerOptions): FastifyInsta
     return reply.code(204).send();
   });
 
-  server.post('/v1/messages', async (request, reply) => {
+  async function forward(request: FastifyRequest, reply: FastifyReply, openAI = false) {
     const auth = authenticate(request, reply);
     if (!auth) return reply;
     const body = request.body;
     if (!isRecord(body)) return plainError(reply, 400, MALFORMED_REQUEST);
-    const requested = body.max_tokens;
+    if (openAI && (!Array.isArray(body.messages) || body.messages.length === 0)) {
+      return plainError(reply, 400, MALFORMED_REQUEST);
+    }
+    const requested = body.max_tokens === undefined && openAI ? body.max_completion_tokens : body.max_tokens;
     if (requested !== undefined && !(Number.isInteger(requested) && Number(requested) >= 1)) {
       return plainError(reply, 400, INVALID_MAX_TOKENS);
     }
     const maxTokens = Math.min(typeof requested === 'number' ? requested : MAX_OUTPUT_TOKENS, MAX_OUTPUT_TOKENS);
-    const forwarded = JSON.stringify({ ...body, model: UPSTREAM_MODEL, max_tokens: maxTokens });
+    const forwarded = JSON.stringify(openAI ? {
+      ...body, model: options.openAIModel, max_tokens: maxTokens, max_completion_tokens: undefined,
+      ...(body.stream === true ? { stream_options: { include_usage: true } } : {}),
+    } : { ...body, model: UPSTREAM_MODEL, max_tokens: maxTokens });
 
     const reserved = store.reserve(auth.userId);
     if (typeof reserved === 'string') return fail(reply, reserved);
@@ -232,19 +252,23 @@ export function createGatewayServer(options: GatewayServerOptions): FastifyInsta
       return reply;
     }
 
-    const headers: Record<string, string> = {
+    const headers: Record<string, string> = openAI ? {
+      authorization: `Bearer ${upstreamKey}`, 'content-type': 'application/json',
+    } : {
       'x-api-key': upstreamKey,
       'content-type': 'application/json',
       'anthropic-version': headerValue(request.headers['anthropic-version']) ?? DEFAULT_ANTHROPIC_VERSION,
     };
     const beta = headerValue(request.headers['anthropic-beta']);
-    if (beta) headers['anthropic-beta'] = beta;
+    if (!openAI && beta) headers['anthropic-beta'] = beta;
 
     let upstream: Response;
     const headersTimer = setTimeout(() => controller.abort(), headersTimeoutMs);
     try {
       // A redirect would resend x-api-key to whatever host it names, since fetch strips only Authorization cross-origin.
-      upstream = await upstreamFetch(upstreamEndpoint, {
+      const endpoint = openAI
+        ? `${options.upstreamUrl.replace(/\/+$/u, '')}/chat/completions` : upstreamEndpoint;
+      upstream = await upstreamFetch(endpoint, {
         method: 'POST',
         headers,
         body: forwarded,
@@ -257,7 +281,7 @@ export function createGatewayServer(options: GatewayServerOptions): FastifyInsta
     } finally {
       clearTimeout(headersTimer);
     }
-    if (upstream.status >= 500 || UPSTREAM_FAULT_STATUSES.has(upstream.status)) {
+    if (upstream.status >= 500 || UPSTREAM_FAULT_STATUSES.has(upstream.status) || (openAI && !upstream.ok)) {
       await upstream.body?.cancel().catch(() => undefined);
       finish(BAD_GATEWAY_STATUS);
       return fail(reply, 'upstream_error');
@@ -293,7 +317,12 @@ export function createGatewayServer(options: GatewayServerOptions): FastifyInsta
       finish(BAD_GATEWAY_STATUS);
       return fail(reply, 'upstream_error');
     }
-  });
+  }
+  if (options.openAIModel) {
+    server.post('/v1/chat/completions', (request, reply) => forward(request, reply, true));
+  } else {
+    server.post('/v1/messages', (request, reply) => forward(request, reply));
+  }
 
   return server;
 }

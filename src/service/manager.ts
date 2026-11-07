@@ -59,6 +59,8 @@ export interface ServiceDeps {
   devDataDir: string;
   /** DAILYBOT_FREE_GATEWAY_URL of the installing shell, carried into the launchd environment. */
   freeGatewayUrl?: string;
+  /** Undefined inherits the installed address; null explicitly removes it. */
+  enterpriseGatewayUrl?: string | null;
   /** launchd labels are per user whatever HOME is, so an acceptance build needs its own to leave the real host alone. */
   label?: string;
   sleep?(ms: number): Promise<void>;
@@ -150,7 +152,7 @@ export class ServiceManager {
     const installed = installedConfig(this.paths.plist);
     // A running service already owns its port; otherwise the port is chosen before anything is written.
     const port = running ? (installed?.port ?? SERVICE_PORT) : await this.freePort(installed?.port);
-    const config = this.desiredConfig(options.lan, options.dataDir ?? this.paths.dataDir, port);
+    const config = this.desiredConfig(options.lan, options.dataDir ?? this.paths.dataDir, port, installed);
     // A matching definition that is not loaded (failed bootstrap) still has to be loaded.
     if (state.loaded && this.installedConfigMatches(config)) {
       return { changed: false, imported: false, status: await this.status() };
@@ -258,7 +260,9 @@ export class ServiceManager {
     return { stdout: tailLines(this.paths.stdoutLog, lines), stderr: tailLines(this.paths.stderrLog, lines) };
   }
 
-  private desiredConfig(lan: boolean, dataDir: string, port: number): ServiceConfig {
+  private desiredConfig(lan: boolean, dataDir: string, port: number, installed?: ServiceConfig): ServiceConfig {
+    const enterpriseGatewayUrl = this.deps.enterpriseGatewayUrl === undefined
+      ? installed?.enterpriseGatewayUrl : this.deps.enterpriseGatewayUrl;
     return {
       nodePath: this.deps.nodePath,
       repoRoot: this.deps.repoRoot,
@@ -268,6 +272,7 @@ export class ServiceManager {
       stdoutLog: this.paths.stdoutLog,
       stderrLog: this.paths.stderrLog,
       ...(this.deps.freeGatewayUrl ? { freeGatewayUrl: this.deps.freeGatewayUrl } : {}),
+      ...(enterpriseGatewayUrl !== undefined && enterpriseGatewayUrl !== null ? { enterpriseGatewayUrl } : {}),
     };
   }
 

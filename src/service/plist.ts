@@ -11,12 +11,14 @@ export interface ServiceConfig {
   stderrLog: string;
   /** Written only when the installing environment names a free model gateway. */
   freeGatewayUrl?: string;
+  enterpriseGatewayUrl?: string;
 }
 
 const SERVER_ENTRY = join('dist', 'server', 'app', 'server.js');
 const LAN_HOST = '0.0.0.0';
 const LOCAL_HOST = '127.0.0.1';
 const FREE_GATEWAY_KEY = 'DAILYBOT_FREE_GATEWAY_URL';
+const ENTERPRISE_GATEWAY_KEY = 'DAILYBOT_ENTERPRISE_GATEWAY_URL';
 const XML_ESCAPES: Record<string, string> = {
   '&': '&amp;',
   '<': '&lt;',
@@ -64,6 +66,7 @@ export function buildPlist(config: ServiceConfig, label: string = SERVICE_LABEL)
     `    <key>DAILYBOT_DATA_DIR</key>\n    <string>${escapeXml(config.dataDir)}</string>`,
     `    <key>DAILYBOT_PORT</key>\n    <string>${config.port}</string>`,
     ...(config.freeGatewayUrl ? [`    <key>${FREE_GATEWAY_KEY}</key>\n    <string>${escapeXml(config.freeGatewayUrl)}</string>`] : []),
+    ...(config.enterpriseGatewayUrl !== undefined ? [entry(ENTERPRISE_GATEWAY_KEY, config.enterpriseGatewayUrl)] : []),
     '  </dict>',
     '  <key>RunAtLoad</key>',
     '  <true/>',
@@ -105,5 +108,10 @@ export function parsePlistConfig(xml: string): ServiceConfig | undefined {
   }
   const config: ServiceConfig = { nodePath, repoRoot, dataDir, port, lan: host === LAN_HOST, stdoutLog, stderrLog };
   const freeGatewayUrl = stringValue(xml, FREE_GATEWAY_KEY);
-  return freeGatewayUrl ? { ...config, freeGatewayUrl } : config;
+  const enterpriseGatewayUrl = stringValue(xml, ENTERPRISE_GATEWAY_KEY);
+  return {
+    ...config,
+    ...(freeGatewayUrl ? { freeGatewayUrl } : {}),
+    ...(enterpriseGatewayUrl !== undefined ? { enterpriseGatewayUrl } : {}),
+  };
 }

@@ -5,6 +5,8 @@ import { createGatewayServer } from './server.js';
 import { GatewayStore } from './store.js';
 
 const UPSTREAM_URL = 'https://api.minimaxi.com/anthropic';
+const ENTERPRISE_UPSTREAM_URL = 'https://s2api.yuncheng-group.com/v1';
+const ENTERPRISE_MODEL = 'gpt-6.1-terra';
 const DEFAULT_PORT = 8787;
 const DEFAULT_HOST = '127.0.0.1';
 const MAX_PORT = 65535;
@@ -25,8 +27,9 @@ function readPort(raw: string | undefined): number {
 }
 
 async function main(): Promise<void> {
-  const upstreamKey = process.env.MINIMAX_API_KEY;
-  if (!upstreamKey) exitWith(MISSING_KEY);
+  const enterprise = process.env.GATEWAY_MODE === 'enterprise';
+  const upstreamKey = enterprise ? process.env.ENTERPRISE_UPSTREAM_API_KEY : process.env.MINIMAX_API_KEY;
+  if (!upstreamKey) exitWith(enterprise ? '缺少 ENTERPRISE_UPSTREAM_API_KEY，企业授权网关未启动' : MISSING_KEY);
   const dataDir = process.env.GATEWAY_DATA_DIR;
   if (!dataDir) exitWith(MISSING_DATA_DIR);
   const port = readPort(process.env.GATEWAY_PORT);
@@ -35,7 +38,10 @@ async function main(): Promise<void> {
   mkdirSync(dataDir, { recursive: true });
   const store = new GatewayStore(join(dataDir, GATEWAY_DB_FILE));
   store.recoverInterrupted();
-  const server = createGatewayServer({ store, upstreamUrl: UPSTREAM_URL, upstreamKey, logger: { level: 'info' } });
+  const server = createGatewayServer({
+    store, upstreamUrl: enterprise ? ENTERPRISE_UPSTREAM_URL : UPSTREAM_URL, upstreamKey,
+    ...(enterprise ? { openAIModel: ENTERPRISE_MODEL } : {}), logger: { level: 'info' },
+  });
 
   let closing = false;
   const shutdown = async () => {

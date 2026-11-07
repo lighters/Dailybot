@@ -77,6 +77,7 @@ export function serviceManager(payloadRoot: string, home: string, label: string)
     fetchHealth,
     devDataDir: join(payloadRoot, DEV_DATA_DIR),
     freeGatewayUrl: process.env.DAILYBOT_FREE_GATEWAY_URL || undefined,
+    enterpriseGatewayUrl: process.env.DAILYBOT_ENTERPRISE_GATEWAY_URL,
     label,
   };
   return new ServiceManager(deps);

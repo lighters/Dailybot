@@ -349,6 +349,17 @@ test('own models outrank the free model in every tier', () => {
   for (const tier of TIERS) expect(ids([FREE_MODEL, own], tier)).toEqual(['openai/gpt-x']);
 });
 
+test('enterprise authorization never displaces a personal model and precedes the legacy free fallback', () => {
+  const enterprise = model('dailybot-enterprise', 'gpt-6.1-terra', { outputPrice: undefined });
+  const own = model('openai', 'gpt-x', { outputPrice: 10 });
+  for (const tier of TIERS) {
+    expect(ids([FREE_MODEL, enterprise, own], tier)).toEqual(['openai/gpt-x']);
+    expect(ids([FREE_MODEL, enterprise], tier)).toEqual(['dailybot-enterprise/gpt-6.1-terra']);
+    expect(ids([FREE_MODEL, enterprise], tier, { failures: {}, needsReauth: new Set(['dailybot-enterprise']) }))
+      .toEqual(['dailybot-free/dailybot-free']);
+  }
+});
+
 test('free model fills every tier when nothing else is connected', () => {
   for (const tier of TIERS) {
     expect(rankCandidates([FREE_MODEL], NO_HEALTH, tier, NOW)).toEqual([
