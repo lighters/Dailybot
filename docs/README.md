@@ -74,6 +74,7 @@
 
 | 日期 | 文件 | 内容 | 状态 |
 |---|---|---|---|
+| 11-08 | [Dailybot 记忆设计 v1](design/2026-11-08-memory-selection-and-correction-design.md) | 每轮选取、确认纠正与下次交付评测 | 提案，未实施、未验收 |
 | 11-04 | [product-experience-design](design/2026-11-04-product-experience-design.md) · [完整交互稿 04](design/directions/workspace-next.html) · [验证记录](design/2026-11-04-product-prototype-verification.md) | 全产品体验提案 4：共享 token / 控件、账户菜单、导航文字态、设置密度与三宽联动原型 | 已确认；隔离分支已实现与验收，未安装发布，见 [实施验收](operations/2026-11-05-workspace-next-acceptance.md) |
 | 11-04 | [impeccable-settings-audit](design/2026-11-04-impeccable-settings-audit.md) · [优化稿 02](design/directions/alma-settings-refined.html) | 设置原型五维审计、桌面优先精修与 162 项状态/尺寸检查 | 优化稿待审阅，未改客户端 |
 | 11-04 | [visual-quality-baseline-design](design/2026-11-04-visual-quality-baseline-design.md) | Owner 确认的视觉底线、冻结截图、设计方法、验收与优化优先级 | 视觉标准已确认；优化待实施 |
