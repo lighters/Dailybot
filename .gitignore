@@ -1192,3 +1192,11 @@ outputs/bot-context-20261113/*
 !outputs/bot-context-20261113/context-1280.png
 !outputs/bot-context-20261113/context-1920.png
 !outputs/bot-context-20261113/context-375.png
+
+# Reviewed compact synthetic global-list receipts, 2026-11-13.
+!outputs/global-lists-20261113/
+outputs/global-lists-20261113/*
+!outputs/global-lists-20261113/independent-summary.json
+!outputs/global-lists-20261113/global-1280.png
+!outputs/global-lists-20261113/global-1920.png
+!outputs/global-lists-20261113/global-375.png
