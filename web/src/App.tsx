@@ -102,6 +102,13 @@ type ResultsRead = {
   deliverables?: DeliverableListing[];
   error?: string;
 };
+type InboxSnapshot = { items: InboxItem[]; upcoming: UpcomingPlan[] };
+type InboxRead = {
+  status: 'loading' | 'ready' | 'unavailable';
+  snapshot?: InboxSnapshot;
+  error?: string;
+};
+const INBOX_CONNECTION_FAILED = '连接不到 Dailybot，暂时无法读取计划结果。';
 
 function resultConditionKey(query: string, filters: ResultFilters): string {
   return JSON.stringify([query.trim(), filters.botId, filters.from, filters.to]);
@@ -145,8 +152,9 @@ export function App() {
   // 继续修改: the result the next message reworks.
   const [revision, setRevision] = useState<Deliverable>();
   const [results, setResults] = useState<ResultsRead>({ key: '', status: 'loading' });
-  const [inbox, setInbox] = useState<InboxItem[]>([]);
-  const [upcoming, setUpcoming] = useState<UpcomingPlan[]>([]);
+  const [inbox, setInbox] = useState<InboxRead>({ status: 'loading' });
+  const inboxRequest = useRef(0);
+  useEffect(() => () => { inboxRequest.current += 1; }, []);
   const [resultsQuery, setResultsQuery] = useState('');
   const [resultsFilter, setResultsFilter] = useState<ResultFilters>({ botId: '', from: '', to: '' });
   const resultsRequest = useRef(0);
@@ -996,13 +1004,20 @@ export function App() {
     setRevision(deliverable);
   }
   async function loadInbox() {
+    const request = ++inboxRequest.current;
+    setInbox(previous => ({ status: 'loading', snapshot: previous.snapshot }));
     try {
       const loaded = await api<{ items: InboxItem[]; upcoming: UpcomingPlan[] }>('/api/inbox');
-      setInbox(loaded.items);
-      // A host from before this list sends none.
-      setUpcoming(loaded.upcoming ?? []);
+      if (request !== inboxRequest.current) return;
+      // A host from before the upcoming list sends none.
+      setInbox({ status: 'ready', snapshot: { items: loaded.items, upcoming: loaded.upcoming ?? [] } });
     } catch (e) {
-      setError((e as Error).message);
+      if (request !== inboxRequest.current) return;
+      const message = (e as Error).message;
+      setInbox(previous => ({
+        status: 'unavailable', snapshot: previous.snapshot,
+        error: isConnectionError(message) ? INBOX_CONNECTION_FAILED : message,
+      }));
     }
   }
   // A new plan result raises the unread total; an open inbox follows it. Polls hand back a new but equal
@@ -1938,7 +1953,13 @@ export function App() {
             onSchedule={scheduleFrom}
           />
         ) : <>
-          <InboxPanel items={inbox} upcoming={upcoming} bots={bots} onOpen={openResult} />
+          <InboxPanel
+            items={inbox.snapshot?.items ?? []}
+            upcoming={inbox.snapshot?.upcoming ?? []}
+            readState={{ status: inbox.status, hasSnapshot: inbox.snapshot !== undefined, error: inbox.error }}
+            bots={bots}
+            onOpen={openResult}
+          />
           <ResultsPanel
             deliverables={currentResults.deliverables ?? []}
             readState={{
@@ -1953,7 +1974,10 @@ export function App() {
             bots={bots}
             filters={resultsFilter}
             onFilter={filterResults}
-            onRefresh={() => void loadResults(resultsQuery)}
+            onRefresh={() => {
+              void loadResults(resultsQuery);
+              void loadInbox();
+            }}
           />
           </>) : current ? (
           <Suspense fallback={null}>

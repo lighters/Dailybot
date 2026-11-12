@@ -61,6 +61,7 @@ const RECIPES: Record<string, Recipe> = {
   'e2e-shared-memory.mjs': { outOnly: true },
   'e2e-memory.mjs': {},
   'e2e-phone-first-tap.mjs': {},
+  'e2e-inbox-read.mjs': { selfHosted: true, noSeed: true, outOnly: true },
   'e2e-results-read.mjs': { noSeed: true, seeds: ['seed-results-read.mts'] },
   'e2e-results.mjs': {},
   'e2e-memory-when.mjs': {},

@@ -709,3 +709,12 @@ producer36专项、38相关测试、Goals/IA/sweep与三宽本人看图通过；
 accepted200只清readError，原操作/能力与App独立警告不被顺便清除；复用唯一重新加载、SSE/reset及原轮询。
 确认POST与附带GET分开：GET失败不返回未保存，真实失败/未知仍保留原失败结果，不改id/body/重发、busy等待或成功收表单点。
 [验收](docs/operations/2026-11-13-botdetails-read-acceptance.md)记录分支及独审通过、最新main组合301/3359与相关E2E通过；未发布。
+
+
+### 计划结果读取状态（2026-11-13，第十五轮）
+
+原成果面板的计划结果分loading/ready/unavailable；无成功快照时计数—，仅成功真空可写未运行。
+items与upcoming同批接受；保留旧快照时明示上次/可能未更新，只接受最新已发读取的成功或失败。
+错误和恢复只作用于计划结果读域；原“刷新成果”同时重读计划结果与saved/candidate，两个域独立完成。
+不新增入口、按钮、CSS或API；原任务定位、returnSummary和标已读协议保持。
+[验收](docs/operations/2026-11-13-inbox-read-acceptance.md)区分producer、独审与最新主干组合。

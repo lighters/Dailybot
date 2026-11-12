@@ -2,6 +2,11 @@ import type { InboxItem, UpcomingPlan } from '../../src/contracts/inbox';
 import { shanghaiTime } from './shanghai-time';
 
 type InboxPanelProps = {
+  readState?: {
+    status: 'loading' | 'ready' | 'unavailable';
+    hasSnapshot: boolean;
+    error?: string;
+  };
   items: InboxItem[];
   upcoming: UpcomingPlan[];
   bots: { botId: string; name: string }[];
@@ -10,6 +15,9 @@ type InboxPanelProps = {
 
 // A run already due waits for the Mac to wake, the host to start, or today's budget; it is not scheduled in the past.
 const DUE = '已到时间，等待运行';
+const READING = '正在读取计划结果…';
+const UNAVAILABLE = '暂时无法读取计划结果。';
+const STALE = '当前展示上次计划结果和接下来安排，可能未更新。';
 
 /** When it ran, whether by hand or on schedule, and with how many materials. */
 function runLine(item: InboxItem): string {
@@ -18,13 +26,23 @@ function runLine(item: InboxItem): string {
 }
 
 /** Every plan run across assistants, newest first; opening one goes to the reply in that chat and marks it read. */
-export function InboxPanel({ items, upcoming, bots, onOpen }: InboxPanelProps) {
+export function InboxPanel({
+  items, upcoming, bots, onOpen, readState = { status: 'ready', hasSnapshot: true },
+}: InboxPanelProps) {
   const unread = items.filter(item => item.unread).length;
   const name = (botId: string) => bots.find(bot => bot.botId === botId)?.name ?? '助手';
+  const { status, hasSnapshot } = readState;
   return (
     <section className="task-panel results-panel inbox-panel">
-      <h3>计划结果 <span>{unread ? `${unread} 条未读` : `${items.length} 条`}</span></h3>
-      {upcoming.length > 0 && (
+      <h3>计划结果 <span>{hasSnapshot ? unread ? `${unread} 条未读` : `${items.length} 条` : '—'}</span></h3>
+      {status === 'loading' && <p className="details-caption" role="status">{READING}</p>}
+      {status === 'unavailable' && (
+        <p className="details-error" role="alert">{UNAVAILABLE}{readState.error}</p>
+      )}
+      {hasSnapshot && status !== 'ready' && (
+        <p className="details-caption">{STALE}</p>
+      )}
+      {hasSnapshot && upcoming.length > 0 && (
         <section className="inbox-upcoming" aria-label="接下来要运行的计划">
           <h4>接下来</h4>
           <ul>
@@ -37,10 +55,10 @@ export function InboxPanel({ items, upcoming, bots, onOpen }: InboxPanelProps) {
           </ul>
         </section>
       )}
-      {items.length === 0 ? (
+      {hasSnapshot && items.length === 0 && status === 'ready' ? (
         <p className="inbox-empty">还没有计划运行过，结果会在这里显示。</p>
       ) : (
-        items.map(item => (
+        hasSnapshot && items.map(item => (
           <button
             key={item.taskId}
             className={item.unread ? 'result-entry inbox-entry unread' : 'result-entry inbox-entry'}
