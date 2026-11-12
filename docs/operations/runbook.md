@@ -877,3 +877,12 @@ HTML 下载保留表格与来源文字，使用浏览器打印可另存 PDF；�
 全局刷新失败不等于创建失败，勿以再次POST代替GET核对；过期全局批次仍应读取当前聊天和资料。
 连接专项中的live是本地合成Provider标记，不可据此报告真实模型接通。无API、数据结构或权限变更，回退Web不需迁移。
 [验收](2026-11-13-global-lists-acceptance.md)；分支证据不替代与第五轮e088的主干组合检查，未发布。
+
+### 目标操作保存回执与读取（2026-11-13，组合验收通过）
+
+目标pause/resume/link/unlink的可信POST回执直接投影对应Goal，旧全局读取失效，已知更高版本不被旧ACK替换。
+已保存与GET刷新分开：读取慢或失败不代表保存失败，不以重复POST代替核对；未知或409不假成功，不自动重发。
+构建后按pw-local/受管Chromium运行`pnpm e2e e2e-goal-receipts.mjs --keep`，
+runner recipe为noSeed加seed-goal-receipts.mts；33业务状态检查不包含手机错误提示已通过的声明。
+375宽四项读取503告警当前被目标全屏面板下的隐藏conversation遮住，明确待第九轮修复；DOM有内容不算用户可见。
+无API、存储、模型或权限改动，回滚Web不迁移数据、不重复保存目标。[验收与限制](2026-11-13-goal-receipts-acceptance.md)。

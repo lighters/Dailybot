@@ -1211,3 +1211,12 @@ outputs/goal-plan-status-20261113/*
 !outputs/goal-plan-status-20261113/goal-plan-status-product-1280.png
 !outputs/goal-plan-status-20261113/goal-plan-status-product-1920.png
 !outputs/goal-plan-status-20261113/goal-plan-status-product-375.png
+
+# Synthetic goal receipt acceptance (2026-11-13)
+!outputs/goal-receipts-20261113/
+outputs/goal-receipts-20261113/*
+!outputs/goal-receipts-20261113/integrated-summary.json
+!outputs/goal-receipts-20261113/goal-receipt-1280.png
+!outputs/goal-receipts-20261113/goal-receipt-1920.png
+!outputs/goal-receipts-20261113/goal-receipt-375.png
+!outputs/goal-receipts-20261113/known-phone-read-error.png

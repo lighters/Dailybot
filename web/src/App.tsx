@@ -1322,6 +1322,14 @@ export function App() {
       setError((e as Error).message);
     }
   }
+  function onGoalSaved(goal: Goal) {
+    invalidateGlobalReads();
+    setGoals(previous => {
+      const known = previous.find(item => item.goalId === goal.goalId);
+      if (known && known.revision > goal.revision) return previous;
+      return known ? previous.map(item => item.goalId === goal.goalId ? goal : item) : [...previous, goal];
+    });
+  }
   function onCreated(bot: BotDefinition) {
     invalidateGlobalReads();
     setBots(previous => previous.some(item => item.botId === bot.botId) ? previous : [...previous, bot]);
@@ -1854,10 +1862,11 @@ export function App() {
             onAct={async (goal, action) => {
               setGoalBusy(true);
               try {
-                await api(`/api/goals/${goal.goalId}/actions`, { action, expectedRevision: goal.revision });
+                const saved = await api<Goal>(`/api/goals/${goal.goalId}/actions`, { action, expectedRevision: goal.revision });
+                onGoalSaved(saved);
               } finally {
                 setGoalBusy(false);
-                await refreshActivity();
+                void refreshActivity();
               }
             }}
             onOpenChat={botId => { setPanel(undefined); switchBot(botId); }}
@@ -1867,10 +1876,13 @@ export function App() {
             onLink={async (goal, routineId, linked) => {
               setGoalBusy(true);
               try {
-                await api(`/api/goals/${goal.goalId}/routines`, { routineId, linked, expectedRevision: goal.revision });
+                const saved = await api<Goal>(`/api/goals/${goal.goalId}/routines`, {
+                  routineId, linked, expectedRevision: goal.revision,
+                });
+                onGoalSaved(saved);
               } finally {
                 setGoalBusy(false);
-                await refreshActivity();
+                void refreshActivity();
               }
             }}
           />

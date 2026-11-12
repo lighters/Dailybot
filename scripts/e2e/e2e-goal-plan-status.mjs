@@ -138,6 +138,24 @@ try {
       await route.fulfill({ response });
     };
     await page.route(/\/api\/goals$/u, holdGoals);
+    let releaseReceipt;
+    const receiptAllowed = new Promise(accept => {
+      releaseReceipt = accept;
+    });
+    let resumeReceipt;
+    let resumePosts = 0;
+    const actionUrl = `${base}/api/goals/${seed.goalId}/actions`;
+    const holdReceipt = async (route) => {
+      resumePosts++;
+      const response = await route.fetch();
+      assert.equal(response.status(), 200);
+      resumeReceipt = await response.json();
+      await receiptAllowed;
+      await route.fulfill({ response });
+    };
+    const observedReceipt = external ? undefined : page.waitForResponse(response =>
+      response.url() === actionUrl && response.request().method() === 'POST');
+    if (!external) await page.route(actionUrl, holdReceipt);
     const activeDetails = page.waitForResponse(async (response) => {
       if (!response.url().endsWith(`/api/bots/${seed.botId}/details`) || !response.ok())
         return false;
@@ -155,8 +173,25 @@ try {
     if (goal.status !== 'active' || plan.paused || /计划已单独恢复|随目标暂停|下次计划时间/u.test(pendingResume)) {
       report.failures.push(`${external ? 'external' : 'local'} resume cannot combine new plans with an older goal`);
     }
-    report.checks.push({ name: `${external ? 'external' : 'local'} resume waits for current goal snapshot`,
+    report.checks.push({ name: `${external ? 'external' : 'local'} resume without receipt waits for current goal snapshot`,
       pendingResume, persistedStatus: goal.status, persistedRevision: goal.revision, persistedPaused: plan.paused });
+    if (!external) {
+      assert.equal(resumePosts, 1);
+      assert.equal(resumeReceipt?.revision, goal.revision);
+      assert.equal(resumeReceipt?.status, 'active');
+      assert.equal(await page.getByRole('button', { name: '继续', exact: true }).count(), 1);
+      releaseReceipt();
+      await (await observedReceipt).finished();
+      await page.getByRole('button', { name: '暂停', exact: true }).waitFor();
+      await row.getByText(/下次计划时间/u).waitFor();
+      const acknowledgedSummary = await row.innerText();
+      assert(acknowledgedSummary.includes(time(plan.nextRunAt)));
+      assert(!/随目标暂停|计划已单独恢复/u.test(acknowledgedSummary));
+      report.checks.push({ name: 'trusted local resume receipt updates goal and plan before the list GET finishes',
+        acknowledgedRevision: resumeReceipt.revision, acknowledgedSummary, posts: resumePosts });
+      assert.equal(resumePosts, 1);
+      await page.unroute(actionUrl, holdReceipt);
+    }
     releaseGoals();
     await page.getByRole('button', { name: '暂停', exact: true }).waitFor();
     await row.getByText(/下次计划时间/u).waitFor();
