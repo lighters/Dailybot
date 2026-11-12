@@ -64,3 +64,10 @@ root使用最终runner复跑presence退出0。此处五项选定recipe通过，*
 不改变模型/权限/预算，不构成长稳测试或24×7运行验收；未发布。
 
 [presence实际准入与取消回执](../../outputs/e2e-host-20261113/presence-e2e.json)。最终补脚本后完整check仍为297文件/3325测试通过。
+
+## 与最终群聊修复组合
+
+已集成 main `d40806f3`（PR98），保留其三项群聊recipe，runner生命周期实现与已独审版本相同。
+`pnpm check --base d40806f3`再次通过297文件/3325测试及构建，日志`dailybot-e2e-host-main98-check.log`。
+最终runner/生产dist组合再跑附件回执16场景`MNwK1V`、presence`pkN2Jn`、IA`aKJEYv`，全部退出0；
+对应目录均在系统临时根下，日志`dailybot-e2e-host-main98-e2e.log`。没有用旧runner结果冒充这次组合结果。

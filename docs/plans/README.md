@@ -8,6 +8,7 @@
 |---|---|
 | [2026-11-13-e2e-host.md](2026-11-13-e2e-host.md) | E2E临时宿主精确归属、占用端口拒绝、日志与有界自有进程收尾 |
 | [2026-11-12-context-reliability.md](2026-11-12-context-reliability.md) | 聊天/Page读取顺序与记忆重试幂等，独立分支交付 |
+| [2026-11-13-group-read.md](2026-11-13-group-read.md) | 群聊快照顺序与访问隔离，保留业务写请求与实际结束态 |
 | [2026-11-12-goal-assignment.md](2026-11-12-goal-assignment.md) | 冻结目标归属，精确进展投影与目标子页最近运行，历史未知不回填 |
 | [2026-11-12-goal-hold.md](2026-11-12-goal-hold.md) | 目标仍控制计划暂停时禁止直接手动运行，保留幂等重放、单计划接管与历史复用 |
 | [2026-11-07-enterprise-authorization.md](2026-11-07-enterprise-authorization.md) | 企业授权码按需启用、设备令牌与上游隔离；实现中，真实部署待指定 |
@@ -64,3 +65,5 @@
 | [2026-11-03-roadmap-archive.md](2026-11-03-roadmap-archive.md) | Roadmap 精简前快照：M0–M6、竞品对照与迭代记录，仅供追溯，不作为执行清单 |
 | [dailybot-mvp-plan.md](dailybot-mvp-plan.md) | MVP 实现计划（10-13），状态以 ROADMAP 为准 |
 | [grokbot-iteration-20261015.md](grokbot-iteration-20261015.md) | Grok Bot 对照迭代：资料、协作与成果（10-15） |
+
+- [2026-11-13 群聊准入回执](2026-11-13-group-admission-ack.md)：消费附件与持久草稿、请求身份归属。

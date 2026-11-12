@@ -843,3 +843,16 @@ HTML 下载保留表格与来源文字，使用浏览器打印可另存 PDF；�
 通过`pw-local`进入受管Chromium后，执行`pnpm e2e e2e-group-results.mjs e2e-group-rework.mjs e2e-persistent-chain.mjs --keep`。
 脚本使用runner临时数据与Faux；UI操作核保存、原Stage改稿、收录/取消，末尾HTTP/Faux另核计划冻结。
 技能保存、计划草稿、Page发布和收藏分别断言；[验收](2026-11-13-page-flow-e2e-acceptance.md)。
+
+### 群聊读取可靠性（2026-11-13）
+
+`pnpm e2e e2e-group-read.mjs e2e-group-read-ui.mjs --keep`，先构建当前树，按上文使用pw-local和受管Chromium。
+前者是实际Faux/HTTP状态与持久响应延迟；后者明确为真实组件加合成API，覆盖父Page回调、StrictMode与实际发送结束态。
+只改变Web快照接受顺序，不改API、数据结构、模型、预算或授权；回滚代码无需迁移数据。
+[验收](2026-11-13-group-read-acceptance.md)。
+
+### 群聊已接收后的本地状态（2026-11-13）
+
+已接收回执按冻结 Task 的附件 id 清理输入；写后读取失败单独提示，不把已用附件带进下一条。
+只有仍拥有原 pending 记录的请求可删除它，离开聊天后旧回执不删除新草稿。
+草稿与 pending 格式兼容，无数据迁移；回滚 Web 即可，切勿手工重写 Task。

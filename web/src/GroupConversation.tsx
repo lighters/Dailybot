@@ -341,6 +341,22 @@ export function GroupConversation(props: GroupConversationProps) {
     listing, tick, onChanged, onError, banner, strip, computerLocal, onDecideCommand, onStopCommand, focus, onFocused,
   } = props;
   const groupId = listing.group.groupId;
+  const visitActive = useRef(true);
+  const visitSequence = useRef(0);
+  const readsAsked = useRef(0);
+  const readsShown = useRef(0);
+  useEffect(() => {
+    visitActive.current = true;
+    return () => {
+      visitActive.current = false;
+      visitSequence.current += 1;
+      // Leave a sequence gap so a StrictMode setup cannot revive the previous setup's failed read.
+      readsShown.current = ++readsAsked.current;
+    };
+  }, [groupId]);
+  function reportError(message: string) {
+    if (visitActive.current) onError(message);
+  }
   const pageDetail = props.pageDetail?.deliverable.groupId === groupId ? props.pageDetail : undefined;
   const pageOpen = Boolean(pageDetail);
   const pageDetailRef = useRef(pageDetail);
@@ -352,6 +368,7 @@ export function GroupConversation(props: GroupConversationProps) {
     revisionTurn.current = undefined;
   }, [pageOpen, pageDetail?.deliverable.rootId]);
   function trackRevision(task: TaskRecord, sentPage?: Deliverable) {
+    if (!visitActive.current) return;
     const page = pageDetailRef.current?.deliverable;
     if (!page || page !== sentPage) return;
     revisionTurn.current = rememberPageRevision(page, task);
@@ -399,11 +416,16 @@ export function GroupConversation(props: GroupConversationProps) {
   const following = useRef(true);
   const caretAt = useRef<number | undefined>(undefined);
   const load = useCallback(async () => {
+    if (!visitActive.current) return;
+    const request = ++readsAsked.current;
     try {
       const [value, pending] = await Promise.all([
         api<GroupChatPayload>(`/api/groups/${groupId}/chat`),
         api<{ attachments: BotAttachment[] }>(`/api/groups/${groupId}/attachments`),
       ]);
+      // A newer snapshot or a different visit owns every projection, including the parent's Page callback.
+      if (!visitActive.current || request <= readsShown.current) return;
+      readsShown.current = request;
       setChat(value);
       setAttachments(pending.attachments);
       const page = pageDetailRef.current?.deliverable;
@@ -412,7 +434,7 @@ export function GroupConversation(props: GroupConversationProps) {
       );
       if (updated) pageCallbacks.current.onPageUpdated?.(updated);
     } catch (e) {
-      onError((e as Error).message);
+      if (visitActive.current && request >= readsShown.current) onError((e as Error).message);
     }
   }, [groupId, onError]);
   useEffect(() => { void load(); }, [load, tick]);
@@ -443,7 +465,7 @@ export function GroupConversation(props: GroupConversationProps) {
       message.scrollIntoView({ behavior: 'instant', block: 'start' });
       message.focus({ preventScroll: true });
     } else {
-      onError(OLDER_THAN_PAGE);
+      reportError(OLDER_THAN_PAGE);
     }
     onFocused?.();
   }, [chat, focus, onFocused, onError, pageOpen]);
@@ -476,7 +498,7 @@ export function GroupConversation(props: GroupConversationProps) {
   function saveDraft(next: GroupDraft) {
     setComposer(next);
     try { localStorage.setItem(draftKey, JSON.stringify(next)); }
-    catch { onError('草稿未能保存到本地，请保留当前页面并检查本地存储。'); }
+    catch { reportError('草稿未能保存到本地，请保留当前页面并检查本地存储。'); }
   }
   function setReplyTo(message?: GroupDraft['quote']) {
     saveDraft({ ...composer, quote: message });
@@ -515,14 +537,29 @@ export function GroupConversation(props: GroupConversationProps) {
       setPicker({ ...picker, index: (picker.index + step) % options.length });
     }
   }
+  function currentVisit(visit: number) {
+    return visitActive.current && visit === visitSequence.current;
+  }
+  function clearPending(saved: string | null) {
+    if (saved !== null && localStorage.getItem(pendingKey) === saved) localStorage.removeItem(pendingKey);
+  }
+  function acknowledgeAdmission(task: TaskRecord, visit: number) {
+    if (!currentVisit(visit)) return;
+    // A confirmed admission consumed these files even when its following read is unavailable.
+    readsShown.current = ++readsAsked.current;
+    const consumed = new Set((task.libraryContext ?? []).filter(note => note.attachment).map(note => note.id));
+    setAttachments(previous => previous.filter(file => !consumed.has(file.id)));
+  }
   async function send() {
     if (!draft.trim() || sending || current || !open) return;
+    const visit = visitSequence.current;
     setSending(true);
     following.current = true;
     try {
+      const submittedDraft = localStorage.getItem(draftKey);
       let saved = localStorage.getItem(pendingKey);
       if (saved !== null && staleGroupSend(saved, Date.now())) {
-        localStorage.removeItem(pendingKey);
+        clearPending(saved);
         saved = null;
       }
       let message;
@@ -539,16 +576,18 @@ export function GroupConversation(props: GroupConversationProps) {
           const admitted = await api<TaskRecord>(
             `/api/groups/${groupId}/messages/requests/${encodeURIComponent(stored.requestId)}`,
           );
+          acknowledgeAdmission(admitted, visit);
           trackRevision(admitted, pageDetail?.deliverable);
-          localStorage.removeItem(pendingKey);
-          onError('上一条消息之前已经发出；当前草稿保留着，请核对后再发送。');
+          clearPending(saved);
+          reportError('上一条消息之前已经发出；当前草稿保留着，请核对后再发送。');
           await load();
           onChanged();
           return;
         } catch (error) {
           // Only "not found" says it never got in; anything else (offline, device access) keeps it unresolved.
           if (!(error instanceof ApiError && error.status === 404)) throw error;
-          localStorage.removeItem(pendingKey);
+          if (!currentVisit(visit) || localStorage.getItem(pendingKey) !== saved) return;
+          clearPending(saved);
           saved = null;
           if (!message) throw invalid;
         }
@@ -559,29 +598,31 @@ export function GroupConversation(props: GroupConversationProps) {
       }
       const attempt = groupSendAttempt(message, saved, newRequestId());
       // Persist before sending: a lost response or remount must replay the same frozen request, even after editing.
-      localStorage.setItem(pendingKey, JSON.stringify({ ...attempt.payload, savedAt: Date.now() }));
+      const pending = JSON.stringify({ ...attempt.payload, savedAt: Date.now() });
+      localStorage.setItem(pendingKey, pending);
       try {
         const admitted = await api<TaskRecord>(`/api/groups/${groupId}/messages`, attempt.payload);
+        acknowledgeAdmission(admitted, visit);
         trackRevision(admitted, pageDetail?.deliverable);
       } catch (error) {
         if (error instanceof ApiError && neverAdmitted(error.status, error.message)) {
-          localStorage.removeItem(pendingKey);
+          clearPending(pending);
         }
         throw error;
       }
-      localStorage.removeItem(pendingKey);
-      if (attempt.current) {
+      clearPending(pending);
+      if (attempt.current && currentVisit(visit) && localStorage.getItem(draftKey) === submittedDraft) {
         localStorage.removeItem(draftKey);
         setComposer({ content: '', mentions: [] });
-      } else {
-        onError('上一条发送已确认，当前草稿已保留。请核对后再次发送这条新消息。');
+      } else if (currentVisit(visit)) {
+        reportError('上一条发送已确认，当前草稿已保留。请核对后再次发送这条新消息。');
       }
       await load();
       onChanged();
     } catch (e) {
-      onError(e instanceof TypeError ? '发送结果尚未确认，请保留草稿并重试；同一请求不会重复交办。' : (e as Error).message);
+      reportError(e instanceof TypeError ? '发送结果尚未确认，请保留草稿并重试；同一请求不会重复交办。' : (e as Error).message);
     } finally {
-      setSending(false);
+      if (visitActive.current) setSending(false);
     }
   }
   // Files for this group's next message only; the server keeps them until it is sent or they are removed.
@@ -594,9 +635,9 @@ export function GroupConversation(props: GroupConversationProps) {
       await api(`/api/groups/${groupId}/attachments`, { requestId: newRequestId(), ...body });
       await load();
     } catch (e) {
-      onError((e as Error).message);
+      reportError((e as Error).message);
     } finally {
-      setAdding(false);
+      if (visitActive.current) setAdding(false);
     }
   }
   async function removeFile(attachmentId: string) {
@@ -604,7 +645,7 @@ export function GroupConversation(props: GroupConversationProps) {
       await api(`/api/groups/${groupId}/attachments/${attachmentId}`, {}, 'DELETE');
       await load();
     } catch (e) {
-      onError((e as Error).message);
+      reportError((e as Error).message);
     }
   }
   // 保存为成果 of one reply; the saved state comes back with the group's chat.
@@ -616,9 +657,9 @@ export function GroupConversation(props: GroupConversationProps) {
       await load();
       onChanged();
     } catch (e) {
-      onError((e as Error).message);
+      reportError((e as Error).message);
     } finally {
-      setSavingResult(undefined);
+      if (visitActive.current) setSavingResult(undefined);
     }
   }
   async function stop(taskId: string) {
@@ -629,9 +670,9 @@ export function GroupConversation(props: GroupConversationProps) {
       await load();
       onChanged();
     } catch (e) {
-      onError((e as Error).message);
+      reportError((e as Error).message);
     } finally {
-      setCancelling(undefined);
+      if (visitActive.current) setCancelling(undefined);
     }
   }
   async function recall() {
@@ -643,9 +684,9 @@ export function GroupConversation(props: GroupConversationProps) {
       await load();
       onChanged();
     } catch (e) {
-      onError((e as Error).message);
+      reportError((e as Error).message);
     } finally {
-      setRecallBusy(false);
+      if (visitActive.current) setRecallBusy(false);
     }
   }
   // As in an assistant's chat: a refused card shows its error on the card (rethrown), and the group reloads either way,
