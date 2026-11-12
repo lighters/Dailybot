@@ -905,3 +905,13 @@ producer24专项/44测试/IA/sweep、最终独审与主干组合通过；[验收
 51 项/Strict/SSE/三期五 Task 的独立专项通过，root main104 组合完整检查与八项 E2E 已通过；liveRequests16 只记本地 Faux 工具路径。
 可选 DTO 实时计算，无数据迁移；正常运维备份沿用停宿主后完整数据目录，回退构建不改原卡、消息或成果链。
 不重放已保存操作、不手工改 Task/Question，也不把本轮当新的强杀恢复证据。[验收与命令](2026-11-13-goal-pending-acceptance.md)。
+
+
+### 目标负责人完整名称（2026-11-13，第十轮，main105组合通过）
+
+目标详情的负责人仍显示完整名称；旁边唯一“打开聊天”使用原botId，Enter/Space均应进入对应聊天。
+长中文或连续英文允许自然换行；不以省略号、缩小字体或横向裁切隐藏名称。计划及最近运行不受本轮影响。
+构建后用pw-local/受管Chromium运行`pnpm e2e e2e-goal-owner-layout.mjs --keep`；
+recipe为noSeed加seed-goal-owner-layout.mts，36场景使用独立临时Faux宿主，不使用用户资料或真实模型。
+producer36专项/38测试/Goals/IA/sweep及三宽看图通过；独审及main105隔离组合通过。
+无API、存储、模型或权限变化，回滚Web不需迁移。[验收与限制](2026-11-13-goal-owner-layout-acceptance.md)。

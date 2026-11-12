@@ -92,6 +92,7 @@ const RECIPES: Record<string, Recipe> = {
   'e2e-card-expiry-setting.mjs': { outOnly: true },
   'e2e-digest.mjs': { seeds: ['seed-digest.mts'] },
   'e2e-goals.mjs': { seeds: ['seed-goals.mts'] },
+  'e2e-goal-owner-layout.mjs': { noSeed: true, seeds: ['seed-goal-owner-layout.mts'] },
   'e2e-goal-receipts.mjs': { noSeed: true, seeds: ['seed-goal-receipts.mts'] },
   'e2e-goal-hold.mjs': { seeds: ['seed-goals.mts'] },
   'e2e-goal-plan-status.mjs': { host: 'goal-plan-status-host.mts', noSeed: true, outOnly: true },

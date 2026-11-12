@@ -366,9 +366,18 @@ export function GoalsPanel({ goals, bots, busy, onAct, onOpenChat, loadPlans, on
                 </span>
               </div>
             ))}
-            <div className="panel-row">
-              <span className="panel-row-main"><small>负责</small><span>{nameOf(open.botId)}</span></span>
-              <button className="settings-button" onClick={() => onOpenChat(open.botId)}>到「{nameOf(open.botId)}」的聊天</button>
+            <div className="panel-row goal-owner">
+              <span className="panel-row-main">
+                <small>负责</small>
+                <span className="goal-owner-name">{nameOf(open.botId)}</span>
+              </span>
+              <button
+                className="settings-button"
+                aria-label={`打开聊天：${nameOf(open.botId)}`}
+                onClick={() => onOpenChat(open.botId)}
+              >
+                打开聊天
+              </button>
             </div>
           </div>
           <p className="details-caption">创建于 {shanghaiTime(open.createdAt)}。{GOAL_SOURCE_NOTE}</p>
