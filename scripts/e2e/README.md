@@ -185,3 +185,7 @@ export DAILYBOT_E2E_PLAYWRIGHT=$(~/.local/bin/pw-local --project "$PWD" module-p
   仅渲染器、临时 profile，不安装、不启动生产客户端主进程或更新服务；报告保留真实 Retina DPR。
 
 配对 PNG、测量 JSON 与归因记录一同复核，不能用总体相似度掩盖单个控件偏移。
+
+
+`e2e-memory-retry.mjs`：真实宿主保存后丢浏览器回执、共用/助手重试、部分导入、慢/失败刷新、满额确认；
+1280/1920/375，纯合成资料。只跑容量边界可设`DAILYBOT_E2E_MEMORY_CAPACITY_ONLY=1`，不得使用用户目录。

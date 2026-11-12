@@ -1128,3 +1128,13 @@ outputs/persistent-chain-20261028/*
 !outputs/persistent-chain-20261028/chain-skills-375.jpg
 !outputs/persistent-chain-20261028/ia-e2e.json
 !outputs/persistent-chain-20261028/sweep-e2e.json
+
+# Reviewed synthetic context reliability evidence.
+!outputs/context-reliability-20261112/
+outputs/context-reliability-20261112/*
+!outputs/context-reliability-20261112/chat-races.json
+!outputs/context-reliability-20261112/memory-retry.json
+!outputs/context-reliability-20261112/chat-1280.png
+!outputs/context-reliability-20261112/chat-1920.png
+!outputs/context-reliability-20261112/chat-375.png
+!outputs/context-reliability-20261112/bot-memory-375.png

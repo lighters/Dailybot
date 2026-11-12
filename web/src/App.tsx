@@ -95,6 +95,7 @@ const NOT_IN_CHAT = '在聊天里没有找到这条回复，它可能已经撤�
 const OLDER_THAN_CHAT = `这条回复早于聊天能显示的最近 ${CHAT_PAGE_MAX} 条消息。成果可以在“成果”的预览与版本里看全文。`;
 
 type QuoteDraft = ChatMessage & { digestItemIndex?: number };
+type ChatRead = { sequence: number; botId: string; limit: number };
 
 export function App() {
   const [bots, setBots] = useState<BotDefinition[]>([]);
@@ -264,6 +265,29 @@ export function App() {
   // The chat shows its latest CHAT_PAGE messages; opening an older reply widens it for this assistant until switching.
   const chatLimit = useRef(CHAT_PAGE);
   const chatPath = (id: string) => `/api/bots/${id}/chat${chatLimit.current > CHAT_PAGE ? `?limit=${chatLimit.current}` : ''}`;
+  const chatAsked = useRef(0);
+  const chatShown = useRef(0);
+  const chatStaleBefore = useRef(0);
+  const earlierRead = useRef(0);
+  const keepPlace = useRef<{ height: number; top: number; count: number } | undefined>(undefined);
+  const [loadingEarlier, setLoadingEarlier] = useState(false);
+  function beginChatRead(botId: string): ChatRead {
+    return { sequence: ++chatAsked.current, botId, limit: chatLimit.current };
+  }
+  function currentChatRead(read: ChatRead) {
+    return read.sequence > chatStaleBefore.current && selectedRef.current === read.botId;
+  }
+  // A smaller page cannot undo widened history, and an older snapshot cannot undo one already shown.
+  function acceptChatRead(read: ChatRead) {
+    if (!currentChatRead(read) || read.sequence <= chatShown.current || read.limit < chatLimit.current) return false;
+    chatShown.current = read.sequence;
+    return true;
+  }
+  function invalidateChatReads() {
+    // Bot identity alone cannot distinguish a visit left and reopened before its old request returns.
+    chatShown.current = chatAsked.current;
+    chatStaleBefore.current = chatAsked.current;
+  }
   // A result said in a group opens there, at its message.
   const [groupFocus, setGroupFocus] = useState<{ taskId: string; part: 'assistant' | 'user' }>();
   const [contextLoading, setContextLoading] = useState(false);
@@ -334,6 +358,8 @@ export function App() {
   const railSearch = useRef<HTMLInputElement>(null);
   // Follow new content only while the reader is at the bottom, so reading history is not interrupted.
   const following = useRef(true);
+  // Removing the previous chat clamps its scroll position; that is not the reader leaving the latest messages.
+  const openingChat = useRef(true);
   const [showJump, setShowJump] = useState(false);
   const [cancellingTaskId, setCancellingTaskId] = useState<string>();
   // The message waiting for the user to confirm its recall.
@@ -384,7 +410,8 @@ export function App() {
     }
   }, []);
   // withContext: also re-read the assistant's library, results, capabilities and attachments.
-  const refresh = useCallback(async (initial = false, withContext = true) => {
+  const refresh = useCallback(async (withContext = true) => {
+    let read: ChatRead | undefined;
     try {
       const [next, status, listed, waiting, kept] = await Promise.all([
         api<BotList>('/api/bots'),
@@ -407,12 +434,13 @@ export function App() {
       }
       if (!next.bots.some(b => b.botId === id)) {
         id = next.bots.find(b => b.isMain)?.botId ?? next.bots[0]?.botId ?? '';
-        if (id) { selectedRef.current = id; setSelected(id); setError(''); }
+        if (id) switchBot(id);
       }
       if (id) {
         if (withContext) void loadBotContext(id).catch(e => setError((e as Error).message));
-        const asked = chatLimit.current;
+        read = beginChatRead(id);
         const value = await api<Chat>(chatPath(id));
+        if (!acceptChatRead(read)) return;
         const navigation = localStorage.getItem('dailybot.navigation');
         if (navigation) {
           try {
@@ -420,22 +448,22 @@ export function App() {
             const task = value.tasks.find(t => t.taskId === intent.taskId);
             if (task?.status === 'succeeded' && task.createdBotId && selectedRef.current === intent.originBotId) {
               localStorage.setItem('dailybot.selected', task.createdBotId); localStorage.removeItem('dailybot.navigation');
-              selectedRef.current = task.createdBotId; setSelected(task.createdBotId); setMobileNav(false); return;
+              switchBot(task.createdBotId);
+              return;
             }
             if (task && ['succeeded', 'failed', 'cancelled'].includes(task.status)) localStorage.removeItem('dailybot.navigation');
           } catch { localStorage.removeItem('dailybot.navigation'); }
         }
-        // A page asked for before the chat was widened must not shrink it back.
-        if ((selectedRef.current === id || initial) && asked >= chatLimit.current) {
-          setChat(value);
-          const page = activePageRef.current?.deliverable;
-          const updated = page && selectPageRevision(
-            page, pageRevisionTurn.current, value.tasks, value.pages ?? [], value.delegatedTasks,
-          );
-          if (updated) updateOpenPage(updated);
-        }
+        setChat(value);
+        const page = activePageRef.current?.deliverable;
+        const updated = page && selectPageRevision(
+          page, pageRevisionTurn.current, value.tasks, value.pages ?? [], value.delegatedTasks,
+        );
+        if (updated) updateOpenPage(updated);
       }
-    } catch (e) { setError((e as Error).message); }
+    } catch (e) {
+      if (!read || (currentChatRead(read) && read.sequence >= chatShown.current)) setError((e as Error).message);
+    }
   }, [loadBotContext]);
   useEffect(() => {
     let active = true;
@@ -446,11 +474,11 @@ export function App() {
       const intervalMs = connected ? 30000 : 800;
       // While the event stream is connected, context changes arrive as events; the safety poll re-reads only the chat.
       timer = window.setInterval(() => {
-        if (!document.hidden) void refresh(false, !connected);
+        if (!document.hidden) void refresh(!connected);
       }, intervalMs);
     };
 
-    void refresh(true);
+    void refresh();
     resetTimer(false);
 
     // A task's run sends many events in a few seconds; each burst shares one reload instead of one reload per batch.
@@ -459,7 +487,7 @@ export function App() {
     const reload = coalesced(() => {
       const withContext = contextChanged;
       contextChanged = false;
-      return refresh(false, withContext);
+      return refresh(withContext);
     });
     const reloadActivity = coalesced(() => refreshActivity());
     const stepLoaders = new Map<string, () => void>();
@@ -556,6 +584,12 @@ export function App() {
     localStorage.setItem('dailybot.selected', selected);
     // Before this assistant's first fetch: a widened page belonged to the chat just left.
     chatLimit.current = CHAT_PAGE;
+    invalidateChatReads();
+    keepPlace.current = undefined;
+    earlierRead.current = 0;
+    setLoadingEarlier(false);
+    setPendingOpen(previous => previous?.botId === selected ? previous : undefined);
+    openingChat.current = true;
     setChat(undefined);
     pageRevisionTurn.current = undefined;
     admittedPageTask.current = undefined;
@@ -580,10 +614,12 @@ export function App() {
         setContextLoading(false);
         setError((e as Error).message);
       });
+      const read = beginChatRead(id);
       void api<Chat>(chatPath(id))
-        .then(value => { if (selectedRef.current === id) setChat(value); })
-        // A remembered Bot may have been removed; refresh() then switches away, so its error is stale.
-        .catch(e => { if (selectedRef.current === id) setError((e as Error).message); });
+        .then(value => { if (acceptChatRead(read)) setChat(value); })
+        .catch(e => {
+          if (currentChatRead(read) && read.sequence >= chatShown.current) setError((e as Error).message);
+        });
     }
   }, [selected, loadBotContext]);
   const scrollToLatest = useCallback(() => {
@@ -596,10 +632,6 @@ export function App() {
   }, []);
   const runningCount = chat?.tasks.filter(t => ['queued', 'running'].includes(t.status)).length ?? 0;
   const lastHeight = useRef(0);
-  // Where the reader was before earlier messages were added above, so the view stays on the same message.
-  const keepPlace = useRef<{ height: number; top: number; count: number } | undefined>(undefined);
-  // While earlier messages load, the live region waits instead of reading out two hundred messages.
-  const [loadingEarlier, setLoadingEarlier] = useState(false);
   function showEarlier() {
     const box = messagesBox.current;
     if (!chat) return;
@@ -608,13 +640,20 @@ export function App() {
     setLoadingEarlier(true);
     following.current = false;
     if (box) keepPlace.current = { height: box.scrollHeight, top: box.scrollTop, count: chat.messages.length };
+    const read = beginChatRead(id);
+    earlierRead.current = read.sequence;
     void api<Chat>(chatPath(id))
-      .then(value => { if (selectedRef.current === id) setChat(value); })
+      .then(value => { if (acceptChatRead(read)) setChat(value); })
       .catch(e => {
+        if (!currentChatRead(read) || earlierRead.current !== read.sequence) return;
         keepPlace.current = undefined;
-        setError((e as Error).message);
+        if (read.sequence >= chatShown.current) setError((e as Error).message);
       })
-      .finally(() => setLoadingEarlier(false));
+      .finally(() => {
+        if (!currentChatRead(read) || earlierRead.current !== read.sequence) return;
+        earlierRead.current = 0;
+        setLoadingEarlier(false);
+      });
   }
   useLayoutEffect(() => {
     const box = messagesBox.current;
@@ -631,6 +670,10 @@ export function App() {
   }, [chat]);
   useEffect(() => {
     const box = messagesBox.current;
+    if (openingChat.current && chat?.bot.botId === selectedRef.current) {
+      openingChat.current = false;
+      following.current = true;
+    }
     if (!box || activePage) return;
     if (following.current) scrollToLatest();
     else if (box.scrollHeight > lastHeight.current) setShowJump(true);
@@ -648,7 +691,7 @@ export function App() {
   }, [revision, selected]);
   function onMessagesScroll() {
     const box = messagesBox.current;
-    if (!box) return;
+    if (!box || openingChat.current) return;
     following.current = isNearBottom(box);
     if (!following.current) {
       // Reading back up keeps what is already loaded: a refresh must not take away the messages in view, and one
@@ -813,6 +856,8 @@ export function App() {
   }
   function switchBot(id: string) {
     if (id !== selectedRef.current) {
+      invalidateChatReads();
+      openingChat.current = true;
       pageRequest.current += 1;
       pageRevisionTurn.current = undefined;
       admittedPageTask.current = undefined;
@@ -938,9 +983,14 @@ export function App() {
         // Older than the loaded page: load more of this chat and look again once it arrives.
         chatLimit.current = CHAT_PAGE_MAX;
         const id = pendingOpen.botId;
+        const read = beginChatRead(id);
         void api<Chat>(chatPath(id))
-          .then(value => { if (selectedRef.current === id) setChat(value); })
-          .catch(e => { setError((e as Error).message); setPendingOpen(undefined); });
+          .then(value => { if (acceptChatRead(read)) setChat(value); })
+          .catch(e => {
+            if (!currentChatRead(read) || read.sequence < chatShown.current) return;
+            setError((e as Error).message);
+            setPendingOpen(undefined);
+          });
         return;
       }
       // A refresh sent before widening can still land with the first page; wait for the wider one before giving up.

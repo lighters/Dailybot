@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import { intentRequestId, type RequestIntent } from './request-id';
 import type { BotMemory } from '../../src/contracts/domain';
 import { MEMORY_MAX_CHARACTERS, MEMORY_MAX_ENTRIES, MEMORY_WHEN_MAX } from '../../src/contracts/memory';
 
@@ -6,7 +7,7 @@ type MemorySectionProps = {
   memories: BotMemory[];
   disabled: boolean;
   /** Resolve to whether the save went through; a failed save keeps the form and its text. */
-  onAdd: (content: string, when: string) => Promise<boolean>;
+  onAdd: (content: string, when: string, requestId: string) => Promise<boolean>;
   onEdit: (memory: BotMemory, content: string, when: string) => Promise<boolean>;
   onDelete: (memory: BotMemory) => Promise<boolean>;
 };
@@ -50,13 +51,17 @@ export function MemorySection({ memories, disabled, onAdd, onEdit, onDelete }: M
   const [editing, setEditing] = useState<{ id: string; content: string; when: string; revision: number }>();
   // Deleting cannot be undone, so it takes a second click, like a shared memory in Settings → 记忆.
   const [deleting, setDeleting] = useState<string>();
+  const addIntent = useRef<RequestIntent>(undefined);
   return (
     <section className="details-section memory-section">
       <div className="details-section-heading">
         <h3>
           记忆 <span>{memories.length}</span>
         </h3>
-        <button aria-label="添加记忆" disabled={disabled || draft !== undefined} onClick={() => setDraft({ content: '', when: '' })}>
+        <button aria-label="添加记忆" disabled={disabled || draft !== undefined} onClick={() => {
+          addIntent.current = undefined;
+          setDraft({ content: '', when: '' });
+        }}>
           ＋
         </button>
       </div>
@@ -66,7 +71,8 @@ export function MemorySection({ memories, disabled, onAdd, onEdit, onDelete }: M
           className="details-form memory-form"
           onSubmit={e => {
             e.preventDefault();
-            void onAdd(draft.content, draft.when).then(saved => {
+            const requestId = intentRequestId(addIntent, JSON.stringify(draft));
+            void onAdd(draft.content, draft.when, requestId).then(saved => {
               if (saved) setDraft(undefined);
             });
           }}

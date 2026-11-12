@@ -894,12 +894,14 @@ export function BotDetails(props: BotDetailsProps) {
           <MemorySection
             memories={data?.memories ?? []}
             disabled={!active || busy || !data}
-            onAdd={(content, when) =>
-              mutate(async () => {
-                await api(`/api/bots/${bot.botId}/memories`, { content, when, requestId: newRequestId() });
-                await refresh();
-              })
-            }
+            onAdd={async (content, when, requestId) => {
+              const saved = await mutate(async () => {
+                await api(`/api/bots/${bot.botId}/memories`, { content, when, requestId });
+              });
+              // Close the confirmed form immediately; a slow list refresh must not invite another write.
+              if (saved) void refresh().catch(e => setError((e as Error).message));
+              return saved;
+            }}
             onEdit={(memory, content, when) =>
               mutate(async () => {
                 const patch = { expectedRevision: memory.revision, content, when };

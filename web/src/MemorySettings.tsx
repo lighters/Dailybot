@@ -3,7 +3,7 @@ import type { SharedMemory } from '../../src/contracts/domain';
 import { MEMORY_MAX_CHARACTERS, SHARED_MEMORY_MAX_ENTRIES, memoryImportLines } from '../../src/contracts/memory';
 import { api } from './api';
 import { WhenField } from './MemorySection';
-import { newRequestId } from './request-id';
+import { intentRequestId, newRequestId, type RequestIntent } from './request-id';
 import { shanghaiTime } from './shanghai-time';
 import { copyText, type CopyState } from './TaskArtifacts';
 
@@ -30,8 +30,9 @@ function droppedNote({ secrets, duplicates, tooLong }: ReturnType<typeof memoryI
 }
 
 /** Paste what another AI remembers; each line the user keeps checked becomes one shared memory. */
-function MemoryImport({ existing, room, busy, onAdd, onCancel }: {
+function MemoryImport({ existing, uncertain, room, busy, onAdd, onCancel }: {
   existing: string[];
+  uncertain: ReadonlySet<string>;
   room: number;
   busy: boolean;
   /** Resolves to the lines that were saved; on a failure partway the rest stay listed to try again. */
@@ -77,13 +78,15 @@ function MemoryImport({ existing, room, busy, onAdd, onCancel }: {
     );
   }
   const picked = parsed.items.filter(line => chosen.has(line));
+  // A lost receipt can already occupy the last slot; replaying its identity needs no new capacity.
+  const requiredSlots = picked.filter(line => !uncertain.has(line) || !existing.includes(line)).length;
   const note = droppedNote(parsed.dropped);
   return (
     <form
       className="connector-form skill-form"
       onSubmit={e => {
         e.preventDefault();
-        if (!picked.length || picked.length > room) return;
+        if (!picked.length || requiredSlots > room) return;
         void onAdd(picked).then(saved => {
           const done = new Set(saved);
           setParsed({ ...parsed, items: parsed.items.filter(line => !done.has(line)) });
@@ -112,7 +115,7 @@ function MemoryImport({ existing, room, busy, onAdd, onCancel }: {
       ))}
       <div className="connector-form-actions">
         <button type="button" className="settings-button" disabled={busy} onClick={() => setParsed(undefined)}>返回修改</button>
-        <button type="submit" className="settings-button primary" disabled={busy || !picked.length || picked.length > room}>
+        <button type="submit" className="settings-button primary" disabled={busy || !picked.length || requiredSlots > room}>
           添加选中的 {picked.length} 条
         </button>
       </div>
@@ -165,6 +168,8 @@ export function MemorySettings() {
   const [deleting, setDeleting] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const addIntent = useRef<RequestIntent>(undefined);
+  const importIntents = useRef(new Map<string, string>());
   const load = async () => setMemories((await api<{ memories: SharedMemory[] }>('/api/memories')).memories);
   useEffect(() => {
     load().catch(e => setError((e as Error).message));
@@ -191,12 +196,15 @@ export function MemorySettings() {
     setError('');
     try {
       for (const content of lines) {
-        await api('/api/memories', { content, requestId: newRequestId() });
+        const requestId = importIntents.current.get(content) ?? newRequestId();
+        importIntents.current.set(content, requestId);
+        await api('/api/memories', { content, requestId });
+        importIntents.current.delete(content);
         saved.push(content);
       }
       setEditing(undefined);
     } catch (e) {
-      setError(`已添加 ${saved.length} 条；“${lines[saved.length]}”没有保存：${(e as Error).message}`);
+      setError(`已确认 ${saved.length} 条；“${lines[saved.length]}”保存结果未确认：${(e as Error).message}`);
     } finally {
       await load().catch(() => undefined);
       setBusy(false);
@@ -271,7 +279,13 @@ export function MemorySettings() {
               busy={busy}
               saveLabel="保存记忆"
               onCancel={() => setEditing(undefined)}
-              onSave={draft => void act(() => api('/api/memories', { ...draft, requestId: newRequestId() }))}
+              onSave={draft => {
+                const requestId = intentRequestId(addIntent, JSON.stringify(draft));
+                void act(async () => {
+                  await api('/api/memories', { ...draft, requestId });
+                  addIntent.current = undefined;
+                });
+              }}
             />
           </div>
         )}
@@ -279,6 +293,7 @@ export function MemorySettings() {
           <div className="settings-row connector-row">
             <MemoryImport
               existing={memories.map(memory => memory.content)}
+              uncertain={new Set(importIntents.current.keys())}
               room={SHARED_MEMORY_MAX_ENTRIES - memories.length}
               busy={busy}
               onCancel={() => setEditing(undefined)}
@@ -289,8 +304,14 @@ export function MemorySettings() {
       </div>
       {!editing && (memories?.length ?? 0) < SHARED_MEMORY_MAX_ENTRIES && (
         <div className="settings-add-actions">
-          <button className="settings-button" disabled={busy || !memories} onClick={() => setEditing('new')}>添加记忆</button>
-          <button className="settings-button" disabled={busy || !memories} onClick={() => setEditing('import')}>从其他 AI 导入</button>
+          <button className="settings-button" disabled={busy || !memories} onClick={() => {
+            addIntent.current = undefined;
+            setEditing('new');
+          }}>添加记忆</button>
+          <button className="settings-button" disabled={busy || !memories} onClick={() => {
+            importIntents.current.clear();
+            setEditing('import');
+          }}>从其他 AI 导入</button>
         </div>
       )}
       {error && <p className="error" role="alert">{error}</p>}

@@ -59,6 +59,7 @@ const RECIPES: Record<string, Recipe> = {
   'e2e-phone-first-tap.mjs': {},
   'e2e-results.mjs': {},
   'e2e-memory-when.mjs': {},
+  'e2e-memory-retry.mjs': {},
   'e2e-skills.mjs': {},
   'e2e-routine-run-now.mjs': {},
   'e2e-menu-keyboard.mjs': {},
