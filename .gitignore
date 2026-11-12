@@ -1200,3 +1200,14 @@ outputs/global-lists-20261113/*
 !outputs/global-lists-20261113/global-1280.png
 !outputs/global-lists-20261113/global-1920.png
 !outputs/global-lists-20261113/global-375.png
+
+# Synthetic goal plan status acceptance (2026-11-13)
+!outputs/goal-plan-status-20261113/
+outputs/goal-plan-status-20261113/*
+!outputs/goal-plan-status-20261113/integrated-summary.json
+!outputs/goal-plan-status-20261113/goal-plan-status-time-1280.png
+!outputs/goal-plan-status-20261113/goal-plan-status-time-1920.png
+!outputs/goal-plan-status-20261113/goal-plan-status-time-375.png
+!outputs/goal-plan-status-20261113/goal-plan-status-product-1280.png
+!outputs/goal-plan-status-20261113/goal-plan-status-product-1920.png
+!outputs/goal-plan-status-20261113/goal-plan-status-product-375.png

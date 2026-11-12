@@ -13,6 +13,7 @@
 
 ## 本轮
 
+- [目标计划时间与阻塞摘要](2026-11-13-goal-plan-status-acceptance.md)：独审、3333项测试与八项组合E2E通过；未发布客户端。
 - [全局列表与新建助手回执](2026-11-13-global-lists-acceptance.md)：14项、Strict2、合成连接及独审chat/context已验；与第五轮e088组合297/3325与七专项通过。
 - [单聊资料快照与发送回执](2026-11-13-bot-context-acceptance.md)：资料访问/读取排序、消费回执与草稿/请求拥有权；主干组合与独审已通过。
 - [E2E宿主隔离与有界收尾](2026-11-13-e2e-host-acceptance.md)：精确instance归属、IA失败传播与自有PGID收尾；17项独审和完整check通过，presence按真实准入与取消回执复验通过。

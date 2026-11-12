@@ -65,7 +65,7 @@ import {
   connectToastText,
 } from './ConnectModelDialog';
 import type { Goal, GoalProgress } from '../../src/contracts/goals';
-import { GoalsPanel } from './GoalsPanel';
+import { GoalsPanel, type GoalPlan } from './GoalsPanel';
 
 // Opened on demand, so they and the sections and panels they bring are not in the first download.
 const SettingsDialog = lazy(() => import('./SettingsDialog').then(module => ({ default: module.SettingsDialog })));
@@ -115,8 +115,7 @@ export function App() {
   const [goals, setGoals] = useState<Goal[]>([]);
   const [goalBusy, setGoalBusy] = useState(false);
   const loadGoalPlans = useCallback(async (botId: string) =>
-    (await api<{ routines: { id: string; name: string; paused: boolean }[] }>(`/api/bots/${botId}/details`)).routines
-      .map(({ id, name, paused }) => ({ id, name, paused })), []);
+    (await api<{ routines: GoalPlan[] }>(`/api/bots/${botId}/details`)).routines, []);
   const loadGoalProgress = useCallback((goalId: string) => api<GoalProgress>(`/api/goals/${goalId}/progress`), []);
   const [mobileNav, setMobileNav] = useState(false);
   const [delegationOpen, setDelegationOpen] = useState(false);
