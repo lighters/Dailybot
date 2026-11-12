@@ -1,6 +1,6 @@
 import type { DigestItem } from './digest.js';
 import type { PageReference } from './pages.js';
-import type { GoalSnapshot } from './goals.js';
+import type { GoalAssignment, GoalSnapshot } from './goals.js';
 import type { SkillSnapshotItem } from './skills.js';
 import type { RoutineSchedule } from '../routines/schedule.js';
 import type { MailTrigger } from '../routines/mail-trigger.js';
@@ -157,6 +157,8 @@ export interface TaskRecord {
   digest?: DigestItem[];
   /** Hash of the first normalized model request, before evidence-derived verification. Older records omit it. */
   digestRequestFingerprint?: string;
+  /** Exact work ownership frozen at admission; older tasks without it have unknown ownership. */
+  goalAssignment?: GoalAssignment;
   /** The assistant's open goals when the task was admitted (R7-01); absent when it has none. */
   goalContext?: GoalSnapshot[];
   /** Open goals left out of goalContext by its limits; absent when none were. */

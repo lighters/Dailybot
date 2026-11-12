@@ -671,3 +671,47 @@ describe('mail trigger · review follow-ups', () => {
     expect(application.store.list(MAIL_EVENT)).toHaveLength(1);
   });
 });
+
+
+it('freezes the goal at mail admission after a relation changes while the folder is read', async () => {
+  let reassign: (() => void) | undefined;
+  const { application, bot, routine } = await setup({}, {
+    testHooks: { afterMailPoll: () => { reassign?.(); reassign = undefined; } },
+  });
+  const createGoal = (key: string) => application.goals.create({
+    botId: bot.botId, title: key, doneWhen: '用户确认', deliverable: '纪要', nextStep: '整理邮件', sourceTaskId: 'synthetic-source',
+  }, key);
+  const first = createGoal('first');
+  const linked = application.goals.link(first.goalId, first.revision, routine.id, true);
+  const second = createGoal('second');
+  await poll(application, routine.id);
+  arrive(1);
+  reassign = () => {
+    application.goals.link(first.goalId, linked.revision, routine.id, false);
+    application.goals.link(second.goalId, second.revision, routine.id, true);
+  };
+  const task = (await poll(application, routine.id))!;
+  expect(task.goalAssignment).toEqual({ goalId: second.goalId, revision: second.revision + 1 });
+  expect(application.goals.progress(first.goalId).runs).toEqual([]);
+  expect(application.goals.progress(second.goalId).runs[0]).toMatchObject({ taskId: task.taskId, kind: 'mail', live: false });
+  expect(await poll(application, routine.id)).toBeUndefined();
+  expect(routineTasks(application, bot.botId)).toHaveLength(1);
+});
+
+it('pausing the goal after mail was read prevents new admission and preserves the unread mail cursor', async () => {
+  let pause: (() => void) | undefined;
+  const { application, bot, routine } = await setup({}, {
+    testHooks: { afterMailPoll: () => { pause?.(); pause = undefined; } },
+  });
+  const goal = application.goals.create({
+    botId: bot.botId, title: '纪要目标', doneWhen: '用户确认', deliverable: '纪要', nextStep: '整理邮件', sourceTaskId: 'source',
+  }, 'pause-goal');
+  const linked = application.goals.link(goal.goalId, goal.revision, routine.id, true);
+  await poll(application, routine.id);
+  const before = application.store.get<MailCursorRecord>(MAIL_CURSOR, routine.id);
+  arrive(1);
+  pause = () => { application.goals.act(goal.goalId, linked.revision, 'pause'); };
+  expect(await poll(application, routine.id)).toBeUndefined();
+  expect(routineTasks(application, bot.botId)).toEqual([]);
+  expect(application.store.get<MailCursorRecord>(MAIL_CURSOR, routine.id)).toEqual(before);
+});

@@ -79,6 +79,8 @@ const RECIPES: Record<string, Recipe> = {
   'e2e-digest.mjs': { seeds: ['seed-digest.mts'] },
   'e2e-goals.mjs': { seeds: ['seed-goals.mts'] },
   'e2e-goal-hold.mjs': { seeds: ['seed-goals.mts'] },
+  'e2e-goal-progress.mjs': { seeds: ['seed-goal-progress.mts'] },
+  'e2e-goal-progress-ui.mjs': { outOnly: true, noSeed: true, selfHosted: true },
   'e2e-responsibility.mjs': { seeds: ['seed-responsibility.mts'] },
   'e2e-recovery-retry.mjs': { outOnly: true, noSeed: true, host: 'recovery-retry-host.mts' },
   'e2e-persistent-chain.mjs': { seeds: ['seed-skill-draft.mts', 'seed-goals.mts'] },

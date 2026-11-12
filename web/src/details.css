@@ -339,6 +339,11 @@ button.panel-link{width:100%}
 .panel-row-action.danger,.panel-link.danger .panel-row-title{color:var(--danger-text)}
 .goal-actions{display:flex;gap:8px;flex-wrap:wrap;margin:28px 0 0;padding-top:20px;border-top:1px solid var(--line)}
 .goal-undoable{white-space:nowrap}
+.goal-runs{display:flex;flex-direction:column;gap:12px;margin-top:16px;min-width:0}
+.goal-runs>h3{margin:0;font-size:var(--font-body);font-weight:600;color:var(--text)}
+.goal-runs>.details-caption{margin:0}
+.goal-run .panel-row-main{overflow-wrap:anywhere}
+.goal-run>.settings-button{flex-shrink:0;white-space:nowrap}
 
 @media(max-width:500px){
   .side-panel .panel-scroll{padding:0 20px calc(32px + env(safe-area-inset-bottom))}

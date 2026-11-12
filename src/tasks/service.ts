@@ -418,6 +418,16 @@ export class TaskService {
       const { goals: goalContext, omitted: goalsOmitted } = origin === 'chat' || origin === 'routine'
         ? frozenGoals(this.store.listWhere<Goal>(GOAL_KIND, { botId, status: ['active'] }))
         : { goals: [], omitted: 0 };
+      // Retrying or explicitly revising repeats the original ownership, including an unknown legacy assignment.
+      // Reusing a result as material for a new plan does not make that result's goal own the new work.
+      const assignmentSource = rerunOf ?? revised ?? (pageReference?.action === 'revise' ? this.get(pageReference.taskId) : undefined);
+      const assignedGoal = !assignmentSource && origin === 'routine' && routineExecution
+        ? this.store.listWhere<Goal>(GOAL_KIND, { botId, status: ['active'] })
+          .find(goal => goal.routineIds?.includes(routineExecution.routineId))
+        : undefined;
+      const goalAssignment = assignmentSource
+        ? assignmentSource.goalAssignment && structuredClone(assignmentSource.goalAssignment)
+        : assignedGoal && { goalId: assignedGoal.goalId, revision: assignedGoal.revision };
       const task: TaskRecord = {
         taskId,
         runId: taskId,
@@ -455,6 +465,7 @@ export class TaskService {
         // A resend, or an answer re-running the request, repeats the card's words; they stay the main assistant's.
         ...(options.fromCard || rerunOf?.fromCard ? { fromCard: true } : {}),
         ...(memoryContext ? { memoryContext } : {}),
+        ...(goalAssignment ? { goalAssignment } : {}),
         ...(goalContext.length ? { goalContext } : {}),
         ...(goalsOmitted ? { goalsOmitted } : {}),
         ...(answers ? { userAnswers: answers.userAnswers } : {}),
@@ -569,6 +580,7 @@ export class TaskService {
         ...(source.summarySnapshot ? { summarySnapshot: structuredClone(source.summarySnapshot) } : {}),
         ...(source.sourceContext ? { sourceContext: structuredClone(source.sourceContext) } : {}),
         ...(source.userAnswers ? { userAnswers: structuredClone(source.userAnswers) } : {}),
+        ...(source.goalAssignment ? { goalAssignment: structuredClone(source.goalAssignment) } : {}),
         ...(source.goalContext ? { goalContext: structuredClone(source.goalContext) } : {}),
         ...(source.goalsOmitted !== undefined ? { goalsOmitted: source.goalsOmitted } : {}),
       };
@@ -618,6 +630,7 @@ export class TaskService {
         status: 'queued', phase: '正在重新生成聊天回复', maxRequests: this.maxRequests ?? readBudgetSettings(this.store).perTaskRequests,
         delayMs: this.delayMs, createdAt: now, updatedAt: now,
         origin: 'reply', replyRetryOf: sourceTaskId,
+        ...(source.goalAssignment ? { goalAssignment: structuredClone(source.goalAssignment) } : {}),
         ...(source.routineResult ? { routineResult: structuredClone(source.routineResult) } : {}),
         ...(source.groupId ? { groupId: source.groupId } : {}),
       };

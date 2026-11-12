@@ -1,3 +1,5 @@
+import type { TaskStatus } from './domain.js';
+
 /** A goal (R7-01): something the user asked an assistant to keep pushing, created only from a card the user confirms. */
 export const GOAL_KIND = 'goal';
 export const GOAL_TITLE_MAX = 60;
@@ -26,6 +28,30 @@ export interface Goal {
   updatedAt: string;
   /** When it was completed or ended. */
   settledAt?: string;
+}
+
+/** The goal this task worked for at admission, independent of later plan relations or goal changes. */
+export interface GoalAssignment {
+  goalId: string;
+  revision: number;
+}
+
+export const GOAL_PROGRESS_RUNS = 10;
+export interface GoalProgressRun {
+  taskId: string;
+  goalRevision: number;
+  createdAt: string;
+  status: TaskStatus;
+  live: boolean;
+  kind: 'scheduled' | 'manual' | 'mail' | 'revision';
+  routine?: { id: string; name: string };
+  /** Only a published Page or a result explicitly saved by the user, never an automatic candidate. */
+  deliverable?: { id: string; title: string; rootId: string; version: number };
+}
+
+export interface GoalProgress {
+  goalId: string;
+  runs: GoalProgressRun[];
 }
 
 /** What a task of the goal's assistant is told about its open goals, frozen at admission. */

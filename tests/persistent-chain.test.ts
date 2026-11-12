@@ -40,6 +40,7 @@ test('existing skill and goal pages explain scope, freezing and the lack of an a
   expect(skills).toContain('启用只让这个助手可用，不会开始执行或创建计划');
   const goals = renderToStaticMarkup(createElement(GoalsPanel, {
     goals: [], bots: [], busy: false, async onAct() {}, onOpenChat() {}, async loadPlans() { return []; }, async onLink() {},
+    loadProgress: async goalId => ({ goalId, runs: [] }), onOpenRun() {},
   }));
   expect(goals).toContain('目标记录持续跟进的约定，不会自动创建定时计划');
 });
