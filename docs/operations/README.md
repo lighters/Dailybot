@@ -13,6 +13,7 @@
 
 ## 本轮
 
+- [单聊资料快照与发送回执](2026-11-13-bot-context-acceptance.md)：资料访问/读取排序、消费回执与草稿/请求拥有权；主干组合与独审已通过。
 - [E2E宿主隔离与有界收尾](2026-11-13-e2e-host-acceptance.md)：精确instance归属、IA失败传播与自有PGID收尾；17项独审和完整check通过，presence按真实准入与取消回执复验通过。
 - [聊天与记忆可靠性](2026-11-12-context-reliability-acceptance.md)：访问归属、丢回执幂等、慢刷新及满额导入确认；2026-11-12夜间迭代。
 - [群聊读取可靠性](2026-11-13-group-read-acceptance.md)：新消息、消费附件、Page与旧访问错误统一隔离，含StrictMode红绿。

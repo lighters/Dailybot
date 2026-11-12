@@ -93,6 +93,7 @@ const groupIdOf = (selected: string) => selected.startsWith(GROUP_PREFIX) ? sele
 
 const NOT_IN_CHAT = '在聊天里没有找到这条回复，它可能已经撤回。';
 const OLDER_THAN_CHAT = `这条回复早于聊天能显示的最近 ${CHAT_PAGE_MAX} 条消息。成果可以在“成果”的预览与版本里看全文。`;
+const CONTEXT_READ_FAILED = '资料刷新失败，当前列表可能未更新。请切换助手后重新读取。';
 
 type QuoteDraft = ChatMessage & { digestItemIndex?: number };
 type ChatRead = { sequence: number; botId: string; limit: number };
@@ -292,6 +293,20 @@ export function App() {
   // A result said in a group opens there, at its message.
   const [groupFocus, setGroupFocus] = useState<{ taskId: string; part: 'assistant' | 'user' }>();
   const [contextLoading, setContextLoading] = useState(false);
+  const contextVisit = useRef({ sequence: 0, active: false });
+  const contextAsked = useRef(0);
+  const contextSettled = useRef(0);
+  function currentContextVisit(id: string, visit: number) {
+    return contextVisit.current.active && contextVisit.current.sequence === visit && selectedRef.current === id;
+  }
+  function invalidateContextReads() {
+    contextSettled.current = ++contextAsked.current;
+  }
+  function leaveContextVisit() {
+    contextVisit.current.active = false;
+    contextVisit.current.sequence += 1;
+    invalidateContextReads();
+  }
   const [activity, setActivity] = useState<Record<string, BotActivity>>({});
   const [unseen, setUnseen] = useState<Record<string, number>>({});
   const [returnSummary, setReturnSummary] = useState<ReturnSummary>();
@@ -385,17 +400,30 @@ export function App() {
     }
   }, []);
   const loadBotContext = useCallback(async (id: string) => {
-    const [details, capabilities, pending] = await Promise.all([
-      api<{ library: ContextNote[]; deliverables?: Deliverable[] }>(`/api/bots/${id}/details`),
-      api<BotCapabilities>(`/api/bots/${id}/capabilities`),
-      api<{ attachments: BotAttachment[] }>(`/api/bots/${id}/attachments`),
-    ]);
-    if (selectedRef.current !== id) return;
-    setLibrary(details.library);
-    setAttachments(pending.attachments);
-    setBotDeliverables(Object.fromEntries((details.deliverables ?? []).map(d => [d.taskId, d])));
-    setWebEnabled(capabilities.web);
-    setContextLoading(false);
+    const visit = contextVisit.current.sequence;
+    if (!currentContextVisit(id, visit)) return;
+    const request = ++contextAsked.current;
+    try {
+      const [details, capabilities, pending] = await Promise.all([
+        api<{ library: ContextNote[]; deliverables?: Deliverable[] }>(`/api/bots/${id}/details`),
+        api<BotCapabilities>(`/api/bots/${id}/capabilities`),
+        api<{ attachments: BotAttachment[] }>(`/api/bots/${id}/attachments`),
+      ]);
+      if (!currentContextVisit(id, visit) || request <= contextSettled.current) return;
+      const deliverables = Object.fromEntries((details.deliverables ?? []).map(d => [d.taskId, d]));
+      contextSettled.current = request;
+      setLibrary(details.library);
+      setAttachments(pending.attachments);
+      setBotDeliverables(deliverables);
+      setWebEnabled(capabilities.web);
+      setContextLoading(false);
+      setError(previous => previous === CONTEXT_READ_FAILED ? '' : previous);
+    } catch {
+      if (!currentContextVisit(id, visit) || request < contextSettled.current) return;
+      contextSettled.current = request;
+      setContextLoading(false);
+      setError(CONTEXT_READ_FAILED);
+    }
   }, []);
   const refreshActivity = useCallback(async () => {
     try {
@@ -438,7 +466,7 @@ export function App() {
         if (id) switchBot(id);
       }
       if (id) {
-        if (withContext) void loadBotContext(id).catch(e => setError((e as Error).message));
+        if (withContext) void loadBotContext(id);
         read = beginChatRead(id);
         const value = await api<Chat>(chatPath(id));
         if (!acceptChatRead(read)) return;
@@ -582,6 +610,8 @@ export function App() {
     }
   }, [chat?.tasks, loadTaskSteps]);
   useEffect(() => {
+    leaveContextVisit();
+    contextVisit.current.active = true;
     localStorage.setItem('dailybot.selected', selected);
     // Before this assistant's first fetch: a widened page belonged to the chat just left.
     chatLimit.current = CHAT_PAGE;
@@ -610,11 +640,7 @@ export function App() {
       // The material and web capability belong to this Bot: load them now rather than at the next poll, and
       // say so meanwhile instead of showing the previous Bot's preview or no preview at all.
       setContextLoading(true);
-      void loadBotContext(id).catch(e => {
-        if (selectedRef.current !== id) return;
-        setContextLoading(false);
-        setError((e as Error).message);
-      });
+      void loadBotContext(id);
       const read = beginChatRead(id);
       void api<Chat>(chatPath(id))
         .then(value => { if (acceptChatRead(read)) setChat(value); })
@@ -622,6 +648,7 @@ export function App() {
           if (currentChatRead(read) && read.sequence >= chatShown.current) setError((e as Error).message);
         });
     }
+    return leaveContextVisit;
   }, [selected, loadBotContext]);
   const scrollToLatest = useCallback(() => {
     const box = messagesBox.current;
@@ -820,43 +847,64 @@ export function App() {
   async function addLibraryFile(file: File) {
     if (!current || current.status !== 'active' || importing) return;
     const id = current.botId;
+    const visit = contextVisit.current.sequence;
     setImporting(true);
     setError('');
     try {
       const parsed = await readLibraryFile(file);
       const body = 'kind' in parsed ? { fileName: parsed.fileName, bytes: parsed.bytes } : parsed;
-      await api(`/api/bots/${id}/attachments`, { requestId: newRequestId(), ...body });
-      await loadBotContext(id);
+      const attached = await api<BotAttachment>(`/api/bots/${id}/attachments`, { requestId: newRequestId(), ...body });
+      if (currentContextVisit(id, visit)) {
+        invalidateContextReads();
+        setAttachments(previous => previous.some(item => item.id === attached.id) ? previous : [...previous, attached]);
+      }
     } catch (e) {
-      setError((e as Error).message);
+      if (currentContextVisit(id, visit)) setError((e as Error).message);
+      return;
     } finally {
       setImporting(false);
     }
+    // The write is acknowledged; a failed refresh must not undo it or keep the next upload busy.
+    await loadBotContext(id);
   }
   async function keepAttachment(attachmentId: string) {
     if (!current) return;
     const id = current.botId;
+    const visit = contextVisit.current.sequence;
     setError('');
     try {
-      await api(`/api/bots/${id}/attachments/${attachmentId}/keep`, {});
-      await loadBotContext(id);
+      const note = await api<ContextNote>(`/api/bots/${id}/attachments/${attachmentId}/keep`, {});
+      if (currentContextVisit(id, visit)) {
+        invalidateContextReads();
+        setAttachments(previous => previous.filter(item => item.id !== attachmentId));
+        setLibrary(previous => previous.some(item => item.id === note.id) ? previous : [...previous, note]);
+      }
     } catch (e) {
-      setError((e as Error).message);
+      if (currentContextVisit(id, visit)) setError((e as Error).message);
+      return;
     }
+    await loadBotContext(id);
   }
   async function discardAttachment(attachmentId: string) {
     if (!current) return;
     const id = current.botId;
+    const visit = contextVisit.current.sequence;
     setError('');
     try {
       await api(`/api/bots/${id}/attachments/${attachmentId}`, {}, 'DELETE');
-      await loadBotContext(id);
+      if (currentContextVisit(id, visit)) {
+        invalidateContextReads();
+        setAttachments(previous => previous.filter(item => item.id !== attachmentId));
+      }
     } catch (e) {
-      setError((e as Error).message);
+      if (currentContextVisit(id, visit)) setError((e as Error).message);
+      return;
     }
+    await loadBotContext(id);
   }
   function switchBot(id: string) {
     if (id !== selectedRef.current) {
+      leaveContextVisit();
       invalidateChatReads();
       openingChat.current = true;
       pageRequest.current += 1;
@@ -872,13 +920,19 @@ export function App() {
   }
   async function saveToLibrary(task: TaskRecord) {
     const id = task.botId;
+    const visit = contextVisit.current.sequence;
     setError('');
     try {
-      await api(`/api/bots/${id}/library/from-result`, { taskId: task.taskId });
-      await loadBotContext(id);
+      const note = await api<ContextNote>(`/api/bots/${id}/library/from-result`, { taskId: task.taskId });
+      if (currentContextVisit(id, visit)) {
+        invalidateContextReads();
+        setLibrary(previous => previous.some(item => item.id === note.id) ? previous : [...previous, note]);
+      }
     } catch (e) {
-      setError((e as Error).message);
+      if (currentContextVisit(id, visit)) setError((e as Error).message);
+      return;
     }
+    await loadBotContext(id);
   }
   function reviseFrom(deliverable: Deliverable) {
     // A group's result is reworked in its group, from the reply's own 继续修改.
@@ -1025,6 +1079,8 @@ export function App() {
   async function sendContent(value: string, stayOnMain = false, quote?: QuoteDraft): Promise<boolean> {
     if (!value.trim() || sending || !current || firstPlaceholder(value)) return false;
     const id = current.botId; const content = value.trim();
+    const visit = contextVisit.current.sequence;
+    const draftKey = `dailybot.draft.${id}`;
     // The same text with a different material choice or quote is a different request, so it must not replay the first one.
     const attachmentIds = attachments.map(a => a.id);
     const fingerprint =
@@ -1053,15 +1109,25 @@ export function App() {
         if (selectedRef.current === id && activePageRef.current === activePage) {
           trackPageRevision(admitted);
         }
-        localStorage.removeItem(key);
+        if (readPendingSend(localStorage.getItem(key))?.id === saved.id) localStorage.removeItem(key);
         messageRequest.current = { fingerprint: '', id: newRequestId() };
         const same = draftAlreadySent(saved.body, draft);
-        if (same && selectedRef.current === id) {
-          localStorage.removeItem(`dailybot.draft.${id}`);
-          setDraft(''); setSelectedNoteIds(undefined); setChooserOpen(false); setAttachments([]); setRevision(undefined);
+        if (currentContextVisit(id, visit)) {
+          invalidateContextReads();
+          const consumed = new Set((admitted.libraryContext ?? []).filter(note => note.attachment).map(note => note.id));
+          setAttachments(previous => previous.filter(item => !consumed.has(item.id)));
+        }
+        if (same && currentContextVisit(id, visit)) {
+          if (localStorage.getItem(draftKey) === value) localStorage.removeItem(draftKey);
+          setDraft('');
+          setSelectedNoteIds(undefined);
+          setChooserOpen(false);
+          setRevision(undefined);
           if (quote) setReplyTo(undefined);
         }
-        setError(same ? '这条消息之前已经发出，没有再发一次。' : '上一条消息之前已经发出；输入框里的草稿保留着，请核对后再发送。');
+        if (currentContextVisit(id, visit)) {
+          setError(same ? '这条消息之前已经发出，没有再发一次。' : '上一条消息之前已经发出；输入框里的草稿保留着，请核对后再发送。');
+        }
         await refresh();
         setSending(false);
         return same;
@@ -1070,6 +1136,11 @@ export function App() {
         // nothing about it (offline, device access, the host failing), so it stays and nothing is sent yet.
         if (!(e instanceof ApiError && e.status === 404)) {
           setError((e as Error).message); setSending(false);
+          return false;
+        }
+        const ownsPending = readPendingSend(localStorage.getItem(key))?.id === saved.id;
+        if (!currentContextVisit(id, visit) || !ownsPending) {
+          setSending(false);
           return false;
         }
         localStorage.removeItem(key);
@@ -1087,9 +1158,16 @@ export function App() {
       if (current.isMain && !stayOnMain) {
         localStorage.setItem('dailybot.navigation', JSON.stringify({ taskId: result.taskId, originBotId: id }));
       }
-      localStorage.removeItem(key); localStorage.removeItem(`dailybot.draft.${id}`);
-      if (selectedRef.current === id) {
-        setDraft(''); setSelectedNoteIds(undefined); setChooserOpen(false); setAttachments([]); setRevision(undefined);
+      if (readPendingSend(localStorage.getItem(key))?.id === body.requestId) localStorage.removeItem(key);
+      if (currentContextVisit(id, visit)) {
+        if (localStorage.getItem(draftKey) === value) localStorage.removeItem(draftKey);
+        invalidateContextReads();
+        const consumed = new Set((result.libraryContext ?? []).filter(note => note.attachment).map(note => note.id));
+        setAttachments(previous => previous.filter(item => !consumed.has(item.id)));
+        setDraft('');
+        setSelectedNoteIds(undefined);
+        setChooserOpen(false);
+        setRevision(undefined);
         if (quote) setReplyTo(undefined);
       }
       messageRequest.current = { fingerprint: '', id: newRequestId() };
