@@ -1156,3 +1156,9 @@ outputs/goal-hold-20261112/*
 !outputs/goal-progress-20261113/goal-progress-empty-375.png
 !outputs/goal-progress-20261113/goal-progress-ui.json
 !outputs/goal-progress-20261113/goals-e2e.json
+
+# Synthetic current Page-flow E2E readback, 2026-11-13.
+!outputs/page-flow-e2e-20261113/
+!outputs/page-flow-e2e-20261113/group-results-e2e.json
+!outputs/page-flow-e2e-20261113/group-rework-e2e.json
+!outputs/page-flow-e2e-20261113/persistent-chain-e2e.json

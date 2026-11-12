@@ -22,14 +22,16 @@ Stage即时新版与伴随、切换清引用、真实MD/HTML下载及安全、�
 
 ## 前提
 
-- 已 `pnpm build`。
-- 本机有 `playwright-core`（不是项目依赖）与一个 Chromium 可执行文件。用环境变量指定：
-  - `DAILYBOT_E2E_PLAYWRIGHT`：`playwright-core` 包的路径（例如 `~/.npm/_npx/<hash>/node_modules/playwright-core/index.mjs`）；不设则按 `playwright-core` 解析。
-  - `DAILYBOT_E2E_CHROME`：Chromium 或 headless shell 可执行文件路径。
+- 已 `pnpm build`，源代码与构建一致。
+- 先运行 `~/.local/bin/pw-local --project /absolute/project/path info`，复用项目锁定依赖或Codex runtime。
+  用`pw-local ... module-path`取得`DAILYBOT_E2E_PLAYWRIGHT`，由`pw-local ... node`进入脚本。
+- 默认使用Playwright管理的Chromium和全新隔离context。清除`DAILYBOT_E2E_CHROME`，不指定系统Chrome、用户profile或CDP。
+  浏览器缺失时按AGENTS与wrapper信息处理，不临时npx安装或借用日常浏览器。
+- 多工作树设置不同且确认空闲的`DAILYBOT_E2E_PORT`；不得使用正式客户端4317或用户数据目录。
 
 ## 一条命令跑（2026-10-27）
 
-`pnpm e2e <脚本>...`（`scripts/e2e/run.mts`；`pnpm e2e --all` 按表里的顺序跑全部脚本，发布前的整套界面回归用它）按下表的规则，为每个脚本单独准备临时目录、种子和宿主，并传入正确的参数：要慢宿主的用 `slow-host.mts`，要群的先跑 `e2e-ia`，需要数据目录的设置 `DAILYBOT_E2E_DATA_DIR`。跑完停掉宿主。通过的临时目录会删掉（加 `--keep` 保留）；失败的保留，并打印路径，里面有数据、`out/` 和日志。不认识的脚本退出码为 2，需要先在 `run.mts` 的 `RECIPES` 里加上它的做法。仍然需要先 `pnpm build`：构建不是当前提交的，或 `src/`、`web/src/` 里有文件比构建新时，直接退出（退出码 2）并说明原因；构建之后只改了文档或脚本的提交不算（2026-10-27，切换分支后用错了构建）。还需要设置好 `DAILYBOT_E2E_PLAYWRIGHT` 和 `DAILYBOT_E2E_CHROME`。宿主默认用 4391 端口；几个工作树同时跑时，各设一个不同的 `DAILYBOT_E2E_PORT`（2026-10-27 夜，所有脚本都从 `DAILYBOT_E2E_BASE` 取宿主地址）。
+`pnpm e2e <脚本>...`（`scripts/e2e/run.mts`；`pnpm e2e --all` 按表里的顺序跑全部脚本，发布前的整套界面回归用它）按下表的规则，为每个脚本单独准备临时目录、种子和宿主，并传入正确的参数：要慢宿主的用 `slow-host.mts`，要群的先跑 `e2e-ia`，需要数据目录的设置 `DAILYBOT_E2E_DATA_DIR`。跑完停掉宿主。通过的临时目录会删掉（加 `--keep` 保留）；失败的保留，并打印路径，里面有数据、`out/` 和日志。不认识的脚本退出码为 2，需要先在 `run.mts` 的 `RECIPES` 里加上它的做法。仍然需要先 `pnpm build`：构建不是当前提交的，或 `src/`、`web/src/` 里有文件比构建新时，直接退出（退出码 2）并说明原因；构建之后只改了文档或脚本的提交不算（2026-10-27，切换分支后用错了构建）。还需用`pw-local module-path`设置`DAILYBOT_E2E_PLAYWRIGHT`，清除`DAILYBOT_E2E_CHROME`。宿主默认用 4391 端口；几个工作树同时跑时，各设一个不同的 `DAILYBOT_E2E_PORT`（2026-10-27 夜，所有脚本都从 `DAILYBOT_E2E_BASE` 取宿主地址）。
 
 本轮恢复专项：`pnpm e2e e2e-recovery-retry.mjs --keep` 使用独立合成故障宿主、真实产品 HTTP 与 Pi/Faux，
 覆盖等待、刷新、到期恢复、停止与普通模型失败，生成 1280 / 1920 / 375 截图及 `recovery-retry-e2e.json`。
@@ -59,8 +61,8 @@ kill %1
 | `e2e-questions.mjs` | R2-08 提问卡（种子：`seed-questions.mts`，参数：桌面种子、输出目录、手机种子） | `question-card-*` 截图 |
 | `e2e-ia.mjs` | 入口清单规则：顶栏只有助手身份，名字开助手详情、左栏“成果”“待处理”“目标”各开同名面板（入口的名字就是面板名，后面只能跟件数），面板一次一种内容、无页签、一个关闭、子页能返回、再点关闭；宿主有目标时，目标只按状态分组，点一项进目标页：一个“返回目标”、名字只写一次、无页签、返回回到列表（`pnpm e2e` 先跑 `seed-goals.mts`）；左栏“新建”是一个按钮、菜单两项；群对话顶栏只有群名，群名开群聊详情（身份卡是群名、成员 → 谁在什么时候说话 → 最近运行、添加助手子页能返回、再点关闭）；宿主没有群时先用 API 建一个；设置 → 权限只命名一次、没有授予控件、按钮只有撤销 / 关闭；1280 / 1920 / 375 三个宽度（参数只有输出目录，失败退出码 1） | `ia-*` 截图与 `ia-e2e.json` |
 | `e2e-group-attach.mjs` | #28 第 1 项群里的本次附件：+ 选文件、芯片没有“保存为资料”、刷新保留、键盘到 +、@ 一位发送后主持与成员的快照都含校验内容、附件用掉、消息下写“附件：”；1280 / 1920 / 375 无横向滚动（参数：种子 JSON、输出目录；会新建一个“附件验收组”，放在 e2e-ia 之后；失败退出码 1） | `group-attach-*` 截图与 `group-attach-e2e.json` |
-| `e2e-group-results.mjs` | #28 决定 2：群里成员回复“保存为成果”、成果面板写“群聊《名字》”、点开回到那条回复、“不算成果”移出；1280 / 1920 / 375（参数：种子 JSON、输出目录；会新建“成果验收组”，放在 e2e-ia 之后；失败退出码 1） | `group-results-*` 截图与 `group-results-e2e.json` |
-| `e2e-group-rework.mjs` | 在群里继续修改成果（#28 决定 2）：存下的成员成果点“继续修改”→ 提示条、草稿以 @作者 开头；发送后成员任务带 `revisionOf`，存下为第 2 版；1280 / 1920 / 375（参数：种子 JSON、输出目录；会新建“改稿验收组”，放在 e2e-ia 之后；失败退出码 1） | `group-rework-*` 截图与 `group-rework-e2e.json` |
+| `e2e-group-results.mjs` | 真实UI保存成员回复；三宽从卡片/成果行键盘打开Page；历史取消收藏后原文及版本保留 | `group-results-*` 与 `group-results-e2e.json` |
+| `e2e-group-rework.mjs` | 原Stage唯一composer内@作者改稿；核pageReference、同root第2版及previousId；UI收录再取消，正文仍可读 | `group-rework-*` 与 `group-rework-e2e.json` |
 | `e2e-group-question.mjs` | #28 决定 3：群里主持的提问卡（种子：`seed-group-question.mts <目录>`，输出 JSON 作第一个参数）：卡片只在群里、选择并提交后群里出现回答消息、新任务在群里、主持单聊没有新增；1280 / 1920 / 375（放在 e2e-ia 之后；失败退出码 1） | `group-question-*` 截图与 `group-question-e2e.json` |
 | `e2e-group-mention-echo.mjs` | #28 决定 4：草稿里 @ 两位成员时输入框上方回显“发出后按这个顺序回复：A → B”，只 @ 一位时不显示；1280 / 1920 / 375 无横向滚动（参数：种子 JSON、输出目录；会新建“点名验收组”，放在 e2e-ia 之后；失败退出码 1） | `group-mention-echo-*` 截图与 `group-mention-echo-e2e.json` |
 | `e2e-pending.mjs` | R4-07 左栏“待处理”：入口写件数、按聊天列出两张卡、无横向滚动；点一项打开那张卡所在的聊天；聊天里没有排在滚动区外面的绝对定位元素（2026-10-25，否则点开会把整个窗口滚上去）；1280 / 1920 / 375（种子：`seed.mts` 之后再跑 `seed-pending.mts <目录>`，写入后再启动宿主；参数：种子 JSON、输出目录；失败退出码 1） | `pending-*` 截图与 `pending-e2e.json` |
@@ -192,3 +194,15 @@ export DAILYBOT_E2E_PLAYWRIGHT=$(~/.local/bin/pw-local --project "$PWD" module-p
 
 `e2e-memory-retry.mjs`：真实宿主保存后丢浏览器回执、共用/助手重试、部分导入、慢/失败刷新、满额确认；
 1280/1920/375，纯合成资料。只跑容量边界可设`DAILYBOT_E2E_MEMORY_CAPACITY_ONLY=1`，不得使用用户目录。
+
+## Page与持续工作回归维护（2026-11-13）
+
+群成果、群改稿与persistent-chain按现行Page/Stage交互验收；上表历史说明保留当时上下文，以本节为准。
+不等待旧deliverable-card、修订chip或已移除菜单。保存、改稿、收录和取消由真实UI发起，
+HTTP只准备合成任务和读回事实；持续工作末尾另以一次HTTP/Faux运行核技能与来源冻结。
+技能保存不等于启用，计划草稿不等于持久计划，Page发布不等于收藏，取消收藏不删除正文。
+三宽维持1280×800、1920×1080、375×812；persistent-chain维持其原三宽高度。
+[本轮验收](../../docs/operations/2026-11-13-page-flow-e2e-acceptance.md)。
+
+完整批跑有额外边界：`e2e-connect-dialog-state`现有ego/CDP夹具、native的Electron二进制须另行核验；
+需要保留系统剪贴板时排除avatar-menu、message-actions、digest。不能把本节三专项通过称为`--all`全部通过。

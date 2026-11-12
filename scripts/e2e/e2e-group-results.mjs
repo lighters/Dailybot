@@ -1,92 +1,111 @@
+import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
-// playwright-core is not a project dependency: point DAILYBOT_E2E_PLAYWRIGHT at an installed copy (see README.md).
-const { chromium } = createRequire(import.meta.url)(process.env.DAILYBOT_E2E_PLAYWRIGHT ?? 'playwright-core');
 import { mkdirSync, writeFileSync } from 'node:fs';
+import { api, closeStage, noOverflow, openGroup, openResults, openStage, settle } from './group-page-helpers.mjs';
 
-// issue #28 决定 2（分支方案）：群里的回复存为成果。参数：种子 JSON、输出目录。宿主地址取 DAILYBOT_E2E_BASE（默认 4391）。
+const { chromium } = createRequire(import.meta.url)(process.env.DAILYBOT_E2E_PLAYWRIGHT ?? 'playwright-core');
 const seed = JSON.parse(process.argv[2]);
 const out = process.argv[3];
 const base = process.env.DAILYBOT_E2E_BASE ?? 'http://127.0.0.1:4391';
-const GROUP_ITEM = '.group-item[aria-label^="打开群聊 成果验收组"]';
 mkdirSync(out, { recursive: true });
-const get = async path => (await fetch(base + path)).json();
-const post = async (path, body) => (await fetch(base + path, {
-  method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
-})).json();
+const results = { synthetic: true, provider: 'Faux', widths: {}, checks: [], failures: [] };
+const browser = await chromium.launch();
+try {
+  const group = await api(base, '/api/groups', {
+    requestId: `e2e-group-results-${Date.now()}`, name: '成果验收组', memberBotIds: [seed.meeting, seed.research],
+  });
+  results.groupId = group.groupId;
+  const sent = await api(base, `/api/groups/${group.groupId}/messages`, {
+    content: '整理本周进展', requestId: `e2e-group-results-m-${Date.now()}`, mentions: [seed.meeting],
+  });
+  await settle(base, sent.taskId);
+  const chat = await api(base, `/api/groups/${group.groupId}/chat`);
+  const member = chat.delegatedTasks.find(task => task.parentTaskId === sent.taskId && task.botId === seed.meeting);
+  assert(member, 'the actual group run has the requested member task');
+  const source = await api(base, `/api/tasks/${member.taskId}`);
+  assert.equal(source.status, 'succeeded');
+  const first = await openGroup(browser, base, group, 1280, 800, results.failures);
+  const reply = first.page.locator(`#task-message-${member.taskId}-assistant`);
+  const save = reply.getByRole('button', { name: '保存为成果', exact: true });
+  await save.scrollIntoViewIfNeeded();
+  await first.page.screenshot({ path: `${out}/group-results-before-1280.png`, animations: 'disabled' });
+  const saving = first.page.waitForResponse(response => response.request().method() === 'POST'
+    && response.url() === `${base}/api/tasks/${member.taskId}/deliverable`);
+  await save.click();
+  assert.equal((await saving).status(), 200);
+  const saved = (await api(base, '/api/deliverables?selection=saved')).deliverables
+    .filter(item => item.taskId === member.taskId);
+  assert.equal(saved.length, 1, 'one actual saved result for this member reply');
+  const document = saved[0];
+  assert.equal(document.groupId, group.groupId);
+  assert.equal(document.groupName, group.name);
+  assert.equal(document.botId, seed.meeting);
+  assert.equal(document.version, 1);
+  const original = await api(base, `/api/pages/${encodeURIComponent(document.id)}`);
+  assert.equal(original.content, source.response, 'saved Page is exactly the original group reply');
+  assert.equal(original.simulated, true);
+  results.saved = { id: document.id, groupName: document.groupName, botName: document.botName, version: document.version };
+  results.checks.push('real save receipt and readback preserve member, group, version and original reply');
 
-const group = await post('/api/groups', {
-  requestId: `e2e-group-results-${Date.now()}`, name: '成果验收组', memberBotIds: [seed.meeting, seed.research],
-});
-const sent = await post(`/api/groups/${group.groupId}/messages`, {
-  content: '整理本周进展', requestId: `e2e-group-results-m-${Date.now()}`, mentions: [seed.meeting],
-});
-for (let i = 0; i < 60; i += 1) {
-  const task = await get(`/api/tasks/${sent.taskId}`);
-  if (!['queued', 'running'].includes(task.status)) break;
-  await new Promise(resolve => setTimeout(resolve, 250));
+  for (const [width, height] of [[1280, 800], [1920, 1080], [375, 812]]) {
+    const current = width === 1280 ? first : await openGroup(browser, base, group, width, height, results.failures);
+    const { page, context } = current;
+    const card = page.locator(`#task-message-${member.taskId}-assistant .page-card-open`);
+    await card.waitFor();
+    assert.equal(await page.locator(`#task-message-${member.taskId}-assistant .result-save-action`).count(), 0);
+    await openStage(page, card, document, original.content);
+    await noOverflow(page);
+    await page.screenshot({ path: `${out}/group-results-saved-${width}.png`, animations: 'disabled' });
+    await closeStage(page, card);
+    const rows = await openResults(page, group.name);
+    const row = rows.filter({ hasText: document.title });
+    assert.equal(await row.count(), 1);
+    const entry = await row.locator('.result-open').innerText();
+    assert(entry.includes(document.botName) && entry.includes(`群聊《${group.name}》`));
+    await page.screenshot({ path: `${out}/group-results-panel-${width}.png`, animations: 'disabled' });
+    await openStage(page, row.locator('.result-open'), document, original.content);
+    await noOverflow(page);
+    await closeStage(page);
+    results.widths[width] = { overflow: false, keyboardPage: true, groupSource: entry, version: document.version };
+    if (width !== 1280) await context.close();
+  }
+  results.checks.push('three widths open Page from the original reply and source-labelled result row by keyboard');
+
+  const rows = await openResults(first.page, group.name);
+  await rows.filter({ hasText: document.title }).getByRole('button', { name: '历史与管理', exact: true }).click();
+  await first.page.getByRole('heading', { name: '历史与管理', exact: true }).waitFor();
+  assert.equal(await first.page.getByRole('button', { name: '存入资料', exact: true }).count(), 0);
+  assert.equal(await first.page.getByRole('button', { name: '按此方式定时做', exact: true }).count(), 0);
+  const removing = first.page.waitForResponse(response => response.request().method() === 'POST'
+    && response.url() === `${base}/api/tasks/${member.taskId}/deliverable`);
+  await first.page.getByRole('button', { name: '取消保存', exact: true }).click();
+  assert.equal((await removing).status(), 200);
+  await first.page.getByText(/已取消保存，聊天与版本仍保留/u).waitFor();
+  const removed = await api(base, `/api/deliverables/${encodeURIComponent(document.id)}`);
+  assert.equal(removed.deliverable.excluded, true);
+  assert.deepEqual(removed.versions.map(item => item.id), original.versions.map(item => item.id));
+  assert.equal(removed.response, original.content);
+  const after = await api(base, `/api/groups/${group.groupId}/chat`);
+  assert.equal(after.delegatedTasks.find(task => task.taskId === member.taskId).response, source.response);
+  assert.equal(after.messages.find(message => message.taskId === member.taskId && message.role === 'assistant').content, source.response);
+  assert.equal((await api(base, '/api/deliverables?selection=saved')).deliverables
+    .filter(item => item.groupId === group.groupId).length, 0);
+  await first.page.getByRole('button', { name: '关闭面板', exact: true }).click();
+  await reply.locator('.message-body').waitFor();
+  assert.equal((await reply.locator('.message-body').innerText()).replace(/\s+/gu, ' ').trim(),
+    source.response.replace(/\s+/gu, ' ').trim(), 'the same task renders its entire original reply after removal');
+  await reply.getByRole('button', { name: '保存为成果', exact: true }).waitFor();
+  assert.equal(await reply.locator('.page-card').count(), 0, 'unsaved legacy reply returns to its full chat body');
+  await reply.scrollIntoViewIfNeeded();
+  await first.page.screenshot({ path: `${out}/group-results-removed-1280.png`, animations: 'disabled' });
+  results.checks.push('cancel save through history removes collection membership while reply and version history stay unchanged');
+  await first.context.close();
+  assert.deepEqual(results.failures, []);
+} catch (error) {
+  results.failures.push(error instanceof Error ? error.message : String(error));
+} finally {
+  await browser.close();
+  writeFileSync(`${out}/group-results-e2e.json`, JSON.stringify(results, null, 2));
 }
-const browser = await chromium.launch({ executablePath: process.env.DAILYBOT_E2E_CHROME });
-const results = { groupId: group.groupId, widths: {} };
-const failures = [];
-const expect = (ok, what) => { if (!ok) failures.push(what); };
-
-async function open(width, height) {
-  const ctx = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1 });
-  const page = await ctx.newPage();
-  page.on('pageerror', error => failures.push(`${width}: ${error.message}`));
-  await page.addInitScript(() => localStorage.setItem('dailybot.onboarding.completed', 'true'));
-  await page.goto(base);
-  if (await page.locator('.mobile-menu').isVisible()) await page.click('.mobile-menu');
-  await page.click(GROUP_ITEM);
-  await page.waitForSelector('.group-heading');
-  await page.waitForSelector('.sidebar.open', { state: 'detached' });
-  await page.waitForTimeout(300);
-  return page;
-}
-const overflow = page => page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
-
-const d = await open(1280, 800);
-const member = d.locator('.group-message', { hasText: '会议助手' }).last();
-const save = member.locator('.result-save-action button', { hasText: '保存为成果' });
-results.saveLabel = await save.textContent();
-await d.screenshot({ path: `${out}/group-results-before-1280.png` });
-await save.click();
-await member.locator('.result-save-action', { hasText: '已保存为成果' }).waitFor();
-results.savedLine = await member.locator('.result-save-action').textContent();
-await d.screenshot({ path: `${out}/group-results-saved-1280.png` });
-const saved = (await get('/api/deliverables?selection=saved')).deliverables;
-results.saved = saved.map(item => ({ title: item.title, botName: item.botName, groupName: item.groupName }));
-expect(saved.length === 1 && saved[0].groupName === '成果验收组', '成果应记下群名');
-
-// 成果 lists it with its group; opening it comes back to the reply in the group.
-await d.click('.rail-results');
-await d.waitForSelector('.result-entry');
-results.entry = await d.locator('.result-entry .result-open span').first().textContent();
-expect(results.entry.includes('群聊《成果验收组》'), '成果行应写来源群聊');
-await d.screenshot({ path: `${out}/group-results-panel-1280.png` });
-await d.click('.result-entry .result-open');
-await d.waitForFunction(() => document.activeElement?.classList.contains('group-message'));
-results.focused = await d.evaluate(() => document.activeElement?.id ?? '');
-expect(results.focused.endsWith('-assistant'), '打开成果应回到群里的那条回复');
-results.widths[1280] = { overflow: await overflow(d) };
-
-for (const [width, height] of [[1920, 1080], [375, 812]]) {
-  const page = await open(width, height);
-  await page.locator('.group-message .result-save-action').last().scrollIntoViewIfNeeded();
-  results.widths[width] = { overflow: await overflow(page) };
-  expect(!results.widths[width].overflow, `${width} 不应横向滚动`);
-  await page.screenshot({ path: `${out}/group-results-saved-${width}.png` });
-}
-
-// 不算成果 takes it out again; the reply stays in the group.
-// Since 继续修改 (#41) a saved member reply has two buttons; this one is 不算成果.
-await d.locator('.group-message', { hasText: '会议助手' }).last().locator('.result-save-action button', { hasText: '不算成果' }).click();
-await d.locator('.group-message', { hasText: '会议助手' }).last().locator('.result-save-action button', { hasText: '保存为成果' }).waitFor();
-results.savedAfterRemove = (await get('/api/deliverables?selection=saved')).deliverables.length;
-expect(results.savedAfterRemove === 0, '不算成果后不再列在已保存');
-
-await browser.close();
-results.failures = failures;
-writeFileSync(`${out}/group-results-e2e.json`, JSON.stringify(results, null, 2));
 console.log(JSON.stringify(results, null, 2));
-process.exit(failures.length ? 1 : 0);
+if (results.failures.length) process.exit(1);

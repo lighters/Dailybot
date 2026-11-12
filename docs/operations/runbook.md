@@ -832,3 +832,9 @@ HTML 下载保留表格与来源文字，使用浏览器打印可另存 PDF；�
 通过pw-local指定受管Playwright模块，省略DAILYBOT_E2E_CHROME；无需真实账号或用户数据目录。
 记忆丢回执时在原表单重试，不把刷新失败当成保存未发生；取消/重载后的新表单不承诺复用旧身份。
 原红灯、三宽截图及独审见[验收](2026-11-12-context-reliability-acceptance.md)。
+
+### Page与持续工作回归（2026-11-13）
+
+通过`pw-local`进入受管Chromium后，执行`pnpm e2e e2e-group-results.mjs e2e-group-rework.mjs e2e-persistent-chain.mjs --keep`。
+脚本使用runner临时数据与Faux；UI操作核保存、原Stage改稿、收录/取消，末尾HTTP/Faux另核计划冻结。
+技能保存、计划草稿、Page发布和收藏分别断言；[验收](2026-11-13-page-flow-e2e-acceptance.md)。
