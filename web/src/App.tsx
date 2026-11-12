@@ -94,6 +94,18 @@ const groupIdOf = (selected: string) => selected.startsWith(GROUP_PREFIX) ? sele
 const NOT_IN_CHAT = '在聊天里没有找到这条回复，它可能已经撤回。';
 const OLDER_THAN_CHAT = `这条回复早于聊天能显示的最近 ${CHAT_PAGE_MAX} 条消息。成果可以在“成果”的预览与版本里看全文。`;
 const CONTEXT_READ_FAILED = '资料刷新失败，当前列表可能未更新。请切换助手后重新读取。';
+const RESULTS_CONNECTION_FAILED = '连接不到 Dailybot，请确认它在这台电脑上运行后刷新成果。';
+
+type ResultsRead = {
+  key: string;
+  status: 'loading' | 'ready' | 'unavailable';
+  deliverables?: DeliverableListing[];
+  error?: string;
+};
+
+function resultConditionKey(query: string, filters: ResultFilters): string {
+  return JSON.stringify([query.trim(), filters.botId, filters.from, filters.to]);
+}
 
 type QuoteDraft = ChatMessage & { digestItemIndex?: number };
 type ChatRead = { sequence: number; botId: string; limit: number };
@@ -132,12 +144,14 @@ export function App() {
   const [botDeliverables, setBotDeliverables] = useState<Record<string, Deliverable>>({});
   // 继续修改: the result the next message reworks.
   const [revision, setRevision] = useState<Deliverable>();
-  const [results, setResults] = useState<DeliverableListing[]>([]);
+  const [results, setResults] = useState<ResultsRead>({ key: '', status: 'loading' });
   const [inbox, setInbox] = useState<InboxItem[]>([]);
   const [upcoming, setUpcoming] = useState<UpcomingPlan[]>([]);
   const [resultsQuery, setResultsQuery] = useState('');
   const [resultsFilter, setResultsFilter] = useState<ResultFilters>({ botId: '', from: '', to: '' });
   const resultsRequest = useRef(0);
+  const currentResults = results.key === resultConditionKey(resultsQuery, resultsFilter)
+    ? results : { key: '', status: 'loading' as const };
   const resultControls = useRef({ panel, query: resultsQuery, filters: resultsFilter });
   resultControls.current = { panel, query: resultsQuery, filters: resultsFilter };
   const [reviewResult, setReviewResult] = useState<Deliverable>();
@@ -1000,6 +1014,11 @@ export function App() {
   // Each selection is filtered before its page limit, so recent candidates cannot hide an older saved result.
   async function loadResults(query: string, filters: ResultFilters = resultsFilter) {
     const request = ++resultsRequest.current;
+    const key = resultConditionKey(query, filters);
+    setResults(previous => ({
+      key, status: 'loading',
+      ...(previous.key === key ? { deliverables: previous.deliverables } : {}),
+    }));
     try {
       const params = new URLSearchParams({ q: query.trim() });
       for (const [key, value] of Object.entries(filters)) if (value) params.set(key, value);
@@ -1008,9 +1027,17 @@ export function App() {
         selected.set('selection', selection);
         return api<{ deliverables: DeliverableListing[] }>(`/api/deliverables?${selected}`);
       }));
-      if (request === resultsRequest.current) setResults(pages.flatMap(page => page.deliverables));
+      if (request === resultsRequest.current) {
+        setResults({ key, status: 'ready', deliverables: pages.flatMap(page => page.deliverables) });
+      }
     } catch (e) {
-      if (request === resultsRequest.current) setError((e as Error).message);
+      if (request !== resultsRequest.current) return;
+      const message = (e as Error).message;
+      setResults(previous => ({
+        key, status: 'unavailable',
+        ...(previous.key === key ? { deliverables: previous.deliverables } : {}),
+        error: isConnectionError(message) ? RESULTS_CONNECTION_FAILED : message,
+      }));
     }
   }
   async function saveResult(task: TaskRecord, saved: boolean) {
@@ -1913,7 +1940,12 @@ export function App() {
         ) : <>
           <InboxPanel items={inbox} upcoming={upcoming} bots={bots} onOpen={openResult} />
           <ResultsPanel
-            deliverables={results}
+            deliverables={currentResults.deliverables ?? []}
+            readState={{
+              status: currentResults.status,
+              hasSnapshot: currentResults.deliverables !== undefined,
+              error: currentResults.error,
+            }}
             query={resultsQuery}
             onQuery={searchResults}
             onOpen={openPage}

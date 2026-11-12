@@ -99,6 +99,44 @@ try {
     });
     const focusBefore = await page.evaluate(() => document.activeElement?.className ?? '');
     armed = true;
+    if (mode === 'results-read') {
+      const local = page.locator('.results-read-error');
+      await local.waitFor({ state: 'visible' });
+      const result = await page.locator('.results-panel[aria-label="已保存成果"]').evaluate(node => {
+        const alert = node.querySelector('[role=alert]');
+        const box = alert.getBoundingClientRect();
+        const x = box.x + box.width / 2;
+        const y = box.y + box.height / 2;
+        const hit = document.elementFromPoint(x, y);
+        return {
+          localText: alert.textContent,
+          localHit: Boolean(hit && alert.contains(hit)),
+          globalCount: document.querySelectorAll('.error-banner').length,
+          count: node.querySelector('h3 span').textContent,
+          emptyCount: node.querySelectorAll('.results-empty').length,
+          arrivalFocusKept: document.activeElement === window.__errorHostFocus,
+          panelScrollTop: document.querySelector('.panel-scroll').scrollTop,
+          overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        };
+      });
+      Object.assign(result, item, { before, pageErrors: errors, screenshot: join(out, `${panel}-${width}-${mode}.png`) });
+      await page.screenshot({ path: result.screenshot });
+      if (!result.localHit || !result.localText.includes('合成成果读取失败') || result.globalCount !== 0
+        || result.count !== '—' || result.emptyCount !== 0)
+        report.failures.push(`${panel}-${width}-${mode}:local-read-fact`);
+      if (!result.arrivalFocusKept || result.overflow > 0 || result.panelScrollTop !== before.scrollTop)
+        report.failures.push(`${panel}-${width}-${mode}:arrival`);
+      report.errors.push(...errors.map(message => `${panel}-${width}-${mode}: ${message}`));
+      armed = false;
+      await page.getByRole('button', { name: '刷新成果', exact: true }).click();
+      await until(async () => await page.locator('.results-panel[aria-label="已保存成果"] h3 span').textContent() === '0',
+        'successful empty results are confirmed');
+      if (await local.count() !== 0 || await page.locator('.error-banner').count() !== 0)
+        report.failures.push(`${panel}-${width}-${mode}:recovery`);
+      report.cases.push(result);
+      await page.close();
+      continue;
+    }
     const target = mode === 'local404' ? page.locator('.side-panel .details-error') : page.locator('.error-banner');
     await target.waitFor({ state: 'attached' });
     if (mode === 'local404') await page.locator('.error-banner').waitFor({ state: 'attached' });
