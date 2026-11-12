@@ -142,7 +142,7 @@ async function verify(page, bots, phone, prefix, colorScheme) {
     return heading?.textContent === name && selected?.getAttribute('data-bot-id') === id
       && document.querySelector('.messages')?.textContent.includes(`合成会话校验 ${id}`);
   }, { id: last.botId, name: last.name });
-  if (phone) assert.equal(await nav.getAttribute('class').then(value => value.includes(' open')), false);
+  if (phone) await nav.waitFor({ state: 'hidden' });
   const selected = await inspect(page);
   assert.equal(selected.overflow, false, 'Selected conversation has no horizontal page overflow');
   await page.screenshot({ path: join(output, `${prefix}-selected.png`), fullPage: true });

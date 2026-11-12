@@ -57,6 +57,10 @@ for (const [name, width, height] of [['desktop', 1280, 720], ['phone', 375, 812]
         if (!directoryFocus) failures.push(`${dialog}-${name}-directory-focus`);
       }
       await page.locator('.settings-nav').getByRole('button', { name: '消息渠道', exact: true }).click();
+      await page.waitForFunction(() => {
+        const title = document.getElementById('settings-section-title');
+        return title?.textContent === '消息渠道' && document.activeElement === title;
+      });
       const sectionFocus = await page.locator('#settings-section-title').evaluate(n => document.activeElement === n);
       if (!sectionFocus) failures.push(`${dialog}-${name}-section-focus`);
     }

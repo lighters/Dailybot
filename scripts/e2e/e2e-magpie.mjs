@@ -53,13 +53,24 @@ try {
     // Wait for the UI's async handler to consume the response before another operation.
     await page.waitForFunction(() => !document.querySelector('.connection-row[aria-busy="true"]'));
   }
+  async function selectMagpie() {
+    await page.getByRole('button', { name: '添加服务', exact: true }).waitFor();
+    const saved = page.locator('.settings-provider').filter({ has: page.getByText('Magpie', { exact: true }) });
+    if (await saved.count()) {
+      await saved.getByRole('button', { name: '管理', exact: true }).click();
+    } else {
+      await page.getByRole('button', { name: '添加服务', exact: true }).click();
+      await page.getByRole('textbox', { name: '查找模型服务', exact: true }).fill('Magpie');
+      await page.locator('.settings-provider-choice').filter({ has: page.getByText('Magpie', { exact: true }) }).click();
+    }
+    await row.waitFor();
+  }
   async function openSettings() {
     await page.locator('.account-button').click();
     await page.getByRole('menuitem', { name: '设置…', exact: true }).click();
     await page.locator('.settings-dialog').waitFor();
-    await page.getByRole('button', { name: '用量与预算', exact: true }).click();
-    await page.getByRole('searchbox', { name: '查找模型服务' }).fill('Magpie');
-    await page.locator('.connection-row').filter({ has: page.getByText('Magpie', { exact: true }) }).waitFor();
+    await page.locator('.settings-nav').getByRole('button', { name: '模型服务', exact: true }).click();
+    await selectMagpie();
   }
   const row = page.locator('.connection-row').filter({ has: page.getByText('Magpie', { exact: true }) });
   async function shots(label, locator = row) {
@@ -111,7 +122,7 @@ try {
     'connection and refresh issue no inference and reserve no requests');
   await page.reload();
   await page.locator('.settings-dialog').waitFor();
-  await page.getByRole('searchbox', { name: '查找模型服务' }).fill('Magpie');
+  await selectMagpie();
   await row.getByText('目录中有 1 个模型', { exact: true }).waitFor();
   check((await json('/__e2e/magpie')).counters.completions === 0, 'page reload issues no inference');
   await page.getByRole('button', { name: '关闭设置', exact: true }).click();
@@ -154,7 +165,7 @@ try {
   await shots('disconnected');
   await page.reload();
   await page.locator('.settings-dialog').waitFor();
-  await page.getByRole('searchbox', { name: '查找模型服务' }).fill('Magpie');
+  await selectMagpie();
   await row.getByText('未连接', { exact: true }).waitFor();
   check(unavailable(await json('/api/models')), 'disconnected state persists after page reload');
   const finalFixture = await json('/__e2e/magpie');

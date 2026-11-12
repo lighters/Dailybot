@@ -1278,3 +1278,7 @@ outputs/inbox-read-20261113/*
 !outputs/inbox-read-20261113/unavailable-1280.png
 !outputs/inbox-read-20261113/unavailable-1920.png
 !outputs/inbox-read-20261113/unavailable-375.png
+
+!outputs/e2e-maintenance-20261113/
+outputs/e2e-maintenance-20261113/*
+!outputs/e2e-maintenance-20261113/verification.json

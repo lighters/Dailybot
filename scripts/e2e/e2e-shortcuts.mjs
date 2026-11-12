@@ -3,7 +3,8 @@ import { writeFileSync } from 'node:fs';
 // playwright-core is not a project dependency: point DAILYBOT_E2E_PLAYWRIGHT at an installed copy (see README.md).
 const { chromium } = createRequire(import.meta.url)(process.env.DAILYBOT_E2E_PLAYWRIGHT ?? 'playwright-core');
 
-// Design.md 快捷键 in the page: ⌘B toggles the rail (the drawer on a phone), ⌘K opens it and focuses its search,
+// Design.md 快捷键 in the page: ⌘B toggles the desktop rail and opens the modal phone drawer; Escape closes that drawer.
+// ⌘K opens the rail/drawer from the page and focuses its search,
 // ⌘N opens 新建助手, ⌘F the chat's find bar, ⌘, settings. Nothing fires while an input method composes or a
 // dialog is open, and Ctrl+B is left to text fields on a Mac. Headless Chromium hands ⌘N and ⌘, to the page;
 // a desktop Chrome or Safari keeps them (Design.md). Usage: node e2e-shortcuts.mjs <out dir>; exits 1 on a failure.
@@ -33,7 +34,8 @@ async function open(viewport, colorScheme) {
     }
   });
   await page.goto(base);
-  await page.locator('.bot-item').first().waitFor();
+  await page.locator('.bot-item').first().waitFor({ state: 'attached' });
+  await page.locator('#chat-composer').waitFor();
   return { context, page, errors };
 }
 const expanded = page => page.locator('nav.sidebar').evaluate(nav => nav.classList.contains('expanded'));
@@ -144,6 +146,17 @@ for (const [name, scheme] of [['phone', 'light'], ['phone-dark', 'dark']]) {
   await page.waitForTimeout(SETTLE_MS);
   await page.screenshot({ path: `${out}/shortcuts-drawer-${name}.png` });
   await page.keyboard.press('Meta+B');
+  const keptAfterB = await drawerOpen(page);
+  await page.keyboard.press('Meta+K');
+  const modalKeys = await page.evaluate(() => ({
+    open: Boolean(document.querySelector('nav.sidebar.open')),
+    focusedInside: Boolean(document.activeElement?.closest('[aria-modal="true"][aria-label="Bot 列表"]')),
+    searchFocused: document.activeElement?.classList.contains('rail-search') ?? false,
+  }));
+  check(`${name}-modal-shortcuts`, keptAfterB && modalKeys.open && modalKeys.focusedInside && !modalKeys.searchFocused,
+    { keptAfterB, ...modalKeys });
+  await page.keyboard.press('Escape');
+  await page.getByRole('dialog', { name: 'Bot 列表', exact: true }).waitFor({ state: 'detached' });
   const closed = !(await drawerOpen(page));
   await page.keyboard.press('Meta+K');
   await page.waitForFunction(() => document.activeElement?.classList.contains('rail-search'));
