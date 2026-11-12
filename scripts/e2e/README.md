@@ -206,3 +206,9 @@ HTTP只准备合成任务和读回事实；持续工作末尾另以一次HTTP/Fa
 
 完整批跑有额外边界：`e2e-connect-dialog-state`现有ego/CDP夹具、native的Electron二进制须另行核验；
 需要保留系统剪贴板时排除avatar-menu、message-actions、digest。不能把本节三专项通过称为`--all`全部通过。
+
+## 群聊迟到读取（2026-11-13）
+
+`e2e-group-read`用真实临时Faux宿主，重放已读HTTP响应的延迟，核新消息不回退、附件消费后不复活、旧错误不串聊天。
+`e2e-group-read-ui`标明mockApi，单独核Page回调、卸载/重开、StrictMode首次effect和发送finally；不能替代真实HTTP证据。
+[验收](../../docs/operations/2026-11-13-group-read-acceptance.md)。

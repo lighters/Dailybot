@@ -7,6 +7,7 @@
 | 文件 | 内容 |
 | [2026-11-12-context-reliability.md](2026-11-12-context-reliability.md) | 聊天/Page读取顺序与记忆重试幂等，独立分支交付 |
 |---|---|
+| [2026-11-13-group-read.md](2026-11-13-group-read.md) | 群聊快照顺序与访问隔离，保留业务写请求与实际结束态 |
 | [2026-11-12-goal-assignment.md](2026-11-12-goal-assignment.md) | 冻结目标归属，精确进展投影与目标子页最近运行，历史未知不回填 |
 | [2026-11-12-goal-hold.md](2026-11-12-goal-hold.md) | 目标仍控制计划暂停时禁止直接手动运行，保留幂等重放、单计划接管与历史复用 |
 | [2026-11-07-enterprise-authorization.md](2026-11-07-enterprise-authorization.md) | 企业授权码按需启用、设备令牌与上游隔离；实现中，真实部署待指定 |
