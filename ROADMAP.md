@@ -228,3 +228,10 @@ R4-10 独立验证真实 Mac 通知定位、拒绝通知权限、过期与重启
 36项真实UI/HTTP先红后绿，38相关测试、producer Goals/IA/sweep与三宽看图通过。
 独立审阅及main105隔离组合完整检查/六项E2E通过；[验收与边界](docs/operations/2026-11-13-goal-owner-layout-acceptance.md)。
 仅负责人行和Goal页长文本布局，不代表完整R7、实体手机或客户端发布验收。
+
+
+### 第十五轮 · 计划结果读取事实（最新组合通过）
+
+计划结果首次读取不再假报0/未运行，结果与“接下来”按同一完整快照接受；旧GET不回退新事实。
+producer21真实UI/HTTP、301文件/3360测试、IA/sweep与三宽看图通过；独审及root main108组合完整检查与八专项通过。
+[验收与范围](docs/operations/2026-11-13-inbox-read-acceptance.md)。不扩完整R7或发布状态。

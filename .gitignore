@@ -1271,3 +1271,10 @@ outputs/botdetails-read-20261113/*
 !outputs/botdetails-read-20261113/unknown-memory-375.png
 !outputs/botdetails-read-20261113/unknown-computer-375.png
 !outputs/botdetails-read-20261113/stale-failure-top-375.png
+
+!outputs/inbox-read-20261113/
+outputs/inbox-read-20261113/*
+!outputs/inbox-read-20261113/verification.json
+!outputs/inbox-read-20261113/unavailable-1280.png
+!outputs/inbox-read-20261113/unavailable-1920.png
+!outputs/inbox-read-20261113/unavailable-375.png

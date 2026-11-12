@@ -251,3 +251,9 @@ HTTP只准备合成任务和读回事实；持续工作末尾另以一次HTTP/Fa
 覆盖首次失败/200恢复、同助手旧快照、AB/ABA、操作/能力错误保持、记忆已保存/未知回执与实际SSE30秒轮询下5秒更新。
 只用临时Faux、managed Chromium，modelRequests/liveRequests0；不访问用户宿主/真实账号，不重复POST代替读取。
 [证据与限制](../../docs/operations/2026-11-13-botdetails-read-acceptance.md)，最新主干组合结果由协调者另填。
+
+## 计划结果读取（2026-11-13）
+
+`pnpm e2e e2e-inbox-read.mjs --keep`采用selfHosted/noSeed/outOnly；脚本自建临时数据及随机loopback宿主。
+21项核初读未知、局部失败/旧完整快照、较晚GET无效、现刷新读取两域及原任务定位。
+5条Task仅为通过产品服务创建并收尾的读取夹具，dispatcher已关闭、模型0，不当作真实模型交付或持续调度证据。

@@ -934,3 +934,12 @@ main106 最终组合完整检查与六专项通过；[验收与命令](2026-11-1
 构建后按pw-local运行`pnpm e2e e2e-botdetails-read.mjs e2e-botdetails-read-ui.mjs --keep`；
 两条都是noSeed+seed-botdetails-read.mts和默认dist后端，UI后缀场景的Vite只用于Strict组件，不代替产品dist。
 19项/Strict3与三宽草稿独审通过，main107组合301/3359与相关E2E通过；详情19专项为零模型，记忆业务回归用本地Faux，未发布。[验收与边界](2026-11-13-botdetails-read-acceptance.md)。
+
+
+### 计划结果读取事实（2026-11-13，第十五轮）
+
+计划结果“—”代表尚未成功读取，失败或上次快照不能作为没有计划运行的证明。
+用原“刷新成果”并发重读两域；不要以再次运行计划或重复发送代替GET核对。
+受管Chromium运行`pnpm e2e e2e-inbox-read.mjs --keep`，recipe为selfHosted/noSeed/outOnly。
+夹具自行创建临时持久历史与随机loopback，模型请求0，正常导航只沿用原notifications/seen。
+无迁移，回滚Web不改Task；markBotSeen/returnSummary未扩，main108组合完整检查与八专项通过。[验收](2026-11-13-inbox-read-acceptance.md)。
