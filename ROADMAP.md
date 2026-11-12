@@ -1,19 +1,25 @@
 # Dailybot Roadmap
 
-更新：2026-11-06。本文只保留核心能力、当前排期与验收门槛，不再按竞品功能逐项扩张。
+更新：2026-11-12。本文只保留核心能力、当前排期与验收门槛，不再按竞品功能逐项扩张。
 本机客户端更新使用 `pnpm release --local`；实际安装版本与提交以 `/api/health` 为准，历史见[发布记录](docs/operations/2026-11-03-page-local-release.md)。
 
 模型密钥输入框局部修复（2026-11-06）：在 `fix/model-key-form` 复用设置字段与按钮，
 三宽浅深色、失败输入保留与连接验证通过；[验收](docs/operations/2026-11-06-model-key-form-acceptance.md)。
-未合入或更新客户端。后续全界面样式检查新增修复 OAuth 回调、成果搜索、技能复选框、成果历史按钮和手机新建菜单；
+已由PR #92合入；客户端安装状态另核对。后续全界面样式检查新增修复 OAuth 回调、成果搜索、技能复选框、成果历史按钮和手机新建菜单；
 [样式检查记录](docs/operations/2026-11-06-control-styles-acceptance.md)，不代表全产品视觉改版完成。
 
-企业授权版（2026-11-07，分支）：设置内输入企业授权码后按需启用，未授权仍自行配置模型；
+企业授权版（2026-11-07，PR #93已合入）：设置内输入企业授权码后按需启用，未授权仍自行配置模型；
 [实施计划](docs/plans/2026-11-07-enterprise-authorization.md)。本轮离线实现不等于真实授权服务部署，
 尚需服务目标/HTTPS地址、上游专用Key与运营费用范围；模型账号初始密码不进入客户端。
 Owner追加临时固定码启用模式已在本地实现：上游Key仍需宿主私密文件配置，不打包；无Key不能启用，配置网关后禁用固定码。
 PR #93审阅补修：非法网关配置拒绝启动，重装/接管继承原地址，额度查询不发送旧固定码；
-[复现与验证](docs/operations/2026-11-07-enterprise-review-fixes.md)。仍保持Draft，不部署或发布。
+[复现与验证](docs/operations/2026-11-07-enterprise-review-fixes.md)。已合入主干，未据此部署或发布。
+
+## 2026-11-12 · 今夜迭代
+
+第一轮修聊天/Page的访问归属及记忆丢回执重试，保留现有视觉和入口；
+[计划](docs/plans/2026-11-12-context-reliability.md) · [实际验收状态](docs/operations/2026-11-12-context-reliability-acceptance.md)。
+不新增功能路线图，不把本轮Web修复称为长期记忆策略或完整R7-01完成。
 
 ## 产品目标
 
