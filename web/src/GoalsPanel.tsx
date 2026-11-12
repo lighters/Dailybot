@@ -117,6 +117,11 @@ const RUN_STATUS: Record<TaskStatus, string> = {
 const RUN_KIND: Record<GoalProgressRun['kind'], string> = {
   scheduled: '计划运行', manual: '手动运行', mail: '邮件触发', revision: '文档修订',
 };
+function runState(run: GoalProgressRun): string {
+  const state = RUN_STATUS[run.status];
+  if (!run.pendingQuestion) return state;
+  return run.status === 'succeeded' ? '等你回答' : `${state} · 等你回答`;
+}
 const RUN_SCOPE_NOTE = `只列提交时已归属这个目标的最近 ${GOAL_PROGRESS_RUNS} 次运行；任务完成不代表目标完成。`;
 const NO_RECORDED_RUNS = '尚无记录归属的运行；旧记录不推断。';
 const CONNECTED_POLL_MS = 30_000;
@@ -163,7 +168,7 @@ function GoalRecentRuns({ goal, loadProgress, onOpenRun }: {
     resetTimer(false);
     const unsubscribe = subscribeProductEvents({
       onEvents(events) {
-        if (eventsTouch(events, { botId: goal.botId, types: ['task.updated'] })) reload();
+        if (eventsTouch(events, { botId: goal.botId, types: ['task.updated', 'question.updated'] })) reload();
       },
       onReset() { void read(); },
       onConnection(connected) { resetTimer(connected); },
@@ -187,8 +192,12 @@ function GoalRecentRuns({ goal, loadProgress, onOpenRun }: {
                   <article className="panel-row goal-run" key={run.taskId} data-task-id={run.taskId}>
                     <div className="panel-row-main">
                       <span className="panel-row-title">{run.routine?.name ?? RUN_KIND[run.kind]}</span>
-                      <small>{RUN_KIND[run.kind]} · {RUN_STATUS[run.status]}{!run.live && ' · 模拟运行'}</small>
+                      <small>{RUN_KIND[run.kind]} · {runState(run)}
+                        {!run.live && ' · 模拟运行'}</small>
                       <small>{shanghaiTime(run.createdAt)} · 目标第 {run.goalRevision} 版</small>
+                      {run.pendingQuestion && (
+                        <small>{run.pendingQuestion.title}：{run.pendingQuestion.prompts.join('；')}</small>
+                      )}
                       {run.deliverable && (
                         <small>成果：{run.deliverable.title} · 第 {run.deliverable.version} 版</small>
                       )}

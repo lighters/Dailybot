@@ -8,6 +8,8 @@ import { deliverableId, type Deliverable } from '../contracts/deliverable.js';
 import type { ProductStore } from '../storage/product-store.js';
 import type { BotService } from '../bots/service.js';
 import type { BotRoutine, WorkspaceService } from '../bots/workspace.js';
+import { QUESTION_KIND, type UserQuestion } from '../contracts/questions.js';
+import { effectiveQuestion } from '../tasks/questions.js';
 
 const NEXT: Record<GoalAction, { from: readonly GoalStatus[]; to: GoalStatus }> = {
   pause: { from: ['active'], to: 'paused' },
@@ -56,10 +58,18 @@ export class GoalService {
       const deliverable = saved && !saved.excluded && (saved.page || saved.excluded === false)
         ? { id: saved.id, title: saved.title, rootId: saved.rootId, version: saved.version }
         : undefined;
+      const question = task.questionId ? this.store.get<UserQuestion>(QUESTION_KIND, task.questionId) : undefined;
+      const ownQuestion = question?.questionId === task.questionId && question?.taskId === task.taskId
+        && question.botId === task.botId && question.groupId === task.groupId
+        ? effectiveQuestion(question, task) : undefined;
+      const pendingQuestion = ownQuestion?.status === 'pending'
+        ? { questionId: ownQuestion.questionId, title: ownQuestion.title, prompts: ownQuestion.questions.map(item => item.prompt) }
+        : undefined;
       return {
         taskId: task.taskId, goalRevision: task.goalAssignment.revision, createdAt: task.createdAt, status: task.status,
         live: isLiveTask(task), kind: routine ? routine.mail ? 'mail' : routine.manual ? 'manual' : 'scheduled' : 'revision',
         ...(routine ? { routine: { id: routine.routineId, name: routine.routineName } } : {}),
+        ...(pendingQuestion ? { pendingQuestion } : {}),
         ...(deliverable ? { deliverable } : {}),
       };
     });

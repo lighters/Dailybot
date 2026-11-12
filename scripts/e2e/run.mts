@@ -97,6 +97,8 @@ const RECIPES: Record<string, Recipe> = {
   'e2e-goal-plan-status.mjs': { host: 'goal-plan-status-host.mts', noSeed: true, outOnly: true },
   'e2e-goal-plan-status-ui.mjs': { selfHosted: true, noSeed: true, outOnly: true },
   'e2e-goal-action-feedback.mjs': { selfHosted: true, noSeed: true, outOnly: true },
+  'e2e-goal-journey.mjs': { selfHosted: true, noSeed: true, outOnly: true },
+  'e2e-goal-pending-ui.mjs': { selfHosted: true, noSeed: true, outOnly: true },
   'e2e-goal-progress.mjs': { seeds: ['seed-goal-progress.mts'] },
   'e2e-goal-progress-ui.mjs': { outOnly: true, noSeed: true, selfHosted: true },
   'e2e-responsibility.mjs': { seeds: ['seed-responsibility.mts'] },

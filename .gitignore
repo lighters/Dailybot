@@ -1231,3 +1231,12 @@ outputs/error-host-20261113/*
 !outputs/error-host-20261113/assistant-375-local404.png
 !outputs/error-host-20261113/goals-375-reconnect.png
 !outputs/error-host-20261113/results-375-results-read.png
+
+!outputs/goal-pending-20261113/
+outputs/goal-pending-20261113/*
+!outputs/goal-pending-20261113/component-pending-failed-375.png
+!outputs/goal-pending-20261113/component-pending-running-375.png
+!outputs/goal-pending-20261113/goal-pending-1280.png
+!outputs/goal-pending-20261113/goal-pending-1920.png
+!outputs/goal-pending-20261113/goal-pending-375.png
+!outputs/goal-pending-20261113/verification.json

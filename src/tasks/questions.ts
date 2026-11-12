@@ -68,6 +68,15 @@ function displayAnswers(answers: UserAnswers): string {
 
 const MEMBER_LEFT = '这条消息点名的助手已不在群里，这张卡不能再回答；请重新发一条消息';
 
+/** A legacy pending row cannot revive a stopped or recalled request. Reads never change the stored card. */
+export function effectiveQuestion(
+  question: UserQuestion,
+  task: Pick<TaskRecord, 'status' | 'messageRecalledAt'> | undefined,
+): UserQuestion {
+  if (question.status !== 'pending' || (task && task.status !== 'cancelled' && !task.messageRecalledAt)) return question;
+  return { ...question, status: 'expired' };
+}
+
 export class QuestionService {
   private groups?: GroupChatService;
   setGroups(groups: GroupChatService) { this.groups = groups; }
@@ -239,8 +248,6 @@ export class QuestionService {
    */
   private effective(question: UserQuestion): UserQuestion {
     if (question.status !== 'pending') return question;
-    const task = this.store.get<TaskRecord>('task', question.taskId);
-    if (task && task.status !== 'cancelled' && !task.messageRecalledAt) return question;
-    return { ...question, status: 'expired' };
+    return effectiveQuestion(question, this.store.get<TaskRecord>('task', question.taskId));
   }
 }

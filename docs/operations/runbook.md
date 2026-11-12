@@ -894,3 +894,14 @@ runner recipe为noSeed加seed-goal-receipts.mts；33业务状态检查不包含�
 局部API操作错误仍在原位置；单一提示宿主不合并不同请求的相关警告，不改重新连接、模型或预算策略。
 producer24专项/44测试/IA/sweep、最终独审与主干组合通过；[验收](2026-11-13-error-host-acceptance.md)。
 成果列表GET失败后仍可能出现空态文案，暂不能把它视为已确认没有成果；用原“刷新成果”读取，不以再次保存/发送代替GET。
+
+
+### 目标里的待回答说明（2026-11-13，第十二轮）
+
+目标最近运行显示“等你回答”时，通过原“查看记录”回实际消息和提问卡处理；Task succeeded 仍是执行结果，
+不据此宣布成果已交付或目标完成。卡处理后沿用 question.updated 和原轮询刷新；其他卡型不在此合同内。
+构建后可按计划运行 e2e-goal-journey（自有临时真实应用/本地 Faux）和 e2e-goal-pending-ui（Strict 组件）；
+两条 recipe 都是 selfHosted/noSeed/outOnly，端口必须自有，不能指向已有用户宿主。
+51 项/Strict/SSE/三期五 Task 的独立专项通过，root main104 组合完整检查与八项 E2E 已通过；liveRequests16 只记本地 Faux 工具路径。
+可选 DTO 实时计算，无数据迁移；正常运维备份沿用停宿主后完整数据目录，回退构建不改原卡、消息或成果链。
+不重放已保存操作、不手工改 Task/Question，也不把本轮当新的强杀恢复证据。[验收与命令](2026-11-13-goal-pending-acceptance.md)。
