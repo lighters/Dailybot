@@ -6,7 +6,8 @@
 
 | 文件 | 内容 |
 |---|---|
-| [2026-11-13-goal-receipts.md](2026-11-13-goal-receipts.md) | 可信Goal回执即时投影与独立GET；33业务状态与组合已验，手机错误可见性单列待修 |
+| [2026-11-13-error-host.md](2026-11-13-error-host.md) | 单一全局提示与键盘重连焦点，producer/独审与主干组合通过 |
+| [2026-11-13-goal-receipts.md](2026-11-13-goal-receipts.md) | 可信Goal回执即时投影与独立GET；33业务状态与组合已验，手机错误可见性随后由第九轮收口 |
 | [2026-11-13-goal-plan-status.md](2026-11-13-goal-plan-status.md) | 原目标计划行的时间与记录、快照归属与焦点；独审和组合验收通过 |
 | [2026-11-13-global-lists.md](2026-11-13-global-lists.md) | 全局读取顺序、确认创建/连接失效界；分支和独审已验，最终组合待核 |
 | [2026-11-13-bot-context.md](2026-11-13-bot-context.md) | 单聊资料快照、准入消费屏障、草稿/请求拥有权及404继续准入归属 |

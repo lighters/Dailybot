@@ -11,6 +11,8 @@ type SidePanelProps = {
   onClose: () => void;
   /** Identity edit belongs beside the name; other section actions stay before close. */
   actions?: ReactNode;
+  /** Global notices stay visible outside the content's independent scroll. */
+  notice?: ReactNode;
   children: ReactNode;
 };
 
@@ -27,7 +29,7 @@ export function PanelIdentityActions() {
 }
 
 /** One visible destination title and close; the content keeps its distinct entity identity. */
-export function SidePanel({ section, onClose, actions, children }: SidePanelProps) {
+export function SidePanel({ section, onClose, actions, notice, children }: SidePanelProps) {
   const { title } = panelSection(section);
   const identity = section === 'assistant' || section === 'group';
   const panel = useRef<HTMLElement>(null);
@@ -44,6 +46,7 @@ export function SidePanel({ section, onClose, actions, children }: SidePanelProp
         {!identity && actions}
         <button className="panel-round" aria-label="关闭面板" onClick={onClose}><Icon name="close"/></button>
       </div>
+      {notice && <div className="panel-notice">{notice}</div>}
       <div className="panel-scroll">
         <IdentityActionsContext.Provider value={identity ? actions : undefined}>{children}</IdentityActionsContext.Provider>
       </div>
