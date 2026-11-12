@@ -109,11 +109,13 @@ export function LibraryNoteCard({
 export function LibraryPanel({
   botId,
   entries,
+  readState,
   active,
   onRefresh,
 }: {
   botId: string;
   entries?: LibraryEntry[];
+  readState?: 'loading' | 'ready' | 'unavailable';
   active: boolean;
   onRefresh: () => Promise<void>;
 }) {
@@ -337,7 +339,9 @@ export function LibraryPanel({
           </div>
         </form>
       )}
-      {!entries && <p className="details-empty">正在加载…</p>}
+      {!entries && (
+        <p className="details-empty">{readState === 'unavailable' ? '暂时无法读取资料，请返回详情重新加载。' : '正在加载…'}</p>
+      )}
       {entries?.length === 0 && (
         <div className="details-empty">
           <span aria-hidden="true">▤</span>

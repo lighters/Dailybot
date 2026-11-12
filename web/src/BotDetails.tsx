@@ -76,6 +76,13 @@ type Details = {
     environment?: string;
   };
 };
+type DetailsRead = {
+  botId: string;
+  status: 'loading' | 'ready' | 'unavailable';
+  data?: Details;
+  error?: string;
+};
+const DETAILS_STALE = '当前显示上次读取的助手详情，可能未更新。';
 function date(value?: string) {
   return value
     ? new Date(value).toLocaleString('zh-CN', {
@@ -280,8 +287,10 @@ export function BotDetails(props: BotDetailsProps) {
   const { bot, tasks, onOpenTask, routineDraft } = props;
   const [capabilities, setCapabilities] = useState<BotCapabilities>();
   const [webSearchStatus, setWebSearchStatus] = useState<WebSearchStatus>({ state: 'unavailable' });
-  const [data, setData] = useState<Details>();
-  const [detailsUnavailable, setDetailsUnavailable] = useState(false);
+  const [detailsRead, setDetailsRead] = useState<DetailsRead>({ botId: bot.botId, status: 'loading' });
+  const read: DetailsRead = detailsRead.botId === bot.botId ? detailsRead : { botId: bot.botId, status: 'loading' };
+  const data = read.data;
+  const detailsUnavailable = read.status === 'unavailable';
   const detailsRequest = useRef(0);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -325,36 +334,34 @@ export function BotDetails(props: BotDetailsProps) {
   currentBot.current = bot.botId;
   const readDetails = useCallback(async () => {
     const id = bot.botId;
+    if (currentBot.current !== id) return;
     const request = ++detailsRequest.current;
+    setDetailsRead(previous => ({
+      botId: id, status: 'loading',
+      ...(previous.botId === id ? { data: previous.data, error: previous.error } : {}),
+    }));
     try {
       const value = await api<Details>(`/api/bots/${id}/details`);
       if (currentBot.current === id && request === detailsRequest.current) {
-        setData(value);
-        setDetailsUnavailable(false);
+        setDetailsRead({ botId: id, status: 'ready', data: value });
+        return { botId: id, request };
       }
     } catch (error) {
       if (currentBot.current !== id || request !== detailsRequest.current) return;
-      setDetailsUnavailable(true);
-      throw error;
+      setDetailsRead(previous => ({
+        botId: id, status: 'unavailable', error: (error as Error).message,
+        ...(previous.botId === id ? { data: previous.data } : {}),
+      }));
     }
   }, [bot.botId]);
   useEffect(() => {
     let active = true;
     let timer: number | undefined;
-    setData(undefined);
-    setDetailsUnavailable(false);
+    setDetailsRead({ botId: bot.botId, status: 'loading' });
     setError('');
 
     const refreshDetails = () => {
-      readDetails()
-        .then(() => {
-          if (active) {
-            setError(previous => (isConnectionError(previous) ? '' : previous));
-          }
-        })
-        .catch(e => {
-          if (active) setError(e.message);
-        });
+      void readDetails();
       api<BotCapabilities>(`/api/bots/${bot.botId}/capabilities`)
         .then(value => {
           if (active) setCapabilities(value);
@@ -407,7 +414,7 @@ export function BotDetails(props: BotDetailsProps) {
     };
   }, [bot.botId, readDetails]);
   useEffect(() => {
-    void refresh().catch(e => setError(e.message));
+    void refresh();
   }, [tasks.length, tasks.map(task => `${task.taskId}:${task.status}`).join(',')]);
   async function mutate(action: () => Promise<void>): Promise<boolean> {
     setBusy(true);
@@ -423,10 +430,23 @@ export function BotDetails(props: BotDetailsProps) {
     }
   }
   async function refresh() {
-    const id = bot.botId;
-    await readDetails();
-    const caps = await api<BotCapabilities>(`/api/bots/${id}/capabilities`);
-    if (currentBot.current === id) setCapabilities(caps);
+    const accepted = await readDetails();
+    if (!accepted) return;
+    const current = () => currentBot.current === accepted.botId && detailsRequest.current === accepted.request;
+    try {
+      const caps = await api<BotCapabilities>(`/api/bots/${accepted.botId}/capabilities`);
+      if (current()) setCapabilities(caps);
+    } catch (error) {
+      if (current()) setError((error as Error).message);
+    }
+  }
+  async function reloadDetails() {
+    setBusy(true);
+    try {
+      await refresh();
+    } finally {
+      setBusy(false);
+    }
   }
   async function toggleWebCapability() {
     if (!capabilities) return;
@@ -551,7 +571,7 @@ export function BotDetails(props: BotDetailsProps) {
     }
     setDeleting(undefined);
     if (editingRoutine?.id === r.id) closeRoutine();
-    void refresh().catch(e => setError((e as Error).message));
+    void refresh();
   }
   // At the body: on a phone the panel is a fixed layer under the header, and a dialog inside it could not cover it.
   const deleteDialog = deleting && createPortal(
@@ -564,12 +584,18 @@ export function BotDetails(props: BotDetailsProps) {
     />,
     document.body,
   );
-  const errorBox = error && (
+  const readError = read.error;
+  const errorMessage = (message: string) => isConnectionError(message)
+    ? '暂时无法读取助手详情，请检查宿主连接。' : message;
+  const errorBox = (error || readError) && (
     <div className="details-error" role="alert">
-      {isConnectionError(error) ? '暂时无法读取助手详情，请检查宿主连接。' : error}
-      <button onClick={() => void mutate(refresh)}>重新加载</button>
+      {error && <div>{errorMessage(error)}</div>}
+      {readError && <div>{errorMessage(readError)}</div>}
+      <button onClick={() => void reloadDetails()}>重新加载</button>
     </div>
   );
+  const readNote = data && read.status !== 'ready' && <p className="details-caption" role="status">{DETAILS_STALE}</p>;
+  const computerNote = !data && detailsUnavailable ? '暂时无法读取电脑状态。' : computerState(data, running);
   // Editing a plan replaces the page, as in Grok Bot: the page itself holds no forms.
   if (addingRoutine) {
     const lastTask = editingRoutine?.lastTaskId ? tasks.find(task => task.taskId === editingRoutine.lastTaskId) : undefined;
@@ -582,6 +608,7 @@ export function BotDetails(props: BotDetailsProps) {
         </div>
         <div className="panel-form">
           {errorBox}
+          {readNote}
           {editingRoutine && (
             <div className="routine-last-run">
               <span>{editingRoutine.lastTaskId ? '最近运行' : '还没有运行过'}</span>
@@ -872,7 +899,10 @@ export function BotDetails(props: BotDetailsProps) {
           {VIEW_TITLES[view] && <strong className="panel-top-title">{VIEW_TITLES[view]}</strong>}
         </div>
         {errorBox}
-        {view === 'library' && <LibraryPanel botId={bot.botId} entries={data?.library} active={active} onRefresh={refresh} />}
+        {readNote}
+        {view === 'library' && (
+          <LibraryPanel botId={bot.botId} entries={data?.library} readState={read.status} active={active} onRefresh={refresh} />
+        )}
         {view === 'capabilities' && (
           <section className="panel-group">
             <div className="panel-card">
@@ -890,7 +920,15 @@ export function BotDetails(props: BotDetailsProps) {
         )}
         {view === 'skills' && <BotSkills botId={bot.botId} disabled={!active || busy} />}
         {view === 'connectors' && <BotConnectors botId={bot.botId} disabled={!active || busy} />}
-        {view === 'memory' && (
+        {view === 'memory' && !data && (
+          <section className="details-section memory-section">
+            <div className="details-section-heading"><h3>记忆</h3></div>
+            <p className="details-empty">
+              {detailsUnavailable ? '暂时无法读取记忆，请重新加载助手详情。' : '正在加载…'}
+            </p>
+          </section>
+        )}
+        {view === 'memory' && data && (
           <MemorySection
             memories={data?.memories ?? []}
             disabled={!active || busy || !data}
@@ -899,7 +937,7 @@ export function BotDetails(props: BotDetailsProps) {
                 await api(`/api/bots/${bot.botId}/memories`, { content, when, requestId });
               });
               // Close the confirmed form immediately; a slow list refresh must not invite another write.
-              if (saved) void refresh().catch(e => setError((e as Error).message));
+              if (saved) void refresh();
               return saved;
             }}
             onEdit={(memory, content, when) =>
@@ -924,7 +962,7 @@ export function BotDetails(props: BotDetailsProps) {
                 <Icon name="spark" />
                 <span className={`panel-computer-dot ${data?.computer.connected ? 'on' : ''}`} />
               </span>
-              <strong>{computerState(data, running)}</strong>
+              <strong>{computerNote}</strong>
               <small>{data?.computer.hostLabel ?? ''}</small>
             </div>
             <p className="panel-caption">{bot.name} 的运行设备 · 所有助手共用</p>
@@ -963,6 +1001,7 @@ export function BotDetails(props: BotDetailsProps) {
   return (
     <>
       {errorBox}
+      {readNote}
       <section className="panel-profile">
           <div
             className={`details-avatar${bot.isMain ? ' main' : ''}`}
@@ -992,7 +1031,7 @@ export function BotDetails(props: BotDetailsProps) {
         </div>
         <div className="panel-card">
                 {!data ? (
-                  <p className="details-empty">正在加载…</p>
+                  <p className="details-empty">{detailsUnavailable ? '暂时无法读取计划。' : '正在加载…'}</p>
                 ) : data.routines.length === 0 ? (
                   <p className="details-empty">还没有计划。点 + 添加，或在聊天里说“每天 9 点……”。</p>
                 ) : (
@@ -1025,7 +1064,7 @@ export function BotDetails(props: BotDetailsProps) {
         </div>
         <div className="panel-card">
           {!data ? (
-            <p className="details-empty">正在加载…</p>
+            <p className="details-empty">{detailsUnavailable ? '暂时无法读取资料。' : '正在加载…'}</p>
           ) : recentLibrary.length === 0 ? (
             <p className="details-empty">还没有资料。打开“全部”添加笔记或导入文件。</p>
           ) : (
@@ -1061,8 +1100,12 @@ export function BotDetails(props: BotDetailsProps) {
           <ProfileRow title="可用能力" note="这个助手现在能做什么" onClick={() => setView('capabilities')} />
           <ProfileRow title="技能" note="按技能执行任务" onClick={() => setView('skills')} />
           <ProfileRow title="连接" note="外部应用与服务" onClick={() => setView('connectors')} />
-          <ProfileRow title="记忆" note={data ? `${data.memories?.length ?? 0} 条` : '正在读取…'} onClick={() => setView('memory')} />
-          <ProfileRow title="电脑" note={computerState(data, running)} onClick={() => setView('computer')} />
+          <ProfileRow
+            title="记忆"
+            note={data ? `${data.memories?.length ?? 0} 条` : detailsUnavailable ? '暂时无法读取记忆。' : '正在读取…'}
+            onClick={() => setView('memory')}
+          />
+          <ProfileRow title="电脑" note={computerNote} onClick={() => setView('computer')} />
           <p className="panel-card-note">{bot.isMain ? MAIN_ROLE : SPECIALIST_ROLE}</p>
         </div>
       </section>

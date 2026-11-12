@@ -924,3 +924,13 @@ producer36专项/38测试/Goals/IA/sweep及三宽看图通过；独审及main105
 构建后用临时 Faux 宿主运行 e2e-results-read 与 e2e-error-host；前者 noSeed/seed-results-read，后者沿用原种子。
 第九轮只有三项 results-read 随局部错误合同迁移，其他二十一项保留。分支 24＋24、71 项/IA/sweep 和独审通过，
 main106 最终组合完整检查与六专项通过；[验收与命令](2026-11-13-results-read-acceptance.md)。无 API/数据迁移，回退 Web 不改成果与版本链。
+
+
+### 助手详情读取与写后保鲜（2026-11-13，第十四轮）
+
+详情首次失败显示暂时无法读取，已成功列表可保留并标旧；用原重新加载读取，不以重做保存代替GET。
+详情200只清自己的读错，原操作/能力错误与App独立告警保留。已确认POST后GET失败不等于未保存；未知回执不假成功、不自动重发。
+长pending沿用原await/busy，不提供新的通用ACK机制；无数据迁移，回退Web无需重写数据。
+构建后按pw-local运行`pnpm e2e e2e-botdetails-read.mjs e2e-botdetails-read-ui.mjs --keep`；
+两条都是noSeed+seed-botdetails-read.mts和默认dist后端，UI后缀场景的Vite只用于Strict组件，不代替产品dist。
+19项/Strict3与三宽草稿独审通过，main107组合301/3359与相关E2E通过；详情19专项为零模型，记忆业务回归用本地Faux，未发布。[验收与边界](2026-11-13-botdetails-read-acceptance.md)。
