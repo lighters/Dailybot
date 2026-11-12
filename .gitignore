@@ -1251,3 +1251,12 @@ outputs/goal-owner-layout-20261113/*
 !outputs/goal-owner-layout-20261113/owner-light-375-zh-limit.png
 !outputs/goal-owner-layout-20261113/owner-light-375-en-limit.png
 !outputs/goal-owner-layout-20261113/owner-dark-375-en-limit.png
+
+!outputs/results-read-20261113/
+outputs/results-read-20261113/*
+!outputs/results-read-20261113/new-filter-375-new-condition-pending.png
+!outputs/results-read-20261113/same-failure-375.png
+!outputs/results-read-20261113/unavailable-1280.png
+!outputs/results-read-20261113/unavailable-1920.png
+!outputs/results-read-20261113/unavailable-375.png
+!outputs/results-read-20261113/verification.json

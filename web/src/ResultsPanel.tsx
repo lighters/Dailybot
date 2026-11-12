@@ -3,7 +3,14 @@ import { shanghaiTime } from './shanghai-time';
 
 export type ResultFilters = { botId: string; from: string; to: string };
 
+type ResultsReadState = {
+  status: 'loading' | 'ready' | 'unavailable';
+  hasSnapshot: boolean;
+  error?: string;
+};
+
 type ResultsPanelProps = {
+  readState?: ResultsReadState;
   deliverables: DeliverableListing[];
   query: string;
   onQuery: (value: string) => void;
@@ -35,6 +42,7 @@ export function versionLabels(versions: readonly VersionEntry[]): Map<string, st
 /** Saved results lead the workspace; automatic candidates remain available without being counted as saved. */
 export function ResultsPanel({
   deliverables, query, onQuery, onOpen, onReview, bots = [], filters, onFilter, onRefresh,
+  readState = { status: 'ready', hasSnapshot: true },
 }: ResultsPanelProps) {
   const needle = query.trim().toLocaleLowerCase();
   const matches = (d: DeliverableListing) =>
@@ -44,6 +52,8 @@ export function ResultsPanel({
   const saved = shown.filter(d => d.excluded === false);
   const candidates = shown.filter(d => d.excluded === undefined);
   const activeFilters = filters ? Object.values(filters).filter(Boolean).length : 0;
+  const { status, hasSnapshot } = readState;
+  const stale = hasSnapshot && status !== 'ready' ? '当前展示上次结果，可能未更新。' : '';
   const entry = (d: DeliverableListing) => (
     <article key={d.id} className="result-entry">
       <button className="result-open" onClick={() => onOpen(d)}>
@@ -58,7 +68,7 @@ export function ResultsPanel({
   );
   return (
     <section className="task-panel results-panel" aria-label="已保存成果">
-      <h3>已保存 <span>{saved.length}</span></h3>
+      <h3>已保存 <span>{hasSnapshot ? saved.length : '—'}</span></h3>
       <input
         className="results-search"
         type="search"
@@ -90,18 +100,25 @@ export function ResultsPanel({
         )}
         {onRefresh && <button className="results-refresh" onClick={onRefresh}>刷新成果</button>}
       </div>
+      {status === 'loading' && <p className="results-note" role="status">正在读取成果。{stale}</p>}
+      {status === 'unavailable' && (
+        <p className="details-error results-read-error" role="alert">暂时无法读取成果。{readState.error}</p>
+      )}
+      {status === 'unavailable' && stale && <p className="results-note">{stale}</p>}
       <p className="results-note">每类最多显示最近 {DELIVERABLE_LIST_LIMIT} 项匹配内容。</p>
-      {saved.length > 0 ? saved.map(entry) : (
+      {hasSnapshot && (saved.length > 0 ? saved.map(entry) : (
         <p className="results-empty">
-          {needle || activeFilters > 0
+          {status !== 'ready' ? '上次读取时没有匹配的已保存成果。' : needle || activeFilters > 0
             ? '没有匹配的已保存成果。'
             : '还没有已保存的成果。普通回复可保存为成果，也可在候选的“历史与管理”中保存。'}
         </p>
-      )}
+      ))}
       <details className="results-candidates">
-        <summary>候选 <span>{candidates.length}</span></summary>
+        <summary>候选 <span>{hasSnapshot ? candidates.length : '—'}</span></summary>
         <p className="results-note">这些回复由助手自动识别，保存后才进入上方成果列表。</p>
-        {candidates.length > 0 ? candidates.map(entry) : <p className="results-empty">没有匹配的候选。</p>}
+        {hasSnapshot && (candidates.length > 0 ? candidates.map(entry) : (
+          <p className="results-empty">{status === 'ready' ? '没有匹配的候选。' : '上次读取时没有匹配的候选。'}</p>
+        ))}
       </details>
     </section>
   );

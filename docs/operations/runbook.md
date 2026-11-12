@@ -915,3 +915,12 @@ producer24专项/44测试/IA/sweep、最终独审与主干组合通过；[验收
 recipe为noSeed加seed-goal-owner-layout.mts，36场景使用独立临时Faux宿主，不使用用户资料或真实模型。
 producer36专项/38测试/Goals/IA/sweep及三宽看图通过；独审及main105隔离组合通过。
 无API、存储、模型或权限变化，回滚Web不需迁移。[验收与限制](2026-11-13-goal-owner-layout-acceptance.md)。
+
+
+### 成果列表读取与恢复（2026-11-13，第十三轮）
+
+当前条件没有成功快照时，“—”表示数量未知；读取失败不是没有成果。同条件上次结果会标“可能未更新”。
+使用现有“刷新成果”重读，不用再次发送或保存代替读取核对；恢复不清其他业务或 App 警告。
+构建后用临时 Faux 宿主运行 e2e-results-read 与 e2e-error-host；前者 noSeed/seed-results-read，后者沿用原种子。
+第九轮只有三项 results-read 随局部错误合同迁移，其他二十一项保留。分支 24＋24、71 项/IA/sweep 和独审通过，
+main106 最终组合完整检查与六专项通过；[验收与命令](2026-11-13-results-read-acceptance.md)。无 API/数据迁移，回退 Web 不改成果与版本链。

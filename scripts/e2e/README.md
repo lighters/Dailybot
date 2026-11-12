@@ -231,3 +231,13 @@ HTTP只准备合成任务和读回事实；持续工作末尾另以一次HTTP/Fa
 `e2e-group-attachment-ack` 使用 outOnly/noSeed 隔离宿主；16 个生产构建/真实 HTTP 场景核对
 已消费附件、后来新文件、AB/ABA 草稿、双标签页持久草稿和 W1/W2 未知回执。
 延迟真实回包或明确注入 503/网络断开，不伪造写入成功；只读404来自实际 API。
+
+## 2026-11-13 纵向工作与成果读态
+
+- `pnpm e2e e2e-goal-journey.mjs --keep`：自建临时宿主，三期资料/成果、同一期修订、真实工具503与原卡回答恢复。
+  用 `DAILYBOT_GOAL_JOURNEY_PORT` 指定自有空闲端口（自建宿主不使用外层端口）；16次为本地 Faux 工具路径，不代表真实账号或付费调用。
+- `pnpm e2e e2e-goal-pending-ui.mjs --keep`：自建 StrictMode 夹具，6项待回答/原taskId/失败运行状态/读取恢复/焦点，输出三宽截图。
+- `pnpm e2e e2e-results-read.mjs --keep`：`seed-results-read.mts` 的临时合成数据，24项首次读取、失败、完整旧快照、筛选与晚回应、局部恢复。
+  浏览器写请求与模型调用均为0；只用原“刷新成果”，与 `e2e-error-host.mjs` 24项联合验证。
+
+这些专项均遵守上方 managed Chromium / pw-local 前提；375截图仅为浏览器视口。
