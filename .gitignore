@@ -1260,3 +1260,14 @@ outputs/results-read-20261113/*
 !outputs/results-read-20261113/unavailable-1920.png
 !outputs/results-read-20261113/unavailable-375.png
 !outputs/results-read-20261113/verification.json
+
+# Reviewed compact synthetic BotDetails read-state evidence, 2026-11-13.
+!outputs/botdetails-read-20261113/
+outputs/botdetails-read-20261113/*
+!outputs/botdetails-read-20261113/review-summary.json
+!outputs/botdetails-read-20261113/initial-failure-1280.png
+!outputs/botdetails-read-20261113/initial-failure-1920.png
+!outputs/botdetails-read-20261113/initial-failure-375.png
+!outputs/botdetails-read-20261113/unknown-memory-375.png
+!outputs/botdetails-read-20261113/unknown-computer-375.png
+!outputs/botdetails-read-20261113/stale-failure-top-375.png

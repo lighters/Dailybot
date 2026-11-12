@@ -13,6 +13,8 @@
 
 ## 本轮
 
+- [助手详情读取状态与写后保鲜](2026-11-13-botdetails-read-acceptance.md)：19项/Strict3/三宽草稿独审与分支完整检查通过；main107组合301/3359与相关E2E通过，未发布。
+
 - [成果列表读取事实](2026-11-13-results-read-acceptance.md)：24＋24、71 相关测试与独审通过；当前条件未知不假空、旧快照标明；main106 组合完整检查与六专项通过。
 
 - [目标负责人名称与聊天动作](2026-11-13-goal-owner-layout-acceptance.md)：36真实UI/HTTP、38测试及producer三宽/Goals/IA/sweep通过；独审及main105隔离组合通过。

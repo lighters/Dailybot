@@ -241,3 +241,13 @@ HTTP只准备合成任务和读回事实；持续工作末尾另以一次HTTP/Fa
   浏览器写请求与模型调用均为0；只用原“刷新成果”，与 `e2e-error-host.mjs` 24项联合验证。
 
 这些专项均遵守上方 managed Chromium / pw-local 前提；375截图仅为浏览器视口。
+
+
+## 助手详情读取状态（2026-11-13）
+
+`pnpm e2e e2e-botdetails-read.mjs e2e-botdetails-read-ui.mjs --keep`：构建当前树后用默认生产dist后端，
+两条recipe均为`noSeed: true, seeds: ['seed-botdetails-read.mts']`，不要设selfHosted跳过后端。
+前者19场景为实际产品HTTP/UI和明确故障GET；后者额外Vite真实StrictMode组件+隔离真实HTTP，受控事件单列。
+覆盖首次失败/200恢复、同助手旧快照、AB/ABA、操作/能力错误保持、记忆已保存/未知回执与实际SSE30秒轮询下5秒更新。
+只用临时Faux、managed Chromium，modelRequests/liveRequests0；不访问用户宿主/真实账号，不重复POST代替读取。
+[证据与限制](../../docs/operations/2026-11-13-botdetails-read-acceptance.md)，最新主干组合结果由协调者另填。
