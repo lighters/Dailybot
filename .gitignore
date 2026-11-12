@@ -1282,3 +1282,20 @@ outputs/inbox-read-20261113/*
 !outputs/e2e-maintenance-20261113/
 outputs/e2e-maintenance-20261113/*
 !outputs/e2e-maintenance-20261113/verification.json
+
+# Reviewed synthetic endurance evidence; exact archive files only.
+!outputs/nightly-20261113/
+outputs/nightly-20261113/*
+!outputs/nightly-20261113/maintainer-soak-v2.mjs
+!outputs/nightly-20261113/soak-independent-audit.mjs
+!outputs/nightly-20261113/soak-summary.json
+!outputs/nightly-20261113/source-binding.json
+!outputs/nightly-20261113/ui-return-goal-1280.png
+!outputs/nightly-20261113/ui-return-goal-1920.png
+!outputs/nightly-20261113/ui-return-goal-375.png
+!outputs/nightly-20261113/ui-return-host.mjs
+!outputs/nightly-20261113/ui-return-inbox-1280.png
+!outputs/nightly-20261113/ui-return-inbox-1920.png
+!outputs/nightly-20261113/ui-return-inbox-375.png
+!outputs/nightly-20261113/ui-return-soak-final.mjs
+!outputs/nightly-20261113/ui-return-summary.json

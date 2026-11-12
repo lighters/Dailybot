@@ -1,6 +1,6 @@
 # Dailybot Roadmap
 
-更新：2026-11-12。本文只保留核心能力、当前排期与验收门槛，不再按竞品功能逐项扩张。
+更新：2026-11-13。本文只保留核心能力、当前排期与验收门槛，不再按竞品功能逐项扩张。
 本机客户端更新使用 `pnpm release --local`；实际安装版本与提交以 `/api/health` 为准，历史见[发布记录](docs/operations/2026-11-03-page-local-release.md)。
 
 模型密钥输入框局部修复（2026-11-06）：在 `fix/model-key-form` 复用设置字段与按钮，
@@ -53,9 +53,9 @@ PR #93审阅补修：非法网关配置拒绝启动，重装/接管继承原地�
 | 工作资料连接 | GitHub 真实模型读写有验收；其他已有连接器多为离线证据，企微扫码与身份验证不等于业务资料可读 | [连接器](docs/operations/connector-plugins-acceptance.md)、[连接体验](docs/operations/2026-10-23-connector-onboarding-acceptance.md) |
 | 可信执行与跨端查看 | 持久预算、任务冻结、审批、恢复、Mac 客户端与局域网访问已有；无云端 24/7、完整公网实体手机与推送闭环 | [恢复](docs/operations/2026-11-02-persistent-recovery-acceptance.md)、[客户端](docs/operations/electron-shell-acceptance.md)、[设备](docs/operations/device-access.md) |
 
-验证基线：最近完整检查记录为 **273 个测试文件 / 3069 项测试**、类型检查与构建通过，见
-[价格分档补修验收](docs/operations/2026-11-03-magpie-pricing-fix.md)；Magpie 接入范围见[专项记录](docs/operations/2026-11-03-magpie-acceptance.md)。
-这些是历史工程证据，不是本次重跑，也不代表真实用户 Magpie、上游费用或完整业务成功率。
+验证基线（2026-11-13）：**302个测试文件/3364项测试**、类型检查与构建通过，明确清单50项E2E全部通过，见
+[最终回归记录](docs/operations/2026-11-13-e2e-maintenance-acceptance.md)与[本轮晨报](docs/iterations/2026-11-13-maintainer-report.md)。
+Magpie历史范围见[专项记录](docs/operations/2026-11-03-magpie-acceptance.md)；上述隔离工程验收不代表真实账号、费用或完整业务成功率。
 
 ## 当前迭代 · Grok 对齐 Page 体验（2026-11-03，Owner 已确认原型）
 

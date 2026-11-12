@@ -13,6 +13,8 @@
 
 ## 本轮
 
+- [夜间长时验收](2026-11-13-nightly-endurance-acceptance.md)：76d冻结载荷四小时双门槛与main109保留页面30分钟独审通过；PR110显式50/0与完整302/3364分别通过；保留版本、headless与in-flight边界，未发布。
+
 - [Page、技能与资料草稿回归维护](2026-11-13-e2e-maintenance-acceptance.md)：13脚本独审、完整302/3364与明确50项通过，原生渲染器另验；保留首次39通过/11失败与修正证据。
 
 - [计划结果读取事实与顺序](2026-11-13-inbox-read-acceptance.md)：21真实UI/HTTP、301/3360及IA/sweep已验；独审及main108组合完整检查与八专项通过。

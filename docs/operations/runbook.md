@@ -943,3 +943,12 @@ main106 最终组合完整检查与六专项通过；[验收与命令](2026-11-1
 受管Chromium运行`pnpm e2e e2e-inbox-read.mjs --keep`，recipe为selfHosted/noSeed/outOnly。
 夹具自行创建临时持久历史与随机loopback，模型请求0，正常导航只沿用原notifications/seen。
 无迁移，回滚Web不改Task；markBotSeen/returnSummary未扩，main108组合完整检查与八专项通过。[验收](2026-11-13-inbox-read-acceptance.md)。
+
+### 夜间长时证据的使用边界（2026-11-13）
+
+[本次验收](2026-11-13-nightly-endurance-acceptance.md)分别接受旧76d的四小时双门槛与main109保留页面30分钟正式结果，不把核心文件未变推成最新Web四小时。
+旧dirty build-info原样保留；另一目录精确76d重建183文件，仅build-info不同，182逐字相同，补源码载荷绑定但不新增长稳。
+main109实际1UI手动＋3天然10min，4Task/8消息/8Faux done/live0，中点正常重启后draft/阅读锚点保持；停止后RO与全载荷独审通过。
+headless原页hidden=false/focus=true，不推广为后台节流或睡眠；旧SIGKILL只证明已准入后，不宣称命中in-flight屏障。
+PR110显式50脚本全部退出0、完整302/3364另行通过，不写pnpm e2e --all。
+outputs/nightly-20261113的四份源码仅供审计，不接入recipe、常驻任务或自动运行；没有真实模型/第三方/实体手机/发布验收。
