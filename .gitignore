@@ -1163,6 +1163,13 @@ outputs/goal-hold-20261112/*
 !outputs/page-flow-e2e-20261113/group-rework-e2e.json
 !outputs/page-flow-e2e-20261113/persistent-chain-e2e.json
 
+# Reviewed compact synthetic E2E runner receipts, 2026-11-13.
+!outputs/e2e-host-20261113/
+outputs/e2e-host-20261113/*
+!outputs/e2e-host-20261113/verification-summary.json
+!outputs/e2e-host-20261113/signal-cleanup.json
+!outputs/e2e-host-20261113/presence-e2e.json
+
 # Synthetic group read ordering and same-content references, 2026-11-13.
 !outputs/group-read-20261113/
 !outputs/group-read-20261113/group-read-1280.png
