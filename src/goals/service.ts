@@ -1,8 +1,10 @@
 import { randomUUID } from 'node:crypto';
-import { AppError, text, type BotDefinition } from '../contracts/domain.js';
+import { AppError, isLiveTask, text, type BotDefinition, type TaskRecord } from '../contracts/domain.js';
 import {
-  GOAL_FIELD_MAX, GOAL_KIND, GOAL_TITLE_MAX, type Goal, type GoalAction, type GoalStatus,
+  GOAL_FIELD_MAX, GOAL_KIND, GOAL_PROGRESS_RUNS, GOAL_TITLE_MAX, type Goal, type GoalAction, type GoalAssignment,
+  type GoalProgress, type GoalProgressRun, type GoalStatus,
 } from '../contracts/goals.js';
+import { deliverableId, type Deliverable } from '../contracts/deliverable.js';
 import type { ProductStore } from '../storage/product-store.js';
 import type { BotService } from '../bots/service.js';
 import type { BotRoutine, WorkspaceService } from '../bots/workspace.js';
@@ -36,6 +38,32 @@ export class GoalService {
     const goal = this.store.get<Goal>(GOAL_KIND, goalId);
     if (!goal) throw new AppError('目标不存在', 404);
     return goal;
+  }
+
+  progress(goalId: string): GoalProgress {
+    const goal = this.get(goalId);
+    if (this.bots.get(goal.botId).status !== 'active') throw new AppError('请先恢复归档 Bot', 409);
+    // Current plan links are for future admissions. They cannot prove ownership of any past task.
+    const tasks = this.store.listWhere<TaskRecord>('task', { botId: goal.botId, topLevel: true }).reverse()
+      .filter((task): task is TaskRecord & { goalAssignment: GoalAssignment } =>
+        task.goalAssignment?.goalId === goalId && !task.messageRecalledAt && task.origin !== 'reply'
+        && !task.replyRetryOf && !task.simulationRetryOf)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+      .slice(0, GOAL_PROGRESS_RUNS);
+    const runs = tasks.map((task): GoalProgressRun => {
+      const routine = task.routineExecution;
+      const saved = this.store.get<Deliverable>('deliverable', deliverableId(task.taskId));
+      const deliverable = saved && !saved.excluded && (saved.page || saved.excluded === false)
+        ? { id: saved.id, title: saved.title, rootId: saved.rootId, version: saved.version }
+        : undefined;
+      return {
+        taskId: task.taskId, goalRevision: task.goalAssignment.revision, createdAt: task.createdAt, status: task.status,
+        live: isLiveTask(task), kind: routine ? routine.mail ? 'mail' : routine.manual ? 'manual' : 'scheduled' : 'revision',
+        ...(routine ? { routine: { id: routine.routineId, name: routine.routineName } } : {}),
+        ...(deliverable ? { deliverable } : {}),
+      };
+    });
+    return { goalId, runs };
   }
 
   create(input: GoalInput, requestId: string): Goal {

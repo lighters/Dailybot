@@ -71,7 +71,8 @@ test('simulation re-answer keeps the original goal snapshot after the live goal 
   const frozen = {
     goalId: 'goal', revision: 1, title: '原目标', doneWhen: '用户说停', deliverable: '一页纸', nextStep: '原下一步',
   };
-  f.tasks.patch(f.source.taskId, { goalContext: [frozen], goalsOmitted: 2 });
+  const assignment = { goalId: frozen.goalId, revision: frozen.revision };
+  f.tasks.patch(f.source.taskId, { goalContext: [frozen], goalsOmitted: 2, goalAssignment: assignment });
   f.store.put('goal', frozen.goalId, {
     ...frozen, botId: f.bot.botId, revision: 2, title: '连接后已修改的目标', nextStep: '新的下一步', status: 'active',
     sourceTaskId: f.source.taskId, createdAt: f.source.createdAt, updatedAt: f.source.updatedAt,
@@ -80,6 +81,7 @@ test('simulation re-answer keeps the original goal snapshot after the live goal 
 
   const retry = f.tasks.retrySimulation(f.source.taskId, 'with-goal');
   expect(retry.goalContext).toEqual([frozen]);
+  expect(retry.goalAssignment).toEqual(assignment);
   expect(retry.goalsOmitted).toBe(2);
 });
 

@@ -19,6 +19,7 @@ interface WorkerMessage {
   events?: unknown[];
   cursor?: MailCursorRecord;
   replies?: number[];
+  expectedAssignment?: { goalId: string; revision: number };
 }
 
 let dir: string;
@@ -118,6 +119,7 @@ for (const stage of ['afterMailPoll', 'afterMailAdmission']) {
     await stopped(recover);
     expect(result.runs).toHaveLength(1);
     expect(result.runs![0].status).toBe('succeeded');
+    expect(result.runs![0].goalAssignment).toEqual(result.expectedAssignment);
     expect(result.runs![0].mailSnapshot?.mails.map(mail => mail.subject)).toEqual(['纪要 1', '纪要 2']);
     expect(result.events).toHaveLength(2);
     expect(result.cursor?.uidNext).toBe(3);
@@ -128,5 +130,6 @@ for (const stage of ['afterMailPoll', 'afterMailAdmission']) {
     await stopped(again);
     expect(repeated.runs!.map(run => run.taskId)).toEqual(result.runs!.map(run => run.taskId));
     expect(repeated.replies).toEqual([1]);
+    expect(repeated.runs![0].goalAssignment).toEqual(result.expectedAssignment);
   });
 }

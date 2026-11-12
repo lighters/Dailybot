@@ -1,8 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import type { BotDefinition } from '../../src/contracts/domain';
-import type { Goal, GoalAction, GoalStatus } from '../../src/contracts/goals';
+import type { BotDefinition, TaskStatus } from '../../src/contracts/domain';
+import {
+  GOAL_PROGRESS_RUNS, type Goal, type GoalAction, type GoalProgress, type GoalProgressRun, type GoalStatus,
+} from '../../src/contracts/goals';
 import { Icon } from './icons';
 import { shanghaiTime } from './shanghai-time';
+import { coalesced, eventsTouch, subscribeProductEvents } from './events';
 
 export type GoalPlan = { id: string; name: string; paused: boolean };
 
@@ -16,6 +19,8 @@ type GoalsPanelProps = {
   /** The plans of an assistant, for linking them to its goal. */
   loadPlans: (botId: string) => Promise<GoalPlan[]>;
   onLink: (goal: Goal, routineId: string, linked: boolean) => Promise<void>;
+  loadProgress: (goalId: string) => Promise<GoalProgress>;
+  onOpenRun: (botId: string, taskId: string) => void;
 };
 
 const GROUPS: { title: string; statuses: GoalStatus[] }[] = [
@@ -60,13 +65,103 @@ const rowState = (goal: Goal) =>
 const ACTIONS_FOR: Record<GoalStatus, GoalAction[]> = {
   active: ['pause', 'complete', 'end'], paused: ['resume', 'complete', 'end'], done: [], ended: [],
 };
+const RUN_STATUS: Record<TaskStatus, string> = {
+  queued: '等待运行', running: '运行中', succeeded: '已完成', failed: '失败', cancelled: '已取消',
+};
+const RUN_KIND: Record<GoalProgressRun['kind'], string> = {
+  scheduled: '计划运行', manual: '手动运行', mail: '邮件触发', revision: '文档修订',
+};
+const RUN_SCOPE_NOTE = `只列提交时已归属这个目标的最近 ${GOAL_PROGRESS_RUNS} 次运行；任务完成不代表目标完成。`;
+const NO_RECORDED_RUNS = '尚无记录归属的运行；旧记录不推断。';
+const CONNECTED_POLL_MS = 30_000;
+const DISCONNECTED_POLL_MS = 1_000;
+
+function GoalRecentRuns({ goal, loadProgress, onOpenRun }: {
+  goal: Goal;
+  loadProgress: GoalsPanelProps['loadProgress'];
+  onOpenRun: GoalsPanelProps['onOpenRun'];
+}) {
+  const [runs, setRuns] = useState<GoalProgressRun[]>();
+  const [error, setError] = useState('');
+  useEffect(() => {
+    let active = true;
+    let asked = 0;
+    let shown = 0;
+    let timer: number | undefined;
+    setRuns(undefined);
+    setError('');
+    const read = async () => {
+      if (!active) return;
+      const sequence = ++asked;
+      try {
+        const progress = await loadProgress(goal.goalId);
+        if (!active || sequence <= shown) return;
+        shown = sequence;
+        setRuns(progress.runs);
+        setError('');
+      } catch (e) {
+        if (!active || sequence <= shown) return;
+        shown = sequence;
+        setRuns(undefined);
+        setError((e as Error).message);
+      }
+    };
+    const resetTimer = (connected: boolean) => {
+      if (timer) window.clearInterval(timer);
+      timer = window.setInterval(() => {
+        if (!document.hidden) void read();
+      }, connected ? CONNECTED_POLL_MS : DISCONNECTED_POLL_MS);
+    };
+    const reload = coalesced(read);
+    void read();
+    resetTimer(false);
+    const unsubscribe = subscribeProductEvents({
+      onEvents(events) {
+        if (eventsTouch(events, { botId: goal.botId, types: ['task.updated'] })) reload();
+      },
+      onReset() { void read(); },
+      onConnection(connected) { resetTimer(connected); },
+    });
+    return () => {
+      active = false;
+      if (timer) window.clearInterval(timer);
+      unsubscribe();
+    };
+  }, [goal.goalId, goal.botId, goal.revision, loadProgress]);
+  return (
+    <section className="goal-runs" aria-label="最近运行">
+      <h3>最近运行</h3>
+      <p className="details-caption">{RUN_SCOPE_NOTE}</p>
+      {error ? <p className="error" role="alert">最近运行暂时无法读取：{error}</p>
+        : !runs ? <p className="details-caption">正在读取最近运行…</p>
+          : runs.length === 0 ? <p className="details-caption">{NO_RECORDED_RUNS}</p>
+            : (
+              <div className="panel-card">
+                {runs.map(run => (
+                  <article className="panel-row goal-run" key={run.taskId} data-task-id={run.taskId}>
+                    <div className="panel-row-main">
+                      <span className="panel-row-title">{run.routine?.name ?? RUN_KIND[run.kind]}</span>
+                      <small>{RUN_KIND[run.kind]} · {RUN_STATUS[run.status]}{!run.live && ' · 模拟运行'}</small>
+                      <small>{shanghaiTime(run.createdAt)} · 目标第 {run.goalRevision} 版</small>
+                      {run.deliverable && (
+                        <small>成果：{run.deliverable.title} · 第 {run.deliverable.version} 版</small>
+                      )}
+                    </div>
+                    <button className="settings-button" onClick={() => onOpenRun(goal.botId, run.taskId)}>查看记录</button>
+                  </article>
+                ))}
+              </div>
+            )}
+    </section>
+  );
+}
 
 /**
  * 目标 (R7-01 direction A): what the user asked assistants to keep pushing, by state only; cards waiting for the user
  * are in 待处理, not here (Owner, 2026-10-27). A row opens the goal's page with its terms and the user's own actions;
  * the work itself happens in the assistant's chat.
  */
-export function GoalsPanel({ goals, bots, busy, onAct, onOpenChat, loadPlans, onLink }: GoalsPanelProps) {
+export function GoalsPanel({ goals, bots, busy, onAct, onOpenChat, loadPlans, onLink, loadProgress, onOpenRun }: GoalsPanelProps) {
   const [openId, setOpenId] = useState<string>();
   const [arming, setArming] = useState<GoalAction>();
   const [error, setError] = useState('');
@@ -75,19 +170,35 @@ export function GoalsPanel({ goals, bots, busy, onAct, onOpenChat, loadPlans, on
   const nameOf = (botId: string) => bots.find(bot => bot.botId === botId)?.name ?? '已删除的助手';
   const open = goals.find(goal => goal.goalId === openId);
   const [plans, setPlans] = useState<GoalPlan[]>();
+  const [planError, setPlanError] = useState('');
   const openBot = open?.botId;
   // Read again after each change of the goal: pausing or resuming it changes its plans too.
   const openRevision = open?.revision;
   useEffect(() => {
+    setPlans(undefined);
+    setPlanError('');
+  }, [openId, openBot]);
+  useEffect(() => {
+    let active = true;
     if (!openBot) return;
     loadPlans(openBot)
-      .then(next => { setPlans(next); setError(''); })
-      .catch((e: Error) => setError(e.message));
-  }, [openBot, openRevision, loadPlans]);
+      .then(next => {
+        if (!active) return;
+        setPlans(next);
+        setPlanError('');
+      })
+      .catch((e: Error) => {
+        if (!active) return;
+        setPlans(undefined);
+        setPlanError(e.message);
+      });
+    return () => { active = false; };
+  }, [openId, openBot, openRevision, loadPlans]);
   const close = () => {
     setOpenId(undefined);
     setArming(undefined);
     setPlans(undefined);
+    setPlanError('');
     setError('');
   };
   if (open) {
@@ -166,8 +277,10 @@ export function GoalsPanel({ goals, bots, busy, onAct, onOpenChat, loadPlans, on
               })}
             </div>
           )}
-          <p className="details-caption">{plansCaption(open, nameOf(open.botId), plans)}</p>
+          {planError ? <p className="error" role="alert">计划暂时无法读取：{planError}</p>
+            : <p className="details-caption">{plansCaption(open, nameOf(open.botId), plans)}</p>}
           {!settled && <p className="details-caption">{PLAN_SCOPE_NOTE}</p>}
+          <GoalRecentRuns key={open.goalId} goal={open} loadProgress={loadProgress} onOpenRun={onOpenRun} />
           <div className="goal-actions">
             {ACTIONS_FOR[open.status].map(action => (
               <button

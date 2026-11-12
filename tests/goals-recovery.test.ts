@@ -5,7 +5,8 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, expect, test } from 'vitest';
 import type { BotRoutine } from '../src/bots/workspace.js';
-import type { Goal } from '../src/contracts/goals.js';
+import type { Goal, GoalProgress } from '../src/contracts/goals.js';
+import type { TaskRecord } from '../src/contracts/domain.js';
 import type { ProductEvent } from '../src/contracts/events.js';
 import { ProductStore } from '../src/storage/product-store.js';
 import { WORKER_MESSAGE_TIMEOUT_MS } from '../scripts/worker-deadline.js';
@@ -41,7 +42,7 @@ function worker(mode: 'seed' | 'recover', dir: string, point: Point) {
   return child;
 }
 
-function message<T extends Boundary | Evidence>(child: ChildProcess, event: T['event']): Promise<T> {
+function message<T extends { event: string }>(child: ChildProcess, event: T['event']): Promise<T> {
   return new Promise((resolve, reject) => {
     let stderr = '';
     const timer = setTimeout(() => {
@@ -106,3 +107,53 @@ test.each(['link', 'pause', 'resume'] as const)(
     expect(evidence.manualRunStatus).toBe(point === 'resume' ? undefined : 409);
   },
 );
+
+type AssignmentBoundary = Boundary & { taskId: string };
+type AssignmentRecovery = {
+  event: 'recovered'; original: TaskRecord;
+  next: TaskRecord;
+  replayTaskId: string; tasks: string[]; firstProgress: GoalProgress;
+  secondProgress: GoalProgress;
+  secondGoal: { goalId: string; revision: number }; liveRequests: number;
+  messages: { users: number; replies: number }[];
+};
+function assignmentWorker(mode: 'seed' | 'recover', dir: string, kind: string, taskId = '') {
+  const child = fork(fileURLToPath(new URL('../scripts/goal-assignment-recovery-worker.ts', import.meta.url)),
+    [mode, dir, kind, taskId], {
+      execPath: process.execPath, execArgv: ['--import', 'tsx'], stdio: ['ignore', 'ignore', 'pipe', 'ipc'],
+    });
+  children.push(child);
+  return child;
+}
+for (const kind of ['scheduled', 'manual', 'projection']) {
+  test(`SIGKILL at ${kind} preserves frozen goal ownership after the plan is reassigned`, async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'dailybot-goal-assignment-drill-'));
+    dirs.push(dir);
+    const seed = assignmentWorker('seed', dir, kind);
+    const boundary = await message<AssignmentBoundary>(seed, 'boundary');
+    seed.kill('SIGKILL');
+    await stopped(seed);
+    expect(seed.signalCode).toBe('SIGKILL');
+    const product = new ProductStore(join(dir, 'product.sqlite'));
+    try {
+      const task = product.get<TaskRecord>('task', boundary.taskId)!;
+      expect(task.goalAssignment).toEqual({ goalId: boundary.goalId, revision: 2 });
+      expect(product.get<BotRoutine>('bot-routine', boundary.routineId)?.lastTaskId).toBe(task.taskId);
+      expect(product.chat(boundary.botId).filter(item => item.taskId === task.taskId && item.role === 'user')).toHaveLength(1);
+      const outbox = product.db.prepare('SELECT count(*) AS count FROM outbox WHERE task_id=?').get(task.taskId);
+      expect(outbox?.count).toBe(1);
+    } finally { product.close(); }
+    const recover = assignmentWorker('recover', dir, kind, boundary.taskId);
+    const evidence = await message<AssignmentRecovery>(recover, 'recovered');
+    await stopped(recover);
+    expect(recover.exitCode).toBe(0);
+    expect(evidence.original.goalAssignment).toEqual({ goalId: boundary.goalId, revision: 2 });
+    expect(evidence.next.goalAssignment).toEqual(evidence.secondGoal);
+    expect(evidence.replayTaskId).toBe(boundary.taskId);
+    expect(evidence.tasks).toEqual([boundary.taskId, evidence.next.taskId]);
+    expect(evidence.firstProgress.runs.map(task => task.taskId)).toEqual([boundary.taskId]);
+    expect(evidence.secondProgress.runs.map(task => task.taskId)).toEqual([evidence.next.taskId]);
+    expect(evidence.messages).toEqual([{ users: 1, replies: 1 }, { users: 1, replies: 1 }]);
+    expect(evidence.liveRequests).toBe(0);
+  });
+}

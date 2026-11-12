@@ -43,7 +43,7 @@ PR #93审阅补修：非法网关配置拒绝启动，重装/接管继承原地�
 | 创建助手与聊天交办 | 名称 / 职责即可开始，独立聊天、附件、提问、流式状态与失败处理已有；模型连接仍是首次真实工作的前提 | [创建与聊天](docs/operations/foundation-acceptance.md)、[首次模型连接](docs/operations/2026-10-28-connect-model-dialog-acceptance.md) |
 | 资料与可修改成果 | PDF / DOCX / 文本、资料检索、版本快照、本次附件、成果保存 / 改稿 / 导出已有；不支持扫描件 OCR，完整来源核验仍需业务验收 | [资料](docs/operations/issue5-documents-acceptance.md)、[成果](docs/operations/result-workspace-acceptance-20261020.md) |
 | 有界专业协作 | 最多 3 位按点名顺序交办，群聊、共享预算、取消和部分失败已有；两助手真实协作有证据，后续修复仍有真实复验欠账 | [协作](docs/operations/multi-delegation-acceptance.md)、[真实模型记录](docs/operations/real-acceptance-20261024.md) |
-| 持续工作与复用 | 计划、技能、可控记忆、目标与动态首版已有；目标可关联计划，但尚无完整任务 / 成果进展链；邮件触发只有离线证据 | [计划](docs/operations/routine-execution-acceptance.md)、[目标](docs/operations/2026-10-28-goals-pr-review.md)、[可见链](docs/operations/2026-10-28-persistent-chain-acceptance.md) |
+| 持续工作与复用 | 计划、技能、可控记忆、目标与动态首版已有；目标可关联计划并查看冻结归属的最近运行；完整任务 / 成果进展闭环仍待验收；邮件触发只有离线证据 | [计划](docs/operations/routine-execution-acceptance.md)、[目标](docs/operations/2026-10-28-goals-pr-review.md)、[可见链](docs/operations/2026-10-28-persistent-chain-acceptance.md) |
 | 工作资料连接 | GitHub 真实模型读写有验收；其他已有连接器多为离线证据，企微扫码与身份验证不等于业务资料可读 | [连接器](docs/operations/connector-plugins-acceptance.md)、[连接体验](docs/operations/2026-10-23-connector-onboarding-acceptance.md) |
 | 可信执行与跨端查看 | 持久预算、任务冻结、审批、恢复、Mac 客户端与局域网访问已有；无云端 24/7、完整公网实体手机与推送闭环 | [恢复](docs/operations/2026-11-02-persistent-recovery-acceptance.md)、[客户端](docs/operations/electron-shell-acceptance.md)、[设备](docs/operations/device-access.md) |
 
@@ -81,6 +81,12 @@ Owner 要求完整还原确认稿。Page 原型设计已融入真实聊天、群
 [实测与边界](docs/operations/2026-11-06-chat-reading-layout-acceptance.md)，不增加功能排期。
 
 ## 核心业务排期：四项
+
+### 2026-11-13 · 目标归属与最近运行切片
+
+任务开始时冻结目标id/版本；计划改关联后，旧任务与文档修订仍留在原目标。目标详情可看最近10次确切归属的运行并回原消息。
+历史未知不回填；模拟有标记，完成与结束仍由用户确认。此切片已通过最终主干组合验收（296文件/3308测试及七项浏览器专项），
+不将它记作完整R7-01、真实资料连接或会议闭环完成。[验收](docs/operations/2026-11-13-goal-progress-acceptance.md)。
 
 ### 1. Now · 目标有真实进展（R7-01）
 

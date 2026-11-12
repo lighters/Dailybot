@@ -513,6 +513,7 @@ describe('目标 (R7-01, direction A)', () => {
     const html = renderToStaticMarkup(createElement(GoalsPanel, {
       goals: [goal('a', 'active'), goal('p', 'paused'), goal('d', 'done'), goal('e', 'ended')], bots: [bot], busy: false,
       onAct: async () => {}, onOpenChat: noop, loadPlans: async () => [], onLink: async () => {},
+      loadProgress: async goalId => ({ goalId, runs: [] }), onOpenRun: noop,
     }));
     expect([...html.matchAll(/<h3>([^<]+)<\/h3>/gu)].map(match => match[1])).toEqual(['进行中', '已暂停', '已完成或结束']);
     expect(html).not.toContain('等你决定');
@@ -525,6 +526,7 @@ describe('目标 (R7-01, direction A)', () => {
     const html = renderToStaticMarkup(createElement(GoalsPanel, {
       goals: [goal('a', 'active'), goal('d', 'done'), goal('e', 'ended')], bots: [bot], busy: false,
       onAct: async () => {}, onOpenChat: noop, loadPlans: async () => [], onLink: async () => {},
+      loadProgress: async goalId => ({ goalId, runs: [] }), onOpenRun: noop,
     }));
     const rows = buttons(html).map(text);
     expect(rows[0]).toContain('第一步：第 1 期');

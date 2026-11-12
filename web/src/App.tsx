@@ -64,7 +64,7 @@ import {
   ConnectModelDialog,
   connectToastText,
 } from './ConnectModelDialog';
-import type { Goal } from '../../src/contracts/goals';
+import type { Goal, GoalProgress } from '../../src/contracts/goals';
 import { GoalsPanel } from './GoalsPanel';
 
 // Opened on demand, so they and the sections and panels they bring are not in the first download.
@@ -116,6 +116,7 @@ export function App() {
   const loadGoalPlans = useCallback(async (botId: string) =>
     (await api<{ routines: { id: string; name: string; paused: boolean }[] }>(`/api/bots/${botId}/details`)).routines
       .map(({ id, name, paused }) => ({ id, name, paused })), []);
+  const loadGoalProgress = useCallback((goalId: string) => api<GoalProgress>(`/api/goals/${goalId}/progress`), []);
   const [mobileNav, setMobileNav] = useState(false);
   const [delegationOpen, setDelegationOpen] = useState(false);
   const [startersOpen, setStartersOpen] = useState(false);
@@ -1738,6 +1739,8 @@ export function App() {
             }}
             onOpenChat={botId => { setPanel(undefined); switchBot(botId); }}
             loadPlans={loadGoalPlans}
+            loadProgress={loadGoalProgress}
+            onOpenRun={(botId, taskId) => openResult({ botId, taskId })}
             onLink={async (goal, routineId, linked) => {
               setGoalBusy(true);
               try {

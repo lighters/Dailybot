@@ -62,6 +62,13 @@ GATEWAY_DATA_DIR=/srv/dailybot-enterprise pnpm gateway:admin enterprise 设备�
 - 技能的历史版本：每次新建或修改技能都保存一份 `skill-rev` 记录（升级前的技能在第一次修改时补存修改前的那一版）；`GET /api/skills/:id/revisions` 列出，`POST /api/skills/:id/restore {revision, expectedRevision}` 把旧版本存成新的一版。已归档的技能不能查看或恢复。回滚到上一版时这些记录被忽略，技能本身不受影响。
 - 记忆的使用条件：详情 → 记忆里每条可写“什么时候用”（最多 60 字，例如“写周报时”）。有条件的记忆只在本轮请求符合时使用，留空表示总是使用；任务提交时连同条件一起冻结。回滚到上一版后，有条件的记忆会变成总是使用（上一版不读这个字段）。
 - 目标（R7-01，方向 A，2026-10-27）：`GET /api/goals`（不列已归档助手的目标，恢复后回来；这些目标的操作和挂计划都返回 409“请先恢复归档 Bot”）；`POST /api/goals/:id/actions {action, expectedRevision}`（pause / resume / complete / end）；`POST /api/goals/:id/routines {routineId, linked, expectedRevision}` 把负责助手的计划挂到目标上。助手的聊天和计划任务在提交时冻结它进行中的目标：最多最近更新的 5 个，标题、完成条件、每次交付和创建时写的下一步合计不超过 2,000 字，超出的从最旧的开始不带（`GOAL_CONTEXT_MAX`、`GOAL_CONTEXT_CHARACTERS`）；不带的个数记在任务的 `goalsOmitted`，指令里告诉模型“另有 N 个进行中的目标未列出”，让它请用户在目标面板查看。数据：产品库 `records` 表里新增 `goal` 记录，计划记录多一个可选的 `pausedByGoal`，任务多一个可选的 `goalContext`，提议卡多一种 `create_goal`；不加表、不改库版本，所以升级不跑迁移、也不生成自动备份。回滚到上一版：目标记录和新字段被忽略；被目标暂停的计划保持暂停，要在助手详情里手动恢复；还没确认的目标提议卡在上一版里点确认不会建目标却显示已确认，“待处理”里种类为空，所以回滚前先在聊天里处理或拒绝这些卡。备份照下文“备份前停止服务，复制整个数据目录”。
+- 目标运行归属（2026-11-13）：`TaskRecord.goalAssignment={goalId,revision}`在首次任务准入事务内冻结。
+  定时、手动和邮件运行只归当前同助手的active关联目标；显式改稿、重发和补回复继承原归属，引用/材料复用不继承。
+  `GET /api/goals/:id/progress`只读返回最近10条精确归属运行（排除撤回、仅补回复与模拟重答），附明确保存/发布的成果标识。
+  不返回任务正文、邮件、原始错误或凭据。目标详情的“最近运行”由此读取；不据任务成功自动完成目标。
+  仅新增可选JSON字段，不改表、不跑迁移、不回填旧任务。升级前停宿主后备份整个数据目录；
+  回滚代码后旧宿主忽略字段，保留数据和计划现态。新客户端配旧宿主时明确显示读取错误，不猜测历史归属。
+  [验收与SIGKILL证据](2026-11-13-goal-progress-acceptance.md)。
 - BotDetails 责任摘要（P1，分支）：现有 `GET /api/bots/:id/details` 增加只读 `responsibility`，不新增 API 写入口或持久状态。字段为当前未结束目标（最多 3 个与省略数）、最近非撤回且非内部摘要任务的最小状态、最近用户保存的成功成果、该助手在既有 pending 投影中的件数和最早卡片摘要、现有通知的未查看数。任务请求和卡片摘要只取前 120 字（超长带省略号），计划与宿主仍使用 details 原字段。UI 在身份下面显示；读取失败撤下旧摘要，恢复读取后按最新事实展示。没有数据库迁移、模型调用或权限变更，旧客户端忽略新增字段；回滚代码即可恢复旧界面。验收见 [P1 责任摘要](2026-10-28-bot-responsibility-acceptance.md)。
 - 目标审阅修复（2026-10-28，PR #84）：明确暂停或恢复计划，即使状态相同，也清掉 `pausedByGoal`；普通编辑保留。每次 goal 写入发出带 `botId` 的 `goal.updated`，事件只带目标 id、revision、status，不带目标内容；事件与关联计划的状态同事务提交。客户端首次加载、常规刷新和事件流 reset 都读 `/api/goals`，其他助手的目标更新也刷新全局目标列表。目标卡复用动作守卫校验完整当前请求，不能从否定、讨论或翻译里摘出“持续 / 每周”来生成卡。恢复演练：`pnpm test tests/goals-recovery.test.ts`；详见 [PR #84 验收](2026-10-28-goals-pr-review.md)。
 - 目标暂停屏障（2026-11-12）：手动运行在首次准入事务内读取当前计划和 `pausedByGoal` 指向的目标。

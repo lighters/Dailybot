@@ -31,15 +31,29 @@ try {
       name: '会议纪要', prompt: '把新到的会议邮件整理成纪要', requestId: 'mail-recovery-routine',
       trigger: { source: 'imap', mailbox: 'INBOX', to: '+minutes' },
     });
+    const goal = app.goals.create({
+      botId: bot.botId, title: '原纪要目标', doneWhen: '用户确认', deliverable: '纪要', nextStep: '整理邮件',
+      sourceTaskId: 'synthetic-source',
+    }, 'mail-goal-first');
+    app.goals.link(goal.goalId, goal.revision, routine.id, true);
     await app.workspace.mailTriggers!.poll(routine.id);
     process.once('message', () => void app.workspace.mailTriggers!.poll(routine.id));
     process.send?.({ event: 'seeded', routineId: routine.id });
   } else {
     const routine = app.store.list<BotRoutine>('bot-routine')[0];
+    const first = app.goals.list().find(goal => goal.title === '原纪要目标')!;
+    if (first.routineIds?.includes(routine.id)) app.goals.link(first.goalId, first.revision, routine.id, false);
+    const second = app.goals.create({
+      botId: routine.botId, title: '新纪要目标', doneWhen: '用户确认', deliverable: '纪要', nextStep: '整理邮件',
+      sourceTaskId: 'synthetic-source',
+    }, 'mail-goal-second');
+    const current = app.goals.get(second.goalId);
+    if (!current.routineIds?.includes(routine.id)) app.goals.link(current.goalId, current.revision, routine.id, true);
     await app.workspace.mailTriggers!.poll(routine.id);
     const runs = app.tasks.list(routine.botId).filter(task => task.origin === 'routine');
     for (const run of runs) await app.waitForTask(run.taskId);
     process.send?.({ event: 'recovered',
+      expectedAssignment: { goalId: stage === 'afterMailPoll' ? second.goalId : first.goalId, revision: 2 },
       runs: app.tasks.list(routine.botId).filter(task => task.origin === 'routine'),
       events: app.store.list(MAIL_EVENT), cursor: app.store.get(MAIL_CURSOR, routine.id),
       replies: runs.map(run => app.tasks.chat(routine.botId).filter(m => m.taskId === run.taskId && m.role === 'assistant').length) });

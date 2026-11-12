@@ -723,6 +723,7 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
     app.memory.remove(request.params.id, request.params.memoryId));
   // Goals (R7-01): made only from a confirmed card; the user pauses, resumes, completes or ends them with their revision.
   server.get('/api/goals', async () => ({ goals: app.goals.listShown() }));
+  server.get<{ Params: { id: string } }>('/api/goals/:id/progress', async request => app.goals.progress(request.params.id));
   server.post<{ Params: { id: string }; Body: { action: GoalAction; expectedRevision: number } }>('/api/goals/:id/actions', {
     schema: { body: {
       type: 'object', additionalProperties: false, required: ['action', 'expectedRevision'],
