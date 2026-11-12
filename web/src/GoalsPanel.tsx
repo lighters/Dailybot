@@ -6,8 +6,19 @@ import {
 import { Icon } from './icons';
 import { shanghaiTime } from './shanghai-time';
 import { coalesced, eventsTouch, subscribeProductEvents } from './events';
+import type { MailTrigger } from '../../src/routines/mail-trigger';
 
-export type GoalPlan = { id: string; name: string; paused: boolean };
+export type GoalPlan = {
+  id: string;
+  name: string;
+  paused: boolean;
+  nextRunAt?: string;
+  lastError?: string;
+  pausedByGoal?: string;
+  trigger?: MailTrigger;
+  until?: string;
+  mailStatus?: { checkedAt?: string; lastPollError?: string; resetAt?: string };
+};
 
 type GoalsPanelProps = {
   goals: Goal[];
@@ -46,11 +57,46 @@ const shortTitle = (title: string) => {
   const characters = Array.from(title);
   return characters.length > CONFIRM_TITLE_CHARACTERS ? `${characters.slice(0, CONFIRM_TITLE_CHARACTERS).join('')}…` : title;
 };
-// A plan the goal paused that could not come back when it resumed (past its end date, its skill archived).
-const planState = (goal: Goal, plan: GoalPlan) => {
-  if (!plan.paused) return '';
-  return goal.status === 'active' && goal.pausedRoutineIds?.includes(plan.id) ? '已暂停 · 没能随目标恢复' : '已暂停';
-};
+const validTime = (value?: string): value is string => typeof value === 'string' && Number.isFinite(Date.parse(value));
+export function goalPlanSummary(goal: Goal, plan: GoalPlan, now = Date.now()): { text: string; warning: boolean } {
+  const parts: string[] = [];
+  const linked = goal.routineIds?.includes(plan.id);
+  const heldHere = linked && plan.pausedByGoal === goal.goalId;
+  let warning = false;
+  if (plan.paused) {
+    parts.push(heldHere && goal.status === 'paused' ? '随目标暂停'
+      : heldHere && goal.status === 'active' && goal.pausedRoutineIds?.includes(plan.id)
+        ? '已暂停 · 没能随目标恢复' : '已暂停');
+    if (plan.lastError) {
+      parts.push(`暂停原因：${plan.lastError}`);
+      warning = true;
+    }
+  } else {
+    if (linked && goal.status === 'paused') parts.push('此计划未暂停');
+    if (plan.trigger) {
+      const checked = plan.mailStatus?.checkedAt;
+      const reset = plan.mailStatus?.resetAt;
+      parts.push('新邮件触发');
+      parts.push(validTime(checked) ? `上次检查 ${shanghaiTime(checked)}（上海时间）` : '尚无检查记录');
+      if (validTime(reset)) parts.push(`文件夹重建记录 ${shanghaiTime(reset)}`);
+      if (plan.mailStatus?.lastPollError) {
+        parts.push(`上次检查记录：${plan.mailStatus.lastPollError}`);
+        warning = true;
+      }
+    } else {
+      const next = plan.nextRunAt;
+      parts.push(validTime(next)
+        ? `${Date.parse(next) > now ? '下次计划时间' : '原定时间'} ${shanghaiTime(next)}（上海时间）`
+        : '尚无下一次计划时间');
+    }
+    if (plan.lastError) {
+      parts.push(`计划上次记录：${plan.lastError}`);
+      warning = true;
+    }
+  }
+  if (plan.until && /^\d{4}-\d{2}-\d{2}$/u.test(plan.until)) parts.push(`截止日期 ${plan.until}`);
+  return { text: parts.join(' · '), warning };
+}
 const plansCaption = (goal: Goal, botName: string, plans: GoalPlan[] | undefined) => {
   if (goal.status === 'done' || goal.status === 'ended') return `${SETTLED_LABELS[goal.status]}，计划不再随它暂停或恢复。`;
   if (!plans) return '正在读取计划…';
@@ -163,6 +209,7 @@ function GoalRecentRuns({ goal, loadProgress, onOpenRun }: {
  */
 export function GoalsPanel({ goals, bots, busy, onAct, onOpenChat, loadPlans, onLink, loadProgress, onOpenRun }: GoalsPanelProps) {
   const [openId, setOpenId] = useState<string>();
+  const feedbackVisit = useRef(0);
   const [arming, setArming] = useState<GoalAction>();
   const [error, setError] = useState('');
   // The action buttons change or go away after an action; the page's title keeps the keyboard's place.
@@ -170,51 +217,122 @@ export function GoalsPanel({ goals, bots, busy, onAct, onOpenChat, loadPlans, on
   const nameOf = (botId: string) => bots.find(bot => bot.botId === botId)?.name ?? '已删除的助手';
   const open = goals.find(goal => goal.goalId === openId);
   const [plans, setPlans] = useState<GoalPlan[]>();
+  const [plansFor, setPlansFor] = useState<{ goalId: string; botId: string; revision: number }>();
   const [planError, setPlanError] = useState('');
+  const [planErrorFor, setPlanErrorFor] = useState('');
+  const [goalVersions, setGoalVersions] = useState<Record<string, number>>({});
+  const [planChange, setPlanChange] = useState<{ goalId: string }>();
   const openBot = open?.botId;
   // Read again after each change of the goal: pausing or resuming it changes its plans too.
   const openRevision = open?.revision;
+  const planReadKey = `${openId ?? ''}:${openBot ?? ''}:${openRevision ?? ''}`;
   useEffect(() => {
     setPlans(undefined);
+    setPlansFor(undefined);
     setPlanError('');
+    setPlanErrorFor('');
   }, [openId, openBot]);
   useEffect(() => {
     let active = true;
-    if (!openBot) return;
-    loadPlans(openBot)
-      .then(next => {
-        if (!active) return;
+    let asked = 0;
+    let shown = 0;
+    let timer: number | undefined;
+    if (!openBot || !openId || openRevision === undefined) return;
+    const read = async () => {
+      if (!active) return;
+      const sequence = ++asked;
+      try {
+        const next = await loadPlans(openBot);
+        if (!active || sequence <= shown) return;
+        shown = sequence;
         setPlans(next);
+        setPlansFor({ goalId: openId, botId: openBot, revision: openRevision });
         setPlanError('');
-      })
-      .catch((e: Error) => {
-        if (!active) return;
-        setPlans(undefined);
-        setPlanError(e.message);
-      });
-    return () => { active = false; };
+      } catch (e) {
+        if (!active || sequence <= shown) return;
+        shown = sequence;
+        setPlanError((e as Error).message);
+        setPlanErrorFor(planReadKey);
+      }
+    };
+    const resetTimer = (connected: boolean) => {
+      if (timer) window.clearInterval(timer);
+      timer = window.setInterval(() => {
+        if (!document.hidden) void read();
+      }, connected ? CONNECTED_POLL_MS : DISCONNECTED_POLL_MS);
+    };
+    const reload = coalesced(read);
+    void read();
+    resetTimer(false);
+    const unsubscribe = subscribeProductEvents({
+      onEvents(events) {
+        for (const event of events) {
+          const revision = event.data.revision;
+          if (event.type !== 'goal.updated' || event.data.goalId !== openId
+            || typeof revision !== 'number' || !Number.isInteger(revision) || revision < 1) continue;
+          setGoalVersions(previous => ({ ...previous, [openId]: Math.max(previous[openId] ?? 0, revision) }));
+        }
+        if (eventsTouch(events, { botId: openBot, types: ['routine.updated'] })) reload();
+      },
+      onReset() { void read(); },
+      onConnection(connected) { resetTimer(connected); },
+    });
+    return () => {
+      active = false;
+      if (timer) window.clearInterval(timer);
+      unsubscribe();
+    };
   }, [openId, openBot, openRevision, loadPlans]);
+  useEffect(() => () => { feedbackVisit.current++; }, []);
+  const openGoal = (goalId: string) => {
+    feedbackVisit.current++;
+    setOpenId(goalId);
+    setArming(undefined);
+    setError('');
+  };
   const close = () => {
+    feedbackVisit.current++;
     setOpenId(undefined);
     setArming(undefined);
     setPlans(undefined);
+    setPlansFor(undefined);
     setPlanError('');
+    setPlanErrorFor('');
     setError('');
   };
   if (open) {
     const settled = open.status === 'done' || open.status === 'ended';
+    const knownPlans = plansFor?.goalId === open.goalId && plansFor.botId === open.botId ? plans : undefined;
+    const goalCurrent = (goalVersions[open.goalId] ?? 0) <= open.revision && planChange?.goalId !== open.goalId;
+    const plansCurrent = goalCurrent && Boolean(knownPlans) && plansFor?.revision === open.revision;
+    const currentPlanError = goalCurrent && planErrorFor === planReadKey ? planError : '';
+    const changePlans = async (write: () => Promise<void>) => {
+      const pending = { goalId: open.goalId };
+      setPlanChange(pending);
+      try {
+        await write();
+        // Both goal actions and links commit the next revision, independently of when its list read arrives.
+        setGoalVersions(previous => ({
+          ...previous, [open.goalId]: Math.max(previous[open.goalId] ?? 0, open.revision + 1),
+        }));
+      } finally {
+        setPlanChange(current => current === pending ? undefined : current);
+      }
+    };
     const act = async (action: GoalAction) => {
       if (ACTION_LABELS[action].confirm && arming !== action) {
         setArming(action);
         return;
       }
+      const visit = feedbackVisit.current;
       setError('');
       try {
-        await onAct(open, action);
+        await changePlans(() => onAct(open, action));
+        if (visit !== feedbackVisit.current) return;
         setArming(undefined);
         title.current?.focus();
       } catch (e) {
-        setError((e as Error).message);
+        if (visit === feedbackVisit.current) setError((e as Error).message);
       }
     };
     return (
@@ -246,18 +364,22 @@ export function GoalsPanel({ goals, bots, busy, onAct, onOpenChat, loadPlans, on
           </div>
           <p className="details-caption">创建于 {shanghaiTime(open.createdAt)}。{GOAL_SOURCE_NOTE}</p>
           <h3>「{nameOf(open.botId)}」的计划</h3>
-          {plans && plans.length > 0 && (
+          {knownPlans && knownPlans.length > 0 && (
             <div className="panel-card">
-              {plans.map(plan => {
+              {knownPlans.map(plan => {
                 // A plan follows one open goal at a time; another goal's plan is named, not offered.
                 const owner = goals.find(other => other.goalId !== open.goalId && other.botId === open.botId
                   && (other.status === 'active' || other.status === 'paused') && other.routineIds?.includes(plan.id));
-                const note = owner ? `属于目标「${owner.title}」` : planState(open, plan);
+                const linked = (open.routineIds ?? []).includes(plan.id);
+                const note = owner ? `属于目标「${owner.title}」` : linked ? '' : '未关联此目标';
+                const summary = plansCurrent && !currentPlanError ? goalPlanSummary(open, plan) : undefined;
                 return (
                   <div className="panel-row goal-plan" key={plan.id}>
                     <span className="panel-row-main">
                       <span className="panel-row-title">{plan.name}</span>
-                      {note && <small>{note}</small>}
+                      {!summary ? note && <small>{note}</small> : <small className={summary.warning ? 'panel-row-warning' : undefined}>
+                        {[note, summary.text].filter(Boolean).join(' · ')}
+                      </small>}
                     </span>
                     {/* Not disabled while a change saves, so the switch keeps the keyboard; a press until then is ignored. */}
                     <button
@@ -269,7 +391,10 @@ export function GoalsPanel({ goals, bots, busy, onAct, onOpenChat, loadPlans, on
                       onClick={() => {
                         if (busy) return;
                         const linked = !(open.routineIds ?? []).includes(plan.id);
-                        void onLink(open, plan.id, linked).catch((err: Error) => setError(err.message));
+                        const visit = feedbackVisit.current;
+                        void changePlans(() => onLink(open, plan.id, linked)).catch((err: Error) => {
+                          if (visit === feedbackVisit.current) setError(err.message);
+                        });
                       }}
                     />
                   </div>
@@ -277,8 +402,9 @@ export function GoalsPanel({ goals, bots, busy, onAct, onOpenChat, loadPlans, on
               })}
             </div>
           )}
-          {planError ? <p className="error" role="alert">计划暂时无法读取：{planError}</p>
-            : <p className="details-caption">{plansCaption(open, nameOf(open.botId), plans)}</p>}
+          {currentPlanError ? <p className="error" role="alert">计划暂时无法读取：{currentPlanError}</p>
+            : <p className="details-caption">{knownPlans && !plansCurrent
+              ? '正在更新计划状态…' : plansCaption(open, nameOf(open.botId), knownPlans)}</p>}
           {!settled && <p className="details-caption">{PLAN_SCOPE_NOTE}</p>}
           <GoalRecentRuns key={open.goalId} goal={open} loadProgress={loadProgress} onOpenRun={onOpenRun} />
           <div className="goal-actions">
@@ -314,7 +440,7 @@ export function GoalsPanel({ goals, bots, busy, onAct, onOpenChat, loadPlans, on
             <h3>{group.title}</h3>
             {rows.map(goal => (
               <article key={goal.goalId} className="result-entry">
-                <button className="result-open" onClick={() => setOpenId(goal.goalId)}>
+                <button className="result-open" onClick={() => openGoal(goal.goalId)}>
                   <strong>{goal.title}</strong>
                   <span>{nameOf(goal.botId)} · {rowState(goal)} · {shanghaiTime(goal.updatedAt)}</span>
                 </button>

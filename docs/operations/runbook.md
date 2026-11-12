@@ -69,6 +69,13 @@ GATEWAY_DATA_DIR=/srv/dailybot-enterprise pnpm gateway:admin enterprise 设备�
   仅新增可选JSON字段，不改表、不跑迁移、不回填旧任务。升级前停宿主后备份整个数据目录；
   回滚代码后旧宿主忽略字段，保留数据和计划现态。新客户端配旧宿主时明确显示读取错误，不猜测历史归属。
   [验收与SIGKILL证据](2026-11-13-goal-progress-acceptance.md)。
+- 目标计划次级摘要（2026-11-13，组合验收通过）：沿用`GET /api/bots/:id/details`的routines，
+  GoalPlan只增加可选nextRunAt/lastError/pausedByGoal/trigger/until/mailStatus字段，没有新HTTP端点或持久结构。
+  旧最小DTO仍可关联，缺时间时显示尚无下一次计划时间；过去时间仅为原定，until不用于判定结束。
+  未暂停错误显示上次记录，邮件只展示已有检查记录。目标与计划快照不匹配时显示正在更新，保留行与焦点。
+  构建后的隔离回归使用`pnpm e2e e2e-goal-plan-status.mjs e2e-goal-plan-status-ui.mjs e2e-goal-action-feedback.mjs --keep`，
+  依次覆盖真实HTTP、组件/合成读取与真实跨访问回执；需要pw-local受管Chromium与协调者注册的runner recipe。
+  本轮没有迁移，回滚Web代码即可恢复旧显示，不改变目标或计划；[验收范围](2026-11-13-goal-plan-status-acceptance.md)。
 - BotDetails 责任摘要（P1，分支）：现有 `GET /api/bots/:id/details` 增加只读 `responsibility`，不新增 API 写入口或持久状态。字段为当前未结束目标（最多 3 个与省略数）、最近非撤回且非内部摘要任务的最小状态、最近用户保存的成功成果、该助手在既有 pending 投影中的件数和最早卡片摘要、现有通知的未查看数。任务请求和卡片摘要只取前 120 字（超长带省略号），计划与宿主仍使用 details 原字段。UI 在身份下面显示；读取失败撤下旧摘要，恢复读取后按最新事实展示。没有数据库迁移、模型调用或权限变更，旧客户端忽略新增字段；回滚代码即可恢复旧界面。验收见 [P1 责任摘要](2026-10-28-bot-responsibility-acceptance.md)。
 - 目标审阅修复（2026-10-28，PR #84）：明确暂停或恢复计划，即使状态相同，也清掉 `pausedByGoal`；普通编辑保留。每次 goal 写入发出带 `botId` 的 `goal.updated`，事件只带目标 id、revision、status，不带目标内容；事件与关联计划的状态同事务提交。客户端首次加载、常规刷新和事件流 reset 都读 `/api/goals`，其他助手的目标更新也刷新全局目标列表。目标卡复用动作守卫校验完整当前请求，不能从否定、讨论或翻译里摘出“持续 / 每周”来生成卡。恢复演练：`pnpm test tests/goals-recovery.test.ts`；详见 [PR #84 验收](2026-10-28-goals-pr-review.md)。
 - 目标暂停屏障（2026-11-12）：手动运行在首次准入事务内读取当前计划和 `pausedByGoal` 指向的目标。
