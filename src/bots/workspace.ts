@@ -8,6 +8,7 @@ import type { Skill } from '../contracts/skills.js';
 import { deliverableId, type Deliverable } from '../contracts/deliverable.js';
 import { PLAN_SKILL_GONE as SKILL_GONE, skillActive } from '../skills/service.js';
 import { UPCOMING_PLANS, type UpcomingPlan } from '../contracts/inbox.js';
+import { GOAL_KIND, type Goal } from '../contracts/goals.js';
 import { ProductStore } from '../storage/product-store.js';
 import type { TaskService } from '../tasks/service.js';
 import {
@@ -66,6 +67,7 @@ const RUN_NOW_ONCE = '一次性计划会在设定的时间运行，不能提前�
 // Two runs side by side would leave the next "有变化才提醒" run without a finished result to compare against.
 const RUN_NOW_BUSY = '这个计划上一次运行还没结束，结束后再运行';
 const RUN_NOW_MAIL = '这个计划在新邮件到达时运行；想看哪些邮件会触发，请用“试一下”';
+const RUN_NOW_GOAL_PAUSED = '这个计划随目标暂停。请先继续目标，或明确恢复计划后再运行。';
 const MAIL_NEEDS_SCHEDULE = '不再按新邮件触发时，请设置执行时间';
 /** The inert schedule a mail-triggered plan carries; see BotRoutine.trigger. */
 const mailPlaceholder = (at: string): RoutineSchedule => ({ kind: 'once', at });
@@ -463,6 +465,11 @@ export class WorkspaceService {
       // Checked at first admission only, so a retry of an admitted request gets that task back.
       guard: () => {
         this.requireActive(botId);
+        const current = this.routine(botId, id);
+        const goal = current.pausedByGoal ? this.store.get<Goal>(GOAL_KIND, current.pausedByGoal) : undefined;
+        if (current.paused && goal?.status === 'paused' && goal.botId === botId && goal.routineIds?.includes(id)) {
+          throw new AppError(RUN_NOW_GOAL_PAUSED, 409);
+        }
         if (routine.trigger) throw new AppError(RUN_NOW_MAIL, 409);
         if (routine.schedule?.kind === 'once') throw new AppError(RUN_NOW_ONCE, 409);
         if (routine.skillId && !skillActive(this.store, routine.skillId)) throw new AppError(RUN_NOW_SKILL_GONE, 409);

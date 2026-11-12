@@ -64,6 +64,12 @@ GATEWAY_DATA_DIR=/srv/dailybot-enterprise pnpm gateway:admin enterprise 设备�
 - 目标（R7-01，方向 A，2026-10-27）：`GET /api/goals`（不列已归档助手的目标，恢复后回来；这些目标的操作和挂计划都返回 409“请先恢复归档 Bot”）；`POST /api/goals/:id/actions {action, expectedRevision}`（pause / resume / complete / end）；`POST /api/goals/:id/routines {routineId, linked, expectedRevision}` 把负责助手的计划挂到目标上。助手的聊天和计划任务在提交时冻结它进行中的目标：最多最近更新的 5 个，标题、完成条件、每次交付和创建时写的下一步合计不超过 2,000 字，超出的从最旧的开始不带（`GOAL_CONTEXT_MAX`、`GOAL_CONTEXT_CHARACTERS`）；不带的个数记在任务的 `goalsOmitted`，指令里告诉模型“另有 N 个进行中的目标未列出”，让它请用户在目标面板查看。数据：产品库 `records` 表里新增 `goal` 记录，计划记录多一个可选的 `pausedByGoal`，任务多一个可选的 `goalContext`，提议卡多一种 `create_goal`；不加表、不改库版本，所以升级不跑迁移、也不生成自动备份。回滚到上一版：目标记录和新字段被忽略；被目标暂停的计划保持暂停，要在助手详情里手动恢复；还没确认的目标提议卡在上一版里点确认不会建目标却显示已确认，“待处理”里种类为空，所以回滚前先在聊天里处理或拒绝这些卡。备份照下文“备份前停止服务，复制整个数据目录”。
 - BotDetails 责任摘要（P1，分支）：现有 `GET /api/bots/:id/details` 增加只读 `responsibility`，不新增 API 写入口或持久状态。字段为当前未结束目标（最多 3 个与省略数）、最近非撤回且非内部摘要任务的最小状态、最近用户保存的成功成果、该助手在既有 pending 投影中的件数和最早卡片摘要、现有通知的未查看数。任务请求和卡片摘要只取前 120 字（超长带省略号），计划与宿主仍使用 details 原字段。UI 在身份下面显示；读取失败撤下旧摘要，恢复读取后按最新事实展示。没有数据库迁移、模型调用或权限变更，旧客户端忽略新增字段；回滚代码即可恢复旧界面。验收见 [P1 责任摘要](2026-10-28-bot-responsibility-acceptance.md)。
 - 目标审阅修复（2026-10-28，PR #84）：明确暂停或恢复计划，即使状态相同，也清掉 `pausedByGoal`；普通编辑保留。每次 goal 写入发出带 `botId` 的 `goal.updated`，事件只带目标 id、revision、status，不带目标内容；事件与关联计划的状态同事务提交。客户端首次加载、常规刷新和事件流 reset 都读 `/api/goals`，其他助手的目标更新也刷新全局目标列表。目标卡复用动作守卫校验完整当前请求，不能从否定、讨论或翻译里摘出“持续 / 每周”来生成卡。恢复演练：`pnpm test tests/goals-recovery.test.ts`；详见 [PR #84 验收](2026-10-28-goals-pr-review.md)。
+- 目标暂停屏障（2026-11-12）：手动运行在首次准入事务内读取当前计划和 `pausedByGoal` 指向的目标。
+  仅当计划仍暂停、目标仍暂停、Bot 一致、目标仍关联该计划时返回 409；拒绝不新增任务、聊天、Outbox 或幂等结果。
+  已准入请求重放不再检查此屏障；新请求需先继续目标或明确恢复单个计划。显式暂停/恢复单计划仍清除暂停归属，普通编辑保留。
+  已完成/结束目标、解除关联或缺失目标留下的旧标记不阻止独立计划或新目标复用；不从历史关联猜测任务目标归属。
+  无存储或配置变化，升级不迁移，回退代码即恢复旧行为；备份沿用现有停宿主后复制完整数据目录的方法。
+  定向验证 `pnpm test tests/goal-hold.test.ts tests/goals-recovery.test.ts`；浏览器 `pnpm e2e e2e-goal-hold.mjs --keep`。
 - 模型提议记忆：使用真实模型的用户聊天（主助手与专业 Bot）有工具 `propose_memory`，用户说出关于自己的长期事实（如所在城市）时生成与“记住……”相同的待确认记忆卡，点确认才保存。指令必须摘自本轮用户消息，每轮最多一张，与已有或待确认记忆重复时不生成。记忆按助手隔离：在 Daily 记住的城市，专业 Bot 看不到。设计见 [模型提议记忆设计](../design/2026-10-19-propose-memory-design.md)。
 - 事件流接口：`/api/events?after=<seq>` 支持单调递增事件及 `Last-Event-ID` 断线补齐；包含 `event: delta` 流式文本推送。
 - 启动时打开独占 SQLite 宿主锁；若目录被占用则拒绝启动。进程退出或强杀后 OS 自动释放锁。

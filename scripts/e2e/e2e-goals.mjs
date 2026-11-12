@@ -66,7 +66,7 @@ for (const [name, width, height] of [['1280', 1280, 720], ['1920', 1920, 1080], 
     results.armed = await page.locator('.side-panel .goal-actions button:has-text("确认结束")').isVisible();
     // The confirm names the goal, since the page's title may be scrolled away by then; the page shows no revision.
     const armedButton = page.locator('.side-panel .goal-actions button:has-text("确认结束")');
-    results.confirmLabel = await armedButton.innerText();
+    results.confirmLabel = await armedButton.textContent();
     // The armed button keeps its danger fill under the pointer instead of the generic hover grey.
     await page.mouse.move(0, 0);
     const restFill = await armedButton.evaluate(el => getComputedStyle(el).backgroundColor);

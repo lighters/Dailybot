@@ -69,6 +69,7 @@ kill %1
 | `e2e-responsibility.mjs` | BotDetails 责任摘要：真实 details HTTP 与合成持久记录，目标/计划/失败/模拟/待处理/未查看一致，空态、读取失败撤下旧摘要、键盘打开和 Escape 焦点返回，1280 / 1920 / 375；仅失败读取用网络拦截 | `responsibility-*.png` 与 `responsibility-e2e.json` |
 | `e2e-persistent-chain.mjs` | P1 已有可见链：技能卡确认与刷新 → 研究助手成果保存 → 原“按此方式定时做”表单指定技能、冻结资料 → 目标页关联已有计划；1280 / 1920 / 375 截图，取消草稿与刷新不新增计划，读取真实后端核对唯一对象；种子 `seed.mts` + `seed-skill-draft.mts` + `seed-goals.mts`，已登记 `pnpm e2e` | `chain-{result,draft,goal}-*.png` 与 `persistent-chain-e2e.json` |
 | `e2e-goals.mjs` | R7-01 目标（方向 A）：左栏“目标”打开同名面板，只按“进行中 / 已暂停 / 已完成或结束”分组（没有“等你决定”，2026-10-27 Owner）、无横向滚动；点一行进目标页，按钮是暂停 / 标为完成 / 结束目标；1280 下打开计划开关（键盘空格、焦点留在开关）、暂停目标计划跟着暂停、继续后恢复、结束要再点一次确认；1280 / 1920 / 375（种子：`seed.mts` 之后再跑 `seed-goals.mts <目录>`，它输出的 JSON 作第一个参数；失败退出码 1） | `goals-*` 截图与 `goals-e2e.json` |
+| `e2e-goal-hold.mjs` | 目标暂停后，仍由目标控制的计划“现在运行一次”返回 409，页面显示原因且无新任务；继续目标后准入一次 Faux 运行并回到原聊天，1280 / 1920 / 375（种子：`seed.mts` + `seed-goals.mts`） | `goal-hold-{refused,result}-*.png` 与 `goal-hold-e2e.json` |
 | `e2e-inbox.mjs` | R2-10 计划结果收件箱 | `inbox-*` 截图 |
 | `e2e-rail.mjs` | 可展开的助手栏 | `rail-*` 截图 |
 | `e2e-search-settings.mjs` | 联网搜索设置 | `search-settings-*` 截图 |
