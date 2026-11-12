@@ -1516,6 +1516,23 @@ export function App() {
   const delegationBots = current ? eligibleDelegationBots(current, bots) : [];
   const currentPending = pending.filter(item => item.botId === selected && !item.groupId);
   const inConversation = Boolean(selectedGroup) || Boolean(chat?.bot.botId === selected && chat.messages.length);
+  function clearErrorBanner() {
+    const focused = document.activeElement;
+    const pane = focused instanceof HTMLElement && focused.closest('.error-banner')
+      ? focused.closest<HTMLElement>('.side-panel') : null;
+    setError('');
+    pane?.focus({ preventScroll: true });
+  }
+  const errorBanner = error ? (
+    <ErrorBanner
+      message={error}
+      onReconnect={() => {
+        clearErrorBanner();
+        void refresh();
+      }}
+      onDismiss={clearErrorBanner}
+    />
+  ) : undefined;
   return <div className="app-shell">
     {document.documentElement.dataset.shell === 'desktop' && <div className="titlebar-drag" aria-hidden="true"/>}
     {connectToast && (
@@ -1599,9 +1616,7 @@ export function App() {
           />
           <ModelStatusNote status={modelStatus(mode, new Date(), liveOutcome)}/>
         </>)}
-        banner={error ? (
-          <ErrorBanner message={error} onReconnect={() => { setError(''); void refresh(); }} onDismiss={() => setError('')} />
-        ) : undefined}
+        banner={!panel ? errorBanner : undefined}
       />
     ) : <section
       className={`conversation${activePage ? ' page-open' : ''}`}
@@ -1758,9 +1773,7 @@ export function App() {
             }}
           />
         )}
-        {error && (
-          <ErrorBanner message={error} onReconnect={() => { setError(''); void refresh(); }} onDismiss={() => setError('')} />
-        )}
+        {!panel && errorBanner}
         {current?.status !== 'active' && current ? (
           <div className="archived-notice">
             此 Bot 已归档，聊天记录仍保留。<button onClick={() => setEditing(true)}>恢复 Bot</button>
@@ -1826,6 +1839,7 @@ export function App() {
       <SidePanel
         section={panel}
         onClose={closePanel}
+        notice={errorBanner}
         actions={panel === 'assistant' && current ? (
           <button className="panel-round" aria-label="编辑助手" disabled={current.status !== 'active'} onClick={() => setEditing(true)}>
             <Icon name="pen"/>

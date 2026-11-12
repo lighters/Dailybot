@@ -73,6 +73,7 @@ const RECIPES: Record<string, Recipe> = {
   'e2e-avatar-menu.mjs': {},
   'e2e-routine-preview.mjs': { outOnly: true },
   'e2e-shortcuts.mjs': { outOnly: true },
+  'e2e-error-host.mjs': { noSeed: true, seeds: ['seed-error-host.mts'] },
   'e2e-global-lists.mjs': { outOnly: true, noSeed: true },
   'e2e-global-lists-strict.mjs': { outOnly: true, noSeed: true, selfHosted: true },
   'e2e-global-status.mjs': { outOnly: true, noSeed: true, host: 'connect-model-host.mts' },

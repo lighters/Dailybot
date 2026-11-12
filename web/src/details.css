@@ -202,6 +202,8 @@
 
 /* workspace-next panels: one content edge, quiet actions, neutral object surfaces. */
 .side-panel .panel-scroll{padding:0 24px 32px;scrollbar-width:thin;scrollbar-color:var(--fill-muted) transparent}
+.side-panel .panel-notice{padding:0 24px;flex-shrink:0}
+.side-panel .panel-notice .error-banner button{flex-shrink:0;white-space:nowrap}
 .side-panel p{text-wrap:pretty}
 .side-panel .task-panel{padding:8px 0 0}
 .side-panel .panel-title{font-size:var(--font-workspace-section);line-height:var(--leading-ui)}
@@ -347,6 +349,7 @@ button.panel-link{width:100%}
 
 @media(max-width:500px){
   .side-panel .panel-scroll{padding:0 20px calc(32px + env(safe-area-inset-bottom))}
+  .side-panel .panel-notice{padding:0 20px}
   .panel-top{padding:16px 20px}
   .panel-row{flex-wrap:wrap}
   .panel-row-main{flex:1 1 150px}

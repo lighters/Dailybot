@@ -1220,3 +1220,14 @@ outputs/goal-receipts-20261113/*
 !outputs/goal-receipts-20261113/goal-receipt-1920.png
 !outputs/goal-receipts-20261113/goal-receipt-375.png
 !outputs/goal-receipts-20261113/known-phone-read-error.png
+
+# Synthetic current-context error acceptance (2026-11-13)
+!outputs/error-host-20261113/
+outputs/error-host-20261113/*
+!outputs/error-host-20261113/integrated-summary.json
+!outputs/error-host-20261113/goals-1280-background.png
+!outputs/error-host-20261113/goals-1920-background.png
+!outputs/error-host-20261113/goals-375-background.png
+!outputs/error-host-20261113/assistant-375-local404.png
+!outputs/error-host-20261113/goals-375-reconnect.png
+!outputs/error-host-20261113/results-375-results-read.png
