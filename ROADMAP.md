@@ -177,3 +177,9 @@ R4-10 独立验证真实 Mac 通知定位、拒绝通知权限、过期与重启
 - [验收索引](docs/operations/README.md) · [运行与发布](docs/operations/runbook.md) · [更新记录](changes/index.html)。
 - [任务卡与候选池](docs/plans/roadmap-backlog.md)：保留原编号、合同与研究输入；当前顺序只以本文为准。
 - [精简前 Roadmap 归档](docs/plans/2026-11-03-roadmap-archive.md)：历史 M0–M6、竞品对照与逐轮记录，不再作为执行清单。
+
+## 2026-11-13 · 全局列表读取可靠性（第六轮）
+
+新建助手与确认连接回执不被旧全局读取回退；当前聊天/资料的新读取不因过期全局批次停下。
+分支14项、Strict2、本地合成Provider及独立fresh chat/context复测已绿；与第五轮最终e088组合的主干检查仍待完成。
+[验收与范围](docs/operations/2026-11-13-global-lists-acceptance.md)。不扩大为所有GoalAct/pending写入已修，无发布。

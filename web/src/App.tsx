@@ -307,6 +307,21 @@ export function App() {
     contextVisit.current.sequence += 1;
     invalidateContextReads();
   }
+  const globalAsked = useRef(0);
+  const globalSettled = useRef(0);
+  const globalStaleBefore = useRef(0);
+  function currentGlobalRead(request: number) {
+    return request > globalStaleBefore.current && request >= globalSettled.current;
+  }
+  function acceptGlobalRead(request: number) {
+    if (!currentGlobalRead(request) || request <= globalSettled.current) return false;
+    globalSettled.current = request;
+    return true;
+  }
+  function invalidateGlobalReads() {
+    globalStaleBefore.current = ++globalAsked.current;
+    globalSettled.current = globalAsked.current;
+  }
   const [activity, setActivity] = useState<Record<string, BotActivity>>({});
   const [unseen, setUnseen] = useState<Record<string, number>>({});
   const [returnSummary, setReturnSummary] = useState<ReturnSummary>();
@@ -426,21 +441,28 @@ export function App() {
     }
   }, []);
   const refreshActivity = useCallback(async () => {
+    const request = ++globalAsked.current;
     try {
       const [next, listed, waiting, kept] = await Promise.all([
         api<BotList>('/api/bots'), api<{ groups: GroupListing[] }>('/api/groups'), api<{ items: PendingItem[] }>('/api/pending'),
         api<{ goals: Goal[] }>('/api/goals'),
       ]);
-      setBots(next.bots); setActivity(next.activity ?? {}); setUnseen(next.unseen ?? {}); setGroups(listed.groups);
+      if (!acceptGlobalRead(request)) return;
+      setBots(next.bots);
+      setActivity(next.activity ?? {});
+      setUnseen(next.unseen ?? {});
+      setGroups(listed.groups);
       setPending(waiting.items);
       setGoals(kept.goals);
     } catch (e) {
+      if (!currentGlobalRead(request)) return;
+      globalSettled.current = request;
       setError((e as Error).message);
     }
   }, []);
   // withContext: also re-read the assistant's library, results, capabilities and attachments.
   const refresh = useCallback(async (withContext = true) => {
-    let read: ChatRead | undefined;
+    const request = ++globalAsked.current;
     try {
       const [next, status, listed, waiting, kept] = await Promise.all([
         api<BotList>('/api/bots'),
@@ -449,49 +471,64 @@ export function App() {
         api<{ items: PendingItem[] }>('/api/pending'),
         api<{ goals: Goal[] }>('/api/goals'),
       ]);
-      setBots(next.bots); setActivity(next.activity ?? {}); setUnseen(next.unseen ?? {}); setGroups(listed.groups);
-      setPending(waiting.items);
-      setGoals(kept.goals);
-      setMode(status.mode); setLiveOutcome(status.lastLiveOutcome);
-      setError(previous => isConnectionError(previous) ? '' : previous);
-      let id = selectedRef.current;
-      const openGroup = groupIdOf(id);
-      // A group's conversation loads itself; it only needs to be told something may have changed.
-      if (openGroup && listed.groups.some(item => item.group.groupId === openGroup)) {
-        setGroupTick(tick => tick + 1);
-        return;
-      }
-      if (!next.bots.some(b => b.botId === id)) {
-        id = next.bots.find(b => b.isMain)?.botId ?? next.bots[0]?.botId ?? '';
-        if (id) switchBot(id);
-      }
-      if (id) {
-        if (withContext) void loadBotContext(id);
-        read = beginChatRead(id);
-        const value = await api<Chat>(chatPath(id));
-        if (!acceptChatRead(read)) return;
-        const navigation = localStorage.getItem('dailybot.navigation');
-        if (navigation) {
-          try {
-            const intent = JSON.parse(navigation) as { taskId: string; originBotId: string };
-            const task = value.tasks.find(t => t.taskId === intent.taskId);
-            if (task?.status === 'succeeded' && task.createdBotId && selectedRef.current === intent.originBotId) {
-              localStorage.setItem('dailybot.selected', task.createdBotId); localStorage.removeItem('dailybot.navigation');
-              switchBot(task.createdBotId);
-              return;
-            }
-            if (task && ['succeeded', 'failed', 'cancelled'].includes(task.status)) localStorage.removeItem('dailybot.navigation');
-          } catch { localStorage.removeItem('dailybot.navigation'); }
+      if (acceptGlobalRead(request)) {
+        setBots(next.bots);
+        setActivity(next.activity ?? {});
+        setUnseen(next.unseen ?? {});
+        setGroups(listed.groups);
+        setPending(waiting.items);
+        setGoals(kept.goals);
+        setMode(status.mode);
+        setLiveOutcome(status.lastLiveOutcome);
+        setError(previous => isConnectionError(previous) ? '' : previous);
+        const id = selectedRef.current;
+        const groupId = groupIdOf(id);
+        const groupExists = groupId && listed.groups.some(item => item.group.groupId === groupId);
+        if (!groupExists && !next.bots.some(bot => bot.botId === id)) {
+          const fallback = next.bots.find(bot => bot.isMain)?.botId ?? next.bots[0]?.botId;
+          if (fallback) switchBot(fallback);
         }
-        setChat(value);
-        const page = activePageRef.current?.deliverable;
-        const updated = page && selectPageRevision(
-          page, pageRevisionTurn.current, value.tasks, value.pages ?? [], value.delegatedTasks,
-        );
-        if (updated) updateOpenPage(updated);
       }
     } catch (e) {
-      if (!read || (currentChatRead(read) && read.sequence >= chatShown.current)) setError((e as Error).message);
+      if (currentGlobalRead(request)) {
+        globalSettled.current = request;
+        setError((e as Error).message);
+      }
+    }
+    // A rejected list is no reason to skip a fresh read of the conversation the user is looking at now.
+    const id = selectedRef.current;
+    if (groupIdOf(id)) {
+      setGroupTick(tick => tick + 1);
+      return;
+    }
+    if (!id) return;
+    const read = beginChatRead(id);
+    try {
+      if (withContext) void loadBotContext(id);
+      const value = await api<Chat>(chatPath(id));
+      if (!acceptChatRead(read)) return;
+      const navigation = localStorage.getItem('dailybot.navigation');
+      if (navigation) {
+        try {
+          const intent = JSON.parse(navigation) as { taskId: string; originBotId: string };
+          const task = value.tasks.find(t => t.taskId === intent.taskId);
+          if (task?.status === 'succeeded' && task.createdBotId && selectedRef.current === intent.originBotId) {
+            localStorage.setItem('dailybot.selected', task.createdBotId);
+            localStorage.removeItem('dailybot.navigation');
+            switchBot(task.createdBotId);
+            return;
+          }
+          if (task && ['succeeded', 'failed', 'cancelled'].includes(task.status)) localStorage.removeItem('dailybot.navigation');
+        } catch { localStorage.removeItem('dailybot.navigation'); }
+      }
+      setChat(value);
+      const page = activePageRef.current?.deliverable;
+      const updated = page && selectPageRevision(
+        page, pageRevisionTurn.current, value.tasks, value.pages ?? [], value.delegatedTasks,
+      );
+      if (updated) updateOpenPage(updated);
+    } catch (e) {
+      if (currentChatRead(read) && read.sequence >= chatShown.current) setError((e as Error).message);
     }
   }, [loadBotContext]);
   useEffect(() => {
@@ -594,6 +631,7 @@ export function App() {
     });
 
     return () => {
+      invalidateGlobalReads();
       active = false;
       if (timer) window.clearInterval(timer);
       unsubscribe();
@@ -1243,6 +1281,7 @@ export function App() {
     setConnectingModel({ open: true, resendTaskId });
   }
   function handleModelConnected(serviceName: string, resendTaskId?: string) {
+    invalidateGlobalReads();
     setConnectingModel({ open: false });
     setMode('live');
     if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
@@ -1283,6 +1322,13 @@ export function App() {
     } catch (e) {
       setError((e as Error).message);
     }
+  }
+  function onCreated(bot: BotDefinition) {
+    invalidateGlobalReads();
+    setBots(previous => previous.some(item => item.botId === bot.botId) ? previous : [...previous, bot]);
+    setCreating(false);
+    switchBot(bot.botId);
+    void refresh();
   }
   function onUpdated(bot: BotDefinition) { setEditing(false); switchBot(bot.botId); void refresh(); }
   // The rail menu and 编辑助手 share these actions: archive asks first, and an open chat that leaves the rail gives way
@@ -1871,7 +1917,7 @@ export function App() {
     </div>
     </main>
     {creating && (
-      <BotCreate onClose={() => setCreating(false)} onCreated={bot => { setCreating(false); switchBot(bot.botId); void refresh(); }}/>
+      <BotCreate onClose={() => setCreating(false)} onCreated={onCreated}/>
     )}
     {creatingGroup && (
       <GroupDialog
