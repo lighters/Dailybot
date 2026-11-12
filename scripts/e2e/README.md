@@ -273,3 +273,9 @@ Node 产品访问只有 GET；额外 SQLite 核验在自有宿主停止后只读
 保留原截图尺寸，不把技能草稿原桌面截图补称三宽。
 [证据与范围](../../docs/operations/2026-11-13-e2e-maintenance-acceptance.md)分开记录旧红灯、真实 UI 正例与纯合成失败传播。
 此四项不是 `--all`；50 项明确清单、可选隔离 Electron renderer 和最后 fullcheck 由协调者另记。
+
+### 2026-11-13 长时与最终组合证据
+
+[四小时与UI30分钟记录](../../docs/operations/2026-11-13-nightly-endurance-acceptance.md)分开验收：旧76d四小时要求原runner＋停止后RO sidecar双门槛；main109真实30分钟要求1手动＋3天然10min、中点正常重启及停止后独审。
+PR110的[显式50清单](../../outputs/e2e-maintenance-20261113/verification.json)全部退出0，完整check302/3364；不等同pnpm e2e --all，也不替代真实模型/业务/手机/睡眠验收。
+outputs/nightly-20261113的四份.mjs是逐字审计来源，不登记recipe、不安装常驻任务、不直接对当前宿主或用户目录运行。
