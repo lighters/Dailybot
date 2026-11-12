@@ -69,6 +69,7 @@ const RECIPES: Record<string, Recipe> = {
   'e2e-avatar-menu.mjs': {},
   'e2e-routine-preview.mjs': { outOnly: true },
   'e2e-shortcuts.mjs': { outOnly: true },
+  'e2e-group-attachment-ack.mjs': { outOnly: true, noSeed: true },
   'e2e-group-read.mjs': { outOnly: true, noSeed: true },
   'e2e-group-read-ui.mjs': { outOnly: true, noSeed: true, selfHosted: true },
   'e2e-group-results.mjs': { afterIa: true },

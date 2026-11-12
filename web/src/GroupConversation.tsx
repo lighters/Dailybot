@@ -342,12 +342,14 @@ export function GroupConversation(props: GroupConversationProps) {
   } = props;
   const groupId = listing.group.groupId;
   const visitActive = useRef(true);
+  const visitSequence = useRef(0);
   const readsAsked = useRef(0);
   const readsShown = useRef(0);
   useEffect(() => {
     visitActive.current = true;
     return () => {
       visitActive.current = false;
+      visitSequence.current += 1;
       // Leave a sequence gap so a StrictMode setup cannot revive the previous setup's failed read.
       readsShown.current = ++readsAsked.current;
     };
@@ -535,14 +537,29 @@ export function GroupConversation(props: GroupConversationProps) {
       setPicker({ ...picker, index: (picker.index + step) % options.length });
     }
   }
+  function currentVisit(visit: number) {
+    return visitActive.current && visit === visitSequence.current;
+  }
+  function clearPending(saved: string | null) {
+    if (saved !== null && localStorage.getItem(pendingKey) === saved) localStorage.removeItem(pendingKey);
+  }
+  function acknowledgeAdmission(task: TaskRecord, visit: number) {
+    if (!currentVisit(visit)) return;
+    // A confirmed admission consumed these files even when its following read is unavailable.
+    readsShown.current = ++readsAsked.current;
+    const consumed = new Set((task.libraryContext ?? []).filter(note => note.attachment).map(note => note.id));
+    setAttachments(previous => previous.filter(file => !consumed.has(file.id)));
+  }
   async function send() {
     if (!draft.trim() || sending || current || !open) return;
+    const visit = visitSequence.current;
     setSending(true);
     following.current = true;
     try {
+      const submittedDraft = localStorage.getItem(draftKey);
       let saved = localStorage.getItem(pendingKey);
       if (saved !== null && staleGroupSend(saved, Date.now())) {
-        localStorage.removeItem(pendingKey);
+        clearPending(saved);
         saved = null;
       }
       let message;
@@ -559,8 +576,9 @@ export function GroupConversation(props: GroupConversationProps) {
           const admitted = await api<TaskRecord>(
             `/api/groups/${groupId}/messages/requests/${encodeURIComponent(stored.requestId)}`,
           );
+          acknowledgeAdmission(admitted, visit);
           trackRevision(admitted, pageDetail?.deliverable);
-          localStorage.removeItem(pendingKey);
+          clearPending(saved);
           reportError('上一条消息之前已经发出；当前草稿保留着，请核对后再发送。');
           await load();
           onChanged();
@@ -568,7 +586,8 @@ export function GroupConversation(props: GroupConversationProps) {
         } catch (error) {
           // Only "not found" says it never got in; anything else (offline, device access) keeps it unresolved.
           if (!(error instanceof ApiError && error.status === 404)) throw error;
-          localStorage.removeItem(pendingKey);
+          if (!currentVisit(visit) || localStorage.getItem(pendingKey) !== saved) return;
+          clearPending(saved);
           saved = null;
           if (!message) throw invalid;
         }
@@ -579,21 +598,23 @@ export function GroupConversation(props: GroupConversationProps) {
       }
       const attempt = groupSendAttempt(message, saved, newRequestId());
       // Persist before sending: a lost response or remount must replay the same frozen request, even after editing.
-      localStorage.setItem(pendingKey, JSON.stringify({ ...attempt.payload, savedAt: Date.now() }));
+      const pending = JSON.stringify({ ...attempt.payload, savedAt: Date.now() });
+      localStorage.setItem(pendingKey, pending);
       try {
         const admitted = await api<TaskRecord>(`/api/groups/${groupId}/messages`, attempt.payload);
+        acknowledgeAdmission(admitted, visit);
         trackRevision(admitted, pageDetail?.deliverable);
       } catch (error) {
         if (error instanceof ApiError && neverAdmitted(error.status, error.message)) {
-          localStorage.removeItem(pendingKey);
+          clearPending(pending);
         }
         throw error;
       }
-      localStorage.removeItem(pendingKey);
-      if (attempt.current) {
+      clearPending(pending);
+      if (attempt.current && currentVisit(visit) && localStorage.getItem(draftKey) === submittedDraft) {
         localStorage.removeItem(draftKey);
         setComposer({ content: '', mentions: [] });
-      } else {
+      } else if (currentVisit(visit)) {
         reportError('上一条发送已确认，当前草稿已保留。请核对后再次发送这条新消息。');
       }
       await load();

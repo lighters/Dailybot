@@ -1,6 +1,6 @@
 # 群聊读取可靠性验收
 
-日期：2026-11-13。组合基线：main `5fd95617`。只改Web读取接受与访问隔离，不新增功能或模型策略。
+日期：2026-11-13。组合基线：main `5fd95617`。只改Web读取接受、访问隔离与已确认准入的本地状态，不新增功能或模型策略。
 
 ## 实际缺陷与修复
 
@@ -57,3 +57,40 @@ pw-local受管Chromium、4538独立临时宿主、生产dist，最终八专项�
 全部为隔离Faux、合成资料和受管Chromium；不证明真实模型、实体手机或客户端已安装。
 无数据迁移，回滚Web代码即可；不重写Task或用户资料。原工作区41个未提交文件保持不动。
 本轮没有发布或更新客户端。
+
+## 最终补修：准入回执与新消息归属
+
+初版读取绿灯后，额外真实HTTP复现：POST/只读核对已确认准入，新GET pending/503时旧快照仍能恢复已用附件；
+下一条带上消费id被400拒绝。另一组实测中旧回执删除新访问/另一标签页草稿，或删除W2未知回执，重试会多一个Task。
+未准入W1的真实404晚回，还可能继续提交旧访问草稿。PR98保持Draft，补完这些边界才恢复验收。
+
+已确认接收时，在Page回调和GET之前按Task冻结的附件id投影消费，并阻断写前读取；后来新增文件保留。
+草稿删除需原访问及原持久快照；pending删除需仍拥有本次冻结记录。旧404离开原访问或记录已换主就停止，
+不新增自动重发，不取消已发送POST，不改变Task、模型、预算、权限、API或存储格式。
+
+最终冻结源码SHA256：`1b643af1e7d42a81ee15739701fc5bedd482bd14d41f6b0f5262fe35ae3671b7`。
+独审独立重跑生产dist16场景、原消费probe和6组件场景均通过；持久数据26个已准入Task全部成功且无取消。
+独审没有改源码；完整报告保留在协调者临时目录`dailybot-group-ack-independent-review.json`。
+
+root最终组合 `pnpm check --base 5fd95617` 通过：296文件/3308测试及构建，日志`dailybot-group-ack-root-check.log`。
+受管Chromium、4538独立临时宿主最终八专项全部退出0：
+
+| 专项 | 系统临时目录后缀 |
+|---|---|
+| group-attachment-ack，16个真实UI/HTTP场景 | `uUZlrQ` |
+| group-read，6个真实HTTP场景 | `eZJNPd` |
+| group-read-ui，6个明确标记mockApi组件场景 | `1gfado` |
+| group-results | `2nLqaO` |
+| group-rework | `5lohuG` |
+| pages | `rGgeW6` |
+| IA | `cAVqIJ` |
+| sweep | `3xc7d1` |
+
+日志`dailybot-group-ack-root-e2e.log`；原返回值、任务数、请求身份和刷新后的草稿均实际断言。
+[16场景凭证](../../outputs/group-read-20261113/group-attachment-ack-e2e.json)。
+root亲看当前读取失败故障态整屏：[1280](../../outputs/group-read-20261113/group-attachment-ack-1280.png)、
+[1920](../../outputs/group-read-20261113/group-attachment-ack-1920.png)、
+[375](../../outputs/group-read-20261113/group-attachment-ack-375.png)。
+消费附件为0且下一条可发，错误与已接收事实分开；没有新增重复去处、名称错位或第二套控件样式。
+此前同内容群消息三宽参考仍保留，两组截图分开，故障态截图不冒充已刷新后的成功聊天。
+无数据迁移；回滚Web即可。全部Faux/合成资料，不证明真实模型、实体手机、客户端安装、生产或长稳。

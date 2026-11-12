@@ -64,3 +64,5 @@
 | [2026-11-03-roadmap-archive.md](2026-11-03-roadmap-archive.md) | Roadmap 精简前快照：M0–M6、竞品对照与迭代记录，仅供追溯，不作为执行清单 |
 | [dailybot-mvp-plan.md](dailybot-mvp-plan.md) | MVP 实现计划（10-13），状态以 ROADMAP 为准 |
 | [grokbot-iteration-20261015.md](grokbot-iteration-20261015.md) | Grok Bot 对照迭代：资料、协作与成果（10-15） |
+
+- [2026-11-13 群聊准入回执](2026-11-13-group-admission-ack.md)：消费附件与持久草稿、请求身份归属。

@@ -1171,3 +1171,9 @@ outputs/goal-hold-20261112/*
 !outputs/group-read-20261113/group-read-e2e.json
 !outputs/group-read-20261113/group-read-ui.json
 !outputs/group-read-20261113/same-content.json
+
+# Synthetic group admission receipts and fault-state references.
+!outputs/group-read-20261113/group-attachment-ack-e2e.json
+!outputs/group-read-20261113/group-attachment-ack-1280.png
+!outputs/group-read-20261113/group-attachment-ack-1920.png
+!outputs/group-read-20261113/group-attachment-ack-375.png
