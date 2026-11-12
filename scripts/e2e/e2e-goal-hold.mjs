@@ -53,7 +53,10 @@ async function openGoal(page, title) {
 }
 
 async function openPlanFromGoal(page, name) {
-  await page.locator('.goal-page').getByRole('button', { name: /的聊天$/u }).click();
+  const ownerName = await page.locator('.goal-page .goal-owner-name').innerText();
+  await page.locator('.goal-page').getByRole('button', { name: `打开聊天：${ownerName}`, exact: true }).click();
+  await page.waitForFunction(id =>
+    document.querySelector('.sidebar .bot-item[aria-current="page"]')?.getAttribute('data-bot-id') === id, seed.botId);
   await page.locator('.bot-heading').click();
   await page.locator('.side-panel button.panel-row-main', { hasText: name }).click();
   await page.locator('.routine-last-run').waitFor();

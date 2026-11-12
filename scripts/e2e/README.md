@@ -257,3 +257,19 @@ HTTP只准备合成任务和读回事实；持续工作末尾另以一次HTTP/Fa
 `pnpm e2e e2e-inbox-read.mjs --keep`采用selfHosted/noSeed/outOnly；脚本自建临时数据及随机loopback宿主。
 21项核初读未知、局部失败/旧完整快照、较晚GET无效、现刷新读取两域及原任务定位。
 5条Task仅为通过产品服务创建并收尾的读取夹具，dispatcher已关闭、模型0，不当作真实模型交付或持续调度证据。
+
+## Page、技能和资料草稿验收维护（2026-11-13）
+
+在已构建的当前树上用明确清单运行：
+
+```sh
+pnpm e2e e2e-results.mjs e2e-skills.mjs e2e-skill-draft.mjs e2e-library-draft.mjs --keep
+```
+
+results 按真实 UI 保存后再以 PageStage/原 composer 的 pageReference 修订同 root v2，65 项覆盖三宽和 HTTP 搜索。
+三份技能/资料草稿脚本把记录字段变成 HTTP 状态、全文/版本、唯一对象和保存不等于启用的硬断言；
+skills 动态等原 actualTask succeeded，不能只等准入即退出。失败非零、finally 留报告并收自有浏览器。
+Node 产品访问只有 GET；额外 SQLite 核验在自有宿主停止后只读打开，不通过 Node 写入替代 UI 保存。
+保留原截图尺寸，不把技能草稿原桌面截图补称三宽。
+[证据与范围](../../docs/operations/2026-11-13-e2e-maintenance-acceptance.md)分开记录旧红灯、真实 UI 正例与纯合成失败传播。
+此四项不是 `--all`；50 项明确清单、可选隔离 Electron renderer 和最后 fullcheck 由协调者另记。

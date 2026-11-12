@@ -32,11 +32,15 @@ await page.waitForSelector('.chat-header');
 
 // A short reply that is not a result candidate keeps its 保存为成果 button; the token keeps earlier runs apart.
 await page.fill('#chat-composer', `合成检查 ${run}：一句话回复就好`);
+const admission = page.waitForResponse(response => new URL(response.url()).pathname === `/api/bots/${seed.meeting}/messages`
+  && response.request().method() === 'POST');
 await page.locator('.composer-bottom > button').click();
-const fresh = page.locator('.message.assistant', { has: page.locator('.result-save-action button', { hasText: '保存为成果' }) }).last();
-await fresh.waitFor({ timeout: 30_000 });
-// Pinned by id: once saved, the button is gone and a "has button" locator would drift to an older reply.
-const reply = page.locator(`#${await fresh.getAttribute('id')}`);
+const accepted = await admission;
+if (accepted.status() !== 202) throw new Error(`Expected real message admission202, got ${accepted.status()}`);
+const admittedTaskId = (await accepted.json()).taskId;
+const reply = page.locator(`#task-message-${admittedTaskId}-assistant`);
+await reply.locator('.result-save-action button', { hasText: '保存为成果' }).waitFor({ timeout: 30_000 });
+check('new-reply-is-the-admitted-task', Boolean(admittedTaskId), admittedTaskId);
 await reply.scrollIntoViewIfNeeded();
 await page.waitForTimeout(300);
 
@@ -45,6 +49,22 @@ const toolbar = () => reply.evaluate(el => {
   const box = bar.getBoundingClientRect();
   return { opacity: getComputedStyle(bar).opacity, height: box.height };
 });
+// Tap ordinary text, not a focusable table scroller. Ordinary replies expose message actions;
+// a saved reply becomes a Page card instead of a bubble.
+await reply.locator('.message-body p').first().tap();
+await page.waitForTimeout(300);
+const tapped = await toolbar();
+const tappedFocus = await reply.evaluate(el => ({
+  messageFocused: document.activeElement === el,
+  activeTag: document.activeElement?.tagName,
+  activeClass: document.activeElement?.className,
+}));
+check('bubble-tap-shows-toolbar', tapped.opacity === '1' && tapped.height > 0, { ...tapped, ...tappedFocus });
+await shot(page, 'toolbar');
+await page.locator('#chat-composer').tap();
+await page.waitForTimeout(300);
+const collapsed = await toolbar();
+check('toolbar-collapses-before-first-save-tap', collapsed.opacity === '0' && collapsed.height === 0, collapsed);
 const save = reply.locator('.result-save-action button', { hasText: '保存为成果' });
 const before = await save.boundingBox();
 await shot(page, 'before');
@@ -64,17 +84,13 @@ check('first-tap-saves', saved, { before });
 const taskId = (await reply.getAttribute('id')).replace(/^task-message-(.+)-assistant$/, '$1');
 const details = await (await fetch(`${base}/api/bots/${seed.meeting}/details`)).json();
 const stored = (details.deliverables ?? []).find(d => d.taskId === taskId);
-check('host-has-saved-result', stored && !stored.excluded, stored);
+check('host-has-saved-result', stored && !stored.excluded && taskId === admittedTaskId, stored);
+const actualTask = await (await fetch(`${base}/api/tasks/${admittedTaskId}`)).json();
+check('actual-new-task-succeeded', actualTask.status === 'succeeded' && actualTask.prompt.includes(run), actualTask.status);
 await shot(page, 'after');
 const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 check('phone-no-horizontal-scroll', overflow === 0, overflow);
 
-// Tapping the bubble itself still shows the toolbar below it.
-await reply.locator('.message-body').tap();
-await page.waitForTimeout(300);
-const tapped = await toolbar();
-check('bubble-tap-shows-toolbar', tapped.opacity === '1' && tapped.height > 0, tapped);
-await shot(page, 'toolbar');
 
 await ctx.close();
 await browser.close();

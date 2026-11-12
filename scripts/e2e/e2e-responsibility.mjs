@@ -70,7 +70,10 @@ try {
     await page.unroute(detailsUrl);
     await request(`/api/bots/${seed.botId}/routines/${seed.planId}/state`, { paused: false });
     await summary.getByText('最近一次核对没有完成（合成）', { exact: true }).waitFor();
-    if (width === 375) await page.locator('.mobile-menu').click();
+    if (width === 375) {
+      await page.getByRole('button', { name: '关闭面板', exact: true }).click();
+      await page.locator('.mobile-menu').click();
+    }
     await page.locator(`[data-bot-id="${seed.emptyId}"]`).click();
     await page.waitForFunction(() => document.querySelector('.bot-heading')?.textContent.includes('摘要空态验收'));
     if (await page.locator('.side-panel').count() === 0) await page.locator('.bot-heading').click();
