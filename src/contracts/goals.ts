@@ -45,6 +45,8 @@ export interface GoalProgressRun {
   live: boolean;
   kind: 'scheduled' | 'manual' | 'mail' | 'revision';
   routine?: { id: string; name: string };
+  /** A still-actionable original card; Task status remains the actual execution result. */
+  pendingQuestion?: { questionId: string; title: string; prompts: string[] };
   /** Only a published Page or a result explicitly saved by the user, never an automatic candidate. */
   deliverable?: { id: string; title: string; rootId: string; version: number };
 }
