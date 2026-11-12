@@ -1138,3 +1138,11 @@ outputs/context-reliability-20261112/*
 !outputs/context-reliability-20261112/chat-1920.png
 !outputs/context-reliability-20261112/chat-375.png
 !outputs/context-reliability-20261112/bot-memory-375.png
+
+# Reviewed synthetic goal hold acceptance.
+!outputs/goal-hold-20261112/
+outputs/goal-hold-20261112/*
+!outputs/goal-hold-20261112/goal-hold-e2e.json
+!outputs/goal-hold-20261112/goal-hold-refused-1280.png
+!outputs/goal-hold-20261112/goal-hold-result-1920.png
+!outputs/goal-hold-20261112/goal-hold-refused-375.png

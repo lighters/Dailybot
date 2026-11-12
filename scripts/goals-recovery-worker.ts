@@ -52,11 +52,21 @@ try {
       if (!(error instanceof AppError)) throw error;
       retryStatus = error.statusCode;
     }
+    let manualRunStatus: number | undefined;
+    if (point !== 'resume') {
+      try {
+        app.workspace.runRoutineNow(bot.botId, plan.id, 'after-paused-goal-recovery');
+      } catch (error) {
+        if (!(error instanceof AppError)) throw error;
+        manualRunStatus = error.statusCode;
+      }
+    }
     const evidence = {
       event: 'recovered', before, planBefore, goal: app.goals.get(goal.goalId),
       plan: app.store.get<BotRoutine>('bot-routine', plan.id), replayGoalId: replayGoal.goalId, replayRoutineId: replayPlan.id,
       goalCount: app.goals.list().length, planCount: app.workspace.details(bot.botId).routines.length,
-      retryStatus, events: app.store.eventsAfter(after), tasks: app.tasks.list().length,
+      retryStatus, manualRunStatus, events: app.store.eventsAfter(after), tasks: app.tasks.list().length,
+      outbox: app.store.db.prepare('SELECT COUNT(*) AS count FROM outbox').get(),
     };
     await app.close();
     await send(evidence);

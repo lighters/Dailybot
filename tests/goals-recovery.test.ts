@@ -15,7 +15,7 @@ type Boundary = { event: 'boundary'; goalId: string; routineId: string; botId: s
 type Evidence = {
   event: 'recovered'; before: Goal; planBefore: BotRoutine; goal: Goal; plan: BotRoutine;
   replayGoalId: string; replayRoutineId: string; goalCount: number; planCount: number;
-  retryStatus: number; events: ProductEvent[]; tasks: number;
+  retryStatus: number; manualRunStatus?: number; events: ProductEvent[]; tasks: number; outbox: { count: number };
 };
 const children: ChildProcess[] = [];
 const dirs: string[] = [];
@@ -101,7 +101,8 @@ test.each(['link', 'pause', 'resume'] as const)(
     expect(evidence.plan).toEqual(committedPlan);
     expect(evidence).toMatchObject({
       replayGoalId: boundary.goalId, replayRoutineId: boundary.routineId, goalCount: 1, planCount: 1,
-      retryStatus: 409, events: [], tasks: 0,
+      retryStatus: 409, events: [], tasks: 0, outbox: { count: 0 },
     });
+    expect(evidence.manualRunStatus).toBe(point === 'resume' ? undefined : 409);
   },
 );
