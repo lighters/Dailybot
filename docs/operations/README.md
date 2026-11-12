@@ -13,6 +13,8 @@
 
 ## 本轮
 
+- [目标负责人名称与聊天动作](2026-11-13-goal-owner-layout-acceptance.md)：36真实UI/HTTP、38测试及producer三宽/Goals/IA/sweep通过；独审及main105隔离组合通过。
+
 - [目标里的原提问卡与三期交付链](2026-11-13-goal-pending-acceptance.md)：51 项、Strict/SSE 和 5 Task/16 本地 Faux 的独审通过；主干组合完整检查与八项 E2E 已通过。
 
 - [当前上下文中的全局错误提示](2026-11-13-error-host-acceptance.md)：24项、44测试、IA/sweep及最终独审通过；root组合通过，成果失败误空态另记。

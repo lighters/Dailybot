@@ -1240,3 +1240,14 @@ outputs/goal-pending-20261113/*
 !outputs/goal-pending-20261113/goal-pending-1920.png
 !outputs/goal-pending-20261113/goal-pending-375.png
 !outputs/goal-pending-20261113/verification.json
+
+# Synthetic Goal owner layout acceptance (2026-11-13)
+!outputs/goal-owner-layout-20261113/
+outputs/goal-owner-layout-20261113/*
+!outputs/goal-owner-layout-20261113/integrated-summary.json
+!outputs/goal-owner-layout-20261113/owner-light-1280-exact.png
+!outputs/goal-owner-layout-20261113/owner-light-1920-exact.png
+!outputs/goal-owner-layout-20261113/owner-light-375-exact.png
+!outputs/goal-owner-layout-20261113/owner-light-375-zh-limit.png
+!outputs/goal-owner-layout-20261113/owner-light-375-en-limit.png
+!outputs/goal-owner-layout-20261113/owner-dark-375-en-limit.png

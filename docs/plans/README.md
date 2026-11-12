@@ -6,7 +6,8 @@
 
 | 文件 | 内容 |
 |---|---|
-| [2026-11-13-goal-journey-acceptance.md](2026-11-13-goal-journey-acceptance.md) | 同目标三期与原卡恢复；待回答只读投影，独审通过、组合待核 |
+| [2026-11-13-goal-owner-layout.md](2026-11-13-goal-owner-layout.md) | 原负责人行完整名称、短聊天动作与长文本换行；producer验证通过，独审及main105隔离组合通过 |
+| [2026-11-13-goal-journey-acceptance.md](2026-11-13-goal-journey-acceptance.md) | 同目标三期与原卡恢复；待回答只读投影，独审及主干组合299/3350与八专项通过 |
 | [2026-11-13-error-host.md](2026-11-13-error-host.md) | 单一全局提示与键盘重连焦点，producer/独审与主干组合通过 |
 | [2026-11-13-goal-receipts.md](2026-11-13-goal-receipts.md) | 可信Goal回执即时投影与独立GET；33业务状态与组合已验，手机错误可见性随后由第九轮收口 |
 | [2026-11-13-goal-plan-status.md](2026-11-13-goal-plan-status.md) | 原目标计划行的时间与记录、快照归属与焦点；独审和组合验收通过 |
