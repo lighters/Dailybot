@@ -33,6 +33,15 @@ Stage即时新版与伴随、切换清引用、真实MD/HTML下载及安全、�
 
 `pnpm e2e <脚本>...`（`scripts/e2e/run.mts`；`pnpm e2e --all` 按表里的顺序跑全部脚本，发布前的整套界面回归用它）按下表的规则，为每个脚本单独准备临时目录、种子和宿主，并传入正确的参数：要慢宿主的用 `slow-host.mts`，要群的先跑 `e2e-ia`，需要数据目录的设置 `DAILYBOT_E2E_DATA_DIR`。跑完停掉宿主。通过的临时目录会删掉（加 `--keep` 保留）；失败的保留，并打印路径，里面有数据、`out/` 和日志。不认识的脚本退出码为 2，需要先在 `run.mts` 的 `RECIPES` 里加上它的做法。仍然需要先 `pnpm build`：构建不是当前提交的，或 `src/`、`web/src/` 里有文件比构建新时，直接退出（退出码 2）并说明原因；构建之后只改了文档或脚本的提交不算（2026-10-27，切换分支后用错了构建）。还需用`pw-local module-path`设置`DAILYBOT_E2E_PLAYWRIGHT`，清除`DAILYBOT_E2E_CHROME`。宿主默认用 4391 端口；几个工作树同时跑时，各设一个不同的 `DAILYBOT_E2E_PORT`（2026-10-27 夜，所有脚本都从 `DAILYBOT_E2E_BASE` 取宿主地址）。
 
+隔离runner（2026-11-13）：runner宿主端口占用即失败，不能借用或停止已有服务；`selfHosted`场景自行管理独立服务。
+宿主就绪核对存活child、精确
+`health.instance`和临时数据目录，IA失败不再运行主场景。每个seed/IA/场景默认300秒，
+`DAILYBOT_E2E_TIMEOUT_MS`仅允许1000–300000毫秒；就绪10秒、单次HTTP1秒，TERM5秒后KILL再等1秒。
+逐场超时显示124；wrapper有失败退出1，中断退出130/143。失败、中断或清理异常保留目录，成功加`--keep`可保留。
+host与场景日志直接落盘；seed使用`.stdout.log`、`.stderr.log`，仅stdout最后64KiB的最后一行作为种子JSON。
+重复SIGINT/SIGTERM不会跳过自有进程收尾；POSIX只清理自身新建PGID，Windows仅直接child fallback、子孙未实测。
+详见[验收与测试范围](../../docs/operations/2026-11-13-e2e-host-acceptance.md)；自建组件宿主不替代产品dist。
+
 本轮恢复专项：`pnpm e2e e2e-recovery-retry.mjs --keep` 使用独立合成故障宿主、真实产品 HTTP 与 Pi/Faux，
 覆盖等待、刷新、到期恢复、停止与普通模型失败，生成 1280 / 1920 / 375 截图及 `recovery-retry-e2e.json`。
 宿主控制端点只在测试脚本中实现，不进入产品路由；不使用用户数据、模型账号或外部写入。

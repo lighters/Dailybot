@@ -13,6 +13,7 @@
 
 ## 本轮
 
+- [E2E宿主隔离与有界收尾](2026-11-13-e2e-host-acceptance.md)：精确instance归属、IA失败传播与自有PGID收尾；17项独审和完整check通过，presence按真实准入与取消回执复验通过。
 - [聊天与记忆可靠性](2026-11-12-context-reliability-acceptance.md)：访问归属、丢回执幂等、慢刷新及满额导入确认；2026-11-12夜间迭代。
 - [Page与持续工作回归维护](2026-11-13-page-flow-e2e-acceptance.md)：三份旧UI测试按真实Page路径核验版本和持久状态，未新增产品功能。
 - [目标归属与最近运行](2026-11-13-goal-progress-acceptance.md)：任务冻结目标版本，历史不推断；原目标子页显示确切记录并定位原消息。

@@ -1,7 +1,11 @@
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import {
+  appendFileSync, closeSync, mkdirSync, mkdtempSync, openSync, readSync, readdirSync, readFileSync, rmSync, statSync,
+} from 'node:fs';
+import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
+import { instanceId } from '../../src/app/health.js';
 
 // Runs e2e scripts the way scripts/e2e/README.md says, each on its own fresh isolated host, so a wrong argument or a
 // shared host cannot make a script fail (2026-10-27; three usage mistakes in a week, see lessons-learned.md).
@@ -88,63 +92,236 @@ const RECIPES: Record<string, Recipe> = {
 // Parallel worktrees each need their own host port.
 const PORT = process.env.DAILYBOT_E2E_PORT ?? '4391';
 const BASE = `http://127.0.0.1:${PORT}`;
-const HOST_READY_TRIES = 40;
+const HOST_READY_MS = 10_000;
 const HOST_READY_WAIT_MS = 250;
+const READ_TIMEOUT_MS = 1000;
+const DEFAULT_SCENARIO_TIMEOUT_MS = 300_000;
+const MIN_SCENARIO_TIMEOUT_MS = 1000;
+const STOP_TERM_MS = 5000;
+const STOP_KILL_MS = 1000;
+const STOP_POLL_MS = 25;
+const SEED_TAIL_BYTES = 64 * 1024;
+const TIMEOUT_EXIT = 124;
+const SIGNAL_EXIT = { SIGINT: 130, SIGTERM: 143 } as const;
+type StopSignal = keyof typeof SIGNAL_EXIT;
+type OwnedChild = {
+  process: ChildProcess;
+  grouped: boolean;
+  finished: boolean;
+  done: Promise<number>;
+  stopping?: Promise<void>;
+};
+const children = new Set<OwnedChild>();
+const cancellation = new AbortController();
+let interrupted: StopSignal | undefined;
+let signalCleanup: Promise<void> | undefined;
+let cleanupFailed = false;
+const delay = (ms: number) => new Promise<void>(accept => setTimeout(accept, ms));
 
-function node(args: string[], env: NodeJS.ProcessEnv, outFile?: string): number {
-  const result = spawnSync(process.execPath, args, { env, encoding: 'utf8' });
-  if (outFile) writeFileSync(outFile, `${result.stdout ?? ''}${result.stderr ?? ''}`);
-  return result.status ?? 1;
+function scenarioTimeout(): number {
+  const input = process.env.DAILYBOT_E2E_TIMEOUT_MS;
+  const value = input === undefined ? DEFAULT_SCENARIO_TIMEOUT_MS : Number(input);
+  if (!Number.isInteger(value) || value < MIN_SCENARIO_TIMEOUT_MS || value > DEFAULT_SCENARIO_TIMEOUT_MS) {
+    throw new Error(`DAILYBOT_E2E_TIMEOUT_MS 必须为 ${MIN_SCENARIO_TIMEOUT_MS} 到 ${DEFAULT_SCENARIO_TIMEOUT_MS} 毫秒`);
+  }
+  return value;
 }
 
-async function ready(): Promise<boolean> {
-  for (let i = 0; i < HOST_READY_TRIES; i++) {
+function isolatedEnvironment(): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = {
+    ...process.env, DAILYBOT_E2E_BASE: BASE, DAILYBOT_BIND_HOST: '127.0.0.1', DAILYBOT_SEARCH_PROVIDER: 'faux',
+  };
+  for (const name of [
+    'DAILYBOT_FREE_GATEWAY_URL', 'DAILYBOT_ENTERPRISE_GATEWAY_URL', 'DAILYBOT_E2E_ENTERPRISE_FIXED', 'DAILYBOT_ALLOWED_HOSTS',
+  ]) delete env[name];
+  return env;
+}
+
+function start(args: string[], env: NodeJS.ProcessEnv, outFile: string, stdoutFile?: string): OwnedChild {
+  const fd = openSync(outFile, 'w');
+  const stdout = stdoutFile ? openSync(stdoutFile, 'w') : fd;
+  const grouped = process.platform !== 'win32';
+  let child: ChildProcess;
+  try {
+    child = spawn(process.execPath, args, { env, detached: grouped, stdio: ['ignore', stdout, fd] });
+  } finally {
+    if (stdout !== fd) closeSync(stdout);
+    closeSync(fd);
+  }
+  const owned: OwnedChild = { process: child, grouped, finished: false, done: Promise.resolve(1) };
+  owned.done = new Promise<number>(accept => {
+    child.once('error', error => {
+      appendFileSync(outFile, `${error.message}\n`);
+      owned.finished = true;
+      accept(1);
+    });
+    child.once('exit', (code, signal) => {
+      owned.finished = true;
+      accept(code ?? (signal === 'SIGINT' || signal === 'SIGTERM' ? SIGNAL_EXIT[signal] : 1));
+    });
+  });
+  children.add(owned);
+  return owned;
+}
+
+function alive(owned: OwnedChild): boolean {
+  if (!owned.process.pid || (!owned.grouped && owned.finished)) return false;
+  try {
+    process.kill(owned.grouped ? -owned.process.pid : owned.process.pid, 0);
+    return true;
+  } catch (error) {
+    // Permission failures do not prove exit; retain the owned target and report a bounded cleanup failure.
+    return !(error instanceof Error && 'code' in error && error.code === 'ESRCH');
+  }
+}
+
+function signal(owned: OwnedChild, value: NodeJS.Signals) {
+  if (!owned.process.pid) return;
+  try {
+    // This group was created by start(); never discover or terminate a process by port or executable name.
+    if (owned.grouped) process.kill(-owned.process.pid, value);
+    else owned.process.kill(value);
+  } catch { /* The bounded liveness check below reports targets that could not be signalled. */ }
+}
+
+async function waitStopped(owned: OwnedChild, timeoutMs: number) {
+  const deadline = Date.now() + timeoutMs;
+  while (alive(owned) && Date.now() < deadline) await delay(STOP_POLL_MS);
+}
+
+function stop(owned: OwnedChild): Promise<void> {
+  owned.stopping ??= (async () => {
+    if (alive(owned)) {
+      signal(owned, 'SIGTERM');
+      await waitStopped(owned, STOP_TERM_MS);
+      if (alive(owned)) {
+        signal(owned, 'SIGKILL');
+        await waitStopped(owned, STOP_KILL_MS);
+      }
+    }
+    if (alive(owned)) {
+      cleanupFailed = true;
+      console.error('E2E 自身子进程未在终止期限内退出；已保留证据，请按归属检查。');
+    }
+    children.delete(owned);
+  })();
+  return owned.stopping;
+}
+
+for (const value of ['SIGINT', 'SIGTERM'] as const) process.on(value, () => {
+  if (interrupted) return;
+  interrupted = value;
+  cancellation.abort();
+  signalCleanup = Promise.all([...children].map(stop)).then(() => undefined);
+});
+
+async function node(args: string[], env: NodeJS.ProcessEnv, outFile: string, stdoutFile?: string): Promise<number> {
+  if (interrupted) return SIGNAL_EXIT[interrupted];
+  const timeout = scenarioTimeout();
+  const owned = start(args, env, outFile, stdoutFile);
+  let timedOut = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let cancelled: () => void = () => {};
+  const deadline = new Promise<number>(accept => {
+    timer = setTimeout(() => {
+      timedOut = true;
+      void stop(owned).then(() => accept(TIMEOUT_EXIT));
+    }, timeout);
+    cancelled = () => { void stop(owned).then(() => accept(interrupted ? SIGNAL_EXIT[interrupted] : 1)); };
+    cancellation.signal.addEventListener('abort', cancelled, { once: true });
+  });
+  try {
+    const code = await Promise.race([owned.done, deadline]);
+    return timedOut ? TIMEOUT_EXIT : code;
+  } finally {
+    clearTimeout(timer);
+    cancellation.signal.removeEventListener('abort', cancelled);
+    await stop(owned);
+  }
+}
+
+async function portFree(): Promise<boolean> {
+  const port = Number(PORT);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) return false;
+  const probe = createServer();
+  return new Promise<boolean>(accept => {
+    probe.once('error', () => accept(false));
+    probe.listen(port, '127.0.0.1', () => probe.close(error => accept(!error)));
+  });
+}
+
+async function ready(host: OwnedChild, dataDir: string): Promise<boolean> {
+  const deadline = Date.now() + HOST_READY_MS;
+  while (Date.now() < deadline && !interrupted && !host.finished) {
     try {
-      if ((await fetch(`${BASE}/api/bots`)).ok) return true;
+      const [healthResponse, statusResponse] = await Promise.all([
+        fetch(`${BASE}/api/health`, { signal: AbortSignal.timeout(READ_TIMEOUT_MS) }),
+        fetch(`${BASE}/api/status`, { signal: AbortSignal.timeout(READ_TIMEOUT_MS) }),
+      ]);
+      if (healthResponse.ok && statusResponse.ok) {
+        const health: unknown = await healthResponse.json();
+        const status: unknown = await statusResponse.json();
+        const owned = typeof health === 'object' && health !== null && 'instance' in health
+          && health.instance === instanceId(dataDir);
+        const expected = typeof status === 'object' && status !== null && 'environment' in status
+          && status.environment === basename(dataDir);
+        // A responding wrong host is a failure, never a target for seed/IA/scene writes.
+        return owned && expected && !host.finished && !interrupted;
+      }
     } catch {
       // Not listening yet.
     }
-    await new Promise(resolve => setTimeout(resolve, HOST_READY_WAIT_MS));
+    await Promise.race([delay(HOST_READY_WAIT_MS), host.done]);
   }
   return false;
 }
 
-async function stop(host: ChildProcess) {
-  // A host that crashed while starting (code 3) has already sent its exit event; waiting for another never ends.
-  if (host.exitCode !== null || host.signalCode !== null) return;
-  host.kill();
-  await new Promise(resolve => host.once('exit', resolve));
+function seedResult(path: string): string {
+  const size = statSync(path).size;
+  const bytes = Buffer.alloc(Math.min(size, SEED_TAIL_BYTES));
+  const fd = openSync(path, 'r');
+  try { readSync(fd, bytes, 0, bytes.length, size - bytes.length); }
+  finally { closeSync(fd); }
+  return bytes.toString('utf8').trim().split('\n').at(-1) ?? '';
 }
 
 async function run(script: string): Promise<{ code: number; dir: string }> {
   const recipe = RECIPES[script];
   const dir = mkdtempSync(join(tmpdir(), 'dailybot-e2e-'));
   const out = join(dir, 'out');
-  const env = { ...process.env, DAILYBOT_E2E_BASE: BASE };
+  const env = isolatedEnvironment();
   if (!recipe) return { code: 2, dir };
   mkdirSync(out);
+  if (interrupted) return { code: SIGNAL_EXIT[interrupted], dir };
+  if (!recipe.selfHosted && !await portFree()) return { code: 3, dir };
   let seed = '';
   const seedFiles = recipe.noSeed ? (recipe.seeds ?? []) : ['seed.mts', ...(recipe.seeds ?? [])];
   for (const file of seedFiles) {
-    const result = spawnSync(process.execPath, ['--import', 'tsx', join('scripts/e2e', file), dir], { env, encoding: 'utf8' });
-    if (result.status !== 0) return { code: result.status ?? 1, dir };
-    seed = result.stdout.trim().split('\n').at(-1) ?? '';
+    const stdout = join(dir, `${file}.stdout.log`);
+    const code = await node(['--import', 'tsx', join('scripts/e2e', file), dir], env, join(dir, `${file}.stderr.log`), stdout);
+    if (code !== 0) return { code, dir };
+    seed = seedResult(stdout);
   }
   if (recipe.selfHosted) {
-    return { code: node([join('scripts/e2e', script), out], env, join(dir, `${script}.log`)), dir };
+    return { code: await node([join('scripts/e2e', script), out], env, join(dir, `${script}.log`)), dir };
   }
+  if (interrupted) return { code: SIGNAL_EXIT[interrupted], dir };
   const hostArgs = recipe.host
     ? ['--import', 'tsx', join('scripts/e2e', recipe.host), dir]
     : recipe.slow
       ? ['--import', 'tsx', 'scripts/e2e/slow-host.mts', dir, ...recipe.slow]
       : ['dist/server/app/server.js'];
-  const host = spawn(process.execPath, hostArgs, { env: { ...env, DAILYBOT_DATA_DIR: dir, DAILYBOT_PORT: PORT }, stdio: 'ignore' });
+  const host = start(hostArgs, { ...env, DAILYBOT_DATA_DIR: dir, DAILYBOT_PORT: PORT }, join(dir, 'host.log'));
   try {
-    if (!(await ready())) return { code: 3, dir };
-    if (recipe.afterIa) node(['scripts/e2e/e2e-ia.mjs', out], env, join(dir, 'e2e-ia.log'));
+    const dataDir = recipe.host === 'enterprise-host.mts' ? join(dir, 'product') : dir;
+    if (!await ready(host, dataDir)) return { code: interrupted ? SIGNAL_EXIT[interrupted] : 3, dir };
+    if (recipe.afterIa) {
+      const code = await node(['scripts/e2e/e2e-ia.mjs', out], env, join(dir, 'e2e-ia.log'));
+      if (code !== 0) return { code, dir };
+    }
     const scriptEnv = recipe.dataDir ? { ...env, DAILYBOT_E2E_DATA_DIR: dir } : env;
     const args = recipe.outOnly ? [out] : [seed, out];
-    return { code: node([join('scripts/e2e', script), ...args], scriptEnv, join(dir, `${script}.log`)), dir };
+    return { code: await node([join('scripts/e2e', script), ...args], scriptEnv, join(dir, `${script}.log`)), dir };
   } finally {
     await stop(host);
   }
@@ -187,9 +364,11 @@ let failed = false;
 for (const script of scripts) {
   const { code, dir } = await run(script);
   // 2: no recipe here (see README.md); 3: the host did not start.
-  const kept = code !== 0 || keep;
+  const kept = code !== 0 || keep || Boolean(interrupted) || cleanupFailed;
   if (!kept) rmSync(dir, { recursive: true, force: true });
   console.log(`${code === 0 ? '✓' : '✗'} ${script} 退出码 ${code}${kept ? ` · ${dir}` : ''}`);
-  failed ||= code !== 0;
+  failed ||= code !== 0 || cleanupFailed;
+  if (interrupted || cleanupFailed) break;
 }
-process.exit(failed ? 1 : 0);
+await signalCleanup;
+process.exit(interrupted ? SIGNAL_EXIT[interrupted] : failed || cleanupFailed ? 1 : 0);
