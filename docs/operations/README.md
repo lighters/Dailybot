@@ -145,6 +145,7 @@
 
 | 日期 | 记录 | 范围 |
 |---|---|---|
+| 11-14 | [budget-clock-tests](2026-11-14-budget-clock-tests.md) | 预算测试日期冻结，新增上海跨日真实预留验收，不改生产代码 |
 | 10-16 | [model-routing](model-routing-acceptance.md) | 模型自动选型，含 10-24 真实模型更新 |
 | 10-18 | [g5-capabilities](g5-capabilities-acceptance.md) | 能力说明 |
 | 10-19 | [weather-tool](weather-tool-acceptance.md) · [connect-model-prompt](connect-model-prompt-acceptance.md) | 天气工具、首次打开提示连接模型 |

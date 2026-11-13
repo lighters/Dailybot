@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -8,9 +8,20 @@ import { RequestBudget } from '../src/runtime/budget.js';
 import { ModelService } from '../src/models/service.js';
 import { BotService } from '../src/bots/service.js';
 import { TaskService } from '../src/tasks/service.js';
+const FROZEN_SHANGHAI_DAY = new Date('2026-10-13T02:00:00.000Z');
 const opened: { dir: string; store: ProductStore }[] = [];
 function setup() { const dir = mkdtempSync(join(tmpdir(), 'dailybot-budget-')); const store = new ProductStore(join(dir, 'product.sqlite')); opened.push({ dir, store }); return { dir, store }; }
-afterEach(() => { for (const { dir, store } of opened.splice(0)) { store.close(); rmSync(dir, { recursive: true, force: true }); } });
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(FROZEN_SHANGHAI_DAY);
+});
+afterEach(() => {
+  vi.useRealTimers();
+  for (const { dir, store } of opened.splice(0)) {
+    store.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
 function call(store: ProductStore, id: string, date: string, provider = 'openai', status = 'error') {
   store.db.prepare('INSERT INTO calls(id,run_id,status,usage,created_at,provider) VALUES(?,?,?,?,?,?)').run(id, 'run', status, null, date, provider);
 }
@@ -70,6 +81,36 @@ test('model status reports configured budget, current-day usage and separate lif
   expect(status.liveLimit).toBe(25); expect(status.liveUsed).toBe(1); expect(status.lifetimeLiveUsed).toBe(2);
   expect((await new ModelService(dir, store, new RequestBudget(store)).status()).budget).toEqual(status.budget);
   await expect(models.updateBudget({ dailyLiveRequests: 0, perTaskRequests: -1 })).rejects.toThrow();
+  expect(store.liveCalls()).toBe(2);
+});
+test('ModelService.status resets today count across Shanghai midnight while preserving lifetime reservations', async () => {
+  vi.setSystemTime(new Date('2026-10-13T15:59:59.000Z'));
+  const { store, dir } = setup();
+  store.put('task', 'run', { status: 'running', maxRequests: 12 });
+  updateBudgetSettings(store, { dailyLiveRequests: 1, perTaskRequests: 12 });
+  const budget = new RequestBudget(store);
+  const models = new ModelService(dir, store, budget);
+
+  budget.reserve('run', 'openai');
+  expect(() => budget.reserve('run', 'openai')).toThrow('今日 1 次');
+  const beforeMidnight = await models.status();
+  expect(beforeMidnight.liveUsed).toBe(1);
+  expect(beforeMidnight.lifetimeLiveUsed).toBe(1);
+  expect(todayLiveCalls(store)).toBe(1);
+  expect(store.liveCalls()).toBe(1);
+
+  vi.setSystemTime(new Date('2026-10-13T16:00:00.000Z'));
+  const afterMidnight = await models.status();
+  expect(afterMidnight.liveUsed).toBe(0);
+  expect(afterMidnight.lifetimeLiveUsed).toBe(1);
+  expect(todayLiveCalls(store)).toBe(0);
+  expect(store.liveCalls()).toBe(1);
+
+  budget.reserve('run', 'openai');
+  const afterNextReserve = await models.status();
+  expect(afterNextReserve.liveUsed).toBe(1);
+  expect(afterNextReserve.lifetimeLiveUsed).toBe(2);
+  expect(todayLiveCalls(store)).toBe(1);
   expect(store.liveCalls()).toBe(2);
 });
 test('routine admission guard runs atomically and snapshots only current Bot routines with origin', () => {
