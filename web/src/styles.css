@@ -279,9 +279,6 @@ button:hover:not(:disabled){background-color:var(--surface-2)}
 .account-menu button{font-size:var(--font-body)}
 .account-menu svg{width:18px;height:18px;flex-shrink:0}
 .account-menu-label{flex:1}
-.account-menu-status{font-size:var(--font-caption);color:var(--text-secondary);max-width:150px;text-align:right}
-.account-menu-status.simulation{color:var(--warn-text)}
-.account-menu-status.failed{color:var(--danger-text)}
 /* An assistant's right-click menu: the account menu's look, fixed at the pointer above the phone drawer (z 30). */
 .rail-menu{
   position:fixed;
