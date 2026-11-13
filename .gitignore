@@ -21,6 +21,12 @@ docs/operations/screenshots/
 
 # Runtime exports are local; commit only reviewed acceptance evidence below.
 outputs/*
+!outputs/audit-page-css-20261114/
+outputs/audit-page-css-20261114/*
+!outputs/audit-page-css-20261114/page-1280.png
+!outputs/audit-page-css-20261114/page-1920.png
+!outputs/audit-page-css-20261114/page-375.png
+!outputs/audit-page-css-20261114/verification.json
 !outputs/public-release-20261113/
 outputs/public-release-20261113/*
 !outputs/public-release-20261113/before-light-1280.png

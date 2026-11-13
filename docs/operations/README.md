@@ -92,6 +92,8 @@
 | 10-24 | [phone-first-tap](2026-10-24-phone-first-tap-acceptance.md) · [phone-message-gaps](2026-10-24-phone-message-gaps-acceptance.md) | 手机上第一次点按、消息下方空行 |
 | 10-27 | [pending-group](2026-10-27-pending-group-acceptance.md) | 从“待处理”打开群里的卡片 |
 
+- [Page旧说明CSS清理](2026-11-14-page-css-cleanup.md)：旧DOM替代证据、Page回归、三宽像素一致与独审。
+
 ### 资料与成果
 
 | 日期 | 记录 | 范围 |
