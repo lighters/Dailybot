@@ -19,7 +19,6 @@ const CHECK_TITLE = '检查更新';
 const PROMPT_TITLE = '更新 Dailybot';
 const RESULT_TITLE = 'Dailybot 更新';
 const SKIPPED_SUFFIX = ' 上次更新失败，不再自动提示；可以用“检查更新”重试';
-const TOKEN_SET = '自动更新：已设置令牌';
 const FAILED_PREFIX = '更新失败：';
 // Log lines carry the category and status code only: the updater's own message may hold URLs or the token.
 const CHECK_FAILED_LOG = 'update check failed: ';
@@ -32,7 +31,7 @@ export interface AvailableUpdate {
 
 export interface UpdateFeed {
   /** Resolves to null when the running version is the latest. */
-  check(token: string): Promise<AvailableUpdate | null>;
+  check(): Promise<AvailableUpdate | null>;
 }
 
 export interface UpdateUi {
@@ -55,7 +54,6 @@ export interface ControllerDeps {
   progress: ApplyProgress;
   roots: UpdateRoots;
   current: string;
-  loadToken(): string | null;
   activeTasks(): Promise<number | null>;
   dataDir(): Promise<string>;
   now(): Date;
@@ -165,18 +163,9 @@ export class UpdateController {
     return result;
   }
 
-  /** After saving or clearing the token the line only states the token, so it must not stay clickable. */
-  refreshTokenStatus(): void {
-    this.keptLine = null;
-    const text = this.deps.loadToken() === null ? statusMessage('noToken') : TOKEN_SET;
-    this.deps.ui.setStatus(text, false);
-  }
-
   private async check(): Promise<CheckResult> {
-    const token = this.deps.loadToken();
-    if (token === null) return { kind: 'failed', error: 'noToken' };
     try {
-      const update = await this.deps.feed.check(token);
+      const update = await this.deps.feed.check();
       return update === null ? { kind: 'upToDate' } : { kind: 'available', update };
     } catch (error) {
       const { category, status } = classifyUpdaterError(error);
@@ -219,14 +208,13 @@ export class UpdateController {
 
   private checkFailed(error: FeedError, manual: boolean): void {
     const message = statusMessage(error);
-    const tokenProblem = error === 'noToken' || error === 'unauthorized';
+    const accessProblem = error === 'unauthorized';
     // A failed re-check does not hide an update that was already found this run.
     if (this.available !== null) this.setStatus(`${AVAILABLE_PREFIX}${this.available.version}`, true);
-    else if (this.showKeptLine(null, manual, tokenProblem) === null) this.setStatus(message, false);
+    else if (this.showKeptLine(null, manual, accessProblem) === null) this.setStatus(message, false);
     const previous = this.lastError;
     this.lastError = error;
-    // A missing token is shown on the status line only; it is the normal state until the user sets one.
-    if (error !== 'noToken' && shouldNotify(previous, error)) this.deps.ui.notify(message);
+    if (shouldNotify(previous, error)) this.deps.ui.notify(message);
     if (manual) this.deps.ui.info(CHECK_TITLE, message);
   }
 
@@ -242,11 +230,11 @@ export class UpdateController {
   private showKeptLine(
     found: { version: string; skipped: boolean } | null,
     manual: boolean,
-    tokenProblem: boolean,
+    accessProblem: boolean,
   ): boolean | null {
     const line = this.keptLine;
     if (line === null) return null;
-    const use = keptLineUse(line, found, manual, tokenProblem);
+    const use = keptLineUse(line, found, manual, accessProblem);
     if (use.kind === 'drop') {
       this.keptLine = null;
       return null;

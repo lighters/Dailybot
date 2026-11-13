@@ -1,5 +1,5 @@
-// The UpdateFeed and Updater ports on electron-updater's GitHub provider (private repository mode).
-// Not unit-tested because it imports electron; probes 1 and 2 and the task 16 acceptance cover it.
+// Public update feed and installer ports; downloaded bundles still pass the existing signature and rollback checks.
+// Electron and transport are supplied by the adapter tests; signed install recovery has separate acceptance evidence.
 import { net } from 'electron';
 import {
   CancellationToken,
@@ -11,28 +11,23 @@ import {
 import type { DownloadEvent, Updater } from './apply';
 import type { UpdateFeed } from './controller';
 import { FeedFailure, classifyStatus, updaterLogLine } from './feed';
+import { RELEASE_LATEST_API, RELEASE_NAME, RELEASE_OWNER } from '../../../../src/contracts/release';
 
-const FEED = { provider: 'github', owner: 'lighters', repo: 'Dailybot', private: true } as const;
-// electron-updater's info messages carry asset URLs, so only this fixed line reaches the log. Warnings and errors
-// go through updaterLogLine, which masks the token: without them a failed update could not be diagnosed.
+const FEED = { provider: 'github', owner: RELEASE_OWNER, repo: RELEASE_NAME, private: false } as const;
+// Keep URLs out of routine logs and redact credential-shaped strings from unexpected upstream errors.
 const INFO_LINE = 'electron-updater: info';
-const LATEST_RELEASE_URL = 'https://api.github.com/repos/lighters/Dailybot/releases/latest';
 const GITHUB_JSON = 'application/vnd.github+json';
 const CLIENT_NAME = 'Dailybot-desktop';
 const PREFLIGHT_TIMEOUT_MS = 30_000;
 const INSTALL_ERROR = 'the updater reported an error while installing';
 const NO_DOWNLOADED_VERSION = 'the updater did not report the downloaded version';
 
-/**
- * electron-updater wraps every failure of releases/latest as ERR_UPDATER_LATEST_VERSION_NOT_FOUND without the
- * status code, so a rejected token or an offline machine would read as "no release". The same request is made
- * here first and classified the way feed.rs did; the body is never read.
- */
-async function checkLatestRelease(token: string): Promise<void> {
+/** Read public release status first so offline and access failures cannot look like an empty feed. */
+async function checkLatestRelease(): Promise<void> {
   let status: number;
   try {
-    const response = await net.fetch(LATEST_RELEASE_URL, {
-      headers: { Accept: GITHUB_JSON, Authorization: `Bearer ${token}`, 'User-Agent': CLIENT_NAME },
+    const response = await net.fetch(RELEASE_LATEST_API, {
+      headers: { Accept: GITHUB_JSON, 'User-Agent': CLIENT_NAME },
       signal: AbortSignal.timeout(PREFLIGHT_TIMEOUT_MS),
     });
     status = response.status;
@@ -45,11 +40,11 @@ async function checkLatestRelease(token: string): Promise<void> {
   if (category !== null) throw new FeedFailure(category, status);
 }
 
-function quietLogger(log: (line: string) => void, secrets: () => readonly string[]): Logger {
+function quietLogger(log: (line: string) => void): Logger {
   return {
     info: () => log(INFO_LINE),
-    warn: (message?: unknown) => log(updaterLogLine('warn', message, secrets())),
-    error: (message?: unknown) => log(updaterLogLine('error', message, secrets())),
+    warn: (message?: unknown) => log(updaterLogLine('warn', message, [])),
+    error: (message?: unknown) => log(updaterLogLine('error', message, [])),
   };
 }
 
@@ -58,14 +53,12 @@ export function electronUpdater(
   log: (line: string) => void,
   localFeed: string | null,
 ): { feed: UpdateFeed; updater: Updater } {
-  let feedToken: string | null = null;
-  autoUpdater.logger = quietLogger(log, () => (feedToken === null ? [] : [feedToken]));
+  autoUpdater.logger = quietLogger(log);
   const feed: UpdateFeed = {
-    async check(token) {
-      feedToken = token;
+    async check() {
       if (localFeed === null) {
-        await checkLatestRelease(token);
-        autoUpdater.setFeedURL({ ...FEED, token });
+        await checkLatestRelease();
+        autoUpdater.setFeedURL(FEED);
       } else {
         autoUpdater.setFeedURL({ provider: 'generic', url: localFeed });
       }

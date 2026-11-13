@@ -3,6 +3,8 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
+import { readBuildInfo } from '../src/app/build-info.js';
+import { MAC_DMG_NAME, RELEASE_NAME, RELEASE_OWNER, RELEASE_REPOSITORY, RELEASE_URL } from '../src/contracts/release.js';
 import { savePreviousApp, timestamp } from '../desktop/electron/src/updates/state.js';
 import {
   BRIDGE_ARCHIVE,
@@ -38,8 +40,7 @@ import { uploadEach } from './release/upload.js';
 import { nextVersion } from './release/version.js';
 import { missingPayloadParts } from './payload.js';
 
-const REPO = 'lighters/Dailybot';
-const REPO_URL = `https://github.com/${REPO}`;
+const SOURCE_REPOSITORY = 'lighters/Dailybot';
 const KEYCHAIN_SERVICE = 'com.dailybot.release';
 const KEYCHAIN_ACCOUNT = 'tauri-signing-key';
 // electron-builder.yml lives in desktop/ and resolves its directories from there.
@@ -94,14 +95,58 @@ function collectEnv(now: Date, options: ReleaseOptions): ReleaseEnv {
     dirty: capture('git', ['status', '--porcelain']) !== '',
     headSha: capture('git', ['rev-parse', 'HEAD']),
     remoteSha: remote,
-    ghReady: succeeds('gh', ['auth', 'status']) && succeeds('gh', ['repo', 'view', REPO]),
-    signingKeyPresent: succeeds('security', ['find-generic-password', '-s', KEYCHAIN_SERVICE, '-a', KEYCHAIN_ACCOUNT]),
+    ghReady: options.local || (succeeds('gh', ['auth', 'status']) && succeeds('gh', ['repo', 'view', RELEASE_REPOSITORY])),
+    signingKeyPresent: options.bridge
+      && succeeds('security', ['find-generic-password', '-s', KEYCHAIN_SERVICE, '-a', KEYCHAIN_ACCOUNT]),
     bridge: options.bridge,
     local: options.local,
     signingIdentity: identity,
     certificateExpiry: signingCertificateExpiry(identity),
     now,
   };
+}
+
+function assertSourceSnapshot(headSha: string): void {
+  const sourceUrls = [
+    `https://github.com/${SOURCE_REPOSITORY}.git`,
+    `https://github.com/${SOURCE_REPOSITORY}`,
+    `git@github.com:${SOURCE_REPOSITORY}.git`,
+    `ssh://git@github.com/${SOURCE_REPOSITORY}.git`,
+  ];
+  for (const args of [['remote', 'get-url', '--all', 'origin'], ['remote', 'get-url', '--push', '--all', 'origin']]) {
+    const urls = capture('git', args).split('\n');
+    if (urls.some(url => !sourceUrls.includes(url))) throw new Error('origin 必须指向私有源码仓库 lighters/Dailybot');
+  }
+  const remoteSha = capture('git', ['ls-remote', 'origin', 'refs/heads/main']).split(/\s+/)[0];
+  if (capture('git', ['rev-parse', 'HEAD']) !== headSha || remoteSha !== headSha
+    || capture('git', ['rev-parse', '--abbrev-ref', 'HEAD']) !== 'main'
+    || capture('git', ['status', '--porcelain']) !== '') {
+    throw new Error('源码或 origin/main 已偏离本次冻结的提交，已停止发布');
+  }
+}
+
+function publicRepository(): { default_branch: string } {
+  const value: unknown = JSON.parse(capture('gh', ['api', `repos/${RELEASE_REPOSITORY}`]));
+  if (typeof value !== 'object' || value === null || !('visibility' in value) || value.visibility !== 'public'
+    || !('default_branch' in value) || typeof value.default_branch !== 'string' || value.default_branch === '') {
+    throw new Error(`${RELEASE_REPOSITORY} 必须是 PUBLIC 仓库，且有可用的默认分支`);
+  }
+  return { default_branch: value.default_branch };
+}
+
+function publicRefSha(ref: string): string {
+  const value: unknown = JSON.parse(capture('gh', ['api', `repos/${RELEASE_REPOSITORY}/git/ref/${ref}`]));
+  if (typeof value !== 'object' || value === null || !('object' in value)
+    || typeof value.object !== 'object' || value.object === null || !('sha' in value.object)
+    || typeof value.object.sha !== 'string' || !/^[a-f0-9]{40}$/.test(value.object.sha)) {
+    throw new Error('公开发行仓库的 Git 引用无效，已停止发布');
+  }
+  return value.object.sha;
+}
+
+function assertSourceTag(tag: string, headSha: string): void {
+  const remoteTag = capture('git', ['ls-remote', 'origin', `refs/tags/${tag}`]).split(/\s+/)[0];
+  if (remoteTag !== headSha) throw new Error('私有源码 tag 与本次冻结的提交不符，已停止发布');
 }
 
 function runChecks(): void {
@@ -139,7 +184,11 @@ function packageApp(version: string, identity: string, notesFile: string, option
     'never',
     `-c.extraMetadata.version=${version}`,
     `-c.mac.identity=${identity}`,
-    // The private GitHub provider of electron-updater never reads the Release body; latest-mac.yml carries the notes.
+    `-c.dmg.artifactName=${MAC_DMG_NAME}`,
+    `-c.publish.owner=${RELEASE_OWNER}`,
+    `-c.publish.repo=${RELEASE_NAME}`,
+    '-c.publish.private=false',
+    // latest-mac.yml carries the notes shown by the desktop updater.
     `-c.releaseInfo.releaseNotesFile=${notesFile}`,
   ]);
 }
@@ -153,7 +202,7 @@ function packageBridge(): void {
 
 function composeNotes(tag: string): string {
   const highlights = releaseHighlights(changeEntries(readFileSync('changes/index.html', 'utf8')), addedChangePages());
-  return releaseNotes(highlights, `${REPO_URL}/blob/${tag}/changes/index.html`);
+  return releaseNotes(highlights, `${RELEASE_URL}/releases/tag/${tag}`);
 }
 
 // latest.json is written into the scratch directory after upload, because it points at the uploaded archive's API URL.
@@ -176,7 +225,7 @@ function addedChangePages(): string[] {
 }
 
 function findRelease(tag: string): ReleaseRecord {
-  const releases: ReleaseRecord[] = JSON.parse(capture('gh', ['api', `repos/${REPO}/releases`]));
+  const releases: ReleaseRecord[] = JSON.parse(capture('gh', ['api', `repos/${RELEASE_REPOSITORY}/releases`]));
   const release = releases.find((item) => item.tag_name === tag);
   if (release === undefined) throw new Error(`找不到 Release ${tag}`);
   return release;
@@ -184,7 +233,7 @@ function findRelease(tag: string): ReleaseRecord {
 
 // --clobber replaces whatever a dropped attempt left behind under the same name.
 function uploadAsset(tag: string, asset: string): boolean {
-  const result = spawnSync('gh', ['release', 'upload', tag, '--repo', REPO, asset, '--clobber'], { stdio: 'inherit' });
+  const result = spawnSync('gh', ['release', 'upload', tag, '--repo', RELEASE_REPOSITORY, asset, '--clobber'], { stdio: 'inherit' });
   return result.status === 0;
 }
 
@@ -192,6 +241,7 @@ interface PublishInput {
   version: string;
   tag: string;
   headSha: string;
+  publicTargetSha: string | null;
   notes: string;
   notesFile: string;
   options: ReleaseOptions;
@@ -200,12 +250,19 @@ interface PublishInput {
 }
 
 function publish(input: PublishInput, progress: PublishProgress): void {
-  const { version, tag, headSha, notes, notesFile, scratch, now } = input;
+  const { version, tag, headSha, publicTargetSha, notes, notesFile, scratch, now } = input;
+  if (publicTargetSha === null) throw new Error('缺少公开发行仓库的目标提交');
+  assertSourceSnapshot(headSha);
+  publicRepository();
   runVisible('git', ['tag', tag, headSha]);
   progress.tagCreated = true;
   runVisible('git', ['push', 'origin', `refs/tags/${tag}`]);
   progress.tagPushed = true;
-  runVisible('gh', ['release', 'create', tag, '--repo', REPO, '--draft', '--title', tag, '--notes-file', notesFile]);
+  assertSourceTag(tag, headSha);
+  runVisible('gh', [
+    'release', 'create', tag, '--repo', RELEASE_REPOSITORY,
+    '--target', publicTargetSha, '--draft', '--title', tag, '--notes-file', notesFile,
+  ]);
   progress.releaseCreated = true;
   uploadEach(builtAssets(version, input.options), asset => uploadAsset(tag, asset));
 
@@ -223,12 +280,17 @@ function publish(input: PublishInput, progress: PublishProgress): void {
     writeFileSync(manifestFile, manifest);
     uploadEach([manifestFile], asset => uploadAsset(tag, asset));
   }
-  runVisible('gh', ['release', 'edit', tag, '--repo', REPO, '--draft=false']);
+  publicRepository();
+  assertSourceSnapshot(headSha);
+  assertSourceTag(tag, headSha);
+  runVisible('gh', ['release', 'edit', tag, '--repo', RELEASE_REPOSITORY, '--draft=false']);
 }
 
 function readReleaseState(tag: string): ReleaseState {
   try {
-    const view: { isDraft: boolean } = JSON.parse(capture('gh', ['release', 'view', tag, '--repo', REPO, '--json', 'isDraft']));
+    const view: { isDraft: boolean } = JSON.parse(capture('gh', [
+      'release', 'view', tag, '--repo', RELEASE_REPOSITORY, '--json', 'isDraft',
+    ]));
     return view.isDraft ? 'draft' : 'published';
   } catch {
     return 'unknown';
@@ -238,8 +300,8 @@ function readReleaseState(tag: string): ReleaseState {
 const CLEANUP_STEPS: Record<CleanupAction, { done: string; manual: (tag: string) => string; run: (tag: string) => boolean }> = {
   'delete-release': {
     done: '草稿 Release',
-    manual: (tag) => `在 GitHub 上删除草稿 Release ${tag}`,
-    run: (tag) => succeeds('gh', ['release', 'delete', tag, '--repo', REPO, '--yes']),
+    manual: (tag) => `在 ${RELEASE_REPOSITORY} 删除草稿 Release ${tag}`,
+    run: (tag) => succeeds('gh', ['release', 'delete', tag, '--repo', RELEASE_REPOSITORY, '--yes']),
   },
   'delete-remote-tag': {
     done: '远端 tag',
@@ -271,14 +333,14 @@ function cleanupFailedRelease(tag: string, progress: PublishProgress): boolean {
 function verify(input: PublishInput): string[] {
   const { version, tag, headSha, scratch } = input;
   const differences: string[] = [];
-  const latest: ReleaseRecord = JSON.parse(capture('gh', ['api', `repos/${REPO}/releases/latest`]));
+  const latest: ReleaseRecord = JSON.parse(capture('gh', ['api', `repos/${RELEASE_REPOSITORY}/releases/latest`]));
   if (latest.tag_name !== tag) differences.push(`最新 Release 是 ${latest.tag_name}，应为 ${tag}`);
   const names = latest.assets.map((asset) => asset.name);
   for (const expected of expectedAssets(version, input.options)) {
     if (!names.includes(expected)) differences.push(`Release 缺少资产 ${expected}`);
   }
   if (names.includes(LATEST_MAC)) {
-    const download = ['release', 'download', tag, '--repo', REPO, '--pattern', LATEST_MAC, '--dir', scratch];
+    const download = ['release', 'download', tag, '--repo', RELEASE_REPOSITORY, '--pattern', LATEST_MAC, '--dir', scratch];
     if (!succeeds('gh', download)) differences.push(`无法下载 ${LATEST_MAC}`);
     else {
       const published = readFileSync(join(scratch, LATEST_MAC), 'utf8');
@@ -292,7 +354,10 @@ function verify(input: PublishInput): string[] {
     }
   }
   const remoteTag = capture('git', ['ls-remote', 'origin', `refs/tags/${tag}`]).split(/\s+/)[0] ?? '';
-  if (remoteTag !== headSha) differences.push(`远端 tag 指向 ${remoteTag || '（不存在）'}，本地 HEAD 是 ${headSha}`);
+  if (remoteTag !== headSha) differences.push(`私有源码 tag 指向 ${remoteTag || '（不存在）'}，冻结提交是 ${headSha}`);
+  if (publicRefSha(`tags/${tag}`) !== input.publicTargetSha) {
+    differences.push('公开发行 tag 与本次冻结的公开默认分支提交不符');
+  }
   return differences;
 }
 
@@ -363,9 +428,16 @@ async function installLocally(input: PublishInput): Promise<boolean> {
 /** Builds, publishes and verifies the release; returns false when it failed and the caller should exit non-zero. */
 async function release(input: PublishInput, identity: string): Promise<boolean> {
   writeFileSync(input.notesFile, input.notes);
+  assertSourceSnapshot(input.headSha);
   buildHost(input.version);
   packageApp(input.version, identity, input.notesFile, input.options);
   if (input.options.bridge) packageBridge();
+  assertSourceSnapshot(input.headSha);
+  const build = readBuildInfo(join(PACKAGED_HOST, 'dist'));
+  if (build === null || build.version !== input.version || build.commit !== input.headSha || build.dirty) {
+    console.error('应用内的构建版本或源码提交与本次冻结信息不符，已停止发布');
+    return false;
+  }
   const missing = input.options.local ? [] : builtAssets(input.version, input.options).filter((path) => !existsSync(path));
   // electron-builder can drop files from extraResources without an error; an app whose host cannot start must not ship.
   missing.push(...missingPayloadParts(PACKAGED_HOST, existsSync).map((part) => join(PACKAGED_HOST, part)));
@@ -408,9 +480,17 @@ async function main(): Promise<void> {
     for (const problem of problems) console.error(problem);
     process.exit(1);
   }
+  assertSourceSnapshot(env.headSha);
+  const repository = options.local ? null : publicRepository();
+  const publicTargetSha = repository === null ? null : publicRefSha(`heads/${encodeURIComponent(repository.default_branch)}`);
   runChecks();
+  assertSourceSnapshot(env.headSha);
 
-  const version = nextVersion(now, capture('git', ['ls-remote', '--tags', '--refs', 'origin', 'v0.*']).split('\n').map(tagName));
+  const sourceTags = capture('git', ['ls-remote', '--tags', '--refs', 'origin', 'v0.*']).split('\n').map(tagName);
+  const publicTags = options.local ? [] : capture('gh', [
+    'api', `repos/${RELEASE_REPOSITORY}/git/matching-refs/tags/v0.`, '--paginate', '--jq', '.[].ref',
+  ]).split('\n').map(tagName);
+  const version = nextVersion(now, [...sourceTags, ...publicTags]);
   const tag = `v${version}`;
   console.log(options.local ? `本地安装 ${version}（不打 tag、不上传）` : `发布 ${tag}`);
   // Notes are needed before packaging, because electron-builder writes them into latest-mac.yml.
@@ -420,6 +500,7 @@ async function main(): Promise<void> {
     version,
     tag,
     headSha: env.headSha,
+    publicTargetSha,
     notes,
     notesFile: join(scratch, 'notes.md'),
     options,
@@ -434,7 +515,7 @@ async function main(): Promise<void> {
   }
   // Exiting inside try would skip finally and leave the scratch notes, manifest and latest-mac.yml behind.
   if (!succeeded) process.exit(1);
-  if (!options.local) console.log(`已发布 ${REPO_URL}/releases/tag/${tag}`);
+  if (!options.local) console.log(`已发布 ${RELEASE_URL}/releases/tag/${tag}`);
 }
 
 function tagName(line: string): string {

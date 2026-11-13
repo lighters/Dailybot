@@ -1,8 +1,7 @@
-export type FeedError = 'noToken' | 'unauthorized' | 'network' | 'notFound' | 'badManifest';
+export type FeedError = 'unauthorized' | 'network' | 'notFound' | 'badManifest';
 
 const STATUS_MESSAGES: Record<FeedError, string> = {
-  noToken: '自动更新未设置',
-  unauthorized: '更新令牌无效或已过期，请在更新设置中重新填写',
+  unauthorized: '更新服务暂时无法访问，请稍后重试',
   network: '无法连接 GitHub，稍后自动重试',
   notFound: '还没有发布的版本',
   badManifest: '更新信息格式错误',

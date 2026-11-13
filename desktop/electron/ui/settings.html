@@ -32,23 +32,6 @@
       .error {
         color: var(--danger-text);
       }
-      label {
-        display: block;
-        margin-top: var(--space-4);
-        font-size: var(--font-body);
-      }
-      input {
-        width: 100%;
-        margin-top: 6px;
-        padding: 9px var(--space-3);
-        border: 1px solid var(--line);
-        border-radius: var(--radius-s);
-        background: var(--bg);
-        color: var(--text);
-        font: inherit;
-        font-size: var(--font-body);
-      }
-      input:focus-visible,
       button:focus-visible {
         outline: 2px solid var(--accent-strong);
         outline-offset: 3px;
@@ -59,6 +42,7 @@
         margin-top: var(--space-4);
       }
       button {
+        min-height: 44px;
         padding: 9px 22px;
         border: 0;
         border-radius: var(--radius-pill);
@@ -68,10 +52,10 @@
         font-size: var(--font-body);
         cursor: pointer;
       }
-      button.secondary {
-        border: 1px solid var(--line);
-        background: var(--bg);
-        color: var(--text);
+      button:disabled {
+        background: var(--surface-2);
+        color: var(--text-3);
+        cursor: default;
       }
       [hidden] {
         display: none;
@@ -82,17 +66,12 @@
   <body>
     <main aria-live="polite">
       <h1>更新设置</h1>
-      <p class="muted">Dailybot 通过私有仓库的发布页检查更新，需要一个只读的 GitHub 令牌。令牌只保存在本机仅你可读的文件中，不会显示或写入日志。</p>
-      <p id="state">正在读取…</p>
-      <form id="form">
-        <label for="token">GitHub 只读令牌
-          <input id="token" type="password" autocomplete="off" spellcheck="false" />
-        </label>
-        <div class="actions">
-          <button type="submit">保存</button>
-          <button type="button" class="secondary" id="clear" hidden>清除</button>
-        </div>
-      </form>
+      <p class="muted">安装后会自动检查新版。发现更新时，你可以选择立即安装或稍后处理。</p>
+      <p id="state">正在读取版本…</p>
+      <p class="muted">更新前会备份本机数据；安装失败时会尝试恢复上一版本。</p>
+      <div class="actions">
+        <button type="button" id="download" disabled>下载安装包</button>
+      </div>
       <p class="error" id="error" hidden></p>
     </main>
   </body>

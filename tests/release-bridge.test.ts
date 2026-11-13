@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest';
+import { DOWNLOAD_URL, MAC_DMG_NAME } from '../src/contracts/release.js';
 import {
   BRIDGE_END,
   LOCAL_EXCLUSIVE,
@@ -43,17 +44,20 @@ test('the bridge runs through 2026-11-04 Shanghai time and stops on 11-05', () =
   expect(bridgeActive(new Date('2026-11-04T16:00:00Z'))).toBe(false);
 });
 
-test('expectedAssets lists the update assets, and the DMG and Tauri bridge assets only when asked', () => {
+test('public releases always include the fixed DMG download and versioned updater files', () => {
   const update = [`Dailybot-${VERSION}-arm64-mac.zip`, `Dailybot-${VERSION}-arm64-mac.zip.blockmap`, 'latest-mac.yml'];
-  const dmg = `Dailybot-${VERSION}-arm64.dmg`;
   const bridge = ['Dailybot.app.tar.gz', 'Dailybot.app.tar.gz.sig', 'latest.json'];
-  expect(expectedAssets(VERSION, { dmg: false, bridge: false, local: false })).toEqual(update);
-  expect(expectedAssets(VERSION, { dmg: true, bridge: false, local: false })).toEqual([dmg, ...update]);
-  expect(expectedAssets(VERSION, { dmg: false, bridge: true, local: false })).toEqual([...update, ...bridge]);
+  expect(expectedAssets(VERSION, releaseOptions([]))).toEqual([MAC_DMG_NAME, ...update]);
+  expect(expectedAssets(VERSION, releaseOptions(['--dmg']))).toEqual([MAC_DMG_NAME, ...update]);
+  expect(expectedAssets(VERSION, releaseOptions(['--bridge']))).toEqual([MAC_DMG_NAME, ...update, ...bridge]);
+  expect(expectedAssets(VERSION, { dmg: false, bridge: false, local: false })).toEqual([MAC_DMG_NAME, ...update]);
+  expect(expectedAssets(VERSION, releaseOptions(['--local']))).toEqual([]);
+  expect(DOWNLOAD_URL).toBe('https://github.com/lighters/Dailybot-Releases/releases/latest/download/Dailybot-mac-arm64.dmg');
+  expect(expectedAssets('0.20261113.9', releaseOptions([]))[0]).toBe(MAC_DMG_NAME);
 });
 
 test('releaseOptions reads --dmg, --bridge and --local and refuses anything else', () => {
-  expect(releaseOptions([])).toEqual({ dmg: false, bridge: false, local: false });
+  expect(releaseOptions([])).toEqual({ dmg: true, bridge: false, local: false });
   expect(releaseOptions(['--dmg'])).toEqual({ dmg: true, bridge: false, local: false });
   expect(releaseOptions(['--bridge', '--dmg'])).toEqual({ dmg: true, bridge: true, local: false });
   expect(releaseOptions(['--local'])).toEqual({ dmg: false, bridge: false, local: true });

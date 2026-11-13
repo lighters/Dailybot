@@ -1,3 +1,4 @@
+import { MAC_DMG_NAME } from '../../src/contracts/release.js';
 import { shanghaiDate } from './version.js';
 
 // Installed Tauri clients read only latest.json and minisign signatures; the bridge lets them update into Electron.
@@ -7,8 +8,7 @@ export const BRIDGE_SIGNATURE = `${BRIDGE_ARCHIVE}.sig`;
 export const BRIDGE_MANIFEST = 'latest.json';
 export const LATEST_MAC = 'latest-mac.yml';
 
-// electron-builder's default mac artifact names; the first Mac build confirms them.
-const dmgName = (version: string): string => `Dailybot-${version}-arm64.dmg`;
+// The updater ZIP remains versioned; the DMG uses the shared stable download name.
 export const macZipName = (version: string): string => `Dailybot-${version}-arm64-mac.zip`;
 
 /** True through BRIDGE_END in Shanghai time, the same calendar the release version uses. */
@@ -16,10 +16,7 @@ export function bridgeActive(now: Date): boolean {
   return shanghaiDate(now) <= BRIDGE_END;
 }
 
-/**
- * What a release uploads beyond the update itself. Installed clients update from the zip alone, so the DMG (first
- * installs) and the Tauri bridge are opt-in: each is about as large as the zip, and uploads are the slow part.
- */
+/** Public releases include first-install and updater artifacts; the Tauri bridge remains opt-in. */
 export interface ReleaseOptions {
   dmg: boolean;
   bridge: boolean;
@@ -38,14 +35,15 @@ export function releaseOptions(argv: readonly string[]): ReleaseOptions {
     options[flag] = true;
   }
   if (options.local && (options.dmg || options.bridge)) throw new Error(LOCAL_EXCLUSIVE);
+  if (!options.local) options.dmg = true;
   return options;
 }
 
 export function expectedAssets(version: string, options: ReleaseOptions): string[] {
+  if (options.local) return [];
   const zip = macZipName(version);
-  const update = [zip, `${zip}.blockmap`, LATEST_MAC];
-  const withDmg = options.dmg ? [dmgName(version), ...update] : update;
-  return options.bridge ? [...withDmg, BRIDGE_ARCHIVE, BRIDGE_SIGNATURE, BRIDGE_MANIFEST] : withDmg;
+  const update = [MAC_DMG_NAME, zip, `${zip}.blockmap`, LATEST_MAC];
+  return options.bridge ? [...update, BRIDGE_ARCHIVE, BRIDGE_SIGNATURE, BRIDGE_MANIFEST] : update;
 }
 
 function scalar(raw: string): string {

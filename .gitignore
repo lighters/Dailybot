@@ -21,6 +21,21 @@ docs/operations/screenshots/
 
 # Runtime exports are local; commit only reviewed acceptance evidence below.
 outputs/*
+!outputs/public-release-20261113/
+outputs/public-release-20261113/*
+!outputs/public-release-20261113/before-light-1280.png
+!outputs/public-release-20261113/before-light-1920.png
+!outputs/public-release-20261113/before-light-375.png
+!outputs/public-release-20261113/after-light-1280.png
+!outputs/public-release-20261113/after-light-1920.png
+!outputs/public-release-20261113/after-light-375.png
+!outputs/public-release-20261113/after-dark-1280.png
+!outputs/public-release-20261113/after-dark-1920.png
+!outputs/public-release-20261113/after-dark-375.png
+!outputs/public-release-20261113/read-failure-375.png
+!outputs/public-release-20261113/public-release-ui.json
+!outputs/public-release-20261113/review.md
+!outputs/public-release-20261113/verification.json
 !outputs/goal-first-screen-20261113/
 outputs/goal-first-screen-20261113/*
 !outputs/goal-first-screen-20261113/before-1280.png

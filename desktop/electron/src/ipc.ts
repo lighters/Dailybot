@@ -2,13 +2,12 @@
 // no preload, so this is the second fence: a command is served only to the one local page that needs it.
 import { basename, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { EMPTY_TOKEN, WRITE_FAILED } from './token';
 
 export type LocalPage = 'index.html' | 'settings.html' | 'update.html' | 'prompt.html';
 
 export const PAGE_COMMANDS: Record<LocalPage, readonly string[]> = {
   'index.html': ['host_state', 'retry_startup'],
-  'settings.html': ['token_configured', 'save_token', 'clear_token'],
+  'settings.html': ['update_channel', 'open_download'],
   'update.html': ['update_progress', 'cancel_update'],
   'prompt.html': ['update_prompt', 'answer_update_prompt', 'open_update_notes'],
 };
@@ -17,7 +16,7 @@ const FILE_PROTOCOL = 'file:';
 const BAD_ARGUMENTS = '命令参数无效';
 const COMMAND_FAILED = '操作没有完成，请重试';
 // Written by the shell itself and safe to show; any other error may carry a local path or the token.
-const SHOWN_ERRORS: ReadonlySet<string> = new Set([EMPTY_TOKEN, WRITE_FAILED, BAD_ARGUMENTS]);
+const SHOWN_ERRORS: ReadonlySet<string> = new Set([BAD_ARGUMENTS]);
 
 function isLocalPage(name: string): name is LocalPage {
   return Object.hasOwn(PAGE_COMMANDS, name);
@@ -40,11 +39,6 @@ export function commandAllowed(command: string, senderUrl: string, uiRoot: strin
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-export function saveTokenArgs(args: unknown): string {
-  if (!isRecord(args) || typeof args.token !== 'string') throw new Error(BAD_ARGUMENTS);
-  return args.token;
 }
 
 export function answerPromptArgs(args: unknown): boolean {

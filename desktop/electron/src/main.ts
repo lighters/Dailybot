@@ -4,7 +4,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { readFileSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { Notification, app, autoUpdater as nativeUpdater, dialog, ipcMain, session } from 'electron';
+import { Notification, app, autoUpdater as nativeUpdater, dialog, ipcMain, session, shell } from 'electron';
 import { ServiceError, type ServiceManager } from '../../../src/service/manager';
 import { NOTIFICATION_SETTINGS_URL, type ClientAction } from './client-links';
 import {
@@ -18,16 +18,15 @@ import {
   type HealthSummary,
   type ShellIdentity,
 } from './host';
-import { answerPromptArgs, commandAllowed, commandErrorText, saveTokenArgs } from './ipc';
+import { answerPromptArgs, commandAllowed, commandErrorText } from './ipc';
 import { startNotifications, type Delivery, type NotificationDeps, type Notifier } from './notifications';
 import { clientProfileDir, decideStartup, runStartup, type HostState, type StartupPorts } from './startup';
-import { clearToken, loadToken, saveToken, tokenConfigured } from './token';
+import { DOWNLOAD_URL } from '../../../src/contracts/release';
 import type { MenuActions } from './app-menu';
 import { ShellTray, installAppMenu, openLogs, uninstall } from './tray';
 import type { ApplyHost } from './updates/apply';
 import { UpdateController, type UpdateUi } from './updates/controller';
 import { electronUpdater } from './updates/electron-updater';
-import { statusMessage } from './updates/feed';
 import { updatesEnabled } from './updates/enabled';
 import { ApplyProgress } from './updates/progress';
 import {
@@ -54,7 +53,6 @@ const NOTIFICATION_WAIT_MS = 10_000;
 const PAYLOAD_MISSING = '找不到应用内的宿主文件，请重新安装 Dailybot';
 const STOP_INCOMPLETE = '后台服务没有停止';
 const NOT_OURS = '后台服务没有由本应用托管';
-const TOKEN_SET = '自动更新：已设置令牌';
 const NOT_IN_BUNDLE = '只有从“应用程序”打开的 Dailybot 才能更新';
 const TAKEOVER_TITLE = '由客户端托管宿主';
 const TAKEOVER_MESSAGE = '后台服务目前由仓库托管。将改由客户端托管宿主，数据目录与局域网设置保持不变。';
@@ -112,10 +110,6 @@ function appBundle(executable: string): string | null {
 async function ownHealth(port: number, instance: string | null): Promise<HealthSummary | null> {
   const found = await probeHealth(port);
   return found !== null && sameInstall(found.instance, instance) ? found : null;
-}
-
-function tokenStatus(): string {
-  return tokenConfigured(updatesRoot) ? TOKEN_SET : statusMessage('noToken');
 }
 
 function notifyText(text: string): void {
@@ -224,7 +218,7 @@ function start(): void {
     return manager;
   };
   const bundle = appBundle(process.execPath);
-  // Without these roots nothing update-related runs: no check, no token read, no update records touched.
+  // Development runs and copies outside Applications do not check or settle installed updates.
   const roots: UpdateRoots | null = updatesEnabled(app.isPackaged, bundle, root) ? { updatesRoot, bundle, logDir } : null;
   const uiRoot = shellDir('ui');
   const ignoreFailure = (): void => log(UPDATE_ACTION_FAILED_LOG);
@@ -247,7 +241,7 @@ function start(): void {
     uninstall: () => void uninstall(requireManager),
     quit: () => app.quit(),
   };
-  const tray = new ShellTray(actions, shellDir('icons'), roots === null ? NOT_IN_BUNDLE : tokenStatus());
+  const tray = new ShellTray(actions, shellDir('icons'), roots === null ? NOT_IN_BUNDLE : '正在检查更新…');
   installAppMenu(actions);
   if (root === null) tray.setHostLabel('failed');
 
@@ -278,7 +272,6 @@ function start(): void {
     progress,
     roots,
     current: app.getVersion(),
-    loadToken: () => loadToken(updatesRoot),
     async activeTasks() {
       try {
         const status = await requireManager().status();
@@ -299,16 +292,11 @@ function start(): void {
       case 'retry_startup':
         beginStartup();
         return null;
-      case 'token_configured':
-        return tokenConfigured(updatesRoot);
-      case 'save_token':
-        saveToken(updatesRoot, saveTokenArgs(args));
-        controller?.refreshTokenStatus();
-        return true;
-      case 'clear_token':
-        clearToken(updatesRoot);
-        controller?.refreshTokenStatus();
-        return tokenConfigured(updatesRoot);
+      case 'update_channel':
+        return { version: app.getVersion(), downloadUrl: DOWNLOAD_URL };
+      case 'open_download':
+        await shell.openExternal(DOWNLOAD_URL);
+        return null;
       case 'update_progress':
         return progress?.snapshot() ?? null;
       case 'cancel_update':

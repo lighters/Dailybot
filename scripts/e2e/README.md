@@ -48,6 +48,10 @@ host与场景日志直接落盘；seed使用`.stdout.log`、`.stderr.log`，仅s
 
 ## 用法
 
+公开发行页验收：`pnpm e2e e2e-public-release-ui.mjs --keep`，使用真实本地 HTML/JS 与合成 shell IPC。
+覆盖三宽浅深色无令牌表单、单一下载动作、44px、键盘、打开失败和版本读取失败；不代表真实 Electron 下载或安装。
+设置 `DAILYBOT_PUBLIC_RELEASE_BASELINE=<ref>` 可额外生成旧版配对图；正常复跑不依赖旧提交。
+
 ```sh
 S=$(mktemp -d)
 node --import tsx scripts/e2e/seed.mts "$S" > "$S/seed.json"          # 预置合成数据，打印各 id

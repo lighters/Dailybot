@@ -1,4 +1,5 @@
 import type { Outcome, UpdateResult } from './state';
+import { RELEASE_NAME, RELEASE_OWNER } from '../../../../src/contracts/release';
 
 const BULLET = '· ';
 const TITLE_SEPARATOR = '：';
@@ -6,7 +7,7 @@ const CHANGES_LINK_LABEL = '完整更新记录：';
 // Only the repository's own pages open from the prompt: the release body is not covered by the update signature.
 const NOTES_PROTOCOL = 'https:';
 const NOTES_HOST = 'github.com';
-const NOTES_PATH_PREFIX = '/lighters/Dailybot/';
+const NOTES_PATH_PREFIX = `/${RELEASE_OWNER}/${RELEASE_NAME}/`;
 const PARAGRAPH = '\n\n';
 const PROMPT_VERSION_PREFIX = 'Dailybot ';
 const PROMPT_VERSION_SUFFIX = ' 已发布，可以立即更新。';
@@ -40,16 +41,16 @@ export type KeptLineUse = { kind: 'drop' } | { kind: 'show'; backsRetry: boolean
 
 /**
  * The first automatic check runs seconds after start; it must not wipe the result line before anyone looks.
- * A manual check, a newly offered update and a token problem (which the user must act on) replace it.
+ * A manual check, a newly offered update and an access problem replace it.
  * `found.skipped` says the found version is skipped as failed before.
  */
 export function keptLineUse(
   kept: KeptLine,
   found: { version: string; skipped: boolean } | null,
   manual: boolean,
-  tokenProblem: boolean,
+  accessProblem: boolean,
 ): KeptLineUse {
-  if (manual || tokenProblem) return { kind: 'drop' };
+  if (manual || accessProblem) return { kind: 'drop' };
   if (found === null) return { kind: 'show', backsRetry: false };
   if (!found.skipped) return { kind: 'drop' };
   return { kind: 'show', backsRetry: kept.retry && kept.version === found.version };
