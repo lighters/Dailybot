@@ -139,6 +139,7 @@
 | 10-18 | [g10-memory](g10-memory-acceptance.md) | 可控记忆（单个助手） |
 | 10-19 | [propose-memory](propose-memory-acceptance.md) | 模型提议记忆，含 10-24 更新 |
 | 10-21 | [skills](skills-acceptance.md) | 技能（R2-05） |
+| 11-14 | [summary-cleanup](2026-11-14-summary-cleanup.md) | 未调用摘要包装器删除，真实事务写入保留，全量检查及独审 |
 | 10-26 | [profile-proposal](2026-10-26-profile-proposal-acceptance.md) · [shared-memory](2026-10-26-shared-memory-acceptance.md) | 助手提议修改职责（R4-06）、共用记忆（R4-01） |
 
 ### 模型、工具与联网

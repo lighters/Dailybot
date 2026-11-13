@@ -46,15 +46,6 @@ export class SummaryService {
     return this.store.get<BotSummary>('bot-summary-latest', botId);
   }
 
-  saveSummary(summary: BotSummary): void {
-    this.store.put(
-      'bot-summary',
-      `${summary.botId}:${summary.version}`,
-      summary
-    );
-    this.store.put('bot-summary-latest', summary.botId, summary);
-  }
-
   maybeAdmit(botId: string): TaskRecord | undefined {
     const settings = readContextSettings(this.store);
     if (!settings.autoSummary) return undefined;
