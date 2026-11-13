@@ -21,6 +21,26 @@ docs/operations/screenshots/
 
 # Runtime exports are local; commit only reviewed acceptance evidence below.
 outputs/*
+!outputs/goal-first-screen-20261113/
+outputs/goal-first-screen-20261113/*
+!outputs/goal-first-screen-20261113/before-1280.png
+!outputs/goal-first-screen-20261113/before-1920.png
+!outputs/goal-first-screen-20261113/before-375.png
+!outputs/goal-first-screen-20261113/after-1280.png
+!outputs/goal-first-screen-20261113/after-1920.png
+!outputs/goal-first-screen-20261113/after-375.png
+!outputs/goal-first-screen-20261113/empty-1280.png
+!outputs/goal-first-screen-20261113/empty-1920.png
+!outputs/goal-first-screen-20261113/empty-375.png
+!outputs/goal-first-screen-20261113/pending-1280.png
+!outputs/goal-first-screen-20261113/pending-1920.png
+!outputs/goal-first-screen-20261113/pending-375.png
+!outputs/goal-first-screen-20261113/baseline.json
+!outputs/goal-first-screen-20261113/same-records.json
+!outputs/goal-first-screen-20261113/progress.json
+!outputs/goal-first-screen-20261113/pending.json
+!outputs/goal-first-screen-20261113/review.md
+!outputs/goal-first-screen-20261113/verification.json
 !outputs/enterprise-20261107/
 outputs/enterprise-20261107/*
 !outputs/enterprise-20261107/enterprise.json

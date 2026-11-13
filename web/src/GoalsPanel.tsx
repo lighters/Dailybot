@@ -354,15 +354,23 @@ export function GoalsPanel({ goals, bots, busy, onAct, onOpenChat, loadPlans, on
         </div>
         <section className="panel-group goal-page">
           <div className="panel-card">
+            <div className="panel-row">
+              <span className="panel-row-main">
+                <small>状态</small>
+                <span aria-live="polite">{STATUS_LABELS[open.status]}</span>
+              </span>
+            </div>
+          </div>
+          <GoalRecentRuns key={open.goalId} goal={open} loadProgress={loadProgress} onOpenRun={onOpenRun} />
+          <div className="panel-card">
             {([
-              ['状态', STATUS_LABELS[open.status]], ['完成条件', open.doneWhen], ['每次交付', open.deliverable],
+              ['完成条件', open.doneWhen], ['每次交付', open.deliverable],
               ...(settled ? [] : [['第一步', open.nextStep] as const]),
             ] as const).map(([label, value]) => (
               <div className="panel-row" key={label}>
                 <span className="panel-row-main">
                   <small>{label}</small>
-                  {/* The state is what an action changes; a screen reader hears the new one. */}
-                  <span aria-live={label === '状态' ? 'polite' : undefined}>{value}</span>
+                  <span>{value}</span>
                 </span>
               </div>
             ))}
@@ -424,7 +432,6 @@ export function GoalsPanel({ goals, bots, busy, onAct, onOpenChat, loadPlans, on
             : <p className="details-caption">{knownPlans && !plansCurrent
               ? '正在更新计划状态…' : plansCaption(open, nameOf(open.botId), knownPlans)}</p>}
           {!settled && <p className="details-caption">{PLAN_SCOPE_NOTE}</p>}
-          <GoalRecentRuns key={open.goalId} goal={open} loadProgress={loadProgress} onOpenRun={onOpenRun} />
           <div className="goal-actions">
             {ACTIONS_FOR[open.status].map(action => (
               <button

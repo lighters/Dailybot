@@ -91,7 +91,17 @@ try {
   assert((await row.innerText()).includes(prompt));
   for (const width of [1280, 1920, 375]) {
     await page.setViewportSize({ width, height: width === 375 ? 812 : 900 });
-    await row.scrollIntoViewIfNeeded();
+    await page.locator('.panel-scroll').evaluate(element => { element.scrollTop = 0; });
+    const firstScreen = await row.evaluate(element => {
+      const rect = element.getBoundingClientRect();
+      const section = element.closest('.goal-runs');
+      const heading = section.querySelector('h3').getBoundingClientRect();
+      const button = element.querySelector('button').getBoundingClientRect();
+      const view = section.closest('.panel-scroll').getBoundingClientRect();
+      return heading.top >= view.top && rect.bottom <= Math.min(innerHeight, view.bottom)
+        && button.top >= view.top && button.bottom <= Math.min(innerHeight, view.bottom);
+    });
+    assert(firstScreen, `${width}: pending summary and original record action must be visible without scrolling`);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
     await page.screenshot({ path: join(out, `pending-long-${width}.png`) });
   }

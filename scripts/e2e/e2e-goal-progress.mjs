@@ -8,7 +8,7 @@ const { chromium } = createRequire(import.meta.url)(process.env.DAILYBOT_E2E_PLA
 const seed = JSON.parse(process.argv[2]);
 const out = process.argv[3];
 const base = process.env.DAILYBOT_E2E_BASE ?? 'http://127.0.0.1:4511';
-const report = { synthetic: true, checks: [], errors: [] };
+const report = { synthetic: true, checks: [], errors: [], firstScreens: [], visibilityFailures: [], initialRuns: [] };
 const browser = await chromium.launch();
 const sessions = [];
 const read = async path => (await fetch(`${base}${path}`)).json();
@@ -36,7 +36,7 @@ async function assertOpenedRecord(page, taskId, role) {
 }
 try {
   for (const width of [1280, 1920, 375]) {
-    const context = await browser.newContext({ viewport: { width, height: 900 }, reducedMotion: 'reduce' });
+    const context = await browser.newContext({ viewport: { width, height: width === 375 ? 812 : 900 }, reducedMotion: 'reduce' });
     const page = await context.newPage();
     page.on('pageerror', error => report.errors.push(error.message));
     await page.addInitScript(() => localStorage.setItem('dailybot.onboarding.completed', 'true'));
@@ -46,6 +46,9 @@ try {
     const recent = page.locator('.goal-runs');
     await recent.locator('.goal-run').first().waitFor();
     const expected = await read(`/api/goals/${seed.goalId}/progress`);
+    assert.equal(expected.runs.length, 4, 'all three widths use the same four attributed fixture runs');
+    if (width === 1280) report.initialRuns = expected.runs;
+    else assert.deepEqual(expected.runs, report.initialRuns, 'viewport changes cannot change the frozen history');
     assert.equal(await recent.locator('.goal-run').count(), expected.runs.length);
     assert.match(await recent.innerText(), /模拟运行/u);
     assert.match(await recent.innerText(), new RegExp(`目标第 ${seed.frozenRevision} 版`, 'u'));
@@ -54,12 +57,38 @@ try {
     assert.match(await recent.innerText(), /已取消/u);
     assert.equal(await recent.getByRole('button', { name: '查看记录', exact: true }).count(), expected.runs.length);
     await page.screenshot({ path: join(out, `goal-progress-top-${width}.png`), animations: 'disabled' });
+    const firstScreen = await recent.evaluate(section => {
+      const bounds = node => {
+        const rect = node.getBoundingClientRect();
+        return { top: rect.top, bottom: rect.bottom, left: rect.left, right: rect.right };
+      };
+      return {
+        heading: bounds(section.querySelector('h3')),
+        row: bounds(section.querySelector('.goal-run')),
+        button: bounds(section.querySelector('button')),
+        viewport: bounds(section.closest('.panel-scroll')),
+        height: innerHeight,
+        scrollTop: section.closest('.panel-scroll').scrollTop,
+      };
+    });
+    report.firstScreens.push({ width, ...firstScreen });
+    const visible = rect => rect.top >= firstScreen.viewport.top
+      && rect.bottom <= Math.min(firstScreen.height, firstScreen.viewport.bottom)
+      && rect.left >= firstScreen.viewport.left && rect.right <= firstScreen.viewport.right;
+    if (firstScreen.scrollTop !== 0 || ![firstScreen.heading, firstScreen.row, firstScreen.button].every(visible)) {
+      report.visibilityFailures.push(`${width}: heading, first summary and original record action must fit without scrolling`);
+    }
+    const labels = await page.locator('.goal-page > .panel-card > .panel-row:not(.goal-plan) small').allInnerTexts();
+    assert.deepEqual(labels, ['状态', '完成条件', '每次交付', '第一步', '负责'], 'all creation content is retained');
     await recent.scrollIntoViewIfNeeded();
     await settled(page);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
     await page.screenshot({ path: join(out, `goal-progress-${width}.png`), animations: 'disabled' });
     const first = expected.runs[0];
-    await recent.getByRole('button', { name: '查看记录', exact: true }).first().focus();
+    await page.locator('.panel-subhead .panel-top-title').focus();
+    await page.keyboard.press('Tab');
+    assert.equal(await page.evaluate(() => document.activeElement?.closest('.goal-run')?.getAttribute('data-task-id')),
+      first.taskId, 'keyboard order follows the visible recent progress before creation settings');
     await page.keyboard.press('Enter');
     await assertOpenedRecord(page, first.taskId, 'assistant');
     assert.equal(await page.locator('.side-panel').count(), 0, 'reply opens in the existing chat');
@@ -84,11 +113,17 @@ try {
     await page.locator('.side-panel .result-open', { hasText: seed.emptyGoalTitle }).click();
     await recent.getByText('尚无记录归属的运行；旧记录不推断。', { exact: true }).waitFor();
     assert.equal(await recent.locator('.goal-run').count(), 0);
-    await recent.scrollIntoViewIfNeeded();
     await page.screenshot({ path: join(out, `goal-progress-empty-${width}.png`), animations: 'disabled' });
+    const emptyVisible = await recent.evaluate(section => {
+      const rect = section.getBoundingClientRect();
+      const view = section.closest('.panel-scroll').getBoundingClientRect();
+      return rect.top >= view.top && rect.bottom <= Math.min(innerHeight, view.bottom);
+    });
+    if (!emptyVisible) report.visibilityFailures.push(`${width}: the no-runs state must fit without scrolling`);
     report.checks.push(`${width}: legacy work remains explicitly unknown rather than inferred from today's plan`);
     sessions.push({ width, context, page });
   }
+  assert.deepEqual(report.visibilityFailures, [], 'recent progress must be visible on the first screen');
   // All three visual references use the same records before these new runtime admissions.
   for (const { width, context, page } of sessions) {
     await page.getByRole('button', { name: '返回目标', exact: true }).click();
