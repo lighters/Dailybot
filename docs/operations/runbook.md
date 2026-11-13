@@ -345,13 +345,14 @@ pnpm exec electron-builder --projectDir desktop --mac --arm64 --publish never \
 ```
 
 - `dailybotAcceptanceHome`：数据目录、`Dailybot Updates`、日志、Chromium 配置和服务定义都放在这里；服务标签改为 `com.dailybot.host.acceptance`，端口与正式宿主冲突时自动顺延。
-- `dailybotAcceptanceFeed`（可选，只接受 `http://127.0.0.1:<端口>/`）：更新改读本机 generic 源（放 `.zip` 与 `latest-mac.yml`），不访问 GitHub。令牌文件仍要存在（内容任意），否则显示“自动更新未设置”。
+- `dailybotAcceptanceFeed`（可选，只接受 `http://127.0.0.1:<端口>/`）：更新改读本机 generic 源（放 `.zip` 与 `latest-mac.yml`），不访问 GitHub，不需要令牌文件。
 - 设置无效时外壳弹出“这个验收构建的数据目录配置无效”并退出。正式包两个字段都没有。
 - 验收结束：`launchctl bootout gui/$(id -u)/com.dailybot.host.acceptance`，再删除验收目录与 `~/Library/Caches/com.dailybot.desktop.acceptance.ShipIt`、`~/Library/Caches/dailybot-acceptance-updater`。
 
 ### 安装与首次打开
 
-1. 打开 Release 里的 `Dailybot-<版本>-arm64.dmg`，把 Dailybot 拖到“应用程序”。
+1. 从[公开发行页](https://github.com/lighters/Dailybot-Releases)下载 `Dailybot-mac-arm64.dmg`，把 Dailybot 拖到“应用程序”。
+   首个固定签名版本发布后，[固定下载地址](https://github.com/lighters/Dailybot-Releases/releases/latest/download/Dailybot-mac-arm64.dmg)始终指向最新包；尚未发布时不可下载。
 2. 应用由本机自签名证书“Dailybot Local Signing”签名，没有公证。首次打开被 macOS 拦截时，在“系统设置 → 隐私与安全性”点“仍要打开”。
 3. 直接从 DMG 或被 macOS 临时挂载（路径含 `/Volumes/` 或 `AppTranslocation`）运行时，客户端只显示“请先把 Dailybot 拖到“应用程序”再打开”，不会安装服务，也不检查更新。
 
@@ -377,15 +378,19 @@ pnpm exec electron-builder --projectDir desktop --mac --arm64 --publish never \
 
 菜单栏图标可能被刘海屏或其他图标挡住，所以应用菜单“Dailybot”里也有“检查更新”和“更新设置…”（在“关于 Dailybot”下方），与菜单栏中的同名项作用相同。
 
-### 更新设置与令牌
+### 公开更新与旧令牌
 
-仓库是私有的，客户端需要一枚 GitHub fine-grained token 才能读 Release：只选 `lighters/Dailybot` 仓库，权限只给 Contents 只读。由你在“更新设置…”里粘贴，保存为 `~/Library/Application Support/Dailybot Updates/github-release-token`（文件 0600，目录 0700，先写临时文件再改名），与 `credentials.json` 中模型密钥的保护方式相同；令牌不写入日志，界面也不回显。
+公开发行仓库为 `lighters/Dailybot-Releases`，只提供安装包、更新 ZIP、blockmap 和 `latest-mac.yml`；
+源码仓库 `lighters/Dailybot` 保持私有。用户不需要 GitHub 账号或更新令牌。
+“更新设置…”显示当前版本、更新方式与唯一“下载安装包”；下载入口只打开共享合同中的固定公开 URL。
 
-每次检查先带令牌请求 `releases/latest` 并按状态分类（401/403 令牌无效、404 还没有发布、其他或连接失败为无法连接 GitHub），通过后再交给 electron-updater 读取 `latest-mac.yml`；Release 里没有或解析不了 `latest-mac.yml` 时显示“更新信息格式错误”。下载 `.zip` 时 GitHub 会重定向到另一个主机，`Authorization` 在跨主机重定向时被去掉（2026-10-21 探针确认）。
+每次检查先匿名读取公开 `releases/latest`，404 显示“还没有发布的版本”，401/403 显示“更新服务暂时无法访问”，
+网络失败不会冒充“已是最新版本”；清单缺失或格式错误仍明确报错。通过后由公开 GitHub provider 读取更新清单，
+不发送 Authorization，不使用发布机环境中的 GitHub 凭据。
 
-Electron 版不读取钥匙串；早期 Tauri 版存在钥匙串里的旧条目（服务 `com.dailybot.desktop`，账户 `github-release-token`）可以在“钥匙串访问”里删除。
-
-撤销令牌：在 GitHub“Settings → Developer settings → Fine-grained tokens”中删除它，再在“更新设置…”里点清除，或手动 `rm ~/Library/Application\ Support/Dailybot\ Updates/github-release-token`。令牌缺失、过期或网络不通时，菜单栏更新状态行显示原因（缺令牌只在菜单栏显示，其他类别同一原因只通知一次）。保存令牌不会立刻触发检查，点“检查更新”即可。
+旧 `~/Library/Application Support/Dailybot Updates/github-release-token` 文件不再读取或写入，且不会自动删除。
+旧私有版用户可在 GitHub 设置中撤销原令牌，再自行删除旧文件。模型与工作应用连接凭据不受影响。
+当前 ad-hoc 本机版切换固定自签名版时，先手动安装一次；之后每版沿用同一证书及私钥。
 
 ### 更新流程
 
@@ -420,7 +425,7 @@ Electron 版不读取钥匙串；早期 Tauri 版存在钥匙串里的旧条目�
 | 更新前的应用 | `previous-app/Dailybot.app` |
 | 回退时出错版本留下的数据 | `failed-<时间>/` |
 | 最近一次回退的目标版本 | `failed-version` |
-| GitHub 更新令牌（0600） | `github-release-token` |
+| 旧 GitHub 更新令牌（新版本不读写） | `github-release-token` |
 | 尚未显示的更新结果 | `update-result.json` |
 
 任一步骤在替换应用之前失败，会清除记录、重新启动服务并提示“更新失败：…”，数据不变。Squirrel.Mac 替换失败后应用会退出且不自动重启，后台服务一直停着，直到再次打开 Dailybot：这时更新记录还停在 `Prepared`，旧版本会删除记录、启动服务并通知“上次更新没有完成，继续使用 x”。
@@ -444,20 +449,25 @@ Electron 版不读取钥匙串；早期 Tauri 版存在钥匙串里的旧条目�
 
 ## 发布
 
-每个迭代结束，代码已提交到 `main` 并推送后，在仓库运行 `pnpm release`。默认只上传应用内更新需要的 `.zip`、`.zip.blockmap` 与 `latest-mac.yml`；两个可选参数各加一个与 `.zip` 差不多大（约 180 MB）的上传：
+每个迭代结束，代码已提交到 `main` 并推送后，在仓库运行 `pnpm release`。
+远端发布默认上传固定名 `Dailybot-mac-arm64.dmg`、版本化 `.zip`、`.zip.blockmap` 与 `latest-mac.yml`，
+这样固定下载地址在每个正式版本都有首次安装包。发行仓库必须为 PUBLIC，源码 origin 仍必须指向私有 `lighters/Dailybot`。
 
-- `pnpm release --dmg`：同时上传 `.dmg`，给新电脑首次安装用。需要发给新机器时再加；没加的版本在 Release 页没有 `.dmg`，首次安装用最近一个带 `.dmg` 的版本，装好后会自动更新到最新。
+- `pnpm release --dmg`：保留旧命令兼容性；公开发布现在默认已有 DMG。
 - `pnpm release --bridge`：同时上传迁移桥（见上文“从 Tauri 版升级”），只在还有 Tauri 版客户端要升级时加；2026-11-04 之后加这个参数会被拒绝。
 - `pnpm release --local`：只装到这台 Mac，不打 tag、不上传（见下文“本地安装”）。开发迭代期间只有这台 Mac 在用时默认用它；要给新机器装或多台电脑自动更新时再跑完整发布。不能与 `--dmg`、`--bridge` 同用。
 
-上传是发布里最慢的一步（2026-10-22 实测约 150 KB/s，三个大文件近一小时）。没加 `--dmg` 时，脚本在上传前把 `latest-mac.yml` 里没有上传的文件条目去掉（electron-builder 会列出它构建的 `.dmg`），读回核对时任何列出却不在 Release 里的文件都算失败：electron-updater 的私有 GitHub 模式会逐个查找列出的文件，缺一个就报 `ERR_UPDATER_ASSET_NOT_FOUND`，所有客户端都无法更新（2026-10-23 发生过，`v0.20261023.0`–`.3` 受影响，`.3` 的文件已手工修正）。客户端更新失败时看 `~/Library/Logs/Dailybot/client.log` 里的 `electron-updater: error` 行（electron-updater 的原始错误信息，例如缺少哪个资产；令牌已隐藏）。版本号为 `0.YYYYMMDD.N`（日期按 Asia/Shanghai，同日 N 递增），tag 为 `v0.YYYYMMDD.N`，只由本机发布。
+上传通常比构建慢。发布仍会清理清单中没有实际上传的文件条目，并读回核对版本、ZIP sha512 与资产齐全。
+历史上私有 GitHub provider 因清单引用缺失 DMG 导致更新失败（2026-10-23），该事实保留在旧验收中。
+更新错误看 `~/Library/Logs/Dailybot/client.log` 的 `electron-updater: error` 行，上游凭据形状的文本继续脱敏。
+版本号为 `0.YYYYMMDD.N`（Asia/Shanghai，同日递增），tag 为 `v0.YYYYMMDD.N`，只由本机发布。
 
 ### 前置条件
 
 脚本先检查以下全部满足，否则逐条列出问题并退出，不创建 tag：
 
 - 当前分支是 `main`，工作区干净，HEAD 已推送到 `origin/main`。
-- `gh` 已登录且能访问 `lighters/Dailybot`。
+- `gh` 已登录且能访问源码仓库与公开发行仓库；`--local` 不访问公开发行仓库。
 - 钥匙串里有代码签名证书“Dailybot Local Signing”，且 30 天内不过期。找不到证书时**停止发布**，不再退回 ad-hoc 签名：Squirrel.Mac 只接受与已装应用同一签名身份的更新，一个签名不同的版本会让所有已装客户端更新失败。
 - 加了 `--bridge` 时：还在迁移桥期内（至 2026-11-04），且钥匙串中有 minisign 签名私钥（只用来给迁移桥压缩包签名）。
 - 本次发布含界面改动时，`scripts/e2e/e2e-ia.mjs` 与 `e2e-sweep.mjs` 已在隔离宿主上通过（`pnpm e2e --all` 会跑全部脚本），三个宽度的截图已写入验收记录（AGENTS.md「界面改动」）。脚本不检查这一条，由发布者确认。
@@ -465,10 +475,15 @@ Electron 版不读取钥匙串；早期 Tauri 版存在钥匙串里的旧条目�
 ### 脚本做什么
 
 1. `pnpm check`。
-2. 按远端 tag 计算版本；`pnpm build`、`pnpm payload` 注入 `DAILYBOT_VERSION`；从 `changes/` 生成更新说明，写进 electron-builder 的 `releaseInfo.releaseNotesFile`（私有仓库模式的 electron-updater 读不到 Release 正文，说明随 `latest-mac.yml` 发出）；`pnpm desktop:build` 后 `electron-builder --mac --arm64 --publish never`，用证书的 SHA-1 签名，生成 `Dailybot-<版本>-arm64.dmg`、`Dailybot-<版本>-arm64-mac.zip`、`.zip.blockmap` 与 `latest-mac.yml`。`electron-builder.yml` 设了 `forceCodeSigning`，签名失败时构建失败而不是产出未签名的应用。
+2. 计算版本并注入 `DAILYBOT_VERSION`，运行 build、payload、desktop:build；从 `changes/` 生成公开更新说明。
+   用证书的 SHA-1 指定签名，生成 `Dailybot-mac-arm64.dmg`、版本化 ZIP、blockmap 与 `latest-mac.yml`。
+   `forceCodeSigning` 保持开启；打包后核对应用内构建 SHA、版本和完整载荷，签名缺失时停止。
 3. 加了 `--bridge` 时再把 `mac-arm64/Dailybot.app` 打成 `Dailybot.app.tar.gz`（`COPYFILE_DISABLE=1`），用 `tauri signer sign` 生成 `.sig`。
-4. 打 tag 并推送，创建草稿 Release，逐个上传资产（`.dmg` 只在加了 `--dmg` 时上传；单个资产上传中断时只重传它，最多 3 次，`--clobber` 覆盖残留）；加了 `--bridge` 时再上传指向压缩包的 `latest.json`；最后发布。`.dmg` 无论如何都会构建（约一分钟），只是不一定上传。草稿不会被客户端看到，所以半完成的发布不会触发更新。
-5. 读回 `releases/latest`，核对本次应有的资产齐全、`latest-mac.yml` 的版本与 `.zip` 的 sha512 与本地一致，且远端 tag 指向发布时的 HEAD。
+4. 源码 tag 只推送到私有 origin，公开发行 tag 指向公开仓库自身的说明提交；不把私有源码推到发行仓库。
+   在公开发行仓库创建草稿 Release，上传并核对固定 DMG、ZIP、blockmap 与清单，发布前再次核对 PUBLIC 可见性和冻结源码 SHA。
+   草稿不会被客户端看到；失败清理仅处理本次创建的草稿和源码 tag，已发布或状态未知时保留现场。
+5. 读回公开 `releases/latest` 核对资产、版本与 ZIP sha512，检查公开 tag 指向冻结的说明提交、私有源码 tag 指向构建 SHA。
+   版本号同时考虑两仓库已有 tag，防止公开 tag 与源码 tag 序列冲突。
 
 发布过程出错时，只清理自己创建的草稿 Release 与 tag；Release 已是“已发布”或状态未知时不删除，请手动核对。中途被强行中断（例如 Ctrl-C 或杀掉进程）时清理不会运行，要自己查并删掉草稿 Release 与远端、本地 tag（2026-10-27 发生过一次）。
 

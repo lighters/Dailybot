@@ -43,5 +43,5 @@ mac:
 publish:
   provider: github
   owner: lighters
-  repo: Dailybot
-  private: true
+  repo: Dailybot-Releases
+  private: false

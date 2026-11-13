@@ -24,13 +24,12 @@ const TARGET = '0.20261019.2';
 const PREVIOUS = '0.20261019.1';
 const NOTES =
   '本次更新\n· 顶栏只留助手身份：点名字打开一页式的助手详情。\n· 只有标题\n' +
-  '完整更新记录：https://github.com/lighters/Dailybot/blob/v0.20261021.4/changes/index.html\n';
+  '完整更新记录：https://github.com/lighters/Dailybot-Releases/releases/tag/v0.20261021.4\n';
 const PREVIOUSLY_FAILED = '这个版本上次更新失败并已回退。可以再试一次；如果仍然失败，会再次回退到当前版本。';
 
 describe('update feed errors', () => {
   it('gives every category its Chinese status message', () => {
-    expect(statusMessage('noToken')).toBe('自动更新未设置');
-    expect(statusMessage('unauthorized')).toBe('更新令牌无效或已过期，请在更新设置中重新填写');
+    expect(statusMessage('unauthorized')).toBe('更新服务暂时无法访问，请稍后重试');
     expect(statusMessage('network')).toBe('无法连接 GitHub，稍后自动重试');
     expect(statusMessage('notFound')).toBe('还没有发布的版本');
     expect(statusMessage('badManifest')).toBe('更新信息格式错误');
@@ -176,7 +175,7 @@ describe('release notes', () => {
         { title: '顶栏只留助手身份', summary: '点名字打开一页式的助手详情。' },
         { title: '只有标题', summary: '' },
       ],
-      changesUrl: 'https://github.com/lighters/Dailybot/blob/v0.20261021.4/changes/index.html',
+      changesUrl: 'https://github.com/lighters/Dailybot-Releases/releases/tag/v0.20261021.4',
     });
   });
 
@@ -199,7 +198,9 @@ describe('release notes', () => {
       expect(ownPage(foreign), foreign).toBeNull();
       expect(readNotes(`完整更新记录：${foreign}`).changesUrl, foreign).toBeNull();
     }
-    expect(ownPage('https://github.com/lighters/Dailybot/releases')).toBe('https://github.com/lighters/Dailybot/releases');
+    expect(ownPage('https://github.com/lighters/Dailybot-Releases/releases'))
+      .toBe('https://github.com/lighters/Dailybot-Releases/releases');
+    expect(ownPage('https://github.com/lighters/Dailybot/releases')).toBeNull();
   });
 });
 

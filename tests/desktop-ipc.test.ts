@@ -6,10 +6,8 @@ import {
   answerPromptArgs,
   commandAllowed,
   commandErrorText,
-  saveTokenArgs,
   type LocalPage,
 } from '../desktop/electron/src/ipc';
-import { EMPTY_TOKEN, WRITE_FAILED } from '../desktop/electron/src/token';
 
 const uiRoot = '/Applications/Dailybot.app/Contents/Resources/app.asar/ui';
 const pageUrl = (page: string, root = uiRoot): string => pathToFileURL(join(root, page)).href;
@@ -17,10 +15,10 @@ const pages = Object.keys(PAGE_COMMANDS) as LocalPage[];
 const allCommands = pages.flatMap((page) => PAGE_COMMANDS[page]);
 
 describe('local page commands', () => {
-  it('lists the ten shell commands, each on its own page', () => {
+  it('keeps each public updater command on its own bundled page', () => {
     expect(PAGE_COMMANDS).toEqual({
       'index.html': ['host_state', 'retry_startup'],
-      'settings.html': ['token_configured', 'save_token', 'clear_token'],
+      'settings.html': ['update_channel', 'open_download'],
       'update.html': ['update_progress', 'cancel_update'],
       'prompt.html': ['update_prompt', 'answer_update_prompt', 'open_update_notes'],
     });
@@ -39,12 +37,15 @@ describe('local page commands', () => {
   });
 
   it('refuses a same-named file outside the bundled pages', () => {
-    expect(commandAllowed('save_token', pageUrl('settings.html', '/tmp/ui'), uiRoot)).toBe(false);
-    expect(commandAllowed('save_token', pageUrl('settings.html', `${uiRoot}/nested`), uiRoot)).toBe(false);
+    expect(commandAllowed('open_download', pageUrl('settings.html', '/tmp/ui'), uiRoot)).toBe(false);
+    expect(commandAllowed('open_download', pageUrl('settings.html', `${uiRoot}/nested`), uiRoot)).toBe(false);
     expect(commandAllowed('host_state', `file://${uiRoot}/../ui-copy/index.html`, uiRoot)).toBe(false);
   });
 
   it('refuses unknown commands, pages and sender URLs that do not parse', () => {
+    for (const removed of ['token_configured', 'save_token', 'clear_token']) {
+      expect(commandAllowed(removed, pageUrl('settings.html'), uiRoot)).toBe(false);
+    }
     expect(commandAllowed('uninstall', pageUrl('index.html'), uiRoot)).toBe(false);
     expect(commandAllowed('host_state', pageUrl('other.html'), uiRoot)).toBe(false);
     expect(commandAllowed('host_state', '', uiRoot)).toBe(false);
@@ -52,12 +53,6 @@ describe('local page commands', () => {
 });
 
 describe('command arguments', () => {
-  it('reads the token only from a string field', () => {
-    expect(saveTokenArgs({ token: 'ghp_x' })).toBe('ghp_x');
-    expect(() => saveTokenArgs({ token: 1 })).toThrow();
-    expect(() => saveTokenArgs(null)).toThrow();
-  });
-
   it('reads the prompt answer only from a boolean field', () => {
     expect(answerPromptArgs({ accept: true })).toBe(true);
     expect(answerPromptArgs({ accept: false })).toBe(false);
@@ -70,11 +65,9 @@ describe('command error text', () => {
   const GENERIC = '操作没有完成，请重试';
 
   it("passes on only the shell's own fixed messages", () => {
-    expect(commandErrorText(new Error(EMPTY_TOKEN))).toBe(EMPTY_TOKEN);
-    expect(commandErrorText(new Error(WRITE_FAILED))).toBe(WRITE_FAILED);
     let badArguments: unknown = null;
     try {
-      saveTokenArgs(null);
+      answerPromptArgs(null);
     } catch (error) {
       badArguments = error;
     }

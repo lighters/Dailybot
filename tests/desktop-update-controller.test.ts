@@ -18,7 +18,6 @@ import { keepResult, readResult, recordFailedVersion } from '../desktop/electron
 
 const CURRENT = '0.1';
 const NEW = '0.2';
-const TOKEN = 'ghp_test_token';
 const NOW = new Date(Date.UTC(2026, 9, 21, 8, 0, 0));
 const SKIPPED = '0.2 上次更新失败，不再自动提示；可以用“检查更新”重试';
 const DOWNLOAD_FAILED = '更新失败：下载更新失败';
@@ -106,7 +105,6 @@ let updater: ScriptedUpdater;
 let progress: ApplyProgress;
 let controller: UpdateController;
 let logLines: string[];
-let token: string | null;
 let dataDirReads: number;
 let roots: UpdateRoots;
 let hostSteps: string[];
@@ -122,14 +120,13 @@ beforeEach(() => {
   ui = recordingUi();
   found = { version: NEW, notes: '· 新功能：说明' };
   feed = {
-    check: async (given) => {
-      expect(given).toBe(TOKEN);
+    check: async (...args) => {
+      expect(args).toEqual([]);
       return found;
     },
   };
   updater = scriptedUpdater();
   logLines = [];
-  token = TOKEN;
   dataDirReads = 0;
   hostSteps = [];
   const host: ApplyHost = {
@@ -142,14 +139,13 @@ beforeEach(() => {
   };
   progress = new ApplyProgress((state, text) => controller.progressChanged(state, text));
   controller = new UpdateController({
-    feed: { check: (given) => feed.check(given) },
+    feed: { check: () => feed.check() },
     updater,
     host,
     ui,
     progress,
     roots,
     current: CURRENT,
-    loadToken: () => token,
     activeTasks: async () => 2,
     dataDir: async () => {
       dataDirReads += 1;
@@ -208,14 +204,11 @@ describe('update checks', () => {
     ]);
   });
 
-  it('shows a missing token on the status line only, without a notification', async () => {
-    token = null;
+  it('checks the public feed even when an old token path cannot be read as a file', async () => {
+    mkdirSync(join(roots.updatesRoot, 'github-release-token'), { recursive: true });
     await controller.refresh(false);
-    await controller.refresh(false);
-    expect(ui.calls).toEqual([
-      ['setStatus', '自动更新未设置', false],
-      ['setStatus', '自动更新未设置', false],
-    ]);
+    expect(ui.calls).toContainEqual(['setStatus', '更新到 0.2', true]);
+    expect(named('ask')).toEqual([['ask', NEW]]);
   });
 
   it('notifies a repeated check failure once and keeps an update already found', async () => {
@@ -240,17 +233,17 @@ describe('update checks', () => {
     };
     await controller.refresh(true);
     expect(JSON.stringify([ui.calls, logLines])).not.toContain(secret);
-    expect(ui.calls).toContainEqual(['setStatus', '更新令牌无效或已过期，请在更新设置中重新填写', false]);
+    expect(ui.calls).toContainEqual(['setStatus', '更新服务暂时无法访问，请稍后重试', false]);
   });
 
-  it('shows a rejected token from the release pre-flight as a token problem', async () => {
+  it('reports public feed access failures without asking the user for credentials', async () => {
     feed.check = async () => {
       throw new FeedFailure('unauthorized', 401);
     };
     await controller.refresh(false);
     expect(ui.calls).toEqual([
-      ['setStatus', '更新令牌无效或已过期，请在更新设置中重新填写', false],
-      ['notify', '更新令牌无效或已过期，请在更新设置中重新填写'],
+      ['setStatus', '更新服务暂时无法访问，请稍后重试', false],
+      ['notify', '更新服务暂时无法访问，请稍后重试'],
     ]);
   });
 
@@ -422,19 +415,14 @@ describe('update results', () => {
     ]);
   });
 
-  it('states the token after it is saved or cleared and drops the kept result line', async () => {
+  it('ignores a residual private-feed token while preserving the last rollback result', async () => {
+    mkdirSync(roots.updatesRoot, { recursive: true });
+    writeFileSync(join(roots.updatesRoot, 'github-release-token'), 'ghp_legacy_not_for_public_requests');
     keepResult(roots.updatesRoot, { outcome: 'RolledBack', version: NEW, message: 'long' });
     controller.showResultLine();
-    controller.refreshTokenStatus();
-    token = null;
-    controller.refreshTokenStatus();
     found = null;
-    token = TOKEN;
     await controller.refresh(false);
-    expect(ui.calls.slice(1)).toEqual([
-      ['setStatus', '自动更新：已设置令牌', false],
-      ['setStatus', '自动更新未设置', false],
-      ['setStatus', '已是最新版本', false],
-    ]);
+    expect(ui.calls.at(-1)).toEqual(['setStatus', '更新到 0.2 失败，已回退', false]);
+    expect(JSON.stringify(ui.calls)).not.toContain('ghp_legacy');
   });
 });
