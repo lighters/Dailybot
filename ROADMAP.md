@@ -52,6 +52,30 @@ Owner 选择固定自签名与公开下载。发行仓库 `lighters/Dailybot-Rel
 客户端匿名更新与固定 DMG 地址正在分支集成，[实施合同](docs/plans/2026-11-13-public-release.md)。
 固定证书仍需 Owner 在钥匙串创建；尚未发布安装包，不能把发行页或离线测试算作跨电脑更新已完成。
 
+## Rex / agy 架构质量路线图（2026-11-14）
+
+本节为行为保持的工程路线图，不替代下方产品主线。冻结基线 `5ed4ded9`，
+[审计报告与证据边界](docs/operations/2026-11-14-repository-audit.md) ·
+[编排与目录归属合同](docs/plans/2026-11-13-rex-repository-audit.md)。
+共享checkout的迁移改动及ROADMAP冲突未改；这些状态属于独立分支验证，不等于已合入或生产发布。
+
+| Phase / Owner | 交付物与代码边界 | 验收标准 | 当前状态 |
+| --- | --- | --- | --- |
+| Phase 1 / A–D | 四路审计、动态/跨层/Git证据、保护项清单；全仓分配但不承诺每条外部路径已实测 | 基线check、候选逐项主控核对、覆盖率缺失显式声明 | [x] 四路已交付，主干303/3378通过 |
+| Phase 1a / runtime | A-02旧step投影重载删除；仅runtime/step-projection | 事件体逐字相同、全量check、独立runtime审阅 | [x] 已验证并提交PR #117，待合入 |
+| Phase 1b / bots | B-01未调用摘要包装器删除；仅bots/summary | 真实事务写路径不变、全量check、独审 | [x] 已验证并提交PR #118，待合入 |
+| Phase 2a / api | B-06群聊复用共享分页值；仅api/group-routes | 原值/HTTP逻辑一致、全量check、独审 | [x] PR #119，待合入 |
+| Phase 2b / tests | D-06预算测试Date冻结和真实切日用例；仅tests | 保留全部原断言、真实timer、3次定向及全量check | [x] PR #120，303/3379，待合入 |
+| Phase 2c / guidance | D-05 AGENTS与checker/发行边界对齐 | 不放宽规则，文档链接/diff/独审 | [x] PR #121，待合入 |
+| Phase 3 / Astra | 汇总报告、按ownership/收益/风险排序的队列和验收标准 | 分清事实/候选/未知；不覆盖已有产品目标 | [x] 本报告与路线图已形成，独立分支待提交 |
+| Phase 4a / web | C-02孤儿账号CSS，C-04旧Page notice CSS，分别单卡 | 全量check、IA/sweep/Page相关回归、三宽对照和独审 | [ ] 下一自动批次 |
+| Phase 4b / engineering | E2E未登记场景、token覆盖与慢测试治理 | 逐项复现，不能删断言/缩短关键保护窗口求绿；前后耗时有依据 | [ ] 需收窄独立合同 |
+| Phase 4c / owners | 巨型文件职责拆分、低收益export收窄 | 无行为变化、冻结调用合同、完整回归；先解开并行修改 | [ ] 后续候选，尚未准入 |
+
+人工复核/不得自动删除：ModelService启动检查、Tauri迁移与更新回退、legacy存储兼容、offline work、
+仓外调用未知的HTTP入口。预算错误投影属于行为修复，必须先复现并单独授权范围，未混入清理。
+自动执行不跨这些门禁；不将“暂缓/保留”打成完成或声称所有技术债清零。
+
 ## 当前核心能力
 
 “已有”不等于完整真实业务验收通过；以下分别注明证据和限制。
