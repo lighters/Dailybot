@@ -67,8 +67,9 @@ Owner 选择固定自签名与公开下载。发行仓库 `lighters/Dailybot-Rel
 | Phase 2a / api | B-06群聊复用共享分页值；仅api/group-routes | 原值/HTTP逻辑一致、全量check、独审 | [x] PR #119，待合入 |
 | Phase 2b / tests | D-06预算测试Date冻结和真实切日用例；仅tests | 保留全部原断言、真实timer、3次定向及全量check | [x] PR #120，303/3379，待合入 |
 | Phase 2c / guidance | D-05 AGENTS与checker/发行边界对齐 | 不放宽规则，文档链接/diff/独审 | [x] PR #121，待合入 |
-| Phase 3 / Astra | 汇总报告、按ownership/收益/风险排序的队列和验收标准 | 分清事实/候选/未知；不覆盖已有产品目标 | [x] 本报告与路线图已形成，独立分支待提交 |
-| Phase 4a / web | C-02孤儿账号CSS，C-04旧Page notice CSS，分别单卡 | 全量check、IA/sweep/Page相关回归、三宽对照和独审 | [ ] 下一自动批次 |
+| Phase 3 / Astra | 汇总报告、按ownership/收益/风险排序的队列和验收标准 | 分清事实/候选/未知；不覆盖已有产品目标 | [x] PR #122，报告与路线图已推送 |
+| Phase 4a / web | C-02孤儿账号CSS，C-04旧Page notice CSS，分别单卡 | 全量check、IA/sweep/Page相关回归、三宽对照和独审 | [x] PR #123/#124，六组同DOM截图字节一致，待合入 |
+| 首轮组合 / Astra | 七项代码/规范增量隔离叠加，不合并main | check303/3379及IA/sweep/Page三场景 | [x] 已验证；#117–#124待合入，生产仍5ed4ded9 |
 | Phase 4b / engineering | E2E未登记场景、token覆盖与慢测试治理 | 逐项复现，不能删断言/缩短关键保护窗口求绿；前后耗时有依据 | [ ] 需收窄独立合同 |
 | Phase 4c / owners | 巨型文件职责拆分、低收益export收窄 | 无行为变化、冻结调用合同、完整回归；先解开并行修改 | [ ] 后续候选，尚未准入 |
 
