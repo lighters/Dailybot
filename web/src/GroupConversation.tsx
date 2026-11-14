@@ -83,6 +83,14 @@ type GroupConversationProps = {
 const time = (iso: string) => new Date(iso).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Shanghai' });
 const active = (task: TaskRecord) => task.status === 'queued' || task.status === 'running';
 
+function isMessageVisible(element: HTMLElement): boolean {
+  if (!element.isConnected || element.closest('[inert], [hidden]')) return false;
+  if (typeof element.checkVisibility === 'function') {
+    return element.checkVisibility({ visibilityProperty: true });
+  }
+  return getComputedStyle(element).visibility !== 'hidden';
+}
+
 // A per-viewer convenience: storage may be unavailable (private window, server rendering), and then the draft is empty.
 function storedDraft(key: string): string {
   try {
@@ -459,12 +467,17 @@ export function GroupConversation(props: GroupConversationProps) {
     if (!chat || !focus || pageOpen) return;
     const message = document.getElementById(`task-message-${focus.taskId}-${focus.part}`);
     if (message) {
-      following.current = false;
-      // Not smooth: the first frames of a smooth scroll are still near the bottom, the scroll handler takes that as
-      // following the latest messages again, and the next reload jumps back down past the card.
-      message.scrollIntoView({ behavior: 'instant', block: 'start' });
-      message.focus({ preventScroll: true });
-    } else {
+      if (isMessageVisible(message)) {
+        following.current = false;
+        // Not smooth: the first frames of a smooth scroll are still near the bottom, the scroll handler takes that as
+        // following the latest messages again, and the next reload jumps back down past the card.
+        message.scrollIntoView({ behavior: 'instant', block: 'start' });
+        message.focus({ preventScroll: true });
+      }
+      onFocused?.();
+      return;
+    }
+    if (box.current && isMessageVisible(box.current)) {
       reportError(OLDER_THAN_PAGE);
     }
     onFocused?.();

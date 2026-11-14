@@ -1,6 +1,6 @@
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { homedir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { openApplication } from '../../src/app/bootstrap.js';
 import { createHttpServer } from '../../src/api/routes.js';
 import type { ConnectorFetch } from '../../src/connectors/framework/http.js';
@@ -10,8 +10,9 @@ import { DEMO_BODY_CHARACTERS, DEMO_TOKEN, demoPlugin, DemoService } from '../..
 // R4-09 evidence host: the demo connector with a fake service, and one pending write card per screenshot width.
 // What the fake service received is kept in <dir>/remote-comments.json. Synthetic data only; never the user's.
 // Usage: node --import tsx scripts/e2e/connector-edit-host.mts <temp dir>   (port: DAILYBOT_PORT, default 4409)
-const dir = resolve(process.argv[2] ?? '');
-if (!process.argv[2] || dir.startsWith(join(homedir(), 'Library', 'Application Support', 'Dailybot'))) {
+const dir = realpathSync(resolve(process.argv[2] ?? '.'));
+const inside = relative(realpathSync(tmpdir()), dir);
+if (!process.argv[2] || !inside || inside === '..' || inside.startsWith(`..${sep}`) || isAbsolute(inside)) {
   console.error('connector-edit-host.mts 只能使用临时目录');
   process.exit(2);
 }
@@ -26,7 +27,7 @@ const fetcher: ConnectorFetch = async (input, init) => {
   return response;
 };
 const app = await openApplication({
-  dataDir: join(dir, 'app'),
+  dataDir: dir,
   delayMs: 1,
   connectorPlugins: [demoPlugin],
   connectorFetch: fetcher,
@@ -68,7 +69,14 @@ const draft = app.proposals.proposeLibraryWrite(draftTask.taskId, {
   title: '修复说明（合成）',
   content: '登录页白屏已在 1.4.3 修复。',
 });
-const server = await createHttpServer(app, { dataDir: join(dir, 'app') });
+const libraryCard = 'proposalId' in draft ? draft.proposalId : '';
+if (!libraryCard) {
+  await app.close();
+  throw new Error('connector-edit-host.mts 未能生成资料草稿卡');
+}
+writeFileSync(join(dir, 'seed.json'), JSON.stringify({ main: main.botId, cards, draft: DRAFT, remote, libraryCard }));
+const server = await createHttpServer(app, { dataDir: dir });
+const shutdown = () => void server.close().then(() => app.close()).then(() => process.exit(0));
+process.on('SIGTERM', shutdown);
+process.on('SIGINT', shutdown);
 await server.listen({ host: '127.0.0.1', port: Number(process.env.DAILYBOT_PORT ?? 4409) });
-writeFileSync(join(dir, 'seed.json'), JSON.stringify({ main: main.botId, cards, draft: DRAFT, remote, libraryCard: 'proposalId' in draft ? draft.proposalId : '' }));
-process.on('SIGTERM', () => void server.close().then(() => app.close()));

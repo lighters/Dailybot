@@ -7,9 +7,9 @@ import { setTimeout as delay } from 'node:timers/promises';
 
 const out = process.argv[2];
 const base = process.env.DAILYBOT_E2E_BASE;
-const playwright = process.env.DAILYBOT_E2E_PLAYWRIGHT;
-const executablePath = process.env.DAILYBOT_E2E_CHROME;
-assert(out && base && playwright && executablePath, 'Expected output, isolated base and browser environment');
+const playwright = process.env.DAILYBOT_E2E_PLAYWRIGHT || 'playwright-core';
+const executablePath = process.env.DAILYBOT_E2E_CHROME || undefined;
+assert(out && base, 'Expected output and isolated base environment');
 assert.match(base, /^http:\/\/127\.0\.0\.1:\d+$/u);
 mkdirSync(out, { recursive: true });
 const { chromium } = createRequire(import.meta.url)(playwright);
@@ -78,8 +78,6 @@ try {
   page.on('pageerror', error => report.pageErrors.push(error.message));
   await page.addInitScript(() => localStorage.setItem('dailybot.onboarding.completed', 'true'));
   await page.goto(base);
-  const explore = page.locator('.connect-card-link');
-  if (await explore.isVisible()) await explore.click();
   await page.locator('#chat-composer').waitFor();
 
   const projectionId = await send(page, '合成投影等待：整理离线验收清单甲');

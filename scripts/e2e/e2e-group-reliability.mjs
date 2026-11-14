@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { createHash, randomUUID } from 'node:crypto';
+import { mkdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { join, resolve } from 'node:path';
+import { tmpdir } from 'node:os';
+import { basename, join, sep } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
 // Run only against an isolated synthetic host. DAILYBOT_E2E_DATA_DIR supplies read-only call-ledger evidence.
@@ -12,12 +13,21 @@ const dataDir = process.env.DAILYBOT_E2E_DATA_DIR;
 const outDir = process.argv[2];
 assert(base && dataDir && outDir, 'Set DAILYBOT_E2E_BASE, DAILYBOT_E2E_DATA_DIR and an output directory');
 assert(/^https?:\/\/(127\.0\.0\.1|localhost):\d+$/u.test(base), 'An explicit isolated loopback host is required');
-assert(resolve(dataDir).startsWith('/tmp/') || resolve(dataDir).startsWith('/private/tmp/'), 'Only temporary data is allowed');
+const realTmp = realpathSync(tmpdir());
+const realData = realpathSync(dataDir);
+assert(realData !== realTmp && realData.startsWith(`${realTmp}${sep}`), 'Only temporary data under OS tmpdir is allowed');
 mkdirSync(outDir, { recursive: true });
 const { chromium } = createRequire(import.meta.url)(process.env.DAILYBOT_E2E_PLAYWRIGHT ?? 'playwright-core');
-const ledger = new DatabaseSync(join(dataDir, 'product.sqlite'), { readOnly: true });
-const browser = await chromium.launch();
-const report = { base, simulation: true, startedAt: new Date().toISOString(), cases: [], failures: [] };
+const report = {
+  base, dataDir: realData, simulation: true, startedAt: new Date().toISOString(),
+  mockedFaults: [
+    'G2-unknown-outcome-replay: page.route abort(failed) & 401 before unroute real HTTP retry',
+    'G2-offline-admission-rejection: page.route abort(internetdisconnected) before unroute real HTTP 403 & recovery',
+  ],
+  cases: [], failures: [],
+};
+let ledger;
+let browser;
 const tag = `reliability-${randomUUID().slice(0, 8)}`;
 const api = async (path, body) => {
   const response = await fetch(`${base}${path}`, body === undefined ? {} : {
@@ -85,40 +95,55 @@ async function verifyTarget(value, sent, expected) {
   } catch (error) { error.evidence = evidence; throw error; }
   return evidence;
 }
-assert.equal((await api('/api/status')).mode, 'simulation', 'This regression requires a Faux host');
-const milo = await bot('Milo', '合成验收：提取事实');
-const cue = await bot('Cue', '合成验收：核对待核项');
-const short = await bot('研究', '合成验收：短名称');
-const long = await bot('研究助手', '合成验收：长名称');
-const sameA = await bot('同名', '合成验收：成员甲');
-const sameB = await bot('同名', '合成验收：成员乙');
-for (const [viewportName, viewport] of [['desktop', { width: 1280, height: 800 }], ['phone', { width: 375, height: 812 }]]) {
-  const context = await browser.newContext({ viewport, deviceScaleFactor: 1 });
-  await context.addInitScript(() => localStorage.setItem('dailybot.onboarding.completed', 'true'));
-  const page = await context.newPage();
-  const viewGroups = {
-    draft: await group(`${viewportName}-draft`, [milo, cue]),
-    alternate: await group(`${viewportName}-alternate`, [milo]),
-    replay: await group(`${viewportName}-replay`, [milo, cue]),
-    rejected: await group(`${viewportName}-rejected`, [milo, cue]),
-    prefix: await group(`${viewportName}-prefix`, [short, long]),
-    same: await group(`${viewportName}-same`, [sameA, sameB]),
-  };
-  await page.goto(base);
-  await page.locator('.chat-header').waitFor();
-  async function run(name, action) {
-    const entry = { name, viewport: viewportName };
-    try { entry.evidence = await action(); entry.passed = true; }
-    catch (error) {
-      entry.evidence = error.evidence;
-      entry.passed = false;
-      entry.error = String(error);
-      report.failures.push({ name, viewport: viewportName, error: String(error) });
-    }
-    await page.screenshot({ path: join(outDir, `${viewportName}-${name}.png`) });
-    report.cases.push(entry);
-    console.log(JSON.stringify(entry));
-  }
+const expectedInstance = createHash('sha256').update(realData).digest('hex').slice(0, 16);
+try {
+  const [status, health] = await Promise.all([api('/api/status'), api('/api/health')]);
+  assert.equal(status.mode, 'simulation', 'This regression requires a Faux host');
+  assert.equal(status.environment, basename(realData), 'Host data directory must match DAILYBOT_E2E_DATA_DIR');
+  assert.equal(health.instance, expectedInstance, 'Host instance must match realpath of DAILYBOT_E2E_DATA_DIR');
+  ledger = new DatabaseSync(join(realData, 'product.sqlite'), { readOnly: true });
+  browser = await chromium.launch();
+  const milo = await bot('Milo', '合成验收：提取事实');
+  const cue = await bot('Cue', '合成验收：核对待核项');
+  const short = await bot('研究', '合成验收：短名称');
+  const long = await bot('研究助手', '合成验收：长名称');
+  const sameA = await bot('同名', '合成验收：成员甲');
+  const sameB = await bot('同名', '合成验收：成员乙');
+  for (const [viewportName, viewport] of [['desktop', { width: 1280, height: 800 }], ['phone', { width: 375, height: 812 }]]) {
+    const context = await browser.newContext({ viewport, deviceScaleFactor: 1 });
+    try {
+      await context.addInitScript(() => localStorage.setItem('dailybot.onboarding.completed', 'true'));
+      const page = await context.newPage();
+      const errors = [];
+      page.on('pageerror', error => errors.push(String(error)));
+      const viewGroups = {
+        draft: await group(`${viewportName}-draft`, [milo, cue]),
+        alternate: await group(`${viewportName}-alternate`, [milo]),
+        replay: await group(`${viewportName}-replay`, [milo, cue]),
+        rejected: await group(`${viewportName}-rejected`, [milo, cue]),
+        prefix: await group(`${viewportName}-prefix`, [short, long]),
+        same: await group(`${viewportName}-same`, [sameA, sameB]),
+      };
+      await page.goto(base);
+      await page.locator('.chat-header').waitFor();
+      async function run(name, action) {
+        const errorStart = errors.length;
+        const entry = { name, viewport: viewportName };
+        try {
+          entry.evidence = await action();
+          const caseErrors = errors.slice(errorStart);
+          assert.deepEqual(caseErrors, [], `Unexpected page errors: ${caseErrors.join('; ')}`);
+          entry.passed = true;
+        } catch (error) {
+          entry.evidence = error.evidence;
+          entry.passed = false;
+          entry.error = String(error);
+          report.failures.push({ name, viewport: viewportName, error: String(error) });
+        }
+        await page.screenshot({ path: join(outDir, `${viewportName}-${name}.png`) });
+        report.cases.push(entry);
+        console.log(JSON.stringify(entry));
+      }
   await run('G1-draft-reload-and-switch', async () => {
     await open(page, viewGroups.draft);
     await pick(page, milo);
@@ -175,10 +200,43 @@ for (const [viewportName, viewport] of [['desktop', { width: 1280, height: 800 }
     assert(changed.ok, 'Change group members after the uncertain request has completed');
     await page.reload();
     await page.locator('.group-conversation').waitFor();
+    await page.locator('#chat-composer').waitFor();
     assert.equal(await page.locator('#chat-composer').inputValue(), draft, 'Unknown outcome retains retry draft');
-    const retried = await send(page);
-    await complete(viewGroups.replay, retried.task.taskId);
+    const pendingKey = `dailybot.pending.group:${viewGroups.replay.groupId}`;
+    const pendingBefore = await page.evaluate(key => JSON.parse(localStorage.getItem(key) ?? 'null'), pendingKey);
+    assert(pendingBefore, 'Unknown outcome retains pending request record');
+    assert.equal(pendingBefore.requestId, submitted.body.requestId, 'Reload retry preserves frozen request ID');
+    assert.deepEqual(pendingBefore.mentions ?? [], submitted.body.mentions ?? [], 'Reload retry preserves frozen mentions');
+    assert.equal(pendingBefore.quoteMessageId, submitted.body.quoteMessageId, 'Reload retry preserves frozen quote');
+    assert.equal(pendingBefore.content, submitted.body.content, 'Reload retry preserves frozen content');
+    const lookupUrl = `/api/groups/${viewGroups.replay.groupId}/messages/requests/${encodeURIComponent(submitted.body.requestId)}`;
+    let extraPosts = 0;
+    const trackPost = request => {
+      if (request.url().includes(`/api/groups/${viewGroups.replay.groupId}/messages`) && request.method() === 'POST') {
+        extraPosts += 1;
+      }
+    };
+    page.on('request', trackPost);
+    const lookupPromise = page.waitForResponse(
+      response => response.url().endsWith(lookupUrl) && response.request().method() === 'GET',
+    );
+    let retriedTask;
+    let lookupStatus;
+    try {
+      await page.getByRole('button', { name: '发送消息', exact: true }).click();
+      const lookupRes = await lookupPromise;
+      lookupStatus = lookupRes.status();
+      assert.equal(lookupStatus, 200, `Lookup response: ${lookupStatus}`);
+      retriedTask = await lookupRes.json();
+    } finally {
+      page.off('request', trackPost);
+    }
+    assert.equal(extraPosts, 0, 'Lookup reconciliation must not issue a duplicate POST');
+    await page.locator('.error-banner').filter({ hasText: '上一条消息之前已经发出' }).waitFor();
+    await page.waitForFunction(key => localStorage.getItem(key) === null, pendingKey, { timeout: 3000 });
+    await complete(viewGroups.replay, retriedTask.taskId);
     const after = await chat(viewGroups.replay);
+    const retried = { requestId: submitted.body.requestId, lookupStatus, pendingBefore, task: retriedTask };
     const evidence = {
       submitted, retried,
       before: {
@@ -189,8 +247,9 @@ for (const [viewportName, viewport] of [['desktop', { width: 1280, height: 800 }
       },
     };
     try {
-      assert.deepEqual(retried.body, submitted.body, 'Reload retry preserves frozen request ID, mentions and quote');
-      assert.equal(retried.task.taskId, submitted.task.taskId, 'Retry reuses committed task');
+      assert.equal(retriedTask.taskId, submitted.task.taskId, 'Retry reuses committed task');
+      assert.deepEqual(retriedTask.groupMentions ?? [], submitted.body.mentions ?? [], 'Committed task retains frozen mentions');
+      assert.equal(retriedTask.quote?.messageId, submitted.body.quoteMessageId, 'Committed task retains frozen quote');
       assert.deepEqual(evidence.after, evidence.before, 'Retry does not add messages, tasks or model calls');
     } catch (error) { error.evidence = evidence; throw error; }
     return evidence;
@@ -204,26 +263,39 @@ for (const [viewportName, viewport] of [['desktop', { width: 1280, height: 800 }
     await page.route(pattern, route => route.abort('internetdisconnected'));
     const offline = page.waitForEvent('requestfailed', request => request.url().includes(`/groups/${value.groupId}/messages`));
     await page.getByRole('button', { name: '发送消息', exact: true }).click();
-    await offline;
+    const offlineRequest = await offline;
+    const offlineBody = offlineRequest.postDataJSON();
+    assert(offlineBody?.requestId, 'Offline group send must carry a requestId');
+    await page.locator('.error-banner').waitFor();
+    await waitFor(async () => !(await page.locator('#chat-composer').isDisabled()), 'offline group send settles');
     await page.unroute(pattern);
+    const key = `dailybot.pending.group:${value.groupId}`;
+    const pendingOffline = await page.evaluate(storageKey => JSON.parse(localStorage.getItem(storageKey) ?? 'null'), key);
+    assert.equal(pendingOffline?.requestId, offlineBody.requestId, 'Offline send retains frozen requestId');
     const changed = await fetch(`${base}/api/groups/${value.groupId}`, {
       method: 'PATCH', headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ expectedRevision: value.revision, memberBotIds: [cue.botId] }),
     });
     assert(changed.ok);
     await page.reload();
-    const rejected = page.waitForResponse(response => response.status() === 403 && response.url().includes('/messages'));
+    await page.locator('.group-conversation').waitFor();
+    await page.locator('#chat-composer').waitFor();
+    const lookupUrl = `/api/groups/${value.groupId}/messages/requests/${encodeURIComponent(offlineBody.requestId)}`;
+    const lookup404 = page.waitForResponse(
+      response => response.url().endsWith(lookupUrl) && response.request().method() === 'GET',
+    );
     await page.getByRole('button', { name: '发送消息', exact: true }).click();
-    const denied = await rejected;
-    assert.match((await denied.json()).error, /只能 @ 本群的成员/u);
-    const key = `dailybot.pending.group:${value.groupId}`;
-    await page.waitForFunction(key => localStorage.getItem(key) === null, key, { timeout: 3000 });
+    const lookupRes = await lookup404;
+    assert.equal(lookupRes.status(), 404, 'Offline request was never admitted');
+    await page.locator('.error-banner').filter({ hasText: '点名信息已失效' }).waitFor();
+    await page.waitForFunction(storageKey => localStorage.getItem(storageKey) === null, key, { timeout: 3000 });
     assert.equal((await chat(value)).tasks.length, 0, 'Rejected request was never admitted');
     await page.locator('#chat-composer').fill('合成验收：恢复后发送一条新消息。');
     const sent = await send(page);
+    assert(sent.body.requestId && sent.body.requestId !== offlineBody.requestId, 'New message uses a fresh requestId');
     const result = await verifyTarget(value, sent, []);
     assert.equal((await chat(value)).tasks.length, 1, 'Only the new message creates work');
-    return result;
+    return { ...result, abandonedRequestId: offlineBody.requestId };
   });
   await run('G3-prefix-delete-only-short-mention', async () => {
     await open(page, viewGroups.prefix);
@@ -248,10 +320,17 @@ for (const [viewportName, viewport] of [['desktop', { width: 1280, height: 800 }
     await page.locator('#chat-composer').pressSequentially('仅选中的成员回答。');
     return verifyTarget(viewGroups.same, await send(page), [sameB.botId]);
   });
-  await context.close();
+    } finally {
+      await context.close();
+    }
+  }
+} catch (error) {
+  report.failures.push({ name: 'setup', error: String(error) });
+  throw error;
+} finally {
+  await browser?.close();
+  ledger?.close();
+  report.finishedAt = new Date().toISOString();
+  writeFileSync(join(outDir, 'group-reliability.json'), JSON.stringify(report, null, 2));
+  if (report.failures.length) process.exitCode = 1;
 }
-await browser.close();
-ledger.close();
-report.finishedAt = new Date().toISOString();
-writeFileSync(join(outDir, 'group-reliability.json'), JSON.stringify(report, null, 2));
-if (report.failures.length) process.exitCode = 1;

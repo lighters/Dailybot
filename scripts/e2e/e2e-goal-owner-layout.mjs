@@ -68,8 +68,11 @@ try {
         localStorage.setItem('dailybot.theme', theme);
       }, { dailyId: seed.dailyId, theme });
       await page.goto(base);
-      if (await page.locator('.mobile-menu').isVisible())
+      await page.locator('#chat-composer').waitFor();
+      if (await page.locator('.mobile-menu').isVisible()) {
         await page.locator('.mobile-menu').click();
+        await page.locator('.sidebar.open').waitFor();
+      }
       await page.locator('.rail-goals').click();
       await page.locator('.side-panel .result-open').filter({ hasText: item.goalTitle }).click();
       const row = page.locator('.goal-page>.panel-card>.panel-row').filter({

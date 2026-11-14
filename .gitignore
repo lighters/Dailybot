@@ -1365,3 +1365,16 @@ outputs/nightly-20261113/*
 !outputs/nightly-20261113/ui-return-inbox-375.png
 !outputs/nightly-20261113/ui-return-soak-final.mjs
 !outputs/nightly-20261113/ui-return-summary.json
+
+# Reviewed synthetic E2E118 evidence: no database, credentials or full runtime exports.
+!outputs/e2e118-20261114/
+outputs/e2e118-20261114/*
+!outputs/e2e118-20261114/verification.json
+!outputs/e2e118-20261114/before-panel-1280.png
+!outputs/e2e118-20261114/after-panel-1280.png
+!outputs/e2e118-20261114/before-panel-1920.png
+!outputs/e2e118-20261114/after-panel-1920.png
+!outputs/e2e118-20261114/before-panel-375.png
+!outputs/e2e118-20261114/after-panel-375.png
+!outputs/e2e118-20261114/before-jump-375.png
+!outputs/e2e118-20261114/after-jump-375.png

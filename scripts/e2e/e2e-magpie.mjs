@@ -6,10 +6,10 @@ import { join } from 'node:path';
 
 const out = process.argv[2];
 const base = process.env.DAILYBOT_E2E_BASE;
-const playwrightPkg = process.env.DAILYBOT_E2E_PLAYWRIGHT;
-const executablePath = process.env.DAILYBOT_E2E_CHROME;
-if (!out || !base || !playwrightPkg || !executablePath) {
-  throw new Error('Expected output directory, host and managed browser environment');
+const playwrightPkg = process.env.DAILYBOT_E2E_PLAYWRIGHT || 'playwright-core';
+const executablePath = process.env.DAILYBOT_E2E_CHROME || undefined;
+if (!out || !base) {
+  throw new Error('Expected output directory and host environment');
 }
 mkdirSync(out, { recursive: true });
 const { chromium } = createRequire(import.meta.url)(playwrightPkg);

@@ -21,6 +21,7 @@ async function open(width, height) {
   page.on('pageerror', error => failures.push(`${width}: ${error.message}`));
   await page.addInitScript(() => localStorage.setItem('dailybot.onboarding.completed', 'true'));
   await page.goto(base);
+  await page.locator('.chat-header').waitFor();
   if (await page.locator('.mobile-menu').isVisible()) await page.click('.mobile-menu');
   await page.click(GROUP_ITEM);
   await page.waitForSelector('.group-heading');

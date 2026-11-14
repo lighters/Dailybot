@@ -6,15 +6,28 @@ import { join, resolve } from 'node:path';
 import { openApplication } from '../../dist/server/app/bootstrap.js';
 import { createHttpServer } from '../../dist/server/api/routes.js';
 
-// Use pw-local node and its module-path; launch only the matching managed browser with a fresh context.
-const { chromium } = createRequire(import.meta.url)(process.env.DAILYBOT_E2E_PLAYWRIGHT ?? 'playwright');
+// Use pw-local node and its module-path; launch only the matching managed headless Chromium with a fresh context.
+const { chromium } = createRequire(import.meta.url)(process.env.DAILYBOT_E2E_PLAYWRIGHT ?? 'playwright-core');
 const output = resolve(process.argv[2] ?? '/tmp/dailybot-rich-copy-evidence');
 await mkdir(output, { recursive: true });
 const dataDir = await mkdtemp(join(tmpdir(), 'dailybot-rich-copy-'));
-const app = await openApplication({ dataDir, delayMs: 1 });
-const server = await createHttpServer(app, { dataDir });
+let app;
+let server;
 let browser;
+let context;
+const errors = [];
+const report = {
+  provider: 'Faux fixture; no model requests',
+  managedChromium: true,
+  clipboardIsolation: 'headless-process-isolated',
+  realClipboard: true,
+  previousClipboardRead: false,
+  passed: false,
+  errors,
+};
 try {
+  app = await openApplication({ dataDir, delayMs: 1 });
+  server = await createHttpServer(app, { dataDir });
   const bot = app.bots.list().find(value => value.isMain);
   assert.ok(bot);
   const content = '# 合成验收纪要\n\n| 决策 | 负责人 | 期限 |\n|---|---|---|\n| 暂缓上线 | 待核 | 待核 |' +
@@ -25,15 +38,22 @@ try {
   await server.listen({ host: '127.0.0.1', port: 0 });
   const origin = server.listeningOrigin;
   browser = await chromium.launch();
-  const context = await browser.newContext({ viewport: { width: 1280, height: 820 } });
+  context = await browser.newContext({ viewport: { width: 1280, height: 820 } });
   await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin });
+  await context.addInitScript(() => localStorage.setItem('dailybot.onboarding.completed', 'true'));
   const page = await context.newPage();
-  const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   await page.goto(origin);
-  const message = page.locator(`#task-message-${task.taskId}-assistant`);
-  await message.getByRole('button', { name: '复制', exact: true }).click();
-  await message.getByRole('button', { name: '已复制', exact: true }).waitFor();
+  await page.locator('.rail-results').click();
+  const region = page.locator('.results-panel[aria-label="已保存成果"]');
+  await region.waitFor();
+  await region.locator('.results-candidates > summary').click();
+  const candidate = region.locator('.results-candidates .result-entry').filter({ hasText: '合成验收纪要' });
+  await candidate.getByRole('button', { name: '历史与管理', exact: true }).click();
+  await page.getByRole('heading', { name: '历史与管理', exact: true }).waitFor();
+  const panel = page.locator('.side-panel');
+  await panel.getByRole('button', { name: '复制全文', exact: true }).click();
+  await panel.getByRole('button', { name: '已复制', exact: true }).waitFor();
   // Read only after our button wrote the synthetic reply; never inspect the previous clipboard contents.
   const copied = await page.evaluate(async () => {
     const items = await navigator.clipboard.read();
@@ -72,17 +92,26 @@ try {
   assert.equal(await page.evaluate(() => Boolean(window.copyInjected)), false);
   assert.deepEqual(errors, []);
   await target.screenshot({ path: join(output, 'rich-copy-pasted.png') });
-  await writeFile(join(output, 'rich-copy.json'), JSON.stringify({
-    provider: 'Faux fixture; no model requests',
-    managedChromium: true, realClipboard: true, types: copied.types,
-    exactPlainText: true, headingPreserved: true, tablePreserved: true,
-    sourceLinkPreserved: true, uncertainFieldsPreserved: true, escapedModelHtml: true,
-    pasteIntoContentEditable: true, previousClipboardRead: false, errors,
-  }, null, 2) + '\n');
+  Object.assign(report, {
+    types: copied.types,
+    exactPlainText: true,
+    headingPreserved: true,
+    tablePreserved: true,
+    sourceLinkPreserved: true,
+    uncertainFieldsPreserved: true,
+    escapedModelHtml: true,
+    pasteIntoContentEditable: true,
+    passed: true,
+  });
   console.log(JSON.stringify({ ok: true, output }));
+} catch (error) {
+  report.error = String(error);
+  process.exitCode = 1;
 } finally {
+  await writeFile(join(output, 'rich-copy.json'), `${JSON.stringify(report, null, 2)}\n`);
+  await context?.close();
   await browser?.close();
-  await server.close();
-  await app.close();
+  await server?.close();
+  await app?.close();
   await rm(dataDir, { recursive: true, force: true });
 }
