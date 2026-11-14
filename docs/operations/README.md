@@ -152,6 +152,8 @@
 | 11-14 | [chat-pagination-dedup](2026-11-14-chat-pagination-dedup.md) | 群聊复用共享分页常量，HTTP逻辑不变，全量检查及独审 |
 | 10-24 | [pending-summary](2026-10-24-pending-summary-acceptance.md) | 待处理汇总（R4-07 方向 B） |
 
+- [首屏与技能E2E维护](2026-11-14-e2e-entry-skills.md)：按现行连接旅程核对唯一入口，技能409/草稿/导入状态硬断言。
+
 ### 记忆、职责与技能
 
 | 日期 | 记录 | 范围 |
