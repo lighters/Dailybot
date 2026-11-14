@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { NotificationRecord } from '../../src/notifications/service';
 import { api } from './api';
+import { SettingsButton } from './SettingsButton';
 import { subscribeProductEvents } from './events';
 import { clientLine, deliveryLabel, type NotificationClient } from './notification-view';
 
@@ -33,14 +34,22 @@ export function NotificationSettingsView({ status, desktop, testing, error, onTe
             </div>
             {desktop && needsSystemSettings && (
               <div className="settings-row-control">
-                <a className="settings-button" href="dailybot-client://notification-settings">打开系统设置</a>
+                <SettingsButton render={<a href="dailybot-client://notification-settings" />}>打开系统设置</SettingsButton>
               </div>
             )}
           </div>
           <div className="settings-row">
             <div className="settings-row-text"><strong>测试通知</strong><small>{TEST_NOTE}</small></div>
             <div className="settings-row-control">
-              <button className="settings-button" disabled={testing} onClick={onTest}>发送测试通知</button>
+              <SettingsButton
+                disabled={testing}
+                focusableWhenDisabled
+                aria-busy={testing || undefined}
+                data-agent-confirm="向这台电脑发送一条测试通知"
+                onClick={onTest}
+              >
+                发送测试通知
+              </SettingsButton>
             </div>
           </div>
         </div>

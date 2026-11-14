@@ -349,6 +349,12 @@ pnpm exec electron-builder --projectDir desktop --mac --arm64 --publish never \
 - 设置无效时外壳弹出“这个验收构建的数据目录配置无效”并退出。正式包两个字段都没有。
 - 验收结束：`launchctl bootout gui/$(id -u)/com.dailybot.host.acceptance`，再删除验收目录与 `~/Library/Caches/com.dailybot.desktop.acceptance.ShipIt`、`~/Library/Caches/dailybot-acceptance-updater`。
 
+### ui-sdk 设置控件验证
+
+通用页主题选择用方向键切换，显示隐藏与归档助手用空格切换；设置按钮等待时保留焦点，不重复提交。
+`pnpm e2e e2e-ui-sdk-settings.mjs --keep` 在合成 API 的隔离浏览器中检查三宽深浅色、键盘、配对失败重试和 agent 边界。
+这里的 agent bridge 只在测试中创建，不对真实产品开放新权限；公开更新仍由 Mac 客户端处理。
+
 ### 安装与首次打开
 
 1. 从[公开发行页](https://github.com/lighters/Dailybot-Releases)下载 `Dailybot-mac-arm64.dmg`，把 Dailybot 拖到“应用程序”。

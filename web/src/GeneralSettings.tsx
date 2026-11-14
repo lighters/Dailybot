@@ -1,4 +1,7 @@
 import { useEffect, useState } from 'react';
+import { SegmentedControl, SegmentedControlItem } from '@ui-sdk/react/segmented-control';
+import { Switch, SwitchThumb } from '@ui-sdk/react/switch';
+import { SettingsButton } from './SettingsButton';
 import { api, ApiError } from './api';
 import { useSettingsHooks } from './settings-context';
 import { THEME_LABELS, THEMES } from './theme';
@@ -18,25 +21,34 @@ export function GeneralSettings() {
           <div className="settings-row">
             <div className="settings-row-text"><strong>主题</strong><small>跟随系统，或固定浅色、深色；只保存在这台设备</small></div>
             <div className="settings-row-control">
-              <div className="segmented segmented-text" role="group" aria-label="主题">
+              <SegmentedControl
+                className="settings-theme-control"
+                aria-label="主题"
+                value={hooks.theme}
+                onValueChange={value => {
+                  const theme = THEMES.find(theme => theme === value);
+                  if (theme) hooks.onTheme(theme);
+                }}
+              >
                 {THEMES.map(theme => (
-                  <button key={theme} aria-pressed={hooks.theme === theme} onClick={() => hooks.onTheme(theme)}>
-                    {THEME_LABELS[theme]}
-                  </button>
+                  <SegmentedControlItem key={theme} value={theme}>{THEME_LABELS[theme]}</SegmentedControlItem>
                 ))}
-              </div>
+              </SegmentedControl>
             </div>
           </div>
-          <div className="settings-row">
+          <div className="settings-row settings-switch-row">
             <div className="settings-row-text"><strong>显示隐藏与归档的助手</strong><small>左栏也列出你隐藏或归档的助手</small></div>
             <div className="settings-row-control">
-              <button
-                className="switch"
-                role="switch"
-                aria-checked={hooks.showAll}
+              <Switch
+                className="settings-switch"
+                checked={hooks.showAll}
                 aria-label="显示隐藏与归档的助手"
-                onClick={hooks.onToggleShowAll}
-              />
+                onCheckedChange={checked => {
+                  if (checked !== hooks.showAll) hooks.onToggleShowAll();
+                }}
+              >
+                <SwitchThumb />
+              </Switch>
             </div>
           </div>
         </div>
@@ -98,23 +110,31 @@ function PhoneAccess() {
             </div>
             {status?.localAuthorization && (
               <div className="settings-row-control">
-                <button className="settings-button" disabled={busy} onClick={() => void createInvite()}>生成配对码</button>
+                <SettingsButton
+                  disabled={busy}
+                  focusableWhenDisabled
+                  pendingAnnouncement="正在生成配对码"
+                  data-agent-confirm="生成允许新设备配对的访问码"
+                  onClick={createInvite}
+                >
+                  生成配对码
+                </SettingsButton>
               </div>
             )}
           </div>
         )}
         {invite && (
-          <div className="settings-row settings-invite">
+          <div className="settings-row settings-invite" data-agent-hidden>
             {invite.enabled ? (
               <>
                 <p>
                   配对码 <strong>{invite.pairingCode}</strong>
-                  <button onClick={() => void copy(invite.pairingCode ?? '', '配对码')}>复制</button>
+                  <SettingsButton onClick={() => copy(invite.pairingCode ?? '', '配对码')}>复制配对码</SettingsButton>
                 </p>
                 {invite.urls?.map(url => (
                   <p key={url}>
                     <a href={url} target="_blank" rel="noreferrer">{url}</a>
-                    <button onClick={() => void copy(url, '地址')}>复制</button>
+                    <SettingsButton onClick={() => copy(url, '地址')}>复制地址</SettingsButton>
                   </p>
                 ))}
               </>

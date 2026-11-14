@@ -21,6 +21,23 @@ docs/operations/screenshots/
 
 # Runtime exports are local; commit only reviewed acceptance evidence below.
 outputs/*
+!outputs/ui-sdk-settings-20261113/
+outputs/ui-sdk-settings-20261113/*
+!outputs/ui-sdk-settings-20261113/index.html
+!outputs/ui-sdk-settings-20261113/verification.json
+!outputs/ui-sdk-settings-20261113/review.md
+!outputs/ui-sdk-settings-20261113/before-general-light-1280.png
+!outputs/ui-sdk-settings-20261113/after-general-light-1280.png
+!outputs/ui-sdk-settings-20261113/before-general-light-1920.png
+!outputs/ui-sdk-settings-20261113/after-general-light-1920.png
+!outputs/ui-sdk-settings-20261113/before-general-light-375.png
+!outputs/ui-sdk-settings-20261113/after-general-light-375.png
+!outputs/ui-sdk-settings-20261113/before-general-dark-375.png
+!outputs/ui-sdk-settings-20261113/after-general-dark-375.png
+!outputs/ui-sdk-settings-20261113/before-notifications-light-375.png
+!outputs/ui-sdk-settings-20261113/after-notifications-light-375.png
+!outputs/ui-sdk-settings-20261113/before-updates-light-375.png
+!outputs/ui-sdk-settings-20261113/after-updates-light-375.png
 !outputs/public-release-20261113/
 outputs/public-release-20261113/*
 !outputs/public-release-20261113/before-light-1280.png

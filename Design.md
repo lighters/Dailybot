@@ -122,6 +122,15 @@ Owner 的 Grokbot 对照覆盖有消息会话的留白与字号：聊天滚动�
 启用前说明企业模型对话与所选资料的数据去向。自配模型仍优先，没有可用自配模型才使用已授权企业模型。
 此授权只提供模型访问，不授予助手任何电脑、连接器或外部写入权限；未部署真实服务前不声称企业版上线。
 
+## ui-sdk 控件统一（2026-11-13）
+
+- 默认样式的 `--ui-*` 映射到现有 token，不另建黑白主题；设置仍用薄荷色、既有卡片和胶囊动作。
+- 通用页的主题为 ui-sdk 单选组（一个 Tab 停靠、方向键切换），显示归档助手为受控 Switch。
+- 通用、通知、更新页复用 `SettingsButton`，保留链接语义、44px 命中区和等待时焦点；设置行统一四像素间距。
+- 手机开关与标签同一行，较长主题选择另起一行；不增加入口或修改模型、预算与授权规则。
+- agent bridge 仅用于合成测试，未注册生产 WebMCP；配对码区域标记隐藏，敏感动作标记需人确认，后端权限不变。
+- [前后对照及验收边界](docs/operations/2026-11-13-ui-sdk-settings-review.md)。复杂弹窗及权限表单尚未迁移。
+
 ## 入口清单
 
 右栏只有一块面板；能打开它的控件和面板的五种内容一一对应（代码：`web/src/panel.ts` 的 `PANEL_SECTIONS`；`tests/navigation.test.ts` 核对本表，`scripts/e2e/e2e-ia.mjs` 在真实页面核对）。助手对话的顶栏只有 `.bot-heading`，群对话的顶栏只有 `.group-heading`，两者不同时出现。聊天顶栏不放任何工具按钮——参考 Grok Bot：“As agents take on more responsibility, the interface should ask less of the person.”

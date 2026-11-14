@@ -624,3 +624,10 @@
 - `codesign -d -r-` 的 designated requirement 写在 stdout；校验身份要检查实际叶证书哈希，不能只读 stderr 中的显示名称。
 - 原生升级夹具要保留 ZIP 归档目标：单独 `--dir` 不生成 `app-update.yml`，下载阶段会因缓存配置缺失报 ENOENT。
   本机 generic 源、合成数据与相同签名可以验证 Squirrel 替换和恢复；公开下载及跨电脑使用另记证据。
+
+## 2026-11-13 · ui-sdk 设置控件
+
+- 装默认 CSS 不等于统一设计语言：先把 ui-sdk token 映射到现有主题，再迁移交互，避免两套颜色和尺寸。
+- 原生控件换 SDK 时保留可访问名称、受控值、提交门槛和链接语义；等待状态测试要实际验证焦点与重复请求。
+- React 夹具不要把 node_modules 符号链接到另一个 Vite 根；不同真实路径可造成 React 多实例，使用隔离冻结安装。
+- agent snapshot 是组件可见性，不是 DOM 保密或产品授权；权限相关行为只在合成夹具验证，不自动注册生产 bridge。
