@@ -111,7 +111,7 @@ kill %1
 | `e2e-delegation-queue.mjs` | G10 B1：点名三个助手、第一个完成后请求结束，卡片下写“没有开始：小会、小核”（种子：`seed-delegation-queue.mts`，写入后再启动宿主） | `delegation-queue-*` 截图与 JSON |
 | `e2e-routine-failures.mjs` | R2-06：连续 3 次没有完成的计划自动暂停，助手详情的计划行写明原因（种子：`seed-routine-failures.mts`，写入后再启动宿主） | `routine-failures-*` 截图与 JSON |
 | `e2e-inbox-upcoming.mjs` | R2-10：成果 → 计划结果上方列出“接下来”的计划运行，跨助手按时间排（参数：种子 JSON、输出目录） | `inbox-upcoming-*` 截图与 JSON |
-| `e2e-first-run.mjs` | 空数据目录的第一屏只有一个“连接模型”，点“先用模拟模式看看”后仍是一个（参数：输出目录；宿主用全新的空数据目录，不预置种子） | `first-run-*` 截图与 JSON |
+| `e2e-first-run.mjs` | 空宿主唯一连接入口 → 设置模型服务 → 添加服务 → 返回并关闭，焦点回原入口、无新任务/消息/真实调用；1280/1920/375（`noSeed`、`outOnly`，已登记 `pnpm e2e`；失败退出1） | `first-run-*` 截图与 JSON |
 | `e2e-connect-model.mjs` | 首次连接与重答：空目录启动 `connect-model-host.mts`，合成 Pi provider 经真实 HTTP / Key 验证 / 存储 / 任务运行时；401、402、断网不保存 Key，验证不占任务预算，成功只准入一次重答、刷新保留关联，回复失败不显示完成；1280 / 1920 / 375 截图。没有 page.route 成功兜底 | `connect-{empty,success}-*.png`、`connect-testing-1280.png`、`connect-model-e2e.json` |
 | `e2e-connect-dialog-state.mjs` | 组件交互：Vite 加载真实弹窗，内存 API 覆盖 OAuth 有界轮询、手动回调、取消、超时及迟到结果、Key 切页一致性、方向键和写请求互斥；自建隔离服务，不依赖产品宿主；`DAILYBOT_CONNECT_DIALOG_BASELINE=<ref>` 可证明旧实现失败 | `results.json` 与 1280 / 1920 / 375 截图 |
 | `e2e-handoff-card.mjs` | 交给几个助手的确认卡写明“确认后会同时交给这些助手”（种子：`seed-handoff-card.mts`，写入后再启动宿主） | `handoff-card-*` 截图与 JSON |
@@ -120,7 +120,9 @@ kill %1
 | `e2e-dialog-focus.mjs` | 新建助手、设置、编辑助手三个弹窗打开时，Tab 到不了后面的页面，关闭后页面恢复可用、焦点回到打开它的按钮；1280 / 375 | `dialog-focus-e2e-*.json` |
 | `e2e-avatar-menu.mjs` | 左栏头像右键菜单：右键 / Shift+F10 / 手机长按打开，菜单项、Esc 还焦点、复制链接、置顶、隐藏、归档先确认、“编辑助手”里置顶失败写在它自己里面；1280 / 1920 / 375；会改数据，放在最后跑（参数：种子 JSON、输出目录；失败退出码 1） | `avatar-menu-*` 截图与 JSON |
 | `e2e-menu-keyboard.mjs` | 用键盘打开输入框的 + 菜单和账户菜单时，焦点在第一项；按 Escape 后回到菜单按钮 | `menu-keyboard-e2e-*.json` |
-| `e2e-skill-editor.mjs` | 技能编辑：归档别的技能不丢草稿、另一台设备改过时保存被拒、导入的草稿不会在下一次“添加技能”里重现（参数只有输出目录） | `skill-editor-*` 截图与 JSON |
+| `e2e-skill-editor.mjs` | 归档其他技能保留草稿；并发改写后HTTP409、可见错误、本地草稿和远端版本保留；导入切走后新建全空且未落库（`noSeed`、`outOnly`，已登记 `pnpm e2e`；失败退出1） | `skill-editor-*` 截图与 JSON |
+| `e2e-chat-lost-response.mjs` | 单聊带附件准入后丢回执、刷新/查回原requestId不新增Task/用户消息，原附件快照保留；未到达后改写仅新消息准入（默认seed，参数seed JSON/out；已登记，失败退出1） | `chat-lost-response-*` 与 JSON |
+| `e2e-group-lost-send.mjs` | 群聊未到达改写、已准入丢回执后刷新重放，同requestId返回原taskId；按id集合差核唯一任务与用户消息（默认seed，自建群，已登记；失败退出1） | `group-lost-send-*` 与 JSON |
 | `e2e-search-problem.mjs` | 设置 → 连接 → 联网搜索的“上次搜索失败”：拦截 `GET /api/search` 注入失败状态（无真实密钥，只证明渲染） | `search-problem-*` 截图与 JSON |
 | `e2e-grant-by-link.mjs` | R2-18 助手详情 → 连接 → 选择框里“粘贴链接或 ID”与“加入列表”：打不开时原因写在输入框下（`aria-describedby` 关联）、输入保留，改动输入后原因消失；打得开时加进列表并勾选、输入清空；保存后授权行写文档名称且是“可读取”（文档没有写入工具）、再打开选择框时这一项也写名称而不是 id；拦截 `/api/connectors` 等接口假装飞书已连接（无真实应用，只证明界面）；1280 / 1920 / 375（参数只有输出目录；失败退出码 1） | `grant-by-link-*` 截图与 JSON |
 | `e2e-mail-trigger.mjs` | R2-19 计划表单“新邮件到达时”与等邮件的计划行：文件夹只列已授权的、没有时间预览、编辑页只有“试一下”没有“现在运行一次”、试一下的结果以“（只是试一下，没有运行）”结尾（接口回答在页面里拦截为合成数据，只证明渲染）、改了条件未保存时试一下不可用、没有授权文件夹的助手只写“先在助手详情的“连接”里…”、没有去连接的按钮、撤权暂停的原因写在行内；1280 / 1920 / 375（种子：`seed-mail-trigger.mts`，写入后再启动宿主；参数只有输出目录；默认宿主 4410；失败退出码 1） | `mail-trigger-*` 截图与 `mail-trigger-e2e.json` |
