@@ -2,8 +2,9 @@ import { useEffect, useState } from 'react';
 import type { BuildInfo } from '../../src/app/build-info';
 import { api } from './api';
 import { dayLabel } from './chat-timeline';
+import { SettingsButton } from './SettingsButton';
 
-const CLIENT_NOTE = '更新由 Mac 客户端下载和安装；下载令牌只保存在客户端，这个页面不能读取。';
+const CLIENT_NOTE = '更新由 Mac 客户端下载和安装，不需要 GitHub 账号或更新令牌；安装前会请你确认。';
 const COMMIT_LENGTH = 7;
 
 function buildLine(version: BuildInfo): string {
@@ -34,11 +35,15 @@ export function UpdatesSettings({ version, desktop }: UpdatesSettingsProps) {
           <div className="settings-card">
             <div className="settings-row">
               <div className="settings-row-text"><strong>检查更新</strong><small>{CLIENT_NOTE}</small></div>
-              <div className="settings-row-control"><a className="settings-button" href="dailybot-client://check-updates">检查更新</a></div>
+              <div className="settings-row-control">
+                <SettingsButton render={<a href="dailybot-client://check-updates" />}>检查更新</SettingsButton>
+              </div>
             </div>
             <div className="settings-row">
-              <div className="settings-row-text"><strong>更新设置</strong><small>设置或清除用于下载更新的只读令牌</small></div>
-              <div className="settings-row-control"><a className="settings-button" href="dailybot-client://update-settings">打开</a></div>
+              <div className="settings-row-text"><strong>更新设置</strong><small>查看更新方式和公开安装包下载地址</small></div>
+              <div className="settings-row-control">
+                <SettingsButton render={<a href="dailybot-client://update-settings" />}>打开更新设置</SettingsButton>
+              </div>
             </div>
           </div>
         </section>

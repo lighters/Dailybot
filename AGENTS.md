@@ -43,6 +43,13 @@ Dailybot 是基于 Pi Durable 的个人工作助手。以 [Grok Bot](https://x.a
 - 每次界面改动都在隔离宿主上看整屏：1280、1920、375 三个宽度的截图自己先看一遍，回答三个问题——有没有两个控件去同一个地方；控件名字和它打开的东西是否一致；同一屏上有没有两套样式的面板或按钮。答案写进验收记录；只跑脚本不看图不算验证。
 - 界面改动合入前，另一个代理或人工按入口清单与上面三个问题做只读审阅（与运行时审阅同级），结论写入交付说明。
 
+## ui-sdk
+
+- Before using ui-sdk, follow the `ui-sdk` skill if it is installed, and read
+  `node_modules/@ui-sdk/react/docs/llms.txt` for the installed version.
+- To build a new component, also search `node_modules/@ui-sdk/react/docs/core.md` by heading,
+  and read `node_modules/@ui-sdk/react/docs/rendering.md` next to it.
+
 ## 架构与可信边界
 
 - 保持现有 TypeScript / Node / Fastify / React / Vite / pnpm 技术栈。Pi Durable、Pi AI、Chord 当前锁定 1.1.0；升级须检查兼容性、存储与恢复，不顺便替换框架。
