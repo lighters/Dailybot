@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { resolve } from 'node:path';
 import { openApplication } from '../../src/app/bootstrap.js';
 import { createHttpServer } from '../../src/api/routes.js';
-const app = await openApplication({ dataDir: resolve(process.argv[2]) });
+const app = await openApplication({ dataDir: resolve(process.argv[2]), testSimulation: true });
 assert.equal(app.models.selection().mode, 'simulation');
 app.workspace.close();
 await app.dispatcher.close();

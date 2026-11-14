@@ -185,6 +185,7 @@ describe('Bot rolling summary', () => {
     const app = await openApplication({
       dataDir: tempDir,
       maxRequests: 10,
+      testSimulation: true,
     });
     const server = await createHttpServer(app);
 
@@ -226,6 +227,7 @@ describe('Bot rolling summary', () => {
       dataDir: tempDir,
       maxRequests: 10,
       delayMs: 0,
+      testSimulation: true,
     });
 
     updateContextSettings(app.store, { autoSummary: true });

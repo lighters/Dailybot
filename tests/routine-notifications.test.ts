@@ -116,7 +116,7 @@ test('a claimed notification is handed out once, even after the host restarts', 
   const fixture = fixtures.find(item => item.store === f.store)!;
   f.store.close();
   fixture.store = undefined;
-  fixture.app = await openApplication({ dataDir: f.dir, delayMs: 1 });
+  fixture.app = await openApplication({ dataDir: f.dir, delayMs: 1, testSimulation: true });
   expect(fixture.app.notifications.claim()).toEqual([]);
   expect(fixture.app.store.list<NotificationRecord>('notification')).toHaveLength(1);
 });
@@ -210,7 +210,7 @@ test('a test notification is claimed like a plan result and is never unread', ()
 
 async function lanServer() {
   const dir = mkdtempSync(join(tmpdir(), 'dailybot-notify-http-'));
-  const app = await openApplication({ dataDir: join(dir, 'app'), delayMs: 1 });
+  const app = await openApplication({ dataDir: join(dir, 'app'), delayMs: 1, testSimulation: true });
   fixtures.push({ dir, app });
   const server = await createHttpServer(app, {
     dataDir: join(dir, 'app'), bindHost: '0.0.0.0', allowedHosts: ['192.168.1.8'],

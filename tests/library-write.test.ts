@@ -22,7 +22,7 @@ const MINUTES = '# 周会纪要\n\n- 帮助页周一上线\n- 导出按钮本周
 
 async function setup() {
   const dir = mkdtempSync(join(tmpdir(), 'dailybot-library-write-'));
-  const app = await openApplication({ dataDir: dir, delayMs: 60_000 });
+  const app = await openApplication({ dataDir: dir, delayMs: 60_000, testSimulation: true });
   fixtures.push({ dir, app });
   const bot = app.bots.create({ name: '会议助手', purpose: '整理纪要' }, 'bot').bot;
   return { app, bot };

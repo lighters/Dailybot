@@ -13,7 +13,10 @@ if (!process.argv[2] || dir.startsWith(join(homedir(), 'Library', 'Application S
 }
 const tokensPerSecond = process.argv[4] ? Number(process.argv[4]) : undefined;
 const app = await openApplication({
-  dataDir: dir, delayMs: Number(process.argv[3] ?? 20_000), ...(tokensPerSecond ? { testHooks: { tokensPerSecond } } : {}),
+  dataDir: dir,
+  delayMs: Number(process.argv[3] ?? 20_000),
+  testSimulation: true,
+  ...(tokensPerSecond ? { testHooks: { tokensPerSecond } } : {}),
 });
 const server = await createHttpServer(app, { dataDir: dir });
 await server.listen({ host: '127.0.0.1', port: Number(process.env.DAILYBOT_PORT ?? 4391) });

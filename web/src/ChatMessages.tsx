@@ -20,9 +20,18 @@ import { MessageActions, quoteExcerpt } from './MessageActions';
 import { Icon } from './icons';
 import { avatarColor } from './avatar-color';
 import { startersFor } from './starters';
+import { availabilityFromMode, type ModelAvailability } from './api';
 import { MessageContent } from './MessageContent';
-import { connectLabel } from './ModelStatusNote';
 import { ModelUsageBadge } from './ModelUsage';
+import { SettingsButton } from './SettingsButton';
+import {
+  canSkipOnboardingView,
+  CHECK_MODEL_SERVICE_LABEL,
+  CONNECT_MODEL_LABEL,
+  SKIP_ONBOARDING_LABEL,
+  WELCOME_BODY,
+  WELCOME_HEADING,
+} from './onboarding';
 import { ProposalCard } from './ProposalCard';
 import { QuestionCard } from './QuestionCard';
 import type { UserQuestion } from '../../src/contracts/questions.js';
@@ -87,6 +96,11 @@ export type ChatMessagesProps = {
   retryingSimulationId?: string;
   /** Host mode from /api/status; empty until it answers. */
   mode?: string;
+  /** Structured availability from /api/status. */
+  availability?: ModelAvailability;
+  /** Whether the user dismissed the first-run onboarding card via 稍后设置. */
+  onboardingSkipped?: boolean;
+  onSkipOnboarding?: () => void;
   /** The free model is open and not connected, so connect prompts lead to its invite code. */
   offerFreeModel?: boolean;
   onScheduleFrom?: (task: TaskRecord) => void;
@@ -177,39 +191,59 @@ export function Avatar({ bot, big = false, presence }: AvatarProps) {
   </span>;
 }
 
-const CONNECT_CARD_COPY = '连接一个模型，就能开始真实工作。';
-const SIMULATED_CONNECT_BUTTON = '连接模型，真正处理这件事';
 const SIMULATED_RESENT_NOTE = '模拟回复 · 已用真实模型重新回答';
 
 type WelcomeProps = Pick<
   ChatMessagesProps,
-  'bot' | 'onDraft' | 'onOpenModels' | 'offerFreeModel' | 'mode'
+  'bot' | 'onDraft' | 'onOpenModels' | 'mode' | 'availability' | 'onboardingSkipped' | 'onSkipOnboarding'
 > & {
-  showConnectCard: boolean;
+  showOnboardingWelcome: boolean;
 };
 
 function Welcome(props: WelcomeProps) {
-  const { bot, showConnectCard, onDraft, onOpenModels } = props;
+  const { bot, showOnboardingWelcome, onDraft, onOpenModels, onSkipOnboarding, availability } = props;
+  if (showOnboardingWelcome) {
+    return (
+      <div className="welcome welcome-onboarding">
+        <Avatar bot={bot} big />
+        <h1>{WELCOME_HEADING}</h1>
+        <p className="welcome-onboarding-body">{WELCOME_BODY}</p>
+        <div className="welcome-onboarding-actions">
+          <SettingsButton className="primary" onClick={() => onOpenModels()}>
+            {CONNECT_MODEL_LABEL}
+          </SettingsButton>
+          <SettingsButton onClick={() => onSkipOnboarding?.()}>
+            {SKIP_ONBOARDING_LABEL}
+          </SettingsButton>
+        </div>
+      </div>
+    );
+  }
+  const unavailableReason = availability?.mode === 'unavailable'
+    ? availability.reason?.trim() || '已保存的模型配置当前不可用，可先浏览或编辑草稿，发送前请检查模型服务。'
+    : undefined;
   return (
     <div className="welcome">
-      <Avatar bot={bot} big/>
+      <Avatar bot={bot} big />
       <h1>{bot.isMain ? '今天，想推进哪件事？' : `我是 ${bot.name}`}</h1>
       <p>{bot.isMain ? '给我一份资料，或先说说你的想法。我们从这里开始。' : bot.purpose}</p>
       <div className="starter-actions">
         {startersFor(bot).map(starter => (
           <button key={starter.label} onClick={() => onDraft(starter.draft)}>
-            <Icon name={starter.icon}/><span>{starter.label}</span><Icon name="forward"/>
+            <Icon name={starter.icon} /><span>{starter.label}</span><Icon name="forward" />
           </button>
         ))}
       </div>
-      {showConnectCard && (
-        <section className="connect-card" aria-labelledby="connect-card-title">
-          <h2 id="connect-card-title" className="visually-hidden">先连接一个模型</h2>
-          <p>{CONNECT_CARD_COPY}</p>
-          <button className="settings-button primary" onClick={() => onOpenModels()}>{connectLabel(props.offerFreeModel)}</button>
+      {bot.isMain && unavailableReason && (
+        <section className="connect-card connect-card-unavailable" aria-labelledby="unavailable-card-title">
+          <h2 id="unavailable-card-title" className="visually-hidden">模型服务暂不可用</h2>
+          <p>{unavailableReason}</p>
+          <SettingsButton onClick={() => onOpenModels()}>{CHECK_MODEL_SERVICE_LABEL}</SettingsButton>
         </section>
       )}
-      {bot.isMain && props.mode === 'live' && <p className="welcome-connected-note">模型已连接 · 从一件具体的事开始</p>}
+      {bot.isMain && availability?.mode === 'live' && (
+        <p className="welcome-connected-note">模型已连接 · 从一件具体的事开始</p>
+      )}
     </div>
   );
 }
@@ -480,6 +514,7 @@ function MessageItem(props: ChatMessagesProps & { message: ChatMessage }) {
     >
       <div className="message-label">
         {author}
+        {isSimulatedReply && !isSimulatedResent && <span className="message-simulated-badge">模拟回复</span>}
         <time dateTime={message.createdAt}>{messageTime}</time>
       </div>
       {isUserTask && scheduledLabel && (
@@ -588,18 +623,27 @@ function MessageItem(props: ChatMessagesProps & { message: ChatMessage }) {
       )}
       {/* Which model answered is a footnote, not part of the reply (issue #4 client feedback). */}
       {isAssistantTask && <ModelUsageBadge usage={record.modelUsage} />}
+      {/* Historical simulated reply may only retry explicitly when host is already live; connecting never auto-resends. */}
       {isAssistantTask && isSimulatedReply && !simulatedRetry && record.taskId === lastUserTaskId && bot.status === 'active' && (
         <div className="simulated-reply-actions">
-          <button
-            type="button"
-            className="primary simulated-connect-button"
-            disabled={Boolean(props.retryingSimulationId)}
-            onClick={() => props.onOpenModels(record.taskId)}
-          >
-            {props.retryingSimulationId === record.taskId
-              ? '正在提交真实回复…'
-              : props.mode === 'live' ? '用真实模型重新回答' : SIMULATED_CONNECT_BUTTON}
-          </button>
+          {props.mode === 'live' ? (
+            <button
+              type="button"
+              className="primary simulated-connect-button"
+              disabled={Boolean(props.retryingSimulationId)}
+              onClick={() => props.onOpenModels(record.taskId)}
+            >
+              {props.retryingSimulationId === record.taskId ? '正在提交真实回复…' : '用真实模型重新回答'}
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="primary simulated-connect-button"
+              onClick={() => props.onOpenModels()}
+            >
+              {CONNECT_MODEL_LABEL}
+            </button>
+          )}
         </div>
       )}
       {isAssistantTask && isSimulatedReply && simulationPending && (
@@ -678,6 +722,16 @@ export function ChatMessages(props: ChatMessagesProps) {
   const orphanPages = chatPages(props).filter(page => !hasReply(chat, page.taskId));
   const orphanPageTasks = [...new Set(orphanPages.map(page => page.taskId))];
 
+  const userMessageCount = chat.messages.filter(m => m.role === 'user').length;
+  const effectiveAvailability = availabilityFromMode(props.mode ?? '', props.availability);
+  const showOnboardingWelcome = canSkipOnboardingView({
+    isMain: bot.isMain,
+    userMessageCount,
+    availability: effectiveAvailability,
+    skipped: Boolean(props.onboardingSkipped),
+    hasRunningTask: running.length > 0,
+  });
+
   return (
     <>
       {chat.hasMore && (props.onShowEarlier && chat.messages.length < CHAT_PAGE_MAX ? (
@@ -685,13 +739,15 @@ export function ChatMessages(props: ChatMessagesProps) {
           已显示最近 {chat.messages.length} 条 · <button type="button" className="history-more" onClick={props.onShowEarlier}>显示更早的消息</button>
         </div>
       ) : <div className="history-notice">仅显示最近 {chat.messages.length} 条消息</div>)}
-      {chat.messages.filter(m => m.role === 'user').length === 0 && (
+      {userMessageCount === 0 && (
         <Welcome
           bot={bot}
-          showConnectCard={bot.isMain && props.mode === 'simulation'}
+          showOnboardingWelcome={showOnboardingWelcome}
           onDraft={props.onDraft}
           onOpenModels={props.onOpenModels}
-          offerFreeModel={props.offerFreeModel}
+          onSkipOnboarding={props.onSkipOnboarding}
+          availability={effectiveAvailability}
+          onboardingSkipped={props.onboardingSkipped}
           mode={props.mode}
         />
       )}

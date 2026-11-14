@@ -77,6 +77,7 @@ async function open(extra: Partial<Parameters<typeof openApplication>[0]> = {}):
   app = await openApplication({
     dataDir: join(dir, 'app'),
     delayMs: 1,
+    testSimulation: true,
     connectorSocket: ({ host, port: to }) => connectTcp(to, host),
     ...extra,
   });

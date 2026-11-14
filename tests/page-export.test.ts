@@ -18,7 +18,7 @@ afterEach(async () => {
 
 async function setup() {
   const dir = await mkdtemp(join(tmpdir(), 'dailybot-page-export-'));
-  const app = await openApplication({ dataDir: join(dir, 'app'), delayMs: 60_000 });
+  const app = await openApplication({ dataDir: join(dir, 'app'), delayMs: 60_000, testSimulation: true });
   fixtures.push({ app, dir });
   const bot = app.bots.create({ name: '作者', purpose: '文档' }, 'author').bot;
   const task = app.tasks.send(bot.botId, '请写一份报告', 'report');

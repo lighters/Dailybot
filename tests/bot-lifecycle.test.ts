@@ -9,7 +9,7 @@ beforeEach(async () => { dir = await mkdtemp(join(tmpdir(), 'dailybot-bots-')); 
 afterEach(async () => { await app?.close(); await rm(dir, { recursive: true, force: true }); });
 
 test('creates from name or purpose without any model calls; retries reuse identity', async () => {
-  app = await openApplication({ dataDir: dir, delayMs: 5 });
+  app = await openApplication({ dataDir: dir, delayMs: 5, testSimulation: true });
   const a = app.bots.create({ name: '小会' }, 'create-1');
   expect(a.bot.purpose).toBeTruthy();
   expect(app.bots.create({ name: '小会' }, 'create-1').bot.botId).toBe(a.bot.botId);
@@ -21,7 +21,7 @@ test('creates from name or purpose without any model calls; retries reuse identi
 });
 
 test('bot chat and task context stay isolated, and persist across reopen', async () => {
-  app = await openApplication({ dataDir: dir, delayMs: 5 });
+  app = await openApplication({ dataDir: dir, delayMs: 5, testSimulation: true });
   const a = app.bots.create({ name: '小会', purpose: '会议准备' }, 'a').bot;
   const b = app.bots.create({ name: '小研', purpose: '项目研究' }, 'b').bot;
   const first = app.tasks.send(a.botId, '私有线索 ALPHA', 'msg-a');
@@ -31,14 +31,14 @@ test('bot chat and task context stay isolated, and persist across reopen', async
   expect(app.tasks.chat(b.botId).map((m: any) => m.content).join(' ')).not.toContain('ALPHA');
   expect(app.tasks.chat(a.botId).filter((m: any) => m.role === 'assistant').at(-1)!.content).toContain('小会');
   await app.close();
-  app = await openApplication({ dataDir: dir, delayMs: 5 });
+  app = await openApplication({ dataDir: dir, delayMs: 5, testSimulation: true });
   expect(app.bots.get(a.botId).purpose).toBe('会议准备');
   expect(app.tasks.chat(a.botId).filter((m: any) => m.role === 'user')).toHaveLength(1);
   expect(app.tasks.chat(b.botId).filter((m: any) => m.role === 'user')).toHaveLength(1);
 });
 
 test('edits are versioned; hiding is presentation; duplication excludes history', async () => {
-  app = await openApplication({ dataDir: dir, delayMs: 5 });
+  app = await openApplication({ dataDir: dir, delayMs: 5, testSimulation: true });
   const bot = app.bots.create({ name: '助理', purpose: '原职责' }, 'a').bot;
   const task = app.tasks.send(bot.botId, '第一个任务', 'task');
   const next = app.bots.update(bot.botId, 1, { purpose: '新职责', hidden: true });
@@ -54,7 +54,7 @@ test('edits are versioned; hiding is presentation; duplication excludes history'
 });
 
 test('archives cancel pending work, restore does not start work, main assistant remains active', async () => {
-  app = await openApplication({ dataDir: dir, delayMs: 20 });
+  app = await openApplication({ dataDir: dir, delayMs: 20, testSimulation: true });
   const bot = app.bots.create({ name: '临时' }, 'a').bot;
   const task = app.tasks.send(bot.botId, '处理中', 'work');
   await app.archiveBot(bot.botId);
@@ -67,7 +67,7 @@ test('archives cancel pending work, restore does not start work, main assistant 
 });
 
 test('a new bot starts with an empty chat; the welcome introduces it, not a stored greeting', async () => {
-  app = await openApplication({ dataDir: dir, delayMs: 5 });
+  app = await openApplication({ dataDir: dir, delayMs: 5, testSimulation: true });
   const bot = app.bots.create({ name: '周报助手', purpose: '汇总本周进展' }, 'empty-chat').bot;
   expect(app.tasks.chat(bot.botId)).toEqual([]);
   const task = app.tasks.send(bot.botId, '你好', 'empty-chat-1');

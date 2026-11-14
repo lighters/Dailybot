@@ -38,7 +38,13 @@ const hooks: TestHooks = mode === 'recover' ? {} : {
     await new Promise<void>(() => {});
   },
 };
-app = await openApplication({ dataDir, delayMs: 1, testProviders: [provider], testHooks: hooks });
+app = await openApplication({
+  dataDir,
+  delayMs: 1,
+  testSimulation: true,
+  testProviders: [provider],
+  testHooks: hooks,
+});
 try {
   if (mode === 'recover') {
     await app.waitForTask(retryId);

@@ -91,6 +91,7 @@ async function open(handle?: FauxProviderHandle): Promise<Application> {
   app = await openApplication({
     dataDir: join(dir, 'app'),
     delayMs: 1,
+    testSimulation: true,
     ...(handle ? { testProviders: [handle.provider] } : {}),
     weatherFetch,
   });

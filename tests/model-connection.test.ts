@@ -36,12 +36,28 @@ test('configured daily real-call quota is non-refundable and survives reopening'
     expect(store.liveCalls()).toBe(3);
   } finally { store.close(); await rm(dir, { recursive: true, force: true }); }
 });
-test('without its own authorization the application stays in simulation', async () => {
-  const dir = await mkdtemp(join(tmpdir(), 'dailybot-model-')); const app = await openApplication({ dataDir: dir, delayMs: 5 });
+test('without its own authorization the application stays unconfigured and rejects runs', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'dailybot-model-'));
+  const app = await openApplication({ dataDir: dir, delayMs: 5 });
   try {
     const status = await app.models.status();
-    expect(app.models.router.connected()).toBe(false); expect(status.liveLimit).toBe(100);
+    expect(status.availability).toMatchObject({ mode: 'unconfigured', canRun: false });
+    expect(app.models.router.connected()).toBe(false);
+    expect(status.liveLimit).toBe(100);
     expect(app.metrics().modelRequests).toBe(0);
     expect(JSON.stringify(status)).not.toMatch(/refresh|access_token/);
-  } finally { await app.close(); await rm(dir, { recursive: true, force: true }); }
+    const main = app.bots.list().find(bot => bot.isMain);
+    expect(main).toBeDefined();
+    let rejected: unknown;
+    try {
+      app.tasks.send(main!.botId, '你好', 'unconfigured-send');
+    } catch (error) {
+      rejected = error;
+    }
+    expect(rejected).toMatchObject({ code: 'MODEL_NOT_CONNECTED' });
+    expect(app.tasks.list()).toEqual([]);
+  } finally {
+    await app.close();
+    await rm(dir, { recursive: true, force: true });
+  }
 });

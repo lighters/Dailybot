@@ -14,7 +14,7 @@ const host = '192.168.1.8:4317';
 const origin = `http://${host}`;
 async function setup() {
   dir = await mkdtemp(join(tmpdir(), 'dailybot-devices-'));
-  app = await openApplication({ dataDir: dir, delayMs: 5 });
+  app = await openApplication({ dataDir: dir, delayMs: 5, testSimulation: true });
   server = await createHttpServer(app, { dataDir: dir, bindHost: '0.0.0.0', allowedHosts: ['192.168.1.8'] });
   return (JSON.parse(await readFile(join(dir, 'device-pairing.json'), 'utf8')) as { secret: string }).secret;
 }
@@ -35,7 +35,7 @@ test('paired desktop and mobile use the same durable Bot, task and history; sess
   const mobileChat = (await server.inject({ url: `/api/bots/${id}/chat`, headers: { host, cookie: mobile } })).json();
   expect(desktopChat).toEqual(mobileChat); expect(desktopChat.tasks[0].taskId).toBe(sent.json().taskId);
   await server.close(); await app.close();
-  app = await openApplication({ dataDir: dir, delayMs: 5 });
+  app = await openApplication({ dataDir: dir, delayMs: 5, testSimulation: true });
   server = await createHttpServer(app, { dataDir: dir, bindHost: '0.0.0.0', allowedHosts: ['192.168.1.8'] });
   expect((await server.inject({ url: `/api/bots/${id}/chat`, headers: { host, cookie: mobile } })).json()).toEqual(mobileChat);
   expect(app.metrics().liveRequests).toBe(0);

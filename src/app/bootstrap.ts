@@ -81,6 +81,8 @@ export interface AppOptions {
   connectorFetch?: ConnectorFetch;
   /** Test-only plain socket to a fake IMAP server in place of TLS. */
   connectorSocket?: SocketConnect;
+  /** Explicit development/test fallback allowing Faux simulation when no real model is connected (default: false). */
+  testSimulation?: boolean;
 }
 
 const LOGIN_SHELL = '/bin/zsh';
@@ -109,7 +111,16 @@ export async function openApplication(options: AppOptions) {
       throw new AppError('企业授权网关地址无效，请配置 HTTPS 地址；不会回落到固定授权模式。');
     }
     const enterpriseApiKey = enterpriseGatewayUrl ? undefined : options.enterpriseApiKey ?? await readEnterpriseApiKey(dir);
-    modelService = new ModelService(dir, store, budget, options.testProviders, freeGatewayUrl, enterpriseGatewayUrl, enterpriseApiKey);
+    modelService = new ModelService(
+      dir,
+      store,
+      budget,
+      options.testProviders,
+      freeGatewayUrl,
+      enterpriseGatewayUrl,
+      enterpriseApiKey,
+      options.testSimulation === true,
+    );
     const models = modelService;
     const { health, router } = models;
     await models.refreshCatalog();
@@ -120,7 +131,8 @@ export async function openApplication(options: AppOptions) {
       options.delayMs ?? 1000,
       () => models.selection(),
       capabilities,
-      task => router.route(task)
+      task => router.route(task),
+      () => models.availability(),
     );
     for (const task of tasks.list().filter(t => ['queued', 'running'].includes(t.status))) {
       tasks.patch(task.taskId, {
@@ -128,7 +140,14 @@ export async function openApplication(options: AppOptions) {
         phase: task.recoveryRetry ? '等待恢复重试' : '宿主恢复 · 等待继续执行',
       });
     }
-    const workspace = workspaceService = new WorkspaceService(store, tasks, bots, options.testHooks, () => router.connected());
+    const workspace = workspaceService = new WorkspaceService(
+      store,
+      tasks,
+      bots,
+      options.testHooks,
+      () => router.connected(),
+      () => models.availability(),
+    );
     const library = new LibraryService(store, bots, join(dir, 'library-files'));
     library.sweepAttachments();
     const deliverables = new DeliverableService(store);
@@ -280,13 +299,19 @@ export async function openApplication(options: AppOptions) {
         recoveryPersistenceFailed: dispatcher.hasRecoveryFailure(),
         instance: hostInstance,
       }),
-      metrics: () => ({
-        modelRequests: product.calls(),
-        liveRequests: product.liveCalls(),
-        lastLiveOutcome: product.lastLiveOutcome(),
-        maxConcurrentRequests: pi.budget.maxConcurrent,
-        provider: router.connected() ? 'dailybot' : models.selection().providerId,
-      }),
+      metrics: () => {
+        const availability = models.availability();
+        const provider = availability.mode === 'live'
+          ? 'dailybot'
+          : availability.mode === 'simulation' ? 'faux' : 'none';
+        return {
+          modelRequests: product.calls(),
+          liveRequests: product.liveCalls(),
+          lastLiveOutcome: product.lastLiveOutcome(),
+          maxConcurrentRequests: pi.budget.maxConcurrent,
+          provider,
+        };
+      },
       async close() {
         if (closed) return;
         closed = true;

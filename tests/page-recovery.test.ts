@@ -164,7 +164,7 @@ test.each<Scenario>(['success', 'failure', 'cancel'])(
     expect(second.replies).toBe(first.replies);
 
     if (scenario === 'failure') {
-      app = await openApplication({ dataDir: dir, delayMs: 1, maxRequests: 1 });
+      app = await openApplication({ dataDir: dir, delayMs: 1, maxRequests: 1, testSimulation: true });
       const server = await createHttpServer(app);
       try {
         const id = encodeURIComponent(boundary.page.deliverable.id);

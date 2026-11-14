@@ -288,10 +288,11 @@ describe('model routing badges and connection rows', () => {
     expect(disconnected).toContain('type="password"');
     expect(disconnected).toContain('autoComplete="off"');
   });
-  it('uses the shared settings field and button for API keys instead of native inline controls', () => {
+  it('uses the shared settings field, submit button semantics and button for API keys instead of native inline controls', () => {
     const html = row('disconnected');
     expect(html).toContain('class="api-key-form connector-form"');
-    expect(html).toContain('class="settings-button"');
+    expect(html).toMatch(/class="settings-button\b[^"]*"/u);
+    expect(html).toMatch(/<button[^>]*type="submit"[^>]*>连接并验证<\/button>/u);
     expect(html).toContain('placeholder="粘贴 API Key"');
     expect(html).toContain('aria-describedby=');
   });
@@ -313,10 +314,10 @@ describe('model routing badges and connection rows', () => {
     expect(html).not.toContain('未连接');
   });
   it('shows the empty state only when nothing is connected and no tier is routed', () => {
-    expect(overview({})).toContain('还没有连接模型账号');
+    expect(overview({})).toContain('还没有连接模型服务，连接后即可开始真实任务。');
     const routing = { strong: { providerId: 'openai', modelId: 'gpt-6.1-sol' } };
-    expect(overview({ routing })).not.toContain('还没有连接模型账号');
-    expect(overview({ connections: [{ ...base, status: 'connected' }] })).not.toContain('还没有连接模型账号');
+    expect(overview({ routing })).not.toContain('还没有连接模型服务，连接后即可开始真实任务。');
+    expect(overview({ connections: [{ ...base, status: 'connected' }] })).not.toContain('还没有连接模型服务，连接后即可开始真实任务。');
   });
   it('shows a catalog error as an alert', () => {
     const html = overview({ catalogError: '模型授权存储无法读取，请检查后重试' });
@@ -360,21 +361,23 @@ describe('model routing badges and connection rows', () => {
 });
 
 
-describe('first-launch prompt to connect a model', () => {
-  it('keeps a simulation strip in the composer that cannot be dismissed', () => {
+describe('explicit simulation strip vs silent production composer chrome', () => {
+  it('keeps an explicit simulation strip only in simulation mode and renders nothing in production modes', () => {
     const strip = (mode: string) => renderToStaticMarkup(createElement(SimulationStrip, { mode, onConnect: () => {} }));
     const html = strip('simulation');
-    expect(html).toContain('模拟模式 · 回复不是真实模型');
-    expect(html).toContain('>连接模型</button>');
+    expect(html).toContain('开发模拟模式 · 当前为本地测试回复，非真实模型');
+    expect(html).toContain('>连接模型服务</button>');
     expect(html).not.toContain('隐藏');
     expect(strip('live')).toBe('');
+    expect(strip('unconfigured')).toBe('');
+    expect(strip('unavailable')).toBe('');
     // Before /api/status answers the mode is unknown; a connected user must not see a flash of the prompt.
     expect(strip('')).toBe('');
   });
 
   it('leaves the connect button to the welcome card while that card shows one', () => {
     const html = renderToStaticMarkup(createElement(SimulationStrip, { mode: 'simulation', cardOffersConnect: true, onConnect: () => {} }));
-    expect(html).toContain('模拟模式 · 回复不是真实模型');
+    expect(html).toContain('开发模拟模式 · 当前为本地测试回复，非真实模型');
     expect(html).not.toContain('<button');
   });
 });
@@ -383,10 +386,16 @@ describe('account menu', () => {
   const menu = (status: ModelStatus, open = false) => renderToStaticMarkup(createElement(AccountMenu, {
     status, open, theme: 'light', onTheme() {}, onToggle() {}, onClose() {}, onOpenSettings() {},
   }));
-  it('flags simulation and model failures on the account button only', () => {
-    const simulation = menu({ text: '模拟模式', tone: 'simulation' });
+  it('flags simulation, unconfigured, unavailable and model failures on the account button only', () => {
+    const simulation = menu({ text: '开发模拟模式 · 回复不是真实模型', tone: 'simulation' });
     expect(simulation).toContain('class="account-dot simulation"');
-    expect(simulation).toContain('aria-label="账户与设置，模型未连接"');
+    expect(simulation).toContain('aria-label="账户与设置，当前为开发模拟模式"');
+    const unconfigured = menu({ text: '未连接模型服务', tone: 'unconfigured' });
+    expect(unconfigured).toContain('class="account-dot unconfigured"');
+    expect(unconfigured).toContain('aria-label="账户与设置，未连接模型服务"');
+    const unavailable = menu({ text: '模型服务暂不可用', tone: 'unavailable' });
+    expect(unavailable).toContain('class="account-dot unavailable"');
+    expect(unavailable).toContain('aria-label="账户与设置，模型服务暂不可用"');
     expect(menu({ text: '最近一次回复失败 · 14:32', tone: 'failed' })).toContain('class="account-dot failed"');
     for (const tone of ['ok', 'idle', 'unknown'] as const) expect(menu({ text: '', tone })).not.toContain('account-dot');
   });
@@ -485,17 +494,17 @@ describe('built-in free model', () => {
     vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('fetch failed'); }));
     await expect(readFreeUsage()).resolves.toEqual({ available: false, message: '暂时无法读取免费额度' });
   });
-  it('connect prompts lead to the invite code while the free model is open and unused', () => {
+  it('connect prompts offer invite code in dev simulation strip and direct onboarding connect in unconfigured mode', () => {
     const strip = (offerFreeModel: boolean) => renderToStaticMarkup(createElement(SimulationStrip, {
       mode: 'simulation', offerFreeModel, onConnect() {},
     }));
     expect(strip(true)).toContain('>输入邀请码</button>');
-    expect(strip(false)).toContain('>连接模型</button>');
-    const welcome = (offerFreeModel: boolean) => renderToStaticMarkup(createElement(ChatMessages, {
-      ...chatProps([], []), mode: 'simulation', offerFreeModel,
+    expect(strip(false)).toContain('>连接模型服务</button>');
+    const welcome = renderToStaticMarkup(createElement(ChatMessages, {
+      ...chatProps([], []), mode: 'unconfigured', onSkipOnboarding() {},
     }));
-    expect(welcome(true)).toContain('>输入邀请码</button>');
-    expect(welcome(false)).toContain('>连接模型</button>');
+    expect(welcome).toContain('>连接模型服务</button>');
+    expect(welcome).toContain('>稍后设置</button>');
   });
   it('connect prompts offer the invite code only while the free model is open and not connected', async () => {
     const answer = (free: FreeModelStatus) => vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ free }))));

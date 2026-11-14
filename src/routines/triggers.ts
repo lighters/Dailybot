@@ -1,6 +1,11 @@
 import { createHash } from 'node:crypto';
 import { PLAN_SKILL_GONE, skillActive } from '../skills/service.js';
 import { AppError, text, type BotDefinition, type TaskRecord } from '../contracts/domain.js';
+import {
+  ModelAdmissionError,
+  modelAdmissionError,
+  type ModelAvailability,
+} from '../contracts/model-availability.js';
 import { ConnectorError, type MailCursor, type MailHeaders, type MailPollResult } from '../connectors/framework/contract.js';
 import type { ConnectorService } from '../connectors/framework/service.js';
 import { MAIL_MAILBOX_CHARACTERS } from '../connectors/plugins/imap/read-tools.js';
@@ -121,7 +126,8 @@ export class MailTriggerService {
     private tasks: TaskService,
     private connectors: ConnectorService,
     private budgetSpent: (now: number) => boolean,
-    private hooks: MailTriggerHooks = {}
+    private hooks: MailTriggerHooks = {},
+    private modelAvailability?: () => ModelAvailability,
   ) {}
 
   /** Starts each due plan's poll without waiting; a plan whose poll is still out is skipped. */
@@ -182,8 +188,13 @@ export class MailTriggerService {
     // A run still going takes the next mails with it later: the cursor stays, so they coalesce into one run.
     const last = routine.lastTaskId ? this.store.get<TaskRecord>('task', routine.lastTaskId) : undefined;
     if (last && ['queued', 'running'].includes(last.status)) return undefined;
+    const availability = this.modelAvailability?.();
+    if (availability && !availability.canRun) {
+      this.waitWith(routine, modelAdmissionError(availability).message);
+      return undefined;
+    }
     if (this.budgetSpent(Date.now())) {
-      this.waitForBudget(routine);
+      this.waitWith(routine, MAIL_BUDGET_WAIT);
       return undefined;
     }
     const reason = this.blocked(routine);
@@ -220,6 +231,11 @@ export class MailTriggerService {
     // The host is closing: what was read is read again by the next host, from the same cursor.
     if (this.closed) return undefined;
     this.hooks.afterMailPoll?.(routine.id);
+    const availability = this.modelAvailability?.();
+    if (availability && !availability.canRun) {
+      this.waitWith(routine, modelAdmissionError(availability).message);
+      return undefined;
+    }
     const { account, result } = polled;
     const { mailbox } = routine.trigger;
     const ids = new Map(result.matchedUids.map(uid => [uid, mailEventId(account, mailbox, result.cursor.uidValidity, uid)]));
@@ -276,19 +292,23 @@ export class MailTriggerService {
     try {
       return this.tasks.send(routine.botId, routine.prompt, requestId, options);
     } catch (error) {
+      if (error instanceof ModelAdmissionError) {
+        this.waitWith(routine, error.message);
+        return undefined;
+      }
       if (!(error instanceof AppError)) throw error;
-      if (error.message === BUDGET_SPENT) this.waitForBudget(routine);
+      if (error.message === BUDGET_SPENT) this.waitWith(routine, MAIL_BUDGET_WAIT);
       else if (error.message !== PLAN_CHANGED && error.message !== ALREADY_ADMITTED) this.pause(routine, error.message);
       return undefined;
     }
   }
 
   /** The mail stays in the folder past the cursor; the plan says why it has not run yet. */
-  private waitForBudget(routine: BotRoutine): void {
+  private waitWith(routine: BotRoutine, reason: string): void {
     this.store.transaction(() => {
       const latest = this.store.get<BotRoutine>('bot-routine', routine.id);
-      if (!latest || !this.current(routine) || latest.lastError === MAIL_BUDGET_WAIT) return;
-      this.store.put('bot-routine', routine.id, { ...latest, lastError: MAIL_BUDGET_WAIT });
+      if (!latest || !this.current(routine) || latest.lastError === reason) return;
+      this.store.put('bot-routine', routine.id, { ...latest, lastError: reason });
     });
   }
 
@@ -315,7 +335,12 @@ export class MailTriggerService {
 
   private saveCursor(routine: BotRoutine & { trigger: MailTrigger }, account: string, result: MailPollResult, reset: boolean) {
     this.store.transaction(() => {
-      if (this.current(routine)) this.putCursor(routine, account, result, reset);
+      if (!this.current(routine)) return;
+      this.putCursor(routine, account, result, reset);
+      const latest = this.store.get<BotRoutine>('bot-routine', routine.id);
+      if (latest?.lastError) {
+        this.store.put('bot-routine', routine.id, { ...latest, lastError: undefined });
+      }
     });
     return undefined;
   }

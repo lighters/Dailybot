@@ -16,7 +16,7 @@ afterEach(async () => {
 
 async function open() {
   dir = await mkdtemp(join(tmpdir(), 'dailybot-group-http-'));
-  app = await openApplication({ dataDir: dir, delayMs: 1 });
+  app = await openApplication({ dataDir: dir, delayMs: 1, testSimulation: true });
   server = await createHttpServer(app);
   const meeting = app.bots.create({ name: '会议助手', purpose: '整理纪要' }, 'meeting').bot;
   const research = app.bots.create({ name: '研究助手', purpose: '核对风险' }, 'research').bot;
@@ -84,7 +84,7 @@ test('请求体按 schema 校验：成员数、@ 数与群名长度', async () =
 test('撤回群里自己的消息：消息与停止意图一起保存，原文不再返回', async () => {
   const { meeting } = await open();
   await app.close();
-  app = await openApplication({ dataDir: dir, delayMs: 60_000 });
+  app = await openApplication({ dataDir: dir, delayMs: 60_000, testSimulation: true });
   await server.close();
   server = await createHttpServer(app);
   const group = app.groups.create({ memberBotIds: [meeting.botId], requestId: 'g' });

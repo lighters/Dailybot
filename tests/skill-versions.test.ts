@@ -16,7 +16,7 @@ afterEach(async () => {
 
 async function setup() {
   dir = mkdtempSync(join(tmpdir(), 'dailybot-skill-versions-'));
-  app = await openApplication({ dataDir: dir, delayMs: 60_000 });
+  app = await openApplication({ dataDir: dir, delayMs: 60_000, testSimulation: true });
   const skill = app.skills.create({ name: '项目晨报', whenToUse: '出晨报时', body: '1. 列变化', requestId: 'c1' });
   return { app, skill };
 }

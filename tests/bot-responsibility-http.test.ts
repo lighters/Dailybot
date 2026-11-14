@@ -17,7 +17,7 @@ afterEach(async () => {
 });
 async function open() {
   dir = await mkdtemp(join(tmpdir(), 'dailybot-responsibility-'));
-  app = await openApplication({ dataDir: dir, delayMs: 60_000 });
+  app = await openApplication({ dataDir: dir, delayMs: 60_000, testSimulation: true });
   server = await createHttpServer(app);
   return app.bots.list()[0]!;
 }

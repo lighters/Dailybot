@@ -22,7 +22,13 @@ afterEach(async () => {
 });
 
 async function open(options: Partial<AppOptions> = {}, hooks: TestHooks = {}) {
-  app = await openApplication({ dataDir: join(dir, 'app'), delayMs: 1, testHooks: hooks, ...options });
+  app = await openApplication({
+    dataDir: join(dir, 'app'),
+    delayMs: 1,
+    testSimulation: true,
+    testHooks: hooks,
+    ...options,
+  });
   host = app.bots.list().find(bot => bot.isMain)!;
   meeting = app.bots.create({ name: '会议助手', purpose: '整理纪要' }, 'meeting').bot;
   research = app.bots.create({ name: '研究助手', purpose: '核对风险' }, 'research').bot;

@@ -37,7 +37,7 @@ async function availablePort() {
 }
 const port = await availablePort();
 const base = `http://127.0.0.1:${port}`;
-const host = spawn(process.execPath, [join(repo, 'dist/server/app/server.js')], {
+const host = spawn(process.execPath, [join(repo, 'dist/server/app/server.js'), '--test-simulation'], {
   cwd: repo, env: { ...process.env, DAILYBOT_DATA_DIR: join(dir, 'data'), DAILYBOT_PORT: String(port) },
   stdio: ['ignore', 'pipe', 'pipe'],
 });

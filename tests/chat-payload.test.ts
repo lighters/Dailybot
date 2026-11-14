@@ -22,7 +22,7 @@ afterEach(async () => {
 });
 
 test('the chat lists snapshot notes without their text; the task itself still has it', async () => {
-  app = await openApplication({ dataDir: join(dir, 'app'), delayMs: 0 });
+  app = await openApplication({ dataDir: join(dir, 'app'), delayMs: 0, testSimulation: true });
   const server = await createHttpServer(app);
   const main = app.bots.list().find(b => b.isMain) as BotDefinition;
   const text = '项目进展记录。'.repeat(250);

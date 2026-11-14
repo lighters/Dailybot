@@ -18,6 +18,7 @@ test('unpersistable recovery is unhealthy and failed close still releases the ho
   app = await openApplication({
     dataDir: dir,
     delayMs: 1,
+    testSimulation: true,
     testHooks: { beforeProjection: () => { throw new Error('private infrastructure failure'); } },
   });
   const put = app.store.put.bind(app.store);
@@ -35,7 +36,7 @@ test('unpersistable recovery is unhealthy and failed close still releases the ho
   const closing = app;
   app = undefined;
   await expect(closing.close()).rejects.toThrow('任务恢复状态保存失败');
-  app = await openApplication({ dataDir: dir, delayMs: 1 });
+  app = await openApplication({ dataDir: dir, delayMs: 1, testSimulation: true });
   expect((await app.waitForTask(task.taskId)).status).toBe('succeeded');
   expect(app.hostHealth().ok).toBe(true);
 });

@@ -50,7 +50,12 @@ host与场景日志直接落盘；seed使用`.stdout.log`、`.stderr.log`，仅s
 
 ## 用法
 
-全部 118 个 `e2e*.mjs` 已登记；`tests/e2e-registry.test.ts` 对照 runner 公布列表与实际文件。
+真实工作入门：`pnpm e2e e2e-onboarding.mjs --keep` 使用connect-model专用合成provider，
+验证未连接无准入、失败/取消保留输入附件、显式发送、单群迟到409与Settings关闭重开保护，三宽浅深。
+正常host默认未连接；runner仅为离线场景传 `--test-simulation`，first-run/workspace-visual等生产模式不传。
+宿主fixture显式 `testSimulation: true`；不能在用户环境用此选项做真实工作，也不通过HTTP开启。
+
+原118个场景及新增真实工作入门共119个 `e2e*.mjs` 已登记；`tests/e2e-registry.test.ts` 对照 runner 公布列表与实际文件。
 新增脚本必须同步 recipe；登记不等于执行通过，实跑状态见[118项验收](../../docs/operations/2026-11-14-e2e118-acceptance.md)。
 
 `pnpm e2e e2e-routine-runs.mjs --keep` 验证计划历史身份/顺序、同名其他计划隔离、单群聊天原消息焦点、

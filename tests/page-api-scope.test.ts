@@ -23,7 +23,7 @@ afterEach(async () => {
 
 async function setup(scope: 'private' | 'group' | 'delegated' = 'private') {
   const dir = await mkdtemp(join(tmpdir(), 'dailybot-page-api-scope-'));
-  const app = await openApplication({ dataDir: dir, delayMs: SYNTHETIC_DELAY_MS });
+  const app = await openApplication({ dataDir: dir, delayMs: SYNTHETIC_DELAY_MS, testSimulation: true });
   const fixture: (typeof fixtures)[number] = { dir, app };
   fixtures.push(fixture);
   const server = await createHttpServer(app);

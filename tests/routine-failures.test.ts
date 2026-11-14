@@ -18,7 +18,7 @@ afterEach(async () => {
 test('连续 3 次没有完成的计划自动暂停并写明原因；恢复后重新计数', async () => {
   dir = mkdtempSync(join(tmpdir(), 'dailybot-routine-failures-'));
   // Runs never start on their own here; each is settled by hand.
-  app = await openApplication({ dataDir: dir, delayMs: 60_000 });
+  app = await openApplication({ dataDir: dir, delayMs: 60_000, testSimulation: true });
   const bot = app.bots.create({ name: '晨报助手', purpose: '出晨报' }, 'bot').bot;
   const routine = app.workspace.createRoutine(bot.botId, {
     name: '项目晨报', prompt: '出今天的项目晨报', schedule: { kind: 'interval', intervalMinutes: 60 }, requestId: 'r1',
@@ -51,7 +51,7 @@ test('连续 3 次没有完成的计划自动暂停并写明原因；恢复后�
 
 test('中间有一次成功、或被取消的运行，不算连续失败', async () => {
   dir = mkdtempSync(join(tmpdir(), 'dailybot-routine-failures-'));
-  app = await openApplication({ dataDir: dir, delayMs: 60_000 });
+  app = await openApplication({ dataDir: dir, delayMs: 60_000, testSimulation: true });
   const bot = app.bots.create({ name: '晨报助手', purpose: '出晨报' }, 'bot').bot;
   const routine = app.workspace.createRoutine(bot.botId, {
     name: '项目晨报', prompt: '出今天的项目晨报', schedule: { kind: 'interval', intervalMinutes: 60 }, requestId: 'r1',
@@ -72,7 +72,7 @@ test('中间有一次成功、或被取消的运行，不算连续失败', async
 
 test('成功但回复为空也算没完成；修改计划后重新计数', async () => {
   dir = mkdtempSync(join(tmpdir(), 'dailybot-routine-failures-'));
-  app = await openApplication({ dataDir: dir, delayMs: 60_000 });
+  app = await openApplication({ dataDir: dir, delayMs: 60_000, testSimulation: true });
   const bot = app.bots.create({ name: '晨报助手', purpose: '出晨报' }, 'bot').bot;
   const routine = app.workspace.createRoutine(bot.botId, {
     name: '项目晨报', prompt: '出今天的项目晨报', schedule: { kind: 'interval', intervalMinutes: 60 }, requestId: 'r1',
@@ -98,7 +98,7 @@ test('成功但回复为空也算没完成；修改计划后重新计数', async
 
 test('已归档助手的计划不因连续失败被自动暂停（它本来就不运行）', async () => {
   dir = mkdtempSync(join(tmpdir(), 'dailybot-routine-failures-'));
-  app = await openApplication({ dataDir: dir, delayMs: 60_000 });
+  app = await openApplication({ dataDir: dir, delayMs: 60_000, testSimulation: true });
   const bot = app.bots.create({ name: '晨报助手', purpose: '出晨报' }, 'bot').bot;
   const routine = app.workspace.createRoutine(bot.botId, {
     name: '项目晨报', prompt: '出今天的项目晨报', schedule: { kind: 'interval', intervalMinutes: 60 }, requestId: 'r1',

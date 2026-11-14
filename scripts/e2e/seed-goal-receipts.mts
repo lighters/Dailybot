@@ -5,7 +5,7 @@ import { resolve, sep } from 'node:path';
 import { openApplication } from '../../src/app/bootstrap.js';
 const directory = await realpath(resolve(process.argv[2] ?? ''));
 assert(directory.startsWith((await realpath(tmpdir())) + sep), 'Goal receipt fixtures require a temporary data directory');
-const app = await openApplication({ dataDir: directory });
+const app = await openApplication({ dataDir: directory, testSimulation: true });
 const cases = [];
 try {
   assert.equal(app.models.selection().mode, 'simulation');

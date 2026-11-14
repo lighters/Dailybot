@@ -51,18 +51,27 @@ describe('welcome starters', () => {
     expect(render(bot({ name: 'Daily', isMain: true }))).toContain('今天，想推进哪件事？');
   });
 
-  it('shows the connect card only for the main assistant while the host reports simulation', () => {
+  it('shows the onboarding welcome only for the main assistant while unconfigured, and never offers a fake simulation mode', () => {
     const daily = bot({ name: 'Daily', isMain: true });
-    const card = render(daily, { mode: 'simulation' });
-    expect(card).toContain('先连接一个模型');
-    expect(card).toMatch(/<button[^>]*>连接模型<\/button>/u);
-    expect(card).not.toContain('先用模拟模式看看');
+    const onboarding = render(daily, { mode: 'unconfigured', onSkipOnboarding() {} });
+    expect(onboarding).toContain('让 Daily 开始为你工作');
+    expect(onboarding).toMatch(/<button[^>]*>连接模型服务<\/button>/u);
+    expect(onboarding).toMatch(/<button[^>]*>稍后设置<\/button>/u);
+    expect(onboarding).not.toContain('先用模拟模式看看');
+    const unavailable = render(daily, {
+      mode: 'unavailable',
+      availability: { mode: 'unavailable', canRun: false, reason: '模型服务超时' },
+    });
+    expect(unavailable).toContain('connect-card-unavailable');
+    expect(unavailable).toMatch(/<button[^>]*>检查模型服务<\/button>/u);
     for (const html of [
       render(daily, { mode: 'live' }),
-      // Unknown until /api/status answers: a connected user must not see the card flash.
+      // Unknown until /api/status answers: a connected user must not see the onboarding card flash.
       render(daily, { mode: '' }),
-      render(bot({ name: '会议助手' }), { mode: 'simulation' }),
-    ]) expect(html).not.toContain('先连接一个模型');
+      render(daily, { mode: 'simulation' }),
+      render(daily, { mode: 'unconfigured', onboardingSkipped: true }),
+      render(bot({ name: '会议助手' }), { mode: 'unconfigured' }),
+    ]) expect(html).not.toContain('让 Daily 开始为你工作');
   });
 
   it('shows role starters and keeps assistant creation in the rail', () => {

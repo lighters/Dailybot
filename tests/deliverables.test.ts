@@ -81,7 +81,7 @@ test('results from before this feature are listed after the host starts', async 
   tasks.finish(old.taskId, 'succeeded', REPORT);
   expect(store.list('deliverable')).toHaveLength(0);
   store.close();
-  const app = await openApplication({ dataDir: dir, delayMs: 1 });
+  const app = await openApplication({ dataDir: dir, delayMs: 1, testSimulation: true });
   const server = await createHttpServer(app);
   fixtures.push({ dir, app, server });
   expect(app.deliverables.forTask(old.taskId)).toMatchObject({ version: 1, title: '项目晨报' });

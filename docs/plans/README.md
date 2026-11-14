@@ -6,6 +6,7 @@
 
 | 文件 | 内容 |
 |---|---|
+| [2026-11-14-real-work-onboarding.md](2026-11-14-real-work-onboarding.md) | 用户批准去默认模拟与Alma借鉴引导；三线实现、主控119场景/恢复与独审已验 |
 | [2026-11-13-rex-repository-audit.md](2026-11-13-rex-repository-audit.md) | Rex 调度四路 agy 审计，证据门禁、独立分支与自动迭代边界 |
 | [2026-11-13-public-release.md](2026-11-13-public-release.md) | 固定自签名与公开发行仓库，匿名更新和固定 DMG 下载；证书与真实发布待完成 |
 | [2026-11-13-inbox-read.md](2026-11-13-inbox-read.md) | 计划结果完整快照与最新读取准入，专项/独审及组合分别记 |

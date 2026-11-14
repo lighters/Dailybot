@@ -2,7 +2,11 @@ import { openWorkApplication } from '../src/app/work-application.js';
 const [mode, dataDir] = process.argv.slice(2);
 let pauseSecond = false;
 if (mode === 'seed') setInterval(() => {}, 1000);
-const app = await openWorkApplication({ dataDir, delayMs: 10, testHooks: mode === 'seed' ? {
+const app = await openWorkApplication({
+  dataDir,
+  delayMs: 10,
+  testSimulation: true,
+  testHooks: mode === 'seed' ? {
   onToolStart: async taskId => {
     if (!pauseSecond) return;
     process.send?.({ event: 'boundary', taskId, reserved: app.budget.reserved('recovery-parent'), calls: app.base.metrics().modelRequests });

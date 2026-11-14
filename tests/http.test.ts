@@ -8,7 +8,8 @@ import { createHttpServer, webRootFor } from '../src/api/routes.js';
 let dir: string; let app: Application; let server: Awaited<ReturnType<typeof createHttpServer>>;
 afterEach(async () => { await server?.close(); await app?.close(); if (dir) await rm(dir, { recursive: true, force: true }); });
 test('API creates a bot and sends independent persisted messages; validates scope and retries', async () => {
-  dir = await mkdtemp(join(tmpdir(), 'dailybot-http-')); app = await openApplication({ dataDir: dir, delayMs: 5 });
+  dir = await mkdtemp(join(tmpdir(), 'dailybot-http-'));
+  app = await openApplication({ dataDir: dir, delayMs: 5, testSimulation: true });
   server = await createHttpServer(app);
   const create = { name: 'HTTP 小会', requestId: 'create' };
   const response = await server.inject({ method: 'POST', url: '/api/bots', payload: create });
@@ -23,12 +24,15 @@ test('API creates a bot and sends independent persisted messages; validates scop
   expect((await server.inject('/api/bots/missing/chat')).statusCode).toBe(404);
 });
 test('local API rejects cross-origin mutations and forged host names', async () => {
-  dir = await mkdtemp(join(tmpdir(), 'dailybot-http-')); app = await openApplication({ dataDir: dir, delayMs: 5 }); server = await createHttpServer(app);
+  dir = await mkdtemp(join(tmpdir(), 'dailybot-http-'));
+  app = await openApplication({ dataDir: dir, delayMs: 5, testSimulation: true }); server = await createHttpServer(app);
   expect((await server.inject({ method: 'POST', url: '/api/bots', headers: { origin: 'https://evil.example' }, payload: { name: '拒绝', requestId: 'bad' } })).statusCode).toBe(403);
   expect((await server.inject({ url: '/api/bots', headers: { host: 'evil.example' } })).statusCode).toBe(403);
 });
 test('calendar plans and model budgets are validated and persisted through the public API',async()=>{
- dir=await mkdtemp(join(tmpdir(),'dailybot-http-plans-'));app=await openApplication({dataDir:dir,delayMs:1});server=await createHttpServer(app);
+ dir=await mkdtemp(join(tmpdir(),'dailybot-http-plans-'));
+ app=await openApplication({dataDir:dir,delayMs:1,testSimulation:true});
+ server=await createHttpServer(app);
  const budget=await server.inject({method:'POST',url:'/api/models/budget',payload:{dailyLiveRequests:27,perTaskRequests:4}});expect(budget.statusCode).toBe(200);expect(budget.json().budget.dailyLiveRequests).toBe(27);
  expect((await server.inject({method:'POST',url:'/api/models/budget',payload:{dailyLiveRequests:-1,perTaskRequests:4}})).statusCode).toBe(400);
  const bot=app.bots.list()[0];const url=`/api/bots/${bot.botId}/routines`;
@@ -48,7 +52,7 @@ test('serves the web index when the working directory is elsewhere', async () =>
   }
   const original = process.cwd();
   dir = await mkdtemp(join(tmpdir(), 'dailybot-http-cwd-'));
-  app = await openApplication({ dataDir: dir, delayMs: 5 });
+  app = await openApplication({ dataDir: dir, delayMs: 5, testSimulation: true });
   try {
     process.chdir(dir);
     server = await createHttpServer(app);

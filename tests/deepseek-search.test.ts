@@ -148,7 +148,7 @@ test('DeepSeek reads a page only with a DeepSeek key, and keeps a rejected key v
 });
 
 async function openWithDeepSeek(direct: PublicPage | typeof fetchPublicPage) {
-  app = await openApplication({ dataDir: join(dir, 'app'), delayMs: 1, searchFetch: fetcher });
+  app = await openApplication({ dataDir: join(dir, 'app'), delayMs: 1, testSimulation: true, searchFetch: fetcher });
   const main = app.bots.list().find(bot => bot.isMain)!;
   app.capabilities.update(main.botId, app.capabilities.get(main.botId).revision, { web: true });
   await app.webSearch.connect('deepseek', KEY);

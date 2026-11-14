@@ -18,7 +18,7 @@ const ASK = { title: '整理前需要确认', questions: [{ id: 'week', prompt: 
 
 async function open() {
   dir = await mkdtemp(join(tmpdir(), 'dailybot-pending-'));
-  app = await openApplication({ dataDir: dir, delayMs: 60_000 });
+  app = await openApplication({ dataDir: dir, delayMs: 60_000, testSimulation: true });
   server = await createHttpServer(app);
   const host = app.bots.list().find(bot => bot.isMain)!;
   const meeting = app.bots.create({ name: '会议助手', purpose: '整理纪要' }, 'meeting').bot;

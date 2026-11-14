@@ -6,7 +6,7 @@ const [mode, dataDir, point] = process.argv.slice(2);
 if (mode !== 'seed' && mode !== 'recover') throw new Error('Expected seed or recover');
 if (point !== 'link' && point !== 'pause' && point !== 'resume') throw new Error('Expected link, pause or resume boundary');
 const keepAlive = setInterval(() => {}, 1000);
-const app = await openApplication({ dataDir });
+const app = await openApplication({ dataDir, testSimulation: true });
 
 function send(value: unknown): Promise<void> {
   return new Promise((resolve, reject) => {

@@ -4,7 +4,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { openApplication, type Application } from '../src/app/bootstrap.js';
 let dir: string; let app: Application;
-beforeEach(async () => { dir = await mkdtemp(join(tmpdir(), 'dailybot-natural-')); app = await openApplication({ dataDir: dir, delayMs: 5 }); });
+beforeEach(async () => {
+  dir = await mkdtemp(join(tmpdir(), 'dailybot-natural-'));
+  app = await openApplication({ dataDir: dir, delayMs: 5, testSimulation: true });
+});
 afterEach(async () => { await app.close(); await rm(dir, { recursive: true, force: true }); });
 
 test('main assistant uses a durable tool to create the requested bot and publishes its real identity', async () => {
@@ -17,7 +20,8 @@ test('main assistant uses a durable tool to create the requested bot and publish
   expect(bot.name).toBe('会议助手'); expect(bot.purpose).toBe('准备会议和整理纪要');
   expect(result.response).toContain('会议助手'); expect(result.conversationId).toBeTruthy();
   expect(app.tasks.send(main.botId, task.prompt, 'natural-create').taskId).toBe(task.taskId);
-  await app.close(); app = await openApplication({ dataDir: dir, delayMs: 5 });
+  await app.close();
+  app = await openApplication({ dataDir: dir, delayMs: 5, testSimulation: true });
   expect(app.tasks.get(task.taskId).createdBotId).toBe(bot.botId);
   expect(app.bots.list().filter(b => b.name === '会议助手')).toHaveLength(1);
   const followup = app.tasks.send(bot.botId, '先帮我列一下会前准备清单', 'new-chat');

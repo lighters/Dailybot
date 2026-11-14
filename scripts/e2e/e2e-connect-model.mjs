@@ -12,10 +12,23 @@ if (!out || !base) throw new Error('Expected output directory and host environme
 mkdirSync(out, { recursive: true });
 const require = createRequire(import.meta.url);
 const { chromium } = require(playwrightPkg);
+
+const DEADLINE_MS = 15000;
+const POLL_MS = 25;
+
 function check(condition, label) {
   if (!condition) throw new Error(label);
   console.log(`PASS: ${label}`);
 }
+
+async function until(read, label) {
+  const deadline = Date.now() + DEADLINE_MS;
+  while (!await read()) {
+    if (Date.now() > deadline) throw new Error(`Timed out: ${label}`);
+    await new Promise(accept => setTimeout(accept, POLL_MS));
+  }
+}
+
 async function json(path, body, method = 'POST') {
   const response = await fetch(`${base}${path}`, body === undefined ? { method: 'GET' } : {
     method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
@@ -23,24 +36,36 @@ async function json(path, body, method = 'POST') {
   if (!response.ok) throw new Error(`HTTP ${response.status} for ${path}`);
   return response.json();
 }
+
 const browser = await chromium.launch({ executablePath, headless: true });
 try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce' });
   const pageErrors = [];
   page.on('pageerror', error => pageErrors.push(error.message));
+
+  const messagePosts = [];
   const retries = [];
   page.on('request', request => {
-    if (request.method() === 'POST' && request.url().includes('/retry-simulation')) retries.push(request.postDataJSON());
+    if (request.method() !== 'POST') return;
+    if (/\/api\/bots\/[^/]+\/messages(\?|$)/u.test(request.url())) messagePosts.push(request.postDataJSON());
+    if (request.url().includes('/retry-simulation')) retries.push(request.postDataJSON());
   });
+
   await page.goto(base);
-  await page.locator('.connect-card button.primary').click();
-  await page.locator('#settings-section-title', { hasText: '模型服务' }).waitFor();
+  await page.locator('.welcome.welcome-onboarding').waitFor();
+  check((await page.locator('.simulation-strip').count()) === 0, 'unconfigured host has no simulation strip');
+  await page.getByRole('button', { name: '连接模型服务', exact: true }).click();
+  await page.locator('#settings-section-title', { hasText: /^模型服务$/u }).waitFor();
+  check((await page.locator('.connect-model-dialog').count()) === 0, 'connect uses Settings dialog');
+
   await page.getByRole('button', { name: '添加服务', exact: true }).click();
+  await page.locator('#settings-section-title', { hasText: /^添加模型服务$/u }).waitFor();
   for (const width of [1280, 1920, 375]) {
     await page.setViewportSize({ width, height: width === 375 ? 667 : 800 });
     check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${width}: no horizontal overflow`);
     await page.screenshot({ path: join(out, `connect-empty-${width}.png`) });
   }
+
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.locator('.settings-provider-choice', { hasText: 'DeepSeek' }).click();
   await page.getByText('填写 API key', { exact: true }).click();
@@ -49,80 +74,138 @@ try {
     await input.fill(key);
     await page.getByRole('button', { name: '连接并验证', exact: true }).click();
     await page.locator('.settings-pane [role=alert]').waitFor();
+    check((await input.inputValue()) === key, `${key}: failed verification retains typed input`);
     const status = await json('/api/status');
     const models = await json('/api/models');
-    check(status.mode === 'simulation', `${key}: failure keeps simulation`);
-    check(models.connections.find(connection => connection.providerId === 'deepseek').status === 'disconnected',
-      `${key}: candidate key is not stored`);
-    check((await json('/__e2e/state')).liveCalls === 0, `${key}: verification does not use the task request budget`);
-    check(!(await page.textContent('body')).includes('upstream secret'), 'upstream error body stays hidden');
+    check(status.mode === 'unconfigured', `${key}: failure keeps unconfigured mode`);
+    check(
+      models.connections.find(connection => connection.providerId === 'deepseek')?.status === 'disconnected',
+      `${key}: candidate key is not stored`,
+    );
+    check((await json('/__e2e/state')).liveCalls === 0, `${key}: verification does not use task request budget`);
+    check(!(await page.textContent('body'))?.includes('upstream secret'), `${key}: upstream error body stays hidden`);
   }
+
   await page.locator('.settings-close').click();
-  await page.locator('#chat-composer').fill('帮我整理今天的三件重点工作（合成验收）');
+  await page.locator('.settings-dialog').waitFor({ state: 'detached' });
+
+  // Unconfigured composer send opens Settings without creating a POST, then explicit connect returns to draft with 0 auto-POST.
+  const firstPrompt = '帮我整理今天的三件重点工作（合成验收）';
+  await page.locator('#chat-composer').fill(firstPrompt);
   await page.locator('button[aria-label="发送消息"]').click();
-  await page.waitForSelector('.simulated-connect-button');
-  check(await page.locator('.simulation-strip button').count() === 0, 'one visible connect button after a simulated reply');
-  await page.locator('.simulated-connect-button').click();
-  await page.locator('.connect-provider-card.selected input').fill('synthetic-held-valid');
-  await page.locator('.connect-submit-btn').click();
-  await page.waitForSelector('.connect-spinner');
+  await page.locator('#settings-section-title', { hasText: /^模型服务$/u }).waitFor();
+  await page.locator('.model-return-notice', { hasText: '连接后返回这里发送' }).waitFor();
+  check(messagePosts.length === 0 && retries.length === 0, 'unconfigured send never submits POST');
+
+  await page.getByRole('button', { name: '添加服务', exact: true }).click();
+  await page.locator('.settings-provider-choice', { hasText: 'DeepSeek' }).click();
+  await page.getByText('填写 API key', { exact: true }).click();
+  await page.locator('.api-key-form input').fill('synthetic-held-valid');
+  await page.getByRole('button', { name: '连接并验证', exact: true }).click();
+
+  await until(async () => (await json('/__e2e/state')).held === true, 'held verification is in flight');
   await page.screenshot({ path: join(out, 'connect-testing-1280.png') });
-  check((await json('/api/status')).mode === 'simulation', 'held verification has not saved the candidate');
+  check((await json('/api/status')).mode === 'unconfigured', 'held verification has not persisted connection early');
+  check(
+    (await json('/api/models')).connections.find(c => c.providerId === 'deepseek')?.status === 'disconnected',
+    'held candidate stays disconnected before verification returns',
+  );
+
   await json('/__e2e/release', {});
-  await page.waitForSelector('.connect-model-dialog', { state: 'detached' });
-  await page.waitForSelector('.simulated-resent-note:text-is("模拟回复 · 已用真实模型重新回答")');
-  check(retries.length === 1, 'successful connection admits one real re-answer');
+  await page.locator('.settings-dialog').waitFor({ state: 'detached' });
+  await page.locator('.connect-toast', { hasText: '模型已连接，可以发送了' }).waitFor();
+  await until(
+    async () => (await json('/api/status')).mode === 'live' && !(await json('/__e2e/state')).held,
+    'host reports live after verification release',
+  );
+  check((await page.locator('#chat-composer').inputValue()) === firstPrompt, 'draft stays intact when returning to chat');
+  check(
+    messagePosts.length === 0 && retries.length === 0 && (await json('/__e2e/state')).answers === 0,
+    'connecting never auto-sends user draft or simulated retries',
+  );
+
+  // User explicitly sends the draft once connected.
+  await page.locator('button[aria-label="发送消息"]').click();
+  await page.locator('.message.assistant', { hasText: '离线合成验收回复' }).waitFor();
+  check(messagePosts.length === 1, 'explicit manual send submits one real POST');
+  check((await json('/__e2e/state')).answers === 1, 'one synthetic live provider call for the answer');
+
   const bots = await json('/api/bots');
   const main = bots.bots.find(bot => bot.isMain);
-  const chat = await json(`/api/bots/${main.botId}/chat`);
-  const source = chat.tasks.find(task => task.simulationRetryTaskId);
-  const retry = chat.tasks.find(task => task.taskId === source?.simulationRetryTaskId);
-  check(Boolean(retry && retry.status === 'succeeded' && retry.simulationRetryOf === source.taskId),
-    'real backend persisted the successful source/re-answer link');
-  check(chat.messages.some(message => message.taskId === retry.taskId && message.role === 'assistant'),
-    'real runtime saved the new assistant reply');
-  const replay = await json(`/api/tasks/${source.taskId}/retry-simulation`, { requestId: 'e2e-repeat-connection' });
-  check(replay.taskId === retry.taskId, 'another connection callback returns the existing re-answer');
-  check((await json('/__e2e/state')).answers === 1, 'one synthetic live provider call for the answer');
+  check(Boolean(main), 'main bot exists');
+  const chat = await json(`/api/bots/${encodeURIComponent(main.botId)}/chat`);
+  const sentTask = chat.tasks.find(task => task.prompt === firstPrompt && task.status === 'succeeded');
+  check(Boolean(sentTask), 'real backend persisted succeeded synthetic task');
+  check(
+    chat.messages.some(message => message.taskId === sentTask.taskId && message.role === 'assistant'
+      && message.content.includes('离线合成验收回复')),
+    'real runtime saved synthetic assistant reply',
+  );
+
+  const replay = await json(`/api/bots/${encodeURIComponent(main.botId)}/messages`, messagePosts[0]);
+  check(replay.taskId === sentTask.taskId, 'repeating exact requestId returns the existing task');
+  check((await json('/__e2e/state')).answers === 1, 'idempotent replay does not invoke a second provider answer');
+
   await page.reload();
-  await page.waitForSelector('.simulated-resent-note:text-is("模拟回复 · 已用真实模型重新回答")');
+  await page.locator(`#task-message-${sentTask.taskId}-assistant`, { hasText: '离线合成验收回复' }).waitFor();
   for (const width of [1280, 1920, 375]) {
     await page.setViewportSize({ width, height: width === 375 ? 667 : 800 });
-    await page.locator(`#task-message-${retry.taskId}-assistant`).scrollIntoViewIfNeeded();
+    await page.locator(`#task-message-${sentTask.taskId}-assistant`).scrollIntoViewIfNeeded();
+    check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `success (${width}px): no overflow`);
     await page.screenshot({ path: join(out, `connect-success-${width}.png`) });
   }
+
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.locator('.account-button').click();
   await page.getByRole('menuitem', { name: '设置…', exact: true }).click();
   await page.locator('.settings-nav button', { hasText: '模型服务' }).click();
   await page.locator('.settings-nav button[aria-current="page"]').filter({ hasText: /^模型服务$/u }).waitFor();
-  check((await page.textContent('.settings-nav button[aria-current="page"]')).trim() === '模型服务',
-    'settings directory opens real model management');
+  check(
+    (await page.textContent('.settings-nav button[aria-current="page"]'))?.trim() === '模型服务',
+    'settings directory opens real model management',
+  );
   await page.keyboard.press('Escape');
+  await page.locator('.settings-dialog').waitFor({ state: 'detached' });
 
-  // The next connection verifies successfully, but the actual answer fails. No completed badge may appear for it.
+  // Disconnect and enable synthetic answer failure: verification succeeds, explicit send fails and never looks completed.
   const disconnect = await fetch(`${base}/api/models/connections/deepseek`, { method: 'DELETE' });
   check(disconnect.ok, 'disconnect synthetic provider');
   await json('/__e2e/fail-answer', {});
   await page.reload();
-  await page.locator('#chat-composer').fill('整理第二份合成资料');
+
+  const failedPrompt = '整理第二份合成资料';
+  await page.locator('#chat-composer').fill(failedPrompt);
   await page.locator('button[aria-label="发送消息"]').click();
-  await page.waitForSelector('.simulated-connect-button');
-  await page.locator('.simulated-connect-button').click();
-  await page.locator('.connect-provider-card.selected input').fill('synthetic-valid');
-  await page.locator('.connect-submit-btn').click();
-  await page.waitForSelector('.failed-task-notice:has-text("真实回复未完成")');
-  const failedChat = await json(`/api/bots/${main.botId}/chat`);
-  const failed = failedChat.tasks.find(task => task.simulationRetryOf && task.status === 'failed');
-  check(Boolean(failed), 'real backend exposes failed re-answer state');
-  const sourceMessage = page.locator(`#task-message-${failed.simulationRetryOf}-assistant`);
-  check(!(await sourceMessage.textContent()).includes('已用真实模型重新回答'), 'failed answer never gets a completion badge');
+  await page.locator('.model-return-notice', { hasText: '连接后返回这里发送' }).waitFor();
+  await page.getByRole('button', { name: '添加服务', exact: true }).click();
+  await page.locator('.settings-provider-choice', { hasText: 'DeepSeek' }).click();
+  await page.getByText('填写 API key', { exact: true }).click();
+  await page.locator('.api-key-form input').fill('synthetic-valid');
+  await page.getByRole('button', { name: '连接并验证', exact: true }).click();
+  await page.locator('.settings-dialog').waitFor({ state: 'detached' });
+  await page.locator('.connect-toast', { hasText: '模型已连接，可以发送了' }).waitFor();
+  check(messagePosts.length === 1, 'second connection also requires explicit user send');
+
+  await page.locator('button[aria-label="发送消息"]').click();
+  await page.locator('.failed-task-notice').waitFor();
+  const failedChat = await json(`/api/bots/${encodeURIComponent(main.botId)}/chat`);
+  const failed = failedChat.tasks.find(task => task.prompt === failedPrompt && task.status === 'failed');
+  check(Boolean(failed), 'real backend exposes failed task state');
+  check(
+    !failedChat.messages.some(message => message.taskId === failed.taskId && message.role === 'assistant'),
+    'failed task never writes an assistant completion message',
+  );
+
   await page.reload();
-  await page.waitForSelector('.failed-task-notice:has-text("真实回复未完成")');
+  await page.locator('.failed-task-notice').waitFor();
   check(pageErrors.length === 0, 'no browser page errors');
   writeFileSync(join(out, 'connect-model-e2e.json'), JSON.stringify({
-    sourceTaskId: source.taskId, retryTaskId: retry.taskId, failedTaskId: failed.taskId,
-    requests: retries.length, state: await json('/__e2e/state'), pageErrors,
+    sentTaskId: sentTask.taskId,
+    failedTaskId: failed.taskId,
+    posts: messagePosts.length,
+    retries: retries.length,
+    state: await json('/__e2e/state'),
+    pageErrors,
   }, null, 2));
 } finally {
   await browser.close();

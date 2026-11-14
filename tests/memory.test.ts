@@ -121,7 +121,7 @@ test('a hand-over child carries the specialist\u2019s own memories, not the main
 
 test('HTTP: memories in details, manual add, edit, delete and a confirmed proposal', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'dailybot-memory-http-'));
-  const app = await openApplication({ dataDir: dir, delayMs: 1 });
+  const app = await openApplication({ dataDir: dir, delayMs: 1, testSimulation: true });
   const server = await createHttpServer(app);
   fixtures.push({ dir, app, server });
   const bot = app.bots.create({ name: '会议助手', purpose: '晨报' }, 'bot').bot;

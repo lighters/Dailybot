@@ -25,6 +25,7 @@ const hooks: TestHooks = mode === 'seed' && scenario !== 'recall' ? {
 const app = await openApplication({
   dataDir,
   delayMs: scenario === 'recall' ? WORKER_MESSAGE_TIMEOUT_MS : 1,
+  testSimulation: true,
   ...(scenario === 'failure' ? { maxRequests: 1 } : {}),
   testHooks: hooks,
 });

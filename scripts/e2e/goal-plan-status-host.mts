@@ -4,7 +4,7 @@ import type { BotRoutine } from '../../src/bots/workspace.js';
 const dataDir = process.argv[2];
 if (!dataDir)
   throw new Error('Expected a separate temporary data directory');
-const app = await openApplication({ dataDir, delayMs: 1 });
+const app = await openApplication({ dataDir, delayMs: 1, testSimulation: true });
 const bot = app.bots.create({ name: '目标计划验收助手', purpose: '只使用本次合成状态' }, 'goal-plan-status-bot').bot;
 const goal = app.goals.create({ botId: bot.botId, title: '合成目标的计划时间', doneWhen: '用户确认',
   deliverable: '一页纸', nextStep: '第一期', sourceTaskId: 'synthetic-source' }, 'goal-plan-status-goal');

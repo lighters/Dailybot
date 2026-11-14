@@ -66,7 +66,7 @@ test('computeHealth reports both schedulers when neither ticked since a long-ago
 
 test('GET /api/health returns version and scheduler times from a running app', async () => {
   dir = await mkdtemp(join(tmpdir(), 'dailybot-health-'));
-  app = await openApplication({ dataDir: dir, delayMs: 5 });
+  app = await openApplication({ dataDir: dir, delayMs: 5, testSimulation: true });
   server = await createHttpServer(app, { dataDir: dir });
   const reply = await server.inject({ url: '/api/health' });
   expect(reply.statusCode).toBe(200);
@@ -88,7 +88,7 @@ test('GET /api/health returns version and scheduler times from a running app', a
 
 test('unpaired LAN request to /api/health is rejected', async () => {
   dir = await mkdtemp(join(tmpdir(), 'dailybot-health-'));
-  app = await openApplication({ dataDir: dir, delayMs: 5 });
+  app = await openApplication({ dataDir: dir, delayMs: 5, testSimulation: true });
   server = await createHttpServer(app, { dataDir: dir, bindHost: '0.0.0.0', allowedHosts: ['192.168.1.8'] });
   const reply = await server.inject({ url: '/api/health', headers: { host: '192.168.1.8:4317' } });
   expect(reply.statusCode).toBe(401);

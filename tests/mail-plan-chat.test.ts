@@ -41,6 +41,7 @@ async function setup(granted: string[] = ['INBOX']) {
   app = await openApplication({
     dataDir: join(dir, 'app'),
     delayMs: 1,
+    testSimulation: true,
     connectorSocket: ({ host, port: to }) => connectTcp(to, host),
   });
   await app.connectors.install('imap', { host: '127.0.0.1', port: String(port), user: USER, password: PASSWORD });

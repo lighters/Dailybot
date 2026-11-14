@@ -133,7 +133,7 @@ test('an end date must be a real date, not before today, and can be changed or r
 
 test('over HTTP and through the chat tool the end date is accepted and reported', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'dailybot-routine-until-http-'));
-  const app = await openApplication({ dataDir: dir, delayMs: 1 });
+  const app = await openApplication({ dataDir: dir, delayMs: 1, testSimulation: true });
   fixtures.push({ dir, app });
   const server = await createHttpServer(app);
   const main = app.bots.list().find(b => b.isMain)!;

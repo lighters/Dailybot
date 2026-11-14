@@ -12,7 +12,9 @@ function boundary(taskId: string) {
   process.kill(process.pid, 'SIGSTOP');
 }
 const app = await openApplication({
-  dataDir, delayMs: 1,
+  dataDir,
+  delayMs: 1,
+  testSimulation: true,
   testHooks: mode !== 'seed' ? {} : kind === 'scheduled' ? { afterRoutineAdmission: boundary }
     : kind === 'projection' ? { beforeProjection: boundary } : {},
 });

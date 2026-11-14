@@ -6,7 +6,7 @@ import { openApplication } from '../../src/app/bootstrap.js';
 
 const dir = await realpath(resolve(process.argv[2] ?? ''));
 assert(dir.startsWith((await realpath(tmpdir())) + sep), 'Error-host fixtures require a temporary data directory');
-const app = await openApplication({ dataDir: dir });
+const app = await openApplication({ dataDir: dir, testSimulation: true });
 let seed;
 try {
   assert.equal(app.models.selection().mode, 'simulation');

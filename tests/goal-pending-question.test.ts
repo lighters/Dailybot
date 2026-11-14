@@ -13,7 +13,7 @@ let app: Application;
 let http: FastifyInstance;
 beforeEach(async () => {
   dir = await mkdtemp(join(tmpdir(), 'dailybot-goal-pending-'));
-  app = await openApplication({ dataDir: dir, delayMs: 60_000 });
+  app = await openApplication({ dataDir: dir, delayMs: 60_000, testSimulation: true });
   http = await createHttpServer(app);
 });
 afterEach(async () => {

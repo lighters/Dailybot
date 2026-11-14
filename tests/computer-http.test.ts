@@ -23,7 +23,13 @@ afterEach(async () => {
 
 async function setup(lan = false) {
   dir = await realpath(await mkdtemp(join(tmpdir(), 'dailybot-computer-http-')));
-  app = await openApplication({ dataDir: join(dir, 'app'), delayMs: 1, computerShell: '/bin/sh', computerHome: dir });
+  app = await openApplication({
+    dataDir: join(dir, 'app'),
+    delayMs: 1,
+    testSimulation: true,
+    computerShell: '/bin/sh',
+    computerHome: dir,
+  });
   server = await createHttpServer(
     app,
     lan ? { dataDir: join(dir, 'app'), bindHost: '0.0.0.0', allowedHosts: ['192.168.1.8'] } : undefined

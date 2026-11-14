@@ -19,7 +19,7 @@ afterEach(async () => {
 async function setup(paused = true) {
   const dir = await mkdtemp(join(tmpdir(), 'dailybot-goal-hold-'));
   dirs.push(dir);
-  const app = await openApplication({ dataDir: dir, delayMs: 60_000 });
+  const app = await openApplication({ dataDir: dir, delayMs: 60_000, testSimulation: true });
   apps.push(app);
   app.workspace.close();
   const bot = app.bots.create({ name: '持续跟进助手', purpose: '整理合成周报' }, 'bot').bot;

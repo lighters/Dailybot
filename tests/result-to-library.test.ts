@@ -37,7 +37,7 @@ async function setup(replies: string[]) {
     return task.taskId;
   });
   store.close();
-  const app = await openApplication({ dataDir: dir, delayMs: 1 });
+  const app = await openApplication({ dataDir: dir, delayMs: 1, testSimulation: true });
   const server = await createHttpServer(app);
   fixtures.push({ dir, app, server });
   const save = (taskId: string) =>

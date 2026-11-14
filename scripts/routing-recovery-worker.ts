@@ -54,6 +54,7 @@ if (mode === 'seed') {
 const app = await openApplication({
   dataDir,
   delayMs: WORKER_DELAY_MS,
+  testSimulation: true,
   testProviders: providers,
   testHooks: {
     // fake-b's reservation is already durable when its headers arrive; fake-a's 429 headers must not pause.

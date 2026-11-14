@@ -16,7 +16,7 @@ afterEach(async () => {
 
 test('the device tab names the environment after its data directory', async () => {
   dir = await mkdtemp(join(tmpdir(), 'dailybot-personal-'));
-  app = await openApplication({ dataDir: dir, delayMs: 1 });
+  app = await openApplication({ dataDir: dir, delayMs: 1, testSimulation: true });
   server = await createHttpServer(app);
   const bot = app.bots.list().find(b => b.isMain);
   if (!bot) throw new Error('main assistant missing');

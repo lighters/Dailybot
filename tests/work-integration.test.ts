@@ -14,7 +14,7 @@ it('reads authorized notes, executes two durable Faux children and publishes an 
   cleanup.push(() => rm(dir, { recursive: true, force: true }));
   const source = join(dir, 'source'); await mkdir(source);
   await writeFile(join(source, 'notes.txt'), '会议决定：评估本地资料权限。\n行动项：整理权限方案。\n', 'utf8');
-  let app = await openWorkApplication({ dataDir: join(dir, 'data'), delayMs: 1 });
+  let app = await openWorkApplication({ dataDir: join(dir, 'data'), delayMs: 1, testSimulation: true });
   let opened = true; cleanup.push(async () => { if (opened) await app.close(); });
   const main = app.base.bots.list().find(b => b.isMain)!;
   const a = app.base.bots.create({ name: '来源核对', purpose: '核对会议来源' }, 'source-bot').bot;
@@ -44,7 +44,7 @@ it('reads authorized notes, executes two durable Faux children and publishes an 
   expect((await readFile(artifact.path, 'utf8'))).toContain('待核');
   expect(app.runs.run('meeting')).toMatchObject({ status: 'partial', artifactRefs: [artifact.artifactId] });
   await app.close(); opened = false;
-  app = await openWorkApplication({ dataDir: join(dir, 'data'), delayMs: 1 }); opened = true;
+  app = await openWorkApplication({ dataDir: join(dir, 'data'), delayMs: 1, testSimulation: true }); opened = true;
   const replay = await app.delegations.executeMany(requests);
   expect(replay.results).toHaveLength(2); expect(app.base.metrics().modelRequests).toBe(calls);
   expect(await app.artifacts.inspect(artifact.artifactId)).toEqual(artifact);
@@ -55,7 +55,7 @@ it('reads authorized notes, executes two durable Faux children and publishes an 
 
 it('gracefully suspends a running child and recovers its stable identity in a new host', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'dailybot-work-suspend-')); cleanup.push(() => rm(dir, { recursive: true, force: true }));
-  let app = await openWorkApplication({ dataDir: dir, delayMs: 300 }); let opened = true;
+  let app = await openWorkApplication({ dataDir: dir, delayMs: 300, testSimulation: true }); let opened = true;
   cleanup.push(async () => { if (opened) await app.close(); });
   const main = app.base.bots.list().find(b => b.isMain)!;
   const bot = app.base.bots.create({ name: '停机恢复', purpose: '停机验收' }, 'suspend-bot').bot;
@@ -66,7 +66,7 @@ it('gracefully suspends a running child and recovers its stable identity in a ne
   while (!app.base.tasks.list().some(t => t.phase.includes('可重启恢复')) && Date.now() < deadline) await delay(10);
   expect(app.base.tasks.list()).toHaveLength(1);
   await app.close(); opened = false; await running;
-  app = await openWorkApplication({ dataDir: dir, delayMs: 1 }); opened = true;
+  app = await openWorkApplication({ dataDir: dir, delayMs: 1, testSimulation: true }); opened = true;
   const recovery = await app.recover();
   expect(recovery.children.results[0].status).toBe('partial');
   expect(app.base.tasks.list()).toHaveLength(1); expect(await app.base.runtime.mappingCount()).toBe(1);
@@ -76,7 +76,7 @@ it('gracefully suspends a running child and recovers its stable identity in a ne
 
 it('never publishes an old revision and keeps completed child results only as history', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'dailybot-work-revision-')); cleanup.push(() => rm(dir, { recursive: true, force: true }));
-  const app = await openWorkApplication({ dataDir: dir, delayMs: 1 }); cleanup.push(() => app.close());
+  const app = await openWorkApplication({ dataDir: dir, delayMs: 1, testSimulation: true }); cleanup.push(() => app.close());
   const main = app.base.bots.list().find(b => b.isMain)!;
   const bot = app.base.bots.create({ name: '核对', purpose: '核对' }, 'bot').bot;
   app.createRun({ runId: 'revision', originBotId: main.botId, projectId: 'inbox', objective: '旧目标' });
@@ -92,7 +92,7 @@ it('never publishes an old revision and keeps completed child results only as hi
 
 it('preserves one child result when the other exhausts its reserved model budget', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'dailybot-work-partial-')); cleanup.push(() => rm(dir, { recursive: true, force: true }));
-  const app = await openWorkApplication({ dataDir: dir, delayMs: 1 }); cleanup.push(() => app.close());
+  const app = await openWorkApplication({ dataDir: dir, delayMs: 1, testSimulation: true }); cleanup.push(() => app.close());
   const main = app.base.bots.list().find(b => b.isMain)!;
   const bots = ['充足预算', '预算耗尽'].map(name => app.base.bots.create({ name, purpose: '合成失败路径验收' }, name).bot);
   app.createRun({ runId: 'failure', originBotId: main.botId, projectId: 'inbox', objective: '部分失败验收' });
@@ -104,7 +104,7 @@ it('preserves one child result when the other exhausts its reserved model budget
 
 it('propagates parent cancellation into both Pi children and prevents late publication', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'dailybot-work-cancel-')); cleanup.push(() => rm(dir, { recursive: true, force: true }));
-  const app = await openWorkApplication({ dataDir: dir, delayMs: 1500 }); cleanup.push(() => app.close());
+  const app = await openWorkApplication({ dataDir: dir, delayMs: 1500, testSimulation: true }); cleanup.push(() => app.close());
   const main = app.base.bots.list().find(b => b.isMain)!;
   const bots = ['取消一', '取消二'].map(name => app.base.bots.create({ name, purpose: '取消验收' }, name).bot);
   app.createRun({ runId: 'cancel', originBotId: main.botId, projectId: 'inbox', objective: '取消两个执行中任务' });

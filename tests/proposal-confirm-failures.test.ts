@@ -15,7 +15,7 @@ afterEach(async () => {
 
 async function setup() {
   dir = await mkdtemp(join(tmpdir(), 'dailybot-confirm-fail-'));
-  app = await openApplication({ dataDir: dir, delayMs: 60_000 });
+  app = await openApplication({ dataDir: dir, delayMs: 60_000, testSimulation: true });
   const bot = app.bots.create({ name: '会议助手', purpose: '整理纪要' }, 'bot').bot;
   const task = app.tasks.send(bot.botId, '把周会计划改到周三', 'confirm-fail');
   const card = (args: Record<string, unknown>) => app!.proposals.create({

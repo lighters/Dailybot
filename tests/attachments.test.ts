@@ -127,7 +127,7 @@ test('HTTP: attach, list, keep, discard and send with attachmentIds', async () =
   const appDir = await mkdtemp(join(tmpdir(), 'dailybot-attachments-http-'));
   let app: Application | undefined; let server: Awaited<ReturnType<typeof createHttpServer>> | undefined;
   try {
-    app = await openApplication({ dataDir: appDir, delayMs: 1 });
+    app = await openApplication({ dataDir: appDir, delayMs: 1, testSimulation: true });
     server = await createHttpServer(app);
     const bot = app.bots.create({ name: '资料助手' }, 'bot').bot;
     const attached = await server.inject({ method: 'POST', url: `/api/bots/${bot.botId}/attachments`, payload: {

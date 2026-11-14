@@ -10,7 +10,11 @@ export class FileCredentials implements CredentialStore {
 
   private async load(): Promise<Record<string, Credential>> {
     try {
-      return JSON.parse(await readFile(this.path, 'utf8'));
+      const parsed: unknown = JSON.parse(await readFile(this.path, 'utf8'));
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        throw new Error(this.unreadable);
+      }
+      return parsed as Record<string, Credential>;
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') return {};
       throw new Error(this.unreadable);

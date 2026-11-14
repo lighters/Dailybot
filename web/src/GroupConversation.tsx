@@ -9,7 +9,13 @@ import type { PageDetail } from '../../src/contracts/pages';
 import { PageCard } from './PageCard';
 import { PageStage } from './PageStage';
 import { rememberPageRevision, selectPageRevision, type PageRevisionTurn } from './page-live-version';
-import { api, ApiError } from './api';
+import {
+  api,
+  ApiError,
+  availabilityFromAdmissionError,
+  isModelAdmissionError,
+  type ModelAvailability,
+} from './api';
 import { AttachmentChips } from './AttachmentChips';
 import {
   editGroupDraft, groupMessage, groupSendAttempt, mentionOrder, neverAdmitted, pickGroupMember, restoreGroupDraft,
@@ -74,6 +80,11 @@ type GroupConversationProps = {
   banner?: ReactNode;
   /** The real model status, below the composer like in an assistant's chat. */
   strip?: ReactNode;
+  /** Structured host model availability, so blocked sends open Settings directly without losing draft state. */
+  availability?: ModelAvailability;
+  onRequireModel?: (availability?: ModelAvailability) => void;
+  /** Incremented when Settings returns focus to this group's composer after connecting a model. */
+  returnFocusTick?: number;
   /** Whether this page is served to the host Mac, the only place commands can be approved or stopped. */
   computerLocal: boolean;
   onDecideCommand: (id: string, decision: CommandDecision) => Promise<void>;
@@ -346,7 +357,20 @@ export function PageCompanion({ feedback, page, author, groupAuthor }: {
 /** A group's conversation (群聊方向 A): you, the host and the @-mentioned members, each reply under its own name. */
 export function GroupConversation(props: GroupConversationProps) {
   const {
-    listing, tick, onChanged, onError, banner, strip, computerLocal, onDecideCommand, onStopCommand, focus, onFocused,
+    listing,
+    tick,
+    onChanged,
+    onError,
+    banner,
+    strip,
+    availability,
+    onRequireModel,
+    returnFocusTick,
+    computerLocal,
+    onDecideCommand,
+    onStopCommand,
+    focus,
+    onFocused,
   } = props;
   const groupId = listing.group.groupId;
   const visitActive = useRef(true);
@@ -412,6 +436,9 @@ export function GroupConversation(props: GroupConversationProps) {
   const conversation = useRef<HTMLElement>(null);
   const composerArea = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (returnFocusTick) input.current?.focus();
+  }, [returnFocusTick]);
   useLayoutEffect(() => {
     const dock = composerArea.current;
     if (!pageOpen || !dock) return;
@@ -609,6 +636,10 @@ export function GroupConversation(props: GroupConversationProps) {
       if (!saved && message && message.mentions.filter(id => id !== host.botId).length > GROUP_MEMBER_MAX) {
         throw new Error(`一条消息最多 @ ${GROUP_MEMBER_MAX} 位助手`);
       }
+      if (!saved && availability && !availability.canRun && onRequireModel) {
+        onRequireModel(availability);
+        return;
+      }
       const attempt = groupSendAttempt(message, saved, newRequestId());
       // Persist before sending: a lost response or remount must replay the same frozen request, even after editing.
       const pending = JSON.stringify({ ...attempt.payload, savedAt: Date.now() });
@@ -620,6 +651,11 @@ export function GroupConversation(props: GroupConversationProps) {
       } catch (error) {
         if (error instanceof ApiError && neverAdmitted(error.status, error.message)) {
           clearPending(pending);
+        }
+        if (isModelAdmissionError(error)) {
+          clearPending(pending);
+          if (currentVisit(visit) && onRequireModel) onRequireModel(availabilityFromAdmissionError(error));
+          return;
         }
         throw error;
       }

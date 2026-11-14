@@ -7,7 +7,9 @@ import {
   redeemFreeModel,
   type FreeModelStatus,
   type FreeUsage,
+  type ModelAvailability,
 } from './api';
+import { SettingsButton } from './SettingsButton';
 import { eventsTouch, subscribeProductEvents } from './events';
 import { TIER_LABELS } from './ModelUsage';
 import { useSettingsHooks } from './settings-context';
@@ -43,6 +45,7 @@ export type ModelState = {
   magpie?: { baseUrl: string; modelCount: number; catalogError?: string };
   free: FreeModelStatus;
   enterprise?: FreeModelStatus & { mode?: 'gateway' | 'fixed' };
+  availability?: ModelAvailability;
 };
 
 const TIERS: Tier[] = ['strong', 'fast', 'economy'];
@@ -51,7 +54,7 @@ const STATUS_LABELS: Record<ConnectionStatus, string> = {
   needs_reauth: '需要重新连接',
   disconnected: '未连接',
 };
-const EMPTY_CONNECTIONS = '还没有连接模型账号，任务将以模拟模式运行。';
+const EMPTY_CONNECTIONS = '还没有连接模型服务，连接后即可开始真实任务。';
 const LOADING = '正在读取模型连接…';
 const ROUTING_NOTE = '系统按任务自动选用模型，并在失败时依次降级；这里只读，不能手动指定。';
 const FREE_TITLE = '使用 Dailybot 免费模型';
@@ -94,7 +97,7 @@ function ApiKeyForm({ name, busy, onSubmit }: { name: string; busy: boolean; onS
         />
       </label>
       <small id={helpId}>通过测试后才保存密钥。</small>
-      <button className="settings-button" disabled={busy || !key}>连接并验证</button>
+      <button type="submit" className="settings-button" disabled={busy || !key}>连接并验证</button>
     </form>
   );
 }
@@ -123,8 +126,7 @@ function PendingLogin(props: {
             粘贴浏览器最后的回调地址
             <input type="password" autoComplete="off" value={callbackUrl} onChange={e => setCallbackUrl(e.target.value)} />
           </label>
-          <button
-            className="settings-button"
+          <SettingsButton
             disabled={!callbackUrl || props.busy}
             onClick={() => {
               void props.onCallback(callbackUrl).then(saved => {
@@ -133,7 +135,7 @@ function PendingLogin(props: {
             }}
           >
             完成回调
-          </button>
+          </SettingsButton>
         </div>
       </details>
       <button className="text-button small" onClick={props.onCancel}>
@@ -278,7 +280,17 @@ export function ConnectionsOverview({ state }: { state: ModelState }) {
         <p className="small muted">累计真实请求 {state.lifetimeLiveUsed ?? 0} 次</p>
       </div>
       <RoutingSummary routing={state.routing} />
-      {!anyConnected && !anyRouted && <p className="small muted">{EMPTY_CONNECTIONS}</p>}
+      {state.availability?.mode === 'unavailable' && (
+        <p className="error small" role="alert">
+          {state.availability.reason?.trim() || '已保存的模型配置当前不可用，请检查或重新连接服务。'}
+        </p>
+      )}
+      {!anyConnected && !anyRouted && state.availability?.mode !== 'unavailable' && (
+        <p className="small muted">{EMPTY_CONNECTIONS}</p>
+      )}
+      {anyConnected && !anyRouted && state.availability?.mode !== 'unavailable' && (
+        <p className="small muted">已有已保存服务，但当前没有可用模型档位，请检查连接或模型目录。</p>
+      )}
     </>
   );
 }
@@ -328,7 +340,7 @@ export function BudgetSettings() {
 }
 
 export function UsageSettings({ view = 'all' }: { view?: 'all' | 'models' | 'usage' }) {
-  const { onModelsChanged: onChanged } = useSettingsHooks();
+  const { onModelsChanged: onChanged, modelAvailability, modelReturnNotice } = useSettingsHooks();
   const [state, setState] = useState<ModelState>();
   const [error, setError] = useState('');
   const [readError, setReadError] = useState('');
@@ -346,6 +358,19 @@ export function UsageSettings({ view = 'all' }: { view?: 'all' | 'models' | 'usa
   const freeConnected = state?.free.available === true && state.free.status === 'connected';
   const budgetDirty = useRef(false);
   const contextDirty = useRef(false);
+  const pendingLoginRef = useRef<string | undefined>(undefined);
+  const onChangedRef = useRef(onChanged);
+  onChangedRef.current = onChanged;
+  const mounted = useRef(false);
+  const keyVerification = useRef<AbortController | undefined>(undefined);
+  const inAction = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      keyVerification.current?.abort();
+    };
+  }, []);
   useEffect(() => {
     let active = true;
     let timer: number | undefined;
@@ -354,6 +379,8 @@ export function UsageSettings({ view = 'all' }: { view?: 'all' | 'models' | 'usa
       api<ModelState>('/api/models')
         .then(s => {
           if (!active) return;
+          const wasPending = pendingLoginRef.current;
+          pendingLoginRef.current = s.login.status === 'pending' ? s.login.providerId : undefined;
           setState(s);
           setReadError('');
           if (!budgetDirty.current) {
@@ -363,6 +390,9 @@ export function UsageSettings({ view = 'all' }: { view?: 'all' | 'models' | 'usa
           }
           if (!contextDirty.current) {
             setAutoSummary(Boolean(s.autoSummary));
+          }
+          if (wasPending && s.login.status === 'connected' && s.login.providerId === wasPending) {
+            onChangedRef.current(true);
           }
         })
         .catch((failure: unknown) => {
@@ -414,31 +444,45 @@ export function UsageSettings({ view = 'all' }: { view?: 'all' | 'models' | 'usa
       active = false;
     };
   }, [freeConnected]);
-  async function freeAction(run: () => Promise<ModelState>) {
+  async function freeAction(run: () => Promise<ModelState>, connected: boolean) {
+    if (inAction.current) return;
+    inAction.current = true;
     setBusy(true);
     setFreeError('');
     try {
-      setState(await run());
-      onChanged();
+      const next = await run();
+      if (!mounted.current) return;
+      setState(next);
+      onChangedRef.current(connected);
     } catch (e) {
-      setFreeError((e as Error).message);
+      if (mounted.current) setFreeError((e as Error).message);
     } finally {
-      setBusy(false);
+      inAction.current = false;
+      if (mounted.current) setBusy(false);
     }
   }
-  async function action(url: string, body?: unknown, method = 'POST') {
+  async function action(url: string, body?: unknown, method = 'POST', connected = false) {
+    if (inAction.current) return false;
+    inAction.current = true;
+    const operation = url.endsWith('/api-key') ? new AbortController() : undefined;
+    if (operation) keyVerification.current = operation;
     setBusy(true);
     setError('');
     try {
-      await api(url, body, method);
-      setState(await api<ModelState>('/api/models'));
-      onChanged();
+      await api(url, body, method, operation?.signal);
+      const next = await api<ModelState>('/api/models');
+      if (!mounted.current || operation?.signal.aborted) return false;
+      setState(next);
+      if (next.login.status === 'pending') pendingLoginRef.current = next.login.providerId;
+      onChangedRef.current(connected);
       return true;
     } catch (e) {
-      setError((e as Error).message);
+      if (mounted.current && !operation?.signal.aborted) setError((e as Error).message);
       return false;
     } finally {
-      setBusy(false);
+      if (keyVerification.current === operation) keyVerification.current = undefined;
+      inAction.current = false;
+      if (mounted.current) setBusy(false);
     }
   }
   const connectionUrl = (providerId: string) => `/api/models/connections/${providerId}`;
@@ -466,40 +510,59 @@ export function UsageSettings({ view = 'all' }: { view?: 'all' | 'models' | 'usa
   };
   const modelBack = view === 'models' && (catalogOpen || editingProvider) && <button
     className="settings-back-button"
-    onClick={() => { setCatalogOpen(false); setEditingProvider(undefined); setSearch(''); }}
+    onClick={() => {
+      keyVerification.current?.abort();
+      setCatalogOpen(false);
+      setEditingProvider(undefined);
+      setSearch('');
+      setError('');
+    }}
   ><Icon name="back"/>模型服务</button>;
   const modelHeading = view === 'models' && <ModelSettingsHeading
     key="model-settings-heading"
     title={catalogOpen ? '添加模型服务' : editingProvider ? '管理模型服务' : '模型服务'}
   >
-    {state && !catalogOpen && !editingProvider && <button
-      className="settings-button primary"
-      onClick={() => setCatalogOpen(true)}
-    ><Icon name="plus"/>添加服务</button>}
+    {state && !catalogOpen && !editingProvider && <SettingsButton
+      className="primary"
+      onClick={() => { setCatalogOpen(true); setError(''); }}
+    ><Icon name="plus"/>添加服务</SettingsButton>}
   </ModelSettingsHeading>;
+  const returnBanner = view === 'models' && modelReturnNotice ? (
+    <p className="model-return-notice" role="status">{modelReturnNotice}</p>
+  ) : null;
   if (!state) return <>
     {modelBack}
     {modelHeading}
+    {returnBanner}
     {readError ? <div className="settings-group">
       <p className="error" role="alert">{readError}</p>
-      <button className="settings-button" onClick={() => {
+      <SettingsButton onClick={() => {
         document.getElementById('settings-section-title')?.focus();
         setReadError('');
         setReadRetry(value => value + 1);
-      }}>重新读取</button>
+      }}>重新读取</SettingsButton>
     </div> : <p className="settings-note" role="status">{LOADING}</p>}
   </>;
   const pendingProvider = state.login.status === 'pending' ? state.login.providerId : undefined;
   const savedConnections = state.connections.filter(connection =>
     connection.status !== 'disconnected' || connection.providerId === pendingProvider);
+  const effectiveAvailability = state.availability ?? modelAvailability;
+  const unavailableReason = effectiveAvailability?.mode === 'unavailable'
+    ? effectiveAvailability.reason?.trim() || state.catalogError || '已保存的模型配置当前不可用，请检查或重新连接服务。'
+    : state.catalogError;
   return (
     <>
       {modelBack}
       {modelHeading}
+      {returnBanner}
+      {view === 'models' && !catalogOpen && !editingProvider && unavailableReason && (
+        <p className="error model-availability-error" role="alert">{unavailableReason}</p>
+      )}
+      {error && <p className="error" role="alert">{error}</p>}
       {view === 'models' && <>
         {!catalogOpen && !editingProvider && state.enterprise && <EnterpriseModel
           state={state.enterprise}
-          onChanged={() => { setReadRetry(value => value + 1); onChanged(); }}
+          onChanged={connected => { setReadRetry(value => value + 1); onChangedRef.current(connected); }}
         />}
         {!catalogOpen && !editingProvider && <section className="settings-group settings-provider-group">
           <h3>{savedConnections.length ? `已添加 ${savedConnections.length} 个服务` : '自行配置模型'}</h3>
@@ -513,13 +576,18 @@ export function UsageSettings({ view = 'all' }: { view?: 'all' | 'models' | 'usa
                   {connection.providerId === pendingProvider ? '等待完成授权' : STATUS_LABELS[connection.status]}
                 </span></small>
               </div>
-              <button className="settings-button" onClick={() => setEditingProvider(connection.providerId)}>
+              <SettingsButton onClick={() => { setEditingProvider(connection.providerId); setError(''); }}>
                 {connection.providerId === pendingProvider ? '继续连接' : '管理'}
-              </button>
+              </SettingsButton>
             </div>
           ))}
-          {savedConnections.length === 0 &&
-            <p className="settings-note">尚未添加自己的模型服务。你可以通过上方“添加服务”连接。</p>}
+          {savedConnections.length === 0 && (
+            <p className="settings-note">
+              {effectiveAvailability?.mode === 'unavailable'
+                ? '当前没有可用的模型服务，可添加新的连接或检查现有配置。'
+                : '尚未添加自己的模型服务。你可以通过上方“添加服务”连接。'}
+            </p>
+          )}
           </div>
           <div className="settings-auto-routing">
             <div className="settings-row-text"><strong>按档位自动选用</strong>
@@ -555,8 +623,8 @@ export function UsageSettings({ view = 'all' }: { view?: 'all' | 'models' | 'usa
               free={state.free}
               busy={busy}
               error={freeError}
-              onRedeem={code => freeAction(() => redeemFreeModel<ModelState>(code))}
-              onDisconnect={() => void freeAction(() => disconnectFreeModel<ModelState>())}
+              onRedeem={code => freeAction(() => redeemFreeModel<ModelState>(code), true)}
+              onDisconnect={() => void freeAction(() => disconnectFreeModel<ModelState>(), false)}
             />
             {freeConnected && <FreeUsageRow usage={freeUsage} />}
           </div>
@@ -582,9 +650,9 @@ export function UsageSettings({ view = 'all' }: { view?: 'all' | 'models' | 'usa
                 magpie={state.magpie}
                 busy={busy}
                 onBusyChanged={setBusy}
-                onStateChanged={next => {
+                onStateChanged={(next, connected) => {
                   setState(next);
-                  onChanged();
+                  onChangedRef.current(connected);
                 }}
               />
             ) : (
@@ -594,7 +662,7 @@ export function UsageSettings({ view = 'all' }: { view?: 'all' | 'models' | 'usa
                 busy={busy}
                 login={state.login}
                 onLogin={() => void action(`${connectionUrl(connection.providerId)}/login`, { type: 'oauth' })}
-                onApiKey={key => action(`${connectionUrl(connection.providerId)}/api-key`, { key, verify: true })}
+                onApiKey={key => action(`${connectionUrl(connection.providerId)}/api-key`, { key, verify: true }, 'POST', true)}
                 onDisconnect={() => void action(connectionUrl(connection.providerId), undefined, 'DELETE')}
                 onCallback={callbackUrl => action(`${connectionUrl(connection.providerId)}/login/callback`, { callbackUrl })}
                 onCancel={() => void action(`${connectionUrl(connection.providerId)}/login/cancel`, {})}
@@ -634,7 +702,7 @@ export function UsageSettings({ view = 'all' }: { view?: 'all' | 'models' | 'usa
           />
           <div className="settings-row">
             <div className="settings-row-text"><small>修改后保存才生效</small></div>
-            <div className="settings-row-control"><button className="settings-button" disabled={busy}>保存预算</button></div>
+            <div className="settings-row-control"><button type="submit" className="settings-button" disabled={busy}>保存预算</button></div>
           </div>
         </div>
       </form>
@@ -662,7 +730,6 @@ export function UsageSettings({ view = 'all' }: { view?: 'all' | 'models' | 'usa
       </section>
       </>}
       {readError && <p className="error" role="alert">{readError}</p>}
-      {error && <p className="error" role="alert">{error}</p>}
     </>
   );
 }

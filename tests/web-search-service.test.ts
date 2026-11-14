@@ -215,7 +215,7 @@ test('Brave answers a wrong key with 422, read as a rejected key; a host with a 
 test('searches stop for the day at the daily limit, which the user can change within a range', async () => {
   const { WebCapability, readSearchBudget, todaySearches, updateSearchBudget } = await import('../src/capabilities/web.js');
   const { FauxSearchProvider } = await import('../src/connectors/search.js');
-  app = await openApplication({ dataDir: join(dir, 'app'), delayMs: 1 });
+  app = await openApplication({ dataDir: join(dir, 'app'), delayMs: 1, testSimulation: true });
   const main = app.bots.list().find(bot => bot.isMain)!;
   app.capabilities.update(main.botId, app.capabilities.get(main.botId).revision, { web: true });
   const provider = new FauxSearchProvider({ 眼科: [{ title: '眼科学会', url: 'https://example.org/a', snippet: 's' }] });
@@ -245,7 +245,7 @@ test('searches stop for the day at the daily limit, which the user can change wi
 
 test('a search with no service connected is refused without using up the daily limit', async () => {
   const { WebCapability, todaySearches } = await import('../src/capabilities/web.js');
-  app = await openApplication({ dataDir: join(dir, 'app'), delayMs: 1, searchFetch: fetcher });
+  app = await openApplication({ dataDir: join(dir, 'app'), delayMs: 1, testSimulation: true, searchFetch: fetcher });
   const main = app.bots.list().find(bot => bot.isMain)!;
   app.capabilities.update(main.botId, app.capabilities.get(main.botId).revision, { web: true });
   const web = new WebCapability(app.store, app.tasks, app.bots, app.capabilities, undefined, app.webSearch);
@@ -270,7 +270,7 @@ test('a key rejected or out of quota during a search is reported with what to do
 
 test('the assistant is told why a search failed when the key is rejected, not just that search is unavailable', async () => {
   const { WebCapability } = await import('../src/capabilities/web.js');
-  app = await openApplication({ dataDir: join(dir, 'app'), delayMs: 1, searchFetch: fetcher });
+  app = await openApplication({ dataDir: join(dir, 'app'), delayMs: 1, testSimulation: true, searchFetch: fetcher });
   const main = app.bots.list().find(bot => bot.isMain)!;
   app.capabilities.update(main.botId, app.capabilities.get(main.botId).revision, { web: true });
   await app.webSearch.connect('tavily', KEY);

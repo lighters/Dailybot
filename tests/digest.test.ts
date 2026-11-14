@@ -50,6 +50,7 @@ async function open(testProviders?: Parameters<typeof openApplication>[0]['testP
   app = await openApplication({
     dataDir: join(dir, 'app'),
     delayMs: testProviders ? 1 : 60_000,
+    testSimulation: true,
     ...(testProviders ? { testProviders } : {}),
   });
   return app;

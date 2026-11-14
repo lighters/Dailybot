@@ -6,7 +6,7 @@ import { openApplication } from '../../src/app/bootstrap.js';
 const dir = resolve(process.argv[2] ?? '');
 const temporary = [resolve(tmpdir()), '/tmp', '/private/tmp'].some(root => dir.startsWith(`${root}/`));
 if (!process.argv[2] || !temporary) throw new Error('Goal progress seed requires a temporary directory');
-const app = await openApplication({ dataDir: dir, delayMs: 60_000 });
+const app = await openApplication({ dataDir: dir, delayMs: 60_000, testSimulation: true });
 app.workspace.close();
 const report = '# 合成周报\n\n' + '已整理公开变化、来源与下一步；所有内容仅用于离线界面验收。'.repeat(12);
 try {

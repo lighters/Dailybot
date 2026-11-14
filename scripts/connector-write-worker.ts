@@ -37,6 +37,7 @@ const fetcher: ConnectorFetch = async (input, init) => {
 const app = await openApplication({
   dataDir: join(dir, 'app'),
   delayMs: 1,
+  testSimulation: true,
   connectorPlugins: [demoPlugin],
   connectorFetch: fetcher,
 });

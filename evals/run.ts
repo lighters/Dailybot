@@ -93,7 +93,7 @@ export async function runCase(evalCase: EvalCase): Promise<EvalResult> {
   const { id, title, spec } = evalCase;
   if (spec.faux) return { id, title, verdict: 'not-covered', notes: [spec.faux] };
   const dir = await mkdtemp(join(tmpdir(), 'dailybot-eval-'));
-  const app = await openApplication({ dataDir: dir, delayMs: 1 });
+  const app = await openApplication({ dataDir: dir, delayMs: 1, testSimulation: true });
   const server = await createHttpServer(app);
   const get = async <T>(url: string): Promise<T> => (await server.inject({ method: 'GET', url })).json<T>();
   const post = async <T>(url: string, payload: object): Promise<T> =>

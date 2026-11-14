@@ -39,7 +39,12 @@ if (mode === 'ask') {
   ]);
 }
 
-const app = await openApplication({ dataDir: join(dir, 'app'), delayMs: 1, testProviders: [handle.provider] });
+const app = await openApplication({
+  dataDir: join(dir, 'app'),
+  delayMs: 1,
+  testSimulation: true,
+  testProviders: [handle.provider],
+});
 if (mode === 'ask') {
   const ask = app.questions.ask.bind(app.questions);
   app.questions.ask = (id, input) => {

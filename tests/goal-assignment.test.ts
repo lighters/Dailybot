@@ -11,7 +11,7 @@ let dir: string;
 let app: Application;
 beforeEach(async () => {
   dir = await mkdtemp(join(tmpdir(), 'dailybot-goal-assignment-'));
-  app = await openApplication({ dataDir: dir, delayMs: 60_000 });
+  app = await openApplication({ dataDir: dir, delayMs: 60_000, testSimulation: true });
 });
 afterEach(async () => {
   await app?.close();

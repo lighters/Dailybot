@@ -19,15 +19,20 @@ assert.equal(createHash('sha256').update(frozen['workspace-next.html']).digest('
 const browser = await chromium.launch({ executablePath: process.env.DAILYBOT_E2E_CHROME });
 const report = { toleranceCssPx: 1, frozenBaseline: true, measurements: [], failures: [], allowances: [
   'Authoring toolbar excluded from reference viewport; no product control removed.',
-  'Real model status/local persistence footer replaces the prototype authoring disclaimer.',
+  'Unconfigured first-run renders .welcome-onboarding with 稍后设置 instead of .connect-card or .composer-meta.',
   'Main assistant pin and model warning represent real state; neutral account icon does not invent a user initial.',
 ] };
+const onboardingPairs = [
+  ['onboarding-heading', '.welcome h1', '.welcome h1'], ['onboarding-avatar', '.welcome>.avatar', '.welcome>.avatar'],
+  ['onboarding-identity', '.bot-heading', '.identity'],
+];
 const firstPairs = [
   ['heading', '.welcome h1', '.welcome h1'], ['avatar', '.welcome>.avatar', '.welcome>.avatar'],
   ['starters', '.starter-actions', '.starter-list'], ['identity', '.bot-heading', '.identity'],
-  ['composer', '.composer', '.composer'], ['input', '#chat-composer', '#prompt'],
-  ['connect', '.connect-card', '.connect-invite'], ['connect-action', '.connect-card button', '.connect-invite button'],
   ['first-action', '.starter-actions button:first-child', '.starter-list button:first-child'],
+];
+const composerPairs = [
+  ['composer', '.composer', '.composer'], ['input', '#chat-composer', '#prompt'],
 ];
 const settingsPairs = [
   ['dialog', '.settings-dialog', '#settings-dialog'], ['pane', '.settings-pane', '.ws-content'],
@@ -61,14 +66,26 @@ try {
     const height = width === 1920 ? 1080 : 900;
     const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1,
       colorScheme: theme, reducedMotion: 'reduce' });
-    await context.addInitScript(theme => {
-      localStorage.setItem('dailybot.onboarding.completed', 'true');
-      localStorage.setItem('dailybot.theme', theme);
-    }, theme);
+    await context.addInitScript(theme => { localStorage.setItem('dailybot.theme', theme); }, theme);
     try {
       const product = await context.newPage();
       await product.goto(base);
-      await product.locator('.connect-card button').waitFor();
+      const connectButton = product.locator('.welcome-onboarding-actions').getByRole('button', { name: '连接模型服务' });
+      const skipButton = product.locator('.welcome-onboarding-actions').getByRole('button', { name: '稍后设置' });
+      await connectButton.waitFor();
+      await skipButton.waitFor();
+      assert.equal(await product.locator('.connect-card').count(), 0, 'unconfigured first-run omits .connect-card');
+      assert.equal(await product.locator('.simulation-strip').count(), 0, 'production first-run omits .simulation-strip');
+      assert.equal(await product.locator('.composer-model-status').count(), 0, 'unconfigured mode omits footer note');
+      const onboardingGeometry = await product.evaluate(() => ({
+        overflow: document.documentElement.scrollWidth > window.innerWidth,
+        actions: [...document.querySelectorAll('.welcome-onboarding-actions button')].map(button => {
+          const box = button.getBoundingClientRect();
+          return { label: button.textContent?.trim(), height: box.height, width: box.width };
+        }),
+      }));
+      assert.equal(onboardingGeometry.overflow, false, 'onboarding first-run has no horizontal overflow');
+      assert.ok(onboardingGeometry.actions.every(action => action.height >= 44), 'onboarding actions meet 44px');
       const reference = await context.newPage();
       await reference.route('**/__workspace_reference/**', route => {
         const file = new URL(route.request().url()).pathname.split('/').at(-1);
@@ -87,12 +104,26 @@ try {
       await reference.addStyleTag({ content: '.reviewbar,.review-toggle{display:none!important}#app{height:100dvh}' });
       await Promise.all([product.evaluate(() => document.fonts.ready), reference.evaluate(() => document.fonts.ready)]);
       const label = `${width}-${theme}`;
-      await compare(product, reference, firstPairs, `first-${label}`);
+      await compare(product, reference, onboardingPairs, `onboarding-${label}`);
       for (const [page, kind] of [[product, 'product'], [reference, 'reference']]) {
         await page.screenshot({ path: join(out, `first-${kind}-${label}.png`), animations: 'disabled' });
       }
+      await connectButton.click();
+      await product.locator('#settings-section-title', { hasText: '模型服务' }).waitFor();
+      await product.locator('.settings-close').click();
+      await product.locator('.settings-dialog').waitFor({ state: 'detached' });
+      await product.waitForFunction(() => document.activeElement?.textContent?.trim() === '连接模型服务');
+      await skipButton.click();
+      await product.locator('.starter-actions button:first-child').waitFor();
+      assert.equal(await product.locator('.welcome-onboarding').count(), 0, 'skipping hides onboarding welcome');
+      assert.equal(await product.locator('.connect-card').count(), 0, 'skipped welcome keeps .connect-card absent');
+      await product.screenshot({ path: join(out, `first-skipped-product-${label}.png`), animations: 'disabled' });
+      await compare(product, reference, firstPairs, `first-${label}`);
+      await reference.addStyleTag({ content: '.composer-meta{display:none!important}' });
+      await compare(product, reference, composerPairs, `composer-${label}`);
       await product.goto(`${base}/#settings/models`);
       await product.getByRole('button', { name: '添加服务', exact: true }).waitFor();
+      await product.evaluate(() => document.fonts.ready);
       await reference.evaluate(() => window.DailyPrototype.openSettings('models'));
       await compare(product, reference, settingsPairs, `models-${label}`);
       for (const [page, kind] of [[product, 'product'], [reference, 'reference']]) {

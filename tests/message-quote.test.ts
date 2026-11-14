@@ -124,7 +124,7 @@ describe('replying with a quoted message', () => {
   });
 
   it('repeats the quoted text in the simulated reply, so an offline run shows the model saw it', async () => {
-    app = await openApplication({ dataDir: join(dir, 'app'), delayMs: 1 });
+    app = await openApplication({ dataDir: join(dir, 'app'), delayMs: 1, testSimulation: true });
     const main = app.bots.list().find(bot => bot.isMain)!;
     const first = app.tasks.send(main.botId, '帮我列一下会议议程', 'sim-1');
     await app.waitForTask(first.taskId, 10_000);
@@ -171,7 +171,7 @@ describe('replying with a quoted message', () => {
   });
 
   it('does not pass the quote on to a hand-off subtask', async () => {
-    app = await openApplication({ dataDir: join(dir, 'app'), delayMs: 1 });
+    app = await openApplication({ dataDir: join(dir, 'app'), delayMs: 1, testSimulation: true });
     const main = app.bots.list().find(bot => bot.isMain)!;
     app.bots.create({ name: '研究助手', purpose: '整理资料来源' }, 'bot-research');
     const first = app.tasks.send(main.botId, '这是上周的来源清单', 'h-1');
@@ -200,7 +200,7 @@ describe('replying with a quoted message', () => {
   });
 
   it('lists only a preview of the quote in the chat, keeping the full text on the task', async () => {
-    app = await openApplication({ dataDir: join(dir, 'app'), delayMs: 1 });
+    app = await openApplication({ dataDir: join(dir, 'app'), delayMs: 1, testSimulation: true });
     const server = await createHttpServer(app);
     try {
       const main = app.bots.list().find(bot => bot.isMain)!;

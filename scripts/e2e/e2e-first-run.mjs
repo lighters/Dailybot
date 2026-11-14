@@ -5,8 +5,8 @@ import { createRequire } from 'node:module';
 // playwright-core is not a project dependency: point DAILYBOT_E2E_PLAYWRIGHT at an installed copy (see README.md).
 const { chromium } = createRequire(import.meta.url)(process.env.DAILYBOT_E2E_PLAYWRIGHT ?? 'playwright-core');
 
-// Empty data directory first run: one connect entry on the welcome card, opening 设置 -> 模型服务 -> 添加服务,
-// returning/closing back to the same single entry with restored focus and zero task/message side effects.
+// Empty data directory production first run: unconfigured welcome card without simulation strip,
+// opening 设置 -> 模型服务 -> 添加服务, closing back to the same single entry with restored focus and zero side effects.
 const out = process.argv[2];
 const base = process.env.DAILYBOT_E2E_BASE ?? 'http://127.0.0.1:4391';
 if (!out) throw new Error('Expected output directory');
@@ -36,13 +36,18 @@ try {
       const page = await context.newPage();
       page.on('pageerror', error => errors.push(error.message));
       await page.goto(base);
-      await page.locator('.connect-card').waitFor();
-      await page.locator('.simulation-strip').waitFor();
+      await page.locator('.welcome.welcome-onboarding').waitFor();
+      await page.locator('h1', { hasText: '让 Daily 开始为你工作' }).waitFor();
 
-      const connect = page.getByRole('button', { name: /^(连接模型|输入邀请码)$/u });
+      const connect = page.getByRole('button', { name: '连接模型服务', exact: true });
+      const skip = page.getByRole('button', { name: '稍后设置', exact: true });
       await connect.waitFor();
+      await skip.waitFor();
       const before = await connect.count();
-      const stripButtonsBefore = await page.locator('.simulation-strip button').count();
+      const skipCount = await skip.count();
+      const stripCountBefore = await page.locator('.simulation-strip').count();
+      const fakeSimButtons = await page.getByRole('button', { name: '先用模拟模式看看', exact: true }).count();
+      const composerStatus = await page.locator('p.composer-model-status.unconfigured').count();
       const beforeOverflow = await page.evaluate(
         () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
       );
@@ -79,7 +84,7 @@ try {
 
       const after = await connect.count();
       const afterVisible = await connect.isVisible();
-      const stripButtonsAfter = await page.locator('.simulation-strip button').count();
+      const stripCountAfter = await page.locator('.simulation-strip').count();
       const afterHash = await page.evaluate(() => location.hash);
       const inertCount = await page.evaluate(() => document.querySelectorAll('[inert]').length);
       const focusReturned = await connect.evaluate(element => document.activeElement === element);
@@ -91,14 +96,18 @@ try {
       const chatAfter = await readJson(`/api/bots/${encodeURIComponent(mainBot.botId)}/chat`);
       const entry = {
         initialMode: initialStatus.mode,
+        initialAvailability: initialStatus.modelAvailability,
         before,
-        stripButtonsBefore,
+        skipCount,
+        stripCountBefore,
+        fakeSimButtons,
+        composerStatus,
         modelsHash,
         connectDialogCount,
         providerChoices,
         after,
         afterVisible,
-        stripButtonsAfter,
+        stripCountAfter,
         afterHash,
         inertCount,
         focusReturned,
@@ -113,15 +122,20 @@ try {
         errors,
       };
       results[name] = entry;
-      const ok = initialStatus.mode === 'simulation'
+      const ok = initialStatus.mode === 'unconfigured'
+        && initialStatus.modelAvailability?.mode === 'unconfigured'
+        && initialStatus.modelAvailability?.canRun === false
         && before === 1
-        && stripButtonsBefore === 0
+        && skipCount === 1
+        && stripCountBefore === 0
+        && fakeSimButtons === 0
+        && composerStatus === 0
         && modelsHash === '#settings/models'
         && connectDialogCount === 0
         && providerChoices > 0
         && after === 1
         && afterVisible
-        && stripButtonsAfter === 0
+        && stripCountAfter === 0
         && afterHash === ''
         && inertCount === 0
         && focusReturned
@@ -129,7 +143,7 @@ try {
         && modelsOverflow <= 0
         && catalogOverflow <= 0
         && afterOverflow <= 0
-        && statusAfter.mode === 'simulation'
+        && statusAfter.mode === 'unconfigured'
         && (statusAfter.liveRequests ?? 0) === 0
         && chatAfter.tasks.length === 0
         && chatAfter.messages.length === 0

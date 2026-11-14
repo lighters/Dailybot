@@ -1,23 +1,80 @@
+import {
+  MODEL_NOT_CONNECTED_CODE,
+  MODEL_UNAVAILABLE_CODE,
+  type ModelAvailability,
+  type ModelAvailabilityMode as ModelMode,
+} from '../../src/contracts/model-availability';
+
+export { MODEL_NOT_CONNECTED_CODE, MODEL_UNAVAILABLE_CODE };
+export type { ModelAvailability, ModelMode };
+
 export class ApiError extends Error {
   constructor(
     message: string,
     public status: number,
+    public code?: string,
   ) {
     super(message);
   }
 }
 
-export async function api<T>(url: string, body?: unknown, method = 'POST'): Promise<T> {
+function isModelMode(value: unknown): value is ModelMode {
+  return value === 'live' || value === 'simulation' || value === 'unconfigured' || value === 'unavailable';
+}
+
+/** Combine host `/api/status` mode string with optional structured `modelAvailability`. */
+export function availabilityFromMode(
+  mode: string,
+  availability?: ModelAvailability,
+): ModelAvailability | undefined {
+  if (availability && isModelMode(availability.mode) && typeof availability.canRun === 'boolean') {
+    return availability;
+  }
+  if (!mode) return undefined;
+  if (mode === 'live' || mode === 'simulation') return { mode, canRun: true };
+  if (mode === 'unavailable') return { mode: 'unavailable', canRun: false };
+  if (mode === 'unconfigured') return { mode: 'unconfigured', canRun: false };
+  return undefined;
+}
+
+export function isModelAdmissionError(error: unknown): boolean {
+  return (
+    error instanceof ApiError &&
+    (error.code === MODEL_NOT_CONNECTED_CODE || error.code === MODEL_UNAVAILABLE_CODE)
+  );
+}
+
+export function availabilityFromAdmissionError(error: unknown): ModelAvailability | undefined {
+  if (!(error instanceof ApiError)) return undefined;
+  if (error.code === MODEL_UNAVAILABLE_CODE) {
+    return { mode: 'unavailable', canRun: false, reason: error.message };
+  }
+  if (error.code === MODEL_NOT_CONNECTED_CODE) {
+    return { mode: 'unconfigured', canRun: false, reason: error.message };
+  }
+  return undefined;
+}
+
+export async function api<T>(url: string, body?: unknown, method = 'POST', signal?: AbortSignal): Promise<T> {
   const response = await fetch(
     url,
     body === undefined
       ? method === 'DELETE'
-        ? { method, credentials: 'same-origin' }
-        : { credentials: 'same-origin' }
-      : { method, credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) },
+        ? { method, credentials: 'same-origin', signal }
+        : { credentials: 'same-origin', signal }
+      : {
+          method,
+          signal,
+          credentials: 'same-origin',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(body),
+        },
   );
   const data = await response.json();
-  if (!response.ok) throw new ApiError(data.error ?? '请求失败，请重试', response.status);
+  if (!response.ok) {
+    const code = typeof data.code === 'string' ? data.code : undefined;
+    throw new ApiError(data.error ?? '请求失败，请重试', response.status, code);
+  }
   return data;
 }
 

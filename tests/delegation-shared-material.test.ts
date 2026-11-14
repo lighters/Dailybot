@@ -147,7 +147,7 @@ test('材料超过上限时按字符截断并标记，助手聊天里写明只�
 });
 
 test('主聊天一句话交给两位助手并附纪要：两个子任务的目标各自不变，都带同一份材料', async () => {
-  app = await openApplication({ dataDir: join(dir, 'app'), delayMs: 1 });
+  app = await openApplication({ dataDir: join(dir, 'app'), delayMs: 1, testSimulation: true });
   const lead = app.bots.list().find(bot => bot.isMain)!;
   app.bots.create({ name: '会议助手', purpose: '整理会议纪要' }, 'bot-meeting');
   app.bots.create({ name: '研究助手', purpose: '核对风险' }, 'bot-research');
@@ -161,7 +161,7 @@ test('主聊天一句话交给两位助手并附纪要：两个子任务的目�
 });
 
 test('撤回原消息后，子任务接口与聊天都不再返回材料', async () => {
-  app = await openApplication({ dataDir: join(dir, 'app'), delayMs: 1 });
+  app = await openApplication({ dataDir: join(dir, 'app'), delayMs: 1, testSimulation: true });
   const server = await createHttpServer(app);
   try {
     const lead = app.bots.list().find(bot => bot.isMain)!;
@@ -191,7 +191,7 @@ test('撤回原消息后，子任务接口与聊天都不再返回材料', async
 });
 
 test('模拟回复写明随交办收到的材料字数，离线也能看出材料送到了', async () => {
-  app = await openApplication({ dataDir: join(dir, 'app'), delayMs: 1 });
+  app = await openApplication({ dataDir: join(dir, 'app'), delayMs: 1, testSimulation: true });
   const lead = app.bots.list().find(bot => bot.isMain)!;
   app.bots.create({ name: '会议助手', purpose: '整理会议纪要' }, 'bot-meeting');
   app.bots.create({ name: '研究助手', purpose: '核对风险' }, 'bot-research');

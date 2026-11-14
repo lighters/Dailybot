@@ -118,7 +118,7 @@ test('HTTP: upload, details preview, full read and original download', async () 
   const appDir = await mkdtemp(join(tmpdir(), 'dailybot-documents-http-'));
   let app: Application | undefined; let server: Awaited<ReturnType<typeof createHttpServer>> | undefined;
   try {
-    app = await openApplication({ dataDir: appDir, delayMs: 1 });
+    app = await openApplication({ dataDir: appDir, delayMs: 1, testSimulation: true });
     server = await createHttpServer(app);
     const bot = app.bots.create({ name: '资料助手' }, 'bot').bot;
     const bytes = await fixture('sample.pdf');

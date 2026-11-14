@@ -126,6 +126,15 @@ async function status() {
   return (await server!.inject('/api/models')).json();
 }
 
+async function sendUnconfiguredChat(application: Application) {
+  const main = application.bots.list().find(bot => bot.isMain)!;
+  return server!.inject({
+    method: 'POST',
+    url: `/api/bots/${main.botId}/messages`,
+    payload: { content: '检索合成资料并回答', requestId: `magpie-${sequence++}` },
+  });
+}
+
 async function chat(application: Application) {
   const main = application.bots.list().find(bot => bot.isMain)!;
   const sent = await server!.inject({ method: 'POST', url: `/api/bots/${main.botId}/messages`,
@@ -150,7 +159,9 @@ test('without an explicit connection ambient Magpie configuration never probes o
   expect((await status()).magpie.modelCount).toBe(0);
   expect(await application.models.credentials.read('magpie')).toBeUndefined();
   expect(application.models.router.connected()).toBe(false);
-  expect((await chat(application)).status).toBe('succeeded');
+  const rejected = await sendUnconfiguredChat(application);
+  expect(rejected.statusCode).toBe(409);
+  expect(rejected.json()).toMatchObject({ code: 'MODEL_NOT_CONNECTED', error: expect.any(String) });
   expect(gateway.requests).toEqual([]);
   expect(application.store.liveCalls()).toBe(0);
 });
@@ -243,7 +254,9 @@ test('real Pi SSE text and read-only tool roundtrip reserve exactly two requests
   expect(disconnected.json().connections.filter((connection: { providerId: string }) => connection.providerId !== 'magpie'))
     .toEqual(otherConnections);
   const requestCount = gateway.requests.length;
-  expect((await chat(application)).status).toBe('succeeded');
+  const rejected = await sendUnconfiguredChat(application);
+  expect(rejected.statusCode).toBe(409);
+  expect(rejected.json()).toMatchObject({ code: 'MODEL_NOT_CONNECTED', error: expect.any(String) });
   expect(gateway.requests).toHaveLength(requestCount);
   expect(application.store.liveCalls()).toBe(2);
   expect(await application.models.credentials.read('magpie')).toBeUndefined();

@@ -1,9 +1,10 @@
 import { WEB_READING_DEFAULT } from '../bots/capabilities.js';
 import { randomUUID } from 'node:crypto';
 import {
-  AppError, HANDOFF_MATERIAL_MAX, HANDOFF_OBJECTIVE_MAX, TRUNCATED_RESULT_NOTE, taskDelegations, text, type TaskRecord,
-  type BotMemory, type SharedMemory,
+  AppError, HANDOFF_MATERIAL_MAX, HANDOFF_OBJECTIVE_MAX, isLiveTask, TRUNCATED_RESULT_NOTE, taskDelegations,
+  text, type TaskRecord, type BotMemory, type SharedMemory,
 } from '../contracts/domain.js';
+import { modelAdmissionError } from '../contracts/model-availability.js';
 import { ProductStore } from '../storage/product-store.js';
 import { BotService } from '../bots/service.js';
 import { namedDelegation, type DelegationSelection } from '../bots/delegation-intent.js';
@@ -161,9 +162,14 @@ export class HandoffService {
         ...this.rework(parent, botId),
         maxRequests: parent.maxRequests, delayMs: parent.delayMs, createdAt: now, updatedAt: now,
       };
-      const route = this.routeModel?.(child);
+      const route = isLiveTask(parent) ? this.routeModel?.(child) : undefined;
       if (route) child.modelRoute = route;
       else if (parent.model) child.model = structuredClone(parent.model);
+      else if (!isLiveTask(parent)) {
+        child.model = { mode: 'simulation', providerId: 'faux', modelId: 'faux-1' };
+      } else {
+        throw modelAdmissionError({ mode: 'unavailable', canRun: false });
+      }
       this.store.put('task', taskId, child);
       // What happens in a group stays in the group: the member's own chat gets no copy of the request.
       if (!group) this.store.message(botId, 'user', handedMessage(selection.objective, material), taskId);

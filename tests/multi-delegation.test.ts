@@ -123,7 +123,7 @@ test('材料里还有一句交办时先问，不悄悄丢掉后面点名的助�
 });
 
 test('两位助手都收到交办句之后的材料，各自的目标不变（D5）', async () => {
-  app = await openApplication({ dataDir: join(dir, 'app'), delayMs: 1 });
+  app = await openApplication({ dataDir: join(dir, 'app'), delayMs: 1, testSimulation: true });
   const lead = app.bots.list().find(bot => bot.isMain)!;
   const meeting = app.bots.create({ name: '会议助手', purpose: '整理会议纪要' }, 'bot-meeting').bot;
   app.bots.create({ name: '研究助手', purpose: '核对风险' }, 'bot-research');
@@ -142,7 +142,7 @@ test('两位助手都收到交办句之后的材料，各自的目标不变（D5
 });
 
 test('模拟模式下超过指令上限的长消息仍交给两位助手（#67）', async () => {
-  app = await openApplication({ dataDir: join(dir, 'app'), delayMs: 1 });
+  app = await openApplication({ dataDir: join(dir, 'app'), delayMs: 1, testSimulation: true });
   const lead = app.bots.list().find(bot => bot.isMain)!;
   app.bots.create({ name: '会议助手', purpose: '整理会议纪要' }, 'bot-meeting');
   app.bots.create({ name: '研究助手', purpose: '核对风险' }, 'bot-research');
@@ -234,7 +234,7 @@ test('旧任务只有 delegationResult 时仍能读出交办，也不会再交�
 });
 
 test('主助手依次交给两个助手，两份结果都回到主聊天的汇总里', async () => {
-  app = await openApplication({ dataDir: join(dir, 'app'), delayMs: 1 });
+  app = await openApplication({ dataDir: join(dir, 'app'), delayMs: 1, testSimulation: true });
   const lead = app.bots.list().find(bot => bot.isMain)!;
   app.bots.create({ name: '会议助手', purpose: '整理会议纪要' }, 'bot-meeting');
   app.bots.create({ name: '研究助手', purpose: '核对风险' }, 'bot-research');
@@ -292,7 +292,7 @@ test('模型多加了一个用户没点名的助手：前面的结果保留，�
 });
 
 test('需要确认的交办卡列出每位助手，确认后各发一次，再确认不重复', async () => {
-  app = await openApplication({ dataDir: join(dir, 'app'), delayMs: 60_000 });
+  app = await openApplication({ dataDir: join(dir, 'app'), delayMs: 60_000, testSimulation: true });
   const lead = app.bots.list().find(bot => bot.isMain)!;
   const meeting = app.bots.create({ name: '会议助手', purpose: '整理会议纪要' }, 'bot-meeting').bot;
   const research = app.bots.create({ name: '研究助手', purpose: '核对风险' }, 'bot-research').bot;
@@ -311,7 +311,7 @@ test('需要确认的交办卡列出每位助手，确认后各发一次，再�
 });
 
 test('交办卡里有助手已归档时整张卡失败，一个都不发', async () => {
-  app = await openApplication({ dataDir: join(dir, 'app'), delayMs: 60_000 });
+  app = await openApplication({ dataDir: join(dir, 'app'), delayMs: 60_000, testSimulation: true });
   const lead = app.bots.list().find(bot => bot.isMain)!;
   const meeting = app.bots.create({ name: '会议助手', purpose: '整理会议纪要' }, 'bot-meeting').bot;
   const research = app.bots.create({ name: '研究助手', purpose: '核对风险' }, 'bot-research').bot;
@@ -355,7 +355,7 @@ test('模型把同一个助手写了两次：整次交办被拒绝，不开始�
 });
 
 test('交办卡里某项内容无效时整张卡失败，前面的也不发', async () => {
-  app = await openApplication({ dataDir: join(dir, 'app'), delayMs: 60_000 });
+  app = await openApplication({ dataDir: join(dir, 'app'), delayMs: 60_000, testSimulation: true });
   const lead = app.bots.list().find(bot => bot.isMain)!;
   const meeting = app.bots.create({ name: '会议助手', purpose: '整理会议纪要' }, 'bot-meeting').bot;
   const research = app.bots.create({ name: '研究助手', purpose: '核对风险' }, 'bot-research').bot;
@@ -397,7 +397,7 @@ test('没有明确点名时，同一个助手写了两次也直接拒绝，不�
 });
 
 test('撤回交给几个助手的那条消息：每个助手聊天里那句交代也一起撤回', async () => {
-  app = await openApplication({ dataDir: join(dir, 'app'), delayMs: 1 });
+  app = await openApplication({ dataDir: join(dir, 'app'), delayMs: 1, testSimulation: true });
   const lead = app.bots.list().find(bot => bot.isMain)!;
   const meeting = app.bots.create({ name: '会议助手', purpose: '整理会议纪要' }, 'bot-meeting').bot;
   const research = app.bots.create({ name: '研究助手', purpose: '核对风险' }, 'bot-research').bot;
@@ -464,7 +464,7 @@ test('交给几个助手的确认卡写明确认后同时交出、彼此看不�
 });
 
 test('确认交办卡后，原消息带的文件随交办发给每位助手，主助手自己的资料不跟过去', async () => {
-  app = await openApplication({ dataDir: join(dir, 'app'), delayMs: 60_000 });
+  app = await openApplication({ dataDir: join(dir, 'app'), delayMs: 60_000, testSimulation: true });
   const lead = app.bots.list().find(bot => bot.isMain)!;
   const meeting = app.bots.create({ name: '会议助手', purpose: '整理会议纪要' }, 'bot-meeting').bot;
   app.library.import(lead.botId, { requestId: 'n', fileName: '主助手笔记.md', content: '只属于主助手' });

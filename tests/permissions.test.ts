@@ -26,7 +26,13 @@ async function setup() {
   const dir = mkdtempSync(join(tmpdir(), 'dailybot-permissions-'));
   const service = new DemoService();
   // A long delay keeps tasks queued: the test reads what each one froze at admission, not what it did.
-  const app = await openApplication({ dataDir: dir, delayMs: 60_000, connectorPlugins: [demoPlugin], connectorFetch: service.fetch });
+  const app = await openApplication({
+    dataDir: dir,
+    delayMs: 60_000,
+    testSimulation: true,
+    connectorPlugins: [demoPlugin],
+    connectorFetch: service.fetch,
+  });
   const server = await createHttpServer(app);
   fixtures.push({ dir, app, close: () => server.close() });
   const main = app.bots.list().find(bot => bot.isMain) as BotDefinition;

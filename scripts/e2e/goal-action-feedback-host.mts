@@ -1,6 +1,6 @@
 import { openApplication } from '../../src/app/bootstrap.js';
 import { createHttpServer } from '../../src/api/routes.js';
-const app = await openApplication({ dataDir: process.argv[2], delayMs: 1 });
+const app = await openApplication({ dataDir: process.argv[2], delayMs: 1, testSimulation: true });
 const seeds: {
   letter: string;
   botId: string;

@@ -82,10 +82,15 @@ test('GET /api/status reports the last live outcome', async () => {
   }
 });
 
-test('the model status distinguishes unknown, simulation, unverified, working and failing models', () => {
+test('the model status distinguishes unknown, simulation, unconfigured, unavailable, unverified, working and failing models', () => {
   const NOW = new Date('2026-10-17T16:00:00Z');
   expect(modelStatus('', NOW)).toEqual({ text: '', tone: 'unknown' });
-  expect(modelStatus('simulation', NOW)).toEqual({ text: '模拟模式', tone: 'simulation' });
+  expect(modelStatus('simulation', NOW)).toEqual({ text: '开发模拟模式 · 回复不是真实模型', tone: 'simulation' });
+  expect(modelStatus('unconfigured', NOW)).toEqual({ text: '未连接模型服务', tone: 'unconfigured' });
+  expect(modelStatus('unavailable', NOW, undefined, { mode: 'unavailable', canRun: false, reason: '配额不足' }))
+    .toEqual({ text: '模型服务暂不可用 · 配额不足', tone: 'unavailable' });
+  expect(modelStatus('unavailable', NOW, undefined, { mode: 'unavailable', canRun: false }))
+    .toEqual({ text: '模型服务暂不可用', tone: 'unavailable' });
   expect(modelStatus('live', NOW).text).toContain('还没有真实回复');
   const ok = modelStatus('live', NOW, { state: 'ok', at: '2026-10-17T15:16:44Z' });
   expect(ok.tone).toBe('ok');

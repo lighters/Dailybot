@@ -4,7 +4,10 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import { openApplication, type Application } from '../src/app/bootstrap.js';
 let app: Application; let dir: string;
-beforeEach(async () => { dir = await mkdtemp(join(tmpdir(), 'dailybot-workspace-')); app = await openApplication({ dataDir: dir, delayMs: 1 }); });
+beforeEach(async () => {
+  dir = await mkdtemp(join(tmpdir(), 'dailybot-workspace-'));
+  app = await openApplication({ dataDir: dir, delayMs: 1, testSimulation: true });
+});
 afterEach(async () => { await app.close(); await rm(dir, { recursive: true, force: true }); });
 test('unknown explicit name cannot fall back to the sole plan, but a unique pronoun can',()=>{
  const bot=app.bots.list()[0];const r=app.workspace.createRoutine(bot.botId,{name:'会前准备',prompt:'准备会议',intervalMinutes:60,requestId:'unknown-name-plan'});
@@ -23,7 +26,8 @@ test('Bot library is durable, scoped and captured for new tasks only', async () 
   expect(() => app.library.delete(b.botId, note.id)).toThrow();
   app.library.delete(a.botId, note.id);
   expect(app.tasks.get(task.taskId).libraryContext).toHaveLength(1);
-  await app.close(); app = await openApplication({ dataDir: dir, delayMs: 1 });
+  await app.close();
+  app = await openApplication({ dataDir: dir, delayMs: 1, testSimulation: true });
   expect(app.workspace.details(a.botId).library).toHaveLength(0);
 });
 test('due routine admits once across restart with stable occurrence and honors pause/archive', async () => {
@@ -32,7 +36,8 @@ test('due routine admits once across restart with stable occurrence and honors p
   const due = Date.parse(r.nextRunAt!);
   app.workspace.tick(due); app.workspace.tick(due);
   expect(app.tasks.list(bot.botId)).toHaveLength(1);
-  await app.close(); app = await openApplication({ dataDir: dir, delayMs: 1 });
+  await app.close();
+  app = await openApplication({ dataDir: dir, delayMs: 1, testSimulation: true });
   app.workspace.tick(due); expect(app.tasks.list(bot.botId)).toHaveLength(1);
   app.workspace.setRoutine(bot.botId, r.id, true); app.workspace.tick(due + 600000);
   expect(app.tasks.list(bot.botId)).toHaveLength(1);
@@ -84,7 +89,8 @@ test('routine tool executes one durable operation per task, preserves original r
   expect(receipt.summary).toContain('已创建'); expect(app.tasks.get(task.taskId).routineResult?.routineId).toBe(receipt.routineId);
   expect(app.workspace.executeForTask(task.taskId, { ...args, name: '不同模型重放参数' })).toEqual(receipt);
   expect(app.workspace.details(bot.botId).routines).toHaveLength(1);
-  await app.close(); app = await openApplication({ dataDir: dir, delayMs: 1 });
+  await app.close();
+  app = await openApplication({ dataDir: dir, delayMs: 1, testSimulation: true });
   expect(app.workspace.executeForTask(task.taskId, args)).toEqual(receipt);
   expect(app.workspace.details(bot.botId).routines).toHaveLength(1);
 });

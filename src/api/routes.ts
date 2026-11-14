@@ -207,7 +207,11 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
     const status = error instanceof AppError ? error.statusCode : error.validation ? 400 : 500;
     // AppError messages are written for users; any other server failure may carry internals and stays generic.
     const readable = error instanceof AppError || status < 500;
-    reply.code(status).send({ error: readable ? error.message : '服务暂时无法处理请求，请重试' });
+    const code = error instanceof AppError && error.code ? error.code : undefined;
+    reply.code(status).send({
+      error: readable ? error.message : '服务暂时无法处理请求，请重试',
+      ...(code ? { code } : {}),
+    });
   });
   server.get('/api/devices/status', async (request, reply) => {
     reply.header('cache-control', 'no-store');
@@ -278,13 +282,17 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
   });
   server.post<{ Body: { secret: string } }>('/api/devices/pair', { schema: { body: { type: 'object', required: ['secret'], additionalProperties: false, properties: { secret: { type: 'string', minLength: 1, maxLength: 100 } } } } }, async (request, reply) => devices.pair(request, reply, request.body.secret));
   server.get('/api/health', async () => app.hostHealth());
-  server.get('/api/status', async () => ({
-    mode: app.models.router.connected() ? 'live' : 'simulation',
-    environment: basename(app.dataDir),
-    runtime: 'Pi Durable 1.1.0',
-    webSearch: await searchStatus(app),
-    ...app.metrics(),
-  }));
+  server.get('/api/status', async () => {
+    const modelAvailability = app.models.availability();
+    return {
+      mode: modelAvailability.mode,
+      modelAvailability,
+      environment: basename(app.dataDir),
+      runtime: 'Pi Durable 1.1.0',
+      webSearch: await searchStatus(app),
+      ...app.metrics(),
+    };
+  });
   server.get('/api/models', async () => app.models.status());
   server.post<{
     Body: {
@@ -1211,6 +1219,11 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
   if (existsSync(webRoot)) {
     await server.register(staticFiles, { root: webRoot });
     server.setNotFoundHandler((request, reply) => request.url.startsWith('/api/') ? reply.code(404).send({ error: '接口不存在' }) : reply.sendFile('index.html'));
-  } else server.get('/', async () => ({ message: '运行 pnpm build 后打开应用；开发界面使用 pnpm dev:web', mode: 'simulation' }));
+  } else {
+    server.get('/', async () => ({
+      message: '运行 pnpm build 后打开应用；开发界面使用 pnpm dev:web',
+      mode: app.models.availability().mode,
+    }));
+  }
   return server;
 }

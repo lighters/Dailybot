@@ -10,7 +10,7 @@ const output = destination ? resolve(destination) : await mkdtemp(join(tmpdir(),
 if (destination) { await mkdir(dirname(output), { recursive: true }); await mkdir(output, { recursive: false }); }
 const sourceDir = join(output, 'source'); await mkdir(sourceDir);
 await writeFile(join(sourceDir, 'meeting-notes.txt'), '【合成验收资料】\n会议决定：评估本地资料权限。\n行动项：整理权限方案。\n资料未提供责任人和期限。\n', 'utf8');
-const app = await openWorkApplication({ dataDir: join(output, 'data'), delayMs: 10 });
+const app = await openWorkApplication({ dataDir: join(output, 'data'), delayMs: 10, testSimulation: true });
 try {
   const main = app.base.bots.list().find(bot => bot.isMain)!;
   const bots = ['来源核对', '行动核对'].map((name, i) => app.base.bots.create({ name, purpose: i === 0 ? '核对合成来源' : '核对行动项缺失字段' }, `demo-${i}`).bot);
