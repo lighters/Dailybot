@@ -59,13 +59,21 @@ for (const [name, width, height] of [['1280', 1280, 800], ['1920', 1920, 1080], 
     if (!libraryResponse.ok) throw new Error(`Save to Library: ${libraryResponse.status}`);
     const note = await libraryResponse.json();
     await page.reload();
-    const result = page.locator(`#task-message-${seed.taskId}-assistant .deliverable-card`);
-    await result.getByRole('button', { name: '复制', exact: true }).click();
-    await result.getByRole('button', { name: /^已复制/u }).waitFor();
+    await page.locator(`#task-message-${seed.taskId}-assistant .page-card-open`).waitFor();
+    await page.locator('.rail-results').click();
+    const entry = page.getByRole('region', { name: '已保存成果', exact: true })
+      .locator('.result-entry').filter({ hasText: deliverable.title });
+    await entry.locator('.result-review-link').click();
+    const history = page.locator('.side-panel');
+    await history.getByRole('button', { name: '复制全文', exact: true }).click();
+    await history.getByRole('button', { name: /^已复制/u }).waitFor();
     const copied = await page.evaluate(() => navigator.clipboard.readText());
-    await result.getByRole('button', { name: /更多/u }).click();
+    await history.getByRole('button', { name: '关闭面板', exact: true }).click();
+    await page.locator(`#task-message-${seed.taskId}-assistant .page-card-open`).click();
+    await page.locator('.page-stage').waitFor();
+    await page.getByRole('button', { name: 'Share', exact: true }).click();
     const downloadPromise = page.waitForEvent('download');
-    await result.getByRole('menuitem', { name: '下载文档（HTML，可打印成 PDF）' }).click();
+    await page.getByRole('menuitem', { name: '下载 HTML' }).click();
     const download = await downloadPromise;
     const file = `${out}/digest-result.html`;
     await download.saveAs(file);

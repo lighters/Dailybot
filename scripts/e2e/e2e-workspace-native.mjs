@@ -14,8 +14,12 @@ const out = process.argv[2];
 const report = { rendererOnly: true, installed: false, temporaryProfile: true, states: [] };
 try {
   const page = await application.firstWindow();
-  await page.addStyleTag({ content: '*{animation:none!important;transition:none!important}' });
+  const base = process.env.DAILYBOT_E2E_BASE;
+  if (base) {
+    await page.waitForURL(url => url.href.startsWith(base));
+  }
   await page.locator('.bot-heading').waitFor();
+  await page.addStyleTag({ content: '*{animation:none!important;transition:none!important}' });
   assert.equal(await page.evaluate(() => document.documentElement.dataset.shell), 'desktop');
   for (const section of ['chat', 'models', 'general', 'permissions', 'updates']) {
     if (section !== 'chat') await page.evaluate(section => { location.hash = `#settings/${section}`; }, section);

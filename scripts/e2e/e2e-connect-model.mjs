@@ -6,9 +6,9 @@ import { join } from 'node:path';
 
 const out = process.argv[2];
 const base = process.env.DAILYBOT_E2E_BASE;
-const playwrightPkg = process.env.DAILYBOT_E2E_PLAYWRIGHT;
-const executablePath = process.env.DAILYBOT_E2E_CHROME;
-if (!out || !base || !playwrightPkg || !executablePath) throw new Error('Expected output directory, host and browser environment');
+const playwrightPkg = process.env.DAILYBOT_E2E_PLAYWRIGHT || 'playwright-core';
+const executablePath = process.env.DAILYBOT_E2E_CHROME || undefined;
+if (!out || !base) throw new Error('Expected output directory and host environment');
 mkdirSync(out, { recursive: true });
 const require = createRequire(import.meta.url);
 const { chromium } = require(playwrightPkg);
@@ -95,7 +95,7 @@ try {
   await page.locator('.account-button').click();
   await page.getByRole('menuitem', { name: '设置…', exact: true }).click();
   await page.locator('.settings-nav button', { hasText: '模型服务' }).click();
-  await page.waitForSelector('.settings-dialog');
+  await page.locator('.settings-nav button[aria-current="page"]').filter({ hasText: /^模型服务$/u }).waitFor();
   check((await page.textContent('.settings-nav button[aria-current="page"]')).trim() === '模型服务',
     'settings directory opens real model management');
   await page.keyboard.press('Escape');

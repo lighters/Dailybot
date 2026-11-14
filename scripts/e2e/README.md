@@ -23,8 +23,10 @@ Stage即时新版与伴随、切换清引用、真实MD/HTML下载及安全、�
 ## 前提
 
 - 已 `pnpm build`，源代码与构建一致。
-- 先运行 `~/.local/bin/pw-local --project /absolute/project/path info`，复用项目锁定依赖或Codex runtime。
-  用`pw-local ... module-path`取得`DAILYBOT_E2E_PLAYWRIGHT`，由`pw-local ... node`进入脚本。
+- 优先复用已安装 Playwright：将 `DAILYBOT_E2E_PLAYWRIGHT` 指向其 `playwright-core/index.js`。
+  若有 `~/.local/bin/pw-local`，可用 `--project /absolute/project/path info` 与 `module-path` 查路径；不要求另装 ego-browser。
+- `workspace-native` 使用本工作树 Electron 开发依赖：设置 `DAILYBOT_E2E_ELECTRON` 为其可执行文件，
+  例如 macOS 的 `node_modules/electron/dist/Electron.app/Contents/MacOS/Electron`；不能指向正式 Dailybot.app。
 - 默认使用Playwright管理的Chromium和全新隔离context。清除`DAILYBOT_E2E_CHROME`，不指定系统Chrome、用户profile或CDP。
   浏览器缺失时按AGENTS与wrapper信息处理，不临时npx安装或借用日常浏览器。
 - 多工作树设置不同且确认空闲的`DAILYBOT_E2E_PORT`；不得使用正式客户端4317或用户数据目录。
@@ -48,8 +50,12 @@ host与场景日志直接落盘；seed使用`.stdout.log`、`.stderr.log`，仅s
 
 ## 用法
 
-计划历史脚本 `e2e-routine-runs.mjs` 暂未登记：维护中复现375px关闭详情后原消息焦点丢失，见[#130](https://github.com/lighters/Dailybot/issues/130)。
-失败用例保留在本机独立history工作树，不能删除焦点断言或把仅桌面通过改称整场景通过。
+全部 118 个 `e2e*.mjs` 已登记；`tests/e2e-registry.test.ts` 对照 runner 公布列表与实际文件。
+新增脚本必须同步 recipe；登记不等于执行通过，实跑状态见[118项验收](../../docs/operations/2026-11-14-e2e118-acceptance.md)。
+
+`pnpm e2e e2e-routine-runs.mjs --keep` 验证计划历史身份/顺序、同名其他计划隔离、单群聊天原消息焦点、
+缺失目标、正常关闭返回与迟到读取取消，保留[#130](https://github.com/lighters/Dailybot/issues/130)的375px失败断言。
+双问答卡、收件箱、搜索设置、连接器编辑和 selfHosted 场景由 recipe 单独准备，不依赖上一个场景的数据。
 
 ui-sdk 设置基础控件：`pnpm e2e e2e-ui-sdk-settings.mjs --keep`，真实组件与合成 API，
 通用/通知/更新三宽浅深色、44px、对比度、主题方向键、开关空格、等待防重复、配对失败重试与 agent 确认/隐藏边界。
@@ -99,7 +105,7 @@ kill %1
 | `e2e-rail.mjs` | 可展开的助手栏 | `rail-*` 截图 |
 | `e2e-search-settings.mjs` | 联网搜索设置 | `search-settings-*` 截图 |
 | `e2e-presence.mjs` | 在场感与 P0 roster：工作时顶栏与左栏头像的环、展开列表/手机抽屉当前动作与读屏名一致、身份完整、工作优先历史失败、375 无横溢出、悬停、任务停止与减少动态效果（宿主：`slow-host.mts`，参数只有输出目录；1280 / 1920 / 375） | `presence-*` 截图与 JSON |
-| `e2e-result-library.mjs` | R2-09 成果存入资料；存入后“更多”菜单的方向键跳过不可用的“已存入资料”（不满足时退出码 1；会改数据，放在 e2e-inbox-detail、e2e-select 之后） | `result-library-*` 截图与 JSON |
+| `e2e-result-library.mjs` | R2-09 候选的“历史与管理”→存入资料，HTTP201与来源持久化；Tab跳过禁用的“已存入资料”，手机无横溢出（独立宿主） | `result-library-*` 截图与 JSON |
 | `e2e-library-draft.mjs` | R2-09 助手写资料草稿（种子：`seed-library-draft.mts`） | `library-draft-*` 截图与 JSON |
 | `e2e-skills.mjs` | R2-05 技能：设置里添加、助手详情里启用、下一条任务冻结 | `skills-*` 截图与 JSON |
 | `e2e-skill-draft.mjs` | R2-05 技能草稿卡确认、从 SKILL.md 导入（种子：`seed-skill-draft.mts`） | `skill-draft-*`、`skill-import-*` 截图与 JSON |

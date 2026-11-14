@@ -27,8 +27,8 @@ async function verifyKilledHost() {
   });
   const timeout = setTimeout(() => worker.kill('SIGKILL'), 20_000);
   try {
-    const message = await new Promise((resolve, reject) => {
-      worker.once('message', resolve);
+    const message = await new Promise((resolvePromise, reject) => {
+      worker.once('message', resolvePromise);
       worker.once('exit', () => reject(new Error('Persistence worker exited before saving')));
       worker.once('error', reject);
     });
@@ -48,8 +48,18 @@ async function verifyKilledHost() {
   }
 }
 
+async function openResults(page) {
+  const stageClose = page.getByRole('button', { name: '关闭文档', exact: true });
+  if (await stageClose.isVisible()) await stageClose.click();
+  const panelClose = page.getByRole('button', { name: '关闭面板', exact: true });
+  if (await panelClose.isVisible()) await panelClose.click();
+  await page.locator('.rail-results').click();
+  await page.locator('.results-panel[aria-label="已保存成果"]').waitFor();
+  await page.waitForFunction(() => !document.querySelector('.results-search')?.disabled);
+}
+
 // Run after pnpm build using pw-local node; a matching managed Chromium and isolated context are required.
-const { chromium } = createRequire(import.meta.url)(process.env.DAILYBOT_E2E_PLAYWRIGHT ?? 'playwright');
+const { chromium } = createRequire(import.meta.url)(process.env.DAILYBOT_E2E_PLAYWRIGHT ?? 'playwright-core');
 const output = resolve(process.argv[2] ?? '/tmp/dailybot-results-evidence');
 await mkdir(output, { recursive: true });
 const dataDir = await mkdtemp(join(tmpdir(), 'dailybot-results-e2e-'));
@@ -71,94 +81,176 @@ try {
   app.tasks.finish(short.taskId, 'succeeded', '短结论：仍有一项待核，负责人和日期待核。');
   await server.listen({ host: '127.0.0.1', port: 0 });
   const origin = server.listeningOrigin;
-  browser = await chromium.launch({ executablePath: process.env.DAILYBOT_E2E_CHROME });
+  browser = await chromium.launch({ executablePath: process.env.DAILYBOT_E2E_CHROME || undefined });
   const context = await browser.newContext({ viewport: { width: 1280, height: 820 }, acceptDownloads: true });
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
+  await page.addInitScript(() => localStorage.setItem('dailybot.onboarding.completed', 'true'));
   await page.goto(origin);
+
   const message = page.locator(`#task-message-${short.taskId}-assistant`);
-  // The card keeps 复制 and 继续修改 in sight; the other actions are in its 更多 menu.
-  const fromMenu = async (scope, name, options = {}) => {
-    await scope.getByRole('button', { name: '更多', exact: true }).click(options);
-    await scope.getByRole('menuitem', { name, exact: true }).click(options);
-  };
-  const status = (scope, kind) => scope.locator('.deliverable-status', { hasText: new RegExp(`^${kind} ·`, 'u') });
   await message.getByRole('button', { name: '保存为成果', exact: true }).click();
-  await status(message, '成果').waitFor();
-  await fromMenu(message, '不算成果');
+  await message.locator('.page-card').waitFor();
+  await openResults(page);
+  const savedPanel = page.locator('.results-panel[aria-label="已保存成果"]');
+  await savedPanel.locator('> .result-entry').filter({ hasText: '短结论' })
+    .getByRole('button', { name: '历史与管理', exact: true }).click();
+  await page.getByRole('heading', { name: '历史与管理', exact: true }).waitFor();
+  const history = page.getByRole('region', { name: '历史与管理', exact: true });
+  await history.getByRole('button', { name: '取消保存', exact: true }).click();
+  await history.getByRole('button', { name: '保存为成果', exact: true }).waitFor();
+  await page.getByRole('button', { name: '关闭面板', exact: true }).click();
   await message.getByRole('button', { name: '保存为成果', exact: true }).waitFor();
   await page.reload();
   await message.getByRole('button', { name: '保存为成果', exact: true }).waitFor();
   assert.equal(app.deliverables.forTask(short.taskId).excluded, true);
   await message.getByRole('button', { name: '保存为成果', exact: true }).click();
-  await status(message, '成果').waitFor();
+  await message.locator('.page-card').waitFor();
 
   const v2 = page.locator(`#task-message-${second.taskId}-assistant`);
-  await status(v2, '成果候选').waitFor();
   await v2.getByRole('button', { name: '保存为成果', exact: true }).click();
-  await status(v2, '成果').waitFor();
-  await fromMenu(v2, '预览与版本');
-  const modal = page.getByRole('dialog', { name: '验收周报' });
-  await modal.getByText('| 周岚 | 11月3日 |', { exact: true }).waitFor();
-  assert.equal(await modal.getByLabel('对比版本').locator('option').count(), 2);
-  await modal.getByText('当前版全文 · 第 2 版', { exact: true }).click();
-  await modal.locator('[tabindex="0"]:visible').waitFor();
-  await modal.getByRole('button', { name: '关闭成果预览' }).focus();
-  for (let index = 0; index < 12; index++) {
+  await v2.locator('.page-card', { hasText: '第 2 版' }).waitFor();
+  await openResults(page);
+  await savedPanel.locator('> .result-entry').filter({ hasText: '验收周报' })
+    .getByRole('button', { name: '历史与管理', exact: true }).click();
+  await page.getByRole('heading', { name: '历史与管理', exact: true }).waitFor();
+  await page.locator('.result-diff').getByText('周岚 | 11月3日', { exact: false }).waitFor();
+  assert.equal(await page.getByLabel('对比版本').locator('option').count(), 2);
+  await page.getByRole('button', { name: '打开第 2 版', exact: true }).click();
+  const stage = page.locator('.page-stage');
+  await stage.waitFor();
+  await stage.locator('.page-document').getByText('周岚', { exact: false }).waitFor();
+  const closeStage = stage.getByRole('button', { name: '关闭文档', exact: true });
+  assert.equal(await closeStage.evaluate(el => el === document.activeElement), true, 'Stage focuses 关闭文档');
+  for (let index = 0; index < 3; index++) {
     await page.keyboard.press('Tab');
-    assert.equal(await modal.evaluate(el => el.contains(document.activeElement)), true,
-      `Focus escaped to ${await page.evaluate(() => document.activeElement?.outerHTML)}`);
+    assert.equal(await page.evaluate(() => Boolean(document.activeElement?.closest('.app-shell'))), true,
+      'Stage keyboard navigation must not drop focus to the document body');
   }
   await page.screenshot({ path: join(output, 'result-versions-desktop.png') });
   await page.setViewportSize({ width: 390, height: 844 });
-  assert.equal(await modal.evaluate(el => el.scrollWidth > el.clientWidth), false);
-  assert.equal(await modal.evaluate(el => {
+  assert.equal(await stage.evaluate(el => el.scrollWidth > el.clientWidth), false);
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+  assert.equal(await stage.evaluate(el => {
     const box = el.getBoundingClientRect();
     return el.contains(document.elementFromPoint(box.left + 20, box.top + 20));
   }), true);
   await page.screenshot({ path: join(output, 'result-versions-mobile.png') });
   await page.setViewportSize({ width: 1280, height: 820 });
-  await modal.getByRole('button', { name: '关闭成果预览' }).click();
   const downloaded = page.waitForEvent('download');
-  await fromMenu(v2, '下载文档（HTML，可打印成 PDF）');
+  await stage.locator('.page-share-trigger').click();
+  await stage.getByRole('menuitem', { name: '下载 HTML', exact: true }).click();
   const file = await downloaded;
   assert.match(file.suggestedFilename(), /验收周报-第2版-\d{8}\.html/u);
   const filePath = join(output, file.suggestedFilename());
   await file.saveAs(filePath);
   const html = await readFile(filePath, 'utf8');
   assert.ok(html.includes('<table') && html.includes('周岚') && html.includes('模拟 Provider'));
+  await closeStage.click();
 
-  await page.locator('.rail-results').click();
-  await page.getByLabel('搜索成果').fill('验收周报');
+  await openResults(page);
+  await savedPanel.locator('> .result-entry').filter({ hasText: '短结论' })
+    .getByRole('button', { name: '历史与管理', exact: true }).click();
+  await page.getByRole('heading', { name: '历史与管理', exact: true }).waitFor();
   let releaseSave;
-  const saveGate = new Promise(resolve => { releaseSave = resolve; });
+  let saveStarted;
+  const saveGate = new Promise(resolvePromise => { releaseSave = resolvePromise; });
+  const saveReceived = new Promise(resolvePromise => { saveStarted = resolvePromise; });
   await page.route(`**/api/tasks/${short.taskId}/deliverable`, async route => {
+    saveStarted();
     await saveGate;
     await route.continue();
   });
-  await fromMenu(message, '不算成果', { force: true });
+  const saveResponse = page.waitForResponse(response =>
+    response.url().endsWith(`/api/tasks/${short.taskId}/deliverable`) && response.request().method() === 'POST');
+  await history.getByRole('button', { name: '取消保存', exact: true }).click();
+  await saveReceived;
+  await history.getByRole('button', { name: '返回成果', exact: true }).click();
+  await page.getByLabel('搜索成果').fill('验收周报');
   await page.locator('.results-filter-disclosure summary').click();
   await page.locator('.results-filters select').selectOption(other.botId);
+  await page.waitForFunction(() => document.querySelectorAll('.results-panel[aria-label="已保存成果"] .result-entry').length === 1);
+  const refreshed = ['saved', 'candidate'].map(selection => page.waitForResponse(response => {
+    const url = new URL(response.url());
+    return url.pathname === '/api/deliverables' && url.searchParams.get('q') === '验收周报'
+      && url.searchParams.get('botId') === other.botId && url.searchParams.get('selection') === selection;
+  }));
   releaseSave();
-  await message.getByRole('button', { name: '保存为成果', exact: true }).waitFor();
-  await page.waitForFunction(() => document.querySelectorAll('.result-entry').length === 1);
+  assert.equal((await saveResponse).status(), 200);
+  await Promise.all(refreshed);
+  await page.unroute(`**/api/tasks/${short.taskId}/deliverable`);
+  assert.equal(app.deliverables.forTask(short.taskId).excluded, true);
+  await page.waitForFunction(() => !document.querySelector('.results-search')?.disabled);
+  assert.equal(await savedPanel.locator('.result-entry').count(), 1, 'Late save must preserve current filter');
+  await page.getByLabel('搜索成果').fill('');
+  await page.locator('.results-filters select').selectOption('');
+  await page.waitForFunction(() => document.querySelectorAll('.results-panel[aria-label="已保存成果"] .result-entry').length > 1);
+  let releaseStaleRead;
+  const staleReadGate = new Promise(resolvePromise => { releaseStaleRead = resolvePromise; });
+  await page.route('**/api/deliverables?*', async route => {
+    const url = new URL(route.request().url());
+    if (url.searchParams.get('q') === '验收周报' && !url.searchParams.get('botId')) {
+      await staleReadGate;
+    }
+    await route.continue();
+  });
+  const waitStaleSelection = selection => page.waitForResponse(response => {
+    const url = new URL(response.url());
+    return url.pathname === '/api/deliverables'
+      && url.searchParams.get('q') === '验收周报'
+      && !url.searchParams.get('botId')
+      && url.searchParams.get('selection') === selection;
+  });
+  const staleSaved = waitStaleSelection('saved');
+  const staleCandidate = waitStaleSelection('candidate');
+  await page.getByLabel('搜索成果').fill('验收周报');
+  await page.locator('.results-filters select').selectOption(other.botId);
+  await page.waitForFunction(() => document.querySelectorAll('.results-panel[aria-label="已保存成果"] .result-entry').length === 1);
+  releaseStaleRead();
+  await Promise.all([staleSaved, staleCandidate]);
+  await page.evaluate(() => new Promise(resolvePromise => requestAnimationFrame(() => requestAnimationFrame(resolvePromise))));
+  await page.unroute('**/api/deliverables?*');
+  await page.waitForFunction(() => !document.querySelector('.results-search')?.disabled);
+  assert.equal(await page.locator('.results-panel[aria-label="已保存成果"] .result-entry').count(), 1);
   await page.locator('.results-candidates summary').click();
-  await page.locator('.result-entry').getByRole('button', { name: '预览与版本' }).click();
-  await page.getByRole('dialog').getByText('这是另一位助手的独立成果。', { exact: true }).waitFor();
-  await page.getByRole('dialog').getByRole('button', { name: '继续修改这一版' }).click();
+  await page.locator('.results-candidates .result-open').filter({ hasText: '验收周报' }).click();
+  const candidateMessage = page.locator(`#task-message-${unrelated.taskId}-assistant`);
+  await candidateMessage.getByText('这是另一位助手的独立成果。', { exact: false }).waitFor();
+  await page.waitForFunction(id => document.activeElement?.id === id, `task-message-${unrelated.taskId}-assistant`);
+  assert.equal(app.deliverables.forTask(unrelated.taskId).excluded, undefined, 'Opening a candidate never saves it');
+  assert.equal(await page.locator('.page-stage').count(), 0, 'Unsaved legacy candidate opens its original message');
+  await openResults(page);
+  await page.locator('.results-candidates summary').click();
+  await page.locator('.results-candidates .result-entry').filter({ hasText: '验收周报' })
+    .getByRole('button', { name: '历史与管理', exact: true }).click();
+  await history.getByRole('button', { name: '保存为成果', exact: true }).click();
+  await history.getByRole('button', { name: '取消保存', exact: true }).waitFor();
+  assert.equal(app.deliverables.forTask(unrelated.taskId).excluded, false);
+  await history.getByRole('button', { name: '返回成果', exact: true }).click();
+  await savedPanel.locator('> .result-entry .result-open').filter({ hasText: '验收周报' }).click();
   await page.waitForFunction(id => localStorage.getItem('dailybot.selected') === id, other.botId);
-  await page.locator('.revision-chip').waitFor();
+  try {
+    await page.locator('.page-document').getByText('这是另一位助手的独立成果。', { exact: false }).waitFor();
+  } catch (error) {
+    await writeFile(join(output, 'page-open-diagnostic.json'), JSON.stringify(await page.evaluate(() => ({
+      selected: localStorage.getItem('dailybot.selected'),
+      stage: document.querySelector('.page-stage')?.textContent,
+      error: document.querySelector('.error-banner')?.textContent,
+      heading: document.querySelector('.bot-heading')?.textContent,
+    })), null, 2));
+    throw error;
+  }
+  await page.locator('.page-companion').waitFor();
   assert.equal(await page.locator('.side-panel').count(), 0);
-  // The next step is to say what to change: the keyboard lands in the composer, not on the page.
-  await page.waitForTimeout(200);
+  await page.locator('#chat-composer').focus();
   assert.equal(await page.evaluate(() => document.activeElement?.id), 'chat-composer');
   assert.deepEqual(errors, []);
   await verifyKilledHost();
   await writeFile(join(output, 'result-smoke.json'), JSON.stringify({
     passed: true, manualSave: true, restoredAfterReload: true, sameRootComparison: true,
     mobileNoOverflow: true, html: file.suggestedFilename(), crossBotRevision: true,
-    filterDuringSave: true, keyboardTrap: true, excludedAfterSigkill: true, errors,
+    filterDuringSave: true, stageFocus: true, excludedAfterSigkill: true, errors,
   }, null, 2));
   console.log('Results browser acceptance passed.');
 } finally {

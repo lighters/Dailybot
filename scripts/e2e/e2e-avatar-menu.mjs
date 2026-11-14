@@ -103,9 +103,9 @@ const leftAlone = await page.evaluate(() => document.activeElement === document.
 check('focus-left-rail-stays', leftAlone, await page.evaluate(() => document.activeElement?.getAttribute('aria-label')));
 await patchHidden(false);
 await bot(page, seed.research).waitFor();
-// The same when focus left the rail for nothing: a click on a blank part of the header puts it on the page body.
+// The same when focus left the rail for nothing: a click on a blank part of the rail puts it on the page body.
 await bot(page, seed.research).focus();
-await page.mouse.click(1000, 28);
+await page.mouse.click(10, 10);
 const clickedToBody = await page.evaluate(() => document.activeElement === document.body);
 await patchHidden(true);
 await bot(page, seed.research).waitFor({ state: 'detached' });

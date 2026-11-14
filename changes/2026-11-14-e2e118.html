@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>118项浏览器回归与消息跳转修复 · Dailybot</title>
+<style>body{font:16px/1.8 system-ui;max-width:760px;margin:48px auto;padding:0 20px;color-scheme:light dark}</style>
+<h1>118项浏览器回归与消息跳转修复</h1>
+<p>全部118个场景已接入统一运行器，并在同一冻结源码上完成隔离验收：118通过、0失败。</p>
+<ul>
+<li>手机查看计划历史或群记录，先关闭详情再定位原消息；切换聊天、抽屉或设置后，旧读取不会抢回焦点。</li>
+<li>归档当前助手时关闭旧详情，触屏焦点回到主助手聊天区，不弹出键盘。</li>
+<li>未保存的旧成果候选回到原消息；保存后按现行Page阅读，不自动替用户保存。</li>
+<li>成果保存迟到返回时保留当前搜索与助手筛选，不再用旧条件清空列表。</li>
+</ul>
+<p>本轮为Faux和合成账号/上游的隔离回归，不代表真实模型、实体手机或外部业务验收。没有发布或重新安装客户端。</p>
+<p><a href="../docs/operations/2026-11-14-e2e118-acceptance.md">验收与限制</a> · <a href="index.html">更新记录</a></p>
+</html>

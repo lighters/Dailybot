@@ -116,6 +116,41 @@ function resultConditionKey(query: string, filters: ResultFilters): string {
 
 type QuoteDraft = ChatMessage & { digestItemIndex?: number };
 type ChatRead = { sequence: number; botId: string; limit: number };
+type OpenTargetRef = {
+  botId: string;
+  visit: number;
+  generation: number;
+};
+type PendingOpen = OpenTargetRef & {
+  taskId: string;
+  kind?: PendingItem['kind'];
+};
+type GroupFocusTarget = OpenTargetRef & {
+  taskId: string;
+  part: 'assistant' | 'user';
+};
+
+function isMessageVisible(element: HTMLElement): boolean {
+  if (!element.isConnected || element.closest('[inert], [hidden]')) return false;
+  if (typeof element.checkVisibility === 'function') {
+    return element.checkVisibility({ visibilityProperty: true });
+  }
+  return getComputedStyle(element).visibility !== 'hidden';
+}
+
+function currentOpenTarget(
+  target: OpenTargetRef | undefined,
+  currentBotId: string,
+  currentVisit: number,
+  currentGeneration: number,
+): boolean {
+  return Boolean(
+    target
+    && target.botId === currentBotId
+    && target.visit === currentVisit
+    && target.generation === currentGeneration,
+  );
+}
 
 export function App() {
   const [bots, setBots] = useState<BotDefinition[]>([]);
@@ -126,6 +161,7 @@ export function App() {
   const [showAll, setShowAll] = useState(false);
   // The assistant waiting for the user to confirm its archive, from the rail menu or 编辑助手.
   const [archiving, setArchiving] = useState<BotDefinition>();
+  const [archivedFocus, setArchivedFocus] = useState<{ botId: string; visit: number }>();
   const [archiveBusy, setArchiveBusy] = useState(false);
   const [archiveError, setArchiveError] = useState('');
   // The side panel beside the chat shows one section at a time; undefined while closed.
@@ -193,6 +229,7 @@ export function App() {
       admittedPageTask.current = undefined;
     }
     const request = ++pageRequest.current;
+    cancelPendingOpen();
     setPanel(undefined);
     setFinding(false);
     setRevision(undefined);
@@ -222,6 +259,10 @@ export function App() {
     void hydratePage(page);
   }
   async function openPage(page: Deliverable) {
+    if (!page.page && page.excluded !== false) {
+      openResult(page);
+      return;
+    }
     const origin = selectedRef.current;
     pageOpener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     pageScroll.current = messagesBox.current?.scrollTop ?? 0;
@@ -284,7 +325,9 @@ export function App() {
     observer.observe(dock);
     return () => observer.disconnect();
   }, [activePage, selected]);
-  const [pendingOpen, setPendingOpen] = useState<{ botId: string; taskId: string; kind?: PendingItem['kind'] }>();
+  const [pendingOpen, setPendingOpen] = useState<PendingOpen>();
+  const chatVisit = useRef(0);
+  const openGeneration = useRef(0);
   // The chat shows its latest CHAT_PAGE messages; opening an older reply widens it for this assistant until switching.
   const chatLimit = useRef(CHAT_PAGE);
   const chatPath = (id: string) => `/api/bots/${id}/chat${chatLimit.current > CHAT_PAGE ? `?limit=${chatLimit.current}` : ''}`;
@@ -312,7 +355,13 @@ export function App() {
     chatStaleBefore.current = chatAsked.current;
   }
   // A result said in a group opens there, at its message.
-  const [groupFocus, setGroupFocus] = useState<{ taskId: string; part: 'assistant' | 'user' }>();
+  const [groupFocus, setGroupFocus] = useState<GroupFocusTarget>();
+  const clearGroupFocus = useCallback(() => setGroupFocus(undefined), []);
+  function cancelPendingOpen() {
+    openGeneration.current += 1;
+    setPendingOpen(undefined);
+    setGroupFocus(undefined);
+  }
   const [contextLoading, setContextLoading] = useState(false);
   const contextVisit = useRef({ sequence: 0, active: false });
   const contextAsked = useRef(0);
@@ -678,7 +727,12 @@ export function App() {
     keepPlace.current = undefined;
     earlierRead.current = 0;
     setLoadingEarlier(false);
-    setPendingOpen(previous => previous?.botId === selected ? previous : undefined);
+    setPendingOpen(previous => (
+      currentOpenTarget(previous, selected, chatVisit.current, openGeneration.current) ? previous : undefined
+    ));
+    setGroupFocus(previous => (
+      currentOpenTarget(previous, selected, chatVisit.current, openGeneration.current) ? previous : undefined
+    ));
     openingChat.current = true;
     setChat(undefined);
     pageRevisionTurn.current = undefined;
@@ -849,6 +903,20 @@ export function App() {
   const current = bots.find(b => b.botId === selected);
   const selectedGroupId = groupIdOf(selected);
   const selectedGroup = selectedGroupId ? groups.find(item => item.group.groupId === selectedGroupId) : undefined;
+  const modalOpen = Boolean(
+    mobileNav
+    || creating
+    || creatingGroup
+    || (editingGroup && selectedGroup)
+    || (editing && current)
+    || archiving
+    || recalling
+    || settings
+    || connectingModel.open,
+  );
+  useEffect(() => {
+    if (modalOpen) cancelPendingOpen();
+  }, [modalOpen]);
   // The panel stays open when another group is chosen; the previous group's runs must not show under its name.
   useEffect(() => { setGroupRuns([]); }, [selectedGroupId]);
   useEffect(() => {
@@ -871,11 +939,16 @@ export function App() {
   }
   const showGroupError = useCallback((message: string) => setError(message), []);
   function openGroupTask(taskId: string) {
-    const message = document.getElementById(`task-message-${taskId}-user`);
-    if (!message) return;
+    const botId = selectedRef.current;
+    if (!groupIdOf(botId)) return;
     if (window.innerWidth <= MOBILE_MAX_WIDTH) setPanel(undefined);
-    message.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    message.focus({ preventScroll: true });
+    setGroupFocus({
+      botId,
+      taskId,
+      part: 'user',
+      visit: chatVisit.current,
+      generation: ++openGeneration.current,
+    });
   }
   function updateDraft(value: string) { setDraft(value); localStorage.setItem(`dailybot.draft.${selected}`, value); }
   // Starters and 编辑后重发 hand over a draft; select its first 【…】 so typing or pasting replaces it.
@@ -965,6 +1038,8 @@ export function App() {
     if (id !== selectedRef.current) {
       leaveContextVisit();
       invalidateChatReads();
+      chatVisit.current += 1;
+      cancelPendingOpen();
       openingChat.current = true;
       pageRequest.current += 1;
       pageRevisionTurn.current = undefined;
@@ -999,8 +1074,9 @@ export function App() {
       openResult(deliverable);
       return;
     }
+    cancelPendingOpen();
     setPanel(undefined);
-    if (deliverable.botId !== selected) switchBot(deliverable.botId);
+    if (deliverable.botId !== selectedRef.current) switchBot(deliverable.botId);
     setRevision(deliverable);
   }
   async function loadInbox() {
@@ -1071,6 +1147,7 @@ export function App() {
   }
   // One panel beside the chat: a header entry opens its section, and pressing the open one closes it.
   function openPanel(section: PanelSection) {
+    cancelPendingOpen();
     if (activePage) closePage();
     else pageRequest.current += 1;
     setReviewResult(undefined);
@@ -1085,6 +1162,7 @@ export function App() {
     else openPanel(section);
   }
   function closePanel() {
+    cancelPendingOpen();
     setPanel(undefined);
     setRoutineDraft(undefined);
   }
@@ -1098,16 +1176,42 @@ export function App() {
   function openResult(deliverable: { botId: string; taskId: string; groupId?: string; kind?: PendingItem['kind'] }) {
     setPanel(undefined);
     if (deliverable.groupId) {
+      const botId = `${GROUP_PREFIX}${deliverable.groupId}`;
+      if (botId !== selectedRef.current) switchBot(botId);
       // A group's command card sits under the user's message; everything else under the host's reply.
-      setGroupFocus({ taskId: deliverable.taskId, part: deliverable.kind === 'command' ? 'user' : 'assistant' });
-      switchBot(`${GROUP_PREFIX}${deliverable.groupId}`);
+      setGroupFocus({
+        botId,
+        taskId: deliverable.taskId,
+        part: deliverable.kind === 'command' ? 'user' : 'assistant',
+        visit: chatVisit.current,
+        generation: ++openGeneration.current,
+      });
       return;
     }
-    setPendingOpen({ botId: deliverable.botId, taskId: deliverable.taskId, kind: deliverable.kind });
-    if (deliverable.botId !== selected) switchBot(deliverable.botId);
+    if (deliverable.botId !== selectedRef.current) switchBot(deliverable.botId);
+    setPendingOpen({
+      botId: deliverable.botId,
+      taskId: deliverable.taskId,
+      kind: deliverable.kind,
+      visit: chatVisit.current,
+      generation: ++openGeneration.current,
+    });
   }
   useEffect(() => {
-    if (!pendingOpen || chat?.bot.botId !== pendingOpen.botId) return;
+    if (!pendingOpen) return;
+    if (modalOpen || dialogOpen()) {
+      cancelPendingOpen();
+      return;
+    }
+    if (!currentOpenTarget(pendingOpen, selectedRef.current, chatVisit.current, openGeneration.current)) {
+      setPendingOpen(undefined);
+      return;
+    }
+    if (chat?.bot.botId !== pendingOpen.botId) return;
+    if (activePage || (panel && window.innerWidth <= MOBILE_MAX_WIDTH)) {
+      cancelPendingOpen();
+      return;
+    }
     const parts = pendingOpen.kind === 'command' ? ['user', 'assistant'] : ['assistant', 'user'];
     const message = parts.map(part => document.getElementById(`task-message-${pendingOpen.taskId}-${part}`))
       .find(Boolean) ?? document.getElementById(`task-digest-${pendingOpen.taskId}`)
@@ -1117,11 +1221,14 @@ export function App() {
         // Older than the loaded page: load more of this chat and look again once it arrives.
         chatLimit.current = CHAT_PAGE_MAX;
         const id = pendingOpen.botId;
+        const targetVisit = pendingOpen.visit;
+        const targetGeneration = pendingOpen.generation;
         const read = beginChatRead(id);
         void api<Chat>(chatPath(id))
           .then(value => { if (acceptChatRead(read)) setChat(value); })
           .catch(e => {
             if (!currentChatRead(read) || read.sequence < chatShown.current) return;
+            if (chatVisit.current !== targetVisit || openGeneration.current !== targetGeneration) return;
             setError((e as Error).message);
             setPendingOpen(undefined);
           });
@@ -1133,13 +1240,17 @@ export function App() {
       setPendingOpen(undefined);
       return;
     }
+    if (!isMessageVisible(message)) {
+      cancelPendingOpen();
+      return;
+    }
     // A long result is read from its title; centring it opened the panel mid-text. The reader has left the bottom, and
     // the jump is instant so the first frames of a smooth scroll cannot read as following the latest messages again.
     following.current = false;
     message.scrollIntoView({ behavior: 'instant', block: 'start' });
     message.focus({ preventScroll: true });
     setPendingOpen(undefined);
-  }, [chat, pendingOpen]);
+  }, [chat, pendingOpen, panel, activePage, modalOpen]);
   async function send(event: React.FormEvent) {
     event.preventDefault(); await sendContent(draft, false, replyTo);
   }
@@ -1255,14 +1366,15 @@ export function App() {
     } catch (e) { setError((e as Error).message); return false; } finally { setSending(false); }
   }
   function openTask(id: string) {
-    const message = document.getElementById(`task-message-${id}-assistant`) ?? document.getElementById(`task-message-${id}-user`);
-    if (!message) {
-      openPanel('assistant');
-      return;
-    }
+    const botId = selectedRef.current;
+    if (!botId || groupIdOf(botId)) return;
     if (window.innerWidth <= MOBILE_MAX_WIDTH) setPanel(undefined);
-    message.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    message.focus({ preventScroll: true });
+    setPendingOpen({
+      botId,
+      taskId: id,
+      visit: chatVisit.current,
+      generation: ++openGeneration.current,
+    });
   }
   async function retryReply(id: string) {
     if (retryingTaskId) return;
@@ -1395,6 +1507,20 @@ export function App() {
       setMobileNav(false);
     }));
   }
+  useEffect(() => {
+    if (!archivedFocus || editing || archiving) return;
+    setArchivedFocus(undefined);
+    if (
+      selectedRef.current !== archivedFocus.botId
+      || chatVisit.current !== archivedFocus.visit
+      || panel
+      || mobileNav
+      || activePage
+      || modalOpen
+      || dialogOpen()
+    ) return;
+    if (window.matchMedia('(pointer: coarse)').matches) conversationBox.current?.focus({ preventScroll: true });
+  }, [archivedFocus, editing, archiving, panel, mobileNav, selected, activePage, modalOpen]);
   async function confirmArchive(bot: BotDefinition) {
     setArchiveBusy(true);
     const done = await runBotAction(bot, 'archive', setArchiveError);
@@ -1417,7 +1543,11 @@ export function App() {
         : await api<BotDefinition>(path, { expectedProfileVersion: bot.profileVersion, patch: patch[action] }, 'PATCH');
       const leaves = !showAll && (updated.hidden || updated.status !== 'active');
       const main = bots.find(candidate => candidate.isMain);
-      if (leaves && selectedRef.current === bot.botId && main) switchBot(main.botId);
+      if (leaves && selectedRef.current === bot.botId && main) {
+        closePanel();
+        switchBot(main.botId);
+        setArchivedFocus({ botId: main.botId, visit: chatVisit.current });
+      }
       setEditing(false);
       await refresh();
       return true;
@@ -1433,7 +1563,7 @@ export function App() {
       return;
     }
     setMobileNav(false);
-    setPanel(undefined);
+    closePanel();
     setDelegationOpen(false);
     setStartersOpen(false);
     setChooserOpen(false);
@@ -1575,6 +1705,12 @@ export function App() {
       onDismiss={clearErrorBanner}
     />
   ) : undefined;
+  const activeGroupFocus = !modalOpen
+    && !activePage
+    && currentOpenTarget(groupFocus, selected, chatVisit.current, openGeneration.current)
+    && (!panel || window.innerWidth > MOBILE_MAX_WIDTH)
+    ? groupFocus
+    : undefined;
   return <div className="app-shell">
     {document.documentElement.dataset.shell === 'desktop' && <div className="titlebar-drag" aria-hidden="true"/>}
     {connectToast && (
@@ -1645,8 +1781,8 @@ export function App() {
         computerLocal={computerLocal}
         onDecideCommand={decideCommand}
         onStopCommand={stopCommand}
-        focus={groupFocus}
-        onFocused={() => setGroupFocus(undefined)}
+        focus={activeGroupFocus}
+        onFocused={clearGroupFocus}
         onChanged={() => void refreshActivity()}
         onError={showGroupError}
         strip={(<>
@@ -1925,7 +2061,7 @@ export function App() {
                 void refreshActivity();
               }
             }}
-            onOpenChat={botId => { setPanel(undefined); switchBot(botId); }}
+            onOpenChat={botId => { cancelPendingOpen(); setPanel(undefined); switchBot(botId); }}
             loadPlans={loadGoalPlans}
             loadProgress={loadGoalProgress}
             onOpenRun={(botId, taskId) => openResult({ botId, taskId })}
@@ -1949,7 +2085,11 @@ export function App() {
             result={reviewResult}
             onBack={() => setReviewResult(undefined)}
             onOpen={openPage}
-            onChanged={() => { void loadResults(resultsQuery); void refresh(); }}
+            onChanged={() => {
+              const latest = resultControls.current;
+              if (latest.panel === 'results') void loadResults(latest.query, latest.filters);
+              void refresh();
+            }}
             onSchedule={scheduleFrom}
           />
         ) : <>

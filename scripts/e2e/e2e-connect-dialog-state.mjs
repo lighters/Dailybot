@@ -1,9 +1,13 @@
 // Isolated component regression suite: synthetic keys, in-memory API, no product host or model calls.
 // Run: node scripts/e2e/e2e-connect-dialog-state.mjs [output-directory]
-import { execFileSync, spawn } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import { mkdir, writeFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { createServer } from 'vite';
+
+const { chromium } = createRequire(import.meta.url)(process.env.DAILYBOT_E2E_PLAYWRIGHT || 'playwright-core');
+const executablePath = process.env.DAILYBOT_E2E_CHROME || undefined;
 
 const outDir = resolve(process.argv[2] ?? '/tmp/dailybot-connect-dialog-state');
 await mkdir(outDir, { recursive: true });
@@ -12,6 +16,7 @@ const baselineSource = baselineRef
   ? execFileSync('git', ['show', `${baselineRef}:web/src/ConnectModelDialog.tsx`], { encoding: 'utf8' })
   : undefined;
 const harness = String.raw`
+import '@ui-sdk/core/web.css';
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ConnectModelDialog } from '/src/ConnectModelDialog.tsx';
@@ -346,7 +351,7 @@ window.connectHarnessReady = true;
 const server = await createServer({
   configFile: false,
   root: resolve('web'),
-  server: { host: '127.0.0.1', port: 0 },
+  server: { host: '127.0.0.1', port: 0, fs: { allow: [resolve('.')] } },
   plugins: [{
     name: 'connect-dialog-state-harness',
     configureServer(vite) {
@@ -368,39 +373,40 @@ try {
   await server.listen();
   const address = server.httpServer.address();
   const url = `http://127.0.0.1:${address.port}/__connect_state`;
-  const browserCode = `
-const task = await taskSpace('dailybot-connect-dialog-state');
-const page = task.page('p1');
-await page.cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
-await page.goto(${JSON.stringify(url)});
-await page.waitForFunction(async () => {
-  if (window.connectHarnessReady) return true;
-  try { await import('/__connect_state.tsx'); }
-  catch (error) { window.connectHarnessError = error.message; return true; }
-  return Boolean(window.connectHarnessReady);
-});
-const harnessError = await page.evaluate(() => window.connectHarnessError);
-if (harnessError) throw new Error(harnessError);
-const results = await page.evaluate(() => window.runConnectTests());
-console.log('CONNECT_RESULTS=' + JSON.stringify(results));
-for (const width of [1280, 1920, 375]) {
-  await page.cdp('Emulation.setDeviceMetricsOverride', { width, height: width === 375 ? 812 : 900,
-    deviceScaleFactor: 1, mobile: width === 375 });
-  await page.screenshot({ path: ${JSON.stringify(outDir)} + '/connect-state-' + width + '.png' });
-}
-await task.finish({ keep: [] });
-`;
-  const child = spawn('ego-browser', ['nodejs'], { stdio: ['pipe', 'pipe', 'pipe'] });
-  let output = '';
-  child.stdout.on('data', chunk => { output += chunk; process.stdout.write(chunk); });
-  child.stderr.on('data', chunk => { output += chunk; process.stderr.write(chunk); });
-  child.stdin.end(browserCode);
-  const code = await new Promise(resolveExit => child.on('exit', resolveExit));
-  const match = /CONNECT_RESULTS=(\[[^\n]+\])/u.exec(output);
-  const results = match ? JSON.parse(match[1]) : [];
-  await writeFile(resolve(outDir, 'results.json'), JSON.stringify(results, null, 2));
-  for (const item of results) console.log(`${item.ok ? 'PASS' : 'FAIL'}: ${item.name}${item.error ? ` — ${item.error}` : ''}`);
-  if (code !== 0 || !results.length || results.some(item => !item.ok)) process.exitCode = 1;
+  const browser = await chromium.launch({ executablePath, headless: true });
+  let results = [];
+  try {
+    const context = await browser.newContext({
+      viewport: { width: 1280, height: 900 },
+      deviceScaleFactor: 1,
+      reducedMotion: 'reduce',
+    });
+    const page = await context.newPage();
+    const pageErrors = [];
+    page.on('pageerror', error => pageErrors.push(error.message));
+    await page.goto(url);
+    await page.waitForFunction(async () => {
+      if (window.connectHarnessReady) return true;
+      try { await import('/__connect_state.tsx'); }
+      catch (error) { window.connectHarnessError = error.message; return true; }
+      return Boolean(window.connectHarnessReady);
+    });
+    const harnessError = await page.evaluate(() => window.connectHarnessError);
+    if (harnessError) throw new Error(harnessError);
+    results = await page.evaluate(() => window.runConnectTests());
+    for (const width of [1280, 1920, 375]) {
+      await page.setViewportSize({ width, height: width === 375 ? 812 : 900 });
+      await page.screenshot({ path: resolve(outDir, `connect-state-${width}.png`) });
+    }
+    if (pageErrors.length) throw new Error(pageErrors.join('; '));
+  } finally {
+    await browser.close();
+    await writeFile(resolve(outDir, 'results.json'), JSON.stringify(results, null, 2));
+    for (const item of results) {
+      console.log(`${item.ok ? 'PASS' : 'FAIL'}: ${item.name}${item.error ? ` — ${item.error}` : ''}`);
+    }
+    if (!Array.isArray(results) || !results.length || results.some(item => !item.ok)) process.exitCode = 1;
+  }
 } finally {
   await server.close();
 }

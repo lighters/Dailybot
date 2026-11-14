@@ -22,7 +22,8 @@ for (const [width, height] of [[1280, 800], [1920, 1080], [375, 812]]) {
   page.on('pageerror', error => failures.push(`${width}: ${error.message}`));
   await page.addInitScript(() => localStorage.setItem('dailybot.onboarding.completed', 'true'));
   await page.goto(base);
-  if (await page.locator('.mobile-menu').isVisible()) await page.click('.mobile-menu');
+  await page.locator('.chat-header').waitFor();
+  if (width === 375) await page.locator('.mobile-menu').click();
   await page.click(GROUP_ITEM);
   await page.waitForSelector('.sidebar.open', { state: 'detached' });
   await page.waitForTimeout(300);
