@@ -140,6 +140,8 @@
 | 10-28 | [pr85-digest-integration](2026-10-28-pr85-digest-integration-acceptance.md) | PR85 四项 P2：发布指纹、选中条目引用、成果正文统一、失败卡与 SIGKILL 恢复 |
 | 10-28 | [github-issue-triage](2026-10-28-github-issue-triage.md) | GitHub 开放 issue 分流：已解决项、转入路线图的 feature 与保留验收边界 |
 
+- [丢回执E2E加固](2026-11-14-e2e-lost-receipts.md)：真实HTTP准入、requestId/taskId幂等、附件快照与未达改写，移除固定等待。
+
 ### 助手协作与群聊
 
 | 日期 | 记录 | 范围 |
