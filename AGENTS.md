@@ -83,7 +83,7 @@ pnpm dev          # 后端；另一个终端用 pnpm dev:web 启动前端
 pnpm typecheck
 pnpm test
 pnpm build
-pnpm check        # 代码规则 + typecheck + test + build；--style-only 只查规则，--base <ref> 指定对比基准
+pnpm check        # 代码规则 + typecheck + test + build + desktop:build；--style-only 只查规则，--base <ref> 指定对比基准
 pnpm start        # 正式构建，默认 http://127.0.0.1:4317
 ```
 
@@ -99,7 +99,7 @@ pnpm start        # 正式构建，默认 http://127.0.0.1:4317
 
 - **可读格式**：一行一个语句，新增或修改的行不超过 140 字符；JSX 属性、长条件、长参数列表分行。格式整理单独使用 `style:` 提交，且不改变行为。
 - **长文本独立**：系统指令、模型提示与较长的用户文案放在命名常量或独立模块中，不内联在逻辑表达式里。
-- **类型**：`src/` 与 `web/src/` 不使用 `any`、`as unknown as`、`@ts-ignore` / `@ts-expect-error`。HTTP body、模型工具参数、文件与网页内容在边界处用 schema 或显式校验收窄。
+- **类型**：`src/`、`web/src/` 与 `desktop/electron/src/` 不使用 `any`、`as unknown as`、`@ts-ignore` / `@ts-expect-error` / `@ts-nocheck`。HTTP body、模型工具参数、文件与网页内容在边界处用 schema 或显式校验收窄。
 - **错误处理**：只在边界捕获异常。吞掉异常时必须转成明确的产品状态（例如 `unavailable()`、`AppError`），并有测试覆盖。用户可见的错误是可读中文，不暴露栈、本机路径或令牌。
 - **不写投机代码**：不保留未使用的参数、导出、配置开关、占位 TODO、注释掉的代码或为“将来”预留的抽象；只用一次的逻辑不单独建文件或类。新增前先复用已有工具，例如 `text()`、`AppError`、`store.once()`、`store.transaction()`、`RequestBudget`、`BotService`。
 - **注释**：只写代码表达不了的原因，例如不变量、恢复与幂等的理由、协议约束；不复述代码。删除或改动代码时同步删除失效的注释与文档。
@@ -121,7 +121,7 @@ pnpm start        # 正式构建，默认 http://127.0.0.1:4317
 
 每次提交前逐项确认，任何一项不满足就不提交：
 
-1. `pnpm check` 通过（代码规则、typecheck、test、build）；分支上的多次提交用 `pnpm check --base <起点>` 检查全部改动。仅改文档的提交可只检查内容、链接与 diff。规则实现见 `scripts/check-rules.ts`，新增或放宽规则需同步本节与其测试。
+1. `pnpm check` 通过（代码规则、typecheck、test、build、desktop:build）；分支上的多次提交用 `pnpm check --base <起点>` 检查全部改动。仅改文档的提交可只检查内容、链接与 diff。规则实现见 `scripts/check-rules.ts`，新增或放宽规则需同步本节与其测试。
 2. 逐行阅读 `git diff --staged`：没有调试输出、注释掉的代码、无关文件、凭据或私有数据，也没有超出任务范围的改动。
 3. 行为变化同步更新 ROADMAP 状态、Design、runbook 和 `docs/operations/` 验收记录。实施计划放在 `docs/plans/`；新的 `outputs/` 证据必须同时加入 `.gitignore` 白名单。
 4. 提交信息使用 Conventional Commits：`<type>(<scope>): <summary>`。
@@ -137,7 +137,8 @@ pnpm start        # 正式构建，默认 http://127.0.0.1:4317
 - 在有价值的独立子任务上并行。先冻结共享合同和文件归属，明确交付、限制与验收；共享 contracts/runtime/bootstrap/API 接线默认由协调者统一集成。
 - 子代理只修改分配路径，不抢占同一文件、用户数据目录或服务端口，不自行更换真实模型或预算。遇到合同变化先交给协调者。
 - 子代理报告不替代集成验收。协调者检查结果、处理共享边界、运行相关检查，重大边界变化增加独立只读审阅。
+- 并行审计/审阅需固定源码基线（commit SHA）与目录归属（ownership），报告明确区分工作副本与已验收提交；不将缺少覆盖率当作死代码证据，不把沙箱 `EPERM` 当作产品失败；保留保护性 fallback 与运维兼容路径，相关删改须先人工复核。
 - Git 保留无关改动；需要隔离时使用工作树，避免切换共享 checkout。使用 Conventional Commits、显式路径暂存和暂存 diff 检查，不使用无差别 `git add -A`。
 - 每个迭代的提交合入 `main` 并推送后，以 `pnpm release` 收尾发布当日版本；开发期只有这台 Mac 在用时用 `pnpm release --local` 装到本机（前置条件见 [runbook](docs/operations/runbook.md#发布)）。
-- 按用户授权提交/推送；不擅自 force push、amend、重置、合并或发布。GitHub 远端保持私有；推送后核对实际可见性和提交 SHA。
+- 按用户授权提交/推送；不擅自 force push、amend、重置、合并或发布。源码远端（`lighters/Dailybot`）保持私有，推送后核对实际可见性和提交 SHA；用户批准的独立发行资产仓库（`lighters/Dailybot-Releases`，仅分发安装包与更新元数据、不放源码）可公开。
 - 最终说明交付入口、验证方式与限制，区分本地保存、已提交、已推送、部署和生产验收。不能用通过构建、测试数或执行遥测替代真实业务完成证据。
