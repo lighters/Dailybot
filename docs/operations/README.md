@@ -105,6 +105,8 @@
 
 - [Page旧说明CSS清理](2026-11-14-page-css-cleanup.md)：旧DOM替代证据、Page回归、三宽像素一致与独审。
 
+- [Page token 守卫](2026-11-14-page-token-coverage.md)：CSS枚举、局部别名合同、负例验证；仅测试改动。
+
 ### 资料与成果
 
 | 日期 | 记录 | 范围 |
