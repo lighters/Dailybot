@@ -38,7 +38,7 @@ const environment = { ...process.env, DAILYBOT_DATA_DIR: join(dir, 'data'), DAIL
   DAILYBOT_BIND_HOST: '127.0.0.1', DAILYBOT_SEARCH_PROVIDER: 'faux' };
 delete environment.DAILYBOT_FREE_GATEWAY_URL;
 delete environment.DAILYBOT_ENTERPRISE_GATEWAY_URL;
-const host = spawn(process.execPath, [join(repo, 'dist/server/app/server.js')], {
+const host = spawn(process.execPath, [join(repo, 'dist/server/app/server.js'), '--test-simulation'], {
   cwd: repo, env: environment, stdio: ['ignore', 'pipe', 'pipe'],
 });
 let hostLog = '';

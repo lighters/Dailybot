@@ -76,7 +76,7 @@ test('reply relationship and outbox survive store reopening without another oper
 });
 test('HTTP retry route validates body and runtime produces one reply without reapplying a saved routine', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'dailybot-reply-runtime-')); const fixture: typeof fixtures[number] = { dir }; fixtures.push(fixture);
-  const app = fixture.app = await openApplication({ dataDir: dir, delayMs: 1 });
+  const app = fixture.app = await openApplication({ dataDir: dir, delayMs: 1, testSimulation: true });
   await app.models.updateBudget({ dailyLiveRequests: 100, perTaskRequests: 1 }); const bot = app.bots.list()[0];
   const source = app.tasks.send(bot.botId, '每天上午9点帮我准备会议', 'natural-source'); await app.waitForTask(source.taskId);
   const original = app.tasks.get(source.taskId); expect(original.status).toBe('failed'); expect(original.routineResult?.routineId).toBeTruthy();

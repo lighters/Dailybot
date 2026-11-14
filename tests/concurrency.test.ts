@@ -110,6 +110,7 @@ describe('concurrency, priority queue and event-driven waiting', () => {
     const app = await openApplication({
       dataDir: join(tempDir, 'app'),
       delayMs: 1,
+      testSimulation: true,
     });
     const server = await createHttpServer(app);
 

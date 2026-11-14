@@ -102,7 +102,7 @@ export async function openFixtures(): Promise<{ manifest: FixtureManifest; close
         }
       }
       store.close();
-      const app = await openApplication({ dataDir, delayMs: 1 });
+      const app = await openApplication({ dataDir, delayMs: 1, testSimulation: true });
       const server = await createHttpServer(app, { dataDir });
       await server.listen({ host: '127.0.0.1', port: 0 });
       running.push({ close: async () => { await server.close(); await app.close(); } });

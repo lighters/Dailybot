@@ -108,7 +108,7 @@ test('a plan whose source result disappeared pauses with a reason instead of run
 
 test('POST /api/bots/:id/routines accepts a source and the details list shows it', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'dailybot-routine-source-http-'));
-  const app = await openApplication({ dataDir: dir, delayMs: 1 });
+  const app = await openApplication({ dataDir: dir, delayMs: 1, testSimulation: true });
   const server = await createHttpServer(app);
   fixtures.push({ dir, app, server });
   const bot = app.bots.create({ name: '会议助手', purpose: '整理晨报' }, 'bot').bot;

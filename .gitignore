@@ -1378,3 +1378,17 @@ outputs/e2e118-20261114/*
 !outputs/e2e118-20261114/after-panel-375.png
 !outputs/e2e118-20261114/before-jump-375.png
 !outputs/e2e118-20261114/after-jump-375.png
+
+# Reviewed synthetic onboarding comparison and compact acceptance only.
+!outputs/onboarding-20261114/
+outputs/onboarding-20261114/*
+!outputs/onboarding-20261114/verification.json
+!outputs/onboarding-20261114/before-1280.png
+!outputs/onboarding-20261114/before-1920.png
+!outputs/onboarding-20261114/before-375.png
+!outputs/onboarding-20261114/after-1280.png
+!outputs/onboarding-20261114/after-1920.png
+!outputs/onboarding-20261114/after-375.png
+!outputs/onboarding-20261114/after-dark-1280.png
+!outputs/onboarding-20261114/after-dark-1920.png
+!outputs/onboarding-20261114/after-dark-375.png

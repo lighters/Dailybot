@@ -25,7 +25,7 @@ function barrier(taskId: string) {
 const hooks: TestHooks & { afterRoutineAdmission?: (taskId: string) => void } = mode === 'seed'
   ? stage === 'afterRoutineAdmission' ? { afterRoutineAdmission: barrier } : { beforeProjection: barrier }
   : {};
-const app = await openApplication({ dataDir, delayMs: 10, testHooks: hooks });
+const app = await openApplication({ dataDir, delayMs: 10, testSimulation: true, testHooks: hooks });
 try {
   if (mode === 'seed') {
     setInterval(() => {}, 1000);

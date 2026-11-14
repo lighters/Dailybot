@@ -14,7 +14,7 @@ type Props = {
   magpie?: ModelState['magpie'];
   busy: boolean;
   onBusyChanged?: (busy: boolean) => void;
-  onStateChanged?: (state: ModelState) => void;
+  onStateChanged?: (state: ModelState, connected?: boolean) => void;
 };
 
 export function MagpieConnection({ connection, magpie, busy, onBusyChanged, onStateChanged }: Props) {
@@ -68,7 +68,7 @@ export function MagpieConnection({ connection, magpie, busy, onBusyChanged, onSt
       const state = await response.json() as ModelState;
       if (!active.current || requestGeneration !== generation.current) return;
       setKey('');
-      onStateChanged?.(state);
+      onStateChanged?.(state, url === '/api/models/magpie' && method === 'POST');
     } catch {
       if (active.current && requestGeneration === generation.current) {
         setError(OPERATION_ERROR);

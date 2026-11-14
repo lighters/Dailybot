@@ -29,6 +29,8 @@ type Recipe = {
   host?: string;
   /** The scenario owns its synthetic component server and browser. */
   selfHosted?: true;
+  /** Starts the normal production host without the explicit Faux test flag. */
+  production?: true;
 };
 
 const RECIPES: Record<string, Recipe> = {
@@ -38,12 +40,13 @@ const RECIPES: Record<string, Recipe> = {
   'e2e-workspace-return.mjs': { seeds: ['seed-pending.mts'] },
   'e2e-workspace-controls.mjs': { outOnly: true, noSeed: true },
   'e2e-form-styles.mjs': { outOnly: true, noSeed: true, selfHosted: true },
-  'e2e-workspace-visual.mjs': { outOnly: true, noSeed: true },
+  'e2e-workspace-visual.mjs': { outOnly: true, noSeed: true, production: true },
   'e2e-workspace-native.mjs': { outOnly: true },
   'e2e-workspace-models.mjs': { outOnly: true, noSeed: true, host: 'connect-model-host.mts' },
   'e2e-public-release-ui.mjs': { selfHosted: true, noSeed: true, outOnly: true },
   'e2e-ui-sdk-settings.mjs': { selfHosted: true, noSeed: true, outOnly: true },
-  'e2e-first-run.mjs': { noSeed: true, outOnly: true },
+  'e2e-first-run.mjs': { noSeed: true, outOnly: true, production: true },
+  'e2e-onboarding.mjs': { outOnly: true, noSeed: true, host: 'connect-model-host.mts' },
   'e2e-skill-editor.mjs': { noSeed: true, outOnly: true },
   'e2e-chat-lost-response.mjs': {},
   'e2e-group-lost-send.mjs': {},
@@ -373,7 +376,7 @@ async function run(script: string): Promise<{ code: number; dir: string }> {
     ? ['--import', 'tsx', join('scripts/e2e', recipe.host), dir]
     : recipe.slow
       ? ['--import', 'tsx', 'scripts/e2e/slow-host.mts', dir, ...recipe.slow]
-      : ['dist/server/app/server.js'];
+      : ['dist/server/app/server.js', ...(recipe.production ? [] : ['--test-simulation'])];
   const host = start(hostArgs, { ...env, DAILYBOT_DATA_DIR: dir, DAILYBOT_PORT: PORT }, join(dir, 'host.log'));
   try {
     const dataDir = recipe.host === 'enterprise-host.mts' ? join(dir, 'product') : dir;

@@ -295,7 +295,9 @@ export function taskDelegations(task: Pick<TaskRecord, 'delegations' | 'delegati
 }
 
 export class AppError extends Error {
-  constructor(message: string, public statusCode = 400) { super(message); }
+  constructor(message: string, public statusCode = 400, public code?: string) {
+    super(message);
+  }
 }
 export function text(value: unknown, field: string, max: number, required = true): string {
   if (value === undefined && !required) return '';

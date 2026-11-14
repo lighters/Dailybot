@@ -16,7 +16,7 @@ afterEach(async () => {
 });
 async function setup() {
   const dir = mkdtempSync(join(tmpdir(), 'dailybot-result-selection-'));
-  const app = await openApplication({ dataDir: dir, delayMs: 1 });
+  const app = await openApplication({ dataDir: dir, delayMs: 1, testSimulation: true });
   const server = await createHttpServer(app);
   fixtures.push({ dir, app, server });
   const bot = app.bots.list().find(value => value.isMain)!;
@@ -59,7 +59,7 @@ test('excluded automatic results remain excluded after host restart and backfill
   fixture.app.deliverables.setSaved(task, false);
   await fixture.server.close();
   await fixture.app.close();
-  const app = await openApplication({ dataDir: fixture.dir, delayMs: 1 });
+  const app = await openApplication({ dataDir: fixture.dir, delayMs: 1, testSimulation: true });
   const server = await createHttpServer(app);
   Object.assign(fixtures[fixtures.length - 1], { app, server });
   expect(app.deliverables.list()).toEqual([]);

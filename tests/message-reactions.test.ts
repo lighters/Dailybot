@@ -111,7 +111,7 @@ describe('reacting to a message', () => {
   });
 
   it('sets and clears a reaction over HTTP and lists it in the chat', async () => {
-    app = await openApplication({ dataDir: join(dir, 'app'), delayMs: 1 });
+    app = await openApplication({ dataDir: join(dir, 'app'), delayMs: 1, testSimulation: true });
     const server = await createHttpServer(app);
     try {
       const main = app.bots.list().find(bot => bot.isMain)!;

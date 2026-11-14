@@ -36,7 +36,7 @@ afterEach(async () => {
 
 async function install(): Promise<Install> {
   const dir = await mkdtemp(join(tmpdir(), 'dailybot-group-isolation-'));
-  const app = await openApplication({ dataDir: dir, delayMs: 1 });
+  const app = await openApplication({ dataDir: dir, delayMs: 1, testSimulation: true });
   const http = await createHttpServer(app);
   const created = { dir, app, http, address: '' };
   installs.push(created);

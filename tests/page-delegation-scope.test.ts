@@ -13,7 +13,7 @@ let app: Application;
 let server: Awaited<ReturnType<typeof createHttpServer>> | undefined;
 beforeEach(async () => {
   dir = await mkdtemp(join(tmpdir(), 'dailybot-page-delegation-'));
-  app = await openApplication({ dataDir: dir, delayMs: 1 });
+  app = await openApplication({ dataDir: dir, delayMs: 1, testSimulation: true });
 });
 afterEach(async () => {
   await server?.close();

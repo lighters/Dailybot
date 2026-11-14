@@ -6,7 +6,7 @@ import { openApplication } from '../../src/app/bootstrap.js';
 
 const dir = await realpath(resolve(process.argv[2] ?? ''));
 assert(dir.startsWith((await realpath(tmpdir())) + sep), 'Use temporary synthetic data');
-const app = await openApplication({ dataDir: dir, delayMs: 60_000 });
+const app = await openApplication({ dataDir: dir, delayMs: 60_000, testSimulation: true });
 let seed;
 try {
   assert.equal(app.models.selection().mode, 'simulation');

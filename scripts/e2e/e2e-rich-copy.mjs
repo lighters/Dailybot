@@ -26,7 +26,7 @@ const report = {
   errors,
 };
 try {
-  app = await openApplication({ dataDir, delayMs: 1 });
+  app = await openApplication({ dataDir, delayMs: 1, testSimulation: true });
   server = await createHttpServer(app, { dataDir });
   const bot = app.bots.list().find(value => value.isMain);
   assert.ok(bot);

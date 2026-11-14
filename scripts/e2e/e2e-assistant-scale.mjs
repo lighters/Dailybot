@@ -156,7 +156,7 @@ try {
     let app;
     let server;
     try {
-      app = await openApplication({ dataDir, delayMs: 1 });
+      app = await openApplication({ dataDir, delayMs: 1, testSimulation: true });
       const bots = seed(app, count);
       server = await createHttpServer(app, { dataDir });
       const origin = await server.listen({ host: '127.0.0.1', port: 0 });

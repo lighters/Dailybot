@@ -31,9 +31,17 @@ describe('approved conversation layout', () => {
       pendingPanelOpen: false, pendingCount: 2, onOpenPending: noop, goalsOpen: false, onOpenGoals: noop,
       onBotAction: noop, expanded: false, onToggleExpanded: noop, searchRef: createRef<HTMLInputElement>(), mac: true,
     }));
-    for (const name of ['新建', '待处理，2 件', '目标', '成果', '展开助手列表', '账户与设置，模型未连接']) {
+    for (const name of ['新建', '待处理，2 件', '目标', '成果', '展开助手列表', '账户与设置，当前为开发模拟模式']) {
       expect(html).toContain(`aria-label="${name}"`);
     }
+    const unconfigured = renderToStaticMarkup(createElement(Sidebar, {
+      bots: [bot], activity: {}, unseen: {}, selected: 'main', open: false, showAll: false,
+      status: { text: '未连接模型服务', tone: 'unconfigured' }, onSelect: noop, onCreate: noop,
+      onCreateGroup: noop, onOpenSettings: noop, resultsOpen: false, unreadResults: 0, onOpenResults: noop,
+      pendingPanelOpen: false, pendingCount: 2, onOpenPending: noop, goalsOpen: false, onOpenGoals: noop,
+      onBotAction: noop, expanded: false, onToggleExpanded: noop, searchRef: createRef<HTMLInputElement>(), mac: true,
+    }));
+    expect(unconfigured).toContain('aria-label="账户与设置，未连接模型服务"');
   });
 
   it('uses a mobile drawer, with touch-sized entries and scrollable real menus', () => {

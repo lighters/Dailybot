@@ -56,6 +56,7 @@ async function main() {
   const app = await openApplication({
     dataDir: resolve(dir),
     delayMs: 0,
+    testSimulation: !live,
   });
 
   try {

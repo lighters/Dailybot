@@ -19,7 +19,7 @@ afterEach(async () => {
 });
 
 test('explicit short document uses the real Pi tool round and keeps the final chat reply short', async () => {
-  app = await openApplication({ dataDir: dir, delayMs: 1 });
+  app = await openApplication({ dataDir: dir, delayMs: 1, testSimulation: true });
   const bot = app.bots.create({ name: '作者' }, 'author').bot;
   const task = app.tasks.send(bot.botId, '请写一份项目报告，正文只需一句：本周进展正常。', 'short');
   await app.waitForTask(task.taskId);
@@ -34,7 +34,7 @@ test('explicit short document uses the real Pi tool round and keeps the final ch
 });
 
 test('read references answer without publishing and revise creates a new immutable version', async () => {
-  app = await openApplication({ dataDir: dir, delayMs: 1 });
+  app = await openApplication({ dataDir: dir, delayMs: 1, testSimulation: true });
   const bot = app.bots.create({ name: '作者' }, 'author').bot;
   const first = app.tasks.send(bot.botId, '请写一份项目报告', 'first');
   await app.waitForTask(first.taskId);
@@ -61,7 +61,7 @@ test('read references answer without publishing and revise creates a new immutab
 });
 
 test('publish tool visibility cannot expand routine, mail, retry or summary authority', async () => {
-  app = await openApplication({ dataDir: dir, delayMs: 1 });
+  app = await openApplication({ dataDir: dir, delayMs: 1, testSimulation: true });
   const bot = app.bots.create({ name: '作者' }, 'author').bot;
   const task = app.tasks.send(bot.botId, '普通聊天', 'visibility');
   await app.waitForTask(task.taskId);
@@ -78,7 +78,7 @@ test('publish tool visibility cannot expand routine, mail, retry or summary auth
 
 test('publish hooks surround the product commit before the tool returns', async () => {
   const observed: string[] = [];
-  app = await openApplication({ dataDir: dir, delayMs: 1, testHooks: {
+  app = await openApplication({ dataDir: dir, delayMs: 1, testSimulation: true, testHooks: {
     beforePagePublished: async taskId => {
       expect(app!.store.get('deliverable', `dlv:${taskId}`)).toBeUndefined();
       observed.push('before');
@@ -96,7 +96,7 @@ test('publish hooks surround the product commit before the tool returns', async 
 });
 
 test('a long ordinary chat reply is not an explicit Page', async () => {
-  app = await openApplication({ dataDir: dir, delayMs: 1 });
+  app = await openApplication({ dataDir: dir, delayMs: 1, testSimulation: true });
   const bot = app.bots.create({ name: '作者' }, 'author').bot;
   const task = app.tasks.send(bot.botId, `聊聊这些想法：${'保持普通聊天，不创建文档。'.repeat(50)}`, 'chat');
   await app.waitForTask(task.taskId);
@@ -108,7 +108,7 @@ test.each([
   [new AppError('当前文档版本已变化', 409), '当前文档版本已变化'],
   [new Error('/private/secret internal stack'), '文档发布暂时不可用'],
 ])('publish boundary reports readable refusal without leaking internals: %s', async (error, expected) => {
-  app = await openApplication({ dataDir: dir, delayMs: 1, testHooks: {
+  app = await openApplication({ dataDir: dir, delayMs: 1, testSimulation: true, testHooks: {
     beforePagePublished: () => { throw error; },
   } });
   const bot = app.bots.create({ name: '作者' }, 'author').bot;
@@ -121,7 +121,7 @@ test.each([
 });
 
 test('an interrupted tool receipt after commit does not claim the Page was not saved', async () => {
-  app = await openApplication({ dataDir: dir, delayMs: 1, testHooks: {
+  app = await openApplication({ dataDir: dir, delayMs: 1, testSimulation: true, testHooks: {
     afterPagePublished: () => { throw new Error('receipt interrupted'); },
   } });
   const bot = app.bots.create({ name: '作者' }, 'author').bot;
@@ -133,7 +133,7 @@ test('an interrupted tool receipt after commit does not claim the Page was not s
 });
 
 test('published content survives final model failure and identical replay does not create another Page', async () => {
-  app = await openApplication({ dataDir: dir, delayMs: 1, maxRequests: 1 });
+  app = await openApplication({ dataDir: dir, delayMs: 1, maxRequests: 1, testSimulation: true });
   const bot = app.bots.create({ name: '作者' }, 'author').bot;
   const prompt = '请写一份项目报告';
   const task = app.tasks.send(bot.botId, prompt, 'failure');

@@ -244,12 +244,12 @@ test('a connected provider with needs_reauth is reported as needs_reauth', async
   expect((await listConnections()).find(c => c.providerId === 'fake-key')?.status).toBe('needs_reauth');
 });
 
-test('status mode returns to simulation when no connected provider can be routed', async () => {
+test('status mode becomes unavailable when no connected provider can be routed', async () => {
   await open([keyProvider('fake-key')]);
   await saveKey('fake-key', SECRET);
   expect((await server!.inject('/api/status')).json().mode).toBe('live');
   app!.health.markNeedsReauth('fake-key', new Date());
-  expect((await server!.inject('/api/status')).json().mode).toBe('simulation');
+  expect((await server!.inject('/api/status')).json().mode).toBe('unavailable');
 });
 
 test('the host boots with an unreadable credentials file and reports the catalog error', async () => {
@@ -259,7 +259,7 @@ test('the host boots with an unreadable credentials file and reports the catalog
   expect(models.statusCode).toBe(200);
   expect(models.json().catalogError).toBe(CATALOG_ERROR);
   expect(models.json().routing).toEqual({});
-  expect((await server!.inject('/api/status')).json().mode).toBe('simulation');
+  expect((await server!.inject('/api/status')).json().mode).toBe('unavailable');
 });
 
 test('a catalog refresh failure after saving a key keeps the save and reports the error', async () => {
@@ -288,7 +288,7 @@ test('a catalog refresh failure after saving a key keeps the save and reports th
   expect(recovered.json().catalogError).toBeUndefined();
 });
 
-test('status mode is simulation until a provider is connected', async () => {
+test('status mode is unconfigured until a provider is connected', async () => {
   await open();
-  expect((await server!.inject('/api/status')).json().mode).toBe('simulation');
+  expect((await server!.inject('/api/status')).json().mode).toBe('unconfigured');
 });

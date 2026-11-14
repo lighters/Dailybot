@@ -19,7 +19,11 @@ const hooks: TestHooks = mode !== 'seed' ? {}
     ? { afterMailPoll: id => { if (++polls === 2) barrier(id); } }
     : { afterMailAdmission: barrier };
 const app = await openApplication({
-  dataDir, delayMs: 10, testHooks: hooks, connectorSocket: ({ host, port: to }) => connectTcp(to, host),
+  dataDir,
+  delayMs: 10,
+  testSimulation: true,
+  testHooks: hooks,
+  connectorSocket: ({ host, port: to }) => connectTcp(to, host),
 });
 try {
   if (mode === 'seed') {

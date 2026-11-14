@@ -10,7 +10,7 @@ import { openApplication } from '../../dist/server/app/bootstrap.js';
 import { createHttpServer } from '../../dist/server/api/routes.js';
 
 if (process.argv[2] === '--persistence-worker') {
-  const workerApp = await openApplication({ dataDir: process.argv[3], delayMs: 1 });
+  const workerApp = await openApplication({ dataDir: process.argv[3], delayMs: 1, testSimulation: true });
   const bot = workerApp.bots.list().find(value => value.isMain);
   const task = workerApp.tasks.send(bot.botId, '合成持久性验收', 'kill-check');
   workerApp.tasks.finish(task.taskId, 'succeeded', '# 重启前取消的成果');
@@ -36,7 +36,7 @@ async function verifyKilledHost() {
     worker.kill('SIGKILL');
     const [, signal] = await exited;
     assert.equal(signal, 'SIGKILL');
-    const recovered = await openApplication({ dataDir: dir, delayMs: 1 });
+    const recovered = await openApplication({ dataDir: dir, delayMs: 1, testSimulation: true });
     try {
       assert.equal(recovered.deliverables.forTask(message.taskId).excluded, true);
       assert.equal(recovered.deliverables.list().length, 0);
@@ -63,7 +63,7 @@ const { chromium } = createRequire(import.meta.url)(process.env.DAILYBOT_E2E_PLA
 const output = resolve(process.argv[2] ?? '/tmp/dailybot-results-evidence');
 await mkdir(output, { recursive: true });
 const dataDir = await mkdtemp(join(tmpdir(), 'dailybot-results-e2e-'));
-const app = await openApplication({ dataDir, delayMs: 1 });
+const app = await openApplication({ dataDir, delayMs: 1, testSimulation: true });
 const server = await createHttpServer(app, { dataDir });
 let browser;
 try {

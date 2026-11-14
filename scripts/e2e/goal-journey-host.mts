@@ -103,7 +103,8 @@ const respond: FauxResponseFactory = async (transcript, _options, state) => {
 const faux = fauxProvider({ provider: PROVIDER, models: [{ id: MODEL, reasoning: false, contextWindow: 128_000,
   cost: { input: 1, output: 1, cacheRead: 0, cacheWrite: 0 } }] });
 faux.setResponses(Array.from({ length: MAX_MODEL_REQUESTS }, () => respond));
-app = await openApplication({ dataDir, delayMs: 1, testProviders: [faux.provider], searchProvider: new FauxSearchProvider({}),
+app = await openApplication({
+  dataDir, delayMs: 1, testSimulation: true, testProviders: [faux.provider], searchProvider: new FauxSearchProvider({}),
   pageFetch: async (url, options) => {
     assert.equal(url, SOURCE, 'Fixture never falls back to a real domain');
     const response = await fetch(base + '/__fixture/source', { signal: options?.signal });

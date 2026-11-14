@@ -10,7 +10,7 @@ let app: Application;
 
 beforeEach(async () => {
   dir = await mkdtemp(join(tmpdir(), 'dailybot-admission-'));
-  app = await openApplication({ dataDir: dir, delayMs: 10, maxRequests: 12 });
+  app = await openApplication({ dataDir: dir, delayMs: 10, maxRequests: 12, testSimulation: true });
 });
 
 afterEach(async () => {

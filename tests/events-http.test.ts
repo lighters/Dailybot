@@ -60,7 +60,7 @@ let server: Awaited<ReturnType<typeof createHttpServer>>;
 
 beforeEach(async () => {
   dir = await mkdtemp(join(tmpdir(), 'dailybot-events-http-'));
-  app = await openApplication({ dataDir: dir, delayMs: 1 });
+  app = await openApplication({ dataDir: dir, delayMs: 1, testSimulation: true });
   server = await createHttpServer(app);
 });
 
@@ -145,7 +145,7 @@ test('stale cursor receives reset', async () => {
 
 test('unpaired LAN request is rejected', async () => {
   const lanDir = await mkdtemp(join(tmpdir(), 'dailybot-events-lan-'));
-  const lanApp = await openApplication({ dataDir: lanDir, delayMs: 1 });
+  const lanApp = await openApplication({ dataDir: lanDir, delayMs: 1, testSimulation: true });
   const lanServer = await createHttpServer(lanApp, {
     dataDir: lanDir,
     bindHost: '0.0.0.0',

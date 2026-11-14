@@ -163,6 +163,7 @@ describe('streaming assistant text (R1-02)', () => {
         dataDir: tempDir,
         maxRequests: 10,
         delayMs: 0,
+        testSimulation: true,
         testHooks: { tokensPerSecond: 200 },
       });
       server = await createHttpServer(app);
@@ -217,6 +218,7 @@ describe('streaming assistant text (R1-02)', () => {
         dataDir: tempDir,
         maxRequests: 10,
         delayMs: 0,
+        testSimulation: true,
       });
 
       // Broadcast an in-flight delta

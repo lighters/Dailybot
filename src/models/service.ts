@@ -16,6 +16,11 @@ import {
 import { ProductStore } from '../storage/product-store.js';
 import { AppError, type ModelSelection } from '../contracts/domain.js';
 import {
+  MODEL_NOT_CONNECTED_MESSAGE,
+  MODEL_UNAVAILABLE_MESSAGE,
+  type ModelAvailability,
+} from '../contracts/model-availability.js';
+import {
   readBudgetSettings,
   readLegacySelection,
   readRuntimeSettings,
@@ -36,6 +41,7 @@ const LOGIN_BUSY = '已有一个授权正在进行';
 const OAUTH_UNSUPPORTED = '该模型服务不支持订阅授权';
 const API_KEY_NOT_SAVED = 'API key 未保存，请检查后重试';
 const CATALOG_UNREADABLE = '模型授权存储无法读取，请检查后重试';
+const MODEL_NEEDS_REAUTH_MESSAGE = '模型授权已失效，请重新连接模型服务';
 const LOGIN_OTHER_PROVIDER = '没有该模型服务的进行中授权';
 const NO_PENDING_CALLBACK = '没有等待中的授权';
 const FREE_NOT_OPEN = '免费模型暂未开放';
@@ -85,6 +91,8 @@ export class ModelService {
   private login: LoginState = { status: 'idle' };
   private catalogError?: string;
   private magpieCatalogError?: string;
+  private credentialsUnreadable = false;
+  private storedCredentialCount?: number;
   private controller?: AbortController;
   private loginWork?: Promise<void>;
   private manual?: (value: string) => void;
@@ -100,6 +108,7 @@ export class ModelService {
     private readonly freeGatewayUrl?: string,
     private readonly enterpriseGatewayUrl?: string,
     private readonly enterpriseApiKey?: string,
+    private readonly testSimulation = false,
   ) {
     configureAuthTransport();
     this.credentials = new FileCredentials(join(dir, 'credentials.json'));
@@ -144,16 +153,66 @@ export class ModelService {
     }
     return items.sort(compareConnections);
   }
+  availability(): ModelAvailability {
+    if (this.credentialsUnreadable || this.catalogError) {
+      return {
+        mode: 'unavailable',
+        canRun: false,
+        reason: this.catalogError ?? CATALOG_UNREADABLE,
+      };
+    }
+    if (this.router.connected()) {
+      return { mode: 'live', canRun: true };
+    }
+    if (this.magpieCatalogError) {
+      return {
+        mode: 'unavailable',
+        canRun: false,
+        reason: this.magpieCatalogError,
+      };
+    }
+    if ((this.storedCredentialCount ?? 0) > 0) {
+      const needsReauth = this.health.snapshot().needsReauth.size > 0;
+      return {
+        mode: 'unavailable',
+        canRun: false,
+        reason: needsReauth ? MODEL_NEEDS_REAUTH_MESSAGE : MODEL_UNAVAILABLE_MESSAGE,
+      };
+    }
+    if (this.testSimulation) {
+      return { mode: 'simulation', canRun: true };
+    }
+    return {
+      mode: 'unconfigured',
+      canRun: false,
+      reason: MODEL_NOT_CONNECTED_MESSAGE,
+    };
+  }
   private async storedCredentials() {
     try {
-      return await this.credentials.list();
+      const list = await this.credentials.list();
+      this.credentialsUnreadable = false;
+      this.storedCredentialCount = list.length;
+      return list;
     } catch {
+      this.credentialsUnreadable = true;
+      this.storedCredentialCount = undefined;
       this.catalogError = CATALOG_UNREADABLE;
       return [];
     }
   }
   /** Never throws: an unreadable catalog leaves nothing routable and is reported through status(). */
   async refreshCatalog(): Promise<void> {
+    try {
+      const list = await this.credentials.list();
+      this.credentialsUnreadable = false;
+      this.storedCredentialCount = list.length;
+    } catch {
+      this.credentialsUnreadable = true;
+      this.storedCredentialCount = undefined;
+      this.catalogError = CATALOG_UNREADABLE;
+      return;
+    }
     try {
       const refreshed = await this.models.refresh({ providers: [MAGPIE_PROVIDER_ID], force: true });
       this.magpieCatalogError = refreshed.errors.has(MAGPIE_PROVIDER_ID)
@@ -168,8 +227,16 @@ export class ModelService {
     const budget = readBudgetSettings(this.store);
     const runtime = readRuntimeSettings(this.store);
     const context = readContextSettings(this.store);
+    const connections = await this.connections();
+    const free = await this.freeStatus();
+    const enterprise = {
+      available: Boolean(this.enterpriseGatewayUrl || this.enterpriseApiKey),
+      mode: this.enterpriseGatewayUrl ? 'gateway' : 'fixed',
+      status: await this.enterpriseStatus(),
+    };
+    const magpie = await this.magpieStatus();
     return {
-      connections: await this.connections(),
+      connections,
       routing: this.router.preview(),
       budget,
       maxConcurrentRequests: runtime.maxConcurrentRequests,
@@ -179,19 +246,23 @@ export class ModelService {
       lifetimeLiveUsed: this.store.liveCalls(),
       login: { ...this.login },
       catalogError: this.catalogError,
-      free: await this.freeStatus(),
-      enterprise: {
-        available: Boolean(this.enterpriseGatewayUrl || this.enterpriseApiKey),
-        mode: this.enterpriseGatewayUrl ? 'gateway' : 'fixed',
-        status: await this.enterpriseStatus(),
-      },
-      magpie: await this.magpieStatus(),
+      free,
+      enterprise,
+      magpie,
+      availability: this.availability(),
     };
   }
   private async enterpriseStatus(): Promise<ConnectionStatus> {
     if (!(this.enterpriseGatewayUrl || this.enterpriseApiKey)) return 'disconnected';
     if (!(await this.storedCredentials()).some(item => item.providerId === ENTERPRISE_PROVIDER_ID)) return 'disconnected';
-    const credential = await this.credentials.read(ENTERPRISE_PROVIDER_ID);
+    let credential: Credential | undefined;
+    try {
+      credential = await this.credentials.read(ENTERPRISE_PROVIDER_ID);
+    } catch {
+      this.credentialsUnreadable = true;
+      this.catalogError = CATALOG_UNREADABLE;
+      return 'needs_reauth';
+    }
     if (!credential) return 'disconnected';
     if (!enterpriseCredentialCompatible(credential, Boolean(this.enterpriseGatewayUrl))) return 'needs_reauth';
     return this.health.needsReauth(ENTERPRISE_PROVIDER_ID) ? 'needs_reauth' : 'connected';
@@ -237,7 +308,12 @@ export class ModelService {
     return usage ? { available: true, ...usage } : { available: false, message: '暂时无法读取企业额度' };
   }
   private async magpieStatus() {
-    const credential = await this.credentials.read(MAGPIE_PROVIDER_ID).catch(() => undefined);
+    const credential = await this.credentials.read(MAGPIE_PROVIDER_ID).catch(() => {
+      this.credentialsUnreadable = true;
+      this.storedCredentialCount = undefined;
+      this.catalogError = CATALOG_UNREADABLE;
+      return undefined;
+    });
     const baseUrl = credential?.type === 'api_key' ? credential.env?.MAGPIE_BASE_URL : undefined;
     return {
       baseUrl: typeof baseUrl === 'string' ? baseUrl : DEFAULT_MAGPIE_BASE_URL,

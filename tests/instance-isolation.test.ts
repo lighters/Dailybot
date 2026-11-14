@@ -32,7 +32,7 @@ afterEach(async () => {
 });
 
 async function install(name: string): Promise<Install> {
-  const app = await openApplication({ dataDir: join(dir, name), delayMs: 1 });
+  const app = await openApplication({ dataDir: join(dir, name), delayMs: 1, testSimulation: true });
   const http = await createHttpServer(app);
   const created = { app, http };
   installs.push(created);

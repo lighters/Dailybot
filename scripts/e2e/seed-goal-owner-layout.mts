@@ -13,7 +13,7 @@ const definitions = [
   { kind: 'en-limit', name: 'ClinicalResearchOperationsAssistant'.repeat(2).slice(0, NAME_LIMIT) },
   { kind: 'en-spaced', name: 'Clinical Research and Customer Relationship Assistant' },
 ];
-const app = await openApplication({ dataDir: directory });
+const app = await openApplication({ dataDir: directory, testSimulation: true });
 const cases: {
   kind: string;
   name: string;

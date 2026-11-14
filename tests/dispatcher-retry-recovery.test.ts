@@ -109,7 +109,12 @@ async function seedAndKill() {
 }
 
 async function open(dir: string, now: () => Date, beforeProjection: () => void) {
-  const app = await openApplication({ dataDir: dir, dispatcherNow: now, testHooks: { beforeProjection } });
+  const app = await openApplication({
+    dataDir: dir,
+    dispatcherNow: now,
+    testSimulation: true,
+    testHooks: { beforeProjection },
+  });
   apps.add(app);
   return app;
 }

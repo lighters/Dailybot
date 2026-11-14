@@ -51,7 +51,7 @@ function services(routeModel: (task: TaskRecord) => ModelRoute | undefined) {
 }
 
 test('without connected providers tasks keep the faux path unchanged', async () => {
-  app = await openApplication({ dataDir: join(dir, 'app'), delayMs: 1 });
+  app = await openApplication({ dataDir: join(dir, 'app'), delayMs: 1, testSimulation: true });
   const main = app.bots.list().find((bot) => bot.isMain) as BotDefinition;
   const task = app.tasks.send(main.botId, '你好', 'plain-1');
   expect(task.modelRoute).toBeUndefined();
@@ -98,6 +98,18 @@ test('delegated child is routed for itself instead of copying the parent', () =>
   const child = routed.handoffs.admit(parent.taskId, { botId: routed.researcher.botId, objective: '整理这次资料' });
   expect(child.modelRoute?.tier).toBe('strong');
   expect(child.model).toBeUndefined();
+});
+
+test('a live parent cannot silently delegate to Faux after its routable provider disappears', () => {
+  let connected = true;
+  const { tasks, handoffs, main, researcher, delegationContext } = services(task => connected ? routeFor(task) : undefined);
+  const parent = tasks.send(main.botId, '让小研整理这次资料', 'parent-disconnected');
+  tasks.patch(parent.taskId, { delegationContext });
+  connected = false;
+  expect(() => handoffs.admit(parent.taskId, { botId: researcher.botId, objective: '整理这次资料' }))
+    .toThrow('当前没有可用的模型路由');
+  expect(tasks.children(parent.taskId)).toEqual([]);
+  expect(tasks.chat(researcher.botId)).toEqual([]);
 });
 
 test('legacy task with model field still runs on its recorded provider', () => {

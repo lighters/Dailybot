@@ -18,7 +18,7 @@ afterEach(async () => {
 async function open() {
   dir = await mkdtemp(join(tmpdir(), 'dailybot-resend-'));
   // Slow enough that the first message is still queued when it is stopped.
-  app = await openApplication({ dataDir: dir, delayMs: 60_000 });
+  app = await openApplication({ dataDir: dir, delayMs: 60_000, testSimulation: true });
   server = await createHttpServer(app);
   const bot = app.bots.create({ name: '资料助手', purpose: '整理资料' }, 'notes').bot;
   return bot;

@@ -59,7 +59,7 @@ const hooks: TestHooks = {
 };
 const answering = mode.endsWith('answer');
 app = await openApplication({
-  dataDir, delayMs: 1, ...(mode.startsWith('seed') ? { testHooks: hooks } : {}),
+  dataDir, delayMs: 1, testSimulation: true, ...(mode.startsWith('seed') ? { testHooks: hooks } : {}),
   ...(answering ? { testProviders: [handle.provider] } : {}),
 });
 const alive = setInterval(() => {}, 1000);

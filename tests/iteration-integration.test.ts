@@ -3,7 +3,11 @@ import {mkdtemp,rm} from 'node:fs/promises';import {tmpdir} from 'node:os';impor
 import {openApplication,type Application} from '../src/app/bootstrap.js';import {createHttpServer} from '../src/api/routes.js';import {delegationIntent,namedDelegation} from '../src/bots/delegation-intent.js';
 import {chatArtifact} from '../src/artifacts/chat-artifact.js';
 let dir:string,app:Application;afterEach(async()=>{await app?.close();if(dir)await rm(dir,{recursive:true,force:true});});
-async function setup(maxRequests=12){dir=await mkdtemp(join(tmpdir(),'dailybot-iteration-'));app=await openApplication({dataDir:dir,delayMs:10,maxRequests});return app.bots.list().find(b=>b.isMain)!;}
+async function setup(maxRequests = 12) {
+  dir = await mkdtemp(join(tmpdir(), 'dailybot-iteration-'));
+  app = await openApplication({ dataDir: dir, delayMs: 10, maxRequests, testSimulation: true });
+  return app.bots.list().find(b => b.isMain)!;
+}
 test('main chat hands frozen input to one existing Bot; exposes progress and downloadable versioned output',async()=>{
  const main=await setup(),bot=app.bots.create({name:'迭代会议助手',purpose:'会议整理'},'specialist').bot;
  const note=app.library.import(main.botId,{requestId:'input',fileName:'meeting.md',content:'李明负责测试，截止10月16日。'});

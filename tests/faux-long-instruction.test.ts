@@ -13,7 +13,7 @@ let dir: string;
 let app: Application;
 beforeEach(async () => {
   dir = await mkdtemp(join(tmpdir(), 'dailybot-faux-long-'));
-  app = await openApplication({ dataDir: dir, delayMs: 1 });
+  app = await openApplication({ dataDir: dir, delayMs: 1, testSimulation: true });
 });
 afterEach(async () => {
   await app.close();

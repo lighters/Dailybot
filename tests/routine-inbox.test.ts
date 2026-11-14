@@ -43,7 +43,7 @@ async function runPlan(application: Application, bot: BotDefinition, name: strin
 }
 
 test('plan runs from every assistant are listed newest first and stay unread until that chat is opened', async () => {
-  app = await openApplication({ dataDir: join(dir, 'app'), delayMs: 1 });
+  app = await openApplication({ dataDir: join(dir, 'app'), delayMs: 1, testSimulation: true });
   http = await createHttpServer(app);
   const main = app.bots.list().find(bot => bot.isMain) as BotDefinition;
   const meeting = app.bots.create({ name: '会议助手', purpose: '纪要' }, 'inbox-bot').bot;
@@ -86,7 +86,7 @@ test('the inbox panel marks unread runs, names failed ones and explains an empty
 
 test('a run that ended without a reply shows as not done, as its notification did', async () => {
   const { recordRoutineResult } = await import('../src/notifications/service.js');
-  app = await openApplication({ dataDir: join(dir, 'app'), delayMs: 1 });
+  app = await openApplication({ dataDir: join(dir, 'app'), delayMs: 1, testSimulation: true });
   const main = app.bots.list().find(bot => bot.isMain) as BotDefinition;
   const task = app.tasks.send(main.botId, '整理晨报', 'empty-reply', {
     origin: 'routine',
@@ -99,7 +99,7 @@ test('a run that ended without a reply shows as not done, as its notification di
 });
 
 test('each inbox entry says how the run started and what materials it had', async () => {
-  app = await openApplication({ dataDir: join(dir, 'app'), delayMs: 1 });
+  app = await openApplication({ dataDir: join(dir, 'app'), delayMs: 1, testSimulation: true });
   const meeting = app.bots.create({ name: '会议助手', purpose: '纪要' }, 'inbox-detail').bot;
   app.workspace.addLibrary(meeting.botId, { title: '会议记录', content: '合成记录', requestId: 'note-1' });
   const scheduled = await runPlan(app, meeting, '周会纪要');
@@ -119,7 +119,7 @@ test('each inbox entry says how the run started and what materials it had', asyn
 });
 
 test('计划结果先列出接下来要跑的计划：跨助手按时间排，最多 3 个，不含已暂停的', async () => {
-  app = await openApplication({ dataDir: join(dir, 'app'), delayMs: 60_000 });
+  app = await openApplication({ dataDir: join(dir, 'app'), delayMs: 60_000, testSimulation: true });
   http = await createHttpServer(app);
   const main = app.bots.list().find(bot => bot.isMain) as BotDefinition;
   const meeting = app.bots.create({ name: '会议助手', purpose: '纪要' }, 'upcoming-bot').bot;

@@ -19,7 +19,7 @@ const SCHEDULE: RoutineSchedule = { kind: 'calendar', timeZone: 'Asia/Shanghai',
 
 async function setup(delayMs = 1) {
   dir = mkdtempSync(join(tmpdir(), 'dailybot-run-now-'));
-  app = await openApplication({ dataDir: dir, delayMs });
+  app = await openApplication({ dataDir: dir, delayMs, testSimulation: true });
   const bot = app.bots.create({ name: '晨报助手', purpose: '出晨报' }, 'bot').bot;
   const routine = app.workspace.createRoutine(bot.botId, {
     name: '项目晨报', prompt: '出今天的项目晨报', schedule: SCHEDULE, requestId: 'r1',

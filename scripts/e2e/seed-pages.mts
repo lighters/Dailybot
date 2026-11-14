@@ -13,7 +13,7 @@ assert(temporaryRoots.some(root => {
   return inside && inside !== '..' && !inside.startsWith(`..${sep}`) && !isAbsolute(inside);
 }), 'Page 种子只能写入系统临时目录的子目录');
 
-const app = await openApplication({ dataDir: dir, delayMs: 1 });
+const app = await openApplication({ dataDir: dir, delayMs: 1, testSimulation: true });
 // Production dispatcher timers are unref'ed; a standalone seed must keep Node alive while waitForTask observes them.
 const keepAlive = setInterval(() => {}, 1000);
 try {

@@ -10,9 +10,11 @@ const report = { fixture: 'Synthetic local provider; real HTTP/storage; no exter
 const json = async path => (await fetch(`${base}${path}`)).json();
 try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 }, reducedMotion: 'reduce' });
-  await page.addInitScript(() => localStorage.setItem('dailybot.onboarding.completed', 'true'));
   await page.goto(base);
-  await page.locator('.connect-card button').click();
+  const welcomeConnect = page.locator('.welcome-onboarding-actions').getByRole('button', { name: '连接模型服务' });
+  await welcomeConnect.waitFor();
+  assert.equal(await page.locator('.connect-card').count(), 0, 'unconfigured welcome omits .connect-card');
+  await welcomeConnect.click();
   await page.locator('#settings-section-title', { hasText: '模型服务' }).waitFor();
   await page.getByRole('button', { name: '添加服务', exact: true }).click();
   await page.locator('.settings-provider-choice', { hasText: 'DeepSeek' }).click();
@@ -71,15 +73,24 @@ try {
   await page.screenshot({ path: join(out, 'workspace-model-verification-failed.png'), animations: 'disabled' });
   await field.fill('synthetic-valid');
   await page.getByRole('button', { name: '连接并验证', exact: true }).click();
-  await page.locator('.connection-status.connected').waitFor();
-  await page.locator('.settings-back-button').click();
-  const card = page.locator('.settings-provider', { hasText: 'DeepSeek' });
-  await card.getByRole('button', { name: '管理', exact: true }).waitFor();
+  await page.locator('.settings-dialog').waitFor({ state: 'detached' });
+  await page.locator('.connect-toast', { hasText: '模型已连接，可以发送了' }).waitFor();
+  await page.waitForFunction(() => document.activeElement?.id === 'chat-composer');
+  assert.equal(await page.locator('.welcome-onboarding').count(), 0, 'valid connect leaves onboarding welcome');
+  assert.equal((await json('/api/status')).mode, 'live', 'valid connect switches status to live');
   assert.equal(requests.length, 2);
   assert.ok(requests.every(request => request.verify === true));
-  report.verified.push('invalid key not saved', 'input retained', 'valid key connected', 'verification requested', 'budget preserved');
+  await page.locator('.account-button').click();
+  await page.getByRole('menuitem', { name: '设置…' }).click();
+  await page.locator('.settings-nav').getByRole('button', { name: '模型服务', exact: true }).click();
+  await page.locator('#settings-section-title', { hasText: '模型服务' }).waitFor();
+  const card = page.locator('.settings-provider', { hasText: 'DeepSeek' });
+  await card.getByRole('button', { name: '管理', exact: true }).waitFor();
+  report.verified.push('invalid key not saved', 'input retained', 'valid key connected',
+    'verification requested', 'budget preserved', 'connect returned focus to composer');
   await page.screenshot({ path: join(out, 'workspace-model-connected.png'), animations: 'disabled' });
   await card.getByRole('button', { name: '管理', exact: true }).click();
+  await page.locator('.connection-status.connected').waitFor();
   await page.getByRole('button', { name: '断开', exact: true }).click();
   await page.locator('.connection-status.disconnected').waitFor();
   await page.locator('.settings-back-button').click();

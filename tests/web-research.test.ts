@@ -69,6 +69,7 @@ async function open(
   app = await openApplication({
     dataDir: join(dir, 'app'),
     delayMs: 1,
+    testSimulation: true,
     ...(options.handle ? { testProviders: [options.handle.provider] } : {}),
     ...(options.search ? { searchProvider: offlineSearch } : {}),
     ...(options.searchFetch ? { searchFetch: options.searchFetch } : {}),

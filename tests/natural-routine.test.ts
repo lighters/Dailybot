@@ -4,7 +4,10 @@ import { join } from 'node:path';
 import { afterEach,beforeEach,expect,test } from 'vitest';
 import {openApplication,type Application} from '../src/app/bootstrap.js';
 let app:Application;let dir:string;
-beforeEach(async()=>{dir=await mkdtemp(join(tmpdir(),'dailybot-natural-routine-'));app=await openApplication({dataDir:dir,delayMs:1});});
+beforeEach(async () => {
+  dir = await mkdtemp(join(tmpdir(), 'dailybot-natural-routine-'));
+  app = await openApplication({ dataDir: dir, delayMs: 1, testSimulation: true });
+});
 afterEach(async()=>{await app.close();await rm(dir,{recursive:true,force:true});});
 async function chat(botId:string,prompt:string){const t=app.tasks.send(botId,prompt,crypto.randomUUID());await app.waitForTask(t.taskId);return app.tasks.get(t.taskId);}
 test('chat creates, lists, pauses, resumes, modifies and soft deletes an actual routine',async()=>{
@@ -15,7 +18,9 @@ test('chat creates, lists, pauses, resumes, modifies and soft deletes an actual 
  expect((await chat(bot.botId,'暂停定时工作计划')).status).toBe('succeeded');expect(app.workspace.details(bot.botId).routines[0].paused).toBe(true);
  expect((await chat(bot.botId,'恢复定时工作计划')).status).toBe('succeeded');
  expect((await chat(bot.botId,'把定时工作计划改到每个工作日10:26和16:26')).status).toBe('succeeded');expect(app.workspace.details(bot.botId).routines[0].schedule).toEqual({kind:'calendar',timeZone:'Asia/Shanghai',weekdays:[1,2,3,4,5],times:['10:26','16:26']});
- await app.close();app=await openApplication({dataDir:dir,delayMs:1});expect(app.workspace.details(bot.botId).routines[0].id).toBe(id);
+ await app.close();
+ app = await openApplication({ dataDir: dir, delayMs: 1, testSimulation: true });
+ expect(app.workspace.details(bot.botId).routines[0].id).toBe(id);
  expect((await chat(bot.botId,'删除定时工作计划')).status).toBe('succeeded');expect(app.workspace.details(bot.botId).routines).toHaveLength(0);
 });
 test('missing time asks a question without mutation, discussion and scheduled origins cannot create plans',async()=>{
@@ -29,5 +34,8 @@ test('committed routine receipt remains available when reply request exceeds tas
  await app.models.updateBudget({dailyLiveRequests:100,perTaskRequests:1});const bot=app.bots.list()[0];
  const task=await chat(bot.botId,'每天上午9点帮我准备会议');expect(task.status).toBe('failed');expect(task.routineResult?.routineId).toBeTruthy();expect(task.phase).toContain('计划操作已保存');expect(task.error).toBe('模型调用预算已用完');
  const original=task.routineResult!.routineId;expect(app.workspace.details(bot.botId).routines).toHaveLength(1);
- await app.close();app=await openApplication({dataDir:dir,delayMs:1});expect(app.tasks.get(task.taskId).routineResult?.routineId).toBe(original);expect(app.metrics().modelRequests).toBe(1);
+ await app.close();
+ app = await openApplication({ dataDir: dir, delayMs: 1, testSimulation: true });
+ expect(app.tasks.get(task.taskId).routineResult?.routineId).toBe(original);
+ expect(app.metrics().modelRequests).toBe(1);
 });

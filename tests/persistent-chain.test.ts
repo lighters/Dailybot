@@ -59,7 +59,7 @@ afterEach(async () => {
 
 test('HTTP saved result opens only a schedule draft; repeated confirmations and reads retain one skill, plan and goal', async () => {
   dir = await mkdtemp(join(tmpdir(), 'dailybot-p1-chain-'));
-  app = await openApplication({ dataDir: dir, delayMs: 60_000 });
+  app = await openApplication({ dataDir: dir, delayMs: 60_000, testSimulation: true });
   server = await createHttpServer(app);
   const bot = app.bots.create({ name: '链路助手', purpose: '整理合成周报' }, 'bot').bot;
   const source = app.tasks.send(bot.botId, '这次做一次：整理周报', 'once');

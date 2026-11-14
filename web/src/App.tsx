@@ -2,12 +2,19 @@ import { digestMarkdown } from '../../src/contracts/digest';
 import { newRequestId } from './request-id';
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
-  CHAT_PAGE, CHAT_PAGE_MAX, canRetrySimulation, MESSAGE_MAX, PLAN_NAME_MAX,
+  CHAT_PAGE, CHAT_PAGE_MAX, MESSAGE_MAX, PLAN_NAME_MAX,
   type BotActivity, type BotAttachment, type BotCapabilities, type BotDefinition, type ChatMessage, type LiveOutcome,
   type TaskRecord,
 } from '../../src/contracts/domain';
 import type { TaskStep } from '../../src/contracts/events.js';
-import { api, ApiError, readFreeModelOffer } from './api';
+import {
+  api,
+  ApiError,
+  availabilityFromAdmissionError,
+  availabilityFromMode,
+  isModelAdmissionError,
+  type ModelAvailability,
+} from './api';
 import { draftAlreadySent, readPendingSend, resendRequest, type ChatRequest } from './chat-send';
 import { pendingFresh } from './pending-send';
 import { BotCreate } from './BotCreate';
@@ -59,11 +66,15 @@ import { GroupDetails } from './GroupDetails';
 import { GroupDialog } from './GroupDialog';
 import { PendingPanel } from './PendingPanel';
 import type { PendingItem } from '../../src/tasks/pending';
+import { CONNECT_TOAST_MS } from './ConnectModelDialog';
 import {
-  CONNECT_TOAST_MS,
-  ConnectModelDialog,
-  connectToastText,
-} from './ConnectModelDialog';
+  isConnectReturnOwned,
+  MODEL_CONNECTED_TOAST,
+  readOnboardingSkipped,
+  RETURN_TO_SEND_NOTICE,
+  writeOnboardingSkipped,
+  type PendingConnectReturn,
+} from './onboarding';
 import type { Goal, GoalProgress } from '../../src/contracts/goals';
 import { GoalsPanel, type GoalPlan } from './GoalsPanel';
 
@@ -403,8 +414,20 @@ export function App() {
   const [importing, setImporting] = useState(false);
   const libraryInput = useRef<HTMLInputElement>(null);
   const [settings, setSettings] = useState(() => settingsSectionFromHash(location.hash));
-  // Empty until /api/status answers, so neither the connected nor the simulation UI is shown on a guess.
+  const settingsRef = useRef(settings);
+  settingsRef.current = settings;
+  // Empty until /api/status answers, so neither connected nor unconfigured welcome flashes on a guess.
   const [mode, setMode] = useState('');
+  const [availability, setAvailability] = useState<ModelAvailability | undefined>(undefined);
+  const availabilityRef = useRef(availability);
+  availabilityRef.current = availability;
+  const [onboardingSkipped, setOnboardingSkipped] = useState(() => readOnboardingSkipped());
+  const [pendingConnectReturn, setPendingConnectReturn] = useState<PendingConnectReturn | undefined>(undefined);
+  const pendingConnectReturnRef = useRef<PendingConnectReturn | undefined>(undefined);
+  pendingConnectReturnRef.current = pendingConnectReturn;
+  const modelStatusAsked = useRef(0);
+  const modelStatusShown = useRef(0);
+  const [groupReturnFocusTick, setGroupReturnFocusTick] = useState(0);
   // Only the host Mac may approve or stop commands; the host enforces it, this hides buttons that would get a 403.
   const [computerLocal, setComputerLocal] = useState(false);
   useEffect(() => {
@@ -412,11 +435,6 @@ export function App() {
       .then(value => setComputerLocal(value.local))
       .catch(() => setComputerLocal(false));
   }, []);
-  // Connect prompts exist only in simulation; re-read after Settings or ConnectModelDialog closes.
-  const [offerFreeModel, setOfferFreeModel] = useState(false);
-  const [connectingModel, setConnectingModel] = useState<{ open: boolean; resendTaskId?: string }>({
-    open: false,
-  });
   const [connectToast, setConnectToast] = useState('');
   const toastTimerRef = useRef<number | undefined>(undefined);
   const [retryingSimulationId, setRetryingSimulationId] = useState<string>();
@@ -428,16 +446,6 @@ export function App() {
     },
     [],
   );
-  useEffect(() => {
-    if (mode !== 'simulation' || settings || connectingModel.open) return;
-    let active = true;
-    void readFreeModelOffer().then(offer => {
-      if (active) setOfferFreeModel(offer);
-    });
-    return () => {
-      active = false;
-    };
-  }, [mode, settings, connectingModel.open]);
   const [retryingTaskId, setRetryingTaskId] = useState<string>(); const retryIntents = useRef(new Map<string,string>());
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
@@ -533,10 +541,16 @@ export function App() {
   // withContext: also re-read the assistant's library, results, capabilities and attachments.
   const refresh = useCallback(async (withContext = true) => {
     const request = ++globalAsked.current;
+    const statusRequest = ++modelStatusAsked.current;
     try {
       const [next, status, listed, waiting, kept] = await Promise.all([
         api<BotList>('/api/bots'),
-        api<{ modelRequests: number; mode: string; lastLiveOutcome?: LiveOutcome }>('/api/status'),
+        api<{
+          modelRequests: number;
+          mode: string;
+          modelAvailability?: ModelAvailability;
+          lastLiveOutcome?: LiveOutcome;
+        }>('/api/status'),
         api<{ groups: GroupListing[] }>('/api/groups'),
         api<{ items: PendingItem[] }>('/api/pending'),
         api<{ goals: Goal[] }>('/api/goals'),
@@ -548,8 +562,7 @@ export function App() {
         setGroups(listed.groups);
         setPending(waiting.items);
         setGoals(kept.goals);
-        setMode(status.mode);
-        setLiveOutcome(status.lastLiveOutcome);
+        acceptModelStatus(status, statusRequest);
         setError(previous => isConnectionError(previous) ? '' : previous);
         const id = selectedRef.current;
         const groupId = groupIdOf(id);
@@ -911,8 +924,7 @@ export function App() {
     || (editing && current)
     || archiving
     || recalling
-    || settings
-    || connectingModel.open,
+    || settings,
   );
   useEffect(() => {
     if (modalOpen) cancelPendingOpen();
@@ -1047,6 +1059,8 @@ export function App() {
       activePageRef.current = undefined;
       setActivePage(undefined);
       selectedRef.current = id;
+      pendingConnectReturnRef.current = undefined;
+      setPendingConnectReturn(undefined);
     }
     setSelected(id);
     setMobileNav(false);
@@ -1338,6 +1352,11 @@ export function App() {
     }
     if (fresh && saved?.fingerprint === fingerprint) messageRequest.current = { fingerprint, id: saved.id };
     if (messageRequest.current.fingerprint !== fingerprint) messageRequest.current = { fingerprint, id: newRequestId() };
+    if ((!saved || !localStorage.getItem(key)) && availabilityRef.current && !availabilityRef.current.canRun) {
+      setSending(false);
+      openModelSettings({ fromComposerSend: true });
+      return false;
+    }
     const body: ChatRequest = { ...draft, requestId: messageRequest.current.id };
     localStorage.setItem(key, JSON.stringify({ ...messageRequest.current, body, savedAt: Date.now() }));
     try {
@@ -1363,7 +1382,24 @@ export function App() {
       messageRequest.current = { fingerprint: '', id: newRequestId() };
       await refresh();
       return true;
-    } catch (e) { setError((e as Error).message); return false; } finally { setSending(false); }
+    } catch (e) {
+      if (isModelAdmissionError(e)) {
+        if (readPendingSend(localStorage.getItem(key))?.id === body.requestId) {
+          localStorage.removeItem(key);
+        }
+        if (currentContextVisit(id, visit)) {
+          messageRequest.current = { fingerprint: '', id: newRequestId() };
+          openModelSettings({
+            fromComposerSend: true,
+            overrideAvailability: availabilityFromAdmissionError(e),
+          });
+        }
+        void refresh(false);
+        return false;
+      }
+      setError((e as Error).message);
+      return false;
+    } finally { setSending(false); }
   }
   function openTask(id: string) {
     const botId = selectedRef.current;
@@ -1395,12 +1431,14 @@ export function App() {
       setRetryingTaskId(undefined);
     }
   }
-  const lastSimulatedTaskId = useMemo(() => {
-    if (!chat) return undefined;
-    const lastUser = chat.messages.findLast(message => message.role === 'user' && !message.recalledAt);
-    const record = chat.tasks.find(task => task.taskId === lastUser?.taskId);
-    return record && canRetrySimulation(record) && !record.simulationRetryTaskId ? record.taskId : undefined;
-  }, [chat]);
+  function showConnectedToast() {
+    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    setConnectToast(MODEL_CONNECTED_TOAST);
+    toastTimerRef.current = window.setTimeout(() => {
+      setConnectToast('');
+      toastTimerRef.current = undefined;
+    }, CONNECT_TOAST_MS);
+  }
 
   async function retrySimulation(id: string) {
     if (simulationRetryPending.current.has(id)) return;
@@ -1420,32 +1458,105 @@ export function App() {
     }
   }
 
-  function openConnectModel(resendTaskId?: string) {
+  function currentSourceKey(): string {
+    const selectedId = selectedRef.current;
+    if (!selectedId) return 'welcome';
+    const page = activePageRef.current?.deliverable;
+    const conversation = groupIdOf(selectedId) ? `group:${selectedId}` : `bot:${selectedId}`;
+    return page ? `${conversation}:page:${page.id}:v${page.version}` : conversation;
+  }
+
+  function handleSkipOnboarding() {
+    writeOnboardingSkipped(true);
+    setOnboardingSkipped(true);
+  }
+
+  function openModelSettings(options: {
+    fromComposerSend?: boolean;
+    overrideAvailability?: ModelAvailability;
+    resendTaskId?: string;
+  } = {}) {
     setMobileNav(false);
-    if (mode === 'live') {
-      if (resendTaskId) void retrySimulation(resendTaskId);
-      else openSettings('models');
+    if (options.resendTaskId && availabilityRef.current?.canRun && availabilityRef.current.mode === 'live') {
+      void retrySimulation(options.resendTaskId);
       return;
     }
-    if (!resendTaskId) {
+    const effective = options.overrideAvailability ?? availabilityRef.current;
+    if (effective?.canRun && !options.fromComposerSend) {
+      pendingConnectReturnRef.current = undefined;
+      setPendingConnectReturn(undefined);
       openSettings('models');
       return;
     }
-    setConnectingModel({ open: true, resendTaskId });
+    if (options.overrideAvailability) {
+      setMode(options.overrideAvailability.mode);
+      setAvailability(options.overrideAvailability);
+    }
+    const intent: PendingConnectReturn = {
+      sourceKey: currentSourceKey(),
+      fromComposerSend: Boolean(options.fromComposerSend),
+      openedAtMode: effective?.mode ?? 'unconfigured',
+      visitSeq: chatVisit.current,
+    };
+    pendingConnectReturnRef.current = intent;
+    setPendingConnectReturn(intent);
+    openSettings('models');
   }
-  function handleModelConnected(serviceName: string, resendTaskId?: string) {
+
+  function acceptModelStatus(status: {
+    mode: string;
+    modelAvailability?: ModelAvailability;
+    lastLiveOutcome?: LiveOutcome;
+  }, request: number): boolean {
+    if (request < modelStatusShown.current) return false;
+    modelStatusShown.current = request;
+    const next = availabilityFromMode(status.mode, status.modelAvailability);
+    availabilityRef.current = next;
+    setMode(status.mode);
+    setAvailability(next);
+    setLiveOutcome(status.lastLiveOutcome);
+    if (next?.mode === 'live' && next.canRun) {
+      writeOnboardingSkipped(true);
+      setOnboardingSkipped(true);
+    }
+    return true;
+  }
+
+  async function handleModelsChanged(pendingSnapshot: PendingConnectReturn | undefined, connected = false) {
+    const statusRequest = ++modelStatusAsked.current;
+    const wasLive = availabilityRef.current?.mode === 'live';
     invalidateGlobalReads();
-    setConnectingModel({ open: false });
-    setMode('live');
-    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
-    setConnectToast(connectToastText(serviceName, resendTaskId));
-    toastTimerRef.current = window.setTimeout(() => {
-      setConnectToast('');
-      toastTimerRef.current = undefined;
-    }, CONNECT_TOAST_MS);
-    void refresh();
-    if (resendTaskId) {
-      void retrySimulation(resendTaskId);
+    try {
+      const status = await api<{
+        modelRequests: number;
+        mode: string;
+        modelAvailability?: ModelAvailability;
+        lastLiveOutcome?: LiveOutcome;
+      }>('/api/status');
+      if (!acceptModelStatus(status, statusRequest)) return;
+      const nextAvailability = availabilityFromMode(status.mode, status.modelAvailability);
+      const isReady = Boolean(nextAvailability?.canRun && status.mode === 'live');
+      if (isReady && connected) {
+        const owned = pendingSnapshot === pendingConnectReturnRef.current && isConnectReturnOwned(pendingSnapshot, {
+          currentSourceKey: currentSourceKey(),
+          visitSeq: chatVisit.current,
+          settingsSection: settingsRef.current,
+        });
+        if (owned || (!wasLive && !pendingSnapshot && settingsRef.current === 'models')) showConnectedToast();
+        if (owned && pendingSnapshot) {
+          closeSettings();
+          requestAnimationFrame(() => {
+            if (chatVisit.current !== pendingSnapshot.visitSeq || currentSourceKey() !== pendingSnapshot.sourceKey
+              || settingsRef.current || dialogOpen()) return;
+            if (groupIdOf(selectedRef.current)) setGroupReturnFocusTick(tick => tick + 1);
+            else if (window.matchMedia('(pointer: coarse)').matches) conversationBox.current?.focus({ preventScroll: true });
+            else composerInput.current?.focus();
+          });
+        }
+      }
+      void refresh();
+    } catch {
+      void refresh(false);
     }
   }
   async function decideCommand(id: string, decision: CommandDecision) {
@@ -1606,10 +1717,18 @@ export function App() {
       // A clicked system notification opens its chat; the hash is cleared so the next click changes it again.
       const opened = botFromOpenHash(location.hash);
       if (!opened) {
-        setSettings(settingsSectionFromHash(location.hash));
+        const next = settingsSectionFromHash(location.hash);
+        settingsRef.current = next;
+        if (next !== 'models') {
+          pendingConnectReturnRef.current = undefined;
+          setPendingConnectReturn(undefined);
+        }
+        setSettings(next);
         return;
       }
       history.replaceState(null, '', location.pathname + location.search);
+      pendingConnectReturnRef.current = undefined;
+      settingsRef.current = undefined;
       setSettings(undefined);
       switchBot(opened);
       // The click on the notification is the reader seeing it; the client window may not report focus yet.
@@ -1672,9 +1791,16 @@ export function App() {
     };
   }, [selected, selectedUnseen, returnSummary]);
   function openSettings(section: SettingsSectionId) {
+    if (section !== 'models') {
+      pendingConnectReturnRef.current = undefined;
+      setPendingConnectReturn(undefined);
+    }
     location.hash = settingsHash(section);
   }
   const closeSettings = useCallback(() => {
+    pendingConnectReturnRef.current = undefined;
+    settingsRef.current = undefined;
+    setPendingConnectReturn(undefined);
     history.replaceState(null, '', location.pathname + location.search);
     setSettings(undefined);
   }, []);
@@ -1683,7 +1809,9 @@ export function App() {
     onTheme: next => { setTheme(next); saveTheme(next); applyTheme(next); },
     showAll,
     onToggleShowAll: () => setShowAll(!showAll),
-    onModelsChanged: () => void refresh(),
+    onModelsChanged: connected => { void handleModelsChanged(pendingConnectReturn, connected); },
+    modelAvailability: availability,
+    modelReturnNotice: pendingConnectReturn?.fromComposerSend ? RETURN_TO_SEND_NOTICE : undefined,
   };
   const delegationBots = current ? eligibleDelegationBots(current, bots) : [];
   const currentPending = pending.filter(item => item.botId === selected && !item.groupId);
@@ -1728,15 +1856,15 @@ export function App() {
       selected={selected}
       open={mobileNav}
       showAll={showAll}
-      status={modelStatus(mode, new Date(), liveOutcome)}
+      status={modelStatus(mode, new Date(), liveOutcome, availability)}
       onSelect={switchBot}
       onCreate={() => { setMobileNav(false); setCreating(true); }}
       groups={groups}
       onCreateGroup={() => { setMobileNav(false); setCreatingGroup(true); }}
       onOpenSettings={section => {
         setMobileNav(false);
-        if (section === 'models' && mode !== 'live') {
-          openConnectModel(lastSimulatedTaskId);
+        if (section === 'models') {
+          openModelSettings({});
           return;
         }
         openSettings(section);
@@ -1785,14 +1913,17 @@ export function App() {
         onFocused={clearGroupFocus}
         onChanged={() => void refreshActivity()}
         onError={showGroupError}
+        availability={availability}
+        onRequireModel={overrideAvailability => openModelSettings({ fromComposerSend: true, overrideAvailability })}
+        returnFocusTick={groupReturnFocusTick}
         strip={(<>
           <SimulationStrip
             mode={mode}
-            offerFreeModel={offerFreeModel}
+            availability={availability}
             cardOffersConnect={false}
-            onConnect={() => openConnectModel()}
+            onConnect={() => openModelSettings({})}
           />
-          <ModelStatusNote status={modelStatus(mode, new Date(), liveOutcome)}/>
+          <ModelStatusNote status={modelStatus(mode, new Date(), liveOutcome, availability)}/>
         </>)}
         banner={!panel ? errorBanner : undefined}
       />
@@ -1847,10 +1978,12 @@ export function App() {
             onRecall={current.status === 'active' ? setRecalling : undefined}
             onReact={current.status === 'active' ? (id, emoji) => void reactToMessage(id, emoji) : undefined}
             onReply={current.status === 'active' ? replyToMessage : undefined}
-            onOpenModels={openConnectModel}
+            onOpenModels={resendTaskId => openModelSettings({ resendTaskId })}
             retryingSimulationId={retryingSimulationId}
             mode={mode}
-            offerFreeModel={offerFreeModel}
+            availability={availability}
+            onboardingSkipped={onboardingSkipped}
+            onSkipOnboarding={handleSkipOnboarding}
             onScheduleFrom={current.status === 'active' ? scheduleFrom : undefined}
             deliverables={botDeliverables}
             onOpenPage={openChatPage}
@@ -1999,17 +2132,11 @@ export function App() {
           </form>
           <SimulationStrip
             mode={mode}
-            offerFreeModel={offerFreeModel}
-            // Same condition as the welcome card's connect button in ChatMessages, which shows only the selected chat.
-            cardOffersConnect={
-              Boolean(lastSimulatedTaskId) || (
-                Boolean(current?.isMain) && chat?.bot.botId === selected
-                  && !chat.messages.some(message => message.role === 'user')
-              )
-            }
-            onConnect={() => openConnectModel(lastSimulatedTaskId)}
+            availability={availability}
+            cardOffersConnect={false}
+            onConnect={() => openModelSettings({})}
           />
-          <ModelStatusNote status={modelStatus(mode, new Date(), liveOutcome)}/>
+          <ModelStatusNote status={modelStatus(mode, new Date(), liveOutcome, availability)}/>
         </div>}
       </div>
     </section>}
@@ -2180,13 +2307,6 @@ export function App() {
           <SettingsDialog section={settings} onSection={openSettings} onClose={closeSettings}/>
         </Suspense>
       </SettingsContext.Provider>
-    )}
-    {connectingModel.open && (
-      <ConnectModelDialog
-        resendTaskId={connectingModel.resendTaskId}
-        onClose={() => setConnectingModel({ open: false })}
-        onConnected={handleModelConnected}
-      />
     )}
   </div>;
 }

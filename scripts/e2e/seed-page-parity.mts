@@ -8,7 +8,7 @@ import { groupConversationId } from '../../src/contracts/group-chat.js';
 const dir = realpathSync(resolve(process.argv[2]));
 const inside = relative(realpathSync(tmpdir()), dir);
 assert(inside && inside !== '..' && !inside.startsWith(`..${sep}`) && !isAbsolute(inside));
-const app = await openApplication({ dataDir: dir, delayMs: 60_000 });
+const app = await openApplication({ dataDir: dir, delayMs: 60_000, testSimulation: true });
 try {
   assert.equal(app.models.selection().mode, 'simulation');
   const main = app.bots.list().find(bot => bot.isMain)!;

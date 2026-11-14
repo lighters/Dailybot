@@ -183,7 +183,13 @@ test('reply tasks and offline simulation do not get run_command', async () => {
   expect(seen[1].tools).toEqual([]);
   await application.close();
 
-  app = await openApplication({ dataDir: join(dir, 'offline'), delayMs: 1, computerShell: '/bin/sh', computerHome: dir });
+  app = await openApplication({
+    dataDir: join(dir, 'offline'),
+    delayMs: 1,
+    testSimulation: true,
+    computerShell: '/bin/sh',
+    computerHome: dir,
+  });
   const offline = await send(app, mainBot(app).botId, '运行一下');
   expect(app.computer.commands.listForTask(offline.taskId)).toEqual([]);
   const steps = app.tasks.steps(offline.taskId).map(step => step.toolName);

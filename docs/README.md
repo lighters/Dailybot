@@ -41,6 +41,7 @@
 
 | 日期 | 文件 | 内容 |
 |---|---|---|
+| 11-14 | [alma-onboarding](research/2026-11-14-alma-onboarding.md) | Alma 0.4.607 官网/快速开始与公开包首启静态核对；欢迎、权限与模型连接分离，Dailybot去默认模拟建议 |
 | 11-04 | [ui-component-reuse](research/2026-11-04-ui-component-reuse.md) | Beautiful UI / Rare UI / beUI 组件选型、许可与桌面设置接入建议；尚未实施 |
 | 11-04 | [alma-local-implementation](research/2026-11-04-alma-local-implementation.md) | Alma 0.4.415：技术栈、电脑 / 浏览器、飞书 / 微信渠道、Appshot、搜索实现与 Dailybot 取舍（REA 静态研究） |
 | 10-16 | [grokbot-architecture-and-gap](research/2026-10-16-grokbot-architecture-and-gap.md) | Grok Bot 技术架构与 Dailybot 的 Tools / Skill 对比 |
@@ -74,6 +75,7 @@
 
 | 日期 | 文件 | 内容 | 状态 |
 |---|---|---|---|
+| 11-14 | [真实工作入门](design/2026-11-14-real-work-onboarding-design.md) | 简洁欢迎、共用模型连接、返回草稿；未连接准入与旧模拟恢复边界 | Owner批准执行；309/3411、119E2E与独审通过，见[验收](operations/2026-11-14-real-work-onboarding-acceptance.md) |
 | 11-08 | [Dailybot 记忆设计 v1](design/2026-11-08-memory-selection-and-correction-design.md) | 每轮选取、确认纠正与下次交付评测 | 提案，未实施、未验收 |
 | 11-04 | [product-experience-design](design/2026-11-04-product-experience-design.md) · [完整交互稿 04](design/directions/workspace-next.html) · [验证记录](design/2026-11-04-product-prototype-verification.md) | 全产品体验提案 4：共享 token / 控件、账户菜单、导航文字态、设置密度与三宽联动原型 | 已确认；隔离分支已实现与验收，未安装发布，见 [实施验收](operations/2026-11-05-workspace-next-acceptance.md) |
 | 11-04 | [impeccable-settings-audit](design/2026-11-04-impeccable-settings-audit.md) · [优化稿 02](design/directions/alma-settings-refined.html) | 设置原型五维审计、桌面优先精修与 162 项状态/尺寸检查 | 优化稿待审阅，未改客户端 |

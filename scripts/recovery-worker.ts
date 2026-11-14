@@ -7,7 +7,7 @@ const barrier = async (runId: string) => {
   await new Promise(() => {});
 };
 const hooks: TestHooks = mode === 'seed' ? { [stage]: barrier } : {};
-const app = await openApplication({ dataDir, delayMs: 30, testHooks: hooks });
+const app = await openApplication({ dataDir, delayMs: 30, testSimulation: true, testHooks: hooks });
 try {
   if (mode === 'seed') {
     const bot = stage === 'afterBotCreated' || stage === 'afterHandoffAdmitted' ? app.bots.list().find(b => b.isMain)!

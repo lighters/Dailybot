@@ -186,7 +186,7 @@ describe('recalling a running task through the app', () => {
   });
 
   it('stops the run and settles the cancellation', async () => {
-    const app = await openApplication({ dataDir: join(dir, 'data'), delayMs: 400 });
+    const app = await openApplication({ dataDir: join(dir, 'data'), delayMs: 400, testSimulation: true });
     try {
       const botId = app.bots.list()[0].botId;
       const task = app.tasks.send(botId, '帮我整理很长的会议纪要', 'running-send');
@@ -215,7 +215,7 @@ describe('recall over HTTP and the stored schema', () => {
   });
 
   it('recalls through the API and the chat no longer returns the text', async () => {
-    const app = await openApplication({ dataDir: join(dir, 'data'), delayMs: 1 });
+    const app = await openApplication({ dataDir: join(dir, 'data'), delayMs: 1, testSimulation: true });
     const server = await createHttpServer(app);
     try {
       const botId = app.bots.list()[0].botId;

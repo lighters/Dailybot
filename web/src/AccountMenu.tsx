@@ -16,9 +16,11 @@ type AccountMenuProps = {
   onTheme?: (theme: Theme) => void;
 };
 
-// The button flags only states that need the user: no model, or a model that just failed.
+// The button flags only states that need user attention: no model, unavailable service, or live failure.
 function dotLabel(status: ModelStatus): string {
-  if (status.tone === 'simulation') return '，模型未连接';
+  if (status.tone === 'unconfigured') return '，未连接模型服务';
+  if (status.tone === 'unavailable') return '，模型服务暂不可用';
+  if (status.tone === 'simulation') return '，当前为开发模拟模式';
   if (status.tone === 'failed') return '，模型最近回复失败';
   return '';
 }
@@ -27,7 +29,11 @@ export function AccountMenu(props: AccountMenuProps) {
   const { status, open, onClose } = props;
   const root = useRef<HTMLDivElement>(null);
   useDismiss(root, open, onClose);
-  const flagged = status.tone === 'simulation' || status.tone === 'failed';
+  const flagged =
+    status.tone === 'unconfigured' ||
+    status.tone === 'unavailable' ||
+    status.tone === 'simulation' ||
+    status.tone === 'failed';
   const open_ = (section: SettingsSectionId) => () => {
     onClose();
     props.onOpenSettings(section);

@@ -31,6 +31,7 @@ if (mode === 'seed') {
 const app = await openApplication({
   dataDir,
   delayMs: WORKER_DELAY_MS,
+  testSimulation: true,
   testProviders: [fake.provider],
   computerShell: '/bin/sh',
   computerHome: home,

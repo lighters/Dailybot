@@ -308,7 +308,12 @@ test('legacy direct provider calls are still reserved', async () => {
     ...legacy.provider,
     auth: { apiKey: { name: 'gated', resolve: async () => (configured ? { auth: {} } : undefined) } },
   };
-  const application = await open([gated]);
+  const application = app = await openApplication({
+    dataDir: join(dir, 'app'),
+    delayMs: 1,
+    testSimulation: true,
+    testProviders: [gated],
+  });
   configured = true;
   application.store.put('settings', 'model', { mode: 'chatgpt', providerId: 'fake-l', modelId: 'l1' });
   const task = await run(application);
@@ -328,7 +333,12 @@ test('a deprecated legacy selection is ignored and the task runs in simulation',
     ...legacy.provider,
     auth: { apiKey: { name: 'gated', resolve: async () => (configured ? { auth: {} } : undefined) } },
   };
-  const application = await open([gated]);
+  const application = app = await openApplication({
+    dataDir: join(dir, 'app'),
+    delayMs: 1,
+    testSimulation: true,
+    testProviders: [gated],
+  });
   configured = true;
   application.store.put('settings', 'model', { mode: 'chatgpt', providerId: 'fake-l', modelId: 'l1', deprecated: true });
   const task = await run(application);

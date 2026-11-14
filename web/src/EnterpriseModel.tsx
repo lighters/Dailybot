@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { api, type FreeModelStatus } from './api';
 
 const PRIVACY = '启用后，使用企业模型的对话和所选资料会经过企业授权服务，发送至企业配置的模型服务。';
@@ -9,24 +9,34 @@ const STATUS = { disconnected: '未启用', connected: '已启用', needs_reauth
 
 export function EnterpriseModel({ state, onChanged }: {
   state: FreeModelStatus & { mode?: 'gateway' | 'fixed' };
-  onChanged: () => void;
+  onChanged: (connected?: boolean) => void;
 }) {
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const helpId = useId();
+  const active = useRef(false);
+  const operation = useRef<AbortController | undefined>(undefined);
+  useEffect(() => {
+    active.current = true;
+    return () => { active.current = false; operation.current?.abort(); };
+  }, []);
   async function change(disconnect = false) {
     if (busy) return;
     setBusy(true);
     setError('');
     try {
-      await api('/api/models/enterprise', disconnect ? undefined : { code: code.trim() }, disconnect ? 'DELETE' : 'POST');
+      const controller = new AbortController();
+      operation.current = controller;
+      await api('/api/models/enterprise', disconnect ? undefined : { code: code.trim() },
+        disconnect ? 'DELETE' : 'POST', controller.signal);
+      if (!active.current || controller.signal.aborted) return;
       setCode('');
-      onChanged();
+      onChanged(!disconnect);
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : '企业授权未完成，请重试。');
+      if (active.current) setError(failure instanceof Error ? failure.message : '企业授权未完成，请重试。');
     } finally {
-      setBusy(false);
+      if (active.current) setBusy(false);
     }
   }
   return (

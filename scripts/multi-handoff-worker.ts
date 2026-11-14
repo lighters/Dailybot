@@ -26,7 +26,7 @@ const hooks: TestHooks = mode === 'seed' ? {
   },
 } : {};
 
-app = await openApplication({ dataDir, delayMs: 30, testHooks: hooks });
+app = await openApplication({ dataDir, delayMs: 30, testSimulation: true, testHooks: hooks });
 if (mode === 'seed') {
   setInterval(() => {}, 1000);
   const main = app.bots.list().find(bot => bot.isMain)!;

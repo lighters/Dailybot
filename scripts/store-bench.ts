@@ -111,7 +111,7 @@ async function run() {
   const seedMs = Date.now() - seedStart;
 
   // 4. Open app & create HTTP server
-  const app = await openApplication({ dataDir: targetDir, delayMs: 1 });
+  const app = await openApplication({ dataDir: targetDir, delayMs: 1, testSimulation: true });
   const server = await createHttpServer(app);
 
   // 5. Benchmark Dispatcher.tick (200 times)

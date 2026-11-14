@@ -29,7 +29,12 @@ const STANDUP = {
 
 async function setup(testProviders?: Parameters<typeof openApplication>[0]['testProviders']) {
   const dir = mkdtempSync(join(tmpdir(), 'dailybot-skills-'));
-  const app = await openApplication({ dataDir: dir, delayMs: testProviders ? 1 : 60_000, ...(testProviders ? { testProviders } : {}) });
+  const app = await openApplication({
+    dataDir: dir,
+    delayMs: testProviders ? 1 : 60_000,
+    testSimulation: true,
+    ...(testProviders ? { testProviders } : {}),
+  });
   fixtures.push({ dir, app });
   return app;
 }

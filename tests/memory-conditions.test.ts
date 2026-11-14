@@ -75,7 +75,7 @@ test('模型被告知带条件的记忆只在本轮请求符合时使用，没�
 
 test('通过接口添加和修改条件；记忆列表写出“写周报时”', async () => {
   dir = mkdtempSync(join(tmpdir(), 'dailybot-memory-when-http-'));
-  app = await openApplication({ dataDir: dir, delayMs: 60_000 });
+  app = await openApplication({ dataDir: dir, delayMs: 60_000, testSimulation: true });
   const bot = app.bots.create({ name: '周报助手', purpose: '写周报' }, 'bot').bot;
   const server = await createHttpServer(app);
   try {

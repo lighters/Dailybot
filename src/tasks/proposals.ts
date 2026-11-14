@@ -11,6 +11,7 @@ import {
   type BotDefinition,
   type TaskRecord,
 } from '../contracts/domain.js';
+import { ModelAdmissionError } from '../contracts/model-availability.js';
 import { ProductStore } from '../storage/product-store.js';
 import type { RoutineSchedule } from '../routines/schedule.js';
 import { describeSchedule } from '../routines/schedule.js';
@@ -232,7 +233,16 @@ export class ProposalService {
       const waitsForRestore = owner !== undefined && owner.status !== 'active';
       // A full memory or Library frees up when the user deletes something; the card waits for that too.
       const waitsForSpace = err instanceof AppError && USER_CAN_FREE.has(err.message);
-      if (!(err instanceof AppError) || ![400, 404, 409].includes(err.statusCode) || waitsForRestore || waitsForSpace) throw err;
+      const waitsForModel = err instanceof ModelAdmissionError;
+      if (
+        !(err instanceof AppError)
+        || ![400, 404, 409].includes(err.statusCode)
+        || waitsForRestore
+        || waitsForSpace
+        || waitsForModel
+      ) {
+        throw err;
+      }
       return this.fail(proposal, err.message);
     }
   }

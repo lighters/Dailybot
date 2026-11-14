@@ -23,7 +23,7 @@ afterEach(async () => {
 });
 
 test('faux tool calls are projected as ordered steps', async () => {
-  app = await openApplication({ dataDir: dir, delayMs: 1 });
+  app = await openApplication({ dataDir: dir, delayMs: 1, testSimulation: true });
   server = await createHttpServer(app);
   const bot = app.bots.list()[0];
 
@@ -55,6 +55,7 @@ test('a failing tool is recorded as failed', async () => {
   app = await openApplication({
     dataDir: dir,
     delayMs: 1,
+    testSimulation: true,
     testHooks: {
       onToolStart: () => {
         throw new Error('Simulated tool error');
@@ -86,6 +87,7 @@ test('restart replay does not duplicate steps', async () => {
   const app1 = await openApplication({
     dataDir: dir,
     delayMs: 100,
+    testSimulation: true,
     testHooks: {
       onToolStart: () => {
         triggerCrash();
@@ -100,7 +102,7 @@ test('restart replay does not duplicate steps', async () => {
   await app1.close();
 
   // Reopen application in same directory
-  app = await openApplication({ dataDir: dir, delayMs: 1 });
+  app = await openApplication({ dataDir: dir, delayMs: 1, testSimulation: true });
   await app.waitForTask(sent.taskId);
 
   const steps = app.tasks.steps(sent.taskId);

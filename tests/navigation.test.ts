@@ -313,25 +313,34 @@ describe('连接一个模型 (F1, direction A)', () => {
     onCancelTask: noop,
   });
 
-  it('registers 连接一个模型 in Design.md while keeping 用量与预算 in SETTINGS_SECTIONS', () => {
+  it('registers real-work onboarding in Design.md while keeping 用量与预算 in SETTINGS_SECTIONS', () => {
     const design = readFileSync('Design.md', 'utf8');
     const onboarding = design.slice(
       design.indexOf('## 入门体验与模型状态'),
       design.indexOf('## 入口清单'),
     );
-    expect(onboarding).toContain('连接一个模型');
-    expect(onboarding).toContain('连接模型，真正处理这件事');
+    expect(onboarding).toContain('让 Daily 开始为你工作');
+    expect(onboarding).toContain('连接模型服务');
+    expect(onboarding).toContain('稍后设置');
     expect(onboarding).toContain('模拟回复 · 已用真实模型重新回答');
     expect(SETTINGS_SECTIONS.find(s => s.id === 'usage')?.label).toBe('用量与预算');
   });
 
-  it('welcome card and SimulationStrip expose one connect entry at a time', () => {
+  it('welcome card and SimulationStrip expose one connect entry at a time and hide strip in normal modes', () => {
     const welcome = renderToStaticMarkup(createElement(ChatMessages, {
       ...baseChatProps([], []),
-      mode: 'simulation',
+      mode: 'unconfigured',
+      availability: { mode: 'unconfigured', canRun: false },
     }));
-    expect(welcome).toContain('连接一个模型，就能开始真实工作。');
+    expect(welcome).toContain('让 Daily 开始为你工作');
+    expect(welcome).toContain('整理资料、持续跟进，把结果带回这里。');
+    expect(welcome).toContain('连接模型服务');
+    expect(welcome).toContain('稍后设置');
     expect(welcome).not.toContain('先用模拟模式看看');
+    const normalStrip = renderToStaticMarkup(createElement(SimulationStrip, {
+      mode: 'unconfigured', onConnect: noop, cardOffersConnect: false,
+    }));
+    expect(normalStrip).toBe('');
     const stripHidden = renderToStaticMarkup(createElement(SimulationStrip, {
       mode: 'simulation', onConnect: noop, cardOffersConnect: true,
     }));
@@ -339,10 +348,10 @@ describe('连接一个模型 (F1, direction A)', () => {
     const stripShown = renderToStaticMarkup(createElement(SimulationStrip, {
       mode: 'simulation', onConnect: noop, cardOffersConnect: false,
     }));
-    expect(buttons(stripShown).map(text)).toEqual(['连接模型']);
+    expect(buttons(stripShown).map(text)).toEqual(['连接模型服务']);
   });
 
-  it('simulated reply shows 连接模型，真正处理这件事 until resent, then shows grey note', () => {
+  it('simulated reply retains marker when disconnected and shows retry progress or outcome when live', () => {
     const simTask: TaskRecord = {
       taskId: 't-sim', runId: 'r-sim', botId: 'main', prompt: '帮我写周报',
       status: 'succeeded', phase: '模拟回复已保存', revision: 1,
@@ -362,12 +371,21 @@ describe('连接一个模型 (F1, direction A)', () => {
         createdAt: '2026-10-28T00:00:01Z',
       },
     ];
-    const beforeHtml = renderToStaticMarkup(createElement(ChatMessages, {
+    const unconfiguredHtml = renderToStaticMarkup(createElement(ChatMessages, {
       ...baseChatProps(simMessages, [simTask]),
-      mode: 'simulation',
+      mode: 'unconfigured',
+      availability: { mode: 'unconfigured', canRun: false },
     }));
-    expect(beforeHtml).toContain('连接模型，真正处理这件事');
-    expect(beforeHtml).not.toContain('模拟回复 · 已用真实模型重新回答');
+    expect(unconfiguredHtml).toContain('模拟回复');
+    expect(unconfiguredHtml).toContain('连接模型服务');
+    expect(unconfiguredHtml).not.toContain('模拟回复 · 已用真实模型重新回答');
+
+    const beforeRetryHtml = renderToStaticMarkup(createElement(ChatMessages, {
+      ...baseChatProps(simMessages, [simTask]),
+      mode: 'live',
+      availability: { mode: 'live', canRun: true },
+    }));
+    expect(beforeRetryHtml).toContain('用真实模型重新回答');
 
     const afterHtml = renderToStaticMarkup(createElement(ChatMessages, {
       ...baseChatProps(simMessages, [{ ...simTask, simulationRetryTaskId: 't-real' }, {
@@ -376,7 +394,7 @@ describe('连接一个模型 (F1, direction A)', () => {
       }]),
       mode: 'live',
     }));
-    expect(afterHtml).not.toContain('连接模型，真正处理这件事');
+    expect(afterHtml).not.toContain('simulated-connect-button');
     expect(afterHtml).toContain('模拟回复 · 已用真实模型重新回答');
     for (const status of ['queued', 'failed'] as const) {
       const html = renderToStaticMarkup(createElement(ChatMessages, {

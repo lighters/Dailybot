@@ -67,7 +67,7 @@ test('a message carries only the chosen notes, never another Bot’s, and the sn
 
 test('POST /api/bots/:id/messages accepts noteIds and rejects a malformed list', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'dailybot-selection-http-'));
-  const app = await openApplication({ dataDir: dir, delayMs: 1 });
+  const app = await openApplication({ dataDir: dir, delayMs: 1, testSimulation: true });
   const server = await createHttpServer(app);
   fixtures.push({ dir, app, server });
   const bot = app.bots.create({ name: '资料助手', purpose: '测试' }, 'bot').bot;

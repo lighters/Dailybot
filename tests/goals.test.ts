@@ -37,7 +37,7 @@ afterEach(async () => {
 });
 
 async function open(): Promise<Application> {
-  app = await openApplication({ dataDir: join(dir, 'app'), delayMs: 60_000 });
+  app = await openApplication({ dataDir: join(dir, 'app'), delayMs: 60_000, testSimulation: true });
   return app;
 }
 

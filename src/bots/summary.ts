@@ -1,4 +1,5 @@
 import { AppError, type BotSummary, type TaskRecord } from '../contracts/domain.js';
+import { ModelAdmissionError } from '../contracts/model-availability.js';
 import type { ProductStore } from '../storage/product-store.js';
 import type { TaskService } from '../tasks/service.js';
 import type { BotService } from './service.js';
@@ -83,13 +84,6 @@ export class SummaryService {
     }
 
     const maxSeq = rows[rows.length - 1].seq;
-    this.store.put('summary-in-flight', inFlightKey, {
-      botId,
-      throughSeq,
-      maxSeq,
-      admittedAt: new Date().toISOString(),
-    });
-
     const parts: string[] = [];
     if (latest?.content) {
       parts.push(`上一版对话摘要：\n${latest.content}`);
@@ -108,6 +102,21 @@ export class SummaryService {
       fullPrompt.length > 24000 ? fullPrompt.slice(0, 24000) : fullPrompt;
 
     const requestId = `summary:${botId}:${throughSeq}:${maxSeq}`;
-    return this.tasks.send(botId, prompt, requestId, { origin: 'summary' });
+    try {
+      return this.tasks.send(botId, prompt, requestId, {
+        origin: 'summary',
+        onAdmitted: () => {
+          this.store.put('summary-in-flight', inFlightKey, {
+            botId,
+            throughSeq,
+            maxSeq,
+            admittedAt: new Date().toISOString(),
+          });
+        },
+      });
+    } catch (error) {
+      if (error instanceof ModelAdmissionError) return undefined;
+      throw error;
+    }
   }
 }

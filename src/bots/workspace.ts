@@ -4,6 +4,11 @@ import { hostname } from 'node:os';
 import {
   AppError, PLAN_NAME_MAX, PLAN_PROMPT_MAX, text, type BotDefinition, type LibraryDocument, type RoutineSource, type TaskRecord,
 } from '../contracts/domain.js';
+import {
+  ModelAdmissionError,
+  modelAdmissionError,
+  type ModelAvailability,
+} from '../contracts/model-availability.js';
 import type { Skill } from '../contracts/skills.js';
 import { deliverableId, type Deliverable } from '../contracts/deliverable.js';
 import { PLAN_SKILL_GONE as SKILL_GONE, skillActive } from '../skills/service.js';
@@ -169,8 +174,14 @@ export class WorkspaceService {
   private timer: ReturnType<typeof setInterval>;
   /** Set once the connectors exist (see enableMailTriggers); polled from this class's one tick. */
   mailTriggers?: MailTriggerService;
-  constructor(private store: ProductStore, private tasks: TaskService, private bots: BotService, private hooks: TestHooks = {},
-    private isLive: () => boolean = () => false) {
+  constructor(
+    private store: ProductStore,
+    private tasks: TaskService,
+    private bots: BotService,
+    private hooks: TestHooks = {},
+    private isLive: () => boolean = () => false,
+    private modelAvailability?: () => ModelAvailability,
+  ) {
     this.timer = setInterval(() => this.tick(), 1000); this.timer.unref();
   }
   private normalized(record: BotRoutine): BotRoutine {
@@ -638,7 +649,14 @@ export class WorkspaceService {
     });
   }
   enableMailTriggers(connectors: ConnectorService) {
-    this.mailTriggers = new MailTriggerService(this.store, this.tasks, connectors, now => this.liveBudgetSpent(now), this.hooks);
+    this.mailTriggers = new MailTriggerService(
+      this.store,
+      this.tasks,
+      connectors,
+      now => this.liveBudgetSpent(now),
+      this.hooks,
+      this.modelAvailability,
+    );
   }
   tick(now = Date.now()) {
     this.lastTickAt = new Date();
@@ -684,6 +702,14 @@ export class WorkspaceService {
         if (stored.lastError !== BUDGET_WAIT) this.store.put('bot-routine', stored.id, { ...stored, lastError: BUDGET_WAIT });
         continue;
       }
+      const availability = this.modelAvailability?.();
+      if (availability && !availability.canRun) {
+        const waitReason = modelAdmissionError(availability).message;
+        if (stored.lastError !== waitReason) {
+          this.store.put('bot-routine', stored.id, { ...stored, lastError: waitReason });
+        }
+        continue;
+      }
       try {
         const nextRunAt = nextOccurrence(routine.schedule!, now);
         const advance = (task: TaskRecord) => {
@@ -726,8 +752,27 @@ export class WorkspaceService {
         this.hooks.afterRoutineAdmission?.(task.taskId);
       } catch (error) {
         const current = this.store.get<BotRoutine>('bot-routine', routine.id);
-        if (!current || current.deleted || this.bots.get(routine.botId).status !== 'active' || (current.revision ?? 1) !== routine.revision || current.nextRunAt !== routine.nextRunAt) continue;
-        this.store.put('bot-routine', routine.id, { ...current, paused: true, revision: routine.revision + 1, lastError: error instanceof AppError ? error.message : '计划无法提交，请检查后恢复' });
+        if (
+          !current
+          || current.deleted
+          || this.bots.get(routine.botId).status !== 'active'
+          || (current.revision ?? 1) !== routine.revision
+          || current.nextRunAt !== routine.nextRunAt
+        ) {
+          continue;
+        }
+        if (error instanceof ModelAdmissionError) {
+          if (current.lastError !== error.message) {
+            this.store.put('bot-routine', routine.id, { ...current, lastError: error.message });
+          }
+          continue;
+        }
+        this.store.put('bot-routine', routine.id, {
+          ...current,
+          paused: true,
+          revision: routine.revision + 1,
+          lastError: error instanceof AppError ? error.message : '计划无法提交，请检查后恢复',
+        });
       }
     }
   }

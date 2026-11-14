@@ -62,7 +62,7 @@ const seedHooks: TestHooks = {
   },
 };
 
-app = await openApplication({ dataDir, delayMs: 30, testHooks: mode === 'seed' ? seedHooks : {} });
+app = await openApplication({ dataDir, delayMs: 30, testSimulation: true, testHooks: mode === 'seed' ? seedHooks : {} });
 // The dispatcher's timer does not hold the process open; members admitted later need it to keep ticking.
 const alive = setInterval(() => {}, 1000);
 try {

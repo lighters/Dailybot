@@ -23,7 +23,7 @@ afterEach(async () => {
 
 async function open() {
   dir = await mkdtemp(join(tmpdir(), 'dailybot-group-attach-'));
-  app = await openApplication({ dataDir: dir, delayMs: 1 });
+  app = await openApplication({ dataDir: dir, delayMs: 1, testSimulation: true });
   server = await createHttpServer(app);
   const meeting = app.bots.create({ name: '会议助手', purpose: '整理纪要' }, 'meeting').bot;
   const research = app.bots.create({ name: '研究助手', purpose: '核对风险' }, 'research').bot;

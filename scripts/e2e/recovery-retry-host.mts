@@ -15,6 +15,7 @@ const modelAttempts = new Map<string, number>();
 const app: Awaited<ReturnType<typeof openApplication>> = await openApplication({
   dataDir,
   delayMs: 1,
+  testSimulation: true,
   listenPort: port,
   dispatcherNow: () => new Date(now),
   testHooks: {

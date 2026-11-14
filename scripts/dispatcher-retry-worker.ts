@@ -10,6 +10,7 @@ let projectionCalls = 0;
 const app = await openApplication({
   dataDir,
   delayMs: 0,
+  testSimulation: true,
   dispatcherNow: () => clock,
   testHooks: {
     beforeProjection: () => {

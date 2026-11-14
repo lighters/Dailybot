@@ -102,7 +102,7 @@ afterEach(async () => {
 });
 
 test('主聊天里“让会议助手…再请研究助手…”按顺序交给「会议」和「研究」', async () => {
-  app = await openApplication({ dataDir: join(dir, 'app'), delayMs: 1 });
+  app = await openApplication({ dataDir: join(dir, 'app'), delayMs: 1, testSimulation: true });
   const lead = app.bots.list().find(bot => bot.isMain)!;
   app.bots.create({ name: '会议', purpose: '整理会议纪要' }, 'bot-meeting');
   app.bots.create({ name: '研究', purpose: '核对风险' }, 'bot-research');
@@ -168,7 +168,7 @@ test('交办被拒的回合：原因列出现有助手，主助手被告知转�
 });
 
 test('默认模拟模型里被拒的交办只回一句原因，没有任何工具步骤', async () => {
-  app = await openApplication({ dataDir: join(dir, 'app'), delayMs: 1 });
+  app = await openApplication({ dataDir: join(dir, 'app'), delayMs: 1, testSimulation: true });
   const lead = app.bots.list().find(bot => bot.isMain)!;
   app.bots.create({ name: '会议', purpose: '整理会议纪要' }, 'bot-meeting');
   const request = app.tasks.send(lead.botId, '让财务助手算一下预算', 'refused-faux');

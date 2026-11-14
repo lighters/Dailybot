@@ -21,7 +21,7 @@ afterEach(async () => {
 });
 
 test('a simulated reply says it is not real, repeats the request and names how to connect a model', async () => {
-  app = await openApplication({ dataDir: join(dir, 'app'), delayMs: 1 });
+  app = await openApplication({ dataDir: join(dir, 'app'), delayMs: 1, testSimulation: true });
   const main = app.bots.list().find(bot => bot.isMain) as BotDefinition;
   const first = app.tasks.send(main.botId, '帮我整理今天的会议纪要', 'sim-1');
   await app.waitForTask(first.taskId, 10_000);

@@ -18,7 +18,7 @@ if (!inside || inside === '..' || inside.startsWith(`..${sep}`) || isAbsolute(in
   process.exit(2);
 }
 
-const app = await openApplication({ dataDir: dir, delayMs: 60_000 });
+const app = await openApplication({ dataDir: dir, delayMs: 60_000, testSimulation: true });
 try {
   app.workspace.close();
   assert.equal(app.models.selection().mode, 'simulation');

@@ -12,7 +12,7 @@ let app: Application;
 let pages: PageService;
 beforeEach(async () => {
   dir = await mkdtemp(join(tmpdir(), 'dailybot-page-admission-'));
-  app = await openApplication({ dataDir: dir, delayMs: 1 });
+  app = await openApplication({ dataDir: dir, delayMs: 1, testSimulation: true });
   pages = new PageService(app.store);
   app.tasks.setPageService(pages);
 });

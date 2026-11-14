@@ -41,7 +41,7 @@ async function pick(page, bot) {
   await page.locator('.mention-picker [role="option"]').filter({ has: page.getByText(bot.name, { exact: true }) }).click();
 }
 try {
-  app = await openApplication({ dataDir, delayMs: 1500, testHooks: { tokensPerSecond: 20 } });
+  app = await openApplication({ dataDir, delayMs: 1500, testSimulation: true, testHooks: { tokensPerSecond: 20 } });
   server = await createHttpServer(app, { dataDir });
   await server.listen({ host: '127.0.0.1', port: 0 });
   const address = server.server.address();

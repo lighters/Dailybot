@@ -18,7 +18,7 @@ function send(value: unknown): Promise<void> {
   });
 }
 
-const app = await openApplication({ dataDir, delayMs: DISPATCH_DELAY_MS });
+const app = await openApplication({ dataDir, delayMs: DISPATCH_DELAY_MS, testSimulation: true });
 try {
   if (mode === 'seed') {
     const bot = app.bots.create({ name: '动态恢复助手', purpose: '离线恢复演练' }, 'digest-bot').bot;

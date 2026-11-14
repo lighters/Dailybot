@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 // Synthetic records only, before the isolated host starts. Never use a user's data directory.
 const dir = process.argv[2];
 if (!dir || !resolve(dir).startsWith(`${resolve(tmpdir())}/`)) throw new Error('需要隔离临时目录');
-const app = await openApplication({ dataDir: dir, delayMs: 60_000 });
+const app = await openApplication({ dataDir: dir, delayMs: 60_000, testSimulation: true });
 try {
   const bot = app.bots.create({ name: '责任摘要验收', purpose: '持续核对资料和需要用户决定的事项（合成）' }, 'summary-bot').bot;
   const empty = app.bots.create({ name: '摘要空态验收' }, 'summary-empty').bot;

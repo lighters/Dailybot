@@ -31,6 +31,14 @@ import {
   type MessageQuote,
 } from '../contracts/domain.js';
 import { QUOTE_MAX_CHARACTERS, isReactionEmoji } from '../contracts/message-actions.js';
+import {
+  assertModelAdmissible,
+  MODEL_NOT_CONNECTED_CODE,
+  MODEL_UNAVAILABLE_MESSAGE,
+  ModelAdmissionError,
+  modelAdmissionError,
+  type ModelAvailability,
+} from '../contracts/model-availability.js';
 import type { ModelRoute } from '../models/routing/policy.js';
 import { readBudgetSettings } from '../models/budget-settings.js';
 import { describePlan, isShanghaiDay, resolveRoutineSource, type BotRoutine } from '../bots/workspace.js';
@@ -197,7 +205,8 @@ export class TaskService {
     private delayMs: number,
     private selectModel?: () => ModelSelection,
     private capabilities?: BotCapabilityService,
-    private routeModel?: (task: TaskRecord) => ModelRoute | undefined
+    private routeModel?: (task: TaskRecord) => ModelRoute | undefined,
+    private modelAvailability?: () => ModelAvailability
   ) {}
 
   // A routed task never carries the legacy selection; unrouted tasks keep today's recorded model.
@@ -209,6 +218,19 @@ export class TaskService {
     }
     const legacy = this.selectModel?.();
     if (legacy) task.model = legacy;
+  }
+
+  private assertAdmissible(task: TaskRecord): void {
+    if (!this.modelAvailability) return;
+    const availability = this.modelAvailability();
+    assertModelAdmissible(availability);
+    if (!isLiveTask(task) && availability.mode !== 'simulation') {
+      throw modelAdmissionError({
+        mode: 'unavailable',
+        canRun: false,
+        reason: MODEL_UNAVAILABLE_MESSAGE,
+      });
+    }
   }
 
   setSummaryService(summaries: SummaryService): void {
@@ -262,6 +284,8 @@ export class TaskService {
     const admitted = this.store.once(key, JSON.stringify(signature), () => {
       guard?.();
       if (bot.status !== 'active') throw new AppError('Bot 已归档或正在归档', 409);
+      const availability = this.modelAvailability?.();
+      if (availability) assertModelAdmissible(availability);
       const frozenGroup = group?.admit();
       if (options.pageReference && rerunOf) throw new AppError('重答沿用原消息的文档引用，不能另带');
       if (options.pageReference && (revisionOf || group?.reworks)) {
@@ -478,6 +502,7 @@ export class TaskService {
         } : {}),
       };
       this.freezeModel(task);
+      this.assertAdmissible(task);
       this.store.put('task', taskId, task);
       if (origin !== 'summary') {
         this.store.message(conversation, 'user', answers?.display ?? prompt, taskId);
@@ -585,7 +610,11 @@ export class TaskService {
         ...(source.goalsOmitted !== undefined ? { goalsOmitted: source.goalsOmitted } : {}),
       };
       this.freezeModel(task);
-      if (!isLiveTask(task)) throw new AppError('请先连接一个可用的真实模型', 409);
+      const availability = this.modelAvailability?.();
+      if (availability) assertModelAdmissible(availability);
+      if (!isLiveTask(task)) {
+        throw new ModelAdmissionError(MODEL_NOT_CONNECTED_CODE, '请先连接一个可用的真实模型');
+      }
       this.store.put('task', taskId, task);
       this.patch(source.taskId, { simulationRetryTaskId: taskId });
       this.store.message(source.botId, 'system', '正在用真实模型重新回答，已保存的操作不会重复执行。', taskId);
@@ -635,6 +664,7 @@ export class TaskService {
         ...(source.groupId ? { groupId: source.groupId } : {}),
       };
       this.freezeModel(task);
+      this.assertAdmissible(task);
       this.store.put('task', taskId, task);
       this.store.message(conversationOf(task), 'system', `正在重新生成聊天回复，已保存的${savedLabel}不会重复执行。`, taskId);
       this.store.db.prepare('INSERT INTO outbox VALUES(?,?,?)').run(taskId, taskId, 'pending');
@@ -829,6 +859,7 @@ export class TaskService {
   }
 
   finish(id: string, status: TaskStatus, response?: string, error?: string, modelFailure?: TaskRecord['modelFailure']) {
+    let summarizeBot: string | undefined;
     this.store.transaction(() => {
       const current = this.get(id);
       if (['succeeded', 'failed', 'cancelled'].includes(current.status)) return;
@@ -884,11 +915,11 @@ export class TaskService {
         this.store.put('bot-summary', `${current.botId}:${version}`, newSummary);
         this.store.put('bot-summary-latest', current.botId, newSummary);
       }
-      if (current.origin === 'chat' && status === 'succeeded') {
-        this.summaryService?.maybeAdmit(current.botId);
-      }
+      if (current.origin === 'chat' && status === 'succeeded') summarizeBot = current.botId;
       this.store.db.prepare('UPDATE outbox SET state=? WHERE run_id=?').run('settled', id);
     });
+    // A summary has its own admission transaction; it cannot roll back an already completed reply.
+    if (summarizeBot) this.summaryService?.maybeAdmit(summarizeBot);
   }
   requestCancel(id: string) {
     this.store.transaction(() => this.markCancelling(id));
