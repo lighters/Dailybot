@@ -351,6 +351,9 @@ pnpm exec electron-builder --projectDir desktop --mac --arm64 --publish never \
 
 ### 工程回归入口
 
+`pnpm e2e e2e-first-run.mjs e2e-skill-editor.mjs e2e-chat-lost-response.mjs e2e-group-lost-send.mjs --keep`
+覆盖现行首屏连接、技能409及草稿保持、单双聊丢回执幂等；空宿主/种子由runner准备，不连接真实模型。
+
 `pnpm e2e e2e-group-quote-recall.mjs e2e-skill-history.mjs e2e-routine-delete.mjs --keep`
 现已支持群聊引用撤回、技能历史恢复与计划删除；均使用隔离合成数据，按`scripts/e2e/README.md`设置浏览器与独立端口。
 `pnpm check`中的设计token测试扫描所有自有Web CSS，Page局部别名与运行时变量遵守现有合同，不能靠免检新增变量。

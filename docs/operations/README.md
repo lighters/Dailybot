@@ -13,6 +13,8 @@
 
 ## 本轮
 
+- [E2E债务第二批](2026-11-14-e2e-debt-batch2.md)：首屏、技能编辑与单双聊丢回执4项纳入runner；85/118登记、负例和6项相关回归通过。
+
 - [技术债当前主干集成](2026-11-14-debt-integration.md)：既有8PR与新token/E2E守卫组合304/3383、7场景及独审通过；保留未完成与像素差异边界。
 
 - [E2E登记补齐](2026-11-14-e2e-registry-coverage.md)：三个场景纳入runner，修复计划删除严格定位；完整业务/焦点断言保留。
@@ -140,6 +142,8 @@
 | 10-28 | [pr85-digest-integration](2026-10-28-pr85-digest-integration-acceptance.md) | PR85 四项 P2：发布指纹、选中条目引用、成果正文统一、失败卡与 SIGKILL 恢复 |
 | 10-28 | [github-issue-triage](2026-10-28-github-issue-triage.md) | GitHub 开放 issue 分流：已解决项、转入路线图的 feature 与保留验收边界 |
 
+- [丢回执E2E加固](2026-11-14-e2e-lost-receipts.md)：真实HTTP准入、requestId/taskId幂等、附件快照与未达改写，移除固定等待。
+
 ### 助手协作与群聊
 
 | 日期 | 记录 | 范围 |
@@ -151,6 +155,8 @@
 | 10-24 | [group-rework](2026-10-24-group-rework-acceptance.md) · [group-command-cards](2026-10-24-group-command-cards-acceptance.md) · [group-drafts-integration](2026-10-24-group-drafts-integration.md) | 群里继续修改、成员的命令卡、四项草稿集成 |
 | 11-14 | [chat-pagination-dedup](2026-11-14-chat-pagination-dedup.md) | 群聊复用共享分页常量，HTTP逻辑不变，全量检查及独审 |
 | 10-24 | [pending-summary](2026-10-24-pending-summary-acceptance.md) | 待处理汇总（R4-07 方向 B） |
+
+- [首屏与技能E2E维护](2026-11-14-e2e-entry-skills.md)：按现行连接旅程核对唯一入口，技能409/草稿/导入状态硬断言。
 
 ### 记忆、职责与技能
 
