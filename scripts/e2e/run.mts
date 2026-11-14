@@ -75,6 +75,8 @@ const RECIPES: Record<string, Recipe> = {
   'e2e-skills.mjs': {},
   'e2e-skill-history.mjs': { outOnly: true, noSeed: true },
   'e2e-routine-run-now.mjs': {},
+  'e2e-routine-failures.mjs': { noSeed: true, seeds: ['seed-routine-failures.mts'] },
+  'e2e-delegation-queue.mjs': { noSeed: true, seeds: ['seed-delegation-queue.mts'] },
   'e2e-routine-delete.mjs': {},
   'e2e-menu-keyboard.mjs': {},
   'e2e-dialog-focus.mjs': {},

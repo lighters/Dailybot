@@ -351,6 +351,9 @@ pnpm exec electron-builder --projectDir desktop --mac --arm64 --publish never \
 
 ### 工程回归入口
 
+`pnpm e2e e2e-routine-failures.mjs e2e-delegation-queue.mjs --keep` 使用各自专用合成种子，
+核对API/UI的暂停、等待和父子交办状态；预算等待是人工lastError，不是实际预算耗尽演练。种子只接受OS临时目录下真实路径。
+
 `pnpm e2e e2e-first-run.mjs e2e-skill-editor.mjs e2e-chat-lost-response.mjs e2e-group-lost-send.mjs --keep`
 覆盖现行首屏连接、技能409及草稿保持、单双聊丢回执幂等；空宿主/种子由runner准备，不连接真实模型。
 

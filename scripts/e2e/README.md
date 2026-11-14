@@ -48,6 +48,9 @@ host与场景日志直接落盘；seed使用`.stdout.log`、`.stderr.log`，仅s
 
 ## 用法
 
+计划历史脚本 `e2e-routine-runs.mjs` 暂未登记：维护中复现375px关闭详情后原消息焦点丢失，见[#130](https://github.com/lighters/Dailybot/issues/130)。
+失败用例保留在本机独立history工作树，不能删除焦点断言或把仅桌面通过改称整场景通过。
+
 ui-sdk 设置基础控件：`pnpm e2e e2e-ui-sdk-settings.mjs --keep`，真实组件与合成 API，
 通用/通知/更新三宽浅深色、44px、对比度、主题方向键、开关空格、等待防重复、配对失败重试与 agent 确认/隐藏边界。
 不创建真实配对码，不发送系统通知，不注册生产 agent bridge。直接运行脚本并加 `--baseline` 可只取旧版配对图。
@@ -108,8 +111,8 @@ kill %1
 | `e2e-message-actions.mjs` | R1-11 消息动作：桌面悬停、1920 宽度、手机点按后的工具条位置，表情回应、引用回复（输入框条、发出的气泡、任务冻结的引用、模拟回复复述）、更多菜单（复制、撤回只在自己的消息上）、键盘（聚焦显示、Enter 开菜单、Escape 还焦点）、表情菜单的方向键与 Escape、最后撤回一条自己的消息后焦点落在输入框（会改数据，放在同一宿主的最后，e2e-avatar-menu 另起宿主）；任一规则不满足退出码 1 | `message-actions-*` 截图与 `message-actions-e2e-20261021.json` |
 | `e2e-phone-first-tap.mjs` | 手机（375，触屏）上回复下方的“保存为成果”第一次点按就生效：点它时工具条不展开、不占位，一次点按后回复已保存；点气泡本身仍显示工具条；无横向滚动（参数：种子 JSON、输出目录；会改数据；失败退出码 1） | `phone-first-tap-*` 截图与 `phone-first-tap-e2e-20261024.json` |
 | `e2e-multi-delegation.mjs` | G10 B1：一句话交给两个助手，聊天里每个助手一张卡、按顺序执行；1280 / 1920 / 375（参数：种子 JSON、输出目录；`DAILYBOT_E2E_BASE` 可改宿主） | `multi-delegation-*` 截图与 JSON |
-| `e2e-delegation-queue.mjs` | G10 B1：点名三个助手、第一个完成后请求结束，卡片下写“没有开始：小会、小核”（种子：`seed-delegation-queue.mts`，写入后再启动宿主） | `delegation-queue-*` 截图与 JSON |
-| `e2e-routine-failures.mjs` | R2-06：连续 3 次没有完成的计划自动暂停，助手详情的计划行写明原因（种子：`seed-routine-failures.mts`，写入后再启动宿主） | `routine-failures-*` 截图与 JSON |
+| `e2e-delegation-queue.mjs` | API核对父失败/唯一子任务成功/后两位零任务，页面绑定确切父消息、子卡片与未开始队列；三宽/浏览无副作用（`noSeed` + `seed-delegation-queue.mts`，真实admit后手工finish，已登记） | `delegation-queue-*` 截图与 JSON |
+| `e2e-routine-failures.mjs` | 三失败Task归属、计划paused/revision/lastTaskId与页面开关/原因一致；预算等待仅人工lastError夹具；三宽/浏览无副作用（`noSeed` + `seed-routine-failures.mts`，已登记） | `routine-failures-*` 截图与 JSON |
 | `e2e-inbox-upcoming.mjs` | R2-10：成果 → 计划结果上方列出“接下来”的计划运行，跨助手按时间排（参数：种子 JSON、输出目录） | `inbox-upcoming-*` 截图与 JSON |
 | `e2e-first-run.mjs` | 空宿主唯一连接入口 → 设置模型服务 → 添加服务 → 返回并关闭，焦点回原入口、无新任务/消息/真实调用；1280/1920/375（`noSeed`、`outOnly`，已登记 `pnpm e2e`；失败退出1） | `first-run-*` 截图与 JSON |
 | `e2e-connect-model.mjs` | 首次连接与重答：空目录启动 `connect-model-host.mts`，合成 Pi provider 经真实 HTTP / Key 验证 / 存储 / 任务运行时；401、402、断网不保存 Key，验证不占任务预算，成功只准入一次重答、刷新保留关联，回复失败不显示完成；1280 / 1920 / 375 截图。没有 page.route 成功兜底 | `connect-{empty,success}-*.png`、`connect-testing-1280.png`、`connect-model-e2e.json` |
