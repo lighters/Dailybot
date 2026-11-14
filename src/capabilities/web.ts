@@ -12,6 +12,7 @@ import { AppError } from '../contracts/domain.js';
 import { SEARCH_DAILY_DEFAULT, SEARCH_DAILY_MAX } from '../contracts/search.js';
 import { shanghaiDayWindow } from '../models/budget-settings.js';
 
+export const WEB_SEARCH_QUERY_MAX = 200;
 const PAGE_READ_FAILED = '网页读取失败：';
 const FETCH_NETWORK_ERROR = '网络错误或网站没有响应';
 const searchLimitPerTask = (limit: number) => `本任务已搜索 ${limit} 次，达到上限；请用已有的搜索结果回答，不要再搜索。`;
@@ -261,7 +262,7 @@ export class WebCapability implements WebCapabilityPort {
         return unavailable();
       }
       const query = (args as { query?: unknown }).query;
-      if (typeof query !== 'string' || !query.trim() || query.length > 200) {
+      if (typeof query !== 'string' || !query.trim() || query.length > WEB_SEARCH_QUERY_MAX) {
         this.store.db
           .prepare('UPDATE capability_calls SET status = ? WHERE id = ?')
           .run('failed', callId);

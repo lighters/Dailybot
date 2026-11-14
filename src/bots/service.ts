@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto';
-import { AppError, BOT_PURPOSE_MAX, text, type BotDefinition, type CreateBotInput, type TaskRecord } from '../contracts/domain.js';
+import {
+  AppError, BOT_NAME_MAX, BOT_PURPOSE_MAX, text, type BotDefinition, type CreateBotInput, type TaskRecord,
+} from '../contracts/domain.js';
 import { ProductStore } from '../storage/product-store.js';
 import { templates } from './templates.js';
 import { BOT_COLORS } from './colors.js';
@@ -22,7 +24,7 @@ export class BotService {
     text(requestId, '请求标识', 160);
     const template = input.templateId ? templates.find(t => t.id === input.templateId) : undefined;
     if (input.templateId && !template) throw new AppError('模板不存在');
-    const name = text(input.name, '名字', 60, false);
+    const name = text(input.name, '名字', BOT_NAME_MAX, false);
     const purpose = text(input.purpose, '职责', BOT_PURPOSE_MAX, false);
     if (!name && !purpose && !template) throw new AppError('请填写名字或职责');
     const profile = { name: name || template?.name || '新 Bot', purpose: purpose || template?.purpose || '根据用户任务提供工作协助', templateId: template?.id };
@@ -47,7 +49,8 @@ export class BotService {
     if (!source.isMain || source.status !== 'active' || !explicitBotCreation(task.prompt)) throw new AppError('本次消息未明确授权主助手创建 Bot', 403);
     // Replay returns the original identity even if a repeated model response changes wording.
     return this.store.once(`create-for-task:${taskId}`, task.prompt, () => {
-      const name = text(input.name, '名字', 60); const purpose = text(input.purpose, '职责', BOT_PURPOSE_MAX);
+      const name = text(input.name, '名字', BOT_NAME_MAX);
+      const purpose = text(input.purpose, '职责', BOT_PURPOSE_MAX);
       const result = this.insert({ name, purpose });
       this.store.put('task', taskId, { ...task, createdBotId: result.bot.botId, updatedAt: new Date().toISOString() });
       return result;
@@ -63,7 +66,7 @@ export class BotService {
     if (current.status !== 'active') throw new AppError('请先恢复归档 Bot', 409);
     const allowed = new Set(['name', 'purpose', 'hidden', 'pinned']);
     for (const key of Object.keys(patch)) if (!allowed.has(key)) throw new AppError('不支持的配置字段');
-    if (patch.name !== undefined) patch.name = text(patch.name, '名字', 60);
+    if (patch.name !== undefined) patch.name = text(patch.name, '名字', BOT_NAME_MAX);
     if (patch.purpose !== undefined) patch.purpose = text(patch.purpose, '职责', BOT_PURPOSE_MAX);
     for (const key of ['hidden', 'pinned'] as const) {
       if (patch[key] !== undefined && typeof patch[key] !== 'boolean') throw new AppError('展示设置必须是布尔值');

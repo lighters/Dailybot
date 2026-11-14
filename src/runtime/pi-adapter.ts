@@ -18,7 +18,7 @@ import { openNodeSqliteStorage } from '@earendil-works/pi-durable/storage/sqlite
 import { ProductStore } from '../storage/product-store.js';
 import { TaskService } from '../tasks/service.js';
 import {
-  AppError, BOT_PURPOSE_MAX, HANDOFF_OBJECTIVE_MAX, isLiveTask, PLAN_NAME_MAX, PLAN_PROMPT_MAX, taskDelegations,
+  AppError, BOT_NAME_MAX, BOT_PURPOSE_MAX, HANDOFF_OBJECTIVE_MAX, isLiveTask, PLAN_NAME_MAX, PLAN_PROMPT_MAX, taskDelegations,
   type DelegationReceipt,
   type TaskRecord,
 } from '../contracts/domain.js';
@@ -33,6 +33,9 @@ import { explicitBotCreation, fauxBotProfile } from '../bots/creation-intent.js'
 import { ModelService } from '../models/service.js';
 import type { ModelHealth } from '../models/routing/health.js';
 import { WorkspaceService } from '../bots/workspace.js';
+import {
+  ROUTINE_INTERVAL_MAX, ROUTINE_INTERVAL_MIN, ROUTINE_WEEKDAY_MAX, SHANGHAI_DATE_CHARACTERS,
+} from '../routines/schedule.js';
 import { fauxRoutineArgs } from '../routines/faux.js';
 import { MAIL_TRIGGER_FILTER_CHARACTERS } from '../routines/mail-trigger.js';
 import { MAIL_MAILBOX_CHARACTERS } from '../connectors/plugins/imap/read-tools.js';
@@ -414,7 +417,7 @@ export class PiAdapter implements RuntimePort {
         '仅当用户当前消息明确要求创建一个 Bot 时使用。根据用户要求提取名称和职责，并必须逐字引用用户消息中的动作指令；只创建一个本地 Bot，不连接工具或创建计划。',
       replay: 'safe',
       parameters: Type.Object({
-        name: Type.String({ minLength: 1, maxLength: 60 }),
+        name: Type.String({ minLength: 1, maxLength: BOT_NAME_MAX }),
         purpose: Type.String({ minLength: 1, maxLength: BOT_PURPOSE_MAX }),
         instruction: Type.String({
           ...INSTRUCTION_LIMITS,
@@ -492,7 +495,7 @@ export class PiAdapter implements RuntimePort {
         expectedRevision: Type.Optional(Type.Integer({ minimum: 1 })),
         until: Type.Optional(
           Type.String({
-            maxLength: 10,
+            maxLength: SHANGHAI_DATE_CHARACTERS,
             description: '最后一天执行的日期 YYYY-MM-DD（上海时间，含当天）；过了这天计划自动暂停。修改时传空字符串表示去掉截止日期',
           })
         ),
@@ -508,12 +511,18 @@ export class PiAdapter implements RuntimePort {
           Type.Union([
             Type.Object({
               kind: Type.Literal('interval'),
-              intervalMinutes: Type.Integer({ minimum: 5, maximum: 43200 }),
+              intervalMinutes: Type.Integer({
+                minimum: ROUTINE_INTERVAL_MIN,
+                maximum: ROUTINE_INTERVAL_MAX,
+              }),
             }),
             Type.Object({
               kind: Type.Literal('calendar'),
               timeZone: Type.Literal('Asia/Shanghai'),
-              weekdays: Type.Array(Type.Integer({ minimum: 0, maximum: 6 }), { minItems: 1 }),
+              weekdays: Type.Array(
+                Type.Integer({ minimum: 0, maximum: ROUTINE_WEEKDAY_MAX }),
+                { minItems: 1 }
+              ),
               times: Type.Array(
                 Type.String({ pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$' }),
                 { minItems: 1 }

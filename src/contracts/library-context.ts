@@ -10,6 +10,7 @@ export const LIBRARY_PREVIEW_CHARACTERS = 1200;
 /** A typed or drafted note (not an uploaded document). */
 export const LIBRARY_NOTE_CHARACTERS = 12000;
 export const LIBRARY_TITLE_CHARACTERS = 120;
+export const LIBRARY_NOTE_ID_CHARACTERS = 80;
 
 // Notes are stored in creation order, so the newest are at the end.
 export function contextNotes<T>(notes: readonly T[]): T[] {

@@ -270,7 +270,8 @@ export function settledCardMessage(status: SettledStatus, action: '确认' | '�
   return `这张卡${SETTLED_WORDS[status]}，不能再${action}`;
 }
 export interface CreateBotInput { name?: string; purpose?: string; templateId?: string }
-/** An assistant's role text, wherever it is written: the form, the API and a role change card (R4-06). */
+/** An assistant's name and role text, wherever they are written: the form, the API and a role change card (R4-06). */
+export const BOT_NAME_MAX = 60;
 export const BOT_PURPOSE_MAX = 2000;
 /** The one line a role change card gives as its reason. */
 export const PROFILE_REASON_MAX = 200;

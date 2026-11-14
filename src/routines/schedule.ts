@@ -7,27 +7,45 @@ export type RoutineSchedule =
 export type Schedule = RoutineSchedule;
 const DAY = 86400000;
 const SHANGHAI_OFFSET = 8 * 3600000;
+export const SHANGHAI_DATE_CHARACTERS = 10;
+export const ROUTINE_INTERVAL_MIN = 5;
+export const ROUTINE_INTERVAL_MAX = 43200;
+export const ROUTINE_WEEKDAY_MAX = 6;
 /** Validate and canonicalize user input without reading the wall clock. */
 export function validateSchedule(value: unknown): RoutineSchedule {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new AppError('计划时间无效');
   const schedule = value as Record<string, unknown>;
   if (schedule.kind === 'interval') {
     const intervalMinutes = schedule.intervalMinutes;
-    if (typeof intervalMinutes !== 'number' || !Number.isInteger(intervalMinutes) || intervalMinutes < 5 || intervalMinutes > 43200) throw new AppError('执行间隔应为 5 分钟至 30 天');
+    if (
+      typeof intervalMinutes !== 'number'
+      || !Number.isInteger(intervalMinutes)
+      || intervalMinutes < ROUTINE_INTERVAL_MIN
+      || intervalMinutes > ROUTINE_INTERVAL_MAX
+    ) {
+      throw new AppError('执行间隔应为 5 分钟至 30 天');
+    }
     return { kind: 'interval', intervalMinutes };
   }
   if (schedule.kind === 'calendar') {
     if (schedule.timeZone !== 'Asia/Shanghai') throw new AppError('目前仅支持 Asia/Shanghai 时区');
-    if (!Array.isArray(schedule.weekdays) || !schedule.weekdays.length || !schedule.weekdays.every(d => Number.isInteger(d) && d >= 0 && d <= 6)) throw new AppError('请选择有效的星期（0 至 6）');
+    if (
+      !Array.isArray(schedule.weekdays)
+      || !schedule.weekdays.length
+      || !schedule.weekdays.every(d => Number.isInteger(d) && d >= 0 && d <= ROUTINE_WEEKDAY_MAX)
+    ) {
+      throw new AppError('请选择有效的星期（0 至 6）');
+    }
     if (!Array.isArray(schedule.times) || !schedule.times.length || schedule.times.length > 24 || !schedule.times.every(t => typeof t === 'string' && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(t))) throw new AppError('时间应为 HH:mm，可设置 1 至 24 个时间');
     return { kind: 'calendar', timeZone: 'Asia/Shanghai', weekdays: [...new Set(schedule.weekdays as number[])].sort((a, b) => a - b), times: [...new Set(schedule.times as string[])].sort() };
   }
   if (schedule.kind === 'once') {
     if (typeof schedule.at !== 'string' || !/^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/.test(schedule.at) || !Number.isFinite(Date.parse(schedule.at))) throw new AppError('一次性任务需要带时区的 ISO 日期时间');
     // Reject impossible civil dates that Date.parse would silently normalize.
-    const day = schedule.at.slice(0, 10); const [year, month, date] = day.split('-').map(Number);
+    const day = schedule.at.slice(0, SHANGHAI_DATE_CHARACTERS);
+    const [year, month, date] = day.split('-').map(Number);
     const civil = new Date(Date.UTC(year, month - 1, date));
-    if (civil.toISOString().slice(0, 10) !== day) throw new AppError('一次性任务日期无效');
+    if (civil.toISOString().slice(0, SHANGHAI_DATE_CHARACTERS) !== day) throw new AppError('一次性任务日期无效');
     return { kind: 'once', at: new Date(schedule.at).toISOString() };
   }
   throw new AppError('不支持的计划时间类型');

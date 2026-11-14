@@ -1,6 +1,6 @@
 import { Type } from '@earendil-works/pi-ai';
 import { defineTool, type ToolRegistration } from '@earendil-works/pi-durable';
-import type { WebCapability } from '../capabilities/web.js';
+import { WEB_SEARCH_QUERY_MAX, type WebCapability } from '../capabilities/web.js';
 import { PAGE_URL_CHARACTERS } from '../connectors/web-fetch.js';
 import { runIdFor, type RunScopeApi } from '../runtime/run-scope.js';
 
@@ -63,7 +63,7 @@ export function createWebTools(options: {
     parameters: Type.Object({
       query: Type.String({
         minLength: 1,
-        maxLength: 200,
+        maxLength: WEB_SEARCH_QUERY_MAX,
         description: '搜索关键词',
       }),
     }),

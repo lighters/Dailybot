@@ -1,3 +1,5 @@
+export const LIBRARY_SEARCH_QUERY_MAX = 200;
+
 export interface LibraryDoc {
   noteId: string;
   revision: number;

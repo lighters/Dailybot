@@ -85,16 +85,17 @@ test('parseAddedLines maps unified=0 hunks to new-file line numbers', () => {
   expect([...added.get('web/src/资料 面板.tsx')!]).toEqual([1]);
 });
 
-test('a numeric limit in a changed tool schema line is flagged; constants and other folders are not', () => {
+test('a numeric limit in a tool schema line is flagged anywhere in tool/runtime/connector files', () => {
   const lines = [
     'query: Type.String({ maxLength: 200 }),',
     'query: Type.String({ minLength: 1, maxLength: QUERY_MAX }),',
     'page: Type.Integer({ minimum: 1, maximum: PAGE_MAX }),',
   ];
   // Lower bounds such as minLength: 1 are structure, not a limit that can drift from a guard.
-  expect(rules([file('src/tools/a.ts', lines, [1, 2, 3])])).toEqual(['no-literal-limit@src/tools/a.ts:1']);
-  expect(rules([file('src/tools/a.ts', lines, [2])])).toEqual([]);
-  expect(rules([file('src/api/routes.ts', [lines[0]], [1])])).toEqual([]);
+  expect(rules([file('src/tools/a.ts', lines)])).toEqual(['no-literal-limit@src/tools/a.ts:1']);
+  expect(rules([file('src/runtime/a.ts', lines)])).toEqual(['no-literal-limit@src/runtime/a.ts:1']);
+  expect(rules([file('src/connectors/a.ts', lines)])).toEqual(['no-literal-limit@src/connectors/a.ts:1']);
+  expect(rules([file('src/api/routes.ts', [lines[0]])])).toEqual([]);
 });
 
 test('applies product source rules to the desktop shell', () => {

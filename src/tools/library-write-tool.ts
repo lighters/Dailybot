@@ -3,7 +3,9 @@ import { defineTool, type ToolRegistration } from '@earendil-works/pi-durable';
 import { INSTRUCTION_LIMITS } from '../bots/action-guard.js';
 import { AppError } from '../contracts/domain.js';
 import type { ProposalService } from '../tasks/proposals.js';
-import { LIBRARY_NOTE_CHARACTERS, LIBRARY_TITLE_CHARACTERS } from '../contracts/library-context.js';
+import {
+  LIBRARY_NOTE_CHARACTERS, LIBRARY_NOTE_ID_CHARACTERS, LIBRARY_TITLE_CHARACTERS,
+} from '../contracts/library-context.js';
 import { runIdFor, type RunScopeApi } from '../runtime/run-scope.js';
 
 const DESCRIPTION =
@@ -20,7 +22,13 @@ export function createLibraryWriteTool(options: { proposals: ProposalService }):
       instruction: Type.String({ ...INSTRUCTION_LIMITS, description: '逐字摘自本轮用户消息中要求保存的原文' }),
       title: Type.String({ minLength: 1, maxLength: LIBRARY_TITLE_CHARACTERS, description: '资料名称' }),
       content: Type.String({ minLength: 1, maxLength: LIBRARY_NOTE_CHARACTERS, description: '资料全文（Markdown）' }),
-      noteId: Type.Optional(Type.String({ minLength: 1, maxLength: 80, description: '要更新的资料 id，来自 librarySnapshot' })),
+      noteId: Type.Optional(
+        Type.String({
+          minLength: 1,
+          maxLength: LIBRARY_NOTE_ID_CHARACTERS,
+          description: '要更新的资料 id，来自 librarySnapshot',
+        })
+      ),
     }),
     execute: async (args, api, ctx) => {
       const runId = await runIdFor(api as RunScopeApi, ctx);

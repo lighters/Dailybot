@@ -3,10 +3,12 @@ import { defineTool, type ToolRegistration } from '@earendil-works/pi-durable';
 import type { TaskService } from '../tasks/service.js';
 import type { ProductStore } from '../storage/product-store.js';
 import { runIdFor, type RunScopeApi } from '../runtime/run-scope.js';
-import { searchLibrary } from '../bots/library-search.js';
+import { LIBRARY_SEARCH_QUERY_MAX, searchLibrary } from '../bots/library-search.js';
 import type { LibraryRevisionRecord, TaskRecord } from '../contracts/domain.js';
 import type { LibraryNote } from '../bots/workspace.js';
 import { contentHash } from '../evidence/service.js';
+
+const LIBRARY_READ_MAX_CHARACTERS = 4000;
 
 type SnapshotItem = NonNullable<TaskRecord['librarySnapshot']>[number];
 type RevisionUnavailable = { status: 'revision_unavailable'; noteId: string; revision: number };
@@ -52,7 +54,7 @@ export function createLibraryTools(options: {
     parameters: Type.Object({
       query: Type.String({
         minLength: 1,
-        maxLength: 200,
+        maxLength: LIBRARY_SEARCH_QUERY_MAX,
         description: '检索关键词',
       }),
     }),
@@ -118,7 +120,7 @@ export function createLibraryTools(options: {
       length: Type.Optional(
         Type.Integer({
           minimum: 1,
-          maximum: 4000,
+          maximum: LIBRARY_READ_MAX_CHARACTERS,
           description: '读取长度，默认 4000',
         })
       ),
@@ -155,7 +157,10 @@ export function createLibraryTools(options: {
       const fullContent = version.content;
       const totalLength = fullContent.length;
       const offset = Math.max(0, args.offset ?? 0);
-      const len = Math.min(4000, Math.max(1, args.length ?? 4000));
+      const len = Math.min(
+        LIBRARY_READ_MAX_CHARACTERS,
+        Math.max(1, args.length ?? LIBRARY_READ_MAX_CHARACTERS)
+      );
       const content = fullContent.slice(offset, offset + len);
       const truncated = offset + len < totalLength;
 
