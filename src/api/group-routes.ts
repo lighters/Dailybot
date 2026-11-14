@@ -1,6 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import type { Application } from '../app/bootstrap.js';
-import { AppError, MESSAGE_MAX, type TaskRecord } from '../contracts/domain.js';
+import { AppError, CHAT_PAGE, CHAT_PAGE_MAX, MESSAGE_MAX, type TaskRecord } from '../contracts/domain.js';
 import { GROUP_MEMBER_MAX, GROUP_NAME_MAX, groupConversationId } from '../contracts/group-chat.js';
 import { LIBRARY_CONTEXT_NOTES } from '../contracts/library-context.js';
 import type { PageReferenceInput } from '../contracts/pages.js';
@@ -11,8 +11,6 @@ const MEMBERS = { type: 'array', minItems: 1, maxItems: GROUP_MEMBER_MAX, items:
 /** Every assistant of the group may be mentioned once, the host included (the host's @ is ignored). */
 const MENTIONS = { type: 'array', maxItems: GROUP_MEMBER_MAX + 1, items: ID } as const;
 const NAME = { type: 'string', maxLength: GROUP_NAME_MAX } as const;
-const CHAT_PAGE = 200;
-const CHAT_PAGE_MAX = 1000;
 const RECENT_RUNS = 50;
 
 function pageSize(limit: string | undefined): number {

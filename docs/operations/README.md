@@ -137,6 +137,7 @@
 | 10-23 | [group-main-integration](2026-10-23-group-main-integration.md) · [issue23-group-reliability](issue23-group-reliability-acceptance.md) | 群聊合入主线、G1–G4 可靠性修复 |
 | 10-23 | [group-attachments](2026-10-23-group-attachments-acceptance.md) · [group-results](2026-10-23-group-results-acceptance.md) · [group-questions](2026-10-23-group-questions-acceptance.md) · [group-mention-echo](2026-10-23-group-mention-echo-acceptance.md) | issue #28 四项（分支方案） |
 | 10-24 | [group-rework](2026-10-24-group-rework-acceptance.md) · [group-command-cards](2026-10-24-group-command-cards-acceptance.md) · [group-drafts-integration](2026-10-24-group-drafts-integration.md) | 群里继续修改、成员的命令卡、四项草稿集成 |
+| 11-14 | [chat-pagination-dedup](2026-11-14-chat-pagination-dedup.md) | 群聊复用共享分页常量，HTTP逻辑不变，全量检查及独审 |
 | 10-24 | [pending-summary](2026-10-24-pending-summary-acceptance.md) | 待处理汇总（R4-07 方向 B） |
 
 ### 记忆、职责与技能
