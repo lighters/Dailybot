@@ -1,4 +1,6 @@
 /* Generated from web/src/styles.css by `pnpm tokens`. Edit the tokens there, never here. */
+@layer ui-sdk;
+
 /* Design tokens: the one source for the web app, the Mac client's local pages and the design system
    (docs/design/design-system, published at https://claude.ai/artifact/FaErZsofzc6EPbvd8nXGeT). Everything down to the
    tokens:end marker is copied verbatim into desktop/ui/tokens.css by `pnpm tokens`; tests/design-tokens.test.ts keeps
@@ -88,6 +90,22 @@
   --chat-width:800px;
   --compose-width:900px;
   --reading-width:960px;
+  --ui-background:var(--bg);
+  --ui-foreground:var(--text);
+  --ui-muted:var(--surface);
+  --ui-muted-foreground:var(--text-3);
+  --ui-border:var(--line);
+  --ui-input:var(--text-3);
+  --ui-primary:var(--accent-text);
+  --ui-primary-foreground:var(--bg);
+  --ui-destructive:var(--danger-text);
+  --ui-ring:var(--accent-text);
+  --ui-ring-border:var(--accent-text);
+  --ui-shadow:var(--shadow-pop);
+  --ui-radius:var(--radius-m);
+  --ui-spacing:var(--space-1);
+  --ui-font-size:var(--font-body);
+  --ui-line-height:var(--leading-ui);
   --conversation-bg:#fcfdfd;
   --conversation-paper:#fff;
   --conversation-rail:#f3f5f4;

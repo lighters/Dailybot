@@ -1,3 +1,5 @@
+@layer ui-sdk;
+
 /* Design tokens: the one source for the web app, the Mac client's local pages and the design system
    (docs/design/design-system, published at https://claude.ai/artifact/FaErZsofzc6EPbvd8nXGeT). Everything down to the
    tokens:end marker is copied verbatim into desktop/ui/tokens.css by `pnpm tokens`; tests/design-tokens.test.ts keeps
@@ -87,6 +89,22 @@
   --chat-width:800px;
   --compose-width:900px;
   --reading-width:960px;
+  --ui-background:var(--bg);
+  --ui-foreground:var(--text);
+  --ui-muted:var(--surface);
+  --ui-muted-foreground:var(--text-3);
+  --ui-border:var(--line);
+  --ui-input:var(--text-3);
+  --ui-primary:var(--accent-text);
+  --ui-primary-foreground:var(--bg);
+  --ui-destructive:var(--danger-text);
+  --ui-ring:var(--accent-text);
+  --ui-ring-border:var(--accent-text);
+  --ui-shadow:var(--shadow-pop);
+  --ui-radius:var(--radius-m);
+  --ui-spacing:var(--space-1);
+  --ui-font-size:var(--font-body);
+  --ui-line-height:var(--leading-ui);
   --conversation-bg:#fcfdfd;
   --conversation-paper:#fff;
   --conversation-rail:#f3f5f4;
@@ -1345,6 +1363,7 @@ details.task-steps-timeline[open]>.task-steps-summary{margin-bottom:4px}
 .settings-pane-header{display:flex;flex-direction:column;gap:8px}
 .settings-pane-header h2{margin:0;letter-spacing:-.025em;font-size:var(--font-workspace-title)}
 .settings-pane-header h2{line-height:var(--leading-title);font-weight:600}
+.settings-pane-header h2:focus-visible{outline:2px solid var(--accent-text);outline-offset:4px;border-radius:var(--radius-xs)}
 .settings-pane-header p{margin:0;font-size:13px;color:var(--text-3);text-wrap:pretty;line-height:var(--leading-reading)}
 .settings-close{position:absolute;right:17px;top:16px;z-index:1;width:44px;height:44px;display:grid;place-items:center}
 .settings-close{border-radius:var(--radius-circle);color:var(--text)}
@@ -1367,12 +1386,12 @@ details.task-steps-timeline[open]>.task-steps-summary{margin-bottom:4px}
 .settings-provider-choice{width:100%;color:var(--text);font:inherit}
 .settings-provider-choice:hover{border-color:var(--accent-line);background:var(--conversation-rail)}
 .settings-group{display:flex;flex-direction:column;gap:var(--space-2);margin:0}
-.settings-group>h3{margin:0 4px;font-size:var(--font-footnote);font-weight:500;color:var(--text-3)}
+.settings-group>h3{margin:0 4px;font-size:var(--font-footnote);font-weight:600;color:var(--text-2)}
 .settings-card{background:var(--bg);border:1px solid var(--line);border-radius:var(--radius-l);overflow:hidden}
-.settings-card-padded{padding:14px 18px}
-.settings-row{display:flex;align-items:center;gap:var(--space-4);padding:13px 18px}
+.settings-card-padded{padding:var(--space-4) var(--space-5)}
+.settings-row{display:flex;align-items:center;gap:var(--space-4);padding:var(--space-4) var(--space-5)}
 .settings-row+.settings-row{border-top:1px solid var(--line)}
-.settings-row-text{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.settings-row-text{flex:1;min-width:0;display:flex;flex-direction:column;gap:var(--space-1);overflow-wrap:anywhere}
 .settings-row-text strong{font-size:var(--font-body);font-weight:500}
 .settings-row-text small{font-size:var(--font-footnote);line-height:var(--leading-ui);color:var(--text-3)}
 .settings-row-control{flex-shrink:0;display:flex;align-items:center;gap:var(--space-2)}
@@ -1383,9 +1402,12 @@ details.task-steps-timeline[open]>.task-steps-summary{margin-bottom:4px}
 .settings-button{position:relative;display:inline-flex;align-items:center;justify-content:center;gap:8px;font-weight:500}
 .settings-button{isolation:isolate;height:44px;min-height:44px;min-width:44px;padding:4px 12px;border:0;border-radius:var(--radius-pill)}
 .settings-button svg{width:16px;height:16px}
-.settings-button::before{content:"";position:absolute;inset:4px 0;z-index:-1;border:1px solid var(--line-strong)}
+.settings-button::before{content:"";position:absolute;inset:4px 0;z-index:-1;border:1px solid var(--text-3)}
 .settings-button::before{border-radius:inherit;background:var(--bg);pointer-events:none}
-.settings-button{color:var(--text);text-decoration:none;background:transparent;font-size:var(--font-footnote)}
+.settings-button{color:var(--text);text-decoration:none;background:transparent;font-size:var(--font-footnote);white-space:nowrap}
+.settings-button:focus-visible{outline:2px solid var(--accent-text);outline-offset:2px}
+.settings-button:is([data-pending],[aria-busy="true"]){cursor:progress}
+.settings-button:is([data-disabled],[data-pending],[aria-busy="true"]){opacity:.55}
 .settings-state{font-size:var(--font-footnote);color:var(--text-3)}
 .settings-state.on{color:var(--accent-text)}
 .settings-note{margin:0 4px;font-size:var(--font-footnote);color:var(--text-3)}
@@ -1453,9 +1475,36 @@ details.task-steps-timeline[open]>.task-steps-summary{margin-bottom:4px}
 .settings-row-text small.settings-warning{color:var(--warn-text)}
 .settings-invite{flex-direction:column;align-items:flex-start;gap:6px;font-size:14px}
 .settings-invite p{margin:0}
-.settings-invite button{margin-left:8px;font-size:13px;text-decoration:underline}
+.settings-invite p{display:flex;align-items:center;flex-wrap:wrap;gap:var(--space-2);overflow-wrap:anywhere}
+.settings-invite .settings-button{margin:0;text-decoration:none}
 .settings-card .connection-list{margin:0;padding:0 18px}
-.segmented-text button{width:auto;padding:0 12px;font-size:var(--font-footnote)}
+.settings-theme-control{display:inline-flex;gap:var(--space-1);padding:var(--space-1);max-width:100%}
+.settings-theme-control{border:1px solid var(--line);border-radius:var(--radius-pill);background:var(--surface)}
+.settings-theme-control [data-slot="segmented-control-item"]{
+  height:var(--control-l);min-width:var(--control-l);padding:0 var(--space-3);border:1px solid transparent;
+  border-radius:var(--radius-pill);font-size:var(--font-footnote);color:var(--text-2);background:transparent;
+}
+.settings-theme-control [data-slot="segmented-control-item"][data-checked]{
+  background:var(--bg);border-color:var(--accent-text);color:var(--accent-text);font-weight:600;
+}
+.settings-theme-control [data-slot="segmented-control-item"]:focus-visible{outline:2px solid var(--accent-text);outline-offset:2px}
+.settings-switch-row{display:grid;grid-template-columns:minmax(0,1fr) auto}
+.settings-switch[data-slot="switch"]{
+  position:relative;width:52px;height:var(--control-l);padding:0;border:0;border-radius:var(--radius-pill);background:transparent;
+}
+.settings-switch::before{
+  content:"";position:absolute;inset:10px 4px;border-radius:var(--radius-pill);background:var(--text-3);
+}
+.settings-switch[data-checked]::before{background:var(--accent-text)}
+.settings-switch [data-slot="switch-thumb"]{
+  position:absolute;inset-inline-start:7px;top:13px;width:18px;height:18px;margin:0;border-radius:var(--radius-circle);
+  background:var(--bg);transition:transform var(--duration-base) var(--ease-out);
+}
+.settings-switch [data-slot="switch-thumb"][data-checked]{transform:translateX(20px)}
+.settings-switch:dir(rtl) [data-slot="switch-thumb"][data-checked]{transform:translateX(-20px)}
+.settings-switch:focus-visible{outline:2px solid var(--accent-text);outline-offset:2px}
+.settings-switch[data-checked],.settings-switch:hover:not(:disabled){background:transparent}
+@media(prefers-reduced-motion:reduce){.settings-switch [data-slot="switch-thumb"]{transition:none}}
 /* A switch is a button with role="switch"; aria-checked drives the look. The thumb stays white in both themes, as the
    system switch does; the track takes the tokens. */
 .switch{position:relative;width:48px;height:44px;flex-shrink:0;border-radius:var(--radius-pill);background:transparent}

@@ -48,6 +48,10 @@ host与场景日志直接落盘；seed使用`.stdout.log`、`.stderr.log`，仅s
 
 ## 用法
 
+ui-sdk 设置基础控件：`pnpm e2e e2e-ui-sdk-settings.mjs --keep`，真实组件与合成 API，
+通用/通知/更新三宽浅深色、44px、对比度、主题方向键、开关空格、等待防重复、配对失败重试与 agent 确认/隐藏边界。
+不创建真实配对码，不发送系统通知，不注册生产 agent bridge。直接运行脚本并加 `--baseline` 可只取旧版配对图。
+
 公开发行页验收：`pnpm e2e e2e-public-release-ui.mjs --keep`，使用真实本地 HTML/JS 与合成 shell IPC。
 覆盖三宽浅深色无令牌表单、单一下载动作、44px、键盘、打开失败和版本读取失败；不代表真实 Electron 下载或安装。
 设置 `DAILYBOT_PUBLIC_RELEASE_BASELINE=<ref>` 可额外生成旧版配对图；正常复跑不依赖旧提交。
