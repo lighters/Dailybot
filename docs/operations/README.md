@@ -127,6 +127,8 @@
 | 10-23 | [issue7-saved-results](issue7-saved-results-acceptance.md) | 已保存计数与手机首屏 |
 | 10-28 | [persistent-chain](2026-10-28-persistent-chain-acceptance.md) | P1 一次交付、技能、计划、目标的已有路径文案与边界（已集成验证） |
 
+- [连续失败状态E2E](2026-11-14-e2e-routine-failure-state.md)：API与UI暂停/等待一致、真实归属、临时路径守卫与负例；预算等待为合成状态。
+
 ### 计划与通知
 
 | 日期 | 记录 | 范围 |
