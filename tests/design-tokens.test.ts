@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { DESKTOP_TOKENS, TOKENS_SOURCE, desktopTokens, parseTokens, tokenSection } from '../scripts/sync-tokens.js';
 
@@ -6,13 +6,29 @@ import { DESKTOP_TOKENS, TOKENS_SOURCE, desktopTokens, parseTokens, tokenSection
 // (docs/design/design-system) carry copies that must not drift (AGENTS.md「界面改动」, Design.md「参考与目标」).
 const css = readFileSync(TOKENS_SOURCE, 'utf8');
 const tokens = parseTokens(css);
-const WEB_STYLESHEETS = ['web/src/styles.css', 'web/src/details.css', 'web/src/pairing.css'];
+const PAGE_STYLESHEET = 'web/src/page.css';
+const WEB_STYLESHEETS = readdirSync('web/src', { recursive: true })
+  .filter((entry): entry is string => typeof entry === 'string' && entry.endsWith('.css'))
+  .map(entry => `web/src/${entry.replaceAll('\\', '/')}`)
+  .sort();
 const DESKTOP_PAGES = ['desktop/electron/ui/index.html', 'desktop/electron/ui/settings.html', 'desktop/electron/ui/update.html'];
 const DESIGN_SYSTEM_TOKENS = 'docs/design/design-system/project/tokens.json';
 // Declared under :root[data-shell="desktop"] for the Mac client's title bar; a layout fact, not a design token.
 const LOCAL_PROPERTIES = new Set(['--titlebar']);
+// Fixed contract for page.css's 3 local aliases (not a general CSS parser).
+const PAGE_ALIAS_SELECTORS = '.page-card, .page-card-updated, .page-stage';
+const PAGE_ALIASES = new Map<string, string>([
+  ['--page-paper', 'var(--conversation-paper, var(--bg))'],
+  ['--page-neutral', 'var(--conversation-bubble, var(--surface))'],
+  ['--page-line', 'var(--conversation-line, var(--line))'],
+]);
+const PAGE_DOCK_CLEARANCE = '--page-dock-clearance';
+const PAGE_DOCK_PROVIDERS: [string, RegExp][] = [
+  ['web/src/App.tsx', /style=\{\{\s*'--page-dock-clearance'\s*:/u],
+  ['web/src/GroupConversation.tsx', /style\.setProperty\(\s*['"]--page-dock-clearance['"]\s*,/u],
+];
 const PROPERTY = /(--[a-z0-9-]+)\s*:/gu;
-const USE = /var\((--[a-z0-9-]+)/gu;
+const USE = /var\(\s*(--[a-z0-9-]+)/gu;
 
 interface TokenEntry { name: string; value: string | Record<string, string> }
 interface TokenFamily { tokens: TokenEntry[] }
@@ -37,6 +53,23 @@ function themed(entry: TokenEntry, theme: 'light' | 'dark'): string {
   return typeof entry.value === 'string' ? entry.value : entry.value[theme] ?? entry.value.light!;
 }
 
+function stripVerifiedPageAliasBlock(content: string): string {
+  const match = content.trimStart().match(/^\.page-card,\s*\.page-card-updated,\s*\.page-stage\s*\{([^}]*)\}/u);
+  expect(match, `${PAGE_STYLESHEET} 缺少 ${PAGE_ALIAS_SELECTORS} 局部别名块`).not.toBeNull();
+  const [block, body] = match!;
+  const selector = block.slice(0, block.indexOf('{')).replace(/\s+/gu, ' ').trim();
+  expect(selector).toBe(PAGE_ALIAS_SELECTORS);
+  expect([...body.matchAll(PROPERTY)].length, `${PAGE_STYLESHEET} 局部别名声明数`).toBe(PAGE_ALIASES.size);
+  const decls = body
+    .split(';')
+    .map(stmt => stmt.trim().match(/^(--[a-z0-9-]+)\s*:\s*(.+)$/u))
+    .filter((m): m is RegExpMatchArray => m !== null)
+    .map(m => [m[1]!, m[2]!.trim()] as const);
+  expect(decls.map(([name]) => name).sort(), `${PAGE_STYLESHEET} 局部别名`).toEqual([...PAGE_ALIASES.keys()].sort());
+  for (const [name, value] of decls) expect(value, `${PAGE_STYLESHEET} ${name}`).toBe(PAGE_ALIASES.get(name));
+  return content.replace(block, '');
+}
+
 describe('design tokens are declared once, at the top of styles.css', () => {
   it('declares the same dark values for the system theme and the pinned theme', () => {
     expect([...tokens.systemDark]).toEqual([...tokens.dark]);
@@ -47,19 +80,31 @@ describe('design tokens are declared once, at the top of styles.css', () => {
   });
 
   it('is the only place the web stylesheets declare custom properties', () => {
+    expect(WEB_STYLESHEETS).toContain(PAGE_STYLESHEET);
     for (const path of WEB_STYLESHEETS) {
       const content = readFileSync(path, 'utf8');
-      const rest = path === TOKENS_SOURCE ? content.slice(tokenSection(css).length) : content;
-      const declared = [...rest.matchAll(PROPERTY)].map(match => match[1]!).filter(name => !LOCAL_PROPERTIES.has(name));
+      const rest = path === TOKENS_SOURCE
+        ? content.slice(tokenSection(css).length)
+        : path === PAGE_STYLESHEET
+          ? stripVerifiedPageAliasBlock(content)
+          : content;
+      const declared = [...rest.matchAll(PROPERTY)]
+        .map(match => match[1]!)
+        .filter(name => !(path === TOKENS_SOURCE && LOCAL_PROPERTIES.has(name)));
       expect(declared, path).toEqual([]);
     }
   });
 
   it('defines every custom property the web stylesheets use', () => {
+    for (const [provider, pattern] of PAGE_DOCK_PROVIDERS) {
+      expect(readFileSync(provider, 'utf8'), `${provider} 供给 ${PAGE_DOCK_CLEARANCE}`).toMatch(pattern);
+    }
     for (const path of WEB_STYLESHEETS) {
       const used = new Set([...readFileSync(path, 'utf8').matchAll(USE)].map(match => match[1]!));
       for (const name of used) {
-        if (!LOCAL_PROPERTIES.has(name)) expect(tokens.light.has(name), `${path} 用到的 ${name}`).toBe(true);
+        if (path === PAGE_STYLESHEET && (PAGE_ALIASES.has(name) || name === PAGE_DOCK_CLEARANCE)) continue;
+        if (path !== PAGE_STYLESHEET && LOCAL_PROPERTIES.has(name)) continue;
+        expect(tokens.light.has(name), `${path} 用到的 ${name}`).toBe(true);
       }
     }
   });

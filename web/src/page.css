@@ -383,17 +383,6 @@
   margin: 0 0 14px;
 }
 
-.page-document-notice {
-  margin-bottom: 28px;
-  color: var(--text-3);
-  font-size: var(--font-caption);
-  line-height: var(--leading-reading);
-}
-
-.page-document-notice p {
-  margin: 0 0 4px;
-}
-
 .page-document pre,
 .page-card-preview pre {
   max-width: 100%;

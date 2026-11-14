@@ -39,8 +39,9 @@ for (const [name, viewport] of viewports) {
   if (name === 'phone') await page.click('.mobile-menu');
   await page.click('.bot-item[aria-label^="打开 会议助手"]');
   await page.click('.bot-heading');
-  const row = page.locator('.panel-row', { hasText: planName });
-  const remove = row.getByRole('button', { name: `删除计划“${planName}”` });
+  const removeName = `删除计划“${planName}”`;
+  const row = page.locator('.panel-row').filter({ has: page.getByRole('button', { name: removeName, exact: true }) });
+  const remove = row.getByRole('button', { name: removeName, exact: true });
   await remove.waitFor();
   await page.screenshot({ path: `${out}/routine-delete-row-${name}-${scheme}.png` });
 

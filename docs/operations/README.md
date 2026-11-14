@@ -13,6 +13,14 @@
 
 ## 本轮
 
+- [技术债当前主干集成](2026-11-14-debt-integration.md)：既有8PR与新token/E2E守卫组合304/3383、7场景及独审通过；保留未完成与像素差异边界。
+
+- [E2E登记补齐](2026-11-14-e2e-registry-coverage.md)：三个场景纳入runner，修复计划删除严格定位；完整业务/焦点断言保留。
+
+- [Rex / agy 全仓审计与架构迭代](2026-11-14-repository-audit.md)：四路证据、主控纠偏、五个原子PR与后续门禁；生产未变更。
+
+- [A-02 流式投影旧重载清理](2026-11-14-project-steps-cleanup.md)：20行冗余分派移除，调用链/Git证据、全量检查与独审；生产未更换。
+
 - [工作区改动整理](2026-11-14-worktree-reconciliation.md)：PRD/路线图保留，ui-sdk独立验证；模型引导与导航未完成改动隔离，备份和恢复位置。
 
 - [ui-sdk 设置控件统一审阅](2026-11-13-ui-sdk-settings-review.md)：通用/通知/更新接线、共享视觉 token 和手机对齐；三宽前后图、键盘、隔离回归与独审边界。
@@ -78,6 +86,8 @@
 
 - [2026-11-02 持久恢复验收](2026-11-02-persistent-recovery-acceptance.md)：退避、诚实状态、SIGKILL、独立审阅及本机发布。
 
+- [账号遗留CSS清理](2026-11-14-account-css-cleanup.md)：死选择器证据、完整回归、三宽像素一致和独审。
+
 ## 验收记录（按能力分组，组内按日期）
 
 ### 聊天与消息
@@ -96,6 +106,10 @@
 | 10-23 | [edit-before-send](2026-10-23-edit-before-send-acceptance.md) | 确认卡上先改再发（R4-09） |
 | 10-24 | [phone-first-tap](2026-10-24-phone-first-tap-acceptance.md) · [phone-message-gaps](2026-10-24-phone-message-gaps-acceptance.md) | 手机上第一次点按、消息下方空行 |
 | 10-27 | [pending-group](2026-10-27-pending-group-acceptance.md) | 从“待处理”打开群里的卡片 |
+
+- [Page旧说明CSS清理](2026-11-14-page-css-cleanup.md)：旧DOM替代证据、Page回归、三宽像素一致与独审。
+
+- [Page token 守卫](2026-11-14-page-token-coverage.md)：CSS枚举、局部别名合同、负例验证；仅测试改动。
 
 ### 资料与成果
 
@@ -135,6 +149,7 @@
 | 10-23 | [group-main-integration](2026-10-23-group-main-integration.md) · [issue23-group-reliability](issue23-group-reliability-acceptance.md) | 群聊合入主线、G1–G4 可靠性修复 |
 | 10-23 | [group-attachments](2026-10-23-group-attachments-acceptance.md) · [group-results](2026-10-23-group-results-acceptance.md) · [group-questions](2026-10-23-group-questions-acceptance.md) · [group-mention-echo](2026-10-23-group-mention-echo-acceptance.md) | issue #28 四项（分支方案） |
 | 10-24 | [group-rework](2026-10-24-group-rework-acceptance.md) · [group-command-cards](2026-10-24-group-command-cards-acceptance.md) · [group-drafts-integration](2026-10-24-group-drafts-integration.md) | 群里继续修改、成员的命令卡、四项草稿集成 |
+| 11-14 | [chat-pagination-dedup](2026-11-14-chat-pagination-dedup.md) | 群聊复用共享分页常量，HTTP逻辑不变，全量检查及独审 |
 | 10-24 | [pending-summary](2026-10-24-pending-summary-acceptance.md) | 待处理汇总（R4-07 方向 B） |
 
 ### 记忆、职责与技能
@@ -144,12 +159,14 @@
 | 10-18 | [g10-memory](g10-memory-acceptance.md) | 可控记忆（单个助手） |
 | 10-19 | [propose-memory](propose-memory-acceptance.md) | 模型提议记忆，含 10-24 更新 |
 | 10-21 | [skills](skills-acceptance.md) | 技能（R2-05） |
+| 11-14 | [summary-cleanup](2026-11-14-summary-cleanup.md) | 未调用摘要包装器删除，真实事务写入保留，全量检查及独审 |
 | 10-26 | [profile-proposal](2026-10-26-profile-proposal-acceptance.md) · [shared-memory](2026-10-26-shared-memory-acceptance.md) | 助手提议修改职责（R4-06）、共用记忆（R4-01） |
 
 ### 模型、工具与联网
 
 | 日期 | 记录 | 范围 |
 |---|---|---|
+| 11-14 | [budget-clock-tests](2026-11-14-budget-clock-tests.md) | 预算测试日期冻结，新增上海跨日真实预留验收，不改生产代码 |
 | 10-16 | [model-routing](model-routing-acceptance.md) | 模型自动选型，含 10-24 真实模型更新 |
 | 10-18 | [g5-capabilities](g5-capabilities-acceptance.md) | 能力说明 |
 | 10-19 | [weather-tool](weather-tool-acceptance.md) · [connect-model-prompt](connect-model-prompt-acceptance.md) | 天气工具、首次打开提示连接模型 |

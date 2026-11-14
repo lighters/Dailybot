@@ -349,6 +349,12 @@ pnpm exec electron-builder --projectDir desktop --mac --arm64 --publish never \
 - 设置无效时外壳弹出“这个验收构建的数据目录配置无效”并退出。正式包两个字段都没有。
 - 验收结束：`launchctl bootout gui/$(id -u)/com.dailybot.host.acceptance`，再删除验收目录与 `~/Library/Caches/com.dailybot.desktop.acceptance.ShipIt`、`~/Library/Caches/dailybot-acceptance-updater`。
 
+### 工程回归入口
+
+`pnpm e2e e2e-group-quote-recall.mjs e2e-skill-history.mjs e2e-routine-delete.mjs --keep`
+现已支持群聊引用撤回、技能历史恢复与计划删除；均使用隔离合成数据，按`scripts/e2e/README.md`设置浏览器与独立端口。
+`pnpm check`中的设计token测试扫描所有自有Web CSS，Page局部别名与运行时变量遵守现有合同，不能靠免检新增变量。
+
 ### ui-sdk 设置控件验证
 
 通用页主题选择用方向键切换，显示隐藏与归档助手用空格切换；设置按钮等待时保留焦点，不重复提交。
