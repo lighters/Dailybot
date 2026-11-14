@@ -28,31 +28,11 @@ function hasToolResultError(entry: EntryRecord | undefined): boolean {
 export type DeltaSink = (delta: { taskId: string; text: string }) => void;
 
 export function projectSteps(
-  stream: AgentEventStream,
-  sink: (step: TaskStep) => void,
-  onDelta?: DeltaSink
-): void;
-export function projectSteps(
   taskId: string,
   stream: AgentEventStream,
   sink: (step: TaskStep) => void,
   onDelta?: DeltaSink
-): void;
-export function projectSteps(
-  first: AgentEventStream | string,
-  second: AgentEventStream | ((step: TaskStep) => void),
-  third?: ((step: TaskStep) => void) | DeltaSink,
-  fourth?: DeltaSink
 ): void {
-  const taskId = typeof first === 'string' ? first : '';
-  const stream = typeof first === 'string' ? (second as AgentEventStream) : first;
-  const sink = typeof first === 'string'
-    ? (third as (step: TaskStep) => void)
-    : (second as (step: TaskStep) => void);
-  const onDelta = typeof first === 'string'
-    ? fourth
-    : (third as DeltaSink | undefined);
-
   const steps = new Map<string, TaskStep>();
   const contentBlocks = new Map<number, string>();
 
