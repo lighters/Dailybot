@@ -36,6 +36,8 @@ outputs/public-release-20261113/*
 !outputs/public-release-20261113/public-release-ui.json
 !outputs/public-release-20261113/review.md
 !outputs/public-release-20261113/verification.json
+!outputs/public-release-20261113/signed-native-upgrade.json
+!outputs/public-release-20261113/signed-native-prompt.png
 !outputs/goal-first-screen-20261113/
 outputs/goal-first-screen-20261113/*
 !outputs/goal-first-screen-20261113/before-1280.png

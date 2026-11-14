@@ -1,8 +1,9 @@
-# 固定自签名与公开发行 · 分支验收
+# 固定自签名与公开发行 · 分支与首发验收
 
 日期：2026-11-13。基线 `85ef2848`，分支 `feat/public-release`。Owner 选择免费固定自签名、公开下载和应用内更新。
+前半部分保留证书就绪前的分支阶段证据；首包发布、匿名安装及原生升级结果见下方「首个固定签名公开版」。
 
-## 交付事实
+## 分支阶段交付事实（首发前）
 
 - 公开发行仓库 [lighters/Dailybot-Releases](https://github.com/lighters/Dailybot-Releases) 已创建，只提交公开说明。
   源码 `lighters/Dailybot` 实际仍为 PRIVATE。当前没有 Release 或安装包；固定下载 URL 尚不可用。
@@ -40,10 +41,47 @@
 [最终精简凭证](../../outputs/public-release-20261113/verification.json)分别记录最终检查、浏览器及实际公开仓库状态。
 匿名请求确认发行仓库 HTTP 200 且 private=false，latest Release HTTP 404；这证明发行页公开、首包确实尚未发布。
 
-## 尚未完成
+## 首个固定签名公开版
 
-钥匙串当前没有有效签名身份。按 runbook“证书由用户自己创建，开发代理不创建也不导出它”，
-Owner 需创建并信任 `Dailybot Local Signing`，备份证书与私钥；代理只检查公开身份和调用 codesign。
-证书就绪后还需合入主干、生成首个固定签名包、核验匿名下载，并在另一台 Mac 实测首次安装及连续两版更新。
-现有 ad-hoc 版需手动替换一次。当前应用和服务未因本轮分支实现被更换或重启，未发布 GitHub Release。
-无数据结构迁移；回滚代码恢复私有更新方式，但旧 token 文件需用户仍有有效权限。发布后的签名变更必须安排手动切换，不能假定自动升级可跨身份。
+Owner 创建并信任 `Dailybot Local Signing` 后，代理核验有效身份并调用 codesign，未创建、读取或导出私钥。
+证书 SHA-1 为 `82AB7E94B0921BD238BC9CE68AF0CD1025501289`，有效期至 `2027-11-13T14:06:17Z`。
+
+PR #115 已合入，发布从干净且已推送的 main `5ed4ded9cd5a5d824c72580c92e26b9c4ea4b9fb` 执行 `pnpm release`。
+主干 `TMPDIR=/tmp`、Node 26.13.0 的完整检查通过：303 文件、3378 项测试、类型检查、Web 与桌面构建。
+生产包使用默认时间戳，运行载荷仍是 Node 24.19.0，没有模型档位、预算或数据结构变更。
+
+- [公开版本 v0.20261113.0](https://github.com/lighters/Dailybot-Releases/releases/tag/v0.20261113.0) 已正式发布，非草稿。
+- [固定下载地址](https://github.com/lighters/Dailybot-Releases/releases/latest/download/Dailybot-mac-arm64.dmg) 已实际匿名返回 200，
+  下载完整 195545006 字节的 DMG；SHA-256 为 `a7d7d50ecae7479875deac4b716c765fd595bed45db3dfe1de4bad0a186a1c02`。
+- 四项公开资产为固定 DMG、`Dailybot-0.20261113.0-arm64-mac.zip`、其 blockmap 与 `latest-mac.yml`。
+  匿名读取 GitHub 元数据后，将每项服务端 SHA-256 digest、大小与本地已发布文件逐项比对，全部一致。
+- 源码仓库再次确认 PRIVATE，发行仓库 PUBLIC；私有 `v0.20261113.0` tag 指向上述源码提交，
+  公开同名 tag 指向发行仓库自身的 `475b2c25def244ab0c3f51e8b08206ab5e8d811a`，没有公开源码。
+- 下载到本机的公开 DMG 通过 `hdiutil verify` 和应用 `codesign --verify --deep --strict`，
+  designated requirement 的叶证书哈希与上述固定身份一致，包内包含 `app-update.yml`。
+- 从这份匿名下载的 DMG 手动替换 `/Applications/Dailybot.app`，完成 ad-hoc 到固定身份的一次性切换。
+  客户端与应用内宿主已重新启动，HTTP 健康、版本 `0.20261113.0`、源码 SHA 正确、`dirty=false`、schema 12；
+  数据目录、宿主 instance 与 LAN 设置前后一致。旧应用保留在标准 `previous-app` 备份位置。
+
+## 同机隔离的真实原生升级
+
+从相同源码提交构建 `0.20261113.600` → `0.20261113.601`，两包均使用上述固定证书，均通过 deep/strict 校验。
+验收包用独立 appId、写死的验收 HOME、独立 `com.dailybot.host.acceptance` 服务和本机 generic HTTP 更新源；
+只在这些验收包使用 `mac.timestamp=none`。生产包没有这些隔离字段，保留默认时间戳与公开 GitHub 源。
+
+通过真实 Electron 的更新提示窗口点击「立即更新」，实际执行 ZIP 下载、Squirrel.Mac 签名身份核对、应用替换和重启。
+B 的 HTTP 健康与目标版本正确，升级前创建的合成 Bot 保留；数据快照存在，`previous-app` 为 A，pending marker 已清理，
+前后应用指定要求的叶证书哈希相同；未触发真实模型调用。验收服务和客户端已退出，正式宿主继续健康。
+[精简原生凭证](../../outputs/public-release-20261113/signed-native-upgrade.json)与
+[本人已查看的真实提示窗口](../../outputs/public-release-20261113/signed-native-prompt.png)仅包含合成数据。
+
+前两次夹具尝试分别暴露 requirement 读取 stdout 的解析问题、`--dir` 未生成 `app-update.yml` 的打包问题；
+修正为读取正确输出并以 ZIP 目标构建后，上述原生升级通过。未把失败尝试算作成功，也未改变产品代码掩盖它们。
+`--local` 同样使用目录目标，其后续更新配置需单独补齐验证，已记入 ROADMAP；本次公开 ZIP/DMG 包含该文件。
+
+## 剩余验收与兼容性
+
+另一台 Mac 的首次安装、Gatekeeper 放行和跨电脑连续升级尚未实测。
+本机隔离升级走本机更新源，不能声称已验证跨电脑或公开网络中的完整 A→B 升级。
+公开下载已通过独立匿名请求并实际安装；本轮没有数据结构迁移，也未读取或修改用户模型连接及预算配置。
+后续发布沿用同一证书及私钥；签名身份变化需安排手动安装。证书备份仍由 Owner 自行保管。

@@ -352,7 +352,8 @@ pnpm exec electron-builder --projectDir desktop --mac --arm64 --publish never \
 ### 安装与首次打开
 
 1. 从[公开发行页](https://github.com/lighters/Dailybot-Releases)下载 `Dailybot-mac-arm64.dmg`，把 Dailybot 拖到“应用程序”。
-   首个固定签名版本发布后，[固定下载地址](https://github.com/lighters/Dailybot-Releases/releases/latest/download/Dailybot-mac-arm64.dmg)始终指向最新包；尚未发布时不可下载。
+   [固定下载地址](https://github.com/lighters/Dailybot-Releases/releases/latest/download/Dailybot-mac-arm64.dmg)始终指向最新包；
+   首个固定签名版 `v0.20261113.0` 已于 2026-11-13 发布并完成本机匿名下载安装。
 2. 应用由本机自签名证书“Dailybot Local Signing”签名，没有公证。首次打开被 macOS 拦截时，在“系统设置 → 隐私与安全性”点“仍要打开”。
 3. 直接从 DMG 或被 macOS 临时挂载（路径含 `/Volumes/` 或 `AppTranslocation`）运行时，客户端只显示“请先把 Dailybot 拖到“应用程序”再打开”，不会安装服务，也不检查更新。
 
@@ -488,6 +489,10 @@ pnpm exec electron-builder --projectDir desktop --mac --arm64 --publish never \
 发布过程出错时，只清理自己创建的草稿 Release 与 tag；Release 已是“已发布”或状态未知时不删除，请手动核对。中途被强行中断（例如 Ctrl-C 或杀掉进程）时清理不会运行，要自己查并删掉草稿 Release 与远端、本地 tag（2026-10-27 发生过一次）。
 
 ### 本地安装（`--local`）
+
+已知待办（2026-11-13）：独立目录构建不会生成 `app-update.yml`，后续下载更新会缺少缓存配置；
+`--local` 的目录包需专项补齐验证。要保留当前公开更新能力，可安装完整发布生成的 DMG；
+本次 `v0.20261113.0` 已从公开 DMG 安装，包含该配置，见[首发验收](2026-11-13-public-release-acceptance.md)。
 
 前置条件与完整发布相同，只是不需要 `gh`（仍要求在 `main`、工作区干净、HEAD 已推送，这样装上的版本能追溯到提交）。版本号按同样规则从远端 tag 算出，但**不打 tag**；宿主的 `/api/health` 和 `pnpm service status` 用版本号加提交标识这次构建。同一天之后再做完整发布会用到同一个版本号，已装的本地版本不会被它更新（本机已经是更新的代码），第二天恢复正常。
 
