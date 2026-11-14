@@ -13,6 +13,8 @@
 
 ## 本轮
 
+- [E2E债务第三批](2026-11-14-e2e-debt-batch3.md)：失败计划/交办队列状态投影、种子边界和负例；87/118登记，计划历史手机焦点#130独立保留。
+
 - [E2E债务第二批](2026-11-14-e2e-debt-batch2.md)：首屏、技能编辑与单双聊丢回执4项纳入runner；85/118登记、负例和6项相关回归通过。
 
 - [技术债当前主干集成](2026-11-14-debt-integration.md)：既有8PR与新token/E2E守卫组合304/3383、7场景及独审通过；保留未完成与像素差异边界。
@@ -127,6 +129,8 @@
 | 10-23 | [issue7-saved-results](issue7-saved-results-acceptance.md) | 已保存计数与手机首屏 |
 | 10-28 | [persistent-chain](2026-10-28-persistent-chain-acceptance.md) | P1 一次交付、技能、计划、目标的已有路径文案与边界（已集成验证） |
 
+- [连续失败状态E2E](2026-11-14-e2e-routine-failure-state.md)：API与UI暂停/等待一致、真实归属、临时路径守卫与负例；预算等待为合成状态。
+
 ### 计划与通知
 
 | 日期 | 记录 | 范围 |
@@ -143,6 +147,8 @@
 | 10-28 | [github-issue-triage](2026-10-28-github-issue-triage.md) | GitHub 开放 issue 分流：已解决项、转入路线图的 feature 与保留验收边界 |
 
 - [丢回执E2E加固](2026-11-14-e2e-lost-receipts.md)：真实HTTP准入、requestId/taskId幂等、附件快照与未达改写，移除固定等待。
+
+- [未开始交办队列E2E](2026-11-14-e2e-delegation-queue-state.md)：精确父子任务/计划顺序与页面投影、浏览无写副作用、合成边界。
 
 ### 助手协作与群聊
 
