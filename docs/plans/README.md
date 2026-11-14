@@ -6,6 +6,7 @@
 
 | 文件 | 内容 |
 |---|---|
+| [2026-11-13-rex-repository-audit.md](2026-11-13-rex-repository-audit.md) | Rex 调度四路 agy 审计，证据门禁、独立分支与自动迭代边界 |
 | [2026-11-13-public-release.md](2026-11-13-public-release.md) | 固定自签名与公开发行仓库，匿名更新和固定 DMG 下载；证书与真实发布待完成 |
 | [2026-11-13-inbox-read.md](2026-11-13-inbox-read.md) | 计划结果完整快照与最新读取准入，专项/独审及组合分别记 |
 | [2026-11-13-botdetails-read.md](2026-11-13-botdetails-read.md) | 助手详情读取事实、可信写回执与原表单草稿；专项/独审通过，组合已通过 |
