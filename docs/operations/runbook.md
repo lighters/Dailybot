@@ -4,6 +4,10 @@
 密钥表单局部修复验证：构建后运行 `pnpm e2e e2e-workspace-models.mjs --keep`。
 使用隔离合成服务，检查浅深色三宽字段、错误后输入保留、验证后保存与预算不变；不使用真实密钥。
 
+桌面窗口间距排查：`?shell=desktop` 且视口大于 800px 时，收起栏宽 96px；
+普通网页收起栏仍宽 72px。原生红黄绿按钮由 Electron `hiddenInset` 提供，网页截图不含系统按钮；
+[本次验证范围](2026-11-16-desktop-titlebar-spacing-acceptance.md)。
+
 ## 临时固定企业授权码（2026-11-07，网关部署前）
 
 Owner 要求临时固定码：`DAILYBOT-ENTERPRISE-2026`。这是随代码公开的启用开关，不是安全许可或上游凭据。

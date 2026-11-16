@@ -1304,6 +1304,9 @@ details.task-steps-timeline[open]>.task-steps-summary{margin-bottom:4px}
 /* Mac client (?shell=desktop): the title bar is hidden and an empty strip in the page (.titlebar-drag) drags the window,
    so nothing clickable sits in that band. The rail runs behind the window controls; browsers never set this. */
 :root[data-shell="desktop"]{--titlebar:28px}
+@media(min-width:801px){
+  :root[data-shell="desktop"] .sidebar:not(.expanded){width:96px}
+}
 /* Below every popover and panel (lowest is 12); the system handles the drag, so it must receive pointer events. */
 :root[data-shell="desktop"] .titlebar-drag{
   position:fixed;

@@ -13,6 +13,8 @@
 
 ## 本轮
 
+- [桌面窗口按钮间距](2026-11-16-desktop-titlebar-spacing-acceptance.md)：客户端收起栏加宽 24px，三宽渲染与独立源码审阅；未安装发布。
+
 - [真实工作入门](2026-11-14-real-work-onboarding-acceptance.md)：正式宿主拒绝默认Faux、新欢迎/共用连接/返回草稿，计划等待与旧模拟恢复；119全集及独审。
 
 - [原消息聚焦与成果导航](2026-11-14-navigation-focus-acceptance.md)：#130、手机归档、未保存候选与保存后迟到筛选；真实浏览器失败/修后和独立审阅。
