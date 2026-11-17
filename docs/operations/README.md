@@ -13,6 +13,8 @@
 
 ## 本轮
 
+- [外观与主题配置](2026-11-16-appearance-themes-acceptance.md)：T3 风格预览卡、六套主题、自定义颜色与 JSON、本地偏好、三宽及独审修复；含 11/17 整卡点击及说明／返回对齐。
+
 - [桌面窗口按钮间距](2026-11-16-desktop-titlebar-spacing-acceptance.md)：客户端收起栏加宽 24px，三宽渲染与独立源码审阅；未安装发布。
 
 - [真实工作入门](2026-11-14-real-work-onboarding-acceptance.md)：正式宿主拒绝默认Faux、新欢迎/共用连接/返回草稿，计划等待与旧模拟恢复；119全集及独审。

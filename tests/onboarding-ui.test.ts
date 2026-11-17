@@ -339,7 +339,10 @@ describe('Real Work Onboarding welcome, skip & legacy simulation markers', () =>
         {
           value: {
             theme: 'light',
-            onTheme: noop,
+            onTheme: () => true,
+            appearance: { light: 'dailybot', dark: 'dailybot', custom: [] },
+            onAppearance: () => true,
+            onPreview: noop,
             showAll: false,
             onToggleShowAll: noop,
             onModelsChanged: noop,

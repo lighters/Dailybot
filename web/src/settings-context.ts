@@ -1,11 +1,15 @@
 import { createContext, useContext } from 'react';
 import type { ModelAvailability } from './api';
-import type { Theme } from './theme';
+import type { AppearancePreferences, Theme } from './theme';
+import type { ThemePalette } from './theme-palettes';
 
 /** App state the Settings sections change; sections take no props so other branches can add sections the same way. */
 export type SettingsHooks = {
   theme: Theme;
-  onTheme: (theme: Theme) => void;
+  onTheme: (theme: Theme) => boolean;
+  appearance: AppearancePreferences;
+  onAppearance: (appearance: AppearancePreferences) => boolean;
+  onPreview: (palette: ThemePalette | undefined) => void;
   showAll: boolean;
   onToggleShowAll: () => void;
   onModelsChanged: (connected?: boolean) => void;

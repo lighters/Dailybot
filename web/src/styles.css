@@ -1478,16 +1478,6 @@ details.task-steps-timeline[open]>.task-steps-summary{margin-bottom:4px}
 .settings-invite p{display:flex;align-items:center;flex-wrap:wrap;gap:var(--space-2);overflow-wrap:anywhere}
 .settings-invite .settings-button{margin:0;text-decoration:none}
 .settings-card .connection-list{margin:0;padding:0 18px}
-.settings-theme-control{display:inline-flex;gap:var(--space-1);padding:var(--space-1);max-width:100%}
-.settings-theme-control{border:1px solid var(--line);border-radius:var(--radius-pill);background:var(--surface)}
-.settings-theme-control [data-slot="segmented-control-item"]{
-  height:var(--control-l);min-width:var(--control-l);padding:0 var(--space-3);border:1px solid transparent;
-  border-radius:var(--radius-pill);font-size:var(--font-footnote);color:var(--text-2);background:transparent;
-}
-.settings-theme-control [data-slot="segmented-control-item"][data-checked]{
-  background:var(--bg);border-color:var(--accent-text);color:var(--accent-text);font-weight:600;
-}
-.settings-theme-control [data-slot="segmented-control-item"]:focus-visible{outline:2px solid var(--accent-text);outline-offset:2px}
 .settings-switch-row{display:grid;grid-template-columns:minmax(0,1fr) auto}
 .settings-switch[data-slot="switch"]{
   position:relative;width:52px;height:var(--control-l);padding:0;border:0;border-radius:var(--radius-pill);background:transparent;

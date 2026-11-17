@@ -35,8 +35,12 @@ beforeEach(() => {
   vi.stubGlobal('location', { hash: '', pathname: '/', search: '' });
   vi.stubGlobal('window', {
     setInterval, clearInterval, addEventListener: () => {}, removeEventListener: () => {},
+    matchMedia: () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }),
   });
-  vi.stubGlobal('document', { hidden: false, documentElement: { dataset: {} } });
+  vi.stubGlobal('document', {
+    hidden: false,
+    documentElement: { dataset: {}, style: { setProperty: () => {}, removeProperty: () => {} } },
+  });
   vi.mocked(api).mockImplementation(async path => {
     if (path === '/api/bots') return { bots: [{ botId: 'selected-bot', isMain: true }] };
     if (path === '/api/groups') return { groups: [] };

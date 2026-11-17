@@ -307,7 +307,16 @@ describe('model routing badges and connection rows', () => {
   };
   const overview = (patch: object) => renderToStaticMarkup(createElement(ConnectionsOverview, { state: { ...state, ...patch } }));
   it('shows a loading state with no placeholder numbers before data arrives', () => {
-    const hooks = { theme: 'system' as const, onTheme() {}, showAll: false, onToggleShowAll() {}, onModelsChanged() {} };
+    const hooks = {
+      theme: 'system' as const,
+      onTheme: () => true,
+      appearance: { light: 'dailybot', dark: 'dailybot', custom: [] },
+      onAppearance: () => true,
+      onPreview() {},
+      showAll: false,
+      onToggleShowAll() {},
+      onModelsChanged() {},
+    };
     const html = renderToStaticMarkup(createElement(SettingsContext.Provider, { value: hooks }, createElement(UsageSettings)));
     expect(html).toContain('正在读取模型连接…');
     expect(html).not.toContain('今日真实请求');
@@ -403,7 +412,7 @@ describe('account menu', () => {
     const html = menu({ text: '已连接 · 最近回复正常 14:30', tone: 'ok' }, true);
     expect(html).toContain('role="menu"');
     for (const label of ['设置…', '切换深色']) expect(html).toContain(label);
-    // Detailed appearance and pairing remain in Settings → 通用.
+    // Detailed appearance and pairing stay in their settings sections.
     expect(html).not.toContain('外观');
     expect(menu({ text: '', tone: 'ok' })).not.toContain('role="menu"');
   });

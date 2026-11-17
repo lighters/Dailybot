@@ -8,6 +8,7 @@ import { UpdatesSettings } from '../web/src/UpdatesSettings';
 describe('settings routing', () => {
   it('opens a known section from the URL hash and ignores anything else', () => {
     expect(settingsSectionFromHash('#settings/general')).toBe('general');
+    expect(settingsSectionFromHash('#settings/appearance')).toBe('appearance');
     expect(settingsSectionFromHash('#settings/computer')).toBe('computer');
     expect(settingsSectionFromHash('#settings/usage')).toBe('usage');
     expect(settingsSectionFromHash('#settings/updates')).toBe('updates');
@@ -24,7 +25,7 @@ describe('settings routing', () => {
 describe('settings dialog', () => {
   it('lists the real sections with the open one marked and titled', () => {
     expect(SETTINGS_SECTIONS.map(section => section.label)).toEqual([
-      '通用', '通知', '模型服务', '应用连接', '消息渠道', '应用快照', '电脑操作',
+      '通用', '外观', '通知', '模型服务', '应用连接', '消息渠道', '应用快照', '电脑操作',
       '联网搜索', '共用记忆', '技能', '权限', '用量与预算', '更新',
     ]);
     const html = renderToStaticMarkup(createElement(SettingsDialog, { section: 'updates', onSection() {}, onClose() {} }));

@@ -1,10 +1,8 @@
 import { useEffect, useState } from 'react';
-import { SegmentedControl, SegmentedControlItem } from '@ui-sdk/react/segmented-control';
 import { Switch, SwitchThumb } from '@ui-sdk/react/switch';
 import { SettingsButton } from './SettingsButton';
 import { api, ApiError } from './api';
 import { useSettingsHooks } from './settings-context';
-import { THEME_LABELS, THEMES } from './theme';
 
 type DeviceStatus = { localAuthorization: boolean; requiresPairing: boolean };
 type Invite = { enabled: boolean; pairingCode?: string; urls?: string[]; message?: string };
@@ -16,26 +14,8 @@ export function GeneralSettings() {
   return (
     <>
       <section className="settings-group">
-        <h3>外观</h3>
+        <h3>助手列表</h3>
         <div className="settings-card">
-          <div className="settings-row">
-            <div className="settings-row-text"><strong>主题</strong><small>跟随系统，或固定浅色、深色；只保存在这台设备</small></div>
-            <div className="settings-row-control">
-              <SegmentedControl
-                className="settings-theme-control"
-                aria-label="主题"
-                value={hooks.theme}
-                onValueChange={value => {
-                  const theme = THEMES.find(theme => theme === value);
-                  if (theme) hooks.onTheme(theme);
-                }}
-              >
-                {THEMES.map(theme => (
-                  <SegmentedControlItem key={theme} value={theme}>{THEME_LABELS[theme]}</SegmentedControlItem>
-                ))}
-              </SegmentedControl>
-            </div>
-          </div>
           <div className="settings-row settings-switch-row">
             <div className="settings-row-text"><strong>显示隐藏与归档的助手</strong><small>左栏也列出你隐藏或归档的助手</small></div>
             <div className="settings-row-control">

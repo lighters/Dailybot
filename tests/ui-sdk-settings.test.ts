@@ -2,6 +2,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { GeneralSettings } from '../web/src/GeneralSettings';
+import { AppearanceSettings } from '../web/src/AppearanceSettings';
 import { NotificationSettingsView } from '../web/src/NotificationSettings';
 import { UpdatesSettings } from '../web/src/UpdatesSettings';
 import { SettingsContext } from '../web/src/settings-context';
@@ -9,16 +10,38 @@ import { SettingsContext } from '../web/src/settings-context';
 const noop = () => {};
 
 describe('settings use named ui-sdk controls without changing their actions', () => {
-  it('renders theme as a single-choice group and the assistant preference as a switch', () => {
+  const hooks = {
+    theme: 'light' as const,
+    showAll: true,
+    onTheme: () => true,
+    appearance: { light: 'dailybot', dark: 'dailybot', custom: [] },
+    onAppearance: () => true,
+    onPreview: noop,
+    onToggleShowAll: noop,
+    onModelsChanged: noop,
+  };
+  it('keeps the assistant preference in general and offers appearance at its unique entry', () => {
     const html = renderToStaticMarkup(createElement(SettingsContext.Provider, {
-      value: { theme: 'light', showAll: true, onTheme: noop, onToggleShowAll: noop, onModelsChanged: noop },
+      value: hooks,
     }, createElement(GeneralSettings)));
-    expect(html).toContain('data-slot="segmented-control"');
-    expect(html).toContain('role="radiogroup"');
-    expect(html).toContain('aria-label="主题"');
-    expect(html.match(/role="radio"/gu)).toHaveLength(3);
+    expect(html).not.toContain('role="radiogroup"');
     expect(html).toContain('data-slot="switch-thumb"');
     expect(html).toContain('aria-label="显示隐藏与归档的助手"');
+  });
+
+  it('renders mode cards and independent light/dark palette choices with accessible names', () => {
+    const html = renderToStaticMarkup(createElement(SettingsContext.Provider, {
+      value: hooks,
+    }, createElement(AppearanceSettings)));
+    expect(html).toContain('data-slot="segmented-control"');
+    expect(html).toContain('aria-label="配色模式"');
+    expect(html.match(/role="radio"/gu)).toHaveLength(3);
+    expect(html.match(/data-slot="toggle"/gu)).toHaveLength(12);
+    expect(html.match(/aria-pressed="true"/gu)).toHaveLength(2);
+    expect(html).toContain('aria-label="浅色使用海洋"');
+    expect(html).toContain('aria-label="深色使用海洋"');
+    expect(html).toContain('创建主题');
+    expect(html).toContain('导入主题');
   });
 
   it('keeps notification actions named and unavailable while a request is running', () => {

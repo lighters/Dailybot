@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactElement } from 'react';
 import { ComputerSettings } from './ComputerSettings';
 import { GeneralSettings } from './GeneralSettings';
+import { AppearanceSettings } from './AppearanceSettings';
 import { Icon, type IconName } from './icons';
 import { ModelsSettings, BudgetSettings } from './ModelPanel';
 import { UpdatesSection } from './UpdatesSettings';
@@ -31,8 +32,10 @@ function AppshotsSettings() {
 }
 
 export const SETTINGS_SECTIONS: SettingsSection[] = [
-  { id: 'general', label: '通用', group: '应用', description: '调整工作空间的外观与使用方式。',
+  { id: 'general', label: '通用', group: '应用', description: '调整助手列表与设备访问方式。',
     icon: 'sliders', Component: GeneralSettings },
+  { id: 'appearance', label: '外观', group: '应用', description: '为浅色与深色，搭配你喜欢的主题。',
+    icon: 'sun', Component: AppearanceSettings },
   { id: 'notifications', label: '通知', group: '应用', description: '选择何时接收工作进展与提醒。',
     icon: 'bell', Component: NotificationSettings },
   { id: 'models', label: '模型服务', group: '连接与沟通', description: 'Dailybot 根据任务档位，从已连接服务中自动选用模型。',

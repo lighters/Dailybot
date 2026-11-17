@@ -55,15 +55,20 @@ host与场景日志直接落盘；seed使用`.stdout.log`、`.stderr.log`，仅s
 正常host默认未连接；runner仅为离线场景传 `--test-simulation`，first-run/workspace-visual等生产模式不传。
 宿主fixture显式 `testSimulation: true`；不能在用户环境用此选项做真实工作，也不通过HTTP开启。
 
-原118个场景及新增真实工作入门共119个 `e2e*.mjs` 已登记；`tests/e2e-registry.test.ts` 对照 runner 公布列表与实际文件。
+原118个场景、新增真实工作入门与主题配置共120个 `e2e*.mjs` 已登记；`tests/e2e-registry.test.ts` 对照 runner 公布列表与实际文件。
 新增脚本必须同步 recipe；登记不等于执行通过，实跑状态见[118项验收](../../docs/operations/2026-11-14-e2e118-acceptance.md)。
 
 `pnpm e2e e2e-routine-runs.mjs --keep` 验证计划历史身份/顺序、同名其他计划隔离、单群聊天原消息焦点、
 缺失目标、正常关闭返回与迟到读取取消，保留[#130](https://github.com/lighters/Dailybot/issues/130)的375px失败断言。
 双问答卡、收件箱、搜索设置、连接器编辑和 selfHosted 场景由 recipe 单独准备，不依赖上一个场景的数据。
 
+主题配置：`pnpm e2e e2e-appearance.mjs --keep`，空隔离正式宿主、真实 App 和设备本地偏好，
+验证旧明暗偏好、浅深独立选择、系统切换、跨标签同步、草稿预览与取消恢复、刷新、实际 JSON 下载和本地文件导入、
+无效输入不覆盖、删除回退、存储失败提示；外观／编辑／导入三宽截图，无真实模型调用。
+只支持 Dailybot 的颜色 JSON，不支持 T3/VS Code 文件或任意 CSS。
+
 ui-sdk 设置基础控件：`pnpm e2e e2e-ui-sdk-settings.mjs --keep`，真实组件与合成 API，
-通用/通知/更新三宽浅深色、44px、对比度、主题方向键、开关空格、等待防重复、配对失败重试与 agent 确认/隐藏边界。
+通用/外观/通知/更新三宽浅深色、44px、对比度、模式方向键、浅深配色 agent 动作、开关空格、等待防重复、配对失败重试与 agent 确认/隐藏边界。
 不创建真实配对码，不发送系统通知，不注册生产 agent bridge。直接运行脚本并加 `--baseline` 可只取旧版配对图。
 
 公开发行页验收：`pnpm e2e e2e-public-release-ui.mjs --keep`，使用真实本地 HTML/JS 与合成 shell IPC。

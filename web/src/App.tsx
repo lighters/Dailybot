@@ -57,7 +57,8 @@ import { AttachmentChips } from './AttachmentChips';
 import { ComposerMenu } from './ComposerMenu';
 import { ComposerQuote, RecallDialog } from './MessageActions';
 import { ChatFind } from './ChatFind';
-import { applyTheme, readTheme, saveTheme } from './theme';
+import { applyTheme, readAppearance, readTheme, saveAppearance, saveTheme } from './theme';
+import type { ThemePalette } from './theme-palettes';
 import { botFromOpenHash } from './shell';
 import type { CommandDecision } from '../../src/computer/capability.js';
 import type { GroupListing } from '../../src/contracts/group-chat';
@@ -188,6 +189,29 @@ export function App() {
   const [startersOpen, setStartersOpen] = useState(false);
   const [plusOpen, setPlusOpen] = useState(false);
   const [theme, setTheme] = useState(readTheme);
+  const [appearance, setAppearance] = useState(readAppearance);
+  const [previewPalette, setPreviewPalette] = useState<ThemePalette>();
+  useEffect(() => {
+    const media = window.matchMedia('(prefers-color-scheme: dark)');
+    const effective = previewPalette
+      ? { light: previewPalette.id, dark: previewPalette.id, custom: [previewPalette] }
+      : appearance;
+    const update = () => applyTheme(theme, effective);
+    update();
+    media.addEventListener('change', update);
+    return () => media.removeEventListener('change', update);
+  }, [theme, appearance, previewPalette]);
+  useEffect(() => {
+    const sync = (event: StorageEvent) => {
+      if (event.key !== null && !['dailybot.theme', 'dailybot.appearance'].includes(event.key)) return;
+      const nextTheme = readTheme();
+      const nextAppearance = readAppearance();
+      setTheme(nextTheme);
+      setAppearance(nextAppearance);
+    };
+    window.addEventListener('storage', sync);
+    return () => window.removeEventListener('storage', sync);
+  }, []);
   const closePlus = useCallback(() => setPlusOpen(false), []);
   const [library, setLibrary] = useState<ContextNote[]>([]);
   const savedResults = useMemo(() => new Set(library.flatMap(note => note.fromResult ? [note.fromResult.taskId] : [])), [library]);
@@ -1806,7 +1830,16 @@ export function App() {
   }, []);
   const settingsHooks: SettingsHooks = {
     theme,
-    onTheme: next => { setTheme(next); saveTheme(next); applyTheme(next); },
+    onTheme: next => {
+      setTheme(next);
+      return saveTheme(next);
+    },
+    appearance,
+    onAppearance: next => {
+      setAppearance(next);
+      return saveAppearance(next);
+    },
+    onPreview: setPreviewPalette,
     showAll,
     onToggleShowAll: () => setShowAll(!showAll),
     onModelsChanged: connected => { void handleModelsChanged(pendingConnectReturn, connected); },
