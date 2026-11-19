@@ -1,0 +1,59 @@
+{
+  "passed": 19,
+  "checks": [
+    "Direct editing updates the document",
+    "Scoped demo edit changes the headline",
+    "Undo restores the manual headline",
+    "Generated file and rendered preview use the edited content",
+    "Local structure checks execute on the generated file",
+    "Manual source edit marks the preview stale",
+    "Missing heading produces a visible failed check",
+    "Refresh preview uses the latest file version",
+    "Regeneration protects manually edited source",
+    "Unsupported or negated instruction does not execute",
+    "Reload preserves the draft and manual content",
+    "View tabs support arrow-key navigation",
+    "Mobile project drawer opens",
+    "Opening an object closes the drawer and preserves its contents",
+    "Escape returns focus to the project trigger",
+    "Mobile collaboration keeps the same composer",
+    "Collaboration dismissal restores content and focus",
+    "375px page has no horizontal overflow",
+    "Exported HTML downloads and contains the current page and viewport metadata"
+  ],
+  "scope": "Synthetic static prototype; no model, host, production data or external application operations",
+  "files": [
+    {
+      "path": "docs/design/directions/workbench-next.html",
+      "sha256": "c54c1eb58a38796e7df74ab3c9909234c6bda25d13f48cc1c628b16bdc8ad32f"
+    },
+    {
+      "path": "docs/design/directions/workbench-next.source.html",
+      "sha256": "61ceb61baaaa5f074a215ecec05f652a2a6a4ce143ab72e491bb1d53b6bfcd9d"
+    },
+    {
+      "path": "docs/design/directions/workbench-next.build.mjs",
+      "sha256": "a0b1581768b5bb34f99ee0e340dce99dd9a22048a8dd7398e40652364a1399d1"
+    },
+    {
+      "path": "docs/design/assets/2026-11-16-workbench-prototype/overview-1280.png",
+      "sha256": "b90dd5d42fbc6f58325d0625823862f10aa157edb23526aa0ef0d27ac38b1f3b"
+    },
+    {
+      "path": "docs/design/assets/2026-11-16-workbench-prototype/overview-1920.png",
+      "sha256": "b4bc8548a777c725169d3b0434efc4185da43f311c29970ffb2560d2b71c6402"
+    },
+    {
+      "path": "docs/design/assets/2026-11-16-workbench-prototype/overview-375-lower.png",
+      "sha256": "72e3aa5b7f32d93f6342c2fff6db4f68e13529ea16d54a6be6998467855b6c42"
+    },
+    {
+      "path": "docs/design/assets/2026-11-16-workbench-prototype/overview-375.png",
+      "sha256": "b4af4a90c68795e82fc45e9cae65d3731ea244e8ae09e577ec269af754bb2c3f"
+    },
+    {
+      "path": "docs/design/assets/2026-11-16-workbench-prototype/preview-1280.png",
+      "sha256": "3584478ef19b3597cda808625fb407be4a69ce0762d7143b00e3ada22b399e3e"
+    }
+  ]
+}

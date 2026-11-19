@@ -1,0 +1,905 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dailybot · 一起把想法做出来</title>
+<script type="module" src="https://ui-sdk.dev/web.js"></script>
+<style>
+@layer ui-sdk;
+:root {
+  --wb-ink: var(--foreground, CanvasText);
+  --wb-muted: var(--muted-foreground, GrayText);
+  --wb-paper: var(--card, Canvas);
+  --wb-soft: var(--secondary, ButtonFace);
+  --wb-line: var(--border, ButtonBorder);
+  --wb-brand: var(--chart-2, Highlight);
+  --wb-tint: color-mix(in srgb, var(--wb-brand) 11%, var(--wb-paper));
+  --wb-brand-text: color-mix(in srgb, var(--wb-brand) 55%, var(--wb-ink));
+  --wb-radius: var(--radius, 12px);
+  font-family: var(--font-sans, -apple-system), BlinkMacSystemFont, "PingFang SC", sans-serif;
+  color: var(--wb-ink);
+  font-synthesis: none;
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+button, input, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+button:focus-visible, input:focus-visible, textarea:focus-visible, summary:focus-visible {
+  outline: 2px solid var(--ring, Highlight);
+  outline-offset: 3px;
+}
+button:disabled { cursor: default; opacity: .5; }
+button, input, textarea { -webkit-tap-highlight-color: transparent; }
+[hidden] { display: none !important; }
+ui-button, ui-dialog-trigger, ui-dialog-close, ui-tabs-tab { display: contents; }
+ui-tabs, ui-tabs-list, ui-tabs-panel, ui-field, ui-field-label, ui-input, ui-textarea { display: block; }
+ui-dialog { display: contents; }
+svg.icon { width: 18px; height: 18px; flex: 0 0 auto; fill: none; stroke: currentColor; stroke-width: 1.6; }
+.symbols { position: absolute; width: 0; height: 0; overflow: hidden; }
+.app { width: 100%; }
+.app-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 64px; }
+.identity, .app-actions, .inline, .actions, .object-heading { display: flex; align-items: center; gap: 10px; }
+.wordmark { display: flex; align-items: center; gap: 9px; font-size: 16px; letter-spacing: -.4px; font-weight: 700; }
+.logo { display: grid; place-items: center; width: 30px; height: 30px; background: var(--wb-tint); }
+.logo { color: var(--wb-brand-text); border-radius: 10px; font-family: var(--font-mono, monospace); font-size: 20px; }
+.head-divider { width: 1px; height: 20px; background: var(--wb-line); margin: 0 7px; }
+.mode { font-size: 13px; color: var(--wb-muted); }
+.prototype-tag { padding: 4px 7px; font-size: 11px; border: 1px solid var(--wb-line); border-radius: 5px; }
+.avatar { width: 30px; height: 30px; border-radius: 50%; background: var(--wb-soft); display: grid; place-items: center; }
+.avatar { font-size: 12px; font-weight: 650; color: var(--wb-muted); }
+.btn { border: 1px solid var(--wb-line); border-radius: 9px; background: var(--wb-paper); padding: 0 13px; }
+.btn { min-height: 44px; display: inline-flex; align-items: center; justify-content: center; gap: 7px; }
+.btn { font-size: 12px; font-weight: 550; white-space: nowrap; }
+.btn:hover { background: var(--wb-soft); }
+.btn.primary { background: var(--wb-brand-text); color: var(--wb-paper); border-color: transparent; }
+.btn.primary:hover { filter: brightness(.93); }
+.btn.quiet { border-color: transparent; background: transparent; color: var(--wb-muted); }
+.btn.quiet:hover { background: var(--wb-soft); color: var(--wb-ink); }
+.btn.icon-only { width: 44px; padding: 0; }
+.btn.tinted { color: var(--wb-brand-text); background: var(--wb-tint); border-color: transparent; }
+.shell { display: grid; grid-template-columns: 182px minmax(0, 1fr) 290px; gap: 12px; align-items: start; }
+.sidebar, .collab, .work { background: var(--wb-paper); border-radius: var(--wb-radius); padding: 16px; }
+.sidebar { min-height: 710px; background: color-mix(in srgb, var(--wb-soft) 60%, var(--wb-paper)); }
+.sidebar-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 18px; }
+.eyebrow { text-transform: uppercase; letter-spacing: 1.4px; font-size: 10px; font-weight: 650; color: var(--wb-muted); }
+.project-symbol { width: 38px; height: 38px; background: var(--wb-tint); color: var(--wb-brand-text); }
+.project-symbol { display: grid; place-items: center; border-radius: 11px; margin-bottom: 11px; }
+.project-name { font-weight: 650; font-size: 14px; margin: 0 0 7px; }
+.project-description { color: var(--wb-muted); font-size: 12px; line-height: 1.7; margin: 0 0 22px; }
+.nav-label { margin: 22px 8px 7px; display: flex; justify-content: space-between; font-size: 12px; color: var(--wb-muted); }
+.object-button { width: 100%; border: 0; min-height: 44px; background: transparent; padding: 10px 8px; }
+.object-button { text-align: left; border-radius: 8px; display: flex; align-items: center; gap: 9px; font-size: 12px; }
+.object-button:hover { background: color-mix(in srgb, var(--wb-line) 40%, transparent); }
+.object-button[aria-current="true"] { color: var(--wb-brand-text); background: var(--wb-tint); }
+.object-button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.object-button .icon { width: 16px; height: 16px; color: var(--wb-muted); }
+.object-button[aria-current="true"] .icon { color: inherit; }
+.object-dot { width: 5px; height: 5px; background: var(--wb-brand); border-radius: 50%; margin-left: auto; }
+.sidebar-bottom { margin-top: 34px; padding-top: 16px; border-top: 1px solid var(--wb-line); }
+.sidebar-bottom p { font-size: 11px; line-height: 1.7; color: var(--wb-muted); margin: 0; }
+.work { min-width: 0; padding: 16px; min-height: 710px; }
+.work-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.work-heading h1 { font-size: 22px; font-weight: 650; letter-spacing: -.6px; margin: 4px 0 8px; }
+.work-heading p { font-size: 12px; line-height: 1.6; color: var(--wb-muted); margin: 0; }
+.live-label { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; color: var(--wb-muted); }
+.live-label i { height: 5px; width: 5px; border-radius: 50%; background: var(--wb-brand); }
+.view-bar { margin-top: 21px; padding-bottom: 14px; border-bottom: 1px solid var(--wb-line); }
+.view-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.view-tabs { display: inline-flex; align-items: center; padding: 3px; background: var(--wb-soft); border-radius: 9px; gap: 2px; }
+.view-tabs button { display: flex; align-items: center; gap: 6px; min-height: 44px; border: 0; border-radius: 7px; }
+.view-tabs button { padding: 0 12px; background: transparent; font-size: 12px; color: var(--wb-muted); }
+.view-tabs button[data-selected] { background: var(--wb-paper); color: var(--wb-ink); }
+.view-tabs button[data-selected] { box-shadow: 0 1px 4px color-mix(in srgb, var(--wb-ink) 9%, transparent); }
+.work-tip { font-size: 12px; color: var(--wb-muted); }
+.canvas { position: relative; padding: 20px 0 12px; min-height: 512px; }
+.canvas::before { content: ""; position: absolute; inset: 0 -4px; pointer-events: none; opacity: .45; }
+.canvas::before { background-image: radial-gradient(var(--wb-line) .7px, transparent .7px); background-size: 15px 15px; }
+.canvas > * { position: relative; }
+.canvas-intro { display: flex; justify-content: space-between; align-items: center; margin: 0 0 18px; }
+.canvas-intro span { font-size: 11px; color: var(--wb-muted); }
+.canvas-intro strong { font-weight: 500; font-size: 12px; }
+.board { display: grid; grid-template-columns: 1fr 1.12fr; gap: 16px; align-items: start; }
+.card { padding: 16px; border: 1px solid var(--wb-line); border-radius: 12px; background: var(--wb-paper); min-width: 0; }
+.card { box-shadow: 0 3px 12px color-mix(in srgb, var(--wb-ink) 3%, transparent); }
+.card.selected { border-color: color-mix(in srgb, var(--wb-brand) 70%, var(--wb-line)); }
+.card.selected { box-shadow: 0 0 0 2px var(--wb-tint), 0 4px 15px color-mix(in srgb, var(--wb-brand) 5%, transparent); }
+.card-head { display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-bottom: 14px; }
+.card-title { border: 0; background: transparent; padding: 0; text-align: left; font-size: 14px; font-weight: 600; }
+.card-title { display: flex; gap: 7px; align-items: center; min-height: 44px; }
+.card-title .icon { width: 16px; height: 16px; color: var(--wb-muted); }
+.card-title:hover { color: var(--wb-brand-text); }
+.badge { font-size: 10px; border-radius: 5px; padding: 4px 6px; color: var(--wb-muted); background: var(--wb-soft); }
+.badge.mint { color: var(--wb-brand-text); background: var(--wb-tint); }
+.card p { font-size: 14px; line-height: 1.85; margin: 0; }
+.card blockquote { border-left: 2px solid var(--wb-brand); padding-left: 11px; margin: 9px 0 13px; }
+.card blockquote p { font-size: 13px; }
+.card-footer { margin-top: 15px; font-size: 12px; color: var(--wb-muted); display: flex; justify-content: space-between; }
+.source-pill { font-size: 10px; color: var(--wb-muted); border: 1px solid var(--wb-line); padding: 3px 7px; border-radius: 20px; }
+.doc-mini h3 { font-size: 18px; line-height: 1.6; letter-spacing: -.3px; margin: 0 0 11px; font-weight: 600; }
+.doc-mini .label { font-size: 10px; color: var(--wb-muted); display: block; margin: 13px 0 5px; }
+.doc-mini .highlight { color: var(--wb-brand-text); background: var(--wb-tint); padding: 2px 3px; }
+.file-card { margin-top: -5px; }
+.code-mini { padding: 12px; border-radius: 7px; background: var(--code-background, var(--wb-soft)); }
+.code-mini { font-family: var(--font-mono, monospace); line-height: 1.8; font-size: 10px; overflow: hidden; white-space: nowrap; }
+.code-mini .dim { color: var(--wb-muted); }
+.code-mini .accent { color: var(--wb-brand-text); }
+.preview-card { padding-bottom: 12px; }
+.mini-web { border: 1px solid var(--wb-line); border-radius: 7px; overflow: hidden; }
+.mini-web-bar { padding: 7px 10px; display: flex; align-items: center; gap: 3px; border-bottom: 1px solid var(--wb-line); }
+.mini-web-bar i { width: 4px; height: 4px; background: var(--wb-line); border-radius: 50%; }
+.mini-web-bar span { margin-left: 7px; font-size: 8px; color: var(--wb-muted); }
+.mini-web-hero { text-align: center; padding: 18px 13px; background: var(--wb-tint); }
+.mini-web-hero span { font-size: 8px; color: var(--wb-brand-text); }
+.mini-web-hero h3 { font-size: 18px; line-height: 1.55; letter-spacing: -.5px; margin: 8px 0; }
+.mini-web-hero p { font-size: 9px; color: var(--wb-muted); line-height: 1.7; }
+.mini-web-hero .mini-cta { display: inline-block; margin: 10px 0 0; padding: 5px 10px; border-radius: 20px; }
+.mini-web-hero .mini-cta { background: var(--wb-brand-text); color: var(--wb-paper); font-size: 8px; }
+.connection-note { display: flex; align-items: center; gap: 6px; margin-top: 10px; color: var(--wb-muted); font-size: 10px; }
+.connection-note .icon { width: 12px; height: 12px; }
+.canvas-bottom { display: flex; justify-content: space-between; margin-top: 20px; color: var(--wb-muted); font-size: 10px; }
+.collab { min-height: 710px; display: flex; flex-direction: column; gap: 16px; }
+.panel-head { display: flex; align-items: center; justify-content: space-between; }
+.daily-avatar { width: 32px; height: 32px; border-radius: 11px; background: var(--wb-tint); color: var(--wb-brand-text); }
+.daily-avatar { display: grid; place-items: center; font: 650 19px var(--font-mono, monospace); }
+.panel-head strong { display: block; font-size: 13px; font-weight: 650; }
+.panel-head small { font-size: 10px; color: var(--wb-muted); display: block; margin-top: 3px; }
+.context-box { border-radius: 10px; padding: 12px; background: var(--wb-soft); }
+.context-box small { font-size: 10px; color: var(--wb-muted); }
+.context-name { font-size: 12px; font-weight: 550; display: flex; align-items: center; gap: 7px; margin-top: 8px; }
+.context-name .icon { width: 15px; height: 15px; color: var(--wb-brand-text); }
+.messages { display: flex; flex-direction: column; gap: 18px; min-height: 220px; max-height: 320px; overflow-y: auto; }
+.message .byline { font-size: 12px; color: var(--wb-muted); margin-bottom: 6px; }
+.message p { font-size: 14px; line-height: 1.85; margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.message.user { margin-left: 22px; background: var(--wb-soft); padding: 11px 13px; border-radius: 12px 12px 3px 12px; }
+.message.change { padding: 13px; border-radius: 10px; border: 1px solid var(--wb-line); }
+.message.change strong { font-size: 12px; }
+.message.change small { display: block; font-size: 10px; color: var(--wb-muted); margin-top: 5px; line-height: 1.7; }
+.collab-spacer { flex: 1; }
+.suggestion-label { font-size: 10px; color: var(--wb-muted); margin-bottom: 7px; }
+.suggestions { display: flex; flex-wrap: wrap; gap: 6px; }
+.suggestions button { min-height: 44px; padding: 0 9px; border-radius: 7px; font-size: 12px; }
+.compose { padding: 12px; border: 1px solid var(--wb-line); border-radius: 12px; }
+.compose:focus-within { border-color: var(--wb-brand-text); }
+.compose textarea { width: 100%; min-height: 70px; background: transparent; border: 0; resize: vertical; }
+.compose textarea { font-size: 12px; line-height: 1.7; padding: 0; outline-offset: 5px; }
+.compose-bottom { display: flex; align-items: center; justify-content: space-between; margin-top: 6px; }
+.compose-bottom span { font-size: 10px; color: var(--wb-muted); }
+.compose-bottom .btn { min-height: 44px; height: 44px; width: 44px; border-radius: 50%; }
+.focus-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 16px 0; }
+.focus-toolbar strong { font-size: 13px; }
+.focus-toolbar small { font-size: 11px; color: var(--wb-muted); }
+.editor-sheet { padding: 24px; border: 1px solid var(--wb-line); border-radius: 12px; margin: 0 auto; max-width: 850px; }
+.editor-sheet .editor-kicker { color: var(--wb-brand-text); font-size: 11px; margin: 0 0 22px; }
+.editor-sheet ui-field { margin-top: 20px; }
+.editor-sheet ui-field-label { margin-bottom: 8px; font-size: 11px; color: var(--wb-muted); }
+.editor-sheet input, .editor-sheet textarea { display: block; width: 100%; padding: 11px 12px; background: var(--wb-paper); }
+.editor-sheet input, .editor-sheet textarea { border: 1px solid var(--wb-line); border-radius: 7px; font-size: 14px; line-height: 1.8; }
+.editor-sheet textarea { min-height: 100px; resize: vertical; }
+.editor-sheet .headline-input { font-size: 22px; font-weight: 600; line-height: 1.6; min-height: 85px; }
+.editor-foot { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 20px; }
+.editor-foot small { font-size: 11px; line-height: 1.6; color: var(--wb-muted); }
+.file-editor { border: 1px solid var(--wb-line); border-radius: 10px; overflow: hidden; }
+.file-editor-bar { background: var(--wb-soft); padding: 12px 15px; font-size: 11px; display: flex; justify-content: space-between; }
+.file-editor textarea { display: block; width: 100%; min-height: 390px; border: 0; padding: 18px; resize: vertical; }
+.file-editor textarea { background: var(--code-background, var(--wb-paper)); font: 12px/1.8 var(--font-mono, monospace); tab-size: 2; }
+.notice { font-size: 12px; line-height: 1.7; padding: 12px 14px; border-radius: 9px; background: var(--wb-tint); }
+.notice { color: var(--wb-brand-text); margin: 14px 0; }
+.preview-address { display: flex; align-items: center; justify-content: space-between; background: var(--wb-soft); }
+.preview-address { padding: 10px 14px; font-size: 11px; border: 1px solid var(--wb-line); border-radius: 10px 10px 0 0; }
+.live-preview { width: 100%; height: 390px; display: block; border: 1px solid var(--wb-line); border-top: 0; }
+.live-preview { border-radius: 0 0 10px 10px; background: var(--wb-paper); }
+.check-list { margin-top: 16px; padding: 14px; border: 1px solid var(--wb-line); border-radius: 10px; }
+.check-list h3 { font-size: 12px; margin: 0 0 10px; }
+.check-row { display: flex; align-items: center; gap: 8px; font-size: 12px; line-height: 1.8; padding: 3px 0; }
+.check-row .icon { width: 15px; height: 15px; color: var(--wb-brand-text); }
+.change-details { margin-top: 16px; padding: 14px; border: 1px solid var(--wb-line); border-radius: 9px; font-size: 12px; }
+.change-details summary { cursor: pointer; padding: 4px 0; }
+.change-details p { line-height: 1.8; color: var(--wb-muted); overflow-wrap: anywhere; }
+.reading { max-width: 740px; margin: 0 auto; padding: 28px; border: 1px solid var(--wb-line); border-radius: 12px; }
+.reading h2 { font-size: 23px; line-height: 1.5; margin: 0 0 12px; }
+.reading .source { font-size: 11px; color: var(--wb-muted); margin-bottom: 28px; }
+.reading h3 { font-size: 15px; margin: 24px 0 9px; }
+.reading p, .reading li { font-size: 14px; line-height: 1.9; }
+.reading blockquote { border-left: 2px solid var(--wb-brand); margin: 20px 0; padding-left: 16px; }
+.prototype-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 54px; }
+.prototype-foot { color: var(--wb-muted); font-size: 12px; line-height: 1.7; }
+.prototype-foot .btn { font-size: 11px; }
+.mobile-objects, .mobile-collab { display: none; }
+ui-dialog-content { color: var(--wb-ink); background: var(--wb-paper); border: 1px solid var(--wb-line); }
+ui-dialog-content { padding: 16px; border-radius: var(--wb-radius); width: min(440px, calc(100% - 28px)); max-height: 760px; }
+ui-dialog-content { overflow: auto; margin: auto; position: fixed; inset: 0; height: fit-content; }
+ui-dialog-content::backdrop { background: color-mix(in srgb, var(--wb-ink) 35%, transparent); }
+.dialog-heading { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+ui-dialog-title { font-size: 16px; font-weight: 600; }
+.dialog-heading .btn { min-height: 44px; }
+ui-dialog-content .collab { min-height: 560px; padding: 0; }
+ui-dialog-content .collab .panel-head { display: none; }
+ui-dialog-content .sidebar { min-height: auto; padding: 0; background: transparent; }
+#global-notice { padding: 10px 0; color: var(--warning-foreground, var(--wb-ink)); font-size: 12px; }
+@media (min-width: 1600px) {
+  .shell { grid-template-columns: 204px minmax(0, 1fr) 320px; gap: 18px; }
+  .work { padding: 24px; }
+  .board { grid-template-columns: .95fr 1fr 1.2fr; gap: 22px; }
+  .card:nth-child(1) { grid-column: 1; grid-row: 1; }
+  .card:nth-child(2) { grid-column: 2; grid-row: 1 / 3; margin-top: 35px; }
+  .card:nth-child(3) { grid-column: 1; grid-row: 2; }
+  .card:nth-child(4) { grid-column: 3; grid-row: 1 / 3; margin-top: 72px; }
+  .card { padding: 20px; }
+  .mini-web-hero { padding: 35px 18px; }
+  .mini-web-hero h3 { font-size: 24px; }
+  .doc-mini h3 { font-size: 22px; }
+  .canvas { min-height: 500px; }
+}
+@media (max-width: 1179px) {
+  .shell { grid-template-columns: 174px minmax(0, 1fr); }
+  #collab-host { display: none; }
+  .mobile-collab { display: contents; }
+  .work, .sidebar { min-height: 660px; }
+}
+@media (max-width: 799px) {
+  .shell { grid-template-columns: minmax(0, 1fr); }
+  #sidebar-host { display: none; }
+  .mobile-objects { display: contents; }
+  .work { padding: 16px; min-height: 630px; }
+  .prototype-tag { display: none; }
+  .head-divider { margin: 0 2px; }
+  .app-actions { gap: 5px; }
+  .avatar { display: none; }
+  .app-head { min-height: 58px; }
+  .card { padding: 15px; }
+  .work-tip { display: none; }
+}
+@media (max-width: 479px) {
+  .wordmark { font-size: 14px; }
+  .logo { width: 27px; height: 27px; }
+  .head-divider, .mode { display: none; }
+  .app-head { gap: 5px; }
+  .app-actions .btn { padding: 0 9px; }
+  .board { grid-template-columns: minmax(0, 1fr); }
+  .card { padding: 16px; }
+  .work { padding: 16px; }
+  .work-heading h1 { font-size: 21px; }
+  .work-heading .live-label { display: none; }
+  .work-heading p { max-width: 260px; }
+  .canvas-intro span { display: none; }
+  .canvas-bottom { flex-wrap: wrap; gap: 8px; }
+  .prototype-foot { align-items: flex-start; }
+  .prototype-foot > span { padding-top: 10px; }
+  .prototype-foot .btn { padding: 0 7px; }
+  .focus-toolbar { flex-wrap: wrap; }
+  .focus-toolbar .actions { flex-wrap: wrap; gap: 5px; }
+  .editor-sheet { padding: 16px; }
+  .editor-sheet input, .editor-sheet textarea { font-size: 16px; }
+  .editor-sheet .headline-input { font-size: 20px; }
+  .editor-foot { align-items: flex-start; flex-direction: column; }
+  .reading { padding: 18px; }
+  .preview-address { align-items: flex-start; gap: 8px; }
+  .file-editor textarea { font-size: 13px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  button { transition: background-color .14s, color .14s; }
+}
+</style>
+</head>
+<body>
+<svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+<defs>
+<symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/>
+<rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/>
+<rect x="14" y="14" width="7" height="7" rx="1.5"/></symbol>
+<symbol id="i-doc" viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9Z"/>
+<path d="M14 3v6h6M8 13h8M8 17h6"/></symbol>
+<symbol id="i-code" viewBox="0 0 24 24"><path d="m8 6-6 6 6 6m8-12 6 6-6 6m-3-15-2 18"/></symbol>
+<symbol id="i-browser" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/>
+<path d="M3 9h18M6 6.5h.1M9 6.5h.1"/></symbol>
+<symbol id="i-chat" viewBox="0 0 24 24"><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5H4l-2 2V11.5a9.5 9.5 0 0 1 19 0Z"/>
+<path d="M7 10h9M7 14h6"/></symbol>
+<symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14m-6-6 6 6-6 6"/></symbol>
+<symbol id="i-up" viewBox="0 0 24 24"><path d="M12 19V5m-6 6 6-6 6 6"/></symbol>
+<symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
+<symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+<symbol id="i-focus" viewBox="0 0 24 24"><path d="M8 3H3v5m13-5h5v5M3 16v5h5m8 0h5v-5"/>
+<rect x="8" y="8" width="8" height="8" rx="1"/></symbol>
+<symbol id="i-link" viewBox="0 0 24 24"><path d="m10 13 4-4m-6 7-1 1a4 4 0 0 1-6-6l4-4a4 4 0 0 1 6 0m2 1 1-1a4 4 0 0 1 6 6l-4 4a4 4 0 0 1-6 0"/></symbol>
+<symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/></symbol>
+<symbol id="i-leaf" viewBox="0 0 24 24"><path d="M20 3C8 2 2 8 5 16s16 3 15-13ZM5 20l10-11"/></symbol>
+<symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7V5h7l2 2h9v13H3Z"/></symbol>
+<symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 8a8 8 0 1 0 0 8M20 3v5h-5"/></symbol>
+</defs>
+</svg>
+<main class="app">
+<header class="app-head">
+  <div class="identity"><div class="wordmark"><span class="logo">//</span>Dailybot</div>
+    <span class="head-divider"></span><span class="mode">工作台</span><span class="prototype-tag">交互原型</span>
+  </div>
+  <div class="app-actions">
+    <ui-dialog-trigger for="objects-dialog" class="mobile-objects"><button class="btn quiet">
+      <svg class="icon"><use href="#i-folder"/></svg>项目内容</button></ui-dialog-trigger>
+    <ui-dialog-trigger for="chat-dialog" class="mobile-collab"><button class="btn tinted">
+      <svg class="icon"><use href="#i-chat"/></svg>与 Daily 协作</button></ui-dialog-trigger>
+    <span class="avatar" aria-label="示例用户 M">M</span>
+  </div>
+</header>
+<p id="global-notice" role="status" hidden></p>
+<div class="shell">
+  <div id="sidebar-host"><aside class="sidebar" id="sidebar" aria-label="项目内容">
+    <div class="sidebar-top"><span class="eyebrow">YOUR WORKSPACE</span><svg class="icon"><use href="#i-folder"/></svg></div>
+    <div class="project-symbol"><svg class="icon"><use href="#i-leaf"/></svg></div>
+    <h2 class="project-name">产品介绍页</h2><p class="project-description">从一个想法，<br>到一个可以打开的页面。</p>
+    <div class="nav-label">本次材料 <span>2</span></div>
+    <ui-button data-open="research"><button class="object-button" aria-label="阅读用户访谈摘录">
+      <svg class="icon"><use href="#i-doc"/></svg><span>用户访谈摘录</span></button></ui-button>
+    <ui-button data-open="reference"><button class="object-button" aria-label="阅读产品参考笔记">
+      <svg class="icon"><use href="#i-link"/></svg><span>产品参考笔记</span></button></ui-button>
+    <div class="nav-label">正在制作 <span>2</span></div>
+    <ui-button data-open="brief"><button class="object-button" aria-label="编辑定位与文案">
+      <svg class="icon"><use href="#i-doc"/></svg><span>定位与文案</span><i class="object-dot"></i></button></ui-button>
+    <ui-button data-open="file"><button class="object-button" aria-label="编辑 landing.html 文件">
+      <svg class="icon"><use href="#i-code"/></svg><span>landing.html</span></button></ui-button>
+    <div class="nav-label">工作环境 <span>1</span></div>
+    <ui-button data-open="preview"><button class="object-button" aria-label="打开页面预览">
+      <svg class="icon"><use href="#i-browser"/></svg><span>页面预览</span></button></ui-button>
+    <div class="sidebar-bottom"><p>所有内容留在这个项目里。<br>随时离开，下次接着做。</p></div>
+  </aside></div>
+  <section class="work" aria-label="项目工作面">
+    <div class="work-heading"><div><h1>产品介绍页</h1><p>研究定位，打磨文案，一起做出第一版。</p></div>
+      <span class="live-label"><i></i><span id="save-status">示例已就绪</span></span>
+    </div>
+    <ui-tabs id="views" default-value="overview">
+      <div class="view-bar">
+        <ui-tabs-list class="view-tabs" aria-label="工作台视图">
+          <ui-tabs-tab value="overview"><button><svg class="icon"><use href="#i-grid"/></svg>总览</button></ui-tabs-tab>
+          <ui-tabs-tab value="focus"><button><svg class="icon"><use href="#i-focus"/></svg>聚焦</button></ui-tabs-tab>
+        </ui-tabs-list>
+        <span class="work-tip" id="view-hint">一件事的材料、作品与现场</span>
+      </div>
+      <ui-tabs-panel value="overview"><div id="overview"></div></ui-tabs-panel>
+      <ui-tabs-panel value="focus" hidden><div id="focus"></div></ui-tabs-panel>
+    </ui-tabs>
+  </section>
+  <div id="collab-host"><aside class="collab" id="collab" aria-label="与 Daily 协作">
+    <div class="panel-head"><div class="inline"><div class="daily-avatar">//</div>
+      <div><strong>Daily</strong><small>和你一起完成这个项目</small></div></div><span class="badge">演示助手</span>
+    </div>
+    <div class="context-box"><small>本次操作对象</small><div class="context-name" id="context-name"></div></div>
+    <div class="messages" id="messages" aria-live="polite" aria-label="项目协作记录"></div>
+    <div class="collab-spacer"></div>
+    <div><div class="suggestion-label">试试这些操作</div><div class="suggestions" id="suggestions"></div></div>
+    <div class="compose">
+      <ui-textarea id="command"><textarea aria-label="对当前对象的要求" placeholder="选中内容，说说你想怎么改…"></textarea></ui-textarea>
+      <div class="compose-bottom"><span>仅使用本项目选定内容</span>
+        <ui-button data-action="send"><button class="btn primary icon-only" aria-label="发送演示指令">
+          <svg class="icon"><use href="#i-up"/></svg></button></ui-button>
+      </div>
+    </div>
+  </aside></div>
+</div>
+<footer class="prototype-foot"><span id="prototype-status">交互原型 · 合成资料 · 未连接模型<br>编辑、文件生成与隔离预览可实际操作</span>
+  <ui-button data-action="reset"><button class="btn quiet" id="reset-label">重置示例</button></ui-button>
+</footer>
+</main>
+<ui-dialog id="objects-dialog">
+  <ui-dialog-content hidden><div class="dialog-heading"><ui-dialog-title>项目内容</ui-dialog-title>
+    <ui-dialog-close><button class="btn quiet icon-only" aria-label="关闭项目内容">
+      <svg class="icon"><use href="#i-close"/></svg></button></ui-dialog-close></div><div id="objects-slot"></div>
+  </ui-dialog-content>
+</ui-dialog>
+<ui-dialog id="chat-dialog">
+  <ui-dialog-content hidden><div class="dialog-heading"><ui-dialog-title>与 Daily 协作</ui-dialog-title>
+    <ui-dialog-close><button class="btn quiet icon-only" aria-label="关闭协作">
+      <svg class="icon"><use href="#i-close"/></svg></button></ui-dialog-close></div><div id="chat-slot"></div>
+  </ui-dialog-content>
+</ui-dialog>
+<script type="module">
+const KEY = 'dailybot.workbench.prototype.20261116.v1';
+const $ = selector => document.querySelector(selector);
+const icon = name => `<svg class="icon" aria-hidden="true"><use href="#i-${name}"/></svg>`;
+const escape = value => String(value).replace(/[&<>"']/g, char => ({
+  '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+})[char]);
+const button = (label, action, style = '', glyph = '') =>
+  `<ui-button data-action="${action}"><button class="btn ${style}">${glyph ? icon(glyph) : ''}${label}</button></ui-button>`;
+const objectNames = {
+  brief: '定位与文案', file: 'landing.html', preview: '页面预览', research: '用户访谈摘录', reference: '产品参考笔记'
+};
+const objectIcons = { brief: 'doc', file: 'code', preview: 'browser', research: 'doc', reference: 'link' };
+let saveError = '';
+let resetPending = false;
+
+if (!getComputedStyle(document.documentElement).getPropertyValue('--card').trim()) {
+  const fallback = {
+    '--foreground': '#10221f', '--muted-foreground': '#58706b', '--card': '#ffffff', '--secondary': '#f3f6f5',
+    '--border': '#dfe7e4', '--chart-2': '#36d6bf', '--ring': '#139a8c', '--code-background': '#f5f8f7', '--radius': '12px'
+  };
+  for (const [name, value] of Object.entries(fallback)) document.documentElement.style.setProperty(name, value);
+}
+
+function colors() {
+  const style = getComputedStyle(document.documentElement);
+  const read = (name, fallback) => style.getPropertyValue(name).trim() || fallback;
+  return {
+    ink: read('--foreground', 'CanvasText'), paper: read('--card', 'Canvas'),
+    soft: read('--secondary', 'ButtonFace'), muted: read('--muted-foreground', 'GrayText'),
+    brand: read('--chart-2', 'Highlight'), line: read('--border', 'ButtonBorder')
+  };
+}
+
+function makePage(doc) {
+  const palette = colors();
+  return `<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dailybot · 产品介绍</title>
+<style>
+:root {
+  --ink: ${palette.ink}; --paper: ${palette.paper}; --soft: ${palette.soft};
+  --muted: ${palette.muted}; --brand: ${palette.brand}; --line: ${palette.line};
+}
+* { box-sizing: border-box; }
+body { margin: 0; color: var(--ink); background: var(--paper); font-family: -apple-system, sans-serif; }
+nav { display: flex; justify-content: space-between; padding: 18px 24px; font-size: 12px; }
+nav strong { font-size: 15px; }
+.hero { text-align: center; padding: 42px 24px; background: color-mix(in srgb, var(--brand) 9%, var(--paper)); }
+.eyebrow { font-size: 10px; letter-spacing: 2px; color: var(--muted); }
+h1 { font-size: clamp(25px, 5vw, 40px); font-weight: 650; letter-spacing: -1px; line-height: 1.45; }
+h1 { max-width: 620px; margin: 16px auto; }
+p { max-width: 500px; margin: 0 auto; color: var(--muted); font-size: 13px; line-height: 1.9; }
+a { display: inline-block; color: var(--ink); border: 1px solid var(--line); padding: 11px 20px; border-radius: 24px; }
+a { background: var(--paper); margin-top: 23px; text-decoration: none; font-size: 12px; }
+.features { padding: 28px 24px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+.features strong { font-size: 13px; display: block; margin-bottom: 9px; }
+.features p { font-size: 11px; }
+@media (max-width: 420px) { .features { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<nav><strong>// Dailybot</strong><span>你的持续工作助手</span></nav>
+<main>
+  <section class="hero">
+    <span class="eyebrow">A LITTLE MORE DONE, EVERY DAY</span>
+    <h1>${escape(doc.headline)}</h1>
+    <p>${escape(doc.subtitle)}</p>
+    <a href="#features">看看如何一起工作 ↓</a>
+  </section>
+  <section class="features" id="features">
+    <article><strong>把事情交出去</strong><p>让有明确职责的助手接手工作。</p></article>
+    <article><strong>也能一起动手</strong><p>在工作台里整理、修改和验证。</p></article>
+    <article><strong>明天接着做</strong><p>材料与工作现场，随时能找回来。</p></article>
+  </section>
+</main>
+</body>
+</html>`;
+}
+
+function freshState() {
+  const doc = {
+    headline: '让每一次交办，\n都有下文。',
+    subtitle: '把重复的事交给助手，把想一起打磨的事放上工作台。从一个想法，到可以使用的成果。',
+    audience: '需要持续处理资料、跟进工作，也希望亲自参与制作的个人。'
+  };
+  const html = makePage(doc);
+  return {
+    schema: 1, doc, docVersion: 3, html, fileVersion: 1, fileBase: 3,
+    previewHtml: html, previewVersion: 1, checks: null, focus: 'brief', view: 'overview', command: '', lastChange: null,
+    messages: [
+      { role: 'user', text: '想做一个产品介绍页。先把定位想清楚，再一起把页面做出来。' },
+      { role: 'assistant', text: '这里是一份准备好的示例：访谈、定位草稿、页面文件和预览都在同一个项目里。\n\n你可以直接打开对象修改，也可以选定范围，交给我继续。' }
+    ]
+  };
+}
+
+function restore() {
+  try {
+    const raw = localStorage.getItem(KEY);
+    if (!raw) return freshState();
+    const saved = JSON.parse(raw);
+    const valid = saved && saved.schema === 1 && typeof saved.html === 'string' && typeof saved.previewHtml === 'string'
+      && ['headline', 'subtitle', 'audience'].every(key => typeof saved.doc?.[key] === 'string')
+      && ['docVersion', 'fileVersion', 'fileBase', 'previewVersion'].every(key => Number.isInteger(saved[key]))
+      && Array.isArray(saved.messages) && saved.messages.every(item =>
+        item && ['user', 'assistant'].includes(item.role) && typeof item.text === 'string')
+      && Object.hasOwn(objectNames, saved.focus) && ['overview', 'focus'].includes(saved.view)
+      && typeof saved.command === 'string';
+    if (!valid) throw new Error('Invalid demo data');
+    const validChecks = saved.checks && Number.isInteger(saved.checks.version)
+      && Array.isArray(saved.checks.items) && saved.checks.items.every(item =>
+        item && typeof item.label === 'string' && typeof item.ok === 'boolean');
+    const change = saved.lastChange;
+    const validChange = change && ['headline', 'subtitle', 'audience'].includes(change.field)
+      && Number.isInteger(change.version) && typeof change.before === 'string' && typeof change.after === 'string';
+    return {
+      ...saved, checks: validChecks ? saved.checks : null,
+      lastChange: validChange ? change : null, replaceConfirmed: false
+    };
+  } catch {
+    saveError = '未能恢复已存示例，当前使用初始内容。';
+    return freshState();
+  }
+}
+let state = restore();
+
+function persist() {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(state));
+    saveError = '';
+    $('#save-status').textContent = '保存在此浏览器';
+  } catch {
+    saveError = '浏览器未允许保存；当前内容仅保留到本页关闭。';
+    $('#save-status').textContent = '仅保留在本页';
+  }
+  $('#global-notice').hidden = !saveError;
+  $('#global-notice').textContent = saveError;
+}
+
+function note(text) {
+  state.messages.push({ role: 'assistant', text });
+  state.messages = state.messages.slice(-24);
+  renderMessages();
+}
+
+function changeDoc(field, value, fromAssistant = false) {
+  if (state.doc[field] === value) return;
+  const before = state.doc[field];
+  state.doc[field] = value;
+  state.docVersion += 1;
+  state.replaceConfirmed = false;
+  if (fromAssistant) state.lastChange = { field, before, after: value, version: state.docVersion };
+  persist();
+  renderOverview();
+  updateContext();
+}
+
+function renderOverview() {
+  const stale = state.fileBase !== state.docVersion;
+  const previewStale = state.previewVersion !== state.fileVersion;
+  $('#overview').innerHTML = `<div class="canvas">
+    <div class="canvas-intro"><strong>想法在这里慢慢成形</strong><span>点击对象，进入工作现场 ↗</span></div>
+    <div class="board">
+      <article class="card ${state.focus === 'research' ? 'selected' : ''}">
+        <div class="card-head"><ui-button data-open="research"><button class="card-title">
+          ${icon('doc')}用户访谈摘录</button></ui-button><span class="badge">材料</span></div>
+        <blockquote><p>“我不想每天重新解释，<br>希望它知道上次做到哪了。”</p></blockquote>
+        <p>能交办，也能自己接着做。<br>结果要能修改，过程要能找回。</p>
+        <div class="card-footer"><span>合成访谈 · 3 条摘录</span><span>只读材料</span></div>
+      </article>
+      <article class="card doc-mini ${state.focus === 'brief' ? 'selected' : ''}">
+        <div class="card-head"><ui-button data-open="brief"><button class="card-title">
+          ${icon('doc')}定位与文案</button></ui-button><span class="badge mint">v${state.docVersion}</span></div>
+        <h3>${escape(state.doc.headline).replaceAll('\n', '<br>')}</h3>
+        <p>${escape(state.doc.subtitle)}</p><span class="label">面向谁</span>
+        <p><span class="highlight">${escape(state.doc.audience)}</span></p>
+        <div class="card-footer"><span>你与 Daily 共同编辑</span><span>可直接修改 ↗</span></div>
+      </article>
+      <article class="card file-card ${state.focus === 'file' ? 'selected' : ''}">
+        <div class="card-head"><ui-button data-open="file"><button class="card-title">
+          ${icon('code')}landing.html</button></ui-button><span class="badge">文件</span></div>
+        <div class="code-mini"><span class="dim">01 &nbsp;</span><span class="accent">&lt;section</span> class="hero"&gt;<br>
+          <span class="dim">02 &nbsp;</span>&nbsp; &lt;h1&gt;${escape(pageHeading(state.html)).slice(0, 30)}&lt;/h1&gt;<br>
+          <span class="dim">03 &nbsp;</span>&nbsp; &lt;p&gt;你的持续工作助手&lt;/p&gt;<br>
+          <span class="dim">04 &nbsp;</span><span class="accent">&lt;/section&gt;</span></div>
+        <div class="connection-note">${icon('link')}来自定位与文案 v${state.fileBase}${stale ? ' · 文案有更新' : ''}</div>
+      </article>
+      <article class="card preview-card ${state.focus === 'preview' ? 'selected' : ''}">
+        <div class="card-head"><ui-button data-open="preview"><button class="card-title">
+          ${icon('browser')}页面预览</button></ui-button><span class="badge mint">可打开</span></div>
+        <div class="mini-web"><div class="mini-web-bar"><i></i><i></i><i></i><span>项目预览 / landing.html</span></div>
+          <div class="mini-web-hero"><span>DAILYBOT</span><h3>${escape(pageHeading(state.previewHtml))}</h3>
+            <p>从一个想法，到可以使用的成果。</p><span class="mini-cta">看看如何一起工作 →</span></div>
+        </div>
+        <div class="connection-note">${icon('link')}页面文件 v${state.previewVersion}${previewStale ? ' · 有待预览的修改' : ''}</div>
+      </article>
+    </div><div class="canvas-bottom"><span>材料 → 判断 → 制作 → 验证，可以随时往返</span><span>4 个工作对象 · 1 份参考笔记</span></div>
+  </div>`;
+}
+
+function pageHeading(html) {
+  return new DOMParser().parseFromString(html, 'text/html').querySelector('h1')?.textContent.trim() || '页面还没有主标题';
+}
+
+function editorField(label, field, multiline = true) {
+  const tag = multiline ? 'textarea' : 'input';
+  const value = escape(state.doc[field]);
+  const input = multiline ? `<textarea ${field === 'headline' ? 'class="headline-input"' : ''}>${value}</textarea>`
+    : `<input value="${value}">`;
+  return `<ui-field><ui-field-label>${label}</ui-field-label><ui-${tag} data-doc="${field}">${input}</ui-${tag}></ui-field>`;
+}
+
+function renderFocus() {
+  const name = objectNames[state.focus];
+  let body = '';
+  let tools = '';
+  if (state.focus === 'brief') {
+    tools = button('生成页面', 'generate', 'primary', 'arrow');
+    body = `<div class="editor-sheet"><p class="editor-kicker">PRODUCT STORY · 可直接编辑的工作稿</p>
+      ${editorField('首屏标题', 'headline')}${editorField('一句话介绍', 'subtitle')}${editorField('目标用户', 'audience')}
+      <div class="editor-foot"><small>来源：用户访谈摘录、产品参考笔记<br>修改会保留；生成后同步到页面文件。</small>
+        <span class="badge mint">文稿 v<span id="doc-version">${state.docVersion}</span></span></div></div>`;
+    const change = state.lastChange;
+    if (change) body += `<details class="change-details"><summary>查看刚才的文案修改</summary>
+      <p>修改前：${escape(change.before)}</p><p>修改后：${escape(change.after)}</p>
+      ${change.version === state.docVersion ? button('撤销这次修改', 'undo') : '<p>已有后续修改，保留此条记录。</p>'}</details>`;
+  } else if (state.focus === 'file') {
+    tools = button('更新预览', 'preview', '', 'browser') + button('检查页面', 'check', 'tinted', 'check');
+    body = `${state.fileBase !== state.docVersion ? '<div class="notice">定位文案已有更新。重新生成会替换当前页面文件。</div>' : ''}
+      <div class="file-editor"><div class="file-editor-bar"><span>HTML · 可直接编辑</span>
+      <span>文件 v<span id="file-version">${state.fileVersion}</span></span></div>
+      <ui-textarea id="source-editor"><textarea aria-label="页面 HTML 源码" spellcheck="false">${escape(state.html)}</textarea>
+      </ui-textarea></div><div class="editor-foot"><small>编辑后更新预览，查看这份文件的实际效果。</small>
+      ${button('导出 HTML', 'export', 'quiet', 'download')}</div>${checksMarkup()}`;
+  } else if (state.focus === 'preview') {
+    tools = button('更新预览', 'preview', '', 'refresh') + button('检查页面', 'check', 'tinted', 'check');
+    body = `<div class="preview-address"><span>项目预览 · landing.html</span><span>文件 v${state.previewVersion}</span></div>
+      <iframe class="live-preview" id="live-preview" title="产品介绍页隔离预览" sandbox=""></iframe>
+      ${state.previewVersion !== state.fileVersion ? '<div class="notice">文件有新修改，当前仍显示上次预览。</div>' : ''}
+      <div class="editor-foot"><small>实际渲染当前预览版本 · 尚未发布</small>${button('导出 HTML', 'export', 'quiet', 'download')}</div>
+      ${checksMarkup()}`;
+  } else if (state.focus === 'research') {
+    body = `<article class="reading"><h2>用户访谈摘录</h2><div class="source">合成资料 · 为本原型准备的 3 条访谈</div>
+      <h3>01 · 工作要有连续性</h3><blockquote><p>“我不想每天重新解释，希望它知道上次做到哪了。”</p></blockquote>
+      <p>材料、决定和中间成果留在同一个项目里，下一次进入可以接着做。</p>
+      <h3>02 · 能委托，也能亲自动手</h3><blockquote><p>“大方向我来定，细节可以一起改。有时我想直接上手。”</p></blockquote>
+      <p>用户可以编辑对象、操作预览，再把某一段交给助手继续。</p>
+      <h3>03 · 结果需要可检查</h3><blockquote><p>“给我一个能打开、能试的东西，我才能判断哪里还需要改。”</p></blockquote>
+      <p>让文件、预览与检查结果连在一起，并说明它们对应的版本。</p></article>`;
+  } else {
+    body = `<article class="reading"><h2>产品参考笔记</h2><div class="source">合成观察 · 用于讨论产品方向，不是竞品事实记录</div>
+      <h3>服务窗口</h3><p>围绕负责的助手交办工作，关注需求与交付。适合持续责任与成熟做法。</p>
+      <h3>项目工作台</h3><p>围绕正在做的事组织材料、文件、预览和操作。用户可以参与每一段制作。</p>
+      <h3>本次保留的方向</h3><p>让两种参与方式在同一个产品里流转。可以先一起做，再把成熟做法交给助手持续执行。</p>
+      <blockquote><p>页面需要同时表达“有人接手”和“可以一起动手”。</p></blockquote></article>`;
+  }
+  $('#focus').innerHTML = `<div class="focus-toolbar"><div class="object-heading">${icon(objectIcons[state.focus])}
+    <strong>${name}</strong></div><div class="actions">${tools}</div></div>${body}`;
+  if (state.focus === 'preview') $('#live-preview').srcdoc = sandboxPage(state.previewHtml);
+}
+
+function sandboxPage(html) {
+  const parsed = new DOMParser().parseFromString(html, 'text/html');
+  parsed.querySelectorAll('script, base, iframe, object, embed, link, form, meta[http-equiv]').forEach(element => element.remove());
+  for (const element of parsed.querySelectorAll('*')) {
+    for (const attribute of [...element.attributes]) {
+      if (/^on/i.test(attribute.name)) element.removeAttribute(attribute.name);
+      if (['src', 'srcset', 'href', 'action'].includes(attribute.name) && !attribute.value.startsWith('#')) {
+        element.removeAttribute(attribute.name);
+      }
+    }
+  }
+  const policy = parsed.createElement('meta');
+  policy.httpEquiv = 'Content-Security-Policy';
+  policy.content = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; form-action 'none'; base-uri 'none'";
+  parsed.head.prepend(policy);
+  return '<!doctype html>' + parsed.documentElement.outerHTML;
+}
+
+function inspect(html) {
+  const parsed = new DOMParser().parseFromString(html, 'text/html');
+  return [
+    { label: '页面有明确标题', ok: Boolean(parsed.querySelector('title')?.textContent.trim()) },
+    { label: '正文包含主标题', ok: Boolean(parsed.querySelector('h1')?.textContent.trim()) },
+    { label: '已设置移动端 viewport', ok: Boolean(parsed.querySelector('meta[name="viewport"]')) },
+    { label: '页面没有脚本或表单提交', ok: !parsed.querySelector('script, form') }
+  ];
+}
+
+function checksMarkup() {
+  const checks = state.checks;
+  if (!checks) return '<div class="notice">这份文件尚未做静态结构检查。可以点击“检查页面”。</div>';
+  const current = checks.version === state.fileVersion;
+  const total = checks.items.filter(item => item.ok).length;
+  return `<div class="check-list"><h3>静态结构检查 · 文件 v${checks.version} · ${total}/4
+    ${current ? '' : ' · 当前修改尚未检查'}</h3>
+    ${checks.items.map(item => `<div class="check-row">${icon(item.ok ? 'check' : 'close')}
+      <span>${escape(item.label)} · ${item.ok ? '通过' : '未通过'}</span></div>`).join('')}
+    <p class="work-tip">只检查页面结构；内容准确性与实际使用效果仍需你查看。</p></div>`;
+}
+
+function renderMessages() {
+  $('#messages').innerHTML = state.messages.map(message => `<div class="message ${message.role}">
+    ${message.role === 'assistant' ? '<div class="byline">Daily · 演示回复</div>' : ''}
+    <p>${escape(message.text)}</p></div>`).join('');
+  $('#messages').scrollTop = $('#messages').scrollHeight;
+}
+
+function updateContext() {
+  $('#context-name').innerHTML = icon(objectIcons[state.focus]) + escape(objectNames[state.focus]);
+  const suggestions = state.focus === 'brief'
+    ? [['精简首屏', 'shorten'], ['生成页面', 'generate']]
+    : ['file', 'preview'].includes(state.focus)
+      ? [['检查页面', 'check'], ['更新预览', 'preview']]
+      : [['提炼重点', 'summarize']];
+  $('#suggestions').innerHTML = suggestions.map(([label, action]) => button(label, `suggest:${action}`)).join('');
+  document.querySelectorAll('.object-button').forEach(element => {
+    element.setAttribute('aria-current', String(element.parentElement.dataset.open === state.focus));
+  });
+  if ($('#doc-version')) $('#doc-version').textContent = String(state.docVersion);
+  if ($('#file-version')) $('#file-version').textContent = String(state.fileVersion);
+}
+
+function openObject(id) {
+  if (!Object.hasOwn(objectNames, id)) return;
+  state.focus = id;
+  state.view = 'focus';
+  $('#views').value = 'focus';
+  renderFocus();
+  renderOverview();
+  updateContext();
+  if ($('#objects-dialog').open) {
+    $('#sidebar-host').append($('#sidebar'));
+    $('#objects-dialog').open = false;
+  }
+  persist();
+}
+
+function generate() {
+  if (state.manuallyEdited && !state.replaceConfirmed) {
+    state.replaceConfirmed = true;
+    note('页面文件有手工修改。再次点击“生成页面”将用当前文案重新生成；现有文件可先导出。');
+    persist();
+    return;
+  }
+  state.html = makePage(state.doc);
+  state.fileVersion += 1;
+  state.fileBase = state.docVersion;
+  state.previewHtml = state.html;
+  state.previewVersion = state.fileVersion;
+  state.manuallyEdited = false;
+  state.replaceConfirmed = false;
+  state.checks = null;
+  note(`已用文稿 v${state.docVersion} 更新页面文件 v${state.fileVersion}，预览已同步。你可以打开预览继续检查。`);
+  openObject('preview');
+  renderOverview();
+}
+
+function perform(action) {
+  if (action === 'generate') generate();
+  else if (action === 'shorten') {
+    if (state.focus !== 'brief') {
+      note('先打开“定位与文案”，再选定需要精简的部分。');
+    } else {
+      changeDoc('headline', '交给助手，也能一起做。', true);
+      note('首屏标题已精简，介绍与目标用户保持原样。你可以在文稿下方查看变化或撤销。');
+      renderFocus();
+      renderOverview();
+    }
+  } else if (action === 'preview') {
+    state.previewHtml = state.html;
+    state.previewVersion = state.fileVersion;
+    note(`预览已更新到页面文件 v${state.fileVersion}。`);
+    openObject('preview');
+    renderOverview();
+  } else if (action === 'check') {
+    const items = inspect(state.html);
+    state.checks = { version: state.fileVersion, items };
+    note(`完成文件 v${state.fileVersion} 的本地静态结构检查：${items.filter(item => item.ok).length}/4 项通过。`
+      + '这不代表内容或业务效果已验收。');
+    if (!['file', 'preview'].includes(state.focus)) openObject('preview');
+    else renderFocus();
+  } else if (action === 'summarize') {
+    note('这份示例材料的重点是：工作持续保存、用户可以接手操作、成果能够打开检查。可将这些判断用于定位与文案。');
+  } else if (action === 'undo' && state.lastChange?.version === state.docVersion) {
+    const change = state.lastChange;
+    changeDoc(change.field, change.before);
+    state.lastChange = null;
+    note('已撤销刚才的标题修改，其他内容保留。');
+    renderFocus();
+  } else if (action === 'export') {
+    const url = URL.createObjectURL(new Blob([state.html], { type: 'text/html;charset=utf-8' }));
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = `dailybot-landing-v${state.fileVersion}.html`;
+    anchor.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+  persist();
+  updateContext();
+}
+
+function send(text = state.command) {
+  const request = text.trim();
+  if (!request) return;
+  state.messages.push({ role: 'user', text: request });
+  state.command = '';
+  $('#command').value = '';
+  const demoCommands = {
+    '精简首屏': 'shorten', '生成页面': 'generate', '检查页面': 'check',
+    '更新预览': 'preview', '刷新预览': 'preview', '提炼重点': 'summarize'
+  };
+  if (Object.hasOwn(demoCommands, request)) perform(demoCommands[request]);
+  else {
+    note(`已记录你对“${objectNames[state.focus]}”的要求。当前原型未连接模型；可用下方建议体验文案精简、生成和检查。`);
+    persist();
+  }
+  renderMessages();
+}
+
+await Promise.all(['ui-tabs', 'ui-button', 'ui-textarea', 'ui-dialog'].map(name => customElements.whenDefined(name)));
+$('#views').value = state.view;
+$('#command').value = state.command;
+renderOverview();
+renderFocus();
+renderMessages();
+updateContext();
+if (saveError) {
+  $('#global-notice').hidden = false;
+  $('#global-notice').textContent = saveError;
+}
+
+$('#views').addEventListener('valuechange', event => {
+  state.view = event.detail.value || 'overview';
+  if (state.view === 'focus') renderFocus();
+  persist();
+});
+
+document.addEventListener('valuechange', event => {
+  const target = event.target;
+  if (target.id === 'command') {
+    state.command = event.detail.value;
+    persist();
+  } else if (target.dataset.doc) {
+    changeDoc(target.dataset.doc, event.detail.value);
+  } else if (target.id === 'source-editor') {
+    state.html = event.detail.value;
+    state.fileVersion += 1;
+    state.manuallyEdited = true;
+    state.replaceConfirmed = false;
+    persist();
+    renderOverview();
+    updateContext();
+  }
+}, { capture: true });
+
+document.addEventListener('action', event => {
+  const wrapper = event.target;
+  if (wrapper.dataset.open) openObject(wrapper.dataset.open);
+  const action = wrapper.dataset.action;
+  if (action !== 'reset' && resetPending) {
+    resetPending = false;
+    $('#reset-label').textContent = '重置示例';
+  }
+  if (!action) return;
+  if (action === 'send') send();
+  else if (action.startsWith('suggest:')) {
+    const name = action.slice('suggest:'.length);
+    state.messages.push({ role: 'user', text: wrapper.textContent.trim() });
+    perform(name);
+  } else if (action === 'reset') {
+    if (!resetPending) {
+      resetPending = true;
+      $('#reset-label').textContent = '确认重置示例';
+      return;
+    }
+    state = freshState();
+    resetPending = false;
+    $('#reset-label').textContent = '重置示例';
+    $('#views').value = 'overview';
+    $('#command').value = '';
+    renderOverview();
+    renderFocus();
+    renderMessages();
+    updateContext();
+    persist();
+  } else perform(action);
+}, { capture: true });
+
+for (const [dialogId, contentId, slotId, hostId] of [
+  ['objects-dialog', 'sidebar', 'objects-slot', 'sidebar-host'],
+  ['chat-dialog', 'collab', 'chat-slot', 'collab-host']
+]) {
+  const dialog = document.getElementById(dialogId);
+  dialog.addEventListener('openchange', event => {
+    const destination = document.getElementById(event.detail.value ? slotId : hostId);
+    destination.append(document.getElementById(contentId));
+  });
+}
+
+window.workbenchPrototype = {
+  ready: true,
+  getState: () => structuredClone(state),
+  inspect: () => inspect(state.html)
+};
+</script>
+</body>
+</html>

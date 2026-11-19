@@ -75,6 +75,7 @@
 
 | 日期 | 文件 | 内容 | 状态 |
 |---|---|---|---|
+| 11-16 | [服务窗口与工作台](design/2026-11-16-workbench-mode-design.md) · [交互原型](design/directions/workbench-next.html) | 研究与操作融合；总览 / 聚焦、可编辑文稿与文件、隔离预览、协作演示 | v0.2 原型供评选；19 项行为与导出检查通过，未接入产品 |
 | 11-14 | [真实工作入门](design/2026-11-14-real-work-onboarding-design.md) | 简洁欢迎、共用模型连接、返回草稿；未连接准入与旧模拟恢复边界 | Owner批准执行；309/3411、119E2E与独审通过，见[验收](operations/2026-11-14-real-work-onboarding-acceptance.md) |
 | 11-08 | [Dailybot 记忆设计 v1](design/2026-11-08-memory-selection-and-correction-design.md) | 每轮选取、确认纠正与下次交付评测 | 提案，未实施、未验收 |
 | 11-04 | [product-experience-design](design/2026-11-04-product-experience-design.md) · [完整交互稿 04](design/directions/workspace-next.html) · [验证记录](design/2026-11-04-product-prototype-verification.md) | 全产品体验提案 4：共享 token / 控件、账户菜单、导航文字态、设置密度与三宽联动原型 | 已确认；隔离分支已实现与验收，未安装发布，见 [实施验收](operations/2026-11-05-workspace-next-acceptance.md) |
