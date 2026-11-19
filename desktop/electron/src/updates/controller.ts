@@ -1,6 +1,5 @@
 // The update flow on the running app: check the release feed, keep the status line, prompt, apply and report.
-// Ported from refresh/prompt/report_apply_failure/show_result in the removed Tauri shell's updater.rs; windows, tray
-// and dialogs sit behind the UpdateUi port.
+// Windows, application menu and dialogs sit behind the UpdateUi port.
 import { hostErrorText } from '../host';
 import { applyUpdate, type ApplyHost, type ApplyOutcome, type ApplyPlan, type Updater } from './apply';
 import { classifyUpdaterError, shouldNotify, statusMessage, type FeedError } from './feed';
@@ -73,7 +72,7 @@ export class UpdateController {
   private dismissed = false;
   private prompting = false;
   private scheduled = false;
-  /** The last result's tray line, kept through automatic checks that find nothing new. */
+  /** The last result's menu status, kept through automatic checks that find nothing new. */
   private keptLine: KeptLine | null = null;
   private showingResult = false;
   /** Download chunks arrive many times a second; the status line is only written when its text changes. */
@@ -93,7 +92,7 @@ export class UpdateController {
     run();
   }
 
-  /** `manual` is the tray's "检查更新": it also answers when there is nothing new, and prompts even after "稍后". */
+  /** A manual check also answers when there is nothing new, and prompts even after "稍后". */
   async refresh(manual: boolean): Promise<void> {
     // A check during an install could replace the release it downloads; "检查更新" then answers with the window.
     if (this.deps.progress.active()) {
@@ -107,7 +106,7 @@ export class UpdateController {
     else this.checkFailed(result.error, manual);
   }
 
-  /** The tray's "更新到 <版本>" entry; while an update runs the same line reopens its progress window. */
+  /** The menu's "更新到 <版本>" entry; during an update it reopens the progress window. */
   async openPrompt(): Promise<void> {
     if (this.deps.progress.active()) {
       this.deps.ui.showProgress();
@@ -122,12 +121,12 @@ export class UpdateController {
   }
 
   /** The ApplyProgress change listener: mirrors a running update's stage on the status line. */
-  progressChanged(state: ApplyProgressState, trayText: string): void {
+  progressChanged(state: ApplyProgressState, statusText: string): void {
     // A failed or cancelled update leaves the line to the result or the retry entry written after it.
     if (state.error !== null || state.cancelled) return;
-    if (trayText === this.progressText) return;
-    this.progressText = trayText;
-    this.deps.ui.setStatus(trayText, true);
+    if (statusText === this.progressText) return;
+    this.progressText = statusText;
+    this.deps.ui.setStatus(statusText, true);
   }
 
   /**

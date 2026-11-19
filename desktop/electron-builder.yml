@@ -10,8 +10,6 @@ files:
   - "!node_modules{,/**/*}"
   - from: ../ui
     to: ui
-  - from: ../icons
-    to: icons
 extraResources:
   # Copied from the parent: electron-builder's copy filter always drops a node_modules at the root of `from`
   # (app-builder-lib util/filter.js), which would leave the host without its dependencies.

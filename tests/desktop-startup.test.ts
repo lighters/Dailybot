@@ -313,7 +313,6 @@ describe('runStartup', () => {
   interface Harness {
     ports: StartupPorts;
     states: HostState[];
-    labels: string[];
     opened: number[];
     ready: Array<[number, string | null]>;
     manager: { status: ReturnType<typeof vi.fn>; install: ReturnType<typeof vi.fn>; start: ReturnType<typeof vi.fn> };
@@ -323,7 +322,6 @@ describe('runStartup', () => {
 
   function harness(current: ServiceStatus, overrides: Partial<StartupPorts> = {}, recovered = true): Harness {
     const states: HostState[] = [];
-    const labels: string[] = [];
     const opened: number[] = [];
     const ready: Array<[number, string | null]> = [];
     const manager = {
@@ -344,7 +342,6 @@ describe('runStartup', () => {
       },
       onReady: (port, instance) => ready.push([port, instance]),
       setState: (state) => states.push(state),
-      setHostLabel: (label) => labels.push(label),
       quit,
       logDir: '/Users/x/Library/Logs/Dailybot',
       sleep: async (ms) => {
@@ -353,7 +350,7 @@ describe('runStartup', () => {
       now: () => time,
       ...overrides,
     };
-    return { ports, states, labels, opened, ready, manager, quit, recover };
+    return { ports, states, opened, ready, manager, quit, recover };
   }
 
   it('opens the host and becomes ready when this install is already running', async () => {
@@ -406,7 +403,6 @@ describe('runStartup', () => {
       error: '宿主在 30 秒内没有就绪',
       logDir: '/Users/x/Library/Logs/Dailybot',
     });
-    expect(run.labels.at(-1)).toBe('failed');
     expect(run.opened).toEqual([]);
   });
 
@@ -422,7 +418,6 @@ describe('runStartup', () => {
       error: '无法打开 Dailybot 页面',
       logDir: '/Users/x/Library/Logs/Dailybot',
     });
-    expect(run.labels.at(-1)).toBe('failed');
     expect(run.ready).toEqual([]);
   });
 
@@ -451,14 +446,12 @@ describe('runStartup', () => {
     unreadable.manager.status.mockRejectedValue(new Error('spawn /secret/path ENOENT'));
     await runStartup(PAYLOAD, unreadable.ports);
     expect(unreadable.states.at(-1)).toMatchObject({ phase: 'failed', error: '后台服务程序返回了无法识别的结果' });
-    expect(unreadable.labels.at(-1)).toBe('failed');
   });
 
   it('blocks and does not touch the service inside a disk image', async () => {
     const run = harness(status());
     await runStartup('/Volumes/Dailybot/Dailybot.app/Contents/Resources/host', run.ports);
     expect(run.states.at(-1)).toEqual({ phase: 'blocked', message: '请先把 Dailybot 拖到“应用程序”再打开' });
-    expect(run.labels.at(-1)).toBe('running');
   });
 
   it('does not ask the service anything when recovery is restarting into the old version', async () => {

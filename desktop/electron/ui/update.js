@@ -19,8 +19,8 @@ const NOTE_LOCKED =
   '后台服务已停止，更新必须完成或自动回退，所以不能再取消。关闭这个窗口不会中断更新。';
 const NOTE_VERIFYING = '下载已完成，正在校验，已不能取消。';
 const NOTE_RESTARTING = 'Dailybot 即将重新启动，并在启动页确认新版本。';
-const NOTE_CANCELLED = '没有做任何改动，可以关闭这个窗口；菜单栏仍可再次更新。';
-const NOTE_FAILED = '这个结果也会显示在菜单栏的更新状态中。';
+const NOTE_CANCELLED = '没有做任何改动，可以关闭这个窗口；从 Dailybot 应用菜单可再次更新。';
+const NOTE_FAILED = '这个结果也会显示在 Dailybot 应用菜单中。';
 const NOTE_CANCELLING = '正在取消，下载会在片刻内停止…';
 const NOTE_CANCEL_REFUSED = '下载刚好完成，已开始校验，不能再取消。';
 const UNREACHABLE = '无法读取更新进度';

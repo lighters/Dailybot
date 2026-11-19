@@ -74,7 +74,7 @@ export function noticeMessage(notice: RecoveryNotice): string {
   return ROLLING_BACK;
 }
 
-/** Best effort: losing the record only loses the dialog; the notification and tray line still carry it. */
+/** Best effort: losing the record only loses the dialog; the notification and menu status still carry it. */
 function keepResultBestEffort(roots: UpdateRoots, outcome: Outcome, version: string, message: string): void {
   try {
     keepResult(roots.updatesRoot, { outcome, version, message });

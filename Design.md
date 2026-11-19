@@ -53,7 +53,8 @@ Owner 已确认 [Page 原型](docs/design/directions/conversation-next.html) 并
 | 分割线 | `--line`（浅 `#dbeae6` / 深 `#27403b`），减少重边框；静态卡片不加阴影 |
 | 文字 | 主文字 `--text`（浅 `#10221f` / 深 `#ecfaf6`）；辅助文字 `--text-2`、`--text-3`，中文系统字体 |
 | 强调色 | 2026-10-21 用户选定配色 B「薄荷」（[对比稿](docs/design/directions/palette.html)）：`--accent`（浅 `#36d6bf` / 深 `#3fe0c8`）做主按钮、用户气泡与发送，上面放 `--on-accent` 深绿字；`--accent-strong`（浅 `#139a8c`）做工作中的环、开关、未读点与焦点圈；文字与链接用 `--accent-text` |
-| 应用图标 | 2026-10-22 用户选定方向 A：macOS 标准 824px 圆角方形，薄荷底 `#36d6bf`、白色对话气泡、深绿 `//`（`#0b2f2a`）。源文件 `desktop/electron/icons/app-icon.svg`，打包用 `icon.icns`；菜单栏仍是黑色模板图标 |
+| 应用图标 | 2026-10-22 用户选定方向 A：macOS 标准 824px 圆角方形，薄荷底 `#36d6bf`、白色对话气泡、深绿 `//`（`#0b2f2a`）。源文件 `desktop/electron/icons/app-icon.svg`，打包用 `icon.icns` |
+| macOS 应用菜单 | 从 Dock 打开或恢复窗口。左上角的 Dailybot 应用菜单提供版本、更新状态、检查更新、设置、日志与卸载，右上角不显示 Dailybot 状态图标 |
 | 排版 | 字号层级 12 / 13 / 14 / 16 / 20 / 28（`--font-*`）；聊天正文 14px、行高 1.65；workspace 标题 26px、节标题 17px；控件文字 13px，最小 12px（现有 11px 逐组件迁移） |
 | 输入框 | 一个圆角框：左侧“+”（添加资料、常用任务、交给助手），右侧圆形发送；多行扩展到 120px。群对话的输入框左侧“+”只做一件事：直接打开文件选择，附带的文件只随下一条消息（2026-10-23，#28）；输入 @ 出现只含本群成员的列表，下方常驻一行费用说明 |
 

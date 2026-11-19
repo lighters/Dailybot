@@ -10,7 +10,7 @@ import {
   type DownloadEvent,
   type Updater,
 } from '../desktop/electron/src/updates/apply';
-import { ApplyProgress, trayText, type ApplyProgressState, type Stage } from '../desktop/electron/src/updates/progress';
+import { ApplyProgress, menuStatusText, type ApplyProgressState, type Stage } from '../desktop/electron/src/updates/progress';
 import { readPending, readResult, snapshotPath } from '../desktop/electron/src/updates/state';
 
 const TARGET = '0.20261019.2';
@@ -207,16 +207,16 @@ describe('ApplyProgress', () => {
     const { progress } = started();
     progress.enter('download');
     progress.downloaded(42, 100);
-    expect(trayText(progress.snapshot()!)).toBe('正在更新：下载 42%');
+    expect(menuStatusText(progress.snapshot()!)).toBe('正在更新：下载 42%');
     progress.downloaded(80, 100);
-    expect(trayText(progress.snapshot()!)).toBe('正在更新：下载 100%');
+    expect(menuStatusText(progress.snapshot()!)).toBe('正在更新：下载 100%');
   });
 
   it('shows megabytes when the size is unknown and treats a zero total as unknown', () => {
     const { progress } = started();
     progress.enter('download');
     progress.downloaded(3 * 1_048_576 + 524_288, null);
-    expect(trayText(progress.snapshot()!)).toBe('正在更新：下载 3.5 MB');
+    expect(menuStatusText(progress.snapshot()!)).toBe('正在更新：下载 3.5 MB');
     progress.downloaded(1, 0);
     expect(progress.snapshot()?.total).toBeNull();
   });

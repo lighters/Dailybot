@@ -17,10 +17,10 @@ export interface ApplyProgressState {
 
 const BYTES_PER_MB = 1_048_576;
 const PERCENT = 100;
-const TRAY_PREFIX = '正在更新：';
+const STATUS_PREFIX = '正在更新：';
 const DOWNLOAD_LABEL = '下载';
 
-const TRAY_LABELS: Record<Exclude<Stage, 'download'>, string> = {
+const STAGE_LABELS: Record<Exclude<Stage, 'download'>, string> = {
   prepare: '准备',
   verify: '校验签名',
   stopHost: '停止后台服务',
@@ -29,13 +29,13 @@ const TRAY_LABELS: Record<Exclude<Stage, 'download'>, string> = {
   restart: '重新启动',
 };
 
-export function trayText(state: ApplyProgressState): string {
-  if (state.stage !== 'download') return `${TRAY_PREFIX}${TRAY_LABELS[state.stage]}`;
+export function menuStatusText(state: ApplyProgressState): string {
+  if (state.stage !== 'download') return `${STATUS_PREFIX}${STAGE_LABELS[state.stage]}`;
   const amount =
     state.total === null
       ? `${(state.received / BYTES_PER_MB).toFixed(1)} MB`
       : `${Math.min(PERCENT, Math.floor((state.received * PERCENT) / state.total))}%`;
-  return `${TRAY_PREFIX}${DOWNLOAD_LABEL} ${amount}`;
+  return `${STATUS_PREFIX}${DOWNLOAD_LABEL} ${amount}`;
 }
 
 /**
@@ -48,7 +48,7 @@ export class ApplyProgress {
   private cancelRequested = false;
   private cancelListener: (() => void) | null = null;
 
-  constructor(private readonly onChange: (state: ApplyProgressState, trayText: string) => void) {}
+  constructor(private readonly onChange: (state: ApplyProgressState, statusText: string) => void) {}
 
   begin(version: string): void {
     this.cancelRequested = false;
@@ -119,7 +119,7 @@ export class ApplyProgress {
     this.publish();
   }
 
-  /** An update is running: the tray line reopens its window instead of the update prompt. */
+  /** While an update is running, the menu reopens its progress window. */
   active(): boolean {
     return this.state !== null && this.state.error === null && !this.state.cancelled;
   }
@@ -129,6 +129,6 @@ export class ApplyProgress {
   }
 
   private publish(): void {
-    if (this.state !== null) this.onChange({ ...this.state }, trayText(this.state));
+    if (this.state !== null) this.onChange({ ...this.state }, menuStatusText(this.state));
   }
 }

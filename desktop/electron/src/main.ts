@@ -1,10 +1,10 @@
 // The Electron main process: single instance, startup order and the wiring between the pure modules and Electron.
 // Ported from main.rs and the glue in startup.rs, updater.rs and notifications.rs.
 import { spawn, spawnSync } from 'node:child_process';
-import { readFileSync, realpathSync } from 'node:fs';
+import { mkdirSync, readFileSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { Notification, app, autoUpdater as nativeUpdater, dialog, ipcMain, session, shell } from 'electron';
+import { Menu, Notification, app, autoUpdater as nativeUpdater, dialog, ipcMain, session, shell } from 'electron';
 import { ServiceError, type ServiceManager } from '../../../src/service/manager';
 import { NOTIFICATION_SETTINGS_URL, type ClientAction } from './client-links';
 import {
@@ -22,8 +22,7 @@ import { answerPromptArgs, commandAllowed, commandErrorText } from './ipc';
 import { startNotifications, type Delivery, type NotificationDeps, type Notifier } from './notifications';
 import { clientProfileDir, decideStartup, runStartup, type HostState, type StartupPorts } from './startup';
 import { DOWNLOAD_URL } from '../../../src/contracts/release';
-import type { MenuActions } from './app-menu';
-import { ShellTray, installAppMenu, openLogs, uninstall } from './tray';
+import { appMenuTemplate, updateMenuStatus, type MenuActions } from './app-menu';
 import type { ApplyHost } from './updates/apply';
 import { UpdateController, type UpdateUi } from './updates/controller';
 import { electronUpdater } from './updates/electron-updater';
@@ -38,7 +37,7 @@ import {
   type UpdateRoots,
 } from './updates/recover';
 import { UPDATES_DIR, timestamp } from './updates/state';
-import { ShellWindows, shellDir } from './windows';
+import { ShellWindows, shellUiDir } from './windows';
 
 const LOG_DIR = 'Library/Logs/Dailybot';
 const PAYLOAD_RESOURCE = 'host';
@@ -54,6 +53,14 @@ const PAYLOAD_MISSING = '找不到应用内的宿主文件，请重新安装 Dai
 const STOP_INCOMPLETE = '后台服务没有停止';
 const NOT_OURS = '后台服务没有由本应用托管';
 const NOT_IN_BUNDLE = '只有从“应用程序”打开的 Dailybot 才能更新';
+const CHECKING_UPDATES = '正在检查更新…';
+const CHECK_UPDATES_TITLE = '检查更新';
+const LOGS_FAILED = '无法打开日志目录';
+const UNINSTALL_TITLE = '卸载后台服务';
+const UNINSTALL_MESSAGE = '卸载后宿主停止运行，Routine 也不再执行；数据与日志会保留。确定卸载并退出 Dailybot？';
+const UNINSTALL_ACCEPT = '卸载';
+const UNINSTALL_CANCEL = '取消';
+const UNINSTALLED_PREFIX = '后台服务已卸载。数据仍保留在：';
 const TAKEOVER_TITLE = '由客户端托管宿主';
 const TAKEOVER_MESSAGE = '后台服务目前由仓库托管。将改由客户端托管宿主，数据目录与局域网设置保持不变。';
 const TAKEOVER_ACCEPT = '由客户端托管';
@@ -113,7 +120,6 @@ async function ownHealth(port: number, instance: string | null): Promise<HealthS
 }
 
 function notifyText(text: string): void {
-  // A notification is a courtesy; the tray line and dialogs carry the same state.
   if (Notification.isSupported()) new Notification({ title: NOTIFY_TITLE, body: text }).show();
 }
 
@@ -208,6 +214,39 @@ function openNotificationSettings(): void {
   spawn(OPEN_COMMAND, [NOTIFICATION_SETTINGS_URL], { stdio: 'ignore' }).on('error', () => log(NOTIFICATION_SETTINGS_FAILED_LOG));
 }
 
+function openLogs(): void {
+  const showError = (): void => {
+    void dialog.showMessageBox({ type: 'error', message: LOGS_FAILED });
+  };
+  try {
+    mkdirSync(logDir, { recursive: true });
+    spawn(OPEN_COMMAND, [logDir], { stdio: 'ignore' }).on('error', showError);
+  } catch {
+    showError();
+  }
+}
+
+async function uninstall(manager: () => ServiceManager): Promise<void> {
+  const { response } = await dialog.showMessageBox({
+    type: 'warning',
+    title: UNINSTALL_TITLE,
+    message: UNINSTALL_MESSAGE,
+    buttons: [UNINSTALL_ACCEPT, UNINSTALL_CANCEL],
+    defaultId: 0,
+    cancelId: 1,
+  });
+  if (response !== 0) return;
+  let dataDir: string;
+  try {
+    ({ dataDir } = await manager().uninstall());
+  } catch (error) {
+    await dialog.showMessageBox({ type: 'error', title: UNINSTALL_TITLE, message: hostErrorText(error) });
+    return;
+  }
+  await dialog.showMessageBox({ type: 'info', title: UNINSTALL_TITLE, message: `${UNINSTALLED_PREFIX}${dataDir}` });
+  app.exit(0);
+}
+
 function start(): void {
   // Nothing the pages ask for (camera, notifications, location …) is granted through the web layer.
   session.defaultSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
@@ -220,30 +259,29 @@ function start(): void {
   const bundle = appBundle(process.execPath);
   // Development runs and copies outside Applications do not check or settle installed updates.
   const roots: UpdateRoots | null = updatesEnabled(app.isPackaged, bundle, root) ? { updatesRoot, bundle, logDir } : null;
-  const uiRoot = shellDir('ui');
+  const uiRoot = shellUiDir();
   const ignoreFailure = (): void => log(UPDATE_ACTION_FAILED_LOG);
   let hostState: HostState =
     root === null ? { phase: 'failed', error: PAYLOAD_MISSING, logDir } : { phase: 'starting', message: CHECKING };
   let startupBusy = false;
 
   const checkNow = (): void => {
-    if (controller === null) tray.setUpdateStatus(NOT_IN_BUNDLE, false);
-    else void controller.refresh(true).catch(ignoreFailure);
+    if (controller === null) {
+      void dialog.showMessageBox({ type: 'info', title: CHECK_UPDATES_TITLE, message: NOT_IN_BUNDLE });
+      return;
+    }
+    void controller.refresh(true).catch(ignoreFailure);
   };
   const actions: MenuActions = {
-    open: () => windows.showMain(),
-    logs: () => openLogs(logDir),
+    logs: openLogs,
     updateStatus: () => void controller?.openPrompt().catch(ignoreFailure),
     checkUpdates: checkNow,
     updateSettings: () => windows.openSettings(),
     webSettings: () => windows.openWebSettings(),
     shortcut: action => windows.runShortcut(action),
     uninstall: () => void uninstall(requireManager),
-    quit: () => app.quit(),
   };
-  const tray = new ShellTray(actions, shellDir('icons'), roots === null ? NOT_IN_BUNDLE : '正在检查更新…');
-  installAppMenu(actions);
-  if (root === null) tray.setHostLabel('failed');
+  const menu = Menu.buildFromTemplate(appMenuTemplate(actions, roots === null ? NOT_IN_BUNDLE : CHECKING_UPDATES));
 
   const runClientAction = (action: ClientAction): void => {
     if (action === 'check-updates') checkNow();
@@ -252,7 +290,7 @@ function start(): void {
   };
 
   const ui: UpdateUi = {
-    setStatus: (text, actionable) => tray.setUpdateStatus(text, actionable),
+    setStatus: (message, actionable) => updateMenuStatus(menu, message, actionable, progress?.active() ?? false),
     notify: notifyText,
     ask: (info) => windows.ask(info),
     info: (title, text) => void dialog.showMessageBox({ type: 'info', title, message: text }),
@@ -330,6 +368,7 @@ function start(): void {
     focused: () => void controller?.showResult().catch(ignoreFailure),
     log,
   });
+  Menu.setApplicationMenu(menu);
   app.on('second-instance', () => windows.showMain());
   app.on('activate', () => windows.showMain());
   app.on('before-quit', () => windows.markQuitting());
@@ -390,14 +429,10 @@ function start(): void {
     confirmTakeover,
     probe: ownHealth,
     openHost: (port) => windows.openHost(port),
-    onReady(port, instance) {
-      tray.watchHost(port, instance, ownHealth);
-      startNotifications(port, instance, notifications);
-    },
+    onReady: (port, instance) => startNotifications(port, instance, notifications),
     setState: (state) => {
       hostState = state;
     },
-    setHostLabel: (label) => tray.setHostLabel(label),
     quit: () => app.quit(),
     logDir,
   });
