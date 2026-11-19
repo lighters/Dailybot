@@ -7,6 +7,7 @@
 | 文件 | 内容 |
 |---|---|
 | [runbook.md](runbook.md) | 本地运行、服务、发布、排障 |
+| [dailybot-maintain.md](dailybot-maintain.md) | 仓库巡检、单项修复验收和维护交接 |
 | [lessons-learned.md](lessons-learned.md) | 每次迭代后追加的经验教训与反复出现的问题；开工前先读最近几节 |
 | [device-access.md](device-access.md) | 电脑和手机访问同一个 Dailybot（2026-10-15 写，runbook 引用） |
 | [real-acceptance-20261024.md](real-acceptance-20261024.md) | 真实模型验收记录（MiniMax，10-24 起，含修复后重跑与缺陷 D1–D9）；用例见 [plans/2026-10-24-real-acceptance-e2e-cases.md](../plans/2026-10-24-real-acceptance-e2e-cases.md) |

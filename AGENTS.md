@@ -11,6 +11,7 @@ Dailybot 是基于 Pi Durable 的个人工作助手。以 [Grok Bot](https://x.a
 - [Design.md](Design.md)：Grok Bot 风格的界面与交互规则。
 - [详细设计](docs/design/dailybot-design.md)：技术边界与历史目标合同参考；按节区分现行主宿主与未接入模型，不替代 PRD 或排期。
 - [运行说明](docs/operations/runbook.md)：实际运行方式；[验收记录索引](docs/operations/README.md)：每项能力验证到哪、证据在哪。
+- 交办仓库巡检、修复验收或接续维护时，使用 [dailybot-maintain 维护流程](docs/operations/dailybot-maintain.md)。
 - [更新记录](changes/index.html)：每次迭代发布的功能（HTML，每次迭代一页）；[经验教训](docs/operations/lessons-learned.md)：每次迭代后追加，开工前先读。
 - [文档地图](docs/README.md)：各类文档放在哪、怎么命名。夜间概要、验收记录、计划各有目录索引（`docs/iterations/README.md`、`docs/operations/README.md`、`docs/plans/README.md`），新增文件在同一提交里补一行。
 - `docs/plans/` 和其他验收记录保留历史阶段上下文；其中旧状态、临时文件归属和原计划不覆盖当前代码或当前任务授权。
