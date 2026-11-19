@@ -45,6 +45,19 @@ describe('Page chat projection', () => {
     expect(render([], [user, reply], [task], { deliverables: { task: { ...saved, excluded: undefined } } }))
       .not.toContain('class="page-card"');
   });
+  it('keeps group pages and unrelated results from the bot-wide index out of a private conversation', () => {
+    const grouped = { ...page, id: 'group-page', taskId: 'group-task', groupId: 'group-id', title: '群里发布的报告' };
+    const offscreen = { ...page, id: 'older-page', taskId: 'older-task', title: '未加载的历史报告' };
+    const html = render([page], [user, reply], [task], { deliverables: { grouped, offscreen } });
+    expect(html).not.toContain(grouped.title);
+    expect(html).not.toContain(offscreen.title);
+    expect(html.match(/class="page-card"/gu)).toHaveLength(1);
+  });
+  it('does not label an old saved reply as simulated when its Page generation method is unknown', () => {
+    const html = render([{ ...page, page: undefined, excluded: false }]);
+    expect(html).toContain('生成方式未记录');
+    expect(html).not.toContain('message-simulated-badge');
+  });
   it('points an older root entry at the latest version', () => {
     const latest = { ...page, id: 'dlv:next', taskId: 'next', version: 2 };
     const html = render([page, latest], [user, reply], [task, { ...task, taskId: 'next' }]);

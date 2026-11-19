@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { BuildInfo } from '../../src/app/build-info';
 import { api } from './api';
 import { dayLabel } from './chat-timeline';
+import { SettingsGroup, SettingsRow } from './SettingsGroup';
 import { SettingsButton } from './SettingsButton';
 
 const CLIENT_NOTE = '更新由 Mac 客户端下载和安装，不需要 GitHub 账号或更新令牌；安装前会请你确认。';
@@ -18,35 +19,21 @@ type UpdatesSettingsProps = { version: BuildInfo | null; desktop: boolean };
 export function UpdatesSettings({ version, desktop }: UpdatesSettingsProps) {
   return (
     <>
-      <section className="settings-group">
-        <h3>版本</h3>
-        <div className="settings-card">
-          <div className="settings-row">
-            <div className="settings-row-text">
-              <strong>{version ? `Dailybot ${version.version}` : '开发版本'}</strong>
-              <small>{version ? buildLine(version) : '这个宿主没有构建信息，通常是在仓库里直接运行'}</small>
-            </div>
-          </div>
-        </div>
-      </section>
+      <SettingsGroup title="版本">
+        <SettingsRow
+          title={version ? `Dailybot ${version.version}` : '开发版本'}
+          description={version ? buildLine(version) : '这个宿主没有构建信息，通常是在仓库里直接运行'}
+        />
+      </SettingsGroup>
       {desktop && (
-        <section className="settings-group">
-          <h3>客户端更新</h3>
-          <div className="settings-card">
-            <div className="settings-row">
-              <div className="settings-row-text"><strong>检查更新</strong><small>{CLIENT_NOTE}</small></div>
-              <div className="settings-row-control">
-                <SettingsButton render={<a href="dailybot-client://check-updates" />}>检查更新</SettingsButton>
-              </div>
-            </div>
-            <div className="settings-row">
-              <div className="settings-row-text"><strong>更新设置</strong><small>查看更新方式和公开安装包下载地址</small></div>
-              <div className="settings-row-control">
-                <SettingsButton render={<a href="dailybot-client://update-settings" />}>打开更新设置</SettingsButton>
-              </div>
-            </div>
-          </div>
-        </section>
+        <SettingsGroup title="客户端更新">
+          <SettingsRow title="检查更新" description={CLIENT_NOTE}>
+            <SettingsButton render={<a href="dailybot-client://check-updates" />}>检查更新</SettingsButton>
+          </SettingsRow>
+          <SettingsRow title="更新设置" description="查看更新方式和公开安装包下载地址">
+            <SettingsButton render={<a href="dailybot-client://update-settings" />}>打开更新设置</SettingsButton>
+          </SettingsRow>
+        </SettingsGroup>
       )}
     </>
   );

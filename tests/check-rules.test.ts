@@ -102,3 +102,48 @@ test('a numeric limit in a tool schema line is flagged anywhere in tool/runtime/
 test('applies product source rules to the desktop shell', () => {
   expect(rules([file('desktop/electron/src/x.ts', ['const a: any = 1;'])])).toEqual(['no-any@desktop/electron/src/x.ts:1']);
 });
+
+test('checks the native JSX tag and its actual settings class only on changed lines', () => {
+  const path = 'web/src/Settings.tsx';
+  const lines = [
+    'const view = <>',
+    '  <button',
+    '    title="settings-button"',
+    '    onClick={click}',
+    '    className={`settings-button ${kind}`}>保存</button>',
+    '  <SettingsButton className="settings-button" />',
+    '  <button title="settings-button" className="settings-button-menu" />',
+    '  <button className={active ? "primary settings-button" : "link"} />',
+    '</>;',
+  ];
+  expect(rules([file(path, lines, [5, 6, 7, 8])])).toEqual([`settings-button@${path}:5`, `settings-button@${path}:8`]);
+  expect(rules([file(path, lines, [2])])).toEqual([`settings-button@${path}:2`]);
+  expect(rules([file(path, lines, [3, 4])])).toEqual([]);
+  expect(rules([file('tests/ui.tsx', lines, [2, 5, 8])])).toEqual([]);
+});
+
+test('checks changed row font sizes against the product token values across multiline CSS', () => {
+  const path = 'web/src/skills.css';
+  const tokens = file('web/src/styles.css', [':root{', '  --font-body:14px;', '  --font-test:18px;', '}']);
+  const lines = [
+    '@media(max-width:800px){',
+    '  .settings-row-text',
+    '  small {',
+    '    color: red;',
+    '    font-size:',
+    '      14px;',
+    '  }',
+    '  .panel-row-title{font-size:18px}',
+    '  .settings-row small{font-size:15px}',
+    '  .settings-row small{font-size:var(--font-body)}',
+    '  .hero small{font-size:14px}',
+    '  /* .settings-row{font-size:14px} */',
+    '  .settings-row::before{content:"font-size:14px"}',
+    '}',
+  ];
+  expect(rules([tokens, file(path, lines, [6, 8, 9, 10, 11, 12, 13])])).toEqual([
+    `settings-row-font@${path}:6`, `settings-row-font@${path}:8`,
+  ]);
+  expect(rules([tokens, file(path, lines, [4])])).toEqual([]);
+  expect(rules([tokens, file(path, lines, [2])])).toEqual([`settings-row-font@${path}:2`]);
+});

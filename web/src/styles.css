@@ -1039,21 +1039,10 @@ button:hover:not(:disabled){background-color:var(--surface-2)}
 .connection-row{padding:12px 0;
   border-bottom:1px solid var(--line);
   font-size:12px;}
-.connection-row-heading{display:flex;
-  justify-content:space-between;
-  align-items:center;
-  gap:10px;}
-.connection-status.connected{color:var(--accent-text);}
-.connection-status.needs_reauth{color:var(--danger-text);}
-.connection-status.disconnected{color:var(--muted);}
 .connection-actions{display:flex;
   flex-wrap:wrap;
   gap:8px;
   margin-top:8px;}
-.connection-actions button,.api-key-form button:not(.settings-button),.pending-login button:not(.settings-button){padding:8px 11px;
-  border:1px solid var(--line);
-  border-radius:7px;
-  font-size:var(--font-caption);}
 .api-key-details{margin-top:8px;
   font-size:var(--font-caption);}
 .api-key-details summary{cursor:pointer;}
@@ -1373,14 +1362,13 @@ details.task-steps-timeline[open]>.task-steps-summary{margin-bottom:4px}
 .settings-model-heading>.settings-button{flex-shrink:0;margin-top:-4px}
 .settings-back-button{display:flex;align-items:center;gap:8px;min-height:44px;align-self:flex-start;padding:0}
 .settings-provider-list{display:grid;gap:12px}
-.settings-provider-group{gap:12px}
-.settings-provider-group>h3{font-size:var(--font-workspace-section);font-weight:600;margin:0}
-.settings-provider .settings-row-text{gap:4px}
-.settings-provider .settings-row-text small{line-height:26px}
-.settings-state-tag{display:inline-flex;align-items:center;gap:4px;padding:4px 8px;border-radius:var(--radius-s)}
-.settings-state-tag{font-size:12px;line-height:18px;background:var(--conversation-rail);color:var(--text-3);white-space:nowrap}
-.settings-default-model{display:flex;align-items:center;gap:20px;border-top:1px solid var(--line);margin-top:24px;padding:24px 0}
-.settings-button.model-preference-trigger{width:min(400px,60%);justify-content:space-between}
+.settings-state-tag{display:inline-block;padding:2px var(--space-2);border-radius:var(--radius-s);white-space:nowrap}
+.settings-state-tag{font-size:var(--font-caption);line-height:var(--leading-ui);background:var(--surface-2);color:var(--text-2)}
+.settings-state-tag.connected{background:var(--accent-soft);color:var(--accent-text)}
+.settings-state-tag:is(.needs_reauth,.pending){background:var(--warn-soft);color:var(--warn-text)}
+.settings-row.settings-default-model{border-top:1px solid var(--line);margin-top:var(--space-3);padding:var(--space-5) 0 0}
+.settings-default-model .settings-row-control{width:min(400px,55%);min-width:0}
+.settings-button.model-preference-trigger{width:100%;justify-content:space-between}
 .model-preference-trigger [data-slot="select-value"]{min-width:0;overflow:hidden;text-overflow:ellipsis}
 .model-preference-trigger svg{flex-shrink:0}
 .model-preference-options{width:min(400px,calc(100vw - 74px));max-height:min(360px,42dvh);overflow:auto}
@@ -1392,13 +1380,19 @@ details.task-steps-timeline[open]>.task-steps-summary{margin-bottom:4px}
 .model-preference-options [data-selected]{color:var(--accent-text);font-weight:600}
 .model-preference-options [data-disabled]{color:var(--text-3)}
 .settings-provider{display:flex;align-items:center;gap:16px;padding:16px;border:1px solid var(--line)}
-.settings-provider{border-radius:var(--radius-l);background:var(--bg);text-align:left}
+.settings-provider{border-radius:var(--radius-l);background:var(--bg);text-align:left;box-shadow:var(--shadow-card)}
+.settings-provider:focus-visible{outline:2px solid var(--accent-text);outline-offset:2px}
 .settings-provider-mark{display:grid;place-items:center;flex:0 0 38px;height:38px;border-radius:var(--radius-m)}
 .settings-provider-mark{background:var(--conversation-rail);color:var(--accent-text)}
 .settings-provider-choice{width:100%;color:var(--text);font:inherit}
 .settings-provider-choice:hover{border-color:var(--accent-line);background:var(--conversation-rail)}
 .settings-group{display:flex;flex-direction:column;gap:var(--space-2);margin:0}
 .settings-group>h3{margin:0 4px;font-size:var(--font-footnote);font-weight:600;color:var(--text-2)}
+.settings-row-group{gap:var(--space-3)}
+.settings-row-group>h3{margin:0;font-size:var(--font-workspace-section);line-height:var(--leading-title);color:var(--text)}
+.settings-row-group>.settings-card{box-shadow:var(--shadow-card)}
+.settings-row-group .settings-row-text strong{font-weight:600}
+.settings-row-group .settings-row-text small{line-height:var(--leading-reading)}
 .settings-card{background:var(--bg);border:1px solid var(--line);border-radius:var(--radius-l);overflow:hidden}
 .settings-card-padded{padding:var(--space-4) var(--space-5)}
 .settings-row{display:flex;align-items:center;gap:var(--space-4);padding:var(--space-4) var(--space-5)}
@@ -1427,12 +1421,12 @@ details.task-steps-timeline[open]>.task-steps-summary{margin-bottom:4px}
 .settings-card>.settings-note{margin:0;padding:13px 18px}
 .connector-row{flex-wrap:wrap}
 .connector-form{flex-basis:100%;display:flex;flex-direction:column;gap:10px}
-.connector-form label{display:flex;flex-direction:column;gap:6px;font-size:13px;color:var(--text-2)}
+.connector-form label{display:flex;flex-direction:column;gap:6px;font-size:var(--font-footnote);color:var(--text-2)}
 .connector-form input:not([type="checkbox"]):not([type="radio"]){
   max-width:480px;width:100%;min-height:var(--control-l);padding:8px 12px;
   border:1px solid var(--line-strong);border-radius:10px;background:var(--bg);color:var(--text);
 }
-.connector-form small{font-size:12px;color:var(--text-3)}
+.connector-form small{font-size:var(--font-caption);color:var(--text-3)}
 .connector-form small a{color:var(--accent-text);text-underline-offset:3px}
 .connector-form-actions{display:flex;justify-content:flex-end;gap:8px}
 .connector-terminal summary{width:fit-content;cursor:pointer;font-size:var(--font-footnote);color:var(--accent-text)}
@@ -1441,14 +1435,45 @@ details.task-steps-timeline[open]>.task-steps-summary{margin-bottom:4px}
 /* The QR stays black on white in dark mode too, so a phone can read it. */
 .connector-login-qr{align-self:center;width:216px;height:216px;padding:8px;background:#fff;border:1px solid var(--line)}
 .connector-login-qr{border-radius:var(--radius-m);image-rendering:pixelated}
-.connector-login-status{margin:0;font-size:var(--font-footnote);color:var(--text-2)}
-.skill-form textarea{padding:8px 12px;border:1px solid var(--line-strong);border-radius:10px}
+.app-connections .settings-group>.settings-note{margin:0;line-height:var(--leading-reading)}
+.app-connections .connector-row+.connector-row{border-top:1px solid var(--line)}
+.app-connections .connector-row>.settings-row{display:grid;grid-template-columns:minmax(0,1fr) auto}
+.app-connections .settings-state-tag{max-width:100%;white-space:normal;overflow-wrap:anywhere}
+.app-connections .connector-form{gap:var(--space-3);margin:0 var(--space-5) var(--space-4)}
+.app-connections .connector-form:has(.connector-login-qr){scroll-margin-block:var(--space-3)}
+.app-connections .connector-form label{gap:var(--space-1);font-size:var(--font-footnote)}
+.app-connections .connector-form small{font-size:var(--font-caption);line-height:var(--leading-reading)}
+.app-connections .connector-form .settings-note{margin:0}
+.app-connections .connector-form-actions{gap:var(--space-2)}
+.app-connections .connector-terminal summary{min-height:var(--control-l);align-content:center}
+.app-connections .settings-notice.error{margin:0 var(--space-5) var(--space-4)}
+.app-connections .connector-form>.settings-notice.error{margin:0}
+@media(max-width:800px){
+  .app-connections .connector-form input{font-size:var(--font-headline)}
+  .app-connections .settings-row:has(.settings-row-control>:nth-child(2)){grid-template-columns:1fr;gap:var(--space-1)}
+  .app-connections .settings-row-control{justify-self:end}
+}
+.skills-settings,.skill-editor{display:grid;gap:var(--space-3);min-width:0}
+.skill-entry+.skill-entry,.skill-entry+.skill-editor{border-top:1px solid var(--line)}
+.skill-editor{padding:var(--space-4) var(--space-5)}
+.skills-settings .settings-note,.permissions-settings>.settings-note{margin:0;line-height:var(--leading-reading)}
+.skill-entry>.settings-notice{margin:0 var(--space-5) var(--space-4)}
+.skills-settings .settings-card>.settings-notice{padding:var(--space-4) var(--space-5)}
+.skill-form :is(input:not([type="checkbox"]),textarea){font-size:var(--font-body)}
+.skill-form textarea{padding:8px 12px;border:1px solid var(--line-strong);border-radius:var(--radius-m)}
 .skill-form textarea{background:var(--bg);color:var(--text);font:inherit;resize:vertical}
 /* A checkbox row inside the form, whose other labels stack their text above the field. */
 .connector-form label.check-row{flex-direction:row;align-items:flex-start;gap:8px}
 .check-row input{width:auto;margin-top:3px;flex-shrink:0;accent-color:var(--accent-text)}
 .skill-history{flex-basis:100%;font-size:var(--font-footnote);color:var(--text-2)}
-.skill-history summary{cursor:pointer;color:var(--accent-text);width:fit-content}
+.skill-form label.check-row{min-height:var(--control-l);align-items:center}
+.skill-form .check-row input{margin:0}
+.skill-history summary{cursor:pointer;color:var(--accent-text);width:fit-content;align-content:center;min-height:var(--control-l)}
+@media(max-width:800px){
+  .skills-settings .settings-row{gap:var(--space-2)}
+  .skills-settings .settings-row-control{margin-left:auto;max-width:100%;flex-wrap:wrap;justify-content:flex-end}
+  .skill-form :is(input:not([type="checkbox"]),textarea){font-size:var(--font-headline)}
+}
 .skill-history-note{margin:var(--space-2) 0 0;font-size:var(--font-caption);color:var(--text-3)}
 .skill-history ul{list-style:none;margin:var(--space-2) 0 0;padding:0;display:grid;gap:var(--space-2)}
 .skill-history li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px var(--space-3);align-items:center}
@@ -1476,6 +1501,7 @@ details.task-steps-timeline[open]>.task-steps-summary{margin-bottom:4px}
 .settings-button.danger:hover:not(:disabled)::before{background:var(--danger-soft);border-color:var(--danger-text)}
 
 .connector-picker{flex-basis:100%;display:flex;flex-direction:column;gap:10px;margin-top:8px}
+.connector-picker:focus-visible{outline:2px solid var(--accent-text);outline-offset:2px}
 .connector-picker-list{display:flex;flex-direction:column;gap:6px;max-height:260px;overflow:auto}
 .connector-picker-list label{display:flex;align-items:center;gap:8px;font-size:13px}
 .connector-picker-list small{color:var(--text-3)}
@@ -1485,7 +1511,7 @@ details.task-steps-timeline[open]>.task-steps-summary{margin-bottom:4px}
 /* At 16px iOS Safari does not zoom the page when the field takes focus. */
 @media(max-width:800px){.connector-picker-paste input{font-size:16px}}
 .settings-row-text small.settings-warning{color:var(--warn-text)}
-.settings-invite{flex-direction:column;align-items:flex-start;gap:6px;font-size:14px}
+.settings-invite{flex-direction:column;align-items:flex-start;gap:var(--space-2);font-size:var(--font-body)}
 .settings-invite p{margin:0}
 .settings-invite p{display:flex;align-items:center;flex-wrap:wrap;gap:var(--space-2);overflow-wrap:anywhere}
 .settings-invite .settings-button{margin:0;text-decoration:none}
@@ -1532,10 +1558,11 @@ details.task-steps-timeline[open]>.task-steps-summary{margin-bottom:4px}
   .settings-model-heading>.settings-button{margin:16px 0 0}
   .settings-default-model{flex-direction:column;align-items:stretch;gap:var(--space-2)}
   .settings-default-model .settings-row-text{flex:auto}
+  .settings-default-model .settings-row-control{width:100%}
   .settings-button.model-preference-trigger{width:100%}
   .settings-provider{flex-wrap:wrap}
   .settings-provider>.settings-row-text{flex:1 1 120px}
-  .settings-provider>.settings-button{margin-left:auto}
+  .settings-provider>.settings-row-control{margin-left:auto}
   .settings-row{flex-wrap:wrap}
   .settings-row-text{flex:1 1 200px}
   /* Wrapped under its label, the search box takes the row instead of a stub of it. */
@@ -1545,14 +1572,31 @@ details.task-steps-timeline[open]>.task-steps-summary{margin-bottom:4px}
 :root[data-shell="desktop"] .settings-dialog{margin-top:var(--titlebar)}
 .settings-card .connection-summary{margin:0;padding:0;background:transparent;font-size:15px}
 .settings-card .routing-summary h3{margin:14px 0 6px;font-size:13px;font-weight:500;color:var(--text-3)}
-.free-model-card{font-size:13px}
+.free-model-card{font-size:var(--font-footnote)}
+.settings-row.model-service-heading{padding:0;flex-wrap:nowrap}
+.model-service-heading .settings-row-text{flex:1;min-width:0}
+.model-service-heading+.details-caption,.model-service-heading~.settings-note{margin:var(--space-2) 0 0;padding:0}
+.connection-list+.settings-notice{margin:0 var(--space-5) var(--space-4)}
+.connection-row .connector-form>.small,.connection-row .connector-form>.connection-actions{margin:0}
+.model-read-retry{align-self:flex-start}
+.model-service-heading .settings-row-text strong{font-weight:600}
+.connection-row p,.settings-notice{overflow-wrap:anywhere}
+.settings-notice{margin:0;font-size:var(--font-footnote);line-height:var(--leading-reading)}
+.settings-notice.error{color:var(--danger-text)}
+.connection-row .settings-notice,.free-model-card .settings-notice,.settings-card-padded>.settings-notice{margin:var(--space-2) 0 0}
+.pending-login>.settings-button{margin-top:var(--space-2)}
+.api-key-details>summary,.manual-auth>summary{width:fit-content;min-height:var(--control-l);align-content:center}
+.connection-actions:empty{display:none}
+.connection-list .connection-row:last-child{border-bottom:0}
+.free-invite-form input{min-height:var(--control-l)}
+@media(max-width:700px){
+  .free-invite-form input{font-size:var(--font-headline)}
+}
 .free-model-card p{margin:8px 0 0}
 .free-invite-form{display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px;margin-top:12px}
 .free-invite-form label{display:grid;flex:1 1 200px;gap:6px;font-size:12px;color:var(--text-3)}
 .free-invite-form input{min-width:0;padding:7px 10px;border:1px solid var(--line-strong);border-radius:10px}
 .free-invite-form input{background:var(--bg);color:var(--text)}
-.free-invite-form button,.free-model-card .connection-actions button{min-height:34px;padding:7px 12px}
-.free-invite-form button,.free-model-card .connection-actions button{border:1px solid var(--line);border-radius:10px}
 .free-usage-row{margin:12px 0 0;padding-top:12px;border-top:1px solid var(--line);font-size:13px}
 
 /* Message actions (R1-11, after Grok Bot): a toolbar beside the bubble on hover or keyboard focus, below it on phones
@@ -1661,9 +1705,6 @@ button.message-quote:hover{background:#ffffff33}
 .recall-dialog h2{margin:0 0 10px;font-size:18px;font-weight:600}
 .recall-dialog ul{margin:0;padding-left:18px;font-size:14px;line-height:1.7;color:var(--text-2)}
 .recall-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:18px}
-.recall-actions button{padding:8px 16px;border-radius:999px;font-size:14px;color:var(--text-2)}
-.recall-actions .recall-confirm{background:var(--danger-soft);color:var(--danger-text);border:1px solid var(--danger-line)}
-.recall-actions .recall-confirm:hover:not(:disabled){background:var(--danger-soft)}
 .message:focus{outline:none}
 
 /* Find in chat (⌘F) */

@@ -1,9 +1,12 @@
+import ts from 'typescript';
+import { declarations, TOKENS_SOURCE } from './sync-tokens.js';
+
 /** Repository rules from AGENTS.md "代码标准" that can be checked without extra dependencies. */
 export const MAX_LINE_LENGTH = 140;
 
 export interface SourceFile { path: string; content: string; changedLines: ReadonlySet<number> }
 export type Rule = 'line-length' | 'no-any' | 'no-ts-suppression' | 'no-console-log' | 'no-focused-test' | 'no-list-filter'
-  | 'no-literal-limit';
+  | 'no-literal-limit' | 'settings-button' | 'settings-row-font';
 export interface Violation { path: string; line: number; rule: Rule; message: string }
 
 export const CHECKED_SOURCE = /\.(?:ts|tsx|mts|css|js|mjs)$/u;
@@ -36,9 +39,80 @@ const lineRules: { rule: Rule; applies: (path: string) => boolean; pattern: RegE
     message: '不提交 .only / .skip 测试' },
 ];
 
+function checkSettingsButtons(file: SourceFile, violations: Violation[]): void {
+  const source = ts.createSourceFile(file.path, file.content, ts.ScriptTarget.Latest, false, ts.ScriptKind.TSX);
+  const lineAt = (position: number) => source.getLineAndCharacterOfPosition(position).line + 1;
+  const visit = (node: ts.Node): void => {
+    if ((ts.isJsxSelfClosingElement(node) || ts.isJsxOpeningElement(node)) && node.tagName.getText(source) === 'button') {
+      const attr = node.attributes.properties.find((prop): prop is ts.JsxAttribute =>
+        ts.isJsxAttribute(prop) && prop.name.getText(source) === 'className');
+      if (attr?.initializer) {
+        const literal = (part: ts.Node): void => {
+          if (ts.isStringLiteralLike(part) || ts.isTemplateHead(part) || ts.isTemplateMiddle(part) || ts.isTemplateTail(part)) {
+            const match = /(?:^|\s)(settings-button)(?=\s|$)/u.exec(part.text);
+            if (!match) return;
+            const offset = match.index + match[0].indexOf('settings-button');
+            const lines = [
+              lineAt(part.getStart(source) + 1 + offset), lineAt(attr.getStart(source)), lineAt(node.tagName.getStart(source)),
+            ];
+            const line = lines.find(number => file.changedLines.has(number));
+            if (line) violations.push({ path: file.path, line, rule: 'settings-button', message: '设置动作使用现有 SettingsButton' });
+          } else if (ts.isConditionalExpression(part)) {
+            literal(part.whenTrue);
+            literal(part.whenFalse);
+          } else {
+            ts.forEachChild(part, literal);
+          }
+        };
+        literal(attr.initializer);
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+}
+
+const ROW_SELECTOR = /\.(?:settings-(?:switch-)?row|panel-row)(?:-[\w-]+)?(?![\w-])/u;
+
+function checkRowFonts(file: SourceFile, tokens: ReadonlyMap<string, string>, violations: Violation[]): void {
+  // Preserve offsets and newlines while hiding braces, declarations and selectors quoted as content or comments.
+  const css = file.content.replace(/\/\*[\s\S]*?\*\/|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/gu,
+    masked => masked.replace(/[^\n]/gu, ' '));
+  const lineAt = (position: number) => css.slice(0, position).split('\n').length;
+  const rowSelectors: (number | undefined)[] = [];
+  for (const block of css.matchAll(/([^;{}]*)([;{}])/gu)) {
+    const [, text, delimiter] = block;
+    if (delimiter === '{') {
+      const selector = ROW_SELECTOR.exec(text);
+      rowSelectors.push(selector ? lineAt(block.index + selector.index) : rowSelectors.at(-1));
+      continue;
+    }
+    const row = rowSelectors.at(-1);
+    const font = row && /^\s*(font-size)\s*:\s*(\d+(?:\.\d+)?px)\s*(?:!important\s*)?$/iu.exec(text);
+    if (font) {
+      const token = tokens.get(font[2]);
+      const lines = [lineAt(block.index + text.indexOf(font[2])), lineAt(block.index + text.indexOf(font[1])), row];
+      const line = lines.find(number => file.changedLines.has(number));
+      if (line && token) violations.push({ path: file.path, line, rule: 'settings-row-font', message: `设置行字号使用 var(${token})` });
+    }
+    if (delimiter === '}') rowSelectors.pop();
+  }
+}
+
 export function findViolations(files: readonly SourceFile[]): Violation[] {
   const violations: Violation[] = [];
+  const css = files.find(file => file.path === TOKENS_SOURCE)?.content;
+  const sizes = new Map<string, string>();
+  if (css?.includes(':root{')) {
+    for (const [name, value] of declarations(css, ':root{')) {
+      if (name.startsWith('--font-') && value.endsWith('px')) sizes.set(value, name);
+    }
+  }
   for (const file of files) {
+    if (file.changedLines.size && file.path.startsWith('web/src/')) {
+      if (file.path.endsWith('.tsx') && file.content.includes('settings-button')) checkSettingsButtons(file, violations);
+      if (file.path.endsWith('.css') && sizes.size) checkRowFonts(file, sizes, violations);
+    }
     const lines = file.content.split(/\r?\n/u);
     const active = lineRules.filter(rule => rule.applies(file.path));
     const checkLength = CHECKED_SOURCE.test(file.path);

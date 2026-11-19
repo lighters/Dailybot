@@ -52,20 +52,22 @@ async function openForm(viewport, colorScheme = 'light') {
 }
 
 async function checkQrVisible(row, name) {
-  const visible = await row.locator('.connector-login-qr').evaluate(image => {
+  const clippedBy = await row.locator('.connector-login-qr').evaluate(image => {
     const targets = [image, image.closest('form').querySelector('.connector-form-actions')];
-    return targets.every(target => {
+    for (const target of targets) {
       const rect = target.getBoundingClientRect();
-      if (rect.top < 0 || rect.bottom > window.innerHeight) return false;
+      if (rect.top < 0 || rect.bottom > window.innerHeight) return 'window';
       for (let parent = target.parentElement; parent; parent = parent.parentElement) {
         if (!/(auto|scroll|hidden)/.test(getComputedStyle(parent).overflowY)) continue;
         const bounds = parent.getBoundingClientRect();
-        if (rect.top < bounds.top || rect.bottom > bounds.bottom) return false;
+        if (rect.top < bounds.top || rect.bottom > bounds.bottom) {
+          return { target: target.className, parent: parent.className, top: rect.top - bounds.top, bottom: bounds.bottom - rect.bottom };
+        }
       }
-      return true;
-    });
+    }
+    return null;
   });
-  check(`entire QR and cancel visible without test scrolling (${name})`, visible);
+  check(`entire QR and cancel visible without test scrolling (${name})`, clippedBy === null, clippedBy);
 }
 
 async function startLogin(page, row, name) {

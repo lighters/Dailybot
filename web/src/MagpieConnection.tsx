@@ -1,4 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { ModelConnectionStatus } from './ModelConnectionStatus';
+import { SettingsButton } from './SettingsButton';
+import { SettingsNotice, SettingsRow } from './SettingsGroup';
 import type { ConnectionInfo, ModelState } from './ModelPanel';
 
 const DEFAULT_BASE_URL = 'http://127.0.0.1:3425/v1';
@@ -104,13 +107,11 @@ export function MagpieConnection({ connection, magpie, busy, onBusyChanged, onSt
     setNotice(pending ? CANCEL_NOTICE : '已清空网关密钥，尚未提交的连接不会保存。');
   }
 
-  const statusLabel = connected ? '已连接' : connection.status === 'needs_reauth' ? '需要重新连接' : '未连接';
   return (
     <li className="connection-row" aria-busy={pending}>
-      <div className="connection-row-heading">
-        <strong>Magpie</strong>
-        <span className={`connection-status ${connection.status}`}>{statusLabel}</span>
-      </div>
+      <SettingsRow className="model-service-heading" title="Magpie">
+        <ModelConnectionStatus status={connection.status} />
+      </SettingsRow>
       <p className="small muted">{PRIVACY_NOTICE}</p>
       <p className="small muted">连接后请主动发送消息，不会自动重新回答之前的模拟消息。</p>
       {connected ? (
@@ -118,19 +119,19 @@ export function MagpieConnection({ connection, magpie, busy, onBusyChanged, onSt
           <p className="small muted">{magpie?.baseUrl ?? DEFAULT_BASE_URL}</p>
           {magpie && <p className="small muted">目录中有 {magpie.modelCount} 个模型</p>}
           <div className="connection-actions">
-            <button type="button" disabled={disabled} onClick={() => void run('/api/models/magpie/refresh', {})}>
+            <SettingsButton type="button" disabled={disabled} onClick={() => void run('/api/models/magpie/refresh', {})}>
               刷新模型
-            </button>
-            <button
+            </SettingsButton>
+            <SettingsButton
               type="button"
               disabled={disabled}
               onClick={() => void run('/api/models/connections/magpie', undefined, 'DELETE')}
             >
               断开
-            </button>
+            </SettingsButton>
           </div>
-          {magpie?.catalogError && <p className="error small" role="alert">{magpie.catalogError}</p>}
-          {error && <p className="error small" role="alert">{error}</p>}
+          {magpie?.catalogError && <SettingsNotice error>{magpie.catalogError}</SettingsNotice>}
+          {error && <SettingsNotice error>{error}</SettingsNotice>}
         </>
       ) : (
         <form className="api-key-form connector-form" onSubmit={connect}>
@@ -159,12 +160,12 @@ export function MagpieConnection({ connection, magpie, busy, onBusyChanged, onSt
           <p className="small muted">留空使用 magpie-dailybot 本机应用标识。</p>
           <p className="small muted">{CHECK_NOTICE}</p>
           <div className="connection-actions">
-            <button type="submit" disabled={disabled || !baseUrl.trim()}>检查并连接</button>
-            <button type="button" onClick={cancel}>取消</button>
+            <SettingsButton type="submit" className="primary" busy={pending} disabled={disabled || !baseUrl.trim()}>检查并连接</SettingsButton>
+            <SettingsButton type="button" onClick={cancel}>取消</SettingsButton>
           </div>
-          {pending && <p className="small muted" role="status">正在检查服务与模型目录…</p>}
-          {notice && <p className="small muted" role="status">{notice}</p>}
-          {(error || magpie?.catalogError) && <p className="error small" role="alert">{error || magpie?.catalogError}</p>}
+          {pending && <SettingsNotice>正在检查服务与模型目录…</SettingsNotice>}
+          {notice && <SettingsNotice>{notice}</SettingsNotice>}
+          {(error || magpie?.catalogError) && <SettingsNotice error>{error || magpie?.catalogError}</SettingsNotice>}
         </form>
       )}
     </li>

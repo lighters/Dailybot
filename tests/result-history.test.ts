@@ -41,6 +41,20 @@ describe('result history in the existing results panel', () => {
     expect(html).not.toContain('当前版全文');
   });
 
+  it('reports frozen Page simulation without marking its complete body as a truncated reply', () => {
+    const published = { ...result, page: { content: '保存的文档', simulated: true } };
+    const html = render({ initialDetail: {
+      deliverable: published, versions: [published], response: published.page.content,
+      task: { ...task, responseTruncated: true },
+    } });
+    expect(html).toContain('模拟成果，不是真实模型生成');
+    expect(html).not.toContain('截断');
+  });
+
+  it('labels an older saved reply without model evidence as unknown', () => {
+    expect(render()).toContain('生成方式未记录');
+  });
+
   it('retains textual differences, save management, copy and original-task actions', () => {
     const html = render();
     expect(html).toContain('版本文字变化');
@@ -68,7 +82,10 @@ describe('result history in the existing results panel', () => {
     const candidate = { ...result, excluded: undefined, truncated: true as const };
     const html = render({
       result: candidate,
-      initialDetail: { deliverable: candidate, versions: [candidate], response: '未完', task },
+      initialDetail: {
+        deliverable: candidate, versions: [candidate], response: '未完',
+        task: { ...task, model: { mode: 'simulation', providerId: 'faux', modelId: 'faux-1' } },
+      },
     });
     expect(html).toContain('候选');
     expect(html).toContain('保存为成果');

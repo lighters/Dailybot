@@ -62,7 +62,7 @@ try {
   await d.click('.memory-entry button[aria-label="编辑记忆"]');
   await d.waitForSelector('.memory-form textarea');
   await d.fill('.memory-form textarea', '我的周会改到周二 10 点');
-  await d.click('.memory-form button.details-primary');
+  await d.getByRole('button', { name: '保存 · 第 2 版', exact: true }).click();
   await d.waitForTimeout(500);
   results.afterEdit = {
     details: (await (await fetch(`${base}/api/bots/${seed.meeting}/details`)).json()).memories.map((m) => [

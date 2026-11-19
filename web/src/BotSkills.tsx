@@ -1,3 +1,6 @@
+import { SettingsSwitch } from './SettingsSwitch';
+import { PanelRow, PanelRowText } from './PanelRow';
+import { SettingsNotice } from './SettingsGroup';
 import { useCallback, useEffect, useState } from 'react';
 import type { BotSkills as BotSkillList, Skill } from '../../src/contracts/skills';
 import { api } from './api';
@@ -19,12 +22,12 @@ export function BotSkills({ botId, disabled }: { botId: string; disabled: boolea
       ]);
       setSkills(library.skills);
       setEnabled(own);
-      setError('');
     } catch (e) {
       setError((e as Error).message);
     }
   }, [botId]);
   useEffect(() => {
+    setError('');
     void refresh();
   }, [refresh]);
   const toggle = async (skillId: string) => {
@@ -48,31 +51,24 @@ export function BotSkills({ botId, disabled }: { botId: string; disabled: boolea
       <div className="panel-card">
         {skills?.length === 0 && (
           <a className="panel-row panel-link" href={settingsHash('skills')}>
-            <span className="panel-row-main">
-              <span className="panel-row-title">还没有技能</span>
-              <small>在设置 → 技能里添加可以反复使用的做法</small>
-            </span>
+            <PanelRowText title="还没有技能" note="在设置 → 技能里添加可以反复使用的做法" />
           </a>
         )}
         {skills?.map(skill => (
-          <div className="panel-row" key={skill.skillId}>
-            <span className="panel-row-main">
-              <span className="panel-row-title">{skill.name}</span>
-              <small>{skill.whenToUse} · 第 {skill.revision} 版</small>
-            </span>
-            <button
-              className="switch"
-              role="switch"
-              aria-checked={enabled?.skillIds.includes(skill.skillId) ?? false}
+          <PanelRow key={skill.skillId} title={skill.name} note={`${skill.whenToUse} · 第 ${skill.revision} 版`}>
+            <SettingsSwitch
+              checked={enabled?.skillIds.includes(skill.skillId) ?? false}
               aria-label={`启用技能 ${skill.name}`}
               disabled={disabled || busy || !enabled}
-              onClick={() => void toggle(skill.skillId)}
+              onCheckedChange={checked => {
+                if (enabled && checked !== enabled.skillIds.includes(skill.skillId)) void toggle(skill.skillId);
+              }}
             />
-          </div>
+          </PanelRow>
         ))}
       </div>
       <p className="details-caption">{SCOPE_NOTE}</p>
-      {error && <p className="details-error" role="alert">{error}</p>}
+      {error && <SettingsNotice error>{error}</SettingsNotice>}
     </section>
   );
 }

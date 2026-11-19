@@ -1,3 +1,7 @@
+import { Input } from '@ui-sdk/react/input';
+import { Textarea } from '@ui-sdk/react/textarea';
+import { SettingsButton } from './SettingsButton';
+import { SettingsGroup, SettingsNotice, SettingsRow } from './SettingsGroup';
 import { useEffect, useRef, useState } from 'react';
 import type { Skill, SkillRevision } from '../../src/contracts/skills';
 import { SKILL_BODY_MAX, SKILL_NAME_MAX, SKILL_WHEN_MAX, SKILLS_MAX } from '../../src/contracts/skills';
@@ -37,9 +41,9 @@ function SkillHistory({ revisions, current, busy, onRestore }: {
           <li key={record.revision}>
             <span>第 {record.revision} 版 · {shanghaiTime(record.savedAt)}</span>
             <small>{record.body.slice(0, REVISION_PREVIEW_CHARACTERS)}</small>
-            <button className="settings-button" disabled={busy} onClick={() => onRestore(record.revision)}>
+            <SettingsButton disabled={busy} onClick={() => onRestore(record.revision)}>
               恢复这一版
-            </button>
+            </SettingsButton>
           </li>
         ))}
       </ul>
@@ -60,32 +64,32 @@ function SkillForm({ initial, busy, onSave, onCancel }: {
       className="connector-form skill-form"
       onSubmit={e => {
         e.preventDefault();
-        if (valid) onSave(draft);
+        if (valid && !busy) onSave(draft);
       }}
     >
       <label>
         名称
-        <input value={draft.name} maxLength={SKILL_NAME_MAX} required onChange={e => setDraft({ ...draft, name: e.target.value })} />
+        <Input autoFocus value={draft.name} maxLength={SKILL_NAME_MAX} required onValueChange={name => setDraft({ ...draft, name })} />
       </label>
       <label>
         适用场景
-        <input
+        <Input
           value={draft.whenToUse}
           maxLength={SKILL_WHEN_MAX}
           required
           placeholder="例如：用户要每日项目晨报时"
-          onChange={e => setDraft({ ...draft, whenToUse: e.target.value })}
+          onValueChange={whenToUse => setDraft({ ...draft, whenToUse })}
         />
       </label>
       <label>
         做法
-        <textarea
+        <Textarea
           value={draft.body}
           maxLength={SKILL_BODY_MAX}
           required
           rows={6}
           placeholder="步骤、要检查什么、输出成什么样"
-          onChange={e => setDraft({ ...draft, body: e.target.value })}
+          onValueChange={body => setDraft({ ...draft, body })}
         />
       </label>
       <label className="check-row skill-handoff">
@@ -97,8 +101,8 @@ function SkillForm({ initial, busy, onSave, onCancel }: {
         主助手把工作交给启用了这个技能的助手时，也可以用它
       </label>
       <div className="connector-form-actions">
-        <button type="button" className="settings-button" disabled={busy} onClick={onCancel}>取消</button>
-        <button type="submit" className="settings-button primary" disabled={busy || !valid}>保存技能</button>
+        <SettingsButton type="button" disabled={busy} onClick={onCancel}>取消</SettingsButton>
+        <SettingsButton type="submit" className="primary" disabled={busy || !valid}>保存技能</SettingsButton>
       </div>
     </form>
   );
@@ -118,7 +122,7 @@ export function SkillsSettings() {
     let current = true;
     api<{ revisions: SkillRevision[] }>(`/api/skills/${editing}/revisions`)
       .then(value => current && setHistory(value.revisions))
-      .catch(e => current && setError((e as Error).message));
+      .catch(e => current && setError({ message: (e as Error).message, owner: editing }));
     return () => {
       current = false;
     };
@@ -131,53 +135,66 @@ export function SkillsSettings() {
   const [imports, setImports] = useState(0);
   const fileInput = useRef<HTMLInputElement>(null);
   const importFile = async (file: File) => {
-    setError('');
-    if (file.size > SKILL_FILE_MAX_BYTES) return setError(`文件超过 ${SKILL_FILE_MAX_BYTES / 1024} KB`);
+    setError(undefined);
+    if (file.size > SKILL_FILE_MAX_BYTES) return setError({ message: `文件超过 ${SKILL_FILE_MAX_BYTES / 1024} KB` });
     const text = await file.text();
-    if (text.includes('\uFFFD')) return setError('仅支持 UTF-8 文本');
+    if (text.includes('\uFFFD')) return setError({ message: '仅支持 UTF-8 文本' });
     const parsed = parseSkillFile(text);
-    if ('error' in parsed) return setError(parsed.error);
+    if ('error' in parsed) return setError({ message: parsed.error });
     setImported(parsed);
     setImports(count => count + 1);
     setEditing('new');
   };
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState<{ message: string; owner?: string }>();
+  const library = useRef<HTMLDivElement>(null);
+  const restoreFocus = useRef<string>(undefined);
+  useEffect(() => {
+    const target = restoreFocus.current;
+    if (!target || editing || busy) return;
+    restoreFocus.current = undefined;
+    if (document.activeElement !== document.body) return;
+    const button = library.current?.querySelector<HTMLElement>(`[data-skill-trigger="${CSS.escape(target)}"]`);
+    (button ?? library.current?.querySelector<HTMLElement>('[data-skill-trigger]'))?.focus();
+  }, [editing, busy]);
   const load = async () => setSkills((await api<{ skills: Skill[] }>('/api/skills')).skills);
   useEffect(() => {
-    load().catch(e => setError((e as Error).message));
+    load().catch(e => setError({ message: (e as Error).message }));
   }, []);
   // Only the operation that owns a piece of state clears it: archiving one skill keeps another's unsaved edit.
-  const act = async (run: () => Promise<unknown>, done: () => void) => {
+  const act = async (owner: string, run: () => Promise<unknown>, done: () => void) => {
     setBusy(true);
-    setError('');
+    setError(undefined);
     try {
       await run();
       done();
-      await load();
+      restoreFocus.current = owner === 'new' && imported ? 'import' : owner;
+      await load().catch(e => setError({ message: `操作已保存，重新读取技能库失败：${(e as Error).message}` }));
     } catch (e) {
-      setError((e as Error).message);
+      setError({ message: (e as Error).message, owner });
     } finally {
       setBusy(false);
     }
   };
   return (
-    <section className="settings-group">
-      <h3>技能库</h3>
-      <p className="settings-note">{INTRO}</p>
-      <p className="settings-note">{LIFECYCLE_NOTE}</p>
-      <div className="settings-card">
-        {!skills && <p className="settings-note">正在读取…</p>}
+    <div className="skills-settings" ref={library}>
+      <SettingsGroup title="技能库" description={INTRO} footer={<p className="settings-note">{LIFECYCLE_NOTE}</p>}>
+        {error && !error.owner && <SettingsNotice error>{error.message}</SettingsNotice>}
+        {!skills && !error && <SettingsNotice>正在读取…</SettingsNotice>}
         {skills?.length === 0 && editing !== 'new' && <p className="settings-note">还没有技能。</p>}
         {skills?.map(skill => (
-          <div className="settings-row connector-row" key={skill.skillId}>
+          <div className="skill-entry" key={skill.skillId}>
             {editing === skill.skillId ? (
-              <>
+              <div className="skill-editor">
                 <SkillForm
                   initial={{ name: skill.name, whenToUse: skill.whenToUse, body: skill.body, forHandoffs: skill.forHandoffs }}
                   busy={busy}
-                  onCancel={() => setEditing(undefined)}
-                  onSave={draft => void act(
+                  onCancel={() => {
+                    restoreFocus.current = skill.skillId;
+                    setError(undefined);
+                    setEditing(undefined);
+                  }}
+                  onSave={draft => void act(skill.skillId,
                     () => api(`/api/skills/${skill.skillId}`, { ...draft, expectedRevision: openedRevision }, 'PATCH'),
                     () => setEditing(undefined),
                   )}
@@ -186,90 +203,92 @@ export function SkillsSettings() {
                   revisions={history}
                   current={skill.revision}
                   busy={busy}
-                  onRestore={revision => void act(
+                  onRestore={revision => void act(skill.skillId,
                     () => api(`/api/skills/${skill.skillId}/restore`, { revision, expectedRevision: openedRevision }),
                     () => setEditing(undefined),
                   )}
                 />
-              </>
+              </div>
             ) : (
-              <>
-                <div className="settings-row-text">
-                  <strong>{skill.name}</strong>
-                  <small>{skill.whenToUse} · 第 {skill.revision} 版{skill.forHandoffs ? ' · 交办时也可用' : ''}</small>
-                </div>
-                <div className="settings-row-control">
-                  <button
-                    className="settings-button"
+              <SettingsRow
+                title={skill.name}
+                description={<>{skill.whenToUse} · 第 {skill.revision} 版{skill.forHandoffs ? ' · 交办时也可用' : ''}</>}
+              >
+                <SettingsButton
+                  data-skill-trigger={skill.skillId}
+                  disabled={busy}
+                  onClick={() => {
+                    setError(undefined);
+                    setEditing(skill.skillId);
+                    setOpenedRevision(skill.revision);
+                    setArchiving(undefined);
+                  }}
+                >
+                  编辑
+                </SettingsButton>
+                {archiving === skill.skillId ? (
+                  <SettingsButton
+                    className="danger"
                     disabled={busy}
-                    onClick={() => {
-                      setEditing(skill.skillId);
-                      setOpenedRevision(skill.revision);
-                      setArchiving(undefined);
-                    }}
+                    onClick={() => void act(skill.skillId,
+                      () => api(`/api/skills/${skill.skillId}/archive`, { expectedRevision: skill.revision }),
+                      () => setArchiving(undefined),
+                    )}
                   >
-                    编辑
-                  </button>
-                  {archiving === skill.skillId ? (
-                    <button
-                      className="settings-button danger"
-                      disabled={busy}
-                      onClick={() => void act(
-                        () => api(`/api/skills/${skill.skillId}/archive`, { expectedRevision: skill.revision }),
-                        () => setArchiving(undefined),
-                      )}
-                    >
-                      确认归档（不可恢复）
-                    </button>
-                  ) : (
-                    <button
-                      className="settings-button"
-                      disabled={busy}
-                      aria-label={`归档 ${skill.name}`}
-                      onClick={() => setArchiving(skill.skillId)}
-                    >
-                      归档
-                    </button>
-                  )}
-                </div>
-              </>
+                    确认归档（不可恢复）
+                  </SettingsButton>
+                ) : (
+                  <SettingsButton
+                    disabled={busy}
+                    aria-label={`归档 ${skill.name}`}
+                    onClick={() => setArchiving(skill.skillId)}
+                  >
+                    归档
+                  </SettingsButton>
+                )}
+              </SettingsRow>
             )}
+            {error?.owner === skill.skillId && <SettingsNotice error>{error.message}</SettingsNotice>}
           </div>
         ))}
         {editing === 'new' && (
-          <div className="settings-row connector-row">
+          <div className="skill-editor">
             <SkillForm
               key={imports}
               initial={imported ?? EMPTY}
               busy={busy}
               onCancel={() => {
+                restoreFocus.current = imported ? 'import' : 'new';
+                setError(undefined);
                 setEditing(undefined);
                 setImported(undefined);
               }}
-              onSave={draft => void act(() => api('/api/skills', { ...draft, requestId: newRequestId() }), () => {
+              onSave={draft => void act('new', () => api('/api/skills', { ...draft, requestId: newRequestId() }), () => {
                 setEditing(undefined);
                 setImported(undefined);
               })}
             />
+            {error?.owner === 'new' && <SettingsNotice error>{error.message}</SettingsNotice>}
           </div>
         )}
-      </div>
+      </SettingsGroup>
       {editing !== 'new' && (skills?.length ?? 0) < SKILLS_MAX && (
         <div className="settings-add-actions">
-          <button
-            className="settings-button"
+          <SettingsButton
+            data-skill-trigger="new"
             disabled={busy || !skills}
             onClick={() => {
               // An import left behind by switching to another skill's editor is not this new skill.
+              setError(undefined);
               setImported(undefined);
               setEditing('new');
             }}
           >
             添加技能
-          </button>
-          <button className="settings-button" disabled={busy || !skills} onClick={() => fileInput.current?.click()}>
+          </SettingsButton>
+          <SettingsButton data-skill-trigger="import" disabled={busy || !skills} onClick={() => fileInput.current?.click()}>
             从 SKILL.md 导入
-          </button>
+          </SettingsButton>
           <input
             ref={fileInput}
             className="library-file-input"
@@ -285,7 +304,6 @@ export function SkillsSettings() {
           />
         </div>
       )}
-      {error && <p className="error" role="alert">{error}</p>}
-    </section>
+    </div>
   );
 }

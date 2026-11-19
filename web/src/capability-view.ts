@@ -15,7 +15,7 @@ function searchNote({ name, lastFailed }: WebSearchStatus): string {
 // States what the product actually supports today; nothing here grants a capability.
 export function capabilityList({ web, webSearch, isMain }: CapabilityInput): CapabilityItem[] {
   const search: CapabilityItem = webSearch.state === 'unavailable'
-    ? { label: '搜索网页', state: 'missing', note: '在设置 → 连接 → 联网搜索里连接一个搜索服务' }
+    ? { label: '搜索网页', state: 'missing', note: '在设置 → 联网搜索里连接一个搜索服务' }
     : web
       ? { label: '搜索网页', state: 'available', note: searchNote(webSearch) }
       : { label: '搜索网页', state: 'off', note: '开启网页读取后可用' };

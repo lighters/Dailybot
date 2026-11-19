@@ -1,3 +1,4 @@
+import { taskSimulation } from '../../src/contracts/page-facts';
 import { withDigest } from '../../src/contracts/digest';
 import { Fragment, useState } from 'react';
 import {
@@ -406,7 +407,10 @@ function PublishedDigest({ task, message, onReply, onAddDraft }: {
 
 function chatPages(props: ChatMessagesProps): Deliverable[] {
   const pages = new Map<string, Deliverable>();
-  for (const page of [...Object.values(props.deliverables ?? {}), ...(props.chat.pages ?? [])]) {
+  const visibleTasks = new Set([...props.chat.tasks, ...(props.chat.delegatedTasks ?? [])].map(task => task.taskId));
+  const fromIndex = Object.values(props.deliverables ?? {}).filter(page => visibleTasks.has(page.taskId));
+  for (const page of [...fromIndex, ...(props.chat.pages ?? [])]) {
+    if (page.groupId) continue;
     const task = props.chat.tasks.find(task => task.taskId === page.taskId);
     if (task?.origin === 'delegation' && task.parentTaskId && !task.groupId) continue;
     if (page.page || page.excluded === false) pages.set(page.id, page);
@@ -420,10 +424,12 @@ function TaskPages(props: ChatMessagesProps & { taskId: string }) {
   return <>{own.map(page => {
     const latest = pages.filter(candidate => candidate.rootId === page.rootId)
       .reduce((current, candidate) => candidate.version > current.version ? candidate : current, page);
-    const task = [...props.chat.tasks, ...(props.chat.delegatedTasks ?? [])].find(item => item.taskId === page.taskId);
+    const tasks = [...props.chat.tasks, ...(props.chat.delegatedTasks ?? [])];
+    const task = tasks.find(item => item.taskId === page.taskId);
     return <PageCard
       key={page.id}
       page={latest}
+      task={latest.id === page.id ? task : tasks.find(item => item.taskId === latest.taskId)}
       preview={page.page?.content ?? task?.response
         ?? props.chat.messages.find(message => message.taskId === page.taskId && message.role === 'assistant')?.content ?? ''}
       updated={latest.id !== page.id}
@@ -471,7 +477,6 @@ function MessageItem(props: ChatMessagesProps & { message: ChatMessage }) {
   const displayContent = isFailedReply ? friendlyTaskError(record) ?? '聊天回复未完成。' : message.content;
   const isAssistantTask = message.role === 'assistant' && record;
   const isUserTask = message.role === 'user' && record;
-  const isSimulatedReply = Boolean(isAssistantTask && canRetrySimulation(record));
   const simulatedRetry = record?.simulationRetryTaskId
     ? chat.tasks.find(task => task.taskId === record.simulationRetryTaskId)
     : undefined;
@@ -489,6 +494,7 @@ function MessageItem(props: ChatMessagesProps & { message: ChatMessage }) {
   const recallable = message.role === 'user' && (record?.origin ?? 'chat') === 'chat' && props.onRecall;
   const pages = chatPages(props).filter(page => page.taskId === record?.taskId);
   const resultCard = Boolean(isAssistantTask && pages.length);
+  const isSimulatedReply = Boolean(isAssistantTask && canRetrySimulation(record) && (!resultCard || taskSimulation(record) === true));
   const duplicatesPage = resultCard && pages.some(page => !page.page || page.page.content === message.content);
   // The reply to a recalled request left the model's history with it, so it cannot be quoted back in.
   const quotable = onReply && !(isAssistantTask && record.messageRecalledAt);

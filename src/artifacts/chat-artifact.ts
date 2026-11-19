@@ -1,3 +1,4 @@
+import { pageFacts, pageNotices, pageVersionLabel } from '../contracts/page-facts.js';
 import { AppError, isLiveTask, type TaskRecord } from '../contracts/domain.js';
 import { deliverableFileName, deliverableTitle, type Deliverable } from '../contracts/deliverable.js';
 import { withDigest } from '../contracts/digest.js';
@@ -38,6 +39,10 @@ export function deliverableDownload(
   const title = deliverable?.page ? deliverable.title : deliverableTitle(task.response!);
   const savedAt = deliverable?.page ? deliverable.createdAt : task.updatedAt;
   const fileName = deliverableFileName(title, version, new Date(savedAt));
+  if (deliverable && (deliverable.page || deliverable.excluded === false)) {
+    const labels = [pageVersionLabel(deliverable.version), ...pageNotices(pageFacts(deliverable, task))];
+    return { fileName, content: `> ${labels.join(' · ')}\n\n${body.trimEnd()}\n` };
+  }
   return { fileName, content: `${resultNotices(task, deliverable)}${body.trimEnd()}\n` };
 }
 
@@ -77,15 +82,17 @@ export function chatArtifact(task: TaskRecord, deliverable?: Deliverable): { fil
       `${fence}text\n${note.content}\n${fence}`,
     ].join('\n\n');
   });
+  const pageLabels = deliverable && (deliverable.page || deliverable.excluded === false)
+    ? [pageVersionLabel(deliverable.version), ...pageNotices(pageFacts(deliverable, task))] : undefined;
   const sections = [
     `# ${task.botSnapshot.name} · 工作结果`,
     `任务ID：${task.taskId}`,
     `保存时间：${task.updatedAt}`,
-    deliverable?.page ? `文档：${deliverable.page.simulated ? SIMULATED_MODEL_LINE : '非模拟（发布时记录）'}` : modelLine(task),
+    pageLabels ? `文档：${pageLabels.join(' · ')}` : modelLine(task),
     ...quotedSection(task),
     ...materialSection(task),
     deliverable?.page ? '## 已保存文档' : '## 已保存回复',
-    `${resultNotices(task, deliverable)}${body}`,
+    pageLabels ? body : `${resultNotices(task, deliverable)}${body}`,
     '## 本次输入资料快照',
     SNAPSHOT_DISCLAIMER,
     source.length ? source.join('\n\n') : '本次没有附带 Library 资料。',

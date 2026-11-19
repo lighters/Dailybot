@@ -34,7 +34,7 @@ describe('capability list', () => {
     expect(none.find(item => item.label === '搜索网页')).toEqual({
       label: '搜索网页',
       state: 'missing',
-      note: '在设置 → 连接 → 联网搜索里连接一个搜索服务',
+      note: '在设置 → 联网搜索里连接一个搜索服务',
     });
   });
 });

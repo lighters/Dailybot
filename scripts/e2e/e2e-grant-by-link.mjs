@@ -108,13 +108,15 @@ try {
       await page.waitForSelector('.chat-header');
       await page.locator('.bot-heading').click();
       await page.locator('.panel-link', { hasText: '外部应用与服务' }).click();
-      await page.getByRole('heading', { name: '工作应用' }).waitFor();
-      await page.getByRole('button', { name: '选择群或文档' }).click();
+      await page.getByRole('heading', { name: '连接', exact: true }).waitFor();
+      const choose = page.getByRole('button', { name: '选择群或文档' });
+      await choose.click();
       const picker = page.locator('.connector-picker');
       const input = picker.getByRole('textbox', { name: '粘贴群或文档的链接或 ID' });
       await input.waitFor();
       const run = { name, viewport, errors, checks };
       if ((await picker.count()) !== 1) fail(name, 'one-picker', await picker.count());
+      if (!await picker.evaluate(el => el.matches(':focus-within'))) fail(name, 'focus-enters-picker');
       run.inputFontSize = await input.evaluate(node => getComputedStyle(node).fontSize);
       if (name === 'phone' && run.inputFontSize !== PHONE_INPUT_PX) fail(name, 'phone-input-16px', run.inputFontSize);
       await picker.scrollIntoViewIfNeeded();
@@ -173,6 +175,7 @@ try {
       // Saved: the row names the document by its title, and reopening the picker shows the unlisted grant the same way.
       await saveBtn.click();
       await picker.waitFor({ state: 'detached' });
+      if (!await choose.evaluate(el => el.matches(':focus'))) fail(name, 'return-focus-after-save');
       const row = page.locator('.connector-row', { hasText: '飞书' });
       run.savedLine = (await row.locator('small').innerText()).trim();
       if (!run.savedLine.includes(SHARED_TITLE) || run.savedLine.includes(DOC)) {
@@ -190,6 +193,8 @@ try {
         fail(name, 'reopened-shows-title', run.reopened);
       }
       await page.screenshot({ path: join(outDir, `grant-by-link-saved-${name}.png`) });
+      await picker.getByRole('button', { name: '取消', exact: true }).click();
+      if (!await choose.evaluate(el => el.matches(':focus'))) fail(name, 'return-focus-after-cancel');
       report.viewports.push(run);
     } finally {
       await ctx.close();

@@ -77,6 +77,10 @@ test('lists each active assistant\'s grants from the existing records, main firs
   expect(html).toMatch(/role="status" aria-live="polite"[^>]*>已撤销：Daily 的读取公开网页与联网搜索</u);
   expect(html).toContain('连接器与电脑的撤销立即生效');
   expect(html).toContain('aria-label="撤销写作助手的技能“周报”"');
+  const group = html.match(/<section[^>]*data-group="[^"]+"[^>]*>/u)?.[0];
+  expect(group).toContain('aria-labelledby=');
+  expect(html).toMatch(/<h3[^>]*tabindex="-1"[^>]*>/iu);
+  expect(html.match(/data-slot="button"/gu)).toHaveLength((html.match(/data-revoke=/gu) ?? []).length);
   expect(html).not.toContain('旧助手');
 });
 

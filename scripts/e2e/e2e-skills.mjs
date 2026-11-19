@@ -90,6 +90,22 @@ try {
   assert.deepEqual(enabled.skillIds, [created.skillId]);
   assert.equal(enabled.revision, 1);
   await until(async () => await toggle.getAttribute('aria-checked') === 'true', 'The persisted skill was not shown enabled');
+  const botSkills = `/api/bots/${seed.meeting}/skills`;
+  const other = await fetch(base + botSkills, {
+    method: 'PUT',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ skillIds: [], expectedRevision: enabled.revision }),
+  });
+  assert.equal(other.status, 200);
+  const stale = receipt(d, botSkills, 'PUT');
+  await toggle.click();
+  const conflict = await accepted(stale, 409);
+  await until(async () => await toggle.getAttribute('aria-checked') === 'false', 'Reload the grants after a conflict');
+  const alert = d.locator('.side-panel').getByRole('alert', { name: '' }).filter({ hasText: conflict.error });
+  assert.equal(await alert.isVisible(), true, 'Keep the conflict visible after the refreshed grants arrive');
+  const retry = receipt(d, botSkills, 'PUT');
+  await toggle.click();
+  assert.deepEqual((await accepted(retry, 200)).skillIds, [created.skillId]);
   await toggle.scrollIntoViewIfNeeded();
   await shot(d, 'skills-bot-desktop-20261021.png');
   await d.getByRole('button', { name: '返回详情', exact: true }).click();

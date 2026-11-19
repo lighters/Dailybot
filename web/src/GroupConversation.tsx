@@ -248,6 +248,7 @@ export function groupPageMessages(messages: readonly ChatMessage[], pages: reado
 }
 
 type GroupReplyContentProps = {
+  taskFor?: (taskId: string) => TaskRecord | undefined;
   content: string; taskId?: string; pages: readonly Deliverable[]; savable: boolean; busy: boolean;
   onOpen: (page: Deliverable) => void; onSave: () => void; onReply?: () => void;
 };
@@ -266,6 +267,7 @@ export function GroupReplyContent(props: GroupReplyContentProps) {
         </div>
       </div>}
       <PageCard
+        task={props.taskFor?.(projected.latest.taskId)}
         page={projected.latest} preview={projected.page.page?.content ?? content}
         updated={projected.updated} onOpen={onOpen}
       />
@@ -870,6 +872,7 @@ export function GroupConversation(props: GroupConversationProps) {
                   </div>
                   {parent?.messageRecalledAt && <p className="reply-to-recalled">回复的消息已撤回</p>}
                   <GroupReplyContent
+                    taskFor={recordOf}
                     content={message.content} taskId={record?.taskId ?? message.taskId} pages={pages}
                     savable={Boolean(record && savable(record, parent))} busy={savingResult === record?.taskId}
                     onOpen={page => props.onOpenPage?.(page)}

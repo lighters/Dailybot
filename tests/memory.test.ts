@@ -163,7 +163,7 @@ test('the details section lists memories with edit and delete, and the proposal 
   }));
   expect(html).toContain('记忆');
   expect(html).toContain('周会在周一 10 点');
-  expect(html).toContain('v2');
+  expect(html).toContain('第 2 版');
   expect(html).toContain('aria-label="编辑记忆"');
   expect(html).toContain('aria-label="删除记忆"');
   const proposal: ActionProposal = {

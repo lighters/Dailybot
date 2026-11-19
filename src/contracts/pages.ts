@@ -16,7 +16,9 @@ export interface PageReference extends PageReferenceInput {
 export interface PageDetail {
   deliverable: Deliverable;
   content: string;
-  simulated: boolean;
+  simulated: boolean | null;
+  /** Older detail responses kept this flag only on the deliverable. */
+  truncated?: boolean;
   versions: Deliverable[];
 }
 

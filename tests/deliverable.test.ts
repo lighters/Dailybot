@@ -163,8 +163,8 @@ describe('a reply cut at the output cap', () => {
     const panel = (truncated?: true) => renderToStaticMarkup(createElement(ResultsPanel, {
       deliverables: [{ ...listing, ...(truncated ? { truncated } : {}) }], query: '', onQuery() {}, onOpen() {},
     }));
-    expect(panel(true)).toContain('已保存 · 回复被截断');
-    expect(panel()).not.toContain('回复被截断');
+    expect(panel(true)).toContain('内容已截断，文档不完整');
+    expect(panel()).not.toContain('内容已截断，文档不完整');
   });
 });
 

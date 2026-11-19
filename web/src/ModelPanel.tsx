@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { Button } from '@ui-sdk/react/button';
 import { Select, SelectContent, SelectTrigger, SelectValue } from '@ui-sdk/react/select';
 import type { ModelPreference } from '../../src/models/routing/policy';
 import {
@@ -11,6 +12,8 @@ import {
   type FreeUsage,
   type ModelAvailability,
 } from './api';
+import { ModelConnectionStatus } from './ModelConnectionStatus';
+import { SettingsGroup, SettingsNotice, SettingsRow } from './SettingsGroup';
 import { SettingsButton } from './SettingsButton';
 import { eventsTouch, subscribeProductEvents } from './events';
 import { TIER_LABELS } from './ModelUsage';
@@ -54,11 +57,6 @@ export type ModelState = {
 };
 
 const TIERS: Tier[] = ['strong', 'fast', 'economy'];
-const STATUS_LABELS: Record<ConnectionStatus, string> = {
-  connected: '已连接',
-  needs_reauth: '需要重新连接',
-  disconnected: '未连接',
-};
 const EMPTY_CONNECTIONS = '还没有连接模型服务，连接后即可开始真实任务。';
 const LOADING = '正在读取模型连接…';
 const ROUTING_NOTE = '系统按任务档位自动选用模型，并在失败时依次降级。';
@@ -104,7 +102,7 @@ function ApiKeyForm({ name, busy, onSubmit }: { name: string; busy: boolean; onS
         />
       </label>
       <small id={helpId}>通过测试后才保存密钥。</small>
-      <button type="submit" className="settings-button" disabled={busy || !key}>连接并验证</button>
+      <SettingsButton type="submit" className="primary" disabled={busy || !key}>连接并验证</SettingsButton>
     </form>
   );
 }
@@ -119,11 +117,11 @@ function PendingLogin(props: {
   const { login } = props;
   return (
     <div className="pending-login">
-      <p>{login.message}</p>
+      {login.message && <SettingsNotice>{login.message}</SettingsNotice>}
       {login.url && (
-        <a className="auth-link" href={login.url} target="_blank" rel="noreferrer">
+        <SettingsButton className="primary" render={<a href={login.url} target="_blank" rel="noreferrer" />}>
           打开授权页面
-        </a>
+        </SettingsButton>
       )}
       {login.host && <p className="small muted">将前往 {login.host}</p>}
       <details className="manual-auth">
@@ -145,9 +143,9 @@ function PendingLogin(props: {
           </SettingsButton>
         </div>
       </details>
-      <button className="text-button small" onClick={props.onCancel}>
+      <SettingsButton onClick={props.onCancel}>
         取消这次登录
-      </button>
+      </SettingsButton>
     </div>
   );
 }
@@ -171,24 +169,23 @@ export function ConnectionRow(props: {
   const oauthLabel = connection.status === 'needs_reauth' ? '重新连接' : oauth?.subscription ? '用订阅登录' : '授权登录';
   return (
     <li className="connection-row">
-      <div className="connection-row-heading">
-        <strong>{connection.name}</strong>
-        <span className={`connection-status ${connection.status}`}>{STATUS_LABELS[connection.status]}</span>
-      </div>
+      <SettingsRow className="model-service-heading" title={connection.name}>
+        <ModelConnectionStatus status={pending ? 'pending' : connection.status} />
+      </SettingsRow>
       <div className="connection-actions">
         {oauth && !pending && connection.status !== 'connected' && connection.connectedType !== 'api_key' && (
-          <button disabled={props.busy || login.status === 'pending'} onClick={props.onLogin}>
+          <SettingsButton disabled={props.busy || login.status === 'pending'} onClick={props.onLogin}>
             {oauthLabel}
-          </button>
+          </SettingsButton>
         )}
         {connected && (
-          <button disabled={props.busy} onClick={props.onDisconnect}>
+          <SettingsButton disabled={props.busy} onClick={props.onDisconnect}>
             断开
-          </button>
+          </SettingsButton>
         )}
       </div>
       {pending && <PendingLogin login={login} busy={props.busy} onCallback={props.onCallback} onCancel={props.onCancel} />}
-      {failed && <p className="error small">{login.message}</p>}
+      {failed && <SettingsNotice error>{login.message}</SettingsNotice>}
       {apiKey && connection.status !== 'connected' && (
         <details className="api-key-details">
           <summary>{connection.status === 'needs_reauth' ? '重新填写 API key' : '填写 API key'}</summary>
@@ -218,7 +215,7 @@ function InviteCodeForm({ busy, onRedeem }: { busy: boolean; onRedeem: (code: st
           onChange={e => setCode(e.target.value)}
         />
       </label>
-      <button disabled={busy || !code.trim()}>兑换</button>
+      <SettingsButton type="submit" className="primary" disabled={busy || !code.trim()}>兑换</SettingsButton>
     </form>
   );
 }
@@ -243,18 +240,17 @@ export function FreeModelCard({ free, busy, error, onRedeem, onDisconnect }: Fre
   }
   return (
     <div className="free-model-card">
-      <div className="connection-row-heading">
-        <strong>{FREE_TITLE}</strong>
-        <span className={`connection-status ${free.status}`}>{FREE_STATUS_LABELS[free.status]}</span>
-      </div>
+      <SettingsRow className="model-service-heading" title={FREE_TITLE}>
+        <ModelConnectionStatus status={free.status} label={FREE_STATUS_LABELS[free.status]} />
+      </SettingsRow>
       <p className="small muted">{FREE_PRIVACY_NOTICE}</p>
       {free.status !== 'connected' && <InviteCodeForm busy={busy} onRedeem={onRedeem} />}
       {free.status !== 'disconnected' && (
         <div className="connection-actions">
-          <button disabled={busy} onClick={onDisconnect}>断开</button>
+          <SettingsButton disabled={busy} onClick={onDisconnect}>断开</SettingsButton>
         </div>
       )}
-      {error && <p className="error small" role="alert">{error}</p>}
+      {error && <SettingsNotice error>{error}</SettingsNotice>}
     </div>
   );
 }
@@ -354,13 +350,12 @@ function DefaultModelPicker({ state, busy, onChange }: {
     items.push({ value, label: `${modelChoiceLabel(state, saved)} · 不可用`, disabled: true });
   }
   return (
-    <div className="settings-default-model">
-      <div className="settings-row-text">
-        <strong>默认模型</strong>
-        <small id={helpId}>
-          {saved ? MANUAL_MODEL_NOTE : choices.length ? ROUTING_NOTE : '连接模型服务后即可指定默认模型。'}
-        </small>
-      </div>
+    <SettingsRow
+      className="settings-default-model"
+      title="默认模型"
+      description={saved ? MANUAL_MODEL_NOTE : choices.length ? ROUTING_NOTE : '连接模型服务后即可指定默认模型。'}
+      descriptionId={helpId}
+    >
       <Select
         items={items}
         value={value}
@@ -381,7 +376,7 @@ function DefaultModelPicker({ state, busy, onChange }: {
         </SelectTrigger>
         <SelectContent className="model-preference-options" aria-label="默认模型" align="end" sideOffset={4} />
       </Select>
-    </div>
+    </SettingsRow>
   );
 }
 
@@ -593,7 +588,7 @@ export function UsageSettings({ view = 'all' }: { view?: 'all' | 'models' | 'usa
       if (saved) contextDirty.current = false;
     });
   };
-  const modelBack = view === 'models' && (catalogOpen || editingProvider) && <button
+  const modelBack = view === 'models' && (catalogOpen || editingProvider) && <Button
     className="settings-back-button"
     onClick={() => {
       keyVerification.current?.abort();
@@ -602,7 +597,7 @@ export function UsageSettings({ view = 'all' }: { view?: 'all' | 'models' | 'usa
       setSearch('');
       setError('');
     }}
-  ><Icon name="back"/>模型服务</button>;
+  ><Icon name="back"/>模型服务</Button>;
   const modelHeading = view === 'models' && <ModelSettingsHeading
     key="model-settings-heading"
     title={catalogOpen ? '添加模型服务' : editingProvider ? '管理模型服务' : '模型服务'}
@@ -613,20 +608,20 @@ export function UsageSettings({ view = 'all' }: { view?: 'all' | 'models' | 'usa
     ><Icon name="plus"/>添加服务</SettingsButton>}
   </ModelSettingsHeading>;
   const returnBanner = view === 'models' && modelReturnNotice ? (
-    <p className="model-return-notice" role="status">{modelReturnNotice}</p>
+    <SettingsNotice className="model-return-notice">{modelReturnNotice}</SettingsNotice>
   ) : null;
   if (!state) return <>
     {modelBack}
     {modelHeading}
     {returnBanner}
     {readError ? <div className="settings-group">
-      <p className="error" role="alert">{readError}</p>
-      <SettingsButton onClick={() => {
+      <SettingsNotice error>{readError}</SettingsNotice>
+      <SettingsButton className="model-read-retry" onClick={() => {
         document.getElementById('settings-section-title')?.focus();
         setReadError('');
         setReadRetry(value => value + 1);
       }}>重新读取</SettingsButton>
-    </div> : <p className="settings-note" role="status">{LOADING}</p>}
+    </div> : <SettingsNotice>{LOADING}</SettingsNotice>}
   </>;
   const pendingProvider = state.login.status === 'pending' ? state.login.providerId : undefined;
   const savedConnections = state.connections.filter(connection =>
@@ -635,44 +630,79 @@ export function UsageSettings({ view = 'all' }: { view?: 'all' | 'models' | 'usa
   const unavailableReason = effectiveAvailability?.mode === 'unavailable'
     ? effectiveAvailability.reason?.trim() || state.catalogError || '已保存的模型配置当前不可用，请检查或重新连接服务。'
     : state.catalogError;
+  const connectionDetails = (view === 'all' || (view === 'models' && editingProvider)) && (
+    <>
+      {view === 'all' && <label className="settings-row settings-search">
+        <span className="settings-row-text"><strong>查找模型服务</strong></span>
+        <input type="search" value={search} onChange={e => setSearch(e.target.value)} />
+      </label>}
+      <ul className="connection-list">
+        {visible.filter(connection => view === 'all' || connection.providerId === editingProvider)
+          .map(connection => connection.providerId === 'magpie' ? (
+          <MagpieConnection
+            key={connection.providerId}
+            connection={connection}
+            magpie={state.magpie}
+            busy={busy}
+            onBusyChanged={pending => {
+              if (pending) magpieRead.current = ++modelReadGeneration.current;
+              setBusy(pending);
+            }}
+            onStateChanged={(next, connected) => {
+              if (!applyModelState(next, magpieRead.current)) setReadRetry(value => value + 1);
+              onChangedRef.current(connected);
+            }}
+          />
+        ) : (
+          <ConnectionRow
+            key={connection.providerId}
+            connection={connection}
+            busy={busy}
+            login={state.login}
+            onLogin={() => void action(`${connectionUrl(connection.providerId)}/login`, { type: 'oauth' })}
+            onApiKey={key => action(`${connectionUrl(connection.providerId)}/api-key`, { key, verify: true }, 'POST', true)}
+            onDisconnect={() => void action(connectionUrl(connection.providerId), undefined, 'DELETE')}
+            onCallback={callbackUrl => action(`${connectionUrl(connection.providerId)}/login/callback`, { callbackUrl })}
+            onCancel={() => void action(`${connectionUrl(connection.providerId)}/login/cancel`, {})}
+          />
+        ))}
+      </ul>
+      {view === 'models' && error && <SettingsNotice error>{error}</SettingsNotice>}
+    </>
+  );
   return (
     <>
       {modelBack}
       {modelHeading}
       {returnBanner}
       {view === 'models' && !catalogOpen && !editingProvider && unavailableReason && (
-        <p className="error model-availability-error" role="alert">{unavailableReason}</p>
+        <SettingsNotice error className="model-availability-error">{unavailableReason}</SettingsNotice>
       )}
-      {error && <p className="error" role="alert">{error}</p>}
+      {error && (view !== 'models' || !editingProvider) && <SettingsNotice error>{error}</SettingsNotice>}
       {view === 'models' && <>
-        {!catalogOpen && !editingProvider && state.enterprise && <EnterpriseModel
-          state={state.enterprise}
-          onChanged={connected => { setReadRetry(value => value + 1); onChangedRef.current(connected); }}
-        />}
-        {!catalogOpen && !editingProvider && <section className="settings-group settings-provider-group">
-          <h3>{savedConnections.length ? `已添加 ${savedConnections.length} 个服务` : '自行配置模型'}</h3>
+        {!catalogOpen && !editingProvider && <section className="settings-group settings-row-group" aria-labelledby="saved-model-services">
+          <h3 id="saved-model-services">{savedConnections.length ? `已添加 ${savedConnections.length} 个服务` : '自行配置模型'}</h3>
           <div className="settings-provider-list">
-          {savedConnections.map(connection => (
-            <div className="settings-provider" key={connection.providerId}>
-              <span className="settings-provider-mark"><Icon name="chip"/></span>
-              <div className="settings-row-text">
-                <strong>{connection.name}</strong>
-                <small><span className="settings-state-tag">
-                  {connection.providerId === pendingProvider ? '等待完成授权' : STATUS_LABELS[connection.status]}
-                </span></small>
-              </div>
-              <SettingsButton onClick={() => { setEditingProvider(connection.providerId); setError(''); }}>
-                {connection.providerId === pendingProvider ? '继续连接' : '管理'}
-              </SettingsButton>
-            </div>
-          ))}
-          {savedConnections.length === 0 && (
-            <p className="settings-note">
-              {effectiveAvailability?.mode === 'unavailable'
-                ? '当前没有可用的模型服务，可添加新的连接或检查现有配置。'
-                : '尚未添加自己的模型服务。你可以通过上方“添加服务”连接。'}
-            </p>
-          )}
+            {savedConnections.map(connection => (
+              <SettingsRow
+                key={connection.providerId}
+                className="settings-provider"
+                leading={<span className="settings-provider-mark"><Icon name="chip"/></span>}
+                title={connection.name}
+                description={<ModelConnectionStatus status={connection.providerId === pendingProvider ? 'pending' : connection.status} />}
+              >
+                <SettingsButton onClick={() => { setEditingProvider(connection.providerId); setError(''); }}>
+                  {connection.providerId === pendingProvider ? '继续连接' : '管理'}
+                </SettingsButton>
+              </SettingsRow>
+            ))}
+            {savedConnections.length === 0 && (
+              <p className="settings-note">
+                {effectiveAvailability?.mode === 'unavailable'
+                  ? '当前没有可用的模型服务，可添加新的连接或检查现有配置。'
+                  : '尚未添加自己的模型服务。你可以通过上方“添加服务”连接。'}
+              </p>
+            )}
           </div>
           <DefaultModelPicker
             state={state}
@@ -680,13 +710,17 @@ export function UsageSettings({ view = 'all' }: { view?: 'all' | 'models' | 'usa
             onChange={model => void action('/api/models/preference', { model }, 'PUT')}
           />
         </section>}
+        {!catalogOpen && !editingProvider && state.enterprise && <EnterpriseModel
+          state={state.enterprise}
+          onChanged={connected => { setReadRetry(value => value + 1); onChangedRef.current(connected); }}
+        />}
         {catalogOpen && <div className="settings-group">
           <label className="settings-directory-search">
             <Icon name="search"/>
             <input aria-label="查找模型服务" placeholder="查找模型服务" value={search} onChange={e => setSearch(e.target.value)}/>
           </label>
           <div className="settings-provider-list">
-            {visible.map(connection => <button
+            {visible.map(connection => <Button
               className="settings-provider settings-provider-choice"
               key={connection.providerId}
               onClick={() => { setEditingProvider(connection.providerId); setCatalogOpen(false); }}
@@ -695,71 +729,30 @@ export function UsageSettings({ view = 'all' }: { view?: 'all' | 'models' | 'usa
               <span className="settings-row-text"><strong>{connection.name}</strong>
                 <small>{connection.authTypes.map(auth => auth.name).join(' · ')}</small></span>
               <Icon name="chevron"/>
-            </button>)}
-            {!visible.length && <p className="settings-note" role="status">没有找到模型服务</p>}
+            </Button>)}
+            {!visible.length && <SettingsNotice>没有找到模型服务</SettingsNotice>}
           </div>
         </div>}
       </>}
-      {view !== 'usage' && state.free.available && (
-        <section className="settings-group">
-          <h3>免费模型</h3>
-          <div className="settings-card settings-card-padded">
-            <FreeModelCard
-              free={state.free}
-              busy={busy}
-              error={freeError}
-              onRedeem={code => freeAction(() => redeemFreeModel<ModelState>(code), true)}
-              onDisconnect={() => void freeAction(() => disconnectFreeModel<ModelState>(), false)}
-            />
-            {freeConnected && <FreeUsageRow usage={freeUsage} />}
-          </div>
-        </section>
-      )}
       {view !== 'models' && <section className="settings-group">
         <h3>今天</h3>
         <div className="settings-card settings-card-padded"><ConnectionsOverview state={state} /></div>
       </section>}
-      {(view === 'all' || (view === 'models' && editingProvider)) && <><section className="settings-group">
-        <h3>模型服务</h3>
-        <div className="settings-card">
-          {view === 'all' && <label className="settings-row settings-search">
-            <span className="settings-row-text"><strong>查找模型服务</strong></span>
-            <input type="search" value={search} onChange={e => setSearch(e.target.value)} />
-          </label>}
-          <ul className="connection-list">
-            {visible.filter(connection => view === 'all' || connection.providerId === editingProvider)
-              .map(connection => connection.providerId === 'magpie' ? (
-              <MagpieConnection
-                key={connection.providerId}
-                connection={connection}
-                magpie={state.magpie}
-                busy={busy}
-                onBusyChanged={pending => {
-                  if (pending) magpieRead.current = ++modelReadGeneration.current;
-                  setBusy(pending);
-                }}
-                onStateChanged={(next, connected) => {
-                  if (!applyModelState(next, magpieRead.current)) setReadRetry(value => value + 1);
-                  onChangedRef.current(connected);
-                }}
-              />
-            ) : (
-              <ConnectionRow
-                key={connection.providerId}
-                connection={connection}
-                busy={busy}
-                login={state.login}
-                onLogin={() => void action(`${connectionUrl(connection.providerId)}/login`, { type: 'oauth' })}
-                onApiKey={key => action(`${connectionUrl(connection.providerId)}/api-key`, { key, verify: true }, 'POST', true)}
-                onDisconnect={() => void action(connectionUrl(connection.providerId), undefined, 'DELETE')}
-                onCallback={callbackUrl => action(`${connectionUrl(connection.providerId)}/login/callback`, { callbackUrl })}
-                onCancel={() => void action(`${connectionUrl(connection.providerId)}/login/cancel`, {})}
-              />
-            ))}
-          </ul>
-        </div>
-      </section>
-      </>}
+      {connectionDetails && (view === 'all'
+        ? <SettingsGroup title="模型服务">{connectionDetails}</SettingsGroup>
+        : <div className="settings-card">{connectionDetails}</div>)}
+      {view !== 'usage' && state.free.available && (
+        <SettingsGroup title="免费模型" padded>
+          <FreeModelCard
+            free={state.free}
+            busy={busy}
+            error={freeError}
+            onRedeem={code => freeAction(() => redeemFreeModel<ModelState>(code), true)}
+            onDisconnect={() => void freeAction(() => disconnectFreeModel<ModelState>(), false)}
+          />
+          {freeConnected && <FreeUsageRow usage={freeUsage} />}
+        </SettingsGroup>
+      )}
       {view !== 'models' && <>
       <form className="settings-group" onSubmit={budget}>
         <h3>预算</h3>
@@ -817,7 +810,7 @@ export function UsageSettings({ view = 'all' }: { view?: 'all' | 'models' | 'usa
         </div>
       </section>
       </>}
-      {readError && <p className="error" role="alert">{readError}</p>}
+      {readError && <SettingsNotice error>{readError}</SettingsNotice>}
     </>
   );
 }

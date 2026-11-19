@@ -32,8 +32,8 @@ test('HTML renders the selected immutable Markdown body as headings, paragraphs,
   expect(html).toContain('href="https://example.com/report_(2026)?a=1&amp;b=2"');
   expect(html).toContain('href="mailto:editor@example.com"');
   expect(html).toContain('href="https://example.com/source_(2026)"');
-  expect(html).not.toContain('模拟 Provider');
-  expect(html).not.toContain('文档被截断');
+  expect(html).not.toContain('模拟成果');
+  expect(html).not.toContain('内容已截断');
   expect(selected.content).toContain('# 正文标题');
 });
 
@@ -87,8 +87,8 @@ test('simulation and truncation notices follow the selected detail, not a newer 
   selected.deliverable.truncated = true;
   selected.versions = [{ ...selected.deliverable, version: 8, title: '另一版标题' }];
   const html = pageHtml(selected);
-  expect(html).toContain('模拟 Provider：未进行真实专业分析');
-  expect(html).toContain('文档被截断，内容不完整。');
+  expect(html).toContain('模拟成果，不是真实模型生成');
+  expect(html).toContain('内容已截断，文档不完整');
   expect(html).toContain('第 3 版');
   expect(html).not.toContain('第 8 版');
   expect(html).not.toContain('另一版标题');

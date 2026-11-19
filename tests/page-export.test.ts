@@ -41,7 +41,7 @@ test('Page exports and Library use the immutable body, not the short final expla
   const final = app.tasks.get(task.taskId);
   const download = deliverableDownload(final, page.version, page);
   expect(download.fileName).toContain('独立正文标题-第2版');
-  expect(download.content).toBe(`${page.page!.content}\n`);
+  expect(download.content).toBe(`> 第 2 版\n\n${page.page!.content}\n`);
   expect(chatArtifact(final, page).content).toContain(page.page!.content);
   expect(chatArtifact(final, page).content).not.toContain('文档已写好。');
   expect(chatArtifact(final, page).content).not.toContain('回复独有动态');
@@ -67,12 +67,12 @@ test('Page simulation is frozen independently of reply model and reply truncatio
   app.tasks.patch(task.taskId, { responseTruncated: true });
   const final = app.tasks.get(task.taskId);
   const complete = deliverableDownload(final, page.version, page).content;
-  expect(complete).not.toContain('模拟 Provider');
+  expect(complete).not.toContain('模拟成果');
   expect(complete).not.toContain('截断');
   const simulated = { ...page, page: { ...page.page!, simulated: true } };
   app.store.put('deliverable', page.id, simulated);
-  expect(deliverableDownload(final, page.version, simulated).content).toContain('模拟 Provider：未进行真实专业分析');
-  expect(chatArtifact(final, simulated).content).toContain('模拟 Provider：未进行真实专业分析');
+  expect(deliverableDownload(final, page.version, simulated).content).toContain('模拟成果，不是真实模型生成');
+  expect(chatArtifact(final, simulated).content).toContain('模拟成果，不是真实模型生成');
   expect(app.library.saveResult(bot.botId, task.taskId).note.content).toContain('模拟 Provider：未进行真实专业分析');
 });
 
@@ -92,6 +92,29 @@ test('legacy exports and Library retain withDigest and mark incomplete legacy ou
   expect(chatArtifact(final, legacy).content).toContain(expected);
   expect(app.library.saveResult(bot.botId, task.taskId).note.content).toBe(expected);
 });
+
+test.each(['chatgpt', 'simulation', undefined] as const)(
+  'saved legacy reply uses only its own frozen model evidence (%s) and the reply truncation',
+  async mode => {
+    const { app, pages, page, task } = await setup();
+    const legacy = { ...page, page: undefined, excluded: false };
+    app.store.put('deliverable', page.id, legacy);
+    app.tasks.finish(task.taskId, 'succeeded', '旧记录正文');
+    app.tasks.patch(task.taskId, {
+      model: mode ? { mode, providerId: 'fixture', modelId: 'fixture' } : undefined,
+      modelRoute: undefined, modelUsage: undefined, responseTruncated: true,
+    });
+    const detail = pages.read(page.id);
+    expect(detail.simulated).toBe(mode ? mode === 'simulation' : null);
+    expect(detail.truncated).toBe(true);
+    const markdown = deliverableDownload(app.tasks.get(task.taskId), legacy.version, legacy).content;
+    expect(markdown).toContain('第 2 版');
+    expect(markdown.includes('生成方式未记录')).toBe(mode === undefined);
+    expect(markdown.includes('模拟成果')).toBe(mode === 'simulation');
+    expect(markdown).toContain('内容已截断，文档不完整');
+    expect(markdown).toContain(detail.content);
+  },
+);
 
 test.each(['group', 'recalled', 'archived'] as const)('%s Page cannot be saved into a private Library', async state => {
   const { app, bot, task, page } = await setup();
@@ -130,4 +153,13 @@ test('legacy unfinished tasks without a Page still refuse downloads and saving',
   expect(() => deliverableDownload(final, 1)).toThrow('尚无已保存的完整结果');
   expect(() => chatArtifact(final)).toThrow('尚无已保存的完整结果');
   expect(() => app.library.saveResult(bot.botId, task.taskId)).toThrow();
+});
+
+test('a selected Page with no generation evidence preserves unknown in the work record', async () => {
+  const { task, page } = await setup();
+  const old = { ...page, page: { content: '旧文档' }, truncated: true as const };
+  const output = chatArtifact({ ...task, model: undefined, modelRoute: undefined, modelUsage: undefined }, old).content;
+  expect(output).toContain('生成方式未记录');
+  expect(output).toContain('内容已截断，文档不完整');
+  expect(output).not.toMatch(/非模拟|模拟 Provider/);
 });

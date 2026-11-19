@@ -136,7 +136,7 @@ await page.locator('[role="alertdialog"] button', { hasText: '取消' }).click()
 check('archive-cancel', (await railIds(page)).includes(seed.meeting) && dialogText === '归档“会议助手”？', dialogText);
 await bot(page, seed.meeting).click({ button: 'right' });
 await page.locator('.rail-menu .rail-menu-danger').click();
-await page.locator('[role="alertdialog"] .recall-confirm').click();
+await page.getByRole('alertdialog').getByRole('button', { name: '归档', exact: true }).click();
 await bot(page, seed.meeting).waitFor({ state: 'detached' });
 check('archive', !(await railIds(page)).includes(seed.meeting), await railIds(page));
 await page.waitForTimeout(300);
@@ -201,7 +201,7 @@ await phone.page.waitForSelector('.sidebar.open', { state: 'detached' });
 await phone.page.click('.bot-heading');
 await phone.page.locator('[aria-label="编辑助手"]').click();
 await phone.page.locator('.profile-actions button', { hasText: /^归档$/u }).click();
-await phone.page.locator('[role="alertdialog"] .recall-confirm').click();
+await phone.page.getByRole('alertdialog').getByRole('button', { name: '归档', exact: true }).click();
 await phone.page.waitForSelector('[aria-modal="true"]', { state: 'detached' });
 await phone.page.waitForTimeout(400);
 // On a touch screen the landing is the conversation, not the composer: focusing a text field would pop the keyboard.

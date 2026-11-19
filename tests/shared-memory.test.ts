@@ -210,7 +210,7 @@ test('Settings has a 记忆 section that opens from its hash; it and each assist
     memories: [], disabled: false,
     onAdd: async () => true, onEdit: async () => true, onDelete: async () => true,
   }));
-  expect(own).toContain('设置 → 记忆');
+  expect(own).toContain('设置 → 共用记忆');
 });
 
 // Step 3: what another AI remembers about the user is pasted in Settings → 记忆 and added line by line, after the user
