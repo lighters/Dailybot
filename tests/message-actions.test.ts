@@ -170,7 +170,7 @@ describe('message actions', () => {
       expect(html).toContain(text);
     }
     // The same confirmation as archiving an assistant or deleting a plan: it starts on 取消.
-    expect(html).toContain('class="recall-confirm"');
+    expect(html).toMatch(/<button[^>]*class="[^"]*\bdanger\b[^"]*"[^>]*>/u);
     expect(html).toMatch(/<button[^>]*autofocus=""[^>]*>取消<\/button>/u);
   });
 });

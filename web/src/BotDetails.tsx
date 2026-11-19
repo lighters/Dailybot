@@ -1,6 +1,9 @@
+import { SettingsButton } from './SettingsButton';
+import { SettingsSwitch } from './SettingsSwitch';
+import { PanelRow, PanelRowText } from './PanelRow';
 import { PanelIdentityActions } from './SidePanel';
 import { newRequestId } from './request-id';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   PLAN_NAME_MAX, PLAN_PROMPT_MAX,
@@ -23,6 +26,7 @@ import { eventsTouch, subscribeProductEvents } from './events';
 import { Icon } from './icons';
 import { avatarColor } from './avatar-color';
 import { LibraryPanel, fileKind, type LibraryEntry } from './LibraryPanel';
+import { saveMemoryRevision } from './MemoryEditor';
 import { MemorySection } from './MemorySection';
 import { ComputerPanel, WHEN_MAC_IS_AWAY } from './ComputerStatus';
 import { TaskOutcome, routineRunLabel, taskDisplayPrompt } from './task-outcome';
@@ -239,13 +243,13 @@ export function RoutineEntry(props: RoutineEntryProps) {
         删除
       </button>
       {!onceStarted && (
-        <button
-          className="switch"
-          role="switch"
-          aria-checked={!r.paused}
+        <SettingsSwitch
+          checked={!r.paused}
           aria-label={`${r.paused ? '恢复' : '暂停'} ${r.name}`}
           disabled={disabled}
-          onClick={onToggle}
+          onCheckedChange={checked => {
+            if (checked === r.paused) onToggle();
+          }}
         />
       )}
     </div>
@@ -284,6 +288,7 @@ type BotDetailsProps = {
 };
 
 export function BotDetails(props: BotDetailsProps) {
+  const webHint = useId();
   const { bot, tasks, onOpenTask, routineDraft } = props;
   const [capabilities, setCapabilities] = useState<BotCapabilities>();
   const [webSearchStatus, setWebSearchStatus] = useState<WebSearchStatus>({ state: 'unavailable' });
@@ -591,7 +596,7 @@ export function BotDetails(props: BotDetailsProps) {
     <div className="details-error" role="alert">
       {error && <div>{errorMessage(error)}</div>}
       {readError && <div>{errorMessage(readError)}</div>}
-      <button onClick={() => void reloadDetails()}>重新加载</button>
+      <SettingsButton onClick={() => void reloadDetails()}>重新加载</SettingsButton>
     </div>
   );
   const readNote = data && read.status !== 'ready' && <p className="details-caption" role="status">{DETAILS_STALE}</p>;
@@ -907,14 +912,10 @@ export function BotDetails(props: BotDetailsProps) {
           <section className="panel-group">
             <div className="panel-card">
               {capabilityList({ web: capabilities?.web ?? false, webSearch: webSearchStatus, isMain: bot.isMain }).map(item => (
-                  <div className="panel-row" key={item.label}>
-                    <span className="panel-row-main">
-                      <span className="panel-row-title">{item.label}</span>
-                      <small>{item.note}</small>
-                    </span>
-                    <span className={`capability-state ${item.state}`}>{CAPABILITY_STATE_LABELS[item.state]}</span>
-                  </div>
-                ))}
+                <PanelRow key={item.label} title={item.label} note={item.note}>
+                  <span className={`settings-state-tag capability-state ${item.state}`}>{CAPABILITY_STATE_LABELS[item.state]}</span>
+                </PanelRow>
+              ))}
             </div>
           </section>
         )}
@@ -932,6 +933,7 @@ export function BotDetails(props: BotDetailsProps) {
           <MemorySection
             memories={data?.memories ?? []}
             disabled={!active || busy || !data}
+            onCancel={() => setError('')}
             onAdd={async (content, when, requestId) => {
               const saved = await mutate(async () => {
                 await api(`/api/bots/${bot.botId}/memories`, { content, when, requestId });
@@ -940,13 +942,15 @@ export function BotDetails(props: BotDetailsProps) {
               if (saved) void refresh();
               return saved;
             }}
-            onEdit={(memory, content, when) =>
-              mutate(async () => {
-                const patch = { expectedRevision: memory.revision, content, when };
-                await api(`/api/bots/${bot.botId}/memories/${memory.id}`, patch, 'PATCH');
-                await refresh();
-              })
-            }
+            onEdit={async (memory, content, when) => {
+              setError('');
+              const patch = { expectedRevision: memory.revision, content, when };
+              return saveMemoryRevision(
+                () => api(`/api/bots/${bot.botId}/memories/${memory.id}`, patch, 'PATCH'),
+                async () => Boolean(await readDetails()),
+                setBusy,
+              );
+            }}
             onDelete={memory =>
               mutate(async () => {
                 await api(`/api/bots/${bot.botId}/memories/${memory.id}`, {}, 'DELETE');
@@ -1083,20 +1087,17 @@ export function BotDetails(props: BotDetailsProps) {
       <section className="panel-group">
         <h3>能力</h3>
         <div className="panel-card">
-          <div className="panel-row">
-                  <span className="panel-row-main">
-                    <span className="panel-row-title">允许读取公开网页</span>
-                    <small>搜索网页、打开消息里的链接</small>
-                  </span>
-                  <button
-                    className="switch"
-                    role="switch"
-                    aria-checked={capabilities?.web ?? false}
-                    aria-label="允许读取公开网页"
-                    disabled={!active || busy || !capabilities}
-                    onClick={() => void toggleWebCapability()}
-                  />
-                </div>
+          <PanelRow title="允许读取公开网页" note="搜索网页、打开消息里的链接" noteId={webHint}>
+            <SettingsSwitch
+              aria-label="允许读取公开网页"
+              aria-describedby={webHint}
+              checked={capabilities?.web ?? false}
+              disabled={!active || busy || !capabilities}
+              onCheckedChange={checked => {
+                if (capabilities && checked !== capabilities.web) void toggleWebCapability();
+              }}
+            />
+          </PanelRow>
           <ProfileRow title="可用能力" note="这个助手现在能做什么" onClick={() => setView('capabilities')} />
           <ProfileRow title="技能" note="按技能执行任务" onClick={() => setView('skills')} />
           <ProfileRow title="连接" note="外部应用与服务" onClick={() => setView('connectors')} />
@@ -1125,10 +1126,7 @@ export function BotDetails(props: BotDetailsProps) {
                 disabled={!onOpenTask}
                 onClick={() => onOpenTask?.(task.taskId)}
               >
-                <span className="panel-row-main">
-                  <span className="panel-row-title">{taskDisplayPrompt(task)}</span>
-                  <small>{shanghaiTime(task.createdAt)} · <TaskOutcome task={task} /></small>
-                </span>
+                <PanelRowText title={taskDisplayPrompt(task)} note={<>{shanghaiTime(task.createdAt)} · <TaskOutcome task={task} /></>} />
                 <span aria-hidden="true">›</span>
               </button>
             ))
@@ -1155,10 +1153,7 @@ const changedOn = (note: LibraryEntry) => new Date(note.updatedAt ?? note.create
 function ProfileRow({ title, note, onClick }: { title: string; note: string; onClick: () => void }) {
   return (
     <button className="panel-row panel-link" onClick={onClick}>
-      <span className="panel-row-main">
-        <span className="panel-row-title">{title}</span>
-        <small>{note}</small>
-      </span>
+      <PanelRowText title={title} note={note} />
       <span aria-hidden="true">›</span>
     </button>
   );

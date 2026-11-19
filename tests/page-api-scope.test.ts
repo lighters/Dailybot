@@ -296,3 +296,13 @@ test('real HTTP selection and export schemas reject malformed fields without alt
   expect(fixture.app.deliverables.get(fixture.page.id)?.excluded).toBeUndefined();
   await expectReadable(fixture);
 });
+
+test('an archived group also hides a saved legacy reply in history and both download routes', async () => {
+  const fixture = await setup('group');
+  const { app, page, task, group } = fixture;
+  app.tasks.patch(task.taskId, { response: PAGE_BODY });
+  app.store.put('deliverable', page.id, { ...page, excluded: false, page: undefined });
+  await expectReadable(fixture);
+  app.store.put(GROUP_KIND, group.groupId, { ...group, status: 'archived' });
+  await expectUnavailable(fixture);
+});

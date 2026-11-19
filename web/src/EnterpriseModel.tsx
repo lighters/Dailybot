@@ -1,4 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
+import { ModelConnectionStatus } from './ModelConnectionStatus';
+import { SettingsButton } from './SettingsButton';
+import { SettingsGroup, SettingsNotice, SettingsRow } from './SettingsGroup';
 import { api, type FreeModelStatus } from './api';
 
 const PRIVACY = '启用后，使用企业模型的对话和所选资料会经过企业授权服务，发送至企业配置的模型服务。';
@@ -40,38 +43,37 @@ export function EnterpriseModel({ state, onChanged }: {
     }
   }
   return (
-    <section className="settings-group">
-      <h3>企业授权</h3>
-      <div className="settings-card settings-card-padded">
-        <div className="connection-row-heading">
-          <strong>企业模型</strong>
-          <span className="settings-state">{state.available ? STATUS[state.status] : '未配置'}</span>
-        </div>
-        {!state.available ? <p className="settings-note">企业模型连接未配置，你仍可添加自己的模型服务。</p> : <>
-          <p id={helpId} className="details-caption">{state.mode === 'fixed' ? DIRECT_PRIVACY : PRIVACY}</p>
-          {state.mode === 'fixed' && <p className="settings-note">{FIXED_NOTICE}</p>}
-          {state.status !== 'connected' ? <form className="api-key-form connector-form" onSubmit={event => {
-            event.preventDefault();
-            void change();
-          }}>
-            <label>
-              企业授权码
-              <input
-                type="password" autoComplete="off" placeholder="粘贴管理员提供的授权码"
-                aria-describedby={helpId} value={code} disabled={busy}
-                onChange={event => { setCode(event.target.value); setError(''); }}
-              />
-            </label>
-            <button type="submit" className="settings-button" disabled={busy || !code.trim()}>
-              {busy ? '正在验证…' : '验证并启用'}
-            </button>
-          </form> : <p className="settings-note">{ROUTING}</p>}
-          {state.status !== 'disconnected' && <button
-            type="button" className="settings-button" disabled={busy} onClick={() => void change(true)}
-          >停用企业模型</button>}
-        </>}
-        {error && <p className="error" role="alert">{error}</p>}
-      </div>
-    </section>
+    <SettingsGroup title="企业授权" padded>
+      <SettingsRow className="model-service-heading" title="企业模型">
+        <ModelConnectionStatus
+          status={state.available ? state.status : 'unconfigured'}
+          label={state.available ? STATUS[state.status] : '未配置'}
+        />
+      </SettingsRow>
+      {!state.available ? <p className="settings-note">企业模型连接未配置，你仍可添加自己的模型服务。</p> : <>
+        <p id={helpId} className="details-caption">{state.mode === 'fixed' ? DIRECT_PRIVACY : PRIVACY}</p>
+        {state.mode === 'fixed' && <p className="settings-note">{FIXED_NOTICE}</p>}
+        {state.status !== 'connected' ? <form className="api-key-form connector-form" onSubmit={event => {
+          event.preventDefault();
+          void change();
+        }}>
+          <label>
+            企业授权码
+            <input
+              type="password" autoComplete="off" placeholder="粘贴管理员提供的授权码"
+              aria-describedby={helpId} value={code} disabled={busy}
+              onChange={event => { setCode(event.target.value); setError(''); }}
+            />
+          </label>
+          <SettingsButton type="submit" className="primary" disabled={busy || !code.trim()}>
+            {busy ? '正在验证…' : '验证并启用'}
+          </SettingsButton>
+        </form> : <p className="settings-note">{ROUTING}</p>}
+        {state.status !== 'disconnected' && <SettingsButton
+          type="button" disabled={busy} onClick={() => void change(true)}
+        >停用企业模型</SettingsButton>}
+      </>}
+      {error && <SettingsNotice error>{error}</SettingsNotice>}
+    </SettingsGroup>
   );
 }

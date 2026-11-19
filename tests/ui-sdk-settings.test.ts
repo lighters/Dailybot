@@ -44,6 +44,24 @@ describe('settings use named ui-sdk controls without changing their actions', ()
     expect(html).toContain('导入主题');
   });
 
+  it('names each settings region from its visible heading and describes the assistant switch', () => {
+    const general = renderToStaticMarkup(createElement(SettingsContext.Provider, {
+      value: hooks,
+    }, createElement(GeneralSettings)));
+    const notifications = renderToStaticMarkup(createElement(NotificationSettingsView, {
+      status: { recent: [] }, desktop: false, testing: false, error: '', onTest: noop,
+    }));
+    const updates = renderToStaticMarkup(createElement(UpdatesSettings, { version: null, desktop: true }));
+    for (const markup of [general, notifications, updates]) {
+      const regions = [...markup.matchAll(/<section\b[^>]*aria-labelledby="([^"]+)"/gu)];
+      expect(regions).toHaveLength(2);
+      for (const [, headingId] of regions) expect(markup).toContain(`<h3 id="${headingId}">`);
+    }
+    const hint = general.match(/aria-describedby="([^"]+)"/u)?.[1];
+    expect(hint).toBeTruthy();
+    expect(general).toContain(`<small id="${hint}">左栏也列出你隐藏或归档的助手</small>`);
+  });
+
   it('keeps notification actions named and unavailable while a request is running', () => {
     const html = renderToStaticMarkup(createElement(NotificationSettingsView, {
       status: { recent: [] }, desktop: false, testing: true, error: '', onTest: noop,

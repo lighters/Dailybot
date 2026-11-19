@@ -1,5 +1,6 @@
+import { pageFacts, type PageFacts } from '../contracts/page-facts.js';
 import { withDigest, DIGEST_ITEMS_MAX } from '../contracts/digest.js';
-import { DELIVERABLE_SELECTIONS, type DeliverableSelection } from '../contracts/deliverable.js';
+import { DELIVERABLE_SELECTIONS, type Deliverable, type DeliverableSelection } from '../contracts/deliverable.js';
 import type { PageReferenceInput } from '../contracts/pages.js';
 import { BOT_SKILLS_MAX, SKILL_BODY_MAX, SKILL_ID_MAX, SKILL_NAME_MAX, SKILL_WHEN_MAX } from '../contracts/skills.js';
 import type { SkillInput } from '../skills/service.js';
@@ -843,12 +844,13 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
     return task;
   };
   // The owner is read once per request: a list checks every candidate result against it.
-  const visibleDeliverable = (owner = workspaceOwner()) => (deliverable: { botId: string; taskId: string }) => {
+  const visibleDeliverable = (owner: string | undefined, facts?: Map<string, PageFacts>) => (deliverable: Deliverable) => {
     try {
       const task = ownedTask(deliverable.taskId, owner);
-      const full = app.deliverables.get(`dlv:${task.taskId}`);
-      if (full?.page) app.pages.read(full.id);
-      return task.botId === deliverable.botId && !task.messageRecalledAt;
+      if (task.botId !== deliverable.botId || task.groupId !== deliverable.groupId || task.messageRecalledAt) return false;
+      if (deliverable.page || deliverable.excluded === false) app.pages.readBody(deliverable.id);
+      facts?.set(deliverable.id, pageFacts(deliverable, task));
+      return true;
     } catch (error) {
       if (error instanceof AppError && [403, 404, 409].includes(error.statusCode)) return false;
       throw error;
@@ -868,9 +870,11 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
   }, async request => {
     const names = new Map(app.bots.list().map(bot => [bot.botId, bot.name]));
     const groupNames = new Map(app.groups.list().map(group => [group.groupId, group.name]));
-    const deliverables = app.deliverables.list(request.query.q, names, request.query, visibleDeliverable(), groupNames);
+    const facts = new Map<string, PageFacts>();
+    const visible = visibleDeliverable(workspaceOwner(), facts);
+    const deliverables = app.deliverables.list(request.query.q, names, request.query, visible, groupNames);
     return { deliverables: deliverables.map(d => ({
-      ...d, botName: names.get(d.botId) ?? '已删除的助手',
+      ...d, facts: facts.get(d.id), botName: names.get(d.botId) ?? '已删除的助手',
       ...(d.groupId ? { groupName: groupNames.get(d.groupId) ?? '群聊' } : {}),
     })) };
   });
@@ -896,9 +900,10 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
     const owner = workspaceOwner();
     const task = ownedTask(deliverable.taskId, owner);
     if (task.botId !== deliverable.botId || task.messageRecalledAt) throw new AppError('成果不存在', 404);
-    if (deliverable.page) app.pages.read(deliverable.id);
+    if (deliverable.page || deliverable.excluded === false) app.pages.readBody(deliverable.id);
     return {
-      deliverable, versions: app.deliverables.versions(deliverable.id).filter(visibleDeliverable(owner)),
+      deliverable, facts: pageFacts(deliverable, task),
+      versions: app.deliverables.versions(deliverable.id).filter(visibleDeliverable(owner)),
       response: deliverable.page?.content ?? withDigest(task.response ?? '', task.digest),
     };
   });
@@ -1085,7 +1090,7 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
   server.get<{ Params: { id: string } }>('/api/tasks/:id/artifact', async (request, reply) => {
     const task = ownedTask(request.params.id);
     const deliverable = app.deliverables.forTask(task.taskId);
-    if (deliverable?.page) app.pages.read(deliverable.id);
+    if (deliverable?.page || deliverable?.excluded === false) app.pages.readBody(deliverable.id);
     const file = deliverableDownload(task, deliverable?.version ?? 1, deliverable);
     return reply.header('content-disposition', attachment(file.fileName)).header('cache-control', 'no-store')
       .type('text/markdown; charset=utf-8').send(file.content);
@@ -1093,7 +1098,7 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
   server.get<{ Params: { id: string } }>('/api/tasks/:id/record', async (request, reply) => {
     const task = ownedTask(request.params.id);
     const deliverable = app.deliverables.forTask(task.taskId);
-    if (deliverable?.page) app.pages.read(deliverable.id);
+    if (deliverable?.page || deliverable?.excluded === false) app.pages.readBody(deliverable.id);
     const file = chatArtifact(task, deliverable);
     return reply.header('content-disposition', attachment(file.fileName)).header('cache-control', 'no-store')
       .type('text/markdown; charset=utf-8').send(file.content);

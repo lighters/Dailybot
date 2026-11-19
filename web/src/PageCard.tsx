@@ -1,3 +1,6 @@
+import { useId } from 'react';
+import type { TaskRecord } from '../../src/contracts/domain';
+import { pageFacts, pageNotices, pageVersionLabel } from '../../src/contracts/page-facts';
 import type { Deliverable } from '../../src/contracts/deliverable';
 import { MessageContent } from './MessageContent';
 import './page.css';
@@ -16,16 +19,26 @@ export function PageGlyph() {
 export interface PageCardProps {
   page: Deliverable;
   preview: string;
+  task?: TaskRecord;
   updated?: boolean;
   onOpen: (page: Deliverable) => void;
 }
 
-export function PageCard({ page, preview, updated = false, onOpen }: PageCardProps) {
+export function PageCard({ page, task, preview, updated = false, onOpen }: PageCardProps) {
+  const descriptionId = useId();
+  const version = pageVersionLabel(page.version);
+  const notices = pageNotices(pageFacts(page, task));
   if (updated) {
     return (
-      <button className="page-card-updated" type="button" aria-label={`打开最新的${page.title}`} onClick={() => onOpen(page)}>
+      <button
+        className="page-card-updated" type="button" aria-label={`打开最新的${page.title}`}
+        aria-describedby={descriptionId} onClick={() => onOpen(page)}
+      >
         <PageGlyph />
-        <span><strong>{page.title}</strong><span>下方已更新</span></span>
+        <span>
+          <strong>{page.title}</strong>
+          <span id={descriptionId}>{['下方已更新', version, ...notices].join(' · ')}</span>
+        </span>
       </button>
     );
   }
@@ -34,15 +47,17 @@ export function PageCard({ page, preview, updated = false, onOpen }: PageCardPro
       <div className="page-card-preview" aria-hidden="true" inert>
         <MessageContent content={preview} />
       </div>
-      <div className="page-card-footer">
+      <div className="page-card-footer" id={descriptionId}>
         <PageGlyph />
-        <span><strong>{page.title}</strong><small>{`Page · 第 ${page.version} 版`}</small></span>
-        {(page.page?.simulated || page.truncated) && <span className="page-card-notice">
-          {page.page?.simulated && <span>模拟成果，不是真实模型生成</span>}
-          {page.truncated && <span>内容已截断，文档不完整</span>}
+        <span><strong>{page.title}</strong><small>{`Page · ${version}`}</small></span>
+        {notices.length > 0 && <span className="page-card-notice">
+          {notices.map(notice => <span key={notice}>{notice}</span>)}
         </span>}
       </div>
-      <button className="page-card-open" type="button" aria-label={`打开${page.title}`} onClick={() => onOpen(page)} />
+      <button
+        className="page-card-open" type="button" aria-label={`打开${page.title}`}
+        aria-describedby={descriptionId} onClick={() => onOpen(page)}
+      />
     </article>
   );
 }

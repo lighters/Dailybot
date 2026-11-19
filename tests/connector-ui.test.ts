@@ -31,18 +31,37 @@ const wecom: ConnectorCatalogEntry = {
 };
 
 describe('connector settings', () => {
+  it('shows a rejected credential beside its own form, before the next connector', () => {
+    const html = renderToStaticMarkup(createElement(ConnectorSettingsView, {
+      connectors: [github, wecom], editing: 'github', busy: false, errorConnectorId: 'github',
+      error: '令牌无效或已过期，请在设置 → 连接里重新填写',
+      onEdit: noop, onInstall: noop, onUninstall: noop, login: IDLE, onLogin: noop, onCancelLogin: noop,
+    }));
+    const row = html.slice(html.indexOf('>GitHub<'), html.indexOf('>企业微信<'));
+    expect(row).toContain('role="alert"');
+    expect(row).toContain('令牌无效或已过期，请重新填写后验证');
+    expect(html.match(/令牌无效或已过期/gu)).toHaveLength(1);
+  });
+
   it('says whether each connector is connected, and to whom', () => {
-    expect(connectorStatus(github)).toEqual({ text: '未连接', warn: false });
-    expect(connectorStatus(connected)).toEqual({ text: '已连接 · octo', warn: false });
-    expect(connectorStatus({ ...connected, install: { ...connected.install!, status: 'needs_reauth' } }).warn).toBe(true);
+    expect(connectorStatus(github)).toEqual({ text: '未连接', state: 'disconnected' });
+    expect(connectorStatus(connected)).toEqual({ text: '已连接 · octo', state: 'connected' });
+    expect(connectorStatus({ ...connected, install: { ...connected.install!, status: 'needs_reauth' } }).state).toBe('needs_reauth');
+  });
+
+  it('points assistants with expired token and QR grants to the matching action in 应用连接', () => {
+    const install = { ...connected.install!, status: 'needs_reauth' as const };
+    const grants = { resources: [], titles: {}, writable: [] };
+    expect(grantLine({ ...github, install }, grants)).toContain('设置 → 应用连接里重新填写');
+    expect(grantLine({ ...wecom, install }, grants)).toContain('设置 → 应用连接里重新连接');
   });
 
   // Independent review of #79: a disconnect a start could not finish is neither connected nor needing a new token.
   it('says a disconnect is unfinished and keeps 断开 at hand to retry it', () => {
     const pending: ConnectorCatalogEntry = { ...connected, install: { ...connected.install!, disconnectPending: true } };
-    expect(connectorStatus(pending)).toEqual({ text: DISCONNECT_PENDING, warn: true });
+    expect(connectorStatus(pending)).toEqual({ text: DISCONNECT_PENDING, state: 'pending' });
     expect(grantLine(pending, { resources: ['acme/widgets'], titles: {}, writable: [] })).toBe(DISCONNECT_PENDING);
-    // Screenshots at 1280 / 1920 / 375 showed 选择仓库 beside it: a connection being removed offers 去连接 instead.
+    // Only the application settings link can resolve a pending disconnect.
     expect(connectorUsable(pending)).toBe(false);
     expect(connectorUsable(connected)).toBe(true);
     const html = renderToStaticMarkup(createElement(ConnectorSettingsView, {
@@ -121,7 +140,7 @@ describe('connector settings', () => {
       onEdit: noop, onInstall: noop, onUninstall: noop, login: IDLE, onLogin: noop, onCancelLogin: noop,
     }));
     expect(html).toMatch(/<button[^>]*aria-disabled="true"[^>]*>扫码登录<\/button>/);
-    expect(html).not.toMatch(/<button[^>]*disabled=""[^>]*>扫码登录<\/button>/);
+    expect(html).not.toMatch(/<button[^>]*\sdisabled=""[^>]*>扫码登录<\/button>/);
   });
 
   it('shows that the scan request is starting beside the focused button', () => {
@@ -129,7 +148,7 @@ describe('connector settings', () => {
       connectors: [wecom], editing: 'wecom', busy: true, error: '', loginRequest: 'starting',
       onEdit: noop, onInstall: noop, onUninstall: noop, login: IDLE, onLogin: noop, onCancelLogin: noop,
     }));
-    expect(html).toMatch(/<form[^>]*>[\s\S]*role="status">正在准备扫码登录…[\s\S]*>扫码登录<\/button>/);
+    expect(html).toMatch(/<form[^>]*>[\s\S]*<p[^>]*role="status"[^>]*>正在准备扫码登录…<\/p>[\s\S]*>扫码登录<\/button>/);
   });
 
   it('asks for permission to download the official component and continue to the QR before installing', () => {
@@ -143,7 +162,7 @@ describe('connector settings', () => {
     expect(dialog).toContain('下载官方 wecom-cli');
     expect(dialog).toContain('安装到应用数据目录');
     expect(dialog).toContain('用手机扫码确认');
-    expect(dialog).toMatch(/autofocus="">取消<\/button>[\s\S]*>安装并继续<\/button>/iu);
+    expect(dialog).toMatch(/<button[^>]*\sautofocus=""[^>]*>取消<\/button>[\s\S]*>安装并继续<\/button>/iu);
   });
 
   it('announces installation progress and offers to close the form while setup continues', () => {
@@ -151,7 +170,7 @@ describe('connector settings', () => {
       connectors: [wecom], editing: 'wecom', busy: true, error: '', loginRequest: 'installing',
       onEdit: noop, onInstall: noop, onUninstall: noop, login: IDLE, onLogin: noop, onCancelLogin: noop,
     }));
-    expect(html).toContain('role="status">正在下载安装企业微信连接组件…</p>');
+    expect(html).toMatch(/<p[^>]*role="status"[^>]*>正在下载安装企业微信连接组件…<\/p>/u);
     expect(html).toMatch(/>关闭<\/button>/u);
     expect(html).not.toContain('>扫码登录</button>');
     expect(html).not.toContain('安装并继续');

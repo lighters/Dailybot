@@ -24,16 +24,29 @@ describe('side panel', () => {
     expect(html.lastIndexOf('>最近运行<')).toBeGreaterThan(html.lastIndexOf('>能力<'));
   });
 
+  it('describes the public web permission on its own switch and keeps the capability list a separate destination', () => {
+    const html = renderToStaticMarkup(createElement(BotDetails, { bot, tasks: [], onCancelTask() {} }));
+    const control = html.match(/<button\b[^>]*aria-label="允许读取公开网页"[^>]*>/u)?.[0];
+    const description = control?.match(/aria-describedby="([^"]+)"/u)?.[1];
+    expect(description).toBeTruthy();
+    expect(html).toContain(`<small id="${description}">搜索网页、打开消息里的链接</small>`);
+    expect(html.match(/>可用能力</gu)).toHaveLength(1);
+  });
+
   it('shows each routine as a row with a switch that pauses or resumes it', () => {
     const running = renderToStaticMarkup(createElement(RoutineEntry, {
       routine, disabled: false, onToggle() {}, onEdit() {}, onDelete() {},
     }));
     expect(running).toContain('每周五 16:00');
-    expect(running).toMatch(/role="switch" aria-checked="true" aria-label="暂停 整理周报"/u);
+    const activeSwitch = running.match(/<button\b[^>]*role="switch"[^>]*>/u)?.[0];
+    expect(activeSwitch).toContain('aria-checked="true"');
+    expect(activeSwitch).toContain('aria-label="暂停 整理周报"');
     const paused = renderToStaticMarkup(createElement(RoutineEntry, {
       routine: { ...routine, paused: true }, disabled: false, onToggle() {}, onEdit() {}, onDelete() {},
     }));
-    expect(paused).toMatch(/aria-checked="false" aria-label="恢复 整理周报"/u);
+    const pausedSwitch = paused.match(/<button\b[^>]*role="switch"[^>]*>/u)?.[0];
+    expect(pausedSwitch).toContain('aria-checked="false"');
+    expect(pausedSwitch).toContain('aria-label="恢复 整理周报"');
     expect(paused).toContain('已暂停');
   });
 

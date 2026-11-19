@@ -422,6 +422,7 @@
 }
 
 @media (max-width: 800px) {
+  .page-document-byline { text-wrap: balance; }
   .page-card {
     width: 100%;
     border-radius: var(--radius-l);

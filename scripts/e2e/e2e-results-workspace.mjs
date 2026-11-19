@@ -146,7 +146,7 @@ try {
   const filePath = join(output, file.suggestedFilename());
   await file.saveAs(filePath);
   const html = await readFile(filePath, 'utf8');
-  assert.ok(html.includes('<table') && html.includes('周岚') && html.includes('模拟 Provider'));
+  assert.ok(html.includes('<table') && html.includes('周岚') && html.includes('模拟成果，不是真实模型生成'));
   await closeStage.click();
 
   await openResults(page);

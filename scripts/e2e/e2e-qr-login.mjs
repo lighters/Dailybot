@@ -56,8 +56,9 @@ async function openForm(viewport, colorScheme = 'light', expectedLoginFailure = 
 async function feedbackInView(feedback) {
   return feedback.evaluate(async element => {
     await new Promise(resolve => requestAnimationFrame(resolve));
-    const actions = element.closest('form').querySelectorAll('.connector-form-actions button');
-    return actions.length > 0 && [element, ...actions].every(target => {
+    const actions = element.closest('form').querySelector('.connector-form-actions');
+    const buttons = actions.querySelectorAll('button');
+    return buttons.length > 0 && [element, actions, ...buttons].every(target => {
       const rect = target.getBoundingClientRect();
       if (rect.top < 0 || rect.bottom > window.innerHeight) return false;
       for (let parent = target.parentElement; parent; parent = parent.parentElement) {

@@ -5,6 +5,8 @@ import { api, ApiError } from './api';
 import { grantTitle, grantVerb } from './BotConnectors';
 import { MODE_LABELS } from './ComputerSettings';
 import { ConfirmDialog } from './ConfirmDialog';
+import { SettingsButton } from './SettingsButton';
+import { SettingsGroup, SettingsNotice, SettingsRow } from './SettingsGroup';
 
 // Overview and revoke only: granting stays in 助手详情 → 能力 and 设置 → 电脑 (Design.md 入口清单, 设置分区).
 const INTRO = '这里列出每个助手现在能做什么。要授予新的权限，在助手详情 → 能力里打开。';
@@ -62,20 +64,17 @@ type RowProps = {
 function Row({ title, note, action, item, busy, onRevoke }: RowProps) {
   const key = revokeKey(item);
   return (
-    <div className="settings-row">
-      <div className="settings-row-text"><strong>{title}</strong><small>{note}</small></div>
-      <div className="settings-row-control">
-        <button
-          className="settings-button"
-          data-revoke={key}
-          aria-label={`${action}${describe(item, '')}`}
-          disabled={busy !== undefined}
-          onClick={() => onRevoke(item)}
-        >
-          {busy === key ? `正在${action}…` : action}
-        </button>
-      </div>
-    </div>
+    <SettingsRow title={title} description={note} inlineControl>
+      <SettingsButton
+        data-revoke={key}
+        aria-label={`${action}${describe(item, '')}`}
+        busy={busy === key}
+        disabled={busy !== undefined}
+        onClick={() => onRevoke(item)}
+      >
+        {busy === key ? `正在${action}…` : action}
+      </SettingsButton>
+    </SettingsRow>
   );
 }
 
@@ -95,39 +94,36 @@ function BotGroup({ bot, busy, onRevoke }: { bot: BotPermissions; busy?: string;
   const resources = bot.connectors.flatMap(connector => connector.resources.map(resource => ({ connector, resource })));
   const empty = !bot.web.on && !resources.length && !bot.skills.items.length;
   return (
-    <section className="settings-group" data-group={bot.botId}>
-      <h3 tabIndex={-1}>{bot.name}</h3>
-      <div className="settings-card">
-        {bot.web.on && (
-          <Row title={WEB_TITLE} note="只读，不登录任何网站" action="撤销" item={{ kind: 'web', bot }} busy={busy} onRevoke={onRevoke}/>
-        )}
-        {resources.map(({ connector, resource }) => (
-          <Row
-            key={`${connector.connectorId}:${resource}`}
-            title={`${connector.name}：${grantTitle(connector.titles, resource)}`}
-            note={connector.status === 'needs_reauth'
-              ? `${connector.resourceLabel} · 令牌已失效，撤销仍会生效`
-              : writeNote(connector, resource)}
-            action="撤销"
-            item={{ kind: 'connector', bot, connector, resource }}
-            busy={busy}
-            onRevoke={onRevoke}
-          />
-        ))}
-        {bot.skills.items.map(skill => (
-          <Row
-            key={skill.skillId}
-            title={`技能：${skill.name}`}
-            note="按这项做法工作"
-            action="撤销"
-            item={{ kind: 'skill', bot, skillId: skill.skillId, name: skill.name }}
-            busy={busy}
-            onRevoke={onRevoke}
-          />
-        ))}
-        {empty && <p className="settings-note">没有授予任何权限</p>}
-      </div>
-    </section>
+    <SettingsGroup title={bot.name} focusGroup={bot.botId}>
+      {bot.web.on && (
+        <Row title={WEB_TITLE} note="只读，不登录任何网站" action="撤销" item={{ kind: 'web', bot }} busy={busy} onRevoke={onRevoke}/>
+      )}
+      {resources.map(({ connector, resource }) => (
+        <Row
+          key={`${connector.connectorId}:${resource}`}
+          title={`${connector.name}：${grantTitle(connector.titles, resource)}`}
+          note={connector.status === 'needs_reauth'
+            ? `${connector.resourceLabel} · 令牌已失效，撤销仍会生效`
+            : writeNote(connector, resource)}
+          action="撤销"
+          item={{ kind: 'connector', bot, connector, resource }}
+          busy={busy}
+          onRevoke={onRevoke}
+        />
+      ))}
+      {bot.skills.items.map(skill => (
+        <Row
+          key={skill.skillId}
+          title={`技能：${skill.name}`}
+          note="按这项做法工作"
+          action="撤销"
+          item={{ kind: 'skill', bot, skillId: skill.skillId, name: skill.name }}
+          busy={busy}
+          onRevoke={onRevoke}
+        />
+      ))}
+      {empty && <p className="settings-note">没有授予任何权限</p>}
+    </SettingsGroup>
   );
 }
 
@@ -145,31 +141,26 @@ export function PermissionsView({ overview, busy, status, error, onRevoke }: Per
   return (
     <>
       <p className="settings-note">{INTRO}{EFFECT}</p>
-      <p className={status ? 'settings-note' : 'visually-hidden'} role="status" aria-live="polite">{status}</p>
-      {error && <p className="error" role="alert">{error}</p>}
+      <SettingsNotice className={status ? '' : 'visually-hidden'}>{status}</SettingsNotice>
+      {error && <SettingsNotice error>{error}</SettingsNotice>}
       {overview.bots.map(bot => <BotGroup key={bot.botId} bot={bot} busy={busy} onRevoke={onRevoke}/>)}
-      <section className="settings-group" data-group={COMPUTER_GROUP}>
-        <h3 tabIndex={-1}>这台电脑</h3>
-        <div className="settings-card">
-          {execution !== 'off' && local ? (
-            <Row
-              title={COMPUTER_TITLE}
-              note={`${MODE_LABELS[execution]} · 对所有助手生效`}
-              action="关闭"
-              item={{ kind: 'computer' }}
-              busy={busy}
-              onRevoke={onRevoke}
-            />
-          ) : (
-            <div className="settings-row">
-              <div className="settings-row-text">
-                <strong>{COMPUTER_TITLE}</strong>
-                <small>{MODE_LABELS[execution]} · 对所有助手生效{execution !== 'off' ? ' · 请在电脑上修改' : ''}</small>
-              </div>
-            </div>
-          )}
-        </div>
-      </section>
+      <SettingsGroup title="这台电脑" focusGroup={COMPUTER_GROUP}>
+        {execution !== 'off' && local ? (
+          <Row
+            title={COMPUTER_TITLE}
+            note={`${MODE_LABELS[execution]} · 对所有助手生效`}
+            action="关闭"
+            item={{ kind: 'computer' }}
+            busy={busy}
+            onRevoke={onRevoke}
+          />
+        ) : (
+          <SettingsRow
+            title={COMPUTER_TITLE}
+            description={`${MODE_LABELS[execution]} · 对所有助手生效${execution !== 'off' ? ' · 请在电脑上修改' : ''}`}
+          />
+        )}
+      </SettingsGroup>
     </>
   );
 }
@@ -195,7 +186,7 @@ function confirmText(item: Revoke): { title: string; points: string[]; action: s
   if (item.kind === 'computer') {
     return {
       title: '关闭在这台电脑上执行命令？',
-      points: ['所有助手都不能再在这台电脑上运行命令，正在等待确认的命令也不会执行。', '要重新开启，在设置 → 电脑里修改执行方式。'],
+      points: ['所有助手都不能再在这台电脑上运行命令，正在等待确认的命令也不会执行。', '要重新开启，在设置 → 电脑操作里修改执行方式。'],
       action: '关闭',
     };
   }
@@ -230,11 +221,11 @@ export function PermissionsSettings() {
   useEffect(() => {
     const target = focusNext.current;
     const group = target && root.current?.querySelector<HTMLElement>(`[data-group="${target.group}"]`);
-    if (!target || !group) return;
+    if (!target || !group || busy) return;
     focusNext.current = undefined;
     const rows = group.querySelectorAll<HTMLButtonElement>('button[data-revoke]');
     (rows[target.index] ?? rows[target.index - 1] ?? group.querySelector<HTMLElement>('h3'))?.focus();
-  }, [overview]);
+  }, [overview, busy]);
 
   const run = async (item: Revoke) => {
     const key = revokeKey(item);
@@ -271,7 +262,7 @@ export function PermissionsSettings() {
     }
   };
 
-  if (!overview) return <p className="settings-note" role="status">{error || '正在读取权限…'}</p>;
+  if (!overview) return <SettingsNotice error={Boolean(error)}>{error || '正在读取权限…'}</SettingsNotice>;
   const ask = confirming && confirmText(confirming);
   return (
     <div ref={root} className="permissions-settings">

@@ -1,4 +1,6 @@
 import { useId } from 'react';
+import { SettingsButton } from './SettingsButton';
+import { SettingsNotice } from './SettingsGroup';
 import { useModal } from './modal';
 
 type ConfirmDialogProps = {
@@ -29,19 +31,12 @@ export function ConfirmDialog(props: ConfirmDialogProps) {
         <ul>
           {points.map(point => <li key={point}>{point}</li>)}
         </ul>
-        {error && <p role="alert" className="error">{error}</p>}
+        {error && <SettingsNotice error>{error}</SettingsNotice>}
         <div className="recall-actions">
-          <button type="button" className={primaryAction ? 'settings-button' : undefined} onClick={onCancel} disabled={busy} autoFocus>
-            取消
-          </button>
-          <button
-            type="button"
-            className={primaryAction ? 'settings-button primary' : 'recall-confirm'}
-            onClick={onConfirm}
-            disabled={busy}
-          >
+          <SettingsButton onClick={onCancel} disabled={busy} autoFocus>取消</SettingsButton>
+          <SettingsButton className={primaryAction ? 'primary' : 'danger'} onClick={onConfirm} busy={busy}>
             {busy ? busyLabel : confirmLabel}
-          </button>
+          </SettingsButton>
         </div>
       </section>
     </div>

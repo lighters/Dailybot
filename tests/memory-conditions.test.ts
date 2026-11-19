@@ -13,6 +13,8 @@ import { AppError } from '../src/contracts/domain.js';
 import { buildConversationInstructions, buildModelInput } from '../src/runtime/instructions.js';
 import { openApplication, type Application } from '../src/app/bootstrap.js';
 import { createHttpServer } from '../src/api/routes.js';
+import { ApiError } from '../web/src/api';
+import { saveMemoryRevision } from '../web/src/MemoryEditor';
 import { MemorySection } from '../web/src/MemorySection';
 
 // R4-01: a memory can say when it applies ("写周报时"); without one it is always used, as before.
@@ -111,4 +113,24 @@ test('交给专业助手的任务也带着它自己记忆的使用条件', () =>
   });
   expect(text).toContain('memoryContext 是用户确认过的长期记忆');
   expect(text).toContain('带 when 的记忆只在本轮请求符合 when 描述的情况时使用');
+});
+
+test.each([
+  { status: 409, readable: true, result: 'conflict' },
+  { status: 409, readable: false, result: 'conflict-unread' },
+  { status: 200, readable: false, result: true },
+])('记忆写入返回 $status 且重读可用为 $readable 时，保留对应保存结果', async ({ status, readable, result }) => {
+  const confirmedAtRead: boolean[] = [];
+  const busy: boolean[] = [];
+  const outcome = await saveMemoryRevision(
+    async () => { if (status === 409) throw new ApiError('记忆已更新', status); },
+    async confirmed => {
+      confirmedAtRead.push(confirmed);
+      return readable;
+    },
+    value => busy.push(value),
+  );
+  expect(outcome).toBe(result);
+  expect(confirmedAtRead).toEqual([status === 200]);
+  expect(busy).toEqual([true, false]);
 });

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { NotificationRecord } from '../../src/notifications/service';
 import { api } from './api';
+import { SettingsGroup, SettingsRow } from './SettingsGroup';
 import { SettingsButton } from './SettingsButton';
 import { subscribeProductEvents } from './events';
 import { clientLine, deliveryLabel, type NotificationClient } from './notification-view';
@@ -16,7 +17,7 @@ type NotificationSettingsViewProps = {
   desktop: boolean;
   testing: boolean;
   error: string;
-  onTest: () => void;
+  onTest: () => void | Promise<void>;
 };
 
 export function NotificationSettingsView({ status, desktop, testing, error, onTest }: NotificationSettingsViewProps) {
@@ -24,55 +25,42 @@ export function NotificationSettingsView({ status, desktop, testing, error, onTe
   const needsSystemSettings = status.client?.connected && (status.client.permission === 'denied' || status.client.permission === 'unknown');
   return (
     <>
-      <section className="settings-group">
-        <h3>系统通知</h3>
-        <div className="settings-card">
-          <div className="settings-row">
-            <div className="settings-row-text">
-              <strong>macOS 通知权限</strong>
-              <small className={line.warn ? 'settings-warning' : undefined}>{line.text}</small>
-            </div>
-            {desktop && needsSystemSettings && (
-              <div className="settings-row-control">
-                <SettingsButton render={<a href="dailybot-client://notification-settings" />}>打开系统设置</SettingsButton>
-              </div>
-            )}
-          </div>
-          <div className="settings-row">
-            <div className="settings-row-text"><strong>测试通知</strong><small>{TEST_NOTE}</small></div>
-            <div className="settings-row-control">
-              <SettingsButton
-                disabled={testing}
-                focusableWhenDisabled
-                aria-busy={testing || undefined}
-                data-agent-confirm="向这台电脑发送一条测试通知"
-                onClick={onTest}
-              >
-                发送测试通知
-              </SettingsButton>
-            </div>
-          </div>
-        </div>
-        {!desktop && <p className="settings-note">{BROWSER_NOTE}</p>}
-        {error && <p className="error" role="alert">{error}</p>}
-      </section>
-      <section className="settings-group">
-        <h3>最近通知</h3>
-        <div className="settings-card">
-          {status.recent.length === 0 ? (
-            <div className="settings-row"><div className="settings-row-text"><small>还没有通知</small></div></div>
-          ) : (
-            status.recent.map(record => (
-              <div className="settings-row" key={record.id}>
-                <div className="settings-row-text">
-                  <strong>{record.title}</strong>
-                  <small>{new Date(record.createdAt).toLocaleString('zh-CN', TIME_FORMAT)} · {deliveryLabel(record)}</small>
-                </div>
-              </div>
-            ))
+      <SettingsGroup
+        title="系统通知"
+        footer={<>
+          {!desktop && <p className="settings-note">{BROWSER_NOTE}</p>}
+          {error && <p className="error" role="alert">{error}</p>}
+        </>}
+      >
+        <SettingsRow title="macOS 通知权限" description={line.text} warning={line.warn}>
+          {desktop && needsSystemSettings && (
+            <SettingsButton render={<a href="dailybot-client://notification-settings" />}>打开系统设置</SettingsButton>
           )}
-        </div>
-      </section>
+        </SettingsRow>
+        <SettingsRow title="测试通知" description={TEST_NOTE}>
+          <SettingsButton
+            busy={testing}
+            pendingAnnouncement="正在发送测试通知"
+            data-agent-confirm="向这台电脑发送一条测试通知"
+            onClick={onTest}
+          >
+            发送测试通知
+          </SettingsButton>
+        </SettingsRow>
+      </SettingsGroup>
+      <SettingsGroup title="最近通知">
+        {status.recent.length === 0 ? (
+          <SettingsRow description="还没有通知" />
+        ) : (
+          status.recent.map(record => (
+            <SettingsRow
+              key={record.id}
+              title={record.title}
+              description={`${new Date(record.createdAt).toLocaleString('zh-CN', TIME_FORMAT)} · ${deliveryLabel(record)}`}
+            />
+          ))
+        )}
+      </SettingsGroup>
     </>
   );
 }
@@ -102,7 +90,7 @@ export function NotificationSettings() {
   const sendTest = () => {
     setTesting(true);
     setError('');
-    api('/api/notifications/test', {})
+    return api('/api/notifications/test', {})
       .then(refresh)
       .catch((e: Error) => setError(`发送测试通知失败：${e.message}`))
       .finally(() => setTesting(false));

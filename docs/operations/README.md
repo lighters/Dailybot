@@ -16,6 +16,17 @@
 
 - [企业微信按需安装连接组件](2026-11-19-wecom-cli-setup-acceptance.md)：确认、固定发布包校验、安装后自动出码及隔离验收。
 
+- [三阶段界面统一总验收](2026-11-19-ui-consistency-final-acceptance.md) · 各阶段结果、权限与技能交互、助手详情和三宽改前改后截图
+
+- [应用连接列表与行内详情](2026-11-19-connector-settings-phase3-acceptance.md) · 三宽改前改后、令牌失败重试、扫码与断开
+
+- [模型服务设置行、按钮与状态提示](2026-11-19-model-settings-phase3-acceptance.md) · 三宽改前改后、键盘选型与连接失败重试
+
+- [Bot 与共用记忆编辑器](2026-11-19-memory-editor-acceptance.md) · 三宽截图、两个独立会话的版本冲突、取消与读回
+
+- [Page 版本、模拟与截断提示](2026-11-19-page-facts-acceptance.md) · 单群、阅读、历史及实际双格式下载对照
+
+- [通用、通知与更新设置行统一](2026-11-19-settings-phase1-acceptance.md) · 三宽图、交互实测及独立审阅
 - [默认模型选择](2026-11-19-default-model-acceptance.md)：工作区级指定模型、持久路由、跨设备状态与三宽验收。
 
 - [桌面状态图标移除](2026-11-19-desktop-menu-acceptance.md)：检查更新、日志与卸载入口归入 Dailybot 应用菜单。

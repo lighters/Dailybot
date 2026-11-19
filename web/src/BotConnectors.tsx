@@ -1,4 +1,7 @@
-import { useCallback, useEffect, useId, useState } from 'react';
+import { PanelRow } from './PanelRow';
+import { SettingsButton } from './SettingsButton';
+import { SettingsNotice } from './SettingsGroup';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { RESOURCE_INPUT_CHARACTERS, type ConnectorResource } from '../../src/connectors/framework/contract';
 import type { ConnectorCatalogEntry, GrantedResources } from '../../src/connectors/framework/service';
 import { DISCONNECT_PENDING } from '../../src/contracts/domain';
@@ -30,7 +33,9 @@ export function connectorUsable(entry: ConnectorCatalogEntry): boolean {
 export function grantLine(entry: ConnectorCatalogEntry, { resources, titles, writable }: GrantedResources): string {
   if (!entry.install) return '未连接';
   if (entry.install.disconnectPending) return DISCONNECT_PENDING;
-  if (entry.install.status === 'needs_reauth') return '令牌已失效，请在设置 → 连接里重新填写';
+  if (entry.install.status === 'needs_reauth') {
+    return entry.login ? '授权已失效，请在设置 → 应用连接里重新连接' : '令牌已失效，请在设置 → 应用连接里重新填写';
+  }
   if (!resources.length) return `未授权任何${entry.resourceLabel}`;
   const count = `${resources.length} 个${entry.resourceLabel}`;
   const canWrite = (id: string) => writable.includes(id);
@@ -150,7 +155,7 @@ export function ResourcePicker({ botId, entry, granted, grantedTitles, onSaved, 
   const shown = pickerRows(items, granted, titles);
 
   return (
-    <div className="connector-picker">
+    <div className="connector-picker" role="group" aria-label={`选择${entry.resourceLabel}`} tabIndex={-1}>
       <div className="connector-picker-list">
         {shown.map(item => (
           <label key={item.id}>
@@ -161,7 +166,7 @@ export function ResourcePicker({ botId, entry, granted, grantedTitles, onSaved, 
         ))}
         {!busy && shown.length === 0 && !error && <small>{emptyListNote(entry)}</small>}
         {hasMore && (
-          <button type="button" className="settings-button" disabled={busy} onClick={() => void load(page + 1)}>加载更多</button>
+          <SettingsButton disabled={busy} onClick={() => void load(page + 1)}>加载更多</SettingsButton>
         )}
       </div>
       <form
@@ -182,28 +187,39 @@ export function ResourcePicker({ botId, entry, granted, grantedTitles, onSaved, 
             setPasteError('');
           }}
         />
-        <button type="submit" className="settings-button" disabled={checking || !pasted.trim()}>
+        <SettingsButton type="submit" disabled={checking || !pasted.trim()}>
           {checking ? '检查中…' : '加入列表'}
-        </button>
+        </SettingsButton>
       </form>
-      {pasteError && <p className="error" id={pasteErrorId} role="alert">{pasteError}</p>}
-      {error && <p className="error" role="alert">{error}</p>}
+      {pasteError && <p className="settings-notice error" id={pasteErrorId} role="alert">{pasteError}</p>}
+      {error && <SettingsNotice error>{error}</SettingsNotice>}
       <div className="connector-form-actions">
-        <button type="button" className="settings-button" onClick={onCancel}>取消</button>
-        <button type="button" className="settings-button primary" disabled={busy || checking} onClick={() => void save()}>
+        <SettingsButton onClick={onCancel}>取消</SettingsButton>
+        <SettingsButton className="primary" disabled={busy || checking} onClick={() => void save()}>
           保存
-        </button>
+        </SettingsButton>
       </div>
     </div>
   );
 }
 
-/** Bot details → 工作应用: which repositories this assistant may read and propose writes to. */
+/** Bot details → 连接: the resources this assistant may use through each application. */
 export function BotConnectors({ botId, disabled }: { botId: string; disabled: boolean }) {
   const [connectors, setConnectors] = useState<ConnectorCatalogEntry[]>([]);
   const [grants, setGrants] = useState<Record<string, GrantedResources>>({});
   const [picking, setPicking] = useState<string>();
   const [error, setError] = useState('');
+  const section = useRef<HTMLElement>(null);
+  const previousPicker = useRef<string>(undefined);
+  useLayoutEffect(() => {
+    const previous = previousPicker.current;
+    previousPicker.current = picking;
+    if (picking) {
+      section.current?.querySelector<HTMLElement>('.connector-picker')?.focus();
+    } else if (previous && document.activeElement === document.body) {
+      section.current?.querySelector<HTMLElement>(`[data-resource-picker="${CSS.escape(previous)}"]`)?.focus();
+    }
+  }, [picking]);
 
   const refresh = useCallback(async () => {
     try {
@@ -221,24 +237,24 @@ export function BotConnectors({ botId, disabled }: { botId: string; disabled: bo
   }, [refresh]);
 
   return (
-    <section className="panel-group">
-      <h3>工作应用</h3>
+    <section className="panel-group" ref={section}>
+      <div className="panel-group-heading">
+        <h3>连接</h3>
+        {connectors.some(entry => !connectorUsable(entry)) && (
+          <a className="settings-button" href={settingsHash('connections')}>应用连接</a>
+        )}
+      </div>
       <div className="panel-card">
         {connectors.map(entry => {
           const grant = grants[entry.id] ?? { resources: [], titles: {}, writable: [] };
           const usable = connectorUsable(entry);
           return (
-            <div className="panel-row connector-row" key={entry.id}>
-              <span className="panel-row-main">
-                <span className="panel-row-title">{entry.name}</span>
-                <small>{grantLine(entry, grant)}</small>
-              </span>
+            <PanelRow key={entry.id} className="connector-row" title={entry.name} note={grantLine(entry, grant)}>
               {usable && picking !== entry.id && (
-                <button className="settings-button" disabled={disabled} onClick={() => setPicking(entry.id)}>
+                <SettingsButton disabled={disabled} data-resource-picker={entry.id} onClick={() => setPicking(entry.id)}>
                   选择{entry.resourceLabel}
-                </button>
+                </SettingsButton>
               )}
-              {!usable && <a className="settings-button" href={settingsHash('connections')}>去连接</a>}
               {picking === entry.id && (
                 <ResourcePicker
                   botId={botId}
@@ -247,16 +263,16 @@ export function BotConnectors({ botId, disabled }: { botId: string; disabled: bo
                   grantedTitles={grant.titles}
                   onCancel={() => setPicking(undefined)}
                   onSaved={grant => {
-                    setGrants({ ...grants, [entry.id]: grant });
-                    setPicking(undefined);
+                    setGrants(current => ({ ...current, [entry.id]: grant }));
+                    setPicking(current => current === entry.id ? undefined : current);
                   }}
                 />
               )}
-            </div>
+            </PanelRow>
           );
         })}
         <p className="panel-card-note">要发送或新建内容时会先生成确认卡，你确认后才发送。</p>
-        {error && <p className="error" role="alert">{error}</p>}
+        {error && <SettingsNotice error>{error}</SettingsNotice>}
       </div>
     </section>
   );

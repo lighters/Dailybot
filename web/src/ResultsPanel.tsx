@@ -1,3 +1,4 @@
+import { pageFacts, pageNotices, pageVersionLabel } from '../../src/contracts/page-facts';
 import { DELIVERABLE_LIST_LIMIT, type DeliverableListing } from '../../src/contracts/deliverable';
 import { shanghaiTime } from './shanghai-time';
 
@@ -29,7 +30,7 @@ type VersionEntry = { id: string; version: number; createdAt: string };
  * number and minute; those get seconds, and an ordinal if even that is the same.
  */
 export function versionLabels(versions: readonly VersionEntry[]): Map<string, string> {
-  const label = (v: VersionEntry, seconds: boolean) => `第 ${v.version} 版 · ${shanghaiTime(v.createdAt, seconds)}`;
+  const label = (v: VersionEntry, seconds: boolean) => `${pageVersionLabel(v.version)} · ${shanghaiTime(v.createdAt, seconds)}`;
   const count = (labels: string[], value: string) => labels.filter(other => other === value).length;
   const short = versions.map(v => label(v, false));
   const precise = versions.map((v, i) => (count(short, short[i]) > 1 ? label(v, true) : short[i]));
@@ -59,8 +60,8 @@ export function ResultsPanel({
       <button className="result-open" onClick={() => onOpen(d)}>
         <strong>{d.title}</strong>
         <span>
-          {d.botName}{d.groupName ? ` · 群聊《${d.groupName}》` : ''} · 第 {d.version} 版 · {shanghaiTime(d.createdAt)}
-          {' · '}{d.excluded === false ? '已保存' : '候选'}{d.truncated ? ' · 回复被截断' : ''}
+          {d.botName}{d.groupName ? ` · 群聊《${d.groupName}》` : ''} · {pageVersionLabel(d.version)} · {shanghaiTime(d.createdAt)}
+          {' · '}{[d.excluded === false ? '已保存' : '候选', ...pageNotices(d.facts ?? pageFacts(d))].join(' · ')}
         </span>
       </button>
       {onReview && <button className="result-review-link" onClick={() => onReview(d)}>历史与管理</button>}

@@ -69,7 +69,7 @@ describe('rail menu', () => {
     expect(html).toContain('role="alertdialog"');
     expect(html).toContain('归档“周报”？');
     expect(html).toContain('>取消<');
-    expect(html).toContain('class="recall-confirm"');
+    expect(html).toMatch(/<button[^>]*class="[^"]*\bdanger\b[^"]*"[^>]*>/u);
     expect(html).toContain('>归档<');
     expect(html).not.toContain('role="alert"');
   });

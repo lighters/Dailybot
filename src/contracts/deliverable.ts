@@ -1,3 +1,5 @@
+import type { PageFacts } from './page-facts.js';
+
 /** Replies at least this long read as a piece of work rather than a chat turn. */
 const DELIVERABLE_MIN_CHARACTERS = 400;
 const MIN_LIST_ITEMS = 3;
@@ -57,13 +59,13 @@ export interface Deliverable {
   /** Removing from the workspace preserves the reply, version chain and the user's choice across backfill. */
   excluded?: boolean;
   /** Explicitly published immutable Markdown, separate from the task's eventual conversational reply. */
-  page?: { content: string; simulated: boolean };
+  page?: { content: string; simulated?: boolean };
   /** The reply it was made from stopped at the output cap; the result is incomplete however it was saved. */
   truncated?: true;
   /** Said in this group; only saved by the user, and not continued (继续修改) from a chat. */
   groupId?: string;
 }
-export type DeliverableListing = Deliverable & { botName: string; groupName?: string };
+export type DeliverableListing = Deliverable & { botName: string; groupName?: string; facts?: PageFacts };
 export const GROUP_RESULT_NOT_REVISABLE = '群聊里的成果请在那个群里继续修改';
 export const DELIVERABLE_LIST_LIMIT = 50;
 export const DELIVERABLE_SELECTIONS = ['saved', 'candidate'] as const;

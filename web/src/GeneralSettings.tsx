@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
-import { Switch, SwitchThumb } from '@ui-sdk/react/switch';
+import { useEffect, useId, useState } from 'react';
+import { SettingsSwitch } from './SettingsSwitch';
+import { SettingsGroup, SettingsRow } from './SettingsGroup';
 import { SettingsButton } from './SettingsButton';
 import { api, ApiError } from './api';
 import { useSettingsHooks } from './settings-context';
@@ -11,28 +12,26 @@ const LOCAL_ONLY = '只能在运行 Dailybot 的这台电脑上通过 localhost 
 
 export function GeneralSettings() {
   const hooks = useSettingsHooks();
+  const switchHint = useId();
   return (
     <>
-      <section className="settings-group">
-        <h3>助手列表</h3>
-        <div className="settings-card">
-          <div className="settings-row settings-switch-row">
-            <div className="settings-row-text"><strong>显示隐藏与归档的助手</strong><small>左栏也列出你隐藏或归档的助手</small></div>
-            <div className="settings-row-control">
-              <Switch
-                className="settings-switch"
-                checked={hooks.showAll}
-                aria-label="显示隐藏与归档的助手"
-                onCheckedChange={checked => {
-                  if (checked !== hooks.showAll) hooks.onToggleShowAll();
-                }}
-              >
-                <SwitchThumb />
-              </Switch>
-            </div>
-          </div>
-        </div>
-      </section>
+      <SettingsGroup title="助手列表">
+        <SettingsRow
+          title="显示隐藏与归档的助手"
+          description="左栏也列出你隐藏或归档的助手"
+          descriptionId={switchHint}
+          inlineControl
+        >
+          <SettingsSwitch
+            checked={hooks.showAll}
+            aria-label="显示隐藏与归档的助手"
+            aria-describedby={switchHint}
+            onCheckedChange={checked => {
+              if (checked !== hooks.showAll) hooks.onToggleShowAll();
+            }}
+          />
+        </SettingsRow>
+      </SettingsGroup>
       <PhoneAccess/>
     </>
   );
@@ -70,59 +69,51 @@ function PhoneAccess() {
   }
   const lan = status?.requiresPairing ?? false;
   return (
-    <section className="settings-group">
-      <h3>在手机上使用</h3>
-      <div className="settings-card">
-        <div className="settings-row">
-          <div className="settings-row-text">
-            <strong>局域网访问</strong>
-            <small>{lan ? '同一 Wi-Fi 的手机配对后可以打开这个工作台' : '目前只有这台电脑能打开；启用局域网访问见运行说明'}</small>
-          </div>
-          <div className="settings-row-control">
-            <span className={lan ? 'settings-state on' : 'settings-state'}>{status ? (lan ? '已开启' : '未开启') : '读取中'}</span>
-          </div>
-        </div>
-        {lan && (
-          <div className="settings-row">
-            <div className="settings-row-text">
-              <strong>配对新设备</strong>
-              <small>{status?.localAuthorization ? '生成一次性配对码，在手机上输入；配对保留 90 天' : LOCAL_ONLY}</small>
-            </div>
-            {status?.localAuthorization && (
-              <div className="settings-row-control">
-                <SettingsButton
-                  disabled={busy}
-                  focusableWhenDisabled
-                  pendingAnnouncement="正在生成配对码"
-                  data-agent-confirm="生成允许新设备配对的访问码"
-                  onClick={createInvite}
-                >
-                  生成配对码
-                </SettingsButton>
-              </div>
-            )}
-          </div>
-        )}
-        {invite && (
-          <div className="settings-row settings-invite" data-agent-hidden>
-            {invite.enabled ? (
-              <>
-                <p>
-                  配对码 <strong>{invite.pairingCode}</strong>
-                  <SettingsButton onClick={() => copy(invite.pairingCode ?? '', '配对码')}>复制配对码</SettingsButton>
+    <SettingsGroup
+      title="在手机上使用"
+      footer={message && <p className="settings-note" role="status">{message}</p>}
+    >
+      <SettingsRow
+        title="局域网访问"
+        description={lan ? '同一 Wi-Fi 的手机配对后可以打开这个工作台' : '目前只有这台电脑能打开；启用局域网访问见运行说明'}
+      >
+        <span className={lan ? 'settings-state on' : 'settings-state'}>{status ? (lan ? '已开启' : '未开启') : '读取中'}</span>
+      </SettingsRow>
+      {lan && (
+        <SettingsRow
+          title="配对新设备"
+          description={status?.localAuthorization ? '生成一次性配对码，在手机上输入；配对保留 90 天' : LOCAL_ONLY}
+        >
+          {status?.localAuthorization && (
+            <SettingsButton
+              busy={busy}
+              pendingAnnouncement="正在生成配对码"
+              data-agent-confirm="生成允许新设备配对的访问码"
+              onClick={createInvite}
+            >
+              生成配对码
+            </SettingsButton>
+          )}
+        </SettingsRow>
+      )}
+      {invite && (
+        <div className="settings-row settings-invite" data-agent-hidden>
+          {invite.enabled ? (
+            <>
+              <p>
+                配对码 <strong>{invite.pairingCode}</strong>
+                <SettingsButton onClick={() => copy(invite.pairingCode ?? '', '配对码')}>复制配对码</SettingsButton>
+              </p>
+              {invite.urls?.map(url => (
+                <p key={url}>
+                  <a href={url} target="_blank" rel="noreferrer">{url}</a>
+                  <SettingsButton onClick={() => copy(url, '地址')}>复制地址</SettingsButton>
                 </p>
-                {invite.urls?.map(url => (
-                  <p key={url}>
-                    <a href={url} target="_blank" rel="noreferrer">{url}</a>
-                    <SettingsButton onClick={() => copy(url, '地址')}>复制地址</SettingsButton>
-                  </p>
-                ))}
-              </>
-            ) : <p>{invite.message}</p>}
-          </div>
-        )}
-      </div>
-      {message && <p className="settings-note" role="status">{message}</p>}
-    </section>
+              ))}
+            </>
+          ) : <p>{invite.message}</p>}
+        </div>
+      )}
+    </SettingsGroup>
   );
 }

@@ -1,15 +1,18 @@
+import { pageFacts, pageNotices, pageVersionLabel, type PageFacts } from '../../src/contracts/page-facts';
 import { useEffect, useMemo, useState } from 'react';
 import type { Deliverable } from '../../src/contracts/deliverable';
-import { isLiveTask, type TaskRecord } from '../../src/contracts/domain';
+import type { TaskRecord } from '../../src/contracts/domain';
 import { api } from './api';
 import { compareResultLines } from './result-diff';
 import { versionLabels } from './ResultsPanel';
 import { shanghaiTime } from './shanghai-time';
+import { SettingsButton } from './SettingsButton';
 import { CopyResultButton } from './TaskArtifacts';
 
 export type ResultHistoryDetail = {
   deliverable: Deliverable;
   versions: Deliverable[];
+  facts?: PageFacts;
   response: string;
   task?: TaskRecord;
   comparison?: { id: string; response: string };
@@ -73,7 +76,7 @@ function HistoryPage({ result, onBack, onOpen, onChanged, onSchedule, initialDet
     }).catch(() => {
       if (!active) return;
       setTask(undefined);
-      setTaskError('没能读取来源任务，暂时无法确认模拟状态或按此成果创建计划。');
+      setTaskError('没能读取来源任务，暂时无法查看任务详情或按此成果创建计划。');
     });
     return () => { active = false; };
   }, [selected?.taskId, attempt]);
@@ -97,6 +100,7 @@ function HistoryPage({ result, onBack, onOpen, onChanged, onSchedule, initialDet
     ? compareResultLines(before.response, current.response).filter(line => line.kind !== 'same')
     : undefined, [current, before, comparisonId]);
   const labels = versionLabels(detail?.versions ?? []);
+  const notices = selected ? pageNotices(current?.facts ?? pageFacts(selected, currentTask)) : [];
   const group = Boolean(selected?.groupId || currentTask?.groupId);
   const privateActions = !group && !currentTask?.parentTaskId;
   const status = selected?.excluded === false ? '已保存' : selected?.excluded ? '已取消保存，聊天与版本仍保留' : '候选';
@@ -140,14 +144,12 @@ function HistoryPage({ result, onBack, onOpen, onChanged, onSchedule, initialDet
       {!current && !error && <p role="status">正在读取成果…</p>}
       {current && selected && (
         <>
-          <p className="results-note">第 {selected.version} 版 · {status} · {shanghaiTime(selected.createdAt)}</p>
+          <p className="results-note">
+            {[pageVersionLabel(selected.version), ...notices, status, shanghaiTime(selected.createdAt)].join(' · ')}
+          </p>
           <p className="results-note">
             来源：{currentTask?.botSnapshot.name ?? '正在读取来源助手…'}{group ? ' · 群聊' : ''}
-            {currentTask ? (selected.page?.simulated ?? !isLiveTask(currentTask)) ? ' · 模拟成果，不是真实模型处理' : '' : ''}
           </p>
-          {(selected.truncated || currentTask?.responseTruncated) && (
-            <p className="results-note">回复在输出上限处被截断，内容不完整。</p>
-          )}
           {taskError && <p role="alert">{taskError}</p>}
           <div className="results-filters">
             <label>选择版本
@@ -165,7 +167,9 @@ function HistoryPage({ result, onBack, onOpen, onChanged, onSchedule, initialDet
                 ))}
               </select>
             </label>
-            <button type="button" className="settings-button" onClick={() => onOpen(selected)}>打开第 {selected.version} 版</button>
+            <SettingsButton type="button" onClick={() => onOpen(selected)}>
+              {Number.isSafeInteger(selected.version) && selected.version > 0 ? `打开${pageVersionLabel(selected.version)}` : '打开此版本'}
+            </SettingsButton>
             <label>对比版本
               <select value={comparisonId} onChange={event => setComparisonId(event.target.value)}>
                 <option value="">不对比</option>
@@ -192,26 +196,25 @@ function HistoryPage({ result, onBack, onOpen, onChanged, onSchedule, initialDet
           )}
           <div className="task-artifact-actions">
             <CopyResultButton text={current.response} />
-            <button type="button" className="settings-button" disabled={busy} onClick={() => void save(selected.excluded !== false)}>
+            <SettingsButton type="button" disabled={busy} onClick={() => void save(selected.excluded !== false)}>
               {busy ? '正在保存…' : selected.excluded === false ? '取消保存' : '保存为成果'}
-            </button>
+            </SettingsButton>
             {privateActions && (
-              <button
+              <SettingsButton
                 type="button"
-                className="settings-button"
                 disabled={busy || librarySaved.includes(selected.id)}
                 onClick={() => void saveLibrary()}
               >
                 {librarySaved.includes(selected.id) ? '已存入资料' : '存入资料'}
-              </button>
+              </SettingsButton>
             )}
             {privateActions && onSchedule && currentTask && (
-              <button
-                type="button" className="settings-button" disabled={busy}
+              <SettingsButton
+                type="button" disabled={busy}
                 title={SCHEDULE_NOTE} onClick={() => onSchedule(currentTask)}
               >
                 按此方式定时做
-              </button>
+              </SettingsButton>
             )}
           </div>
           {privateActions && onSchedule && <p className="results-note">{SCHEDULE_NOTE}</p>}
@@ -220,7 +223,7 @@ function HistoryPage({ result, onBack, onOpen, onChanged, onSchedule, initialDet
         </>
       )}
       {(error || taskError || comparisonError) && (
-        <button type="button" className="settings-button" onClick={() => setAttempt(value => value + 1)}>重试加载</button>
+        <SettingsButton type="button" onClick={() => setAttempt(value => value + 1)}>重试加载</SettingsButton>
       )}
     </section>
   );

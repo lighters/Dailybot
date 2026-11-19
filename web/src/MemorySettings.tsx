@@ -2,17 +2,14 @@ import { useEffect, useRef, useState } from 'react';
 import type { SharedMemory } from '../../src/contracts/domain';
 import { MEMORY_MAX_CHARACTERS, SHARED_MEMORY_MAX_ENTRIES, memoryImportLines } from '../../src/contracts/memory';
 import { api } from './api';
-import { WhenField } from './MemorySection';
+import { MemoryEditor, memoryMetadata, saveMemoryRevision } from './MemoryEditor';
 import { intentRequestId, newRequestId, type RequestIntent } from './request-id';
-import { shanghaiTime } from './shanghai-time';
 import { copyText, type CopyState } from './TaskArtifacts';
 
 // The web is on by default, so the note says these facts go with every assistant that reads pages or searches.
 const INTRO =
   '所有助手都会用到，如称呼、城市、写作偏好；某个助手专用的在它的详情 → 记忆。' +
   '开着联网的助手读网页、搜索时也带着它们，不要写密码、证件号。';
-
-type Draft = { content: string; when: string };
 
 // What to ask another AI for: one fact per line, and nothing that should not be shared.
 const EXPORT_PROMPT =
@@ -123,42 +120,6 @@ function MemoryImport({ existing, uncertain, room, busy, onAdd, onCancel }: {
   );
 }
 
-function MemoryForm({ initial, busy, saveLabel, onSave, onCancel }: {
-  initial: Draft;
-  busy: boolean;
-  saveLabel: string;
-  onSave: (draft: Draft) => void;
-  onCancel: () => void;
-}) {
-  const [draft, setDraft] = useState(initial);
-  return (
-    <form
-      className="connector-form skill-form"
-      onSubmit={e => {
-        e.preventDefault();
-        if (draft.content.trim()) onSave(draft);
-      }}
-    >
-      <label>
-        记住什么
-        <textarea
-          value={draft.content}
-          maxLength={MEMORY_MAX_CHARACTERS}
-          required
-          rows={3}
-          disabled={busy}
-          onChange={e => setDraft({ ...draft, content: e.target.value })}
-        />
-      </label>
-      <WhenField value={draft.when} disabled={busy} onChange={when => setDraft({ ...draft, when })} />
-      <div className="connector-form-actions">
-        <button type="button" className="settings-button" disabled={busy} onClick={onCancel}>取消</button>
-        <button type="submit" className="settings-button primary" disabled={busy || !draft.content.trim()}>{saveLabel}</button>
-      </div>
-    </form>
-  );
-}
-
 /** Settings → 记忆: the memories every assistant uses (R4-01); only the user adds, edits and deletes them. */
 export function MemorySettings() {
   const [memories, setMemories] = useState<SharedMemory[]>();
@@ -168,9 +129,12 @@ export function MemorySettings() {
   const [deleting, setDeleting] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const rowActionsDisabled = busy || Boolean(editing);
   const addIntent = useRef<RequestIntent>(undefined);
   const importIntents = useRef(new Map<string, string>());
-  const load = async () => setMemories((await api<{ memories: SharedMemory[] }>('/api/memories')).memories);
+  const load = async () => {
+    setMemories((await api<{ memories: SharedMemory[] }>('/api/memories')).memories);
+  };
   useEffect(() => {
     load().catch(e => setError((e as Error).message));
   }, []);
@@ -188,6 +152,10 @@ export function MemorySettings() {
       setBusy(false);
     }
   };
+  function cancelEditor() {
+    setEditing(undefined);
+    setError('');
+  }
   // One request per line, in order. A failure stops there and says which line; the saved ones show in the list and
   // leave the import, so trying again cannot save them twice.
   const importLines = async (lines: string[]) => {
@@ -221,28 +189,41 @@ export function MemorySettings() {
         {memories?.map(memory => (
           <div className="settings-row connector-row" key={memory.id}>
             {typeof editing === 'object' && editing.id === memory.id ? (
-              <MemoryForm
+              <MemoryEditor
                 initial={{ content: memory.content, when: memory.when ?? '' }}
                 busy={busy}
-                saveLabel={`保存 · 第 ${editing.revision + 1} 版`}
-                onCancel={() => setEditing(undefined)}
-                onSave={draft => void act(() => api(
-                  `/api/memories/${memory.id}`, { expectedRevision: editing.revision, ...draft }, 'PATCH',
-                ))}
+                revision={editing.revision}
+                onCancel={cancelEditor}
+                onSave={async draft => {
+                  const result = await saveMemoryRevision(
+                    () => api(`/api/memories/${memory.id}`, { expectedRevision: editing.revision, ...draft }, 'PATCH'),
+                    async writeConfirmed => {
+                      try {
+                        await load();
+                        return true;
+                      } catch {
+                        if (writeConfirmed) setError('记忆已保存，暂时无法刷新列表。恢复连接后重新打开此页。');
+                        return false;
+                      }
+                    },
+                    setBusy,
+                  );
+                  if (result === true) setEditing(undefined);
+                  return result;
+                }}
               />
             ) : (
               <>
                 <div className="settings-row-text">
                   <strong>{memory.content}</strong>
-                  <small>
-                    {memory.when ? `适用：${memory.when} · ` : ''}第 {memory.revision} 版 · {shanghaiTime(memory.updatedAt)}
-                  </small>
+                  <small>{memoryMetadata(memory)}</small>
                 </div>
                 <div className="settings-row-control">
                   <button
                     className="settings-button"
-                    disabled={busy}
+                    disabled={rowActionsDisabled}
                     onClick={() => {
+                      setError('');
                       setEditing({ id: memory.id, revision: memory.revision });
                       setDeleting(undefined);
                     }}
@@ -252,7 +233,7 @@ export function MemorySettings() {
                   {deleting === memory.id ? (
                     <button
                       className="settings-button danger"
-                      disabled={busy}
+                      disabled={rowActionsDisabled}
                       onClick={() => void act(() => api(`/api/memories/${memory.id}`, undefined, 'DELETE'))}
                     >
                       确认删除（所有助手）
@@ -260,7 +241,7 @@ export function MemorySettings() {
                   ) : (
                     <button
                       className="settings-button"
-                      disabled={busy}
+                      disabled={rowActionsDisabled}
                       aria-label={`删除记忆：${memory.content}`}
                       onClick={() => setDeleting(memory.id)}
                     >
@@ -274,11 +255,9 @@ export function MemorySettings() {
         ))}
         {editing === 'new' && (
           <div className="settings-row connector-row">
-            <MemoryForm
-              initial={{ content: '', when: '' }}
+            <MemoryEditor
               busy={busy}
-              saveLabel="保存记忆"
-              onCancel={() => setEditing(undefined)}
+              onCancel={cancelEditor}
               onSave={draft => {
                 const requestId = intentRequestId(addIntent, JSON.stringify(draft));
                 void act(async () => {
@@ -296,7 +275,7 @@ export function MemorySettings() {
               uncertain={new Set(importIntents.current.keys())}
               room={SHARED_MEMORY_MAX_ENTRIES - memories.length}
               busy={busy}
-              onCancel={() => setEditing(undefined)}
+              onCancel={cancelEditor}
               onAdd={importLines}
             />
           </div>

@@ -1,3 +1,4 @@
+import { pageNotices, pageVersionLabel } from '../../src/contracts/page-facts';
 import { useEffect, useId, useRef, useState } from 'react';
 import type { PageDetail } from '../../src/contracts/pages';
 import { Icon } from './icons';
@@ -113,8 +114,9 @@ export function PageStage({ detail, onClose, onExport }: PageStageProps) {
         <article className="page-document" aria-label={deliverable.title}>
           <h1>{deliverable.title}</h1>
           <p className="page-document-byline">
-            第 {deliverable.version} 版{simulated ? ' · 模拟成果，不是真实模型生成' : ''}
-            {deliverable.truncated ? ' · 内容已截断，文档不完整' : ''}
+            {[pageVersionLabel(deliverable.version), ...pageNotices({
+              simulated, truncated: detail.truncated ?? deliverable.truncated,
+            })].join(' · ')}
           </p>
           <MessageContent content={body} documentId={documentId} showContents={false} />
         </article>

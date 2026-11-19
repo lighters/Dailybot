@@ -1,3 +1,4 @@
+import { pageNotices, pageVersionLabel } from '../contracts/page-facts.js';
 import type { PageDetail } from '../contracts/pages.js';
 
 function escaped(value: string): string {
@@ -231,8 +232,10 @@ function markdownHtml(content: string): string {
 
 /** Render only the selected immutable body; no model HTML, scripts or external resources are executed. */
 export function pageHtml(detail: PageDetail): string {
-  const notice = detail.simulated ? '<p>模拟 Provider：未进行真实专业分析</p>' : '';
-  const truncated = detail.deliverable.truncated ? '<p>文档被截断，内容不完整。</p>' : '';
+  const labels = [
+    pageVersionLabel(detail.deliverable.version),
+    ...pageNotices({ simulated: detail.simulated, truncated: detail.truncated ?? detail.deliverable.truncated }),
+  ];
   return '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">'
     + `<title>${escaped(detail.deliverable.title)}</title>`
     + '<style>body{font:16px/1.75 system-ui;max-width:880px;margin:40px auto;padding:0 24px;overflow-wrap:anywhere}'
@@ -240,6 +243,6 @@ export function pageHtml(detail: PageDetail): string {
     + 'h1,h2,h3,h4,h5,h6{line-height:1.3}.table-scroll{overflow-x:auto}table{border-collapse:collapse;width:100%}'
     + 'th,td{border:1px solid #ccc;padding:8px 12px}p{white-space:pre-wrap}'
     + 'blockquote{border-left:3px solid #ccc;margin-left:0;padding-left:16px}@media print{body{margin:0}}</style>'
-    + `</head><body><h1>${escaped(detail.deliverable.title)}</h1><p>第 ${detail.deliverable.version} 版</p>`
-    + `${notice}${truncated}<article>${markdownHtml(detail.content)}</article></body></html>`;
+    + `</head><body><h1>${escaped(detail.deliverable.title)}</h1><p>${labels.join(' · ')}</p>`
+    + `<article>${markdownHtml(detail.content)}</article></body></html>`;
 }

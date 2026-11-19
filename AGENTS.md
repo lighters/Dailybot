@@ -122,7 +122,7 @@ pnpm start        # 正式构建，默认 http://127.0.0.1:4317
 
 每次提交前逐项确认，任何一项不满足就不提交：
 
-1. `pnpm check` 通过（代码规则、typecheck、test、build、desktop:build）；分支上的多次提交用 `pnpm check --base <起点>` 检查全部改动。行长检查覆盖 TS、TSX、MTS、JS、MJS 和 CSS 的新增与修改行。UI 的 E2E、审图及适用的独审另按第 5、6 项验收。仅改文档的提交可只检查内容、链接与 diff。规则实现见 `scripts/check-rules.ts`，新增或放宽规则需同步本节与其测试。
+1. `pnpm check` 通过（代码规则、typecheck、test、build、desktop:build）；分支上的多次提交用 `pnpm check --base <起点>` 检查全部改动。行长检查覆盖 TS、TSX、MTS、JS、MJS 和 CSS 的新增与修改行。UI 的 E2E、审图及适用的独审另按第 5、6 项验收。仅改文档的提交可只检查内容、链接与 diff。Web 新增设置动作使用 `SettingsButton`。增量检查拦截原生按钮上直接使用 `settings-button` 类，以及设置行、助手详情行里重复写入已有字体变量的像素字号。规则实现见 `scripts/check-rules.ts`，新增或放宽规则需同步本节与其测试。
 2. 逐行阅读 `git diff --staged`：没有调试输出、注释掉的代码、无关文件、凭据或私有数据，也没有超出任务范围的改动。
 3. 行为变化在 `docs/operations/` 记录专项验收。排期或能力状态变化更新 ROADMAP，界面合同变化更新 Design，运行、配置或发布步骤变化更新 runbook。共享文档及目录索引由本轮指定的负责人随对应变更更新。实施计划放在 `docs/plans/`；新的 `outputs/` 证据必须同时加入 `.gitignore` 白名单。
 4. 提交信息使用 Conventional Commits：`<type>(<scope>): <summary>`。

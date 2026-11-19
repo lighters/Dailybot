@@ -1,3 +1,4 @@
+import { pageFacts } from '../contracts/page-facts.js';
 import { instructionBound, INSTRUCTION_LIMITS } from '../bots/action-guard.js';
 import { namedDelegation } from '../bots/delegation-intent.js';
 import { AppError, isLiveTask, taskDelegations, text, type BotDefinition, type TaskRecord } from '../contracts/domain.js';
@@ -40,7 +41,7 @@ export class PageService {
       .sort((a, b) => a.version - b.version || a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
   }
 
-  read(id: string): PageDetail {
+  readBody(id: string): Omit<PageDetail, 'versions'> {
     const deliverable = this.store.get<Deliverable>('deliverable', id);
     if (!deliverable || (!deliverable.page && deliverable.excluded !== false)) {
       throw new AppError(MISSING, 404);
@@ -59,8 +60,15 @@ export class PageService {
     return {
       deliverable,
       content: deliverable.page?.content ?? withDigest(task.response ?? '', task.digest),
-      simulated: deliverable.page?.simulated ?? !isLiveTask(task),
-      versions: this.versions(deliverable).filter(item => {
+      ...pageFacts(deliverable, task),
+    };
+  }
+
+  read(id: string): PageDetail {
+    const detail = this.readBody(id);
+    return {
+      ...detail,
+      versions: this.versions(detail.deliverable).filter(item => {
         const source = this.store.get<TaskRecord>('task', item.taskId);
         return source && !source.messageRecalledAt;
       }),

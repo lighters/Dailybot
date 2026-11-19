@@ -223,7 +223,7 @@ try {
         await page.getByRole('button', { name: /^记忆/u }).click();
         await page.getByRole('button', { name: '编辑记忆', exact: true }).click();
         const content = `已持久修改的合成记忆-${mode}`;
-        await page.getByRole('textbox', { name: '记忆内容', exact: true }).fill(content);
+        await page.getByRole('textbox', { name: '记住什么', exact: true }).fill(content);
         if (mode === 'saved-memory-read-failure') faults.mode = 'fail';
         const saved = mode === 'saved-memory-read-failure'
           ? page.waitForResponse(r => r.url().endsWith(`/memories/${seed.a.memoryId}`) && r.request().method() === 'PATCH')
@@ -231,7 +231,10 @@ try {
         await page.getByRole('button', { name: /^保存 ·/u }).click();
         if (saved) check((await saved).status() === 200, 'actual-memory-write-200');
         else await until(() => actualAck === 200, 'real PATCH persisted before the lost receipt');
-        await page.locator('.side-panel .details-error').waitFor();
+        const errorNotice = saved
+          ? page.locator('.side-panel .details-error')
+          : page.getByRole('alert').filter({ hasText: '保存结果未确认' });
+        await errorNotice.waitFor();
         const saveButton = page.getByRole('button', { name: /^保存 ·/u });
         await until(async () => await saveButton.count() === 0 || !await saveButton.isDisabled(), 'write busy settles');
         check(await page.locator('.memory-form').count() === (saved ? 0 : 1), 'form-matches-confirmed-or-unknown-write');

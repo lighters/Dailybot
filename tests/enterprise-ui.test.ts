@@ -39,3 +39,12 @@ test('enterprise active and invalid states preserve personal model policy and re
   expect(invalid).toContain('授权已失效');
   expect(invalid).toContain('验证并启用');
 });
+
+test('模型服务通过设置分组名称和文字状态区分企业授权与重新验证', () => {
+  const html = render(true, 'needs_reauth');
+  const heading = html.match(/<section[^>]+aria-labelledby="([^"]+)"/u)?.[1];
+  expect(heading).toBeTruthy();
+  expect(html).toContain(`<h3 id="${heading}">企业授权</h3>`);
+  expect(html).toMatch(/class="[^"]*settings-state-tag[^"]*needs_reauth[^"]*">授权已失效/u);
+  expect(html.match(/data-slot="button"/gu)).toHaveLength(2);
+});
