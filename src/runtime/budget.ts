@@ -20,6 +20,7 @@ import { ProductStore } from '../storage/product-store.js';
 import type { TaskRecord } from '../contracts/domain.js';
 import { readBudgetSettings, readRuntimeSettings, todayLiveCalls } from '../models/budget-settings.js';
 import { FREE_PROVIDER_ID, freeErrorOf } from '../models/free-model.js';
+import { MAGPIE_PROVIDER_ID } from '../models/magpie.js';
 import { classifyFailure, type FallbackReason } from '../models/routing/failures.js';
 import type { ModelHealth } from '../models/routing/health.js';
 import { MAX_ROUTE_CANDIDATES, type RouteCandidate, type Tier } from '../models/routing/policy.js';
@@ -277,6 +278,11 @@ export class RequestBudget {
     const model = deps.models.getModel(providerId, modelId);
     const provider = deps.raw.get(providerId);
     if (!model || !provider) return { type: 'fallback', reason: 'model_unavailable' };
+    const generation = providerId === MAGPIE_PROVIDER_ID ? deps.health.credentialGeneration(providerId) : undefined;
+    const currentHealth = () => {
+      if (generation !== undefined && generation !== deps.health.credentialGeneration(providerId)) return undefined;
+      return deps.health;
+    };
     request.ledger.callId = undefined;
     const callId = this.reserve(request.input.runId, providerId, { modelId, tier: step.tier, attempt: step.attempt });
     request.ledger.callId = callId;
@@ -288,22 +294,26 @@ export class RequestBudget {
         ? classifyFailure({ modelsErrorCode: error.code, transportCode: transportCauseCode(error.cause) })
         : undefined;
       if (!reason) throw error;
-      return this.settleFallback(deps.health, callId, step.candidate, reason);
+      return this.settleFallback(currentHealth(), callId, step.candidate, reason);
     }
-    if (!resolution) return this.settleFallback(deps.health, callId, step.candidate, 'auth');
+    const healthAtDispatch = currentHealth();
+    if (!resolution || !healthAtDispatch) return this.settleFallback(healthAtDispatch, callId, step.candidate, 'auth');
     const { requestModel, requestOptions } = applyResolvedAuth(model, resolution, options);
     const usage = { providerId, modelId, tier: step.tier, crossTier, fallbacks: [...step.fallbacks] };
     const target = { provider, model: requestModel, options: requestOptions, fallback: true, usage };
     const outcome = await this.attempt(request, callId, target);
-    // Health writes open their own transaction, so they run only after the attempt's settlement.
-    if (outcome.type === 'fallback') deps.health.recordFailure(providerId, modelId, outcome.reason, new Date(), outcome.freeError);
-    if (outcome.type === 'done') deps.health.recordSuccess(providerId, modelId, new Date());
+    // An old attempt keeps its own ledger entry, even when a replacement now owns the provider's health.
+    const health = currentHealth();
+    if (outcome.type === 'fallback') health?.recordFailure(providerId, modelId, outcome.reason, new Date(), outcome.freeError);
+    if (outcome.type === 'done') health?.recordSuccess(providerId, modelId, new Date());
     return outcome;
   }
 
-  private settleFallback(health: ModelHealth, callId: string, candidate: RouteCandidate, reason: FallbackReason): AttemptOutcome {
+  private settleFallback(
+    health: ModelHealth | undefined, callId: string, candidate: RouteCandidate, reason: FallbackReason,
+  ): AttemptOutcome {
     this.store.db.prepare('UPDATE calls SET status=?,fallback_reason=? WHERE id=?').run('error', reason, callId);
-    health.recordFailure(candidate.providerId, candidate.modelId, reason, new Date());
+    health?.recordFailure(candidate.providerId, candidate.modelId, reason, new Date());
     return { type: 'fallback', reason };
   }
 
@@ -342,6 +352,10 @@ export class RequestBudget {
       maxTokens: target.model.reasoning ? REASONING_REQUEST_MAX_TOKENS : REQUEST_MAX_TOKENS,
       reasoning: 'low',
       maxRetries: 0,
+      onResponse: target.model.provider === MAGPIE_PROVIDER_ID ? (response, model) => {
+        if (response.status >= HTTP_ERROR_MIN_STATUS) status = response.status;
+        return target.options?.onResponse?.(response, model);
+      } : target.options?.onResponse,
       ...(target.model.provider !== 'faux' ? { fetch: tracedFetch } : {}),
     });
     let observed = false;

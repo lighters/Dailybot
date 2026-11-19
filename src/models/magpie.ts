@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import {
-  createProvider, type ApiKeyCredential, type Credential, type Model, type Provider,
+  createProvider, type Api, type ApiKeyCredential, type Credential, type Model, type Provider, type StreamOptions,
 } from '@earendil-works/pi-ai';
 import { openAICompletionsApi } from '@earendil-works/pi-ai/api/openai-completions.lazy';
 import { AppError } from '../contracts/domain.js';
@@ -11,6 +11,7 @@ export const DEFAULT_MAGPIE_BASE_URL = 'http://127.0.0.1:3425/v1';
 const TIMEOUT_MS = 10_000;
 const BODY_LIMIT = 1024 * 1024;
 const MODEL_LIMIT = 1000;
+const CHAT_PATH = '/v1/chat/completions';
 const DEFAULT_CONTEXT = 32768;
 const DEFAULT_OUTPUT = 4096;
 const DEFAULT_KEY = 'magpie-dailybot';
@@ -20,6 +21,12 @@ const DIRECTORY_ERROR = 'Magpie 模型目录无效或没有可用的聊天模型
 const directFetch = curlFetch();
 type ChatModel = Model<'openai-completions'>;
 type Config = { baseUrl: string; key: string; identity: string };
+
+export class MagpieAuthorizationError extends AppError {
+  constructor(status: number) {
+    super('Magpie 未接受当前授权，请检查密钥后重新连接。', status);
+  }
+}
 
 export function parseMagpieBaseUrl(raw: string): string {
   const value = raw.trim();
@@ -53,10 +60,10 @@ const magpieFetch: typeof fetch = async (input, init) => {
     const request = new Request(input, init);
     const url = new URL(request.url);
     const baseUrl = parseMagpieBaseUrl(url.origin);
-    if (!['/api/hello', '/v1/models', '/v1/chat/completions'].includes(url.pathname) || url.search || url.hash) {
+    if (!['/api/hello', '/v1/models', CHAT_PATH].includes(url.pathname) || url.search || url.hash) {
       throw new AppError(CONNECTION_ERROR);
     }
-    const signal = url.pathname === '/v1/chat/completions'
+    const signal = url.pathname === CHAT_PATH
       ? request.signal : AbortSignal.any([request.signal, AbortSignal.timeout(TIMEOUT_MS)]);
     const headers = new Headers(request.headers);
     headers.set('user-agent', 'Dailybot/1.0');
@@ -66,6 +73,9 @@ const magpieFetch: typeof fetch = async (input, init) => {
     });
     if (!response.ok) {
       await response.body?.cancel();
+      if (response.status === 401 || response.status === 403) {
+        return new Response(null, { status: response.status });
+      }
       throw new AppError(CONNECTION_ERROR, 503);
     }
     reader = response.body?.getReader();
@@ -122,7 +132,7 @@ export function magpieOutputPrice(model: Model<string>): number | undefined {
 }
 
 function directory(value: unknown, baseUrl: string): ChatModel[] {
-  if (!record(value) || !Array.isArray(value.data) || value.data.length === 0 || value.data.length > MODEL_LIMIT) {
+  if (!record(value) || !Array.isArray(value.data) || value.data.length > MODEL_LIMIT) {
     throw new AppError(DIRECTORY_ERROR);
   }
   const models: ChatModel[] = [];
@@ -174,19 +184,23 @@ function directory(value: unknown, baseUrl: string): ChatModel[] {
     };
     models.push(model);
   }
-  if (models.length === 0) throw new AppError(DIRECTORY_ERROR);
   return models;
 }
 
 async function readDirectory(config: Config, signal: AbortSignal): Promise<ChatModel[]> {
   try {
-    const headers = { authorization: `Bearer ${config.key}` };
-    const requestSignal = AbortSignal.any([signal, AbortSignal.timeout(TIMEOUT_MS)]);
-    const hello: unknown = await (await magpieFetch(`${new URL(config.baseUrl).origin}/api/hello`, {
-      headers, signal: requestSignal,
-    })).json();
+    const options = {
+      headers: { authorization: `Bearer ${config.key}` },
+      signal: AbortSignal.any([signal, AbortSignal.timeout(TIMEOUT_MS)]),
+    };
+    async function readJson(url: string): Promise<unknown> {
+      const response = await magpieFetch(url, options);
+      if (!response.ok) throw new MagpieAuthorizationError(response.status);
+      return response.json();
+    }
+    const hello = await readJson(`${new URL(config.baseUrl).origin}/api/hello`);
     if (!record(hello) || hello.name !== 'magpie') throw new AppError(CONNECTION_ERROR);
-    const body: unknown = await (await magpieFetch(`${config.baseUrl}/models`, { headers, signal: requestSignal })).json();
+    const body = await readJson(`${config.baseUrl}/models`);
     return directory(body, config.baseUrl);
   } catch (error) {
     if (error instanceof AppError) throw error;
@@ -200,7 +214,8 @@ export async function verifyMagpieConnection(baseUrl: string, key: string, signa
   };
   const config = configOf(credential);
   if (!config) throw new AppError(CONNECTION_ERROR);
-  await readDirectory(config, signal);
+  const models = await readDirectory(config, signal);
+  if (models.length === 0) throw new AppError(DIRECTORY_ERROR);
   return credential;
 }
 
@@ -228,17 +243,24 @@ export function magpieProvider(): Provider {
     const config = configOf(credential);
     return config && config.identity === catalogIdentity ? catalog : [];
   }
-  const authenticatedFetch: typeof fetch = async (input, init) => {
-    const request = new Request(input, init);
-    const config = configOf({
-      type: 'api_key',
-      key: request.headers.get('authorization')?.replace(/^Bearer /u, ''),
-      env: { MAGPIE_BASE_URL: new URL(request.url).origin },
-    });
-    if (!config || config.identity !== catalogIdentity) throw new AppError(CONNECTION_ERROR, 503);
-    return magpieFetch(request, { signal: AbortSignal.any([request.signal, connection.signal]) });
-  };
-  function requestOptions<T>(options: T) {
+  function requestOptions<T extends StreamOptions | undefined>(model: Model<Api>, options: T) {
+    const authenticatedFetch: typeof fetch = async (input, init) => {
+      const request = new Request(input, init);
+      const config = configOf({
+        type: 'api_key',
+        key: request.headers.get('authorization')?.replace(/^Bearer /u, ''),
+        env: { MAGPIE_BASE_URL: new URL(request.url).origin },
+      });
+      if (!config || config.identity !== catalogIdentity) throw new AppError(CONNECTION_ERROR, 503);
+      const signal = AbortSignal.any([request.signal, connection.signal]);
+      const response = await magpieFetch(request, { signal });
+      if (!response.ok) {
+        signal.throwIfAborted();
+        // Pi invokes its response hook only for successful requests. Report the status without gateway headers or body.
+        await options?.onResponse?.({ status: response.status, headers: {} }, model);
+      }
+      return response;
+    };
     return { ...options, fetch: authenticatedFetch, maxRetries: 0 };
   }
   return {
@@ -261,7 +283,7 @@ export function magpieProvider(): Provider {
       const fetched = await readDirectory(config, context.signal);
       await context.publish({ update: () => { catalog = fetched; catalogIdentity = config.identity; } });
     },
-    stream: (model, context, options) => implementation.stream(model, context, requestOptions(options)),
-    streamSimple: (model, context, options) => implementation.streamSimple(model, context, requestOptions(options)),
+    stream: (model, context, options) => implementation.stream(model, context, requestOptions(model, options)),
+    streamSimple: (model, context, options) => implementation.streamSimple(model, context, requestOptions(model, options)),
   };
 }

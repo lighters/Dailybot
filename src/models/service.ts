@@ -6,7 +6,7 @@ import { createModels, type AuthInteraction, type Credential, type Provider } fr
 import { builtinProviders } from '@earendil-works/pi-ai/providers/all';
 import { FileCredentials } from './credentials.js';
 import {
-  DEFAULT_MAGPIE_BASE_URL, MAGPIE_PROVIDER_ID, magpieProvider, verifyMagpieConnection,
+  DEFAULT_MAGPIE_BASE_URL, MAGPIE_PROVIDER_ID, MagpieAuthorizationError, magpieProvider, verifyMagpieConnection,
 } from './magpie.js';
 import { ApiKeyVerificationError, createCredentialSession, verifyApiKey } from './key-verification.js';
 import { FREE_PROVIDER_ID, callGateway, freeProvider, tokenOf, usageOf, type FreeUsage } from './free-model.js';
@@ -93,6 +93,7 @@ export class ModelService {
   readonly rawProviders: ReadonlyMap<string, Provider>;
   private login: LoginState = { status: 'idle' };
   private catalogError?: string;
+  private catalogRefreshGeneration = 0;
   private magpieCatalogError?: string;
   private credentialsUnreadable = false;
   private storedCredentialCount?: number;
@@ -229,11 +230,14 @@ export class ModelService {
   }
   /** Never throws: an unreadable catalog leaves nothing routable and is reported through status(). */
   async refreshCatalog(): Promise<void> {
+    const generation = ++this.catalogRefreshGeneration;
     try {
       const list = await this.credentials.list();
+      if (generation !== this.catalogRefreshGeneration) return;
       this.credentialsUnreadable = false;
       this.storedCredentialCount = list.length;
     } catch {
+      if (generation !== this.catalogRefreshGeneration) return;
       this.credentialsUnreadable = true;
       this.storedCredentialCount = undefined;
       this.catalogError = CATALOG_UNREADABLE;
@@ -241,12 +245,19 @@ export class ModelService {
     }
     try {
       const refreshed = await this.models.refresh({ providers: [MAGPIE_PROVIDER_ID], force: true });
-      this.magpieCatalogError = refreshed.errors.has(MAGPIE_PROVIDER_ID)
-        ? '无法刷新 Magpie 模型目录，请确认网关正在运行后重试。' : undefined;
+      // A reconnect may have refreshed a different credential while the old request was in flight.
+      if (generation !== this.catalogRefreshGeneration) return;
+      const error = refreshed.errors.get(MAGPIE_PROVIDER_ID);
+      if (error instanceof MagpieAuthorizationError) {
+        this.health.markNeedsReauth(MAGPIE_PROVIDER_ID, new Date());
+        this.magpieCatalogError = error.message;
+      } else {
+        this.magpieCatalogError = error ? '无法刷新 Magpie 模型目录，请确认网关正在运行后重试。' : undefined;
+      }
       await this.router.refresh();
-      this.catalogError = undefined;
+      if (generation === this.catalogRefreshGeneration) this.catalogError = undefined;
     } catch {
-      this.catalogError = CATALOG_UNREADABLE;
+      if (generation === this.catalogRefreshGeneration) this.catalogError = CATALOG_UNREADABLE;
     }
   }
   async status() {

@@ -220,6 +220,27 @@ export class TaskService {
     if (legacy) task.model = legacy;
   }
 
+  freezeHandoffModel(child: TaskRecord, parent: TaskRecord): void {
+    if (!isLiveTask(parent)) {
+      // Recovering a simulation must never turn its children into paid calls.
+      child.model = structuredClone(parent.model ?? { mode: 'simulation', providerId: 'faux', modelId: 'faux-1' });
+      return;
+    }
+    const availability = this.modelAvailability?.();
+    if (availability) assertModelAdmissible(availability);
+    const route = !availability || availability.mode === 'live' ? this.routeModel?.(child) : undefined;
+    if (route?.candidates.length) {
+      child.modelRoute = route;
+      return;
+    }
+    // Standalone callers without a host policy can have only the parent's legacy direct model.
+    if (!availability && parent.model?.mode === 'chatgpt') {
+      child.model = structuredClone(parent.model);
+      return;
+    }
+    throw modelAdmissionError({ mode: 'unavailable', canRun: false });
+  }
+
   private assertAdmissible(task: TaskRecord): void {
     if (!this.modelAvailability) return;
     const availability = this.modelAvailability();

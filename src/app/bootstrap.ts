@@ -155,7 +155,7 @@ export async function openApplication(options: AppOptions) {
     const pages = new PageService(store);
     tasks.setPageService(pages);
     deliverables.backfill(tasks.list());
-    const handoffs = new HandoffService(store, tasks, bots, capabilities, task => router.route(task));
+    const handoffs = new HandoffService(store, tasks, bots, capabilities);
     const memory = new MemoryService(store, bots);
     const skills = new SkillService(store, bots);
     const goals = new GoalService(store, bots, workspace);

@@ -34,6 +34,7 @@ function outputPriceOf(model: Model<Api>): number | undefined {
 
 export class ModelRouter {
   private catalog: CatalogModel[] = [];
+  private refreshGeneration = 0;
   private readonly models: Models;
   private readonly health: ModelHealth;
   private readonly now: () => Date;
@@ -47,11 +48,13 @@ export class ModelRouter {
   }
 
   async refresh(signal?: AbortSignal): Promise<void> {
+    const generation = ++this.refreshGeneration;
     try {
-      this.catalog = await this.load(signal);
+      const catalog = await this.load(signal);
+      if (generation === this.refreshGeneration) this.catalog = catalog;
     } catch (error) {
-      // A catalog that cannot be read is not trusted partially; nothing is routed until a refresh succeeds.
-      this.catalog = [];
+      // Only the latest read may publish or invalidate the catalog.
+      if (generation === this.refreshGeneration) this.catalog = [];
       throw error;
     }
   }

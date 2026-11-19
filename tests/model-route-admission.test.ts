@@ -43,7 +43,7 @@ function routeFor(task: TaskRecord): ModelRoute {
 function services(routeModel: (task: TaskRecord) => ModelRoute | undefined) {
   const bots = new BotService(store);
   const tasks = new TaskService(store, bots, 9, 17, () => SIMULATION, undefined, routeModel);
-  const handoffs = new HandoffService(store, tasks, bots, undefined, routeModel);
+  const handoffs = new HandoffService(store, tasks, bots);
   const main = bots.list().find((bot) => bot.isMain) as BotDefinition;
   const researcher = bots.create({ name: '小研', purpose: '研究本次资料' }, 'researcher').bot;
   const delegationContext = [researcher].map(({ botId, name, purpose, profileVersion }) => ({ botId, name, purpose, profileVersion }));

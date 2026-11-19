@@ -1,15 +1,13 @@
 import { WEB_READING_DEFAULT } from '../bots/capabilities.js';
 import { randomUUID } from 'node:crypto';
 import {
-  AppError, HANDOFF_MATERIAL_MAX, HANDOFF_OBJECTIVE_MAX, isLiveTask, TRUNCATED_RESULT_NOTE, taskDelegations,
+  AppError, HANDOFF_MATERIAL_MAX, HANDOFF_OBJECTIVE_MAX, TRUNCATED_RESULT_NOTE, taskDelegations,
   text, type TaskRecord, type BotMemory, type SharedMemory,
 } from '../contracts/domain.js';
-import { modelAdmissionError } from '../contracts/model-availability.js';
 import { ProductStore } from '../storage/product-store.js';
 import { BotService } from '../bots/service.js';
 import { namedDelegation, type DelegationSelection } from '../bots/delegation-intent.js';
 import { TaskService } from './service.js';
-import type { ModelRoute } from '../models/routing/policy.js';
 import { SUMMARY_RESERVED_REQUESTS, familyCalls } from '../runtime/budget.js';
 import { SHARED_MEMORY_KIND, frozenMemories } from '../contracts/memory.js';
 import { handoffSkills } from '../skills/service.js';
@@ -51,7 +49,6 @@ export class HandoffService {
     private tasks: TaskService,
     private bots: BotService,
     private capabilities?: BotCapabilityService,
-    private routeModel?: (task: TaskRecord) => ModelRoute | undefined
   ) {}
 
   private parent(taskId: string): TaskRecord {
@@ -162,14 +159,7 @@ export class HandoffService {
         ...this.rework(parent, botId),
         maxRequests: parent.maxRequests, delayMs: parent.delayMs, createdAt: now, updatedAt: now,
       };
-      const route = isLiveTask(parent) ? this.routeModel?.(child) : undefined;
-      if (route) child.modelRoute = route;
-      else if (parent.model) child.model = structuredClone(parent.model);
-      else if (!isLiveTask(parent)) {
-        child.model = { mode: 'simulation', providerId: 'faux', modelId: 'faux-1' };
-      } else {
-        throw modelAdmissionError({ mode: 'unavailable', canRun: false });
-      }
+      this.tasks.freezeHandoffModel(child, parent);
       this.store.put('task', taskId, child);
       // What happens in a group stays in the group: the member's own chat gets no copy of the request.
       if (!group) this.store.message(botId, 'user', handedMessage(selection.objective, material), taskId);

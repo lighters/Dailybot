@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import type { Provider } from '@earendil-works/pi-ai';
-import { fauxAssistantMessage, fauxProvider, fauxText } from '@earendil-works/pi-ai/providers/faux';
+import { fauxAssistantMessage, fauxProvider, fauxText, fauxToolCall } from '@earendil-works/pi-ai/providers/faux';
 import { createHttpServer } from '../src/api/routes.js';
 import { openApplication, type Application } from '../src/app/bootstrap.js';
 import { resolveTestSimulation } from '../src/app/port.js';
@@ -568,6 +568,89 @@ test('direct low-level TaskService constructor preserves legacy behavior without
   } finally {
     store.close();
   }
+});
+
+test('a running parent records a refused handoff when its cached route outlives readable credentials', async () => {
+  const { handle, provider } = syntheticProvider();
+  const { app: host, server: http, dataDir } = await openWithServer({ testProviders: [provider] });
+  await connectSynthetic(host);
+  const selected = { providerId: provider.id, modelId: 'live-1' };
+  host.models.updateModelPreference(selected);
+  const main = host.bots.list().find(bot => bot.isMain)!;
+  const specialist = host.bots.create({ name: '小研', purpose: '整理资料' }, 'research').bot;
+  const prompt = '让小研整理这次资料';
+  handle.appendResponses([
+    async () => {
+      await writeFile(join(dataDir, 'credentials.json'), '{invalid-json', { mode: 0o600 });
+      await host.models.refreshCatalog();
+      const delegation = { botId: specialist.botId, objective: '整理这次资料' };
+      return fauxAssistantMessage(fauxToolCall('delegate_to_bot', {
+        instruction: prompt,
+        delegations: [delegation],
+      }), { stopReason: 'toolUse' });
+    },
+    fauxAssistantMessage(fauxText('交办未执行。')),
+  ]);
+
+  const sent = await http.inject({
+    method: 'POST',
+    url: `/api/bots/${main.botId}/messages`,
+    payload: { content: prompt, requestId: 'lost-credentials' },
+  });
+  expect(sent.statusCode).toBe(202);
+  const { taskId } = sent.json<{ taskId: string }>();
+  await host.waitForTask(taskId, WAIT_MS);
+  const availability = host.models.availability();
+  expect(availability).toMatchObject({ canRun: false, mode: 'unavailable' });
+  const parent = host.tasks.get(taskId);
+  expect(parent.modelRoute?.candidates).toEqual([expect.objectContaining(selected)]);
+  expect(parent.delegationRefusals).toEqual([{ botId: specialist.botId, reason: availability.reason }]);
+  expect(host.tasks.children(taskId)).toEqual([]);
+  expect(host.tasks.chat(specialist.botId)).toEqual([]);
+  expect(outboxCount(host)).toBe(1);
+  expect(host.store.db.prepare('SELECT DISTINCT run_id FROM calls').all()).toEqual([{ run_id: taskId }]);
+});
+
+test('a legacy live parent cannot lend its model to a new handoff and a saved child keeps its own route on replay', async () => {
+  const current = { providerId: 'selected-service', modelId: 'selected-chat' };
+  const original = { providerId: 'synthetic-live', modelId: 'live-1' };
+  const providers = [syntheticProvider().provider, syntheticProvider(current.providerId, current.modelId).provider];
+  const { app: host } = await openWithServer({ testProviders: providers });
+  await connectSynthetic(host, original.providerId);
+  await connectSynthetic(host, current.providerId);
+  host.models.updateModelPreference(original);
+  const main = host.bots.list().find(bot => bot.isMain)!;
+  const specialist = host.bots.create({ name: '小研', purpose: '整理资料' }, 'research').bot;
+  const parent = host.tasks.send(main.botId, '让小研整理这次资料', 'legacy-parent');
+  const legacy = { mode: 'chatgpt' as const, ...original };
+  host.tasks.patch(parent.taskId, { modelRoute: undefined, model: legacy });
+  host.models.updateModelPreference(current);
+  host.models.health.markNeedsReauth(current.providerId, new Date());
+
+  const args = { botId: specialist.botId, objective: '整理这次资料' };
+  const handoff = () => host.handoffs.admit(parent.taskId, args);
+  const key = `handoff:${parent.taskId}:${specialist.botId}`;
+  expect(handoff).toThrowError(expect.objectContaining({ statusCode: 409, code: MODEL_UNAVAILABLE_CODE }));
+  expect(host.tasks.children(parent.taskId)).toEqual([]);
+  expect(host.tasks.get(parent.taskId).delegations).toBeUndefined();
+  expect(host.store.onceResult(key)).toBeUndefined();
+  expect(host.tasks.chat(specialist.botId)).toEqual([]);
+  expect(outboxCount(host)).toBe(1);
+  expect(host.store.liveCalls()).toBe(0);
+
+  host.models.health.clearProvider(current.providerId);
+  const child = handoff();
+  expect(child.modelRoute?.candidates).toEqual([expect.objectContaining(current)]);
+  expect(host.tasks.get(parent.taskId).model).toEqual(legacy);
+  host.models.health.markNeedsReauth(current.providerId, new Date());
+  expect(handoff()).toEqual(child);
+  // Older stores can have the child without its per-assistant request row.
+  host.store.db.prepare('DELETE FROM requests WHERE key=?').run(key);
+  expect(handoff()).toEqual(child);
+  expect(host.tasks.children(parent.taskId)).toEqual([child]);
+  expect(host.tasks.chat(specialist.botId)).toHaveLength(1);
+  expect(outboxCount(host)).toBe(2);
+  expect(host.store.liveCalls()).toBe(0);
 });
 
 test('legacy settings/model chatgpt does not bypass unconfigured, disconnect-last, needsReauth, or bogus checks', async () => {

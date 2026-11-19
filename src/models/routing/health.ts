@@ -33,7 +33,13 @@ interface ProviderHealthRecord {
 }
 
 export class ModelHealth {
+  private readonly credentialGenerations = new Map<string, number>();
+
   constructor(private readonly store: ProductStore) {}
+
+  credentialGeneration(providerId: string): number {
+    return this.credentialGenerations.get(providerId) ?? 0;
+  }
 
   recordFailure(providerId: string, modelId: string, reason: FallbackReason, now: Date, freeError?: FreeErrorType): void {
     this.store.transaction(() => {
@@ -77,6 +83,7 @@ export class ModelHealth {
         if (record.providerId === providerId) this.store.remove(MODEL_SERVED_KIND, `${record.providerId}/${record.modelId}`);
       }
     });
+    this.credentialGenerations.set(providerId, this.credentialGeneration(providerId) + 1);
   }
 
   /** The free gateway's refusal that still holds at `now`, if any. */

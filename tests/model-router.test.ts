@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createModels } from '@earendil-works/pi-ai';
 import { fauxProvider } from '@earendil-works/pi-ai/providers/faux';
-import { afterEach, beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import type { TaskRecord } from '../src/contracts/domain.js';
 import { ModelHealth } from '../src/models/routing/health.js';
 import { ROUTING_POLICY_VERSION } from '../src/models/routing/policy.js';
@@ -76,6 +76,35 @@ test('route is undefined before any provider is available', async () => {
   await router.refresh();
   expect(router.route(task())).toBeUndefined();
   expect(router.connected()).toBe(false);
+});
+
+test.each(['success', 'failure'] as const)('a late refresh %s cannot replace the newer selection list', async outcome => {
+  const models = catalog();
+  const oldModels = await models.getAvailable('fake-a');
+  const newModels = outcome === 'success' ? [] : await models.getAvailable('fake-b');
+  let finishOldRead!: (value: typeof oldModels) => void;
+  let failOldRead!: (error: Error) => void;
+  const delayed = new Promise<typeof oldModels>((resolve, reject) => {
+    finishOldRead = resolve;
+    failOldRead = reject;
+  });
+  vi.spyOn(models, 'getAvailable').mockReturnValueOnce(delayed).mockResolvedValueOnce(newModels);
+  const router = new ModelRouter({ models, health, now: () => NOW });
+  const previous = router.refresh();
+  await router.refresh();
+  const choices = newModels.map(model => ({ providerId: model.provider, modelId: model.id }));
+  expect(router.selectableModels()).toEqual(choices);
+
+  if (outcome === 'success') {
+    finishOldRead(oldModels);
+    await previous;
+  } else {
+    const failure = new Error('old catalog read failed');
+    failOldRead(failure);
+    await expect(previous).rejects.toBe(failure);
+  }
+  expect(router.selectableModels()).toEqual(choices);
+  expect(router.connected()).toBe(choices.length > 0);
 });
 
 test('refresh builds candidates from available models and excludes faux', async () => {
