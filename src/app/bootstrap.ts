@@ -10,6 +10,7 @@ import { FileCredentials } from '../models/credentials.js';
 import { AppError } from '../contracts/domain.js';
 import type { AnyConnectorPlugin } from '../connectors/framework/contract.js';
 import type { ConnectorFetch } from '../connectors/framework/http.js';
+import type { WecomCliRelease } from '../connectors/framework/wecom-install.js';
 import type { SocketConnect } from '../connectors/framework/imap.js';
 import { CONNECTOR_CREDENTIALS_FILE, CONNECTOR_STATE_DIR, ConnectorService } from '../connectors/framework/service.js';
 import { ExternalActionService } from '../connectors/framework/actions.js';
@@ -79,6 +80,8 @@ export interface AppOptions {
   connectorPlugins?: readonly AnyConnectorPlugin[];
   /** Test-only replacement for the connectors' HTTP client. */
   connectorFetch?: ConnectorFetch;
+  /** Test-only official-package replacement; the fixture also omits externally installed WeCom programs. */
+  testWecomCliRelease?: WecomCliRelease;
   /** Test-only plain socket to a fake IMAP server in place of TLS. */
   connectorSocket?: SocketConnect;
   /** Explicit development/test fallback allowing Faux simulation when no real model is connected (default: false). */
@@ -170,6 +173,7 @@ export async function openApplication(options: AppOptions) {
     const connectors = new ConnectorService(store, connectorSecrets, connectorPlugins, options.connectorFetch ?? fetch, {
       stateDir: join(dir, CONNECTOR_STATE_DIR),
       ...(options.connectorSocket ? { connectSocket: options.connectorSocket } : {}),
+      testWecomCliRelease: options.testWecomCliRelease,
     });
     await connectors.recover();
     workspace.enableMailTriggers(connectors);

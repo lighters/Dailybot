@@ -17,5 +17,10 @@ const mode = app.models.availability().mode;
 const lanNote = host === '0.0.0.0' ? ' · 已启用局域网设备配对' : '';
 console.log(`Dailybot · ${mode} · ${network} · http://127.0.0.1:${port}${lanNote}`);
 let closing = false;
-async function close() { if (closing) return; closing = true; await server.close(); await app.close(); }
+async function close(): Promise<void> {
+  if (closing) return;
+  closing = true;
+  await Promise.all([server.close(), app.connectors.close()]);
+  await app.close();
+}
 process.on('SIGINT', () => void close()); process.on('SIGTERM', () => void close());

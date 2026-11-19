@@ -4,7 +4,7 @@ import { chmod, mkdir, rm } from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
 import type { Credential } from '@earendil-works/pi-ai';
 import type { BotRoutine } from '../../bots/workspace.js';
-import { AppError, DISCONNECT_PENDING, type ActionProposal } from '../../contracts/domain.js';
+import { AppError, DISCONNECT_PENDING, WECOM_CLI_SETUP_REQUIRED, type ActionProposal } from '../../contracts/domain.js';
 import type { FileCredentials } from '../../models/credentials.js';
 import type { ProductStore } from '../../storage/product-store.js';
 import {
@@ -30,7 +30,8 @@ import {
   type ProcessConnectorPlugin,
 } from './contract.js';
 import type { ExternalAction } from './actions.js';
-import { resolveWecomCli } from './cli-runtime.js';
+import { resolveWecomCli, WecomCliUnavailable } from './cli-runtime.js';
+import { installWecomCli, managedWecomCliPath, officialWecomCliRelease, type WecomCliRelease } from './wecom-install.js';
 import { connectorFailure, createConnectorHttp, createRefreshingHttp, type ConnectorFetch } from './http.js';
 import { connectTls, withImapSession, type SocketConnect } from './imap.js';
 import { LOGIN_QR_FILE, LoginSession, type LoginView } from './login.js';
@@ -176,6 +177,9 @@ const IDLE_LOGIN: LoginView = { state: 'idle', qr: false, qrVersion: 0 };
 const NO_LOGIN = '这个连接器不能在设置页扫码登录';
 const LOGIN_RUNNING = '已经在等待扫码；请先取消这一次';
 const HOST_CLOSING = 'Dailybot 正在退出，请重新打开后再扫码登录';
+const WECOM_SETUP_UNAVAILABLE = '当前平台或所选程序路径不支持自动安装企业微信连接组件';
+const WECOM_SETUP_FAILED = '企业微信连接组件安装失败，请重试';
+const WECOM_INSTALLING: LoginView = { state: 'installing', qr: false, qrVersion: 0 };
 const CONTROL_CHARACTER = /[\u0000-\u001f\u007f]/u;
 
 /** A shell-quoted word for the terminal fallback the user copies; the session itself never uses a shell. */
@@ -192,6 +196,7 @@ interface ConnectorServiceOptions {
   /** Tests shorten the QR login's wait and polling. */
   loginTimeoutMs?: number;
   loginPollMs?: number;
+  testWecomCliRelease?: WecomCliRelease;
 }
 
 interface Credentials {
@@ -291,6 +296,8 @@ export class ConnectorService {
   /** Per connector, the last login step (start, cancel, uninstall) in line; see serial(). */
   private loginQueue = new Map<string, Promise<void>>();
   private closed = false;
+  private wecomInstallAbort?: AbortController;
+  private wecomInstallResult?: LoginView;
   /** Connectors with a grant save still checking, so repeated saves cannot pile up requests to the service. */
   private checking = new Set<string>();
   private now: () => number;
@@ -596,13 +603,32 @@ export class ConnectorService {
    * Starts the program's QR login in the connector's state directory. When it exits 0 the login is checked and the
    * install saved exactly as `install` does; a failed or cancelled first login removes the directory it created.
    */
-  async startLogin(id: string, fields: Record<string, unknown>): Promise<LoginView> {
+  async startLogin(id: string, fields: Record<string, unknown>, installOfficialCli = false): Promise<LoginView> {
     const { plugin, login } = this.loginPlugin(id);
     const credentials = this.formValues(plugin, fields);
+    if (installOfficialCli && (id !== 'wecom' || credentials.settings.program || !this.wecomSetup())) {
+      throw new AppError(WECOM_SETUP_UNAVAILABLE);
+    }
     return this.serial(id, async () => {
       if (this.closed) throw new AppError(HOST_CLOSING, 503);
+      if (installOfficialCli && this.changing.has(id)) throw new AppError(CONNECTION_CHANGING, 409);
       if (this.logins.get(id)?.active()) throw new AppError(LOGIN_RUNNING, 409);
-      this.logins.set(id, await this.launchLogin(plugin, login, credentials));
+      const installation = installOfficialCli ? new AbortController() : undefined;
+      if (id === 'wecom') {
+        this.wecomInstallResult = undefined;
+        this.wecomInstallAbort = installation;
+      }
+      try {
+        this.logins.set(id, await this.launchLogin(plugin, login, credentials, installation?.signal));
+      } catch (error) {
+        if (installation && !this.closed) {
+          const message = error instanceof AppError ? error.message : WECOM_SETUP_FAILED;
+          this.wecomInstallResult = { state: 'failed', message, qr: false, qrVersion: 0 };
+        }
+        throw error;
+      } finally {
+        if (installation) this.wecomInstallAbort = undefined;
+      }
       return this.loginView(id);
     });
   }
@@ -619,19 +645,53 @@ export class ConnectorService {
     return next;
   }
 
+  private wecomSetup(): { program: string; release: WecomCliRelease } | undefined {
+    const { stateDir, testWecomCliRelease } = this.options;
+    const release = testWecomCliRelease ?? officialWecomCliRelease();
+    return stateDir && release ? { program: managedWecomCliPath(stateDir), release } : undefined;
+  }
+
+  private async prepareLoginTarget(
+    plugin: ProcessConnectorPlugin,
+    credentials: Credentials,
+    installation?: AbortSignal,
+  ): Promise<ProcessTarget> {
+    try {
+      return await this.processTarget(plugin, credentials, installation);
+    } catch (error) {
+      if (!(error instanceof WecomCliUnavailable) || plugin.manifest.id !== 'wecom' || credentials.settings.program) throw error;
+      const setup = this.wecomSetup();
+      if (!setup) throw error;
+      if (!installation) throw new AppError(error.message, 502, WECOM_CLI_SETUP_REQUIRED);
+      installation.throwIfAborted();
+      await installWecomCli(setup.program, setup.release, this.fetcher, installation);
+      return this.processTarget(plugin, credentials, installation);
+    }
+  }
+
   private async launchLogin(
     plugin: ProcessConnectorPlugin,
     login: LoginCommand,
-    credentials: Credentials
+    credentials: Credentials,
+    installation?: AbortSignal,
   ): Promise<LoginSession> {
     const id = plugin.manifest.id;
     const root = this.stateDirFor(id);
     const createdRoot = !existsSync(root);
     const staged = { ...credentials, credentialGeneration: randomUUID() };
     const stateDir = this.stateDirFor(id, staged.credentialGeneration);
-    const target = await this.processTarget(plugin, staged);
     const qrFile = join(stateDir, LOGIN_QR_FILE);
-    await rm(qrFile, { force: true });
+    let target: ProcessTarget;
+    try {
+      target = await this.prepareLoginTarget(plugin, staged, installation);
+      await rm(qrFile, { force: true });
+      if (this.closed) throw new AppError(HOST_CLOSING, 503);
+      installation?.throwIfAborted();
+    } catch (error) {
+      await rm(stateDir, { recursive: true, force: true });
+      if (this.closed) throw new AppError(HOST_CLOSING, 503);
+      return toAppError(error);
+    }
     return new LoginSession({
       target,
       args: [...login.args, ...login.qrArgs(qrFile)],
@@ -649,8 +709,19 @@ export class ConnectorService {
     });
   }
 
+  async readLogin(id: string): Promise<LoginView> {
+    if (id === 'wecom' && this.wecomInstallAbort) return this.loginView(id);
+    // Reopening Settings during preparation must see the new session once the pending start finishes.
+    await this.loginQueue.get(id);
+    return this.loginView(id);
+  }
+
   loginView(id: string): LoginView {
     this.loginPlugin(id);
+    if (id === 'wecom') {
+      if (this.wecomInstallAbort) return WECOM_INSTALLING;
+      if (this.wecomInstallResult) return this.wecomInstallResult;
+    }
     return this.logins.get(id)?.view() ?? IDLE_LOGIN;
   }
 
@@ -674,6 +745,7 @@ export class ConnectorService {
   /** Ends every QR login with the host, so no login program outlives it; no new login starts afterwards. */
   async close(): Promise<void> {
     this.closed = true;
+    this.wecomInstallAbort?.abort();
     await Promise.all([...this.loginQueue.values()]);
     const sessions = [...this.logins.values()];
     for (const session of sessions) session.stop('cancel');
@@ -688,7 +760,9 @@ export class ConnectorService {
     this.invalidateAppToken(id);
     try {
       // Starting a disconnect cancels any in-flight install, but its completion cannot release this exclusion.
+      if (id === 'wecom') this.wecomInstallAbort?.abort();
       await this.serial(id, async () => {
+        if (id === 'wecom') this.wecomInstallResult = undefined;
         const session = this.logins.get(id);
         if (!session) return;
         session.stop('cancel');
@@ -967,7 +1041,9 @@ export class ConnectorService {
     if (configDir !== stateDir) await mkdir(configDir, { recursive: true, mode: 0o700 });
     for (const name of stateEnv) env[name] = configDir;
     const target = { command: (commandField && credentials.settings[commandField]) || command, cwd: stateDir, env, signal };
-    return plugin.manifest.id === 'wecom' ? (await resolveWecomCli(target)).target : target;
+    if (plugin.manifest.id !== 'wecom') return target;
+    const setup = this.wecomSetup();
+    return (await resolveWecomCli(target, setup?.program, this.options.testWecomCliRelease !== undefined)).target;
   }
 
   private async bindProcess(plugin: ProcessConnectorPlugin, credentials: Credentials, signal?: AbortSignal): Promise<ConnectorConnection> {

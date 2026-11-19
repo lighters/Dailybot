@@ -110,6 +110,7 @@ describe('connector settings', () => {
     expect(html).toContain('已在终端登录，验证');
     expect(html).not.toContain('验证并连接');
     expect(html).not.toContain('<img');
+    expect(html).not.toContain('安装并继续');
     // One 取消, which closes the form.
     expect(html.match(/>取消</g)).toHaveLength(1);
   });
@@ -121,6 +122,49 @@ describe('connector settings', () => {
     }));
     expect(html).toMatch(/<button[^>]*aria-disabled="true"[^>]*>扫码登录<\/button>/);
     expect(html).not.toMatch(/<button[^>]*disabled=""[^>]*>扫码登录<\/button>/);
+  });
+
+  it('shows that the scan request is starting beside the focused button', () => {
+    const html = renderToStaticMarkup(createElement(ConnectorSettingsView, {
+      connectors: [wecom], editing: 'wecom', busy: true, error: '', loginRequest: 'starting',
+      onEdit: noop, onInstall: noop, onUninstall: noop, login: IDLE, onLogin: noop, onCancelLogin: noop,
+    }));
+    expect(html).toMatch(/<form[^>]*>[\s\S]*role="status">正在准备扫码登录…[\s\S]*>扫码登录<\/button>/);
+  });
+
+  it('asks for permission to download the official component and continue to the QR before installing', () => {
+    const html = renderToStaticMarkup(createElement(ConnectorSettingsView, {
+      connectors: [wecom], editing: 'wecom', busy: false, error: '',
+      wecomSetupConfirmation: { onConfirm: noop, onCancel: noop },
+      onEdit: noop, onInstall: noop, onUninstall: noop, login: IDLE, onLogin: noop, onCancelLogin: noop,
+    }));
+    const dialog = html.match(/<section[^>]*role="alertdialog"[\s\S]*?<\/section>/u)?.[0] ?? '';
+    expect(dialog).toContain('安装企业微信连接组件？');
+    expect(dialog).toContain('下载官方 wecom-cli');
+    expect(dialog).toContain('安装到应用数据目录');
+    expect(dialog).toContain('用手机扫码确认');
+    expect(dialog).toMatch(/autofocus="">取消<\/button>[\s\S]*>安装并继续<\/button>/iu);
+  });
+
+  it('announces installation progress and offers to close the form while setup continues', () => {
+    const html = renderToStaticMarkup(createElement(ConnectorSettingsView, {
+      connectors: [wecom], editing: 'wecom', busy: true, error: '', loginRequest: 'installing',
+      onEdit: noop, onInstall: noop, onUninstall: noop, login: IDLE, onLogin: noop, onCancelLogin: noop,
+    }));
+    expect(html).toContain('role="status">正在下载安装企业微信连接组件…</p>');
+    expect(html).toMatch(/>关闭<\/button>/u);
+    expect(html).not.toContain('>扫码登录</button>');
+    expect(html).not.toContain('安装并继续');
+  });
+
+  it('shows the CLI failure beside the retry action in the active form', () => {
+    const html = renderToStaticMarkup(createElement(ConnectorSettingsView, {
+      connectors: [wecom, github], editing: 'wecom', busy: false, error: '断开连接失败',
+      loginError: '未找到企业微信连接组件',
+      onEdit: noop, onInstall: noop, onUninstall: noop, login: IDLE, onLogin: noop, onCancelLogin: noop,
+    }));
+    expect(html).toMatch(/<form[^>]*>[\s\S]*role="alert">未找到企业微信连接组件<\/p>[\s\S]*>扫码登录<\/button>/);
+    expect(html).toMatch(/<\/form>[\s\S]*role="alert">断开连接失败<\/p>/);
   });
 
   it('does not expose terminal verification for generation-managed connections', () => {

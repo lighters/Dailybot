@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promis
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Context } from '@earendil-works/pi-ai';
 import {
   fauxAssistantMessage,
@@ -12,11 +12,12 @@ import {
   type FauxProviderHandle,
   type FauxResponseFactory,
 } from '@earendil-works/pi-ai/providers/faux';
-import { openApplication, type Application } from '../src/app/bootstrap.js';
+import { openApplication, type AppOptions, type Application } from '../src/app/bootstrap.js';
 import { createHttpServer } from '../src/api/routes.js';
 import type { BotDefinition } from '../src/contracts/domain.js';
 import { EXTERNAL_ACTION, type ExternalAction } from '../src/connectors/framework/actions.js';
 import { wecomCliPlugin } from '../src/connectors/plugins/wecom/index.js';
+import { managedWecomFixture } from './fixtures/wecom/managed-cli.js';
 
 const FAKE_CLI = fileURLToPath(new URL('./fixtures/wecom/fake-wecom-cli.mjs', import.meta.url));
 const WAIT_MS = 10_000;
@@ -57,10 +58,10 @@ function fake(): FauxProviderHandle {
   });
 }
 
-async function open(handle: FauxProviderHandle) {
+async function open(handle: FauxProviderHandle, setup: Pick<AppOptions, 'testWecomCliRelease' | 'connectorFetch'> = {}) {
   const dataDir = join(dir, 'app');
   const plugins = [wecomCliPlugin];
-  app = await openApplication({ dataDir, delayMs: 1, testProviders: [handle.provider], connectorPlugins: plugins });
+  app = await openApplication({ ...setup, dataDir, delayMs: 1, testProviders: [handle.provider], connectorPlugins: plugins });
   const server = await createHttpServer(app);
   const main = app.bots.list().find(bot => bot.isMain) as BotDefinition;
   return { application: app, server, main, stateDir: (id: string) => join(dataDir, 'connector-state', id) };
@@ -148,13 +149,173 @@ describe('WeCom connector end to end', () => {
     await server.close();
   });
 
+  it('requires confirmation before one verified download and continues to the QR without another start', async () => {
+    const fixture = await managedWecomFixture(dir);
+    const { application, server, stateDir } = await open(fake(), {
+      connectorFetch: fixture.fetcher, testWecomCliRelease: fixture.release,
+    });
+    const login = '/api/connectors/wecom/login';
+    const start = (installOfficialCli?: boolean) =>
+      server.inject({ method: 'POST', url: login, payload: { fields: {}, installOfficialCli } });
+    try {
+      const offer = await start();
+      expect(offer.statusCode, offer.body).toBe(502);
+      expect(offer.json()).toMatchObject({ code: 'WECOM_CLI_SETUP_REQUIRED' });
+      const custom = await server.inject({
+        method: 'POST', url: login, payload: { fields: { program: join(dir, 'wrong-cli') }, installOfficialCli: true },
+      });
+      expect(custom.statusCode).toBe(400);
+      expect(fixture.requests).toEqual([]);
+      const approved = await start(true);
+      expect(approved.statusCode, approved.body).toBe(200);
+      expect(fixture.requests).toEqual([fixture.release.url]);
+      await vi.waitFor(() => expect(application.connectors.loginView('wecom').state).toBe('waiting_for_scan'), { timeout: WAIT_MS });
+      const qr = await server.inject({ method: 'GET', url: `${login}/qr` });
+      expect(qr.statusCode).toBe(200);
+      expect(qr.headers['content-type']).toBe('image/png');
+      const generations = join(stateDir('wecom'), 'generations');
+      const [generation] = await readdir(generations);
+      await writeFile(join(generations, generation, 'auth', 'scanned'), '');
+      await vi.waitFor(() => expect(application.connectors.installed('wecom')?.status).toBe('connected'), { timeout: WAIT_MS });
+      expect((await start()).statusCode).toBe(200);
+      expect(fixture.requests).toEqual([fixture.release.url]);
+    } finally {
+      await server.inject({ method: 'DELETE', url: login });
+      await server.close();
+    }
+  });
+
+  it('lets a reopened form read installation progress and its failure without another download', async () => {
+    const fixture = await managedWecomFixture(dir);
+    let markDownload!: () => void;
+    let release!: (response: Response) => void;
+    const downloaded = new Promise<void>(resolve => { markDownload = resolve; });
+    const response = new Promise<Response>(resolve => { release = resolve; });
+    const { server } = await open(fake(), {
+      testWecomCliRelease: fixture.release,
+      connectorFetch: () => { markDownload(); return response; },
+    });
+    const login = '/api/connectors/wecom/login';
+    const reading = new Promise<void>(resolve => {
+      server.addHook('onRequest', async request => {
+        if (request.method === 'GET' && request.url === login) setImmediate(resolve);
+      });
+    });
+    const start = Promise.resolve(server.inject({ method: 'POST', url: login, payload: { fields: {}, installOfficialCli: true } }));
+    try {
+      await downloaded;
+      const status = Promise.resolve(server.inject({ method: 'GET', url: login }));
+      await reading;
+      release(new Response(null, { status: 503 }));
+      expect((await status).json()).toMatchObject({ state: 'installing', qr: false });
+      expect((await start).statusCode).toBe(502);
+      const failed = await server.inject({ method: 'GET', url: login });
+      expect(failed.json()).toMatchObject({ state: 'failed', qr: false, message: expect.stringContaining('安装失败') });
+    } finally {
+      release(new Response(null, { status: 503 }));
+      await server.close();
+    }
+  });
+
+  it('closes the keep-alive connection when host shutdown interrupts an approved installation', async () => {
+    const fixture = await managedWecomFixture(dir);
+    let markDownload!: () => void;
+    const downloading = new Promise<void>(resolve => { markDownload = resolve; });
+    const { application, server } = await open(fake(), {
+      testWecomCliRelease: fixture.release,
+      connectorFetch: async () => {
+        markDownload();
+        return new Response(new ReadableStream<Uint8Array>());
+      },
+    });
+    const address = await server.listen({ host: '127.0.0.1', port: 0 });
+    const login = fetch(`${address}/api/connectors/wecom/login`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', connection: 'keep-alive' },
+      body: JSON.stringify({ fields: {}, installOfficialCli: true }),
+      signal: AbortSignal.timeout(WAIT_MS),
+    });
+    try {
+      await Promise.race([downloading, login.then(() => { throw new Error('扫码请求在开始下载前结束'); })]);
+      const closing = Promise.all([server.close(), application.connectors.close()]);
+      const response = await login;
+      await response.json();
+      expect(response.status).toBe(503);
+      expect(response.headers.get('connection')).toBe('close');
+      await closing;
+    } finally {
+      server.server.closeAllConnections();
+      await Promise.all([server.close(), application.connectors.close()]);
+    }
+  });
+
+  it('reports a missing WeCom CLI to Settings without leaving a login or removing terminal state', async () => {
+    const { server, stateDir } = await open(fake());
+    const wecom = stateDir('wecom');
+    const program = join(dir, 'missing-wecom-cli');
+    await mkdir(wecom, { recursive: true });
+    await writeFile(join(wecom, 'terminal-state'), 'keep');
+    const login = '/api/connectors/wecom/login';
+    try {
+      const response = await server.inject({ method: 'POST', url: login, payload: { fields: { program } } });
+      expect(response.statusCode, response.body).toBe(502);
+      expect(response.json().error).toContain('未找到企业微信连接组件');
+      expect(response.body).not.toContain(program);
+      expect((await server.inject({ method: 'GET', url: login })).json()).toMatchObject({ state: 'idle', qr: false });
+      expect(await readdir(join(wecom, 'generations'))).toEqual([]);
+      expect(await readFile(join(wecom, 'terminal-state'), 'utf8')).toBe('keep');
+    } finally {
+      await server.close();
+    }
+  });
+
+  it('reopening Settings during the CLI version check reads the same login once it is prepared', async () => {
+    const { server } = await open(fake());
+    const login = '/api/connectors/wecom/login';
+    const program = join(dir, 'gated-wecom-cli.mjs');
+    const ready = join(dir, 'probe-ready');
+    const release = join(dir, 'release-probe');
+    await writeFile(program, `#!${process.execPath}
+import { existsSync } from 'node:fs';
+import { writeFile } from 'node:fs/promises';
+import { setTimeout as wait } from 'node:timers/promises';
+if (process.argv[2] === '--version') {
+  await writeFile(${JSON.stringify(ready)}, '');
+  while (!existsSync(${JSON.stringify(release)})) await wait(20);
+  console.log('wecom-cli 1.3.4');
+} else {
+  await import(${JSON.stringify(FAKE_CLI)});
+}
+`, { mode: 0o700 });
+    const reading = new Promise<void>(resolve => {
+      server.addHook('onRequest', async request => {
+        if (request.method === 'GET' && request.url === login) setImmediate(resolve);
+      });
+    });
+    const start = Promise.resolve(server.inject({ method: 'POST', url: login, payload: { fields: { program } } }));
+    try {
+      await vi.waitFor(() => readFile(ready), { timeout: WAIT_MS });
+      const reopened = Promise.resolve(server.inject({ method: 'GET', url: login }));
+      await reading;
+      await writeFile(release, '');
+      const started = await start;
+      expect(started.statusCode, started.body).toBe(200);
+      expect(['starting', 'waiting_for_scan']).toContain((await reopened).json().state);
+    } finally {
+      await writeFile(release, '');
+      await server.inject({ method: 'DELETE', url: login });
+      await server.close();
+    }
+  });
+
   it('logs in from Settings with the QR the CLI writes, served only to this computer, then saves the install', async () => {
     const { application, server, stateDir } = await open(fake());
     await mkdir(stateDir('wecom'), { recursive: true });
     await writeFile(join(stateDir('wecom'), 'scenario.json'), JSON.stringify({ auth: 'unauthorized' }));
     const login = '/api/connectors/wecom/login';
     const start = { method: 'POST' as const, url: login, payload: { fields: { program: FAKE_CLI } } };
-    const routes = [start, { method: 'GET' as const, url: login }, { method: 'GET' as const, url: `${login}/qr` }];
+    const approveInstall = { method: 'POST' as const, url: login, payload: { fields: {}, installOfficialCli: true } };
+    const routes = [start, approveInstall, { method: 'GET' as const, url: login }, { method: 'GET' as const, url: `${login}/qr` }];
 
     // A paired phone on the LAN reaches the API, but not the login, the QR or the state directory's path.
     const dataDir = join(dir, 'app');

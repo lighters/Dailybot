@@ -605,18 +605,20 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
   });
   // A QR login runs a program on this computer and shows a code that signs it in: only this computer may start,
   // watch or cancel it, and the QR is never sent anywhere else.
-  server.post<{ Params: { id: string }; Body: { fields: Record<string, string> } }>('/api/connectors/:id/login', {
-    schema: { body: {
+  server.post<{ Params: { id: string }; Body: { fields: Record<string, string>; installOfficialCli?: boolean } }>(
+    '/api/connectors/:id/login',
+    { schema: { body: {
       type: 'object', additionalProperties: false, required: ['fields'],
-      properties: { fields: connectionFields },
-    } },
-  }, async request => {
-    if (!devices.local(request)) throw new AppError(LOGIN_LOCAL_ONLY, 403);
-    return app.connectors.startLogin(request.params.id, request.body.fields);
-  });
+      properties: { fields: connectionFields, installOfficialCli: { type: 'boolean' } },
+    } } },
+    async request => {
+      if (!devices.local(request)) throw new AppError(LOGIN_LOCAL_ONLY, 403);
+      return app.connectors.startLogin(request.params.id, request.body.fields, request.body.installOfficialCli);
+    },
+  );
   server.get<{ Params: { id: string } }>('/api/connectors/:id/login', async request => {
     if (!devices.local(request)) throw new AppError(LOGIN_LOCAL_ONLY, 403);
-    return app.connectors.loginView(request.params.id);
+    return app.connectors.readLogin(request.params.id);
   });
   server.get<{ Params: { id: string } }>('/api/connectors/:id/login/qr', async (request, reply) => {
     if (!devices.local(request)) throw new AppError(LOGIN_LOCAL_ONLY, 403);
@@ -1231,7 +1233,16 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
     streams.add(cleanup);
     reply.raw.on('close', cleanup);
   });
-  server.addHook('preClose', async () => { for (const close of streams) close(); });
+  let draining = false;
+  server.addHook('preClose', async () => {
+    draining = true;
+    for (const close of streams) close();
+  });
+  server.addHook('onSend', async (_request, reply, payload) => {
+    // A request finishing during shutdown must not leave its connection open waiting for another request.
+    if (draining) reply.header('connection', 'close');
+    return payload;
+  });
   const webRoot = webRootFor(import.meta.url);
   if (existsSync(webRoot)) {
     await server.register(staticFiles, { root: webRoot });

@@ -223,7 +223,7 @@ export function useModal<T extends HTMLElement = HTMLElement>(
     };
     window.addEventListener('keydown', onKey);
     const onTab = (event: KeyboardEvent) => {
-      if (event.key !== 'Tab') return;
+      if (event.defaultPrevented || event.key !== 'Tab' || open.at(-1) !== dialog) return;
       const items = Array.from(dialog.querySelectorAll<HTMLElement>(TAB_STOPS)).filter(item => item.checkVisibility());
       const first = items[0];
       const last = items.at(-1);

@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { LoginView } from '../../src/connectors/framework/login';
 import type { ConnectorCatalogEntry } from '../../src/connectors/framework/service';
-import { DISCONNECT_PENDING } from '../../src/contracts/domain';
-import { api } from './api';
+import { DISCONNECT_PENDING, WECOM_CLI_SETUP_REQUIRED } from '../../src/contracts/domain';
+import { ApiError, api } from './api';
+import { ConfirmDialog } from './ConfirmDialog';
 import { useFocusRescue } from './modal';
 
 const INTRO = '连接后，可以在每个助手的详情里选择它能用哪些内容，例如仓库、群、页面或邮箱文件夹。密钥只保存在这台电脑上，不会发给模型。';
@@ -14,8 +15,17 @@ const IDLE_LOGIN: LoginView = { state: 'idle', qr: false, qrVersion: 0 };
 /** After this many failed reads in a row the form stops asking and says so once. */
 const LOGIN_READ_FAILURES = 4;
 const LOGIN_READ_FAILED = '读取扫码状态失败；请关闭后重新打开设置查看是否已连接';
+const LOGIN_STARTING = '正在准备扫码登录…';
+const LOGIN_INSTALLING = '正在下载安装企业微信连接组件…';
+const WECOM_SETUP_POINTS = [
+  'Dailybot 将下载官方 wecom-cli 并安装到应用数据目录。',
+  '安装后自动打开二维码，请用手机扫码确认。',
+];
 /** For a QR-login connector, the submit button only checks a login made in a terminal. */
 const TERMINAL_VERIFY = '已在终端登录，验证';
+
+type LoginRequest = 'starting' | 'installing';
+type LoginStart = { fields: Record<string, string>; installOfficialCli?: true };
 
 export function connectorStatus(entry: ConnectorCatalogEntry): { text: string; warn: boolean } {
   if (!entry.install) return { text: '未连接', warn: false };
@@ -32,7 +42,7 @@ function editLabel(entry: ConnectorCatalogEntry): string {
   return entry.install.status === 'needs_reauth' ? '重新连接' : '更换账号';
 }
 
-const loginRunning = (login: LoginView) => ['starting', 'waiting_for_scan', 'verifying'].includes(login.state);
+const loginRunning = (login: LoginView) => ['installing', 'starting', 'waiting_for_scan', 'verifying'].includes(login.state);
 
 function shanghaiClock(iso: string): string {
   return new Date(iso).toLocaleTimeString('zh-CN', { timeZone: 'Asia/Shanghai', hour: '2-digit', minute: '2-digit', hour12: false });
@@ -41,6 +51,8 @@ function shanghaiClock(iso: string): string {
 /** The status line under the QR; empty when no login has run in this form. */
 function loginStatus(name: string, login: LoginView): string {
   switch (login.state) {
+    case 'installing':
+      return LOGIN_INSTALLING;
     case 'starting':
       return '正在启动登录程序，稍等二维码出现…';
     case 'waiting_for_scan': {
@@ -65,6 +77,9 @@ type ConnectorSettingsViewProps = {
   editing?: string;
   busy: boolean;
   error: string;
+  loginError?: string;
+  loginRequest?: LoginRequest;
+  wecomSetupConfirmation?: { onConfirm: () => void; onCancel: () => void };
   /** The QR login of the connector being edited. */
   login: LoginView;
   onEdit: (id?: string) => void;
@@ -92,10 +107,12 @@ function LoginProgress({ entry, login }: { entry: ConnectorCatalogEntry; login: 
   );
 }
 
-function TokenForm({ entry, busy, login, onCancel, onSubmit, onLogin, onCancelLogin }: {
+function TokenForm({ entry, busy, loginError, login, loginRequest, onCancel, onSubmit, onLogin, onCancelLogin }: {
   entry: ConnectorCatalogEntry;
   busy: boolean;
+  loginError: string;
   login: LoginView;
+  loginRequest?: LoginRequest;
   onCancel: () => void;
   onSubmit: (fields: Record<string, string>) => void;
   onLogin: (fields: Record<string, string>) => void;
@@ -103,15 +120,21 @@ function TokenForm({ entry, busy, login, onCancel, onSubmit, onLogin, onCancelLo
 }) {
   const [values, setValues] = useState<Record<string, string>>({});
   const form = useRef<HTMLFormElement>(null);
+  const actions = useRef<HTMLDivElement>(null);
   // The buttons swap when a login starts or ends; focus moves to the one that took the removed one's place.
   useFocusRescue(form);
   const ready = entry.fields.every(field => !field.required || values[field.key]?.trim());
-  const running = loginRunning(login);
+  const installing = loginRequest === 'installing' || login.state === 'installing';
+  const running = installing || loginRunning(login);
   const paths = entry.login;
   const showingQr = login.state === 'waiting_for_scan' && login.qr;
-  useEffect(() => {
-    if (showingQr) form.current?.scrollIntoView({ block: 'nearest' });
+  useLayoutEffect(() => {
+    // Reveal the QR controls before useFocusRescue looks for the replacement button.
+    if (showingQr) form.current?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
   }, [showingQr]);
+  useLayoutEffect(() => {
+    if (loginRequest || loginError || installing) actions.current?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+  }, [loginRequest, loginError, installing]);
   const credentialFields = (
     <>
       {entry.fields.map(field => (
@@ -173,9 +196,17 @@ function TokenForm({ entry, busy, login, onCancel, onSubmit, onLogin, onCancelLo
           </small>
         </>
       )}
-      {paths && login.state !== 'idle' && <LoginProgress entry={entry} login={login} />}
-      <div className="connector-form-actions">
-        {running ? (
+      {loginRequest && (
+        <p className="connector-login-status" role="status">{loginRequest === 'installing' ? LOGIN_INSTALLING : LOGIN_STARTING}</p>
+      )}
+      {paths && !loginRequest && login.state !== 'idle' && <LoginProgress entry={entry} login={login} />}
+      {paths && loginError && <p className="error" role="alert">{loginError}</p>}
+      <div className="connector-form-actions" ref={actions}>
+        {installing ? (
+          <button key="close-installing" type="button" className="settings-button" data-focus-fallback="form" onClick={onCancel}>
+            关闭
+          </button>
+        ) : running ? (
           <button
             // Its own element, not the form's 取消 reused: once the login ends focus moves on to 扫码登录.
             key="cancel-login"
@@ -200,6 +231,7 @@ function TokenForm({ entry, busy, login, onCancel, onSubmit, onLogin, onCancelLo
                 disabled={!ready}
                 // Keep focus until the host responds, so the replacement cancel button can inherit it.
                 aria-disabled={busy ? true : undefined}
+                aria-busy={loginRequest ? true : undefined}
                 onClick={() => {
                   if (!busy) onLogin(values);
                 }}
@@ -220,7 +252,10 @@ function TokenForm({ entry, busy, login, onCancel, onSubmit, onLogin, onCancelLo
 }
 
 export function ConnectorSettingsView(props: ConnectorSettingsViewProps) {
-  const { connectors, editing, busy, error, login, onEdit, onInstall, onUninstall, onLogin, onCancelLogin } = props;
+  const {
+    connectors, editing, busy, error, login, loginError = '', loginRequest, wecomSetupConfirmation,
+    onEdit, onInstall, onUninstall, onLogin, onCancelLogin,
+  } = props;
   const section = useRef<HTMLElement>(null);
   const opened = useRef(editing);
   // A form that closes under the reader (connected, or a QR login saved) takes focus with it; like a closing menu,
@@ -264,7 +299,9 @@ export function ConnectorSettingsView(props: ConnectorSettingsViewProps) {
                 <TokenForm
                   entry={entry}
                   busy={busy}
+                  loginError={loginError}
                   login={login}
+                  loginRequest={loginRequest}
                   onCancel={() => onEdit(undefined)}
                   onSubmit={fields => onInstall(entry.id, fields)}
                   onLogin={fields => onLogin(entry.id, fields)}
@@ -277,6 +314,17 @@ export function ConnectorSettingsView(props: ConnectorSettingsViewProps) {
       </div>
       <p className="settings-note">{WRITE_NOTE}</p>
       {error && <p className="error" role="alert">{error}</p>}
+      {wecomSetupConfirmation && (
+        <ConfirmDialog
+          title="安装企业微信连接组件？"
+          points={WECOM_SETUP_POINTS}
+          confirmLabel="安装并继续"
+          busyLabel={LOGIN_INSTALLING}
+          busy={false}
+          primaryAction
+          {...wecomSetupConfirmation}
+        />
+      )}
     </section>
   );
 }
@@ -290,7 +338,10 @@ export function ConnectorSettings() {
   const [editing, setEditing] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [loginError, setLoginError] = useState('');
   const [login, setLogin] = useState<{ id: string; view: LoginView }>();
+  const [loginRequest, setLoginRequest] = useState<LoginRequest>();
+  const [wecomSetupFields, setWecomSetupFields] = useState<Record<string, string>>();
   const formVersion = useRef(0);
   useEffect(() => () => { formVersion.current += 1; }, []);
   const refresh = useCallback(async () => {
@@ -323,7 +374,7 @@ export function ConnectorSettings() {
       }, () => {
         if (disposed) return;
         failures += 1;
-        if (failures >= LOGIN_READ_FAILURES) setError(LOGIN_READ_FAILED);
+        if (failures >= LOGIN_READ_FAILURES) setLoginError(LOGIN_READ_FAILED);
         else timer = setTimeout(read, LOGIN_REFRESH_MS * 2 ** failures);
       });
     };
@@ -343,7 +394,7 @@ export function ConnectorSettings() {
       setLogin({ id: qrEditing, view });
       if (view.state === 'done') void refresh();
     }, (e: Error) => {
-      if (!disposed) setError(`读取登录状态失败：${e.message}`);
+      if (!disposed) setLoginError(`读取登录状态失败：${e.message}`);
     }).finally(() => {
       if (!disposed) setBusy(false);
     });
@@ -365,40 +416,61 @@ export function ConnectorSettings() {
     }
   }
 
-  async function changeLogin(id: string, request: () => Promise<LoginView>) {
+  async function changeLogin(id: string, start?: LoginStart) {
     const version = formVersion.current;
+    const url = `/api/connectors/${id}/login`;
     setBusy(true);
-    setError('');
+    setLoginRequest(start?.installOfficialCli ? 'installing' : start ? 'starting' : undefined);
+    setLoginError('');
+    if (start) setLogin(undefined);
     try {
-      const view = await request();
+      const view = start ? await api<LoginView>(url, start) : await api<LoginView>(url, undefined, 'DELETE');
       if (formVersion.current === version) setLogin({ id, view });
     } catch (e) {
-      if (formVersion.current === version) setError((e as Error).message);
+      if (formVersion.current !== version) return;
+      if (id === 'wecom' && start && !start.installOfficialCli && e instanceof ApiError && e.code === WECOM_CLI_SETUP_REQUIRED) {
+        setWecomSetupFields(start.fields);
+      } else {
+        setLoginError(e instanceof Error ? e.message : '扫码登录失败，请重试');
+      }
     } finally {
-      if (formVersion.current === version) setBusy(false);
+      if (formVersion.current === version) {
+        setBusy(false);
+        setLoginRequest(undefined);
+      }
     }
   }
 
   return (
-    <>
     <ConnectorSettingsView
       connectors={connectors}
       editing={editing}
       busy={busy}
       error={error}
+      loginError={loginError}
       login={login && login.id === editing ? login.view : IDLE_LOGIN}
+      loginRequest={loginRequest}
+      wecomSetupConfirmation={wecomSetupFields && {
+        onCancel: () => setWecomSetupFields(undefined),
+        onConfirm: () => {
+          setWecomSetupFields(undefined);
+          void changeLogin('wecom', { fields: wecomSetupFields, installOfficialCli: true });
+        },
+      }}
       onEdit={id => {
         formVersion.current += 1;
         setError('');
+        setLoginError('');
         setBusy(false);
         setEditing(id);
         setLogin(undefined);
+        setLoginRequest(undefined);
+        setWecomSetupFields(undefined);
       }}
       onInstall={(id, fields) => void run(() => api(`/api/connectors/${id}/install`, { fields }), () => setEditing(undefined))}
       onUninstall={id => void run(() => api(`/api/connectors/${id}`, undefined, 'DELETE'))}
-      onLogin={(id, fields) => void changeLogin(id, () => api<LoginView>(`/api/connectors/${id}/login`, { fields }))}
-      onCancelLogin={id => void changeLogin(id, () => api<LoginView>(`/api/connectors/${id}/login`, undefined, 'DELETE'))}
+      onLogin={(id, fields) => void changeLogin(id, { fields })}
+      onCancelLogin={id => void changeLogin(id)}
     />
-    </>
   );
 }
