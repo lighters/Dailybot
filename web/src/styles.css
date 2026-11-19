@@ -1032,6 +1032,7 @@ button:hover:not(:disabled){background-color:var(--surface-2)}
 .routing-summary dd{margin:0;
   text-align:right;
   overflow-wrap:anywhere;}
+.routing-selected-model{overflow-wrap:anywhere}
 .connection-list{list-style:none;
   margin:12px 0 0;
   padding:0;}
@@ -1378,7 +1379,18 @@ details.task-steps-timeline[open]>.task-steps-summary{margin-bottom:4px}
 .settings-provider .settings-row-text small{line-height:26px}
 .settings-state-tag{display:inline-flex;align-items:center;gap:4px;padding:4px 8px;border-radius:var(--radius-s)}
 .settings-state-tag{font-size:12px;line-height:18px;background:var(--conversation-rail);color:var(--text-3);white-space:nowrap}
-.settings-auto-routing{display:flex;align-items:center;gap:20px;border-top:1px solid var(--line);margin-top:24px;padding:24px 0}
+.settings-default-model{display:flex;align-items:center;gap:20px;border-top:1px solid var(--line);margin-top:24px;padding:24px 0}
+.settings-button.model-preference-trigger{width:min(400px,60%);justify-content:space-between}
+.model-preference-trigger [data-slot="select-value"]{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.model-preference-trigger svg{flex-shrink:0}
+.model-preference-options{width:min(400px,calc(100vw - 74px));max-height:min(360px,42dvh);overflow:auto}
+.model-preference-options{padding:4px;border:1px solid var(--line-strong);border-radius:var(--radius-m)}
+.model-preference-options{background:var(--bg);color:var(--text)}
+.model-preference-options [data-slot="select-item"]{display:flex;align-items:center;min-height:44px;padding:8px 10px}
+.model-preference-options [data-slot="select-item"]{border-radius:var(--radius-s);overflow-wrap:anywhere;font-size:var(--font-footnote)}
+.model-preference-options [data-highlighted]{background:var(--conversation-rail)}
+.model-preference-options [data-selected]{color:var(--accent-text);font-weight:600}
+.model-preference-options [data-disabled]{color:var(--text-3)}
 .settings-provider{display:flex;align-items:center;gap:16px;padding:16px;border:1px solid var(--line)}
 .settings-provider{border-radius:var(--radius-l);background:var(--bg);text-align:left}
 .settings-provider-mark{display:grid;place-items:center;flex:0 0 38px;height:38px;border-radius:var(--radius-m)}
@@ -1518,6 +1530,9 @@ details.task-steps-timeline[open]>.task-steps-summary{margin-bottom:4px}
   .settings-directory-back{display:flex;align-items:center;gap:8px;min-height:44px;align-self:flex-start;padding:0}
   .settings-model-heading{display:block}
   .settings-model-heading>.settings-button{margin:16px 0 0}
+  .settings-default-model{flex-direction:column;align-items:stretch;gap:var(--space-2)}
+  .settings-default-model .settings-row-text{flex:auto}
+  .settings-button.model-preference-trigger{width:100%}
   .settings-provider{flex-wrap:wrap}
   .settings-provider>.settings-row-text{flex:1 1 120px}
   .settings-provider>.settings-button{margin-left:auto}

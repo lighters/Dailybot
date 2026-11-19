@@ -13,6 +13,8 @@
 
 ## 本轮
 
+- [默认模型选择](2026-11-19-default-model-acceptance.md)：工作区级指定模型、持久路由、跨设备状态与三宽验收。
+
 - [外观与主题配置](2026-11-16-appearance-themes-acceptance.md)：T3 风格预览卡、六套主题、自定义颜色与 JSON、本地偏好、三宽及独审修复；含 11/17 整卡点击及说明／返回对齐。
 
 - [桌面窗口按钮间距](2026-11-16-desktop-titlebar-spacing-acceptance.md)：客户端收起栏加宽 24px，三宽渲染与独立源码审阅；未安装发布。

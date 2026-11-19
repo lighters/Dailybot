@@ -14,6 +14,7 @@ const WAIT_MS = 10_000;
 const CONNECT = '/api/models/magpie';
 const REFRESH = `${CONNECT}/refresh`;
 const DISCONNECT = '/api/models/connections/magpie';
+const PREFERENCE = '/api/models/preference';
 
 type RequestRecord = { path: string; auth?: string; body: Record<string, unknown> };
 type Gate = { arrived: Promise<void>; release: () => void };
@@ -25,6 +26,7 @@ type Gateway = {
   status: number;
   malformed: boolean;
   tools: boolean;
+  failedModel?: string;
   gate?: { path: string; entered: () => void; wait: Promise<void> };
 };
 
@@ -92,6 +94,11 @@ async function fake(model = MODEL): Promise<Gateway> {
       await gate.wait;
     }
     if (path === '/v1/chat/completions') {
+      if (gateway.failedModel === body.model) {
+        response.writeHead(503, { 'content-type': 'application/json' });
+        response.end('{"error":{"message":"synthetic model unavailable"}}');
+        return;
+      }
       const messages = body.messages as { role: string }[];
       if (gateway.tools && !messages.some(message => message.role === 'tool')) {
         stream(response, { tool_calls: [{ index: 0, id: 'synthetic_lookup', type: 'function',
@@ -148,6 +155,59 @@ async function chat(application: Application) {
 function calls(application: Application) {
   return application.store.db.prepare('SELECT provider, model_id, status FROM calls ORDER BY rowid').all();
 }
+
+function setDefaultModel(model: { providerId: string; modelId: string } | null) {
+  return server!.inject({ method: 'PUT', url: PREFERENCE, payload: { model } });
+}
+
+test('a saved default controls actual requests, persists across restart and never substitutes another model', async () => {
+  const selected = { providerId: 'magpie', modelId: 'synthetic/strong' };
+  const gateway = await fake();
+  const ordinary = { id: MODEL, pricing: { completion: '0.000005' } };
+  gateway.catalog = { data: [ordinary, { id: selected.modelId }, { id: 'synthetic/embedding' }] };
+  const application = await open();
+  expect((await connect(gateway)).statusCode).toBe(200);
+  expect((await status()).routing.fast.modelId).toBe(MODEL);
+  expect((await status()).modelChoices).toEqual(expect.arrayContaining([
+    expect.objectContaining(selected), expect.objectContaining({ providerId: 'magpie', modelId: MODEL }),
+  ]));
+  expect((await status()).modelChoices).not.toContainEqual(expect.objectContaining({ modelId: 'synthetic/embedding' }));
+  expect((await setDefaultModel(selected)).statusCode).toBe(200);
+  expect((await setDefaultModel({ ...selected, modelId: 'synthetic/embedding' })).statusCode).toBe(409);
+  expect(await status()).toMatchObject({ modelPreference: selected, liveUsed: 0 });
+
+  const first = await chat(application);
+  expect(first.modelRoute?.candidates).toEqual([expect.objectContaining(selected)]);
+  expect(first.modelUsage).toMatchObject(selected);
+  expect(gateway.requests.filter(request => request.path === '/v1/chat/completions').map(request => request.body.model))
+    .toEqual([selected.modelId]);
+
+  await server!.close();
+  server = undefined;
+  await application.close();
+  app = undefined;
+  const reopened = await open();
+  expect(await status()).toMatchObject({ modelPreference: selected });
+  gateway.failedModel = selected.modelId;
+  expect((await chat(reopened)).status).toBe('failed');
+  expect(calls(reopened)).toEqual([
+    expect.objectContaining({ model_id: selected.modelId, status: 'done' }),
+    expect.objectContaining({ model_id: selected.modelId, status: 'error' }),
+  ]);
+
+  gateway.catalog = { data: [ordinary] };
+  expect((await server!.inject({ method: 'POST', url: REFRESH })).statusCode).toBe(200);
+  expect(await status()).toMatchObject({ modelPreference: selected, availability: { mode: 'unavailable', canRun: false } });
+  const rejected = await sendUnconfiguredChat(reopened);
+  expect(rejected.statusCode).toBe(409);
+  expect(rejected.json().code).toBe('MODEL_UNAVAILABLE');
+  expect(calls(reopened)).toHaveLength(2);
+
+  expect((await setDefaultModel(null)).statusCode).toBe(200);
+  expect(await status()).toMatchObject({ modelPreference: null, availability: { mode: 'live', canRun: true } });
+  expect((await chat(reopened)).modelUsage).toMatchObject({ providerId: 'magpie', modelId: MODEL });
+  expect(reopened.tasks.get(first.taskId).modelRoute).toEqual(first.modelRoute);
+});
 
 test('without an explicit connection ambient Magpie configuration never probes or routes', async () => {
   const gateway = await fake();

@@ -217,7 +217,7 @@ export function useModal<T extends HTMLElement = HTMLElement>(
     }
     // On the window, so Escape works wherever focus is, even on the page body after a click on the backdrop.
     const onKey = (event: KeyboardEvent) => {
-      if (!isEscape(event) || open.at(-1) !== dialog || !escape.current) return;
+      if (event.defaultPrevented || !isEscape(event) || open.at(-1) !== dialog || !escape.current) return;
       event.stopImmediatePropagation();
       escape.current();
     };

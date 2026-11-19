@@ -38,7 +38,7 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
     icon: 'sun', Component: AppearanceSettings },
   { id: 'notifications', label: '通知', group: '应用', description: '选择何时接收工作进展与提醒。',
     icon: 'bell', Component: NotificationSettings },
-  { id: 'models', label: '模型服务', group: '连接与沟通', description: 'Dailybot 根据任务档位，从已连接服务中自动选用模型。',
+  { id: 'models', label: '模型服务', group: '连接与沟通', description: '连接模型服务，或为工作区指定默认模型。',
     icon: 'chip', Component: ModelsSettings },
   { id: 'connections', label: '应用连接', group: '连接与沟通', description: '管理工作应用的连接与授权。',
     icon: 'link', Component: ConnectorSettings },

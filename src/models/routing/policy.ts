@@ -23,6 +23,8 @@ export interface RouteCandidate {
   crossTier: boolean;
 }
 
+export type ModelPreference = Pick<RouteCandidate, 'providerId' | 'modelId'>;
+
 export interface ModelRoute {
   tier: Tier;
   candidates: RouteCandidate[];
@@ -185,7 +187,7 @@ function supersededModels(models: readonly CatalogModel[]): ReadonlySet<CatalogM
   return superseded;
 }
 
-function suitableForChat(model: CatalogModel): boolean {
+export function suitableForChat(model: CatalogModel): boolean {
   return !UNSUITABLE_MODEL_PATTERNS.some((pattern) => pattern.test(model.modelId));
 }
 

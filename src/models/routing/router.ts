@@ -7,7 +7,10 @@ import {
   classifyTask,
   estimateInputTokens,
   rankCandidates,
+  suitableForChat,
   type CatalogModel,
+  type HealthSnapshot,
+  type ModelPreference,
   type ModelRoute,
   type RouteCandidate,
   type Tier,
@@ -16,6 +19,10 @@ import {
 const EXCLUDED_PROVIDERS: ReadonlySet<string> = new Set(['faux', 'dailybot']);
 const TIERS: readonly Tier[] = ['strong', 'fast', 'economy'];
 const UPGRADE_CONTEXT_RATIO = 0.7;
+
+function selectable(model: CatalogModel, health: HealthSnapshot): boolean {
+  return !health.needsReauth.has(model.providerId) && suitableForChat(model);
+}
 
 function outputPriceOf(model: Model<Api>): number | undefined {
   if (model.provider === MAGPIE_PROVIDER_ID) return magpieOutputPrice(model);
@@ -30,11 +37,13 @@ export class ModelRouter {
   private readonly models: Models;
   private readonly health: ModelHealth;
   private readonly now: () => Date;
+  private readonly preference: () => ModelPreference | null;
 
-  constructor(deps: { models: Models; health: ModelHealth; now?: () => Date }) {
+  constructor(deps: { models: Models; health: ModelHealth; now?: () => Date; preference?: () => ModelPreference | null }) {
     this.models = deps.models;
     this.health = deps.health;
     this.now = deps.now ?? (() => new Date());
+    this.preference = deps.preference ?? (() => null);
   }
 
   async refresh(signal?: AbortSignal): Promise<void> {
@@ -72,10 +81,30 @@ export class ModelRouter {
     return catalog;
   }
 
+  selectableModels(): ModelPreference[] {
+    const health = this.health.snapshot();
+    return this.catalog.filter(model => selectable(model, health)).map(({ providerId, modelId }) => ({ providerId, modelId }));
+  }
+
+  private findSelectable(preference: ModelPreference, health: HealthSnapshot): CatalogModel | undefined {
+    return this.catalog.find(model =>
+      model.providerId === preference.providerId && model.modelId === preference.modelId && selectable(model, health));
+  }
+
   route(task: TaskRecord): ModelRoute | undefined {
     const now = this.now();
     const health = this.health.snapshot();
     let tier = classifyTask(task);
+    const preference = this.preference();
+    if (preference) {
+      const model = this.findSelectable(preference, health);
+      return model && {
+        tier,
+        candidates: [{ ...preference, subscription: model.subscription, crossTier: false }],
+        policyVersion: ROUTING_POLICY_VERSION,
+        routedAt: now.toISOString(),
+      };
+    }
     if (tier === 'fast') {
       const first = rankCandidates(this.catalog, health, 'fast', now)[0];
       const firstModel = this.catalog.find((model) => model.providerId === first?.providerId && model.modelId === first.modelId);
@@ -101,6 +130,8 @@ export class ModelRouter {
   }
 
   connected(): boolean {
+    const preference = this.preference();
+    if (preference) return this.findSelectable(preference, this.health.snapshot()) !== undefined;
     return Object.values(this.preview()).some((candidate) => candidate !== undefined);
   }
 }

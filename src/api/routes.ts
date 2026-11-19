@@ -10,6 +10,7 @@ import { basename, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Application } from '../app/bootstrap.js';
 import { ApiKeyVerificationError } from '../models/key-verification.js';
+import type { ModelPreference } from '../models/routing/policy.js';
 import { ENTERPRISE_CODE_MAX } from '../models/enterprise.js';
 import { registerGroupRoutes } from './group-routes.js';
 import { botResponsibility } from '../bots/responsibility.js';
@@ -294,6 +295,22 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
     };
   });
   server.get('/api/models', async () => app.models.status());
+  server.put<{ Body: { model: ModelPreference | null } }>('/api/models/preference', {
+    schema: { body: {
+      type: 'object',
+      required: ['model'],
+      additionalProperties: false,
+      properties: { model: { anyOf: [
+        { type: 'null' },
+        {
+          type: 'object',
+          required: ['providerId', 'modelId'],
+          additionalProperties: false,
+          properties: { providerId: { type: 'string', minLength: 1 }, modelId: { type: 'string', minLength: 1 } },
+        },
+      ] } },
+    } },
+  }, async request => app.models.updateModelPreference(request.body.model));
   server.post<{
     Body: {
       dailyLiveRequests: number;

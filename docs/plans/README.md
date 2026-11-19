@@ -6,6 +6,7 @@
 
 | 文件 | 内容 |
 |---|---|
+| [2026-11-19-default-model.md](2026-11-19-default-model.md) | 工作区默认模型选择、持久设置、任务冻结与隔离验证 |
 | [2026-11-16-appearance-themes.md](2026-11-16-appearance-themes.md) | 参考 T3 的外观分区、独立浅深主题、本地配色创建与 JSON 导入导出；验证状态见验收记录 |
 | [2026-11-14-real-work-onboarding.md](2026-11-14-real-work-onboarding.md) | 用户批准去默认模拟与Alma借鉴引导；三线实现、主控119场景/恢复与独审已验 |
 | [2026-11-13-rex-repository-audit.md](2026-11-13-rex-repository-audit.md) | Rex 调度四路 agy 审计，证据门禁、独立分支与自动迭代边界 |

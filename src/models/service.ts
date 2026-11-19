@@ -31,6 +31,7 @@ import { readContextSettings, updateContextSettings } from '../bots/summary.js';
 import type { RequestBudget } from '../runtime/budget.js';
 import { ModelHealth } from './routing/health.js';
 import { ModelRouter } from './routing/router.js';
+import type { ModelPreference } from './routing/policy.js';
 import type { FreeErrorType } from '../contracts/free-errors.js';
 
 // The free provider has its own redeem/disconnect flow, so the generic connection endpoints never touch it.
@@ -42,6 +43,8 @@ const OAUTH_UNSUPPORTED = '该模型服务不支持订阅授权';
 const API_KEY_NOT_SAVED = 'API key 未保存，请检查后重试';
 const CATALOG_UNREADABLE = '模型授权存储无法读取，请检查后重试';
 const MODEL_NEEDS_REAUTH_MESSAGE = '模型授权已失效，请重新连接模型服务';
+const MODEL_PREFERENCE_KEY = 'model-preference';
+const MODEL_PREFERENCE_UNAVAILABLE = '指定的默认模型当前不可用，请重新选择模型或切回自动选择。';
 const LOGIN_OTHER_PROVIDER = '没有该模型服务的进行中授权';
 const NO_PENDING_CALLBACK = '没有等待中的授权';
 const FREE_NOT_OPEN = '免费模型暂未开放';
@@ -126,7 +129,11 @@ export class ModelService {
     if (!openai) throw new Error('Pi 模型目录缺少 openai');
     this.provider = openai;
     this.health = new ModelHealth(store);
-    this.router = new ModelRouter({ models: this.models, health: this.health });
+    this.router = new ModelRouter({
+      models: this.models,
+      health: this.health,
+      preference: () => this.modelPreference(),
+    });
     const selected = store.get<ModelSelection>('settings', 'model');
     if (selected?.mode === 'chatgpt' && selected.providerId === 'openai' && selected.modelId === 'gpt-6-astra') {
       store.put('settings', 'model', { ...selected, modelId: 'gpt-6.1-sol' });
@@ -135,6 +142,22 @@ export class ModelService {
   }
   selection(): ModelSelection {
     return readLegacySelection(this.store) ?? { mode: 'simulation', providerId: 'faux', modelId: 'faux-1' };
+  }
+  private modelPreference(): ModelPreference | null {
+    return this.store.get<ModelPreference | null>('settings', MODEL_PREFERENCE_KEY) ?? null;
+  }
+  updateModelPreference(model: ModelPreference | null) {
+    if (model && !this.modelChoices().some(choice => choice.providerId === model.providerId && choice.modelId === model.modelId)) {
+      throw new AppError(MODEL_PREFERENCE_UNAVAILABLE, 409);
+    }
+    this.store.transaction(() => this.store.put('settings', MODEL_PREFERENCE_KEY, model));
+    return { modelPreference: model };
+  }
+  private modelChoices() {
+    if (this.credentialsUnreadable || this.catalogError) return [];
+    return this.router.selectableModels()
+      .map(model => ({ ...model, providerName: this.rawProviders.get(model.providerId)?.name ?? model.providerId }))
+      .sort((left, right) => left.providerName.localeCompare(right.providerName) || left.modelId.localeCompare(right.modelId));
   }
   async connections(): Promise<ConnectionInfo[]> {
     const stored = new Map<string, AuthKind>();
@@ -163,6 +186,9 @@ export class ModelService {
     }
     if (this.router.connected()) {
       return { mode: 'live', canRun: true };
+    }
+    if (this.modelPreference()) {
+      return { mode: 'unavailable', canRun: false, reason: MODEL_PREFERENCE_UNAVAILABLE };
     }
     if (this.magpieCatalogError) {
       return {
@@ -238,6 +264,8 @@ export class ModelService {
     return {
       connections,
       routing: this.router.preview(),
+      modelPreference: this.modelPreference(),
+      modelChoices: this.modelChoices(),
       budget,
       maxConcurrentRequests: runtime.maxConcurrentRequests,
       autoSummary: context.autoSummary,

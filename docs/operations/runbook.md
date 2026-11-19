@@ -179,8 +179,15 @@ Magpie 目录基础价格按 USD/token 转为 USD/百万 token（policy 8）；�
    跳过后仍能建助手、浏览历史和准备草稿。单群发送会进入同一连接流程，不创建模拟回复、不消耗草稿/附件。
    成功后核对宿主可运行状态并返回原草稿，由用户主动发送；连接回调不自动发送或重答。
 2. 以 Dailybot 显示的连接状态为准（已连接 / 需要重新连接）。浏览器回调页成功只说明收到授权码。“断开”会同时清除该 provider 的健康记录。
-3. 连接后不再选择模型：Dailybot 按任务类型归入 `strong` / `fast` / `economy` 三档，并在提交任务时冻结最多 3 个候选；流开始前候选失败会按序降级，每次尝试计入预算。已开始的任务保留冻结的路由。没有任何连接时拒绝新的模型任务；开发/测试的Faux需显式启用。
-4. 档位规则（价格分界、归类规则、不适合聊天的模型排除名单、策略版本 `ROUTING_POLICY_VERSION`，当前为 8）在 `src/models/routing/policy.ts`，设计见 [model-auto-routing-design](../design/2026-10-16-model-auto-routing-design.md)。调整规则属于代码改动，需要对应测试。价格只在不同 provider 之间近似代表能力；同一 provider 的同系列里，`strong` 优先新一代、非速度变体的模型（例如只连 MiniMax 时，强力为 `MiniMax-M3`，快速为 `MiniMax-M2.7-highspeed`，经济为 `MiniMax-M3`）。连接页“当前自动选用”按当前目录即时计算；已提交任务保留提交时冻结的候选。
+3. 打开「设置 → 模型服务」总览，在服务列表下方找到「默认模型」。保留「自动选择」时，Dailybot 按任务类型归入
+   `strong` / `fast` / `economy` 三档并冻结最多 3 个候选。流开始前候选失败会按序降级，每次尝试计入预算。
+   手动选定后，新任务（含交办、计划和摘要）使用该模型并计入原预算。选中模型不可用时重新选择或切回自动。
+   已提交的任务沿用其冻结候选。没有任何连接时拒绝正式宿主的新模型任务。
+4. 档位规则（价格分界、归类规则、不适合聊天的模型排除名单、策略版本 `ROUTING_POLICY_VERSION`，当前为 8）在 `src/models/routing/policy.ts`，设计见 [model-auto-routing-design](../design/2026-10-16-model-auto-routing-design.md)。调整规则属于代码改动，需要对应测试。价格只在不同 provider 之间近似代表能力；同一 provider 的同系列里，`strong` 优先新一代、非速度变体的模型（例如只连 MiniMax 时，强力为 `MiniMax-M3`，快速为 `MiniMax-M2.7-highspeed`，经济为 `MiniMax-M3`）。「用量与预算」显示当前指定模型或按目录计算的自动候选。
+
+默认模型使用现有产品库的 `settings/model-preference` 记录。缺省或清空表示自动，升级无需 SQL 迁移。
+需要回退时先结束活动任务、停宿主并备份整个数据目录。旧版本忽略新增设置记录并继续自动选型，已冻结候选沿用原记录格式。
+恢复备份时保持同一数据目录仅由一个宿主打开。
 
 模型服务表单的“连接并验证”发送 `POST /api/models/connections/:providerId/api-key {key, verify:true}`：候选凭据只放在内存，先由 Pi 对该服务发送一条最小请求（15 秒、16 个输出 token、一次尝试），得到有效正文才保存。测试不计入 Dailybot 的任务请求预算，但服务商可能计入用量。401/403、402/429、网络与其他错误只返回固定中文及 `kind/status`，失败保留原凭据和路由。省略 `verify` 的旧保存接口保持兼容。关闭设置或返回服务列表会中止在途API Key验证；已提交成功的保存不能被浏览器关闭撤销。
 

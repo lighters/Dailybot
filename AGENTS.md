@@ -21,7 +21,7 @@ Dailybot 是基于 Pi Durable 的个人工作助手。以 [Grok Bot](https://x.a
 
 - 先检查 Git 状态、相关代码、实际运行与已有验收，再决定修改。用户明确的任务授权与约束优先；普通可逆实现选择自行解决，不重复申请已有授权。
 - 持续完成已授权的实现、相关验证和可访问交付。缺少平台、账号、成本范围或部署目标时，只阻塞依赖该信息的工作，继续其余部分。
-- 保持用户选择的开发模型和设置。真实模型由 Dailybot 按档位自动选择，规则见 [docs/design/2026-10-16-model-auto-routing-design.md](docs/design/2026-10-16-model-auto-routing-design.md)；`pnpm dev` 与显式 `testSimulation: true` 的隔离夹具使用 Faux；正式宿主未连接时拒绝新模型任务，不默认模拟。不能将模型设置改动混入无关任务。
+- 保持用户选择的开发模型和设置。真实模型可由用户在模型服务设置中指定，也可由 Dailybot 按档位自动选择，规则见 [模型路由设计](docs/design/2026-10-16-model-auto-routing-design.md)。`pnpm dev` 与显式 `testSimulation: true` 的隔离夹具使用 Faux。正式宿主未连接时拒绝新模型任务。不能将模型设置改动混入无关任务。
 - 对照 Grok Bot 的用户工作流程，按 ROADMAP 的阶段交付。避免一次铺开多个 Connector、多个运行时或完整云电脑平台。
 - 新功能同时更新受影响的说明与验收证据；路线图中的“计划”只能在完成对应验收后改为“已验证”。
 

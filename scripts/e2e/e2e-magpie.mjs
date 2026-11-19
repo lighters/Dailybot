@@ -3,6 +3,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 
 const out = process.argv[2];
 const base = process.env.DAILYBOT_E2E_BASE;
@@ -15,6 +16,7 @@ mkdirSync(out, { recursive: true });
 const { chromium } = createRequire(import.meta.url)(playwrightPkg);
 const KEY = 'synthetic-magpie-e2e-key';
 const TIMEOUT_MS = 30_000;
+const MODELS_API = '**/api/models';
 const assertions = [];
 function check(condition, label) {
   if (!condition) throw new Error(label);
@@ -73,11 +75,17 @@ try {
     await selectMagpie();
   }
   const row = page.locator('.connection-row').filter({ has: page.getByText('Magpie', { exact: true }) });
+  const picker = page.getByRole('combobox', { name: '默认模型', exact: true });
+  const pickerGroup = page.locator('.settings-default-model');
+  const back = page.locator('.settings-pane').getByRole('button', { name: '模型服务', exact: true });
   async function shots(label, locator = row) {
     for (const width of [1280, 1920, 375]) {
       await page.setViewportSize({ width, height: width === 375 ? 812 : 900 });
       await locator.scrollIntoViewIfNeeded();
-      const overflow = await page.evaluate(() => ({ width: innerWidth, scroll: document.documentElement.scrollWidth }));
+      const overflow = await page.evaluate(() => {
+        const pane = document.querySelector('.settings-pane') ?? document.documentElement;
+        return { width: pane.clientWidth, scroll: pane.scrollWidth };
+      });
       check(overflow.scroll <= overflow.width, `${label} ${width}: no horizontal overflow`);
       await page.screenshot({ path: join(out, `magpie-${label}-${width}.png`) });
     }
@@ -107,7 +115,7 @@ try {
   }
   await json('/__e2e/magpie/control', { mode: 'ok' });
   await action(row.getByRole('button', { name: '检查并连接', exact: true }), '/api/models/magpie');
-  await row.getByText('目录中有 1 个模型', { exact: true }).waitFor();
+  await row.getByText('目录中有 2 个模型', { exact: true }).waitFor();
   const connected = await json('/api/models');
   check(connected.connections.find(connection => connection.providerId === 'magpie')?.status === 'connected',
     'explicit UI connection is persisted');
@@ -123,8 +131,63 @@ try {
   await page.reload();
   await page.locator('.settings-dialog').waitFor();
   await selectMagpie();
-  await row.getByText('目录中有 1 个模型', { exact: true }).waitFor();
+  await row.getByText('目录中有 2 个模型', { exact: true }).waitFor();
   check((await json('/__e2e/magpie')).counters.completions === 0, 'page reload issues no inference');
+  await back.click();
+  await picker.getByText('自动选择', { exact: true }).waitFor();
+  check(await picker.count() === 1, 'the settings overview has a single default model control');
+  await shots('default-auto', pickerGroup);
+  await picker.press('Enter');
+  const models = page.getByRole('listbox', { name: '默认模型' });
+  const strongOption = models.getByRole('option', { name: `${fixture.strongModel} · Magpie`, exact: true });
+  await strongOption.waitFor();
+  await page.keyboard.press('Escape');
+  await models.waitFor({ state: 'hidden' });
+  check(await picker.evaluate(el => el === document.activeElement), 'Escape returns focus to the model control');
+  const staleRead = Promise.withResolvers();
+  const releaseRead = Promise.withResolvers();
+  const delaySavedRead = async route => {
+    const response = await route.fetch();
+    if ((await response.json()).modelPreference?.modelId === fixture.strongModel) {
+      staleRead.resolve();
+      await releaseRead.promise;
+    }
+    await route.fulfill({ response });
+  };
+  await page.route(MODELS_API, delaySavedRead);
+  try {
+    await picker.press('Enter');
+    await action(strongOption, '/api/models/preference', 'PUT');
+    await Promise.race([staleRead.promise, delay(TIMEOUT_MS, undefined, { ref: false }).then(() => {
+      throw new Error('Expected to delay a read of the saved default model');
+    })]);
+    const otherClient = await page.request.put(`${base}/api/models/preference`, {
+      data: { model: { providerId: 'magpie', modelId: 'fixture/chat' } },
+    });
+    check(otherClient.ok(), 'another client can change the workspace default model');
+    await picker.getByText('fixture/chat · Magpie', { exact: true }).waitFor();
+  } finally {
+    releaseRead.resolve();
+    await page.unrouteAll({ behavior: 'wait' });
+  }
+  await page.locator('.model-preference-trigger[data-readonly]').waitFor({ state: 'hidden' });
+  check((await picker.textContent()).includes('fixture/chat · Magpie'), 'a delayed settings response cannot overwrite the newer model');
+  await picker.press('Enter');
+  await action(strongOption, '/api/models/preference', 'PUT');
+  await picker.getByText(fixture.strongModel, { exact: false }).waitFor();
+  await shots('default-manual', pickerGroup);
+  await page.reload();
+  await picker.getByText(fixture.strongModel, { exact: false }).waitFor();
+  const selected = await json('/api/models');
+  check(selected.modelPreference.modelId === fixture.strongModel && selected.liveUsed === 0,
+    'the chosen model survives settings reload without reserving a request');
+  await page.setViewportSize({ width: 375, height: 812 });
+  await picker.click();
+  await strongOption.waitFor();
+  await page.screenshot({ path: join(out, 'magpie-default-options-375.png') });
+  await page.keyboard.press('Escape');
+  await models.waitFor({ state: 'hidden' });
+  await page.setViewportSize({ width: 1280, height: 900 });
   await page.getByRole('button', { name: '关闭设置', exact: true }).click();
   await page.locator('#chat-composer').fill('请核对三项合成工作并回复离线验收标记。');
   const bots = await json('/api/bots');
@@ -150,8 +213,8 @@ try {
   const answered = await json('/__e2e/magpie');
   check(answered.counters.completions > 0 && answered.liveCalls > 0 && answered.calls.length > 0,
     'real inference is present in both fixture counter and product request ledger');
-  check(answered.calls.every(call => call.provider === 'magpie' && call.model_id === 'fixture/chat' && call.status === 'done'),
-    'ledger records successful Magpie requests');
+  check(answered.calls.every(call => call.provider === 'magpie' && call.model_id === fixture.strongModel && call.status === 'done'),
+    'ledger records successful requests for the manually selected model');
   const beforeDisconnect = await json('/api/models');
   await openSettings();
   await action(row.getByRole('button', { name: '断开', exact: true }), '/api/models/connections/magpie', 'DELETE');
@@ -163,6 +226,13 @@ try {
   check(JSON.stringify(disconnected.budget) === JSON.stringify(before.budget)
     && disconnected.liveUsed === beforeDisconnect.liveUsed, 'disconnect preserves budgets and request usage');
   await shots('disconnected');
+  await back.click();
+  await picker.getByText('不可用', { exact: false }).waitFor();
+  check((await json('/api/models')).availability.mode === 'unavailable', 'disconnect retains the selection and blocks new model requests');
+  await picker.click();
+  await action(models.getByRole('option', { name: '自动选择', exact: true }), '/api/models/preference', 'PUT');
+  await picker.getByText('自动选择', { exact: true }).waitFor();
+  check((await json('/api/models')).modelPreference === null, 'switching back to automatic mode clears the fixed selection');
   await page.reload();
   await page.locator('.settings-dialog').waitFor();
   await selectMagpie();

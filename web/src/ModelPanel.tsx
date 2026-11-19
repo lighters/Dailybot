@@ -1,4 +1,6 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { Select, SelectContent, SelectTrigger, SelectValue } from '@ui-sdk/react/select';
+import type { ModelPreference } from '../../src/models/routing/policy';
 import {
   api,
   ApiError,
@@ -19,6 +21,7 @@ import { Icon } from './icons';
 
 type Tier = keyof typeof TIER_LABELS;
 type Candidate = { providerId: string; modelId: string };
+type ModelChoice = ModelPreference & { providerName: string };
 export type ConnectionStatus = 'disconnected' | 'connected' | 'needs_reauth';
 export type ConnectionInfo = {
   providerId: string;
@@ -31,6 +34,8 @@ export type LoginInfo = { status: string; url?: string; message?: string; host?:
 export type ModelState = {
   connections: ConnectionInfo[];
   routing: Partial<Record<Tier, Candidate>>;
+  modelPreference?: ModelPreference | null;
+  modelChoices?: ModelChoice[];
   liveLimit: number;
   liveUsed: number;
   lifetimeLiveUsed?: number;
@@ -56,7 +61,9 @@ const STATUS_LABELS: Record<ConnectionStatus, string> = {
 };
 const EMPTY_CONNECTIONS = '还没有连接模型服务，连接后即可开始真实任务。';
 const LOADING = '正在读取模型连接…';
-const ROUTING_NOTE = '系统按任务自动选用模型，并在失败时依次降级；这里只读，不能手动指定。';
+const ROUTING_NOTE = '系统按任务档位自动选用模型，并在失败时依次降级。';
+const MANUAL_MODEL_NOTE = '工作区的新任务固定使用此模型，包括计划和摘要。';
+const AUTO_MODEL_OPTION = { value: 'auto', label: '自动选择' };
 const FREE_TITLE = '使用 Dailybot 免费模型';
 const FREE_PRIVACY_NOTICE = '免费模型的请求会经过 Dailybot 服务器转发给 MiniMax。服务器只记录次数和 token 用量，不保存对话内容。'
   + '连接自己的模型后，请求将直接发往你选择的服务。';
@@ -265,7 +272,7 @@ export function FreeUsageRow({ usage }: { usage?: FreeUsage }) {
 
 export function ConnectionsOverview({ state }: { state: ModelState }) {
   const anyConnected = state.connections.some(c => c.status !== 'disconnected');
-  const anyRouted = TIERS.some(tier => state.routing[tier]);
+  const anyRouted = state.modelPreference ? state.availability?.canRun : TIERS.some(tier => state.routing[tier]);
   return (
     <>
       {state.catalogError && (
@@ -279,7 +286,12 @@ export function ConnectionsOverview({ state }: { state: ModelState }) {
         </p>
         <p className="small muted">累计真实请求 {state.lifetimeLiveUsed ?? 0} 次</p>
       </div>
-      <RoutingSummary routing={state.routing} />
+      {state.modelPreference ? (
+        <div className="routing-summary">
+          <h3>当前指定模型</h3>
+          <p className="routing-selected-model">{modelChoiceLabel(state, state.modelPreference)}</p>
+        </div>
+      ) : <RoutingSummary routing={state.routing} />}
       {state.availability?.mode === 'unavailable' && (
         <p className="error small" role="alert">
           {state.availability.reason?.trim() || '已保存的模型配置当前不可用，请检查或重新连接服务。'}
@@ -315,6 +327,64 @@ function RoutingSummary({ routing }: { routing: ModelState['routing'] }) {
   );
 }
 
+function modelChoiceKey(model: ModelPreference): string {
+  return JSON.stringify([model.providerId, model.modelId]);
+}
+
+function modelChoiceLabel(state: ModelState, model: ModelPreference): string {
+  const providerName = state.modelChoices?.find(choice => choice.providerId === model.providerId)?.providerName
+    ?? state.connections.find(connection => connection.providerId === model.providerId)?.name;
+  return `${model.modelId} · ${providerName ?? model.providerId}`;
+}
+
+function DefaultModelPicker({ state, busy, onChange }: {
+  state: ModelState;
+  busy: boolean;
+  onChange: (model: ModelPreference | null) => void;
+}) {
+  const helpId = useId();
+  const choices = state.modelChoices ?? [];
+  const saved = state.modelPreference;
+  const value = saved ? modelChoiceKey(saved) : AUTO_MODEL_OPTION.value;
+  const items: { value: string; label: string; disabled?: boolean }[] = [
+    AUTO_MODEL_OPTION,
+    ...choices.map(choice => ({ value: modelChoiceKey(choice), label: `${choice.modelId} · ${choice.providerName}` })),
+  ];
+  if (saved && !items.some(item => item.value === value)) {
+    items.push({ value, label: `${modelChoiceLabel(state, saved)} · 不可用`, disabled: true });
+  }
+  return (
+    <div className="settings-default-model">
+      <div className="settings-row-text">
+        <strong>默认模型</strong>
+        <small id={helpId}>
+          {saved ? MANUAL_MODEL_NOTE : choices.length ? ROUTING_NOTE : '连接模型服务后即可指定默认模型。'}
+        </small>
+      </div>
+      <Select
+        items={items}
+        value={value}
+        disabled={!saved && choices.length === 0}
+        readOnly={busy}
+        onValueChange={next => {
+          if (next === AUTO_MODEL_OPTION.value) {
+            onChange(null);
+            return;
+          }
+          const choice = choices.find(item => modelChoiceKey(item) === next);
+          if (choice) onChange({ providerId: choice.providerId, modelId: choice.modelId });
+        }}
+      >
+        <SelectTrigger className="settings-button model-preference-trigger" aria-label="默认模型" aria-describedby={helpId}>
+          <SelectValue />
+          <Icon name="chevron"/>
+        </SelectTrigger>
+        <SelectContent className="model-preference-options" aria-label="默认模型" align="end" sideOffset={4} />
+      </Select>
+    </div>
+  );
+}
+
 function ModelSettingsHeading({ title = '模型服务', children }: { title?: string; children?: ReactNode }) {
   const heading = useRef<HTMLHeadingElement>(null);
   const previousTitle = useRef(title);
@@ -325,7 +395,7 @@ function ModelSettingsHeading({ title = '模型服务', children }: { title?: st
   return <header className="settings-model-heading">
     <div className="settings-pane-header">
       <h2 ref={heading} id="settings-section-title" tabIndex={-1}>{title}</h2>
-      <p>Dailybot 根据任务档位，从已连接服务中自动选用模型。</p>
+      {title === '模型服务' && <p>连接模型服务，或为工作区指定默认模型。</p>}
     </div>
     {children}
   </header>;
@@ -364,6 +434,15 @@ export function UsageSettings({ view = 'all' }: { view?: 'all' | 'models' | 'usa
   const mounted = useRef(false);
   const keyVerification = useRef<AbortController | undefined>(undefined);
   const inAction = useRef(false);
+  const modelReadGeneration = useRef(0);
+  const appliedModelRead = useRef(0);
+  const magpieRead = useRef(0);
+  function applyModelState(next: ModelState, generation: number) {
+    if (generation < appliedModelRead.current) return false;
+    appliedModelRead.current = generation;
+    setState(next);
+    return true;
+  }
   useEffect(() => {
     mounted.current = true;
     return () => {
@@ -375,13 +454,13 @@ export function UsageSettings({ view = 'all' }: { view?: 'all' | 'models' | 'usa
     let active = true;
     let timer: number | undefined;
 
-    const poll = () =>
-      api<ModelState>('/api/models')
+    const poll = () => {
+      const generation = ++modelReadGeneration.current;
+      return api<ModelState>('/api/models')
         .then(s => {
-          if (!active) return;
+          if (!active || !applyModelState(s, generation)) return;
           const wasPending = pendingLoginRef.current;
           pendingLoginRef.current = s.login.status === 'pending' ? s.login.providerId : undefined;
-          setState(s);
           setReadError('');
           if (!budgetDirty.current) {
             setDailyLimit(s.budget.dailyLiveRequests);
@@ -396,8 +475,11 @@ export function UsageSettings({ view = 'all' }: { view?: 'all' | 'models' | 'usa
           }
         })
         .catch((failure: unknown) => {
-          if (active) setReadError(failure instanceof ApiError ? failure.message : '读取模型服务失败，请检查宿主连接。');
+          if (active && generation === modelReadGeneration.current) {
+            setReadError(failure instanceof ApiError ? failure.message : '读取模型服务失败，请检查宿主连接。');
+          }
         });
+    };
 
     const resetTimer = (connected: boolean) => {
       if (timer) window.clearInterval(timer);
@@ -447,12 +529,13 @@ export function UsageSettings({ view = 'all' }: { view?: 'all' | 'models' | 'usa
   async function freeAction(run: () => Promise<ModelState>, connected: boolean) {
     if (inAction.current) return;
     inAction.current = true;
+    const generation = ++modelReadGeneration.current;
     setBusy(true);
     setFreeError('');
     try {
       const next = await run();
       if (!mounted.current) return;
-      setState(next);
+      if (!applyModelState(next, generation)) setReadRetry(value => value + 1);
       onChangedRef.current(connected);
     } catch (e) {
       if (mounted.current) setFreeError((e as Error).message);
@@ -470,10 +553,12 @@ export function UsageSettings({ view = 'all' }: { view?: 'all' | 'models' | 'usa
     setError('');
     try {
       await api(url, body, method, operation?.signal);
+      const generation = ++modelReadGeneration.current;
       const next = await api<ModelState>('/api/models');
       if (!mounted.current || operation?.signal.aborted) return false;
-      setState(next);
-      if (next.login.status === 'pending') pendingLoginRef.current = next.login.providerId;
+      if (applyModelState(next, generation) && next.login.status === 'pending') {
+        pendingLoginRef.current = next.login.providerId;
+      }
       onChangedRef.current(connected);
       return true;
     } catch (e) {
@@ -589,11 +674,11 @@ export function UsageSettings({ view = 'all' }: { view?: 'all' | 'models' | 'usa
             </p>
           )}
           </div>
-          <div className="settings-auto-routing">
-            <div className="settings-row-text"><strong>按档位自动选用</strong>
-              <small>助手使用经济、快速或强力档位，失败时按现有规则降级。</small></div>
-            <span className="settings-state-tag">自动</span>
-          </div>
+          <DefaultModelPicker
+            state={state}
+            busy={busy}
+            onChange={model => void action('/api/models/preference', { model }, 'PUT')}
+          />
         </section>}
         {catalogOpen && <div className="settings-group">
           <label className="settings-directory-search">
@@ -649,9 +734,12 @@ export function UsageSettings({ view = 'all' }: { view?: 'all' | 'models' | 'usa
                 connection={connection}
                 magpie={state.magpie}
                 busy={busy}
-                onBusyChanged={setBusy}
+                onBusyChanged={pending => {
+                  if (pending) magpieRead.current = ++modelReadGeneration.current;
+                  setBusy(pending);
+                }}
                 onStateChanged={(next, connected) => {
-                  setState(next);
+                  if (!applyModelState(next, magpieRead.current)) setReadRetry(value => value + 1);
                   onChangedRef.current(connected);
                 }}
               />
