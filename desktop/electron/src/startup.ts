@@ -1,5 +1,5 @@
 // The startup decision and flow, ported from the removed Tauri shell's startup.rs and decide_startup in host.rs.
-// Everything the flow touches (service manager, dialogs, windows, tray) arrives through StartupPorts.
+// The service manager, dialogs and windows arrive through StartupPorts.
 import { join } from 'node:path';
 import type { ServiceManager, ServiceStatus } from '../../../src/service/manager';
 import { hostErrorText, sameInstall, waitHealthy, type HealthSummary } from './host';
@@ -56,7 +56,6 @@ export interface StartupPorts {
   openHost(port: number): Promise<void>;
   onReady(port: number, instance: string | null): void;
   setState(state: HostState): void;
-  setHostLabel(label: 'starting' | 'running' | 'stopped' | 'failed'): void;
   quit(): void;
   logDir: string;
   /** Replaces the real wait between health polls. */
@@ -121,7 +120,6 @@ async function run(payloadRoot: string, ports: StartupPorts): Promise<void> {
   switch (decision.kind) {
     case 'needsMove':
       ports.setState({ phase: 'blocked', message: NEEDS_MOVE });
-      ports.setHostLabel(status.running ? 'running' : 'stopped');
       return;
     case 'confirmTakeover':
       if (!(await ports.confirmTakeover())) {
@@ -150,6 +148,5 @@ export async function runStartup(payloadRoot: string, ports: StartupPorts): Prom
   } catch (error) {
     const text = error instanceof StartupFailure ? error.message : hostErrorText(error);
     ports.setState({ phase: 'failed', error: text, logDir: ports.logDir });
-    ports.setHostLabel('failed');
   }
 }

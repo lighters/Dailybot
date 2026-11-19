@@ -29,7 +29,7 @@ export function offer(version: string, failedVersion: string | null, manual: boo
   return manual ? 'retry' : 'skip';
 }
 
-/** A result's tray line, kept through automatic checks that find nothing new. */
+/** A result's menu status, kept through automatic checks that find nothing new. */
 export interface KeptLine {
   text: string;
   /** The line offers "点此重试"; it is only clickable while the found update holds `version`. */
@@ -56,7 +56,7 @@ export function keptLineUse(
   return { kind: 'show', backsRetry: kept.retry && kept.version === found.version };
 }
 
-/** The tray's short form of a result, and whether clicking it reopens the update prompt. */
+/** The menu's short form of a result, and whether clicking it reopens the update prompt. */
 export function resultLine(result: UpdateResult): { text: string; retry: boolean } {
   const lines: Record<Outcome, { text: string; retry: boolean }> = {
     Updated: { text: `${UPDATED_LINE_PREFIX}${result.version}`, retry: false },

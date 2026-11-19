@@ -51,12 +51,11 @@ const SCRIPT_FAILED_LOG = 'a script on the host page did not run';
 const EXTERNAL_FAILED_LOG = 'the system browser did not open a link';
 
 /**
- * The bundled `ui` and `icons` directories. Packaged, electron-builder copies them next to `build` in the app
- * directory; in development the app directory is desktop/electron/app and they sit beside it.
+ * The bundled `ui` directory sits next to `build`. During development it sits beside `desktop/electron/app`.
  */
-export function shellDir(name: 'ui' | 'icons'): string {
+export function shellUiDir(): string {
   const appPath = app.getAppPath();
-  return app.isPackaged ? join(appPath, name) : resolve(appPath, '..', name);
+  return app.isPackaged ? join(appPath, 'ui') : resolve(appPath, '..', 'ui');
 }
 
 export interface WindowHooks {
@@ -180,7 +179,7 @@ export class ShellWindows {
     }
     const window = this.localWindow({ title: SETTINGS_TITLE, width: SETTINGS_WIDTH, height: SETTINGS_HEIGHT });
     this.settings = window;
-    window.webContents.loadFile(join(shellDir('ui'), SETTINGS_PAGE)).catch(() => {
+    window.webContents.loadFile(join(shellUiDir(), SETTINGS_PAGE)).catch(() => {
       window.destroy();
       void dialog.showMessageBox({ type: 'error', message: SETTINGS_FAILED });
     });
@@ -225,7 +224,7 @@ export class ShellWindows {
     answer?.(accept);
   }
 
-  /** Brings an open prompt to the front; the tray's update entry lands here while the prompt is waiting. */
+  /** Brings an open prompt to the front when the user chooses the update again. */
   focusPrompt(): void {
     if (!isLive(this.prompt)) return;
     this.prompt.show();
@@ -249,7 +248,7 @@ export class ShellWindows {
     this.prompt = window;
     window.on('close', () => this.answerPrompt(false));
     try {
-      await window.webContents.loadFile(join(shellDir('ui'), PROMPT_PAGE));
+      await window.webContents.loadFile(join(shellUiDir(), PROMPT_PAGE));
       return true;
     } catch {
       return false;
@@ -276,10 +275,10 @@ export class ShellWindows {
   }
 
   private loadLocal(contents: WebContents, page: string): void {
-    contents.loadFile(join(shellDir('ui'), page)).catch(() => this.hooks.log(PAGE_LOAD_FAILED_LOG));
+    contents.loadFile(join(shellUiDir(), page)).catch(() => this.hooks.log(PAGE_LOAD_FAILED_LOG));
   }
 
-  /** Closing only hides: the client stays in the menu bar and the host keeps running. */
+  /** Closing only hides: the Dock reopens the window and the host keeps running. */
   private hideOnClose(window: BrowserWindow): void {
     window.on('close', (event) => {
       if (this.quitting) return;

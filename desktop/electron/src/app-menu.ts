@@ -1,15 +1,19 @@
-// The macOS app menu. Kept apart from tray.ts, which loads Electron itself, so tests can read the template.
 import type { MenuItemConstructorOptions } from 'electron';
 import { SHORTCUTS, accelerator, type Shortcut, type ShortcutAction } from '../../../src/contracts/shortcuts';
 
-export const MENU_CHECK_UPDATES = 'check-updates';
-export const MENU_UPDATE_SETTINGS = 'update-settings';
-export const CHECK_UPDATES_LABEL = '检查更新';
-export const UPDATE_SETTINGS_LABEL = '更新设置…';
+const CHECK_UPDATES_LABEL = '检查更新';
+const UPDATE_SETTINGS_LABEL = '更新设置…';
+const LOGS_LABEL = '打开日志目录';
+const UNINSTALL_LABEL = '卸载后台服务…';
 const MENU_SETTINGS = 'settings';
+const MENU_UPDATE_STATUS = 'update-status';
+const MENU_CHECK_UPDATES = 'check-updates';
+
+interface UpdateMenu {
+  getMenuItemById(id: string): Pick<MenuItemConstructorOptions, 'label' | 'enabled'> | null;
+}
 
 export interface MenuActions {
-  open(): void;
   logs(): void;
   /** The "更新到 <版本>" entry. */
   updateStatus(): void;
@@ -20,7 +24,6 @@ export interface MenuActions {
   /** A page shortcut chosen from the menu (Design.md 快捷键). */
   shortcut(action: ShortcutAction): void;
   uninstall(): void;
-  quit(): void;
 }
 
 function shortcut(action: ShortcutAction): Shortcut {
@@ -43,18 +46,21 @@ function pageShortcut(action: ShortcutAction, actions: MenuActions): MenuItemCon
   };
 }
 
-/** The default macOS menu with 检查更新, 更新设置… and 设置… (⌘,) after "About Dailybot", and the page shortcuts. */
-export function appMenuTemplate(actions: MenuActions): MenuItemConstructorOptions[] {
+export function appMenuTemplate(actions: MenuActions, updateText: string): MenuItemConstructorOptions[] {
   const settings = shortcut('settings');
   return [
     {
       role: 'appMenu',
       submenu: [
         { role: 'about' },
+        { id: MENU_UPDATE_STATUS, label: updateText, enabled: false, click: actions.updateStatus },
         { id: MENU_CHECK_UPDATES, label: CHECK_UPDATES_LABEL, click: actions.checkUpdates },
-        { id: MENU_UPDATE_SETTINGS, label: UPDATE_SETTINGS_LABEL, click: actions.updateSettings },
+        { label: UPDATE_SETTINGS_LABEL, click: actions.updateSettings },
         // Registered: setting the page's hash twice is harmless, and ⌘, then also works from the update windows.
         { id: MENU_SETTINGS, label: settings.label, accelerator: accelerator(settings), click: actions.webSettings },
+        { type: 'separator' },
+        { label: LOGS_LABEL, click: actions.logs },
+        { label: UNINSTALL_LABEL, click: actions.uninstall },
         { type: 'separator' },
         { role: 'services' },
         { type: 'separator' },
@@ -79,4 +85,14 @@ export function appMenuTemplate(actions: MenuActions): MenuItemConstructorOption
     },
     { role: 'windowMenu' },
   ];
+}
+
+export function updateMenuStatus(menu: UpdateMenu, message: string, actionable: boolean, updating: boolean): void {
+  const status = menu.getMenuItemById(MENU_UPDATE_STATUS);
+  const check = menu.getMenuItemById(MENU_CHECK_UPDATES);
+  if (status !== null) {
+    status.label = message;
+    status.enabled = actionable;
+  }
+  if (check !== null) check.enabled = !updating;
 }

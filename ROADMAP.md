@@ -30,6 +30,9 @@ PR #93审阅补修：非法网关配置拒绝启动，重装/接管继承原地�
 2026-11-16 桌面窗口间距局部修复：客户端收起栏由 72px 加宽至 96px，给绿色窗口按钮与竖线增加 24px 留白；
 [验证范围与本地状态](docs/operations/2026-11-16-desktop-titlebar-spacing-acceptance.md)，不代表已安装或发布。
 
+2026-11-19 桌面客户端移除 macOS 右上角的 Dailybot 状态图标，维护操作归入左上角的 Dailybot 应用菜单。
+[验收记录](docs/operations/2026-11-19-desktop-menu-acceptance.md)。
+
 2026-11-16 主题配置：参考 T3 Code，新增设置 → 外观，提供六套预设、整卡选用、独立浅深选择及本地主题创建／导入导出，已补说明换行与返回按钮对齐；
 [实施合同](docs/plans/2026-11-16-appearance-themes.md) · [验收与本地交付状态](docs/operations/2026-11-16-appearance-themes-acceptance.md)。
 主题仅保存于当前设备，不改变模型与预算，不代表已安装发布。

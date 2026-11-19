@@ -1,9 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { createElement, createRef } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { MenuItemConstructorOptions } from 'electron';
-import { appMenuTemplate, type MenuActions } from '../desktop/electron/src/app-menu';
+import { appMenuTemplate, updateMenuStatus, type MenuActions } from '../desktop/electron/src/app-menu';
 import {
   SHORTCUTS, accelerator, composing, shortcutFor, shortcutKeys, shortcutScript, type KeyPress, type ShortcutAction,
 } from '../src/contracts/shortcuts';
@@ -101,15 +101,55 @@ type Item = MenuItemConstructorOptions;
 const calls: ShortcutAction[] = [];
 const noop = () => {};
 const actions: MenuActions = {
-  open: noop, logs: noop, updateStatus: noop, checkUpdates: noop, updateSettings: noop, webSettings: noop,
-  uninstall: noop, quit: noop, shortcut: action => calls.push(action),
+  logs: noop, updateStatus: noop, checkUpdates: noop, updateSettings: noop, webSettings: noop,
+  uninstall: noop, shortcut: action => calls.push(action),
 };
 function items(template: Item[]): Item[] {
   return template.flatMap(item => [item, ...(Array.isArray(item.submenu) ? items(item.submenu) : [])]);
 }
 
 describe('Mac client menu', () => {
-  const all = items(appMenuTemplate(actions));
+  const all = items(appMenuTemplate(actions, '已是最新版本'));
+
+  it('keeps the desktop maintenance actions in the Dailybot application menu', () => {
+    const calls: string[] = [];
+    const maintenanceActions: MenuActions = {
+      ...actions,
+      logs: () => calls.push('logs'),
+      uninstall: () => calls.push('uninstall'),
+    };
+    const menu = appMenuTemplate(maintenanceActions, '已是最新版本').find(item => item.role === 'appMenu');
+    const entries = Array.isArray(menu?.submenu) ? menu.submenu : [];
+    for (const label of ['打开日志目录', '卸载后台服务…']) {
+      const matches = entries.filter(item => item.label === label);
+      expect(matches).toHaveLength(1);
+      (matches[0]?.click as (() => void) | undefined)?.();
+    }
+    expect(calls).toEqual(['logs', 'uninstall']);
+  });
+
+  it('shows a disabled status or lets the user reopen an available update from the app menu', () => {
+    expect(all.find(item => item.label === '已是最新版本')?.enabled).toBe(false);
+    const openUpdate = vi.fn();
+    const entries = items(appMenuTemplate({ ...actions, updateStatus: openUpdate }, '正在检查更新…'));
+    const menu = { getMenuItemById: (id: string) => entries.find(item => item.id === id) ?? null };
+    updateMenuStatus(menu, '更新到 0.2', true, false);
+    const pending = entries.find(item => item.label === '更新到 0.2');
+    expect(pending?.enabled).toBe(true);
+    (pending?.click as (() => void) | undefined)?.();
+    expect(openUpdate).toHaveBeenCalledOnce();
+  });
+
+  it('keeps the progress window accessible through one menu action during an update', () => {
+    const progress = '正在更新：下载 42%';
+    const entries = items(appMenuTemplate(actions, '更新到 0.2'));
+    const menu = { getMenuItemById: (id: string) => entries.find(item => item.id === id) ?? null };
+    updateMenuStatus(menu, progress, true, true);
+    expect(entries.find(item => item.label === progress)?.enabled).toBe(true);
+    expect(entries.find(item => item.label === '检查更新')?.enabled).toBe(false);
+    updateMenuStatus(menu, '更新到 0.2', true, false);
+    expect(entries.find(item => item.label === '检查更新')?.enabled).toBe(true);
+  });
 
   it('shows each shortcut under the same name and key as the page', () => {
     for (const shortcut of SHORTCUTS) {
