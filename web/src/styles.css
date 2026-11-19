@@ -1434,7 +1434,7 @@ details.task-steps-timeline[open]>.task-steps-summary{margin-bottom:4px}
 }
 .connector-form small{font-size:12px;color:var(--text-3)}
 .connector-form small a{color:var(--accent-text);text-underline-offset:3px}
-.connector-form-actions{display:flex;justify-content:flex-end;gap:8px}
+.connector-form-actions{display:flex;justify-content:flex-end;gap:8px;scroll-margin-block-end:var(--space-2)}
 .connector-terminal summary{width:fit-content;cursor:pointer;font-size:var(--font-footnote);color:var(--accent-text)}
 .connector-terminal small{display:block;margin-top:var(--space-2)}
 .connector-form small code{font-size:var(--font-caption);overflow-wrap:anywhere;color:var(--text-2)}

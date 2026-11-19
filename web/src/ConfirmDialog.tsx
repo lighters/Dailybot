@@ -8,6 +8,7 @@ type ConfirmDialogProps = {
   confirmLabel: string;
   busyLabel: string;
   busy: boolean;
+  primaryAction?: boolean;
   error?: string;
   onConfirm: () => void;
   onCancel: () => void;
@@ -18,8 +19,8 @@ type ConfirmDialogProps = {
  * so an Enter pressed out of habit does not carry the action out.
  */
 export function ConfirmDialog(props: ConfirmDialogProps) {
-  const { title, points, confirmLabel, busyLabel, busy, error, onConfirm, onCancel } = props;
-  const modal = useModal(busy ? undefined : onCancel);
+  const { title, points, confirmLabel, busyLabel, busy, primaryAction = false, error, onConfirm, onCancel } = props;
+  const modal = useModal(busy ? undefined : onCancel, { wrapTab: primaryAction });
   const titleId = useId();
   return (
     <div className="modal-backdrop confirm-dialog">
@@ -30,8 +31,15 @@ export function ConfirmDialog(props: ConfirmDialogProps) {
         </ul>
         {error && <p role="alert" className="error">{error}</p>}
         <div className="recall-actions">
-          <button type="button" onClick={onCancel} disabled={busy} autoFocus>取消</button>
-          <button type="button" className="recall-confirm" onClick={onConfirm} disabled={busy}>
+          <button type="button" className={primaryAction ? 'settings-button' : undefined} onClick={onCancel} disabled={busy} autoFocus>
+            取消
+          </button>
+          <button
+            type="button"
+            className={primaryAction ? 'settings-button primary' : 'recall-confirm'}
+            onClick={onConfirm}
+            disabled={busy}
+          >
             {busy ? busyLabel : confirmLabel}
           </button>
         </div>

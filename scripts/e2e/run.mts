@@ -148,7 +148,7 @@ const RECIPES: Record<string, Recipe> = {
   'e2e-grant-by-link.mjs': { noSeed: true, outOnly: true },
   'e2e-search-problem.mjs': { noSeed: true, outOnly: true, host: 'search-settings-host.mts' },
   'e2e-search-settings.mjs': { noSeed: true, outOnly: true, host: 'search-settings-host.mts' },
-  'e2e-qr-login.mjs': { dataDir: true },
+  'e2e-qr-login.mjs': { dataDir: true, host: 'wecom-setup-host.mts' },
   'e2e-group-reference.mjs': { noSeed: true, outOnly: true, selfHosted: true },
   'e2e-group-reliability.mjs': { noSeed: true, outOnly: true, dataDir: true },
   'e2e-group-command.mjs': { dataDir: true },

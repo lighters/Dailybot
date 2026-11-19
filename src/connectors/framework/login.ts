@@ -24,7 +24,7 @@ export type LoginState = 'starting' | 'waiting_for_scan' | 'verifying' | 'done' 
 
 /** What Settings shows; the QR itself is fetched separately and only while `qr` is true. */
 export interface LoginView {
-  state: LoginState | 'idle';
+  state: LoginState | 'idle' | 'installing';
   message?: string;
   /** A QR image is ready; `qrVersion` changes whenever the program writes a new one. */
   qr: boolean;
