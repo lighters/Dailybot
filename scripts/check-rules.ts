@@ -6,7 +6,7 @@ export type Rule = 'line-length' | 'no-any' | 'no-ts-suppression' | 'no-console-
   | 'no-literal-limit';
 export interface Violation { path: string; line: number; rule: Rule; message: string }
 
-const LENGTH_CHECKED = /\.(?:ts|tsx|css|js|mjs)$/u;
+export const CHECKED_SOURCE = /\.(?:ts|tsx|mts|css|js|mjs)$/u;
 const PRODUCT_SOURCE = /^(?:src|web\/src|desktop\/electron\/src)\/.+\.tsx?$/u;
 const TEST_SOURCE = /^tests\/.+\.tsx?$/u;
 // Where model tool schemas are declared; their limits must be the constants the guards check.
@@ -41,7 +41,7 @@ export function findViolations(files: readonly SourceFile[]): Violation[] {
   for (const file of files) {
     const lines = file.content.split(/\r?\n/u);
     const active = lineRules.filter(rule => rule.applies(file.path));
-    const checkLength = LENGTH_CHECKED.test(file.path);
+    const checkLength = CHECKED_SOURCE.test(file.path);
     lines.forEach((text, index) => {
       const line = index + 1;
       if (checkLength && file.changedLines.has(line) && text.length > MAX_LINE_LENGTH) {

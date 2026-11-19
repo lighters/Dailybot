@@ -1,10 +1,9 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, statSync } from 'node:fs';
-import { findViolations, parseAddedLines, type SourceFile } from './check-rules.js';
+import { CHECKED_SOURCE, findViolations, parseAddedLines, type SourceFile } from './check-rules.js';
 
 const USAGE = '用法：pnpm check [--base <git-ref>] [--style-only]';
 const SCANNED_ROOTS = ['src', 'web/src', 'desktop/electron/src', 'tests', 'scripts'];
-const TEXT_SOURCE = /\.(?:ts|tsx|css|js|mjs)$/u;
 
 function parseArgs(argv: string[]): { base: string; styleOnly: boolean } {
   let base = 'HEAD';
@@ -33,7 +32,7 @@ function collectSources(base: string): SourceFile[] {
   const paths = new Set([...nulList(git(['ls-files', '-z', '--', ...SCANNED_ROOTS])), ...untracked, ...changed.keys()]);
   const files: SourceFile[] = [];
   for (const path of [...paths].sort()) {
-    if (!TEXT_SOURCE.test(path) || !existsSync(path) || !statSync(path).isFile()) continue;
+    if (!CHECKED_SOURCE.test(path) || !existsSync(path) || !statSync(path).isFile()) continue;
     const content = readFileSync(path, 'utf8');
     const changedLines = untracked.has(path)
       ? new Set(content.split(/\r?\n/u).map((_, index) => index + 1))

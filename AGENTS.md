@@ -37,7 +37,7 @@ Dailybot 是基于 Pi Durable 的个人工作助手。以 [Grok Bot](https://x.a
 
 - 后续 UI/UX 不得低于 Owner 于 2026-11-04 确认的设置稿视觉质量；开工先读 [视觉底线与方法](docs/design/2026-11-04-visual-quality-baseline-design.md)，验收做同内容、同状态、同尺寸对照。保持已确认页面方向；视觉确认不自动批准原型中的功能或模型策略变化。
 
-- 打开右栏的入口（顶栏的助手名称、左栏的“成果”）和右栏能显示的内容是 Design.md「入口清单」里的同一份清单（`web/src/panel.ts`）。聊天顶栏不放工具按钮；一个去处只有一个入口；面板的名称与入口一致；右栏任何时候只有一个面板，面板内没有页签，长列表进带返回的子页，每个子页只写一次名字。新增或改动入口先改入口清单，再改代码；`tests/navigation.test.ts` 和 `scripts/e2e/e2e-ia.mjs` 核对这些规则，不能为通过而放宽。
+- 右栏的面板、名称和唯一入口以 [Design.md 入口清单](Design.md#入口清单) 为准，代码对应 [PANEL_SECTIONS](web/src/panel.ts)。聊天顶栏不放工具按钮；一个去处只有一个入口；面板的名称与入口一致；右栏任何时候只有一个面板，面板内没有页签，长列表进带返回的子页，每个子页只写一次名字。新增或改动入口先改入口清单，再改代码；`tests/navigation.test.ts` 和 `scripts/e2e/e2e-ia.mjs` 核对这些规则，不能为通过而放宽。
 - 改信息架构不保留过渡态：旧入口、旧抽屉、旧页签在同一提交里删掉，新旧不并存；做不完就留在分支，不合入 `main`，不发布。
 - 用户选定方向、等待视觉确认的改版，只按已确认的稿落地（本轮聊天 / Page 路径为 `docs/design/directions/conversation-next.html`，2026-11-03 Owner 已确认；范围见 `docs/design/2026-11-03-grok-page-directions.md`，未覆盖部分沿用现行 Design.md）：稿上没有的控件不加，稿上有的不自行省略；拿不准就做在分支上等确认。“先做方案、不停等确认”只适用于用户没有保留决定的事项。
 - 每次界面改动都在隔离宿主上看整屏：1280、1920、375 三个宽度的截图自己先看一遍，回答三个问题——有没有两个控件去同一个地方；控件名字和它打开的东西是否一致；同一屏上有没有两套样式的面板或按钮。答案写进验收记录；只跑脚本不看图不算验证。
@@ -61,7 +61,7 @@ Dailybot 是基于 Pi Durable 的个人工作助手。以 [Grok Bot](https://x.a
 - `src/app/work-application.ts`、`src/contracts/work.ts` 及相关模块是独立的离线工作扩展。多 Bot、Gateway/Evidence、Meeting/Artifact 的存在不代表已经接入主宿主 HTTP/Web 或真实分析。接入前冻结转换合同，避免形成第二套身份或预算账本。
 - 新 Connector 的资源访问通过可信产品上下文和 Capability Gateway 校验。现有产品工具保持自身身份、意图和版本校验；外部工具列表、资料文字及模型参数均不能提供授权。
 - Bot 上下文按角色隔离，资料共享有明确范围；Bot 创建不自动授予工具。唯一例外（2026-10-21，Owner 批准，见 [联网研究设计](docs/design/2026-10-20-web-research-design.md)）：只读的读取公开网页与联网搜索默认开启，用户可在助手详情关闭；没有连接模型账号或自填密钥时，搜索词默认发给境外第三方 Exa 公共搜索，设置页写明“搜索词会发送给它”；写入、外部发送和本机执行类工具仍不自动授予。未来电脑、浏览器、文件和登录态可在同一用户环境共享，不能据此共享所有聊天或扩大权限。
-- 外部写入另行设计稳定幂等键、Execution Attempt、回执与 `OUTCOME_UNKNOWN` 核对；这是后续能力。结果不确定先读回/对账，不能凭 Pi 重放盲目再次发送或写入。
+- GitHub 新建议题和评论已走确认、持久动作记录、回执与 `outcome_unknown` 读回核对（见 [Connector 动作](src/connectors/framework/actions.ts)）。新增外部写入须明确幂等键、执行尝试、回执及核对方式，优先复用现有协议。结果不确定先读回，禁止凭 Pi 重放再次发送。
 
 ## 模型、资料与数据
 
@@ -121,12 +121,12 @@ pnpm start        # 正式构建，默认 http://127.0.0.1:4317
 
 每次提交前逐项确认，任何一项不满足就不提交：
 
-1. `pnpm check` 通过（代码规则、typecheck、test、build、desktop:build）；分支上的多次提交用 `pnpm check --base <起点>` 检查全部改动。仅改文档的提交可只检查内容、链接与 diff。规则实现见 `scripts/check-rules.ts`，新增或放宽规则需同步本节与其测试。
+1. `pnpm check` 通过（代码规则、typecheck、test、build、desktop:build）；分支上的多次提交用 `pnpm check --base <起点>` 检查全部改动。行长检查覆盖 TS、TSX、MTS、JS、MJS 和 CSS 的新增与修改行。UI 的 E2E、审图及适用的独审另按第 5、6 项验收。仅改文档的提交可只检查内容、链接与 diff。规则实现见 `scripts/check-rules.ts`，新增或放宽规则需同步本节与其测试。
 2. 逐行阅读 `git diff --staged`：没有调试输出、注释掉的代码、无关文件、凭据或私有数据，也没有超出任务范围的改动。
-3. 行为变化同步更新 ROADMAP 状态、Design、runbook 和 `docs/operations/` 验收记录。实施计划放在 `docs/plans/`；新的 `outputs/` 证据必须同时加入 `.gitignore` 白名单。
+3. 行为变化在 `docs/operations/` 记录专项验收。排期或能力状态变化更新 ROADMAP，界面合同变化更新 Design，运行、配置或发布步骤变化更新 runbook。共享文档及目录索引由本轮指定的负责人随对应变更更新。实施计划放在 `docs/plans/`；新的 `outputs/` 证据必须同时加入 `.gitignore` 白名单。
 4. 提交信息使用 Conventional Commits：`<type>(<scope>): <summary>`。
    - type 取 `feat`、`fix`、`perf`、`refactor`、`test`、`docs`、`style`、`chore` 之一。
-   - scope 取目录或领域名：`storage`、`runtime`、`tasks`、`bots`、`routines`、`models`、`api`、`web`、`capabilities`、`connectors`、`devices`；只改文档的提交可省略 scope（如 `docs: ...`）。
+   - scope 取本次改动的实际目录或领域名，例如 `storage`、`runtime`、`api`、`web`、`desktop` 或 `tools`；只改文档的提交可省略 scope（如 `docs: ...`）。
    - summary 用英文祈使句，不超过 72 字符。
    - 正文说明为什么改、兼容性影响和已运行的验证命令。修改数据结构的提交，正文必须写明迁移、备份与回滚方式。
 5. 修改运行时、存储、预算、权限或 HTTP 接口的提交，合入前另做一次独立的只读审阅（另一个代理或人工），审阅结论写入交付说明。
@@ -134,11 +134,21 @@ pnpm start        # 正式构建，默认 http://127.0.0.1:4317
 
 ## 并行协作与交付
 
-- 在有价值的独立子任务上并行。先冻结共享合同和文件归属，明确交付、限制与验收；共享 contracts/runtime/bootstrap/API 接线默认由协调者统一集成。
-- 子代理只修改分配路径，不抢占同一文件、用户数据目录或服务端口，不自行更换真实模型或预算。遇到合同变化先交给协调者。
-- 子代理报告不替代集成验收。协调者检查结果、处理共享边界、运行相关检查，重大边界变化增加独立只读审阅。
-- 并行审计/审阅需固定源码基线（commit SHA）与目录归属（ownership），报告明确区分工作副本与已验收提交；不将缺少覆盖率当作死代码证据，不把沙箱 `EPERM` 当作产品失败；保留保护性 fallback 与运维兼容路径，相关删改须先人工复核。
-- Git 保留无关改动；需要隔离时使用工作树，避免切换共享 checkout。使用 Conventional Commits、显式路径暂存和暂存 diff 检查，不使用无差别 `git add -A`。
-- 每个迭代的提交合入 `main` 并推送后，以 `pnpm release` 收尾发布当日版本；开发期只有这台 Mac 在用时用 `pnpm release --local` 装到本机（前置条件见 [runbook](docs/operations/runbook.md#发布)）。
-- 按用户授权提交/推送；不擅自 force push、amend、重置、合并或发布。源码远端（`lighters/Dailybot`）保持私有，推送后核对实际可见性和提交 SHA；用户批准的独立发行资产仓库（`lighters/Dailybot-Releases`，仅分发安装包与更新元数据、不放源码）可公开。
-- 最终说明交付入口、验证方式与限制，区分本地保存、已提交、已推送、部署和生产验收。不能用通过构建、测试数或执行遥测替代真实业务完成证据。
+### 派工与隔离
+
+- 协调者先查 `git status --short --branch` 和 `git worktree list`。派工时写清目标、基线 SHA、依赖的接口版本、负责人、可写路径、验收场景和用户授权的交付终点。开发代理按独立任务分工，产品内专业 Bot 的交办上限只适用于产品运行时。
+- 多名代理同时写代码时，每位写入者从约定的 SHA 使用独立分支和 Git 工作树，例如 `git worktree add -b <任务分支> <独立目录> <基线SHA>`。新树只包含该提交里的内容。依赖他人未提交改动时，先让原负责人提供可复用的基线，期间继续独立工作。保留原工作区、暂存区和未跟踪文件。
+- 每个共享文件同一时间只有一位写入者。contracts、runtime、bootstrap、API 接线默认由协调者集成；ROADMAP、Design、runbook、索引及证据白名单按本轮改动指定负责人。子代理负责分配路径及专项验收。需要改共享接口时，先由负责人更新合同并告知依赖方新的基线，再继续接线。
+- 每个测试宿主使用独立临时数据目录。并行 E2E 用 [现有 runner](scripts/e2e/README.md)，为各工作树分配不同且空闲的 `DAILYBOT_E2E_PORT`；手工联调另分配前后端端口和 `DAILYBOT_DATA_DIR`。各自在本树构建，只停止自己启动的服务。真实模型与预算沿用已授权范围。
+
+### 验收与集成
+
+- 子代理交付基线、实际改动或提交 SHA、验证命令、结果和未验证项。提交前遵循上节门禁，显式按路径暂存并阅读暂存 diff，不使用无差别 `git add -A`。
+- 协调者在独立集成工作树组合本轮改动，确认 diff 只含约定范围。代码变更用 `pnpm check --base <本轮基线SHA>` 核对整个组合。检查读取当前工作树及未跟踪源码，运行期间保持输入稳定；处理冲突或补改后在最终版本复验。纯文档变更沿用文档检查。
+- UI 在最终组合上运行 IA、sweep，核对三宽截图。按上节范围安排独立只读审阅，记录受审版本、结论和遗留问题。并行审计固定源码 SHA 和路径归属，工作副本另记未提交差异。缺少覆盖率不能证明代码无用，沙箱 `EPERM` 单列为验证限制；保护性 fallback 和运维兼容路径的删改须先人工复核。
+
+### 交付与发布
+
+- 按用户授权止于工作副本、提交、推送、合并、本机安装或公开发行。子代理交回成果，由协调者统一集成；只有本轮获授权的发布负责人执行安装或发行。同一迭代只安排一人发布。未经授权不得 force push、amend 或重置。
+- 发布负责人按 [runbook 发布步骤](docs/operations/runbook.md#发布) 核对干净的 `main`、已推送的 SHA 及目标。开发期授权本机安装时使用 `pnpm release --local`，它会停用当前服务并替换本机客户端。授权公开发行时使用 `pnpm release`。合并或推送本身不触发发布。
+- 源码远端 `lighters/Dailybot` 保持私有，推送后核对实际可见性和提交 SHA。已批准的公开发行仓库 `lighters/Dailybot-Releases` 仅分发安装包与更新元数据。交付说明列出实际到达的阶段、验证方式与限制，生产验收需有实际业务结果。

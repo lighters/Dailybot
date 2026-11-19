@@ -9,6 +9,7 @@ test('long lines fail only when they were changed', () => {
   const long = 'x'.repeat(MAX_LINE_LENGTH + 1);
   expect(rules([file('src/a.ts', [long, long], [2])])).toEqual(['line-length@src/a.ts:2']);
   expect(rules([file('web/src/styles.css', [long], [1])])).toEqual(['line-length@web/src/styles.css:1']);
+  expect(rules([file('scripts/e2e/host.mts', [long, long], [2])])).toEqual(['line-length@scripts/e2e/host.mts:2']);
   expect(rules([file('docs/a.md', [long], [1])])).toEqual([]);
   expect(rules([file('src/a.ts', ['x'.repeat(MAX_LINE_LENGTH)], [1])])).toEqual([]);
 });
