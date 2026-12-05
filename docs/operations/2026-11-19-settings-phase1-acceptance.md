@@ -8,11 +8,11 @@
 
 | 页面 | 1280 | 1920 | 375 | 同内容改前样例 |
 |---|---|---|---|---|
-| 通用 | [桌面](../../outputs/settings-phase1-20261119/general-1280.png) | [宽屏](../../outputs/settings-phase1-20261119/general-1920.png) | [手机宽度](../../outputs/settings-phase1-20261119/general-375.png) | [1280](../../outputs/settings-phase1-20261119/before-general-1280.png) |
-| 通知 | [桌面](../../outputs/settings-phase1-20261119/notifications-1280.png) | [宽屏](../../outputs/settings-phase1-20261119/notifications-1920.png) | [手机宽度](../../outputs/settings-phase1-20261119/notifications-375.png) | [375](../../outputs/settings-phase1-20261119/before-notifications-375.png) |
-| 更新 | [桌面](../../outputs/settings-phase1-20261119/updates-1280.png) | [宽屏](../../outputs/settings-phase1-20261119/updates-1920.png) | [手机宽度](../../outputs/settings-phase1-20261119/updates-375.png) | [1920](../../outputs/settings-phase1-20261119/before-updates-1920.png) |
+| 通用 | 桌面 | 宽屏 | 手机宽度 | 1280 |
+| 通知 | 桌面 | 宽屏 | 手机宽度 | 375 |
+| 更新 | 桌面 | 宽屏 | 手机宽度 | 1920 |
 
-已人工查看九张整屏并对照[确认稿与视觉底线](../design/2026-11-04-visual-quality-baseline-design.md)。两种桌面宽度均保持相同阅读宽度，节标题和卡片左边缘对齐。375 下长说明完整换行，配对与测试通知按钮落到下一行，开关与其标题仍在同一行。三宽受测行内交互目标均达到 44 × 44 CSS px，整页、弹窗、内容栏横向溢出均为 0。桌面壳窄窗中的两项更新操作也可完整阅读。[窄窗截图](../../outputs/settings-phase1-20261119/updates-375-desktop.png) · [测量与操作记录](../../outputs/settings-phase1-20261119/evidence.json)
+已人工查看九张整屏并对照[确认稿与视觉底线](../design/2026-11-04-visual-quality-baseline-design.md)。两种桌面宽度均保持相同阅读宽度，节标题和卡片左边缘对齐。375 下长说明完整换行，配对与测试通知按钮落到下一行，开关与其标题仍在同一行。三宽受测行内交互目标均达到 44 × 44 CSS px，整页、弹窗、内容栏横向溢出均为 0。桌面壳窄窗中的两项更新操作也可完整阅读。窄窗截图 · 测量与操作记录
 
 | 界面核对 | 结论 |
 |---|---|

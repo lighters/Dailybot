@@ -51,7 +51,7 @@
 - 同屏面板与按钮沿用现有样式，没有并存第二套面板。
 - 发现并修复启动时按钮 disabled 导致键盘焦点丢失、恢复时二维码裁切、验证中取消仍禁用三项问题。
 - QR 浏览器回归 43 项通过（模拟 CLI）；IA 三种宽度通过，sweep 无控制台错误，连接页无横向溢出、过小文字或原生文件框。
-- 证据：[手机](../../outputs/connector-onboarding-20261023/phone.png)、[宽屏恢复](../../outputs/connector-onboarding-20261023/wide.png)、[连接成功](../../outputs/connector-onboarding-20261023/desktop.png)、[QR 报告](../../outputs/connector-onboarding-20261023/qr.json)、[IA](../../outputs/connector-onboarding-20261023/ia.json)、[sweep](../../outputs/connector-onboarding-20261023/sweep.json)。所有入库截图均为合成资料，不含真实二维码或身份。
+- 证据：手机、宽屏恢复、连接成功、QR 报告、IA、sweep。所有入库截图均为合成资料，不含真实二维码或身份。
 
 ## 最终本机状态与续办
 
@@ -119,12 +119,12 @@ PR 的按指纹缓存应用令牌被 main 的代际守卫取代后删除。两�
 验证（隔离宿主 4403、Faux、合成数据、假 wecom-cli）：
 
 - `pnpm install --frozen-lockfile`；`pnpm check --base origin/main`：236 文件 / 2370 测试，规则、typecheck、构建通过，强杀演练未超时。
-- [e2e-ia](../../outputs/connector-onboarding-20261024/ia-e2e.json) 三宽度 ok；
-  [e2e-sweep](../../outputs/connector-onboarding-20261024/sweep.json)（`slow-host.mts <目录> 1500 3`）38 个状态，无横向滚动、小字、原生文件框或控制台错误；
-  [e2e-qr-login](../../outputs/connector-onboarding-20261024/qr-login-e2e.json) 43/43。宿主已停止。
-- 看过 [1280](../../outputs/connector-onboarding-20261024/qr-login-waiting-1280.png)、
-  [1920](../../outputs/connector-onboarding-20261024/qr-login-resumed-1920.png)、
-  [375](../../outputs/connector-onboarding-20261024/qr-login-waiting-375.png) 整屏截图及连接页、IA 截图。三问：
+- e2e-ia 三宽度 ok；
+  e2e-sweep（`slow-host.mts <目录> 1500 3`）38 个状态，无横向滚动、小字、原生文件框或控制台错误；
+  e2e-qr-login 43/43。宿主已停止。
+- 看过 1280、
+  1920、
+  375 整屏截图及连接页、IA 截图。三问：
   没有两个控件去同一处（扫码为主操作，终端验证只在“高级设置与诊断”里）；“更换账号 / 重新连接 / 连接”打开的都是该行的扫码表单，名称一致；
   同屏只有设置弹窗一套卡片与按钮样式。界面改动仍需另一代理或人工只读审阅后再合入。
 

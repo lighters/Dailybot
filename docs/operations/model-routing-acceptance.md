@@ -42,10 +42,10 @@
 
 截图：
 
-- 聊天（桌面）：[model-routing-chat-desktop-20261016.jpg](../../outputs/model-routing-chat-desktop-20261016.jpg)
-- 模型连接（桌面）：[model-routing-panel-desktop-20261016.jpg](../../outputs/model-routing-panel-desktop-20261016.jpg)
-- 聊天（手机）：[model-routing-chat-mobile-20261016.jpg](../../outputs/model-routing-chat-mobile-20261016.jpg)
-- 模型连接（手机）：[model-routing-panel-mobile-20261016.jpg](../../outputs/model-routing-panel-mobile-20261016.jpg)
+- 聊天（桌面）：model-routing-chat-desktop-20261016.jpg
+- 模型连接（桌面）：model-routing-panel-desktop-20261016.jpg
+- 聊天（手机）：model-routing-chat-mobile-20261016.jpg
+- 模型连接（手机）：model-routing-panel-mobile-20261016.jpg
 
 这是尺寸模拟渲染，不是实体手机证据。
 

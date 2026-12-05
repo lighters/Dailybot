@@ -110,14 +110,14 @@ tests/connector-login-fault.test.ts、tests/fixtures/connector-login-fault-worke
 和全部数据属于本轮临时环境；未连接日常 Chrome、正式客户端或用户数据。
 浏览器期间只有测试门闩文件变更，src/web/desktop/scripts 内容未变，不影响所测产物。
 
-- [入口检查](../../outputs/maintenance-20261023/ia.json)：1280 / 1920 / 375，failures=[]。
-- [整屏巡检](../../outputs/maintenance-20261023/sweep.json)：38 个状态，无横向滚动、小字、露出的原生文件框或页面异常；
+- 入口检查：1280 / 1920 / 375，failures=[]。
+- 整屏巡检：38 个状态，无横向滚动、小字、露出的原生文件框或页面异常；
   桌面和手机宽度实际 @ 两位、停止第一位，后继研究助手和主持完成。
-- [真实复制粘贴](../../outputs/maintenance-20261023/rich-copy.json)：实际点击、双 MIME 和粘贴，
+- 真实复制粘贴：实际点击、双 MIME 和粘贴，
   保留标题、表格、来源与待核；危险模型 HTML 只作文字，无脚本执行。不冒充原生 Word。
-- 协调者与独立审阅者均查看 [1280](../../outputs/maintenance-20261023/group-1280.png)、
-  [1920](../../outputs/maintenance-20261023/group-1920.png)、
-  [375](../../outputs/maintenance-20261023/results-375.png) 完整截图。
+- 协调者与独立审阅者均查看 1280、
+  1920、
+  375 完整截图。
   三问结论：同一屏没有重复去处；入口与面板名称相符；单一右栏、按钮样式一致，未见遮挡或溢出。
 - 全部回归结束后关闭本轮宿主；尺寸模拟不等于实体手机、当前安装客户端或真实账号验收。
 

@@ -40,7 +40,7 @@
 - 隔离宿主（`seed.mts` + `seed-group-question.mts`，端口 4401，构建后的 `dist`）：`e2e-ia` 退出码 0（3 个宽度）；`e2e-group-attach`、`e2e-group-results`、`e2e-group-rework`、`e2e-group-mention-echo`、`e2e-group-question` 退出码均为 0，`failures: []`。
 - 慢速宿主（`slow-host.mts <目录> 1500 3`，端口 4401）：`e2e-sweep` 退出码 0，桌面与手机都没有横向滚动、没有小于 11px 的文字、没有控制台错误。
 - 强杀演练（`tests/group-drafts-recovery.test.ts`，`scripts/group-drafts-worker.ts`，已加入 `RECOVERY_DRILLS`）：(a) 群里回答提问卡，回答准入提交后、后续任务开始运行前 SIGKILL；重开后用同一 requestId 重发回答，得到原来那条任务（同一 taskId）、群里只有一条回答消息、卡片仍是 answered 且指向它、主持单聊为空。(b) 群里继续修改，继续修改的消息准入后 SIGKILL；重开后重发得到同一条消息，只有一条带 `revisionOf` 的成员回复，存下是第 2 版、`previousId` 指向第 1 版，没有第二条继续修改。
-- 证据：`outputs/group-drafts-20261024/`（截图与各脚本 JSON）。点名顺序回显三个宽度：[1280](../../outputs/group-drafts-20261024/group-mention-echo-1280.png)、[1920](../../outputs/group-drafts-20261024/group-mention-echo-1920.png)、[375](../../outputs/group-drafts-20261024/group-mention-echo-375.png)；提问卡 [375](../../outputs/group-drafts-20261024/group-question-pending-375.png) 里那一轮下面已经没有“保存为成果”。
+- 证据：`outputs/group-drafts-20261024/`（截图与各脚本 JSON）。点名顺序回显三个宽度：1280、1920、375；提问卡 375 里那一轮下面已经没有“保存为成果”。
 
 ## 看图的三个问题（1280 / 1920 / 375）
 

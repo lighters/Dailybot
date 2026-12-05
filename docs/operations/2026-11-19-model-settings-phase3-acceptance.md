@@ -15,20 +15,20 @@
 | 免费模型 | 在 375px 宽度用隔离网关实际兑换。空码不能提交，隐私说明在输入前；延迟时重复操作只发出一次请求。无效码 400 后输入保留；换有效码 200，重载后可见已连接与当日额度。断开后读回未连接。 |
 | 通用 API Key 与企业授权 | 仓库专项脚本通过实际产品 HTTP 和合成供应方覆盖验证失败保留输入、验证成功返回聊天、企业码无效、激活及停用。 |
 
-[改前交互记录](../../outputs/models-phase3-20261119/before-evidence.json) · [最终 19 项交互、回执和控件尺寸](../../outputs/models-phase3-20261119/after-evidence.json) · [免费模型 7 项交互](../../outputs/models-phase3-20261119/free-evidence.json)
+改前交互记录 · 最终 19 项交互、回执和控件尺寸 · 免费模型 7 项交互
 
 ## 三宽截图
 
 | 视口 | 已连接服务总览 | 连接失败详情 |
 |---|---|---|
-| 1280 × 900 | [改前](../../outputs/models-phase3-20261119/before-overview-1280.png) · [改后](../../outputs/models-phase3-20261119/after-overview-1280.png) | [改前](../../outputs/models-phase3-20261119/before-failure-1280.png) · [改后](../../outputs/models-phase3-20261119/after-failure-1280.png) |
-| 1920 × 1080 | [改前](../../outputs/models-phase3-20261119/before-overview-1920.png) · [改后](../../outputs/models-phase3-20261119/after-overview-1920.png) | [改前](../../outputs/models-phase3-20261119/before-failure-1920.png) · [改后](../../outputs/models-phase3-20261119/after-failure-1920.png) |
-| 375 × 900 | [改前](../../outputs/models-phase3-20261119/before-overview-375.png) · [改后](../../outputs/models-phase3-20261119/after-overview-375.png) | [改前](../../outputs/models-phase3-20261119/before-failure-375.png) · [改后](../../outputs/models-phase3-20261119/after-failure-375.png) |
+| 1280 × 900 | 改前 · 改后 | 改前 · 改后 |
+| 1920 × 1080 | 改前 · 改后 | 改前 · 改后 |
+| 375 × 900 | 改前 · 改后 | 改前 · 改后 |
 
 - **是否有两个控件通往同一处？** 总览只有一个“添加服务”入口和一个默认模型选择器。每条已添加的服务仅有一个对应的“管理”动作。
 - **名称和去处是否匹配？** “添加服务”打开可搜索目录，“管理”打开该服务的现有连接详情，“模型服务”返回总览。单服务详情直接显示提供方名称。
 - **同屏是否有两套面板或按钮？** 保留单设置窗口。提交和取消沿用两种既有按钮样式，返回保持导航形态。提示贴近失败操作，标题和说明左沿对齐。三宽页面横向溢出均为 0；“检查并连接”和“取消”的点击高度从 36px 增至 44px。
-- 最终六张整屏已由实施者和独立代理复看。在 375px 视口，失败后的两个输入、操作与错误提示能同屏阅读；选择器中的长模型名能换行完整展示。另验了深色、自定义配色和焦点显示。[手机选择器](../../outputs/models-phase3-20261119/after-selection-375.png) · [深色](../../outputs/models-phase3-20261119/after-dark-1280.png) · [自定义配色](../../outputs/models-phase3-20261119/after-custom-1280.png)
+- 最终六张整屏已由实施者和独立代理复看。在 375px 视口，失败后的两个输入、操作与错误提示能同屏阅读；选择器中的长模型名能换行完整展示。另验了深色、自定义配色和焦点显示。手机选择器 · 深色 · 自定义配色
 
 ## 工程验证
 

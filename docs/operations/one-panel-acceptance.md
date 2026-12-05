@@ -60,20 +60,20 @@ node scripts/e2e/e2e-sweep.mjs "$(cat "$S/seed.json")" outputs/one-panel-2026102
 ## 结果（隔离数据目录、模拟模型）
 
 - `pnpm check`：通过（代码规则、typecheck、1366 项测试、构建）。
-- `e2e-ia.mjs`：3 个宽度 × 4 个入口全部通过，[ia-e2e-20261021.json](../../outputs/one-panel-20261021/ia-e2e-20261021.json)。第一次运行在 375px 失败：面板盖住了顶栏入口，再点入口被面板标题拦截；改为面板在顶栏之下后通过。
-- `e2e-sweep.mjs`：28 个状态无横向滚动、无小于 11px 文字、无露出的文件框、无控制台错误，[sweep-20261021.json](../../outputs/one-panel-20261021/sweep-20261021.json)。
+- `e2e-ia.mjs`：3 个宽度 × 4 个入口全部通过，ia-e2e-20261021.json。第一次运行在 375px 失败：面板盖住了顶栏入口，再点入口被面板标题拦截；改为面板在顶栏之下后通过。
+- `e2e-sweep.mjs`：28 个状态无横向滚动、无小于 11px 文字、无露出的文件框、无控制台错误，sweep-20261021.json。
 - e2e-memory、e2e-skills、e2e-docs、e2e-results、e2e-unbind：通过（详情里的记忆与技能开关、计划里添加例行任务、资料导入、成果面板、解除绑定）。
-- e2e-inbox：通过。宿主上用 `POST /api/bots/:id/routines` 建两个一次性计划（`kind: once`），真实调度器到点执行后，“计划”面板下方的计划结果列出两条未读；1280×720 点开未读的一条切到研究助手、未读 2→1，375×812 切到会议助手、未读 1→0，无横向滚动、无页面错误，[inbox-e2e-20261021.json](../../outputs/one-panel-20261021/inbox-e2e-20261021.json)。
+- e2e-inbox：通过。宿主上用 `POST /api/bots/:id/routines` 建两个一次性计划（`kind: once`），真实调度器到点执行后，“计划”面板下方的计划结果列出两条未读；1280×720 点开未读的一条切到研究助手、未读 2→1，375×812 切到会议助手、未读 1→0，无横向滚动、无页面错误，inbox-e2e-20261021.json。
 
 ## 三个问题（AGENTS.md「界面改动」）
 
-看过 [header-after-desktop](../../outputs/one-panel-20261021/header-after-desktop.png)、[header-after-wide](../../outputs/one-panel-20261021/header-after-wide.png)、[header-after-phone](../../outputs/one-panel-20261021/header-after-phone.png) 与四个面板的截图：
+看过 header-after-desktop、header-after-wide、header-after-phone 与四个面板的截图：
 
 1. 有没有两个控件去同一个地方：没有。顶栏四个入口各开一个区块；助手名称是声明过的第二入口（详情）。
 2. 控件名字和它打开的东西是否一致：一致，面板标题分别是 成果 / 计划 / 资料 / 助手详情。看图时发现“成果”面板里又写了一遍“成果 2”，已改为只显示数量，并把“面板内标题不重复面板标题”加进 e2e-ia。
 3. 同一屏有没有两套样式的面板或按钮：没有。只有一个 `.side-panel`，圆形按钮统一用 `.panel-round`。
 
-截图：[改动前顶栏](../../outputs/one-panel-20261021/header-before-desktop.png) · [改动前“计划”](../../outputs/one-panel-20261021/panel-before-计划-desktop.png) · [改动后“计划”](../../outputs/one-panel-20261021/ia-计划-desktop.png) · [改动后“成果”](../../outputs/one-panel-20261021/ia-成果-desktop.png) · [改动后“详情”1920px](../../outputs/one-panel-20261021/ia-详情-wide.png) · [改动后“计划”375px](../../outputs/one-panel-20261021/ia-计划-phone.png) · [计划结果有两条未读](../../outputs/one-panel-20261021/inbox-desktop-20261021.png)。
+截图：改动前顶栏 · 改动前“计划” · 改动后“计划” · 改动后“成果” · 改动后“详情”1920px · 改动后“计划”375px · 计划结果有两条未读。
 
 ## 限制
 

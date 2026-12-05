@@ -8,7 +8,7 @@
 |---|---|---|
 | 一 · 通用、通知、更新 | 三个分区使用同一组标题、说明、行控件、普通与主要按钮。手机长说明换行，忙碌动作防重复提交。 | [三宽及配对、通知失败重试、桌面协议验收](2026-11-19-settings-phase1-acceptance.md) |
 | 二 · Page 与记忆 | 单聊和群聊卡、阅读、历史与两种导出使用同一版本的事实。旧数据按可证实的字段展示。助手与共用记忆统一正文、适用条件、版本和保存，并分别提交到原作用域。 | [同内容七类 Page 样例与真实下载](2026-11-19-page-facts-acceptance.md) · [两类记忆保存、取消、并发和重开](2026-11-19-memory-editor-acceptance.md) |
-| 三 · 设置与助手详情 | 模型服务、应用连接、权限、技能共用设置行和操作。助手详情的导航与动作行复用标题和说明，网页、计划与技能使用同一受控 SDK 开关。 | [模型选择、连接与重试](2026-11-19-model-settings-phase3-acceptance.md) · [应用连接、失败重试与断开](2026-11-19-connector-settings-phase3-acceptance.md) · [本轮实际读回](../../outputs/ui-consistency-final-20261119/after/results.json) |
+| 三 · 设置与助手详情 | 模型服务、应用连接、权限、技能共用设置行和操作。助手详情的导航与动作行复用标题和说明，网页、计划与技能使用同一受控 SDK 开关。 | [模型选择、连接与重试](2026-11-19-model-settings-phase3-acceptance.md) · [应用连接、失败重试与断开](2026-11-19-connector-settings-phase3-acceptance.md) · 本轮实际读回 |
 
 ## 本次新增的交互验收
 
@@ -24,21 +24,21 @@
 
 ## 同内容、同状态的整屏对照
 
-隔离宿主每次从同一份合成资料开始。桌面浅色为 1280 × 900、1920 × 1080，手机视口为 375 × 900。另在 1280 × 900 检查深色和一套自定义配色。下表每格均按改前、改后顺序。包含三宽及两种主题的原图和尺寸记录见[改前目录](../../outputs/ui-consistency-final-20261119/before)与[改后目录](../../outputs/ui-consistency-final-20261119/after)。
+隔离宿主每次从同一份合成资料开始。桌面浅色为 1280 × 900、1920 × 1080，手机视口为 375 × 900。另在 1280 × 900 检查深色和一套自定义配色。下表每格均按改前、改后顺序。包含三宽及两种主题的原图和尺寸记录见改前目录与改后目录。
 
 | 视图 | 375 | 1280 | 1920 |
 |---|---|---|---|
-| 权限 | [前](../../outputs/ui-consistency-final-20261119/before/permissions-light-375.png) · [后](../../outputs/ui-consistency-final-20261119/after/permissions-light-375.png) | [前](../../outputs/ui-consistency-final-20261119/before/permissions-light-1280.png) · [后](../../outputs/ui-consistency-final-20261119/after/permissions-light-1280.png) | [前](../../outputs/ui-consistency-final-20261119/before/permissions-light-1920.png) · [后](../../outputs/ui-consistency-final-20261119/after/permissions-light-1920.png) |
-| 技能库 | [前](../../outputs/ui-consistency-final-20261119/before/skills-light-375.png) · [后](../../outputs/ui-consistency-final-20261119/after/skills-light-375.png) | [前](../../outputs/ui-consistency-final-20261119/before/skills-light-1280.png) · [后](../../outputs/ui-consistency-final-20261119/after/skills-light-1280.png) | [前](../../outputs/ui-consistency-final-20261119/before/skills-light-1920.png) · [后](../../outputs/ui-consistency-final-20261119/after/skills-light-1920.png) |
-| 技能编辑 | [前](../../outputs/ui-consistency-final-20261119/before/skill-editor-light-375.png) · [后](../../outputs/ui-consistency-final-20261119/after/skill-editor-light-375.png) | [前](../../outputs/ui-consistency-final-20261119/before/skill-editor-light-1280.png) · [后](../../outputs/ui-consistency-final-20261119/after/skill-editor-light-1280.png) | [前](../../outputs/ui-consistency-final-20261119/before/skill-editor-light-1920.png) · [后](../../outputs/ui-consistency-final-20261119/after/skill-editor-light-1920.png) |
-| 助手详情首页 | [前](../../outputs/ui-consistency-final-20261119/before/assistant-light-375.png) · [后](../../outputs/ui-consistency-final-20261119/after/assistant-light-375.png) | [前](../../outputs/ui-consistency-final-20261119/before/assistant-light-1280.png) · [后](../../outputs/ui-consistency-final-20261119/after/assistant-light-1280.png) | [前](../../outputs/ui-consistency-final-20261119/before/assistant-light-1920.png) · [后](../../outputs/ui-consistency-final-20261119/after/assistant-light-1920.png) |
-| 可用能力 | [前](../../outputs/ui-consistency-final-20261119/before/capabilities-light-375.png) · [后](../../outputs/ui-consistency-final-20261119/after/capabilities-light-375.png) | [前](../../outputs/ui-consistency-final-20261119/before/capabilities-light-1280.png) · [后](../../outputs/ui-consistency-final-20261119/after/capabilities-light-1280.png) | [前](../../outputs/ui-consistency-final-20261119/before/capabilities-light-1920.png) · [后](../../outputs/ui-consistency-final-20261119/after/capabilities-light-1920.png) |
-| 助手技能 | [前](../../outputs/ui-consistency-final-20261119/before/assistant-skills-light-375.png) · [后](../../outputs/ui-consistency-final-20261119/after/assistant-skills-light-375.png) | [前](../../outputs/ui-consistency-final-20261119/before/assistant-skills-light-1280.png) · [后](../../outputs/ui-consistency-final-20261119/after/assistant-skills-light-1280.png) | [前](../../outputs/ui-consistency-final-20261119/before/assistant-skills-light-1920.png) · [后](../../outputs/ui-consistency-final-20261119/after/assistant-skills-light-1920.png) |
-| 助手连接 | [前](../../outputs/ui-consistency-final-20261119/before/assistant-connections-light-375.png) · [后](../../outputs/ui-consistency-final-20261119/after/assistant-connections-light-375.png) | [前](../../outputs/ui-consistency-final-20261119/before/assistant-connections-light-1280.png) · [后](../../outputs/ui-consistency-final-20261119/after/assistant-connections-light-1280.png) | [前](../../outputs/ui-consistency-final-20261119/before/assistant-connections-light-1920.png) · [后](../../outputs/ui-consistency-final-20261119/after/assistant-connections-light-1920.png) |
+| 权限 | 前 · 后 | 前 · 后 | 前 · 后 |
+| 技能库 | 前 · 后 | 前 · 后 | 前 · 后 |
+| 技能编辑 | 前 · 后 | 前 · 后 | 前 · 后 |
+| 助手详情首页 | 前 · 后 | 前 · 后 | 前 · 后 |
+| 可用能力 | 前 · 后 | 前 · 后 | 前 · 后 |
+| 助手技能 | 前 · 后 | 前 · 后 | 前 · 后 |
+| 助手连接 | 前 · 后 | 前 · 后 | 前 · 后 |
 
 - **是否有重复入口？** 助手“连接”子页有一个“应用连接”前往设置。GitHub 的“选择仓库”和飞书的“选择群或文档”分别操作各自授权。权限页各行的“撤销”分别作用于读屏名中的具体助手及资源。
 - **名称与目的地是否一致？** “连接”“技能”“可用能力”各自打开同名子页。“应用连接”打开同名设置分区。手机从“返回设置目录”切换分区。
-- **同一屏有几套面板或按钮？** 设置用一个对话框，助手详情用一个侧栏；资源选择器在应用行内展开。375 宽度技能编辑器的正文、交办选项、取消和保存完整可辨，权限短按钮与对应授权同排。7 个视图 × 5 种尺寸和主题共 35 张最终截图，页面及面板的横向溢出均为 0，脚本错误 0。[深色连接](../../outputs/ui-consistency-final-20261119/after/assistant-connections-dark-1280.png) · [自定义配色的技能编辑器](../../outputs/ui-consistency-final-20261119/after/skill-editor-custom-1280.png)
+- **同一屏有几套面板或按钮？** 设置用一个对话框，助手详情用一个侧栏；资源选择器在应用行内展开。375 宽度技能编辑器的正文、交办选项、取消和保存完整可辨，权限短按钮与对应授权同排。7 个视图 × 5 种尺寸和主题共 35 张最终截图，页面及面板的横向溢出均为 0，脚本错误 0。深色连接 · 自定义配色的技能编辑器
 
 ## 工程回归与独立审阅
 

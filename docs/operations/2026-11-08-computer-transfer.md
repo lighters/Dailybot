@@ -2,7 +2,7 @@
 
 ## 主干
 
-仓库为私有的 [lighters/Dailybot](https://github.com/lighters/Dailybot)，默认分支 `main`。
+仓库是 [lighters/Dailybot](https://github.com/lighters/Dailybot)，默认分支 `main`。
 本地原基点 `1de4ea2a` 落后 GitHub 11 个提交；已快进至 `e0f152e8`，保留远端更新的实现与文档，
 再提交记忆设计提案 `ea94e91`。本次没有修改产品代码、连接、模型、预算或运行数据，也没有发布应用。
 
@@ -22,7 +22,8 @@ pnpm install --frozen-lockfile
 ## 未合入的本地工作
 
 备份分支 [`backup/computer-transfer-20261108`](https://github.com/lighters/Dailybot/tree/backup/computer-transfer-20261108)
-提交 `2943972` 保存 286 个恢复材料文件，入口为该分支的 `docs/transfer-20261108/README.md`。
+提交 `2943972` 曾保存 286 个恢复材料文件。
+这条清理后的历史不再包含 `docs/transfer-20261108/`。那个备份分支仍在远端，公开仓库前不要把它带出来。
 
 包含主工作区旧设计及独有截图、Muse 工作页方向与计划、首次使用体验调整、飞书 CLI / 原生窗口开发、
 历史界面审阅工作区，以及一份未验证的 scroll stash。不同基点的工作不混合应用，不覆盖主干更新。

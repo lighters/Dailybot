@@ -83,7 +83,7 @@ QuestionService 只提取等价纯 helper，不改原提问/回答/失效语义�
 - 协调者亲自查看真实宿主 1280/1920/375 待回答图，以及 failed/running 两张 375 图。
   无重复入口，“查看记录”回原消息，沿用同一面板、文字、图标和按钮样式。
 
-[可访问证据](../../outputs/goal-pending-20261113/verification.json)汇总八专项、独立审阅和只读核对；
+可访问证据汇总八专项、独立审阅和只读核对；
 该目录包含三宽真实宿主与两张明确标为组件夹具的状态图。日志位于 `/tmp/dailybot-goal-pending-integrated-status-check.log`
 及 `/tmp/dailybot-goal-pending-integrated-e2e.log`。不提交数据库、完整聊天导出或真实资料。
 

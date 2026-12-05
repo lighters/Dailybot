@@ -44,7 +44,7 @@ SSE先确认connected，再在30秒轮询条件下要求实际计划事件5秒�
 产品专项modelRequests/liveRequests均0，无真实模型、付费调用、真实第三方账户或业务数据。
 375是浏览器viewport，不是实体手机、跨网络或24/7证据。
 
-[精简凭证](../../outputs/botdetails-read-20261113/review-summary.json)仅保留审过的来源哈希、数量与范围；
+精简凭证仅保留审过的来源哈希、数量与范围；
 不复制完整聊天、请求正文、数据库、账号或凭据。临时原记录为`dailybot-botdetails-read-handoff.json`和
 `dailybot-botdetails-independent-review.json`，日志与目录索引在handoff内。
 三宽没有新增重复去处，控件名字对应原动作，没有第二套面板或按钮样式。
@@ -66,7 +66,7 @@ memory在手机步骤等待未展开侧栏的可见按钮而超时，`dailybot-e
 协调者实际查看本次1280/1920/375失败图及375旧快照、未知记忆/电脑图，入口名称、原样式与去处一致。
 相同底层端点的App聊天上下文警告仍可能与详情局部错误并存；本轮没有把其他域错误静默清除或声称全部去重。
 
-[精简凭证及六图](../../outputs/botdetails-read-20261113/review-summary.json)。
+精简凭证及六图。
 日志 `/tmp/dailybot-details-integrated-final-check.log`、`/tmp/dailybot-details-integrated-e2e.log` 和 `/tmp/dailybot-memory-test-green.log`。
 GitHub提交与合并以本PR实际状态为准，未安装或发布客户端。
 

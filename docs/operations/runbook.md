@@ -447,7 +447,7 @@ pnpm exec electron-builder --projectDir desktop --mac --arm64 --publish never \
 ### 公开更新与旧令牌
 
 公开发行仓库为 `lighters/Dailybot-Releases`，只提供安装包、更新 ZIP、blockmap 和 `latest-mac.yml`；
-源码仓库 `lighters/Dailybot` 保持私有。用户不需要 GitHub 账号或更新令牌。
+安装包在公开发行仓库 `lighters/Dailybot-Releases`。用户不需要 GitHub 账号或更新令牌。
 “更新设置…”显示当前版本、更新方式与唯一“下载安装包”；下载入口只打开共享合同中的固定公开 URL。
 
 每次检查先匿名读取公开 `releases/latest`，404 显示“还没有发布的版本”，401/403 显示“更新服务暂时无法访问”，
@@ -517,7 +517,7 @@ pnpm exec electron-builder --projectDir desktop --mac --arm64 --publish never \
 
 每个迭代结束，代码已提交到 `main` 并推送后，在仓库运行 `pnpm release`。
 远端发布默认上传固定名 `Dailybot-mac-arm64.dmg`、版本化 `.zip`、`.zip.blockmap` 与 `latest-mac.yml`，
-这样固定下载地址在每个正式版本都有首次安装包。发行仓库必须为 PUBLIC，源码 origin 仍必须指向私有 `lighters/Dailybot`。
+这样固定下载地址在每个正式版本都有首次安装包。发行仓库必须为 PUBLIC，源码 origin 必须指向 `lighters/Dailybot`，不能指向发行仓库。
 
 - `pnpm release --dmg`：保留旧命令兼容性；公开发布现在默认已有 DMG。
 - `pnpm release --bridge`：同时上传迁移桥（见上文“从 Tauri 版升级”），只在还有 Tauri 版客户端要升级时加；2026-11-04 之后加这个参数会被拒绝。
@@ -545,10 +545,10 @@ pnpm exec electron-builder --projectDir desktop --mac --arm64 --publish never \
    用证书的 SHA-1 指定签名，生成 `Dailybot-mac-arm64.dmg`、版本化 ZIP、blockmap 与 `latest-mac.yml`。
    `forceCodeSigning` 保持开启；打包后核对应用内构建 SHA、版本和完整载荷，签名缺失时停止。
 3. 加了 `--bridge` 时再把 `mac-arm64/Dailybot.app` 打成 `Dailybot.app.tar.gz`（`COPYFILE_DISABLE=1`），用 `tauri signer sign` 生成 `.sig`。
-4. 源码 tag 只推送到私有 origin，公开发行 tag 指向公开仓库自身的说明提交；不把私有源码推到发行仓库。
+4. 源码 tag 只推送到 origin，公开发行 tag 指向公开仓库自身的说明提交；不把源码推到发行仓库。
    在公开发行仓库创建草稿 Release，上传并核对固定 DMG、ZIP、blockmap 与清单，发布前再次核对 PUBLIC 可见性和冻结源码 SHA。
    草稿不会被客户端看到；失败清理仅处理本次创建的草稿和源码 tag，已发布或状态未知时保留现场。
-5. 读回公开 `releases/latest` 核对资产、版本与 ZIP sha512，检查公开 tag 指向冻结的说明提交、私有源码 tag 指向构建 SHA。
+5. 读回公开 `releases/latest` 核对资产、版本与 ZIP sha512，检查公开 tag 指向冻结的说明提交、源码 tag 指向构建 SHA。
    版本号同时考虑两仓库已有 tag，防止公开 tag 与源码 tag 序列冲突。
 
 发布过程出错时，只清理自己创建的草稿 Release 与 tag；Release 已是“已发布”或状态未知时不删除，请手动核对。中途被强行中断（例如 Ctrl-C 或杀掉进程）时清理不会运行，要自己查并删掉草稿 Release 与远端、本地 tag（2026-10-27 发生过一次）。
@@ -667,7 +667,7 @@ P1 持续工作链文案（2026-10-28，独立分支，未发布）：保存成�
 
 Library 可导入 `.txt/.md/.csv`，限 UTF-8、64 KiB 和 12,000 字内；导入后可以编辑版本、下载原文。任务保存提交时的资料版本，后续编辑/删除不改变旧任务。导入保留 BOM 与原有换行；二进制或无效 UTF-8 会被拒绝。
 
-任务读到的一定是提交时冻结的那一版（R1-13，2026-10-22）：任务提交时给每篇资料记下内容哈希，`library_read` / `library_search` 只在版本归档的哈希一致时使用归档；归档缺失时，当前资料的版本号和哈希都与快照一致才可读，否则该资料返回 `revision_unavailable`（不给内容），检索结果另列不可用的资料，并用中文提示模型说明无法核对。2026-10-22 之前提交的旧任务快照没有哈希，归档还在时照常读取；归档缺失时一律报告不可用，不再用当前内容顶替，也不补写历史版本。证据：`tests/library-tools.test.ts`、[Faux 任务工具结果](../../outputs/r1-13-20261022/faux-task-tool-results.json)。
+任务读到的一定是提交时冻结的那一版（R1-13，2026-10-22）：任务提交时给每篇资料记下内容哈希，`library_read` / `library_search` 只在版本归档的哈希一致时使用归档；归档缺失时，当前资料的版本号和哈希都与快照一致才可读，否则该资料返回 `revision_unavailable`（不给内容），检索结果另列不可用的资料，并用中文提示模型说明无法核对。2026-10-22 之前提交的旧任务快照没有哈希，归档还在时照常读取；归档缺失时一律报告不可用，不再用当前内容顶替，也不补写历史版本。证据：`tests/library-tools.test.ts`、Faux 任务工具结果。
 
 在 Daily 主助手输入“让「会议助手」负责：根据资料整理待办”，或打开输入框上方“交给 Bot”，选择一个已有助手。名称必须唯一且仍有效；多行目标和约束保留。专业助手只收到当前目标和本次资料快照，不继承主助手旧聊天，不递归交办。卡片区分专业执行与主助手汇总，支持进入独立聊天查看结果。
 

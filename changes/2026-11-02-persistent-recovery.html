@@ -24,9 +24,7 @@ figure{margin:24px 0}figcaption,footer{font-size:13px;opacity:.75}
 <li>等待时仍能停止。手机上的停止按钮保持一行，不被长状态挤开。</li>
 <li>计划操作已保存与聊天回复状态继续分别显示，不诱导重复保存或执行。</li>
 </ul>
-<figure><img src="../outputs/persistent-recovery-20261102/recovery-projection-waiting-1280.png"
-alt="合成验收：聊天里显示执行结果已保存、等待同步到聊天与停止按钮">
-<figcaption>隔离 Faux 合成验收画面，不是真实业务资料。</figcaption></figure>
+<figure><figcaption>隔离 Faux 合成验收画面，不是真实业务资料。</figcaption></figure>
 <h2>恢复，不是重新做一遍</h2>
 <p>首次等待 1 秒，逐步增加到最多 60 秒。已保存的执行结果只补同步，正常模型失败不会因此自动重新请求。
 父子助手恢复会避让依赖，避免互相等待；无法保存恢复状态时，宿主健康会明确报异常。</p>

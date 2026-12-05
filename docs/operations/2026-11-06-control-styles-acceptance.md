@@ -5,9 +5,9 @@
 状态：本轮确认的样式漏用已修，隔离验证完成；Owner 已授权提交并提 PR，按 Draft PR 交付。
 独立只读审阅仍待完成，不合入或发布。GitHub PR 与分支上的实际提交状态为准。
 
-[前后对比 PDF](../../outputs/control-styles-20261106/review.pdf) ·
-[72 状态样式结果](../../outputs/control-styles-20261106/form-styles.json) ·
-[手机新建菜单](../../outputs/control-styles-20261106/menu-phone.png)。
+前后对比 PDF ·
+72 状态样式结果 ·
+手机新建菜单。
 
 ## 检查与实际发现
 

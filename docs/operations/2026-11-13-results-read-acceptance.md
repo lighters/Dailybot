@@ -73,7 +73,7 @@ IA `dailybot-e2e-Aa0xLj/out`、sweep `dailybot-e2e-KxTTGd/out` 均退出 0。
 并核error-host其余21场景逐字保持；补审 `/tmp/dailybot-results-final-independent-review.json` 为PASS。
 协调者再次亲看本次1280/1920/375同内容失败图；入口、去处和既有样式一致，无横向溢出。
 
-[精简凭证及三宽图](../../outputs/results-read-20261113/verification.json)保存两阶段脚本清单、准确源哈希与边界。
+精简凭证及三宽图保存两阶段脚本清单、准确源哈希与边界。
 完整日志 `/tmp/dailybot-results-final-check.log`、`/tmp/dailybot-results-final-e2e.log`。
 旧 `e2e-results.mjs` 独立探针在已移除的 `.deliverable-card` 选择器超时，属于旧Page交互合同漂移；
 失败目录 `dailybot-e2e-3apU0b`保留，安排另一个测试维护增量，不用它的退出状态冒充本轮产品通过。

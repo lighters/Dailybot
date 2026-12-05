@@ -25,11 +25,11 @@
 
 合入 main 后（2026-10-22）在隔离宿主上补跑：
 
-- `e2e-ia.mjs`：1280 / 1920 / 375 通过，[ia-e2e.json](../../outputs/web-research-20261022/ia-e2e.json) 的 `failures` 为空。
-- `e2e-sweep.mjs`：各状态无横向滚动、无小字、无控制台错误，[sweep-20261021.json](../../outputs/web-research-20261022/sweep-20261021.json)。
-- 看过 [1280 连接设置](../../outputs/web-research-20261022/connections-1280.png)、[375 连接设置](../../outputs/web-research-20261022/connections-375.png)、[1920 助手详情](../../outputs/web-research-20261022/assistant-details-1920.png)。
-- 失败状态：隔离宿主没有密钥，用浏览器拦截 `GET /api/search`，改成“你的密钥被拒、Exa 也失败”后截图：[1280](../../outputs/web-research-20261022/search-failure-desktop.png)、[375](../../outputs/web-research-20261022/search-failure-phone.png)。行内写被拒原因，下方只有一条失败说明。
-- 第一次 1920 截图在能力读回前拍下，开关是读取中的禁用关闭态；重拍时等开关读回为开（`aria-checked=true`，宿主返回 `web: true`）：[1920 助手详情](../../outputs/web-research-20261022/assistant-details-1920.png)，以及“可用能力”子页 [1920](../../outputs/web-research-20261022/capabilities-1920.png)、[375](../../outputs/web-research-20261022/capabilities-375.png)，“搜索网页”一行写明使用 Exa 公共搜索。
+- `e2e-ia.mjs`：1280 / 1920 / 375 通过，ia-e2e.json 的 `failures` 为空。
+- `e2e-sweep.mjs`：各状态无横向滚动、无小字、无控制台错误，sweep-20261021.json。
+- 看过 1280 连接设置、375 连接设置、1920 助手详情。
+- 失败状态：隔离宿主没有密钥，用浏览器拦截 `GET /api/search`，改成“你的密钥被拒、Exa 也失败”后截图：1280、375。行内写被拒原因，下方只有一条失败说明。
+- 第一次 1920 截图在能力读回前拍下，开关是读取中的禁用关闭态；重拍时等开关读回为开（`aria-checked=true`，宿主返回 `web: true`）：1920 助手详情，以及“可用能力”子页 1920、375，“搜索网页”一行写明使用 Exa 公共搜索。
 - `sweep-20261021.json` 的日期是脚本写死的文件名，内容是本次（2026-10-22）运行。
 
 ## 独立审阅

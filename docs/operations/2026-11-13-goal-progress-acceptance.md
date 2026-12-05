@@ -51,13 +51,13 @@ UI真实组件先复现缺少最近运行；独审再次发现同目标revision�
 依次运行上述七脚本并`--keep`，端口4531；不设系统Chrome或访问日常浏览器配置。
 完整最终日志`/tmp/dailybot-goal-progress-integrated-final-e2e.log`。
 
-[专项JSON](../../outputs/goal-progress-20261113/goal-progress-e2e.json) ·
-[组件JSON](../../outputs/goal-progress-20261113/goal-progress-ui.json) ·
-[既有目标回归](../../outputs/goal-progress-20261113/goals-e2e.json) ·
-[1280整屏](../../outputs/goal-progress-20261113/goal-progress-1280.png) ·
-[1920整屏](../../outputs/goal-progress-20261113/goal-progress-1920.png) ·
-[375整屏](../../outputs/goal-progress-20261113/goal-progress-375.png) ·
-[375未知历史](../../outputs/goal-progress-20261113/goal-progress-empty-375.png)。均为审查过的合成材料。
+专项JSON ·
+组件JSON ·
+既有目标回归 ·
+1280整屏 ·
+1920整屏 ·
+375整屏 ·
+375未知历史。均为审查过的合成材料。
 
 协调者亲看同四条记录、三宽最终整屏：没有两个控件通往同一去处；“查看记录”确实定位原聊天；
 原目标面板与按钮语言一致，没有新面板/页签或第二套样式。手机正常换行且按钮未断字。

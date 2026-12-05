@@ -44,7 +44,7 @@
 - `pnpm build` 后 `DAILYBOT_E2E_PORT=4396 pnpm e2e e2e-ia.mjs e2e-sweep.mjs`：两个都退出码 0。
 - 断开未完成的界面：`scripts/e2e/seed-pending-disconnect.mts` 在临时目录写入一条已断开但密钥删不掉的 GitHub 连接（凭据文件故意写坏，启动恢复照样失败），隔离宿主 4396、Faux，按 PID 停止；`scripts/e2e/shots-pending-disconnect.mjs` 截 1280 / 1920 / 375 的设置 → 连接与 Daily 的助手详情 → 连接，并检查文字、按钮与横向滚动（`pending-disconnect-e2e.json`，无失败）。
 
-截图（[outputs/review-79-backend-20261027/](../../outputs/review-79-backend-20261027/)）：
+截图（outputs/review-79-backend-20261027/）：
 
 | 宽度 | 设置 → 连接 | 助手详情 → 连接 |
 |---|---|---|

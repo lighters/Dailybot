@@ -51,8 +51,8 @@ presence 初跑 `wSd8VA` 的取消在 SQLite 已 settled；固定300ms脚本会�
 明确断言只停第二项、第一项仍活跃和running环保留；手机各两项、reducedMotion均有实际断言。
 root使用最终runner复跑presence退出0。此处五项选定recipe通过，**不是完整 --all 通过**。
 
-[精简验收凭证](../../outputs/e2e-host-20261113/verification-summary.json) ·
-[独立信号矩阵](../../outputs/e2e-host-20261113/signal-cleanup.json)。凭证仅保留已读回的合成结果、退出码、
+精简验收凭证 ·
+独立信号矩阵。凭证仅保留已读回的合成结果、退出码、
 源文件哈希和有限断言，没有数据库、完整聊天、凭据、模型授权或整份运行导出。
 原始日志在协调者临时目录：`dailybot-e2e-host-final-check.log`、`dailybot-e2e-host-integrated-e2e.log`、
 `dailybot-e2e-host-independent-repeat-tests.log`；后续复验由root更新本记录和凭证。
@@ -63,7 +63,7 @@ root使用最终runner复跑presence退出0。此处五项选定recipe通过，*
 本轮没有真实模型、真实企业网关、实体手机、系统Chrome登录态、正式宿主或客户端安装证据。
 不改变模型/权限/预算，不构成长稳测试或24×7运行验收；未发布。
 
-[presence实际准入与取消回执](../../outputs/e2e-host-20261113/presence-e2e.json)。最终补脚本后完整check仍为297文件/3325测试通过。
+presence实际准入与取消回执。最终补脚本后完整check仍为297文件/3325测试通过。
 
 ## 与最终群聊修复组合
 

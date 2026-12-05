@@ -86,7 +86,7 @@ root组合App为`0ea6a5a4`，逆3520增量后精确等于main102的935fff，Pane
 首次组合E2E后产品源码未再改变，已通过八项不因脚本断言变化重复，完整check因提交门槛重新运行。
 
 日志`/tmp/dailybot-goal-receipts-integrated-e2e.log`和`/tmp/dailybot-goal-plan-ack-aware-e2e.log`；
-[精简凭证与三宽截图](../../outputs/goal-receipts-20261113/integrated-summary.json)包含每次实际结果与已知不通过项。
+精简凭证与三宽截图包含每次实际结果与已知不通过项。
 协调者已逐张看三宽及手机读取错误反例：无新增入口/样式，名称与去处保持；原长负责人挤压与四项隐藏读取错误明确留存。
 没有数据库、API或JSON结构变更；旧数据不迁移，回滚Web代码恢复旧投影，保留已保存的目标与计划。
 备份沿用runbook：先停唯一宿主再复制完整数据目录。未知结果仍先读回，不以回滚代码为由重做业务POST。

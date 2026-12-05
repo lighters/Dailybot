@@ -24,7 +24,7 @@ SIGKILL 发生在已准入之后；原记录没有保存“kill 当刻请求仍�
 ## 冻结载荷与后续主干的关系
 
 启动清单标记上述 `76d0077` 源码引用；构建内嵌元数据仍原样为 `a5dfc40c51a074c5b04f17376ec472050db3fb48`、`dirty: true`，构建时间 `2026-11-12T16:16:02.751Z`。
-不重写这些历史元数据。独立新目录以精确 `76d0077` 重建，再逐文件比较的结果见[源码与载荷绑定](../../outputs/nightly-20261113/source-binding.json)。
+不重写这些历史元数据。独立新目录以精确 `76d0077` 重建，再逐文件比较的结果见源码与载荷绑定。
 
 在另一隔离目录按精确 `76d0077` 执行 `pnpm build` 成功：两侧均为 183 个文件，无缺失或额外文件；其中 **182 个逐字相同**，唯一差异为 `build-info.json` 的构建元数据。
 这补足旧 dirty 构建与已提交源码的载荷绑定，不改旧载荷，也不新增或重算四小时证据。
@@ -45,7 +45,7 @@ SIGKILL 发生在已准入之后；原记录没有保存“kill 当刻请求仍�
 - 900,006.79ms时同dataDir正常重启，离线3,008ms、旧2Task ID保留；自动恢复，无需手动重新连接；未发draft、非底部scroll与anchor偏差0px。
 - 停止后readOnly核验前后数据库hash不变；274生产源/183载荷逐字等于原main109 manifest，实际8图（含三宽）已由独审逐张看过。
 
-[精简UI凭证](../../outputs/nightly-20261113/ui-return-summary.json)与旧76d四小时凭证分开。
+精简UI凭证与旧76d四小时凭证分开。
 Goal截图显示标题/计划顶区，below-fold最近4条按真实DOM/HTTP核对，不冒充均已入图。
 原页headless状态仍是hidden=false/focus=true，本条证明另一页等待后返回存活原页，不证明真实后台节流、桌面离开、睡眠/合盖、实体手机或24×7。
 全为本地合成Faux，不宣称真实模型/付费/外部业务通过；只正常重启，不新增in-flight强杀证明。
@@ -57,18 +57,18 @@ Goal截图显示标题/计划顶区，below-fold最近4条按真实DOM/HTTP核�
 PR110已合入main `6cd2f3617b4d6dcc94f65826b595b31f21772b50`，仅测试/文档维护，不改变生产运行时代码。
 协调者的第二次显式50脚本清单全部退出0，失败0；完整 `pnpm check` 302文件/3364测试通过。
 首次批跑39通过/11失败不被改写为绿；修复测试漂移和等待门槛后才接受第二次结果。
-清单、逐项目录、13个冻结脚本hash与日志hash见[已提交组合凭证](../../outputs/e2e-maintenance-20261113/verification.json)。
+清单、逐项目录、13个冻结脚本hash与日志hash见已提交组合凭证。
 此处只接受这份显式清单，不写 `pnpm e2e --all` 或真实账号、已安装客户端、发布通过。
 
 ## 可归档证据与运行限制
 
-- [精简结果](../../outputs/nightly-20261113/soak-summary.json)：分别记录四小时与30分钟UI的计时、统计和边界。
-- [原 runner 源码](../../outputs/nightly-20261113/maintainer-soak-v2.mjs)：SHA-256 `c34922ff6b455e093866add3de4fa2dded23a02f88a2a6865dbb4e5db85cbc69`。
-- [独立 sidecar 源码](../../outputs/nightly-20261113/soak-independent-audit.mjs)：SHA-256 `3c89fdd68ea16cfdbe47ec7ab32432ee1d08f45a605a4a18c6200954a8938270`。
+- 精简结果：分别记录四小时与30分钟UI的计时、统计和边界。
+- 原 runner 源码：SHA-256 `c34922ff6b455e093866add3de4fa2dded23a02f88a2a6865dbb4e5db85cbc69`。
+- 独立 sidecar 源码：SHA-256 `3c89fdd68ea16cfdbe47ec7ab32432ee1d08f45a605a4a18c6200954a8938270`。
 
-- [正式UI runner](../../outputs/nightly-20261113/ui-return-soak-final.mjs)：`d7ddfb6d6d22c8ba0f773cf12e80d8d92f253cc241f1216131e762c431c303de`。
-- [正式UI host](../../outputs/nightly-20261113/ui-return-host.mjs)：`b15d12d9d280059824c3d791fad2e80ab0af2c7cc1ab0c33b17fba5e3cd57098`。
-- 实际结果截图：成果 [1280](../../outputs/nightly-20261113/ui-return-inbox-1280.png) / [1920](../../outputs/nightly-20261113/ui-return-inbox-1920.png) / [375](../../outputs/nightly-20261113/ui-return-inbox-375.png)，目标顶区 [1280](../../outputs/nightly-20261113/ui-return-goal-1280.png) / [1920](../../outputs/nightly-20261113/ui-return-goal-1920.png) / [375](../../outputs/nightly-20261113/ui-return-goal-375.png)。
+- 正式UI runner：`d7ddfb6d6d22c8ba0f773cf12e80d8d92f253cc241f1216131e762c431c303de`。
+- 正式UI host：`b15d12d9d280059824c3d791fad2e80ab0af2c7cc1ab0c33b17fba5e3cd57098`。
+- 实际结果截图：成果 1280 / 1920 / 375，目标顶区 1280 / 1920 / 375。
 
 四份源文件逐字归档，人工检查仅含合成内容、通用验证代码和临时路径，不含凭据、用户资料或完整私有聊天；不收录数据库、完整运行导出或原始事件日志。
 它们是本次审计的冻结来源，包含当时固定路径/端口，**不是新运行入口、pnpm recipe、常驻服务或永久自动化**，不要直接对当前宿主、用户目录或占用端口运行。

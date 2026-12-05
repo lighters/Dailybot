@@ -22,9 +22,9 @@
 | 连接前后的真实模型回合（假 provider）：连接前没有 `web_search`，连接后同一助手的新任务有 | 同上 | 通过 |
 | 未连接时的模型指令；能力列表文案 | `tests/instruction-truth.test.ts` | 通过 |
 | 设置卡片：两个服务、密钥表单（密码框）、未连接与已连接的说明 | `tests/web-search-service.test.ts` | 通过 |
-| 隔离宿主 4391：1280×720 与 375×812 打开“联网搜索”，展开 Tavily 的密钥表单，焦点可见，没有横向滚动；没有提交密钥，没有请求发往搜索服务 | `scripts/e2e/e2e-search-settings.mjs` → [search-settings-e2e-20261021.json](../../outputs/search-settings-e2e-20261021.json) | 通过 |
+| 隔离宿主 4391：1280×720 与 375×812 打开“联网搜索”，展开 Tavily 的密钥表单，焦点可见，没有横向滚动；没有提交密钥，没有请求发往搜索服务 | `scripts/e2e/e2e-search-settings.mjs` → search-settings-e2e-20261021.json | 通过 |
 
-![联网搜索设置](../../outputs/search-settings-desktop-20261021.png)
+联网搜索设置
 
 ## 未做
 
@@ -43,7 +43,7 @@ DeepSeek 作为第三个“你填写的密钥”服务（设置 → 连接 → �
 | 401 为密钥被拒、402 为余额不足（设置显示上次失败），429 限速只算暂时不可用；搜索链里余额不足优先于通用失败 | 同上 | 通过 |
 | 读取兜底：被拒或 2xx 且带脚本的空页时才调用（不带脚本的短页、204 不调用），发送直连最后到达的地址，带用户名密码、查询参数或片段的链接不发送；结果与证据标记 `readBy: deepseek`；回答按字节计数读取、超过 2 MB 停止、必须是 JSON；本地真实服务器上重定向到私网地址时不调用 DeepSeek；正文截到 8000 字，达到每日上限或 DeepSeek 失败时返回直连结果；兜底记为 `web.fetch.deepseek` 并计入每日上限；可读的网页不调用 DeepSeek | 同上 | 通过 |
 | 设置卡片列出 DeepSeek，写明搜索词和读不了的网页地址会发送给 DeepSeek，申请密钥链接 | 同上 | 通过 |
-| 隔离宿主 4392（临时数据目录，playwright-core 无头浏览器、临时资料）：1280、1920、375 三个宽度打开“联网搜索”，1280/1920 展开 DeepSeek 的密钥表单；三个宽度都没有横向滚动、没有页面错误；DeepSeek 说明含“带参数的链接不发送”；没有提交密钥 | [1280](../../outputs/deepseek-search-20261022/search-settings-1280.png)、[1280 表单](../../outputs/deepseek-search-20261022/search-settings-key-form-1280.png)、[1920](../../outputs/deepseek-search-20261022/search-settings-1920.png)、[375](../../outputs/deepseek-search-20261022/search-settings-375.png) | 已看图 |
+| 隔离宿主 4392（临时数据目录，playwright-core 无头浏览器、临时资料）：1280、1920、375 三个宽度打开“联网搜索”，1280/1920 展开 DeepSeek 的密钥表单；三个宽度都没有横向滚动、没有页面错误；DeepSeek 说明含“带参数的链接不发送”；没有提交密钥 | 1280、1280 表单、1920、375 | 已看图 |
 
 界面三问（看过三张截图）：
 

@@ -21,9 +21,9 @@
 
 截图（合成内容）：
 
-- 存入前（按钮已出现）：[result-library-before-desktop-20261021.png](../../outputs/result-library-before-desktop-20261021.png)；改前的成果卡见 [result-card-after-desktop-20261021.png](../../outputs/result-card-after-desktop-20261021.png)
-- 已存入：[result-library-saved-desktop-20261021.png](../../outputs/result-library-saved-desktop-20261021.png)、[手机](../../outputs/result-library-saved-phone-20261021.png)
-- 资料里的这一条：[result-library-note-desktop-20261021.png](../../outputs/result-library-note-desktop-20261021.png)
+- 存入前（按钮已出现）：result-library-before-desktop-20261021.png；改前的成果卡见 result-card-after-desktop-20261021.png
+- 已存入：result-library-saved-desktop-20261021.png、手机
+- 资料里的这一条：result-library-note-desktop-20261021.png
 
 同一轮浏览器检查发现并修复了一个今晚引入、尚未发布的问题：详情面板改为按需加载后，聊天里隐藏的文件选择框在打开详情前显示成原生“Choose File”按钮，命令卡也没有样式（`f82fb65`）。
 

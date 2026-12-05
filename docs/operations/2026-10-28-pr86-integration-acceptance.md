@@ -20,7 +20,7 @@
 - `pnpm e2e e2e-ia.mjs e2e-sweep.mjs --keep`：两个隔离宿主场景均退出 0。
 - Ego Browser 另开隔离宿主，设置 → 连接在 1280 / 1920 / 375 宽度重新截图并逐张查看；沿用的原 PR 六张设置 / 详情截图也经审阅。
 
-新证据在 [outputs/pr-integration-20261028](../../outputs/pr-integration-20261028/)，前缀 `pr86-`；原证据在 [outputs/review-79-backend-20261027](../../outputs/review-79-backend-20261027/)。
+新证据在 outputs/pr-integration-20261028，前缀 `pr86-`；原证据在 outputs/review-79-backend-20261027。
 
 ## 界面复核与独立审阅
 

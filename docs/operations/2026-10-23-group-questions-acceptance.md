@@ -18,7 +18,7 @@
 
 `scripts/e2e/seed-group-question.mts` 预置一张卡（Faux 不会调用 `ask_user`），`scripts/e2e/e2e-group-question.mjs`：1920 / 375 截图且无横向滚动；1280 选“本周”、提交，群里出现回答消息，新任务 `origin: group`、带回答，主持单聊没有新增消息。`failures: []`；同一宿主先跑的 `e2e-ia` 退出码 0（这个脚本要在 e2e-ia 之后跑）。慢宿主上 `e2e-sweep` 退出码 0。
 
-截图：[待回答 1280](../../outputs/group-question-20261023/group-question-pending-1280.png)、[已回答 1280](../../outputs/group-question-20261023/group-question-answered-1280.png)、[375](../../outputs/group-question-20261023/group-question-pending-375.png)、[1920](../../outputs/group-question-20261023/group-question-pending-1920.png)。
+截图：待回答 1280、已回答 1280、375、1920。
 
 ## 看图的三个问题
 

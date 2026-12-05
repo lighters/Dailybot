@@ -38,7 +38,7 @@ Pi 已保存的 RunResult 本来会复用；问题不是每轮重新请求模型
 3. 进程 SIGKILL、重启、取消、重复刷新不重复回复/成果/通知。
 4. `pnpm check --base 783ea112`、受影响 E2E、IA 与 sweep 通过；1280/1920/375 自查并独立审阅。
 5. 研究、Roadmap、Design、runbook、验收与 HTML 更新记录同步。
-6. 经审阅提交/合入 main/推送私有仓库，符合发布前置条件后 `pnpm release --local`。
+6. 经审阅提交/合入 main/推送 origin，符合发布前置条件后 `pnpm release --local`。
    不强推、不覆盖主工作区既有 Cumora 规划；先保留并整合这些增量。
 7. 发布后核对实际本机宿主版本/commit/健康，不把仓库构建称为已更新客户端。
 

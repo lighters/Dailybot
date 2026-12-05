@@ -1,3 +1,6 @@
+2026-11-13 起，安装包和更新由公开仓库 `lighters/Dailybot-Releases` 提供，
+客户端匿名检查更新，不需要 GitHub 只读令牌。下文里的私有仓库更新方式是当时的方案。
+
 # Electron 桌面外壳设计（替换 Tauri 2）
 
 日期：2026-10-21 · 状态：设计已确认，未实施 · 基线：`42a4fd6` · 关联：[ROADMAP.md](../../ROADMAP.md) R5-06、[桌面客户端与每日发布设计](2026-10-19-desktop-client-release-design.md)、[AGENTS.md](../../AGENTS.md)

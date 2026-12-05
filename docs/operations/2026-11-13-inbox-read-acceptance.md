@@ -40,7 +40,7 @@ markBotSeen仍是原fire-and-forget已读POST；本轮不宣称新增ACK即时�
 控件与去处一致，沿用既有面板/按钮和caption/error样式；没有新增CSS。Impeccable布局检测为空发现，
 机械检查不替代看图。375px只是浏览器尺寸，不是实体手机或读屏器验收。
 
-[精简凭证](../../outputs/inbox-read-20261113/verification.json)记录源SHA、红绿目录、完整检查和限制。
+精简凭证记录源SHA、红绿目录、完整检查和限制。
 [实施计划](../plans/2026-11-13-inbox-read.md)由冻结support单独提供，本docs包不重复复制。
 源码增量SHA256：`7d41b7003303f970cf737126d583a7962fc9c79116c71afcd20ddfd4d9ebbf8b`；
 正反回读证明见`/tmp/dailybot-inbox-read-source-proof.json`，逆App精确回R13 fc8f、ResultsPanel保持cbf8。
@@ -58,6 +58,6 @@ root只叠7d41增量，App1dec/Inbox3cf与独审冻结源一致；逆回逐字ma
 第14轮BotDetails30a、Library efc8和Memory测试b9c保留，没有复制整份旧App。
 协调者亲看本次1280/1920/375同内容unavailable图：无重复入口，唯一刷新成果，样式与名称一致。
 
-[凭证及三宽图](../../outputs/inbox-read-20261113/verification.json)保留脚本清单与准确源码哈希。
+凭证及三宽图保留脚本清单与准确源码哈希。
 日志 /tmp/dailybot-inbox-integrated-check.log、/tmp/dailybot-inbox-integrated-e2e.log。
 markSeen即时投影/returnSummary协议没有扩修，不等于全部写回执或完整R7完成。未安装或发布客户端。

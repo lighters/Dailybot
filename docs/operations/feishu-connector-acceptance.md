@@ -40,7 +40,7 @@
 | 经 ConnectorService 安装、授权、读取、400+99991663 换新、发送 | `pnpm vitest run tests/connector-feishu-service.test.ts`（临时目录、假服务） | 5 通过 |
 | 相关测试 | `pnpm vitest run tests/connector-*.test.ts tests/instruction-truth.test.ts tests/morning-report-scenario.test.ts` | 15 个文件、185 通过 |
 | 类型与代码规则 | `pnpm typecheck`、`pnpm check --style-only` | 通过 |
-| 设置 → 连接 表单 | 隔离宿主（空数据目录，端口 4401），`pnpm build` 后 1280 与 375 截图：[1280](../../outputs/feishu-connector-20261022/feishu-connect-1280.png)、[375](../../outputs/feishu-connector-20261022/feishu-connect-375.png)、[JSON](../../outputs/feishu-connector-20261022/feishu-connect-e2e.json) | 两个字段，App Secret 是密码框；无横向滚动、无页面错误 |
+| 设置 → 连接 表单 | 隔离宿主（空数据目录，端口 4401），`pnpm build` 后 1280 与 375 截图：1280、375、JSON | 两个字段，App Secret 是密码框；无横向滚动、无页面错误 |
 
 看图结论（合并 main 上的共享文案修正之后）：同一屏没有两个去同一处的控件；“连接”打开的就是飞书的填写表单，链接写“去获取密钥”；表单与上下的 Gitee、联网搜索卡片是同一套样式。
 

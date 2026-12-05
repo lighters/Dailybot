@@ -40,7 +40,7 @@ Node 产品访问只有只读 HTTP；额外数据库复核在各自宿主停止�
 | 工程检查 | 四脚本 node 语法、相应增量代码规则、diff 与精确补丁 apply/readback 通过；原各自独立 build 通过 | 不是最终组合 fullcheck 的替代结果 |
 
 完整临时目录以系统 TMPDIR 为根。冻结哈希、准确证据路径和命令见
-[精简凭证](../../outputs/e2e-maintenance-20261113/verification.json)。
+精简凭证。
 原 producer 交付分别是 `/tmp/dailybot-results-e2e-handoff.json` 与
 `/tmp/dailybot-skills-e2e-strengthened-handoff.json`；三脚本 RO 正例见
 `/tmp/dailybot-skills-e2e-final-readonly.json`。这些是隔离验收资料，不是生产业务数据。

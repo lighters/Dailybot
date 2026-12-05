@@ -32,7 +32,7 @@
 - `e2e-ia.mjs` 退出码 0（三个宽度）。
 - `e2e-sweep.mjs`（`slow-host.mts <目录> 1500 3`）退出码 0：桌面与手机都没有横向滚动、没有小于 11px 的文字、没有控制台错误。
 
-截图：[1280](../../outputs/profile-proposal-20261026/profile-card-desktop.jpg)、[1920](../../outputs/profile-proposal-20261026/profile-card-wide.jpg)、[375](../../outputs/profile-proposal-20261026/profile-card-phone.jpg)、[焦点](../../outputs/profile-proposal-20261026/profile-card-focus-desktop.jpg)、[待处理](../../outputs/profile-proposal-20261026/profile-pending-desktop.jpg)、[已确认](../../outputs/profile-proposal-20261026/profile-card-confirmed-desktop.jpg)、[助手详情](../../outputs/profile-proposal-20261026/profile-details-desktop.jpg)、[JSON](../../outputs/profile-proposal-20261026/profile-proposal-e2e.json)。
+截图：1280、1920、375、焦点、待处理、已确认、助手详情、JSON。
 
 ## 看图的三个问题（1280 / 1920 / 375，本人看过）
 
@@ -57,6 +57,6 @@
 - `5820676`：成果卡上“回复在输出上限处被截断”的说明去掉 `role="status"`。它是静态文字，历史里每张被截断的卡都是一个 live 区域，切换聊天时读屏可能连着播报（每日审阅 PR #78 第 2 项）。失败提示仍保留 `role="status"`，新的失败应当播报。外观不变。
 - `12a0cc5`：这一轮生成了技能草稿或职责修改提议、回复只是一句“请看卡片”时，回复下不再有“保存为成果”（它就在卡片自己的“保存为技能 / 更新职责”上方，像第二个保存）。交办、记忆等其他卡片那一轮的短回复照常显示，因为可能带着值得保存的回答（界面审阅指出第一版对所有出卡的一轮都隐藏，会丢掉这种按钮；已收窄并加测试）。
 - 验证：两项都先写失败测试；`pnpm check` 2,645 项通过；`e2e-ia`、`e2e-profile-proposal`（新增断言：卡片那一轮没有 `.result-save-action`）、`e2e-skill-draft`、`e2e-phone-first-tap`、`e2e-sweep`（慢宿主）退出码 0。
-- 前后对比：之前 [1280](../../outputs/profile-proposal-20261026/profile-card-desktop.jpg)（回复下有“保存为成果”），之后 [技能草稿 1280](../../outputs/card-only-reply-20261026/skill-draft-after-1280.jpg)、[职责修改 1920](../../outputs/card-only-reply-20261026/profile-card-after-1920.jpg)、[375](../../outputs/card-only-reply-20261026/profile-card-after-375.jpg)。三个问题：去掉的是与卡片按钮挨着的重复保存入口，剩下的每个按钮只做一件事；名称与作用一致；样式未变。界面只读审阅：第一轮“修后可合”，收窄后按其意见补了测试与 Design.md 例外。
+- 前后对比：之前 1280（回复下有“保存为成果”），之后 技能草稿 1280、职责修改 1920、375。三个问题：去掉的是与卡片按钮挨着的重复保存入口，剩下的每个按钮只做一件事；名称与作用一致；样式未变。界面只读审阅：第一轮“修后可合”，收窄后按其意见补了测试与 Design.md 例外。
 
-深色模式（2026-10-27 凌晨补看）：[职责修改提议 1280](../../outputs/profile-proposal-20261026/profile-card-dark-1280.jpg)。新增、删除行的底色和文字在深色下都清楚。`e2e-sweep` 在深色下也跑过，退出码 0。
+深色模式（2026-10-27 凌晨补看）：职责修改提议 1280。新增、删除行的底色和文字在深色下都清楚。`e2e-sweep` 在深色下也跑过，退出码 0。

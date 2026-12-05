@@ -24,12 +24,12 @@
 - 页面：Chromium 打开 `desktop/ui/prompt.html`，用替身 `__TAURI__` 注入信息：Return → `answer_update_prompt {accept:true}`，Esc → `false`，链接 → `open_update_notes`；浅 / 深色、带提示、无新功能四种截图。
 - 网页：隔离宿主 `?shell=desktop`，头像距面板顶部从 90px（手机 62px）变为 24px；`e2e-ia` 三宽度通过，`e2e-sweep` 通过。
 
-截图：[窗口浅色](../../outputs/update-prompt-20261021/prompt-plain-light.png) · [窗口深色带提示](../../outputs/update-prompt-20261021/prompt-notices-dark.png) · [无新功能](../../outputs/update-prompt-20261021/prompt-empty-light.png) · [右栏改前](../../outputs/update-prompt-20261021/panel-before-desktop-light.png) · [右栏改后](../../outputs/update-prompt-20261021/panel-after-desktop-light.png) · [1920](../../outputs/update-prompt-20261021/panel-after-wide-light.png) · [手机改前](../../outputs/update-prompt-20261021/panel-before-phone-dark.png) · [手机改后](../../outputs/update-prompt-20261021/panel-after-phone-dark.png)。
+截图：窗口浅色 · 窗口深色带提示 · 无新功能 · 右栏改前 · 右栏改后 · 1920 · 手机改前 · 手机改后。
 
 ## 独立审阅
 
 另一个代理只读审阅了分支（结论：修完再合）。已修：
-- 无标题面板的按钮只在身份卡位于最前时浮起；错误提示、子页和例行任务编辑保留按钮行（[子页](../../outputs/update-prompt-20261021/panel-subview-desktop-light.png)、[编辑](../../outputs/update-prompt-20261021/panel-editor-desktop-light.png)）。
+- 无标题面板的按钮只在身份卡位于最前时浮起；错误提示、子页和例行任务编辑保留按钮行（子页、编辑）。
 - 更新记录条目里的 `<code>` 与实体转成纯文字（原来 `2026-10-19-desktop-client` 这条会被静默跳过）；新增页面没进 index 时发布直接报错，不再写成“没有新的功能”。
 - 提示窗口在等待时，菜单栏“更新到 x”“检查更新”把它带到最前，而不是什么都不做。
 - 链接先解析：只接受 `https://github.com/lighters/Dailybot/…`，`..` 解析后再判断，带查询或片段的拒绝。

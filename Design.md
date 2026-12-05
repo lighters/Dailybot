@@ -285,7 +285,7 @@ DOM存在不算可见性验收。[回执验收与未通过项](docs/operations/2
 
 ## 实际验收
 
-首版桌面和 390×844 手机尺寸的实际渲染、资料保存、计划暂停、菜单和局域网配对已验证（[首版验收记录](docs/operations/ui-device-acceptance.md) · [桌面截图](outputs/ui-desktop-20261013.png) · [手机尺寸截图](outputs/ui-mobile-20261013.png)）；后续各轮改版与专项验收见 [验收记录索引](docs/operations/README.md)。
+首版桌面和 390×844 手机尺寸的实际渲染、资料保存、计划暂停、菜单和局域网配对已验证（[首版验收记录](docs/operations/ui-device-acceptance.md) · 桌面截图 · 手机尺寸截图）；后续各轮改版与专项验收见 [验收记录索引](docs/operations/README.md)。
 
 ## 聊天中的计划与预算
 

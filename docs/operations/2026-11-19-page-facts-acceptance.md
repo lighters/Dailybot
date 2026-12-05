@@ -20,8 +20,8 @@
 
 ## 浏览器对照与实物
 
-- **五入口与列表**。在 1280 宽度核对全部七种样例，在 1920、375 复核第 2 版模拟且截断的同内容样例。每个作用域分别读取聊天卡、阅读、历史以及两种实际下载格式，90/90 通过；成果列表另核对 18/18。文件经 Share 菜单下载共 36 份，18 对相同场景的单群文件逐对 SHA-256 相等。[逐项记录](../../outputs/page-facts-20261119/evidence.json)
-- **下载样例**。Markdown 引用行和 HTML 标题下的说明都列出当前版本与适用提示。原文独立保存。[第 2 版 Markdown](../../outputs/page-facts-20261119/page.md) · [第 2 版 HTML](../../outputs/page-facts-20261119/page.html) · [旧记录 Markdown](../../outputs/page-facts-20261119/legacy-version.md) · [旧记录 HTML](../../outputs/page-facts-20261119/legacy-version.html)
+- **五入口与列表**。在 1280 宽度核对全部七种样例，在 1920、375 复核第 2 版模拟且截断的同内容样例。每个作用域分别读取聊天卡、阅读、历史以及两种实际下载格式，90/90 通过；成果列表另核对 18/18。文件经 Share 菜单下载共 36 份，18 对相同场景的单群文件逐对 SHA-256 相等。逐项记录
+- **下载样例**。Markdown 引用行和 HTML 标题下的说明都列出当前版本与适用提示。原文独立保存。第 2 版 Markdown · 第 2 版 HTML · 旧记录 Markdown · 旧记录 HTML
 - **会话归属**。复现并修正了同一助手的群聊 Page 混入单聊的问题。旧保存成果的历史、列表和两条任务文件下载入口跟随 Page 的可读范围。缺生成依据的旧 Page 在聊天里也不会同时出现“模拟回复”徽标。
 
 | 核对项 | 结果 |
@@ -32,12 +32,12 @@
 
 | 入口 | 1280 | 1920 | 375 |
 |---|---|---|---|
-| 单聊 | [截图](../../outputs/page-facts-20261119/single-card-1280.png) | [截图](../../outputs/page-facts-20261119/single-card-1920.png) | [截图](../../outputs/page-facts-20261119/single-card-375.png) |
-| 群聊 | [截图](../../outputs/page-facts-20261119/group-card-1280.png) | [截图](../../outputs/page-facts-20261119/group-card-1920.png) | [截图](../../outputs/page-facts-20261119/group-card-375.png) |
-| 阅读 | [截图](../../outputs/page-facts-20261119/single-reader-1280.png) | [截图](../../outputs/page-facts-20261119/single-reader-1920.png) | [截图](../../outputs/page-facts-20261119/single-reader-375.png) |
-| 历史 | [截图](../../outputs/page-facts-20261119/single-history-1280.png) | [截图](../../outputs/page-facts-20261119/single-history-1920.png) | [截图](../../outputs/page-facts-20261119/single-history-375.png) |
+| 单聊 | 截图 | 截图 | 截图 |
+| 群聊 | 截图 | 截图 | 截图 |
+| 阅读 | 截图 | 截图 | 截图 |
+| 历史 | 截图 | 截图 | 截图 |
 
-旧记录也按同一内容比对了[单聊](../../outputs/page-facts-20261119/legacy-single-card-1280.png)、[阅读](../../outputs/page-facts-20261119/legacy-single-reader-1280.png)和[历史](../../outputs/page-facts-20261119/legacy-single-history-1280.png)。
+旧记录也按同一内容比对了单聊、阅读和历史。
 
 ## 验证范围
 

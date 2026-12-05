@@ -32,14 +32,14 @@
 
 ## 浏览器证据（隔离宿主 4391，临时目录，合成数据）
 
-Faux 模型不会调用 `ask_user`，所以卡片由 `scripts/e2e/seed-questions.mts` 预置，回答和后续任务是真实宿主上的真实流程。脚本：`scripts/e2e/e2e-questions.mjs`，记录：[question-card-e2e-20261020.json](../../outputs/question-card-e2e-20261020.json)。
+Faux 模型不会调用 `ask_user`，所以卡片由 `scripts/e2e/seed-questions.mts` 预置，回答和后续任务是真实宿主上的真实流程。脚本：`scripts/e2e/e2e-questions.mjs`，记录：question-card-e2e-20261020.json。
 
 - 桌面 1280×720 用鼠标、手机 375×812 只用键盘（Space 选中、方向键切换、Tab 到文本框和提交、Enter 提交）各回答一张卡：卡片变为已回答（修订号 2），后续任务成功，`prompt` 等于原请求，`userAnswers` 含两条回答。
 - 两种尺寸都没有横向滚动；卡片内文字最小 11px，最低对比度 5.67:1；提交按钮键盘焦点可见。
 
-![待回答（桌面）](../../outputs/question-card-pending-desktop-20261020.png)
-![已回答（桌面）](../../outputs/question-card-answered-desktop-20261020.png)
-![待回答（手机）](../../outputs/question-card-pending-phone-20261020.png)
+待回答（桌面）
+已回答（桌面）
+待回答（手机）
 
 ## 真实模型验收
 

@@ -41,13 +41,13 @@ DAILYBOT_E2E_BASE=http://127.0.0.1:4392 node scripts/e2e/e2e-presence.mjs output
 ## 结果（隔离数据目录、模拟模型）
 
 - `pnpm check`：通过（代码规则、typecheck、Test Files  154 passed (154)、Tests  1382 passed (1382)、构建）。
-- `e2e-ia.mjs`：3 个宽度全部通过，[ia-e2e.json](../../outputs/presence-app-20261021/ia-e2e.json)——顶栏仍只有菜单与身份，入口清单不变。
-- `e2e-sweep.mjs`：24 个状态无横向滚动、无小于 11px 文字、无露出的文件框、无控制台错误，[sweep-20261021.json](../../outputs/presence-app-20261021/sweep-20261021.json)。
-- `e2e-presence.mjs`（慢宿主，两条请求同时跑），[presence-e2e-20261021.json](../../outputs/presence-app-20261021/presence-e2e-20261021.json)：1280 / 1920 / 375 三个宽度下，顶栏与左栏头像的 `::after` 动画名为 `breathe`、边框为强调色实线；`role="status"` 读“Daily 正在模拟处理”；左栏按钮名称“打开 Daily 正在模拟处理”；聊天里两行“正在处理 · 停止”；悬停顶栏出现提示“Daily 正在模拟处理 / 「根据今天的项目更新生成晨报…」· 已用 0 秒 · 另有 1 项任务 · 关掉页面也会继续”；停止第二项后只剩一行、环仍在；页面上没有 `.status-band`；无横向滚动、无页面错误。`reducedMotion: 'reduce'` 下动画名为 `none`、环仍是强调色实线。
+- `e2e-ia.mjs`：3 个宽度全部通过，ia-e2e.json——顶栏仍只有菜单与身份，入口清单不变。
+- `e2e-sweep.mjs`：24 个状态无横向滚动、无小于 11px 文字、无露出的文件框、无控制台错误，sweep-20261021.json。
+- `e2e-presence.mjs`（慢宿主，两条请求同时跑），presence-e2e-20261021.json：1280 / 1920 / 375 三个宽度下，顶栏与左栏头像的 `::after` 动画名为 `breathe`、边框为强调色实线；`role="status"` 读“Daily 正在模拟处理”；左栏按钮名称“打开 Daily 正在模拟处理”；聊天里两行“正在处理 · 停止”；悬停顶栏出现提示“Daily 正在模拟处理 / 「根据今天的项目更新生成晨报…」· 已用 0 秒 · 另有 1 项任务 · 关掉页面也会继续”；停止第二项后只剩一行、环仍在；页面上没有 `.status-band`；无横向滚动、无页面错误。`reducedMotion: 'reduce'` 下动画名为 `none`、环仍是强调色实线。
 
 ## 三个问题（AGENTS.md「界面改动」）
 
-看过 [1280](../../outputs/presence-app-20261021/presence-desktop-20261021.png)、[1920](../../outputs/presence-app-20261021/presence-wide-20261021.png)、[375](../../outputs/presence-app-20261021/presence-phone-20261021.png)、[悬停 1280](../../outputs/presence-app-20261021/presence-hover-desktop-20261021.png)、[减少动态效果](../../outputs/presence-app-20261021/presence-reduced-motion-20261021.png)，以及 ia 的三张顶栏图：
+看过 1280、1920、375、悬停 1280、减少动态效果，以及 ia 的三张顶栏图：
 
 1. 有没有两个控件去同一个地方：没有。每项任务只有它自己那行的一个“停止”；顶栏仍只有名字一个入口；悬停提示不可点。
 2. 控件名字和它打开的东西是否一致：一致。“停止”停止这项任务（E2E 里停第二项只去掉第二行）；提示说的是“正在做哪一步”，和聊天里那项任务的步骤标签一致。

@@ -23,7 +23,7 @@
 304文件/3382测试、类型检查和server/Web/desktop构建全部通过。
 `pnpm e2e e2e-ui-sdk-settings.mjs e2e-ia.mjs e2e-sweep.mjs --keep` 全部退出0，独立端口4491。
 本人再看通用页1280/1920/375整屏：无新增重复入口、名称与去处一致、无同屏两套面板或按钮。
-既有[独立代码/视觉审阅](../../outputs/ui-sdk-settings-20261113/review.md)无阻断；本次未变更其已审控件逻辑。
+既有独立代码/视觉审阅无阻断；本次未变更其已审控件逻辑。
 本次验证路径：`/tmp/dailybot-e2e-twoaOv`、`/tmp/dailybot-e2e-bKwb7z`、`/tmp/dailybot-e2e-Giu7jH`。
 
 ## 恢复位置与隐私

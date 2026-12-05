@@ -34,10 +34,10 @@ Skill、Routine、Goal 是可按需组合的对象，不要求用户为了做一
 种子中的技能/目标提议由产品服务合成，浏览器后续确认、保存、关联和 HTTP 都走真实宿主；没有请求拦截成功兜底。
 Faux 仅演示运行，不代表真实模型完成了周报。
 
-证据目录：[persistent-chain-20261028](../../outputs/persistent-chain-20261028/)。
+证据目录：persistent-chain-20261028。
 包含 `chain-result-*`、`chain-draft-*`、`chain-goal-*`、`chain-skills-*`、`skills-*` 的三个宽度截图，
-以及手机目标页底部、[专项 JSON](../../outputs/persistent-chain-20261028/persistent-chain-e2e.json)、
-[IA](../../outputs/persistent-chain-20261028/ia-e2e.json) 和 [sweep](../../outputs/persistent-chain-20261028/sweep-e2e.json)。
+以及手机目标页底部、专项 JSON、
+IA 和 sweep。
 截图只含合成内容，已逐张查看；Ego 浏览器额外核对了技能设置与手机目标页底部（深色）。
 
 ## 看图的三个问题

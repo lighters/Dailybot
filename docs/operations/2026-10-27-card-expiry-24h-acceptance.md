@@ -66,10 +66,10 @@
 | 复审小修（先写、先失败）：`routine-overlap` 里运行结束后下一次 tick 就清掉这句；计划行上一次仍在运行时显示、上一次失败时显示“上次运行未完成”；暂停时加“修改时间后可以恢复”；文案末尾写明在聊天里停止 | 通过 |
 | H2（先写、先失败）：`tests/routine-overlap.test.ts`：每小时计划的运行停在确认卡上时，下一次到点不建第二个任务、写明原因、`nextRunAt` 往后、`lastTaskId` 不变；运行结束后下一次到点正常运行并清掉原因；一次性计划暂停；计划行显示原因而不是“上次运行未完成” | 通过 |
 | `pnpm e2e --keep e2e-ia.mjs e2e-sweep.mjs e2e-card-expiry-setting.mjs`（端口 4395，Faux，隔离目录） | 三个都退出码 0；e2e-sweep 的 `settings-computer` 两个宽度没有横向滚动和过小文字 |
-| `e2e-card-expiry-setting.mjs`：默认 1 天；改成 2、Tab 到单位时接口仍是 1440，选“小时”后 120；刷新后仍是 2 小时；8 天显示提示、接口仍是 120；改回 1 天后提示消失；1280 / 1920 / 375 无横向滚动、最小字号 13px、没有页面错误 | 通过，[card-expiry-setting-e2e.json](../../outputs/card-expiry-24h-20261027/card-expiry-setting-e2e.json) |
+| `e2e-card-expiry-setting.mjs`：默认 1 天；改成 2、Tab 到单位时接口仍是 1440，选“小时”后 120；刷新后仍是 2 小时；8 天显示提示、接口仍是 120；改回 1 天后提示消失；1280 / 1920 / 375 无横向滚动、最小字号 13px、没有页面错误 | 通过，card-expiry-setting-e2e.json |
 | `pnpm check --base origin/main` | 见“完整检查” |
 
-截图（[outputs/card-expiry-24h-20261027/](../../outputs/card-expiry-24h-20261027/)，主机名已遮住）：设置 [1280](../../outputs/card-expiry-24h-20261027/card-expiry-setting-1280.jpg)、[1920](../../outputs/card-expiry-24h-20261027/card-expiry-setting-1920.jpg)、[375](../../outputs/card-expiry-24h-20261027/card-expiry-setting-375.jpg)、[超出范围的提示 1280](../../outputs/card-expiry-24h-20261027/card-expiry-invalid-1280.jpg)。
+截图（outputs/card-expiry-24h-20261027/，主机名已遮住）：设置 1280、1920、375、超出范围的提示 1280。
 
 ## 界面三问（看过 1280 / 1920 / 375 截图）
 
@@ -100,4 +100,4 @@
 - 独立只读代理 `pr83-review` 核对集成树后通过：确认时限、过期拒绝、恢复、计划防重叠保留；PR #86 的代理 / 禁网 / 宿主端口检查，以及模拟重答的持久关联和只读工具限制完整。
 - 协调者亲自查看本记录的 1280 / 1920 / 375 三张整屏截图：没有新增重复入口；确认时限名称和保存行为一致；新增数字框、单位下拉与原设置卡样式一致。独立代理也逐张查看并给出相同三个结论。
 - 存储兼容、备份 / 回退和无实体手机 / 真实模型验收的限制仍按上文。
-- `pnpm e2e e2e-card-expiry-setting.mjs e2e-ia.mjs e2e-sweep.mjs --keep`：三个均退出 0，隔离端口 4394。默认、2 小时保存与刷新、8 天拒绝全部通过。三宽度截图与 `card-expiry-setting-e2e.json` 已更新为集成树产物；入口与全屏回归 JSON 在 [pr-integration-20261028](../../outputs/pr-integration-20261028/)，前缀 `pr83-`。
+- `pnpm e2e e2e-card-expiry-setting.mjs e2e-ia.mjs e2e-sweep.mjs --keep`：三个均退出 0，隔离端口 4394。默认、2 小时保存与刷新、8 天拒绝全部通过。三宽度截图与 `card-expiry-setting-e2e.json` 已更新为集成树产物；入口与全屏回归 JSON 在 pr-integration-20261028，前缀 `pr83-`。

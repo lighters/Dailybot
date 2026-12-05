@@ -58,7 +58,7 @@ Final integrated verification on 2026-10-13 (Node 24):
 - Real SIGKILL after the first child completed and the second entered a durable tool: restored 2 original task/conversation identities, exactly 1 reply each; a further restart made no new model requests.
 - Graceful host close/reopen, propagated parent cancellation, one-child budget exhaustion, stale revision exclusion, atomic admission rollback, artifact registration rollback, revoked snapshots/artifact inspection, old artifact replay, source traversal/symlink/race checks and source-supported deadlines are covered.
 
-Delivered sample: [meeting result](../../outputs/work-acceptance-20261013-final/meeting-result.md), [synthetic source](../../outputs/work-acceptance-20261013-final/source/meeting-notes.txt). The local execution receipt `outputs/work-acceptance-20261013-final/acceptance.json` includes source URI, hash and read time; it is a generated local export excluded from Git. Source content is explicitly synthetic.
+Delivered sample: meeting result, synthetic source. The local execution receipt `outputs/work-acceptance-20261013-final/acceptance.json` includes source URI, hash and read time; it is a generated local export excluded from Git. Source content is explicitly synthetic.
 
 Boundary: no real model, Calendar connector, external write or deployment was performed. Existing HTTP/Web was not extended. Artifact ancestry checks reject detected swaps before registration; writes are not descriptor-relative, so the application data directory must remain host-controlled.
 

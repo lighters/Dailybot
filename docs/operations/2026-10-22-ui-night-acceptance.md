@@ -1,6 +1,6 @@
 # 2026-10-22 夜 · 界面小项验收（A 组）
 
-隔离宿主：`scripts/e2e/seed.mts` 写入的合成数据，`DAILYBOT_DATA_DIR=<mkdtemp> DAILYBOT_PORT=4391 node dist/server/app/server.js`，Faux 模型，跑完即停。浏览器：playwright-core 1.58.2 驱动本机 Google Chrome 的无头模式（Playwright 自建临时用户目录，不用日常资料；本机的 Chromium headless shell 缓存已不在）。截图在 [outputs/ui-night-20261022/](../../outputs/ui-night-20261022/)。
+隔离宿主：`scripts/e2e/seed.mts` 写入的合成数据，`DAILYBOT_DATA_DIR=<mkdtemp> DAILYBOT_PORT=4391 node dist/server/app/server.js`，Faux 模型，跑完即停。浏览器：playwright-core 1.58.2 驱动本机 Google Chrome 的无头模式（Playwright 自建临时用户目录，不用日常资料；本机的 Chromium headless shell 缓存已不在）。截图在 outputs/ui-night-20261022/。
 
 ## ① 头像右键菜单合上最新 main
 

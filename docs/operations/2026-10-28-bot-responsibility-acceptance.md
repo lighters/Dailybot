@@ -46,15 +46,15 @@ P0 roster、SkillsSection、技能文案均未修改。
 2. 控件名字和打开的东西是否一致：助手名称仍打开助手详情；摘要不打开任何去处，原有子页名称不变。
 3. 同屏有没有两套面板或按钮样式：没有；摘要沿用 panel-group / panel-card / panel-row 和现有 token，右栏始终一块。
 
-[1280 整屏](../../outputs/bot-responsibility-20261028/responsibility-1280.jpg) ·
-[1920 整屏](../../outputs/bot-responsibility-20261028/responsibility-1920.jpg) ·
-[375 整屏](../../outputs/bot-responsibility-20261028/responsibility-375.jpg) ·
-[空态](../../outputs/bot-responsibility-20261028/empty-375.jpg) ·
-[读取失败](../../outputs/bot-responsibility-20261028/unavailable-375.jpg)。
+1280 整屏 ·
+1920 整屏 ·
+375 整屏 ·
+空态 ·
+读取失败。
 
-机器证据：[专项](../../outputs/bot-responsibility-20261028/responsibility-e2e.json)、
-[IA](../../outputs/bot-responsibility-20261028/ia-e2e.json)、
-[sweep](../../outputs/bot-responsibility-20261028/sweep-e2e.json)。只保留检查过的合成截图与结果 JSON。
+机器证据：专项、
+IA、
+sweep。只保留检查过的合成截图与结果 JSON。
 
 ## 限制与独立审阅
 

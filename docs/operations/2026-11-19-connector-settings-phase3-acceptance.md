@@ -14,19 +14,19 @@
 | 断开与读回 | 点击“断开”，DELETE 返回 200，刷新后该应用显示“未连接”和“连接”。 |
 | 扫码和取消 | 在企业微信展开高级设置后启动测试 CLI，实际宿主进入等待扫码，取消按钮获得焦点。点击取消返回 200，重新读取登录状态为已取消。 |
 
-[改前交互记录](../../outputs/connections-phase3-20261119/before/results.json) · [改后 HTTP、焦点、授权与布局记录](../../outputs/connections-phase3-20261119/after/results.json)
+改前交互记录 · 改后 HTTP、焦点、授权与布局记录
 
 ## 同一账号和失败状态的三宽整屏
 
 | 视口 | 已连接列表 | 验证失败详情 |
 |---|---|---|
-| 1280 × 900 | [改前](../../outputs/connections-phase3-20261119/before/connected-light-1280.png) · [改后](../../outputs/connections-phase3-20261119/after/connected-light-1280.png) | [改前](../../outputs/connections-phase3-20261119/before/failed-light-1280.png) · [改后](../../outputs/connections-phase3-20261119/after/failed-light-1280.png) |
-| 1920 × 1080 | [改前](../../outputs/connections-phase3-20261119/before/connected-light-1920.png) · [改后](../../outputs/connections-phase3-20261119/after/connected-light-1920.png) | [改前](../../outputs/connections-phase3-20261119/before/failed-light-1920.png) · [改后](../../outputs/connections-phase3-20261119/after/failed-light-1920.png) |
-| 375 × 900 | [改前](../../outputs/connections-phase3-20261119/before/connected-light-375.png) · [改后](../../outputs/connections-phase3-20261119/after/connected-light-375.png) | [改前](../../outputs/connections-phase3-20261119/before/failed-light-375.png) · [改后](../../outputs/connections-phase3-20261119/after/failed-light-375.png) |
+| 1280 × 900 | 改前 · 改后 | 改前 · 改后 |
+| 1920 × 1080 | 改前 · 改后 | 改前 · 改后 |
+| 375 × 900 | 改前 · 改后 | 改前 · 改后 |
 
 - **入口是否重复？** 每行一个入口打开本应用的连接表单。同一时间展开一个表单。已连接行另有“断开”，直接执行断开。
 - **名称和操作是否一致？** 令牌应用用“重新填写”，扫码账号用“更换账号”或“重新连接”。失败文案直接指向当前表单。资源授权保留在助手详情。
-- **同屏是否有两套面板或按钮？** 三宽均为一个设置窗口，列表动作、表单提交和取消共用设置按钮。375px 下长账号完整换成两行，双按钮在账号下方靠右，单按钮仍与应用名同排。失败原因与重试按钮同屏。三宽及两种补充主题的页面横向溢出均为 0。[深色失败详情](../../outputs/connections-phase3-20261119/after/failed-dark-1280.png) · [自定义配色失败详情](../../outputs/connections-phase3-20261119/after/failed-custom-1280.png)
+- **同屏是否有两套面板或按钮？** 三宽均为一个设置窗口，列表动作、表单提交和取消共用设置按钮。375px 下长账号完整换成两行，双按钮在账号下方靠右，单按钮仍与应用名同排。失败原因与重试按钮同屏。三宽及两种补充主题的页面横向溢出均为 0。深色失败详情 · 自定义配色失败详情
 
 实施者和独立审阅代理均逐张复看最终六张整屏。首审提出的移动端账号过窄、失败说明仍指向旧设置名称两项均已修正并复验。
 

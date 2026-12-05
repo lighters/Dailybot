@@ -74,10 +74,10 @@
 未参与实现的代理再次只读审阅事务/幂等/历史标记/强杀设计通过；协调者亲看三宽拒绝与恢复后回复整屏，
 无新增重复去处、名称错配或第二套样式。所有调用为临时宿主/Faux；没有真实模型或用户数据操作。
 
-[持久状态与界面结果](../../outputs/goal-hold-20261112/goal-hold-e2e.json) ·
-[1280拒绝](../../outputs/goal-hold-20261112/goal-hold-refused-1280.png) ·
-[1920恢复后回复](../../outputs/goal-hold-20261112/goal-hold-result-1920.png) ·
-[375拒绝](../../outputs/goal-hold-20261112/goal-hold-refused-375.png)。
+持久状态与界面结果 ·
+1280拒绝 ·
+1920恢复后回复 ·
+375拒绝。
 
 GitHub提交/PR状态以实际读回为准；未据此安装或发布客户端。组合验收日志保留于
 `/tmp/dailybot-goal-hold-integrated-check.log`和`/tmp/dailybot-goal-hold-integrated-e2e.log`。

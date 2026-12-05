@@ -4,10 +4,10 @@
 状态：客户端、宿主与授权网关离线实现完成；Owner 已授权在全部检查通过后提交并创建 Draft PR。
 独立只读审阅仍待完成，不合入或发布，未部署真实授权服务；提交与 PR 状态以 GitHub 分支为准。
 
-[未启用1280](../../outputs/enterprise-20261107/inactive-1280.png) ·
-[未启用1920深色](../../outputs/enterprise-20261107/inactive-1920-dark.png) ·
-[已启用375](../../outputs/enterprise-20261107/active-375.png) ·
-[合成E2E](../../outputs/enterprise-20261107/enterprise.json) ·
+未启用1280 ·
+未启用1920深色 ·
+已启用375 ·
+合成E2E ·
 [实施合同](../plans/2026-11-07-enterprise-authorization.md)。
 
 ## Owner追加：临时固定码（PR #93后续提交）

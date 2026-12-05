@@ -1,3 +1,6 @@
+2026-11-13 起，安装包和更新由公开仓库 `lighters/Dailybot-Releases` 提供，
+客户端匿名检查更新，不需要 GitHub 只读令牌。下文里的私有仓库更新方式是当时的方案。
+
 # 桌面客户端与每日发布设计（R5-06 第一阶段）
 
 日期：2026-10-19 · 状态：已实施（待真实验收） · 基线：`6ecaf67` · 关联：[ROADMAP.md](../../ROADMAP.md) R5-06、[本机后台服务设计](2026-10-17-local-host-service-design.md)、[AGENTS.md](../../AGENTS.md)

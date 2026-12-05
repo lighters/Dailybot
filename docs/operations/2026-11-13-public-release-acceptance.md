@@ -11,7 +11,7 @@
   旧令牌文件留在本机、不自动删除；没有模型/连接/预算变更。
 - 原“更新设置”保留同一入口，显示当前版本与更新说明，只有一个下载安装包按钮。
   旧令牌表单和保存/清除 IPC 已删除；旧命令被拒绝。下载 IPC 仅打开代码内固定地址，不接受页面传入 URL。
-- 发布默认同时上传固定名 DMG、版本化 ZIP、blockmap、latest-mac.yml；源码 tag 留在私有 origin，公开 tag 只指向公开仓库说明提交。
+- 发布默认同时上传固定名 DMG、版本化 ZIP、blockmap、latest-mac.yml；源码 tag 留在 origin，公开 tag 只指向公开仓库说明提交。
   发布前后检查源码冻结 SHA、构建版本、PUBLIC 可见性，版本号考虑两仓库既有 tag；`--local` 不依赖公开仓库。
 
 ## 验证
@@ -28,17 +28,17 @@
 
 | 尺寸 | 原表单 | 新页面 |
 |---|---|---|
-| 1280×900 | [旧](../../outputs/public-release-20261113/before-light-1280.png) | [新](../../outputs/public-release-20261113/after-light-1280.png) |
-| 1920×900 | [旧](../../outputs/public-release-20261113/before-light-1920.png) | [新](../../outputs/public-release-20261113/after-light-1920.png) |
-| 375×812 | [旧](../../outputs/public-release-20261113/before-light-375.png) | [新](../../outputs/public-release-20261113/after-light-375.png) |
+| 1280×900 | 旧 | 新 |
+| 1920×900 | 旧 | 新 |
+| 375×812 | 旧 | 新 |
 
 三问本人核验：没有新建重复去处，页面只有一个下载动作；按钮名称与固定安装包下载去处一致；沿用原 token、字号与按钮样式，
 没有混入第二套面板。移除令牌表单是公开渠道行为的必要变化，没有新增入口、页签或用户授权项。
 完整 `TMPDIR=/tmp pnpm check --base origin/main` 在 Node 26.13.0 / pnpm 10.32.1 上通过：
 303 文件、3378 项测试、代码规则、类型检查、Web 与桌面构建全部通过。
 另一个仅开放 read/grep/find/ls 的 Pi 代理独立审阅代码与十张整屏图，结论“未发现阻断性 correctness/security 回归”；
-[审阅原文](../../outputs/public-release-20261113/review.md)保留其读取时完整检查尚未汇总的边界。
-[最终精简凭证](../../outputs/public-release-20261113/verification.json)分别记录最终检查、浏览器及实际公开仓库状态。
+审阅原文保留其读取时完整检查尚未汇总的边界。
+最终精简凭证分别记录最终检查、浏览器及实际公开仓库状态。
 匿名请求确认发行仓库 HTTP 200 且 private=false，latest Release HTTP 404；这证明发行页公开、首包确实尚未发布。
 
 ## 首个固定签名公开版
@@ -72,8 +72,8 @@ PR #115 已合入，发布从干净且已推送的 main `5ed4ded9cd5a5d824c72580
 通过真实 Electron 的更新提示窗口点击「立即更新」，实际执行 ZIP 下载、Squirrel.Mac 签名身份核对、应用替换和重启。
 B 的 HTTP 健康与目标版本正确，升级前创建的合成 Bot 保留；数据快照存在，`previous-app` 为 A，pending marker 已清理，
 前后应用指定要求的叶证书哈希相同；未触发真实模型调用。验收服务和客户端已退出，正式宿主继续健康。
-[精简原生凭证](../../outputs/public-release-20261113/signed-native-upgrade.json)与
-[本人已查看的真实提示窗口](../../outputs/public-release-20261113/signed-native-prompt.png)仅包含合成数据。
+精简原生凭证与
+本人已查看的真实提示窗口仅包含合成数据。
 
 前两次夹具尝试分别暴露 requirement 读取 stdout 的解析问题、`--dir` 未生成 `app-update.yml` 的打包问题；
 修正为读取正确输出并以 ZIP 目标构建后，上述原生升级通过。未把失败尝试算作成功，也未改变产品代码掩盖它们。

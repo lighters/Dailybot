@@ -48,9 +48,9 @@ Key 校验、OAuth、免费模型操作互斥。最后一条普通模拟回复�
 
 | 宽度 | 连接弹窗 | 成功重答 |
 | --- | --- | --- |
-| 1280 | [弹窗](../../outputs/connect-model-20261028/connect-empty-1280.jpg) | [聊天](../../outputs/connect-model-20261028/connect-success-1280.jpg) |
-| 1920 | [弹窗](../../outputs/connect-model-20261028/connect-empty-1920.jpg) | [聊天](../../outputs/connect-model-20261028/connect-success-1920.jpg) |
-| 375 | [弹窗](../../outputs/connect-model-20261028/connect-empty-375.jpg) | [聊天](../../outputs/connect-model-20261028/connect-success-375.jpg) |
+| 1280 | 弹窗 | 聊天 |
+| 1920 | 弹窗 | 聊天 |
+| 375 | 弹窗 | 聊天 |
 
 
 ## 独立审阅与交付

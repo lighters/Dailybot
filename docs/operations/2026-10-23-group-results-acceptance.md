@@ -23,7 +23,7 @@
 
 `scripts/e2e/e2e-group-results.mjs`：1280 下点会议助手回复下的“保存为成果”→“已保存为成果 · 不算成果”；成果面板的行为“会议助手 · 群聊《成果验收组》 · 第 1 版 · …· 已保存”；点开回到群里，焦点在那条回复；1920 / 375 无横向滚动；“不算成果”后已保存为 0。`failures: []`。同一宿主 `e2e-ia` 退出码 0。
 
-截图：[存下后 1280](../../outputs/group-results-20261023/group-results-saved-1280.png)、[成果面板](../../outputs/group-results-20261023/group-results-panel-1280.png)、[375](../../outputs/group-results-20261023/group-results-saved-375.png)、[1920](../../outputs/group-results-20261023/group-results-saved-1920.png)。
+截图：存下后 1280、成果面板、375、1920。
 
 ## 看图的三个问题
 

@@ -35,7 +35,7 @@
 
 评审后的连接器授权合并、手机胶囊行与以上 e2e 都在合并 main（e1f0646）之后重跑：相关单元测试 101 通过，typecheck、`check --style-only`、build 通过，e2e-ia / e2e-sweep / e2e-permissions 在 4406 隔离宿主退出码 0，截图已刷新（含 `permissions-confirm-desktop.png`）。
 
-截图与 JSON：[`outputs/permissions-20261022/`](../../outputs/permissions-20261022/)（`permissions-{desktop,wide,phone,desktop-dark}[-end].png`、`permissions-revoked-*.png`、`ia-权限-*.png`、`sweep-settings-permissions-*.png`）。
+截图与 JSON：`outputs/permissions-20261022/`（`permissions-{desktop,wide,phone,desktop-dark}[-end].png`、`permissions-revoked-*.png`、`ia-权限-*.png`、`sweep-settings-permissions-*.png`）。
 
 Chromium：playwright-core 1.58.2 + 本机已有的 chrome-headless-shell（remotion 缓存），未使用日常 Chrome。
 

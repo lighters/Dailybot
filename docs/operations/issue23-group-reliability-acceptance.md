@@ -62,14 +62,14 @@ G2 加验：已提交丢响应 → 重试 401 → 移出原成员 → reload →
 
 ## 已检查的合成证据
 
-[输出目录](../../outputs/issue23-group-reliability-20261023) 只收录白名单合成资料，未包含凭据、真实业务聊天或完整运行导出。
+输出目录 只收录白名单合成资料，未包含凭据、真实业务聊天或完整运行导出。
 
-- [旧版失败](../../outputs/issue23-group-reliability-20261023/red-summary.json)
-- [修复后的浏览器回归](../../outputs/issue23-group-reliability-20261023/e2e-summary.json)
-- [真实模型结果](../../outputs/issue23-group-reliability-20261023/live-summary.json)
-- [1280 失败说明](../../outputs/issue23-group-reliability-20261023/limited-1280.png)
-- [1920 失败说明](../../outputs/issue23-group-reliability-20261023/limited-1920.png)
-- [375 失败说明](../../outputs/issue23-group-reliability-20261023/limited-375.png)
+- 旧版失败
+- 修复后的浏览器回归
+- 真实模型结果
+- 1280 失败说明
+- 1920 失败说明
+- 375 失败说明
 
 ## PR #24 补充审阅：离线请求的准入拒绝
 
@@ -80,4 +80,4 @@ G2 加验：已提交丢响应 → 重试 401 → 移出原成员 → reload →
 独立只读审阅确认事务边界，窄测试 20/20 通过；未增加迁移或改变模型设置。
 
 补充修复后：完整 `pnpm check --base origin/feat/group-chat` 通过（220 文件 / 2213 项），浏览器 10/10 通过。
-红测试见 [准入拒绝回归](../../outputs/issue23-group-reliability-20261023/review-admission-red.json)，绿测试见 [补充回归](../../outputs/issue23-group-reliability-20261023/review-admission-green.json)。
+红测试见 准入拒绝回归，绿测试见 补充回归。

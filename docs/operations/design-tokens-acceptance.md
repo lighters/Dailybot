@@ -34,14 +34,14 @@ node scripts/e2e/shots-tokens.mjs outputs/design-tokens-20261021
 ## 结果（隔离数据目录、模拟模型）
 
 - `pnpm check`：通过（代码规则、typecheck、Test Files 157 passed (157)、Tests 1419 passed (1419)、构建）。
-- `e2e-ia.mjs`：1280 / 1920 / 375 全部通过，[ia-e2e.json](../../outputs/design-tokens-20261021/ia-e2e.json) 的 `failures` 为空；顶栏仍只有菜单与身份。
-- `e2e-sweep.mjs`：24 个状态无横向滚动、无小于 11px 的文字、无露出的文件框、无控制台错误，[sweep-20261021.json](../../outputs/design-tokens-20261021/sweep-20261021.json)。
-- 改前改后逐像素比对（[tokens-shots.json](../../outputs/design-tokens-20261021/tokens-shots.json)）：设置（1280 / 375，浅 / 深）与手机的助手详情 0 像素差；聊天与 1280 助手详情 71 – 108 像素差，diff 图只亮在“你 13:24”的时间标签上（两次种子的时间不同）；三个本地页面浅色差 1.2k – 4k 像素（主文字、分割线、强调色、底色换成网页的值，标题统一为 20px），深色差 16 万像素（原来没有深色模式）。
+- `e2e-ia.mjs`：1280 / 1920 / 375 全部通过，ia-e2e.json 的 `failures` 为空；顶栏仍只有菜单与身份。
+- `e2e-sweep.mjs`：24 个状态无横向滚动、无小于 11px 的文字、无露出的文件框、无控制台错误，sweep-20261021.json。
+- 改前改后逐像素比对（tokens-shots.json）：设置（1280 / 375，浅 / 深）与手机的助手详情 0 像素差；聊天与 1280 助手详情 71 – 108 像素差，diff 图只亮在“你 13:24”的时间标签上（两次种子的时间不同）；三个本地页面浅色差 1.2k – 4k 像素（主文字、分割线、强调色、底色换成网页的值，标题统一为 20px），深色差 16 万像素（原来没有深色模式）。
 - 设计系统页面：封面、手册、Colors / Typography / Spacing / Corner radius / Shadows / Timing / Control / Layout 分区与 Components 预览都能打开（第 3 版，加了只声明命名空间的 `bundle.js` 后静态预览才运行）。
 
 ## 三个问题（AGENTS.md「界面改动」）
 
-看过 [1280 聊天](../../outputs/design-tokens-20261021/app-chat-desktop-light.png)、[1920 聊天](../../outputs/design-tokens-20261021/app-chat-wide-light.png)、[375 聊天](../../outputs/design-tokens-20261021/app-chat-phone-light.png)、[1280 深色助手详情](../../outputs/design-tokens-20261021/app-assistant-desktop-dark.png)、[1280 设置](../../outputs/design-tokens-20261021/app-settings-desktop-light.png)，以及本地页面 [启动](../../outputs/design-tokens-20261021/shell-index-light.png)、[更新设置（深色）](../../outputs/design-tokens-20261021/shell-settings-dark.png)、[更新](../../outputs/design-tokens-20261021/shell-update-light.png)：
+看过 1280 聊天、1920 聊天、375 聊天、1280 深色助手详情、1280 设置，以及本地页面 启动、更新设置（深色）、更新：
 
 1. 有没有两个控件去同一个地方：没有。本次不增减任何控件，顶栏只有身份，左栏只有一个“成果”；`e2e-ia` 在三个宽度核对了入口清单。
 2. 控件名字和它打开的东西是否一致：一致，未动；`e2e-ia` 同上。
@@ -59,7 +59,7 @@ node scripts/e2e/shots-tokens.mjs outputs/design-tokens-20261021
 
 ### 起因与决定
 
-用户看过设计系统后反馈“整体配色有些暗，系统显得暗沉，明度更高一些，更有活力更活泼，色彩饱和度更高一些”，随后补充“Bot 的头像也更活力一些”。配色是用户保留的决定，所以先做一页对比稿 [palette.html](../design/directions/palette.html)：现状与 A 清透（同色相提亮）、B 薄荷（亮薄荷配深色字）、C 活力蓝（换色相），浅色与深色，页面自己算 WCAG 对比度；截成对照板（[聊天](../../outputs/palette-20261021/board-chat.png)、[色板与控件](../../outputs/palette-20261021/board-controls.png)）发给用户，用户选定 B。
+用户看过设计系统后反馈“整体配色有些暗，系统显得暗沉，明度更高一些，更有活力更活泼，色彩饱和度更高一些”，随后补充“Bot 的头像也更活力一些”。配色是用户保留的决定，所以先做一页对比稿 [palette.html](../design/directions/palette.html)：现状与 A 清透（同色相提亮）、B 薄荷（亮薄荷配深色字）、C 活力蓝（换色相），浅色与深色，页面自己算 WCAG 对比度；截成对照板（聊天、色板与控件）发给用户，用户选定 B。
 
 ### 改动
 
@@ -75,14 +75,14 @@ node scripts/e2e/shots-tokens.mjs outputs/design-tokens-20261021
 ### 结果
 
 - `pnpm check`：通过（代码规则、typecheck、Test Files 158、Tests 1422 passed、构建）。第一轮里 5 个 SIGKILL 恢复演练（`computer-recovery`、`recovery.e2e`、`work-recovery`）超时，是因为同时在跑浏览器取证争抢 CPU；三个文件单独重跑、以及空闲机器上的整轮都通过，与本次改动无关。
-- `e2e-ia.mjs`：1280 / 1920 / 375 全部通过，[ia-e2e.json](../../outputs/palette-app-20261021/ia-e2e.json) 的 `failures` 为空。
-- `e2e-sweep.mjs`：24 个状态无横向滚动、无小于 11px 的文字、无露出的文件框、无控制台错误，[sweep-20261021.json](../../outputs/palette-app-20261021/sweep-20261021.json)。
-- `shots-tokens.mjs`：19 张截图，[tokens-shots.json](../../outputs/palette-app-20261021/tokens-shots.json)；三个本地页面的 `pageerror` 仍是浏览器里没有 `window.__TAURI__`。
+- `e2e-ia.mjs`：1280 / 1920 / 375 全部通过，ia-e2e.json 的 `failures` 为空。
+- `e2e-sweep.mjs`：24 个状态无横向滚动、无小于 11px 的文字、无露出的文件框、无控制台错误，sweep-20261021.json。
+- `shots-tokens.mjs`：19 张截图，tokens-shots.json；三个本地页面的 `pageerror` 仍是浏览器里没有 `window.__TAURI__`。
 - 设计系统第 4 版在页面上看过：封面换成薄荷与深绿的色块，Colors 分区与各预览随 token 更新。
 
 ### 三个问题
 
-看过 [1280 聊天](../../outputs/palette-app-20261021/app-chat-desktop-light.png)、[1920 聊天](../../outputs/palette-app-20261021/app-chat-wide-light.png)、[375 聊天](../../outputs/palette-app-20261021/app-chat-phone-light.png)、[1280 深色助手详情](../../outputs/palette-app-20261021/app-assistant-desktop-dark.png)、[1280 设置](../../outputs/palette-app-20261021/app-settings-desktop-light.png)，以及本地页面 [更新设置](../../outputs/palette-app-20261021/shell-settings-light.png)、[启动（深色）](../../outputs/palette-app-20261021/shell-index-dark.png)：
+看过 1280 聊天、1920 聊天、375 聊天、1280 深色助手详情、1280 设置，以及本地页面 更新设置、启动（深色）：
 
 1. 有没有两个控件去同一个地方：没有。配色不增减控件；`e2e-ia` 三个宽度核对了入口清单。
 2. 控件名字和它打开的东西是否一致：一致，未动。
@@ -103,13 +103,13 @@ node scripts/e2e/shots-tokens.mjs outputs/design-tokens-20261021
 ### 结果
 
 - `pnpm check`：通过（Tests 1728 passed）。
-- `e2e-ia.mjs`：1280 / 1920 / 375 通过，[ia-e2e.json](../../outputs/chat-12px-20261022/ia-e2e.json) 的 `failures` 为空。
-- `e2e-sweep.mjs`：无横向滚动、`smallText` 为空、无露出的文件框、无控制台错误，[sweep-20261021.json](../../outputs/chat-12px-20261022/sweep-20261021.json)。
-- 改前改后对照：[1280 聊天](../../outputs/chat-12px-20261022/chat-12px-sweep-chat-desktop-before-after.png)、[375 聊天](../../outputs/chat-12px-20261022/chat-12px-sweep-chat-phone-before-after.png)。
+- `e2e-ia.mjs`：1280 / 1920 / 375 通过，ia-e2e.json 的 `failures` 为空。
+- `e2e-sweep.mjs`：无横向滚动、`smallText` 为空、无露出的文件框、无控制台错误，sweep-20261021.json。
+- 改前改后对照：1280 聊天、375 聊天。
 
 ### 三个问题
 
-看过合入 main 后的 [1280 聊天](../../outputs/chat-12px-20261022/merged-chat-1280.png)、[375 聊天](../../outputs/chat-12px-20261022/merged-chat-375.png)、[1920 聊天与成果面板](../../outputs/chat-12px-20261022/merged-results-1920.png)：
+看过合入 main 后的 1280 聊天、375 聊天、1920 聊天与成果面板：
 
 1. 有没有两个控件去同一个地方：没有。只改字号，不增减控件。
 2. 控件名字和它打开的东西是否一致：一致，未动。

@@ -86,7 +86,7 @@ routine.updated与reset刷新当前计划；连接时30秒、断线时1秒轮询
 协调者受管Chromium与生产dist的八项recipe全部退出0：goal-plan-status、goal-plan-status-ui、goal-action-feedback、
 goals、goal-progress、goal-hold、ia、sweep。前三项分别记录6组HTTP、13组件、9项真实回执边界；组件证据没有冒充生产HTTP。
 完整日志`/tmp/dailybot-goal-plan-integrated-e2e.log`，精简凭证与三宽同内容截图在
-[outputs/goal-plan-status-20261113](../../outputs/goal-plan-status-20261113/integrated-summary.json)。
+outputs/goal-plan-status-20261113。
 协调者已查看时间与暂停状态共六张整屏：新增行没有重复入口，名字与去处一致，沿用既有面板/按钮。
 另发现原有负责人长名称被重复命名的跳转按钮挤成孤字换行，已列为单独布局核查，不把它写成全界面无缺陷。
 不修改已知安装版本，不宣称完整R7-01、实体手机或真实模型验收通过。

@@ -18,7 +18,7 @@
 
 ## 验证
 
-- 新脚本 `scripts/e2e/e2e-phone-first-tap.mjs`（375×812，触屏）：修复前运行，`toolbar-stays-collapsed-when-save-tapped` 失败（工具条 opacity 1、高 28px）、`first-tap-saves` 失败（一次点按没有保存）；修复后 5 项全部通过：点“保存为成果”时工具条不展开、不占位，一次点按后回复变成成果卡且宿主的成果记录为已保存，无横向滚动，点气泡仍显示工具条。截图：[修复前点一次后](../../outputs/phone-first-tap-20261024/before-fix-after-tap-375.png)（工具条展开、按钮被推下、没有保存）、[修复后点之前](../../outputs/phone-first-tap-20261024/phone-first-tap-before-20261024.png)、[点一次后](../../outputs/phone-first-tap-20261024/phone-first-tap-after-20261024.png)、[点气泡后](../../outputs/phone-first-tap-20261024/phone-first-tap-toolbar-20261024.png)。
+- 新脚本 `scripts/e2e/e2e-phone-first-tap.mjs`（375×812，触屏）：修复前运行，`toolbar-stays-collapsed-when-save-tapped` 失败（工具条 opacity 1、高 28px）、`first-tap-saves` 失败（一次点按没有保存）；修复后 5 项全部通过：点“保存为成果”时工具条不展开、不占位，一次点按后回复变成成果卡且宿主的成果记录为已保存，无横向滚动，点气泡仍显示工具条。截图：修复前点一次后（工具条展开、按钮被推下、没有保存）、修复后点之前、点一次后、点气泡后。
 - `e2e-group-rework.mjs`（群里成员成果的“继续修改 / 保存为成果”，去掉临时做法后重跑，含 375 宽度）：见下方“群聊回归”。
 - `e2e-ia.mjs`：三个宽度通过（`ia-e2e.json`）。
 - `e2e-sweep.mjs`（`slow-host.mts <目录> 1500 3`）：退出码 0，桌面与手机都没有控制台错误、横向滚动和小于 11px 的文字（`sweep-20261021.json`）。
@@ -27,7 +27,7 @@
 
 ## 群聊回归
 
-去掉群成果按钮的“按下时不移动焦点”后重跑 `e2e-group-rework.mjs`（新建“改稿验收组”，1920 / 375 / 1280 三个宽度）：退出码 0，`failures: []`；375 上点“继续修改”出现提示条、草稿以 `@会议助手 ` 开头、无横向滚动，1280 上发送后成员任务带 `revisionOf`，存下为第 2 版（[JSON](../../outputs/phone-first-tap-20261024/group-rework-e2e.json)、[375 截图](../../outputs/phone-first-tap-20261024/group-rework-chip-375.png)）。这证明按钮在没有临时做法时第一次点按仍然生效。
+去掉群成果按钮的“按下时不移动焦点”后重跑 `e2e-group-rework.mjs`（新建“改稿验收组”，1920 / 375 / 1280 三个宽度）：退出码 0，`failures: []`；375 上点“继续修改”出现提示条、草稿以 `@会议助手 ` 开头、无横向滚动，1280 上发送后成员任务带 `revisionOf`，存下为第 2 版（JSON、375 截图）。这证明按钮在没有临时做法时第一次点按仍然生效。
 
 ## 看图的三个问题（1280 / 1920 / 375）
 

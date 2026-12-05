@@ -82,11 +82,11 @@ DAILYBOT_E2E_COLOR_SCHEME=dark node scripts/e2e/e2e-sweep.mjs x <临时目录>  
 
 ### 隔离宿主（slow-host，Faux，每秒 3 个模拟 token）
 
-- `e2e-ia.mjs`：退出码 0，1280 / 1920 / 375 全部通过，[ia-e2e.json](../../outputs/group-chat-impl-20261022/ia-e2e.json)。新增规则：“新建”一个按钮、菜单“新建助手、新建群聊”；左栏一个群条目；群对话顶栏只有菜单与群名、没有 `.bot-heading`；群名打开群聊详情，标签“群聊详情”、无标题行、身份卡是群名、只按下群名、一个关闭、无页签、顺序“成员 谁在什么时候说话 最近运行”、“添加助手”子页有返回、再点关闭。
-- `e2e-sweep.mjs`：退出码 0，[sweep-20261021.json](../../outputs/group-chat-impl-20261022/sweep-20261021.json)：全部状态无横向滚动、无小于 11px 文字、无露出的文件框、无控制台错误。群聊流程：键盘在 @ 列表选第一位、再 @ 第二位、发送；第一位“正在输入… · 停止”时点停止；结束后第一位那行“已停止”，群里只有研究助手和 Daily（收尾写“会议助手：已停止；研究助手：已完成”）。深色同样通过（[dark-sweep.json](../../outputs/group-chat-impl-20261022/dark-sweep.json)）。
+- `e2e-ia.mjs`：退出码 0，1280 / 1920 / 375 全部通过，ia-e2e.json。新增规则：“新建”一个按钮、菜单“新建助手、新建群聊”；左栏一个群条目；群对话顶栏只有菜单与群名、没有 `.bot-heading`；群名打开群聊详情，标签“群聊详情”、无标题行、身份卡是群名、只按下群名、一个关闭、无页签、顺序“成员 谁在什么时候说话 最近运行”、“添加助手”子页有返回、再点关闭。
+- `e2e-sweep.mjs`：退出码 0，sweep-20261021.json：全部状态无横向滚动、无小于 11px 文字、无露出的文件框、无控制台错误。群聊流程：键盘在 @ 列表选第一位、再 @ 第二位、发送；第一位“正在输入… · 停止”时点停止；结束后第一位那行“已停止”，群里只有研究助手和 Daily（收尾写“会议助手：已停止；研究助手：已完成”）。深色同样通过（dark-sweep.json）。
 - `e2e-dialog-focus.mjs`：“新建”菜单打开“新建助手”对话框后，Tab 不出对话框、关闭后焦点回到“新建”，桌面与手机都通过。
 
-截图（`outputs/group-chat-impl-20261022/`）：群对话 [1280](../../outputs/group-chat-impl-20261022/ia-群聊-desktop.png) · [1920](../../outputs/group-chat-impl-20261022/ia-群聊-wide.png) · [375](../../outputs/group-chat-impl-20261022/ia-群聊-phone.png)；群聊详情 [1280](../../outputs/group-chat-impl-20261022/ia-群聊详情-desktop.png) · [1920](../../outputs/group-chat-impl-20261022/ia-群聊详情-wide.png) · [375](../../outputs/group-chat-impl-20261022/ia-群聊详情-phone.png) · [深色 1280](../../outputs/group-chat-impl-20261022/dark-group-details-desktop.png)；新建菜单 [1280](../../outputs/group-chat-impl-20261022/ia-新建-desktop.png) · [375](../../outputs/group-chat-impl-20261022/ia-新建-phone.png)；@ 列表 [1280](../../outputs/group-chat-impl-20261022/sweep-group-mention-desktop.png) · [375](../../outputs/group-chat-impl-20261022/sweep-group-mention-phone.png)；成员正在输入 [1280](../../outputs/group-chat-impl-20261022/sweep-group-typing-desktop.png) · [375](../../outputs/group-chat-impl-20261022/sweep-group-typing-phone.png)；停止一位后 [1280](../../outputs/group-chat-impl-20261022/sweep-group-done-desktop.png) · [375](../../outputs/group-chat-impl-20261022/sweep-group-done-phone.png)；新建群聊对话框 [1280](../../outputs/group-chat-impl-20261022/sweep-new-group-dialog-desktop.png) · [375](../../outputs/group-chat-impl-20261022/sweep-new-group-dialog-phone.png)。
+截图（`outputs/group-chat-impl-20261022/`）：群对话 1280 · 1920 · 375；群聊详情 1280 · 1920 · 375 · 深色 1280；新建菜单 1280 · 375；@ 列表 1280 · 375；成员正在输入 1280 · 375；停止一位后 1280 · 375；新建群聊对话框 1280 · 375。
 
 ### 完整检查
 
@@ -101,7 +101,7 @@ DAILYBOT_E2E_COLOR_SCHEME=dark node scripts/e2e/e2e-sweep.mjs x <临时目录>  
 - `e2e-ia.mjs` 退出码 0（1280 / 1920 / 375）；`e2e-sweep.mjs` 浅色与深色退出码 0，无横向滚动、小字、文件框或控制台错误，群聊流程同上（第一位“已停止”，只有研究助手与 Daily 回复）。
 - `e2e-shortcuts.mjs` 退出码 0：⌘N 打开新建助手、弹窗打开时 ⌘N 不响应，“新建”菜单里“新建助手”一项 `aria-keyshortcuts=Meta+N`。
 - `e2e-dialog-focus.mjs` 退出码 0。
-- 确认卡：[卡片待确认](../../outputs/group-chat-impl-20261022/card-pending-desktop.png)、[确认后](../../outputs/group-chat-impl-20261022/card-confirmed-desktop.png)——发出的消息标签是“你确认的交办”，卡片写“已在群里交给「研究助手」”。截图已刷新。
+- 确认卡：卡片待确认、确认后——发出的消息标签是“你确认的交办”，卡片写“已在群里交给「研究助手」”。截图已刷新。
 
 ### 第三轮：再次合并 `main`（38425ac）
 

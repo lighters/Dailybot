@@ -31,7 +31,7 @@
 | SKILL.md 解析与错误 | 同上 | 通过 |
 | 浏览器：草稿卡确认、导入后保存 | `scripts/e2e/seed-skill-draft.mts` + `scripts/e2e/e2e-skill-draft.mjs` | 技能库 0 → 1 → 2 |
 
-截图（合成内容）：[技能草稿卡](../../outputs/skill-draft-pending-desktop-20261021.png)、[SKILL.md 导入后的表单](../../outputs/skill-import-desktop-20261021.png)、[计划表单选技能](../../outputs/skills-plan-form-desktop-20261021.png)、[设置 → 技能](../../outputs/skills-settings-desktop-20261021.png)、[助手详情的开关](../../outputs/skills-bot-desktop-20261021.png)、[手机](../../outputs/skills-settings-phone-20261021.png)。
+截图（合成内容）：技能草稿卡、SKILL.md 导入后的表单、计划表单选技能、设置 → 技能、助手详情的开关、手机。
 
 未做：历史版本恢复、按作用范围限制；真实模型是否在合适时读取技能未验证。
 

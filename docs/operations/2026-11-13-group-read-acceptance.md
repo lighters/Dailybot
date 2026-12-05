@@ -41,14 +41,14 @@ pw-local受管Chromium、4538独立临时宿主、生产dist，最终八专项�
 完整日志`/tmp/dailybot-group-read-integrated-final-e2e.log`。真实HTTP脚本使用route.fetch取得实际持久响应后延迟返回，
 不伪造成功写入；组件夹具独立验证父Page回调与StrictMode，不替代生产宿主证据。
 
-[HTTP结果](../../outputs/group-read-20261113/group-read-e2e.json) ·
-[组件结果](../../outputs/group-read-20261113/group-read-ui.json) ·
-[同内容取证](../../outputs/group-read-20261113/same-content.json)。
+HTTP结果 ·
+组件结果 ·
+同内容取证。
 
 根代理还对同一个群、同两条实际消息和相同已消费附件状态，拍摄并亲看1280/1920/375×900整屏：
-[1280](../../outputs/group-read-20261113/group-read-1280.png)、
-[1920](../../outputs/group-read-20261113/group-read-1920.png)、
-[375](../../outputs/group-read-20261113/group-read-375.png)。
+1280、
+1920、
+375。
 没有新增两个控件去同一去处；名称与去处一致；同屏仍是一套面板、按钮和字号，没有新样式覆盖。
 补充截图宿主4539使用同一已停测试数据，健康实例匹配后才打开浏览器，完成后已关闭。
 
@@ -87,10 +87,10 @@ root最终组合 `pnpm check --base 5fd95617` 通过：296文件/3308测试及�
 | sweep | `3xc7d1` |
 
 日志`dailybot-group-ack-root-e2e.log`；原返回值、任务数、请求身份和刷新后的草稿均实际断言。
-[16场景凭证](../../outputs/group-read-20261113/group-attachment-ack-e2e.json)。
-root亲看当前读取失败故障态整屏：[1280](../../outputs/group-read-20261113/group-attachment-ack-1280.png)、
-[1920](../../outputs/group-read-20261113/group-attachment-ack-1920.png)、
-[375](../../outputs/group-read-20261113/group-attachment-ack-375.png)。
+16场景凭证。
+root亲看当前读取失败故障态整屏：1280、
+1920、
+375。
 消费附件为0且下一条可发，错误与已接收事实分开；没有新增重复去处、名称错位或第二套控件样式。
 此前同内容群消息三宽参考仍保留，两组截图分开，故障态截图不冒充已刷新后的成功聊天。
 无数据迁移；回滚Web即可。全部Faux/合成资料，不证明真实模型、实体手机、客户端安装、生产或长稳。

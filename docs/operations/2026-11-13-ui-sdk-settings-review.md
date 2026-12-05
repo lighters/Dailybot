@@ -21,7 +21,7 @@
 
 ## 视觉对照
 
-[打开前后对照页](../../outputs/ui-sdk-settings-20261113/index.html)。
+打开前后对照页。
 真实 `SettingsDialog` 与实际三个设置页，合成 API；18 个状态 × 前后两版共 36 张截图。
 仓库仅保留精选 12 张同内容、同状态、同尺寸图，其余在本机临时目录。
 
@@ -44,7 +44,7 @@
 - 更新链接保留 `dailybot-client://check-updates` / `update-settings`；没有让浏览器执行原生操作。
 
 专项脚本：`scripts/e2e/e2e-ui-sdk-settings.mjs`，已登记 `pnpm e2e`；
-[合成结果](../../outputs/ui-sdk-settings-20261113/verification.json)。未新增 npm 依赖。
+合成结果。未新增 npm 依赖。
 
 ## 集成范围与命令结果
 
@@ -73,7 +73,7 @@
 ## 独立审阅与剩余范围
 
 另一只读代理阅读代码、补丁及 28 张前后图，未发现阻断性 correctness / security / a11y / visual 问题。
-[审阅原文](../../outputs/ui-sdk-settings-20261113/review.md)。其建议的共享样式旧页检查与配对慢请求/失败重试已补测；
+审阅原文。其建议的共享样式旧页检查与配对慢请求/失败重试已补测；
 没有声称该代理自己运行了测试。通知等待目前有 aria-busy，额外中文 live 播报未增加。
 
 后续仍需逐类迁移复杂表单与弹窗；不能机械替换授权、提交及取消协议。当前 ConfirmDialog、权限和电脑表单保留原实现。

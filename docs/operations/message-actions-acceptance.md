@@ -39,13 +39,13 @@ node scripts/e2e/e2e-sweep.mjs "$(cat "$S/seed.json")" outputs/message-actions-2
 
 - `pnpm check`：通过（代码规则、typecheck、155 个文件 1391 项测试、构建）。
 - 单元与接口测试（每条都先在旧代码上失败过）：`tests/message-quote.test.ts`（冻结与截断、拒绝已撤回 / 系统 / 别的助手的消息、同一请求标识换引用冲突、模型背景含 `quote` 且指令说明、模拟回复复述、撤回后清空引用、撤回后重放发送返回已清空的引用、被撤回请求的回复不能引用且随撤回清空、交办子任务不带引用、工作记录含引用与撤回后的注记、聊天列表只带预览、HTTP 含撤回后不再出站）；`tests/message-reactions.test.ts`（设置 / 替换 / 取消与事件、只接受固定表情与聊天消息、归档助手拒绝、不进模型输入、迁移 8 → 9 不动旧消息、HTTP 400 / 404 / 清除）；`tests/message-actions.test.ts`（静态渲染：三个按钮、撤回只在自己消息的更多里、归档只剩复制、撤回后无工具条、被撤回请求的回复没有 ↩、回应与引用的显示、成果卡后的工具条、输入框引用条）。
-- `e2e-message-actions.mjs`：19 项检查全部通过，[message-actions-e2e-20261021.json](../../outputs/message-actions-20261021/message-actions-e2e-20261021.json)——桌面悬停工具条在回复右侧、自己消息左侧；选 👍 后接口里 `reaction` 为 👍；↩ 后输入框引用条写“回复 会议助手”并聚焦输入框；发出后任务冻结 `quote`（指向那条回复）、引用条清空、模拟回复复述引用；自己消息的更多是“复制、撤回”，回复的更多只有“复制”；复制后剪贴板等于原文；聚焦更多按钮即显示工具条，Enter 开菜单且焦点在“复制”，Escape 关闭并还焦点；1920 宽度同样在右侧；375 点按前隐藏、点按后在气泡下方，选 ❤️ 替换 👍，↩ 出引用条；两个宽度都无横向滚动。在同一聊天再跑一次（脚本每次发送带随机标记）仍 19 项通过。
-- `e2e-ia.mjs`：3 个宽度通过，[ia-e2e.json](../../outputs/message-actions-20261021/ia-e2e.json)；入口清单没有改动。
-- `e2e-sweep.mjs`：22 个状态无横向滚动、无小于 11px 文字、无露出的文件框、无控制台错误，[sweep-20261021.json](../../outputs/message-actions-20261021/sweep-20261021.json)。
+- `e2e-message-actions.mjs`：19 项检查全部通过，message-actions-e2e-20261021.json——桌面悬停工具条在回复右侧、自己消息左侧；选 👍 后接口里 `reaction` 为 👍；↩ 后输入框引用条写“回复 会议助手”并聚焦输入框；发出后任务冻结 `quote`（指向那条回复）、引用条清空、模拟回复复述引用；自己消息的更多是“复制、撤回”，回复的更多只有“复制”；复制后剪贴板等于原文；聚焦更多按钮即显示工具条，Enter 开菜单且焦点在“复制”，Escape 关闭并还焦点；1920 宽度同样在右侧；375 点按前隐藏、点按后在气泡下方，选 ❤️ 替换 👍，↩ 出引用条；两个宽度都无横向滚动。在同一聊天再跑一次（脚本每次发送带随机标记）仍 19 项通过。
+- `e2e-ia.mjs`：3 个宽度通过，ia-e2e.json；入口清单没有改动。
+- `e2e-sweep.mjs`：22 个状态无横向滚动、无小于 11px 文字、无露出的文件框、无控制台错误，sweep-20261021.json。
 
 ## 三个问题（AGENTS.md「界面改动」）
 
-看过 [悬停 1280](../../outputs/message-actions-20261021/message-actions-hover-desktop-20261021.png)、[悬停 1920](../../outputs/message-actions-20261021/message-actions-hover-wide-20261021.png)、[点按 375](../../outputs/message-actions-20261021/message-actions-tap-phone-20261021.png)，以及 [表情行](../../outputs/message-actions-20261021/message-actions-reaction-menu-desktop-20261021.png)、[回应 1280](../../outputs/message-actions-20261021/message-actions-reaction-desktop-20261021.png)、[回应 375](../../outputs/message-actions-20261021/message-actions-reaction-phone-20261021.png)、[引用条 1280](../../outputs/message-actions-20261021/message-actions-reply-composer-desktop-20261021.png)、[引用条 375](../../outputs/message-actions-20261021/message-actions-reply-composer-phone-20261021.png)、[发出后 1280](../../outputs/message-actions-20261021/message-actions-reply-sent-desktop-20261021.png)、[更多菜单 1280](../../outputs/message-actions-20261021/message-actions-more-menu-desktop-20261021.png)：
+看过 悬停 1280、悬停 1920、点按 375，以及 表情行、回应 1280、回应 375、引用条 1280、引用条 375、发出后 1280、更多菜单 1280：
 
 1. 有没有两个控件去同一个地方：没有。复制只在“更多”里（原来气泡下的文字按钮删掉了），成果卡自己的“复制全文”复制的是成果正文，是另一样东西；撤回只在自己消息的“更多”里；回复只有 ↩；入口清单（顶栏名字、左栏成果）没有变。
 2. 控件名字和它打开的东西是否一致：一致。“表情回应”打开一行表情，“回复这条消息”把这条消息放进输入框上方的“回复 …”条，“更多操作”打开“复制 / 撤回”菜单；菜单的无障碍名称不重复按钮名称（第一版重复，静态测试数出 4 个“更多操作”后改掉）。

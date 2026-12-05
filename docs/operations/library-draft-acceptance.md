@@ -23,6 +23,6 @@
 | 工具范围与卡片渲染 | 同上，`tests/tool-registry.test.ts` 快照 | 通过 |
 | 浏览器 | `scripts/e2e/seed-library-draft.mts` + `scripts/e2e/e2e-library-draft.mjs`，隔离宿主 4391，合成数据 | 确认前资料 0 条，确认后 1 条《周会纪要（合成）》；草稿区可聚焦；手机 375px 无横向滚动 |
 
-截图（合成内容）：[待确认](../../outputs/library-draft-pending-desktop-20261021.png)、[已保存](../../outputs/library-draft-saved-desktop-20261021.png)、[手机](../../outputs/library-draft-saved-phone-20261021.png)。
+截图（合成内容）：待确认、已保存、手机。
 
 未验证：真实模型是否在合适的时候调用（Faux 不会调用工具，浏览器检查的卡片由种子脚本按工具同一路径生成）；崩溃重试是用“先写资料、再确认”的状态模拟，没有做 SIGKILL 演练。

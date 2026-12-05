@@ -32,7 +32,7 @@
 | 独立补测 | 旧全局成功/失败后当前聊天与资料均仍更新，两场景通过；连接专项再次通过 | 新临时宿主，与长期soak和用户目录隔离 |
 | root最终组合 | 297文件/3325测试及七专项通过 | 组合App9a1保留e088发送/资料守卫，未发布 |
 
-精简、可随仓库保存的事实见[独立验收凭证](../../outputs/global-lists-20261113/independent-summary.json)。
+精简、可随仓库保存的事实见独立验收凭证。
 完整本地独审记录为`dailybot-global-lists-independent-review.json`；实施者为`dailybot-global-list-handoff.json`。
 独审确认原第五轮chatGuard、contextLoader、sendContent三段未被此增量改写，不以新读取顺序替代已保存事实。
 
@@ -50,6 +50,6 @@
 目录均在系统临时根下，日志`dailybot-global-integrated-e2e.log`。Strict为真实源码组件，合成连接不冒称真实模型。
 root额外逐字核对组合后的sendContent/contextLoader与第五轮e088一致。
 
-root亲看创建并进入新助手的整屏：[1280](../../outputs/global-lists-20261113/global-1280.png)、
-[1920](../../outputs/global-lists-20261113/global-1920.png)、[375](../../outputs/global-lists-20261113/global-375.png)。
+root亲看创建并进入新助手的整屏：1280、
+1920、375。
 没有新增重复去处；名称与去处一致；没有第二套控件、面板或对齐规则。测试只保存合成资料，无客户端更新。

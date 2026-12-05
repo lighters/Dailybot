@@ -39,10 +39,10 @@ Lead 实际执行（不是子代理受限环境的推定结果）：
 
 `pnpm e2e e2e-magpie.mjs --keep` 真实产品 HTTP/ModelService/Pi 运行时，只有上游网关合成，无 route 伪造成功。
 包含未连接不探测、坏目录/401/断网拒绝、连接与刷新无推理、实际聊天与账本、刷新保留、断开持久化、预算/其他连接保持。
-[JSON](../../outputs/magpie-20261103/magpie-e2e.json)及三宽截图（1280/1920/375）只含合成数据。
-[未连接 1280](../../outputs/magpie-20261103/magpie-unconnected-1280.png) ·
-[已连接 1920](../../outputs/magpie-20261103/magpie-connected-1920.png) ·
-[已连接 375](../../outputs/magpie-20261103/magpie-connected-375.png)。
+JSON及三宽截图（1280/1920/375）只含合成数据。
+未连接 1280 ·
+已连接 1920 ·
+已连接 375。
 
 Lead 实际看图发现最初表单用了原生小输入框，已复用现有 connector-form 样式修正，不新增第二套样式。
 三问：无重复导航入口；Magpie 行名称与连接内容一致；同屏保持原设置卡/表单/按钮体系。
@@ -70,7 +70,7 @@ Magpie 侧选中供应商/路由组可变化，Dailybot 冻结的是 Magpie 模�
 
 ## 交付状态
 
-代码已合入并推送私有仓库 main，载荷提交 **`9642dfeefbb20addedbf243f7b5495f901ea73e6`**。
+代码已合入并推送 origin main，载荷提交 **`9642dfeefbb20addedbf243f7b5495f901ea73e6`**。
 `pnpm release --local` 退出 0，发布流程再次完整检查 273 文件/3065 测试通过，签名安装后实际核对宿主健康、activeTasks=0、restartNeeded=false。
 本机客户端版本为 `0.20261103.0`（本地发布不打 tag，同日版本号复用，区别以 commit `9642dfee` 为准），旧应用已备份 previous-app。
 正式宿主 `/api/models` 已实际返回 Magpie 行、默认地址和 disconnected/modelCount=0，说明功能已安装但未替用户连接账号。

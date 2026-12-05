@@ -15,9 +15,9 @@
 - `pnpm check --base d0fead8~1`：通过（代码规则、typecheck、Test Files 160 passed、Tests 1435 passed、构建）。提交：`d0fead8`（功能）、`68bd75b`（卡片标签与对齐）、`6e9b2ad`（测试行长度）。
 - 新测试 `tests/multi-delegation.test.ts`（9 项）：拆分与上限、按顺序准入、前序结果冻结进模型输入、重放复用原子任务、旧记录只有 `delegationResult` 时读取且不重复交办、主聊天端到端两张结果、被拒一项的部分结果、确认卡确认与重复确认、确认卡里有助手已归档时整卡失败、重复 botId 整次拒绝。
 - 强杀演练 `tests/multi-handoff-recovery.test.ts`：真实子进程在第二个助手准入后 `SIGKILL`；独立读库确认第一个已完成、第二个排队；重启后两项都完成，子任务 id 不变，每个助手只收到一条用户消息，outbox 每项一行。
-- 浏览器 `scripts/e2e/e2e-multi-delegation.mjs`（真实 Chrome headless，在输入框里输入并发送）：父任务成功，子任务顺序为会议助手 → 研究助手，后者带 1 份前序结果；1280 / 1920 / 375 都有两张卡、无横向滚动、无控制台错误，[multi-delegation-e2e-20261021.json](../../outputs/multi-delegation-20261021/multi-delegation-e2e-20261021.json)。
-- `e2e-ia.mjs`：3 个宽度通过（入口清单未变），[ia-e2e.json](../../outputs/multi-delegation-20261021/ia-e2e.json)；`e2e-sweep.mjs`：无横向滚动、无小于 11px 文字、无露出的文件框、无控制台错误，[sweep-20261021.json](../../outputs/multi-delegation-20261021/sweep-20261021.json)。
-- 改前（上一提交的构建，同一脚本）：同一句话得到“本次只能交给一个 Bot，请明确唯一目标和任务。”，[截图](../../outputs/multi-delegation-20261021/multi-delegation-before-desktop-20261021.png)。
+- 浏览器 `scripts/e2e/e2e-multi-delegation.mjs`（真实 Chrome headless，在输入框里输入并发送）：父任务成功，子任务顺序为会议助手 → 研究助手，后者带 1 份前序结果；1280 / 1920 / 375 都有两张卡、无横向滚动、无控制台错误，multi-delegation-e2e-20261021.json。
+- `e2e-ia.mjs`：3 个宽度通过（入口清单未变），ia-e2e.json；`e2e-sweep.mjs`：无横向滚动、无小于 11px 文字、无露出的文件框、无控制台错误，sweep-20261021.json。
+- 改前（上一提交的构建，同一脚本）：同一句话得到“本次只能交给一个 Bot，请明确唯一目标和任务。”，截图。
 
 ## 之后的调整（同夜）
 

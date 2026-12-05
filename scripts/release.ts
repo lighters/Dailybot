@@ -115,7 +115,7 @@ function assertSourceSnapshot(headSha: string): void {
   ];
   for (const args of [['remote', 'get-url', '--all', 'origin'], ['remote', 'get-url', '--push', '--all', 'origin']]) {
     const urls = capture('git', args).split('\n');
-    if (urls.some(url => !sourceUrls.includes(url))) throw new Error('origin 必须指向私有源码仓库 lighters/Dailybot');
+    if (urls.some(url => !sourceUrls.includes(url))) throw new Error('origin 必须指向源码仓库 lighters/Dailybot');
   }
   const remoteSha = capture('git', ['ls-remote', 'origin', 'refs/heads/main']).split(/\s+/)[0];
   if (capture('git', ['rev-parse', 'HEAD']) !== headSha || remoteSha !== headSha
@@ -146,7 +146,7 @@ function publicRefSha(ref: string): string {
 
 function assertSourceTag(tag: string, headSha: string): void {
   const remoteTag = capture('git', ['ls-remote', 'origin', `refs/tags/${tag}`]).split(/\s+/)[0];
-  if (remoteTag !== headSha) throw new Error('私有源码 tag 与本次冻结的提交不符，已停止发布');
+  if (remoteTag !== headSha) throw new Error('源码 tag 与本次冻结的提交不符，已停止发布');
 }
 
 function runChecks(): void {
@@ -354,7 +354,7 @@ function verify(input: PublishInput): string[] {
     }
   }
   const remoteTag = capture('git', ['ls-remote', 'origin', `refs/tags/${tag}`]).split(/\s+/)[0] ?? '';
-  if (remoteTag !== headSha) differences.push(`私有源码 tag 指向 ${remoteTag || '（不存在）'}，冻结提交是 ${headSha}`);
+  if (remoteTag !== headSha) differences.push(`源码 tag 指向 ${remoteTag || '（不存在）'}，冻结提交是 ${headSha}`);
   if (publicRefSha(`tags/${tag}`) !== input.publicTargetSha) {
     differences.push('公开发行 tag 与本次冻结的公开默认分支提交不符');
   }

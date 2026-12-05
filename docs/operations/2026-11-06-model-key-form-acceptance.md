@@ -6,10 +6,10 @@
 独立只读审阅仍待完成，不合入或发布；不修改其他工作树正在进行的连接器开发。
 GitHub PR 与分支上的实际提交状态为准。
 
-[前后对比 PDF](../../outputs/model-key-20261106/review.pdf) ·
-[桌面深色](../../outputs/model-key-20261106/dark-1280.png) ·
-[手机深色](../../outputs/model-key-20261106/dark-375.png) ·
-[合成连接验证结果](../../outputs/model-key-20261106/verification.json)。
+前后对比 PDF ·
+桌面深色 ·
+手机深色 ·
+合成连接验证结果。
 
 ## 原因与修改
 

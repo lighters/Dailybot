@@ -71,7 +71,7 @@ Dailybot 是基于 Pi Durable 的个人工作助手。以 [Grok Bot](https://x.a
 - 流开始前，每次请求最多尝试 3 个冻结候选，每个一次并计入预算；流开始后中断不自动重放。已保存的成功结果直接投影，不另起请求。改变策略需恢复和预算回归。
 - Library 的版本、原文字节、截断标记与任务快照保持可追溯。成果附来源与不确定性；缺负责人、日期或来源时保留待核，不用模型输出补成事实。
 - 模型与应用凭据由 Dailybot 自身授权管理。不能把 Codex、Grok Bot 或其他应用的凭据/连接状态当作 Dailybot 已有权限；不读取其他应用令牌来接通功能。
-- 保持 `.gitignore` 排除凭据、`.dailybot/`、SQLite、依赖、构建和完整运行导出。`outputs/` 仅按白名单收录检查过的合成验收材料；Markdown 证据遵守 `.gitattributes`，不因格式化改变哈希。
+- 保持 `.gitignore` 排除凭据、`.dailybot/`、SQLite、依赖、构建、完整运行导出和 `outputs/`。验收截图与日志留在本机，不提交。
 - 不打印或提交 Key、OAuth token、Cookie、配对码、完整私有聊天和真实业务资料。修改数据结构需说明旧数据兼容、备份/恢复、迁移失败与回滚策略。
 
 ## 开发与验证
@@ -124,7 +124,7 @@ pnpm start        # 正式构建，默认 http://127.0.0.1:4317
 
 1. `pnpm check` 通过（代码规则、typecheck、test、build、desktop:build）；分支上的多次提交用 `pnpm check --base <起点>` 检查全部改动。行长检查覆盖 TS、TSX、MTS、JS、MJS 和 CSS 的新增与修改行。UI 的 E2E、审图及适用的独审另按第 5、6 项验收。仅改文档的提交可只检查内容、链接与 diff。Web 新增设置动作使用 `SettingsButton`。增量检查拦截原生按钮上直接使用 `settings-button` 类，以及设置行、助手详情行里重复写入已有字体变量的像素字号。规则实现见 `scripts/check-rules.ts`，新增或放宽规则需同步本节与其测试。
 2. 逐行阅读 `git diff --staged`：没有调试输出、注释掉的代码、无关文件、凭据或私有数据，也没有超出任务范围的改动。
-3. 行为变化在 `docs/operations/` 记录专项验收。排期或能力状态变化更新 ROADMAP，界面合同变化更新 Design，运行、配置或发布步骤变化更新 runbook。共享文档及目录索引由本轮指定的负责人随对应变更更新。实施计划放在 `docs/plans/`；新的 `outputs/` 证据必须同时加入 `.gitignore` 白名单。
+3. 行为变化在 `docs/operations/` 记录专项验收。排期或能力状态变化更新 ROADMAP，界面合同变化更新 Design，运行、配置或发布步骤变化更新 runbook。共享文档及目录索引由本轮指定的负责人随对应变更更新。实施计划放在 `docs/plans/`。验收截图与日志留在本机 `outputs/`，不要为了提交它们而放宽 `.gitignore`。
 4. 提交信息使用 Conventional Commits：`<type>(<scope>): <summary>`。
    - type 取 `feat`、`fix`、`perf`、`refactor`、`test`、`docs`、`style`、`chore` 之一。
    - scope 取本次改动的实际目录或领域名，例如 `storage`、`runtime`、`api`、`web`、`desktop` 或 `tools`；只改文档的提交可省略 scope（如 `docs: ...`）。
@@ -152,4 +152,6 @@ pnpm start        # 正式构建，默认 http://127.0.0.1:4317
 
 - 按用户授权止于工作副本、提交、推送、合并、本机安装或公开发行。子代理交回成果，由协调者统一集成；只有本轮获授权的发布负责人执行安装或发行。同一迭代只安排一人发布。未经授权不得 force push、amend 或重置。
 - 发布负责人按 [runbook 发布步骤](docs/operations/runbook.md#发布) 核对干净的 `main`、已推送的 SHA 及目标。开发期授权本机安装时使用 `pnpm release --local`，它会停用当前服务并替换本机客户端。授权公开发行时使用 `pnpm release`。合并或推送本身不触发发布。
-- 源码远端 `lighters/Dailybot` 保持私有，推送后核对实际可见性和提交 SHA。已批准的公开发行仓库 `lighters/Dailybot-Releases` 仅分发安装包与更新元数据。交付说明列出实际到达的阶段、验证方式与限制，生产验收需有实际业务结果。
+- 源码远端是 `lighters/Dailybot`。未经所有者明确要求，不要改仓库可见性；推送后核对实际可见性和提交 SHA。
+  已批准的公开发行仓库 `lighters/Dailybot-Releases` 仅分发安装包与更新元数据。
+  交付说明列出实际到达的阶段、验证方式与限制，生产验收需有实际业务结果。

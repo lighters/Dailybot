@@ -25,7 +25,7 @@
 - `tests/pending.test.ts`（每项先失败）：两类卡列出、处理后消失；群里的确认卡与命令卡带群；归档的助手与群不列、恢复后回来。`tests/navigation.test.ts`：入口唯一、读屏名带件数、按下状态；面板里只有打开卡片的按钮；同名助手两组。`tests/computer-recovery.test.ts`：worker 进程 + SIGKILL，待处理在重启后为空。
 - `pnpm check --base origin/main`：代码规则、typecheck、233 个文件 2,338 项测试、构建通过。
 - 浏览器（隔离宿主 4402，`seed.mts` + `seed-pending.mts`）：`e2e-pending.mjs` 1280 / 1920 / 375 入口写“待处理，2 件”、面板两行、无横向滚动、点交办卡那一行打开 Daily 的聊天并看到那张卡，failures 为空；`e2e-ia.mjs` 三个宽度 ok（含新入口：唯一、名字等于面板标题、能关闭）；`e2e-sweep.mjs`（`slow-host.mts <目录> 1500 3`）38 个界面无横向滚动、无过小文字、无露出的文件框、桌面与手机控制台无错误。
-- 截图：[1280 面板](../../outputs/pending-20261024/pending-panel-1280.png)、[1920](../../outputs/pending-20261024/pending-panel-1920.png)、[375](../../outputs/pending-20261024/pending-panel-375.png)、[打开那张卡](../../outputs/pending-20261024/pending-opened-1280.png)、[JSON](../../outputs/pending-20261024/pending-e2e.json)。
+- 截图：1280 面板、1920、375、打开那张卡、JSON。
 
 ## 看图三问（三个宽度的截图本人看过）
 

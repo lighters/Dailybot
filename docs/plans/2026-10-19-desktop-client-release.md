@@ -1,3 +1,6 @@
+2026-11-13 起，安装包和更新由公开仓库 `lighters/Dailybot-Releases` 提供，
+客户端匿名检查更新，不需要 GitHub 只读令牌。下文里的私有仓库更新方式是当时的方案。
+
 # 桌面客户端与每日发布实施计划
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.

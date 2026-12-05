@@ -60,7 +60,7 @@ ResultsPanel不接收读取状态，因此仍显示“还没有已保存的成�
 
 八项recipe全绿：error-host、goal-receipts、goal-plan-status、bot-context、group-attachment-ack、global-lists、IA、sweep。
 24项提示场景浏览器POST/模型调用0；33回执专项中的四项375读取失败提示现在都可见，knownLayoutIssues为空。
-日志`/tmp/dailybot-error-host-integrated-e2e.log`；[精简凭证与六张已看图](../../outputs/error-host-20261113/integrated-summary.json)。
+日志`/tmp/dailybot-error-host-integrated-e2e.log`；精简凭证与六张已看图。
 主干App最终SHA及每场证据目录见精简凭证，不将producer分支哈希当主干。
 
 本人已查看三宽同状态、手机局部404/重连及成果读取失败六张整屏：无重复去处、名称一致、沿用同一按钮/面板样式。

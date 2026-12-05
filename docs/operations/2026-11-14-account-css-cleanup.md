@@ -7,9 +7,9 @@ Git `0de652c3` 已移除AccountMenu中相应状态文本DOM；全仓直连、模
 
 完整 `TMPDIR=/tmp pnpm check --base 5ed4ded9` 通过：303文件/3378测试及全部构建。
 隔离端口4481，IA/sweep均退出0。另以同一合成数据、DOM与尺寸切换两份真实生产CSS，
-1280/1920/375的前后PNG字节完全一致，哈希见[精简凭证](../../outputs/audit-account-css-20261114/verification.json)。
-本人查看三宽整屏：[1280](../../outputs/audit-account-css-20261114/account-1280.png)、
-[1920](../../outputs/audit-account-css-20261114/account-1920.png)、[375](../../outputs/audit-account-css-20261114/account-375.png)。
+1280/1920/375的前后PNG字节完全一致，哈希见精简凭证。
+本人查看三宽整屏：1280、
+1920、375。
 三问：无重复去处、名称与内容一致、没有同屏两套面板或按钮样式。
 独立只读agy核对历史、动态入口、日志与六张账号/Page图，Approve、无阻断；其未自行重跑测试。
 

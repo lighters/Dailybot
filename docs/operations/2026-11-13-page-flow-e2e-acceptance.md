@@ -29,9 +29,9 @@ persistent-chain保存前要求旧deliverable-card。只读持久结果证明保
 | group-rework | `dailybot-e2e-9jvPOe/out` |
 | persistent-chain | `dailybot-e2e-JXIqy1/out` |
 
-[群成果JSON](../../outputs/page-flow-e2e-20261113/group-results-e2e.json) ·
-[群修订JSON](../../outputs/page-flow-e2e-20261113/group-rework-e2e.json) ·
-[持续工作JSON](../../outputs/page-flow-e2e-20261113/persistent-chain-e2e.json)。全部failures为空。
+群成果JSON ·
+群修订JSON ·
+持续工作JSON。全部failures为空。
 根代理亲看1280群Page、1920计划草稿、375群Stage整屏；实施者看过完整三宽。
 测试没有为通过而恢复旧入口、改产品样式或绕过待验按钮。脚本代码与更新后的本地链接经逐项复读。
 最终日志`/tmp/dailybot-page-flow-e2e-integrated-final.log`。

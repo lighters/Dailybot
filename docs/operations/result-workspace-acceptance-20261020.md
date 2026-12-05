@@ -26,9 +26,9 @@
 
 截图和机器可读结果：
 
-- [桌面版本与全文](../../outputs/results-workspace-20261020/desktop.png)
-- [390px 窄窗口](../../outputs/results-workspace-20261020/mobile.png)
-- [操作检查结果](../../outputs/results-workspace-20261020/smoke.json)
+- 桌面版本与全文
+- 390px 窄窗口
+- 操作检查结果
 
 ## 独立只读审阅
 

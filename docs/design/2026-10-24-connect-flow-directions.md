@@ -8,7 +8,7 @@
 
 | | A · 任务里的连接卡（推荐） | B · 设置 → 连接 里的向导，聊天只指路 |
 |---|---|---|
-| 截图 | ![](../../outputs/connect-directions-20261024/a-start-desktop.png) | ![](../../outputs/connect-directions-20261024/b-wizard-desktop.png) |
+| 截图 |  |  |
 | 用户在哪里 | 不离开任务。Daily 的回复下面是一张“连接 GitHub · 为了这项任务”卡，四步：账号 → 这项任务要读什么 → 读一次试试 → 回到任务；每步一个状态（等你操作 / 已完成 / 还没到）和一个按钮 | 回复只写一句“到 设置 → 连接 → GitHub 按向导连好，再回来告诉我”；向导是设置里的四步页（账号 → 选仓库 → 读一次试试 → 完成） |
 | 按钮打开什么 | 第 1 步打开 **设置 → 连接 → GitHub** 的同一个表单（顶部写明路径）；第 2 步打开 **助手详情 → 连接 → GitHub** 的同一个选择框；第 3 步由宿主用已授权的仓库只读一次，结果写回卡上；第 4 步“继续”把原请求再发一次 | 向导内完成；连好后用户自己回到聊天重说一遍 |
 | 入口清单 | 不新增入口：卡上的按钮是“跳到同一个去处”（与成果卡的“定时做”、聊天里的“去开启”同类），面板与设置都还是各自唯一的入口 | 不新增入口；设置 → 连接 → GitHub 从“一个表单”变成“四步向导” |
@@ -19,7 +19,7 @@
 
 **推荐 A**：把 issue 里要求的“从具体任务识别应用和所需资源、区分账号已连接与助手能读这个项目、串起身份确认 → 资源范围 → 一次只读验证 → 回到原任务”放在用户已经在的地方；每一步仍然打开现有的唯一去处，没有第二套连接界面。Grok Bot 的做法也是在对话里给出连接卡（10-23 调研：`grok_bot_scm_connect_card`、`plugin_add_opens_sign_in` 开关，官方未说明细节，属推断）。
 
-**各状态截图**（方向 A，1280）：[start](../../outputs/connect-directions-20261024/a-start-desktop.png) · [identity](../../outputs/connect-directions-20261024/a-identity-desktop.png)（打开设置 → 连接 → GitHub 的表单）· [scope](../../outputs/connect-directions-20261024/a-scope-desktop.png)（打开助手详情 → 连接 的选择框）· [verify](../../outputs/connect-directions-20261024/a-verify-desktop.png) · [done](../../outputs/connect-directions-20261024/a-done-desktop.png)（回到任务，晨报与计划卡）· [expired](../../outputs/connect-directions-20261024/a-expired-desktop.png) · [missing](../../outputs/connect-directions-20261024/a-missing-desktop.png) · [changed](../../outputs/connect-directions-20261024/a-changed-desktop.png)；手机 375：[start](../../outputs/connect-directions-20261024/a-start-phone.png) · [identity](../../outputs/connect-directions-20261024/a-identity-phone.png) · [done](../../outputs/connect-directions-20261024/a-done-phone.png)；1920：[start](../../outputs/connect-directions-20261024/a-start-wide.png)。方向 B：[桌面](../../outputs/connect-directions-20261024/b-wizard-desktop.png) · [手机](../../outputs/connect-directions-20261024/b-wizard-phone.png)。
+**各状态截图**（方向 A，1280）：start · identity（打开设置 → 连接 → GitHub 的表单）· scope（打开助手详情 → 连接 的选择框）· verify · done（回到任务，晨报与计划卡）· expired · missing · changed；手机 375：start · identity · done；1920：start。方向 B：桌面 · 手机。
 
 ## 选定 A 之后要做的（按卡片拆，不在本稿内实现）
 

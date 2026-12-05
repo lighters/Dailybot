@@ -42,12 +42,12 @@ GitHub PR/提交状态以实际读回为准，代码提交不代表本机已更�
 
 ## 仓库内可复核证据
 
-[聊天乱序结果](../../outputs/context-reliability-20261112/chat-races.json) ·
-[记忆持久化重试结果](../../outputs/context-reliability-20261112/memory-retry.json) ·
-[1280聊天](../../outputs/context-reliability-20261112/chat-1280.png) ·
-[1920聊天](../../outputs/context-reliability-20261112/chat-1920.png) ·
-[375聊天](../../outputs/context-reliability-20261112/chat-375.png) ·
-[375助手记忆](../../outputs/context-reliability-20261112/bot-memory-375.png)。
+聊天乱序结果 ·
+记忆持久化重试结果 ·
+1280聊天 ·
+1920聊天 ·
+375聊天 ·
+375助手记忆。
 
 截图中同文案的两条记忆是验证“成功后重新打开新表单仍是新意图”而明确创建的两条，不是一次重试产生的副本。
 日志保留本机`/tmp/dailybot-reliability-check.log`、`/tmp/dailybot-chat-green.log`及

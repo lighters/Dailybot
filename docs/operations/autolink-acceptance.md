@@ -4,15 +4,15 @@
 
 ## 改动
 
-`web/src/MessageContent.tsx`：消息正文里直接贴的 `http://`、`https://` 网址渲染成链接（新窗口打开，`rel="noopener noreferrer"`）。协议不分大小写；只认 ASCII 网址字符，紧跟的中文不算进网址；句末的 `. , ; : ! ? ' " *` 和网址自己没有开头的 `)`、`]` 留在链接外，网址内部成对的括号保留（如 Wikipedia 的 `Foo_(bar)`、IPv6 的 `http://[::1]:4317/a`）。行内代码、`[文字](网址)` 链接照旧；协议被拒绝的 Markdown 链接（如 `[https://a.com](ftp://x)`）按原文显示；`javascript:`、`ftp:`、`file:` 等其他协议不变成链接，主机不以字母、数字或 `[` 开头的（如 `https://@`）也不变。用户消息和助手回复都经过同一个函数。Mac 客户端里点链接由外壳交给系统浏览器（Electron 外壳验收第 5 项）。
+`web/src/MessageContent.tsx`：消息正文里直接贴的 `http://`、`https://` 网址渲染成链接（新窗口打开，`rel="noopener noreferrer"`）。协议不分大小写；只认 ASCII 网址字符，紧跟的中文不算进网址；句末的 `. , ; : ! ? ' " *` 和网址自己没有开头的 `)`、`]` 留在链接外，网址内部成对的括号保留（如 Wikipedia 的 `Foo_(bar)`、IPv6 的 `http://[::1]:4317/a`）。行内代码、`[文字](网址)` 链接照旧；协议被拒绝的 Markdown 链接（如 `[https://a.com](ftp://x)`）按原文显示；`javascript:`、`ftp:`、`file:` 等其他协议不变成链接，主机不以字母、数字或 `` 开头的（如 `https://@`）也不变。用户消息和助手回复都经过同一个函数。Mac 客户端里点链接由外壳交给系统浏览器（Electron 外壳验收第 5 项）。
 
 ## 验证
 
 - `tests/message-content.test.ts` 新增 9 个测试（先失败后通过），覆盖上面各条，以及网址后跟 5 万个 `.`、2 万个 `)` 或 `).` 时仍在 500 ms 内渲染完。
 - `pnpm check`：审阅修正后全部通过（170 个测试文件、1500 个测试）。第一次运行时 `tests/recovery.e2e.test.ts` 的 SIGKILL 演练超时，当时系统负载约 57，用干净的 `origin/main` 重跑也同样超时；负载降下来后重跑通过。
-- 隔离宿主（种子数据、4391 端口、模拟模型）：`scripts/e2e/e2e-ia.mjs` 通过（3 个宽度，[ia-e2e.json](../../outputs/autolink-20261022/ia-e2e.json)）；`scripts/e2e/e2e-sweep.mjs` 通过（24 个状态无控制台错误、无横向滚动、无小于 11px 的文字，[sweep-20261021.json](../../outputs/autolink-20261022/sweep-20261021.json)）。
-- 发一条带两个网址（一个在全角括号里、后接句号）的消息，1280、1920、375 三个宽度截图并亲自看过：[桌面](../../outputs/autolink-20261022/autolink-chat-desktop.png)、[宽屏](../../outputs/autolink-20261022/autolink-chat-wide.png)、[手机](../../outputs/autolink-20261022/autolink-chat-phone.png)。两个链接的 `href` 都不含括号和句号；青色用户气泡里链接是深色带下划线，助手回复里是绿色带下划线，都看得清；没有横向滚动。
-- 240 多个字符、中间没有断点的网址在 375 宽下折行，气泡右边缘 358px，没有横向滚动（[截图](../../outputs/autolink-20261022/autolink-long-phone.png)）。
+- 隔离宿主（种子数据、4391 端口、模拟模型）：`scripts/e2e/e2e-ia.mjs` 通过（3 个宽度，[ia-e2e.json）；`scripts/e2e/e2e-sweep.mjs` 通过（24 个状态无控制台错误、无横向滚动、无小于 11px 的文字，sweep-20261021.json）。
+- 发一条带两个网址（一个在全角括号里、后接句号）的消息，1280、1920、375 三个宽度截图并亲自看过：桌面、宽屏、手机。两个链接的 `href` 都不含括号和句号；青色用户气泡里链接是深色带下划线，助手回复里是绿色带下划线，都看得清；没有横向滚动。
+- 240 多个字符、中间没有断点的网址在 375 宽下折行，气泡右边缘 358px，没有横向滚动（截图）。
 
 ## 界面改动三个问题
 

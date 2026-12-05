@@ -15,7 +15,7 @@
 | 写入成功、读回断网 | 共用记忆 PATCH 返回 200 后中断列表读回，显示“记忆已保存，暂时无法刷新列表”。API 与 SQLite 确认第 3 版。助手详情另有真实写入后详情读取失败、写入回执丢失的专项回归。 |
 | 草稿与作用范围 | 有草稿时其他行的编辑与删除均不可用。专用记忆只在当前助手中出现。共用设置保留粘贴、审核、勾选导入；导入收到 201。另一位 Bot 的专用列表为空。最终 5 条合成记录逐条与 SQLite 核对。 |
 
-可持续复跑 `pnpm e2e e2e-memory-editor.mjs`。该脚本验证从实际入口并发修改、409 保留草稿、取消重开和保存第 3 版。断连、取消写入次数、导入与三宽几何数据见[本次浏览器证据](../../outputs/memory-editor-20261119/after-acceptance.json)。
+可持续复跑 `pnpm e2e e2e-memory-editor.mjs`。该脚本验证从实际入口并发修改、409 保留草稿、取消重开和保存第 3 版。断连、取消写入次数、导入与三宽几何数据见本次浏览器证据。
 
 ## 三宽截图与独立审阅
 
@@ -23,12 +23,12 @@
 
 | 视口 | Bot 记忆 | 共用记忆 |
 |---|---|---|
-| 1280 × 720 | [助手详情](../../outputs/memory-editor-20261119/after-bot-1280.png) | [设置](../../outputs/memory-editor-20261119/after-shared-1280.png) |
-| 1920 × 1080 | [助手详情](../../outputs/memory-editor-20261119/after-bot-1920.png) | [设置](../../outputs/memory-editor-20261119/after-shared-1920.png) |
-| 375 × 812 | [助手详情](../../outputs/memory-editor-20261119/after-bot-375.png) | [设置](../../outputs/memory-editor-20261119/after-shared-375.png) |
-| 同状态改前，375 × 812 | [助手详情](../../outputs/memory-editor-20261119/before-bot-375.png) | [设置](../../outputs/memory-editor-20261119/before-shared-375.png) |
-| 1280，并发冲突 | [助手详情](../../outputs/memory-editor-20261119/after-bot-conflict-1280.png) | [设置](../../outputs/memory-editor-20261119/after-shared-conflict-1280.png) |
-| 1280，冲突后读回失败 | [助手详情](../../outputs/memory-editor-20261119/after-bot-unread-1280.png) | [设置](../../outputs/memory-editor-20261119/after-shared-unread-1280.png) |
+| 1280 × 720 | 助手详情 | 设置 |
+| 1920 × 1080 | 助手详情 | 设置 |
+| 375 × 812 | 助手详情 | 设置 |
+| 同状态改前，375 × 812 | 助手详情 | 设置 |
+| 1280，并发冲突 | 助手详情 | 设置 |
+| 1280，冲突后读回失败 | 助手详情 | 设置 |
 
 - 是否重复进入同一去处？两个入口分别管理当前 Bot 和所有助手的记忆。作用范围说明是纯文本，未增加入口；同一处一次只编辑一条。
 - 名称是否与去处一致？详情中的“记忆”由当前助手名称与私有范围说明限定。“共用记忆”页写明所有助手共用，只有此处提供“从其他 AI 导入”。

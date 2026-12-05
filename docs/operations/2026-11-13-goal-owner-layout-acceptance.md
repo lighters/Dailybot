@@ -50,7 +50,7 @@ CSS逐字等于第九轮版本，App及API/Task/Question源不变。next已只�
 `pnpm check --base af032294`通过：299文件、3350测试、规则、类型及全部构建。
 六项runner recipe通过：owner-layout36、goals、goal-progress9、goal-pending-ui6（含失败/运行中原状态）、IA、sweep。
 本轮36项浏览器写请求/Task/模型与live请求均0；最近运行回归仍含实际Faux准入，不将其当真实模型成功。
-[精简凭证与六张已看图](../../outputs/goal-owner-layout-20261113/integrated-summary.json)保留准确日志、临时目录和源SHA。
+精简凭证与六张已看图保留准确日志、临时目录和源SHA。
 
 本人已看本次构建三宽常用中文与连续英文、375长中文及暗色英文整屏：完整名称可见，唯一动作与聊天一致，
 原面板和按钮样式保持；没有增加第二去处。原12待回答与真实执行状态在永久6项组件中继续通过。

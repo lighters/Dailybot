@@ -21,7 +21,7 @@
 
 `scripts/e2e/e2e-group-rework.mjs`：1920 / 375 / 1280 点“继续修改”后出现提示条、草稿以“@会议助手 ”开头、无横向滚动；1280 输入并发送，成员任务带 `revisionOf`，存下后成果为第 2 版。`failures: []`；同一宿主 `e2e-ia` 退出码 0；慢宿主 `e2e-sweep` 退出码 0。
 
-截图：[1280](../../outputs/group-rework-20261024/group-rework-chip-1280.png)、[375](../../outputs/group-rework-20261024/group-rework-chip-375.png)、[1920](../../outputs/group-rework-20261024/group-rework-chip-1920.png)、[存下第 2 版](../../outputs/group-rework-20261024/group-rework-saved-1280.png)。
+截图：1280、375、1920、存下第 2 版。
 
 ## 看图三问
 

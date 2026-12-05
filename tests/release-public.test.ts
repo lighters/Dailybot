@@ -238,7 +238,7 @@ test('validates the pushed private source tag before creating the public release
 
 test('refuses a source origin that points at the public distribution repository', async () => {
   sourceUrl = `https://github.com/${PUBLIC_REPO}.git`;
-  await expect(import('../scripts/release.js')).rejects.toThrow('origin 必须指向私有源码仓库');
+  await expect(import('../scripts/release.js')).rejects.toThrow('origin 必须指向源码仓库');
   expect(commandCalls().some(call => call[0] === 'pnpm' || call[1] === 'push')).toBe(false);
 });
 

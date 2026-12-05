@@ -36,7 +36,7 @@
 | root主干组合 | 297文件/3325测试、七专项及最终404四场景通过 | 真实Faux产品HTTP与Strict组件分列，未发布 |
 
 完整独审摘要为临时文件`dailybot-bot-context-independent-review.json`、`dailybot-app-lookup-404-independent-review.json`。
-[精简独审凭证](../../outputs/bot-context-20261113/independent-summary.json)只保留来源哈希和有限事实，
+精简独审凭证只保留来源哈希和有限事实，
 不复制完整聊天、数据库、请求正文、账号或凭据。
 
 404独审证明撤销增量后哈希精确回到已审的`1f73bae6`；三反例pending保持原字节、W2重载复用同requestId/Task；
@@ -60,7 +60,7 @@
 | sweep | `eIZspd` | 整屏扫描，无布局或控制台问题 |
 
 所有专项退出0；全批日志`dailybot-context-main99-e2e.log`，最终四场景日志`dailybot-context-main99-404-final.log`。
-root亲看本轮正常资料/消费状态的整屏：[1280](../../outputs/bot-context-20261113/context-1280.png)、
-[1920](../../outputs/bot-context-20261113/context-1920.png)、[375](../../outputs/bot-context-20261113/context-375.png)。
+root亲看本轮正常资料/消费状态的整屏：1280、
+1920、375。
 没有新增重复去处；名字与去处一致；控件、图标和面板沿同一套样式，没有叠加视觉补丁。
 原工作区41条未提交状态与开工快照逐字一致。全部合成Faux、受管Chromium，不代表真实模型、实体手机或客户端安装。

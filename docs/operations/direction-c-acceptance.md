@@ -35,15 +35,15 @@ node scripts/e2e/e2e-sweep.mjs "$(cat "$S/seed.json")" outputs/direction-c-20261
 ## 结果（隔离数据目录、模拟模型）
 
 - `pnpm check`：通过（代码规则、typecheck、1368 项测试、构建）。
-- `e2e-ia.mjs`：3 个宽度全部通过，[ia-e2e-20261021.json](../../outputs/direction-c-20261021/ia-e2e-20261021.json)。规则：顶栏只有菜单与身份、无 nav；每个入口恰好一个控件；打开后只有一个 aside，`aria-label` 等于面板名；有标题的只显示一次，无标题的以身份卡的名字为准；只有打开的入口是按下态；面板内无 nav / tablist；一个关闭；面板内标题不重复面板名；再点关闭；页面顺序 计划 → 资料 → 能力 → 最近运行；子页有返回且名字只写一次；无横向滚动、顶栏字号 ≥ 12px、无页面错误。第一次运行在 375px 失败：左栏在抽屉里被 Playwright 判为“可见但在视口外”，脚本改为先开菜单。
-- `e2e-sweep.mjs`：24 个状态无横向滚动、无小于 11px 文字、无露出的文件框、无控制台错误，[sweep-20261021.json](../../outputs/direction-c-20261021/sweep-20261021.json)。
+- `e2e-ia.mjs`：3 个宽度全部通过，ia-e2e-20261021.json。规则：顶栏只有菜单与身份、无 nav；每个入口恰好一个控件；打开后只有一个 aside，`aria-label` 等于面板名；有标题的只显示一次，无标题的以身份卡的名字为准；只有打开的入口是按下态；面板内无 nav / tablist；一个关闭；面板内标题不重复面板名；再点关闭；页面顺序 计划 → 资料 → 能力 → 最近运行；子页有返回且名字只写一次；无横向滚动、顶栏字号 ≥ 12px、无页面错误。第一次运行在 375px 失败：左栏在抽屉里被 Playwright 判为“可见但在视口外”，脚本改为先开菜单。
+- `e2e-sweep.mjs`：24 个状态无横向滚动、无小于 11px 文字、无露出的文件框、无控制台错误，sweep-20261021.json。
 - e2e-memory（点名字 → 记忆子页）、e2e-skills（技能子页启用 → 返回 → 计划卡添加）、e2e-docs（资料“全部”子页导入 PDF / DOCX，桌面与手机）、e2e-results、e2e-result-library、e2e-unbind：通过。
-- e2e-inbox：左栏“成果”（手机在菜单里）→ 计划结果两条未读，点开切到对应助手、未读清零，[inbox-e2e-20261021.json](../../outputs/direction-c-20261021/inbox-e2e-20261021.json)。
+- e2e-inbox：左栏“成果”（手机在菜单里）→ 计划结果两条未读，点开切到对应助手、未读清零，inbox-e2e-20261021.json。
 - e2e-results-workspace（pw-local 自建宿主）：通过。
 
 ## 三个问题（AGENTS.md「界面改动」）
 
-看过 [ia-header-desktop](../../outputs/direction-c-20261021/ia-header-desktop.png)、[ia-header-wide](../../outputs/direction-c-20261021/ia-header-wide.png)、[ia-header-phone](../../outputs/direction-c-20261021/ia-header-phone.png)，以及 [助手详情 1280](../../outputs/direction-c-20261021/ia-助手详情-desktop.png)、[助手详情 1920](../../outputs/direction-c-20261021/ia-助手详情-wide.png)、[助手详情 375](../../outputs/direction-c-20261021/ia-助手详情-phone.png)、[成果 1280](../../outputs/direction-c-20261021/ia-成果-desktop.png)、[成果 375](../../outputs/direction-c-20261021/ia-成果-phone.png)、[记忆子页](../../outputs/direction-c-20261021/ia-记忆-desktop.png)：
+看过 ia-header-desktop、ia-header-wide、ia-header-phone，以及 助手详情 1280、助手详情 1920、助手详情 375、成果 1280、成果 375、记忆子页：
 
 1. 有没有两个控件去同一个地方：没有。助手详情只从名字进，成果只从左栏进；成果卡的“定时做”和聊天里的“去开启”复用同一个 `openPanel`。
 2. 控件名字和它打开的东西是否一致：一致。名字打开的面板以这个助手的身份卡开头；“成果”面板标题就是“成果”。看图时发现“记忆”子页在返回旁和内容里各写了一次“记忆”，已改为只由内容自己的标题命名，并加进 e2e-ia 规则。

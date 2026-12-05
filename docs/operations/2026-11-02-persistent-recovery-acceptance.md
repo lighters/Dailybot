@@ -50,14 +50,14 @@ UI 代理只读审阅确认任务归属、上海时间、停止与终态守卫�
 ## E2E 与三宽视觉
 
 专项 `pnpm e2e e2e-recovery-retry.mjs --keep` 退出 0；真实产品 HTTP、Pi/Faux 与测试专用故障宿主，非路由拦截伪造成功。
-[JSON](../../outputs/persistent-recovery-20261102/recovery-retry-e2e.json)：投影 calls 2→2、回复 0→1；停止 calls 2→2、无回复且不复活；
+JSON：投影 calls 2→2、回复 0→1；停止 calls 2→2、无回复且不复活；
 runtime 等待 calls 0，恢复正常完成；普通模型失败 calls 1→1、未创建 retry。浏览器 pageErrors 为空。
 IA 与 sweep 在独立 4397 端口、各自临时数据目录退出 0；没有启动或改动正式宿主。
 
 Lead 实际看过投影等待 1280/1920/375 三张整屏，独立 UI 代理看过两阶段六张，专项代理看过刷新前后全部九张。
-[1280](../../outputs/persistent-recovery-20261102/recovery-projection-waiting-1280.png) ·
-[1920](../../outputs/persistent-recovery-20261102/recovery-projection-waiting-1920.png) ·
-[375](../../outputs/persistent-recovery-20261102/recovery-projection-waiting-375.png)。
+1280 ·
+1920 ·
+375。
 
 三问共同结论：①没有重复导航入口，各任务停止是各自动作；②可见名称与含义一致，右栏对应由入口清单/IA实际脚本补证；
 ③沿用既有状态行和按钮，没有第二套面板或按钮样式。375 长文案自然两行，停止单行可见，无横向溢出；恢复期间无“回复中”假气泡。
@@ -79,5 +79,5 @@ Ego 人工复验尝试发现隔夜原 TaskSpace 已失效，未另开 Space 绕�
 本机已由 `0.20261029.0` / `783ea112` 更新为 **`0.20261103.0` / `617a0bb85d12a6cb93ad188c986ff00d22c2c790`**。
 随后实际读取 service status 与应用 Info.plist：版本一致，source=app，health.ok=true、activeTasks=0、restartNeeded=false，
 数据环境与 installation instance 保持原值。旧应用已保存到更新器 previous-app，未改模型或预算设置。
-本次仅本地安装，未创建 tag 或 GitHub Release；代码已推送私有仓库 main，远端 SHA 核对一致。
+本次仅本地安装，未创建 tag 或 GitHub Release；代码已推送 origin main，远端 SHA 核对一致。
 安装后证据文档的后续 docs 提交不改变已安装载荷 SHA；版本追溯仍用上述实际构建提交。

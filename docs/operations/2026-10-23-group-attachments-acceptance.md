@@ -43,7 +43,7 @@
 
 结果 `outputs/group-attach-20261023/group-attach-e2e.json`，`failures: []`，退出码 0。同一宿主上 `e2e-ia.mjs` 退出码 0；慢宿主（`slow-host.mts … 1500 3`）上 `e2e-sweep.mjs` 退出码 0（群聊 @ 列表、停止、详情、新建对话框均通过）。
 
-截图：[1280 待发送](../../outputs/group-attach-20261023/group-attach-chip-1280.png)、[1280 已发送](../../outputs/group-attach-20261023/group-attach-sent-1280.png)、[1920](../../outputs/group-attach-20261023/group-attach-chip-1920.png)、[375](../../outputs/group-attach-20261023/group-attach-chip-375.png)。
+截图：1280 待发送、1280 已发送、1920、375。
 
 ## 看图的三个问题
 

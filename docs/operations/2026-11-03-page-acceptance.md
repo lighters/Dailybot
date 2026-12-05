@@ -39,9 +39,9 @@ Page专项真实浏览器通过，增补不关闭Stage直接新正文/companion�
 最终12张整屏已Lead和独立代理实际查看，覆盖单群/三宽/浅深；伴随反馈与live修复后独立UI复审未发现阻断P1。
 三问：无双composer/重复Share或关闭；控件名称与阅读/导出一致；未保留旧成果页脚或双阅读抽屉。手机rail为确认稿54px。
 单聊截图为长文滚动中，不冒称该截图显示ALPHA修订；即时修订来自真实E2E断言，群截图可见修改标记和伴随反馈。
-Ego TaskSpace3实际操作隔离4396宿主：聊天→打开Page→Share菜单，Lead实际看过[聊天](../../outputs/page-20261103/chat-manual.jpg)与[Share](../../outputs/page-20261103/share-manual.jpg)整屏；仅合成数据。
-[专项JSON](../../outputs/page-20261103/pages-e2e.json)、[1280](../../outputs/page-20261103/pages-single-1280-light.png)、
-[1920](../../outputs/page-20261103/pages-group-1920-light.png)、[375](../../outputs/page-20261103/pages-group-375-dark.png)。
+Ego TaskSpace3实际操作隔离4396宿主：聊天→打开Page→Share菜单，Lead实际看过聊天与Share整屏；仅合成数据。
+专项JSON、1280、
+1920、375。
 不以静态原型测试或文档“已确认”替代生产流程证据。
 
 ## 兼容、备份与回滚

@@ -31,11 +31,11 @@
 - 先写失败测试：`tests/rail-menu.test.ts`（8 项：各状态下的菜单项、主助手、归档中、无剪贴板、链接不带 `?shell=`、菜单的角色与位置、确认框）。
 - `pnpm check --base origin/main`：通过（185 个文件、1726 项测试、构建）；审阅修复后再次通过（1729 项测试，负载正常），e2e-ia、e2e-sweep、e2e-avatar-menu 在新种子的隔离宿主上重跑通过，截图重拍并看过。之前三次全量运行时机器负载在 40–190 之间（其他会话在跑），每次都只有一个 SIGKILL 恢复测试超时（`connector-write-recovery`、`recovery.e2e`、`work-recovery` 轮流）；单独重跑都通过，负载降下来后全量通过。这些测试不涉及界面代码。
 - 隔离宿主（`scripts/e2e/seed.mts` 种子、端口 4391、Faux）：
-  - `e2e-ia.mjs`：三个宽度通过（[ia-e2e.json](../../outputs/avatar-menu-20261022/ia-e2e.json)）。
-  - `e2e-sweep.mjs`：无横向滚动、无过小文字、无露出的文件框、无控制台错误（[sweep-20261021.json](../../outputs/avatar-menu-20261022/sweep-20261021.json)）。
-  - 新增 `e2e-avatar-menu.mjs`：1280 / 1920 右键菜单四项、在窗口内、焦点在第一项、页面上只有一个可见菜单、Esc 回到头像；Shift+F10 与方向键；主助手只有复制链接，剪贴板内容为 `http://127.0.0.1:4391/#open/<id>`；置顶后排到主助手下、再右键为“取消置顶”；隐藏正在看的助手后回到 Daily；归档先弹确认，取消不变、确认后消失；375 手机抽屉里长按打开、在窗口内、Esc 后抽屉仍开着；全程无页面错误（[avatar-menu-e2e-20261022.json](../../outputs/avatar-menu-20261022/avatar-menu-e2e-20261022.json)）。
+  - `e2e-ia.mjs`：三个宽度通过（ia-e2e.json）。
+  - `e2e-sweep.mjs`：无横向滚动、无过小文字、无露出的文件框、无控制台错误（sweep-20261021.json）。
+  - 新增 `e2e-avatar-menu.mjs`：1280 / 1920 右键菜单四项、在窗口内、焦点在第一项、页面上只有一个可见菜单、Esc 回到头像；Shift+F10 与方向键；主助手只有复制链接，剪贴板内容为 `http://127.0.0.1:4391/#open/<id>`；置顶后排到主助手下、再右键为“取消置顶”；隐藏正在看的助手后回到 Daily；归档先弹确认，取消不变、确认后消失；375 手机抽屉里长按打开、在窗口内、Esc 后抽屉仍开着；全程无页面错误（avatar-menu-e2e-20261022.json）。
 
-截图：[编辑助手](../../outputs/avatar-menu-20261022/avatar-menu-profile.png) · [1280](../../outputs/avatar-menu-20261022/avatar-menu-desktop.png) · [1920](../../outputs/avatar-menu-20261022/avatar-menu-wide.png) · [375 长按](../../outputs/avatar-menu-20261022/avatar-menu-phone.png) · [归档确认](../../outputs/avatar-menu-20261022/avatar-menu-archive-dialog.png)。
+截图：编辑助手 · 1280 · 1920 · 375 长按 · 归档确认。
 
 ## 审阅（2026-10-22，另一个代理只读审阅 `45b9ab1`）
 
@@ -55,7 +55,7 @@
 ## 三个问题（本人看过 1280、1920、375 截图）
 
 1. 两个控件去同一个地方：没有新的去处。菜单只有动作，不打开任何面板，不进入口清单（`PANEL_SECTIONS` 不变，`e2e-ia` 通过）。编辑助手里的同名动作见上文“审阅”。
-2. 名字和打开的东西一致：菜单的无障碍名称是“{助手} 的操作”；每项写的就是它做的事；“归档”打开的确认框标题是“归档“{助手}”？”，确认按钮也写“归档”。审阅后编辑助手里的同一动作用同样的名字（[编辑助手截图](../../outputs/avatar-menu-20261022/avatar-menu-profile.png)）。
+2. 名字和打开的东西一致：菜单的无障碍名称是“{助手} 的操作”；每项写的就是它做的事；“归档”打开的确认框标题是“归档“{助手}”？”，确认按钮也写“归档”。审阅后编辑助手里的同一动作用同样的名字（编辑助手截图）。
 3. 两套样式：菜单用账户菜单的外观（`--bg` 底、`--line` 边、`--radius-l`、`--shadow-pop`、同样的弹出动画与 18px 图标）；确认框直接用撤回确认的 `recall-dialog` / `recall-confirm` 类，同一屏只有一种确认框样式。
 
 ## 限制

@@ -12,7 +12,7 @@
 | 产品对象、运行时边界、目标架构 | [design/dailybot-design.md](design/dailybot-design.md)，Pi 的取舍见 [design/pi-concessions.md](design/pi-concessions.md) |
 | 怎么运行、发布、排障 | [operations/runbook.md](operations/runbook.md) |
 | 每一夜做了什么、发布了什么版本 | [iterations/README.md](iterations/README.md)（索引），用户视角的更新说明在 [changes/index.html](../changes/index.html) |
-| 某个功能验收到什么程度、证据在哪 | [operations/README.md](operations/README.md)（索引），截图与日志在 `outputs/`（按 `.gitignore` 白名单收录） |
+| 某个功能验收到什么程度、证据在哪 | [operations/README.md](operations/README.md)（索引）。验收截图与日志留在本机 `outputs/`，不进入仓库 |
 | 做过哪些实施计划、方案选了没有 | [plans/README.md](plans/README.md)（索引） |
 | 竞品与技术调研 | 本文下方“调研”一节 |
 | 设计文档与方向稿 | 本文下方“设计”一节；方向稿的 HTML 在 [design/directions/](design/directions/) |
@@ -28,14 +28,14 @@
 | `research/` | 竞品与技术调研：对方怎么做、Dailybot 现状、差距、建议、不照搬的理由 | `YYYY-MM-DD-<主题>.md` |
 | `design/` | 设计文档与方向稿（文字）；`directions/` 放方向稿 HTML；`design-system/` 放设计系统；`assets/` 放图 | `YYYY-MM-DD-<主题>-design.md`，方向稿 `YYYY-MM-DD-<主题>-directions.md` |
 | `../changes/` | 用户视角的更新说明，每次发布一页 HTML，`index.html` 顶部加一项 | `YYYY-MM-DD-<主题>.html` |
-| `../outputs/` | 验收截图、日志、E2E 结果；只收录检查过的合成材料，必须进 `.gitignore` 白名单 | `<主题>-YYYYMMDD/` 或 `<主题>-YYYYMMDD.<ext>` |
+| `../outputs/` | 本机验收截图、日志、E2E 结果；被 `.gitignore` 排除，不提交 | `<主题>-YYYYMMDD/` 或 `<主题>-YYYYMMDD.<ext>` |
 
 规则：
 
 - 一份记录只写一次，其他地方链接它。状态变化（例如“待修”改“已修复”）改在原记录里并注明日期，不复制一份新的。
 - 方向稿选定后，把标题和状态行改成“已选 X（日期）”，决定写进 ROADMAP 或 backlog 对应条目；不删方向稿。
 - 旧文档保留历史阶段上下文（AGENTS.md）；其中的旧状态不覆盖当前代码。读旧记录时以 ROADMAP 和最新验收为准。
-- 不手改 `outputs/` 里的证据文件；Markdown 证据遵守 `.gitattributes`，不因格式化改变哈希。
+- 不把 `outputs/` 里的截图或日志提交进仓库。
 
 ## 调研（`research/`，按日期）
 

@@ -7,7 +7,7 @@
 为不同职责创建助手，交代目标、提供资料、安排计划，随时找回进展与成果。<br />
 数据保存在自己的电脑上，模型由你选择，外部操作由你确认。
 
-[下载客户端](https://github.com/lighters/Dailybot/releases/latest) · [开始使用](#开始使用) · [能力与进展](#能力与进展) · [开发文档](#开发文档)
+[下载客户端](https://github.com/lighters/Dailybot-Releases/releases/latest) · [开始使用](#开始使用) · [能力与进展](#能力与进展) · [开发文档](#开发文档)
 
 <kbd>macOS · Apple Silicon</kbd>　<kbd>本地优先</kbd>　<kbd>自选模型</kbd>　<kbd>持续迭代中</kbd>
 
@@ -46,9 +46,9 @@
 
 ### 1. 安装客户端
 
-从 [最新 Release](https://github.com/lighters/Dailybot/releases/latest) 下载 **macOS arm64** 包。ZIP 解压后，或 DMG 打开后，将 **Dailybot.app** 放入“应用程序”，再启动。
+从 [最新 Release](https://github.com/lighters/Dailybot-Releases/releases/latest) 下载 **macOS arm64** 包。ZIP 解压后，或 DMG 打开后，将 **Dailybot.app** 放入“应用程序”，再启动。
 
-- 目前面向 **Apple Silicon Mac**；仓库为私有，需要相应的 GitHub 访问权限。
+- 目前面向 **Apple Silicon Mac**。安装包在公开发行仓库，下载不需要 GitHub 令牌。
 - 当前构建使用本机证书签名，尚未经过 Apple 公证。首次打开的系统提示和处理方式见[安装说明](docs/operations/runbook.md#安装与首次打开)。
 - 新安装默认干净起步；已有环境升级保留数据，不自动导入开发和测试数据。
 
@@ -72,7 +72,7 @@
 <details>
 <summary><strong>更新客户端</strong></summary>
 
-在应用菜单中打开“检查更新”或“更新设置…”。私有仓库的自动更新需要 GitHub 只读令牌，权限限定为本仓库的 Contents 只读；令牌只保存在本机。
+在应用菜单中打开“检查更新”或“更新设置…”。更新从公开发行仓库匿名检查，不需要 GitHub 账号或只读令牌。
 
 更新流程包括下载、校验、备份和重启，新版本启动确认失败时有回退机制。具体设置、限制与恢复方法见[桌面客户端说明](docs/operations/runbook.md#桌面客户端)。
 

@@ -326,7 +326,7 @@ Owner 决定（2026-10-25）：端到端评测单独立项，不作为功能卡�
 - **合同**：缺记录时该来源返回 `{ status: 'revision_unavailable', noteId, revision }`，不给内容；search 跳过它并在结果里列出不可用的来源；只有当前记录的 revision 与 contentHash 都与快照一致时才视为同一版本。旧快照里只有可见文本的任务说明局限，不补写历史版本。
 - **测试**：先写失败测试：删掉某版本记录后 search / read 不再返回当前内容；同版本同哈希仍可读；工具结果文案给模型的是可读中文。
 - **验收证据**：测试与一次 Faux 任务的工具结果。
-- **状态**：已验证（2026-10-22，单元测试 / Faux）：快照新增 `contentHash`（不进模型输入），归档与当前记录都须哈希一致才可读；`tests/library-tools.test.ts` 覆盖缺版本、同版本同哈希、原地改写（含归档被同版本覆盖）、附件归档缺失、全部来源不可用与无哈希旧快照；Faux 任务工具结果见 [outputs/r1-13-20261022/faux-task-tool-results.json](../../outputs/r1-13-20261022/faux-task-tool-results.json)，说明见 [runbook](../operations/runbook.md#资料交办与成果)。真实模型未验收。
+- **状态**：已验证（2026-10-22，单元测试 / Faux）：快照新增 `contentHash`（不进模型输入），归档与当前记录都须哈希一致才可读；`tests/library-tools.test.ts` 覆盖缺版本、同版本同哈希、原地改写（含归档被同版本覆盖）、附件归档缺失、全部来源不可用与无哈希旧快照；Faux 任务工具结果见 outputs/r1-13-20261022/faux-task-tool-results.json，说明见 [runbook](../operations/runbook.md#资料交办与成果)。真实模型未验收。
 
 ### R1-11 · P1 · 无依赖 — 消息动作：更多菜单、引用回复、表情回应
 
@@ -908,14 +908,14 @@ interface ExecutionAttempt { attemptId; actionId; startedAt; finishedAt?; receip
 - ~~**模型状态区分来源**~~：2026-10-18 已修复，只统计对话中的运行（聊天、交办、重试回复），跳过定时任务与摘要，用户停止的任务不算失败。
 - ~~**资料超过 100 篇时漏掉最新资料**~~：2026-10-18 已修复（手写笔记同样限制 100 篇，任务取全部资料中最新 6 篇），见 [g4 验收](../operations/g4-library-in-chat-acceptance.md)。
 - ~~**错误条按钮**~~：2026-10-18 已修复，只有连接中断时显示“重新连接”，其他错误显示“关闭”。
-- ~~**合并对比度覆盖样式**~~：2026-10-18 已并回原规则并删除覆盖段；两版 CSS 在 12 种页面状态下 3,125 个元素的计算样式完全一致，见 [css-fold-diff-20261018.json](../../outputs/css-fold-diff-20261018.json)。
+- ~~**合并对比度覆盖样式**~~：2026-10-18 已并回原规则并删除覆盖段；两版 CSS 在 12 种页面状态下 3,125 个元素的计算样式完全一致，见 css-fold-diff-20261018.json。
 - **issue #1 复核 F1–F5**：2026-10-18 已修复，见 [复核修复验收](../operations/issue1-review-fixes-acceptance.md)。遗留：切换助手时读取资料的 effect 只有浏览器证据、没有自动化测试。~~任务因非模型原因失败时底部仍提示“检查模型连接”~~（2026-10-18 已改为“原因见工作记录”+“模型设置”）。
 - ~~**解除计划与成果的绑定**~~：2026-10-18 已做：PATCH 接受 `source: null`，编辑已绑定计划时表单提供“解除绑定，改为按当时的聊天执行”，见 [来源绑定验收](../operations/issue6-routine-source-acceptance.md)。
 - **issue #5 第二步：本次附件与输入范围**：第一步（PDF/DOCX 导入）2026-10-18 已完成，见 [文档导入验收](../operations/issue5-documents-acceptance.md)。第二步 a（发送前勾选/取消本次资料）与 b（仅本次附件、保存为资料）2026-10-18 已完成。待做：按页/段引用、用“关键信息在 2,000 字之后”与“超过 6 份”的合成用例做真实模型核验；OCR 不做。
 - **issue #4 方向稿**：2026-10-18 已出 A「工作台」与 B「对话优先」两个方向（[索引](../design/directions/index.html)），等用户选择；选定后先改 Design.md 规范，再按组件落地并保留前后同视口截图。 2026-10-21：用户选 B 后，10-20 夜落地的“第 1 步”与第二版稿不一致（双抽屉、详情图标与“计划”重复、“计划”打开“概览”），用户审阅后先收敛为四个文字入口 + 一个面板（[验收](../operations/one-panel-acceptance.md)），用户仍嫌顶栏像工具栏；参考 Grok Bot / Cue / Muse 改为方向 C——顶栏只留身份、成果进左栏（[验收](../operations/direction-c-acceptance.md)）。第二版视觉（方案二换 token）仍待用户确认，确认前不发布。 2026-10-21 白天：方向 C 的后续一步“在场感”先出静态稿三个方案（[c2-presence.html](../design/directions/c2-presence.html)），用户选方案 1「只留头像」后实现：头像环 + 悬停一句话，状态带删除，停止回到聊天里任务那行（[验收](../operations/presence-acceptance.md)）。 2026-10-21 夜：用户要求界面“更 Apple”，先建 [设计系统](../design/design-system/project/README.md)（Artifact 稿：颜色、字号、间距、圆角、阴影、动效与核心组件的规范和 HIG 对照）并把 token 统一为 `styles.css` 单一来源、Mac 客户端页面同一组值（[审计](../research/2026-10-21-design-tokens-audit.md)、[验收](../operations/design-tokens-acceptance.md)）；各组件的视觉调整分成独立 PR，每个先出对比稿。
 - **issue #7 第一步**：2026-10-18 已做成果入口、版本关系与“继续修改”，见 [成果入口验收](../operations/issue7-results-acceptance.md)。待做：版本间关键变化比较、其他导出格式、交办时带上上一版、成果显式保存（短但重要的结果）、按助手/时间筛选；多用户前给列表加归属过滤。
 - **G10 方向 A（可控记忆）**：2026-10-18 已做单助手版本，见 [记忆验收](../operations/g10-memory-acceptance.md)。待做：真实模型小型验证；共享记忆类（称呼、时区）；交办时带记忆；更多中文说法的意图识别。方向 B/C 未开始。
-- ~~**压缩写法的前端文件**~~：2026-10-19 用 prettier（宽 140）重排了 19 个 `web/src` 文件；12 种状态计算样式对比 11 种完全一致（2,922 个元素 0 差异），“运行中”状态因取样时机不同元素数不等，见 [tsx-reflow-diff-20261019.json](../../outputs/tsx-reflow-diff-20261019.json)。剩余超长行都是模板字符串与未改动行。
+- ~~**压缩写法的前端文件**~~：2026-10-19 用 prettier（宽 140）重排了 19 个 `web/src` 文件；12 种状态计算样式对比 11 种完全一致（2,922 个元素 0 差异），“运行中”状态因取样时机不同元素数不等，见 tsx-reflow-diff-20261019.json。剩余超长行都是模板字符串与未改动行。
 - **issue #2 A 阶段准备**：2026-10-19 已做 `pnpm service install --data-dir`、环境名显示与取证脚本守卫，见 [准备验收](../operations/issue2-environment-prep-acceptance.md)；2026-10-19 用户确认后已切换到 `personal`（干净开始、不迁入），迁移 CLI 已备好未使用；剩余 B 阶段（身份与跨用户隔离）。
 
 ## 待办（2026-10-20 记录）
