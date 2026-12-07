@@ -5,7 +5,7 @@
 
 日期：2026-10-19 · 状态：已实施（待真实验收） · 基线：`6ecaf67` · 关联：[ROADMAP.md](../../ROADMAP.md) R5-06、[本机后台服务设计](2026-10-17-local-host-service-design.md)、[AGENTS.md](../../AGENTS.md)
 
-> 2026-10-21 起外壳改为 Electron：本文中与 Tauri 相关的部分（§1 决定 1、§3.2、§5.1 的 `latest.json` 与 minisign、§5.3 第 1、6 步、§6 第 3 步的 `tauri build`）已被 [Electron 外壳设计](2026-10-21-electron-shell-design.md) 取代，其余部分继续有效。
+> 这份 2026-10-19 方案保留初版外壳、私有分发和每日发布的设计沿革。现行外壳见 [Electron 设计](2026-10-21-electron-shell-design.md)，本机安装与公开发行分别按[运行手册](../operations/runbook.md#发布)中的目标与授权执行。
 
 ## 1. 目标
 
@@ -30,13 +30,10 @@ macOS Apple Silicon 桌面客户端、应用内更新与回滚、`pnpm release`�
 
 菜单栏的待处理事项与运行中任务列表、基于事件流的本机通知（R5-06 后续阶段）；Apple 签名与公证；Intel Mac；Linux、Windows、移动端实现；CI 构建；手动回退到任意旧版本。
 
-## 2. 现状
+## 2. 首版基线
 
-- 宿主是 Node 进程（`dist/server/app/server.js`），需要 Node ≥ 24.19。R5-01 的 `pnpm service` 通过 launchd LaunchAgent `com.dailybot.host` 托管它；服务定义里的 `ProgramArguments` 指向仓库内的构建产物，`WorkingDirectory` 是仓库根目录。
-- `src/api/routes.ts` 用 `resolve('dist/web')` 找界面文件，依赖工作目录。
-- `GET /api/health` 返回 `version: { commit, builtAt, dirty }`，没有版本号。
-- 数据目录默认 `~/Library/Application Support/Dailybot/`，也可以用 `--data-dir` 指定其他目录（当前个人环境即如此）。启动时 `migrateProductStore` 会先备份再迁移，迁移只能向前。
-- 仓库没有 tag、Release 或 CI。本机没有签名证书、Xcode 和 Rust。
+2026-10-19 的发布设计从仓库托管的 launchd 宿主迁到桌面应用载荷。
+
 
 ## 3. 架构
 
@@ -48,7 +45,7 @@ macOS Apple Silicon 桌面客户端、应用内更新与回滚、`pnpm release`�
 | 宿主管理 | 每个平台一个 `HostManager` 适配器：launchd（本次）、systemd 用户单元（Linux）、计划任务或用户服务（Windows） | 无 |
 | 升级 | Tauri updater，应用内完成 | 应用商店 / TestFlight / APK，不属于本发布流程 |
 
-这与 AGENTS.md 的约束一致：一个数据目录只有一个宿主；手机只读取同一后端，不运行第二个调度器。
+手机复用已配对宿主的调度器。
 
 ### 3.2 目录与组件
 
@@ -63,7 +60,7 @@ scripts/release.ts       # pnpm release
 scripts/package-payload.ts  # 组装应用内的宿主载荷
 ```
 
-- **窗口** 加载 `http://127.0.0.1:4317`，也就是宿主提供的现有 Web 界面，与浏览器访问的是同一份。宿主还没就绪时显示原生的“正在启动”页面；30 秒内健康检查仍未通过时，显示日志位置与“重试”按钮。
+- **窗口**：宿主还没就绪时显示“正在启动”；健康检查超时后提供日志位置和重试。
 - **菜单栏** 本次只放：宿主状态（运行中 / 已停止 / 异常）、当前版本、“检查更新”、“更新设置”、“打开日志目录”、“卸载后台服务”（确认后执行 `service uninstall`，保留数据）、“退出”。关闭窗口或退出应用都不停止宿主，Routine 照常运行。
 - **宿主载荷**（放在 `Dailybot.app/Contents/Resources/host/`）：固定版本的 Node 二进制、`dist/`（服务端、Web 界面、编译后的 service CLI）、生产依赖 `node_modules`。
 - **HostManager** 不在 Rust 中重写 launchd 逻辑，而是用载荷里的 Node 执行载荷里的 service CLI（`install / start / stop / status --json`），复用 R5-01 已测试的服务定义生成。以后 Linux / Windows 在 TypeScript 侧增加适配器，Rust 侧的调用方式不变。
@@ -71,7 +68,6 @@ scripts/package-payload.ts  # 组装应用内的宿主载荷
 ### 3.3 宿主侧需要的改动
 
 1. `BuildInfo` 增加 `version: string`，构建脚本从环境变量 `DAILYBOT_VERSION` 读取，开发构建为 `dev`；`/api/health` 与 `pnpm service status` 展示该字段。`/api/health` 另增加 `activeTasks`（未结束的任务数），供更新对话框提示。读取旧格式 `build-info.json`（没有 `version`）时按 `dev` 处理，不报错。
-2. `routes.ts` 的界面目录改为相对构建产物自身的位置解析，不再依赖工作目录。
 3. service CLI 编译进 `dist/`，可以脱离 `tsx` 运行；仓库根目录改为“载荷根目录”参数，由入口决定（仓库内运行时是仓库根，应用内运行时是 `Resources/host/`）。
 4. `pnpm service status` 显示服务当前指向“应用”还是“仓库”。客户端安装服务时会把服务定义改为指向应用；之后若在仓库里运行 `pnpm service install`，会改回指向仓库，status 会明确显示这一点。
 
@@ -118,8 +114,7 @@ scripts/package-payload.ts  # 组装应用内的宿主载荷
 1. 下载更新包，用 `tauri.conf.json` 中的公钥校验 minisign 签名；校验失败直接拒绝，不执行任何后续步骤。
 2. 在更新状态目录 `~/Library/Application Support/Dailybot Updates/` 写入 `pending-update.json`（目标版本、当前版本、数据目录、快照位置）。这个目录在所有数据目录之外，避免快照把自身复制进去。
 3. `service stop`：发送 SIGTERM，最多等 20 秒（沿用服务定义中的 `ExitTimeOut`）。
-4. **数据快照**：宿主已停止、数据库文件没有写入者，此时把整个数据目录复制到 `Dailybot Updates/snapshots/pre-<目标版本>-<时间>/`，包括 SQLite 主文件、WAL、`credentials.json` 和资料文件；目录权限 0700，文件权限保持不变。这与 AGENTS.md “不复制活动 SQLite 主文件”的要求一致，因为复制时没有活动写入。
-5. 把当前 `Dailybot.app` 复制到 `Dailybot Updates/previous-app/Dailybot.app`。
+4. **数据快照**：宿主已停止、数据库文件没有写入者，此时把整个数据目录复制到 `Dailybot Updates/snapshots/pre-<目标版本>-<时间>/`，包括 SQLite 主文件、WAL、`credentials.json` 和资料文件；目录权限 0700，文件权限保持不变。
 6. Tauri updater 替换应用并重新启动。
 
 任何一步失败：删除 `pending-update.json`，重新 `service start` 启动旧版本，提示失败原因；快照保留。
@@ -170,7 +165,7 @@ scripts/package-payload.ts  # 组装应用内的宿主载荷
    
    第 1–4 步任一步失败：删除草稿和 tag（本地与远端），不留下半完成的发布。第 5 步核对失败时报告差异，不自动删除已发布的版本。
 5. **更新说明**：上一个 tag 以来的提交标题，加上当次迭代 `changes/` 页面的链接（没有对应页面时只放提交标题）。
-6. **每日流程**：AGENTS.md 的交付说明与运行说明增加“迭代结束运行 `pnpm release`”；当天的迭代以一次发布收尾。
+6. 原方案预期按日发布。现行发布步骤与适用条件见[运行手册](../operations/runbook.md#发布)。
 
 ## 7. 凭据与一次性准备
 
@@ -207,5 +202,5 @@ scripts/package-payload.ts  # 组装应用内的宿主载荷
 
 - 数据目录位置与格式不变；客户端只改写 launchd 服务定义，并在数据目录之外新建 `Dailybot Updates/`。
 - 每次更新前做完整快照；确认失败自动恢复。迁移失败的数据目录改名保留为 `failed-<时间>`，不删除。
-- 卸载客户端：删除应用不会删除数据目录、快照或服务定义。先在菜单中点“卸载后台服务”，再删除应用；运行说明写明这一顺序。
+- 卸载客户端：删除应用不会删除数据目录、快照或服务定义。先在菜单中点“卸载后台服务”，再删除应用。
 - 从客户端改回仓库开发运行：在仓库中运行 `pnpm service install` 即可，数据目录不变。

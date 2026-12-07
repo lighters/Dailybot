@@ -4,8 +4,7 @@
 
 ## 对象
 
-沿用Deliverable稳定id/rootId/version/previousId；新增可选 `page: {content:string; simulated:boolean}`。
-显式Page仍属于原task/bot/group，正文不可变；旧saved成果按原任务withDigest投影，旧candidate不自动变Page。
+文档版本和旧成果的读取见 [Page 行为测试](../../tests/pages.test.ts)。
 Page写入不表示用户采用，excluded不自动设false；显式Page可阅读但收录仍由用户现有动作决定。
 `PageReferenceInput={id:string;version:number}`；`PageReference`增加rootId/title/content/botId/groupId?/taskId/action:'read'|'revise'。
 TaskRecord.pageReference?在准入冻结；只读引用不设置revisionOf/groupReworks。修改权由可信当前用户prompt守卫判定，非客户端传action。

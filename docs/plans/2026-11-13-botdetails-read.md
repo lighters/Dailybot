@@ -70,12 +70,7 @@ App原有独立上下文警告未被详情读取清除；这里不宣称所有gl
 
 两个场景都使用默认生产dist后端与`seed-botdetails-read.mts`，不要把组件Vite入口当成正常产品页面。
 组件场景额外自建Vite源组件宿主，只用于StrictMode；后端仍是隔离真实HTTP。
-共享runner由协调者补以下recipe，本增量不修改它：
-
-```ts
-'e2e-botdetails-read.mjs': { noSeed: true, seeds: ['seed-botdetails-read.mts'] },
-'e2e-botdetails-read-ui.mjs': { noSeed: true, seeds: ['seed-botdetails-read.mts'] },
-```
+这两组 E2E 的种子与参数见[隔离 runner](../../scripts/e2e/run.mts)。
 
 ```sh
 ~/.local/bin/pw-local --project "$PWD" info

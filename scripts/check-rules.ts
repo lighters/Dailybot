@@ -1,7 +1,6 @@
 import ts from 'typescript';
 import { declarations, TOKENS_SOURCE } from './sync-tokens.js';
 
-/** Repository rules from AGENTS.md "代码标准" that can be checked without extra dependencies. */
 export const MAX_LINE_LENGTH = 140;
 
 export interface SourceFile { path: string; content: string; changedLines: ReadonlySet<number> }

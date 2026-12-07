@@ -1,6 +1,6 @@
 # Notice
 
-提示条是贴在内容里的一行说明：`*-soft` 底、1px `*-line` 边、`*-text` 文字、`radius-m`、内边距 `space-2 space-3`、`footnote`，可带一个同色的文字按钮。四种语气各用自己的一组颜色：警示（warn）、错误（danger）、提示（accent）、中性（`surface-2` + `text-2`）。一屏只放一条，不自动消失，不叠成通知中心。
+四种语气各用自己的一组颜色：警示（warn）、错误（danger）、提示（accent）、中性（`surface-2` + `text-2`）。一屏只放一条，不自动消失，不叠成通知中心。
 
 ## 规范
 
@@ -18,10 +18,9 @@ macOS 和 iOS 都没有页面级横幅组件，而是把状态放在上下文里
 
 | 现状类 | 现状 | 目标 |
 | --- | --- | --- |
-| `.simulation-strip` | `warn-soft` + `warn-line` 底边 + `warn-text`，13px | 一致（已引用 `footnote`） |
-| `.failed-task-notice` | `warn-soft` + `warn-line`，圆角 12，12px | 一致；按钮改小号次按钮 |
+| 任务失败提示 | 消息上下文 | 操作使用小号次按钮 |
 | `.error-banner` | `warn-soft` 底 + `danger-text` 字，圆角 9 | 错误组：`danger-soft` + `danger-line` + `danger-text`，`radius-m` |
 | `.pairing-error` | `danger-soft` 底 + `warn-line` 边 | 错误组的边 `danger-line` |
-| `.library-conflict`、`.always-allow-prompt` | `warn-line` 边、圆角 9 / 10，11 – 12px | `radius-m`，`footnote` |
+| 资料冲突、长期授权提示 | 工作区与权限表单 | `radius-m`，`footnote` |
 | `.archived-notice` | `surface-2`，圆角 12，12px | 中性提示条，`footnote` |
-| `.composer-hint`、`.library-context-line span` | 只有 `warn-text` 文字 | 保留为无底的一行，`caption` |
+| 输入框轻提示、资料选择说明 | 聊天输入区 | 保留为无底的一行，`caption` |

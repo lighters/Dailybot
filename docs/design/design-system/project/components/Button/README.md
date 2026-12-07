@@ -1,5 +1,7 @@
 # Button
 
+以下为 2026 年 10 月组件方案，保留拟定的控件层级与迁移对照。
+
 按钮三级，一律胶囊。主按钮是 `accent` 填充 + `on-accent` 文字，一屏只有一个；次按钮是 `bg` 底 + `line-strong` 边框 + `text`；文字按钮没有底，用 `accent-text`（删除、撤回用 `danger-text`）。
 
 ## 规范

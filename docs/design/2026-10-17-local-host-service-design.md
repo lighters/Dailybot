@@ -26,8 +26,7 @@
 
 - 宿主入口 `src/app/server.ts` 从环境变量读取 `DAILYBOT_DATA_DIR`（默认 `.dailybot`）、`DAILYBOT_PORT`（默认 `4317`）、`DAILYBOT_BIND_HOST`、`DAILYBOT_ALLOWED_HOSTS`，收到 SIGINT/SIGTERM 时正常关闭。
 - `src/api/routes.ts` 用 `resolve('dist/web')` 找界面文件，依赖当前工作目录。
-- 每个数据目录由 `host-lock.sqlite` 的独占锁保证只有一个宿主。
-- Routine 调度器每 1 秒执行一次（`src/bots/workspace.ts`），任务分发器每 75 毫秒执行一次（`src/tasks/dispatcher.ts`）。
+- [宿主独占锁](../../src/app/host-lock.ts)与[任务调度](../../src/tasks/dispatcher.ts)分别管理数据目录和任务分发。
 - `vite.config.ts` 把 `/api` 固定代理到 `127.0.0.1:4317`。
 - 本机工具链：Apple Silicon，macOS 27，Node 26，只有 Command Line Tools；本项目不需要 Xcode、Rust 或签名证书。
 
@@ -35,13 +34,13 @@
 
 ### 3.1 固定位置
 
-命名常量集中在 `src/service/paths.ts`：
+服务路径见[路径定义](../../src/service/paths.ts)。
 
 | 项 | 位置 |
 |---|---|
 | 服务标签 | `com.dailybot.host` |
 | 服务定义 | `~/Library/LaunchAgents/com.dailybot.host.plist` |
-| 数据目录 | `~/Library/Application Support/Dailybot/`（权限 0700） |
+| 数据目录 | 见[服务路径](../../src/service/paths.ts) |
 | 日志 | `~/Library/Logs/Dailybot/host.log`、`host.err.log` |
 | launchctl 域 | `gui/<uid>` |
 
@@ -49,7 +48,7 @@
 
 - `ProgramArguments`：安装时 Node 可执行文件的绝对路径（`process.execPath`），加上仓库 `dist/server/app/server.js` 的绝对路径。
 - `WorkingDirectory`：仓库根目录。
-- `EnvironmentVariables`：只有 `DAILYBOT_DATA_DIR`、`DAILYBOT_PORT=4317`、`DAILYBOT_BIND_HOST`（默认 `127.0.0.1`，`--lan` 时为 `0.0.0.0`）。**不包含任何密钥或凭据。**
+服务定义只传公开配置。[环境变量与配置往返用例](../../tests/service-plist.test.ts)
 - `RunAtLoad: true`、`KeepAlive: true`、`ThrottleInterval: 10`、`ExitTimeOut: 20`。
 - `LimitLoadToSessionType: Aqua`：只在图形登录会话中加载。
 - `StandardOutPath` / `StandardErrorPath`：指向 3.1 的日志文件。
@@ -70,7 +69,7 @@
 
 `install`、`start`、`restart` 执行前先做日志轮转（第 7 节）。
 
-launchctl 调用通过可注入的执行器完成（`ServiceRunner`），便于测试替换；生成服务定义与“命令 → launchctl 参数”的映射都是纯函数。
+服务命令可注入执行器，便于隔离 launchd 验收。
 
 ### 4.1 首次复制开发数据
 
@@ -124,20 +123,7 @@ launchctl 调用通过可注入的执行器完成（`ServiceRunner`），便于�
 - **升级**：`pnpm build` → `pnpm service restart`。带数据库迁移的新版本沿用现有迁移框架的自动备份与失败回滚；完整的备份恢复命令属于 R5-03。重启失败时 `status` 显示失败并指向错误日志；回退方式是检出上一个 commit、`pnpm build`、重启。
 - **日志轮转**：`install`、`start`、`restart` 前检查两份日志，超过 `LOG_ROTATE_BYTES = 10 * 1024 * 1024` 时把当前文件改名为 `.1`（只保留一代）。日志继续遵守不输出密钥、令牌和私人聊天内容的规定。
 
-## 8. 文件结构
-
-| 文件 | 职责 |
-|---|---|
-| `src/service/paths.ts`（新） | 标签、目录、日志、端口等常量与路径计算（以 HOME 为参数，便于测试） |
-| `src/service/plist.ts`（新） | 生成服务定义 XML 的纯函数 |
-| `src/service/launchctl.ts`（新） | `ServiceRunner` 接口、真实执行器、命令到 launchctl 参数的映射 |
-| `src/service/manager.ts`（新） | install/uninstall/start/stop/restart/status/logs 的编排、开发数据复制、日志轮转 |
-| `src/app/health.ts`（新） | 健康检查结果的计算 |
-| `scripts/service.ts`（新） | 命令行入口与参数解析 |
-| `scripts/build-info.ts`（新） | 构建时写出 `dist/build-info.json` |
-| `src/app/server.ts`、`src/api/routes.ts`、`src/bots/workspace.ts`、`src/tasks/dispatcher.ts`、`vite.config.ts`、`package.json` | `--dev` 端口、健康接口、执行时间、代理端口、脚本注册 |
-| `docs/operations/runbook.md`、`README.md` | 本机后台服务章节与快速开始 |
-
+服务命令及其系统调用见[命令入口](../../src/service/cli.ts)、[管理用例](../../tests/service-manager.test.ts)与 [launchctl 参数用例](../../tests/service-launchctl.test.ts)。
 ## 9. 测试与验收
 
 ### 9.1 自动测试

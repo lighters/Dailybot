@@ -18,7 +18,7 @@ Dailybot 的产品定位是**“基于 Pi Durable 的个人每日工作助手”
 |---|---|---|---|
 | UX-01 | **左栏缺乏跨 Bot 状态与待办角标** | `web/src/App.tsx` (`.bot-list`) | 左栏仅展示头像、9px 名称与置顶黑点（`.pin`）。当后台专业 Bot 完成了定时 Routine、产生 `pending` 提议（`ProposalCard`）或任务失败时，左栏无任何视觉指示，用户必须逐个点击 Bot 才能发现。 |
 | UX-02 | **缺少“今日概览 / 晨间简报”聚合提示** | `web/src/App.tsx` (`.welcome`) | 欢迎态仅在当前 Bot 零消息时出现；一旦有过对话即变成纯历史流。用户每天早上打开主助手时，无法一眼看到“昨日至今已完成的 Routine、待确认提议数、今日剩余预算”。 |
-| UX-03 | **跨日消息缺乏日期分隔线（Date Divider）** | `web/src/App.tsx` (`messageTime`) | 消息仅显示 `HH:mm`（如 `09:00`），流内没有“今天 / 昨天 / 10月15日”分隔线。对于每日定时触发的 Routine 消息，用户在连续多天的记录中无法分辨某条晨报属于哪一天。 |
+| UX-03 | **跨日消息缺乏日期分隔线（Date Divider）** | `web/src/App.tsx` (`messageTime`) | 对于每日定时触发的 Routine 消息，用户在连续多天的记录中无法分辨某条晨报属于哪一天。 |
 
 ### 2.2 `Design.md` 规范承诺与实际代码落差
 
@@ -32,24 +32,24 @@ Dailybot 的产品定位是**“基于 Pi Durable 的个人每日工作助手”
 
 | 编号 | 问题点 | 代码位置 | 具体表现 |
 |---|---|---|---|
-| UX-07 | **“工作记录抽屉”与“右栏 Details -> Tasks”高度重复** | `web/src/TaskPanel.tsx` vs. `web/src/BotDetails.tsx` | 顶栏同时提供 `[历史: 工作记录]` 与 `[面板: Bot 详情]` 两个按钮，互斥打开两个右侧抽屉；而 `BotDetails` 内部本身就包含完整的 `Tasks` 区块，两处内容 90% 重叠，增加用户认知负担。 |
-| UX-08 | **“编辑 Bot”存在弹窗与右栏内联两套重复表单** | `web/src/BotProfile.tsx` vs. `web/src/BotDetails.tsx` | 顶栏齿轮图标打开模态框 `BotProfile`，右栏点击 Bot 名称或“助手设置 -> 编辑”展开内联表单，同一操作有两套不同 UI。 |
-| UX-09 | **运行中任务无法在聊天流直接点击“停止/取消”** | `web/src/App.tsx` (`.running-task-card`) | 聊天流底部显示 `正在处理 · 任务会持续保存`，但没有内联取消按钮；用户若想中止错误指令，必须打开右栏在任务列表中寻找“取消任务”。 |
+| UX-07 | **两处入口都展示工作记录** | 聊天顶栏 | 用户查询运行历史时需要在“工作记录”和“详情”之间猜测。 |
+| UX-08 | **“编辑 Bot”存在弹窗与右栏内联两套重复表单** | 编辑助手 | 顶栏齿轮图标打开模态框 `BotProfile`，右栏点击 Bot 名称或“助手设置 -> 编辑”展开内联表单，同一操作有两套不同 UI。 |
+| UX-09 | **曾需离开聊天才可停止任务** | 运行中的聊天 | 用户中止错误指令时需要先找回对应任务。 |
 
 ### 2.4 交办（Handoff）、资料（Library）与成果（Artifact）交互摩擦
 
 | 编号 | 问题点 | 代码位置 | 具体表现 |
 |---|---|---|---|
-| UX-10 | **交办选择器（`DelegationPicker`）与主输入框双框割裂** | `web/src/Delegation.tsx`、`web/src/App.tsx` | 点击“交给 Bot”会弹出一个带独立 `<textarea>` 和独立提交按钮的表单，而下方主输入框依然存在，造成“该在哪个输入框打字”的困惑。 |
-| UX-11 | **聊天输入框旁缺乏当前 Library 资料快照感知与快捷导入** | `web/src/LibraryPanel.tsx`、`web/src/App.tsx` | 资料管理深藏在右栏 `Library` Tab。用户在主聊天框交代任务时，看不到当前 Bot 挂载了哪几条资料，也无法在输入框旁直接上传或拖拽 `.md/.txt/.csv` 文件。 |
-| UX-12 | **成果（Artifact）仅支持文件下载，缺少“一键复制”** | `web/src/TaskArtifacts.tsx` | `TaskArtifactLink` 仅提供 `<a download>下载成果 Markdown ↓</a>`。日常办公高频场景是将纪要/待办直接粘贴到飞书、企微或邮件，每次下载文件再打开复制链路过长。 |
+| UX-10 | **交办选择器（`DelegationPicker`）与主输入框双框割裂** | 交办输入区 | 点击“交给 Bot”会弹出一个带独立 `<textarea>` 和独立提交按钮的表单，而下方主输入框依然存在，造成“该在哪个输入框打字”的困惑。 |
+| UX-11 | **交代任务时难以识别随任务发送的资料** | 聊天输入框 | 需要知道哪些内容只用于本次任务、哪些会长期保存在助手资料中。 |
+| UX-12 | **成果（Artifact）仅支持文件下载，缺少“一键复制”** | 聊天成果链接 | `TaskArtifactLink` 仅提供 `<a download>下载成果 Markdown ↓</a>`。日常办公高频场景是将纪要/待办直接粘贴到飞书、企微或邮件，每次下载文件再打开复制链路过长。 |
 
 ### 2.5 细节体验与文案一致性
 
 | 编号 | 问题点 | 代码位置 | 具体表现 |
 |---|---|---|---|
-| UX-13 | **中英文混排风格割裂** | `web/src/BotDetails.tsx` | 右栏混用英文 `Assistant workspace`、`MAIN ASSISTANT`、`Details / Library / Computer`、`Routines`、`Tasks` 与中文 `能力`、`助手设置`，术语体系不统一。 |
-| UX-14 | **消息流滚动未区分“用户正在翻阅历史”与“流式吸底”** | `web/src/App.tsx` (`bottom.current?.scrollIntoView`) | 仅监听 `chat?.messages.length` 触发平滑滚动：流式输出长文本（`deltas` 增长）时不会跟随吸底；而用户上滚翻阅旧消息时若后台新增消息，会被强制拉回底部打断阅读。 |
+| UX-13 | **中英文混排风格割裂** | 助手详情 | 右栏混用英文 `Assistant workspace`、`MAIN ASSISTANT`、`Details / Library / Computer`、`Routines`、`Tasks` 与中文 `能力`、`助手设置`，术语体系不统一。 |
+| UX-14 | **消息流同时需要跟随输出和翻阅历史** | 聊天记录 | 用户上滚阅读旧消息时，后台新增消息曾打断阅读。 |
 
 ---
 

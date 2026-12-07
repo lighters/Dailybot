@@ -4,10 +4,8 @@
 
 ## 1. 背景与目标
 
-用户在桌面客户端问 Daily “明天天气怎么样”，Daily 回答“没有连接天气查询工具”；Grok Bot 与 Cue 都会直接给出带来源链接的预报。问题出在三处：
+用户在桌面客户端问 Daily “明天天气怎么样”，Daily 回答“没有连接天气查询工具”；Grok Bot 与 Cue 都会直接给出带来源链接的预报。
 
-- 每个 Bot 的 `web` 能力默认关闭，Daily 默认连 `web_fetch` 也不能用。
-- `web_search` 只在设置 `DAILYBOT_SEARCH_PROVIDER` 时出现，且只实现了 `faux`；桌面客户端的后台服务不传这个变量，所以发布版没有真实搜索。
 - 任务只要开了 `web`，模型路由就会升到 strong 档（[policy.ts](../../src/models/routing/policy.ts)），默认打开 `web` 会抬高每次聊天的成本。
 
 本次目标：用真实模型问“明天上海天气怎么样”时，Bot 直接给出带来源的预报；不需要用户配置任何 Key。

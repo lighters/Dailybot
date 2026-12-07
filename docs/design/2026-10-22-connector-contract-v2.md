@@ -6,37 +6,17 @@ v1 只有一种插件：HTTPS 服务 + 用户粘贴的令牌 + `repository` 资�
 
 ## 类型摘要
 
-```ts
-type ConnectorPlugin = /* v1 形状，transport 省略即 HTTPS */;
-type AnyConnectorPlugin = ConnectorPlugin | ImapConnectorPlugin | ProcessConnectorPlugin; // 按 plugin.transport 分支
+[连接器合同](../../src/connectors/framework/contract.ts)按 HTTPS、IMAP、本机进程区分可用客户端。IMAP 只读，其他传输分别声明只读与可写能力。运行行为见[连接器 v2 用例](../../tests/connector-service-v2.test.ts)。
 
-auth.kind: 'token' | 'app_credentials' | 'local_process'
-resource.kind: 'repository' | 'chat' | 'page' | 'mailbox' | 'account'   // 工具参数名 = RESOURCE_PARAMETERS[kind]：repo/chat/page/mailbox/account
-```
-
-| transport | 清单 | 插件拿到的客户端 | 写入 |
-| --- | --- | --- | --- |
-| 省略（HTTPS） | `apiBase` + `TokenAuth` 或 `AppCredentialsAuth`，可选 `headers`（固定请求头） | `ConnectorHttp`（`getJson`、只读的 `postJson`）/ `ConnectorWriteHttp`（另有 `sendJson`） | 有 |
-| `'imap'` | `auth`（kind `token`，tokenField 为密码）+ `imap: { hostField, portField, userField }` | `ConnectorImap.command(parts)` | 无 |
-| `'process'` | `auth`（kind `local_process`）+ `process: { command, commandField?, stateEnv }` | `ConnectorProcess.run / callMcpTool / readOutputFile`，写入另有 `runOnce / callMcpToolOnce`；写入与 `reconcile` 都没有 `readOutputFile` | 有 |
-
-工具上下文仍是 `{ <client>, repo }`：`repo` 是 v1 对“已授权资源 id”的叫法，写入确认卡和 `external-action` 记录都以这个名字持久化，所以各种资源都沿用它。工具可用可选字段 `resource` 指定自己引用哪类资源（默认取清单的 `resource.kind`），授权检查读取对应参数（例如 `chat`）。一个插件有多类资源时共用一张授权表，框架要求资源 id 写成 `<kind>:<id>`（例如 `chat:oc_1`、`page:doc_1`）：授权只接受这种形式，工具也只接受自己那一类前缀的 id，所以授权了某个群不能拿来读同 id 的文档。只有一类资源的插件（GitHub、Gitee）仍用原样 id。
+工具上下文仍是 `{ <client>, repo }`：`repo` 是 v1 对“已授权资源 id”的叫法，写入确认卡和 `external-action` 记录都以这个名字持久化，所以各种资源都沿用它。资源种类的隔离见[多种资源授权用例](../../tests/connector-service-v2.test.ts)。
 
 ### app_credentials（飞书）
 
-- 表单里 `tokenField`（App Secret）进凭据文件 `connector-credentials.json`，其余非敏感字段（App ID）作为 `settings` 存进安装记录。
-- 插件提供 `exchange(fields, http)`：`http` 只能访问 `apiBase` 同源、不带任何凭据；返回 `{ token, expiresInSeconds }`。拒绝时抛 `needs_reauth`。
-- 写入工具的 `reconcile` 上下文另有 `settings`：这个连接的非敏感表单字段（飞书即 App ID，不含 Secret），让读回能分清本连接发出的内容和别人的（R2-18，2026-10-23）。框架总会传入；插件拿不到需要的设置时应返回 `undefined`（不确定），不能判为 `absent`。
-- 框架把换到的令牌只缓存在内存里；距过期不足 `APP_TOKEN_REFRESH_MARGIN_MS`（5 分钟）先换新；读请求遇到 401 换一次再重试一次，再 401 就标记需要重新连接；写入不重发，401 直接按 v1 规则记为未发送并标记需要重新连接（靠提前换新避免写入时令牌过期）。换令牌失败一律视为不可用，不算“结果不确定”。
+令牌交换与续期见[服务合同用例](../../tests/connector-service-v2.test.ts)。飞书通过本连接的应用身份辨认已发送的消息，读回边界见[飞书集成用例](../../tests/connector-feishu-service.test.ts)。
 
 ### local_process（企业微信：企微 CLI、dayuan-lite）
 
-- 不存任何密钥；程序自己的登录状态放在 Dailybot 数据目录下的 `connector-state/<连接器 id>/`（0700）。
-- 启动方式：`spawn(命令, 参数数组, { shell: false })`，独立进程组；超时（`PROCESS_TIMEOUT_MS` 30 秒）、取消（工具调用的 abortSignal）或 stdout 超过 1 MiB 时整组 SIGKILL；stderr 截到 64 KiB。
-- 环境只有：宿主的 `PATH`、`LANG`，`HOME` 与 `stateEnv` 里每个变量（如 `DAYUAN_STATE_DIR`）都指向状态目录，`TMPDIR` 在其下。这样程序默认读写的 `~/.xxx` 落在 Dailybot 自己的目录，不会拿到用户在别的应用里已有的登录；但这不是操作系统沙箱，程序按绝对路径仍能读文件。
-- 命令：清单的 `command`（绝对路径或在 PATH 上查找）；`commandField` 可让用户在本机设置页填写程序完整路径（必须以 `/` 开头；安装接口只接受本机请求）。
-- `callMcpTool(args, tool, input)`：把程序当 stdio MCP 服务器启动，按行发送 JSON-RPC `initialize` → `notifications/initialized` → `tools/call`，返回 `result`，然后结束进程。服务器自己发来的请求/通知和非 JSON 日志行被忽略。读调用时 `result.isError` 原样交给插件；JSON-RPC 错误为 `invalid`。
-- `callMcpToolOnce`（写入）：`tools/call` 发出之后，JSON-RPC 错误、`result.isError`、超时、进程退出都记为 `uncertain`，走读回核对、不重发；发出之前的失败（找不到程序、初始化失败）为不可用。C2 用 MCP 写入时必须用它，并给 `reconcile` 提供可靠的读回。
+进程启动、MCP 消息与输出限制见[进程客户端及故障用例](../../tests/connector-process.test.ts)。各连接的程序使用独立默认目录，绝对路径仍按当前系统用户的权限访问。
 - 错误：找不到程序 → `unavailable`（可读提示）；超时/超限/取消 → 读为 `unavailable`，写入（`runOnce`）一旦启动即为 `uncertain`，走 v1 的读回核对；非 0 退出码原样交给插件判断（例如映射为 `needs_reauth`）。
 - 卸载连接器时删除这个状态目录。
 
@@ -44,7 +24,7 @@ resource.kind: 'repository' | 'chat' | 'page' | 'mailbox' | 'account'   // 工�
 
 实现在 `src/connectors/framework/login.ts`，接线在 `service.ts`（`startLogin`、`loginView`、`loginQr`、`cancelLogin`、`close`）。
 
-- 清单可选 `process.login: { args, qrArgs(qrFile) }`：`args` 是终端里的登录命令（企微 CLI 为 `auth init`），也用来拼设置页的终端提示；`qrArgs` 是设置页另加的参数，必须让程序不交互、不开浏览器、把二维码写成 PNG 到 `qrFile`（企微 CLI：`--noninteractive --no-browser --output-qrcode <PATH>`，见其 `docs/cli-reference.md`）。`qrFile` 由框架给出：状态目录下的 `login-qr.png`。
+扫码程序须提供无交互的二维码文件，以便设置页承接终端登录。[清单接口](../../src/connectors/framework/contract.ts) · [扫码会话用例](../../tests/connector-login.test.ts)
 - 启动方式与其他调用相同（参数数组、`shell: false`、独立进程组、同样的环境与状态目录），没有 stdin。会话最长 `LOGIN_TIMEOUT_MS`（5 分钟，与两个程序自己的等待一致）；取消、超时、卸载连接器、宿主关闭都 SIGKILL 整组，程序自己退出时也会清掉它留下的子进程。
 - 状态：`starting`（已启动，还没有二维码）→ `waiting_for_scan`（二维码可用）→ `verifying`（程序以 0 退出，正按 `install` 的流程验证并保存）→ `done`；或 `failed`（非 0 退出、找不到程序、超时、验证不通过，带可读原因，不转述程序输出）/ `cancelled`。`verifying` 时取消已来不及，接口返回当前状态。
 - 5 分钟的等待和二维码轮询在程序真正启动（`spawn` 事件）后才开始；`spawn()` 直接抛错或找不到程序都成为可读的 `failed`，不是接口 500。程序路径不能含控制字符（NUL、换行等），在任何进程启动前以 400 拒绝。
@@ -124,15 +104,11 @@ resource.kind: 'repository' | 'chat' | 'page' | 'mailbox' | 'account'   // 工�
 
 ## 存储兼容
 
-- 只增加可选字段：`connector-install` 记录多了可选 `settings`；v1 记录没有它，照常读取（测试覆盖）。GitHub/Gitee 安装时没有非敏感字段，写出的记录形状与 v1 完全相同。
-- 凭据文件格式不变（仍是 `{ type: 'api_key', key }`）。新增目录 `connector-state/` 只在使用本机程序连接器时创建。
+- [旧安装与可选字段](../../tests/connector-service-v2.test.ts)及[历史绑定兼容](../../tests/connector-binding.test.ts)可用于复验升级。
 - 不需要迁移、备份或回滚步骤；回退到 v1 代码时，多出的 `settings` 字段被忽略，v2 专属插件不在 v1 的插件列表里，其安装记录不会被使用。
-- `connector-grant` 记录多了可选 `titles`（2026-10-23）：之前保存的授权没有它，照常读取，页面写 id（测试覆盖）；不做迁移，旧授权在下一次加入新项时也只给新项补名称。回退到之前的代码时 `titles` 被忽略，授权本身不受影响。
+- 回退到此前版本时，多出的授权名称仅供显示。升级后名称的更新时机见[授权名称用例](../../tests/connector-service-v2.test.ts)。
 
 ## 审阅重点
 
-- `exchange` 是插件代码中唯一能看到密钥的地方；IMAP 密码与 HTTP 令牌插件都看不到。
 - 本机程序的环境隔离只覆盖环境变量与默认目录，不是文件系统沙箱。
-- `readOutputFile` 只读状态目录下 `tmp/` 里这次运行写出的普通文件，程序的登录与配置不在可读范围；检查与打开之间的换文件由 `O_NOFOLLOW`、inode 比对与链接数防住；删除前重新核对 inode 与真实路径，但核对与 `unlink` 之间仍有极短的窗口，父目录恰好在这之间被换成链接时仍可能删到目录外的同名文件（只有以同一用户运行的程序能这样做，而它本来就能删这些文件）。这个窗口没有测试：需要在两次系统调用之间注入换目录，现有测试手段做不到。
-- `runOnce` 启动后任何异常都记为 `uncertain`，不会被当作“未发送”。
-- `checkResource` 只拿到只读客户端；授权表只存与解析结果完全相同的规范 id，保存时重新检查一次。
+- 删除前重新核对 inode 与真实路径，但核对与 `unlink` 之间仍有极短的窗口，父目录恰好在这之间被换成链接时仍可能删到目录外的同名文件（只有以同一用户运行的程序能这样做，而它本来就能删这些文件）。这个窗口没有测试：需要在两次系统调用之间注入换目录，现有测试手段做不到。

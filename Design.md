@@ -41,7 +41,7 @@ Markdown 与 HTML 导出把这些标记放在正文之前，存储的原文保�
 
 以用户提供的 Grokbot 截图为视觉基准：浅灰头像栏、白色工作区、浮动 Bot 名称、灰色圆角消息、紧凑输入框，以及右侧助手详情。保留 Dailybot 品牌与已有产品行为，使用现有 React/Vite 和普通 CSS；不增加框架、远程字体或美术依赖。
 
-视觉目标是“更 Apple”，对照 Apple Human Interface Guidelines（macOS 与 iOS）：[Dailybot 设计系统](https://claude.ai/artifact/FaErZsofzc6EPbvd8nXGeT)（2026-10-21；源文件在 [docs/design/design-system/](docs/design/design-system/project/README.md)）给出颜色（浅 / 深）、字号层级（12 / 13 / 14 / 16 / 20 / 28）、间距（4 的倍数）、圆角、阴影、动效时长，以及按钮三级、圆按钮、开关、分段控件、卡片与行、面板、弹窗与表单、提示条、空态的规范和 HIG 对照。所有值的唯一来源是 `web/src/styles.css` 顶部的 token 块：Mac 客户端的本地页面（`desktop/ui/`）用 `pnpm tokens` 生成的副本，`tests/design-tokens.test.ts` 核对副本与设计系统的 `tokens.json` 和它相等。组件的视觉调整按设计系统逐个开 PR，每个先出对比稿；现状与目标的差异记录在各组件的说明里（[验收](docs/operations/design-tokens-acceptance.md)）。同日用户看过设计系统后要求“更亮、更有活力、饱和度更高”，在 [三个配色方案](docs/design/directions/palette.html) 里选定 B「薄荷」，token 值与助手头像色随之更新。
+视觉目标是“更 Apple”，对照 Apple Human Interface Guidelines（macOS 与 iOS）：[Dailybot 设计系统](https://claude.ai/artifact/FaErZsofzc6EPbvd8nXGeT)（[本地设计系统](docs/design/design-system/project/README.md)）。所有值的唯一来源是 `web/src/styles.css` 顶部的 token 块：Mac 客户端的本地页面（`desktop/ui/`）用 `pnpm tokens` 生成的副本，`tests/design-tokens.test.ts` 核对副本与设计系统的 `tokens.json` 和它相等。组件的视觉调整按设计系统逐个开 PR，每个先出对比稿；现状与目标的差异记录在各组件的说明里（[验收](docs/operations/design-tokens-acceptance.md)）。同日用户看过设计系统后要求“更亮、更有活力、饱和度更高”，在 [三个配色方案](docs/design/directions/palette.html) 里选定 B「薄荷」，token 值与助手头像色随之更新。
 
 ## 布局与视觉规则
 
@@ -53,9 +53,9 @@ Markdown 与 HTML 导出把这些标记放在正文之前，存储的原文保�
 | 右栏 | 只有一个面板，380px（≤1100px 340px，手机在顶栏之下全宽覆盖）：助手详情（由顶栏名字打开，身份卡就是标题）、群聊详情（由群对话顶栏的群名打开，身份卡就是标题）、成果、待处理或目标（都由左栏打开，有标题）；右上是该内容的动作与关闭；面板内没有页签，长列表进带“返回详情”的子页（见“入口清单”“助手侧栏”） |
 | 背景 | 颜色全部取自 `styles.css` 顶部的 token（见设计系统）；跟随系统深浅色，账户菜单可固定浅色或深色（`dailybot.theme`） |
 | 消息 | 助手浅灰圆角气泡；用户消息靠右中性灰气泡（与已确认Page方向一致，薄荷仅用于少量品牌/选择反馈）；交办写成居中一行“已交给 ● 名称” |
-| 分割线 | `--line`（浅 `#dbeae6` / 深 `#27403b`），减少重边框；静态卡片不加阴影 |
-| 文字 | 主文字 `--text`（浅 `#10221f` / 深 `#ecfaf6`）；辅助文字 `--text-2`、`--text-3`，中文系统字体 |
-| 强调色 | 2026-10-21 用户选定配色 B「薄荷」（[对比稿](docs/design/directions/palette.html)）：`--accent`（浅 `#36d6bf` / 深 `#3fe0c8`）做主按钮、用户气泡与发送，上面放 `--on-accent` 深绿字；`--accent-strong`（浅 `#139a8c`）做工作中的环、开关、未读点与焦点圈；文字与链接用 `--accent-text` |
+| 分割线 | 用 `--line` 轻分隔，静态卡片不加阴影 |
+| 文字 | 中文系统字体，主文字用 `--text`，辅助文字分成 `--text-2` 与 `--text-3` 两级 |
+| 强调色 | 2026-10-21 用户选定[配色 B「薄荷」](docs/design/directions/palette.html)。主要动作、状态强调与链接文字分别使用对应的[颜色 token](docs/design/design-system/project/tokens.json)，确保文字与背景配对。 |
 | 应用图标 | 2026-10-22 用户选定方向 A：macOS 标准 824px 圆角方形，薄荷底 `#36d6bf`、白色对话气泡、深绿 `//`（`#0b2f2a`）。源文件 `desktop/electron/icons/app-icon.svg`，打包用 `icon.icns` |
 | macOS 应用菜单 | 从 Dock 打开或恢复窗口。左上角的 Dailybot 应用菜单提供版本、更新状态、检查更新、设置、日志与卸载，右上角不显示 Dailybot 状态图标 |
 | 排版 | 字号层级 12 / 13 / 14 / 16 / 20 / 28（`--font-*`）；聊天正文 14px、行高 1.65；workspace 标题 26px、节标题 17px；控件文字 13px，最小 12px（现有 11px 逐组件迁移） |
@@ -265,23 +265,6 @@ DOM存在不算可见性验收。[回执验收与未通过项](docs/operations/2
 - Mac 客户端菜单里的项只显示按键、不向系统登记（`registerAccelerator: false`），按键由页面处理，一次按下只执行一次；从菜单点选时，客户端在页面里重放同一个按键，走同一条路。⌘, 例外：仍向系统登记，在更新窗口里也能打开设置，页面同时处理也只是把地址设成同一个 `#settings/general`。
 - 浏览器自己占用的键页面拿不到：Chrome、Safari 里 ⌘N 是新窗口，⌘, 是浏览器设置；这两个只在 Mac 客户端里生效。
 - 有快捷键的控件在 `aria-keyshortcuts` 里写明按键，展开 / 收起按钮和“新建”菜单里“新建助手”一项的提示文字带上按键（群聊分支起 ⌘N 标在菜单项上，不标在“新建”按钮上，因为按钮打开的是菜单）。
-
-## 实现职责
-
-| 文件 | 职责 |
-|---|---|
-| `App.tsx` | Bot / 群聊选择、事件订阅刷新、草稿、去重请求、输入框与唯一右栏面板切换 |
-| `Sidebar.tsx` / `Header.tsx` / `SidePanel.tsx` / `panel.ts` | 左栏（助手、群、新建、待处理、目标、成果、展开、账户）、顶栏唯一身份入口、右栏无页签容器与入口清单定义 |
-| `BotDetails.tsx` / `ResponsibilitySummary.tsx` | 助手详情一页式视图（身份、责任摘要、计划、资料、能力、最近运行）及各子页 |
-| `ResultsPanel.tsx` / `PendingPanel.tsx` / `GoalsPanel.tsx` | 左栏对应的成果、待处理汇总、目标面板 |
-| `SettingsDialog.tsx` / `ConnectModelDialog.tsx` | 设置弹窗九个分区与首次“连接一个模型”聚焦弹窗 |
-| `GroupConversation.tsx` / `GroupDetails.tsx` / `GroupDialog.tsx` / `GroupMark.tsx` | 群对话与 @ 列表、群聊详情、新建与编辑群聊、群的 2×2 头像 |
-| `DevicePairing.tsx` | 首次跨设备配对与连接状态 |
-| `MessageContent.tsx` / `MessageActions.tsx` | 安全的基础 Markdown 渲染与消息悬停/点按动作条（回应、引用回复、更多） |
-| `icons.tsx` | 本地 SVG 图标 |
-| `styles.css` / `details.css` | 页面布局、设计系统 token 单一来源、右栏与响应式规则 |
-| `WorkspaceService` | Bot 资料与计划的产品持久状态，稳定发生标识提交 Task |
-| `PiAdapter` | 已提交任务的模型/工具运行与恢复 |
 
 ## 实际验收
 

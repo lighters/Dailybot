@@ -20,54 +20,7 @@
 
 ### 2.1 插件合同（冻结后交给各插件实现）
 
-```ts
-interface ConnectorManifest {
-  id: string;                 // 'github' | 'gitee'
-  name: string;               // 显示名
-  description: string;
-  version: number;            // 清单版本，变化时重新校验已安装状态
-  apiBase: string;            // 例如 https://api.github.com；只允许 https
-  hosts: readonly string[];   // 令牌只会发往这些主机（含 apiBase 的主机）
-  auth: {
-    kind: 'token';
-    fields: readonly FormField[];        // 界面按它渲染；敏感项遮蔽
-    tokenUrl: string;                    // “去哪里创建令牌”
-    scopesHint: string;                  // 需要勾选的只读权限，直接显示给用户
-  };
-  resource: { kind: 'repository'; label: string };   // 授权粒度：仓库
-}
-interface FormField { key: string; label: string; placeholder?: string; sensitive: boolean; required: boolean }
-
-interface ConnectorPlugin {
-  manifest: ConnectorManifest;
-  /** 用令牌确认身份；返回账号信息，失败抛 ConnectorError。 */
-  verify(http: ConnectorHttp): Promise<ConnectorAccount>;
-  /** 令牌能访问的仓库（分页），用于授权界面。 */
-  listResources(http: ConnectorHttp, page: number): Promise<{ items: ConnectorResource[]; hasMore: boolean }>;
-  tools: readonly ConnectorTool[];
-}
-interface ConnectorTool {
-  name: string;               // 全局唯一，带插件前缀：github_list_issues
-  label: string;              // 步骤名
-  description: string;
-  effect: 'read';
-  parameters: TSchema;        // TypeBox；必须有 repo 参数（owner/name）
-  execute(args, ctx: { http: ConnectorHttp; repo: string }): Promise<ConnectorToolResult>;
-}
-interface ConnectorWriteTool {
-  name: string; label: string; description: string;
-  effect: 'external_send';
-  parameters: TSchema;        // 必须有 repo
-  /** 确认卡显示的内容：目标与完整正文，不调用网络。 */
-  preview(args): { target: string; title: string; body: string };
-  /** 发送一次；body 里已带框架生成的隐藏标记。返回回执（链接、编号）。 */
-  send(args, ctx: { http: ConnectorWriteHttp; repo: string; marker: string }): Promise<ConnectorReceipt>;
-  /** 结果不确定时按标记读回；找到即返回回执，确定没有则返回 undefined。 */
-  reconcile(args, ctx: { http: ConnectorHttp; repo: string; marker: string }): Promise<ConnectorReceipt | undefined>;
-}
-interface ConnectorReceipt { id: string; url: string }
-interface ConnectorToolResult { items: unknown[]; urls: string[]; truncated: boolean }
-```
+[插件合同](../../src/connectors/framework/contract.ts)定义清单、凭据字段、读写工具与回执。GitHub 和 Gitee 插件复用同一合同，差异分别由[GitHub 用例](../../tests/connector-github.test.ts)和[Gitee 用例](../../tests/connector-gitee.test.ts)覆盖。
 
 `ConnectorHttp` 由框架实现，插件只能这样访问网络：
 
@@ -96,15 +49,7 @@ interface ConnectorToolResult { items: unknown[]; urls: string[]; truncated: boo
 
 ### 2.4 HTTP 接口
 
-| 接口 | 作用 |
-|---|---|
-| `GET /api/connectors` | 目录：每个插件的清单要点 + 安装状态 + 账号（不含令牌） |
-| `POST /api/connectors/:id/install` | 提交表单字段；框架先用 `verify` 校验，成功才保存令牌与安装状态；返回账号 |
-| `DELETE /api/connectors/:id` | 卸载：删除令牌、安装状态和所有助手对它的授权 |
-| `GET /api/connectors/:id/resources?page=` | 可授权的仓库列表 |
-| `GET/PUT /api/bots/:botId/connectors/:id` | 读取 / 设置该助手可读的仓库（只能选列表里存在的） |
-
-请求体用 schema 校验；令牌字段在请求日志里不记录；跨站请求沿用现有的 origin 校验。
+安装连接与为助手授权是两步。宿主校验连接后保存凭据，再按当前助手的授权限制可读资源。[路由及请求校验](../../src/api/routes.ts) · [安装与授权的集成用例](../../tests/connector-integration.test.ts)
 
 ### 2.5 界面
 
@@ -144,10 +89,7 @@ interface ConnectorToolResult { items: unknown[]; urls: string[]; truncated: boo
 
 ## 4. 实施与分工
 
-1. **框架（协调者）**：合同类型、`ConnectorHttp`、凭据文件、安装与授权服务、工具登记与可见性、HTTP 接口、设置与助手详情界面、本地假 HTTP 服务器测试工具。完成后冻结合同（`src/connectors/framework/contract.ts`）。
-2. **插件（两个子代理并行，各自工作树）**：只改 `src/connectors/plugins/<id>/**` 与 `tests/connector-<id>.test.ts`；用录制的 API 响应夹具（合成仓库数据）测试分页、截断、错误映射与参数校验；不发真实网络请求。合同需要改动时交回协调者。
-3. **集成（协调者）**：登记两个插件，跑全量检查和离线回归集，独立只读审阅。
-4. **真实验收**：你在 GitHub/Gitee 创建只读令牌并**自己在设置里填写**（我不代填令牌），选择 Dailybot 仓库；用真实模型做少量按次授权的读取（列出近期 issue、查看一个 PR、汇总本周提交），截图存证。
+框架与插件独立实现后，在[连接器集成测试](../../tests/connector-integration.test.ts)中组合验证。真实仓库读取由账号所有者在设置中授权；原计划的业务验收范围见下节。
 
 ## 5. 验收
 

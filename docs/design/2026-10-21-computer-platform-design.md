@@ -42,16 +42,15 @@ Cue QuickJS 限额见研究 §4.3；录制转可用技能的完整运行链未�
 | `src/app/bootstrap.ts`、`src/runtime/pi-adapter.ts` | 单宿主、Pi 工具循环、持久执行 | 继续唯一运行时，不新建 agent loop |
 | `src/computer/`、`src/tools/computer-tool.ts` | 真实 shell、确认、取消、恢复、审计 | 保留兼容，接统一资源协调与动作投影 |
 | `src/connectors/framework/` | 插件合同、授权、提议、外部写入及回执核对 | 优先直接 API；复用授权/审计语义，不假定 GUI 具有 provider receipt |
-| `src/devices/access.ts` | localhost / 配对 LAN 浏览器 | 不是远程执行设备注册，也不是强本机进程身份认证 |
+| 设备配对 | 本机回环及配对客户端 | 不是远程执行设备注册，也不是强本机进程身份认证 |
 | `src/skills/service.ts`、`src/contracts/skills.ts` | Skill 版本、Bot 绑定、任务冻结快照 | 录制产物接入现有技能，不建平行技能库 |
 | `src/bots/workspace.ts`、任务准入/调度 | Routine 关联 Skill，任务预算与恢复 | 增加电脑资源准入；不建第二调度器 |
 | Pi AI 1.1 类型 | image tool result 和模型 input modalities | 不换 Pi；补 Dailybot 能力路由、图像处理与持久化验证 |
 | `src/models/routing/policy.ts` | 文本任务分档，现有候选/预算 | 当前 CatalogModel 未保留 image 能力，需能力约束，不直接启用所有 computer-use 型号 |
-| `desktop/src-tauri/` | 桌面薄客户端、现有后台宿主与发布 | 保留 Tauri，增加原生辅助程序和状态展示 |
+| 桌面客户端 | Electron 连接本机宿主 | 设计中的原生辅助程序和状态展示仍需单独实现 |
 | `src/capabilities/gateway.ts`、`src/app/work-application.ts` | 独立 WorkContext/Gateway/Evidence 扩展 | 不是主链现成 GUI 网关；本期不把 work.sqlite 接成第二真相源 |
 | `src/artifacts/chat-artifact.ts` | 主链 Markdown 成果/快照下载 | 需新增主链图像证据存储；离线 artifact service 不直接冒充已接入 |
 
-源码已按命令 id 精确结算 `capability_calls`，旧随机 id 有兼容兜底；此前验收文档中的旧问题不能继续当当前状态。
 本机 shell 的 home cwd 和风险关键词都不是文件/系统沙箱；本方案不通过修改文案把已有权限变成强隔离。
 
 ## 3. 架构选择
@@ -64,7 +63,7 @@ Cue QuickJS 限额见研究 §4.3；录制转可用技能的完整运行链未�
 
 ```mermaid
 flowchart TD
-  Client[Tauri / Web / 手机] --> Host[Dailybot 单业务宿主]
+  Client[桌面客户端 / Web / 手机] --> Host[Dailybot 单业务宿主]
   Host --> Pi[RuntimePort / Pi：唯一模型循环]
   Host --> Store[ProductStore / Task / Run / Outbox / Budget / Skill]
   Pi --> Broker[ComputerBroker：可信上下文、授权、动作账本、租约]
@@ -327,10 +326,10 @@ ScreenRelay 可采用 Rust + LiveKit 原生 SDK，在单独进程接收限定帧
 - 失败/页面变化时的停止条件、不可重放步骤、证据与版本。
 
 Skill 是方法，不是授权令牌。保存 Skill、授权 Bot、执行该 Skill 是不同动作。
-扩展现有 Skill/SkillSnapshotItem 以支持结构化电脑流程；保留 body 和 revision，旧文本 Skill 原样可用。模型仍通过现有 use_skill 读取冻结版本。
-当前 use_skill 只对 chat/routine 开放，handoff 未携带 skillSnapshot。实现需显式冻结获准下放的技能版本，并仅对具有该快照的 delegation 条件开放工具；父子技能与权限都不能默认全量继承。
+扩展现有 Skill/SkillSnapshotItem 以支持结构化电脑流程；保留 body 和 revision，旧文本 Skill 原样可用。
+电脑技能下放另需冻结资源和动作范围。父子任务均不得默认继承整套权限。
 先 dry-run 只观察和解释，再在临时资料上真实试跑；通过后才可关联 Routine。试跑成功不能自动产生长期 GUI 或外部发送授权。
-当前 Routine 在每次准入取技能当时的版本；新电脑 Routine 必须增加绑定已试跑精确 revision 的字段和批准记录，不能直接沿用这一默认行为。
+新电脑 Routine 必须增加绑定已试跑精确 revision 的字段和批准记录。
 Routine 冻结技能版本和参数，当前授权撤回仍立即生效；技能更新后需显式采用并重新试跑/确认，新运行不得静默换版。旧已准入任务仍使用原快照。
 应用变化时暂停并生成修订建议，不偷偷升级正在执行的版本；旧文本 Routine 的行为保持兼容，迁为电脑流程时明确绑定版本。
 这不增加独立 workflow scheduler；分步执行/checkpoint 通过现有任务与 Computer 动作合同实现。
@@ -364,7 +363,7 @@ Routine 冻结技能版本和参数，当前授权撤回仍立即生效；技能
 | `desktop/native-helper/`（新增） | Swift/macOS API | MCP、AX、截图、输入、目标复核、权限引导、确认/停止、录制 |
 | `src/computer/script-worker/`（新增） | Node 管理隔离进程 | QuickJS/WASM 与受控方法桥，不持有真实凭据 |
 | `desktop/screen-relay/`（新增） | 可复用 Rust 工具链 | LiveKit 媒体发布/数据接入，无独立 OS 操作权 |
-| `desktop/src-tauri/`、发布脚本 | 当前客户端/升级/回退 | helper/relay 打包、身份校验、版本协商、停止后升级 |
+| `desktop/electron/`、发布脚本 | 当前客户端/升级/回退 | helper/relay 打包、身份校验、版本协商、停止后升级 |
 | `web/src/Computer*.tsx`、任务卡、技能页 | 当前入口体系 | 授权/状态/预览/接管/录制/修订，响应式验收 |
 | `tests/`、隔离 macOS 演练 | 当前恢复/权限/UI 测试 | 所有新增协议和真实 OS/视觉/远控工作流 |
 

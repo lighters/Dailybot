@@ -8,10 +8,10 @@
 
 ## 改动
 
-- `web/src/styles.css`：顶部 token 块成为唯一来源——原有 23 个颜色 token 不变，新增 `--on-accent`、字号 `--font-caption … --font-display` 与行高 `--leading-*`、间距 `--space-1 … --space-8`、圆角 `--radius-xs … --radius-circle`、阴影 `--shadow-card / pop / modal`、时长 `--duration-fast / base / slow / breathe`、控件尺寸 `--control-s / m / l`；文件中段的第二个 `:root`（`--ease-out`、`--shadow-pop`）并入顶部；块尾加 `tokens:end` 标记。顶栏、左栏、消息气泡、输入框、账户与输入框菜单、弹窗、设置（卡片、行、按钮、关闭）、开关、分段、消息工具条、聊天里的卡（提议、提问、成果）引用这些 token；值与原字面值相同。
-- `web/src/details.css`、`web/src/pairing.css`：面板顶栏、圆按钮、身份卡、分组、卡片与行、资料操作、命令卡、配对卡引用 token；`color:white` 改为 `var(--on-accent)`。
+- `web/src/styles.css`：顶部 token 块成为唯一来源——原有 23 个颜色 token 不变，新增 `--on-accent`、字号 `--font-caption … --font-display` 与行高 `--leading-*`、间距 `--space-1 … --space-8`、圆角 `--radius-xs … --radius-circle`、阴影 `--shadow-card / pop / modal`、时长 `--duration-fast / base / slow / breathe`、控件尺寸 `--control-s / m / l`；文件中段的第二个 `:root`（`--ease-out`、`--shadow-pop`）并入顶部；顶栏、左栏、消息气泡、输入框、账户与输入框菜单、弹窗、设置（卡片、行、按钮、关闭）、开关、分段、消息工具条、聊天里的卡（提议、提问、成果）引用这些 token；值与原字面值相同。
+- `web/src/details.css`、`web/src/pairing.css`：面板顶栏、圆按钮、身份卡、分组、卡片与行、资料操作、命令卡、配对卡引用 token。
 - `desktop/ui/`：`tokens.css` 由 `pnpm tokens`（`scripts/sync-tokens.ts`）从 `styles.css` 的 token 块原样生成；`index.html`、`settings.html`、`update.html` 改为 `<link>` 它，页面自己不再声明颜色、字号与 `color-scheme`，深色跟随系统；焦点圈与网页一致（`accent`，offset 3）。
-- `tests/design-tokens.test.ts`（9 项）：系统深色与固定深色的值相等；每个深色 token 都有浅色值；三份网页样式表只在 token 块里声明自定义属性，用到的每个 `var(--…)` 都有定义；`desktop/ui/tokens.css` 等于生成结果；三个本地页面链接它且没有十六进制颜色、自定义属性或 `color-scheme`；设计系统 `tokens.json` 的颜色（两种主题）、间距、圆角、阴影、时长、控件、布局与字号样式都与样式表相等。
+- `tests/design-tokens.test.ts`（9 项）：系统深色与固定深色的值相等；每个深色 token 都有浅色值；三份网页样式表只在 token 块里声明自定义属性，用到的每个 `var(--…)` 都有定义；三个本地页面链接它且没有十六进制颜色、自定义属性或 `color-scheme`；设计系统 `tokens.json` 的颜色（两种主题）、间距、圆角、阴影、时长、控件、布局与字号样式都与样式表相等。
 - `scripts/e2e/shots-tokens.mjs`：隔离宿主上的聊天 / 助手详情 / 设置在 1280 / 1920 / 375 的浅色与深色截图，以及三个本地页面的浅色与深色截图，用于改前改后比对。
 - 文档：Design.md「参考与目标」与视觉规则表（旧的 `#ededed` / `#292b2e` / `#168a83` 改为 token）、ROADMAP 与 backlog、runbook「设计 token」、`scripts/e2e/README.md`、lessons-learned、本记录。
 
@@ -63,9 +63,9 @@ node scripts/e2e/shots-tokens.mjs outputs/design-tokens-20261021
 
 ### 改动
 
-- `web/src/styles.css` token 块换成 B 的值（两种主题）；新增 `--on-ink`（深色提示与头像上的白字）和 `--accent-strong`（白底上 3:1 的深一度薄荷）；`--on-accent` 改为深绿，`--ink` 只剩悬停提示的填充。规则改指向：用户气泡、发送按钮、`.primary`、`.settings-button.primary`、`.auth-link` 用 `accent` + `on-accent`；头像环、开关轨道、未读点与运行点、焦点圈、选中描边、版本对比的新增标记用 `accent-strong`；链接、文字按钮、流式指示用 `accent-text`；失败卡的“重新发送”改为 `warn-soft` + `warn-text`（亮琥珀上放白字只有 2:1）；两处旧强调色 `#168a83` 的焦点圈改为 token。
+- `web/src/styles.css` token 块换成 B 的值（两种主题）；新增 `--on-ink`（深色提示与头像上的白字）和 `--accent-strong`（白底上 3:1 的深一度薄荷）；规则改指向：用户气泡、发送按钮、`.primary`、`.settings-button.primary`、`.auth-link` 用 `accent` + `on-accent`；头像环、开关轨道、未读点与运行点、焦点圈、选中描边、版本对比的新增标记用 `accent-strong`；失败卡的“重新发送”改为 `warn-soft` + `warn-text`（亮琥珀上放白字只有 2:1）。
 - 助手头像：`src/bots/colors.ts` 给新助手六种饱和色（橙 `#ee6a1f`、绿 `#18a35a`、紫 `#8b5cf6`、蓝 `#2f7df6`、玫红 `#e8457f`、青蓝 `#0e9fb5`，白色 spark 在上面 ≥ 3:1），模板取其中两种；已有助手的记录不动，`web/src/avatar-color.ts` 把旧的四种色画成同类新色（`tests/avatar-color.test.ts`）。
-- `desktop/ui/tokens.css` 重新生成；三个页面的焦点圈用 `accent-strong`，更新步骤的 ✓ 用 `accent-text`。
+- 三个页面的焦点圈用 `accent-strong`，更新步骤的 ✓ 用 `accent-text`。
 - 设计系统（第 4 版）：tokens.json、README 的颜色规则与对比度表、头像色说明、RoundButton 与 Switch 的说明、各预览里的环 / 开关 / 焦点圈 / 发送按钮。Design.md 的视觉规则表与头像规则、方向稿索引同步。
 
 ### 可复现验证

@@ -15,11 +15,10 @@
 - bundle id `com.dailybot.desktop`，产品名 `Dailybot`，宿主载荷路径 `Contents/Resources/host`，图标沿用 `desktop/src-tauri/icons/`。
 - 只支持 macOS Apple Silicon（`--mac --arm64`），不公证；签名身份“Dailybot Local Signing”（`scripts/release/signing.ts` 的 `SIGNING_IDENTITY_NAME`），找不到时停止发布，不回退 ad-hoc。
 - 宿主由 `Resources/host/node/bin/node` 运行，不用 `ELECTRON_RUN_AS_NODE`；传给 `ServiceManager` 的 `nodeVersion` 是 `v${NODE_RUNTIME_VERSION}`（`scripts/payload.ts`，当前 `24.19.0`），不是 Electron 的 `process.version`。
-- `Dailybot Updates/` 下的文件名与 JSON 字段与 Tauri 版逐字一致（snake_case；`phase` 取 `"Prepared"`/`"Installed"`；`outcome` 取 `"Updated"`/`"RolledBack"`/`"RollbackIncomplete"`/`"ApplyFailed"`；`kept` 缺省读作 `null`；时间戳 `YYYYMMDDTHHMMSSZ` UTC）。
+- `Dailybot Updates/` 下的文件名与 JSON 字段与 Tauri 版逐字一致（snake_case；`phase` 取 `"Prepared"`/`"Installed"`；时间戳 `YYYYMMDDTHHMMSSZ` UTC）。
 - 常量：`UPDATE_CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000`，`UPDATE_CONFIRM_TIMEOUT_MS = 60_000`，`UPDATE_SNAPSHOT_KEEP = 3`，`HOST_START_TIMEOUT_MS = 30_000`，健康轮询 250 ms、单次 2 s，托盘宿主状态 15 s，通知轮询与请求超时各 5 s、通知送达等待 10 s，`SIGNING_CERT_MIN_VALID_DAYS = 30`，迁移桥截止 `2026-11-04`。
 - 用户可见文案逐字取自 Rust 源码（包括 `feed.rs` 五类失败、`updater.rs`、`startup.rs`、`tray.rs`、`desktop/ui/*.js`）；只有设计第 7 节的 `unknown` 文案是新增的。
 - 主窗口：`sandbox: true`、`contextIsolation: true`、`nodeIntegration: false`、无 preload、拒绝所有权限请求、新窗口交给系统浏览器。本地页面 CSP `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'`。
-- Fuses：关闭 `RunAsNode`、`EnableNodeOptionsEnvironmentVariable`、`EnableNodeCliInspectArguments`；开启 `EnableEmbeddedAsarIntegrityValidation`、`OnlyLoadAppFromAsar`。
 - 更新失败只显示分类与状态码，任何界面与日志都不出现 `error.message`、令牌或带令牌的 URL。
 - AGENTS.md 代码标准适用于 `desktop/electron/src/`：不用 `any`/`as unknown as`/`@ts-ignore`，新行 ≤140 字符，文案放命名常量，边界处显式校验 IPC 参数与磁盘 JSON。
 - 提交使用 `<type>(devices): …`（外壳与发布）或 `docs: …`；每个提交前 `pnpm check --base <分支起点>`。
@@ -580,16 +579,7 @@ git commit -m "feat(devices): deliver routine notifications from the Electron sh
   - **主窗口行为**：关闭只隐藏；提示窗关闭等于点“稍后”；主窗口获得焦点时调用 `controller.showResult()`；Dock 图标被点击时显示窗口。`second-instance` 事件显示已有窗口；拿不到单实例锁时直接 `app.quit()`。
   - **菜单**：托盘与应用菜单的 id、文案、顺序和动作按 `tray.rs`；⌘, 调用 `executeJavaScript("location.hash = '#settings/general'")`。
 
-- [ ] **Step 1: 写失败测试。** `tests/desktop-navigation.test.ts`：
-  ```ts
-  const host = 'http://127.0.0.1:4317';
-  expect(navigationDecision('dailybot-client://check-updates', host)).toEqual({ kind: 'clientAction', action: 'check-updates' });
-  expect(navigationDecision(`${host}/?shell=desktop#settings`, host)).toEqual({ kind: 'inApp' });
-  expect(navigationDecision('http://127.0.0.1:4399/', host)).toEqual({ kind: 'external' });
-  expect(navigationDecision('https://github.com/lighters/Dailybot', host)).toEqual({ kind: 'external' });
-  expect(navigationDecision('dailybot-client://uninstall', host)).toEqual({ kind: 'external' });
-  expect(navigationDecision('file:///etc/passwd', host)).toEqual({ kind: 'external' });
-  ```
+- [ ] **Step 1：运行[桌面导航回归](../../tests/desktop-navigation.test.ts)。**
   `tests/desktop-ipc.test.ts`：
   - 每个页面只允许自己的命令；
   - 宿主地址 `http://127.0.0.1:4317/` 请求任何命令都被拒绝；

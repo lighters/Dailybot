@@ -18,5 +18,4 @@ macOS 的 segmented control 用于“在几个视图或互斥选项间切换”�
 | 现状类 | 现状 | 目标 |
 | --- | --- | --- |
 | `.segmented` / `.segmented button` | `surface-2` 胶囊，30 × 26 段，选中 `bg` + `0 1px 3px #0000001f` | 阴影改为 `shadow-card`，其余一致 |
-| `.segmented-text button` | 文字段 13px，左右 12px | 与目标一致；引用 `footnote` |
-| 提问卡的选项 `.question-option` | 一组胶囊单选，选中 `accent` 描边 + `accent-soft` | 保留（它是多选项的单选，不是分段） |
+| 提问卡 | 回答候选项 | 保留单选语义，分段控件只用于即时生效的设置。 |

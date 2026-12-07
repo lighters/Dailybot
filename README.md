@@ -144,7 +144,7 @@ pnpm desktop:build
 | [架构设计](docs/design/dailybot-design.md) | 产品对象、运行时边界与数据归属 |
 | [运行与维护](docs/operations/runbook.md) | 安装、授权、后台服务、更新、备份与排障 |
 | [更新记录](changes/index.html) | 每轮迭代的功能说明与验收入口 |
-| [协作约定](AGENTS.md) | 开发规则、验证标准与提交要求 |
+| [协作约定](AGENTS.md) · [开发检查](scripts/check.ts) | 交付授权、验收与可执行检查 |
 
 ---
 

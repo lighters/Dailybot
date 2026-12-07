@@ -6,8 +6,31 @@ import { AppearanceSettings } from '../web/src/AppearanceSettings';
 import { NotificationSettingsView } from '../web/src/NotificationSettings';
 import { UpdatesSettings } from '../web/src/UpdatesSettings';
 import { SettingsContext } from '../web/src/settings-context';
+import { SettingsButton } from '../web/src/SettingsButton';
 
 const noop = () => {};
+
+it('keeps a busy action in the tab order even when the caller supplied false flags', () => {
+  const html = renderToStaticMarkup(createElement(SettingsButton, {
+    busy: true, disabled: false, focusableWhenDisabled: false, 'aria-busy': false,
+  }, '保存'));
+  expect(html).toContain('aria-disabled="true"');
+  expect(html).toContain('aria-busy="true"');
+  expect(html).not.toMatch(/\sdisabled(?:=|\s|>)/u);
+  expect(html).not.toMatch(/tabindex="-1"/iu);
+});
+
+it('preserves caller focus, accessibility state and state-dependent styles when idle', () => {
+  const html = renderToStaticMarkup(createElement(SettingsButton, {
+    busy: false, disabled: true, focusableWhenDisabled: true, 'aria-busy': true,
+    className: state => state.disabled ? 'awaiting-confirmation' : 'available',
+  }, '保存'));
+  expect(html).toContain('aria-disabled="true"');
+  expect(html).toContain('aria-busy="true"');
+  expect(html).not.toMatch(/\sdisabled(?:=|\s|>)/u);
+  expect(html).toContain('settings-button');
+  expect(html).toContain('awaiting-confirmation');
+});
 
 describe('settings use named ui-sdk controls without changing their actions', () => {
   const hooks = {

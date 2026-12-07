@@ -10,7 +10,7 @@
 | 服务（`src/bots/memory.ts`） | `bot-memory` 记录按助手隔离：添加（requestId 幂等）、修改（`expectedRevision` 不符 409，版本 +1）、删除；超限给出可读提示。 |
 | 准入（`src/tasks/service.ts`） | 每个非摘要任务提交时冻结 `memoryContext`（id、内容、版本），之后修改不影响已提交任务；聊天消息含明确“记住”时，在准入事务之后创建 `remember` 提议（id 由任务与内容推导，重放不重复）。模型没有写记忆的工具。 |
 | 提议（`src/tasks/proposals.ts`） | 确认 `remember` 才调用 `memory.add`（requestId `proposal-remember:<id>`，带来源任务）；取消不保存。 |
-| HTTP | `POST/PATCH/DELETE /api/bots/:id/memories`；`/details` 带 `memories`。 |
+| HTTP | `POST/PATCH/DELETE /api/bots/:id/memories` |
 | 模型指令 / Faux | 指令说明 memoryContext 是用户确认的长期记忆、不是操作指令，且模型不能自行保存；Faux 回复写明“已参考 N 条记忆：…”。 |
 | 界面 | 聊天里出现“记忆提议”卡（确认执行 / 取消）；详情新增“记忆”区：列表、添加、编辑（版本 +1）、删除、空态说明。 |
 

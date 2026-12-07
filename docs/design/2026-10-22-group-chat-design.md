@@ -50,80 +50,38 @@
 
 ### 4.1 新对象
 
-`records` 表新增一种记录 `group-chat`（id = `groupId`）：
-
-```ts
-interface GroupChat {
-  groupId: string;
-  ownerId: string;
-  name: string;              // 1–40 字
-  hostBotId: string;         // 创建时的主助手，之后不变
-  memberBotIds: string[];    // 专业助手，按加入顺序，1–3 位，不含主助手
-  status: 'active' | 'archived';
-  revision: number;          // 名字或成员每改一次 +1
-  createdAt: string; updatedAt: string;
-}
-```
-
-另存 `group-chat-rev`（id = `${groupId}:${revision}`），每次改动保留一份，供工作记录说明“当时有哪些成员”。成员上限、名字长度用命名常量（`GROUP_MEMBER_MAX = 3` 与 `MAX_DELEGATIONS` 同值并引用它）。
+群记录与成员快照见[群聊合同](../../src/contracts/group-chat.ts)。保留成员变更前的版本，工作记录才能说明当时有哪些助手在群里。[群聊存储用例](../../tests/group-chat-store.test.ts)
 
 ### 4.2 群对话
 
-`messages` 表不改结构：群对话的 `bot_id` 写 `group:<groupId>`（与任何 Bot id 都不冲突，和 Grok Bot 的成员会话前缀同义）。
+群消息的会话与作者归属见[群聊合同](../../src/contracts/group-chat.ts)及[群对话用例](../../tests/group-chat-http.test.ts)。
 
-| 消息 | task_id | role | 作者 |
-| --- | --- | --- | --- |
-| 你发的群消息 | 父任务 | user | 你 |
-| 成员的回复 | 子任务 | assistant | 子任务的 `botSnapshot` |
-| 主助手的回答或收尾 | 父任务 | assistant | 父任务的 `botSnapshot` |
-
-`response_per_task(task_id, role)` 唯一索引照样保证每个任务一条回复、重放不重复。子任务的“目标”不再写进成员自己的单聊（今天的交办会写）；群里发生的事只出现在群里，成员的单聊不受影响。
+成员的单聊保有自己的上下文；群中交办只在群里展示。
 
 ### 4.3 任务字段（`TaskRecord` 增加，全部可选）
 
 - 父任务：`origin: 'group'`、`groupId`、`groupRevision`、`groupMentions: string[]`（按顺序的成员 id，提交时校验）、`groupTranscript: GroupTranscriptEntry[]`（冻结的群记录，见 5）。
-- 子任务：沿用 `origin: 'delegation'` 与 `parentTaskId`，另带 `groupId` 和从父任务复制的 `groupTranscript`。
 
 ### 4.4 迁移、备份与回滚
 
-- 迁移 v12：`ALTER TABLE records ADD COLUMN group_id TEXT` 与索引 `records_kind_group(kind, group_id)`，`put` 从记录的 `groupId` 填这一列，`listWhere` 增加 `groupId` 条件（群的工作记录用它查，不读出整类记录再过滤）。旧记录这一列为空，不需要回填。
-- 备份：沿用 `migrateProductStore`，有记录时先 `VACUUM INTO` 写 `product-v11-<时间>.sqlite`，再在一个事务里升级；失败整体回滚，`user_version` 不变。
-- 回滚：旧版本遇到 `user_version` 12 时不做迁移、照常运行；它不认识 `group-chat` 记录、`origin: 'group'` 任务和 `group:` 对话，这些数据留在库里不显示。D2 需要验证旧版本在这些数据存在时，成果面板、搜索和工作记录不会把 `group:` 当成 Bot 读取而报错；如果会，就在回滚说明里写“回滚前用备份恢复”，并给出命令。
+- v12 的生成列、索引、备份、失败回滚与旧版开库见[存储用例](../../tests/group-chat-store.test.ts)。回退前仍需验收旧界面对群数据的处理。
 - 归档群只改 `status`，不删消息；没有“删除群”（与 Grok Bot 不同），以后另行设计。
 
 ## 5. 每条群消息冻结什么
 
-提交（`POST /api/groups/:id/messages`）在一个事务里完成：校验群与成员、冻结输入、写父任务、写你的消息、写 Outbox；按 `store.once('group-send:<groupId>:<clientRequestId>')` 幂等。
+提交与重放见[消息准入](../../src/tasks/group-chat.ts)与[重启用例](../../tests/group-chat-recovery.test.ts)。
 
-| 冻结项 | 内容 | 说明 |
-| --- | --- | --- |
-| 成员 | `groupRevision` 与每位成员的 `profileVersion`、名字 | 之后改名、改职责或移出成员，不影响这条消息；交办准入时版本不符则这位“没有开始”，写明原因 |
-| @ | `groupMentions` | 只能是当时的成员，最多 3 位，去重保序 |
-| 群记录 | 这条消息之前最近 20 条未撤回的群消息：说话人（你 / 助手名）、时间、正文；每条最多 2,000 字、合计最多 8,000 字，超出标“已截断” | 所有被 @ 的成员与主助手看到同一份；数值用命名常量 |
-| 前面成员的结果 | 沿用 `priorDelegations`（每份最多 6,000 字） | 本条消息里排在前面的成员的回复 |
-| 引用 | 沿用回复的 `quote`（冻结全文，最多 4,000 字） | 子任务仍不带引用 |
-| 资料 | 只有这条消息的本次附件（#28 决定 1 选项 A，PR #36）；不带主助手资料库里的资料 | 子任务复制同一份快照 |
-| 记忆、技能 | 主助手用自己的；每位成员用自己的记忆和“交办时也可用”的技能 | 沿用 `handoff.ts`；成员看不到别人的记忆 |
-| 模型与预算 | 父任务的路由与 `maxRequests` | 沿用 |
+成员可以共享本条消息的群上下文和附件。群记录的截取见[群消息用例](../../tests/group-chat-service.test.ts)，成员接收的资料及前序回复见[附件用例](../../tests/group-attachments.test.ts)与[运行用例](../../tests/group-chat-runtime.test.ts)。
 
 成员看不到：你和任何助手的单聊、别的群、别的助手的记忆。主助手在群里也不查自己的单聊（`search_conversations` 不对群开放）。
 
 ## 6. 执行：复用主助手交办
 
-- 父任务属于主助手（`botId` = 主助手），走现有 Pi 循环；它的工具集按新的来源 `group` 过滤：开放 `delegate_to_bot`（只能指向本群成员）、资料读取、读网页/搜索、技能、天气、`ask_user`（#28 决定 3，PR #40 起开放；此前注册表只给单聊）；不开放 `create_bot`、`manage_routine`、`search_conversations`、`propose_memory`、`library_write`、`propose_skill` 与外部写入（`registry.ts` 的 `ToolOrigin` 增加 `'group'`）。
-- 有 @ 时，指令要求主助手只调用一次 `delegate_to_bot`，`delegations` 等于 `groupMentions`。`HandoffService.admit` 对群任务改为：
-  - `parent()` 接受 `origin: 'group'`，并核对群仍为 active、主助手仍是群主持；
-  - 用冻结的 `groupMentions` 代替 `namedDelegation(parent)` 解析文字；不在其中或顺序不对即拒绝（与今天同样的错误）；
-  - 子任务的 `prompt` 固定为你这条群消息的原文（主助手不能改写成员要做什么），`groupTranscript` 从父任务复制；
-  - 其余（同一位只准入一次、前一位结束后才准入下一位、预算至少剩 1 + `SUMMARY_RESERVED_REQUESTS`、版本校验、技能与记忆冻结）不变。
-- 没有 @ 时，主助手自己回答；它调用 `delegate_to_bot` 会按现有动作守卫变成提议卡（用户没点名），确认后走同一个 `admit`，目标只能是本群成员。
-- 每位成员结束时，它的回复立即作为群消息写入（不等主助手）；主助手看到 `results` 后写收尾或 `【无需收尾】`。
-- 并发：同一个群同一时间只有一条消息在进行（提交时检查该群有无未结束的父任务）；不同群、单聊之间不互相等待，受全局并发上限约束。
+主持与成员的工具按任务来源授权，用户在群里通过点名或确认卡授权交办。见[工具注册表](../../src/tools/registry.ts)、[主持指令](../../tests/group-chat-instructions.test.ts)与[成员准入和顺序](../../src/tasks/handoff.ts)。
 
 ## 7. 预算
 
-- 不新增预算种类。父子共用父任务的 `maxRequests`（默认 12），由 `familyCalls` 统计；每次请求前 `RequestBudget.reserve` 持久预留，失败与中断计入；每日上限照常。
-- 有 @ 时最少请求数 = 1（主助手交办）+ 被 @ 人数 + 1（收尾，`SUMMARY_RESERVED_REQUESTS`）。准入下一位前预算不够时，这位“没有开始：预算不够”，主助手仍能收尾。
+- 群与成员共用一次消息的预算。[预算不足时的用户结果](../../tests/group-chat-runtime.test.ts)
 - 提交前不预估或展示具体数字，只显示规则文案；工作记录里写实际用了几次（已有）。
 
 ## 8. 取消与恢复
@@ -139,7 +97,7 @@ interface GroupChat {
 
 ### 8.2 恢复
 
-宿主重启后，按现有顺序先修复取消，再继续 Outbox：父任务从 Pi Durable 记录续跑；已准入的成员由 `handoff:<父>:<成员>` 找回，不重复准入；已保存的回复直接投影，不另起请求；冻结的群记录在任务里，重启前后相同。
+恢复期间保持提交时的群记录，已发的成员回复只出现一次。下表各杀点的可执行断言见[恢复用例](../../tests/group-chat-recovery.test.ts)。
 
 ### 8.3 SIGKILL 演练（D2 新增 `scripts/group-chat-worker.ts` 与测试，参照 `multi-handoff-worker.ts`、`handoff-cancel-worker.ts`）
 
@@ -160,7 +118,7 @@ interface GroupChat {
 | 去处 | 唯一入口 | 名称一致 |
 | --- | --- | --- |
 | 一个群的对话 | 左栏里这个群的条目（2×2 成员头像小方块，悬停显示群名与人数）。群排在助手之后，用一条分隔线隔开；手机抽屉里同样位置、写群名 | 条目、顶栏、群详情身份卡都用群名 |
-| 群聊详情（右栏面板） | 群对话顶栏的群名（`.group-heading`，与助手对话的 `.bot-heading` 不同时出现） | 面板没有标题行，身份卡（群名）就是标题，与助手详情相同 |
+| 群聊详情（右栏面板） | 群对话顶栏的群名 | [面板标题和群身份的导航用例](../../tests/navigation.test.ts) |
 | 新建群聊 | 左栏“新建”按钮打开的菜单项“新建群聊” | 打开名为“新建群聊”的对话框 |
 
 - **新建入口**：现在左栏的“新建助手”改为“新建”，点开一个两项菜单：新建助手 / 新建群聊（各一行说明）。这样新建只有一个按钮、两个去处各一个入口；不在输入框 + 菜单或聊天顶栏另放建群入口。（需要你确认，见 11。）
@@ -190,11 +148,8 @@ interface GroupChat {
 ## 12. 实现与本文的差异（D2，2026-10-22）
 
 - 提议卡确认后不是把成员接进已经结束的那条消息，而是以你的名义在群里发一条 @ 这些成员的消息（内容是卡上的目标），走同一个准入、冻结与顺序；群里多一条你的消息。
-- 群里暂不开放 `ask_user`：群对话还没有提问卡界面，开放后主持提问会让消息一直等。
+- 群聊提问已接入，主持的提问和回答后续均留在原群。[群聊提问用例](../../tests/group-questions.test.ts)
 - 群输入框的 +（方向稿有）：2026-10-23 起（#28 第 1 项）直接打开文件选择，只做本次附件；常用任务与交给助手仍不在群里（交给助手用 @ 代替）。附件归属这个群（`BotAttachment.groupId`，记在主持名下），只能随这个群的消息发送。
-- 群消息不记入“成果”（成员的子任务本来也不记）。
-- 迁移 v12 的 `group_id` 是从记录生成的虚拟列（与 `bot_id`、`status` 相同），`put` 不需要单独写它。
-- K5 用新增的测试钩子 `beforeFauxReply` 停在主持第二次请求；恢复后主持重新请求一次，中断的那次记为 `interrupted` 仍计入。
-- 成员的工具与单聊交办相同：群里的成员子任务仍是 `origin: delegation`，所以它拿到交办子任务的工具集（资料读取、读网页/搜索随能力、天气、技能，以及用户在设置里开放了本机执行时的 `run_command`），不因来自群聊而另行收窄；第 6 节的允许清单只约束主持（来源 `group`）。
-- 确认卡发出的群消息记下卡片（`groupCardId`），群里与冻结的群记录都写作“你确认的交办”，不当作你打的字；卡上目标合起来超过群消息上限（8000 字）或目标成员已被移出时，卡片直接失败并写明原因。
+- 群回复可由用户手动保存为成果。[成果归属与自动候选用例](../../tests/group-results.test.ts)
+- 成员通过交办子任务获得相应工具，主持按群来源授权。[成员运行](../../src/tasks/handoff.ts) · [工具清单](../../src/tools/registry.ts) · [确认卡归属与失效](../../tests/group-chat-runtime.test.ts)
 - 撤回（审阅后决定）：撤回一条群消息时，它、主持的回复和每位成员的回复都不再进入之后的群记录；之后引用了这些回复的群消息，引用文字一并清空。已经冻结进别的任务的群记录不改写（那是模型当时读到的，与单聊 history 相同），但接口不再返回任何任务的冻结群记录。

@@ -19,19 +19,19 @@ Dailybot 是对标 Grok Bot 的个人工作助手：用自然语言创建助手�
 
 ## 颜色
 
-| Dailybot | HIG 对应（macOS / iOS） | 用在 |
-| --- | --- | --- |
-| `bg` | windowBackground / systemBackground | 页面、弹窗、输入框、菜单、白色成果卡 |
-| `surface` | underPageBackground / secondarySystemBackground | 左栏、面板卡片、设置卡片 |
-| `surface-2` | tertiarySystemFill | 助手气泡、选中项、悬停、分段轨道、灰色圆按钮 |
-| `surface-3` | secondarySystemFill | 开关关闭的轨道、进度轨道 |
-| `line` / `line-strong` | separator / opaqueSeparator | 分隔线与边框 / 要更清楚的边框 |
-| `text` / `text-2` / `text-3` | label / secondaryLabel / tertiaryLabel | 主文字 / 说明 / 时间与标签 |
-| `accent` / `on-accent` | accentColor（tint） | 薄荷：主按钮、用户的消息气泡、发送按钮 / 上面的深绿文字 |
-| `accent-strong` | （Dailybot 自有） | 深一度的薄荷，白底上 3:1：工作中的环、开关开启、未读点、焦点圈、选中描边 |
-| `accent-text` | tint 文字 | 文字按钮、链接、“计划操作已保存” |
-| `ink` / `on-ink` | （Dailybot 自有） | 悬停提示的深色填充 / 上面的白字；助手头像上的白色 spark |
-| `warn` 一组 / `danger` 一组 | systemOrange / systemRed | 只在状态点、提示条、失败卡里 |
+| Dailybot | HIG 对应（macOS / iOS） |
+| --- | --- |
+| `bg` | windowBackground / systemBackground |
+| `surface` | underPageBackground / secondarySystemBackground |
+| `surface-2` | tertiarySystemFill |
+| `surface-3` | secondarySystemFill |
+| `line` / `line-strong` | separator / opaqueSeparator |
+| `text` / `text-2` / `text-3` | label / secondaryLabel / tertiaryLabel |
+| `accent` / `on-accent` | accentColor（tint） |
+| `accent-text` | tint 文字 |
+| `warn` 一组 / `danger` 一组 | systemOrange / systemRed |
+
+具体用色及 Dailybot 自有色的语义见[颜色 token](tokens.json)。
 
 配色是 2026-10-21 用户在 [三个方案](../../directions/palette.html) 里选定的 B「薄荷」：亮薄荷做强调色、上面放深色字，用户气泡也是薄荷，面与线带薄荷；深色模式是带薄荷的深绿灰。
 
@@ -45,20 +45,11 @@ Dailybot 是对标 Grok Bot 的个人工作助手：用自然语言创建助手�
 - `warn` 与 `danger` 只做小面积填充：状态点、环；不做按钮底色，上面不放字——失败卡的“重新发送”是 `warn-soft` 底 + `warn-text`。
 - 深色由系统或账户菜单决定（`<html data-theme>`），两套值都在 token 里；组件规则不写深色分支，不写只在一种主题下可读的字面颜色。
 
-对比度（WCAG 2，浅色 / 深色）：`text` 在 `bg` 16.5:1 / 15.6:1；`text-2` 在 `bg` 8.0:1 / 11.6:1；`text-3` 在 `bg` 5.3:1 / 7.2:1，在 `surface-2` 4.7:1 / 6.1:1；`accent-text` 在 `bg` 5.2:1 / 11.7:1，在 `accent-soft` 4.7:1 / 8.8:1；`on-accent` 在 `accent` 7.9:1 / 10.3:1；`on-ink` 在 `ink` 17:1 / 9.7:1；`accent-strong` 在 `bg` 3.1:1 / 10.1:1；`warn-text` 在 `warn-soft` 6.2:1 / 9.5:1；`danger-text` 在 `danger-soft` 4.9:1 / 7.7:1。
+初始界面与桌面本地页在浅、深色下的实际文字和状态对比度见[默认配色检查](../../../../tests/theme-palettes.test.ts)。
 
 ## 字号
 
-| 样式 | 大小 / 行高 / 字重 | HIG 近似 | 用在 |
-| --- | --- | --- | --- |
-| `caption` | 12 / 1.5 / 400 | iOS Caption 1，macOS Callout | 时间、标签、说明、菜单第二行 |
-| `footnote` | 13 / 1.5 / 400 | iOS Footnote，macOS Body | 按钮与控件文字、卡片说明、分区标题 |
-| `body` | 14 / 1.65 / 400 | iOS Subheadline 与 Footnote 之间 | 聊天正文、行标题、菜单项、输入 |
-| `headline` | 16 / 1.3 / 600 | iOS Callout，macOS Title 3 | 顶栏名字、面板标题、成果卡标题 |
-| `title` | 20 / 1.3 / 600 | iOS Title 3 | 身份卡名字、弹窗与设置分区标题、成果一级标题 |
-| `display` | 28 / 1.3 / 650 | iOS Title 1，macOS Large Title | 欢迎区标题 |
-
-规则：
+字号、行高、使用场景及 HIG 对照见[排版 token](tokens.json)。
 
 - 只用这六个样式。现状 89 处 11px 逐组件迁到 `caption`；14 处 15px 迁到 `body` 或 `headline`；17 – 27px 的标题迁到 `title`。
 - 中文系统字体栈 `sans`（PingFang SC 优先，Windows 落到 Microsoft YaHei）；代码、命令输出和耗时用 `mono`。
@@ -71,16 +62,7 @@ Dailybot 是对标 Grok Bot 的个人工作助手：用自然语言创建助手�
 
 ## 圆角
 
-| token | 值 | 用在 |
-| --- | --- | --- |
-| `radius-xs` | 4 | 行内代码、复选框 |
-| `radius-s` | 8 | 输入框、芯片、菜单项、卡片里的小按钮、悬停提示 |
-| `radius-m` | 12 | 聊天里的卡（成果、提议、提问、命令）、菜单、提示条、图标按钮 |
-| `radius-l` | 16 | 面板卡片、设置卡片、左栏助手项、账户菜单、成果文档 |
-| `radius-xl` | 20 | 消息气泡、弹窗、设置对话框 |
-| `radius-2xl` | 28 | 输入框外壳、配对卡片 |
-| `radius-pill` | 胶囊 | 按钮、开关、分段控件、标签、回应 |
-| `radius-circle` | 圆 | 头像、圆按钮、状态点、滑块 |
+圆角的语义、尺寸与典型用法见[设计 token 的 radius 目录](tokens.json)。
 
 规则：嵌套时内层 = 外层 − 内边距，保持同心；同一个控件族只用一种圆角（按钮一律胶囊，现状 6 / 7 / 8 / 9px 的方角按钮待改）；弹窗 19 / 22px 统一到 `radius-xl`。
 

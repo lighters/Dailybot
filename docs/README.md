@@ -16,7 +16,7 @@
 | 做过哪些实施计划、方案选了没有 | [plans/README.md](plans/README.md)（索引） |
 | 竞品与技术调研 | 本文下方“调研”一节 |
 | 设计文档与方向稿 | 本文下方“设计”一节；方向稿的 HTML 在 [design/directions/](design/directions/) |
-| 每次迭代的经验教训 | [operations/lessons-learned.md](operations/lessons-learned.md)，开工前先读最近几节 |
+| 每次迭代的经验教训 | [operations/lessons-learned.md](operations/lessons-learned.md) |
 
 ## 目录与命名
 
@@ -34,7 +34,7 @@
 
 - 一份记录只写一次，其他地方链接它。状态变化（例如“待修”改“已修复”）改在原记录里并注明日期，不复制一份新的。
 - 方向稿选定后，把标题和状态行改成“已选 X（日期）”，决定写进 ROADMAP 或 backlog 对应条目；不删方向稿。
-- 旧文档保留历史阶段上下文（AGENTS.md）；其中的旧状态不覆盖当前代码。读旧记录时以 ROADMAP 和最新验收为准。
+- 历史记录保留当时的结论。当前能力见[路线图](../ROADMAP.md)和[验收索引](operations/README.md)。
 - 不把 `outputs/` 里的截图或日志提交进仓库。
 
 ## 调研（`research/`，按日期）

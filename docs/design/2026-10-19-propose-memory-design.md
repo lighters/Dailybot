@@ -67,7 +67,6 @@ Dailybot 已有单个助手的记忆：用户说“记住……”时，产品�
 - `src/runtime/pi-adapter.ts`：注册工具；过滤条件为 `userOrigin && live`。
 - `src/runtime/instructions.ts`：命名常量 `MEMORY_PROPOSAL_INSTRUCTION`，调整 `WEATHER_INSTRUCTION`；按工具是否开放加入。
 - `src/runtime/step-projection.ts`：`propose_memory: '提议记忆'`。
-- 界面不变：提议卡沿用 `ProposalCard` 的“记忆提议”。
 
 ## 4. 数据与兼容
 

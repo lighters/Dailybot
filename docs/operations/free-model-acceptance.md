@@ -45,7 +45,6 @@
 ## 实现决定
 
 - 网关放在本仓库 `src/gateway/`，作为独立进程使用独立数据目录，不与宿主共享数据库或锁。
-- 网关把错误类型放在响应头 `x-dailybot-free-error`；宿主只在 `dailybot-free` provider 的响应上采信它。
 - 只有 `user_quota_exhausted` 让路由在当前上海自然日跳过免费模型；`service_paused` 与 `global_quota_exhausted` 只跳过 15 分钟，运维暂停不会让用户一整天用不了。
 - 宿主兑换请求体只有 `{code}`，设备名取本机 hostname。
 - `routes.ts` 的错误处理现在在任意状态码下都显示 `AppError` 的文字；目前所有 5xx 的 `AppError` 都是静态中文文案，不含上游内容。

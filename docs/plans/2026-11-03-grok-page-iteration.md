@@ -41,7 +41,6 @@
 - `src/contracts/deliverable.ts` / `src/tasks/deliverables.ts`：每任务回复一条成果、`rootId / previousId / version`；
   `excluded` 区分已保存、候选与移除。现有 `isDeliverable` 只是长度 / 格式启发式，不等于显式 Page 发布。
 - `src/tasks/service.ts`：已有 `revisionOf`、冻结资料与重答 / 提问派生路径；不可只改普通 send 而漏掉重发、回答与恢复。
-- 群聊已有 `groupReworks`，`DeliverableService.resolve()` 明确拒绝把群成果在单聊修改；保留这一作用域边界。
 - 导出复用 `withDigest`、`ResultDocument`、现有 Markdown 下载与安全渲染，不新开成果正文账本或第二个 agent loop。
 
 ### 本轮合同决策

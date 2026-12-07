@@ -1,4 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs';
+import { Packager } from 'electron-builder';
 import { expect, test } from 'vitest';
 import { RELEASE_NAME, RELEASE_OWNER } from '../src/contracts/release';
 
@@ -19,4 +20,16 @@ test('the packaged update channel is public and production packaging still requi
   expect(publish).toContain(`owner: ${RELEASE_OWNER}`);
   expect(publish).toContain(`repo: ${RELEASE_NAME}`);
   expect(publish).toContain('private: false');
+});
+
+test('the release config disables Node launch overrides and requires the integrity-checked ASAR', async () => {
+  const packager = new Packager({ projectDir: 'desktop' });
+  await packager.validateConfig();
+  expect(packager.config.electronFuses).toMatchObject({
+    runAsNode: false,
+    enableNodeOptionsEnvironmentVariable: false,
+    enableNodeCliInspectArguments: false,
+    enableEmbeddedAsarIntegrityValidation: true,
+    onlyLoadAppFromAsar: true,
+  });
 });

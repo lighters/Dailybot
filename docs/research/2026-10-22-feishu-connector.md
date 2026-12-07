@@ -35,7 +35,7 @@
 ## 协调者决定（2026-10-22）
 
 1. 框架加了 `sendJson(…, query)`，发消息用它带 `receive_id_type=chat_id`；旧版 `message/v4/send` 已提示迁移，不用。
-2. 框架加了清单 `errorKind(status, body)`，插件按 body `code` 分类非 2xx 回复；读取遇到 `needs_reauth` 时框架换一次令牌再试；5xx 写入只认限流，其余仍为不确定。
+2. [飞书错误映射](../../src/connectors/plugins/feishu/shared.ts)和[服务回归](../../tests/connector-feishu-service.test.ts)记录接入结果。
 3. 写入核对采用 (a)：按“应用发出 + 正文相同 + 时间不早于发送（减时钟余量）”匹配，接受可能把另一条相同正文认作本条的风险，写进验收记录与工具描述。
 4. “添加文档应用”共享来的文档无法授权，今晚不做，记为限制（需要按 id 校验单个资源的钩子）。
 

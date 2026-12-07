@@ -21,15 +21,15 @@
 
 ## 2. 现状依据与证据边界
 
-| 已核对的现状 | 源码依据 | 本稿增量 |
+| 2026 年 11 月 4 日的界面与能力 | 源码入口 | 本稿增量 |
 | --- | --- | --- |
 | 设置存在“用量与预算”，没有独立模型设置分区 | [SettingsDialog.tsx](../../web/src/SettingsDialog.tsx)、[settings-hash.ts](../../web/src/settings-hash.ts) | 新增模型服务分区；旧模型入口改为同一目的地 |
 | 首次连接已有 DeepSeek / Kimi 推荐、更多服务、连接并测试、分类错误 | [ConnectModelDialog.tsx](../../web/src/ConnectModelDialog.tsx) | 将其连接组件与后续管理共用，保留入口上下文 |
-| 后续管理表单以“保存 API key”提交，未传 `verify: true` | [ModelPanel.tsx](../../web/src/ModelPanel.tsx) | 统一显式测试动作，不用保存成功代替模型可用 |
-| 凭据、OAuth、目录、健康状态、自动路由由 ModelService 统一管理 | [service.ts](../../src/models/service.ts) | 扩展只读连接健康投影，不新增模型服务实现 |
-| API Key 校验为 15 秒、16 token 上限的最小请求；先校验再保存 | [key-verification.ts](../../src/models/key-verification.ts) | 复用现有实现和限额，不用实际对话作连通性测试 |
+| 后续管理的连接表单 | [ModelPanel.tsx](../../web/src/ModelPanel.tsx) | 测试是显式动作，保存前应给出连接结果 |
+| 宿主模型连接 | [ModelService](../../src/models/service.ts) | 复用同一服务扩展只读连接健康投影 |
+| API Key 的最小探测请求 | [验证限额](../../src/models/key-verification.ts) | 复用有限额的探测，避免用实际对话作连通性测试 |
 | Magpie 是服务与目录检查，不证明对话生成成功 | [magpie.ts](../../src/models/magpie.ts) | 状态明确写“目录可读”，不写“真实回复已验证” |
-| 密钥为宿主本地受限权限文件、临时文件加 rename 写入 | [credentials.ts](../../src/models/credentials.ts) | 文案只称“保存在此宿主”，不声称已使用 Keychain 或端到端加密 |
+| 凭据保存 | [文件存储](../../src/models/credentials.ts) | 文案只称“保存在此宿主”，避免承诺 Keychain 或端到端加密 |
 
 Alma 的本轮界面观察见统一交付记录；既有[安装包研究](../research/2026-11-04-alma-local-implementation.md)
 只作静态补充。没有因为界面显示授权方式就认定该账号、订阅或网络一定可用。

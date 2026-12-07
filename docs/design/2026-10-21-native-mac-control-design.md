@@ -15,7 +15,7 @@
 | 正式执行链 | bootstrap 创建 ComputerCapability、恢复状态并注入 PiAdapter，工具名 run_command | `src/app/bootstrap.ts`、`src/runtime/pi-adapter.ts`、`src/tools/computer-tool.ts` |
 | 执行与审批 | LocalExecutor 启动登录 shell；支持逐条确认、取消、超时、输出限制、审计、重启后结果未知 | `src/computer/{capability,commands,executor,risk,settings}.ts` |
 | 设备权限 | 设置、批准、停止仅本机回环请求允许；配对手机可读状态 | `src/devices/access.ts`、`src/api/routes.ts` |
-| 桌面端 | Tauri 2 薄客户端，Node launchd 宿主独立运行 | `desktop/src-tauri/` |
+| 桌面端 | Electron 连接独立的 launchd 宿主 | [宿主管理](../../desktop/electron/src/host.ts) |
 | GUI 规划 | R6-04 已要求独立签名原生 helper、应用名单、租约、可见指示与停止 | [路线图](../../ROADMAP.md) |
 | 验收 | 已有 Faux + 真实子进程、HTTP、恢复及浏览器验收记录；真实模型和安装后的桌面命令闭环仍待验收 | [验收记录](../operations/local-computer-acceptance.md) |
 
@@ -23,14 +23,14 @@
 当前宿主已经在这台 Mac 上，“连接本机”无需先建云端设备注册、WebSocket 或远程桌面。
 
 需保留的边界：命令 cwd 在 home 下不代表文件访问被限制在 home；关键词风险匹配也不是沙箱。localhost 检查限制的是其他设备，不能阻挡同用户本机进程。
-历史验收记录列过 capability_calls 对账不精确等问题；2026-10-21 复核 `530e32a` 时，源码已按命令 id 精确结算，仅旧随机 id 有兼容兜底。其他历史问题应逐项查源码，不能直接当作当前缺陷；新增 GUI 仍按精确 actionId 结算。
+新增 GUI 仍按精确 actionId 结算。
 
 ## 2. 从 Grok Bot / Cue 取舍
 
 依据：[本地安装包研究与证据边界](../research/grok-cue-local-computer-2026-10-21/README.md)。
 两份本地样本完整性校验异常，因此这些发现用于架构参考，不作为官方发行包或运行效果证明。
 
-- 采用 Grok 的“宿主 → stdio 原生 helper”、按任务与目标应用约束的思路，保留 Dailybot 的 Node/Pi/Tauri。
+- 采用 Grok 的“宿主 → stdio 原生 helper”、按任务与目标应用约束的思路，保留 Dailybot 的 Node/Pi 宿主与桌面客户端。
 - 参考 Cue 将设备连接、电脑操作与实时远控分开的设计；本期仅增加电脑操作。
 - 不增加 Go operator、QuickJS 脚本环境、WebRTC 视频流、第二套 agent loop 或第二个数据库宿主。
 - 不把 `src/capabilities/gateway.ts` 直接当现成主链：它依赖独立 WorkContext。新能力接正式 PiAdapter 和任务记录，复用 ProductStore 与预算。
@@ -40,7 +40,7 @@
 
 ```mermaid
 flowchart TD
-  UI[Tauri / 本机 Web] --> Host[现有 Fastify / 单 Node 宿主]
+  UI[桌面客户端 / 本机 Web] --> Host[现有 Fastify / 单 Node 宿主]
   Phone[配对手机：状态] --> Host
   Host --> Pi[现有 RuntimePort / PiAdapter]
   Pi --> Shell[现有 run_command / ComputerCapability]
@@ -124,7 +124,7 @@ GUI 任务结束后再释放该互斥限制；其他 Bot/Routine 的命令应显
 | `src/storage/migrations.ts` | 新增 GUI 表/索引与精确调用关联；旧 shell 行及设置保持原义，缺失 GUI 设置按关闭处理 |
 | `src/api/routes.ts`、`src/devices/access.ts` | 新增授权/观察/动作审批/停止接口；本机校验与来源校验；配对手机返回脱敏投影 |
 | `desktop/native-helper/`（新增） | Swift app：权限引导、AX、窗口截图、TextEdit 适配、目标验证、运行指示/停止、stdio 协议 |
-| `desktop/src-tauri/`、`scripts/package-payload.ts`、`scripts/release.ts` | 打包独立 helper、稳定签名身份、版本兼容与升级回退；Tauri 仅引导打开权限界面 |
+| `desktop/electron/`、`scripts/package-payload.ts`、`scripts/release.ts` | 打包独立 helper、稳定签名身份、版本兼容与升级回退；桌面壳仅引导打开权限界面 |
 | `web/src/ComputerSettings.tsx`、`ComputerStatus.tsx`、聊天卡片 | 显示 GUI 独立状态、目标授权、动作确认及停止；沿用已有入口，更新 Design/panel 合同，不增加重复入口 |
 | `tests/` 与操作验收文档 | 权限负例、竞争、参数替换、撤权、helper 崩溃、真实 macOS 闭环；不把 mock 当系统权限验收 |
 

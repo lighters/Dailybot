@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { parseTokens, TOKENS_SOURCE } from '../scripts/sync-tokens.js';
 import { describe, expect, it } from 'vitest';
 import {
   BUILTIN_PALETTES,
@@ -233,4 +234,21 @@ describe('theme palette import and export', () => {
     });
     expect(() => exportPalette({ ...palette, light: { background: '#ffffff', accent: 'red' } })).toThrow(Error);
   });
+});
+
+const defaultContrastPairs: [string, string, number][] = [
+  ['text', 'bg', 4.5], ['text-2', 'bg', 4.5], ['text-3', 'bg', 4.5], ['text-3', 'surface-2', 4.5],
+  ['accent-text', 'bg', 4.5], ['accent-text', 'accent-soft', 4.5], ['on-accent', 'accent', 4.5],
+  ['on-ink', 'ink', 4.5], ['accent-strong', 'bg', 3], ['warn-text', 'warn-soft', 4.5],
+  ['danger-text', 'danger-soft', 4.5],
+];
+
+describe('default CSS before a palette is applied', () => {
+  const defaults = parseTokens(readFileSync(TOKENS_SOURCE, 'utf8'));
+  for (const mode of MODES) {
+    it.each(defaultContrastPairs)(`default ${mode} %s on %s meets %s:1 contrast`, (foreground, background, threshold) => {
+      const color = (name: string) => defaults[mode].get(`--${name}`) ?? defaults.light.get(`--${name}`) ?? '';
+      expect(contrast(color(foreground), color(background))).toBeGreaterThanOrEqual(threshold);
+    });
+  }
 });

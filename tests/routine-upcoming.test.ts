@@ -4,6 +4,13 @@ import { upcomingRuns } from '../src/routines/schedule.js';
 // While setting a plan the user sees when it will actually run, in Shanghai time, before saving it.
 const WED_2026_10_21_23_30_SHANGHAI = Date.parse('2026-10-21T15:30:00Z');
 
+test('截止日最后一分钟可列出，上海次日零点不再列出', () => {
+  const schedule = { kind: 'interval' as const, intervalMinutes: 5 };
+  const end = '2026-12-04';
+  expect(upcomingRuns(schedule, Date.parse('2026-12-04T15:54:00Z'), 2, end)).toEqual(['2026-12-04T15:59:00.000Z']);
+  expect(upcomingRuns(schedule, Date.parse('2026-12-04T15:55:00Z'), 1, end)).toEqual([]);
+});
+
 test('工作日 09:00 从周三深夜起的下三次是周四、周五和下周一', () => {
   const runs = upcomingRuns(
     { kind: 'calendar', timeZone: 'Asia/Shanghai', weekdays: [1, 2, 3, 4, 5], times: ['09:00'] },

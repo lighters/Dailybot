@@ -34,13 +34,9 @@
 
 统一接口沿用 `SearchProvider`（`src/connectors/search.ts`）：`search(query, { limit, signal }) → SearchHit[]`（标题、网址、摘要，可选日期）。
 
-| 顺序 | 提供方 | 条件 | 请求 | 说明 |
-|---|---|---|---|---|
-| 1 | MiniMax | 已连接 `minimax-cn`（`api.minimaxi.com`）或 `minimax`（`api.minimax.io`） | `POST /v1/coding_plan/search`，`Authorization: Bearer <已连接的 key 或 OAuth access>`，body `{ q }`；返回 `organic[{title, link, snippet, date}]`，`base_resp.status_code` 非 0 视为失败 | 计入用户的 MiniMax 套餐额度；按量计费的 Key 可能不支持，失败时如实报错并换下一个 |
-| 2 | 智谱 | 已连接 `zai` 或 `zai-coding-cn` | `POST https://open.bigmodel.cn/api/paas/v4/web_search`，body `{ search_engine: 'search_std', search_query, count }`；返回 `search_result[{title, link, content, publish_date}]` | 约 ¥0.01/次，由用户的智谱账号支付 |
-| 3 | Exa（公共服务） | 总是可用 | `POST https://mcp.exa.ai/mcp`，JSON-RPC `tools/call` → `web_search_exa`，无需 Key | 免费、有频率限制；境外服务，没有代理的国内网络可能不通 |
+模型账号对应的搜索接口、响应转换和回退顺序见[搜索链](../../src/connectors/search-chain.ts)与[离线请求用例](../../tests/search-chain.test.ts)。
 
-- **选择规则**：每次搜索时按上表顺序取第一个可用的；调用失败（网络、HTTP 错误、业务错误码、超时）就换下一个，本次运行里记住失败的提供方不再重试。全部失败时返回“搜索服务暂时不可用”。
+选择服务时需考虑用户套餐是否覆盖 MiniMax 搜索、智谱按账号计费与境外公共搜索的网络可达性。
 - **凭据**：读取 Dailybot 自己保存的模型凭据（`credentials.json`），不读环境变量，不读其他应用的凭据。Key 只放在请求头里，不进入日志、事件、任务输入或工具结果。
 - **隐私**：搜索词会发送给当前使用的提供方。设置页写明这一点。
 - **开发与测试**：`DAILYBOT_SEARCH_PROVIDER=faux` 仍然优先，用于离线开发和测试。

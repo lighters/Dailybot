@@ -4,7 +4,7 @@
 用户需求见 [产品 PRD](dailybot-prd.md)，排期见 [ROADMAP](../../ROADMAP.md)，现行交互见 [Design](../../Design.md)。
 第 5–8 节保留早期设计合同，按节标明未接入范围；这些草案不能覆盖现行代码或自动成为实施要求。
 
-> **实现边界说明**：主宿主（`openApplication`，`src/app/bootstrap.ts`）已落地按需 Bot 创建、单聊与群聊（方向 A）、最多 3 位专业 Bot 顺序交办（`src/tasks/handoff.ts`）、资料快照与检索、成果版本链、可控记忆（Bot 级与全局共用）、技能、定时与新邮件触发计划、目标（Goals A）与动态（Feed C）、连接器插件框架 v2、本机命令执行、持久请求预算及恢复退避。文中涉及 `Project` 范围、`DelegationRequest` 并行协议与 `MeetingExtraction` 专用 schema 的部分位于独立离线扩展（`openWorkApplication`，`src/app/work-application.ts`），在完成 R2-00 / R3-01 收敛前不视为已接入主宿主 HTTP / Web。
+主宿主的服务接线在 [openApplication](../../src/app/bootstrap.ts)。Project、DelegationRequest 和 MeetingExtraction 属于[独立离线扩展](../../src/app/work-application.ts)。后者接入 HTTP / Web 前仍需完成 R2-00 / R3-01 的合同收敛。
 
 ## 1. 目标、假设与完成标准
 
@@ -26,7 +26,7 @@ Dailybot 是面向用户日常工作的常驻助手。用户可以一句话创�
 ## 2. 早期 MVP 范围（历史参考）
 
 以下表格与演示路径保留 2026-10-13 设计意图，不是当前验收清单；其中日历、任务系统写入和项目记忆未作为本轮必选项。
-当前范围只按 [PRD](dailybot-prd.md) 与 Roadmap 四项推进，不重新启动下面的整包 MVP。
+当前交付范围见 [PRD](dailybot-prd.md) 与[路线图](../../ROADMAP.md)。
 
 ### 2.1 原计划交付
 
@@ -82,42 +82,28 @@ flowchart TD
     APP --> FILES[成果与附件目录]
 ```
 
-现行技术栈：TypeScript、Node.js 24.19+、pnpm、Fastify、React/Vite、Vitest、SQLite；
-Pi Durable / Pi AI / Chord 锁定 1.1.0，依赖精确版本见 `package.json`。上图是职责分层，不代表独立进程或所有目标模块均已接入。
+运行版本与依赖见 [package.json](../../package.json)。图中方框表示职责，实际进程和存储在[宿主入口](../../src/app/bootstrap.ts)装配。
 
 - API、调度器与 Pi Harness 由一个受监督进程承载；浏览器仅负责交互。
-- `runtime.sqlite` 保存 Pi 执行状态；`product.sqlite` 保存产品状态；`artifacts/` 保存成果。
 - 不向 Pi 内部表直接写 SQL。产品服务不复制或改写 Pi 的执行 checkpoint。
 - 不使用 Redis、独立消息队列、向量数据库或 A2A；需要时按已有接口扩展。
 - 默认仅监听本地地址；远程访问必须增加认证、HTTPS 和可信网络入口后启用。
 
 ## 4. Pi Durable 的职责边界
 
-Pi Durable 承担会话与任务执行恢复，包括模型、工具循环和子任务。当前 API 为 experimental，必须锁版本；内置 SQLite storage 由单进程持有。中断工具是否重放取决于 replay 策略，不能由此推导外部动作恰好执行一次。[运行时资料 S2](#14-参考资料与证据边界)
+当前 API 为 experimental，必须锁版本；工具中断后的重放取决于具体策略，不能据此保证外部动作只执行一次。[运行时资料 S2](#14-参考资料与证据边界)
 
-| 领域 | Pi Durable Adapter 的职责 | Dailybot 的职责 |
-|---|---|---|
-| 对话 | 执行输入、恢复会话、暴露持久结果 | 用户身份、项目、产品聊天与会话 ID 关联 |
-| 执行 | 模型轮次、工具任务、子任务和恢复 | 用户目标、业务完成条件、预算、结果审阅 |
-| 协作 | 持久父子任务与会话关联 | 用户 Bot 身份与版本、委派协议、权限范围、成果汇总 |
-| 状态 | 提供运行时事实 | 投影用户可理解的 Task/Run 状态；保存历史终态 |
-| 工具 | 调用注册工具并验证工具参数 | 资源授权、凭据获取、外部操作与审计 |
-| 记忆 | 会话上下文与执行用状态 | 可更正、可撤销、带来源的长期记忆 |
-| 调度 | 处理已进入运行时的工作 | 日历触发、错过执行策略、重复事件与通知 |
-| 成果 | 返回模型与工具输出 | 成果落盘、版本、来源、下载、完整性验证 |
-| 动作 | 恢复工具执行过程 | 授权、幂等键、执行尝试、外部回执、结果核对 |
+产品调度器决定日历触发、错过执行和去重，Pi 接收已准入的工作。
 
-Dailybot 不重写第二套模型 agent loop。主助手与专业 Bot 都由同一个适配层驱动；产品层通过 `RuntimePort` 接口接入，Pi 类型不泄露到 UI 或 Connector。
-
-RuntimePort 是自定义接口，具体签名见实现计划，不承诺是上游 SDK 原生 API。适配层必须验证：输入去重、子任务恢复、取消行为、结果持久化、事件重连和版本变化。
+产品层经 [RuntimePort](../../src/runtime/port.ts) 调用 Pi；执行恢复与稳定身份由[运行时合同测试](../../tests/runtime.contract.test.ts)核对。
 
 工具显示列表只是可发现性，不能代替授权。主宿主工具经注册表筛选，并沿用各产品服务的身份、意图与版本检查。
-只读联网默认开启且可关闭；`run_command` 已有本机模式、确认、风险扫描与审计，不能描述为没有 shell 能力或完整安全沙箱。
+`run_command` 已有本机模式、确认、风险扫描与审计，不能描述为没有 shell 能力或完整安全沙箱。
 新 Connector 经可信上下文与 Gateway 校验；未来 MCP 不因工具描述或清单出现而获得授权。
 
 ## 5. 主助手与专业 Bot 的协作
 
-**现行边界**：创建与生命周期见 `src/bots/service.ts`；主助手不能归档或接任；复制不继承授权、记忆或计划。
+主助手的归档与复制边界见[生命周期回归](../../tests/bot-lifecycle.test.ts)。
 主链 `src/tasks/handoff.ts` 最多 3 位按点名顺序执行，禁止递归；补充要求与改稿走新任务，不提供原地 steer API。
 
 **以下 5.0–5.3 的角色 / 委派协议为历史目标合同**：可选模板字段、个人收件箱 Project、主助手接任、steer、
@@ -181,20 +167,9 @@ BotDefinition 是长期角色配置；BotRun 是一次任务执行。Bot 不等�
 
 ### 5.2 委派协议
 
-每个 DelegationRequest 必须包含：
+离线扩展在 [DelegationRequest 和 BotResult](../../src/contracts/work.ts) 中定义请求与结果字段。委派固定本轮目标、资料、授权与预算；父任务接收结果时需能区分当前版本和历史版本。[委派回归用例](../../tests/work-delegation.test.ts)
 
-| 字段 | 含义 |
-|---|---|
-| delegationId / parentRunId / taskRevision | 稳定身份、父任务和用户目标版本 |
-| botId / roleVersion / skillVersion | 本次角色配置 |
-| objective / acceptanceCriteria | 明确目标与完成条件 |
-| projectId / inputRefs / evidenceRefs | 项目范围和输入资料引用 |
-| capabilityScope / grantRefs | 允许的能力、资源和授权记录 |
-| budgetReservationId / deadlineAt | 已预留预算和截止时间 |
-
-BotResult 必须包含：`delegationId`、`taskRevision`、`status`、`summary`、`artifactRefs`、`evidenceRefs`、`findings`、`uncertainties`、`proposedActions`、`usage`。
-
-`status` 限定为 `succeeded | partial | failed | cancelled`。发现事实必须绑定 Evidence ID；无来源的建议标记为建议。期限、责任人无法确定时保留空值和待核原因，不自动补成当前用户或任意日期。
+报告中的事实附证据 ID。无来源的建议标为建议。期限或责任人无法确定时保留空值和待核原因。
 
 ### 5.3 执行、合并与恢复
 
@@ -204,7 +179,7 @@ BotResult 必须包含：`delegationId`、`taskRevision`、`status`、`summary`�
 4. 默认等待全部子任务结算，允许部分结果交付；任一失败不会抹去另一个已完成成果。
 5. 主助手验证结果 schema、资料范围、任务版本和来源，合并并标明冲突。
 6. 业务任务只有在成果存在且满足验收条件后才能进入 succeeded；模型说“完成”不构成完成。
-7. 已完成委派恢复时复用原成果；未完成委派按其工具恢复策略处理，不新建重复 BotRun。
+7. 已完成委派恢复时复用原成果。
 
 主宿主当前通过 `src/tasks/handoff.ts` 支持每个主任务最多点名 3 个专业 Bot 按顺序依次执行（共享父任务请求预算与本次材料快照，前序结果作为后续参考），全局并发上限（1~8）与每日/每任务请求预算可在设置 →“用量与预算”中调整；无递归委派。Bot 创建数量不与并发名额绑定；空闲 Bot 不产生常驻模型调用，超出并发的任务排队。
 
@@ -214,10 +189,7 @@ BotResult 必须包含：`delegationId`、`taskRevision`、`status`、`summary`�
 
 ## 6. 产品数据与状态归属
 
-**当前事实**：`src/contracts/domain.ts` 的 TaskStatus 只有 `queued / running / succeeded / failed / cancelled`。
-等待确认由相关卡片投影，恢复等待由 `recoveryRetry` 表达；部分交付由子任务 / 成果事实呈现，不新增假终态。
-Goal 的 `goalContext` 仅是冻结背景，不是精确进展归属；补强需求见 PRD P-01。
-产品状态在 `product.sqlite`，Pi 执行在 `runtime.sqlite`；恢复复用原 Task / Run / Conversation。
+现行任务状态、冻结的目标归属和资料快照见 [TaskRecord](../../src/contracts/domain.ts)。目标背景与任务归属各有字段；跨重启归属见[目标恢复测试](../../tests/goals-recovery.test.ts)。
 
 **以下 6.1–6.2 为历史目标模型与一致性设计参考**：Project、统一 Evidence / Artifact、额外 Task 状态和输入键格式
 不等于当前主宿主 schema。实际持久化与原子边界以 `src/tasks/service.ts`、`dispatcher.ts`、`src/runtime/` 为准。
@@ -228,18 +200,18 @@ Goal 的 `goalContext` 仅是冻结背景，不是精确进展归属；补强需
 |---|---|---|
 | Workspace / Project | ownerId、scope、资料来源、项目摘要引用 | 产品库 |
 | BotDefinition / BotProfileVersion | 名称、职责、外观、展示属性、active/archiving/archived 状态、角色版本、模型与能力配置 | 产品库 |
-| BotChat | botId、产品聊天 ID、消息与 Task 引用；创建无需打开 Pi 会话 | 产品库 |
+| BotChat | botId、产品聊天 ID、消息与 Task 引用 | 产品库 |
 | Task | originBotId、executorBotId、目标、验收条件、revision、当前 Run、状态 | 产品库 |
 | Run / Delegation | Pi 标识、角色版本、预算、输入与输出引用 | 产品库；执行 checkpoint 在 Pi |
-| Evidence | source URI、读取时间、来源版本/hash、定位、授权 scope | 产品库与快照文件 |
-| Artifact | 路径、MIME、hash、版本、任务与来源引用 | 产品库与成果目录 |
+| Evidence | [work 扩展的证据类型](../../src/contracts/work.ts) | 产品库与快照文件 |
+| Artifact | [work 扩展的成果类型](../../src/contracts/work.ts) | 产品库与成果目录 |
 | Memory | 类型、botId（可空）、项目、内容、来源、版本、状态、更新时间 | 产品库 |
 | ActionProposal / Grant | 具体动作、payload hash、资源、授权人、有效期 | 产品库 |
 | ExecutionAttempt / Receipt | 幂等键、请求状态、远端 ID、结果与核对历史 | 产品库 |
 | Routine / Occurrence | 计划、时区、发生时间、去重键、执行关联 | 产品库 |
 | Notification / Outbox | 原因、关联成果、去重键、已读状态 | 产品库 |
 
-不保存 Connector 密钥到实体、模型上下文、日志或成果。密钥通过服务端凭据引用解析；文档保存引用与最小必要快照，不默认复制整个用户资料库。
+不保存 Connector 密钥到实体、模型上下文、日志或成果。文档保存引用与最小必要快照，不默认复制整个用户资料库。
 
 ### 6.2 状态与跨库一致性
 
@@ -257,11 +229,11 @@ Run 保存运行原因、阶段和最后检查点引用；`waiting_user` 必须�
 
 运行时临时事件用于界面进度，持久结果用于完成判断。UI 重连先读完整快照再续接事件；不假设事件流会永久保存所有终态。
 
-成果先写临时文件并原子改名，再注册 Artifact；崩溃留下的未注册文件进入修复队列，未完整文件不成为可下载成果。Artifact 发布和 Task 终态更新在产品库同一事务完成。
+成果先写临时文件，再原子改名；未完成的文件不对外提供。离线扩展的注册与父任务终态见[同事务提交及回滚用例](../../tests/work-store.test.ts)。
 
 ## 7. 工具、授权与外部动作
 
-**现行边界**：连接器写入经具体确认卡，意图先保存、派发与回执分别记录；结果未知先读回，不盲目重发。
+主宿主的确认与读回边界见[连接器进程恢复用例](../../tests/connector-write-recovery.test.ts)。
 按任务冻结范围与当前有效授权共同限制；撤权不能被旧快照覆盖。实现入口为 `src/connectors/framework/`。
 
 **以下 7.1–7.2 为目标合同参考**：统一 projectId / Grant / ExecutionAttempt 字段与状态图不是主宿主完整 schema；
@@ -297,9 +269,9 @@ stateDiagram-v2
 
 Grant 绑定 actionType、target、payloadHash、taskRevision、批准人和有效期。已有明确授权覆盖时直接执行；新增批准只放在具体动作边界。草稿内容、目标或范围发生实质变化需新授权；服务重启本身不使授权失效。
 
-幂等键使用 `workspaceId + actionId` 的稳定组合，不能每次尝试重新生成。执行前事务写入 Attempt 并预留动作身份；执行后写 Receipt。
+幂等键使用 `workspaceId + actionId` 的稳定组合，不能每次尝试重新生成。
 
-首版任务系统写入必须至少支持原生幂等键，或可可靠查询的唯一客户端标识。若两者都不支持，该 Connector 只能生成任务草稿；不能宣布受控写入验收完成。
+首版任务系统写入必须至少支持原生幂等键，或可可靠查询的唯一客户端标识。若两者都不支持，该 Connector 只能生成任务草稿。
 
 超时、进程退出和用户取消不能自动判断写入失败。进入 outcome_unknown 后先核对，禁止盲目重发；无法确认则向用户展示待核状态、目标和尝试时间。
 
@@ -307,15 +279,13 @@ Grant 绑定 actionType、target、payloadHash、taskRevision、批准人和有�
 
 ## 8. 记忆、证据与成果
 
-**现行边界**：用户共用与 Bot 专用记忆经确认保存；技能库可编辑、导入、提议并按助手启用，均有任务冻结快照。
-资料检索与分段读取、成果版本 / 导出已有；项目记忆、强制 Evidence ID 与专用会议 schema 尚未接入完整主聊天闭环。
+项目记忆、强制 Evidence ID 与专用会议 schema 尚未接入完整主聊天闭环。
 
 **以下为早期目标设计参考**，其中项目范围、来源撤销的完整语义与结构化导出不构成已交付声明。
 
-- 用户记忆：用户明确要求保存的偏好和稳定规则；工作区范围的偏好可供所有 Bot 使用。
+- 用户记忆：用户明确要求保存的偏好和稳定规则。
 - Bot 记忆：仅供该 Bot 使用的职责经验与明确保存的偏好，不自动提供给其他 Bot；协作仅传递本任务必要摘要与来源。
 - 项目记忆：由可定位来源生成的项目摘要；更新时生成新版本。
-- 任务上下文：本次临时材料与过程，不自动提升为长期记忆。
 - 流程知识：版本化 Skill，首版由项目配置提供并人工维护。
 
 检索先按 owner、botId、project、有效状态和资料 scope 过滤，再搜索。首版用 SQLite 全文检索或简单结构化查询；未证明必要前不引入 embedding。
@@ -332,46 +302,19 @@ Routine 的创建/修改由用户明确指令或 UI 操作触发；助手仅建�
 
 - 支持每天、工作日、指定星期、多时间点、固定间隔、一次性时间（默认 Asia/Shanghai 时区，支持可选截止日期与“只在结果有变化时提醒我”），以及基于已授权 IMAP 邮箱文件夹的新邮件到达事件触发（每 5 分钟只读检查一次）；保存计划版本和下一次触发时间 / 邮件游标。
 - 每次执行有唯一 occurrenceKey（或邮件事件标识），写入同一产品事务后再提交 Run。
-- 运行中的单宿主到点调度；睡眠 / 关机不执行，恢复后错过周期按现行合并补跑规则处理，不新增 `missed` 状态或 24 小时跳过承诺。
-- 同一 Routine 不重叠执行：前一轮仍运行时，新一轮跳过并记录原因。
-- 现行通知服务处理计划结果；无变化可不通知，但判断仍可能消耗模型请求，不承诺无模型的变化检测。
+- 睡眠 / 关机不执行，恢复后错过周期按现行合并补跑规则处理，不新增 `missed` 状态或 24 小时跳过承诺。
+- 无变化可不通知，但判断仍可能消耗模型请求，不承诺无模型的变化检测。
 - 等待命令确认的本机通知是 R4-10 计划增量，见 PRD P-04；目标通知归属与手机推送不能提前视为已实现。
 
-模型请求使用持久预算预留：上海自然日、每任务、父子共享与全局并发共同约束；恢复不重新获得额度。
-用户设置、不可调的请求超时与运行边界分别以 `src/models/`、`src/runtime/budget.ts` 和 `src/tasks/dispatcher.ts` 为准，
-本文不另定义 15 分钟 Run 上限或声称所有参数可调。
-
-调用前事务预留次数；成功后登记 usage；中断而无法确认消耗的预留不退回。流开始前每次请求按自动选型最多尝试 3 个冻结候选（每个一次并计入 `RequestBudget`）；流开始后中断不自动重放模型请求。Dispatcher 准入或投影恢复异常采用持久 `recoveryRetry` 截止时间与 1s~60s 有界退避（R5-03），已保存的成功模型结果只补投影、不重复请求。
+预算计数与日界由[预算测试](../../tests/budget-settings.test.ts)核对；流开始后的中断与候选重试见[重试测试](../../tests/provider-retry.test.ts)，已保存的结果见[调度恢复测试](../../tests/dispatcher-retry-recovery.test.ts)。
 
 默认不填写金额预算；价格未知时只能展示请求次数与档位，不能虚构精确成本。模型按任务类型与档位自动路由（见 [模型自动选型设计](2026-10-16-model-auto-routing-design.md)）。
 
 ## 10. UI 与接口
 
-界面布局、唯一入口清单与交互规则以 [Design.md](../../Design.md) 为唯一权威来源：左侧可展开图标栏（主助手、专业助手、群聊、新建、待处理、目标、成果、展开、账户），中间为选中助手或群聊的对话主上下文，顶栏仅放当前身份（点击打开助手详情或群聊详情），右侧为单一无页签面板（助手详情 / 群聊详情 / 成果 / 待处理 / 目标五选一）。
+用户在原聊天处理任务、交办、提议、提问和命令。跨聊天面板只汇总同一后端事实。入口归属见[界面清单](../../Design.md#入口清单)，实际渲染关系见[导航用例](../../tests/navigation.test.ts)。
 
-任务、交办、提议确认、提问、本机命令和动态均以卡片形态回到原聊天；左栏面板仅做跨聊天索引，不另建第二套状态账本。进度只显示已发生事实（如步骤时间线与耗时），不生成虚假完成百分比。
-
-主宿主核心 HTTP 接口（`src/api/routes.ts`）：
-
-| 方法与路径 | 用途 |
-|---|---|
-| `GET /api/bots` · `POST /api/bots` · `PATCH /api/bots/:id` | 列表与活动、创建、更新名称 / 职责 / 置顶 / 隐藏 |
-| `POST /api/bots/:id/duplicate` · `/archive` · `/restore` | 复制、归档、恢复（后两项沿用相同 Bot 路径前缀） |
-| `GET /api/bots/:id/chat` · `POST /api/bots/:id/messages` | 聊天读取、带 `requestId` 的消息提交 |
-| `GET /api/groups` · `POST /api/groups` · `POST /api/groups/:id/messages` | 群列表、创建、点名消息；修改 / 归档另有路由，见 `group-routes.ts` |
-| `POST /api/tasks/:id/cancel` · `/retry-reply` · `/retry-simulation` | 停止、补充已保存操作的回复、模拟消息真实重答（同 Task 路径前缀） |
-| `POST /api/proposals/:id/confirm` · `POST /api/proposals/:id/dismiss` | 确认或放弃提议，外发正文可按合同编辑 |
-| `POST /api/questions/:id/answer` · `POST /api/questions/:id/dismiss` | 回答或跳过提问 |
-| `POST /api/computer/commands/:id/decision` · `/stop` | 本机命令批准 / 拒绝、停止（同命令路径前缀） |
-| `GET /api/bots/:id/details` · `POST /api/bots/:id/routines` | 详情含计划列表、创建计划；修改 / 状态 / 立即运行 / 邮件试运行各有路由 |
-| `GET /api/deliverables` · `POST /api/tasks/:id/deliverable` | 成果检索、保存 / 取消指定任务的成果 |
-| `GET /api/goals` · `POST /api/goals/:id/actions` · `POST /api/goals/:id/routines` | 目标列表、状态操作、已有计划关联 |
-| `GET /api/pending` · `GET /api/permissions` | 待处理、权限的只读投影；不是批准或撤销接口 |
-| `GET /api/connectors` · `GET /api/skills` · `GET /api/memories` | 连接器目录、技能、共用记忆读取；授权和写入各有独立路由 |
-| `GET /api/models` · `GET /api/events` · `GET /api/health` | 模型状态、事件流、健康；设置写入另有路由 |
-
-此表仅作入口导航，非完整 API 合同；实际方法、body、幂等与版本条件以路由 schema 和服务实现为准，不能给只读接口附加写语义。
-登录凭据不进入模型、SSE 或浏览器持久存储。早期草案的 steer 与统一 action authorize 路径不是现行主宿主接口。
+[主宿主路由](../../src/api/routes.ts)和[群聊路由](../../src/api/group-routes.ts)定义 HTTP 方法、请求校验和处理入口。主宿主调用示例见 [HTTP 测试](../../tests/http.test.ts)；早期目标合同中的 steer 和统一动作授权见第 5、7 节。
 
 ## 11. 常驻部署与维护
 
@@ -379,7 +322,7 @@ Routine 的创建/修改由用户明确指令或 UI 操作触发；助手仅建�
 
 - 启动时先取得独占宿主锁、加载版本配置和数据库，再恢复 Outbox、Pi 工作与调度。
 - 停止时停止接收新任务，取消执行上下文并持久保存状态；超时工具作为中断处理。
-- 授权撤销或缺少 Connector 时显示 blocked 原因；不能换成模拟 Connector 继续。
+- 授权撤销或缺少 Connector 时显示 blocked 原因。
 - 备份使用 SQLite 一致性快照并关联 Artifact 清单，不能只复制活动数据库主文件。
 - Pi 与产品库升级分别执行；升级前停止任务并备份，执行合同与恢复测试后再切换。无法迁移的任务保留可检查状态，不随意清库重建。
 - 日志记录 runId、toolId、状态、耗时、错误码与预算；默认不记录全文、原始密钥或全部附件。

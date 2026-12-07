@@ -1,6 +1,7 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { CHECKED_SOURCE, findViolations, parseAddedLines, type SourceFile } from './check-rules.js';
+import { repositoryViolations } from './check-repository.js';
 
 const USAGE = '用法：pnpm check [--base <git-ref>] [--style-only]';
 const SCANNED_ROOTS = ['src', 'web/src', 'desktop/electron/src', 'tests', 'scripts'];
@@ -26,9 +27,23 @@ function nulList(output: string): string[] {
   return output.split('\0').filter(Boolean);
 }
 
-function collectSources(base: string): SourceFile[] {
+function checkSubjects(base: string): string[] {
+  const range = git(['cat-file', '-t', `${base}^{}`]).trim() === 'tree' ? 'HEAD' : `${base}..HEAD`;
+  const records = nulList(git(['log', '--no-merges', '--format=%h%x09%s', '-z', range, '--']));
+  const issues: string[] = [];
+  for (const record of records) {
+    const separator = record.indexOf('\t');
+    const subject = record.slice(separator + 1);
+    const match = /^(feat|fix|perf|refactor|test|docs|style|chore)(?:\(([^()]+)\))?: (\S(?:.*\S)?)$/u.exec(subject);
+    if (!match || (match[1] !== 'docs' && !match[2]?.trim()) || [...match[3]].length > 72) {
+      issues.push(`${record.slice(0, separator)}  [commit-subject] 提交标题须包含约定类型、范围和至多 72 字符的摘要，docs 可省略范围`);
+    }
+  }
+  return issues;
+}
+
+function collectSources(base: string, untracked: ReadonlySet<string>): SourceFile[] {
   const changed = parseAddedLines(git(['diff', '--unified=0', '--no-color', '--no-ext-diff', base, '--']));
-  const untracked = new Set(nulList(git(['ls-files', '-z', '--others', '--exclude-standard'])));
   const paths = new Set([...nulList(git(['ls-files', '-z', '--', ...SCANNED_ROOTS])), ...untracked, ...changed.keys()]);
   const files: SourceFile[] = [];
   for (const path of [...paths].sort()) {
@@ -48,8 +63,14 @@ function run(script: string): boolean {
 }
 
 const { base, styleOnly } = parseArgs(process.argv.slice(2));
-const violations = findViolations(collectSources(base));
-for (const v of violations) console.log(`${v.path}:${v.line}  [${v.rule}] ${v.message}`);
+const untracked = new Set(nulList(git(['ls-files', '-z', '--others', '--exclude-standard'])));
+const added = nulList(git(['diff', '--no-renames', '--diff-filter=A', '--name-only', '-z', base, '--', 'docs', 'outputs']));
+const violations = [
+  ...findViolations(collectSources(base, untracked)).map(v => `${v.path}:${v.line}  [${v.rule}] ${v.message}`),
+  ...repositoryViolations([...added, ...untracked]),
+  ...checkSubjects(base),
+];
+for (const violation of violations) console.log(violation);
 console.log(violations.length ? `\n✗ 代码规则：${violations.length} 处问题（对比 ${base}）` : `✓ 代码规则通过（对比 ${base}）`);
 if (violations.length) process.exit(1);
 if (!styleOnly) {

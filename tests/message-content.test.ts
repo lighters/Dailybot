@@ -94,3 +94,12 @@ describe('bare web addresses after review', () => {
     expect(performance.now() - started).toBeLessThan(500);
   });
 });
+
+it('chat links an explicit URL but preserves a bare domain and literal bold text', () => {
+  const content = 'github.com/x **https://example.org/bold** https://example.org/plain';
+  const html = render(content);
+  expect(html.match(/<a /g)).toHaveLength(1);
+  expect(html).toContain('href="https://example.org/plain"');
+  expect(html).toContain('<strong>https://example.org/bold</strong>');
+  expect(html).toContain('github.com/x');
+});

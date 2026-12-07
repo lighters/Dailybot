@@ -81,7 +81,4 @@ pnpm check --base 3a1429c9
 协调者在共享runner添加以下两条recipe；本增量不写共享runner。journey自己经真实服务seed合法Bot/资料/Goal/计划，
 不另设任务种子；组件不seed持久数据。`DAILYBOT_GOAL_JOURNEY_PORT`专供其自有宿主，避免误用现有服务。
 
-```ts
-'e2e-goal-journey.mjs': { selfHosted: true, noSeed: true, outOnly: true },
-'e2e-goal-pending-ui.mjs': { selfHosted: true, noSeed: true, outOnly: true },
-```
+场景注册见[隔离 runner](../../scripts/e2e/run.mts)。

@@ -35,7 +35,7 @@ Grok Bot 内置 Grok 与 Opus 的模型连接，用户不用配置。Dailybot �
 
 按 token 或费用控制预算；按 Bot 或档位手动固定模型；图片输入的路由；把凭据迁到系统钥匙串（见 R2-07）；Pi 之外的模型接入。
 
-## 2. 现状
+## 2. 提案时的实现（2026-10-16）
 
 - `src/models/service.ts` 只注册 OpenAI provider，通过 ChatGPT OAuth 授权；用户在模型面板手动选模型，写入 `settings/model`。
 - `TaskService.send()` 在提交时把 `settings/model` 冻结为 `TaskRecord.model`；`PiAdapter.run()` 用它配置 Pi 会话的 `{ provider, modelId }`。
@@ -47,16 +47,7 @@ Grok Bot 内置 Grok 与 Opus 的模型连接，用户不用配置。Dailybot �
 
 ### 3.1 档位
 
-| 档位 | 用途 | 入选条件（每百万输出 token 价格） |
-|---|---|---|
-| `strong` | 推理、工具调用、交办与汇总 | `reasoning = true`，且 $15 < 价格 ≤ $80 |
-| `fast` | 普通对话、日常定时任务 | $2 < 价格 ≤ $15 |
-| `economy` | 摘要、只确认结果的回复 | 价格 ≤ $2 |
-
-- 价格分界是 `src/models/routing/policy.ts` 中的命名常量：`ECONOMY_MAX_OUTPUT_PRICE = 2`、`FAST_MAX_OUTPUT_PRICE = 15`、`STRONG_MAX_OUTPUT_PRICE = 80`。
-- 价格超过 $80 的模型不自动选用。
-- 没有价格信息（`cost` 缺失或输入、输出价格都为 0）的模型：`reasoning = true` 归入 `strong`，否则归入 `fast`。
-- 选型策略整体有版本号 `ROUTING_POLICY_VERSION`（当前为 7：2026-10-21 去掉“开启网页读取就用 strong”，见下方第 4 条；版本 6 及以前：2026-10-17 加入拒绝模型 24 小时观察期与 provider 分散，随后加入多次拒绝后只信任已回复过的模型；2026-10-19 加入同系列代际比较，见 3.3 第 4 步；2026-10-20 加入内置免费模型兜底，见 3.3 第 9 步），写入每个任务的路由记录，便于以后调整规则后对账。已冻结的路由不按新版本重排。
+强档用于复杂工作，快档用于日常对话，经济档用于摘要。入档与候选比较逻辑见[路由策略](../../src/models/routing/policy.ts)。Magpie 的价格口径见上文 2026-11-03 的决定。
 
 ### 3.2 任务归类 `classifyTask(task): Tier`
 
@@ -73,47 +64,11 @@ Grok Bot 内置 Grok 与 Opus 的模型连接，用户不用配置。Dailybot �
 
 ### 3.3 候选排序 `rankCandidates(models, health, tier, now): Candidate[]`
 
-输入是 `models.getAvailable()` 的结果（排除 `faux` 与 `dailybot`）。
-
-1. **去重**：同一模型既能直连、也能经聚合服务访问时，只保留直连。聚合服务列表是命名常量 `AGGREGATOR_PROVIDERS`，包含 `openrouter`、`vercel-ai-gateway`、`cloudflare-ai-gateway`、`opencode`、`opencode-go`、`all`、`radius`、`together`、`huggingface`、`baseten`、`fireworks`、`github-copilot`、`amazon-bedrock`、`azure`、`google-vertex`。判断“同一模型”时，用去掉 provider 前缀和日期后缀后的模型 id 比较。
-2. **排除**：provider 状态为“需要重新连接”的模型全部排除。
-3. **入档**：按 3.1 的条件筛出本档位的模型。
-4. **排序**，依次比较：
-   1. 健康：最近没有在流开始前失败的优先。一般失败的观察期是 15 分钟（`HEALTH_WINDOW_MS`）；provider 拒绝提供该模型（`model_unavailable`，例如订阅不包含该模型）的观察期是 24 小时（`REFUSED_MODEL_WINDOW_MS`），因为同一凭据会一直被拒绝。重新连接或断开 provider 会清除这些记录，成功一次也会清除。同一 provider 在 24 小时内被拒绝的不同模型达到 3 个（`REFUSALS_BEFORE_DISTRUST`）时，说明它的模型目录不能代表实际可用范围：该 provider 只有成功回复过的模型（`model-served` 记录）保持原排序，其余视为不健康、排到后面。成功记录在重新连接或断开 provider 时清除；
-   2. 仅 `strong`：没有被同系列新一代取代的模型优先（见下文“同系列代际”）；
-   3. 补位时来源档位：低一档先于高一档；
-   4. 订阅授权（`isSubscription`）优先于 API key；
-   5. `strong` 价格高者优先（补位时也是）；`fast`、`economy` 价格低者优先；
-   6. 仅 `fast`、`economy`：价格相同时，没有被取代的模型优先；
-   7. 最后按 `providerId/modelId` 字典序，保证结果确定。
-
-   **同系列代际**（2026-10-19，策略版本 5）：价格只能跨 provider 近似代表能力。同一 provider 内，把模型 id（去掉 provider 前缀和日期后缀）中的第一个版本号（如 `m2.7`、`5.4`、Anthropic 的 `4-5`）换成占位符得到“系列”，再去掉速度变体词（`highspeed`、`ultraspeed`、`flash`、`lite`、`turbo`、`mini`、`nano`、`instant`、`fast`）得到“基础系列”。同一 provider 有一个非速度变体模型与它基础系列相同，且版本更高，或版本相同而它本身是速度变体时，它算“被取代”。四位数字视为发布日期（`2604`），后面紧跟字母的数字视为参数规模（`14b`、`8x22b`），都不算版本；没有版本号的模型不参与比较。例：只连 MiniMax 时，`MiniMax-M2.7` 被 `MiniMax-M3` 取代，`MiniMax-M2.7-highspeed` 被同代的 `MiniMax-M2.7` 取代，所以 `strong` 选 `MiniMax-M3`。名字规则只用于排序，不改变入档条件。
-5. **补位**：`fast`、`economy` 按“本档位 → 低一档 → 高一档”逐档拼接；`strong` 先排本档位，再把 `fast` 与 `economy` 合在一起按第 4 步排序（代际先于来源档位），这样同一 provider 的新一代经济档模型可以排在旧一代或速度变体之前。补进来的候选标记 `crossTier: true`。
-6. **分散 provider**（2026-10-17，issue #1）：按排序顺序取候选，同一 provider 最多取 2 个（`MAX_CANDIDATES_PER_PROVIDER`），只要还有其他 provider 的候选；其他 provider 都没有候选时再按顺序补满。首选候选不变。这样一个 provider 拒绝服务时，第 3 次尝试会换到别家，即使那一家只在其他档位（标记 `crossTier`）。
-7. 最多 3 个候选（`MAX_ROUTE_CANDIDATES = 3`）。
-8. 没有任何已连接 provider 时返回空列表，任务走模拟模式（`faux`），界面显示“未连接模型”。
-9. **免费模型兜底**（2026-10-20，策略版本 6，见 [内置免费模型设计](2026-10-19-built-in-free-model-design.md)）：第 1–7 步只对排除 `dailybot-free` 后的目录执行。结果不为空就直接使用，免费模型不占任何候选位置；结果为空（用户没有连接自己的模型，或自己的 provider 都需要重新连接）时，返回 `dailybot-free` 作为唯一候选，三个档位都可以使用，`crossTier: false`。`dailybot-free` 本身需要重新连接时，仍返回空列表。
+直连和聚合网关可能列出同一个模型，同一家服务也可能列出当前凭据不能调用的模型。排序同时考虑身份、最近服务情况和跨服务备选，以便单一服务拒绝时仍有其他候选。分档、去重、价格与版本边界见[策略回归用例](../../tests/model-routing-policy.test.ts)。正式宿主的拒绝与恢复见[模型准入用例](../../tests/onboarding-admission.test.ts)。
 
 ### 3.4 提交时冻结
 
-`TaskService.send()`、`retryReply()`、交办子任务与摘要任务在提交时调用路由器，写入：
-
-```ts
-interface ModelRoute {
-  tier: Tier;
-  candidates: { providerId: string; modelId: string; subscription: boolean; crossTier: boolean }[];
-  policyVersion: number;
-  routedAt: string;
-}
-// TaskRecord 新增
-modelRoute?: ModelRoute;
-modelUsage?: {
-  providerId: string; modelId: string; tier: Tier; crossTier: boolean;
-  fallbacks: { providerId: string; modelId: string; reason: FallbackReason }[];
-};
-```
-
-已提交的任务不受之后连接变化影响；候选在运行时不可用时按第 4 节降级。
+准入时选定的候选与执行时实际使用的模型分别记录。[ModelRoute](../../src/models/routing/policy.ts) · [TaskRecord](../../src/contracts/domain.ts) · [恢复回归用例](../../tests/routing-recovery.test.ts)
 
 ## 4. 虚拟路由 provider 与降级
 
@@ -154,7 +109,7 @@ modelUsage?: {
 | `context_overflow` | 错误信息表明输入超过上下文长度 |
 | `free_quota` | 免费模型网关响应头 `x-dailybot-free-error` 为 `user_quota_exhausted`、`service_paused` 或 `global_quota_exhausted` |
 
-分类逻辑集中在 `src/models/routing/failures.ts` 的 `classifyFailure(error): FallbackReason | undefined`，按 HTTP 状态码与错误码判断，错误文本匹配只用于后两类。其他错误返回 `undefined`，即不降级。
+分类及优先级见[故障分类用例](../../tests/model-routing-failures.test.ts)。
 
 **免费额度**（2026-10-20）：`tracedFetch` 在状态码 ≥ 400 时除状态外只读取 `x-dailybot-free-error`，且只对 `dailybot-free` 的请求读取；用户自己的 provider、聚合服务或代理返回同名响应头时一律忽略，按原有规则分类。只接受网关定义的 8 个取值，其他值忽略；错误正文仍不保留。网关的取值优先于状态码：`concurrency_limited` 按 `rate_limit`，`invalid_token` / `device_revoked` 按 `auth`（设备显示需要重新连接），三种额度/暂停取值按 `free_quota`。`free_quota` 的健康记录同时保存网关取值；之后再遇到免费模型候选时，若拒绝仍然有效就直接跳过，不预留预算、不访问网关，与 `needs_reauth` 的跳过相同：`user_quota_exhausted` 在同一上海自然日内（`shanghaiDayWindow`）有效，因为个人额度只在零点重置；`service_paused`、`global_quota_exhausted` 可由运营者随时恢复，只在 `HEALTH_WINDOW_MS`（15 分钟）内有效。成功一次会清除记录。所有尝试过的候选都以 `free_quota` 结束时，最终错误不是“所有可用模型暂时不可用”，而是“今日免费额度已用完，可连接自己的模型”；网关说明的是 `service_paused` 或 `global_quota_exhausted` 时为“免费模型暂时暂停，可连接自己的模型”。网关不可达按 `network` 降级，不标记重新连接。
 
@@ -162,7 +117,7 @@ modelUsage?: {
 
 - 存储：产品库 `records`，kind 为 `model-health`，id 为 `providerId/modelId`；值为 `{ lastFailureAt, reason, consecutiveFailures }`。成功调用后清零。
 - `auth` 失败额外写 `provider-health/<providerId>`：`{ status: 'needs_reauth', since }`。重新登录成功或断开时清除。
-- 健康记录只影响新任务的排序，不改已冻结的候选列表；但运行时遇到 `needs_reauth` 的 provider 会直接跳过（4.2 第 2.2 步）。
+- 健康记录影响新任务的排序。已冻结的候选在执行时如何处理失效凭据，见[执行期准入](../../src/runtime/budget.ts)。
 
 ### 4.5 账本与展示
 
@@ -186,24 +141,11 @@ modelUsage?: {
 - 中部是 provider 列表，可搜索。排序：已连接 → 支持订阅授权 → 仅 API key；同组按名称排序。每项显示 Pi 的 provider 名称、状态（未连接 / 已连接·订阅 / 已连接·API key / 需要重新连接），以及按 Pi 授权方式提供的按钮：“用订阅登录”“填写 API key”“断开”。
 - 下部保留每日预算、单任务预算、并发与自动摘要设置。
 - 删除“选择模型”“启用所选模型”“切回模拟 Provider”。没有连接时自动用模拟模式；暂停真实请求用每日预算 0。
-- 遵守 Design.md：空态写明“还没有连接模型账号，任务将以模拟模式运行”；不提供没有真实接口的按钮。
+- 正式宿主提示连接模型服务。开发和显式模拟夹具各有自己的状态。[模型空态用例](../../tests/grokbot-ui.test.ts) · [正式宿主准入用例](../../tests/onboarding-admission.test.ts)
 
 ### 5.2 接口
 
-| 接口 | 说明 |
-|---|---|
-| `GET /api/models` | `{ connections, routing: { strong, fast, economy }, budget, maxConcurrentRequests, autoSummary, liveLimit, liveUsed, lifetimeLiveUsed, login }` |
-| `POST /api/models/connections/:providerId/login` `{ type: 'oauth' }` | 发起订阅授权；同一时间只允许一个；跳转地址必须是 https，域名返回给前端显示 |
-| `POST /api/models/connections/:providerId/login/callback` `{ callbackUrl }` | 手动回调，沿用现有逻辑 |
-| `POST /api/models/connections/:providerId/login/cancel` | 取消授权 |
-| `POST /api/models/connections/:providerId/api-key` `{ key }` | 通过 Pi `login(providerId, 'api_key', …)` 保存；`key` 长度 1–4096；响应和错误信息都不包含 key |
-| `DELETE /api/models/connections/:providerId` | 调用 Pi `logout`，并清除该 provider 的健康记录 |
-| `POST /api/models/budget`、`POST /api/models/context` | 不变 |
-
-删除 `POST /api/models/login`、`/api/models/activate`、`/api/models/simulation`；前端同版本更新，不保留旧接口。
-
-- `connections` 每项：`{ providerId, name, authTypes: { type: 'oauth' | 'api_key'; name: string; subscription: boolean }[], status: 'disconnected' | 'connected' | 'needs_reauth', connectedType?: 'oauth' | 'api_key' }`。
-- `providerId` 必须是 Pi 已注册的 provider，且不能是 `faux` 或 `dailybot`，否则返回 404。
+[模型路由及请求 schema](../../src/api/routes.ts)定义状态、登录、密钥校验、偏好和预算入口。[连接回归用例](../../tests/model-connections.test.ts)涵盖允许的 provider、授权失败和断开连接后的状态。
 
 ### 5.3 凭据
 

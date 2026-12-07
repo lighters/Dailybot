@@ -20,7 +20,7 @@
 ## 可复用的位置
 
 - **资料与权限。** [任务准入](../../src/tasks/service.ts) 已区分直接进模型的节选与工具可查的冻结清单。显式选择会同时收窄二者，群聊只携带本次提供的文件。[读取工具](../../src/tools/library-tools.ts) 按版本和可用哈希核对归档，精确版本不可用时返回明确状态。建议把这段解析逻辑抽成共享函数，让引用核对与工具读取同口径。
-- **成果。** [Page 服务](../../src/tasks/pages.ts) 可复用作者、会话、版本链、旧版冲突保护和幂等发布。正文目前是整篇 Markdown；[成果存资料](../../src/bots/library.ts) 的来源指向成果任务和版本。同一纪要再次入库仍是派生成果，不能充当它自己结论的独立佐证。群成果、交办 Page 保留原有归属限制。
+- **成果。** [Page 服务](../../src/tasks/pages.ts) 可复用作者、会话、版本链、旧版冲突保护和幂等发布。[成果存资料](../../src/bots/library.ts) 的来源指向成果任务和版本。同一纪要再次入库仍是派生成果，不能充当它自己结论的独立佐证。群成果、交办 Page 保留原有归属限制。
 - **偏好与回顾。** [记忆服务](../../src/bots/memory.ts) 和[提议工具](../../src/tools/memory-tool.ts) 已有用户确认、编辑、删除、版本检查。[摘要服务](../../src/bots/summary.ts) 有每 Bot 进度游标和在途去重，摘要默认关闭；摘要混有助手陈述，只适合定位待查上下文。条件选择及纠正流程已有[待实施设计](../design/2026-11-08-memory-selection-and-correction-design.md)。
 - **会议抽取。** [离线会议服务](../../src/meetings/service.ts) 已定义行动项、冲突、证据和待核项，适合复用字段语义和回归用例。其 [WorkApplication](../../src/app/work-application.ts) 使用另一套 WorkContext 和 EvidencePort，主宿主要将校验映射到真实 Task 和资料快照。继续使用同一 ProductStore、模型运行时与请求预算。
 

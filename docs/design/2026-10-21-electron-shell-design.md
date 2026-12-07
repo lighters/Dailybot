@@ -5,7 +5,7 @@
 
 日期：2026-10-21 · 状态：设计已确认，未实施 · 基线：`42a4fd6` · 关联：[ROADMAP.md](../../ROADMAP.md) R5-06、[桌面客户端与每日发布设计](2026-10-19-desktop-client-release-design.md)、[AGENTS.md](../../AGENTS.md)
 
-2026-11-19 变化：右上角状态图标及其菜单已从桌面外壳源码移除，维护操作见[现行运行说明](../operations/runbook.md#dailybot-应用菜单)。
+右上角状态菜单于 2026-11-19 移除。文中私有更新源与下载令牌属于初版设计；现行客户端公开更新，从应用菜单检查。[运行说明](../operations/runbook.md#dailybot-应用菜单) · [更新源回归](../../tests/desktop-public-feed.test.ts)
 
 本文取代[桌面客户端与每日发布设计](2026-10-19-desktop-client-release-design.md)中与 Tauri 相关的部分：§1 决定 1（外壳选型）、§3.2（目录与组件）、§5.1 的 `latest.json` 与 minisign、§5.3 第 1、6 步（校验与替换）、§6 第 3 步的 `tauri build`。宿主侧改动（§3.3）、首次启动（§4）、确认与回滚（§5.4–5.5）、版本号与发布流程（§6 其余部分）、凭据准备（§7 的令牌部分）继续有效，下文只写变化。
 
@@ -57,12 +57,8 @@ R6 受控浏览器与 Computer 面板接入；Apple Developer ID 签名与公证
 
 ### 3.1 进程模型
 
-| 进程 | 内容 |
-|---|---|
-| Electron 主进程 | 窗口、菜单栏、启动与宿主管理、更新、通知、令牌。TypeScript 源码由现有 Vite 打成单文件 `main.cjs`（`electron` 为 external），electron-updater 打进这个文件，不进入宿主载荷的 `node_modules`。 |
-| 主窗口渲染进程 | 加载宿主提供的 Web 界面，与浏览器访问的是同一份。 |
-| 本地页面渲染进程 | 4 个本地页面，每个通过 preload 拿到自己需要的命令。 |
-| 宿主（不变） | launchd 服务 `com.dailybot.host`，程序为 `Resources/host/node/bin/node`。关闭窗口、退出应用都不停止它。 |
+后台计划由独立的 launchd 宿主承接，窗口只负责交互。
+
 
 ### 3.2 目录与模块对照
 
@@ -85,19 +81,17 @@ desktop/
 
 | Tauri 模块 | Electron 模块 | 说明 |
 |---|---|---|
-| `main.rs`、`titlebar.rs` | `main.ts` | 拖动条改由网页提供（第 3.4 节） |
-| `startup.rs`、`host.rs` | `startup.ts` | 直接调用 `ServiceManager`（第 3.5 节） |
+| `main.rs`、`titlebar.rs` | `main.ts` | 见 §3.4 的窗口边界 |
+| `startup.rs`、`host.rs` | `startup.ts`、`host.ts` | 见 §3.5 的接管条件 |
 | `tray.rs` | `tray.ts` | 菜单条目与文案不变 |
-| `updater.rs`、`feed.rs`、`progress.rs`、`update_prompt.rs`、`update_state.rs` | `updates/` | 检查、下载与安装交给 electron-updater；状态机原样移植 |
-| `token.rs` | `token.ts` | 去掉旧钥匙串迁移（第 3.6 节） |
-| `notifications.rs`、`user_notifications.rs` | `notifications.ts` | 第 7 节 |
-| `client_links.rs` | `client-links.ts` | 三个动作不变 |
+| `updater.rs`、`feed.rs`、`progress.rs`、`update_prompt.rs`、`update_state.rs` | `updates/` | 见 §4 的安装和恢复边界 |
+| `notifications.rs`、`user_notifications.rs` | [通知交付](../../desktop/electron/src/notifications.ts) | 见 §7 的能力降级 |
+| `client_links.rs` | [客户端动作](../../desktop/electron/src/client-links.ts) | 见 §3.4 的链接范围 |
 
-合入时删除 `desktop/src-tauri/` 与 `desktop/ui/`。
 
 ### 3.3 依赖
 
-以精确版本加入根目录 `devDependencies`：`electron`、`electron-builder`、`electron-updater`。实施时选当时最新稳定大版本中发布已满两周的补丁版本，并在提交正文写明必要性与第 1 节的替代方案。过渡期保留 `@tauri-apps/cli`，只用于 `tauri signer sign`；删除根目录的 `tauri` 脚本。electron-updater 由 Vite 打进主进程文件，宿主载荷用 `pnpm install --prod` 组装时不会带上这三个包。
+实施时选当时最新稳定大版本中发布已满两周的补丁版本，并在提交正文写明必要性与第 1 节的替代方案。过渡期保留 `@tauri-apps/cli`，只用于 `tauri signer sign`；删除根目录的 `tauri` 脚本。electron-updater 由 Vite 打进主进程文件，宿主载荷用 `pnpm install --prod` 组装时不会带上这三个包。
 
 ### 3.4 窗口与安全边界
 
@@ -117,16 +111,15 @@ desktop/
 
 ### 3.6 令牌
 
-令牌仍放在 `~/Library/Application Support/Dailybot Updates/github-release-token`（0600）。从钥匙串迁移旧条目的逻辑不再移植：经迁移桥升级的客户端，在检查到这次更新时已经完成迁移；全新安装的客户端没有旧条目。
+初版私有分发需要客户端令牌。现在客户端匿名检查公开发行库，发布者的凭据留在发行端。[更新源与请求凭据用例](../../tests/desktop-public-feed.test.ts)
 
 ## 4. 更新
 
 ### 4.1 检查
 
-- `autoUpdater.setFeedURL({ provider: 'github', owner: 'lighters', repo: 'Dailybot', private: true, token })`，每次检查前从令牌文件读取 `token`；`autoDownload = false`，`autoInstallOnAppQuit = false`。
+- 检查版本、下载和安装是三个独立动作。公开发行源与下载时机由[更新器](../../desktop/electron/src/updates/electron-updater.ts)实现，[更新源用例](../../tests/desktop-public-feed.test.ts)检查请求及自动更新开关。
 - 检查时机：启动时一次，之后每 6 小时一次（`UPDATE_CHECK_INTERVAL_MS`），菜单栏和 `dailybot-client://check-updates` 都能手动触发。
-- 失败仍分五类，显示文案与 `feed.rs` 的 `status_message` 相同：未设置令牌、令牌无效或过期（401/403）、无法连接 GitHub（网络错误、超时、5xx）、还没有发布的版本（没有 latest Release）、更新信息格式错误（缺少或无法解析 `latest-mac.yml`）。electron-updater 的错误码和 HTTP 状态如何对应到这五类，在探针 2 用锁定的版本确定，并写成测试。只显示分类与状态码，**不显示 `error.message`**，因为其中可能含有 URL 或响应正文。
-- `autoUpdater.logger` 接到客户端日志；每次检查写一行结果分类。日志不出现令牌（探针 2 核对）。
+- 用户可见的失败分类保留，日志避免写入原始响应及凭据。公开源异常由[错误映射用例](../../tests/desktop-public-feed.test.ts)核对。
 - 更新清单从 `latest.json` 改为 electron-builder 生成的 `latest-mac.yml`。更新摘要取 Release 正文，正文仍由 `scripts/release/notes.ts` 生成。
 
 ### 4.2 提示
@@ -144,7 +137,7 @@ desktop/
 
 ### 4.4 确认与回滚
 
-状态文件和规则**原样保留**，路径都在 `~/Library/Application Support/Dailybot Updates/` 下：`pending-update.json`、`failed-version`、`update-result.json`、`snapshots/pre-<版本>-<时间>/`（保留最近 3 份，`UPDATE_SNAPSHOT_KEEP`）、`previous-app/Dailybot.app`，以及 `.partial-`、`failed-`、`.restoring-`、`.rollback-`、`.replaced-` 这些中间名称。JSON 字段与现有格式完全一致，因为 Electron 版需要接手 Tauri 版写下的记录（第 5 节）。
+Electron 首次启动必须能接手 Tauri 已写下的标记，旧记录的字段兼容性见[恢复用例](../../tests/desktop-update-state.test.ts)。
 
 - 确认：60 秒内（`UPDATE_CONFIRM_TIMEOUT_MS`）`/api/health` 报告 `ok` 且版本等于目标版本。
 - 回滚：不经过 Squirrel。先恢复数据快照，再由客户端自己把 `previous-app` 换回原位置，然后调用 `app.releaseSingleInstanceLock()`、执行 `/usr/bin/open -n <应用包>`、`app.exit()`。先释放锁，是为了避免旧版本启动时看到锁还在而立刻退出。
@@ -156,7 +149,7 @@ desktop/
 
 ### 4.6 信任根的变化
 
-原设计用 minisign 公钥校验更新包。改用 electron-updater 后，sha512 只证明下载完整，可信与否取决于 Squirrel.Mac 对签名身份（designated requirement）的核对：新版本必须由同一张“Dailybot Local Signing”证书签名。因此：
+原设计用 minisign 公钥校验更新包。改用 electron-updater 后，sha512 只证明下载完整，可信与否取决于 Squirrel.Mac 对签名身份（designated requirement）的核对：新版本必须由同一张“Dailybot Local Signing”证书签名。
 
 - 证书和私钥要像原来的 minisign 私钥一样备份。证书丢失后，已安装的客户端无法再接受新版本，只能手动下载 `.dmg` 重装。证书过期同样会挡住更新。
 - `pnpm release` 找不到证书时停止，不再回退到 ad-hoc 签名，因为 ad-hoc 签名的版本会让所有已装客户端更新失败。
@@ -188,12 +181,11 @@ desktop/
 - 发出通知用 Electron `Notification`。进程运行期间，点击通知会显示主窗口并打开对应聊天；如果主页面还没加载，就等加载完成后打开（与 `PENDING_CHAT` 相同）。
 - 权限上报：打包后的客户端上报新值 `unknown`；`app.isPackaged === false` 时上报 `unsupported`。宿主的 `ClientPermission` 增加 `'unknown'`，`web/src/notification-view.ts` 的 `clientLine` 为它显示：“客户端读不到 macOS 的通知权限。计划结果会交给系统弹出；如果一直没看到通知，请在系统设置里检查 Dailybot 的通知。”，“打开系统设置”链接保留。
 - 客户端重启前发出的通知，点击后只打开主窗口，不会跳到对应聊天（Electron 的限制）。
-- 权限被关闭时，macOS 会静默丢弃通知，客户端无法得知；记录照常标为“系统通知已发出”。设置页的 `unknown` 文案已经说明这一点。
+- 权限被关闭时，macOS 会静默丢弃通知，客户端无法得知；记录照常标为“系统通知已发出”。
 
 ## 8. 兼容性、数据与回滚
 
 - **状态文件**：`Dailybot Updates/` 下的文件名与 JSON 格式不变，Tauri 版和 Electron 版可以互相接手。
-- **launchd 服务定义**：不变（第 3.5 节）。
 - **宿主数据**：通知客户端记录（`ClientRecord.permission`）多了一个取值 `unknown`，不需要迁移，旧值照常读取。回滚到 Tauri 版后，它连上宿主时会重新上报自己的权限值，覆盖 `unknown`；回滚时还会恢复数据快照，快照里没有这个值。
 - **令牌文件**：路径和权限不变。
 - **出问题时手动恢复**：Electron 版连启动都失败、因此没人能执行回滚时，按 runbook 新增的步骤，把 `Dailybot Updates/previous-app/Dailybot.app` 拖回“应用程序”，再从 `snapshots/` 恢复数据。
@@ -251,7 +243,6 @@ desktop/
 ## 11. 已知限制
 
 - 读不到 macOS 通知授权状态；重启前发出的通知被点击时只打开主窗口（第 7 节）。
-- ShipIt 替换失败时，宿主一直停到用户再次打开应用（第 4.5 节）。
 - 更新的可信与否依赖本机自签证书，证书丢失或过期会让已装客户端无法更新（第 4.6 节）。
 - Tauri 换包到 Electron 这一步只能在真实发布后验收；Electron 版连启动都失败时需要手动恢复（第 8 节）。
 - 安装包体积明显大于 Tauri 版，实际数字记入验收。

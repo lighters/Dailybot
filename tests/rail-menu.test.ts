@@ -16,7 +16,7 @@ const writer: BotDefinition = { ...main, botId: '1b2c3d4e-5f60-4718-8293-a4b5c6d
 const noop = () => {};
 const labels = (bot: BotDefinition, canCopy = true) => railMenuItems(bot, canCopy).map(item => item.label);
 
-// After Grok Bot's avatar menu, offering only what Dailybot can really do (AGENTS.md: no fake executable buttons):
+// After Grok Bot's avatar menu, offering only what Dailybot can really do:
 // there are no folders to move to, unread marks come from plan results only, and an assistant is archived, not deleted.
 describe('rail menu items', () => {
   it('offers pin, copy link, hide and archive for an active specialist, archive last as the danger item', () => {

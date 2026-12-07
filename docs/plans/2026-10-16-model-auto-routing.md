@@ -211,7 +211,6 @@ test('a provider marked needs_reauth disappears from new routes', ...)
 **Interfaces:**
 - Consumes: `ModelRouter.route()`（Task 4）
 - Produces（`domain.ts`）：
-  - `TaskRecord.modelRoute?: ModelRoute`
   - `TaskRecord.modelUsage?: { providerId: string; modelId: string; tier: Tier; crossTier: boolean; fallbacks: { providerId: string; modelId: string; reason: FallbackReason }[] }`
   - `export function isLiveTask(task: TaskRecord): boolean` — `(task.modelRoute?.candidates.length ?? 0) > 0 || task.model?.mode === 'chatgpt'`
 - `TaskService` 构造参数 `selectModel?: () => ModelSelection` 改为 `routeModel?: (task: TaskRecord) => ModelRoute | undefined`。`send()`、`retryReply()` 在构造完 `TaskRecord` 后、写入前调用它，有结果时写 `modelRoute`，不再写 `model`。`HandoffService` 为子任务单独调用 `routeModel(child)`，不再复制父任务的 `model`。

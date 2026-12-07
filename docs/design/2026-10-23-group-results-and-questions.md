@@ -4,14 +4,10 @@
 
 群聊方向 A 的视觉稿（[group-chat-a.html](directions/group-chat-a.html)）里没有下面这些控件。按 AGENTS.md“稿上没有的控件不加”，这里只写方案，等你选定后再做。每项给出推荐与理由。
 
-## 现状（读代码确认）
+## 已实现行为的核对入口
 
-| 方面 | 现在怎样 | 依据 |
-|---|---|---|
-| 群消息带的资料 | 主持自己的资料库里按最近自动选的几篇 + 本次附件；被 @ 的成员复制同一份快照 | `TaskService.send` 对 `group` 仍读主持的 `bot-library`；`handoff.ts` 复制 `libraryContext` |
-| 成果 | 群里的回复都不进成果区：主持的群任务 `record()` 直接跳过，成员子任务是 `delegation`，`setSaved` 也拒绝 | `src/tasks/deliverables.ts` |
-| 提问卡 | 群里没有：`ask_user` 只给 `chat` 来源；成员子任务也不能提问 | `src/tools/registry.ts` |
-| 点名 | 输入 `@` 出现成员列表，选中后是文字 `@名字`，本机记住身份；没有“全部成员” | `web/src/group-composer.ts` |
+主持与成员的成果、群提问续跑、点名键盘行为分别见[保存边界](../../tests/group-results.test.ts)、[群提问](../../tests/group-questions.test.ts)和[点名输入](../../tests/group-chat-composer.test.ts)。
+
 
 ## 决定 1：群消息带不带主持的资料
 

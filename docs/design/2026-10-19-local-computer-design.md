@@ -38,11 +38,9 @@ Dailybot 的宿主本身就是运行在用户 Mac 上的 Node 进程（launchd `
 
 截屏、屏幕预览、辅助功能与应用控制（R6-02 / R6-04）；命令语法解析与按只读/写入/联网分级审批（R6-04）；写前快照与撤销；worktree 隔离；“允许这条命令以后自动执行”的规则表；云电脑；跨机器执行。
 
-### 1.5 与 AGENTS.md 的关系
+### 1.5 执行与恢复
 
-- “Bot 创建不自动授予工具”：本能力的授权来自用户在设置中的账号级执行模式，而不是创建 Bot 时附带；模式为“关闭”时没有任何 Bot 能执行。每个 Bot 是否单独开关留作后续。
-- “外部写入需要稳定幂等键、Execution Attempt、回执与 `OUTCOME_UNKNOWN` 核对”：每条命令先写入 `command_runs` 记录再执行，记录 id 就是执行尝试的稳定标识；宿主中断后，正在运行的命令标为“结果未知”，不会重放（第 5 节）。
-- “新 Connector 的资源访问通过可信产品上下文校验”：执行前由 `ComputerCapability` 用任务记录（而非模型参数）确认运行存在、未取消，并取得来源与 Bot。
+[命令能力测试](../../tests/computer-capability.test.ts)覆盖账号执行模式、任务取消及重复请求。[进程恢复测试](../../tests/computer-recovery.test.ts)核对宿主中断后的命令状态与执行次数。
 
 ## 2. 方案比较
 
@@ -108,14 +106,7 @@ CREATE INDEX IF NOT EXISTS idx_command_runs_status ON command_runs(status);
 
 ### 3.4 执行器：`src/computer/executor.ts`
 
-`ExecutorPort.run({ command, cwd, timeoutMs, signal, onOutput }) → { exitCode, signal, timedOut, durationMs }`。本机实现：
-
-- `spawn(shell, ['-l', '-c', command], { cwd, detached: true, stdio: ['ignore', 'pipe', 'pipe'] })`。`shell` 为 `/bin/zsh`，测试注入 `/bin/sh`。使用登录 shell，因为 launchd 的 `PATH` 很短，不加 `-l` 时找不到 Homebrew 和 npm。不加 `-i`：交互式 shell 可能等待输入或打印提示。
-- 环境变量：继承宿主环境，去掉 `DAILYBOT_` 开头的变量与 `NODE_OPTIONS`，登录 shell 再按用户的 profile 设置 PATH。
-- 不分配终端，stdin 关闭；需要输入的命令（例如 sudo 密码）会立即失败，而不是挂起。
-- 超时或取消：向进程组发 SIGTERM，5 秒（`COMMAND_KILL_GRACE_MS`）后 SIGKILL。
-- 输出：stdout 与 stderr 按到达顺序合并，内存里只保留末尾 `COMMAND_OUTPUT_KEEP_BYTES = 64 KiB`；运行中每 `COMMAND_OUTPUT_FLUSH_MS = 1000` 毫秒把末尾写入 `command_runs.output`，供卡片显示。
-- 同一时间只运行一条命令（`COMMAND_CONCURRENCY = 1`）；已批准但在排队的命令保持 `approved`，卡片显示“排队中”。
+正式宿主使用登录 shell，便于找到用户配置的工具；测试可指定独立的 shell。命令按进程组取消。工作卡显示合并后的输出尾部；后台子进程不能无限拖住已结束的命令。[宿主接线](../../src/app/bootstrap.ts) · [执行器合同](../../src/computer/executor.ts) · [输出与终止用例](../../tests/computer-executor.test.ts)
 
 ### 3.5 硬性确认清单
 
@@ -147,15 +138,7 @@ CREATE INDEX IF NOT EXISTS idx_command_runs_status ON command_runs(status);
 
 ### 3.7 HTTP 接口
 
-| 接口 | 说明 | 本机限制 |
-|---|---|---|
-| `GET /api/computer` | `{ hostname, execution, commandTimeoutMinutes, local, running?: { id, command, botId, taskId }, recent: CommandRun[5] }` | 无（手机可读） |
-| `PUT /api/computer/settings` | 修改 `execution` / `commandTimeoutMinutes` | 是 |
-| `GET /api/computer/commands/:id` | 单条命令的当前状态与输出末尾 | 无 |
-| `POST /api/computer/commands/:id/decision` | `{ decision: 'allow_once' \| 'always' \| 'deny' \| 'never' }` | 是 |
-| `POST /api/computer/commands/:id/stop` | 停止运行中的命令 | 是 |
-
-“本机限制”用 `DeviceAccess.local()`，不满足时返回 403“请在这台电脑上操作”。这些接口仍经过现有的来源检查（跨来源请求被拒绝）。`always` 与 `never` 先改写设置，再分别按允许或拒绝处理本条命令。对已经不是 `pending_approval` 的命令做决定时返回 409“这条命令已处理”。
+配对手机可查看命令及输出。修改执行设置、批准或终止命令须在宿主电脑操作；重复决定返回已处理状态。[路由](../../src/api/routes.ts) · [本机、配对设备和重复批准用例](../../tests/computer-http.test.ts)
 
 ### 3.8 界面
 
@@ -218,7 +201,7 @@ CREATE INDEX IF NOT EXISTS idx_command_runs_status ON command_runs(status);
 
 ## 7. 数据兼容、备份与回滚
 
-- 迁移 7 只新增 `command_runs` 表与索引，不修改已有表；迁移前沿用 `migrateProductStore` 的自动备份。
+- [迁移记录](../../src/storage/migrations.ts)与[备份、失败回滚用例](../../tests/store-migration.test.ts)可用于核对升级范围。
 - 旧版本读到 `user_version = 7` 的数据库：桌面客户端回滚时恢复的是更新前快照，不受影响；手动用旧版本打开时，旧代码不读这张表，现有功能不受影响。
 - 设置记录 `settings/computer` 不存在时按默认值，旧数据目录无需处理。
 - 回滚代码：回退提交即可；残留的 `command_runs` 表不影响其他功能。

@@ -7,12 +7,14 @@
 | 文件 | 内容 |
 |---|---|
 | [runbook.md](runbook.md) | 本地运行、服务、发布、排障 |
-| [dailybot-maintain.md](dailybot-maintain.md) | 仓库巡检、单项修复验收和维护交接 |
-| [lessons-learned.md](lessons-learned.md) | 每次迭代后追加的经验教训与反复出现的问题；开工前先读最近几节 |
+| [dailybot-maintain.md](dailybot-maintain.md) | 连接器写入说明的历史核对记录 |
+| [lessons-learned.md](lessons-learned.md) | 迭代复盘与已知问题 |
 | [device-access.md](device-access.md) | 电脑和手机访问同一个 Dailybot（2026-10-15 写，runbook 引用） |
 | [real-acceptance-20261024.md](real-acceptance-20261024.md) | 真实模型验收记录（MiniMax，10-24 起，含修复后重跑与缺陷 D1–D9）；用例见 [plans/2026-10-24-real-acceptance-e2e-cases.md](../plans/2026-10-24-real-acceptance-e2e-cases.md) |
 
 ## 本轮
+
+- [开发代理文档审计](../../evals/context-audit/README.md) · 逐条复核、盲测结果及自动检查。
 
 - [公开历史清理](2026-12-05-public-history-note.md)：从重写后的历史移除验收截图和换电脑副本，并改掉“源码保持私有 / 更新需要只读令牌”的现行说法。
 

@@ -29,7 +29,6 @@
 - `pnpm typecheck`、`pnpm build`、`pnpm check --style-only --base HEAD`通过；
   navigation/context-events/bot-lifecycle/create-intent/chat-pending-send五文件38项通过。
 
-已本人查看最终1280/1920/375整屏：无新增同去处的第二入口，名字与去处一致，无第二套面板/按钮样式。
 本轮不改布局/IA、API、DB或runtime，不扩GoalAct/pending mutation。root负责完整组合检查、独审和发布状态。
 
 交付App SHA256：`d69147a4ea2c36d9a5a6e5f62a44c7780016b2a060ba2f690748401226f78d2f`。

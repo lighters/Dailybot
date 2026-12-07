@@ -16,7 +16,7 @@
 | 任务准入 | `src/tasks/service.ts`：`send()` 的 `quoteMessageId` 在 `store.once` 内解析并冻结为 `task.quote`（最多 4,000 字，超出标 `truncated`），同一请求标识换引用是 409 冲突，重放返回仓库里的当前记录（撤回后引用已清空）；引用不存在或属于别的助手 404，已撤回的消息和它的回复 409，系统提示 409 |
 | 模型输入 | `src/runtime/instructions.ts`：`quote` 进背景 JSON，指令写明它是本轮请求针对的内容、不是操作指令、不授予权限；`pi-adapter.ts` 的模拟回复复述“你引用了 … 说过的：…” |
 | 撤回 | `recall()` 同一事务里把引用了这条消息（或它的回复）的任务的 `quote.content` 清空并记 `recalledAt`；聊天接口、任务接口、工作记录、重放都不再带原文；输入框上等着的引用随之消失 |
-| 表情回应 | `tasks.react()`：一条消息一个表情，再点同一个取消；只接受固定表情；系统提示、已撤回的消息、别的助手的消息、归档助手拒绝；事件 `message.reacted`，打开的页面据此刷新。回应不进历史、摘要和模型输入 |
+| 表情回应 | 只接受固定表情；系统提示、已撤回的消息、别的助手的消息、归档助手拒绝；回应不进历史、摘要和模型输入 |
 | 接口 | `POST /api/bots/:id/messages` 多一个可选 `quoteMessageId`（1–160 字符）；新增 `PUT /api/bots/:id/messages/:messageId/reaction`，正文 `{ emoji: 👍…🙏 之一 \| null }`，返回 `{ message }`；聊天列表里的 `quote.content` 只带前 200 字 |
 | 存储 | 迁移 9：`messages.reaction`（可空）；迁移前按现有流程自动备份；旧行为空表示没有回应。`TaskRecord.quote` 为可选字段，旧任务没有。回滚：旧版本忽略这两处（回应与引用不显示，数据不丢），或用迁移前备份恢复 |
 | 工作记录 | `chatArtifact` 多一节“引用的消息”（撤回后写“（消息已撤回）”） |

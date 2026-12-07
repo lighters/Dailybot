@@ -10,10 +10,10 @@
 
 - `src/contracts/domain.ts`、`src/storage/product-store.ts`：`/api/bots` 的 `activity[botId]` 多带 `current`——这个助手最早的进行中任务（没有则最早的排队任务）的 id、状态、请求、开始时间和当前步骤（仍在运行的步骤，否则最后完成的步骤）。请求数 `running` 的语义不变。
 - `web/src/presence.ts`：`presenceOf`（环的状态）、`presenceText`（悬停句子：“{助手} 正在{步骤} / 正在处理 / 排队中”，“「请求前 28 字」· 已用时间 · 另有 N 项任务 · 关掉页面也会继续”）、`useNow`（工作时每秒走一次）。
-- `web/src/PresenceTip.tsx`：固定定位的悬停提示（鼠标悬停或键盘聚焦显示；`aria-hidden`，内容另有无障碍出口）。
+- `web/src/PresenceTip.tsx`：悬停提示在鼠标悬停或键盘聚焦时显示。助手名称和正在进行的动作另由头像的无障碍名称读出。
 - `web/src/ChatMessages.tsx`：`Avatar` 加 `presence`（`avatar running` / `avatar queued`）；聊天里每个排队或进行中的任务一行“正在处理 / 排队中 · 等前面的任务完成”+ 这项任务自己的“停止”（请求中“正在停止…”并禁用）。
 - `web/src/Header.tsx`：头像带环；悬停提示；`role="status"` 只读第一行，第二行是身份按钮的 `aria-describedby`。
-- `web/src/Sidebar.tsx`：每个助手一个 `RailBot`：头像带环，无障碍名称含“正在{步骤}”或“排队中”，悬停提示显示名字 + 当前动作（空闲时名字 + 职责）；左栏不再用原生 `title`。
+- `web/src/Sidebar.tsx`：每个助手一个 `RailBot`：头像带环，无障碍名称含“正在{步骤}”或“排队中”，悬停提示显示名字 + 当前动作（空闲时名字 + 职责）。
 - `web/src/bot-list.ts`：`botStatus` 只剩“上次任务失败”，且工作中不显示（环代表工作中）。
 - `web/src/App.tsx`：删除状态带；头像的 activity 与聊天的停止回调接线。
 - `web/src/styles.css`：`.avatar::after` 环、`breathe` 动画、减少动态效果时 `animation:none`（全局 `*` 规则不作用于伪元素）、`.presence-tip`、`.running-task-head`；删除 `.status-band*` 与 `.bot-status.running`。

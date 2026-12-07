@@ -16,9 +16,9 @@
 
 | 问题 | 04 的实际改动 | 证据 |
 |---|---|---|
-| 三套样式系统 | `workspace-next-tokens.mjs` 从生产 token 区逐字生成快照；共享 `workspace-next-components.css`，三个区域仅组合与布局 | 快照 `--check` 通过；[样式合同检查](assets/2026-11-04-product-prototype-refined/style-contract.json) |
-| 字号、字重、圆角散落 | 文字 12 / 13 / 14 / 17 / 26，字重 400 / 500 / 600；保留确认的 26 / 17；圆角使用既有语义值 | 布局与控件 CSS 无字面 hex、font-size、font-weight、radius 值；生产快照及显式扩展除外 |
-| 按钮、开关、卡片不统一 | 主 / 次 / 轻按钮共用 44px 命中区；三处次要按钮的高度、圆角、底色、描边、内距、字号和字重相同；开关统一轨道与开启色 | [计算样式与交互检查](assets/2026-11-04-product-prototype-refined/design-checks.json) |
+| 三套样式系统 | `workspace-next-tokens.mjs` 从生产 token 区逐字生成快照；[共用控件样式](directions/workspace-next-components.css) | 快照 `--check` 通过；[样式合同检查](assets/2026-11-04-product-prototype-refined/style-contract.json) |
+| 字号、字重、圆角散落 | 文字 12 / 13 / 14 / 17 / 26，字重 400 / 500 / 600；保留确认的 26 / 17；圆角使用既有语义值 | [逐文件检查结果](assets/2026-11-04-product-prototype-refined/style-contract.json) |
+| 按钮、开关、卡片不统一 | 主 / 次 / 轻按钮共用 44px 命中区；开关统一轨道与开启色 | [计算样式与交互检查](assets/2026-11-04-product-prototype-refined/design-checks.json) |
 | 卡片颜色抢注意 | Page、责任摘要、待处理、设置实体、起步任务共用中性表面；注意力留给小状态标签 | [待处理](assets/2026-11-04-product-prototype-refined/pending-1280.png)、[详情](assets/2026-11-04-product-prototype-refined/details-1280.png) |
 | 核对与停止太重 | “核对保存结果”使用次要按钮；“停止”使用轻量文字动作，保留 44px 点击区 | [结果待核](assets/2026-11-04-product-prototype-refined/unknown-1280.png)、[工作中](assets/2026-11-04-product-prototype-refined/work-1280.png) |
 | 账户模态框过重 | 头像旁两项原生 Popover；方向键导航、Tab / Shift+Tab 退出、Esc 返回、外部点击关闭 | [账户](assets/2026-11-04-product-prototype-refined/account-1280.png) |
@@ -175,7 +175,7 @@ Owner 指出输入提示相对加号偏上：此前单行 textarea 为 45px 高�
 
 在隔离 Chromium 下，1280 / 1920 / 375 宽度的占位、已输入、三行输入、
 清空和 Page 输入框都检查了文字行与两侧图标中心位置（误差不大于 1 CSS px）；
-多行扩展、发送可用状态及同屏提示单层边框通过。既有 72 项交互回归通过。
+多行扩展、发送可用状态及同屏提示单层边框通过。
 [空态截图](assets/2026-11-05-composer-alignment/empty-1280.png) ·
 [多行截图](assets/2026-11-05-composer-alignment/multiline-1280.png) ·
 [测量记录](assets/2026-11-05-composer-alignment/checks.json) ·

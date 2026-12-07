@@ -51,7 +51,7 @@
 
 之前只有 ⌘F（`App.tsx` 里单独一个监听）和 Mac 客户端菜单里的“设置…（⌘,）”。现在一张表 `src/contracts/shortcuts.ts` 同时给网页和 Mac 客户端菜单用，写进 Design.md「快捷键」：⌘N 新建助手、⌘K 搜索助手、⌘B 展开或收起助手列表、⌘F 在聊天中查找、⌘, 设置…。
 
-- 网页：`App.tsx` 一个 keydown 监听按表分派，原来的 ⌘F 并入。输入法组字（`isComposing` 或 keyCode 229）、带 Shift / Option、弹窗打开时都不响应；Mac 上只认 ⌘（Ctrl+B、Ctrl+F 留给文字框移动光标；原来 ⌘F 也认 Ctrl+F，这里收紧了）。⌘B 与左栏底部的展开 / 收起按钮走同一个状态（从 `Sidebar` 提到 `App` 的 `useRailExpanded()`，仍记在 `dailybot.rail`）；手机上 ⌘B 开关抽屉，⌘K 打开抽屉并聚焦搜索。展开 / 收起按钮、搜索框、新建助手带 `aria-keyshortcuts`，按钮提示文字带按键。
+- 网页快捷键：输入法组字（`isComposing` 或 keyCode 229）、带 Shift / Option、弹窗打开时都不响应；Mac 上只认 ⌘（Ctrl+B、Ctrl+F 留给文字框移动光标；原来 ⌘F 也认 Ctrl+F，这里收紧了）。⌘B 与左栏底部的展开 / 收起按钮走同一个状态（从 `Sidebar` 提到 `App` 的 `useRailExpanded()`，仍记在 `dailybot.rail`）；手机上 ⌘B 开关抽屉，⌘K 打开抽屉并聚焦搜索。展开 / 收起按钮、搜索框、新建助手带 `aria-keyshortcuts`，按钮提示文字带按键。
 - Mac 客户端：菜单模板移到不加载 Electron 的 `desktop/electron/src/app-menu.ts`（测试能读）。“文件 → 新建助手 ⌘N”“显示 → 展开或收起助手列表 ⌘B / 搜索助手 ⌘K / 在聊天中查找 ⌘F”只显示按键、不向系统登记（`registerAccelerator: false`），按键由页面处理，一次只执行一次；从菜单点选时 `windows.runShortcut()` 在宿主页里重放同一个按键。“设置… ⌘,”保持登记。
 - 浏览器自己占用的 ⌘N、⌘, 页面拿不到，只在 Mac 客户端里生效（Design.md 写明）；无头 Chromium 会把它们交给页面，所以 e2e 能测到。
 
@@ -105,7 +105,7 @@
 ## 第二次只读审阅后的修改（分支 fix/menu-keyboard-followup，main 58a20e5 之后）
 
 1. **方向键跳过不可用的项。** 成果卡“更多”里的“已存入资料”、保存中的“不算成果”是 disabled，原来方向键会停在它前面不动；现在 `useDismiss` 只在可用、可见的项之间走，打开时也聚焦第一个可用项。e2e-result-library 在“下载文档”上按 ↓，旧构建停在“下载文档”，新构建到“按此方式定时做”。
-2. **消息工具条的两个菜单完全交给 `useDismiss`。** 去掉组件自己的 Escape 与聚焦；表情、更多各自一个根（各自的按钮），所以菜单的打开者记对了，焦点回到对应按钮。`menuitemradio`（表情）也算菜单项，←→↑↓ 都能走。e2e-message-actions 新加一项：旧构建上 ↓ 不动（三次都是 👍），新构建 👍→❤️、↑↑ 到 🙏、Escape 回到“表情回应”。
+2. **消息工具条的两个菜单完全交给 `useDismiss`。** 去掉组件自己的 Escape 与聚焦；表情、更多各自一个根（各自的按钮），所以菜单的打开者记对了，焦点回到对应按钮。e2e-message-actions 新加一项：旧构建上 ↓ 不动（三次都是 👍），新构建 👍→❤️、↑↑ 到 🙏、Escape 回到“表情回应”。
 3. **设置、新建助手、编辑助手、成果预览的 Escape 也走 `useModal(onEscape)`。** `useModal` 改在 window 上监听，只有最上面的弹窗响应（编辑助手上开着归档确认时，Escape 只关确认）；弹窗里开着的菜单先拿到 Escape。
 4. **打开者已离开页面时焦点不再掉到 body。** 左栏当前打开的助手带 `data-focus-fallback`；`focusBack` 在打开者不可用时去那里；`useFocusRescue`（左栏）在焦点所在的头像刷新后被移除时也去那里。审阅建议“下一个或主助手”，这里用“当前打开的助手”：隐藏或归档正在看的助手后它就是主助手。e2e-avatar-menu 新加“隐藏后”“归档后”焦点在 `aria-current="page"` 的头像上，旧构建两项都失败。第一版用 layout effect 抢在菜单收起之前，把账户菜单打开的设置的焦点也带走了（e2e-dialog-focus 抓到），改为普通 effect。
 5. **Design.md 的旧说法。** 入口清单与“助手侧栏”里的“例行任务开关”“例行任务编辑视图”改为计划的说法；“从成果到例行任务”里的表单改叫“添加计划”。

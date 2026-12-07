@@ -28,14 +28,14 @@
 ## 最终结果
 
 独立生产构建最终目录：`dailybot-error-host-final-nowrap-xT3KtZ/out/error-host-e2e.json`，21场景无failure/pageerror。
-全部global banner可见且DOM仅一份；六项已有提示开/关单/群面板迁移后仍一份；三项非零scroll与全部到达focus保持。
-局部404未被关闭全局提示清除；浏览器POST、模型/真实请求均0。关闭label逐项单行几何通过。
+全部global banner可见且DOM仅一份；[专项验收](../operations/2026-11-13-error-host-acceptance.md)记录提示迁移、焦点和单行文字。
+浏览器POST、模型/真实请求均0。
 补充实红：首次slot内长context警告使三宽关闭文字换行，`dailybot-error-host-wrap-red-CAAJfs`记录3红；
 仅在notice槽加flex-shrink:0/nowrap后全绿，原字体、颜色、正文和按钮形状未改。
 `pnpm build`、typecheck、style-only与六文件44项测试通过。IA/sweep使用4584独立临时宿主，结果由交付清单记录。
 原21项App SHA256：`f7f4f5aacc149382572ab8d3927c094adb0724729b3afeac1f6f418eb8c03769`。
 已亲看三宽同内容/状态整屏：无新增同去处第二入口、面板名与入口一致、没有第二套面板或按钮。
-源码中的ErrorBanner JSX仅一处；context/send/global顺序及refresh、Goal8回执区逐字未改。增量按5ff单独往返通过。
+源码中的ErrorBanner JSX仅一处；增量按5ff单独往返通过。
 完整新主干+7/8/9组合、独立审阅与配套文档索引由root收口；本轮无API/存储/恢复修改，不需SIGKILL替代UI验证。
 未提交、推送、发版，也未对root/7/8/soak写入。设置弹窗、实体手机与读屏器不在这21项证据内；不宣称所有相关错误去重。
 
@@ -48,4 +48,3 @@
 最终24项、原独立键盘probe、构建/类型/规则及相关测试证据由handoff记录；原21通过不能代替这项补修的最终独审。
 
 最终24项目录`dailybot-error-host-final24-7kqFTy/out`全绿；原独立键盘probe未改直接重跑，`producer-reconnect-green-nSCzaC/out`转绿。
-App最终SHA256：`0c569b46ea72ae79f803dcdd9246fa6469cee16506ffffcce57fcf0fbea55266`。typecheck/build/规则、6文件44测试重跑通过。
