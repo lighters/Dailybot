@@ -315,7 +315,8 @@ describe('gateway http', () => {
     const call = (signal?: AbortSignal) =>
       fetch(`${address}/v1/messages`, {
         method: 'POST',
-        headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+        // A pooled fetch client can open replacement sockets after abort and hold fixture shutdown open.
+        headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json', connection: 'close' },
         body: JSON.stringify(REQUEST),
         signal,
       });
@@ -340,6 +341,8 @@ describe('gateway http', () => {
     expect(store.usageOf(userOf(token)).used).toBe(4);
     for (const controller of second) controller.abort();
     await settledCount(4);
+    await fake.whenClosed(4);
+    expect(usageRows().map(row => row.httpStatus)).toEqual([499, 499, 499, 499]);
   });
 
   it('settles the reservation when the client closed before the handler attached its listener', async () => {

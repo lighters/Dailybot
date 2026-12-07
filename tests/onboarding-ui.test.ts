@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { BotDefinition, ChatMessage, TaskRecord } from '../src/contracts/domain';
@@ -203,7 +203,7 @@ describe('Real Work Onboarding welcome, skip & legacy simulation markers', () =>
     expect(skippedHtml).not.toContain('连接模型服务');
   });
 
-  it('shows truthful unavailable hint instead of unconfigured welcome, and keeps bot creation unblocked', () => {
+  it('shows truthful unavailable hint instead of unconfigured welcome', () => {
     const unavailableHtml = renderToStaticMarkup(
       createElement(ChatMessages, {
         ...baseChatProps(),
@@ -226,6 +226,14 @@ describe('Real Work Onboarding welcome, skip & legacy simulation markers', () =>
     );
     expect(helperHtml).toContain('我是 调研助手');
     expect(helperHtml).not.toContain(WELCOME_HEADING);
+  });
+
+  it.each(['fresh', 'pending'] as const)('opens bot creation with a %s browser draft and no model connection', draft => {
+    const pending = { name: '待确认助手', purpose: '整理资料', requestId: 'req-1', submitted: true };
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => key === 'dailybot.creation' && draft === 'pending' ? JSON.stringify(pending) : null,
+    });
+    onTestFinished(() => { vi.unstubAllGlobals(); });
 
     const createHtml = renderToStaticMarkup(
       createElement(BotCreate, {
@@ -235,6 +243,8 @@ describe('Real Work Onboarding welcome, skip & legacy simulation markers', () =>
     );
     expect(createHtml).toContain('创建时不调用模型，也不需要连接账号');
     expect(createHtml).not.toContain(CONNECT_MODEL_LABEL);
+    expect(createHtml.includes(pending.name)).toBe(draft === 'pending');
+    expect(createHtml.includes('上次创建尚未确认')).toBe(draft === 'pending');
   });
 
   it('retains legacy simulated message marker on historical turns', () => {

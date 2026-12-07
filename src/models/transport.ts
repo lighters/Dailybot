@@ -1,5 +1,4 @@
 import { spawn } from 'node:child_process';
-import { PassThrough, Readable } from 'node:stream';
 import { modelProxy } from './network.js';
 
 export class TransportError extends Error {
@@ -22,30 +21,53 @@ export function curlFetch(proxy?: string): typeof fetch {
     for (const [name, value] of request.headers) lines.push(`header = ${quoted(`${name}: ${value}`)}`);
     if (proxy) lines.push(`proxy = ${quoted(proxy)}`);
     else lines.push('proxy = ""');
-    const child = spawn('/usr/bin/curl', [
+    const curlArgs = [
       '-q', '--silent', '--show-error', '--no-buffer', '--include', '--suppress-connect-headers',
-      '--retry', '0', '--max-time', '90', '--config', '-', ...(body ? ['--data-binary', '@/dev/fd/3'] : []),
-    ], { stdio: ['pipe', 'pipe', 'pipe', 'pipe'] });
+      '--retry', '0', '--max-time', '90', '--config', '-',
+    ];
+    // Linux cannot reopen Node's socketpair as /dev/fd/3. Give curl an anonymous
+    // pipe for uploads. Only fixed options reach the shell; request data stays on stdin/fd 3.
+    const executable = body ? '/bin/bash' : '/usr/bin/curl';
+    const args = body
+      ? ['-p', '-c', 'exec /usr/bin/curl "$@" --data-binary @<(/bin/cat <&3)', 'curl', ...curlArgs]
+      : curlArgs;
+    const child = spawn(executable, args, { stdio: ['pipe', 'pipe', 'pipe', 'pipe'] });
     child.stdin.on('error', () => {}); child.stdin.end(lines.join('\n'));
     const payload = child.stdio[3] as NodeJS.WritableStream; payload.on('error', () => {}); if (body) payload.end(body); else payload.end();
     child.stderr.resume(); // Never log upstream diagnostics: they may contain request details.
-    const output = new PassThrough();
-    output.on('error', () => {});
+    let bodyController: ReadableStreamDefaultController<Uint8Array> | undefined;
+    function writeBody(chunk: Buffer) {
+      if (!bodyController) return;
+      bodyController.enqueue(chunk);
+      if ((bodyController.desiredSize ?? 0) <= 0) child.stdout.pause();
+    }
     let headersDone = false, buffer = Buffer.alloc(0);
-    const abort = () => { child.kill(); output.destroy(new TransportError('ABORTED')); };
+    const stopCurl = () => {
+      bodyController = undefined;
+      child.stdout.destroy();
+      child.kill();
+    };
+    const abort = () => {
+      bodyController?.error(new TransportError('ABORTED'));
+      stopCurl();
+    };
     request.signal.addEventListener('abort', abort, { once: true });
     return await new Promise<Response>((resolve, reject) => {
-      const fail = (code: string) => { const error = new TransportError(code); if (headersDone) output.destroy(error); else reject(error); };
+      const fail = (code: string) => {
+        const error = new TransportError(code);
+        if (headersDone) bodyController?.error(error);
+        else reject(error);
+        bodyController = undefined;
+      };
       child.on('error', () => fail('CURL_UNAVAILABLE'));
       child.on('close', code => {
         request.signal.removeEventListener('abort', abort);
         if (code !== 0) fail(`CURL_${code ?? 'ABORTED'}`);
         else if (!headersDone) fail('MISSING_HEADERS');
-        else output.end();
+        else bodyController?.close();
       });
-      output.on('close', () => { if (!output.readableEnded) child.kill(); });
       child.stdout.on('data', (chunk: Buffer) => {
-        if (headersDone) { if (!output.write(chunk)) child.stdout.pause(); return; }
+        if (headersDone) { writeBody(chunk); return; }
         buffer = Buffer.concat([buffer, chunk]);
         let end: number;
         while ((end = buffer.indexOf('\r\n\r\n')) !== -1) {
@@ -56,13 +78,17 @@ export function curlFetch(proxy?: string): typeof fetch {
           const headers = new Headers();
           for (const line of block.split('\r\n').slice(1)) { const colon = line.indexOf(':'); if (colon > 0) headers.append(line.slice(0, colon), line.slice(colon + 1).trim()); }
           headersDone = true;
-          resolve(new Response([204, 205, 304].includes(status) ? null : Readable.toWeb(output) as ReadableStream<Uint8Array>, { status, headers }));
-          if (buffer.length) output.write(buffer);
+          const responseBody = [204, 205, 304].includes(status) ? null : new ReadableStream<Uint8Array>({
+            start(controller) { bodyController = controller; },
+            pull() { child.stdout.resume(); },
+            cancel: stopCurl,
+          }, new ByteLengthQueuingStrategy({ highWaterMark: 64 * 1024 }));
+          resolve(new Response(responseBody, { status, headers }));
+          if (buffer.length) writeBody(buffer);
           buffer = Buffer.alloc(0); return;
         }
         if (buffer.length > 65536) { fail('HEADERS_TOO_LARGE'); child.kill(); }
       });
-      output.on('drain', () => child.stdout.resume());
     });
   };
 }
