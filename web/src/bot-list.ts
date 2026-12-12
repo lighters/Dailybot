@@ -1,5 +1,10 @@
 import type { BotActivity, BotDefinition } from '../../src/contracts/domain';
 
+/** Polls and tool steps change activity independently. Keep the history's inputs stable only for identical JSON definitions. */
+export function retainBotList(previous: BotDefinition[], next: BotDefinition[]): BotDefinition[] {
+  return previous.length === next.length && JSON.stringify(previous) === JSON.stringify(next) ? previous : next;
+}
+
 // Two Bots with one name are told apart by creation order, so the label stays stable as others are added.
 export function sidebarNames(bots: readonly BotDefinition[]): Record<string, string> {
   const byName = new Map<string, BotDefinition[]>();

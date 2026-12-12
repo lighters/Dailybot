@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { BotDefinition } from '../src/contracts/domain.js';
 import { ProductStore } from '../src/storage/product-store.js';
-import { botStatus, sidebarNames } from '../web/src/bot-list';
+import { botStatus, retainBotList, sidebarNames } from '../web/src/bot-list';
 import { presenceOf, presenceText } from '../web/src/presence';
 
 let dir: string;
@@ -71,6 +71,17 @@ function bot(botId: string, name: string, createdAt: string): BotDefinition {
 }
 
 describe('sidebar presentation', () => {
+  it('keeps chat inputs stable across activity updates but accepts any definition or ordering change', () => {
+    const first = bot('a', '会议助手', '2026-10-01');
+    const second = bot('b', '核对助手', '2026-10-01');
+    const previous = [first, second];
+    expect(retainBotList(previous, structuredClone(previous))).toBe(previous);
+    for (const next of [
+      [first], [second, first], [first, { ...second, hidden: true }], [{ ...first, name: '新名称' }, second],
+      [first, { ...second, templateId: 'new' }], [{ ...first, status: 'archived' as const }, second],
+    ]) expect(retainBotList(previous, next)).toBe(next);
+  });
+
   it('numbers Bots that share a name, oldest first, and leaves unique names alone', () => {
     const bots = [bot('x', '会议助手', '2026-10-02'), bot('y', '研究助手', '2026-10-01'), bot('z', '会议助手', '2026-10-01')];
     expect(sidebarNames(bots)).toEqual({ x: '会议助手 · 2', y: '研究助手', z: '会议助手' });

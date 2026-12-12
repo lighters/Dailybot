@@ -143,9 +143,10 @@ try {
   }
   // A page with reply-only tasks crosses the encoded query length bound.
   const original = app.tasks.get(history[0]);
+  const otherTaskId = randomUUID();
   app.store.transaction(() => {
     for (let i = 0; i < 170; i++) {
-      const taskId = randomUUID();
+      const taskId = i ? randomUUID() : otherTaskId;
       app.store.put('task', taskId, { ...original, taskId, runId: taskId, botId: other.botId, botSnapshot: other });
       app.store.message(other.botId, 'assistant', '合成补发回复' + i, taskId);
       app.store.put('task-step', taskId + ':read', {
@@ -185,6 +186,36 @@ try {
   report.expandedPageSteps = await page.locator('.task-steps-timeline').count();
   assert.equal(report.expandedPageSteps, 106);
   assert.equal(stepRequests.length, 2);
+
+  // A step carries no botId. Keep the sidebar current without downloading expanded history for each tool call.
+  const reads = [];
+  const track = request => {
+    const url = new URL(request.url());
+    if (/\/(chat|steps|details|attachments|capabilities)$/u.test(url.pathname)) reads.push(url);
+  };
+  page.on('request', track);
+  async function updateSteps(taskId, prefix, full = false) {
+    const step = app.tasks.steps(taskId)[0];
+    const sidebar = page.waitForResponse('**/api/bots');
+    app.store.transaction(() => {
+      for (let i = 0; i < 20; i++) app.store.put('task-step', taskId + ':read', { ...step, label: prefix + i });
+      if (full) app.store.put('task', taskId, app.tasks.get(taskId));
+    });
+    await (await sidebar).finished();
+    await rendered(page);
+  }
+  await updateSteps(otherTaskId, '后台步骤');
+  assert.deepEqual(reads, []);
+  await updateSteps(history[0], '历史步骤校对');
+  await page.locator('.step-label', { hasText: '历史步骤校对19' }).waitFor({ state: 'attached' });
+  assert.equal(reads.length, 1);
+  assert(reads[0].pathname.endsWith('/steps'));
+  assert.deepEqual(reads[0].searchParams.getAll('taskId'), [history[0]]);
+  await updateSteps(history[1], '历史步骤完成', true);
+  await page.locator('.step-label', { hasText: '历史步骤完成19' }).waitFor({ state: 'attached' });
+  assert.equal(reads.filter(url => url.pathname.endsWith('/chat')).length, 1);
+  assert.equal(reads.filter(url => url.pathname.endsWith('/details')).length, 1);
+  page.off('request', track);
 
   // An older poll may finish after the completion event. Its running snapshot must not overwrite the final timeline.
   const old = await holdSteps(page);

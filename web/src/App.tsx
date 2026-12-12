@@ -27,7 +27,7 @@ import { connectRequest, type ServiceDomain } from './app-intent';
 import { issueInDraft } from './issue-watch';
 import { BotCreate } from './BotCreate';
 import { BotProfile } from './BotProfile';
-import type { RailAction } from './bot-list';
+import { retainBotList, type RailAction } from './bot-list';
 import { ArchiveBotDialog } from './RailMenu';
 import { dialogOpen, useFocusRescue, usePageEscape } from './modal';
 import { settingsHash, settingsSectionFromHash, type SettingsSectionId } from './settings-hash';
@@ -144,6 +144,7 @@ function resultConditionKey(query: string, filters: ResultFilters): string {
 type QuoteDraft = ChatMessage & { digestItemIndex?: number };
 type ChatRead = { sequence: number; botId: string; limit: number };
 type StepRead = { taskId: string; active: boolean };
+type StepWindow = { botId: string; tasks: Map<string, boolean> };
 type OpenTargetRef = {
   botId: string;
   visit: number;
@@ -536,6 +537,7 @@ export function App() {
     streams.showing(chat?.bot.botId === selected ? chat.tasks : []);
   }, [chat, selected, streams]);
   const stepReads = useRef(new Map<string, StepRead>());
+  const stepWindow = useRef<StepWindow | undefined>(undefined);
   const composerInput = useRef<HTMLTextAreaElement>(null);
   const messageRequest = useRef({ fingerprint: '', id: newRequestId() });
   const messagesBox = useRef<HTMLDivElement>(null);
@@ -580,6 +582,25 @@ export function App() {
     for (const step of result.steps) received.get(step.taskId)?.push(step);
     setTaskSteps(previous => ({ ...previous, ...Object.fromEntries(received) }));
   }, []);
+  const readSteps = useCallback(({ botId, tasks }: StepWindow, ids: Iterable<string> = tasks.keys()) => {
+    let batch: StepRead[] = [];
+    let query = '';
+    for (const taskId of ids) {
+      const active = tasks.get(taskId);
+      if (active === undefined || stepReads.current.get(taskId)?.active === active) continue;
+      const parameter = `taskId=${encodeURIComponent(taskId)}`;
+      if (batch.length === CHAT_PAGE || query.length + parameter.length + 1 > STEP_QUERY_LIMIT) {
+        void loadTaskSteps(botId, batch, query);
+        query = '';
+        batch = [];
+      }
+      const read = { taskId, active };
+      stepReads.current.set(taskId, read);
+      batch.push(read);
+      query += (query ? '&' : '') + parameter;
+    }
+    if (batch.length) void loadTaskSteps(botId, batch, query);
+  }, [loadTaskSteps]);
   const loadBotContext = useCallback(async (id: string) => {
     const visit = contextVisit.current.sequence;
     if (!currentContextVisit(id, visit)) return;
@@ -610,7 +631,7 @@ export function App() {
   }, []);
   // A sidebar refresh may win the first race while the model status is still loading.
   function showLists(next: BotList, groups: GroupListing[], pending: PendingItem[], goals: Goal[]) {
-    setBots(next.bots);
+    setBots(previous => retainBotList(previous, next.bots));
     setActivity(next.activity ?? {});
     setUnseen(next.unseen ?? {});
     setGroups(groups);
@@ -737,10 +758,19 @@ export function App() {
     // A task's run sends many events in a few seconds; each burst shares one reload instead of one reload per batch.
     // Steps and progress of a running task change nothing in the assistant's context; only these events can.
     let contextChanged = false;
-    const reload = coalesced(() => {
+    let conversationChanged = false;
+    const changedSteps = new Set<string>();
+    const reload = coalesced(async () => {
+      if (!active) return;
+      // Step events have no botId. Only the open timeline and sidebar activity can change with a step alone.
+      const view = stepWindow.current;
+      const stepsOnly = !conversationChanged && !retryContext.current && view?.botId === selectedRef.current;
+      if (stepsOnly) readSteps(view, changedSteps);
+      changedSteps.clear();
       const withContext = contextChanged;
-      contextChanged = false;
-      return refresh(withContext);
+      contextChanged = conversationChanged = false;
+      if (stepsOnly) await refreshGlobal();
+      else await refresh(withContext);
     });
     const reloadActivity = coalesced(() => refreshActivity());
     const unsubscribe = subscribeProductEvents({
@@ -764,9 +794,6 @@ export function App() {
           const settled = e.type === 'task.updated' && ['succeeded', 'failed', 'cancelled'].includes(String(e.data?.status));
           // Saving or unsaving a result elsewhere arrives as a task update that carries the deliverable.
           const resultSaved = e.type === 'task.updated' && typeof e.data?.deliverableId === 'string';
-          if (settled || resultSaved || e.type === 'library.updated' || e.type === 'bot.updated' || e.type === 'settings.updated') {
-            contextChanged = true;
-          }
           // A group's tasks belong to its host and members, so any task or card change may be the open group's.
           const groupOpen = groupIdOf(selectedRef.current) !== undefined;
           if (
@@ -778,6 +805,11 @@ export function App() {
             // A member's command card arrives as command.updated under the host's id, not the group's.
             (groupOpen && (e.type === 'task.updated' || e.type === 'proposal.updated' || e.type === 'command.updated'))
           ) {
+            if (e.type === 'step.updated' && e.taskId) changedSteps.add(e.taskId);
+            else conversationChanged = true;
+            if (settled || resultSaved || e.type === 'library.updated' || e.type === 'bot.updated' || e.type === 'settings.updated') {
+              contextChanged = true;
+            }
             shouldRefresh = true;
           } else if (
             e.type === 'task.updated' || e.type === 'notification.updated' || e.type === 'proposal.updated' ||
@@ -792,6 +824,7 @@ export function App() {
       },
       onReset() {
         if (!active) return;
+        stepWindow.current = undefined;
         stepReads.current.clear();
         setTaskSteps({});
         streams.reset();
@@ -811,7 +844,7 @@ export function App() {
       unsubscribe();
       streams.reset();
     };
-  }, [refresh, refreshActivity, streams]);
+  }, [refresh, refreshActivity, refreshGlobal, readSteps, streams]);
 
   useEffect(() => {
     if (!chat || chat.bot.botId !== selected) return;
@@ -829,25 +862,15 @@ export function App() {
         if (message.taskId && !message.recalledAt && ids.has(message.taskId)) visible.add(message.taskId);
       }
     }
-    let batch: StepRead[] = [];
-    let query = '';
+    const tasks = new Map<string, boolean>();
     for (const { taskId, status } of chat.tasks) {
       const active = status === 'queued' || status === 'running';
-      if (!active && !visible.has(taskId)) continue;
-      if (stepReads.current.get(taskId)?.active === active) continue;
-      const parameter = `taskId=${encodeURIComponent(taskId)}`;
-      if (batch.length === CHAT_PAGE || query.length + parameter.length + 1 > STEP_QUERY_LIMIT) {
-        void loadTaskSteps(selected, batch, query);
-        query = '';
-        batch = [];
-      }
-      const read = { taskId, active };
-      stepReads.current.set(taskId, read);
-      batch.push(read);
-      query += (query ? '&' : '') + parameter;
+      if (active || visible.has(taskId)) tasks.set(taskId, active);
     }
-    if (batch.length) void loadTaskSteps(selected, batch, query);
-  }, [chat, selected, loadTaskSteps]);
+    stepWindow.current = { botId: selected, tasks };
+    readSteps(stepWindow.current);
+    return () => { stepWindow.current = undefined; };
+  }, [chat, selected, readSteps]);
   useEffect(() => {
     leaveContextVisit();
     contextVisit.current.active = true;
@@ -1023,6 +1046,7 @@ export function App() {
   }, []);
   // A recall on another client can race a Page request or a batch of running step updates.
   function discardRecalledSource(taskId: string) {
+    stepWindow.current?.tasks.delete(taskId);
     stepReads.current.delete(taskId);
     setTaskSteps(previous => {
       if (!previous[taskId]) return previous;
