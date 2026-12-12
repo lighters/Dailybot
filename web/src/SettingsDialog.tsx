@@ -66,11 +66,12 @@ type SettingsDialogProps = {
   section: SettingsSectionId;
   onSection: (id: SettingsSectionId) => void;
   onClose: () => void;
+  returnTo?: Element | null;
 };
 
-export function SettingsDialog({ section, onSection, onClose }: SettingsDialogProps) {
+export function SettingsDialog({ section, onSection, onClose, returnTo }: SettingsDialogProps) {
   const current = SETTINGS_SECTIONS.find(item => item.id === section) ?? SETTINGS_SECTIONS[0];
-  const modal = useModal(onClose, { wrapTab: true });
+  const modal = useModal(onClose, { wrapTab: true, returnTo });
   const searchInput = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState('');
   const [directory, setDirectory] = useState(false);

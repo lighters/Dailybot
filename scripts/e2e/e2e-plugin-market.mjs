@@ -76,6 +76,7 @@ async function gitee(page) {
   await button(area, '验证并连接').click();
   await add(page, 'gitee');
   await button(area, '加载更多').click();
+  await checkbox(area, 'acme/docs').waitFor();
   const search = area.getByLabel('搜索已加载的内容');
   await search.fill('ＤＯＣＳ acme');
   await checkbox(area, 'acme/docs').check();
@@ -278,6 +279,35 @@ async function lostReceipt(page) {
   assert.equal(chat.tasks.length, 7);
 }
 
+async function slowSidebar(page) {
+  await market(page);
+  await prepare(page, 'feishu').click();
+  await page.fill(composer, '用刚才的计划提取待办');
+  await next('feishu');
+  const allow = Promise.withResolvers();
+  const hold = async route => {
+    await allow.promise;
+    await route.continue();
+  };
+  await page.route('**/api/status', hold);
+  const held = page.waitForRequest(r => r.url().endsWith('/api/status'));
+  try {
+    const posted = message(page);
+    await button(page, '发送消息').click();
+    const receipt = await posted;
+    assert.equal(receipt.status(), 202);
+    await held;
+    await page.locator(composer + ':enabled').waitFor({ timeout: 2000 });
+    await page.locator(`#task-message-${(await receipt.json()).taskId}-user`).waitFor({ timeout: 2000 });
+    await page.fill(composer, '下一条不需要应用');
+    assert(!await page.locator('.app-source-chip').count());
+  } finally {
+    allow.resolve();
+    await page.unrouteAll({ behavior: 'wait' });
+  }
+  assert.equal(await page.inputValue(composer), '下一条不需要应用');
+}
+
 await runBrowser([
   ['gitee', 1280, 800, 'light', gitee],
   ['lark', 375, 812, 'light', lark],
@@ -285,4 +315,5 @@ await runBrowser([
   ['receipts', 1280, 720, 'light', lateReceipt],
   ['feishu', 1440, 900, 'light', feishu],
   ['lost', 1280, 720, 'light', lostReceipt],
+  ['sidebar', 1280, 720, 'light', slowSidebar],
 ]);

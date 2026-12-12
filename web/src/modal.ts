@@ -169,6 +169,15 @@ export function usePageEscape(onEscape: () => void, back?: EscapeReturn): void {
   }, []);
 }
 
+/** A loading dialog and the surface replacing it must share the opener that launched the interaction. */
+export function modalOpener() {
+  if (typeof document === 'undefined') return null;
+  const active = document.activeElement;
+  const menu = active?.closest('[role="menu"]');
+  if (!menu) return active;
+  return menuOpeners.get(menu) ?? menu.parentElement?.querySelector('[aria-haspopup]') ?? active;
+}
+
 /**
  * While a modal dialog is open, everything outside it is inert: Tab, clicks and screen readers stay in the dialog,
  * as aria-modal promises but browsers do not enforce. On close, focus goes back to the control that opened it.
@@ -179,20 +188,14 @@ export function usePageEscape(onEscape: () => void, back?: EscapeReturn): void {
  */
 export function useModal<T extends HTMLElement = HTMLElement>(
   onEscape?: () => void,
-  { wrapTab = false }: { wrapTab?: boolean } = {},
+  { wrapTab = false, returnTo }: { wrapTab?: boolean; returnTo?: Element | null } = {},
 ): RefObject<T | null> {
   const ref = useRef<T>(null);
   const escape = useRef(onEscape);
   escape.current = onEscape;
   // Read on the first render, before the dialog's own autofocus moves focus inside it. A menu item goes away with its
   // menu, so a dialog opened from one returns focus to whatever opened the menu.
-  const [opener] = useState(() => {
-    if (typeof document === 'undefined') return null;
-    const active = document.activeElement;
-    const menu = active?.closest('[role="menu"]');
-    if (!menu) return active;
-    return menuOpeners.get(menu) ?? menu.parentElement?.querySelector('[aria-haspopup]') ?? active;
-  });
+  const [opener] = useState(() => returnTo ?? modalOpener());
   const [near] = useState(() => ancestry(opener));
   useEffect(() => {
     const dialog = ref.current;

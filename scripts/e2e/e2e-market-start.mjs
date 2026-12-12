@@ -67,6 +67,28 @@ async function templates(page, initial) {
   await closeSettings(page);
 }
 
+async function slowMarket(page) {
+  // Hold just the settings chunk until a keyboard user sees the loading dialog.
+  const allow = Promise.withResolvers();
+  await page.route(/\/assets\/SettingsDialog-[^/]+\.js$/, async route => {
+    await allow.promise;
+    await route.continue();
+  }, { times: 1 });
+  const trigger = page.locator('.rail-market');
+  await trigger.focus();
+  await page.keyboard.press('Enter');
+  try {
+    await page.getByRole('dialog', { name: '打开设置' }).waitFor();
+    assert(await trigger.evaluate(node => !!node.closest('[inert]')));
+  } finally {
+    allow.resolve();
+  }
+  await row(page, 'gitee').waitFor();
+  await page.keyboard.press('Escape');
+  await page.locator('.settings-close').waitFor({ state: 'hidden' });
+  assert(await trigger.evaluate(node => node === document.activeElement), 'Closing slow settings restores keyboard focus');
+}
+
 await runBrowser(cases.map(([label, w, h, theme, task, id, material, sample]) => [
   label, w, h, theme, async page => {
     const writes = [];
@@ -76,6 +98,7 @@ await runBrowser(cases.map(([label, w, h, theme, task, id, material, sample]) =>
     await button(page.locator('.work-examples'), task).click();
     await page.locator('.work-sample-output').getByText(sample).waitFor();
     await capture(page, `${label}-preview`);
+    if (label === 'wide') await slowMarket(page);
     await page.locator(`[data-welcome-app="${id}"]`).click();
     await row(page, id).locator('.connector-form').waitFor();
     await capture(page, `${label}-connect`);

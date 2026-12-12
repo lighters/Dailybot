@@ -1,5 +1,5 @@
 import { useEffect, useState, type ComponentProps } from 'react';
-import { useModal } from './modal';
+import { modalOpener, useModal } from './modal';
 import { SettingsButton } from './SettingsButton';
 import { SettingsNotice } from './SettingsGroup';
 
@@ -9,6 +9,7 @@ const SLOW_LOAD_MS = 120;
 
 /** Keep settings out of the chat bundle and show them as soon as the module resolves, independent of chat updates. */
 export function SettingsEntry(props: ComponentProps<Dialog>) {
+  const [opener] = useState(modalOpener);
   const [Component, setComponent] = useState(() => ready);
   const [slow, setSlow] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -27,12 +28,12 @@ export function SettingsEntry(props: ComponentProps<Dialog>) {
       clearTimeout(timer);
     };
   }, [Component]);
-  if (Component) return <Component {...props}/>;
-  return slow || failed ? <LoadingSettings onClose={props.onClose} failed={failed}/> : null;
+  if (Component) return <Component {...props} returnTo={opener}/>;
+  return slow || failed ? <LoadingSettings onClose={props.onClose} failed={failed} returnTo={opener}/> : null;
 }
 
-function LoadingSettings({ onClose, failed }: { onClose: () => void; failed: boolean }) {
-  const modal = useModal(onClose, { wrapTab: true });
+function LoadingSettings({ onClose, failed, returnTo }: { onClose: () => void; failed: boolean; returnTo: Element | null }) {
+  const modal = useModal(onClose, { wrapTab: true, returnTo });
   return (
     <div className="modal-backdrop settings-backdrop">
       <section className="modal" ref={modal} role="dialog" aria-label="打开设置" aria-modal="true">

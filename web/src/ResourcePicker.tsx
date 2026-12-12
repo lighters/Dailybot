@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { RESOURCE_INPUT_CHARACTERS, type ConnectorResource, type ConnectorResourcePage } from '../../src/connectors/framework/contract';
 import type { ConnectorCatalogEntry, GrantedResources } from '../../src/connectors/framework/service';
 import { distinctTitles, MAX_GRANTED_RESOURCES } from '../../src/contracts/app-source';
@@ -76,6 +76,7 @@ export function ResourcePicker({ botId, entry, granted, grantedTitles, onSaved, 
   const pasteErrorId = useId();
   const version = useRef(0);
   const list = useRef<HTMLDivElement>(null);
+  const continueAt = useRef<number>(undefined);
   const revision = entry.install?.revision;
   const url = `/api/connectors/${entry.id}/resources`;
   const load = useCallback(async (next: number) => {
@@ -87,6 +88,8 @@ export function ResourcePicker({ botId, entry, granted, grantedTitles, onSaved, 
       const result = await api<ConnectorResourcePage>(`${url}?page=${next}${suffix}`);
       if (request !== version.current) return;
       setItems(current => next === 1 ? result.items : [...current, ...result.items]);
+      // A click on 加载更多 should reveal the next page without a second click on 显示更多.
+      if (next > 1) setLimit(current => current + PAGE_SIZE);
       setWarnings(current => [...new Set([...(next === 1 ? [] : current), ...result.warnings ?? []])]);
       setHasMore(result.hasMore);
       setPage(next);
@@ -102,6 +105,7 @@ export function ResourcePicker({ botId, entry, granted, grantedTitles, onSaved, 
   }, [load]);
 
   function search(text: string, selected: boolean) {
+    continueAt.current = undefined;
     setQuery(text);
     setOnlyChosen(selected);
     setLimit(PAGE_SIZE);
@@ -162,6 +166,19 @@ export function ResourcePicker({ botId, entry, granted, grantedTitles, onSaved, 
   const over = chosen.size > MAX_GRANTED_RESOURCES;
   const empty = !chosen.size && !granted.length;
   const busy = saving || checking;
+  useLayoutEffect(() => {
+    if (loading || continueAt.current === undefined) return;
+    const controls = list.current?.querySelectorAll<HTMLElement>('input,button');
+    const next = controls?.[continueAt.current];
+    continueAt.current = undefined;
+    if (document.activeElement === document.body || list.current?.contains(document.activeElement)) next?.focus();
+  }, [loading, limit, page]);
+
+  function nextPage(local: boolean) {
+    continueAt.current = Math.min(limit, matching.length);
+    if (local) setLimit(limit + PAGE_SIZE);
+    else void load(page + 1);
+  }
   return (
     <div className="connector-picker" role="group" aria-label={`选择${entry.resourceLabel}`} tabIndex={-1}>
       {scopeHints[entry.id] && <p className="resource-note">{scopeHints[entry.id]}</p>}
@@ -209,9 +226,9 @@ export function ResourcePicker({ botId, entry, granted, grantedTitles, onSaved, 
         {loading && <SettingsNotice>正在读取可用内容…</SettingsNotice>}
         {loadError && <SettingsNotice error>{loadError}</SettingsNotice>}
         {matching.length > limit ? (
-          <SettingsButton onClick={() => setLimit(limit + PAGE_SIZE)}>显示更多</SettingsButton>
+          <SettingsButton onClick={() => nextPage(true)}>显示更多</SettingsButton>
         ) : !loading && (loadError || (hasMore && !onlyChosen)) && (
-          <SettingsButton disabled={saving} onClick={() => void load(page + 1)}>{loadError ? '重新加载' : '加载更多'}</SettingsButton>
+          <SettingsButton disabled={saving} onClick={() => nextPage(false)}>{loadError ? '重新加载' : '加载更多'}</SettingsButton>
         )}
       </div>
       {error && <SettingsNotice error>{error}</SettingsNotice>}

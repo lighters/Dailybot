@@ -620,8 +620,7 @@ export function App() {
       setError((e as Error).message);
     }
   }, []);
-  // withContext: also re-read the assistant's library, results, capabilities and attachments.
-  const refresh = useCallback(async (withContext = true, initial = false) => {
+  const refreshGlobal = useCallback(async () => {
     const request = ++globalAsked.current;
     const statusRequest = ++modelStatusAsked.current;
     try {
@@ -649,20 +648,20 @@ export function App() {
         setError((e as Error).message);
       }
     }
-    // A rejected list is no reason to skip a fresh read of the conversation the user is looking at now.
+  }, []);
+  // withContext: also re-read the assistant's library, results, capabilities and attachments.
+  const refreshConversation = useCallback(async (withContext: boolean) => {
     const id = selectedRef.current;
     if (groupIdOf(id)) {
       setGroupTick(tick => tick + 1);
       return;
     }
     if (!id) return;
-    // The selected conversation's mount already reads the chat and context, including on fallback to the main bot.
-    // Leave the navigation handoff below active for a bot being created in another window.
-    if (initial && !localStorage.getItem('dailybot.navigation')) return;
     const read = beginChatRead(id);
     try {
+      const chatRead = api<Chat>(chatPath(id));
       if (withContext || (retryContext.current && contextAsked.current === contextSettled.current)) void loadBotContext(id);
-      const value = await api<Chat>(chatPath(id));
+      const value = await chatRead;
       if (!acceptChatRead(read)) return;
       const navigation = localStorage.getItem('dailybot.navigation');
       if (navigation) {
@@ -688,6 +687,16 @@ export function App() {
       if (currentChatRead(read) && read.sequence >= chatShown.current) setError((e as Error).message);
     }
   }, [loadBotContext]);
+  const refresh = useCallback(async (withContext = true, initial = false) => {
+    if (initial) {
+      // The conversation's mount already reads its chat and context. A pending handoff needs the initial list first.
+      await refreshGlobal();
+      if (localStorage.getItem('dailybot.navigation')) await refreshConversation(withContext);
+      return;
+    }
+    // A slow sidebar or budget check should never stand between an accepted message and its chat bubble.
+    await Promise.all([refreshConversation(withContext), refreshGlobal()]);
+  }, [refreshConversation, refreshGlobal]);
   useEffect(() => {
     let active = true;
     let timer: number | undefined;
@@ -1404,7 +1413,7 @@ export function App() {
     following.current = true;
     try {
       await api<TaskRecord>(`/api/bots/${task.botId}/messages`, resendRequest(task));
-      await refresh();
+      void refresh();
     } catch (e) { setError((e as Error).message); } finally { setSending(false); }
   }
   // Only the composer's own send carries the quote; hand-overs repeat their text without it.
@@ -1472,7 +1481,7 @@ export function App() {
         if (currentContextVisit(id, visit)) {
           setError(same ? '这条消息之前已经发出，没有再发一次。' : '上一条消息之前已经发出；输入框里的草稿保留着，请核对后再发送。');
         }
-        await refresh();
+        void refresh();
         setSending(false);
         return same;
       } catch (e) {
@@ -1515,7 +1524,7 @@ export function App() {
         setAttachments(previous => previous.filter(item => !consumed.has(item.id)));
       }
       messageRequest.current = { fingerprint: '', id: newRequestId() };
-      await refresh();
+      void refresh();
       return true;
     } catch (e) {
       if (isModelAdmissionError(e)) {
