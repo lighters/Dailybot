@@ -199,6 +199,17 @@ describe('mail trigger · delivery headers (Bcc, forwarding, lists)', () => {
 });
 
 describe('mail trigger · polling', () => {
+  it('freezes an explicit save choice at mail admission just as a scheduled run does', async () => {
+    const { application, bot, routine } = await setup();
+    application.workspace.updateRoutine(bot.botId, routine.id, { saveResults: true }, routine.revision);
+    await poll(application, routine.id);
+    arrive(1);
+    const task = (await poll(application, routine.id))!;
+    expect(task.routineExecution?.saveResults).toBe(true);
+    await application.waitForTask(task.taskId, WAIT_MS);
+    expect(application.deliverables.forTask(task.taskId)).toMatchObject({ excluded: false, savedByRoutine: true });
+  });
+
   it('starts from the folder end: mail already there never runs the plan', async () => {
     arrive(3);
     const { application, bot, routine } = await setup();

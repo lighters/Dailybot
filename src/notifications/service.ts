@@ -37,6 +37,10 @@ export const UNCHANGED_MARK = '【无变化】';
 // The mark must stand alone on the first line: "【无变化】但新增了 #7" describes a change and still reminds.
 const UNCHANGED_LINE = new RegExp(`^${UNCHANGED_MARK}\\s*(\\n|$)`);
 
+export function unchangedRun(task: TaskRecord, response: string): boolean {
+  return Boolean(task.routineExecution?.onlyChanges && UNCHANGED_LINE.test(response.trim()));
+}
+
 export interface NotificationRecord {
   id: string;
   kind: 'routine' | 'test';
@@ -77,7 +81,7 @@ export function recordRoutineResult(store: ProductStore, task: TaskRecord, statu
   const succeeded = status === 'succeeded' && response?.trim();
   const now = new Date().toISOString();
   // A watching plan that found nothing new is kept and listed, but neither notifies nor waits as unread.
-  const unchanged = Boolean(succeeded && task.routineExecution?.onlyChanges && UNCHANGED_LINE.test(response!.trim()));
+  const unchanged = Boolean(succeeded && unchangedRun(task, response!));
   const record: NotificationRecord = {
     id, kind: 'routine', botId: task.botId, taskId: task.taskId, routineId: task.routineExecution?.routineId,
     title: succeeded ? name : `${name}未完成`, body: succeeded ? preview(withSummary(response!, task)) : FAILED_BODY,

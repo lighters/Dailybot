@@ -55,6 +55,7 @@ type Routine = {
   until?: string;
   /** Remind only when a run finds a change. */
   notifyOnlyOnChange?: boolean;
+  saveResults?: boolean;
   /** The skill every run follows. */
   skillId?: string;
   /** Runs when new mail arrives in this folder instead of on its schedule. */
@@ -223,6 +224,7 @@ export function RoutineEntry(props: RoutineEntryProps) {
         <span className="panel-row-title">{r.name}</span>
         <small>
           {scheduleLabel(r)} · {state}{r.until ? ` · 截止 ${r.until}` : ''}{r.notifyOnlyOnChange ? ' · 有变化才提醒' : ''}
+          {r.saveResults && ' · 自动保存成果'}
         </small>
         {r.skillId && <small>{skillName ? `按技能《${skillName}》执行` : skillName === null ? '指定的技能已归档' : '按指定技能执行'}</small>}
         {r.source && <small className="routine-source">{sourceLine(r.source)}</small>}
@@ -326,6 +328,7 @@ export function BotDetails(props: BotDetailsProps) {
   const [onceAt, setOnceAt] = useState('');
   const [until, setUntil] = useState('');
   const [onlyChanges, setOnlyChanges] = useState(false);
+  const [saveResults, setSaveResults] = useState(false);
   const [planSkill, setPlanSkill] = useState('');
   // undefined until read; a failed read must not make a plan's skill look archived.
   const [skills, setSkills] = useState<Skill[]>();
@@ -526,6 +529,7 @@ export function BotDetails(props: BotDetailsProps) {
     setOnceAt(schedule?.kind === 'once' ? new Date(new Date(schedule.at).getTime() + 8 * 3600000).toISOString().slice(0, 16) : '');
     setUntil(r?.until ?? '');
     setOnlyChanges(r?.notifyOnlyOnChange === true);
+    setSaveResults(r?.saveResults === true);
     setPlanSkill(r?.skillId ?? '');
   }
   function routineSchedule(): Schedule {
@@ -683,6 +687,7 @@ export function BotDetails(props: BotDetailsProps) {
                   const body = {
                     name: routineName, prompt, ...when, ...sourcePatch, ...untilPatch,
                     notifyOnlyOnChange: scheduleMode !== 'once' && onlyChanges,
+                    ...(saveResults || editingRoutine?.saveResults ? { saveResults } : {}),
                     ...(planSkill ? { skillId: planSkill } : editingRoutine?.skillId ? { skillId: null } : {}),
                   };
                   if (editingRoutine) {
@@ -837,11 +842,22 @@ export function BotDetails(props: BotDetailsProps) {
                 </label>
               )}
               {scheduleMode !== 'once' && (
-                <label className="routine-only-changes">
+                <label className="routine-option">
                   <input type="checkbox" checked={onlyChanges} onChange={e => setOnlyChanges(e.target.checked)} />
                   只在结果有变化时提醒我（没有变化的结果仍会保存在聊天里）
                 </label>
               )}
+              <label className="routine-option">
+                <input type="checkbox" checked={saveResults} onChange={e => setSaveResults(e.target.checked)} />
+                <span>
+                  自动保存每次交付到「成果」
+                  {saveResults && (
+                    <small>每次单独保存一份。提问、待确认和截断的回复会跳过。
+                      {scheduleMode !== 'once' && onlyChanges && '标为无变化的回复也会跳过。'}
+                    </small>
+                  )}
+                </span>
+              </label>
               {scheduleMode !== 'once' && (
                 <label>
                   截止日期（可选，含当天，上海时间）

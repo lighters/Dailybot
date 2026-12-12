@@ -28,8 +28,13 @@ try {
   };
   const first = publish('first', '上线评审纪要', '## 决定\n\n周五上线。\n\n## 下一步\n\n负责人待定。');
   const amended = publish('amended', '上线评审纪要 · 补充负责人', '## 决定\n\n周五上线。\n\n## 下一步\n\n林宁跟进验收。', first);
+  const goal = app.goals.create({
+    botId: owner.botId, title: '跟进上线评审', doneWhen: '完成上线验收', deliverable: '每周更新上线计划与待核项',
+    nextStep: '整理评审结论', sourceTaskId: first.taskId,
+  }, 'weekly-goal');
   console.log(JSON.stringify({
     owner: owner.botId, other: other.botId, ownerName: owner.name, groupName: group.name, first, amended,
+    goalId: goal.goalId, goalTitle: goal.title,
   }));
 } finally {
   await app.close();

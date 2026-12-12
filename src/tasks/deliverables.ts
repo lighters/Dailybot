@@ -5,6 +5,7 @@ import {
   type Deliverable, type DeliverableSelection,
 } from '../contracts/deliverable.js';
 import type { ProductStore } from '../storage/product-store.js';
+import { unchangedRun } from '../notifications/service.js';
 
 const DELIVERABLE_MISSING = '成果不存在或不属于这个助手';
 const SHANGHAI_OFFSET = '+08:00';
@@ -116,6 +117,7 @@ export class DeliverableService {
     return this.store.transaction(() => {
       const existing = this.forTask(task.taskId) ?? this.create(task, response);
       const deliverable: Deliverable = { ...existing, excluded: !saved };
+      delete deliverable.savedByRoutine;
       this.store.put('deliverable', deliverable.id, deliverable);
       this.store.appendEvent({
         type: 'task.updated', botId: task.botId, taskId: task.taskId,
@@ -128,15 +130,18 @@ export class DeliverableService {
   /** Called when a task finished with a reply; plan confirmations and summaries are not results. */
   record(task: TaskRecord, response: string): Deliverable | undefined {
     if (task.messageRecalledAt || task.routineResult || task.origin === 'summary' || task.origin === 'delegation' ||
-      task.origin === 'group' || task.questionId ||
-      !isDeliverable(response)) return undefined;
+      task.origin === 'group' || task.questionId) return undefined;
+    const save = task.origin === 'routine' && task.routineExecution?.saveResults === true && task.status === 'succeeded'
+      && !task.responseTruncated && !task.proposalIds?.length && !task.createdBotId && !task.parentTaskId && !task.groupId
+      && Boolean(response.trim()) && response.trim() !== NO_CLOSING_MARK && !unchangedRun(task, response);
+    if (!save && !isDeliverable(response)) return undefined;
     const id = deliverableId(task.taskId);
     const existing = this.get(id);
     if (existing) return existing;
-    return this.create(task, response);
+    return this.create(task, response, save);
   }
 
-  private create(task: TaskRecord, response: string): Deliverable {
+  private create(task: TaskRecord, response: string, savedByRoutine = false): Deliverable {
     const id = deliverableId(task.taskId);
     const previous = task.revisionOf ? this.get(task.revisionOf) : undefined;
     const deliverable: Deliverable = {
@@ -145,6 +150,7 @@ export class DeliverableService {
       ...(previous ? { previousId: previous.id } : {}), createdAt: task.updatedAt,
       ...(task.groupId ? { groupId: task.groupId } : {}),
       ...(task.responseTruncated ? { truncated: true } : {}),
+      ...(savedByRoutine ? { excluded: false, savedByRoutine: true } : {}),
     };
     this.store.put('deliverable', id, deliverable);
     return deliverable;

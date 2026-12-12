@@ -321,10 +321,13 @@ export class TaskService {
       const taskId = randomUUID();
       const now = new Date().toISOString();
       const quote = quoteMessageId ? this.frozenQuote(conversation, quoteMessageId, digestItemIndex) : rerunOf?.quote;
-      // A plan made from a result repeats that result, so it never reads the chat or its summary.
-      const routineSource = origin === 'routine' && routineExecution
-        ? this.store.get<BotRoutine>('bot-routine', routineExecution.routineId)?.source
+      // Freeze the user's choice once for scheduled, manual and mail runs, never by looking up the plan at completion.
+      const plan = origin === 'routine' && routineExecution
+        ? this.store.get<BotRoutine>('bot-routine', routineExecution.routineId)
         : undefined;
+      const saveResults = plan?.saveResults === true && plan.botId === botId && plan.revision === routineExecution?.revision;
+      // A plan made from a result repeats that result, so it never reads the chat or its summary.
+      const routineSource = plan?.source;
       const sourceTask = routineSource ? resolveRoutineSource(this.store, botId, routineSource) : undefined;
       // A summary never sees use_skill, so freezing skill text there would only enlarge the stored task.
       const skillSnapshot = origin === 'summary' ? [] : frozenSkills(this.store, botId, routineExecution?.skillId);
@@ -499,7 +502,7 @@ export class TaskService {
         delegationContext,
         origin,
         ...(summarySnapshot ? { summarySnapshot } : {}),
-        ...(routineExecution ? { routineExecution } : {}),
+        ...(routineExecution ? { routineExecution: saveResults ? { ...routineExecution, saveResults: true } : routineExecution } : {}),
         ...(sourceContext ? { sourceContext } : {}),
         ...(previousRun ? { previousRun } : {}),
         ...(mailSnapshot ? { mailSnapshot } : {}),

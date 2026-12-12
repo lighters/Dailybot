@@ -61,7 +61,8 @@ export function ResultsPanel({
         <strong>{d.title}</strong>
         <span>
           {d.botName}{d.groupName ? ` · 群聊《${d.groupName}》` : ''} · {pageVersionLabel(d.version)} · {shanghaiTime(d.createdAt)}
-          {' · '}{[d.excluded === false ? '已保存' : '候选', ...pageNotices(d.facts ?? pageFacts(d))].join(' · ')}
+          {' · '}{[d.savedByRoutine ? '计划自动保存' : d.excluded === false ? '已保存' : '候选',
+            ...pageNotices(d.facts ?? pageFacts(d))].join(' · ')}
         </span>
       </button>
       {onReview && <button className="result-review-link" onClick={() => onReview(d)}>历史与管理</button>}

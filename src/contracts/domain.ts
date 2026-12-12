@@ -122,6 +122,8 @@ export interface TaskRecord {
     routineId: string; routineName: string; scheduledAt: string; revision: number;
     /** The plan reminds only when the result changed (R2-06 monitoring). */
     onlyChanges?: boolean;
+    /** Explicit user choice when this run started, independent of later plan edits. */
+    saveResults?: true;
     /** The skill the plan follows; its frozen copy is in skillSnapshot. */
     skillId?: string;
     /** 运行一次: the user ran it now; the schedule did not move. */

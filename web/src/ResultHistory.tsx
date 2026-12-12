@@ -105,15 +105,18 @@ function HistoryPage({ result, onBack, onOpen, onChanged, onSchedule, initialDet
   const notices = selected ? pageNotices(current?.facts ?? pageFacts(selected, currentTask)) : [];
   const group = Boolean(selected?.groupId || currentTask?.groupId);
   const privateActions = currentTask && !group && !currentTask.parentTaskId && !currentTask.messageRecalledAt;
-  const status = selected?.excluded === false ? '已保存' : selected?.excluded ? '已取消保存，聊天与版本仍保留' : '候选';
+  const status = selected?.savedByRoutine ? '计划自动保存' : selected?.excluded === false ? '已保存'
+    : selected?.excluded ? '已取消保存，聊天与版本仍保留' : '候选';
 
   async function save(saved: boolean) {
     if (!current || busy) return;
     setBusy(true);
     setActionError('');
     try {
-      await api(`/api/tasks/${encodeURIComponent(current.deliverable.taskId)}/deliverable`, { saved });
-      setDetail({ ...current, deliverable: { ...current.deliverable, excluded: !saved } });
+      const receipt = await api<{ deliverable: Deliverable }>(
+        `/api/tasks/${encodeURIComponent(current.deliverable.taskId)}/deliverable`, { saved },
+      );
+      setDetail({ ...current, deliverable: receipt.deliverable });
       onChanged();
     } catch {
       setActionError('成果保存状态未能更新，请重试。');

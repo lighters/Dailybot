@@ -913,6 +913,7 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
       prompt: { type: 'string', minLength: 1, maxLength: PLAN_PROMPT_MAX },
       intervalMinutes: { type: 'integer', minimum: 5, maximum: 43200 }, schedule:{type:'object'}, requestId,
       source: routineSourceSchema, until: ROUTINE_UNTIL_SCHEMA, notifyOnlyOnChange: { type: 'boolean' },
+      saveResults: { type: 'boolean' },
       skillId: { type: 'string', minLength: 1, maxLength: SKILL_ID_MAX }, trigger: mailTriggerSchema,
     },
   } } }, async (request, reply) => reply.code(201).send(app.workspace.createRoutine(request.params.id, request.body)));
@@ -939,6 +940,7 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
         prompt: { type: 'string', minLength: 1, maxLength: PLAN_PROMPT_MAX },
         schedule: { type: 'object' }, source: { anyOf: [routineSourceSchema, { type: 'null' }] },
         until: { anyOf: [ROUTINE_UNTIL_SCHEMA, { type: 'null' }] }, notifyOnlyOnChange: { type: 'boolean' },
+        saveResults: { type: 'boolean' },
         skillId: { anyOf: [{ type: 'string', minLength: 1, maxLength: SKILL_ID_MAX }, { type: 'null' }] },
         trigger: { anyOf: [mailTriggerSchema, { type: 'null' }] },
       } },

@@ -34,6 +34,8 @@ export interface BotRoutine {
   until?: string;
   /** Remind only when a run finds a change; runs with nothing new are kept but do not notify. */
   notifyOnlyOnChange?: boolean;
+  /** Set in the user's plan form only. Each eligible reply becomes a separate saved result. */
+  saveResults?: boolean;
   /** The goal whose pause stopped this plan (branch); any later pause or resume of the plan clears it. */
   pausedByGoal?: string;
   /** The skill every run follows (R2-05); frozen into each run even if not enabled for the assistant. */
@@ -161,7 +163,7 @@ export interface RoutineReceipt { action: RoutineAction; routineId?: string; sum
 /** `source: null` releases a plan from the result it was made from. */
 type RoutinePatch = {
   name?: string; prompt?: string; schedule?: RoutineSchedule; source?: RoutineSource | null; until?: string | null;
-  notifyOnlyOnChange?: boolean; skillId?: string | null;
+  notifyOnlyOnChange?: boolean; saveResults?: boolean; skillId?: string | null;
   /** `null` returns a mail-triggered plan to a schedule, which the patch must then carry. */
   trigger?: unknown;
 };
@@ -275,7 +277,7 @@ export class WorkspaceService {
     botId: string,
     input: {
       name: string; prompt: string; schedule?: RoutineSchedule; intervalMinutes?: number; source?: RoutineSource; until?: string;
-      notifyOnlyOnChange?: boolean; skillId?: string; trigger?: unknown;
+      notifyOnlyOnChange?: boolean; saveResults?: boolean; skillId?: string; trigger?: unknown;
     }
   ) {
     this.requireActive(botId);
@@ -295,6 +297,7 @@ export class WorkspaceService {
       ...(schedule.kind === 'interval' ? { intervalMinutes: schedule.intervalMinutes } : {}), paused: false,
       ...(source ? { source } : {}), ...(until ? { until } : {}),
       ...(input.notifyOnlyOnChange === true ? { notifyOnlyOnChange: true } : {}), ...(skillId ? { skillId } : {}),
+      ...(input.saveResults === true ? { saveResults: true } : {}),
       ...(trigger ? { trigger } : { nextRunAt: nextOccurrence(schedule, Date.now()) }), createdAt: now, updatedAt: now,
       promptUpdatedAt: now };
     this.store.put('bot-routine', record.id, record); return record;
@@ -303,7 +306,7 @@ export class WorkspaceService {
     botId: string,
     input: {
       name: string; prompt: string; intervalMinutes?: number; schedule?: RoutineSchedule; requestId: string; source?: RoutineSource;
-      until?: string; notifyOnlyOnChange?: boolean; skillId?: string; skillName?: string; trigger?: unknown;
+      until?: string; notifyOnlyOnChange?: boolean; saveResults?: boolean; skillId?: string; skillName?: string; trigger?: unknown;
     },
     /** Checked inside the once, so a replay of a plan already made returns it whatever changed since. */
     admit: () => void = () => undefined
@@ -315,6 +318,7 @@ export class WorkspaceService {
       ...(input.trigger !== undefined ? { trigger: input.trigger } : {}),
       ...(input.until !== undefined ? { until: input.until } : {}),
       ...(input.notifyOnlyOnChange !== undefined ? { notifyOnlyOnChange: input.notifyOnlyOnChange } : {}),
+      ...(input.saveResults !== undefined ? { saveResults: input.saveResults } : {}),
       ...(input.skillId !== undefined ? { skillId: input.skillId } : {}),
       ...(input.skillName !== undefined ? { skillName: input.skillName } : {}),
     };
@@ -327,7 +331,7 @@ export class WorkspaceService {
   private updateInternal(botId: string, id: string, patch: RoutinePatch, expectedRevision: number) {
     this.requireActive(botId); const record = this.routine(botId, id);
     if (!Number.isInteger(expectedRevision) || record.revision !== expectedRevision) throw new AppError('计划版本已更新，请重新读取后再修改', 409);
-    const editable = ['name', 'prompt', 'schedule', 'source', 'until', 'notifyOnlyOnChange', 'skillId', 'trigger'];
+    const editable = ['name', 'prompt', 'schedule', 'source', 'until', 'notifyOnlyOnChange', 'saveResults', 'skillId', 'trigger'];
     if (!patch || !Object.keys(patch).length || Object.keys(patch).some(key => !editable.includes(key))) throw new AppError('计划修改内容无效');
     const trigger = 'trigger' in patch ? (patch.trigger ? validateMailTrigger(patch.trigger) : undefined) : record.trigger;
     if (record.trigger && !trigger && !patch.schedule) throw new AppError(MAIL_NEEDS_SCHEDULE);
@@ -347,6 +351,8 @@ export class WorkspaceService {
     if (trigger) delete kept.nextRunAt;
     const onlyChanges = 'notifyOnlyOnChange' in patch ? patch.notifyOnlyOnChange === true : record.notifyOnlyOnChange === true;
     delete kept.notifyOnlyOnChange;
+    if (patch.saveResults === true) kept.saveResults = true;
+    else if (patch.saveResults === false) delete kept.saveResults;
     // An unchanged skill is kept as it is, so a plan paused for an archived skill can still be renamed.
     const skillId = !('skillId' in patch) || patch.skillId === record.skillId ? record.skillId : validatedSkill(this.store, patch.skillId);
     delete kept.skillId;

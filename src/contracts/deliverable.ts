@@ -58,6 +58,8 @@ export interface Deliverable {
   id: string; botId: string; taskId: string; title: string; version: number; rootId: string; previousId?: string; createdAt: string;
   /** Removing from the workspace preserves the reply, version chain and the user's choice across backfill. */
   excluded?: boolean;
+  /** The current saved selection came from the plan's explicit opt-in. Cleared on manual selection. */
+  savedByRoutine?: true;
   /** Explicitly published immutable Markdown, separate from the task's eventual conversational reply. */
   page?: { content: string; simulated?: boolean };
   /** The reply it was made from stopped at the output cap; the result is incomplete however it was saved. */
