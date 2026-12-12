@@ -4,6 +4,7 @@ import {
   GOAL_PROGRESS_RUNS, type Goal, type GoalAction, type GoalProgress, type GoalProgressRun, type GoalStatus,
 } from '../../src/contracts/goals';
 import { Icon } from './icons';
+import { GoalActiveRuns } from './GoalActiveRuns';
 import { GoalDeliveryLinks, useDeliveryReader, type GoalBookmark, type OpenGoalPage } from './GoalDeliveryLinks';
 import { shanghaiTime } from './shanghai-time';
 import { coalesced, eventsTouch, subscribeProductEvents } from './events';
@@ -121,6 +122,7 @@ const RUN_KIND: Record<GoalProgressRun['kind'], string> = {
   scheduled: '计划运行', manual: '手动运行', mail: '邮件触发', revision: '文档修订',
 };
 function runState(run: GoalProgressRun): string {
+  if (run.cancellationPending) return '正在停止';
   const state = RUN_STATUS[run.status];
   if (!run.pendingQuestion) return state;
   return run.status === 'succeeded' ? '等你回答' : `${state} · 等你回答`;
@@ -137,7 +139,9 @@ function GoalRecentRuns({ goal, loadProgress, onOpenRun, onOpenPage, bookmark }:
   onOpenPage?: OpenGoalPage;
   bookmark?: GoalBookmark;
 }) {
-  const [runs, setRuns] = useState<GoalProgressRun[]>();
+  const [progress, setProgress] = useState<GoalProgress>();
+  const runs = progress?.runs;
+  const reloadNow = useRef<() => void>(() => {});
   const [restore, setRestore] = useState(bookmark);
   useEffect(() => {
     if (runs) setRestore(undefined);
@@ -149,7 +153,7 @@ function GoalRecentRuns({ goal, loadProgress, onOpenRun, onOpenPage, bookmark }:
     let asked = 0;
     let shown = 0;
     let timer: number | undefined;
-    setRuns(undefined);
+    setProgress(undefined);
     setError('');
     const read = async () => {
       if (!active) return;
@@ -158,12 +162,12 @@ function GoalRecentRuns({ goal, loadProgress, onOpenRun, onOpenPage, bookmark }:
         const progress = await loadProgress(goal.goalId);
         if (!active || sequence <= shown) return;
         shown = sequence;
-        setRuns(progress.runs);
+        setProgress(progress);
         setError('');
       } catch (e) {
         if (!active || sequence <= shown) return;
         shown = sequence;
-        setRuns(undefined);
+        setProgress(undefined);
         setError((e as Error).message);
       }
     };
@@ -174,6 +178,7 @@ function GoalRecentRuns({ goal, loadProgress, onOpenRun, onOpenPage, bookmark }:
       }, connected ? CONNECTED_POLL_MS : DISCONNECTED_POLL_MS);
     };
     const reload = coalesced(read);
+    reloadNow.current = () => { void read(); };
     void read();
     resetTimer(false);
     const unsubscribe = subscribeProductEvents({
@@ -189,16 +194,19 @@ function GoalRecentRuns({ goal, loadProgress, onOpenRun, onOpenPage, bookmark }:
       unsubscribe();
     };
   }, [goal.goalId, goal.botId, goal.revision, loadProgress]);
-  return (
+  const active = progress && (progress.activeRuns ?? []);
+  const underway = new Set(active?.map(run => run.taskId));
+  const recent = runs?.filter(run => !underway.has(run.taskId) || run.pendingQuestion || run.deliverable);
+  const history = recent?.length === 0 && active?.length ? null : (
     <section className="goal-runs" aria-label="最近运行">
       <h3>最近运行</h3>
       <p className="details-caption">{RUN_SCOPE_NOTE}</p>
       {error ? <p className="error" role="alert">最近运行暂时无法读取：{error}</p>
-        : !runs ? <p className="details-caption">正在读取最近运行…</p>
-          : runs.length === 0 ? <p className="details-caption">{NO_RECORDED_RUNS}</p>
+        : !recent ? <p className="details-caption">正在读取最近运行…</p>
+          : recent.length === 0 ? <p className="details-caption">{NO_RECORDED_RUNS}</p>
             : (
               <div className="panel-card">
-                {runs.map(run => (
+                {recent.map(run => (
                   <article className="panel-row goal-run" key={run.taskId} data-task-id={run.taskId}>
                     <div className="panel-row-main">
                       <span className="panel-row-title">{run.routine?.name ?? RUN_KIND[run.kind]}</span>
@@ -228,6 +236,12 @@ function GoalRecentRuns({ goal, loadProgress, onOpenRun, onOpenPage, bookmark }:
               </div>
             )}
     </section>
+  );
+  return (
+    <>
+      <GoalActiveRuns goal={goal} active={active} refresh={() => reloadNow.current()} onOpenRun={onOpenRun} />
+      {history}
+    </>
   );
 }
 

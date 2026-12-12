@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { AppError, isLiveTask, text, type BotDefinition, type TaskRecord } from '../contracts/domain.js';
 import {
   GOAL_FIELD_MAX, GOAL_KIND, GOAL_PROGRESS_RUNS, GOAL_TITLE_MAX, type Goal, type GoalAction, type GoalAssignment,
-  type GoalProgress, type GoalProgressRun, type GoalStatus,
+  type GoalActiveRun, type GoalProgress, type GoalProgressRun, type GoalStatus,
 } from '../contracts/goals.js';
 import { goalDeliveries } from './deliveries.js';
 import type { ProductStore } from '../storage/product-store.js';
@@ -21,6 +21,17 @@ const OPEN: readonly GoalStatus[] = ['active', 'paused'];
 const SETTLED: Record<GoalStatus, string> = { active: '进行中', paused: '已暂停', done: '目标已完成', ended: '目标已结束' };
 
 export type GoalInput = { botId: string; title: string; doneWhen: string; deliverable: string; nextStep: string; sourceTaskId: string };
+
+type Assigned = TaskRecord & { goalAssignment: GoalAssignment };
+
+function runIdentity(task: Assigned): Omit<GoalActiveRun, 'status'> {
+  const routine = task.routineExecution;
+  return {
+    taskId: task.taskId, goalRevision: task.goalAssignment.revision, createdAt: task.createdAt, live: isLiveTask(task),
+    kind: routine ? routine.mail ? 'mail' : routine.manual ? 'manual' : 'scheduled' : 'revision',
+    ...(routine ? { routine: { id: routine.routineId, name: routine.routineName } } : {}),
+  };
+}
 
 /** Goals the user confirmed; their state changes only on the user's actions, never on a model's words. */
 export class GoalService {
@@ -48,14 +59,18 @@ export class GoalService {
     if (owner.status !== 'active') throw new AppError('请先恢复归档 Bot', 409);
     // Current plan links are for future admissions. They cannot prove ownership of any past task.
     const tasks = this.store.listWhere<TaskRecord>('task', { botId: goal.botId, topLevel: true }).reverse()
-      .filter((task): task is TaskRecord & { goalAssignment: GoalAssignment } =>
+      .filter((task): task is Assigned =>
         task.goalAssignment?.goalId === goalId && !task.messageRecalledAt && task.origin !== 'reply'
         && !task.groupId && task.botId === goal.botId && task.botSnapshot.ownerId === owner.ownerId
         && !task.replyRetryOf && !task.simulationRetryOf)
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
     const deliveries = goalDeliveries(this.store, tasks);
+    const activeRuns: GoalActiveRun[] = [];
+    for (const task of tasks) {
+      const status = task.cancellationPending ? 'stopping' : task.status;
+      if (status === 'queued' || status === 'running' || status === 'stopping') activeRuns.push({ ...runIdentity(task), status });
+    }
     const runs = tasks.slice(0, GOAL_PROGRESS_RUNS).map((task): GoalProgressRun => {
-      const routine = task.routineExecution;
       const question = task.questionId ? this.store.get<UserQuestion>(QUESTION_KIND, task.questionId) : undefined;
       const ownQuestion = question?.questionId === task.questionId && question?.taskId === task.taskId
         && question.botId === task.botId && question.groupId === task.groupId
@@ -64,14 +79,13 @@ export class GoalService {
         ? { questionId: ownQuestion.questionId, title: ownQuestion.title, prompts: ownQuestion.questions.map(item => item.prompt) }
         : undefined;
       return {
-        taskId: task.taskId, goalRevision: task.goalAssignment.revision, createdAt: task.createdAt, status: task.status,
-        live: isLiveTask(task), kind: routine ? routine.mail ? 'mail' : routine.manual ? 'manual' : 'scheduled' : 'revision',
-        ...(routine ? { routine: { id: routine.routineId, name: routine.routineName } } : {}),
+        ...runIdentity(task), status: task.status,
+        ...(task.cancellationPending ? { cancellationPending: true } : {}),
         ...(pendingQuestion ? { pendingQuestion } : {}),
         ...deliveries.get(task.taskId),
       };
     });
-    return { goalId, runs };
+    return { goalId, runs, ...(activeRuns.length ? { activeRuns } : {}) };
   }
 
   create(input: GoalInput, requestId: string): Goal {

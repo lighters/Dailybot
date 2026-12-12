@@ -377,9 +377,13 @@ button.panel-link{width:100%}
 .goal-owner>.panel-row-main{flex:1 1 150px}
 .goal-owner-name{max-width:100%;overflow-wrap:anywhere}
 .goal-page>h3,.goal-page>.details-caption{overflow-wrap:anywhere}
-.goal-runs{display:flex;flex-direction:column;gap:12px;margin-top:16px;min-width:0}
-.goal-runs>h3{margin:0;font-size:var(--font-body);font-weight:600;color:var(--text)}
-.goal-runs>.details-caption{margin:0}
+.goal-runs,.goal-active{display:flex;flex-direction:column;gap:12px;margin-top:16px;min-width:0}
+.goal-runs>h3,.goal-active>h3{margin:0;font-size:var(--font-body);font-weight:600;color:var(--text)}
+.goal-runs>.details-caption,.goal-active>p{margin:0;overflow-wrap:anywhere}
+.goal-active-row{flex-wrap:wrap;overflow-wrap:anywhere;gap:10px}
+.goal-active-row>.panel-row-main{flex:1 1 170px}
+.goal-stop{display:flex;gap:8px;align-items:center;justify-content:flex-end;width:100%}
+.goal-stop .settings-button{min-width:88px;min-height:40px}
 .goal-run{flex-wrap:wrap;row-gap:4px}
 .goal-run .panel-row-main{overflow-wrap:anywhere}
 .goal-run>.settings-button{flex-shrink:0;white-space:nowrap}
@@ -409,6 +413,7 @@ button.panel-link{width:100%}
 .goal-comparison .result-diff-line{grid-template-columns:30px minmax(0,1fr);padding:8px;gap:6px}
 @media(max-width:800px){
   .goal-delivery-link,.goal-compare-toggle,.goal-delivery-error button{min-height:44px}
+  .goal-stop .settings-button{min-height:44px}
 }
 
 @media(max-width:500px){

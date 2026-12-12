@@ -60,6 +60,7 @@ export interface GoalProgressRun {
   goalRevision: number;
   createdAt: string;
   status: TaskStatus;
+  cancellationPending?: true;
   live: boolean;
   kind: 'scheduled' | 'manual' | 'mail' | 'revision';
   routine?: { id: string; name: string };
@@ -70,9 +71,15 @@ export interface GoalProgressRun {
   comparison?: GoalComparison;
 }
 
+export type GoalActiveRun = Pick<GoalProgressRun, 'taskId' | 'createdAt' | 'goalRevision' | 'live' | 'kind' | 'routine'> & {
+  status: 'queued' | 'running' | 'stopping';
+};
+
 export interface GoalProgress {
   goalId: string;
   runs: GoalProgressRun[];
+  /** Ongoing work stays reachable even when it predates the most recent admissions. */
+  activeRuns?: GoalActiveRun[];
 }
 
 /** What a task of the goal's assistant is told about its open goals, frozen at admission. */

@@ -120,6 +120,42 @@ test('a string of unsuccessful runs cannot hide the prior issue or widen the rec
   expect(progress().runs.some(run => run.taskId === first.taskId)).toBe(false);
 });
 
+test('the separate active list follows the admitted goal beyond ten runs and through pause, end and stop', async () => {
+  const other = makePlan('other');
+  const related = makePlan('related');
+  goal = app.goals.link(goal.goalId, goal.revision, related.id, true);
+  const earlier = app.workspace.runRoutineNow(owner, routine.id, 'long-running');
+  const unrelated = app.workspace.runRoutineNow(owner, other.id, 'not-my-goal');
+  for (let i = 0; i <= GOAL_PROGRESS_RUNS; i++) deliver(`newer-${i}`, related);
+  const recent = app.workspace.runRoutineNow(owner, related.id, 'current');
+  expect(progress().runs.map(run => run.taskId)).not.toContain(earlier.taskId);
+  const active = () => progress().activeRuns ?? [];
+  expect(active().map(run => run.taskId)).toEqual([recent.taskId, earlier.taskId]);
+  expect(JSON.stringify(active())).not.toMatch(/整理上线计划|正文仅在打开后读取/u);
+  goal = app.goals.act(goal.goalId, goal.revision, 'pause');
+  expect(active()).toHaveLength(2);
+  app.tasks.requestCancel(recent.taskId);
+  expect(active()[0]).toMatchObject({ taskId: recent.taskId, status: 'stopping' });
+  expect(progress().runs[0].cancellationPending).toBe(true);
+  await app.cancelTask(recent.taskId);
+  expect(active().map(run => run.taskId)).toEqual([earlier.taskId]);
+  goal = app.goals.act(goal.goalId, goal.revision, 'end');
+  expect(active()[0]).toMatchObject({ taskId: earlier.taskId, routine: { id: routine.id }, live: false });
+  await app.cancelTask(earlier.taskId);
+  expect(active()).toEqual([]);
+  expect(app.tasks.get(unrelated.taskId).status).toMatch(/queued|running/u);
+  expect(app.tasks.get(earlier.taskId).status).toBe('cancelled');
+  await app.cancelTask(unrelated.taskId);
+});
+
+test('finishing before a delayed stop preserves both the saved delivery and the next due time', async () => {
+  const completed = deliver('on-time');
+  await app.cancelTask(completed.taskId);
+  expect(progress().activeRuns ?? []).toEqual([]);
+  expect(item(completed)).toMatchObject({ status: 'succeeded', deliverable: { id: completed.id } });
+  expect(app.workspace.details(owner).routines[0].nextRunAt).toBe(routine.nextRunAt);
+});
+
 test('inconsistent task or assistant identities, recalled sources and removed results cannot supply a comparison', () => {
   const first = deliver('source');
   const next = deliver('current');
