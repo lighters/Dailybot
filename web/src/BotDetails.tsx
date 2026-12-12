@@ -2,7 +2,7 @@ import { SettingsButton } from './SettingsButton';
 import { sameAppSource, type AppSource, type AppSourceReceipt } from '../../src/contracts/app-source';
 import { PlanAppSource, planSourceLabel } from './PlanAppSource';
 import { IssueCheck, IssueWatchField, type WatchFields } from './IssueWatchField';
-import { issueInDraft, issueNumber, issueSummary } from './issue-watch';
+import { issueChangeLabel, issueInDraft, issueNumber, issueSummary } from './issue-watch';
 import { marketChanged } from './market-changes';
 import { SettingsSwitch } from './SettingsSwitch';
 import { PanelRow, PanelRowText } from './PanelRow';
@@ -127,6 +127,13 @@ const ROUTINE_ENDED_PREFIX = '已到截止日期';
 const PREVIEW_RUNS = 3;
 const RUN_HISTORY = 10;
 
+/** A plan can now follow another Issue in the same repository. Only the run knows what triggered it. */
+function runTrigger(task?: TaskRecord) {
+  const run = task?.routineExecution;
+  if (run?.manual) return '手动运行';
+  if (run?.issueChange && !task?.messageRecalledAt) return `定时 · ${issueChangeLabel(run.issueChange)}`;
+}
+
 /**
  * A plan's earlier runs in the loaded chat, newest first: when, scheduled or by hand, how it went (R2-10). The latest
  * run is the one the 最近运行 box above already opens, so it is left out here.
@@ -150,7 +157,7 @@ export function RoutineRuns({ routineId, latestTaskId, tasks, current, onOpenTas
         {runs.map(task => (
           <li key={task.taskId}>
             <span>{upcomingTime(task.routineExecution?.scheduledAt ?? task.createdAt)}</span>
-            <span>{task.routineExecution?.manual ? '手动' : '定时'}</span>
+            <span className="run-trigger">{runTrigger(task) ?? '定时'}</span>
             <TaskOutcome task={task} />
             <button disabled={!onOpenTask} onClick={() => onOpenTask?.(task.taskId)}>查看</button>
             <RunSource task={task} current={current} />
@@ -237,6 +244,7 @@ export function RoutineEntry(props: RoutineEntryProps) {
   const lastRun = lastTask && outcome
     ? `${date(lastTask.createdAt)} ${outcome}`.replace(/ /gu, '\u00a0')
     : '';
+  const trigger = runTrigger(lastTask);
   const unfinished = lastTask?.status === 'failed';
   return (
     <div className="panel-row">
@@ -251,11 +259,13 @@ export function RoutineEntry(props: RoutineEntryProps) {
         {r.appSource && <small className="routine-source">
           每次只读 · <bdi>{planSourceLabel(r.appSource, r.appSourceReceipt)}</bdi>
         </small>}
-        {r.issueWatch && <small>状态跟进 · {issueSummary(r.issueWatch, r.issueWatchStatus)}</small>}
+        {r.issueWatch && <small className="run-trigger">状态跟进 · {issueSummary(r.issueWatch, r.issueWatchStatus)}</small>}
         {props.goal && <small>关联目标 · {props.goal}</small>}
+        {trigger && !lastRun && !delivery && <small className="run-trigger">本次运行 · {trigger}</small>}
         {(delivery || lastRun) && (
           <small className={unfinished || (delivery && deliveryFailed(delivery)) ? 'panel-row-warning' : undefined}>
             上次结果：{[lastRun, delivery && deliveryLabel(delivery)].filter(Boolean).join(' · ')}
+            {trigger && <span className="run-trigger">{trigger}</span>}
             {lastTask && (!sameAppSource(lastTask.appSource, r.appSource) || lastTask.appSourceReceipt?.title !== r.appSourceReceipt?.title)
               && <RunSource task={lastTask} current={r.appSource} />}
           </small>
@@ -788,6 +798,7 @@ export function BotDetails(props: BotDetailsProps) {
       : scopeChanged ? '请先保存新的资料范围，再运行计划。' : watchChanged ? '请先保存跟进条件，再运行计划。' : '';
     const lastTaskId = (!stalePlan && observed?.lastTaskId) || editingRoutine?.lastTaskId;
     const lastTask = lastTaskId ? tasks.find(task => task.taskId === lastTaskId) : undefined;
+    const lastTrigger = runTrigger(lastTask);
     const lastRunning = routineRunBusy(lastTask);
     return (
       <>
@@ -803,6 +814,7 @@ export function BotDetails(props: BotDetailsProps) {
           {editingRoutine && (
             <div className="routine-last-run">
               <span>{lastTaskId ? '最近运行' : '还没有运行过'}</span>
+              {lastTrigger && <span className="run-trigger">{lastTrigger}</span>}
               {lastTask && <TaskOutcome task={lastTask} />}
               {lastTask && <RunSource task={lastTask} current={planApp} />}
               <span className="routine-last-run-actions">
@@ -844,7 +856,7 @@ export function BotDetails(props: BotDetailsProps) {
           )}
           {runBlocked && <p className="details-caption" role="status">{runBlocked}</p>}
           {editingRoutine?.issueWatch && !runBlocked &&
-            <p className="details-caption">手动运行会直接调用模型，不改变状态核对的起点。</p>}
+            <p className="details-caption">手动运行不核对状态。要查看某条 Issue，请在任务内容中写明编号。</p>}
           {editingRoutine?.trigger && mailDraftChanged(editingRoutine) && (
             <p className="details-caption routine-dry-run">{DRY_RUN_UNSAVED}</p>
           )}
@@ -1406,7 +1418,7 @@ export function BotDetails(props: BotDetailsProps) {
                 onClick={() => onOpenTask?.(task.taskId)}
               >
                 <PanelRowText title={taskDisplayPrompt(task)} note={<>
-                  {shanghaiTime(task.createdAt)} · <TaskOutcome task={task} />
+                  {[shanghaiTime(task.createdAt), runTrigger(task)].filter(Boolean).join(' · ')} · <TaskOutcome task={task} />
                   <RunSource task={task} />
                 </>} />
                 <span aria-hidden="true">›</span>

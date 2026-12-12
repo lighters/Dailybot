@@ -68,9 +68,10 @@ describe('app sources in run history', () => {
     appSource: { connectorId: 'gitee', resource: 'acme/widgets', revision: 1 },
     appSourceReceipt: { service: 'Gitee', title: '原项目 <A>' },
   };
-  const row = (lastTask: TaskRecord, revision: number) => renderToStaticMarkup(createElement(RoutineEntry, {
+  const row = (lastTask: TaskRecord, revision: number, number?: string) => renderToStaticMarkup(createElement(RoutineEntry, {
     routine: {
       ...routine, lastTaskId: lastTask.taskId, appSource: { ...task.appSource!, revision }, appSourceReceipt: task.appSourceReceipt,
+      ...(number && { issueWatch: { number } }),
     },
     lastTask, disabled: false, onToggle() {}, onEdit() {}, onDelete() {},
   }));
@@ -96,6 +97,30 @@ describe('app sources in run history', () => {
     expect(row(task, 1).match(/原项目/gu)).toHaveLength(1);
     expect(row(task, 2)).toContain('原连接只读');
     expect(row({ ...task, appSource: undefined, appSourceReceipt: undefined }, 2)).toContain('当时未限定应用资料');
+  });
+
+  it('keeps the original Issue and transition when the same repository now follows another Issue', () => {
+    const change = { number: 'I123', from: 'open', to: 'closed' } as const;
+    const saved = { ...task, routineExecution: { ...task.routineExecution!, issueChange: change } };
+    const next = row(saved, 1, 'I456');
+    expect(next).toContain('#I456 · 等待首次核对');
+    expect(next).toMatch(/上次结果：.*#I123 · 待处理 → 已关闭/u);
+    expect(next.match(/原项目/gu)).toHaveLength(1);
+    expect(row({ ...saved, status: 'running' }, 1, 'I456')).toContain('#I123');
+    for (const html of panels([saved])) expect(html.match(/#I123 · 待处理 → 已关闭/gu)).toHaveLength(1);
+    const recalled = { ...saved, messageRecalledAt: bot.updatedAt };
+    for (const html of [row(recalled, 1, 'I456'), ...panels([recalled])]) expect(html).not.toContain('#I123');
+  });
+
+  it('identifies manual runs without suggesting any Issue was checked', () => {
+    const manual = { ...task, routineExecution: { ...task.routineExecution!, manual: true as const } };
+    const next = row(manual, 1, 'I456');
+    expect(next).toMatch(/上次结果：.*手动运行/u);
+    expect(next.match(/#I456/gu)).toHaveLength(1);
+    for (const html of panels([manual])) {
+      expect(html.match(/手动运行/gu)).toHaveLength(1);
+      expect(html).not.toContain('#I456');
+    }
   });
 });
 
