@@ -147,9 +147,13 @@ try {
     await openRail(page, '.rail-goals');
     await page.getByText('目标记录持续跟进的约定', { exact: false }).waitFor();
     await page.locator('.side-panel .result-open').filter({ hasText: '跟进 AI 编程助手的进展' }).click();
-    await page.getByText('这里只关联已保存的计划', { exact: false }).waitFor();
+    await page.getByRole('button', { name: '为此目标添加计划' }).waitFor();
+    await page.getByText('开关只关联已有计划，不会扩大权限', { exact: false }).waitFor();
     const linked = page.locator('.goal-plan').filter({ hasText: sourceEntry.title }).getByRole('switch');
-    if (width === 1280) await linked.click();
+    if (width === 1280) {
+      assert.equal(await linked.getAttribute('aria-checked'), 'false', 'a plan created without a goal stays unlinked');
+      await linked.click();
+    }
     await page.waitForFunction(name => [...document.querySelectorAll('.goal-plan')].some(row =>
       row.textContent.includes(name) && row.querySelector('[role=switch]')?.getAttribute('aria-checked') === 'true'), sourceEntry.title);
     assert.deepEqual((await goals()).find(goal => goal.goalId === seed.goalId).routineIds, [savedPlan.id]);
