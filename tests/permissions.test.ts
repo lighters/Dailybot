@@ -163,6 +163,7 @@ test.each(['feishu.cn', 'larksuite.com'])('rechecks connection identity when rev
     const response = await inject('PUT', path, connectorRevokePayload(grant, chat));
     expect(response.status).toBe(409);
     expect(response.body.error).toContain('刷新');
+    expect(response.body.code).toBe('connector_revision_changed');
   }
   // An expired login still allows revoking its grants, as long as the user is looking at that login.
   if (domain === 'larksuite.com') app.connectors.markNeedsReauth('feishu');

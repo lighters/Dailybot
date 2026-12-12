@@ -227,6 +227,10 @@ export function PermissionsSettings() {
     void load();
   }, [load]);
   useEffect(() => {
+    if (busy || !error) return;
+    root.current?.querySelector('[role="alert"]')?.scrollIntoView({ block: 'center', behavior: 'instant' });
+  }, [busy, error]);
+  useEffect(() => {
     const target = focusNext.current;
     const group = target && root.current?.querySelector<HTMLElement>(`[data-group="${target.group}"]`);
     if (!target || !group || busy) return;
@@ -258,7 +262,9 @@ export function PermissionsSettings() {
         setConfirmError(message);
       } else {
         setConfirming(undefined);
-        setError(message);
+        setError(stale && e.code === 'connector_revision_changed'
+          ? '连接已更换，本次没有撤销。请核对当前账号和资料后再操作。'
+          : message);
       }
     }
     await load();

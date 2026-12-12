@@ -1205,7 +1205,7 @@ export class ConnectorService {
   private checkRevision(id: string, expected?: number, message = '连接已更换，请重新打开选择器'): void {
     if (expected === undefined) return;
     const install = this.installed(id);
-    if (!install || (install.connectionRevision ?? 0) !== expected) throw new AppError(message, 409);
+    if (!install || (install.connectionRevision ?? 0) !== expected) throw new AppError(message, 409, 'connector_revision_changed');
   }
 
   /** A late result, including a provider error carried by HTTP 200, belongs only to the connection that read it. */

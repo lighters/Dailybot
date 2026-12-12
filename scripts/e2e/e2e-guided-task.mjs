@@ -114,9 +114,14 @@ async function revoke(page) {
   await api(endpoint + '/connectors/feishu', 'PUT', { resources: old, expected: await grants('feishu'), expectedConnectionRevision: 2 });
   await confirm(1, 409);
   assert.deepEqual(await grants('feishu'), old);
-  await page.getByText(/连接已更新，请刷新后重新核对授权/u).waitFor();
+  const alert = page.getByText(/连接已更换，本次没有撤销/u);
+  await alert.waitFor();
   const next = button(page, /撤销.*Lark.*周会群/u);
   await next.waitFor();
+  await page.waitForFunction(() => {
+    const rect = document.querySelector('.permissions-settings [role=alert]')?.getBoundingClientRect();
+    return rect && rect.top >= 74 && rect.bottom < innerHeight;
+  });
   await capture(page, 'review-new-account');
   await next.click();
   await confirm(2, 200);
@@ -131,5 +136,5 @@ for (const [id, resources] of [['feishu', [`page:${doc}`]], ['gitee', ['acme/wid
   await api(`${endpoint}/connectors/${id}`, 'PUT', { resources, expected: [], expectedConnectionRevision: 1 });
 }
 await runBrowser([
-  ['group', 375, 812, 'light', group], ['weekly', 1280, 800, 'dark', weekly], ['revoke', 1280, 800, 'light', revoke],
+  ['group', 375, 812, 'light', group], ['weekly', 1280, 800, 'dark', weekly], ['revoke', 375, 667, 'light', revoke],
 ]);
