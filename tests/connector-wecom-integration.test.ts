@@ -91,6 +91,118 @@ describe('WeCom connector end to end', () => {
     await server.close();
   });
 
+  it('checks recent links using metadata, rechecks on save, reads only the chosen file, then revokes offline', async () => {
+    const handle = fake();
+    handle.appendResponses([
+      call('wecom_read_doc', { page: 'page:doc_1' }),
+      call('wecom_read_sheet', { page: 'page:sheet_1' }),
+      say('已核对'),
+    ]);
+    const { application, server, main, stateDir } = await open(handle);
+    const state = stateDir('wecom');
+    const resources = '/api/connectors/wecom/resources';
+    const url = `/api/bots/${main.botId}/connectors/wecom`;
+    const configure = (responses: Record<string, unknown>) => writeFile(join(state, 'scenario.json'), JSON.stringify({ responses }));
+    const save = (ids: string[]) => server.inject({ method: 'PUT', url, payload: { resources: ids } });
+    const chatDenied = { 'message aibot sessions list': { errcode: 851008, errmsg: 'private diagnostic' } };
+    try {
+      expect((await installWecom(server)).statusCode).toBe(200);
+      await configure(chatDenied);
+      const listed = await server.inject({ method: 'GET', url: resources });
+      expect(listed.statusCode, listed.body).toBe(200);
+      expect(listed.json()).toMatchObject({ warnings: [expect.stringContaining('最近会话')] });
+      expect(listed.body).not.toContain('private diagnostic');
+      expect(application.connectors.installed('wecom')?.status).toBe('connected');
+
+      const input = 'https://doc.weixin.qq.com/doc/doc_1?scode=private-share#location';
+      const picked = await server.inject({ method: 'POST', url: resources + '/check', payload: { input } });
+      expect(picked.statusCode, picked.body).toBe(200);
+      expect(picked.json().resource).toMatchObject({ id: 'page:doc_1', name: '文档 · 周报' });
+      expect(picked.body).not.toContain('private-share');
+      expect(application.connectors.grant(main.botId, 'wecom')).toEqual([]);
+      await configure({ ...chatDenied, 'disk files list': { files: [] } });
+      expect((await save(['page:doc_1'])).statusCode).toBe(400);
+      expect(application.connectors.grant(main.botId, 'wecom')).toEqual([]);
+      await configure({ ...chatDenied, 'doc contents get': { name: '周报', url: input, content: '本周完成：接入企业微信' } });
+      const granted = await save(['page:doc_1']);
+      expect(granted.statusCode, granted.body).toBe(200);
+      const view = { resources: ['page:doc_1'], titles: { 'page:doc_1': '文档 · 周报' }, writable: [] };
+      expect(granted.json()).toEqual(view);
+      expect((await server.inject({ method: 'GET', url })).json()).toEqual(view);
+      const calls = await readFile(join(state, 'calls.jsonl'), 'utf8');
+      expect(calls).not.toMatch(/private-share|doc contents get|sheet workbook get|message aibot send/u);
+
+      const task = application.tasks.send(main.botId, '读取已授权的周报', `we-${seq++}`);
+      await application.waitForTask(task.taskId, WAIT_MS);
+      expect(results[0]).toContain('本周完成：接入企业微信');
+      expect(results[0]).toContain('https://doc.weixin.qq.com/doc/doc_1');
+      expect(results[0]).not.toContain('private-share');
+      expect(results[1]).toContain('没有授权给当前助手');
+      const before = await sendCalls(state);
+      expect(before.filter(command => command === 'doc contents get')).toHaveLength(1);
+      expect(before).not.toContain('sheet workbook get');
+      await configure({ 'disk files list': { errcode: 853004 } });
+      expect((await save([])).json()).toEqual({ resources: [], titles: {}, writable: [] });
+      expect(await sendCalls(state)).toEqual(before);
+      expect((await server.inject({ method: 'GET', url: resources })).statusCode).toBe(401);
+      expect(application.connectors.installed('wecom')?.status).toBe('needs_reauth');
+    } finally {
+      await server.close();
+    }
+  });
+
+  it('uses a sheet found without disk access as the only source for one message while retaining other grants', async () => {
+    const handle = fake();
+    handle.appendResponses([
+      call('wecom_read_doc', { page: 'page:doc_1' }),
+      call('wecom_read_sheet', { page: 'page:sheet_1' }),
+      call('wecom_read_sheet', { page: 'page:sheet_1', sheet: 's1', range: 'A1:B2' }),
+      say('已核对排期'),
+    ]);
+    const { application, server, main, stateDir } = await open(handle);
+    const docs = [
+      { doc_type: 'doc', doc_name: '周报', docid: 'doc_1' },
+      { doc_type: 'sheet', doc_name: '排期表', docid: 'sheet_1', url: 'https://doc.weixin.qq.com/sheet/sheet_1?scode=private-share' },
+    ];
+    try {
+      expect((await installWecom(server)).statusCode).toBe(200);
+      const responses = {
+        'disk files list': { errcode: 851008 },
+        'doc search': { docs },
+        'sheet workbook get': { sheets: [{ sheet_id: 's1', name: '本月排期', range: 'A1:C20' }] },
+      };
+      await writeFile(join(stateDir('wecom'), 'scenario.json'), JSON.stringify({ responses }));
+      const check = await server.inject({
+        method: 'POST', url: '/api/connectors/wecom/resources/check', payload: { input: docs[1].url },
+      });
+      expect(check.statusCode, check.body).toBe(200);
+      expect(check.json().resource).toMatchObject({ id: 'page:sheet_1', name: '表格 · 排期表' });
+      expect(check.body).not.toContain('private-share');
+      const resources = ['page:doc_1', 'page:sheet_1', 'chat:wr_group_1'];
+      const grant = await server.inject({
+        method: 'PUT', url: `/api/bots/${main.botId}/connectors/wecom`, payload: { resources },
+      });
+      expect(grant.statusCode, grant.body).toBe(200);
+      expect(grant.json().writable).toEqual(['chat:wr_group_1']);
+      const before = await sendCalls(stateDir('wecom'));
+      expect(before).not.toContain('sheet workbook get');
+      const appSource = { connectorId: 'wecom', resource: check.json().resource.id, revision: 1 };
+      const posted = await server.inject({
+        method: 'POST', url: `/api/bots/${main.botId}/messages`,
+        payload: { requestId: 'sheet-only', content: '核对所选表格的排期', appSource },
+      });
+      expect(posted.statusCode, posted.body).toBe(202);
+      await application.waitForTask(posted.json().taskId, WAIT_MS);
+      expect(results[0]).toContain('没有授权给当前助手');
+      expect(results[1]).toContain('本月排期');
+      expect(results[2]).toContain('接入,张三');
+      expect((await sendCalls(stateDir('wecom'))).slice(before.length)).toEqual(['sheet workbook get', 'sheet cells get']);
+      expect(application.connectors.grant(main.botId, 'wecom')).toEqual(resources);
+    } finally {
+      await server.close();
+    }
+  });
+
   it('reads a granted doc, and sends to a granted chat only after the card is confirmed, once', async () => {
     const handle = fake();
     handle.appendResponses([

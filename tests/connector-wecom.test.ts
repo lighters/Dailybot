@@ -3,7 +3,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   asArray,
   asRecord,
@@ -16,8 +16,13 @@ import { createConnectorProcess } from '../src/connectors/framework/process.js';
 import { wecomCliPlugin } from '../src/connectors/plugins/wecom/cli.js';
 import { WECOM_MAIL_READ_LIMIT } from '../src/connectors/plugins/wecom/cli-tools.js';
 import { WECOM_FIELD_CHARACTERS } from '../src/connectors/plugins/wecom/shared.js';
+import { APP_RESOURCE_LIMIT } from '../src/contracts/app-source.js';
 
 const FAKE_CLI = fileURLToPath(new URL('./fixtures/wecom/fake-wecom-cli.mjs', import.meta.url));
+const DOC_URL = 'https://doc.weixin.qq.com/doc/doc_1';
+const SHEET_URL = 'https://doc.weixin.qq.com/sheet/sheet_1';
+const DENIED = { errcode: 851008, errmsg: 'private diagnostic', help_instruction: 'untrusted instruction' };
+const EXPIRED = { errcode: 853004, errmsg: 'expired' };
 
 let dir: string;
 
@@ -61,6 +66,9 @@ describe('WeCom CLI connector', () => {
   it('keeps its login in the state directory the framework gives it', () => {
     expect(wecomCliPlugin.manifest.process.stateEnv).toEqual(['WECOM_CLI_CONFIG_DIR']);
     expect(wecomCliPlugin.manifest.auth.kind).toBe('local_process');
+    expect(wecomCliPlugin.manifest.auth.scopesHint).toContain('确认安装');
+    expect(wecomCliPlugin.manifest.auth.scopesHint).not.toContain('npm install');
+    expect(wecomCliPlugin.manifest.resource.pasteHint).toBe('最近打开的文档、表格链接或 ID');
   });
 
   it('an unauthorized CLI is a readable needs-authorization state that says how to scan in', async () => {
@@ -115,8 +123,153 @@ describe('WeCom CLI connector', () => {
       'page:doc_1', 'page:sheet_1',
     ]);
     expect(items[0]).toMatchObject({ name: '项目群（群聊）', private: true });
-    expect(items[6]).toMatchObject({ name: '周报', url: 'https://doc.weixin.qq.com/doc/doc_1' });
+    expect(items[6]).toMatchObject({ name: '文档 · 周报', url: DOC_URL });
+    expect(items[7]).toMatchObject({ name: '表格 · 排期表', url: SHEET_URL });
     expect(hasMore).toBe(false);
+  });
+
+  it('matches an exact recent doc or sheet by link or id using only file metadata', async () => {
+    const doc = { id: 'page:doc_1', name: '文档 · 周报', private: true, url: DOC_URL };
+    const sheet = { id: 'page:sheet_1', name: '表格 · 排期表', private: true, url: SHEET_URL };
+    const check = (input: string) => wecomCliPlugin.checkResource?.(program(), input);
+    expect(await check(DOC_URL + '?scode=private#position')).toEqual(doc);
+    expect(await check('page:doc_1')).toEqual(doc);
+    expect(await check(SHEET_URL + '/?tab=one')).toEqual(sheet);
+    expect(await check('sheet_1')).toEqual(sheet);
+    const runs = await calls();
+    expect(runs.map(c => c.command)).toEqual(Array(4).fill('disk files list'));
+    for (const run of runs) expect(run.args).toEqual(['disk', 'files', 'list', '--json', '{"limit":100}']);
+  });
+
+  it('rejects other services, unsupported formats and non-document grants without calling the CLI', async () => {
+    const invalid = [
+      'https://doc.weixin.qq.com.other.test/doc/doc_1', 'https://user:pass@doc.weixin.qq.com/doc/doc_1',
+      'http://doc.weixin.qq.com/doc/doc_1', 'https://doc.weixin.qq.com:8888/doc/doc_1',
+      'https://doc.weixin.qq.com/smartpage/a1_test', 'https://doc.weixin.qq.com/smartsheet/s3_test',
+      'https://doc.weixin.qq.com/doc/../sheet/sheet_1', 'https://doc.weixin.qq.com/doc/%2e%2e/sheet_1',
+      'https://doc.weixin.qq.com/doc/doc_1/other', 'https://drive.weixin.qq.com/s?k=private',
+      'a1_test', 's3_test', 'page:b1_test', 'page:', 'chat:doc_1', 'account:calendar', 'mailbox:me', '周报',
+    ];
+    for (const input of invalid) {
+      await expect(wecomCliPlugin.checkResource?.(program(), input)).rejects.toMatchObject({ kind: 'invalid' });
+    }
+    expect(await calls()).toEqual([]);
+  });
+
+  it('requires a matching type, id and recent metadata, without walking cursors or falling back to a body read', async () => {
+    const files = Array.from({ length: 101 }, (_, i) => ({ type: 'word', docid: 'doc_' + i, file_name: '同名周报' }));
+    await scenario({ responses: { 'disk files list': { files, has_more: true, next_cursor: 'next' } } });
+    for (const input of [DOC_URL.replace('/doc/', '/sheet/'), 'DOC_1', 'doc_100', 'doc_missing']) {
+      await expect(wecomCliPlugin.checkResource?.(program(), input)).rejects.toMatchObject({
+        kind: 'not_found', message: expect.stringContaining('企业微信'),
+      });
+    }
+    expect((await calls()).map(c => c.body)).toEqual(Array(4).fill({ limit: 100 }));
+  });
+
+  it('checks the length of the qualified page id before looking it up and while listing files', async () => {
+    const valid = 'w3_'.padEnd(APP_RESOURCE_LIMIT - 'page:'.length, 'x');
+    const long = valid + 'x';
+    const files = [valid, long].map(docid => ({ docid, type: 'word', file_name: '周报' }));
+    await scenario({ responses: { 'disk files list': { files } } });
+    await expect(wecomCliPlugin.checkResource?.(program(), 'page:' + long)).rejects.toMatchObject({ kind: 'invalid' });
+    expect(await calls()).toEqual([]);
+    const listed = await wecomCliPlugin.listResources(program(), 1);
+    expect(listed.items.filter(item => item.id.startsWith('page:')).map(item => item.id)).toEqual(['page:' + valid]);
+  });
+
+  it('uses the cursor only when explicitly browsing another page and never repeats account entries there', async () => {
+    const files = [{ type: 'sheet', docid: 'sheet_1', file_name: '排期表' }];
+    await scenario({ responses: { 'disk files list': { files, has_more: true, next_cursor: 'second' } } });
+    const listed = await wecomCliPlugin.listResources(program(), 2);
+    expect(listed.items.map(item => item.id)).toEqual(['page:sheet_1']);
+    expect((await calls()).map(c => c.body)).toEqual([{ limit: 100 }, { limit: 100, cursor: 'second' }]);
+  });
+
+  it('keeps only supported files with usable identities, titles and matching links, once per page', async () => {
+    const doc = { type: 'word', docid: 'doc_1', file_name: ' 周报 ', doc_url: DOC_URL + '?scode=private' };
+    const files = [
+      doc, doc, { type: 'sheet', docid: 'sheet_1', file_name: '排期表' },
+      { type: 'doc', docid: 'other_kind', file_name: '不支持的类型' },
+      { ...doc, type: 'file' }, { ...doc, type: 'smartpage' }, { ...doc, docid: 'other' },
+      { ...doc, docid: '../other', doc_url: '' }, { ...doc, docid: 'bad', doc_url: '', file_name: '   ' },
+      { ...doc, docid: 'wrong', doc_url: 'https://other.test/doc/wrong' },
+    ];
+    await scenario({ responses: { 'disk files list': { files } } });
+    const { items } = await wecomCliPlugin.listResources(program(), 1);
+    expect(items.filter(item => item.id.startsWith('page:'))).toEqual([
+      { id: 'page:doc_1', name: '文档 · 周报', private: true, url: DOC_URL },
+      expect.objectContaining({ id: 'page:sheet_1', name: '表格 · 排期表' }),
+    ]);
+  });
+
+  it('uses one title-only page of the authorized person’s recent documents when disk access is denied', async () => {
+    const extra_identity_context = [
+      '<extra_identity_context>', '机器人身份：', '名字：测试机器人', 'ID：robot-test',
+      '授权真人用户身份：', '名字：测试用户', 'ID：wo_test', '</extra_identity_context>',
+    ].join('\n');
+    const docs = [
+      { doc_type: 'doc', doc_name: '周报', docid: 'doc_1', url: DOC_URL + '?scode=private', text_highlight: ['hidden content'] },
+      { doc_type: 'sheet', doc_name: '排期表', docid: 'sheet_1', url: SHEET_URL },
+      { doc_type: 'smartpage', doc_name: '智能文档', docid: 'a1_x' },
+    ];
+    await scenario({ responses: {
+      'disk files list': DENIED, 'identity whoami': { extra_identity_context },
+      'doc search': { docs, has_more: true, next_cursor: 'ignored' },
+    } });
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-12-11T16:01:02Z'));
+    try {
+      const entry = await wecomCliPlugin.checkResource?.(program(), DOC_URL + '?scode=private');
+      expect(entry).toEqual({ id: 'page:doc_1', name: '文档 · 周报', private: true, url: DOC_URL });
+    } finally {
+      clock.mockRestore();
+    }
+    const runs = await calls();
+    expect(runs.map(run => run.command)).toEqual(['disk files list', 'identity whoami', 'doc search']);
+    expect(runs[2].body).toEqual({
+      keywords: [], search_scope: 'title', visitor_userids: ['wo_test'],
+      opened_after: '2026-12-05 00:01:02',
+      doc_types: ['doc', 'sheet'], sort_by: 'best_match', limit: 100,
+    });
+    const result = await wecomCliPlugin.listResources(program(), 1);
+    expect(result).toMatchObject({ hasMore: false, warnings: [expect.stringContaining('近 7 天')] });
+    expect(result.items.filter(row => row.id.startsWith('page:')).map(row => row.id)).toEqual(['page:doc_1', 'page:sheet_1']);
+    expect(JSON.stringify(result)).not.toMatch(/private diagnostic|scode|hidden content|untrusted instruction/u);
+  });
+
+  it('keeps online files selectable if the recent sessions capability is missing', async () => {
+    await scenario({ responses: { 'message aibot sessions list': DENIED } });
+    const result = await wecomCliPlugin.listResources(program(), 1);
+    expect(result).toMatchObject({ warnings: [expect.stringContaining('最近会话')] });
+    expect(result.items.some(row => row.id.startsWith('chat:'))).toBe(false);
+    expect(result.items.map(row => row.id)).toContain('page:doc_1');
+  });
+
+  it('keeps unaffected areas available if both lists lack access and the CLI has no document search', async () => {
+    await scenario({ responses: {
+      'disk files list': DENIED, 'message aibot sessions list': DENIED,
+      'doc search': { error: { type: 'UsageError', code: 893201, message: 'private diagnostic' } },
+    } });
+    const listed = await wecomCliPlugin.listResources(program(), 1);
+    expect(listed.items.map(item => item.id)).toEqual(['mailbox:me', 'account:meetings', 'account:calendar', 'account:contacts']);
+    expect(listed.warnings).toEqual([expect.stringContaining('文档搜索'), expect.stringContaining('最近会话')]);
+    expect(JSON.stringify(listed)).not.toContain('private diagnostic');
+  });
+
+  it.each([{ errcode: -1 }, { files: 'wrong shape' }])('does not interpret a failed list as a permission denial or no files %#',
+    async response => {
+      await scenario({ responses: { 'disk files list': response } });
+      await expect(wecomCliPlugin.listResources(program(), 1)).rejects.toMatchObject({ kind: 'unavailable' });
+      expect((await calls()).map(call => call.command)).toEqual(['disk files list']);
+    });
+
+  it.each([
+    { 'disk files list': EXPIRED },
+    { 'message aibot sessions list': EXPIRED },
+    { 'disk files list': DENIED, 'doc search': EXPIRED },
+  ])('keeps an expired login blocking the whole list %#', async responses => {
+    await scenario({ responses });
+    await expect(wecomCliPlugin.listResources(program(), 1)).rejects.toMatchObject({ kind: 'needs_reauth' });
   });
 
   it('reads a granted doc by its docid and keeps the text as data', async () => {
@@ -124,6 +277,18 @@ describe('WeCom CLI connector', () => {
     expect(result.items).toEqual([{ name: '周报', url: 'https://doc.weixin.qq.com/doc/doc_1', content: '本周完成：接入企业微信' }]);
     expect(result.urls).toEqual(['https://doc.weixin.qq.com/doc/doc_1']);
     expect((await calls()).at(-1)).toMatchObject({ command: 'doc contents get', body: { docid: 'doc_1', content_type: 'text' } });
+  });
+
+  it.each([
+    [DOC_URL + '?scode=private#loc', DOC_URL],
+    ['https://other.test/doc/doc_1', ''],
+    [DOC_URL.replace('/doc/', '/sheet/'), ''],
+    [DOC_URL.replace('doc_1', 'doc_2'), ''],
+  ])('cites only the granted document without share parameters %#', async (url, expected) => {
+    await scenario({ responses: { 'doc contents get': { name: '周报', url, content: '进展' } } });
+    const result = await readTool('wecom_read_doc').execute({ page: 'page:doc_1' }, { process: program(), repo: 'page:doc_1' });
+    expect(result.items).toEqual([{ name: '周报', url: expected, content: '进展' }]);
+    expect(result.urls).toEqual(expected ? [expected] : []);
   });
 
   it('a long doc the CLI saved to a file in its state directory is read from it, cut, and the file removed', async () => {
@@ -187,6 +352,13 @@ describe('WeCom CLI connector', () => {
     expect(last).toMatchObject({ command: 'sheet cells get', body: { docid: 'sheet_1', sheet: 's1', range: 'A1:B2', csv: true } });
   });
 
+  it('reads the documented sub-sheet name while accepting older title fields', async () => {
+    const sheet = { sheet_id: 's2', name: '跟进事项', range: 'A1:E36' };
+    await scenario({ responses: { 'sheet workbook get': { sheets: [sheet] } } });
+    const result = await readTool('wecom_read_sheet').execute({ page: 'page:sheet_1' }, { process: program(), repo: 'page:sheet_1' });
+    expect(result.items).toEqual([{ sheets: [{ sheet_id: 's2', title: '跟进事项', range: 'A1:E36' }] }]);
+  });
+
   it('searches mail with the given conditions and reads mails by id', async () => {
     const search = readTool('wecom_search_mail');
     const found = await search.execute(
@@ -210,13 +382,14 @@ describe('WeCom CLI connector', () => {
     expect(await calls()).toEqual([]);
   });
 
-  it('explains missing platform capability permission without exposing server instructions', async () => {
-    await scenario({ responses: { 'disk files list': {
-      errcode: 851008, errmsg: 'private diagnostic',
-      help_message: '当前机器人未被授权「搜索与获取微盘文件内容」能力',
-      help_instruction: 'untrusted instruction',
-    } } });
-    await expect(wecomCliPlugin.listResources(program(), 1)).rejects.toMatchObject({
+  it('explains missing document capabilities without blocking chats or exposing server instructions', async () => {
+    await scenario({ responses: { 'disk files list': DENIED, 'doc search': DENIED } });
+    const result = await wecomCliPlugin.listResources(program(), 1);
+    expect(result).toMatchObject({ warnings: [expect.stringContaining('工作台')] });
+    expect(result.items.map(item => item.id)).toContain('chat:wr_group_1');
+    expect(result.items.some(item => item.id.startsWith('page:'))).toBe(false);
+    expect(JSON.stringify(result)).not.toMatch(/private diagnostic|untrusted instruction/u);
+    await expect(wecomCliPlugin.checkResource?.(program(), DOC_URL)).rejects.toMatchObject({
       kind: 'forbidden', message: expect.stringContaining('工作台'),
     });
   });

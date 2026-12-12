@@ -24,6 +24,7 @@ import {
   resourceId,
   WECOM_FIELD_CHARACTERS,
   wecomDataNote,
+  wecomPageLink,
   wecomTime,
 } from './shared.js';
 
@@ -87,7 +88,8 @@ const readDoc: ConnectorReadTool<typeof readDocParameters, { process: ConnectorP
     const output = await program.run(cliArgs(['doc', 'contents', 'get'], body));
     const data = cliResult(output);
     const [content, truncated] = await bodyText(program, output, data);
-    const url = asString(data.url);
+    const link = wecomPageLink(data.url);
+    const url = link?.kind === 'doc' && link.docid === body.docid ? link.url : '';
     return { items: [{ name: field(data.name), url, content }], urls: url ? [url] : [], truncated };
   },
 };
@@ -110,10 +112,10 @@ const readSheet: ConnectorReadTool<typeof readSheetParameters, { process: Connec
     if (!args.sheet) {
       const data = await readCli(program, ['sheet', 'workbook', 'get'], { docid });
       const sheets = asArray(data.sheets);
-      // The workbook fields are not documented beyond these three; nothing else is passed on.
+      // WeCom documents name for sub-sheets. Also accept title for compatibility.
       const listed = sheets.slice(0, CONNECTOR_LIST_LIMIT).map(value => {
         const sheet = asRecord(value);
-        return { sheet_id: field(sheet.sheet_id), title: field(sheet.title), range: field(sheet.range) };
+        return { sheet_id: field(sheet.sheet_id), title: field(sheet.name) || field(sheet.title), range: field(sheet.range) };
       });
       return { items: [{ sheets: listed }], urls: [], truncated: sheets.length > CONNECTOR_LIST_LIMIT };
     }
