@@ -43,7 +43,8 @@ export default defineConfig({
         test: {
           name: 'recovery',
           include: RECOVERY_DRILLS,
-          fileParallelism: false,
+          pool: 'forks',
+          poolOptions: { forks: { singleFork: true } },
           testTimeout: DRILL_TEST_TIMEOUT_MS,
           sequence: { groupOrder: 1 },
         },

@@ -1,6 +1,7 @@
 {
   "extends": "./tsconfig.json",
   "include": [
+    "src/types/*.d.ts",
     "src/app/bootstrap.ts",
     "src/app/server.ts",
     "src/api/routes.ts",
