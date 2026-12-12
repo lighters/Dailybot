@@ -872,6 +872,8 @@ export function App() {
     }
     return leaveContextVisit;
   }, [selected, loadBotContext]);
+  const current = bots.find(b => b.botId === selected);
+  const showingChat = current && chat?.bot.botId === selected;
   const scrollToLatest = useCallback(() => {
     const box = messagesBox.current;
     if (!box) return;
@@ -920,15 +922,17 @@ export function App() {
   }, [chat]);
   useEffect(() => {
     const box = messagesBox.current;
-    if (openingChat.current && chat?.bot.botId === selectedRef.current) {
+    // The selected chat and its steps can arrive before the list that mounts the message rows.
+    if (!box || !showingChat || selected !== selectedRef.current) return;
+    if (openingChat.current) {
       openingChat.current = false;
       following.current = true;
     }
-    if (!box || activePage) return;
+    if (activePage) return;
     if (following.current) scrollToLatest();
     else if (box.scrollHeight > lastHeight.current) setShowJump(true);
     lastHeight.current = box.scrollHeight;
-  }, [chat?.messages.length, runningCount, deltas, taskSteps, scrollToLatest]);
+  }, [showingChat, selected, chat?.messages.length, runningCount, deltas, taskSteps, scrollToLatest]);
   useEffect(() => {
     following.current = true; setStartersOpen(false); setLibrary([]); setWebEnabled(true);
     setChooserOpen(false); setAttachments([]);
@@ -1009,7 +1013,6 @@ export function App() {
     input.style.height = `${COMPOSER_MIN_HEIGHT}px`;
     input.style.height = `${Math.min(COMPOSER_MAX_HEIGHT, Math.max(COMPOSER_MIN_HEIGHT, input.scrollHeight))}px`;
   }, [draft]);
-  const current = bots.find(b => b.botId === selected);
   // The plan editor can belong to a different assistant. Do not move the chat or reset its next-message inputs.
   const draftOwner = routineDraft?.goal?.botId ?? routineDraft?.fromResult?.botId ?? routineDraft?.fromComposer;
   const detailsBot = draftOwner ? bots.find(bot => bot.botId === draftOwner) : current;
@@ -2147,14 +2150,14 @@ export function App() {
         tabIndex={-1}
         onScroll={onMessagesScroll}
       >
-        {current && chat?.bot.botId === selected && <ConversationUpdates
+        {showingChat && <ConversationUpdates
           key={selected}
           botId={selected}
           summary={returnSummary}
           pending={currentPending}
           onOpen={openResult}
         />}
-        {current && chat?.bot.botId === selected && (
+        {showingChat && (
           <ChatMessages
             onShowEarlier={showEarlier}
             bot={current}

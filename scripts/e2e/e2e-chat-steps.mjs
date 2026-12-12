@@ -104,6 +104,38 @@ try {
     app.tasks.finish(taskId, 'succeeded', '合成回复' + i);
     history.push(taskId);
   }
+  // On a return visit, the stored selection can load the chat and steps before the first global list is ready.
+  {
+    const page = await openPage();
+    await page.addInitScript(id => localStorage.setItem('dailybot.selected', id), main.botId);
+    const release = Promise.withResolvers();
+    await page.route('**/api/goals', async route => {
+      const response = await route.fetch();
+      await release.promise;
+      await route.fulfill({ response });
+    }, { times: 1 });
+    const steps = page.waitForResponse(response => new URL(response.url()).pathname.endsWith('/steps'));
+    await page.goto(base);
+    await (await steps).finished();
+    await rendered(page);
+    assert.equal(await page.locator('.messages .message').count(), 0);
+    release.resolve();
+    const last = page.locator('#task-message-' + history.at(-1) + '-assistant');
+    await last.locator('.task-steps-summary').waitFor();
+    await rendered(page);
+    const box = page.locator('.messages');
+    report.gapWhenListsArrive = await box.evaluate(node => node.scrollHeight - node.scrollTop - node.clientHeight);
+    assert(report.gapWhenListsArrive <= 1, 'Open the latest reply even when the assistant list arrives last');
+    // Updating the same list while reading earlier messages must not bring the reader back to the bottom.
+    await box.evaluate(node => node.scrollTo({ top: 0, behavior: 'instant' }));
+    await rendered(page);
+    const refresh = page.waitForResponse(response => new URL(response.url()).pathname.endsWith('/chat'));
+    await page.clock.fastForward(31_000);
+    await (await refresh).finished();
+    await rendered(page);
+    assert.equal(await box.evaluate(node => node.scrollTop), 0);
+    await page.close();
+  }
   // A page with reply-only tasks crosses the encoded query length bound.
   const original = app.tasks.get(history[0]);
   app.store.transaction(() => {
