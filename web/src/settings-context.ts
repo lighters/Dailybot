@@ -1,5 +1,6 @@
 import { createContext, useContext } from 'react';
 import type { AppSource } from '../../src/contracts/app-source';
+import type { WorkLink } from '../../src/contracts/work-link';
 import type { ModelAvailability } from './api';
 import type { AppearancePreferences, Theme } from './theme';
 import type { ThemePalette } from './theme-palettes';
@@ -8,6 +9,7 @@ export interface MarketAssistant {
   botId: string;
   name: string;
   hasDraft: boolean;
+  link?: WorkLink;
   onPrepare: (prompt: string, source?: AppSource) => void;
 }
 

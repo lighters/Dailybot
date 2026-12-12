@@ -16,6 +16,7 @@ assert(basename(dir).startsWith('dailybot-e2e-'));
 const fixture = await managedWecomFixture(dir);
 const feishu = new FakeFeishu();
 const gitee: string[] = [];
+let issueState = 'open';
 const unexpected: string[] = [];
 const models: { name: string; tools: string[]; evidence: boolean }[] = [];
 const repository = (name: string) => ({ full_name: `acme/${name}`, private: true });
@@ -33,6 +34,11 @@ const connectorFetch: ConnectorFetch = async (input, init) => {
       return Response.json([repository('docs'), repository('archive')]);
     }
     if (path === '/repos/acme/widgets' || path === '/repos/acme/docs') return Response.json(repository(path.split('/')[3]));
+    if (path === '/repos/acme/widgets/issues/I987') return Response.json({
+      id: 578, number: 'I987', title: '批量导出进度', state: issueState, body: '核对原文件和预览。',
+      html_url: 'https://gitee.com/acme/widgets/issues/I987',
+    });
+    if (path === '/repos/acme/widgets/issues/I987/comments') return Response.json([{ body: '已交给小林跟进。' }]);
     if (path === '/repos/acme/widgets/issues') return Response.json([{
       number: 'I987', title: '批量导出进度', state: 'open', html_url: 'https://gitee.com/acme/widgets/issues/I987',
     }]);
@@ -74,6 +80,9 @@ server.post<{ Params: { id: string } }>('/__e2e/next/:id', request => {
     case 'gitee':
       query('gitee_list_issues', { repo: 'acme/widgets' }, '批量导出进度', '尚未关闭 #I987 · 批量导出进度。');
       break;
+    case 'issue':
+      query('gitee_get_issue', { repo: 'acme/widgets', number: 'I987' }, '小林跟进', '小林在跟进批量导出进度。');
+      break;
     case 'feishu':
       query('feishu_read_doc', { page: `page:${DOC_ID}` }, '本周计划', '资料中列出了本周计划。');
       break;
@@ -83,6 +92,11 @@ server.post<{ Params: { id: string } }>('/__e2e/next/:id', request => {
     default: throw new Error('Unsupported fixture');
   }
   return { queued: true };
+});
+server.post<{ Params: { state: string } }>('/__e2e/issue/:state', request => {
+  assert(['open', 'progressing', 'closed', 'rejected'].includes(request.params.state));
+  issueState = request.params.state;
+  return { issueState };
 });
 await server.listen({ host: '127.0.0.1', port: Number(process.env.DAILYBOT_PORT) });
 async function close() {

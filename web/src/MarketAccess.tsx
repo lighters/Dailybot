@@ -2,6 +2,8 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import type { ConnectorCatalogEntry, GrantedResources } from '../../src/connectors/framework/service';
 import { grantTitle, sendOnly } from './connector-catalog';
 import { Icon } from './icons';
+import { LinkGrant } from './LinkGrant';
+import { linkSource } from './work-link-draft';
 import { sourcePrompt } from './plugin-market';
 import { ResourcePicker } from './ResourcePicker';
 import type { MarketAssistant } from './settings-context';
@@ -21,12 +23,16 @@ type Props = {
 export function MarketAccess({ entry, grant, assistant, picking, disabled, onPick, onSaved, onReload }: Props) {
   const [chosen, setChosen] = useState('');
   const [saved, setSaved] = useState(false);
+  const [reviewing, setReviewing] = useState(false);
   const section = useRef<HTMLDivElement>(null);
   const first = useRef(true);
   const pick = useRef<HTMLButtonElement>(null);
   const { resources, titles } = grant;
   const readable = resources.filter(id => !sendOnly(entry.id, id));
-  const resource = readable.length === 1 ? readable[0] : readable.includes(chosen) ? chosen : '';
+  const link = assistant.link?.connectorId === entry.id ? assistant.link : undefined;
+  const direct = link && linkSource(link, entry, grant);
+  // A draft link must never silently use the assistant's sole other resource.
+  const resource = link ? direct?.resource ?? '' : readable.length === 1 ? readable[0] : readable.includes(chosen) ? chosen : '';
   const prompt = resource && sourcePrompt(entry.id, resource, titles[resource]);
   const revision = entry.install?.revision;
   const ready = prompt && revision !== undefined;
@@ -34,10 +40,19 @@ export function MarketAccess({ entry, grant, assistant, picking, disabled, onPic
     if (!picking && first.current) return;
     first.current = false;
     const current = section.current;
-    const focus = picking ? current?.querySelector<HTMLElement>('.connector-picker') : pick.current;
+    if (reviewing) return;
+    const focus = picking ? current?.querySelector<HTMLElement>('.connector-picker')
+      : current?.querySelector<HTMLElement>(direct ? '[data-market-prepare]' : '.market-link-target button') ?? pick.current;
     focus?.focus({ preventScroll: true });
     current?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
-  }, [picking]);
+  }, [picking, reviewing]);
+
+  function received(updated: GrantedResources) {
+    setChosen('');
+    setSaved(true);
+    setReviewing(false);
+    onSaved(updated);
+  }
 
   return (
     <div className="market-access" ref={section}>
@@ -55,26 +70,35 @@ export function MarketAccess({ entry, grant, assistant, picking, disabled, onPic
           onClick={() => { setSaved(false); onPick(true); }}
         >{resources.length ? '调整授权' : '选择资料'}</SettingsButton>}
       </div>
-      {picking ? (
+      {picking && !reviewing ? (
         <ResourcePicker
           botId={assistant.botId}
           entry={entry}
           granted={resources}
           grantedTitles={titles}
-          onSaved={updated => {
-            setChosen('');
-            setSaved(true);
-            onSaved(updated);
-          }}
+          onSaved={received}
           onReload={onReload}
           onCancel={() => onPick(false)}
+        />
+      ) : link && !direct ? (
+        <LinkGrant
+          key={link.url}
+          assistant={assistant}
+          entry={entry}
+          grant={grant}
+          link={link}
+          disabled={disabled && !reviewing}
+          reviewing={reviewing}
+          onReview={open => { setReviewing(open); onPick(open); }}
+          onSaved={received}
+          onReload={onReload}
         />
       ) : readable.length ? (
         <>
           <div className="market-draft">
             <label>
               本次只读
-              {readable.length === 1 ? <bdi>{grantTitle(titles, resource)}</bdi> : (
+              {readable.length === 1 || direct ? <bdi>{grantTitle(titles, resource)}</bdi> : (
                 <select aria-label="本次只读的资料" value={resource} disabled={disabled} onChange={e => setChosen(e.target.value)}>
                   <option value="">选择一项资料</option>
                   {readable.map(id => <option key={id} value={id}>{grantTitle(titles, id)}</option>)}

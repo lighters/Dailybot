@@ -36,7 +36,7 @@ export async function capture(page, name) {
   const overflow = await page.evaluate(() => {
     const containers = [document.documentElement, ...document.querySelectorAll(
       '.work-preview,.settings-pane,.plugin-market,.market-skills,.connector-form,.connector-picker,' +
-        '.app-source-chip,.composer-sources,.plan-app,.routine-receipt,.details-form'
+        '.app-source-chip,.composer-sources,.plan-app,.routine-receipt,.details-form,.market-link-target,.work-link-hint'
     )];
     return containers.filter(el => el.scrollWidth > el.clientWidth + 1).map(el => el.className || el.tagName);
   });

@@ -3,7 +3,7 @@ import { RESOURCE_INPUT_CHARACTERS, type ConnectorResource, type ConnectorResour
 import type { ConnectorCatalogEntry, GrantedResources } from '../../src/connectors/framework/service';
 import { distinctTitles, MAX_GRANTED_RESOURCES } from '../../src/contracts/app-source';
 import { api } from './api';
-import { grantTitle, sendOnly } from './connector-catalog';
+import { checkResource, grantTitle, saveGrant, sendOnly } from './connector-catalog';
 import { Icon } from './icons';
 import { SettingsButton } from './SettingsButton';
 import { SettingsNotice } from './SettingsGroup';
@@ -43,7 +43,7 @@ export function matchesResource(item: ConnectorResource, search: string): boolea
 const scopeHints: Record<string, string> = {
   gitee: '粘贴 Issue 或 PR 链接会选中整个仓库。新建和评论仍需你确认。',
   wecom: '链接只匹配最近打开的文件。表格按整个工作簿授权。会话仅可发送，发送前会请你确认。',
-  feishu: '可粘贴新版文档链接或群 ID。文档只读，向群里发送消息需你确认。',
+  feishu: '可粘贴新版文档、带 openChatId 的群链接或群 ID。文档只读，向群里发送消息需你确认。',
 };
 
 type Props = {
@@ -127,9 +127,7 @@ export function ResourcePicker({ botId, entry, granted, grantedTitles, onSaved, 
     setChecking(true);
     setPasteError('');
     try {
-      const { resource } = await api<{ resource: ConnectorResource }>(
-        `${url}/check`, { input: pasted, expectedConnectionRevision: revision }, 'POST',
-      );
+      const { resource } = await checkResource(entry, pasted);
       setVerified(current => [resource, ...current.filter(item => item.id !== resource.id)]);
       setChosen(current => new Set(current).add(resource.id));
       setPasted('');
@@ -147,11 +145,7 @@ export function ResourcePicker({ botId, entry, granted, grantedTitles, onSaved, 
     setSaving(true);
     setError('');
     try {
-      const saved = await api<GrantedResources>(
-        `/api/bots/${botId}/connectors/${entry.id}`,
-        { resources: [...chosen], expected: granted, expectedConnectionRevision: revision },
-        'PUT',
-      );
+      const saved = await saveGrant(botId, entry, granted, [...chosen]);
       onSaved(saved);
     } catch (e) {
       setError((e as Error).message);

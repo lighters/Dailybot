@@ -9,7 +9,7 @@ const read = (name: string) => readFileSync(new URL(name, dir), 'utf8');
 const classesIn = (css: string) => new Set([...css.matchAll(/\.([a-z][\w-]*)/gu)].map(match => match[1]!));
 const CHAT_COMPONENTS = [
   'App.tsx', 'ChatMessages.tsx', 'CommandCard.tsx', 'Deliverable.tsx', 'QuestionCard.tsx',
-  'AppSourceChip.tsx', 'ComposerSources.tsx', 'WelcomeWork.tsx',
+  'AppSourceChip.tsx', 'ComposerSources.tsx', 'WelcomeWork.tsx', 'WorkLinkHint.tsx',
 ];
 
 test('ui-sdk defaults load once before the app and its styles, with a declared cascade layer', () => {

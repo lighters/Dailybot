@@ -21,6 +21,8 @@ import { clearSentDraft, readChatDraft, sameDraft, writeChatDraft } from './chat
 import { marketChanged } from './market-changes';
 import type { AppSource } from '../../src/contracts/app-source';
 import { AppSourceChip } from './AppSourceChip';
+import { workLink, type WorkLink } from '../../src/contracts/work-link';
+import { WorkLinkHint } from './WorkLinkHint';
 import { BotCreate } from './BotCreate';
 import { BotProfile } from './BotProfile';
 import type { RailAction } from './bot-list';
@@ -476,7 +478,9 @@ export function App() {
   const [importing, setImporting] = useState(false);
   const libraryInput = useRef<HTMLInputElement>(null);
   const [settings, setSettings] = useState(() => settingsSectionFromHash(location.hash));
-  const [marketEntry, setMarketEntry] = useState<{ appId?: string; botId: string; original: string; cleaned?: string }>();
+  const [marketEntry, setMarketEntry] = useState<{
+    appId?: string; botId: string; original: string; cleaned?: string; link?: WorkLink;
+  }>();
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
   // Empty until /api/status answers, so neither connected nor unconfigured welcome flashes on a guess.
@@ -1950,8 +1954,8 @@ export function App() {
     }
     location.hash = settingsHash(section);
   }
-  function openMarket(appId?: string, cleaned?: string) {
-    setMarketEntry({ appId, botId: selected, original: draft, cleaned });
+  function openMarket(appId?: string, cleaned?: string, link?: WorkLink) {
+    setMarketEntry({ appId, botId: selected, original: draft, cleaned, link });
     openSettings('connections');
   }
   const sources = useComposerSources({
@@ -1968,7 +1972,10 @@ export function App() {
       });
     },
   });
-  const marketDraft = marketEntry?.botId === selected && marketEntry.original === draft ? marketEntry.cleaned ?? draft : draft;
+  const target = marketEntry?.botId === selected && marketEntry.original === draft ? marketEntry : undefined;
+  const marketDraft = target?.cleaned ?? draft;
+  const draftLink = useMemo(() => appSource === undefined && !revision && !activePage && draft.includes('https://')
+    ? workLink(draft) : undefined, [draft, appSource, revision, activePage]);
   const closeSettings = useCallback(() => {
     pendingConnectReturnRef.current = undefined;
     settingsRef.current = undefined;
@@ -1979,11 +1986,12 @@ export function App() {
   }, []);
   const settingsHooks: SettingsHooks = {
     marketFromChat: Boolean(marketEntry),
-    marketApp: marketEntry?.appId,
+    marketApp: target?.appId,
     marketAssistant: current?.status === 'active' && !sending ? {
       botId: current.botId,
       name: current.name,
       hasDraft: Boolean(marketDraft.trim()),
+      link: target?.link,
       onPrepare(prompt, source) {
         if (selectedRef.current !== current.botId || settingsRef.current !== 'connections') return;
         closeSettings();
@@ -2230,7 +2238,16 @@ export function App() {
         />
         {importing && <p className="composer-hint" role="status">正在添加资料…</p>}
         {unfilled && <p className="composer-hint" role="status">先把【】里的内容换成你的材料，再发送</p>}
-        {appSource === undefined && linkNeedsWeb(draft, webEnabled) && (
+        {draftLink && current?.status === 'active' ? (
+          <WorkLinkHint
+            key={current.botId}
+            botId={current.botId}
+            link={draftLink}
+            disabled={sending}
+            onChoose={source => { setDelegationOpen(false); insertDraft(draft, source); }}
+            onMarket={() => openMarket(draftLink.connectorId, undefined, draftLink)}
+          />
+        ) : appSource === undefined && linkNeedsWeb(draft, webEnabled) && (
           <p className="composer-hint" role="status">
             这个助手还不能读取网页，消息里的链接不会被打开。
             <button type="button" onClick={() => openPanel('assistant')}>去开启</button>

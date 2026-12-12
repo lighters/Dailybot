@@ -1,4 +1,5 @@
 import type { ConnectorCatalogEntry, GrantedResources } from '../../src/connectors/framework/service';
+import type { ConnectorResource } from '../../src/connectors/framework/contract';
 import { api } from './api';
 
 export interface ConnectorCatalog {
@@ -17,6 +18,20 @@ export async function loadCatalog(botId?: string): Promise<ConnectorCatalog> {
 
 export function connectorUsable(entry: ConnectorCatalogEntry): boolean {
   return entry.install?.status === 'connected' && !entry.install.disconnectPending;
+}
+
+export function checkResource(entry: ConnectorCatalogEntry, input: string) {
+  return api<{ resource: ConnectorResource }>(
+    `/api/connectors/${entry.id}/resources/check`, { input, expectedConnectionRevision: entry.install?.revision }, 'POST',
+  );
+}
+
+export function saveGrant(botId: string, entry: ConnectorCatalogEntry, expected: string[], resources: string[]) {
+  return api<GrantedResources>(
+    `/api/bots/${botId}/connectors/${entry.id}`,
+    { resources, expected, expectedConnectionRevision: entry.install?.revision },
+    'PUT',
+  );
 }
 
 export function appName(entry: ConnectorCatalogEntry): string {

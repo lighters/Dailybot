@@ -27,6 +27,36 @@
 .app-source-label { flex:1; min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
 .app-source-chip button { flex:none; min-width:44px; min-height:44px; color:var(--accent-text); font:inherit; }
 .app-source-chip button:hover { text-decoration:underline; }
+.work-link-hint {
+  display:flex;
+  align-items:center;
+  gap:8px;
+  font-size:var(--font-footnote);
+  color:var(--text-2);
+  text-align:left;
+  overflow-wrap:anywhere;
+  margin:-2px 0 2px;
+  padding-inline:5px;
+}
+.work-link-hint .app-mark { width:24px; height:24px; border-radius:7px; }
+.work-link-hint [role=status] { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.work-link-hint button {
+  min-height:44px;
+  padding:0 10px;
+  border-radius:var(--radius-s);
+  font-weight:500;
+  flex:none;
+  color:var(--accent-text);
+  position:relative;
+}
+.work-link-hint button::before {
+  content:"";
+  position:absolute;
+  inset:6px 0;
+  border:1px solid var(--accent-line);
+  border-radius:var(--radius-m);
+}
+.work-link-hint button:hover { text-decoration:underline; }
 @media (max-width:520px) {
   .app-source-chip { flex-wrap:wrap; gap:0 8px; padding:8px 12px 0; }
   .app-source-label { flex-basis:calc(100% - 30px); }

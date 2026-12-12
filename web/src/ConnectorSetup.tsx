@@ -60,8 +60,9 @@ function LoginProgress({ entry, login }: { entry: ConnectorCatalogEntry; login: 
   );
 }
 
-export function TokenForm({ entry, busy, loginError, login, loginRequest, onCancel, onSubmit, onLogin, onCancelLogin }: {
+export function TokenForm({ entry, busy, loginError, login, loginRequest, onCancel, onSubmit, onLogin, onCancelLogin, suggestedDomain }: {
   entry: ConnectorCatalogEntry;
+  suggestedDomain?: string;
   busy: boolean;
   loginError: string;
   login: LoginView;
@@ -71,10 +72,15 @@ export function TokenForm({ entry, busy, loginError, login, loginRequest, onCanc
   onLogin: (fields: Record<string, string>) => void;
   onCancelLogin: () => void;
 }) {
-  const [values, setValues] = useState<Record<string, string>>(() =>
-    Object.fromEntries(entry.fields.flatMap(field => field.defaultValue !== undefined ? [[field.key, field.defaultValue]] : [])),
-  );
   const domain = entry.fields.find(field => field.key === 'domain' && field.options);
+  const [values, setValues] = useState<Record<string, string>>(() => {
+    const defaults = Object.fromEntries(entry.fields.flatMap(field =>
+      field.defaultValue !== undefined ? [[field.key, field.defaultValue]] : []));
+    if (!entry.install && suggestedDomain && domain?.options?.some(option => option.value === suggestedDomain)) {
+      defaults[domain.key] = suggestedDomain;
+    }
+    return defaults;
+  });
   const selected = domain?.options?.find(option => option.value === values[domain.key]);
   const tokenUrl = selected?.tokenUrl ?? entry.tokenUrl;
   const guide = setupGuide(entry, selected?.value);

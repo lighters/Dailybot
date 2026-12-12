@@ -93,7 +93,9 @@ export function ConnectorSettingsView(props: ConnectorSettingsViewProps) {
   useLayoutEffect(() => {
     if (!spotlight) return;
     const row = section.current?.querySelector<HTMLElement>(`[data-market-app="${CSS.escape(spotlight)}"]`);
-    row?.querySelector<HTMLElement>('[data-market-grant], [data-connector-edit]')?.focus({ preventScroll: true });
+    const target = row?.querySelector<HTMLElement>('.market-link-target button, [data-market-prepare]')
+      ?? row?.querySelector<HTMLElement>('[data-market-grant]') ?? row?.querySelector<HTMLElement>('[data-connector-edit]');
+    target?.focus({ preventScroll: true });
     row?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
   }, [spotlight]);
   // A save can close the form before the refreshed catalog enables its row button.
@@ -166,6 +168,7 @@ export function ConnectorSettingsView(props: ConnectorSettingsViewProps) {
                   {expanded ? (
                     <TokenForm
                       entry={entry}
+                      suggestedDomain={assistant?.link?.connectorId === entry.id ? assistant.link.domain : undefined}
                       busy={busy}
                       loginError={loginError}
                       login={login}
