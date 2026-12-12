@@ -56,7 +56,7 @@ POSIX只清理自身新建PGID，Windows仅直接child fallback、子孙未实�
 ```sh
 pnpm build
 pnpm e2e e2e-result-reuse.mjs e2e-routine-goal.mjs e2e-goal-plan.mjs e2e-routine-delivery.mjs \
-  e2e-goal-deliveries.mjs e2e-result-periods.mjs e2e-goal-active.mjs --keep
+  e2e-goal-deliveries.mjs e2e-result-periods.mjs e2e-goal-active.mjs e2e-draft-materials.mjs --keep
 ```
 
 每个场景的临时目录由命令打印。检查 `out/` 下对应 JSON 和各宽度截图。无需留存截图时去掉 `--keep`。
@@ -66,10 +66,11 @@ pnpm e2e e2e-result-reuse.mjs e2e-routine-goal.mjs e2e-goal-plan.mjs e2e-routine
 | `result-reuse` | 跨助手与群聊、选定版本、取消、原会话草稿、迟到的文档请求 |
 | `routine-goal` | 同名目标、版本变化、丢回执重试、刷新失败、实际运行与读取交付 |
 | `goal-plan` | 从目标添加计划、显式选择频率、取消返回、原输入与明确清空的资料范围保留、保存一次 |
-| `routine-delivery` | 自动保存开关、运行时冻结的版本正文、目标交付 |
-| `goal-deliveries` | 从目标打开旧原稿、晚到的修订、跨期差异、阅读后返回、取消保存与重试 |
+| `routine-delivery` | 自动保存开关、运行时冻结的版本正文、目标交付、撤回来源后关闭保存与解除绑定 |
+| `goal-deliveries` | 从目标打开旧原稿、晚到的修订、跨期差异、阅读后返回、漏收更新、慢响应和失败重试 |
 | `result-periods` | 未关联目标的计划、改稿和上期交付、原文与焦点返回、跨标签更新和事件流断开 |
 | `goal-active` | 只停止一次运行、迟到回执、停止失败与完成竞态、另一个任务保持独立 |
+| `draft-materials` | 跨助手回看、切回原草稿与刷新后，核对发送请求、附带资料和可检索资料，验证发送后的重置 |
 
 ## 用法
 
