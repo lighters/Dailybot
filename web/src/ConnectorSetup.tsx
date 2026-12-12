@@ -61,11 +61,14 @@ function LoginProgress({ entry, login }: { entry: ConnectorCatalogEntry; login: 
   );
 }
 
-export function TokenForm({ entry, busy, loginError, login, loginRequest, onCancel, onSubmit, onLogin, onCancelLogin, suggestedDomain }: {
+export function TokenForm({
+  entry, busy, loginError, validationError, login, loginRequest, onCancel, onSubmit, onLogin, onCancelLogin, suggestedDomain,
+}: {
   entry: ConnectorCatalogEntry;
   suggestedDomain?: string;
   busy: boolean;
   loginError: string;
+  validationError?: string;
   login: LoginView;
   loginRequest?: LoginRequest;
   onCancel: () => void;
@@ -110,8 +113,10 @@ export function TokenForm({ entry, busy, loginError, login, loginRequest, onCanc
     if (showingQr) form.current?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
   }, [showingQr]);
   useLayoutEffect(() => {
-    if (loginRequest || loginError || installing) actions.current?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
-  }, [loginRequest, loginError, installing]);
+    if (loginRequest || loginError || validationError || installing) {
+      actions.current?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+    }
+  }, [loginRequest, loginError, validationError, installing]);
   const credentialFields = (
     <>
       {entry.fields.map(field => (
@@ -202,6 +207,9 @@ export function TokenForm({ entry, busy, loginError, login, loginRequest, onCanc
       {loginRequest && <SettingsNotice>{loginRequest === 'installing' ? LOGIN_INSTALLING : LOGIN_STARTING}</SettingsNotice>}
       {paths && !loginRequest && <LoginProgress entry={entry} login={login} />}
       {paths && loginError && <SettingsNotice error>{loginError}</SettingsNotice>}
+      {validationError && (
+        <SettingsNotice error>{validationError.replace(/请在设置 → 连接里重新填写$/u, '请重新填写后验证')}</SettingsNotice>
+      )}
       <div className="connector-form-actions" ref={actions}>
         {installing ? (
           <SettingsButton key="close-installing" data-focus-fallback="form" onClick={onCancel}>关闭</SettingsButton>

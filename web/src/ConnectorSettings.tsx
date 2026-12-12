@@ -193,6 +193,7 @@ export function ConnectorSettingsView(props: ConnectorSettingsViewProps) {
                       entry={entry}
                       suggestedDomain={entry.id === 'feishu' ? assistant?.link?.domain ?? assistant?.requestedDomain : undefined}
                       busy={busy}
+                      validationError={entry.id === props.errorConnectorId ? error : undefined}
                       loginError={loginError}
                       login={login}
                       loginRequest={loginRequest}
@@ -223,10 +224,8 @@ export function ConnectorSettingsView(props: ConnectorSettingsViewProps) {
                       }}
                     />
                   )}
-                  {inlineError && entry.id === props.errorConnectorId && (
-                    <SettingsNotice error>
-                      {expanded ? error.replace(/请在设置 → 连接里重新填写$/u, '请重新填写后验证') : error}
-                    </SettingsNotice>
+                  {!expanded && inlineError && entry.id === props.errorConnectorId && (
+                    <SettingsNotice error>{error}</SettingsNotice>
                   )}
                 </div>
               );

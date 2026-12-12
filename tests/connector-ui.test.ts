@@ -76,6 +76,7 @@ describe('connector settings', () => {
     const row = html.slice(html.indexOf('>GitHub<'), html.indexOf('>企业微信<'));
     expect(row).toContain('role="alert"');
     expect(row).toContain('令牌无效或已过期，请重新填写后验证');
+    expect(row.indexOf('令牌无效或已过期')).toBeLessThan(row.indexOf('验证并连接'));
     expect(html.match(/令牌无效或已过期/gu)).toHaveLength(1);
   });
 

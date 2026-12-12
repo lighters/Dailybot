@@ -119,17 +119,36 @@ async function connectedRequest(page) {
   assert.deepEqual(await state(), before);
 }
 
+async function credentialFailure(page, id, field, enter = false) {
+  const area = row(page, id);
+  await field.fill('synthetic-rejected');
+  const failed = response(page, `/api/connectors/${id}/install`, 'POST');
+  if (enter) await field.press('Enter');
+  else await button(area, '验证并连接').click();
+  assert(!(await failed).ok());
+  const warning = area.getByRole('alert');
+  await warning.waitFor();
+  await button(area, '验证并连接').waitFor();
+  assert.equal(await field.inputValue(), 'synthetic-rejected');
+  await capture(page, id + '-failed');
+  for (const item of [warning, button(area, '验证并连接')]) {
+    const bounds = await item.evaluate(el => {
+      const pane = el.closest('.settings-pane').getBoundingClientRect();
+      const box = el.getBoundingClientRect();
+      return [box.top, box.bottom, Math.max(0, pane.top), Math.min(innerHeight, pane.bottom)];
+    });
+    const [top, bottom, start, end] = bounds;
+    assert(top >= start - 1 && bottom <= end + 1, id + ' feedback and retry should be visible ' + bounds);
+  }
+}
+
 async function gitee(page) {
   await page.fill(composer, '只看尚未关闭的导出问题。');
   await market(page);
   await edit(page, 'gitee');
   const area = row(page, 'gitee');
   const field = area.locator('input[type=password]');
-  await field.fill('synthetic-rejected');
-  const failed = response(page, '/api/connectors/gitee/install', 'POST');
-  await button(area, '验证并连接').click();
-  assert(!(await failed).ok());
-  await area.getByRole('alert').waitFor();
+  await credentialFailure(page, 'gitee', field);
   await field.fill('test-market-access');
   await button(area, '验证并连接').click();
   await add(page, 'gitee');
@@ -174,6 +193,9 @@ async function lark(page) {
   assert(await area.locator('a[href*="open.larksuite.com"]').count());
   await capture(page, 'lark-domain');
   await id.fill('cli_test');
+  await page.setViewportSize({ width: 375, height: 667 });
+  await credentialFailure(page, 'feishu', secret, true);
+  await page.setViewportSize({ width: 375, height: 812 });
   await secret.fill('feishu-secret-xyz');
   await button(area, '验证并连接').click();
   await add(page, 'feishu');
@@ -373,7 +395,7 @@ async function slowSidebar(page) {
 
 await runBrowser([
   ['connect', 375, 667, 'dark', connectSuggestions],
-  ['gitee', 1280, 800, 'light', gitee],
+  ['gitee', 1280, 720, 'light', gitee],
   ['lark', 375, 812, 'light', lark],
   ['connected', 1280, 768, 'light', connectedRequest],
   ['wecom', 1440, 900, 'dark', wecom],
