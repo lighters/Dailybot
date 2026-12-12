@@ -25,6 +25,7 @@ export type SettingsHooks = {
   modelReturnNotice?: string;
   marketAssistant?: MarketAssistant;
   marketApp?: string;
+  marketFromChat?: boolean;
 };
 
 export const SettingsContext = createContext<SettingsHooks | null>(null);

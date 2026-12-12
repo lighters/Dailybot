@@ -33,6 +33,19 @@
   min-width:0;
 }
 .market-toolbar { justify-content:space-between; gap:var(--space-3); }
+.market-controls { min-width:0; }
+.market-examples { display:flex; align-items:center; flex-wrap:wrap; margin:6px 0 -7px; gap:2px; }
+.market-examples>span { color:var(--text-3); font-size:var(--font-caption); margin:0 4px 0 12px; }
+.plugin-market .market-examples .settings-button {
+  font-size:var(--font-footnote);
+  color:var(--text-2);
+  gap:5px;
+  padding:0 11px;
+}
+.market-examples .settings-button::before { border:none; background:none; }
+.market-examples .settings-button[aria-pressed="true"] { color:var(--accent-text); font-weight:600; }
+.market-examples .settings-button[aria-pressed="true"]::before { background:var(--accent-soft); }
+.market-examples .settings-button svg { width:16px; height:16px; color:var(--accent-text); }
 .market-filters { gap:2px; flex-wrap:wrap; }
 .plugin-market .market-filters .settings-button {
   padding:0 13px;
@@ -89,7 +102,7 @@
 .market-app-title { gap:4px 8px; flex-wrap:wrap; color:var(--text-3); font-size:var(--font-footnote); }
 .market-app-title strong { color:var(--text); font-size:15px; font-weight:600; line-height:var(--leading-ui); }
 .market-app-title small { min-width:0; }
-.market-summary { font-size:var(--font-footnote); color:var(--text-2); line-height:var(--leading-ui); }
+.market-summary { font-size:var(--font-footnote); color:var(--text-2); line-height:var(--leading-ui); text-wrap:balance; }
 .market-method { font-size:var(--font-caption); color:var(--text-3); margin-right:var(--space-2); }
 .market-apps [data-connector-edit]::before { border-color:var(--line-strong); }
 .market-apps [data-connector-edit] { color:var(--accent-text); min-width:68px; }
@@ -196,6 +209,9 @@
   }
 }
 @container (max-width:439px) {
+  .market-examples { margin:0 0 -10px; gap:0; justify-content:flex-start; }
+  .market-examples>span { display:none; }
+  .plugin-market .market-examples .settings-button { padding:0 8px; gap:4px; }
   .plugin-market .market-filters .settings-button { padding:0 8px; gap:4px; }
   .market-app-title .settings-state-tag { padding:0; }
   .market-app-title .settings-state-tag:not(.disconnected) { padding:3px 6px; }
@@ -212,4 +228,7 @@
   .market-draft label { flex-basis:100%; }
   .market-access-heading>.settings-button,.market-draft>.settings-button { margin-left:auto; }
   .market-help { flex-direction:column; gap:0; }
+}
+@container (max-width:274px) {
+  .market-examples .settings-button svg { display:none; }
 }

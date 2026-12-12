@@ -9,23 +9,23 @@ type AppGuide = { summary: string; aliases: string; method: string };
 
 const guides: Record<string, AppGuide> = {
   wecom: {
-    summary: '查日程、整理会议纪要，核对文档和表格',
-    aliases: '企微 qywx 企业微信 wecom 微信工作 邮箱 邮件 待办 通讯录 联系人',
+    summary: '查日程、整理纪要，核对文档和表格',
+    aliases: '企微 qywx 企业微信 wecom 微信工作 邮箱 邮件 待办 通讯录 联系人 会议纪要 会前准备',
     method: '手机扫码',
   },
   feishu: {
     summary: '从群消息和云文档提取决定与待办',
-    aliases: '飞书 feishu lark 国际版 群聊 docx 会议纪要',
+    aliases: '飞书 feishu lark 国际版 群聊摘要 docx 会议纪要',
     method: '自建应用',
   },
   gitee: {
-    summary: '汇总 Issue、PR 和代码提交，起草研发周报',
+    summary: '用 Issue、PR 和提交写研发周报',
     aliases: '码云 gitee 合并请求 pull request 代码仓库 开发进度',
     method: '私人令牌',
   },
   github: {
     summary: '跟进仓库里的问题、拉取请求和提交',
-    aliases: 'github issue pr pull request 代码 研发 开发',
+    aliases: 'github issue pr pull request 代码 研发周报 开发',
     method: '访问令牌',
   },
   notion: {
@@ -34,13 +34,13 @@ const guides: Record<string, AppGuide> = {
     method: '集成密钥',
   },
   imap: {
-    summary: '按条件搜索邮件，提取需要回复的事项',
+    summary: '搜索邮件，提取需要回复的事项',
     aliases: '邮箱 email imap mail 邮件 收件箱',
     method: '邮箱授权码',
   },
   'wecom-dayuan': {
-    summary: '通过大渊按群名查询消息，需单独配置',
-    aliases: '企微群 大渊 dayuan 群聊 群消息',
+    summary: '用大渊按群名查消息，需单独配置',
+    aliases: '企微群 大渊 dayuan 群聊摘要 群消息',
     method: '本机程序',
   },
 };
@@ -123,7 +123,7 @@ export const workSkills: readonly WorkSkill[] = [
     prompt: '请按「研发周报」汇总本周进展和仍需我协调的阻塞，附上来源链接。',
   },
   {
-    name: '群聊决策摘要', icon: 'users', keywords: '飞书 feishu lark 群消息 讨论 待办',
+    name: '群聊决策摘要', icon: 'users', keywords: '飞书 feishu lark 群聊摘要 群消息 讨论 待办',
     whenToUse: '从一段群讨论中找出最终决定、分歧和后续安排。',
     body: [
       '先标明可查到的群与时间范围。按议题整理，保留关键消息的时间、发言者和来源。',

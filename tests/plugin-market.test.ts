@@ -37,6 +37,9 @@ describe('plugin discovery', () => {
     expect(find('企微 纪要')).toContain('wecom');
     expect(find('qywx')).toContain('wecom');
     expect(find('邮箱')).toContain('imap');
+    expect(find('会议纪要')).toContain('wecom');
+    expect(find('群聊摘要')).toContain('feishu');
+    expect(find('研发周报')).toContain('gitee');
     expect(find('不支持的服务')).toEqual([]);
     expect(find('')).toHaveLength(entries.length);
   });

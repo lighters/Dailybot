@@ -53,7 +53,7 @@ import { ChatMessages, ConversationUpdates, type ReturnSummary, type Chat } from
 import { taskOutcome, type PresentedTask } from './task-outcome';
 import { isNearBottom } from './chat-timeline';
 import { modelStatus, ModelStatusNote, SimulationStrip } from './ModelStatusNote';
-import { firstPlaceholder, startersFor } from './starters';
+import { firstPlaceholder, startersFor, withAppMaterial } from './starters';
 import { LibraryContextLine, type ContextNote } from './LibraryContextLine';
 import { ACCEPTED_FILES, readLibraryFile } from './library-import';
 import { LIBRARY_CONTEXT_NOTES, selectContextNotes } from '../../src/contracts/library-context';
@@ -1959,7 +1959,7 @@ export function App() {
     input: composerInput, draft, source: appSource,
     onMarket: openMarket,
     onChoose(source, text, caret) {
-      applyDraft(text, selectedNoteIds, source);
+      applyDraft(withAppMaterial(text), selectedNoteIds, source);
       setDelegationOpen(false);
       requestAnimationFrame(() => {
         if (selectedRef.current !== selected || settingsRef.current) return;
@@ -1978,6 +1978,7 @@ export function App() {
     setSettings(undefined);
   }, []);
   const settingsHooks: SettingsHooks = {
+    marketFromChat: Boolean(marketEntry),
     marketApp: marketEntry?.appId,
     marketAssistant: current?.status === 'active' && !sending ? {
       botId: current.botId,
@@ -1988,7 +1989,7 @@ export function App() {
         closeSettings();
         if (window.innerWidth <= MOBILE_MAX_WIDTH) setPanel(undefined);
         // Attaching an app keeps an existing request verbatim. Skills add instructions after the draft.
-        if (source) insertDraft(marketDraft.trim() ? marketDraft : prompt, source);
+        if (source) insertDraft(marketDraft.trim() ? withAppMaterial(marketDraft) : prompt, source);
         else addDraft(prompt);
       },
     } : undefined,
@@ -2063,7 +2064,8 @@ export function App() {
           openModelSettings({});
           return;
         }
-        openSettings(section);
+        if (section === 'connections') openMarket();
+        else openSettings(section);
       }}
       resultsOpen={panel === 'results'}
       unreadResults={unseenTotal}

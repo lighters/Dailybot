@@ -166,12 +166,14 @@ describe('Real Work Onboarding welcome, skip & legacy simulation markers', () =>
     const props = { ...baseChatProps(), mode: 'unconfigured', onOpenMarket() {} };
     const html = renderToStaticMarkup(createElement(ChatMessages, props));
     expect(html).toContain('用示例起草');
+    expect(html).toContain('用我的材料');
     expect(html).toContain('示例原文');
     expect(html).toContain('整理示例');
     expect(html).not.toContain('class="message-bubble"');
     for (const app of ['wecom', 'feishu', 'gitee']) expect(html).toContain(`data-welcome-app="${app}"`);
     const drafted = renderToStaticMarkup(createElement(ChatMessages, { ...props, hasDraft: true }));
     expect(drafted).toContain('追加示例');
+    expect(drafted).toContain('只追加要求');
     const skipped = renderToStaticMarkup(createElement(ChatMessages, { ...props, onboardingSkipped: true }));
     expect(skipped).not.toContain('用示例起草');
     expect(skipped).toContain('更多插件');

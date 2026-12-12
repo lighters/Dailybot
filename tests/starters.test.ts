@@ -3,7 +3,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { BotDefinition } from '../src/contracts/domain';
 import { ChatMessages, type ChatMessagesProps } from '../web/src/ChatMessages';
-import { firstPlaceholder, startersFor } from '../web/src/starters';
+import { firstPlaceholder, startersFor, withAppMaterial, workExamples } from '../web/src/starters';
 
 function bot(patch: Partial<BotDefinition> = {}): BotDefinition {
   return {
@@ -25,6 +25,16 @@ describe('starter tasks', () => {
   it('give every starter a concrete input to fill in', () => {
     for (const role of [bot({ name: '会议助手' }), bot({ name: '研究助手' }), bot({ isMain: true }), bot()]) {
       for (const starter of startersFor(role)) expect(firstPlaceholder(starter.draft)).toBeDefined();
+    }
+  });
+
+  it('replaces only unedited onboarding fields when an application supplies the source', () => {
+    for (const { request, field } of workExamples) {
+      const draft = `${request}\n\n${field}`;
+      expect(firstPlaceholder(draft)).toEqual([request.length + 2, draft.length]);
+      expect(withAppMaterial(draft)).toBe(request);
+      expect(withAppMaterial(draft + ' 补充背景')).toBe(draft + ' 补充背景');
+      expect(withAppMaterial(request + '\n\n我的材料')).toBe(request + '\n\n我的材料');
     }
   });
 

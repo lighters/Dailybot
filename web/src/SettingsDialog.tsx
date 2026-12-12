@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type ReactElement } from 'react';
+import { useContext, useEffect, useRef, useState, type ReactElement } from 'react';
+import { SettingsContext } from './settings-context';
 import { ComputerSettings } from './ComputerSettings';
 import { GeneralSettings } from './GeneralSettings';
 import { AppearanceSettings } from './AppearanceSettings';
@@ -40,7 +41,7 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
     icon: 'bell', Component: NotificationSettings },
   { id: 'models', label: '模型服务', group: '连接与沟通', description: '连接模型服务，或为工作区指定默认模型。',
     icon: 'chip', Component: ModelsSettings },
-  { id: 'connections', label: '应用连接', group: '连接与沟通', description: '在插件市场连接工作应用，选择助手可以使用的资料。',
+  { id: 'connections', label: '应用连接', group: '连接与沟通', description: '在插件市场连接应用，为助手选择资料。',
     icon: 'link', Component: ConnectorSettings },
   { id: 'channels', label: '消息渠道', group: '连接与沟通', description: '将助手带到你日常使用的沟通渠道。',
     icon: 'users', Component: ChannelsSettings },
@@ -71,6 +72,8 @@ type SettingsDialogProps = {
 
 export function SettingsDialog({ section, onSection, onClose, returnTo }: SettingsDialogProps) {
   const current = SETTINGS_SECTIONS.find(item => item.id === section) ?? SETTINGS_SECTIONS[0];
+  const hooks = useContext(SettingsContext);
+  const market = current.id === 'connections' && hooks?.marketFromChat;
   const modal = useModal(onClose, { wrapTab: true, returnTo });
   const searchInput = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState('');
@@ -124,8 +127,8 @@ export function SettingsDialog({ section, onSection, onClose, returnTo }: Settin
           </button>
           <div className="settings-page">
           {current.id !== 'models' && <header className="settings-pane-header">
-            <h2 id="settings-section-title" tabIndex={-1}>{current.label}</h2>
-            <p>{current.description}</p>
+            <h2 id="settings-section-title" tabIndex={-1}>{market ? '插件市场' : current.label}</h2>
+            <p>{market ? <>为 <bdi>{hooks.marketAssistant?.name ?? '助手'}</bdi> 选择应用资料和工作技能。</> : current.description}</p>
           </header>}
           <current.Component/>
           </div>

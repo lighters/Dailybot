@@ -1,27 +1,7 @@
 import { useState } from 'react';
 import { Icon } from './icons';
 import { SettingsButton } from './SettingsButton';
-
-const examples = [
-  {
-    name: '会议纪要',
-    material: '周五开放试用。小林周三前改完引导页，培训由谁负责还没定。',
-    request: '请把会议记录整理成决定和行动项。写清负责人、截止时间和待核问题。',
-    output: ['周五开放试用', '小林周三前改完引导页', '待核 · 谁负责培训？'],
-  },
-  {
-    name: '研发周报',
-    material: '搜索改版已合并，周四发布。导出功能还在等接口联调。',
-    request: '请根据下面的进展起草研发周报，区分已完成、待发布和阻塞的工作。',
-    output: ['搜索改版已合并', '计划周四发布', '阻塞 · 导出功能待联调'],
-  },
-  {
-    name: '群聊摘要',
-    material: '小周提议周一评审。大家最后定在周二，材料由小夏提前发。',
-    request: '请提炼这段群聊的最终决定和待办，标明与早先提议的区别。',
-    output: ['评审定在周二', '小夏提前发材料', '周一是提议，未采用'],
-  },
-] as const;
+import { workExamples as examples } from './starters';
 
 type ExampleProps = { onPrepare: (draft: string) => void; hasDraft: boolean };
 
@@ -52,7 +32,10 @@ export function WorkPreview({ onPrepare, hasDraft }: ExampleProps) {
         </div>
       </div>
       <div className="work-prepare">
-        <span>可先改草稿，发送前再连接模型</span>
+        <span>发送前可改草稿</span>
+        <SettingsButton onClick={() => onPrepare(hasDraft ? item.request : `${item.request}\n\n${item.field}`)}>
+          {hasDraft ? '只追加要求' : '用我的材料'}
+        </SettingsButton>
         <SettingsButton
           onClick={() => onPrepare(`${item.request}\n\n示例材料\n${item.material}`)}
         >{hasDraft ? '追加示例' : '用示例起草'}</SettingsButton>
