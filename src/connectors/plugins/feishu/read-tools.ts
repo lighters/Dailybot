@@ -19,7 +19,7 @@ const GET_CHAT = Type.Object({ chat: CHAT_PARAMETER });
 const getChat: ConnectorReadTool<typeof GET_CHAT> = {
   name: 'feishu_get_chat',
   label: '查看飞书群',
-  description: '查看一个已授权飞书群的名称、简介、人数和状态',
+  description: '查看一个已授权飞书或 Lark 群的名称、简介、人数和状态',
   effect: 'read',
   resource: 'chat',
   parameters: GET_CHAT,
@@ -85,7 +85,7 @@ const readMessages: ConnectorReadTool<typeof READ_MESSAGES> = {
   name: 'feishu_read_messages',
   label: '读取飞书群消息',
   description:
-    '读取已授权飞书群最近的消息（按时间先后），返回时间、发送方类型、消息类型和文字；图片、文件等只给类型。' +
+    '读取已授权飞书或 Lark 群最近的消息（按时间先后），返回时间、发送方类型、消息类型和文字。图片、文件等只给类型。' +
     '话题群只返回每个话题的首条消息',
   effect: 'read',
   resource: 'chat',
@@ -129,7 +129,7 @@ const READ_DOC = Type.Object({ page: PAGE_PARAMETER });
 const readDoc: ConnectorReadTool<typeof READ_DOC> = {
   name: 'feishu_read_doc',
   label: '读取飞书文档',
-  description: '读取一篇已授权飞书新版文档（docx）的标题、版本号和纯文本内容；正文过长会截断',
+  description: '读取一篇已授权飞书或 Lark 新版文档（docx）的标题、版本号和纯文本内容。正文过长会截断',
   effect: 'read',
   resource: 'page',
   parameters: READ_DOC,

@@ -85,7 +85,15 @@ describe('feishu connector plugin', () => {
     expect(manifest.auth.tokenField).toBe('app_secret');
     expect(manifest.auth.placement).toEqual({ kind: 'header', name: 'Authorization', prefix: 'Bearer ' });
     expect(manifest.auth.fields.filter(field => field.sensitive).map(field => field.key)).toEqual(['app_secret']);
-    expect(manifest.auth.fields.map(field => field.key)).toEqual(['app_id', 'app_secret']);
+    expect(manifest.auth.fields.map(field => field.key)).toEqual(['domain', 'app_id', 'app_secret']);
+    expect(manifest.auth.fields[0]).toMatchObject({
+      defaultValue: 'feishu.cn',
+      options: [
+        { value: 'feishu.cn', tokenUrl: 'https://open.feishu.cn/app' },
+        { value: 'larksuite.com', tokenUrl: 'https://open.larksuite.com/app' },
+      ],
+    });
+    expect(manifest.resource.exactLookup).toBe(true);
     expect(manifest.auth.scopesHint).toContain('im:message.group_msg');
     expect(feishuPlugin.writeTools.map(tool => tool.name)).toEqual(['feishu_send_message']);
     expect(feishuPlugin.writeTools[0].resource).toBe('chat');
@@ -120,15 +128,23 @@ describe('feishu connector plugin', () => {
     expect(seen[0].headers.get('authorization')).toBeNull();
   });
 
-  it('a refused app id or secret asks for re-entry without echoing the secret', async () => {
+  it.each([[10005, 400], [10014, 200], [10015, 400]])('explains rejected credentials (%i) without echoing them', async (code, status) => {
     const { http } = feishu(
-      { 'POST /auth/v3/tenant_access_token/internal': () => ({ code: 10014, msg: 'app secret invalid: s3cret' }) },
+      { 'POST /auth/v3/tenant_access_token/internal': () => json({ code, msg: 'app secret invalid: s3cret' }, status) },
       null
     );
     if (feishuPlugin.manifest.auth.kind !== 'app_credentials') throw new Error('expected app credentials');
     const error = await failure(feishuPlugin.manifest.auth.exchange({ app_id: 'cli_1', app_secret: 's3cret' }, http));
     expect(error.kind).toBe('needs_reauth');
+    expect(error.message).toContain('服务域');
     expect(error.message).not.toContain('s3cret');
+  });
+
+  it('does not ask for new credentials when token exchange is temporarily throttled', async () => {
+    const { http } = feishu({ 'POST /auth/v3/tenant_access_token/internal': () => ({ code: 99991400 }) }, null);
+    const auth = feishuPlugin.manifest.auth;
+    if (auth.kind !== 'app_credentials') throw new Error('expected app credentials');
+    await expect(auth.exchange({ app_id: 'cli_1', app_secret: 'stub' }, http)).rejects.toMatchObject({ kind: 'rate_limited' });
   });
 
   it('verifies through the bot info and names the account after the app', async () => {
@@ -150,6 +166,17 @@ describe('feishu connector plugin', () => {
   it('refuses a bot that is disabled in the tenant', async () => {
     const { http } = feishu({ 'GET /bot/v3/info': () => ({ code: 0, bot: { app_name: 'x', open_id: 'ou_bot', activate_status: 1 } }) });
     expect((await failure(feishuPlugin.verify(http))).kind).toBe('forbidden');
+  });
+
+  it('requires a stable bot identity and does not expose an avatar URL outside the selected service', async () => {
+    const missing = feishu({ 'GET /bot/v3/info': () => ({ code: 0, bot: { activate_status: 2 } }) });
+    await expect(feishuPlugin.verify(missing.http)).rejects.toMatchObject({ kind: 'invalid' });
+    const other = feishu({
+      'GET /bot/v3/info': () => ({
+        code: 0, bot: { open_id: 'ou_bot', activate_status: 2, avatar_url: 'https://example.larksuite.com/a.png' },
+      }),
+    });
+    expect(await feishuPlugin.verify(other.http)).not.toHaveProperty('avatarUrl');
   });
 
   it('maps a non-zero code in a 200 reply: an invalid token asks for re-entry, a missing scope is forbidden', async () => {
@@ -220,6 +247,36 @@ describe('feishu connector plugin', () => {
     });
     const first = await feishuPlugin.listResources(http, 1);
     expect(first.items.map(item => item.id)).toEqual(['chat:oc_1']);
+    expect(first.warnings).toEqual([expect.stringContaining('drive:drive:readonly')]);
+  });
+
+  it('lists documents with a clear warning when group membership is unavailable, but never hides a token error', async () => {
+    const { http } = feishu({
+      'GET /im/v1/chats': () => json({ code: 99991672, msg: 'internal reason' }, 400),
+      'GET /drive/v1/files': () => ok({ files: [{ token: DOC_ID, name: '周报', type: 'docx' }] }),
+    });
+    const first = await feishuPlugin.listResources(http, 1);
+    expect(first.items.map(item => item.id)).toEqual([PAGE]);
+    expect(first.warnings).toEqual([expect.stringContaining('im:chat:readonly')]);
+    expect(JSON.stringify(first)).not.toContain('internal reason');
+    const expired = feishu({ 'GET /im/v1/chats': () => json({ code: 99991663 }, 400) });
+    await expect(feishuPlugin.listResources(expired.http, 1)).rejects.toMatchObject({ kind: 'needs_reauth' });
+  });
+
+  it('keeps only valid resource ids and matching document links on the connected service', async () => {
+    const url = `https://acme.feishu.cn/docx/${DOC_ID}`;
+    const files = [
+      { token: DOC_ID, url: `${url}?from=copy#section` },
+      { token: DOC_ID, url: `https://acme.larksuite.com/docx/${DOC_ID}` },
+      { token: DOC_ID, url: `https://acme.feishu.cn/docx/${'x'.repeat(27)}` },
+      { token: DOC_ID, url: 'https://other.example' },
+      { token: '', url },
+    ].map(file => ({ ...file, type: 'docx' }));
+    const { http } = feishu({
+      'GET /im/v1/chats': () => ok({ items: [{ chat_id: 'wrong' }] }),
+      'GET /drive/v1/files': () => ok({ files }),
+    });
+    expect((await feishuPlugin.listResources(http, 1)).items.map(item => item.url)).toEqual([url, '', '', '']);
   });
 
   it('gets a granted chat without its member ids', async () => {
@@ -326,6 +383,7 @@ describe('feishu connector plugin', () => {
   it('classifies HTTP 400 replies by their body code, falling back to the status for unknown codes', async () => {
     const cases: [number, string][] = [
       [99991663, 'needs_reauth'],
+      [99991665, 'needs_reauth'],
       [99991672, 'forbidden'],
       [230002, 'forbidden'],
       [99991400, 'rate_limited'],
@@ -363,6 +421,15 @@ describe('feishu check a pasted link or id', () => {
     expect((await check(http, 'chat:oc_1'))?.id).toBe('chat:oc_1');
   });
 
+  it('does not authorize a different or empty resource from an exact lookup', async () => {
+    const { http } = feishu({
+      'GET /im/v1/chats/oc_1': () => ok({ chat_id: 'oc_other' }),
+      'GET /im/v1/chats/oc_2': () => ok({}),
+      [`GET /docx/v1/documents/${DOC_ID}`]: () => ok({ document: { document_id: 'other' } }),
+    });
+    for (const id of ['chat:oc_1', 'chat:oc_2', PAGE]) expect(await check(http, id)).toBeUndefined();
+  });
+
   it('answers undefined without a request for other links and malformed ids', async () => {
     const { http, seen } = feishu({});
     const inputs = [
@@ -370,6 +437,9 @@ describe('feishu check a pasted link or id', () => {
       `http://acme.feishu.cn/docx/${DOC_ID}`,
       `https://acme.feishu.cn/wiki/${DOC_ID}`,
       `https://acme.feishu.cn.evil.com/docx/${DOC_ID}`,
+      `https://acme.feishu.cn:8999/docx/${DOC_ID}`,
+      `https://notfeishu.cn/docx/${DOC_ID}`,
+      `https://team..feishu.cn/docx/${DOC_ID}`,
       `https://u:p@acme.feishu.cn/docx/${DOC_ID}`,
       `https://u@acme.feishu.cn/docx/${DOC_ID}`,
       'page:abc',
@@ -377,6 +447,15 @@ describe('feishu check a pasted link or id', () => {
       '周会群',
     ];
     for (const input of inputs) expect(await check(http, input)).toBeUndefined();
+    expect(seen).toHaveLength(0);
+  });
+
+  it('explains a different deployment without opening it or repeating the pasted link', async () => {
+    const { http, seen } = feishu({});
+    const error = await failure(check(http, `https://acme.larksuite.com/docx/${DOC_ID}?from=private`));
+    expect(error.kind).toBe('invalid');
+    expect(error.message).toContain('feishu.cn');
+    expect(error.message).not.toContain('private');
     expect(seen).toHaveLength(0);
   });
 

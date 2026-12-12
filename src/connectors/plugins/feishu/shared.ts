@@ -2,13 +2,16 @@ import { Type } from '@earendil-works/pi-ai';
 import { asNumber, asRecord, ConnectorError, type ConnectorErrorKind } from '../../framework/contract.js';
 import { connectorFailure } from '../../framework/http.js';
 
-// open.feishu.cn reports most failures as a non-zero `code` in the body, usually with HTTP 400; these are the codes
+// Feishu and Lark report most failures as a non-zero `code` in the body, usually with HTTP 400; these are the codes
 // with a clear meaning. Anything else falls back to the HTTP status.
 const CODE_KINDS: Readonly<Record<number, ConnectorErrorKind>> = {
   99991661: 'needs_reauth',
   99991663: 'needs_reauth',
   99991664: 'needs_reauth',
+  99991665: 'needs_reauth',
+  10005: 'needs_reauth',
   10014: 'needs_reauth',
+  10015: 'needs_reauth',
   99991672: 'forbidden',
   1770032: 'forbidden',
   230002: 'forbidden',
@@ -27,10 +30,11 @@ const CODE_KINDS: Readonly<Record<number, ConnectorErrorKind>> = {
 const NOT_IN_CHAT = '机器人不在这个群里，或这个群已解散：请先把应用的机器人拉进群';
 const CODE_MESSAGES: Readonly<Record<number, string>> = {
   230002: NOT_IN_CHAT,
+  230027: '请检查 im:message:readonly 和 im:message.group_msg 权限。外部群也可能限制读取。',
   232011: NOT_IN_CHAT,
   232009: NOT_IN_CHAT,
-  99991672: '飞书拒绝了：应用缺少这项权限，请在飞书开发者后台开通对应权限并发布新版本',
-  1770032: '飞书拒绝了：应用没有这篇文档的访问权限，请在文档右上角“…→ 更多 → 添加文档应用”里加入本应用',
+  99991672: '应用缺少这项权限，请在对应的开发者后台开通权限并发布新版本',
+  1770032: '应用没有这篇文档的访问权限，请在文档右上角“…→ 更多 → 添加文档应用”里加入本应用',
 };
 
 function codeOf(body: unknown): number | undefined {
@@ -89,5 +93,5 @@ export function documentId(resource: string): string {
   return id;
 }
 
-export const CHAT_PARAMETER = Type.String({ description: '已授权的飞书群，格式 chat:oc_…，取自已连接应用的授权列表' });
-export const PAGE_PARAMETER = Type.String({ description: '已授权的飞书新版文档，格式 page:<27 位文档 id>，取自授权列表' });
+export const CHAT_PARAMETER = Type.String({ description: '已授权的飞书或 Lark 群，格式 chat:oc_…，取自已连接应用的授权列表' });
+export const PAGE_PARAMETER = Type.String({ description: '已授权的飞书或 Lark 新版文档，格式 page:<27 位文档 id>，取自授权列表' });

@@ -83,10 +83,11 @@ export function createConnectorTools(options: {
           if (!repo) return reply({ rejected: true, reason: notGranted(plugin.manifest.resource.label) }, true);
           try {
             const frozen = task.connectorGrants?.find(grant => grant.connectorId === connectorId);
+            const connector = connectors.serviceName(connectorId);
             const result = await connectors.read(connectorId, tool.name, args, repo, ctx.abortSignal, {
               botId: task.botId, principalKey: frozen?.principalKey, connectionRevision: frozen?.connectionRevision,
             });
-            return reply({ connector: plugin.manifest.name, repo, ...result });
+            return reply({ connector, repo, ...result });
           } catch (error) {
             if (error instanceof ConnectorError && error.kind === 'needs_reauth') {
               const frozen = task.connectorGrants?.find(grant => grant.connectorId === connectorId);
@@ -118,8 +119,9 @@ export function createConnectorTools(options: {
           if (decision.kind === 'reject') return reply({ rejected: true, reason: decision.reason });
           const repo = grantedRepo(task, connectors, plugin, tool, rest);
           if (!repo) return reply({ rejected: true, reason: notGranted(plugin.manifest.resource.label) });
-          const preview = tool.preview(rest);
-          const summary = `${plugin.manifest.name} · ${preview.target}：${preview.title}`;
+          const name = connectors.serviceName(connectorId);
+          const preview = tool.preview(rest, name);
+          const summary = `${name} · ${preview.target}：${preview.title}`;
           const edit = editable && { minLength: editable.minLength, maxLength: editable.maxLength };
           const cardArgs = {
             connectorId, tool: tool.name, repo, args: rest, preview,

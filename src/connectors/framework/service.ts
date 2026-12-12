@@ -290,13 +290,21 @@ function exchangeFailure(error: unknown): ConnectorError {
   return connectorFailure('unavailable');
 }
 
+/** Bind the token exchange and every API call to the same declared endpoint, without changing the shared plugin. */
+function httpTarget(manifest: ConnectorManifest, settings: Credentials['settings']): ConnectorManifest {
+  if (!manifest.domains || settings.domain === undefined) return manifest;
+  const target = manifest.domains.find(option => option.value === settings.domain);
+  if (!target) throw new ConnectorError('invalid', '服务域无效，请在设置中重新选择');
+  return { ...manifest, name: target.name, apiBase: target.apiBase };
+}
+
 // What a resource check can say about one resource; anything else is about the connection.
 const REFUSALS: ReadonlySet<ConnectorErrorKind> = new Set(['forbidden', 'not_found', 'invalid']);
 
 /** Installs, secrets and per-Bot grants for the built-in connector plugins. Secrets never leave this service. */
 export class ConnectorService {
   private plugins: Map<string, AnyConnectorPlugin>;
-  private appTokens = new Map<string, { token: string; expiresAt: number }>();
+  private appTokens = new Map<string, { token: string; expiresAt: number; apiBase: string }>();
   private appTokenGenerations = new Map<string, number>();
   private changing = new Map<string, { kind: 'install' | 'uninstall' }>();
   /** At most one QR login per connector, kept only in memory: a host restart ends it (the program dies with it). */
@@ -389,6 +397,13 @@ export class ConnectorService {
     return this.store.get<ConnectorInstall>(CONNECTOR_INSTALL, id);
   }
 
+  /** Reads and confirmation cards name the actual service even when a single catalog entry covers several. */
+  serviceName(id: string): string {
+    const { manifest } = this.plugin(id);
+    if (!('domains' in manifest) || !manifest.domains) return manifest.name;
+    return httpTarget(manifest, this.installed(id)?.settings ?? {}).name;
+  }
+
   /** `local` adds what only this computer's own Settings may see: local paths. */
   catalog(local = false): ConnectorCatalogEntry[] {
     return [...this.plugins.values()].map(plugin => {
@@ -398,13 +413,20 @@ export class ConnectorService {
       const login = plugin.transport === 'process' && plugin.manifest.process.login
         ? { login: local && this.options.stateDir ? this.loginPaths(plugin) : {} }
         : {};
+      let tokenUrl = manifest.auth.tokenUrl;
+      const fields = manifest.auth.fields.map(field => {
+        const selected = field.options?.find(option => option.value === install?.settings?.[field.key]);
+        if (!selected) return field;
+        tokenUrl = selected.tokenUrl ?? tokenUrl;
+        return { ...field, defaultValue: selected.value };
+      });
       return {
         ...login,
         id: manifest.id,
         name: manifest.name,
         description: manifest.description,
-        fields: manifest.auth.fields,
-        tokenUrl: manifest.auth.tokenUrl,
+        fields,
+        tokenUrl,
         scopesHint: manifest.auth.scopesHint,
         resourceLabel: manifest.resource.label,
         writable: writeTools.length > 0,
@@ -436,7 +458,15 @@ export class ConnectorService {
     const settings: Record<string, string> = {};
     for (const field of auth.fields) {
       if (field.key === secretField) continue;
-      const value = raw(field.key);
+      let value = raw(field.key);
+      if (field.options) {
+        // Old forms omit the deployment. They may use the original default, never silently switch back to it.
+        if (!Object.hasOwn(fields, field.key)) {
+          const previous = this.installed(plugin.manifest.id)?.settings?.[field.key];
+          if (previous === undefined || previous === field.defaultValue) value = field.defaultValue ?? '';
+        }
+        if (!field.options.some(option => option.value === value)) throw new AppError(`请选择${field.label}`);
+      }
       if (field.required && !value) throw new AppError(`请填写${field.label}`);
       if (value.length > SETTING_CHARACTERS) throw new AppError(`${field.label}超过 ${SETTING_CHARACTERS} 字`);
       if (value) settings[field.key] = value;
@@ -512,13 +542,11 @@ export class ConnectorService {
       // Grants were checked against the old account's access; a different account starts with none.
       const principalKey = account.principalKey
         ?? (plugin.transport === 'process' ? `unverified:${randomUUID()}` : `${id}:${account.login}`);
-      // An install saved before identities existed is judged by its login only when that login identifies the
-      // account: a service verified it (token, IMAP) or the program proved a principal. A local program's fixed
-      // login with no principal (dayuan) proves nothing, so that re-verify is a new account.
-      const loginIdentifies = plugin.transport !== 'process' || account.principalKey !== undefined;
-      const changedIdentity = previous !== undefined && (previous.principalKey === undefined
-        ? !loginIdentifies || previous.account.login !== account.login
-        : previous.principalKey !== principalKey);
+      // Legacy HTTPS records have the default domain's derived identity, even if a different domain reuses the login.
+      // A legacy local program's fixed login alone proves nothing unless the new login establishes a principal.
+      const changedIdentity = previous !== undefined && (previous.principalKey === undefined && plugin.transport === 'process'
+        ? account.principalKey === undefined || previous.account.login !== account.login
+        : bindingOf(previous).principalKey !== principalKey);
       const connectionRevision = Math.max(
         previous?.connectionRevision ?? 0,
         this.store.get<{ revision: number }>(CONNECTOR_REVISION, id)?.revision ?? 0
@@ -889,7 +917,8 @@ export class ConnectorService {
     const id = plugin.manifest.id;
     if (this.changing.has(id)) throw new ConnectorRefusal('unavailable', CONNECTION_CHANGING);
     // A disconnect the last start could not finish: the user asked for it, so the connection is not used meanwhile.
-    if (this.disconnectPending(id)) throw new ConnectorRefusal('unavailable', DISCONNECT_PENDING);
+    const pending = this.store.get<PendingChange>(CONNECTOR_CHANGE, id);
+    if (pending?.kind === 'uninstall') throw new ConnectorRefusal('unavailable', DISCONNECT_PENDING);
     const generation = this.generation(id);
     const install = this.installed(id);
     const credential = await this.secrets.read(id);
@@ -900,6 +929,10 @@ export class ConnectorService {
     const needsSecret = plugin.manifest.auth.kind !== 'local_process';
     if (!install || install.status !== 'connected' || (needsSecret && !secret)) {
       throw new ConnectorError('needs_reauth', `${plugin.manifest.name} 未连接或令牌已失效，请在设置 → 连接里重新填写`);
+    }
+    // A change interrupted after the secret write must not exchange that secret at the previous installation's origin.
+    if (pending?.kind === 'install' && secretRevision(credential) === pending.install.connectionRevision) {
+      throw new ConnectorRefusal('unavailable', CONNECTION_CHANGED);
     }
     return { ...credentials, credentialGeneration: install.credentialGeneration };
   }
@@ -950,7 +983,8 @@ export class ConnectorService {
 
   private bindHttp(plugin: ConnectorPlugin, credentials: Credentials): ConnectorConnection {
     const { settings } = credentials;
-    const auth = plugin.manifest.auth;
+    const manifest = httpTarget(plugin.manifest, settings);
+    const auth = manifest.auth;
     const beforeRequest = (write: boolean) => {
       if (this.stale(plugin.manifest.id, credentials)) {
         throw new ConnectorError(write ? 'forbidden' : 'unavailable', CONNECTION_CHANGED);
@@ -958,12 +992,12 @@ export class ConnectorService {
     };
     const http: ConnectorWriteHttp = auth.kind === 'app_credentials'
       ? createRefreshingHttp(
-        plugin.manifest,
-        fresh => this.appToken(plugin, auth, credentials, fresh),
+        manifest,
+        fresh => this.appToken(manifest, auth, credentials, fresh),
         this.fetcher,
         beforeRequest
       )
-      : createConnectorHttp(plugin.manifest, credentials.secret, this.fetcher, beforeRequest);
+      : createConnectorHttp(manifest, credentials.secret, this.fetcher, beforeRequest);
     const checkedRead = <T>(result: Promise<T>): Promise<T> => result.catch((error: unknown) => {
       if (error instanceof ConnectorError && error.kind === 'needs_reauth') {
         this.assertCurrentCredentials(plugin.manifest.id, credentials);
@@ -972,6 +1006,7 @@ export class ConnectorService {
     });
     // Read tools get a client that cannot send.
     const read: ConnectorHttp = {
+      apiBase: http.apiBase,
       getJson: (path, query) => checkedRead(http.getJson(path, query)),
       postJson: (path, body) => checkedRead(http.postJson(path, body)),
     };
@@ -1075,18 +1110,18 @@ export class ConnectorService {
 
   /** The cached exchanged token, or a new one when it is close to expiry or the service just refused it. */
   private async appToken(
-    plugin: ConnectorPlugin,
+    manifest: ConnectorManifest,
     auth: AppCredentialsAuth,
     credentials: Credentials,
     fresh: boolean
   ): Promise<string> {
-    const id = plugin.manifest.id;
+    const { id, apiBase } = manifest;
     this.assertCurrentCredentials(id, credentials);
     const cached = this.appTokens.get(id);
-    if (!fresh && cached && cached.expiresAt - this.now() > APP_TOKEN_REFRESH_MARGIN_MS) return cached.token;
+    if (!fresh && cached?.apiBase === apiBase && cached.expiresAt - this.now() > APP_TOKEN_REFRESH_MARGIN_MS) return cached.token;
     this.appTokens.delete(id);
     const fields = { ...credentials.settings, [auth.tokenField]: credentials.secret ?? '' };
-    const exchanged = await auth.exchange(fields, createConnectorHttp(plugin.manifest, undefined, this.fetcher))
+    const exchanged = await auth.exchange(fields, createConnectorHttp(manifest, undefined, this.fetcher))
       .catch(error => {
         this.assertCurrentCredentials(id, credentials);
         throw exchangeFailure(error);
@@ -1095,7 +1130,7 @@ export class ConnectorService {
     this.assertCurrentCredentials(id, credentials);
     const lifetime = exchanged.expiresInSeconds;
     if (!exchanged.token || !Number.isFinite(lifetime) || lifetime <= 0) throw connectorFailure('unavailable');
-    this.appTokens.set(id, { token: exchanged.token, expiresAt: this.now() + lifetime * 1000 });
+    this.appTokens.set(id, { apiBase, token: exchanged.token, expiresAt: this.now() + lifetime * 1000 });
     return exchanged.token;
   }
 

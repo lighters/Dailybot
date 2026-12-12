@@ -151,6 +151,7 @@ export function createConnectorHttp(
   }
 
   return {
+    apiBase: manifest.apiBase,
     getJson: (path, query = {}) => request('GET', path, query),
     postJson: async (path, body) => {
       if (!isQueryPath(manifest, path)) throw new ConnectorError('invalid', '连接器请求的路径无效');
@@ -180,6 +181,7 @@ export function createRefreshingHttp(
     }
   }
   return {
+    apiBase: manifest.apiBase,
     getJson: (path, query) => read(http => http.getJson(path, query)),
     postJson: (path, body) => read(http => http.postJson(path, body)),
     sendJson: async (method, path, body, query) => {

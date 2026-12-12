@@ -10,6 +10,9 @@ interface FormField {
   key: string;
   label: string;
   placeholder?: string;
+  /** Closed set of non-secret choices. The catalog preselects the installed value when available. */
+  options?: readonly { value: string; label: string; tokenUrl?: string }[];
+  defaultValue?: string;
   /** At most one field is sensitive: the auth's tokenField. It goes to the credential file; the rest to the install. */
   sensitive: boolean;
   required: boolean;
@@ -97,6 +100,8 @@ interface ManifestBase {
 export interface ConnectorManifest extends ManifestBase {
   /** https only; every request path is resolved against it. */
   apiBase: string;
+  /** Only these fixed bases can be selected by the 'domain' field. Earlier installs use apiBase. */
+  domains?: readonly { value: string; name: string; apiBase: string }[];
   auth: TokenAuth | AppCredentialsAuth;
   /** Fixed headers the service requires on every request (e.g. Notion-Version); never auth, body type or host. */
   headers?: Readonly<Record<string, string>>;
@@ -184,6 +189,8 @@ export class ConnectorRefusal extends ConnectorError {}
 export type QueryValue = string | number | boolean | undefined;
 
 export interface ConnectorHttp {
+  /** The bound service, so the plugin can select matching resource and receipt links. */
+  readonly apiBase?: string;
   /** GET a path under the manifest's apiBase and return the parsed JSON body. */
   getJson(path: string, query?: Record<string, QueryValue>): Promise<unknown>;
   /** A query the service only offers as POST (e.g. a search); it changes nothing, so failures are never uncertain. */
@@ -307,8 +314,8 @@ export interface ConnectorWriteTool<
    * preview shows as `body`). Its schema's maxLength is the limit for the edit too. Omitted: the card is not editable.
    */
   editable?: string;
-  /** What the confirmation card shows. No network access. */
-  preview(args: Static<S>): ConnectorWritePreview;
+  /** What the confirmation card shows. Only the manifest's selected service name is passed, never settings. */
+  preview(args: Static<S>, serviceName?: string): ConnectorWritePreview;
   /** Send once. `marker` must end up in the created body so reconcile can find it. */
   send(args: Static<S>, context: ReadContext<W> & { marker: string }): Promise<ConnectorReceipt>;
   /**
