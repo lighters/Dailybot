@@ -93,6 +93,10 @@ try {
     await picker.evaluate(node => node.scrollIntoView({ block: 'center' }));
     assert(await form.evaluate(node => node.scrollWidth <= node.clientWidth + 1));
     await page.screenshot({ path: join(out, `goal-choice-${width}.png`) });
+    const details = `${base}/api/bots/${seed.owner}/details`;
+    const outage = route => route.fulfill({ status: 503, json: { error: '模拟详情暂时不可读' } });
+    if (width === 375) await page.route(details, outage);
+    if (width === 1920) await page.route(`${base}/api/goals`, outage);
     let created;
     if (width === 1280) {
       let originalReceipt;
@@ -122,8 +126,29 @@ try {
     assert.equal(linked.revision, reviewed.revision + 1);
     assert.deepEqual(linked.routineIds, [...(reviewed.routineIds ?? []), created.id]);
     assert.equal((await goal(seed.twin.goalId)).routineIds, undefined);
+    const confirmation = page.locator('.routine-receipt');
+    await confirmation.waitFor();
+    for (const text of [name, seed.goalTitle, seed.deliverable]) assert((await confirmation.innerText()).includes(text));
+    assert(await confirmation.evaluate(node => {
+      const rect = node.getBoundingClientRect();
+      const panel = node.closest('.panel-scroll').getBoundingClientRect();
+      return rect.top >= panel.top && rect.bottom <= Math.min(panel.bottom, innerHeight);
+    }), 'creation receipt is in the viewport after submitting a long form');
+    if (width === 375) {
+      await page.getByText('模拟详情暂时不可读').waitFor();
+      assert.doesNotMatch(await page.locator('.side-panel').innerText(), /还没有计划/u);
+      await page.screenshot({ path: join(out, 'saved-offline.png') });
+      await page.unroute(details, outage);
+      await button(page, '重新加载').click();
+    }
+    if (width === 1920) {
+      await page.unroute(`${base}/api/goals`, outage);
+      await page.reload();
+      await page.locator('.bot-heading').click();
+    }
     const row = page.locator('button.panel-row-main').filter({ has: page.getByText(name, { exact: true }) });
     await row.getByText(`关联目标 · ${seed.goalTitle}`).waitFor();
+    assert((await row.innerText()).includes(seed.deliverable));
     await row.click();
     await form.getByText(/可在「目标」中更改关联/u).waitFor();
     assert.equal(await picker.count(), 0);

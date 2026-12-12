@@ -73,6 +73,13 @@
 .routine-goal .details-caption{margin:6px 0 0}
 .routine-goal span{display:block}
 .routine-goal span+span{margin-top:4px}
+.routine-receipt{
+  display:flex;align-items:flex-start;gap:8px;padding:10px 8px 10px 14px;border:1px solid var(--line);
+  border-radius:var(--radius-m);color:var(--text);font-size:var(--font-caption);line-height:1.65;overflow-wrap:anywhere;
+}
+.routine-receipt span{flex:1;align-self:center}
+.routine-receipt button{flex:none;width:44px;height:44px;display:grid;place-items:center;color:var(--text-2)}
+.routine-receipt button svg{width:16px;height:16px}
 .details-form .routine-option input{width:auto;margin-top:3px;flex-shrink:0}
 .routine-weekdays input{width:13px;margin:0;accent-color:var(--accent-text)}
 .routine-form-actions,.routine-entry-actions{display:flex;align-items:center;gap:12px;margin-top:12px}

@@ -3,7 +3,7 @@ import { SettingsSwitch } from './SettingsSwitch';
 import { PanelRow, PanelRowText } from './PanelRow';
 import { PanelIdentityActions } from './SidePanel';
 import { newRequestId } from './request-id';
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   PLAN_NAME_MAX, PLAN_PROMPT_MAX,
@@ -13,7 +13,7 @@ import type { BotResponsibility } from '../../src/contracts/bot-responsibility';
 import { ResponsibilitySummary } from './ResponsibilitySummary';
 import { api, ApiError } from './api';
 import type { Goal, RoutineGoalChoice } from '../../src/contracts/goals';
-import { RoutineGoalField, staleChoice } from './RoutineGoalField';
+import { RoutineGoalField, routineGoalLabels, staleChoice } from './RoutineGoalField';
 import { PREVIOUS_STILL_RUNNING, upcomingRuns } from '../../src/routines/schedule';
 import {
   describeMailTrigger, MAIL_POLL_INTERVAL_MS, MAIL_TRIGGER_FILTER_CHARACTERS, mailFolderName, type MailTrigger,
@@ -184,7 +184,7 @@ const RECENT_ROWS = 3;
 
 type RoutineEntryProps = {
   routine: Routine;
-  goal?: Goal;
+  goal?: string;
   lastTask?: TaskRecord;
   delivery?: Delivery;
   disabled: boolean;
@@ -232,7 +232,7 @@ export function RoutineEntry(props: RoutineEntryProps) {
         </small>
         {r.skillId && <small>{skillName ? `按技能《${skillName}》执行` : skillName === null ? '指定的技能已归档' : '按指定技能执行'}</small>}
         {r.source && <small className="routine-source">{sourceLine(r.source)}</small>}
-        {props.goal && <small>关联目标 · {props.goal.title}{props.goal.status === 'paused' && '（已暂停）'}</small>}
+        {props.goal && <small>关联目标 · {props.goal}</small>}
         {(delivery || lastRun) && (
           <small className={unfinished || (delivery && deliveryFailed(delivery)) ? 'panel-row-warning' : undefined}>
             上次结果：{[lastRun, delivery && deliveryLabel(delivery)].filter(Boolean).join(' · ')}
@@ -302,10 +302,21 @@ export function BotDetails(props: BotDetailsProps) {
   const webHint = useId();
   const { bot, tasks, onOpenTask, routineDraft } = props;
   const goals = (props.goals ?? []).filter(g => g.botId === bot.botId && (g.status === 'active' || g.status === 'paused'));
-  const goalByPlan = new Map<string, Goal>();
-  for (const goal of goals) for (const id of goal.routineIds ?? []) goalByPlan.set(id, goal);
+  const labels = routineGoalLabels(goals);
+  const goalByPlan = new Map<string, string>();
+  for (const goal of goals) {
+    const label = `${labels.get(goal.goalId)}${goal.status === 'paused' ? '（已暂停）' : ''}`;
+    for (const id of goal.routineIds ?? []) goalByPlan.set(id, label);
+  }
   const [goalChoice, setGoalChoice] = useState<Goal>();
   const [unconfirmed, setUnconfirmed] = useState<PlanRequest>();
+  const [created, setCreated] = useState<{ id: string; name: string; goal?: Goal }>();
+  const receipt = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (!created && !unconfirmed) return;
+    receipt.current?.focus({ preventScroll: true });
+    receipt.current?.scrollIntoView({ block: 'start', behavior: 'instant' });
+  }, [created, unconfirmed]);
   const [capabilities, setCapabilities] = useState<BotCapabilities>();
   const [webSearchStatus, setWebSearchStatus] = useState<WebSearchStatus>({ state: 'unavailable' });
   const [detailsRead, setDetailsRead] = useState<DetailsRead>({ botId: bot.botId, status: 'loading' });
@@ -522,6 +533,7 @@ export function BotDetails(props: BotDetailsProps) {
     // Skills may have been added or archived in Settings since the panel opened.
     loadSkills();
     setError('');
+    setCreated(undefined);
     setEditingRoutine(r);
     setGoalChoice(undefined);
     setAddingRoutine(true);
@@ -606,7 +618,8 @@ export function BotDetails(props: BotDetailsProps) {
   }
   async function createPlan(request: PlanRequest) {
     try {
-      await api(`/api/bots/${bot.botId}/routines`, request);
+      const saved = await api<Routine>(`/api/bots/${bot.botId}/routines`, request);
+      setCreated({ id: saved.id, name: saved.name, goal: goalChoice });
     } catch (e) {
       if (e instanceof ApiError && e.status < 500) {
         setUnconfirmed(undefined);
@@ -638,6 +651,7 @@ export function BotDetails(props: BotDetailsProps) {
     }
     setDeleting(undefined);
     if (editingRoutine?.id === r.id) closeRoutine();
+    if (created?.id === r.id) setCreated(undefined);
     void refresh();
   }
   // At the body: on a phone the panel is a fixed layer under the header, and a dialog inside it could not cover it.
@@ -666,7 +680,7 @@ export function BotDetails(props: BotDetailsProps) {
   // Editing a plan replaces the page, as in Grok Bot: the page itself holds no forms.
   if (unconfirmed) {
     return (
-      <div className="panel-form">
+      <div className="panel-form" ref={receipt} tabIndex={-1}>
         <h3>核对计划「{unconfirmed.name}」</h3>
         <p role="alert">还没收到添加结果。重试会沿用同一次请求，已添加的计划不会重复创建。</p>
         <div className="routine-form-actions">
@@ -910,7 +924,7 @@ export function BotDetails(props: BotDetailsProps) {
               {!editingRoutine ? (
                 <RoutineGoalField goals={goals} selected={goalChoice} onSelect={value => { setGoalChoice(value); setError(''); }} />
               ) : goalByPlan.has(editingRoutine.id) && (
-                <p className="details-caption">关联目标 · {goalByPlan.get(editingRoutine.id)?.title}。可在「目标」中更改关联。</p>
+                <p className="details-caption">关联目标 · {goalByPlan.get(editingRoutine.id)}。可在「目标」中更改关联。</p>
               )}
               {scheduleMode !== 'once' && (
                 <label className="routine-option">
@@ -1107,6 +1121,15 @@ export function BotDetails(props: BotDetailsProps) {
   const recentTasks = [...tasks].reverse().slice(0, RECENT_ROWS);
   return (
     <>
+      {created && (
+        <div className="routine-receipt" ref={receipt} tabIndex={-1} role="status">
+          <span>
+            已添加计划「{created.name}」。
+            {created.goal && <>创建时关联了目标「{created.goal.title}」，每次交付「{created.goal.deliverable}」。</>}
+          </span>
+          <button type="button" aria-label="关闭添加回执" onClick={() => setCreated(undefined)}><Icon name="close" /></button>
+        </div>
+      )}
       {errorBox}
       {readNote}
       <section className="panel-profile">
@@ -1139,6 +1162,8 @@ export function BotDetails(props: BotDetailsProps) {
         <div className="panel-card">
                 {!data ? (
                   <p className="details-empty">{detailsUnavailable ? '暂时无法读取计划。' : '正在加载…'}</p>
+                ) : !data.routines.length && created && read.status !== 'ready' ? (
+                  <p className="details-empty">计划列表尚未更新。</p>
                 ) : data.routines.length === 0 ? (
                   <p className="details-empty">还没有计划。点 + 添加，或在聊天里说“每天 9 点……”。</p>
                 ) : (
