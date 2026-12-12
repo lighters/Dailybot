@@ -1,4 +1,6 @@
 import { Type } from '@earendil-works/pi-ai';
+import { GITEE_ISSUE_STATES } from '../../../contracts/issue-watch.js';
+import { giteeLink } from '../../../contracts/work-link.js';
 import {
   asArray,
   asNumber,
@@ -7,6 +9,7 @@ import {
   clip,
   CONNECTOR_COMMENT_LIMIT,
   CONNECTOR_LIST_LIMIT,
+  ConnectorError,
   type ConnectorReadTool,
   type ConnectorToolResult,
 } from '../../framework/contract.js';
@@ -93,6 +96,7 @@ const listIssues: ConnectorReadTool<typeof LIST_ISSUES> = {
 const GET_ISSUE = Type.Object({
   repo: REPO_PARAMETER,
   number: ISSUE_NUMBER_PARAMETER,
+  stateOnly: Type.Optional(Type.Boolean({ description: '仅核对编号和状态，不读取评论' })),
   comments: Type.Optional(
     Type.Integer({
       minimum: 1,
@@ -110,8 +114,18 @@ const getIssue: ConnectorReadTool<typeof GET_ISSUE> = {
   parameters: GET_ISSUE,
   async execute(args, { http, repo }) {
     const path = `${repoPath(repo).base}/issues/${encodeURIComponent(args.number)}`;
-    const count = bounded(args.comments, DEFAULT_COMMENT_COUNT, CONNECTOR_COMMENT_LIMIT);
     const issue = asRecord(await http.getJson(path));
+    if (args.stateOnly) {
+      // A moved Issue or a partial response must never establish a watch's baseline.
+      const link = giteeLink(asString(issue.html_url));
+      if (typeof issue.id !== 'number' || !Number.isSafeInteger(issue.id) || issue.id <= 0 || issue.number !== args.number
+        || link?.kind !== 'issue' || link.resource !== repo || !link.url.endsWith(`/issues/${args.number}`)
+        || !GITEE_ISSUE_STATES.some(state => state === issue.state)) {
+        throw new ConnectorError('invalid', '无法确认 Gitee Issue 的仓库、编号或状态');
+      }
+      return { items: [{ id: issue.id, number: args.number, state: issue.state }], urls: [], truncated: false };
+    }
+    const count = bounded(args.comments, DEFAULT_COMMENT_COUNT, CONNECTOR_COMMENT_LIMIT);
     // Newest first so the latest comments are kept; reversed back to reading order below.
     const listing = await http.getJson(`${path}/comments`, { order: 'desc', page: 1, per_page: count + 1 });
     const [notes, moreNotes] = firstItems(listing, count);

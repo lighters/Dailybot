@@ -11,6 +11,7 @@ import { basename, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Application } from '../app/bootstrap.js';
 import { APP_ID_LIMIT, APP_RESOURCE_LIMIT, type AppSource } from '../contracts/app-source.js';
+import { GITEE_ISSUE_NUMBER } from '../contracts/issue-watch.js';
 import { ApiKeyVerificationError } from '../models/key-verification.js';
 import type { ModelPreference } from '../models/routing/policy.js';
 import { ENTERPRISE_CODE_MAX } from '../models/enterprise.js';
@@ -160,7 +161,7 @@ const routineSourceSchema = {
 // a task whose message was recalled also leaves without its request text.
 // The frozen group record is what the model read; like history it stays in the task and is never handed out again, so
 // a message recalled later does not come back through an older task.
-function presentTask({ groupTranscript: _read, ...source }: TaskRecord): TaskRecord {
+function presentTask({ groupTranscript: _read, manualIssueNumber: _issue, ...source }: TaskRecord): TaskRecord {
   // The client needs reference identity for Stage updates, never the frozen model-only body or title.
   const task = source.pageReference
     ? { ...source, pageReference: { ...source.pageReference, content: '', title: '' } }
@@ -657,6 +658,10 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
     return { ok: true };
   });
   const expectedConnectionRevision = { type: 'integer', minimum: 0 };
+  const issueWatchSchema = {
+    type: 'object', additionalProperties: false, required: ['number'],
+    properties: { number: { type: 'string', pattern: GITEE_ISSUE_NUMBER.source } },
+  };
   const appSourceSchema = {
     type: 'object', additionalProperties: false, required: ['connectorId', 'resource', 'revision'],
     properties: {
@@ -961,6 +966,7 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
       prompt: { type: 'string', minLength: 1, maxLength: PLAN_PROMPT_MAX },
       intervalMinutes: { type: 'integer', minimum: 5, maximum: 43200 }, schedule:{type:'object'}, requestId,
       source: routineSourceSchema, appSource: appSourceSchema, until: ROUTINE_UNTIL_SCHEMA, notifyOnlyOnChange: { type: 'boolean' },
+      issueWatch: issueWatchSchema,
       saveResults: { type: 'boolean' },
       goal: {
         type: 'object', additionalProperties: false, required: ['goalId', 'expectedRevision'],
@@ -972,6 +978,12 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
   // Matches the folder's latest mails against the plan's filters; no task, no model request, no saved state.
   server.post<{ Params: { id: string; routineId: string } }>('/api/bots/:id/routines/:routineId/dry-run', async request =>
     app.workspace.dryRunRoutine(request.params.id, request.params.routineId));
+  server.post<{ Params: { id: string; routineId: string }; Body: { expectedRevision: number } }>(
+    '/api/bots/:id/routines/:routineId/issue-watch/check', { schema: { body: {
+      type: 'object', additionalProperties: false, required: ['expectedRevision'],
+      properties: { expectedRevision: { type: 'integer', minimum: 1 } },
+    } } }, async request => app.workspace.checkIssueNow(request.params.id, request.params.routineId, request.body.expectedRevision)
+  );
   server.post<{ Params: { id: string; routineId: string }; Body: { requestId: string } }>('/api/bots/:id/routines/:routineId/run', {
     schema: { body: { type: 'object', additionalProperties: false, required: ['requestId'], properties: { requestId } } },
   }, async (request, reply) => {
@@ -992,6 +1004,7 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
         prompt: { type: 'string', minLength: 1, maxLength: PLAN_PROMPT_MAX },
         schedule: { type: 'object' }, source: { anyOf: [routineSourceSchema, { type: 'null' }] },
         appSource: { anyOf: [appSourceSchema, { type: 'null' }] },
+        issueWatch: { anyOf: [issueWatchSchema, { type: 'null' }] },
         until: { anyOf: [ROUTINE_UNTIL_SCHEMA, { type: 'null' }] }, notifyOnlyOnChange: { type: 'boolean' },
         saveResults: { type: 'boolean' },
         skillId: { anyOf: [{ type: 'string', minLength: 1, maxLength: SKILL_ID_MAX }, { type: 'null' }] },

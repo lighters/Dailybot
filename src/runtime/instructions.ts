@@ -447,6 +447,9 @@ export function buildConversationInstructions(options: {
   if (task.origin === 'routine') {
     parts.push(ROUTINE_RUN_INSTRUCTION);
     if (task.routineExecution?.onlyChanges) parts.push(ONLY_CHANGES_INSTRUCTION);
+    if (task.routineExecution?.issueChange) {
+      parts.push('此次计划因 Gitee Issue 状态变化而运行。routineExecution.issueChange 提供核对时的编号 number、原状态 from 和新状态 to。');
+    }
     if (task.mailSnapshot) parts.push(MAIL_TRIGGER_INSTRUCTION);
   }
 

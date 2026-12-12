@@ -2,13 +2,14 @@ import {
   deliverableId, type Deliverable, type DeliveryComparison, type DeliveryEdition, type DeliveryPeriod,
 } from '../contracts/deliverable.js';
 import type { TaskRecord } from '../contracts/domain.js';
+import { watchedIssueNumber } from '../routines/issue-watch.js';
 import type { ProductStore } from '../storage/product-store.js';
 
 type Entry = { deliverable: DeliveryEdition; comparison?: DeliveryComparison };
 
 /** A period and its edits share the same frozen source. Titles, field order and today's plan are irrelevant. */
-function scopedKey(id: string, { appSource }: TaskRecord): string {
-  return appSource ? JSON.stringify([id, appSource.connectorId, appSource.resource, appSource.revision]) : id;
+function scopedKey(id: string, { appSource }: TaskRecord, issue?: string): string {
+  return appSource ? JSON.stringify([id, appSource.connectorId, appSource.resource, appSource.revision, issue]) : id;
 }
 
 /** The absence of a goal is a separate scope. Re-linking a plan does not reassign past deliveries. */
@@ -97,7 +98,8 @@ export function deliveryEntries(store: ProductStore, tasks: readonly TaskRecord[
 
     const root = deliverableId(task.taskId);
     const editionKey = scopedKey(root, task);
-    const planKey = scopedKey(routine.routineId, task);
+    // Only compare matching watches. Edits above still attach to their unique original result.
+    const planKey = scopedKey(routine.routineId, task, watchedIssueNumber(task));
     const here = periods.get(editionKey);
     const later = waiting.get(planKey);
     if (!here && !later) continue;

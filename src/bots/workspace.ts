@@ -10,7 +10,8 @@ import {
   type ModelAvailability,
 } from '../contracts/model-availability.js';
 import type { Skill } from '../contracts/skills.js';
-import type { AppSource, AppSourceReceipt } from '../contracts/app-source.js';
+import { sameAppSource, type AppSource, type AppSourceReceipt } from '../contracts/app-source.js';
+import type { IssueWatch, IssueWatchStatus } from '../contracts/issue-watch.js';
 import { deliverableId, type Deliverable } from '../contracts/deliverable.js';
 import { PLAN_SKILL_GONE as SKILL_GONE, skillActive } from '../skills/service.js';
 import { UPCOMING_PLANS, type UpcomingPlan } from '../contracts/inbox.js';
@@ -22,6 +23,9 @@ import {
 } from '../routines/schedule.js';
 import { routineIntent, singleRoutineReference } from '../routines/intent.js';
 import { APP_SOURCE_OR_MAIL, inheritAppSource, routineAppSource } from '../routines/app-source.js';
+import {
+  forgetIssueCheck, type IssueCheck, IssueWatchService, recordIssueCheck, validatedIssueWatch, withIssueStatus,
+} from '../routines/issue-watch.js';
 import { MailTriggerService, validateMailTrigger } from '../routines/triggers.js';
 import { describeMailTrigger, mailFolderName, MAIL_TRIGGER_SOURCE, type MailTrigger } from '../routines/mail-trigger.js';
 import type { ConnectorService } from '../connectors/framework/service.js';
@@ -35,6 +39,9 @@ export interface BotRoutine {
   /** The form or the bound result selects a single read-only resource. Titles are host-supplied display data. */
   appSource?: AppSource;
   appSourceReceipt?: AppSourceReceipt;
+  /** User-selected condition on a recurring Gitee plan. The host supplies the latest check for display. */
+  issueWatch?: IssueWatch;
+  issueWatchStatus?: IssueWatchStatus;
   /** The app choice is locked while the plan follows a result whose author chose that source. */
   inheritedAppSource?: true;
   /** Last day the plan runs, Shanghai date YYYY-MM-DD inclusive; after it the plan pauses itself (R2-11). */
@@ -70,6 +77,7 @@ const routineEnded = (until: string) => `已到截止日期 ${until}，计划已
 const ONCE_HAS_NO_END = '一次性计划只运行一次，不需要截止日期';
 // Shown on the plan while it waits; the plan page reads it as 等待可用预算 (web/src/task-outcome.ts).
 const BUDGET_WAIT = '等待每日模型预算恢复';
+const ISSUE_RETRY = '暂时无法核对 Gitee Issue，本次未运行，下次按计划再试。';
 const FAILURES_BEFORE_PAUSE = 3;
 // A plan's latest runs are among its assistant's latest tasks; a run older than these never decides a pause.
 const RECENT_TASKS_SCANNED = 200;
@@ -168,11 +176,15 @@ export interface RoutineArguments {
 }
 export interface RoutineReceipt { action: RoutineAction; routineId?: string; summary: string; routine?: BotRoutine; list?: BotRoutine[] }
 // A model managing plans has no use for resource identities or provider-supplied titles.
-const forModel = ({ appSource: _scope, appSourceReceipt: _receipt, inheritedAppSource: _locked, ...routine }: BotRoutine) => routine;
+const forModel = ({
+  appSource: _scope, appSourceReceipt: _receipt, inheritedAppSource: _locked,
+  issueWatch: _watch, issueWatchStatus: _status, ...routine
+}: BotRoutine) => routine;
 /** `source: null` releases a plan from the result it was made from. */
 type RoutinePatch = {
   name?: string; prompt?: string; schedule?: RoutineSchedule; source?: RoutineSource | null; until?: string | null;
   appSource?: AppSource | null;
+  issueWatch?: IssueWatch | null;
   notifyOnlyOnChange?: boolean; saveResults?: boolean; skillId?: string | null;
   /** `null` returns a mail-triggered plan to a schedule, which the patch must then carry. */
   trigger?: unknown;
@@ -184,8 +196,9 @@ export class WorkspaceService {
   // checks once more).
   private failuresChecked = new Map<string, string>();
   private timer: ReturnType<typeof setInterval>;
-  /** Set once the connectors exist (see enableMailTriggers); polled from this class's one tick. */
+  /** Set once the connectors exist. Both share the host tick. */
   mailTriggers?: MailTriggerService;
+  issueWatches?: IssueWatchService;
   constructor(
     private store: ProductStore,
     private tasks: TaskService,
@@ -271,7 +284,7 @@ export class WorkspaceService {
     return {
       routines: this.list(botId).map(routine => {
         const mailStatus = routine.trigger ? this.mailTriggers?.status(routine.id) : undefined;
-        return mailStatus ? { ...routine, mailStatus } : routine;
+        return mailStatus ? { ...routine, mailStatus } : withIssueStatus(this.store, routine);
       }),
       // Document notes can hold 60,000 characters; lists carry a preview and the single-note read has the rest.
       library: this.store.listWhere<LibraryNote>('bot-library', { botId }).map(note =>
@@ -288,7 +301,9 @@ export class WorkspaceService {
     };
   }
   /** Resolve inside the save transaction. A plan stores no other grants and never trusts a client-supplied receipt. */
-  private appBinding(botId: string, source?: RoutineSource, requested?: AppSource | null, trigger?: MailTrigger) {
+  private appBinding(
+    botId: string, source?: RoutineSource, requested?: AppSource | null, trigger?: MailTrigger,
+  ): Pick<BotRoutine, 'appSource' | 'appSourceReceipt' | 'inheritedAppSource'> {
     const inherited = routineAppSource(this.store, { source });
     const appSource = inheritAppSource(requested, inherited);
     if (!appSource) return {};
@@ -301,6 +316,7 @@ export class WorkspaceService {
     input: {
       name: string; prompt: string; schedule?: RoutineSchedule; intervalMinutes?: number; source?: RoutineSource; until?: string;
       notifyOnlyOnChange?: boolean; saveResults?: boolean; skillId?: string; trigger?: unknown; appSource?: AppSource;
+      issueWatch?: IssueWatch;
     }
   ) {
     this.requireActive(botId);
@@ -324,6 +340,7 @@ export class WorkspaceService {
       ...(input.saveResults === true ? { saveResults: true } : {}),
       ...(trigger ? { trigger } : { nextRunAt: nextOccurrence(schedule, Date.now()) }), createdAt: now, updatedAt: now,
       promptUpdatedAt: now };
+    if (input.issueWatch !== undefined) record.issueWatch = validatedIssueWatch(input.issueWatch, record.appSource, schedule);
     this.store.put('bot-routine', record.id, record); return record;
   }
   createRoutine(
@@ -331,7 +348,7 @@ export class WorkspaceService {
     input: {
       name: string; prompt: string; intervalMinutes?: number; schedule?: RoutineSchedule; requestId: string; source?: RoutineSource;
       until?: string; notifyOnlyOnChange?: boolean; saveResults?: boolean; skillId?: string; skillName?: string; trigger?: unknown;
-      goal?: RoutineGoalChoice; appSource?: AppSource;
+      goal?: RoutineGoalChoice; appSource?: AppSource; issueWatch?: IssueWatch;
     },
     /** Checked inside the once, so a replay of a plan already made returns it whatever changed since. */
     admit: () => void = () => undefined
@@ -341,6 +358,7 @@ export class WorkspaceService {
     const signature = {
       botId, name: input.name, prompt: input.prompt, schedule: input.schedule, minutes: input.intervalMinutes, source: input.source,
       ...(input.appSource !== undefined ? { appSource: input.appSource } : {}),
+      ...(input.issueWatch !== undefined ? { issueWatch: input.issueWatch } : {}),
       ...(input.trigger !== undefined ? { trigger: input.trigger } : {}),
       ...(input.until !== undefined ? { until: input.until } : {}),
       ...(input.notifyOnlyOnChange !== undefined ? { notifyOnlyOnChange: input.notifyOnlyOnChange } : {}),
@@ -375,7 +393,7 @@ export class WorkspaceService {
     this.requireActive(botId); const record = this.routine(botId, id);
     if (!Number.isInteger(expectedRevision) || record.revision !== expectedRevision) throw new AppError('计划版本已更新，请重新读取后再修改', 409);
     const editable = [
-      'name', 'prompt', 'schedule', 'source', 'appSource', 'until', 'notifyOnlyOnChange', 'saveResults', 'skillId', 'trigger',
+      'name', 'prompt', 'schedule', 'source', 'appSource', 'issueWatch', 'until', 'notifyOnlyOnChange', 'saveResults', 'skillId', 'trigger',
     ];
     if (!patch || !Object.keys(patch).length || Object.keys(patch).some(key => !editable.includes(key))) throw new AppError('计划修改内容无效');
     const trigger = 'trigger' in patch ? (patch.trigger ? validateMailTrigger(patch.trigger) : undefined) : record.trigger;
@@ -391,15 +409,26 @@ export class WorkspaceService {
     // Detaching a result never implies the user chose to remove the app restriction.
     const requestedApp = patch.appSource === undefined ? routineAppSource(this.store, record) : patch.appSource;
     const binding = this.appBinding(botId, source, requestedApp, trigger);
+    const changedApp = !sameAppSource(record.appSource, binding.appSource);
+    if (record.issueWatch && changedApp && patch.issueWatch === undefined) {
+      throw new AppError('仓库或账号已变化，请重新指定 Gitee Issue 或明确取消跟进。', 409);
+    }
+    const watch = patch.issueWatch === undefined ? record.issueWatch : patch.issueWatch;
+    const issueWatch = watch == null ? undefined : validatedIssueWatch(watch, binding.appSource, schedule);
+    const changedWatch = record.issueWatch?.number !== issueWatch?.number || (issueWatch !== undefined && changedApp);
+    if (record.issueWatch && changedWatch) forgetIssueCheck(this.store, id);
     // An unchanged end date is kept as it is: renaming a plan that already ended must not fail on its old date.
     const until = !('until' in patch) || patch.until === record.until ? record.until : validatedUntil(patch.until);
     if (until && !trigger && schedule.kind === 'once') throw new AppError(ONCE_HAS_NO_END);
     // A plan watching another folder, or none, starts again from that folder's current end.
     if (trigger?.mailbox !== record.trigger?.mailbox) this.mailTriggers?.forget(id);
     const kept: BotRoutine = { ...record };
+    // A new watch can establish its baseline even if the previous plan was budget-blocked.
+    if (changedWatch && !record.paused) delete kept.lastError;
     delete kept.source;
     delete kept.appSource;
     delete kept.appSourceReceipt;
+    delete kept.issueWatch;
     delete kept.inheritedAppSource;
     delete kept.until;
     delete kept.trigger;
@@ -415,19 +444,19 @@ export class WorkspaceService {
     const updatedAt = new Date().toISOString();
     const next: BotRoutine = { ...kept, ...(patch.name !== undefined ? { name: text(patch.name, '计划名称', PLAN_NAME_MAX) } : {}),
       prompt, ...(prompt !== record.prompt ? { promptUpdatedAt: updatedAt } : {}),
-      schedule, ...(source ? { source } : {}), ...binding,
+      schedule, ...(source ? { source } : {}), ...binding, ...(issueWatch ? { issueWatch } : {}),
       ...(until ? { until } : {}), ...(onlyChanges ? { notifyOnlyOnChange: true } : {}), ...(skillId ? { skillId } : {}),
       intervalMinutes: schedule.kind === 'interval' ? schedule.intervalMinutes : undefined,
       ...(trigger ? { trigger } : {}),
       ...(retime ? { nextRunAt: nextOccurrence(schedule, Date.now()) } : {}),
       revision: record.revision + 1, updatedAt };
-    this.store.put('bot-routine', id, next); return next;
+    this.store.put('bot-routine', id, next); return withIssueStatus(this.store, next);
   }
   updateRoutine(botId: string, id: string, patch: RoutinePatch, expectedRevision: number) { return this.store.transaction(() => this.updateInternal(botId, id, patch, expectedRevision)); }
   private stateInternal(botId: string, id: string, paused: boolean, goalId?: string) {
     const record = this.routine(botId, id); if (typeof paused !== 'boolean') throw new AppError('计划状态无效');
     if (!paused) this.requireActive(botId);
-    if (record.paused === paused && (goalId !== undefined || record.pausedByGoal === undefined)) return record;
+    if (record.paused === paused && (goalId !== undefined || record.pausedByGoal === undefined)) return withIssueStatus(this.store, record);
     if (!paused && record.until && Date.now() >= untilEnds(record.until)) {
       throw new AppError('计划已过截止日期，请先修改或去掉截止日期再恢复', 409);
     }
@@ -442,7 +471,7 @@ export class WorkspaceService {
       ...record, ...binding, paused, nextRunAt, lastError: undefined, revision: record.revision + 1, updatedAt: new Date().toISOString(),
       pausedByGoal: paused ? goalId : undefined,
     };
-    this.store.put('bot-routine', id, next); return next;
+    this.store.put('bot-routine', id, next); return withIssueStatus(this.store, next);
   }
   /** The next runs of every assistant's active plans, soonest first. */
   upcomingPlans(): UpcomingPlan[] {
@@ -487,16 +516,13 @@ export class WorkspaceService {
     return routineRunBusy(last);
   }
 
-  /**
-   * A due time that came while the last run was still going is skipped, not queued beside it: the schedule moves on
-   * and the plan says so. A one-time plan has no next time, so it pauses, as after its run.
-   */
-  private skipOccurrence(routine: BotRoutine, now: number) {
+  /** A skipped occurrence advances on the same schedule as a run. Only admission replaces the latest task. */
+  private advanceOccurrence(routine: BotRoutine, now: number, reason?: string) {
     const nextRunAt = nextOccurrence(routine.schedule!, now);
     const ended = routine.until !== undefined && nextRunAt !== undefined && Date.parse(nextRunAt) >= untilEnds(routine.until);
     this.store.put('bot-routine', routine.id, {
       ...routine, nextRunAt, paused: nextRunAt === undefined || ended,
-      lastError: ended ? routineEnded(routine.until!) : PREVIOUS_STILL_RUNNING, updatedAt: new Date().toISOString(),
+      lastError: ended ? routineEnded(routine.until!) : reason, updatedAt: new Date().toISOString(),
     });
   }
 
@@ -569,6 +595,20 @@ export class WorkspaceService {
     if (!this.mailTriggers) throw new AppError(MAIL_UNAVAILABLE, 503);
     return this.mailTriggers.dryRun(routine);
   }
+  /** Establish a starting point or preview the latest state without consuming a change or moving the schedule. */
+  async checkIssueNow(botId: string, id: string, expectedRevision: number) {
+    const routine = this.routine(botId, id);
+    if (routine.revision !== expectedRevision || routine.paused || !routine.issueWatch || !this.issueWatches) {
+      throw new AppError('请确认计划仍在跟进 Gitee Issue 并刷新后重试。', 409);
+    }
+    await this.issueWatches.check(routine, (latest, check) => this.store.transaction(() => {
+      recordIssueCheck(this.store, id, check);
+      this.store.put('bot-routine', id, {
+        ...latest, updatedAt: check.checkedAt, lastError: latest.lastError === ISSUE_RETRY ? undefined : latest.lastError,
+      });
+    }));
+    return withIssueStatus(this.store, this.routine(botId, id));
+  }
   setRoutine(botId: string, id: string, paused: boolean) { return this.store.transaction(() => this.stateInternal(botId, id, paused)); }
   /** For a caller already in a transaction: a goal pausing or resuming its plans with its own state change. */
   /** A goal's own pause marks the plan, so resuming the goal can tell its pauses from the user's. */
@@ -577,6 +617,7 @@ export class WorkspaceService {
   }
   private deleteInternal(botId: string, id: string, expectedRevision?: number) {
     const record = this.routine(botId, id); if (expectedRevision !== undefined && (!Number.isInteger(expectedRevision) || record.revision !== expectedRevision)) throw new AppError('计划版本已更新，请重新读取后再删除', 409); const next = { ...record, paused: true, deleted: true, revision: record.revision + 1, updatedAt: new Date().toISOString() };
+    if (record.issueWatch) forgetIssueCheck(this.store, id);
     this.store.put('bot-routine', id, next); return next;
   }
   deleteRoutine(botId: string, id: string, expectedRevision?: number) { return this.store.transaction(() => this.deleteInternal(botId, id, expectedRevision)); }
@@ -712,7 +753,8 @@ export class WorkspaceService {
       return note;
     });
   }
-  enableMailTriggers(connectors: ConnectorService) {
+  enableConnectorTriggers(connectors: ConnectorService) {
+    this.issueWatches = new IssueWatchService(this.store, this.tasks, connectors);
     this.mailTriggers = new MailTriggerService(
       this.store,
       this.tasks,
@@ -724,6 +766,7 @@ export class WorkspaceService {
   }
   tick(now = Date.now()) {
     this.lastTickAt = new Date();
+    const checks: Promise<void>[] = [];
     const routines = this.store.list<BotRoutine>('bot-routine');
     this.mailTriggers?.tick(routines, now);
     for (const listed of routines) {
@@ -758,86 +801,95 @@ export class WorkspaceService {
       }
       const routine = this.normalized(stored);
       if (this.lastRunBusy(stored)) {
-        this.skipOccurrence(routine, now);
+        this.advanceOccurrence(routine, now, PREVIOUS_STILL_RUNNING);
         continue;
       }
-      if (this.liveBudgetSpent(now)) {
-        // Keep the original occurrence due: restored budget admits one coalesced run.
-        if (stored.lastError !== BUDGET_WAIT) this.store.put('bot-routine', stored.id, { ...stored, lastError: BUDGET_WAIT });
+      if (!routine.issueWatch) {
+        this.runDue(routine, now);
         continue;
       }
-      const availability = this.modelAvailability?.();
-      if (availability && !availability.canRun) {
-        const waitReason = modelAdmissionError(availability).message;
-        if (stored.lastError !== waitReason) {
-          this.store.put('bot-routine', stored.id, { ...stored, lastError: waitReason });
+      const watcher = this.issueWatches;
+      // During startup, wait for connector recovery before deciding whether the saved grant is still valid.
+      if (!watcher?.available(routine.id)) continue;
+      // Do not repeat a changed Issue's GET every second while waiting for the model or its budget.
+      if (routine.lastError && routine.lastError === this.waitReason(now)) continue;
+      checks.push(watcher.check(routine, (latest, check) => {
+        if (latest.skillId && !skillActive(this.store, latest.skillId)) return this.pauseWith(latest, SKILL_GONE);
+        this.runDue(latest, Math.max(now, Date.now()), check);
+      }).catch(error => {
+        const latest = watcher.current(routine);
+        if (!latest) return;
+        if (error instanceof AppError && error.statusCode === 503) {
+          this.advanceOccurrence(latest, Math.max(now, Date.now()), ISSUE_RETRY);
+        } else {
+          this.pauseWith(latest, error instanceof AppError ? error.message : '无法核对 Gitee Issue，请检查连接后恢复。');
         }
-        continue;
-      }
-      try {
-        const nextRunAt = nextOccurrence(routine.schedule!, now);
-        const advance = (task: TaskRecord) => {
-          const current = this.routine(routine.botId, routine.id);
-          if (current.revision !== routine.revision || current.paused || current.nextRunAt !== routine.nextRunAt) return;
-          // The last run before the end date pauses the plan at once, rather than at the next midnight.
-          const ended = current.until !== undefined && nextRunAt !== undefined && Date.parse(nextRunAt) >= untilEnds(current.until);
-          this.store.put('bot-routine', routine.id, { ...current, lastTaskId: task.taskId,
-            lastError: ended ? routineEnded(current.until!) : undefined,
-            paused: nextRunAt === undefined || ended, nextRunAt, updatedAt: new Date().toISOString() });
-        };
-        // Revision scopes the occurrence so updates/pause-resume cannot reuse a stale admission.
-        const task = this.tasks.send(routine.botId, routine.prompt, `routine:${routine.id}:v${routine.revision}:${routine.nextRunAt}`, {
-          guard: () => {
-            const latest = this.routine(routine.botId, routine.id);
-            const stale = latest.revision !== routine.revision || latest.paused || latest.nextRunAt !== routine.nextRunAt;
-            if (stale || this.bots.get(routine.botId).status !== 'active') throw new AppError('计划已变更，忽略过期执行', 409);
-          },
-          origin: 'routine',
-          routineExecution: {
-            routineId: routine.id, routineName: routine.name, scheduledAt: routine.nextRunAt!, revision: routine.revision,
-            ...(routine.notifyOnlyOnChange ? { onlyChanges: true } : {}), ...(routine.skillId ? { skillId: routine.skillId } : {}),
-            ...promptVersion(routine),
-          },
-          onAdmitted: advance,
-        });
-        // Older hosts could crash between admission and cursor advancement. Repair the
-        // cursor using the original once result; never admit a second task for that due time.
+      }));
+    }
+    if (checks.length) return Promise.all(checks);
+  }
+
+  private waitReason(now: number) {
+    if (this.liveBudgetSpent(now)) return BUDGET_WAIT;
+    const availability = this.modelAvailability?.();
+    if (availability && !availability.canRun) return modelAdmissionError(availability).message;
+  }
+
+  private runDue(routine: BotRoutine, now: number, check?: IssueCheck) {
+    if (check && check.state === check.baseline) {
+      this.store.transaction(() => {
+        recordIssueCheck(this.store, routine.id, check);
+        this.advanceOccurrence(routine, now);
+      });
+      return;
+    }
+    // Keep the original occurrence due: restored budget admits one coalesced run.
+    const wait = (reason: string) => {
+      if (routine.lastError === reason && !check) return;
+      this.store.transaction(() => {
+        if (check) recordIssueCheck(this.store, routine.id, check);
+        this.store.put('bot-routine', routine.id, { ...routine, lastError: reason });
+      });
+    };
+    const blocked = this.waitReason(now);
+    if (blocked) return wait(blocked);
+    try {
+      const advance = (task: TaskRecord) => {
         const current = this.routine(routine.botId, routine.id);
-        if (current.revision === routine.revision && !current.paused && current.nextRunAt === routine.nextRunAt) this.store.transaction(() => {
-          if (!this.tasks.get(task.taskId).routineExecution) {
-            this.tasks.patch(task.taskId, { routineExecution: {
-              routineId: routine.id, routineName: routine.name, scheduledAt: routine.nextRunAt!, revision: routine.revision,
-              ...(routine.notifyOnlyOnChange ? { onlyChanges: true } : {}), ...(routine.skillId ? { skillId: routine.skillId } : {}),
-              ...promptVersion(routine),
-            } });
-          }
+        if (current.revision !== routine.revision || current.paused || current.nextRunAt !== routine.nextRunAt) return;
+        if (check) recordIssueCheck(this.store, routine.id, check, task.taskId);
+        this.advanceOccurrence({ ...current, lastTaskId: task.taskId }, now);
+      };
+      const routineExecution = {
+        routineId: routine.id, routineName: routine.name, scheduledAt: routine.nextRunAt!, revision: routine.revision,
+        ...(routine.notifyOnlyOnChange ? { onlyChanges: true } : {}), ...(routine.skillId ? { skillId: routine.skillId } : {}),
+        ...(check ? { issueChange: { number: routine.issueWatch!.number, from: check.baseline, to: check.state } } : {}),
+        ...promptVersion(routine),
+      };
+      // Revision scopes the occurrence so updates/pause-resume cannot reuse a stale admission.
+      const task = this.tasks.send(routine.botId, routine.prompt, `routine:${routine.id}:v${routine.revision}:${routine.nextRunAt}`, {
+        guard: () => {
+          const latest = this.routine(routine.botId, routine.id);
+          const stale = latest.revision !== routine.revision || latest.paused || latest.nextRunAt !== routine.nextRunAt;
+          if (stale || this.bots.get(routine.botId).status !== 'active') throw new AppError('计划已变更，忽略过期执行', 409);
+        },
+        origin: 'routine', routineExecution, onAdmitted: advance,
+      });
+      // Older hosts could crash between admission and cursor advancement. Repair from the original once result.
+      const current = this.routine(routine.botId, routine.id);
+      if (current.revision === routine.revision && !current.paused && current.nextRunAt === routine.nextRunAt) {
+        this.store.transaction(() => {
+          if (!this.tasks.get(task.taskId).routineExecution) this.tasks.patch(task.taskId, { routineExecution });
           advance(task);
         });
-        this.hooks.afterRoutineAdmission?.(task.taskId);
-      } catch (error) {
-        const current = this.store.get<BotRoutine>('bot-routine', routine.id);
-        if (
-          !current
-          || current.deleted
-          || this.bots.get(routine.botId).status !== 'active'
-          || (current.revision ?? 1) !== routine.revision
-          || current.nextRunAt !== routine.nextRunAt
-        ) {
-          continue;
-        }
-        if (error instanceof ModelAdmissionError) {
-          if (current.lastError !== error.message) {
-            this.store.put('bot-routine', routine.id, { ...current, lastError: error.message });
-          }
-          continue;
-        }
-        this.store.put('bot-routine', routine.id, {
-          ...current,
-          paused: true,
-          revision: routine.revision + 1,
-          lastError: error instanceof AppError ? error.message : '计划无法提交，请检查后恢复',
-        });
       }
+      this.hooks.afterRoutineAdmission?.(task.taskId);
+    } catch (error) {
+      const current = this.store.get<BotRoutine>('bot-routine', routine.id);
+      if (!current || current.deleted || this.bots.get(routine.botId).status !== 'active'
+        || (current.revision ?? 1) !== routine.revision || current.nextRunAt !== routine.nextRunAt) return;
+      if (error instanceof ModelAdmissionError) return wait(error.message);
+      this.pauseWith(current, error instanceof AppError ? error.message : '计划无法提交，请检查后恢复');
     }
   }
   close() { clearInterval(this.timer); }

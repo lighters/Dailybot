@@ -45,6 +45,7 @@ import { readBudgetSettings } from '../models/budget-settings.js';
 import { describePlan, isShanghaiDay, resolveRoutineSource, type BotRoutine } from '../bots/workspace.js';
 import { untilEnds } from '../routines/schedule.js';
 import { APP_SOURCE_OR_MAIL, inheritAppSource } from '../routines/app-source.js';
+import { settleIssueCheck, watchedIssueNumber } from '../routines/issue-watch.js';
 import { recordRoutineResult } from '../notifications/service.js';
 import type { TaskStep } from '../contracts/events.js';
 import { listTaskSteps } from './steps.js';
@@ -526,6 +527,7 @@ export class TaskService {
         origin,
         ...(summarySnapshot ? { summarySnapshot } : {}),
         ...(routineExecution ? { routineExecution: saveResults ? { ...routineExecution, saveResults: true } : routineExecution } : {}),
+        ...(routineExecution?.manual && plan?.issueWatch ? { manualIssueNumber: plan.issueWatch.number } : {}),
         ...(sourceContext ? { sourceContext } : {}),
         ...(previousRun ? { previousRun } : {}),
         ...(mailSnapshot ? { mailSnapshot } : {}),
@@ -852,7 +854,7 @@ export class TaskService {
       const linked = task.routineExecution ? task.routineExecution.routineId === routineId
         : task.taskId === routine.lastTaskId && (!task.origin || task.origin === 'routine');
       return linked && task.botId === routine.botId && task.status === 'succeeded' && Boolean(task.response)
-        && sameAppSource(task.appSource, appSource);
+        && sameAppSource(task.appSource, appSource) && watchedIssueNumber(task) === routine.issueWatch?.number;
     };
     const succeeded = last && eligible(last)
       ? last
@@ -931,7 +933,7 @@ export class TaskService {
       ({ status, response, error } = outcome);
       const savedPage = this.deliverableService?.forTask(id)?.page;
       const savedOperation = Boolean(current.routineResult || savedPage);
-      this.patch(id, {
+      const finished = this.patch(id, {
         status,
         response,
         error,
@@ -956,6 +958,7 @@ export class TaskService {
         this.deliverableService?.record(this.get(id), response);
       }
       recordRoutineResult(this.store, current, status, response);
+      settleIssueCheck(this.store, finished);
       if (current.origin === 'summary' && status === 'succeeded' && response) {
         const latest =
           this.summaryService?.getLatest(current.botId) ??
@@ -1049,10 +1052,11 @@ export class TaskService {
       ...this.children(id).filter(task => ['queued', 'running'].includes(task.status) || task.cancellationPending),
     ];
     for (const task of family) {
-      this.patch(task.taskId, {
+      const cancelled = this.patch(task.taskId, {
         status: 'cancelled', cancellationPending: true, recoveryRetry: undefined, phase: '正在停止执行',
       });
-      this.settleReply(this.get(task.taskId), 'failed', '聊天回复已取消');
+      settleIssueCheck(this.store, cancelled);
+      this.settleReply(cancelled, 'failed', '聊天回复已取消');
       this.store.db.prepare('UPDATE outbox SET state=? WHERE run_id=?').run('cancel_pending', task.runId);
       this.retireQuestions(task, false);
     }

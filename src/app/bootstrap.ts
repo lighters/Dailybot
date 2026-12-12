@@ -177,7 +177,7 @@ export async function openApplication(options: AppOptions) {
     });
     await connectors.recover();
     tasks.setConnectorService(connectors);
-    workspace.enableMailTriggers(connectors);
+    workspace.enableConnectorTriggers(connectors);
     const externalActions = new ExternalActionService(store, connectors);
     const summaries = new SummaryService(store, tasks, bots);
     tasks.setSummaryService(summaries);
@@ -321,7 +321,7 @@ export async function openApplication(options: AppOptions) {
         if (closed) return;
         closed = true;
         workspace.close();
-        await workspace.mailTriggers?.close();
+        await Promise.all([workspace.mailTriggers?.close(), workspace.issueWatches?.close()]);
         await models.close();
         try {
           await dispatcher.close();
@@ -346,6 +346,7 @@ export async function openApplication(options: AppOptions) {
     };
   } catch (error) {
     workspaceService?.close();
+    await workspaceService?.issueWatches?.close();
     await modelService?.close();
     await runtime?.close();
     store?.close();

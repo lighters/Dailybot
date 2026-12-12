@@ -318,6 +318,26 @@ describe('gitee connector plugin', () => {
     expect(result.items[0]).toMatchObject({ number: 'I8ABC', body: '复现步骤见附件', author: 'zhao', state: 'progressing' });
   });
 
+  it('checks one exact Issue without comments or externally authored text, refusing partial or mismatched responses', async () => {
+    const read = (data: unknown) => {
+      const { http, seen } = gitee({ 'GET /repos/acme/widgets/issues/I8ABC': () => data });
+      const result = readTool('gitee_get_issue').execute({ repo: REPO, number: 'I8ABC', stateOnly: true }, { http, repo: REPO });
+      return { seen, result };
+    };
+    const issue = fixture('issue');
+    const { seen, result } = read(issue);
+    await expect(result).resolves.toEqual({
+      items: [{ id: 501, number: 'I8ABC', state: 'progressing' }], urls: [], truncated: false,
+    });
+    expect(seen.map(request => request.url.pathname)).toEqual(['/api/v5/repos/acme/widgets/issues/I8ABC']);
+    for (const change of [
+      { id: null }, { id: -5 }, { state: 'custom' }, { number: 'i8abc' }, { html_url: 'https://gitee.com/acme/other/issues/I8ABC' },
+      { html_url: 'https://gitee.com/acme/widgets/issues/I8ABD' }, { html_url: 'https://other.example/acme/widgets/issues/I8ABC' },
+    ]) {
+      await expect(read({ ...issue, ...change }).result).rejects.toMatchObject({ kind: 'invalid' });
+    }
+  });
+
   it('lists pull requests with author and branches', async () => {
     const { http, seen } = gitee({ 'GET /repos/acme/widgets/pulls': () => [fixture('pull')] });
     const result = await readTool('gitee_list_pulls').execute({ repo: REPO, state: 'closed', limit: 10 }, { http, repo: REPO });

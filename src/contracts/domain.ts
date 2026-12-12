@@ -1,5 +1,6 @@
 import type { DigestItem } from './digest.js';
 import type { AppSource, AppSourceReceipt } from './app-source.js';
+import type { IssueChange } from './issue-watch.js';
 import type { PageReference } from './pages.js';
 import type { GoalAssignment, GoalSnapshot } from './goals.js';
 import type { SkillSnapshotItem } from './skills.js';
@@ -119,6 +120,8 @@ export interface TaskRecord {
    * assistant it names and frozen at admission (#66). It is data for the assistant, never an instruction.
    */
   sharedMaterial?: { content: string; truncated?: true };
+  /** Host-only comparison key for 运行一次. An automatic run carries its Issue number in issueChange. */
+  manualIssueNumber?: string;
   routineExecution?: {
     routineId: string; routineName: string; scheduledAt: string; revision: number;
     /** The plan reminds only when the result changed (R2-06 monitoring). */
@@ -131,6 +134,8 @@ export interface TaskRecord {
     manual?: true;
     /** New mail in this folder started the run (R2-19); `count` mails, all in mailSnapshot or counted there. */
     mail?: { mailbox: string; count: number };
+    /** Only the verified transition that started this run, never the Issue body. */
+    issueChange?: IssueChange;
     /** When the plan's instructions were last set, as of admission; the 动态 card says 按 10/24 的偏好生成. */
     promptUpdatedAt?: string;
   };

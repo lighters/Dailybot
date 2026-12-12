@@ -1,0 +1,458 @@
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, expect, test } from 'vitest';
+import { createHttpServer } from '../src/api/routes.js';
+import { openApplication, type Application } from '../src/app/bootstrap.js';
+import type { BotRoutine } from '../src/bots/workspace.js';
+import { buildConversationInstructions, buildModelInput } from '../src/runtime/instructions.js';
+
+const source = { connectorId: 'gitee', resource: 'team/widgets', revision: 1 };
+const other = { ...source, resource: 'team/docs' };
+const issueWatch = { number: 'I8ABC' };
+const plan = { name: '跟进问题', prompt: '整理下一步', intervalMinutes: 60, requestId: 'plan', appSource: source, issueWatch };
+const path = '/api/v5/repos/team/widgets/issues/I8ABC';
+const issue = { id: 501, number: 'I8ABC', state: 'open', html_url: 'https://gitee.com/team/widgets/issues/I8ABC' };
+let app: Application;
+let server: Awaited<ReturnType<typeof createHttpServer>> | undefined;
+let dir: string;
+let botId: string;
+let requests: string[];
+let respond: () => Response | Promise<Response>;
+
+async function open() {
+  app = await openApplication({
+    dataDir: dir, delayMs: 1, testSimulation: true,
+    connectorFetch: async (input, init) => {
+      const url = new URL(String(input));
+      if (url.pathname === '/api/v5/user') return Response.json({ login: 'fixture' });
+      if (url.pathname === '/api/v5/user/repos') return Response.json([source, other].map(s => ({ full_name: s.resource })));
+      const repo = url.pathname.match(/^\/api\/v5\/repos\/(team\/(?:widgets|docs))$/u);
+      if (repo) return Response.json({ full_name: repo[1] });
+      requests.push(`${init?.method ?? 'GET'} ${url.origin}${url.pathname}`);
+      return url.pathname === path ? respond() : new Response('', { status: 404 });
+    },
+  });
+  app.workspace.close();
+}
+
+beforeEach(async () => {
+  dir = await mkdtemp(join(tmpdir(), 'dailybot-issue-watch-'));
+  requests = [];
+  respond = () => Response.json(issue);
+  await open();
+  botId = app.bots.create({ name: '项目助理' }, 'bot').bot.botId;
+  await app.connectors.install('gitee', { token: 'fixture' });
+  await app.connectors.setGrant(botId, 'gitee', [source.resource, other.resource]);
+  requests.length = 0;
+});
+
+afterEach(async () => {
+  await server?.close();
+  server = undefined;
+  await app?.close();
+  await rm(dir, { recursive: true, force: true });
+});
+
+const current = () => app.workspace.details(botId).routines[0];
+const due = () => Date.parse(current().nextRunAt!);
+const tick = () => app.workspace.tick(due());
+const call = `GET https://gitee.com${path}`;
+
+test('only the form enables a scoped, recurring Issue check and a replay cannot change its target', async () => {
+  const api = server = await createHttpServer(app);
+  const url = `/api/bots/${botId}/routines`;
+  const create = (input: object) => api.inject({ method: 'POST', url, payload: { ...plan, ...input } });
+  for (const number of ['i8abc', '123', 'I123/other', 'I?#', 'I' + 'X'.repeat(64)]) {
+    expect((await create({ issueWatch: { number } })).statusCode).toBe(400);
+  }
+  for (const input of [
+    { appSource: undefined }, { trigger: { source: 'imap', mailbox: 'INBOX' } },
+    { schedule: { kind: 'once', at: new Date(Date.now() + 60_000).toISOString() } },
+  ]) expect((await create(input)).statusCode).toBeGreaterThanOrEqual(400);
+  const result = await create({ issueWatchStatus: { baseline: 'closed' } });
+  expect(result.statusCode, result.body).toBe(201);
+  const saved = result.json<BotRoutine>();
+  expect(saved.issueWatch).toEqual(issueWatch);
+  expect(saved.issueWatchStatus).toBeUndefined();
+  expect((await create({})).json().id).toBe(saved.id);
+  expect((await create({ issueWatch: { number: 'I8ABD' } })).statusCode).toBe(409);
+  const patch = (expectedRevision: number, changes: object) => api.inject({
+    method: 'PATCH', url: `${url}/${saved.id}`, payload: { expectedRevision, patch: changes },
+  });
+  expect((await patch(1, { appSource: other })).statusCode).toBe(409);
+  expect((await patch(1, { appSource: null })).statusCode).toBe(409);
+  expect((await patch(1, { name: '新计划' })).json().issueWatch).toEqual(issueWatch);
+  expect(requests).toEqual([]);
+  const check = (expectedRevision: number) => api.inject({
+    method: 'POST', url: `${url}/${saved.id}/issue-watch/check`, payload: { expectedRevision },
+  });
+  expect((await check(1)).statusCode).toBe(409);
+  const first = await check(2);
+  expect(first.statusCode, first.body).toBe(200);
+  expect(first.json().issueWatchStatus).toEqual({ state: 'open', baseline: 'open', checkedAt: expect.any(String) });
+  respond = () => Response.json({ ...issue, state: 'closed' });
+  expect((await check(2)).json().issueWatchStatus).toMatchObject({ state: 'closed', baseline: 'open' });
+  expect(requests).toEqual([call, call]);
+  expect(current().nextRunAt).toBe(saved.nextRunAt);
+  expect(app.tasks.list()).toEqual([]);
+  expect((await patch(2, { appSource: other, issueWatch })).statusCode).toBe(200);
+  expect(current().issueWatchStatus).toBeUndefined();
+  expect((await patch(3, { issueWatch: null, appSource: null })).statusCode).toBe(200);
+  expect(current().issueWatch).toBeUndefined();
+  expect((await check(4)).statusCode).toBe(409);
+});
+
+test('the first and unchanged checks cost zero calls, and a change starts exactly one read-only run', async () => {
+  const routine = app.workspace.createRoutine(botId, plan);
+  await tick();
+  expect(current().issueWatchStatus).toMatchObject({ baseline: 'open', state: 'open' });
+  expect(due()).toBeGreaterThan(Date.parse(routine.nextRunAt!));
+  await tick();
+  expect(requests).toEqual([call, call]);
+  expect(app.tasks.list()).toEqual([]);
+  for (const table of ['calls', 'outbox', 'messages']) {
+    expect(app.store.db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get()).toEqual({ n: 0 });
+  }
+  respond = () => Response.json({ ...issue, state: 'progressing', title: 'external-title', body: 'external-body' });
+  const when = due();
+  await Promise.all([app.workspace.tick(when), app.workspace.tick(when)]);
+  expect(requests).toEqual([call, call, call]);
+  expect(app.tasks.list()).toHaveLength(1);
+  const task = app.tasks.get(current().lastTaskId!);
+  expect(task.appSource).toEqual(source);
+  expect(task.connectorGrants?.[0].resources).toEqual([source.resource]);
+  expect(task.routineExecution).toMatchObject({
+    scheduledAt: new Date(when).toISOString(), issueChange: { number: issue.number, from: 'open', to: 'progressing' },
+  });
+  expect(buildModelInput(task)).toContain('"issueChange"');
+  const instructions = buildConversationInstructions({
+    task, live: true, allowedCreate: false, allowedRoutine: false, allowedDelegate: false, toolNames: [],
+  });
+  expect(instructions).toContain('routineExecution.issueChange');
+  expect(JSON.stringify([task, current()])).not.toMatch(/external-title|external-body/u);
+  expect(buildModelInput(task)).not.toContain('issueWatch');
+  expect(current().issueWatchStatus?.baseline).toBe('open');
+  app.tasks.finish(task.taskId, 'succeeded', '问题已转为进行中');
+  expect(current().issueWatchStatus?.baseline).toBe('progressing');
+  await tick();
+  expect(app.tasks.list()).toHaveLength(1);
+  expect(current().lastTaskId).toBe(task.taskId);
+});
+
+test('a manual run is independent of the check, and the baseline survives a host restart and preview', async () => {
+  const { id } = app.workspace.createRoutine(botId, plan);
+  const run = () => app.workspace.runRoutineNow(botId, id, 'now');
+  const manual = run();
+  expect(manual.routineExecution?.manual).toBe(true);
+  expect(manual.routineExecution?.issueChange).toBeUndefined();
+  app.tasks.finish(manual.taskId, 'succeeded', '本次单独运行');
+  expect(current().issueWatchStatus).toBeUndefined();
+  expect(requests).toEqual([]);
+  await tick();
+  const next = current().nextRunAt;
+  await app.close();
+  await open();
+  expect(run().taskId).toBe(manual.taskId);
+  respond = () => Response.json({ ...issue, state: 'rejected' });
+  await app.workspace.checkIssueNow(botId, id, 1);
+  expect(current().nextRunAt).toBe(next);
+  expect(current().issueWatchStatus).toMatchObject({ state: 'rejected', baseline: 'open' });
+  await tick();
+  const automatic = app.tasks.get(current().lastTaskId!);
+  expect(automatic.routineExecution?.issueChange).toEqual({ number: issue.number, from: 'open', to: 'rejected' });
+  await app.waitForTask(automatic.taskId);
+  expect(app.tasks.get(automatic.taskId).status).toBe('succeeded');
+  expect(app.store.calls(automatic.taskId)).toBeGreaterThan(0);
+  await app.close();
+  await open();
+  expect(current().issueWatchStatus?.baseline).toBe('rejected');
+  await tick();
+  expect(app.tasks.list()).toHaveLength(2);
+});
+
+test.each(['failed', 'cancelled', 'empty', 'truncated'])('a %s run leaves the change for the next check', async failure => {
+  app.workspace.createRoutine(botId, plan);
+  await tick();
+  respond = () => Response.json({ ...issue, state: 'closed' });
+  await tick();
+  const id = current().lastTaskId!;
+  if (failure === 'cancelled') {
+    app.tasks.requestCancel(id);
+    app.tasks.settleCancel(id);
+  } else if (failure === 'failed') {
+    app.tasks.finish(id, 'failed', undefined, '模拟失败');
+  } else {
+    if (failure === 'truncated') app.tasks.patch(id, { responseTruncated: true });
+    app.tasks.finish(id, 'succeeded', failure === 'empty' ? ' ' : '未完成');
+  }
+  expect(current().issueWatchStatus).toMatchObject({ baseline: 'open', state: 'closed' });
+  await tick();
+  expect(current().lastTaskId).not.toBe(id);
+  expect(app.tasks.get(current().lastTaskId!).routineExecution?.issueChange?.from).toBe('open');
+  app.tasks.finish(current().lastTaskId!, 'succeeded', '已完成');
+  expect(current().issueWatchStatus?.baseline).toBe('closed');
+});
+
+test('a blocked change waits without re-polling every tick and rechecks when budget is restored', async () => {
+  app.store.put('settings', 'model', { mode: 'chatgpt', providerId: 'fixture', modelId: 'fixture' });
+  app.store.put('settings', 'model-budget', { dailyLiveRequests: 0, perTaskRequests: 12 });
+  app.workspace.createRoutine(botId, plan);
+  await tick();
+  await tick();
+  expect(requests).toHaveLength(2);
+  expect(current().lastError).toBeUndefined();
+  const when = due();
+  respond = () => Response.json({ ...issue, state: 'progressing' });
+  await tick();
+  await app.workspace.tick(when + 1000);
+  await app.workspace.tick(when + 2000);
+  expect(current().lastError).toContain('预算');
+  expect(due()).toBe(when);
+  expect(app.tasks.list()).toEqual([]);
+  expect(requests).toHaveLength(3);
+  app.store.remove('settings', 'model');
+  respond = () => Response.json({ ...issue, state: 'closed' });
+  await tick();
+  const task = app.tasks.get(current().lastTaskId!);
+  expect(task.routineExecution?.issueChange).toMatchObject({ from: 'open', to: 'closed' });
+  expect(current().lastError).toBeUndefined();
+  app.tasks.finish(task.taskId, 'succeeded', '已关闭');
+});
+
+test('throttling and outages skip one occurrence without resetting, and a different Issue at the same URL pauses the plan', async () => {
+  app.workspace.createRoutine(botId, plan);
+  await tick();
+  for (const status of [429, 503]) {
+    const when = due();
+    respond = () => new Response('private-upstream-error', { status });
+    await tick();
+    await app.workspace.tick(when + 1000);
+    expect(current().lastError).toContain('下次按计划再试');
+    expect(due()).toBeGreaterThan(when);
+    expect(current().paused).toBe(false);
+  }
+  expect(requests).toHaveLength(3);
+  respond = () => Response.json({ ...issue, id: 502, state: 'closed' });
+  await tick();
+  expect(current().paused).toBe(true);
+  expect(current().lastError).toContain('身份');
+  expect(current().issueWatchStatus).toMatchObject({ state: 'open', baseline: 'open' });
+  expect(app.tasks.list()).toEqual([]);
+});
+
+test('only the same watched Issue supplies an earlier reply and delivery, including manual runs', async () => {
+  const { id } = app.workspace.createRoutine(botId, { ...plan, notifyOnlyOnChange: true, saveResults: true });
+  const edit = (watch: typeof issueWatch | null) =>
+    app.workspace.updateRoutine(botId, id, { issueWatch: watch }, current().revision);
+  const run = (requestId: string) => {
+    const task = app.workspace.runRoutineNow(botId, id, requestId);
+    app.tasks.finish(task.taskId, 'succeeded', `第 ${requestId} 次的结果`);
+    return app.tasks.get(task.taskId);
+  };
+  const first = run('first');
+  expect(buildModelInput(first)).not.toContain(issue.number);
+  edit({ number: 'I8ABD' });
+  const another = run('another');
+  expect(another.previousRun).toBeUndefined();
+  expect(app.deliverables.period(another)?.previous).toBeUndefined();
+  edit(null);
+  const removed = run('removed');
+  expect(removed.previousRun).toBeUndefined();
+  expect(app.deliverables.period(removed)?.previous).toBeUndefined();
+  edit(issueWatch);
+  await tick();
+  respond = () => Response.json({ ...issue, state: 'progressing' });
+  await tick();
+  const automaticId = current().lastTaskId!;
+  app.tasks.finish(automaticId, 'succeeded', '已经开始处理');
+  const automatic = app.tasks.get(automaticId);
+  expect(automatic.previousRun?.taskId).toBe(first.taskId);
+  expect(app.deliverables.period(automatic)?.previous?.taskId).toBe(first.taskId);
+  const final = run('final');
+  expect(final.previousRun?.taskId).toBe(automaticId);
+  expect(app.deliverables.period(final)?.previous?.taskId).toBe(automaticId);
+});
+
+test.each([401, 403, 404])('a refused Issue request (%i) pauses the plan without exposing the response', async status => {
+  app.workspace.createRoutine(botId, plan);
+  respond = () => new Response('private-upstream-error', { status });
+  await tick();
+  await tick();
+  expect(requests).toEqual([call]);
+  expect(current().paused).toBe(true);
+  expect(current().lastError).toBeTruthy();
+  expect(JSON.stringify(current())).not.toContain('private-upstream-error');
+  expect(current().issueWatchStatus).toBeUndefined();
+  expect(app.tasks.list()).toEqual([]);
+});
+
+function holdCheck() {
+  let release!: () => void;
+  let enter!: () => void;
+  const waiting = new Promise<void>(resolve => { release = resolve; });
+  const entered = new Promise<void>(resolve => { enter = resolve; });
+  respond = async () => {
+    enter();
+    await waiting;
+    return Response.json({ ...issue, state: 'closed' });
+  };
+  return { entered, release };
+}
+
+test.each(['pause', 'edit', 'delete', 'manual', 'close'])('a pending response is ignored after %s', async change => {
+  const { id } = app.workspace.createRoutine(botId, plan);
+  await tick();
+  const { entered, release } = holdCheck();
+  const pending = tick();
+  await entered;
+  const closing = change === 'close' ? app.close() : undefined;
+  try {
+    if (change === 'pause') app.workspace.setRoutine(botId, id, true);
+    if (change === 'edit') app.workspace.updateRoutine(botId, id, { name: '已编辑' }, 1);
+    if (change === 'delete') app.workspace.deleteRoutine(botId, id, 1);
+    if (change === 'manual') {
+      const task = app.workspace.runRoutineNow(botId, id, 'manual');
+      app.tasks.finish(task.taskId, 'succeeded', '单独运行');
+    }
+  } finally {
+    release();
+  }
+  await pending;
+  if (closing) {
+    await closing;
+    await open();
+  }
+  if (change === 'delete') expect(current()).toBeUndefined();
+  else expect(current().issueWatchStatus).toMatchObject({ state: 'open', baseline: 'open' });
+  expect(app.tasks.list()).toHaveLength(change === 'manual' ? 1 : 0);
+});
+
+test('revocation during a check discards the result, and a replacement account needs an explicit watch choice', async () => {
+  const { id } = app.workspace.createRoutine(botId, plan);
+  await tick();
+  const { entered, release } = holdCheck();
+  const pending = tick();
+  await entered;
+  try {
+    await app.connectors.setGrant(botId, 'gitee', [other.resource]);
+  } finally {
+    release();
+  }
+  await pending;
+  expect(current().paused).toBe(true);
+  expect(current().issueWatchStatus?.state).toBe('open');
+  expect(() => app.workspace.setRoutine(botId, id, false)).toThrow('授权');
+  await app.connectors.install('gitee', { token: 'replacement' });
+  await app.connectors.setGrant(botId, 'gitee', [source.resource]);
+  const appSource = { ...source, revision: 2 };
+  expect(() => app.workspace.updateRoutine(botId, id, { appSource }, current().revision)).toThrow('重新指定');
+  app.workspace.updateRoutine(botId, id, { appSource, issueWatch }, current().revision);
+  expect(current().issueWatchStatus).toBeUndefined();
+  app.workspace.setRoutine(botId, id, false);
+  await tick();
+  expect(current().issueWatchStatus?.baseline).toBe('closed');
+  expect(app.tasks.list()).toEqual([]);
+});
+
+test('an interrupted connection change blocks even the first check, without reading another repository', async () => {
+  const { id } = app.workspace.createRoutine(botId, plan);
+  app.store.put('connector-change', 'gitee', { kind: 'install', connectionRevision: 1 });
+  await expect(app.workspace.checkIssueNow(botId, id, 1)).rejects.toThrow('更新');
+  await tick();
+  expect(current().paused).toBe(true);
+  expect(requests).toEqual([]);
+  expect(app.tasks.list()).toEqual([]);
+  app.store.remove('connector-change', 'gitee');
+  app.workspace.setRoutine(botId, id, false);
+  await tick();
+  expect(current().issueWatchStatus?.baseline).toBe('open');
+});
+
+test('a calendar plan ends after its final check even when it did not run', async () => {
+  const { id } = app.workspace.createRoutine(botId, {
+    ...plan, schedule: { kind: 'calendar', timeZone: 'Asia/Shanghai', weekdays: [0, 1, 2, 3, 4, 5, 6], times: ['09:00'] },
+  });
+  const until = new Date(due() + 8 * 3_600_000).toISOString().slice(0, 10);
+  app.workspace.updateRoutine(botId, id, { until }, 1);
+  await tick();
+  expect(current().paused).toBe(true);
+  expect(current().lastError).toContain('截止日期');
+  expect(current().issueWatchStatus?.baseline).toBe('open');
+  expect(app.tasks.list()).toEqual([]);
+});
+
+test('an explicit check and the scheduled check cannot race the same plan', async () => {
+  const { id } = app.workspace.createRoutine(botId, plan);
+  const { entered, release } = holdCheck();
+  const first = app.workspace.checkIssueNow(botId, id, 1);
+  await entered;
+  try {
+    await expect(app.workspace.checkIssueNow(botId, id, 1)).rejects.toThrow('正在核对');
+    await tick();
+    app.workspace.setRoutine(botId, id, true);
+  } finally {
+    release();
+  }
+  await expect(first).rejects.toThrow('变更');
+  expect(requests).toEqual([call]);
+  expect(current().issueWatchStatus).toBeUndefined();
+});
+
+test('an admission rollback saves neither the new observation nor the task, and recovery still processes the change', async () => {
+  const { id } = app.workspace.createRoutine(botId, plan);
+  await tick();
+  const original = app.store.put.bind(app.store);
+  const when = due();
+  respond = () => Response.json({ ...issue, state: 'closed' });
+  app.store.put = (kind, key, value) => {
+    if (kind === 'bot-routine' && (value as BotRoutine).lastTaskId) throw new Error('simulated interrupted cursor write');
+    original(kind, key, value);
+  };
+  try {
+    await tick();
+  } finally {
+    app.store.put = original;
+  }
+  expect(current().paused).toBe(true);
+  expect(current().issueWatchStatus).toMatchObject({ state: 'open', baseline: 'open' });
+  expect(due()).toBe(when);
+  expect(app.tasks.list()).toEqual([]);
+  expect(app.store.db.prepare('SELECT COUNT(*) AS n FROM outbox').get()).toEqual({ n: 0 });
+  app.workspace.setRoutine(botId, id, false);
+  await tick();
+  const taskId = current().lastTaskId!;
+  await app.close();
+  await open();
+  await app.waitForTask(taskId);
+  expect(app.tasks.get(taskId).status).toBe('succeeded');
+  expect(current().issueWatchStatus).toMatchObject({ state: 'closed', baseline: 'closed' });
+  await tick();
+  expect(app.tasks.list()).toHaveLength(1);
+});
+
+test('only the current watch can consume a completion, even after the user switches away and back', async () => {
+  const { id } = app.workspace.createRoutine(botId, plan);
+  await tick();
+  respond = () => Response.json({ ...issue, state: 'closed' });
+  await tick();
+  const taskId = current().lastTaskId!;
+  app.workspace.updateRoutine(botId, id, { issueWatch: null }, 1);
+  app.workspace.updateRoutine(botId, id, { issueWatch }, 2);
+  respond = () => Response.json({ ...issue, state: 'progressing' });
+  await app.workspace.checkIssueNow(botId, id, 3);
+  app.tasks.finish(taskId, 'succeeded', '旧计划的回复');
+  expect(current().issueWatchStatus?.baseline).toBe('progressing');
+});
+
+test('a plan-management tool cannot reveal the watched issue or cancel the condition when changing the instructions', async () => {
+  const { id } = app.workspace.createRoutine(botId, plan);
+  await tick();
+  const message = app.tasks.send(botId, '修改跟进问题计划的工作内容', 'edit');
+  const injected = { action: 'update' as const, routineId: id, expectedRevision: 1, prompt: '整理进展', issueWatch: null };
+  expect(buildModelInput(message)).not.toContain(issue.number);
+  const receipt = app.workspace.executeForTask(message.taskId, injected);
+  expect(JSON.stringify(receipt)).not.toMatch(/I8ABC|issueWatch/u);
+  expect(current().issueWatch).toEqual(issueWatch);
+  expect(current().issueWatchStatus?.baseline).toBe('open');
+});
