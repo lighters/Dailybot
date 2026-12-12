@@ -18,7 +18,7 @@ type Props = {
   disabled: boolean;
   onPick: (open: boolean) => void;
   onSaved: (grant: GrantedResources) => void;
-  onReload: () => void;
+  onReload: (intent?: 'reconnect') => void;
 };
 
 export function MarketAccess({ entry, grant, assistant, picking, disabled, onPick, onSaved, onReload }: Props) {
@@ -88,6 +88,7 @@ export function MarketAccess({ entry, grant, assistant, picking, disabled, onPic
           grantedTitles={titles}
           onSaved={received}
           onReload={onReload}
+          onReconnect={() => onReload('reconnect')}
           onCancel={() => onPick(false)}
         />
       ) : link && !direct ? (

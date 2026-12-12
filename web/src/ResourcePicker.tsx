@@ -3,7 +3,7 @@ import { RESOURCE_INPUT_CHARACTERS, type ConnectorResource, type ConnectorResour
 import type { ConnectorCatalogEntry, GrantedResources } from '../../src/connectors/framework/service';
 import { distinctTitles, MAX_GRANTED_RESOURCES } from '../../src/contracts/app-source';
 import { api } from './api';
-import { checkResource, grantTitle, saveGrant, sendOnly } from './connector-catalog';
+import { checkResource, grantRecovery, grantTitle, saveGrant, sendOnly } from './connector-catalog';
 import { Icon } from './icons';
 import { SettingsButton } from './SettingsButton';
 import { SettingsNotice } from './SettingsGroup';
@@ -54,22 +54,23 @@ type Props = {
   onSaved: (grant: GrantedResources) => void;
   onCancel: () => void;
   onReload?: () => void;
+  onReconnect?: () => void;
 };
 
-export function ResourcePicker({ botId, entry, granted, grantedTitles, onSaved, onCancel, onReload }: Props) {
+export function ResourcePicker({ botId, entry, granted, grantedTitles, onSaved, onCancel, onReload, onReconnect }: Props) {
   const [items, setItems] = useState<ConnectorResource[]>([]);
   const [verified, setVerified] = useState<ConnectorResource[]>([]);
   const [page, setPage] = useState(0);
   const [hasMore, setHasMore] = useState(false);
   const [chosen, setChosen] = useState(() => new Set(granted));
   const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState('');
+  const [loadError, setLoadError] = useState<Error>();
   const [warnings, setWarnings] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState<Error>();
   const [pasted, setPasted] = useState('');
   const [checking, setChecking] = useState(false);
-  const [pasteError, setPasteError] = useState('');
+  const [pasteError, setPasteError] = useState<Error>();
   const [query, setQuery] = useState('');
   const [onlyChosen, setOnlyChosen] = useState(false);
   const [limit, setLimit] = useState(PAGE_SIZE);
@@ -79,10 +80,14 @@ export function ResourcePicker({ botId, entry, granted, grantedTitles, onSaved, 
   const continueAt = useRef<number>(undefined);
   const revision = entry.install?.revision;
   const url = `/api/connectors/${entry.id}/resources`;
+  const recovery = grantRecovery([loadError, pasteError, error], onReload, onReconnect);
+  const expired = recovery?.expired;
+  // Removing grants still works offline. Do not offer a no-op save or new access after expiry.
+  const needsLogin = expired && (chosen.size >= granted.length || [...chosen].some(id => !granted.includes(id)));
   const load = useCallback(async (next: number) => {
     const request = ++version.current;
     setLoading(true);
-    setLoadError('');
+    setLoadError(undefined);
     try {
       const suffix = revision === undefined ? '' : `&revision=${revision}`;
       const result = await api<ConnectorResourcePage>(`${url}?page=${next}${suffix}`);
@@ -94,7 +99,7 @@ export function ResourcePicker({ botId, entry, granted, grantedTitles, onSaved, 
       setHasMore(result.hasMore);
       setPage(next);
     } catch (e) {
-      if (request === version.current) setLoadError((e as Error).message);
+      if (request === version.current) setLoadError(e as Error);
     } finally {
       if (request === version.current) setLoading(false);
     }
@@ -113,7 +118,7 @@ export function ResourcePicker({ botId, entry, granted, grantedTitles, onSaved, 
   }
 
   function toggle(id: string) {
-    setError('');
+    if (!expired) setError(undefined);
     setChosen(current => {
       const next = new Set(current);
       if (!next.delete(id)) next.add(id);
@@ -123,32 +128,33 @@ export function ResourcePicker({ botId, entry, granted, grantedTitles, onSaved, 
 
   // A checked link can finish before the first list. Keep it across late pages, retries and duplicate results.
   async function add() {
-    if (!pasted.trim() || saving || checking) return;
+    if (!pasted.trim() || saving || checking || expired) return;
     setChecking(true);
-    setPasteError('');
+    setPasteError(undefined);
     try {
       const { resource } = await checkResource(entry, pasted);
       setVerified(current => [resource, ...current.filter(item => item.id !== resource.id)]);
       setChosen(current => new Set(current).add(resource.id));
       setPasted('');
-      setError('');
+      setError(undefined);
       search('', false);
     } catch (e) {
-      setPasteError((e as Error).message);
+      setPasteError(e as Error);
     } finally {
       setChecking(false);
     }
   }
 
   async function save() {
-    if (saving || checking || pasted.trim() || chosen.size > MAX_GRANTED_RESOURCES) return;
+    if (saving || checking || needsLogin || pasted.trim() || chosen.size > MAX_GRANTED_RESOURCES) return;
     setSaving(true);
-    setError('');
+    setError(undefined);
     try {
       const saved = await saveGrant(botId, entry, granted, [...chosen]);
       onSaved(saved);
+      if (expired) onReload?.();
     } catch (e) {
-      setError((e as Error).message);
+      setError(e as Error);
       setSaving(false);
     }
   }
@@ -187,14 +193,14 @@ export function ResourcePicker({ botId, entry, granted, grantedTitles, onSaved, 
             spellCheck={false}
             autoComplete="off"
             readOnly={busy}
-            onChange={event => { setPasted(event.target.value); setPasteError(''); }}
+            onChange={event => { setPasted(event.target.value); if (!expired) setPasteError(undefined); }}
           />
-          <SettingsButton type="submit" disabled={busy || !pasted.trim()}>
+          <SettingsButton type="submit" disabled={busy || expired || !pasted.trim()}>
             {checking ? '检查中…' : '加入列表'}
           </SettingsButton>
         </form>
       )}
-      {pasteError && <p className="settings-notice error" id={pasteErrorId} role="alert">{pasteError}</p>}
+      {pasteError && <p className="settings-notice error" id={pasteErrorId} role="alert">{pasteError.message}</p>}
       {warnings.map(warning => <p className="resource-note resource-warning" key={warning}>{warning}</p>)}
       {(rows.length > SEARCH_THRESHOLD || query || hasMore || onlyChosen) && (
         <div className="resource-filters">
@@ -209,7 +215,8 @@ export function ResourcePicker({ botId, entry, granted, grantedTitles, onSaved, 
       <div className="connector-picker-list" ref={list}>
         {matching.slice(0, limit).map(item => (
           <label key={item.id}>
-            <input type="checkbox" checked={chosen.has(item.id)} disabled={saving} onChange={() => toggle(item.id)} />
+            <input type="checkbox" checked={chosen.has(item.id)} onChange={() => toggle(item.id)}
+              disabled={saving || (expired && !chosen.has(item.id) && !granted.includes(item.id))} />
             <span>{item.name}</span>
             {sendOnly(entry.id, item.id) ? <small>仅发送</small> : item.private && <small>私有</small>}
           </label>
@@ -218,20 +225,20 @@ export function ResourcePicker({ botId, entry, granted, grantedTitles, onSaved, 
           <small>{query || onlyChosen ? '没有匹配的内容' : emptyListNote(entry, '上面')}</small>
         )}
         {loading && <SettingsNotice>正在读取可用内容…</SettingsNotice>}
-        {loadError && <SettingsNotice error>{loadError}</SettingsNotice>}
+        {loadError && <SettingsNotice error>{loadError.message}</SettingsNotice>}
         {matching.length > limit ? (
           <SettingsButton onClick={() => nextPage(true)}>显示更多</SettingsButton>
-        ) : !loading && (loadError || (hasMore && !onlyChosen)) && (
+        ) : !loading && !expired && (loadError || (hasMore && !onlyChosen)) && (
           <SettingsButton disabled={saving} onClick={() => nextPage(false)}>{loadError ? '重新加载' : '加载更多'}</SettingsButton>
         )}
       </div>
-      {error && <SettingsNotice error>{error}</SettingsNotice>}
+      {error && <SettingsNotice error>{error.message}</SettingsNotice>}
       {over && <SettingsNotice error>最多选择 {MAX_GRANTED_RESOURCES} 项，请取消部分勾选。</SettingsNotice>}
       <div className="connector-form-actions">
-        <span role="status">{pasted.trim() ? '请先加入或清空链接' : `已选 ${chosen.size} 项`}</span>
-        {error && onReload && <SettingsButton disabled={busy} onClick={onReload}>刷新授权</SettingsButton>}
-        <SettingsButton disabled={saving} onClick={onCancel}>取消</SettingsButton>
-        <SettingsButton className="primary" busy={saving} disabled={busy || over || empty || Boolean(pasted.trim())}
+        <span role="status">{expired ? '连接已失效' : pasted.trim() ? '请先加入或清空链接' : `已选 ${chosen.size} 项`}</span>
+        {recovery && <SettingsButton disabled={busy} onClick={() => recovery.run()}>{recovery.label}</SettingsButton>}
+        <SettingsButton disabled={saving} onClick={expired && onReload ? () => onReload() : onCancel}>取消</SettingsButton>
+        <SettingsButton className="primary" busy={saving} disabled={busy || needsLogin || over || empty || Boolean(pasted.trim())}
           onClick={() => void save()}>
           {saving ? '保存中…' : !chosen.size && granted.length ? '撤销全部授权' : '保存'}
         </SettingsButton>

@@ -3,7 +3,7 @@ import type { ConnectorResource } from '../../src/connectors/framework/contract'
 import type { ConnectorCatalogEntry, GrantedResources } from '../../src/connectors/framework/service';
 import { MAX_GRANTED_RESOURCES } from '../../src/contracts/app-source';
 import type { WorkLink } from '../../src/contracts/work-link';
-import { checkResource, saveGrant } from './connector-catalog';
+import { checkResource, grantRecovery, saveGrant } from './connector-catalog';
 import type { MarketAssistant } from './settings-context';
 import { SettingsButton } from './SettingsButton';
 import { checkedLinkMatches, linkScope, linkService, matchesService } from './work-link-draft';
@@ -18,7 +18,7 @@ type Props = {
   onReview: (open: boolean) => void;
   onSaved: (grant: GrantedResources, checked: ConnectorResource) => void;
   onExisting: (checked: ConnectorResource) => void;
-  onReload: () => void;
+  onReload: (intent?: 'reconnect') => void;
 };
 
 const boundary = (link: WorkLink) => {
@@ -33,7 +33,8 @@ const boundary = (link: WorkLink) => {
 export function LinkGrant({ assistant, entry, grant, link, disabled, reviewing, onReview, onSaved, onExisting, onReload }: Props) {
   const [checked, setChecked] = useState<ConnectorResource>();
   const [pending, setPending] = useState<'check' | 'save'>();
-  const [error, setError] = useState('');
+  const [error, setError] = useState<Error>();
+  const recovery = grantRecovery([error], onReload, () => onReload('reconnect'));
   const box = useRef<HTMLDivElement>(null);
   const attempt = useRef(0);
   useLayoutEffect(() => () => { attempt.current += 1; }, []);
@@ -55,7 +56,7 @@ export function LinkGrant({ assistant, entry, grant, link, disabled, reviewing, 
     const request = ++attempt.current;
     setPending('check');
     onReview(true);
-    setError('');
+    setError(undefined);
     try {
       const { resource } = await checkResource(entry, link.url);
       if (request !== attempt.current) return;
@@ -68,7 +69,7 @@ export function LinkGrant({ assistant, entry, grant, link, disabled, reviewing, 
       if (full) throw new Error('这份文档尚未授权。已达授权上限，请取消后在「调整授权」中移除不需要的资料。');
       setChecked(resource);
     } catch (e) {
-      if (request === attempt.current) setError((e as Error).message);
+      if (request === attempt.current) setError(e as Error);
     } finally {
       if (request === attempt.current) setPending(undefined);
     }
@@ -77,32 +78,35 @@ export function LinkGrant({ assistant, entry, grant, link, disabled, reviewing, 
     if (pending || !checked) return;
     const request = ++attempt.current;
     setPending('save');
-    setError('');
+    setError(undefined);
     try {
       const next = await saveGrant(assistant.botId, entry, resources, [...resources, checked.id]);
       if (request === attempt.current) onSaved(next, checked);
     } catch (e) {
-      if (request === attempt.current) setError((e as Error).message);
+      if (request === attempt.current) setError(e as Error);
     } finally {
       if (request === attempt.current) setPending(undefined);
     }
   }
-  function close() {
+  function close(after?: () => void) {
     attempt.current += 1;
     setPending(undefined);
-    setError('');
+    setError(undefined);
     setChecked(undefined);
     onReview(false);
+    after?.();
   }
   return (
     <div ref={box} className="market-link-target" tabIndex={-1} role="group" aria-label="草稿链接授权">
       <span>来自草稿 · <bdi>{checked?.name || linkScope(link)}</bdi></span>
       <p>{checked ? boundary(link) : '核对链接后再决定是否授权。'}</p>
-      {error && <p role="alert">{error}</p>}
+      {error && <p role="alert">{error.message}</p>}
       <div>
-        {reviewing && <SettingsButton disabled={pending === 'save'} onClick={close}>取消</SettingsButton>}
-        {error && <SettingsButton onClick={() => { close(); onReload(); }}>刷新授权</SettingsButton>}
-        {checked ? (
+        {reviewing && <SettingsButton disabled={pending === 'save'} onClick={() => close(recovery?.expired ? onReload : undefined)}>
+          取消
+        </SettingsButton>}
+        {recovery && <SettingsButton onClick={() => close(recovery.run)}>{recovery.label}</SettingsButton>}
+        {recovery?.expired ? null : checked ? (
           <SettingsButton className="primary" busy={pending === 'save'} onClick={() => void confirm()}>
             {pending === 'save' ? '保存中…' : <>授权给 <bdi>{assistant.name}</bdi></>}
           </SettingsButton>

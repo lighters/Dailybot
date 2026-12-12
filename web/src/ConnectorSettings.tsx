@@ -54,7 +54,7 @@ type ConnectorSettingsViewProps = {
   assistant?: MarketAssistant;
   grants?: ConnectorCatalog['grants'];
   onSaved?: (id: string, grant: GrantedResources) => void;
-  onReload?: () => void;
+  onReload?: (reconnectId?: string) => void;
   spotlight?: string;
   editing?: string;
   busy: boolean;
@@ -191,9 +191,11 @@ export function ConnectorSettingsView(props: ConnectorSettingsViewProps) {
                         props.onSaved?.(entry.id, grant);
                         setPicking(undefined);
                       }}
-                      onReload={() => {
+                      onReload={intent => {
                         setPicking(undefined);
-                        props.onReload?.();
+                        // A row that needs login disappears from the connected-only filter.
+                        if (intent === 'reconnect') setView('apps');
+                        props.onReload?.(intent === 'reconnect' ? entry.id : undefined);
                       }}
                     />
                   )}
@@ -389,7 +391,13 @@ function Market({ assistant, target }: { assistant?: MarketAssistant; target?: s
       spotlight={target}
       assistant={assistant}
       grants={catalog.grants}
-      onReload={() => void refresh()}
+      onReload={reconnectId => {
+        // Re-read the account before offering setup. A different tab might already have reconnected it.
+        firstTarget.current = reconnectId;
+        setBusy(true);
+        marketChanged('connectors');
+        void refresh().finally(() => setBusy(false));
+      }}
       onSaved={(id, grant) => {
         setCatalog(previous => previous && ({ ...previous, grants: { ...previous.grants, [id]: grant } }));
         marketChanged('connectors');

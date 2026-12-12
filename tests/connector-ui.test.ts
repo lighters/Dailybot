@@ -6,6 +6,8 @@ import type { LoginView } from '../src/connectors/framework/login';
 import type { ConnectorCatalogEntry } from '../src/connectors/framework/service';
 import { connectorUsable, emptyListNote, grantLine, grantTitle, pickerRows, ResourcePicker } from '../web/src/BotConnectors';
 import { ConnectorSettingsView, connectorStatus } from '../web/src/ConnectorSettings';
+import { ApiError } from '../web/src/api';
+import { grantRecovery } from '../web/src/connector-catalog';
 import { ProposalCard } from '../web/src/ProposalCard';
 import { settingsSectionFromHash } from '../web/src/settings-hash';
 
@@ -281,6 +283,25 @@ describe('connector settings', () => {
 });
 
 describe('bot connector grants', () => {
+  it('offers reconnect for an expired list, link or save, and keeps ordinary retries explicit', () => {
+    const called: string[] = [];
+    const reload = () => { called.push('reload'); };
+    const reconnect = () => { called.push('reconnect'); };
+    expect(grantRecovery([], reload, reconnect)).toBeUndefined();
+    for (const status of [400, 403, 409, 502]) {
+      const option = grantRecovery([new ApiError('出错了', status)], reload, reconnect);
+      expect(option).toMatchObject({ label: '刷新授权', run: reload, expired: false });
+    }
+    const expired = new ApiError('已失效', 401);
+    for (const position of [0, 1, 2]) {
+      const errors = [undefined, new Error('网络出错'), undefined];
+      errors[position] = expired;
+      expect(grantRecovery(errors, reload, reconnect)).toMatchObject({ label: '重新连接', run: reconnect, expired: true });
+    }
+    expect(grantRecovery([expired], reload)).toMatchObject({ label: '刷新授权', run: reload, expired: true });
+    expect(called).toEqual([]);
+  });
+
   it('describes what the assistant may use', () => {
     const repos = ['acme/widgets', 'acme/gears'];
     expect(grantLine(github, { resources: [], titles: {}, writable: [] })).toBe('未连接');
