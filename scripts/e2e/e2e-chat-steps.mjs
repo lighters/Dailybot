@@ -215,6 +215,16 @@ try {
   await page.locator('.step-label', { hasText: '历史步骤完成19' }).waitFor({ state: 'attached' });
   assert.equal(reads.filter(url => url.pathname.endsWith('/chat')).length, 1);
   assert.equal(reads.filter(url => url.pathname.endsWith('/details')).length, 1);
+
+  // A missing snapshot must be retried even when only tool progress follows it.
+  const reply = app.tasks.chatPage(main.botId, 300).find(message => message.taskId === history[2] && message.role === 'assistant');
+  await page.route('**/chat*', route => route.fulfill({ status: 503, json: { error: '合成聊天刷新故障' } }), { times: 1 });
+  app.tasks.react(main.botId, reply.id, '👍');
+  await page.locator('.error-banner', { hasText: '合成聊天刷新故障' }).waitFor();
+  reads.length = 0;
+  await updateSteps(history[2], '历史步骤恢复');
+  assert.equal(reads.filter(url => url.pathname.endsWith('/chat')).length, 1, 'Retry missed chat snapshot on the next step');
+  await page.locator('#task-message-' + history[2] + '-assistant .message-reaction', { hasText: '👍' }).waitFor({ state: 'attached' });
   page.off('request', track);
 
   // An older poll may finish after the completion event. Its running snapshot must not overwrite the final timeline.

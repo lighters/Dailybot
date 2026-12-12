@@ -724,6 +724,7 @@ export function App() {
       if (updated) updateOpenPage(updated);
     } catch (e) {
       if (currentChatRead(read) && read.sequence >= chatShown.current) {
+        stepWindow.current = undefined; // Retry the missed snapshot even if only step events follow.
         streams.discardWaiting();
         setError((e as Error).message);
       }
