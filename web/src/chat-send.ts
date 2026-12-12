@@ -1,4 +1,5 @@
 import { DIGEST_ITEMS_MAX } from '../../src/contracts/digest';
+import { isAppSource, sameAppSource, type AppSource } from '../../src/contracts/app-source';
 import type { TaskRecord } from '../../src/contracts/domain';
 import { record } from './pending-send';
 import type { PageReferenceInput } from '../../src/contracts/pages';
@@ -8,6 +9,7 @@ export type ChatRequest = {
   content: string; requestId: string; noteIds?: string[]; attachmentIds?: string[]; revisionOf?: string; quoteMessageId?: string;
   digestItemIndex?: number;
   pageReference?: PageReferenceInput;
+  appSource?: AppSource;
 };
 export type PendingSend = { fingerprint: string; id: string; body?: ChatRequest; savedAt?: number };
 const strings = (value: unknown) => value === undefined || (Array.isArray(value) && value.every(item => typeof item === 'string'));
@@ -15,6 +17,7 @@ const text = (value: unknown) => value === undefined || typeof value === 'string
 
 function chatRequest(value: unknown): value is ChatRequest {
   if (!record(value)) return false;
+  if (value.appSource !== undefined && !isAppSource(value.appSource)) return false;
   const reference = value.pageReference;
   const validReference = reference === undefined || (record(reference) && typeof reference.id === 'string'
     && reference.id.length > 0 && typeof reference.version === 'number'
@@ -47,6 +50,7 @@ const within = (part: string[] | undefined, whole: string[] | undefined) => (par
  */
 export function draftAlreadySent(sent: ChatRequest, draft: Omit<ChatRequest, 'requestId'>) {
   return draft.content === sent.content
+    && sameAppSource(sent.appSource, draft.appSource)
     && within(draft.attachmentIds, sent.attachmentIds)
     && (draft.noteIds === undefined || (within(draft.noteIds, sent.noteIds) && within(sent.noteIds, draft.noteIds)))
     && (draft.quoteMessageId === undefined || (draft.quoteMessageId === sent.quoteMessageId

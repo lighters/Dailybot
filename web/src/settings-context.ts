@@ -1,7 +1,15 @@
 import { createContext, useContext } from 'react';
+import type { AppSource } from '../../src/contracts/app-source';
 import type { ModelAvailability } from './api';
 import type { AppearancePreferences, Theme } from './theme';
 import type { ThemePalette } from './theme-palettes';
+
+export interface MarketAssistant {
+  botId: string;
+  name: string;
+  hasDraft: boolean;
+  onPrepare: (prompt: string, source?: AppSource) => void;
+}
 
 /** App state the Settings sections change; sections take no props so other branches can add sections the same way. */
 export type SettingsHooks = {
@@ -15,6 +23,8 @@ export type SettingsHooks = {
   onModelsChanged: (connected?: boolean) => void;
   modelAvailability?: ModelAvailability;
   modelReturnNotice?: string;
+  marketAssistant?: MarketAssistant;
+  marketApp?: string;
 };
 
 export const SettingsContext = createContext<SettingsHooks | null>(null);

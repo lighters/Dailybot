@@ -16,6 +16,20 @@ test('本机保存的待发送记录带着完整请求；旧格式和坏记录�
 
 const sent = { content: '整理', requestId: 'r-1', attachmentIds: ['a'], noteIds: ['n1'], quoteMessageId: 'q', revisionOf: 'd' };
 
+test('待发送记录核对应用、资源和连接版本，切换资料不会清除新草稿', () => {
+  const appSource = { connectorId: 'gitee', resource: 'team/doc', revision: 1 };
+  const body = { ...sent, appSource };
+  const read = (source: object) =>
+    readPendingSend(JSON.stringify({ id: 'r-1', fingerprint: 'x', body: { ...sent, appSource: source } }));
+  expect(read(appSource)?.body).toEqual(body);
+  expect(read({})?.body).toBeUndefined();
+  expect(draftAlreadySent(body, { content: '整理', appSource })).toBe(true);
+  expect(draftAlreadySent(body, { content: '整理' })).toBe(false);
+  for (const patch of [{ connectorId: 'github' }, { revision: 2 }, { resource: 'team/api' }]) {
+    expect(draftAlreadySent(body, { content: '整理', appSource: { ...appSource, ...patch } })).toBe(false);
+  }
+});
+
 test('刷新后附件和资料选择没了、文字相同，算同一条已发出的消息', () => {
   expect(draftAlreadySent(sent, { content: '整理' })).toBe(true);
   expect(draftAlreadySent(sent, { content: '整理', attachmentIds: ['a'], quoteMessageId: 'q', revisionOf: 'd' })).toBe(true);

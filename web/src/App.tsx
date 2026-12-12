@@ -18,6 +18,8 @@ import {
 import { draftAlreadySent, readPendingSend, resendRequest, type ChatRequest } from './chat-send';
 import { pendingFresh } from './pending-send';
 import { clearSentDraft, readChatDraft, writeChatDraft } from './chat-draft';
+import type { AppSource } from '../../src/contracts/app-source';
+import { AppSourceChip } from './AppSourceChip';
 import { BotCreate } from './BotCreate';
 import { BotProfile } from './BotProfile';
 import type { RailAction } from './bot-list';
@@ -467,6 +469,7 @@ export function App() {
   const [importing, setImporting] = useState(false);
   const libraryInput = useRef<HTMLInputElement>(null);
   const [settings, setSettings] = useState(() => settingsSectionFromHash(location.hash));
+  const [marketApp, setMarketApp] = useState<string>();
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
   // Empty until /api/status answers, so neither connected nor unconfigured welcome flashes on a guess.
@@ -501,6 +504,7 @@ export function App() {
   );
   const [retryingTaskId, setRetryingTaskId] = useState<string>(); const retryIntents = useRef(new Map<string,string>());
   const [draft, setDraft] = useState('');
+  const [appSource, setAppSource] = useState<AppSource | null>();
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
   const [taskSteps, setTaskSteps] = useState<Record<string, TaskStep[]>>({});
@@ -813,6 +817,7 @@ export function App() {
     const saved = readChatDraft(localStorage, selected);
     setDraft(saved.text);
     setSelectedNoteIds(saved.noteIds);
+    setAppSource(saved.appSource);
     // An assistant's page has no place beside a group, nor a group's page beside an assistant.
     const isGroup = groupIdOf(selected) !== undefined;
     setPanel(previous => (isGroup ? previous === 'assistant' : previous === 'group') ? undefined : previous);
@@ -1021,17 +1026,21 @@ export function App() {
       generation: ++openGeneration.current,
     });
   }
-  function updateDraft(value: string, noteIds = selectedNoteIds) {
+  function applyDraft(value: string, noteIds: string[] | undefined, source: AppSource | null | undefined) {
     setDraft(value);
     setSelectedNoteIds(noteIds);
-    writeChatDraft(localStorage, selected, value, noteIds);
+    setAppSource(source);
+    writeChatDraft(localStorage, selected, value, noteIds, source);
+  }
+  function updateDraft(value: string, noteIds = selectedNoteIds) {
+    applyDraft(value, noteIds, appSource);
   }
   // Starters and 编辑后重发 hand over a draft; select its first 【…】 so typing or pasting replaces it.
-  function insertDraft(value: string) {
-    updateDraft(value);
+  function insertDraft(value: string, source = appSource) {
+    applyDraft(value, selectedNoteIds, source);
     requestAnimationFrame(() => {
       const input = composerInput.current;
-      if (!input) return;
+      if (!input || selectedRef.current !== selected || settingsRef.current) return;
       input.focus();
       const range = firstPlaceholder(value) ?? [value.length, value.length];
       input.setSelectionRange(range[0], range[1]);
@@ -1375,6 +1384,10 @@ export function App() {
   // Only the composer's own send carries the quote; hand-overs repeat their text without it.
   async function sendContent(value: string, stayOnMain = false, quote?: QuoteDraft): Promise<boolean> {
     if (!value.trim() || sending || !current || firstPlaceholder(value)) return false;
+    if (appSource === null) {
+      setError('上次选择的应用资料无法恢复，请重新选择或恢复常规权限。');
+      return false;
+    }
     const id = current.botId; const content = value.trim();
     const visit = contextVisit.current.sequence;
     // The same text with a different material choice or quote is a different request, so it must not replay the first one.
@@ -1383,7 +1396,8 @@ export function App() {
       `${id}:${content}:${selectedNoteIds?.join(',') ?? '*'}:${attachmentIds.join(',')}`
       + `:${activePage ? '' : revision?.id ?? ''}:${quote?.id ?? ''}`
       + `:page:${activePage?.deliverable.id ?? ''}:${activePage?.deliverable.version ?? ''}`
-      + (quote?.digestItemIndex === undefined ? '' : `:digest:${quote.digestItemIndex}`);
+      + (quote?.digestItemIndex === undefined ? '' : `:digest:${quote.digestItemIndex}`)
+      + (appSource ? `:app:${JSON.stringify(appSource)}` : '');
     const key = `dailybot.pending.${id}`;
     const saved = readPendingSend(localStorage.getItem(key));
     setSending(true); setError('');
@@ -1394,6 +1408,7 @@ export function App() {
     const fresh = pendingFresh(saved?.savedAt, Date.now());
     const draft: Omit<ChatRequest, 'requestId'> = {
       content, ...(selectedNoteIds ? { noteIds: selectedNoteIds } : {}), ...(attachmentIds.length ? { attachmentIds } : {}),
+      ...(appSource ? { appSource } : {}),
       ...(activePage ? { pageReference: { id: activePage.deliverable.id, version: activePage.deliverable.version } }
         : revision ? { revisionOf: revision.id } : {}),
       ...(quote ? { quoteMessageId: quote.id } : {}),
@@ -1414,7 +1429,8 @@ export function App() {
           setAttachments(previous => previous.filter(item => !consumed.has(item.id)));
         }
         if (same && currentContextVisit(id, visit)) {
-          clearSentDraft(localStorage, id, value, selectedNoteIds);
+          clearSentDraft(localStorage, id, value, selectedNoteIds, appSource);
+          setAppSource(undefined);
           setDraft('');
           setSelectedNoteIds(undefined);
           setChooserOpen(false);
@@ -1461,7 +1477,8 @@ export function App() {
       }
       if (readPendingSend(localStorage.getItem(key))?.id === body.requestId) localStorage.removeItem(key);
       if (currentContextVisit(id, visit)) {
-        clearSentDraft(localStorage, id, value, selectedNoteIds);
+        clearSentDraft(localStorage, id, value, selectedNoteIds, appSource);
+        setAppSource(undefined);
         invalidateContextReads();
         const consumed = new Set((result.libraryContext ?? []).filter(note => note.attachment).map(note => note.id));
         setAttachments(previous => previous.filter(item => !consumed.has(item.id)));
@@ -1810,6 +1827,7 @@ export function App() {
       const opened = botFromOpenHash(location.hash);
       if (!opened) {
         const next = settingsSectionFromHash(location.hash);
+        if (next !== 'connections') setMarketApp(undefined);
         settingsRef.current = next;
         if (next !== 'models') {
           pendingConnectReturnRef.current = undefined;
@@ -1889,14 +1907,33 @@ export function App() {
     }
     location.hash = settingsHash(section);
   }
+  function openMarket(id?: string) {
+    setMarketApp(id);
+    openSettings('connections');
+  }
   const closeSettings = useCallback(() => {
     pendingConnectReturnRef.current = undefined;
     settingsRef.current = undefined;
     setPendingConnectReturn(undefined);
     history.replaceState(null, '', location.pathname + location.search);
+    setMarketApp(undefined);
     setSettings(undefined);
   }, []);
   const settingsHooks: SettingsHooks = {
+    marketApp,
+    marketAssistant: current?.status === 'active' && !sending ? {
+      botId: current.botId,
+      name: current.name,
+      hasDraft: Boolean(draft.trim()),
+      onPrepare(prompt, source) {
+        if (selectedRef.current !== current.botId || settingsRef.current !== 'connections') return;
+        closeSettings();
+        if (window.innerWidth <= MOBILE_MAX_WIDTH) setPanel(undefined);
+        // Attaching an app keeps an existing request verbatim. Skills add instructions after the draft.
+        if (source) insertDraft(draft.trim() ? draft : prompt, source);
+        else addDraft(prompt);
+      },
+    } : undefined,
     theme,
     onTheme: next => {
       setTheme(next);
@@ -2144,6 +2181,16 @@ export function App() {
           </p>
         )}
         <AttachmentChips attachments={attachments} busy={importing || sending} onKeep={keepAttachment} onDiscard={discardAttachment} />
+        {current && appSource !== undefined && (
+          <AppSourceChip
+            key={JSON.stringify([selected, appSource, Boolean(settings)])}
+            botId={selected}
+            source={appSource}
+            disabled={sending}
+            onChoose={() => openMarket(appSource?.connectorId)}
+            onClear={() => applyDraft(draft, selectedNoteIds, undefined)}
+          />
+        )}
         <LibraryContextLine
           notes={contextNotesForNextMessage}
           loading={contextLoading}
@@ -2226,7 +2273,7 @@ export function App() {
             }}
           />
           <div className="composer-bottom">
-            <button type="submit" aria-label="发送消息" disabled={sending || !draft.trim() || !current || unfilled}>
+            <button type="submit" aria-label="发送消息" disabled={sending || appSource === null || !draft.trim() || !current || unfilled}>
               {sending ? <span className="send-loading">…</span> : <Icon name="arrow"/>}
             </button>
           </div>

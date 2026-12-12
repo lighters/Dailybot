@@ -78,7 +78,7 @@ export type ChatMessagesProps = {
   now?: Date;
   /** Loads the page of messages before the ones shown, while the API can return more. */
   onShowEarlier?: () => void;
-  onDraft: (value: string) => void;
+  onDraft: (value: string, source?: TaskRecord['appSource']) => void;
   /** Adds a line after what the composer already holds. */
   onAddDraft?: (value: string) => void;
   onOpenBot: (botId: string) => void;
@@ -296,7 +296,7 @@ function FailedTaskNotice({ task, supersededBy: later, onDraft, onResend, onOpen
       <p>{friendlyTaskError(task) ?? '这次回复没有完成。'}</p>
       <div className="failed-task-actions">
         <button className="settings-button" type="button" onClick={() => onResend(task)}>重新发送</button>
-        <button className="settings-button" type="button" onClick={() => onDraft(task.prompt)}>编辑后重发</button>
+        <SettingsButton onClick={() => onDraft(task.prompt, task.appSource)}>编辑后重发</SettingsButton>
         {task.modelFailure?.kind !== 'budget' && <button className="settings-button" type="button" onClick={() => onOpenModels()}>
           检查模型连接
         </button>}
@@ -657,7 +657,7 @@ function MessageItem(props: ChatMessagesProps & { message: ChatMessage }) {
       {isAssistantTask && isSimulatedReply && simulatedRetry && !simulationPending && !isSimulatedResent && (
         <div className="failed-task-notice" role="status">
           <p>真实回复未完成。{friendlyTaskError(simulatedRetry)}</p>
-          <button type="button" onClick={() => props.onDraft(record.prompt)}>编辑后重发</button>
+          <button type="button" onClick={() => props.onDraft(record.prompt, record.appSource)}>编辑后重发</button>
         </div>
       )}
       {isAssistantTask && isSimulatedReply && isSimulatedResent && (

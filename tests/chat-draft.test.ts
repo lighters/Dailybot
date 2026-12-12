@@ -44,3 +44,28 @@ test('a damaged explicit scope cannot restore automatic access to the library', 
   writeChatDraft(store, 'a', '新任务');
   expect(readChatDraft(store, 'a').noteIds).toBeUndefined();
 });
+
+test('a selected app stays with its own draft while clearing a different tab’s sent message', () => {
+  const store = storage();
+  const source = { connectorId: 'feishu', resource: 'page:project', revision: 3 };
+  writeChatDraft(store, 'a', '纪要', [], source);
+  expect(readChatDraft(store, 'a')).toEqual({ text: '纪要', noteIds: [], appSource: source });
+  expect(readChatDraft(store, 'b').appSource).toBeUndefined();
+  clearSentDraft(store, 'a', '纪要', [], { ...source, revision: 2 });
+  clearSentDraft(store, 'a', '纪要', []);
+  expect(readChatDraft(store, 'a').appSource).toEqual(source);
+  clearSentDraft(store, 'a', '纪要', [], source);
+  expect(readChatDraft(store, 'a')).toEqual({ text: '', noteIds: undefined });
+});
+
+test('damaged app selections stay blocked until explicitly cleared', () => {
+  const store = storage();
+  for (const raw of ['{', 'null', '[]', '{"resource":"a"}', '{"connectorId":"gitee","resource":"a/b","revision":-1}']) {
+    store.setItem('dailybot.draftApp.a', raw);
+    expect(readChatDraft(store, 'a').appSource).toBeNull();
+    writeChatDraft(store, 'a', '保留 app 限定', [], null);
+    expect(readChatDraft(store, 'a').appSource).toBeNull();
+  }
+  writeChatDraft(store, 'a', '换回常规权限');
+  expect(readChatDraft(store, 'a').appSource).toBeUndefined();
+});
