@@ -1,4 +1,7 @@
 import { SettingsButton } from './SettingsButton';
+import { sameAppSource, type AppSource, type AppSourceReceipt } from '../../src/contracts/app-source';
+import { PlanAppSource, planSourceLabel } from './PlanAppSource';
+import { marketChanged } from './market-changes';
 import { SettingsSwitch } from './SettingsSwitch';
 import { PanelRow, PanelRowText } from './PanelRow';
 import { PanelIdentityActions } from './SidePanel';
@@ -53,6 +56,9 @@ type Routine = {
   lastTaskId?: string;
   lastError?: string;
   source?: RoutineSource;
+  appSource?: AppSource;
+  appSourceReceipt?: AppSourceReceipt;
+  inheritedAppSource?: true;
   /** Last day the plan runs (Shanghai date); past it the host pauses the plan. */
   until?: string;
   /** Remind only when a run finds a change. */
@@ -236,6 +242,9 @@ export function RoutineEntry(props: RoutineEntryProps) {
         </small>
         {r.skillId && <small>{skillName ? `按技能《${skillName}》执行` : skillName === null ? '指定的技能已归档' : '按指定技能执行'}</small>}
         {r.source && <small className="routine-source">{sourceLine(r.source)}</small>}
+        {r.appSource && <small className="routine-source">
+          每次只读 · <bdi>{planSourceLabel(r.appSource, r.appSourceReceipt)}</bdi>
+        </small>}
         {props.goal && <small>关联目标 · {props.goal}</small>}
         {(delivery || lastRun) && (
           <small className={unfinished || (delivery && deliveryFailed(delivery)) ? 'panel-row-warning' : undefined}>
@@ -283,6 +292,9 @@ export type RoutineDraft = {
   name: string;
   prompt: string;
   goal?: Goal;
+  fromComposer?: string;
+  appSource?: AppSource;
+  appSourceReceipt?: AppSourceReceipt;
   source?: { taskId: string; title: string; createdAt: string; snapshotNotes: number; version?: number };
 };
 const MATERIALS_LABELS: Record<RoutineMaterials, string> = { snapshot: '固定当时的资料快照', latest: '每次读取最新资料' };
@@ -317,9 +329,9 @@ export function BotDetails(props: BotDetailsProps) {
   }
   const [goalChoice, setGoalChoice] = useState(routineDraft?.goal);
   const draftGoal = routineDraft?.goal;
-  const draftBack = draftGoal ? '返回目标' : '返回成果历史';
+  const draftBack = draftGoal ? '返回目标' : routineDraft?.fromComposer ? '返回聊天' : '返回成果历史';
   const [unconfirmed, setUnconfirmed] = useState<PlanSubmission>();
-  const [created, setCreated] = useState<{ id: string; name: string; goal?: Goal }>();
+  const [created, setCreated] = useState<{ id: string; name: string; goal?: Goal; appSourceReceipt?: AppSourceReceipt }>();
   const receipt = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     if (!created && !unconfirmed) return;
@@ -344,12 +356,14 @@ export function BotDetails(props: BotDetailsProps) {
   );
   // The result's time and snapshot size are known only for the draft the form opened with, not for a saved plan.
   const [draftSource, setDraftSource] = useState(routineDraft?.source);
+  const [planApp, setPlanApp] = useState(routineDraft?.appSource);
+  const [selectingApp, setSelectingApp] = useState(false);
   const [interval, setIntervalMinutes] = useState(1440);
   const [editingRoutine, setEditingRoutine] = useState<Routine>();
   const [deleting, setDeleting] = useState<Routine>();
   const [deleteError, setDeleteError] = useState('');
   const [scheduleMode, setScheduleMode] = useState<'' | 'interval' | 'daily' | 'workdays' | 'weekly' | 'once' | 'mail'>(
-    routineDraft?.goal ? '' : 'daily',
+    routineDraft?.goal || routineDraft?.fromComposer ? '' : 'daily',
   );
   const [mailbox, setMailbox] = useState('');
   const [mailTo, setMailTo] = useState('');
@@ -468,6 +482,7 @@ export function BotDetails(props: BotDetailsProps) {
       await action();
       return true;
     } catch (e) {
+      if (planApp && e instanceof ApiError && e.status === 409) marketChanged('source');
       setError((e as Error).message);
       return false;
     } finally {
@@ -551,6 +566,8 @@ export function BotDetails(props: BotDetailsProps) {
     setRoutineName(r?.name ?? '');
     setPrompt(r?.prompt ?? '');
     setSource(r?.source);
+    setPlanApp(r?.appSource);
+    setSelectingApp(false);
     setDraftSource(undefined);
     const schedule = r?.schedule;
     const calendarMode =
@@ -628,6 +645,8 @@ export function BotDetails(props: BotDetailsProps) {
     setRoutineName('');
     setPrompt('');
     setSource(undefined);
+    setPlanApp(undefined);
+    setSelectingApp(false);
     setDraftSource(undefined);
     setGoalChoice(undefined);
     await refresh();
@@ -636,7 +655,7 @@ export function BotDetails(props: BotDetailsProps) {
     const { request, reviewedGoal } = submission;
     try {
       const saved = await api<Routine>(`/api/bots/${bot.botId}/routines`, request);
-      setCreated({ id: saved.id, name: saved.name, goal: reviewedGoal });
+      setCreated({ id: saved.id, name: saved.name, goal: reviewedGoal, appSourceReceipt: saved.appSourceReceipt });
     } catch (e) {
       if (e instanceof ApiError && e.status < 500) {
         setUnconfirmed(undefined);
@@ -711,8 +730,11 @@ export function BotDetails(props: BotDetailsProps) {
   }
   const creationReceipt = created && (
     <div className="routine-receipt" ref={receipt} tabIndex={-1} role="status">
-      <span>
+      <span className="plan-receipt-text">
         已添加计划「{created.name}」。
+        {created.appSourceReceipt && <small>
+          每次只读 · <bdi>{created.appSourceReceipt.service} · {created.appSourceReceipt.title}</bdi>
+        </small>}
         {created.goal && <>创建时关联了目标「{created.goal.title}」，每次交付「{created.goal.deliverable}」。</>}
       </span>
       {!props.draftNavigation && (
@@ -733,6 +755,10 @@ export function BotDetails(props: BotDetailsProps) {
     );
   }
   if (addingRoutine) {
+    const planInitial = editingRoutine ?? routineDraft;
+    const originalReceipt = sameAppSource(planApp, planInitial?.appSource) ? planInitial?.appSourceReceipt : undefined;
+    const lockedApp = Boolean(source && (editingRoutine ? editingRoutine.inheritedAppSource : routineDraft?.appSource));
+    const scopeChanged = editingRoutine && !sameAppSource(planApp, editingRoutine.appSource);
     const lastTask = editingRoutine?.lastTaskId ? tasks.find(task => task.taskId === editingRoutine.lastTaskId) : undefined;
     const lastRunning = routineRunBusy(lastTask);
     return (
@@ -771,8 +797,8 @@ export function BotDetails(props: BotDetailsProps) {
                 )}
                 {editingRoutine.schedule?.kind !== 'once' && !editingRoutine.trigger && (
                   <button
-                    disabled={!active || busy || lastRunning}
-                    title={RUN_NOW_HINT}
+                    disabled={!active || busy || lastRunning || selectingApp || scopeChanged}
+                    title={scopeChanged ? '请先保存新的应用资料范围' : RUN_NOW_HINT}
                     onClick={() => void mutate(async () => {
                       const run = await api<TaskRecord>(`/api/bots/${bot.botId}/routines/${editingRoutine.id}/run`, {
                         requestId: newRequestId(),
@@ -787,6 +813,7 @@ export function BotDetails(props: BotDetailsProps) {
               </span>
             </div>
           )}
+          {scopeChanged && <p className="details-caption" role="status">请先保存新的资料范围，再运行计划。</p>}
           {editingRoutine?.trigger && mailDraftChanged(editingRoutine) && (
             <p className="details-caption routine-dry-run">{DRY_RUN_UNSAVED}</p>
           )}
@@ -804,7 +831,7 @@ export function BotDetails(props: BotDetailsProps) {
               aria-busy={busy}
               onSubmit={e => {
                 e.preventDefault();
-                if (busy || !active || !scheduleMode) return;
+                if (busy || !active || !scheduleMode || selectingApp || (scheduleMode === 'mail' && planApp)) return;
                 void mutate(async () => {
                   // Resending a binding requires a fresh, unrecalled source even for unrelated edits.
                   const original = editingRoutine?.source;
@@ -819,6 +846,7 @@ export function BotDetails(props: BotDetailsProps) {
                     : { schedule: routineSchedule(), ...(editingRoutine?.trigger ? { trigger: null } : {}) };
                   const body = {
                     name: routineName, prompt, ...when, ...sourcePatch, ...untilPatch,
+                    ...(planApp ? { appSource: planApp } : editingRoutine?.appSource ? { appSource: null } : {}),
                     notifyOnlyOnChange: scheduleMode !== 'once' && onlyChanges,
                     ...(saveResults || editingRoutine?.saveResults ? { saveResults } : {}),
                     ...(planSkill ? { skillId: planSkill } : editingRoutine?.skillId ? { skillId: null } : {}),
@@ -841,6 +869,9 @@ export function BotDetails(props: BotDetailsProps) {
                 });
               }}
             >
+              {routineDraft?.fromComposer && !editingRoutine && (
+                <p className="details-caption">选择执行时间并确认后，{bot.name} 会按时完成这项任务。聊天草稿会保留。</p>
+              )}
               {(draftGoal || draftSource) && (
                 <p className="details-caption">
                   <strong className="routine-author">由「{bot.name}」执行</strong>
@@ -869,7 +900,7 @@ export function BotDetails(props: BotDetailsProps) {
                   <option value="weekly">每周指定日期</option>
                   <option value="interval">固定间隔</option>
                   <option value="once">仅执行一次</option>
-                  <option value="mail">新邮件到达时</option>
+                  <option value="mail" disabled={!!planApp || selectingApp}>新邮件到达时</option>
                 </select>
               </label>
               {!scheduleMode ? null : scheduleMode === 'mail' ? (
@@ -971,6 +1002,19 @@ export function BotDetails(props: BotDetailsProps) {
                   ))}
                 </p>
               )}
+              {scheduleMode !== 'mail' && (
+                <PlanAppSource
+                  botId={bot.botId}
+                  disabled={busy || !active}
+                  value={planApp}
+                  receipt={originalReceipt}
+                  inherited={lockedApp}
+                  canManage={!props.draftNavigation || !!routineDraft?.fromComposer}
+                  open={selectingApp}
+                  onOpen={setSelectingApp}
+                  onChange={value => { setPlanApp(value); setError(''); }}
+                />
+              )}
               {((skills?.length ?? 0) > 0 || planSkill) && (
                 <label>
                   按技能执行（可选）
@@ -1044,11 +1088,11 @@ export function BotDetails(props: BotDetailsProps) {
                     {source.materials === 'latest'
                       ? '按运行时的资料库读取，不沿用原先的筛选和临时附件。'
                       : '沿用当时的资料摘要和附件，检索限于快照中仍有效的资料。'}
-                    记忆、目标和应用权限以运行时为准。
+                    {planApp ? '记忆和目标以运行时为准，应用只能读取上方指定的资料。' : '记忆、目标和应用权限以运行时为准。'}
                   </p>
                   {editingRoutine?.source && (
                     <button type="button" className="routine-source-release" disabled={busy} onClick={() => setSource(undefined)}>
-                      解除绑定，改为按当时的聊天执行
+                      {planApp ? '解除成果绑定，保留应用限定' : '解除绑定，改为按当时的聊天执行'}
                     </button>
                   )}
                 </fieldset>
@@ -1057,7 +1101,7 @@ export function BotDetails(props: BotDetailsProps) {
               <div className="routine-form-actions">
                 <button
                   className="details-primary"
-                  disabled={!active || busy || !scheduleMode || staleChoice(goals, goalChoice)
+                  disabled={!active || busy || !scheduleMode || selectingApp || staleChoice(goals, goalChoice)
                     || (scheduleMode === 'mail' && (mailFoldersFailed || !mailFolders?.length))}
                 >
                   {editingRoutine ? '保存计划' : '添加计划'}

@@ -97,7 +97,7 @@ test.each(['latest', 'snapshot'] as const)('plans inherit the result restriction
   const create = (appSource?: typeof selected) => app.workspace.createRoutine(botId, { ...plan, source, appSource });
   expect(() => create(other)).toThrow('来源成果');
   const routine = create();
-  expect(routine).toMatchObject({ appSource: selected, appSourceReceipt: receipt });
+  expect(routine).toMatchObject({ appSource: selected, appSourceReceipt: receipt, inheritedAppSource: true });
   for (const appSource of [other, null]) {
     expect(() => app.workspace.updateRoutine(botId, routine.id, { appSource }, 1)).toThrow('来源成果');
   }
@@ -108,6 +108,7 @@ test.each(['latest', 'snapshot'] as const)('plans inherit the result restriction
   const detached = app.workspace.updateRoutine(botId, routine.id, { source: null }, 1);
   expect(detached.source).toBeUndefined();
   expect(detached.appSource).toEqual(selected);
+  expect(detached.inheritedAppSource).toBeUndefined();
   app.workspace.tick(Date.parse(detached.nextRunAt!));
   const scheduled = app.tasks.get(saved(routine.id).lastTaskId!);
   expect(scheduled.sourceContext).toBeUndefined();

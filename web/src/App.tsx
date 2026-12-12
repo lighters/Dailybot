@@ -2,7 +2,7 @@ import { digestMarkdown } from '../../src/contracts/digest';
 import { newRequestId } from './request-id';
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
-  CHAT_PAGE, CHAT_PAGE_MAX, MESSAGE_MAX, PLAN_NAME_MAX,
+  CHAT_PAGE, CHAT_PAGE_MAX, MESSAGE_MAX, PLAN_NAME_MAX, PLAN_PROMPT_MAX,
   type BotActivity, type BotAttachment, type BotCapabilities, type BotDefinition, type ChatMessage, type LiveOutcome,
   type TaskRecord,
 } from '../../src/contracts/domain';
@@ -1011,9 +1011,9 @@ export function App() {
   }, [draft]);
   const current = bots.find(b => b.botId === selected);
   // The plan editor can belong to a different assistant. Do not move the chat or reset its next-message inputs.
-  const draftOwner = routineDraft?.goal?.botId ?? routineDraft?.fromResult?.botId;
+  const draftOwner = routineDraft?.goal?.botId ?? routineDraft?.fromResult?.botId ?? routineDraft?.fromComposer;
   const detailsBot = draftOwner ? bots.find(bot => bot.botId === draftOwner) : current;
-  const separateDraft = Boolean(routineDraft && (routineDraft.goal || draftOwner !== selected));
+  const separateDraft = Boolean(routineDraft && (routineDraft.goal || routineDraft.fromComposer || draftOwner !== selected));
   const selectedGroupId = groupIdOf(selected);
   const selectedGroup = selectedGroupId ? groups.find(item => item.group.groupId === selectedGroupId) : undefined;
   const modalOpen = Boolean(
@@ -1099,7 +1099,7 @@ export function App() {
     const name = result.title.slice(0, PLAN_NAME_MAX).replace(/[\uD800-\uDBFF]$/u, '').trim();
     openPanel('assistant');
     setRoutineDraft({
-      name, prompt: task.prompt, fromResult: result,
+      name, prompt: task.prompt, fromResult: result, appSource: task.appSource, appSourceReceipt: task.appSourceReceipt,
       source: {
         taskId: task.taskId, title: name, createdAt: result.createdAt, version: result.version,
         snapshotNotes: task.librarySnapshot?.length ?? task.libraryContext?.length ?? 0,
@@ -1112,7 +1112,10 @@ export function App() {
     setRoutineDraft({ name: goal.title, prompt: goal.deliverable, goal });
   }
   function returnFromPlan() {
-    if (routineDraft?.goal) {
+    if (routineDraft?.fromComposer) {
+      closePanel();
+      requestAnimationFrame(() => composerInput.current?.focus());
+    } else if (routineDraft?.goal) {
       openPanel('goals');
       setPageReturn({ goalId: routineDraft.goal.goalId });
     } else {
@@ -2241,6 +2244,14 @@ export function App() {
             botId={selected}
             source={appSource}
             disabled={sending}
+            onSchedule={appSource && draft.trim() && draft.length <= PLAN_PROMPT_MAX && !unfilled
+              && !attachments.length && !selectedNoteIds && !activePage && !replyTo && !revision && !routineDraft
+              ? () => {
+                openPanel('assistant');
+                const line = draft.trim().split(/\r?\n/u, 1)[0]!;
+                const name = [...line].length > 22 ? [...line].slice(0, 21).join('') + '…' : line;
+                setRoutineDraft({ name, prompt: draft, fromComposer: current.botId, appSource });
+              } : undefined}
             onChoose={sources.open}
             onClear={() => applyDraft(draft, selectedNoteIds, undefined)}
           />
@@ -2472,7 +2483,8 @@ export function App() {
           </>) : detailsBot ? (
           <Suspense fallback={null}>
             <BotDetails
-              key={`${detailsBot.botId}:${routineDraft?.source?.taskId ?? routineDraft?.goal?.goalId ?? ''}`}
+              key={`${detailsBot.botId}:${routineDraft?.fromComposer ? 'app-draft' :
+                routineDraft?.source?.taskId ?? routineDraft?.goal?.goalId ?? ''}`}
               bot={detailsBot}
               goals={goals}
               onRefreshGoals={() => void refreshActivity()}

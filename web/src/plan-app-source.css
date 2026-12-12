@@ -1,0 +1,32 @@
+@import './app-mark.css';
+
+.details-form .plan-app {
+  display:grid;
+  min-width:0;
+  margin:0;
+  padding:4px 12px 10px;
+  border:1px solid var(--line);
+  border-radius:var(--radius-m);
+  font-size:var(--font-footnote);
+  line-height:var(--leading-reading);
+  overflow-wrap:anywhere;
+}
+.plan-app legend { padding:0 4px; font-weight:550; color:var(--text); }
+.plan-app p { margin:4px 0; font-size:var(--font-caption); color:var(--text-2); }
+.plan-app p[role="alert"] { color:var(--warn-text); }
+.plan-app-row,.plan-app-actions,.plan-app-list button { display:flex; gap:10px; align-items:center; }
+.plan-app-row { justify-content:space-between; min-height:40px; }
+.plan-app-row > span,.plan-app-list button > span:last-of-type { flex:1; min-width:0; }
+.plan-app svg { flex:none; width:16px; height:16px; color:var(--accent-text); }
+.plan-app-row svg { margin-right:5px; vertical-align:text-bottom; }
+.plan-app button,.plan-app a { min-height:42px; padding:0 3px; font:inherit; color:var(--accent-text); }
+.plan-app button:hover,.plan-app a:hover { text-decoration:underline; }
+.plan-app a { display:flex; align-items:center; width:fit-content; }
+.plan-app-actions { justify-content:flex-end; }
+.plan-app-list { max-height:min(32dvh,252px); overflow:auto; overscroll-behavior:contain; }
+.plan-app-list:not(:empty) { margin:6px 0; }
+.plan-app-list button { text-align:start; padding:8px 6px; border-radius:var(--radius-m); width:100%; color:var(--text); }
+.plan-app-list button[aria-pressed=true] { background:var(--accent-soft); }
+.plan-app-list button:hover { background:var(--surface-2); text-decoration:none; }
+.plan-app-list .app-mark { width:30px; height:30px; border-radius:8px; }
+.routine-source { overflow-wrap:anywhere; }

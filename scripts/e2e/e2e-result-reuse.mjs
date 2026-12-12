@@ -89,7 +89,7 @@ try {
     assert.equal(source.libraryContext.length, 6);
     assert.equal(source.librarySnapshot.length, 8);
     assert.match(await form.locator('.routine-source-choice').innerText(), /固定当时的 8 篇资料快照/u);
-    assert.match(await form.locator('legend').innerText(), /第 1 版/u);
+    assert.match(await form.locator('.routine-source-choice legend').innerText(), /第 1 版/u);
     assert.equal((await plans(seed.owner)).length, before.length);
     await page.screenshot({ path: join(out, `reuse-${width}-${colorScheme}.png`) });
     if (width === 1280) {
@@ -136,7 +136,7 @@ try {
     await form.waitFor();
     assert.equal(await form.locator('input[maxlength="60"]').inputValue(), seed.amended.title);
     assert.equal(await form.locator('textarea').inputValue(), amended.prompt);
-    assert.match(await form.locator('legend').innerText(), /第 2 版/u);
+    assert.match(await form.locator('.routine-source-choice legend').innerText(), /第 2 版/u);
     if (lateResponse) {
       await form.locator('textarea').fill('每周五核对验收记录');
       await lateResponse();

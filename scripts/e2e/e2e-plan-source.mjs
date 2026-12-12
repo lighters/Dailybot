@@ -1,0 +1,159 @@
+// Only the network behind the connectors and the model are synthetic (see market-host.mts).
+import assert from 'node:assert/strict';
+import { api, base, button, capture, runBrowser } from './market-browser.mjs';
+
+const main = (await api('/api/bots')).bots.find(bot => bot.isMain);
+const endpoint = `/api/bots/${main.botId}`;
+const path = endpoint + '/routines';
+const plans = async () => (await api(endpoint + '/details')).routines;
+const state = () => api('/__e2e/state');
+const project = 'acme/widgets';
+const docs = 'acme/docs';
+const source = { connectorId: 'gitee', resource: project, revision: 1 };
+const grant = (resources, expected) => api(endpoint + '/connectors/gitee', 'PUT', {
+  resources, expected, expectedConnectionRevision: 1,
+});
+const name = '导出项目跟进';
+const prompt = '每周跟进未关闭的问题';
+const entry = (page, label = name) => page.locator('button.panel-row-main:has(.routine-source)').filter({ hasText: label });
+const form = page => page.locator('.details-form');
+const readOnly = page => form(page).locator('.plan-app');
+const composer = page => page.locator('#chat-composer');
+async function receipt(page, method, route, status, text) {
+  const wait = page.waitForResponse(r => r.url() === base + route && r.request().method() === method);
+  await button(page, text).click();
+  const response = await wait;
+  assert.equal(response.status(), status, `${method} ${route}`);
+  return response.json();
+}
+async function start(page) {
+  await composer(page).fill(prompt + ' @widgets');
+  await page.getByRole('option', { name: /acme\/widgets/u }).click();
+  await button(page, '设为计划').click();
+  await form(page).getByLabel('名称').waitFor();
+  assert.equal(await form(page).getByLabel('名称').inputValue(), prompt);
+  assert.equal(await form(page).getByLabel('任务内容').inputValue(), prompt + ' ');
+  assert.equal(await form(page).getByLabel('执行计划').inputValue(), '');
+  assert.equal(await form(page).locator('option[value=mail]').evaluate(option => option.disabled), true);
+  assert.equal(await button(form(page), '添加计划').isDisabled(), true);
+  await readOnly(page).getByText(/Gitee · acme\/widgets/u).waitFor();
+}
+
+async function creation(page) {
+  await start(page);
+  await button(page, '返回聊天').click();
+  await page.locator('.side-panel').waitFor({ state: 'hidden' });
+  assert.equal(await composer(page).inputValue(), prompt + ' ');
+  await page.locator('.app-source-chip', { hasText: project }).waitFor();
+  assert.equal((await plans()).length, 0);
+  await button(page, '设为计划').click();
+  const editor = form(page);
+  await editor.getByLabel('名称').fill(name);
+  await editor.getByLabel('执行计划').selectOption('weekly');
+  // Avoid an actual automatic run even when CI happens to run at the weekly default.
+  const hour = (new Date().getUTCHours() + 10) % 24;
+  await editor.getByLabel(/执行时间/u).fill(String(hour).padStart(2, '0') + ':30');
+  const days = editor.locator('.routine-weekdays label');
+  const rects = await days.evaluateAll(elements => elements.map(el => el.getBoundingClientRect()));
+  assert.equal(rects.length, 7);
+  assert(rects.every(rect => rect.y === rects[0].y && rect.height >= 44));
+  await editor.getByRole('checkbox', { name: /自动保存每次交付/u }).check();
+  await readOnly(page).scrollIntoViewIfNeeded();
+  await capture(page, 'plan-editor');
+  const plan = await receipt(page, 'POST', path, 201, '添加计划');
+  assert.deepEqual(plan.appSource, source);
+  assert.equal(plan.appSourceReceipt.title, project);
+  assert.equal(plan.prompt, prompt);
+  await page.locator('.routine-receipt', { hasText: project }).waitFor();
+  await capture(page, 'plan-created');
+  assert.equal((await state()).models.length, 0);
+  await button(page, '查看助手计划').click();
+  await entry(page).locator('.routine-source', { hasText: project }).waitFor();
+  assert.equal(await composer(page).inputValue(), prompt + ' ');
+  await entry(page).click();
+  const run = path + '/' + plan.id + '/run';
+  await api('/__e2e/next/gitee', 'POST', {});
+  const task = await receipt(page, 'POST', run, 202, '现在运行一次');
+  assert.deepEqual(task.appSource, source);
+  await page.locator(`#task-message-${task.taskId}-assistant`, { hasText: '#I987' }).waitFor();
+  const done = await state();
+  assert.equal(done.models.length, 1);
+  const model = done.models[0];
+  assert(model.evidence && model.name === 'gitee_list_issues');
+  assert(!model.tools.some(tool => /_send_|_create_|_comment|web_search|terminal|shell/u.test(tool)));
+  assert.deepEqual(done.unexpected, []);
+  assert.equal(done.sent, 0);
+  await capture(page, 'plan-run');
+  await grant([docs], [docs, project]);
+  const refused = await receipt(page, 'POST', run, 409, '现在运行一次');
+  assert.match(JSON.stringify(refused), /授权/u);
+  await page.locator('.side-panel [role=alert]', { hasText: '授权' }).first().waitFor();
+  await readOnly(page).getByRole('alert').waitFor();
+  await page.locator('.app-source-chip', { hasText: '应用授权已变化' }).waitFor();
+  assert.deepEqual((await state()).models, done.models);
+  assert.equal((await plans())[0].lastTaskId, task.taskId);
+  await capture(page, 'plan-refused');
+}
+
+async function reselect(page) {
+  const [saved] = await plans();
+  await page.locator('.bot-heading').click();
+  await entry(page).click();
+  const scope = readOnly(page);
+  await scope.getByRole('alert').waitFor();
+  await button(scope, '更换资料').click();
+  await button(scope, /acme\/docs/u).waitFor();
+  assert.equal(await button(scope, /acme\/widgets/u).count(), 0);
+  assert.equal(await button(page, '保存计划').isDisabled(), true);
+  await scope.getByRole('searchbox').fill('ｄｏｃｓ');
+  await capture(page, 'plan-phone-picker');
+  await button(scope, /acme\/docs/u).click();
+  assert.equal(await button(page, '现在运行一次').isDisabled(), true);
+  const changed = await receipt(page, 'PATCH', path + '/' + saved.id, 200, '保存计划');
+  assert.equal(changed.appSource.resource, docs);
+  await entry(page).locator('.routine-source', { hasText: docs }).waitFor();
+  await entry(page).click();
+  await button(scope, '更换资料').click();
+  await button(scope, '恢复助手常规权限').click();
+  assert.equal(await button(page, '现在运行一次').isDisabled(), true);
+  assert.equal(await form(page).locator('option[value=mail]').evaluate(option => option.disabled), false);
+  await button(page, '取消').click();
+  await entry(page).locator('.routine-source', { hasText: docs }).waitFor();
+  assert.equal((await plans())[0].appSource.resource, docs);
+  assert.equal((await state()).models.length, 1);
+}
+
+async function result(page) {
+  await grant([docs, project], [docs]);
+  await page.locator('.rail-results').click();
+  await button(page, '历史与管理').click();
+  await button(page, '按此方式定时做').click();
+  const scope = readOnly(page);
+  await scope.getByText(/沿用来源成果/u).waitFor();
+  assert.equal(await button(scope, '更换资料').count(), 0);
+  const label = '交付后继续跟进';
+  await form(page).getByLabel('名称').fill(label);
+  await form(page).getByLabel('执行计划').selectOption('interval');
+  await form(page).locator('input[type=number]').fill('60');
+  await capture(page, 'plan-inherited');
+  const inherited = await receipt(page, 'POST', path, 201, '添加计划');
+  assert.equal(inherited.inheritedAppSource, true);
+  assert.deepEqual(inherited.appSource, source);
+  await entry(page, label).click();
+  assert.equal(await button(scope, '更换资料').count(), 0);
+  await button(page, '解除成果绑定，保留应用限定').click();
+  await button(scope, '更换资料').waitFor();
+  const detached = await receipt(page, 'PATCH', path + '/' + inherited.id, 200, '保存计划');
+  assert.equal(detached.source, undefined);
+  assert.equal(detached.inheritedAppSource, undefined);
+  assert.deepEqual(detached.appSource, source);
+  assert.equal((await state()).models.length, 1);
+}
+
+await api('/api/connectors/gitee/install', 'POST', { fields: { token: 'test-market-access' } });
+await grant([docs, project], []);
+await runBrowser([
+  ['creation', 1280, 900, 'light', creation],
+  ['reselect', 375, 667, 'dark', reselect],
+  ['result', 1920, 1080, 'light', result],
+]);

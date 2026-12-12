@@ -48,7 +48,7 @@ export function grantTitle(titles: Readonly<Record<string, string>>, id: string)
 export const APP_ID_LIMIT = 80;
 export const APP_RESOURCE_LIMIT = 200;
 export const MAX_GRANTED_RESOURCES = 50;
-export const APP_SOURCE_CHANGED = '所选应用的账号或授权已变化。请在助手的“连接”中重新授权，或重新选择资料。';
+export const APP_SOURCE_CHANGED = '所选应用的账号或授权已变化。请到插件市场为这个助手重新授权，或重新选择资料。';
 
 /** Official WeCom robot sessions are destinations. The separate group-history plugin uses a different identity. */
 export function sendOnly(connectorId: string, resource: string): boolean {

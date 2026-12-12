@@ -35,6 +35,8 @@ export interface BotRoutine {
   /** The form or the bound result selects a single read-only resource. Titles are host-supplied display data. */
   appSource?: AppSource;
   appSourceReceipt?: AppSourceReceipt;
+  /** The app choice is locked while the plan follows a result whose author chose that source. */
+  inheritedAppSource?: true;
   /** Last day the plan runs, Shanghai date YYYY-MM-DD inclusive; after it the plan pauses itself (R2-11). */
   until?: string;
   /** Remind only when a run finds a change; runs with nothing new are kept but do not notify. */
@@ -166,7 +168,7 @@ export interface RoutineArguments {
 }
 export interface RoutineReceipt { action: RoutineAction; routineId?: string; summary: string; routine?: BotRoutine; list?: BotRoutine[] }
 // A model managing plans has no use for resource identities or provider-supplied titles.
-const forModel = ({ appSource: _scope, appSourceReceipt: _receipt, ...routine }: BotRoutine) => routine;
+const forModel = ({ appSource: _scope, appSourceReceipt: _receipt, inheritedAppSource: _locked, ...routine }: BotRoutine) => routine;
 /** `source: null` releases a plan from the result it was made from. */
 type RoutinePatch = {
   name?: string; prompt?: string; schedule?: RoutineSchedule; source?: RoutineSource | null; until?: string | null;
@@ -287,11 +289,12 @@ export class WorkspaceService {
   }
   /** Resolve inside the save transaction. A plan stores no other grants and never trusts a client-supplied receipt. */
   private appBinding(botId: string, source?: RoutineSource, requested?: AppSource | null, trigger?: MailTrigger) {
-    const appSource = inheritAppSource(requested, routineAppSource(this.store, { source }));
+    const inherited = routineAppSource(this.store, { source });
+    const appSource = inheritAppSource(requested, inherited);
     if (!appSource) return {};
     if (trigger) throw new AppError(APP_SOURCE_OR_MAIL, 409);
     const { appSourceReceipt } = this.tasks.freezeConnectorContext(botId, appSource);
-    return { appSource, appSourceReceipt };
+    return { appSource, appSourceReceipt, ...(inherited ? { inheritedAppSource: true as const } : {}) };
   }
   private createInternal(
     botId: string,
@@ -397,6 +400,7 @@ export class WorkspaceService {
     delete kept.source;
     delete kept.appSource;
     delete kept.appSourceReceipt;
+    delete kept.inheritedAppSource;
     delete kept.until;
     delete kept.trigger;
     if (trigger) delete kept.nextRunAt;
