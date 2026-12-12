@@ -104,8 +104,12 @@ async function pageFor(width, dailyId) {
 }
 async function show(page) {
   if (await page.locator('.mobile-menu').isVisible()) await page.locator('.mobile-menu').click();
+  const before = sequence;
   await page.locator('.rail-results').click();
   await page.locator('.inbox-panel').waitFor();
+  await until(() => sequence > before, 'opening results reads Inbox');
+  await frame(page);
+  check(sequence === before + 1, `one Inbox request per open (${mode})`);
 }
 async function reopen(page) {
   await page.getByRole('button', { name: '关闭面板', exact: true }).click();
@@ -140,15 +144,19 @@ try {
   browser = await chromium.launch();
   const emptyPage = await pageFor(1280, seed.dailyId);
   await show(emptyPage);
-  await until(() => report.reads.length >= 2 && completed.size >= 2, 'true empty actual200');
+  await until(() => completed.has(sequence), 'true empty actual200');
   const empty = await view(emptyPage, 'true-empty-1280');
   check(empty.text.includes('还没有计划运行过') && empty.text.includes('0 条'), 'only actual200 may confirm empty history');
+  await emptyPage.locator('.rail-goals').click();
+  await emptyPage.locator('[aria-label="目标列表"]').waitFor();
+  await show(emptyPage);
+  await until(() => completed.has(sequence), 'switching back from goals reads Inbox again');
   await emptyPage.close();
   await api('/__fixture/advance', {});
   const page = await pageFor(1280, seed.dailyId);
   mode = 'hold-initial';
   await show(page);
-  await until(() => batch('hold-initial').length >= 2, 'first actual GETs held');
+  await until(() => batch('hold-initial').length >= 1, 'first actual GET held');
   const initial = await view(page, 'loading-1280');
   check(initial.text.includes('—') && initial.text.includes('正在读取计划结果') && !initial.text.includes('还没有计划运行过'),
     'first pending is unknown, not zero/never-run');
@@ -161,14 +169,14 @@ try {
   const before = sequence;
   await refresh(page);
   const retried = await view(page, 'refresh-recovery-1280');
-  check(sequence > before && retried.entries === 1 && retried.localErrors.length === 0,
+  check(sequence === before + 1 && retried.entries === 1 && retried.localErrors.length === 0,
     'existing refresh retries both resources and clears only the Inbox read error');
   // Reopening also works on the red baseline, allowing the later independent races to run.
   await reopen(page);
   await until(async () => await page.locator('.inbox-entry').count() === 1, 'accepted current snapshot');
   mode = 'hold-old-success';
   await reopen(page);
-  await until(() => batch('hold-old-success').length >= 2, 'old actual200 held');
+  await until(() => batch('hold-old-success').length >= 1, 'old actual200 held');
   const old = await view(page, 'snapshot-loading-1280');
   check(old.entries === 1 && old.text.includes('上次') && old.text.includes('正在读取计划结果'), 'refresh labels an old complete snapshot');
   mode = 'real';
@@ -184,7 +192,7 @@ try {
   await until(async () => await page.locator('.inbox-entry').count() === 2, 'restore current two');
   mode = 'hold-older-pending';
   await reopen(page);
-  await until(() => batch('hold-older-pending').length >= 2, 'older request before latest pending');
+  await until(() => batch('hold-older-pending').length >= 1, 'older request before latest pending');
   mode = 'hold-newest-pending';
   await api('/__fixture/advance', {});
   await until(() => batch('hold-newest-pending').length >= 1, 'newest actual200 pending');
@@ -196,7 +204,7 @@ try {
   await until(async () => await page.locator('.inbox-entry').count() === 3, 'newest third result accepted');
   mode = 'hold-old-failure';
   await reopen(page);
-  await until(() => batch('hold-old-failure').length >= 2, 'old failure reads held');
+  await until(() => batch('hold-old-failure').length >= 1, 'old failure read held');
   mode = 'real';
   await api('/__fixture/advance', {});
   await until(async () => await page.locator('.inbox-entry').count() === 4, 'new actual200 before old503');
@@ -225,7 +233,7 @@ try {
     const sized = await pageFor(width, seed.dailyId);
     mode = `hold-${width}`;
     await show(sized);
-    await until(() => batch(`hold-${width}`).length >= 2, 'sized first GETs held');
+    await until(() => batch(`hold-${width}`).length >= 1, 'sized first GET held');
     const loading = await view(sized, `loading-${width}`);
     check(loading.text.includes('—') && !loading.text.includes('还没有计划运行过'), `${width}: first pending remains unknown`);
     mode = 'fail';

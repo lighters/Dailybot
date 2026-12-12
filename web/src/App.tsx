@@ -1318,10 +1318,10 @@ export function App() {
       }));
     }
   }
-  // A new plan result raises the unread total; an open inbox follows it. Polls hand back a new but equal
-  // object, so the effect keys on the total, not the object.
+  // Entering results reads the inbox once, including when returning from a document. Mark previous results
+  // stale before paint. New plan results raise the unread total, while unchanged polls keep the same total.
   const unseenTotal = Object.values(unseen).reduce((sum, n) => sum + n, 0);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (panel === 'results') void loadInbox();
   }, [unseenTotal, panel]);
   // Each selection is filtered before its page limit, so recent candidates cannot hide an older saved result.
@@ -1380,7 +1380,7 @@ export function App() {
     setPanel(section);
     if (section === 'results') {
       void loadResults(resultsQuery);
-      void loadInbox();
+      if (panel === 'results') void loadInbox(); // Reopening inside the same section does not trigger the effect.
     }
   }
   function togglePanel(section: PanelSection) {
