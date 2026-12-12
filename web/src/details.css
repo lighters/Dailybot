@@ -368,8 +368,36 @@ button.panel-link{width:100%}
 .goal-runs{display:flex;flex-direction:column;gap:12px;margin-top:16px;min-width:0}
 .goal-runs>h3{margin:0;font-size:var(--font-body);font-weight:600;color:var(--text)}
 .goal-runs>.details-caption{margin:0}
+.goal-run{flex-wrap:wrap;row-gap:4px}
 .goal-run .panel-row-main{overflow-wrap:anywhere}
 .goal-run>.settings-button{flex-shrink:0;white-space:nowrap}
+.goal-delivery{flex:1 1 100%;min-width:0;overflow-wrap:anywhere}
+.goal-delivery-actions{display:flex;align-items:center;gap:12px}
+.goal-delivery-link,.goal-compare-toggle,.goal-delivery-error button{
+  min-height:40px;font-size:var(--font-caption);line-height:1.55;color:var(--accent-text);text-align:left;
+}
+.goal-delivery-link{display:flex;align-items:center;gap:6px;min-width:0;flex:1}
+.goal-delivery-link svg{height:16px;width:16px;flex-shrink:0}
+.goal-compare-toggle{white-space:nowrap;font-weight:500}
+.goal-compare-toggle:hover,.goal-delivery-link:hover span,.goal-compare-source:hover strong{text-decoration:underline}
+.goal-delivery-error{color:var(--danger-text);font-size:var(--font-caption)}
+.goal-delivery-error button{margin-left:6px}
+.goal-comparison{
+  background:var(--bg);border:1px solid var(--line);border-radius:var(--radius-s);
+  padding:14px;margin:2px 0 6px;font-size:var(--font-caption);line-height:var(--leading-reading);
+}
+.goal-comparison h4{margin:0;font-size:var(--font-footnote);font-weight:600;color:var(--text)}
+.goal-comparison p{margin:4px 0 8px;color:var(--text-2)}
+.goal-compare-source{
+  display:flex;flex-direction:column;width:100%;gap:3px;text-align:left;line-height:inherit;
+  padding:10px 0;color:var(--text-2);border-top:1px solid var(--line);
+}
+.goal-compare-source strong{color:var(--accent-text);font-weight:500}
+.goal-comparison .result-diff{border-top:1px solid var(--line);padding-top:12px}
+.goal-comparison .result-diff-line{grid-template-columns:30px minmax(0,1fr);padding:8px;gap:6px}
+@media(max-width:800px){
+  .goal-delivery-link,.goal-compare-toggle,.goal-delivery-error button{min-height:44px}
+}
 
 @media(max-width:500px){
   .side-panel .panel-scroll{padding:0 20px calc(32px + env(safe-area-inset-bottom))}

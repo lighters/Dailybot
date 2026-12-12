@@ -78,6 +78,7 @@ import {
 } from './onboarding';
 import type { Goal, GoalProgress } from '../../src/contracts/goals';
 import { GoalsPanel, type GoalPlan } from './GoalsPanel';
+import type { GoalBookmark } from './GoalDeliveryLinks';
 
 // Opened on demand, so they and the sections and panels they bring are not in the first download.
 const SettingsDialog = lazy(() => import('./SettingsDialog').then(module => ({ default: module.SettingsDialog })));
@@ -239,7 +240,8 @@ export function App() {
   activePageRef.current = activePage;
   const pageRevisionTurn = useRef<PageRevisionTurn | undefined>(undefined);
   const pageRequest = useRef(0);
-  const pendingPage = useRef<{ page: Deliverable; conversation: string } | undefined>(undefined);
+  const pendingPage = useRef<{ page: Deliverable; conversation: string; detail?: PageDetail } | undefined>(undefined);
+  const [returnToGoal, setReturnToGoal] = useState<GoalBookmark>();
   const pageOpener = useRef<HTMLElement | null>(null);
   const pageScroll = useRef(0);
   const conversationBox = useRef<HTMLElement>(null);
@@ -253,7 +255,7 @@ export function App() {
     pageRevisionTurn.current = rememberPageRevision(page, task);
     admittedPageTask.current = pageRevisionTurn.current ? task : undefined;
   }
-  async function hydratePage(page: Deliverable, conversation = selectedRef.current, revisionOnly = false) {
+  async function hydratePage(page: Deliverable, conversation = selectedRef.current, revisionOnly = false, loaded?: PageDetail) {
     const turn = pageRevisionTurn.current;
     const currentPage = activePageRef.current?.deliverable;
     const admitted = admittedPageTask.current;
@@ -269,7 +271,7 @@ export function App() {
     setFinding(false);
     setRevision(undefined);
     try {
-      const detail = await api<PageDetail>(`/api/pages/${encodeURIComponent(page.id)}`);
+      const detail = loaded ?? await api<PageDetail>(`/api/pages/${encodeURIComponent(page.id)}`);
       if (request !== pageRequest.current || selectedRef.current !== conversation) return;
       if (revisionOnly) {
         if (!currentPage || !admitted) return;
@@ -289,11 +291,13 @@ export function App() {
     }
   }
   function openChatPage(page: Deliverable) {
+    setReturnToGoal(undefined);
     pageOpener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     pageScroll.current = messagesBox.current?.scrollTop ?? 0;
     void hydratePage(page);
   }
   async function openPage(page: Deliverable) {
+    setReturnToGoal(undefined);
     if (!page.page && page.excluded !== false) {
       openResult(page);
       return;
@@ -324,12 +328,29 @@ export function App() {
   const updateOpenPage = useCallback((page: Deliverable) => {
     void hydratePage(page, selectedRef.current, true);
   }, []);
+  // Goal rows identify a specific, already verified edition. An old chat card can point to a newer revision.
+  const openGoalPage = useCallback((detail: PageDetail, bookmark: GoalBookmark) => {
+    if (selected !== selectedRef.current) return;
+    const page = detail.deliverable;
+    const conversation = page.botId;
+    pageOpener.current = null;
+    pageScroll.current = messagesBox.current?.scrollTop ?? 0;
+    if (conversation !== selectedRef.current) {
+      pendingPage.current = { page, conversation, detail };
+      switchBot(conversation);
+      setPanel(undefined);
+    } else {
+      void hydratePage(page, conversation, false, detail);
+    }
+    setReturnToGoal(bookmark);
+  }, [selected]);
   function closePage() {
     pageRequest.current += 1;
     pageRevisionTurn.current = undefined;
     admittedPageTask.current = undefined;
     activePageRef.current = undefined;
     setActivePage(undefined);
+    if (returnToGoal) setPanel('goals');
     requestAnimationFrame(() => {
       messagesBox.current?.scrollTo({ top: pageScroll.current, behavior: 'instant' });
       if (resultControls.current.panel) return;
@@ -779,7 +800,7 @@ export function App() {
     setActivePage(undefined);
     const requestedPage = pendingPage.current;
     pendingPage.current = undefined;
-    if (requestedPage?.conversation === selected) void hydratePage(requestedPage.page, selected);
+    if (requestedPage?.conversation === selected) void hydratePage(requestedPage.page, selected, false, requestedPage.detail);
     setDelegationOpen(false);
     setReplyTo(undefined);
     setDraft(localStorage.getItem(`dailybot.draft.${selected}`) ?? '');
@@ -1086,6 +1107,7 @@ export function App() {
   function switchBot(id: string) {
     if (id !== selectedRef.current) {
       setRoutineDraft(undefined);
+      setReturnToGoal(undefined);
       leaveContextVisit();
       invalidateChatReads();
       chatVisit.current += 1;
@@ -1203,6 +1225,7 @@ export function App() {
     setRoutineDraft(undefined);
     if (activePage) closePage();
     else pageRequest.current += 1;
+    setReturnToGoal(undefined);
     setReviewResult(undefined);
     setPanel(section);
     if (section === 'results') {
@@ -2240,6 +2263,8 @@ export function App() {
             loadPlans={loadGoalPlans}
             loadProgress={loadGoalProgress}
             onOpenRun={(botId, taskId) => openResult({ botId, taskId })}
+            onOpenPage={openGoalPage}
+            returnToGoal={returnToGoal}
             onLink={async (goal, routineId, linked) => {
               setGoalBusy(true);
               try {

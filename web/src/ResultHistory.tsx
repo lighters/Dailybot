@@ -1,9 +1,9 @@
 import { pageFacts, pageNotices, pageVersionLabel, type PageFacts } from '../../src/contracts/page-facts';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { Deliverable } from '../../src/contracts/deliverable';
 import type { TaskRecord } from '../../src/contracts/domain';
 import { api } from './api';
-import { compareResultLines } from './result-diff';
+import { ResultChanges } from './ResultChanges';
 import { versionLabels } from './ResultsPanel';
 import { shanghaiTime } from './shanghai-time';
 import { SettingsButton } from './SettingsButton';
@@ -26,7 +26,6 @@ type Props = {
   /** Hydrated detail is displayed immediately; mounting still refreshes it from the host. */
   initialDetail?: ResultHistoryDetail;
 };
-const MAX_VISIBLE_CHANGES = 200;
 const SCHEDULE_NOTE = '只打开计划草稿，保存后才执行；保存成果不会自动创建计划或目标。';
 
 export function ResultHistory(props: Props) {
@@ -98,9 +97,7 @@ function HistoryPage({ result, onBack, onOpen, onChanged, onSchedule, initialDet
     return () => { active = false; };
   }, [comparisonId, attempt]);
 
-  const changes = useMemo(() => current && comparisonId && before?.id === comparisonId
-    ? compareResultLines(before.response, current.response).filter(line => line.kind !== 'same')
-    : undefined, [current, before, comparisonId]);
+  const comparison = comparisonId && before?.id === comparisonId ? before : undefined;
   const labels = versionLabels(detail?.versions ?? []);
   const notices = selected ? pageNotices(current?.facts ?? pageFacts(selected, currentTask)) : [];
   const group = Boolean(selected?.groupId || currentTask?.groupId);
@@ -185,20 +182,8 @@ function HistoryPage({ result, onBack, onOpen, onChanged, onSchedule, initialDet
             </label>
           </div>
           {comparisonError && <p role="alert">{comparisonError}</p>}
-          {comparisonId && !changes && !comparisonError && <p role="status">正在读取对比版本…</p>}
-          {changes && (
-            <section className="result-diff" aria-label="版本文字变化">
-              <h4>文字变化</h4>
-              <p>从所选对比版本到当前版逐行比较；这是文字差异，不代表结论已核验。</p>
-              {changes.length === 0 && <p>没有文字变化。</p>}
-              {changes.slice(0, MAX_VISIBLE_CHANGES).map((line, index) => (
-                <div className={`result-diff-line ${line.kind}`} key={index}>
-                  <span>{line.kind === 'added' ? '新增' : '移除'}</span><pre>{line.text || '（空行）'}</pre>
-                </div>
-              ))}
-              {changes.length > MAX_VISIBLE_CHANGES && <p>仅展示前 {MAX_VISIBLE_CHANGES} 行变化，请打开对应版本核对全文。</p>}
-            </section>
-          )}
+          {comparisonId && !comparison && !comparisonError && <p role="status">正在读取对比版本…</p>}
+          {comparison && <ResultChanges before={comparison.response} after={current.response} />}
           <div className="task-artifact-actions">
             <CopyResultButton text={current.response} />
             <SettingsButton type="button" disabled={busy} onClick={() => void save(selected.excluded !== false)}>

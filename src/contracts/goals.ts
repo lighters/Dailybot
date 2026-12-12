@@ -37,6 +37,21 @@ export interface GoalAssignment {
 }
 
 export const GOAL_PROGRESS_RUNS = 10;
+export interface GoalDelivery {
+  id: string;
+  title: string;
+  rootId: string;
+  version: number;
+}
+
+export interface GoalComparison {
+  routineId: string;
+  routineName: string;
+  /** Periods are ordered by original admission. A later edit never creates a new period. */
+  startedAt: string;
+  previous: GoalDelivery & { taskId: string; startedAt: string };
+}
+
 export interface GoalProgressRun {
   taskId: string;
   goalRevision: number;
@@ -47,8 +62,9 @@ export interface GoalProgressRun {
   routine?: { id: string; name: string };
   /** A still-actionable original card; Task status remains the actual execution result. */
   pendingQuestion?: { questionId: string; title: string; prompts: string[] };
-  /** Only a published Page or a result explicitly saved by the user, never an automatic candidate. */
-  deliverable?: { id: string; title: string; rootId: string; version: number };
+  /** Only a published Page or a selected result, never an automatic candidate. */
+  deliverable?: GoalDelivery;
+  comparison?: GoalComparison;
 }
 
 export interface GoalProgress {

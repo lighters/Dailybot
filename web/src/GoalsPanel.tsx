@@ -4,6 +4,7 @@ import {
   GOAL_PROGRESS_RUNS, type Goal, type GoalAction, type GoalProgress, type GoalProgressRun, type GoalStatus,
 } from '../../src/contracts/goals';
 import { Icon } from './icons';
+import { GoalDeliveryLinks, useDeliveryReader, type GoalBookmark, type OpenGoalPage } from './GoalDeliveryLinks';
 import { shanghaiTime } from './shanghai-time';
 import { coalesced, eventsTouch, subscribeProductEvents } from './events';
 import type { MailTrigger } from '../../src/routines/mail-trigger';
@@ -32,6 +33,8 @@ type GoalsPanelProps = {
   onLink: (goal: Goal, routineId: string, linked: boolean) => Promise<void>;
   loadProgress: (goalId: string) => Promise<GoalProgress>;
   onOpenRun: (botId: string, taskId: string) => void;
+  onOpenPage?: OpenGoalPage;
+  returnToGoal?: GoalBookmark;
 };
 
 const GROUPS: { title: string; statuses: GoalStatus[] }[] = [
@@ -127,12 +130,19 @@ const NO_RECORDED_RUNS = '尚无记录归属的运行；旧记录不推断。';
 const CONNECTED_POLL_MS = 30_000;
 const DISCONNECTED_POLL_MS = 1_000;
 
-function GoalRecentRuns({ goal, loadProgress, onOpenRun }: {
+function GoalRecentRuns({ goal, loadProgress, onOpenRun, onOpenPage, bookmark }: {
   goal: Goal;
   loadProgress: GoalsPanelProps['loadProgress'];
   onOpenRun: GoalsPanelProps['onOpenRun'];
+  onOpenPage?: OpenGoalPage;
+  bookmark?: GoalBookmark;
 }) {
   const [runs, setRuns] = useState<GoalProgressRun[]>();
+  const [restore, setRestore] = useState(bookmark);
+  useEffect(() => {
+    if (runs) setRestore(undefined);
+  }, [runs]);
+  const reader = useDeliveryReader(goal.goalId, goal.botId, runs, onOpenPage);
   const [error, setError] = useState('');
   useEffect(() => {
     let active = true;
@@ -198,11 +208,21 @@ function GoalRecentRuns({ goal, loadProgress, onOpenRun }: {
                       {run.pendingQuestion && (
                         <small>{run.pendingQuestion.title}：{run.pendingQuestion.prompts.join('；')}</small>
                       )}
-                      {run.deliverable && (
+                      {run.deliverable && !onOpenPage && (
                         <small>成果：{run.deliverable.title} · 第 {run.deliverable.version} 版</small>
                       )}
                     </div>
                     <button className="settings-button" onClick={() => onOpenRun(goal.botId, run.taskId)}>查看记录</button>
+                    {run.deliverable && onOpenPage && (
+                      <GoalDeliveryLinks
+                        key={`${run.deliverable.id}:${run.comparison?.previous.id ?? ''}`}
+                        botId={goal.botId}
+                        current={{ ...run.deliverable, taskId: run.taskId }}
+                        comparison={run.comparison}
+                        reader={reader}
+                        restore={restore?.row === run.taskId ? restore : undefined}
+                      />
+                    )}
                   </article>
                 ))}
               </div>
@@ -216,8 +236,11 @@ function GoalRecentRuns({ goal, loadProgress, onOpenRun }: {
  * are in 待处理, not here (Owner, 2026-10-27). A row opens the goal's page with its terms and the user's own actions;
  * the work itself happens in the assistant's chat.
  */
-export function GoalsPanel({ goals, bots, busy, onAct, onOpenChat, loadPlans, onLink, loadProgress, onOpenRun }: GoalsPanelProps) {
-  const [openId, setOpenId] = useState<string>();
+export function GoalsPanel({
+  goals, bots, busy, onAct, onOpenChat, loadPlans, onLink, loadProgress, onOpenRun, onOpenPage, returnToGoal,
+}: GoalsPanelProps) {
+  const [openId, setOpenId] = useState(returnToGoal?.goalId);
+  const [bookmark, setBookmark] = useState(returnToGoal);
   const feedbackVisit = useRef(0);
   const [arming, setArming] = useState<GoalAction>();
   const [error, setError] = useState('');
@@ -301,6 +324,7 @@ export function GoalsPanel({ goals, bots, busy, onAct, onOpenChat, loadPlans, on
   };
   const close = () => {
     feedbackVisit.current++;
+    setBookmark(undefined);
     setOpenId(undefined);
     setArming(undefined);
     setPlans(undefined);
@@ -361,7 +385,8 @@ export function GoalsPanel({ goals, bots, busy, onAct, onOpenChat, loadPlans, on
               </span>
             </div>
           </div>
-          <GoalRecentRuns key={open.goalId} goal={open} loadProgress={loadProgress} onOpenRun={onOpenRun} />
+          <GoalRecentRuns key={open.goalId} goal={open} loadProgress={loadProgress} bookmark={bookmark}
+            onOpenRun={onOpenRun} onOpenPage={onOpenPage} />
           <div className="panel-card">
             {([
               ['完成条件', open.doneWhen], ['每次交付', open.deliverable],
