@@ -91,20 +91,32 @@ export const workExamples = [
 
 const ALL_STARTERS = [...MEETING_STARTERS, ...RESEARCH_STARTERS, ...MAIN_STARTERS, ...GENERAL_STARTERS];
 
+export function exampleDraft(item: typeof workExamples[number], sample: boolean) {
+  const input = sample ? `示例材料\n${item.material}` : item.field;
+  return `${item.request}\n\n${input}`;
+}
+
+// Only an exact, untouched template can be exchanged for another. Even one extra space belongs to the user.
+const untouched = new Set([
+  ...ALL_STARTERS.map(item => item.draft),
+  ...workExamples.flatMap(item => [exampleDraft(item, false), exampleDraft(item, true)]),
+]);
+export const isStarterDraft = (text: string) => untouched.has(text);
+
 /** Only the unedited material field can be filled by an app, note or file. A goal or question is still required. */
 export function withMaterial(text: string): string {
-  const sample = workExamples.find(item => text === `${item.request}\n\n${item.field}`);
+  const sample = workExamples.find(item => text === exampleDraft(item, false));
   if (sample) return sample.request;
   if (!ALL_STARTERS.some(item => item.draft === text) || !text.includes('\n\n【粘贴')) return text;
   return text.slice(0, text.indexOf('\n\n【粘贴')).replace('下面的', '提供的').replace('下面', '');
 }
 
 export function starterDraft(current: string, next: string, hasMaterial: boolean) {
-  const untouched = ALL_STARTERS.some(item => item.draft === current);
-  if (!current.trim() || untouched) return hasMaterial ? withMaterial(next) : next;
-  const request = withMaterial(next);
-  if (current === request || current.endsWith(`\n\n${request}`)) return current;
-  return `${current}\n\n${request}`;
+  if (!current.trim() || isStarterDraft(current)) return hasMaterial ? withMaterial(next) : next;
+  const includes = (part: string) => current === part || current.startsWith(`${part}\n\n`) || current.endsWith(`\n\n${part}`);
+  const sample = workExamples.find(item => next === exampleDraft(item, true));
+  const part = sample && includes(sample.request) ? `示例材料\n${sample.material}` : withMaterial(next);
+  return includes(part) ? current : `${current}\n\n${part}`;
 }
 
 // Only the fields the starters themselves insert count as unfilled; ordinary text may use 【】 as quotation marks.

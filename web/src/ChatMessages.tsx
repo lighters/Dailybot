@@ -202,7 +202,7 @@ const SIMULATED_RESENT_NOTE = '模拟回复 · 已用真实模型重新回答';
 
 type WelcomeProps = Pick<
   ChatMessagesProps,
-  'bot' | 'onDraft' | 'onAddDraft' | 'onOpenModels' | 'mode' | 'availability' | 'onboardingSkipped' | 'onSkipOnboarding'
+  'bot' | 'onDraft' | 'onOpenModels' | 'mode' | 'availability' | 'onboardingSkipped' | 'onSkipOnboarding'
     | 'onOpenMarket' | 'hasDraft'
 > & {
   showOnboardingWelcome: boolean;
@@ -225,7 +225,7 @@ function Welcome(props: WelcomeProps) {
             {SKIP_ONBOARDING_LABEL}
           </SettingsButton>
         </div>
-        <WorkPreview onPrepare={props.onAddDraft ?? onDraft} hasDraft={!!props.hasDraft}
+        <WorkPreview onPrepare={onDraft} hasDraft={!!props.hasDraft}
           onTask={props.onOpenMarket && (task => props.onOpenMarket?.(undefined, { task }))}/>
         {sources}
       </div>
@@ -853,7 +853,6 @@ export function ChatMessages(props: ChatMessagesProps) {
           bot={bot}
           showOnboardingWelcome={showOnboardingWelcome}
           onDraft={props.onStarter ?? props.onDraft}
-          onAddDraft={props.onAddDraft}
           onOpenMarket={props.onOpenMarket}
           hasDraft={props.hasDraft}
           onOpenModels={props.onOpenModels}

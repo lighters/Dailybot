@@ -113,12 +113,37 @@ await runBrowser(cases.map(([label, w, h, theme, task, id, material, sample]) =>
     });
     assert(!((await input.inputValue()).includes(material)));
     assert(await button(page, '发送消息').isDisabled());
+    const original = await input.inputValue();
+    await button(page, /用示例起草|追加示例/).click();
+    const example = await input.inputValue();
+    assert(example.includes(material) && !example.includes('【'), 'Switching to a complete example must clear the untouched slot');
+    assert(await button(page, '发送消息').isEnabled());
+    await button(page, '用我的材料').click();
+    await page.waitForFunction(() => document.activeElement === document.querySelector('#chat-composer'));
+    assert.equal(await input.inputValue(), original);
     await page.keyboard.insertText('这次整理我自己的内容。');
     const actual = await input.inputValue();
     assert(actual.includes('自己的内容') && !actual.includes('【'));
     await button(page, '只追加要求').click();
     await page.waitForFunction(() => document.activeElement === document.querySelector('#chat-composer'));
     assert((await input.inputValue()).startsWith(actual));
+    await button(page, '追加示例').click();
+    const combined = await input.inputValue();
+    assert(combined.startsWith(actual) && combined.endsWith(example.slice(example.indexOf('示例材料'))));
+    assert.equal(combined.split(example.split('\n')[0]).length, 2);
+    await button(page, '追加示例').click();
+    assert.equal(await input.inputValue(), combined);
+    if (label === 'wide') {
+      const stayed = await button(page, '追加示例').evaluate(async append => {
+        const next = document.querySelector('.rail-market');
+        append.focus();
+        append.click();
+        next.focus();
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        return document.activeElement === next;
+      });
+      assert(stayed, 'A pending draft selection must not steal focus from the next command');
+    }
     await input.fill('');
     if (label === 'wide') await slowMarket(page);
     await button(page, '选应用资料').click();

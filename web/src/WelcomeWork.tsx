@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Icon } from './icons';
 import { SettingsButton } from './SettingsButton';
-import { workExamples as examples } from './starters';
+import { exampleDraft, workExamples as examples } from './starters';
 import type { WorkTask } from './work-setup';
 
 type ExampleProps = { onPrepare: (draft: string) => void; hasDraft: boolean; onTask?: (task: WorkTask) => void };
@@ -37,11 +37,11 @@ export function WorkPreview({ onPrepare, hasDraft, onTask }: ExampleProps) {
           onClick={() => onTask({ name: item.name, prompt: item.request, kind: item.kind })}>
           选应用资料
         </SettingsButton> : <span>发送前可改草稿</span>}
-        <SettingsButton onClick={() => onPrepare(hasDraft ? item.request : `${item.request}\n\n${item.field}`)}>
+        <SettingsButton onClick={() => onPrepare(hasDraft ? item.request : exampleDraft(item, false))}>
           {hasDraft ? '只追加要求' : '用我的材料'}
         </SettingsButton>
         <SettingsButton
-          onClick={() => onPrepare(`${item.request}\n\n示例材料\n${item.material}`)}
+          onClick={() => onPrepare(exampleDraft(item, true))}
         >{hasDraft ? '追加示例' : '用示例起草'}</SettingsButton>
       </div>
     </section>

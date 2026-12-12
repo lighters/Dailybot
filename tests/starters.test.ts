@@ -3,7 +3,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { BotDefinition } from '../src/contracts/domain';
 import { ChatMessages, type ChatMessagesProps } from '../web/src/ChatMessages';
-import { firstPlaceholder, starterDraft, startersFor, withMaterial, workExamples } from '../web/src/starters';
+import { exampleDraft, firstPlaceholder, isStarterDraft, starterDraft, startersFor, withMaterial, workExamples } from '../web/src/starters';
 
 function bot(patch: Partial<BotDefinition> = {}): BotDefinition {
   return {
@@ -62,6 +62,23 @@ describe('starter tasks', () => {
     expect(starterDraft(combined, minutes.draft, false)).toBe(combined);
     const edited = brief.draft + ' 还需核对人数。';
     expect(starterDraft(edited, minutes.draft, true).startsWith(edited)).toBe(true);
+  });
+
+  it('switches between unedited onboarding templates without retaining stale slots or adding the same example twice', () => {
+    for (const item of workExamples) {
+      const pending = exampleDraft(item, false);
+      const sample = exampleDraft(item, true);
+      expect(starterDraft(pending, sample, false)).toBe(sample);
+      expect(starterDraft(sample, pending, false)).toBe(pending);
+      expect(firstPlaceholder(sample)).toBeUndefined();
+      expect(starterDraft(sample, exampleDraft(workExamples[0], false), true)).toBe(workExamples[0].request);
+      const mine = item.request + '\n\n周二验收。';
+      expect(isStarterDraft(sample + ' ')).toBe(false);
+      expect(starterDraft(mine, item.request, false)).toBe(mine);
+      const combined = starterDraft(mine, sample, false);
+      expect(combined).toBe(mine + '\n\n示例材料\n' + item.material);
+      expect(starterDraft(combined, sample, false)).toBe(combined);
+    }
   });
 
   it('locate the first placeholder so it can be selected and replaced', () => {

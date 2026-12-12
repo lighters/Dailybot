@@ -59,7 +59,7 @@ import { ChatMessages, ConversationUpdates, type ReturnSummary, type Chat } from
 import { taskOutcome, type PresentedTask } from './task-outcome';
 import { isNearBottom } from './chat-timeline';
 import { modelStatus, ModelStatusNote, SimulationStrip } from './ModelStatusNote';
-import { firstPlaceholder, starterDraft, startersFor, withMaterial } from './starters';
+import { firstPlaceholder, isStarterDraft, starterDraft, startersFor, withMaterial } from './starters';
 import { taskDraft, type WorkTask } from './work-setup';
 import { LibraryContextLine, type ContextNote } from './LibraryContextLine';
 import { ACCEPTED_FILES, readLibraryFile } from './library-import';
@@ -1149,10 +1149,15 @@ export function App() {
   }
   // Starters and 编辑后重发 hand over a draft; select its first 【…】 so typing or pasting replaces it.
   function insertDraft(value: string, source = appSource) {
+    const opener = document.activeElement;
     applyDraft(value, selectedNoteIds, source);
     requestAnimationFrame(() => {
       const input = composerInput.current;
       if (!input || selectedRef.current !== selected || settingsRef.current) return;
+      // A quick Tab or edit before the next paint takes priority. A closed dialog may restore its launcher meanwhile.
+      if (input.value !== value || (opener?.isConnected && document.activeElement !== opener && document.activeElement !== document.body)) {
+        return;
+      }
       input.focus();
       const range = firstPlaceholder(value) ?? [value.length, value.length];
       input.setSelectionRange(range[0], range[1]);
@@ -2289,7 +2294,7 @@ export function App() {
             onboardingSkipped={onboardingSkipped}
             onSkipOnboarding={handleSkipOnboarding}
             onOpenMarket={current.status === 'active' && !sending ? openMarket : undefined}
-            hasDraft={!!draft.trim() || hasMaterial}
+            hasDraft={hasMaterial || (!!draft.trim() && !isStarterDraft(draft))}
             deliverables={botDeliverables}
             onOpenPage={openChatPage}
             onSaveResult={current.status === 'active' ? saveResult : undefined}
