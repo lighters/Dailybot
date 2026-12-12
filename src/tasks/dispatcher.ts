@@ -99,7 +99,10 @@ export class Dispatcher {
     if (!['queued', 'running'].includes(task.status)) return task;
     if (this.failures.has(id)) throw this.failures.get(id);
     const controller = new AbortController();
-    const signal = AbortSignal.any([AbortSignal.timeout(timeoutMs), controller.signal]);
+    // The background dispatcher is unref'ed. An explicit wait in a CLI without an HTTP server
+    // must keep Node alive until the next tick can dispatch a child, or this deadline expires.
+    const signal = controller.signal;
+    const timeout = setTimeout(() => controller.abort(), timeoutMs);
     let listener: (failedId: string, error: unknown) => void = () => {};
     const failure = new Promise<never>((_resolve, reject) => {
       listener = (failedId, error) => { if (failedId === id) reject(error); };
@@ -111,6 +114,7 @@ export class Dispatcher {
       if (signal.aborted) throw new Error('任务等待超时');
       throw err;
     } finally {
+      clearTimeout(timeout);
       this.failureListeners.delete(listener);
       controller.abort();
     }
