@@ -1202,8 +1202,10 @@ export function App() {
         setAttachments(previous => previous.some(item => item.id === attached.id) ? previous : [...previous, attached]);
         // A file read can finish after a user edits or changes the source. Use the latest draft for this visit.
         const live = displayedDraft.current;
-        const ready = withMaterial(live.text);
-        if (ready !== live.text) applyDraft(ready, live.noteIds, live.appSource);
+        if (live) {
+          const ready = withMaterial(live.text);
+          if (ready !== live.text) applyDraft(ready, live.noteIds, live.appSource);
+        }
       }
     } catch (e) {
       if (currentContextVisit(id, visit)) setError((e as Error).message);
