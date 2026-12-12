@@ -55,7 +55,7 @@ export function PeriodChanges({ botId, current, comparison, open, onRetry }: Per
   return (
     <section className="goal-comparison" aria-label="交付对比">
       <h4>{comparison.routineName}</h4>
-      <p>按计划运行时间排序，跳过没有交付的运行。点击标题可读原文。</p>
+      <p>按运行时间排序，跳过没有交付的运行。限定了应用资料时，只和同一连接下的同一份资料对比。点击标题可读原文。</p>
       {failed ? (
         <div className="goal-delivery-error" role="alert">
           这次没能读到两份原文。
