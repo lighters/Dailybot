@@ -1,4 +1,4 @@
-// node --import tsx scripts/browser-bench.mjs [--samples 20] [--history] [built checkout ...]
+// node --import tsx scripts/browser-bench.mjs [--samples 20] [--history | --empty] [built checkout ...]
 import assert from 'node:assert/strict';
 import { fork } from 'node:child_process';
 import { once } from 'node:events';
@@ -23,13 +23,14 @@ async function serve() {
   const { createHttpServer } = await load('api/routes');
   const { FauxSearchProvider } = await load('connectors/search');
   const { officialWecomCliRelease } = await load('connectors/framework/wecom-install');
+  const empty = process.env.DAILYBOT_BENCH_EMPTY === '1';
   const app = await openApplication({
-    dataDir, computerHome: dataDir, testSimulation: true, searchProvider: new FauxSearchProvider(),
+    dataDir, computerHome: dataDir, testSimulation: !empty, searchProvider: new FauxSearchProvider(),
     searchFetch: deny, connectorFetch: deny, testWecomCliRelease: officialWecomCliRelease(),
   });
   try {
     assert.equal(realpathSync(app.dataDir), dataDir);
-    assert.equal(app.models.availability().mode, 'simulation');
+    assert.equal(app.models.availability().mode, empty ? 'unconfigured' : 'simulation');
     const server = await createHttpServer(app);
     const base = await server.listen({ host: '127.0.0.1', port: 0 });
     if (process.connected) {
@@ -43,12 +44,12 @@ async function serve() {
   }
 }
 
-async function withHost(cwd, root, run) {
+async function withHost(cwd, root, empty, run) {
   const { instanceId } = await import('../src/app/health.ts');
   const home = mkdtempSync(join(root, 'run-'));
-  copyFileSync(join(root, 'seed.sqlite'), join(home, 'product.sqlite'));
+  if (!empty) copyFileSync(join(root, 'seed.sqlite'), join(home, 'product.sqlite'));
   const child = fork(fileURLToPath(import.meta.url), [], {
-    cwd, execArgv: [], env: { HOME: home, TMPDIR: root, TMP: root, TEMP: root },
+    cwd, execArgv: [], env: { HOME: home, TMPDIR: root, TMP: root, TEMP: root, DAILYBOT_BENCH_EMPTY: empty ? '1' : '0' },
   });
   const stopped = once(child, 'exit');
   try {
@@ -70,8 +71,8 @@ async function withHost(cwd, root, run) {
 }
 
 // Capture DOM events before React handles them. Browser time avoids counting the driver's polling interval.
-function observe({ latest, history }) {
-  localStorage.setItem('dailybot.selected', 'bot-0');
+function observe({ latest, history, empty }) {
+  if (!empty) localStorage.setItem('dailybot.selected', 'bot-0');
   localStorage.setItem('dailybot.rail', 'expanded');
   performance.setResourceTimingBufferSize(5000);
   const times = window.measurements = {};
@@ -96,6 +97,24 @@ function observe({ latest, history }) {
       if (!times[name + 'Visible'] || !times[name + 'Steps']) frame(check);
       else frame(() => { window.ready = name; });
     });
+  }
+  if (empty) {
+    const watch = (key, selectors, start) => frame(function check() {
+      const ready = selectors.every(selector => {
+        const el = document.querySelector(selector);
+        return visible(el, document.documentElement) && !el.disabled && !el.readOnly;
+      });
+      if (!ready) return frame(check);
+      times[key] = performance.now() - start;
+      frame(() => { window.ready = key; });
+    });
+    watch('welcome', ['.welcome-onboarding h1', '#chat-composer'], 0);
+    document.addEventListener('click', event => {
+      const add = '.side-panel button[aria-label="添加计划"]';
+      if (event.target.closest('.bot-heading')) watch('plan', [add], performance.now());
+      if (event.target.closest(add)) watch('form', ['.details-form input'], performance.now());
+    }, true);
+    return;
   }
   probe('boot', latest[0], 0);
   document.addEventListener('click', event => {
@@ -166,16 +185,26 @@ async function visit(browser, base, fixture) {
     });
     await page.addInitScript(observe, fixture);
     await page.goto(base);
-    await page.waitForFunction(() => window.ready === 'boot');
-    if (fixture.history) await expandHistory(page);
-    await page.locator('[data-bot-id="bot-1"]').click();
-    await page.waitForFunction(() => window.ready === 'switch');
-    await page.evaluate(() => window.openMarket());
-    await page.waitForFunction(() => window.ready === 'market');
-    const metrics = await page.evaluate(() => {
+    const ready = stage => page.waitForFunction(name => window.ready === name, stage);
+    if (fixture.empty) {
+      await ready('welcome');
+      await page.locator('.bot-heading').click();
+      await ready('plan');
+      await page.locator('.side-panel button[aria-label="添加计划"]').click();
+      await ready('form');
+    } else {
+      await ready('boot');
+      if (fixture.history) await expandHistory(page);
+      await page.locator('[data-bot-id="bot-1"]').click();
+      await ready('switch');
+      await page.evaluate(() => window.openMarket());
+      await ready('market');
+    }
+    const metrics = await page.evaluate(empty => {
+      if (empty) return window.measurements;
       const chat = id => performance.getEntriesByName(location.origin + '/api/bots/bot-' + id + '/chat')[0].duration;
       return { ...window.measurements, bootChatMs: chat(0), switchChatMs: chat(1) };
-    });
+    }, fixture.empty);
     assert.deepEqual(errors, []);
     for (const [name, value] of Object.entries(metrics)) {
       assert(Number.isFinite(value) && value >= 0, name);
@@ -197,9 +226,13 @@ function summarize(rows) {
 
 async function main() {
   const { values, positionals } = parseArgs({
-    allowPositionals: true, options: { samples: { type: 'string', default: '20' }, history: { type: 'boolean', default: false } },
+    allowPositionals: true, options: {
+      samples: { type: 'string', default: '20' },
+      history: { type: 'boolean', default: false }, empty: { type: 'boolean', default: false },
+    },
   });
-  const samples = Number(values.samples), history = values.history;
+  const samples = Number(values.samples), { history, empty } = values;
+  assert(!(history && empty), 'Choose --empty or --history, not both');
   assert(Number.isSafeInteger(samples) && samples > 0, 'Expected --samples <positive integer>');
   const repos = positionals.length ? positionals : ['.'];
   const reports = repos.map(repo => ({
@@ -210,16 +243,18 @@ async function main() {
   const root = mkdtempSync(join(realpathSync(tmpdir()), 'dailybot-browser-'));
   let browser;
   try {
-    const { latest, ...fixture } = seedWorkspace(join(root, 'seed.sqlite'), 4000, 10, 'browser');
+    const { latest, ...fixture } = empty
+      ? { latest: [], bots: 1, tasks: 0, calls: 0 }
+      : seedWorkspace(join(root, 'seed.sqlite'), 4000, 10, 'browser');
     browser = await chromium.launch({ headless: true });
     // Reverse the order on the second pass. Each block gets a fresh copy and one discarded warmup.
     const first = samples >= 4 ? Math.floor(samples / 2) : samples;
     const order = repos.map((_, index) => index);
     for (const size of [first, samples - first].filter(Boolean)) {
       for (const i of order) {
-        await withHost(repos[i], root, async base => {
+        await withHost(repos[i], root, empty, async base => {
           for (let n = -1; n < size; n++) {
-            const row = await visit(browser, base, { latest, history });
+            const row = await visit(browser, base, { latest, history, empty });
             if (n >= 0) reports[i].rows.push(row);
           }
         });
@@ -227,7 +262,7 @@ async function main() {
       order.reverse();
     }
     for (const report of reports) report.summary = summarize(report.rows);
-    console.log(JSON.stringify({ node: process.version, chromium: browser.version(), fixture, samples, history, reports }, null, 2));
+    console.log(JSON.stringify({ node: process.version, chromium: browser.version(), fixture, samples, history, empty, reports }, null, 2));
   } finally {
     try { await browser?.close(); }
     finally { rmSync(root, { recursive: true, force: true }); }
