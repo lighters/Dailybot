@@ -76,3 +76,8 @@ export function filterChoices(choices: AppChoice[], query: string) {
   }
   return choices.filter(choice => (!target || !choice.domain || target.domain === choice.domain) && matchesTerms(choice.search, query));
 }
+
+/** A plan may select only granted resources. Setup and account-switch suggestions belong to chat. */
+export function grantedChoices(choices: AppChoice[], query: string) {
+  return filterChoices(choices, query).filter((item): item is AppChoice & { source: AppSource } => !!item.source);
+}

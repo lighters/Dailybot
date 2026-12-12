@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { sameAppSource, type AppSource, type AppSourceReceipt } from '../../src/contracts/app-source';
-import { appChoices, filterChoices, type AppChoice } from './app-source-picker';
+import { appChoices, grantedChoices, type AppChoice } from './app-source-picker';
 import { loadCatalog } from './connector-catalog';
 import { Icon } from './icons';
 import { useMarketRevision } from './market-changes';
@@ -54,13 +54,13 @@ export function PlanAppSource(props: Props) {
     previous.current = open;
   }, [open]);
   const chosen = value && items?.find(item => sameAppSource(item.source, value));
-  const matching = filterChoices(items ?? [], query);
+  const matching = grantedChoices(items ?? [], query);
   const label = chosen ? `${chosen.app} · ${chosen.title}` : value && planSourceLabel(value, receipt);
   function finish() {
     setQuery('');
     onOpen(false);
   }
-  function choose(next?: AppSource) {
+  function choose(next: AppSource) {
     onChange(next);
     finish();
   }
@@ -106,7 +106,7 @@ export function PlanAppSource(props: Props) {
       {canManage && (open || (value && items && !chosen)) &&
         <a href={settingsHash('connections')}>在插件市场调整授权</a>}
       {open && <div className="plan-app-actions">
-        {value && <button type="button" onClick={() => choose()}>恢复助手常规权限</button>}
+        {value && <button type="button" onClick={() => { onChange(undefined); finish(); }}>恢复助手常规权限</button>}
         <button type="button" onClick={finish}>收起</button>
       </div>}
     </fieldset>

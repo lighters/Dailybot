@@ -97,6 +97,12 @@ async function creation(page) {
 
 async function reselect(page) {
   const [saved] = await plans();
+  await api('/api/connectors/feishu/install', 'POST', { fields: {
+    app_id: 'cli_test', app_secret: 'feishu-secret-xyz', domain: 'feishu.cn',
+  } });
+  await api(endpoint + '/connectors/feishu', 'PUT', {
+    resources: ['chat:oc_1'], expected: [], expectedConnectionRevision: 1,
+  });
   await page.locator('.bot-heading').click();
   await entry(page).click();
   const scope = readOnly(page);
@@ -104,6 +110,12 @@ async function reselect(page) {
   await button(scope, '更换资料').click();
   await button(scope, /acme\/docs/u).waitFor();
   assert.equal(await button(scope, /acme\/widgets/u).count(), 0);
+  assert.equal(await button(page, '保存计划').isDisabled(), true);
+  await scope.getByRole('searchbox').fill('飞书');
+  await button(scope, /周会群/u).waitFor();
+  await scope.getByRole('searchbox').fill('Lark');
+  await scope.getByText('找不到匹配的资料。').waitFor();
+  assert.equal(await scope.locator('.plan-app-list button').count(), 0);
   assert.equal(await button(page, '保存计划').isDisabled(), true);
   await scope.getByRole('searchbox').fill('ｄｏｃｓ');
   await capture(page, 'plan-phone-picker');

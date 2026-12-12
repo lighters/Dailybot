@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import type { ConnectorCatalogEntry } from '../src/connectors/framework/service';
 import type { ConnectorCatalog } from '../web/src/connector-catalog';
-import { appChoices, appMention, clearMention, filterChoices } from '../web/src/app-source-picker';
+import { appChoices, appMention, clearMention, filterChoices, grantedChoices } from '../web/src/app-source-picker';
 import { connectRequest } from '../web/src/app-intent';
 
 const app = (id: string, name: string): ConnectorCatalogEntry => ({
@@ -50,6 +50,8 @@ describe('in-chat app references', () => {
     const other = filterChoices(local, 'Ｌａｒｋ');
     expect(other).toMatchObject([{ app: 'Lark', action: '核对账号', domain: 'larksuite.com' }]);
     expect(other[0].source).toBeUndefined();
+    expect(grantedChoices(local, 'Lark')).toEqual([]);
+    expect(grantedChoices(local, '飞书').map(item => item.source.resource)).toEqual(data.grants.feishu.resources);
     expect(filterChoices(local, 'lark chat')).toEqual([]);
     expect(filterChoices(local, 'chat:one')[0].source?.resource).toBe('chat:one');
   });
