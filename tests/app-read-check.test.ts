@@ -131,3 +131,46 @@ it.each(['revoke', 'reconnect'])('drops late checks after %s without expiring a 
   const entries = (await server.inject('/api/connectors')).json().connectors;
   expect(entries.find((e: { id: string }) => e.id === 'gitee').install.status).toBe('connected');
 });
+
+it('a resource lookup still reports an expired login for the current Feishu connection', async () => {
+  await app.connectors.install('feishu', { app_id: APP_ID, app_secret: APP_SECRET, domain: 'feishu.cn' });
+  const fetch = feishu.fetch;
+  feishu.fetch = async (input, init) => String(input).includes('/im/v1/chats')
+    ? Response.json({ code: 99991663 }) : fetch(input, init);
+  const reply = await server.inject('/api/connectors/feishu/resources?revision=1');
+  expect(reply.statusCode).toBe(401);
+  expect(app.connectors.installed('feishu')?.status).toBe('needs_reauth');
+});
+
+it.each(['list', 'paste', 'grant', 'bulk'])('an old Feishu %s lookup cannot expire the new Lark connection', async action => {
+  const install = (domain: string) => app.connectors.install('feishu', { app_id: APP_ID, app_secret: APP_SECRET, domain });
+  await install('feishu.cn');
+  const chat = 'chat:oc_1';
+  let signal!: () => void;
+  let complete!: (value: Response) => void;
+  const started = new Promise<void>(resolve => { signal = resolve; });
+  const fetch = feishu.fetch;
+  feishu.fetch = async (input, init) => {
+    if (!String(input).includes('/im/v1/chats')) return fetch(input, init);
+    return new Promise<Response>(resolve => { complete = resolve; signal(); });
+  };
+  const url = '/api/connectors/feishu/resources';
+  const lookup = async () => {
+    if (action === 'list') return server.inject(url + '?revision=1');
+    if (action === 'paste') return server.inject({
+      method: 'POST', url: url + '/check', payload: { input: chat, expectedConnectionRevision: 1 },
+    });
+    return server.inject({
+      method: 'PUT', url: `/api/bots/${botId}/connectors/feishu`,
+      payload: { resources: action === 'bulk' ? [chat, 'page:' + DOC_ID] : [chat], expectedConnectionRevision: 1 },
+    });
+  };
+  const pending = lookup();
+  await started;
+  await install('larksuite.com');
+  complete(Response.json({ code: 99991663 }));
+  const reply = await pending;
+  expect(app.connectors.catalog().find(entry => entry.id === 'feishu')?.install).toMatchObject({ revision: 2, status: 'connected' });
+  expect(reply.statusCode).toBe(409);
+  expect(app.connectors.grant(botId, 'feishu')).toEqual([]);
+});

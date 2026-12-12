@@ -1181,18 +1181,31 @@ export class ConnectorService {
     return connection.read(tool, args, repo);
   }
 
-  private checkRevision(id: string, expected?: number): void {
+  private checkRevision(id: string, expected?: number, message = '连接已更换，请重新打开选择器'): void {
     if (expected === undefined) return;
     const install = this.installed(id);
-    if (!install || (install.connectionRevision ?? 0) !== expected) throw new AppError('连接已更换，请重新打开选择器', 409);
+    if (!install || (install.connectionRevision ?? 0) !== expected) throw new AppError(message, 409);
+  }
+
+  /** A late result, including a provider error carried by HTTP 200, belongs only to the connection that read it. */
+  private async resourceLookup<T>(
+    id: string, revision: number | undefined, read: (connection: ConnectorConnection) => Promise<T>, stale = CONNECTION_CHANGED
+  ): Promise<T> {
+    this.checkRevision(id, revision);
+    const version = revision ?? this.installed(id)?.connectionRevision ?? 0;
+    const connection = await this.connection(id).catch(toAppError);
+    this.checkRevision(id, version, stale);
+    const result = await read(connection).catch(error => {
+      this.checkRevision(id, version, stale);
+      if (error instanceof ConnectorError && error.kind === 'needs_reauth') this.markNeedsReauth(id);
+      return toAppError(error);
+    });
+    this.checkRevision(id, version, stale);
+    return result;
   }
 
   async resources(id: string, page: number, revision?: number): Promise<ConnectorResourcePage> {
-    this.checkRevision(id, revision);
-    const connection = await this.connection(id).catch(toAppError);
-    const result = await connection.listResources(page).catch(error => this.fail(id, error));
-    this.checkRevision(id, revision);
-    return result;
+    return this.resourceLookup(id, revision, connection => connection.listResources(page));
   }
 
   grant(botId: string, id: string): string[] {
@@ -1251,10 +1264,7 @@ export class ConnectorService {
     if (text.length > RESOURCE_INPUT_CHARACTERS) throw new AppError(`链接或 ID 超过 ${RESOURCE_INPUT_CHARACTERS} 字`);
     const { name, resource: kind } = plugin.manifest;
     if (!plugin.checkResource) throw new AppError(`${name}的${kind.label}只能从列表里选择`, 409);
-    this.checkRevision(id, revision);
-    const connection = await this.connection(id).catch(toAppError);
-    const resource = await connection.checkResource(text).catch(error => this.fail(id, error));
-    this.checkRevision(id, revision);
+    const resource = await this.resourceLookup(id, revision, connection => connection.checkResource(text));
     // The pasted text may hold a share token or other query values, so the refusal does not repeat it.
     if (!resource || !qualified(plugin, resource.id)) {
       throw new AppError(`访问不到这个${kind.label}：链接或 ID 不对，或这个连接没有权限`);
@@ -1278,7 +1288,7 @@ export class ConnectorService {
     for (const resource of ids) {
       const found = await connection.checkResource(resource).catch(error => {
         if (error instanceof ConnectorError && REFUSALS.has(error.kind)) return undefined;
-        return this.fail(plugin.manifest.id, error);
+        throw error;
       });
       if (found?.id !== resource || !qualified(plugin, found.id)) refused.push(resource);
       else opened.push(found);
@@ -1312,7 +1322,9 @@ export class ConnectorService {
       if (this.checking.has(id)) throw new AppError('上一次保存正在检查，请稍候再试', 409);
       this.checking.add(id);
       try {
-        for (const resource of await this.assertOpenable(plugin, botId, added)) found.set(resource.id, resource.name);
+        const opened = await this.resourceLookup(id, revision,
+          connection => this.assertOpenable(plugin, botId, added, connection), STALE_GRANT);
+        for (const resource of opened) found.set(resource.id, resource.name);
       } finally {
         this.checking.delete(id);
       }
@@ -1351,10 +1363,10 @@ export class ConnectorService {
   private async assertOpenable(
     plugin: AnyConnectorPlugin,
     botId: string,
-    wanted: readonly string[]
+    wanted: readonly string[],
+    connection: ConnectorConnection
   ): Promise<ConnectorResource[]> {
     const id = plugin.manifest.id;
-    const connection = await this.connection(id).catch(toAppError);
     const missing = new Set(wanted);
     const found: ConnectorResource[] = [];
     // One exact lookup also works for a repository that is missing from the user's first ten pages.
@@ -1362,7 +1374,7 @@ export class ConnectorService {
     const direct = wanted.length === 1 && plugin.checkResource && plugin.manifest.resource.exactLookup;
     const scan: ConnectorGrantScan = {};
     for (let page = 1; !direct && page <= GRANT_CHECK_PAGES && missing.size; page++) {
-      const result = await connection.listResources(page, scan).catch(error => this.fail(id, error));
+      const result = await connection.listResources(page, scan);
       // Every listed item is kept, not only the missing ones, so kept grants get their current names too.
       found.push(...result.items);
       for (const item of result.items) missing.delete(item.id);
@@ -1377,11 +1389,5 @@ export class ConnectorService {
     }
     if (refused.length) throw new AppError(scan.listOnlyReason ?? `令牌访问不到：${refused.join('、')}`);
     return found;
-  }
-
-  /** A 401 at any point means the saved token no longer works: record it so nothing keeps using it. */
-  fail(id: string, error: unknown): never {
-    if (error instanceof ConnectorError && error.kind === 'needs_reauth') this.markNeedsReauth(id);
-    return toAppError(error);
   }
 }
