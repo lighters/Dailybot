@@ -22,7 +22,7 @@
 }
 .issue-check-row { display:flex; align-items:center; justify-content:space-between; gap:8px; }
 .issue-check-row strong { font-weight:550; color:var(--text); }
-.issue-check-row button {
+.issue-check-row button,.issue-use-prompt {
   flex:none;
   min-height:44px;
   padding:0 4px;
@@ -30,4 +30,4 @@
   font:inherit;
   font-weight:550;
 }
-.issue-check-row button:hover { text-decoration:underline; }
+.issue-check-row button:hover,.issue-use-prompt:hover { text-decoration:underline; }

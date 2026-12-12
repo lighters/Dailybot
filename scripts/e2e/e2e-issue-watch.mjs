@@ -51,6 +51,15 @@ async function create(page) {
   await editor.getByText(/请填写大写 I/u).waitFor();
   await number(page).fill(issue + '?from=share#fragment');
   await editor.getByText('acme/widgets #I987').waitFor();
+  await number(page).fill('I678');
+  await editor.getByText(/核对以此处的 #I678/u).waitFor();
+  const usePrompt = button(editor, '改用任务里的 #I987');
+  assert.equal(await usePrompt.count(), 1);
+  await usePrompt.click();
+  assert.equal(await number(page).inputValue(), 'I987');
+  assert(await number(page).evaluate(input => document.activeElement === input));
+  assert.equal(await editor.getByLabel('任务内容').inputValue(), prompt);
+  assert.equal(await usePrompt.count(), 0);
   await toggle(page).uncheck();
   assert.equal(await number(page).count(), 0);
   assert(await button(page, '更换资料').isEnabled());

@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import type { IssueWatch, IssueWatchStatus } from '../../src/contracts/issue-watch';
 import { RESOURCE_INPUT_CHARACTERS } from '../../src/contracts/work-link';
 import { api, ApiError } from './api';
@@ -62,6 +62,7 @@ export function IssueWatchField({ input, number, suggested, repo, disabled, onIn
   onInput: (input?: string) => void; saved?: Saved; botId: string; onChecked: () => void;
 }) {
   const help = useId();
+  const numberField = useRef<HTMLInputElement>(null);
   const enabled = input !== undefined;
   const valid = !!number;
   return (
@@ -76,7 +77,7 @@ export function IssueWatchField({ input, number, suggested, repo, disabled, onIn
       {enabled && <>
         <label>
           Issue 编号或链接
-          <input disabled={disabled} value={input} autoComplete="off" spellCheck={false}
+          <input ref={numberField} disabled={disabled} value={input} autoComplete="off" spellCheck={false}
             aria-describedby={help} aria-invalid={input.length > 0 && !valid} required
             placeholder="例如 I8ABC" maxLength={RESOURCE_INPUT_CHARACTERS}
             onChange={e => onInput(e.target.value)} />
@@ -87,7 +88,13 @@ export function IssueWatchField({ input, number, suggested, repo, disabled, onIn
           若要换仓库或只运行一次，请先取消勾选。
         </p>
         {suggested && valid && suggested !== number && (
-          <p className="panel-row-warning">任务里提到了 {'#'}{suggested}。状态核对以此处的 {'#'}{number} 为准。</p>
+          <div>
+            <p role="status" className="panel-row-warning">任务里提到了 {'#'}{suggested}。状态核对以此处的 {'#'}{number} 为准。</p>
+            <button className="issue-use-prompt" type="button" disabled={disabled} onClick={() => {
+              onInput(suggested);
+              numberField.current?.focus();
+            }}>改用任务里的 {'#'}{suggested}</button>
+          </div>
         )}
         {saved?.issueWatch && valid && saved.issueWatch.number === number &&
           <IssueCheck key={saved.id + ':' + number} botId={botId} plan={saved} disabled={disabled} onChecked={onChecked} />}
