@@ -1,0 +1,30 @@
+.connector-login-guides,.connector-form .market-help:has(.connector-setup-help) {
+  display:flex;
+  flex-flow:row wrap;
+  align-items:flex-start;
+  gap:0 var(--space-4);
+}
+.connector-login-guides details[open] { min-width:0; flex-basis:100%; }
+.market-help .connector-setup-help[open] { flex:1 0 min(100%,360px); }
+.connector-setup-help { min-width:0; }
+.connector-setup-help summary {
+  cursor:pointer;
+  width:fit-content;
+  min-height:44px;
+  align-content:center;
+  color:var(--accent-text);
+  font-size:var(--font-footnote);
+}
+.connector-setup-help summary:focus-visible { outline:2px solid var(--accent-text); outline-offset:1px; border-radius:var(--radius-s); }
+.connector-setup-help dl {
+  display:grid;
+  grid-template-columns:auto minmax(0,1fr);
+  margin:var(--space-1) 0;
+  gap:var(--space-2) var(--space-3);
+  color:var(--text-2);
+  font-size:var(--font-footnote);
+  line-height:var(--leading-reading);
+}
+.connector-setup-help dt { color:var(--text); font-weight:500; }
+.connector-setup-help dd { margin:0; overflow-wrap:anywhere; }
+.connector-setup-help code { font-size:var(--font-caption); }

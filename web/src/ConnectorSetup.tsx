@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import type { LoginView } from '../../src/connectors/framework/login';
 import type { ConnectorCatalogEntry } from '../../src/connectors/framework/service';
+import { setupGuide } from './ConnectorSetupHelp';
 import { useFocusRescue } from './modal';
 import { SettingsButton } from './SettingsButton';
 import { SettingsNotice } from './SettingsGroup';
@@ -76,6 +77,7 @@ export function TokenForm({ entry, busy, loginError, login, loginRequest, onCanc
   const domain = entry.fields.find(field => field.key === 'domain' && field.options);
   const selected = domain?.options?.find(option => option.value === values[domain.key]);
   const tokenUrl = selected?.tokenUrl ?? entry.tokenUrl;
+  const guide = setupGuide(entry, selected?.value);
   const changingService = entry.install && selected && selected.value !== domain?.defaultValue;
   const form = useRef<HTMLFormElement>(null);
   const actions = useRef<HTMLDivElement>(null);
@@ -89,8 +91,9 @@ export function TokenForm({ entry, busy, loginError, login, loginRequest, onCanc
   useLayoutEffect(() => {
     const current = form.current;
     if (!current) return;
-    if (!paths && !window.matchMedia('(pointer: coarse)').matches) {
-      current.querySelector<HTMLElement>('input, select')?.focus({ preventScroll: true });
+    if (!window.matchMedia('(pointer: coarse)').matches) {
+      const first = paths ? '.connector-setup-help summary' : 'input, select';
+      current.querySelector<HTMLElement>(first)?.focus({ preventScroll: true });
     }
     current.closest('.connector-row')?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
   }, [entry.id, !!paths]);
@@ -119,7 +122,7 @@ export function TokenForm({ entry, busy, loginError, login, loginRequest, onCanc
             type={field.sensitive ? 'password' : 'text'}
             autoComplete="off"
             spellCheck={false}
-            placeholder={field.placeholder}
+            placeholder={guide.placeholders?.[field.key] ?? field.placeholder}
             value={values[field.key] ?? ''}
             disabled={busy || running}
             onChange={event => setValues({ ...values, [field.key]: event.target.value })}
@@ -138,10 +141,11 @@ export function TokenForm({ entry, busy, loginError, login, loginRequest, onCanc
         if (ready && !running && !busy) onSubmit(values);
       }}
     >
+      {!running && guide.note && <p className="settings-note">{guide.note}</p>}
       {paths ? (
-        <>
-          <p className="settings-note">用手机上的{entry.name}扫码。首次使用如需安装官方组件，会先请你确认。</p>
-          {!running && (
+        !running && (
+          <div className="connector-login-guides">
+            {guide.help}
             <details className="connector-terminal">
               <summary>高级设置与诊断</summary>
               {credentialFields}
@@ -161,8 +165,8 @@ export function TokenForm({ entry, busy, loginError, login, loginRequest, onCanc
                 </>
               )}
             </details>
-          )}
-        </>
+          </div>
+        )
       ) : (
         <>
           <div className="market-fields">{credentialFields}</div>
@@ -171,10 +175,12 @@ export function TokenForm({ entry, busy, loginError, login, loginRequest, onCanc
           )}
           <div className="market-help">
             <a href={tokenUrl} target="_blank" rel="noreferrer">去获取密钥</a>
-            <details>
-              <summary>需要哪些权限？</summary>
-              <small>{entry.scopesHint}</small>
-            </details>
+            {guide.help ?? (
+              <details>
+                <summary>需要哪些权限？</summary>
+                <small>{entry.scopesHint}</small>
+              </details>
+            )}
           </div>
         </>
       )}

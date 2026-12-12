@@ -119,7 +119,7 @@ describe('connector settings', () => {
     expect(html).toContain('>扫码登录<');
     // The terminal route is folded away, and the state directory appears once, inside its command.
     expect(html).toMatch(/<details[^>]*><summary>高级设置与诊断<\/summary>/);
-    const advanced = html.match(/<details[^>]*>[\s\S]*?<\/details>/)?.[0] ?? '';
+    const advanced = html.match(/<details class="connector-terminal">[\s\S]*?<\/details>/u)?.[0] ?? '';
     expect(advanced).toContain('wecom-cli 程序路径');
     expect(advanced).toContain('已在终端登录，验证');
     expect(html.replace(advanced, '')).not.toContain('已在终端登录，验证');
