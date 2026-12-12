@@ -168,7 +168,7 @@ export function ConnectorSettingsView(props: ConnectorSettingsViewProps) {
                   {expanded ? (
                     <TokenForm
                       entry={entry}
-                      suggestedDomain={assistant?.link?.connectorId === entry.id ? assistant.link.domain : undefined}
+                      suggestedDomain={entry.id === 'feishu' ? assistant?.link?.domain ?? assistant?.requestedDomain : undefined}
                       busy={busy}
                       loginError={loginError}
                       login={login}

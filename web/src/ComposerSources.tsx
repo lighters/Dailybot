@@ -13,7 +13,7 @@ type Props = {
   draft: string;
   source?: AppSource | null;
   onChoose: (source: AppSource, draft: string, caret: number) => void;
-  onMarket: (app?: string, cleaned?: string) => void;
+  onMarket: (app?: string, cleaned?: string, domain?: AppChoice['domain']) => void;
 };
 
 /** Both entry points attach IDs to a single message. Typing a name alone never selects a resource. */
@@ -87,7 +87,7 @@ export function useComposerSources({ botId, input, draft, source, onChoose, onMa
     } else {
       // Settings may be cancelled without choosing an app. Keep the original draft until the user attaches a source.
       input.current?.focus({ preventScroll: true });
-      onMarket(item?.appId, cleaned?.text);
+      onMarket(item?.appId, cleaned?.text, item?.domain);
     }
   }
 

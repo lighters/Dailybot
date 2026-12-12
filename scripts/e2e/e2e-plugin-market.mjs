@@ -72,6 +72,55 @@ async function send(page, id, resource, name, answer, revision = 1) {
   await capture(page, `${id}-result`);
 }
 
+async function connectSuggestions(page) {
+  const hint = page.getByRole('group', { name: '应用连接建议' });
+  for (const text of ['不要连接企微', '飞书会议都有哪些？', '添加 Gitee 和其他应用']) {
+    await page.fill(composer, text);
+    assert.equal(await hint.count(), 0);
+  }
+  const before = await state();
+  for (const [text, id] of [['帮我连接企业微信', 'wecom'], ['如何接入 Lark？', 'feishu'], ['添加 Gitee', 'gitee']]) {
+    await page.fill(composer, text);
+    await hint.waitFor();
+    if (id === 'wecom') await capture(page, 'connect-request');
+    await button(hint, '打开设置').click();
+    const area = row(page, id);
+    await area.locator('form').waitFor();
+    if (id === 'feishu') assert.equal(await area.getByLabel('服务域').inputValue(), 'larksuite.com');
+    if (id === 'wecom') await button(area, '扫码登录').waitFor();
+    await closeSettings(page);
+    assert.equal(await page.inputValue(composer), text);
+  }
+  await page.fill(composer, '@Lark');
+  await page.getByRole('option', { name: /Lark/u }).click();
+  assert.equal(await row(page, 'feishu').getByLabel('服务域').inputValue(), 'larksuite.com');
+  await closeSettings(page);
+  assert.equal(await page.inputValue(composer), '@Lark');
+  assert.deepEqual(await state(), before);
+  assert.equal((await api(endpoint + '/chat')).tasks.length, 0);
+}
+
+async function connectedRequest(page) {
+  const before = await state();
+  const hint = page.getByRole('group', { name: '应用连接建议' });
+  await page.fill(composer, '@飞书');
+  const option = page.getByRole('option', { name: /核对账号/u });
+  await option.waitFor();
+  await capture(page, 'other-service');
+  await option.click();
+  const area = row(page, 'feishu');
+  await area.getByText(/核对账号后/u).waitFor();
+  assert.equal(await prepare(page, 'feishu').count(), 0);
+  await closeSettings(page);
+  await page.fill(composer, '连接 Lark');
+  await button(hint, '打开设置').click();
+  await button(area, '起草任务').click();
+  await page.locator('.app-source-chip', { hasText: 'Lark' }).waitFor();
+  const draft = await page.inputValue(composer);
+  assert(draft.length > 20 && !draft.includes('连接 Lark'));
+  assert.deepEqual(await state(), before);
+}
+
 async function gitee(page) {
   await page.fill(composer, '只看尚未关闭的导出问题。');
   await market(page);
@@ -323,8 +372,10 @@ async function slowSidebar(page) {
 }
 
 await runBrowser([
+  ['connect', 375, 667, 'dark', connectSuggestions],
   ['gitee', 1280, 800, 'light', gitee],
   ['lark', 375, 812, 'light', lark],
+  ['connected', 1280, 768, 'light', connectedRequest],
   ['wecom', 1440, 900, 'dark', wecom],
   ['receipts', 1280, 720, 'light', lateReceipt],
   ['feishu', 1440, 900, 'light', feishu],

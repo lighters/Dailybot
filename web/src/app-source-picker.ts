@@ -1,5 +1,6 @@
 import { distinctTitles, type AppSource } from '../../src/contracts/app-source';
-import { appName, connectorUsable, sendOnly, type ConnectorCatalog } from './connector-catalog';
+import { appName, connectorUsable, sendOnly, serviceDomain, type ConnectorCatalog } from './connector-catalog';
+import { serviceRequest, type ServiceDomain } from './app-intent';
 import { appGuide, domesticFirst, matchesTerms } from './plugin-market';
 
 export type AppMention = { start: number; end: number; query: string };
@@ -10,6 +11,7 @@ export type AppChoice = {
   search: string;
   action: string;
   source?: AppSource;
+  domain?: ServiceDomain;
 };
 
 // Allow both keyboards. Do not open in an email, repository URL or the middle of an existing token.
@@ -37,6 +39,7 @@ export function appChoices(catalog: ConnectorCatalog): AppChoice[] {
     const revision = entry.install?.revision;
     const usable = connectorUsable(entry) && revision !== undefined;
     const app = appName(entry);
+    const domain = entry.install && serviceDomain(entry);
     const guide = appGuide(entry);
     const keys = [app, entry.name, entry.id, guide.aliases].join(' ');
     const readable = usable && grant ? grant.resources.filter(id => !sendOnly(entry.id, id)) : [];
@@ -45,18 +48,31 @@ export function appChoices(catalog: ConnectorCatalog): AppChoice[] {
       for (const resource of readable) {
         const title = names.get(resource) ?? resource;
         granted.push({
-          appId: entry.id, app, title, search: `${keys} ${title} ${resource}`, action: '只读',
+          appId: entry.id, app, domain, title, search: `${keys} ${title} ${resource}`, action: '只读',
           source: { connectorId: entry.id, resource, revision },
         });
       }
     } else {
       const action = usable ? '选择资料' : entry.install ? '检查连接' : '连接';
-      setup.push({ appId: entry.id, app, title: guide.summary, search: keys, action });
+      setup.push({ appId: entry.id, app, domain, title: guide.summary, search: keys, action });
     }
   }
   return [...granted, ...setup];
 }
 
 export function filterChoices(choices: AppChoice[], query: string) {
-  return query.trim() ? choices.filter(choice => matchesTerms(choice.search, query)) : choices;
+  const terms = query.trim().split(/\s+/u);
+  if (!terms[0]) return choices;
+  const target = terms.map(serviceRequest).find(item => item?.domain);
+  if (target && terms.length === 1) {
+    const current = choices.find(choice => choice.appId === target.id);
+    if (!current) return [];
+    if (!current.domain) return [{ ...current, app: target.name, domain: target.domain }];
+    if (current.domain !== target.domain) return [{
+      appId: target.id, app: target.name, domain: target.domain,
+      title: `当前连接的是 ${current.app}`, action: '核对账号', search: query,
+    }];
+    return choices.filter(choice => choice.appId === target.id);
+  }
+  return choices.filter(choice => (!target || !choice.domain || target.domain === choice.domain) && matchesTerms(choice.search, query));
 }

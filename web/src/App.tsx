@@ -23,6 +23,7 @@ import { sameAppSource, type AppSource } from '../../src/contracts/app-source';
 import { AppSourceChip, PriorAppSource } from './AppSourceChip';
 import { workLink, type WorkLink } from '../../src/contracts/work-link';
 import { WorkLinkHint } from './WorkLinkHint';
+import { connectRequest, type ServiceDomain } from './app-intent';
 import { issueInDraft } from './issue-watch';
 import { BotCreate } from './BotCreate';
 import { BotProfile } from './BotProfile';
@@ -485,7 +486,7 @@ export function App() {
   const libraryInput = useRef<HTMLInputElement>(null);
   const [settings, setSettings] = useState(() => settingsSectionFromHash(location.hash));
   const [marketEntry, setMarketEntry] = useState<{
-    appId?: string; botId: string; original: string; cleaned?: string; link?: WorkLink;
+    appId?: string; botId: string; original: string; cleaned?: string; link?: WorkLink; domain?: ServiceDomain;
   }>();
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
@@ -2007,14 +2008,14 @@ export function App() {
     }
     location.hash = settingsHash(section);
   }
-  function openMarket(appId?: string, cleaned?: string, link?: WorkLink) {
-    setMarketEntry({ appId, botId: selected, original: draft, cleaned, link });
+  function openMarket(appId?: string, cleaned?: string, link?: WorkLink, domain?: ServiceDomain) {
+    setMarketEntry({ appId, botId: selected, original: draft, cleaned, link, domain });
     openSettings('connections');
   }
   const sources = useComposerSources({
     botId: current?.status === 'active' && !sending && !settings && !inherited ? current.botId : undefined,
     input: composerInput, draft, source: appSource,
-    onMarket: openMarket,
+    onMarket: (id, cleaned, domain) => openMarket(id, cleaned, undefined, domain),
     onChoose(source, text, caret) {
       applyDraft(withAppMaterial(text), selectedNoteIds, source);
       setDelegationOpen(false);
@@ -2029,6 +2030,8 @@ export function App() {
   const marketDraft = target?.cleaned ?? draft;
   const draftLink = useMemo(() => appSource === undefined && !revision && !activePage && draft.includes('https://')
     ? workLink(draft) : undefined, [draft, appSource, revision, activePage]);
+  const connect = useMemo(() => appSource === undefined && !revision && !activePage ? connectRequest(draft) : undefined,
+    [draft, appSource, revision, activePage]);
   const closeSettings = useCallback(() => {
     pendingConnectReturnRef.current = undefined;
     settingsRef.current = undefined;
@@ -2045,6 +2048,7 @@ export function App() {
       name: current.name,
       hasDraft: Boolean(marketDraft.trim()),
       link: target?.link,
+      requestedDomain: target?.domain,
       onPrepare(prompt, source) {
         if (selectedRef.current !== current.botId || settingsRef.current !== 'connections') return;
         closeSettings();
@@ -2291,6 +2295,15 @@ export function App() {
         />
         {importing && <p className="composer-hint" role="status">正在添加资料…</p>}
         {unfilled && <p className="composer-hint" role="status">先把【】里的内容换成你的材料，再发送</p>}
+        {connect && current?.status === 'active' && !sources.visible && (
+          <div className="work-link-hint" role="group" aria-label="应用连接建议">
+            <span className="app-mark" data-app={connect.id} aria-hidden="true"/>
+            <span role="status">{connect.name} · 可直接设置连接</span>
+            <button type="button" disabled={sending} onClick={() => openMarket(connect.id, '', undefined, connect.domain)}>
+              打开设置
+            </button>
+          </div>
+        )}
         {draftLink && current?.status === 'active' ? (
           <WorkLinkHint
             key={current.botId}

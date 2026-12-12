@@ -34,11 +34,13 @@ export function saveGrant(botId: string, entry: ConnectorCatalogEntry, expected:
   );
 }
 
+export function serviceDomain(entry: ConnectorCatalogEntry) {
+  if (entry.id !== 'feishu') return;
+  return entry.fields.some(f => f.key === 'domain' && f.defaultValue === 'larksuite.com') ? 'larksuite.com' : 'feishu.cn';
+}
+
 export function appName(entry: ConnectorCatalogEntry): string {
-  if (entry.id === 'feishu' && entry.install && entry.fields.some(f => f.key === 'domain' && f.defaultValue === 'larksuite.com')) {
-    return 'Lark';
-  }
-  return entry.name;
+  return entry.install && serviceDomain(entry) === 'larksuite.com' ? 'Lark' : entry.name;
 }
 
 export { grantTitle, sendOnly } from '../../src/contracts/app-source';

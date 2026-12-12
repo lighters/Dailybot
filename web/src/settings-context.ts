@@ -10,6 +10,7 @@ export interface MarketAssistant {
   name: string;
   hasDraft: boolean;
   link?: WorkLink;
+  requestedDomain?: WorkLink['domain'];
   onPrepare: (prompt: string, source?: AppSource) => void;
 }
 

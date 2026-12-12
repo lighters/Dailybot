@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import type { ConnectorCatalogEntry } from '../src/connectors/framework/service';
 import type { ConnectorCatalog } from '../web/src/connector-catalog';
 import { appChoices, appMention, clearMention, filterChoices } from '../web/src/app-source-picker';
+import { connectRequest } from '../web/src/app-intent';
 
 const app = (id: string, name: string): ConnectorCatalogEntry => ({
   id, name, resourceLabel: '资料', description: '合成', pastable: false, writable: true, fields: [], tokenUrl: '', scopesHint: '',
@@ -22,6 +23,37 @@ function catalog(): ConnectorCatalog {
 }
 
 describe('in-chat app references', () => {
+  it('recognizes a single, complete connection request locally and keeps ordinary work as chat', () => {
+    for (const [text, id, name, domain] of [
+      ['帮我连接企业微信', 'wecom', '企业微信'], ['添加企微插件', 'wecom', '企业微信'],
+      ['请问怎么连接飞书？', 'feishu', '飞书', 'feishu.cn'], ['如何接入飞书国际版', 'feishu', 'Lark', 'larksuite.com'],
+      ['连接 Ｌａｒｋ。', 'feishu', 'Lark', 'larksuite.com'], ['飞书怎么连接？', 'feishu', '飞书', 'feishu.cn'],
+      ['接入码云', 'gitee', 'Gitee'], ['add the Gitee app', 'gitee', 'Gitee'], ['connect WeCom', 'wecom', '企业微信'],
+      ['绑定我的邮箱', 'imap', '邮箱'], ['添加 GitHub', 'github', 'GitHub'], ['请帮我连接一下 Notion', 'notion', 'Notion'],
+    ] as const) {
+      expect(connectRequest(text), text).toEqual({ id, name, domain });
+    }
+    for (const text of [
+      '企业微信', '不要连接 Lark', '连接企业微信和飞书', '帮我连接飞书，读取群消息', '更新 Gitee 连接说明',
+      '解绑飞书', '连接飞书 test-key', '“连接企业微信”', '连接企微群', '连接微信', '连接 Gitee\n明天',
+      '登录 https://gitee.com', '怎么连接', '@飞书', '连接未知应用', 'add the Linear app', '连接 constructor',
+    ]) expect(connectRequest(text), text).toBeUndefined();
+  });
+
+  it('targets the requested Feishu service without offering a grant on the other service', () => {
+    const data = catalog();
+    expect(filterChoices(appChoices(data), 'Lark')).toMatchObject([{ app: 'Lark', domain: 'larksuite.com' }]);
+    data.connectors[2] = app('feishu', '飞书');
+    data.grants.feishu = { resources: ['chat:one', 'page:two'], writable: [], titles: {} };
+    const local = appChoices(data);
+    expect(filterChoices(local, '飞书').map(item => item.source?.resource)).toEqual(data.grants.feishu.resources);
+    const other = filterChoices(local, 'Ｌａｒｋ');
+    expect(other).toMatchObject([{ app: 'Lark', action: '核对账号', domain: 'larksuite.com' }]);
+    expect(other[0].source).toBeUndefined();
+    expect(filterChoices(local, 'lark chat')).toEqual([]);
+    expect(filterChoices(local, 'chat:one')[0].source?.resource).toBe('chat:one');
+  });
+
   it('keeps email, URL, account names and unrelated text intact', () => {
     for (const text of ['abc@example.org', '甲@乙', 'https://site/@boss', 'a+@b', 'see @name ', 'a@@b', '已完成']) {
       expect(appMention(text, text.length)).toBeUndefined();

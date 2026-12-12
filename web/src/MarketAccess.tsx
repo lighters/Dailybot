@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import type { ConnectorCatalogEntry, GrantedResources } from '../../src/connectors/framework/service';
 import type { ConnectorResource } from '../../src/connectors/framework/contract';
-import { grantTitle, sendOnly } from './connector-catalog';
+import { appName, grantTitle, sendOnly, serviceDomain } from './connector-catalog';
 import { Icon } from './icons';
 import { LinkGrant } from './LinkGrant';
 import { linkSource } from './work-link-draft';
@@ -57,6 +57,13 @@ export function MarketAccess({ entry, grant, assistant, picking, disabled, onPic
     onSaved(updated);
   }
 
+  if (entry.id === 'feishu' && assistant.requestedDomain && serviceDomain(entry) !== assistant.requestedDomain) {
+    return (
+      <div className="market-access">
+        <p role="status">当前已连接{appName(entry)}。要使用{assistant.requestedDomain === 'larksuite.com' ? ' Lark' : '飞书'}，请核对账号后选择「重新填写」。</p>
+      </div>
+    );
+  }
   return (
     <div className="market-access" ref={section}>
       <div className="market-access-heading">

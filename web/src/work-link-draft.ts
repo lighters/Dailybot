@@ -2,7 +2,7 @@ import { sendOnly, wecomPageKind, type AppSource } from '../../src/contracts/app
 import type { WorkLink } from '../../src/contracts/work-link';
 import type { ConnectorResource } from '../../src/connectors/framework/contract';
 import type { ConnectorCatalogEntry, GrantedResources } from '../../src/connectors/framework/service';
-import { connectorUsable } from './connector-catalog';
+import { connectorUsable, serviceDomain } from './connector-catalog';
 
 export function linkService(link: WorkLink) {
   if (link.connectorId === 'gitee') return 'Gitee';
@@ -18,8 +18,7 @@ export function linkScope(link: WorkLink) {
 
 export function matchesService(link: WorkLink, entry: ConnectorCatalogEntry) {
   if (link.connectorId !== entry.id) return false;
-  const domain = entry.fields.find(field => field.key === 'domain')?.defaultValue ?? 'feishu.cn';
-  return entry.id !== 'feishu' || link.domain === domain;
+  return entry.id !== 'feishu' || link.domain === serviceDomain(entry);
 }
 
 type Checked = Pick<ConnectorResource, 'url' | 'id'>;
