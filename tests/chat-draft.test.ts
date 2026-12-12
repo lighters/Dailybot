@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { clearSentDraft, readChatDraft, writeChatDraft } from '../web/src/chat-draft';
+import { clearSentDraft, readChatDraft, sameDraft, writeChatDraft } from '../web/src/chat-draft';
 
 function storage() {
   const data = new Map<string, string>();
@@ -56,6 +56,17 @@ test('a selected app stays with its own draft while clearing a different tab’s
   expect(readChatDraft(store, 'a').appSource).toEqual(source);
   clearSentDraft(store, 'a', '纪要', [], source);
   expect(readChatDraft(store, 'a')).toEqual({ text: '', noteIds: undefined });
+});
+
+test('matches a restored draft after leaving the assistant without mistaking a changed choice for the send', () => {
+  const store = storage();
+  const appSource = { connectorId: 'gitee', resource: 'acme/a', revision: 1 };
+  writeChatDraft(store, 'a', '周报', [], appSource);
+  const sent = readChatDraft(store, 'a');
+  expect(sameDraft(sent, readChatDraft(store, 'a'))).toBe(true);
+  for (const changes of [{ noteIds: undefined }, { text: '周报2' }, { appSource: null }, { appSource: { ...appSource, revision: 2 } }]) {
+    expect(sameDraft(sent, { ...sent, ...changes })).toBe(false);
+  }
 });
 
 test('damaged app selections stay blocked until explicitly cleared', () => {

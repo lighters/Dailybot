@@ -43,11 +43,17 @@ export function writeChatDraft(store: DraftStore, botId: string, text: string, n
   if (appSource === undefined) store.removeItem(appKey(botId));
 }
 
+type Draft = ReturnType<typeof readChatDraft>;
+
+export function sameDraft(a: Draft, b: Draft) {
+  return a.text === b.text && sameAppSource(a.appSource, b.appSource)
+    && JSON.stringify(a.noteIds) === JSON.stringify(b.noteIds);
+}
+
 // A send may finish after another tab has edited just the selection without changing the words.
 export function clearSentDraft(store: DraftStore, botId: string, text: string, noteIds?: string[], appSource?: AppSource) {
   const saved = readChatDraft(store, botId);
-  if (text !== saved.text || !sameAppSource(appSource, saved.appSource)) return;
-  if (JSON.stringify(noteIds) !== JSON.stringify(saved.noteIds)) return;
+  if (!sameDraft(saved, { text, noteIds, appSource })) return;
   store.removeItem(textKey(botId));
   store.removeItem(choiceKey(botId));
   store.removeItem(appKey(botId));

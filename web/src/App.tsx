@@ -17,7 +17,8 @@ import {
 } from './api';
 import { draftAlreadySent, readPendingSend, resendRequest, type ChatRequest } from './chat-send';
 import { pendingFresh } from './pending-send';
-import { clearSentDraft, readChatDraft, writeChatDraft } from './chat-draft';
+import { clearSentDraft, readChatDraft, sameDraft, writeChatDraft } from './chat-draft';
+import { marketChanged } from './market-changes';
 import type { AppSource } from '../../src/contracts/app-source';
 import { AppSourceChip } from './AppSourceChip';
 import { BotCreate } from './BotCreate';
@@ -505,6 +506,8 @@ export function App() {
   const [retryingTaskId, setRetryingTaskId] = useState<string>(); const retryIntents = useRef(new Map<string,string>());
   const [draft, setDraft] = useState('');
   const [appSource, setAppSource] = useState<AppSource | null>();
+  const displayedDraft = useRef<ReturnType<typeof readChatDraft>>(undefined);
+  displayedDraft.current = { text: draft, noteIds: selectedNoteIds, appSource };
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
   const [taskSteps, setTaskSteps] = useState<Record<string, TaskStep[]>>({});
@@ -1393,6 +1396,20 @@ export function App() {
     }
     const id = current.botId; const content = value.trim();
     const visit = contextVisit.current.sequence;
+    // A receipt can arrive in B or after A → B → A. Match the original draft, independently of which visit is active.
+    const sent = { text: draft, noteIds: selectedNoteIds, appSource };
+    const clearAdmittedDraft = () => {
+      clearSentDraft(localStorage, id, sent.text, sent.noteIds, sent.appSource);
+      if (selectedRef.current !== id || !displayedDraft.current || !sameDraft(sent, displayedDraft.current)) return;
+      setAppSource(undefined);
+      setDraft('');
+      setSelectedNoteIds(undefined);
+      if (currentContextVisit(id, visit)) {
+        setChooserOpen(false);
+        setRevision(undefined);
+        if (quote) setReplyTo(undefined);
+      }
+    };
     // The same text with a different material choice or quote is a different request, so it must not replay the first one.
     const attachmentIds = attachments.map(a => a.id);
     const fingerprint =
@@ -1409,7 +1426,7 @@ export function App() {
     // sending would admit a message the user may have given up on. Its files were used up if it got in, so it cannot
     // be rebuilt from today's chips either.
     const fresh = pendingFresh(saved?.savedAt, Date.now());
-    const draft: Omit<ChatRequest, 'requestId'> = {
+    const requestDraft: Omit<ChatRequest, 'requestId'> = {
       content, ...(selectedNoteIds ? { noteIds: selectedNoteIds } : {}), ...(attachmentIds.length ? { attachmentIds } : {}),
       ...(appSource ? { appSource } : {}),
       ...(activePage ? { pageReference: { id: activePage.deliverable.id, version: activePage.deliverable.version } }
@@ -1425,21 +1442,13 @@ export function App() {
         }
         if (readPendingSend(localStorage.getItem(key))?.id === saved.id) localStorage.removeItem(key);
         messageRequest.current = { fingerprint: '', id: newRequestId() };
-        const same = draftAlreadySent(saved.body, draft);
+        const same = draftAlreadySent(saved.body, requestDraft);
         if (currentContextVisit(id, visit)) {
           invalidateContextReads();
           const consumed = new Set((admitted.libraryContext ?? []).filter(note => note.attachment).map(note => note.id));
           setAttachments(previous => previous.filter(item => !consumed.has(item.id)));
         }
-        if (same && currentContextVisit(id, visit)) {
-          clearSentDraft(localStorage, id, value, selectedNoteIds, appSource);
-          setAppSource(undefined);
-          setDraft('');
-          setSelectedNoteIds(undefined);
-          setChooserOpen(false);
-          setRevision(undefined);
-          if (quote) setReplyTo(undefined);
-        }
+        if (same) clearAdmittedDraft();
         if (currentContextVisit(id, visit)) {
           setError(same ? '这条消息之前已经发出，没有再发一次。' : '上一条消息之前已经发出；输入框里的草稿保留着，请核对后再发送。');
         }
@@ -1468,7 +1477,7 @@ export function App() {
       openModelSettings({ fromComposerSend: true });
       return false;
     }
-    const body: ChatRequest = { ...draft, requestId: messageRequest.current.id };
+    const body: ChatRequest = { ...requestDraft, requestId: messageRequest.current.id };
     localStorage.setItem(key, JSON.stringify({ ...messageRequest.current, body, savedAt: Date.now() }));
     try {
       const result = await api<TaskRecord>(`/api/bots/${id}/messages`, body);
@@ -1479,17 +1488,11 @@ export function App() {
         localStorage.setItem('dailybot.navigation', JSON.stringify({ taskId: result.taskId, originBotId: id }));
       }
       if (readPendingSend(localStorage.getItem(key))?.id === body.requestId) localStorage.removeItem(key);
+      clearAdmittedDraft();
       if (currentContextVisit(id, visit)) {
-        clearSentDraft(localStorage, id, value, selectedNoteIds, appSource);
-        setAppSource(undefined);
         invalidateContextReads();
         const consumed = new Set((result.libraryContext ?? []).filter(note => note.attachment).map(note => note.id));
         setAttachments(previous => previous.filter(item => !consumed.has(item.id)));
-        setDraft('');
-        setSelectedNoteIds(undefined);
-        setChooserOpen(false);
-        setRevision(undefined);
-        if (quote) setReplyTo(undefined);
       }
       messageRequest.current = { fingerprint: '', id: newRequestId() };
       await refresh();
@@ -1509,6 +1512,7 @@ export function App() {
         void refresh(false);
         return false;
       }
+      if (appSource && e instanceof ApiError && e.status === 409) marketChanged('source');
       setError((e as Error).message);
       return false;
     } finally { setSending(false); }
@@ -2173,7 +2177,7 @@ export function App() {
         />
         {importing && <p className="composer-hint" role="status">正在添加资料…</p>}
         {unfilled && <p className="composer-hint" role="status">先把【】里的内容换成你的材料，再发送</p>}
-        {linkNeedsWeb(draft, webEnabled) && (
+        {appSource === undefined && linkNeedsWeb(draft, webEnabled) && (
           <p className="composer-hint" role="status">
             这个助手还不能读取网页，消息里的链接不会被打开。
             <button type="button" onClick={() => openPanel('assistant')}>去开启</button>
@@ -2223,7 +2227,7 @@ export function App() {
             ))}
           </div>
         )}
-        {delegationOpen && current?.isMain && current.status === 'active' && (
+        {delegationOpen && appSource === undefined && current?.isMain && current.status === 'active' && (
           <DelegationPicker
             ref={delegationBox}
             bots={delegationBots}
@@ -2253,7 +2257,7 @@ export function App() {
           <form className="composer" onSubmit={send}>
             <ComposerMenu
               plusRef={composerPlus}
-              isMain={current?.isMain ?? false}
+              isMain={Boolean(current?.isMain && appSource === undefined)}
               open={plusOpen}
               disabled={sending || importing}
               onToggle={() => setPlusOpen(!plusOpen)}
