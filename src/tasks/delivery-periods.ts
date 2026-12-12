@@ -33,6 +33,13 @@ function visibleDelivery(store: ProductStore, task: TaskRecord): DeliveryEdition
   return { id: item.id, rootId: item.rootId, title: item.title, version: item.version };
 }
 
+// Match PageService.versions for parallel edits. Only tied versions need their publication timestamps.
+function compareEditions(store: ProductStore, a: DeliveryEdition, b: DeliveryEdition): number {
+  if (a.version !== b.version) return a.version - b.version;
+  const published = (edition: DeliveryEdition) => store.get<Deliverable>('deliverable', edition.id)?.createdAt ?? '';
+  return published(a).localeCompare(published(b)) || a.id.localeCompare(b.id);
+}
+
 /** A selected result can predate the goal timeline or belong to a plan that never had a goal. */
 export function deliveryPeriod(store: ProductStore, task: TaskRecord): DeliveryPeriod | undefined {
   if (!task.routineExecution && !task.revisionOf && task.pageReference?.action !== 'revise') return undefined;
@@ -73,7 +80,9 @@ export function deliveryEntries(store: ProductStore, tasks: readonly TaskRecord[
     if (!routine) {
       if (!task.revisionOf && task.pageReference?.action !== 'revise') continue;
       const edit = results.get(task.taskId)?.deliverable ?? visibleDelivery(store, task);
-      if (edit && edit.version > 1 && (revisions.get(edit.rootId)?.version ?? 0) < edit.version) {
+      if (!edit || edit.version <= 1) continue;
+      const prior = revisions.get(edit.rootId);
+      if (!prior || compareEditions(store, edit, prior) > 0) {
         revisions.set(edit.rootId, { ...edit, taskId: task.taskId });
       }
       continue;

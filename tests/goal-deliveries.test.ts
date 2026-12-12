@@ -122,6 +122,29 @@ test('each edition compares to the previous distinct run of this plan, using the
   expect(item(c).comparison?.previous.id).toBe(a2.id);
 });
 
+test('parallel revisions with the same version follow page publication order', () => {
+  const first = deliver('first');
+  const branch = (id: string) => app.tasks.send(owner, '继续修改纪要', id, { revisionOf: first.id });
+  const a = branch('first-request');
+  const b = branch('second-request');
+  const save = (taskId: string) => {
+    app.tasks.finish(taskId, 'succeeded', '# 修订后纪要');
+    return app.deliverables.setSaved(app.tasks.get(taskId), true);
+  };
+  const earlier = save(b.taskId);
+  const later = save(a.taskId);
+  // The two synchronous completions can share a millisecond. Give A a distinct, later publication time.
+  app.store.put('deliverable', later.id, { ...later, createdAt: new Date(Date.parse(earlier.createdAt) + 1).toISOString() });
+  const next = deliver('next');
+  expect(app.pages.read(first.id).versions.at(-1)?.id).toBe(later.id);
+  expect(item(next).comparison?.previous.id).toBe(later.id);
+  expect(period(next)?.previous?.id).toBe(later.id);
+  app.store.put('deliverable', later.id, { ...later, createdAt: earlier.createdAt });
+  expect(period(next)?.previous?.id).toBe(app.pages.read(first.id).versions.at(-1)?.id);
+  app.deliverables.setSaved(app.tasks.get(a.taskId), false);
+  expect(period(next)?.previous?.id).toBe(earlier.id);
+});
+
 test('removing the original from saved results preserves the period of an independently visible revision', () => {
   const a = deliver('first');
   const b = deliver('second');
