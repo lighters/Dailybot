@@ -1,0 +1,94 @@
+// Only the remote services and model are synthetic. Browser → HTTP → grant → runtime → plugin calls use production code.
+import assert from 'node:assert/strict';
+import { realpath } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { basename, dirname } from 'node:path';
+import { fauxAssistantMessage, fauxProvider, fauxText, fauxToolCall } from '@earendil-works/pi-ai/providers/faux';
+import { createHttpServer } from '../../src/api/routes.js';
+import { openApplication } from '../../src/app/bootstrap.js';
+import type { ConnectorFetch } from '../../src/connectors/framework/http.js';
+import { DOC_ID, FakeFeishu } from '../../tests/fixtures/fake-feishu.js';
+import { managedWecomFixture } from '../../tests/fixtures/wecom/managed-cli.js';
+
+const dir = await realpath(process.argv[2]);
+assert.equal(dirname(dir), await realpath(tmpdir()));
+assert(basename(dir).startsWith('dailybot-e2e-'));
+const fixture = await managedWecomFixture(dir);
+const feishu = new FakeFeishu();
+const gitee: string[] = [];
+const unexpected: string[] = [];
+const models: { name: string; tools: string[]; evidence: boolean }[] = [];
+const repository = (name: string) => ({ full_name: `acme/${name}`, private: true });
+const connectorFetch: ConnectorFetch = async (input, init) => {
+  if (input === fixture.release.url) return fixture.fetcher(input, init);
+  const url = new URL(input);
+  if (url.origin === 'https://open.larksuite.com' || url.origin === 'https://open.feishu.cn') return feishu.fetch(input, init);
+  if (url.origin === 'https://gitee.com' && url.pathname.startsWith('/api/v5/') && (init?.method ?? 'GET') === 'GET') {
+    const path = url.pathname.slice('/api/v5'.length);
+    gitee.push(path);
+    if (url.searchParams.get('access_token') !== 'test-market-access') return Response.json({}, { status: 401 });
+    if (path === '/user') return Response.json({ login: 'demo', name: '阿青' });
+    if (path === '/user/repos') {
+      if (url.searchParams.get('page') === '1') return Response.json(Array.from({ length: 50 }, (_, i) => repository(`repo-${i}`)));
+      return Response.json([repository('docs'), repository('archive')]);
+    }
+    if (path === '/repos/acme/widgets' || path === '/repos/acme/docs') return Response.json(repository(path.split('/')[3]));
+    if (path === '/repos/acme/widgets/issues') return Response.json([{
+      number: 'I987', title: '批量导出进度', state: 'open', html_url: 'https://gitee.com/acme/widgets/issues/I987',
+    }]);
+  }
+  unexpected.push(url.host + url.pathname);
+  throw new Error('Unexpected provider request');
+};
+
+const provider = fauxProvider({
+  provider: 'fake-market',
+  models: [{ id: 'market', reasoning: false, contextWindow: 128000, cost: { input: 1, output: 1, cacheRead: 0, cacheWrite: 0 } }],
+});
+function query(name: string, args: Record<string, string>, evidence: string, answer: string) {
+  provider.appendResponses([
+    context => {
+      const tools = context.messages.filter(m => m.role === 'system').flatMap(m => m.toolsAdded ?? []).map(tool => tool.name);
+      models.push({ name, tools, evidence: false });
+      return fauxAssistantMessage(fauxToolCall(name, args, { id: `market-${models.length}` }), { stopReason: 'toolUse' });
+    },
+    context => {
+      const last = context.messages.at(-1);
+      const matches = last?.role === 'toolResult' && last.toolName === name && JSON.stringify(last.content).includes(evidence);
+      models[models.length - 1].evidence = matches;
+      return fauxAssistantMessage(fauxText(matches ? answer : '合成验收没有读到所选资料。'));
+    },
+  ]);
+}
+
+const app = await openApplication({ dataDir: dir, delayMs: 1, connectorFetch, testWecomCliRelease: fixture.release,
+  testProviders: [provider.provider] });
+const other = app.bots.create({ name: '核验助手', purpose: '测试切换对话与回执' }, 'market-other').bot;
+const server = await createHttpServer(app);
+server.get('/__e2e/state', () => ({
+  otherId: other.botId, downloads: fixture.requests.length, gitee, unexpected, models, docId: DOC_ID,
+  domains: [...feishu.hosts], requests: feishu.requests, sent: feishu.sent.length,
+}));
+server.post<{ Params: { id: string } }>('/__e2e/next/:id', request => {
+  switch (request.params.id) {
+    case 'gitee':
+      query('gitee_list_issues', { repo: 'acme/widgets' }, '批量导出进度', '尚未关闭 #I987 · 批量导出进度。');
+      break;
+    case 'feishu':
+      query('feishu_read_doc', { page: `page:${DOC_ID}` }, '本周计划', '资料中列出了本周计划。');
+      break;
+    case 'wecom':
+      query('wecom_read_doc', { page: 'page:doc_1' }, '接入企业微信', '本周已经接入企业微信。');
+      break;
+    default: throw new Error('Unsupported fixture');
+  }
+  return { queued: true };
+});
+await server.listen({ host: '127.0.0.1', port: Number(process.env.DAILYBOT_PORT) });
+async function close() {
+  await server.close();
+  await app.close();
+  process.exit(0);
+}
+process.once('SIGTERM', () => void close());
+process.once('SIGINT', () => void close());
