@@ -1,4 +1,5 @@
 import type { DigestItem } from './digest.js';
+import type { AppSource } from './app-source.js';
 import type { PageReference } from './pages.js';
 import type { GoalAssignment, GoalSnapshot } from './goals.js';
 import type { SkillSnapshotItem } from './skills.js';
@@ -195,6 +196,8 @@ export interface TaskRecord {
   /** `contentHash` is absent on snapshots frozen before R1-13; those never fall back to the current note. */
   librarySnapshot?: { noteId: string; revision: number; title: string; length: number; contentHash?: string }[];
   capabilities?: { web: boolean };
+  /** The user chose a single read-only connector source. Ordinary chats retain their usual grants. */
+  appSource?: AppSource;
   /** Connector repositories this task may read or propose writes to, frozen at admission. */
   connectorGrants?: { connectorId: string; resources: string[]; principalKey?: string; connectionRevision?: number }[];
   summarySnapshot?: {

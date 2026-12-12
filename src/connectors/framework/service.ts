@@ -4,6 +4,7 @@ import { chmod, mkdir, rm } from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
 import type { Credential } from '@earendil-works/pi-ai';
 import type { BotRoutine } from '../../bots/workspace.js';
+import type { AppSource } from '../../contracts/app-source.js';
 import { AppError, DISCONNECT_PENDING, WECOM_CLI_SETUP_REQUIRED, type ActionProposal } from '../../contracts/domain.js';
 import type { FileCredentials } from '../../models/credentials.js';
 import type { ProductStore } from '../../storage/product-store.js';
@@ -246,19 +247,20 @@ function named<T extends { name: string }>(tools: readonly T[], name: string): T
 
 /** What a newly admitted task may use; frozen like capabilities so later edits do not widen a running task. */
 export function frozenConnectorGrants(
-  store: ProductStore, botId: string
+  store: ProductStore, botId: string, source?: AppSource,
 ): { connectorId: string; resources: string[]; principalKey?: string; connectionRevision?: number }[] {
-  return store
-    .listWhere<ConnectorGrant>(CONNECTOR_GRANT, { botId })
-    .filter(grant => grant.resources.length > 0)
-    .filter(grant => store.get<ConnectorInstall>(CONNECTOR_INSTALL, grant.connectorId)?.status === 'connected')
-    .map(grant => {
-      const install = store.get<ConnectorInstall>(CONNECTOR_INSTALL, grant.connectorId);
-      return {
-        connectorId: grant.connectorId, resources: [...grant.resources],
-        ...(install?.principalKey ? { principalKey: install.principalKey, connectionRevision: install.connectionRevision } : {}),
-      };
-    });
+  const grants = store.listWhere<ConnectorGrant>(CONNECTOR_GRANT, { botId }).flatMap(grant => {
+    if (!grant.resources.length || (source && grant.connectorId !== source.connectorId)) return [];
+    const install = store.get<ConnectorInstall>(CONNECTOR_INSTALL, grant.connectorId);
+    if (install?.status !== 'connected') return [];
+    if (source && ((install.connectionRevision ?? 0) !== source.revision || !grant.resources.includes(source.resource))) return [];
+    return [{
+      connectorId: grant.connectorId, resources: source ? [source.resource] : [...grant.resources],
+      ...(install.principalKey ? { principalKey: install.principalKey, connectionRevision: install.connectionRevision } : {}),
+    }];
+  });
+  if (source && !grants.length) throw new AppError('所选应用的账号或授权已变化，请重新选择资料。草稿已保留。', 409);
+  return grants;
 }
 
 /**

@@ -110,6 +110,7 @@ export function createConnectorTools(options: {
           const runId = await runIdFor(api as RunScopeApi, ctx);
           const task = tasks.get(runId);
           // Only the user's own chat may ask to send something outside; scheduled and delegated runs never can.
+          if (task.appSource) return reply({ rejected: true, reason: '本次所选应用资料仅供读取' });
           if (task.origin && task.origin !== 'chat') return reply({ rejected: true, reason: '只有你在聊天里的请求可以发起写入' });
           if (task.questionId) return reply({ rejected: true, reason: WAITING_FOR_ANSWER });
           const { instruction, ...rest } = asRecord(args);

@@ -145,6 +145,7 @@ export function visibleToolNames(
     if (task.mailSnapshot && (spec.effect !== 'read' || spec.outbound)) return false;
     // Connecting after a simulated reply authorizes a real answer, without replaying its saved actions or cards.
     if (task.simulationRetryOf && spec.effect !== 'read') return false;
+    if (task.appSource && spec.connector && spec.effect !== 'read') return false;
     if (spec.runs === 'live' && !context.live) return false;
     if (spec.runs === 'offline' && context.live) return false;
     if (spec.connector && !task.connectorGrants?.some(g => g.connectorId === spec.connector && g.resources.length)) {

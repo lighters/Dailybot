@@ -1,5 +1,6 @@
 import { familyCalls } from '../runtime/budget.js';
 import type { PageReferenceInput } from '../contracts/pages.js';
+import { isAppSource, type AppSource } from '../contracts/app-source.js';
 import { PageService } from './pages.js';
 import {
   digestMarkdown, withDigest,
@@ -88,6 +89,7 @@ export interface SendOptions {
   routineExecution?: TaskRecord['routineExecution'];
   onAdmitted?: (task: TaskRecord) => void;
   noteIds?: string[];
+  appSource?: AppSource;
   attachmentIds?: string[];
   /** 继续修改: the result this message reworks; its text is handed over as sourceContext. */
   revisionOf?: string;
@@ -269,6 +271,10 @@ export class TaskService {
     const revisionOf = options.revisionOf ?? resent?.revisionOf;
     const rerunOf = options.rerunOf ?? resent;
     const origin = group ? 'group' : options.origin ?? 'chat';
+    if (options.appSource !== undefined && (origin !== 'chat' || rerunOf || !isAppSource(options.appSource))) {
+      throw new AppError('请在单聊中重新选择本次使用的应用资料');
+    }
+    const appSource = rerunOf?.appSource ?? options.appSource;
     if (revisionOf !== undefined) text(revisionOf, '成果引用', 160);
     if (quoteMessageId !== undefined) text(quoteMessageId, '引用的消息', 160);
     if (digestItemIndex !== undefined && (!quoteMessageId || !Number.isInteger(digestItemIndex)
@@ -289,6 +295,7 @@ export class TaskService {
     const bot = this.bots.get(botId);
     const signature = {
       botId, prompt, ...(noteIds ? { noteIds } : {}), ...(attachmentIds?.length ? { attachmentIds } : {}),
+      ...(appSource ? { appSource } : {}),
       ...(revisionOf ? { revisionOf } : {}),
       ...(options.pageReference ? { pageReference: options.pageReference } : {}),
       ...(answers ? { answers: answers.userAnswers } : {}),
@@ -456,7 +463,7 @@ export class TaskService {
             web: WEB_READING_DEFAULT,
           });
       const capabilities = { web: Boolean(caps.web) };
-      const connectorGrants = origin === 'summary' || group ? [] : frozenConnectorGrants(this.store, botId);
+      const connectorGrants = origin === 'summary' || group ? [] : frozenConnectorGrants(this.store, botId, appSource);
       // Frozen like the material: a memory edited later must not change what an admitted task saw.
       const memoryContext = origin === 'summary'
         ? undefined
@@ -498,6 +505,7 @@ export class TaskService {
         librarySnapshot,
         capabilities,
         ...(connectorGrants.length ? { connectorGrants } : {}),
+        ...(appSource ? { appSource } : {}),
         routineContext,
         delegationContext,
         origin,
@@ -622,6 +630,7 @@ export class TaskService {
         librarySnapshot: structuredClone(source.librarySnapshot ?? []),
         capabilities: structuredClone(source.capabilities ?? { web: false }),
         connectorGrants: structuredClone(source.connectorGrants ?? []),
+        ...(source.appSource ? { appSource: { ...source.appSource } } : {}),
         skillSnapshot: structuredClone(source.skillSnapshot ?? []),
         memoryContext: structuredClone(source.memoryContext ?? []),
         ...(source.pageReference ? { pageReference: this.reusePageReference(source.pageReference) } : {}),

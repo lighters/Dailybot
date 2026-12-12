@@ -13,6 +13,7 @@ import {
 } from '@earendil-works/pi-ai/providers/faux';
 import { openApplication, type Application } from '../src/app/bootstrap.js';
 import { createHttpServer } from '../src/api/routes.js';
+import { allToolSpecs, visibleToolNames } from '../src/tools/registry.js';
 import { DISCONNECT_PENDING, type BotDefinition, type TaskRecord } from '../src/contracts/domain.js';
 import { REPEATED_REJECTION } from '../src/runtime/loop-guard.js';
 import { EXTERNAL_ACTION, RECONCILE_SETTLE_MS, type ExternalAction } from '../src/connectors/framework/actions.js';
@@ -95,6 +96,65 @@ async function send(application: Application, botId: string, prompt: string): Pr
 }
 
 describe('connectors end to end', () => {
+  it('narrows a single chat message to one read source, including the live tool list and actual Pi calls', async () => {
+    const handle = fake();
+    handle.appendResponses([
+      call('demo_list_issues', { repo: 'acme/gears' }),
+      call('demo_list_issues', { repo: 'acme/widgets' }), say('完成核对'),
+    ]);
+    const application = await open(handle);
+    const { server, main } = await installAndGrant(application, ['acme/widgets', 'acme/gears']);
+    try {
+      const url = `/api/bots/${main.botId}/messages`;
+      const appSource = { connectorId: 'demo', resource: 'acme/widgets', revision: 1 };
+      const payload = { requestId: 'scoped', content: '整理所选仓库的开放问题', appSource };
+      const sendSource = (resource: string) => server.inject({
+        method: 'POST', url, payload: { ...payload, appSource: { ...appSource, resource } },
+      });
+      const response = await sendSource('acme/widgets');
+      expect(response.statusCode, response.body).toBe(202);
+      const task = response.json<TaskRecord>();
+      await application.waitForTask(task.taskId, WAIT_MS);
+      expect(task.appSource).toEqual(appSource);
+      expect(task.connectorGrants).toEqual([{
+        connectorId: 'demo', principalKey: 'demo:octo', connectionRevision: 1, resources: ['acme/widgets'],
+      }]);
+      expect(results[0]).toContain('没有授权给当前助手');
+      expect(results[1]).toContain('登录页白屏');
+      expect(service.requests.filter(r => r.path.endsWith('/issues')).map(r => r.path)).toEqual(['/repos/acme/widgets/issues']);
+      const names = visibleToolNames(task, { live: true, searchAvailable: false }, ['demo_list_issues', 'demo_comment'],
+        allToolSpecs([demoPlugin]));
+      expect([...names]).toEqual(['demo_list_issues']);
+      expect((await sendSource('acme/gears')).statusCode).toBe(409);
+      expect((await sendSource('acme/widgets')).json().taskId).toBe(task.taskId);
+      expect(application.connectors.grant(main.botId, 'demo')).toEqual(['acme/widgets', 'acme/gears']);
+    } finally {
+      await server.close();
+    }
+  });
+
+  it('blocks missing, ungranted and reconnected sources before admission instead of widening to all grants', async () => {
+    const application = await open(fake());
+    const { server, main } = await installAndGrant(application);
+    try {
+      const send = (appSource: object) => server.inject({
+        method: 'POST', url: `/api/bots/${main.botId}/messages`,
+        payload: { requestId: 'refused', content: '整理所选资料', appSource },
+      });
+      const selected = { connectorId: 'demo', resource: 'acme/widgets', revision: 1 };
+      expect((await send({})).statusCode).toBe(400);
+      expect((await send({ ...selected, connectorId: 'other' })).statusCode).toBe(409);
+      expect((await send({ ...selected, resource: 'acme/hidden' })).statusCode).toBe(409);
+      await application.connectors.install('demo', { token: DEMO_TOKEN });
+      expect((await send(selected)).statusCode).toBe(409);
+      await application.connectors.setGrant(main.botId, 'demo', []);
+      expect((await send({ ...selected, revision: 2 })).statusCode).toBe(409);
+      expect(() => application.tasks.admittedRequest(main.botId, 'refused')).toThrow('没有送达');
+    } finally {
+      await server.close();
+    }
+  });
+
   it('reads a granted repository through the plugin and tells the model what is connected', async () => {
     const handle = fake();
     handle.appendResponses([call('demo_list_issues', { repo: 'acme/widgets' }), say('有 1 个 issue')]);

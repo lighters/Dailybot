@@ -10,6 +10,7 @@ import { existsSync } from 'node:fs';
 import { basename, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Application } from '../app/bootstrap.js';
+import { APP_ID_LIMIT, APP_RESOURCE_LIMIT, type AppSource } from '../contracts/app-source.js';
 import { ApiKeyVerificationError } from '../models/key-verification.js';
 import type { ModelPreference } from '../models/routing/policy.js';
 import { ENTERPRISE_CODE_MAX } from '../models/enterprise.js';
@@ -670,7 +671,9 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
     app.bots.get(request.params.id);
     return app.connectors.grantView(request.params.id, request.params.connectorId);
   });
-  const grantList = { type: 'array', maxItems: MAX_GRANTED_RESOURCES, items: { type: 'string', minLength: 3, maxLength: 200 } };
+  const grantList = {
+    type: 'array', maxItems: MAX_GRANTED_RESOURCES, items: { type: 'string', minLength: 3, maxLength: APP_RESOURCE_LIMIT },
+  };
   server.put<{ Params: { id: string; connectorId: string }; Body: { resources: string[]; expected?: string[] } & ConnectionVersion }>(
     '/api/bots/:id/connectors/:connectorId',
     { schema: { body: {
@@ -1057,11 +1060,19 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
     Params: { id: string };
     Body: {
       content: string; requestId: string; noteIds?: string[]; attachmentIds?: string[]; revisionOf?: string; quoteMessageId?: string;
-      resendOf?: string; digestItemIndex?: number; pageReference?: PageReferenceInput;
+      resendOf?: string; digestItemIndex?: number; pageReference?: PageReferenceInput; appSource?: AppSource;
     };
   }>('/api/bots/:id/messages', { schema: { body: {
     type: 'object', additionalProperties: false, required: ['content', 'requestId'], properties: {
       content: { type: 'string', minLength: 1, maxLength: MESSAGE_MAX }, requestId,
+      appSource: {
+        type: 'object', additionalProperties: false, required: ['connectorId', 'resource', 'revision'],
+        properties: {
+          connectorId: { type: 'string', minLength: 1, maxLength: APP_ID_LIMIT },
+          resource: { type: 'string', minLength: 1, maxLength: APP_RESOURCE_LIMIT },
+          revision: expectedConnectionRevision,
+        },
+      },
       revisionOf: { type: 'string', minLength: 1, maxLength: 160 },
       pageReference: { type: 'object', additionalProperties: false, required: ['id', 'version'],
         properties: { id: { type: 'string', minLength: 1, maxLength: 160 }, version: { type: 'integer', minimum: 1 } } },
@@ -1073,9 +1084,9 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
     },
   } } }, async (request, reply) => {
     const {
-      content, requestId: id, noteIds, attachmentIds, revisionOf, quoteMessageId, digestItemIndex, resendOf, pageReference,
+      content, requestId: id, noteIds, attachmentIds, revisionOf, quoteMessageId, digestItemIndex, resendOf, pageReference, appSource,
     } = request.body;
-    const options = { noteIds, attachmentIds, revisionOf, quoteMessageId, digestItemIndex, resendOf, pageReference };
+    const options = { noteIds, attachmentIds, revisionOf, quoteMessageId, digestItemIndex, resendOf, pageReference, appSource };
     return reply.code(202).send(presentTask(app.tasks.send(request.params.id, content, id, options)));
   });
   server.get<{ Params: { id: string; requestId: string } }>('/api/bots/:id/messages/requests/:requestId', async request =>
