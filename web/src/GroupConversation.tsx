@@ -62,6 +62,7 @@ type GroupConversationProps = {
   listing: GroupListing;
   pageDetail?: PageDetail;
   onOpenPage?: (page: Deliverable) => void;
+  onReviewPage?: (page: Deliverable) => void;
   onPageUpdated?: (page: Deliverable) => void;
   onPageRevisionAdmitted?: (task: TaskRecord) => void;
   onClosePage?: () => void;
@@ -903,7 +904,7 @@ export function GroupConversation(props: GroupConversationProps) {
         })}
       </div>
       {pageDetail && props.onClosePage && props.onExportPage && (
-        <PageStage detail={pageDetail} onClose={props.onClosePage} onExport={props.onExportPage}/>
+        <PageStage detail={pageDetail} onClose={props.onClosePage} onExport={props.onExportPage} onReview={props.onReviewPage}/>
       )}
       <div ref={composerArea} className={`composer-area${pageOpen ? ' page-dock' : ''}`}>
         {pageDetail && <PageCompanion

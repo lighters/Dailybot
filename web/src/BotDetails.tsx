@@ -271,7 +271,7 @@ export function DeleteRoutineDialog({ name, ...rest }: DeleteRoutineDialogProps)
 export type RoutineDraft = {
   name: string;
   prompt: string;
-  source?: { taskId: string; title: string; createdAt: string; snapshotNotes: number };
+  source?: { taskId: string; title: string; createdAt: string; snapshotNotes: number; version?: number };
 };
 const MATERIALS_LABELS: Record<RoutineMaterials, string> = { snapshot: '固定当时的资料快照', latest: '每次读取最新资料' };
 function sourceLine(source: RoutineSource) {
@@ -708,6 +708,12 @@ export function BotDetails(props: BotDetailsProps) {
                 });
               }}
             >
+              {draftSource && (
+                <p className="details-caption">
+                  由「{bot.name}」执行。{(draftSource.version ?? 1) > 1
+                    ? '下方是修订时的请求，请改成每次要做的事。' : '请核对每次要做的事和时间。'}
+                </p>
+              )}
               <label>
                 名称
                 <input value={routineName} maxLength={PLAN_NAME_MAX} required onChange={e => setRoutineName(e.target.value)} />
@@ -845,7 +851,9 @@ export function BotDetails(props: BotDetailsProps) {
               {source && (
                 <fieldset className="routine-source-choice">
                   <legend>
-                    基于成果《{source.title}》{draftSource && `（${date(draftSource.createdAt)} 的回复）`}
+                    基于成果《{source.title}》
+                    {draftSource?.version && ` · 第 ${draftSource.version} 版`}
+                    {draftSource && ` · ${date(draftSource.createdAt)}`}
                   </legend>
                   <label>
                     <input
@@ -854,7 +862,8 @@ export function BotDetails(props: BotDetailsProps) {
                       checked={source.materials === 'snapshot'}
                       onChange={() => setSource({ ...source, materials: 'snapshot' })}
                     />
-                    {draftSource ? `固定当时的 ${draftSource.snapshotNotes} 篇资料快照` : '固定当时的资料快照'}
+                    {!draftSource ? '固定当时的资料快照' : draftSource.snapshotNotes
+                      ? `固定当时的 ${draftSource.snapshotNotes} 篇资料快照` : '固定当时的输入（仅原请求和成果）'}
                   </label>
                   <label>
                     <input

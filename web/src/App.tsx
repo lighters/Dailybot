@@ -28,7 +28,7 @@ import type { RoutineDraft } from './BotDetails';
 import { Header } from './Header';
 import { SidePanel } from './SidePanel';
 import type { PanelSection } from './panel';
-import { deliverableTitle, type Deliverable, type DeliverableListing } from '../../src/contracts/deliverable';
+import type { Deliverable, DeliverableListing } from '../../src/contracts/deliverable';
 import { ResultsPanel, type ResultFilters } from './ResultsPanel';
 import { ResultHistory } from './ResultHistory';
 import { PageStage } from './PageStage';
@@ -332,6 +332,7 @@ export function App() {
     setActivePage(undefined);
     requestAnimationFrame(() => {
       messagesBox.current?.scrollTo({ top: pageScroll.current, behavior: 'instant' });
+      if (resultControls.current.panel) return;
       const opener = pageOpener.current;
       if (opener?.isConnected && !opener.closest('[inert]')) opener.focus({ preventScroll: true });
       else conversationBox.current?.focus({ preventScroll: true });
@@ -858,7 +859,7 @@ export function App() {
     lastHeight.current = box.scrollHeight;
   }, [chat?.messages.length, runningCount, deltas, taskSteps, scrollToLatest]);
   useEffect(() => {
-    following.current = true; setStartersOpen(false); setLibrary([]); setWebEnabled(true); setRoutineDraft(undefined);
+    following.current = true; setStartersOpen(false); setLibrary([]); setWebEnabled(true);
     setSelectedNoteIds(undefined); setChooserOpen(false); setAttachments([]);
     setRevision(previous => previous?.botId === selected ? previous : undefined);
   }, [selected]);
@@ -1002,14 +1003,26 @@ export function App() {
   const addDraft = (value: string) => insertDraft(draft.trim() ? `${draft.trimEnd()}\n${value}` : value);
   const unfilled = firstPlaceholder(draft) !== undefined;
   const contextNotesForNextMessage = selectContextNotes(library, selectedNoteIds, LIBRARY_CONTEXT_NOTES - attachments.length);
-  // Turning a result that worked into a routine: same request, named after the result, schedule chosen by the user.
-  function scheduleFrom(task: TaskRecord) {
-    const name = deliverableTitle(task.response ?? task.prompt).slice(0, PLAN_NAME_MAX);
+  function reviewPage(page: Deliverable) {
+    openPanel('results');
+    setReviewResult(page);
+  }
+  // Global results can be opened from any chat. Only the author can own a plan based on this exact edition.
+  function scheduleFrom(task: TaskRecord, result: Deliverable) {
+    if (!bots.some(bot => bot.botId === task.botId && bot.status === 'active')) {
+      setError('来源助手不可用，请先恢复助手再创建计划。');
+      return;
+    }
+    const name = result.title.slice(0, PLAN_NAME_MAX).replace(/[\uD800-\uDBFF]$/u, '').trim();
+    switchBot(task.botId);
+    openPanel('assistant');
     setRoutineDraft({
       name, prompt: task.prompt, taskId: task.taskId,
-      source: { taskId: task.taskId, title: name, createdAt: task.createdAt, snapshotNotes: task.libraryContext?.length ?? 0 },
+      source: {
+        taskId: task.taskId, title: name, createdAt: result.createdAt, version: result.version,
+        snapshotNotes: task.libraryContext?.length ?? 0,
+      },
     });
-    openPanel('assistant');
   }
   // A file given in the chat is for the next message only; 保存为资料 moves it into the Library afterwards.
   async function addLibraryFile(file: File) {
@@ -1072,6 +1085,7 @@ export function App() {
   }
   function switchBot(id: string) {
     if (id !== selectedRef.current) {
+      setRoutineDraft(undefined);
       leaveContextVisit();
       invalidateChatReads();
       chatVisit.current += 1;
@@ -1186,6 +1200,7 @@ export function App() {
   // One panel beside the chat: a header entry opens its section, and pressing the open one closes it.
   function openPanel(section: PanelSection) {
     cancelPendingOpen();
+    setRoutineDraft(undefined);
     if (activePage) closePage();
     else pageRequest.current += 1;
     setReviewResult(undefined);
@@ -1935,6 +1950,7 @@ export function App() {
         tick={groupTick}
         pageDetail={activePage}
         onOpenPage={openChatPage}
+        onReviewPage={reviewPage}
         onPageUpdated={updateOpenPage}
         onPageRevisionAdmitted={trackPageRevision}
         onClosePage={closePage}
@@ -2017,7 +2033,6 @@ export function App() {
             availability={availability}
             onboardingSkipped={onboardingSkipped}
             onSkipOnboarding={handleSkipOnboarding}
-            onScheduleFrom={current.status === 'active' ? scheduleFrom : undefined}
             deliverables={botDeliverables}
             onOpenPage={openChatPage}
             onSaveResult={current.status === 'active' ? saveResult : undefined}
@@ -2036,7 +2051,7 @@ export function App() {
         )}
         {!chat && <p className="muted loading">正在加载聊天…</p>}
       </div>
-      {activePage && <PageStage detail={activePage} onClose={closePage} onExport={exportPage} />}
+      {activePage && <PageStage detail={activePage} onClose={closePage} onExport={exportPage} onReview={reviewPage} />}
       <div className={`composer-area${activePage ? ' page-dock' : ''}`} ref={composerArea}>
         {activePage && chat?.bot.botId === selected && <PageCompanion
           page={activePage.deliverable} author={chat.bot.name}
@@ -2270,7 +2285,7 @@ export function App() {
             query={resultsQuery}
             onQuery={searchResults}
             onOpen={openPage}
-            onReview={result => { closePage(); setReviewResult(result); }}
+            onReview={setReviewResult}
             bots={bots}
             filters={resultsFilter}
             onFilter={filterResults}
@@ -2284,7 +2299,7 @@ export function App() {
             <BotDetails
               key={`${current.botId}:${routineDraft?.taskId ?? ''}`}
               bot={current}
-              tasks={chat?.tasks ?? []}
+              tasks={chat?.bot.botId === current.botId ? chat.tasks : []}
               routineDraft={routineDraft}
               onOpenTask={openTask}
               onCancelTask={id => void cancelTask(id)}

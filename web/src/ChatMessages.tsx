@@ -104,7 +104,6 @@ export type ChatMessagesProps = {
   onSkipOnboarding?: () => void;
   /** The free model is open and not connected, so connect prompts lead to its invite code. */
   offerFreeModel?: boolean;
-  onScheduleFrom?: (task: TaskRecord) => void;
   /** Results by task id, so a card can show its version and offer 继续修改. */
   deliverables?: Record<string, Deliverable>;
   onRevise?: (deliverable: Deliverable) => void;

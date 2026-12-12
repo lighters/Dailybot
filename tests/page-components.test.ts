@@ -16,11 +16,11 @@ function card(updated = false) {
   return renderToStaticMarkup(createElement(PageCard, { page, preview: unsafeMarkdown, updated, onOpen: noop }));
 }
 
-function stage(simulated = false, truncated = false) {
+function stage(simulated = false, truncated = false, onReview?: (page: Deliverable) => void) {
   return renderToStaticMarkup(createElement(PageStage, {
     detail: { deliverable: { ...page, ...(truncated ? { truncated: true as const } : {}) },
       content: unsafeMarkdown, simulated, versions: [page] },
-    onClose: noop, onExport: async () => {},
+    onClose: noop, onExport: async () => {}, onReview,
   }));
 }
 
@@ -57,6 +57,13 @@ describe('Page card', () => {
 });
 
 describe('Page Stage', () => {
+  it('places the history link beside the edition without adding a header action', () => {
+    const html = stage(false, false, noop);
+    const [header, body] = html.split('</header>');
+    expect(header.match(/<button /gu)).toHaveLength(2);
+    expect(body).toMatch(/page-document-byline[^]*第 1 版[^]*>历史与管理<\/button>/u);
+  });
+
   it('keeps only title, Share and close in the header and renders safe Markdown without a second composer', () => {
     const html = stage();
     expect(html).toContain('aria-label="文档阅读"');

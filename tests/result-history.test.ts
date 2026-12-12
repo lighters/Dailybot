@@ -78,6 +78,20 @@ describe('result history in the existing results panel', () => {
     expect(html).not.toContain('按此方式定时做');
   });
 
+  it.each([
+    { ...task, botId: 'other' },
+    { ...task, taskId: previous.taskId },
+    { ...task, messageRecalledAt: result.createdAt },
+    { ...task, parentTaskId: 'parent' },
+    undefined,
+  ])('requires an available matching private task before offering reuse (%#)', source => {
+    const html = render({ initialDetail: { deliverable: result, versions: [result], response: '结果', task: source } });
+    expect(html).not.toContain('按此方式定时做');
+    expect(html).not.toContain('存入资料');
+    if (source?.messageRecalledAt) expect(html).toContain('已撤回');
+    if (source?.parentTaskId) expect(html).toContain('交办成果');
+  });
+
   it('labels candidates, simulation and incomplete responses explicitly', () => {
     const candidate = { ...result, excluded: undefined, truncated: true as const };
     const html = render({

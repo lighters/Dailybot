@@ -12,11 +12,12 @@ export interface PageStageProps {
   detail: PageDetail;
   onClose: () => void;
   onExport: (format: 'md' | 'html') => Promise<void>;
+  onReview?: (result: PageDetail['deliverable']) => void;
 }
 
 const EXPORT_ERROR = '下载失败，请重试。文档仍保留在这里。';
 
-export function PageStage({ detail, onClose, onExport }: PageStageProps) {
+export function PageStage({ detail, onClose, onExport, onReview }: PageStageProps) {
   const { deliverable, content, simulated } = detail;
   const { rootId } = deliverable;
   const title = /^#\s+(.+)\r?\n?/u.exec(content);
@@ -114,9 +115,10 @@ export function PageStage({ detail, onClose, onExport }: PageStageProps) {
         <article className="page-document" aria-label={deliverable.title}>
           <h1>{deliverable.title}</h1>
           <p className="page-document-byline">
-            {[pageVersionLabel(deliverable.version), ...pageNotices({
+            <span>{[pageVersionLabel(deliverable.version), ...pageNotices({
               simulated, truncated: detail.truncated ?? deliverable.truncated,
-            })].join(' · ')}
+            })].join(' · ')}</span>
+            {onReview && <button type="button" onClick={() => onReview(deliverable)}>历史与管理</button>}
           </p>
           <MessageContent content={body} documentId={documentId} showContents={false} />
         </article>

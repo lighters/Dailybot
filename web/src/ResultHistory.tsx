@@ -22,7 +22,7 @@ type Props = {
   onBack: () => void;
   onOpen: (result: Deliverable) => void;
   onChanged: () => void;
-  onSchedule?: (task: TaskRecord) => void;
+  onSchedule?: (task: TaskRecord, result: Deliverable) => void;
   /** Hydrated detail is displayed immediately; mounting still refreshes it from the host. */
   initialDetail?: ResultHistoryDetail;
 };
@@ -49,7 +49,7 @@ function HistoryPage({ result, onBack, onOpen, onChanged, onSchedule, initialDet
   const [attempt, setAttempt] = useState(0);
   const current = detail?.deliverable.id === selectedId ? detail : undefined;
   const selected = current?.deliverable;
-  const currentTask = task?.taskId === selected?.taskId ? task : undefined;
+  const currentTask = task && task.taskId === selected?.taskId && task.botId === selected.botId ? task : undefined;
 
   useEffect(() => {
     let active = true;
@@ -72,14 +72,16 @@ function HistoryPage({ result, onBack, onOpen, onChanged, onSchedule, initialDet
     let active = true;
     setTaskError('');
     void api<TaskRecord>(`/api/tasks/${encodeURIComponent(selected.taskId)}`).then(value => {
-      if (active) setTask(value);
+      if (!active) return;
+      if (value.taskId !== selected.taskId || value.botId !== selected.botId) throw new Error('来源任务不一致');
+      setTask(value);
     }).catch(() => {
       if (!active) return;
       setTask(undefined);
       setTaskError('没能读取来源任务，暂时无法查看任务详情或按此成果创建计划。');
     });
     return () => { active = false; };
-  }, [selected?.taskId, attempt]);
+  }, [selected?.taskId, selected?.botId, attempt]);
 
   useEffect(() => {
     let active = true;
@@ -102,7 +104,7 @@ function HistoryPage({ result, onBack, onOpen, onChanged, onSchedule, initialDet
   const labels = versionLabels(detail?.versions ?? []);
   const notices = selected ? pageNotices(current?.facts ?? pageFacts(selected, currentTask)) : [];
   const group = Boolean(selected?.groupId || currentTask?.groupId);
-  const privateActions = !group && !currentTask?.parentTaskId;
+  const privateActions = currentTask && !group && !currentTask.parentTaskId && !currentTask.messageRecalledAt;
   const status = selected?.excluded === false ? '已保存' : selected?.excluded ? '已取消保存，聊天与版本仍保留' : '候选';
 
   async function save(saved: boolean) {
@@ -139,7 +141,7 @@ function HistoryPage({ result, onBack, onOpen, onChanged, onSchedule, initialDet
     <section className="task-panel" aria-labelledby="result-history-title">
       <button type="button" className="result-review-link" onClick={onBack}>返回成果</button>
       <h3 id="result-history-title">历史与管理</h3>
-      <p className="results-note">{result.title}</p>
+      <p className="results-note">{selected?.title ?? result.title}</p>
       {error && <p role="alert">{error}</p>}
       {!current && !error && <p role="status">正在读取成果…</p>}
       {current && selected && (
@@ -211,13 +213,15 @@ function HistoryPage({ result, onBack, onOpen, onChanged, onSchedule, initialDet
             {privateActions && onSchedule && currentTask && (
               <SettingsButton
                 type="button" disabled={busy}
-                title={SCHEDULE_NOTE} onClick={() => onSchedule(currentTask)}
+                title={SCHEDULE_NOTE} onClick={() => onSchedule(currentTask, selected)}
               >
                 按此方式定时做
               </SettingsButton>
             )}
           </div>
           {privateActions && onSchedule && <p className="results-note">{SCHEDULE_NOTE}</p>}
+          {currentTask?.messageRecalledAt && <p className="results-note">原请求已撤回，无法据此创建计划。</p>}
+          {currentTask?.parentTaskId && !group && <p className="results-note">交办成果仅供查看，不能用于个人计划。</p>}
           {group && <p className="results-note">群聊成果不存入个人资料；继续讨论请回原群聊。</p>}
           {actionError && <p role="alert">{actionError}</p>}
         </>

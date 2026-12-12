@@ -125,6 +125,7 @@ const RECIPES: Record<string, Recipe> = {
   'e2e-responsibility.mjs': { seeds: ['seed-responsibility.mts'] },
   'e2e-recovery-retry.mjs': { outOnly: true, noSeed: true, host: 'recovery-retry-host.mts' },
   'e2e-persistent-chain.mjs': { seeds: ['seed-skill-draft.mts', 'seed-goals.mts'] },
+  'e2e-result-reuse.mjs': { noSeed: true, seeds: ['seed-weekly-review.mts'] },
   'e2e.mjs': {},
   'e2e-routine.mjs': {},
   'e2e-unbind.mjs': {},
