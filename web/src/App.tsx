@@ -27,6 +27,7 @@ import { ArchiveBotDialog } from './RailMenu';
 import { dialogOpen, useFocusRescue, usePageEscape } from './modal';
 import { settingsHash, settingsSectionFromHash, type SettingsSectionId } from './settings-hash';
 import { SettingsContext, type SettingsHooks } from './settings-context';
+import { SettingsEntry } from './SettingsEntry';
 import type { RoutineDraft } from './BotDetails';
 import { Header } from './Header';
 import { SidePanel } from './SidePanel';
@@ -84,7 +85,6 @@ import { GoalsPanel, type GoalPlan } from './GoalsPanel';
 import type { GoalBookmark } from './GoalDeliveryLinks';
 
 // Opened on demand, so they and the sections and panels they bring are not in the first download.
-const SettingsDialog = lazy(() => import('./SettingsDialog').then(module => ({ default: module.SettingsDialog })));
 const BotDetails = lazy(() => import('./BotDetails').then(module => ({ default: module.BotDetails })));
 
 // A failed request leaves the results unread, which is what the sidebar keeps showing; the next look retries.
@@ -2465,9 +2465,7 @@ export function App() {
     {recalling && <RecallDialog busy={recallBusy} onConfirm={() => void recallMessage()} onCancel={cancelRecall}/>}
     {settings && (
       <SettingsContext.Provider value={settingsHooks}>
-        <Suspense fallback={null}>
-          <SettingsDialog section={settings} onSection={openSettings} onClose={closeSettings}/>
-        </Suspense>
+        <SettingsEntry section={settings} onSection={openSettings} onClose={closeSettings}/>
       </SettingsContext.Provider>
     )}
   </div>;
