@@ -132,6 +132,9 @@ try {
     const periods = panel.getByRole('region', { name: '两期文字变化' });
     assert.match(await panel.locator('.result-period').innerText(), /每周更新验收进展.*11\/20/u);
     assert.equal(await editions.locator('.removed pre').innerText(), '已确认 11 项，待核对 1 项。');
+    assert.equal(await editions.locator('.added pre').innerText(), '12 项全部确认。');
+    await editions.evaluate(el => el.scrollIntoView({ block: 'center' }));
+    await page.screenshot({ path: join(out, `history-editions-${width}.png`) });
     assert.equal(priorReads, 0, 'viewing history alone must not read the previous period');
     if (width === 1280) {
       await page.route(pageUrl(seed.prior), r => r.fulfill({ status: 503, json: { message: '模拟断开' } }), { times: 1 });
