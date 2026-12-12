@@ -89,6 +89,8 @@ export interface SendOptions {
   guard?: () => void;
   origin?: 'chat' | 'routine' | 'summary';
   routineExecution?: TaskRecord['routineExecution'];
+  /** Version the user saw before pressing 现在运行一次. Earlier clients omit it. */
+  expectedRoutineRevision?: number;
   onAdmitted?: (task: TaskRecord) => void;
   noteIds?: string[];
   appSource?: AppSource;
@@ -305,8 +307,11 @@ export class TaskService {
     }
     if (noteIds && new Set(noteIds).size > LIBRARY_CONTEXT_NOTES) throw new AppError(LIBRARY_SELECTION_MESSAGE);
     const bot = this.bots.get(botId);
+    // A retry of a versioned manual run still refers to that version, even after the saved prompt changed.
+    const requestedRun = routineExecution?.manual && options.expectedRoutineRevision !== undefined
+      ? { routineId: routineExecution.routineId, expectedRevision: options.expectedRoutineRevision } : { prompt };
     const signature = {
-      botId, prompt, ...(noteIds ? { noteIds } : {}), ...(attachmentIds?.length ? { attachmentIds } : {}),
+      botId, ...requestedRun, ...(noteIds ? { noteIds } : {}), ...(attachmentIds?.length ? { attachmentIds } : {}),
       ...(requestedApp ? { appSource: requestedApp } : {}),
       ...(revisionOf ? { revisionOf } : {}),
       ...(options.pageReference ? { pageReference: options.pageReference } : {}),

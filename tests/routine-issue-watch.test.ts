@@ -141,6 +141,54 @@ test('the first and unchanged checks cost zero calls, and a change starts exactl
   expect(current().lastTaskId).toBe(task.taskId);
 });
 
+test.each([
+  { issueWatch: { number: 'I8ABD' } },
+  { appSource: other, issueWatch },
+  { appSource: null, issueWatch: null },
+])('an open editor cannot run a different Issue or resource after a second editor saves %#', async patch => {
+  const { id, revision } = app.workspace.createRoutine(botId, plan);
+  const api = server = await createHttpServer(app);
+  const url = `/api/bots/${botId}/routines/${id}`;
+  const run = (expectedRevision: number) => api.inject({
+    method: 'POST', url: url + '/run', payload: { requestId: 'manual', expectedRevision },
+  });
+  const edited = await api.inject({ method: 'PATCH', url, payload: { expectedRevision: revision, patch } });
+  expect(edited.statusCode).toBe(200);
+  const stale = await run(revision);
+  expect(stale.statusCode).toBe(409);
+  expect(stale.json().error).toContain('计划已更新');
+  expect(current().lastTaskId).toBeUndefined();
+  expect(app.tasks.list(botId)).toEqual([]);
+  expect(requests).toEqual([]);
+  // A refusal never consumed the request id. A new view of the plan can run exactly its saved version.
+  const fresh = await run(edited.json().revision);
+  expect(fresh.statusCode).toBe(202);
+  const task = app.tasks.get(fresh.json().taskId);
+  expect(task.appSource).toEqual(edited.json().appSource);
+  expect(task.manualIssueNumber).toEqual(edited.json().issueWatch?.number);
+  expect(task.routineExecution?.revision).toBe(edited.json().revision);
+});
+
+test('retrying one manual request returns its original task after an edit and never admits a different version', async () => {
+  const { id, revision } = app.workspace.createRoutine(botId, plan);
+  const api = server = await createHttpServer(app);
+  const run = (expectedRevision: number) => api.inject({
+    method: 'POST', url: `/api/bots/${botId}/routines/${id}/run`, payload: { requestId: 'manual', expectedRevision },
+  });
+  for (const invalid of [0, 1.5]) expect((await run(invalid)).statusCode).toBe(400);
+  const first = await run(revision);
+  expect(first.statusCode).toBe(202);
+  const { taskId } = first.json();
+  expect((await run(revision)).json().taskId).toBe(taskId);
+  const edited = app.workspace.updateRoutine(botId, id, { prompt: '另一项请求', appSource: other, issueWatch: null }, revision);
+  const replay = await run(revision);
+  expect(replay.statusCode).toBe(202);
+  expect(replay.json()).toMatchObject({ taskId, prompt: plan.prompt, appSource: source });
+  expect((await run(edited.revision)).statusCode).toBe(409);
+  expect(current().lastTaskId).toBe(taskId);
+  expect(app.tasks.list(botId)).toHaveLength(1);
+});
+
 test('a manual run is independent of the check, and the baseline survives a host restart and preview', async () => {
   const { id } = app.workspace.createRoutine(botId, plan);
   const run = () => app.workspace.runRoutineNow(botId, id, 'now');

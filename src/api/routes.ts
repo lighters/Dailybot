@@ -988,10 +988,17 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
       properties: { expectedRevision: { type: 'integer', minimum: 1 } },
     } } }, async request => app.workspace.checkIssueNow(request.params.id, request.params.routineId, request.body.expectedRevision)
   );
-  server.post<{ Params: { id: string; routineId: string }; Body: { requestId: string } }>('/api/bots/:id/routines/:routineId/run', {
-    schema: { body: { type: 'object', additionalProperties: false, required: ['requestId'], properties: { requestId } } },
+  server.post<{
+    Params: { id: string; routineId: string };
+    Body: { requestId: string; expectedRevision?: number };
+  }>('/api/bots/:id/routines/:routineId/run', {
+    schema: { body: {
+      type: 'object', additionalProperties: false, required: ['requestId'],
+      properties: { requestId, expectedRevision: { type: 'integer', minimum: 1 } },
+    } },
   }, async (request, reply) => {
-    const task = app.workspace.runRoutineNow(request.params.id, request.params.routineId, request.body.requestId);
+    const { requestId, expectedRevision } = request.body;
+    const task = app.workspace.runRoutineNow(request.params.id, request.params.routineId, requestId, expectedRevision);
     return reply.code(202).send(presentTask(task));
   });
   server.post<{ Params: { id: string; routineId: string }; Body: { paused: boolean } }>('/api/bots/:id/routines/:routineId/state', { schema: { body: {

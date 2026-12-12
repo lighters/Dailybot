@@ -783,7 +783,11 @@ export function BotDetails(props: BotDetailsProps) {
     const invalidWatch = watching && !number;
     const watchChanged = editingRoutine && (invalidWatch || number !== editingRoutine.issueWatch?.number);
     const observed = data?.routines.find(item => item.id === editingRoutine?.id);
-    const lastTask = editingRoutine?.lastTaskId ? tasks.find(task => task.taskId === editingRoutine.lastTaskId) : undefined;
+    const stalePlan = editingRoutine && data && (!observed || observed.revision !== editingRoutine.revision);
+    const runBlocked = stalePlan ? (observed ? '计划已更新，请返回详情重新打开后再运行。' : '计划已删除，无法运行。')
+      : scopeChanged ? '请先保存新的资料范围，再运行计划。' : watchChanged ? '请先保存跟进条件，再运行计划。' : '';
+    const lastTaskId = (!stalePlan && observed?.lastTaskId) || editingRoutine?.lastTaskId;
+    const lastTask = lastTaskId ? tasks.find(task => task.taskId === lastTaskId) : undefined;
     const lastRunning = routineRunBusy(lastTask);
     return (
       <>
@@ -798,12 +802,12 @@ export function BotDetails(props: BotDetailsProps) {
           {readNote}
           {editingRoutine && (
             <div className="routine-last-run">
-              <span>{editingRoutine.lastTaskId ? '最近运行' : '还没有运行过'}</span>
+              <span>{lastTaskId ? '最近运行' : '还没有运行过'}</span>
               {lastTask && <TaskOutcome task={lastTask} />}
               {lastTask && <RunSource task={lastTask} current={planApp} />}
               <span className="routine-last-run-actions">
-                {editingRoutine.lastTaskId && (
-                  <button disabled={!onOpenTask} onClick={() => onOpenTask?.(editingRoutine.lastTaskId!)}>
+                {lastTaskId && (
+                  <button disabled={!onOpenTask} onClick={() => onOpenTask?.(lastTaskId)}>
                     查看运行结果
                   </button>
                 )}
@@ -822,11 +826,11 @@ export function BotDetails(props: BotDetailsProps) {
                 )}
                 {editingRoutine.schedule?.kind !== 'once' && !editingRoutine.trigger && (
                   <button
-                    disabled={!active || busy || lastRunning || selectingApp || scopeChanged || watchChanged}
-                    title={scopeChanged ? '请先保存新的应用资料范围' : RUN_NOW_HINT}
+                    disabled={!active || busy || lastRunning || selectingApp || !!runBlocked}
+                    title={runBlocked || RUN_NOW_HINT}
                     onClick={() => void mutate(async () => {
                       const run = await api<TaskRecord>(`/api/bots/${bot.botId}/routines/${editingRoutine.id}/run`, {
-                        requestId: newRequestId(),
+                        requestId: newRequestId(), expectedRevision: editingRoutine.revision ?? 1,
                       });
                       setEditingRoutine(current => current && { ...current, lastTaskId: run.taskId });
                       await refresh();
@@ -838,9 +842,8 @@ export function BotDetails(props: BotDetailsProps) {
               </span>
             </div>
           )}
-          {scopeChanged && <p className="details-caption" role="status">请先保存新的资料范围，再运行计划。</p>}
-          {!scopeChanged && watchChanged && <p className="details-caption" role="status">请先保存跟进条件，再运行计划。</p>}
-          {editingRoutine?.issueWatch && !watchChanged && !scopeChanged &&
+          {runBlocked && <p className="details-caption" role="status">{runBlocked}</p>}
+          {editingRoutine?.issueWatch && !runBlocked &&
             <p className="details-caption">手动运行会直接调用模型，不改变状态核对的起点。</p>}
           {editingRoutine?.trigger && mailDraftChanged(editingRoutine) && (
             <p className="details-caption routine-dry-run">{DRY_RUN_UNSAVED}</p>
@@ -849,7 +852,7 @@ export function BotDetails(props: BotDetailsProps) {
           {editingRoutine && (
             <RoutineRuns
               routineId={editingRoutine.id}
-              latestTaskId={editingRoutine.lastTaskId}
+              latestTaskId={lastTaskId}
               tasks={tasks}
               current={planApp}
               onOpenTask={onOpenTask}
@@ -1052,7 +1055,7 @@ export function BotDetails(props: BotDetailsProps) {
                 <IssueWatchField input={watchInput} number={number} repo={planApp.resource} disabled={busy || !active}
                   suggested={issueInDraft(prompt, planApp)?.number}
                   onInput={value => { setWatchInput(value); setError(''); }}
-                  saved={scopeChanged ? undefined : observed && observed.revision === editingRoutine?.revision ? observed : editingRoutine}
+                  saved={scopeChanged || stalePlan ? undefined : observed ?? editingRoutine}
                   botId={bot.botId} onChecked={() => void readDetails()} />
               )}
               {((skills?.length ?? 0) > 0 || planSkill) && (

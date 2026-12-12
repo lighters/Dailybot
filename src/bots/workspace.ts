@@ -560,7 +560,7 @@ export class WorkspaceService {
    * 运行一次: the plan's task, admitted now through the same path as a due run (skill, source, change baseline), and
    * kept as the plan's latest run. The schedule, its revision and a pause are left as they are.
    */
-  runRoutineNow(botId: string, id: string, requestId: string): TaskRecord {
+  runRoutineNow(botId: string, id: string, requestId: string, expectedRevision?: number): TaskRecord {
     const request = text(requestId, '请求标识', 160);
     const routine = this.routine(botId, id);
     return this.tasks.send(botId, routine.prompt, `routine-now:${routine.id}:${request}`, {
@@ -568,6 +568,9 @@ export class WorkspaceService {
       guard: () => {
         this.requireActive(botId);
         const current = this.routine(botId, id);
+        if (expectedRevision !== undefined && current.revision !== expectedRevision) {
+          throw new AppError('计划已更新，请返回详情重新打开后再运行。', 409);
+        }
         const goal = current.pausedByGoal ? this.store.get<Goal>(GOAL_KIND, current.pausedByGoal) : undefined;
         if (current.paused && goal?.status === 'paused' && goal.botId === botId && goal.routineIds?.includes(id)) {
           throw new AppError(RUN_NOW_GOAL_PAUSED, 409);
@@ -579,6 +582,7 @@ export class WorkspaceService {
         if (this.liveBudgetSpent(Date.now())) throw new AppError(RUN_NOW_BUDGET, 429);
       },
       origin: 'routine',
+      expectedRoutineRevision: expectedRevision,
       routineExecution: {
         routineId: routine.id, routineName: routine.name, scheduledAt: new Date().toISOString(), revision: routine.revision,
         manual: true, ...promptVersion(routine),
